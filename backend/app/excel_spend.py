@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 
 from openpyxl import Workbook
 
+from .shared.levels import LEVEL_TEXT
 from .excel_style import MONEY, _print_setup, _section, _sheet_title, _table, _tile, _widths, _write_rows
 from .timeutil import VN_TZ
 
@@ -60,8 +61,19 @@ def build_budget_xlsx(r: Dict[str, Any], scope_label: str) -> bytes:
         ws.cell(row=row, column=1, value=f"• {d['title']} ({d['amount']:,} đ) → {d['decision']} · {d['timeframe']}".replace(",", "."))
         row += 1
     row = _section(ws, row + 1, "Theo năm tài chính", 8)
-    last = _rows_table(ws, row, "TheoNam", ["Năm tài chính", "Opex", "Capex", "Tổng"],
-                       [[y["fiscalYear"], y["opex"], y["capex"], y["total"]] for y in r["byYear"]], {2: MONEY, 3: MONEY, 4: MONEY})
+    ex = r["execution"]
+    done = ex["itemScope"]       # False under a category / vendor / amount filter: paid / scheduled count whole items
+    last = _rows_table(ws, row, "TheoNam", ["Năm tài chính", "Opex", "Capex", "Tổng"] + (["Lịch thanh toán", "Đã trả"] if done else []),
+                       [[y["fiscalYear"], y["opex"], y["capex"], y["total"]]
+                        + ([y["scheduled"], y["paid"]] if done else [])
+                        for y in r["byYear"]], {2: MONEY, 3: MONEY, 4: MONEY, 5: MONEY, 6: MONEY})
+    if not done:
+        last += 1
+        ws.cell(row=last, column=1, value="Đang lọc theo loại / NCC / số tiền: không có lịch thanh toán và đã trả (tính theo cả khoản).")
+    if ex["scheduleOverLines"]:
+        row = _section(ws, last + 2, "Hợp đồng có lịch đợt vượt giá trị", 8)
+        last = _rows_table(ws, row, "LichVuot", ["Loại", "Mã", "Vượt ngân sách"],
+                           [["Opex" if i["kind"] == "opex" else "Capex", i["code"], i["over"]] for i in ex["scheduleOverLines"]], {3: MONEY})
     row = _section(ws, last + 2, "Theo loại chi phí", 8)
     _rows_table(ws, row, "TheoLoai", ["Loại chi phí", "Số dòng", "Opex", "Capex", "Tổng", "Tỷ trọng"],
                 [[c["category"], c["count"], c["opex"], c["capex"], c["total"], c["sharePct"]] for c in r["byCategory"]],
@@ -84,12 +96,12 @@ def build_budget_xlsx(r: Dict[str, Any], scope_label: str) -> bytes:
 
     # ---- Hết hạn theo quý
     ws = wb.create_sheet("Hết hạn theo quý")
-    head = ["Quý (FY)", "Mã", "Dịch vụ", "Nhà cung cấp", "Hết hạn", "Còn (ngày)", "Phụ trách", "Sau VAT"]
+    head = ["Quý (FY)", "Mã", "Dịch vụ", "Nhà cung cấp", "Hết hạn", "Còn (ngày)", "Mức", "Phụ trách", "Sau VAT"]
     start = _sheet_title(ws, "Opex hết hạn theo quý", subtitle, len(head))
-    _widths(ws, dict(zip("ABCDEFGH", [14, 15, 44, 24, 11, 11, 18, 16])))
+    _widths(ws, dict(zip("ABCDEFGHI", [14, 15, 44, 24, 11, 11, 14, 18, 16])))
     _rows_table(ws, start, "HetHan", head, [
-        [g["label"], i["code"], i["title"], i["vendor"], _d(i["endDate"]), i["daysLeft"], i["owner"], i["amountGross"]]
-        for g in r["expiringByQuarter"] for i in g["items"]], {5: "dd/mm/yyyy", 8: MONEY})
+        [g["label"], i["code"], i["title"], i["vendor"], _d(i["endDate"]), i["daysLeft"], LEVEL_TEXT[i["tone"]], i["owner"], i["amountGross"]]
+        for g in r["expiringByQuarter"] for i in g["items"]], {5: "dd/mm/yyyy", 9: MONEY})
     _print_setup(ws)
 
     # ---- Từ Capex

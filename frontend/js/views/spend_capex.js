@@ -5,9 +5,13 @@
    of re-implementing the rules here. Shares spState / helpers with spend.js.
    ========================================================= */
 
-const CPX_DEFAULT = { fy: '', status: '', q: '', step: '' };
-const cpxState = { list: null, filter: { ...CPX_DEFAULT }, stepLabel: '', bound: false, error: null, selected: '' };
+const CPX_DEFAULT = { fy: '', status: 'active', q: '', step: '' };
+const cpxState = { all: null, list: null, filter: { ...CPX_DEFAULT }, stepLabel: '', bound: false, error: null, selected: '' };
 const CPX_STATUS = { draft: ['na', 'Nháp'], approved: ['ok', 'Đã duyệt'], in_progress: ['ok', 'Đang triển khai'], closed: ['na', 'Đã đóng'] };
+// Tabs: 'active' = every status except closed. The API filters one status only, so the status is applied here
+// on the full list (also gives the tab counts without a second request). `approved` is only reachable via 'active'.
+const CPX_VIEWS = [['active', 'Đang làm'], ['draft', 'Nháp'], ['in_progress', 'Đang triển khai'], ['closed', 'Đã đóng'], ['all', 'Tất cả']];
+const cpxIn = (view, p) => view === 'all' || (view === 'active' ? p.status !== 'closed' : p.status === view);
 const CPX_OPEX_STATE = { managed: ['na', 'Theo Capex'], confirmed: ['ok', 'Đã xác nhận'], edited: ['warn', 'Đã sửa tay'] };
 // Allowed moves and the role they need — mirrors PROJECT_TRANSITIONS in capex.py (the API re-checks).
 const CPX_MOVES = {
@@ -19,9 +23,10 @@ const CPX_MOVES = {
 
 async function cpxLoad() {
   const f = cpxState.filter, qs = new URLSearchParams();
-  Object.entries(f).forEach(([k, v]) => { if (v) qs.set(k, v); });
-  try { cpxState.list = await api.spendCapex.listProjects({ query: qs }); cpxState.error = null; }
-  catch (err) { cpxState.error = err.message; cpxState.list = []; }
+  Object.entries(f).forEach(([k, v]) => { if (v && k !== 'status') qs.set(k, v); });
+  try { cpxState.all = await api.spendCapex.listProjects({ query: qs }); cpxState.error = null; }
+  catch (err) { cpxState.error = err.message; cpxState.all = []; }
+  cpxState.list = cpxState.all.filter(p => cpxIn(f.status, p));
 }
 
 async function renderCapexPage() {
@@ -38,10 +43,10 @@ async function cpxShow() {
 }
 
 function cpxRender() {
-  const m = spState.meta, f = cpxState.filter, list = cpxState.list || [];
+  const m = spState.meta, f = cpxState.filter, list = cpxState.list || [], all = cpxState.all || [];
   const total = list.reduce((s, p) => s + p.amountGross, 0), opex = list.reduce((s, p) => s + p.opexGross, 0);
   const drafts = list.filter(p => p.status === 'draft').length;
-  const filterLabels = [f.status && (CPX_STATUS[f.status] || ['', f.status])[1], f.fy && `FY ${f.fy}`, f.q && `“${f.q}”`, f.step && `Bước: ${cpxState.stepLabel || f.step}`].filter(Boolean);
+  const filterLabels = [f.status !== CPX_DEFAULT.status && CPX_VIEWS.find(([k]) => k === f.status)[1], f.fy && `FY ${f.fy}`, f.q && `“${f.q}”`, f.step && `Bước: ${cpxState.stepLabel || f.step}`].filter(Boolean);
   const rows = list.map(p => `<li class="sp-li" role="option" id="cpx-opt-${esc(p.code)}" data-cpx-code="${esc(p.code)}" aria-selected="${p.code === cpxState.selected}">
       <span class="hm-lv lv-${esc((CPX_STATUS[p.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(p.name)}</span>
@@ -58,18 +63,17 @@ function cpxRender() {
     <h2 class="sr-only">Dự án Capex</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách dự án Capex">
       <div class="hm-list">
-        ${spToolbar('', spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="capex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-cpx-new><i data-lucide="plus"></i>Thêm dự án</button>' : '')}
+        ${spToolbar(spViews('data-cpx-view', f.status, CPX_VIEWS.map(([k, t]) => [k, `${esc(t)}${k === 'all' ? '' : ` <span class="n">${all.filter(p => cpxIn(k, p)).length}</span>`}`])), spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="capex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-cpx-new><i data-lucide="plus"></i>Thêm dự án</button>' : '')}
         ${spFilterChip(filterLabels)}
         ${spSearchRow('cpxQ', `data-cpx-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên dự án"`, `
-          <details class="sp-more"${f.fy || f.status ? ' open' : ''}><summary>Lọc${f.fy || f.status ? ` <span class="n">${(f.fy ? 1 : 0) + (f.status ? 1 : 0)}</span>` : ''}</summary>
+          <details class="sp-more"${f.fy ? ' open' : ''}><summary>Lọc${f.fy ? ' <span class="n">1</span>' : ''}</summary>
             <div class="sp-filters sp-filters-pop">
               <label class="field"><span>Năm tài chính</span><select data-cpx-filter="fy">${spOpt('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => spOpt(y, `FY ${y}`, f.fy)).join('')}</select></label>
-              <label class="field"><span>Trạng thái</span><select data-cpx-filter="status">${spOpt('', 'Tất cả', f.status)}${Object.entries(CPX_STATUS).map(([k, [, t]]) => spOpt(k, t, f.status)).join('')}</select></label>
             </div></details>`)}
         ${cpxState.error ? `${uiError(cpxState.error)}` : ''}
         ${rows ? `<ul class="hm-rows" id="cpxList" role="listbox" tabindex="0" aria-label="Dự án Capex">${rows}</ul>
           <div class="hm-hint"><span>${list.length} dự án</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>`
-          : filterLabels.length ? spFilteredEmpty('dự án', filterLabels)
+          : filterLabels.length || all.length ? spFilteredEmpty('dự án', filterLabels.length ? filterLabels : [CPX_VIEWS[0][1]])
           : uiEmpty(spCan('editor') ? 'Chưa có dự án nào. Bước 1: bấm “Thêm dự án” hoặc “Nhập Excel”. Bước 2: thêm hạng mục kèm số năm bảo hành. Bước 3: duyệt để sinh Opex gia hạn.' : 'Chưa có dự án nào. Quyền chỉnh sửa do quản trị viên cấp.',
             '<button class="btn btn-ghost btn-sm" type="button" data-open-guide>Hướng dẫn</button>')}
       </div>
@@ -79,7 +83,6 @@ function cpxRender() {
 }
 
 const cpxApply = async () => { spFilterSave('capex', cpxState.filter, CPX_DEFAULT); await cpxLoad(); await cpxShow(); };
-let cpxSearchTimer = null;
 function cpxBind() {
   if (cpxState.bound) return;
   cpxState.bound = true;
@@ -90,17 +93,15 @@ function cpxBind() {
     cpxState.filter[el.dataset.cpxFilter] = el.value;
     await cpxApply();
   });
-  mount.addEventListener('input', (e) => {
-    const el = e.target.closest('[data-cpx-filter="q"]');
-    if (!el) return;
-    clearTimeout(cpxSearchTimer);
-    cpxSearchTimer = setTimeout(async () => {
-      cpxState.filter.q = el.value.trim(); await cpxApply();
-      const box = $('[data-cpx-filter="q"]'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
-    }, 350);
-  });
+  mount.addEventListener('input', spSearchHandler('[data-cpx-filter="q"]', async (q) => { cpxState.filter.q = q; await cpxApply(); }));
   mount.addEventListener('click', (e) => {
     if (spState.sub === 'capex' && e.target.closest('[data-sp-filter-clear]')) { Object.assign(cpxState.filter, CPX_DEFAULT); cpxState.stepLabel = ''; return cpxApply(); }
+    const view = e.target.closest('[data-cpx-view]');
+    if (view) {   // the status is filtered client-side on `all`: no request
+      cpxState.filter.status = view.dataset.cpxView; spFilterSave('capex', cpxState.filter, CPX_DEFAULT);
+      cpxState.list = (cpxState.all || []).filter(p => cpxIn(cpxState.filter.status, p));
+      return cpxShow();
+    }
     const row = e.target.closest('[data-cpx-code]');
     if (row) return cpxOpenDetail(row.dataset.cpxCode);
     if (e.target.closest('[data-cpx-new]')) return cpxOpenForm(null);
@@ -182,7 +183,6 @@ async function cpxOpenDetail(code, focus) {
     ${spRefsHtml(p.refs)}
     ${spExecHtml(p.execution, p.contracts, spCan('approver') ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-import-for="1"><i data-lucide="upload"></i>Nhập tờ trình đã duyệt (PDF)</button>' : '')}
     ${dbLinkedBlock('capex', p.id)}`;
-  const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const moves = (CPX_MOVES[p.status] || []).filter(([, , role]) => spCan(role));
   // closing and confirming Opex are occasional: in ⋯ unless the step bar names no other action
   const rare = [
@@ -194,13 +194,13 @@ async function cpxOpenDetail(code, focus) {
   const head = spWfHead(p.workflow, startMove && { label: startMove[1], role: startMove[2] });
   const headMove = startMove ? startMove[0] : nx && nx.action === 'cpx-approve' ? 'approved' : null;   // the step is itself a status move
   const actions = spActionsHtml({
-    primary: head.primary ? btn(headMove ? `data-cpx-move="${headMove}"` : 'id="cpxNext"', head.primary, 'btn-primary') : '',
+    primary: head.primary ? spBtn(headMove ? `data-cpx-move="${headMove}"` : 'id="cpxNext"', head.primary, 'btn-primary') : '',
     state: head.state,
     secondary: [
-      ...moves.filter(([to]) => to !== 'closed' && !(head.primary && to === headMove)).map(([to, label]) => btn(`data-cpx-move="${esc(to)}"`, label)),
-      spCan('editor') && !(nx && /^pp-(new|open)$/.test(nx.action)) ? btn('id="cpxProposal"', 'Soạn tờ trình') : '',
-      spCan('editor') && p.status !== 'closed' ? btn('id="cpxEdit"', 'Sửa') : '',
-      btn('id="cpxWorkspace"', 'Mở hồ sơ khoản chi'),
+      ...moves.filter(([to]) => to !== 'closed' && !(head.primary && to === headMove)).map(([to, label]) => spBtn(`data-cpx-move="${esc(to)}"`, label)),
+      spCan('editor') && !(nx && /^pp-(new|open)$/.test(nx.action)) ? spBtn('id="cpxProposal"', 'Soạn tờ trình') : '',
+      spCan('editor') && p.status !== 'closed' ? spBtn('id="cpxEdit"', 'Sửa') : '',
+      spBtn('id="cpxWorkspace"', 'Mở hồ sơ khoản chi'),
     ],
     more: [...rare, spCan('admin') && { attr: 'id="cpxDelete"', label: 'Xoá', danger: true }] });
   cpxState.selected = p.code;
@@ -365,6 +365,6 @@ async function cpxOpenForm(p) {
         } };
       }
       cpxReconcileMsg(saved.reconcile, head, { undo });
-    } catch (err) { if (!uiFieldError($('#cpxForm'), err)) spMsg(err.message); }
+    } catch (err) { spMsg(err, false, null, { form: $('#cpxForm') }); }
   });
 }

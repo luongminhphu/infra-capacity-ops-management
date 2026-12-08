@@ -9,11 +9,14 @@
    last filter of each list page (uiPref listFilter = JSON {page: query}, shape-checked by backend routers/home.py::_clean_list_filter). */
 /* Recently opened records (Ctrl K "Gần đây"): uiPref recentSpend = JSON [{type, code, title}], newest first, one per type + code, shape-checked by
    routers/home.py::_clean_recent_spend. type: opex capex contract proposal payment (code = contract code) docbundle item. */
+let spRecentTimer = 0;
+/* Written 1,5 s after the last call: J / K browsing opens each row through the same path, and only the row the user stops on counts. */
 function spRecent(type, code, title) {
-  let list;
-  try { list = JSON.parse(uiPref('recentSpend', '') || '[]'); } catch (err) { list = []; }
-  list = [{ type, code, title: String(title || '').slice(0, 120) }].concat((Array.isArray(list) ? list : []).filter(x => x.type !== type || x.code !== code)).slice(0, 8);
-  uiSetPref('recentSpend', JSON.stringify(list));
+  clearTimeout(spRecentTimer);
+  spRecentTimer = setTimeout(() => {
+    const list = [{ type, code, title: String(title || '').slice(0, 120) }].concat(recentSpendList().filter(x => x.type !== type || x.code !== code)).slice(0, RECENT_SPEND_MAX);
+    uiSetPref('recentSpend', JSON.stringify(list));
+  }, 1500);
 }
 const SP_OPEX_HASH = { vendor: 'ven' };
 const SP_OPEX_DEFAULT = { fy: '', status: 'open', category: '', vendor: '', costCenter: '', q: '', step: '' };
@@ -49,6 +52,19 @@ const spFilterChip = (labels) => labels.length
 
 /* One list toolbar for every Tài chính list: [view group] … [secondary action] [primary action]; the search row sits under it. */
 const spViews = (attr, current, items, label = 'Chế độ xem') => `<div class="hm-views" role="group" aria-label="${esc(label)}">${items.map(([v, html]) => `<button class="hm-view" type="button" ${attr}="${esc(v)}" aria-pressed="${current === v}">${html}</button>`).join('')}</div>`;
+/* Input handler for a .sp-search-row box: debounce 250 ms, run onSearch(trimmed value), then give the box focus back with the caret at the end. */
+function spSearchHandler(selector, onSearch) {
+  let timer = null;
+  return (e) => {
+    const el = e.target.closest(selector);
+    if (!el) return;
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      await onSearch(el.value.trim());
+      const box = $(selector); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+    }, 250);
+  };
+}
 /* The search row of every list: a visible short label "Tìm" (MASTER §6), the input, then `extra` (e.g. the Lọc popover). */
 const spSearchRow = (id, attrs, extra = '') => `<div class="sp-search-row"><label class="sp-search-lbl" for="${id}">Tìm</label><input id="${id}" type="search" ${attrs}>${extra}</div>`;
 const spToolbar = (views, actions = '') => views || actions ? `<div class="hm-toolbar">${views || '<span class="src-spacer"></span>'}${actions}</div>` : '';
@@ -61,6 +77,7 @@ const spState = {
   sub: 'opex', meta: null, list: null, counts: null, loading: false, error: null, bound: false,
   filter: { ...SP_OPEX_DEFAULT, page: 1 }, stepLabel: '',
   hosts: null, current: null, settings: {}, selected: '', openSeq: 0,
+  pick: { on: false, items: new Map(), last: '' },   // bulk edit: code -> { rowVersion, gross }; kept across pages / filters
 };
 // Deep links: #/budget/opex?code=OPX-2026-0001 (reminder e-mails, inbox, search), ?vendor=<id>.
 // The code prefix decides which detail opens; kept before the router rewrites the hash.
@@ -151,8 +168,8 @@ function spWfHead(wf, cmd) {
 }
 const spStepLine = (st) => st ? (st.index ? `Bước ${st.index}/${st.total} · ${esc(st.label)}` : esc(st.label || 'Hoàn tất')) : '';
 /* Instalments above the contract value (`scheduleOver` from the server, đ): the one level (THEO DÕI) and sentence everywhere. */
-const spOverSchedule = (o) => { const amount = Number(o && o.scheduleOver) || 0; return { over: amount > 0, amount }; };
-const spOverHtml = (o) => { const { over, amount } = spOverSchedule(o); return over ? `${uiLevelPill('warn')} Lịch đợt vượt giá trị HĐ ${spMoney(amount)}` : ''; };
+/* '' when the schedule does not exceed the value; `wrap` puts the message in its element only then. */
+const spOverHtml = (o, wrap = (h) => h) => { const amount = Number(o && o.scheduleOver) || 0; return amount > 0 ? wrap(`${uiLevelPill('warn')} Lịch đợt vượt giá trị HĐ ${spMoney(amount)}`) : ''; };
 const spRefLink = (c) => `<button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(c)}">${esc(c)}</button>`;
 function spRefsHtml(refs) {
   if (!refs) return '';
@@ -341,6 +358,8 @@ async function spRenderSpendSub() {
 const spTableOrEmpty = (head, rows, emptyText, action) => rows
   ? `<div class="table-scroll"><table class="data-table sp-table"><thead>${head}</thead><tbody>${rows}</tbody></table></div>` : uiEmpty(emptyText, action);
 
+const SP_CLOSED = ['renewed', 'stopped'];   // the server refuses bulk edits of these
+const SP_PICK_MAX = 100;
 const SP_VIEWS = [['open', 'Cần theo dõi'], ['expiring', 'Sắp hết hạn'], ['overdue', 'Quá hạn'], ['all', 'Tất cả']];
 
 /* Time buckets of the page's items (server order: by end date). Money per bucket = sum of the rows shown. */
@@ -357,7 +376,7 @@ function spRenderPage() {
   const pages = Math.max(1, Math.ceil(l.total / 50));
   const row = (it) => `<li class="sp-li" role="option" id="sp-opt-${esc(it.code)}" data-sp-code="${esc(it.code)}" aria-selected="${it.code === spState.selected}">
       <span class="hm-lv lv-${esc(it.tone)}" aria-hidden="true"></span>
-      <span class="sp-li-t">${esc(it.title)}</span>
+      <span class="sp-li-t">${spCan('editor') && !SP_CLOSED.includes(it.status) ? `<input type="checkbox" class="sp-pick" tabindex="-1" data-sp-pick aria-label="Chọn ${esc(it.code)}"> ` : ''}${esc(it.title)}</span>
       <span class="sp-li-r"><b class="num">${spMoney(it.amountGross)}</b>${it.status === 'active' ? esc(it.daysLeft < 0 ? `quá ${-it.daysLeft} ngày` : it.daysLeft === 0 ? 'hết hạn hôm nay' : `còn ${it.daysLeft} ngày`) : esc(it.displayLabel)}</span>
       <span class="sp-li-m">${esc(it.code)} · ${esc(it.vendorName || 'chưa có NCC')}${it.contracts.length ? ` · ${esc(it.contracts[0].code)}${it.contracts.length > 1 ? ` +${it.contracts.length - 1}` : ''}` : ''} · ${spDate(it.endDate)}${it.ownerName ? ` · ${esc(it.ownerName)}` : ''}</span>
       ${it.step ? `<span class="sp-li-s">${spStepLine(it.step)}</span>` : ''}
@@ -384,7 +403,12 @@ function spRenderPage() {
     <section class="hm-split panel sp-split" aria-label="Danh sách Opex">
       <div class="hm-list">
         ${spToolbar(spViews('data-sp-view', f.status, SP_VIEWS.map(([v, t]) => [v, `${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}`])),
-          spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>' : '')}
+          spCan('editor') ? `<button class="btn btn-secondary btn-sm" type="button" data-sp-pick-mode aria-pressed="${spState.pick.on}"><i data-lucide="list-checks"></i>Chọn nhiều</button><button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>` : '')}
+        ${spCan('editor') ? `<div class="sp-pickbar" id="spPickBar" role="region" aria-label="Khoản Opex đã chọn" hidden>
+          <span class="sp-pickbar-n"><b class="num" id="spPickN" aria-live="polite"></b> khoản · tổng <b class="num" id="spPickSum"></b></span>
+          <button class="btn btn-secondary btn-sm" type="button" data-sp-pick-act="owner">Đổi người phụ trách</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-sp-pick-act="cc">Đổi trung tâm chi phí</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-sp-pick-act="clear">Bỏ chọn</button></div>` : ''}
         ${spFilterChip(filterLabels)}
         ${spSearchRow('spQ', `data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, serial…"`, `
           <details class="sp-more"${extraFilters ? ' open' : ''}><summary>Lọc${extraFilters ? ` <span class="n">${extraFilters}</span>` : ''}</summary>
@@ -396,7 +420,7 @@ function spRenderPage() {
               <label class="field"><span>Trung tâm chi phí</span><select data-sp-filter="costCenter">${spOpt('', 'Tất cả', f.costCenter)}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, f.costCenter)).join('')}</select></label>
             </div></details>`)}
         ${spState.error ? `${uiError(spState.error)}` : ''}
-        ${groups ? `<ul class="hm-rows" id="spList" role="listbox" tabindex="0" aria-label="Khoản Opex, sắp theo ngày hết hạn">${groups}</ul>`
+        ${groups ? `<ul class="hm-rows" id="spList" role="listbox" tabindex="0" aria-label="Khoản Opex, sắp theo ngày hết hạn"${spState.pick.on ? ' class="is-pick"' : ''}>${groups}</ul>`
           : emptyLabels.length ? spFilteredEmpty('khoản', emptyLabels, filterLabels.length ? undefined : '<button class="btn btn-ghost btn-sm" type="button" data-sp-view="all">Xem tất cả</button>')
           : uiEmpty(spCan('editor') ? 'Chưa có khoản nào khớp bộ lọc. Bước 1: bấm “Thêm khoản” hoặc “Nhập Excel”. Bước 2: chọn khoản ở danh sách để xem, gia hạn hoặc ngừng. Bước 3: theo dõi mục Sắp hết hạn.' : 'Chưa có khoản nào khớp bộ lọc. Quyền chỉnh sửa do quản trị viên cấp.',
             '<button class="btn btn-ghost btn-sm" type="button" data-open-guide>Hướng dẫn</button>')}
@@ -408,11 +432,11 @@ function spRenderPage() {
       <div class="hm-detail sp-detail" id="spDetail" aria-live="polite" aria-labelledby="spPaneTitle">${l.items.length ? uiNote('Đang mở…') : uiEmpty('Chọn một khoản ở danh sách bên trái.')}</div>
     </section>`;
   refreshIcons();
+  spPickSync(l.items);
   // a deep link (?code=) is opened by renderSpendView: do not race it with the first row
   if (!(spPendingLink && spPendingLink.kind === 'code' && !/^(CPX|HD|TT|BG|CTVP|DAIT)-/.test(spPendingLink.value))) return uiShowFirst(l.items.map(it => it.code), spState.selected, spOpenDetail, '#spDetail');
 }
 
-let spSearchTimer = null;
 function spBindPage() {
   const mount = $('#spendMount');
   if (spState.bound) return;
@@ -424,29 +448,112 @@ function spBindPage() {
     spState.filter[el.dataset.spFilter] = el.value;
     await apply();
   });
-  mount.addEventListener('input', (e) => {
-    const el = e.target.closest('[data-sp-filter="q"]');
-    if (!el) return;
-    clearTimeout(spSearchTimer);
-    spSearchTimer = setTimeout(async () => {
-      spState.filter.q = el.value.trim();
-      await apply();
-      const box = $('[data-sp-filter="q"]'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
-    }, 350);
-  });
+  mount.addEventListener('input', spSearchHandler('[data-sp-filter="q"]', async (q) => { spState.filter.q = q; await apply(); }));
   mount.addEventListener('click', async (e) => {
     const view = e.target.closest('[data-sp-view]');
     if (view) { spState.filter.status = view.dataset.spView; return apply(); }
     if (spState.sub === 'opex' && e.target.closest('[data-sp-filter-clear]')) { Object.assign(spState.filter, SP_OPEX_DEFAULT); spState.stepLabel = ''; return apply(); }
+    if (e.target.closest('[data-sp-pick-mode]')) return spPickMode(!spState.pick.on);
+    const act = e.target.closest('[data-sp-pick-act]');
+    if (act) return spPickAct(act.dataset.spPickAct);
     const row = e.target.closest('[data-sp-code]');
+    if (row && spState.pick.on && row.querySelector('[data-sp-pick]')) return spPickToggle(row.dataset.spCode, e.shiftKey);
     if (row) return spOpenDetail(row.dataset.spCode);
     if (e.target.closest('[data-sp-new]')) return spOpenForm(null);
     const pg = e.target.closest('[data-sp-page]');
     if (pg && !pg.disabled) { spState.filter.page = Number(pg.dataset.spPage); await spLoadList(); spRenderPage(); }
   });
   mount.addEventListener('keydown', (e) => {
-    if (spState.sub !== 'opex' || !e.target.closest('#spList')) return;
+    if (spState.sub !== 'opex') return;
+    if (e.key === 'Escape' && spState.pick.on) return spPickMode(false);
+    if (!e.target.closest('#spList')) return;
+    if (e.key.toLowerCase() === 'x' && spState.pick.on && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const code = (e.target.closest('[data-sp-code]') || {}).dataset?.spCode || spState.selected;
+      if (code && $(`#spList [data-sp-code="${CSS.escape(code)}"] [data-sp-pick]`)) { e.preventDefault(); spPickToggle(code, false); }
+      return;
+    }
     uiListKeys(e, 'spCode', spState.selected, (code, focus) => spOpenDetail(code, focus));
+  });
+}
+
+/* ---------- Bulk edit (D4): pick lines, change owner / cost centre once ---------- */
+const spPickRows = () => $$('#spList [data-sp-code]').filter(r => r.querySelector('[data-sp-pick]')).map(r => r.dataset.spCode);
+
+/* Repaint boxes + bar from spState.pick; rows of this page refresh the kept rowVersion / amount (or drop a line that is no longer editable). */
+const spPickEntry = (it) => ({ rowVersion: it.rowVersion, gross: Number(it.amountGross) || 0 });
+function spPickSync(items) {
+  const P = spState.pick;
+  (items || []).forEach(it => {
+    if (!P.items.has(it.code)) return;
+    if (SP_CLOSED.includes(it.status)) P.items.delete(it.code); else P.items.set(it.code, spPickEntry(it));
+  });
+  $$('#spList [data-sp-code]').forEach(r => {
+    const on = P.items.has(r.dataset.spCode), box = r.querySelector('[data-sp-pick]');
+    r.classList.toggle('is-picked', on);
+    if (box) box.checked = on;
+  });
+  const bar = $('#spPickBar');
+  if (!bar) return;
+  bar.hidden = !P.on || !P.items.size;
+  $('#spPickN').textContent = P.items.size;
+  $('#spPickSum').textContent = spMoney([...P.items.values()].reduce((t, x) => t + x.gross, 0));
+}
+
+function spPickMode(on) {
+  const P = spState.pick;
+  P.on = on;
+  if (!on) { P.items.clear(); P.last = ''; }
+  const list = $('#spList'), btn = $('[data-sp-pick-mode]');
+  if (list) list.classList.toggle('is-pick', on);
+  if (btn) btn.setAttribute('aria-pressed', String(on));
+  spPickSync();
+}
+
+function spPickToggle(code, range) {
+  const P = spState.pick, rows = spPickRows();
+  const byCode = new Map(((spState.list || {}).items || []).map(i => [i.code, i]));
+  if (!byCode.has(code)) return;
+  let codes = [code];
+  const a = rows.indexOf(P.last), b = rows.indexOf(code);
+  if (range && a >= 0 && b >= 0) codes = rows.slice(Math.min(a, b), Math.max(a, b) + 1);
+  const turnOn = range ? true : !P.items.has(code);
+  for (const c of codes) {
+    if (!turnOn) { P.items.delete(c); continue; }
+    if (!P.items.has(c) && P.items.size >= SP_PICK_MAX) { spMsg(`Chỉ chọn tối đa ${SP_PICK_MAX} khoản mỗi lần.`, false, null, { target: '#spListMsg' }); break; }
+    P.items.set(c, spPickEntry(byCode.get(c)));
+  }
+  P.last = code;
+  spPickSync();
+}
+
+function spPickAct(act) {
+  if (act === 'clear') return spPickMode(false);
+  const m = spState.meta, n = spState.pick.items.size;
+  const isOwner = act === 'owner';
+  const body = `<p class="panel-sub">Áp dụng cho ${esc(n)} khoản đã chọn. Số tiền, ngày và trạng thái giữ nguyên.</p>
+    <form id="spBulkForm" class="sp-form" novalidate>${isOwner ? `
+      <label class="field"><span>Người phụ trách *</span><input name="ownerName" required maxlength="128"></label>
+      <label class="field"><span>Email người phụ trách</span><input type="email" name="ownerEmail" maxlength="255"></label>` : `
+      <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '— Không —', '')}${m.costCenters.filter(c => c.active).map(c => spOpt(c.id, `${c.code} — ${c.name}`, '')).join('')}</select></label>`}
+    </form>`;
+  uiPanelDialog(isOwner ? 'Đổi người phụ trách' : 'Đổi trung tâm chi phí', body,
+    `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+     <button class="btn btn-primary btn-sm" type="button" id="spBulkSave" data-validate>Áp dụng</button>`);
+  const form = $('#spBulkForm');
+  spOnce('#spBulkSave', async () => {
+    const set = isOwner ? { ownerName: form.ownerName.value.trim(), ownerEmail: form.ownerEmail.value.trim() || null }
+      : { costCenterId: form.costCenterId.value === '' ? null : Number(form.costCenterId.value) };
+    const items = [...spState.pick.items].map(([code, x]) => ({ code, rowVersion: x.rowVersion }));
+    try {
+      const r = await api.spend.bulkUpdateOpex({ body: { items, set } });
+      spCloseDialog();
+      spPickMode(false);
+      await spRefresh();
+      spListNotice(`Đã cập nhật ${r.updated} khoản.`);
+    } catch (err) {
+      spMsg(err, false, null, { form });
+      if (err.status === 409 || err.status === 404) await spRefresh();     // fresh rowVersion; the pick stays
+    }
   });
 }
 
@@ -463,6 +570,7 @@ async function spRefresh({ open } = {}) {
 /* `text` may be an ApiError. A lost optimistic lock (409 "người khác sửa") keeps the typed data on screen and offers
    "Mở bản mới nhất" (`reopen` loads the current record after uiMayLeave); the form is never closed or marked clean. */
 function spMsg(text, ok, reopen, opts) {
+  if (opts && opts.form && uiFieldError(opts.form, text)) return;   // a server error naming a field lands on that field
   const dlg = $('#spDialog');
   const el = (opts && opts.target && $(opts.target)) || (dlg && dlg.open && $('#spDialogMsg', dlg)) || $('#spDialogMsg');
   if (!el) return;
@@ -493,21 +601,20 @@ function spMsg(text, ok, reopen, opts) {
 /* `text` of the delete confirmation + its undo goes above the list (selector `#spListMsg`): it outlives the closed detail and shows on an empty list. */
 const spListNotice = (text, undo) => spMsg(text, true, null, { undo, target: '#spListMsg' });
 const SP_MAX_BUTTONS = 4;
-/* Head of every Finance detail pane / dialog (D16): ([primary] | state) [secondary…] [⋯ more]. A primary / secondary entry is ready button
-   HTML or { attr, label, cls }; `state` = plain text ("Chờ …" / "Đã xong — …", spHead) shown as a neutral tag when there is no primary;
+/* Head of every Finance detail pane / dialog (D16): ([primary] | state) [secondary…] [⋯ more]. A primary / secondary entry is { attr, label, cls, after? } (`after` = HTML next to the button, which then stays out of ⋯); `state` = plain text ("Chờ …" / "Đã xong — …", spHead) shown as a neutral tag when there is no primary;
    `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…); labels are fixed strings, not user data. */
+const spBtn = (attr, label, cls = 'btn-secondary') => ({ attr, label, cls });
 function spActionsHtml({ primary = '', state = '', secondary = [], more = [] }) {
-  const b = (x) => typeof x === 'string' ? x : `<button class="btn ${x.cls || 'btn-secondary'} btn-sm" type="button" ${x.attr}>${x.label}</button>`;
-  const head = primary || (state ? uiTag(state) : '');
+  const b = (x) => `<button class="btn ${x.cls || 'btn-secondary'} btn-sm" type="button" ${x.attr}>${x.label}</button>${x.after || ''}`;
   // at most SP_MAX_BUTTONS buttons (⋯ included): the last plain buttons move into the ⋯ menu with the same attributes
-  const item = (x) => { if (typeof x !== 'string') return { attr: x.attr, label: x.label }; const m = x.match(/^<button class="btn[^"]*" type="button" ([^>]*)>(.*)<\/button>$/s); return m && { attr: m[1], label: m[2] }; };
+  const item = (x) => !x.after && { attr: x.attr, label: x.label };
   let list = secondary.filter(Boolean), extra = [];
   const room = SP_MAX_BUTTONS - (primary ? 1 : 0);
   if (list.length + (more.some(Boolean) ? 1 : 0) > room) {
     const cut = list.slice(room - 1).map(item);
     if (cut.every(Boolean)) { extra = cut; list = list.slice(0, room - 1); }
   }
-  return `<div class="sp-actions">${[head, ...list].filter(Boolean).map(b).join('')}${uiMoreMenu([...extra, ...more])}</div>`;
+  return `<div class="sp-actions">${primary ? b(primary) : state ? uiTag(state) : ''}${list.map(b).join('')}${uiMoreMenu([...extra, ...more])}</div>`;
 }
 /* spCodePicker: pick an Opex / Capex / contract by typing a code or a name (combobox + listbox).
    options [{code, title, status, kind}]; the real value sits in a hidden input named `name` (comma-joined when multiple),
@@ -515,10 +622,11 @@ function spActionsHtml({ primary = '', state = '', secondary = [], more = [] }) 
 const spFold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');   // lower first: "Đ" is not a combining mark
 const SP_CODE_RE = /^[A-Za-z]{2,4}-\d{4}-\d+$/;
 const spCodeKind = (c) => ({ OPX: 'opex', CPX: 'capex' })[String(c || '').split('-')[0].toUpperCase()] || '';
+const spCodeOptionHtml = (id, o, i, remote) => `<li role="option" id="${esc(id)}-o${i}" data-code="${esc(o.code)}" data-title="${esc(o.title)}" data-kind="${esc(o.kind || '')}" data-q="${esc(spFold(`${o.code} ${o.title}`))}"${remote ? ' data-remote' : ''} aria-selected="false">
+    <b>${esc(o.code)}</b> · ${esc(o.title)}${o.status ? ` · <span class="muted-sub">${esc(o.status)}</span>` : ''}</li>`;
 function spCodeOptionsHtml(id, options) {
-  return (options.map((o, i) => `<li role="option" id="${esc(id)}-o${i}" data-code="${esc(o.code)}" data-title="${esc(o.title)}" data-kind="${esc(o.kind || '')}" data-q="${esc(spFold(`${o.code} ${o.title}`))}" aria-selected="false">
-    <b>${esc(o.code)}</b> · ${esc(o.title)}${o.status ? ` · <span class="muted-sub">${esc(o.status)}</span>` : ''}</li>`).join('') || '<li class="muted-sub">Không có lựa chọn.</li>')
-    + '<li class="cp-empty muted-sub" data-cp-empty hidden>Không tìm thấy</li>';
+  return (options.map((o, i) => spCodeOptionHtml(id, o, i)).join('') || '<li class="muted-sub">Không có lựa chọn.</li>')
+    + '<li class="cp-empty muted-sub" data-cp-empty hidden>Không tìm thấy</li><li class="cp-empty muted-sub" data-cp-status hidden></li>';
 }
 function spCodePicker({ id, name, field, label, options, multiple = false, value = [], span2 = false }) {
   const vals = [].concat(value || []).filter(Boolean);
@@ -571,10 +679,37 @@ function spCodeFill(root, options) {
 }
 function spCodeFilter(cp, q) {
   const f = spFold(q.trim()), opts = Array.from(cp.querySelectorAll('[role=option]'));
-  opts.forEach(x => { x.hidden = !!f && !x.dataset.q.includes(f); });
+  opts.forEach(x => { x.hidden = !!f && !x.dataset.remote && !x.dataset.q.includes(f); });   // a server hit matched by the server: keep it
   const vis = opts.filter(x => !x.hidden), none = cp.querySelector('[data-cp-empty]');
   if (none) none.hidden = !!vis.length || !opts.length;
   return vis;
+}
+/* A list cut at the load ceiling (spCodeLists sets SP_CUT) is completed by the server: debounce, ask `q`, merge hits that are not in the list yet. */
+const SP_CUT = { opex: false, capex: false }, SP_REMOTE_SIZE = 20;
+function spCodeRemote(cp, q) {
+  clearTimeout(cp._remoteTimer);
+  const f = spFold(q.trim()), status = cp.querySelector('[data-cp-status]');
+  const kinds = Array.from(new Set(Array.from(cp.querySelectorAll('[role=option]')).map(x => x.dataset.kind))).filter(k => SP_CUT[k]);
+  const drop = () => cp.querySelectorAll('[data-remote]').forEach(x => { if (x.getAttribute('aria-selected') === 'true') delete x.dataset.remote; else x.remove(); });
+  const say = (t) => { if (status) { status.textContent = t; status.hidden = !t; } };
+  const mine = cp._remoteSeq = (cp._remoteSeq || 0) + 1;
+  if (!kinds.length) return;
+  if (f.length < 2) { drop(); say(''); return; }
+  say('Đang tìm…');
+  cp._remoteTimer = setTimeout(async () => {
+    try {
+      const found = await Promise.all(kinds.map(async (k) => k === 'opex'
+        ? (await api.spend.listOpex({ query: { q: q.trim(), status: 'all', size: SP_REMOTE_SIZE } })).items.map(x => ({ code: x.code, title: x.title, status: x.statusLabel, kind: 'opex' }))
+        : (await api.spendCapex.listProjects({ query: { q: q.trim() } })).slice(0, SP_REMOTE_SIZE).map(x => ({ code: x.code, title: x.name, status: x.statusLabel, kind: 'capex' }))));
+      if (mine !== cp._remoteSeq) return;                // a newer keystroke owns the list
+      drop(); say('');
+      const have = new Set(Array.from(cp.querySelectorAll('[data-code]')).map(x => x.dataset.code));
+      const id = cp.querySelector('input[type=hidden]').id, all = cp.querySelectorAll('[role=option]').length;
+      const fresh = found.flat().filter(o => !have.has(o.code));
+      cp.querySelector('[data-cp-empty]').insertAdjacentHTML('beforebegin', fresh.map((o, i) => spCodeOptionHtml(id, o, all + i, true)).join(''));
+      spCodeFilter(cp, cp.querySelector('[data-cp-input]').dataset.q || '');
+    } catch (err) { if (mine === cp._remoteSeq) say('Không tìm được trên máy chủ.'); }
+  }, 250);
 }
 function spCodeOpen(cp, open) {
   const box = cp.querySelector('[data-cp-input]');
@@ -597,6 +732,7 @@ function spCodeClearBad(box) {
 /* Choose from the list; in a multi picker a chosen code is toggled off. */
 function spCodePick(cp, code) {
   const multi = cp.hasAttribute('data-multiple'), cur = spCodeVals(cp), box = cp.querySelector('[data-cp-input]');
+  cp.querySelectorAll('[data-remote]').forEach(x => { if (x.dataset.code === code) delete x.dataset.remote; });   // a chosen hit stays in the list
   spCodeSet(cp, multi ? (cur.includes(code) ? cur.filter(c => c !== code) : [...cur, code]) : [code], true);
   box.dataset.q = ''; delete box.dataset.typed; spCodeClearBad(box);
   spCodeFilter(cp, ''); spCodeOpen(cp, multi);
@@ -626,7 +762,7 @@ document.addEventListener('input', (e) => {
   const box = e.target.closest && e.target.closest('[data-cp-input]'); if (!box) return;
   const cp = box.closest('[data-cp]');
   box.dataset.q = box.value; box.dataset.typed = '1'; delete box.dataset.bad; box.setCustomValidity('');
-  spCodeFilter(cp, box.value); spCodeOpen(cp, true);
+  spCodeFilter(cp, box.value); spCodeOpen(cp, true); spCodeRemote(cp, box.value);
 }, true);                                              // capture: lift our message before the form's own re-check runs
 document.addEventListener('focusin', (e) => {
   const box = e.target.closest && e.target.closest('[data-cp-input]'); if (!box) return;
@@ -673,6 +809,7 @@ async function spCodeLists(kinds = ['opex', 'capex']) {
       kinds.includes('opex') ? api.spend.listOpex({ query: { status: 'all', size: 200 } }) : { items: [] },
       kinds.includes('capex') ? api.spendCapex.listProjects() : [],
     ]);
+    SP_CUT.opex = o.total > o.items.length; SP_CUT.capex = c.length >= 500;   // 500 = the capex list ceiling (routers/spend_capex.py)
     out.opex = o.items.map(x => ({ code: x.code, title: x.title, status: x.statusLabel, kind: 'opex' }));
     out.capex = c.map(x => ({ code: x.code, title: x.name, status: x.statusLabel, kind: 'capex' }));
   } catch (err) { /* empty lists */ }
@@ -748,17 +885,16 @@ async function spOpenDetail(code, focus) {
     <h3 class="sp-h">Thiết bị liên quan</h3>${assets}
     <h3 class="sp-h">File đính kèm</h3>${filesHtml}
     <details class="sp-history" id="spHistory"><summary>Lịch sử thay đổi</summary><div class="muted-sub">Đang tải…</div></details>`;
-  const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const renewIsStep = nx && nx.action === 'renew';
   const actions = spActionsHtml({
-    primary: head.primary ? btn(cmd ? 'id="spConfirm"' : renewIsStep ? 'id="spRenew"' : 'id="spNext"', head.primary, 'btn-primary') : '',
+    primary: head.primary ? spBtn(cmd ? 'id="spConfirm"' : renewIsStep ? 'id="spRenew"' : 'id="spNext"', head.primary, 'btn-primary') : '',
     state: head.state,
     secondary: [
-      cmd && nx && !/^pp-(new|open)$/.test(nx.action) ? btn('id="spNext"', esc(nx.label)) : '',
-      spCan('editor') && it.status === 'active' && !renewIsStep ? btn('id="spRenew"', 'Gia hạn') : '',
-      spCan('approver') && it.status === 'stopped' ? btn('id="spReactivate"', 'Kích hoạt lại') : '',
-      spCan('editor') && editable ? btn('id="spEdit"', 'Sửa') : '',
-      btn('id="spWorkspace"', 'Mở hồ sơ khoản chi'),
+      cmd && nx && !/^pp-(new|open)$/.test(nx.action) ? spBtn('id="spNext"', esc(nx.label)) : '',
+      spCan('editor') && it.status === 'active' && !renewIsStep ? spBtn('id="spRenew"', 'Gia hạn') : '',
+      spCan('approver') && it.status === 'stopped' ? spBtn('id="spReactivate"', 'Kích hoạt lại') : '',
+      spCan('editor') && editable ? spBtn('id="spEdit"', 'Sửa') : '',
+      spBtn('id="spWorkspace"', 'Mở hồ sơ khoản chi'),
     ],
     more: [
       spCan('editor') && ['planned', 'active'].includes(it.status) && { attr: 'id="spStop"', label: 'Ngừng' },
@@ -948,7 +1084,7 @@ async function spOpenForm(it) {
         await spRefresh({ open: saved.code });
       } };
       spMsg(`Đã lưu ${saved.code}`, true, null, { undo });
-    } catch (err) { if (!uiFieldError(form, err)) spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code)))); }
+    } catch (err) { spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code))), { form }); }
   });
 }
 
@@ -980,7 +1116,7 @@ function spOpenRenew(it) {
       const n = await api.spend.renewOpex(it.code, { body: p });
       await spRefresh({ open: n.code });
       spMsg(`Đã tạo khoản gia hạn ${n.code}`, true);
-    } catch (err) { if (!uiFieldError(rf, err)) spMsg(err, false, () => spOpenDetail(it.code)); }
+    } catch (err) { spMsg(err, false, () => spOpenDetail(it.code), { form: rf }); }
   });
 }
 

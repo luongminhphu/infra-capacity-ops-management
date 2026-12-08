@@ -759,10 +759,12 @@ function chartAlpha(color, a) {
 }
 
 /* Chart.js is a lazy vendor module (routes.js MODULES.chart). uiChart(canvas, config) is the only place that calls
-   `new Chart`: it returns a handle at once (destroy() works before the library has loaded) and draws when ready. */
+   `new Chart`: it returns a handle at once (destroy() works before the library has loaded) and draws when ready.
+   `config` may be a function: it is called for every draw and again on 'ico-theme', so palette colours follow the theme. */
 let uiChartInit = false;
 function uiChart(el, config) {
-  const h = { chart: null, dead: false, destroy() { this.dead = true; if (this.chart) { this.chart.destroy(); this.chart = null; } } };
+  const onTheme = () => make();
+  const h = { chart: null, dead: false, destroy() { this.dead = true; document.removeEventListener('ico-theme', onTheme); if (this.chart) { this.chart.destroy(); this.chart = null; } } };
   const make = () => {
     if (h.dead || !el || !el.isConnected) return;
     if (!uiChartInit) {
@@ -774,8 +776,9 @@ function uiChart(el, config) {
     }
     const old = Chart.getChart(el);
     if (old) old.destroy();
-    h.chart = new Chart(el, config);
+    h.chart = new Chart(el, typeof config === 'function' ? config() : config);
   };
+  if (typeof config === 'function') document.addEventListener('ico-theme', onTheme);
   if (typeof Chart !== 'undefined') make(); else uiRequire('chart').then(make, (e) => uiAlert(e.message));
   return h;
 }
@@ -1448,11 +1451,11 @@ document.addEventListener('input', (e) => {                 // in-menu search: h
   t.closest('.ms').querySelectorAll('.ms-list li').forEach((/** @type {HTMLElement} */ li) => { li.hidden = q && !li.textContent.toLowerCase().includes(q); });
 });
 document.addEventListener('click', (e) => {                 // one menu open at a time; click outside closes it
-  /** @type {NodeListOf<HTMLDetailsElement>} */ (document.querySelectorAll('details.ms[open], details.bp-menu[open]')).forEach(d => { if (!d.contains(/** @type {Node} */ (e.target))) d.open = false; });
+  /** @type {NodeListOf<HTMLDetailsElement>} */ (document.querySelectorAll('details.ms[open]')).forEach(d => { if (!d.contains(/** @type {Node} */ (e.target))) d.open = false; });
 });
 document.addEventListener('keydown', (e) => {               // Esc closes an open menu and gives focus back to its button
   if (e.key !== 'Escape') return;
-  const d = /** @type {HTMLDetailsElement|null} */ (document.querySelector('details.ms[open], details.bp-menu[open]'));
+  const d = /** @type {HTMLDetailsElement|null} */ (document.querySelector('details.ms[open]'));
   if (!d) return;
   d.open = false;
   const s = d.querySelector('summary'); if (s) s.focus();

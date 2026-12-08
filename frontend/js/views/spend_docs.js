@@ -65,7 +65,7 @@ function dbRenderList() {
         ${spSearchRow('dbQ', `value="${esc(dbState.q)}" placeholder="Mã hoặc tiêu đề hồ sơ"`)}
         ${dbState.error ? uiError(dbState.error) : ''}
         ${list.length ? `<ul class="hm-rows" id="dbList" role="listbox" tabindex="0" aria-label="Bộ hồ sơ chứng từ">${list.map(dbRow).join('')}</ul>`
-          : uiEmpty(dbCanEdit() ? `Chưa có bộ hồ sơ. Tải một file PDF scan tổng để ${dbState.ai ? 'AI đề xuất cách tách' : 'tự chia'} theo loại tài liệu.` : 'Chưa có bộ hồ sơ.')}
+          : uiEmpty(dbCanEdit() ? `Chưa có bộ hồ sơ. Tải một file PDF scan tổng để ${dbState.ai ? 'AI đề xuất cách tách' : 'tự chia bằng cách bấm vạch giữa hai trang'} theo loại tài liệu.` : 'Chưa có bộ hồ sơ.')}
         <div class="hm-hint"><span>${list.length} bộ hồ sơ</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
       </div>
       <div class="hm-detail sp-detail" id="dbDetail" aria-live="polite" aria-labelledby="spPaneTitle">${list.length ? uiNote('Đang mở…') : uiEmpty('Chọn một bộ hồ sơ ở danh sách bên trái.')}</div>
@@ -73,17 +73,11 @@ function dbRenderList() {
   refreshIcons();
 }
 
-let dbSearchTimer = null;
 function dbBind() {
   if (dbState.bound) return;
   dbState.bound = true;
   const mount = $('#spendMount');
-  mount.addEventListener('input', (e) => {
-    if (!e.target.closest('#dbQ')) return;
-    clearTimeout(dbSearchTimer);
-    const v = e.target.value.trim();
-    dbSearchTimer = setTimeout(async () => { dbState.q = v; await renderDocsPage(true); const b = $('#dbQ'); if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, 350);
-  });
+  mount.addEventListener('input', spSearchHandler('#dbQ', async (q) => { dbState.q = q; await renderDocsPage(true); }));
   mount.addEventListener('click', (e) => {
     if (spState.sub !== 'docs') return;
     const row = e.target.closest('[data-db-code]');
@@ -268,7 +262,7 @@ function dbShow(b, focus) {
   const step = analyzing ? 1 : { uploaded: 1, failed: 1, review: 2, split: b.links.length ? 4 : 3 }[b.status] ?? 1;
   const key = analyzing ? null : b.status === 'failed' ? 'retry' : ({ 1: 'save', 2: 'split', 3: 'link' })[step];
   const flow = uiFlow(DB_FLOW.map((label, i) => ({ label, state: i < step ? 'done' : i === step ? 'current' : 'todo' })), { label: 'Các bước xử lý hồ sơ' });
-  const btn = (attr, text, cls = 'btn-secondary', icon = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${icon ? `<i data-lucide="${icon}"></i>` : ''}${text}</button>`;
+  const btn = (attr, text, cls = 'btn-secondary', icon = '') => ({ attr, cls, label: `${icon ? `<i data-lucide="${icon}"></i>` : ''}${text}` });
   const body = `
     ${flow}
     <div class="sp-detail-head">${spStatus(tone, label)}${uiTag(`${b.pageCount} trang`)}${b.splitAt ? `<span class="muted-sub">Tách lúc ${esc(spTime(b.splitAt))}</span>` : ''}</div>

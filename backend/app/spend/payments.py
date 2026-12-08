@@ -58,6 +58,11 @@ def positive_money(v: Any) -> int:
     return n
 
 
+def budget_key(c: Contract) -> Tuple[str, int]:
+    """Budget line of a contract: its Opex item, else its Capex project (key of `execution.budgets`)."""
+    return ("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)
+
+
 def contract_value_info(c: Contract, budget: Optional[int], link: Dict[str, Any]) -> Tuple[Optional[int], bool, Optional[str]]:
     """(value after VAT, overridden, source text): the contract's own value, else the live budget of its Opex item / Capex project
     (`budget`, from `execution.budgets`; `link` = `_links` entry). 0 counts as unset."""
@@ -70,8 +75,7 @@ def contract_value(db: Session, c: Contract) -> Optional[int]:
     """Value of one contract (see `contract_value_info`); reads the budget only when the contract has no value of its own."""
     if c.value_amount:
         return c.value_amount
-    key = ("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)
-    return execution.budgets(db, [c.opex_id] if c.opex_id else (), [] if c.opex_id else [c.capex_project_id]).get(key)
+    return execution.budgets(db, [c.opex_id] if c.opex_id else (), [] if c.opex_id else [c.capex_project_id]).get(budget_key(c))
 
 
 def schedule_over(value: Optional[int], scheduled: int) -> int:
@@ -84,8 +88,7 @@ def schedule_overs(db: Session, rows: Iterable[Contract]) -> Dict[int, int]:
     rows = list(rows)
     money = execution.by_contract(db, [c.id for c in rows])
     budget = execution.budgets(db, {c.opex_id for c in rows if c.opex_id}, {c.capex_project_id for c in rows if c.capex_project_id})
-    return {c.id: schedule_over(c.value_amount or budget.get(("opex", c.opex_id) if c.opex_id else ("capex", c.capex_project_id)),
-                                money[c.id]["scheduled"]) for c in rows}
+    return {c.id: schedule_over(c.value_amount or budget.get(budget_key(c)), money[c.id]["scheduled"]) for c in rows}
 
 
 def reached(contract_status: str, payment_statuses: Iterable[str]) -> bool:

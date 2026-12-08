@@ -1371,12 +1371,6 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 @media (max-width:640px){.hs-table th,.hs-table td{white-space:normal;}.hs-table td.wrap{max-width:none;}}
 
 /* Kế hoạch năm sau: one primary action, "Khác" menu for the rest, Xoá apart. */
-.bp-menu{position:relative;}
-.bp-menu>summary{list-style:none;cursor:pointer;}
-.bp-menu>summary::-webkit-details-marker{display:none;}
-.bp-menu>summary::after{content:"";display:inline-block;width:6px;height:6px;margin:-3px 0 0 8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);vertical-align:middle;}
-.bp-menu-list{position:absolute;z-index:20;top:calc(100% + 4px);left:0;display:flex;flex-direction:column;align-items:stretch;min-width:220px;padding:var(--space-1);background:var(--bg-surface);border:1px solid var(--border-strong);border-radius:var(--radius-md);box-shadow:var(--z400);}
-.bp-menu-list .btn{justify-content:flex-start;white-space:normal;text-align:left;}
 .sim-actions .bp-delete{margin-left:auto;}
 
 /* Cài đặt: the tab groups live in the sub-menu from 1024 px up; below it the "Mục" select of #pageTabs stays. */
@@ -1584,3 +1578,34 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .table-card > .hm-toolbar .hm-views{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;}
 .table-card > .hm-toolbar .hm-view{flex:none;}
 .table-card > .sp-search-row{margin-bottom:var(--space-3);}
+.sp-imp-recent{list-style:none;margin:0 0 var(--space-3);padding:0;display:grid;gap:var(--space-2);}
+.sp-imp-recent li{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap;font-size:var(--fs-caption);}
+[data-imp-recent]:not(:empty){margin-top:var(--space-4);}
+/* Tổng quan ngân sách ở 390 px: ô 0 đ ẩn trong thẻ xếp chồng; bảng dữ liệu biểu đồ / heatmap vừa khung, không che cột cuối. */
+@media (max-width:599px){.table-stack td.is-zero{display:none;}}
+@media (max-width:480px){
+  .chart-table table{width:100%;min-width:0;}
+  .chart-table th,.chart-table td{padding-inline:var(--space-2);white-space:normal;}
+  .sr-hm-tall th,.sr-hm-tall td{padding-inline:var(--space-2);}
+  .sr-hm-tall thead th{white-space:normal;overflow-wrap:anywhere;}
+}
+@media (max-width:599px){
+  .table-stack-inline tr{display:flex;flex-wrap:wrap;column-gap:var(--space-4);align-items:baseline;}
+  .table-stack-inline td{flex:0 1 auto;gap:var(--space-2);}
+  .table-stack-inline td:first-child,.table-stack-inline td.wrap,.table-stack-inline td[colspan]{flex:1 0 100%;}
+}
+/* Opex: chọn nhiều (X-9). Ô chọn chỉ hiện khi bật chế độ; thanh dính ở đáy danh sách. */
+.sp-pick{display:none;vertical-align:middle;margin:0 var(--space-1) 0 0;accent-color:var(--brand);}
+.is-pick .sp-pick{display:inline-block;}
+.is-pick .sp-li{user-select:none;}
+.sp-li.is-picked{background:var(--selected-bg);}
+.sp-pickbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);padding:var(--space-3) var(--space-4);background:var(--bg-elevated);border-bottom:1px solid var(--border-subtle);}
+.sp-pickbar[hidden]{display:none;}
+.sp-pickbar-n{flex:1 1 auto;min-width:0;}
+/* Narrow screens: the list scrolls with the page, so the bar floats at the bottom (above the tab bar). */
+@media (max-width:1023px){
+  .sp-pickbar{position:fixed;inset-inline:0;bottom:0;z-index:20;border-top:1px solid var(--border-subtle);border-bottom:0;}
+  .sp-pickbar-n{flex-basis:100%;}
+  .hm-list:has(.sp-pickbar:not([hidden])){padding-bottom:120px;}
+}
+@media (max-width:639px){.sp-pickbar{bottom:var(--tabbar-total);}}

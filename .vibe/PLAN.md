@@ -1,5 +1,5 @@
-# Mục tiêu
-(chưa có tính năng đang làm — PR3 Tài chính đã đóng, xem HISTORY.md)
+# PLAN
+(chưa có tính năng đang làm — vòng Hoãn §6 đã đóng 08/12, xem HISTORY.md)
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 
@@ -272,11 +272,16 @@ Gói chờ câu trả lời: D3 cần Q1(c); H cần Q2 cho phần ngoài danh s
 - Q3-X Tìm tờ trình theo mã Opex cần `opexCodes` trong danh sách (`routers/spend_proposals.py:246`).
 - Q4-X `spend_renovation.js` (RN_STATUS), `spend_quote.js` (QT/VD) còn dùng glyph sức khoẻ cho trạng thái quy trình; chưa có test tự động cho `uiDateAfter` / `spFilteredEmpty`.
 
-## Hoãn §6. Từ Tài chính PR3 (07/12, critique 37/40)
-- F3-1 Tổng quan ở 390 dài (~6.800 px): ẩn cột / dòng toàn 0 khi Capex = 0 (NCC, Theo loại), gộp bước bằng 0 (`spend_report.js`). Làm được, S.
-- F3-2 H7 chọn nhiều / thao tác hàng loạt + tab trạng thái Capex = gói X-2 + X-9 (D19). L.
-- F3-3 Lời văn: tách tiêu đề Tổng quan (lời khuyên năm sau / tổng năm nay); Hồ sơ chứng từ khi AI tắt ("tự chia"); phụ đề "Thiếu hồ sơ bắt buộc". S.
-- F3-4 Dòng bước trong danh sách 3 dạng (Capex "Bước 4/9", HĐ "Bước tiếp:", Đợt "Chưa đến bước thanh toán"). S.
-- F3-5 /simplify chưa sửa: trục tháng / quý dựng 2 nơi (`execution.cashflow`, `report._expiry_matrix` → một `fiscal` helper); `budget_plan.summary` nên trả `deltaText` như `report._compare` (bỏ chữ tự dựng ở Excel / JS, `capexPlanned`); `FieldError` chuyển `shared/errors.py` + `spMsg` tự thử `uiFieldError`; một handler tìm chung cho `.sp-search-row`; `spActionsHtml` nhận object thay vì parse HTML; `#spDialog` trong `ui.js` (một cơ chế sheet); cờ `narrowed` nên từ server; `budget_key(c)` dùng chung; `spOverSchedule` gộp vào `spOverHtml`; đọc pref `recentSpend` 2 nơi; cache `spCodeLists`. M.
-- F3-6 Vẽ lại biểu đồ khi đổi theme (`uiChart` toàn app); tìm phía server cho ô chọn mã (Q1); kiểm WebKit; bảng "Xem bảng" của biểu đồ tràn ở 390 (`ui.js`); PDF / Excel Tổng quan chưa có `scheduleOverLines` / `tone`; `spend_plan.js` `bp-menu` chưa `uiMoreMenu`; `dc_assets._add_months` trùng `fiscal.add_months`; J / K ghi vào Gần đây; placeholder / datalist `spend_quote.js` (file cấm).
-- F3-7 `test_pdf_fill[backup-pdf]` fail cả trên main (trang 4 đầy 0,84) — không thuộc Tài chính.
+## Hoãn §6. Còn lại sau vòng 08/12 (PR §6)
+- F3-5a Q-4 một cơ chế sheet `#spDialog` trong `ui.js` — cần test Playwright Back / Forward trước (D5).
+- F3-6a Kiểm WebKit / Safari — container chỉ có Chromium.
+- F3-6b Ô chọn mã ở Giải pháp & báo giá (`spend_quote.js`) — chờ chủ SP cho phép sửa file.
+- F3-6c `uiChart` dạng hàm theo theme: chỉ Tổng quan ngân sách dùng; view khác giữ (D7).
+- F3-7 `-k backup` chạy riêng có 4 test lệ thuộc thứ tự (cả bộ thì pass) — không thuộc Tài chính.
+- S-1 Hoàn tác nhập Excel chạy ~14 truy vấn / dòng: gom blocker theo lô bằng `IN (...)` khi có lô lớn thật (≤ 2.000 dòng, thao tác hiếm).
+- S-2 `list_projects` Capex nhận `status` CSV / `size` + counts: tab Capex và ô chọn mã đang lọc phía client trên trần 500.
+- S-3 `payDue` so chuỗi "Chưa có hạn": server nên trả `dueLabel` null.
+- S-4 `month_span` / `pct_change` / `vn_pct` sang `shared/`; gộp `budget_plan._delta_text` với `report._compare`.
+- S-5 Xoá dự án Capex để lại SpendFile mồ côi của Opex sinh ra (có từ trước; đổi hành vi xoá file).
+- S-6 Loại chi phí đã ngừng vẫn gán được qua API (PUT đơn lẻ và bulk cùng hành vi).
+- S-7 Critique Tài chính chưa chấm lại sau vòng §6 (lần gần nhất 37/40, PR #302).

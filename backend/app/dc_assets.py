@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from .models import DcAsset
 from .shared.identity import norm_serial
+from .spend.fiscal import add_months
 from .shared.text import norm_text
 from .shared.xlsx_io import XlsxError, read_rows
 
@@ -313,13 +314,6 @@ def age_bucket(months: Optional[int], limit: int) -> str:
     return "ge5" if months >= limit else "3to5"
 
 
-def _add_months(d: dt.date, n: int) -> dt.date:
-    y, m = divmod(d.month - 1 + n, 12)
-    y, m = d.year + y, m + 1
-    last = [31, 29 if y % 4 == 0 and (y % 100 or y % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]
-    return dt.date(y, m, min(d.day, last))
-
-
 def opex_links(db: Session, keys: Iterable[str]) -> Dict[str, List[Dict[str, Any]]]:
     """serial key → Opex items whose device list has that serial (any spelling: spaces, case)."""
     from .spend.models import OpexAsset, OpexItem, SpendCategory, SpendVendor
@@ -393,7 +387,7 @@ def evaluate(a: DcAsset, links: List[Dict[str, Any]], today: dt.date, limit: int
                            "Chưa ghép hợp đồng bảo hành phần cứng" if hw["state"] == "none" else "Bảo hành mới chưa bắt đầu")
     elif months >= warn:
         worse("warn")
-        reasons.append(f"Đủ {age_text(limit)} vào {_add_months(a.acquired_on, limit).strftime('%m/%Y')}")
+        reasons.append(f"Đủ {age_text(limit)} vào {add_months(a.acquired_on, limit).strftime('%m/%Y')}")
     if hw["state"] == "expired" and months is not None and months < limit:
         worse("warn")
         reasons.append(f"Hết bảo hành phần cứng từ {hw['end'].strftime('%d/%m/%Y')}")
@@ -457,7 +451,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             "updatedBy": a.updated_by, "decision": decision_public(a),
             "disposedOn": a.disposed_on.isoformat() if a.disposed_on else None,
             "ageMonths": ev["months"], "ageText": age_text(ev["months"]), "ageBucket": bucket,
-            "limitDate": _add_months(a.acquired_on, limit).isoformat() if a.acquired_on else None,
+            "limitDate": add_months(a.acquired_on, limit).isoformat() if a.acquired_on else None,
             "level": ev["level"], "reasons": ev["reasons"],
             "levelText": (EXIT_DONE.get(a.exit_kind or "dispose", "Đã thanh lý") if a.disposed_on else "Đã thanh lý")
             if a.removed else LEVEL_TEXT[ev["level"]],
@@ -551,7 +545,7 @@ def group_of(db: Session, asset_id: int, year_end: dt.date, limit: Optional[int]
     biz = (a.business_function or "").strip()
     return [x for x in db.query(DcAsset).filter(DcAsset.category == a.category, DcAsset.removed.is_(False),
                                                DcAsset.acquired_on.isnot(None))
-            if (x.business_function or "").strip() == biz and _add_months(x.acquired_on, limit) <= year_end]
+            if (x.business_function or "").strip() == biz and add_months(x.acquired_on, limit) <= year_end]
 
 
 # ---------------------------------------------------------------- budget plan (Kế hoạch năm sau)
@@ -586,7 +580,7 @@ def plan_suggestions(db: Session, year_start: dt.date, year_end: dt.date,
     from .spend.models import SpendCategory
     limit = limit or get_settings().asset_age_limit_months
     rows = [a for a in db.query(DcAsset).filter(DcAsset.removed.is_(False), DcAsset.acquired_on.isnot(None))
-            if _add_months(a.acquired_on, limit) <= year_end]
+            if add_months(a.acquired_on, limit) <= year_end]
     if not rows:
         return []
     cats = [c for c in db.query(SpendCategory).filter(SpendCategory.active.is_(True)).order_by(SpendCategory.sort_order, SpendCategory.id)]
@@ -601,7 +595,7 @@ def plan_suggestions(db: Session, year_start: dt.date, year_end: dt.date,
     extend: Dict[Tuple[str, str], List[DcAsset]] = defaultdict(list)
     for a in rows:
         key = (a.category, (a.business_function or "").strip())
-        due = _add_months(a.acquired_on, limit)
+        due = add_months(a.acquired_on, limit)
         kept = extended_until(a, year_start)
         if kept is not None and kept >= year_end:
             if a.decision == "extend" and not any(o["status"] != "stopped" for o in hw_items(a)):

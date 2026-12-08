@@ -20,7 +20,8 @@ from ..timeutil import to_iso_utc
 from . import codes, fiscal
 from .errors import bad as _bad
 from .models import (
-    BILLING_CYCLES, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendVendor,
+    BILLING_CYCLES, Contract, DocLink, OpexAsset, OpexAttachment, OpexItem, ProposalOpex, QuoteRequest, SpendCategory,
+    SpendCostCenter, SpendFile, SpendReminderLog, SpendVendor,
 )
 from .settings import SpendSettings
 
@@ -248,12 +249,42 @@ def resolve_vendor(db: Session, data: Dict[str, Any], user: User, request: Optio
     return v.id
 
 
-def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSettings, user: User,
-                 request: Optional[Request], creating: bool) -> None:
-    cat = db.get(SpendCategory, int(data.get("categoryId") or 0))
+def checked_category(db: Session, v: Any) -> int:
+    try:
+        cat = db.get(SpendCategory, int(v or 0))
+    except (TypeError, ValueError):
+        cat = None
     if not cat:
         _bad("Chọn loại chi phí.", "categoryId")
-    item.category_id = cat.id
+    return cat.id
+
+
+def checked_cost_center(db: Session, v: Any) -> Optional[int]:
+    if not v:
+        return None
+    try:
+        cc = db.get(SpendCostCenter, int(v))
+    except (TypeError, ValueError):
+        cc = None
+    if not cc:
+        _bad("Trung tâm chi phí không tồn tại.", "costCenterId")
+    return cc.id
+
+
+def checked_owner_name(v: Any) -> str:
+    return _text(v, "người phụ trách", 128, required=True, field="ownerName")
+
+
+def checked_owner_email(v: Any) -> Optional[str]:
+    email = _text(v, "email người phụ trách", 255, field="ownerEmail")
+    if email and not EMAIL_RE.match(email):
+        _bad("Email người phụ trách không hợp lệ.", "ownerEmail")
+    return email
+
+
+def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSettings, user: User,
+                 request: Optional[Request], creating: bool) -> None:
+    item.category_id = checked_category(db, data.get("categoryId"))
     item.title = _text(data.get("title"), "nội dung dịch vụ", 255, required=True, field="title")
     item.description = _text(data.get("description"), "mô tả", 5000, field="description")
     item.vendor_id = resolve_vendor(db, data, user, request)
@@ -284,18 +315,9 @@ def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSe
     item.amount_gross = _money(gross, "Số tiền sau VAT", "amountGross") if gross not in (None, "") else gross_of(item.amount_net, item.vat_pct)
     if item.amount_gross < item.amount_net:
         _bad("Số tiền sau VAT không được nhỏ hơn trước VAT.", "amountGross")
-    cc = data.get("costCenterId")
-    if cc:
-        if not db.get(SpendCostCenter, int(cc)):
-            _bad("Trung tâm chi phí không tồn tại.", "costCenterId")
-        item.cost_center_id = int(cc)
-    else:
-        item.cost_center_id = None
-    item.owner_name = _text(data.get("ownerName"), "người phụ trách", 128, required=True, field="ownerName")
-    email = _text(data.get("ownerEmail"), "email người phụ trách", 255, field="ownerEmail")
-    if email and not EMAIL_RE.match(email):
-        _bad("Email người phụ trách không hợp lệ.", "ownerEmail")
-    item.owner_email = email
+    item.cost_center_id = checked_cost_center(db, data.get("costCenterId"))
+    item.owner_name = checked_owner_name(data.get("ownerName"))
+    item.owner_email = checked_owner_email(data.get("ownerEmail"))
     if creating:
         status = data.get("status") or "active"
         if status not in ("planned", "active"):
@@ -321,7 +343,8 @@ def snapshot(item: OpexItem) -> Dict[str, Any]:
     return {"fiscalYear": item.fiscal_year, "amountNet": item.amount_net, "vatPct": str(item.vat_pct),
             "amountGross": item.amount_gross, "startDate": item.start_date, "endDate": item.end_date,
             "status": item.status, "vendorId": item.vendor_id, "categoryId": item.category_id,
-            "title": item.title, "ownerName": item.owner_name, "costCenterId": item.cost_center_id}
+            "title": item.title, "ownerName": item.owner_name, "ownerEmail": item.owner_email,
+            "costCenterId": item.cost_center_id}
 
 
 def diff(before: Dict[str, Any], after: Dict[str, Any]) -> Dict[str, List[Any]]:
@@ -382,6 +405,14 @@ def mark_renewed(db: Session, item: OpexItem, new: OpexItem, user: User, request
     audit(db, user, request, "spend.opex.renew", code=item.code, newCode=new.code, status=[before, item.status])
 
 
+def unmark_renewed(db: Session, pred: OpexItem, status: str, user: User, request: Optional[Request], **detail) -> None:
+    """Give `pred` back its pre-renewal `status` (undo of `mark_renewed`), audit."""
+    bump_version(db, pred)
+    pred.status = status
+    pred.updated_at, pred.updated_by = dt.datetime.utcnow(), user.username
+    audit(db, user, request, "spend.opex.renew.undo", code=pred.code, status=["renewed", status], **detail)
+
+
 TRANSITIONS = {
     "confirm": ({"planned"}, "active"),
     "stop": ({"planned", "active"}, "stopped"),
@@ -437,3 +468,38 @@ def attachments(db: Session, item: OpexItem) -> List[Dict[str, Any]]:
 def file_out(f: SpendFile) -> Dict[str, Any]:
     return {"id": f.id, "name": f.original_name, "sizeBytes": f.size_bytes, "mime": f.mime,
             "uploadedBy": f.uploaded_by, "uploadedAt": to_iso_utc(f.uploaded_at), "purged": f.purged_at is not None}
+
+
+def delete_opex_children(db: Session, ids: List[int]) -> None:
+    """Bulk-delete the attachment links, assets and reminder log of Opex `ids` (explicit: SQLite, used by tests and dev,
+    does not enforce ON DELETE CASCADE by default)."""
+    for model in (OpexAttachment, OpexAsset, SpendReminderLog):
+        db.query(model).filter(model.opex_id.in_(ids)).delete(synchronize_session=False)
+
+
+def delete_opex(db: Session, item: OpexItem, user: User, request: Optional[Request],
+                keep_doc_links: bool = False) -> List[SpendFile]:
+    """Guard + delete one Opex and its children in the caller's transaction (no commit).
+    Returns the SpendFile rows; the caller removes the blobs after commit."""
+    if db.query(OpexItem.id).filter(OpexItem.renewed_from_id == item.id).first():
+        raise HTTPException(409, "Khoản đã có khoản gia hạn kế nhiệm — không xoá được, hãy chuyển sang Ngừng.")
+    if db.query(ProposalOpex.opex_id).filter(ProposalOpex.opex_id == item.id).first():
+        raise HTTPException(409, "Khoản đã có tờ trình gắn vào — không xoá được, hãy chuyển sang Ngừng.")
+    if db.query(Contract.id).filter(Contract.opex_id == item.id).first():
+        raise HTTPException(409, "Khoản đã có hợp đồng gắn vào — không xoá được, hãy chuyển sang Ngừng.")
+    if db.query(QuoteRequest.id).filter(QuoteRequest.opex_id == item.id).first():
+        raise HTTPException(409, "Khoản đã có gói báo giá gắn vào — không xoá được, hãy chuyển sang Ngừng.")
+    doc_links = db.query(DocLink).filter(DocLink.opex_id == item.id)
+    if keep_doc_links and doc_links.first():
+        raise HTTPException(409, "Khoản đã có hồ sơ chứng từ liên kết — giữ lại.")
+    file_rows = (db.query(SpendFile).join(OpexAttachment, OpexAttachment.file_id == SpendFile.id)
+                 .filter(OpexAttachment.opex_id == item.id).all())
+    audit(db, user, request, "spend.opex.delete", code=item.code, before=snapshot(item),
+          files=[{"name": f.original_name, "sha256": f.sha256} for f in file_rows])
+    doc_links.delete(synchronize_session=False)
+    delete_opex_children(db, [item.id])
+    for f in file_rows:
+        db.delete(f)
+    db.flush()
+    db.delete(item)
+    return file_rows

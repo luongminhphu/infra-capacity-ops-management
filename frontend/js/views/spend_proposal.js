@@ -222,18 +222,17 @@ async function ppOpenDetail(code, note, focus) {
     <h3 class="sp-h">Hợp đồng liên quan</h3>${contracts}
     ${spCan('editor') ? `<div class="sp-inline cp-inline">${spCodePicker({ id: 'ppContract', name: 'contractCode', label: 'Hợp đồng', options: [] })}<button class="btn btn-secondary btn-sm" type="button" id="ppLink">Gắn hợp đồng</button></div>` : ''}
     ${edit}`;
-  const btn = (attr, label, cls = 'btn-secondary') => `<button class="btn ${cls} btn-sm" type="button" ${attr}>${label}</button>`;
   const key = ppStepKey(p, canCreate), [role, label] = key ? PP_STEPS[key] : [];
   const head = spHead({ next: key && { label: key === 'gen' && ppState.ai.enabled ? 'Soạn bằng AI' : label }, role, doneLabel: (PP_STATUS[p.status] || ['', p.statusLabel])[1] });
   const attr = { gen: `data-pp-gen="${ppState.ai.enabled ? 1 : 0}"`, contract: 'id="ppCreateContract"' }[key] || `data-pp-cmd="${key}"`;
   const gens = draft && spCan('editor') ? [...(ppState.ai.enabled ? [['1', p.file ? 'Soạn lại bằng AI' : 'Soạn bằng AI']] : []),
     ['0', p.file ? 'Soạn lại file (chỉ dữ liệu)' : 'Soạn file (chỉ dữ liệu)']] : [];
-  const genBtn = ([g, text]) => btn(`data-pp-gen="${g}"`, text) + (g === '0' ? uiInfo('Chỉ điền các trường dữ liệu và bảng chi phí vào mẫu .docx, không nhờ AI viết nội dung. Bạn tự chỉnh phần lời văn trong file.', 'Soạn file chỉ dữ liệu') : '');
+  const genBtn = ([g, text]) => ({ ...btn(`data-pp-gen="${g}"`, text), after: g === '0' ? uiInfo('Chỉ điền các trường dữ liệu và bảng chi phí vào mẫu .docx, không nhờ AI viết nội dung. Bạn tự chỉnh phần lời văn trong file.', 'Soạn file chỉ dữ liệu') : '' });
   const actions = spActionsHtml({
-    primary: head.primary ? btn(attr, head.primary, 'btn-primary') : '',
+    primary: head.primary ? spBtn(attr, head.primary, 'btn-primary') : '',
     state: head.state,
     secondary: [
-      p.status === 'submitted' && spCan('approver') ? btn('data-pp-cmd="reject"', 'Không duyệt') : '',
+      p.status === 'submitted' && spCan('approver') ? spBtn('data-pp-cmd="reject"', 'Không duyệt') : '',
       ...gens.slice(key === 'gen' ? 1 : 0).map(genBtn),
     ],
     more: [spCan('admin') && (p.status !== 'approved' || p.imported) && { attr: 'id="ppDelete"', label: 'Xoá', danger: true }] });

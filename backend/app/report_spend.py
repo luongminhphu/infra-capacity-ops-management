@@ -11,7 +11,7 @@ from .pdf_kit import status_pill as _status_mark  # one status mark for every re
 from typing import Any, Dict, List, Optional
 
 from .pdf_kit import (COLORS, _base_css, _exec_visual_css, _now_str, _stat_tiles_html, bar_cell, esc,
-                         html_to_pdf_bytes, svg_bar_chart)
+                         html_to_pdf_bytes, level_pill, svg_bar_chart)
 from .spend.service import date_vn, money_vn
 
 MAX_EXPIRING_ROWS = 25
@@ -86,17 +86,34 @@ def _years(r: Dict[str, Any]) -> str:
         {"name": "Opex", "color": COLORS["primary"], "values": [_millions(y["opex"]) for y in ys]},
         {"name": "Capex", "color": COLORS["accent"], "values": [_millions(y["capex"]) for y in ys]},
     ], width=690, height=230, unit="")
+    ex = r["execution"]
+    done = ex["itemScope"]
+    head = ["Năm", "Opex", "Capex", "Tổng"] + (["Lịch thanh toán", "Đã trả"] if done else [])
+    cols = (1, 2, 3) + ((4, 5) if done else ())
+    extra = lambda e: [esc(money_vn(e["scheduled"])), esc(money_vn(e["paid"]))] if done else []  # noqa: E731
     rows = [[f"FY {y['fiscalYear']}", esc(money_vn(y["opex"])), esc(money_vn(y["capex"])), f"<b>{esc(money_vn(y['total']))}</b>"]
-            for y in ys]
+            + extra(y) for y in ys]
     rows.append(["<b>Tổng</b>", esc(money_vn(r["totals"]["opex"])), esc(money_vn(r["totals"]["capex"])),
-                 f"<b>{esc(money_vn(r['totals']['total']))}</b>"])
+                 f"<b>{esc(money_vn(r['totals']['total']))}</b>"] + extra(ex["totals"]))
+    note = ("" if done else '<div class="small-note">Đang lọc theo loại / NCC / số tiền: không in lịch thanh toán và đã trả, '
+            'vì hai số này tính theo cả khoản, không theo dòng đã lọc.</div>')
+    note += ('<div class="small-note">Lịch thanh toán / đã trả tính theo năm của khoản, không theo ngày trả.</div>' if done else "")
     legend = (f'<div class="legend"><span><span class="dot" style="background:{COLORS["primary"]}"></span>Opex</span>'
               f'<span><span class="dot" style="background:{COLORS["accent"]}"></span>Capex</span><span>đơn vị: triệu đồng, sau VAT</span></div>')
     return f"""
   <div class="section">
     <div class="section-title">1. Ngân sách theo năm tài chính</div>
-    {chart}{legend}{_table(["Năm", "Opex", "Capex", "Tổng"], rows, (1, 2, 3))}
+    {chart}{legend}{_table(head, rows, cols)}{note}{_over(ex["scheduleOverLines"])}
   </div>"""
+
+
+def _over(lines: List[Dict[str, Any]]) -> str:
+    """Contracts whose payment schedule exceeds the budget of their item / project (not narrowed by the filter)."""
+    if not lines:
+        return ""
+    rows = [["Opex" if i["kind"] == "opex" else "Capex", esc(i["code"]), esc(money_vn(i["over"]))] for i in lines]
+    return (f'<div class="section-sub" style="margin-top:8px;">{level_pill("warn")} Hợp đồng có lịch đợt vượt giá trị ngân sách</div>'
+            + _table(["Loại", "Mã", "Vượt"], rows, (2,)))
 
 
 def _categories(r: Dict[str, Any]) -> str:
@@ -117,11 +134,10 @@ def _expiring(r: Dict[str, Any]) -> str:
         summary = _table(["Quý (theo FY)", "Số khoản", "Tổng sau VAT"],
                          [[esc(g["label"]), str(g["count"]), esc(money_vn(g["total"]))] for g in groups], (1, 2))
         items = [i for g in groups for i in g["items"]][:MAX_EXPIRING_ROWS]
-        detail = _table(["Mã", "Dịch vụ", "Nhà cung cấp", "Hết hạn", "Còn", "Sau VAT", "Phụ trách"], [
+        detail = _table(["Mã", "Dịch vụ", "Nhà cung cấp", "Hết hạn", "Còn", "Mức", "Sau VAT", "Phụ trách"], [
             [esc(i["code"]), esc(i["title"]), esc(i["vendor"]), esc(date_vn(_d(i["endDate"]))),
-             _pill(f"{i['daysLeft']} ngày" if i["daysLeft"] >= 0 else f"quá {-i['daysLeft']} ngày",
-                   "crit" if i["daysLeft"] < 0 else "bad" if i["daysLeft"] <= 30 else "warn" if i["daysLeft"] <= 90 else "ok"),
-             esc(money_vn(i["amountGross"])), esc(i["owner"])] for i in items], (5,))
+             esc(f"{i['daysLeft']} ngày" if i["daysLeft"] >= 0 else f"quá {-i['daysLeft']} ngày"), level_pill(i["tone"]),
+             esc(money_vn(i["amountGross"])), esc(i["owner"])] for i in items], (6,))
         more = sum(g["count"] for g in groups) - len(items)
         body = summary + '<div style="height:8px"></div>' + detail + (
             f'<div class="small-note">… và {more} khoản khác — xem file Excel.</div>' if more > 0 else "")

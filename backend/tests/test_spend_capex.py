@@ -6,7 +6,7 @@ import pytest
 
 from app.database import SessionLocal
 from app.spend.capex import plan_item
-from app.spend.models import CapexItem, CapexProject, OpexItem, SpendCategory
+from app.spend.models import CapexItem, CapexProject, OpexItem, QuoteRequest, SpendCategory
 from app.spend.settings import SpendSettings
 
 from test_spend_opex import _cat_id, _login, admin, app_, editor  # noqa: F401  (fixtures)
@@ -165,6 +165,17 @@ def test_back_to_draft_removes_managed_and_delete_rules(app_, admin, editor):
     assert admin.delete(f"/api/spend/capex/{p['code']}").status_code == 409     # has a confirmed Opex
     q = editor.post("/api/spend/capex", json=_project()).json()
     assert admin.delete(f"/api/spend/capex/{q['code']}").status_code == 200
+
+
+def test_delete_capex_with_quote_pack_is_409_not_500(app_, admin, editor):
+    q = editor.post("/api/spend/capex", json=_project()).json()
+    db = SessionLocal()
+    pid = db.query(CapexProject).filter_by(code=q["code"]).one().id
+    db.add(QuoteRequest(code="BG-2026-0901", title="Gói", workstream="other", capex_project_id=pid, created_by="t"))
+    db.commit()
+    db.close()
+    r = admin.delete(f"/api/spend/capex/{q['code']}")
+    assert r.status_code == 409 and "báo giá" in r.text
 
 
 def test_validation_and_locking(app_, editor):

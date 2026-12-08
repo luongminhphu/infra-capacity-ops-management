@@ -108,13 +108,11 @@ def cashflow(db: Session, ids: Dict[Tuple[str, int], str], t: Dict[str, Any], ye
     "signed", as `by_line`). The axis runs without gaps from the first to the last fiscal year of the filter. Outside it:
     "before" / "after"; no date: "none"."""
     years = sorted(set(years))
-    first = fiscal.fiscal_range(years[0], start_month)[0]
-    months = [fiscal.add_months(first, i) for i in range((years[-1] - years[0] + 1) * 12)]
+    months = fiscal.month_span(fiscal.fiscal_range(years[0], start_month)[0], fiscal.fiscal_range(years[-1], start_month)[1])
     quarterly = len(months) > 24
     cols = {}
     for d in months:
-        q = fiscal.fiscal_quarter(d, start_month)
-        key, label = (q["key"], q["label"]) if quarterly else (f"{d:%Y-%m}", f"T{d.month}/{d.year}")
+        key, label, _ = fiscal.period_label(d, start_month, quarterly)
         cols.setdefault(key, {"key": key, "label": label})
     order = [{"key": "before", "label": "Trước"}, *cols.values(), {"key": "after", "label": "Sau"}, {"key": "none", "label": "Chưa có hạn"}]
     out = {c["key"]: {**c, "paid": 0, "dueSigned": 0, "dueUnsigned": 0} for c in order}
@@ -129,7 +127,7 @@ def cashflow(db: Session, ids: Dict[Tuple[str, int], str], t: Dict[str, Any], ye
             if d is None:
                 key = "none"
             else:
-                key = fiscal.fiscal_quarter(d, start_month)["key"] if quarterly else f"{d:%Y-%m}"
+                key = fiscal.period_label(d, start_month, quarterly)[0]
                 if key not in out:
                     key = "before" if d < months[0] else "after"
             c = out[key]
@@ -143,10 +141,13 @@ def cashflow(db: Session, ids: Dict[Tuple[str, int], str], t: Dict[str, Any], ye
                          "pct": round(t["scheduled"] * 100.0 / t["budget"], 1) if t["budget"] else None}}
 
 
-def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterable[int] = (), start_month: int = 1) -> Dict[str, Any]:
+def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterable[int] = (), start_month: int = 1,
+               item_scope: bool = True, with_cashflow: bool = True) -> Dict[str, Any]:
     """Execution of the Opex items / Capex projects present in the budget overview rows ({kind, code, fiscalYear}).
     Against their FULL budget (contracts are per item / project, not per filtered Capex item line); a project with
-    several rows counts once."""
+    several rows counts once. `item_scope` False = the filter narrows by category / vendor / amount, so paid / scheduled
+    (whole items) no longer match the filtered budget: consumers must not show them per year. `with_cashflow` False skips
+    the instalment series (PDF / Excel do not print it)."""
     years: Dict[Tuple[str, str], int] = {}
     for r in rows:
         years[(r["kind"], r["code"])] = r["fiscalYear"]
@@ -161,12 +162,12 @@ def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterab
     for key, e in lines.items():
         by_year.setdefault(years[(key[0], ids[key])], []).append(e)
     t = totals(lines.values())
-    out = {"totals": t,
+    out = {"totals": t, "itemScope": item_scope,
            "scheduleOverLines": [{"kind": key[0], "code": ids[key], "over": e["scheduled"] - e["budget"]}
                                  for key, e in lines.items() if e["scheduled"] > e["budget"]],
            "byYear": [{"fiscalYear": y, **{k: v for k, v in totals(es).items() if k in ("budget", "scheduled", "paid")}}
                       for y, es in sorted(by_year.items())]}
-    if fiscal_years:
+    if fiscal_years and with_cashflow:
         out["cashflow"] = cashflow(db, ids, t, fiscal_years, start_month)
     return out
 

@@ -17,7 +17,7 @@ from ..features import require_feature
 from ..models import AuditLog, HostSnapshot, SnapshotRun, User
 from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, workflow, workspace
 from ..spend.models import (
-    CATEGORY_GROUPS, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendReminderLog, SpendVendor,
+    CATEGORY_GROUPS, CLOSED_STATUSES, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendVendor,
 )
 from ..spend.roles import LABELS, effective_role, require_spend
 from ..timeutil import to_iso_utc
@@ -312,6 +312,64 @@ def create_opex(request: Request, data: Dict[str, Any] = Body(...), user: User =
     return _detail(db, item)
 
 
+BULK_MAX = 100
+BULK_KEYS = ("ownerName", "ownerEmail", "costCenterId", "categoryId")
+
+
+@router.post("/opex/bulk", summary="Sửa nhiều khoản Opex")
+def bulk_update_opex(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
+                     db: Session = Depends(get_db)):
+    """Owner / email / cost centre / category for up to 100 lines, all or nothing. Money, dates, status and
+    amount_mode stay untouched (D4)."""
+    items, vals = data.get("items"), data.get("set")
+    if not isinstance(items, list) or not 1 <= len(items) <= BULK_MAX:
+        raise HTTPException(400, f"Chọn từ 1 đến {BULK_MAX} khoản.")
+    if not isinstance(vals, dict) or not vals or set(vals) - set(BULK_KEYS):
+        raise HTTPException(400, f"Chỉ được đổi: {', '.join(BULK_KEYS)}.")
+    if any(isinstance(v, bool) or not isinstance(v, (str, int, type(None))) for v in vals.values()):
+        raise HTTPException(400, "Giá trị không hợp lệ.")
+    versions: Dict[str, int] = {}
+    for it in items:
+        try:
+            code, ver = str(it["code"]), int(it["rowVersion"])
+        except (TypeError, KeyError, ValueError):
+            raise HTTPException(400, "Mỗi khoản cần code và rowVersion.")
+        if code in versions:
+            raise HTTPException(400, f"Mã {code} bị trùng.")
+        versions[code] = ver
+    new: Dict[str, Any] = {}      # validated once, applied to every line
+    if "ownerName" in vals:
+        new["owner_name"] = service.checked_owner_name(vals["ownerName"])
+    if "ownerEmail" in vals:
+        new["owner_email"] = service.checked_owner_email(vals["ownerEmail"])
+    if "costCenterId" in vals:
+        new["cost_center_id"] = service.checked_cost_center(db, vals["costCenterId"])
+    if "categoryId" in vals:
+        new["category_id"] = service.checked_category(db, vals["categoryId"])
+    rows = {r.code: r for r in db.query(OpexItem).filter(OpexItem.code.in_(list(versions))).order_by(OpexItem.id).all()}
+    missing = [c for c in versions if c not in rows]
+    if missing:
+        raise HTTPException(404, f"Không tìm thấy khoản Opex: {', '.join(missing)}.")
+    closed = [c for c, r in rows.items() if r.status in CLOSED_STATUSES]
+    if closed:
+        raise HTTPException(409, f"Khoản đã gia hạn hoặc đã ngừng không sửa được: {', '.join(closed)}.")
+    managed = [c for c, r in rows.items() if capex.is_managed(r)]
+    if managed and {"categoryId", "costCenterId", "ownerName"} & set(vals):
+        raise HTTPException(409, f"Khoản sinh từ dự án Capex: sửa ở dự án — {', '.join(managed)}.")
+    stale = [c for c, r in rows.items() if r.row_version != versions[c]]
+    if stale:
+        raise HTTPException(409, f"{service.STALE_MESSAGE} Khoản: {', '.join(stale)}.")
+    for code, item in rows.items():
+        before = service.snapshot(item)
+        service.bump_version(db, item, versions[code])
+        for k, v in new.items():
+            setattr(item, k, v)
+        item.updated_at, item.updated_by = dt.datetime.utcnow(), user.username
+        service.audit(db, user, request, "spend.opex.update", code=code, changes=service.diff(before, service.snapshot(item)), bulk=True)
+    _commit(db)
+    return {"updated": len(rows), "items": [{"code": c, "rowVersion": r.row_version} for c, r in rows.items()]}
+
+
 @router.get("/opex/{code}", summary="Chi tiết một khoản Opex")
 def get_opex(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
     return _detail(db, _item(db, code))
@@ -321,7 +379,7 @@ def get_opex(code: str, user: User = Depends(require_spend("viewer")), db: Sessi
 def update_opex(code: str, request: Request, data: Dict[str, Any] = Body(...),
                 user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     item = _item(db, code)
-    if item.status in ("renewed", "stopped"):
+    if item.status in CLOSED_STATUSES:
         raise HTTPException(409, "Khoản đã gia hạn hoặc đã ngừng không sửa được — kích hoạt lại hoặc sửa khoản kế nhiệm.")
     try:
         version = int(data.get("rowVersion"))
@@ -368,27 +426,7 @@ router.post("/opex/{code}/reactivate", summary="Kích hoạt lại khoản Opex 
 @router.delete("/opex/{code}", summary="Xoá khoản Opex")
 def delete_opex(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     item = _item(db, code)
-    if db.query(OpexItem.id).filter(OpexItem.renewed_from_id == item.id).first():
-        raise HTTPException(409, "Khoản đã có khoản gia hạn kế nhiệm — không xoá được, hãy chuyển sang Ngừng.")
-    from ..spend.models import ProposalOpex, QuoteRequest
-    if db.query(ProposalOpex.opex_id).filter(ProposalOpex.opex_id == item.id).first():
-        raise HTTPException(409, "Khoản đã có tờ trình gắn vào — không xoá được, hãy chuyển sang Ngừng.")
-    if db.query(Contract.id).filter(Contract.opex_id == item.id).first():
-        raise HTTPException(409, "Khoản đã có hợp đồng gắn vào — không xoá được, hãy chuyển sang Ngừng.")
-    if db.query(QuoteRequest.id).filter(QuoteRequest.opex_id == item.id).first():
-        raise HTTPException(409, "Khoản đã có gói báo giá gắn vào — không xoá được, hãy chuyển sang Ngừng.")
-    file_rows = (db.query(SpendFile).join(OpexAttachment, OpexAttachment.file_id == SpendFile.id)
-                 .filter(OpexAttachment.opex_id == item.id).all())
-    service.audit(db, user, request, "spend.opex.delete", code=item.code, before=service.snapshot(item),
-                  files=[{"name": f.original_name, "sha256": f.sha256} for f in file_rows])
-    # Explicit child deletes: SQLite (tests, dev) does not enforce ON DELETE CASCADE by default.
-    db.query(OpexAttachment).filter(OpexAttachment.opex_id == item.id).delete(synchronize_session=False)
-    db.query(OpexAsset).filter(OpexAsset.opex_id == item.id).delete(synchronize_session=False)
-    db.query(SpendReminderLog).filter(SpendReminderLog.opex_id == item.id).delete(synchronize_session=False)
-    for f in file_rows:
-        db.delete(f)
-    db.flush()
-    db.delete(item)
+    file_rows = service.delete_opex(db, item, user, request)
     _commit(db)
     for f in file_rows:
         files.remove(f)

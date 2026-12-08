@@ -17,6 +17,7 @@ from ..models import utcnow
 CATEGORY_GROUPS = ("hw_warranty", "license", "dc_maintenance", "outsourced", "other")
 BILLING_CYCLES = ("one_time", "monthly", "quarterly", "yearly")
 OPEX_STATUSES = ("planned", "active", "renewed", "stopped")
+CLOSED_STATUSES = ("renewed", "stopped")      # no longer editable / spent
 OPEX_ORIGINS = ("manual", "capex", "renewal")
 FILE_MIMES = (
     "application/pdf",
@@ -113,6 +114,7 @@ class CapexProject(_Audited, Base):
     status = Column(String(12), nullable=False, default="draft")
     go_live_date = Column(Date, nullable=True)
     row_version = Column(Integer, nullable=False, default=1)
+    import_batch = Column(String(32), nullable=True, index=True)
 
 
 class CapexItem(Base):
@@ -189,6 +191,7 @@ class OpexItem(_Audited, Base):
     # UNIQUE: an item has at most one successor — renewing twice is refused by the database.
     renewed_from_id = Column(Integer, ForeignKey("opex_items.id", ondelete="SET NULL"), nullable=True, unique=True)
     row_version = Column(Integer, nullable=False, default=1)
+    import_batch = Column(String(32), nullable=True, index=True)     # Excel import run (undo within 24 h)
 
 
 class OpexAsset(Base):

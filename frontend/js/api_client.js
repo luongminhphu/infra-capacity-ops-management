@@ -604,6 +604,7 @@
     'meta': _apiFn('GET', '/spend/meta', [], 'spend.meta'),
     'listOpex': _apiFn('GET', '/spend/opex', [], 'spend.listOpex'),
     'createOpex': _apiFn('POST', '/spend/opex', [], 'spend.createOpex'),
+    'bulkUpdateOpex': _apiFn('POST', '/spend/opex/bulk', [], 'spend.bulkUpdateOpex'),
     'deleteOpex': _apiFn('DELETE', '/spend/opex/{code}', ['code'], 'spend.deleteOpex'),
     'getOpex': _apiFn('GET', '/spend/opex/{code}', ['code'], 'spend.getOpex'),
     'updateOpex': _apiFn('PUT', '/spend/opex/{code}', ['code'], 'spend.updateOpex'),
@@ -689,9 +690,11 @@
   };
 
   api.spendImport = {
+    'batches': _apiFn('GET', '/spend/import/batches', [], 'spendImport.batches'),
     'commit': _apiFn('POST', '/spend/import/commit', [], 'spendImport.commit'),
     'preview': _apiFn('POST', '/spend/import/preview', [], 'spendImport.preview'),
     'template': _apiFn('GET', '/spend/import/template.xlsx', [], 'spendImport.template'),
+    'undo': _apiFn('POST', '/spend/import/undo', [], 'spendImport.undo'),
   };
 
   api.spendPayments = {

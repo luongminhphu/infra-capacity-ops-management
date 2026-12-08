@@ -16,7 +16,7 @@ function payPrefetch(code) {
   payPrefetched = { code, p };
 }
 
-const payBtn = (attr, label, cls = 'btn-ghost', title = '') => `<button class="btn ${cls} btn-sm" type="button" ${attr}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
+const payBtn = (attr, label, cls = 'btn-ghost', title = '') => ({ attr: `${attr}${title ? ` title="${esc(title)}"` : ''}`, label, cls });
 /* Next step per instalment status (the viewer's role decides button vs "Chờ …"); paid = done. One table, no workflow chain in JS. */
 const PAY_STEP = { pending: ['editor', 'Nộp hồ sơ', 'data-pay-submit'], submitted: ['approver', 'Ghi nhận đã thanh toán', 'data-pay-paid'] };
 const payHead = (p) => { const st = PAY_STEP[p.status]; return spHead({ next: st && { label: st[1] }, role: st && st[0], doneLabel: (PAY_STATUS[p.status] || ['', p.statusLabel])[1] }); };
@@ -68,7 +68,7 @@ function payItemHtml(p, code, pane) {
       <label class="field"><span data-tip="UNC là uỷ nhiệm chi: chứng từ ngân hàng xác nhận lệnh chuyển tiền cho nhà cung cấp.">Số uỷ nhiệm chi (UNC)</span><input type="text" id="payRef" maxlength="64"></label>
       <button class="btn btn-primary btn-sm" type="button" data-pay-paid-save="${esc(p.id)}"${legacy ? ' data-legacy="1"' : ''}>Lưu</button></div>` : '';
   return `
-      ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">${p.reached === false ? '<span data-tip="Hợp đồng chưa ký và chưa có đợt nào đã nộp hoặc đã trả, nên chưa cần đủ hồ sơ.">Chưa đến bước thanh toán</span> · ' : ''}Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
+      ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">${p.reached === false ? '<span data-tip="Hợp đồng chưa ký và chưa có đợt nào đã nộp hoặc đã trả, nên chưa cần đủ hồ sơ.">Chờ hợp đồng</span> · ' : ''}Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
       ${p.status === 'paid' && !p.submittedAt && p.requiredMissing.length ? '<p class="muted-sub bk-wrap">Bổ sung chứng từ qua Hồ sơ chứng từ.</p>' : ''}
       ${edit ? `<div class="pay-bulk" data-pay-bulk="${esc(p.id)}"></div>` : ''}
       ${edit ? '' : `<p class="muted-sub">Chỉ sửa checklist khi đợt đang chờ nộp và bạn có quyền chỉnh sửa.</p>`}
@@ -127,7 +127,7 @@ async function payRender(code) {
       <span>${d.contractValue ? `Còn lại: <b>${spMoney(d.contractValue - d.paidTotal)}</b>` : `Còn theo lịch: <b>${spMoney(d.remaining)}</b>`}</span>
       ${d.overdue ? `<span>${spPill('crit', `${d.overdue} đợt quá hạn`)}</span>` : ''}
     </div>
-    ${spOverSchedule(d).over ? `<p class="bk-wrap">${spOverHtml(d)}</p>` : diff ? `<p class="muted-sub bk-wrap">Tổng các đợt nhỏ hơn giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : ''}
+    ${spOverHtml(d, (h) => `<p class="bk-wrap">${h}</p>`) || (diff ? `<p class="muted-sub bk-wrap">Tổng các đợt nhỏ hơn giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : '')}
     ${rows || `<p class="muted-sub">Chưa có đợt thanh toán. Hợp đồng đã ký thì lập lịch theo mẫu, rồi nộp hồ sơ từng đợt và ghi nhận thanh toán.</p>${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-ct-plan="1">Lập lịch theo mẫu</button>' : ''}`}
     ${form}
     ${spCan('editor') && !form ? '<button class="btn btn-ghost btn-sm" type="button" id="payNew"><i data-lucide="plus"></i>Thêm đợt thanh toán</button>' : ''}`;
@@ -168,7 +168,7 @@ function payFormSync(fromBox) {
 /* `mount` = element whose clicks are handled; `reload` redraws it after a change (the contract dialog, or the instalment pane). */
 function payBind(code, mount, reload) {
   // `done` = confirmation shown after the redraw; `undo` = inverse command (only when the role allows it)
-  const run = async (fn, done, undo) => { try { await fn(); await reload(); if (done) spMsg(done, true, null, { undo }); } catch (err) { if (!uiFieldError(mount, err)) spMsg(err.message); } };
+  const run = async (fn, done, undo) => { try { await fn(); await reload(); if (done) spMsg(done, true, null, { undo }); } catch (err) { spMsg(err, false, null, { form: mount }); } };
   const seq = (id) => (payState.data.items.find(x => String(x.id) === String(id)) || {}).seq;
   const ids = (v) => v.split(':');
   mount.onclick = async (e) => {
