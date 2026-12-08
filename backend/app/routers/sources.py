@@ -235,6 +235,9 @@ def create_source(request: Request, data: Dict[str, Any] = Body(...), user: User
         env_clash = row.kind != "vcenter" and any(c.key == row.key for c in get_settings().env_vcenters())
         if clash or env_clash:
             raise HTTPException(409, f"Mã {row.key} đã dùng cho một nền tảng ảo hoá khác — chọn mã khác.")
+    agent_kinds = (*sources.STD_AGENT_KINDS, "sdp")             # one std_agent_host / state row per key across these kinds
+    if row.kind in agent_kinds and db.query(DataSource).filter(DataSource.kind.in_(agent_kinds), DataSource.key == row.key).first():
+        raise HTTPException(409, f"Mã {row.key} đã dùng cho một nguồn agent khác — chọn mã khác.")
     row.updated_by, row.updated_at = user.username, dt.datetime.utcnow()
     db.add(row)
     db.flush()

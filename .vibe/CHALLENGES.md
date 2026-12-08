@@ -33,3 +33,10 @@
 - F4 key ngoài ASCII → lỗi rõ; F6 `_int` an toàn + giữ `detail` đã `_clean`; F7 báo "đọc N bản ghi, 0 hợp lệ"; bỏ `kbn-xsrf`, bỏ index thừa (A-01c).
 - F5 MAC nhiễu → `norm_macs` bỏ `is_noise_mac` (A-01c); IP nhiễu lọc ở builder bằng `is_noise_ip` (ghi brief A-03).
 - Q2 sortField Fleet: Deferred tới spike máy thật. A3 NUL trong hostname: `_text` bỏ ký tự điều khiển (A-01c).
+
+## C-10 [Major] Gate 2 A-02
+- F1 form Zabbix mất ô Giao thức → Accepted, sửa: phần tử dùng chung hiện khi kind có `zbx` hoặc `std`. Kiểm bằng ui_audit ở A-05.
+- F2 trùng mã elastic / pmp / sdp xoá dữ liệu nhau → Accepted: 409 khi tạo trùng mã trong nhóm; `store` xoá theo key + kind. Test.
+- F3 Đồng bộ ngay không đọc lại kho SDP → Accepted: `force` bỏ ngưỡng 6 giờ. Lỗi kho SDP hiện ở trang tuân thủ (chip nguồn) — A-05.
+- F4 deadline / SourceBusy log: Deferred (đo trên máy thật, Q1 số workstation). F5 đổi host giữ key: có sẵn ở mọi nguồn → Deferred, ghi PLAN Hoãn.
+- F6 test thiếu: thêm test trùng mã; còn lại Deferred. F7 tài liệu: A-06 (thêm `fqdn` vào Masker: Deferred).

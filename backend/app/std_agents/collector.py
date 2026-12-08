@@ -32,7 +32,7 @@ def _state(db: Session, cfg: AgentSourceConfig) -> StdAgentSourceState:
 def store(db: Session, cfg: AgentSourceConfig, data: Dict[str, Any], now: dt.datetime) -> StdAgentSourceState:
     first = dict(db.query(StdAgentHost.agent_id, StdAgentHost.first_seen).filter(StdAgentHost.source_key == cfg.key))
     agents = {a["agentId"]: a for a in data.get("agents") or []}
-    db.query(StdAgentHost).filter_by(source_key=cfg.key).delete(synchronize_session=False)
+    db.query(StdAgentHost).filter_by(source_key=cfg.key, kind=cfg.kind).delete(synchronize_session=False)
     db.bulk_insert_mappings(StdAgentHost, [{
         "source_key": cfg.key, "kind": cfg.kind, "agent_id": aid, "hostname": a.get("hostname"), "fqdn": a.get("fqdn"),
         "ips_json": json.dumps(a["ips"]), "macs_json": json.dumps(a["macs"]), "os": a.get("os"), "version": a.get("version"),

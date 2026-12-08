@@ -422,13 +422,13 @@ def _sync_std_agent_task(cfg) -> Dict[str, Any]:
 SDP_ASSETS_EVERY = dt.timedelta(hours=6)
 
 
-def _sync_sdp_assets(db, cfg) -> None:
+def _sync_sdp_assets(db, cfg, force: bool = False) -> None:
     """SDP workstation inventory, at most every 6 hours; a failure is recorded on its state row, never on the request sync."""
     from ..std_agents.collector import sync_sdp
     from ..std_agents.models import StdAgentSourceState
     row = db.get(StdAgentSourceState, cfg.key)
     last = max([t for t in (row and row.last_ok_at, row and row.last_error_at) if t], default=None)
-    if last and dt.datetime.utcnow() - last < SDP_ASSETS_EVERY:
+    if not force and last and dt.datetime.utcnow() - last < SDP_ASSETS_EVERY:
         return
     try:
         sync_sdp(db, cfg)
@@ -448,7 +448,7 @@ def _sync_itsm_task(cfg, force: bool = False) -> Dict[str, Any]:
     from ..itsm.collector import sync_itsm
     with SessionLocal() as db:
         res = sync_itsm(db, cfg, force=force)
-        _sync_sdp_assets(db, cfg)
+        _sync_sdp_assets(db, cfg, force)
         return res
 
 

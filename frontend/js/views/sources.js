@@ -211,7 +211,7 @@ function openSourceDialog(kind, item) {
   $$('#srcDialog .src-ipam').forEach(el => el.classList.toggle('hidden', !fields.includes('ipam')));
   $$('#srcDialog .src-pve').forEach(el => el.classList.toggle('hidden', !fields.includes('pve')));
   $$('#srcDialog .src-zbx').forEach(el => el.classList.toggle('hidden', !fields.includes('zbx')));
-  $$('#srcDialog .src-std').forEach(el => el.classList.toggle('hidden', !fields.includes('std')));
+  $$('#srcDialog .src-std').forEach(el => el.classList.toggle('hidden', !fields.includes('std') && !fields.includes('zbx')));  // scheme + HTTP warning shared with Zabbix
   $$('#srcDialog .src-fleet').forEach(el => el.classList.toggle('hidden', !fields.includes('fleet')));
   $$('#srcDialog .src-sdp').forEach(el => el.classList.toggle('hidden', !fields.includes('sdp')));
   $$('#srcDialog .src-up').forEach(el => el.classList.toggle('hidden', !fields.includes('up')));

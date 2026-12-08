@@ -90,3 +90,10 @@ def test_sync_everything_runs_std_agent_sources(monkeypatch):
     st = NS(vcenters=none, netbackups=none, storages=none, hardware=none, ipam=none, itsm=none, endpoint=none, monitoring=none,
             std_agents=lambda: [NS(key="fl-x", kind="elastic"), NS(key="pmp-x", kind="pmp")], sync_concurrency=2)
     assert [r["key"] for r in scheduler.sync_everything(st)] == ["fl-x", "pmp-x"] and sorted(seen) == ["fl-x", "pmp-x"]
+
+
+def test_same_key_across_agent_kinds_refused(app_, admin):
+    """elastic / pmp / sdp share std_agent_host rows by key: a second kind with the same key would wipe the first one's agents."""
+    assert admin.post("/api/admin/sources", json={**BASE, "key": "dup-ag", "demo": True}).status_code == 200
+    r = admin.post("/api/admin/sources", json={"kind": "pmp", "key": "dup-ag", "name": "PMP", "demo": True})
+    assert r.status_code == 409 and "nguồn agent khác" in r.json()["detail"]
