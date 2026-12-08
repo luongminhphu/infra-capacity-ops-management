@@ -52,6 +52,15 @@ def _server_public(cfg, db: Session) -> Dict[str, Any]:
     }
 
 
+@router.get("/servers/{key}/jobs/{job_id}/probe", summary="Tra một job trực tiếp trên NetBackup (chỉ đọc)")
+def probe_job(key: str, job_id: int, db: Session = Depends(get_db), user: User = Depends(require_admin)):
+    from ..backup.collector import probe_job as probe
+    try:
+        return iso_tree(probe(db, _cfg(key), job_id))
+    except NetBackupError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
 @router.get("/servers", summary="Danh sách máy chủ NetBackup và trạng thái kết nối")
 def list_servers(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return [_server_public(c, db) for c in get_settings().netbackups()]

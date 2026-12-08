@@ -811,3 +811,23 @@ def test_manual_sync_rereads_a_week():
         db.query(BackupSyncRun).filter_by(nbu_key=key).delete()
         db.commit()
         db.close()
+
+
+def test_probe_job_reads_one_job_and_says_whether_ico_has_it(monkeypatch):
+    """GET /admin/jobs/{id} + the sync filter narrowed to that id — both GET only."""
+    from app.backup import client as nbu_client
+    from app.sources import NetBackupConfig
+    calls = []
+
+    def get(self, path, params=None, headers=None):
+        calls.append((path, (params or {}).get("filter")))
+        if path == "/admin/jobs/445551":
+            return {"data": {"id": "445551", "attributes": {"jobId": 445551, "jobType": "BACKUP", "policyName": "1CDK-BO-DB.hsc.com.vn",
+                                                           "startTime": "2026-12-04T15:00:05.000Z", "state": "DONE", "status": 0}}}
+        return {"data": []}                                  # the list with the sync's time filter does not return it
+    monkeypatch.setattr(nbu_client.NetBackupClient, "get", get)
+    c = nbu_client.NetBackupClient(NetBackupConfig("n", "n", "nbu.invalid", 1556, "key", "", "", "unixpwd", "", False, "8.0"))
+    r = c.probe_job(445551, dt.datetime(2026, 12, 1, 3, 0))
+    assert r["direct"]["policyName"] == "1CDK-BO-DB.hsc.com.vn" and r["inSyncFilter"] is False and r["directError"] is None
+    assert calls[1] == ("/admin/jobs", "startTime ge 2026-12-01T03:00:00.000Z and jobId eq 445551")
+

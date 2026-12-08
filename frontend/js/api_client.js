@@ -167,6 +167,7 @@
     'getScope': _apiFn('GET', '/backup/scope', [], 'backup.getScope'),
     'putScope': _apiFn('PUT', '/backup/scope', [], 'backup.putScope'),
     'listServers': _apiFn('GET', '/backup/servers', [], 'backup.listServers'),
+    'probeJob': _apiFn('GET', '/backup/servers/{key}/jobs/{job_id}/probe', ['key', 'job_id'], 'backup.probeJob'),
     'syncOne': _apiFn('POST', '/backup/servers/{key}/sync', ['key'], 'backup.syncOne'),
     'summary': _apiFn('GET', '/backup/summary', [], 'backup.summary'),
     'syncAll': _apiFn('POST', '/backup/sync-all', [], 'backup.syncAll'),
