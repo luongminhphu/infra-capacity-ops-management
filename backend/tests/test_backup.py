@@ -824,10 +824,28 @@ def test_probe_job_reads_one_job_and_says_whether_ico_has_it(monkeypatch):
         if path == "/admin/jobs/445551":
             return {"data": {"id": "445551", "attributes": {"jobId": 445551, "jobType": "BACKUP", "policyName": "1CDK-BO-DB.hsc.com.vn",
                                                            "startTime": "2026-12-04T15:00:05.000Z", "state": "DONE", "status": 0}}}
-        return {"data": []}                                  # the list with the sync's time filter does not return it
+        if "jobId eq" in (params or {}).get("filter", ""):
+            return {"data": []}                              # the list with the sync's time filter does not return it
+        return {"data": [{"id": 1}], "meta": {"pagination": {"limit": 100, "offset": 0}}}
     monkeypatch.setattr(nbu_client.NetBackupClient, "get", get)
     c = nbu_client.NetBackupClient(NetBackupConfig("n", "n", "nbu.invalid", 1556, "key", "", "", "unixpwd", "", False, "8.0"))
     r = c.probe_job(445551, dt.datetime(2026, 12, 1, 3, 0))
     assert r["direct"]["policyName"] == "1CDK-BO-DB.hsc.com.vn" and r["inSyncFilter"] is False and r["directError"] is None
     assert calls[1] == ("/admin/jobs", "startTime ge 2026-12-01T03:00:00.000Z and jobId eq 445551")
+    assert r["firstPage"] == {"items": 1, "pagination": {"limit": 100, "offset": 0}}
+
+
+def test_job_pages_continue_whatever_next_and_count_say(monkeypatch):
+    """Some NetBackup releases omit `next` or report `count` per page: only a short / empty page ends the list."""
+    from app.backup import client as nbu_client
+    from app.sources import NetBackupConfig
+    total = 250
+
+    def get(self, path, params=None, headers=None):
+        off = params["page[offset]"]
+        data = [{"id": i, "attributes": {"jobId": i, "jobType": "BACKUP"}} for i in range(off, min(off + 100, total))]
+        return {"data": data, "meta": {"pagination": {"count": len(data), "page": off // 100}}}
+    monkeypatch.setattr(nbu_client.NetBackupClient, "get", get)
+    c = nbu_client.NetBackupClient(NetBackupConfig("n", "n", "nbu.invalid", 1556, "key", "", "", "unixpwd", "", False, "8.0"))
+    assert len(c.fetch_jobs(dt.datetime(2026, 12, 1))) == total and c.pages_read["/admin/jobs"] == 3
 

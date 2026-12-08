@@ -381,6 +381,8 @@ class NetBackupClient:
         self.ctx = nbu_ssl_context(cfg)
         # Paths whose last paginate() stopped at max_pages with more data left (REL-04).
         self.truncated: List[str] = []
+        self.pages_read: Dict[str, int] = {}                  # path -> pages read by the last paginate() calls
+        self.last_pagination: Dict[str, Dict[str, Any]] = {}  # path -> meta.pagination of the last page read
 
     # -- low level -------------------------------------------------------
     def _read(self, req) -> bytes:
@@ -464,15 +466,11 @@ class NetBackupClient:
                 yield it
             pag = ((res or {}).get("meta") or {}).get("pagination") or {}
             offset += len(data)
-            # The server may cap page[limit] below ours: a short page ends the list only when the
-            # pagination block gives no position (no next / count), else trust next / count.
-            if not data or ("next" in pag and pag["next"] is None):
-                return
-            count = _int(pag.get("count"))
-            if count is not None:
-                if offset >= count:
-                    return
-            elif "next" not in pag and len(data) < PAGE_LIMIT:
+            self.pages_read[path] = self.pages_read.get(path, 0) + 1
+            self.last_pagination[path] = pag
+            # Read until a page comes back short of the server's own page size (it may cap page[limit] below
+            # ours) or empty. `count` / `next` are not trusted: their meaning differs between NetBackup releases.
+            if not data or len(data) < (_int(pag.get("limit")) or PAGE_LIMIT):
                 return
         # Safety cap reached with pages left: the newest items were read, the oldest are missing.
         # Never silent — the caller turns it into a warning on the sync run.
@@ -495,6 +493,11 @@ class NetBackupClient:
         try:
             res = self.get("/admin/jobs", {"filter": f"startTime ge {nb_time(since)} and jobId eq {int(job_id)}"})
             out["inSyncFilter"] = bool((res or {}).get("data"))
+            # first page exactly as the sync asks for it: how NetBackup paginates (page size, next, count)
+            res = self.get("/admin/jobs", {"filter": f"startTime ge {nb_time(since)}", "sort": "-jobId",
+                                           "page[limit]": PAGE_LIMIT, "page[offset]": 0})
+            out["firstPage"] = {"items": len((res or {}).get("data") or []),
+                                "pagination": ((res or {}).get("meta") or {}).get("pagination")}
         except NetBackupError as exc:
             out["listError"] = str(exc)
         return out
@@ -505,6 +508,8 @@ class NetBackupClient:
             j = parse_job(it)
             if j:
                 out.append(j)
+        logger.info("NetBackup %s: %d jobs since %s in %d pages (last pagination %s)", self.cfg.key, len(out), nb_time(since),
+                    self.pages_read.get("/admin/jobs", 0), self.last_pagination.get("/admin/jobs"))
         return out
 
     def fetch_policies(self) -> List[Dict[str, Any]]:
