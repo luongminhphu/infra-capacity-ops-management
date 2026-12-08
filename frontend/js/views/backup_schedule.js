@@ -19,8 +19,12 @@ function bkSchedule(s) {
   const nbN = (sc.rules || []).filter(r => r.source === 'netbackup').length;
   const fxN = (sc.rules || []).filter(r => r.source === 'fixed').length;
   const manN = (sc.rules || []).filter(r => r.source === 'manual').length;
+  const cut = sc.cutoffHour ?? 12;
   const head = nights.map(d => { const dt = new Date(d + 'T00:00:00'); const wd = (dt.getDay() + 6) % 7;
-    return `<th class="bk-night-h" title="Đêm ${d}">${BK_DAYS[wd]}<span class="muted-sub">${d.slice(8, 10)}/${d.slice(5, 7)}</span></th>`; }).join('');
+    const nx = new Date(dt.getTime() + 86400000), p2 = (n) => String(n).padStart(2, '0');
+    const span = nx.getMonth() === dt.getMonth() ? `${p2(dt.getDate())}→${p2(nx.getDate())}/${p2(nx.getMonth() + 1)}`
+      : `${p2(dt.getDate())}/${p2(dt.getMonth() + 1)}→${p2(nx.getDate())}/${p2(nx.getMonth() + 1)}`;   // = backup/schedule.py night_label
+    return `<th class="bk-night-h" title="Đêm từ ${cut}:00 ${d.slice(8, 10)}/${d.slice(5, 7)} đến trước ${cut}:00 hôm sau">${BK_DAYS[wd]}<span class="muted-sub">${span}</span></th>`; }).join('');
   const rows = (sc.rules || []).map(r => {
     // A night with a result is a button: focus / click / hover put the same text as the tooltip on the detail line above the table.
     const cells = r.nights.map(c => {

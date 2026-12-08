@@ -31,6 +31,15 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from ..timeutil import VN_TZ
 
 DAY_NAMES = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"]
+WD_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
+
+
+def night_label(night: str, sep: str = " ") -> str:
+    """Column head of one night: 'T6 04→05/12' (a night runs from the cut-off hour to the same hour next day)."""
+    d = dt.date.fromisoformat(night)
+    n = d + dt.timedelta(days=1)
+    span = f"{d:%d}→{n:%d/%m}" if d.month == n.month else f"{d:%d/%m}→{n:%d/%m}"
+    return f"{WD_SHORT[d.weekday()]}{sep}{span}"
 _DAY_ALIASES = {
     "monday": 0, "mon": 0, "thu 2": 0, "thứ 2": 0, "t2": 0, "thứ hai": 0,
     "tuesday": 1, "tue": 1, "thu 3": 1, "thứ 3": 1, "t3": 1, "thứ ba": 1,

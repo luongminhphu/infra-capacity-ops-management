@@ -750,3 +750,10 @@ def test_default_grace_is_120_minutes_after_window_end():
     nights = res["rules"][0]["nights"]
     assert [c["status"] for c in nights] == ["ok", "late"] and nights[1]["lateMinutes"] == 150
     assert round(bs.rule_rpo_hours(res["rules"][0], 120)) == 34
+
+
+def test_night_label_shows_both_dates():
+    from app.backup.schedule import night_label
+    assert night_label("2026-12-04") == "T6 04→05/12"
+    assert night_label("2026-11-30") == "T2 30/11→01/12"
+    assert night_label("2026-12-31", "<br/>") == "T5<br/>31/12→01/01"
