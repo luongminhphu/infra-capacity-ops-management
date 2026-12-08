@@ -44,6 +44,11 @@ cho VM thiếu agent (để sau khi số liệu thật ổn định). Agent khá
   Giao diện theo bản nháp đã duyệt (https://claude.ai/artifact/U9xWpGVkGMrQEQgHgQWD6A): dòng kết luận, thẻ mỗi agent, bộ lọc,
   ma trận cột VM · IP dính trái, ô glyph + nhãn, cột tổng "Đạt x/y", VM thiếu nhiều xếp đầu; tab Miễn trừ.
 
+- D14 (người dùng 08/12): số VM thiếu Sophos phải bằng nhau ở mọi nơi. Một định nghĩa: ô Sophos của ma trận (`compliance` — hàm ô thuần dùng chung).
+  Trang Bảo vệ endpoint lấy `vmsMissing` / `vmsProtected` / `coveragePct` / danh sách VM thiếu từ cột Sophos của `compliance.build`;
+  quy tắc P01 (Inbox, ISO A.8.7, Đối soát) dùng cùng hàm ô trên CI VM → finding P01 = ô `missing`. Số ngày "VM mới" = tham số `days` của P01 (một cấu hình).
+  Miễn trừ Sophos ở ma trận = không phát hiện P01; bỏ qua finding P01 (dismiss) = không đổi số (ghi chú: dùng miễn trừ thay vì bỏ qua).
+
 ## Tiêu chí hoàn thành
 - [ ] `cd backend && python -m pytest tests -q` pass; test mới: parser Fleet + MEEC (fixture JSON), allow chặn POST/PUT/DELETE,
       ma trận + % với số liệu cụ thể (vd 10 VM, 2 thiếu HSOC, 1 miễn trừ → 7/9 = 77,8 %), demo đủ 3 cột.
