@@ -1,4 +1,2 @@
-# LOG — Hoãn §6 (F3)
-- 08/12 PLAN Q-1..Q-8 từ Hoãn §6; WebKit giữ Hoãn (không có trình duyệt). Gate 1 chạy.
-- 08/12 Gate 1: BLOCK Q-5 → D2 viết lại (chỉ Opex / Capex), task tách nhỏ, Q-4 + D3 hoãn.
-- 08/12 /simplify §6: 4 góc → Q-9a (backend) + Q-9b (frontend). Bỏ qua (ghi vào PR): undo prefetch blocker theo lô thay vì ~14 truy vấn / dòng (viết lại lớn, thao tác hiếm, ≤ 2.000 dòng); `list_projects` thêm `status` CSV / `size` + counts (đổi API; Capex > 500 dự án hiếm); `payDue` so chuỗi "Chưa có hạn" (đổi `dueLabel` server ảnh hưởng nơi khác); chuyển `month_span` / `pct_change` / `vn_pct` sang `shared/` (dc_assets đã import `spend.fiscal` từ trước); gộp `budget_plan._delta_text` với `report._compare` (hai ngữ cảnh khác câu); đường xoá Capex để lại SpendFile mồ côi (có từ trước, đổi hành vi — hoãn).
+# LOG
+(chưa có tính năng đang làm)
