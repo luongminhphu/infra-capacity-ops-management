@@ -111,9 +111,7 @@ function bpRender() {
       <td class="wrap">${esc(l.note || '')}</td></tr>`;
   }).join('');
   const capTone = s.overCap ? 'tone-crit' : 'tone-ok';
-  const vs = (v) => v === null || v === undefined ? '' : ` (${bpPct(v)} so với FY ${esc(s.baseline.fiscalYear)})`;
-  const verdict = `Kế hoạch FY ${esc(p.fiscalYear)}: ${spMoney(s.byKind.opex)} Opex${vs(s.deltaOpexPct)}; ` +
-    (s.capexPlanned > 0 ? `${spMoney(s.byKind.capex)} Capex${vs(s.deltaCapexPct)}.` : `chưa có Capex trong kế hoạch (FY ${esc(s.baseline.fiscalYear)}: ${spMoney(s.baseline.capex)}).`);
+  const verdict = `Kế hoạch FY ${esc(p.fiscalYear)} so với FY ${esc(s.baseline.fiscalYear)}: ${esc(s.deltaText)}.`;
   const unplanned = act && act.unplanned.length ? `<section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phát sinh ngoài kế hoạch</div>
         <p class="panel-sub">Opex / Capex của FY ${esc(p.fiscalYear)} không thuộc dòng nào của kế hoạch — tổng ${spMoney(act.unplannedTotal)}.</p></div></div>
@@ -143,7 +141,7 @@ function bpRender() {
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
     <div class="insight-box"><p><strong>${verdict}</strong></p></div>
     <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: `Kế hoạch FY ${p.fiscalYear}`, valueHtml: spMoney(s.total), subHtml: `${esc(s.count)} dòng · ${s.deltaText ? esc(s.deltaText) : `Opex <b>${bpPct(s.deltaOpexPct)}</b>${s.capexPlanned > 0 ? ` · Capex <b>${bpPct(s.deltaCapexPct)}</b>` : ''}`}` },
+      { label: `Kế hoạch FY ${p.fiscalYear}`, valueHtml: spMoney(s.total), subHtml: `${esc(s.count)} dòng · ${esc(s.deltaText)}` },
       { label: `Thực tế FY ${s.baseline.fiscalYear}`, valueHtml: spMoney(s.baseline.total), subHtml: `Opex ${spMoney(s.baseline.opex)} · Capex ${spMoney(s.baseline.capex)}` },
       { label: 'Opex kế hoạch', valueHtml: spMoney(s.byKind.opex), subHtml: `Capex ${spMoney(s.byKind.capex)} · tăng giá gia hạn ${spMoney(s.renewalUplift)} (trước VAT)` },
       act ? { label: 'Đã thực hiện', tip: 'Số đã chi thực tế trong năm kế hoạch (Opex, Capex đến hạn), so với kế hoạch.', valueHtml: `<span class="${act.variance > 0 ? 'tone-bad' : ''}">${spMoney(act.actualTotal)}</span>`, subHtml: `${act.usedPct === null ? '—' : uiNumber(act.usedPct, 1) + '% kế hoạch'} · ngoài kế hoạch ${spMoney(act.unplannedTotal)}` }

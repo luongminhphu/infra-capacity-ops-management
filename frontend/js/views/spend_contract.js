@@ -210,7 +210,6 @@ async function ctOpenDetail(code, focus) {
       ${rel.quotes.map(r => `<li>Gói báo giá ${esc(r.code)} · ${esc(r.title)}</li>`).join('')}</ul>` : '';
   const st = c.step, nx = st && st.key !== 'done' && spCan(st.role) ? st : null;
   const head = st ? spHead({ next: st.key === 'done' ? null : st, doneLabel: c.statusLabel }) : {};
-  const btn = (attr, label, cls = 'btn-secondary') => ({ attr, label, cls });
   const negotiate = c.status === 'draft' && spCan('editor') && c.currentVersion;
   const valueDd = `${c.value == null ? '—' : spMoney(c.value)}${c.valueSource ? `<span class="muted-sub">${esc(c.valueSource)}</span>` : ''}
      `;
@@ -242,11 +241,11 @@ async function ctOpenDetail(code, focus) {
     ${compare}
     ${finalize || (signForm && !direct) ? `<div id="ctCloseBlock"><h3 class="sp-h">Chốt &amp; ký</h3>${finalize}${direct ? '' : signForm}</div>` : ''}`;
   const actions = spActionsHtml({
-    primary: head.primary ? btn('id="ctNext"', head.primary, 'btn-primary') : '',
+    primary: head.primary ? spBtn('id="ctNext"', head.primary, 'btn-primary') : '',
     state: head.state,
     secondary: [
-      negotiate && btn('id="ctNegotiate"', 'Chuyển sang đàm phán'),
-      spCan('approver') && btn('id="ctValueEdit"', 'Sửa giá trị'),
+      negotiate && spBtn('id="ctNegotiate"', 'Chuyển sang đàm phán'),
+      spCan('approver') && spBtn('id="ctValueEdit"', 'Sửa giá trị'),
     ],
     more: [spCan('approver') && c.valueOverridden && { attr: 'id="ctValueReset"', label: 'Đặt lại theo ngân sách' },
       spCan('admin') && open && { attr: 'id="ctDelete"', label: 'Xoá', danger: true }] });

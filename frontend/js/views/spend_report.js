@@ -204,12 +204,10 @@ function srIsFirstTime() {
 
 /* ---------- Charts of the overview (MASTER §8) ---------- */
 /* Year block as a bullet: bar = budget (Opex + Capex), tick = payment schedule, dark fill = paid. Newer fields are optional (older pod). */
-function srYearsHtml(r, paidByYear) {
-  const f = srState.filters || {};
-  // paid / schedule are whole items; a vendor / category / amount filter shrinks only the budget bar, so drop the marks then
-  const sv = r.execution && r.execution.itemScope;   // server flag; absent on an older pod → derive from the filters
-  const narrowed = sv === false || (sv === undefined && !!(f.categoryIds?.length || f.vendorIds?.length || f.amountMin != null || f.amountMax != null));
-  const ex = (y) => narrowed ? null : paidByYear[y.fiscalYear];
+function srYearsHtml(r) {
+  // paid / schedule are whole items (server adds them to byYear only when itemScope is true); a vendor / category / amount filter shrinks only the budget bar
+  const scoped = !!(r.execution && r.execution.itemScope);
+  const ex = (y) => scoped && y.paid !== undefined ? y : null;
   const scale = Math.max(1, ...r.byYear.flatMap(y => [y.total, ex(y) ? ex(y).scheduled : 0, ex(y) ? ex(y).paid : 0]));
   const w = (v) => (v / scale * 100).toFixed(2);
   const idle = r.byYear.filter(y => !y.total && !(ex(y) && (ex(y).scheduled || ex(y).paid)));   // nothing to draw: one line instead of a blank bar
@@ -227,7 +225,7 @@ function srYearsHtml(r, paidByYear) {
   const hasEx = r.byYear.some(ex);
   return `<div class="sr-legend"><span><i class="sr-dot sr-opex"></i>Ngân sách Opex</span><span><i class="sr-dot sr-capex"></i>Ngân sách Capex</span>${hasEx ? '<span><i class="sr-key sr-key-sched"></i>Lịch thanh toán</span><span><i class="sr-key sr-key-paid"></i>Đã trả</span>' : ''}</div>
     ${hasEx ? '<p class="panel-sub">Đã trả / lịch: theo năm của khoản, không theo ngày trả.</p>' : ''}
-    ${narrowed && Object.keys(paidByYear).length ? '<p class="panel-sub">Đang lọc theo loại / NCC / số tiền: thanh chỉ còn ngân sách, vì đã trả và lịch tính theo cả khoản.</p>' : ''}
+    ${r.execution && r.execution.itemScope === false ? '<p class="panel-sub">Đang lọc theo loại / NCC / số tiền: thanh chỉ còn ngân sách, vì đã trả và lịch tính theo cả khoản.</p>' : ''}
     ${rows || '<p class="empty-note">Không có dữ liệu.</p>'}
     ${idle.length && rows ? `<p class="muted-sub">${esc(idle.map(y => `FY ${y.fiscalYear}`).join(', '))}: chưa có khoản nào.</p>` : ''}`;
 }
@@ -321,7 +319,6 @@ function srBodyHtml() {
   if (!r) return uiNote('Đang tải…');
   const c = r.compare, x = r.execution && r.execution.totals;     // absent from a pod of the previous release
   const overLines = (r.execution && r.execution.scheduleOverLines) || [];
-  const paidByYear = Object.fromEntries(((r.execution && r.execution.byYear) || []).map(y => [y.fiscalYear, y]));
   const { soon, status: soonStatus } = srSoon(r);
   const delta = c.next.total === 0 ? 'Chưa có dữ liệu' : c.deltaText;
   const hasCapex = r.totals.capex > 0;   // no Capex in the block → no Capex column (and no "Capex 0 đ" line per row when stacked)
@@ -359,7 +356,7 @@ function srBodyHtml() {
     ${srStepsHtml()}
     <div class="sr-two">
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo năm tài chính</div>
-        ${srYearsHtml(r, paidByYear)}</section>
+        ${srYearsHtml(r)}</section>
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhà cung cấp lớn nhất</div>
         ${r.top3SharePct !== undefined && r.topVendors.length ? `<p class="panel-sub">3 nhà cung cấp lớn nhất chiếm ${uiNumber(r.top3SharePct, 1)} % tổng.</p>` : ''}
         <div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-inline"><thead><tr><th>Nhà cung cấp</th>${cxHead}<th class="num">Tổng</th><th>Tỷ trọng</th></tr></thead><tbody>${vendors || vendorMore ? vendors + vendorMore : empty(3 + 2 * hasCapex)}</tbody></table></div></section>

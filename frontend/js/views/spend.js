@@ -52,7 +52,6 @@ const spFilterChip = (labels) => labels.length
 
 /* One list toolbar for every Tài chính list: [view group] … [secondary action] [primary action]; the search row sits under it. */
 const spViews = (attr, current, items, label = 'Chế độ xem') => `<div class="hm-views" role="group" aria-label="${esc(label)}">${items.map(([v, html]) => `<button class="hm-view" type="button" ${attr}="${esc(v)}" aria-pressed="${current === v}">${html}</button>`).join('')}</div>`;
-/* The search row of every list: a visible short label "Tìm" (MASTER §6), the input, then `extra` (e.g. the Lọc popover). */
 /* Input handler for a .sp-search-row box: debounce 250 ms, run onSearch(trimmed value), then give the box focus back with the caret at the end. */
 function spSearchHandler(selector, onSearch) {
   let timer = null;
@@ -66,6 +65,7 @@ function spSearchHandler(selector, onSearch) {
     }, 250);
   };
 }
+/* The search row of every list: a visible short label "Tìm" (MASTER §6), the input, then `extra` (e.g. the Lọc popover). */
 const spSearchRow = (id, attrs, extra = '') => `<div class="sp-search-row"><label class="sp-search-lbl" for="${id}">Tìm</label><input id="${id}" type="search" ${attrs}>${extra}</div>`;
 const spToolbar = (views, actions = '') => views || actions ? `<div class="hm-toolbar">${views || '<span class="src-spacer"></span>'}${actions}</div>` : '';
 
@@ -480,11 +480,12 @@ function spBindPage() {
 const spPickRows = () => $$('#spList [data-sp-code]').filter(r => r.querySelector('[data-sp-pick]')).map(r => r.dataset.spCode);
 
 /* Repaint boxes + bar from spState.pick; rows of this page refresh the kept rowVersion / amount (or drop a line that is no longer editable). */
+const spPickEntry = (it) => ({ rowVersion: it.rowVersion, gross: Number(it.amountGross) || 0 });
 function spPickSync(items) {
   const P = spState.pick;
   (items || []).forEach(it => {
     if (!P.items.has(it.code)) return;
-    if (SP_CLOSED.includes(it.status)) P.items.delete(it.code); else P.items.set(it.code, { rowVersion: it.rowVersion, gross: Number(it.amountGross) || 0 });
+    if (SP_CLOSED.includes(it.status)) P.items.delete(it.code); else P.items.set(it.code, spPickEntry(it));
   });
   $$('#spList [data-sp-code]').forEach(r => {
     const on = P.items.has(r.dataset.spCode), box = r.querySelector('[data-sp-pick]');
@@ -510,17 +511,16 @@ function spPickMode(on) {
 
 function spPickToggle(code, range) {
   const P = spState.pick, rows = spPickRows();
-  const it = ((spState.list || {}).items || []).find(i => i.code === code);
-  if (!it) return;
+  const byCode = new Map(((spState.list || {}).items || []).map(i => [i.code, i]));
+  if (!byCode.has(code)) return;
   let codes = [code];
   const a = rows.indexOf(P.last), b = rows.indexOf(code);
   if (range && a >= 0 && b >= 0) codes = rows.slice(Math.min(a, b), Math.max(a, b) + 1);
   const turnOn = range ? true : !P.items.has(code);
   for (const c of codes) {
-    const x = ((spState.list || {}).items || []).find(i => i.code === c);
     if (!turnOn) { P.items.delete(c); continue; }
     if (!P.items.has(c) && P.items.size >= SP_PICK_MAX) { spMsg(`Chỉ chọn tối đa ${SP_PICK_MAX} khoản mỗi lần.`, false, null, { target: '#spListMsg' }); break; }
-    P.items.set(c, { rowVersion: x.rowVersion, gross: Number(x.amountGross) || 0 });
+    P.items.set(c, spPickEntry(byCode.get(c)));
   }
   P.last = code;
   spPickSync();
@@ -603,6 +603,7 @@ const spListNotice = (text, undo) => spMsg(text, true, null, { undo, target: '#s
 const SP_MAX_BUTTONS = 4;
 /* Head of every Finance detail pane / dialog (D16): ([primary] | state) [secondary…] [⋯ more]. A primary / secondary entry is { attr, label, cls, after? } (`after` = HTML next to the button, which then stays out of ⋯); `state` = plain text ("Chờ …" / "Đã xong — …", spHead) shown as a neutral tag when there is no primary;
    `more` = [{ attr, label, danger, title }] for rare / destructive commands (Xoá, Ngừng, Huỷ…); labels are fixed strings, not user data. */
+const spBtn = (attr, label, cls = 'btn-secondary') => ({ attr, label, cls });
 function spActionsHtml({ primary = '', state = '', secondary = [], more = [] }) {
   const b = (x) => `<button class="btn ${x.cls || 'btn-secondary'} btn-sm" type="button" ${x.attr}>${x.label}</button>${x.after || ''}`;
   // at most SP_MAX_BUTTONS buttons (⋯ included): the last plain buttons move into the ⋯ menu with the same attributes
@@ -884,17 +885,16 @@ async function spOpenDetail(code, focus) {
     <h3 class="sp-h">Thiết bị liên quan</h3>${assets}
     <h3 class="sp-h">File đính kèm</h3>${filesHtml}
     <details class="sp-history" id="spHistory"><summary>Lịch sử thay đổi</summary><div class="muted-sub">Đang tải…</div></details>`;
-  const btn = (attr, label, cls = 'btn-secondary') => ({ attr, label, cls });
   const renewIsStep = nx && nx.action === 'renew';
   const actions = spActionsHtml({
-    primary: head.primary ? btn(cmd ? 'id="spConfirm"' : renewIsStep ? 'id="spRenew"' : 'id="spNext"', head.primary, 'btn-primary') : '',
+    primary: head.primary ? spBtn(cmd ? 'id="spConfirm"' : renewIsStep ? 'id="spRenew"' : 'id="spNext"', head.primary, 'btn-primary') : '',
     state: head.state,
     secondary: [
-      cmd && nx && !/^pp-(new|open)$/.test(nx.action) ? btn('id="spNext"', esc(nx.label)) : '',
-      spCan('editor') && it.status === 'active' && !renewIsStep ? btn('id="spRenew"', 'Gia hạn') : '',
-      spCan('approver') && it.status === 'stopped' ? btn('id="spReactivate"', 'Kích hoạt lại') : '',
-      spCan('editor') && editable ? btn('id="spEdit"', 'Sửa') : '',
-      btn('id="spWorkspace"', 'Mở hồ sơ khoản chi'),
+      cmd && nx && !/^pp-(new|open)$/.test(nx.action) ? spBtn('id="spNext"', esc(nx.label)) : '',
+      spCan('editor') && it.status === 'active' && !renewIsStep ? spBtn('id="spRenew"', 'Gia hạn') : '',
+      spCan('approver') && it.status === 'stopped' ? spBtn('id="spReactivate"', 'Kích hoạt lại') : '',
+      spCan('editor') && editable ? spBtn('id="spEdit"', 'Sửa') : '',
+      spBtn('id="spWorkspace"', 'Mở hồ sơ khoản chi'),
     ],
     more: [
       spCan('editor') && ['planned', 'active'].includes(it.status) && { attr: 'id="spStop"', label: 'Ngừng' },
