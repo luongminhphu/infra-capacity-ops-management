@@ -28,18 +28,10 @@ def rule_hit(vm: Dict[str, Any], r: Dict[str, str]) -> bool:
     return (v in os_) if r["match"] == "os_contains" else name.startswith(v) if r["match"] == "name_prefix" else (v in name)
 
 
-def appliance_reason(vm: Dict[str, Any], rules: Optional[List[Dict[str, str]]] = None) -> Optional[str]:
-    """Why the VM is a vendor appliance (built-in words, Photon OS, vCLS, then the admin `rules`), None for a normal VM."""
+def agent_scope(vm: Dict[str, Any], rules: Optional[List[Dict[str, str]]] = None) -> Optional[str]:
+    """None = a server VM that should carry an agent; otherwise the reason it is out of scope (CI attrs.agentScope):
+    built-in appliance words / Photon OS / vCLS, then the admin `rules`, then a non-server OS."""
     if default_hit(vm):
         return DEFAULT_REASON
-    return next((f"Appliance: {r['reason']}" for r in rules or () if rule_hit(vm, r)), None)
-
-
-def agent_scope(vm: Dict[str, Any], rules: Optional[List[Dict[str, str]]] = None) -> Optional[str]:
-    """None = a server VM that should carry an agent; otherwise the reason it is out of scope (CI attrs.agentScope)."""
-    os_ = " ".join(str(vm.get(k) or "") for k in ("guestFullName", "toolsGuestFullName", "guestId")).lower()
-    return appliance_reason(vm, rules) or (None if any(w in os_ for w in SERVER_OS) else OUT_OF_SCOPE)
-
-
-def protected_vm(vm: Dict[str, Any], rules: Optional[List[Dict[str, str]]] = None) -> bool:
-    return agent_scope(vm, rules) is None
+    hit = next((f"Appliance: {r['reason']}" for r in rules or () if rule_hit(vm, r)), None)
+    return hit or (None if any(w in _name_os(vm)[1] for w in SERVER_OS) else OUT_OF_SCOPE)

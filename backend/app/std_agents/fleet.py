@@ -4,16 +4,12 @@ import datetime as dt
 import re
 from typing import Any, Dict, Optional
 
-from ..storage.http import JsonClient
-from . import AgentSourceConfig, AgentSourceError, dedupe, int_or_0, norm_ips, norm_macs
+from ..timeutil import parse_iso_utc
+from . import AgentSourceConfig, AgentSourceError, dedupe, get_json, int_or_0, norm_ips, norm_macs, text as _text
 
 PATH = "/api/fleet/agents"
 PER_PAGE = 500
 MAX_AGENTS = 10000            # Fleet refuses page * perPage > 10 000
-
-
-def _clean(msg: str, cfg: AgentSourceConfig) -> str:
-    return (msg.replace(cfg.api_key, "***") if cfg.api_key else msg)[:300]
 
 
 _BASE_RE = re.compile(r"[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*")
@@ -26,37 +22,17 @@ def _path(cfg: AgentSourceConfig) -> str:
     return (f"/{base}" if base else "") + PATH
 
 
-def _get(cfg: AgentSourceConfig, path: str, params: Dict[str, Any]) -> Any:
+def _get(cfg: AgentSourceConfig, path: str, params: Dict[str, Any]) -> Dict[str, Any]:
     if path != _path(cfg):
         raise AgentSourceError(f"Chặn đường dẫn {path[:80]!r}: ICO chỉ đọc danh sách agent Fleet.")
-    key = (cfg.api_key or "").strip()
-    if not key:
-        raise AgentSourceError("Chưa có API key Fleet.")
-    if not all(0x21 <= ord(c) <= 0x7E for c in key):
-        raise AgentSourceError("API key Fleet có ký tự điều khiển hoặc ngoài ASCII — dán lại key.")
-    scheme = "http" if cfg.scheme == "http" else "https"
-    client = JsonClient(cfg, f"{scheme}://{cfg.host}:{cfg.port}", product="Kibana Fleet", api_hint="Kibana Fleet",
-                        allow=lambda m, p: False, proxy=False)
-    try:
-        res, _ = client.request("GET", path, params, headers={"Authorization": f"ApiKey {key}"})
-    except AgentSourceError as exc:
-        raise AgentSourceError(_clean(f"{exc} {getattr(exc, 'detail', None) or ''}".strip(), cfg), status=exc.status) from None
-    if not isinstance(res, dict):
-        raise AgentSourceError("Fleet trả về dữ liệu không đúng dạng.")
-    return res
-
-
-def _text(v: Any, n: int = 255) -> Optional[str]:
-    t = "".join(c for c in str(v) if c.isprintable()).strip() if isinstance(v, (str, int)) else ""
-    return t[:n] or None
+    return get_json(cfg, path, params, "Kibana Fleet", "API key Fleet", "key", lambda k: {"Authorization": f"ApiKey {k}"})
 
 
 def _utc(v: Any) -> Optional[dt.datetime]:
     try:
-        d = dt.datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        return parse_iso_utc(str(v))
     except ValueError:
         return None
-    return d.astimezone(dt.timezone.utc).replace(tzinfo=None) if d.tzinfo else d
 
 
 def parse_agent(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:

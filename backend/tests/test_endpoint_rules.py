@@ -3,7 +3,7 @@ import datetime as dt
 import json
 from types import SimpleNamespace as NS
 
-from app.shared.vm_scope import protected_vm
+from app.shared.vm_scope import agent_scope
 from app.correlation import index, rules
 
 NOW = dt.datetime(2026, 11, 27, 8, 0)
@@ -77,4 +77,4 @@ def test_i01_static_noise_dropped_real_conflict_kept():
 
 
 def test_sles_is_server_os():
-    assert protected_vm({"vm": "app1", "guestFullName": "SLES 15"})
+    assert agent_scope({"vm": "app1", "guestFullName": "SLES 15"}) is None

@@ -114,7 +114,6 @@
     'applianceRulesPut': _apiFn('PUT', '/agent-compliance/appliance-rules', [], 'agentCompliance.applianceRulesPut'),
     'appliancesSet': _apiFn('POST', '/agent-compliance/appliances', [], 'agentCompliance.appliancesSet'),
     'exemptions': _apiFn('GET', '/agent-compliance/exemptions', [], 'agentCompliance.exemptions'),
-    'exemptionSet': _apiFn('POST', '/agent-compliance/exemptions', [], 'agentCompliance.exemptionSet'),
     'exemptionsBatch': _apiFn('POST', '/agent-compliance/exemptions/batch', [], 'agentCompliance.exemptionsBatch'),
     'exemptionDelete': _apiFn('DELETE', '/agent-compliance/exemptions/{exemption_id}', ['exemption_id'], 'agentCompliance.exemptionDelete'),
     'reportExecutive': _apiFn('GET', '/agent-compliance/report-executive.pdf', [], 'agentCompliance.reportExecutive'),

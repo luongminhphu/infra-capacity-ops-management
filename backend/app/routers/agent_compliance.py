@@ -10,23 +10,24 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..cmdb.models import Ci
+from ..cmdb.query import parse_attrs
 from ..database import get_db
 from ..downloads import attachment
 from ..models import AuditLog, User, utcnow
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..shared.fastjson import FastJSON
-from ..timeutil import to_vn_date
 from ..shared.vm_scope import APPLIANCE_WORDS, DEFAULT_REASON
 from ..std_agents import compliance
 from ..std_agents.models import StdAgentExemption
+from ..timeutil import to_iso_utc, to_vn_date
 
 router = APIRouter(prefix="/api/agent-compliance", tags=["agent_compliance"])
 EXPIRED_SHOWN_DAYS = 90         # an expired exemption stays listed this long; rows of retired CIs always (admin can delete them)
 
 
-def _data(db: Session, osc: OwnerScope):
-    out = compliance.build(db, osc, reverse=True)
+def _data(db: Session, osc: OwnerScope, reverse: bool = True):
+    out = compliance.build(db, osc, reverse=reverse)
     out["ownerScope"] = osc.describe(db) if osc.active else ""
     return out
 
@@ -44,7 +45,7 @@ def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depen
 
 def _pdf(view: str, name: str, osc: OwnerScope, user: User, db: Session):
     from ..report_agents import build_pdf
-    return attachment(build_pdf(_data(db, osc), user.display_name or user.username, view), name)
+    return attachment(build_pdf(_data(db, osc, reverse=view == "technical"), user.display_name or user.username, view), name)
 
 
 @router.get("/report-technical.pdf", summary="Tải PDF tuân thủ agent bản kỹ thuật")
@@ -68,20 +69,11 @@ def exemptions(osc: OwnerScope = Depends(owner_scope_query), user: User = Depend
     if scope is not None:
         q = q.filter(StdAgentExemption.ci_id.in_(scope))
     today = to_vn_date(utcnow())
-    from ..cmdb.query import parse_attrs
     rows = [{"id": e.id, "ciId": e.ci_id, "vm": name, "vcenterKey": parse_attrs(a).get("vcenterKey"), "agent": e.agent, "reason": e.reason,
-             "createdBy": e.created_by, "createdAt": e.created_at.isoformat() if e.created_at else None,
+             "createdBy": e.created_by, "createdAt": to_iso_utc(e.created_at),
              "expiresOn": e.expires_on.isoformat() if e.expires_on else None, "expired": bool(e.expires_on and e.expires_on < today), "retired": status != "active"}
             for e, name, a, status in q.order_by(Ci.name, StdAgentExemption.agent)]
     return FastJSON({"items": attach(db, rows)})
-
-
-class ExemptionBody(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)       # length is checked after the spaces are gone
-    ciId: int
-    agent: Literal["hsoc", "sophos", "pmp", "sdp"]       # "all" is only set through /appliances
-    reason: str = Field(min_length=3, max_length=500)
-    expiresOn: Optional[dt.date] = None
 
 
 def _audit(db: Session, user: User, action: str, detail: dict) -> None:
@@ -89,30 +81,6 @@ def _audit(db: Session, user: User, action: str, detail: dict) -> None:
     db.add(AuditLog(username=user.username, action=action, detail=json.dumps(detail, ensure_ascii=False)))
     db.commit()
     inbox.invalidate()
-
-
-@router.post("/exemptions", summary="Đặt hoặc cập nhật miễn trừ agent cho VM")
-def exemption_set(body: ExemptionBody, user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    if body.expiresOn and body.expiresOn < to_vn_date(utcnow()):
-        raise HTTPException(422, "Ngày hết hạn phải từ hôm nay trở đi.")
-    ci = db.query(Ci).filter_by(id=body.ciId, type="vm", status="active").first()
-    if not ci:
-        raise HTTPException(404, "Không tìm thấy VM này trong sổ CI.")
-    # the (ci, agent) pair is UNIQUE and expired rows stay in the table: a repeat updates the row, never inserts
-    for _try in range(2):
-        ex = db.query(StdAgentExemption).filter_by(ci_id=ci.id, agent=body.agent).first() or StdAgentExemption(ci_id=ci.id, agent=body.agent)
-        ex.reason, ex.expires_on, ex.created_by, ex.created_at = body.reason, body.expiresOn, user.username, utcnow()
-        db.add(ex)
-        try:
-            db.flush()
-            break
-        except IntegrityError:                       # a concurrent POST inserted the pair first: read it back and update it
-            db.rollback()
-    else:
-        raise HTTPException(409, "Miễn trừ này vừa được đặt đồng thời, hãy thử lại.")
-    _audit(db, user, "agent.exemption.set", {"id": ex.id, "ciId": ci.id, "vm": ci.name, "agent": body.agent, "reason": ex.reason,
-                                            "expiresOn": body.expiresOn.isoformat() if body.expiresOn else None})
-    return {"ok": True, "id": ex.id}
 
 
 @router.delete("/exemptions/{exemption_id}", summary="Bỏ miễn trừ agent")
@@ -162,7 +130,7 @@ def appliance_rules_put(body: RulesBody, user: User = Depends(require_admin), db
     except IntegrityError:                                # a concurrent PUT wrote the same rule keys first
         db.rollback()
         raise HTTPException(409, "Quy tắc vừa được người khác lưu — tải lại rồi sửa tiếp.")
-    return {"ok": True, "pendingRebuild": True, **_rules_view(db)}         # attrs.agentScope is rewritten by the next CI build
+    return {"ok": True}         # the page reloads through GET; attrs.agentScope is rewritten by the next CI build
 
 
 class AppliancesBody(BaseModel):

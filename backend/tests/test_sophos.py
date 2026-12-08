@@ -175,7 +175,7 @@ def test_p02_to_p05():
 
 
 def test_builder_matches_by_mac_then_refuses_ambiguous_names(db, monkeypatch):
-    from app.cmdb.builder import Graph, _endpoint
+    from app.cmdb.builder import Graph, _endpoint, _vm_inputs
     from app.correlation.models import NetIface
     monkeypatch.setattr("app.cmdb.builder.get_settings", lambda: NS(endpoint=lambda: [NS(key="sophos1")]))
     vms = [{"vm": "app01", "vcenterKey": "vc1", "instanceUuid": "U1"}, {"vm": "app01", "vcenterKey": "vc2", "instanceUuid": "U2"}]
@@ -188,7 +188,7 @@ def test_builder_matches_by_mac_then_refuses_ambiguous_names(db, monkeypatch):
                 NetIface(source_kind="sophos", source_key="sophos1", owner_kind="endpoint", owner_ref="e1", role="guest",
                          mac="00:50:56:00:00:02", captured_at=NOW)])
     db.commit()
-    _endpoint(db, g, vms, vm_ci)
+    _endpoint(db, g, vm_ci, _vm_inputs(db, vms, vm_ci))
     assert g.cis[vm_ci[("vc2", "app01")]]["attrs"]["sophos"]["matchedBy"][0] == "mac"
     assert "sophos" not in g.cis[vm_ci[("vc1", "app01")]]["attrs"]           # e2: name matches two VMs → no link
 

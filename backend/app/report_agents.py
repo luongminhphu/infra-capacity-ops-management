@@ -17,7 +17,7 @@ _GLYPH = {"ok": "ok", "stale": "warn", "missing": "bad", "exempt": "na", "unknow
 
 
 def state_text(cell: Dict[str, Any]) -> str:
-    """Plain text of one matrix cell, with the weak-match note ("ghép theo tên / IP")."""
+    """Plain text of one matrix cell, with the weak-match note ("ghép theo tên")."""
     w = cell.get("weak")
     return STATE[cell["state"]] + (" (ghép theo tên)" if w else "")
 
@@ -36,11 +36,24 @@ def gap_lines(d: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def unmatched_lines(d: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Agents no VM was matched to (shared with the Excel); empty until build() returns `unmatched`."""
+    """Agents no VM was matched to (shared with the Excel); empty unless the caller built the dict with reverse=True or an owner filter is off."""
     label = {a["code"]: a["label"] for a in d["agents"]}
     return [{"agent": label.get(u.get("agent"), u.get("agent")), "source": u.get("source"), "hostname": u.get("hostname"),
              "ips": ", ".join(u.get("ips") or []), "os": u.get("os"), "lastCheckin": u.get("lastCheckin"), "state": u.get("state"),
              "reason": u.get("reason")} for u in d.get("unmatched") or []]
+
+
+def exempt_lines(d: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """One line per exempted VM × agent (shared with the Excel)."""
+    label = {a["code"]: a["label"] for a in d["agents"]}
+    return [{"vm": r["name"], "ip": r.get("ip"), "agent": label[code], "reason": c["detail"]["reason"], "by": c["detail"].get("by"),
+             "expiresOn": c["detail"].get("expiresOn")}
+            for r in d["rows"] for code, c in r["cells"].items() if c["state"] == "exempt"]
+
+
+def _capped(n: int) -> str:
+    """Suffix of a list cut at GAP_ROWS lines."""
+    return f" (hiển thị {GAP_ROWS}, xem Excel)" if n > GAP_ROWS else ""
 
 
 def na_lines(d: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -115,26 +128,22 @@ def _tech_part(d: Dict[str, Any]) -> str:
     for a in agents:
         g = [x for x in gaps if x["code"] == a["code"]]
         if g:
-            gap_html += f'<div class="small-note"><b>{esc(a["label"])}</b> — {_vn(len(g))} VM' + (f" (hiển thị {GAP_ROWS}, xem Excel)" if len(g) > GAP_ROWS else "") + "</div>" + \
+            gap_html += f'<div class="small-note"><b>{esc(a["label"])}</b> — {_vn(len(g))} VM' + _capped(len(g)) + "</div>" + \
                 _table(["VM", "Trạng thái", "Liên lạc cuối", "Nguồn"],
                        [[name_ip_cell(x["vm"], x["ip"]), esc(x["state"]), esc(short_date(x["lastCheckin"])), esc(x["source"] or "—")] for x in g[:GAP_ROWS]])
     weak = _table(["Agent", "Ghép yếu (đang đạt)"], [[esc(s["label"]), _vn(s["weak"])] for s in d["stats"]], num=(1,))
-    exm = []
-    for r in rows:
-        for code, c in r["cells"].items():
-            if c["state"] == "exempt":
-                det = c["detail"]
-                exm.append([name_ip_cell(r["name"], r.get("ip")), esc(code.upper()), esc(det["reason"]), esc(det.get("by") or "—"), esc(short_date(det.get("expiresOn")) if det.get("expiresOn") else "Không hạn")])
+    exm = [[name_ip_cell(x["vm"], x["ip"]), esc(x["agent"]), esc(x["reason"]), esc(x["by"] or "—"),
+            esc(short_date(x["expiresOn"]) if x["expiresOn"] else "Không hạn")] for x in exempt_lines(d)]
     exm_html = _table(["VM", "Agent", "Lý do", "Người đặt", "Hết hạn"], exm) if exm else '<div class="small-note">Không có miễn trừ còn hạn.</div>'
     src = _table(["Agent", "Nguồn", "Chưa rõ", "Không áp dụng"], [[esc(s["label"]), "Đã khai báo" if s["configured"] else "Chưa khai báo", _vn(s["unknown"]), _vn(s["na"])]
                                                                 for s in d["stats"]], num=(2, 3))
     um = unmatched_lines(d)
-    um_html = (f'<div class="small-note">{_vn(len(um))} agent' + (f" (hiển thị {GAP_ROWS}, xem Excel)" if len(um) > GAP_ROWS else "") + "</div>" +
+    um_html = (f'<div class="small-note">{_vn(len(um))} agent' + _capped(len(um)) + "</div>" +
                _table(["Agent", "Máy", "IP", "Trạng thái", "Liên lạc cuối", "Lý do"],
                       [[esc(u["agent"]), esc(u["hostname"] or "—"), esc(u["ips"] or "—"), esc(u["state"] or "—"), esc(short_date(u["lastCheckin"])), esc(u["reason"] or "—")]
                        for u in um[:GAP_ROWS]])) if um else '<div class="small-note">Mọi agent đã ghép được với một VM.</div>'
     na = na_lines(d)
-    na_html = (f'<div class="small-note">{_vn(len(na))} VM' + (f" (hiển thị {GAP_ROWS}, xem Excel)" if len(na) > GAP_ROWS else "") + "</div>" +
+    na_html = (f'<div class="small-note">{_vn(len(na))} VM' + _capped(len(na)) + "</div>" +
                _table(["VM", "Lý do"], [[name_ip_cell(x["vm"], x["ip"]), esc(x["reason"])] for x in na[:GAP_ROWS]])) \
         if na else '<div class="small-note">Không có VM nào bị loại khỏi phạm vi agent.</div>'
     return f"""<div class="section"><div class="section-title">4. Ma trận VM × agent</div>{matrix}{cut}</div>

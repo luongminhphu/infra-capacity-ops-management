@@ -130,13 +130,12 @@ def _count_pairs(db: Session, *filters) -> int:
     return db.query(func.count()).select_from(sub).scalar() or 0
 
 
-def diagnostics(db: Session, matched_vms: int, open_p01: int, now: dt.datetime, statuses=None, cfg=None) -> Dict[str, Any]:
-    """Why agents may not be matched to VMs: last cmdb / xcheck run, P01 pause reason, how many NICs each side reported."""
-    from .. import source_status
+def diagnostics(db: Session, matched_vms: int, open_p01: int, statuses, cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Why agents may not be matched to VMs: last cmdb / xcheck run, P01 pause reason (`statuses` = source_status.status_all rows,
+    `cfg` = the P01 settings), how many NICs each side reported."""
     from ..cmdb.models import Ci
     from ..correlation import engine, rules
-    cfg = cfg or engine.config(db)["P01"]
-    bad = engine.blocked_sources(statuses if statuses is not None else source_status.status_all(db, now), rules.RULES["P01"].needs)
+    bad = engine.blocked_sources(statuses, rules.RULES["P01"].needs)
     reason = "; ".join(f"{s['familyLabel']} “{s['name']}”: {s['stateText'].lower()}" for s in bad)
     sophos = NetIface.source_kind == "sophos"
     return {"cmdb": _last_run(db, "cmdb"), "xcheck": _last_run(db, "xcheck"),
@@ -197,19 +196,16 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     alerts.sort(key=lambda a: a["at"] or "", reverse=True)
     alerts.sort(key=lambda a: LEVEL_RANK[a["level"]])                       # worst first, newest first inside a level
     # D14: the Sophos column of the compliance matrix is the one definition of "VM without Sophos"
-    sources = compliance._sources(db, now, statuses)
-    comp = compliance.build(db, osc, now, sources, p01["days"], scope)
-    sophos = next(s for s in comp["stats"] if s["code"] == "sophos")
+    sources = compliance.agent_sources(db, now, statuses)
+    sophos, miss = compliance.sophos_column(db, now, sources, scope)
     pending = match_pending(matches, {r["endpointId"] for r in rows})[0]      # nothing matched yet: coverage would read 0 % for a wrong reason
     live = sources["sophos"]["ok"]
-    q = db.query(XcheckFinding).filter(XcheckFinding.state == "open", XcheckFinding.rule == "P01")
+    open_p01 = {f.ci_id: f for f in db.query(XcheckFinding).filter(XcheckFinding.state == "open", XcheckFinding.rule == "P01")}   # a small set
     if live:
-        gap = [r["ciId"] for r in comp["rows"] if r["cells"]["sophos"]["state"] == "missing"]
-        q = q.filter(XcheckFinding.ci_id.in_(gap or [0]))
-    elif scope is not None:
-        q = q.filter(XcheckFinding.ci_id.in_(list(scope) or [0]))
-    found = {f.ci_id: f for f in q}
-    if not live:                                    # source down: cells are unknown, so fall back to the last reconciliation
+        gap = [r["ciId"] for r in miss]
+        found = {i: open_p01[i] for i in gap if i in open_p01}
+    else:                                           # source down: cells are unknown, so fall back to the last reconciliation
+        found = {i: f for i, f in open_p01.items() if scope is None or i in scope}
         gap = list(found)
     if pending:
         gap = []
@@ -246,7 +242,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     elif not live and sources["sophos"]["configured"]:
         out["note"] = "Nguồn Sophos không đồng bộ được — hiện danh sách đối soát gần nhất."
     if scope is None:                               # organisation-wide counts: not for an owner-filtered view
-        out["diagnostics"] = diagnostics(db, len({m["vm"]["id"] for m in matches.values() if m["vm"]}), len(found), now, statuses, p01)
+        out["diagnostics"] = diagnostics(db, len({m["vm"]["id"] for m in matches.values() if m["vm"]}), len(found), statuses, p01)
     return out
 
 

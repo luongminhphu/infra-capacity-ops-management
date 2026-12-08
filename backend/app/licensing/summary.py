@@ -124,12 +124,13 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
                      for v in srv_vms if (v.get("vcenterKey") or "", v["vm"]) not in matched]
     no_src = not keys                                    # Sophos not declared at all: nothing to measure, not 0 %
     # D14: "VM without Sophos" = the Sophos column of the compliance matrix (whole organisation), the same number as the Endpoint page
-    comp = compliance.build(db, None, now)
-    sp = next(x for x in comp["stats"] if x["code"] == "sophos")
+    sp, miss = compliance.sophos_column(db, now, compliance.agent_sources(db, now))
     shown = not (pending or no_src or not sp["sourceOk"])
-    category = {(v.get("vcenterKey") or "", v["vm"]): v["os"]["category"] for v in classified}
-    missing = [{"vm": r["name"], "vcenterKey": r["vcenterKey"], "ip": r.get("ip"), "category": category.get((r["vcenterKey"] or "", r["name"]))}
-               for r in comp["rows"] if r["cells"]["sophos"]["state"] == "missing"] if shown else []
+    vm_of_key = {(v.get("vcenterKey") or "", v["vm"]): v for v in classified}
+    missing = []
+    for r in miss if shown else []:
+        v = vm_of_key.get((r["vcenterKey"] or "", r["name"])) or {}
+        missing.append({"vm": r["name"], "vcenterKey": r["vcenterKey"], "ip": v.get("ipAddress"), "category": (v.get("os") or {}).get("category")})
     protected = sp["ok"] + sp["stale"] if shown else None
     unmatched_srv = [e for e in alive if e.type == "server" and e.endpoint_id not in vm_of]
     endpoint = {"configured": bool(keys), "alive": len(alive), "stale": stale,

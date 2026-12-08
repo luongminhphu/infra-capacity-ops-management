@@ -1,4 +1,4 @@
-"""Standard-agent compliance: protected_vm (vCLS), matrix + per-agent % (PLAN D6 / D11 / D13), builder ↔ demo agent sources."""
+"""Standard-agent compliance: agent_scope (vCLS), matrix + per-agent % (PLAN D6 / D11 / D13), builder ↔ demo agent sources."""
 import datetime as dt
 import json
 from types import SimpleNamespace as NS
@@ -6,11 +6,11 @@ from types import SimpleNamespace as NS
 import pytest
 
 from app.cmdb import builder
-from app.cmdb.builder import Graph, _std_agents
+from app.cmdb.builder import Graph, _std_agents, _vm_inputs
 from app.cmdb.models import Ci
 from app.database import Base, SessionLocal, engine
-from app.shared.vm_scope import protected_vm
-from app.std_agents import AgentSourceConfig, collector, compliance, demo_generator
+from app.shared.vm_scope import agent_scope
+from app.std_agents import AgentSourceConfig, collector, compliance, demo_generator, source_keys
 from app.std_agents.models import StdAgentExemption, StdAgentHost, StdAgentSourceState
 
 NOW = dt.datetime(2026, 12, 8, 9, 0, 0)
@@ -31,13 +31,13 @@ def db():
     s.close()
 
 
-def test_protected_vm_vcls():
-    assert not protected_vm({"vm": "vCLS-1a2b", "guestFullName": "Other 3.x Linux (64-bit)"})
-    assert protected_vm({"vm": "app-vcls-01", "guestFullName": "Ubuntu Linux"})      # only a name prefix marks vCLS
-    assert not protected_vm({"vm": "vcsa01", "guestFullName": "Windows Server 2019"})   # vendor appliance word
-    assert not protected_vm({"vm": "x", "guestFullName": "VMware Photon OS (64-bit)"})
-    assert protected_vm({"vm": "app1", "guestFullName": "SLES 15"})
-    assert protected_vm({"vm": "db1", "guestId": "windows2019srv_64Guest"})
+def test_agent_scope_vcls():
+    assert agent_scope({"vm": "vCLS-1a2b", "guestFullName": "Other 3.x Linux (64-bit)"})
+    assert agent_scope({"vm": "app-vcls-01", "guestFullName": "Ubuntu Linux"}) is None      # only a name prefix marks vCLS
+    assert agent_scope({"vm": "vcsa01", "guestFullName": "Windows Server 2019"})   # vendor appliance word
+    assert agent_scope({"vm": "x", "guestFullName": "VMware Photon OS (64-bit)"})
+    assert agent_scope({"vm": "app1", "guestFullName": "SLES 15"}) is None
+    assert agent_scope({"vm": "db1", "guestId": "windows2019srv_64Guest"}) is None
 
 
 def _sources(ok=True, **override):
@@ -64,7 +64,7 @@ def _agent(days_ago=0, status="online", conf="high"):
 
 
 def _build(db, monkeypatch, sources, **kw):
-    monkeypatch.setattr(compliance, "_sources", lambda _db, _now, _st=None: sources)
+    monkeypatch.setattr(compliance, "agent_sources", lambda _db, _now, _st=None: sources)
     return compliance.build(db, None, NOW, **kw)
 
 
@@ -99,7 +99,7 @@ def test_expired_exemption_ignored_new_vm_na_by_name_flag(db, monkeypatch):
     r = _build(db, monkeypatch, {**_sources(), **{c: {"configured": False, "ok": True} for c in ("sophos", "pmp", "sdp")}})
     by = {x["name"]: x["cells"]["hsoc"] for x in r["rows"]}
     assert by["vm-new"]["state"] == "na" and by["vm-b"]["state"] == "missing"
-    assert by["vm-a"]["state"] == "ok" and by["vm-a"]["weak"] == "name" and a
+    assert by["vm-a"]["state"] == "ok" and by["vm-a"]["weak"] is True and a
     assert {x["code"]: x for x in r["stats"]}["hsoc"]["weak"] == 1
 
 
@@ -131,10 +131,10 @@ def test_builder_matches_demo_agents(db, monkeypatch):
     from app.itsm import ItsmConfig
     collector.sync_sdp(db, ItsmConfig("sdp-d", "SDP demo", "d", demo=True))
     monkeypatch.setattr(builder, "get_settings", lambda: NS(
-        std_agents=lambda: [NS(key="ag-e", kind="elastic"), NS(key="ag-p", kind="pmp")], itsm=lambda: [NS(key="sdp-d")]))
+        std_agents=lambda: [NS(key="ag-e", kind="elastic"), NS(key="ag-p", kind="pmp")], itsm=lambda: [NS(key="sdp-d")], endpoint=lambda: []))
     g = Graph()
     vm_ci = {("vc1", v["vm"]): g.ci("vm", "vcenter", "u" + v["vm"], v["vm"]) for v in vms}
-    _std_agents(db, g, vms, vm_ci, dt.datetime.utcnow())
+    _std_agents(db, g, _vm_inputs(db, vms, vm_ci), dt.datetime.utcnow())
     got = {v["vm"]: g.cis[vm_ci[("vc1", v["vm"])]]["attrs"].get("agents", {}) for v in vms}
     assert [n for n, a in got.items() if "hsoc" not in a] == ["vm-04"]                         # i % 9 == 4
     assert [n for n, a in got.items() if "pmp" not in a] == ["vm-02", "vm-09"]                 # i % 7 == 2
@@ -150,11 +150,11 @@ def test_builder_ambiguous_agent_marks_agents_unknown(db, monkeypatch):
     db.add(StdAgentHost(source_key="ag-e", kind="elastic", agent_id="a1", hostname="web01", ips_json="[]", macs_json="[]",
                         status="online", last_checkin=dt.datetime.utcnow()))
     db.commit()
-    monkeypatch.setattr(builder, "get_settings", lambda: NS(std_agents=lambda: [NS(key="ag-e", kind="elastic")]))
+    monkeypatch.setattr(builder, "get_settings", lambda: NS(std_agents=lambda: [NS(key="ag-e", kind="elastic")], itsm=lambda: [], endpoint=lambda: []))
     g = Graph()
     vm_ci = {(v["vcenterKey"], v["vm"]): g.ci("vm", "vcenter", "u" + v["vcenterKey"], v["vm"]) for v in vms}
     g.ep_match = {("sx", "e1"): {"state": "ambiguous", "ciKey": None, "candidates": [{"ciKey": i} for i in vm_ci.values()]}}
-    _std_agents(db, g, vms, vm_ci)
+    _std_agents(db, g, _vm_inputs(db, vms, vm_ci))
     for i in vm_ci.values():
         assert g.cis[i]["attrs"]["agentsUnknown"] == ["hsoc", "sophos"] and "agents" not in g.cis[i]["attrs"]
 
@@ -182,10 +182,10 @@ def test_same_mac_in_fleet_and_pmp_matches_the_right_vm_of_two_same_name_vms(db,
                             macs_json='["00:50:56:aa:aa:aa"]', status="online", last_checkin=now))
     db.commit()
     monkeypatch.setattr(builder, "get_settings", lambda: NS(
-        std_agents=lambda: [NS(key="ag-e", kind="elastic"), NS(key="ag-p", kind="pmp")]))
+        std_agents=lambda: [NS(key="ag-e", kind="elastic"), NS(key="ag-p", kind="pmp")], itsm=lambda: [], endpoint=lambda: []))
     g = Graph()
     vm_ci = {(v["vcenterKey"], v["vm"]): g.ci("vm", "vcenter", "u" + v["vcenterKey"], v["vm"]) for v in vms}
-    _std_agents(db, g, vms, vm_ci, now)
+    _std_agents(db, g, _vm_inputs(db, vms, vm_ci), now)
     a = g.cis[vm_ci[("vcA", "app01")]]["attrs"]["agents"]
     assert {c: (x["confidence"], "mac" in x["matchedBy"]) for c, x in a.items()} == {"hsoc": ("high", True), "pmp": ("high", True)}
     assert a["hsoc"]["lastCheckin"] == now.date().isoformat()
@@ -195,12 +195,12 @@ def test_same_mac_in_fleet_and_pmp_matches_the_right_vm_of_two_same_name_vms(db,
 def test_sdp_column_follows_inventory_state_not_tickets(db, monkeypatch):
     from app import source_status
     monkeypatch.setattr(source_status, "status_all", lambda _db, _now=None: [])
-    monkeypatch.setattr("app.config.get_settings", lambda: NS(itsm=lambda: [NS(key="sdp-1")], std_agents=lambda: [], endpoint=lambda: []))
-    assert compliance._sources(db, NOW)["sdp"] == {"configured": True, "ok": False}            # no inventory read yet
+    monkeypatch.setattr(compliance, "get_settings", lambda: NS(itsm=lambda: [NS(key="sdp-1")], std_agents=lambda: [], endpoint=lambda: []))
+    assert compliance.agent_sources(db, NOW)["sdp"] == {"configured": True, "ok": False}            # no inventory read yet
     db.add(StdAgentSourceState(source_key="sdp-1", kind="sdp", name="SDP", last_ok_at=NOW - dt.timedelta(hours=2)))
     db.commit()
-    assert compliance._sources(db, NOW)["sdp"] == {"configured": True, "ok": True}
-    assert compliance._sources(db, NOW + dt.timedelta(hours=20))["sdp"]["ok"] is False          # older than 18 h
+    assert compliance.agent_sources(db, NOW)["sdp"] == {"configured": True, "ok": True}
+    assert compliance.agent_sources(db, NOW + dt.timedelta(hours=20))["sdp"]["ok"] is False          # older than 18 h
 
 
 def test_failed_source_only_turns_non_ok_cells_unknown(db, monkeypatch):
@@ -241,7 +241,7 @@ def test_reverse_check_lists_unmatched_agents_and_counts(db, monkeypatch):
                         match_state="none"))                                    # source no longer configured: not counted
     _ci(db, "web01", {"hsoc": _agent()})
     db.commit()
-    monkeypatch.setattr("app.config.get_settings", lambda: NS(std_agents=lambda: [NS(key="ag-e", kind="elastic")],
+    monkeypatch.setattr(compliance, "get_settings", lambda: NS(std_agents=lambda: [NS(key="ag-e", kind="elastic")],
                                                               endpoint=lambda: [], itsm=lambda: []))
     srcs = {**_sources(), **{c: {"configured": False, "ok": True} for c in ("sophos", "pmp", "sdp")}}
     off = _build(db, monkeypatch, srcs)                                    # the reverse view is opt-in (F4)
@@ -258,8 +258,9 @@ def test_reverse_check_empty_under_owner_scope(db, monkeypatch):
     db.add(StdAgentHost(source_key="ag-e", kind="elastic", agent_id="1", hostname="ws", ips_json="[]", macs_json="[]",
                         match_state="workstation"))
     db.commit()
-    monkeypatch.setattr(compliance, "_sources", lambda _db, _now, _st=None: _sources())
-    r = compliance.build(db, None, NOW, scope=set(), reverse=True)
+    monkeypatch.setattr(compliance, "agent_sources", lambda _db, _now, _st=None: _sources())
+    monkeypatch.setattr("app.correlation.service.scope_ci_ids", lambda _db, _osc: set())
+    r = compliance.build(db, None, NOW, reverse=True)
     assert r["unmatched"] == [] and r["stats"][0]["agentsTotal"] is None
 
 
@@ -360,9 +361,9 @@ def test_never_matched_column_is_pending_not_missing(db, monkeypatch):
     collector.store(db, cfg, {"agents": [{"agentId": str(i), "hostname": f"h{i}", "ips": [], "macs": [], "status": "online"}
                                          for i in (1, 2)]}, NOW)
     db.commit()
-    monkeypatch.setattr("app.config.get_settings", lambda: NS(std_agents=lambda: [cfg], itsm=lambda: [], endpoint=lambda: []))
+    monkeypatch.setattr(compliance, "get_settings", lambda: NS(std_agents=lambda: [cfg], itsm=lambda: [], endpoint=lambda: []))
     out = {a["code"]: {"configured": a["code"] == "hsoc", "ok": True} for a in compliance.AGENTS}
-    compliance._pending(db, out)
+    compliance._pending(db, out, source_keys(compliance.get_settings()))
     assert out["hsoc"] == {"configured": True, "ok": False, "reason": compliance.PENDING}
     assert out["pmp"] == {"configured": False, "ok": True}
     cell = compliance.cell_state("hsoc", {"powerOn": True}, False, None, False, NOW, compliance.PENDING)
@@ -370,7 +371,7 @@ def test_never_matched_column_is_pending_not_missing(db, monkeypatch):
     db.query(StdAgentHost).filter_by(agent_id="1").update({"match_state": "none"})
     db.commit()
     out = {"hsoc": {"configured": True, "ok": True}, "sophos": {"configured": False, "ok": True}}
-    compliance._pending(db, out)
+    compliance._pending(db, out, source_keys(compliance.get_settings()))
     assert out["hsoc"] == {"configured": True, "ok": True}
 
 
@@ -384,16 +385,16 @@ def test_pending_ignores_rows_of_removed_source_and_does_not_hide_errors(db, mon
     db.add(StdAgentHost(kind="elastic", source_key="ag-old", agent_id="9", hostname="old", match_state="matched"))
     db.commit()
     real = SimpleNamespace(std_agents=lambda: [cfg], itsm=lambda: [], endpoint=lambda: [SimpleNamespace(key="sp1")])
-    monkeypatch.setattr("app.config.get_settings", lambda: real)
+    monkeypatch.setattr(compliance, "get_settings", lambda: real)
     out = {a["code"]: {"configured": a["code"] in ("hsoc", "sophos"), "ok": True} for a in compliance.AGENTS}
-    compliance._pending(db, out)
+    compliance._pending(db, out, source_keys(compliance.get_settings()))
     assert out["hsoc"] == {"configured": True, "ok": False, "reason": compliance.PENDING}
     out = {a["code"]: {"configured": a["code"] == "hsoc", "ok": False} for a in compliance.AGENTS}
-    compliance._pending(db, out)
+    compliance._pending(db, out, source_keys(compliance.get_settings()))
     assert out["hsoc"] == {"configured": True, "ok": False}
     db.add(EpEndpoint(source_key="sp1", endpoint_id="e1", hostname="e1"))
     db.commit()
     srcs = {a["code"]: {"configured": a["code"] == "sophos", "ok": True} for a in compliance.AGENTS}
-    compliance._pending(db, srcs)
+    compliance._pending(db, srcs, source_keys(compliance.get_settings()))
     assert srcs["sophos"]["reason"] == compliance.PENDING
     assert compliance.sophos_missing(db, NOW, srcs) is None

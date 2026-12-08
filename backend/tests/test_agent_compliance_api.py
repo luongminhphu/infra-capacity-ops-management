@@ -23,7 +23,7 @@ OLD = NOW - dt.timedelta(days=60)
 @pytest.fixture()
 def seeded(app_, monkeypatch):
     monkeypatch.setattr(vm_ip, "index", lambda db: {("vc1", "web01"): "10.0.0.1", ("vc1", "<script>x</script>"): "10.0.0.2", ("", "web01"): "10.0.0.1"})
-    monkeypatch.setattr(compliance, "_sources", lambda db, now, st=None: {a["code"]: {"configured": a["code"] in ("hsoc", "sophos"), "ok": True}
+    monkeypatch.setattr(compliance, "agent_sources", lambda db, now, st=None: {a["code"]: {"configured": a["code"] in ("hsoc", "sophos"), "ok": True}
                                                                 for a in compliance.AGENTS})
     db = SessionLocal()
     ids = {}
@@ -57,7 +57,7 @@ def test_report_owner_scope_and_files(seeded, app_):
     d = c.get("/api/agent-compliance").json()
     assert {r["name"] for r in d["rows"]} == {"web01", "<script>x</script>"} and d["total"]["vms"] == 2
     web = next(r for r in d["rows"] if r["name"] == "web01")
-    assert web["ip"] == "10.0.0.1" and web["cells"]["hsoc"] == {**web["cells"]["hsoc"], "state": "ok", "weak": "name"}
+    assert web["ip"] == "10.0.0.1" and web["cells"]["hsoc"] == {**web["cells"]["hsoc"], "state": "ok", "weak": True}
     assert web["cells"]["pmp"]["state"] == "na"
     scoped = c.get("/api/agent-compliance", params={"systems": str(seeded["system"])}).json()
     assert [r["name"] for r in scoped["rows"]] == ["web01"] and scoped["ownerScope"]
@@ -87,42 +87,44 @@ def test_pdf_html_escapes_vm_name(seeded, app_):
 
 def test_exemptions_admin_only_and_audited(seeded, app_):
     admin, viewer = _login(app_, ADMIN["username"], ADMIN["password"]), _login(app_, "viewer1")
-    ci = seeded["ids"]["web01"]
-    body = {"ciId": ci, "agent": "sophos", "reason": "Máy lab"}
-    assert viewer.post("/api/agent-compliance/exemptions", json=body).status_code == 403
-    assert viewer.delete("/api/agent-compliance/exemptions/1").status_code == 403
-    assert admin.post("/api/agent-compliance/exemptions", json={**body, "ciId": 999999}).status_code == 404
-    assert admin.post("/api/agent-compliance/exemptions", json={**body, "reason": "ab"}).status_code == 422
-    assert admin.post("/api/agent-compliance/exemptions", json={**body, "reason": "  a   "}).status_code == 422      # length counts after strip
+    ci, url = seeded["ids"]["web01"], "/api/agent-compliance/exemptions"
+    body = {"ciIds": [ci], "agents": ["sophos"], "reason": "Máy lab"}
+    assert viewer.post(url + "/batch", json=body).status_code == 403
+    assert viewer.delete(url + "/1").status_code == 403
+    assert admin.post(url + "/batch", json={**body, "ciIds": [999999]}).status_code == 404
+    assert admin.post(url + "/batch", json={**body, "reason": "ab"}).status_code == 422
+    assert admin.post(url + "/batch", json={**body, "reason": "  a   "}).status_code == 422      # length counts after strip
     past = (dt.date.today() - dt.timedelta(days=1)).isoformat()
-    assert admin.post("/api/agent-compliance/exemptions", json={**body, "expiresOn": past}).status_code == 422
-    eid = admin.post("/api/agent-compliance/exemptions", json=body).json()["id"]
+    assert admin.post(url + "/batch", json={**body, "expiresOn": past}).status_code == 422
+    assert admin.post(url + "/batch", json=body).json() == {"ok": True, "count": 1}
+    eid = admin.get(url).json()["items"][0]["id"]
     exp = (dt.date.today() + dt.timedelta(days=30)).isoformat()
-    assert admin.post("/api/agent-compliance/exemptions", json={**body, "reason": "Máy lab 2", "expiresOn": exp}).json()["id"] == eid
-    items = viewer.get("/api/agent-compliance/exemptions").json()["items"]
-    assert [(i["vm"], i["ip"], i["reason"], i["expiresOn"], i["expired"]) for i in items] == [("web01", "10.0.0.1", "Máy lab 2", exp, False)]
-    assert viewer.get("/api/agent-compliance/exemptions", params={"systems": "99999"}).json()["items"] == []
+    admin.post(url + "/batch", json={**body, "reason": "Máy lab 2", "expiresOn": exp})
+    items = viewer.get(url).json()["items"]
+    assert [(i["id"], i["vm"], i["ip"], i["reason"], i["expiresOn"], i["expired"]) for i in items] == [(eid, "web01", "10.0.0.1", "Máy lab 2", exp, False)]
+    assert viewer.get(url, params={"systems": "99999"}).json()["items"] == []
     web = next(r for r in viewer.get("/api/agent-compliance").json()["rows"] if r["name"] == "web01")
     assert web["cells"]["sophos"]["state"] == "exempt"
     past_row = SessionLocal()
     past_row.query(StdAgentExemption).filter_by(id=eid).update({"expires_on": dt.date.today() - dt.timedelta(days=200)})
     past_row.commit()
     past_row.close()
-    assert admin.get("/api/agent-compliance/exemptions").json()["items"] == []        # expired > 90 days: not listed
-    assert admin.post("/api/agent-compliance/exemptions", json={**body, "reason": "Lại"}).json()["id"] == eid   # expired row is updated, not inserted
+    assert admin.get(url).json()["items"] == []        # expired > 90 days: not listed
+    admin.post(url + "/batch", json={**body, "reason": "Lại"})
+    assert [i["id"] for i in admin.get(url).json()["items"]] == [eid]       # expired row is updated, not inserted
     db = SessionLocal()
     db.query(Ci).filter_by(id=ci).update({"status": "retired"})
     db.commit()
     db.close()
-    it = admin.get("/api/agent-compliance/exemptions").json()["items"]
+    it = admin.get(url).json()["items"]
     assert [(i["id"], i["retired"]) for i in it] == [(eid, True)]
-    assert admin.post("/api/agent-compliance/exemptions", json=body).status_code == 404       # POST only takes active VMs
-    assert admin.delete(f"/api/agent-compliance/exemptions/{eid}").status_code == 200
-    assert admin.delete(f"/api/agent-compliance/exemptions/{eid}").status_code == 404
+    assert admin.post(url + "/batch", json=body).status_code == 404       # POST only takes active VMs
+    assert admin.delete(f"{url}/{eid}").status_code == 200
+    assert admin.delete(f"{url}/{eid}").status_code == 404
     db = SessionLocal()
     acts = [a for (a,) in db.query(AuditLog.action).filter(AuditLog.action.like("agent.exemption.%")).order_by(AuditLog.id)]
     db.close()
-    assert acts == ["agent.exemption.set"] * 3 + ["agent.exemption.remove"]
+    assert acts == ["agent.exemption.batch"] * 3 + ["agent.exemption.remove"]
 
 
 def test_unmatched_agents_in_pdf_and_excel():
@@ -155,7 +157,7 @@ def test_appliance_rules_and_bulk_mark_api(seeded, app_):
     long = {"match": "name_contains", "value": '"' * 100, "reason": '"' * 80}          # JSON-escaped > 255 chars
     assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": [long]}).status_code == 422
     put = admin.put("/api/agent-compliance/appliance-rules", json={"rules": [ok]}).json()
-    assert put["ok"] and put["pendingRebuild"] and put["rules"] == [{**ok, "matched": 0}]
+    assert put == {"ok": True}
     g = viewer.get("/api/agent-compliance/appliance-rules").json()
     assert g["rules"] == [{**ok, "matched": 0}] and "vcsa" in g["defaults"]["nameWords"] and "matched" in g["defaults"]
     db = SessionLocal()

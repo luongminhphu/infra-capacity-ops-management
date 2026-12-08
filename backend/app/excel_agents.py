@@ -4,7 +4,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
-from .report_agents import gap_lines, na_lines, state_text, unmatched_lines
+from .report_agents import exempt_lines, gap_lines, na_lines, state_text, unmatched_lines
 from .shared.levels import LEVEL_TEXT
 
 
@@ -34,8 +34,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     we = wb.create_sheet("Miễn trừ")
     r = _sheet_title(we, "Miễn trừ còn hạn", "Do admin khai; hết hạn thì VM tính lại như thường", 6)
     _write_rows(we, r, ["VM", "IP", "Agent", "Lý do", "Người đặt", "Hết hạn"],
-                [[v["name"], v.get("ip"), a["label"], c["detail"]["reason"], c["detail"].get("by"), c["detail"].get("expiresOn")]
-                 for v in d["rows"] for a in agents for c in (v["cells"][a["code"]],) if c["state"] == "exempt"])
+                [[x["vm"], x["ip"], x["agent"], x["reason"], x["by"], x["expiresOn"]] for x in exempt_lines(d)])
     _widths(we, {"A": 28, "B": 16, "C": 14, "D": 50, "E": 18, "F": 14})
     wn = wb.create_sheet("Nguồn dữ liệu")
     r = _sheet_title(wn, "Nguồn dữ liệu", "Nguồn chưa khai báo thì cột agent không tính", 5)

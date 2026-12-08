@@ -5,15 +5,18 @@ import datetime as dt
 import json
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..cmdb.models import Ci
 from ..cmdb.query import parse_attrs
+from ..config import get_settings
+from ..endpoint.models import EpEndpoint, EpVmMatch
 from ..models import AppSetting, utcnow
-from ..timeutil import to_vn_date
 from ..shared.text import vn_num
 from ..shared.vm_scope import RULE_MATCHES, default_hit, rule_hit
+from ..timeutil import parse_iso_utc, to_iso_utc, to_vn_date
+from . import source_keys
 from .models import AGENT_CODES, StdAgentExemption, StdAgentHost, StdAgentSourceState
 
 AGENTS = [{"code": "hsoc", "label": "HSOC", "desc": "Elastic Agent", "kind": "elastic"},
@@ -25,8 +28,11 @@ CODE_OF_KIND = {a["kind"]: a["code"] for a in AGENTS}
 STALE_DAYS = {"hsoc": 7, "sophos": 7, "pmp": 7, "sdp": 14}      # no contact for longer = not ok (compared by date)
 ONLINE = ("online", "updating", "enrolling")                    # Fleet states that still count as reachable
 SDP_STALE = dt.timedelta(hours=18)                              # 3 × the 6-hour read of the SDP inventory
+SRC_DOWN = "Nguồn không đồng bộ được"
 UNMATCHED = {"ambiguous": "Trùng nhiều VM", "none": "Không thấy VM theo tên / IP / MAC"}      # listed agents with no VM assigned
 COUNT_KEYS = ("agentsTotal", "agentsMatched", "agentsUnmatched", "agentsWorkstation", "agentsPending")   # total = the other four added up
+COUNT_OF_STATE = {"matched": "agentsMatched", "pinned": "agentsMatched", "ambiguous": "agentsUnmatched", "none": "agentsUnmatched",
+                  "workstation": "agentsWorkstation", None: "agentsPending"}          # match_state (None = CI build pending) → counter
 STATES = ("ok", "stale", "missing", "exempt", "unknown", "na")
 LEVELS = ((95, "ok"), (85, "warn"), (70, "bad"))                # % ok → level, below = crit (D13)
 
@@ -39,15 +45,15 @@ def level_of(pct: Optional[float]) -> Optional[str]:
 
 def _dt(v: Optional[str]) -> Optional[dt.datetime]:
     try:
-        return dt.datetime.fromisoformat(v) if v else None
+        return parse_iso_utc(v) if v else None
     except ValueError:
         return None
 
 
-def _sources(db: Session, now: dt.datetime, statuses=None) -> Dict[str, Dict[str, Any]]:
+def agent_sources(db: Session, now: dt.datetime, statuses=None) -> Dict[str, Dict[str, Any]]:
     """{code: {"configured": bool, "ok": bool}} from the real sync state (one source_status call, or the caller's `statuses`)."""
-    from ..config import get_settings
     from ..source_status import state_of, status_all
+    keys = source_keys(get_settings())
     out = {a["code"]: {"configured": False, "ok": True} for a in AGENTS}
     for it in statuses if statuses is not None else status_all(db, now):
         code = CODE_OF_KIND.get(it["kind"])
@@ -55,42 +61,35 @@ def _sources(db: Session, now: dt.datetime, statuses=None) -> Dict[str, Dict[str
             out[code]["configured"] = True
             out[code]["ok"] = out[code]["ok"] and it["state"] == "ok"
     # SDP column = the workstation inventory read (StdAgentSourceState), not the ticket sync of the same source
-    keys = [c.key for c in get_settings().itsm()]
-    if keys:
+    if keys.get("sdp"):
         st = {k: (a, e) for k, a, e in db.query(StdAgentSourceState.source_key, StdAgentSourceState.last_ok_at,
                                                 StdAgentSourceState.last_error_at).filter(StdAgentSourceState.kind == "sdp",
-                                                                                           StdAgentSourceState.source_key.in_(keys))}
-        out["sdp"] = {"configured": True, "ok": all(k in st and state_of(*st[k], now, SDP_STALE) == "ok" for k in keys)}
-    _pending(db, out)
+                                                                                           StdAgentSourceState.source_key.in_(keys["sdp"]))}
+        out["sdp"] = {"configured": True, "ok": all(k in st and state_of(*st[k], now, SDP_STALE) == "ok" for k in keys["sdp"])}
+    _pending(db, out, keys)
     return out
 
 
 PENDING = "Đang chờ ghép với VM (sổ CI dựng lại sau lần đồng bộ đầu)"
 
 
-def _pending(db: Session, out: Dict[str, Dict[str, Any]]) -> None:
-    """A column whose agents were synced but never matched yet (first sync, CI registry not rebuilt) reads "unknown", not "missing"."""
-    from ..config import get_settings
-    from ..endpoint.models import EpEndpoint, EpVmMatch
-    cfg = get_settings()      # rows left behind by a removed source must not hide the pending state of the current one
-    std, sdp = cfg.std_agents(), [c.key for c in cfg.itsm()]
-    seen = {}
-    for kind, code in CODE_OF_KIND.items():
-        keys = sdp if kind == "sdp" else [c.key for c in std if c.kind == kind] if kind != "sophos" else []
-        if keys:
-            seen[code] = db.query(func.count(), func.count(StdAgentHost.match_state)).filter(StdAgentHost.kind == kind,
-                                                                                            StdAgentHost.source_key.in_(keys)).one()
-    sk = [c.key for c in cfg.endpoint()]
-    seen["sophos"] = (db.query(func.count(EpEndpoint.id)).filter(EpEndpoint.source_key.in_(sk)).scalar(),
-                      db.query(func.count(EpVmMatch.id)).filter(EpVmMatch.source_key.in_(sk)).scalar()) if sk else (0, 0)
+def _pending(db: Session, out: Dict[str, Dict[str, Any]], keys: Dict[str, List[str]]) -> None:
+    """A column whose agents were synced but never matched yet (first sync, CI registry not rebuilt) reads "unknown", not "missing".
+    Rows left behind by a removed source (key not in `keys`) must not hide the pending state of the current one."""
+    seen: Dict[str, List[int]] = {}
+    for kind, key, n, m in db.query(StdAgentHost.kind, StdAgentHost.source_key, func.count(), func.count(StdAgentHost.match_state)
+                                    ).group_by(StdAgentHost.kind, StdAgentHost.source_key):
+        if key in keys.get(kind, ()):
+            c = seen.setdefault(CODE_OF_KIND[kind], [0, 0])
+            c[0] += n
+            c[1] += m
+    if keys.get("sophos"):
+        seen["sophos"] = list(db.query(func.count(EpEndpoint.id), func.count(EpVmMatch.id)).select_from(EpEndpoint).outerjoin(
+            EpVmMatch, (EpVmMatch.source_key == EpEndpoint.source_key) & (EpVmMatch.endpoint_id == EpEndpoint.endpoint_id)
+        ).filter(EpEndpoint.source_key.in_(keys["sophos"])).one())
     for code, (n, m) in seen.items():
         if out[code]["configured"] and out[code]["ok"] and n and not m:     # a real error stays an error, not "pending"
             out[code].update(ok=False, reason=PENDING)
-
-
-def _weak(a: Dict[str, Any]) -> Optional[str]:
-    """Medium-confidence match = matched by the short host name only."""
-    return "name" if a.get("confidence") == "medium" else None
 
 
 def new_days(db: Session) -> int:
@@ -104,29 +103,32 @@ def is_new(first_seen: dt.datetime, oldest: Optional[dt.datetime], now: dt.datet
     return oldest is not None and first_seen > now - dt.timedelta(days=days) and first_seen > oldest + dt.timedelta(days=1)
 
 
+def _cell(state: str, detail: Optional[Dict[str, Any]] = None, weak: bool = False) -> Dict[str, Any]:
+    """`weak` = the match rests on the short host name only (medium confidence)."""
+    return {"state": state, "weak": weak, "detail": detail}
+
+
 def cell_state(code: str, attrs: Dict[str, Any], src_ok: bool, exempt: Optional[StdAgentExemption], new: bool,
-               now: dt.datetime, src_reason: str = "Nguồn không đồng bộ được") -> Dict[str, Any]:
+               now: dt.datetime, src_reason: str) -> Dict[str, Any]:
     """Cell of one VM × agent (pure, no DB). Order: exempt > na > unknown > ok > stale > missing (PLAN D11)."""
     if exempt is not None and exempt.agent == "all":       # appliance: outside the denominator, unlike a per-agent exemption
-        return {"state": "na", "weak": None, "detail": {"reason": f"Appliance: {exempt.reason}"}}
+        return _cell("na", {"reason": f"Appliance: {exempt.reason}"})
     if exempt is not None:
-        return {"state": "exempt", "weak": None, "detail": {"reason": exempt.reason, "by": exempt.created_by,
-                                                                 "expiresOn": exempt.expires_on.isoformat() if exempt.expires_on else None}}
+        return _cell("exempt", {"reason": exempt.reason, "by": exempt.created_by,
+                                "expiresOn": exempt.expires_on.isoformat() if exempt.expires_on else None})
     if attrs.get("agentScope") or new:
-        return {"state": "na", "weak": None, "detail": {"reason": attrs.get("agentScope") or "VM mới tạo, chưa yêu cầu agent"}}
-    a = attrs.get("sophos") if code == "sophos" else (attrs.get("agents") or {}).get(code)
+        return _cell("na", {"reason": attrs.get("agentScope") or "VM mới tạo, chưa yêu cầu agent"})
+    a = (attrs.get("agents") or {}).get(code)
     if a is None:
         if not src_ok or code in attrs.get("agentsUnknown", []):
-            return {"state": "unknown", "weak": None, "detail": {"reason": src_reason if not src_ok else "Ghép chưa rõ"}}
-        return {"state": "missing", "weak": None, "detail": None}
-    last = _dt(a.get("lastSeen") if code == "sophos" else a.get("lastCheckin"))
-    online = code == "sophos" or a.get("status") in ONLINE
-    fresh = last is not None and last.date() >= (now - dt.timedelta(days=STALE_DAYS[code])).date()
-    if not (online and fresh) and not src_ok:           # only a cell that is not ok becomes unknown when its source is down
-        return {"state": "unknown", "weak": None, "detail": {"reason": src_reason}}
-    return {"state": "ok" if online and fresh else "stale", "weak": _weak(a),
-            "detail": {"source": a.get("source"), "lastCheckin": last.isoformat() if last else None,
-                       "matchedBy": a.get("matchedBy") or []}}
+            return _cell("unknown", {"reason": src_reason if not src_ok else "Ghép chưa rõ"})
+        return _cell("missing")
+    last = _dt(a.get("lastCheckin"))
+    ok = a.get("status") in ONLINE and last is not None and last.date() >= (now - dt.timedelta(days=STALE_DAYS[code])).date()
+    if not ok and not src_ok:           # only a cell that is not ok becomes unknown when its source is down
+        return _cell("unknown", {"reason": src_reason})
+    return _cell("ok" if ok else "stale", {"source": a.get("source"), "lastCheckin": to_iso_utc(last), "matchedBy": a.get("matchedBy") or []},
+                 a.get("confidence") == "medium")
 
 
 RULES_KEY = "agents.appliance_rules."     # one app_settings row per rule (value ≤ 255 chars): <prefix><index> = JSON
@@ -178,67 +180,66 @@ def _vm_cis(db: Session, scope: Optional[set]):
     newest = base.with_entities(func.max(Ci.last_seen)).scalar()
     if newest is None:
         return
-    base = base.filter(Ci.last_seen >= newest - dt.timedelta(hours=2))
-    if scope is None:
-        yield from base
-        return
-    ids = list(scope)
-    for i in range(0, len(ids), 900):                  # SQLite caps bound parameters
-        yield from base.filter(Ci.id.in_(ids[i:i + 900]))
+    for ci in base.filter(Ci.last_seen >= newest - dt.timedelta(hours=2)):
+        if scope is None or ci.id in scope:
+            yield ci
 
 
-def _matrix(db: Session, scope: Optional[set], now: dt.datetime, sources: Dict[str, Dict[str, Any]], cols: List[str],
-            days: Optional[int] = None):
+def _matrix(db: Session, scope: Optional[set], now: dt.datetime, sources: Dict[str, Dict[str, Any]], cols: List[str]):
     """Yield (ci row, attrs, {code: cell}) for every active, powered-on, non-template VM CI: the one definition of the matrix."""
     today = to_vn_date(now)                            # an exemption lasts through its Vietnam-time expiry date
-    exempt = {(e.ci_id, e.agent): e for e in db.query(StdAgentExemption)
-              if e.expires_on is None or e.expires_on >= today}
+    exempt = {(e.ci_id, e.agent): e for e in db.query(StdAgentExemption).filter(
+        or_(StdAgentExemption.expires_on.is_(None), StdAgentExemption.expires_on >= today))}
     oldest = db.query(func.min(Ci.first_seen)).filter(Ci.type == "vm").scalar()
-    days = new_days(db) if days is None else days
+    days = new_days(db)
     for ci in _vm_cis(db, scope):
         attrs = parse_attrs(ci.attrs)
         if not attrs.get("powerOn") or attrs.get("template"):
             continue
         new = is_new(ci.first_seen, oldest, now, days)
         yield ci, attrs, {c: cell_state(c, attrs, sources[c]["ok"], exempt.get((ci.id, "all")) or exempt.get((ci.id, c)), new, now,
-                                             sources[c].get("reason", "Nguồn không đồng bộ được")) if c in cols
-                          else {"state": "na", "weak": None, "detail": None} for c in (a["code"] for a in AGENTS)}
+                                        sources[c].get("reason", SRC_DOWN)) if c in cols else _cell("na")
+                          for c in (a["code"] for a in AGENTS)}
 
 
-def sophos_missing(db: Session, now: Optional[dt.datetime] = None, sources: Optional[Dict[str, Dict[str, Any]]] = None,
-                   days: Optional[int] = None) -> Optional[set]:
+def sophos_missing(db: Session, now: dt.datetime, sources: Dict[str, Dict[str, Any]]) -> Optional[set]:
     """VM CI ids whose Sophos cell is `missing` (D14): the set rule P01 reports, the page KPI counts and the matrix shows.
-    `sources` / `days` = values the caller already computed (`_sources`, `new_days`)."""
-    now = now or utcnow()
-    sources = sources or _sources(db, now)
+    `sources` = `agent_sources` of the caller's round."""
     if not sources["sophos"]["configured"]:
         return set()
     if sources["sophos"].get("reason") == PENDING:       # not matched yet: every VM would read missing, so P01 pauses (None)
         return None
-    return {ci.id for ci, _a, cells in _matrix(db, None, now, sources, ["sophos"], days) if cells["sophos"]["state"] == "missing"}
+    return {ci.id for ci, _a, cells in _matrix(db, None, now, sources, ["sophos"]) if cells["sophos"]["state"] == "missing"}
+
+
+def sophos_column(db: Session, now: dt.datetime, sources: Dict[str, Dict[str, Any]], scope: Optional[set] = None):
+    """Only the Sophos column (D14), for the Endpoint page and the asset summary: (its `_stats` row, the `missing` VMs as
+    [{ciId, name, vcenterKey}] by name). No IP / system join: the callers have those already."""
+    rows = [{"ciId": ci.id, "name": ci.name, "vcenterKey": attrs.get("vcenterKey"), "cells": {"sophos": cells["sophos"]}}
+            for ci, attrs, cells in _matrix(db, scope, now, sources, ["sophos"])]
+    sp = sources["sophos"]
+    stat = _stats(next(a for a in AGENTS if a["code"] == "sophos"), rows, sp["configured"], sp["ok"])
+    return stat, sorted((r for r in rows if r["cells"]["sophos"]["state"] == "missing"), key=lambda r: r["name"].lower())
 
 
 def build(db: Session, osc=None, now: Optional[dt.datetime] = None, sources: Optional[Dict[str, Dict[str, Any]]] = None,
-          days: Optional[int] = None, scope: Any = False, reverse: bool = False) -> Dict[str, Any]:
+          reverse: bool = False) -> Dict[str, Any]:
     """`reverse` adds the agent → VM view (`unmatched` + the agents* counters): only the compliance page / PDF / Excel ask for it."""
     from ..correlation.service import scope_ci_ids
     from ..owners.models import System, SystemMember
     from ..vm_ip import attach
     now = now or utcnow()
-    sources = sources or _sources(db, now)
-    ci_scope = scope_ci_ids(db, osc) if scope is False else scope
+    sources = sources or agent_sources(db, now)
+    ci_scope = scope_ci_ids(db, osc)
     systems = dict(db.query(SystemMember.ci_id, System.name).join(System, System.id == SystemMember.system_id))
     cols = [a["code"] for a in AGENTS if sources[a["code"]]["configured"]]
     rows: List[Dict[str, Any]] = []
-    for ci, attrs, cells in _matrix(db, ci_scope, now, sources, cols, days):
+    for ci, attrs, cells in _matrix(db, ci_scope, now, sources, cols):
         live = [cells[c]["state"] for c in cols if cells[c]["state"] != "na"]
         rows.append({"ciId": ci.id, "name": ci.name, "vcenterKey": attrs.get("vcenterKey"), "cluster": attrs.get("cluster"),
                      "system": systems.get(ci.id), "os": attrs.get("os"), "cells": cells,
-                     "okCount": sum(s in ("ok", "exempt") for s in live), "applicable": len(live),
-                     "_gap": sum(s in ("stale", "missing") for s in live)})
-    rows.sort(key=lambda r: (-r["_gap"], r["name"].lower()))
-    for r in rows:
-        del r["_gap"]
+                     "okCount": sum(s in ("ok", "exempt") for s in live), "applicable": len(live)})
+    rows.sort(key=lambda r: (-sum(c["state"] in ("stale", "missing") for c in r["cells"].values()), r["name"].lower()))
     attach(db, rows, vm_key="name")
     stats = [{**_stats(a, rows, sources[a["code"]]["configured"], sources[a["code"]]["ok"]), "sourceNote": sources[a["code"]].get("reason")}
              for a in AGENTS]
@@ -252,54 +253,47 @@ def _reverse(db: Session, cols: List[str]):
     """Agent → VM view (D15) for the configured columns: (agents no VM was matched to, {code: COUNT_KEYS}).
     Organisation-wide: build() skips it under an owner filter, so `unmatched` is [] there. Workstations are counted, not listed;
     agents whose match is still NULL (the CI build has not run for them) count as pending. States are the builder's stored result."""
-    from ..config import get_settings
     from ..correlation.models import NetIface
-    from ..endpoint.models import EpEndpoint, EpVmMatch
-    cfg = get_settings()
-    keys = {"sophos": [c.key for c in cfg.endpoint()], "sdp": [c.key for c in cfg.itsm()]}
-    std = cfg.std_agents()
-    out: List[Dict[str, Any]] = []
-    counts: Dict[str, Dict[str, int]] = {}
+    keys = source_keys(get_settings())
+    counts = {code: dict.fromkeys(COUNT_KEYS, 0) for code in cols}
 
-    def add(code: str, state: Optional[str]) -> bool:
+    def tally(code: str, state: Optional[str], n: int) -> None:
         c = counts[code]
-        c["agentsTotal"] += 1
-        c["agentsMatched"] += state in ("matched", "pinned")
-        c["agentsUnmatched"] += state in UNMATCHED
-        c["agentsWorkstation"] += state == "workstation"
-        c["agentsPending"] += state is None
-        return state in UNMATCHED
+        c["agentsTotal"] += n
+        if state in COUNT_OF_STATE:
+            c[COUNT_OF_STATE[state]] += n
 
-    for code in cols:
-        counts[code] = dict.fromkeys(COUNT_KEYS, 0)
-        if code == "sophos":
-            q = db.query(EpEndpoint, EpVmMatch.state, EpVmMatch.candidates).outerjoin(
-                EpVmMatch, (EpVmMatch.source_key == EpEndpoint.source_key) & (EpVmMatch.endpoint_id == EpEndpoint.endpoint_id)
-            ).filter(EpEndpoint.source_key.in_(keys["sophos"]))
-            hit = [(e, st, cand) for e, st, cand in q if add(code, st)]
-            ips: Dict[str, List[str]] = {}
+    out: List[Dict[str, Any]] = []
+    std = {a["kind"]: a["code"] for a in AGENTS if a["code"] in cols and a["code"] != "sophos"}        # rows of a removed source stay behind: filter by key
+    for kind, key, state, n in db.query(StdAgentHost.kind, StdAgentHost.source_key, StdAgentHost.match_state, func.count()).group_by(
+            StdAgentHost.kind, StdAgentHost.source_key, StdAgentHost.match_state):
+        if kind in std and key in keys.get(kind, ()):
+            tally(std[kind], state, n)
+    for h in db.query(StdAgentHost).filter(StdAgentHost.match_state.in_(tuple(UNMATCHED))):
+        if h.kind in std and h.source_key in keys.get(h.kind, ()):
+            out.append({"agent": std[h.kind], "source": h.source_key, "hostname": h.hostname or h.fqdn,
+                        "ips": json.loads(h.ips_json or "[]"), "os": h.os, "lastCheckin": to_iso_utc(h.last_checkin), "state": h.match_state,
+                        "reason": UNMATCHED[h.match_state]})
+    if "sophos" in cols:
+        join = db.query(EpEndpoint, EpVmMatch.state, EpVmMatch.candidates).outerjoin(
+            EpVmMatch, (EpVmMatch.source_key == EpEndpoint.source_key) & (EpVmMatch.endpoint_id == EpEndpoint.endpoint_id)
+        ).filter(EpEndpoint.source_key.in_(keys.get("sophos", [])))
+        for state, n in join.with_entities(EpVmMatch.state, func.count()).group_by(EpVmMatch.state):
+            tally("sophos", state, n)
+        hit = join.filter(EpVmMatch.state.in_(tuple(UNMATCHED))).all()
+        ips: Dict[str, List[str]] = {}
+        if hit:
             for ref, ip in db.query(NetIface.owner_ref, NetIface.ip).filter(
-                    NetIface.source_kind == "sophos", NetIface.source_key.in_(keys["sophos"]), NetIface.ip.isnot(None),
-                    NetIface.owner_ref.in_([e.endpoint_id for e, _s, _c in hit])):
+                    NetIface.source_kind == "sophos", NetIface.source_key.in_(keys["sophos"]), NetIface.ip.isnot(None)):
                 ips.setdefault(ref, []).append(ip)
-            out += [{"agent": code, "source": e.source_key, "hostname": e.hostname, "ips": sorted(set(ips.get(e.endpoint_id, []))),
-                     "os": e.os_name, "lastCheckin": e.last_seen_at.isoformat() if e.last_seen_at else None, "state": st,
-                     "reason": UNMATCHED[st], "candidates": [c.get("name") for c in json.loads(cand or "[]") if c.get("name")]}
-                    for e, st, cand in hit]
-            continue
-        kind = next(a["kind"] for a in AGENTS if a["code"] == code)
-        wanted = keys["sdp"] if kind == "sdp" else [c.key for c in std if c.kind == kind]       # a removed source leaves rows behind
-        for h in db.query(StdAgentHost).filter(StdAgentHost.kind == kind, StdAgentHost.source_key.in_(wanted)):
-            if add(code, h.match_state):
-                out.append({"agent": code, "source": h.source_key, "hostname": h.hostname or h.fqdn,
-                            "ips": json.loads(h.ips_json or "[]"), "os": h.os,
-                            "lastCheckin": h.last_checkin.isoformat() if h.last_checkin else None, "state": h.match_state,
-                            "reason": UNMATCHED[h.match_state]})
+        out += [{"agent": "sophos", "source": e.source_key, "hostname": e.hostname, "ips": sorted(set(ips.get(e.endpoint_id, []))),
+                 "os": e.os_name, "lastCheckin": to_iso_utc(e.last_seen_at), "state": st, "reason": UNMATCHED[st],
+                 "candidates": [c.get("name") for c in json.loads(cand or "[]") if c.get("name")]} for e, st, cand in hit]
     out.sort(key=lambda u: (u["agent"], (u["hostname"] or "").lower()))
     return out, counts
 
 
-def _stats(agent: Dict[str, str], rows: List[Dict[str, Any]], configured: bool, source_ok: bool = True) -> Dict[str, Any]:
+def _stats(agent: Dict[str, str], rows: List[Dict[str, Any]], configured: bool, source_ok: bool) -> Dict[str, Any]:
     code = agent["code"]
     n = {s: 0 for s in STATES}
     by_name = 0
@@ -341,7 +335,7 @@ def _overall(rows: List[Dict[str, Any]], cols: List[str], stats: List[Dict[str, 
     if down:
         notes: Dict[str, List[str]] = {}
         for s in down:
-            notes.setdefault(_lower1(s.get("sourceNote") or "nguồn không đồng bộ được"), []).append(s["label"])
+            notes.setdefault(_lower1(s.get("sourceNote") or SRC_DOWN), []).append(s["label"])
         text += "".join(f" Chưa xác định {', '.join(labels)}: {note}." for note, labels in notes.items())
     return {"total": {"vms": len(scoped), "full": full, "den": len(sure), "pct": pct, "level": level_of(pct)},
             "worst": worst["code"] if worst else None, "conclusion": text}

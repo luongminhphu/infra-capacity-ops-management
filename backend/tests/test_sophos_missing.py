@@ -19,7 +19,7 @@ OLD = NOW - dt.timedelta(days=60)
 @pytest.fixture()
 def db(monkeypatch):
     Base.metadata.create_all(db_engine)
-    monkeypatch.setattr(compliance, "_sources", lambda _db, _now, _st=None: {a["code"]: {"configured": a["code"] == "sophos", "ok": True}
+    monkeypatch.setattr(compliance, "agent_sources", lambda _db, _now, _st=None: {a["code"]: {"configured": a["code"] == "sophos", "ok": True}
                                                                            for a in compliance.AGENTS})
     s = SessionLocal()
     wipe = lambda: [s.query(m).delete() for m in (StdAgentExemption, Ci)] + [s.query(AppSetting).filter(AppSetting.key == "xcheck.rule.P01").delete(), s.commit()]  # noqa: E731
@@ -32,7 +32,7 @@ def db(monkeypatch):
 def _ci(db, name, sophos_days=None, first_seen=OLD, **attrs):
     a = {"powerOn": True, "vcenterKey": "vc1", "os": "Windows Server 2019", **attrs}
     if sophos_days is not None:
-        a["sophos"] = {"source": "s", "endpointId": name, "lastSeen": (NOW - dt.timedelta(days=sophos_days)).isoformat()}
+        a["agents"] = {"sophos": {"source": "s", "status": "online", "lastCheckin": (NOW - dt.timedelta(days=sophos_days)).isoformat()}}
     ci = Ci(type="vm", name=name, source_kind="vcenter", source_key=name, first_seen=first_seen, last_seen=NOW, attrs=json.dumps(a))
     db.add(ci)
     db.flush()
@@ -92,7 +92,7 @@ def test_source_down_is_unknown_not_hundred_percent(db, monkeypatch):
         db.add(XcheckFinding(code=f"P01-{n}", rule="P01", state="open", level="bad", title=f"VM {n} thiếu Sophos", ci_id=ci.id,
                              first_seen=NOW, last_seen=NOW, subject_kind="ci", subject=str(ci.id)))
     db.commit()
-    monkeypatch.setattr(compliance, "_sources", lambda _db, _now, _st=None: {a["code"]: {"configured": a["code"] == "sophos", "ok": a["code"] != "sophos"}
+    monkeypatch.setattr(compliance, "agent_sources", lambda _db, _now, _st=None: {a["code"]: {"configured": a["code"] == "sophos", "ok": a["code"] != "sophos"}
                                                                            for a in compliance.AGENTS})
     comp = compliance.build(db, None, NOW)
     sp = next(x for x in comp["stats"] if x["code"] == "sophos")

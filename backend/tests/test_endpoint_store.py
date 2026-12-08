@@ -27,11 +27,11 @@ def db(tmp_path, monkeypatch):
     eng = create_engine(f"sqlite:///{tmp_path / 'ep.db'}")
     Base.metadata.create_all(eng)
     fake = NS(vcenters=lambda: [NS(key="vct", platform="vmware")], netbackups=lambda: [], storages=lambda: [], hardware=lambda: [],
-              endpoint=lambda: [NS(key="sp")], monitoring=lambda: [], cmdb_retire_days=7, metrics_raw_days=30)
+              endpoint=lambda: [NS(key="sp")], monitoring=lambda: [], itsm=lambda: [], std_agents=lambda: [], cmdb_retire_days=7, metrics_raw_days=30)
     for mod in (builder, service, index):
         monkeypatch.setattr(mod, "get_settings", lambda: fake)
     from app.std_agents import compliance
-    monkeypatch.setattr(compliance, "_sources", lambda _db, _now, _st=None: {a["code"]: {"configured": a["code"] == "sophos", "ok": True}
+    monkeypatch.setattr(compliance, "agent_sources", lambda _db, _now, _st=None: {a["code"]: {"configured": a["code"] == "sophos", "ok": True}
                                                                   for a in compliance.AGENTS})    # source_status reads the real settings
     from app import vm_ip
     vm_ip.invalidate()                                  # process-wide 60 s cache may hold another test's DB

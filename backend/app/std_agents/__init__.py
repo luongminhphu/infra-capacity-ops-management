@@ -6,16 +6,13 @@ unenrolled, upgraded, patched or scanned; no login call (the admin pastes a read
 import datetime as dt
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List
+from typing import Any, Dict, Iterable, List, Optional
 
 from ..shared.identity import ip_for_identity, is_noise_mac, norm_fqdn, norm_mac
-from ..storage import StorageError as AgentSourceError  # same error family: the scheduler shows its message as is
+from ..storage import StorageError as AgentSourceError
+from ..storage.http import JsonClient  # same error family: the scheduler shows its message as is
 
-KINDS = ("elastic", "pmp", "sdp")
-KIND_LABELS = {"elastic": "Elastic Fleet (HSOC)", "pmp": "ManageEngine Patch Manager Plus",
-               "sdp": "ManageEngine ServiceDesk Plus"}
-
-__all__ = ["AgentSourceConfig", "AgentSourceError", "KINDS", "KIND_LABELS", "dedupe", "norm_ips", "norm_macs", "int_or_0"]
+__all__ = ["AgentSourceConfig", "AgentSourceError", "dedupe", "norm_ips", "norm_macs", "int_or_0", "clean", "text", "get_json", "source_keys"]
 
 
 @dataclass
@@ -77,3 +74,41 @@ def dedupe(agents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if not any(not a["macs"] or not b["macs"] or set(a["macs"]) & set(b["macs"]) for b in group):
             group.append(a)
     return [a for g in kept.values() for a in g]
+
+
+def clean(msg: str, secret: str) -> str:
+    """Error text without the credential, capped."""
+    return (msg.replace(secret, "***") if secret else msg)[:300]
+
+
+def text(v: Any, n: int = 255) -> Optional[str]:
+    """Printable text of a string / int field, stripped and capped; None when empty or another type."""
+    t = "".join(c for c in str(v) if c.isprintable()).strip() if isinstance(v, (str, int)) else ""
+    return t[:n] or None
+
+
+def get_json(cfg: AgentSourceConfig, path: str, params: Dict[str, Any], product: str, what: str, noun: str, auth) -> Dict[str, Any]:
+    """The one GET of the agent clients (read-only: `allow` refuses every method, JsonClient.request sends GET itself). The caller has
+    already checked `path` against its own whitelist. `auth(key)` builds the credential header from the pasted key / token."""
+    key = (cfg.api_key or "").strip()
+    if not key:
+        raise AgentSourceError(f"Chưa có {what}.")
+    if not all(0x21 <= ord(c) <= 0x7E for c in key):
+        raise AgentSourceError(f"{what[:1].upper()}{what[1:]} có ký tự điều khiển hoặc ngoài ASCII — dán lại {noun}.")
+    scheme = "http" if cfg.scheme == "http" else "https"
+    client = JsonClient(cfg, f"{scheme}://{cfg.host}:{cfg.port}", product=product, api_hint=product, allow=lambda m, p: False, proxy=False)
+    try:
+        res, _ = client.request("GET", path, params, headers=auth(key))
+    except AgentSourceError as exc:
+        raise AgentSourceError(clean(f"{exc} {getattr(exc, 'detail', None) or ''}".strip(), cfg.api_key), status=exc.status) from None
+    if not isinstance(res, dict):
+        raise AgentSourceError(f"{product} trả về dữ liệu không đúng dạng.")
+    return res
+
+
+def source_keys(settings) -> Dict[str, List[str]]:
+    """Configured source keys by agent kind: elastic / pmp / sophos / sdp (the ServiceDesk Plus sources); kinds without a source are absent."""
+    out: Dict[str, List[str]] = {"sophos": [c.key for c in settings.endpoint()], "sdp": [c.key for c in settings.itsm()]}
+    for c in settings.std_agents():
+        out.setdefault(c.kind, []).append(c.key)
+    return {kind: keys for kind, keys in out.items() if keys}

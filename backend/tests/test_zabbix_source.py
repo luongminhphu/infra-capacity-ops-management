@@ -5,7 +5,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from app import source_status, sources
-from app.cmdb.builder import Graph, _zabbix
+from app.cmdb.builder import Graph, _vm_inputs, _zabbix
 from app.collectors import scheduler
 from app.database import Base, SessionLocal, engine
 from app.endpoint.match import match
@@ -103,7 +103,7 @@ def test_builder_attrs_and_card_block(monkeypatch):
                     ZbxHost(source_key="zbx-b", hostid="2", host="discovered-2", name="app01", enabled=True, discovered=True, maintenance=True,
                             ips_json="[]", available="bad")])
         db.commit()
-        _zabbix(db, g, vms, vm_ci)
+        _zabbix(db, g, _vm_inputs(db, vms, vm_ci))
         z = g.cis[vm_ci[("vc1", "app01")]]["attrs"]["zabbix"]
         assert z["monitored"] is True and z["confidence"] == "medium"
         assert sorted(h["hostid"] for h in z["hosts"]) == ["1", "2"] and "available" not in z
@@ -130,7 +130,7 @@ def _run(monkeypatch, vms, zrows, nics=()):
                             **{"enabled": True, "available": "unknown", **kw}) for ip, kw in zrows])
         db.add_all([NetIface(source_kind="vcenter", source_key="vc1", owner_kind="vm", owner_ref=n, role="guest", ip=ip, mac=None) for n, ip in nics])
         db.commit()
-        _zabbix(db, g, vms, vm_ci)
+        _zabbix(db, g, _vm_inputs(db, vms, vm_ci))
         db.query(ZbxHost).filter_by(source_key="zbx-v").delete()
         db.query(NetIface).filter_by(source_key="vc1").delete()
         db.commit()

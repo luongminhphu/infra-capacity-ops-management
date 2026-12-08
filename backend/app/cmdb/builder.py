@@ -30,6 +30,7 @@ from .. import data_access, metrics
 from ..config import get_settings
 from ..models import utcnow
 from ..shared.vm_scope import agent_scope
+from ..std_agents import source_keys
 from ..shared.identity import nbu_client_key, norm_fqdn, norm_ip, norm_mac, norm_naa, norm_serial, short_name, usable_serial
 from . import registry
 from .models import vc_key
@@ -320,8 +321,7 @@ def _vm_inputs(db: Session, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[str, st
     return vm_in
 
 
-def _zabbix(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[str, str], Identity],
-            vm_in: Optional[Dict[Identity, Dict[str, Any]]] = None) -> None:
+def _zabbix(db: Session, g: Graph, vm_in: Dict[Identity, Dict[str, Any]]) -> None:
     """Zabbix hosts → the same matcher as Sophos (several names per host, IP-only match allowed: main address interface).
     attrs.zabbix = which hosts watch the VM; availability is read from zbx_host when the card is built (it flips too
     often to live in the registry)."""
@@ -331,7 +331,6 @@ def _zabbix(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[
     keys = [c.key for c in get_settings().monitoring()]
     if not keys:
         return
-    vm_in = _vm_inputs(db, vms, vm_ci) if vm_in is None else vm_in
     rows, hosts = db.query(ZbxHost).filter(ZbxHost.source_key.in_(keys)).order_by(ZbxHost.source_key, ZbxHost.hostid).all(), []
     for h in rows:
         ifaces = json.loads(h.ips_json or "[]")
@@ -356,8 +355,8 @@ def _zabbix(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[
             g.cis[ident]["attrs"]["zabbix"] = z
 
 
-def _endpoint(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[str, str], Identity],
-              now: Optional[dt.datetime] = None, vm_in: Optional[Dict[Identity, Dict[str, Any]]] = None) -> None:
+def _endpoint(db: Session, g: Graph, vm_ci: Dict[Tuple[str, str], Identity], vm_in: Dict[Identity, Dict[str, Any]],
+              now: Optional[dt.datetime] = None) -> None:
     """Sophos Central endpoints (đợt E7) → endpoint/match.py scores them against the VMs. The result stays on `g.ep_match`
     (written to ep_vm_match by build_all); attrs.sophos on the VM CI keeps the newest agent of each matched VM (VM card)."""
     from ..config import noise_networks
@@ -370,7 +369,6 @@ def _endpoint(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tupl
     if not keys:
         return
     now = now or utcnow()
-    vm_in = _vm_inputs(db, vms, vm_ci) if vm_in is None else vm_in
     ep_net: Dict[Tuple[str, str], Dict[str, List[Any]]] = defaultdict(lambda: {"ips": [], "macs": []})
     for src, ref, ip, mac in db.query(NetIface.source_key, NetIface.owner_ref, NetIface.ip, NetIface.mac).filter(NetIface.source_kind == "sophos"):
         ep_net[(src, ref)]["ips"].append(ip)
@@ -397,20 +395,13 @@ def _endpoint(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tupl
                                        "score": r["score"], "lastSeen": rank[0] or None})
     for ident, (_rank, sophos) in best.items():
         if ident in g.cis:
-            g.cis[ident]["attrs"]["sophos"] = sophos
+            attrs = g.cis[ident]["attrs"]
+            attrs["sophos"] = sophos
+            attrs.setdefault("agents", {})["sophos"] = {"source": sophos["source"], "status": "online", "lastCheckin": sophos["lastSeen"],
+                                                        "matchedBy": sophos["matchedBy"], "confidence": sophos["confidence"]}   # same shape as the other agents
 
 
-def _agent_keys() -> Dict[str, List[str]]:
-    """Configured source keys by std-agent kind (elastic / pmp from std_agents(), sdp = the ServiceDesk Plus sources)."""
-    s, out = get_settings(), defaultdict(list)
-    for c in getattr(s, "std_agents", lambda: [])():
-        out[c.kind].append(c.key)
-    out["sdp"] += [c.key for c in getattr(s, "itsm", lambda: [])()]
-    return {k: v for k, v in out.items() if v}
-
-
-def _std_agents(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[str, str], Identity],
-                now: Optional[dt.datetime] = None, vm_in: Optional[Dict[Identity, Dict[str, Any]]] = None) -> None:
+def _std_agents(db: Session, g: Graph, vm_in: Dict[Identity, Dict[str, Any]], now: Optional[dt.datetime] = None) -> None:
     """Standard agents (HSOC / PMP / SDP hosts) → endpoint/match.match() against the VMs. attrs.agents[code] = the newest
     matched agent of that code; attrs.agentsUnknown = codes whose match is ambiguous for the VM (also Sophos, from g.ep_match)."""
     from ..config import noise_networks
@@ -418,7 +409,7 @@ def _std_agents(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tu
     from ..std_agents.compliance import CODE_OF_KIND, STALE_DAYS
     from ..std_agents.models import StdAgentHost
     now = now or utcnow()
-    kind_keys = _agent_keys()
+    kind_keys = {k: v for k, v in source_keys(get_settings()).items() if k != "sophos"}      # Sophos is matched by _endpoint
     keys = [k for ks in kind_keys.values() for k in ks]
     ambiguous: Dict[Identity, Set[str]] = defaultdict(set)
     for r in (g.ep_match or {}).values():
@@ -426,7 +417,6 @@ def _std_agents(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tu
             for c in r["candidates"]:
                 ambiguous[c["ciKey"]].add("sophos")
     if keys:
-        vm_in = _vm_inputs(db, vms, vm_ci) if vm_in is None else vm_in
         rows = {(h.source_key, h.agent_id): h for h in db.query(StdAgentHost).filter(StdAgentHost.source_key.in_(keys))}
         hosts = [{"sourceKey": h.source_key, "endpointId": h.agent_id, "hostname": h.hostname, "names": [h.fqdn], "type": None,
                   "ips": json.loads(h.ips_json or "[]"), "macs": json.loads(h.macs_json or "[]"),
@@ -440,7 +430,8 @@ def _std_agents(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tu
                                       list(vm_in.values()), noise_cidrs=noise_networks()))
         for key, r in res.items():
             h, code = rows[key], CODE_OF_KIND[rows[key].kind]
-            g.std_match[h.id] = r
+            if r["state"] != h.match_state:          # unchanged rows are not rewritten
+                g.std_match[h.id] = r
             if r["state"] == "ambiguous":
                 for c in r["candidates"]:
                     ambiguous[c["ciKey"]].add(code)
@@ -455,7 +446,7 @@ def _std_agents(db: Session, g: Graph, vms: List[Dict[str, Any]], vm_ci: Dict[Tu
                 g.cis[ident]["attrs"].setdefault("agents", {})[code] = a
     for ident, codes in ambiguous.items():
         attrs = g.cis[ident]["attrs"] if ident in g.cis else None
-        left = sorted(c for c in codes if attrs is not None and c not in attrs.get("agents", {}) and not (c == "sophos" and "sophos" in attrs))
+        left = sorted(c for c in codes if attrs is not None and c not in attrs.get("agents", {}))
         if left:
             attrs["agentsUnknown"] = left
 
@@ -552,10 +543,11 @@ def collect(db: Session, now: dt.datetime, retire_days: int) -> Graph:
     ds_by_name = _datastores(db, g, vcs)
     vms, host_ci, vm_ci = _inventory(db, g, vcs, ds_by_name)
     _backup(db, g, now, vms, vm_ci)
-    vm_in = _vm_inputs(db, vms, vm_ci)
-    _endpoint(db, g, vms, vm_ci, now, vm_in)
-    _std_agents(db, g, vms, vm_ci, now, vm_in)
-    _zabbix(db, g, vms, vm_ci, vm_in)
+    cfg = get_settings()      # the VM inputs (one net_iface read) are only needed when a matching source is configured
+    vm_in = _vm_inputs(db, vms, vm_ci) if source_keys(cfg) or cfg.monitoring() else {}
+    _endpoint(db, g, vm_ci, vm_in, now)
+    _std_agents(db, g, vm_in, now)
+    _zabbix(db, g, vm_in)
     _hardware(db, g, now, retire_days)
     _dc_assets(db, g)
     _opex(db, g, host_ci)
