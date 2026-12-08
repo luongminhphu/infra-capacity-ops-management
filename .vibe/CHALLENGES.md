@@ -1,2 +1,27 @@
-# CHALLENGES
-(chưa có tính năng đang làm)
+# CHALLENGES — Tuân thủ agent tiêu chuẩn
+
+## C-01 [Blocker] Ghép agent ↔ VM sai tầng
+- Nguồn: Gate 1. `match()` cần VM + `net_iface`; hiện chỉ `cmdb/builder.py` (leader) ghép (khuôn `_zabbix` / `_endpoint`).
+- Quyết định: Accepted. Thêm bước `_agents` trong `cmdb/builder.py` ghi `attrs.agents.<code>` lên CI VM; `compliance.py` chỉ đọc CI VM active + bảng agent. Hàng ma trận lấy từ CI. A-01/A-03 thêm builder vào phạm vi (Cao).
+
+## C-02 [Blocker] MEEC xác thực + `som/computers` gồm cả máy chưa cài
+- Nguồn: Gate 1 (nghi ngờ, chưa thử máy thật).
+- Quyết định: chờ người dùng chốt phiên bản (on-prem / cloud). Mặc định: on-prem, admin dán authtoken tạo sẵn (không login qua API), chỉ GET, whitelist path; parser chỉ nhận `installation_status == 22`; HTTP 200 + `status: error` = lỗi, giữ dữ liệu cũ.
+
+## C-03 [Major] Thiếu ô "chưa xác định"
+- Quyết định: Accepted. Thêm ô `unknown` (ghép ambiguous / CI chưa dựng / nguồn không ok) — không vào mẫu số, đếm riêng. % chỉ công bố khi nguồn `ok`. Ô `ok` ghép theo tên ngắn mang dấu "ghép theo tên", báo cáo đếm số ô loại này. Ghim tay: Deferred.
+
+## C-04 [Major] Mẫu số Sophos lệch P01
+- Quyết định: Accepted. Đưa `_protected_vm` (correlation/rules.py) ra chỗ dùng chung; thêm ô `na` theo quy tắc (appliance / vCLS / VM mới < 7 ngày / HĐH ngoài phạm vi agent) tách khỏi `exempt`. Mẫu số = VM − na − exempt. Test: số thiếu Sophos của ma trận = `kpi.vmsMissing`.
+
+## C-05 [Major] Fleet: IP `/nn`, giới hạn 10.000, space/basePath, unenrolled, re-enroll
+- Quyết định: Accepted. Parser cắt `/nn`; `perPage` 500, vượt 10.000 = lỗi rõ; ô đường dẫn gốc (space); `unenrolled` = bỏ; nhiều bản ghi một máy → check-in mới nhất; `error`/`degraded` = ok kèm nhãn "lỗi agent" (Deferred tinh chỉnh). Fixture theo tài liệu hãng, spike trên máy thật khi người dùng cấp quyền.
+
+## C-06 [Major] Hai PDF cùng path → `exports.find` lẫn
+- Quyết định: Accepted. Hai path riêng `/api/agents/report-technical.pdf`, `/report-executive.pdf`.
+
+## C-07 [Major] Bước nối thiếu
+- Quyết định: Accepted, đưa vào brief A-02: `routers/sources.py FAMILY_OF_KIND`, `ai_platform._source_names`, `views/sources.js` (SRC_FIELDS, nhãn, payload), chip nhóm `app.js`, `api_catalog.GROUPS`, test hết hạn credential. Thẻ VM: ngoài phạm vi (Deferred). Tên gói: `std_agents/` (tránh nhầm `.claude/agents/`).
+
+## C-08 [Minor] Miễn trừ + đổi tên miền
+- Quyết định: miễn trừ khoá theo CI VM, `require_admin`, ghi tài liệu. Đổi tên: sửa cả `dr.js`, `owners.js`, `owner_scope.js`, MASTER, docs, DESIGN.md (+ `/impeccable document`); ui_audit rail 76 px + tab đáy. Nhãn entry giữ "Tuân thủ" (người dùng chọn), tab "Agent tiêu chuẩn".
