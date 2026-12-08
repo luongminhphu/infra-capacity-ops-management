@@ -2,6 +2,7 @@
 per-source single-flight sync lock, readiness probe, ops alerts that never report a false
 "Đã hết", NetBackup page cap warning, log flush that survives a DB failure."""
 import datetime as dt
+import re
 import socket
 import threading
 import time
@@ -340,8 +341,9 @@ def test_job_page_cap_becomes_a_warning(monkeypatch, caplog):
     def get(self, path, params=None, headers=None):
         calls.append(path)
         if path == "/admin/jobs":
-            off = params["page[offset]"]
-            return {"data": [{"id": off + i, "attributes": {"jobId": off + i, "jobType": "BACKUP"}}
+            m = re.search(r"jobId lt (\d+)", params.get("filter", ""))
+            top = int(m.group(1)) if m else 10 ** 6
+            return {"data": [{"id": top - 1 - i, "attributes": {"jobId": top - 1 - i, "jobType": "BACKUP"}}
                              for i in range(nbu_client.PAGE_LIMIT)], "meta": {"pagination": {"next": 1}}}
         return {"data": []}
     monkeypatch.setattr(nbu_client.NetBackupClient, "get", get)

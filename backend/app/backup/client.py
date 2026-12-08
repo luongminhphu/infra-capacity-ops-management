@@ -22,7 +22,7 @@ import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from ..config import NetBackupConfig
 from ..shared.identity import nbu_client_key
@@ -371,6 +371,18 @@ def _error_detail(exc: urllib.error.HTTPError) -> str:
     return re.sub(r"\s+", " ", text).strip()[:200]
 
 
+def _jobs_after(item: Dict[str, Any]) -> Optional[str]:
+    """Next page of /admin/jobs sorted -jobId: the jobs below the last one read."""
+    jid = _int((item.get("attributes") or {}).get("jobId", item.get("id")))
+    return f"jobId lt {jid}" if jid is not None else None
+
+
+def _images_after(item: Dict[str, Any]) -> Optional[str]:
+    """Next page of /catalog/images sorted -backupTime: 'le' keeps images sharing the last second (seen ones are skipped)."""
+    t = parse_time((item.get("attributes") or {}).get("backupTime"))
+    return f"backupTime le {nb_time(t)}" if t else None
+
+
 class NetBackupClient:
     def __init__(self, cfg: NetBackupConfig):
         self.cfg = cfg
@@ -454,24 +466,47 @@ class NetBackupClient:
     def get(self, path: str, params: Optional[Dict[str, Any]] = None, headers: Optional[Dict[str, str]] = None) -> Any:
         return self._request("GET", path, params=params, extra_headers=headers)
 
-    def paginate(self, path: str, params: Optional[Dict[str, Any]] = None, max_pages: int = MAX_JOB_PAGES) -> Iterable[Dict[str, Any]]:
-        offset = 0
+    def paginate(self, path: str, params: Optional[Dict[str, Any]] = None, max_pages: int = MAX_JOB_PAGES,
+                 keyset: Optional[Callable[[Dict[str, Any]], Optional[str]]] = None) -> Iterable[Dict[str, Any]]:
+        """Every item of a list endpoint. NetBackup releases that return a cursor in meta.pagination.next
+        (e.g. "448345") ignore page[offset] and answer the first page again: with `keyset` (last item of a
+        page → extra filter, e.g. "jobId lt 448345") the next page is asked for by filter, which every
+        release honours. Items already seen are skipped; a page with nothing new ends the read (warned)."""
+        base = dict(params or {})
+        offset, after, seen = 0, None, set()
         for _ in range(max_pages):
-            q = dict(params or {})
+            q = dict(base)
             q["page[limit]"] = PAGE_LIMIT
-            q["page[offset]"] = offset
+            if after:
+                q["filter"] = f"{base['filter']} and {after}" if base.get("filter") else after
+            else:
+                q["page[offset]"] = offset
             res = self.get(path, q)
             data = (res or {}).get("data") or []
-            for it in data:
-                yield it
             pag = ((res or {}).get("meta") or {}).get("pagination") or {}
-            offset += len(data)
             self.pages_read[path] = self.pages_read.get(path, 0) + 1
             self.last_pagination[path] = pag
+            fresh = 0
+            for it in data:
+                key = it.get("id")
+                if key is not None:
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                fresh += 1
+                yield it
             # Read until a page comes back short of the server's own page size (it may cap page[limit] below
             # ours) or empty. `count` / `next` are not trusted: their meaning differs between NetBackup releases.
             if not data or len(data) < (_int(pag.get("limit")) or PAGE_LIMIT):
                 return
+            nxt = keyset(data[-1]) if keyset else None
+            if not fresh or (keyset and not nxt):
+                logger.warning("NetBackup %s: %s returned no new item on page %d (pagination %s); older items not read",
+                               self.cfg.key, path, self.pages_read[path], pag)
+                self.truncated.append(path)
+                return
+            offset += len(data)
+            after = nxt
         # Safety cap reached with pages left: the newest items were read, the oldest are missing.
         # Never silent — the caller turns it into a warning on the sync run.
         logger.warning("NetBackup %s: %s stopped at the %d-page limit (%d items); older items not read",
@@ -504,7 +539,7 @@ class NetBackupClient:
 
     def fetch_jobs(self, since: dt.datetime) -> List[Dict[str, Any]]:
         out = []
-        for it in self.paginate("/admin/jobs", {"filter": f"startTime ge {nb_time(since)}", "sort": "-jobId"}):
+        for it in self.paginate("/admin/jobs", {"filter": f"startTime ge {nb_time(since)}", "sort": "-jobId"}, keyset=_jobs_after):
             j = parse_job(it)
             if j:
                 out.append(j)
@@ -536,7 +571,8 @@ class NetBackupClient:
 
     def fetch_images(self, since: dt.datetime) -> List[Dict[str, Any]]:
         out = []
-        for it in self.paginate("/catalog/images", {"filter": f"backupTime ge {nb_time(since)}", "sort": "-backupTime"}):
+        for it in self.paginate("/catalog/images", {"filter": f"backupTime ge {nb_time(since)}", "sort": "-backupTime"},
+                                keyset=_images_after):
             im = parse_image(it)
             if im:
                 out.append(im)

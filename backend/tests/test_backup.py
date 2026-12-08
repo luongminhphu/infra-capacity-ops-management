@@ -772,21 +772,31 @@ def test_full_window_shown_when_netbackup_gives_full_nights_another_window():
     assert window_label({**r, "windows": {}}) == "00:00 → 03:59"
 
 
-def test_job_pages_follow_the_server_page_size(monkeypatch):
-    """NetBackup caps page[limit] (e.g. 50 < 100): keep reading by offset until `count`, never skip or stop early."""
-    from app.backup import client as nbu_client
-    from app.sources import NetBackupConfig
-    total, cap, offsets = 130, 50, []
+def _nbu_jobs_server(total, cap, meta):
+    """Fake /admin/jobs sorted -jobId (ids total..1) that IGNORES page[offset] (cursor releases) and honours 'jobId lt N'."""
+    import re as _re
+    calls = []
 
     def get(self, path, params=None, headers=None):
-        off = params["page[offset]"]
-        offsets.append(off)
-        data = [{"id": i, "attributes": {"jobId": i, "jobType": "BACKUP"}} for i in range(off, min(off + cap, total))]
-        return {"data": data, "meta": {"pagination": {"offset": off, "limit": cap, "count": total}}}
+        f = (params or {}).get("filter", "")
+        calls.append(f)
+        m = _re.search(r"jobId lt (\d+)", f)
+        top = int(m.group(1)) - 1 if m else total
+        data = [{"id": str(i), "attributes": {"jobId": i, "jobType": "BACKUP"}} for i in range(top, max(0, top - cap), -1)]
+        return {"data": data, "meta": {"pagination": meta(data)}}
+    return get, calls
+
+
+def test_job_pages_follow_the_server_page_size(monkeypatch):
+    """NetBackup caps page[limit] (50 < 100): pages of 50 are full pages, the read goes on until a short one."""
+    from app.backup import client as nbu_client
+    from app.sources import NetBackupConfig
+    get, calls = _nbu_jobs_server(130, 50, lambda d: {"limit": 50})
     monkeypatch.setattr(nbu_client.NetBackupClient, "get", get)
     c = nbu_client.NetBackupClient(NetBackupConfig("n", "n", "nbu.invalid", 1556, "key", "", "", "unixpwd", "", False, "8.0"))
     ids = [j["jobId"] for j in c.fetch_jobs(dt.datetime(2026, 12, 1))]
-    assert offsets == [0, 50, 100] and ids == list(range(total))
+    assert ids == list(range(130, 0, -1)) and len(calls) == 3
+    assert calls[1].endswith("and jobId lt 81") and calls[2].endswith("and jobId lt 31")
 
 
 def test_manual_sync_rereads_a_week():
@@ -836,16 +846,23 @@ def test_probe_job_reads_one_job_and_says_whether_ico_has_it(monkeypatch):
 
 
 def test_job_pages_continue_whatever_next_and_count_say(monkeypatch):
-    """Some NetBackup releases omit `next` or report `count` per page: only a short / empty page ends the list."""
+    """HSC NetBackup: next = a cursor ("448345"), page[offset] ignored. Paging by 'jobId lt' reads all 250 jobs;
+    before, the first 100 came back 300 times and only they were stored."""
     from app.backup import client as nbu_client
     from app.sources import NetBackupConfig
-    total = 250
-
-    def get(self, path, params=None, headers=None):
-        off = params["page[offset]"]
-        data = [{"id": i, "attributes": {"jobId": i, "jobType": "BACKUP"}} for i in range(off, min(off + 100, total))]
-        return {"data": data, "meta": {"pagination": {"count": len(data), "page": off // 100}}}
+    get, calls = _nbu_jobs_server(250, 100, lambda d: {"next": str(d[-1]["attributes"]["jobId"]) if d else None, "limit": 100})
     monkeypatch.setattr(nbu_client.NetBackupClient, "get", get)
     c = nbu_client.NetBackupClient(NetBackupConfig("n", "n", "nbu.invalid", 1556, "key", "", "", "unixpwd", "", False, "8.0"))
-    assert len(c.fetch_jobs(dt.datetime(2026, 12, 1))) == total and c.pages_read["/admin/jobs"] == 3
+    jobs = c.fetch_jobs(dt.datetime(2026, 12, 1))
+    assert len({j["jobId"] for j in jobs}) == len(jobs) == 250 and c.pages_read["/admin/jobs"] == 3 and not c.truncated
 
+
+def test_repeated_page_stops_with_a_warning(monkeypatch):
+    """A server answering the same page whatever we ask: stop after one useless call, never 300."""
+    from app.backup import client as nbu_client
+    from app.sources import NetBackupConfig
+    page = {"data": [{"id": str(i), "attributes": {"jobId": i}} for i in range(100)], "meta": {"pagination": {"limit": 100}}}
+    monkeypatch.setattr(nbu_client.NetBackupClient, "get", lambda self, path, params=None, headers=None: page)
+    c = nbu_client.NetBackupClient(NetBackupConfig("n", "n", "nbu.invalid", 1556, "key", "", "", "unixpwd", "", False, "8.0"))
+    assert len(list(c.paginate("/catalog/images", {}))) == 100
+    assert c.pages_read["/catalog/images"] == 2 and c.truncated == ["/catalog/images"]
