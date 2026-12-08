@@ -25,3 +25,11 @@
 
 ## C-08 [Minor] Miễn trừ + đổi tên miền
 - Quyết định: miễn trừ khoá theo CI VM, `require_admin`, ghi tài liệu. Đổi tên: sửa cả `dr.js`, `owners.js`, `owner_scope.js`, MASTER, docs, DESIGN.md (+ `/impeccable document`); ui_audit rail 76 px + tab đáy. Nhãn entry giữ "Tuân thủ" (người dùng chọn), tab "Agent tiêu chuẩn".
+
+## C-09 [Major] Gate 2 A-01: số liệu sai im lặng + whitelist Fleet
+- F1 thiếu `total` dừng trang 1 → Accepted: không có `total` hợp lệ thì đọc tới trang ngắn / rỗng (A-01c).
+- F2 dedupe theo tên ngắn gộp nhầm → Accepted: khoá `norm_fqdn(hostname)`; chỉ gộp re-enroll khi cùng tên đầy đủ VÀ (chung MAC hoặc một bên không MAC) (A-01c).
+- F3 `base_path` không kiểm → Accepted: chỉ đoạn `[A-Za-z0-9._~-]+`, cấm `..`; A-02 kiểm lại khi lưu nguồn (cả host).
+- F4 key ngoài ASCII → lỗi rõ; F6 `_int` an toàn + giữ `detail` đã `_clean`; F7 báo "đọc N bản ghi, 0 hợp lệ"; bỏ `kbn-xsrf`, bỏ index thừa (A-01c).
+- F5 MAC nhiễu → `norm_macs` bỏ `is_noise_mac` (A-01c); IP nhiễu lọc ở builder bằng `is_noise_ip` (ghi brief A-03).
+- Q2 sortField Fleet: Deferred tới spike máy thật. A3 NUL trong hostname: `_text` bỏ ký tự điều khiển (A-01c).
