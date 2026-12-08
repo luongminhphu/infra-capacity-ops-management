@@ -72,3 +72,10 @@
 - F5 JSON > 255: Accepted → 422. F6 PUT đồng thời / audit tách commit / thông báo IntegrityError: Accepted → A-03g.
 - F7 nhánh chưa phát hành (A1 đúng — std_agents chưa lên main): Accepted → bỏ dòng additive + RETIRED_CHECKS, CHECK giữ tên gốc; bỏ cột không ai đọc `match_reason`, `ci_id`.
 - Q2: `agentsMatched` đếm agent ghép với mọi VM (cả VM tắt) — ghi tài liệu A-06.
+
+## C-15 Gate 2 A-05 (giao diện) + pending
+- F1 [Major] miễn trừ hàng loạt lỗi giữa chừng: Accepted → A-05b (POST `/exemptions/batch` {ciIds ≤ 500, agents, reason, expiresOn} một transaction / một audit, như `/appliances`; Q1 tự quyết).
+- F2 [Major] chọn giữ VM bị lọc ẩn: Accepted → A-05b (cắt `sel` theo lọc, hộp thoại liệt kê tên + IP, không reset limit khi chọn tất cả).
+- F3 [Major] mẫu số cảnh báo 20 %: Accepted → A-05b (`vmTotal` từ `rule_counts`; "Đang khớp" chỉ cho dòng chưa sửa).
+- F4 [Major] `_pending` không lọc nguồn đã cấu hình: Accepted → A-05b; pending không đè nguồn lỗi thật; Q2: `sophos_missing` trả None khi Sophos pending (P01 tạm dừng, không đóng / mở lại). Giới hạn thời gian pending: Deferred (cột vẫn ghi rõ "chờ ghép"; dựng CI lỗi đã có job_runs).
+- F5 sắp xếp tự viết, không bàn phím: Accepted → dùng `applySort` / `bindSortableHeaders`. F6 lỗi tải tab: Accepted. F7 lọc ngầm tab không khớp: Accepted (ô tìm riêng / bỏ q). F8: chi tiết ô Đạt, chặn > 500 VM ở UI, ẩn nút Cài đặt với non-admin: Accepted; IP của ứng viên + ứng viên HSOC/PMP/SDP: Deferred (cần lưu candidates trên std_agent_host).
