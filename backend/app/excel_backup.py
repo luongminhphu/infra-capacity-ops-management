@@ -16,6 +16,7 @@ from openpyxl.styles import Alignment, Font
 from .excel_style import (BLUE, CRIT, CRIT_BG, MUTED, NAVY, NUM, NUM1, OK, OK_BG, TEAL, WARN, WARN_BG, _fill, _font, _print_setup,
                            _section, _sheet_title, _table, _tile, _widths, _write_rows, ext_cell)
 from .backup.analysis import fill_label
+from .backup.schedule import WD_SHORT, night_label
 from .shared.levels import LEVEL_TEXT
 from .shared.text import vn_num
 from .timeutil import VN_TZ
@@ -141,7 +142,6 @@ def _daily(wb, r, subtitle) -> None:
 
 SCHED_TXT = {"ok": "Đạt", "partial": "Một phần", "late": "Trễ", "wrongtype": "Sai loại", "failed": "Lỗi", "missing": "Thiếu",
              "running": "Đang chạy", "pending": "Chưa đến lịch"}
-WD = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
 
 
 def _schedule(wb, r, subtitle) -> None:
@@ -156,15 +156,14 @@ def _schedule(wb, r, subtitle) -> None:
                                       f"{sc.get('cutoffHour')}:00 đến trước {sc.get('cutoffHour')}:00 hôm sau; trễ khi xong sau giờ kết thúc + "
                                       f"{sc.get('graceMinutes')} phút.")).font = _font(10, True, NAVY)
     row += 2
-    import datetime as _dt
     head = ["Hệ thống / policy", "Nguồn lịch", "Full", "Incremental", "Cửa sổ"] + [
-        f"{WD[_dt.date.fromisoformat(d).weekday()]} {d[8:10]}/{d[5:7]}" for d in nights] + ["Tuân thủ"]
+        night_label(d) for d in nights] + ["Tuân thủ"]
     rows = []
     for x in rules:
         full = ("Không xét" if x.get("source") == "fixed" else f"Mỗi {x['fullEveryDays']} ngày" if x.get("fullEveryDays")
-                else ", ".join(WD[d] for d in x["fullDays"]))
+                else ", ".join(WD_SHORT[d] for d in x["fullDays"]))
         rows.append([x["system"], {"netbackup": "Từ policy", "fixed": "Khung cố định"}.get(x.get("source"), "Thủ công / Excel"), full,
-                     ", ".join(WD[d] for d in x["incrDays"]), f"{x['startTime']} → {x['endTime']}"]
+                     ", ".join(WD_SHORT[d] for d in x["incrDays"]), f"{x['startTime']} → {x['endTime']}"]
                     + [SCHED_TXT.get(c.get("status"), "" if not c.get("expected") else "?") for c in x["nights"]]
                     + [(x["compliancePct"] / 100.0) if x.get("compliancePct") is not None else None])
     last = _write_rows(ws, row, head, rows, fmts={len(head): "0.0%"})

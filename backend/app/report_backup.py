@@ -14,6 +14,7 @@ from .pdf_kit import (AI_BOX, COLORS, STATUS_COLOR, Block, base_css, exec_visual
 from .report_pdf import (SHEET_MM, _SAFE_MM, _SEC_MM, _ai_box_mm, _card_mm, _exec_compact_css, _exec_tiles_html, _scaled, _share,
                          _svg_mm, _tile, proposal_card_html, svg_as_is_to_be)
 from .backup.analysis import fill_label
+from .backup.schedule import WD_SHORT, night_label
 from .backup.brief import NO_CATALOG_TEXT, NO_DR_TEXT, NO_SYSTEMS_TEXT, NO_VM_TEXT, backup_brief, ratio_level
 from .report_sizing_charts import FONT, svg_hbars
 from .shared.levels import LEVEL_RANK, LEVEL_TEXT
@@ -123,7 +124,6 @@ def _daily(r: Dict[str, Any]) -> str:
 
 NIGHT = {"ok": ("ok", "✓"), "partial": ("warn", "½"), "late": ("warn", "T"), "wrongtype": ("warn", "S"),
          "failed": ("crit", "✕"), "missing": ("crit", "!"), "running": ("na", "…"), "pending": ("na", "·")}
-WD = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
 SRC_LABEL = {"netbackup": "Từ policy", "fixed": "Khung cố định", "manual": "Lịch thủ công"}
 
 
@@ -135,10 +135,9 @@ def _schedule(r: Dict[str, Any]) -> str:
         return """
   <div class="section"><div class="section-title"><span class="sec-num">#</span>Tuân thủ lịch backup</div>
   <div class="small-note" style="font-size:9px;">Chưa có lịch backup (không đọc được schedule của policy và chưa khai báo lịch thủ công).</div></div>"""
-    import datetime as _dt
     nights = (sc.get("nights") or [])[-14:]
     idx = len(sc.get("nights") or []) - len(nights)
-    head = "".join(f"<th style='text-align:center'>{WD[_dt.date.fromisoformat(d).weekday()]}<br/>{d[8:10]}/{d[5:7]}</th>" for d in nights)
+    head = "".join(f"<th style='text-align:center'>{night_label(d, '<br/>')}</th>" for d in nights)   # ISO dates only
     rows = []
     for x in rules:
         cells = ""
@@ -152,7 +151,7 @@ def _schedule(r: Dict[str, Any]) -> str:
             cells += (f"<td style='text-align:center;padding:2px'><span style='display:inline-block;width:15px;line-height:13px;border-radius:3px;"
                       f"font-weight:700;color:{COLORS[fg]};background:{COLORS[bg]};border:{border} {COLORS[fg]}'>{sym}</span></td>")
         full = ("Mỗi đêm" if x.get("source") == "fixed" else f"Full mỗi {x['fullEveryDays']} ngày" if x.get("fullEveryDays")
-                else "Full " + (", ".join(WD[d] for d in x["fullDays"]) or "—"))
+                else "Full " + (", ".join(WD_SHORT[d] for d in x["fullDays"]) or "—"))
         pct = x.get("compliancePct")
         col = COLORS["ok"] if pct is not None and pct >= 95 else (COLORS["warn"] if pct is not None and pct >= 80 else COLORS["crit"])
         rows.append(f"<tr><td><b>{esc(x['system'])}</b><div style='font-size:7px;color:{COLORS['muted']}'>{SRC_LABEL.get(x.get('source'), 'Lịch thủ công')}</div></td>"
