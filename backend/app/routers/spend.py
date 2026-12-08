@@ -326,6 +326,8 @@ def bulk_update_opex(request: Request, data: Dict[str, Any] = Body(...), user: U
         raise HTTPException(400, f"Chọn từ 1 đến {BULK_MAX} khoản.")
     if not isinstance(vals, dict) or not vals or set(vals) - set(BULK_KEYS):
         raise HTTPException(400, f"Chỉ được đổi: {', '.join(BULK_KEYS)}.")
+    if any(isinstance(v, bool) or not isinstance(v, (str, int, type(None))) for v in vals.values()):
+        raise HTTPException(400, "Giá trị không hợp lệ.")
     versions: Dict[str, int] = {}
     for it in items:
         try:
@@ -344,13 +346,16 @@ def bulk_update_opex(request: Request, data: Dict[str, Any] = Body(...), user: U
         new["cost_center_id"] = service.checked_cost_center(db, vals["costCenterId"])
     if "categoryId" in vals:
         new["category_id"] = service.checked_category(db, vals["categoryId"])
-    rows = {r.code: r for r in db.query(OpexItem).filter(OpexItem.code.in_(list(versions))).all()}
+    rows = {r.code: r for r in db.query(OpexItem).filter(OpexItem.code.in_(list(versions))).order_by(OpexItem.id).all()}
     missing = [c for c in versions if c not in rows]
     if missing:
         raise HTTPException(404, f"Không tìm thấy khoản Opex: {', '.join(missing)}.")
     closed = [c for c, r in rows.items() if r.status in ("renewed", "stopped")]
     if closed:
         raise HTTPException(409, f"Khoản đã gia hạn hoặc đã ngừng không sửa được: {', '.join(closed)}.")
+    managed = [c for c, r in rows.items() if capex.is_managed(r)]
+    if managed and {"categoryId", "costCenterId", "ownerName"} & set(vals):
+        raise HTTPException(409, f"Khoản sinh từ dự án Capex: sửa ở dự án — {', '.join(managed)}.")
     stale = [c for c, r in rows.items() if r.row_version != versions[c]]
     if stale:
         raise HTTPException(409, f"{service.STALE_MESSAGE} Khoản: {', '.join(stale)}.")

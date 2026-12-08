@@ -250,7 +250,10 @@ def resolve_vendor(db: Session, data: Dict[str, Any], user: User, request: Optio
 
 
 def checked_category(db: Session, v: Any) -> int:
-    cat = db.get(SpendCategory, int(v or 0))
+    try:
+        cat = db.get(SpendCategory, int(v or 0))
+    except (TypeError, ValueError):
+        cat = None
     if not cat:
         _bad("Chọn loại chi phí.", "categoryId")
     return cat.id
@@ -259,9 +262,13 @@ def checked_category(db: Session, v: Any) -> int:
 def checked_cost_center(db: Session, v: Any) -> Optional[int]:
     if not v:
         return None
-    if not db.get(SpendCostCenter, int(v)):
+    try:
+        cc = db.get(SpendCostCenter, int(v))
+    except (TypeError, ValueError):
+        cc = None
+    if not cc:
         _bad("Trung tâm chi phí không tồn tại.", "costCenterId")
-    return int(v)
+    return cc.id
 
 
 def checked_owner_name(v: Any) -> str:

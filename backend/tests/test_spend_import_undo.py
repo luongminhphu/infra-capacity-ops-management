@@ -158,7 +158,7 @@ def test_undo_keeps_opex_and_capex_with_attachments(app_, admin):
     r = _undo(ed, out["batch"]).json()
     assert len(r["deleted"]) == 2 and [k["code"] for k in r["kept"]] == [out["created"][0]]
     assert "file đính kèm" in r["kept"][0]["reason"]
-    assert _count(SpendFile, storage_key="k-att-1") == 1 and _count(OpexAttachment) == 1
+    assert _count(SpendFile, storage_key="k-att-1") == 1 and _count(OpexAttachment) == 1   # rolled back: file row + blob stay
     _drop_files(OpexAttachment, SpendFile)
 
     cp = _import(ed, CAPEX, "capex")
@@ -248,5 +248,39 @@ def test_undone_opex_does_not_break_the_next_year_plan(app_, admin):
     assert plan["summary"]["total"] >= 0
     db = SessionLocal()
     db.query(BudgetPlanLine).delete()
+    db.commit()
+    db.close()
+
+
+def test_undo_capex_keeps_project_when_generated_opex_was_edited_in_bulk(app_, admin):
+    ed = _login(app_, "editor1")
+    out = _import(ed, CAPEX, "capex")
+    db = SessionLocal()
+    g = db.query(OpexItem).filter(OpexItem.capex_project_id.isnot(None)).one()
+    code, ver = g.code, g.row_version
+    db.close()
+    r = ed.post("/api/spend/opex/bulk", json={"items": [{"code": code, "rowVersion": ver}], "set": {"ownerEmail": "b@corp.example"}})
+    assert r.status_code == 200, r.text
+    r = _undo(ed, out["batch"]).json()
+    assert r["deleted"] == [] and r["kept"][0]["reason"] == "Khoản Opex sinh ra đã được sửa — giữ lại."
+    assert _count(CapexProject, code=out["created"][0]) == 1
+
+
+def test_undo_keeps_opex_with_pending_reminder(app_, admin):
+    ed = _login(app_, "editor1")
+    out = _import(ed, THREE)
+    db = SessionLocal()
+    ch = SpendNotifyChannel(kind="email", name="e", include_owner=True, created_by="t", updated_by="t")
+    db.add(ch)
+    db.flush()
+    keep = db.query(OpexItem).filter_by(code=out["created"][0]).one()
+    db.add(SpendReminderLog(opex_id=keep.id, end_date=keep.end_date, threshold_days=30, channel_id=ch.id, status="pending"))
+    db.commit()
+    db.close()
+    r = _undo(ed, out["batch"]).json()
+    assert len(r["deleted"]) == 2 and [k["code"] for k in r["kept"]] == [out["created"][0]] and "nhắc hạn" in r["kept"][0]["reason"]
+    db = SessionLocal()
+    db.query(SpendReminderLog).delete()
+    db.query(SpendNotifyChannel).delete()
     db.commit()
     db.close()

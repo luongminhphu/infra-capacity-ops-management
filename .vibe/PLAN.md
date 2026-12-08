@@ -36,7 +36,7 @@ chọn nhiều Opex + hoàn tác lần nhập Excel (X-9 + X-2, D19), tab trạn
 | Q-5a | Tách `service.delete_opex` / `capex.delete_project` (guard + xoá con, không commit) khỏi router, thêm guard QuoteRequest / RenovationProject / DocLink cho Capex; hành vi route giữ nguyên | — | Cao | done |
 | Q-5b | X-2 hoàn tác nhập Opex / Capex theo D2: cột `import_batch`, `POST /api/spend/import/undo`, "Lần nhập gần đây của tôi", nút ở kết quả nhập, test (F3-2) | Q-5a | Cao | done → Q-5c |
 | Q-5c | Sửa Gate 2 hoàn tác nhập: file đính kèm, chuỗi gia hạn trong lô, audit một lần, test, nút khi nhập 0 mục | Q-5b | Cao | done |
-| Q-6a | X-9 chọn nhiều Opex theo D4 (`POST /api/spend/opex/bulk`, thanh chọn, `x` / Shift) (F3-2) | Q-3c, Q-5b | Cao | review |
+| Q-6a | X-9 chọn nhiều Opex theo D4 (`POST /api/spend/opex/bulk`, thanh chọn, `x` / Shift) (F3-2) | Q-3c, Q-5b | Cao | done |
 | Q-6b | Tab trạng thái Capex (`spViews`) (F3-2) | Q-3c | Thấp | done |
 | Q-7 | `test_pdf_fill[backup-pdf]` đầy trang (F3-7) | — | Thấp | done: pass 08/12 không cần sửa (phụ thuộc dữ liệu demo theo ngày); `-k backup` chạy riêng nhóm có 4 test lệ thuộc thứ tự → Hoãn |
 | Q-8 | Critique lại, /simplify, /security-review, docs, HISTORY | tất cả | — | todo |

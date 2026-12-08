@@ -814,18 +814,13 @@ def undo(db: Session, batch: str, user: User, request: Optional[Request]) -> Tup
     opex = (_own_batch(db, OpexItem, user, now).filter(OpexItem.import_batch == batch)
             .order_by(OpexItem.start_date.desc(), OpexItem.id.desc()).all())       # successors before predecessors
     renew_before = _renew_statuses(db, now)
-    attached = {i for (i,) in db.query(OpexAttachment.opex_id)             # someone uploaded a file after the import
-                .filter(OpexAttachment.opex_id.in_([o.id for o in opex] or [0]))}
     orphaned: set = set()                      # same-batch predecessors that lose their successor here
     reminded = {i for (i,) in db.query(SpendReminderLog.opex_id)
-                .filter(SpendReminderLog.opex_id.in_([o.id for o in opex] or [0]), SpendReminderLog.status == "sent")}
+                .filter(SpendReminderLog.opex_id.in_([o.id for o in opex] or [0]), SpendReminderLog.status.in_(("sent", "pending", "unknown")))}
     for o in opex:
         code = o.code
         if o.id in reminded:
             kept.append({"code": code, "reason": "Đã gửi nhắc hạn — giữ lại."})
-            continue
-        if o.id in attached:
-            kept.append({"code": code, "reason": "Đã có file đính kèm — giữ lại."})
             continue
 
         def work(o=o):
@@ -833,6 +828,8 @@ def undo(db: Session, batch: str, user: User, request: Optional[Request]) -> Tup
             pred = db.get(OpexItem, o.renewed_from_id) if o.renewed_from_id else None
             before = renew_before.get(o.code) if pred is not None and pred.import_batch != batch else None
             rows = service.delete_opex(db, o, user, request, keep_doc_links=True)
+            if rows:                           # someone uploaded a file after the import; checked under the row lock
+                raise HTTPException(409, "Đã có file đính kèm — giữ lại.")
             if before in ("planned", "active") and pred.status == "renewed":      # the import closed it, give it back
                 service.bump_version(db, pred)
                 pred.status = before
@@ -860,15 +857,14 @@ def undo(db: Session, batch: str, user: User, request: Optional[Request]) -> Tup
     from . import capex
     projects = (_own_batch(db, CapexProject, user, now).filter(CapexProject.import_batch == batch)
                 .order_by(CapexProject.id.desc()).all())
-    with_files = {i for (i,) in db.query(OpexItem.capex_project_id).join(OpexAttachment, OpexAttachment.opex_id == OpexItem.id)
-                  .filter(OpexItem.capex_project_id.in_([p.id for p in projects] or [0]))}
     for p in projects:
-        if p.id in with_files:
-            kept.append({"code": p.code, "reason": "Opex của dự án đã có file đính kèm — giữ lại."})
-            continue
-
         def work(p=p):
             service.bump_version(db, p, expected=1, message="Đã có người sửa dự án này — giữ lại.")
+            if (db.query(OpexAttachment.opex_id).join(OpexItem, OpexItem.id == OpexAttachment.opex_id)
+                    .filter(OpexItem.capex_project_id == p.id).first()):
+                raise HTTPException(409, "Opex của dự án đã có file đính kèm — giữ lại.")
+            if db.query(OpexItem.id).filter(OpexItem.capex_project_id == p.id, OpexItem.row_version > 1).first():
+                raise HTTPException(409, "Khoản Opex sinh ra đã được sửa — giữ lại.")
             capex.delete_project(db, p, user, request, keep_doc_links=True)
         attempt(p.code, work)
     if deleted or kept:

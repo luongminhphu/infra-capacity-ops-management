@@ -2207,9 +2207,10 @@ khoản Opex hoặc một dự án Capex; các đợt thanh toán thuộc hợp 
   hoặc tiếng Anh); phía trên có thể có dòng tên bảng.
 - **Kiểm tra trước khi nhập:** từng dòng hiện *Tạo mới / Bỏ qua (trùng) / Lỗi* kèm lý do. Có thể chọn chỉ nhập các dòng
   hợp lệ.
+- **Sửa nhiều khoản Opex** (X-9): khoản sinh từ dự án Capex còn do Capex quản lý chỉ đổi được email người phụ trách; loại, trung tâm chi phí, người phụ trách sửa ở dự án Capex (409 nêu mã). Hoàn tác nhập Capex giữ dự án nếu Opex sinh ra đã bị sửa.
 - **Hoàn tác lần nhập** (Opex / Capex, chính người nhập, trong 24 giờ): nút *Hoàn tác lần nhập* ở kết quả nhập, hoặc mục
   *Lần nhập gần đây của tôi* trong hộp thoại Nhập Excel. Chỉ xoá mục chưa ai đụng; mục đã sửa, đã có hồ sơ / tờ trình /
-  hợp đồng / gói báo giá / liên kết hồ sơ chứng từ, file đính kèm hoặc đã gửi nhắc hạn được giữ lại kèm lý do. Người nhập (Biên tập) hoàn tác được
+  hợp đồng / gói báo giá / liên kết hồ sơ chứng từ, file đính kèm hoặc đã gửi / đang gửi nhắc hạn được giữ lại kèm lý do. Người nhập (Biên tập) hoàn tác được
   cả dự án Capex Đã duyệt kèm Opex sinh ra nếu chưa ai đụng; Opex sinh ra có file đính kèm thì giữ dự án lại. Khoản cũ bị chuyển *Đã gia
   hạn* bởi lần nhập trở về trạng thái trước. Mã đã cấp không dùng lại, nhà cung cấp tạo mới giữ lại. Nhập hợp đồng & đợt
   không hoàn tác được (đợt có thể đã ghi nhận thanh toán).
