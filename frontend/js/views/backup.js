@@ -127,6 +127,7 @@ function bindBackupHead() {
     else if (e.target.id === 'bkDays') st.days = Number(e.target.value) || 7;
     else return;
     await bkLoad(true);
+    renderBackupHead();          // the per-server sync button depends on the chosen server
     renderBackupBody();
   });
   head.addEventListener('click', async e => {

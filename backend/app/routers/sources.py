@@ -64,7 +64,7 @@ def _sync_all_background(sources_total: int) -> None:
     from .. import inbox
     from ..collectors import scheduler
     try:
-        scheduler.sync_everything(get_settings())
+        scheduler.sync_everything(get_settings(), deep=True)
         inbox.invalidate()
     except Exception:  # noqa: BLE001 — each source already logged / recorded its own failure
         logging.getLogger("vco.sources").exception("Background sync of every source failed")
@@ -100,7 +100,7 @@ def sync_all_sources(request: Request, response: Response, background: bool = Qu
             raise
         response.status_code = 202
         return {"runId": rid, "total": total, "deadlineSeconds": int(scheduler.deadline_seconds(s))}
-    results = scheduler.sync_everything(s)
+    results = scheduler.sync_everything(s, deep=True)
     db.add(AuditLog(username=user.username, action="sources.sync_all", client_ip=request.client.host if request.client else None,
                     detail=json.dumps({"ok": sum(1 for r in results if r.get("ok")), "total": len(results)})))
     db.commit()

@@ -282,10 +282,10 @@ def _sync_vcenter_task(cfg: VCenterConfig, settings: Settings) -> Dict[str, Any]
         return vcenter_result(cfg, sync_vcenter(db, cfg, settings))
 
 
-def _sync_backup_task(cfg, settings: Settings) -> Dict[str, Any]:
+def _sync_backup_task(cfg, settings: Settings, deep: bool = False) -> Dict[str, Any]:
     from ..backup.collector import sync_netbackup
     with SessionLocal() as db:
-        return backup_result(cfg, sync_netbackup(db, cfg, settings))
+        return backup_result(cfg, sync_netbackup(db, cfg, settings, deep=deep))
 
 
 def deadline_seconds(settings: Optional[Settings] = None) -> float:
@@ -432,14 +432,15 @@ def sync_hardware_sources(settings: Settings, configs=None) -> List[Dict[str, An
                      settings.sync_concurrency, deadline_seconds(settings))
 
 
-def sync_everything(settings: Settings) -> List[Dict[str, Any]]:
-    """All vCenters, backup servers, storage arrays and OME instances concurrently (vCenters first in the queue:
+def sync_everything(settings: Settings, deep: bool = False) -> List[Dict[str, Any]]:
+    """deep: a manual "sync all" — backup servers re-read a week of jobs (backup/collector.DEEP_LOOKBACK).
+    All vCenters, backup servers, storage arrays and OME instances concurrently (vCenters first in the queue:
     backup coverage reads the VM inventory, storage correlation reads the datastores)."""
     vcs, nbus, arrays, hws, ipams = settings.vcenters(), settings.netbackups(), settings.storages(), settings.hardware(), settings.ipam()
     itsms, eps, mons = settings.itsm(), settings.endpoint(), settings.monitoring()
     peers = {v: [c.key for c in arrays if c.vendor == v and c.demo] for v in ("pure", "netapp")}
     tasks = [lambda c=c: _sync_vcenter_task(c, settings) for c in vcs] + \
-            [lambda c=c: _sync_backup_task(c, settings) for c in nbus] + \
+            [lambda c=c: _sync_backup_task(c, settings, deep) for c in nbus] + \
             [lambda c=c: _sync_storage_task(c, peers[c.vendor]) for c in arrays] + \
             [lambda c=c: _sync_ome_task(c) for c in hws] + \
             [lambda c=c: _sync_ipam_task(c) for c in ipams] + \
