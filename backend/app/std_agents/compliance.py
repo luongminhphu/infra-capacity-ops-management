@@ -127,7 +127,8 @@ def cell_state(code: str, attrs: Dict[str, Any], src_ok: bool, exempt: Optional[
             return _cell("unknown", {"reason": src_reason if not src_ok else "Ghép chưa rõ"})
         return _cell("missing")
     last = _dt(a.get("lastCheckin"))
-    ok = a.get("status") in ONLINE and last is not None and last.date() >= (now - dt.timedelta(days=STALE_DAYS[code])).date()
+    fresh = last.date() >= (now - dt.timedelta(days=STALE_DAYS[code])).date() if last else code == "sdp"   # SDP record without a scan date: present
+    ok = a.get("status") in ONLINE and fresh
     if not ok and not src_ok:           # only a cell that is not ok becomes unknown when its source is down
         return _cell("unknown", {"reason": src_reason})
     return _cell("ok" if ok else "stale", {"source": a.get("source"), "lastCheckin": to_iso_utc(last), "matchedBy": a.get("matchedBy") or []},

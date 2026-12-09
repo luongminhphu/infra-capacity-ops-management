@@ -219,7 +219,7 @@ def test_sdp_parse_workstations():
     b = ag["srv-db-02"]
     assert b["ips"] == ["10.1.2.9"] and b["macs"] == ["00:50:56:11:22:33"] and b["os"] == "Ubuntu 22.04" and b["status"] == "online"
     c = ag["no-scan"]
-    assert c["ips"] == [] and c["status"] == "unknown" and c["lastCheckin"] is None
+    assert c["ips"] == [] and c["status"] == "online" and c["lastCheckin"] is None          # in inventory, never scanned
 
 
 def test_sdp_pagination_get_only(monkeypatch):

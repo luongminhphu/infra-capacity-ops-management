@@ -26,7 +26,8 @@ def parse_workstation(w: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "ips": norm_ips(_joined(w, "ip_address")),
             "macs": norm_macs(_joined(w, "mac_address")),
             "os": (sdp._name(os_) or "")[:255] or None, "version": None,
-            "status": "online" if seen else "unknown", "lastCheckin": seen, "policyId": None}
+            # in the SDP inventory = present; VMs found via the vCenter probe carry no scan time
+            "status": "online", "lastCheckin": seen, "policyId": None}
 
 
 def collect(cfg: ItsmConfig) -> Dict[str, Any]:

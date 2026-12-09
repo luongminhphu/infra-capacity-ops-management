@@ -467,3 +467,12 @@ def test_pending_ignores_rows_of_removed_source_and_does_not_hide_errors(db, mon
     assert compliance.sophos_missing(db, NOW, srcs) is None
     db.query(EpEndpoint).filter(EpEndpoint.source_key == "sp1").delete()      # shared test DB: later files seed sp1 / e1
     db.commit()
+
+
+def test_sdp_record_without_scan_date_counts_as_present():
+    """A VM in the SDP inventory without a scan time (found via the vCenter probe) is ok; an old scan or another agent without check-in is stale."""
+    old = (NOW - dt.timedelta(days=40)).isoformat()
+    cell = lambda code, a: compliance.cell_state(code, {"agents": {code: a}}, True, None, False, NOW, "")["state"]   # noqa: E731
+    assert cell("sdp", {"status": "online", "lastCheckin": None}) == "ok"
+    assert cell("sdp", {"status": "online", "lastCheckin": old}) == "stale"
+    assert cell("hsoc", {"status": "online", "lastCheckin": None}) == "stale"

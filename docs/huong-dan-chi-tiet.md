@@ -1380,7 +1380,7 @@ Trả lời một câu: VM nào chưa cài đủ agent tiêu chuẩn của tổ 
   | HSOC | Elastic Fleet | Agent `online` / `updating` / `enrolling` và liên lạc ≤ 7 ngày |
   | Sophos | Sophos Central (kết quả ghép VM của Bảo vệ endpoint) | Liên lạc ≤ 7 ngày |
   | Patch Mgmt | Patch Manager Plus | Máy đã cài agent (`installation_status` 22), liên lạc ≤ 7 ngày |
-  | SDP | Kho máy ServiceDesk Plus (`workstations`) | Có trong kho, liên lạc ≤ 14 ngày |
+  | SDP | Kho máy ServiceDesk Plus (`workstations`) | Có trong kho; có ngày quét thì quét ≤ 14 ngày (máy SDP thấy qua vCenter không có ngày quét vẫn Đạt) |
 
 - **Trạng thái một ô** (xét theo thứ tự): *Miễn trừ* ⊘ > *Không áp dụng* – > *Chưa xác định* ? > *Đạt* ✓ > *Mất liên lạc* ◐
   (có agent nhưng quá hạn / offline) > *Thiếu* ✕. Ô nào cũng có glyph + nhãn.
