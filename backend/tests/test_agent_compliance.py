@@ -465,3 +465,5 @@ def test_pending_ignores_rows_of_removed_source_and_does_not_hide_errors(db, mon
     compliance._pending(db, srcs, source_keys(compliance.get_settings()))
     assert srcs["sophos"]["reason"] == compliance.PENDING
     assert compliance.sophos_missing(db, NOW, srcs) is None
+    db.query(EpEndpoint).filter(EpEndpoint.source_key == "sp1").delete()      # shared test DB: later files seed sp1 / e1
+    db.commit()
