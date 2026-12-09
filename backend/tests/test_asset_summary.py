@@ -337,3 +337,42 @@ def test_sophos_not_declared_is_not_zero_percent(env, monkeypatch):
     ss = _line(res, "sophos_server")
     assert ss["confidence"] == "low"
     assert "Chưa có nguồn Sophos — nhu cầu là ước tính từ số VM máy chủ." in ss["gaps"]
+
+
+# ---- summary.items: every list has the same total as the number build() shows ----
+
+def test_items_total_equals_build_number_for_every_group(env):
+    res = summary.build(env, True, TODAY, NOW)
+    ps, v, e = res["hardware"]["physicalServers"], res["virtual"], res["endpoint"]
+    cat = next(c for c, b in v["byCategory"].items() if b["count"])
+    win = next(iter(v["windowsVersions"]))
+    expect = [("phys:all", ps["total"]), ("phys:virt", ps["virtualization"]), ("phys:bare", ps["bareMetal"]),
+              ("phys:bare_win", ps["bareMetalWindows"]), ("host:vmware", 2), ("host:proxmox", 1), ("storage", None),
+              ("vm:all", v["total"]), ("vm:on", v["poweredOn"]), ("vm:off", v["poweredOff"]), (f"os:{cat}", v["byCategory"][cat]["count"]),
+              (f"winver:{win}", v["windowsVersions"][win]), ("sw:sql_server", 4), ("sw:office", 1)]
+    for g, n in expect:
+        if g == "storage":
+            continue
+        r = summary.items(env, g, now=NOW)
+        assert r["total"] == n and len(r["rows"]) == n and r["total"] > 0, g
+        assert all("name" in row and "entity" in row for row in r["rows"])
+    env.add(Ci(type="storage_array", name="arr1", source_kind="storage", source_key="arr1"))
+    env.commit()
+    assert summary.items(env, "storage", now=NOW)["total"] == summary.build(env, True, TODAY, NOW)["hardware"]["storageArrays"] == 1
+    for t, p, a, s in ((x["type"], x["platform"], x["alive"], x["stale"]) for x in e["byTypePlatform"]):
+        assert summary.items(env, "ep", t, p, NOW)["total"] == a + s
+    assert any(x["stale"] for x in e["byTypePlatform"])
+    rows = summary.items(env, "ep", "server", "windows", NOW)["rows"]
+    assert sum(r["stale"] for r in rows) == 1 and {r["name"] for r in rows} >= {"EP-SQL01", "EP-OLDSRV"}
+
+
+def test_items_vm_rows_carry_ip_and_entity(env):
+    rows = {r["name"]: r for r in summary.items(env, "vm:all", now=NOW)["rows"]}
+    assert rows["app01"]["ip"] == "10.0.0.9" and rows["app01"]["entity"] == {"type": "vm", "name": "app01", "vc": "vc1"}
+    assert summary.items(env, "linuxver:" + rows["app01"]["os"], now=NOW)["total"] == 1
+
+
+def test_items_bad_group_is_422(admin):
+    for q in ("group=nope", "group=sw:_reported", "group=ep", "group=os:zzz", "group=winver:"):
+        assert admin.get(f"/api/licensing/summary/items?{q}").status_code == 422, q
+    assert admin.get("/api/licensing/summary/items?group=phys:all").status_code == 200

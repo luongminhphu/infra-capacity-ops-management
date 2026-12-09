@@ -516,6 +516,17 @@ def asset_summary(db: Session = Depends(get_db), user: User = Depends(get_curren
     return _asset_summary(db)
 
 
+@router.get("/summary/items", summary="Danh sách đối tượng sau một con số của Tổng hợp tài sản")
+def asset_summary_items(group: str = Query(..., max_length=200), type: Optional[str] = Query(None, max_length=64),
+                        platform: Optional[str] = Query(None, max_length=64), db: Session = Depends(get_db),
+                        user: User = Depends(get_current_user)):
+    from ..licensing import summary
+    try:
+        return summary.items(db, group, type, platform)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
 @router.get("/summary.pdf", summary="Tải PDF tổng hợp tài sản và license")
 def asset_summary_pdf(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from ..downloads import attachment, stamp

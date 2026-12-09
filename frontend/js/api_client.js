@@ -417,6 +417,7 @@
     'assetSummary': _apiFn('GET', '/licensing/summary', [], 'licensing.assetSummary'),
     'assetSummaryPdf': _apiFn('GET', '/licensing/summary.pdf', [], 'licensing.assetSummaryPdf'),
     'assetSummaryXlsx': _apiFn('GET', '/licensing/summary.xlsx', [], 'licensing.assetSummaryXlsx'),
+    'assetSummaryItems': _apiFn('GET', '/licensing/summary/items', [], 'licensing.assetSummaryItems'),
     'whatif': _apiFn('POST', '/licensing/whatif', [], 'licensing.whatif'),
   };
 

@@ -39,20 +39,57 @@ def _top(counter: Counter, n: int = 10) -> List[Dict[str, Any]]:
     return [{"name": k, "count": c} for k, c in counter.most_common(n)]
 
 
-def _hardware(db: Session, hosts: List[Dict[str, Any]]) -> Dict[str, Any]:
-    phys = db.query(Ci.id, Ci.attrs).filter(Ci.type == "physical_server", Ci.status == "active").all()
+def _phys_rows(db: Session) -> List[Dict[str, Any]]:
+    """Active physical_server CIs with the virtualisation flags the page counts."""
+    phys = db.query(Ci.id, Ci.name, Ci.attrs).filter(Ci.type == "physical_server", Ci.status == "active").order_by(Ci.name).all()
     virt_ids = {r[0] for r in db.query(CiLink.to_ci).join(Ci, Ci.id == CiLink.from_ci).filter(
         CiLink.relation == "runs_on", Ci.status == "active")}               # a retired host no longer makes the server virtualised
-    vendors: Counter = Counter()
-    virt = bare = bare_win = 0
-    for cid, raw in phys:
+    out = []
+    for cid, name, raw in phys:
         a = parse_attrs(raw)
-        vendors[a.get("vendor") or "—"] += 1
-        if cid in virt_ids:
-            virt += 1
-        else:
-            bare += 1
-            bare_win += "windows" in str(a.get("os") or "").lower()
+        virt = cid in virt_ids
+        out.append({"id": cid, "name": name, "a": a, "virt": virt, "bareWin": not virt and "windows" in str(a.get("os") or "").lower()})
+    return out
+
+
+def _storage_q(db: Session):
+    return db.query(Ci.id, Ci.name).filter(Ci.type == "storage_array", Ci.status == "active")
+
+
+def _pick_vms(classified: List[Dict[str, Any]], kind: str, arg: Optional[str] = None) -> List[Dict[str, Any]]:
+    """VMs behind one number: on / off / all, os:<category>, winver:<name>, linuxver:<name> (same predicates as os_classify.summarize)."""
+    if kind == "on":
+        return [v for v in classified if v.get("isPoweredOn")]
+    if kind == "off":
+        return [v for v in classified if not v.get("isPoweredOn")]
+    if kind == "os":
+        return [v for v in classified if v["os"]["category"] == arg]
+    if kind == "winver":
+        return [v for v in classified if v["os"]["category"] in ("windows_server", "windows_client") and v["os"].get("osVersion") == arg]
+    if kind == "linuxver":
+        return [v for v in classified if v["os"]["category"] == "linux" and v["os"].get("osVersion") == arg]
+    return list(classified)
+
+
+def _ep_conds(keys: List[str], now: dt.datetime):
+    """(cutoff, in_src, alive_cond): one definition of 'agent still in contact' for counts and lists."""
+    cutoff = now - dt.timedelta(days=ep_service.STALE_DAYS)
+    return (cutoff, EpEndpoint.source_key.in_(keys or [""]),
+            or_(EpEndpoint.last_seen_at.is_(None), EpEndpoint.last_seen_at >= cutoff))      # same rule as ep_service.is_stale
+
+
+def _live_sw(db: Session, in_src, alive_cond):
+    """Software rows joined to live endpoints in SQL: rows of removed / stale agents are orphans."""
+    return db.query(EpSoftware).join(EpEndpoint, and_(EpEndpoint.source_key == EpSoftware.source_key,
+                                                      EpEndpoint.endpoint_id == EpSoftware.endpoint_id)).filter(in_src, alive_cond)
+
+
+def _hardware(db: Session, hosts: List[Dict[str, Any]]) -> Dict[str, Any]:
+    phys = _phys_rows(db)
+    vendors: Counter = Counter(r["a"].get("vendor") or "—" for r in phys)
+    virt = sum(1 for r in phys if r["virt"])
+    bare = len(phys) - virt
+    bare_win = sum(1 for r in phys if r["bareWin"])
     plat: Dict[str, Dict[str, int]] = {}
     for h in hosts:
         p = plat.setdefault(h.get("platform") or "vmware", {"count": 0, "sockets": 0, "cores": 0})
@@ -65,7 +102,7 @@ def _hardware(db: Session, hosts: List[Dict[str, Any]]) -> Dict[str, Any]:
     return {"physicalServers": {"total": len(phys), "virtualization": virt, "bareMetal": bare, "bareMetalWindows": bare_win,
                                 "byVendor": _top(vendors)},
             "hosts": plat,
-            "storageArrays": db.query(func.count(Ci.id)).filter(Ci.type == "storage_array", Ci.status == "active").scalar() or 0,
+            "storageArrays": _storage_q(db).count(),
             "ome": {"configured": bool(ome_keys),
                     "devices": db.query(func.count(HwDeviceState.id)).filter(HwDeviceState.source_key.in_(ome_keys or [""])).scalar() or 0},
             "dcAssets": {c: {"devices": n, "units": q} for c, (n, q) in sorted(dc.items())}}     # reference only, never summed in
@@ -90,7 +127,7 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     hw = _hardware(db, hosts)
 
     # ---- virtual ----
-    on = sum(1 for v in classified if v.get("isPoweredOn"))
+    on = len(_pick_vms(classified, "on"))
     osum = os_classify.summarize(classified)
     linux = Counter(v["os"]["osVersion"] for v in classified if v["os"]["category"] == "linux" and v["os"].get("osVersion"))
     virtual = {"total": len(classified), "poweredOn": on, "poweredOff": len(classified) - on, "byCategory": osum["byCategory"],
@@ -98,9 +135,7 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
 
     # ---- endpoint (only agents still in contact are loaded; stale ones are counted in SQL) ----
     keys = [c.key for c in get_settings().endpoint()]
-    cutoff = now - dt.timedelta(days=ep_service.STALE_DAYS)
-    in_src = EpEndpoint.source_key.in_(keys or [""])
-    alive_cond = or_(EpEndpoint.last_seen_at.is_(None), EpEndpoint.last_seen_at >= cutoff)     # same rule as ep_service.is_stale
+    cutoff, in_src, alive_cond = _ep_conds(keys, now)
     alive = db.query(EpEndpoint.source_key, EpEndpoint.endpoint_id, EpEndpoint.type, EpEndpoint.hostname, EpEndpoint.os_platform).filter(
         in_src, alive_cond).all()
     by_tp: Dict[Any, List[int]] = {}
@@ -143,9 +178,8 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
                 "coverageSub": "Chưa khai nguồn Sophos" if no_src else None if not shown else f"{len(missing)} VM máy chủ đang bật chưa có agent"
                 + (f" · {pending_agents} agent chờ ghép" if pending_agents else "")}
 
-    # ---- software (joined to live endpoints in SQL: rows of removed / stale agents are orphans) ----
-    live_sw = db.query(EpSoftware).join(EpEndpoint, and_(EpEndpoint.source_key == EpSoftware.source_key,
-                                                         EpEndpoint.endpoint_id == EpSoftware.endpoint_id)).filter(in_src, alive_cond)
+    # ---- software ----
+    live_sw = _live_sw(db, in_src, alive_cond)
     counts = {p: (n, at) for p, n, at in live_sw.with_entities(
         EpSoftware.product, func.count(func.distinct(EpSoftware.endpoint_id)), func.max(EpSoftware.captured_at)).group_by(EpSoftware.product)}
     sql_ids = {i for (i,) in live_sw.filter(EpSoftware.product == "sql_server").with_entities(EpSoftware.endpoint_id).distinct()}
@@ -246,3 +280,98 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     return {"generatedAt": to_iso_utc(now), "licenseOn": license_on, "hardware": hw, "virtual": virtual,
             "endpoint": endpoint, "software": software, "licenses": lic,
             "sources": {"vcenter": meta.get("runs"), "endpoint": to_iso_utc(max((s.captured_at for s in states if s.captured_at), default=None))}}
+
+
+# ---- the objects behind one number of the page (same helpers as build, so list and number cannot drift) ----
+MAX_ROWS = 5000
+SW_PRODUCTS = ("sql_server", "office", "visio", "project")
+_PHYS_LABEL = {"all": "Máy chủ vật lý", "virt": "Máy chủ vật lý chạy ảo hoá", "bare": "Máy chủ vật lý chạy trực tiếp",
+               "bare_win": "Máy chủ vật lý chạy Windows trực tiếp"}
+_VM_LABEL = {"all": "Máy ảo", "on": "Máy ảo đang bật", "off": "Máy ảo đang tắt"}
+
+
+def _cols(*pairs: str) -> List[Dict[str, str]]:
+    return [{"key": k, "label": lbl} for k, lbl in (p.split("=", 1) for p in pairs)]
+
+
+COLS_VM = _cols("name=Tên", "ip=IP", "vcenterKey=vCenter", "cluster=Cluster", "os=Hệ điều hành", "power=Nguồn")
+COLS_HOST = _cols("name=Tên", "vcenter=vCenter", "cluster=Cluster", "platform=Nền tảng", "sockets=Socket", "cores=Core")
+COLS_CI = _cols("name=Tên", "omeName=Tên OME", "vendor=Hãng", "model=Model", "os=Hệ điều hành")
+COLS_EP = _cols("name=Tên", "type=Loại", "platform=Nền tảng", "os=Hệ điều hành", "lastSeen=Thấy lần cuối", "stale=Mất liên lạc", "vm=VM")
+COLS_SW = _cols("name=Tên", "vm=VM", "product=Phần mềm")
+
+
+def _ci_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [{"name": r["name"], "entity": {"type": "ci", "id": r["id"]}, "omeName": r["a"].get("omeName"), "vendor": r["a"].get("vendor"),
+             "model": r["a"].get("model"), "os": r["a"].get("os")} for r in rows]
+
+
+def _vm_rows(vms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    o = lambda v: v["os"].get("osVersion") or v["os"]["category"]       # noqa: E731
+    return [{"name": v["vm"], "entity": {"type": "vm", "name": v["vm"], "vc": v["vcenterKey"]} if v.get("vcenterKey") else None,   # manual VM: no card
+             "ip": v.get("ipAddress"), "vcenterKey": v.get("vcenterKey"), "cluster": v.get("cluster"), "os": o(v),
+             "power": "Bật" if v.get("isPoweredOn") else "Tắt"} for v in vms]
+
+
+def _ep_items(db: Session, type_: str, platform: str, now: dt.datetime) -> Dict[str, Any]:
+    keys = [c.key for c in get_settings().endpoint()]
+    cutoff, in_src, _alive = _ep_conds(keys, now)
+    q = db.query(EpEndpoint).filter(in_src)
+    q = q.filter(or_(EpEndpoint.type.is_(None), EpEndpoint.type == "") if type_ == "—" else EpEndpoint.type == type_)
+    q = q.filter(or_(EpEndpoint.os_platform.is_(None), EpEndpoint.os_platform == "") if platform == "—"
+                 else func.lower(EpEndpoint.os_platform) == platform.lower())
+    total = q.count()
+    matches = ep_service.matches(db, keys)
+    rows = []
+    for e in q.order_by(EpEndpoint.hostname).limit(MAX_ROWS):
+        vm = (matches.get((e.source_key, e.endpoint_id)) or {}).get("vm")
+        rows.append({"name": e.hostname or e.endpoint_id, "entity": {"type": "vm", "name": vm["name"], "vc": vm["vcenterKey"]} if vm else None,
+                     "type": e.type, "platform": e.os_platform, "os": e.os_name, "lastSeen": to_iso_utc(e.last_seen_at),
+                     "stale": bool(e.last_seen_at and e.last_seen_at < cutoff), "vm": vm["name"] if vm else None})
+    return {"label": f"Agent Sophos · {type_} · {platform}", "total": total, "rows": rows, "columns": COLS_EP}
+
+
+def items(db: Session, group: str, type_: Optional[str] = None, platform: Optional[str] = None,
+          now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """Objects behind one number of build(): `group` = phys:* / host:<platform> / storage / vm:* / os:* / winver:* / linuxver:* / ep / sw:<product>.
+    Raises ValueError (Vietnamese message) for an unknown group or a missing parameter."""
+    now = now or dt.datetime.utcnow()
+    kind, _, arg = group.partition(":")
+    out: Dict[str, Any]
+    if kind == "phys" and arg in _PHYS_LABEL:
+        rows = [r for r in _phys_rows(db) if arg == "all" or (arg == "virt" and r["virt"]) or (arg == "bare" and not r["virt"])
+                or (arg == "bare_win" and r["bareWin"])]
+        out = {"label": _PHYS_LABEL[arg], "total": len(rows), "rows": _ci_rows(rows[:MAX_ROWS]), "columns": COLS_CI}
+    elif kind == "storage" and not arg:
+        rows = _storage_q(db).order_by(Ci.name).all()
+        out = {"label": "Mảng storage", "total": len(rows),
+               "rows": [{"name": n, "entity": {"type": "ci", "id": i}} for i, n in rows[:MAX_ROWS]], "columns": _cols("name=Tên")}
+    elif kind == "host" and arg:
+        hosts = [h for h in _load_inventory(db, "all")[0] if (h.get("platform") or "vmware") == arg]
+        out = {"label": f"Host {arg}", "total": len(hosts), "columns": COLS_HOST,
+               "rows": [{"name": h["host"], "entity": {"type": "host", "name": h["host"], "vc": h.get("vcenterKey")}, "vcenter": h.get("vcenterKey"),
+                         "cluster": h.get("cluster"), "platform": h.get("platform") or "vmware", "sockets": int(h.get("cpuSockets") or 0),
+                         "cores": int(h.get("cores") or 0)} for h in hosts[:MAX_ROWS]]}
+    elif (kind == "vm" and arg in _VM_LABEL) or (kind == "os" and arg in os_classify.CATEGORIES) or (kind in ("winver", "linuxver") and arg):
+        vms = _pick_vms(_load_inventory(db, "all")[1], arg if kind == "vm" else kind, arg)
+        label = _VM_LABEL.get(arg) if kind == "vm" else f"Máy ảo {arg}"
+        out = {"label": label, "total": len(vms), "rows": _vm_rows(vms[:MAX_ROWS]), "columns": COLS_VM}
+    elif kind == "ep" and not arg:
+        if type_ is None or platform is None:
+            raise ValueError("Thiếu tham số type và platform cho nhóm agent endpoint.")
+        out = _ep_items(db, type_, platform, now)
+    elif kind == "sw" and arg in SW_PRODUCTS:
+        keys = [c.key for c in get_settings().endpoint()]
+        _cut, in_src, alive_cond = _ep_conds(keys, now)
+        found = _live_sw(db, in_src, alive_cond).filter(EpSoftware.product == arg).with_entities(
+            EpEndpoint.source_key, EpEndpoint.endpoint_id, EpEndpoint.hostname).distinct().order_by(EpEndpoint.hostname).all()
+        matches = ep_service.matches(db, keys)
+        rows = []
+        for src, eid, host in found[:MAX_ROWS]:
+            vm = (matches.get((src, eid)) or {}).get("vm")
+            rows.append({"name": host or eid, "entity": {"type": "vm", "name": vm["name"], "vc": vm["vcenterKey"]} if vm else None,
+                         "vm": vm["name"] if vm else None, "product": arg})
+        out = {"label": f"Máy có cài {arg}", "total": len({eid for _s, eid, _h in found}), "rows": rows, "columns": COLS_SW}
+    else:
+        raise ValueError(f"Nhóm không hợp lệ: {group}")
+    return {"group": group, **out}
