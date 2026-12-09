@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
+from .. import vm_ip
 from ..cmdb.models import Ci, CiLink
 from ..cmdb.query import parse_attrs
 from ..config import get_settings
@@ -297,8 +298,8 @@ def _cols(*pairs: str) -> List[Dict[str, str]]:
 COLS_VM = _cols("name=Tên", "ip=IP", "vcenterKey=vCenter", "cluster=Cluster", "os=Hệ điều hành", "power=Nguồn")
 COLS_HOST = _cols("name=Tên", "vcenter=vCenter", "cluster=Cluster", "platform=Nền tảng", "sockets=Socket", "cores=Core")
 COLS_CI = _cols("name=Tên", "omeName=Tên OME", "vendor=Hãng", "model=Model", "os=Hệ điều hành")
-COLS_EP = _cols("name=Tên", "type=Loại", "platform=Nền tảng", "os=Hệ điều hành", "lastSeen=Thấy lần cuối", "stale=Mất liên lạc", "vm=VM")
-COLS_SW = _cols("name=Tên", "vm=VM", "product=Phần mềm")
+COLS_EP = _cols("name=Tên", "type=Loại", "platform=Nền tảng", "os=Hệ điều hành", "lastSeen=Thấy lần cuối", "stale=Mất liên lạc", "vm=VM", "ip=IP")
+COLS_SW = _cols("name=Tên", "vm=VM", "ip=IP", "product=Phần mềm")
 
 
 def _ci_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -309,14 +310,20 @@ def _ci_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def _vm_rows(vms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     o = lambda v: v["os"].get("osVersion") or v["os"]["category"]       # noqa: E731
     return [{"name": v["vm"], "entity": {"type": "vm", "name": v["vm"], "vc": v["vcenterKey"]} if v.get("vcenterKey") else None,   # manual VM: no card
-             "ip": v.get("ipAddress"), "vcenterKey": v.get("vcenterKey"), "cluster": v.get("cluster"), "os": o(v),
+             "ip": v.get("ipAddress"), "vcenterKey": v.get("vcenterKey"), "cluster": v.get("cluster"), "os": o(v), "osCategory": v["os"]["category"],
              "power": "Bật" if v.get("isPoweredOn") else "Tắt"} for v in vms]
 
 
-def _ep_items(db: Session, type_: str, platform: str, now: dt.datetime) -> Dict[str, Any]:
+def _vm_ref(vm: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Matched-VM fields of an endpoint row (entity, vm, vcenterKey); all None while the agent has no VM."""
+    return {"entity": {"type": "vm", "name": vm["name"], "vc": vm["vcenterKey"]} if vm else None,
+            "vm": vm["name"] if vm else None, "vcenterKey": vm["vcenterKey"] if vm else None}
+
+
+def _ep_items(db: Session, type_: str, platform: str, state: str, now: dt.datetime) -> Dict[str, Any]:
     keys = [c.key for c in get_settings().endpoint()]
-    cutoff, in_src, _alive = _ep_conds(keys, now)
-    q = db.query(EpEndpoint).filter(in_src)
+    cutoff, in_src, alive_cond = _ep_conds(keys, now)
+    q = db.query(EpEndpoint).filter(in_src, alive_cond if state == "alive" else EpEndpoint.last_seen_at < cutoff)    # same split as build()
     q = q.filter(or_(EpEndpoint.type.is_(None), EpEndpoint.type == "") if type_ == "—" else EpEndpoint.type == type_)
     q = q.filter(or_(EpEndpoint.os_platform.is_(None), EpEndpoint.os_platform == "") if platform == "—"
                  else func.lower(EpEndpoint.os_platform) == platform.lower())
@@ -325,14 +332,15 @@ def _ep_items(db: Session, type_: str, platform: str, now: dt.datetime) -> Dict[
     rows = []
     for e in q.order_by(EpEndpoint.hostname).limit(MAX_ROWS):
         vm = (matches.get((e.source_key, e.endpoint_id)) or {}).get("vm")
-        rows.append({"name": e.hostname or e.endpoint_id, "entity": {"type": "vm", "name": vm["name"], "vc": vm["vcenterKey"]} if vm else None,
-                     "type": e.type, "platform": e.os_platform, "os": e.os_name, "lastSeen": to_iso_utc(e.last_seen_at),
-                     "stale": bool(e.last_seen_at and e.last_seen_at < cutoff), "vm": vm["name"] if vm else None})
-    return {"label": f"Agent Sophos · {type_} · {platform}", "total": total, "rows": rows, "columns": COLS_EP}
+        rows.append({"name": e.hostname or e.endpoint_id, **_vm_ref(vm), "type": e.type, "platform": e.os_platform, "os": e.os_name,
+                     "lastSeen": to_iso_utc(e.last_seen_at), "stale": state == "stale"})
+    vm_ip.attach(db, rows, vm_key="vm", vc_key="vcenterKey", only=lambda r: r.get("vm"))
+    return {"label": f"Agent Sophos {'hoạt động' if state == 'alive' else 'mất liên lạc'} · {type_} · {platform}", "total": total,
+            "rows": rows, "columns": COLS_EP}
 
 
 def items(db: Session, group: str, type_: Optional[str] = None, platform: Optional[str] = None,
-          now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+          state: Optional[str] = None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     """Objects behind one number of build(): `group` = phys:* / host:<platform> / storage / vm:* / os:* / winver:* / linuxver:* / ep / sw:<product>.
     Raises ValueError (Vietnamese message) for an unknown group or a missing parameter."""
     now = now or dt.datetime.utcnow()
@@ -349,7 +357,7 @@ def items(db: Session, group: str, type_: Optional[str] = None, platform: Option
     elif kind == "host" and arg:
         hosts = [h for h in _load_inventory(db, "all")[0] if (h.get("platform") or "vmware") == arg]
         out = {"label": f"Host {arg}", "total": len(hosts), "columns": COLS_HOST,
-               "rows": [{"name": h["host"], "entity": {"type": "host", "name": h["host"], "vc": h.get("vcenterKey")}, "vcenter": h.get("vcenterKey"),
+               "rows": [{"name": h["host"], "entity": {"type": "host", "name": h["host"], "vc": h["vcenterKey"]} if h.get("vcenterKey") else None, "vcenter": h.get("vcenterKey"),
                          "cluster": h.get("cluster"), "platform": h.get("platform") or "vmware", "sockets": int(h.get("cpuSockets") or 0),
                          "cores": int(h.get("cores") or 0)} for h in hosts[:MAX_ROWS]]}
     elif (kind == "vm" and arg in _VM_LABEL) or (kind == "os" and arg in os_classify.CATEGORIES) or (kind in ("winver", "linuxver") and arg):
@@ -357,9 +365,9 @@ def items(db: Session, group: str, type_: Optional[str] = None, platform: Option
         label = _VM_LABEL.get(arg) if kind == "vm" else f"Máy ảo {arg}"
         out = {"label": label, "total": len(vms), "rows": _vm_rows(vms[:MAX_ROWS]), "columns": COLS_VM}
     elif kind == "ep" and not arg:
-        if type_ is None or platform is None:
-            raise ValueError("Thiếu tham số type và platform cho nhóm agent endpoint.")
-        out = _ep_items(db, type_, platform, now)
+        if type_ is None or platform is None or state not in ("alive", "stale"):
+            raise ValueError("Thiếu tham số type, platform hoặc state (alive / stale) cho nhóm agent endpoint.")
+        out = _ep_items(db, type_, platform, state, now)
     elif kind == "sw" and arg in SW_PRODUCTS:
         keys = [c.key for c in get_settings().endpoint()]
         _cut, in_src, alive_cond = _ep_conds(keys, now)
@@ -369,9 +377,9 @@ def items(db: Session, group: str, type_: Optional[str] = None, platform: Option
         rows = []
         for src, eid, host in found[:MAX_ROWS]:
             vm = (matches.get((src, eid)) or {}).get("vm")
-            rows.append({"name": host or eid, "entity": {"type": "vm", "name": vm["name"], "vc": vm["vcenterKey"]} if vm else None,
-                         "vm": vm["name"] if vm else None, "product": arg})
+            rows.append({"name": host or eid, **_vm_ref(vm), "product": arg})
+        vm_ip.attach(db, rows, vm_key="vm", vc_key="vcenterKey", only=lambda r: r.get("vm"))
         out = {"label": f"Máy có cài {arg}", "total": len({eid for _s, eid, _h in found}), "rows": rows, "columns": COLS_SW}
     else:
         raise ValueError(f"Nhóm không hợp lệ: {group}")
-    return {"group": group, **out}
+    return {"group": group, "limit": MAX_ROWS, **out}

@@ -39,7 +39,8 @@
 |----|-------|-----------|--------|------------|
 | C-01 | osText + rule_counts (D4) + pending theo nguồn, Inbox, Tổng hợp tài sản (D5) | — | TB | done |
 | C-03 | Backend `summary/items` (D1) | — | Cao (endpoint mới) | done |
-| C-04 | Frontend số bấm được + hộp thoại + dc-assets cat (D1–D3) | C-03 | TB | todo |
+| C-04 | Frontend số bấm được + hộp thoại + dc-assets cat (D1–D3) | C-03 | TB | done |
+| C-05 | Gate 2 fixes: ep theo state, IP ep / sw, nhãn, limit, phản hồi trễ | C-04 | TB | done |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 

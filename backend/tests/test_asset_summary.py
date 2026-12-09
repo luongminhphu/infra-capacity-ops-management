@@ -347,7 +347,8 @@ def test_items_total_equals_build_number_for_every_group(env):
     cat = next(c for c, b in v["byCategory"].items() if b["count"])
     win = next(iter(v["windowsVersions"]))
     expect = [("phys:all", ps["total"]), ("phys:virt", ps["virtualization"]), ("phys:bare", ps["bareMetal"]),
-              ("phys:bare_win", ps["bareMetalWindows"]), ("host:vmware", 2), ("host:proxmox", 1), ("storage", None),
+              ("phys:bare_win", ps["bareMetalWindows"]), ("host:vmware", res["hardware"]["hosts"]["vmware"]["count"]),
+              ("host:proxmox", res["hardware"]["hosts"]["proxmox"]["count"]), ("storage", None),
               ("vm:all", v["total"]), ("vm:on", v["poweredOn"]), ("vm:off", v["poweredOff"]), (f"os:{cat}", v["byCategory"][cat]["count"]),
               (f"winver:{win}", v["windowsVersions"][win]), ("sw:sql_server", 4), ("sw:office", 1)]
     for g, n in expect:
@@ -360,10 +361,27 @@ def test_items_total_equals_build_number_for_every_group(env):
     env.commit()
     assert summary.items(env, "storage", now=NOW)["total"] == summary.build(env, True, TODAY, NOW)["hardware"]["storageArrays"] == 1
     for t, p, a, s in ((x["type"], x["platform"], x["alive"], x["stale"]) for x in e["byTypePlatform"]):
-        assert summary.items(env, "ep", t, p, NOW)["total"] == a + s
+        assert summary.items(env, "ep", t, p, "alive", now=NOW)["total"] == a
+        assert summary.items(env, "ep", t, p, "stale", now=NOW)["total"] == s
     assert any(x["stale"] for x in e["byTypePlatform"])
-    rows = summary.items(env, "ep", "server", "windows", NOW)["rows"]
-    assert sum(r["stale"] for r in rows) == 1 and {r["name"] for r in rows} >= {"EP-SQL01", "EP-OLDSRV"}
+    alive = summary.items(env, "ep", "server", "windows", "alive", NOW)["rows"]
+    stale = summary.items(env, "ep", "server", "windows", "stale", NOW)["rows"]
+    assert not any(r["stale"] for r in alive) and all(r["stale"] for r in stale)
+    assert "EP-SQL01" in {r["name"] for r in alive} and [r["name"] for r in stale] == ["EP-OLDSRV"]
+
+
+def test_items_matched_agent_rows_carry_vm_ip(env):
+    VMS[0]["ipAddress"] = "10.0.0.1"                                         # sql01 (module data, restored below)
+    try:
+        vm_ip.invalidate()
+        for r in (summary.items(env, "ep", "server", "windows", "alive", NOW)["rows"], summary.items(env, "sw:sql_server", now=NOW)["rows"]):
+            row = next(x for x in r if x["vm"] == "sql01")
+            assert row["ip"] == "10.0.0.1" and row["vcenterKey"] == "vc1" and row["entity"]["name"] == "sql01"
+            unmatched = next(x for x in r if not x["vm"])
+            assert not unmatched.get("ip") and unmatched["vcenterKey"] is None and unmatched["entity"] is None
+    finally:
+        VMS[0]["ipAddress"] = None
+        vm_ip.invalidate()
 
 
 def test_items_vm_rows_carry_ip_and_entity(env):
@@ -373,6 +391,7 @@ def test_items_vm_rows_carry_ip_and_entity(env):
 
 
 def test_items_bad_group_is_422(admin):
-    for q in ("group=nope", "group=sw:_reported", "group=ep", "group=os:zzz", "group=winver:"):
+    for q in ("group=nope", "group=sw:_reported", "group=ep", "group=ep&type=server&platform=windows", "group=ep&type=server&platform=windows&state=x",
+              "group=os:zzz", "group=winver:"):
         assert admin.get(f"/api/licensing/summary/items?{q}").status_code == 422, q
     assert admin.get("/api/licensing/summary/items?group=phys:all").status_code == 200

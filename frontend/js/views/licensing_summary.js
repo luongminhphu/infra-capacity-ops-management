@@ -12,7 +12,7 @@ const asRange = (a, b) => (b === null || b === undefined || b === a) ? asN(a) : 
 const asList = (rows) => rows.length ? `<table class="data-table"><tbody>${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td class="num">${v}</td></tr>`).join('')}</tbody></table>` : uiEmpty('Chưa có dữ liệu.');
 /* A count that opens the list of what it counts (licensing/summary.items); 0 stays plain text. */
 const asNum = (n, group, title, extra = {}) => !n ? fmtInt(n || 0)
-  : `<button type="button" class="link-btn" data-as-items="${esc(group)}"${extra.type !== undefined ? ` data-as-type="${esc(extra.type)}"` : ''}${extra.platform !== undefined ? ` data-as-platform="${esc(extra.platform)}"` : ''} data-as-title="${esc(title)}" aria-label="${esc(`Xem danh sách ${title}`)}">${fmtInt(n)}</button>`;
+  : `<button type="button" class="link-btn" data-as-items="${esc(group)}"${extra.type !== undefined ? ` data-as-type="${esc(extra.type)}"` : ''}${extra.platform !== undefined ? ` data-as-platform="${esc(extra.platform)}"` : ''}${extra.state !== undefined ? ` data-as-state="${esc(extra.state)}"` : ''} data-as-title="${esc(title)}" aria-label="${esc(`Xem danh sách ${title}`)}">${fmtInt(n)}</button>`;
 const asPanel = (title, sub, body) => `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div>${sub ? `<p class="panel-sub">${esc(sub)}</p>` : ''}</div></div>${body}</section>`;
 
 function asLicenseTable(lics, showEnt) {
@@ -48,16 +48,21 @@ function asSoftwareHtml(sw) {
 function asCell(c, v, row) {
   if (c.key === 'name') {
     const e = row.entity;
-    if (e && e.type === 'ci') return `<a class="entity-link" href="${esc(uiEntityHref('ci', row.name, null, e.id))}"><strong>${esc(row.name)}</strong></a>`;
-    return e ? uiEntityLink(e.type, e.name, e.vc) : esc(row.name);
+    if (!e) return esc(row.name);
+    const href = e.type === 'ci' ? uiEntityHref('ci', row.name, null, e.id) : uiEntityHref(e.type, e.name, e.vc);
+    return `<a class="entity-link" href="${esc(href)}"><strong>${esc(row.name)}</strong></a>`;       // label stays the row's own name
   }
+  if (c.key === 'os' && row.osCategory && v === row.osCategory) return esc(LIC_CATEGORY_LABEL[v] || v);   // no version known: the category label
+  if (c.key === 'product') return esc(AS_SW[v] || v);
   if (c.key === 'stale') return v ? uiTag('Mất liên lạc') : '';
   if (c.key === 'lastSeen') return v ? esc(uiDateTime(v, 'short')) : '—';
   if (typeof v === 'number') return uiNumber(v);
   return uiBlank(v) ? '—' : esc(v);
 }
 
-async function asItemsDialog(group, title, type, platform) {
+let asOpenSeq = 0;
+async function asItemsDialog(group, title, type, platform, state) {
+  const seq = ++asOpenSeq;
   const dlg = uiDialog('asItemsDlg', { title });
   dlg.body.innerHTML = uiLoading();
   dlg.open();
@@ -66,15 +71,17 @@ async function asItemsDialog(group, title, type, platform) {
     const query = { group };
     if (type !== undefined) query.type = type;
     if (platform !== undefined) query.platform = platform;
+    if (state !== undefined) query.state = state;
     r = await api.licensing.assetSummaryItems({ query });
-  } catch (err) { dlg.body.innerHTML = uiError(err.message); return; }
+  } catch (err) { if (seq === asOpenSeq) dlg.body.innerHTML = uiError(err.message); return; }
+  if (seq !== asOpenSeq) return;                // a newer dialog was opened while this one loaded
   const cols = r.columns;
   const draw = (needle) => {
     const n = needle.trim().toLowerCase();
     const rows = n ? r.rows.filter(x => cols.some(c => String(x[c.key] ?? '').toLowerCase().includes(n))) : r.rows;
     dlg.body.querySelector('[data-as-body]').innerHTML = rows.map(x => `<tr>${cols.map(c => `<td${typeof x[c.key] === 'number' ? ' class="num"' : ''}>${asCell(c, x[c.key], x)}</td>`).join('')}</tr>`).join('')
       || uiEmptyRow(cols.length, 'Không có dòng nào khớp.');
-    dlg.body.querySelector('[data-as-count]').textContent = `${fmtInt(rows.length)} / ${fmtInt(r.total)}${r.rows.length < r.total ? ' — chỉ hiện 5.000 dòng đầu' : ''}`;
+    dlg.body.querySelector('[data-as-count]').textContent = `${fmtInt(rows.length)} / ${fmtInt(r.total)}${r.rows.length < r.total ? ` — chỉ hiện ${fmtInt(r.limit)} dòng đầu` : ''}`;
   };
   dlg.body.innerHTML = `${r.rows.length > 20 ? '<input type="search" class="input" data-as-q placeholder="Lọc theo tên, IP…" aria-label="Lọc danh sách">' : ''}
     <div class="table-scroll" role="region" tabindex="0" aria-label="${esc(title)}"><table class="data-table"><caption class="sr-only">${esc(title)}</caption>
@@ -120,7 +127,8 @@ function asDraw(mount) {
         ...Object.entries(vt.windowsVersions).map(([n, c]) => [`Windows · ${esc(n)}`, asNum(c, `winver:${n}`, `VM Windows ${n}`)]),
         ...vt.linuxVersions.map(x => [`Linux · ${esc(x.name)}`, asNum(x.count, `linuxver:${x.name}`, `VM Linux ${x.name}`)])]))}
       ${asPanel('Endpoint (Sophos)', ep.configured ? `${fmtInt(ep.alive)} agent còn hoạt động, ${fmtInt(ep.stale)} mất liên lạc quá 7 ngày.` : '',
-        ep.configured ? asList(ep.byTypePlatform.map(x => [`${esc(x.type)} · ${esc(x.platform)}`, `${asNum(x.alive, 'ep', `agent ${x.type} · ${x.platform}`, { type: x.type, platform: x.platform })} hoạt động${x.stale ? ` · ${fmtInt(x.stale)} mất liên lạc` : ''}`])) : uiEmpty('Chưa có nguồn Sophos Central.'))}
+        ep.configured ? asList(ep.byTypePlatform.map(x => [`${esc(x.type)} · ${esc(x.platform)}`,
+          `${asNum(x.alive, 'ep', `agent ${x.type} · ${x.platform} hoạt động`, { type: x.type, platform: x.platform, state: 'alive' })} hoạt động${x.stale ? ` · ${asNum(x.stale, 'ep', `agent ${x.type} · ${x.platform} mất liên lạc`, { type: x.type, platform: x.platform, state: 'stale' })} mất liên lạc` : ''}`])) : uiEmpty('Chưa có nguồn Sophos Central.'))}
       ${asPanel('Phần mềm có license', 'Đọc từ Sophos XDR (chương trình đã cài).', asSoftwareHtml(d.software))}
     </div>
     ${ep.configured ? asPanel(`VM máy chủ chưa có agent (${fmtInt(ep.missing.length)})`, 'VM Windows / Linux đang bật, không khớp agent Sophos nào.', asMissingHtml(ep)) : ''}`;
@@ -128,7 +136,7 @@ function asDraw(mount) {
     b.onclick = () => ({ pdf: api.licensing.assetSummaryPdf, xlsx: api.licensing.assetSummaryXlsx })[b.dataset.asDl].download({}, `ICO_Tong_hop_tai_san.${b.dataset.asDl}`);
   });
   mount.querySelectorAll('[data-as-items]').forEach(b => {
-    b.onclick = () => asItemsDialog(b.dataset.asItems, b.dataset.asTitle, b.dataset.asType, b.dataset.asPlatform);
+    b.onclick = () => asItemsDialog(b.dataset.asItems, b.dataset.asTitle, b.dataset.asType, b.dataset.asPlatform, b.dataset.asState);
   });
   const more = mount.querySelector('[data-as-more]');
   if (more) more.onclick = () => { asState.allMissing = true; asDraw(mount); };
