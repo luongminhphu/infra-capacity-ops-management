@@ -23,7 +23,8 @@ router = APIRouter(prefix="/api/admin/sources", tags=["sources"])
 status_router = APIRouter(prefix="/api/sources", tags=["sources"])
 FAMILY_OF_KIND = {"vcenter": "virtualization", "proxmox": "virtualization", "nutanix": "virtualization", "netbackup": "backup",
                   "pure": "storage", "netapp": "storage", "ome": "hardware", "gestioip": "ipam", "sdp": "itsm",
-                  "sophos": "endpoint", "zabbix": "monitoring"}
+                  "sophos": "endpoint", "zabbix": "monitoring",
+                  "elastic": "std_agents", "pmp": "std_agents"}
 
 
 @status_router.get("/status", summary="Trạng thái kết nối của mọi nguồn theo lần đồng bộ gần nhất")
@@ -50,6 +51,8 @@ def _sync_task(fam: str, cfg, settings):
         return lambda: scheduler._sync_itsm_task(cfg, force=True)
     if fam == "endpoint":
         return lambda: scheduler._sync_endpoint_task(cfg, force=True)
+    if fam == "std_agents":
+        return lambda: scheduler._sync_std_agent_task(cfg)
     if fam == "monitoring":
         return lambda: scheduler._sync_monitoring_task(cfg)
     return lambda: scheduler._sync_ome_task(cfg)
@@ -232,6 +235,9 @@ def create_source(request: Request, data: Dict[str, Any] = Body(...), user: User
         env_clash = row.kind != "vcenter" and any(c.key == row.key for c in get_settings().env_vcenters())
         if clash or env_clash:
             raise HTTPException(409, f"Mã {row.key} đã dùng cho một nền tảng ảo hoá khác — chọn mã khác.")
+    agent_kinds = (*sources.STD_AGENT_KINDS, "sdp")             # one std_agent_host / state row per key across these kinds
+    if row.kind in agent_kinds and db.query(DataSource).filter(DataSource.kind.in_(agent_kinds), DataSource.key == row.key).first():
+        raise HTTPException(409, f"Mã {row.key} đã dùng cho một nguồn agent khác — chọn mã khác.")
     row.updated_by, row.updated_at = user.username, dt.datetime.utcnow()
     db.add(row)
     db.flush()

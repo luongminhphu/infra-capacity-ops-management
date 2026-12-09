@@ -684,31 +684,21 @@ GROUP_LABELS = {"serial": "Theo serial", "ip": "Theo IP", "chain": "Theo chuỗi
 
 
 # ---------------------------------------------------------------- P: endpoint protection (Sophos, E7)
-APPLIANCE_WORDS = ("vcsa", "vcenter", "nsx", "vrops", "vrli", "aria", "ome", "netbackup", "nbu-appliance", "esxi")
-SERVER_OS = ("windows", "linux", "rhel", "red hat", "centos", "ubuntu", "debian", "suse", "oracle", "rocky", "alma", "sles")
-
-
-def _protected_vm(vm) -> bool:
-    """A server VM that should carry an agent: Windows / Linux, not a vendor appliance (Photon OS or a known name)."""
-    name = (vm.get("vm") or "").lower()
-    os_ = " ".join(str(vm.get(k) or "") for k in ("guestFullName", "toolsGuestFullName", "guestId")).lower()
-    if "photon" in os_ or any(w in name for w in APPLIANCE_WORDS):
-        return False
-    return any(w in os_ for w in SERVER_OS)
-
-
 @rule("P01", "VM chưa có bảo vệ endpoint", "bad", ("endpoint", "virtualization"), {"days": 7}, group="endpoint")
 def p01(c, p):
+    """Server VMs without a Sophos agent = the `missing` Sophos cells of the compliance matrix (std_agents.compliance, D14)."""
     if not c.configured.get("endpoint"):
         return []
-    limit = c.now - _days(p, 7)
-    covered = set(c.endpoint_ci.values())
+    if c.sophos_missing is None:
+        return None                                              # engine.prepare did not load it: do not resolve findings
+    by_ci = {c.uuid_ci.get(str(v.get("instanceUuid") or "").lower()): v for v in c.vms}
     out = []
-    for v in c.vms:
-        ci = c.uuid_ci.get(str(v.get("instanceUuid") or "").lower())
-        first = (c.cis.get(ci) or {}).get("firstSeen")
-        if not ci or ci in covered or not v.get("isPoweredOn") or not _protected_vm(v) or (first and first > limit):
-            continue
+    for ci in sorted(c.sophos_missing):
+        v = by_ci.get(ci)
+        if v is None:                                            # VM not in the vCenter list (e.g. Proxmox / Nutanix): name, OS, IP from the CI + NICs
+            reg = c.cis.get(ci) or {}
+            nics = sorted((n for n in c.nets if n.owner_kind == "vm" and n.ip and n.owner_ref == reg.get("key")), key=lambda n: n.role != "guest")
+            v = {"vm": reg.get("name"), "guestFullName": (reg.get("attrs") or {}).get("os"), "ipAddress": nics[0].ip if nics else None}
         crit = (c.systems.get(ci) or {}).get("criticality")
         level = "crit" if crit is not None and crit <= 2 else "bad"
         out.append(Finding("P01", "ci", str(ci), level, f"VM {v['vm']} ({v.get('ipAddress') or 'không có IP'}) đang chạy nhưng không có agent Sophos",

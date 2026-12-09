@@ -1,0 +1,9 @@
+{"response_status": [{"status_code": 2000, "status": "success"}],
+ "list_info": {"has_more_rows": false, "start_index": 1, "row_count": 4},
+ "workstations": [
+  {"id": "101", "name": "srv-app-01.corp.local", "ip_address": "10.1.2.3, 10.1.2.4/24", "mac_address": "00:50:56:AA:BB:CC",
+   "operating_system": {"os": {"name": "Windows Server 2019"}}, "last_scan_time": {"value": "1696123456789", "display_value": "x"}},
+  {"id": "102", "name": "srv-db-02", "network_adapters": [{"ip_address": "10.1.2.9", "mac_address": "00-50-56-11-22-33"}],
+   "os": "Ubuntu 22.04", "last_successful_scan": "1696123456789"},
+  {"id": "103", "name": "no-scan", "ip_address": "127.0.0.1"},
+  {"name": "no-id"}, {"id": "105"}]}

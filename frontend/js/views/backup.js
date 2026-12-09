@@ -384,7 +384,7 @@ function bkJobsList() {
 function bkProbeBox() {
   const st = bkState(), q = String(st.jobFilter.q || '').trim();
   if (!uiIsAdmin() || !/^\d{1,12}$/.test(q) || (st.jobs.rows || []).length) return '';
-  return `<div class="bk-probe" id="bkProbe"><button class="btn btn-secondary btn-sm" type="button" data-bk-action="probe-job" data-job="${esc(q)}"><i data-lucide="search-check"></i>Tra job ${esc(q)} trên NetBackup</button>
+  return `<div class="bk-probe" id="bkProbe"><button class="btn btn-secondary btn-sm" type="button" data-bk-action="probe-job" data-job="${esc(q)}"><i data-lucide="search"></i>Tra job ${esc(q)} trên NetBackup</button>
     <div id="bkProbeOut" role="status" aria-live="polite"></div></div>`;
 }
 

@@ -17,7 +17,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     ws = wb.active
     ws.title = "Agent"
     row = _sheet_title(ws, "Bảo vệ endpoint — agent Sophos",
-                       f"{k['endpoints']} agent · {k['vmsMissing']} VM thiếu agent · {k['unhealthy']} không khoẻ", 10)
+                       f"{k['endpoints']} agent · {'—' if k['vmsMissing'] is None else k['vmsMissing']} VM thiếu agent · {k['unhealthy']} không khoẻ · Phạm vi: {d.get('ownerScope') or 'toàn bộ'}", 10)
     _write_rows(ws, row, ["Endpoint", "VM", "IP", "HĐH", "Sức khoẻ", "Tamper protection", "Phiên bản agent", "Liên lạc cuối", "Nguồn", "Ghép VM"],
                 [[e["hostname"], (e["vm"] or {}).get("name"), (e["vm"] or {}).get("ip"), e["os"], HEALTH.get(e["health"], e["health"]),
                   "Tắt" if e["tamper"] is False else "Bật" if e["tamper"] else "", e["agentVersion"], e["lastSeenAt"], e["sourceKey"], match_text(e["match"])]
@@ -35,7 +35,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     wm = wb.create_sheet("VM chưa có agent")
     r2 = _sheet_title(wm, "VM máy chủ chưa có agent Sophos", "Quy tắc P01 — mức VƯỢT NGƯỠNG khi VM thuộc hệ thống mức 1–2", 4)
     _write_rows(wm, r2, ["Mã đối soát", "Mức", "VM", "IP"],
-                [[m["code"], LEVEL_TEXT.get(m["level"], ""), (m["vm"] or {}).get("name"), (m["vm"] or {}).get("ip")] for m in d["missing"]])
+                [[m["code"] or "—", LEVEL_TEXT.get(m["level"], ""), (m["vm"] or {}).get("name"), (m["vm"] or {}).get("ip")] for m in d["missing"]])
     _widths(wm, {"A": 12, "B": 14, "C": 30, "D": 16})
     wa = wb.create_sheet("Cảnh báo 30 ngày")
     r3 = _sheet_title(wa, "Cảnh báo Sophos 30 ngày", "Mức cao chưa chặn = VƯỢT NGƯỠNG; đã chặn = THEO DÕI (trừ khi lặp ≥ 2 lần / 7 ngày)", 8)

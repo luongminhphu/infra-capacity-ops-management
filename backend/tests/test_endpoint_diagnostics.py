@@ -7,6 +7,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app import source_status
 from app.cmdb.models import Ci
+from app.correlation import engine
 from app.correlation.models import NetIface
 from app.database import Base
 from app.endpoint import service
@@ -49,7 +50,7 @@ def test_diagnostics(db, monkeypatch):
     db.add_all([Ci(type="vm", source_kind="vcenter", source_key=f"vm{i}", name=f"vm{i}", status=s, first_seen=NOW, last_seen=NOW)
                 for i, s in enumerate(["active", "active", "active", "retired"])])
     db.commit()
-    d = service.diagnostics(db, 2, 5, NOW)
+    d = service.diagnostics(db, 2, 5, source_status.status_all(db, NOW), engine.config(db)["P01"])
     assert d["cmdb"]["status"] == "error" and len(d["cmdb"]["error"]) == 300
     assert d["xcheck"]["status"] == "skipped"
     assert d["p01"]["paused"] and d["p01"]["reason"] == "Ảo hoá “vc2”: dữ liệu cũ" and d["p01"]["openFindings"] == 5
@@ -59,5 +60,5 @@ def test_diagnostics(db, monkeypatch):
 
 def test_not_paused_when_sources_ok_and_no_runs(db, monkeypatch):
     monkeypatch.setattr(source_status, "status_all", lambda _db, _now=None: [src("virtualization", "Ảo hoá", "vc1", "ok")])
-    d = service.diagnostics(db, 0, 0, NOW)
+    d = service.diagnostics(db, 0, 0, source_status.status_all(db, NOW), engine.config(db)["P01"])
     assert d["cmdb"]["status"] == "never" and not d["p01"]["paused"] and d["p01"]["reason"] is None

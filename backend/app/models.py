@@ -989,6 +989,8 @@ from .correlation import models as _correlation_models  # noqa: E402,F401
 from .endpoint import models as _endpoint_models  # noqa: E402,F401
 # Zabbix hosts (read-only monitoring source).
 from .monitoring import models as _monitoring_models  # noqa: E402,F401
+# Standard agents (Elastic Fleet / Patch Manager Plus, read-only sources).
+from .std_agents import models as _std_agents_models  # noqa: E402,F401
 # Event store + incidents (G5).
 from .events import models as _events_models  # noqa: E402,F401
 # ServiceDesk Plus requests (G7a).

@@ -172,6 +172,12 @@ class SdpClient:
         more = bool((res.get("list_info") or {}).get("has_more_rows"))
         return [r for r in rows if isinstance(r, dict)], more
 
+    def list_workstations(self, start_index: int) -> Tuple[List[Dict[str, Any]], bool]:
+        info = {"row_count": PAGE, "start_index": start_index, "sort_field": "name", "sort_order": "asc", "get_total_count": False}
+        res = self._get("/api/v3/workstations", {"input_data": json.dumps({"list_info": info})})
+        more = bool((res.get("list_info") or {}).get("has_more_rows"))
+        return [w for w in res.get("workstations") or [] if isinstance(w, dict)], more
+
     def get(self, req_id: str) -> Dict[str, Any]:
         if not re.fullmatch(r"\d{1,20}", str(req_id)):
             raise ItsmError(f"Mã yêu cầu không hợp lệ: {str(req_id)[:20]}")

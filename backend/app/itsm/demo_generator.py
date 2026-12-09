@@ -122,5 +122,10 @@ class DemoSdp:
         page = rows[start_index - 1:start_index - 1 + 100]
         return [{k: r[k] for k in ("id", "subject", "template", "last_updated_time")} for r in page], start_index - 1 + 100 < len(rows)
 
+    def list_workstations(self, start_index: int) -> Tuple[List[Dict[str, Any]], bool]:
+        from ..std_agents.demo_generator import demo_workstations
+        rows = demo_workstations()
+        return rows[start_index - 1:start_index - 1 + 100], start_index - 1 + 100 < len(rows)
+
     def get(self, req_id: str) -> Dict[str, Any]:
         return next(r for r in self.all if r["id"] == str(req_id))

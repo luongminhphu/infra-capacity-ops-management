@@ -24,6 +24,7 @@ from .endpoint.models import EpAlert, EpEndpoint, EpSoftware, EpSourceState, EpV
 from .ipam.models import IpamHost, IpamNetwork, IpamSourceState, IpamVlan
 from .itsm.models import ItsmRequest, ItsmSourceState
 from .monitoring.models import ZbxHost, ZbxSourceState
+from .std_agents.models import StdAgentHost, StdAgentSourceState
 from .hardware.models import (
     HwAlert, HwComponentHealth, HwDeviceInventory, HwDeviceState, HwDiskState, HwFirmwareState, HwPartState, HwSourceState,
     HwWarranty,
@@ -31,10 +32,11 @@ from .hardware.models import (
 
 FAMILIES = {"vcenter": "Nền tảng ảo hoá", "netbackup": "Máy chủ backup", "storage": "Storage", "hardware": "Phần cứng (Dell OME)",
             "ipam": "IPAM (GestióIP)", "itsm": "ServiceDesk Plus",
-            "endpoint": "Endpoint (Sophos)", "monitoring": "Giám sát (Zabbix)"}
+            "endpoint": "Endpoint (Sophos)", "monitoring": "Giám sát (Zabbix)", "std_agents": "Agent tiêu chuẩn"}
 KIND_FAMILY = {"vcenter": "vcenter", "proxmox": "vcenter", "nutanix": "vcenter", "netbackup": "netbackup",
                "pure": "storage", "netapp": "storage", "ome": "hardware",
-               "gestioip": "ipam", "sdp": "itsm", "sophos": "endpoint", "zabbix": "monitoring"}
+               "gestioip": "ipam", "sdp": "itsm", "sophos": "endpoint", "zabbix": "monitoring",
+               "elastic": "std_agents", "pmp": "std_agents"}
 NOT_A_SOURCE = {None, "", "import"}
 CHUNK = 5000
 
@@ -58,10 +60,14 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
         ("Volume / LUN", StorageVolumeState, "source_key"), ("Alert", StorageAlertState, "source_key"),
         ("Mảng", StorageArrayState, "source_key"),
     ],
-    "itsm": [("Yêu cầu SDP", ItsmRequest, "source_key"), ("Trạng thái nguồn", ItsmSourceState, "source_key")],
+    "itsm": [("Yêu cầu SDP", ItsmRequest, "source_key"), ("Trạng thái nguồn", ItsmSourceState, "source_key"),
+             ("Máy trạm SDP", StdAgentHost, "source_key", StdAgentHost.kind == "sdp"),
+             ("Trạng thái kho máy SDP", StdAgentSourceState, "source_key", StdAgentSourceState.kind == "sdp")],
     "endpoint": [("Endpoint (Sophos)", EpEndpoint, "source_key"), ("Alert Sophos", EpAlert, "source_key"), ("Phần mềm (Sophos XDR)", EpSoftware, "source_key"),
                  ("Ghép endpoint ↔ VM", EpVmMatch, "source_key"), ("Ghép tay endpoint ↔ VM", EpVmPin, "source_key"), ("Trạng thái nguồn", EpSourceState, "source_key"),
                  ("Card mạng / IP (đối soát)", NetIface, "source_key", NetIface.source_kind == "sophos")],
+    "std_agents": [("Agent (Fleet / PMP)", StdAgentHost, "source_key", StdAgentHost.kind != "sdp"),
+                   ("Trạng thái nguồn", StdAgentSourceState, "source_key", StdAgentSourceState.kind != "sdp")],
     "monitoring": [("Host Zabbix", ZbxHost, "source_key"), ("Trạng thái nguồn", ZbxSourceState, "source_key")],
     "ipam": [
         ("IP (IPAM)", IpamHost, "source_key"), ("Network (IPAM)", IpamNetwork, "source_key"), ("VLAN (IPAM)", IpamVlan, "source_key"),
@@ -108,6 +114,8 @@ def _last_seen(db: Session, family: str, key: str) -> Optional[dt.datetime]:
         return db.query(func.max(BackupSyncRun.started_at)).filter(BackupSyncRun.nbu_key == key).scalar()
     if family == "itsm":
         return db.query(func.max(ItsmSourceState.captured_at)).filter(ItsmSourceState.source_key == key).scalar()
+    if family == "std_agents":
+        return db.query(func.max(StdAgentSourceState.last_ok_at)).filter(StdAgentSourceState.source_key == key).scalar()
     if family == "monitoring":
         return db.query(func.max(ZbxSourceState.last_ok_at)).filter(ZbxSourceState.source_key == key).scalar()
     if family == "endpoint":

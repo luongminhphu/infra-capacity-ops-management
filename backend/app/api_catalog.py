@@ -71,6 +71,7 @@ GROUPS: Dict[str, tuple] = {
     "hardware": ("Máy chủ Dell (OME)", "hardware"),
     "correlation": ("Đối soát dữ liệu", "correlation"),
     "endpoint": ("Bảo vệ endpoint", "endpoint"),
+    "agent_compliance": ("Tuân thủ agent", "agentCompliance"),
     "sla": ("SLA & bảo trì", "sla"),
     "outage": ("Mô phỏng sự cố", "outage"),
     "owners": ("Hệ thống & Owner", "owners"),

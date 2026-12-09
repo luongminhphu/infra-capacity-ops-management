@@ -270,9 +270,10 @@ def _source_names(db: Session) -> set:
     from .ipam.models import IpamHost
     from .models import DatastoreState, StorageArrayState, StorageVolumeState
     from .monitoring.models import ZbxHost
+    from .std_agents.models import StdAgentHost
     out: set = set()
     for col in (DatastoreState.name, StorageArrayState.name, StorageVolumeState.name, HwDeviceState.name, IpamHost.hostname,
-                EpEndpoint.hostname, ZbxHost.host, ZbxHost.name):
+                EpEndpoint.hostname, ZbxHost.host, ZbxHost.name, StdAgentHost.hostname):
         try:
             out |= {n for (n,) in db.query(col).distinct() if n}
         except Exception:  # noqa: BLE001 — table missing on an old install: mask what we know

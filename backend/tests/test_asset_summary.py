@@ -15,6 +15,7 @@ from app.endpoint import EndpointConfig
 from app.endpoint.models import EpEndpoint, EpSoftware, EpVmMatch
 from app.licensing import assess as A
 from app.licensing import summary
+from app.std_agents import compliance
 from app.licensing.inventory import _entitlements, _load_inventory, _rules
 from app.models import LicenseEntitlement
 
@@ -70,12 +71,18 @@ def env(tmp_path, monkeypatch):
     db.add(EpSoftware(source_key="sophos1", endpoint_id="ep-sql01", product="sql_server", name="Microsoft SQL Server 2017 (64-bit)", captured_at=NOW))
     for eid in ("ep-sql01", "ep-sql02", "ep-sql03", "ep-phys1", "ep-pc2", "ep-oldsrv"):
         db.add(EpSoftware(source_key="sophos1", endpoint_id=eid, product="_reported", captured_at=NOW))
-    for vm, eid in (("sql01", "ep-sql01"), ("sql02", "ep-sql02"), ("sql03", "ep-sql03"), ("web01", "ep-web01"), ("cli01", "ep-pc1")):
-        ci = Ci(type="vm", name=vm, source_kind="vcenter", source_key=f"vc1:{vm}", attrs=json.dumps({"vcenterKey": "vc1", "sophos": {"endpointId": eid}}))
+    monkeypatch.setattr(compliance, "agent_sources", lambda _db, _now, _st=None: {a["code"]: {"configured": a["code"] == "sophos", "ok": True}
+                                                                           for a in compliance.AGENTS})      # the Sophos column of the matrix (D14)
+    seen = {"source": "s", "status": "online", "lastCheckin": NOW.isoformat()}
+    for vm, eid in (("sql01", "ep-sql01"), ("sql02", "ep-sql02"), ("sql03", "ep-sql03"), ("web01", "ep-web01"), ("cli01", "ep-pc1"), ("app01", None)):
+        extra = {"agentScope": "Máy trạm"} if vm == "cli01" else {}
+        ci = Ci(type="vm", name=vm, source_kind="vcenter", source_key=f"vc1:{vm}", first_seen=NOW - dt.timedelta(days=60), last_seen=NOW,
+                attrs=json.dumps({"vcenterKey": "vc1", "powerOn": True, **extra, **({"agents": {"sophos": seen}} if eid else {})}))
         db.add(ci)
         db.flush()
-        db.add(EpVmMatch(source_key="sophos1", endpoint_id=eid, ci_id=ci.id, state="matched", matched_by="hostname", score=40,
-                         candidates="[]", computed_at=NOW))      # the CI build's result: the agent ↔ VM map the summary reads
+        if eid:
+            db.add(EpVmMatch(source_key="sophos1", endpoint_id=eid, ci_id=ci.id, state="matched", matched_by="hostname", score=40,
+                             candidates="[]", computed_at=NOW))      # the CI build's result: the agent ↔ VM map the summary reads
     host_ci = [Ci(type="hypervisor_host", name=n, source_kind="vcenter", source_key=f"vc1:{n}") for n in ("esx1", "esx2")]
     phys = [Ci(type="physical_server", name=n, source_kind="hardware", source_key=n, attrs=json.dumps(a)) for n, a in (
         ("SN1", {"vendor": "Dell"}), ("SN2", {"vendor": "Dell"}), ("SN3", {"vendor": "HPE", "os": "Windows Server 2019"}))]

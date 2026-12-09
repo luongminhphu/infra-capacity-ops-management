@@ -79,6 +79,15 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 
 **Nhật ký thay đổi**: ai làm gì trên vCenter, khi nào (tạo / xoá VM, đổi cấu hình, HA restart…). Dùng để tìm nguyên nhân khi có sự cố.
 
+## Tuân thủ
+
+Ma trận VM × agent tiêu chuẩn (HSOC / Elastic, Sophos, Patch Mgmt, SDP), mẫu số là VM đang bật trên vCenter / Proxmox / Nutanix.
+
+- Ô **Đạt** khi agent khớp VM và còn liên lạc; **Thiếu** / **Mất liên lạc** là việc cần làm. Nguồn lỗi hoặc chưa ghép xong thì cột hiện **Chưa xác định**, không tính %.
+- VM không cài được agent (appliance): chọn VM → *Đánh dấu appliance*, hoặc admin thêm quy tắc theo tên / HĐH. Miễn trừ một agent cần lý do.
+- Tab **Agent không khớp VM**: agent báo về nhưng không tìm thấy VM tương ứng (tên lệch, VM đã xoá, máy vật lý).
+- Xuất Excel ngay trên trang; PDF kỹ thuật / điều hành ở Báo cáo.
+
 ## Cấu hình & bản vá
 
 - **Lệch cấu hình**: host / VM khác baseline (SSH, NTP, syslog, lockdown, VMware Tools…). Mục được miễn trừ có lý do và hạn.

@@ -125,7 +125,7 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
 
 ## 6. Bố cục & điều hướng
 
-- **Vỏ app** (theo infra-ops `AppShell`, quyết định 02/12/2026): **icon rail 76 px** = các miền *Vận hành* · *Quy hoạch* · *Danh mục* ·
+- **Vỏ app** (theo infra-ops `AppShell`, quyết định 02/12/2026): **icon rail 76 px** = các miền *Vận hành* · *Quy hoạch* · *Tài sản & Hệ thống* ·
   *Tài chính* (+ *Hệ thống* ở đáy rail), nhãn 11 px dưới icon; **menu con 220 px luôn hiện** = các mục của miền đang mở, có **số việc**
   từng mục (badge Inbox); **< 1024 px** menu con thành dải cuộn ngang dưới topbar; **< 640 px** rail thành **thanh tab đáy 56 px**.
   Skip link, `nav` / `main`, chuyển trang thì focus về `h1`, `scroll-padding` chừa topbar và thanh tab đáy. Bảng route duy nhất

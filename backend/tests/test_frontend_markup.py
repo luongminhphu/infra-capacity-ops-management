@@ -139,11 +139,11 @@ def test_menu_groups_follow_master_navigation_rules():
     pages = set(re.findall(r"\{ id: '([a-z0-9-]+)'", routes))
     menu = routes[routes.index("const MENU = ["):routes.index("const PATH_ALIASES")]
     entries = re.findall(r"\{ key: '([a-z]+)', label: '([^']+)'.*?tabs: \[(.*?)\] \}", menu, re.S)
-    assert len(entries) == 18
+    assert len(entries) == 19
     labels = []
     for key, _label, tabs in entries:
         ids = re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '([^']+)'\]", tabs)
-        assert len(ids) >= 2 or key == "docbundles", f"menu entry {key} has a single tab"   # Hồ sơ chứng từ: own entry by product-owner decision 03/12/2026
+        assert len(ids) >= 2 or key in ("docbundles", "conform"), f"menu entry {key} has a single tab"   # Hồ sơ chứng từ: own entry by product-owner decision 03/12/2026
         assert all(i in pages for i, _ in ids), key
         labels += [t for _, t in ids]
     assert {t for t in labels if labels.count(t) > 1} <= {'Tổng quan'}   # the entry name already says which overview

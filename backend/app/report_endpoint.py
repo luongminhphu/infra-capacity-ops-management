@@ -29,22 +29,23 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
     k = d["kpi"]
     worst = "crit" if k["alertsActive"] else "bad" if k["vmsMissing"] or k["unhealthy"] or k["tamperOff"] else "warn" if k["stale"] else "ok"
+    n = lambda v: "—" if v is None else _vn(v)       # vmsProtected / vmsMissing are None while the Sophos match is unknown
     cov = "—" if k["coveragePct"] is None else f"{_vn(k['coveragePct'])} %"
-    headline = (f"{cov} VM máy chủ có agent Sophos ({_vn(k['vmsProtected'])} có, {_vn(k['vmsMissing'])} thiếu); "
+    headline = (f"{cov} VM máy chủ có agent Sophos ({n(k['vmsProtected'])} có, {n(k['vmsMissing'])} thiếu); "
                 f"{_vn(k['unhealthy'])} agent không khoẻ, {_vn(k['tamperOff'])} tắt tamper protection; "
                 f"{_vn(k['alertsActive'])} cảnh báo cần xử lý trong 30 ngày ({_vn(k['alertsHigh'])} mức cao, gồm cả đã chặn).")
     tiles = stat_tiles_html([
-        {"label": "Độ phủ", "value": cov, "sub": f"{_vn(k['vmsMissing'])} VM thiếu agent", "cls": "bad" if k["vmsMissing"] else "ok"},
+        {"label": "Độ phủ", "value": cov, "sub": f"{n(k['vmsMissing'])} VM thiếu agent", "cls": "bad" if k["vmsMissing"] else "ok"},
         {"label": "Agent", "value": _vn(k["endpoints"]), "sub": f"{_vn(k['stale'])} mất liên lạc > 7 ngày", "cls": "na"},
         {"label": "Không khoẻ", "value": _vn(k["unhealthy"]), "sub": f"{_vn(k['tamperOff'])} tắt tamper", "cls": "bad" if k["unhealthy"] else "ok"},
         {"label": "Cảnh báo 7 ngày", "value": _vn(k["alerts7d"]), "sub": f"{_vn(k['alertsActive'])} cần xử lý / {_vn(k['alertsHigh'])} mức cao (30 ngày)", "cls": "crit" if k["alertsActive"] else "ok"}])
-    vms, eps = k["vmsProtected"] + k["vmsMissing"], k["endpoints"]
+    vms, eps = (k["vmsProtected"] or 0) + (k["vmsMissing"] or 0), k["endpoints"]
     cover = [(label, ok / n, f"{_vn(100 * ok / n)} %", f"{_vn(ok)} / {_vn(n)} {unit}") for label, ok, n, unit in (
-        ("VM máy chủ có agent", k["vmsProtected"], vms, "VM"), ("Agent khoẻ", eps - k["unhealthy"], eps, "agent"),
+        ("VM máy chủ có agent", k["vmsProtected"] or 0, vms if k["coveragePct"] is not None else 0, "VM"), ("Agent khoẻ", eps - k["unhealthy"], eps, "agent"),
         ("Tamper protection bật", eps - k["tamperOff"], eps, "agent"), ("Liên lạc trong 7 ngày", eps - k["stale"], eps, "agent")) if n]
     sec1 = _table(["Mã đối soát", "Mức", "VM"], [[f"<span class='mono'>{esc(m['code'])}</span>", _pill(m["level"]), _vm(m["vm"])]
                                                  for m in d["missing"]]) \
-        if d["missing"] else '<div class="small-note">Mọi VM máy chủ đang chạy đều có agent Sophos.</div>'
+        if d["missing"] else f'<div class="small-note">{esc(d["note"])}</div>' if d.get("note") else '<div class="small-note">Mọi VM máy chủ đang chạy đều có agent Sophos.</div>'
     bad = [e for e in d["endpoints"] if e["level"] != "ok"]
     sec2 = _table(["Endpoint", "VM", "Ghép VM", "Trạng thái", "Tamper", "Liên lạc cuối"],
                   [[esc(e["hostname"] or e["endpointId"]), _vm(e["vm"]), esc(match_text(e["match"])), _pill(e["level"]), "Tắt" if e["tamper"] is False else "Bật",

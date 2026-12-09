@@ -1,0 +1,6 @@
+{"status": "success", "message_response": {"total": 3, "limit": 500, "page": 1, "computers": [
+ {"resource_id": "101", "resource_name": "srv-a01", "full_name": "srv-a01.corp.local", "ip_address": "10.1.2.3, 10.1.2.9", "mac_address": "00-50-56-AA-BB-01,00-50-56-AA-BB-09",
+  "os_name": "Windows Server 2019", "agent_version": "11.3.2", "installation_status": 22, "computer_live_status": 1, "agent_last_contact_time": 1796112000000},
+ {"resource_id": "102", "resource_name": "srv-a02", "full_name": "srv-a02", "ip_address": "10.1.2.4", "installation_status": 22, "computer_live_status": 2, "agent_last_contact_time": 0},
+ {"resource_id": "103", "resource_name": "srv-a03", "ip_address": "10.1.2.5", "installation_status": 21, "computer_live_status": 1}
+]}}

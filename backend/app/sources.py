@@ -22,13 +22,14 @@ from . import secrets_box
 
 logger = logging.getLogger("vco.sources")
 
-KINDS = ("vcenter", "proxmox", "nutanix", "netbackup", "pure", "netapp", "ome", "gestioip", "sdp", "sophos", "zabbix")
+KINDS = ("vcenter", "proxmox", "nutanix", "netbackup", "pure", "netapp", "ome", "gestioip", "sdp", "sophos", "zabbix", "elastic", "pmp")
 STORAGE_KINDS = ("pure", "netapp")
 HARDWARE_KINDS = ("ome",)        # Dell OpenManage Enterprise (hardware/)
 IPAM_KINDS = ("gestioip",)       # GestióIP IPAM (ipam/)
 ITSM_KINDS = ("sdp",)            # ServiceDesk Plus On-Prem (itsm/, G7a)
 ENDPOINT_KINDS = ("sophos",)     # Sophos Central (endpoint/, đợt E7)
 MONITORING_KINDS = ("zabbix",)   # Zabbix (monitoring/)
+STD_AGENT_KINDS = ("elastic", "pmp")   # Elastic Fleet / Patch Manager Plus (std_agents/)
 CREDENTIAL_WARN_DAYS = 14        # remind this many days before a key / password expires
 _TEMPLATE_RE = re.compile(r"^[^\x00-\x1f<>\"]{1,120}$")
 _API_PATH_RE = re.compile(r"^/[A-Za-z0-9._/-]{1,127}$")
@@ -95,6 +96,13 @@ def to_config(row: DataSource):
                           backfill_from=_dt.date.fromisoformat(o.get("backfillFrom") or "2025-10-01"),
                           rate_per_min=int(o.get("ratePerMin") or 60), interval_minutes=int(o.get("intervalMinutes") or 30),
                           kind=row.kind)
+    if row.kind in STD_AGENT_KINDS:
+        from .std_agents import AgentSourceConfig
+        o = _opts(row)
+        return AgentSourceConfig(key=row.key, name=row.name, host=row.host, port=row.port, scheme=o.get("scheme") or "https",
+                                 api_key=_secret(row, "api_key_enc"), verify_ssl=bool(row.verify_ssl), ca_pem=row.ca_pem or "",
+                                 demo=bool(row.demo), timeout=int(o.get("timeout") or 60), base_path=o.get("basePath") or "",
+                                 kind=row.kind, origin="ui")
     if row.kind in MONITORING_KINDS:
         from .monitoring import DEFAULT_API_PATH as ZBX_PATH, MonitoringConfig
         o = _opts(row)
@@ -214,6 +222,11 @@ def monitoring_configs(settings: Settings) -> list:
     return _merged("zabbix", settings)
 
 
+def std_agent_configs(settings: Settings) -> list:
+    """Elastic Fleet + Patch Manager Plus sources (Settings only)."""
+    return _merged("elastic", settings) + _merged("pmp", settings)
+
+
 def hardware_configs(settings: Settings) -> list:
     """Dell OpenManage Enterprise sources (Settings only — no environment variables)."""
     return _merged("ome", settings)
@@ -274,7 +287,7 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
     row.host = validate_host(data.get("host") or (f"{row.key}.demo.local" if row.demo else ""))
     try:
         from .hypervisors import DEFAULT_PORTS
-        port = int(data.get("port") or (1556 if kind == "netbackup" else 80 if kind == "zabbix" and str(data.get("scheme") or "").strip().lower() == "http" else DEFAULT_PORTS.get(kind, 443)))
+        port = int(data.get("port") or (1556 if kind == "netbackup" else 80 if kind == "zabbix" and str(data.get("scheme") or "").strip().lower() == "http" else 8383 if kind == "pmp" else DEFAULT_PORTS.get(kind, 443)))
     except (TypeError, ValueError):
         raise SourceError("Cổng không hợp lệ.") from None
     if not 1 <= port <= 65535:
@@ -407,6 +420,34 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
         row.options = json.dumps({"timeout": timeout, "scheme": scheme, "apiPath": api_path})
         if not row.demo and not row.api_key_enc:
             raise SourceError("Cần API token của user Zabbix chỉ có quyền đọc (Users → API tokens).")
+    elif kind in STD_AGENT_KINDS:
+        from .std_agents import AgentSourceConfig, AgentSourceError, fleet
+        if data.get("apiKey"):
+            row.api_key_enc = secrets_box.encrypt(data["apiKey"])
+        if data.get("clearApiKey"):
+            row.api_key_enc = None
+        row.username, row.password_enc = None, None
+        o = _opts(row)
+        scheme = str(data.get("scheme") if "scheme" in data else o.get("scheme") or "https").strip().lower()
+        if scheme not in ("http", "https"):
+            raise SourceError("Giao thức phải là http hoặc https.")
+        base_path = ""
+        if kind == "elastic":
+            base_path = str(data.get("basePath") if "basePath" in data else o.get("basePath") or "").strip()
+            if any(c in base_path for c in "?#@ \\") or "://" in base_path:
+                raise SourceError("Đường dẫn gốc Kibana dạng /s/<space> (chỉ chữ, số, . _ ~ - /).")
+            if base_path:
+                try:
+                    base_path = fleet._path(AgentSourceConfig(key="x", name="x", host="x", base_path=base_path))[:-len(fleet.PATH)]
+                except AgentSourceError as exc:
+                    raise SourceError(str(exc)) from exc
+        try:
+            timeout = max(10, min(int(data.get("timeout") or o.get("timeout") or 60), 300))
+        except (TypeError, ValueError):
+            raise SourceError("Timeout không hợp lệ.") from None
+        row.options = json.dumps({"timeout": timeout, "scheme": scheme, **({"basePath": base_path} if base_path else {})})
+        if not row.demo and not row.api_key_enc:
+            raise SourceError("Cần API key Fleet (quyền đọc agent)." if kind == "elastic" else "Cần authtoken Patch Manager Plus (quyền đọc máy).")
     elif kind == "ome":
         row.api_key_enc = None
         try:
@@ -481,7 +522,7 @@ def public(row: DataSource) -> Dict[str, Any]:
         "caPem": row.ca_pem or "", "demo": bool(row.demo), "enabled": bool(row.enabled), "origin": "ui",
         "hasPassword": bool(row.password_enc), "hasApiKey": bool(row.api_key_enc), "secretsReadable": readable,
         "domainType": o.get("domainType"), "domainName": o.get("domainName"), "apiVersion": o.get("apiVersion"),
-        "timeout": o.get("timeout"), "scheme": o.get("scheme"), "clientName": o.get("clientName"), "apiPath": o.get("apiPath"),
+        "timeout": o.get("timeout"), "scheme": o.get("scheme"), "basePath": o.get("basePath"), "clientName": o.get("clientName"), "apiPath": o.get("apiPath"),
         "serialColumn": o.get("serialColumn"), "macColumn": o.get("macColumn"), "updatedBy": row.updated_by,
         "templates": o.get("templates"), "backfillFrom": o.get("backfillFrom"), "ratePerMin": o.get("ratePerMin"),
         "intervalMinutes": o.get("intervalMinutes"), "guestAgent": bool(o.get("guestAgent")),
@@ -534,6 +575,12 @@ def test_connection(cfg, kind: str) -> str:
         try:
             return sdp.test(cfg)
         except ItsmError as exc:
+            raise SourceError(str(exc)) from exc
+    if kind in STD_AGENT_KINDS:
+        from .std_agents import AgentSourceError, fleet, pmp
+        try:
+            return f"Kết nối tốt — đọc được {(pmp if kind == 'pmp' else fleet).test(cfg)['agents']} agent."
+        except AgentSourceError as exc:
             raise SourceError(str(exc)) from exc
     if kind in MONITORING_KINDS:
         from .monitoring import MonitoringError, zabbix

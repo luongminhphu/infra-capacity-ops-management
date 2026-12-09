@@ -130,13 +130,12 @@ def _count_pairs(db: Session, *filters) -> int:
     return db.query(func.count()).select_from(sub).scalar() or 0
 
 
-def diagnostics(db: Session, matched_vms: int, open_p01: int, now: dt.datetime) -> Dict[str, Any]:
-    """Why agents may not be matched to VMs: last cmdb / xcheck run, P01 pause reason, how many NICs each side reported."""
-    from .. import source_status
+def diagnostics(db: Session, matched_vms: int, open_p01: int, statuses, cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Why agents may not be matched to VMs: last cmdb / xcheck run, P01 pause reason (`statuses` = source_status.status_all rows,
+    `cfg` = the P01 settings), how many NICs each side reported."""
     from ..cmdb.models import Ci
     from ..correlation import engine, rules
-    cfg = engine.config(db)["P01"]
-    bad = engine.blocked_sources(source_status.status_all(db, now), rules.RULES["P01"].needs)
+    bad = engine.blocked_sources(statuses, rules.RULES["P01"].needs)
     reason = "; ".join(f"{s['familyLabel']} “{s['name']}”: {s['stateText'].lower()}" for s in bad)
     sophos = NetIface.source_kind == "sophos"
     return {"cmdb": _last_run(db, "cmdb"), "xcheck": _last_run(db, "xcheck"),
@@ -151,8 +150,13 @@ def diagnostics(db: Session, matched_vms: int, open_p01: int, now: dt.datetime) 
 def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     from ..correlation.models import XcheckFinding
     from ..correlation.service import ci_brief, scope_ci_ids
+    from ..std_agents import compliance
+    from .. import source_status
+    from ..correlation import engine
     now = now or dt.datetime.utcnow()
     keys = [c.key for c in get_settings().endpoint()] or [""]
+    statuses = source_status.status_all(db, now)               # read once: sources, matrix and diagnostics share it
+    p01 = engine.config(db)["P01"]
     states = db.query(EpSourceState).filter(EpSourceState.source_key.in_(keys)).all()
     pins = {(p.source_key, p.endpoint_id): p for p in db.query(EpVmPin).filter(EpVmPin.source_key.in_(keys))}
     matches = _matches(db, keys, pins)
@@ -191,20 +195,36 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
                        "category": a.category, "type": a.type, "description": a.description, "hostname": a.hostname, "vm": vm})
     alerts.sort(key=lambda a: a["at"] or "", reverse=True)
     alerts.sort(key=lambda a: LEVEL_RANK[a["level"]])                       # worst first, newest first inside a level
-    unprot = db.query(XcheckFinding).filter(XcheckFinding.state == "open", XcheckFinding.rule == "P01").all()
-    cis = ci_brief(db, [f.ci_id for f in unprot])
-    missing = [{"code": f.code, "level": f.level, "title": f.title, "vm": cis.get(f.ci_id)} for f in unprot
-               if scope is None or f.ci_id in scope]
+    # D14: the Sophos column of the compliance matrix is the one definition of "VM without Sophos"
+    sources = compliance.agent_sources(db, now, statuses)
+    sophos, miss = compliance.sophos_column(db, now, sources, scope)
+    pending = match_pending(matches, {r["endpointId"] for r in rows})[0]      # nothing matched yet: coverage would read 0 % for a wrong reason
+    live = sources["sophos"]["ok"]
+    open_p01 = {f.ci_id: f for f in db.query(XcheckFinding).filter(XcheckFinding.state == "open", XcheckFinding.rule == "P01")}   # a small set
+    if live:
+        gap = [r["ciId"] for r in miss]
+        found = {i: open_p01[i] for i in gap if i in open_p01}
+    else:                                           # source down: cells are unknown, so fall back to the last reconciliation
+        found = {i: f for i, f in open_p01.items() if scope is None or i in scope}
+        gap = list(found)
+    if pending:
+        gap = []
+    cis = ci_brief(db, gap)
+    missing = [{"code": found[i].code if i in found else None, "level": found[i].level if i in found else "bad",
+                "title": found[i].title if i in found else f"VM {cis[i]['name']} đang chạy nhưng không có agent Sophos", "vm": cis.get(i)}
+               for i in gap if i in cis]
     from .. import vm_ip
     vm_ip.attach(db, [r["vm"] for r in rows if r["vm"]] + [c for r in rows for c in r["match"]["candidates"]], vm_key="name")
-    servers = len(seen_vm)
-    kpi = {"endpoints": len(rows), "vmsProtected": servers, "vmsMissing": len(missing),
-           "coveragePct": round(servers * 100 / (servers + len(missing)), 1) if servers + len(missing) else None,
+    protected, servers = sophos["ok"] + sophos["stale"], sophos["den"]
+    known = live and not pending                    # otherwise the matrix cannot say who is missing
+    kpi = {"endpoints": len(rows), "vmsProtected": protected if known else None,
+           "vmsMissing": sophos["missing"] if known else None if pending else len(missing),
+           "coveragePct": round(protected * 100 / servers, 1) if servers and known else None,
            "unhealthy": sum(1 for r in rows if r["health"] in ("bad", "suspicious")),
            "tamperOff": sum(1 for r in rows if r["tamper"] is False), "stale": sum(1 for r in rows if r["stale"]),
            "alerts7d": sum(1 for a in alerts if a["at"] and a["at"] >= to_iso_utc(now - dt.timedelta(days=7))),
            "alertsHigh": sum(1 for a in alerts if a["severity"] == "high"),
-           "alertsActive": sum(1 for a in alerts if a["level"] == "crit"), "alerts30d": len(alerts), "vmsServers": servers + len(missing)}
+           "alertsActive": sum(1 for a in alerts if a["level"] == "crit"), "alerts30d": len(alerts), "vmsServers": servers}
     have = {(e["sourceKey"], e["endpointId"]) for e in rows} if scope is None else None
     orphans = [] if have is None else [
         {"sourceKey": p.source_key, "endpointId": p.endpoint_id, "vcenterKey": p.vcenter_key, "vm": p.vm_name, "reason": p.reason,
@@ -213,15 +233,16 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
         for r in rows:
             r["match"]["candidates"] = [c for c in r["match"]["candidates"] if c.get("ciId") in scope]
     summary = {st: sum(1 for r in rows if r["match"]["state"] == st) for st in MATCH_STATES}
-    out = {"configured": keys != [""], "kpi": kpi, "endpoints": rows, "alerts": alerts[:ALERT_CAP], "missing": missing,
+    out = {"configured": keys != [""], "kpi": kpi, "newDays": p01["days"], "endpoints": rows, "alerts": alerts[:ALERT_CAP], "missing": missing,
            "matchSummary": summary, "pinsOrphan": orphans,
             "sources": [{"key": s.source_key, "name": s.name, "capturedAt": to_iso_utc(s.captured_at), "lastError": s.last_error,
                          "tenants": s.tenants} for s in states]}
-    if match_pending(matches, {r["endpointId"] for r in rows})[0]:    # nothing matched yet: coverage would read 0 % for a wrong reason
-        kpi["coveragePct"] = None
+    if pending:
         out["note"] = "Chưa dựng lại sổ CI sau khi thêm / đồng bộ Sophos — chờ vòng đồng bộ kế tiếp."
+    elif not live and sources["sophos"]["configured"]:
+        out["note"] = "Nguồn Sophos không đồng bộ được — hiện danh sách đối soát gần nhất."
     if scope is None:                               # organisation-wide counts: not for an owner-filtered view
-        out["diagnostics"] = diagnostics(db, len({m["vm"]["id"] for m in matches.values() if m["vm"]}), len(unprot), now)
+        out["diagnostics"] = diagnostics(db, len({m["vm"]["id"] for m in matches.values() if m["vm"]}), len(found), statuses, p01)
     return out
 
 

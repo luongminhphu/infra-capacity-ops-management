@@ -48,6 +48,8 @@ const PAGES = [
       desc: 'ESXi / vCenter hết hỗ trợ (EoGS), bản tin bảo mật VMSA chưa vá theo build, chứng chỉ TLS của mọi nguồn sắp hết hạn.', scope: [] },
     { id: 'infra-endpoint', view: 'endpoint', icon: 'shield-check', label: 'Bảo vệ endpoint', title: 'Sức khoẻ hạ tầng — bảo vệ endpoint',
       desc: 'Sophos Central: VM máy chủ có / thiếu agent, sức khoẻ agent, tamper protection, cảnh báo mã độc 30 ngày.', scope: ['owner'] },
+    { id: 'ops-conform', view: 'conform', icon: 'shield-check', label: 'Tuân thủ agent', title: 'Vận hành — tuân thủ agent tiêu chuẩn',
+      desc: 'VM đã cài đủ agent tiêu chuẩn (HSOC, Sophos, Patch Manager, SDP) hay còn thiếu, kèm miễn trừ có thời hạn.', scope: ['owner'] },
     { id: 'hardware', view: 'hardware', icon: 'server-cog', label: 'Máy chủ Dell (OME)', title: 'Sức khoẻ hạ tầng — máy chủ Dell (OME)',
       desc: 'Máy chủ Dell trong OpenManage Enterprise: trạng thái, linh kiện, ổ đĩa dự báo hỏng, firmware so baseline, bảo hành Dell ↔ Opex.', scope: ['owner'] },
     { id: 'incidents', view: 'incidents', icon: 'siren', label: 'Sự cố', title: 'Sự cố',
@@ -187,7 +189,7 @@ const PAGES = [
 ];
 
 /* ---------- Super-app menu (docs/design/super-app.md §2.1, regrouped 21/11/2026) ----------
-   Four domains (Vận hành / Quy hoạch / Danh mục / Tài chính) + Hệ thống. Each menu entry groups
+   Four domains (Vận hành / Quy hoạch / Tài sản & Hệ thống / Tài chính) + Hệ thống. Each menu entry groups
    existing pages (NAV_ITEMS ids) as in-page tabs; `path` is the hash route of a tab
    (#/backup/jobs). Old ids (#/bk-jobs) and paths of moved tabs (PATH_ALIASES) still work. */
 const MENU = [
@@ -206,6 +208,7 @@ const MENU = [
     { key: 'incidents', label: 'Sự cố & thay đổi', icon: 'siren', tabs: [['incidents', '', 'Sự cố'], ['changes', 'changes', 'Nhật ký thay đổi'],
       ['maintenance', 'maintenance', 'Cửa sổ bảo trì'], ['sla', 'sla', 'SLA hệ thống']] },
     { key: 'security', label: 'Cấu hình & bản vá', icon: 'shield-half', tabs: [['infra-config', '', 'Lệch cấu hình'], ['infra-lifecycle', 'lifecycle', 'Vòng đời & bản vá']] },
+    { key: 'conform', label: 'Tuân thủ', icon: 'shield-check', tabs: [['ops-conform', '', 'Agent tiêu chuẩn']] },
   ] },
   { label: 'Quy hoạch', icon: 'git-branch', entries: [
     { key: 'simulate', label: 'Quy hoạch capacity', icon: 'git-branch', tabs: [
@@ -214,7 +217,7 @@ const MENU = [
     { key: 'license', label: 'License', icon: 'badge-check', tabs: [
       ['lic-assess', '', 'Đánh giá & quyền sử dụng'], ['lic-whatif', 'whatif', 'Mô phỏng license'], ['lic-snapshots', 'snapshots', 'Ảnh chụp đánh giá']] },
   ] },
-  { label: 'Danh mục', icon: 'server', entries: [
+  { label: 'Tài sản & Hệ thống', icon: 'server', entries: [
     { key: 'assets', label: 'Kiểm kê', icon: 'server', tabs: [
       ['inventory', '', 'Host & VM'], ['assets-summary', 'summary', 'Tổng hợp tài sản'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center'],
       ['assets-xcheck', 'xcheck', 'Đối soát dữ liệu'], ['assets-ip', 'ip', 'Tra IP']] },
@@ -313,6 +316,7 @@ const VIEWS = {
   hardware: { section: '#viewHardware', render: () => callIf('renderHardwareView') },
   endpoint: { section: '#viewEndpoint', render: () => callIf('renderEndpointView') },
   configaudit: { section: '#viewConfigAudit', render: () => callIf('renderConfigAuditView') },
+  conform: { section: '#viewConform', render: () => callIf('renderConformView') },
   lifecycle: { module: 'lifecycle', section: '#viewLifecycle', render: () => callIf('renderLifecycleView') },
   contention: { section: '#viewContention', render: () => callIf('renderContentionView') },
   dr: { section: '#viewDr', render: () => callIf('renderDrView') },

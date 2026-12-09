@@ -1613,3 +1613,43 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 /* Backup → Job backup: read-only probe of a job missing from ICO */
 .bk-probe { display: grid; gap: var(--space-2); margin-top: var(--space-3); justify-items: start; }
 .bk-probe p { margin: 0; overflow-wrap: anywhere; }
+
+/* Vận hành → Tuân thủ → Agent tiêu chuẩn (views/agents.js) */
+.ag-chips{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-3);}
+.ag-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--space-3);margin-bottom:var(--space-4);}
+.ag-card{display:grid;gap:var(--space-1);align-content:start;padding:var(--space-3);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);}
+.ag-card h3{margin:0;font-size:var(--fs-caption);line-height:var(--lh-caption);font-weight:var(--fw-semibold);color:var(--text-secondary);}
+.ag-card .ag-desc{display:block;margin:0;}
+.ag-card .pill{justify-self:start;}
+.ag-table .ag-vm .sr-inline{display:block;}
+.ag-big{font-size:26px;line-height:1.2;font-weight:var(--fw-semibold);font-variant-numeric:tabular-nums;}
+.ag-big small{font-size:var(--fs-caption);color:var(--text-secondary);font-weight:var(--fw-medium);}
+.ag-bar{display:flex;height:8px;border-radius:var(--radius-xs);background:var(--track-bg);overflow:hidden;}
+.ag-bar i{display:block;height:100%;}
+.ag-bar i.ok{background:var(--status-ok);}
+.ag-bar i.warn{background:var(--status-warn);}
+.ag-filters{flex-wrap:wrap;gap:var(--space-2);}
+.ag-filters input[type=search]{flex:1 1 200px;max-width:280px;}
+.ag-legend{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin-bottom:var(--space-2);}
+.ag-cell{display:inline-flex;align-items:center;gap:var(--space-1);padding:2px var(--space-2);border-radius:var(--radius-sm);font-size:var(--fs-caption);font-weight:var(--fw-medium);background:var(--na-bg);color:var(--text-primary);}
+.ag-cell.is-ok{background:var(--status-ok-bg);color:var(--status-ok);}
+.ag-cell.is-warn{background:var(--status-warn-bg);color:var(--status-warn);}
+.ag-cell.is-crit{background:var(--status-crit-bg);color:var(--status-crit);}
+.ag-table th{text-align:left;}
+.ag-table th.ag-c,.ag-table td.ag-c{text-align:center;min-width:120px;}
+.ag-table .ag-sub{white-space:normal;max-width:180px;margin-inline:auto;text-transform:none;letter-spacing:0;font-weight:var(--fw-regular);}
+.ag-table td.ag-vm,.ag-table th.ag-vm{position:sticky;left:0;z-index:1;background:var(--bg-surface);border-right:1px solid var(--border-subtle);}
+.ag-table thead th.ag-vm{z-index:3;background:var(--bg-surface-2);}
+.ag-table td{height:auto;padding-block:var(--space-2);}
+.ag-table td.ag-sum{font-weight:var(--fw-semibold);}
+.ag-table tr.is-picked td{background:var(--selected-bg);}
+.ag-pick{width:36px;}
+.ag-wrap{white-space:normal;min-width:180px;}
+.ag-rules td input,.ag-rules td select{width:100%;min-width:140px;}
+.ag-default{white-space:normal;margin-bottom:var(--space-2);}
+.ag-checks{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);}
+.ag-form{display:grid;gap:var(--space-3);}
+@media (max-width:1100px){.ag-cards{grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media (max-width:639px){.ag-cards{grid-template-columns:repeat(2,minmax(0,1fr));}.ag-filters input[type=search]{max-width:none;flex-basis:100%;}.ag-big{font-size:22px;}}
+.ag-vmlist{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-1);max-height:180px;overflow:auto;}
+.ag-vmlist .sr-inline{margin-left:var(--space-2);}

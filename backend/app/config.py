@@ -396,6 +396,11 @@ class Settings(BaseSettings):
         from .sources import monitoring_configs
         return monitoring_configs(self)
 
+    def std_agents(self) -> list:
+        """Elastic Fleet + Patch Manager Plus sources (Cài đặt → Nguồn dữ liệu)."""
+        from .sources import std_agent_configs
+        return std_agent_configs(self)
+
     def itsm(self) -> list:
         """ServiceDesk Plus sources (Cài đặt → Nguồn dữ liệu, G7a)."""
         from .sources import itsm_configs
