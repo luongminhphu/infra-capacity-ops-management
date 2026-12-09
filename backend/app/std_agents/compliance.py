@@ -76,20 +76,23 @@ PENDING = "Đang chờ ghép với VM (sổ CI dựng lại sau lần đồng b�
 def _pending(db: Session, out: Dict[str, Dict[str, Any]], keys: Dict[str, List[str]]) -> None:
     """A column whose agents were synced but never matched yet (first sync, CI registry not rebuilt) reads "unknown", not "missing".
     Rows left behind by a removed source (key not in `keys`) must not hide the pending state of the current one."""
-    seen: Dict[str, List[int]] = {}
-    for kind, key, n, m in db.query(StdAgentHost.kind, StdAgentHost.source_key, func.count(), func.count(StdAgentHost.match_state)
-                                    ).group_by(StdAgentHost.kind, StdAgentHost.source_key):
-        if key in keys.get(kind, ()):
-            c = seen.setdefault(CODE_OF_KIND[kind], [0, 0])
-            c[0] += n
-            c[1] += m
+    rows = [(CODE_OF_KIND[kind], key, n, m, first) for kind, key, n, m, first in db.query(
+        StdAgentHost.kind, StdAgentHost.source_key, func.count(), func.count(StdAgentHost.match_state), func.min(StdAgentHost.first_seen)
+    ).group_by(StdAgentHost.kind, StdAgentHost.source_key) if key in keys.get(kind, ())]
     if keys.get("sophos"):
-        seen["sophos"] = list(db.query(func.count(EpEndpoint.id), func.count(EpVmMatch.id)).select_from(EpEndpoint).outerjoin(
+        rows += [("sophos", *r) for r in db.query(
+            EpEndpoint.source_key, func.count(EpEndpoint.id), func.count(EpVmMatch.id), func.min(EpEndpoint.first_seen)
+        ).select_from(EpEndpoint).outerjoin(
             EpVmMatch, (EpVmMatch.source_key == EpEndpoint.source_key) & (EpVmMatch.endpoint_id == EpEndpoint.endpoint_id)
-        ).filter(EpEndpoint.source_key.in_(keys["sophos"])).one())
-    for code, (n, m) in seen.items():
-        if out[code]["configured"] and out[code]["ok"] and n and not m:     # a real error stays an error, not "pending"
-            out[code].update(ok=False, reason=PENDING)
+        ).filter(EpEndpoint.source_key.in_(keys["sophos"])).group_by(EpEndpoint.source_key)]
+    for code, key, n, m, first in rows:
+        # a source that read agents but matched none; a real error stays an error, not "pending"
+        if n and not m and out[code]["configured"] and out[code]["ok"]:
+            out[code].setdefault("pendingKeys", []).append(key)
+            out[code]["pendingSince"] = min(filter(None, (out[code].get("pendingSince"), first)), default=None)
+    for o in out.values():
+        if o.get("pendingKeys"):
+            o.update(ok=False, reason=PENDING)
 
 
 def new_days(db: Session) -> int:
@@ -159,7 +162,7 @@ def rule_counts(db: Session, rules: List[Dict[str, str]]):
         if not attrs.get("powerOn") or attrs.get("template"):
             continue
         total += 1
-        vm = {"vm": ci.name, "guestFullName": attrs.get("os")}
+        vm = {"vm": ci.name, "guestFullName": attrs.get("osText") or attrs.get("os")}
         default += default_hit(vm)
         for i, r in enumerate(rules):
             if rule_hit(vm, r) and (r.get("action") != "include" or agent_scope(vm, excludes) is not None):
@@ -243,28 +246,25 @@ def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str
     from ..inbox import _key, _num, item
     now = now or utcnow()
     sources = agent_sources(db, now)
-    if not any(sources[c]["configured"] for c in INBOX_CODES):
+    if not any(sources[c]["configured"] for c in INBOX_CODES + ("sophos",)):
         return []
     sources, stats = column_stats(db, now, sources)
-    kinds = {a["code"]: a["kind"] for a in AGENTS}
-    keys = source_keys(get_settings())
-    first = {k: f for k, f in db.query(StdAgentHost.kind, func.min(StdAgentHost.first_seen)).filter(
-        StdAgentHost.source_key.in_([x for v in keys.values() for x in v])).group_by(StdAgentHost.kind)}
     out = []
-    for code in INBOX_CODES:
+    for a in AGENTS:
+        code, label = a["code"], a["label"]
         src = sources[code]
         if not src["configured"]:
             continue
-        label = next(a["label"] for a in AGENTS if a["code"] == code)
         if src.get("reason") == PENDING:
-            seen = first.get(kinds[code])
+            seen = src.get("pendingSince")
             if seen and seen < now - dt.timedelta(hours=PENDING_HOURS):
                 out.append(item("agents", "bad", _key("agents", code, "pending"), f"{label}: chưa ghép agent với VM",
-                                "Sổ CI chưa dựng lại sau lần đồng bộ agent. Kiểm tra job dựng sổ CI ở Cài đặt.",
+                                "Sổ CI chưa dựng lại sau lần đồng bộ agent. Kiểm tra job dựng sổ CI ở Cài đặt."
+                                + (" Quy tắc P01 tạm dừng." if code == "sophos" else ""),
                                 page="ops-conform", alert_key=_key("agents", code, "pending")))
             continue
         st = stats.get(code)
-        if src["ok"] and st and st["level"] in ("warn", "bad", "crit"):
+        if code in INBOX_CODES and src["ok"] and st and st["level"] in ("warn", "bad", "crit"):
             out.append(item("agents", st["level"], _key("agents", code, st["level"]),
                             f"{label}: {_num(st['pct'])} % VM đạt",
                             f"Thiếu {_num(st['missing'], 0)} · Mất liên lạc {_num(st['stale'], 0)} VM trên {_num(st['den'], 0)} VM cần agent",

@@ -37,7 +37,7 @@
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| C-01 | osText + rule_counts (D4) + pending theo nguồn, Inbox, Tổng hợp tài sản (D5) | — | TB | todo |
+| C-01 | osText + rule_counts (D4) + pending theo nguồn, Inbox, Tổng hợp tài sản (D5) | — | TB | done |
 | C-03 | Backend `summary/items` (D1) | — | Cao (endpoint mới) | todo |
 | C-04 | Frontend số bấm được + hộp thoại + dc-assets cat (D1–D3) | C-03 | TB | todo |
 

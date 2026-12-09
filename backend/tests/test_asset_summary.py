@@ -297,6 +297,16 @@ def test_not_pending_with_matches_keeps_numbers(env):
     assert (e["pending"], e["pendingAgents"], e["coveragePct"]) == (False, 3, 80.0)    # ep-phys1, ep-mac, ep-pc2 have no row
 
 
+def test_sophos_partial_pending_reads_wait_match(env, monkeypatch):
+    # one of two Sophos sources unmatched: matches exist (all_pending False) but the column is pending, not "source down"
+    monkeypatch.setattr(compliance, "agent_sources", lambda _db, _now, _st=None: {
+        a["code"]: {"configured": a["code"] == "sophos", "ok": a["code"] != "sophos", **({"reason": compliance.PENDING} if a["code"] == "sophos" else {})}
+        for a in compliance.AGENTS})
+    e = summary.build(env, True, TODAY, NOW)["endpoint"]
+    assert (e["pending"], e["pendingLabel"], e["coveragePct"]) == (True, "chờ ghép agent ↔ VM", None)
+    assert "Chờ ghép agent ↔ VM (lần dựng sổ CI kế tiếp)." in _line(summary.build(env, True, TODAY, NOW), "sophos_server")["gaps"]
+
+
 def test_not_synced_source_is_pending(env):
     env.query(EpEndpoint).delete()
     env.commit()

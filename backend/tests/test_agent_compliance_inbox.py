@@ -60,6 +60,29 @@ def test_pending_column_item_only_after_6_hours(db, monkeypatch):
     assert compliance.inbox_items(db, NOW) == []
 
 
+def _two_sources(db, monkeypatch, hours):
+    """Two Fleet sources of one kind: ag-a matched, ag-b (read `hours` ago) never matched."""
+    cfgs = [AgentSourceConfig(key=k, name=k, host="d", kind="elastic") for k in ("ag-a", "ag-b")]
+    for c in cfgs:
+        collector.store(db, c, {"agents": [{"agentId": "1", "hostname": "h1", "ips": [], "macs": [], "status": "online"}]}, NOW)
+    db.query(StdAgentHost).filter(StdAgentHost.source_key == "ag-a").update({"match_state": "matched"})
+    db.query(StdAgentHost).filter(StdAgentHost.source_key == "ag-b").update({"first_seen": NOW - dt.timedelta(hours=hours)})
+    db.commit()
+    monkeypatch.setattr(compliance, "get_settings", lambda: NS(std_agents=lambda: cfgs, itsm=lambda: [], endpoint=lambda: []))
+    monkeypatch.setattr("app.source_status.status_all", lambda _db, _now: [
+        {"kind": "elastic", "family": "std_agents", "state": "ok"}] * 2)
+
+
+def test_pending_per_source_uses_unmatched_source_first_seen(db, monkeypatch):
+    _two_sources(db, monkeypatch, 7)
+    src = compliance.agent_sources(db, NOW)["hsoc"]
+    assert src["reason"] == compliance.PENDING and src["pendingKeys"] == ["ag-b"] and src["pendingSince"] == NOW - dt.timedelta(hours=7)
+    (it,) = compliance.inbox_items(db, NOW)
+    assert it["title"] == "HSOC: chưa ghép agent với VM"
+    _two_sources(db, monkeypatch, 1)
+    assert compliance.inbox_items(db, NOW) == []
+
+
 def test_failed_source_makes_no_item(db, monkeypatch):
     src = _only(hsoc=True)
     src["hsoc"]["ok"] = False

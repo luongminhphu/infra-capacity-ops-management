@@ -117,14 +117,15 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
     all_pending, pending_agents = ep_service.match_pending(ep_matches, alive_ids)
     not_synced = bool(keys) and not alive and not stale
     # nothing matched yet (or nothing read yet) → coverage would read 0 % for a wrong reason; every agent stale is a real 0 %
-    pending = not_synced or all_pending
+    sources = compliance.agent_sources(db, now)
+    pending = not_synced or all_pending or sources["sophos"].get("reason") == compliance.PENDING
     matched = {(v["vcenterKey"], v["name"]) for v in vm_of.values()}
     srv_vms = [v for v in classified if v.get("isPoweredOn") and v["os"]["category"] in SERVER_CATEGORIES]
     unmatched_vms = [{"vm": v["vm"], "vcenterKey": v.get("vcenterKey"), "ip": v.get("ipAddress"), "category": v["os"]["category"]}
                      for v in srv_vms if (v.get("vcenterKey") or "", v["vm"]) not in matched]
     no_src = not keys                                    # Sophos not declared at all: nothing to measure, not 0 %
     # D14: "VM without Sophos" = the Sophos column of the compliance matrix (whole organisation), the same number as the Endpoint page
-    sp, miss = compliance.sophos_column(db, now, compliance.agent_sources(db, now))
+    sp, miss = compliance.sophos_column(db, now, sources)
     shown = not (pending or no_src or not sp["sourceOk"])
     vm_of_key = {(v.get("vcenterKey") or "", v["vm"]): v for v in classified}
     missing = []
