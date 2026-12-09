@@ -12,19 +12,21 @@
 - File xuất mới (không đổi Trung tâm báo cáo).
 
 # Ràng buộc & quyết định
-- D1: Drill-down = hộp thoại danh sách lấy từ endpoint mới `GET /api/licensing/summary/items?group=<khoá>` (get_current_user, module
-  như `/summary`), dùng **cùng phép tính** với `summary.build` (một nguồn số: số dòng = con số đã hiện), toàn tổ chức như trang.
-  Khoá: `phys:all|virt|bare|bare_win`, `host:<platform>`, `storage`, `vm:all|on|off`, `os:<category>`, `winver:<tên>`,
-  `linuxver:<tên>`, `ep:<type>|<platform>` (alive + stale), `sw:<product>`. Mỗi dòng: tên (link thẻ đối tượng qua `uiEntityLink`
-  khi có), IP cho VM (quy tắc 9), cột phụ theo loại. Tối đa 1.000 dòng, nói rõ "x / y".
-- D2: Không dùng hộp thoại khi đã có trang lọc được: Dell OME → `hardware`, Sổ DC · <loại> → `dc-assets?cat=` (thêm đọc `cat`),
-  Mảng lưu trữ → `infra-storage`, dòng license → `lic-assess`, VM thiếu Sophos giữ như cũ. Link qua `homeLink(page, query)`.
-- D3: Số liệu bấm được = nút trông như số (`link-btn` / `num`), có `aria-label` "Xem danh sách …"; bàn phím dùng được.
-- D4: CI VM thêm `attrs.osText` = chuỗi HĐH `vm_scope._name_os` dùng (guestFullName + toolsGuestFullName + guestId); `rule_counts`
-  dựng vm dict từ `osText` (thiếu thì `os`). Hiệu lực sau lần dựng sổ CI kế tiếp.
-- D5: `_pending` xét theo từng nguồn: nguồn đã cấu hình, ok, có agent mà chưa agent nào được ghép → cả cột "pending" (Chưa xác định,
-  P01 tạm dừng nếu Sophos) cho tới lần dựng sổ CI kế tiếp. Mục Inbox "chưa ghép" tính 6 giờ theo min first_seen của **các nguồn đang
-  pending**, không phải cả kind.
+- D1: Drill-down = hộp thoại danh sách từ endpoint mới `GET /api/licensing/summary/items?group=&type=&platform=` (get_current_user;
+  trang Bảo vệ endpoint đã lộ danh sách máy cho cùng nhóm người). **Một nguồn số**: tách `summary.py` thành hàm thu dòng theo phần
+  (phys / host / storage / vm / endpoint / sw); `build` đếm từ chính các hàm đó (stale giữ count SQL nhưng dùng chung biểu thức
+  `in_src` / `cutoff`), `items` chỉ gọi hàm của nhóm mình và trả `{total, rows}` (≤ 5.000 dòng, lọc tên / IP ở trình duyệt).
+  Nhóm: `phys:all|virt|bare|bare_win`, `host:<platform>`, `storage`, `vm:all|on|off`, `os:<category>`, `winver:<tên>` (cả client + server
+  như os_classify), `linuxver:<tên>`, `ep` (type + platform tham số riêng, "—" = NULL / rỗng), `sw:<product>` (`_reported` → 422).
+  VM nhập tay không có thẻ (không link). VM có IP (quy tắc 9).
+- D2: Trang có sẵn: Dell OME → `hardware`, Sổ DC · <loại> → `dc-assets?cat=` (đặt lại q / age / level / onlyIssues, encodeURIComponent,
+  thêm option cho loại lạ), dòng license → `lic-assess`. Mảng lưu trữ dùng hộp thoại CI (đúng số). Trang đích theo bộ lọc Owner: chấp nhận.
+- D3: Số bấm được = nút `link-btn` có `aria-label` "Xem danh sách …".
+- D4: CI VM thêm `attrs.osText` = chuỗi HĐH đủ (None khi rỗng); `rule_counts` dùng `{"vm": name, "guestFullName": osText or os}`.
+- D5: `_pending` theo từng nguồn (một truy vấn group by kind + source_key trả cả min first_seen, Sophos cũng group by source_key);
+  ghi `pendingKeys` / `pendingSince` vào `out[code]`; Inbox dùng `pendingSince`; Sophos thêm mục "chưa ghép > 6 giờ" (P01 tạm dừng).
+  Tổng hợp tài sản coi `sources["sophos"].reason == PENDING` là pending (nhãn + gap license). Mục Inbox cột biến mất một vòng khi
+  thêm nguồn mới (sự kiện đóng rồi mở): chấp nhận — hiếm, do admin chủ động.
 
 # Tiêu chí hoàn thành
 - [ ] `python -m pytest tests -q` pass; test mới: mỗi khoá items trả đúng số dòng = số ở build (demo), khoá lạ 422;
@@ -35,8 +37,7 @@
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| C-01 | osText + rule_counts (D4) | — | TB (builder) | todo |
-| C-02 | Pending theo nguồn + Inbox (D5) | — | TB | todo |
+| C-01 | osText + rule_counts (D4) + pending theo nguồn, Inbox, Tổng hợp tài sản (D5) | — | TB | todo |
 | C-03 | Backend `summary/items` (D1) | — | Cao (endpoint mới) | todo |
 | C-04 | Frontend số bấm được + hộp thoại + dc-assets cat (D1–D3) | C-03 | TB | todo |
 
