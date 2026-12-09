@@ -50,6 +50,7 @@ def ensure_schema() -> None:
                 raise
             time.sleep(2)
     additive = {
+        "std_agent_host": [("match_candidates", "TEXT")],
         "data_sources": [("credential_expires", "DATE")],
         "spend_files": [("blob_backend", "VARCHAR(8)")],
         "opex_items": [("import_batch", "VARCHAR(32)")],

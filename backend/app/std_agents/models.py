@@ -38,6 +38,7 @@ class StdAgentHost(Base):
     status = Column(String(16), nullable=False, default="unknown")        # online | offline | error | degraded | updating | inactive | unknown
     last_checkin = Column(DateTime)                                       # naive UTC
     first_seen = Column(DateTime, nullable=False, default=utcnow)
+    match_candidates = Column(Text)                                       # JSON list of up to 5 VM names while ambiguous, else NULL
     match_state = Column(String(16))                                      # matched | pinned | ambiguous | none | workstation; NULL = CI build pending
 
 
@@ -60,3 +61,4 @@ from ..shared.stored_text import json_column as _json  # noqa: E402
 
 _json(StdAgentHost.ips_json, list, "IP agent", nullable=False)
 _json(StdAgentHost.macs_json, list, "MAC agent", nullable=False)
+_json(StdAgentHost.match_candidates, list, "VM ứng viên")

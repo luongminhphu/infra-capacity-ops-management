@@ -159,6 +159,38 @@ def test_builder_ambiguous_agent_marks_agents_unknown(db, monkeypatch):
         assert g.cis[i]["attrs"]["agentsUnknown"] == ["hsoc", "sophos"] and "agents" not in g.cis[i]["attrs"]
 
 
+def test_ambiguous_candidates_survive_sync_and_clear_when_matched(db, monkeypatch):
+    vms = [{"vm": "web01", "vcenterKey": k, "ipAddress": ip, "isPoweredOn": True} for k, ip in (("vc1", "10.0.0.1"), ("vc2", "10.0.0.2"))]
+    cfg = AgentSourceConfig(key="ag-e", name="e", host="d", kind="elastic")
+    data = {"agents": [{"agentId": "a1", "hostname": "web01", "ips": [], "macs": [], "status": "online",
+                        "lastCheckin": dt.datetime.utcnow()}]}
+    collector.store(db, cfg, data, NOW)
+    db.commit()
+    monkeypatch.setattr(builder, "get_settings", lambda: NS(std_agents=lambda: [NS(key="ag-e", kind="elastic")], itsm=lambda: [], endpoint=lambda: []))
+
+    def build():
+        g = Graph()
+        vm_ci = {(v["vcenterKey"], v["vm"]): g.ci("vm", "vcenter", "u" + v["vcenterKey"], v["vm"]) for v in vms}
+        _std_agents(db, g, _vm_inputs(db, vms, vm_ci))
+        builder._store_std_matches(db, g)
+        db.commit()
+
+    build()
+    h = db.query(StdAgentHost).one()
+    assert h.match_state == "ambiguous" and json.loads(h.match_candidates) == ["web01", "web01"]
+    monkeypatch.setattr(compliance, "get_settings", lambda: NS(std_agents=lambda: [NS(key="ag-e", kind="elastic")], endpoint=lambda: [], itsm=lambda: []))
+    assert compliance._reverse(db, ["hsoc"])[0][0]["candidates"] == ["web01", "web01"]
+    collector.store(db, cfg, data, NOW)                                       # a sync replaces the row: candidates are carried over
+    db.commit()
+    assert json.loads(db.query(StdAgentHost).one().match_candidates) == ["web01", "web01"]
+    build()
+    assert db.query(StdAgentHost).one().match_state == "ambiguous"
+    vms.pop()                                                                 # one VM left: now matched, candidates cleared
+    build()
+    h = db.query(StdAgentHost).one()
+    assert (h.match_state, h.match_candidates) == ("matched", None)
+
+
 def test_fresh_install_does_not_mark_every_vm_new(db, monkeypatch):
     """All CIs seen for the first time 2 days ago (ICO just installed): no cell is N/A for being new."""
     _ci(db, "vm-x", first_seen=NOW - dt.timedelta(days=2))

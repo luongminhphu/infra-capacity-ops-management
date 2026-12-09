@@ -30,15 +30,16 @@ def _state(db: Session, cfg: AgentSourceConfig) -> StdAgentSourceState:
 
 
 def store(db: Session, cfg: AgentSourceConfig, data: Dict[str, Any], now: dt.datetime) -> StdAgentSourceState:
-    old = {a: (f, m) for a, f, m in db.query(StdAgentHost.agent_id, StdAgentHost.first_seen, StdAgentHost.match_state)
+    old = {a: (f, m, c) for a, f, m, c in db.query(StdAgentHost.agent_id, StdAgentHost.first_seen, StdAgentHost.match_state,
+                                                    StdAgentHost.match_candidates)
            .filter(StdAgentHost.source_key == cfg.key)}        # first_seen and the CI build's last match survive the replace
     agents = {a["agentId"]: a for a in data.get("agents") or []}
     db.query(StdAgentHost).filter_by(source_key=cfg.key, kind=cfg.kind).delete(synchronize_session=False)
     db.bulk_insert_mappings(StdAgentHost, [{
         "source_key": cfg.key, "kind": cfg.kind, "agent_id": aid, "hostname": a.get("hostname"), "fqdn": a.get("fqdn"),
         "ips_json": json.dumps(a["ips"]), "macs_json": json.dumps(a["macs"]), "os": a.get("os"), "version": a.get("version"),
-        "status": a["status"], "last_checkin": a.get("lastCheckin"), "first_seen": old.get(aid, (None, None))[0] or now,
-        "match_state": old.get(aid, (None, None))[1]} for aid, a in agents.items()])
+        "status": a["status"], "last_checkin": a.get("lastCheckin"), "first_seen": old.get(aid, (None,))[0] or now,
+        "match_state": old.get(aid, (None, None))[1], "match_candidates": old.get(aid, (None, None, None))[2]} for aid, a in agents.items()])
     row = _state(db, cfg)
     row.kind, row.name, row.version, row.agent_count = cfg.kind, (cfg.name or cfg.key)[:255], data.get("version"), len(agents)
     row.last_ok_at, row.last_error, row.last_error_at = now, None, None

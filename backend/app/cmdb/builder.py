@@ -430,8 +430,9 @@ def _std_agents(db: Session, g: Graph, vm_in: Dict[Identity, Dict[str, Any]], no
                                       list(vm_in.values()), noise_cidrs=noise_networks()))
         for key, r in res.items():
             h, code = rows[key], CODE_OF_KIND[rows[key].kind]
-            if r["state"] != h.match_state:          # unchanged rows are not rewritten
-                g.std_match[h.id] = r
+            cands = json.dumps([c["name"] for c in r["candidates"] if c.get("name")][:5], ensure_ascii=False) if r["state"] == "ambiguous" else None
+            if (r["state"], cands) != (h.match_state, h.match_candidates):          # unchanged rows are not rewritten
+                g.std_match[h.id] = {**r, "matchCandidates": cands}
             if r["state"] == "ambiguous":
                 for c in r["candidates"]:
                     ambiguous[c["ciKey"]].add(code)
@@ -470,8 +471,8 @@ def _store_std_matches(db: Session, g: Graph) -> None:
     from ..std_agents.models import StdAgentHost
     try:
         with db.begin_nested():
-            db.execute(update(StdAgentHost.__table__).where(StdAgentHost.__table__.c.id == bindparam("hid")).values(match_state=bindparam("st")),
-                       [{"hid": i, "st": r["state"]} for i, r in g.std_match.items()])
+            db.execute(update(StdAgentHost.__table__).where(StdAgentHost.__table__.c.id == bindparam("hid")).values(match_state=bindparam("st"), match_candidates=bindparam("cand")),
+                       [{"hid": i, "st": r["state"], "cand": r.get("matchCandidates")} for i, r in g.std_match.items()])
     except Exception:
         logger.exception("std_agent_host match not written")
 

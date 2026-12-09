@@ -323,7 +323,7 @@ def _reverse(db: Session, cols: List[str]):
         if h.kind in std and h.source_key in keys.get(h.kind, ()):
             out.append({"agent": std[h.kind], "source": h.source_key, "hostname": h.hostname or h.fqdn,
                         "ips": json.loads(h.ips_json or "[]"), "os": h.os, "lastCheckin": to_iso_utc(h.last_checkin), "state": h.match_state,
-                        "reason": UNMATCHED[h.match_state]})
+                        "reason": UNMATCHED[h.match_state], "candidates": json.loads(h.match_candidates or "[]")})
     if "sophos" in cols:
         join = db.query(EpEndpoint, EpVmMatch.state, EpVmMatch.candidates).outerjoin(
             EpVmMatch, (EpVmMatch.source_key == EpEndpoint.source_key) & (EpVmMatch.endpoint_id == EpEndpoint.endpoint_id)
