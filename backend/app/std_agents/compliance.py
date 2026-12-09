@@ -14,7 +14,7 @@ from ..config import get_settings
 from ..endpoint.models import EpEndpoint, EpVmMatch
 from ..models import AppSetting, utcnow
 from ..shared.text import vn_num
-from ..shared.vm_scope import RULE_MATCHES, default_hit, rule_hit
+from ..shared.vm_scope import RULE_ACTIONS, RULE_MATCHES, agent_scope, default_hit, rule_hit
 from ..timeutil import parse_iso_utc, to_iso_utc, to_vn_date
 from . import source_keys
 from .models import AGENT_CODES, StdAgentExemption, StdAgentHost, StdAgentSourceState
@@ -143,14 +143,17 @@ def appliance_rules(db: Session) -> List[Dict[str, str]]:
         except ValueError:
             continue
         if isinstance(r, dict) and r.get("match") in RULE_MATCHES and r.get("value"):
-            out.append({"match": r["match"], "value": str(r["value"]), "reason": str(r.get("reason") or "")})
+            out.append({"match": r["match"], "value": str(r["value"]), "reason": str(r.get("reason") or ""),
+                        "action": r["action"] if r.get("action") in RULE_ACTIONS else "exclude"})
     return out
 
 
 def rule_counts(db: Session, rules: List[Dict[str, str]]):
     """(VMs the built-in words match, [VMs each of `rules` matches], VMs counted) over the active, powered-on, non-template VM CIs: one pass,
-    so an over-broad rule shows its reach before the next CI build applies it."""
+    so an over-broad rule shows its reach before the next CI build applies it. An include rule counts only the VMs it would bring
+    into scope (currently out of scope)."""
     default, per, total = 0, [0] * len(rules), 0
+    excludes = [r for r in rules if r.get("action") != "include"]
     for ci in _vm_cis(db, None):
         attrs = parse_attrs(ci.attrs)
         if not attrs.get("powerOn") or attrs.get("template"):
@@ -159,7 +162,8 @@ def rule_counts(db: Session, rules: List[Dict[str, str]]):
         vm = {"vm": ci.name, "guestFullName": attrs.get("os")}
         default += default_hit(vm)
         for i, r in enumerate(rules):
-            per[i] += rule_hit(vm, r)
+            if rule_hit(vm, r) and (r.get("action") != "include" or agent_scope(vm, excludes) is not None):
+                per[i] += 1
     return default, per, total
 
 

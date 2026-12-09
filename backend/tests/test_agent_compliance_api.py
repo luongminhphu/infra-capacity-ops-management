@@ -159,11 +159,16 @@ def test_appliance_rules_and_bulk_mark_api(seeded, app_):
     put = admin.put("/api/agent-compliance/appliance-rules", json={"rules": [ok]}).json()
     assert put == {"ok": True}
     g = viewer.get("/api/agent-compliance/appliance-rules").json()
-    assert g["rules"] == [{**ok, "matched": 0}] and "vcsa" in g["defaults"]["nameWords"] and "matched" in g["defaults"]
+    assert g["rules"] == [{**ok, "action": "exclude", "matched": 0}] and "vcsa" in g["defaults"]["nameWords"] and "matched" in g["defaults"]
     db = SessionLocal()
     a = db.query(AuditLog).filter_by(action="agent.appliance_rules.set").order_by(AuditLog.id.desc()).first()
-    assert json.loads(a.detail)["rules"] == [ok]
+    assert json.loads(a.detail)["rules"] == [{**ok, "action": "exclude"}]
     db.close()
+    inc = {**ok, "match": "name_exact", "action": "include"}
+    assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": [inc]}).status_code == 200
+    assert viewer.get("/api/agent-compliance/appliance-rules").json()["rules"] == [{**inc, "matched": 0}]
+    assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": [{**ok, "action": "x"}]}).status_code == 422
+    assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": [ok]}).status_code == 200
     assert admin.put("/api/agent-compliance/appliance-rules", json={"rules": []}).status_code == 200
     assert viewer.get("/api/agent-compliance/appliance-rules").json()["rules"] == []
 

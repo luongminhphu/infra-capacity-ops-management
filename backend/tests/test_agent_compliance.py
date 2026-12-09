@@ -309,6 +309,33 @@ def test_rule_counts_matched_per_rule(db):
     assert compliance.check_rule({"match": "name_contains", "value": '"' * 100, "reason": '\\' * 40}) is False
 
 
+def test_include_rule_beats_default_exclude_and_os():
+    from app.shared.vm_scope import agent_scope
+    inc = {"match": "name_exact", "value": "nsx-app", "reason": "Ứng dụng thật", "action": "include"}
+    exc = {"match": "name_prefix", "value": "nsx", "reason": "x", "action": "exclude"}
+    lin = {"guestFullName": "Ubuntu Linux"}
+    assert agent_scope({"vm": "NSX-app", **lin}) == "Appliance VMware (mặc định)"
+    assert agent_scope({"vm": "NSX-app", **lin}, [exc, inc]) is None               # beats default word + exclude rule
+    assert agent_scope({"vm": "nsx-app", "guestFullName": "VMware Photon"}, [inc]) is None
+    assert agent_scope({"vm": "nsx-app", "guestFullName": "Cisco IOS"}, [inc]) is None       # beats OS outside the server list
+    assert agent_scope({"vm": "nsx-app2", **lin}, [inc]) == "Appliance VMware (mặc định)"    # name_exact is not a substring
+    assert agent_scope({"vm": "webapp01", **lin}, [{"match": "name_exact", "value": "app", "reason": "r", "action": "exclude"}]) is None
+    assert agent_scope({"vm": "app", **lin}, [{"match": "name_exact", "value": "app", "reason": "r"}]) == "Appliance: r"   # no action = exclude
+
+
+def test_include_rule_counts_only_vms_brought_into_scope(db):
+    _ci(db, "nsx-app")
+    _ci(db, "app01")
+    _ci(db, "vcsa-like-app")
+    db.commit()
+    rules = [{"match": "name_contains", "value": "app", "reason": "r", "action": "include"},
+             {"match": "name_exact", "value": "app01", "reason": "r", "action": "exclude"}]
+    _, per, total = compliance.rule_counts(db, rules)
+    assert (per, total) == ([3, 1], 3)       # nsx-app + vcsa-like-app (default words) + app01 (the exclude rule) would all enter scope
+    assert compliance.rule_counts(db, rules[:1])[1] == [2]          # without that exclude rule app01 is already in scope
+    assert compliance.check_rule({"match": "name_contains", "value": "x" * 100, "reason": "y" * 80, "action": "include"}) is True
+
+
 # ---- A-03e: appliance rules + "all" exemption
 def test_appliance_rules_name_prefix_os_and_defaults():
     from app.shared.vm_scope import agent_scope
@@ -328,7 +355,7 @@ def test_appliance_rules_roundtrip_and_builder_scope(db):
     rules = [{"match": "name_prefix", "value": "f5-", "reason": "LB"}, {"match": "os_contains", "value": "bsd", "reason": "BSD"}]
     compliance.save_appliance_rules(db, rules)
     db.commit()
-    assert compliance.appliance_rules(db) == rules
+    assert compliance.appliance_rules(db) == [{**r, "action": "exclude"} for r in rules]      # rows saved without action read as exclude
     compliance.save_appliance_rules(db, [])
     db.commit()
     assert compliance.appliance_rules(db) == []

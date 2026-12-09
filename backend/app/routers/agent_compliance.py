@@ -96,7 +96,8 @@ def exemption_delete(exemption_id: int, user: User = Depends(require_admin), db:
 
 class RuleBody(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
-    match: Literal["name_contains", "name_prefix", "os_contains"]
+    match: Literal["name_contains", "name_prefix", "name_exact", "os_contains"]
+    action: Literal["exclude", "include"] = "exclude"
     value: str = Field(min_length=1, max_length=compliance.MAX_VALUE)
     reason: str = Field(min_length=1, max_length=compliance.MAX_REASON)
 

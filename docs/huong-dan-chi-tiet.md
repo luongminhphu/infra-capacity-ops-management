@@ -1406,6 +1406,9 @@ Trả lời một câu: VM nào chưa cài đủ agent tiêu chuẩn của tổ 
   `app_settings` khoá `agents.appliance_rules.NNN`. Quy tắc mặc định (VCSA, NSX, vRO / vRLI, Aria, OME, NetBackup, ESXi, vCLS, Photon…)
   hiện chung danh sách và không xoá được. Mỗi quy tắc ghi số VM đang khớp; khớp hơn 20 % số VM tính mẫu số thì có ghi chú quy tắc quá rộng. Quy tắc có hiệu lực ở
   lần dựng sổ CI kế tiếp (sau lần đồng bộ), không tức thì; cùng lúc áp cho P01.
+  Mỗi quy tắc có *Hành động*: *Loại trừ* (mặc định) hoặc *Bắt buộc cài* — đưa VM bị nhận nhầm là appliance (từ khoá mặc định, quy tắc
+  loại trừ, HĐH ngoài danh sách) về lại phạm vi cần agent; thắng mọi cách loại trừ nhưng miễn trừ *Tất cả (appliance)*, VM tắt và template
+  vẫn ngoài ma trận. Kiểu khớp *Tên đúng bằng* so cả tên VM, không chuỗi con. Số “đang khớp” của quy tắc bắt buộc cài = VM đang ngoài phạm vi sẽ được đưa vào.
 - **Quyền**: mọi người dùng xem; ghi miễn trừ / quy tắc cần admin (có ghi nhật ký). Theo **bộ lọc Owner** (chỉ VM của hệ thống đã chọn).
 - **Báo cáo** (Trung tâm báo cáo → Sức khoẻ & cấu hình hạ tầng → *Tuân thủ agent tiêu chuẩn*; nút Excel nhanh ở trang, cùng số liệu):
   - **Excel**: sheet Tóm tắt (theo agent), Ma trận (VM · IP · cluster · hệ thống · HĐH · 4 ô · Đạt), VM thiếu agent, Miễn trừ,

@@ -33,7 +33,7 @@ appliance về lại phạm vi; tab Agent không khớp VM gợi ý VM ứng vi�
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
 | B-01 | Inbox nguồn `agents` (D1) | — | TB | done |
-| B-02 | Quy tắc include + name_exact (D2), API + editor | — | Cao (scope dùng chung P01) | todo |
+| B-02 | Quy tắc include + name_exact (D2), API + editor | — | Cao (scope dùng chung P01) | done |
 | B-03 | Ứng viên VM cho HSOC / PMP / SDP (D3) | — | Cao (schema, builder) | todo |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)

@@ -8,7 +8,8 @@ const CMP_CELL = {
 };
 const CMP_RANK = { missing: 0, stale: 1, unknown: 2, exempt: 3, ok: 4, na: 5 };
 const CMP_STATUS = [['', 'Mọi trạng thái'], ['missing', 'Có ô Thiếu'], ['stale', 'Có ô Mất liên lạc'], ['unknown', 'Có ô Chưa xác định'], ['exempt', 'Có miễn trừ']];
-const CMP_MATCH = { name_contains: 'Tên chứa', name_prefix: 'Tên bắt đầu bằng', os_contains: 'HĐH chứa' };
+const CMP_MATCH = { name_contains: 'Tên chứa', name_prefix: 'Tên bắt đầu bằng', name_exact: 'Tên đúng bằng', os_contains: 'HĐH chứa' };
+const CMP_ACTION = { exclude: 'Loại trừ', include: 'Bắt buộc cài' };
 const CMP_PAGE = 500, CMP_MAX_PICK = 500;      // the batch API takes at most 500 VMs per call
 const cmpState = { tab: 'matrix', q: '', miss: [], st: '', vc: '', cl: '', sys: '', limit: CMP_PAGE, sel: new Set(), msOpen: '',
   uq: '', ulimit: CMP_PAGE, err: '', data: null, ex: null, rules: null, rulesDraft: null, note: '' };
@@ -160,9 +161,10 @@ function cmpExemptTab() {
     ${admin ? `<td><button class="btn btn-ghost btn-sm" type="button" data-cmp-del="${e.id}">Xoá</button></td>` : ''}</tr>`).join('');
   const d = rules.defaults, den = rules.vmTotal;       // the matches count the same VMs: active, powered-on, non-template
   const wide = rules.rules.map((r, i) => [r, i]).filter(([r]) => den && r.matched * 5 > den)
-    .map(([r, i]) => uiNote(`Quy tắc ${i + 1} khớp ${uiNumber(r.matched)} / ${uiNumber(den)} VM (${uiNumber(r.matched * 100 / den, 1)} %) — kiểm lại có quá rộng không`, 'warn')).join('');
-  const saved = (r) => rules.rules.find(x => x.match === r.match && x.value === r.value && x.reason === r.reason);      // edited / new rows have no count yet
-  const ruleRows = draft.map((r, i) => `<tr><td><select data-cmp-rule="${i}" data-f="match" aria-label="Loại khớp"${admin ? '' : ' disabled'}>${Object.entries(CMP_MATCH).map(([v, t]) => `<option value="${v}"${v === r.match ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
+    .map(([r, i]) => uiNote(`Quy tắc ${i + 1} ${r.action === 'include' ? 'đưa vào phạm vi' : 'khớp'} ${uiNumber(r.matched)} / ${uiNumber(den)} VM (${uiNumber(r.matched * 100 / den, 1)} %) — kiểm lại có quá rộng không`, 'warn')).join('');
+  const saved = (r) => rules.rules.find(x => x.action === r.action && x.match === r.match && x.value === r.value && x.reason === r.reason);      // edited / new rows have no count yet
+  const ruleRows = draft.map((r, i) => `<tr><td><select data-cmp-rule="${i}" data-f="action" aria-label="Hành động"${admin ? '' : ' disabled'}>${Object.entries(CMP_ACTION).map(([v, t]) => `<option value="${v}"${v === r.action ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
+    <td><select data-cmp-rule="${i}" data-f="match" aria-label="Loại khớp"${admin ? '' : ' disabled'}>${Object.entries(CMP_MATCH).map(([v, t]) => `<option value="${v}"${v === r.match ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
     <td><input data-cmp-rule="${i}" data-f="value" maxlength="100" value="${esc(r.value)}" aria-label="Giá trị"${admin ? '' : ' disabled'}></td>
     <td><input data-cmp-rule="${i}" data-f="reason" maxlength="80" value="${esc(r.reason)}" aria-label="Lý do"${admin ? '' : ' disabled'}></td>
     <td>${saved(r) ? `${uiNumber(saved(r).matched)} VM` : '—'}</td>
@@ -172,10 +174,10 @@ function cmpExemptTab() {
     <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Danh sách miễn trừ"><table class="data-table"><thead><tr><th>VM · IP</th><th>Agent</th><th>Lý do</th><th>Người đặt</th><th>Hạn</th><th>Trạng thái</th>${admin ? '<th></th>' : ''}</tr></thead>
       <tbody>${rows || uiEmptyRow(admin ? 7 : 6, 'Chưa có miễn trừ nào.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Quy tắc appliance</div>
-      <p class="panel-sub">VM khớp quy tắc là “Không áp dụng” ở mọi cột. Quy tắc mặc định luôn có, không xoá được.</p></div></div>
+      <p class="panel-sub">Quy tắc Loại trừ: VM khớp là “Không áp dụng” ở mọi cột. Quy tắc Bắt buộc cài đưa VM về lại phạm vi, thắng cả quy tắc mặc định. Quy tắc mặc định luôn có, không xoá được.</p></div></div>
       <p class="muted-sub ag-default">Mặc định (${esc(d.reason)}): tên chứa ${d.nameWords.map(w => `“${esc(w)}”`).join(', ')}; tên bắt đầu bằng “${esc(d.nameStartsWith)}”; HĐH chứa “${esc(d.osContains)}”. Đang khớp ${uiNumber(d.matched)} VM.</p>${wide}
-      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Quy tắc appliance của admin"><table class="data-table ag-rules"><thead><tr><th>Loại khớp</th><th>Giá trị</th><th>Lý do</th><th>Đang khớp</th>${admin ? '<th></th>' : ''}</tr></thead>
-        <tbody>${ruleRows || uiEmptyRow(admin ? 5 : 4, 'Chưa có quy tắc riêng.')}</tbody></table></div>
+      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Quy tắc appliance của admin"><table class="data-table ag-rules"><thead><tr><th>Hành động</th><th>Loại khớp</th><th>Giá trị</th><th>Lý do</th><th>Đang khớp</th>${admin ? '<th></th>' : ''}</tr></thead>
+        <tbody>${ruleRows || uiEmptyRow(admin ? 6 : 5, 'Chưa có quy tắc riêng.')}</tbody></table></div>
       ${admin ? `<div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" data-cmp-rule-add>Thêm quy tắc</button>
         <button class="btn btn-primary btn-sm" type="button" data-cmp-rule-save>Lưu quy tắc</button></div>` : ''}</section>`;
 }
@@ -262,7 +264,7 @@ function cmpDialog(kind) {
 }
 
 async function cmpSaveRules() {
-  const rules = cmpState.rulesDraft.map(r => ({ match: r.match, value: r.value.trim(), reason: r.reason.trim() }));
+  const rules = cmpState.rulesDraft.map(r => ({ action: r.action || 'exclude', match: r.match, value: r.value.trim(), reason: r.reason.trim() }));
   const bad = rules.findIndex(r => !r.value || !r.reason);
   if (bad >= 0) { cmpState.note = `Quy tắc ${bad + 1}: giá trị và lý do không được để trống.`; $('#cmpNote').innerHTML = uiNote(cmpState.note, 'crit'); return; }
   try {
@@ -304,7 +306,7 @@ function cmpBind(mount) {
       try { await api.agentCompliance.exemptionDelete(del.dataset.cmpDel); await cmpReload(); } catch (err) { $('#cmpNote').innerHTML = uiNote(err.message, 'crit'); }
       return;
     }
-    if (t.closest('[data-cmp-rule-add]')) { cmpState.rulesDraft.push({ match: 'name_contains', value: '', reason: '' }); return full(); }
+    if (t.closest('[data-cmp-rule-add]')) { cmpState.rulesDraft.push({ action: 'exclude', match: 'name_contains', value: '', reason: '' }); return full(); }
     const rdel = t.closest('[data-cmp-rule-del]');
     if (rdel) { cmpState.rulesDraft.splice(Number(rdel.dataset.cmpRuleDel), 1); return full(); }
     if (t.closest('[data-cmp-rule-save]')) return cmpSaveRules();
