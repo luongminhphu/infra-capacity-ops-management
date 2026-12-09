@@ -11,17 +11,21 @@ appliance về lại phạm vi; tab Agent không khớp VM gợi ý VM ứng vi�
 - Discord / kho sự kiện cho độ phủ agent: không phải sự cố gắn CI; chỉ Inbox.
 
 # Ràng buộc & quyết định
-- D1: Inbox nguồn mới `agents` ("Tuân thủ agent"), mỗi cột agent một mục khi `level` ∈ warn / bad / crit (từ `_stats`, ngưỡng D13 cũ),
-  page `ops-conform`; cột nguồn ok nhưng "pending" quá 6 giờ (theo `std_agent_source_state` / `ep_source_state` lần đồng bộ ok đầu) → mục `bad`
-  "Chưa ghép agent với VM". Nguồn lỗi không tạo mục (đã có ở trạng thái nguồn). Không thêm vào `events.SOURCES`.
-- D2: Quy tắc appliance có `action`: `exclude` (mặc định, như cũ) | `include` = "Bắt buộc cài agent". `include` thắng mọi thứ (từ khoá
-  mặc định, quy tắc exclude, HĐH ngoài danh sách) → agentScope None. Thêm match `name_exact`. Hiệu lực sau lần dựng sổ CI kế tiếp (như quy tắc cũ).
-  Miễn trừ appliance (exemption `all`) vẫn thắng include (người đánh dấu tay).
-- D3: Cột mới `std_agent_host.match_candidates` (Text nullable, JSON tên VM ≤ 5) ghi cùng UPDATE với match_state khi ambiguous;
-  bảng chưa phát hành (nhánh chưa merge) → chỉ khai trên model, không cần `additive`. `_reverse` trả `candidates` như Sophos.
+- D1: Inbox nguồn mới `agents` ("Tuân thủ agent"), cột HSOC / PMP / SDP (Sophos bỏ: P01 đã có mục theo VM — C-02 F4) một mục khi
+  `level` ∈ warn / bad / crit, page `ops-conform`, `alert_key` = ("agents", code) không chứa % / mức. Số liệu từ hàm mỏng
+  `compliance.column_stats(db, now)` (một lượt `_matrix` + `_stats`, không `build()`). Cột "pending" và agent cũ nhất của cột
+  (min `first_seen` theo nguồn đã cấu hình) > 6 giờ → mục `bad` "Chưa ghép agent với VM" (F2). Nguồn lỗi không tạo mục.
+  Không thêm vào `events.SOURCES` / Discord. Không có cờ feature cho trang.
+- D2: Quy tắc appliance có `action`: `exclude` (mặc định; JSON cũ không có trường = exclude) | `include` "Bắt buộc cài agent".
+  `include` thắng từ khoá mặc định, quy tắc exclude và HĐH ngoài danh sách → agentScope None. Match mới `name_exact` (so cả tên,
+  không chuỗi con). Miễn trừ appliance (exemption `all`), VM tắt, template vẫn ngoài ma trận. Hiệu lực sau lần dựng sổ CI kế tiếp.
+  Số xem trước của quy tắc include = số VM hiện đang ngoài phạm vi sẽ được đưa vào (F5).
+- D3: Cột `std_agent_host.match_candidates` (Text nullable, JSON list tên VM ≤ 5, `_json` ở cuối models.py, thêm dòng `additive`
+  cho DB dev). Collector mang theo như `match_state`; builder so (state, candidates), rời ambiguous ghi NULL. Ứng viên chỉ tên VM
+  (như Sophos). `_reverse` trả `candidates` cho mọi agent.
 
 # Tiêu chí hoàn thành
-- [ ] `python -m pytest tests -q` pass; test mới: inbox agents (mức + pending 6 giờ), quy tắc include (thắng default / exclude, thua exemption all), candidates HSOC.
+- [ ] `python -m pytest tests -q` pass; test mới: inbox agents (mức, bỏ Sophos, pending > 6 giờ), quy tắc include (thắng default / exclude, thua exemption all, JSON cũ = exclude, name_exact không chuỗi con, độ dài biên 255), candidates HSOC qua sync → build → sync → build.
 - [ ] `python backend/scripts/gen_api_client.py` không đổi file (hoặc commit kết quả).
 - [ ] ui_audit 1440 + 390 trang `#/conform` không lỗi mới.
 
