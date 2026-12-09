@@ -1,5 +1,44 @@
-# PLAN
-(chưa có tính năng đang làm — Tuân thủ agent đợt 2 đã đóng, xem HISTORY.md 09/12)
+# PLAN — Tổng hợp tài sản bấm được + 2 việc còn để lại của Tuân thủ (09/12)
+
+# Mục tiêu
+1. Kiểm kê → Tổng hợp tài sản: bấm vào mỗi con số mở danh sách đúng các đối tượng được đếm (mỗi dòng dẫn tới thẻ đối tượng),
+   hoặc mở trang chi tiết đã có bộ lọc tương ứng.
+2. Số "Đang khớp" của quy tắc appliance đúng cả với VM Proxmox (HĐH chỉ có ở toolsGuestFullName / guestId).
+3. Một nguồn agent mới chưa ghép xong cạnh nguồn cùng loại đã ghép: cột đọc "Chưa xác định", không phải "Thiếu".
+
+# Ngoài phạm vi
+- Trang danh sách CI chung (Sổ CI) — chỉ hộp thoại danh sách của Tổng hợp tài sản.
+- Bộ lọc nền tảng trên trang Host & VM, bộ lọc type / platform trên Bảo vệ endpoint (hộp thoại thay thế).
+- File xuất mới (không đổi Trung tâm báo cáo).
+
+# Ràng buộc & quyết định
+- D1: Drill-down = hộp thoại danh sách lấy từ endpoint mới `GET /api/licensing/summary/items?group=<khoá>` (get_current_user, module
+  như `/summary`), dùng **cùng phép tính** với `summary.build` (một nguồn số: số dòng = con số đã hiện), toàn tổ chức như trang.
+  Khoá: `phys:all|virt|bare|bare_win`, `host:<platform>`, `storage`, `vm:all|on|off`, `os:<category>`, `winver:<tên>`,
+  `linuxver:<tên>`, `ep:<type>|<platform>` (alive + stale), `sw:<product>`. Mỗi dòng: tên (link thẻ đối tượng qua `uiEntityLink`
+  khi có), IP cho VM (quy tắc 9), cột phụ theo loại. Tối đa 1.000 dòng, nói rõ "x / y".
+- D2: Không dùng hộp thoại khi đã có trang lọc được: Dell OME → `hardware`, Sổ DC · <loại> → `dc-assets?cat=` (thêm đọc `cat`),
+  Mảng lưu trữ → `infra-storage`, dòng license → `lic-assess`, VM thiếu Sophos giữ như cũ. Link qua `homeLink(page, query)`.
+- D3: Số liệu bấm được = nút trông như số (`link-btn` / `num`), có `aria-label` "Xem danh sách …"; bàn phím dùng được.
+- D4: CI VM thêm `attrs.osText` = chuỗi HĐH `vm_scope._name_os` dùng (guestFullName + toolsGuestFullName + guestId); `rule_counts`
+  dựng vm dict từ `osText` (thiếu thì `os`). Hiệu lực sau lần dựng sổ CI kế tiếp.
+- D5: `_pending` xét theo từng nguồn: nguồn đã cấu hình, ok, có agent mà chưa agent nào được ghép → cả cột "pending" (Chưa xác định,
+  P01 tạm dừng nếu Sophos) cho tới lần dựng sổ CI kế tiếp. Mục Inbox "chưa ghép" tính 6 giờ theo min first_seen của **các nguồn đang
+  pending**, không phải cả kind.
+
+# Tiêu chí hoàn thành
+- [ ] `python -m pytest tests -q` pass; test mới: mỗi khoá items trả đúng số dòng = số ở build (demo), khoá lạ 422;
+      rule_counts với VM Proxmox; pending một phần (hai nguồn hsoc, một chưa ghép).
+- [ ] `python backend/scripts/gen_api_client.py` đã chạy, test_api_catalog / test_frontend_api_usage / test_owner_access pass.
+- [ ] ui_audit `assets/summary` 1440 + 390 không lỗi mới; ảnh hộp thoại.
+
+# Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| C-01 | osText + rule_counts (D4) | — | TB (builder) | todo |
+| C-02 | Pending theo nguồn + Inbox (D5) | — | TB | todo |
+| C-03 | Backend `summary/items` (D1) | — | Cao (endpoint mới) | todo |
+| C-04 | Frontend số bấm được + hộp thoại + dc-assets cat (D1–D3) | C-03 | TB | todo |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 
