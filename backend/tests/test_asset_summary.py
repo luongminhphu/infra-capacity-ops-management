@@ -297,6 +297,16 @@ def test_not_pending_with_matches_keeps_numbers(env):
     assert (e["pending"], e["pendingAgents"], e["coveragePct"]) == (False, 3, 80.0)    # ep-phys1, ep-mac, ep-pc2 have no row
 
 
+def test_sophos_partial_pending_reads_wait_match(env, monkeypatch):
+    # one of two Sophos sources unmatched: matches exist (all_pending False) but the column is pending, not "source down"
+    monkeypatch.setattr(compliance, "agent_sources", lambda _db, _now, _st=None: {
+        a["code"]: {"configured": a["code"] == "sophos", "ok": a["code"] != "sophos", **({"reason": compliance.PENDING} if a["code"] == "sophos" else {})}
+        for a in compliance.AGENTS})
+    e = summary.build(env, True, TODAY, NOW)["endpoint"]
+    assert (e["pending"], e["pendingLabel"], e["coveragePct"]) == (True, "chờ ghép agent ↔ VM", None)
+    assert "Chờ ghép agent ↔ VM (lần dựng sổ CI kế tiếp)." in _line(summary.build(env, True, TODAY, NOW), "sophos_server")["gaps"]
+
+
 def test_not_synced_source_is_pending(env):
     env.query(EpEndpoint).delete()
     env.commit()
@@ -327,3 +337,61 @@ def test_sophos_not_declared_is_not_zero_percent(env, monkeypatch):
     ss = _line(res, "sophos_server")
     assert ss["confidence"] == "low"
     assert "Chưa có nguồn Sophos — nhu cầu là ước tính từ số VM máy chủ." in ss["gaps"]
+
+
+# ---- summary.items: every list has the same total as the number build() shows ----
+
+def test_items_total_equals_build_number_for_every_group(env):
+    res = summary.build(env, True, TODAY, NOW)
+    ps, v, e = res["hardware"]["physicalServers"], res["virtual"], res["endpoint"]
+    cat = next(c for c, b in v["byCategory"].items() if b["count"])
+    win = next(iter(v["windowsVersions"]))
+    expect = [("phys:all", ps["total"]), ("phys:virt", ps["virtualization"]), ("phys:bare", ps["bareMetal"]),
+              ("phys:bare_win", ps["bareMetalWindows"]), ("host:vmware", res["hardware"]["hosts"]["vmware"]["count"]),
+              ("host:proxmox", res["hardware"]["hosts"]["proxmox"]["count"]), ("storage", None),
+              ("vm:all", v["total"]), ("vm:on", v["poweredOn"]), ("vm:off", v["poweredOff"]), (f"os:{cat}", v["byCategory"][cat]["count"]),
+              (f"winver:{win}", v["windowsVersions"][win]), ("sw:sql_server", 4), ("sw:office", 1)]
+    for g, n in expect:
+        if g == "storage":
+            continue
+        r = summary.items(env, g, now=NOW)
+        assert r["total"] == n and len(r["rows"]) == n and r["total"] > 0, g
+        assert all("name" in row and "entity" in row for row in r["rows"])
+    env.add(Ci(type="storage_array", name="arr1", source_kind="storage", source_key="arr1"))
+    env.commit()
+    assert summary.items(env, "storage", now=NOW)["total"] == summary.build(env, True, TODAY, NOW)["hardware"]["storageArrays"] == 1
+    for t, p, a, s in ((x["type"], x["platform"], x["alive"], x["stale"]) for x in e["byTypePlatform"]):
+        assert summary.items(env, "ep", t, p, "alive", now=NOW)["total"] == a
+        assert summary.items(env, "ep", t, p, "stale", now=NOW)["total"] == s
+    assert any(x["stale"] for x in e["byTypePlatform"])
+    alive = summary.items(env, "ep", "server", "windows", "alive", NOW)["rows"]
+    stale = summary.items(env, "ep", "server", "windows", "stale", NOW)["rows"]
+    assert not any(r["stale"] for r in alive) and all(r["stale"] for r in stale)
+    assert "EP-SQL01" in {r["name"] for r in alive} and [r["name"] for r in stale] == ["EP-OLDSRV"]
+
+
+def test_items_matched_agent_rows_carry_vm_ip(env):
+    VMS[0]["ipAddress"] = "10.0.0.1"                                         # sql01 (module data, restored below)
+    try:
+        vm_ip.invalidate()
+        for r in (summary.items(env, "ep", "server", "windows", "alive", NOW)["rows"], summary.items(env, "sw:sql_server", now=NOW)["rows"]):
+            row = next(x for x in r if x["vm"] == "sql01")
+            assert row["ip"] == "10.0.0.1" and row["vcenterKey"] == "vc1" and row["entity"]["name"] == "sql01"
+            unmatched = next(x for x in r if not x["vm"])
+            assert not unmatched.get("ip") and unmatched["vcenterKey"] is None and unmatched["entity"] is None
+    finally:
+        VMS[0]["ipAddress"] = None
+        vm_ip.invalidate()
+
+
+def test_items_vm_rows_carry_ip_and_entity(env):
+    rows = {r["name"]: r for r in summary.items(env, "vm:all", now=NOW)["rows"]}
+    assert rows["app01"]["ip"] == "10.0.0.9" and rows["app01"]["entity"] == {"type": "vm", "name": "app01", "vc": "vc1"}
+    assert summary.items(env, "linuxver:" + rows["app01"]["os"], now=NOW)["total"] == 1
+
+
+def test_items_bad_group_is_422(admin):
+    for q in ("group=nope", "group=sw:_reported", "group=ep", "group=ep&type=server&platform=windows", "group=ep&type=server&platform=windows&state=x",
+              "group=os:zzz", "group=winver:"):
+        assert admin.get(f"/api/licensing/summary/items?{q}").status_code == 422, q
+    assert admin.get("/api/licensing/summary/items?group=phys:all").status_code == 200

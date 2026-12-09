@@ -5,7 +5,18 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## 08/12 Vận hành → Tuân thủ: ma trận VM × agent tiêu chuẩn (chưa PR)
+## 09/12 Tổng hợp tài sản bấm được + 2 việc còn để lại của Tuân thủ (chưa có PR)
+- M: mỗi con số trên Kiểm kê → Tổng hợp tài sản mở hộp thoại danh sách đúng đối tượng được đếm (`GET /api/licensing/summary/items`, ≤ 5.000 dòng, mỗi dòng dẫn tới thẻ), Dell OME → `hardware`, Sổ DC → `dc-assets?cat=`; CI VM có `attrs.osText` để số "Đang khớp" của quy tắc appliance đúng với VM Proxmox; pending theo từng nguồn (`pendingKeys` / `pendingSince`), Sophos cũng có mục Inbox "chưa ghép".
+- QĐ: một nguồn số — `items` dùng chung helper với `build` (`_phys_rows`, `_storage_q`, `_pick_vms`, `_ep_conds`, `_live_sw`); `ep` cần `type` + `platform` + `state` (alive / stale) — mỗi số bấm riêng; dòng agent / phần mềm có IP của VM đã ghép (`vm_ip.attach`); nhãn cột Tên = tên của dòng; Mục Inbox biến mất một vòng khi thêm nguồn: chấp nhận.
+- Mở: (1) `pendingSince` của Sophos lấy `firstSeen` của agent (ngày đăng ký) nên có thể báo Inbox ngay sau lần đồng bộ đầu nếu sổ CI chưa dựng — cần cột "lần đọc đầu" trên `ep_source_state`; (2) `sw` total đếm endpoint_id, dòng theo (nguồn, id) — lệch khi hai tenant trùng id (hiếm).
+
+## 09/12 Tuân thủ agent đợt 2: Inbox, quy tắc "Bắt buộc cài", VM ứng viên (PR #312)
+- M: Inbox nguồn `agents` (HSOC / PMP / SDP dưới ngưỡng; chưa ghép > 6 giờ theo min first_seen); quy tắc appliance `action` exclude / include (include thắng mặc định + exclude + HĐH lạ, thua miễn trừ appliance), match `name_exact`; `std_agent_host.match_candidates` (collector giữ, builder so state + candidates).
+- QĐ: Inbox không vào events / Discord, Sophos bỏ khỏi Inbox agents (P01 đã có); key Inbox = (agents, code, level); JSON quy tắc cũ không có action = exclude; ghi chú khi include đưa vào ≥ 20 VM.
+- Mở: (1) số xem trước quy tắc đếm thiếu toolsGuestFullName / guestId (VM Proxmox) — cần lưu đủ chuỗi HĐH vào attrs CI; (2) pending một phần (một nguồn mới chưa ghép cạnh nguồn đã ghép); (3) rollback trước #312: xoá quy tắc include trước.
+- Đóng: (1), (2) — vòng 09/12 Tổng hợp tài sản.
+
+## 08/12 Vận hành → Tuân thủ: ma trận VM × agent tiêu chuẩn (PR #312)
 - M: nguồn Elastic Fleet / Patch Manager Plus / kho máy SDP (chỉ GET, `std_agents/`); ma trận VM đang bật (mọi nền tảng ảo hoá) × HSOC / Sophos / PMP / SDP, % đạt theo agent, miễn trừ + appliance (đánh dấu / quy tắc admin), tab Agent không khớp VM; Excel + PDF kỹ thuật / điều hành ở Trung tâm báo cáo; miền "Danh mục" → "Tài sản & Hệ thống".
 - QĐ: D10 HSOC đạt = agent online; D13 ngưỡng 95 / 85 / 70; D14 một số VM thiếu Sophos (`compliance.sophos_missing` / `sophos_column` cho ma trận, P01, Bảo vệ endpoint, Tổng hợp tài sản); D15 mẫu số = VM bật − appliance; D16 miễn trừ agent `all` = appliance + quy tắc `agents.appliance_rules.NNN`; nguồn lỗi / chưa ghép → cột "Chưa xác định", không công bố %; ghép agent ↔ VM chỉ ở `cmdb/builder._std_agents` (leader).
 - Bẫy: cột chưa từng ghép sau đồng bộ đầu phải là "pending" chứ không "Thiếu" (`_pending`); `.lower()` làm hỏng "VM"/"CI"; regex sửa trạng thái bảng task dễ đổi nhầm dòng.

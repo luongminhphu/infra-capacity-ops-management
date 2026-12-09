@@ -181,7 +181,9 @@ def _inventory(db: Session, g: Graph, vcs: Dict[str, str], ds_by_name: Dict[Tupl
                      {"vcenterKey": vc, "cluster": v.get("cluster"), "host": v.get("host"), "platform": vcs.get(vc, "vmware"),
                       "powerOn": bool(v.get("isPoweredOn")), "vcpu": v.get("vcpu"), "ramGB": v.get("ramGB"),
                       # standard-agent matrix (std_agents/compliance.py): OS, why the VM is out of scope, template flag
-                      "os": v.get("guestFullName") or v.get("guestId"), "template": True if v.get("isTemplate") else None,
+                      "os": v.get("guestFullName") or v.get("guestId"),
+                      "osText": " ".join(x for x in (v.get("guestFullName"), v.get("toolsGuestFullName"), v.get("guestId")) if x) or None,
+                      "template": True if v.get("isTemplate") else None,
                       "agentScope": agent_scope(v, appliance_rules),
                       # owner sources (G2b), read by owners/rules.py
                       "folderPath": v.get("folderPath"), "resourcePool": v.get("resourcePool"),

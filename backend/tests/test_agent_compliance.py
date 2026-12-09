@@ -341,6 +341,14 @@ def test_rule_counts_matched_per_rule(db):
     assert compliance.check_rule({"match": "name_contains", "value": '"' * 100, "reason": '\\' * 40}) is False
 
 
+def test_rule_counts_reads_full_os_text(db):
+    _ci(db, "app01", os=None, osText="Ubuntu Linux 22.04")      # only the tools string names a server OS: already in scope
+    _ci(db, "box01", os=None)                                  # no OS text at all: out of scope, so an include rule brings it in
+    db.commit()
+    rules = [{"match": "name_contains", "value": "01", "reason": "r", "action": "include"}]
+    assert compliance.rule_counts(db, rules)[1:] == ([1], 2)
+
+
 def test_include_rule_beats_default_exclude_and_os():
     from app.shared.vm_scope import agent_scope
     inc = {"match": "name_exact", "value": "nsx-app", "reason": "Ứng dụng thật", "action": "include"}
@@ -423,7 +431,7 @@ def test_never_matched_column_is_pending_not_missing(db, monkeypatch):
     monkeypatch.setattr(compliance, "get_settings", lambda: NS(std_agents=lambda: [cfg], itsm=lambda: [], endpoint=lambda: []))
     out = {a["code"]: {"configured": a["code"] == "hsoc", "ok": True} for a in compliance.AGENTS}
     compliance._pending(db, out, source_keys(compliance.get_settings()))
-    assert out["hsoc"] == {"configured": True, "ok": False, "reason": compliance.PENDING}
+    assert out["hsoc"] == {"configured": True, "ok": False, "reason": compliance.PENDING, "pendingKeys": ["ag-p"], "pendingSince": NOW}
     assert out["pmp"] == {"configured": False, "ok": True}
     cell = compliance.cell_state("hsoc", {"powerOn": True}, False, None, False, NOW, compliance.PENDING)
     assert (cell["state"], cell["detail"]["reason"]) == ("unknown", compliance.PENDING)
@@ -447,7 +455,7 @@ def test_pending_ignores_rows_of_removed_source_and_does_not_hide_errors(db, mon
     monkeypatch.setattr(compliance, "get_settings", lambda: real)
     out = {a["code"]: {"configured": a["code"] in ("hsoc", "sophos"), "ok": True} for a in compliance.AGENTS}
     compliance._pending(db, out, source_keys(compliance.get_settings()))
-    assert out["hsoc"] == {"configured": True, "ok": False, "reason": compliance.PENDING}
+    assert out["hsoc"] == {"configured": True, "ok": False, "reason": compliance.PENDING, "pendingKeys": ["ag-new"], "pendingSince": NOW}
     out = {a["code"]: {"configured": a["code"] == "hsoc", "ok": False} for a in compliance.AGENTS}
     compliance._pending(db, out, source_keys(compliance.get_settings()))
     assert out["hsoc"] == {"configured": True, "ok": False}
@@ -457,3 +465,5 @@ def test_pending_ignores_rows_of_removed_source_and_does_not_hide_errors(db, mon
     compliance._pending(db, srcs, source_keys(compliance.get_settings()))
     assert srcs["sophos"]["reason"] == compliance.PENDING
     assert compliance.sophos_missing(db, NOW, srcs) is None
+    db.query(EpEndpoint).filter(EpEndpoint.source_key == "sp1").delete()      # shared test DB: later files seed sp1 / e1
+    db.commit()
