@@ -23,6 +23,7 @@ async function renderDcAssetsView() {
   if (!mount) return;
   const q = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (q.get('level')) { dcState.level = q.get('level'); dcState.onlyIssues = false; }
+  if (q.get('cat')) { dcState.cat = q.get('cat'); dcState.q = ''; dcState.age = ''; dcState.level = ''; dcState.onlyIssues = false; }
   if (q.get('warranty')) dcState.wCase = q.get('warranty');
   dcBind();
   if (!dcState.data) { mount.innerHTML = uiLoading(); await dcLoad(); }

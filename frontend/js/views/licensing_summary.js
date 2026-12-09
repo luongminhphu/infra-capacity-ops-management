@@ -10,6 +10,9 @@ const asState = { allMissing: false, d: null };
 const asN = (v) => (v === null || v === undefined) ? '—' : uiNumber(v);
 const asRange = (a, b) => (b === null || b === undefined || b === a) ? asN(a) : `${asN(a)}–${asN(b)}`;   // min–max when matching is uncertain
 const asList = (rows) => rows.length ? `<table class="data-table"><tbody>${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td class="num">${v}</td></tr>`).join('')}</tbody></table>` : uiEmpty('Chưa có dữ liệu.');
+/* A count that opens the list of what it counts (licensing/summary.items); 0 stays plain text. */
+const asNum = (n, group, title, extra = {}) => !n ? fmtInt(n || 0)
+  : `<button type="button" class="link-btn" data-as-items="${esc(group)}"${extra.type !== undefined ? ` data-as-type="${esc(extra.type)}"` : ''}${extra.platform !== undefined ? ` data-as-platform="${esc(extra.platform)}"` : ''} data-as-title="${esc(title)}" aria-label="${esc(`Xem danh sách ${title}`)}">${fmtInt(n)}</button>`;
 const asPanel = (title, sub, body) => `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div>${sub ? `<p class="panel-sub">${esc(sub)}</p>` : ''}</div></div>${body}</section>`;
 
 function asLicenseTable(lics, showEnt) {
@@ -37,9 +40,49 @@ function asMissingHtml(ep) {
 
 function asSoftwareHtml(sw) {
   if (!sw.available) return uiEmpty(`Chưa có dữ liệu phần mềm cài đặt. ${sw.note || 'Cần tenant Sophos có Extended Detection and Response (XDR) và credential đủ quyền chạy truy vấn Data Lake.'}`);
-  return `${asList(Object.entries(AS_SW).map(([k, l]) => [esc(l), fmtInt(sw.products[k] || 0)]))}
+  return `${asList(Object.entries(AS_SW).map(([k, l]) => [esc(l), asNum(sw.products[k], `sw:${k}`, `máy cài ${l}`)]))}
     <p class="muted-sub">${fmtInt(sw.reported)} / ${fmtInt(sw.windowsEndpoints)} máy Windows có dữ liệu · cập nhật ${esc(uiDateTime(sw.capturedAt, 'short'))}.</p>
     ${sw.note ? `<p class="muted-sub">${esc(sw.note)}</p>` : ''}`;
+}
+
+function asCell(c, v, row) {
+  if (c.key === 'name') {
+    const e = row.entity;
+    if (e && e.type === 'ci') return `<a class="entity-link" href="${esc(uiEntityHref('ci', row.name, null, e.id))}"><strong>${esc(row.name)}</strong></a>`;
+    return e ? uiEntityLink(e.type, e.name, e.vc) : esc(row.name);
+  }
+  if (c.key === 'stale') return v ? uiTag('Mất liên lạc') : '';
+  if (c.key === 'lastSeen') return v ? esc(uiDateTime(v, 'short')) : '—';
+  if (typeof v === 'number') return uiNumber(v);
+  return uiBlank(v) ? '—' : esc(v);
+}
+
+async function asItemsDialog(group, title, type, platform) {
+  const dlg = uiDialog('asItemsDlg', { title });
+  dlg.body.innerHTML = uiLoading();
+  dlg.open();
+  let r;
+  try {
+    const query = { group };
+    if (type !== undefined) query.type = type;
+    if (platform !== undefined) query.platform = platform;
+    r = await api.licensing.assetSummaryItems({ query });
+  } catch (err) { dlg.body.innerHTML = uiError(err.message); return; }
+  const cols = r.columns;
+  const draw = (needle) => {
+    const n = needle.trim().toLowerCase();
+    const rows = n ? r.rows.filter(x => cols.some(c => String(x[c.key] ?? '').toLowerCase().includes(n))) : r.rows;
+    dlg.body.querySelector('[data-as-body]').innerHTML = rows.map(x => `<tr>${cols.map(c => `<td${typeof x[c.key] === 'number' ? ' class="num"' : ''}>${asCell(c, x[c.key], x)}</td>`).join('')}</tr>`).join('')
+      || uiEmptyRow(cols.length, 'Không có dòng nào khớp.');
+    dlg.body.querySelector('[data-as-count]').textContent = `${fmtInt(rows.length)} / ${fmtInt(r.total)}${r.rows.length < r.total ? ' — chỉ hiện 5.000 dòng đầu' : ''}`;
+  };
+  dlg.body.innerHTML = `${r.rows.length > 20 ? '<input type="search" class="input" data-as-q placeholder="Lọc theo tên, IP…" aria-label="Lọc danh sách">' : ''}
+    <div class="table-scroll" role="region" tabindex="0" aria-label="${esc(title)}"><table class="data-table"><caption class="sr-only">${esc(title)}</caption>
+    <thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody data-as-body></tbody></table></div>
+    <p class="muted-sub" data-as-count></p>`;
+  draw('');
+  const q = dlg.body.querySelector('[data-as-q]');
+  if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => draw(q.value), 200); }; }
 }
 
 function asDraw(mount) {
@@ -48,9 +91,11 @@ function asDraw(mount) {
   const hostN = Object.values(hw.hosts).reduce((a, p) => a + p.count, 0);
   const showEnt = d.licenseOn;
   mount.innerHTML = `${uiKpiStrip([
-      { label: 'Máy chủ vật lý', value: fmtInt(ps.total), sub: `${fmtInt(ps.virtualization)} chạy ảo hoá · ${fmtInt(ps.bareMetal)} bare-metal` },
+      { label: 'Máy chủ vật lý', valueHtml: asNum(ps.total, 'phys:all', 'máy chủ vật lý'),
+        subHtml: `${asNum(ps.virtualization, 'phys:virt', 'máy chủ vật lý chạy ảo hoá')} chạy ảo hoá · ${asNum(ps.bareMetal, 'phys:bare', 'máy chủ bare-metal')} bare-metal` },
       { label: 'Host ảo hoá', value: fmtInt(hostN), sub: Object.entries(hw.hosts).map(([p, v]) => `${AS_PLATFORM[p] || p} ${v.count}`).join(' · ') || '—' },
-      { label: 'VM (bật / tổng)', value: `${fmtInt(vt.poweredOn)} / ${fmtInt(vt.total)}`, sub: `${fmtInt(vt.poweredOff)} đang tắt` },
+      { label: 'VM (bật / tổng)', valueHtml: `${asNum(vt.poweredOn, 'vm:on', 'VM đang bật')} / ${asNum(vt.total, 'vm:all', 'mọi VM')}`,
+        subHtml: `${asNum(vt.poweredOff, 'vm:off', 'VM đang tắt')} đang tắt` },
       { label: 'Độ phủ Sophos', value: ep.coveragePct == null ? '—' : `${uiNumber(ep.coveragePct, 1)} %`, ...(ep.configured ? { sub: ep.pendingLabel || ep.coverageSub }
           : { subHtml: `${uiTag('Chưa có nguồn')} <button class="link-btn" type="button" data-nav-link="set-sources">Nguồn dữ liệu</button>` }),
         status: ep.configured && !ep.pending && ep.missing.length ? { cls: 'bad', text: UI_LEVELS.bad[1] } : undefined },
@@ -64,20 +109,26 @@ function asDraw(mount) {
       ${asLicenseTable(d.licenses, showEnt)}</section>
     <div class="as-grid">
       ${asPanel('Phần cứng', 'Máy chủ vật lý theo sổ CI; thiết bị Data Center chỉ để đối chiếu, không cộng vào tổng.', asList([
-        ['Máy chủ vật lý chạy ảo hoá', fmtInt(ps.virtualization)], ['Bare-metal', fmtInt(ps.bareMetal)], ['Bare-metal chạy Windows', fmtInt(ps.bareMetalWindows)],
-        ...Object.entries(hw.hosts).map(([p, v]) => [`Host ${esc(AS_PLATFORM[p] || p)}`, `${fmtInt(v.count)} · ${fmtInt(v.sockets)} socket · ${fmtInt(v.cores)} core`]),
-        ['Mảng lưu trữ', fmtInt(hw.storageArrays)], ['Thiết bị Dell OME', hw.ome.configured ? fmtInt(hw.ome.devices) : 'chưa có nguồn'],
-        ...Object.entries(hw.dcAssets).map(([c, v]) => [`Sổ DC · ${esc(c)}`, `${fmtInt(v.devices)} thiết bị · ${fmtInt(v.units)} đơn vị`])]))}
+        ['Máy chủ vật lý chạy ảo hoá', asNum(ps.virtualization, 'phys:virt', 'máy chủ vật lý chạy ảo hoá')], ['Bare-metal', asNum(ps.bareMetal, 'phys:bare', 'máy chủ bare-metal')],
+        ['Bare-metal chạy Windows', asNum(ps.bareMetalWindows, 'phys:bare_win', 'máy chủ bare-metal chạy Windows')],
+        ...Object.entries(hw.hosts).map(([p, v]) => [`Host ${esc(AS_PLATFORM[p] || p)}`, `${asNum(v.count, `host:${p}`, `host ${AS_PLATFORM[p] || p}`)} · ${fmtInt(v.sockets)} socket · ${fmtInt(v.cores)} core`]),
+        ['Mảng lưu trữ', asNum(hw.storageArrays, 'storage', 'mảng lưu trữ')],
+        ['Thiết bị Dell OME', hw.ome.configured ? `<a href="${esc(homeLink('hardware'))}">${fmtInt(hw.ome.devices)}</a>` : 'chưa có nguồn'],
+        ...Object.entries(hw.dcAssets).map(([c, v]) => [`Sổ DC · ${esc(c)}`, `<a href="${esc(homeLink('dc-assets', `cat=${encodeURIComponent(c)}`))}">${fmtInt(v.devices)}</a> thiết bị · ${fmtInt(v.units)} đơn vị`])]))}
       ${asPanel('Ảo hoá & HĐH', 'VM theo loại hệ điều hành guest.', asList([
-        ...Object.entries(vt.byCategory).map(([c, n]) => [esc(LIC_CATEGORY_LABEL[c] || c), fmtInt(n.count)]),
-        ...Object.entries(vt.windowsVersions).map(([n, c]) => [`Windows · ${esc(n)}`, fmtInt(c)]), ...vt.linuxVersions.map(x => [`Linux · ${esc(x.name)}`, fmtInt(x.count)])]))}
+        ...Object.entries(vt.byCategory).map(([c, n]) => [esc(LIC_CATEGORY_LABEL[c] || c), asNum(n.count, `os:${c}`, `VM ${LIC_CATEGORY_LABEL[c] || c}`)]),
+        ...Object.entries(vt.windowsVersions).map(([n, c]) => [`Windows · ${esc(n)}`, asNum(c, `winver:${n}`, `VM Windows ${n}`)]),
+        ...vt.linuxVersions.map(x => [`Linux · ${esc(x.name)}`, asNum(x.count, `linuxver:${x.name}`, `VM Linux ${x.name}`)])]))}
       ${asPanel('Endpoint (Sophos)', ep.configured ? `${fmtInt(ep.alive)} agent còn hoạt động, ${fmtInt(ep.stale)} mất liên lạc quá 7 ngày.` : '',
-        ep.configured ? asList(ep.byTypePlatform.map(x => [`${esc(x.type)} · ${esc(x.platform)}`, `${fmtInt(x.alive)} hoạt động${x.stale ? ` · ${fmtInt(x.stale)} mất liên lạc` : ''}`])) : uiEmpty('Chưa có nguồn Sophos Central.'))}
+        ep.configured ? asList(ep.byTypePlatform.map(x => [`${esc(x.type)} · ${esc(x.platform)}`, `${asNum(x.alive, 'ep', `agent ${x.type} · ${x.platform}`, { type: x.type, platform: x.platform })} hoạt động${x.stale ? ` · ${fmtInt(x.stale)} mất liên lạc` : ''}`])) : uiEmpty('Chưa có nguồn Sophos Central.'))}
       ${asPanel('Phần mềm có license', 'Đọc từ Sophos XDR (chương trình đã cài).', asSoftwareHtml(d.software))}
     </div>
     ${ep.configured ? asPanel(`VM máy chủ chưa có agent (${fmtInt(ep.missing.length)})`, 'VM Windows / Linux đang bật, không khớp agent Sophos nào.', asMissingHtml(ep)) : ''}`;
   mount.querySelectorAll('[data-as-dl]').forEach(b => {
     b.onclick = () => ({ pdf: api.licensing.assetSummaryPdf, xlsx: api.licensing.assetSummaryXlsx })[b.dataset.asDl].download({}, `ICO_Tong_hop_tai_san.${b.dataset.asDl}`);
+  });
+  mount.querySelectorAll('[data-as-items]').forEach(b => {
+    b.onclick = () => asItemsDialog(b.dataset.asItems, b.dataset.asTitle, b.dataset.asType, b.dataset.asPlatform);
   });
   const more = mount.querySelector('[data-as-more]');
   if (more) more.onclick = () => { asState.allMissing = true; asDraw(mount); };

@@ -1332,6 +1332,7 @@ Windows Server Standard / Datacenter, Sophos server / máy trạm, Windows clien
 Mỗi dòng có độ tin cậy và ghi chú dữ liệu còn thiếu. Cột *Đang có* / *Thiếu* chỉ hiện khi module License bật và đã khai quyền sử dụng
 (Đánh giá & quyền sử dụng → sản phẩm `Sophos`, `Windows client`, `SQL Server`; đơn vị tự lọc theo sản phẩm, sản phẩm theo thiết bị không đặt phạm vi cluster).
 PDF / Excel ở trang và ở Trung tâm báo cáo → License & kiểm kê dùng chung số liệu.
+Bấm vào một con số (máy chủ, host, VM theo HĐH, endpoint, phần mềm) để mở danh sách đúng các đối tượng được đếm, mỗi dòng dẫn tới thẻ đối tượng; số Dell OME và Sổ DC mở trang tương ứng.
 
 - **Phần mềm cài đặt** đọc qua **Sophos XDR Data Lake** (truy vấn `windows_programs`, mỗi ngày một lần, chỉ giữ SQL Server / Office / Visio / Project).
   Ngoại lệ chỉ đọc: `POST` chạy truy vấn Data Lake (không chạm máy) — ngoài `POST` lấy token.
