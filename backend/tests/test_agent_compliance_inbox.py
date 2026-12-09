@@ -31,7 +31,7 @@ def test_hsoc_80_percent_is_bad_and_alert_key_ignores_pct(db, monkeypatch):
     _ci(db, "vm-extra")
     db.commit()
     (it2,) = compliance.inbox_items(db, NOW)         # 8 / 11 = 72,7 %
-    assert it2["alertKey"] == key and it2["key"] != it["key"]
+    assert it2["alertKey"] == key and it2["key"] == it["key"]      # same level: "Xong" holds while the counts move
 
 
 def test_sophos_low_makes_no_agents_item(db, monkeypatch):

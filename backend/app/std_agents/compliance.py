@@ -265,7 +265,7 @@ def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str
             continue
         st = stats.get(code)
         if src["ok"] and st and st["level"] in ("warn", "bad", "crit"):
-            out.append(item("agents", st["level"], _key("agents", code, st["level"], st["missing"], st["stale"]),
+            out.append(item("agents", st["level"], _key("agents", code, st["level"]),
                             f"{label}: {_num(st['pct'])} % VM đạt",
                             f"Thiếu {_num(st['missing'], 0)} · Mất liên lạc {_num(st['stale'], 0)} VM trên {_num(st['den'], 0)} VM cần agent",
                             page="ops-conform", alert_key=_key("agents", code)))

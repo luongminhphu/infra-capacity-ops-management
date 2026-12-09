@@ -10,6 +10,7 @@ const CMP_RANK = { missing: 0, stale: 1, unknown: 2, exempt: 3, ok: 4, na: 5 };
 const CMP_STATUS = [['', 'Mọi trạng thái'], ['missing', 'Có ô Thiếu'], ['stale', 'Có ô Mất liên lạc'], ['unknown', 'Có ô Chưa xác định'], ['exempt', 'Có miễn trừ']];
 const CMP_MATCH = { name_contains: 'Tên chứa', name_prefix: 'Tên bắt đầu bằng', name_exact: 'Tên đúng bằng', os_contains: 'HĐH chứa' };
 const CMP_ACTION = { exclude: 'Loại trừ', include: 'Bắt buộc cài' };
+const CMP_INCLUDE_WARN = 20;      // an include rule pulling in this many appliance VMs raises a P01 item per VM: say so
 const CMP_PAGE = 500, CMP_MAX_PICK = 500;      // the batch API takes at most 500 VMs per call
 const cmpState = { tab: 'matrix', q: '', miss: [], st: '', vc: '', cl: '', sys: '', limit: CMP_PAGE, sel: new Set(), msOpen: '',
   uq: '', ulimit: CMP_PAGE, err: '', data: null, ex: null, rules: null, rulesDraft: null, note: '' };
@@ -160,7 +161,7 @@ function cmpExemptTab() {
     <td>${e.retired ? uiTag('CI đã gỡ') : e.expired ? uiTag('Hết hạn') : uiTag('Còn hạn')}</td>
     ${admin ? `<td><button class="btn btn-ghost btn-sm" type="button" data-cmp-del="${e.id}">Xoá</button></td>` : ''}</tr>`).join('');
   const d = rules.defaults, den = rules.vmTotal;       // the matches count the same VMs: active, powered-on, non-template
-  const wide = rules.rules.map((r, i) => [r, i]).filter(([r]) => den && r.matched * 5 > den)
+  const wide = rules.rules.map((r, i) => [r, i]).filter(([r]) => den && (r.matched * 5 > den || (r.action === 'include' && r.matched >= CMP_INCLUDE_WARN)))
     .map(([r, i]) => uiNote(`Quy tắc ${i + 1} ${r.action === 'include' ? 'đưa vào phạm vi' : 'khớp'} ${uiNumber(r.matched)} / ${uiNumber(den)} VM (${uiNumber(r.matched * 100 / den, 1)} %) — kiểm lại có quá rộng không`, 'warn')).join('');
   const saved = (r) => rules.rules.find(x => x.action === r.action && x.match === r.match && x.value === r.value && x.reason === r.reason);      // edited / new rows have no count yet
   const ruleRows = draft.map((r, i) => `<tr><td><select data-cmp-rule="${i}" data-f="action" aria-label="Hành động"${admin ? '' : ' disabled'}>${Object.entries(CMP_ACTION).map(([v, t]) => `<option value="${v}"${v === r.action ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
