@@ -1,5 +1,36 @@
-# PLAN
-(chưa có tính năng đang làm — Tuân thủ agent đã đóng, xem HISTORY.md 08/12)
+# PLAN — Tuân thủ agent: việc hoãn (đợt 2)
+
+# Mục tiêu
+Người vận hành được báo ở Trang chủ khi độ phủ agent tụt ngưỡng hoặc việc ghép agent bị kẹt; admin đưa được VM bị nhận nhầm là
+appliance về lại phạm vi; tab Agent không khớp VM gợi ý VM ứng viên cho cả HSOC / PMP / SDP (Sophos đã có).
+
+# Ngoài phạm vi (giữ ở HISTORY 08/12 mục Mở)
+- Tự dựng sổ CI sau đồng bộ tay: thiết kế hiện tại (routers/sources.py) để vòng leader làm; trang đã báo "Đang chờ ghép".
+- Refactor /simplify bỏ qua (registry kind, PK (kind, source_key), prepare_vms, uiKpiStrip, SDP ảo), cache build, Fleet sortField
+  (chưa thử API thật), fqdn Masker, isTemplate, glyph ◐ — không có giá trị người dùng / chưa kiểm chứng được.
+- Discord / kho sự kiện cho độ phủ agent: không phải sự cố gắn CI; chỉ Inbox.
+
+# Ràng buộc & quyết định
+- D1: Inbox nguồn mới `agents` ("Tuân thủ agent"), mỗi cột agent một mục khi `level` ∈ warn / bad / crit (từ `_stats`, ngưỡng D13 cũ),
+  page `ops-conform`; cột nguồn ok nhưng "pending" quá 6 giờ (theo `std_agent_source_state` / `ep_source_state` lần đồng bộ ok đầu) → mục `bad`
+  "Chưa ghép agent với VM". Nguồn lỗi không tạo mục (đã có ở trạng thái nguồn). Không thêm vào `events.SOURCES`.
+- D2: Quy tắc appliance có `action`: `exclude` (mặc định, như cũ) | `include` = "Bắt buộc cài agent". `include` thắng mọi thứ (từ khoá
+  mặc định, quy tắc exclude, HĐH ngoài danh sách) → agentScope None. Thêm match `name_exact`. Hiệu lực sau lần dựng sổ CI kế tiếp (như quy tắc cũ).
+  Miễn trừ appliance (exemption `all`) vẫn thắng include (người đánh dấu tay).
+- D3: Cột mới `std_agent_host.match_candidates` (Text nullable, JSON tên VM ≤ 5) ghi cùng UPDATE với match_state khi ambiguous;
+  bảng chưa phát hành (nhánh chưa merge) → chỉ khai trên model, không cần `additive`. `_reverse` trả `candidates` như Sophos.
+
+# Tiêu chí hoàn thành
+- [ ] `python -m pytest tests -q` pass; test mới: inbox agents (mức + pending 6 giờ), quy tắc include (thắng default / exclude, thua exemption all), candidates HSOC.
+- [ ] `python backend/scripts/gen_api_client.py` không đổi file (hoặc commit kết quả).
+- [ ] ui_audit 1440 + 390 trang `#/conform` không lỗi mới.
+
+# Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| B-01 | Inbox nguồn `agents` (D1) | — | TB | todo |
+| B-02 | Quy tắc include + name_exact (D2), API + editor | — | Cao (scope dùng chung P01) | todo |
+| B-03 | Ứng viên VM cho HSOC / PMP / SDP (D3) | — | Cao (schema, builder) | todo |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 
