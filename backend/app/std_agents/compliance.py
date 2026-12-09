@@ -222,6 +222,52 @@ def sophos_column(db: Session, now: dt.datetime, sources: Dict[str, Dict[str, An
     return stat, sorted((r for r in rows if r["cells"]["sophos"]["state"] == "missing"), key=lambda r: r["name"].lower())
 
 
+INBOX_CODES = ("hsoc", "pmp", "sdp")        # Sophos has its own per-VM items (rule P01)
+PENDING_HOURS = 6
+
+
+def column_stats(db: Session, now: dt.datetime, sources: Optional[Dict[str, Dict[str, Any]]] = None):
+    """(sources, {code: `_stats` row}) of the configured columns: one `_matrix` pass, no system / IP join (Inbox)."""
+    sources = sources or agent_sources(db, now)
+    cols = [a["code"] for a in AGENTS if sources[a["code"]]["configured"]]
+    rows = [{"cells": cells} for _ci, _attrs, cells in _matrix(db, None, now, sources, cols)]
+    return sources, {a["code"]: _stats(a, rows, True, sources[a["code"]]["ok"]) for a in AGENTS if a["code"] in cols}
+
+
+def inbox_items(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
+    """Inbox nguồn "agents": a column of HSOC / PMP / SDP at warn / bad / crit, or one never matched to a VM for > 6 hours."""
+    from ..inbox import _key, _num, item
+    now = now or utcnow()
+    sources = agent_sources(db, now)
+    if not any(sources[c]["configured"] for c in INBOX_CODES):
+        return []
+    sources, stats = column_stats(db, now, sources)
+    kinds = {a["code"]: a["kind"] for a in AGENTS}
+    keys = source_keys(get_settings())
+    first = {k: f for k, f in db.query(StdAgentHost.kind, func.min(StdAgentHost.first_seen)).filter(
+        StdAgentHost.source_key.in_([x for v in keys.values() for x in v])).group_by(StdAgentHost.kind)}
+    out = []
+    for code in INBOX_CODES:
+        src = sources[code]
+        if not src["configured"]:
+            continue
+        label = next(a["label"] for a in AGENTS if a["code"] == code)
+        if src.get("reason") == PENDING:
+            seen = first.get(kinds[code])
+            if seen and seen < now - dt.timedelta(hours=PENDING_HOURS):
+                out.append(item("agents", "bad", _key("agents", code, "pending"), f"{label}: chưa ghép agent với VM",
+                                "Sổ CI chưa dựng lại sau lần đồng bộ agent. Kiểm tra job dựng sổ CI ở Cài đặt.",
+                                page="ops-conform", alert_key=_key("agents", code, "pending")))
+            continue
+        st = stats.get(code)
+        if src["ok"] and st and st["level"] in ("warn", "bad", "crit"):
+            out.append(item("agents", st["level"], _key("agents", code, st["level"], st["missing"], st["stale"]),
+                            f"{label}: {_num(st['pct'])} % VM đạt",
+                            f"Thiếu {_num(st['missing'], 0)} · Mất liên lạc {_num(st['stale'], 0)} VM trên {_num(st['den'], 0)} VM cần agent",
+                            page="ops-conform", alert_key=_key("agents", code)))
+    return out
+
+
 def build(db: Session, osc=None, now: Optional[dt.datetime] = None, sources: Optional[Dict[str, Dict[str, Any]]] = None,
           reverse: bool = False) -> Dict[str, Any]:
     """`reverse` adds the agent → VM view (`unmatched` + the agents* counters): only the compliance page / PDF / Excel ask for it."""
