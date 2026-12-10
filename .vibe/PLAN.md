@@ -46,7 +46,7 @@ Cài đặt → Sao lưu & khôi phục: tải một file chứa toàn bộ cấ
 | B2 | xuất file cấu hình + crypto + gói đính kèm (API admin) | B1 | Cao (bí mật) | done |
 | B3 | khôi phục cấu hình: kiểm, xem trước, ghi trong transaction, users upsert, bí mật, sequence, khoá maintenance, audit | B2 | Cao (ghi toàn DB) | done |
 | B4 | khôi phục đính kèm theo gói + gán lại VM | B3 | Cao | done |
-| B5 | giao diện Cài đặt → Sao lưu & khôi phục + api_client + docs | B4 | TB | review |
+| B5 | giao diện Cài đặt → Sao lưu & khôi phục + api_client + docs | B4 | TB | done |
 
 ---
 

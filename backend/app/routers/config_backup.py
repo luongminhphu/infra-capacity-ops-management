@@ -92,8 +92,8 @@ def restore_attachments(request: Request, file: UploadFile = File(...), user: Us
 def restore_relink(request: Request, file: UploadFile = File(...), passphrase: str = Form(...), user: User = Depends(require_admin),
                    db: Session = Depends(get_db)):
     try:
-        out = relink.apply(db, _read_upload(file), passphrase, user)
+        out = relink.apply(db, _read_upload(file), passphrase)
     except restore.RestoreError as exc:
         raise HTTPException(exc.status, str(exc)) from None
-    _audit(db, user, request, "config_backup.relink", matched=out["matched"], unmatched=out["unmatched"])
+    _audit(db, user, request, "config_backup.relink", matched=out["matched"], kept=out["kept"], unmatched=out["unmatched"])
     return out

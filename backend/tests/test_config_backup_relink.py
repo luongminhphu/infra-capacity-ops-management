@@ -136,14 +136,15 @@ def test_relink(admin, relink_src):  # noqa: F811
         r = _upload(admin, "restore/relink", data, passphrase=PASS)
         assert r.status_code == 200, r.text
         out = r.json()
-        assert out["matched"] == {"system_members": 1, "std_agent_exemption": 1, "maint_window": 2}
+        assert out["matched"] == {"system_members": 1, "std_agent_exemption": 1, "maint_window": 1}
+        assert out["kept"] == 0
         assert out["unmatched"] == 1 and out["samples"] == [{"table": "system_members", "name": "b4-vm2", "type": "vm"}]
         s = SessionLocal()
         m = s.query(SystemMember).filter(SystemMember.ci_id == new1).all()
         assert [(x.source, x.confidence) for x in m] == [("manual", "strong")]       # manual replaced the automatic row
         assert s.query(StdAgentExemption).filter_by(ci_id=new1, agent="sophos").count() == 1
         assert [w.scope_id for w in s.query(MaintWindow).filter_by(scope="ci")] == [new1]
-        assert s.query(MaintWindow).count() == 2
+        assert s.query(MaintWindow).count() == 1                       # the system window comes with the restore, not here
         s.close()
     assert _upload(admin, "restore/relink", data, passphrase="wrong password!!").status_code == 400
 
@@ -182,3 +183,95 @@ def test_relink_refused(app_, admin, relink_src):  # noqa: F811
         s.query(User).filter(User.username.in_(["b4.plain", "b4.owner"])).delete(synchronize_session=False)
         s.commit()
         s.close()
+
+
+def test_relink_wrong_file_kept_and_missing_system(admin, relink_src):  # noqa: F811
+    data, new1 = relink_src
+    s = SessionLocal()
+    other = System(code="SYS-B4X", name="Hệ thống B4X", name_norm="he thong b4x", owner_email="o@corp.example", department="D",
+                   project="P", criticality=1, env="prod")
+    s.add(other)
+    s.flush()
+    s.query(SystemMember).filter(SystemMember.ci_id == new1).update({"system_id": other.id, "source": "manual"})
+    s.commit()
+    try:
+        out = _upload(admin, "restore/relink", data, passphrase=PASS).json()
+        assert out["kept"] == 1 and out["matched"]["system_members"] == 0
+        assert s.query(SystemMember).filter(SystemMember.ci_id == new1).one().system_id == other.id
+        # the system of the file is gone here: counted as unmatched with the reason
+        s.query(System).filter(System.code == "SYS-B4").delete()
+        s.commit()
+        out = _upload(admin, "restore/relink", data, passphrase=PASS).json()
+        assert [x.get("reason") for x in out["samples"] if x["table"] == "system_members" and x["name"] == "b4-vm1"] == ["Hệ thống không còn ở bản cài này"]
+        # same id, other code = the target was not restored from this file
+        fid = next(r["id"] for r in json.loads(zipfile.ZipFile(io.BytesIO(data)).read("tables/systems.json")) if r["code"] == "SYS-B4")
+        s.query(System).filter(System.code == "SYS-B4X").delete()
+        s.add(System(id=fid, code="SYS-B4Z", name="Khác", name_norm="khac b4", owner_email="o@corp.example", department="D",
+                     project="P", criticality=1, env="prod"))
+        s.commit()
+        r = _upload(admin, "restore/relink", data, passphrase=PASS)
+        assert r.status_code == 409 and "không khớp" in r.json()["detail"]
+    finally:
+        s.query(SystemMember).delete()
+        s.query(System).filter(System.code.in_(["SYS-B4X", "SYS-B4Z", "SYS-B4"])).delete(synchronize_session=False)
+        s.commit()
+        s.close()
+
+
+
+def test_restore_writes_system_windows_and_relink_roundtrip(admin, relink_src):  # noqa: F811
+    data, new1 = relink_src
+    s = SessionLocal()
+    s.add(SpendFile(storage_key="b4k1", sha256="1" * 64, size_bytes=1, mime="application/pdf", original_name="s3.pdf", uploaded_by="t"))
+    s.commit()
+    for _ in range(2):
+        r = _upload(admin, "restore", data, passphrase=PASS, overwrite="true")
+        assert r.status_code == 200, r.text
+        s.expire_all()
+        assert [w.title for w in s.query(MaintWindow).filter_by(scope="system")] == ["sys"]
+        assert _upload(admin, "restore/relink", data, passphrase=PASS).json()["matched"]["maint_window"] == 1
+        assert sorted(w.scope for w in s.query(MaintWindow)) == ["ci", "system"]
+    s.query(SpendFile).delete()
+    s.commit()
+    s.close()
+
+
+def test_restored_files_point_at_this_store(admin, app_):  # noqa: F811
+    s = SessionLocal()
+    s.query(SpendFile).delete()
+    s.commit()
+    a = _file(s, b"q1" * 20, "q1.pdf")
+    s.commit()
+    try:
+        pack = attachments.part(s, 1, a.id, a.id)
+        a.blob_backend = "s3"                       # exported from an install that used S3
+        s.commit()
+        data = export.build(s, PASS)
+        s.commit()                                  # end the REPEATABLE READ snapshot of the export
+        _drop_blob(SpendFile(storage_key=a.storage_key, blob_backend=blobstore.configured_backend()))
+        assert _upload(admin, "restore", data, passphrase=PASS, overwrite="true").status_code == 200
+        s.expire_all()
+        row = s.get(SpendFile, a.id)
+        assert row.blob_backend == blobstore.configured_backend()
+        assert _upload(admin, "restore/attachments", pack).json()["stored"] == 1
+        assert spend_files.read_bytes(s.get(SpendFile, a.id)) == b"q1" * 20
+    finally:
+        s.query(SpendFile).delete()
+        s.commit()
+        s.close()
+
+
+def test_pack_plan_and_load_limits(admin, app_):  # noqa: F811
+    s = SessionLocal()
+    s.query(SpendFile).delete()
+    s.add_all(SpendFile(storage_key=f"b4p{i}", sha256=f"{i:064d}", size_bytes=1, mime="application/pdf", original_name=f"p{i}.pdf", uploaded_by="t")
+              for i in range(450))
+    s.commit()
+    try:
+        assert [p["files"] for p in attachments.plan(s)] == [400, 50]
+    finally:
+        s.query(SpendFile).delete()
+        s.commit()
+        s.close()
+    big = _zip({"part": 1, "firstId": 1, "lastId": 1, "files": []}, {f"{i:064d}": b"x" for i in range(900)})   # older build: > 500 entries
+    assert _upload(admin, "restore/attachments", big).status_code == 200

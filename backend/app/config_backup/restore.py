@@ -18,6 +18,7 @@ from sqlalchemy import types as sqltypes
 from sqlalchemy.orm import Session
 
 from .. import leader, secrets_box
+from ..shared import blobstore
 from ..database import Base
 from ..models import User
 from . import crypto, registry as R
@@ -56,7 +57,7 @@ class Parsed:
 MAX_MANIFEST = 4 * 1024 * 1024       # the manifest is read (and authenticated) before any other entry is inflated
 
 
-def _open_zip(data: bytes) -> zipfile.ZipFile:
+def _open_zip(data: bytes, max_entries: int = MAX_ENTRIES) -> zipfile.ZipFile:
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
@@ -64,7 +65,7 @@ def _open_zip(data: bytes) -> zipfile.ZipFile:
     infos = z.infolist()
     names = [i.filename for i in infos]
     total = sum(i.file_size for i in infos)
-    if (len(infos) > MAX_ENTRIES or total > MAX_TOTAL or any(i.file_size > MAX_PART for i in infos)
+    if (len(infos) > max_entries or total > MAX_TOTAL or any(i.file_size > MAX_PART for i in infos)
             or total > MAX_RATIO * max(len(data), 1)):
         raise RestoreError("File quá lớn khi giải nén (nghi ngờ file nén bất thường).")
     if len(set(names)) != len(names):
@@ -239,9 +240,10 @@ def _preview(db: Session, parsed: Parsed, user: User) -> Dict[str, Any]:
             has_data = has_data or (e.mode == "replace" or name == "users") and n > 0
         groups.append({"key": key, "label": label, "rows": rows, "targetRows": target})
     warnings = _fk_warnings(parsed) + _systems_warning(db, parsed)
-    relink = sum(len(r) for n, r in parsed.rows.items() if R.TABLES[n].mode == "relink")
-    if relink:
-        warnings.append(f"{relink} dòng gán theo VM sẽ được xử lý ở bước Gán lại VM, không ghi lúc này.")
+    relink = sum(len(r) for n, r in parsed.rows.items() if R.TABLES[n].mode == "relink" and n != "maint_window")
+    ci_windows = sum(1 for r in parsed.rows.get("maint_window", []) if r.get("scope") == "ci")
+    if relink or ci_windows:
+        warnings.append(f"{relink} dòng gán theo VM và {ci_windows} cửa sổ bảo trì theo VM sẽ được xử lý ở bước Gán lại VM, không ghi lúc này.")
     if m.get("unreadableSecrets"):
         warnings.append(f"{len(m['unreadableSecrets'])} mật khẩu / khoá không đọc được lúc xuất, cần nhập lại sau khi khôi phục.")
     return {"exportedAt": m.get("exportedAt"), "appVersion": m.get("appVersion"), "groups": groups,
@@ -283,6 +285,10 @@ def _pk_key(table, row: Dict[str, Any]) -> str:
 
 def _with_secrets(name: str, table, rows: List[Dict[str, Any]], secrets: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], int]:
     """Put the file's secrets back (encrypted with this install's key). Returns (rows, rows dropped)."""
+    if name == "spend_files":         # the bytes come with the attachment packs and go to the store of THIS install
+        backend = blobstore.configured_backend()
+        for r in rows:
+            r["blob_backend"] = backend
     cols = [c for t, c in R.SECRET_COLUMNS if t == name and c in table.c]
     if not cols:
         return rows, 0
@@ -412,6 +418,13 @@ def apply(db: Session, data: bytes, passphrase: str, user: User, overwrite: bool
                 else:
                     _insert_rows(db, table, rows)
                     counts[name] = len(rows)
+            if "maint_window" in parsed.rows:       # windows of scope all / system keep their meaning; scope ci is relinked
+                mw = Base.metadata.tables["maint_window"]
+                db.execute(delete(mw).where(mw.c.scope != "ci"))
+                keep = [{k: v for k, v in r.items() if k not in ("id", "ciRef")} for r in parsed.rows["maint_window"] if r.get("scope") != "ci"]
+                for batch in _batches(keep):
+                    db.execute(insert(mw), batch)
+                counts["maint_window"] = len(keep)
             if linked:
                 _relink_systems(db, linked, {r["id"] for r in parsed.rows["systems"] if r.get("id") is not None})
             current = "sequences"

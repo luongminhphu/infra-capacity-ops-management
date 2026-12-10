@@ -165,10 +165,10 @@ async function cbRelink() {
   try {
     const r = await api.configBackup.restoreRelink({ body: cbForm(cbState.file, { passphrase: $('#cbRestorePass').value }) });
     const samples = (r.samples || []).length ? `<div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Mẫu không khớp"><table class="data-table table-stack">
-      <thead><tr><th>Tên</th><th>Loại</th><th>Bảng</th></tr></thead><tbody>${r.samples.map(s => `<tr><td data-label="Tên">${esc(s.name || UI_DASH)}</td><td data-label="Loại">${esc(s.type || UI_DASH)}</td><td data-label="Bảng">${esc(CB_TABLES[s.table] || s.table || UI_DASH)}</td></tr>`).join('')}</tbody></table></div>` : '';
+      <thead><tr><th>Tên</th><th>Loại</th><th>Bảng</th><th>Lý do</th></tr></thead><tbody>${r.samples.map(s => `<tr><td data-label="Tên">${esc(s.name || UI_DASH)}</td><td data-label="Loại">${esc(s.type || UI_DASH)}</td><td data-label="Bảng">${esc(CB_TABLES[s.table] || s.table || UI_DASH)}</td><td data-label="Lý do">${esc(s.reason || UI_DASH)}</td></tr>`).join('')}</tbody></table></div>` : '';
     const m = r.matched || {};
     const matched = Object.entries(m).map(([k, v]) => `<tr><td data-label="Bảng">${esc(CB_TABLES[k] || k)}</td><td class="num" data-label="Số khớp">${uiNumber(v)}</td></tr>`).join('');
-    out.innerHTML = `<p class="muted-sub">Đã xét ${uiNumber(r.ciCount)} đối tượng đang có; không khớp ${uiNumber(r.unmatched)}.</p>
+    out.innerHTML = `<p class="muted-sub">Đã xét ${uiNumber(r.ciCount)} đối tượng đang có; không khớp ${uiNumber(r.unmatched)}${r.kept ? `; giữ nguyên ${uiNumber(r.kept)} gán tay đã có ở hệ thống khác` : ''}.</p>
       ${matched ? `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Bảng</th><th class="num">Số khớp</th></tr></thead><tbody>${matched}</tbody></table></div>` : ''}
       ${r.unmatched ? `<p class="muted-sub">Mẫu không khớp (tối đa vài dòng):</p>${samples}` : ''}`;
   } catch (err) { out.innerHTML = uiError(err.message); }

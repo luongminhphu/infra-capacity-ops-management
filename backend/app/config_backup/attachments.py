@@ -15,13 +15,15 @@ from ..spend import files as spend_files
 from ..spend.models import SpendFile
 
 PACK_BYTES = 25 * 1024 * 1024
+PACK_FILES = 400          # blobs + index.json stay under restore.MAX_ENTRIES
+LOAD_ENTRIES = 2000       # a pack made by an older build may hold more files
 
 
 def plan(db: Session, limit: int = PACK_BYTES) -> List[Dict[str, int]]:
-    """Live files by id, filled up to `limit`; a file bigger than the limit gets a pack of its own."""
+    """Live files by id, filled up to `limit` bytes and PACK_FILES files; a file bigger than the limit gets a pack of its own."""
     packs: List[Dict[str, int]] = []
     for fid, size in db.execute(select(SpendFile.id, SpendFile.size_bytes).where(SpendFile.purged_at.is_(None)).order_by(SpendFile.id)):
-        if not packs or packs[-1]["bytes"] + size > limit:
+        if not packs or packs[-1]["bytes"] + size > limit or packs[-1]["files"] >= PACK_FILES:
             packs.append({"part": len(packs) + 1, "firstId": fid, "lastId": fid, "files": 0, "bytes": 0})
         p = packs[-1]
         p["lastId"] = fid
@@ -59,7 +61,7 @@ def restore_part(db: Session, data: bytes) -> Dict[str, int]:
     """Load one pack into the blob store. A file is written only when its `spend_files` row exists with the same sha256
     (the configuration restore brought the rows); the row then points at the store of this install (`blob_backend`)."""
     from . import restore as R       # zip checks shared with the configuration file
-    z = R._open_zip(data)
+    z = R._open_zip(data, LOAD_ENTRIES)
     try:
         meta = json.loads(R._read_entry(z, "index.json", R.MAX_MANIFEST))
         first, last, files = meta["firstId"], meta["lastId"], meta["files"]

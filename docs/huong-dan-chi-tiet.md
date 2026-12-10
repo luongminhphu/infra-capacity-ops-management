@@ -3562,8 +3562,8 @@ Dùng khi chuyển ICO sang bản cài mới (máy / cụm mới, cơ sở dữ 
 1. Ở bản cũ: *Xuất cấu hình* (đặt mật khẩu file) → tải file. Bấm *Lấy danh sách gói* rồi tải từng gói file đính kèm.
 2. Dựng bản mới (không cần cùng `SECRETS_KEY`); khai lại các nguồn bằng biến môi trường; đăng nhập bằng tài khoản admin ban đầu.
 3. Vào *Sao lưu & khôi phục* → bước 1: chọn file, nhập mật khẩu, *Xem trước*. Đọc kỹ cảnh báo; nếu nơi đích đã có dữ liệu thì tick “Tôi hiểu sẽ ghi đè dữ liệu hiện có”. Bấm *Khôi phục* và xác nhận. Các pod khác cập nhật trong ≤ 1 phút; đăng nhập lại nếu quyền của bạn thay đổi.
-4. Bước 2: chọn các gói đính kèm, bấm *Nạp gói*; mỗi gói báo đã nạp / đã có / bỏ qua / lỗi. Nạp lại gói bị lỗi được.
-5. Đợi vòng đồng bộ đầu tiên xong (VM đã hiện trong ICO), rồi bước 3: *Gán lại VM* (dùng lại file và mật khẩu ở bước 1). Ghi lại các gán tay VM → hệ thống, miễn trừ agent, cửa sổ bảo trì theo tên / loại VM. Báo số khớp theo bảng, số không khớp kèm vài dòng mẫu. Chạy lại bao nhiêu lần cũng an toàn; VM chưa thấy thì chạy lại sau lần đồng bộ sau.
+4. Bước 2: chọn các gói đính kèm, bấm *Nạp gói*; mỗi gói báo đã nạp / đã có / bỏ qua / lỗi. Nạp lại gói bị lỗi được. Mỗi gói ≤ 25 MB và ≤ 400 file; file đơn lẻ lớn hơn 25 MB (khi `SPEND_MAX_UPLOAD_MB` đặt cao hơn) nằm trong gói riêng và gói đó vượt giới hạn tải lên 30 MB nên không nạp được qua giao diện.
+5. Đợi vòng đồng bộ đầu tiên xong (VM đã hiện trong ICO), rồi bước 3: *Gán lại VM* (dùng lại file và mật khẩu ở bước 1). Ghi lại các gán tay VM → hệ thống, miễn trừ agent, cửa sổ bảo trì theo VM (cửa sổ áp dụng toàn hệ thống / theo hệ thống đã được khôi phục ở bước 1). File phải là file vừa khôi phục ở bước 1, nếu không ICO từ chối (409). Báo số khớp theo bảng, số gán tay được giữ nguyên vì VM đã có gán tay khác, số không khớp kèm vài dòng mẫu. Chạy lại bao nhiêu lần cũng an toàn; VM chưa thấy thì chạy lại sau lần đồng bộ sau.
 
 **Lỗi thường gặp:** “mật khẩu sai” hoặc file hỏng (400) — kiểm tra đúng file và mật khẩu; đích đã có dữ liệu mà chưa tick ghi đè (409); file quá lớn (> 30 MB); số VM không khớp nhiều — chạy lại bước 3 sau khi đồng bộ xong.
 
