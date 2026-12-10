@@ -47,6 +47,7 @@ GROUPS: Dict[str, tuple] = {
     "spend-quotes": ("Chi phí: báo giá", "spendQuotes"),
     "spend-renovations": ("Chi phí: cải tạo", "spendRenovations"),
     "home": ("Trang chủ & Inbox", "home"),
+    "usage": ("Mức dùng ứng dụng", "usage"),
     "infra": ("Sức khoẻ hạ tầng", "infra"),
     "entities": ("Tìm kiếm & thẻ đối tượng", "entities"),
     "ai": ("AI", "ai"),

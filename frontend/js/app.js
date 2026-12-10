@@ -281,9 +281,15 @@ function applyPageState(item) {
   if (v && v.sub) v.sub.set(item.sub);
 }
 
+let lastCountedPage = null;
 function navigateTo(id) {
   routeMissing = null;
-  const item = navItemVisible(id) ? NAV_ITEMS[id] : NAV_ITEMS[DEFAULT_PAGE];
+  const pid = navItemVisible(id) ? id : DEFAULT_PAGE, item = NAV_ITEMS[pid];
+  // usage counter: once per page change (not for ?query re-renders of the same page), fire and forget
+  if (pid !== lastCountedPage && currentUser && currentUser.accessScope !== 'owner') {
+    lastCountedPage = pid;
+    Promise.resolve(api.usage.pageView({ body: { page: pid } })).catch(() => {});
+  }
   applyPageState(item);
   syncViewSections();
   renderActiveView();

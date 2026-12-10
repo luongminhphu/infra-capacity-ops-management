@@ -103,6 +103,11 @@ def _simple(name: str, col: str):
     return targets
 
 
+def _page_views(_db=None):
+    from .models import PageView
+    return [(PageView, PageView.day, ())]
+
+
 def _s(attr: str, fallback: int) -> Callable[[], int]:
     return lambda: int(getattr(get_settings(), attr, fallback))
 
@@ -131,6 +136,7 @@ SPECS: Tuple[Spec, ...] = (
     Spec("job_runs", "Lịch sử chạy job nền", GROUPS[3], "ngày", lambda: 90, 7, 730, _simple("JobRun", "started_at")),
     Spec("audit_log", "Nhật ký thao tác (audit)", GROUPS[3], "ngày", lambda: 365, 365, 3650, _simple("AuditLog", "at"), iso=True),
     Spec("ai_runs", "Lịch sử gọi AI", GROUPS[4], "ngày", lambda: 400, 30, 1825, _simple("AiRun", "created_at")),
+    Spec("page_view", "Lượt mở trang (đo mức dùng)", GROUPS[3], "ngày", lambda: 400, 30, 1825, _page_views),
     Spec("report_archive", "Kho báo cáo PDF", GROUPS[4], "ngày", lambda: 400, 30, 1825, _simple("ReportArchive", "created_at"),
          note="Mỗi người giữ tối đa 100 bản gần nhất."),
 )
@@ -205,6 +211,8 @@ def scan(db: Session, spec: Spec, value: int, now: Optional[dt.datetime] = None)
         est = None if filters else _estimate(db, model)
         rows += est if est is not None else db.query(func.count(model.id)).filter(*filters).scalar() or 0
         mn = db.query(func.min(col)).filter(*filters).scalar()
+        if type(mn) is dt.date:                  # Date column (page_view): compare / format as a datetime
+            mn = dt.datetime.combine(mn, dt.time())
         oldest = mn if oldest is None or (mn is not None and mn < oldest) else oldest
         if not disabled:
             will += db.query(func.count(model.id)).filter(col < cut, *filters, *(spec.keep(db) if spec.keep else ())).scalar() or 0
@@ -294,6 +302,11 @@ def validate(updates: Dict[str, Any]) -> Dict[str, int]:
 
 
 # ------------------------------------------------------------------ purge now
+def purge_page_views(db: Session, value: int, now: Optional[dt.datetime] = None) -> int:
+    from .models import PageView
+    return delete_chunked(db, PageView, PageView.day < cutoff(BY_KEY["page_view"], value, now).date()) if value > 0 else 0
+
+
 def purge_simple(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
     """Kinds that have no purge of their own at poll time: AI runs and the report archive (chunked)."""
     from .models import AiRun, ReportArchive
@@ -301,6 +314,7 @@ def purge_simple(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, in
     now = now or dt.datetime.utcnow()
     from . import report_archive
     return {"ai_runs": delete_chunked(db, AiRun, AiRun.created_at < cutoff(BY_KEY["ai_runs"], vals["ai_runs"], now)),
+            "page_view": purge_page_views(db, vals["page_view"], now),
             "report_archive": report_archive.delete_where(
                 db, ReportArchive.created_at < cutoff(BY_KEY["report_archive"], vals["report_archive"], now))}
 

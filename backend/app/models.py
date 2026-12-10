@@ -592,6 +592,17 @@ class UserPref(Base):
     updated_at = Column(DateTime, nullable=False, default=utcnow)
 
 
+class PageView(Base):
+    """Page opens per Vietnam day and page id (usage measurement; no user, no IP)."""
+    __tablename__ = "page_view"
+    __table_args__ = (UniqueConstraint("day", "page", name="uq_page_view_day_page"),)
+
+    id = Column(Integer, primary_key=True)
+    day = Column(Date, nullable=False, index=True)
+    page = Column(String(40), nullable=False)
+    views = Column(Integer, nullable=False, default=0)
+
+
 class OpsAlertState(Base):
     """Operations alert pushed to Discord (capacity / backup at the 90 % level): sent once while
     active, re-armed when it clears."""

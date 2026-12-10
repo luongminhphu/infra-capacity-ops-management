@@ -845,6 +845,10 @@
     'deleteFilter': _apiFn('DELETE', '/spend/reports/filters/{filter_id}', ['filter_id'], 'spendReports.deleteFilter'),
   };
 
+  api.usage = {
+    'pageView': _apiFn('POST', '/usage/page-view', [], 'usage.pageView'),
+  };
+
   api.vcenters = {
     'listVcenters': _apiFn('GET', '/vcenters', [], 'vcenters.listVcenters'),
     'syncAll': _apiFn('POST', '/vcenters/sync-all', [], 'vcenters.syncAll'),
