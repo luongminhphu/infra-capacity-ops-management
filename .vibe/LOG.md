@@ -10,3 +10,4 @@
 - 10/12: Gate 1 PLAN 2 BLOCK → BF1–BF12 Accepted; chờ chủ SP Q1–Q3.
 - 10/12: chủ SP chốt B-D9..D11; giao B1.
 - 10/12: Gate 2 B2 → B2b; G2-F2 Opus: luôn đòi mật khẩu file.
+- 10/12 PLAN 2 đóng: B1–B5 + B2b/B3b/B4b + S1 (/simplify) + SEC1 (security review). pytest toàn bộ 2524 pass, 1 fail có sẵn trên main (test_pdf_fill backup-pdf p4 0,84 — task riêng). Simplify chưa làm: gộp _open_zip với xlsx_io.guard_zip; gộp khoá với db_source_lock; exists() thay đọc-băm khi nạp gói; xuất ghi thẳng vào zip; đưa đặc cách từng bảng vào registry Entry; khoá shared ở decorator job chung; _audit riêng (G2-F7).
