@@ -145,3 +145,39 @@ def test_maintenance_lock_across_pods():
         with engine.connect() as c:
             assert not c.execute(text("SELECT pg_try_advisory_lock_shared(:ns, :k)"), {"ns": leader.LEADER_NS, "k": leader.MAINTENANCE_KEY}).scalar()
             c.commit()
+
+
+def test_maintenance_shared_nested_across_threads():
+    import threading
+    inside, leave = threading.Event(), threading.Event()
+
+    def background():
+        with leader.maintenance_shared():
+            inside.set()
+            leave.wait(5)
+
+    t = threading.Thread(target=background)
+    with leader.maintenance_shared():
+        t.start()
+        assert inside.wait(5)
+        with leader.maintenance_shared():                                     # nested run, other thread still inside
+            pass
+        with leader.maintenance_exclusive() as got:
+            assert got is False
+    with leader.maintenance_exclusive() as got:                               # the other thread still holds its run
+        assert got is False
+    leave.set()
+    t.join()
+    with leader.maintenance_exclusive() as got:
+        assert got is True
+
+
+@pg
+def test_maintenance_shared_uses_one_connection_per_process():
+    with leader.maintenance_shared():
+        conn = leader._pg_shared["conn"]
+        with leader.maintenance_shared():
+            assert leader._pg_shared["conn"] is conn and leader._pg_shared["n"] == 2
+        assert _other_pod_try(leader.LEADER_NS, leader.MAINTENANCE_KEY) is False
+    assert leader._pg_shared["conn"] is None
+    assert _other_pod_try(leader.LEADER_NS, leader.MAINTENANCE_KEY) is True

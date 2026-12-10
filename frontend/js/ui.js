@@ -512,6 +512,15 @@ function uiNumber(v, digits = 0, minDigits = 0) {
   return Number(v).toLocaleString('vi-VN', { maximumFractionDigits: Math.max(digits, minDigits), minimumFractionDigits: minDigits });
 }
 
+/* Byte size in the largest unit that keeps the value below 1.024: "1,5 MB"; blank → dash. */
+function uiBytes(n) {
+  if (uiBlank(n)) return UI_DASH;
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0, v = Number(n) || 0;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return `${uiNumber(v, i ? 1 : 0)} ${u[i]}`;
+}
+
 /* Money: VND → "1.234.567 đ", USD → "1.234,50 USD", any other code → "1.234 EUR", '' → no unit. */
 function uiMoney(v, currency = 'VND', digits) {
   if (uiBlank(v) || !isFinite(Number(v))) return UI_DASH;

@@ -150,27 +150,23 @@ def tick(now: Optional[dt.datetime] = None) -> Optional[Dict[str, object]]:
     """Called every LOOP_SECONDS: runs when the module is on and the configured hour has passed.
     Re-running the same day only retries failures — every delivery is guarded by the log."""
     from .. import leader
-    with leader.maintenance_shared():              # a configuration restore never overlaps a reminder run
-        return _tick(now or dt.datetime.utcnow())
-
-
-def _tick(now: dt.datetime) -> Optional[Dict[str, object]]:
+    now = now or dt.datetime.utcnow()
     db = SessionLocal()
     try:
         if not is_on(get_features(db), "spend"):
             return None
-        cfg = spend_settings.load(db)
         local = now.replace(tzinfo=dt.timezone.utc).astimezone(fiscal.VN_TZ)
-        if local.hour < cfg.reminder_hour:
+        if local.hour < spend_settings.load(db).reminder_hour:
             return None
-        summary = run(db, now)
-        try:
-            from .contracts import purge_due        # files of old contract versions after Final
-            purge_due(db, now)
-        except Exception:  # noqa: BLE001 — a purge error must not hide the reminder result
-            db.rollback()
-            logger.exception("Contract purge failed; retrying next cycle")
-        return summary
+        with leader.maintenance_shared():          # a configuration restore never overlaps a reminder run
+            summary = run(db, now)
+            try:
+                from .contracts import purge_due        # files of old contract versions after Final
+                purge_due(db, now)
+            except Exception:  # noqa: BLE001 — a purge error must not hide the reminder result
+                db.rollback()
+                logger.exception("Contract purge failed; retrying next cycle")
+            return summary
     finally:
         db.close()
 

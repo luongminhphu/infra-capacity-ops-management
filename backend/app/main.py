@@ -47,6 +47,7 @@ from .routers import owners as owners_router
 from .routers import api_catalog as api_catalog_router
 from .routers import usage as usage_router
 from .spend.errors import FieldError
+from .config_backup.restore import RestoreError
 from .spend import reminders as spend_reminders, service as spend_service
 from .security import ensure_bootstrap_admin
 from .shared.blobstore import BlobError, BlobNotFound, safe_error
@@ -195,6 +196,12 @@ async def _db_busy(request: Request, exc: SATimeoutError):
     logger.warning("DB pool exhausted on %s %s", request.method, request.url.path)
     return JSONResponse(status_code=503, headers={"Retry-After": "2"},
                         content={"detail": "Hệ thống đang bận, thử lại sau vài giây."})
+
+
+@app.exception_handler(RestoreError)
+async def _restore_error(request: Request, exc: RestoreError):
+    """A configuration file / restore step refused: the status and Vietnamese message the step chose."""
+    return JSONResponse(status_code=exc.status, content={"detail": str(exc)})
 
 
 @app.exception_handler(BlobError)

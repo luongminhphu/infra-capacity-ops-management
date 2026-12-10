@@ -19,7 +19,6 @@ from ..database import Base
 from . import crypto, registry as R
 
 FORMAT = 1
-_CHUNK = 500
 
 
 def _json_value(v: Any) -> Any:
@@ -36,9 +35,9 @@ def _ci_refs(db: Session, ids: set) -> Dict[int, Dict[str, Any]]:
     """Identity of each CI as the builder rebuilds it on another install (type + source_kind + source_key; the CI ids differ)."""
     out: Dict[int, Dict[str, Any]] = {}
     ids = sorted(ids)
-    for i in range(0, len(ids), _CHUNK):
+    for i in range(0, len(ids), R.CHUNK):
         for cid, type_, name, kind, key, attrs in db.execute(
-                select(Ci.id, Ci.type, Ci.name, Ci.source_kind, Ci.source_key, Ci.attrs).where(Ci.id.in_(ids[i:i + _CHUNK]))):
+                select(Ci.id, Ci.type, Ci.name, Ci.source_kind, Ci.source_key, Ci.attrs).where(Ci.id.in_(ids[i:i + R.CHUNK]))):
             out[cid] = {"type": type_, "sourceKind": kind, "sourceKey": key,
                         "vcenterKey": json.loads(attrs or "{}").get("vcenterKey") or "", "name": name}
     return out
@@ -55,7 +54,7 @@ def _table_rows(db: Session, name: str, entry: R.Entry) -> Tuple[List[Dict[str, 
     secret_cols = [c for t, c in R.SECRET_COLUMNS if t == name]
     rows, secrets, unreadable = [], {}, []
     for rec in db.execute(stmt).mappings():
-        if name == "app_settings" and R.setting_saved(rec["key"]) is not True:
+        if entry.filtered and not R.saved_key(rec["key"]):
             continue
         row = {c: _json_value(v) for c, v in rec.items() if c not in entry.skip_cols and c not in secret_cols}
         key = "|".join(str(rec[c]) for c in pk)
@@ -82,9 +81,9 @@ def build(db: Session, passphrase: str) -> bytes:
         if entry.mode == "relink" and rows:
             ci_col = entry.ci_col
             refs = _ci_refs(db, {r[ci_col] for r in rows if r.get(ci_col) is not None
-                                 and (name != "maint_window" or r.get("scope") == "ci")})
+                                 and (name != "maint_window" or R.ci_window(r))})
             for r in rows:
-                if name == "maint_window" and r.get("scope") != "ci":
+                if name == "maint_window" and not R.ci_window(r):
                     continue
                 r["ciRef"] = refs.get(r.get(ci_col))     # None = the CI is gone: restore reports it as unmatched
         if sec:

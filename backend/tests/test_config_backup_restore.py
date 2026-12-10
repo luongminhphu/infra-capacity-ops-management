@@ -296,8 +296,8 @@ def test_new_user_gets_external_id_existing_does_not(admin, src):  # noqa: F811
 
 def test_manifest_checked_before_other_entries(monkeypatch, src):  # noqa: F811
     read = []
-    real = restore._read_entry
-    monkeypatch.setattr(restore, "_read_entry", lambda z, name, limit=restore.MAX_PART: read.append(name) or real(z, name, limit))
+    real = restore.read_entry
+    monkeypatch.setattr(restore, "read_entry", lambda z, name, limit=restore.MAX_PART: read.append(name) or real(z, name, limit))
     with pytest.raises(restore.RestoreError):
         restore.parse(src, "another wrong password")
     assert read == ["manifest.json"]

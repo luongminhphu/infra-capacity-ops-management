@@ -11,9 +11,10 @@ import io
 import json
 import logging
 import zipfile
-from typing import Any, Dict, List, Optional, Tuple
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from sqlalchemy import bindparam, delete, func, insert, select, text, update
+from sqlalchemy import bindparam, delete, exists, func, insert, select, text, update
 from sqlalchemy import types as sqltypes
 from sqlalchemy.orm import Session
 
@@ -30,7 +31,6 @@ MAX_ENTRIES = 500
 MAX_TOTAL = 200 * 1024 * 1024
 MAX_PART = 64 * 1024 * 1024
 MAX_RATIO = 100
-_CHUNK = 500
 BAD_PASSPHRASE = "Mật khẩu file không đúng hoặc file đã bị sửa."
 # a restored account that already exists keeps its sessions / external id / password; only these are taken from the file
 _USER_UPDATE = ("is_admin", "spend_role", "spend_role_source", "owner_admin", "access_scope", "email", "auth_source")
@@ -57,7 +57,7 @@ class Parsed:
 MAX_MANIFEST = 4 * 1024 * 1024       # the manifest is read (and authenticated) before any other entry is inflated
 
 
-def _open_zip(data: bytes, max_entries: int = MAX_ENTRIES) -> zipfile.ZipFile:
+def open_zip(data: bytes, max_entries: int = MAX_ENTRIES) -> zipfile.ZipFile:
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
@@ -73,7 +73,7 @@ def _open_zip(data: bytes, max_entries: int = MAX_ENTRIES) -> zipfile.ZipFile:
     return z
 
 
-def _read_entry(z: zipfile.ZipFile, name: str, limit: int = MAX_PART) -> bytes:
+def read_entry(z: zipfile.ZipFile, name: str, limit: int = MAX_PART) -> bytes:
     try:
         info = z.getinfo(name)
         with z.open(info) as f:
@@ -115,9 +115,9 @@ def _decode(table, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def parse(data: bytes, passphrase: str) -> Parsed:
-    z = _open_zip(data)
+    z = open_zip(data)
     try:
-        manifest = json.loads(_read_entry(z, "manifest.json", MAX_MANIFEST))
+        manifest = json.loads(read_entry(z, "manifest.json", MAX_MANIFEST))
         if not isinstance(manifest, dict):
             raise ValueError
     except ValueError:
@@ -142,7 +142,7 @@ def parse(data: bytes, passphrase: str) -> Parsed:
     expected = {"manifest.json", "secrets.enc"} | {f"tables/{t.get('name')}.json" for t in entries}
     if set(z.namelist()) != expected or len(expected) != len(entries) + 2:
         raise RestoreError("File cấu hình có mục thiếu hoặc thừa so với manifest.")
-    sealed = _read_entry(z, "secrets.enc")
+    sealed = read_entry(z, "secrets.enc")
     if hashlib.sha256(sealed).hexdigest() != manifest.get("secretsSha256"):
         raise RestoreError("File cấu hình bị sửa (mã kiểm tra bí mật không khớp).")
     rows: Dict[str, List[Dict[str, Any]]] = {}
@@ -150,7 +150,7 @@ def parse(data: bytes, passphrase: str) -> Parsed:
         name = t["name"]
         if name not in R.TABLES or name not in Base.metadata.tables:
             raise RestoreError(f"File có bảng không thuộc phạm vi khôi phục: {str(name)[:60]}.")
-        body = _read_entry(z, f"tables/{name}.json")
+        body = read_entry(z, f"tables/{name}.json")
         if hashlib.sha256(body).hexdigest() != t.get("sha256"):
             raise RestoreError(f"File cấu hình bị sửa (mã kiểm tra bảng {name} không khớp).")
         try:
@@ -171,19 +171,39 @@ def parse(data: bytes, passphrase: str) -> Parsed:
 
 # ---------------------------------------------------------------- target state
 def _setting_keys(db: Session) -> List[str]:
-    return [k for (k,) in db.execute(select(Base.metadata.tables["app_settings"].c.key)) if R.setting_saved(k) is True]
+    return [k for (k,) in db.execute(select(Base.metadata.tables["app_settings"].c.key)) if R.saved_key(k)]
+
+
+def _scoped(name: str, entry: R.Entry, operator: Optional[str]):
+    """(table, WHERE clauses) of the rows a restore replaces: the registry filter, minus the operator's own account."""
+    table = Base.metadata.tables[name]
+    conds = [text(entry.where)] if entry.where else []
+    if name == "users" and operator:
+        conds.append(table.c.username != operator)
+    return table, conds
 
 
 def _count(db: Session, name: str, entry: R.Entry, operator: Optional[str] = None) -> int:
-    table = Base.metadata.tables[name]
     if entry.filtered:
         return len(_setting_keys(db))
-    stmt = select(func.count()).select_from(table)
-    if entry.where:
-        stmt = stmt.where(text(entry.where))
-    if name == "users" and operator:
-        stmt = stmt.where(table.c.username != operator)
-    return db.execute(stmt).scalar() or 0
+    table, conds = _scoped(name, entry, operator)
+    return db.execute(select(func.count()).select_from(table).where(*conds)).scalar() or 0
+
+
+def _has_data(db: Session, parsed: Parsed, operator: str) -> bool:
+    """Does the target hold rows a replace / users restore would overwrite? Stops at the first table that does."""
+    for name in parsed.rows:
+        entry = R.TABLES[name]
+        if not (entry.mode == "replace" or name == "users"):
+            continue
+        if entry.filtered:
+            if _setting_keys(db):
+                return True
+            continue
+        table, conds = _scoped(name, entry, operator)
+        if db.execute(select(exists().where(*conds).select_from(table))).scalar():
+            return True
+    return False
 
 
 def _fk_warnings(parsed: Parsed) -> List[str]:
@@ -194,8 +214,7 @@ def _fk_warnings(parsed: Parsed) -> List[str]:
             continue
         for fk in Base.metadata.tables[name].foreign_keys:
             parent = fk.column.table.name
-            if parent == name or parent not in parsed.rows or R.TABLES.get(parent) is None \
-                    or R.TABLES[parent].mode != "replace" or R.TABLES[parent].where or R.TABLES[parent].filtered:
+            if parent == name or parent not in parsed.rows or R.TABLES[parent].mode != "replace" or R.TABLES[parent].where or R.TABLES[parent].filtered:
                 continue
             have = {r.get(fk.column.name) for r in parsed.rows[parent]}
             bad = sum(1 for r in rows if r.get(fk.parent.name) is not None and r[fk.parent.name] not in have)
@@ -225,6 +244,18 @@ def preview(db: Session, data: bytes, passphrase: str, user: User) -> Dict[str, 
     return _preview(db, parse(data, passphrase), user)
 
 
+def _warnings(db: Session, parsed: Parsed) -> List[str]:
+    m = parsed.manifest
+    warnings = _fk_warnings(parsed) + _systems_warning(db, parsed)
+    relink = sum(len(r) for n, r in parsed.rows.items() if R.TABLES[n].mode == "relink" and n != "maint_window")
+    ci_windows = sum(1 for r in parsed.rows.get("maint_window", []) if R.ci_window(r))
+    if relink or ci_windows:
+        warnings.append(f"{relink} dòng gán theo VM và {ci_windows} cửa sổ bảo trì theo VM sẽ được xử lý ở bước Gán lại VM, không ghi lúc này.")
+    if m.get("unreadableSecrets"):
+        warnings.append(f"{len(m['unreadableSecrets'])} mật khẩu / khoá không đọc được lúc xuất, cần nhập lại sau khi khôi phục.")
+    return warnings
+
+
 def _preview(db: Session, parsed: Parsed, user: User) -> Dict[str, Any]:
     m = parsed.manifest
     groups, has_data = [], False
@@ -239,15 +270,8 @@ def _preview(db: Session, parsed: Parsed, user: User) -> Dict[str, Any]:
             target += n
             has_data = has_data or (e.mode == "replace" or name == "users") and n > 0
         groups.append({"key": key, "label": label, "rows": rows, "targetRows": target})
-    warnings = _fk_warnings(parsed) + _systems_warning(db, parsed)
-    relink = sum(len(r) for n, r in parsed.rows.items() if R.TABLES[n].mode == "relink" and n != "maint_window")
-    ci_windows = sum(1 for r in parsed.rows.get("maint_window", []) if r.get("scope") == "ci")
-    if relink or ci_windows:
-        warnings.append(f"{relink} dòng gán theo VM và {ci_windows} cửa sổ bảo trì theo VM sẽ được xử lý ở bước Gán lại VM, không ghi lúc này.")
-    if m.get("unreadableSecrets"):
-        warnings.append(f"{len(m['unreadableSecrets'])} mật khẩu / khoá không đọc được lúc xuất, cần nhập lại sau khi khôi phục.")
     return {"exportedAt": m.get("exportedAt"), "appVersion": m.get("appVersion"), "groups": groups,
-            "targetHasData": has_data, "warnings": warnings}
+            "targetHasData": has_data, "warnings": _warnings(db, parsed)}
 
 
 # ---------------------------------------------------------------- write
@@ -255,8 +279,8 @@ def _delete_target(db: Session, name: str, entry: R.Entry) -> None:
     table = Base.metadata.tables[name]
     if entry.filtered:
         keys = _setting_keys(db)
-        for i in range(0, len(keys), _CHUNK):
-            db.execute(delete(table).where(table.c.key.in_(keys[i:i + _CHUNK])))
+        for i in range(0, len(keys), R.CHUNK):
+            db.execute(delete(table).where(table.c.key.in_(keys[i:i + R.CHUNK])))
         return
     stmt = delete(table)
     if entry.where:
@@ -272,7 +296,7 @@ def _batches(rows: List[Dict[str, Any]]):
             yield batch
             batch = []
         batch.append(r)
-        if len(batch) >= _CHUNK:
+        if len(batch) >= R.CHUNK:
             yield batch
             batch = []
     if batch:
@@ -325,24 +349,24 @@ def _insert_rows(db: Session, table, rows: List[Dict[str, Any]]) -> None:
 def _upsert(db: Session, name: str, entry: R.Entry, rows: List[Dict[str, Any]], operator: str) -> int:
     table = Base.metadata.tables[name]
     nk = entry.natural_key
-    existing = {tuple(r[c] for c in nk): r for r in db.execute(select(table)).mappings()}
+    existing = {tuple(r) for r in db.execute(select(*[table.c[c] for c in nk]))}
     pk = [c.name for c in table.primary_key.columns]
+    skip = _USER_NOT_INSERTED if name == "users" else pk
+    only = _UPDATE_COLS.get(name)
     new, changed = [], 0
     for r in rows:
         key = tuple(r.get(c) for c in nk)
         if name == "users" and r.get("username") == operator:
             continue
-        cur = existing.get(key)
-        if cur is None:
-            new.append({k: v for k, v in r.items() if k not in (_USER_NOT_INSERTED if name == "users" else pk)})
+        if key not in existing:
+            new.append({k: v for k, v in r.items() if k not in skip})
         else:
-            only = _UPDATE_COLS.get(name)
             vals = {k: v for k, v in r.items() if (only is None or k in only) and k not in nk and k not in pk}
             if vals:
-                db.execute(update(table).where(*[table.c[c] == cur[c] for c in nk]).values(vals))
+                db.execute(update(table).where(*[table.c[c] == v for c, v in zip(nk, key)]).values(vals))
                 changed += 1
-    for r in new:
-        db.execute(insert(table), r)
+    for batch in _batches(new):
+        db.execute(insert(table), batch)
     return len(new) + changed
 
 
@@ -373,7 +397,7 @@ def _reset_sequences(db: Session, names: List[str]) -> None:
                             f'MAX(id) IS NOT NULL) FROM "{name}"'))
 
 
-def _invalidate_caches() -> None:
+def invalidate_caches() -> None:
     from .. import inbox, mcp_config, sources
     from ..owners import service as owners
     for fn in (sources.invalidate_cache, inbox.invalidate, mcp_config.invalidate, owners.invalidate_scope_cache):
@@ -383,59 +407,72 @@ def _invalidate_caches() -> None:
             logger.exception("Cache invalidation after restore failed")
 
 
-def apply(db: Session, data: bytes, passphrase: str, user: User, overwrite: bool = False) -> Dict[str, Any]:
-    """Overwrite the registry tables with the file. Raises RestoreError (409 target has data / locked; 400 bad file)."""
-    parsed = parse(data, passphrase)
-    pv = _preview(db, parsed, user)
-    if pv["targetHasData"] and not overwrite:
-        raise RestoreError("Bản cài này đã có dữ liệu cấu hình. Hãy tick xác nhận ghi đè nếu muốn tiếp tục.", 409)
-    order = {t.name: i for i, t in enumerate(Base.metadata.sorted_tables)}
-    todo = sorted((n for n in parsed.rows if R.TABLES[n].mode != "relink"), key=order.__getitem__)
-    counts: Dict[str, int] = {}
-    dropped = 0
-    username, current = user.username, "-"
+@contextmanager
+def exclusive_write(db: Session, what: str, failed: str) -> Iterator[Dict[str, str]]:
+    """Maintenance lock (409 when busy) + one transaction: commit on success, roll back on any error. Take the lock BEFORE
+    reading the file, so a parse / preview never runs beside a sync. The yielded dict's "table" names the step for the log;
+    an unexpected error becomes RestoreError(failed, 500) and the caches are dropped (the failed write may have touched them)."""
+    ctx = {"table": "-"}
     with leader.maintenance_exclusive() as got:
         if not got:
             raise RestoreError("Đang đồng bộ hoặc khôi phục, thử lại sau.", 409)
         try:
             if db.get_bind().dialect.name == "postgresql":
                 db.execute(text("SET LOCAL lock_timeout = '5s'"))
-            linked = _linked_systems(db) if "systems" in todo else {}
-            for name in reversed(todo):
-                current = name
-                if R.TABLES[name].mode == "replace":
-                    _delete_target(db, name, R.TABLES[name])
-            for name in todo:
-                current = name
-                entry, table = R.TABLES[name], Base.metadata.tables[name]
-                rows = parsed.rows[name]
-                if entry.filtered:
-                    rows = [r for r in rows if R.setting_saved(r.get("key", "")) is True]
-                rows, drop = _with_secrets(name, table, rows, parsed.secrets)
-                dropped += drop
-                if entry.mode == "upsert":
-                    counts[name] = _upsert(db, name, entry, rows, username)
-                else:
-                    _insert_rows(db, table, rows)
-                    counts[name] = len(rows)
-            if "maint_window" in parsed.rows:       # windows of scope all / system keep their meaning; scope ci is relinked
-                mw = Base.metadata.tables["maint_window"]
-                db.execute(delete(mw).where(mw.c.scope != "ci"))
-                keep = [{k: v for k, v in r.items() if k not in ("id", "ciRef")} for r in parsed.rows["maint_window"] if r.get("scope") != "ci"]
-                for batch in _batches(keep):
-                    db.execute(insert(mw), batch)
-                counts["maint_window"] = len(keep)
-            if linked:
-                _relink_systems(db, linked, {r["id"] for r in parsed.rows["systems"] if r.get("id") is not None})
-            current = "sequences"
-            _reset_sequences(db, todo)
+            yield ctx
             db.commit()
+        except RestoreError:
+            db.rollback()
+            raise
         except Exception as exc:  # noqa: BLE001
             db.rollback()
             # no exc_info: a SQLAlchemy error carries the statement and its parameters (password hashes)
-            logger.error("Configuration restore failed on table %s (%s): %s", current, type(exc).__name__,
-                         str(getattr(exc, "orig", exc))[:300])
-            raise RestoreError("Khôi phục lỗi, đã hoàn tác toàn bộ — dữ liệu hiện tại không đổi. Xem log máy chủ.", 500) from None
-    _invalidate_caches()
+            logger.error("%s failed on %s (%s): %s", what, ctx["table"], type(exc).__name__, str(getattr(exc, "orig", exc))[:300])
+            invalidate_caches()
+            raise RestoreError(failed, 500) from None
+    invalidate_caches()
+
+
+def apply(db: Session, data: bytes, passphrase: str, user: User, overwrite: bool = False) -> Dict[str, Any]:
+    """Overwrite the registry tables with the file. Raises RestoreError (409 target has data / locked; 400 bad file)."""
+    counts: Dict[str, int] = {}
+    dropped = 0
+    with exclusive_write(db, "Configuration restore",
+                         "Khôi phục lỗi, đã hoàn tác toàn bộ — dữ liệu hiện tại không đổi. Xem log máy chủ.") as ctx:
+        parsed = parse(data, passphrase)
+        if not overwrite and _has_data(db, parsed, user.username):
+            raise RestoreError("Bản cài này đã có dữ liệu cấu hình. Hãy tick xác nhận ghi đè nếu muốn tiếp tục.", 409)
+        warnings = _warnings(db, parsed)
+        order = {t.name: i for i, t in enumerate(Base.metadata.sorted_tables)}
+        todo = sorted((n for n in parsed.rows if R.TABLES[n].mode != "relink"), key=order.__getitem__)
+        linked = _linked_systems(db) if "systems" in todo else {}
+        for name in reversed(todo):
+            ctx["table"] = name
+            if R.TABLES[name].mode == "replace":
+                _delete_target(db, name, R.TABLES[name])
+        for name in todo:
+            ctx["table"] = name
+            entry, table = R.TABLES[name], Base.metadata.tables[name]
+            rows = parsed.rows[name]
+            if entry.filtered:
+                rows = [r for r in rows if R.saved_key(r.get("key", ""))]
+            rows, drop = _with_secrets(name, table, rows, parsed.secrets)
+            dropped += drop
+            if entry.mode == "upsert":
+                counts[name] = _upsert(db, name, entry, rows, user.username)
+            else:
+                _insert_rows(db, table, rows)
+                counts[name] = len(rows)
+        if "maint_window" in parsed.rows:       # windows of scope all / system keep their meaning; scope ci is relinked
+            mw = Base.metadata.tables["maint_window"]
+            db.execute(delete(mw).where(mw.c.scope != "ci"))
+            keep = [{k: v for k, v in r.items() if k not in ("id", "ciRef")} for r in parsed.rows["maint_window"] if not R.ci_window(r)]
+            for batch in _batches(keep):
+                db.execute(insert(mw), batch)
+            counts["maint_window"] = len(keep)
+        if linked:
+            _relink_systems(db, linked, {r["id"] for r in parsed.rows["systems"] if r.get("id") is not None})
+        ctx["table"] = "sequences"
+        _reset_sequences(db, todo)
     groups = {key: sum(c for n, c in counts.items() if R.TABLES[n].group == key) for key, _ in R.GROUPS}
-    return {"groups": groups, "droppedChannels": dropped, "warnings": pv["warnings"]}
+    return {"groups": groups, "droppedChannels": dropped, "warnings": warnings}

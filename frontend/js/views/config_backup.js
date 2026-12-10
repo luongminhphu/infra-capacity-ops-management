@@ -1,21 +1,14 @@
 /* Cài đặt → Sao lưu & khôi phục (admin): export / restore of the configuration file, spend attachment packs, VM relink.
    The file passphrase lives only in input values and the closure below; it is never stored (no localStorage / uiPref). */
-const cbState = { file: null };
+let cbFile = null;
 const CB_MIN_PASS = 12;
 const CB_TABLES = { system_members: 'VM gán vào hệ thống', std_agent_exemption: 'Miễn trừ agent', maint_window: 'Cửa sổ bảo trì' };
-
-const cbBytes = (n) => {
-  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let i = 0, v = Number(n) || 0;
-  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return `${uiNumber(v, i ? 1 : 0)} ${u[i]}`;
-};
 
 function renderBackupSettings() {
   const mount = $('#cfgBackupMount');
   if (!mount) return;
   if (!uiIsAdmin()) { mount.innerHTML = uiNote(ADMIN_ONLY_NOTE); return; }
-  cbState.file = null;
+  cbFile = null;
   mount.innerHTML = `
     <div class="sp-h">Xuất cấu hình</div>
     <p class="muted-sub cb-note">Bí mật (mật khẩu nguồn, webhook, mật khẩu người dùng) được mã hoá bằng mật khẩu file. <b>Phần còn lại (hợp đồng, số tiền, email…) ở dạng đọc được</b> — cất file như tài liệu mật.
@@ -52,20 +45,21 @@ function renderBackupSettings() {
   cbBind();
 }
 
+const cbPass = () => $('#cbRestorePass').value;
+const cbSyncExport = () => { $('#cbExport').disabled = !($('#cbPass1').value.length >= CB_MIN_PASS && $('#cbPass1').value === $('#cbPass2').value); };
+
 function cbBind() {
-  const pass = () => $('#cbRestorePass').value;
-  const syncExport = () => { $('#cbExport').disabled = !($('#cbPass1').value.length >= CB_MIN_PASS && $('#cbPass1').value === $('#cbPass2').value); };
   const syncRestore = () => {
-    const ok = !!cbState.file && !!pass();
+    const ok = !!cbFile && !!cbPass();
     $('#cbPreview').disabled = !ok; $('#cbRelink').disabled = !ok;
   };
   ['cbPass1', 'cbPass2'].forEach(id => { $('#' + id).oninput = () => {
-    syncExport();
+    cbSyncExport();
     const bad = $('#cbPass2').value && $('#cbPass1').value !== $('#cbPass2').value;
     uiSetStatus('#cbExportMsg', bad ? 'Hai mật khẩu chưa khớp.' : '', bad ? 'error' : '');
   }; });
   $('#cbRestorePass').oninput = syncRestore;
-  $('#cbFile').onchange = (e) => { cbState.file = e.target.files[0] || null; $('#cbPreviewOut').innerHTML = ''; syncRestore(); };
+  $('#cbFile').onchange = (e) => { cbFile = e.target.files[0] || null; $('#cbPreviewOut').innerHTML = ''; syncRestore(); };
   $('#cbParts').onchange = (e) => { $('#cbLoadParts').disabled = !e.target.files.length; };
   $('#cbExport').onclick = cbExport;
   $('#cbPlan').onclick = cbPlan;
@@ -82,7 +76,7 @@ async function cbExport() {
     uiSetStatus(msg, 'Đã tải file cấu hình. Cất file và mật khẩu ở hai nơi riêng.', 'ok');
     $('#cbPass1').value = ''; $('#cbPass2').value = '';
   } catch (err) { uiSetStatus(msg, err.message, 'error'); }
-  btn.disabled = !($('#cbPass1').value.length >= CB_MIN_PASS && $('#cbPass1').value === $('#cbPass2').value);
+  cbSyncExport();
 }
 
 async function cbPlan() {
@@ -93,7 +87,7 @@ async function cbPlan() {
     if (!parts.length) { out.innerHTML = uiEmpty('Chưa có file đính kèm nào.'); return; }
     out.innerHTML = `<div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Gói file đính kèm"><table class="data-table table-stack">
       <thead><tr><th class="num">Gói</th><th class="num">Số file</th><th class="num">Dung lượng</th><th></th></tr></thead><tbody>
-      ${parts.map(p => `<tr><td class="num" data-label="Gói">${uiNumber(p.part)}</td><td class="num" data-label="Số file">${uiNumber(p.files)}</td><td class="num" data-label="Dung lượng">${cbBytes(p.bytes)}</td>
+      ${parts.map(p => `<tr><td class="num" data-label="Gói">${uiNumber(p.part)}</td><td class="num" data-label="Số file">${uiNumber(p.files)}</td><td class="num" data-label="Dung lượng">${uiBytes(p.bytes)}</td>
         <td><button class="btn btn-secondary btn-sm" type="button" data-cb-part="${p.part}" data-first="${p.firstId}" data-last="${p.lastId}"><i data-lucide="download"></i>Tải gói ${p.part}</button></td></tr>`).join('')}</tbody></table></div>`;
     refreshIcons();
     out.onclick = async (e) => {
@@ -118,8 +112,8 @@ async function cbPreview() {
   const out = $('#cbPreviewOut');
   out.innerHTML = uiLoading();
   try {
-    const d = await api.configBackup.restorePreview({ body: cbForm(cbState.file, { passphrase: $('#cbRestorePass').value }) });
-    const warn = (d.warnings || []).length ? `<div class="cb-warn" role="alert">${uiPill('warn', 'CẢNH BÁO')}<ul>${d.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '';
+    const d = await api.configBackup.restorePreview({ body: cbForm(cbFile, { passphrase: cbPass() }) });
+    const warn = (d.warnings || []).length ? `<div class="cb-warn" role="alert">${uiTag('Lưu ý')}<ul>${d.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : '';
     out.innerHTML = `${warn}<p class="muted-sub">File xuất lúc ${esc(uiDateTime(d.exportedAt, 'short'))} · phiên bản ${esc(d.appVersion || UI_DASH)}.</p>
       <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Nhóm cấu hình"><table class="data-table table-stack">
       <thead><tr><th>Nhóm</th><th class="num">Dòng trong file</th><th class="num">Hiện có ở đích</th></tr></thead><tbody>
@@ -130,7 +124,7 @@ async function cbPreview() {
     const ow = $('#cbOverwrite');
     if (ow) ow.onchange = () => { $('#cbRestore').disabled = !ow.checked; };
     $('#cbRestore').onclick = () => cbRestore(!!(ow && ow.checked));
-  } catch (err) { out.innerHTML = uiError(err.message); }
+  } catch (err) { out.innerHTML = ''; uiDropzoneFail($('#cbFile'), err.message, cbPreview); }
 }
 
 async function cbRestore(overwrite) {
@@ -138,7 +132,7 @@ async function cbRestore(overwrite) {
   const btn = $('#cbRestore'), msg = '#cbRestoreMsg';
   btn.disabled = true; uiSetStatus(msg, 'Đang khôi phục…', '');
   try {
-    await api.configBackup.restoreApply({ body: cbForm(cbState.file, { passphrase: $('#cbRestorePass').value, overwrite: overwrite ? 'true' : 'false' }) });
+    await api.configBackup.restoreApply({ body: cbForm(cbFile, { passphrase: cbPass(), overwrite: overwrite ? 'true' : 'false' }) });
     uiSetStatus(msg, 'Đã khôi phục. Các pod khác cập nhật trong ≤ 1 phút; đăng nhập lại nếu quyền thay đổi. Làm tiếp bước 2 và 3.', 'ok');
   } catch (err) { uiSetStatus(msg, err.message, 'error'); btn.disabled = false; }
 }
@@ -151,8 +145,8 @@ async function cbLoadParts() {
     let cell;
     try {
       const r = await api.configBackup.restoreAttachments({ body: cbForm(f) });
-      cell = `${(r.failed ? uiPill('warn', 'CẢNH BÁO') : uiPill('ok', 'AN TOÀN'))} đã nạp ${uiNumber(r.stored)} · đã có ${uiNumber(r.already)} · bỏ qua ${uiNumber(r.skipped)} · lỗi ${uiNumber(r.failed)}`;
-    } catch (err) { cell = `${uiPill('crit', 'VƯỢT NGƯỠNG')} ${esc(err.message)}`; }
+      cell = `${uiTag(r.failed ? 'Có lỗi' : 'Đã nạp')} đã nạp ${uiNumber(r.stored)} · đã có ${uiNumber(r.already)} · bỏ qua ${uiNumber(r.skipped)} · lỗi ${uiNumber(r.failed)}`;
+    } catch (err) { cell = `${uiTag('Lỗi')} ${esc(err.message)}`; }
     rows.push(`<tr><td data-label="File">${esc(f.name)}</td><td class="wrap" data-label="Kết quả">${cell}</td></tr>`);
     out.innerHTML = `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>File</th><th>Kết quả</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   }
@@ -163,7 +157,7 @@ async function cbRelink() {
   const out = $('#cbRelinkOut'), btn = $('#cbRelink');
   btn.disabled = true; out.innerHTML = uiLoading();
   try {
-    const r = await api.configBackup.restoreRelink({ body: cbForm(cbState.file, { passphrase: $('#cbRestorePass').value }) });
+    const r = await api.configBackup.restoreRelink({ body: cbForm(cbFile, { passphrase: cbPass() }) });
     const samples = (r.samples || []).length ? `<div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Mẫu không khớp"><table class="data-table table-stack">
       <thead><tr><th>Tên</th><th>Loại</th><th>Bảng</th><th>Lý do</th></tr></thead><tbody>${r.samples.map(s => `<tr><td data-label="Tên">${esc(s.name || UI_DASH)}</td><td data-label="Loại">${esc(s.type || UI_DASH)}</td><td data-label="Bảng">${esc(CB_TABLES[s.table] || s.table || UI_DASH)}</td><td data-label="Lý do">${esc(s.reason || UI_DASH)}</td></tr>`).join('')}</tbody></table></div>` : '';
     const m = r.matched || {};
@@ -171,6 +165,6 @@ async function cbRelink() {
     out.innerHTML = `<p class="muted-sub">Đã xét ${uiNumber(r.ciCount)} đối tượng đang có; không khớp ${uiNumber(r.unmatched)}${r.kept ? `; giữ nguyên ${uiNumber(r.kept)} gán tay đã có ở hệ thống khác` : ''}.</p>
       ${matched ? `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Bảng</th><th class="num">Số khớp</th></tr></thead><tbody>${matched}</tbody></table></div>` : ''}
       ${r.unmatched ? `<p class="muted-sub">Mẫu không khớp (tối đa vài dòng):</p>${samples}` : ''}`;
-  } catch (err) { out.innerHTML = uiError(err.message); }
+  } catch (err) { out.innerHTML = ''; uiDropzoneFail($('#cbFile'), err.message, cbRelink); }
   btn.disabled = false;
 }

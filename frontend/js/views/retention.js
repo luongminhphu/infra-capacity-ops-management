@@ -1,14 +1,6 @@
 /* Cài đặt → Lưu trữ dữ liệu (admin): how long each kind of data is kept; ICO deletes what is older (retention_policy.py). */
 const retState = { data: null, timer: null };
 
-const retBytes = (n) => {
-  if (n === null || n === undefined) return UI_DASH;
-  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let i = 0, v = Number(n);
-  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return `${uiNumber(v, i ? 1 : 0)} ${u[i]}`;
-};
-
 async function renderRetentionSettings() {
   const mount = $('#retentionMount');
   if (!mount) return;
@@ -24,7 +16,7 @@ function retRowHtml(it) {
   const last = it.lastPurgeAt ? `${esc(uiDateTime(it.lastPurgeAt, 'short'))}${it.lastPurgeCount ? `<span class="muted-sub">xoá ${uiNumber(it.lastPurgeCount)} dòng</span>` : ''}` : UI_DASH;
   return `<tr data-ret="${esc(it.key)}">
     <td><b>${esc(it.label)}</b>${it.isoNote ? ` ${uiTag(it.isoNote)}` : ''}${it.note ? `<span class="muted-sub">${esc(it.note)}</span>` : ''}</td>
-    <td class="num" data-label="Số dòng">${uiNumber(it.rows)}</td><td class="num" data-label="Dung lượng">${retBytes(it.sizeBytes)}</td>
+    <td class="num" data-label="Số dòng">${uiNumber(it.rows)}</td><td class="num" data-label="Dung lượng">${uiBytes(it.sizeBytes)}</td>
     <td data-label="Cũ nhất">${esc(it.oldest ? uiDateTime(it.oldest, 'date') : UI_DASH)}</td>
     <td class="num" data-label="Giữ"><input id="ret-${esc(it.key)}" class="ret-num" aria-label="Giữ ${esc(it.label)} (${esc(it.unit)})" type="number" inputmode="numeric" min="${it.min}" max="${it.max}" step="1" value="${it.value}" data-ret-input
         title="${it.min} – ${it.max} ${esc(it.unit)}${it.custom ? '' : ` · mặc định ${it.default}`}"> <span class="ret-unit">${esc(it.unit)}</span></td>
@@ -39,7 +31,7 @@ function retRender() {
         <thead><tr><th>Loại dữ liệu</th><th class="num">Số dòng</th><th class="num">Dung lượng</th><th>Cũ nhất</th><th class="num">Giữ</th><th class="num">Sẽ xoá ở lần dọn tới</th><th>Dọn gần nhất</th></tr></thead>
         <tbody>${d.items.filter(i => i.group === g).map(retRowHtml).join('')}</tbody></table></div>`).join('');
   mount.innerHTML = `<p class="muted-sub">Quá hạn thì ICO tự xoá, mỗi ngày một lần. Biến môi trường (SNAPSHOT_RETENTION_MONTHS …) chỉ là giá trị mặc định; giá trị đặt ở đây thắng.
-      Dữ liệu đã xoá không khôi phục được. Tổng dung lượng cơ sở dữ liệu: <b>${retBytes(d.databaseBytes)}</b>.</p>
+      Dữ liệu đã xoá không khôi phục được. Tổng dung lượng cơ sở dữ liệu: <b>${uiBytes(d.databaseBytes)}</b>.</p>
     <div class="panel-toolbar ret-toolbar">
       <button class="btn btn-primary btn-sm" type="button" id="retSave" disabled>Lưu thay đổi</button>
       <button class="btn btn-secondary btn-sm" type="button" id="retRun"><i data-lucide="trash-2"></i>Dọn ngay</button>

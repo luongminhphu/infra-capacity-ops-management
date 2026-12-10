@@ -10,7 +10,6 @@ async function renderArchiveView() {
   let d;
   try { d = await api.reportArchive.listArchive({ query: { kind: archState.kind || undefined, mine: archState.mine ? 'true' : 'false' } }); }
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
-  const size = (b) => b >= 1048576 ? `${fmtNum(b / 1048576, 1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
   mount.innerHTML = `<section class="table-card">
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Kho báo cáo</div>
       <p class="panel-sub">Bản PDF đúng như lúc xuất. Bật “Lưu vào Kho báo cáo” ở <a href="#/docs">Trung tâm báo cáo</a> để mỗi lần xuất được lưu một bản. Mỗi người giữ tối đa ${esc(d.maxPerUser)} bản, ${esc(d.retentionDays)} ngày.</p></div>
@@ -19,7 +18,7 @@ async function renderArchiveView() {
     ${d.items.length ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Lúc</th><th>Loại</th><th>Báo cáo</th><th>Tham số</th><th>Người xuất</th><th class="num">Dung lượng</th><th></th></tr></thead><tbody>
     ${d.items.map(x => `<tr><td>${esc(spTimeSafe(x.createdAt))}</td><td>${esc(x.kindLabel)}</td>
       <td class="wrap"><a href="${esc(api.reportArchive.download.url(x.id))}" download>${esc(x.filename)}</a></td>
-      <td class="wrap muted-sub">${esc((x.params || '').replace(/&/g, ' · '))}</td><td>${esc(x.createdBy)}</td><td class="num">${esc(size(x.sizeBytes))}</td>
+      <td class="wrap muted-sub">${esc((x.params || '').replace(/&/g, ' · '))}</td><td>${esc(x.createdBy)}</td><td class="num">${esc(uiBytes(x.sizeBytes))}</td>
       <td>${x.createdBy === (currentUser && currentUser.username) || (currentUser && currentUser.isAdmin) ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" data-arch-del="${esc(x.id)}" aria-label="Xoá ${esc(x.filename)}"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`).join('')}
     </tbody></table></div>` : uiEmpty(reportArchiveOn() ? 'Chưa có báo cáo nào trong kho. Xuất một PDF ở Trung tâm báo cáo để lưu bản đầu tiên.' : 'Chưa có báo cáo nào trong kho vì “Lưu vào Kho báo cáo” đang tắt.',
       `<a class="btn btn-secondary btn-sm" href="#/docs">Mở Trung tâm báo cáo</a>`)}</section>`;

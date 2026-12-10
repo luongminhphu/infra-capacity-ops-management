@@ -9,9 +9,11 @@ Modes (restore, all inside one transaction, ids kept):
            stable key and written by the separate "Gán lại VM" step (`ci_col` = the column that holds the CI id)
 """
 from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from .. import secrets_box
+
+CHUNK = 500       # rows per IN list / executemany batch
 
 # (key, Vietnamese label) in display order
 GROUPS: Tuple[Tuple[str, str], ...] = (
@@ -123,6 +125,15 @@ def setting_saved(key: str) -> Optional[bool]:
         if key.startswith(p) and len(p) > best:
             best, saved = len(p), False
     return True if key in SETTINGS_EXACT_KEYS else saved
+
+
+def saved_key(key: str) -> bool:
+    return setting_saved(key) is True
+
+
+def ci_window(row: Dict[str, Any]) -> bool:
+    """A maint_window row whose scope_id is a CI id (the only maint_window rows that are relinked)."""
+    return row.get("scope") == "ci"
 
 
 def _secret_columns():

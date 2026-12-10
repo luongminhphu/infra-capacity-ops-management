@@ -2,6 +2,7 @@
 import json
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -10,6 +11,7 @@ from ..config_backup import attachments, crypto, export, relink, restore
 from ..database import get_db
 from ..models import AuditLog, User
 from ..security import require_admin
+from ..shared import xlsx_io
 
 router = APIRouter(prefix="/api/admin/config-backup", tags=["config_backup"])
 
@@ -51,49 +53,35 @@ def attachment_part(part: int, first: int, last: int, request: Request, user: Us
     return downloads.attachment(data, f"ico-attachments-{part:03d}-{downloads.stamp()}.zip")
 
 
-def _read_upload(file: UploadFile) -> bytes:
-    data = file.file.read(MAX_UPLOAD + 1)
-    if len(data) > MAX_UPLOAD:
-        raise HTTPException(413, "File cấu hình quá lớn (tối đa 30 MB).")
-    return data
+async def _read_upload(request: Request, file: UploadFile) -> bytes:
+    return await xlsx_io.read_limited(request, file, MAX_UPLOAD, "File cấu hình")
 
 
 @router.post("/restore/preview", summary="Xem trước file cấu hình trước khi khôi phục")
-def restore_preview(file: UploadFile = File(...), passphrase: str = Form(...), user: User = Depends(require_admin),
-                    db: Session = Depends(get_db)):
-    try:
-        return restore.preview(db, _read_upload(file), passphrase, user)
-    except restore.RestoreError as exc:
-        raise HTTPException(exc.status, str(exc)) from None
+async def restore_preview(request: Request, file: UploadFile = File(...), passphrase: str = Form(...),
+                          user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return await run_in_threadpool(restore.preview, db, await _read_upload(request, file), passphrase, user)
 
 
 @router.post("/restore", summary="Khôi phục cấu hình từ file (ghi đè các nhóm có trong file)")
-def restore_apply(request: Request, file: UploadFile = File(...), passphrase: str = Form(...), overwrite: bool = Form(False),
-                  user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    try:
-        out = restore.apply(db, _read_upload(file), passphrase, user, overwrite)
-    except restore.RestoreError as exc:
-        raise HTTPException(exc.status, str(exc)) from None
+async def restore_apply(request: Request, file: UploadFile = File(...), passphrase: str = Form(...), overwrite: bool = Form(False),
+                        user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    out = await run_in_threadpool(restore.apply, db, await _read_upload(request, file), passphrase, user, overwrite)
     _audit(db, user, request, "config_backup.restore", overwrite=overwrite, groups=out["groups"], droppedChannels=out["droppedChannels"])
     return out
 
 
 @router.post("/restore/attachments", summary="Nạp một gói file đính kèm Chi phí vào kho file")
-def restore_attachments(request: Request, file: UploadFile = File(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    try:
-        out = attachments.restore_part(db, _read_upload(file))
-    except restore.RestoreError as exc:
-        raise HTTPException(exc.status, str(exc)) from None
+async def restore_attachments(request: Request, file: UploadFile = File(...), user: User = Depends(require_admin),
+                              db: Session = Depends(get_db)):
+    out = await run_in_threadpool(attachments.restore_part, db, await _read_upload(request, file))
     _audit(db, user, request, "config_backup.attachments_restore", **out)
     return out
 
 
 @router.post("/restore/relink", summary="Gán lại VM theo file cấu hình (gán tay, miễn trừ agent, bảo trì)")
-def restore_relink(request: Request, file: UploadFile = File(...), passphrase: str = Form(...), user: User = Depends(require_admin),
-                   db: Session = Depends(get_db)):
-    try:
-        out = relink.apply(db, _read_upload(file), passphrase)
-    except restore.RestoreError as exc:
-        raise HTTPException(exc.status, str(exc)) from None
+async def restore_relink(request: Request, file: UploadFile = File(...), passphrase: str = Form(...),
+                         user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    out = await run_in_threadpool(relink.apply, db, await _read_upload(request, file), passphrase)
     _audit(db, user, request, "config_backup.relink", matched=out["matched"], kept=out["kept"], unmatched=out["unmatched"])
     return out

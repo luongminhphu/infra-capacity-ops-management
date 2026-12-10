@@ -45,9 +45,8 @@ def part(db: Session, n: int, first: int, last: int) -> bytes:
         for f in rows:
             item = {"id": f.id, "sha256": f.sha256, "size": f.size_bytes, "mime": f.mime, "name": f.original_name}
             try:
-                data = spend_files.read_bytes(f)
                 if f.sha256 not in written:
-                    z.writestr(f"blobs/{f.sha256}", data)
+                    z.writestr(f"blobs/{f.sha256}", spend_files.read_bytes(f))
                     written.add(f.sha256)
             except BlobError:
                 item["bad"] = True
@@ -61,9 +60,9 @@ def restore_part(db: Session, data: bytes) -> Dict[str, int]:
     """Load one pack into the blob store. A file is written only when its `spend_files` row exists with the same sha256
     (the configuration restore brought the rows); the row then points at the store of this install (`blob_backend`)."""
     from . import restore as R       # zip checks shared with the configuration file
-    z = R._open_zip(data, LOAD_ENTRIES)
+    z = R.open_zip(data, LOAD_ENTRIES)
     try:
-        meta = json.loads(R._read_entry(z, "index.json", R.MAX_MANIFEST))
+        meta = json.loads(R.read_entry(z, "index.json", R.MAX_MANIFEST))
         first, last, files = meta["firstId"], meta["lastId"], meta["files"]
         part_no = meta["part"]
         if not all(type(v) is int for v in (first, last, part_no)) or not isinstance(files, list):
@@ -86,7 +85,7 @@ def restore_part(db: Session, data: bytes) -> Dict[str, int]:
             continue
         except BlobError:
             pass
-        body = R._read_entry(z, f"blobs/{sha}")
+        body = R.read_entry(z, f"blobs/{sha}")
         if hashlib.sha256(body).hexdigest() != sha:       # missing entry reads as b"" → fails the check too
             out["failed"] += 1
             continue
