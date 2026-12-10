@@ -33,15 +33,14 @@ def _json_value(v: Any) -> Any:
 
 
 def _ci_refs(db: Session, ids: set) -> Dict[int, Dict[str, Any]]:
-    """Stable key of each CI (the CI ids of another install differ): vCenter key, VM name, instance uuid."""
+    """Identity of each CI as the builder rebuilds it on another install (type + source_kind + source_key; the CI ids differ)."""
     out: Dict[int, Dict[str, Any]] = {}
     ids = sorted(ids)
     for i in range(0, len(ids), _CHUNK):
-        for cid, name, attrs, source_key in db.execute(
-                select(Ci.id, Ci.name, Ci.attrs, Ci.source_key).where(Ci.id.in_(ids[i:i + _CHUNK]))):
-            a = json.loads(attrs or "{}")
-            out[cid] = {"vcenterKey": a.get("vcenterKey") or "", "name": name,
-                        "instanceUuid": a.get("instanceUuid") or source_key or None}
+        for cid, type_, name, kind, key, attrs in db.execute(
+                select(Ci.id, Ci.type, Ci.name, Ci.source_kind, Ci.source_key, Ci.attrs).where(Ci.id.in_(ids[i:i + _CHUNK]))):
+            out[cid] = {"type": type_, "sourceKind": kind, "sourceKey": key,
+                        "vcenterKey": json.loads(attrs or "{}").get("vcenterKey") or "", "name": name}
     return out
 
 
@@ -73,6 +72,9 @@ def _table_rows(db: Session, name: str, entry: R.Entry) -> Tuple[List[Dict[str, 
 
 
 def build(db: Session, passphrase: str) -> bytes:
+    if db.get_bind().dialect.name == "postgresql":
+        db.rollback()      # a transaction can only change isolation before its first query; one snapshot for every table
+        db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
     files: Dict[str, bytes] = {}
     tables, secrets, unreadable = [], {}, []
     for name, entry in R.TABLES.items():
@@ -92,7 +94,9 @@ def build(db: Session, passphrase: str) -> bytes:
         files[f"tables/{name}.json"] = data
         tables.append({"name": name, "group": entry.group, "mode": entry.mode, "rows": len(rows),
                        "sha256": hashlib.sha256(data).hexdigest()})
-    sealed, params = crypto.seal(secrets, passphrase)
+    params = crypto.params_new()
+    keys = crypto.derive(params, passphrase)          # PBKDF2 runs once per export
+    sealed = crypto.seal(secrets, keys)
     files["secrets.enc"] = sealed
     manifest = {
         "format": FORMAT, "app": "ico", "appVersion": get_settings().app_version,
@@ -101,7 +105,7 @@ def build(db: Session, passphrase: str) -> bytes:
         "tables": tables, "kdf": params, "secretsSha256": hashlib.sha256(sealed).hexdigest(),
         "unreadableSecrets": unreadable,
     }
-    manifest["hmac"] = crypto.mac(manifest, passphrase)
+    manifest["hmac"] = crypto.mac(manifest, keys)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1))

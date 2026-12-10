@@ -1,3 +1,13 @@
+# LỘ TRÌNH SAU PLAN 2 (chủ SP 10/12: làm tuần tự 1 → 6, mỗi tính năng một PR, xong thì merge)
+| # | Tính năng | Ghi chú | Trạng thái |
+|---|---|---|---|
+| N1 | Kiểm tra trước thay đổi (host / datastore / cluster → hệ thống & owner bị ảnh hưởng, N+1, VM chưa backup gần đây, sự cố mở / bảo trì trùng, nháp thông báo + mở cửa sổ bảo trì) | ghép cmdb/impact, capacity N+1, dr RPO, owners, events/sla | todo |
+| N2 | Kế hoạch nâng cấp firmware / bản vá theo đợt (OME baseline, VMSA, EoGS → thứ tự host theo cluster giữ N+1, khớp cửa sổ bảo trì, runbook, theo dõi) | | todo |
+| N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | todo |
+| N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
+| N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
+| N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
+
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 
 ## Mục tiêu
@@ -30,7 +40,7 @@ Cài đặt → Sao lưu & khôi phục: tải một file chứa toàn bộ cấ
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
 | B1 | registry + test phân loại / FK / tiền tố app_settings (83 bảng sao lưu, 89 loại trừ) | — | TB | done |
-| B2 | xuất file cấu hình + crypto + gói đính kèm (API admin) | B1 | Cao (bí mật) | review → B2b |
+| B2 | xuất file cấu hình + crypto + gói đính kèm (API admin) | B1 | Cao (bí mật) | done |
 | B3 | khôi phục cấu hình: kiểm, xem trước, ghi trong transaction, users upsert, bí mật, sequence, khoá maintenance, audit | B2 | Cao (ghi toàn DB) | todo |
 | B4 | khôi phục đính kèm theo gói + gán lại VM | B3 | Cao | todo |
 | B5 | giao diện Cài đặt → Sao lưu & khôi phục + api_client + docs | B4 | TB | todo |

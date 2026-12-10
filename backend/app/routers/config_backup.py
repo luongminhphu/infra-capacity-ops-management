@@ -38,11 +38,11 @@ def attachment_plan(user: User = Depends(require_admin), db: Session = Depends(g
     return {"parts": attachments.plan(db)}
 
 
-@router.get("/attachments/{part}", summary="Tải một gói file đính kèm Chi phí")
-def attachment_part(part: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+@router.get("/attachments/{part}", summary="Tải một gói file đính kèm (khoảng id theo kế hoạch)")
+def attachment_part(part: int, first: int, last: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     try:
-        data = attachments.part(db, part)
+        data = attachments.part(db, part, first, last)
     except LookupError:
         raise HTTPException(404, "Không có gói này.")
-    _audit(db, user, request, "config_backup.attachments", part=part, bytes=len(data))
+    _audit(db, user, request, "config_backup.attachments", part=part, first=first, last=last, bytes=len(data))
     return downloads.attachment(data, f"ico-attachments-{part:03d}-{downloads.stamp()}.zip")
