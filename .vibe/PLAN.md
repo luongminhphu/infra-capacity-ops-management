@@ -1,3 +1,35 @@
+# PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
+
+## Mục tiêu
+Cài đặt → Sao lưu & khôi phục: tải một file chứa toàn bộ cấu hình, phân loại, tài khoản và dữ liệu Chi phí; nạp file đó vào bản cài mới (hệ thống khác) để không phải làm lại.
+
+## Quyết định chủ SP (10/12)
+- B-D1: có mật khẩu / API key, mã hoá lại bằng mật khẩu file do người xuất đặt (không dùng SECRETS_KEY của bản cài). Không nhập mật khẩu file khi khôi phục → bỏ phần bí mật, phần còn lại vẫn khôi phục.
+- B-D2: phạm vi = cấu hình + phân loại + tài khoản & quyền + dữ liệu Chi phí & Hợp đồng (kể cả file đính kèm). Không gồm dữ liệu thu thập / lịch sử / log.
+- B-D3: khôi phục = ghi đè toàn bộ các nhóm có trong file (vẫn hiện xem trước số dòng trước khi xác nhận).
+
+## Quyết định Opus (chờ Gate 1)
+- B-D4: định dạng .zip: `manifest.json` (phiên bản app, ngày, nhóm, số dòng, sha256 từng phần) + một JSON mỗi bảng + `secrets.enc` (PBKDF2-HMAC-SHA256 → Fernet) + `files/` cho blob Chi phí.
+- B-D5: một registry trong code (`backend/app/config_backup/`) liệt kê nhóm → bảng / khoá app_settings. Khôi phục chỉ ghi bảng có trong registry; cột lạ bỏ qua, cột thiếu lấy mặc định (khác phiên bản).
+- B-D6: bảng thay nguyên (xoá + chèn, giữ id) trong một transaction, rồi đặt lại sequence PostgreSQL. Tham chiếu tới dữ liệu thu thập (ci.id ở system_members manual, std_agent_exemption, maint_window scope ci) xuất theo khoá tự nhiên (vCenter + tên VM) và gán lại khi khôi phục; chưa có CI (bản cài mới chưa đồng bộ) → báo số dòng chưa gán, chạy khôi phục lần hai sau lần đồng bộ đầu.
+- B-D7: không chuyển passkey, API token, link mời, trạng thái chạy (`spend.state.*`, `blob.check`, `itsm.parser_version`, reserved_* của AI). Biến môi trường (`VCENTER_i_*`…) không nằm trong DB → ghi chú trong UI.
+- B-D8: chỉ admin; ghi audit; người đang đăng nhập phải đăng nhập lại sau khi khôi phục tài khoản.
+
+## Tiêu chí hoàn thành
+- [ ] Test vòng tròn trên SQLite: xuất → DB trống → khôi phục → từng bảng trong registry bằng nhau (trừ cột bỏ qua), bí mật giải mã đúng với mật khẩu file, sai mật khẩu → bỏ bí mật, báo rõ.
+- [ ] Test registry: mọi bảng của Base.metadata được xếp vào "sao lưu" hoặc "không sao lưu" (có lý do) → bảng mới sau này không lọt.
+- [ ] File lạ / zip bomb / bảng ngoài registry / sha256 sai → từ chối, không ghi gì.
+- [ ] Trang Cài đặt → Sao lưu & khôi phục chạy ở 1440 / 390 px; `python -m pytest tests -q` pass.
+
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| B1 | registry + xuất zip + bọc bí mật + test registry | — | Cao (bí mật, schema đọc) | todo |
+| B2 | khôi phục: kiểm file, xem trước, ghi đè trong transaction, sequence, gán lại CI, audit | B1 | Cao (ghi toàn DB) | todo |
+| B3 | giao diện Cài đặt → Sao lưu & khôi phục + api_client + docs | B2 | TB | todo |
+
+---
+
 # PLAN — ICO tự mô tả: bản kê module, hợp đồng thực thể, MCP kiến trúc (10/12)
 
 Thiết kế: `docs/design/ico-architecture-model.md` (đọc trước).
