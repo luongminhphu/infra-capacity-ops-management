@@ -1,3 +1,5 @@
+> **Uỷ quyền chủ SP 10/12:** mỗi bước lớn (PLAN 2, N0, N1…N6) xong + kiểm chứng (pytest, /simplify, security review) thì tự tạo PR và merge vào main, không cần hỏi lại.
+
 # LỘ TRÌNH SAU PLAN 2 (chủ SP 10/12: làm tuần tự 1 → 6, mỗi tính năng một PR, xong thì merge)
 | # | Tính năng | Ghi chú | Trạng thái |
 |---|---|---|---|
