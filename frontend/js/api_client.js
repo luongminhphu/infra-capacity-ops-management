@@ -227,7 +227,9 @@
     'attachmentPart': _apiFn('GET', '/admin/config-backup/attachments/{part}', ['part'], 'configBackup.attachmentPart'),
     'exportConfig': _apiFn('POST', '/admin/config-backup/export', [], 'configBackup.exportConfig'),
     'restoreApply': _apiFn('POST', '/admin/config-backup/restore', [], 'configBackup.restoreApply'),
+    'restoreAttachments': _apiFn('POST', '/admin/config-backup/restore/attachments', [], 'configBackup.restoreAttachments'),
     'restorePreview': _apiFn('POST', '/admin/config-backup/restore/preview', [], 'configBackup.restorePreview'),
+    'restoreRelink': _apiFn('POST', '/admin/config-backup/restore/relink', [], 'configBackup.restoreRelink'),
   };
 
   api.contention = {

@@ -1,5 +1,6 @@
 """Spend attachments as packs of at most 25 MB (B-D11). A pack is a range of file ids fixed by `plan`, so it stays the
 same if the DB changes between downloads. Each pack is self-contained: index.json + blobs/<sha256>."""
+import hashlib
 import io
 import json
 import zipfile
@@ -8,6 +9,7 @@ from typing import Any, Dict, List
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..shared import blobstore
 from ..shared.blobstore import BlobError
 from ..spend import files as spend_files
 from ..spend.models import SpendFile
@@ -51,3 +53,47 @@ def part(db: Session, n: int, first: int, last: int) -> bytes:
         z.writestr("index.json", json.dumps({"part": n, "firstId": first, "lastId": last, "files": index}, ensure_ascii=False, indent=1),
                    compress_type=zipfile.ZIP_DEFLATED)
     return buf.getvalue()
+
+
+def restore_part(db: Session, data: bytes) -> Dict[str, int]:
+    """Load one pack into the blob store. A file is written only when its `spend_files` row exists with the same sha256
+    (the configuration restore brought the rows); the row then points at the store of this install (`blob_backend`)."""
+    from . import restore as R       # zip checks shared with the configuration file
+    z = R._open_zip(data)
+    try:
+        meta = json.loads(R._read_entry(z, "index.json", R.MAX_MANIFEST))
+        first, last, files = meta["firstId"], meta["lastId"], meta["files"]
+        part_no = meta["part"]
+        if not all(type(v) is int for v in (first, last, part_no)) or not isinstance(files, list):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        raise R.RestoreError("File không phải gói đính kèm ICO (thiếu hoặc hỏng index.json).") from None
+    out = {"part": part_no, "stored": 0, "already": 0, "skipped": 0, "failed": 0}
+    items = [i for i in files if isinstance(i, dict) and type(i.get("id")) is int and first <= i["id"] <= last]
+    out["skipped"] += len(files) - len(items)
+    rows = {r.id: r for r in db.query(SpendFile).filter(SpendFile.id.in_([i["id"] for i in items]))} if items else {}
+    backend = blobstore.configured_backend()
+    for it in items:
+        row, sha = rows.get(it["id"]), it.get("sha256")
+        if it.get("bad") or row is None or row.sha256 != sha:
+            out["skipped" if not it.get("bad") else "failed"] += 1
+            continue
+        try:
+            spend_files.read_bytes(row)
+            out["already"] += 1
+            continue
+        except BlobError:
+            pass
+        body = R._read_entry(z, f"blobs/{sha}")
+        if hashlib.sha256(body).hexdigest() != sha:       # missing entry reads as b"" → fails the check too
+            out["failed"] += 1
+            continue
+        try:
+            blobstore.store(backend).put(spend_files._bucket(), row.storage_key, body, row.mime)
+        except BlobError:
+            out["failed"] += 1
+            continue
+        row.blob_backend = backend
+        out["stored"] += 1
+    db.commit()
+    return out

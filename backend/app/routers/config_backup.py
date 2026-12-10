@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .. import downloads
-from ..config_backup import attachments, crypto, export, restore
+from ..config_backup import attachments, crypto, export, relink, restore
 from ..database import get_db
 from ..models import AuditLog, User
 from ..security import require_admin
@@ -75,4 +75,25 @@ def restore_apply(request: Request, file: UploadFile = File(...), passphrase: st
     except restore.RestoreError as exc:
         raise HTTPException(exc.status, str(exc)) from None
     _audit(db, user, request, "config_backup.restore", overwrite=overwrite, groups=out["groups"], droppedChannels=out["droppedChannels"])
+    return out
+
+
+@router.post("/restore/attachments", summary="Nạp một gói file đính kèm Chi phí vào kho file")
+def restore_attachments(request: Request, file: UploadFile = File(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    try:
+        out = attachments.restore_part(db, _read_upload(file))
+    except restore.RestoreError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+    _audit(db, user, request, "config_backup.attachments_restore", **out)
+    return out
+
+
+@router.post("/restore/relink", summary="Gán lại VM theo file cấu hình (gán tay, miễn trừ agent, bảo trì)")
+def restore_relink(request: Request, file: UploadFile = File(...), passphrase: str = Form(...), user: User = Depends(require_admin),
+                   db: Session = Depends(get_db)):
+    try:
+        out = relink.apply(db, _read_upload(file), passphrase, user)
+    except restore.RestoreError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+    _audit(db, user, request, "config_backup.relink", matched=out["matched"], unmatched=out["unmatched"])
     return out

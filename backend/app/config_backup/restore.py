@@ -93,8 +93,11 @@ def _decode(table, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     for r in rows:
         row = {}
         for k, v in r.items():
+            if k == "ciRef":                 # identity of the CI, read by the "Gán lại VM" step (relink.py)
+                row[k] = v
+                continue
             t = types.get(k)
-            if t is None or k == "ciRef":
+            if t is None:
                 continue
             if v is not None:
                 if isinstance(t, sqltypes.DateTime):
