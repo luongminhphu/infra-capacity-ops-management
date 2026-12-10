@@ -279,7 +279,7 @@ def test_query_string_is_tomcat_safe(monkeypatch):
         def __exit__(self, *a):
             return False
 
-        def read(self):
+        def read(self, *a):
             return b'{"data": []}'
 
     monkeypatch.setattr(client.urllib.request, "urlopen", lambda req, **kw: (seen.append(req.full_url), _Resp())[1])

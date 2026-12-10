@@ -465,9 +465,30 @@ class BackupStorageSnapshot(Base):
     free_bytes = Column(Float, nullable=True)
     high_water_pct = Column(Float, nullable=True)
     state = Column(String(32), nullable=True)          # UP | DOWN
+    volumes_json = Column(Text, nullable=True)         # JSON list of {name, state, totalBytes, freeBytes}
     captured_at = Column(DateTime, default=utcnow, index=True)
 
     run = relationship("BackupSyncRun", back_populates="storage")
+
+
+class BackupTryLog(Base):
+    """Trimmed try-log of a failed job (N0): WARNING+ lines and the last lines, as evidence for diagnosis."""
+    __tablename__ = "backup_try_log"
+    __table_args__ = (UniqueConstraint("nbu_key", "job_id", "try_no", name="uq_backup_try_log"),
+                      Index("ix_backup_try_log_nbu_fetched", "nbu_key", "fetched_at"))
+
+    id = Column(Integer, primary_key=True)
+    nbu_key = Column(String(64), nullable=False)
+    job_id = Column(BigInteger, nullable=False)
+    try_no = Column(Integer, nullable=False, default=1)
+    status = Column(Integer, nullable=True)
+    message = Column(String(500), nullable=True)
+    media_server = Column(String(255), nullable=True)
+    storage_unit = Column(String(255), nullable=True)
+    started_at = Column(DateTime, nullable=True)
+    ended_at = Column(DateTime, nullable=True)
+    lines = Column(Text, nullable=True)
+    fetched_at = Column(DateTime, nullable=False, default=utcnow)
 
 
 class BackupScopeRule(Base):
@@ -972,6 +993,7 @@ _json(LicenseAssessment.inputs_json, dict, "Dữ liệu đầu vào snapshot lic
 _json(LicenseAssessment.result_json, dict, "Kết quả snapshot license", nullable=False)
 _json(BackupPolicySnapshot.clients_json, list, "Danh sách client của policy")
 _json(BackupPolicySnapshot.schedules_json, list, "Danh sách schedule của policy")
+_json(BackupStorageSnapshot.volumes_json, list, "Danh sách volume của disk pool")
 _csv(BackupScheduleRule.full_days, "Ngày chạy Full", item=r"[0-6]", nullable=False)
 _csv(BackupScheduleRule.incr_days, "Ngày chạy Incremental", item=r"[0-6]", nullable=False)
 _json(DataSource.options, dict, "Tuỳ chọn nguồn dữ liệu")

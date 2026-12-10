@@ -276,5 +276,27 @@ def pools_payload(cfg: NetBackupConfig, at: Optional[dt.datetime] = None) -> Lis
         frac = min(0.985, used0 + growth * ((day + r.randint(0, 30)) % 60) + r.uniform(-0.002, 0.002))
         out.append({"type": "diskPool", "id": name, "attributes": {
             "name": name, "sType": stype, "usableSizeBytes": total, "availableSpaceBytes": total * (1 - frac),
-            "highWaterMark": 98, "lowWaterMark": 80, "diskVolumes": [{"name": f"{name}-vol1", "state": "UP"}]}})
+            "highWaterMark": 98, "lowWaterMark": 80,
+            "diskVolumes": [{"name": f"{name}-vol{i}", "state": "DOWN" if name == "advdisk-staging" and i == 2 else "UP",
+                             "rawSizeBytes": total / 2, "freeSizeBytes": total / 2 * (1 - frac)} for i in (1, 2)]}})
     return out
+
+
+# status -> (try-log message, status text); other failures get a generic line
+_TRY_MESSAGES = {129: "Disk storage unit is full", 2074: "Disk volume is down", 58: "can't connect to client",
+                 48: "client hostname could not be found", 196: "client backup was not attempted because backup window closed"}
+
+
+def try_logs_payload(cfg: NetBackupConfig, job: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """One try of a failed job as /admin/jobs/{id}/try-logs returns it: INFO chatter, then the line matching the status."""
+    status = job.get("status")
+    msg = _TRY_MESSAGES.get(status, f"backup failed with status {status}")
+    end = job.get("endTime") or dt.datetime.utcnow()
+    log = [{"timestamp": _iso(end - dt.timedelta(seconds=60 - i)), "severity": "INFO", "message": f"progress step {i} on {job.get('clientName')}"}
+           for i in range(30)]
+    log.append({"timestamp": _iso(end - dt.timedelta(seconds=20)), "severity": "ERROR", "message": msg})
+    log.append({"timestamp": _iso(end - dt.timedelta(seconds=10)), "severity": "INFO", "message": f"end writing; status {status}"})
+    return [{"type": "tryLog", "id": f"{job.get('jobId')}-1", "attributes": {
+        "tryNumber": 1, "tryStartTime": _iso(job.get("startTime")), "tryEndTime": _iso(end), "tryStatusCode": status,
+        "tryStatusMessage": msg, "tryMediaServer": job.get("mediaServer") or "media01",
+        "tryDestinationStorageUnit": job.get("storageUnit"), "tryLog": log}}]
