@@ -154,43 +154,73 @@ async def wait_until_leader(beat=None) -> None:
 
 
 # ---------------------------------------------------------------- maintenance lock (configuration restore)
+# Two modes of one advisory lock: background work (poll round, reminders, manual syncs) holds it SHARED for its whole run;
+# a configuration restore needs it EXCLUSIVE (try-only: 409 while anything runs), so nothing writes during the restore.
 MAINTENANCE_KEY = 2
-_maint_local = threading.Lock()      # off PostgreSQL: one process, so an in-process lock is the whole story
+_maint = {"shared": 0, "exclusive": False}       # off PostgreSQL: one process, so a counter is the whole story
+_maint_cond = threading.Condition()
 
 
 @contextmanager
-def maintenance_lock() -> Iterator[bool]:
-    """Yields True when this request holds the "maintenance" lock (a configuration restore rewrites the whole database;
-    the leader's background round is skipped meanwhile, see maintenance_active)."""
-    if not is_postgres():
-        got = _maint_local.acquire(blocking=False)
-        try:
-            yield got
-        finally:
-            if got:
-                _maint_local.release()
-        return
+def _pg_maintenance(shared: bool) -> Iterator[bool]:
     conn = _engine().connect()
+    got = False
     try:
-        got = bool(conn.execute(text("SELECT pg_try_advisory_lock(:ns, :k)"), {"ns": LEADER_NS, "k": MAINTENANCE_KEY}).scalar())
+        fn = "pg_advisory_lock_shared" if shared else "pg_try_advisory_lock"
+        res = conn.execute(text(f"SELECT {fn}(:ns, :k)"), {"ns": LEADER_NS, "k": MAINTENANCE_KEY}).scalar()
         conn.commit()
-        try:
-            yield got
-        finally:
-            if got:
-                try:
-                    conn.execute(text("SELECT pg_advisory_unlock(:ns, :k)"), {"ns": LEADER_NS, "k": MAINTENANCE_KEY})
-                    conn.commit()
-                except Exception:
-                    pass
+        got = True if shared else bool(res)       # the shared form waits until granted and returns void
+        yield got
     finally:
-        conn.close()
+        try:
+            if got:
+                fn = "pg_advisory_unlock_shared" if shared else "pg_advisory_unlock"
+                try:
+                    conn.execute(text(f"SELECT {fn}(:ns, :k)"), {"ns": LEADER_NS, "k": MAINTENANCE_KEY})
+                    conn.commit()
+                except Exception:  # noqa: BLE001 — closing the session releases the lock; never hand a held lock back to the pool
+                    conn.invalidate()
+        finally:
+            conn.close()
 
 
-def maintenance_active() -> bool:
-    """True while any pod holds the maintenance lock (probe: take it and give it straight back)."""
-    with maintenance_lock() as got:
-        return not got
+@contextmanager
+def maintenance_shared() -> Iterator[bool]:
+    """Held by every background run that writes configuration-adjacent data; waits while a restore runs."""
+    if is_postgres():
+        with _pg_maintenance(True) as got:
+            yield got
+        return
+    with _maint_cond:
+        while _maint["exclusive"]:
+            _maint_cond.wait()
+        _maint["shared"] += 1
+    try:
+        yield True
+    finally:
+        with _maint_cond:
+            _maint["shared"] -= 1
+            _maint_cond.notify_all()
+
+
+@contextmanager
+def maintenance_exclusive() -> Iterator[bool]:
+    """Yields True when nothing else holds the lock in any mode (the configuration restore); never waits."""
+    if is_postgres():
+        with _pg_maintenance(False) as got:
+            yield got
+        return
+    with _maint_cond:
+        got = not _maint["exclusive"] and not _maint["shared"]
+        if got:
+            _maint["exclusive"] = True
+    try:
+        yield got
+    finally:
+        if got:
+            with _maint_cond:
+                _maint["exclusive"] = False
+                _maint_cond.notify_all()
 
 
 # ---------------------------------------------------------------- per-source lock across pods

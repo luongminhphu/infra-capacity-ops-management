@@ -101,3 +101,47 @@ def test_stuck_job_loop_gives_leadership_away_and_does_not_take_it_back(monkeypa
     assert leader.step() is False                                           # released for the standby pod
     assert _other_pod_try(leader.LEADER_NS, leader.LEADER_KEY) is True
     assert leader.step() is False                                           # and not re-taken while still stuck
+
+
+def test_maintenance_shared_is_shared_exclusive_is_alone():
+    with leader.maintenance_shared(), leader.maintenance_shared():
+        with leader.maintenance_exclusive() as got:
+            assert got is False
+    with leader.maintenance_exclusive() as got:
+        assert got is True
+        with leader.maintenance_exclusive() as again:
+            assert again is False
+    with leader.maintenance_exclusive() as got:
+        assert got is True
+
+
+def test_shared_waits_for_exclusive():
+    import threading
+    entered = threading.Event()
+
+    def background():
+        with leader.maintenance_shared():
+            entered.set()
+
+    with leader.maintenance_exclusive() as got:
+        assert got
+        t = threading.Thread(target=background)
+        t.start()
+        assert not entered.wait(0.5)                                          # held back while the restore runs
+    assert entered.wait(5)
+    t.join()
+
+
+@pg
+def test_maintenance_lock_across_pods():
+    with leader.maintenance_shared():
+        assert _other_pod_try(leader.LEADER_NS, leader.MAINTENANCE_KEY) is False      # another pod's restore cannot start
+        with engine.connect() as c:                                                   # another pod's background run can
+            assert c.execute(text("SELECT pg_try_advisory_lock_shared(:ns, :k)"), {"ns": leader.LEADER_NS, "k": leader.MAINTENANCE_KEY}).scalar()
+            c.execute(text("SELECT pg_advisory_unlock_shared(:ns, :k)"), {"ns": leader.LEADER_NS, "k": leader.MAINTENANCE_KEY})
+            c.commit()
+    assert _other_pod_try(leader.LEADER_NS, leader.MAINTENANCE_KEY) is True            # released with the run
+    with leader.maintenance_exclusive():
+        with engine.connect() as c:
+            assert not c.execute(text("SELECT pg_try_advisory_lock_shared(:ns, :k)"), {"ns": leader.LEADER_NS, "k": leader.MAINTENANCE_KEY}).scalar()
+            c.commit()

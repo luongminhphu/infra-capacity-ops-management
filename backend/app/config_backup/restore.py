@@ -33,7 +33,10 @@ _CHUNK = 500
 BAD_PASSPHRASE = "Mật khẩu file không đúng hoặc file đã bị sửa."
 # a restored account that already exists keeps its sessions / external id / password; only these are taken from the file
 _USER_UPDATE = ("is_admin", "spend_role", "spend_role_source", "owner_admin", "access_scope", "email", "auth_source")
-_USER_NOT_INSERTED = ("id", "session_version", "external_id")
+_USER_NOT_INSERTED = ("id", "session_version")
+# upsert tables: the only columns a row that already exists takes from the file
+_SYSTEM_LINKED = ("review_items", "owner_proposals")      # system_id is SET NULL when `systems` is replaced
+_UPDATE_COLS = {"users": _USER_UPDATE, "xcheck_finding": ("state", "ignored_by", "ignored_reason", "ignored_until")}
 
 
 class RestoreError(Exception):
@@ -50,7 +53,10 @@ class Parsed:
 
 
 # ---------------------------------------------------------------- file checks
-def _read_zip(data: bytes) -> Dict[str, bytes]:
+MAX_MANIFEST = 4 * 1024 * 1024       # the manifest is read (and authenticated) before any other entry is inflated
+
+
+def _open_zip(data: bytes) -> zipfile.ZipFile:
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
@@ -63,19 +69,21 @@ def _read_zip(data: bytes) -> Dict[str, bytes]:
         raise RestoreError("File quá lớn khi giải nén (nghi ngờ file nén bất thường).")
     if len(set(names)) != len(names):
         raise RestoreError("File cấu hình có mục trùng tên.")
-    out: Dict[str, bytes] = {}
+    return z
+
+
+def _read_entry(z: zipfile.ZipFile, name: str, limit: int = MAX_PART) -> bytes:
     try:
-        for i in infos:
-            with z.open(i) as f:
-                body = f.read(MAX_PART + 1)
-            if len(body) > MAX_PART or len(body) != i.file_size:
-                raise RestoreError("File cấu hình bị hỏng (kích thước mục không khớp).")
-            out[i.filename] = body
-    except RestoreError:
-        raise
-    except Exception:
+        info = z.getinfo(name)
+        with z.open(info) as f:
+            body = f.read(limit + 1)
+    except KeyError:
+        return b""
+    except Exception:  # noqa: BLE001 — corrupt member
         raise RestoreError("File cấu hình bị hỏng, không giải nén được.") from None
-    return out
+    if len(body) > limit or len(body) != info.file_size:
+        raise RestoreError("File cấu hình bị hỏng (kích thước mục không khớp).")
+    return body
 
 
 def _decode(table, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -103,9 +111,9 @@ def _decode(table, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def parse(data: bytes, passphrase: str) -> Parsed:
-    parts = _read_zip(data)
+    z = _open_zip(data)
     try:
-        manifest = json.loads(parts.get("manifest.json", b""))
+        manifest = json.loads(_read_entry(z, "manifest.json", MAX_MANIFEST))
         if not isinstance(manifest, dict):
             raise ValueError
     except ValueError:
@@ -128,16 +136,17 @@ def parse(data: bytes, passphrase: str) -> Parsed:
     if not isinstance(entries, list) or not all(isinstance(t, dict) for t in entries):
         raise RestoreError("File cấu hình không đọc được (manifest sai cấu trúc).")
     expected = {"manifest.json", "secrets.enc"} | {f"tables/{t.get('name')}.json" for t in entries}
-    if set(parts) != expected or len(expected) != len(entries) + 2:
+    if set(z.namelist()) != expected or len(expected) != len(entries) + 2:
         raise RestoreError("File cấu hình có mục thiếu hoặc thừa so với manifest.")
-    if hashlib.sha256(parts["secrets.enc"]).hexdigest() != manifest.get("secretsSha256"):
+    sealed = _read_entry(z, "secrets.enc")
+    if hashlib.sha256(sealed).hexdigest() != manifest.get("secretsSha256"):
         raise RestoreError("File cấu hình bị sửa (mã kiểm tra bí mật không khớp).")
     rows: Dict[str, List[Dict[str, Any]]] = {}
     for t in entries:
         name = t["name"]
         if name not in R.TABLES or name not in Base.metadata.tables:
             raise RestoreError(f"File có bảng không thuộc phạm vi khôi phục: {str(name)[:60]}.")
-        body = parts[f"tables/{name}.json"]
+        body = _read_entry(z, f"tables/{name}.json")
         if hashlib.sha256(body).hexdigest() != t.get("sha256"):
             raise RestoreError(f"File cấu hình bị sửa (mã kiểm tra bảng {name} không khớp).")
         try:
@@ -148,7 +157,7 @@ def parse(data: bytes, passphrase: str) -> Parsed:
         except (ValueError, TypeError, decimal.InvalidOperation):
             raise RestoreError(f"File cấu hình có dữ liệu bảng {name} không đọc được.") from None
     try:
-        secrets = crypto.open_(parts["secrets.enc"], keys)
+        secrets = crypto.open_(sealed, keys)
     except crypto.WrongPassphrase:
         raise RestoreError(BAD_PASSPHRASE) from None
     if not isinstance(secrets, dict):
@@ -191,6 +200,23 @@ def _fk_warnings(parsed: Parsed) -> List[str]:
     return out
 
 
+def _systems_warning(db: Session, parsed: Parsed) -> List[str]:
+    """Replacing `systems` deletes their VM assignments (cascade) and detaches review items / owner proposals."""
+    if "systems" not in parsed.rows:
+        return []
+    T = Base.metadata.tables
+    members = T["system_members"]
+    n = lambda stmt: db.execute(stmt).scalar() or 0     # noqa: E731
+    manual = n(select(func.count()).select_from(members).where(members.c.source == "manual"))
+    auto = n(select(func.count()).select_from(members).where(members.c.source != "manual"))
+    linked = sum(n(select(func.count()).select_from(T[t]).where(T[t].c.system_id.isnot(None))) for t in _SYSTEM_LINKED)
+    if not (manual or auto or linked):
+        return []
+    return [f"Ghi đè hệ thống sẽ xoá {manual} dòng gán VM thủ công và {auto} dòng gán tự động ở bản cài này; "
+            f"{linked} mục rà soát / đề xuất owner được giữ liên kết nếu hệ thống cùng mã số còn trong file. "
+            "Sau khi khôi phục hãy dùng \"Gán lại VM\" để lấy lại gán thủ công; gán tự động sẽ chạy lại ở vòng đồng bộ sau."]
+
+
 def preview(db: Session, data: bytes, passphrase: str, user: User) -> Dict[str, Any]:
     return _preview(db, parse(data, passphrase), user)
 
@@ -209,7 +235,7 @@ def _preview(db: Session, parsed: Parsed, user: User) -> Dict[str, Any]:
             target += n
             has_data = has_data or (e.mode == "replace" or name == "users") and n > 0
         groups.append({"key": key, "label": label, "rows": rows, "targetRows": target})
-    warnings = _fk_warnings(parsed)
+    warnings = _fk_warnings(parsed) + _systems_warning(db, parsed)
     relink = sum(len(r) for n, r in parsed.rows.items() if R.TABLES[n].mode == "relink")
     if relink:
         warnings.append(f"{relink} dòng gán theo VM sẽ được xử lý ở bước Gán lại VM, không ghi lúc này.")
@@ -301,13 +327,31 @@ def _upsert(db: Session, name: str, entry: R.Entry, rows: List[Dict[str, Any]], 
         if cur is None:
             new.append({k: v for k, v in r.items() if k not in (_USER_NOT_INSERTED if name == "users" else pk)})
         else:
-            vals = {k: v for k, v in r.items() if k in (_USER_UPDATE if name == "users" else r) and k not in nk and k not in pk}
+            only = _UPDATE_COLS.get(name)
+            vals = {k: v for k, v in r.items() if (only is None or k in only) and k not in nk and k not in pk}
             if vals:
                 db.execute(update(table).where(*[table.c[c] == cur[c] for c in nk]).values(vals))
                 changed += 1
     for r in new:
         db.execute(insert(table), r)
     return len(new) + changed
+
+
+def _linked_systems(db: Session) -> Dict[str, Dict[int, int]]:
+    """{table: {row id: system_id}} of rows that would lose their system when `systems` is replaced."""
+    out = {}
+    for name in _SYSTEM_LINKED:
+        t = Base.metadata.tables[name]
+        out[name] = {i: sid for i, sid in db.execute(select(t.c.id, t.c.system_id).where(t.c.system_id.isnot(None)))}
+    return out
+
+
+def _relink_systems(db: Session, linked: Dict[str, Dict[int, int]], present: set) -> None:
+    for name, rows in linked.items():
+        t = Base.metadata.tables[name]
+        params = [{"b_id": i, "b_sid": sid} for i, sid in rows.items() if sid in present]
+        if params:
+            db.execute(update(t).where(t.c.id == bindparam("b_id")).values(system_id=bindparam("b_sid")), params)
 
 
 def _reset_sequences(db: Session, names: List[str]) -> None:
@@ -340,17 +384,20 @@ def apply(db: Session, data: bytes, passphrase: str, user: User, overwrite: bool
     todo = sorted((n for n in parsed.rows if R.TABLES[n].mode != "relink"), key=order.__getitem__)
     counts: Dict[str, int] = {}
     dropped = 0
-    username = user.username
-    with leader.maintenance_lock() as got:
+    username, current = user.username, "-"
+    with leader.maintenance_exclusive() as got:
         if not got:
-            raise RestoreError("Đang khôi phục ở nơi khác, thử lại sau.", 409)
+            raise RestoreError("Đang đồng bộ hoặc khôi phục, thử lại sau.", 409)
         try:
             if db.get_bind().dialect.name == "postgresql":
                 db.execute(text("SET LOCAL lock_timeout = '5s'"))
+            linked = _linked_systems(db) if "systems" in todo else {}
             for name in reversed(todo):
+                current = name
                 if R.TABLES[name].mode == "replace":
                     _delete_target(db, name, R.TABLES[name])
             for name in todo:
+                current = name
                 entry, table = R.TABLES[name], Base.metadata.tables[name]
                 rows = parsed.rows[name]
                 if entry.filtered:
@@ -362,11 +409,16 @@ def apply(db: Session, data: bytes, passphrase: str, user: User, overwrite: bool
                 else:
                     _insert_rows(db, table, rows)
                     counts[name] = len(rows)
+            if linked:
+                _relink_systems(db, linked, {r["id"] for r in parsed.rows["systems"] if r.get("id") is not None})
+            current = "sequences"
             _reset_sequences(db, todo)
             db.commit()
-        except Exception:
+        except Exception as exc:  # noqa: BLE001
             db.rollback()
-            logger.exception("Configuration restore failed; transaction rolled back")
+            # no exc_info: a SQLAlchemy error carries the statement and its parameters (password hashes)
+            logger.error("Configuration restore failed on table %s (%s): %s", current, type(exc).__name__,
+                         str(getattr(exc, "orig", exc))[:300])
             raise RestoreError("Khôi phục lỗi, đã hoàn tác toàn bộ — dữ liệu hiện tại không đổi. Xem log máy chủ.", 500) from None
     _invalidate_caches()
     groups = {key: sum(c for n, c in counts.items() if R.TABLES[n].group == key) for key, _ in R.GROUPS}

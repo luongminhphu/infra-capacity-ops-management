@@ -50,8 +50,8 @@ TABLES: Dict[str, Entry] = {
                      "vmsa_advisory showback_price ep_vm_pin serial_alias itsm_label_map itsm_project_map "
                      "vm_os_overrides backup_scope_rules backup_schedule_rules outage_site outage_site_member "
                      "outage_storage_unit spend_notify_channels import_mappings restore_drill"),
-    "xcheck_finding": Entry("classify", where="state = 'ignored'", skip_cols=("ci_id",),
-                            note="chỉ quyết định bỏ qua; mục còn lại do vòng đối soát tự dựng lại"),
+    "xcheck_finding": Entry("classify", "upsert", ("code",), where="state = 'ignored'", skip_cols=("ci_id",),
+                            note="chỉ quyết định bỏ qua, ghép theo mã; mục còn lại do vòng đối soát tự dựng lại"),
     "system_members": Entry("classify", "relink", ci_col="ci_id", where="source = 'manual'",
                             note="chỉ dòng gán tay; gán tự động do bộ quy tắc dựng lại"),
     "std_agent_exemption": Entry("classify", "relink", ci_col="ci_id"),

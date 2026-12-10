@@ -149,7 +149,12 @@ def _save_state(db: Session, summary: Dict[str, object]) -> None:
 def tick(now: Optional[dt.datetime] = None) -> Optional[Dict[str, object]]:
     """Called every LOOP_SECONDS: runs when the module is on and the configured hour has passed.
     Re-running the same day only retries failures — every delivery is guarded by the log."""
-    now = now or dt.datetime.utcnow()
+    from .. import leader
+    with leader.maintenance_shared():              # a configuration restore never overlaps a reminder run
+        return _tick(now or dt.datetime.utcnow())
+
+
+def _tick(now: dt.datetime) -> Optional[Dict[str, object]]:
     db = SessionLocal()
     try:
         if not is_on(get_features(db), "spend"):

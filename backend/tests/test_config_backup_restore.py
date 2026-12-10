@@ -12,7 +12,8 @@ from app import leader, secrets_box
 from app.config_backup import crypto, registry as R, restore
 from app.database import Base, SessionLocal
 from app.models import AppSetting, AuditLog, DataSource, User, UserPref
-from app.owners.models import OwnerRule, System
+from app.correlation.models import XcheckFinding
+from app.owners.models import OwnerProposal, OwnerRule, System
 from app.security import hash_password
 from app.spend.models import (Contract, ContractPayment, OpexItem, SpendCategory, SpendNotifyChannel, SpendSequence,
                               SpendVendor)
@@ -77,7 +78,7 @@ def src(app_):  # noqa: F811
                      password_enc=secrets_box.encrypt(SRC_PW)))
     s.add(SpendNotifyChannel(kind="discord", name="Kênh B3", webhook_enc=secrets_box.encrypt(HOOK), created_by="t", updated_by="t"))
     s.add(User(username="b3.user", password_hash=hash_password(PW), email="b3@corp.example", spend_role="editor",
-               spend_role_source="ui", owner_admin=True))
+               spend_role_source="ui", owner_admin=True, external_id="oid-b3"))
     s.add(UserPref(username="b3.user", data='{"theme":"dark"}'))
     s.add_all([AppSetting(key="retention.b3test", value="30"), AppSetting(key="spend.state.b3keep", value="x")])
     sysm = System(code="SYS-B3", name="Hệ thống B3", name_norm="he thong b3", owner_email="o@corp.example",
@@ -267,15 +268,118 @@ def test_users_upsert_keeps_sessions_and_operator(admin, src):  # noqa: F811
     s.close()
 
 
-def test_maintenance_lock_and_skip(admin, src):  # noqa: F811
+def test_maintenance_lock_modes(admin, src):  # noqa: F811
     _empty()
-    assert leader.maintenance_active() is False
-    with leader.maintenance_lock() as got:
-        assert got and leader.maintenance_active() is True
+    with leader.maintenance_exclusive() as got:
+        assert got
+        with leader.maintenance_exclusive() as again:
+            assert again is False
         r = _post(admin, "restore", src)
-        assert r.status_code == 409 and "ở nơi khác" in r.json()["detail"]
+        assert r.status_code == 409 and "Đang đồng bộ hoặc khôi phục" in r.json()["detail"]
+    with leader.maintenance_shared() as a, leader.maintenance_shared() as b:       # background runs do not block each other
+        assert a and b
+        with leader.maintenance_exclusive() as got:
+            assert got is False
+        r = _post(admin, "restore", src)                                           # a running sync / reminder → 409
+        assert r.status_code == 409 and "Đang đồng bộ hoặc khôi phục" in r.json()["detail"]
     assert _count(DataSource) == 0
     assert _post(admin, "restore", src).status_code == 200
+
+
+def test_new_user_gets_external_id_existing_does_not(admin, src):  # noqa: F811
+    _empty()
+    assert _post(admin, "restore", src).status_code == 200
+    s = SessionLocal()
+    assert s.query(User).filter_by(username="b3.user").one().external_id == "oid-b3"
+    s.close()
+
+
+def test_manifest_checked_before_other_entries(monkeypatch, src):  # noqa: F811
+    read = []
+    real = restore._read_entry
+    monkeypatch.setattr(restore, "_read_entry", lambda z, name, limit=restore.MAX_PART: read.append(name) or real(z, name, limit))
+    with pytest.raises(restore.RestoreError):
+        restore.parse(src, "another wrong password")
+    assert read == ["manifest.json"]
+
+
+def test_failure_log_has_no_sql_parameters(admin, src, caplog):  # noqa: F811
+    _empty()
+    bad = _rebuild(src, tables={"contracts": [{"id": 1, "code": "CT-X", "title": "x", "status": "zzz", "created_by": "t"}]})
+    with caplog.at_level("DEBUG"):
+        assert _post(admin, "restore", bad).status_code == 500
+    assert "contracts" in caplog.text
+    assert "password_hash" not in caplog.text and "$2" not in caplog.text and "INSERT" not in caplog.text
+    assert not [r for r in caplog.records if r.exc_info and "restore" in r.getMessage().lower()]
+
+
+def _finding(code, state, fid=None):
+    now = dt.datetime(2026, 1, 1)
+    return XcheckFinding(id=fid, code=code, rule="S01", subject_kind="serial", subject=code, level="warn", title="t", state=state,
+                         first_seen=now, last_seen=now, ignored_by="u" if state == "ignored" else None,
+                         ignored_reason="r" if state == "ignored" else None)
+
+
+def test_xcheck_findings_upsert_by_code(admin, src):  # noqa: F811
+    from app.config_backup import export
+    codes = ("B3A", "B3B")
+    s = SessionLocal()
+    probe = _finding("B3B", "open")
+    s.add(probe)
+    s.commit()
+    fid = probe.id                                              # the sequence is past this id: later explicit-id inserts are safe
+    s.delete(probe)
+    s.add(_finding("B3A", "ignored", fid))
+    s.commit()
+    data = export.build(s, PASS)
+    try:
+        s.query(XcheckFinding).filter_by(code="B3A").delete()
+        s.add(_finding("B3B", "open", fid))                    # same id as the file's row, other code
+        s.commit()
+        _empty()
+        assert _post(admin, "restore", data, overwrite="true").status_code == 200
+        rows = {r.code: r for r in s.query(XcheckFinding).filter(XcheckFinding.code.in_(codes))}
+        s.expire_all()
+        assert rows["B3B"].id == fid and rows["B3B"].state == "open"             # not overwritten
+        assert rows["B3A"].id != fid and rows["B3A"].state == "ignored" and rows["B3A"].ignored_reason == "r"
+        s.query(XcheckFinding).filter_by(code="B3A").delete()                  # same code, now open at the target
+        s.add(_finding("B3A", "open"))
+        s.commit()
+        assert _post(admin, "restore", data, overwrite="true").status_code == 200
+        s.expire_all()
+        a = s.query(XcheckFinding).filter_by(code="B3A").one()
+        assert a.state == "ignored" and a.ignored_by == "u" and s.query(XcheckFinding).filter_by(code="B3A").count() == 1
+    finally:
+        s.query(XcheckFinding).filter(XcheckFinding.code.in_(codes)).delete(synchronize_session=False)
+        s.commit()
+        s.close()
+
+
+def test_systems_replace_warns_and_keeps_proposal_links(admin, src):  # noqa: F811
+    s = SessionLocal()
+    sysm = s.query(System).filter_by(code="SYS-B3").one()
+    other = System(code="SYS-B3X", name="Khác", name_norm="khac", owner_email="o@corp.example", department="D", project="P",
+                   criticality=1, env="prod")
+    s.add(other)
+    s.flush()
+    s.add_all([OwnerProposal(key="system:b3-keep", system_id=sysm.id), OwnerProposal(key="system:b3-gone", system_id=other.id)])
+    s.commit()
+    keep_sid = sysm.id
+    s.close()
+    try:
+        pv = _post(admin, "restore/preview", src).json()
+        w = [x for x in pv["warnings"] if "Gán lại VM" in x]
+        assert w and "2 mục rà soát / đề xuất owner" in w[0] and "vòng đồng bộ sau" in w[0]
+        assert _post(admin, "restore", src, overwrite="true").status_code == 200
+        s = SessionLocal()
+        by = {p.key: p.system_id for p in s.query(OwnerProposal).filter(OwnerProposal.key.like("system:b3-%"))}
+        assert by == {"system:b3-keep": keep_sid, "system:b3-gone": None}       # the second system is not in the file
+        s.close()
+    finally:
+        s = SessionLocal()
+        s.query(OwnerProposal).filter(OwnerProposal.key.like("system:b3-%")).delete(synchronize_session=False)
+        s.commit()
+        s.close()
 
 
 def test_channel_without_readable_webhook_is_dropped(admin, src):  # noqa: F811
