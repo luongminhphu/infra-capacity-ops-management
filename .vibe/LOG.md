@@ -1,2 +1,4 @@
 # LOG
 - 10/12: khảo sát registry + liên thông (2 Explore), viết docs/design/ico-architecture-model.md, PLAN K1–K2.
+- 10/12: Gate 1 → 6 Major, 6 Minor, tất cả Accepted/Deferred; plan đổi: K0, spike K1a + K3a, bỏ job linkage, MCP còn 3 tool.
+- 10/12: chủ SP chốt D6–D8; K0 xong (Opus); giao K1a, K3a, K1c song song.

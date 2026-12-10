@@ -22,7 +22,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
-from . import mcp_extra, observability as obs, retention_policy
+from . import mcp_extra, observability as obs, retention_policy, source_status
 from .config import get_settings
 from .database import get_db
 from .models import ApiToken, AppLog, AuditLog, BackupSyncRun, JobRun, SnapshotRun, User
@@ -254,8 +254,7 @@ def _run_out(r, kind: str) -> Dict[str, Any]:
     return out
 
 
-FAMILIES = ("virtualization", "backup", "storage", "hardware", "ipam", "itsm", "endpoint")
-JOBS = ("sync", "cmdb", "xcheck", "owners", "reviews", "alerts", "retention", "metrics", "poll")
+FAMILIES = tuple(source_status.FAMILIES)
 
 
 def tool_sync_history(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -271,8 +270,8 @@ def tool_sync_history(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
             q = q.filter(JobRun.job == "sync", JobRun.family == src)
         elif src == "vcenter":                       # old name of the parameter
             q = q.filter(JobRun.job == "sync", JobRun.family == "virtualization")
-        elif src in JOBS:
-            q = q.filter(JobRun.job == src)
+        elif src != "all":                           # any job name written by jobruns (cmdb, dr, kpi, doc_split…)
+            q = q.filter(JobRun.job == str(src)[:32])
         if status in ("ok", "error", "skipped", "timeout"):
             q = q.filter(JobRun.status == status)
         if args.get("key"):
@@ -387,9 +386,10 @@ TOOLS: Dict[str, Dict[str, Any]] = {
                        "owners rules, reviews, alerts, retention, metrics, poll = whole round): trigger, pod, duration, "
                        "status, counters, error. runId → ico_trace_request. For totals per job use ico_job_runs.",
         "schema": _obj({
-            "source": {"type": "string", "enum": ["all", "virtualization", "backup", "storage", "hardware", "ipam", "itsm", "endpoint", "vcenter",
-                                                  "sync", "cmdb", "xcheck", "owners", "reviews", "alerts", "retention", "metrics", "poll"],
-                       "default": "all"},
+            "source": {"type": "string", "default": "all",
+                       "description": "all, a source family (" + ", ".join(FAMILIES) + ") or a job name: sync, cmdb, "
+                                      "xcheck, owners, reviews, alerts, retention, metrics, dr, score, kpi, monthly, tls, "
+                                      "poll… (ico_job_runs lists the jobs that ran)"},
             "status": {"type": "string", "enum": ["ok", "error", "skipped", "timeout"]},
             "key": {**_STR, "description": "Source key, e.g. vc1"},
             "since_minutes": _int(1440, 1, 43200, "Look back this many minutes (max 30 days)"), "limit": _int(20, 1, 200), **_PAGE_IN}),

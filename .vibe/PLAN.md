@@ -10,26 +10,33 @@ Lần này chỉ làm nền K1 + K2 (không đổi hành vi); K3–K6 là lộ t
 - K3–K6 (gộp đường ghép, thực thể dùng chung, gắn tín hiệu mồ côi, dẫn xuất danh sách frontend).
 - Trang giao diện "Kiến trúc" (chỉ MCP + CLI lần này).
 
-# Ràng buộc & quyết định (đề xuất, chờ Gate 1 + chủ SP)
-- D1: `modules.py` là nguồn mô tả duy nhất; danh sách cũ giữ nguyên, test đối chiếu; chỉ dẫn xuất ngay 2 danh sách MCP đang lỗi thời.
-- D2: thực thể khai bằng SQLAlchemy `Column.info` — không đổi schema.
-- D3: liên thông đo ở leader mỗi ngày → `metrics` kind `linkage`; tool MCP đọc từ đó (không quét DB nặng mỗi lần gọi).
-- D4: tool `ico_arch_*` chỉ trả siêu dữ liệu / số, admin, `outputSchema` + annotation + phân trang.
-- D5: import giữa gói đo bằng `ast` trên thư mục app, cache theo tiến trình.
+# Ràng buộc & quyết định (sau Gate 1, xem CHALLENGES F1–F12)
+- D1: `modules.py` chỉ giữ key / label / domain / feature; thành viên khai bằng trường `module` tại registry sẵn có (F1).
+- D2: bảng → module theo tiền tố tên bảng, file phẳng theo tiền tố tên file; module nền tảng ≤ 25 % (F2).
+- D3: không có job `linkage`; số mới vào `kpi.compute` sau spike K3a (F3, F4).
+- D4: phần tĩnh sinh bằng `python -m app.archmap` → `docs/design/ico-archmap.json` (commit); MCP 3 tool, công tắc `archTools` mặc định tắt, admin, chỉ siêu dữ liệu / số (F10, F11).
+- D5: usage theo route / module, cửa sổ thật 30 ngày, finding nhãn measured / declared (F5, F6).
+- D6 (chủ SP 10/12): tận dụng = số nơi đọc mỗi bảng + số route có lượt gọi đọc bảng + số đường ghép mỗi cặp thực thể.
+- D7 (chủ SP 10/12): bật ngay bộ đếm lượt mở trang (bảng `page_views` mới, không ghi người dùng) → task K1c.
+- D8 (chủ SP 10/12): K3a có lệnh chỉ đọc chạy trên production, chủ SP gửi lại số đếm.
 
 # Tiêu chí hoàn thành
-- [ ] `test_module_manifest.py`: mọi router tag / bảng / page / export / nguồn Inbox / sự kiện / job thuộc đúng 1 module
-- [ ] `test_entity_contract.py`: cột tham chiếu thực thể đều khai `info`
-- [ ] 6 tool + 1 prompt chạy trên demo; bộ đánh giá MCP thêm ≥ 3 câu kiến trúc
+- [ ] K0: tool MCP lọc được nguồn monitoring / std_agents và job dr / score / kpi…
+- [ ] `test_module_manifest.py`: mọi tag / export / nguồn Inbox / sự kiện / page / job có `module` trỏ tới key tồn tại; mọi bảng gán được module
+- [ ] Spike K3a: danh sách VM lệch giữa `protected_by` và `vm_client_keys` trên demo (+ lệnh chạy production)
+- [ ] `archmap` sinh file ổn định, test chặn lệch; 3 tool + prompt chạy trên demo, test không lộ email / IP / tên CI
 - [ ] `python -m pytest tests -q` pass
 
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| K1 | modules.py + test bản kê + dẫn xuất FAMILIES / JOBS của MCP | — | Thấp | todo |
-| K2a | entities.py + info cột + test hợp đồng | K1 | TB | todo |
-| K2b | linkage.py + job leader + metrics | K2a | TB | todo |
-| K2c | mcp_arch.py (6 tool + prompt) + eval + CLI archmap | K1, K2b | Cao (MCP) | todo |
+| K0 | FAMILIES / JOBS của MCP lấy từ nguồn thật | — | Thấp | done |
+| K1a | spike: gán 57 tag + 171 bảng vào ~25 module, báo phân bố | — | Thấp | doing |
+| K1c | bộ đếm lượt mở trang (bảng + route + app.js) | — | Cao (schema) | doing |
+| K1b | modules.py + trường `module` ở registry + test | K1a | TB | todo |
+| K3a | spike so 2 matcher VM ↔ backup client | — | Thấp | doing |
+| K2 | archmap CLI + JSON + mcp_arch 3 tool + prompt + eval | K1b | Cao (MCP) | todo |
+| (hoãn) | hợp đồng `Column.info` + test cột (cần spike F7) | K2 | TB | hoãn |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 

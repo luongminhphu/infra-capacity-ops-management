@@ -7,6 +7,13 @@ Trạng thái: **bản thiết kế, chờ duyệt**. Chưa có code.
 
 ---
 
+> **Sửa sau phản biện 10/12** (`.vibe/CHALLENGES.md` F1–F12, ưu tiên hơn phần dưới khi mâu thuẫn):
+> bản kê chỉ giữ key / nhãn / miền, thành viên khai bằng trường `module` ngay tại registry sẵn có; bảng gán theo tiền tố tên;
+> bỏ job `linkage` (trùng `kpi.py`), thay bằng spike so hai đường ghép VM ↔ backup trước khi gộp; phần tĩnh sinh thành
+> `docs/design/ico-archmap.json` bằng `python -m app.archmap`; MCP còn 3 tool (`ico_arch_overview`, `ico_arch_usage`,
+> `ico_arch_findings`) sau công tắc `archTools` mặc định tắt; mức dùng chỉ theo route / module, cửa sổ 30 ngày;
+> mỗi finding ghi rõ đo được hay khai tay.
+
 ## 1. Hiện trạng đo được (khảo sát 10/12/2026)
 
 Quy mô: 388 file Python (~86 nghìn dòng), 171 bảng, ~554 route, 66 view, 22 tool MCP.
