@@ -31,10 +31,10 @@ Lần này chỉ làm nền K1 + K2 (không đổi hành vi); K3–K6 là lộ t
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
 | K0 | FAMILIES / JOBS của MCP lấy từ nguồn thật | — | Thấp | done |
-| K1a | spike: gán 57 tag + 171 bảng vào ~25 module, báo phân bố | — | Thấp | doing |
-| K1c | bộ đếm lượt mở trang (bảng + route + app.js) | — | Cao (schema) | doing |
+| K1a | spike: gán 57 tag + 171 bảng vào ~25 module, báo phân bố (.vibe/ref/module-spike.md: 25 module, platform 12,4 % route / 11,7 % bảng) | — | Thấp | done |
+| K1c | bộ đếm lượt mở trang (bảng + route + app.js) | — | Cao (schema) | review |
 | K1b | modules.py + trường `module` ở registry + test | K1a | TB | todo |
-| K3a | spike so 2 matcher VM ↔ backup client | — | Thấp | doing |
+| K3a | spike so 2 matcher VM ↔ backup client (chờ số production) | — | Thấp | review |
 | K2 | archmap CLI + JSON + mcp_arch 3 tool + prompt + eval | K1b | Cao (MCP) | todo |
 | U1 | archmap phần UI (menu, trang, liên kết, cú bấm) + tool `ico_arch_ui` | K2 | TB | todo |
 | U2 | `page_flows` + nguồn đến (menu / Ctrl+K / liên kết) | K1c | Cao (schema) | todo |
