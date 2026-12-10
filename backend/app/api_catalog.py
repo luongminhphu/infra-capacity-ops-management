@@ -32,6 +32,7 @@ GROUPS: Dict[str, tuple] = {
     "backup": ("Backup", "backup"),
     "admin": ("Quản trị hệ thống", "admin"),
     "retention": ("Lưu trữ dữ liệu", "retention"),
+    "config_backup": ("Sao lưu & khôi phục cấu hình", "configBackup"),
     "app-config": ("Cấu hình ứng dụng", "appConfig"),
     "sources": ("Nguồn dữ liệu", "sources"),
     "spend": ("Chi phí & Hợp đồng", "spend"),

@@ -222,6 +222,12 @@
     'getFindings': _apiFn('GET', '/compliance/findings', [], 'compliance.getFindings'),
   };
 
+  api.configBackup = {
+    'attachmentPlan': _apiFn('GET', '/admin/config-backup/attachments', [], 'configBackup.attachmentPlan'),
+    'attachmentPart': _apiFn('GET', '/admin/config-backup/attachments/{part}', ['part'], 'configBackup.attachmentPart'),
+    'exportConfig': _apiFn('POST', '/admin/config-backup/export', [], 'configBackup.exportConfig'),
+  };
+
   api.contention = {
     'report': _apiFn('GET', '/contention', [], 'contention.report'),
     'heatmap': _apiFn('GET', '/contention/heatmap', [], 'contention.heatmap'),
