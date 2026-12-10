@@ -110,3 +110,16 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 - Q1 blob_backend nguồn khác đích → B4b kiểm blob.check / filetext / inbox với dòng s3 trên đích fs; nếu nhiễu hoặc gọi S3: restore đặt `blob_backend` = backend đích (gói nạp sau ghi đúng chỗ).
 - Q2 → docs: gói > 30 MB khi SPEND_MAX_UPLOAD_MB > 25 — `plan` cắt theo 25 MB, file đơn lẻ lớn hơn giới hạn upload restore → ghi rõ trong hướng dẫn.
 - A1 → chạy relink test trên PostgreSQL (cluster ở /tmp/icopg như B3b). A3 → test vòng tròn restore.apply → nạp gói → relink.apply, có dòng blob_backend khác đích.
+
+## Gate 1 N0 (10/12) — PASS WITH CONCERNS
+- N0-F1 [Blocker] luật “25 + nbpem STOPPED” sai nghiệp vụ → Accepted: bỏ đọc dịch vụ khỏi N0a (N0-D4), luật đòi khớp phạm vi + thời gian (N0-D2).
+- N0-F2 [Major] bằng chứng hiện tại vs job quá khứ → Accepted: snapshot gần endTime, `measuredAt`, 3 bậc tin cậy, id fnv (N0-D2).
+- N0-F3 [Major] mức nền / leaf job / nguồn số thứ hai → Accepted (N0-D2).
+- N0-F4 [Major] SVG trên schema chưa mẫu → Accepted: lưới theo dữ liệu, 404/403 (N0-D8), N0b.
+- N0-F5 [Major] tách PR → Accepted: N0a / N0b.
+- N0-F6 [Major] /config/hosts chưa xác minh, tải → Accepted: hoãn dịch vụ host; trần byte `_read` (N0-D4, D5).
+- N0-F7 [Major] try-log vào AI / HTML → Accepted (N0-D5, D6).
+- N0-F8 [Minor] disk-volumes thừa → Accepted (N0-D3).
+- N0-F9 [Minor] hạn token Flex → Accepted (N0-D1).
+- N0-F10 [Minor] whitelist GET Flex → Accepted (N0-D1).
+- N0-F11 [Minor] IP + tên “Chẩn đoán” → Accepted (N0-D2, D7).
