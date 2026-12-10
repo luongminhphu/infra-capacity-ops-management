@@ -36,6 +36,11 @@ Lần này chỉ làm nền K1 + K2 (không đổi hành vi); K3–K6 là lộ t
 | K1b | modules.py + trường `module` ở registry + test | K1a | TB | todo |
 | K3a | spike so 2 matcher VM ↔ backup client | — | Thấp | doing |
 | K2 | archmap CLI + JSON + mcp_arch 3 tool + prompt + eval | K1b | Cao (MCP) | todo |
+| U1 | archmap phần UI (menu, trang, liên kết, cú bấm) + tool `ico_arch_ui` | K2 | TB | todo |
+| U2 | `page_flows` + nguồn đến (menu / Ctrl+K / liên kết) | K1c | Cao (schema) | todo |
+| U3 | `ux-tasks.json` 4 vai × ~10 việc + script tree test offline + prompt `ico_ux_review` | U1 | TB | todo |
+| U4 | từ đồng nghĩa `kw` cho Ctrl+K (thắng nhanh) | — | Thấp | todo |
+| U5 | đề xuất MENU mới theo tree test, chủ SP duyệt | U3 | TB | todo |
 | (hoãn) | hợp đồng `Column.info` + test cột (cần spike F7) | K2 | TB | hoãn |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)

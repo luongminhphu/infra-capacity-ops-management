@@ -130,6 +130,31 @@ Mức dùng thật cần dữ liệu production → MCP chạy trên pod thật 
 
 ---
 
+## 2.4 Lớp 4 — Bản đồ giao diện + AI đóng vai người dùng (yêu cầu chủ SP 10/12)
+
+Vấn đề: 6 miền · 20 mục · 88 trang, thêm theo từng tính năng; người dùng không nhớ tính năng nằm ở mục nào.
+Nguyên tắc: không đoán bố cục bằng cảm giác — đo bằng **kiểm thử cây menu (tree testing)** trước và sau khi sắp xếp lại.
+
+1. **Bản đồ UI tĩnh** (sinh bởi `python -m app.archmap`, cùng file JSON): miền → mục → tab; mỗi trang: nhãn, mô tả (`desc` đã có ở
+   88/88 trang), module, feature / quyền, thực thể hiển thị, file xuất, liên kết sang trang khác (`data-nav-link`, ~68 chỗ) vào / ra,
+   số cú bấm từ Trang chủ. Tool MCP `ico_arch_ui`.
+2. **Hành vi thật** (không ghi người dùng, không ghi chữ gõ):
+   - `page_views` (K1c): lượt mở mỗi trang mỗi ngày.
+   - `page_flows`: cặp (trang trước → trang sau) mỗi ngày — trang hay đi liền nhau nên ở gần nhau.
+   - Lượt đến trang qua Ctrl + K so với qua menu — trang chủ yếu được tìm bằng Ctrl + K là trang khó thấy trên menu.
+3. **Bộ việc theo vai** (`docs/design/ux-tasks.json`, commit): 4 vai (Điều hành, Kỹ thuật vận hành, Tài chính, Owner hệ thống),
+   mỗi vai ~10 việc thật ("Hợp đồng nào sắp hết hạn?", "VM này có backup không?") + trang đích đúng.
+4. **AI đóng vai người dùng** (prompt MCP `ico_ux_review` + script chạy offline): với mỗi việc, AI chỉ thấy nhãn menu (như người mới),
+   chọn đường đi; so với trang đích → tỷ lệ tìm đúng lần đầu, số bước, mục gây nhầm. Kết hợp lượt dùng thật để xếp ưu tiên.
+   Đề xuất bố cục mới = bản sửa `MENU` + `PATH_ALIASES` (giữ link cũ), chỉ áp dụng khi điểm tree test tăng và chủ SP duyệt.
+5. **Nhìn bằng mắt**: trong Claude Code, chụp trang bằng `ui_audit.js` / `impeccable shot` để rà bố cục trong trang (MCP không gửi ảnh).
+
+Giả thuyết ban đầu cần tree test xác nhận (không sửa trước khi đo):
+- Mục quá mỏng: Tuân thủ (1 tab), Hồ sơ chứng từ (1 tab), Cấu hình & bản vá (2 tab). Mục quá dày: Cài đặt (15 tab), Backup & DR (9 tab).
+- Cùng chủ đề tách nhiều nơi: chi phí (Hệ thống & Owner ↔ Tài chính), license (Kiểm kê có "Thông số host" / "HĐH guest", License ở Quy hoạch),
+  endpoint Sophos (Sức khoẻ hạ tầng) ↔ Agent tiêu chuẩn (Tuân thủ), KPI (Trang chủ) ↔ SLA (Sự cố & thay đổi).
+- Ctrl + K đã tìm theo nhãn + mô tả trang nhưng chưa có từ đồng nghĩa (`kw`) — "hợp đồng", "contract", "gia hạn" nên cùng ra một trang.
+
 ## 3. Luồng cải tiến liên tục
 
 ```
