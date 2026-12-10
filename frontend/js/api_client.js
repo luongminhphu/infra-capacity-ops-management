@@ -226,6 +226,8 @@
     'attachmentPlan': _apiFn('GET', '/admin/config-backup/attachments', [], 'configBackup.attachmentPlan'),
     'attachmentPart': _apiFn('GET', '/admin/config-backup/attachments/{part}', ['part'], 'configBackup.attachmentPart'),
     'exportConfig': _apiFn('POST', '/admin/config-backup/export', [], 'configBackup.exportConfig'),
+    'restoreApply': _apiFn('POST', '/admin/config-backup/restore', [], 'configBackup.restoreApply'),
+    'restorePreview': _apiFn('POST', '/admin/config-backup/restore/preview', [], 'configBackup.restorePreview'),
   };
 
   api.contention = {

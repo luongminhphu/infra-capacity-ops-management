@@ -153,6 +153,46 @@ async def wait_until_leader(beat=None) -> None:
         await asyncio.sleep(RETRY_S)
 
 
+# ---------------------------------------------------------------- maintenance lock (configuration restore)
+MAINTENANCE_KEY = 2
+_maint_local = threading.Lock()      # off PostgreSQL: one process, so an in-process lock is the whole story
+
+
+@contextmanager
+def maintenance_lock() -> Iterator[bool]:
+    """Yields True when this request holds the "maintenance" lock (a configuration restore rewrites the whole database;
+    the leader's background round is skipped meanwhile, see maintenance_active)."""
+    if not is_postgres():
+        got = _maint_local.acquire(blocking=False)
+        try:
+            yield got
+        finally:
+            if got:
+                _maint_local.release()
+        return
+    conn = _engine().connect()
+    try:
+        got = bool(conn.execute(text("SELECT pg_try_advisory_lock(:ns, :k)"), {"ns": LEADER_NS, "k": MAINTENANCE_KEY}).scalar())
+        conn.commit()
+        try:
+            yield got
+        finally:
+            if got:
+                try:
+                    conn.execute(text("SELECT pg_advisory_unlock(:ns, :k)"), {"ns": LEADER_NS, "k": MAINTENANCE_KEY})
+                    conn.commit()
+                except Exception:
+                    pass
+    finally:
+        conn.close()
+
+
+def maintenance_active() -> bool:
+    """True while any pod holds the maintenance lock (probe: take it and give it straight back)."""
+    with maintenance_lock() as got:
+        return not got
+
+
 # ---------------------------------------------------------------- per-source lock across pods
 def source_key(kind: str, key: str) -> int:
     return zlib.crc32(f"{kind}:{key}".encode()) & 0x7FFFFFFF

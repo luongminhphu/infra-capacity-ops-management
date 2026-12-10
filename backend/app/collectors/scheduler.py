@@ -692,6 +692,11 @@ async def scheduler_loop(app_settings: Settings):
     while True:
         # Several replicas: only the leader pod polls; standby pods wait here (and keep beating).
         await leader.wait_until_leader(lambda: _beat(interval))
+        if await asyncio.to_thread(leader.maintenance_active):       # configuration restore in progress: skip this round
+            await asyncio.to_thread(jobruns.skipped, "poll", "Bỏ qua: đang khôi phục cấu hình.")
+            _beat(interval)
+            await asyncio.sleep(60)
+            continue
         started = time.monotonic()
         _beat(interval)
         job = observability.job_context("poll")

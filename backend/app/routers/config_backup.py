@@ -1,17 +1,20 @@
 """Settings → Sao lưu & khôi phục: export of the configuration file and of the spend attachment packs (admin)."""
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .. import downloads
-from ..config_backup import attachments, crypto, export
+from ..config_backup import attachments, crypto, export, restore
 from ..database import get_db
 from ..models import AuditLog, User
 from ..security import require_admin
 
 router = APIRouter(prefix="/api/admin/config-backup", tags=["config_backup"])
+
+
+MAX_UPLOAD = 30 * 1024 * 1024     # the configuration file holds no blobs; the global body limit is 32 MB
 
 
 class ExportBody(BaseModel):
@@ -46,3 +49,30 @@ def attachment_part(part: int, first: int, last: int, request: Request, user: Us
         raise HTTPException(404, "Không có gói này.")
     _audit(db, user, request, "config_backup.attachments", part=part, first=first, last=last, bytes=len(data))
     return downloads.attachment(data, f"ico-attachments-{part:03d}-{downloads.stamp()}.zip")
+
+
+def _read_upload(file: UploadFile) -> bytes:
+    data = file.file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "File cấu hình quá lớn (tối đa 30 MB).")
+    return data
+
+
+@router.post("/restore/preview", summary="Xem trước file cấu hình trước khi khôi phục")
+def restore_preview(file: UploadFile = File(...), passphrase: str = Form(...), user: User = Depends(require_admin),
+                    db: Session = Depends(get_db)):
+    try:
+        return restore.preview(db, _read_upload(file), passphrase, user)
+    except restore.RestoreError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+
+
+@router.post("/restore", summary="Khôi phục cấu hình từ file (ghi đè các nhóm có trong file)")
+def restore_apply(request: Request, file: UploadFile = File(...), passphrase: str = Form(...), overwrite: bool = Form(False),
+                  user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    try:
+        out = restore.apply(db, _read_upload(file), passphrase, user, overwrite)
+    except restore.RestoreError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+    _audit(db, user, request, "config_backup.restore", overwrite=overwrite, groups=out["groups"], droppedChannels=out["droppedChannels"])
+    return out
