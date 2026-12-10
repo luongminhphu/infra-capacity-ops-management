@@ -78,3 +78,13 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 - Quyết định: Accepted → registry khai tiền tố cả hai phía; test quét hằng khoá trong code; chỉ thay khoá thuộc tiền tố "sao lưu".
 ## BF11 [Minor] mật mã: Accepted → PBKDF2 ≥ 600k, salt 16 B, mật khẩu ≥ 12 ký tự, HMAC manifest, ciphertext mã hoá lại bằng khoá đích; audit_log ngoài registry.
 ## BF12 [Minor] PostgreSQL / tuần tự hoá: Accepted → xoá theo reversed(sorted_tables), chèn theo sorted_tables, tự tham chiếu NULL rồi UPDATE, setval trong transaction, spend_sequences / owner_sequences vào registry, Decimal → chuỗi.
+
+## Gate 2 B2 (PASS WITH CONCERNS)
+- G2-F1 [Major] ciRef thiếu loại CI → Accepted → B2b: thêm type, sourceKind, sourceKey; bỏ instanceUuid; test maint_window trỏ CI không phải VM.
+- G2-F2 [Major] khôi phục không mật khẩu = file không xác thực → Opus quyết: LUÔN đòi mật khẩu file để kiểm HMAC; bí mật luôn khôi phục. Lệch B-D1 (lý do: chặn file bị sửa nâng quyền admin; chỉ một người dùng tự đặt mật khẩu). File có mục ngoài manifest → từ chối (B3).
+- G2-F3 [Major] KDF params từ file không chặn trên → Accepted → B2b: 600k ≤ n ≤ 2M, salt đúng 16 B, mọi lỗi phân tích → WrongPassphrase.
+- G2-F4 [Minor] gói đính kèm đánh số theo DB lúc gọi → Accepted → B2b: gói theo khoảng id (firstId / lastId), index.json có tổng gói + khoảng; chỉ nạp id trong khoảng; blob ZIP_STORED.
+- G2-F5 [Minor] xuất không nhất quán → Accepted → B2b: REPEATABLE READ trên PostgreSQL; B3 kiểm FK ở xem trước.
+- G2-F6 [Minor] PBKDF2 chạy 2 lần → Accepted → B2b: dẫn xuất một lần.
+- G2-F7 [Minor] _audit chép lại → Deferred: đã có 5 bản _audit riêng ở router khác, gom chung là việc riêng (ghi Hoãn).
+- Q2 users.session_version / external_id → B3: upsert chỉ ghi cột quyền + email; password_hash chỉ cho user mới; không ghi session_version / external_id của user đã có.

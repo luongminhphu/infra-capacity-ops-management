@@ -9,3 +9,4 @@
 - 10/12: PLAN 2 sao lưu cấu hình: khảo sát bảng (Explore), chủ SP chốt B-D1..D3.
 - 10/12: Gate 1 PLAN 2 BLOCK → BF1–BF12 Accepted; chờ chủ SP Q1–Q3.
 - 10/12: chủ SP chốt B-D9..D11; giao B1.
+- 10/12: Gate 2 B2 → B2b; G2-F2 Opus: luôn đòi mật khẩu file.
