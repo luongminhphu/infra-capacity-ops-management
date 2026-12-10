@@ -259,3 +259,39 @@ def offload(db: Session, server: Optional[str], policies: List[str], now: Option
     from ..timeutil import to_iso_utc
     out["catalog"]["readAt"] = to_iso_utc(db.query(func.max(BackupImage.captured_at)).filter(BackupImage.nbu_key.in_(keys)).scalar())
     return out
+
+
+def diagnose_report(db: Session, keys: Optional[List[str]], day: Optional[Any] = None, now: Optional[Any] = None) -> Dict[str, Any]:
+    """Why jobs failed on one Vietnam day (backup/diagnose.py): the one number source of the page, PDF and Excel. No Owner filter here."""
+    import datetime as dt
+    import json
+    from sqlalchemy import func
+    from ..models import BackupStorageSnapshot, BackupSyncRun, BackupTryLog
+    from ..outage.models import OutageStorageUnit
+    from ..timeutil import to_iso_utc, to_vn_date, vn_to_utc
+    from .. import vm_ip
+    from . import diagnose as dg
+    now = now or dt.datetime.utcnow()
+    day = day or to_vn_date(now)
+    if keys is None:
+        keys = [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct()]
+    jobs = analysis._load_jobs(db, keys, vn_to_utc(day - dt.timedelta(days=dg.BASELINE_DAYS)))
+    lo, hi = vn_to_utc(day) - dt.timedelta(days=1), vn_to_utc(day) + dt.timedelta(days=2)
+    S = BackupStorageSnapshot
+    newest = db.query(func.max(S.id)).filter(S.nbu_key.in_(keys)).group_by(S.nbu_key, S.name)
+    snaps = db.query(S).filter(S.nbu_key.in_(keys), (S.captured_at.between(lo, hi)) | S.id.in_(newest)).all()
+    pool_history = [{**analysis._storage_dict(s), "volumes": json.loads(s.volumes_json or "[]")} for s in snaps]
+    unit_pool = {(r.nbu_key, r.name): r.disk_pool for r in db.query(OutageStorageUnit).filter(
+        OutageStorageUnit.nbu_key.in_(keys), OutageStorageUnit.disk_pool.isnot(None))}
+    failed = {(j["nbuKey"], j["jobId"]) for j in jobs if (j.get("status") or 0) > 1 and j.get("endTime") and lo <= j["endTime"] < hi}
+    try_logs: Dict[Any, Any] = {}
+    ids = sorted({i for _, i in failed})
+    for n in range(0, len(ids), 500):
+        for r in (db.query(BackupTryLog).filter(BackupTryLog.nbu_key.in_(keys), BackupTryLog.job_id.in_(ids[n:n + 500]))
+                  .order_by(BackupTryLog.try_no)):             # ascending: the largest try_no overwrites
+            if (r.nbu_key, r.job_id) in failed:
+                try_logs[(r.nbu_key, r.job_id)] = {"status": r.status, "endedAt": r.ended_at, "lines": (r.lines or "").splitlines()}
+    out = dg.diagnose(jobs, day, pool_history=pool_history, unit_pool=unit_pool, try_logs=try_logs)
+    vm_ip.attach(db, [s for d in out["diagnoses"] for s in d["sampleJobs"]] + out["scattered"]["sampleJobs"], vm_key="client", vc_key=None)
+    out.update(day=day.isoformat(), generatedAt=to_iso_utc(now))
+    return out

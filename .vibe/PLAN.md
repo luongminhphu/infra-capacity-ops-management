@@ -39,9 +39,9 @@ Spike: `.vibe/ref/flex-api-spike.md`. Hai PR, mỗi PR tự chạy được:
 ## Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| N0a-1 | NBU: `volumes` trong snapshot pool + try-log nền (client, bảng `backup_try_log`, demo, retention, config_backup registry) | — | Cao (client nguồn, schema) | review |
-| N0a-2 | `backup/diagnose.py` + `diagnose_report` (một nguồn số) + test số liệu | N0a-1 | TB | review |
-| N0a-3 | Router + api_client + tab Chẩn đoán lỗi + AI `backup_diagnose` (tắt) + Masker + PDF / Excel + Trung tâm báo cáo + docs | N0a-2 | TB | todo |
+| N0a-1 | NBU: `volumes` trong snapshot pool + try-log nền (client, bảng `backup_try_log`, demo, retention, config_backup registry) | — | Cao (client nguồn, schema) | done |
+| N0a-2 | `backup/diagnose.py` + `diagnose_report` (một nguồn số) + test số liệu | N0a-1 | TB | done |
+| N0a-3 | Router + api_client + tab Chẩn đoán lỗi + AI `backup_diagnose` (tắt) + Masker + PDF / Excel + Trung tâm báo cáo + docs | N0a-2 | TB | done |
 | N0b-1 | Flex: client + parser + models + collector + demo + kind `flex` (sources, routers/sources, source_status, orphans, config_backup registry, `_source_names`, sources.js) + CLAUDE.md quy tắc 1 | N0a merge | Cao | todo |
 | N0b-2 | Trang Flex Appliance (lưới phần cứng SVG, capacity, nhận định, deep dive) + diagnose nhận linh kiện + PDF / Excel | N0b-1 | TB | todo |
 
