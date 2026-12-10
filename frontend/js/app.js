@@ -166,7 +166,7 @@ function syncNavState() {
 }
 
 const PAGE_TAB_GROUPS = {
-  settings: [['Ngưỡng & thông báo', ['settings', 'bk-config', 'set-alerts', 'set-spend']], ['Dữ liệu', ['set-sources', 'set-xcheck', 'set-features', 'set-ai', 'set-retention']],
+  settings: [['Ngưỡng & thông báo', ['settings', 'bk-config', 'set-alerts', 'set-spend']], ['Dữ liệu', ['set-sources', 'set-xcheck', 'set-features', 'set-ai', 'set-retention', 'set-backup']],
     ['Owner', ['set-owners', 'set-reviews']], ['Truy cập', ['set-users', 'set-auth', 'set-brand', 'sys-api']]],
 };
 

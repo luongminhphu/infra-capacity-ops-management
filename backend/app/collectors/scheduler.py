@@ -15,6 +15,7 @@ Reliability
 * The loop records a heartbeat read by /api/health/ready.
 """
 import asyncio
+import contextlib
 import contextvars
 import json
 import datetime as dt
@@ -294,6 +295,14 @@ def deadline_seconds(settings: Optional[Settings] = None) -> float:
 
 def run_syncs(tasks: List[Callable[[], Dict[str, Any]]], keys: List[Dict[str, Any]], workers: int,
               deadline: Optional[float] = None) -> List[Dict[str, Any]]:
+    """Shared maintenance lock around _run_syncs: a configuration restore never overlaps a sync (manual ones included)."""
+    from .. import leader
+    with leader.maintenance_shared():
+        return _run_syncs(tasks, keys, workers, deadline)
+
+
+def _run_syncs(tasks: List[Callable[[], Dict[str, Any]]], keys: List[Dict[str, Any]], workers: int,
+               deadline: Optional[float] = None) -> List[Dict[str, Any]]:
     """Run sync tasks in parallel threads (at most `workers` at once) and return one result per
     task, in order. A failure becomes {"ok": False, "error": ...}; a source already being synced
     {"ok": False, "skipped": True, ...}. A task still running `deadline` seconds after it started
@@ -696,7 +705,9 @@ async def scheduler_loop(app_settings: Settings):
         _beat(interval)
         job = observability.job_context("poll")
         job.__enter__()   # every log line of this round (threads included) carries the job id
+        held = contextlib.ExitStack()
         try:
+            await asyncio.to_thread(held.enter_context, leader.maintenance_shared())   # waits while a configuration restore runs
             results = await asyncio.to_thread(sync_everything, app_settings)
             _beat(interval)
             cmdb = await asyncio.to_thread(jobruns.timed, "cmdb", _build_cmdb)      # after every source of the round
@@ -758,6 +769,7 @@ async def scheduler_loop(app_settings: Settings):
         except Exception:  # noqa: BLE001
             logger.exception("Scheduled sync cycle failed; will retry next cycle")
         finally:
+            await asyncio.to_thread(held.close)
             job.__exit__(None, None, None)
         _heartbeat["rounds"] += 1
         _beat(interval)

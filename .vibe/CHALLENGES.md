@@ -52,3 +52,61 @@ Gate 1 lớp UX (§2.4, U1–U5), kết luận PASS WITH CONCERNS.
 
 Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên không đếm [Major]; F3 purge 2 lần, F4 whitelist hỏng im lặng, F5 scan/purge lệch 1 ngày PG, F6 trang ẩn đếm thành home [Minor].
 - Quyết định: Accepted tất cả → gộp vào K1d.
+
+---
+# CHALLENGES — Sao lưu & khôi phục cấu hình (PLAN 2), Gate 1: BLOCK (3 Blocker, 7 Major, 2 Minor)
+
+## BF1 [Blocker] xoá users kéo theo passkey / token → tự khoá ngoài
+- Quyết định: Accepted → users upsert theo username, giữ id đích, không xoá dòng không có trong file, không đụng người đang thao tác; password_hash nằm trong secrets.enc; không có mật khẩu file → tài khoản mới tạo ở trạng thái phải đặt lại mật khẩu.
+## BF2 [Blocker] xoá systems cascade sang bảng ngoài registry
+- Quyết định: Accepted (a) → registry đóng theo FK: mọi bảng có FK tới bảng thay nguyên phải ở trong registry (restore_drill, itsm_project_map, review_*) hoặc ghi rõ upsert; test duyệt FK chặn.
+## BF3 [Blocker] bỏ bí mật vi phạm CHECK kênh thông báo
+- Quyết định: Accepted → sai mật khẩu = từ chối ở bước xem trước; "bỏ bí mật" là lựa chọn tường minh, giữ bí mật đích nếu khớp khoá tự nhiên, kênh thiếu webhook bỏ cả dòng + log, báo số dòng; test có ca discord không mật khẩu.
+## BF4 [Major] hai bản cài cùng chạy → poll / gửi trùng
+- Quyết định: Accepted → spend_reminder_log vào registry; id bản cài trong manifest; khôi phục sang bản cài khác thì nguồn + kênh + báo cáo tháng mặc định TẮT, có ô "bật ngay". Chờ chủ SP Q2.
+## BF5 [Major] blob vượt giới hạn upload / RAM
+- Quyết định: Accepted → tách: file cấu hình (nhỏ, qua giao diện) + gói đính kèm (CLI trong pod, stream, theo sha256). Thiếu blob → đánh dấu, không chặn. Chờ Q3 dung lượng.
+## BF6 [Major] blob ngoài transaction, blob_backend
+- Quyết định: Accepted → ghi blob trước vào backend đích, đặt lại blob_backend, kiểm sha256, rồi mới transaction DB; không xoá blob cũ.
+## BF7 [Major] ghi đè đồng thời job leader
+- Quyết định: Accepted → advisory lock "maintenance"; vòng leader / bước ghi bỏ qua khi đang khôi phục; lock_timeout ngắn, khoá bảng theo thứ tự; không TRUNCATE CASCADE.
+## BF8 [Major] gán lại CI = ghi đè lần hai
+- Quyết định: Accepted → thao tác riêng "Gán lại VM" idempotent (system_members manual, std_agent_exemption, maint_window ci) dùng owners service.find_vms; báo dòng không khớp vcenterKey.
+## BF9 [Major] khác phiên bản
+- Quyết định: Accepted → manifest `format` số nguyên; file mới hơn → từ chối; cũ hơn → chạy lại backfill idempotent (tách hàm từ ensure_schema); chèn bằng Core insert; fixture file cũ trong tests.
+## BF10 [Major] app_settings trộn cấu hình / trạng thái
+- Quyết định: Accepted → registry khai tiền tố cả hai phía; test quét hằng khoá trong code; chỉ thay khoá thuộc tiền tố "sao lưu".
+## BF11 [Minor] mật mã: Accepted → PBKDF2 ≥ 600k, salt 16 B, mật khẩu ≥ 12 ký tự, HMAC manifest, ciphertext mã hoá lại bằng khoá đích; audit_log ngoài registry.
+## BF12 [Minor] PostgreSQL / tuần tự hoá: Accepted → xoá theo reversed(sorted_tables), chèn theo sorted_tables, tự tham chiếu NULL rồi UPDATE, setval trong transaction, spend_sequences / owner_sequences vào registry, Decimal → chuỗi.
+
+## Gate 2 B2 (PASS WITH CONCERNS)
+- G2-F1 [Major] ciRef thiếu loại CI → Accepted → B2b: thêm type, sourceKind, sourceKey; bỏ instanceUuid; test maint_window trỏ CI không phải VM.
+- G2-F2 [Major] khôi phục không mật khẩu = file không xác thực → Opus quyết: LUÔN đòi mật khẩu file để kiểm HMAC; bí mật luôn khôi phục. Lệch B-D1 (lý do: chặn file bị sửa nâng quyền admin; chỉ một người dùng tự đặt mật khẩu). File có mục ngoài manifest → từ chối (B3).
+- G2-F3 [Major] KDF params từ file không chặn trên → Accepted → B2b: 600k ≤ n ≤ 2M, salt đúng 16 B, mọi lỗi phân tích → WrongPassphrase.
+- G2-F4 [Minor] gói đính kèm đánh số theo DB lúc gọi → Accepted → B2b: gói theo khoảng id (firstId / lastId), index.json có tổng gói + khoảng; chỉ nạp id trong khoảng; blob ZIP_STORED.
+- G2-F5 [Minor] xuất không nhất quán → Accepted → B2b: REPEATABLE READ trên PostgreSQL; B3 kiểm FK ở xem trước.
+- G2-F6 [Minor] PBKDF2 chạy 2 lần → Accepted → B2b: dẫn xuất một lần.
+- G2-F7 [Minor] _audit chép lại → Deferred: đã có 5 bản _audit riêng ở router khác, gom chung là việc riêng (ghi Hoãn).
+- Q2 users.session_version / external_id → B3: upsert chỉ ghi cột quyền + email; password_hash chỉ cho user mới; không ghi session_version / external_id của user đã có.
+
+## Gate 2 B3 (khôi phục) — BLOCK → B3b
+- F1 [Blocker] xcheck_finding chèn giữ id đụng PK/UNIQUE với dòng open ở đích → Accepted → B3b: upsert theo `code`, chỉ cập nhật state / ignored_*, chèn mới không kèm id.
+- F2 [Major] xoá systems cascade system_members (+ SET NULL review_items / owner_proposals) → Accepted một phần → B3b: preview cảnh báo số dòng bị ảnh hưởng; giữ `review_items.system_id` / `owner_proposals.system_id` theo id còn tồn tại trong cùng transaction. Gán tay lấy lại bằng B4 "Gán lại VM" — PR PLAN 2 chỉ merge khi B4 + B5 xong nên route không bao giờ lên main thiếu B4. Đích chính là bản cài trống (B-D quyết định của chủ SP), không làm upsert theo id cho systems.
+- F3 [Major] khoá maintenance không chặn vòng đang chạy / reminders / job tay → Accepted → B3b: vòng poll leader + `reminders.tick` giữ advisory lock SHARED suốt lần chạy; restore lấy EXCLUSIVE bằng try → không được thì 409 "Đang đồng bộ hoặc khôi phục, thử lại sau". Không thêm LOCK TABLE (một người dùng; ghi tay chen giữa = rollback hoặc dòng lạ, chấp nhận). Sync tay nền (`/sources/sync-all`) đi qua `scheduler.run_syncs` → cũng giữ shared.
+- F4 [Major] logger.exception in SQL + tham số (password_hash) → Accepted → B3b: log tên lớp lỗi + bảng + `str(exc.orig)` cắt ngắn, không exc_info.
+- F5 [Minor] maintenance_active thăm dò bằng lấy khoá → Accepted, thay bằng F3 (bỏ hàm thăm dò).
+- F6 [Minor] user mới mất external_id → Accepted → B3b: user MỚI chèn kèm external_id của file.
+- F7 [Minor] giải nén trước HMAC → Accepted → B3b: đọc manifest + kiểm MAC trước, rồi mới giải nén phần còn lại.
+- Q2 cache ở pod khác → B3b: liệt kê TTL; cache không TTL thì thêm TTL ngắn có sẵn cơ chế, nếu không được thì B5 ghi "khởi động lại app sau khôi phục".
+- A1 PostgreSQL chưa chạy → B3b: máy có /usr/lib/postgresql/16 → dựng cluster tạm, chạy test_config_backup_restore + test_leader với DATABASE_URL PostgreSQL.
+- A2/A3 → B3b kiểm CHECK notify channels cho teams/slack/telegram; filetext tự trích lại (ghi kết quả).
+
+## Gate 2 B4 (đính kèm + Gán lại VM) — PASS WITH CONCERNS → B4b
+- F1 [Major] gói ≥ 500 file không nạp lại được → Accepted → B4b: `plan` cắt thêm theo số file (≤ 400); nạp gói dùng giới hạn số mục riêng (≥ 2000) để gói cũ vẫn nạp được; test > 500 file.
+- F2 [Major] relink theo system_id thô → Accepted → B4b: so `code` hệ thống trong file với `System.code` ở đích theo id; lệch bất kỳ → 409 "File không khớp cấu hình đang dùng — chỉ dùng đúng file vừa khôi phục".
+- F3 [Minor] maint_window scope all/system chỉ về qua relink → Accepted → B4b: `restore.apply` ghi luôn dòng maint_window scope ≠ ci (registry where tương ứng nếu cần); relink chỉ lo scope ci; câu cảnh báo preview nêu riêng số cửa sổ bảo trì theo VM.
+- F4 [Minor] → Accepted: đếm `kept` (manual xung đột giữ nguyên), ca thiếu hệ thống vào samples.
+- F5 [Minor] → Accepted: chia lô IN, chỉ CI status active (không retired) cho tra cứu và ciCount, đọc CI trong khoá, bỏ tham số user thừa.
+- Q1 blob_backend nguồn khác đích → B4b kiểm blob.check / filetext / inbox với dòng s3 trên đích fs; nếu nhiễu hoặc gọi S3: restore đặt `blob_backend` = backend đích (gói nạp sau ghi đúng chỗ).
+- Q2 → docs: gói > 30 MB khi SPEND_MAX_UPLOAD_MB > 25 — `plan` cắt theo 25 MB, file đơn lẻ lớn hơn giới hạn upload restore → ghi rõ trong hướng dẫn.
+- A1 → chạy relink test trên PostgreSQL (cluster ở /tmp/icopg như B3b). A3 → test vòng tròn restore.apply → nạp gói → relink.apply, có dòng blob_backend khác đích.

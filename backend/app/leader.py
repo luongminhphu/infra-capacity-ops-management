@@ -16,7 +16,7 @@ import logging
 import threading
 import zlib
 from contextlib import contextmanager
-from typing import Iterator
+from typing import Iterator, Optional
 
 from sqlalchemy import text
 
@@ -151,6 +151,95 @@ async def wait_until_leader(beat=None) -> None:
         if beat:
             beat()
         await asyncio.sleep(RETRY_S)
+
+
+# ---------------------------------------------------------------- maintenance lock (configuration restore)
+# Two modes of one advisory lock: background work (poll round, reminders, manual syncs) holds it SHARED for its whole run;
+# a configuration restore needs it EXCLUSIVE (try-only: 409 while anything runs), so nothing writes during the restore.
+MAINTENANCE_KEY = 2
+_maint_n = 0                                     # off PostgreSQL: one process, so a counter is the whole story (-1 exclusive, >= 0 shared runs)
+_maint_cond = threading.Condition()
+_pg_shared = {"n": 0, "conn": None}              # PostgreSQL: one shared lock per PROCESS, however many runs / threads overlap
+_pg_shared_lock = threading.Lock()
+
+
+def _pg_open(shared: bool):
+    """(connection, got): the shared form waits until granted, the exclusive one only tries."""
+    conn = _engine().connect()
+    try:
+        fn = "pg_advisory_lock_shared" if shared else "pg_try_advisory_lock"
+        res = conn.execute(text(f"SELECT {fn}(:ns, :k)"), {"ns": LEADER_NS, "k": MAINTENANCE_KEY}).scalar()
+        conn.commit()
+    except Exception:
+        conn.close()
+        raise
+    return conn, shared or bool(res)
+
+
+def _pg_close(conn, unlock_fn: Optional[str]) -> None:
+    try:
+        if unlock_fn:
+            conn.execute(text(f"SELECT {unlock_fn}(:ns, :k)"), {"ns": LEADER_NS, "k": MAINTENANCE_KEY})
+            conn.commit()
+    except Exception:  # noqa: BLE001 — closing the session releases the lock; never hand a held lock back to the pool
+        conn.invalidate()
+    finally:
+        conn.close()
+
+
+@contextmanager
+def maintenance_shared() -> Iterator[bool]:
+    """Held by every background run that writes configuration-adjacent data; waits while a restore runs.
+    Re-entrant per process (also across threads): only the first run takes the lock, the last one gives it back."""
+    global _maint_n
+    if is_postgres():
+        with _pg_shared_lock:
+            if not _pg_shared["n"]:
+                _pg_shared["conn"], _ = _pg_open(True)
+            _pg_shared["n"] += 1
+        try:
+            yield True
+        finally:
+            with _pg_shared_lock:
+                _pg_shared["n"] -= 1
+                if not _pg_shared["n"]:
+                    conn, _pg_shared["conn"] = _pg_shared["conn"], None
+                    _pg_close(conn, "pg_advisory_unlock_shared")
+        return
+    with _maint_cond:
+        while _maint_n < 0:
+            _maint_cond.wait()
+        _maint_n += 1
+    try:
+        yield True
+    finally:
+        with _maint_cond:
+            _maint_n -= 1
+            _maint_cond.notify_all()
+
+
+@contextmanager
+def maintenance_exclusive() -> Iterator[bool]:
+    """Yields True when nothing else holds the lock in any mode (the configuration restore); never waits."""
+    global _maint_n
+    if is_postgres():
+        conn, got = _pg_open(False)
+        try:
+            yield got
+        finally:
+            _pg_close(conn, "pg_advisory_unlock" if got else None)
+        return
+    with _maint_cond:
+        got = _maint_n == 0
+        if got:
+            _maint_n = -1
+    try:
+        yield got
+    finally:
+        if got:
+            with _maint_cond:
+                _maint_n = 0
+                _maint_cond.notify_all()
 
 
 # ---------------------------------------------------------------- per-source lock across pods

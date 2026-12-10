@@ -1,3 +1,55 @@
+> **Uỷ quyền chủ SP 10/12:** mỗi bước lớn (PLAN 2, N0, N1…N6) xong + kiểm chứng (pytest, /simplify, security review) thì tự tạo PR và merge vào main, không cần hỏi lại.
+
+# LỘ TRÌNH SAU PLAN 2 (chủ SP 10/12: làm tuần tự 1 → 6, mỗi tính năng một PR, xong thì merge)
+| # | Tính năng | Ghi chú | Trạng thái |
+|---|---|---|---|
+| N0 | Chẩn đoán backup Veritas (chủ SP 10/12): vì sao job failed nhiều trong ngày — đầy disk volume / đầy phân vùng log / lỗi phần cứng / nguyên nhân khác; số đo biểu hiện; AI phân tích sâu qua ai_platform + Masker. Quyết định: phần cứng = **Flex Appliance** (đọc Flex Appliance Console, tài khoản chỉ đọc → ngoại lệ chỉ đọc mới vào quy tắc 1); log **chỉ qua API** (NetBackup job try-logs, disk volumes, Flex Console cảnh báo / phần cứng / dung lượng) — không SSH, không syslog, không Elastic; làm **ngay sau PLAN 2**, trước N1. Bước đầu: spike xác minh API Flex Console thật (tài liệu Veritas), không đoán endpoint. **Giao diện (chủ SP 10/12):** mục con riêng trong Backup (vd `#/backup/appliance`, “Flex Appliance”): sơ đồ đồ hoạ phần cứng (mặt trước / sau node + shelf: ổ đĩa, PSU, quạt, NIC / HBA — mỗi bộ phận tô theo 4 mức + glyph, bấm để xem chi tiết), trạng thái health, lỗi đang mở, capacity (disk pool / volume / phân vùng log, xu hướng + dự báo đầy); khối nhận định tổng hợp; deep dive từng lỗi / sự cố (dòng thời gian, số đo biểu hiện, job bị ảnh hưởng, nguyên nhân khả dĩ + bằng chứng, AI phân tích, việc cần làm). Sơ đồ vẽ bằng SVG/HTML từ dữ liệu (không ảnh hãng); báo cáo PDF / Excel vào Trung tâm báo cáo (quy tắc 10) | | todo |
+| N1 | Kiểm tra trước thay đổi (host / datastore / cluster → hệ thống & owner bị ảnh hưởng, N+1, VM chưa backup gần đây, sự cố mở / bảo trì trùng, nháp thông báo + mở cửa sổ bảo trì) | ghép cmdb/impact, capacity N+1, dr RPO, owners, events/sla | todo |
+| N2 | Kế hoạch nâng cấp firmware / bản vá theo đợt (OME baseline, VMSA, EoGS → thứ tự host theo cluster giữ N+1, khớp cửa sổ bảo trì, runbook, theo dõi) | | todo |
+| N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | todo |
+| N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
+| N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
+| N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
+
+# PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
+
+## Mục tiêu
+Cài đặt → Sao lưu & khôi phục: tải một file chứa toàn bộ cấu hình, phân loại, tài khoản và dữ liệu Chi phí; nạp file đó vào bản cài mới (hệ thống khác) để không phải làm lại.
+
+## Quyết định chủ SP (10/12)
+- B-D1: có mật khẩu / API key, mã hoá lại bằng mật khẩu file do người xuất đặt (không dùng SECRETS_KEY của bản cài). Không nhập mật khẩu file khi khôi phục → bỏ phần bí mật, phần còn lại vẫn khôi phục.
+- B-D2: phạm vi = cấu hình + phân loại + tài khoản & quyền + dữ liệu Chi phí & Hợp đồng (kể cả file đính kèm). Không gồm dữ liệu thu thập / lịch sử / log.
+- B-D3: khôi phục = ghi đè toàn bộ các nhóm có trong file (vẫn hiện xem trước số dòng trước khi xác nhận).
+
+## Quyết định chủ SP sau Gate 1 (10/12)
+- B-D9: bản mới chạy ngay — giữ trạng thái bật / tắt của nguồn, kênh, báo cáo tháng như trong file (BF4: vẫn chép spend_reminder_log để không gửi lại nhắc hạn).
+- B-D10: đích luôn là bản cài trống → khôi phục từ chối nếu đích đã có dữ liệu ở bảng registry (ngoài dòng seed), trừ khi tick "Tôi hiểu sẽ ghi đè".
+- B-D11: file đính kèm qua giao diện, chia phần: xuất thành nhiều gói ≤ 25 MB (tự đủ, khoá theo sha256), khôi phục tải lên từng gói tuần tự; idempotent.
+
+## Thiết kế (sau Gate 1, xem CHALLENGES BF1–BF12)
+- Gói `backend/app/config_backup/`: `registry.py` (nhóm → bảng, cách ghi: replace / upsert theo khoá tự nhiên; tiền tố app_settings sao lưu / không), `export.py`, `restore.py`, `crypto.py`, `attachments.py`, `relink.py`.
+- File cấu hình `.zip`: `manifest.json` (format = 1, ngày, nhóm, số dòng, sha256, salt, HMAC), `tables/<bảng>.json`, `secrets.enc` (mọi cột `secrets_box._columns()` đã giải mã + `users.password_hash`), giới hạn zip riêng.
+- Ghi: xoá theo reversed(sorted_tables) / chèn theo sorted_tables bằng Core insert, giữ id, setval; users upsert theo username (BF1); bí mật mã hoá lại bằng khoá đích; khoá advisory "maintenance" mà vòng leader bỏ qua (BF7).
+- Không trong registry: dữ liệu thu thập, log, audit_log, passkey / token / invite, khoá trạng thái app_settings.
+
+## Tiêu chí hoàn thành
+- [ ] Test registry: mọi bảng Base.metadata có phân loại; mọi FK từ bảng ngoài registry vào bảng replace bị chặn; mọi hằng khoá AppSetting thuộc một tiền tố đã khai.
+- [ ] Test vòng tròn SQLite: xuất → DB trống (đã seed) → khôi phục → bảng registry bằng nhau, bí mật giải mã đúng; ca sai mật khẩu (từ chối), ca bỏ bí mật (giữ bí mật đích, bỏ kênh webhook), ca đích có dữ liệu (từ chối trừ khi xác nhận), ca file format lớn hơn (từ chối), zip lạ / sha256 sai / bảng ngoài registry (từ chối, không ghi gì).
+- [ ] Đính kèm: xuất N gói, khôi phục từng gói, blob đọc lại đúng sha256 trên backend đích; gói lặp lại không nhân đôi.
+- [ ] Gán lại VM: chạy hai lần cho cùng kết quả, báo dòng không khớp.
+- [ ] Trang Cài đặt → Sao lưu & khôi phục chạy 1440 / 390 px; `python -m pytest tests -q` pass.
+
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| B1 | registry + test phân loại / FK / tiền tố app_settings (83 bảng sao lưu, 89 loại trừ) | — | TB | done |
+| B2 | xuất file cấu hình + crypto + gói đính kèm (API admin) | B1 | Cao (bí mật) | done |
+| B3 | khôi phục cấu hình: kiểm, xem trước, ghi trong transaction, users upsert, bí mật, sequence, khoá maintenance, audit | B2 | Cao (ghi toàn DB) | done |
+| B4 | khôi phục đính kèm theo gói + gán lại VM | B3 | Cao | done |
+| B5 | giao diện Cài đặt → Sao lưu & khôi phục + api_client + docs | B4 | TB | done |
+
+---
+
 # PLAN — ICO tự mô tả: bản kê module, hợp đồng thực thể, MCP kiến trúc (10/12)
 
 Thiết kế: `docs/design/ico-architecture-model.md` (đọc trước).

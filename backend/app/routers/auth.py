@@ -209,17 +209,17 @@ def _register_target(request: Request, db: Session, invite: str = None) -> tuple
     user = session_user(db, token)
     if not user:
         raise HTTPException(401, "Chưa đăng nhập")
-    _require_recent(request)
+    require_recent(request)
     return user, None
 
 
 REAUTH_STATUS = 428          # the UI asks for Face ID / password again, then retries
 
 
-def _require_recent(request: Request) -> None:
-    """Adding / deleting a passkey with a stolen session cookie must not be enough."""
+def require_recent(request: Request, action: str = "thay đổi passkey") -> None:
+    """Sensitive actions (passkeys, config export / restore) with a stolen session cookie must not be enough."""
     if not recently_authenticated(request.cookies.get(COOKIE_NAME)):
-        raise HTTPException(REAUTH_STATUS, "Xác nhận lại danh tính (Face ID / mật khẩu) trước khi thay đổi passkey.")
+        raise HTTPException(REAUTH_STATUS, f"Xác nhận lại danh tính (Face ID / mật khẩu) trước khi {action}.")
 
 
 @router.post("/passkey/register/options", summary="Lấy thử thách đăng ký passkey")
@@ -277,7 +277,7 @@ def my_passkeys(user: User = Depends(get_current_user), db: Session = Depends(ge
 def delete_my_passkey(passkey_id: int, request: Request, response: Response, user: User = Depends(get_current_user),
                       db: Session = Depends(get_db)):
     from ..spend import service
-    _require_recent(request)
+    require_recent(request)
     pk = db.query(UserPasskey).filter(UserPasskey.id == passkey_id, UserPasskey.user_id == user.id).first()
     if not pk:
         raise HTTPException(404, "Không tìm thấy passkey.")

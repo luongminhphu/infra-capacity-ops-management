@@ -20,7 +20,7 @@ from .config import get_settings, jwt_secret_problem
 from .database import SessionLocal, engine, ensure_schema
 from . import mcp_server, observability
 from .routers import infra as infra_router
-from .routers import admin, ai_admin, ai_data as ai_data_router, report_archive as report_archive_router, users_admin as users_admin_router, bom as bom_router, exports as exports_router, appconfig, entities, home, auth, sources as sources_router, backup, compliance, dashboard, data, export, imports, licensing, reports, settings as settings_router, retention as retention_router, sizing, spend, spend_admin, spend_capex, spend_contracts, spend_docs, spend_import, spend_plans, spend_payments, spend_proposals, spend_quotes, spend_renovations, spend_reports, vcenters
+from .routers import admin, ai_admin, ai_data as ai_data_router, report_archive as report_archive_router, users_admin as users_admin_router, bom as bom_router, exports as exports_router, appconfig, entities, home, auth, sources as sources_router, backup, compliance, dashboard, data, export, imports, licensing, reports, settings as settings_router, retention as retention_router, config_backup as config_backup_router, sizing, spend, spend_admin, spend_capex, spend_contracts, spend_docs, spend_import, spend_plans, spend_payments, spend_proposals, spend_quotes, spend_renovations, spend_reports, vcenters
 from .routers import dc_assets as dc_assets_router
 from .routers import cmdb as cmdb_router
 from .routers import incidents as incidents_router
@@ -47,6 +47,7 @@ from .routers import owners as owners_router
 from .routers import api_catalog as api_catalog_router
 from .routers import usage as usage_router
 from .spend.errors import FieldError
+from .config_backup.restore import RestoreError
 from .spend import reminders as spend_reminders, service as spend_service
 from .security import ensure_bootstrap_admin
 from .shared.blobstore import BlobError, BlobNotFound, safe_error
@@ -197,6 +198,12 @@ async def _db_busy(request: Request, exc: SATimeoutError):
                         content={"detail": "Hệ thống đang bận, thử lại sau vài giây."})
 
 
+@app.exception_handler(RestoreError)
+async def _restore_error(request: Request, exc: RestoreError):
+    """A configuration file / restore step refused: the status and Vietnamese message the step chose."""
+    return JSONResponse(status_code=exc.status, content={"detail": str(exc)})
+
+
 @app.exception_handler(BlobError)
 async def _blob_error(request: Request, exc: BlobError):
     """A file the route needs cannot be read from the store: 404 when the object is gone, else 503 (store down / altered)."""
@@ -237,6 +244,7 @@ app.include_router(licensing.license_router)
 app.include_router(backup.router)
 app.include_router(admin.router)
 app.include_router(retention_router.router)
+app.include_router(config_backup_router.router)
 app.include_router(appconfig.router)
 app.include_router(sources_router.router)
 app.include_router(sources_router.status_router)
