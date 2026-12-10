@@ -29,8 +29,8 @@ Cài đặt → Sao lưu & khôi phục: tải một file chứa toàn bộ cấ
 ## Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| B1 | registry + test phân loại / FK / tiền tố app_settings | — | TB | doing |
-| B2 | xuất file cấu hình + crypto + gói đính kèm (API admin) | B1 | Cao (bí mật) | todo |
+| B1 | registry + test phân loại / FK / tiền tố app_settings (83 bảng sao lưu, 89 loại trừ) | — | TB | done |
+| B2 | xuất file cấu hình + crypto + gói đính kèm (API admin) | B1 | Cao (bí mật) | doing |
 | B3 | khôi phục cấu hình: kiểm, xem trước, ghi trong transaction, users upsert, bí mật, sequence, khoá maintenance, audit | B2 | Cao (ghi toàn DB) | todo |
 | B4 | khôi phục đính kèm theo gói + gán lại VM | B3 | Cao | todo |
 | B5 | giao diện Cài đặt → Sao lưu & khôi phục + api_client + docs | B4 | TB | todo |
