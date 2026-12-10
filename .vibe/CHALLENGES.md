@@ -100,3 +100,13 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 - Q2 cache ở pod khác → B3b: liệt kê TTL; cache không TTL thì thêm TTL ngắn có sẵn cơ chế, nếu không được thì B5 ghi "khởi động lại app sau khôi phục".
 - A1 PostgreSQL chưa chạy → B3b: máy có /usr/lib/postgresql/16 → dựng cluster tạm, chạy test_config_backup_restore + test_leader với DATABASE_URL PostgreSQL.
 - A2/A3 → B3b kiểm CHECK notify channels cho teams/slack/telegram; filetext tự trích lại (ghi kết quả).
+
+## Gate 2 B4 (đính kèm + Gán lại VM) — PASS WITH CONCERNS → B4b
+- F1 [Major] gói ≥ 500 file không nạp lại được → Accepted → B4b: `plan` cắt thêm theo số file (≤ 400); nạp gói dùng giới hạn số mục riêng (≥ 2000) để gói cũ vẫn nạp được; test > 500 file.
+- F2 [Major] relink theo system_id thô → Accepted → B4b: so `code` hệ thống trong file với `System.code` ở đích theo id; lệch bất kỳ → 409 "File không khớp cấu hình đang dùng — chỉ dùng đúng file vừa khôi phục".
+- F3 [Minor] maint_window scope all/system chỉ về qua relink → Accepted → B4b: `restore.apply` ghi luôn dòng maint_window scope ≠ ci (registry where tương ứng nếu cần); relink chỉ lo scope ci; câu cảnh báo preview nêu riêng số cửa sổ bảo trì theo VM.
+- F4 [Minor] → Accepted: đếm `kept` (manual xung đột giữ nguyên), ca thiếu hệ thống vào samples.
+- F5 [Minor] → Accepted: chia lô IN, chỉ CI status active (không retired) cho tra cứu và ciCount, đọc CI trong khoá, bỏ tham số user thừa.
+- Q1 blob_backend nguồn khác đích → B4b kiểm blob.check / filetext / inbox với dòng s3 trên đích fs; nếu nhiễu hoặc gọi S3: restore đặt `blob_backend` = backend đích (gói nạp sau ghi đúng chỗ).
+- Q2 → docs: gói > 30 MB khi SPEND_MAX_UPLOAD_MB > 25 — `plan` cắt theo 25 MB, file đơn lẻ lớn hơn giới hạn upload restore → ghi rõ trong hướng dẫn.
+- A1 → chạy relink test trên PostgreSQL (cluster ở /tmp/icopg như B3b). A3 → test vòng tròn restore.apply → nạp gói → relink.apply, có dòng blob_backend khác đích.
