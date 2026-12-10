@@ -88,3 +88,15 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 - G2-F6 [Minor] PBKDF2 chạy 2 lần → Accepted → B2b: dẫn xuất một lần.
 - G2-F7 [Minor] _audit chép lại → Deferred: đã có 5 bản _audit riêng ở router khác, gom chung là việc riêng (ghi Hoãn).
 - Q2 users.session_version / external_id → B3: upsert chỉ ghi cột quyền + email; password_hash chỉ cho user mới; không ghi session_version / external_id của user đã có.
+
+## Gate 2 B3 (khôi phục) — BLOCK → B3b
+- F1 [Blocker] xcheck_finding chèn giữ id đụng PK/UNIQUE với dòng open ở đích → Accepted → B3b: upsert theo `code`, chỉ cập nhật state / ignored_*, chèn mới không kèm id.
+- F2 [Major] xoá systems cascade system_members (+ SET NULL review_items / owner_proposals) → Accepted một phần → B3b: preview cảnh báo số dòng bị ảnh hưởng; giữ `review_items.system_id` / `owner_proposals.system_id` theo id còn tồn tại trong cùng transaction. Gán tay lấy lại bằng B4 "Gán lại VM" — PR PLAN 2 chỉ merge khi B4 + B5 xong nên route không bao giờ lên main thiếu B4. Đích chính là bản cài trống (B-D quyết định của chủ SP), không làm upsert theo id cho systems.
+- F3 [Major] khoá maintenance không chặn vòng đang chạy / reminders / job tay → Accepted → B3b: vòng poll leader + `reminders.tick` giữ advisory lock SHARED suốt lần chạy; restore lấy EXCLUSIVE bằng try → không được thì 409 "Đang đồng bộ hoặc khôi phục, thử lại sau". Không thêm LOCK TABLE (một người dùng; ghi tay chen giữa = rollback hoặc dòng lạ, chấp nhận). Sync tay nền (`/sources/sync-all`) đi qua `scheduler.run_syncs` → cũng giữ shared.
+- F4 [Major] logger.exception in SQL + tham số (password_hash) → Accepted → B3b: log tên lớp lỗi + bảng + `str(exc.orig)` cắt ngắn, không exc_info.
+- F5 [Minor] maintenance_active thăm dò bằng lấy khoá → Accepted, thay bằng F3 (bỏ hàm thăm dò).
+- F6 [Minor] user mới mất external_id → Accepted → B3b: user MỚI chèn kèm external_id của file.
+- F7 [Minor] giải nén trước HMAC → Accepted → B3b: đọc manifest + kiểm MAC trước, rồi mới giải nén phần còn lại.
+- Q2 cache ở pod khác → B3b: liệt kê TTL; cache không TTL thì thêm TTL ngắn có sẵn cơ chế, nếu không được thì B5 ghi "khởi động lại app sau khôi phục".
+- A1 PostgreSQL chưa chạy → B3b: máy có /usr/lib/postgresql/16 → dựng cluster tạm, chạy test_config_backup_restore + test_leader với DATABASE_URL PostgreSQL.
+- A2/A3 → B3b kiểm CHECK notify channels cho teams/slack/telegram; filetext tự trích lại (ghi kết quả).
