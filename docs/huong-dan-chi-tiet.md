@@ -3557,6 +3557,8 @@ tới** và lần dọn gần nhất. Gõ giá trị mới thì số dòng sẽ 
 hộp xác nhận (“không khôi phục được”). Nút **Dọn ngay** chạy mọi lần dọn ở nền. Mỗi lần đổi và mỗi lần dọn tay ghi vào Nhật ký thao tác
 (`retention.update`, `retention.run`).
 
+App đếm đường đi giữa các trang (từ trang nào, đến trang nào, bằng cách nào: menu, tab, liên kết, tìm kiếm Ctrl + K, nút Back, mở thẳng) để biết mục nào ít dùng. Không lưu người dùng, địa chỉ IP hay chữ đã gõ; giữ 400 ngày, chỉnh ở mục *Đường đi giữa các trang*.
+
 **Biến môi trường chỉ là giá trị mặc định** (ví dụ `SNAPSHOT_RETENTION_MONTHS`, `METRICS_RAW_DAYS`); giá trị đặt trên giao diện (bảng
 `app_settings`, khoá `retention.<loại>`) thắng. Xoá giá trị đặt tay không có nút riêng: đặt lại đúng giá trị mặc định. Đổi thời gian lưu trữ sau khi rollout xong (khi pod cũ và mới còn chạy song song, pod cũ vẫn dọn theo giá trị cũ).
 Giá trị ≤ 0 đặt bằng biến môi trường nghĩa là tắt dọn (trang hiện “Không dọn”). Số đo thô tối thiểu 2 ngày; biểu đồ tự chọn tầng số đo mịn nhất mà dữ liệu thật phủ được cửa sổ.

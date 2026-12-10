@@ -45,6 +45,7 @@ from .routers import owner_portal as owner_portal_router
 from .routers import reviews as reviews_router
 from .routers import owners as owners_router
 from .routers import api_catalog as api_catalog_router
+from .routers import usage as usage_router
 from .spend.errors import FieldError
 from .spend import reminders as spend_reminders, service as spend_service
 from .security import ensure_bootstrap_admin
@@ -252,6 +253,7 @@ app.include_router(spend_docs.router)
 app.include_router(spend_quotes.router)
 app.include_router(spend_renovations.router)
 app.include_router(home.router)
+app.include_router(usage_router.router)
 app.include_router(infra_router.router)
 app.include_router(entities.router)
 app.include_router(ai_admin.router)

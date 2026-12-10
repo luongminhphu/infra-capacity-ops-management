@@ -1461,3 +1461,8 @@ document.addEventListener('keydown', (e) => {               // Esc closes an ope
   const s = d.querySelector('summary'); if (s) s.focus();
   e.stopPropagation();
 }, true);
+
+/* Case- and accent-insensitive text for matching ("Hợp đồng" ~ "hop dong"); lower first: "Đ" is not a combining mark. */
+const uiFold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+/* Every word of q appears somewhere in text (any order), accents ignored. */
+const uiMatchWords = (text, q) => { const t = uiFold(text); return uiFold(q).split(/\s+/).every(w => !w || t.includes(w)); };

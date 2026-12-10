@@ -619,10 +619,9 @@ function spActionsHtml({ primary = '', state = '', secondary = [], more = [] }) 
 /* spCodePicker: pick an Opex / Capex / contract by typing a code or a name (combobox + listbox).
    options [{code, title, status, kind}]; the real value sits in a hidden input named `name` (comma-joined when multiple),
    the visible box carries data-field so uiFieldError lands on it. A well-formed typed code is accepted; other text raises a field error. */
-const spFold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');   // lower first: "Đ" is not a combining mark
 const SP_CODE_RE = /^[A-Za-z]{2,4}-\d{4}-\d+$/;
 const spCodeKind = (c) => ({ OPX: 'opex', CPX: 'capex' })[String(c || '').split('-')[0].toUpperCase()] || '';
-const spCodeOptionHtml = (id, o, i, remote) => `<li role="option" id="${esc(id)}-o${i}" data-code="${esc(o.code)}" data-title="${esc(o.title)}" data-kind="${esc(o.kind || '')}" data-q="${esc(spFold(`${o.code} ${o.title}`))}"${remote ? ' data-remote' : ''} aria-selected="false">
+const spCodeOptionHtml = (id, o, i, remote) => `<li role="option" id="${esc(id)}-o${i}" data-code="${esc(o.code)}" data-title="${esc(o.title)}" data-kind="${esc(o.kind || '')}" data-q="${esc(uiFold(`${o.code} ${o.title}`))}"${remote ? ' data-remote' : ''} aria-selected="false">
     <b>${esc(o.code)}</b> · ${esc(o.title)}${o.status ? ` · <span class="muted-sub">${esc(o.status)}</span>` : ''}</li>`;
 function spCodeOptionsHtml(id, options) {
   return (options.map((o, i) => spCodeOptionHtml(id, o, i)).join('') || '<li class="muted-sub">Không có lựa chọn.</li>')
@@ -678,7 +677,7 @@ function spCodeFill(root, options) {
   if (typing) { box.value = keep; spCodeFilter(cp, box.dataset.q || ''); }       // keep what the user is typing
 }
 function spCodeFilter(cp, q) {
-  const f = spFold(q.trim()), opts = Array.from(cp.querySelectorAll('[role=option]'));
+  const f = uiFold(q.trim()), opts = Array.from(cp.querySelectorAll('[role=option]'));
   opts.forEach(x => { x.hidden = !!f && !x.dataset.remote && !x.dataset.q.includes(f); });   // a server hit matched by the server: keep it
   const vis = opts.filter(x => !x.hidden), none = cp.querySelector('[data-cp-empty]');
   if (none) none.hidden = !!vis.length || !opts.length;
@@ -688,7 +687,7 @@ function spCodeFilter(cp, q) {
 const SP_CUT = { opex: false, capex: false }, SP_REMOTE_SIZE = 20;
 function spCodeRemote(cp, q) {
   clearTimeout(cp._remoteTimer);
-  const f = spFold(q.trim()), status = cp.querySelector('[data-cp-status]');
+  const f = uiFold(q.trim()), status = cp.querySelector('[data-cp-status]');
   const kinds = Array.from(new Set(Array.from(cp.querySelectorAll('[role=option]')).map(x => x.dataset.kind))).filter(k => SP_CUT[k]);
   const drop = () => cp.querySelectorAll('[data-remote]').forEach(x => { if (x.getAttribute('aria-selected') === 'true') delete x.dataset.remote; else x.remove(); });
   const say = (t) => { if (status) { status.textContent = t; status.hidden = !t; } };

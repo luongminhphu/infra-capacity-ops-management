@@ -1,5 +1,48 @@
-# PLAN
-(chưa có tính năng đang làm)
+# PLAN — ICO tự mô tả: bản kê module, hợp đồng thực thể, MCP kiến trúc (10/12)
+
+Thiết kế: `docs/design/ico-architecture-model.md` (đọc trước).
+
+# Mục tiêu
+AI và người nhìn được toàn bộ ICO (module, dữ liệu, liên thông, mức dùng) qua MCP, đề xuất theo khối; test chặn phân mảnh tái phát.
+Lần này chỉ làm nền K1 + K2 (không đổi hành vi); K3–K6 là lộ trình, mỗi đợt một PR sau.
+
+# Ngoài phạm vi
+- K3–K6 (gộp đường ghép, thực thể dùng chung, gắn tín hiệu mồ côi, dẫn xuất danh sách frontend).
+- Trang giao diện "Kiến trúc" (chỉ MCP + CLI lần này).
+
+# Ràng buộc & quyết định (sau Gate 1, xem CHALLENGES F1–F12)
+- D1: `modules.py` chỉ giữ key / label / domain / feature; thành viên khai bằng trường `module` tại registry sẵn có (F1).
+- D2: bảng → module theo tiền tố tên bảng, file phẳng theo tiền tố tên file; module nền tảng ≤ 25 % (F2).
+- D3: không có job `linkage`; số mới vào `kpi.compute` sau spike K3a (F3, F4).
+- D4: phần tĩnh sinh bằng `python -m app.archmap` → `docs/design/ico-archmap.json` (commit); MCP 3 tool, công tắc `archTools` mặc định tắt, admin, chỉ siêu dữ liệu / số (F10, F11).
+- D5: usage theo route / module, cửa sổ thật 30 ngày, finding nhãn measured / declared (F5, F6).
+- D6 (chủ SP 10/12): tận dụng = số nơi đọc mỗi bảng + số route có lượt gọi đọc bảng + số đường ghép mỗi cặp thực thể.
+- D7 (chủ SP 10/12): bật ngay bộ đếm lượt mở trang (bảng `page_views` mới, không ghi người dùng) → task K1c.
+- D9 (chủ SP 10/12): app chỉ có MỘT người dùng (chủ SP); cho đếm Ctrl+K mở rồi đóng không chọn (không lưu chữ gõ). → bỏ vai / holdout nhiều người / ẩn n<5 (F13, F14, F20 rút gọn): bộ việc = câu hỏi của chính chủ SP, tree test người = chủ SP làm một lần.
+- D8 (chủ SP 10/12): K3a có lệnh chỉ đọc chạy trên production, chủ SP gửi lại số đếm.
+
+# Tiêu chí hoàn thành
+- [ ] K0: tool MCP lọc được nguồn monitoring / std_agents và job dr / score / kpi…
+- [ ] `test_module_manifest.py`: mọi tag / export / nguồn Inbox / sự kiện / page / job có `module` trỏ tới key tồn tại; mọi bảng gán được module
+- [ ] Spike K3a: danh sách VM lệch giữa `protected_by` và `vm_client_keys` trên demo (+ lệnh chạy production)
+- [ ] `archmap` sinh file ổn định, test chặn lệch; 3 tool + prompt chạy trên demo, test không lộ email / IP / tên CI
+- [ ] `python -m pytest tests -q` pass
+
+# Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| K0 | FAMILIES / JOBS của MCP lấy từ nguồn thật | — | Thấp | done |
+| K1a | spike: gán 57 tag + 171 bảng vào ~25 module, báo phân bố (.vibe/ref/module-spike.md: 25 module, platform 12,4 % route / 11,7 % bảng) | — | Thấp | done |
+| K1c | bộ đếm lượt mở trang (bảng + route + app.js) | — | Cao (schema) | done (Gate 2 → K1d) |
+| K1d | thay `page_view` bằng `page_flow(day, from, to, via, views)`, via tường minh, Ctrl+K không chọn, sửa Gate 2 K1c | — | Cao (schema) | done |
+| K1b | modules.py + trường `module` ở registry + test | K1a | TB | todo |
+| K3a | spike so 2 matcher VM ↔ backup client (chờ số production) | — | Thấp | review |
+| K2 | archmap CLI + JSON + mcp_arch 3 tool + prompt + eval | K1b | Cao (MCP) | todo |
+| U1 | archmap phần UI (menu, trang, liên kết, cú bấm) + tool `ico_arch_ui` | K2 | TB | todo |
+| U3 | `ux-tasks.json` 3 vai, việc từ lời người dùng, holdout, chế độ người làm, tree test lộ từng tầng + prompt `ico_ux_review` (F13–F15, F19) | U1 | TB | todo |
+| U4 | Ctrl+K không dấu + khớp từng từ (`uiFold` / `uiMatchWords`); `kw` sau khi có dữ liệu | — | Thấp | done |
+| U5 | đề xuất MENU mới: holdout + người thật + ≥ 30 ngày page_flow, ≤ 5 mục / đợt, chủ SP duyệt | U3 | TB | todo |
+| (hoãn) | hợp đồng `Column.info` + test cột (cần spike F7) | K2 | TB | hoãn |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 

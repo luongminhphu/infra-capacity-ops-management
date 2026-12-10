@@ -281,9 +281,22 @@ function applyPageState(item) {
   if (v && v.sub) v.sub.set(item.sub);
 }
 
-function navigateTo(id) {
+/* Usage counter (K1d): one POST per page change — from page, to page, how (rail / subnav / tab / link / search / history / direct /
+   search_none). No user, no typed text; never for the owner portal; hidden pages are not counted. Fire and forget. */
+let lastCountedPage = '';
+let pendingVia = null;                       // set just before a code-driven `location.hash = …` (Ctrl K entity hit)
+const setPendingVia = (via) => { pendingVia = { via, at: Date.now() }; };
+const takePendingVia = () => { const p = pendingVia; pendingVia = null; return p && Date.now() - p.at < 1500 ? p.via : null; };
+function countNav(to, via) {
+  if (!currentUser || currentUser.accessScope === 'owner' || !navItemVisible(to)) return;
+  const from = via === 'direct' ? '' : lastCountedPage;
+  lastCountedPage = to;
+  Promise.resolve(api.usage.nav({ body: { from, to, via } })).catch(() => {});
+}
+function navigateTo(id, via = 'link') {
   routeMissing = null;
-  const item = navItemVisible(id) ? NAV_ITEMS[id] : NAV_ITEMS[DEFAULT_PAGE];
+  const pid = navItemVisible(id) ? id : DEFAULT_PAGE, item = NAV_ITEMS[pid];
+  if (navItemVisible(id) && id !== lastCountedPage) countNav(id, via);   // not for ?query re-renders of the same page
   applyPageState(item);
   syncViewSections();
   renderActiveView();
@@ -296,14 +309,14 @@ function navigateTo(id) {
 
 /* The one door for a page change the user asks for (menu, tab, Ctrl K, code link): asks before dropping unsaved edits, closes
    open dialogs, pushes one history entry (a phone detail's entry is replaced) without the old page's ?query. Resolves false if refused; `onAccept` runs only when it is not. */
-async function goPage(id, onAccept) {
+async function goPage(id, onAccept, via = 'link') {
   if (!await uiMayLeave()) return false;
   const to = PAGE_ROUTE[id] && `#/${PAGE_ROUTE[id].path}`, from = uiHist.url;
   uiClearUnsaved(); uiCloseDialogs();
   if (onAccept) onAccept();                  // e.g. select the record the page opens on
   document.querySelectorAll('.hm-split.hm-open').forEach(el => el.classList.remove('hm-open'));
   if (to && to !== location.hash) uiPush(null, to, !!(history.state && history.state.uiSheet));
-  navigateTo(id);
+  navigateTo(id, via);
   uiHist.url = location.hash;
   uiNavigated(from);
   return true;
@@ -366,7 +379,8 @@ function bindNavigation() {
     if (link && link.tagName === 'A' && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return;   // new tab / window: leave it to the browser
     if (link) {
       e.preventDefault(); if (sheet.open) sheet.close();
-      goPage(/** @type {HTMLElement} */ (link).dataset.navLink);
+      const via = link.classList.contains('sim-tab') ? 'tab' : link.closest('#rail') ? 'rail' : link.closest('#subNav') ? 'subnav' : 'link';
+      goPage(/** @type {HTMLElement} */ (link).dataset.navLink, undefined, via);
     }
     else if (t.closest('#btnMore')) { $('#moreUser').textContent = $('#currentUserLabel').textContent; sheet.showModal(); }
     else if (t === sheet && !sheetBox(e) || t.closest('[data-more-close]')) sheet.close();
@@ -377,8 +391,10 @@ function bindNavigation() {
   });
   // Back / Forward / link / `location.hash =`: popstate (ui.js) has already noted the step; here the page change is decided
   window.addEventListener('hashchange', async () => {
+    const pending = takePendingVia();
     if (location.hash === uiHist.url) return;                       // our own "stay" restore
     const unnumbered = !history.state || history.state.idx == null;
+    const via = pending || (unnumbered ? 'link' : 'history');       // a plain <a href> in a page vs Back / Forward
     if (unnumbered) {                                               // a plain link, `location.hash =` or an old entry without idx
       history.replaceState({ ...history.state, idx: uiHist.idx + 1 }, '');
       uiHist.idx += 1;
@@ -404,7 +420,7 @@ function bindNavigation() {
     const id = navIdFromHash();
     // entity / hardware / any ?query deep link: same page, other object; leaving one (#/demand?id=1 → #/demand) renders the list again
     // (uiSetHashParams uses replaceState, so filter edits never reach this handler)
-    if (id && (routeMissing || id !== activeNavId || id === 'entity' || id === 'hardware' || location.hash.includes('?') || from.includes('?'))) navigateTo(id);
+    if (id && (routeMissing || id !== activeNavId || id === 'entity' || id === 'hardware' || location.hash.includes('?') || from.includes('?'))) navigateTo(id, via);
     else if (!id) { const asked = location.hash; syncNavState(); routeUnknown(asked); }   // unknown / switched-off page: keep the current one, say so
     uiNavigated(from);
   });
@@ -679,6 +695,8 @@ async function persistImportIfReady() {
 /* ---------- Bootstrap ---------- */
 async function initAppData() {
   applyInitialRoute();
+  lastCountedPage = '';                                  // a new session (also after logging in again) counts its first page
+  const first = navIdFromHash(); if (first || !location.hash.replace(/^#\/?/, '')) countNav(first || DEFAULT_PAGE, 'direct');
   await Promise.all([loadFeatures(), applyUserPrefs()]);
   if (typeof ownerScopeLoad === 'function') ownerScopeLoad();     // owner filter remembered per user (before data loads)
   if (typeof initAdminSettings === 'function') initAdminSettings(currentUser);

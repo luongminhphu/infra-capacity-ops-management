@@ -136,4 +136,7 @@ def test_timed_steps_and_round_and_mcp_sync_history(client):  # noqa: F811
     only = _call(client, tok, "sync_history", {"source": "owners"})["runs"]
     assert [r["status"] for r in only] == ["error"] and only[0]["runId"].startswith("job-poll-")
     assert _call(client, tok, "sync_history", {"status": "skipped"})["runs"][0]["job"] in ("retention", "reviews")
+    # families and jobs come from the live lists, not a stale copy (monitoring / std_agents, kpi…)
+    assert _call(client, tok, "sync_history", {"source": "monitoring"})["runs"] == []
+    assert _call(client, tok, "sync_history", {"source": "kpi"})["runs"] == []
     _wipe_runs()

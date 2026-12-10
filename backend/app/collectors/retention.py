@@ -122,6 +122,7 @@ def purge_all(db: Session, now: Optional[dt.datetime] = None, months: Optional[i
     m = v["snapshots"] if months is None else months
     counts = purge_snapshots(db, m, now) if m > 0 else {}
     counts["hw_alert"] = purge_hw_alerts(db, v["hw_alert"], now)
+    counts["page_flow"] = retention_policy.purge_page_flow(db, v["page_flow"], now)
     counts.update(purge_events(db, now))                   # ops_event + change_log (incidents stay)
     counts["ip_binding"] = purge_correlation(db, now)      # IP history, resolved findings, unseen serial rows
     return counts

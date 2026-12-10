@@ -7,6 +7,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 
 from .database import Base
+from .shared.schema import in_check
 
 
 def utcnow():
@@ -590,6 +591,23 @@ class UserPref(Base):
     username = Column(String(255), primary_key=True)
     data = Column(Text, nullable=False, default="{}")
     updated_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+PAGE_VIA = ("rail", "subnav", "tab", "link", "search", "history", "direct", "search_none")
+
+
+class PageFlow(Base):
+    """Page-to-page moves per Vietnam day, with how the user got there (usage measurement; no user, no IP, no typed text)."""
+    __tablename__ = "page_flow"
+    __table_args__ = (UniqueConstraint("day", "from_page", "to_page", "via", name="uq_page_flow"),
+                      CheckConstraint(in_check("via", PAGE_VIA), name="ck_page_flow_via"))
+
+    id = Column(Integer, primary_key=True)
+    day = Column(Date, nullable=False, index=True)
+    from_page = Column(String(40), nullable=False, default="", server_default="")   # '' = no previous page
+    to_page = Column(String(40), nullable=False)
+    via = Column(String(12), nullable=False)
+    views = Column(Integer, nullable=False, default=0)
 
 
 class OpsAlertState(Base):
