@@ -85,7 +85,7 @@ async function apiRequest(path, options = {}) {
    than 15 s, refreshed in the background (`onFresh(data)` only if it differs, ignoring time fields). The key is the path
    after the owner filter. Cleared by every successful write (except prefs / simulate / AI), vCenter or owner change, sync,
    login and logout. A failed background call drops the entry. */
-const API_CACHE_KEEP = /^\/(me\/prefs|dr\/simulate|ai\/.*)$/;
+const API_CACHE_KEEP = /^\/(me\/prefs|dr\/simulate|usage\/nav|ai\/.*)$/;
 const API_CACHE_TIME_KEYS = new Set(['computedAt', 'checkedAt', 'hoursSince', 'startedAt', 'generatedAt', 'generated_at', 'now', 'updatedAt']);
 const apiCache = new Map();
 let apiCacheGen = 0;

@@ -34,7 +34,7 @@ Lần này chỉ làm nền K1 + K2 (không đổi hành vi); K3–K6 là lộ t
 | K0 | FAMILIES / JOBS của MCP lấy từ nguồn thật | — | Thấp | done |
 | K1a | spike: gán 57 tag + 171 bảng vào ~25 module, báo phân bố (.vibe/ref/module-spike.md: 25 module, platform 12,4 % route / 11,7 % bảng) | — | Thấp | done |
 | K1c | bộ đếm lượt mở trang (bảng + route + app.js) | — | Cao (schema) | done (Gate 2 → K1d) |
-| K1d | thay `page_view` bằng `page_flow(day, from, to, via, views)`, via tường minh, Ctrl+K không chọn, sửa Gate 2 K1c | — | Cao (schema) | doing |
+| K1d | thay `page_view` bằng `page_flow(day, from, to, via, views)`, via tường minh, Ctrl+K không chọn, sửa Gate 2 K1c | — | Cao (schema) | done |
 | K1b | modules.py + trường `module` ở registry + test | K1a | TB | todo |
 | K3a | spike so 2 matcher VM ↔ backup client (chờ số production) | — | Thấp | review |
 | K2 | archmap CLI + JSON + mcp_arch 3 tool + prompt + eval | K1b | Cao (MCP) | todo |

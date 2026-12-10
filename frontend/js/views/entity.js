@@ -599,7 +599,7 @@ function entityCiHtml(d) {
 
 
 /* ---------------------------------------------------------------- command palette (Ctrl + K) */
-const palState = { timer: null, seq: 0, items: [], active: 0 };
+const palState = { timer: null, seq: 0, items: [], active: 0, typed: false, picked: false };
 const PAL_TYPE = { ip: 'IP', page: 'Trang', action: 'Thao tác', host: 'Host', vm: 'VM', server: 'Máy chủ', datastore: 'Datastore', client: 'Client backup', opex: 'Opex', capex: 'Capex',
   contract: 'Hợp đồng', incident: 'Sự cố', config: 'Lệch cấu hình', xcheck: 'Đối soát', sdp: 'Phiếu SDP', cluster: 'Cluster',
   storage_array: 'Mảng', storage_volume: 'Volume', system: 'Hệ thống', endpoint: 'Endpoint', quote: 'Báo giá', renovation: 'Cải tạo', proposal: 'Tờ trình', vendor: 'NCC',
@@ -661,11 +661,14 @@ function openPalette() {
     dlg.innerHTML = `<input type="text" id="palInput" placeholder="Tìm host, VM, serial, datastore, mã khoản / hợp đồng, trang…" autocomplete="off" aria-controls="palList">
       <ul class="pal-list" id="palList" role="listbox"></ul><p class="pal-hint">↑ ↓ chọn · Enter mở · Esc đóng</p>`;
     document.body.appendChild(dlg);
-    $('#palInput').addEventListener('input', palQuery);
+    $('#palInput').addEventListener('input', () => { palState.typed = true; palQuery(); });
     $('#palInput').addEventListener('keydown', palKeys);
     $('#palList').addEventListener('click', (e) => { const li = e.target.closest('[data-pal]'); if (li) palGo(Number(li.dataset.pal)); });
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    // closed after typing without picking anything: one "search_none" row on the current page (the typed text is never sent)
+    dlg.addEventListener('close', () => { if (palState.typed && !palState.picked && activeNavId) countNav(activeNavId, 'search_none'); });
   }
+  palState.typed = false; palState.picked = false;
   $('#palInput').value = '';
   palShow(palRecent().concat(palActions('').concat(palPages('')).slice(0, 12)));
   dlg.showModal();
@@ -710,14 +713,15 @@ function palKeys(e) {
 function palGo(i) {
   const it = palState.items[i];
   if (!it) return;
+  palState.picked = true;
   $('#palDialog').close();
-  if (it.entity) { location.hash = uiEntityHref(it.entity.type, it.entity.name, it.entity.vcenterKey, it.entity.id); return; }
+  if (it.entity) { setPendingVia('search'); location.hash = uiEntityHref(it.entity.type, it.entity.name, it.entity.vcenterKey, it.entity.id); return; }
   if (it.action) {
-    Promise.resolve(it.action.page ? goPage(it.action.page) : true).then(ok => { if (ok) setTimeout(() => it.action.run && it.action.run(), 300); });
+    Promise.resolve(it.action.page ? goPage(it.action.page, undefined, 'search') : true).then(ok => { if (ok) setTimeout(() => it.action.run && it.action.run(), 300); });
     return;
   }
-  if (it.page && it.query) location.hash = homeLink(it.page, it.query);
-  else if (it.page) goPage(it.page);
+  if (it.page && it.query) { setPendingVia('search'); location.hash = homeLink(it.page, it.query); }
+  else if (it.page) goPage(it.page, undefined, 'search');
 }
 
 document.addEventListener('keydown', (e) => {

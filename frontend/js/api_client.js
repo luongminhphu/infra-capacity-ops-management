@@ -846,7 +846,7 @@
   };
 
   api.usage = {
-    'pageView': _apiFn('POST', '/usage/page-view', [], 'usage.pageView'),
+    'nav': _apiFn('POST', '/usage/nav', [], 'usage.nav'),
   };
 
   api.vcenters = {
