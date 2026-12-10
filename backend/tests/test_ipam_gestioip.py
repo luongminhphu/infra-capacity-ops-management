@@ -176,3 +176,19 @@ def test_demo_sync_status_and_orphans(db, admin):
     sources.invalidate_cache()
     hit = [o for o in orphans.scan(db) if o["family"] == "ipam" and o["key"] == "gip-demo"]
     assert hit and hit[0]["familyLabel"] == "IPAM (GestióIP)"
+
+
+def test_sources_api_gestioip_http(db, admin):
+    """A GestióIP without TLS: scheme http, default port 80, the client calls http:// (WRONG_VERSION_NUMBER otherwise)."""
+    from app import sources
+    from app.config import get_settings
+    from app.ipam import gestioip
+    base = {"kind": "gestioip", "key": "gip-http", "name": "GestióIP HTTP", "host": "ipam.corp.local", "username": "ico_ro", "password": "x"}
+    assert admin.post("/api/admin/sources", json={**base, "scheme": "ftp"}).status_code == 400
+    r = admin.post("/api/admin/sources", json={**base, "scheme": "http"})
+    assert r.status_code == 200 and (r.json()["scheme"], r.json()["port"]) == ("http", 80)
+    sources.invalidate_cache()
+    cfg = {c.key: c for c in get_settings().ipam()}["gip-http"]
+    assert gestioip.GestioIpClient(cfg).base == "http://ipam.corp.local:80"
+    db.query(DataSource).filter_by(key="gip-http").delete()
+    db.commit()

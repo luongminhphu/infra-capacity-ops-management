@@ -31,6 +31,7 @@ class IpamConfig:
     ca_pem: str = ""
     demo: bool = False
     timeout: int = 60
+    scheme: str = "https"                 # "http" for GestióIP installs without TLS (Basic auth travels in clear)
     client_name: str = "DEFAULT"          # GestióIP "client" (tenant)
     api_path: str = DEFAULT_API_PATH
     serial_column: str = ""               # custom column of hosts holding the serial / service tag (optional)

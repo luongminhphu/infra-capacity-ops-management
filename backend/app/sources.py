@@ -120,7 +120,7 @@ def to_config(row: DataSource):
         o = _opts(row)
         return IpamConfig(key=row.key, name=row.name, host=row.host, port=row.port, username=row.username or "",
                           password=_secret(row, "password_enc"), verify_ssl=bool(row.verify_ssl), ca_pem=row.ca_pem or "",
-                          demo=bool(row.demo), timeout=int(o.get("timeout") or 60), client_name=o.get("clientName") or "DEFAULT",
+                          demo=bool(row.demo), timeout=int(o.get("timeout") or 60), scheme=o.get("scheme") or "https", client_name=o.get("clientName") or "DEFAULT",
                           api_path=o.get("apiPath") or DEFAULT_API_PATH, serial_column=o.get("serialColumn") or "",
                           mac_column=o.get("macColumn") or "", kind=row.kind)
     if row.kind in HARDWARE_KINDS:
@@ -287,7 +287,7 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
     row.host = validate_host(data.get("host") or (f"{row.key}.demo.local" if row.demo else ""))
     try:
         from .hypervisors import DEFAULT_PORTS
-        port = int(data.get("port") or (1556 if kind == "netbackup" else 80 if kind == "zabbix" and str(data.get("scheme") or "").strip().lower() == "http" else 8383 if kind == "pmp" else DEFAULT_PORTS.get(kind, 443)))
+        port = int(data.get("port") or (1556 if kind == "netbackup" else 80 if kind in ("zabbix", "gestioip") and str(data.get("scheme") or "").strip().lower() == "http" else 8383 if kind == "pmp" else DEFAULT_PORTS.get(kind, 443)))
     except (TypeError, ValueError):
         raise SourceError("Cổng không hợp lệ.") from None
     if not 1 <= port <= 65535:
@@ -374,6 +374,9 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
         client = str(data.get("clientName") if "clientName" in data else o.get("clientName") or "DEFAULT").strip() or "DEFAULT"
         api_path = str(data.get("apiPath") if "apiPath" in data else o.get("apiPath") or "").strip() or "/gestioip/api/api.cgi"
         cols = {f: str(data.get(f) if f in data else o.get(f) or "").strip() for f in ("serialColumn", "macColumn")}
+        scheme = str(data.get("scheme") if "scheme" in data else o.get("scheme") or "https").strip().lower()
+        if scheme not in ("http", "https"):
+            raise SourceError("Giao thức phải là http hoặc https.")
         if not _COLUMN_RE.match(client):
             raise SourceError("Tên client GestióIP 1–64 ký tự, không có ký tự đặc biệt.")
         if not _API_PATH_RE.match(api_path):
@@ -385,7 +388,7 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
             timeout = max(10, min(int(data.get("timeout") or o.get("timeout") or 60), 300))
         except (TypeError, ValueError):
             raise SourceError("Timeout không hợp lệ.") from None
-        row.options = json.dumps({"timeout": timeout, "clientName": client, "apiPath": api_path, **cols})
+        row.options = json.dumps({"timeout": timeout, "scheme": scheme, "clientName": client, "apiPath": api_path, **cols})
         if not row.demo and not (row.username and row.password_enc):
             raise SourceError("Cần user + mật khẩu của tài khoản GestióIP (chỉ cần quyền đọc client).")
     elif kind == "sophos":

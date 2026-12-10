@@ -1220,10 +1220,11 @@ OME, storage và backup báo (Hồ sơ thiết bị / Đối soát — `docs/des
 
 - **Khai báo** ở Cài đặt → Nguồn dữ liệu → **+ GestióIP**:
   - địa chỉ, cổng, tài khoản GestióIP (chỉ cần quyền đọc client) và mật khẩu (lưu mã hoá);
+  - giao thức: mặc định HTTPS; máy chủ GestióIP chưa bật TLS thì chọn HTTP (cổng 80) — chọn HTTPS trên cổng 80 báo `WRONG_VERSION_NUMBER`. Qua HTTP, tài khoản và mật khẩu đi dạng rõ trong mạng nội bộ;
   - **Client GestióIP** (mặc định `DEFAULT`);
   - **Đường dẫn API** (mặc định `/gestioip/api/api.cgi`);
   - tuỳ chọn tên **cột tuỳ chỉnh chứa serial** (vd `SN`) và **chứa MAC** — để so với service tag / MAC thực tế.
-- **Kiểm tra kết nối** đọc phiên bản API và một trang host. Báo **404** nghĩa là máy chủ trả lời nhưng không có `api.cgi` ở đường dẫn đã khai: mở `https://<máy>:<cổng><đường dẫn>?request_type=version` trên trình duyệt; GestióIP cài ở gốc web thì đường dẫn thường là `/api/api.cgi`; chưa có thư mục `api` thì cần cài / bật module API (GestióIP 3.5 trở lên).
+- **Kiểm tra kết nối** đọc phiên bản API và một trang host. Báo **404** nghĩa là máy chủ trả lời nhưng không có `api.cgi` ở đường dẫn đã khai: mở `<giao thức>://<máy>:<cổng><đường dẫn>?request_type=version` trên trình duyệt; GestióIP cài ở gốc web thì đường dẫn thường là `/api/api.cgi`; chưa có thư mục `api` thì cần cài / bật module API (GestióIP 3.5 trở lên).
 - **Đọc gì** (mỗi vòng poll):
   - mọi network (CIDR, site, category, VLAN);
   - mọi IP (hostname, mô tả, site, category, trạng thái alive, cột tuỳ chỉnh);

@@ -27,7 +27,7 @@ const SRC_DEFAULTS = {
     passLabel: 'Client Secret', userHint: 'Service Principal Read-Only', hostHint: 'api.central.sophos.com' },
 };
 /* Which credential fields each kind uses: user + password, API key / token, NetBackup-only fields. */
-const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up', 'pve'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam'], sdp: ['key', 'sdp'], sophos: ['up'], zabbix: ['key', 'zbx'], elastic: ['key', 'std', 'fleet'], pmp: ['key', 'std'] };
+const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up', 'pve'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam', 'std'], sdp: ['key', 'sdp'], sophos: ['up'], zabbix: ['key', 'zbx'], elastic: ['key', 'std', 'fleet'], pmp: ['key', 'std'] };
 
 function srcSetStatus(msg, isErr) { uiSetStatus('#srcStatus', msg, isErr ? 'error' : ''); }
 
@@ -169,7 +169,7 @@ function srcFormPayload() {
   if (kind === 'zabbix') Object.assign(p, { apiKey: $('#srcApiKey').value, scheme: $('#srcZbxScheme').value, apiPath: $('#srcZbxPath').value.trim() });
   if (kind === 'elastic' || kind === 'pmp') Object.assign(p, { apiKey: $('#srcApiKey').value, scheme: $('#srcZbxScheme').value, ...(kind === 'elastic' ? { basePath: $('#srcFleetPath').value.trim() } : {}) });
   if (kind === 'gestioip') {
-    Object.assign(p, { clientName: $('#srcIpamClient').value.trim() || 'DEFAULT', apiPath: $('#srcIpamPath').value.trim(),
+    Object.assign(p, { scheme: $('#srcZbxScheme').value, clientName: $('#srcIpamClient').value.trim() || 'DEFAULT', apiPath: $('#srcIpamPath').value.trim(),
       serialColumn: $('#srcIpamSerial').value.trim(), macColumn: $('#srcIpamMac').value.trim() });
   }
   if (kind === 'netbackup') {
@@ -193,12 +193,12 @@ function srcExpiresNote() {
   $('#srcExpiresNote').innerHTML = renewed && stale ? uiNote('Đổi key mới? Nhớ cập nhật ngày hết hạn.', 'warn') : '';
 }
 
-/* Zabbix over http sends the token in clear text: say so, and keep the default port in step with the scheme. */
+/* Zabbix / GestióIP over http send the token / password in clear text: say so, and keep the default port in step with the scheme. */
 function srcZbxWarn(fromUser) {
-  const http = ['zabbix', 'elastic', 'pmp'].includes(srcState.kind) && $('#srcZbxScheme').value === 'http';
-  $('#srcZbxWarn').innerHTML = http ? uiNote('Key / token sẽ gửi dạng rõ trong mạng nội bộ (HTTP). Chỉ dùng khi máy chủ không có TLS; nên tạo token chỉ đọc, có hạn.', 'warn') : '';
+  const http = ['zabbix', 'elastic', 'pmp', 'gestioip'].includes(srcState.kind) && $('#srcZbxScheme').value === 'http';
+  $('#srcZbxWarn').innerHTML = http ? uiNote(srcState.kind === 'gestioip' ? 'Tài khoản và mật khẩu GestióIP sẽ gửi dạng rõ trong mạng nội bộ (HTTP). Chỉ dùng khi máy chủ không có TLS; tài khoản chỉ nên có quyền đọc.' : 'Key / token sẽ gửi dạng rõ trong mạng nội bộ (HTTP). Chỉ dùng khi máy chủ không có TLS; nên tạo token chỉ đọc, có hạn.', 'warn') : '';
   const port = $('#srcPort');
-  if (fromUser && srcState.kind === 'zabbix' && ['80', '443'].includes(port.value)) port.value = http ? '80' : '443';
+  if (fromUser && ['zabbix', 'gestioip'].includes(srcState.kind) && ['80', '443'].includes(port.value)) port.value = http ? '80' : '443';
 }
 
 function openSourceDialog(kind, item) {

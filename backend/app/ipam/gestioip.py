@@ -153,7 +153,8 @@ class GestioIpClient:
         self.cfg = cfg
         path = "/" + (cfg.api_path or "").strip().lstrip("/")
         self.path = path if path != "/" else "/gestioip/api/api.cgi"
-        self.http = JsonClient(cfg, f"https://{cfg.host}:{cfg.port}", product="GestióIP", api_hint="GestióIP (module API)")
+        self.base = f"{'http' if cfg.scheme == 'http' else 'https'}://{cfg.host}:{cfg.port}"
+        self.http = JsonClient(cfg, self.base, product="GestióIP", api_hint="GestióIP (module API)")
         token = base64.b64encode(f"{cfg.username}:{cfg.password}".encode()).decode()
         self.http.headers["Authorization"] = f"Basic {token}"
 
@@ -168,7 +169,7 @@ class GestioIpClient:
         except IpamError as exc:
             if exc.status != 404:
                 raise
-            raise IpamError(f"Không thấy API GestióIP tại {self.path} (404). Mở thử https://{self.cfg.host}:{self.cfg.port}{self.path}"
+            raise IpamError(f"Không thấy API GestióIP tại {self.path} (404). Mở thử {self.base}{self.path}"
                             "?request_type=version: GestióIP cài ở đường dẫn khác thì sửa ô Đường dẫn API (vd /api/api.cgi); "
                             "chưa có thư mục api thì cài / bật module API của GestióIP (3.5 trở lên).", status=404) from exc
         err = api_error(res)
