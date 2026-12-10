@@ -3,13 +3,72 @@
 # LỘ TRÌNH SAU PLAN 2 (chủ SP 10/12: làm tuần tự 1 → 6, mỗi tính năng một PR, xong thì merge)
 | # | Tính năng | Ghi chú | Trạng thái |
 |---|---|---|---|
-| N0 | Chẩn đoán backup Veritas (chủ SP 10/12): vì sao job failed nhiều trong ngày — đầy disk volume / đầy phân vùng log / lỗi phần cứng / nguyên nhân khác; số đo biểu hiện; AI phân tích sâu qua ai_platform + Masker. Quyết định: phần cứng = **Flex Appliance** (đọc Flex Appliance Console, tài khoản chỉ đọc → ngoại lệ chỉ đọc mới vào quy tắc 1); log **chỉ qua API** (NetBackup job try-logs, disk volumes, Flex Console cảnh báo / phần cứng / dung lượng) — không SSH, không syslog, không Elastic; làm **ngay sau PLAN 2**, trước N1. Bước đầu: spike xác minh API Flex Console thật (tài liệu Veritas), không đoán endpoint. **Giao diện (chủ SP 10/12):** mục con riêng trong Backup (vd `#/backup/appliance`, “Flex Appliance”): sơ đồ đồ hoạ phần cứng (mặt trước / sau node + shelf: ổ đĩa, PSU, quạt, NIC / HBA — mỗi bộ phận tô theo 4 mức + glyph, bấm để xem chi tiết), trạng thái health, lỗi đang mở, capacity (disk pool / volume / phân vùng log, xu hướng + dự báo đầy); khối nhận định tổng hợp; deep dive từng lỗi / sự cố (dòng thời gian, số đo biểu hiện, job bị ảnh hưởng, nguyên nhân khả dĩ + bằng chứng, AI phân tích, việc cần làm). Sơ đồ vẽ bằng SVG/HTML từ dữ liệu (không ảnh hãng); báo cáo PDF / Excel vào Trung tâm báo cáo (quy tắc 10) | | todo |
+| N0 | Chẩn đoán backup Veritas (chủ SP 10/12): vì sao job failed nhiều trong ngày — đầy disk volume / đầy phân vùng log / lỗi phần cứng / nguyên nhân khác; số đo biểu hiện; AI phân tích sâu qua ai_platform + Masker. Quyết định: phần cứng = **Flex Appliance** (đọc Flex Appliance Console, tài khoản chỉ đọc → ngoại lệ chỉ đọc mới vào quy tắc 1); log **chỉ qua API** (NetBackup job try-logs, disk volumes, Flex Console cảnh báo / phần cứng / dung lượng) — không SSH, không syslog, không Elastic; làm **ngay sau PLAN 2**, trước N1. Bước đầu: spike xác minh API Flex Console thật (tài liệu Veritas), không đoán endpoint. **Giao diện (chủ SP 10/12):** mục con riêng trong Backup (vd `#/backup/appliance`, “Flex Appliance”): sơ đồ đồ hoạ phần cứng (mặt trước / sau node + shelf: ổ đĩa, PSU, quạt, NIC / HBA — mỗi bộ phận tô theo 4 mức + glyph, bấm để xem chi tiết), trạng thái health, lỗi đang mở, capacity (disk pool / volume / phân vùng log, xu hướng + dự báo đầy); khối nhận định tổng hợp; deep dive từng lỗi / sự cố (dòng thời gian, số đo biểu hiện, job bị ảnh hưởng, nguyên nhân khả dĩ + bằng chứng, AI phân tích, việc cần làm). Sơ đồ vẽ bằng SVG/HTML từ dữ liệu (không ảnh hãng); báo cáo PDF / Excel vào Trung tâm báo cáo (quy tắc 10) | | doing |
 | N1 | Kiểm tra trước thay đổi (host / datastore / cluster → hệ thống & owner bị ảnh hưởng, N+1, VM chưa backup gần đây, sự cố mở / bảo trì trùng, nháp thông báo + mở cửa sổ bảo trì) | ghép cmdb/impact, capacity N+1, dr RPO, owners, events/sla | todo |
 | N2 | Kế hoạch nâng cấp firmware / bản vá theo đợt (OME baseline, VMSA, EoGS → thứ tự host theo cluster giữ N+1, khớp cửa sổ bảo trì, runbook, theo dõi) | | todo |
 | N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | todo |
 | N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
+
+# PLAN N0 — Chẩn đoán backup Veritas + trang Flex Appliance (10/12, đang làm)
+
+Spike: `.vibe/ref/flex-api-spike.md` (OpenAPI chính thức Flex 3.2–7.0, NetBackup 10.4 / 11.1).
+
+## Mục tiêu
+Backup → **Flex Appliance** (`#/backup/appliance`): sơ đồ phần cứng (node + shelf, mỗi bộ phận 4 mức), dịch vụ / instance, capacity
+(disk pool, disk volume, storage appliance) có xu hướng + dự báo đầy; khối **nhận định tổng hợp** “hôm nay vì sao job lỗi”
+(đầy disk / đầy log / phần cứng / dịch vụ dừng / mạng / client / khác) có bằng chứng; **deep dive** từng sự cố (dòng thời gian,
+số đo, job bị ảnh hưởng, try-log, nguyên nhân khả dĩ, việc cần làm, AI phân tích sâu theo yêu cầu). PDF / Excel ở Trung tâm báo cáo.
+
+## Ngoài phạm vi
+- SSH / syslog / SNMP trap / Elastic (chủ SP: chỉ API). Alert đang mở của Flex: không có REST → suy từ `health/hardware` (linh kiện lỗi).
+- Phân vùng `/log` của appliance: chỉ khi metric PromQL có `node_filesystem_*` (chưa xác minh) — mặc định suy gián tiếp từ mã lỗi NBU
+  + try-log có chữ “log”/“catalog” đầy; không đoán số.
+- Flex < 5.0: không có sơ đồ phần cứng, trang ghi rõ “phiên bản không hỗ trợ đọc phần cứng qua API” (vẫn có node / storage / dịch vụ nếu đọc được).
+- Ghi sự kiện vào `ops_event` / Inbox nguồn mới: hoãn (đợt sau), trừ khi rẻ (xem Gate 1).
+
+## Ràng buộc & quyết định
+- N0-D1 (giả định, chủ SP chưa trả lời — không hỏi lại theo uỷ quyền): xác thực Flex = **personal API token dán sẵn** (`X-Auth-Token`),
+  `JsonClient.allow` chỉ GET → **không thêm ngoại lệ POST**; quy tắc 1 ghi danh sách GET Flex được phép (whitelist path như Proxmox).
+  Tuỳ chọn metrics token riêng cho `/api/v1/metric/query`.
+- N0-D2: NetBackup thêm đọc GET (không ngoại lệ mới): `/storage/storage-servers`, `/storage/storage-servers/{id}/disk-volumes`
+  (parser chỉ giữ trường cần, **không bao giờ lưu / log response thô** — có proxy password), `/config/hosts` → `/admin/hosts/{uuid}/services`,
+  `/admin/jobs/{id}/try-logs` (chỉ job lỗi trong 24 giờ, trần N job / lượt, theo yêu cầu khi mở deep dive + lượt nền giới hạn).
+- N0-D3: Chẩn đoán = luật thuần `backup/diagnose.py` (có test số liệu cụ thể), AI chỉ diễn giải thêm qua `ai_platform.run()` + `Masker`
+  (tác vụ mới `backup_diagnose`, mặc định bật theo chính sách AI chung; tắt → trang vẫn đủ nhờ luật).
+- N0-D4: Nguồn Flex = kind `flex` trong `sources.py` (form Cài đặt → Kết nối nguồn), có DEMO (quy tắc 2), đồng bộ ở leader,
+  trạng thái theo nguồn (`source_status` nhóm Backup).
+- N0-D5: Một nguồn số `appliance/service.py::report` cho trang / PDF / Excel (quy tắc 10, 12).
+
+## Thiết kế
+- Gói `backend/app/appliance/`: `flex.py` (client chỉ GET + parser `health/hardware` / nodes / v3 storage / services / instances / metric),
+  `models.py` (`flex_source_state`, `flex_node`, `flex_component` thay theo nguồn, `flex_storage`), `collector.py`, `demo_generator.py`
+  (2 node 5360 + 1 shelf, có ca quạt / ổ lỗi, instance NetBackupMedia), `service.py` (report, deep dive).
+- NetBackup: `backup/client.py` thêm fetch disk volumes / host services / try-logs; bảng `nbu_disk_volume_state` (thay theo lượt,
+  + `metrics.record` kind `nbu_volume` để có xu hướng), `nbu_service_state`, `nbu_try_log` (giữ 14 ngày); demo tương ứng.
+- `backup/diagnose.py` thuần: đầu vào job lỗi trong ngày + mã lỗi (`status_codes`) + pool / volume (đầy ≥ HWM, DOWN) + dịch vụ dừng +
+  linh kiện Flex lỗi → nhóm sự cố (cause, level, jobs, evidence[], timeline[], actions[]); thứ tự ưu tiên bằng chứng mạnh.
+- Router `routers/appliance.py` (`/api/backup/appliance`, `/incidents/{id}`, `/incidents/{id}/ai` POST, `/report.pdf|xlsx`), view
+  `frontend/js/views/appliance.js` (SVG từ dữ liệu, không ảnh hãng; 390 px), `report_appliance.py`, `excel_appliance.py`, `exports.py`,
+  thẻ Trung tâm báo cáo, docs.
+
+## Tiêu chí hoàn thành
+- [ ] Test client Flex: chỉ GET, path ngoài whitelist bị chặn, parser trên fixture theo schema spec (5.0 / 7.0), 4.0 → `hardware=None`.
+- [ ] Test NBU: parser disk volume bỏ `cloudAttributes`; try-log trần số job; demo có đủ trường mới.
+- [ ] Test `diagnose` số liệu cụ thể: ngày 40 job lỗi 129 + pool 97 % > HWM 95 → nguyên nhân “đầy disk pool X”, 12 job lỗi 25 + dịch vụ
+  `nbpem` STOPPED → “dịch vụ dừng”, quạt Failed không gây lỗi job → mục phần cứng riêng mức THEO DÕI…
+- [ ] Trang `#/backup/appliance` chạy demo 1440 / 390 px (ui_audit), PDF / Excel tải được, có ở Trung tâm báo cáo, `test_report_center` pass.
+- [ ] Quy tắc 1 trong CLAUDE.md cập nhật whitelist Flex + NBU mới; `python -m pytest tests -q` pass.
+
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| N0-1 | Flex: client chỉ GET + parser + models + collector + demo + nguồn kind `flex` + scheduler + source_status + CLAUDE.md quy tắc 1 | — | Cao (client nguồn, schema) | todo |
+| N0-2 | NBU: disk volumes / host services / try-logs (client + demo + bảng + metrics) | — | Cao (client nguồn, schema) | todo |
+| N0-3 | `backup/diagnose.py` luật thuần + test số liệu + `appliance/service.py` report / incident + tác vụ AI | N0-1, N0-2 | TB | todo |
+| N0-4 | Router + api_client + trang `appliance.js` (SVG, nhận định, deep dive) + routes.js | N0-3 | TB | todo |
+| N0-5 | PDF / Excel + exports + Trung tâm báo cáo + docs | N0-4 | TB | todo |
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 
