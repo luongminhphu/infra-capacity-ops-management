@@ -1,109 +1,160 @@
 # Spike: API chẩn đoán backup Veritas (Flex Appliance + NetBackup REST)
 
-Ngày: 2026-12-10. Chỉ đọc tài liệu công khai, không gọi hệ thống thật.
+Ngày: 2026-12-10, lần 2. Chỉ đọc tài liệu công khai, không gọi hệ thống thật.
+- Mở được `sort.veritas.com` và `docs.cohesity.com`.
+- `www.veritas.com` chuyển hướng sang `www.cohesity.com`, host này vẫn bị chặn, nên link `www.veritas.com/support/...` của lần 1 vẫn chưa đọc được. Không cần nữa vì cùng nội dung đã có trên SORT / docs.cohesity.
+- **Nguồn chính là file OpenAPI chính thức** trên SORT, đã tải về và đọc bằng script:
+  - Flex: 3.2, 4.0, 5.0, 6.0, 7.0. Không thấy spec cho 2.x; spec 8.0 chưa có trên SORT.
+  - NetBackup: 10.4 và 11.1, gồm `storage.yaml`, `admin.yaml`, `manage.yaml`.
 
-**Giới hạn của spike:** phiên này không mở được `www.veritas.com` và `sort.veritas.com` (DNS bị chặn theo
-network allowlist). Nội dung từ hai host đó chỉ có qua **đoạn trích của công cụ tìm kiếm**, chưa đọc trọn trang.
-Riêng repo mẫu chính thức `github.com/VeritasOS/netbackup-api-code-samples` (commit `29749ab`, 21/03/2024) đã clone
-và đọc code. Muốn xác minh hết các mục "chưa xác minh" thì cần cho phép `www.veritas.com`, `sort.veritas.com` (và có thể
-`docs.cohesity.com`, nơi Veritas/Cohesity chuyển tài liệu NetBackup về) trong network settings, rồi chạy lại spike.
+Ký hiệu nguồn dùng trong file:
 
-## 1. Flex Appliance Console có REST API không?
+| Ký hiệu | URL (thư mục Swagger UI, file spec nằm cùng thư mục) |
+|---|---|
+| `[F32]` | https://sort.veritas.com/public/documents/FAPP/3.2/veritas5360/productguides/html/flex-restapis/flex-restapis.yaml |
+| `[F40]` | https://sort.veritas.com/public/documents/FAPP/4.0/veritas5360/productguides/html/flex-restapis/flex-4.0.0-restapis.json (nội dung là YAML) |
+| `[F50]` | https://sort.veritas.com/public/documents/FAPP/5.0/veritas5360/productguides/html/flex-restapis-5.0/flex-restapis-5.0-20240627014852.yaml |
+| `[F60]` | https://sort.veritas.com/public/documents/FAPP/6.0/veritas5360/productguides/html/flex-restapis-6.0/flex-restapis-6.0-20241122232010.yaml |
+| `[F70]` | https://sort.veritas.com/public/documents/FAPP/7.0/veritas5360/productguides/html/flex-restapis-7.0/flex-restapis-7.0-20260213161318.yaml |
+| `[FWP]` | White paper "Flex Appliance API Guide", 02/2022, dành cho Flex 2.0–2.1: https://sort.veritas.com/DocPortal/pdf/FlexApplianceAPIGuide |
+| `[FCA]` | "API Endpoints … for CyberArk", 2024: https://sort.veritas.com/DocPortal/pdf/FlexCyberArkAPIEndpoints |
+| `[FAG]` | Getting Started and Administration Guide 6.0: https://sort.veritas.com/DocPortal/pdf/130821112-166974842-1 |
+| `[NBS]` / `[NBA]` / `[NBM]` | Lần lượt `storage.yaml` / `admin.yaml` / `manage.yaml` trong https://sort.veritas.com/public/documents/nbu/10.4/windowsandunix/productguides/html/{storage,admin,manage}/ (11.1: thay `10.4` bằng `11.1`) |
 
-- **Có.** Veritas có "NetBackup Flex Appliance API Guide" và white paper "NetBackup Flex Appliance Management with REST API".
-  - https://www.veritas.com/support/en_US/doc/FlexApplianceAPIGuide
-  - https://sort.veritas.com/DocPortal/pdf/FlexApplianceAPIGuide
-  - https://www.veritas.com/content/dam/www/en_us/documents/white-papers/WP_netbackup_flex_appliance_api_guide_V1214.pdf
-- **Xác thực:** có hai đường, hai nguồn nói khác nhau (thế hệ console cũ / mới):
-  - `POST /api/v1/login`, `POST /api/v1/logout`: theo tài liệu tích hợp CyberArk; JWT mặc định sống 15 phút (theo đoạn trích).
-    https://www.veritas.com/support/en_US/doc/FlexCyberArkAPIEndpoints
-  - `POST /authservice/api/v1/auth`: trả token, gửi trong header `x-auth-token` (đoạn trích từ API Guide).
-    https://www.veritas.com/support/en_US/doc/FlexApplianceAPIGuide
-  - **Chưa xác minh** đường nào đúng cho Flex 2.x / 3.x hay 5.x / 6.x, và base URL / port (có phải `https://<flex-console>/` port 443 hay không).
-- **Token định sẵn, không cần POST login:** Flex có 3 loại API token (white paper). Mỗi tài khoản có tối đa một
-  *personal API token*. *Service account* chỉ dùng cho API, không đăng nhập Console được. Token *Metrics* dành cho công cụ
-  giám sát, token *Support* cho API logscollect.
-  - https://www.veritas.com/support/en_US/doc/130821112-166974842-0/v165999428-166974842 (Managing personal API tokens)
-  - https://www.veritas.com/support/en_US/doc/130821112-166974842-0/v151900449-166974842 (Providing access for external monitoring)
-  - → **Hướng chỉ đọc tốt nhất:** dùng token Metrics hoặc personal token của service account chỉ đọc, dán sẵn vào cấu hình.
-    Không cần ngoại lệ POST login (cùng cách làm với Patch Manager Plus / Zabbix trong ICO).
-- **Phiên bản tối thiểu:** **chưa xác minh**. Bài "Flex Appliance 2.1 new features" nhắc tới API, nhưng không thấy được
-  nội dung: https://www.veritas.com/support/en_US/doc/130821112-151833038-0/v136237980-151833038
+Spec cùng nội dung có cho các model 5150, 5250, 5260, 5340, 5350 và 5360. Chỉ khác thư mục `veritas5360`, theo kết quả tìm kiếm SORT
+(https://sort.veritas.com/search/index?q=Flex%20API).
 
-## 2. Endpoint chỉ đọc trên Flex
+## 1. Flex Appliance REST API
 
-| Nhu cầu | Kết quả | Nguồn |
+### Base URL, phiên bản, xác thực
+
+- **Base URL**:
+  - Từ 5.0: `https://<console-hostname>/api`. Spec ghi `host: <console-hostname>`, `basePath: /api`, `schemes: [https]` `[F50][F60][F70]`.
+  - 3.2 / 4.0: spec ghi `basePath: /api/v1/` nhưng ghép path không đồng nhất `[F32][F40]`.
+  - Port không ghi trong spec, mặc định là 443 (suy ra, **chưa xác minh**).
+- **Phiên bản**: title "Flex Appliance administration API", `info.version` = `5.0-…` / `6.0-…` / `7.0-…`.
+- **Đăng nhập**: `POST /api/v1/login`, body `{"username","password","totp"?}` `[F50][F70][FCA]`.
+  - Response `AuthResponse`: `token`, `refreshToken`, `userId`, `username`, `accountStatus`.
+  - Mỗi tài khoản tối đa 10 phiên.
+- **Gửi token**: header `X-Auth-Token`. securityDefinitions `AuthToken` ghi `in: header`, `name: X-Auth-Token`, "Format: JWT" `[F50][F70]`.
+- **Đăng xuất**: `POST /api/v1/logout`, header `refresh-token` (bắt buộc) `[F70]`. Tài liệu CyberArk gửi thêm `x-auth-token` `[FCA]`.
+- **Flex 2.x**: `POST https://<console>/authservice/api/v1/auth` trả `{"username","token"}`, header `x-auth-token` `[FWP]`.
+  Spec 3.2 trở lên không còn path này. Flex 3.0 / 3.1 / 3.3 dùng đường nào thì **chưa xác minh**.
+- **Token dán sẵn, không cần POST login**:
+  - *Personal API token*: tạo trên Console (user icon → Generate personal API token), có quyền như tài khoản, giới hạn được IP nguồn
+    (https://docs.cohesity.com/docs/flexappliances/8.0/130821112-173888505-0/v165999428-173888505).
+    Login có `time-to-live` + `revocable` cũng tạo token loại này `[F70]`.
+  - *Metrics token*: xem mục 2.
+
+### Endpoint GET liên quan
+
+Theo `[F50][F60][F70]`. Endpoint 4.0 ghi rõ ở cột cuối.
+
+| Nhu cầu | Endpoint | Trường chính | Có từ |
+|---|---|---|---|
+| **Phần cứng** | `GET /api/v1/nodes/{node}/health/hardware?include=all`. Bỏ `include` thì chỉ trả linh kiện đang lỗi. | `hostname`, `last-cached`, `last-responded` (UNIX); `appliance[]`, `rbods[]`, `ebods[]`, `jbods[]`. Mỗi phần tử: `id`, `properties.shelfId`, `types[]` (`type` như "Fan", "giống `show hardware-health`"), `components[]` gồm `id` (vd "System Fan 1") và `properties.State` (OK / Failed…), `properties.Status` (Present…). Ghi chú: "attributes vary for different component". | 5.0 (không có trong 3.2 / 4.0) |
+| Dịch vụ / instance | `GET /api/v1/nodes/{node}/health/services`. **Không** dùng `live=`, vì tài liệu ghi gọi realtime tăng tải hệ thống. | `cluster-svc.state` và `instances[].state`: 0 running · 1 not running · 2 không phản hồi · 3 failed · 4 unknown · 5 transition · 6 caution · 7 critical. Có thêm `local-svc[]` (`service-name`, `state` 0–4), `last-checked`. | 5.0 (3.2 / 4.0: `GET /services/health-check?node=`) |
+| Node | `GET /api/v1/nodes`, `/nodes/{node}` | `name`, `serial-number`, `state`, `version`, `firmware-version`, `bios-version`, `ipmi.ip-addresses`, `cpu`, `memory` | 4.0 |
+| Storage | `GET /api/v3/storage?include=enclosures` | `capacity`, `reserved`, `allocated`, `available`; `enclosures[]` gồm `id`, `capacity`, `internal`, `primary`, `luns[]` | 5.0 (4.0: `/v2/storage`, `/v1/storage/shelves`) |
+| Shelf | `GET /api/v1/storage/enclosures` | **chưa đọc schema** | 4.0 |
+| FC / NIC | `GET /api/v1/fcports`, `/fcports/{slot}/{port}`, `/networks` | **chưa đọc schema** | 4.0 |
+| Instance | `GET /api/v3/instances`, `/v3/instances/{id}` | `id`, `name`, `hostname`, `application-name` (vd NetBackupMedia), `display-version`, `state[]` (`node`, `message`…), `networks[]`, `immutable-storage`, `lockdown.mode` | 4.0 |
+| Task | `GET /api/v1/tasks`, `/tasks/{id}` | `id`, `status`, `type`, `details` `[FWP]` | 2.0 |
+| Cấu hình cảnh báo (không phải alert) | `GET /api/v1/notifications/{snmp,smtp,callhome}` | — | 4.0 |
+
+Hai nhu cầu **không có endpoint**:
+- **Alert / sự kiện đang mở**: không có trong spec 3.2–7.0. Chỉ có cấu hình kênh gửi.
+  Cách gần nhất: `health/hardware` không kèm `include` trả về linh kiện đang lỗi.
+- **Phân vùng `/log`, `/inst`, MSDP**: không có trong spec. `/v3/storage` chỉ cho tổng của appliance.
+
+Spec chỉ có schema, **không có ví dụ JSON đầy đủ**. Các giá trị ví dụ ở bảng trên lấy từ trường `example` của schema.
+
+## 2. Metrics (Prometheus)
+
+- **Endpoint**:
+  - Từ 6.0: `GET /api/v1/metric/{querying-apis}`, quyền "all accounts, metrics token" `[F60][F70]`.
+  - 5.0: `/v1/metric/{prometheus-querying-apis}` `[F50]`.
+  - Grafana trong `[FWP]` dùng URL `http://<console>/metric`. URL nào thực sự phục vụ: **chưa xác minh**.
+- **Metric có tên trong spec** `[F60][F70]`:
+  - `flex_storage_total_space`, `flex_storage_used_space`, `flex_storage_up`;
+  - `flex_storage_last_scrape_error`, `flex_storage_scrape_errors_total`, `flex_storage_scrapes_total`;
+  - `appliance_pd_info` (thông tin ổ vật lý; M.2 không có manufacturer / model);
+  - `instance_data_change_rate`.
+- **Truy vấn PromQL tuỳ ý**: dạng `/metric/query?query=…`, ví dụ trong spec là `node_memory_Mem_Total_bytes`.
+  Có metric node_exporter cho filesystem (`/log`, `/inst`) hay không thì **chưa xác minh**.
+- **Tạo token**: Console → Settings → Remote management → Predefined API tokens → Generate → Metrics.
+  - Vai trò Administrator hoặc Security administrator; mỗi loại chỉ một token; giới hạn được ≤ 5 IP / subnet
+    (https://docs.cohesity.com/docs/flexappliances/8.0/130821112-173888505-0/v151900449-173888505).
+  - Qua API: `POST /api/v1/tokens/{type}`, mã quyền `cb02` = metrics `[F70]`.
+  - Có từ Flex 2.1 `[FWP]`.
+- **Header**: `X-Auth-Token: <metrics token>` `[FWP]` (mục Grafana custom header).
+- **Phạm vi quyền**: `health/hardware`, `nodes`, `storage` ghi quyền "all accounts", không có "metrics token".
+  Suy ra metrics token **không** đọc được phần cứng; cần personal API token của một tài khoản. Vai trò tối thiểu: **chưa xác minh**
+  (7.0 có custom role: `POST /v1/access/roles` `[F70]`).
+
+## 3. SNMP
+
+- **Chỉ gửi trap, v2c / v3**. Docs ghi "Flex Appliance supports SNMP v2c and SNMP v3 alerting capabilities"
+  (https://docs.cohesity.com/docs/flexappliances/8.0/167328346-167361632-0/v167328393-167361632).
+  `[FAG]` chỉ hướng dẫn "Configuring SNMP alerts", không có mục poll.
+- **MIB**: `VERITAS-APPLIANCE-MONITORING-MIB`, gốc `enterprises.48328.3.9`, tức `1.3.6.1.4.1.48328.3.9`
+  (https://sort.veritas.com/public/appliance/flex/documents/veritas-snmp-mib.txt).
+  - Đúng **một** OBJECT-TYPE: `vrtssystemName` (read-only, chỉ là varbind của trap).
+  - **40 NOTIFICATION-TYPE**, ví dụ `vrtsfanTrap` (systems.3), `vrtspowerTrap` (.4), `vrtstemperatureTrap`, `vrtsdiskTrap`,
+    `vrtsenclosurediskTrap`, `vrtspartitionTrap`, `vrtsstoragestatusTrap`, `vrtsapplianceClusterServicesTrap`.
+  - Không có bảng health để GET / walk. Vậy là **không poll được bằng MIB này**.
+- Ví dụ trap test có các trường `…__errorstatus`, `…__state`, `…__status`
+  (https://docs.cohesity.com/docs/flexappliances/8.0/167328346-167361632-0/v167328401-167361632).
+- Dùng SNMP thì ICO phải nhận trap trên UDP 162. Đó là thay đổi kiến trúc, không khuyến nghị.
+
+## 4. NetBackup REST 10.x
+
+- **Base**: `https://<primary>:1556/netbackup` (`servers` trong `[NBS]`).
+- **Header**: `Accept: application/vnd.netbackup+json;version=11.0`. 10.4 dùng API version 11.0, 11.1 dùng 14.0.
+- **Xác thực**: `Authorization` (API key hoặc JWT).
+
+| Endpoint | Kết quả | Trường chính |
 |---|---|---|
-| Dung lượng storage | `GET https://<Flex IP>/metric` (định dạng Prometheus, token Metrics). Có metric `flex_storage_total_space`, `flex_storage_total_used_space`. Header: chưa thống nhất, KB không ghi tên header, API Guide ghi `X-Auth-Token`. | https://www.veritas.com/support/en_US/article.100053753 · https://vox.veritas.com/t5/Protection/Flex-Appliance-API-integration-with-Grafana/ba-p/884647 |
-| Danh sách instance | Guide 6.0 ghi "Use `GET /v3/instances` instead" (bản `/api/v1/instances` cũ đã deprecated). Chưa thấy prefix đầy đủ hay ví dụ JSON. | https://www.veritas.com/support/en_US/doc/130821112-166974842-1 |
-| Phần cứng (node, shelf, ổ, PSU, quạt, NIC / HBA, nhiệt độ, slot) | **Không tìm thấy REST công khai.** Tài liệu chỉ có CLI Flex Shell `system hardware-health show …` và trang Console "Viewing the hardware status". White paper nhắc `getHealthHardwareStatus` ("Appliance / Health monitoring") nhưng đó là REST của NetBackup Appliance 5.0, không phải Flex, và path chưa xác minh. | https://www.veritas.com/support/en_US/doc/130821112-136840843-0/v130880456-136840843 · https://www.veritas.com/support/en_US/doc/130821112-151833038-0/v130880456-151833038 |
-| Alert đang mở | **Không tìm thấy REST.** Alert chỉ đẩy ra qua Call Home / email / SNMP. | (như dòng dưới, mục 3) |
-| Phân vùng `/log`, `/inst`, MSDP | **Chưa xác minh.** Ngoài 2 metric storage tổng ở trên, không tìm thấy endpoint hay metric nào khác. | — |
-
-Không có ví dụ JSON response nào đọc được trong phiên này.
-
-## 3. Lựa chọn chỉ đọc thay thế
-
-**Flex SNMP / Call Home**
-- Flex gửi trap SNMP v2c / v3, có file MIB tải về. Cấu hình ở Console → Settings → SNMP (thuộc vai trò security admin).
-  - https://www.veritas.com/support/en_US/doc/109354493-152587296-0/v80731656-152587296
-  - https://www.veritas.com/support/en_US/doc/130821112-166974842-0/v151974234-166974842
-- Flex Scale chỉ gửi trap, **không** cho poll / walk. Flex 5260 / 5360 có cùng giới hạn không thì chưa xác minh.
-  Nhận trap nghĩa là ICO phải mở cổng UDP 162 (đổi kiến trúc), cần quyết định riêng.
-- Call Home / AutoSupport gửi về Veritas, ICO không đọc được:
-  https://www.veritas.com/support/en_US/doc/118608033-130448966-0/v151974234-130448966
-
-**NetBackup REST** (base `https://<primary>:1556/netbackup`; ICO đã dùng ở `backend/app/backup/client.py`)
-
-| Endpoint | Trạng thái | Nguồn / trường chính |
-|---|---|---|
-| `GET /storage/disk-pools`, `GET /storage/disk-pools/{id}` | **Đã xác minh** | Repo mẫu `snippets/python/storage/storage.py`. ICO đã đọc `diskVolumes[]`, `usableSizeBytes` / `availableSpaceBytes` / `usedCapacityBytes` (`client.py` ~L293). |
-| `GET /storage/storage-servers`, `GET /storage/storage-servers/{id}` | **Đã xác minh** (method GET) | Repo mẫu `snippets/python/storage/storage.py` (`get_storage_servers`). Trường response: chưa xác minh. |
-| `GET /storage/storage-units` | **Đã xác minh** | Repo mẫu, và ICO đang dùng. |
-| `…/storage-servers/{storageServerId}/disk-volumes` | Path **tồn tại**: release notes 8.3 ghi `POST` (tạo cloud volume MSDP). RBAC mẫu có `\|STORAGE\|STORAGE-SERVERS\|DISK-VOLUMES\|` với VIEW. **GET chưa xác minh** trực tiếp. | https://www.veritas.com/support/en_US/doc/103228346-138966007-0/v133235069-138966007 · `recipes/perl/access-control/rbac_role_templates.pl` L309 |
-| `/storage/disk-pools/{id}/disk-volumes` | **Không tìm thấy.** Volume nằm dưới storage-servers, hoặc trong `diskVolumes[]` của disk pool. | — |
-| `GET /admin/jobs/{jobId}/try-logs` | **Tồn tại.** API ref 8.1.1 ghi job từ `GET /admin/jobs/{jobId}` có link `try-logs` trỏ tới path này. Cấu trúc response và phiên bản 10.x / 11.x chưa xác minh. | https://www.veritas.com/content/support/en_US/doc/NBU_811_API_REF |
-| `GET /admin/hosts/{hostUuid}/services`, `…/services/{name}`, `…/processes` | **Đã xác minh** (trạng thái dịch vụ / tiến trình NBU trên media server) | Repo mẫu `recipes/python/admin/services_api.py`, `processes_api.py`, `recipes/go/utils/api_helper.go` L688–781 |
-| Appliance health trong NetBackup Web UI API | **Không tìm thấy.** | — |
-
-Header mẫu: `Content-Type: application/vnd.netbackup+json; version=3.0`, `Authorization: <jwt hoặc API key>`
-(repo mẫu). Đăng nhập: `POST /netbackup/login` (ICO đã có ngoại lệ này).
-
-## 4. Mã trạng thái NetBackup
-
-ICO đã có các mã này trong `backend/app/backup/status_codes.py`.
-
-| Mã | Ý nghĩa | Nguồn |
-|---|---|---|
-| 84 | Media write error: driver của hệ điều hành báo lỗi I/O khi ghi media / file trên disk. | https://docs.cohesity.com/docs/netbackup/8.1/44037985-127664609-0/v15098227-127664609 |
-| 129 | Disk storage unit is full: file system hết chỗ. | https://docs.cohesity.com/docs/netbackup/9.0/44037985-143647972-0/v15098829-143647972 |
-| 213 | No storage units available for use: thường do disk pool bị DOWN. | https://docs.cohesity.com/docs/netbackup/9.0/44037985-143647972-0/v15100108-143647972 |
-| 800 | Resource request failed (chỉ có thông điệp; KB nêu chung nguyên nhân với 84 / 213 / 2074 / 2106: Disk Polling Service quá timeout). | https://www.veritas.com/support/en_US/article.100007548 |
-| 2074 | Disk volume is down. | https://www.veritas.com/support/en_US/article.100006330 |
-| 2106 | Disk storage server is down. Có thể do chứng chỉ NBU trên media server. | https://www.veritas.com/support/en_US/article.100031506 |
-| 4207 | Could not fetch snapshot metadata or state files: lỗi snapshot (VMware), hay đi cùng 156. **Không** liên quan đầy disk / phần cứng. | https://www.veritas.com/support/en_US/article.100014376 |
-
-"Đầy log" (`/log` của appliance) **không có mã NBU riêng** trong các nguồn đã thấy: chưa xác minh.
+| `GET /storage/storage-servers/{storageServerId}/disk-volumes` (và `/{diskVolumeId}`) | **Đã xác minh** `[NBS]` 10.4 + 11.1. Namespace `\|STORAGE\|STORAGE-SERVERS\|DISK-VOLUMES\|` VIEW. Có `filter` OData, `page[limit]`, `page[offset]`. | `diskVolumeName`, `state` (UP / DOWN / UNKNOWN), `rawSizeBytes`, `freeSizeBytes`, `availDiskSpace` (MSDP), `currentRead/WriteStreams`, `wormModeType`, `readOnly`. ⚠ Phần `cloudAttributes.proxyServerDetails.proxyCredentials.password` có trong schema: không được lưu hay log. |
+| `GET /storage/disk-pools`, `/{diskPoolId}` | **Đã xác minh** `[NBS]` | `diskPoolState` (UP / DOWN / TRANSIENT), `highWaterMark`, `lowWaterMark` (%), `rawSizeBytes`, `usableSizeBytes`, `availableSpaceBytes`, `usedCapacityBytes`, `diskVolumes[]` (`name`, `state`, `rawSizeBytes`, `freeSizeBytes`), `sType` |
+| `GET /admin/jobs/{jobId}/try-logs` (và `/{attempt}`) | **Đã xác minh** `[NBA]` | `tryNumber`, `tryStartTime`, `tryEndTime`, `tryStatusCode`, `tryStatusMessage`, `tryMediaServer`, `trySourceStorageUnit`, `tryDestinationStorageUnit`, `tryLog[]` (`timestamp`, `severity` INFO…CRITICAL, `message`) |
+| `GET /admin/jobs/{jobId}/progress-logs` | Có `[NBA]`, chưa đọc schema | — |
+| `GET /admin/hosts/{hostId}/services` (và `/{serviceName}`, `/processes`) | **Đã xác minh** `[NBA]`. `hostId` = `uuid` lấy từ `GET /config/hosts`. | `id` (tên daemon), `displayName`, `status` (RUNNING / STOPPED / DISABLED), `serviceExitCode` |
+| `GET /manage/alerts` (và `/{alertId}`) | **Đã xác minh** `[NBM]`. Không lọc thì chỉ trả 10 alert mới nhất. | `title`, `description`, `severity` (INFO / WARNING / ERROR), `category` (chỉ có **JOB**), `subCategory`, `context` (JOB_STATE_FAILED…), `createdDateTime`, `params`. Lọc OData theo `alertId`, `severity`, `category`, `subCategory`. Chỉ là alert **job**, không có alert phần cứng / appliance. |
+| `/admin/alerts` | **Không có** trong `[NBA]` 10.4 / 11.1 | — |
+| Health appliance qua NBU | **Không có** trong storage / admin 10.4 / 11.1 | — |
 
 ## Đề xuất phạm vi đọc
 
-**Làm được ngay** (NetBackup REST, cùng client và ngoại lệ hiện có, không cần ngoại lệ mới):
-- `GET /netbackup/storage/storage-servers`
-- `GET /netbackup/storage/disk-pools/{id}`
-- `GET /netbackup/admin/jobs/{jobId}/try-logs` (đọc theo yêu cầu khi job lỗi; cấu trúc response cần đo trên máy thật / demo)
-- `GET /netbackup/admin/hosts/{hostUuid}/services`
+**NetBackup**: làm được ngay, không cần ngoại lệ mới vì `POST /netbackup/login` đã có trong quy tắc 1.
+- `GET /storage/disk-pools[/{id}]`
+- `GET /storage/storage-servers[/{id}]`
+- `GET /storage/storage-servers/{id}/disk-volumes`: bỏ qua `cloudAttributes`.
+- `GET /admin/jobs/{jobId}/try-logs`: đọc theo yêu cầu, chỉ cho job lỗi.
+- `GET /config/hosts` → `GET /admin/hosts/{uuid}/services`
+- `GET /manage/alerts?filter=…`: chỉ alert job.
 
-**Flex (giai đoạn sau, cần xác minh thêm):**
-- `GET https://<flex>/metric` với token Metrics dán sẵn, **không cần ngoại lệ POST**. Khuyến nghị cách này.
-- Nếu buộc phải dùng login thì ngoại lệ quy tắc 1 sẽ là `POST /api/v1/login` + `POST /api/v1/logout`, **hoặc**
-  `POST /authservice/api/v1/auth` (tuỳ phiên bản). Chưa chọn được: cần đọc API Guide trên máy thật.
-- `GET …/v3/instances`: chưa biết prefix.
+**Flex 5.0 trở lên**:
+- **Sơ đồ phần cứng có nguồn chỉ đọc**: `GET /api/v1/nodes/{node}/health/hardware?include=all`, kèm `nodes`, `v3/storage?include=enclosures`,
+  `storage/enclosures`, `health/services`, `v3/instances`, `metric/query`.
+- **Xác thực khuyến nghị**: personal API token của tài khoản chỉ đọc, dán sẵn, gửi `X-Auth-Token`, giới hạn IP của ICO.
+  Cách này **không cần ngoại lệ POST**. `JsonClient.allow` chỉ cho GET.
+- Nếu buộc dùng mật khẩu thì ngoại lệ thêm vào quy tắc 1 là `POST /api/v1/login` và `POST /api/v1/logout` (header `refresh-token`).
+  Cấm `POST /v1/tokens*`, `/token/renew`, `/smtp/test`, `/snmp/test` và mọi PUT / DELETE.
+- Không dùng `health/services?live=…`.
+
+**Flex 3.x / 4.0**: không có REST phần cứng; chỉ có `nodes`, `storage`, `services/health-check`, `metric`.
+**Flex 2.x**: chỉ có metric và task.
 
 ## Chưa xác minh
 
-- Base URL / port của Flex API; đường login nào ứng với Flex 2.x / 3.x; phiên bản tối thiểu có API / token Metrics.
-- Tên header của token Metrics (`X-Auth-Token` hay header khác); danh sách đủ các metric (có `/log`, `/inst`, MSDP, nhiệt độ hay không).
-- REST đọc phần cứng / alert của Flex (có lẽ không có, mới chỉ có CLI và Console).
-- Flex 5260 / 5360 có cho SNMP poll không, hay chỉ gửi trap.
-- `GET …/storage-servers/{id}/disk-volumes` (GET), các trường response của storage-servers và try-logs trên NBU 10.x / 11.x.
-- Mã trạng thái riêng cho trường hợp đầy `/log` của appliance.
+- Port thực tế (mặc định 443?); full URL của login trên 3.x / 4.0 (spec ghép path lẫn lộn); Flex 3.0 / 3.1 / 3.3 / 8.0 không có spec.
+- Metric nằm ở `/metric` hay `/api/v1/metric` trên từng phiên bản.
+- Vai trò tối thiểu đọc được `health/hardware`. Metrics token có đọc được không (spec ngụ ý **không**).
+- **Slot ổ đĩa**: `components[].id` / `properties` "tuỳ linh kiện". Có số slot hay không phải xem output thật.
+  CLI `show hardware-health node component=Disk|Power|Fan|Network|Temperature…` có các loại linh kiện tương ứng `[FAG]`.
+- Schema của `storage/enclosures`, `fcports`, `networks`, `progress-logs`.
+- Metric node_exporter cho `/log`, `/inst`; dung lượng MSDP chỉ có từ phía NBU (`availDiskSpace`, disk-pool).
+- Alert / sự kiện đang mở của Flex: không có REST (đã rà spec 3.2–7.0); chỉ có trap / email / Call Home.
+- Mã NBU riêng cho đầy `/log` của appliance.
+- Mã trạng thái NBU 84 / 129 / 213 / 800 / 2074 / 2106 / 4207: giữ kết quả lần 1 (đã có trong `backend/app/backup/status_codes.py`).
