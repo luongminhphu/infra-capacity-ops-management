@@ -180,6 +180,8 @@ const PAGES = [
       desc: 'Kỳ rà soát 6 tháng: mỗi owner nhận một email tổng hợp VM của mình kèm tín hiệu dọn dẹp; xem trước khi gửi.', scope: [] },
     { id: 'set-retention', view: 'settings', sub: 'retention', icon: 'database', label: 'Lưu trữ dữ liệu', title: 'Cài đặt — lưu trữ dữ liệu',
       desc: 'Giữ từng loại dữ liệu bao lâu; quá hạn thì ICO tự xoá để cơ sở dữ liệu không phình (admin).', scope: [] },
+    { id: 'set-backup', admin: true, view: 'settings', sub: 'cfgbackup', icon: 'database-backup', label: 'Sao lưu & khôi phục', title: 'Cài đặt — sao lưu & khôi phục cấu hình',
+      desc: 'Xuất cấu hình ra file mã hoá, tải gói file đính kèm và khôi phục sang bản cài mới (admin).', scope: [] },
     { id: 'set-auth', view: 'settings', sub: 'auth', icon: 'shield-check', label: 'Đăng nhập & bảo mật', title: 'Cài đặt — đăng nhập & bảo mật',
       desc: 'SSO Entra ID, passkey cho tài khoản cục bộ, App Proxy (admin).', scope: [] },
     { id: 'sys-api', admin: true, view: 'apilib', icon: 'link', label: 'Thư viện API', title: 'Thư viện API',
@@ -238,7 +240,7 @@ const MENU = [
     { key: 'docs', label: 'Báo cáo', icon: 'file-text', tabs: [['reports', '', 'Trung tâm báo cáo'], ['report-archive', 'archive', 'Kho báo cáo']] },
     { key: 'settings', label: 'Cài đặt', icon: 'settings', tabs: [
       ['settings', '', 'Tiêu chí & ngưỡng'], ['bk-config', 'backup', 'Ngưỡng backup'], ['set-alerts', 'alerts', 'Cảnh báo'], ['set-spend', 'spend', 'Chi phí & nhắc hạn'],
-      ['set-sources', 'sources', 'Nguồn dữ liệu'], ['set-xcheck', 'xcheck', 'Đối soát & mô phỏng'], ['set-features', 'features', 'Tính năng'], ['set-ai', 'ai', 'AI & MCP'], ['set-retention', 'retention', 'Lưu trữ dữ liệu'],
+      ['set-sources', 'sources', 'Nguồn dữ liệu'], ['set-xcheck', 'xcheck', 'Đối soát & mô phỏng'], ['set-features', 'features', 'Tính năng'], ['set-ai', 'ai', 'AI & MCP'], ['set-retention', 'retention', 'Lưu trữ dữ liệu'], ['set-backup', 'cfgbackup', 'Sao lưu & khôi phục'],
       ['set-owners', 'owners', 'Gán owner tự động'], ['set-reviews', 'reviews', 'Rà soát owner'],
       ['set-users', 'users', 'Người dùng & quyền'], ['set-auth', 'auth', 'Đăng nhập & bảo mật'], ['set-brand', 'brand', 'Thương hiệu'], ['sys-api', 'api', 'Thư viện API']] },
   ] },
@@ -266,6 +268,7 @@ const MODULES = {
   dcassets: ['dc_assets'],
   lifecycle: ['lifecycle'],
   retention: ['retention'],
+  cfgbackup: ['config_backup'],
   apilib: ['api_library'],
   cytoscape: ['vendor/cytoscape-3.30.4.min.js'],
   echarts: ['vendor/echarts-5.5.1.min.js'],
@@ -360,6 +363,7 @@ const VIEWS = {
     // Settings tabs whose panel is built by a view module when shown.
     tabRender: { alerts: () => uiRequire('infra').then(() => { callIf('renderAlertSettings'); callIf('renderMonthlySettings'); }, (e) => uiAlert(e.message)),
       xcheck: () => { uiRequire('infra').then(() => callIf('renderXcheckRules'), (e) => uiAlert(e.message)); callIf('renderOutageSettings'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'), retention: () => uiRequire('retention').then(() => callIf('renderRetentionSettings'), (e) => uiAlert(e.message)),
+      cfgbackup: () => uiRequire('cfgbackup').then(() => callIf('renderBackupSettings'), (e) => uiAlert(e.message)),
       spend: () => { if (currentUser && currentUser.spendRole && currentUser.spendRole !== 'none') uiRequire('spend').then(() => callIf('initSpendSettings', currentUser), (e) => uiAlert(e.message)); } } },
 };
 

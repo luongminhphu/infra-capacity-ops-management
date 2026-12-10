@@ -3549,6 +3549,24 @@ biến môi trường này; nhớ thêm `ico-postgres` và dải IP nội bộ v
 - Cài đặt → **Đăng nhập & bảo mật** hiển thị cấu hình app đang thấy (URL ngoài, Redirect URI, tên miền passkey,
   Host / IP của request vừa rồi) và danh sách kiểm tra những gì còn thiếu.
 
+## Cài đặt → Sao lưu & khôi phục cấu hình (admin)
+
+Dùng khi chuyển ICO sang bản cài mới (máy / cụm mới, cơ sở dữ liệu trống). Tab chỉ hiện với quản trị viên.
+
+**Gồm trong file cấu hình:** nguồn dữ liệu khai trên giao diện, người dùng và quyền, hệ thống & owner, quy tắc, cài đặt cảnh báo / kênh thông báo, hợp đồng, chi phí, kế hoạch và các cấu hình khác của ICO.
+**Không gồm:** nguồn khai bằng biến môi trường (khai lại ở `.env` / Secret), passkey và API token (tạo lại), dữ liệu đồng bộ như VM, backup, số đo (tự đọc lại từ nguồn), file đính kèm của Chi phí (có gói riêng), kết quả đánh giá license, kỳ rà soát owner và trạng thái Inbox.
+
+**Bảo mật file:** bí mật (mật khẩu nguồn, webhook, mật khẩu người dùng) được mã hoá bằng mật khẩu file (từ 12 ký tự). Phần còn lại — hợp đồng, số tiền, email… — ở dạng đọc được, nên cất file như tài liệu mật và không gửi qua kênh chung. Mất mật khẩu file là không khôi phục được các bí mật. Mỗi lần xuất, tải gói đính kèm hay khôi phục đều ghi vào nhật ký kiểm toán.
+
+**Chuyển sang bản cài mới, từng bước**
+1. Ở bản cũ: *Xuất cấu hình* (đặt mật khẩu file) → tải file. Bấm *Lấy danh sách gói* rồi tải từng gói file đính kèm.
+2. Dựng bản mới (không cần cùng `SECRETS_KEY`); khai lại các nguồn bằng biến môi trường; đăng nhập bằng tài khoản admin ban đầu.
+3. Vào *Sao lưu & khôi phục* → bước 1: chọn file, nhập mật khẩu, *Xem trước*. Đọc kỹ cảnh báo; nếu nơi đích đã có dữ liệu thì tick “Tôi hiểu sẽ ghi đè dữ liệu hiện có”. Bấm *Khôi phục* và xác nhận. Các pod khác cập nhật trong ≤ 1 phút; đăng nhập lại nếu quyền của bạn thay đổi.
+4. Bước 2: chọn các gói đính kèm, bấm *Nạp gói*; mỗi gói báo đã nạp / đã có / bỏ qua / lỗi. Nạp lại gói bị lỗi được.
+5. Đợi vòng đồng bộ đầu tiên xong (VM đã hiện trong ICO), rồi bước 3: *Gán lại VM* (dùng lại file và mật khẩu ở bước 1). Ghi lại các gán tay VM → hệ thống, miễn trừ agent, cửa sổ bảo trì theo tên / loại VM. Báo số khớp theo bảng, số không khớp kèm vài dòng mẫu. Chạy lại bao nhiêu lần cũng an toàn; VM chưa thấy thì chạy lại sau lần đồng bộ sau.
+
+**Lỗi thường gặp:** “mật khẩu sai” hoặc file hỏng (400) — kiểm tra đúng file và mật khẩu; đích đã có dữ liệu mà chưa tick ghi đè (409); file quá lớn (> 30 MB); số VM không khớp nhiều — chạy lại bước 3 sau khi đồng bộ xong.
+
 ## Cài đặt → Lưu trữ dữ liệu (admin)
 
 Admin đặt thời gian giữ cho từng loại dữ liệu; quá hạn thì ICO tự xoá (mỗi ngày một lần ở pod leader; nhật ký, lịch sử job mỗi 6 giờ)
