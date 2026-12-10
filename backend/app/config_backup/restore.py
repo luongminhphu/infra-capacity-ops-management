@@ -35,6 +35,7 @@ BAD_PASSPHRASE = "Mật khẩu file không đúng hoặc file đã bị sửa."
 # a restored account that already exists keeps its sessions / external id / password; only these are taken from the file
 _USER_UPDATE = ("is_admin", "spend_role", "spend_role_source", "owner_admin", "access_scope", "email", "auth_source")
 _USER_NOT_INSERTED = ("id", "session_version")
+_USER_PERM = ("is_admin", "access_scope", "spend_role", "owner_admin", "auth_source", "email")   # a change here signs the account out
 # upsert tables: the only columns a row that already exists takes from the file
 _SYSTEM_LINKED = ("review_items", "owner_proposals")      # system_id is SET NULL when `systems` is replaced
 _UPDATE_COLS = {"users": _USER_UPDATE, "xcheck_finding": ("state", "ignored_by", "ignored_reason", "ignored_until")}
@@ -244,9 +245,9 @@ def preview(db: Session, data: bytes, passphrase: str, user: User) -> Dict[str, 
     return _preview(db, parse(data, passphrase), user)
 
 
-def _warnings(db: Session, parsed: Parsed) -> List[str]:
+def _warnings(db: Session, parsed: Parsed, operator: str) -> List[str]:
     m = parsed.manifest
-    warnings = _fk_warnings(parsed) + _systems_warning(db, parsed)
+    warnings = _fk_warnings(parsed) + _systems_warning(db, parsed) + _users_warning(db, parsed, operator)
     relink = sum(len(r) for n, r in parsed.rows.items() if R.TABLES[n].mode == "relink" and n != "maint_window")
     ci_windows = sum(1 for r in parsed.rows.get("maint_window", []) if R.ci_window(r))
     if relink or ci_windows:
@@ -271,7 +272,7 @@ def _preview(db: Session, parsed: Parsed, user: User) -> Dict[str, Any]:
             has_data = has_data or (e.mode == "replace" or name == "users") and n > 0
         groups.append({"key": key, "label": label, "rows": rows, "targetRows": target})
     return {"exportedAt": m.get("exportedAt"), "appVersion": m.get("appVersion"), "groups": groups,
-            "targetHasData": has_data, "warnings": _warnings(db, parsed)}
+            "targetHasData": has_data, "warnings": _warnings(db, parsed, user.username)}
 
 
 # ---------------------------------------------------------------- write
@@ -346,6 +347,30 @@ def _insert_rows(db: Session, table, rows: List[Dict[str, Any]]) -> None:
                    [{"b_pk": x["b_pk"], "b_val": x["b_val"]} for x in later if x["b_col"] == col])
 
 
+def _user_perms(db: Session) -> Dict[str, Dict[str, Any]]:
+    t = Base.metadata.tables["users"]
+    return {r["username"]: dict(r) for r in db.execute(select(t.c.username, *[t.c[c] for c in _USER_PERM])).mappings()}
+
+
+def _perm_changes(target: Optional[Dict[str, Any]], vals: Dict[str, Any]) -> List[str]:
+    """Permission / identity columns the file would change on an existing account."""
+    return [c for c in _USER_PERM if target and c in vals and (vals[c] or None) != (target[c] or None)]
+
+
+def _users_warning(db: Session, parsed: Parsed, operator: str) -> List[str]:
+    perms, out = _user_perms(db), []
+    for r in parsed.rows.get("users", []):
+        if r.get("username") == operator:
+            continue
+        ch = _perm_changes(perms.get(r.get("username")), {k: v for k, v in r.items() if k in _USER_PERM})
+        if ch:
+            out.append(f"{r['username']} ({', '.join(ch)})")
+    if not out:
+        return []
+    more = f" và {len(out) - 20} tài khoản khác" if len(out) > 20 else ""
+    return [f"{len(out)} tài khoản đã có sẽ đổi quyền / email và bị đăng xuất: {'; '.join(out[:20])}{more}."]
+
+
 def _upsert(db: Session, name: str, entry: R.Entry, rows: List[Dict[str, Any]], operator: str) -> int:
     table = Base.metadata.tables[name]
     nk = entry.natural_key
@@ -354,6 +379,7 @@ def _upsert(db: Session, name: str, entry: R.Entry, rows: List[Dict[str, Any]], 
     skip = _USER_NOT_INSERTED if name == "users" else pk
     only = _UPDATE_COLS.get(name)
     new, changed = [], 0
+    perms = _user_perms(db) if name == "users" else {}
     for r in rows:
         key = tuple(r.get(c) for c in nk)
         if name == "users" and r.get("username") == operator:
@@ -362,6 +388,8 @@ def _upsert(db: Session, name: str, entry: R.Entry, rows: List[Dict[str, Any]], 
             new.append({k: v for k, v in r.items() if k not in skip})
         else:
             vals = {k: v for k, v in r.items() if (only is None or k in only) and k not in nk and k not in pk}
+            if name == "users" and _perm_changes(perms.get(r.get("username")), vals):
+                vals["session_version"] = table.c.session_version + 1       # old sessions stop working
             if vals:
                 db.execute(update(table).where(*[table.c[c] == v for c, v in zip(nk, key)]).values(vals))
                 changed += 1
@@ -442,7 +470,7 @@ def apply(db: Session, data: bytes, passphrase: str, user: User, overwrite: bool
         parsed = parse(data, passphrase)
         if not overwrite and _has_data(db, parsed, user.username):
             raise RestoreError("Bản cài này đã có dữ liệu cấu hình. Hãy tick xác nhận ghi đè nếu muốn tiếp tục.", 409)
-        warnings = _warnings(db, parsed)
+        warnings = _warnings(db, parsed, user.username)
         order = {t.name: i for i, t in enumerate(Base.metadata.sorted_tables)}
         todo = sorted((n for n in parsed.rows if R.TABLES[n].mode != "relink"), key=order.__getitem__)
         linked = _linked_systems(db) if "systems" in todo else {}

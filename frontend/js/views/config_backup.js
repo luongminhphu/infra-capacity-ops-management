@@ -68,11 +68,30 @@ function cbBind() {
   $('#cbRelink').onclick = cbRelink;
 }
 
+/* Export / restore need a recent sign-in (HTTP 428): Face ID, else the current password, else a fresh Microsoft sign-in. */
+async function cbWithReauth(fn) {
+  try { return await fn(); }
+  catch (err) {
+    if (err.status !== 428) throw err;
+    const me = await api.auth.myPasskeys();
+    if (!me.local) throw new Error('Đăng nhập lại bằng Microsoft rồi thử lại trong 10 phút.');
+    if (me.items.length) await pkReauth(true);
+    else if (me.hasPassword) {
+      const p = uiPrompt('Nhập mật khẩu hiện tại để xác nhận', '', { okLabel: 'Xác nhận' });
+      $('#uiPromptInput').type = 'password';
+      const pw = await p;
+      if (!pw) throw new Error('Cần xác nhận lại danh tính để tiếp tục.');
+      await api.auth.reauthPassword({ body: { password: pw } });
+    } else throw new Error('Tài khoản này chưa có passkey hoặc mật khẩu để xác nhận lại. Đăng nhập lại rồi thử lại.');
+    return fn();
+  }
+}
+
 async function cbExport() {
   const btn = $('#cbExport'), msg = '#cbExportMsg';
   btn.disabled = true; uiSetStatus(msg, 'Đang tạo file…', '');
   try {
-    await api.configBackup.exportConfig.download({ body: { passphrase: $('#cbPass1').value } }, 'ico-config.zip');
+    await cbWithReauth(() => api.configBackup.exportConfig.download({ body: { passphrase: $('#cbPass1').value } }, 'ico-config.zip'));
     uiSetStatus(msg, 'Đã tải file cấu hình. Cất file và mật khẩu ở hai nơi riêng.', 'ok');
     $('#cbPass1').value = ''; $('#cbPass2').value = '';
   } catch (err) { uiSetStatus(msg, err.message, 'error'); }
@@ -132,7 +151,7 @@ async function cbRestore(overwrite) {
   const btn = $('#cbRestore'), msg = '#cbRestoreMsg';
   btn.disabled = true; uiSetStatus(msg, 'Đang khôi phục…', '');
   try {
-    await api.configBackup.restoreApply({ body: cbForm(cbFile, { passphrase: cbPass(), overwrite: overwrite ? 'true' : 'false' }) });
+    await cbWithReauth(() => api.configBackup.restoreApply({ body: cbForm(cbFile, { passphrase: cbPass(), overwrite: overwrite ? 'true' : 'false' }) }));
     uiSetStatus(msg, 'Đã khôi phục. Các pod khác cập nhật trong ≤ 1 phút; đăng nhập lại nếu quyền thay đổi. Làm tiếp bước 2 và 3.', 'ok');
   } catch (err) { uiSetStatus(msg, err.message, 'error'); btn.disabled = false; }
 }

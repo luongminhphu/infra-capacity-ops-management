@@ -12,10 +12,12 @@ from ..database import get_db
 from ..models import AuditLog, User
 from ..security import require_admin
 from ..shared import xlsx_io
+from .auth import require_recent
 
 router = APIRouter(prefix="/api/admin/config-backup", tags=["config_backup"])
 
 
+STEP_UP = "xuất hoặc khôi phục cấu hình"
 MAX_UPLOAD = 30 * 1024 * 1024     # the configuration file holds no blobs; the global body limit is 32 MB
 
 
@@ -31,6 +33,7 @@ def _audit(db: Session, user: User, request: Request, action: str, **detail) -> 
 
 @router.post("/export", summary="Tải file cấu hình (mã hoá bí mật bằng mật khẩu file)")
 def export_config(body: ExportBody, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    require_recent(request, STEP_UP)
     if len(body.passphrase) < crypto.MIN_PASSPHRASE:
         raise HTTPException(400, f"Mật khẩu file cần ít nhất {crypto.MIN_PASSPHRASE} ký tự.")
     data = export.build(db, body.passphrase)
@@ -66,6 +69,7 @@ async def restore_preview(request: Request, file: UploadFile = File(...), passph
 @router.post("/restore", summary="Khôi phục cấu hình từ file (ghi đè các nhóm có trong file)")
 async def restore_apply(request: Request, file: UploadFile = File(...), passphrase: str = Form(...), overwrite: bool = Form(False),
                         user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    require_recent(request, STEP_UP)          # before the upload is read
     out = await run_in_threadpool(restore.apply, db, await _read_upload(request, file), passphrase, user, overwrite)
     _audit(db, user, request, "config_backup.restore", overwrite=overwrite, groups=out["groups"], droppedChannels=out["droppedChannels"])
     return out

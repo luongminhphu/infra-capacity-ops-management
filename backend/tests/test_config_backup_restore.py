@@ -6,6 +6,7 @@ import json
 import zipfile
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import delete, select, text
 
 from app import leader, secrets_box
@@ -256,7 +257,7 @@ def test_users_upsert_keeps_sessions_and_operator(admin, src):  # noqa: F811
     s = SessionLocal()
     u = s.query(User).filter_by(username="b3.user").one()
     assert (u.spend_role, u.owner_admin, u.email) == ("editor", True, "b3@corp.example")       # permissions from the file
-    assert (u.session_version, u.external_id, u.password_hash) == (9, "oid-1", "$keep")        # sessions / identity kept
+    assert (u.session_version, u.external_id, u.password_hash) == (10, "oid-1", "$keep")       # rights changed → signed out; identity kept
     op = s.query(User).filter_by(username="admin").one()
     assert (op.session_version, op.password_hash, op.is_admin) == op_before
     assert s.query(UserPref).filter_by(username="b3.user").one().data == '{"theme":"dark"}'
@@ -421,3 +422,34 @@ def test_apply_service_api_on_plain_session(admin, src):  # noqa: F811
     out = restore.apply(s, src, PASS, op)
     s.close()
     assert out["groups"]["sources"] == 1 and out["groups"]["spend"] >= 6
+
+
+def test_restore_changing_permissions_signs_account_out(admin, src):  # noqa: F811
+    """Existing account whose rights / email change gets session_version + 1; an unchanged one keeps it."""
+    _empty()
+    s = SessionLocal()
+    s.add_all([User(username="b3.user", password_hash="$keep", spend_role="none", session_version=9, email="old@corp.example"),
+               User(username="b3.same", password_hash="$keep", spend_role="none", session_version=4)])
+    s.commit()
+    s.close()
+    rows = json.loads(zipfile.ZipFile(io.BytesIO(src)).read("tables/users.json"))
+    same = next(r for r in rows if r["username"] == "b3.user")
+    rows.append({**same, "username": "b3.same", "spend_role": "none", "email": None, "owner_admin": False, "id": 9999})
+    data = _rebuild(src, tables={"users": rows})
+    pv = _post(admin, "restore/preview", data).json()
+    warn = [w for w in pv["warnings"] if "đăng xuất" in w]
+    assert len(warn) == 1 and "b3.user (" in warn[0] and "b3.same" not in warn[0] and "password" not in warn[0]
+    assert _post(admin, "restore", data, overwrite="true").status_code == 200
+    s = SessionLocal()
+    assert s.query(User).filter_by(username="b3.user").one().session_version == 10
+    assert s.query(User).filter_by(username="b3.same").one().session_version == 4
+    s.close()
+
+
+def test_export_and_restore_need_recent_sign_in(app_, admin, src):  # noqa: F811
+    from test_passkeys import _old_session
+    old = _old_session(TestClient(app_), "admin")
+    assert old.post(f"{URL}/export", json={"passphrase": PASS}).status_code == 428
+    assert _post(old, "restore", src, overwrite="true").status_code == 428
+    assert _post(old, "restore/preview", src).status_code == 200                    # read-only step stays open
+    assert admin.post(f"{URL}/export", json={"passphrase": PASS}).status_code == 200
