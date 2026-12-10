@@ -52,3 +52,29 @@ Gate 1 lớp UX (§2.4, U1–U5), kết luận PASS WITH CONCERNS.
 
 Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên không đếm [Major]; F3 purge 2 lần, F4 whitelist hỏng im lặng, F5 scan/purge lệch 1 ngày PG, F6 trang ẩn đếm thành home [Minor].
 - Quyết định: Accepted tất cả → gộp vào K1d.
+
+---
+# CHALLENGES — Sao lưu & khôi phục cấu hình (PLAN 2), Gate 1: BLOCK (3 Blocker, 7 Major, 2 Minor)
+
+## BF1 [Blocker] xoá users kéo theo passkey / token → tự khoá ngoài
+- Quyết định: Accepted → users upsert theo username, giữ id đích, không xoá dòng không có trong file, không đụng người đang thao tác; password_hash nằm trong secrets.enc; không có mật khẩu file → tài khoản mới tạo ở trạng thái phải đặt lại mật khẩu.
+## BF2 [Blocker] xoá systems cascade sang bảng ngoài registry
+- Quyết định: Accepted (a) → registry đóng theo FK: mọi bảng có FK tới bảng thay nguyên phải ở trong registry (restore_drill, itsm_project_map, review_*) hoặc ghi rõ upsert; test duyệt FK chặn.
+## BF3 [Blocker] bỏ bí mật vi phạm CHECK kênh thông báo
+- Quyết định: Accepted → sai mật khẩu = từ chối ở bước xem trước; "bỏ bí mật" là lựa chọn tường minh, giữ bí mật đích nếu khớp khoá tự nhiên, kênh thiếu webhook bỏ cả dòng + log, báo số dòng; test có ca discord không mật khẩu.
+## BF4 [Major] hai bản cài cùng chạy → poll / gửi trùng
+- Quyết định: Accepted → spend_reminder_log vào registry; id bản cài trong manifest; khôi phục sang bản cài khác thì nguồn + kênh + báo cáo tháng mặc định TẮT, có ô "bật ngay". Chờ chủ SP Q2.
+## BF5 [Major] blob vượt giới hạn upload / RAM
+- Quyết định: Accepted → tách: file cấu hình (nhỏ, qua giao diện) + gói đính kèm (CLI trong pod, stream, theo sha256). Thiếu blob → đánh dấu, không chặn. Chờ Q3 dung lượng.
+## BF6 [Major] blob ngoài transaction, blob_backend
+- Quyết định: Accepted → ghi blob trước vào backend đích, đặt lại blob_backend, kiểm sha256, rồi mới transaction DB; không xoá blob cũ.
+## BF7 [Major] ghi đè đồng thời job leader
+- Quyết định: Accepted → advisory lock "maintenance"; vòng leader / bước ghi bỏ qua khi đang khôi phục; lock_timeout ngắn, khoá bảng theo thứ tự; không TRUNCATE CASCADE.
+## BF8 [Major] gán lại CI = ghi đè lần hai
+- Quyết định: Accepted → thao tác riêng "Gán lại VM" idempotent (system_members manual, std_agent_exemption, maint_window ci) dùng owners service.find_vms; báo dòng không khớp vcenterKey.
+## BF9 [Major] khác phiên bản
+- Quyết định: Accepted → manifest `format` số nguyên; file mới hơn → từ chối; cũ hơn → chạy lại backfill idempotent (tách hàm từ ensure_schema); chèn bằng Core insert; fixture file cũ trong tests.
+## BF10 [Major] app_settings trộn cấu hình / trạng thái
+- Quyết định: Accepted → registry khai tiền tố cả hai phía; test quét hằng khoá trong code; chỉ thay khoá thuộc tiền tố "sao lưu".
+## BF11 [Minor] mật mã: Accepted → PBKDF2 ≥ 600k, salt 16 B, mật khẩu ≥ 12 ký tự, HMAC manifest, ciphertext mã hoá lại bằng khoá đích; audit_log ngoài registry.
+## BF12 [Minor] PostgreSQL / tuần tự hoá: Accepted → xoá theo reversed(sorted_tables), chèn theo sorted_tables, tự tham chiếu NULL rồi UPDATE, setval trong transaction, spend_sequences / owner_sequences vào registry, Decimal → chuỗi.
