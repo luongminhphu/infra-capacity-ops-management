@@ -1,2 +1,1 @@
-# CHALLENGES
-(chưa có tính năng đang làm)
+# CHALLENGES — ICO tự mô tả (10/12)

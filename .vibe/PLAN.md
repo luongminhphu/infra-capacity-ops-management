@@ -1,5 +1,35 @@
-# PLAN
-(chưa có tính năng đang làm)
+# PLAN — ICO tự mô tả: bản kê module, hợp đồng thực thể, MCP kiến trúc (10/12)
+
+Thiết kế: `docs/design/ico-architecture-model.md` (đọc trước).
+
+# Mục tiêu
+AI và người nhìn được toàn bộ ICO (module, dữ liệu, liên thông, mức dùng) qua MCP, đề xuất theo khối; test chặn phân mảnh tái phát.
+Lần này chỉ làm nền K1 + K2 (không đổi hành vi); K3–K6 là lộ trình, mỗi đợt một PR sau.
+
+# Ngoài phạm vi
+- K3–K6 (gộp đường ghép, thực thể dùng chung, gắn tín hiệu mồ côi, dẫn xuất danh sách frontend).
+- Trang giao diện "Kiến trúc" (chỉ MCP + CLI lần này).
+
+# Ràng buộc & quyết định (đề xuất, chờ Gate 1 + chủ SP)
+- D1: `modules.py` là nguồn mô tả duy nhất; danh sách cũ giữ nguyên, test đối chiếu; chỉ dẫn xuất ngay 2 danh sách MCP đang lỗi thời.
+- D2: thực thể khai bằng SQLAlchemy `Column.info` — không đổi schema.
+- D3: liên thông đo ở leader mỗi ngày → `metrics` kind `linkage`; tool MCP đọc từ đó (không quét DB nặng mỗi lần gọi).
+- D4: tool `ico_arch_*` chỉ trả siêu dữ liệu / số, admin, `outputSchema` + annotation + phân trang.
+- D5: import giữa gói đo bằng `ast` trên thư mục app, cache theo tiến trình.
+
+# Tiêu chí hoàn thành
+- [ ] `test_module_manifest.py`: mọi router tag / bảng / page / export / nguồn Inbox / sự kiện / job thuộc đúng 1 module
+- [ ] `test_entity_contract.py`: cột tham chiếu thực thể đều khai `info`
+- [ ] 6 tool + 1 prompt chạy trên demo; bộ đánh giá MCP thêm ≥ 3 câu kiến trúc
+- [ ] `python -m pytest tests -q` pass
+
+# Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| K1 | modules.py + test bản kê + dẫn xuất FAMILIES / JOBS của MCP | — | Thấp | todo |
+| K2a | entities.py + info cột + test hợp đồng | K1 | TB | todo |
+| K2b | linkage.py + job leader + metrics | K2a | TB | todo |
+| K2c | mcp_arch.py (6 tool + prompt) + eval + CLI archmap | K1, K2b | Cao (MCP) | todo |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)
 
