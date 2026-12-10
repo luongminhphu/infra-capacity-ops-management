@@ -40,9 +40,13 @@ def test_pick_one_job_per_cluster_biggest_first():
     jobs += [_j(500, 129, "stu-a", 999), _j(501, 129, "stu-a", 5, parent=500)]      # 500 is a parent: not picked
     jobs += [_j(600, 0, "stu-a", 1), _j(601, 1, "stu-a", 1), _j(602, 129, "stu-a", 1, cat="copy")]
     jobs += [_j(700, 129, "stu-a", 998)]                                              # newest 129, already logged
-    got = collector.pick_try_log_jobs(jobs, {700})
+    got = collector.pick_try_log_jobs(jobs, set())
     assert [(j["status"], j["storageUnit"]) for j in got] == [(129, "stu-a"), (58, "stu-b")]
-    assert got[0]["jobId"] == 40 and got[1]["jobId"] == 102
+    assert got[0]["jobId"] == 700 and got[1]["jobId"] == 102
+    # 700 already has a log: the whole (129, stu-a) cluster is skipped, not just that job
+    got = collector.pick_try_log_jobs(jobs, {700})
+    assert [(j["status"], j["storageUnit"]) for j in got] == [(58, "stu-b")]
+    assert [j["jobId"] for j in collector.pick_try_log_jobs(jobs, set(), since=T0 + dt.timedelta(minutes=3))] == [700]
     assert len(collector.pick_try_log_jobs(jobs, set(), limit=1)) == 1
 
 
@@ -119,5 +123,96 @@ def test_try_log_403_warns_without_failing_sync(monkeypatch):
         assert run.status == "ok" and collector.TRY_LOG_DENIED in (run.error_message or "")
         assert db.query(BackupTryLog).count() == 0
         assert db.query(BackupSyncRun).filter(BackupSyncRun.status == "error").count() == 0
+    finally:
+        db.close()
+
+
+def test_try_log_cut_drops_info_first_then_lowest_severity():
+    log = [{"timestamp": "2026-12-09T01:00:00.000Z", "severity": "ERROR", "message": "root cause " + "e" * 100}]
+    log += [{"timestamp": "2026-12-09T01:01:00.000Z", "severity": "WARNING", "message": "w" * 100} for _ in range(300)]
+    log += [{"timestamp": "2026-12-09T01:02:00.000Z", "severity": "INFO", "message": "i" * 100} for _ in range(20)]
+    t = client.parse_try_log({"tryLog": log})
+    assert t["lines"][0] == "…" and any("root cause" in x for x in t["lines"]) and not any(" INFO " in x for x in t["lines"])
+    assert sum(len(x.encode()) + 1 for x in t["lines"]) <= client.TRY_LOG_MAX_BYTES
+
+
+def test_try_no_falls_back_to_position():
+    tries = [{"attributes": {"tryStatusCode": 1}}, {"attributes": {"tryNumber": 0}}]
+    assert [client.parse_try_log(x, n)["tryNo"] for n, x in enumerate(tries)] == [1, 2]
+
+
+def test_fetch_try_logs_envelope(monkeypatch):
+    c = client.NetBackupClient(_cfg())
+    for res, expect in (({"data": {"attributes": {"tryNumber": 3}}}, [3]), ({"data": []}, [])):
+        monkeypatch.setattr(c, "get", lambda path, res=res: res)
+        assert [t["tryNo"] for t in c.fetch_try_logs(5)] == expect
+    for res in ({}, {"data": "oops"}):
+        monkeypatch.setattr(c, "get", lambda path, res=res: res)
+        try:
+            c.fetch_try_logs(5)
+            raise AssertionError("expected NetBackupError")
+        except client.NetBackupError:
+            pass
+
+
+def test_demo_sync_twice_does_not_add_try_logs():
+    ensure_schema()
+    db = SessionLocal()
+    try:
+        db.query(BackupTryLog).delete()
+        db.commit()
+        now = dt.datetime.utcnow()
+        collector.sync_netbackup(db, _cfg(), now=now)
+        first = db.query(BackupTryLog).count()
+        assert first > 0
+        collector.sync_netbackup(db, _cfg(), now=now)
+        assert db.query(BackupTryLog).count() == first
+    finally:
+        db.close()
+
+
+def test_lone_404_skips_that_job_only(monkeypatch):
+    real, calls = demo_generator.try_logs_payload, []
+
+    def flaky(cfg, job):
+        calls.append(job["jobId"])
+        if len(calls) == 1:
+            raise client.NetBackupError("404", status=404)
+        return real(cfg, job)
+
+    ensure_schema()
+    monkeypatch.setattr(demo_generator, "try_logs_payload", flaky)
+    db = SessionLocal()
+    try:
+        db.query(BackupTryLog).delete()
+        db.commit()
+        run = collector.sync_netbackup(db, _cfg())
+        db.refresh(run)
+        assert collector.TRY_LOG_DENIED not in (run.error_message or "")
+        assert len(calls) > 1 and db.query(BackupTryLog).count() > 0
+        assert calls[0] not in {r.job_id for r in db.query(BackupTryLog).all()}
+    finally:
+        db.close()
+
+
+def test_missing_try_number_stores_both_tries(monkeypatch):
+    real = demo_generator.try_logs_payload
+
+    def two(cfg, job):
+        t = real(cfg, job)[0]
+        t["attributes"].pop("tryNumber")
+        return [t, t]
+
+    ensure_schema()
+    monkeypatch.setattr(demo_generator, "try_logs_payload", two)
+    db = SessionLocal()
+    try:
+        db.query(BackupTryLog).delete()
+        db.commit()
+        collector.sync_netbackup(db, _cfg())
+        by_job = {}
+        for r in db.query(BackupTryLog).all():
+            by_job.setdefault(r.job_id, []).append(r.try_no)
+        assert by_job and all(sorted(v) == [1, 2] for v in by_job.values())
     finally:
         db.close()

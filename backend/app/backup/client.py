@@ -334,29 +334,38 @@ def parse_disk_pool(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 _SEVERITY_RANK = {"INFO": 0, "WARNING": 1, "ERROR": 2, "CRITICAL": 3}
 
 
-def parse_try_log(item: Dict[str, Any]) -> Dict[str, Any]:
+def parse_try_log(item: Dict[str, Any], index: int = 0) -> Dict[str, Any]:
     """One try of a job from /admin/jobs/{id}/try-logs: header + trimmed log lines (every WARNING+ line and the last
-    TRY_LOG_TAIL, in time order, "HH:MM:SS SEVERITY message", ≤ TRY_LOG_MAX_BYTES; cut from the start and marked "…")."""
+    TRY_LOG_TAIL, in time order, "HH:MM:SS SEVERITY message", ≤ TRY_LOG_MAX_BYTES; over the cap the oldest INFO goes first,
+    then the oldest of the lowest severity left, and the start is marked "…"). `index` = position in the response: tryNo
+    falls back to index + 1 when NetBackup sends no valid tryNumber."""
     a = item.get("attributes") or item
     entries = [e for e in (a.get("tryLog") or []) if isinstance(e, dict)]
     keep = {i for i, e in enumerate(entries) if _SEVERITY_RANK.get(str(e.get("severity") or "").upper(), 0) >= 1}
     keep.update(range(max(0, len(entries) - TRY_LOG_TAIL), len(entries)))
-    lines = []
+    lines = []                                    # (severity rank, text)
     for i in sorted(keep):
         e = entries[i]
         t = parse_time(e.get("timestamp"))
-        lines.append(f"{t.strftime('%H:%M:%S') if t else '--:--:--'} {str(e.get('severity') or 'INFO').upper()} "
-                     f"{' '.join(str(e.get('message') or '').split())[:TRY_LOG_MAX_MESSAGE]}")
+        sev = str(e.get("severity") or "INFO").upper()
+        lines.append((_SEVERITY_RANK.get(sev, 0),
+                      f"{t.strftime('%H:%M:%S') if t else '--:--:--'} {sev} "
+                      f"{' '.join(str(e.get('message') or '').split())[:TRY_LOG_MAX_MESSAGE]}"))
     cut = False
-    while lines and sum(len(x.encode()) + 1 for x in lines) > TRY_LOG_MAX_BYTES:
-        lines.pop(0)
+    size = sum(len(x[1].encode()) + 1 for x in lines)
+    while lines and size > TRY_LOG_MAX_BYTES:
+        drop = min(range(len(lines)), key=lambda k: (lines[k][0], k))
+        size -= len(lines.pop(drop)[1].encode()) + 1
         cut = True
+    out = [x[1] for x in lines]
     if cut:
-        lines.insert(0, "…")
-    return {"tryNo": _int(a.get("tryNumber")) or 1, "start": parse_time(a.get("tryStartTime")), "end": parse_time(a.get("tryEndTime")),
+        out.insert(0, "…")
+    no = _int(a.get("tryNumber"))
+    return {"tryNo": no if no is not None and no >= 1 else index + 1, "start": parse_time(a.get("tryStartTime")),
+            "end": parse_time(a.get("tryEndTime")),
             "status": _int(a.get("tryStatusCode")), "message": str(a.get("tryStatusMessage") or "")[:TRY_LOG_MAX_MESSAGE] or None,
             "mediaServer": a.get("tryMediaServer"),
-            "storageUnit": _first(a, "tryDestinationStorageUnit", "trySourceStorageUnit"), "lines": lines}
+            "storageUnit": _first(a, "tryDestinationStorageUnit", "trySourceStorageUnit"), "lines": out}
 
 
 def parse_storage_unit(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -639,8 +648,12 @@ class NetBackupClient:
     def fetch_try_logs(self, job_id: int) -> List[Dict[str, Any]]:
         """Tries of one job (read-only GET); NetBackupError.status 403 / 404 = no permission / release without try-logs."""
         res = self.get(f"/admin/jobs/{int(job_id)}/try-logs")
-        data = (res or {}).get("data") or []
-        return [parse_try_log(it) for it in data if isinstance(it, dict)]
+        data = (res or {}).get("data")
+        if isinstance(data, dict):
+            data = [data]
+        if not isinstance(data, list):
+            raise NetBackupError("Phản hồi try-log không đúng dạng")
+        return [parse_try_log(it, n) for n, it in enumerate(data) if isinstance(it, dict)]
 
 
 def collect_dr(cfg: NetBackupConfig, since: dt.datetime) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
