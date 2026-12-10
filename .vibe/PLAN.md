@@ -33,14 +33,14 @@ Lần này chỉ làm nền K1 + K2 (không đổi hành vi); K3–K6 là lộ t
 | K0 | FAMILIES / JOBS của MCP lấy từ nguồn thật | — | Thấp | done |
 | K1a | spike: gán 57 tag + 171 bảng vào ~25 module, báo phân bố (.vibe/ref/module-spike.md: 25 module, platform 12,4 % route / 11,7 % bảng) | — | Thấp | done |
 | K1c | bộ đếm lượt mở trang (bảng + route + app.js) | — | Cao (schema) | review |
+| K1d | thay `page_view` bằng `page_flow(day, from, to, via, views)`, via tường minh (F16, F17) | K1c Gate 2 | Cao (schema) | todo |
 | K1b | modules.py + trường `module` ở registry + test | K1a | TB | todo |
 | K3a | spike so 2 matcher VM ↔ backup client (chờ số production) | — | Thấp | review |
 | K2 | archmap CLI + JSON + mcp_arch 3 tool + prompt + eval | K1b | Cao (MCP) | todo |
 | U1 | archmap phần UI (menu, trang, liên kết, cú bấm) + tool `ico_arch_ui` | K2 | TB | todo |
-| U2 | `page_flows` + nguồn đến (menu / Ctrl+K / liên kết) | K1c | Cao (schema) | todo |
-| U3 | `ux-tasks.json` 4 vai × ~10 việc + script tree test offline + prompt `ico_ux_review` | U1 | TB | todo |
-| U4 | từ đồng nghĩa `kw` cho Ctrl+K (thắng nhanh) | — | Thấp | todo |
-| U5 | đề xuất MENU mới theo tree test, chủ SP duyệt | U3 | TB | todo |
+| U3 | `ux-tasks.json` 3 vai, việc từ lời người dùng, holdout, chế độ người làm, tree test lộ từng tầng + prompt `ico_ux_review` (F13–F15, F19) | U1 | TB | todo |
+| U4 | Ctrl+K không dấu + khớp từng từ (`uiFold` / `uiMatchWords`); `kw` sau khi có dữ liệu | — | Thấp | done |
+| U5 | đề xuất MENU mới: holdout + người thật + ≥ 30 ngày page_flow, ≤ 5 mục / đợt, chủ SP duyệt | U3 | TB | todo |
 | (hoãn) | hợp đồng `Column.info` + test cột (cần spike F7) | K2 | TB | hoãn |
 
 # Hoãn (rà soát 07/12/2026 — nguồn duy nhất cho việc hoãn; làm xong thì xoá dòng)

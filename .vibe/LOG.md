@@ -3,3 +3,4 @@
 - 10/12: Gate 1 → 6 Major, 6 Minor, tất cả Accepted/Deferred; plan đổi: K0, spike K1a + K3a, bỏ job linkage, MCP còn 3 tool.
 - 10/12: chủ SP chốt D6–D8; K0 xong (Opus); giao K1a, K3a, K1c song song.
 - 10/12: chủ SP thêm yêu cầu UX (AI đóng vai người dùng) → Lớp 4 + U1–U5.
+- 10/12: Gate 1 UX → F13–F21 Accepted; U4 xong (Opus); K1d thay page_view bằng page_flow sau Gate 2 K1c.

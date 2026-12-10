@@ -327,8 +327,8 @@ function rnDocsBlock(d) {
 function rnDocFilter(input) {
   const d = rnState.current, box = $('#rnDocList');
   if (!d || !box) return;
-  const q = input.value.trim(), needle = spFold(q), key = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const hit = (x) => [x.title, x.docNumber, x.vendor, x.fileName].some(t => spFold(t).includes(needle)) || (key && x.serialKeys.some(k => k.includes(key)));
+  const q = input.value.trim(), needle = uiFold(q), key = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const hit = (x) => [x.title, x.docNumber, x.vendor, x.fileName].some(t => uiFold(t).includes(needle)) || (key && x.serialKeys.some(k => k.includes(key)));
   box.innerHTML = rnDocTable(d, q ? d.documents.filter(hit) : d.documents);
 }
 

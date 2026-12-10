@@ -626,14 +626,14 @@ function palPages(q) {
     if (!navItemVisible(id)) return;
     const label = en.tabs.length > 1 ? `${en.label} › ${tab}` : en.label;
     const it = NAV_ITEMS[id];
-    if (!q || `${label} ${it.label} ${it.title} ${it.desc || ''}`.toLowerCase().includes(q)) out.push({ type: 'page', label, sub: g.label || 'ICO', page: id });
+    if (!q || uiMatchWords(`${label} ${it.label} ${it.title} ${it.desc || ''}`, q)) out.push({ type: 'page', label, sub: g.label || 'ICO', page: id });
   })));
   return out;
 }
 
 function palActions(q) {
   return PAL_ACTIONS.filter(a => (!a.feature || featureOn(a.feature)) && (!a.role || spendRoleOk(a.role)) && (!a.admin || uiIsAdmin()) && (!a.page || navItemVisible(a.page))
-    && (!q || a.label.toLowerCase().includes(q))).map(a => ({ type: 'action', label: a.label, action: a }));
+    && (!q || uiMatchWords(a.label, q))).map(a => ({ type: 'action', label: a.label, action: a }));
 }
 
 /* Recently opened spend records (spRecent in spend.js) → palette rows linking to the record; empty box only. */
