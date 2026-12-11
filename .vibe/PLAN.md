@@ -79,6 +79,7 @@ Tiêu chí: test parser với fixture theo schema (3 loại linh kiện, thiếu
 - “Không có job mới từ HH:MM” qua tuân thủ lịch — sau N0a, khi chẩn đoán đã ổn.
 - Phân vùng `/log` Flex — chỉ khi PromQL thật có `node_filesystem_*`.
 - /simplify chưa làm (N0a): cache chung trang / PDF / Excel / AI (TTL theo lần sync), đọc try-log song song, cận trên `_load_jobs`, sinh `OWNER_SCOPED_PATHS` từ api_catalog, bảng khả năng header theo tab Backup.
+- Hạn token Flex trong Lịch việc (`routers/home.py` agenda chỉ đọc `DataSource.credential_expires`) — Inbox đã có; làm khi gom nhắc hạn chứng thực về một helper.
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 
