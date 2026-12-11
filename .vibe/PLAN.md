@@ -6,10 +6,47 @@
 | N0 | Chẩn đoán backup Veritas (chủ SP 10/12): vì sao job failed nhiều trong ngày — đầy disk volume / đầy phân vùng log / lỗi phần cứng / nguyên nhân khác; số đo biểu hiện; AI phân tích sâu qua ai_platform + Masker. Quyết định: phần cứng = **Flex Appliance** (đọc Flex Appliance Console, tài khoản chỉ đọc → ngoại lệ chỉ đọc mới vào quy tắc 1); log **chỉ qua API** (NetBackup job try-logs, disk volumes, Flex Console cảnh báo / phần cứng / dung lượng) — không SSH, không syslog, không Elastic; làm **ngay sau PLAN 2**, trước N1. Bước đầu: spike xác minh API Flex Console thật (tài liệu Veritas), không đoán endpoint. **Giao diện (chủ SP 10/12):** mục con riêng trong Backup (vd `#/backup/appliance`, “Flex Appliance”): sơ đồ đồ hoạ phần cứng (mặt trước / sau node + shelf: ổ đĩa, PSU, quạt, NIC / HBA — mỗi bộ phận tô theo 4 mức + glyph, bấm để xem chi tiết), trạng thái health, lỗi đang mở, capacity (disk pool / volume / phân vùng log, xu hướng + dự báo đầy); khối nhận định tổng hợp; deep dive từng lỗi / sự cố (dòng thời gian, số đo biểu hiện, job bị ảnh hưởng, nguyên nhân khả dĩ + bằng chứng, AI phân tích, việc cần làm). Sơ đồ vẽ bằng SVG/HTML từ dữ liệu (không ảnh hãng); báo cáo PDF / Excel vào Trung tâm báo cáo (quy tắc 10) | | done (PR #318, #319) |
 | N1 | Kiểm tra trước thay đổi (host / datastore / cluster → hệ thống & owner bị ảnh hưởng, N+1, VM chưa backup gần đây, sự cố mở / bảo trì trùng, nháp thông báo + mở cửa sổ bảo trì) | ghép cmdb/impact, capacity N+1, dr RPO, owners, events/sla | done (PR #320) |
 | N2 | Kế hoạch nâng cấp firmware / bản vá theo đợt (OME baseline, VMSA, EoGS → thứ tự host theo cluster giữ N+1, khớp cửa sổ bảo trì, runbook, theo dõi) | | done (PR #323) |
-| N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | todo |
+| N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | doing |
 | N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
+
+# PLAN N3 — Điểm sẵn sàng chống ransomware theo hệ thống (12/12, đang làm)
+
+## Mục tiêu
+Mỗi hệ thống (owners `systems`) có một điểm 0–100 + mức 4 bậc trả lời “nếu bị ransomware, hệ thống này khôi phục được và có bị lây dễ không”: bản backup bất biến (WORM), RPO đạt, diễn tập khôi phục gần đây, Sophos khoẻ trên VM, agent PMP (vá) trên VM, SSH / ESXi Shell tắt trên host chạy VM. Trang Tuân thủ → Sẵn sàng ransomware (`#/conform/ransomware`), chi tiết từng hệ thống (VM / host chưa đạt, kèm IP), PDF / Excel ở Trung tâm báo cáo, một mục trong gói bằng chứng ISO 27001.
+
+## Ngoài phạm vi
+Không thu thập mới (chỉ ghép dữ liệu đã có: `dr`, `endpoint`, `std_agents`, `baseline`). Không Inbox / cảnh báo Discord / lịch sử điểm theo ngày (Hoãn). Không chấm VM không thuộc hệ thống nào.
+
+## Quyết định (trước Gate 1)
+- D1: `ransomware/calc.py` thuần. 6 thành phần, trọng số (tổng 100): `worm` 25, `rpo` 20, `drill` 15, `sophos` 20, `patch` 10, `ssh` 10. Mỗi thành phần cho tỷ lệ đạt `p ∈ [0,1]` trên mẫu số của nó; điểm thành phần = trọng số × p; thành phần không có dữ liệu (nguồn chưa cấu hình / tắt module / mẫu số 0) bị bỏ và chia lại trọng số (cùng cách `healthscore.calc`, trả `dropped`). Mức = `healthscore.calc.level_of` (≥ 85 / 70 / 50). Mỗi thành phần kèm danh sách mục chưa đạt (VM / host / lý do).
+- D2: mẫu số và “đạt”:
+  - `rpo`: VM đang bật của hệ thống; đạt = `dr.service.vm_backups` state `ok`. `late` / `none` = không đạt; `ambiguous` = loại khỏi mẫu số + ghi chú (không đoán).
+  - `worm`: VM có backup (`state ∈ ok / late`); đạt = `immutable`. Không VM nào có backup → bỏ thành phần (RPO đã phạt).
+  - `drill`: theo hệ thống: `dr.rules.drill(criticality, lastDrill)` ok = 1, bad = 0; mức quan trọng 3+ (không bắt buộc diễn tập) → có diễn tập trong `DRILL_DAYS` = 1, không có = bỏ thành phần (không phạt hệ thống không bắt buộc).
+  - `sophos`: VM đang bật trong phạm vi agent (`shared/vm_scope.agent_scope`, trừ miễn trừ); đạt = Sophos `cell_state == ok` và `attrs.sophos.health == "good"` và `tamper` không False. Nguồn Sophos chưa ghép (pending) → bỏ thành phần.
+  - `patch`: như sophos với cột `pmp` (`cell_state == ok`).
+  - `ssh`: host ESXi đang chạy VM của hệ thống; đạt = quy tắc baseline `esxi_ssh` và `esxi_shell` đều không có finding (ngoại lệ đã duyệt = đạt). Host không có facts → loại khỏi mẫu số.
+- D3: `ransomware/service.py` `report(db, osc)` = một nguồn số cho trang / PDF / Excel / evidence: đọc theo lô (không N+1): `dr.service.system_members` + `vm_backups` một lần, `dr` drill mới nhất mỗi hệ thống một truy vấn, ma trận agent qua hàm dùng chung của `std_agents/compliance` (công khai hoá `_matrix` nếu cần), baseline host facts một truy vấn + `evaluate`. Áp bộ lọc owner như `healthscore.report` (`osc.footprint`). `entity(db, system_id)` cho chi tiết.
+- D4: VM luôn kèm IP (quy tắc 9) qua `vm_ip.attach` / IP sẵn có trong dòng VM.
+- D5: quyền: `get_current_user` (owner-scope 403 như mọi endpoint), không ghi. Module: thành phần backup chỉ khi tính năng `backup` bật; trang hiện kể cả khi tắt (thành phần bị bỏ).
+- D6: báo cáo PDF + Excel → `exports.py` (group mới hay `infra`/`backup`… chọn nhóm “Sức khoẻ & cấu hình hạ tầng”), thẻ Trung tâm báo cáo, `RPT_ACTIONS`; evidence: control mới trong `evidence/service.CONTROLS` (A.8.7 + A.8.13: bảng điểm theo hệ thống Excel).
+- D7: thẻ hệ thống (hộp thoại Hồ sơ hệ thống) hiện điểm ransomware một dòng — Hoãn nếu làm phình PR; trang Tuân thủ là chính.
+
+## Tiêu chí hoàn thành
+- [ ] `ransomware/calc.py` có test số cụ thể: 6 thành phần, chia lại trọng số khi bỏ, ambiguous loại khỏi mẫu số, mức quan trọng 3 không diễn tập → drill bỏ.
+- [ ] Test service: hệ thống demo có số đúng; owner-scope 403; bộ lọc owner.
+- [ ] `pytest tests -q` pass; `test_report_center`, `test_api_catalog`, `test_frontend_api_usage`, `test_owner_access` pass.
+- [ ] `ui_audit.js` trang mới 1440 + 390 px sáng / tối: 0 lỗi.
+
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| N3-1 | `ransomware/calc.py` + test | — | TB | todo |
+| N3-2 | `ransomware/service.py` + `routers/ransomware.py` + api client + test | N3-1 | Cao (endpoint, owner scope) | todo |
+| N3-3 | Trang Tuân thủ → Sẵn sàng ransomware + docs | N3-2 | TB | todo |
+| N3-4 | PDF / Excel + Trung tâm báo cáo + evidence ISO | N3-2 | TB | todo |
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 
