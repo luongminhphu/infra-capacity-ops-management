@@ -413,3 +413,21 @@ def test_connection_test_text_and_masking(sent, monkeypatch):
 
 def test_token_expires_at_not_a_jwt():
     assert client.token_expires_at("khong-phai-jwt") is None and client.token_expires_at("") is None
+
+
+def test_auth_error_names_expired_token_and_flex_message():
+    now = dt.datetime(2026, 12, 11, 3)
+    msg = client.auth_error(403, "/v1/nodes", json.dumps({"message": "Access denied"}), dt.datetime(2026, 12, 10, 1), now)
+    assert "/v1/nodes (403)" in msg and "hết hạn lúc 08:00 10/12/2026" in msg and "“Access denied”" in msg
+    msg = client.auth_error(401, "/v1/nodes", "<html>", dt.datetime(2027, 1, 1), now)
+    assert "thu hồi" in msg and "Flex:" not in msg
+    assert client.auth_error(500, "/v1/nodes", None, None, now) is None
+
+
+def test_403_on_nodes_raises_flex_text(sent, monkeypatch):
+    def f(self, method, path, params=None, **kw):
+        raise FlexError("Tài khoản không có quyền đọc /v1/nodes (403)", status=403, detail='{"message":"tok-abc denied"}')
+    monkeypatch.setattr(JsonClient, "request", f)
+    with pytest.raises(FlexError) as e:
+        client.collect(CFG)
+    assert "Flex từ chối token" in str(e.value) and e.value.status == 403 and "tok-abc" not in str(e.value)
