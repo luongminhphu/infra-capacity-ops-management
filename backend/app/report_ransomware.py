@@ -3,10 +3,17 @@
 from typing import Any, Dict, List
 
 from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, level_pill, name_ip_cell, now_str, vn as _vn
+from .ransomware.calc import GROUPS
 
 NO_SCORE = "Chưa đủ dữ liệu"
 STATE = {"late": "Trễ RPO", "failed": "Backup lỗi", "none": "Chưa có backup", "ambiguous": "Trùng tên"}
 KPI = (("systems", "Hệ thống"), ("ready", "Sẵn sàng"), ("attention", "Cần chú ý"), ("noData", NO_SCORE), ("noVms", "Không có VM bật"))
+PASS_WHEN = {"worm": "VM đang bật có backup và có ít nhất một bản WORM còn hạn",
+             "rpo": "VM đang bật có backup mới nhất trong ngưỡng RPO theo mức quan trọng",
+             "drill": "Diễn tập gần nhất trong 12 tháng: đạt 1, một phần 0,5, không đạt 0; mức 3+ chưa diễn tập = không áp dụng",
+             "sophos": "VM có agent Sophos sức khoẻ tốt, không tắt chống can thiệp, liên lạc trong 7 ngày",
+             "patch": "VM có agent Patch Manager Plus còn liên lạc (không phải mức vá)",
+             "ssh": "Host ESXi chạy VM của hệ thống tắt SSH và ESXi Shell (ngoại lệ đã duyệt = đạt)"}
 COMPONENTS = (("worm", "WORM"), ("rpo", "RPO"), ("drill", "Diễn tập"), ("sophos", "Sophos"), ("patch", "PMP"), ("ssh", "SSH / Shell"))
 
 
@@ -58,12 +65,14 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         unm = "".join(f"<li>{esc(u['label'])}: {esc(u.get('reason') or 'chưa đo được')}</li>" for u in s["unmeasured"])
         fl = failing(s)
         comp = _table(["Thành phần", "Đối tượng", "vCenter", "Chi tiết"], [[esc(f["component"]), name_ip_cell(f["object"], f["ip"]), esc(f["vcenter"]), esc(f["detail"])] for f in fl]) if fl else ""
-        notes = "".join(f"<li>{esc(n)}</li>" for n in s["notes"])
+        notes = "".join(f"<li>{esc(n)}</li>" for n in
+                        [f"{c['label']}: {_vn(c['p'] * 100)} % đạt" for c in s["components"] if c["state"] == "measured" and c["p"] < 1 and not c["items"]] + s["notes"])
         detail += (f'<div class="section"><div class="section-title">{esc(s["code"])} · {esc(s["name"])} · {esc(score_text(s["score"]))}</div>'
                    f'<div class="small-note">{esc(coverage_text(s))}</div>'
                    + (f'<div class="small-note">Chưa đo được:</div><ul class="small-note">{unm}</ul>' if unm else "") + comp
                    + (f'<ul class="small-note">{notes}</ul>' if notes else "") + "</div>")
     notes = "".join(f"<li>{esc(n)}</li>" for n in d["notes"])
+    method = _table(["Nhóm", "Thành phần", "Trọng số", "Đạt khi"], [[esc(g), esc(c), _vn(w), esc(PASS_WHEN[k])] for _gk, g, defs in GROUPS for k, c, w in defs], (2,))
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Sẵn sàng chống ransomware', generated)}</style></head>
 <body>
   <div class="cover-header"><div>
@@ -74,6 +83,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">Tổng quan</div>{kpi}</div>
   <div class="section"><div class="section-title">Điểm theo hệ thống</div>{table}</div>
   {detail}
+  <div class="section"><div class="section-title">Cách tính</div>{method}
+    <div class="small-note">Mỗi thành phần đạt / không áp dụng / chưa đo được. Chưa đo được (nguồn chưa khai, lỗi, dữ liệu cũ, đo được dưới 60 % đối tượng) không bao giờ tính là đạt: nhóm có thành phần chưa đo được, hoặc phần áp dụng dưới 60 % trọng số đầy đủ, thì không có điểm. Mức chung = mức xấu hơn của hai nhóm (≥ 85 an toàn, ≥ 70 theo dõi, ≥ 50 cảnh báo).</div></div>
   <div class="section"><div class="section-title">Ghi chú</div><ul class="small-note">{notes}</ul></div>
 </body></html>"""
 
