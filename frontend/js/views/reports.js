@@ -126,7 +126,7 @@ async function rptLoadLicSnapshots() {
 async function rptLoadReviews() {
   const sel = $('#rptReviewCampaign'), card = $('#rptReviewCard');
   if (!sel || sel.dataset.loaded) return;
-  const can = !!(currentUser && (currentUser.isAdmin || currentUser.ownerAdmin));
+  const can = uiCanManageOwners();
   card.classList.toggle('hidden', !can);
   if (!can) return;
   sel.dataset.loaded = '1';
@@ -247,7 +247,7 @@ function rptPrechange(fmt) {
   const t = String(rptOpt('prechange.target', '')).trim();
   if (!t) throw new Error('Nhập mục tiêu (host / cluster / datastore:vCenter:tên) ở tuỳ chọn của thẻ Biên bản kiểm tra trước thay đổi.');
   const q = { t };
-  [['from', 'prechange.from'], ['to', 'prechange.to']].forEach(([k, o]) => { const v = rptOpt(o, ''); if (v) q[k] = new Date(v).toISOString(); });
+  [['from', 'prechange.from'], ['to', 'prechange.to']].forEach(([k, o]) => { const v = rptOpt(o, ''); if (v) q[k] = uiIsoFromLocal(v); });
   return rptFmt(fmt, api.prechange.reportPdf, api.prechange.reportXlsx).download({ query: q }, `ICO_Kiem_tra_truoc_thay_doi.${fmt}`);
 }
 

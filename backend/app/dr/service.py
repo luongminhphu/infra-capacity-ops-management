@@ -251,13 +251,16 @@ def client_rpo(db: Session, rpo_text: str, members: Optional[Dict[int, List[Dict
     return {k: (float(rpo[c]), c) for k, c in best.items()}
 
 
-def latest_images(db: Session) -> Dict[str, BackupImageState]:
-    """client key → its newest restorable image over every primary server (one read)."""
+def latest_images(db: Session, keys: Optional[Iterable[str]] = None) -> Dict[str, BackupImageState]:
+    """client key → its newest restorable image over every primary server (one read; `keys` limits it to those client keys)."""
+    from ..cmdb.registry import chunks
     images: Dict[str, BackupImageState] = {}
-    for im in db.query(BackupImageState):
-        cur = images.get(im.client_key)
-        if cur is None or im.last_backup_at > cur.last_backup_at:
-            images[im.client_key] = im
+    queries = [db.query(BackupImageState)] if keys is None else [db.query(BackupImageState).filter(BackupImageState.client_key.in_(p)) for p in chunks(sorted(set(keys)))]
+    for q in queries:
+        for im in q:
+            cur = images.get(im.client_key)
+            if cur is None or im.last_backup_at > cur.last_backup_at:
+                images[im.client_key] = im
     return images
 
 
@@ -269,9 +272,10 @@ def vm_backups(db: Session, vm_rows: Dict[Any, Dict[str, Any]], now: dt.datetime
     from ..backup import service as backup_service
     th = th or backup_service.thresholds(db)
     rpo = R.parse_rpo(th.rpo_by_criticality)
-    images = latest_images(db)
     keys = {k: vm_client_keys(v) for k, v in vm_rows.items()}
-    users: Dict[str, int] = Counter(c for v in (vm_rows.values() if universe is None else universe) for c in set(vm_client_keys(v)))
+    wanted = {c for ks in keys.values() for c in ks}
+    images = latest_images(db, wanted)
+    users: Dict[str, int] = Counter(c for v in (vm_rows.values() if universe is None else universe) for c in set(vm_client_keys(v)) if c in wanted)
     out: Dict[Any, Dict[str, Any]] = {}
     for k in vm_rows:
         sysd = (systems or {}).get(k)

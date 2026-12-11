@@ -400,6 +400,11 @@ const UI_HOST_STATE = { connected: 'Đã kết nối', disconnected: 'Mất kế
    license rules and entitlements) is admin-only; the API enforces it, the UI only hides the controls. */
 const ADMIN_ONLY_NOTE = 'Chỉ quản trị viên được sửa.';
 function uiIsAdmin() { return !!(typeof currentUser !== 'undefined' && currentUser && currentUser.isAdmin); }
+/* Who may write systems / owners / maintenance windows: admin or the "owner admin" flag. */
+function uiCanManageOwners() { return uiIsAdmin() || !!(typeof currentUser !== 'undefined' && currentUser && currentUser.ownerAdmin); }
+/* <input type="datetime-local"> value (browser time) <-> ISO instant. */
+const uiLocalInput = (iso) => iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16) : '';
+const uiIsoFromLocal = (v) => v ? new Date(v).toISOString() : '';
 
 /* Inline status line under a form / toolbar. kind: '' | 'ok' | 'error'. Empty message hides it. */
 function uiSetStatus(target, msg, kind, opts = {}) {

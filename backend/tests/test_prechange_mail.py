@@ -22,11 +22,12 @@ def VM(name, ip, system, on=True):
     return {"vm": name, "ip": ip, "system": system, "powerOn": on}
 
 
-REPORT = {"target": {"type": "host", "vcenterKey": "vct", "name": "esxA"}, "from": T0, "to": T0 + dt.timedelta(hours=4),
+REPORT = {"target": {"type": "host", "vcenterKey": "vct", "name": "esxA", "id": "host:vct:esxA"}, "from": T0, "to": T0 + dt.timedelta(hours=4),
           "verdict": {"code": "stop", "label": "Không nên làm"},
           "systems": [S(1, "SYS-1", "a@x.vn"), S(2, "SYS-2", "A@x.vn", deputy="d@x.vn"), S(3, "SYS-3", "b@x.vn", "d@x.vn", ("s1@x.vn", "s2@x.vn", "b@x.vn", "S1@x.vn")),
                       S(4, "SYS-4", None)],
           "vms": [VM("vm-a1", "10.0.0.1", 1), VM("vm-a2", "10.0.0.2", 2, on=False), VM("<script>x</script>", "10.0.0.3", 3), VM("vm-none", "10.0.0.9", 4)]}
+REPORT["recipients"] = mail.recipients(REPORT)
 
 
 @pytest.fixture()
@@ -58,7 +59,7 @@ def test_zip_and_errors(app_, admin, canned, monkeypatch):  # noqa: F811
     assert r.status_code == 200 and "bao-tri-esxa.zip" in r.headers["content-disposition"]
     assert sorted(zipfile.ZipFile(io.BytesIO(r.content)).namelist()) == ["bao-tri-esxa-a.eml", "bao-tri-esxa-b.eml"]
     assert admin.get("/api/prechange/mail-drafts?t=host:vct:esxA&owner=zz@x.vn").status_code == 404
-    monkeypatch.setattr(service, "report", lambda *a, **k: {**REPORT, "systems": [S(4, "SYS-4", None)]})
+    monkeypatch.setattr(service, "report", lambda *a, **k: {**REPORT, "recipients": []})
     r = admin.get("/api/prechange/mail-drafts?t=host:vct:esxA")
     assert r.status_code == 422 and r.json()["detail"] == "Không có owner nào để gửi."
 

@@ -8,10 +8,8 @@ from ..shared import mailer
 from ..timeutil import to_vn_str
 
 MAX_CC = 20
-KIND_LABEL = {"host": "host", "cluster": "cluster", "datastore": "datastore"}
-IMPACT = {"host": "VM có thể được chuyển sang host khác (vMotion) hoặc phải tắt trong lúc bảo trì.",
-          "cluster": "VM có thể được chuyển sang host khác (vMotion) hoặc phải tắt trong lúc bảo trì.",
-          "datastore": "VM trên datastore này có thể bị gián đoạn I/O."}
+VM_IMPACT = "VM có thể được chuyển sang host khác (vMotion) hoặc phải tắt trong lúc bảo trì."
+DS_IMPACT = "VM trên datastore này có thể bị gián đoạn I/O."
 
 
 def recipients(report: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -38,7 +36,8 @@ def recipients(report: Dict[str, Any]) -> List[Dict[str, Any]]:
 def render(report: Dict[str, Any], o: Dict[str, Any], sender: str) -> Tuple[str, str, str]:
     """(subject, text, html) of the notice to one owner."""
     t = report["target"]
-    kind, name = KIND_LABEL[t["type"]], t["name"]
+    kind, name = t["type"], t["name"]
+    impact = DS_IMPACT if kind == "datastore" else VM_IMPACT
     lo, hi = (to_vn_str(report[k], "%d/%m/%Y %H:%M") for k in ("from", "to"))
     subject = mailer.header(f"[ICO] Thông báo bảo trì {kind} {name[:120]} — {lo} → {hi}", mail_drafts.MAX_SUBJECT)
     sysname = {s["id"]: f"{s['code']} — {s['name']}" for s in o["systems"]}
@@ -46,7 +45,7 @@ def render(report: Dict[str, Any], o: Dict[str, Any], sender: str) -> Tuple[str,
     head = ("Tên VM", "IP", "Hệ thống", "Trạng thái nguồn")
     lines = [f"Kính gửi {o['name'] or o['email']},", "",
              f"Đội Hạ tầng sẽ bảo trì {kind} {name} từ {lo} đến {hi} (giờ Việt Nam).",
-             f"Tác động: {IMPACT[t['type']]}", "", f"VM của hệ thống anh/chị phụ trách bị ảnh hưởng ({len(rows)}):",
+             f"Tác động: {impact}", "", f"VM của hệ thống anh/chị phụ trách bị ảnh hưởng ({len(rows)}):",
              *(" | ".join(r) for r in [head, *rows]), "",
              "Đề nghị anh/chị lưu ý thời gian trên và báo lại nếu cần dời lịch.", "", "Trân trọng,", sender]
     e = html.escape
@@ -55,7 +54,7 @@ def render(report: Dict[str, Any], o: Dict[str, Any], sender: str) -> Tuple[str,
     body = ("<div style='font-family:Arial,sans-serif;font-size:14px;color:#0B2D5C;line-height:1.5'>"
             f"<p>Kính gửi {e(o['name'] or o['email'])},</p>"
             f"<p>Đội Hạ tầng sẽ bảo trì {e(kind)} <b>{e(name)}</b> từ <b>{e(lo)}</b> đến <b>{e(hi)}</b> (giờ Việt Nam).</p>"
-            f"<p>Tác động: {e(IMPACT[t['type']])}</p><p>VM của hệ thống anh/chị phụ trách bị ảnh hưởng ({len(rows)}):</p>"
+            f"<p>Tác động: {e(impact)}</p><p>VM của hệ thống anh/chị phụ trách bị ảnh hưởng ({len(rows)}):</p>"
             f"<table style='border-collapse:collapse;font-size:13px'><tr>{th}</tr>{tr}</table>"
             f"<p>Đề nghị anh/chị lưu ý thời gian trên và báo lại nếu cần dời lịch.</p><p>Trân trọng,<br>{e(sender)}</p></div>")
     return subject, "\n".join(lines), body
@@ -63,5 +62,5 @@ def render(report: Dict[str, Any], o: Dict[str, Any], sender: str) -> Tuple[str,
 
 def eml(report: Dict[str, Any], o: Dict[str, Any], sender: str, smtp=None) -> Tuple[str, bytes]:
     subject, text, body = render(report, o, sender)
-    name = f"bao-tri-{mail_drafts._slug(report['target']['name'])}-{mail_drafts._slug(o['email'].split('@')[0])}.eml"
+    name = f"bao-tri-{mail_drafts.slug(report['target']['name'])}-{mail_drafts.slug(o['email'].split('@')[0])}.eml"
     return name, mail_drafts.build_eml(o["email"], o["cc"], subject, text, body, smtp)

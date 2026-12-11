@@ -34,7 +34,7 @@ HOST_A = {"type": "host", "vcenterKey": "vct", "name": "esxA"}
 
 
 def cap(target, hosts=HOSTS, vms=VMS, health=None):
-    return calc.capacity(target, hosts, vms, health or {}, POL)
+    return calc.capacity(target, hosts, vms, health or {}, POL, [v for v in calc.affected_vms(target, hosts, vms) if v.get("isPoweredOn")])
 
 
 # ---------------------------------------------------------------- pure rules
@@ -141,7 +141,8 @@ def test_report_shape_and_recipients(db, world):
     assert r["verdict"]["code"] == "ready"
     assert run(db, "datastore:vct:DS1")["muteCount"] == {"hosts": 0, "vms": 4}
     assert r["recipients"] == [{"email": "o@x.vn", "name": None, "cc": [], "systems": [{"id": s.id, "code": "SYS-0001", "name": "Core"}],
-                                "vms": [{"vm": "vm1", "ip": None}]}]
+                                "vms": [r["vms"][0]]}]
+    assert r["recipients"][0]["vms"][0]["vm"] == "vm1" and r["recipients"][0]["vms"][0]["ip"] is None
 
 
 def test_backup_none_and_unreadable_source(db, world, monkeypatch):
@@ -152,11 +153,12 @@ def test_backup_none_and_unreadable_source(db, world, monkeypatch):
     db.commit()
     monkeypatch.setattr(source_status, "configured", lambda: [("backup", "netbackup", NS(key="n1"))])
     ok = [{"family": "backup", "state": "ok", "name": "n1"}]
-    monkeypatch.setattr(source_status, "status_all", lambda d, now=None: ok)
+    monkeypatch.setattr(source_status, "status_all", lambda d, now=None, families=None: ok)
     r = run(db)                                                         # no image for vm1 (level 1) and vm2 (no system)
-    assert r["backup"]["checked"] is True and {b["vm"]: b["state"] for b in r["backup"]["items"]} == {"vm1": "none", "vm2": "none"}
+    assert r["backup"]["checked"] is True and {v["vm"]: v["backup"]["state"] for v in r["vms"]} == {"vm1": "none", "vm2": "none"}
+    assert r["vms"][0]["backup"]["label"] == "Chưa có bản" and r["vms"][0]["backup"]["lastBackupAt"] is None
     assert any(x["level"] == "bad" and x["kind"] == "backup" for x in r["reasons"]) and r["verdict"]["code"] == "review"
-    monkeypatch.setattr(source_status, "status_all", lambda d, now=None: [{"family": "backup", "state": "error", "name": "n1"}])
+    monkeypatch.setattr(source_status, "status_all", lambda d, now=None, families=None: [{"family": "backup", "state": "error", "name": "n1"}])
     r = run(db)
     assert r["backup"]["checked"] is False and [x["level"] for x in r["reasons"] if x["kind"] == "backup"] == ["unknown"]
     assert r["verdict"]["code"] == "review"
@@ -278,7 +280,7 @@ def test_datastore_crit_blocks_only_datastore_target(db, world):
 
 def test_capacity_text_uses_vietnamese_numbers():
     reasons, _ = calc.capacity({"vcenterKey": "vct", "type": "cluster", "name": "C1"}, [H(f"e{i}", ram=640) for i in range(6)],
-                               [V("a", "e0", ram=100)], {}, POL)
+                               [V("a", "e0", ram=100)], {}, POL, [V("a", "e0", ram=100)])
     assert "(3.200 GB RAM)" in reasons[-1]["text"] and "CPU 0,2 %" in reasons[-1]["text"]
 
 
@@ -313,8 +315,8 @@ def test_backup_off_vms_checked_only_for_datastore_target(db, world, monkeypatch
     meta = [{"vcenterKey": "vct", "source": "vcenter", "finishedAt": NOW.isoformat() + "Z"}]
     monkeypatch.setattr(data_access, "get_latest_combined", lambda d, keys=None, include_import=True, runs=None: (HOSTS, vms, meta))
     monkeypatch.setattr(source_status, "configured", lambda: [("backup", "netbackup", NS(key="n1"))])
-    monkeypatch.setattr(source_status, "status_all", lambda d, now=None: [{"family": "backup", "state": "ok", "name": "n1"}])
+    monkeypatch.setattr(source_status, "status_all", lambda d, now=None, families=None: [{"family": "backup", "state": "ok", "name": "n1"}])
     r = run(db)
-    assert [b["vm"] for b in r["backup"]["items"]] == ["vm2"] and "1 VM tắt không kiểm backup." in [x["text"] for x in r["reasons"]]
+    assert [v["vm"] for v in r["vms"] if v["backup"]] == ["vm2"] and "1 VM tắt không kiểm backup." in [x["text"] for x in r["reasons"]]
     r = run(db, "datastore:vct:DS1")
-    assert sorted(b["vm"] for b in r["backup"]["items"]) == ["vm1", "vm2", "vm3", "vm4"] and not [x for x in r["reasons"] if "VM tắt" in x["text"]]
+    assert sorted(v["vm"] for v in r["vms"] if v["backup"]) == ["vm1", "vm2", "vm3", "vm4"] and not [x for x in r["reasons"] if "VM tắt" in x["text"]]

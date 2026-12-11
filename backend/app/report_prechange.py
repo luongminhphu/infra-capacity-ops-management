@@ -8,15 +8,13 @@ from .shared.levels import LEVEL_TEXT
 from .timeutil import parse_iso_to_vn_str
 
 VM_CAP = 300                                       # PDF appendix rows; the Excel file carries every VM
-TYPE_TEXT = {"host": "Host", "cluster": "Cluster", "datastore": "Datastore"}
 VERDICT_LEVEL = {"stop": "crit", "review": "warn", "ready": "ok"}
-BACKUP_TEXT = {"ok": "Trong RPO", "late": "Quá RPO", "none": "Chưa có bản", "ambiguous": "Không xác định"}
 LEVEL_LABEL = {"unknown": "Không kiểm được", "info": "Thông tin"}
 
 
 def target_text(d: Dict[str, Any]) -> str:
     t = d["target"]
-    return f"{TYPE_TEXT[t['type']]} {t['name']} ({t['vcenterKey']})"
+    return f"{t['typeText']} {t['name']} ({t['vcenterKey']})"
 
 
 def window_text(d: Dict[str, Any]) -> str:
@@ -27,20 +25,19 @@ def level_text(level: str) -> str:
     return LEVEL_LABEL.get(level) or LEVEL_TEXT.get(level, level)
 
 
+def _pill(level: str) -> str:
+    return level_pill(level) if level in LEVEL_TEXT else esc(level_text(level))
+
+
 def notes(d: Dict[str, Any]) -> List[str]:
     return [f"Số liệu tính đến {parse_iso_to_vn_str(d['dataAt']) if d.get('dataAt') else 'chưa rõ'}.", d["ownerScopeNote"], d["limitNote"]]
-
-
-def backup_map(d: Dict[str, Any]) -> Dict[tuple, str]:
-    return {(i["vm"], i["vcenterKey"]): BACKUP_TEXT.get(i["state"], "—") for i in d["backup"].get("items") or []}
 
 
 def vm_rows(d: Dict[str, Any]) -> List[List[Any]]:
     """Plain cells (text / None) of the VM table: one list for the PDF appendix and the Excel sheet."""
     sys = {s["id"]: s["name"] for s in d["systems"]}
-    bk = backup_map(d)
     return [[v["vm"], v["ip"], sys.get(v["system"]), v["host"], v["datastore"], "Bật" if v["powerOn"] else "Tắt",
-             bk.get((v["vm"], v["vcenterKey"]), "—") if d["backup"]["checked"] and v["powerOn"] else "—"] for v in d["vms"]]
+             v["backup"]["label"] if v.get("backup") else "—"] for v in d["vms"]]
 
 
 VM_HEAD = ["Tên VM", "IP", "Hệ thống", "Host", "Datastore", "Nguồn", "Backup"]
@@ -60,12 +57,12 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
     lv = VERDICT_LEVEL[d["verdict"]["code"]]
     empty = '<div class="small-note">Không có.</div>'
-    reasons = "".join(f'<li style="margin-bottom:3px;">{level_pill(r["level"]) if r["level"] in LEVEL_TEXT else esc(level_text(r["level"]))} {esc(r["text"])}</li>'
+    reasons = "".join(f'<li style="margin-bottom:3px;">{_pill(r["level"])} {esc(r["text"])}</li>'
                       for r in d["reasons"]) or "<li>Không có lưu ý nào.</li>"
     vms = vm_rows(d)[:VM_CAP]
     vmrows = _table(VM_HEAD, [[esc(c) if c not in (None, "") else "—" for c in r] for r in vms])
     more = f'<div class="small-note">Hiển thị {_vn(len(vms))} / {_vn(len(d["vms"]))} VM đầu; đủ danh sách trong file Excel.</div>' if len(d["vms"]) > VM_CAP else ""
-    events = _table(["Mức", "Nguồn", "Sự cố / sự kiện"], [[level_pill(e["level"]) if e["level"] in LEVEL_TEXT else esc(e["level"]), esc(e.get("source") or "—"),
+    events = _table(["Mức", "Nguồn", "Sự cố / sự kiện"], [[_pill(e["level"]), esc(e.get("source") or "—"),
                                                           esc(e.get("title") or "—")] for e in d["events"]]) if d["events"] else empty
     wins = _table(["Cửa sổ", "Bắt đầu", "Kết thúc"], [[esc(w["title"]), esc(parse_iso_to_vn_str(w["startsAt"])), esc(parse_iso_to_vn_str(w["endsAt"]))]
                                                       for w in d["windows"]]) if d["windows"] else empty

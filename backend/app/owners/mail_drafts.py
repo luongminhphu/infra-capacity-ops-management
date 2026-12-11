@@ -272,7 +272,7 @@ def render(tpl: Dict[str, Any], o: Dict[str, Any], period: str, due: dt.date, se
 
 
 # ---------------------------------------------------------------- .eml
-def _slug(s: str) -> str:
+def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "owner"
 
 
@@ -310,12 +310,12 @@ def eml(o: Dict[str, Any], mail: Tuple[str, str, str], period: str, smtp=None, p
     d = {"systems": o["systems"], "unowned": None, "baseline": o.get("baseline"), "scope": f"Owner: {o['email']}",
          "totals": {**o["totals"], "systems": len(o["systems"])}}
     xlsx = (build_xlsx(d, f"VM cần rà soát — kỳ {period}"), "application", "vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            f"ra-soat-{_slug(period)}-{_slug(o['email'].split('@')[0])}.xlsx")
+            f"ra-soat-{slug(period)}-{slug(o['email'].split('@')[0])}.xlsx")
     extra = ""
     if partial and o["systems"]:
-        extra = "-" + _slug(o["systems"][0]["code"]) + (f"_va_{len(o['systems']) - 1}" if len(o["systems"]) > 1 else "")
+        extra = "-" + slug(o["systems"][0]["code"]) + (f"_va_{len(o['systems']) - 1}" if len(o["systems"]) > 1 else "")
     data = build_eml(o["email"], o["cc"], subject, text, body, smtp, [xlsx])
-    return f"ra-soat-{_slug(period)}-{_slug(o['email'].split('@')[0])}{extra}.eml", data
+    return f"ra-soat-{slug(period)}-{slug(o['email'].split('@')[0])}{extra}.eml", data
 
 
 def zip_all(items: List[Tuple[str, bytes]]) -> bytes:

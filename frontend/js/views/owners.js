@@ -8,7 +8,7 @@ const osState = { sub: 'systems', list: null, at: 0, total: 0, facets: null, cov
   cf: { vcenter: [], cluster: [], power: '', folder: '' }, msOpen: '' };
 const OS_CRIT = { 1: 'crit', 2: 'bad', 3: 'warn', 4: 'ok' };
 
-const osCan = () => !!((osState.facets && osState.facets.canManage) || uiIsAdmin() || (currentUser && currentUser.ownerAdmin));
+const osCan = () => !!((osState.facets && osState.facets.canManage) || uiCanManageOwners());
 
 /* Only the latest call may write the state: a slow answer to an older filter / pre-assign load must not land last. */
 let osSeq = 0;

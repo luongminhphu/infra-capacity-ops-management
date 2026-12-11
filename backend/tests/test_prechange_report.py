@@ -20,13 +20,14 @@ def _text(body: bytes) -> str:
 
 
 def _report(**over):
-    d = {"target": {"type": "host", "name": "esxA", "vcenterKey": "vct", "id": "host:vct:esxA", "ciId": None},
+    d = {"target": {"type": "host", "name": "esxA", "vcenterKey": "vct", "id": "host:vct:esxA", "ciId": None, "typeText": "Host"},
          "from": "2026-12-12T15:00:00+00:00", "to": "2026-12-12T19:00:00+00:00", "dataAt": "2026-12-11T01:00:00+00:00",
          "ownerScopeNote": "Trang này không áp bộ lọc owner.", "limitNote": "Chỉ datastore chính.",
-         "vms": [{"vm": "vm<1>", "vcenterKey": "vct", "ip": "10.1.2.3", "host": "esxA", "datastore": "DS1", "powerOn": True, "system": 7}],
+         "vms": [{"vm": "vm<1>", "vcenterKey": "vct", "ip": "10.1.2.3", "host": "esxA", "datastore": "DS1", "powerOn": True, "system": 7,
+                 "backup": {"state": "late", "label": "Quá RPO", "lastBackupAt": None, "hoursSince": 30.0, "rpoHours": 26.0}}],
          "systems": [{"id": 7, "code": "SYS-0007", "name": "Core & Co", "ownerEmail": "o@x.vn"}],
          "capacity": {"remainingHosts": 2, "remainingRamGB": 512, "cpuPct": 30.5, "ramPct": 78.1, "droppedHost": None},
-         "backup": {"checked": True, "note": None, "items": [{"vm": "vm<1>", "vcenterKey": "vct", "state": "late"}]},
+         "backup": {"checked": True, "note": None},
          "events": [{"level": "warn", "source": "alarm", "title": "Alarm <b>x</b>", "openedAt": "2026-12-10T00:00:00+00:00"}],
          "windows": [], "noRecipient": {"vms": 0, "systems": 0},
          "recipients": [{"email": "o@x.vn", "name": "Owner", "cc": [], "systems": [{"id": 7, "code": "SYS-0007", "name": "Core & Co"}], "vms": [{"vm": "vm<1>", "ip": "10.1.2.3"}]}],
@@ -48,7 +49,7 @@ def test_pdf_and_excel_carry_vm_ip_and_escape():
 
 
 def test_empty_sections_render():
-    d = _report(vms=[], systems=[], capacity=None, events=[], recipients=[], backup={"checked": False, "note": "Chưa kiểm backup.", "items": []})
+    d = _report(vms=[], systems=[], capacity=None, events=[], recipients=[], backup={"checked": False, "note": "Chưa kiểm backup."})
     assert "Biên bản kiểm tra trước thay đổi" in _text(report_prechange.build_pdf(d, "T"))
     assert build_xlsx(d)
 
