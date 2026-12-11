@@ -1,3 +1,13 @@
+# Gate 2 N2-2 (backend kế hoạch, 11/12): PASS WITH CONCERNS → N2-2b
+- F1 [Major] ghép serial rác / trùng — Accepted: `usable_serial`, serial trùng → về (vCenter, tên), tra firmware theo `service_tag` đã lưu.
+- F2 [Major] close không dọn cửa sổ tương lai — Accepted.
+- F3 [Major] kế hoạch đóng tính lại theo dữ liệu sống — Accepted: cột `final_state` chốt lúc close; closed đọc từ đó.
+- F4 [Minor] listing nạp đủ Inputs — Accepted: closed không cần Inputs; Inputs nhẹ cho tiến độ.
+- F5 [Minor] open_windows đồng thời / đợt đã qua / host đã xong — Accepted: khoá theo plan (`locks.source_lock`, bận → 409), bỏ item đã kết thúc hoặc đã xong.
+- F6 [Minor] xoá cửa sổ theo id trần — Accepted: thêm điều kiện scope ci + starts_at, audit.
+- F7 [Minor] startDate không cận / OverflowError / create không trả totals / index thừa — Accepted.
+- Q1 một host ở hai kế hoạch active — Opus: create trả 422 kèm danh sách host trùng; preview cảnh báo.
+
 # Gate 1 N2 — Kế hoạch nâng cấp theo đợt (11/12): PASS WITH CONCERNS, 1 Blocker → sửa plan
 ## N2-F1 [Blocker] firmware “xong” khi thiếu dữ liệu — Accepted → D5 (đích theo linh kiện, from / target, unconfirmed)
 ## N2-F2 [Major] đích ESXi chỉ build — Accepted → D5 đích {line, build}, `esxiTargetLine`
