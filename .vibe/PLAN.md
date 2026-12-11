@@ -40,8 +40,8 @@ ICO không thực thi gì (không vLCM, không OME update job, không maintenanc
 ## Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| N2-1 | `rollout/calc.py` thuần: lý do, safeParallel, thứ tự, lịch, đã xong + test | — | TB | todo |
-| N2-2 | `rollout/models.py` + `service.py` + `routers/rollout.py` + test | N2-1 | Cao (schema, endpoint) | todo |
+| N2-1 | `rollout/calc.py` thuần: lý do, safeParallel, thứ tự, lịch, đã xong + test | — | TB | done |
+| N2-2 | `rollout/models.py` + `service.py` + `routers/rollout.py` + test | N2-1 | Cao (schema, endpoint) | doing |
 | N2-3 | Trang + routes + api client + docs | N2-2 | TB | todo |
 | N2-4 | PDF / Excel + Trung tâm báo cáo | N2-2 | Thấp | todo |
 
