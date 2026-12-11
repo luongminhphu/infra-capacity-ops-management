@@ -40,7 +40,7 @@ def render(report: Dict[str, Any], o: Dict[str, Any], sender: str) -> Tuple[str,
     t = report["target"]
     kind, name = KIND_LABEL[t["type"]], t["name"]
     lo, hi = (to_vn_str(report[k], "%d/%m/%Y %H:%M") for k in ("from", "to"))
-    subject = mailer.header(f"[ICO] Thông báo bảo trì {kind} {name} — {lo} → {hi}", mail_drafts.MAX_SUBJECT)
+    subject = mailer.header(f"[ICO] Thông báo bảo trì {kind} {name[:120]} — {lo} → {hi}", mail_drafts.MAX_SUBJECT)
     sysname = {s["id"]: f"{s['code']} — {s['name']}" for s in o["systems"]}
     rows = [(v["vm"], v.get("ip") or "—", sysname.get(v["system"], ""), "Bật" if v["powerOn"] else "Tắt") for v in o["vms"]]
     head = ("Tên VM", "IP", "Hệ thống", "Trạng thái nguồn")

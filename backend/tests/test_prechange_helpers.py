@@ -76,6 +76,14 @@ def test_vm_backups_states(db):
     assert out[6]["state"] == "late" and out[6]["rpoHours"] == 26.0           # no system → rpo_hours 26 < 40 h
 
 
+def test_vm_backups_universe_exposes_shared_key_outside_the_subset(db):
+    _img(db, "web01", 5)
+    db.commit()
+    v1, v2 = {"vm": "web01", "vcenterKey": "vc1"}, {"vm": "web01", "vcenterKey": "vc2"}
+    assert dr.vm_backups(db, {1: v1}, NOW, BackupThresholds(rpo_hours=26.0))[1]["state"] == "ok"
+    assert dr.vm_backups(db, {1: v1}, NOW, BackupThresholds(rpo_hours=26.0), universe=[v1, v2])[1]["state"] == "ambiguous"
+
+
 def test_ci_cover_cluster_and_muted_keys(db):
     c, h1, h2, v1, c2, v2 = (_ci(db, t, n) for t, n in (("cluster", "C"), ("hypervisor_host", "H1"), ("hypervisor_host", "H2"), ("vm", "V1"), ("cluster", "C2"), ("vm", "V2")))
     h3 = _ci(db, "hypervisor_host", "H3")
@@ -102,3 +110,4 @@ def test_open_on(db):
     got = open_on(db, [h, v])
     assert [i["id"] for i in got["incidents"]] == [1]
     assert [(e["title"], e["ciId"]) for e in got["events"]] == [("vm event", v)]
+    assert got["incidents"][0]["rootCiId"] == h

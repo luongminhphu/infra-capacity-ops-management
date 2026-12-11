@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ..timeutil import parse_iso_utc, to_iso_utc, vn_to_utc
-from . import calc
+from . import calc, mail
 
 MAX_DAYS = 14
 STALE_HOURS = 24
@@ -27,6 +27,8 @@ def parse_window(start: Optional[str], end: Optional[str], now: Optional[dt.date
         raise HTTPException(422, "Khung giờ không hợp lệ: dùng định dạng ISO 8601.")
     if hi <= lo or hi - lo > dt.timedelta(days=MAX_DAYS):
         raise HTTPException(422, f"Khung giờ phải có giờ kết thúc sau giờ bắt đầu và không quá {MAX_DAYS} ngày.")
+    if hi <= now:
+        raise HTTPException(422, "Khung giờ đã qua.")
     return lo, hi
 
 
@@ -50,9 +52,40 @@ def _cover_types(db: Session, ids: Set[int]) -> Dict[int, str]:
     return {i: t for k in range(0, len(ids), CHUNK) for i, t in db.query(Ci.id, Ci.type).filter(Ci.id.in_(ids[k:k + CHUNK]))}
 
 
-def _backup(db: Session, vms: List[Dict[str, Any]], sys_of: Dict[tuple, Dict[str, Any]], now: dt.datetime):
-    """(section, reasons). Module off / no NetBackup declared → not checked (no reason); a source in error / stale / never read →
-    unknown (the verdict stays at "Cần xem lại")."""
+def _lookup(db: Session, typ: str, keys) -> Dict[str, int]:
+    """source_key → CI id of the active CIs of one type, in chunks (the builder's own keys: no scan of the whole table)."""
+    from ..cmdb.impact import CHUNK
+    from ..cmdb.models import Ci
+    ks = sorted({k for k in keys if k})
+    return {k: i for n in range(0, len(ks), CHUNK)
+            for i, k in db.query(Ci.id, Ci.source_key).filter(Ci.type == typ, Ci.status == "active", Ci.source_key.in_(ks[n:n + CHUNK]))}
+
+
+def _below(db: Session, ids: Set[int], rels, hops: int = 1) -> Set[int]:
+    """CIs reachable from `ids` over CiLink (from → to) with these relations, up to `hops` steps (the ids themselves excluded)."""
+    from ..cmdb.impact import CHUNK
+    from ..cmdb.models import CiLink
+    seen, front = set(ids), set(ids)
+    for _ in range(hops):
+        cur = list(front)
+        front = {t for n in range(0, len(cur), CHUNK) for (t,) in db.query(CiLink.to_ci).filter(CiLink.from_ci.in_(cur[n:n + CHUNK]), CiLink.relation.in_(rels))} - seen
+        seen |= front
+    return seen - set(ids)
+
+
+def _vm_ci(db: Session, vms: List[Dict[str, Any]]) -> List[Optional[int]]:
+    """CI id of each VM, same order. The builder keys a VM by instanceUuid (else "<vCenter>:<uuid or name>"), so two VMs of one
+    name in a vCenter stay two CIs."""
+    def cands(v):
+        vc, uuid = v["vcenterKey"], str(v.get("instanceUuid") or "").strip().lower()
+        return ([uuid, f"{vc}:{uuid}"] if uuid else []) + [f"{vc}:{v['vm']}"]
+    found = _lookup(db, "vm", (k for v in vms for k in cands(v)))
+    return [next((found[k] for k in cands(v) if k in found), None) for v in vms]
+
+
+def _backup(db: Session, vms: List[Dict[str, Any]], sys_of: Dict[int, Dict[str, Any]], now: dt.datetime, universe, off_too: bool):
+    """(section, reasons) for `vms` (keyed by position). Module off / no NetBackup declared → not checked (no reason); a source in
+    error / stale / never read → unknown (the verdict stays at "Cần xem lại"). Powered-off VMs are checked only when off_too."""
     from .. import source_status
     from ..dr import service as dr
     from ..features import get_features, is_on
@@ -65,10 +98,14 @@ def _backup(db: Session, vms: List[Dict[str, Any]], sys_of: Dict[tuple, Dict[str
         names = ", ".join(s["name"] for s in bad)
         return ({"checked": False, "note": f"Không đọc được dữ liệu NetBackup ({names}): chưa kiểm được backup."},
                 [calc.reason("unknown", f"Không kiểm được backup: nguồn NetBackup {names} lỗi hoặc dữ liệu cũ.", "backup")])
-    rows = {(v["vcenterKey"], v["vm"]): v for v in vms if v.get("isPoweredOn")}
-    res = dr.vm_backups(db, rows, now, systems=sys_of)
-    items = [{"vm": k[1], "vcenterKey": k[0], **b, "criticality": (sys_of.get(k) or {}).get("criticality")} for k, b in res.items()]
-    return {"checked": True, "note": None, "items": items}, calc.backup_reasons(items)
+    rows = {i: v for i, v in enumerate(vms) if off_too or v.get("isPoweredOn")}
+    res = dr.vm_backups(db, rows, now, systems=sys_of, universe=universe)
+    items = [{"vm": rows[i]["vm"], "vcenterKey": rows[i]["vcenterKey"], **b, "criticality": (sys_of.get(i) or {}).get("criticality")} for i, b in res.items()]
+    reasons = calc.backup_reasons(items)
+    off = len(vms) - len(rows)
+    if off:
+        reasons.append(calc.reason("info", f"{off} VM tắt không kiểm backup.", "backup"))
+    return {"checked": True, "note": None, "items": items}, reasons
 
 
 def report(db: Session, target: str, start: Optional[str] = None, end: Optional[str] = None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
@@ -94,14 +131,15 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
     policy = data_access.get_effective_policy(db, get_settings())
 
     aff = vm_ip.attach(db, [dict(v) for v in calc.affected_vms(tgt, hosts, vms)])
-    resolve = events.CiResolver(db)
-    ci_of = {(v["vcenterKey"], v["vm"]): resolve({"type": "vm", "vc": vc, "name": v["vm"]}) for v in aff}
-    systems = systems_of_vms(db, {c for c in ci_of.values() if c})
-    sys_of = {k: systems[c] for k, c in ci_of.items() if c in systems}
-    host_cis = {h["host"]: resolve({"type": "hypervisor_host", "vc": vc, "name": h["host"]}) for h in calc.target_hosts(tgt, hosts)}
-    ds_cis = {n: resolve({"type": "datastore", "vc": vc, "name": n}) for n in {tgt["name"] if tgt["type"] == "datastore" else None, *(v.get("datastore") for v in aff)} - {None}}
-    cluster_ci = resolve({"key": vc_key(vc, name), "type": "cluster"}) if tgt["type"] == "cluster" else None
-    target_ci = cluster_ci if tgt["type"] == "cluster" else host_cis.get(name) if tgt["type"] == "host" else ds_cis.get(name)
+    vm_ci = _vm_ci(db, aff)
+    systems = systems_of_vms(db, {c for c in vm_ci if c})
+    sys_of = {i: systems[c] for i, c in enumerate(vm_ci) if c in systems}
+    host_cis = _lookup(db, "hypervisor_host", (vc_key(vc, h["host"]) for h in calc.target_hosts(tgt, hosts)))
+    ds_id = {n: ds_rows[(vc, n)].ds_key for n in {tgt["name"] if tgt["type"] == "datastore" else None, *(v.get("datastore") for v in aff)} if (vc, n) in ds_rows}
+    ds_cis = _lookup(db, "datastore", (vc_key(vc, k) for k in ds_id.values()))
+    ds_ci = {n: ds_cis.get(vc_key(vc, k)) for n, k in ds_id.items()}
+    cluster_ci = _lookup(db, "cluster", [vc_key(vc, name)]).get(vc_key(vc, name)) if tgt["type"] == "cluster" else None
+    target_ci = (cluster_ci if tgt["type"] == "cluster" else host_cis.get(vc_key(vc, name)) if tgt["type"] == "host" else ds_ci.get(name))
 
     reasons: List[Dict[str, str]] = []
     synced = next((parse_iso_utc(m["finishedAt"]) for m in meta if m.get("vcenterKey") == vc and m.get("finishedAt")), None)
@@ -111,29 +149,35 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
         reasons.append(calc.reason("unknown", "Mục tiêu chưa có trong sổ CI: chưa kiểm được sự cố và cửa sổ bảo trì.", "fresh"))
     cap_reasons, cap = calc.capacity(tgt, hosts, vms, health, policy)
     reasons += cap_reasons + calc.local_datastore(tgt, hosts, vms, datastores) + calc.datastore_unlisted(tgt, len(aff), datastores)
-    backup, b_reasons = _backup(db, aff, sys_of, now)
+    backup, b_reasons = _backup(db, aff, sys_of, now, vms, off_too=tgt["type"] == "datastore")
     reasons += b_reasons
+    missing = sum(1 for v, c in zip(aff, vm_ci) if c is None and v.get("isPoweredOn"))
+    if missing:
+        reasons.append(calc.reason("unknown", f"{missing} VM chưa có trong sổ CI: chưa kiểm sự cố / hệ thống của chúng.", "fresh"))
 
-    vm_cis = {c for c in ci_of.values() if c}
-    blocking = {c for c in (target_ci, *host_cis.values(), *ds_cis.values()) if c}
-    all_cis = vm_cis | blocking
+    vm_cis = {c for c in vm_ci if c}
+    base = {c for c in (target_ci, *host_cis.values(), *ds_ci.values()) if c}
+    blocking = base | _below(db, base, ("runs_on", "backed_by", "on"), hops=2)      # host → server, datastore → volume → array
+    rest = set(_lookup(db, "hypervisor_host", (vc_key(vc, n) for n in (cap or {}).get("remainingNames", []))).values())
+    rest |= _below(db, rest, ("runs_on",))
+    all_cis = vm_cis | _below(db, vm_cis, ("protected_by",)) | blocking | rest
     open_ = events.open_on(db, all_cis)
     seen = {(e["source"], e["ciId"]) for e in open_["events"]}
     items = open_["events"] + [i for i in open_["incidents"] if (i["source"], i["ciId"]) not in seen]
-    reasons += calc.event_reasons(items, blocking)
+    reasons += calc.event_reasons(items, blocking, rest - blocking)
 
     own, others, mute = None, [], {"hosts": 0, "vms": 0}
     if target_ci is not None:
         types = _cover_types(db, sla.ci_cover(db, {target_ci})[target_ci])
         mute = {"hosts": sum(t == "hypervisor_host" for t in types.values()), "vms": sum(t == "vm" for t in types.values())}
     wins = sla.windows(db, lo, hi)
-    ci_cover = sla.ci_cover(db, {w.scope_id for w in wins if w.scope == "ci" and w.scope_id})
-    sys_cover = related_cis(db, [w.scope_id for w in wins if w.scope == "system" and w.scope_id]) if any(w.scope == "system" for w in wins) else {}
+    covers = {"ci": sla.ci_cover(db, {w.scope_id for w in wins if w.scope == "ci" and w.scope_id}),
+              "system": related_cis(db, [w.scope_id for w in wins if w.scope == "system" and w.scope_id]) if any(w.scope == "system" for w in wins) else {}}
     for w in wins:
         row = {"id": w.id, "title": w.title, "scope": w.scope, "scopeId": w.scope_id, "startsAt": to_iso_utc(w.starts_at), "endsAt": to_iso_utc(w.ends_at)}
         if w.scope == "ci" and target_ci is not None and w.scope_id == target_ci:
             own = row
-        elif w.scope == "all" or (ci_cover.get(w.scope_id, set()) | sys_cover.get(w.scope_id, set())) & all_cis:
+        elif w.scope == "all" or covers.get(w.scope, {}).get(w.scope_id, set()) & all_cis:
             others.append(row)
     if others:
         reasons.append(calc.reason("warn", f"{len(others)} cửa sổ bảo trì khác trùng khung giờ và phủ đối tượng bị ảnh hưởng.", "window"))
@@ -143,10 +187,12 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
         sys_list.setdefault(s["id"], {**s, "vmCount": 0})["vmCount"] += 1
     rows = [{"vm": v["vm"], "vcenterKey": v["vcenterKey"], "ip": v.get("ip"), "host": v.get("host"), "cluster": v.get("cluster"),
              "powerOn": bool(v.get("isPoweredOn")), "ramGB": v.get("ramGB"), "vcpu": v.get("vcpu"), "datastore": v.get("datastore"),
-             "ciId": ci_of[(v["vcenterKey"], v["vm"])], "system": (sys_of.get((v["vcenterKey"], v["vm"])) or {}).get("id")} for v in aff]
-    return {"target": {**tgt, "id": target, "ciId": target_ci}, "from": lo, "to": hi, "dataAt": synced, "ownerScopeNote": OWNER_SCOPE_NOTE,
+             "ciId": ci, "system": (sys_of.get(i) or {}).get("id")} for i, (v, ci) in enumerate(zip(aff, vm_ci))]
+    rep = {"target": {**tgt, "id": target, "ciId": target_ci}, "from": lo, "to": hi, "dataAt": synced, "ownerScopeNote": OWNER_SCOPE_NOTE,
             "limitNote": LIMIT_NOTE, "vms": rows, "systems": list(sys_list.values()), "capacity": cap, "backup": backup,
             "events": items, "windows": others, "ownWindow": own, "muteCount": mute,
             "noRecipient": {"vms": sum(1 for r in rows if r["system"] is None),
                             "systems": sum(1 for s in sys_list.values() if not s.get("ownerEmail"))},
             "reasons": reasons, "verdict": calc.verdict(reasons)}
+    rep["recipients"] = [{**o, "vms": [{"vm": v["vm"], "ip": v["ip"]} for v in o["vms"]]} for o in mail.recipients(rep)]
+    return rep

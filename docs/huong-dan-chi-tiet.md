@@ -1325,6 +1325,18 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
   có thể thu hồi (ghi mỗi ngày một lần ở pod leader, job `kpi`), cùng số sự cố, MTTA / MTTR, % hệ thống đạt SLA theo tháng (tính từ kho
   sự cố).
 
+### Kiểm tra trước thay đổi (Sự cố & thay đổi → Kiểm tra trước thay đổi, `#/incidents/prechange`)
+
+Trước khi bảo trì một host, cluster hoặc datastore (chọn mục tiêu + khung giờ; mặc định 22:00 ngày mai đến 02:00, giờ Việt Nam, tối đa 14 ngày;
+nút cùng tên trên thẻ host / cluster / datastore mở thẳng trang này). Chỉ đọc dữ liệu đã đồng bộ (`prechange/`, `GET /api/prechange*`), không tác động hạ tầng.
+
+- **Kết luận**: Sẵn sàng / Cần xem lại / Không nên làm theo mức xấu nhất trong các lý do (sức chứa còn lại sau khi trừ mục tiêu — cluster trừ thêm host lớn nhất,
+  backup trong RPO, sự cố đang mở, cửa sổ bảo trì trùng). Nguồn không kiểm được (dữ liệu vCenter cũ hơn 24 giờ, NetBackup lỗi) = “Không kiểm được”, kết luận tối đa là Cần xem lại.
+- **Giới hạn**: VM chỉ ghép theo datastore chính (datastore phụ của VM không có trong dữ liệu kiểm kê). Trang không áp bộ lọc owner: kết luận và người nhận luôn tính trên toàn bộ VM bị ảnh hưởng.
+- **Người nhận / nháp email**: owner, Cc (phó owner + email hỗ trợ), hệ thống, số VM; VM / hệ thống không có người nhận được đếm riêng. Tải nháp .eml (một owner) hoặc .zip (mọi owner) — chỉ nháp, ICO không gửi; cần admin hoặc quản trị Hệ thống & Owner.
+- **Mở cửa sổ bảo trì** (cùng quyền): tạo cửa sổ phạm vi một đối tượng cho mục tiêu. Cửa sổ trên cluster giờ phủ cả host và VM của cluster và giữ im cảnh báo của chúng;
+  quy tắc này áp cả cửa sổ cluster tạo trước đây, nên SLA xem trực tiếp có thể khác PDF tháng đã lưu.
+
 ### Tổng hợp tài sản & license (Kiểm kê → Tổng hợp tài sản)
 
 Một màn hình cho cả tổ chức (không lọc vCenter / Owner): máy chủ vật lý (chạy ảo hoá / bare-metal / bare-metal Windows), host theo nền tảng,

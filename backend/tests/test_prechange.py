@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from app import data_access, source_status
 from app.capacity import Policy
 from app.cmdb.models import Ci, CiLink, vc_key
-from app.events.models import MaintWindow, OpsEventOpen
+from app.events.models import MaintWindow, OpsEventOpen, OpsIncident
 from app.models import DatastoreState, HostHealthState
 from app.owners.models import System, SystemMember
 from app.prechange import calc, service
@@ -140,6 +140,8 @@ def test_report_shape_and_recipients(db, world):
     assert r["ownerScopeNote"] == "Trang này không áp bộ lọc owner." and r["backup"]["checked"] is False
     assert r["verdict"]["code"] == "ready"
     assert run(db, "datastore:vct:DS1")["muteCount"] == {"hosts": 0, "vms": 4}
+    assert r["recipients"] == [{"email": "o@x.vn", "name": None, "cc": [], "systems": [{"id": s.id, "code": "SYS-0001", "name": "Core"}],
+                                "vms": [{"vm": "vm1", "ip": None}]}]
 
 
 def test_backup_none_and_unreadable_source(db, world, monkeypatch):
@@ -169,7 +171,8 @@ def test_blocking_and_non_blocking_events(db, world):
     db.commit()
     r = run(db)
     assert r["verdict"]["code"] == "stop" and any(x["level"] == "crit" and "PSU" in x["text"] for x in r["reasons"])
-    assert run(db, "host:vct:esxB")["verdict"]["code"] == "ready"        # esxA's events do not concern esxB
+    r = run(db, "host:vct:esxB")                                         # esxA is a host left to receive esxB's VMs: bad, never a stop
+    assert r["verdict"]["code"] == "review" and "Host nhận VM đang có sự cố: PSU hỏng." in [x["text"] for x in r["reasons"] if x["kind"] == "incident"]
 
 
 def test_windows_own_and_overlapping(db, world):
@@ -192,7 +195,8 @@ def test_stale_data_and_unknown_ci(db, monkeypatch):  # noqa: F811
     monkeypatch.setattr(data_access, "get_latest_combined", lambda d, keys=None, include_import=True, runs=None: (HOSTS, VMS, meta))
     monkeypatch.setattr(source_status, "configured", lambda: [])
     r = service.report(db, "host:vct:esxA", now=NOW)
-    assert [x["level"] for x in r["reasons"] if x["kind"] == "fresh"] == ["unknown", "unknown"] and r["verdict"]["code"] == "review"
+    assert [x["level"] for x in r["reasons"] if x["kind"] == "fresh"] == ["unknown"] * 3 and r["verdict"]["code"] == "review"
+    assert any(x["text"].startswith("2 VM chưa có trong sổ CI") for x in r["reasons"])           # vm1, vm2 of esxA
 
 
 def test_window_parsing():
@@ -202,6 +206,9 @@ def test_window_parsing():
         with pytest.raises(Exception) as e:
             service.parse_window(a, b)
         assert e.value.status_code == 422
+    with pytest.raises(Exception) as e:                                    # window already over
+        service.parse_window("2026-12-10T10:00:00Z", "2026-12-10T12:00:00Z", dt.datetime(2026, 12, 11, 5, 0))
+    assert e.value.status_code == 422 and e.value.detail == "Khung giờ đã qua."
 
 
 # ---------------------------------------------------------------- API
@@ -224,3 +231,68 @@ def test_service_reads_maintenance_from_host_health(db, world):
     db.commit()
     r = run(db)
     assert r["capacity"]["remainingHosts"] == 1 and r["verdict"]["code"] == "stop"
+
+
+# ---------------------------------------------------------------- N1-2c: infrastructure below, remaining hosts, identity of VMs
+def _link(db, f, t, rel):
+    db.add(CiLink(from_ci=f, to_ci=t, relation=rel, source="vcenter", confidence="strong", attrs="{}"))
+
+
+def test_hardware_crit_on_server_under_target_host_stops(db, world):
+    phys = _ci(db, "physical_server", "TAG1")
+    _link(db, world["esxA"], phys, "runs_on")
+    db.add(OpsEventOpen(source="hardware", event_key="p1", ci_id=phys, level="crit", title="Máy chủ TAG1 hỏng quạt", opened_at=NOW, last_seen=NOW))
+    db.commit()
+    r = run(db)
+    assert r["verdict"]["code"] == "stop" and any(x["level"] == "crit" and "TAG1" in x["text"] for x in r["reasons"])
+    assert run(db, "host:vct:esxB")["verdict"]["code"] == "review"           # not esxB's server; only a bad "receiving host" line
+
+
+def test_crit_on_remaining_host_or_its_server_is_bad_not_stop(db, world):
+    phys = _ci(db, "physical_server", "TAG2")
+    _link(db, world["esxB"], phys, "runs_on")
+    db.add(OpsEventOpen(source="health", event_key="h1", ci_id=world["esxB"], level="crit", title="esxB mất kết nối", opened_at=NOW, last_seen=NOW))
+    db.add(OpsEventOpen(source="hardware", event_key="h2", ci_id=phys, level="crit", title="TAG2 nguồn hỏng", opened_at=NOW, last_seen=NOW))
+    db.commit()
+    r = run(db)
+    lines = [(x["level"], x["text"]) for x in r["reasons"] if x["kind"] == "incident"]
+    assert sorted(lines) == [("bad", "Host nhận VM đang có sự cố: TAG2 nguồn hỏng."), ("bad", "Host nhận VM đang có sự cố: esxB mất kết nối.")]
+    assert r["verdict"]["code"] == "review"
+
+
+def test_incident_rooted_on_target_host_stops(db, world):
+    db.add(OpsIncident(ci_id=world["vm1"], root_ci_id=world["esxA"], group_key="g", source="hardware", title="Host esxA lỗi", status="open",
+                       peak_level="crit", opened_at=NOW))
+    db.commit()
+    r = run(db)
+    assert r["verdict"]["code"] == "stop" and any(x["level"] == "crit" and "esxA lỗi" in x["text"] for x in r["reasons"])
+
+
+def test_same_name_vms_in_one_vcenter_stay_two_cis_and_systems(db, monkeypatch):  # noqa: F811
+    vms = [{**V("dup", "esxA"), "instanceUuid": "UUID-1"}, {**V("dup", "esxA"), "instanceUuid": "uuid-2"}]
+    meta = [{"vcenterKey": "vct", "finishedAt": NOW.isoformat() + "Z"}]
+    monkeypatch.setattr(data_access, "get_latest_combined", lambda d, keys=None, include_import=True, runs=None: (HOSTS, vms, meta))
+    monkeypatch.setattr(source_status, "configured", lambda: [])
+    c1, c2 = _ci(db, "vm", "dup", "uuid-1"), _ci(db, "vm", "dup", "uuid-2")
+    s1 = System(code="SYS-0001", name="A", name_norm="a", criticality=1, env="prod", status="active", owner_email="a@x.vn")
+    s2 = System(code="SYS-0002", name="B", name_norm="b", criticality=1, env="prod", status="active", owner_email="b@x.vn")
+    db.add_all([s1, s2])
+    db.flush()
+    db.add_all([SystemMember(ci_id=c1, system_id=s1.id, source="manual"), SystemMember(ci_id=c2, system_id=s2.id, source="manual")])
+    db.commit()
+    r = service.report(db, "host:vct:esxA", now=NOW)
+    assert [(v["ciId"], v["system"]) for v in r["vms"]] == [(c1, s1.id), (c2, s2.id)]
+    assert sorted(o["email"] for o in r["recipients"]) == ["a@x.vn", "b@x.vn"]
+    assert not any("VM chưa có trong sổ CI" in x["text"] for x in r["reasons"])
+
+
+def test_backup_off_vms_checked_only_for_datastore_target(db, world, monkeypatch):
+    vms = [dict(VMS[0], isPoweredOn=False)] + VMS[1:]
+    meta = [{"vcenterKey": "vct", "source": "vcenter", "finishedAt": NOW.isoformat() + "Z"}]
+    monkeypatch.setattr(data_access, "get_latest_combined", lambda d, keys=None, include_import=True, runs=None: (HOSTS, vms, meta))
+    monkeypatch.setattr(source_status, "configured", lambda: [("backup", "netbackup", NS(key="n1"))])
+    monkeypatch.setattr(source_status, "status_all", lambda d, now=None: [{"family": "backup", "state": "ok", "name": "n1"}])
+    r = run(db)
+    assert [b["vm"] for b in r["backup"]["items"]] == ["vm2"] and "1 VM tắt không kiểm backup." in [x["text"] for x in r["reasons"]]
+    r = run(db, "datastore:vct:DS1")
+    assert sorted(b["vm"] for b in r["backup"]["items"]) == ["vm1", "vm2", "vm3", "vm4"] and not [x for x in r["reasons"] if "VM tắt" in x["text"]]

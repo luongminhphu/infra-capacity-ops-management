@@ -13,7 +13,7 @@ from ..shared.levels import LEVEL_RANK
 TYPES = ("host", "cluster", "datastore")
 WARN_PCT, HIGH_PCT = 80, 100
 # crit events of these sources on the target / its hosts / datastores stop the change (the rest only asks for a second look)
-BLOCKING = ("health", "alarm", "hardware", "storage", "datastore", "flex", "backup", "vcenter")
+BLOCKING = ("health", "alarm", "hardware", "storage", "datastore", "flex", "backup")
 VERDICTS = {"stop": "Không nên làm", "review": "Cần xem lại", "ready": "Sẵn sàng"}
 
 
@@ -74,14 +74,14 @@ def capacity(target: Dict[str, Any], hosts, vms, health, policy: Policy) -> Tupl
     if cluster and not (ha and drs):
         reasons.append(reason("info", "HA hoặc DRS của cluster đang tắt hoặc không rõ: phải vMotion VM bằng tay trước khi bảo trì.", "ha"))
     if not moving:
-        return reasons + [reason("ok", "Không có VM bật cần chuyển đi.", "capacity")], {"remainingHosts": len(left)}
+        return reasons + [reason("ok", "Không có VM bật cần chuyển đi.", "capacity")], {"remainingHosts": len(left), "remainingNames": [h["host"] for h in left]}
     if not left:
-        return reasons + [reason("crit", "Không còn host để chuyển VM.", "capacity")], {"remainingHosts": 0}
+        return reasons + [reason("crit", "Không còn host để chuyển VM.", "capacity")], {"remainingHosts": 0, "remainingNames": []}
     model = build_capacity_model(left, load, policy)
     cpu, ram = get_status_for_pct(model["cpuPct"], WARN_PCT, HIGH_PCT)["cls"], get_status_for_pct(model["ramPct"], WARN_PCT, HIGH_PCT)["cls"]
     level = min((cpu, ram), key=lambda c: LEVEL_RANK.get(c, 9))
     ram_gb = sum(h.get("ramGB") or 0 for h in left)
-    info = {"remainingHosts": len(left), "remainingRamGB": ram_gb, "cpuPct": _pct(model["cpuPct"]), "ramPct": _pct(model["ramPct"]),
+    info = {"remainingHosts": len(left), "remainingNames": [h["host"] for h in left], "remainingRamGB": ram_gb, "cpuPct": _pct(model["cpuPct"]), "ramPct": _pct(model["ramPct"]),
             "droppedHost": dropped["host"] if dropped else None}
     text = (f"Còn {len(left)} host ({ram_gb:g} GB RAM)" + (f" sau khi trừ host lớn nhất {dropped['host']}" if dropped else "")
             + f": CPU {info['cpuPct']}%, RAM {info['ramPct']}% của ngưỡng overcommit.")
@@ -132,13 +132,17 @@ def _names(rows, n: int = 5) -> str:
     return ", ".join(names[:n]) + (f" và {len(names) - n} VM khác" if len(names) > n else "")
 
 
-def event_reasons(items: List[Dict[str, Any]], blocking_cis: Set[int]) -> List[Dict[str, str]]:
-    """items: {source, level, title, ciId}. crit of a BLOCKING source on the target / its hosts / datastores → crit (one line each);
-    the other bad / crit → one summary line, warn → one."""
+def event_reasons(items: List[Dict[str, Any]], blocking_cis: Set[int], rest_cis: Set[int] = frozenset()) -> List[Dict[str, str]]:
+    """items: {source, level, title, ciId, rootCiId?}. crit of a BLOCKING source on the target / its hosts / datastores / the
+    infrastructure below them (ci or root ci) → crit (one line each); crit on the hosts left to receive the VMs (rest_cis) → bad
+    (one line each, does not block); the other bad / crit → one summary line, warn → one."""
     out, bad, warn = [], 0, 0
     for it in items:
-        if it["level"] == "crit" and it["source"] in BLOCKING and it.get("ciId") in blocking_cis:
+        ids = {it.get("ciId"), it.get("rootCiId")}
+        if it["level"] == "crit" and it["source"] in BLOCKING and ids & blocking_cis:
             out.append(reason("crit", f"Sự cố đang mở: {it['title']}.", "incident"))
+        elif it["level"] == "crit" and it["source"] in BLOCKING and ids & rest_cis:
+            out.append(reason("bad", f"Host nhận VM đang có sự cố: {it['title']}.", "incident"))
         elif it["level"] in ("bad", "crit"):
             bad += 1
         elif it["level"] == "warn":

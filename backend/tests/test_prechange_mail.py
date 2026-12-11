@@ -7,7 +7,7 @@ from email import policy
 
 import pytest
 
-from app.prechange import service
+from app.prechange import mail, service
 from test_spend_opex import _login, admin, app_  # noqa: F401  (fixtures)
 
 T0 = dt.datetime(2026, 12, 12, 15, 0)             # 22:00 VN
@@ -63,11 +63,14 @@ def test_zip_and_errors(app_, admin, canned, monkeypatch):  # noqa: F811
     assert r.status_code == 422 and r.json()["detail"] == "Không có owner nào để gửi."
 
 
-def test_viewer_cannot_download_but_sees_recipients(app_, canned):  # noqa: F811
+def test_viewer_cannot_download_but_reads_report(app_, canned):  # noqa: F811
     v = _login(app_, "viewer1")
     assert v.get("/api/prechange/mail-drafts?t=host:vct:esxA").status_code == 403
-    r = v.get("/api/prechange/recipients?t=host:vct:esxA")
-    assert r.status_code == 200
-    got = {o["email"]: o for o in r.json()["owners"]}
-    assert sorted(got) == ["a@x.vn", "b@x.vn"] and got["b@x.vn"]["cc"] == ["d@x.vn", "s1@x.vn", "s2@x.vn"]
-    assert got["a@x.vn"]["vms"] == [{"vm": "vm-a1", "ip": "10.0.0.1"}, {"vm": "vm-a2", "ip": "10.0.0.2"}]
+    assert v.get("/api/prechange?t=host:vct:esxA").status_code == 200
+    assert v.get("/api/prechange/recipients?t=host:vct:esxA").status_code == 404           # folded into /api/prechange (key "recipients")
+
+
+def test_subject_cuts_long_name():
+    rep = {**REPORT, "target": {**REPORT["target"], "name": "x" * 300}}
+    subject = mail.render(rep, mail.recipients(rep)[0], "S")[0]
+    assert "x" * 120 in subject and "x" * 121 not in subject

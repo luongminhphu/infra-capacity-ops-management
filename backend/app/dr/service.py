@@ -3,8 +3,8 @@ Excel / PDF, Inbox), plus the client → RPO map that backup/analysis uses for R
 import datetime as dt
 import json
 import logging
-from collections import defaultdict
-from typing import Any, Dict, List, Optional, Tuple
+from collections import Counter, defaultdict
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -262,24 +262,21 @@ def latest_images(db: Session) -> Dict[str, BackupImageState]:
 
 
 def vm_backups(db: Session, vm_rows: Dict[Any, Dict[str, Any]], now: dt.datetime, th=None,
-               systems: Optional[Dict[Any, Dict[str, Any]]] = None) -> Dict[Any, Dict[str, Any]]:
+               systems: Optional[Dict[Any, Dict[str, Any]]] = None, universe: Optional[Iterable[Dict[str, Any]]] = None) -> Dict[Any, Dict[str, Any]]:
     """Backup state per VM. vm_rows / systems / result share the caller's keys (e.g. VM CI id); `systems` = `owners.service.systems_of_vms`.
     state: ok (within RPO) · late (over RPO) · none (no catalog row) · ambiguous (its only matching client key is shared by
-    several VMs of vm_rows, so the image cannot be assigned). RPO = the system's criticality (active system), else `th.rpo_hours`."""
+    several VMs of `universe` — default vm_rows, pass every VM so a subset cannot hide a shared key — so the image cannot be assigned). RPO = the system's criticality (active system), else `th.rpo_hours`."""
     from ..backup import service as backup_service
     th = th or backup_service.thresholds(db)
     rpo = R.parse_rpo(th.rpo_by_criticality)
     images = latest_images(db)
     keys = {k: vm_client_keys(v) for k, v in vm_rows.items()}
-    users: Dict[str, set] = defaultdict(set)
-    for k, ks in keys.items():
-        for c in ks:
-            users[c].add(k)
+    users: Dict[str, int] = Counter(c for v in (vm_rows.values() if universe is None else universe) for c in set(vm_client_keys(v)))
     out: Dict[Any, Dict[str, Any]] = {}
     for k in vm_rows:
         sysd = (systems or {}).get(k)
         rpo_h = float(rpo[sysd["criticality"]]) if sysd else float(th.rpo_hours)
-        own = [c for c in keys[k] if len(users[c]) == 1 and c in images]
+        own = [c for c in keys[k] if users[c] == 1 and c in images]
         im = images[own[0]] if own else None
         state = "ambiguous" if im is None and any(c in images for c in keys[k]) else "none"
         hours = round((now - im.last_backup_at).total_seconds() / 3600, 1) if im else None

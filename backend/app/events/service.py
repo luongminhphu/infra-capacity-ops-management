@@ -375,9 +375,9 @@ def open_on(db: Session, ci_ids: Iterable[int]) -> Dict[str, List[Dict[str, Any]
         for r in db.query(OpsIncident).filter(OpsIncident.status != "resolved", or_(OpsIncident.ci_id.in_(part), OpsIncident.root_ci_id.in_(part))):
             incs[r.id] = r
         evs += db.query(OpsEventOpen).filter(OpsEventOpen.ci_id.in_(part)).all()
-    return {"incidents": [{"id": r.id, "source": r.source, "level": r.peak_level, "title": r.title, "ciId": r.ci_id, "openedAt": _iso(r.opened_at)}
+    return {"incidents": [{"id": r.id, "source": r.source, "level": r.peak_level, "title": r.title, "ciId": r.ci_id, "rootCiId": r.root_ci_id, "openedAt": _iso(r.opened_at)}
                           for r in sorted(incs.values(), key=lambda r: r.opened_at) if r.source not in hidden],
-            "events": [{"source": e.source, "level": e.level, "title": e.title, "ciId": e.ci_id, "openedAt": _iso(e.opened_at), "incidentId": e.incident_id}
+            "events": [{"source": e.source, "level": e.level, "title": e.title, "ciId": e.ci_id, "rootCiId": None, "openedAt": _iso(e.opened_at), "incidentId": e.incident_id}
                        for e in sorted(evs, key=lambda e: e.opened_at) if e.source not in hidden]}
 
 
