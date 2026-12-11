@@ -75,14 +75,17 @@ def _links_from(db: Session, ids: Set[int], rels):
     return [(f, t) for part in chunks(list(ids)) for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.from_ci.in_(part), CiLink.relation.in_(rels))]
 
 
+def vm_cands(v: Dict[str, Any]) -> List[str]:
+    """CI source keys a VM row can have, best first: the builder keys a VM by instanceUuid (else "<vCenter>:<uuid or name>"), so two
+    VMs of one name in a vCenter stay two CIs."""
+    vc, uuid = v["vcenterKey"], str(v.get("instanceUuid") or "").strip().lower()
+    return ([uuid, f"{vc}:{uuid}"] if uuid else []) + [f"{vc}:{v['vm']}"]
+
+
 def _vm_ci(db: Session, vms: List[Dict[str, Any]]) -> List[Optional[int]]:
-    """CI id of each VM, same order. The builder keys a VM by instanceUuid (else "<vCenter>:<uuid or name>"), so two VMs of one
-    name in a vCenter stay two CIs."""
-    def cands(v):
-        vc, uuid = v["vcenterKey"], str(v.get("instanceUuid") or "").strip().lower()
-        return ([uuid, f"{vc}:{uuid}"] if uuid else []) + [f"{vc}:{v['vm']}"]
-    found = _lookup(db, "vm", (k for v in vms for k in cands(v)))
-    return [next((found[k] for k in cands(v) if k in found), None) for v in vms]
+    """CI id of each VM, same order."""
+    found = _lookup(db, "vm", (k for v in vms for k in vm_cands(v)))
+    return [next((found[k] for k in vm_cands(v) if k in found), None) for v in vms]
 
 
 def _backup(db: Session, vms: List[Dict[str, Any]], sys_of: Dict[int, Dict[str, Any]], now: dt.datetime, universe, off_too: bool):

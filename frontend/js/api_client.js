@@ -539,6 +539,11 @@
     'reportXlsx': _apiFn('GET', '/prechange/report.xlsx', [], 'prechange.reportXlsx'),
   };
 
+  api.ransomware = {
+    'report': _apiFn('GET', '/ransomware', [], 'ransomware.report'),
+    'one': _apiFn('GET', '/ransomware/systems/{system_id}', ['system_id'], 'ransomware.one'),
+  };
+
   api.reportArchive = {
     'listArchive': _apiFn('GET', '/report-archive', [], 'reportArchive.listArchive'),
     'delete': _apiFn('DELETE', '/report-archive/{archive_id}', ['archive_id'], 'reportArchive.delete'),
