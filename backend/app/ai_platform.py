@@ -38,6 +38,8 @@ TASKS: Dict[str, Tuple[str, str, bool]] = {
     "home_brief": ("Bản tin trang chủ", "Tóm tắt việc cần làm hôm nay từ Inbox và bản tin capacity.", True),
     "report_summary": ("Tổng kết báo cáo PDF", "Viết phần “Tổng kết — vấn đề & quyết định” của báo cáo PDF từ số liệu đã tính.", True),
     "backup_analysis": ("Phân tích lỗi backup", "Gom job lỗi theo nguyên nhân gốc, giải thích mã lỗi lạ, đề xuất thứ tự xử lý (mức độ vẫn theo luật).", True),
+    "backup_diagnose": ("Chẩn đoán sâu lỗi backup", "Phân tích sâu một chẩn đoán lỗi backup theo yêu cầu: gửi kết quả luật và dòng try-log đã cắt "
+                        "(tên máy chủ media / storage unit / policy được che). Mặc định tắt.", False),
     "column_mapping": ("Ánh xạ cột file nhập", "Đề xuất cột nào là tên / CPU / RAM… cho file host / VM bố cục lạ (chỉ gửi tiêu đề cột và dạng dữ liệu mẫu).", True),
     "os_classify": ("Phân loại hệ điều hành", "Đề xuất họ / phiên bản HĐH cho VM “Other / Unknown”; người xác nhận mới ghi đè.", True),
     "vm_changes": ("Tóm tắt biến động VM", "Tóm tắt VM thêm / bỏ / đổi cấu hình trong kỳ và tác động tới capacity.", True),
@@ -264,16 +266,18 @@ def _known_names(db: Session) -> set:
 
 def _source_names(db: Session) -> set:
     """Names of the other sources an AI fact can carry: datastores, storage arrays / volumes, Dell OME devices, IPAM
-    hostnames (review C1), Sophos endpoint hostnames (đợt E7), Zabbix host names. Each table is optional (module never synced → empty)."""
+    hostnames (review C1), NetBackup media servers / storage units / disk pools / policies (N0), Sophos endpoint hostnames (đợt E7), Zabbix host names. Each table is optional (module never synced → empty)."""
     from .endpoint.models import EpEndpoint
     from .hardware.models import HwDeviceState
     from .ipam.models import IpamHost
-    from .models import DatastoreState, StorageArrayState, StorageVolumeState
+    from .models import BackupJob, BackupStorageSnapshot, DatastoreState, StorageArrayState, StorageVolumeState
     from .monitoring.models import ZbxHost
+    from .outage.models import OutageStorageUnit
     from .std_agents.models import StdAgentHost
     out: set = set()
     for col in (DatastoreState.name, StorageArrayState.name, StorageVolumeState.name, HwDeviceState.name, IpamHost.hostname,
-                EpEndpoint.hostname, ZbxHost.host, ZbxHost.name, StdAgentHost.hostname):
+                EpEndpoint.hostname, ZbxHost.host, ZbxHost.name, StdAgentHost.hostname,
+                BackupJob.media_server, BackupJob.storage_unit, BackupJob.policy_name, BackupStorageSnapshot.name, OutageStorageUnit.name):
         try:
             out |= {n for (n,) in db.query(col).distinct() if n}
         except Exception:  # noqa: BLE001 — table missing on an old install: mask what we know
@@ -288,7 +292,8 @@ def masker_for(db: Session) -> Masker:
 # ---------------------------------------------------------------- running a task
 PROMPT_VERSION = "2026-11-sa6"
 # Per task, when a task's prompt changes on its own (bump it with the prompt; the cache and ai_runs follow).
-PROMPT_VERSIONS: Dict[str, str] = {"ask_ico": "2026-11-c2", "quote_extract": "2026-11-h", "doc_split": "2026-12-a"}
+PROMPT_VERSIONS: Dict[str, str] = {"ask_ico": "2026-11-c2", "quote_extract": "2026-11-h", "doc_split": "2026-12-a",
+                                   "backup_diagnose": "2026-12-a"}
 _last = threading.local()
 
 

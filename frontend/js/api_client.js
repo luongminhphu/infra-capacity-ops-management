@@ -170,6 +170,10 @@
   };
 
   api.backup = {
+    'diagnose': _apiFn('GET', '/backup/diagnose', [], 'backup.diagnose'),
+    'diagnosePdf': _apiFn('GET', '/backup/diagnose/report.pdf', [], 'backup.diagnosePdf'),
+    'diagnoseXlsx': _apiFn('GET', '/backup/diagnose/report.xlsx', [], 'backup.diagnoseXlsx'),
+    'diagnoseAi': _apiFn('POST', '/backup/diagnose/{diag_id}/ai', ['diag_id'], 'backup.diagnoseAi'),
     'jobs': _apiFn('GET', '/backup/jobs', [], 'backup.jobs'),
     'offload': _apiFn('GET', '/backup/offload', [], 'backup.offload'),
     'reportPdf': _apiFn('GET', '/backup/report/pdf', [], 'backup.reportPdf'),

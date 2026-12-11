@@ -454,3 +454,58 @@ def report_xlsx(server: Optional[str] = Query(default="all"), days: int = Query(
     return StreamingResponse(iter([data]), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Thong_ke_backup", days, "xlsx")}"'})
 
+
+
+# ---------------------------------------------------------------- N0 chẩn đoán lỗi backup
+DIAGNOSE_MAX_DAYS = 30
+
+
+def _diagnose(db: Session, server: Optional[str], day: Optional[dt.date], osc: OwnerScope) -> Dict[str, Any]:
+    from ..backup.service import diagnose_report
+    from ..spend.fiscal import today_vn
+    today = today_vn()
+    if day is not None and not today - dt.timedelta(days=DIAGNOSE_MAX_DAYS) <= day <= today:
+        raise HTTPException(422, f"Ngày chẩn đoán phải trong {DIAGNOSE_MAX_DAYS} ngày gần đây và không ở tương lai.")
+    return diagnose_report(db, _keys(server), day or today, osc=osc)
+
+
+@router.get("/diagnose", summary="Chẩn đoán vì sao job backup lỗi trong một ngày")
+def diagnose(server: Optional[str] = Query(default="all"), day: Optional[dt.date] = Query(default=None),
+             osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return iso_tree(_diagnose(db, server, day, osc))
+
+
+@router.get("/diagnose/report.pdf", summary="Tải PDF chẩn đoán lỗi backup")
+def diagnose_pdf(server: Optional[str] = Query(default="all"), day: Optional[dt.date] = Query(default=None),
+                 osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from ..downloads import attachment
+    from ..report_backup_diagnose import build_pdf
+    d = _diagnose(db, server, day, osc)
+    label = " · ".join(x for x in (_scope_label(server), d.get("ownerScope")) if x)
+    return attachment(build_pdf(d, user.display_name or user.username, label), f"ICO_Chan_doan_backup_{d['day']}.pdf")
+
+
+@router.get("/diagnose/report.xlsx", summary="Tải Excel chẩn đoán lỗi backup")
+def diagnose_xlsx(server: Optional[str] = Query(default="all"), day: Optional[dt.date] = Query(default=None),
+                  osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from ..downloads import attachment
+    from ..excel_backup_diagnose import build_xlsx
+    d = _diagnose(db, server, day, osc)
+    return attachment(build_xlsx(d), f"ICO_Chan_doan_backup_{d['day']}.xlsx")
+
+
+@router.post("/diagnose/{diag_id}/ai", summary="AI phân tích sâu một chẩn đoán lỗi backup")
+def diagnose_ai(diag_id: str, server: Optional[str] = Query(default="all"), day: Optional[dt.date] = Query(default=None),
+                osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from .. import ai_data, ai_platform
+    from ..shared import ai_transport
+    d = _diagnose(db, server, day, osc)
+    one = next((x for x in d["diagnoses"] if x["id"] == diag_id), None)
+    if one is None:
+        raise HTTPException(404, "Không có chẩn đoán này trong ngày đã chọn.")
+    try:
+        return ai_data.analyze_diagnosis(db, user, one, d["generatedAt"])
+    except ai_platform.AiBlocked as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ai_transport.AiError as exc:
+        raise HTTPException(422, str(exc)) from exc
