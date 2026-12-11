@@ -96,6 +96,10 @@ function renderBackupHead() {
     return uiTag(s.lastSyncAt ? s.name : `${s.name} · chưa đồng bộ`, s.lastSyncAt ? `Đồng bộ ${bkDate(s.lastSyncAt)}${s.warning ? ' · ' + s.warning : ''}` : '');
   }).join(' ');
   head.dataset.view = 'backup';            // the strip clears it when another page opens
+  if (st.sub === 'appliance') {            // the Flex page has its own source picker: no server / period / export controls
+    head.innerHTML = '<p class="logo-upload-hint hidden" id="bkStatus" role="status" aria-live="polite"></p>';
+    return;
+  }
   head.innerHTML = `
     <div class="lic-head-row">
       <div class="panel-toolbar">
@@ -666,6 +670,7 @@ function renderBackupBody() {
     refreshIcons(); aiGate(body);
     return;
   }
+  if (st.sub === 'appliance') { body.innerHTML = bkApplianceHtml(); refreshIcons(); return; }
   if (st.loading && !st.summary) { body.innerHTML = uiNote('Đang tải dữ liệu backup…'); return; }
   if (st.error) { body.innerHTML = `<section class="table-card">${uiError(`Không tải được dữ liệu backup: ${st.error}`)}</section>`; return; }
   const s = st.summary;
@@ -916,6 +921,8 @@ async function renderBackupView() {
   bindBackupHead();
   bindBackupBody();
   bindBackupDiagnose();
+  bindBackupAppliance();
+  if (st.sub === 'appliance') { bkaReset(); bkaTakeQuery(); renderBackupBody(); return; }
   if (st.sub === 'diagnose') { renderBackupBody(); return; }
   if (st.sub === 'config') {
     if (!st.thresholds) { try { st.thresholds = await api.backup.getThresholds(); } catch (err) { bkSetStatus(err.message, true); } }

@@ -805,6 +805,7 @@ def flex_items(db: Session) -> List[Dict[str, Any]]:
     hardware data) and one per source whose allocated capacity reaches 80 % of the physical capacity."""
     from .config import get_settings
     from .flex.models import FlexComponent, FlexNode, FlexSourceState
+    from .flex.service import capacity_level
     from .timeutil import to_vn_str
     cfgs = {c.key: c for c in get_settings().flex()}
     if not cfgs:
@@ -852,8 +853,8 @@ def flex_items(db: Session) -> List[Dict[str, Any]]:
         if not cap or alloc is None:
             continue
         pct = alloc / cap * 100
-        level = "crit" if pct >= 100 or (avail is not None and avail < 0) else "bad" if pct >= 90 else "warn" if pct >= 80 else None
-        if level is None:
+        level = capacity_level(pct, avail)
+        if level == "ok":
             continue
         name = cfgs[st.source_key].name or st.source_key
         left = f", còn trống {'−' if avail < 0 else ''}{_bytes_text(abs(avail))}" if avail is not None else ""

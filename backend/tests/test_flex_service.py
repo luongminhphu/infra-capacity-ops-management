@@ -1,0 +1,187 @@
+"""N0b-2a: Flex Appliance page data (flex/service.py) and /api/flex."""
+import datetime as dt
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from app import inbox, metrics
+from app.backup import analysis
+from app.config import get_settings
+from app.database import SessionLocal
+from app.flex import FlexConfig, collector, service
+from app.flex.models import FlexComponent, FlexNode, FlexSourceState
+from app.models import BackupJob, BackupStorageSnapshot, BackupSyncRun, DataSource, MetricPoint
+from test_spend_opex import admin, app_  # noqa: F401  (fixtures)
+
+KEY, NBU = "flex-s", "nbu-fx"
+TB = 10 ** 12
+
+
+@pytest.fixture()
+def db(app_, admin):
+    from app import sources
+    s = SessionLocal()
+
+    def wipe():
+        for m in (FlexComponent, FlexNode, FlexSourceState):
+            s.query(m).delete()
+        s.query(MetricPoint).filter(MetricPoint.kind == "flex").delete()
+        for m in (BackupJob, BackupStorageSnapshot, BackupSyncRun):
+            s.query(m).filter(m.nbu_key == NBU).delete()
+        s.query(DataSource).filter(DataSource.kind == "flex").delete()
+        s.commit()
+        sources.invalidate_cache()
+        analysis.invalidate_jobs_cache()
+    wipe()
+    assert admin.post("/api/admin/sources", json={"kind": "flex", "key": KEY, "name": "Flex test", "demo": True}).status_code == 200
+    sources.invalidate_cache()
+    collector.sync(s, FlexConfig(key=KEY, name="Flex test", host="", demo=True))
+    s.query(MetricPoint).filter(MetricPoint.kind == "flex").delete()
+    s.commit()
+    yield s
+    wipe()
+    s.close()
+
+
+def _src(db):
+    return service.report(db, KEY)["sources"][0]
+
+
+def _set(db, **fields):
+    st = db.get(FlexSourceState, KEY)
+    for k, v in fields.items():
+        setattr(st, k, json.dumps(v) if isinstance(v, (dict, list)) else v)
+    db.commit()
+
+
+def _kinds(src):
+    return {i["kind"] for i in src["issues"]}
+
+
+def test_demo_report_shape(db):
+    s = _src(db)
+    assert s["state"] == "ok" and s["level"] == "crit" and len(s["nodes"]) == 1
+    n = s["nodes"][0]
+    assert n["level"] == "crit" and not n["stale"] and n["hwError"] is None
+    assert [e["kind"] for e in n["enclosures"]] == ["appliance", "rbods"]
+    power = next(t for t in n["enclosures"][0]["types"] if t["type"] == "Power")["components"]
+    assert [c["level"] for c in power] == ["ok", "crit"]
+    assert {i["title"] for i in s["issues"] if i["kind"] == "component"} == {"Power Supply 2: Failed", "Disk 7: Degraded"}
+    assert s["capacity"]["allocatedPct"] == 62.0 and s["capacity"]["level"] == "ok"
+    assert len(s["capacity"]["volumes"]) == 6 and "không cho biết phần đã dùng" in s["capacity"]["note"]
+    assert any(i["level"] == "crit" and "1 linh kiện Power" in i["text"] for i in s["insights"])
+    assert service.report(db, "khong-co")["sources"] == []
+
+
+def test_real_capacity_case_and_shared_level(db):
+    _set(db, storage_json={"capacity": 82003982381219, "allocated": 82521411645939, "available": -517429264720, "reserved": 0, "enclosures": []})
+    s = _src(db)
+    assert s["capacity"]["allocatedPct"] == 100.6 and s["capacity"]["level"] == "crit"
+    assert any(i["kind"] == "capacity" and i["level"] == "crit" for i in s["issues"])
+    assert any("100,6 %" in i["text"] and "−517,4 GB" in i["text"] for i in s["insights"])
+    inb = [i for i in inbox.flex_items(db) if i["alertKey"].startswith("flexcap|")]
+    assert [i["level"] for i in inb] == ["crit"]
+    for alloc, level in ((85, "warn"), (91, "bad"), (70, "ok"), (100, "crit")):
+        assert service.capacity_level(alloc, 100 - alloc) == level
+    assert service.capacity_level(50, -1) == "crit" and service.capacity_level(None, None) == "ok"
+
+
+def test_hardware_error_node(db):
+    n = db.query(FlexNode).one()
+    n.hw_error_code, n.hw_last_failed = "V-476-0-30002", dt.datetime.utcnow() - dt.timedelta(days=2)
+    db.query(FlexComponent).delete()
+    db.commit()
+    s = _src(db)
+    node = s["nodes"][0]
+    assert node["hwError"]["code"] == "V-476-0-30002" and node["level"] == "bad" and node["enclosures"] == []
+    assert "hwError" in _kinds(s)
+    assert any("V-476-0-30002" in i["text"] for i in s["insights"])
+    n.hw_last_failed = dt.datetime.utcnow() - dt.timedelta(days=9)
+    db.commit()
+    assert _src(db)["nodes"][0]["level"] == "crit"
+
+
+def test_nbu_pools_match_and_miss(db, monkeypatch):
+    s = _src(db)
+    assert s["nbuPools"] is None and "nbu.demo.local" in s["nbuNote"]
+    real = get_settings()
+    cfg = SimpleNamespace(key=NBU, host="nbu.other-domain.test")
+    monkeypatch.setattr(service, "get_settings", lambda: SimpleNamespace(flex=real.flex, netbackups=lambda: [cfg]))
+    run = BackupSyncRun(nbu_key=NBU, status="ok", started_at=dt.datetime.utcnow(), pool_count=1)
+    db.add(run)
+    db.flush()
+    db.add(BackupStorageSnapshot(run_id=run.id, nbu_key=NBU, name="dp-1", storage_type="PureDisk", total_bytes=100.0, used_bytes=40.0,
+                                 high_water_pct=90.0, state="UP", captured_at=dt.datetime.utcnow()))
+    db.commit()
+    s = _src(db)
+    assert s["nbuKey"] == NBU and s["nbuNote"] is None
+    assert [(p["name"], p["usedPct"], p["highWaterPct"], p["state"]) for p in s["nbuPools"]] == [("dp-1", 40.0, 90.0, "UP")]
+
+
+def test_trend_forecast_days_to_full(db):
+    _set(db, storage_json={"capacity": 15 * TB, "allocated": 5 * TB, "available": 10 * TB, "enclosures": []})
+    now = dt.datetime.utcnow()
+    for d in range(5):
+        metrics.record(db, "flex", [(KEY, "allocated", (1 + d) * TB)], at=now - dt.timedelta(days=4 - d))
+    db.commit()
+    t = _src(db)["capacity"]["trend"]
+    assert len(t["points"]) == 5 and t["perDayBytes"] == pytest.approx(TB, rel=0.01) and t["daysToFull"] == pytest.approx(10, abs=0.2)
+    assert any("Dự báo" in i["text"] and i["level"] == "bad" for i in _src(db)["insights"])
+    db.query(MetricPoint).filter(MetricPoint.kind == "flex").delete()
+    db.commit()
+    assert _src(db)["capacity"]["trend"]["daysToFull"] is None
+
+
+def _job(i, media, end, client="vm-a"):
+    return BackupJob(nbu_key=NBU, job_id=i, category="backup", policy_name="pol", client_name=client, client_key=client, status=129,
+                     start_time=end - dt.timedelta(minutes=5), end_time=end, media_server=media)
+
+
+def test_issue_detail_counts_only_media_servers_of_the_node(db, monkeypatch):
+    real = get_settings()
+    monkeypatch.setattr(service, "get_settings", lambda: SimpleNamespace(flex=real.flex, netbackups=lambda: [SimpleNamespace(key=NBU, host="nbu.demo.local")]))
+    now = dt.datetime.utcnow()
+    db.add(BackupSyncRun(nbu_key=NBU, status="ok", started_at=now, pool_count=0))
+    db.add_all([_job(1, "media01.demo.local", now - dt.timedelta(minutes=30)), _job(2, "media01", now - dt.timedelta(minutes=20), "vm-b"),
+                _job(3, "other-media", now - dt.timedelta(minutes=10)), _job(4, "media01.demo.local", now - dt.timedelta(days=3))])
+    db.commit()
+    s = _src(db)
+    psu = next(i for i in s["issues"] if i["title"].startswith("Power Supply"))
+    d = service.issue(db, KEY, psu["id"])
+    cj = d["concurrentJobs"]
+    assert cj["label"] == "Job lỗi cùng thời gian" and cj["total"] == 2 and cj["baselinePerDay"] == 0.1
+    assert {j["client"] for j in cj["sampleJobs"]} == {"vm-a", "vm-b"} and all("ip" in j for j in cj["sampleJobs"])
+    assert d["measures"] and any(m["label"] == "Trạng thái (State)" and m["value"] == "Failed" for m in d["measures"])
+    assert "support" not in " ".join(d["actions"]).lower() and d["issue"]["since"] is not None
+    assert service.issue(db, KEY, "FLX-NOPE") is None and service.issue(db, "none", psu["id"]) is None
+
+
+def test_actions_never_suggest_writes(db):
+    _set(db, storage_json={"capacity": 100, "allocated": 120, "available": -20, "enclosures": []})
+    n = db.query(FlexNode).one()
+    n.hw_error_code, n.hw_last_failed = "V-1", dt.datetime.utcnow()
+    n.last_cached = dt.datetime.utcnow() - dt.timedelta(hours=5)
+    db.commit()
+    s = _src(db)
+    assert {"component", "hwError", "stale", "capacity"} <= _kinds(s)
+    for i in s["issues"]:
+        d = service.issue(db, KEY, i["id"])
+        assert d["actions"] and "support" not in " ".join(d["actions"]).lower()
+        if i["kind"] == "hwError":
+            assert "V-1" in d["actions"][0]
+
+
+def test_routes(db, admin, app_):
+    from fastapi.testclient import TestClient
+    r = admin.get("/api/flex", params={"source": KEY})
+    assert r.status_code == 200 and r.json()["sources"][0]["key"] == KEY
+    iid = r.json()["sources"][0]["issues"][0]["id"]
+    assert admin.get(f"/api/flex/issues/{iid}", params={"source": KEY}).json()["issue"]["id"] == iid
+    assert admin.get("/api/flex/issues/FLX-NOPE", params={"source": KEY}).status_code == 404
+    assert TestClient(app_).get("/api/flex").status_code == 401
+
+
+def test_route_hidden_without_backup_feature(db, admin, monkeypatch):
+    monkeypatch.setattr("app.features.is_on", lambda f, feat: feat != "backup")
+    assert admin.get("/api/flex").status_code == 404

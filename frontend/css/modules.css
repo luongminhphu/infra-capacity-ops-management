@@ -1685,3 +1685,50 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .bkd-day-n,.bkd-day-l{font-size:var(--fs-caption);line-height:var(--lh-micro);color:var(--text-secondary);}
 .bkd-day.is-current .bkd-day-n,.bkd-day.is-current .bkd-day-l{color:var(--text-primary);font-weight:600;}
 @media (max-width:640px){.bkd-day-l{display:none;}.bkd-days{height:96px;}}
+
+/* Backup → Flex Appliance (N0b-2a). Levels use the status tokens; every level also carries a glyph + a label. */
+.bka-wrap{display:flex;flex-direction:column;gap:var(--space-4);min-width:0;}
+.bka-bar-top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-3);}
+.bka-bar-top .field{min-width:0;}
+.bka-insights{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2);}
+.bka-insights li{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-2);min-width:0;}
+.bka-insights li>span:last-child{flex:1 1 240px;min-width:0;overflow-wrap:anywhere;}
+.bka-node{border-top:1px solid var(--border);padding:var(--space-3) 0;min-width:0;}
+.bka-node.is-focus{outline:2px solid var(--brand);outline-offset:4px;}
+.bka-node-h{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
+.bka-node-h h3{margin:0;font-size:var(--fs-body);overflow-wrap:anywhere;}
+.bka-facts{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-4);margin:var(--space-2) 0;}
+.bka-fact{overflow-wrap:anywhere;}
+.bka-alert{margin:var(--space-2) 0;padding:var(--space-3);background:var(--status-bad-bg);border:1px solid var(--status-bad);border-left-width:4px;border-radius:var(--radius-sm);overflow-wrap:anywhere;}
+.bka-alert p{margin:var(--space-1) 0 0;}
+.bka-stale{margin:var(--space-2) 0;}
+.bka-encl-list{display:flex;flex-direction:column;gap:var(--space-3);}
+.bka-encl{padding:var(--space-2) var(--space-3);background:var(--bg-surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);min-width:0;}
+.bka-encl-h{font-weight:600;margin-bottom:var(--space-1);}
+.bka-type{margin-top:var(--space-2);}
+.bka-type-h{font-size:var(--fs-caption);color:var(--text-secondary);margin-bottom:var(--space-1);}
+.bka-cells{display:flex;flex-wrap:wrap;gap:var(--space-1);}
+.bka-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:84px;min-height:44px;padding:var(--space-1);font:inherit;font-size:var(--fs-caption);line-height:var(--lh-micro);color:var(--text-primary);background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-sm);cursor:pointer;overflow-wrap:anywhere;text-align:center;}
+.bka-cell:hover{border-color:var(--border-strong);}
+.bka-glyph{font-weight:700;}
+.bka-cell.is-ok .bka-glyph{color:var(--status-ok);}
+.bka-cell.is-warn{background:var(--status-warn-bg);}
+.bka-cell.is-warn .bka-glyph{color:var(--status-warn-glyph);}
+.bka-cell.is-bad{background:var(--status-bad-bg);border-left:3px solid var(--status-bad);}
+.bka-cell.is-bad .bka-glyph{color:var(--status-bad);}
+.bka-cell.is-crit{background:var(--status-crit-solid);border-color:var(--status-crit-solid);color:var(--status-crit-ink);}
+.bka-cell.is-crit .bka-glyph{color:var(--status-crit-ink);}
+.bka-cell.is-na{background:var(--na-bg);border-style:dashed;}
+.bka-bar{position:relative;height:16px;margin:var(--space-3) 0 var(--space-1);background:var(--bg-surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden;}
+.bka-bar-fill{position:absolute;inset:0 auto 0 0;background:var(--status-ok);}
+.bka-bar-fill.is-warn{background:var(--status-warn);}
+.bka-bar-fill.is-bad{background:var(--status-bad);}
+.bka-bar-fill.is-crit{background:var(--status-crit-solid);}
+.bka-bar-over{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,var(--status-crit-solid) 0 4px,var(--bg-surface) 4px 8px);}
+.bka-bar-limit{position:absolute;top:-1px;bottom:-1px;width:2px;margin-left:-1px;background:var(--text-primary);}
+.bka-bar-t{margin:0 0 var(--space-3);overflow-wrap:anywhere;}
+.bka-chart{position:relative;height:220px;margin-bottom:var(--space-2);}
+.bka-kv th{width:40%;text-align:left;font-weight:500;color:var(--text-secondary);overflow-wrap:anywhere;}
+.bka-kv td{overflow-wrap:anywhere;}
+@media (max-width:640px){.bka-cell{width:calc(33.333% - var(--space-1));}}
+.bka-fact .muted-sub,.bka-type-h .muted-sub{display:inline;}

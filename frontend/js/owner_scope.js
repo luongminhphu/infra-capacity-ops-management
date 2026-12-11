@@ -5,7 +5,7 @@
    same numbers on the same subset of VMs. Remembered per user (uiPref "ownerScope").
    ========================================================= */
 const OWNER_SCOPED_PATHS = [/^\/data\/latest(\?|$)/, /^\/compliance\/findings(\?|$)/, /^\/export\/csv(\?|$)/,
-  /^\/reports\/(pdf|brief|planning)(\?|$)/, /^\/dashboard\/executive(\?|$)/, /^\/backup\/(summary|report\/pdf|report\/xlsx|diagnose(\/report\.(pdf|xlsx)|\/[^/?]+\/ai)?)(\?|$)/, /^\/infra\/(snapshots|alarms)(\?|$)/,
+  /^\/reports\/(pdf|brief|planning)(\?|$)/, /^\/dashboard\/executive(\?|$)/, /^\/backup\/(summary|report\/pdf|report\/xlsx|diagnose(\/report\.(pdf|xlsx)|\/[^/?]+\/ai)?)(\?|$)/, /^\/infra\/(snapshots|alarms)(\?|$)/, /^\/flex\/issues\/[^/?]+(\?|$)/,
   /^\/incidents(\/(stats|report\.(pdf|xlsx)))?(\?|$)/, /^\/changes(\/stats)?(\?|$)/, /^\/hardware(\/report\.(pdf|xlsx))?(\?|$)/, /^\/correlation\/(findings|devices|report\.(pdf|xlsx))(\?|$)/, /^\/endpoint(\/report\.(pdf|xlsx))?(\?|$)/, /^\/agent-compliance(\/(exemptions|report\.xlsx|report-(technical|executive)\.pdf))?(\?|$)/, /^\/(sla|kpi)(\?|$)/, /^\/itsm\/provision(\/report\.(pdf|xlsx))?(\?|$)/, /^\/dr\/clients\/[^/?]+(\?|$)/,
   /^\/infra\/report\.(pdf|xlsx)(\?|$)/, /^\/systems\/report\.(pdf|xlsx)(\?|$)/, /^\/systems\/mail-drafts(\/(preview|download))?(\?|$)/,
   /^\/(showback|lifecycle|dr)(\/report\.(pdf|xlsx))?(\?|$)/, /^\/showback\/reclaim(\.xlsx)?(\?|$)/, /^\/(health-score|contention(\/heatmap)?)(\?|$)/, /^\/outage(\/(targets|report\.(pdf|xlsx)))?(\?|$)/];

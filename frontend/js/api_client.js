@@ -190,6 +190,8 @@
     'syncAll': _apiFn('POST', '/backup/sync-all', [], 'backup.syncAll'),
     'getThresholds': _apiFn('GET', '/backup/thresholds', [], 'backup.getThresholds'),
     'putThresholds': _apiFn('PUT', '/backup/thresholds', [], 'backup.putThresholds'),
+    'flexReport': _apiFn('GET', '/flex', [], 'backup.flexReport'),
+    'flexIssue': _apiFn('GET', '/flex/issues/{issue_id}', ['issue_id'], 'backup.flexIssue'),
   };
 
   api.baseline = {
