@@ -66,7 +66,7 @@ def auth_error(status: Optional[int], path: str, detail: Optional[str], expires:
     from ..timeutil import to_vn_str
     now = now or dt.datetime.utcnow()
     why = (f"token đã hết hạn lúc {to_vn_str(expires)}" if expires and expires <= now
-           else "token bị thu hồi, sai, hoặc tài khoản tạo token không có quyền xem appliance")
+           else "token là predefined token (Metrics / Support), bị thu hồi, sai, hoặc tài khoản tạo token không có quyền xem appliance")
     flex_msg = ""
     try:
         doc = json.loads(detail or "")

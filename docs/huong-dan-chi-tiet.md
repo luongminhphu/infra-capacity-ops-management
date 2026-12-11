@@ -1903,7 +1903,7 @@ Menu **Vận hành → Backup & DR → Flex Appliance** (`#/backup/appliance`, c
 
 Giới hạn: Flex chỉ cho biết dung lượng **cấp phát** của volume, không cho biết phần đã dùng (xem disk pool NetBackup). Lỗi linh kiện đã hết không còn dấu ở mức linh kiện; lịch sử mức của node nằm ở Vận hành → Sự cố. Media server ghép với job theo tên ngắn của hostname instance. Nút *PDF* / *Excel* trên trang (và thẻ Flex Appliance ở Trung tâm báo cáo) xuất cùng số liệu: nhận định, dung lượng, vấn đề, linh kiện không bình thường, volume, instance kèm IP, disk pool.
 
-Lỗi 401 / 403 khi đọc Flex: ICO ghi *Flex từ chối token* kèm lý do — token đã hết hạn (đọc từ hạn ghi trong token) hoặc bị thu hồi / sai / tài khoản tạo token không có quyền xem appliance — và thông điệp Flex trả về. Cách xử lý: tạo personal API token mới trên Flex Appliance Console bằng tài khoản có quyền xem, dán lại ở Cài đặt → Kết nối nguồn dữ liệu.
+Lỗi 401 / 403 khi đọc Flex: ICO ghi *Flex từ chối token* kèm lý do — token đã hết hạn (đọc từ hạn ghi trong token) hoặc là predefined token, bị thu hồi / sai / tài khoản tạo token không có quyền xem appliance — và thông điệp Flex trả về. ICO cần **personal API token** của một tài khoản chỉ xem; không dùng *Settings → Predefined API tokens*: Metrics token chỉ đọc được số đo hiệu năng (403 với `/v1/nodes`), Support token có quyền tạo / xoá gói log (quyền ghi, trái quy tắc chỉ đọc). Cách xử lý: tạo personal API token mới bằng tài khoản có quyền xem, dán lại ở Cài đặt → Kết nối nguồn dữ liệu.
 
 API: `GET /api/flex?source=`, `GET /api/flex/issues/{id}?source=`.
 
