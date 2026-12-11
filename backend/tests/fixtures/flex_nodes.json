@@ -1,0 +1,29 @@
+[
+ {
+  "name": "flex-n1",
+  "serial-number": "SN1",
+  "state": "RUNNING",
+  "version": "6.1",
+  "firmware-version": "-",
+  "bios-version": "B1",
+  "upgrade-state": 3,
+  "ipaddress": "10.0.0.4",
+  "cpu": {
+   "threads": 64
+  },
+  "memory": {
+   "total": 256585
+  },
+  "ipmi": {
+   "ip-addresses": [
+    "10.0.0.5",
+    "10.0.0.6"
+   ]
+  }
+ },
+ {
+  "name": "flex-n2",
+  "serial-number": "SN2",
+  "state": "RUNNING"
+ }
+]

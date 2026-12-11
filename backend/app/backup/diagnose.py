@@ -1,12 +1,14 @@
 """Why did backup jobs fail on one Vietnam day (N0): failure clusters over the 14-day baseline, with evidence that carries
 its measuring time and a 3-step confidence. Pure functions; `service.diagnose_report` reads the database."""
 import datetime as dt
+import re
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from ..shared.codes import fnv_code
+from ..shared.identity import short_name
 from ..shared.levels import LEVEL_RANK
-from ..timeutil import to_iso_utc, to_vn_date
+from ..timeutil import to_iso_utc, to_vn_date, to_vn_str
 from . import status_codes as sc
 from .analysis import DEFAULT_HWM_PCT, _leaf_jobs
 
@@ -20,6 +22,10 @@ UNKNOWN = "(không rõ)"
 CONF_RANK = {"matched": 2, "code_only": 1, "current_only": 0}
 DISK_DOWN_CODES = (2074, 2106, 213)
 RETRY_WINDOW = dt.timedelta(hours=4)
+FLEX_MAX = 5
+FLEX_NONE = {"fan", "power", "psu", "temperature", "thermal"}                       # these tokens in a Flex component type: no group
+FLEX_TYPES = {"storage": {"disk", "disks", "drive", "enclosure", "raid", "controller", "storage", "shelf"},   # whole-word tokens -> failure group
+              "client": {"network", "nic", "fc", "fibre", "fibrechannel", "hba", "adapter", "port", "ports", "interface"}}
 
 
 def _ck(j: Dict[str, Any]) -> Any:
@@ -87,6 +93,37 @@ def _pool_evidence(pool: str, snaps: List[Dict[str, Any]], last_at: dt.datetime,
     return ev, facts
 
 
+def _flex_evidence(group: str, nbu: str, jobs: List[Dict[str, Any]], last: dt.datetime, slack: dt.timedelta, flex_hw: List[Dict[str, Any]],
+                   persistent: bool) -> List[Dict]:
+    """Hardware state of the Flex node that runs the cluster's media server (NB-F1): evidence only, never a cause. A component error
+    counts only for a group it can explain and only if it began before the cluster ended; unreadable hardware health counts for every
+    group when it began before the cluster ended. A persistent cluster has no failure moment, so nothing is `matched`."""
+    media = {short_name(j.get("mediaServer")) for j in jobs}
+    first = min(j["endTime"] for j in jobs)
+    comps, notes = [], []
+    for n in flex_hw:
+        if n["nbuKey"] != nbu or not (n["mediaHosts"] & media):
+            continue
+        when = to_iso_utc(n.get("lastCached")) if n.get("lastCached") else None
+        h = n.get("hwError")
+        if h and h.get("since") and h["since"] <= last + slack:
+            notes.append({"kind": "flex", "measuredAt": when, "confidence": "current_only",
+                          "text": f"Không đọc được sức khoẻ phần cứng node {n['node']} (mã {h['code']}) từ {to_vn_str(h['since'])}"
+                                  " — lỗi phần cứng có thể không hiện"})
+        for c in n["components"]:
+            tokens = set(re.split(r"[^a-z0-9]+", (c["type"] or "").lower()))
+            since = c.get("since")
+            if tokens & FLEX_NONE or not tokens & FLEX_TYPES.get(group, set()) or (since and since > last + slack):
+                continue
+            matched = not persistent and since is not None and abs(since - first) <= slack
+            text = f"Node {n['node']}: {c['type']} {c['id']} {c['state']}"
+            if not matched:
+                text += f" (từ {to_vn_str(since)}, không chắc liên quan)" if since else " (không rõ thời điểm, không chắc liên quan)"
+            comps.append({"kind": "flex", "text": text, "measuredAt": to_iso_utc(since) if matched else when,
+                          "confidence": "matched" if matched else "current_only"})
+    return (notes + sorted(comps, key=lambda e: e["confidence"] != "matched"))[:FLEX_MAX]
+
+
 def _cause(group: str, top: int, evidence: List[Dict], facts: Dict) -> Tuple[str, str]:
     """(cause, confidence): the confidence is the best evidence the cause is actually built on, else code_only."""
     if facts.get("matched"):
@@ -99,7 +136,7 @@ def _cause(group: str, top: int, evidence: List[Dict], facts: Dict) -> Tuple[str
     return f"{sc.GROUPS[group]} — chưa có bằng chứng ngoài mã lỗi", "code_only"
 
 
-def _diagnosis(day, nbu, group, scope, jobs, baseline, persist_days, pool_history, unit_pool, try_logs, hwm_default, slack, owner) -> Dict[str, Any]:
+def _diagnosis(day, nbu, group, scope, jobs, baseline, persist_days, pool_history, unit_pool, try_logs, hwm_default, slack, owner, flex_hw) -> Dict[str, Any]:
     n = len(jobs)
     jobs = sorted(jobs, key=lambda j: j["endTime"])
     first, last = jobs[0]["endTime"], jobs[-1]["endTime"]
@@ -121,6 +158,7 @@ def _diagnosis(day, nbu, group, scope, jobs, baseline, persist_days, pool_histor
                 evidence.append({"kind": "trylog", "text": "\n".join(hits), "measuredAt": to_iso_utc(tl.get("endedAt") or j["endTime"]),
                                  "confidence": "matched" if tl.get("status") == top else "code_only"})
             break
+    evidence += _flex_evidence(group, nbu, jobs, last, slack, flex_hw, persist_days is not None)
     evidence.append({"kind": "code", "text": f"{codes[top]} job lỗi mã {top} — {sc.describe(top)}", "measuredAt": None, "confidence": "code_only"})
     cause, conf = _cause(group, top, evidence, facts)
     newest = list(reversed(jobs))
@@ -162,7 +200,8 @@ def _history(units: List[Dict[str, Any]], day: dt.date) -> List[Dict[str, Any]]:
 
 def diagnose(jobs: List[Dict[str, Any]], day: dt.date, *, pool_history: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
              try_logs: Dict[Tuple[str, int], Dict[str, Any]], hwm_default: float = DEFAULT_HWM_PCT,
-             slack: dt.timedelta = dt.timedelta(hours=2), owner_clients: Optional[Set] = None) -> Dict[str, Any]:
+             slack: dt.timedelta = dt.timedelta(hours=2), owner_clients: Optional[Set] = None,
+             flex_hw: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     """owner_clients (canonical client keys): keep the diagnoses with at least one job of those clients (judged on the whole cluster) and
     only their scattered jobs; `totals` and `history` stay estate-wide (`scopeNote`)."""
     units = _units(jobs)
@@ -191,7 +230,7 @@ def diagnose(jobs: List[Dict[str, Any]], day: dt.date, *, pool_history: List[Dic
             if owner_clients is not None and not any(_ck(j) in owner_clients for j in js):
                 continue
             persist = None if spike or n < MIN_JOBS else len(base_days[(nbu, g, scope)])
-            diagnoses.append(_diagnosis(day, nbu, g, scope, js, b, persist, pool_history, unit_pool, try_logs, hwm_default, slack, owner_clients))
+            diagnoses.append(_diagnosis(day, nbu, g, scope, js, b, persist, pool_history, unit_pool, try_logs, hwm_default, slack, owner_clients, flex_hw or []))
         else:
             rest += js
     diagnoses.sort(key=lambda d: (LEVEL_RANK[d["level"]], -d["jobs"]))

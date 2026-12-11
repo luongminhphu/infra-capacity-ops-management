@@ -5,7 +5,7 @@
   stale  — the last good sync is older than that (scheduler stopped, source skipped / busy for a long time);
   never  — no sync yet (a source added since the last round: Đồng bộ ngay reads it at once).
 
-Families: virtualisation (vCenter / Proxmox VE / Nutanix — snapshot_runs), backup (NetBackup — backup_sync_runs),
+Families: virtualisation (vCenter / Proxmox VE / Nutanix — snapshot_runs), backup (NetBackup — backup_sync_runs), flex (Flex Appliance — flex_source_state),
 storage (Pure / NetApp — storage_array_states), hardware (Dell OME — hw_source_state). Reads the database only.
 """
 import datetime as dt
@@ -14,9 +14,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-FAMILIES = {"virtualization": "Ảo hoá", "backup": "Backup", "storage": "Storage", "hardware": "Dell OME", "ipam": "IPAM", "itsm": "ServiceDesk", "endpoint": "Endpoint (Sophos)", "monitoring": "Giám sát (Zabbix)", "std_agents": "Agent tiêu chuẩn"}
+FAMILIES = {"virtualization": "Ảo hoá", "backup": "Backup", "flex": "Flex Appliance", "storage": "Storage", "hardware": "Dell OME", "ipam": "IPAM", "itsm": "ServiceDesk", "endpoint": "Endpoint (Sophos)", "monitoring": "Giám sát (Zabbix)", "std_agents": "Agent tiêu chuẩn"}
 KIND_LABELS = {"vcenter": "vCenter", "proxmox": "Proxmox VE", "nutanix": "Nutanix", "netbackup": "NetBackup",
-               "pure": "Pure FlashArray", "netapp": "NetApp ONTAP", "ome": "Dell OME", "gestioip": "GestióIP", "sdp": "ServiceDesk Plus", "sophos": "Sophos Central", "zabbix": "Zabbix", "elastic": "Elastic Fleet (HSOC)", "pmp": "Patch Manager Plus"}
+               "pure": "Pure FlashArray", "netapp": "NetApp ONTAP", "ome": "Dell OME", "gestioip": "GestióIP", "sdp": "ServiceDesk Plus", "sophos": "Sophos Central", "zabbix": "Zabbix", "elastic": "Elastic Fleet (HSOC)", "pmp": "Patch Manager Plus", "flex": "Flex Appliance"}
 STATE_TEXT = {"ok": "Kết nối tốt", "error": "Lỗi kết nối", "stale": "Dữ liệu cũ", "never": "Chưa đồng bộ"}
 STATE_LEVEL = {"ok": "ok", "error": "crit", "stale": "warn", "never": "na"}
 STALE_FACTOR = 3
@@ -81,6 +81,7 @@ def configured() -> List[Tuple[str, str, Any]]:
     for c in s.vcenters():
         out.append(("virtualization", {"vmware": "vcenter"}.get(getattr(c, "platform", "vmware"), getattr(c, "platform", "vcenter")), c))
     out += [("backup", "netbackup", c) for c in s.netbackups()]
+    out += [("flex", "flex", c) for c in s.flex()]
     out += [("storage", c.vendor, c) for c in s.storages()]
     out += [("hardware", getattr(c, "kind", "ome"), c) for c in s.hardware()]
     out += [("ipam", getattr(c, "kind", "gestioip"), c) for c in s.ipam()]
@@ -93,6 +94,7 @@ def configured() -> List[Tuple[str, str, Any]]:
 
 def status_all(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
     from .endpoint.models import EpSourceState
+    from .flex.models import FlexSourceState
     from .hardware.models import HwSourceState
     from .ipam.models import IpamSourceState
     from .itsm.models import ItsmSourceState
@@ -101,9 +103,10 @@ def status_all(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str,
     from .models import BackupSyncRun, SnapshotRun, StorageArrayState
     now = now or dt.datetime.utcnow()
     srcs = configured()
-    keys = lambda fam: [c.key for f, _k, c in srcs if f == fam]  # noqa: E731
+    keys = lambda fam: [c.key for f, _, c in srcs if f == fam]  # noqa: E731
     data = {"virtualization": _runs(db, SnapshotRun, "vcenter_key", keys("virtualization")),
             "backup": _runs(db, BackupSyncRun, "nbu_key", keys("backup")),
+            "flex": _states(db, FlexSourceState, keys("flex")),
             "storage": _states(db, StorageArrayState, keys("storage")),
             "hardware": _states(db, HwSourceState, keys("hardware")),
             "ipam": _states(db, IpamSourceState, keys("ipam")),

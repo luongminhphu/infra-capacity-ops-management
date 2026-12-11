@@ -7,7 +7,7 @@ from .report_pdf import COLORS, svg_bar_chart
 from .timeutil import parse_iso_to_vn_str as vn_time
 
 CONF_LABEL = {"matched": "Khớp phạm vi + thời gian", "code_only": "Chỉ khớp mã lỗi", "current_only": "Trạng thái hiện tại, không chắc lúc lỗi"}
-KIND_LABEL = {"pool": "Disk pool", "volume": "Volume", "trylog": "Try-log", "code": "Mã lỗi"}
+KIND_LABEL = {"pool": "Disk pool", "volume": "Volume", "trylog": "Try-log", "code": "Mã lỗi", "flex": "Phần cứng Flex"}
 SAMPLE_ROWS = 20
 
 
@@ -81,7 +81,7 @@ pre{{white-space:pre-wrap;font-size:8pt;margin:2px 0;}}</style></head>
     <div class="cover-title" style="margin-bottom:6px;">Chẩn đoán lỗi backup — ngày {esc(day)}</div>
     <div class="meta-row">{meta}</div>
   </div></div>
-  <div class="section"><div class="section-title">{level_pill(worst)} Tổng kết</div><p>{esc(d['headline'])}</p>{tiles}</div>
+  <div class="section"><div class="section-title">{level_pill(worst)} Tổng kết</div><p>{esc(d['headline'])}</p><div class="stat-row">{tiles}</div></div>
   <div class="section"><div class="section-title">14 ngày gần nhất</div>{_history_html(d)}</div>
   <div class="section"><div class="section-title">Cách đọc</div>{READING}</div>
   {blocks}

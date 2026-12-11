@@ -268,6 +268,7 @@ def _source_names(db: Session) -> set:
     """Names of the other sources an AI fact can carry: datastores, storage arrays / volumes, Dell OME devices, IPAM
     hostnames (review C1), Sophos endpoint hostnames (đợt E7), Zabbix host names. Each table is optional (module never synced → empty)."""
     from .endpoint.models import EpEndpoint
+    from .flex.models import FlexNode, FlexSourceState
     from .hardware.models import HwDeviceState
     from .ipam.models import IpamHost
     from .models import BackupJob, BackupStorageSnapshot, DatastoreState, StorageArrayState, StorageVolumeState
@@ -276,11 +277,17 @@ def _source_names(db: Session) -> set:
     from .std_agents.models import StdAgentHost
     out: set = set()
     for col in (DatastoreState.name, StorageArrayState.name, StorageVolumeState.name, HwDeviceState.name, IpamHost.hostname,
-                EpEndpoint.hostname, ZbxHost.host, ZbxHost.name, StdAgentHost.hostname, OutageStorageUnit.name, OutageStorageUnit.disk_pool):
+                EpEndpoint.hostname, ZbxHost.host, ZbxHost.name, StdAgentHost.hostname, OutageStorageUnit.name, OutageStorageUnit.disk_pool, FlexNode.name):
         try:
             out |= {n for (n,) in db.query(col).distinct() if n}
         except Exception:  # noqa: BLE001 — table missing on an old install: mask what we know
             db.rollback()
+    try:    # Flex instance names live in a JSON column
+        for (js,) in db.query(FlexSourceState.instances_json):
+            for i in json.loads(js or "[]"):
+                out |= {i.get(k) for k in ("hostname", "name") if isinstance(i, dict) and i.get(k)}
+    except Exception:  # noqa: BLE001
+        db.rollback()
     try:    # NetBackup names (backup_diagnose facts): policy / storage unit / media server of recent jobs, disk pools + volumes of the newest snapshots
         since = dt.datetime.utcnow() - dt.timedelta(days=14)
         for col in (BackupJob.policy_name, BackupJob.storage_unit, BackupJob.media_server):
@@ -302,7 +309,7 @@ def masker_for(db: Session) -> Masker:
 PROMPT_VERSION = "2026-11-sa6"
 # Per task, when a task's prompt changes on its own (bump it with the prompt; the cache and ai_runs follow).
 PROMPT_VERSIONS: Dict[str, str] = {"ask_ico": "2026-11-c2", "quote_extract": "2026-11-h", "doc_split": "2026-12-a",
-                                   "backup_diagnose": "2026-12-a"}
+                                   "backup_diagnose": "2026-12-b"}
 _last = threading.local()
 
 

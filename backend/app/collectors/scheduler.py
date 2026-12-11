@@ -421,6 +421,13 @@ def _sync_monitoring_task(cfg) -> Dict[str, Any]:
         return sync(db, cfg)
 
 
+def _sync_flex_task(cfg) -> Dict[str, Any]:
+    """One Flex Appliance source (flex/collector.py), under its per-source lock."""
+    from ..flex.collector import sync
+    with SessionLocal() as db:
+        return sync(db, cfg)
+
+
 def _sync_std_agent_task(cfg) -> Dict[str, Any]:
     """One Elastic Fleet / Patch Manager Plus source (std_agents/collector.py), under its per-source lock."""
     from ..std_agents.collector import sync
@@ -472,7 +479,7 @@ def sync_everything(settings: Settings, deep: bool = False) -> List[Dict[str, An
     All vCenters, backup servers, storage arrays and OME instances concurrently (vCenters first in the queue:
     backup coverage reads the VM inventory, storage correlation reads the datastores)."""
     vcs, nbus, arrays, hws, ipams = settings.vcenters(), settings.netbackups(), settings.storages(), settings.hardware(), settings.ipam()
-    itsms, eps, mons, stds = settings.itsm(), settings.endpoint(), settings.monitoring(), settings.std_agents()
+    itsms, eps, mons, stds, flexes = settings.itsm(), settings.endpoint(), settings.monitoring(), settings.std_agents(), settings.flex()
     peers = {v: [c.key for c in arrays if c.vendor == v and c.demo] for v in ("pure", "netapp")}
     tasks = [lambda c=c: _sync_vcenter_task(c, settings) for c in vcs] + \
             [lambda c=c: _sync_backup_task(c, settings, deep) for c in nbus] + \
@@ -482,10 +489,11 @@ def sync_everything(settings: Settings, deep: bool = False) -> List[Dict[str, An
             [lambda c=c: _sync_itsm_task(c) for c in itsms] + \
             [lambda c=c: _sync_endpoint_task(c) for c in eps] + \
             [lambda c=c: _sync_monitoring_task(c) for c in mons] + \
+            [lambda c=c: _sync_flex_task(c) for c in flexes] + \
             [lambda c=c: _sync_std_agent_task(c) for c in stds]
     keys = [{"vcenterKey": c.key} for c in vcs] + [{"key": c.key} for c in nbus] + [{"key": c.key} for c in arrays] + \
            [{"key": c.key} for c in hws] + [{"key": c.key} for c in ipams] + [{"key": c.key} for c in itsms] + \
-           [{"key": c.key} for c in eps] + [{"key": c.key} for c in mons] + [{"key": c.key} for c in stds]
+           [{"key": c.key} for c in eps] + [{"key": c.key} for c in mons] + [{"key": c.key} for c in flexes] + [{"key": c.key} for c in stds]
     return run_syncs(tasks, keys, settings.sync_concurrency, deadline_seconds(settings))
 
 

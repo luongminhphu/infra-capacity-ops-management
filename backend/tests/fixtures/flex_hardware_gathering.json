@@ -1,0 +1,6 @@
+{
+ "errorCode": "V-476-0-30002",
+ "errorMessage": "Hardware health information is not available because the system is in the process of gathering data. If this error remains after 15 minutes, run the following command to clear the component statuses: support clear-hardware-status",
+ "last-failed": 1767225600,
+ "last-responded": 1767229200
+}

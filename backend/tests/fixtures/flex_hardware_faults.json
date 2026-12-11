@@ -1,0 +1,43 @@
+{
+ "hostname": "flex-n1",
+ "last-cached": 1767225600,
+ "last-responded": 1767225660,
+ "appliance": [
+  {
+   "id": "appliance",
+   "properties": {
+    "shelfId": "0"
+   },
+   "types": [
+    {
+     "type": "Power",
+     "components": [
+      {
+       "id": "Power Supply 2",
+       "properties": {
+        "State": "Failed",
+        "Status": "Present"
+       }
+      }
+     ]
+    },
+    {
+     "type": "Disk",
+     "components": [
+      {
+       "id": "Disk 7",
+       "properties": {
+        "State": "Degraded",
+        "Status": "Present",
+        "Slot": "7"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "rbods": [],
+ "ebods": [],
+ "jbods": []
+}

@@ -373,7 +373,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
-| Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel) — thẻ Kỹ thuật có tuỳ chọn *Policy giả định chuyển ra NAS* (tên policy, cách nhau dấu phẩy) áp cho cả ba file Backup, Chẩn đoán lỗi backup (PDF + Excel, ngày hôm nay; nút *Mở trang*), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
+| Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel) — thẻ Kỹ thuật có tuỳ chọn *Policy giả định chuyển ra NAS* (tên policy, cách nhau dấu phẩy) áp cho cả ba file Backup, Chẩn đoán lỗi backup (PDF + Excel, ngày hôm nay; nút *Mở trang*), Flex Appliance (PDF + Excel; nút *Mở trang*), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
 | Tài chính | Tổng quan ngân sách (PDF + Excel); **Danh mục dự án** (Excel, lọc loại / trạng thái); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau (Excel kế hoạch, **Tờ trình mua sắm PDF** — bìa, dự toán theo hạng mục, lý do bằng số, gợi ý giá + nguồn, phụ lục BOM host và danh sách thiết bị — và **Excel hồ sơ**: BOM × số host, Dự toán, Thiết bị; `GET /api/spend/plans/{id}/dossier.pdf`, `/dossier-bom.xlsx`, quyền xem Ngân sách), Hồ sơ dự án, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
@@ -1876,7 +1876,21 @@ Menu **Vận hành → Backup & DR → Chẩn đoán lỗi** (`#/backup/diagnose
 - **Ba bậc tin cậy**: *Khớp phạm vi + thời gian* (vd job lỗi 129 trên storage unit mà disk pool của nó đang ≥ ngưỡng high-water ở snapshot gần giờ lỗi); *Chỉ khớp mã lỗi*; *Trạng thái hiện tại, không chắc lúc lỗi*. Mọi bằng chứng có giờ đo.
 - **Try-log**: ICO đọc try-log của một job lỗi đại diện mỗi cụm. Tài khoản NetBackup chỉ đọc cần quyền RBAC **View** trên job; thiếu quyền thì bằng chứng try-log vắng và hệ thống ghi cảnh báo, đồng bộ vẫn chạy.
 - **Phân tích sâu bằng AI**: nút trong từng chẩn đoán, tác vụ `backup_diagnose` **mặc định tắt** (bật ở Cài đặt → AI & MCP). Kết quả là đề xuất, kiểm chứng trước khi làm.
+- **Phần cứng Flex**: khi nguồn Flex ghép được NetBackup và media server của cụm lỗi chạy trên một node Flex, chẩn đoán kèm bằng chứng *Phần cứng Flex* (tối đa 5): linh kiện đang lỗi hợp nhóm lỗi (ổ đĩa / RAID / enclosure cho Storage; card mạng / cổng cho Client / mạng; nguồn, quạt, nhiệt độ không gắn nhóm nào), node không phản hồi, hoặc không đọc được sức khoẻ phần cứng. Chỉ là bằng chứng: không đổi nguyên nhân hay độ tin cậy; lỗi có từ trước giờ lỗi ghi *không chắc liên quan*.
 - Lọc theo Owner: chỉ hiện chẩn đoán có job của client thuộc VM đang chọn; số job / client toàn cục giữ nguyên.
+
+### Backup → Flex Appliance
+
+Menu **Vận hành → Backup & DR → Flex Appliance** (`#/backup/appliance`, cần module Backup). Đọc từ nguồn Veritas Flex Appliance (Cài đặt → Kết nối nguồn dữ liệu, chỉ đọc). Mỗi nguồn gồm:
+
+- **Nhận định**: vài câu ngắn theo mức (4 bậc): không đọc được phần cứng (mã + từ ngày), số linh kiện lỗi theo loại, cấp phát vượt ngưỡng (kèm phần còn trống, có thể âm), dự báo đầy, dữ liệu phần cứng cũ > 2 giờ, token API sắp hết hạn (≤ 14 ngày), instance không ONLINE.
+- **Sơ đồ phần cứng**: mỗi node một khung, mỗi enclosure một khối, mỗi linh kiện một ô tô theo mức (kèm ký hiệu + nhãn). Thứ tự ô là thứ tự Flex trả về, **không** phải vị trí khe vật lý. Bấm ô để xem State / Status / từ khi nào / thuộc tính. Node Flex báo lỗi phần cứng (vd `V-476-0-30002`: appliance đang thu thập dữ liệu) hiện khung cảnh báo thay cho lưới, vì trong thời gian đó lỗi quạt / nguồn / ổ đĩa không được báo.
+- **Dung lượng**: cấp phát so với dung lượng vật lý (thanh có thể vượt 100 %), xu hướng 30 ngày và dự báo đầy (hồi quy tuyến tính, cần ≥ 3 ngày lịch sử), volume theo instance, và disk pool NetBackup cùng domain. Ghép NetBackup: nguồn NetBackup có host cùng tên ngắn với hostname instance `NetBackupMaster`; không khớp thì trang ghi cần thêm nguồn nào.
+- **Vấn đề**: mỗi lý do khiến mức khác AN TOÀN; *Chi tiết* mở dòng thời gian (từ kho sự kiện), số đo, **Job lỗi cùng thời gian** (job lỗi trên media server của node từ 1 giờ trước lúc bắt đầu, so mức nền 14 ngày trước; lọc theo Owner nếu đang chọn) và việc cần làm. Đây là tương quan thời gian, chưa chứng minh nguyên nhân; việc cần làm không gợi ý lệnh ghi trên appliance.
+
+Giới hạn: Flex chỉ cho biết dung lượng **cấp phát** của volume, không cho biết phần đã dùng (xem disk pool NetBackup). Lỗi linh kiện đã hết không còn dấu ở mức linh kiện; lịch sử mức của node nằm ở Vận hành → Sự cố. Media server ghép với job theo tên ngắn của hostname instance. Nút *PDF* / *Excel* trên trang (và thẻ Flex Appliance ở Trung tâm báo cáo) xuất cùng số liệu: nhận định, dung lượng, vấn đề, linh kiện không bình thường, volume, instance kèm IP, disk pool.
+
+API: `GET /api/flex?source=`, `GET /api/flex/issues/{id}?source=`.
 
 ### Khôi phục & DR (ICO v2 G9d)
 

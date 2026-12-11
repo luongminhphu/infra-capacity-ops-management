@@ -21,13 +21,14 @@ const SRC_DEFAULTS = {
   ome: { port: 443, user: '', title: 'Dell OpenManage Enterprise', label: 'Dell OME', userLabel: 'Tài khoản Viewer (chỉ đọc)',
     userHint: 'ico_ro', hostHint: 'ome01.corp.local' },
   zabbix: { port: 443, user: '', title: 'Zabbix (giám sát)', label: 'Zabbix', keyLabel: 'API token (user chỉ đọc)', hostHint: 'zabbix.corp.local' },
+  flex: { port: 443, user: '', title: 'Flex Appliance (Veritas)', label: 'Flex Appliance', keyLabel: 'Personal API token (tài khoản chỉ đọc)', hostHint: 'flex-console.corp.local' },
   elastic: { port: 443, user: '', title: 'Elastic Fleet (HSOC)', label: 'Elastic Fleet', keyLabel: 'API key Fleet (quyền đọc agent)', hostHint: 'kibana.corp.local' },
   pmp: { port: 8383, user: '', title: 'Patch Manager Plus', label: 'Patch Manager Plus', keyLabel: 'Authtoken (quyền đọc máy)', hostHint: 'pmp.corp.local' },
   sophos: { port: 443, user: '', host: 'api.central.sophos.com', title: 'Sophos Central', label: 'Sophos Central', userLabel: 'Client ID',
     passLabel: 'Client Secret', userHint: 'Service Principal Read-Only', hostHint: 'api.central.sophos.com' },
 };
 /* Which credential fields each kind uses: user + password, API key / token, NetBackup-only fields. */
-const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up', 'pve'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam', 'std'], sdp: ['key', 'sdp'], sophos: ['up'], zabbix: ['key', 'zbx'], elastic: ['key', 'std', 'fleet'], pmp: ['key', 'std'] };
+const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up', 'pve'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam', 'std'], sdp: ['key', 'sdp'], sophos: ['up'], zabbix: ['key', 'zbx'], flex: ['key'], elastic: ['key', 'std', 'fleet'], pmp: ['key', 'std'] };
 
 function srcSetStatus(msg, isErr) { uiSetStatus('#srcStatus', msg, isErr ? 'error' : ''); }
 
@@ -75,7 +76,7 @@ async function loadSources() {
     srcState.items = r.items;
     srcState.domainTypes = r.domainTypes;
     srcKeyBox(r);
-    $('#btnSrcImportEnv').classList.toggle('hidden', !r.items.some(i => i.origin === 'env' && !i.replacedByUi));
+    $('#btnSrcImportEnv').classList.toggle('hidden', !r.items.some(i => i.origin === 'env' && !i.replacedByUi && i.kind !== 'flex'));
     $('#srcTable tbody').innerHTML = r.items.length ? r.items.map(srcRow).join('')
       : uiEmptyRow(7, 'Chưa có nguồn dữ liệu — bấm “Thêm nguồn” rồi chọn loại.');
     refreshIcons();
@@ -161,7 +162,7 @@ function srcFormPayload() {
     demo: $('#srcDemo').checked, credentialExpires: $('#srcExpires').value,
   };
   if (kind === 'proxmox') p.guestAgent = $('#srcGuestAgent').checked;
-  if (kind === 'pure') p.apiKey = $('#srcApiKey').value;
+  if (SRC_FIELDS[kind].includes('key')) p.apiKey = $('#srcApiKey').value;
   if (kind === 'sdp') {
     Object.assign(p, { apiKey: $('#srcApiKey').value, templates: $('#srcSdpTemplates').value, backfillFrom: $('#srcSdpFrom').value,
       ratePerMin: Number($('#srcSdpRate').value) || undefined, intervalMinutes: Number($('#srcSdpEvery').value) || undefined });

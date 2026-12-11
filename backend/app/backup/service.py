@@ -286,6 +286,7 @@ def diagnose_report(db: Session, keys: Optional[List[str]], day: Optional[Any] =
     from ..timeutil import to_iso_utc, to_vn_date, vn_to_utc
     from .. import vm_ip
     from . import diagnose as dg
+    from ..flex import service as flex_service
     now = now or dt.datetime.utcnow()
     day = day or to_vn_date(now)
     if keys is None:
@@ -312,7 +313,8 @@ def diagnose_report(db: Session, keys: Optional[List[str]], day: Optional[Any] =
                 try_logs[(r.nbu_key, r.job_id)] = {"status": r.status, "endedAt": r.ended_at, "lines": (r.lines or "").splitlines()}
     owner = _owner_client_keys(db, osc)
     slack = max(dt.timedelta(hours=1), 2 * dt.timedelta(minutes=get_settings().poll_interval_minutes))   # a snapshot is "at the time" within two polls
-    out = dg.diagnose(jobs, day, pool_history=pool_history, unit_pool=unit_pool, try_logs=try_logs, slack=slack, owner_clients=owner)
+    out = dg.diagnose(jobs, day, pool_history=pool_history, unit_pool=unit_pool, try_logs=try_logs, slack=slack, owner_clients=owner,
+                      flex_hw=flex_service.diagnose_hw(db))
     if owner is not None:
         out["ownerScope"] = osc.describe(db)
     vm_ip.attach(db, [s for d in out["diagnoses"] for s in d["sampleJobs"]] + out["scattered"]["sampleJobs"], vm_key="client", vc_key=None)

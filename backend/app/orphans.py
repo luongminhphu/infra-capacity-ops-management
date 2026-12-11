@@ -25,6 +25,7 @@ from .ipam.models import IpamHost, IpamNetwork, IpamSourceState, IpamVlan
 from .itsm.models import ItsmRequest, ItsmSourceState
 from .monitoring.models import ZbxHost, ZbxSourceState
 from .std_agents.models import StdAgentHost, StdAgentSourceState
+from .flex.models import FlexComponent, FlexNode, FlexSourceState
 from .hardware.models import (
     HwAlert, HwComponentHealth, HwDeviceInventory, HwDeviceState, HwDiskState, HwFirmwareState, HwPartState, HwSourceState,
     HwWarranty,
@@ -32,11 +33,12 @@ from .hardware.models import (
 
 FAMILIES = {"vcenter": "Nền tảng ảo hoá", "netbackup": "Máy chủ backup", "storage": "Storage", "hardware": "Phần cứng (Dell OME)",
             "ipam": "IPAM (GestióIP)", "itsm": "ServiceDesk Plus",
-            "endpoint": "Endpoint (Sophos)", "monitoring": "Giám sát (Zabbix)", "std_agents": "Agent tiêu chuẩn"}
+            "endpoint": "Endpoint (Sophos)", "monitoring": "Giám sát (Zabbix)", "std_agents": "Agent tiêu chuẩn",
+            "flex": "Flex Appliance"}
 KIND_FAMILY = {"vcenter": "vcenter", "proxmox": "vcenter", "nutanix": "vcenter", "netbackup": "netbackup",
                "pure": "storage", "netapp": "storage", "ome": "hardware",
                "gestioip": "ipam", "sdp": "itsm", "sophos": "endpoint", "zabbix": "monitoring",
-               "elastic": "std_agents", "pmp": "std_agents"}
+               "elastic": "std_agents", "pmp": "std_agents", "flex": "flex"}
 NOT_A_SOURCE = {None, "", "import"}
 CHUNK = 5000
 
@@ -68,6 +70,8 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
                  ("Card mạng / IP (đối soát)", NetIface, "source_key", NetIface.source_kind == "sophos")],
     "std_agents": [("Agent (Fleet / PMP)", StdAgentHost, "source_key", StdAgentHost.kind != "sdp"),
                    ("Trạng thái nguồn", StdAgentSourceState, "source_key", StdAgentSourceState.kind != "sdp")],
+    "flex": [("Linh kiện Flex", FlexComponent, "source_key"), ("Node Flex", FlexNode, "source_key"),
+             ("Trạng thái nguồn", FlexSourceState, "source_key")],
     "monitoring": [("Host Zabbix", ZbxHost, "source_key"), ("Trạng thái nguồn", ZbxSourceState, "source_key")],
     "ipam": [
         ("IP (IPAM)", IpamHost, "source_key"), ("Network (IPAM)", IpamNetwork, "source_key"), ("VLAN (IPAM)", IpamVlan, "source_key"),
@@ -82,7 +86,7 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
     ],
 }
 # Time series: family → metric kind, entity = key (array) or "key:datastore".
-METRIC_KIND = {"vcenter": ("datastore", True), "storage": ("array", False)}
+METRIC_KIND = {"vcenter": ("datastore", True), "storage": ("array", False), "flex": ("flex", False)}
 
 
 def configured(db: Session) -> Dict[str, Set[str]]:
@@ -94,6 +98,7 @@ def configured(db: Session) -> Dict[str, Set[str]]:
     s = get_settings()
     out["vcenter"] |= {c.key for c in s.env_vcenters()}
     out["netbackup"] |= {c.key for c in s.env_netbackups()}
+    out["flex"] |= {c.key for c in s.env_flex()}
     return out
 
 
@@ -116,6 +121,8 @@ def _last_seen(db: Session, family: str, key: str) -> Optional[dt.datetime]:
         return db.query(func.max(ItsmSourceState.captured_at)).filter(ItsmSourceState.source_key == key).scalar()
     if family == "std_agents":
         return db.query(func.max(StdAgentSourceState.last_ok_at)).filter(StdAgentSourceState.source_key == key).scalar()
+    if family == "flex":
+        return db.query(func.max(FlexSourceState.last_ok_at)).filter(FlexSourceState.source_key == key).scalar()
     if family == "monitoring":
         return db.query(func.max(ZbxSourceState.last_ok_at)).filter(ZbxSourceState.source_key == key).scalar()
     if family == "endpoint":

@@ -87,7 +87,7 @@ EXCLUDED: Dict[str, str] = {
     **_x("thu thập storage / phần cứng / IPAM / giám sát / endpoint / agent / ServiceDesk",
          "storage_alert_states storage_array_states storage_volume_states hw_alert hw_component_health "
          "hw_device_inventory hw_device_state hw_disk_state hw_firmware_state hw_part_state hw_source_state "
-         "hw_warranty ipam_host ipam_network ipam_source_state ipam_vlan zbx_host zbx_source_state ep_alert "
+         "hw_warranty ipam_host ipam_network ipam_source_state ipam_vlan zbx_host zbx_source_state flex_source_state flex_node flex_component ep_alert "
          "ep_endpoint ep_software ep_source_state ep_vm_match std_agent_host std_agent_source_state itsm_request "
          "itsm_request_ci itsm_request_line itsm_source_state"),
     **_x("sổ CI / chỉ mục / đối soát: dựng lại từ dữ liệu thu thập",

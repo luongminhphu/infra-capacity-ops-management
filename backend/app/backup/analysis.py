@@ -800,15 +800,20 @@ def load_inputs(db, keys: Optional[List[str]], now: dt.datetime, days: int) -> D
     return {"jobs": jobs, "policies": latest_policies(db, all_keys), "storage": storage, "history": history, "catalog": catalog}
 
 
+def latest_pools(db, key: str) -> List[Dict[str, Any]]:
+    """Disk pools of the last good pool read of one primary server."""
+    from ..models import BackupSyncRun
+    srun = (db.query(BackupSyncRun).filter(BackupSyncRun.nbu_key == key, BackupSyncRun.status == "ok", BackupSyncRun.pool_count > 0)
+            .order_by(BackupSyncRun.started_at.desc()).first())
+    return [_storage_dict(s) for s in srun.storage] if srun else []
+
+
 def load_storage(db, all_keys: List[str], now: dt.datetime):
     """(latest disk pools, 31-day pool history) of the given primary servers."""
-    from ..models import BackupStorageSnapshot, BackupSyncRun
+    from ..models import BackupStorageSnapshot
     storage, history = [], []
     for k in all_keys:
-        srun = (db.query(BackupSyncRun).filter(BackupSyncRun.nbu_key == k, BackupSyncRun.status == "ok", BackupSyncRun.pool_count > 0)
-                .order_by(BackupSyncRun.started_at.desc()).first())
-        if srun:
-            storage += [_storage_dict(s) for s in srun.storage]
+        storage += latest_pools(db, k)
         history += [_storage_dict(s) for s in db.query(BackupStorageSnapshot).filter(
             BackupStorageSnapshot.nbu_key == k, BackupStorageSnapshot.captured_at >= now - dt.timedelta(days=31)).all()]
     return storage, history

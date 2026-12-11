@@ -1102,6 +1102,15 @@
                   </div>
                 </article>
                 <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Flex Appliance</div>
+                    <p class="report-card-desc">Phần cứng, dung lượng cấp phát, instance (kèm IP) và disk pool NetBackup của appliance Veritas Flex; linh kiện lỗi và vấn đề đang mở.</p></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="bk-flex-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="bk-flex-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="bk-appliance">Mở trang</button>
+                  </div>
+                </article>
+                <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Khôi phục &amp; DR</div>
                     <p class="report-card-desc">Theo hệ thống: RPO theo mức quan trọng, bản immutable, diễn tập khôi phục; backup và sức khoẻ VCSA — bằng chứng A.5.30 / A.8.13.</p></div>
                   <div class="report-card-actions">
@@ -1303,7 +1312,7 @@
           <section class="panel hidden" id="sourcesPanel" data-set-tab="sources">
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">Kết nối nguồn dữ liệu <span class="badge-admin">Admin</span></div>
-              <p class="panel-sub">Thêm vCenter, Proxmox VE, Nutanix, NetBackup, storage, Dell OME, GestióIP, Zabbix, Elastic Fleet, Patch Manager Plus, Sophos Central và ServiceDesk Plus ngay trên giao diện: địa chỉ, tài khoản chỉ đọc, mật khẩu / API key (lưu mã hoá, không hiển thị lại). Thay đổi có hiệu lực ở lần đồng bộ kế tiếp, không cần khởi động lại.</p></div>
+              <p class="panel-sub">Thêm vCenter, Proxmox VE, Nutanix, NetBackup, storage, Dell OME, GestióIP, Zabbix, Elastic Fleet, Patch Manager Plus, Sophos Central, Flex Appliance và ServiceDesk Plus ngay trên giao diện: địa chỉ, tài khoản chỉ đọc, mật khẩu / API key (lưu mã hoá, không hiển thị lại). Thay đổi có hiệu lực ở lần đồng bộ kế tiếp, không cần khởi động lại.</p></div>
               <div class="panel-toolbar">
                 <button class="btn btn-secondary btn-sm hidden" type="button" id="btnSrcImportEnv" title="Chép các nguồn khai báo bằng biến môi trường vào giao diện để sửa tại đây">Chuyển từ biến môi trường</button>
                 <details class="finding-filter-dropdown src-add-menu">
@@ -1322,6 +1331,7 @@
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="sophos">Sophos Central</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="sdp">ServiceDesk Plus</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="netbackup">Máy chủ backup</button>
+                    <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="flex">Flex Appliance</button>
                   </div>
                 </details>
               </div>
@@ -1575,6 +1585,7 @@
 <script src="js/views/backup_size.js?v=__ASSET_V__"></script>
 <script src="js/views/backup_restore.js?v=__ASSET_V__"></script>
 <script src="js/views/backup_diagnose.js?v=__ASSET_V__"></script>
+<script src="js/views/backup_appliance.js?v=__ASSET_V__"></script>
 <script src="js/views/admin.js?v=__ASSET_V__"></script>
 <script src="js/views/sources.js?v=__ASSET_V__"></script>
 <script src="js/views/home.js?v=__ASSET_V__"></script>

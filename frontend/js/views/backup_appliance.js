@@ -1,0 +1,236 @@
+/* Backup → Flex Appliance (N0b-2a): hardware map, capacity, instances and issues of each Veritas Flex Appliance.
+   Numbers come from backend/app/flex/service.py via api.backup.flexReport / flexIssue; this file only renders them.
+   Source / node can be opened from the inbox: #/backup/appliance?s=<source>&n=<node>. */
+
+const BKA_KIND = { appliance: 'Appliance', rbods: 'RBOD', ebods: 'EBOD', jbods: 'JBOD' };
+const BKA_STATE = { ok: 'Đọc bình thường', error: 'Lần đọc gần nhất lỗi', never: 'Chưa đọc lần nào', stale: 'Dữ liệu cũ' };
+const BKA_ISO = /^\d{4}-\d\d-\d\dT/;
+
+function bkaState() {
+  const st = bkState();
+  if (!st.app) st.app = { data: null, error: null, loading: false, seq: 0, source: '', focus: '', comps: [] };
+  return st.app;
+}
+
+const bkaBytes = (n) => (n === null || n === undefined) ? '—' : n < 0 ? `−${uiBytes(-n)}` : uiBytes(n);
+const bkaVal = (v) => typeof v === 'string' && BKA_ISO.test(v) ? bkDate(v) : esc(String(v));
+
+function bkaCell(c, type, idx) {
+  const lv = c.level || 'na', word = c.level ? (UI_LEVELS[c.level] || UI_LEVELS.info)[1] : 'Chưa biết';
+  return `<button type="button" class="bka-cell is-${lv}" data-bka-comp="${idx}" aria-label="${esc(`${type} ${c.id}: ${c.state || '—'} (${word})`)}" title="${esc(`${type} ${c.id}: ${c.state || '—'}`)}">
+    <span class="hm-lv lv-${lv}" aria-hidden="true"></span><span class="bka-cell-id">${esc(c.id)}</span></button>`;
+}
+
+/* The hardware grid of one node: an enclosure per block, a row per component type. The order is the order Flex answered in;
+   it does not say where a part sits in the rack. */
+function bkaGrid(n, g) {
+  if (!n.enclosures.length) return n.hwError ? '' : uiNote('Chưa có dữ liệu linh kiện của node này — không phải là phần cứng ổn.', 'warn');
+  return `<div class="bka-encl-list">${n.enclosures.map(e => `<div class="bka-encl"><div class="bka-encl-h">${esc(BKA_KIND[e.kind] || e.kind)}${e.id && e.id !== e.kind ? ` ${esc(e.id)}` : ''}</div>
+    ${e.types.map(t => `<div class="bka-type"><div class="bka-type-h">${esc(t.type)} <span class="muted-sub">${uiNumber(t.components.length)}</span></div>
+      <div class="bka-cells">${t.components.map(c => { g.comps.push({ c, type: t.type, node: n.name }); return bkaCell(c, t.type, g.comps.length - 1); }).join('')}</div></div>`).join('')}</div>`).join('')}</div>`;
+}
+
+function bkaNode(n, g) {
+  const hw = n.hwError;
+  const hwBox = hw ? `<div class="bka-alert" role="alert"><b>Không đọc được sức khoẻ phần cứng — mã ${esc(hw.code)}${hw.lastFailed ? ` từ ${bkDate(hw.lastFailed)}` : ''}</b>
+    <p>Lỗi quạt / nguồn / ổ đĩa sẽ không được báo trong thời gian này.${n.lastResponded ? ` Phản hồi gần nhất của node: ${bkDate(n.lastResponded)}.` : ''}</p>${hw.message ? `<p class="muted-sub">${esc(hw.message)}</p>` : ''}</div>` : '';
+  const stale = n.stale ? `<p class="bka-stale">${uiPill('warn', UI_LEVELS.warn[1])} Dữ liệu phần cứng cũ từ ${bkDate(n.lastCached)}; trạng thái linh kiện có thể đã đổi.</p>` : '';
+  const facts = [['Serial', n.serial], ['Flex', n.version], ['Firmware', n.firmware], ['BIOS', n.bios], ['IP', n.ip], ['IPMI', n.ipmiIp]].filter(f => f[1])
+    .map(f => `<span class="bka-fact"><span class="muted-sub">${f[0]}</span> <span class="mono">${esc(f[1])}</span></span>`).join('');
+  return `<article class="bka-node" data-bka-node="${esc(n.name)}"><div class="bka-node-h"><h3>${esc(n.name)}</h3>${uiLevelPill(n.level)}
+      ${n.lastCached ? `<span class="muted-sub">Dữ liệu phần cứng lúc ${bkDate(n.lastCached)}</span>` : ''}</div>
+    <div class="bka-facts">${facts}</div>${n.error ? uiNote(`Lần đọc gần nhất lỗi (${uiDateTime(n.polledAt, 'short')}): ${n.error}`, 'warn') : ''}${n.note ? uiNote(n.note) : ''}${hwBox}${stale}${bkaGrid(n, g)}</article>`;
+}
+
+function bkaCapBar(c) {
+  const scale = Math.max(100, c.allocatedPct), left = 100 / scale * 100, over = c.allocatedPct > 100;
+  const label = over ? `${uiNumber(c.allocatedPct, 1, 1)} % — vượt dung lượng vật lý ${uiNumber(c.allocatedPct - 100, 1, 1)} điểm %` : `${uiNumber(c.allocatedPct, 1, 1)} %`;
+  return `<div class="bka-bar" role="img" aria-label="${esc(`Đã cấp phát ${label}`)}"><span class="bka-bar-fill is-${c.level}" style="width:${Math.min(left, c.allocatedPct / scale * 100)}%"></span>
+    ${over ? `<span class="bka-bar-over" style="left:${left}%;width:${(c.allocatedPct - 100) / scale * 100}%"></span>` : ''}<span class="bka-bar-limit" style="left:${left}%" title="Dung lượng vật lý"></span></div>
+    <p class="bka-bar-t">${uiLevelPill(c.level)} <b>${esc(label)}</b></p>`;
+}
+
+function bkaTrend(c) {
+  const t = c.trend, n = t.points.length;
+  if (n < 3) return `<p class="muted-sub">Chưa đủ lịch sử để vẽ xu hướng (${uiNumber(n)} điểm, cần ≥ 3).</p>`;
+  const days = t.daysToFull === null || t.daysToFull === undefined ? '' : `Dự báo đầy sau khoảng ${uiNumber(t.daysToFull, 0)} ngày (+${bkaBytes(t.perDayBytes)} / ngày).`;
+  return `<div class="bka-chart"><canvas id="bkaChart" role="img" aria-label="Dung lượng cấp phát 30 ngày"></canvas></div><p class="muted-sub">${esc(days || 'Chưa có dự báo đầy: mức cấp phát không tăng hoặc chưa đủ 3 ngày lịch sử.')}</p>`;
+}
+
+function bkaDrawTrend(c) {
+  const el = $('#bkaChart');
+  if (!el || !c) return;
+  const pts = c.trend.points, TB = 1e12;
+  bkState().charts.appliance = uiChart(el, () => {
+    const p = chartPalette();
+    return { type: 'line',
+      data: { labels: pts.map(x => { const d = new Date(x.at); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; }),
+        datasets: [{ label: 'Đã cấp phát (TB)', data: pts.map(x => x.allocatedBytes / TB), borderColor: p.series[0], backgroundColor: p.series[0], pointRadius: 0, borderWidth: 2, tension: .2 },
+          { label: 'Dung lượng vật lý (TB)', data: pts.map(() => c.totalBytes / TB), borderColor: p.text, borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5 }] },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { labels: { color: p.muted, boxWidth: 10 } } },
+        scales: { x: { ticks: { color: p.axis, maxTicksLimit: 8 }, grid: { display: false } }, y: { ticks: { color: p.axis }, grid: { color: p.grid } } } } };
+  });
+}
+
+const bkaTable = (head, rows, empty) => `<div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead>
+  <tbody>${rows.join('') || uiEmptyRow(head.length, empty)}</tbody></table></div>`;
+
+function bkaCapacity(s) {
+  const c = s.capacity;
+  if (!c) return uiNote('Chưa đọc được dung lượng của appliance này.', 'warn');
+  const kpis = uiKpiStrip([{ label: 'Dung lượng vật lý', value: bkaBytes(c.totalBytes) }, { label: 'Đã cấp phát', value: bkaBytes(c.allocatedBytes) },
+    { label: 'Còn trống', valueHtml: `<span class="${c.availableBytes < 0 ? 'tone-crit' : ''}">${bkaBytes(c.availableBytes)}</span>` }, { label: 'Dự trữ', value: bkaBytes(c.reservedBytes) }]);
+  const vols = c.volumes.map(v => `<tr><td>${esc(v.instance || '—')}</td><td>${esc(v.type || '—')}</td><td>${esc(v.name || '—')}</td><td class="mono">${esc(v.mount || '—')}</td>
+    <td class="num">${bkaBytes(v.sizeBytes)}</td><td>${v.immutable ? uiTag('Immutable') : '—'}</td></tr>`);
+  const pools = s.nbuPools ? bkaTable(['Disk pool', 'Loại', 'Đã dùng / tổng', 'Đã dùng', 'HWM', 'Trạng thái'], s.nbuPools.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.type || '—')}</td>
+    <td class="num">${bkaBytes(p.usedBytes)} / ${bkaBytes(p.totalBytes)}</td><td class="num">${p.usedPct === null ? '—' : `${uiNumber(p.usedPct, 1, 1)} %`}</td>
+    <td class="num">${p.highWaterPct === null ? '—' : `${uiNumber(p.highWaterPct, 0)} %`}</td><td>${esc(p.state || '—')}</td></tr>`), 'NetBackup chưa có disk pool.') : uiNote(s.nbuNote);
+  return `<div class="kpi-strip-wrap">${kpis}</div>${bkaCapBar(c)}${bkaTrend(c)}
+    <div class="sp-h">Volume theo instance</div><p class="muted-sub">${esc(c.note)}</p>${bkaTable(['Instance', 'Loại', 'Tên', 'Mount', 'Dung lượng cấp phát', 'Bảo vệ'], vols, 'Chưa có volume.')}
+    <div class="sp-h">Disk pool NetBackup cùng domain</div>${pools}`;
+}
+
+function bkaInstances(s) {
+  const rows = s.instances.map(i => `<tr><td>${esc(i.name || '—')}<span class="muted-sub bk-wrap mono">${esc(i.hostname || '')}</span></td><td>${esc(i.type || i.application || '—')}</td><td>${esc(i.version || '—')}</td>
+    <td>${(i.states || []).map(x => `<div>${uiPill((x.status || '').toUpperCase() === 'ONLINE' ? 'ok' : 'warn', (x.status || '—'))} <span class="muted-sub">${esc(x.node || '')}</span></div>`).join('') || '—'}</td>
+    <td>${i.immutable ? uiTag('Immutable') : '—'}</td><td class="mono">${(i.ips || []).map(esc).join(', ') || '—'}</td></tr>`);
+  return bkaTable(['Instance', 'Loại', 'Phiên bản', 'Trạng thái theo node', 'Immutable', 'IP'], rows, 'Chưa đọc được instance.');
+}
+
+function bkaIssues(s) {
+  const rows = s.issues.map(i => `<tr><td>${uiLevelPill(i.level)}</td><td><b>${esc(i.title)}</b><span class="muted-sub bk-wrap">${esc(i.summary)}</span></td><td>${esc(i.node || '—')}</td>
+    <td>${i.since ? bkDate(i.since) : '—'}</td><td><button class="btn btn-secondary btn-sm" type="button" data-bka-issue="${esc(i.id)}">Chi tiết</button></td></tr>`);
+  return bkaTable(['Mức', 'Vấn đề', 'Node', 'Từ khi', ''], rows, 'Không có vấn đề.');
+}
+
+function bkaInsights(s) {
+  return `<ul class="bka-insights">${s.insights.map(i => `<li>${i.level === 'info' ? uiPill('na', UI_LEVELS.info[1]) : uiLevelPill(i.level)}<span>${esc(i.text)}</span></li>`).join('')}</ul>`;
+}
+
+const bkaSection = (title, sub, body) => `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div>
+  ${sub ? `<p class="panel-sub">${esc(sub)}</p>` : ''}</div></div>${body}</section>`;
+
+function bkaBody(d, g) {
+  if (!d.sources.length) {
+    return `<div class="empty-state">Chưa có nguồn Flex Appliance. Thêm ở <a href="#/settings/sources" data-nav-link="set-sources">Cài đặt → Kết nối nguồn dữ liệu</a> (bật DEMO để chạy thử).</div>`;
+  }
+  const s = d.sources.find(x => x.key === g.source) || d.sources[0];
+  g.source = s.key;
+  g.comps = [];
+  const pick = d.sources.length > 1 ? `<label class="field"><span>Nguồn</span><select id="bkaSource">${d.sources.map(x => `<option value="${esc(x.key)}"${x.key === s.key ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : `<b>${esc(s.name)}</b>`;
+  const bar = `<div class="bka-bar-top">${pick}${uiLevelPill(s.level)}<span class="muted-sub">${esc(BKA_STATE[s.state] || s.state)}${s.lastOkAt ? ` · đọc lúc ${bkDate(s.lastOkAt)}` : ''}</span>
+    <span class="bka-dl"><button class="btn btn-secondary btn-sm" type="button" data-bka-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-bka-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></span></div>
+    ${s.state === 'error' ? uiNote(`Lỗi đọc: ${s.lastError || ''}`, 'crit') : ''}${s.note ? uiNote(s.note) : ''}`;
+  return `${bar}${bkaSection('Nhận định', 'Tổng hợp từ phần cứng, dung lượng và instance; mức tệ nhất ở trên.', bkaInsights(s))}
+    ${bkaSection('Sơ đồ phần cứng', 'Mỗi ô là một linh kiện Flex báo về; vị trí ô không phải vị trí khe vật lý. Bấm một ô để xem chi tiết.', s.nodes.map(n => bkaNode(n, g)).join('') || uiNote('Chưa đọc được node nào.', 'warn'))}
+    ${bkaSection('Dung lượng', 'Cấp phát so với dung lượng vật lý; có thể vượt 100 %.', bkaCapacity(s))}
+    ${bkaSection('Instance', '', bkaInstances(s))}
+    ${bkaSection('Vấn đề', 'Mỗi dòng là một lý do khiến mức không phải AN TOÀN. Bấm Chi tiết để xem dòng thời gian, số đo và việc cần làm.', bkaIssues(s))}`;
+}
+
+function bkaDraw(out, d, g) {
+  bkDestroyCharts();
+  out.innerHTML = bkaBody(d, g);
+  const s = d.sources.find(x => x.key === g.source);
+  if (s) bkaDrawTrend(s.capacity);
+  refreshIcons();
+  if (g.focus) {
+    const el = [...out.querySelectorAll('[data-bka-node]')].find(x => x.dataset.bkaNode === g.focus);
+    g.focus = '';
+    if (el) { el.scrollIntoView({ block: 'start' }); el.classList.add('is-focus'); }
+  }
+}
+
+function bkApplianceHtml() {
+  const g = bkaState();
+  if (!g.data && !g.error && !g.loading) bkaLoad();
+  return `<div class="bka-wrap" id="bkaOut">${g.error ? uiError(g.error, 'data-bka-retry') : g.data ? bkaBody(g.data, g) : uiLoading('Đang tải Flex Appliance…')}</div>`;
+}
+
+async function bkaLoad() {
+  const g = bkaState(), seq = ++g.seq;
+  g.data = null; g.error = null; g.loading = true;
+  let res = null, err = null;
+  try { res = await api.backup.flexReport(); } catch (e) { err = e.message; }
+  if (seq !== g.seq) return;
+  g.loading = false; g.data = res; g.error = err;
+  const out = $('#bkaOut');
+  if (!out) return;
+  if (err) { out.innerHTML = uiError(err, 'data-bka-retry'); return; }
+  bkaDraw(out, res, g);
+}
+
+/* Entering the page reads again: the data is only as new as the last sync. */
+function bkaReset() { const g = bkaState(); g.seq++; g.data = g.error = null; g.loading = false; }
+
+function bkaTakeQuery() {
+  const g = bkaState(), q = uiHashParams();
+  if (q.get('s')) g.source = q.get('s');
+  if (q.get('n')) g.focus = q.get('n');
+}
+
+const bkaKv = (rows) => `<table class="data-table bka-kv"><tbody>${rows.map(r => `<tr><th scope="row">${esc(r[0])}</th><td>${r[1]}</td></tr>`).join('')}</tbody></table>`;
+
+function bkaOpenComp(i) {
+  const x = bkaState().comps[i];
+  if (!x) return;
+  const c = x.c, props = Object.entries(c.props || {});
+  const dlg = uiDialog('bkaCompDlg', { title: `${x.type} ${c.id}`, narrow: true });
+  dlg.body.innerHTML = `<p>${c.level ? uiLevelPill(c.level) : uiPill('na', 'Chưa biết')}</p>${bkaKv([['Node', esc(x.node)], ['Trạng thái (State)', esc(c.state || '—')], ['Status', esc(c.status || '—')],
+    ['Từ khi', c.since ? bkDate(c.since) : '—'], ...props.map(p => [p[0], esc(p[1])])])}
+    ${c.level === 'ok' || c.level === null ? '' : '<p class="muted-sub">Lỗi đã hết sẽ không còn dấu ở mức linh kiện; lịch sử mức của node nằm ở Vận hành → Sự cố.</p>'}`;
+  dlg.open();
+}
+
+function bkaDeep(d) {
+  const i = d.issue, cj = d.concurrentJobs;
+  const tl = d.timeline.length ? `<ul class="bkd-list">${d.timeline.map(t => `<li>${bkDate(t.at)} — ${esc(t.transition === 'clear' ? 'Đã hết' : t.title)}${t.level ? ` ${uiLevelPill(t.level)}` : ''}</li>`).join('')}</ul>`
+    : '<p class="muted-sub">Chưa có sự kiện nào của vấn đề này trong kho sự kiện.</p>';
+  const meas = d.measures.length ? bkaKv(d.measures.map(m => [m.label, m.unit === 'bytes' ? esc(bkaBytes(m.value)) : bkaVal(m.value)])) : '<p class="muted-sub">Không có số đo.</p>';
+  const jobs = !cj ? '<p class="muted-sub">Không áp dụng cho loại vấn đề này, hoặc chưa ghép được NetBackup / media server của node.</p>' : `
+    <p>${uiNumber(cj.total)} job lỗi trên ${esc(cj.mediaServers.join(', '))} từ ${bkDate(cj.from)}; ${cj.baselinePerDay == null ? 'chưa đủ lịch sử để so mức nền.' : `mức nền ${uiNumber(cj.baselinePerDay, 1, 1)} job/ngày trong 14 ngày trước.`}
+      <span class="muted-sub bk-wrap">Đây là các job lỗi xảy ra cùng thời gian, chưa chứng minh là do vấn đề này.${cj.ownerScope ? ` ${esc(cj.ownerScope)}.` : ''}</span></p>
+    ${cj.byDay.length ? `<p class="muted-sub">${cj.byDay.map(x => `${esc(x.day.slice(8))}/${esc(x.day.slice(5, 7))}: ${uiNumber(x.failed)}`).join(' · ')}</p>` : ''}
+    ${bkdJobsTable(cj.sampleJobs, false)}`;
+  return `<p>${uiLevelPill(i.level)} ${esc(i.summary)}</p><div class="sp-h">Dòng thời gian</div>${tl}<div class="sp-h">Số đo</div>${meas}
+    <div class="sp-h">Job lỗi cùng thời gian</div>${jobs}<div class="sp-h">Việc cần làm</div><ul class="bkd-list">${d.actions.map(a => `<li>${esc(a)}</li>`).join('')}</ul>
+    <p class="muted-sub">${esc(d.limits)}</p>`;
+}
+
+async function bkaOpenIssue(id) {
+  const g = bkaState();
+  const dlg = uiDialog('bkaIssueDlg', { title: 'Chi tiết vấn đề' });
+  dlg.body.innerHTML = uiLoading();
+  dlg.open();
+  try { dlg.body.innerHTML = bkaDeep(await api.backup.flexIssue(id, { query: { source: g.source } })); refreshIcons(); }
+  catch (e) { dlg.body.innerHTML = uiError(e.message, null, '', 'Không tải được chi tiết', e.status === 404 ? 'missing' : 'error'); }
+}
+
+function bindBackupAppliance() {
+  const body = $('#bkBody');
+  if (!body || body.dataset.bkaBound) return;
+  body.dataset.bkaBound = '1';
+  body.addEventListener('change', e => {
+    if (e.target.id !== 'bkaSource') return;
+    const g = bkaState();
+    g.source = e.target.value;
+    uiSetHashParams({ s: g.source, n: '' });
+    bkaDraw($('#bkaOut'), g.data, g);
+  });
+  body.addEventListener('click', async e => {
+    const dl = e.target.closest('[data-bka-dl]');
+    if (dl) {
+      const pdf = dl.dataset.bkaDl === 'pdf';
+      dl.disabled = true;
+      try { await (pdf ? api.backup.flexPdf : api.backup.flexXlsx).download({ query: { source: bkaState().source } }, `ICO_Flex_Appliance.${pdf ? 'pdf' : 'xlsx'}`); }
+      catch (err) { bkSetStatus(`Không xuất được báo cáo: ${err.message}`, true); }
+      finally { dl.disabled = false; }
+      return;
+    }
+    const cell = e.target.closest('[data-bka-comp]'), iss = e.target.closest('[data-bka-issue]');
+    if (cell) return bkaOpenComp(Number(cell.dataset.bkaComp));
+    if (iss) return bkaOpenIssue(iss.dataset.bkaIssue);
+    if (e.target.closest('[data-bka-retry]')) { bkaReset(); renderBackupBody(); }
+  });
+}

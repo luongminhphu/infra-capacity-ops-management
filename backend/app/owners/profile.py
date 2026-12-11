@@ -20,7 +20,7 @@ from ..timeutil import to_iso_utc
 FACETS = {   # event source → facet of the profile (label shown in the dialog)
     "capacity": "Capacity", "contention": "Nghẽn tài nguyên", "datastore": "Datastore", "snapshot": "Snapshot VM",
     "alarm": "Alarm vCenter", "health": "Cảm biến host", "hardware": "Phần cứng", "storage": "Mảng lưu trữ",
-    "backup": "Backup", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
+    "backup": "Backup", "flex": "Flex Appliance", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "xcheck": "Đối soát dữ liệu", "endpoint": "Bảo vệ endpoint", "vcenter": "Event vCenter",
 }
 

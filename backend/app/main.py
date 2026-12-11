@@ -35,6 +35,7 @@ from .routers import monthly_report as monthly_report_router
 from .routers import evidence as evidence_router
 from .routers import itsm as itsm_router
 from .routers import hardware as hardware_router
+from .routers import flex as flex_router
 from .routers import correlation as correlation_router
 from .routers import endpoint as endpoint_router
 from .routers import agent_compliance as agent_compliance_router
@@ -284,6 +285,7 @@ app.include_router(evidence_router.router)
 app.include_router(incidents_router.changes_router)
 app.include_router(itsm_router.router)
 app.include_router(hardware_router.router)
+app.include_router(flex_router.router)
 app.include_router(correlation_router.router)
 app.include_router(endpoint_router.router)
 app.include_router(agent_compliance_router.router)

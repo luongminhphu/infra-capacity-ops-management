@@ -46,11 +46,40 @@ Spike: `.vibe/ref/flex-api-spike.md`. Hai PR, mỗi PR tự chạy được:
 | N0b-1 | Flex: client + parser + models + collector + demo + kind `flex` (sources, routers/sources, source_status, orphans, config_backup registry, `_source_names`, sources.js) + CLAUDE.md quy tắc 1 | N0a merge | Cao | todo |
 | N0b-2 | Trang Flex Appliance (lưới phần cứng SVG, capacity, nhận định, deep dive) + diagnose nhận linh kiện + PDF / Excel | N0b-1 | TB | todo |
 
+## Kế hoạch N0b (11/12, sau merge PR #318) — Backup → Flex Appliance
+Giả định (chưa có mẫu thật, ghi rõ): Flex ≥ 5.0, base `https://<console>/api`, port 443; schema theo spec [F50]–[F70]. Parser khoan dung (trường thiếu → None), test bằng fixture dựng từ schema; xin chủ SP mẫu `health/hardware` để thay fixture (không chặn).
+
+**N0b-1 — nguồn `flex` (rủi ro Cao: client nguồn, schema)**
+- Gói `backend/app/flex/`: `client.py` (`storage/http.JsonClient`, `allow` = chỉ GET; `get` kiểm path theo whitelist regex: `/v1/nodes`, `/v1/nodes/{n}`, `/v1/nodes/{n}/health/hardware` (`include=all`), `/v1/nodes/{n}/health/services` (cấm `live`), `/v3/storage` (`include=enclosures`), `/v3/instances`; header `X-Auth-Token` = personal API token (`secrets_box`); đọc `exp` của JWT không kiểm chữ ký → `tokenExpiresAt`), `parse.py` thuần (node, linh kiện = enclosure × type × component, `state` → 4 mức: OK→ok, Failed/Critical→crit, Degraded/Warning/Missing→bad, khác→warn; `properties` giữ ≤ 32 cặp khoá–giá trị chuỗi ≤ 255), `models.py` (`flex_source_state`, `flex_node` (thay theo nguồn), `flex_component` (thay theo nguồn: nguồn, node, enclosure, loại, id, state, status, level, props_json), `flex_storage`), `collector.py` (thay theo nguồn trong một transaction; 404 hardware → `hardware=None` = Flex < 5.0; 403 → lỗi nguồn giữ dữ liệu cũ; lỗi một node không xoá node khác), `demo_generator.py` (1 appliance 5360 + 1 shelf, 1 PSU Failed + 1 ổ Degraded, instance NetBackupMedia có hostname = media server demo).
+- (Gate 1: xem CHALLENGES NB-F1…F9 — các quyết định ở đó thay thế chỗ mâu thuẫn bên dưới.)
+- Đấu nối: kind `flex` trong `sources.py` (`Settings.flex()`), `routers/sources.py` (test kết nối), `scheduler._sync_flex_task` (leader, khoá theo nguồn), `source_status` nhóm Backup, `orphans.py`, `config_backup/registry.py` (bảng trạng thái EXCLUDED), `ai_platform._source_names` (hostname node / instance), form `sources.js`; CLAUDE.md quy tắc 1 + bản đồ code.
+- Inbox nguồn `flex` (linh kiện ≠ ok, token sắp hết hạn ≤ 14 ngày) → `events.SOURCES` để có sự kiện / sự cố / timeline sẵn có (không viết timeline riêng); `alert_rules` nguồn `flex`.
+
+**N0b-2a — trang `#/backup/appliance`**
+- `flex/service.py` `report(db, source=None, osc)` = một nguồn số cho trang / PDF / Excel: appliance → node → lưới linh kiện (thứ tự trả về, không khẳng định slot), mức tổng (`shared/levels.worst`), capacity (Flex `/v3/storage` + disk pool NBU của instance media server ghép theo hostname qua `shared/identity.short_name`), nhận định luật (đếm lỗi theo loại, token hạn, Flex < 5.0, capacity ≥ HWM), danh sách “vấn đề” (linh kiện lỗi + sự kiện mở `ops_event_open` nguồn `flex`) với deep dive: dòng thời gian (`events` của CI / alertKey), số đo, job bị ảnh hưởng (leaf job lỗi trên media server của node trong cửa sổ sự kiện, client có IP), việc cần làm theo loại linh kiện.
+- `routers/flex.py` `/api/flex`, `/api/flex/issues/{key}` (`get_current_user`, `require_feature("backup")`), `gen_api_client.py`; `frontend/js/views/backup_appliance.js` (SVG lưới: mỗi linh kiện ô 4 mức + glyph + nhãn, bấm → khung chi tiết; responsive 390 px), routes.js tab `bk-appliance`.
+**N0b-2b — báo cáo + chẩn đoán + AI**
+- `report_flex.py`, `excel_flex.py`, `exports.py`, thẻ Trung tâm báo cáo, `reports.js`, docs.
+- `backup/diagnose`: cụm có phạm vi = media server là instance Flex và node có linh kiện ≠ ok (hoặc sự kiện flex mở trong cửa sổ) → bằng chứng `hardware` (`matched` khi thời gian khớp, `current_only` khi chỉ trạng thái hiện tại).
+- AI deep dive: dùng lại tác vụ `backup_diagnose` (mặc định tắt) với facts của issue — không thêm tác vụ mới.
+
+Tiêu chí: test parser với fixture theo schema (3 loại linh kiện, thiếu trường, 404 / 403), test path whitelist từ chối mọi path / phương thức khác (gồm `live=`, `/v1/login`, `/v1/tokens`), test collector thay theo nguồn + lỗi một node, test service số liệu (mức tổng, ghép media server, job bị ảnh hưởng), pytest toàn bộ, ui_audit 1440 / 390.
+
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| N0b-1a | flex: client / parse / models / collector / demo + test (NB-F2/F4/F7/F8) | — | Cao | todo |
+| N0b-1b | Đấu nối nguồn: sources / routers/sources / scheduler / source_status / orphans / registry / `_source_names` / sources.js / CLAUDE.md quy tắc 1, metrics capacity | N0b-1a | Cao | todo |
+| N0b-1c | Inbox nguồn flex (một mục / node) + events SOURCES / SOURCE_FEATURE / monthly / profile / alert_rules (NB-F3/F6) | N0b-1b | TB | todo |
+| N0b-2a | Service + API + trang Flex Appliance (lưới, capacity + dự báo, deep dive) | N0b-1c | TB | todo |
+| N0b-2b | PDF / Excel / Trung tâm báo cáo / docs | N0b-2a | Thấp | done |
+| N0b-2c | Bằng chứng phần cứng trong chẩn đoán + AI (NB-F1, Gate 2 riêng) | N0b-2a | Cao | done |
+
 ## Hoãn (N0)
 - Dịch vụ host NBU (spec `/config/hosts` chưa đọc) — làm khi spike config.yaml xong (N0b).
 - “Không có job mới từ HH:MM” qua tuân thủ lịch — sau N0a, khi chẩn đoán đã ổn.
 - Phân vùng `/log` Flex — chỉ khi PromQL thật có `node_filesystem_*`.
 - /simplify chưa làm (N0a): cache chung trang / PDF / Excel / AI (TTL theo lần sync), đọc try-log song song, cận trên `_load_jobs`, sinh `OWNER_SCOPED_PATHS` từ api_catalog, bảng khả năng header theo tab Backup.
+- Hạn token Flex trong Lịch việc (`routers/home.py` agenda chỉ đọc `DataSource.credential_expires`) — Inbox đã có; làm khi gom nhắc hạn chứng thực về một helper.
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 

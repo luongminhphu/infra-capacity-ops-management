@@ -30,7 +30,7 @@ LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO
 SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh mục → Tài chính): home cards follow it
     "capacity": "Capacity", "runway": "Capacity sắp chạm ngưỡng", "contention": "Nghẽn tài nguyên",
     "datastore": "Datastore", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint", "agents": "Tuân thủ agent",
-    "hardware": "Máy chủ Dell (OME)", "backup": "Backup", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
+    "hardware": "Máy chủ Dell (OME)", "backup": "Backup", "flex": "Flex Appliance", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
     "spend": "Ngân sách & hợp đồng", "storage_blob": "Kho file"}
 CACHE_SECONDS = 60
@@ -497,18 +497,34 @@ def lifecycle_items(db: Session) -> List[Dict[str, Any]]:
 
 def credential_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     """Enabled UI sources whose API key / password expires within CREDENTIAL_WARN_DAYS (or already has)."""
+    from .config import get_settings
+    from .flex.models import FlexSourceState
     from .models import DataSource
     from .sources import CREDENTIAL_WARN_DAYS
     out = []
-    rows = (db.query(DataSource).filter(DataSource.enabled.is_(True), DataSource.credential_expires.isnot(None),
-                                        DataSource.credential_expires <= today + dt.timedelta(days=CREDENTIAL_WARN_DAYS)))
-    for r in rows:
-        days = (r.credential_expires - today).days
+    limit = today + dt.timedelta(days=CREDENTIAL_WARN_DAYS)
+
+    def add(kind: str, key: str, name: str, host: str, expires: dt.date) -> None:
+        days = (expires - today).days
         lv = "crit" if days < 0 else "warn"
         when = "đã hết hạn" if days < 0 else "hết hạn hôm nay" if days == 0 else f"hết hạn sau {days} ngày"
-        out.append(item("lifecycle", lv, _key("lc", "cred", r.kind, r.key, lv), f"Key / mật khẩu nguồn {r.name} {when}",
-                        f"{r.kind} · {r.host} · hạn {r.credential_expires:%d/%m/%Y}. Gia hạn rồi cập nhật ở Cài đặt → Nguồn dữ liệu.",
-                        page="set-sources", page_label="Sửa nguồn", due=r.credential_expires, role="admin", push=True))
+        out.append(item("lifecycle", lv, _key("lc", "cred", kind, key, lv), f"Key / mật khẩu nguồn {name} {when}",
+                        f"{kind} · {host} · hạn {expires:%d/%m/%Y}. Gia hạn rồi cập nhật ở Cài đặt → Nguồn dữ liệu.",
+                        page="set-sources", page_label="Sửa nguồn", due=expires, role="admin", push=True))
+
+    for r in db.query(DataSource).filter(DataSource.enabled.is_(True), DataSource.credential_expires.isnot(None)):
+        if r.credential_expires <= limit:
+            add(r.kind, r.key, r.name, r.host, r.credential_expires)
+    # Flex token expiry read from the JWT (covers environment sources); an admin-entered date on the same source wins.
+    cfgs = {c.key: c for c in get_settings().flex()}
+    if cfgs:
+        admin_dated = {k for (k,) in db.query(DataSource.key).filter(DataSource.kind == "flex", DataSource.enabled.is_(True),
+                                                                    DataSource.credential_expires.isnot(None))}
+        for st in db.query(FlexSourceState).filter(FlexSourceState.source_key.in_(cfgs), FlexSourceState.token_expires_at.isnot(None),
+                                                   FlexSourceState.token_expires_at < limit + dt.timedelta(days=1)):
+            c = cfgs[st.source_key]
+            if c.key not in admin_dated:
+                add("flex", c.key, c.name or c.key, c.host, st.token_expires_at.date())
     return out
 
 
@@ -796,6 +812,57 @@ def hardware_items(db: Session) -> List[Dict[str, Any]]:
     return out
 
 
+def flex_items(db: Session) -> List[Dict[str, Any]]:
+    """Flex Appliance (N0b-1c): one item per node (worst of failed parts / hardware data not readable / read error / stale
+    hardware data) and one per source whose allocated capacity reaches 80 % of the physical capacity. The rules are
+    flex/service.py's (node_reasons, capacity_of), the same as the Flex page."""
+    from .config import get_settings
+    from .flex import service as fx
+    from .flex.models import FlexComponent, FlexNode, FlexSourceState
+    from .timeutil import to_vn_str
+    cfgs = {c.key: c for c in get_settings().flex()}
+    if not cfgs:
+        return []
+    now = dt.datetime.utcnow()
+    comps: Dict[Tuple[str, str], List[Any]] = {}
+    for c in db.query(FlexComponent).filter(FlexComponent.source_key.in_(cfgs), FlexComponent.level.in_(("bad", "crit"))):
+        comps.setdefault((c.source_key, c.node), []).append(c)
+    kw = dict(feature="backup", page="bk-appliance", page_label="Xem appliance")
+    out = []
+    for n in db.query(FlexNode).filter(FlexNode.source_key.in_(cfgs)):
+        reasons = fx.node_reasons(n, comps.get((n.source_key, n.name), []), now)
+        if not reasons:
+            continue                                                 # a single failed read alone is not an item (flaps)
+        parts = sorted((r for r in reasons if r["kind"] == "component"), key=lambda r: (LEVEL_RANK[r["level"]], r["comp"].type, r["comp"].comp_id))
+        groups = [(r["level"], r["title"][0].lower() + r["title"][1:], r["summary"]) for r in reasons if r["kind"] != "component"]
+        if parts:                                                    # (level, title tail, detail); the failed parts make one group
+            lv = parts[0]["level"]
+            groups.insert(0, (lv, "linh kiện hỏng" if lv == "crit" else "linh kiện cảnh báo", "; ".join(r["title"] for r in parts[:8])[:500] + "."))
+        level = min((g[0] for g in groups), key=LEVEL_RANK.get)
+        tail = next(g[1] for g in groups if g[0] == level)
+        texts = [g[2] for g in groups] + ([f"Lần đọc gần nhất lỗi: {n.error[:200]}"] if n.error else [])
+        evs = [_event(r["level"], f"{r['comp'].type} {r['comp'].comp_id}",
+                      fx.state_text(r["comp"]) + (f" · từ {to_vn_str(r['since'])}" if r["since"] else "")) for r in parts]
+        out.append(item("flex", level, _key("flex", n.source_key, n.name, level), f"Flex {n.name}: {tail}",
+                        " ".join(texts), query=f"s={quote(n.source_key)}&n={quote(n.name)}",
+                        alert_key=fx.node_key(n.source_key, n.name), events=evs, **kw,
+                        facts=_facts(_fact("Phiên bản Flex", n.version), _fact("Serial", n.serial), _fact("IPMI", n.ipmi_ip),
+                                     _fact("Lần đọc phần cứng", n.last_cached.isoformat() + "Z" if n.last_cached else None, "datetime"))))
+    for st in db.query(FlexSourceState).filter(FlexSourceState.source_key.in_(cfgs)):
+        cap = fx.capacity_of(st)
+        if cap is None or cap["level"] == "ok":
+            continue
+        level, pct, avail = cap["level"], cap["pct"], cap["available"]
+        name = cfgs[st.source_key].name or st.source_key
+        left = f", còn trống {fx.fmt_bytes(avail)}" if avail is not None else ""
+        out.append(item("flex", level, _key("flexcap", st.source_key, level),
+                        f"Flex {name}: " + ("đã cấp phát vượt dung lượng vật lý" if level == "crit" else f"dung lượng cấp phát {fx.fmt_num(pct)} %"),
+                        f"Cấp phát {fx.fmt_bytes(cap['allocated'])} / tổng {fx.fmt_bytes(cap['total'])} ({fx.fmt_num(pct)} %){left}."
+                        + (" Không tạo / nới được instance, volume." if level == "crit" else ""),
+                        query=f"s={quote(st.source_key)}", alert_key=fx.capacity_key(st.source_key), **kw))
+    return out
+
+
 def review_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     """Owner reviews (G3b): undecided VMs of closed periods (team hạ tầng decides), VMs to re-assign
     (chuyển owner / không phải của tôi), "Thu hồi" past its date while the VM is still active (chưa dọn)."""
@@ -910,7 +977,7 @@ PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("datastore", datastore_items, False), ("snapshot", snapshot_items, False),
     ("alarm", alarm_items, False), ("health", health_items, False), ("storage", storage_items, False), ("asset", asset_items, True),
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),
-    ("review", review_items, True), ("hardware", hardware_items, False), ("config", config_items, False),
+    ("review", review_items, True), ("hardware", hardware_items, False), ("flex", flex_items, False), ("config", config_items, False),
     ("lifecycle", lifecycle_items, False), ("lifecycle", credential_items, True), ("contention", contention_items, False),
     ("storage_blob", blob_items, False),
     ("dr", dr_items, False), ("xcheck", xcheck_items, False), ("endpoint", endpoint_items, False),
