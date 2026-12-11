@@ -11,6 +11,43 @@
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
 
+# PLAN N1 — Kiểm tra trước thay đổi (11/12, đang làm)
+
+## Mục tiêu
+Trước khi bảo trì một host / datastore / cluster, người vận hành mở một trang cho biết ngay: VM nào bị ảnh hưởng (kèm IP) và thuộc hệ thống / owner nào; cluster còn N+1 không; VM nào chưa có bản backup khôi phục được trong RPO; sự cố đang mở và cửa sổ bảo trì trùng; kết luận Sẵn sàng / Cần xem lại / Không nên làm. Từ đó tải nháp email cho owner (.eml, không gửi) và mở cửa sổ bảo trì. Có PDF / Excel “biên bản kiểm tra” cho CAB.
+
+## Ngoài phạm vi
+Không gửi email (chỉ nháp .eml như rà soát owner). Không gọi hạ tầng (chỉ đọc DB). Không lập lịch nhiều đợt (đó là N2). Datastore phụ của VM (builder chỉ có datastore chính) — ghi giới hạn.
+
+## Quyết định
+- D1: mục tiêu dùng đúng chuỗi của Mô phỏng sự cố `host|cluster|datastore:<vc>:<name>`; khung giờ thay đổi `from`/`to` (mặc định ngày mai 22:00–02:00 giờ VN, ≤ 14 ngày như cửa sổ bảo trì).
+- D2: một nguồn số cho VM bị ảnh hưởng + khả năng chịu tải:
+  - host / datastore → `outage.service.run(targets=[t])` (VM dừng, HA restart có đủ chỗ trong cluster còn lại — đúng câu hỏi N+1 khi đưa host vào bảo trì; datastore → VM dừng, không áp N+1);
+  - cluster (vá lần lượt từng host) → `capacity.evaluate_ha_headroom` của cluster đó (mất host lớn nhất) + danh sách VM của cluster; không đụng `capacity.py` / `core.js`.
+- D3: backup: helper `dr.service.vm_backups(db, vm_rows)` → bản khôi phục được mới nhất mỗi VM (`BackupImageState` qua `vm_client_keys`); ngưỡng = RPO theo mức quan trọng của hệ thống (`rpo_by_criticality`), VM không hệ thống → mức 3; `dr.service.report` dùng lại helper (quy tắc 12). Không có nguồn NetBackup / tắt module backup → mục “chưa có dữ liệu backup”, không tính vào kết luận.
+- D4: owner: helper gộp `owners.service.systems_of_vms(db, ci_ids)` (một truy vấn join).
+- D5: sự cố / cảnh báo đang mở trên CI bị ảnh hưởng (mục tiêu + host + VM + datastore): `OpsIncident` chưa resolved theo ci_id / root_ci_id, `OpsEventOpen` theo ci_id; ẩn nguồn theo tính năng như `events._hidden_sources`.
+- D6: cửa sổ bảo trì trùng = `sla.windows(from,to)` ∩ phủ CI bị ảnh hưởng; sửa `sla.ci_cover` đi theo `member_of` (cửa sổ trên cluster phủ host + VM của nó) — là sửa lỗi, đổi SLA hiện có theo hướng đúng.
+- D7: kết luận: Không nên làm (crit) khi VM không có chỗ HA / cluster mất N+1 hoặc có sự cố crit đang mở trên CI; Cần xem lại (warn/bad) khi VM mức 1–2 quá RPO, sự cố khác đang mở, hoặc trùng cửa sổ bảo trì khác; còn lại Sẵn sàng. Mỗi lý do một dòng.
+- D8: nháp thông báo: `OwnerMailTemplate` kind mới `prechange` + bộ trường cố định riêng; tách phần dựng .eml chung trong `mail_drafts` (đính kèm tuỳ chọn) — rà soát giữ nguyên hành vi. Một .eml mỗi owner (To owner, Cc deputy), .zip khi nhiều.
+- D9: quyền: xem trang / PDF / Excel `get_current_user` + bộ lọc owner (OwnerScope); tải nháp email + mở cửa sổ bảo trì `require_owner_admin` (giống mail-drafts / maintenance hiện có), audit.
+- D10: giao diện: Vận hành → Sự cố & thay đổi → tab “Kiểm tra trước thay đổi” (`#/incidents/prechange?t=&from=&to=`); nút trên thẻ host / datastore / cluster cạnh “Mô phỏng sự cố”. Mở cửa sổ bảo trì ngay trên trang (scope ci = CI mục tiêu, khung giờ đã chọn).
+- D11: PDF / Excel vào Trung tâm báo cáo nhóm Sức khoẻ & cấu hình hạ tầng (quy tắc 10).
+
+## Tiêu chí hoàn thành
+- [ ] `pytest tests -q` pass; test số cụ thể cho kết luận, RPO theo mức, N+1 host / cluster, cửa sổ trùng (gồm cửa sổ trên cluster phủ VM).
+- [ ] `test_report_center`, `test_api_catalog`, `test_frontend_api_usage`, `test_owner_access` pass.
+- [ ] `ui_audit.js` trang mới 1440 + 390 px sáng / tối: 0 lỗi.
+- [ ] Nháp .eml: `X-Unsent: 1`, To owner / Cc deputy, danh sách VM có IP, mở được.
+
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| N1-1 | Helper: `systems_of_vms`, `dr.vm_backups` (+ dr.report dùng lại), `sla.ci_cover` theo member_of + `windows_touching`, sự cố / cảnh báo mở theo CI; test | — | TB | todo |
+| N1-2 | `prechange/service.py` (một nguồn số) + router `/api/prechange` + nháp email kind `prechange` (tách dựng .eml) + test | N1-1 | Cao (auth, email) | todo |
+| N1-3 | Trang + nút thẻ + routes + api client + docs | N1-2 | TB | todo |
+| N1-4 | PDF / Excel + Trung tâm báo cáo | N1-2 | Thấp | todo |
+
 # PLAN N0 — Chẩn đoán backup Veritas + Flex Appliance (10/12, đang làm; sau Gate 1 tách N0a / N0b — CHALLENGES N0-F1…F11)
 
 Spike: `.vibe/ref/flex-api-spike.md`. Hai PR, mỗi PR tự chạy được:
