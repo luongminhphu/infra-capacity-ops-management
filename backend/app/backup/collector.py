@@ -10,6 +10,7 @@
 import datetime as dt
 import json
 import logging
+import time
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import insert
@@ -18,8 +19,10 @@ from sqlalchemy.orm import Session
 
 from .. import data_access
 from ..config import NetBackupConfig, Settings, get_settings
-from ..models import BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun
+from ..models import BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun, BackupTryLog
+from . import analysis
 from . import client as nbu_client
+from . import status_codes as nbu_status
 from . import demo_generator
 
 logger = logging.getLogger("vco.netbackup")
@@ -28,6 +31,11 @@ OVERLAP = dt.timedelta(hours=48)
 MAX_RUNNING_LOOKBACK = dt.timedelta(days=7)
 DEEP_LOOKBACK = dt.timedelta(days=7)      # manual "Đồng bộ ngay": re-read a week to fill jobs an earlier sync missed
 POLICY_SNAPSHOT_KEEP = dt.timedelta(days=14)
+TRY_LOG_KEEP = dt.timedelta(days=14)
+TRY_LOG_WINDOW = dt.timedelta(hours=24)
+TRY_LOG_JOBS = 15                         # representative failed jobs read per sync
+TRY_LOG_BUDGET = 120.0                    # seconds for the whole try-log step (the source lock is held meanwhile)
+TRY_LOG_DENIED = "Không đọc được try-log (thiếu quyền VIEW job / bản NetBackup không hỗ trợ)"
 
 
 def _since(db: Session, cfg: NetBackupConfig, settings: Settings, now: dt.datetime, deep: bool = False) -> dt.datetime:
@@ -140,7 +148,8 @@ def _store_snapshot(db: Session, run: BackupSyncRun, key: str, policies: List[Di
         db.execute(insert(BackupStorageSnapshot), [{
             "run_id": run.id, "nbu_key": key, "name": s["name"], "storage_type": s.get("storageType"),
             "total_bytes": s.get("totalBytes"), "used_bytes": s.get("usedBytes"), "free_bytes": s.get("freeBytes"),
-            "high_water_pct": s.get("highWaterPct"), "state": s.get("state"), "captured_at": at} for s in pools])
+            "high_water_pct": s.get("highWaterPct"), "state": s.get("state"), "volumes_json": json.dumps(s.get("volumes") or []),
+            "captured_at": at} for s in pools])
 
 
 def _demo_backfill_storage(db: Session, cfg: NetBackupConfig, now: dt.datetime, days: int = 45) -> None:
@@ -173,6 +182,107 @@ def _delete_in_batches(db: Session, model, *conds) -> int:
         total += len(ids)
 
 
+def pick_try_log_jobs(jobs: List[Dict[str, Any]], have: set, limit: int = TRY_LOG_JOBS,
+                      since: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
+    """Representative failed jobs whose try-log is worth reading: finished leaf backup jobs with status > 1 (ended at / after
+    `since`), one per (status, storage unit) cluster — the newest — biggest clusters first. A cluster that already has a job in
+    `have` is skipped whole. `jobs` = camelCase dicts (analysis shape); parents are found over all of `jobs`."""
+    clusters: Dict[Any, List[Dict[str, Any]]] = {}
+    for j in analysis._leaf_jobs(jobs):
+        if j.get("endTime") and (since is None or j["endTime"] >= since) and nbu_status.outcome(j.get("status")) == "failed" and j.get("category") == "backup":
+            clusters.setdefault((j["status"], j.get("storageUnit")), []).append(j)
+    clusters = {k: c for k, c in clusters.items() if not any(x["jobId"] in have for x in c)}
+    ranked = sorted(clusters.values(), key=lambda c: (-len(c), -max(x["endTime"] for x in c).timestamp()))
+    return [max(c, key=lambda x: x["endTime"]) for c in ranked[:limit]]
+
+
+def _try_log_fetcher(cfg: NetBackupConfig):
+    """(fetch(job) -> tries, close) — demo payloads or one logged-in client for the whole batch."""
+    if cfg.demo:
+        return (lambda j: [nbu_client.parse_try_log(x, n) for n, x in enumerate(demo_generator.try_logs_payload(cfg, j))]), (lambda: None)
+    c = nbu_client.NetBackupClient(cfg)
+    c.login()
+    return (lambda j: c.fetch_try_logs(j["jobId"])), c.logout
+
+
+def _clip(v: Any) -> Optional[str]:
+    return str(v)[:255] if v is not None else None
+
+
+def _sync_try_logs(db: Session, cfg: NetBackupConfig, run: BackupSyncRun, now: dt.datetime) -> None:
+    """Try-log of one failed job per cluster (N0). Runs after the sync commit, no DB transaction across the network;
+    a failure never fails the sync. The batch stops on 403 / 404 of the first two jobs (warning on the run), on two network
+    errors in a row, or after TRY_LOG_BUDGET seconds."""
+    rows = (db.query(BackupJob.job_id, BackupJob.parent_job_id, BackupJob.status, BackupJob.category, BackupJob.storage_unit,
+                     BackupJob.end_time)
+            .filter(BackupJob.nbu_key == cfg.key, BackupJob.start_time >= now - dt.timedelta(days=8),
+                    BackupJob.end_time >= now - 2 * TRY_LOG_WINDOW).all())      # 48 h: a parent may end after its children
+    have = {r[0] for r in db.query(BackupTryLog.job_id).filter(BackupTryLog.nbu_key == cfg.key,
+                                                                BackupTryLog.fetched_at >= now - TRY_LOG_KEEP).all()}
+    picked = pick_try_log_jobs([{"nbuKey": cfg.key, "jobId": r[0], "parentJobId": r[1], "status": r[2], "category": r[3],
+                                 "storageUnit": r[4], "endTime": r[5]} for r in rows],
+                               have, since=now - TRY_LOG_WINDOW)
+    if not picked:
+        return
+    db.rollback()                                    # no read transaction open while waiting on the network
+    out: Dict[int, List[Dict[str, Any]]] = {}
+    warning = None
+    try:
+        fetch, close = _try_log_fetcher(cfg)
+    except nbu_client.NetBackupError as exc:
+        logger.warning("NetBackup %s: try-log login failed: %s", cfg.key, exc)
+        return
+    deadline, net_fails, denied_head, empty = time.monotonic() + TRY_LOG_BUDGET, 0, 0, 0
+    try:
+        for n, j in enumerate(picked):
+            if time.monotonic() > deadline:
+                logger.warning("NetBackup %s: try-log step stopped after %d s", cfg.key, TRY_LOG_BUDGET)
+                break
+            try:
+                tries = fetch(j)
+            except nbu_client.NetBackupError as exc:
+                net_fails = net_fails + 1 if exc.status is None else 0
+                if n < 2 and exc.status in (403, 404):
+                    denied_head += 1
+                    if denied_head == min(2, len(picked)) == n + 1:
+                        warning = TRY_LOG_DENIED
+                        logger.warning("NetBackup %s: try-logs not readable (HTTP %s); skipped", cfg.key, exc.status)
+                        break
+                logger.warning("NetBackup %s: try-log of job %s skipped (%s)", cfg.key, j["jobId"], exc.status or "error")
+                if net_fails >= 2:
+                    logger.warning("NetBackup %s: try-log step stopped after 2 network errors in a row", cfg.key)
+                    break
+                continue
+            net_fails = 0
+            if not tries:                            # mark as read: an empty try-log is not asked again every sync
+                empty += 1
+                tries = [{"tryNo": 0, "status": None, "message": None, "mediaServer": None, "storageUnit": None,
+                          "start": None, "end": None, "lines": []}]
+            seen: set = set()
+            out[j["jobId"]] = [{"nbu_key": cfg.key, "job_id": j["jobId"], "try_no": t["tryNo"], "status": t["status"],
+                                "message": t["message"], "media_server": _clip(t["mediaServer"]), "storage_unit": _clip(t["storageUnit"]),
+                                "started_at": t["start"], "ended_at": t["end"], "lines": "\n".join(t["lines"]), "fetched_at": now}
+                               for t in tries if not (t["tryNo"] in seen or seen.add(t["tryNo"]))]
+    finally:
+        close()
+    stored = 0
+    for job_id, job_rows in out.items():             # one savepoint per job: a bad one is skipped, not retried every sync
+        try:
+            with db.begin_nested():
+                db.execute(insert(BackupTryLog), job_rows)
+            stored += 1
+        except Exception as exc:  # noqa: BLE001 — the exception text may carry the try-log content: log the type only
+            logger.warning("NetBackup %s: try-log of job %s not stored (%s)", cfg.key, job_id, type(exc).__name__)
+    if empty:
+        logger.info("NetBackup %s: %d job(s) had an empty try-log", cfg.key, empty)
+    if warning:
+        run.error_message = "; ".join(x for x in (run.error_message, warning) if x)
+    if stored or warning:
+        db.commit()
+    else:
+        db.rollback()
+
+
 def _purge(db: Session, cfg: NetBackupConfig, settings: Settings, now: dt.datetime) -> None:
     """Keep the configured days of backup history (Settings → Lưu trữ dữ liệu; BACKUP_RETENTION_DAYS is the default, 183 = 6 months, decision 16/11/2026):
     jobs, sync runs and storage snapshots older than that go; policy snapshots after 14 days (only
@@ -196,6 +306,7 @@ def _purge(db: Session, cfg: NetBackupConfig, settings: Settings, now: dt.dateti
                               BackupSyncRun.id.notin_(keep),
                               ~BackupSyncRun.id.in_(db.query(BackupPolicySnapshot.run_id).filter(
                                   BackupPolicySnapshot.nbu_key == cfg.key).scalar_subquery()))
+    _delete_in_batches(db, BackupTryLog, BackupTryLog.nbu_key == cfg.key, BackupTryLog.fetched_at < now - TRY_LOG_KEEP)
     if jobs or policies or pools or runs:
         logger.info("Backup purge %s: %d jobs, %d policy snapshots, %d storage snapshots, %d runs older than %s",
                     cfg.key, jobs, policies, pools, runs, cutoff.date().isoformat())
@@ -241,6 +352,11 @@ def _sync_netbackup_locked(db: Session, cfg: NetBackupConfig, settings: Settings
         from ..dr import service as dr
         if dr.sync_catalog(db, cfg, now) is not None:     # newest restorable image + immutable copy per client (G9d)
             db.commit()
+        try:
+            _sync_try_logs(db, cfg, run, now)
+        except Exception as exc:  # noqa: BLE001 — jobs are committed; the evidence step never turns the sync into an error
+            logger.warning("NetBackup %s: try-log step failed (%s)", cfg.key, type(exc).__name__)   # no exc_info: SQL params carry log text
+            db.rollback()
         logger.info("Synced NetBackup %s: %d jobs, %d policies, %d pools", cfg.key, run.jobs_fetched, len(policies), len(pools))
         return run
     except Exception as exc:  # noqa: BLE001 — logged, recorded as an error run, re-raised

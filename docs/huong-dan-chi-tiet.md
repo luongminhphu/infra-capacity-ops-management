@@ -25,7 +25,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | Vận hành | **Capacity** | Tổng quan · Phát hiện (vi phạm ngưỡng, VM idle / tắt lâu / thừa cấu hình) · Xu hướng & biến động · Nghẽn tài nguyên |
 | | **Sức khoẻ hạ tầng** | Datastore · Snapshot VM · Alarm vCenter · Mảng lưu trữ (Pure / NetApp) · Cảm biến host · Máy chủ Dell (OME) |
 | | **Tuân thủ** | Agent tiêu chuẩn (ma trận VM × agent) · Miễn trừ · Agent không khớp VM |
-| | **Backup & DR** | Tổng quan · Client & RPO · Job backup · Tuân thủ lịch · Độ phủ VM · Dung lượng · Lưu trữ backup (disk pool & policy) · Giả định (chuyển policy ra NAS) · Khôi phục & DR |
+| | **Backup & DR** | Tổng quan · Client & RPO · Job backup · Chẩn đoán lỗi · Tuân thủ lịch · Độ phủ VM · Dung lượng · Lưu trữ backup (disk pool & policy) · Giả định (chuyển policy ra NAS) · Khôi phục & DR |
 | | **Sự cố & thay đổi** | Sự cố · Nhật ký thay đổi |
 | | **Cấu hình & bản vá** | Lệch cấu hình (baseline) · Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS) |
 | Quy hoạch | **Quy hoạch capacity** | Mô phỏng capacity · Dự phóng tăng trưởng · Sizing máy chủ |
@@ -373,7 +373,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
-| Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel) — thẻ Kỹ thuật có tuỳ chọn *Policy giả định chuyển ra NAS* (tên policy, cách nhau dấu phẩy) áp cho cả ba file Backup, Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
+| Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel) — thẻ Kỹ thuật có tuỳ chọn *Policy giả định chuyển ra NAS* (tên policy, cách nhau dấu phẩy) áp cho cả ba file Backup, Chẩn đoán lỗi backup (PDF + Excel, ngày hôm nay; nút *Mở trang*), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
 | Tài chính | Tổng quan ngân sách (PDF + Excel); **Danh mục dự án** (Excel, lọc loại / trạng thái); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau (Excel kế hoạch, **Tờ trình mua sắm PDF** — bìa, dự toán theo hạng mục, lý do bằng số, gợi ý giá + nguồn, phụ lục BOM host và danh sách thiết bị — và **Excel hồ sơ**: BOM × số host, Dự toán, Thiết bị; `GET /api/spend/plans/{id}/dossier.pdf`, `/dossier-bom.xlsx`, quyền xem Ngân sách), Hồ sơ dự án, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
 
@@ -1866,6 +1866,17 @@ Menu **Vận hành → Capacity & Compliance → Nghẽn tài nguyên** (`#/capa
   cluster đó. Gửi Discord tắt mặc định (Cài đặt → Cảnh báo). Thẻ VM / host có khối *Nghẽn tài nguyên*.
 
 API: `GET /api/contention`, `GET /api/contention/history?kind=vm|host&name=&vc=&days=`.
+
+### Backup → Chẩn đoán lỗi
+
+Menu **Vận hành → Backup & DR → Chẩn đoán lỗi** (`#/backup/diagnose`, cần module Backup). Trả lời câu "hôm nay vì sao nhiều job backup lỗi". Chọn máy chủ NetBackup (ô ở đầu trang) và ngày (giờ VN, tối đa 30 ngày trước); *PDF* / *Excel* xuất đúng ngày đang xem, cũng có ở Trung tâm báo cáo (ngày = hôm nay).
+
+- **Cách đọc**: dòng kết luận, ba số (job leaf, job lỗi, client lỗi), rồi mỗi *chẩn đoán* một dòng: mức (4 bậc), nguyên nhân, độ tin cậy, nhóm · phạm vi (media server hoặc storage unit), số job / client, giờ lỗi đầu – cuối. Bấm dòng để xem bằng chứng, dòng thời gian, mã lỗi, việc cần làm và job mẫu (có cột IP). Lỗi không thành cụm nằm ở mục *Lỗi rải rác*.
+- **Chẩn đoán là gì**: cụm lỗi cùng nhóm nguyên nhân và cùng phạm vi, vượt **mức nền 14 ngày trước** (≥ 2 lần trung bình ngày và ≥ 5 job), hoặc ≥ 3 client cùng phạm vi lỗi trong 2 giờ. Job đếm ở cấp thực thi, retry thành công không tính là lỗi.
+- **Ba bậc tin cậy**: *Khớp phạm vi + thời gian* (vd job lỗi 129 trên storage unit mà disk pool của nó đang ≥ ngưỡng high-water ở snapshot gần giờ lỗi); *Chỉ khớp mã lỗi*; *Trạng thái hiện tại, không chắc lúc lỗi*. Mọi bằng chứng có giờ đo.
+- **Try-log**: ICO đọc try-log của một job lỗi đại diện mỗi cụm. Tài khoản NetBackup chỉ đọc cần quyền RBAC **View** trên job; thiếu quyền thì bằng chứng try-log vắng và hệ thống ghi cảnh báo, đồng bộ vẫn chạy.
+- **Phân tích sâu bằng AI**: nút trong từng chẩn đoán, tác vụ `backup_diagnose` **mặc định tắt** (bật ở Cài đặt → AI & MCP). Kết quả là đề xuất, kiểm chứng trước khi làm.
+- Lọc theo Owner: chỉ hiện chẩn đoán có job của client thuộc VM đang chọn; số job / client toàn cục giữ nguyên.
 
 ### Khôi phục & DR (ICO v2 G9d)
 

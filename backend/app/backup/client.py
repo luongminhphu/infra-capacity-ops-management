@@ -27,6 +27,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from ..config import NetBackupConfig
 from ..shared.identity import nbu_client_key
 from ..shared import netretry
+from ..timeutil import to_vn_str
 
 logger = logging.getLogger("vco.netbackup")
 
@@ -40,8 +41,20 @@ COPY_TYPES = {"DUPLICATION", "REPLICATION", "SNAPREPLICATE", "IMPORT", "SNAPIMPO
 RESTORE_TYPES = {"RESTORE", "SNAPRESTORE", "INSTANT_RECOVERY"}
 
 
+MAX_RESPONSE_BYTES = 64 * 1024 * 1024    # one response above this is refused (memory guard)
+MAX_VOLUMES = 64                          # volumes kept per disk pool
+TRY_LOG_TAIL = 20                         # last lines of a try-log kept besides WARNING+
+TRY_LOG_MAX_BYTES = 8 * 1024              # per job
+TRY_LOG_MAX_MESSAGE = 500
+
+
 class NetBackupError(Exception):
-    """Connection / authentication / permission problem, with a message an operator can act on."""
+    """Connection / authentication / permission problem, with a message an operator can act on.
+    `status` = HTTP status when the server answered with an error."""
+
+    def __init__(self, message: str = "", status: Optional[int] = None):
+        super().__init__(message)
+        self.status = status
 
 
 def nbu_ssl_context(cfg: NetBackupConfig) -> ssl.SSLContext:
@@ -303,6 +316,10 @@ def parse_disk_pool(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         used = max(0.0, total - free)
     if free is None and total is not None and used is not None:
         free = max(0.0, total - used)
+    volumes = [{"name": str(_first(v, "name", "diskVolumeName", default=""))[:255], "state": str(v.get("state") or "").upper()[:255] or None,
+                "totalBytes": _num(_first(v, "totalCapacityBytes", "usableSizeBytes", "rawSizeBytes")),
+                "freeBytes": _num(_first(v, "freeCapacityBytes", "freeSizeBytes", "availableSpaceBytes"))}
+               for v in vols[:MAX_VOLUMES] if isinstance(v, dict)]   # explicit keys only: never cloudAttributes (proxy password)
     states = {str((v or {}).get("state", "")).upper() for v in vols if isinstance(v, dict)}
     state = "DOWN" if "DOWN" in states else (str(a.get("state")).upper() if a.get("state") else "UP")
     return {
@@ -311,7 +328,46 @@ def parse_disk_pool(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "totalBytes": total, "usedBytes": used, "freeBytes": free,
         "highWaterPct": _num(_first(a, "highWaterMark", "highWatermark")),
         "state": state,
+        "volumes": volumes,
     }
+
+
+_SEVERITY_RANK = {"INFO": 0, "WARNING": 1, "ERROR": 2, "CRITICAL": 3}
+
+
+def parse_try_log(item: Dict[str, Any], index: int = 0) -> Dict[str, Any]:
+    """One try of a job from /admin/jobs/{id}/try-logs: header + trimmed log lines (every WARNING+ line and the last
+    TRY_LOG_TAIL, in time order, "HH:MM:SS SEVERITY message", ≤ TRY_LOG_MAX_BYTES; over the cap the oldest INFO goes first,
+    then the oldest of the lowest severity left, and the start is marked "…"). `index` = position in the response: tryNo
+    falls back to index + 1 when NetBackup sends no valid tryNumber."""
+    a = item.get("attributes") or item
+    entries = [e for e in (a.get("tryLog") or []) if isinstance(e, dict)]
+    keep = {i for i, e in enumerate(entries) if _SEVERITY_RANK.get(str(e.get("severity") or "").upper(), 0) >= 1}
+    keep.update(range(max(0, len(entries) - TRY_LOG_TAIL), len(entries)))
+    lines = []                                    # (severity rank, text)
+    for i in sorted(keep):
+        e = entries[i]
+        t = parse_time(e.get("timestamp"))
+        sev = str(e.get("severity") or "INFO").upper()
+        lines.append((_SEVERITY_RANK.get(sev, 0),
+                      f"{to_vn_str(t, '%H:%M:%S') if t else '--:--:--'} {sev} "
+                      f"{' '.join(str(e.get('message') or '').split())[:TRY_LOG_MAX_MESSAGE]}"))
+    size = sum(len(x[1].encode()) + 1 for x in lines)
+    dropped = set()
+    for k in sorted(range(len(lines)), key=lambda k: (lines[k][0], k)):    # lowest severity first, oldest first
+        if size <= TRY_LOG_MAX_BYTES:
+            break
+        size -= len(lines[k][1].encode()) + 1
+        dropped.add(k)
+    out = [x[1] for k, x in enumerate(lines) if k not in dropped]
+    if dropped:
+        out.insert(0, "…")
+    no = _int(a.get("tryNumber"))
+    return {"tryNo": no if no is not None and no >= 1 else index + 1, "start": parse_time(a.get("tryStartTime")),
+            "end": parse_time(a.get("tryEndTime")),
+            "status": _int(a.get("tryStatusCode")), "message": str(a.get("tryStatusMessage") or "")[:TRY_LOG_MAX_MESSAGE] or None,
+            "mediaServer": a.get("tryMediaServer"),
+            "storageUnit": _first(a, "tryDestinationStorageUnit", "trySourceStorageUnit"), "lines": out}
 
 
 def parse_storage_unit(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -399,7 +455,10 @@ class NetBackupClient:
     # -- low level -------------------------------------------------------
     def _read(self, req) -> bytes:
         with urllib.request.urlopen(req, context=self.ctx, timeout=self.cfg.timeout) as resp:
-            return resp.read()
+            raw = resp.read(MAX_RESPONSE_BYTES + 1)
+        if len(raw) > MAX_RESPONSE_BYTES:
+            raise NetBackupError(f"Phản hồi NetBackup vượt giới hạn {MAX_RESPONSE_BYTES // (1024 * 1024)} MB — bỏ qua để bảo vệ bộ nhớ.")
+        return raw
 
     def _request(self, method: str, path: str, params: Optional[Dict[str, Any]] = None,
                  body: Optional[Dict[str, Any]] = None, extra_headers: Optional[Dict[str, str]] = None) -> Any:
@@ -428,10 +487,12 @@ class NetBackupClient:
                 raise NetBackupError(f"NetBackup từ chối xác thực (401{': ' + detail if detail else ''}) — kiểm tra API key / "
                                      "tài khoản read-only.") from exc
             if exc.code == 403:
-                raise NetBackupError(f"Tài khoản không có quyền đọc {path} (403) — bổ sung quyền View trong RBAC role.") from exc
+                raise NetBackupError(f"Tài khoản không có quyền đọc {path} (403) — bổ sung quyền View trong RBAC role.",
+                                     status=403) from exc
             if exc.code == 406:
                 raise NetBackupError(f"Phiên bản API {self.cfg.api_version} không được hỗ trợ (406) — chỉnh NETBACKUP_i_API_VERSION.") from exc
-            raise NetBackupError(f"Lỗi API {exc.code} tại {path}: {detail or exc.reason or 'không có mô tả'}") from exc
+            raise NetBackupError(f"Lỗi API {exc.code} tại {path}: {detail or exc.reason or 'không có mô tả'}",
+                                 status=exc.code) from exc
         except urllib.error.URLError as exc:
             if isinstance(exc.reason, ssl.SSLCertVerificationError):
                 raise NetBackupError(
@@ -585,6 +646,16 @@ class NetBackupClient:
     def fetch_disk_pools(self) -> List[Dict[str, Any]]:
         res = self.get("/storage/disk-pools")
         return [p for p in (parse_disk_pool(it) for it in ((res or {}).get("data") or [])) if p]
+
+    def fetch_try_logs(self, job_id: int) -> List[Dict[str, Any]]:
+        """Tries of one job (read-only GET); NetBackupError.status 403 / 404 = no permission / release without try-logs."""
+        res = self.get(f"/admin/jobs/{int(job_id)}/try-logs")
+        data = (res or {}).get("data")
+        if isinstance(data, dict):
+            data = [data]
+        if not isinstance(data, list):
+            raise NetBackupError("Phản hồi try-log không đúng dạng")
+        return [parse_try_log(it, n) for n, it in enumerate(data) if isinstance(it, dict)]
 
 
 def collect_dr(cfg: NetBackupConfig, since: dt.datetime) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:

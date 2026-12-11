@@ -152,6 +152,7 @@ def storage_level(pct: Optional[float], days_to_full: Optional[float], state: Op
 
 
 FILL_HORIZON_DAYS = 3 * 365
+DEFAULT_HWM_PCT = 98.0   # a pool without its own high-water mark (also used by diagnose.py)
 
 
 def fill_eta(used: Optional[float], total: Optional[float], hwm_pct: Optional[float], per_day: Optional[float], now: dt.datetime,
@@ -166,7 +167,7 @@ def fill_eta(used: Optional[float], total: Optional[float], hwm_pct: Optional[fl
     elif per_day <= 0:
         out["note"] = "Không tăng (ổn định / đang giảm)"
     else:
-        hwm = total * (hwm_pct or 98.0) / 100.0
+        hwm = total * (hwm_pct or DEFAULT_HWM_PCT) / 100.0
         for lim, k_d, k_date in ((hwm, "daysToHwm", "dateHwm"), (total, "daysToFull", "dateFull")):
             d = max(0.0, (lim - used) / per_day)
             if d <= FILL_HORIZON_DAYS:
@@ -202,7 +203,7 @@ def storage_table(storage: List[Dict[str, Any]], storage_history: List[Dict[str,
         pct = _pct(used, tot) if tot and used is not None else None
         h = sorted(hist.get((s["nbuKey"], s["name"]), []))
         recent = [(t, u) for t, u, _ in h if t >= now - dt.timedelta(days=30)]
-        hwm = (s.get("highWaterPct") or 98.0) / 100.0
+        hwm = (s.get("highWaterPct") or DEFAULT_HWM_PCT) / 100.0
         fc = metrics.linear_forecast(recent, tot * hwm) if tot and used is not None else None
         slope = fc["perDay"] if fc else None                  # bytes / day
         dtf = fc["daysToLimit"] if fc else None
@@ -754,7 +755,7 @@ def _job_dict(r) -> Dict[str, Any]:
             "policyName": r.policy_name, "policyType": r.policy_type, "scheduleType": r.schedule_type,
             "scheduleName": r.schedule_name, "clientName": r.client_name,
             "clientKey": r.client_key, "state": r.state, "status": r.status, "startTime": r.start_time, "endTime": r.end_time,
-            "elapsedSec": r.elapsed_sec, "kbytes": r.kbytes}
+            "elapsedSec": r.elapsed_sec, "kbytes": r.kbytes, "storageUnit": r.storage_unit, "mediaServer": r.media_server}
 
 
 JOBS_CACHE_SECONDS = 300
@@ -778,7 +779,8 @@ def _load_jobs(db, keys: Optional[List[str]], since: dt.datetime) -> List[Dict[s
         return hit
     # Plain column rows, not ORM objects: ~58k jobs at scale, no identity map / change tracking needed.
     cols = ("nbu_key", "job_id", "parent_job_id", "job_type", "category", "policy_name", "policy_type", "schedule_type",
-            "schedule_name", "client_name", "client_key", "state", "status", "start_time", "end_time", "elapsed_sec", "kbytes")
+            "schedule_name", "client_name", "client_key", "state", "status", "start_time", "end_time", "elapsed_sec", "kbytes",
+            "storage_unit", "media_server")
     q = db.query(*(getattr(BackupJob, c) for c in cols)).filter(BackupJob.start_time >= since)
     if keys is not None:
         q = q.filter(BackupJob.nbu_key.in_(keys))
@@ -851,7 +853,7 @@ def build_report(db, keys: Optional[List[str]] = None, days: int = 7, th: Option
 
 def _full_job_dict(r) -> Dict[str, Any]:
     d = _job_dict(r)
-    d.update({"scheduleName": r.schedule_name, "scheduleLabel": sc.schedule_label(r.schedule_type), "files": r.files, "storageUnit": r.storage_unit, "mediaServer": r.media_server,
+    d.update({"scheduleName": r.schedule_name, "scheduleLabel": sc.schedule_label(r.schedule_type), "files": r.files,
               "statusText": sc.describe(r.status), "group": sc.GROUPS[sc.group_of(r.status)] if r.status and r.status > 1 else "",
               "outcome": sc.outcome(r.status)})
     return d
