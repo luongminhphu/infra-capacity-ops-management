@@ -187,7 +187,7 @@ def _build(db: Session, scope: str, params: Dict[str, Any], now: dt.datetime) ->
         hs, key = by_group[gk], f"{gk[0]}|{gk[1]}"
         safe, why = calc.safe_parallel(hs, inp.hosts, inp.vms, inp.health, inp.policy, any((h["vcenterKey"], h["host"]) in inp.vsan for h in hs), inp.datastores)
         par = min(params["parallel"].get(key) or 1, safe)
-        groups.append({"key": key, "label": gk[1][5:] if gk[1].startswith("host:") else gk[1], "hosts": [h["host"] for h in hs],
+        groups.append({"key": key, "label": gk[1][5:] if gk[1].startswith("host:") else gk[1], "vcenter": hs[0].get("vcenter") or gk[0], "hosts": [h["host"] for h in hs],
                        "safeParallel": safe, "parallel": par, "reasons": why})
         queues.append((gk, hs, par))
     try:
@@ -298,7 +298,12 @@ def listing(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
         by_plan[it.plan_id].append(it)
     active = [i for p in plans if p.status == "active" for i in by_plan[p.id]]
     inp = _inputs_for(db, now or dt.datetime.utcnow(), active, light=True) if active else None
-    return iso_tree({"items": [{**_plan_out(p), "progress": _progress([_item_view(i, p, inp, json.loads(p.params), needs_now=False) for i in by_plan[p.id]])} for p in plans]})
+    return iso_tree({"items": [{
+        **_plan_out(p),
+        "progress": _progress([_item_view(i, p, inp, json.loads(p.params), needs_now=False) for i in by_plan[p.id]]),
+        "firstAt": min((i.starts_at for i in by_plan[p.id]), default=None),
+        "lastAt": max((i.ends_at for i in by_plan[p.id]), default=None),
+    } for p in plans]})
 
 
 def _plan_or_404(db: Session, plan_id: int) -> RolloutPlan:

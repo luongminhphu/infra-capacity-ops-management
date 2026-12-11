@@ -68,6 +68,7 @@ def test_preview_groups_waves_and_validation(admin, world):
     out = r.json()
     assert out["excluded"] == 1 and out["totals"] == {"hosts": 4, "groups": 1, "waves": 3}
     g = out["groups"][0]
+    assert g["vcenter"]
     assert g["key"] == KEY and g["safeParallel"] == 3 and g["parallel"] == 1
     sizes = [len(w["items"]) for w in out["waves"]]
     assert sizes == [1, 2, 1] and out["waves"][0]["items"][0]["host"] == "esxD"            # pilot: the host with no VM
@@ -94,7 +95,9 @@ def test_create_detail_roles_and_progress(app_, admin, world):
     assert editor.post(f"/api/rollout/items/{d['items'][0]['id']}/mark", json={"state": "skipped"}).status_code == 403
     assert editor.post(f"/api/rollout/{pid}/waves/1/maintenance").status_code == 403
     assert [p["id"] for p in editor.get("/api/rollout").json()["items"]] == [pid]
-    assert admin.get("/api/rollout").json()["items"][0]["progress"]["pending"] == 4
+    row = admin.get("/api/rollout").json()["items"][0]
+    assert row["progress"]["pending"] == 4
+    assert row["firstAt"] == min(i["startsAt"] for i in d["items"]) and row["lastAt"] == max(i["endsAt"] for i in d["items"])
     world[0]["esxiBuild"] = "24585383"                                                     # esxA patched by the next sync
     d = admin.get(f"/api/rollout/{pid}").json()
     assert {i["host"]: i["state"] for i in d["items"]}["esxA"] == "done" and d["progress"]["done"] == 1

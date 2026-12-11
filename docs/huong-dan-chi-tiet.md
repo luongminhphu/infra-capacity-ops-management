@@ -1816,6 +1816,24 @@ kiểu VMware. Mục không đọc được (tài khoản thiếu quyền, host 
 API: `GET /api/baseline`, `PUT /api/baseline/rules/{rule}`, `POST /api/baseline/exceptions`, `DELETE /api/baseline/exceptions/{id}`
 (ghi: admin), `GET /api/baseline/report.pdf|xlsx`.
 
+### Kế hoạch nâng cấp theo đợt (N2)
+
+Menu **Vận hành → Cấu hình & bản vá → Kế hoạch nâng cấp** (`#/security/rollout`, chi tiết `?id=N`). **ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi** (không vLCM, không OME update job, không maintenance mode). Chỉ đọc dữ liệu đã đồng bộ; không áp bộ lọc owner.
+
+**Lập kế hoạch** (admin): chọn phạm vi *ESXi*, *Firmware Dell* hoặc cả hai, ngày bắt đầu, các thứ trong tuần (theo ngày bắt đầu đêm, giờ Việt Nam), giờ bắt đầu / kết thúc (kết thúc ≤ bắt đầu = sang ngày hôm sau), phút mỗi host (mặc định 90), tối đa host mỗi đêm (mặc định 4) và *Thí điểm*. Bấm *Xem trước* rồi *Lưu kế hoạch*.
+- **Host cần nâng cấp**: host ESXi của vCenter VMware có VMSA chưa vá, dòng ESXi hết hỗ trợ (EoGS mức CẢNH BÁO / VƯỢT NGƯỠNG; chọn *Dòng ESXi đích*) hoặc linh kiện Dell cũ hơn baseline OME (ghép theo service tag). Host không cần nâng cấp bị loại và được đếm.
+- **Nhóm và song song**: nhóm theo cluster (host không cluster = nhóm riêng). *Gợi ý song song* = số host lớn nhất cùng vắng mà cluster vẫn không CẢNH BÁO / VƯỢT NGƯỠNG về sức chứa (cùng định nghĩa Kiểm tra trước thay đổi); ép về 1 khi cluster dùng vSAN, HA hoặc DRS tắt / không rõ, hoặc có VM bật chỉ nằm trên datastore local. Có thể chọn song song nhỏ hơn gợi ý.
+- **Thứ tự và thí điểm**: trong nhóm, host của hệ thống ít quan trọng nhất trước, rồi ít VM bật trước. Thí điểm: đêm đầu chỉ 1 host ít ảnh hưởng nhất của toàn kế hoạch. Mỗi ô giờ hiện sức chứa còn lại khi các host của ô đó cùng vắng; đêm trùng cửa sổ bảo trì toàn bộ có ghi chú.
+- Host đã nằm trong kế hoạch đang chạy khác thì không lưu được (xem trước báo trùng).
+
+**Theo dõi**: tiến độ tự cập nhật theo lần đồng bộ: *Đã xong* (build ESXi đạt đích / firmware mới hơn và OME đo sau giờ bắt đầu), *Đang chờ*, *Chưa xác nhận* (thiếu số đo, host không còn trong đồng bộ, nguồn OME lỗi; không đoán), *Bỏ qua*, *Lỗi* (admin đánh dấu tay kèm ghi chú). Firmware do OME đọc lại sau tối đa `OME_INVENTORY_HOURS` (12 giờ) nên xác nhận firmware có độ trễ; mỗi host hiện “firmware đo lúc”. Cột *Lý do mới ngoài kế hoạch* là VMSA / linh kiện cần nâng cấp phát sinh sau khi lập. Mỗi host có nút *Kiểm tra trước* mở Kiểm tra trước thay đổi đúng khung giờ. Kế hoạch đã đóng giữ trạng thái chốt của từng host.
+
+**Cửa sổ bảo trì theo đợt** (admin, kế hoạch đang chạy): nút *Mở cửa sổ bảo trì* tạo một cửa sổ cho mỗi host chưa có (idempotent); bỏ qua host đã quá giờ bắt đầu, đã xong hoặc chưa có trong sổ CI. Đánh dấu Bỏ qua / Lỗi hoặc xoá kế hoạch xoá các cửa sổ chưa bắt đầu của host đó.
+
+**Quyền**: xem = mọi người dùng bản đầy đủ; lập, đánh dấu, đóng, xoá, mở cửa sổ = admin (có audit).
+
+API: `GET /api/rollout`, `POST /api/rollout/preview`, `POST /api/rollout`, `GET /api/rollout/{id}`, `POST /api/rollout/{id}/close`, `DELETE /api/rollout/{id}`, `POST /api/rollout/items/{id}/mark`, `POST /api/rollout/{id}/waves/{đợt}/maintenance`.
+
 ### Vòng đời & bản vá (ICO v2 G9b)
 
 Menu **Vận hành → Cấu hình & bản vá → Vòng đời & bản vá** (`#/security/lifecycle`). ICO không tải gì từ Internet: hai bảng tham chiếu do admin nhập.
