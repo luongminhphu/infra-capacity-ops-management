@@ -24,7 +24,7 @@ def _dumps(attrs: Dict[str, Any]) -> str:
     return json.dumps(attrs or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
 
 
-def _chunks(seq: List[Any]) -> Iterable[List[Any]]:
+def chunks(seq: List[Any]) -> Iterable[List[Any]]:
     for i in range(0, len(seq), CHUNK):
         yield seq[i:i + CHUNK]
 
@@ -76,7 +76,7 @@ def set_keys(db: Session, desired: Dict[int, Set[Tuple[str, str]]]) -> Dict[str,
         cur = have.get(ci_id, {})
         drop += [kid for k, kid in cur.items() if k not in keys]
         add += [{"ci_id": ci_id, "kind": k, "value_norm": v} for (k, v) in sorted(keys) if (k, v) not in cur]
-    for part in _chunks(drop):
+    for part in chunks(drop):
         db.execute(delete(CiKey).where(CiKey.id.in_(part)))
     if add:
         db.execute(insert(CiKey), add)
@@ -100,7 +100,7 @@ def set_links(db: Session, desired: Dict[LinkId, Dict[str, Any]], now: dt.dateti
             upd.append({"id": cur.id, "source": d["source"], "confidence": d["confidence"], "attrs": attrs,
                         "last_seen": now if _stale(cur.last_seen, now) else cur.last_seen})
     drop = [r.id for lid, r in have.items() if lid not in desired]
-    for part in _chunks(drop):
+    for part in chunks(drop):
         db.execute(delete(CiLink).where(CiLink.id.in_(part)))
     if add:
         db.execute(insert(CiLink), add)

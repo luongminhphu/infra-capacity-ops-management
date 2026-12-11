@@ -74,7 +74,7 @@ def windows(db: Session, start: dt.datetime, end: dt.datetime) -> List[MaintWind
 
 def covered_cis(db: Session, wins: List[MaintWindow]) -> Tuple[bool, Set[int]]:
     """(an "all" window is among them, CI ids covered by the others): system → its related CIs; ci → that CI and what
-    runs on it / is stored on it (one hop of hosted_on / runs_on / stored_on, upstream to downstream)."""
+    runs on it / is stored on it (hosted_on / runs_on / stored_on / member_of, upstream to downstream: cluster → hosts → VMs)."""
     from ..owners.profile import related_cis
     if any(w.scope == "all" for w in wins):
         return True, set()
@@ -88,13 +88,14 @@ def covered_cis(db: Session, wins: List[MaintWindow]) -> Tuple[bool, Set[int]]:
 
 
 def ci_cover(db: Session, ci_ids: Set[int]) -> Dict[int, Set[int]]:
-    """CI → itself + what runs on it / is stored on it (server → hosts → their VMs; datastore → VMs). Two queries for all."""
+    """CI → itself + what runs on it / is stored on it (cluster / server → hosts → their VMs; datastore → VMs). Two queries for all.
+    A window on a cluster covers its hosts and their VMs (member_of: from host to cluster)."""
     from ..cmdb.models import CiLink
     if not ci_ids:
         return {}
     below: Dict[int, Set[int]] = defaultdict(set)
     for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.to_ci.in_(ci_ids),
-                                                              CiLink.relation.in_(("hosted_on", "runs_on", "stored_on"))):
+                                                              CiLink.relation.in_(("hosted_on", "runs_on", "stored_on", "member_of"))):
         below[t].add(f)
     hop = {f for s in below.values() for f in s}
     second: Dict[int, Set[int]] = defaultdict(set)

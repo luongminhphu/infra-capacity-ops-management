@@ -54,7 +54,28 @@ class FlexClient:
             return self.http.get(path, params or None)
         except FlexError as exc:     # an error text must never carry the token (it is stored and shown)
             mask = lambda t: None if t is None else t.replace(self._token, "***")  # noqa: E731
-            raise FlexError(mask(str(exc)), status=exc.status, detail=mask(exc.detail), reason=mask(exc.reason)) from None
+            msg = auth_error(exc.status, path, mask(exc.detail), token_expires_at(self._token)) or mask(str(exc))
+            raise FlexError(msg, status=exc.status, detail=mask(exc.detail), reason=mask(exc.reason)) from None
+
+
+def auth_error(status: Optional[int], path: str, detail: Optional[str], expires: Optional[dt.datetime],
+               now: Optional[dt.datetime] = None) -> Optional[str]:
+    """Flex-specific text for 401 / 403 (the shared storage text speaks of roles, which says nothing about a Flex token)."""
+    if status not in (401, 403):
+        return None
+    from ..timeutil import to_vn_str
+    now = now or dt.datetime.utcnow()
+    why = (f"token đã hết hạn lúc {to_vn_str(expires)}" if expires and expires <= now
+           else "token là predefined token (Metrics / Support), bị thu hồi, sai, hoặc tài khoản tạo token không có quyền xem appliance")
+    flex_msg = ""
+    try:
+        doc = json.loads(detail or "")
+        text = next((doc[k] for k in ("message", "errorMessage", "error", "detail") if isinstance(doc.get(k), str)), "")
+        flex_msg = f" Flex: “{text[:160]}”." if text else ""
+    except (ValueError, AttributeError):
+        pass
+    return (f"Flex từ chối token khi đọc {path} ({status}) — {why}.{flex_msg} Tạo personal API token mới trên "
+            "Flex Appliance Console bằng tài khoản có quyền xem rồi dán lại ở Cài đặt → Kết nối nguồn dữ liệu.")
 
 
 def token_expires_at(token: str) -> Optional[dt.datetime]:

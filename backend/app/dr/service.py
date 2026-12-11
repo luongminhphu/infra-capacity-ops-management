@@ -3,8 +3,8 @@ Excel / PDF, Inbox), plus the client → RPO map that backup/analysis uses for R
 import datetime as dt
 import json
 import logging
-from collections import defaultdict
-from typing import Any, Dict, List, Optional, Tuple
+from collections import Counter, defaultdict
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -251,6 +251,46 @@ def client_rpo(db: Session, rpo_text: str, members: Optional[Dict[int, List[Dict
     return {k: (float(rpo[c]), c) for k, c in best.items()}
 
 
+def latest_images(db: Session, keys: Optional[Iterable[str]] = None) -> Dict[str, BackupImageState]:
+    """client key → its newest restorable image over every primary server (one read; `keys` limits it to those client keys)."""
+    from ..cmdb.registry import chunks
+    images: Dict[str, BackupImageState] = {}
+    queries = [db.query(BackupImageState)] if keys is None else [db.query(BackupImageState).filter(BackupImageState.client_key.in_(p)) for p in chunks(sorted(set(keys)))]
+    for q in queries:
+        for im in q:
+            cur = images.get(im.client_key)
+            if cur is None or im.last_backup_at > cur.last_backup_at:
+                images[im.client_key] = im
+    return images
+
+
+def vm_backups(db: Session, vm_rows: Dict[Any, Dict[str, Any]], now: dt.datetime, th=None,
+               systems: Optional[Dict[Any, Dict[str, Any]]] = None, universe: Optional[Iterable[Dict[str, Any]]] = None) -> Dict[Any, Dict[str, Any]]:
+    """Backup state per VM. vm_rows / systems / result share the caller's keys (e.g. VM CI id); `systems` = `owners.service.systems_of_vms`.
+    state: ok (within RPO) · late (over RPO) · none (no catalog row) · ambiguous (its only matching client key is shared by
+    several VMs of `universe` — default vm_rows, pass every VM so a subset cannot hide a shared key — so the image cannot be assigned). RPO = the system's criticality (active system), else `th.rpo_hours`."""
+    from ..backup import service as backup_service
+    th = th or backup_service.thresholds(db)
+    rpo = R.parse_rpo(th.rpo_by_criticality)
+    keys = {k: vm_client_keys(v) for k, v in vm_rows.items()}
+    wanted = {c for ks in keys.values() for c in ks}
+    images = latest_images(db, wanted)
+    users: Dict[str, int] = Counter(c for v in (vm_rows.values() if universe is None else universe) for c in set(vm_client_keys(v)) if c in wanted)
+    out: Dict[Any, Dict[str, Any]] = {}
+    for k in vm_rows:
+        sysd = (systems or {}).get(k)
+        rpo_h = float(rpo[sysd["criticality"]]) if sysd else float(th.rpo_hours)
+        own = [c for c in keys[k] if users[c] == 1 and c in images]
+        im = images[own[0]] if own else None
+        state = "ambiguous" if im is None and any(c in images for c in keys[k]) else "none"
+        hours = round((now - im.last_backup_at).total_seconds() / 3600, 1) if im else None
+        if im:
+            state = "ok" if hours <= rpo_h else "late"
+        out[k] = {"state": state, "lastBackupAt": im.last_backup_at.isoformat() + "Z" if im else None, "hoursSince": hours,
+                  "rpoHours": rpo_h, "immutable": bool(im and im.immutable)}
+    return out
+
+
 def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime] = None, osc=None, th=None, members=None) -> Dict[str, Any]:
     """osc (owner filter): the selected systems, their drills, and the VCSA of the vCenters their VMs run on.
     th / members: backup thresholds / `system_members(db)` the caller already read (one inventory read per request)."""
@@ -259,11 +299,7 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
     from ..spend.fiscal import today_vn
     today, now = today or today_vn(), now or dt.datetime.utcnow()
     rpo = R.parse_rpo((th or backup_service.thresholds(db)).rpo_by_criticality)
-    images: Dict[str, BackupImageState] = {}
-    for im in db.query(BackupImageState):
-        cur = images.get(im.client_key)
-        if cur is None or im.last_backup_at > cur.last_backup_at:
-            images[im.client_key] = im
+    images = latest_images(db)
     drills = db.query(RestoreDrill).order_by(RestoreDrill.drilled_on.desc(), RestoreDrill.id.desc()).all()
     last_drill: Dict[int, RestoreDrill] = {}
     for d in drills:

@@ -9,7 +9,7 @@ Families: virtualisation (vCenter / Proxmox VE / Nutanix — snapshot_runs), bac
 storage (Pure / NetApp — storage_array_states), hardware (Dell OME — hw_source_state). Reads the database only.
 """
 import datetime as dt
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -92,7 +92,8 @@ def configured() -> List[Tuple[str, str, Any]]:
     return out
 
 
-def status_all(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
+def status_all(db: Session, now: Optional[dt.datetime] = None, families: Optional[Set[str]] = None) -> List[Dict[str, Any]]:
+    """Status of every configured source; `families` keeps only those families and reads only their run tables."""
     from .endpoint.models import EpSourceState
     from .flex.models import FlexSourceState
     from .hardware.models import HwSourceState
@@ -102,18 +103,19 @@ def status_all(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str,
     from .std_agents.models import StdAgentSourceState
     from .models import BackupSyncRun, SnapshotRun, StorageArrayState
     now = now or dt.datetime.utcnow()
-    srcs = configured()
+    srcs = [x for x in configured() if families is None or x[0] in families]
     keys = lambda fam: [c.key for f, _, c in srcs if f == fam]  # noqa: E731
-    data = {"virtualization": _runs(db, SnapshotRun, "vcenter_key", keys("virtualization")),
-            "backup": _runs(db, BackupSyncRun, "nbu_key", keys("backup")),
-            "flex": _states(db, FlexSourceState, keys("flex")),
-            "storage": _states(db, StorageArrayState, keys("storage")),
-            "hardware": _states(db, HwSourceState, keys("hardware")),
-            "ipam": _states(db, IpamSourceState, keys("ipam")),
-            "itsm": _states(db, ItsmSourceState, keys("itsm")),
-            "endpoint": _states(db, EpSourceState, keys("endpoint")),
-            "monitoring": _states(db, ZbxSourceState, keys("monitoring")),
-            "std_agents": _states(db, StdAgentSourceState, keys("std_agents"))}
+    readers = {"virtualization": lambda k: _runs(db, SnapshotRun, "vcenter_key", k),
+               "backup": lambda k: _runs(db, BackupSyncRun, "nbu_key", k),
+               "flex": lambda k: _states(db, FlexSourceState, k),
+               "storage": lambda k: _states(db, StorageArrayState, k),
+               "hardware": lambda k: _states(db, HwSourceState, k),
+               "ipam": lambda k: _states(db, IpamSourceState, k),
+               "itsm": lambda k: _states(db, ItsmSourceState, k),
+               "endpoint": lambda k: _states(db, EpSourceState, k),
+               "monitoring": lambda k: _states(db, ZbxSourceState, k),
+               "std_agents": lambda k: _states(db, StdAgentSourceState, k)}
+    data = {fam: read(keys(fam)) for fam, read in readers.items() if families is None or fam in families}
     limit = stale_after()
     out = []
     for fam, kind, c in srcs:

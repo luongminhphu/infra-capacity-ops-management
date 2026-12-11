@@ -369,7 +369,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Nhóm | Báo cáo |
 |---|---|
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
-| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
+| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Biên bản kiểm tra trước thay đổi** (PDF + Excel; mục tiêu + khung giờ), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
@@ -1325,6 +1325,19 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
   có thể thu hồi (ghi mỗi ngày một lần ở pod leader, job `kpi`), cùng số sự cố, MTTA / MTTR, % hệ thống đạt SLA theo tháng (tính từ kho
   sự cố).
 
+### Kiểm tra trước thay đổi (Sự cố & thay đổi → Kiểm tra trước thay đổi, `#/incidents/prechange`)
+
+Trước khi bảo trì một host, cluster hoặc datastore (chọn mục tiêu + khung giờ; mặc định 22:00 ngày mai đến 02:00, giờ Việt Nam, tối đa 14 ngày;
+nút cùng tên trên thẻ host / cluster / datastore mở thẳng trang này). Chỉ đọc dữ liệu đã đồng bộ (`prechange/`, `GET /api/prechange*`), không tác động hạ tầng.
+
+- **Kết luận**: Sẵn sàng / Cần xem lại / Không nên làm theo mức xấu nhất trong các lý do (sức chứa còn lại sau khi trừ mục tiêu — cluster trừ thêm host lớn nhất,
+  backup trong RPO, sự cố đang mở, cửa sổ bảo trì trùng). Nguồn không kiểm được (dữ liệu vCenter cũ hơn 24 giờ, NetBackup lỗi) = “Không kiểm được”, kết luận tối đa là Cần xem lại.
+- **Giới hạn**: VM chỉ ghép theo datastore chính (datastore phụ của VM không có trong dữ liệu kiểm kê). Trang không áp bộ lọc owner: kết luận và người nhận luôn tính trên toàn bộ VM bị ảnh hưởng.
+- **Người nhận / nháp email**: owner, Cc (phó owner + email hỗ trợ), hệ thống, số VM; VM / hệ thống không có người nhận được đếm riêng. Tải nháp .eml (một owner) hoặc .zip (mọi owner) — chỉ nháp, ICO không gửi; cần admin hoặc quản trị Hệ thống & Owner.
+- **Mở cửa sổ bảo trì** (cùng quyền): tạo cửa sổ phạm vi một đối tượng cho mục tiêu. Cửa sổ trên cluster giờ phủ cả host và VM của cluster và giữ im cảnh báo của chúng;
+  quy tắc này áp cả cửa sổ cluster tạo trước đây, nên SLA xem trực tiếp có thể khác PDF tháng đã lưu.
+- **Biên bản cho CAB**: nút PDF / Excel trên dải kết luận và thẻ ở Trung tâm báo cáo (Sức khoẻ & cấu hình hạ tầng) tải cùng số liệu với trang: kết luận + lý do, sức chứa, bảng VM (kèm IP), sự cố, cửa sổ trùng, người nhận và ô ký “Người kiểm tra / Người duyệt (CAB)”.
+
 ### Tổng hợp tài sản & license (Kiểm kê → Tổng hợp tài sản)
 
 Một màn hình cho cả tổ chức (không lọc vCenter / Owner): máy chủ vật lý (chạy ảo hoá / bare-metal / bare-metal Windows), host theo nền tảng,
@@ -1889,6 +1902,8 @@ Menu **Vận hành → Backup & DR → Flex Appliance** (`#/backup/appliance`, c
 - **Vấn đề**: mỗi lý do khiến mức khác AN TOÀN; *Chi tiết* mở dòng thời gian (từ kho sự kiện), số đo, **Job lỗi cùng thời gian** (job lỗi trên media server của node từ 1 giờ trước lúc bắt đầu, so mức nền 14 ngày trước; lọc theo Owner nếu đang chọn) và việc cần làm. Đây là tương quan thời gian, chưa chứng minh nguyên nhân; việc cần làm không gợi ý lệnh ghi trên appliance.
 
 Giới hạn: Flex chỉ cho biết dung lượng **cấp phát** của volume, không cho biết phần đã dùng (xem disk pool NetBackup). Lỗi linh kiện đã hết không còn dấu ở mức linh kiện; lịch sử mức của node nằm ở Vận hành → Sự cố. Media server ghép với job theo tên ngắn của hostname instance. Nút *PDF* / *Excel* trên trang (và thẻ Flex Appliance ở Trung tâm báo cáo) xuất cùng số liệu: nhận định, dung lượng, vấn đề, linh kiện không bình thường, volume, instance kèm IP, disk pool.
+
+Lỗi 401 / 403 khi đọc Flex: ICO ghi *Flex từ chối token* kèm lý do — token đã hết hạn (đọc từ hạn ghi trong token) hoặc là predefined token, bị thu hồi / sai / tài khoản tạo token không có quyền xem appliance — và thông điệp Flex trả về. ICO cần **personal API token** của một tài khoản chỉ xem; không dùng *Settings → Predefined API tokens*: Metrics token chỉ đọc được số đo hiệu năng (403 với `/v1/nodes`), Support token có quyền tạo / xoá gói log (quyền ghi, trái quy tắc chỉ đọc). Cách xử lý: tạo personal API token mới bằng tài khoản có quyền xem, dán lại ở Cài đặt → Kết nối nguồn dữ liệu.
 
 API: `GET /api/flex?source=`, `GET /api/flex/issues/{id}?source=`.
 

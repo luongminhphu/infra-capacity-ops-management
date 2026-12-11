@@ -19,7 +19,7 @@ async function renderMaintenanceView() {
       <td>${esc(uiDateTime(w.startsAt, 'short'))} → ${esc(uiDateTime(w.endsAt, 'short'))}</td>
       <td>${uiTag(MW_STATE[w.state])}</td><td>${esc(w.createdBy || '')}</td>
       ${d.canManage ? `<td><button class="btn btn-ghost btn-sm" type="button" data-mw-del="${esc(w.id)}">Xoá</button></td>` : ''}</tr>`).join('');
-  const local = (offsetH) => { const t = new Date(Date.now() + offsetH * 3600e3 - new Date().getTimezoneOffset() * 60e3); return t.toISOString().slice(0, 16); };
+  const local = (offsetH) => uiLocalInput(new Date(Date.now() + offsetH * 3600e3).toISOString());
   mount.innerHTML = `${d.canManage ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Khai cửa sổ bảo trì</div>
       <p class="panel-sub">Trong khung giờ này, cảnh báo của đối tượng trong phạm vi được giữ nguyên (không gửi mới, không báo “Đã hết”); sự cố vẫn ghi lại nhưng không tính vào SLA.</p>
       <form class="mw-form" id="mwForm">
@@ -42,7 +42,7 @@ async function renderMaintenanceView() {
     $('#mwForm').onsubmit = async (e) => {
       e.preventDefault();
       const body = { title: $('#mwTitle').value.trim(), scope: scope.value, note: $('#mwNote').value.trim(),
-        startsAt: new Date($('#mwStart').value).toISOString(), endsAt: new Date($('#mwEnd').value).toISOString(),
+        startsAt: uiIsoFromLocal($('#mwStart').value), endsAt: uiIsoFromLocal($('#mwEnd').value),
         scopeId: scope.value === 'system' ? Number($('#mwSys').value) : scope.value === 'ci' ? Number($('#mwCi').value) : null };
       try { await api.sla.createWindow({ body }); renderMaintenanceView(); }
       catch (err) { uiSetStatus($('#mwMsg'), err.message, 'error'); }

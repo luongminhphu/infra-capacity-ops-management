@@ -160,6 +160,7 @@
       <section id="viewIncidents" class="view-section hidden"><div id="incidentsMount"></div></section>
       <section id="viewChanges" class="view-section hidden"><div id="changesMount"></div></section>
       <section id="viewReclaim" class="view-section hidden"><div id="reclaimMount"></div></section>
+      <section id="viewPrechange" class="view-section hidden"><div id="prechangeMount"></div></section>
       <section id="viewMaintenance" class="view-section hidden"><div id="maintMount"></div></section>
       <section id="viewOutage" class="view-section hidden"><div id="outageMount"></div></section>
       <section id="viewSla" class="view-section hidden"><div id="slaMount"></div></section>
@@ -794,6 +795,21 @@
                     <button class="btn btn-secondary btn-sm" type="button" data-report="inc-pdf"><i data-lucide="file-text"></i>PDF</button>
                     <button class="btn btn-secondary btn-sm" type="button" data-report="inc-xlsx"><i data-lucide="sheet"></i>Excel</button>
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="incidents">Mở trang</button>
+                  </div>
+                </article>
+                <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Biên bản kiểm tra trước thay đổi</div>
+                    <p class="report-card-desc">Trước khi bảo trì host, cluster hoặc datastore: VM bị ảnh hưởng (kèm IP), sức chứa còn lại, backup, sự cố đang mở, cửa sổ trùng, người nhận và ô ký duyệt cho CAB.</p>
+                    <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
+                      <label class="field"><span>Mục tiêu</span><input type="text" data-opt="prechange.target" placeholder="host:vCenter:tên"></label>
+                      <label class="field"><span>Từ</span><input type="datetime-local" data-opt="prechange.from"></label>
+                      <label class="field"><span>Đến</span><input type="datetime-local" data-opt="prechange.to"></label>
+                      <p class="rpt-opt-note">Mục tiêu: host, cluster hoặc datastore (loại:vCenter:tên). Để trống khung giờ: 22:00 ngày mai đến 02:00 hôm sau (giờ Việt Nam).</p>
+                    </details></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="prechange-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="prechange-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="prechange">Mở trang</button>
                   </div>
                 </article>
                 <article class="report-card">
@@ -1600,6 +1616,7 @@
 <script src="js/views/ai_assist.js?v=__ASSET_V__"></script>
 <script src="js/views/hardware.js?v=__ASSET_V__"></script>
 <script src="js/views/incidents.js?v=__ASSET_V__"></script>
+<script src="js/views/prechange.js?v=__ASSET_V__"></script>
 <script src="js/views/itsm.js?v=__ASSET_V__"></script>
 <script src="js/views/config_audit.js?v=__ASSET_V__"></script>
 <script src="js/views/contention.js?v=__ASSET_V__"></script>

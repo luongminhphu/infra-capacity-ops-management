@@ -16,7 +16,7 @@ from collections import Counter, defaultdict
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from .. import vm_ip
@@ -361,6 +361,28 @@ def _hidden_sources(db: Session) -> Set[str]:
     from ..features import get_features, is_on
     f = get_features(db)
     return {s for s, feat in SOURCE_FEATURE.items() if not is_on(f, feat)}
+
+
+def open_on(db: Session, ci_ids: Iterable[int]) -> Dict[str, List[Dict[str, Any]]]:
+    """Unresolved incidents (ci or root ci in the set) and open events (ci in the set), sources of disabled features hidden.
+    `items` = events + the incidents whose (source, ciId) no open event already covers."""
+    from ..cmdb.registry import chunks
+    hidden = _hidden_sources(db)
+    incs: Dict[int, OpsIncident] = {}
+    evs: List[OpsEventOpen] = []
+    for part in chunks(list(ci_ids)):
+        iq = db.query(OpsIncident).filter(OpsIncident.status != "resolved", or_(OpsIncident.ci_id.in_(part), OpsIncident.root_ci_id.in_(part)))
+        eq = db.query(OpsEventOpen).filter(OpsEventOpen.ci_id.in_(part))
+        if hidden:
+            iq, eq = iq.filter(OpsIncident.source.notin_(list(hidden))), eq.filter(OpsEventOpen.source.notin_(list(hidden)))
+        incs.update({r.id: r for r in iq})
+        evs += eq.all()
+    incidents = [{"id": r.id, "source": r.source, "level": r.peak_level, "title": r.title, "ciId": r.ci_id, "rootCiId": r.root_ci_id, "openedAt": _iso(r.opened_at)}
+                 for r in sorted(incs.values(), key=lambda r: r.opened_at)]
+    events = [{"source": e.source, "level": e.level, "title": e.title, "ciId": e.ci_id, "rootCiId": None, "openedAt": _iso(e.opened_at), "incidentId": e.incident_id}
+              for e in sorted(evs, key=lambda e: e.opened_at)]
+    seen = {(e["source"], e["ciId"]) for e in events}
+    return {"incidents": incidents, "events": events, "items": events + [i for i in incidents if (i["source"], i["ciId"]) not in seen]}
 
 
 def count_incidents(db: Session, *criteria) -> int:

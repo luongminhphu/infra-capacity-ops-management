@@ -212,7 +212,7 @@ def mail_draft_download(owner: str = Query("", max_length=255), systems: str = Q
     service.audit(db, user, mail_drafts.DRAFT_ACTION, owners=len(files), period=p, owner=None,
                   systems=[s["code"] for o in res["owners"] for s in o["systems"]])
     db.commit()
-    return attachment(mail_drafts.zip_all(files), f"email-ra-soat-{mail_drafts._slug(p)}.zip")
+    return attachment(mail_drafts.zip_all(files), f"email-ra-soat-{mail_drafts.slug(p)}.zip")
 
 
 @router.get("/vm/{ci_id}", summary="Hệ thống chứa một VM")

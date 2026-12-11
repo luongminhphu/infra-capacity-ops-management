@@ -134,6 +134,14 @@ def test_logs_are_redacted_grouped_and_masked(client, monkeypatch):
 
 
 def test_performance_is_captured_per_route_template(client):
+    from app.database import SessionLocal
+    from app.models import PerfBucket
+    # start from empty buckets: after the full suite more than `limit` routes are recorded and the 404 below falls off the list
+    with obs._lock:
+        obs._buckets.clear()
+    with SessionLocal() as db:
+        db.query(PerfBucket).delete()
+        db.commit()
     tok = _token(client)["token"]
     for _ in range(3):
         client.get("/api/auth/me")

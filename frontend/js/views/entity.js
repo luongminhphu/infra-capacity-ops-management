@@ -520,7 +520,8 @@ function enCiHtml(ci, skip, outageTarget) {
   const imp = ci.impact;
   return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Tác động</div>
         <div class="panel-toolbar">${imp.total && ci.id ? `<button class="btn btn-secondary btn-sm" type="button" data-en-graph="${esc(ci.id)}" aria-expanded="false">Đồ thị tác động</button>` : ''}
-          ${outageTarget ? `<a class="btn btn-secondary btn-sm" href="${esc(outLink(outageTarget))}">Mô phỏng sự cố</a>` : ''}</div></div>
+          ${outageTarget ? `<a class="btn btn-secondary btn-sm" href="${esc(outLink(outageTarget))}">Mô phỏng sự cố</a>
+            <a class="btn btn-secondary btn-sm" href="#/incidents/prechange?${new URLSearchParams({ t: outageTarget })}">Kiểm tra trước thay đổi</a>` : ''}</div></div>
       <p>${esc(enImpactText(imp))}</p>
       <div class="en-graph" data-en-graph-box hidden></div>
       ${imp.weak ? `<p class="muted-sub">${esc(uiNumber(imp.weak))} đối tượng nối qua liên kết ghép theo tên.</p>` : ''}</section>
