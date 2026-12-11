@@ -2,9 +2,8 @@
    Numbers come from backend/app/flex/service.py via api.backup.flexReport / flexIssue; this file only renders them.
    Source / node can be opened from the inbox: #/backup/appliance?s=<source>&n=<node>. */
 
-const BKA_GLYPH = { crit: '✕', bad: '!', warn: '!', ok: '✓', na: '?' };
 const BKA_KIND = { appliance: 'Appliance', rbods: 'RBOD', ebods: 'EBOD', jbods: 'JBOD' };
-const BKA_STATE = { ok: 'Đọc bình thường', error: 'Lần đọc gần nhất lỗi', never: 'Chưa đọc lần nào' };
+const BKA_STATE = { ok: 'Đọc bình thường', error: 'Lần đọc gần nhất lỗi', never: 'Chưa đọc lần nào', stale: 'Dữ liệu cũ' };
 const BKA_ISO = /^\d{4}-\d\d-\d\dT/;
 
 function bkaState() {
@@ -19,7 +18,7 @@ const bkaVal = (v) => typeof v === 'string' && BKA_ISO.test(v) ? bkDate(v) : esc
 function bkaCell(c, type, idx) {
   const lv = c.level || 'na', word = c.level ? (UI_LEVELS[c.level] || UI_LEVELS.info)[1] : 'Chưa biết';
   return `<button type="button" class="bka-cell is-${lv}" data-bka-comp="${idx}" aria-label="${esc(`${type} ${c.id}: ${c.state || '—'} (${word})`)}" title="${esc(`${type} ${c.id}: ${c.state || '—'}`)}">
-    <span class="bka-glyph" aria-hidden="true">${BKA_GLYPH[lv]}</span><span class="bka-cell-id">${esc(c.id)}</span></button>`;
+    <span class="hm-lv lv-${lv}" aria-hidden="true"></span><span class="bka-cell-id">${esc(c.id)}</span></button>`;
 }
 
 /* The hardware grid of one node: an enclosure per block, a row per component type. The order is the order Flex answered in;
@@ -53,8 +52,8 @@ function bkaCapBar(c) {
 
 function bkaTrend(c) {
   const t = c.trend, n = t.points.length;
-  const days = t.daysToFull === null || t.daysToFull === undefined ? '' : `Dự báo đầy sau khoảng ${uiNumber(t.daysToFull, 0)} ngày (+${bkaBytes(t.perDayBytes)} / ngày).`;
   if (n < 3) return `<p class="muted-sub">Chưa đủ lịch sử để vẽ xu hướng (${uiNumber(n)} điểm, cần ≥ 3).</p>`;
+  const days = t.daysToFull === null || t.daysToFull === undefined ? '' : `Dự báo đầy sau khoảng ${uiNumber(t.daysToFull, 0)} ngày (+${bkaBytes(t.perDayBytes)} / ngày).`;
   return `<div class="bka-chart"><canvas id="bkaChart" role="img" aria-label="Dung lượng cấp phát 30 ngày"></canvas></div><p class="muted-sub">${esc(days || 'Chưa có dự báo đầy: mức cấp phát không tăng hoặc chưa đủ 3 ngày lịch sử.')}</p>`;
 }
 
@@ -167,7 +166,7 @@ function bkaReset() { const g = bkaState(); g.seq++; g.data = g.error = null; g.
 
 function bkaTakeQuery() {
   const g = bkaState(), q = uiHashParams();
-  if (q.get('s') && q.get('s') !== g.source) { g.source = q.get('s'); }
+  if (q.get('s')) g.source = q.get('s');
   if (q.get('n')) g.focus = q.get('n');
 }
 
@@ -193,8 +192,7 @@ function bkaDeep(d) {
     <p>${uiNumber(cj.total)} job lỗi trên ${esc(cj.mediaServers.join(', '))} từ ${bkDate(cj.from)}; ${cj.baselinePerDay == null ? 'chưa đủ lịch sử để so mức nền.' : `mức nền ${uiNumber(cj.baselinePerDay, 1, 1)} job/ngày trong 14 ngày trước.`}
       <span class="muted-sub bk-wrap">Đây là các job lỗi xảy ra cùng thời gian, chưa chứng minh là do vấn đề này.${cj.ownerScope ? ` ${esc(cj.ownerScope)}.` : ''}</span></p>
     ${cj.byDay.length ? `<p class="muted-sub">${cj.byDay.map(x => `${esc(x.day.slice(8))}/${esc(x.day.slice(5, 7))}: ${uiNumber(x.failed)}`).join(' · ')}</p>` : ''}
-    ${bkaTable(['Kết thúc (giờ VN)', 'Client', 'IP', 'Policy', 'Mã'], cj.sampleJobs.map(j => `<tr><td>${bkDate(j.endTime)}</td><td>${bkClientLink(j.client)}</td><td class="mono">${esc(j.ip || '—')}</td>
-      <td>${esc(j.policy || '—')}</td><td class="num">${esc(String(j.status ?? '—'))}</td></tr>`), 'Không có job mẫu.')}`;
+    ${bkdJobsTable(cj.sampleJobs, false)}`;
   return `<p>${uiLevelPill(i.level)} ${esc(i.summary)}</p><div class="sp-h">Dòng thời gian</div>${tl}<div class="sp-h">Số đo</div>${meas}
     <div class="sp-h">Job lỗi cùng thời gian</div>${jobs}<div class="sp-h">Việc cần làm</div><ul class="bkd-list">${d.actions.map(a => `<li>${esc(a)}</li>`).join('')}</ul>
     <p class="muted-sub">${esc(d.limits)}</p>`;

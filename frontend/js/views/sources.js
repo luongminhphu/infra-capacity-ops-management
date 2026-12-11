@@ -162,7 +162,7 @@ function srcFormPayload() {
     demo: $('#srcDemo').checked, credentialExpires: $('#srcExpires').value,
   };
   if (kind === 'proxmox') p.guestAgent = $('#srcGuestAgent').checked;
-  if (kind === 'pure' || kind === 'flex') p.apiKey = $('#srcApiKey').value;
+  if (SRC_FIELDS[kind].includes('key')) p.apiKey = $('#srcApiKey').value;
   if (kind === 'sdp') {
     Object.assign(p, { apiKey: $('#srcApiKey').value, templates: $('#srcSdpTemplates').value, backfillFrom: $('#srcSdpFrom').value,
       ratePerMin: Number($('#srcSdpRate').value) || undefined, intervalMinutes: Number($('#srcSdpEvery').value) || undefined });
