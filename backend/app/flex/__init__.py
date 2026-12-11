@@ -19,6 +19,7 @@ class FlexConfig:
     timeout: int = 60
     ca_pem: str = ""
     origin: str = "ui"
+    kind: str = "flex"
 
     @property
     def verify_ssl(self) -> bool:      # JsonClient / ssl_context read this name

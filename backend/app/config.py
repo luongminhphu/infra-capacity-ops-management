@@ -396,6 +396,11 @@ class Settings(BaseSettings):
         from .sources import monitoring_configs
         return monitoring_configs(self)
 
+    def flex(self) -> list:
+        """Veritas Flex Appliance sources (FLEX_i_* variables + Cài đặt → Nguồn dữ liệu)."""
+        from .sources import flex_configs
+        return flex_configs(self)
+
     def std_agents(self) -> list:
         """Elastic Fleet + Patch Manager Plus sources (Cài đặt → Nguồn dữ liệu)."""
         from .sources import std_agent_configs
@@ -459,6 +464,20 @@ class Settings(BaseSettings):
                 # Per server, or one CA file shared by every server (NETBACKUP_CA_CERT).
                 ca_cert=env("CA_CERT") or os.environ.get("NETBACKUP_CA_CERT", ""),
             ))
+        return result
+
+    def env_flex(self) -> list:
+        from .flex import FlexConfig
+        result = []
+        for i in range(1, 5):
+            env = lambda k, d="", p=f"FLEX_{i}_": os.environ.get(p + k, d)  # noqa: E731
+            host, demo = env("HOST"), env("DEMO", "false").lower() in ("1", "true", "yes")
+            if not host and not demo:
+                continue
+            result.append(FlexConfig(
+                key=env("KEY", f"flex{i}"), name=env("NAME", host or f"Flex demo {i}"), host=host or f"flex-demo-{i}.local",
+                port=int(env("PORT", "443") or 443), token=env("TOKEN"), demo=demo,
+                verify_tls=env("VERIFY_SSL", "false").lower() in ("1", "true", "yes"), origin="env"))
         return result
 
 

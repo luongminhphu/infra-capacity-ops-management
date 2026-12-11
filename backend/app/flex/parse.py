@@ -1,19 +1,27 @@
 """Pure parsers for Flex Appliance JSON. Tolerant: any missing field becomes None / empty (no sample JSON from a real
 appliance yet — spec schema only, .vibe/ref/flex-api-spike.md §1)."""
 import datetime as dt
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
+from .models import FlexComponent as C, FlexNode as N
 
 CRIT_STATES = frozenset({"failed", "critical", "offline", "error"})
 KINDS = ("appliance", "rbods", "ebods", "jbods")
 MAX_PROPS, MAX_TEXT = 32, 255
+UNREADABLE_NOTE = "Phần cứng trả dữ liệu không đọc được — giữ linh kiện lần trước."
+
+
+def _w(col) -> int:
+    """Length of a String column: parsers cut to it so a long value never fails the insert (G2-F3)."""
+    return col.type.length
 
 
 def _s(v: Any, n: int = MAX_TEXT) -> Optional[str]:
-    return (str(v).strip()[:n] or None) if isinstance(v, (str, int, float)) and not isinstance(v, bool) else None
+    return (str(v).replace("\x00", "").strip()[:n] or None) if isinstance(v, (str, int, float)) and not isinstance(v, bool) else None
 
 
-def _known(v: Any) -> Optional[str]:
-    t = _s(v)
+def _known(v: Any, n: int = MAX_TEXT) -> Optional[str]:
+    t = _s(v, n)
     return None if t == "-" else t           # Flex prints "-" for unknown values
 
 
@@ -29,7 +37,9 @@ def _kib(v: Any) -> Optional[int]:
 
 def _ts(v: Any) -> Optional[dt.datetime]:
     try:
-        return dt.datetime.fromtimestamp(float(v), dt.timezone.utc).replace(tzinfo=None)
+        v = float(v)
+        v = v / 1000 if v > 1e12 else v      # epoch milliseconds
+        return dt.datetime.fromtimestamp(v, dt.timezone.utc).replace(tzinfo=None)
     except (TypeError, ValueError, OverflowError, OSError):
         return None
 
@@ -41,9 +51,11 @@ def _list(v: Any) -> List[Dict[str, Any]]:
 def parse_node(item: Dict[str, Any]) -> Dict[str, Any]:
     ipmi = item.get("ipmi")
     ips = ipmi.get("ip-addresses") if isinstance(ipmi, dict) else None
-    return {"name": _s(item.get("name")), "serial": _s(item.get("serial-number")), "state": _s(item.get("state")),
-            "version": _known(item.get("version")), "firmware": _known(item.get("firmware-version")),
-            "bios": _known(item.get("bios-version")), "ip": _known(item.get("ipaddress")), "ipmiIp": _s(ips[0]) if isinstance(ips, list) and ips else None}
+    return {"name": _s(item.get("name"), _w(N.name)), "serial": _s(item.get("serial-number"), _w(N.serial)),
+            "state": _s(item.get("state"), _w(N.state)), "version": _known(item.get("version"), _w(N.version)),
+            "firmware": _known(item.get("firmware-version"), _w(N.firmware)), "bios": _known(item.get("bios-version"), _w(N.bios)),
+            "ip": _known(item.get("ipaddress"), _w(N.ip)),
+            "ipmiIp": _s(ips[0], _w(N.ipmi_ip)) if isinstance(ips, list) and ips else None}
 
 
 def _components(doc: Any) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
@@ -56,8 +68,9 @@ def _components(doc: Any) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
             eprops = enc.get("properties") if isinstance(enc.get("properties"), dict) else {}
             for t in _list(enc.get("types")):
                 for c in _list(t.get("components")):
-                    out.append(({"enclosureKind": kind, "enclosureId": _s(enc.get("id")) or "",
-                                 "shelfId": _s(eprops.get("shelfId")), "type": _s(t.get("type")) or ""}, c))
+                    out.append(({"enclosureKind": kind, "enclosureId": _s(enc.get("id"), _w(C.enclosure_id)) or "",
+                                 "shelfId": _s(eprops.get("shelfId"), _w(C.shelf_id)),
+                                 "type": _s(t.get("type"), _w(C.type)) or ""}, c))
     return out
 
 
@@ -82,25 +95,31 @@ def _rows(doc: Any) -> List[Dict[str, Any]]:
     rows = []
     for seed, c in _components(doc):
         p = c.get("properties") if isinstance(c.get("properties"), dict) else {}
-        rows.append({**seed, "id": _s(c.get("id")) or "", "state": _s(p.get("State")), "status": _s(p.get("Status")),
+        rows.append({**seed, "id": _s(c.get("id"), _w(C.comp_id)) or "", "state": _s(p.get("State"), _w(C.state)),
+                     "status": _s(p.get("Status"), _w(C.status)),
                      "props": _props(p)})
     return rows
 
 
 def parse_hardware(all_doc: Any, fault_doc: Any) -> Dict[str, Any]:
     """Grid from the `include=all` document; level from the fault document (no `include`) only (NB-F2): in the fault set
-    -> crit (failed / critical / offline / error) or bad; outside -> ok; fault_doc None (unread) -> level None."""
-    faulty: Optional[Set[Tuple[str, str, str, str]]] = None if fault_doc is None else {_key(r) for r in _rows(fault_doc)}
-    rows = _rows(all_doc)
-    for r in rows:
-        if faulty is None:
-            r["level"] = None
-        elif _key(r) not in faulty:
-            r["level"] = "ok"
-        else:
-            r["level"] = "crit" if (r["state"] or "").lower() in CRIT_STATES else "bad"
+    -> crit (failed / critical / offline / error) or bad; outside -> ok; fault_doc None (unread) -> level None.
+    A fault row missing from the grid is added as its own row (G2-F1). A grid document with no enclosure key is
+    unreadable: components None, the caller keeps the previous ones."""
     d = all_doc if isinstance(all_doc, dict) else {}
-    return {"components": rows, "lastCached": _ts(d.get("last-cached")), "lastResponded": _ts(d.get("last-responded"))}
+    times = {"lastCached": _ts(d.get("last-cached")), "lastResponded": _ts(d.get("last-responded"))}
+    if not any(k in d for k in KINDS):
+        return {"components": None, **times}
+    fault_rows = None if fault_doc is None else _rows(fault_doc)
+    faulty = None if fault_rows is None else {_key(r) for r in fault_rows}
+    rows = _rows(all_doc)
+    level = lambda r: "crit" if (r["state"] or "").lower() in CRIT_STATES else "bad"  # noqa: E731
+    for r in rows:
+        r["level"] = None if faulty is None else level(r) if _key(r) in faulty else "ok"
+    if fault_rows:
+        known = {_key(r) for r in rows}
+        rows += [{**r, "level": level(r)} for r in fault_rows if _key(r) not in known]
+    return {"components": rows, **times}
 
 
 def hardware_error(doc: Any) -> Optional[Dict[str, Any]]:
@@ -109,7 +128,7 @@ def hardware_error(doc: Any) -> Optional[Dict[str, Any]]:
     if not isinstance(doc, dict) or not doc.get("errorCode") or any(k in doc for k in KINDS):
         return None
     msg = str(doc.get("errorMessage") or "").split("If this error remains")[0].strip()
-    return {"hwErrorCode": _s(doc.get("errorCode"), 64), "hwErrorMessage": msg[:500] or None,
+    return {"hwErrorCode": _s(doc.get("errorCode"), _w(N.hw_error_code)), "hwErrorMessage": msg[:500] or None,
             "hwLastFailed": _ts(doc.get("last-failed")), "lastResponded": _ts(doc.get("last-responded"))}
 
 

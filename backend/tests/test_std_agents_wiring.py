@@ -87,7 +87,7 @@ def test_sync_everything_runs_std_agent_sources(monkeypatch):
     monkeypatch.setattr(scheduler, "_sync_std_agent_task", lambda c: seen.append(c.key) or {"key": c.key, "ok": True})
     monkeypatch.setattr(scheduler, "deadline_seconds", lambda s: 30)
     none = lambda: []  # noqa: E731
-    st = NS(vcenters=none, netbackups=none, storages=none, hardware=none, ipam=none, itsm=none, endpoint=none, monitoring=none,
+    st = NS(vcenters=none, netbackups=none, storages=none, hardware=none, ipam=none, itsm=none, endpoint=none, monitoring=none, flex=none,
             std_agents=lambda: [NS(key="fl-x", kind="elastic"), NS(key="pmp-x", kind="pmp")], sync_concurrency=2)
     assert [r["key"] for r in scheduler.sync_everything(st)] == ["fl-x", "pmp-x"] and sorted(seen) == ["fl-x", "pmp-x"]
 

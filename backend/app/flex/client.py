@@ -24,7 +24,11 @@ NO_PERMISSION_NOTE = "Token không có quyền đọc phần cứng (403) — d�
 
 def check(path: str, params: Optional[Dict[str, Any]]) -> None:
     for rx, allowed in _ROUTES:
-        if rx.fullmatch(path):
+        m = rx.fullmatch(path)
+        if m:
+            name = m.groupdict().get("n")
+            if name is not None and (name.strip(".") == "" or ".." in name):
+                raise FlexError(f"Chặn tên node {name[:40]!r}.")
             if (params or {}) in allowed:
                 return
             raise FlexError(f"Chặn tham số {sorted((params or {}))} cho {path}: ICO chỉ đọc Flex bằng tham số đã duyệt.")
@@ -80,24 +84,35 @@ def collect(cfg: FlexConfig) -> Dict[str, Any]:
                 node.update(err, faults=None, hardware=None)
         except FlexError as exc:
             node["faults"] = node["hardware"] = None
-            try:
-                err = hardware_error(json.loads(exc.detail or ""))
-            except ValueError:
-                err = None
-            if err:
-                node.update(err)
-            elif exc.status == 404:
+            err = None
+            if exc.status == 404:
                 node["note"] = STALE_NOTE
             elif exc.status == 403:
                 node["note"] = NO_PERMISSION_NOTE
             else:
-                node["error"] = str(exc)[:300]
+                if exc.status is None or exc.status >= 500 or exc.status < 300:
+                    try:
+                        err = hardware_error(json.loads(exc.detail or ""))
+                    except ValueError:
+                        err = None
+                if err:
+                    node.update(err)
+                else:
+                    node["error"] = str(exc)[:300]
         nodes.append(node)
-    storage = parse_storage(cli.get("/v3/storage", {"include": "enclosures"}))
+    if not nodes:
+        raise FlexError("Flex trả 0 node — giữ dữ liệu lần trước.")
+    notes = []
+    try:
+        storage = parse_storage(cli.get("/v3/storage", {"include": "enclosures"}))
+    except FlexError as exc:
+        storage = None
+        notes.append(f"Không đọc được dung lượng: {str(exc)[:200]}")
     try:
         instances = [parse_instance(i) for i in _items(cli.get("/v3/instances"))]
-        note = None
     except FlexError as exc:
-        instances, note = [], f"Không đọc được instance: {str(exc)[:200]}"
+        instances = []
+        notes.append(f"Không đọc được instance: {str(exc)[:200]}")
+    note = " ".join(notes) or None
     return {"nodes": nodes, "storage": storage, "instances": instances, "note": note,
             "tokenExpiresAt": token_expires_at(cfg.token)}

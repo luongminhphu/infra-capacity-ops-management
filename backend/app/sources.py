@@ -22,13 +22,14 @@ from . import secrets_box
 
 logger = logging.getLogger("vco.sources")
 
-KINDS = ("vcenter", "proxmox", "nutanix", "netbackup", "pure", "netapp", "ome", "gestioip", "sdp", "sophos", "zabbix", "elastic", "pmp")
+KINDS = ("vcenter", "proxmox", "nutanix", "netbackup", "pure", "netapp", "ome", "gestioip", "sdp", "sophos", "zabbix", "elastic", "pmp", "flex")
 STORAGE_KINDS = ("pure", "netapp")
 HARDWARE_KINDS = ("ome",)        # Dell OpenManage Enterprise (hardware/)
 IPAM_KINDS = ("gestioip",)       # GestióIP IPAM (ipam/)
 ITSM_KINDS = ("sdp",)            # ServiceDesk Plus On-Prem (itsm/, G7a)
 ENDPOINT_KINDS = ("sophos",)     # Sophos Central (endpoint/, đợt E7)
 MONITORING_KINDS = ("zabbix",)   # Zabbix (monitoring/)
+FLEX_KINDS = ("flex",)           # Veritas Flex Appliance (flex/)
 STD_AGENT_KINDS = ("elastic", "pmp")   # Elastic Fleet / Patch Manager Plus (std_agents/)
 CREDENTIAL_WARN_DAYS = 14        # remind this many days before a key / password expires
 _TEMPLATE_RE = re.compile(r"^[^\x00-\x1f<>\"]{1,120}$")
@@ -103,6 +104,11 @@ def to_config(row: DataSource):
                                  api_key=_secret(row, "api_key_enc"), verify_ssl=bool(row.verify_ssl), ca_pem=row.ca_pem or "",
                                  demo=bool(row.demo), timeout=int(o.get("timeout") or 60), base_path=o.get("basePath") or "",
                                  kind=row.kind, origin="ui")
+    if row.kind in FLEX_KINDS:
+        from .flex import FlexConfig
+        return FlexConfig(key=row.key, name=row.name, host=row.host, port=row.port, token=_secret(row, "api_key_enc"),
+                          verify_tls=bool(row.verify_ssl), ca_pem=row.ca_pem or "", demo=bool(row.demo),
+                          timeout=int(_opts(row).get("timeout") or 60))
     if row.kind in MONITORING_KINDS:
         from .monitoring import DEFAULT_API_PATH as ZBX_PATH, MonitoringConfig
         o = _opts(row)
@@ -167,7 +173,7 @@ def _merged(kind: str, settings: Settings) -> list:
         hit = _cache.get(kind)
         if hit and time.time() - hit[0] < CACHE_SECONDS:
             return hit[1]
-    env = settings.env_vcenters() if kind == "vcenter" else settings.env_netbackups() if kind == "netbackup" else []
+    env = {"vcenter": settings.env_vcenters, "netbackup": settings.env_netbackups, "flex": settings.env_flex}.get(kind, list)()
     rows = _ui_rows(kind)
     ui_keys = {r.key for r in rows}
     merged = [c for c in env if c.key not in ui_keys] + [to_config(r) for r in rows if r.enabled]
@@ -220,6 +226,11 @@ def endpoint_configs(settings: Settings) -> list:
 def monitoring_configs(settings: Settings) -> list:
     """Zabbix sources (Settings only)."""
     return _merged("zabbix", settings)
+
+
+def flex_configs(settings: Settings) -> list:
+    """Veritas Flex Appliance sources (environment + UI)."""
+    return _merged("flex", settings)
 
 
 def std_agent_configs(settings: Settings) -> list:
@@ -402,6 +413,15 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
         row.options = json.dumps({"timeout": timeout})
         if not row.demo and not (row.username and row.password_enc):
             raise SourceError("Cần Client ID + Client Secret của credential Sophos (Service Principal Read-Only).")
+    elif kind == "flex":
+        if data.get("apiKey"):
+            row.api_key_enc = secrets_box.encrypt(data["apiKey"])
+        if data.get("clearApiKey"):
+            row.api_key_enc = None
+        row.username, row.password_enc = None, None
+        row.options = json.dumps({"timeout": _storage_timeout(data, row)})
+        if not row.demo and not row.api_key_enc:
+            raise SourceError("Cần personal API token của tài khoản Flex chỉ có quyền xem.")
     elif kind == "zabbix":
         from .monitoring import DEFAULT_API_PATH as ZBX_PATH
         if data.get("apiKey"):
@@ -542,7 +562,7 @@ def public_env(cfg, kind: str, replaced: bool) -> Dict[str, Any]:
         "id": None, "kind": kind, "key": cfg.key, "name": cfg.name, "host": cfg.host, "port": cfg.port,
         "username": getattr(cfg, "username", "") or "", "verifySsl": bool(cfg.verify_ssl), "demo": bool(cfg.demo),
         "enabled": not replaced, "origin": "env", "replacedByUi": replaced,
-        "hasPassword": bool(getattr(cfg, "password", "")), "hasApiKey": bool(getattr(cfg, "api_key", "")),
+        "hasPassword": bool(getattr(cfg, "password", "")), "hasApiKey": bool(getattr(cfg, "api_key", "") or getattr(cfg, "token", "")),
         "apiVersion": getattr(cfg, "api_version", None), "domainType": getattr(cfg, "domain_type", None),
         "domainName": getattr(cfg, "domain_name", None),
     }
@@ -585,6 +605,15 @@ def test_connection(cfg, kind: str) -> str:
             return f"Kết nối tốt — đọc được {(pmp if kind == 'pmp' else fleet).test(cfg)['agents']} agent."
         except AgentSourceError as exc:
             raise SourceError(str(exc)) from exc
+    if kind in FLEX_KINDS:
+        from .flex import FlexError
+        from .flex.client import FlexClient, _items
+        try:
+            nodes = _items(FlexClient(cfg).get("/v1/nodes"))
+        except FlexError as exc:
+            raise SourceError(str(exc).replace(cfg.token, "***") if cfg.token else str(exc)) from exc
+        version = next((n.get("version") for n in nodes if n.get("version") and n.get("version") != "-"), "?")
+        return f"Kết nối tốt — Flex {version} · {len(nodes)} node."
     if kind in MONITORING_KINDS:
         from .monitoring import MonitoringError, zabbix
         try:

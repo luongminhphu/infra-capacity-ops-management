@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/admin/sources", tags=["sources"])
 status_router = APIRouter(prefix="/api/sources", tags=["sources"])
 FAMILY_OF_KIND = {"vcenter": "virtualization", "proxmox": "virtualization", "nutanix": "virtualization", "netbackup": "backup",
                   "pure": "storage", "netapp": "storage", "ome": "hardware", "gestioip": "ipam", "sdp": "itsm",
-                  "sophos": "endpoint", "zabbix": "monitoring",
+                  "sophos": "endpoint", "zabbix": "monitoring", "flex": "backup",
                   "elastic": "std_agents", "pmp": "std_agents"}
 
 
@@ -40,6 +40,8 @@ def _sync_task(fam: str, cfg, settings):
     from ..collectors import scheduler
     if fam == "virtualization":
         return lambda: scheduler._sync_vcenter_task(cfg, settings)
+    if fam == "backup" and cfg.kind == "flex":
+        return lambda: scheduler._sync_flex_task(cfg)
     if fam == "backup":
         return lambda: scheduler._sync_backup_task(cfg, settings)
     if fam == "storage":
@@ -148,7 +150,8 @@ def list_sources(user: User = Depends(require_admin), db: Session = Depends(get_
     rows = db.query(DataSource).order_by(DataSource.kind, DataSource.id).all()
     ui_keys = {(r.kind, r.key) for r in rows}
     env = [sources.public_env(c, "vcenter", ("vcenter", c.key) in ui_keys) for c in s.env_vcenters()] + \
-          [sources.public_env(c, "netbackup", ("netbackup", c.key) in ui_keys) for c in s.env_netbackups()]
+          [sources.public_env(c, "netbackup", ("netbackup", c.key) in ui_keys) for c in s.env_netbackups()] + \
+          [sources.public_env(c, "flex", ("flex", c.key) in ui_keys) for c in s.env_flex()]
     from .. import source_status
     status = {(i["family"], i["key"]): i for i in source_status.status_all(db)}
     items = [sources.public(r) for r in rows] + env
@@ -238,6 +241,11 @@ def create_source(request: Request, data: Dict[str, Any] = Body(...), user: User
     agent_kinds = (*sources.STD_AGENT_KINDS, "sdp")             # one std_agent_host / state row per key across these kinds
     if row.kind in agent_kinds and db.query(DataSource).filter(DataSource.kind.in_(agent_kinds), DataSource.key == row.key).first():
         raise HTTPException(409, f"Mã {row.key} đã dùng cho một nguồn agent khác — chọn mã khác.")
+    backup_kinds = ("netbackup", "flex")                         # one "backup" status family: (family, key) must be unique
+    if row.kind in backup_kinds and (
+            db.query(DataSource).filter(DataSource.kind.in_(backup_kinds), DataSource.key == row.key).first()
+            or any(c.key == row.key for c in (*get_settings().netbackups(), *get_settings().flex()))):
+        raise HTTPException(409, f"Mã {row.key} đã dùng cho một nguồn Backup khác — chọn mã khác.")
     row.updated_by, row.updated_at = user.username, dt.datetime.utcnow()
     db.add(row)
     db.flush()

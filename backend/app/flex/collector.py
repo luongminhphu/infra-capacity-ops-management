@@ -8,9 +8,10 @@ from typing import Any, Dict
 
 from sqlalchemy.orm import Session
 
+from .. import metrics
 from . import FlexConfig, FlexError
 from .models import FlexComponent, FlexNode, FlexSourceState
-from .parse import parse_hardware
+from .parse import UNREADABLE_NOTE, parse_hardware
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,9 @@ def store(db: Session, cfg: FlexConfig, data: Dict[str, Any], now: dt.datetime) 
             row.last_responded = n.get("lastResponded") or row.last_responded
             continue                                   # unreadable: keep the previous components and cache times
         hw = parse_hardware(n["hardware"], n.get("faults"))
+        if hw["components"] is None:                   # grid document without any enclosure key: keep what we had
+            row.note = UNREADABLE_NOTE
+            continue
         row.last_cached, row.last_responded = hw["lastCached"], hw["lastResponded"]
         since = {(c.enclosure_kind, c.enclosure_id, c.type, c.comp_id): (c.level, c.state_since)
                  for c in db.query(FlexComponent).filter_by(source_key=key, node=name)}
@@ -61,7 +65,8 @@ def store(db: Session, cfg: FlexConfig, data: Dict[str, Any], now: dt.datetime) 
     db.add(st)
     st.last_ok_at, st.last_error, st.last_error_at = now, None, None
     st.token_expires_at, st.note = data.get("tokenExpiresAt"), data.get("note")
-    st.storage_json = json.dumps(data.get("storage") or {}, ensure_ascii=False)
+    if data.get("storage") is not None:                # a failed /v3/storage read keeps the previous capacity
+        st.storage_json = json.dumps(data["storage"], ensure_ascii=False)
     st.instances_json = json.dumps(data.get("instances") or [], ensure_ascii=False)
     return st
 
@@ -84,6 +89,8 @@ def sync(db: Session, cfg: FlexConfig) -> Dict[str, Any]:
                 db.rollback()
             raise FlexError(msg) from exc
         store(db, cfg, data, dt.datetime.utcnow())
+        s = data.get("storage") or {}
+        metrics.record(db, "flex", [(cfg.key, m, s.get(m)) for m in ("capacity", "allocated", "available")])
         db.commit()
         logger.info("Synced Flex %s: %d nodes", cfg.key, len(data["nodes"]))
         return {"key": cfg.key, "ok": True, "nodes": len(data["nodes"])}

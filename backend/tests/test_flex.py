@@ -259,3 +259,103 @@ def test_demo_store_and_sync():
         assert db.get(FlexSourceState, "flex-demo").last_error is None
     finally:
         db.close()
+
+
+# ---- Gate 2 fixes (N0b-1b section 0) ----
+def test_fault_row_missing_from_grid_becomes_its_own_row():
+    doc = {"appliance": [{"id": "appliance", "types": [{"type": "Power", "components": [
+        {"id": "PSU 9", "properties": {"State": "Failed"}}, {"id": "PSU 8", "properties": {"State": "Degraded"}}]}]}]}
+    hw = parse_hardware({"appliance": [], "rbods": []}, doc)
+    assert {(r["id"], r["level"]) for r in hw["components"]} == {("PSU 9", "crit"), ("PSU 8", "bad")}
+
+
+@pytest.mark.parametrize("doc", [None, [], "x", {}, {"hostname": "n1", "last-cached": 1}])
+def test_unreadable_grid_keeps_components_and_notes(doc):
+    assert parse_hardware(doc, {})["components"] is None
+    Base.metadata.create_all(engine)
+    db = SessionLocal()
+    try:
+        collector.store(db, CFG, _data(("u1",)), NOW)
+        db.commit()
+        collector.store(db, CFG, _data(("u1",), hw=doc if doc is not None else "x"), NOW + dt.timedelta(hours=1))
+        db.commit()
+        assert db.query(FlexComponent).filter_by(source_key=CFG.key, node="u1").count() == 10
+        assert "không đọc được" in db.query(FlexNode).filter_by(source_key=CFG.key, name="u1").one().note
+    finally:
+        db.close()
+
+
+def test_zero_nodes_is_an_error(sent):
+    sent.seen[("/v1/nodes", ())] = []
+    with pytest.raises(FlexError, match="0 node"):
+        client.collect(CFG)
+
+
+def test_parser_strings_fit_their_columns():
+    big = "x" * 300
+    n = parse_node({"name": big, "serial-number": big, "state": big, "version": big, "firmware-version": big,
+                    "bios-version": big, "ipaddress": big, "ipmi": {"ip-addresses": [big]}})
+    cols = {"name": FlexNode.name, "serial": FlexNode.serial, "state": FlexNode.state, "version": FlexNode.version,
+            "firmware": FlexNode.firmware, "bios": FlexNode.bios, "ip": FlexNode.ip, "ipmiIp": FlexNode.ipmi_ip}
+    assert all(0 < len(n[k]) <= c.type.length for k, c in cols.items())
+    doc = {"appliance": [{"id": big, "properties": {"shelfId": big}, "types": [{"type": big, "components": [
+        {"id": big, "properties": {"State": big, "Status": big}}]}]}]}
+    r = parse_hardware(doc, {})["components"][0]
+    ccols = {"enclosureId": FlexComponent.enclosure_id, "shelfId": FlexComponent.shelf_id, "type": FlexComponent.type,
+             "id": FlexComponent.comp_id, "state": FlexComponent.state, "status": FlexComponent.status}
+    assert all(0 < len(r[k]) <= c.type.length for k, c in ccols.items())
+    from app.flex.parse import hardware_error
+    assert len(hardware_error({"errorCode": big})["hwErrorCode"]) <= FlexNode.hw_error_code.type.length
+
+
+def test_403_with_error_body_is_no_permission(sent, monkeypatch):
+    _wire(sent)
+    real = JsonClient.request
+
+    def f(self, method, path, params=None, **kw):
+        if "health/hardware" in path:
+            raise FlexError("x", status=403, detail=json.dumps(GATHERING))
+        return real(self, method, path, params, **kw)
+    monkeypatch.setattr(JsonClient, "request", f)
+    n = client.collect(CFG)["nodes"][0]
+    assert n["note"] == client.NO_PERMISSION_NOTE and n["error"] is None and "hwErrorCode" not in n
+
+
+def test_storage_failure_keeps_old_capacity(sent, monkeypatch):
+    _wire(sent)
+    real = JsonClient.request
+
+    def f(self, method, path, params=None, **kw):
+        if path == "/v3/storage":
+            raise FlexError("x", status=500)
+        return real(self, method, path, params, **kw)
+    monkeypatch.setattr(JsonClient, "request", f)
+    d = client.collect(CFG)
+    assert d["storage"] is None and "dung lượng" in d["note"]
+    Base.metadata.create_all(engine)
+    db = SessionLocal()
+    try:
+        ok = _data(("s1",))
+        ok["storage"] = {"capacity": 7}
+        collector.store(db, CFG, ok, NOW)
+        db.commit()
+        d["nodes"] = ok["nodes"]
+        collector.store(db, CFG, d, NOW + dt.timedelta(hours=1))
+        db.commit()
+        assert json.loads(db.get(FlexSourceState, CFG.key).storage_json) == {"capacity": 7}
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("path", ["/v1/nodes/../health/hardware", "/v1/nodes/./health/hardware", "/v1/nodes/.../health/hardware",
+                                  "/v1/nodes/a..b"])
+def test_dotted_node_names_refused(sent, path):
+    with pytest.raises(FlexError):
+        client.FlexClient(CFG).get(path)
+    assert sent == []
+
+
+def test_nul_and_millisecond_timestamps():
+    assert parse_node({"name": "a\x00b"})["name"] == "ab"
+    assert parse_hardware(ALL, None)["lastCached"] == dt.datetime(2026, 1, 1)
+    assert parse_hardware({"appliance": [], "last-cached": 1767225600000}, None)["lastCached"] == dt.datetime(2026, 1, 1)
