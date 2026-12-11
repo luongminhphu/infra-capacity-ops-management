@@ -100,8 +100,8 @@ def test_capacity_levels(db):
     _set_storage(db, 82003982381219, 82521411645939, -517429264720)
     c = _cap_items(db)
     assert len(c) == 1 and c[0]["level"] == "crit" and "100,6 %" in c[0]["detail"] and "−517,4 GB" in c[0]["detail"]
-    for alloc, level in ((85, "warn"), (91, "bad"), (70, None)):
-        _set_storage(db, 100 * 10 ** 12, alloc * 10 ** 12, (100 - alloc) * 10 ** 12)
+    for alloc, level in ((85, "warn"), (91, "bad"), (70, None), (89.94, "warn"), (89.96, "bad")):
+        _set_storage(db, 100 * 10 ** 12, int(alloc * 10 ** 12), int((100 - alloc) * 10 ** 12))
         got = _cap_items(db)
         assert [i["level"] for i in got] == ([level] if level else [])
 

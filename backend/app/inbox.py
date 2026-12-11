@@ -820,7 +820,7 @@ def flex_items(db: Session) -> List[Dict[str, Any]]:
     hardware data) and one per source whose allocated capacity reaches 80 % of the physical capacity."""
     from .config import get_settings
     from .flex.models import FlexComponent, FlexNode, FlexSourceState
-    from .flex.service import capacity_level
+    from .flex.service import HW_OLD_DAYS, STALE_HOURS, capacity_level, state_text
     from .timeutil import to_vn_str
     cfgs = {c.key: c for c in get_settings().flex()}
     if not cfgs:
@@ -837,14 +837,14 @@ def flex_items(db: Session) -> List[Dict[str, Any]]:
         if parts:
             lv = parts[0].level
             reasons.append((lv, "linh kiện hỏng" if lv == "crit" else "linh kiện cảnh báo",
-                            "; ".join(f"{c.type} {c.comp_id}: {c.state or c.status or 'lỗi'}" for c in parts[:8])[:500] + "."))
+                            "; ".join(f"{c.type} {c.comp_id}: {state_text(c)}" for c in parts[:8])[:500] + "."))
         if n.hw_error_code:
-            old = n.hw_last_failed is not None and now - n.hw_last_failed > dt.timedelta(days=7)
+            old = n.hw_last_failed is not None and now - n.hw_last_failed > dt.timedelta(days=HW_OLD_DAYS)
             since = f" từ {to_vn_str(n.hw_last_failed, '%d/%m/%Y')}" if n.hw_last_failed else ""
             reasons.append(("crit" if old else "bad", "không đọc được sức khoẻ phần cứng",
                             f"Flex báo {n.hw_error_code}{since}; trong thời gian này lỗi quạt / nguồn / ổ đĩa không được báo. "
                             "Liên hệ đội vận hành Flex hoặc hãng."))
-        if n.last_cached and (n.polled_at or now) - n.last_cached > dt.timedelta(hours=2):
+        if n.last_cached and (n.polled_at or now) - n.last_cached > dt.timedelta(hours=STALE_HOURS):
             reasons.append(("warn", f"dữ liệu phần cứng cũ từ {to_vn_str(n.last_cached)}",
                             f"Dữ liệu phần cứng của node cũ từ {to_vn_str(n.last_cached)}; trạng thái linh kiện có thể đã đổi."))
         if not reasons:
@@ -853,7 +853,7 @@ def flex_items(db: Session) -> List[Dict[str, Any]]:
             reasons.append((reasons[0][0], "", f"Lần đọc gần nhất lỗi: {n.error[:200]}"))
         level = min((r[0] for r in reasons), key=LEVEL_RANK.get)
         tail = next(r[1] for r in reasons if r[0] == level)
-        evs = [_event(c.level, f"{c.type} {c.comp_id}", f"{c.state} · từ {to_vn_str(c.state_since)}") for c in parts]
+        evs = [_event(c.level, f"{c.type} {c.comp_id}", state_text(c) + (f" · từ {to_vn_str(c.state_since)}" if c.state_since else "")) for c in parts]
         out.append(item("flex", level, _key("flex", n.source_key, n.name, level), f"Flex {n.name}: {tail}",
                         " ".join(r[2] for r in reasons), query=f"s={quote(n.source_key)}&n={quote(n.name)}",
                         alert_key=_key("flex", n.source_key, n.name), events=evs, **kw,
@@ -867,7 +867,7 @@ def flex_items(db: Session) -> List[Dict[str, Any]]:
         cap, alloc, avail = s.get("capacity"), s.get("allocated"), s.get("available")
         if not cap or alloc is None:
             continue
-        pct = alloc / cap * 100
+        pct = round(alloc / cap * 100, 1)
         level = capacity_level(pct, avail)
         if level == "ok":
             continue

@@ -2,7 +2,7 @@
 import datetime as dt
 from types import SimpleNamespace
 
-from app.backup import service as bk_service
+from app.backup import diagnose, service as bk_service
 from app.config import get_settings
 from app.flex import service as flex_service
 from app.flex.models import FlexComponent, FlexNode
@@ -19,8 +19,8 @@ def comp(type_, id_, since, state="Failed"):
     return {"type": type_, "id": id_, "state": state, "level": "crit", "since": since}
 
 
-def hw(components=(), media=("media01",), nbu="n", responding=True, hw_error=None):
-    return [{"nbuKey": nbu, "mediaHosts": set(media), "node": "node1", "lastCached": vn(8), "responding": responding,
+def hw(components=(), media=("media01",), nbu="n", hw_error=None):
+    return [{"nbuKey": nbu, "mediaHosts": set(media), "node": "node1", "lastCached": vn(8),
              "hwError": hw_error, "components": list(components)}]
 
 
@@ -58,12 +58,39 @@ def test_group_mapping_client_yes_window_no():
     assert FLEX(run(jobs(150), flex_hw=hw(nic))["diagnoses"][0]) == []         # 150 = window group
 
 
-def test_unresponsive_node_and_hw_error_apply_to_every_group():
-    win = run(jobs(150), flex_hw=hw(responding=False, hw_error={"code": "E5", "since": FIRST}))["diagnoses"][0]
+def test_hw_error_applies_to_every_group_only_when_it_began_before_the_cluster_ended():
+    win = run(jobs(150), flex_hw=hw(hw_error={"code": "E5", "since": FIRST}))["diagnoses"][0]
     assert win["group"] == "window"
-    assert [e["text"] for e in FLEX(win)] == ["Node node1 không phản hồi ở lần đọc gần nhất",
-                                              "Không đọc được sức khoẻ phần cứng node node1 (mã E5) từ " + FLEX(win)[1]["text"].split(" từ ")[1]]
-    assert {e["confidence"] for e in FLEX(win)} == {"current_only"}
+    assert [e["text"] for e in FLEX(win)] == ["Không đọc được sức khoẻ phần cứng node node1 (mã E5) từ " + FLEX(win)[0]["text"].split(" từ ")[1]]
+    assert FLEX(win)[0]["text"].endswith("— lỗi phần cứng có thể không hiện") and FLEX(win)[0]["confidence"] == "current_only"
+    late = FIRST + dt.timedelta(days=1)
+    assert FLEX(run(jobs(150), flex_hw=hw(hw_error={"code": "E5", "since": late}))["diagnoses"][0]) == []
+    assert FLEX(run(jobs(150), flex_hw=hw(hw_error={"code": "E5", "since": None}))["diagnoses"][0]) == []
+
+
+def test_type_tokens_pick_the_group():
+    def groups(t):
+        c = [comp(t, "1", FIRST)]
+        return (len(FLEX(run(jobs(), flex_hw=hw(c))["diagnoses"][0])), len(FLEX(run(jobs(58), flex_hw=hw(c))["diagnoses"][0])))
+    for t in ("Enclosure Fan", "Enclosure Power", "Fan Controller", "Support", "Transport", "Mechanical"):
+        assert groups(t) == (0, 0), t
+    assert groups("Disk") == (1, 0) and groups("RAID Controller") == (1, 0)
+    assert groups("Fibre Channel") == (0, 1) and groups("HBA") == (0, 1)
+
+
+def test_component_that_began_after_the_cluster_is_dropped_and_matched_is_measured_at_since():
+    assert FLEX(run(jobs(), flex_hw=hw([comp("Disk", "1", FIRST + dt.timedelta(days=1))]))["diagnoses"][0]) == []
+    e = FLEX(run(jobs(), flex_hw=hw([comp("Disk", "1", FIRST)]))["diagnoses"][0])[0]
+    assert e["confidence"] == "matched" and e["measuredAt"] == diagnose.to_iso_utc(FIRST)
+
+
+def test_persistent_cluster_never_matches_and_unknown_since_is_current_only():
+    d = run(jobs(), flex_hw=hw([comp("Disk", "1", FIRST), comp("Disk", "2", None)]))["diagnoses"][0]
+    assert d["kind"] == "spike" and [e["confidence"] for e in FLEX(d)] == ["matched", "current_only"]
+    assert "không rõ thời điểm" in FLEX(d)[1]["text"]
+    prior = [job(1000 + i, 129, vn(1) - dt.timedelta(days=1 + i % 3) + dt.timedelta(minutes=i)) for i in range(150)]
+    d = run(jobs(n=10) + prior, flex_hw=hw([comp("Disk", "1", FIRST)]))["diagnoses"][0]
+    assert d["kind"] == "persistent" and [e["confidence"] for e in FLEX(d)] == ["current_only"]
 
 
 def test_at_most_five_flex_evidence():
@@ -84,8 +111,8 @@ def test_diagnose_hw_reads_flex_once_and_report_passes_it(db, monkeypatch):
     real = get_settings()
     monkeypatch.setattr(flex_service, "get_settings", lambda: SimpleNamespace(flex=real.flex, netbackups=lambda: [SimpleNamespace(key=NBU, host="nbu.demo.local")]))
     out = flex_service.diagnose_hw(db)
-    assert [(e["nbuKey"], e["mediaHosts"], e["responding"], [(c["type"], c["id"]) for c in e["components"]]) for e in out
-            if e["node"] == node.name] == [(NBU, {"nbu"}, not node.error, [("Disk", "7")])]
+    assert [(e["nbuKey"], e["mediaHosts"], [(c["type"], c["id"], c["state"]) for c in e["components"]]) for e in out
+            if e["node"] == node.name] == [(NBU, {"nbu"}, [("Disk", "7", "Failed")])]
     calls = []
     monkeypatch.setattr(flex_service, "diagnose_hw", lambda d: calls.append(1) or [])
     bk_service.diagnose_report(db, [NBU], DAY)

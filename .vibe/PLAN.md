@@ -72,7 +72,7 @@ Tiêu chí: test parser với fixture theo schema (3 loại linh kiện, thiếu
 | N0b-1c | Inbox nguồn flex (một mục / node) + events SOURCES / SOURCE_FEATURE / monthly / profile / alert_rules (NB-F3/F6) | N0b-1b | TB | todo |
 | N0b-2a | Service + API + trang Flex Appliance (lưới, capacity + dự báo, deep dive) | N0b-1c | TB | todo |
 | N0b-2b | PDF / Excel / Trung tâm báo cáo / docs | N0b-2a | Thấp | done |
-| N0b-2c | Bằng chứng phần cứng trong chẩn đoán + AI (NB-F1, Gate 2 riêng) | N0b-2a | Cao | review |
+| N0b-2c | Bằng chứng phần cứng trong chẩn đoán + AI (NB-F1, Gate 2 riêng) | N0b-2a | Cao | done |
 
 ## Hoãn (N0)
 - Dịch vụ host NBU (spec `/config/hosts` chưa đọc) — làm khi spike config.yaml xong (N0b).

@@ -1,6 +1,7 @@
 """Why did backup jobs fail on one Vietnam day (N0): failure clusters over the 14-day baseline, with evidence that carries
 its measuring time and a 3-step confidence. Pure functions; `service.diagnose_report` reads the database."""
 import datetime as dt
+import re
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -22,8 +23,9 @@ CONF_RANK = {"matched": 2, "code_only": 1, "current_only": 0}
 DISK_DOWN_CODES = (2074, 2106, 213)
 RETRY_WINDOW = dt.timedelta(hours=4)
 FLEX_MAX = 5
-FLEX_TYPES = {"storage": ("disk", "enclosure", "raid", "controller", "storage", "shelf"),      # Flex component type (contains) -> failure group
-              "client": ("network", "nic", "fc", "port", "interface")}                        # Power / PSU / Fan / Temperature match none
+FLEX_NONE = {"fan", "power", "psu", "temperature", "thermal"}                       # these tokens in a Flex component type: no group
+FLEX_TYPES = {"storage": {"disk", "disks", "drive", "enclosure", "raid", "controller", "storage", "shelf"},   # whole-word tokens -> failure group
+              "client": {"network", "nic", "fc", "fibre", "fibrechannel", "hba", "adapter", "port", "ports", "interface"}}
 
 
 def _ck(j: Dict[str, Any]) -> Any:
@@ -91,31 +93,34 @@ def _pool_evidence(pool: str, snaps: List[Dict[str, Any]], last_at: dt.datetime,
     return ev, facts
 
 
-def _flex_evidence(group: str, nbu: str, jobs: List[Dict[str, Any]], first: dt.datetime, slack: dt.timedelta, flex_hw: List[Dict[str, Any]]) -> List[Dict]:
+def _flex_evidence(group: str, nbu: str, jobs: List[Dict[str, Any]], last: dt.datetime, slack: dt.timedelta, flex_hw: List[Dict[str, Any]],
+                   persistent: bool) -> List[Dict]:
     """Hardware state of the Flex node that runs the cluster's media server (NB-F1): evidence only, never a cause. A component error
-    counts only for a group it can explain; an unresponsive node / unreadable hardware health counts for every group, as current_only."""
+    counts only for a group it can explain and only if it began before the cluster ended; unreadable hardware health counts for every
+    group when it began before the cluster ended. A persistent cluster has no failure moment, so nothing is `matched`."""
     media = {short_name(j.get("mediaServer")) for j in jobs}
+    first = min(j["endTime"] for j in jobs)
     comps, notes = [], []
     for n in flex_hw:
         if n["nbuKey"] != nbu or not (n["mediaHosts"] & media):
             continue
         when = to_iso_utc(n.get("lastCached")) if n.get("lastCached") else None
-        if not n["responding"]:
-            notes.append({"kind": "flex", "text": f"Node {n['node']} không phản hồi ở lần đọc gần nhất", "measuredAt": when, "confidence": "current_only"})
-        if n.get("hwError"):
-            h = n["hwError"]
+        h = n.get("hwError")
+        if h and h.get("since") and h["since"] <= last + slack:
             notes.append({"kind": "flex", "measuredAt": when, "confidence": "current_only",
-                          "text": f"Không đọc được sức khoẻ phần cứng node {n['node']} (mã {h['code']})" + (f" từ {to_vn_str(h['since'])}" if h.get("since") else "")})
+                          "text": f"Không đọc được sức khoẻ phần cứng node {n['node']} (mã {h['code']}) từ {to_vn_str(h['since'])}"
+                                  " — lỗi phần cứng có thể không hiện"})
         for c in n["components"]:
-            t = (c["type"] or "").lower()
-            if not any(w in t for w in FLEX_TYPES.get(group, ())):
-                continue
+            tokens = set(re.split(r"[^a-z0-9]+", (c["type"] or "").lower()))
             since = c.get("since")
-            matched = since is not None and abs(since - first) <= slack
+            if tokens & FLEX_NONE or not tokens & FLEX_TYPES.get(group, set()) or (since and since > last + slack):
+                continue
+            matched = not persistent and since is not None and abs(since - first) <= slack
             text = f"Node {n['node']}: {c['type']} {c['id']} {c['state']}"
             if not matched:
                 text += f" (từ {to_vn_str(since)}, không chắc liên quan)" if since else " (không rõ thời điểm, không chắc liên quan)"
-            comps.append({"kind": "flex", "text": text, "measuredAt": when, "confidence": "matched" if matched else "current_only"})
+            comps.append({"kind": "flex", "text": text, "measuredAt": to_iso_utc(since) if matched else when,
+                          "confidence": "matched" if matched else "current_only"})
     return (notes + sorted(comps, key=lambda e: e["confidence"] != "matched"))[:FLEX_MAX]
 
 
@@ -153,7 +158,7 @@ def _diagnosis(day, nbu, group, scope, jobs, baseline, persist_days, pool_histor
                 evidence.append({"kind": "trylog", "text": "\n".join(hits), "measuredAt": to_iso_utc(tl.get("endedAt") or j["endTime"]),
                                  "confidence": "matched" if tl.get("status") == top else "code_only"})
             break
-    evidence += _flex_evidence(group, nbu, jobs, first, slack, flex_hw)
+    evidence += _flex_evidence(group, nbu, jobs, last, slack, flex_hw, persist_days is not None)
     evidence.append({"kind": "code", "text": f"{codes[top]} job lỗi mã {top} — {sc.describe(top)}", "measuredAt": None, "confidence": "code_only"})
     cause, conf = _cause(group, top, evidence, facts)
     newest = list(reversed(jobs))

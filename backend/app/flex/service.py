@@ -7,6 +7,7 @@ import json
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import metrics, vm_ip
@@ -14,6 +15,7 @@ from ..backup import analysis, status_codes as sc
 from ..backup.service import _owner_client_keys
 from ..config import get_settings
 from ..events.models import OpsEvent
+from ..models import BackupJob
 from ..shared.codes import fnv_code
 from ..shared.identity import short_name
 from ..shared.levels import LEVEL_RANK, worst
@@ -35,6 +37,10 @@ def capacity_level(alloc_pct: Optional[float], available: Optional[float]) -> st
     if alloc_pct >= 100 or (available is not None and available < 0):
         return "crit"
     return "bad" if alloc_pct >= 90 else "warn" if alloc_pct >= 80 else "ok"
+
+
+def state_text(c: Any) -> str:
+    return c.state or c.status or "lỗi"
 
 
 def _json(text: Optional[str], default: Any) -> Any:
@@ -82,7 +88,7 @@ def _node_out(n: FlexNode, comps: List[FlexComponent], now: dt.datetime) -> Dict
             "props": _json(c.props_json, {})})
         if c.level in ("bad", "crit"):
             issues.append(_issue(src, n.name, "component", f"{c.enclosure_kind}|{c.enclosure_id}|{c.type}|{c.comp_id}", c.level,
-                                 f"{_label(c.type, c.comp_id)}: {c.state}", f"{_label(c.type, c.comp_id)} ở trạng thái {c.state}.", c.state_since))
+                                 f"{_label(c.type, c.comp_id)}: {state_text(c)}", f"{_label(c.type, c.comp_id)} ở trạng thái {state_text(c)}.", c.state_since))
     hw = None
     if n.hw_error_code:
         old = n.hw_last_failed is not None and now - n.hw_last_failed > dt.timedelta(days=HW_OLD_DAYS)
@@ -94,8 +100,6 @@ def _node_out(n: FlexNode, comps: List[FlexComponent], now: dt.datetime) -> Dict
     if stale:
         issues.append(_issue(src, n.name, "stale", "cache", "warn", "Dữ liệu phần cứng cũ",
                              f"Dữ liệu phần cứng cũ từ {to_vn_str(n.last_cached)}; trạng thái linh kiện có thể đã đổi.", n.last_cached))
-    if n.error:
-        issues.append(_issue(src, n.name, "stale", "error", "warn", "Lần đọc gần nhất lỗi", f"Lỗi đọc: {n.error[:200]}", n.polled_at))
     return {"name": n.name, "serial": n.serial, "version": n.version, "firmware": n.firmware, "bios": n.bios, "ipmiIp": n.ipmi_ip,
             "ip": n.ip, "lastCached": n.last_cached, "lastResponded": n.last_responded, "polledAt": n.polled_at, "stale": stale,
             "hwError": hw, "error": n.error, "note": n.note,
@@ -120,7 +124,7 @@ def _capacity(db: Session, key: str, st: Optional[FlexSourceState], instances: L
         return None
     pct = round(alloc / total * 100, 1)
     return {"totalBytes": total, "allocatedBytes": alloc, "reservedBytes": s.get("reserved"), "availableBytes": avail, "allocatedPct": pct,
-            "level": capacity_level(alloc / total * 100, avail), "enclosures": s.get("enclosures") or [], "trend": _trend(db, key, total, now),
+            "level": capacity_level(pct, avail), "enclosures": s.get("enclosures") or [], "trend": _trend(db, key, total, now),
             "volumes": [{"instance": i.get("name"), "type": v.get("type"), "name": v.get("name"), "mount": v.get("mount"),
                          "sizeBytes": v.get("sizeBytes"), "immutable": bool(v.get("immutable"))}
                         for i in instances for v in i.get("volumes") or []],
@@ -158,9 +162,8 @@ def diagnose_hw(db: Session) -> List[Dict[str, Any]]:
     comps: Dict[tuple, List[Dict[str, Any]]] = defaultdict(list)
     for src in {l["source"] for l in links}:
         for c in db.query(FlexComponent).filter(FlexComponent.source_key == src, FlexComponent.level.isnot(None), FlexComponent.level != "ok"):
-            comps[(src, c.node)].append({"type": c.type, "id": c.comp_id, "state": c.state, "level": c.level, "since": c.state_since})
+            comps[(src, c.node)].append({"type": c.type, "id": c.comp_id, "state": state_text(c), "level": c.level, "since": c.state_since})
     return [{"nbuKey": l["nbuKey"], "mediaHosts": l["mediaHosts"], "node": l["node"].name, "lastCached": l["node"].last_cached,
-             "responding": not l["node"].error,
              "hwError": {"code": l["node"].hw_error_code, "since": l["node"].hw_last_failed} if l["node"].hw_error_code else None,
              "components": comps.get((l["source"], l["node"].name), [])} for l in links]
 
@@ -205,7 +208,7 @@ def _insights(src: Dict[str, Any], now: dt.datetime) -> List[Dict[str, str]]:
             add(c["level"], f"Cấp phát {_num(c['allocatedPct'])} % dung lượng vật lý"
                 + (f", còn trống {_bytes(c['availableBytes'])}" if c["availableBytes"] is not None else "") + ".")
         d = c["trend"]["daysToFull"]
-        if d is not None:
+        if d is not None and c["level"] != "crit":
             add("bad" if d <= 30 else "warn" if d <= 90 else "ok", f"Dự báo cấp phát đầy sau khoảng {_num(d, 0)} ngày (+{_bytes(c['trend']['perDayBytes'])} / ngày).")
     for i in src["instances"]:
         bad = [s for s in i.get("states") or [] if (s.get("status") or "").upper() != "ONLINE"]
@@ -314,23 +317,26 @@ def _measures(db: Session, i: Dict[str, Any], s: Dict[str, Any], node: Optional[
 
 
 def _concurrent_jobs(db: Session, s: Dict[str, Any], node: Dict[str, Any], since: dt.datetime, now: dt.datetime, osc) -> Optional[Dict[str, Any]]:
-    """Failed leaf jobs on this node's media servers from `since` − 1 h, per Vietnam day vs the mean of the 14 days before `since`."""
+    """Failed leaf jobs on this node's media servers from `since` − 1 h (at most JOB_WINDOW_DAYS back), per Vietnam day vs the mean of
+    the 14 days before that start; no baseline (None) when the NetBackup history does not reach back that far."""
     hosts = _media_hosts(s["instances"], node["name"])
     if not s["nbuKey"] or not hosts:
         return None
     start = max(since - dt.timedelta(hours=1), now - dt.timedelta(days=JOB_WINDOW_DAYS))
-    base_from = since - dt.timedelta(days=BASELINE_DAYS)
+    base_from = start - dt.timedelta(days=BASELINE_DAYS)
+    oldest = db.query(func.min(BackupJob.start_time)).filter(BackupJob.nbu_key == s["nbuKey"]).scalar()
     owner = _owner_client_keys(db, osc)
     jobs = [j for j in analysis._leaf_jobs(analysis._load_jobs(db, [s["nbuKey"]], base_from)) if j.get("category") == "backup" and j.get("endTime")
             and sc.outcome(j.get("status")) == "failed" and short_name(j.get("mediaServer")) in hosts and (owner is None or j.get("clientKey") in owner)]
     now_jobs = sorted((j for j in jobs if j["endTime"] >= start), key=lambda j: j["endTime"], reverse=True)
-    base = sum(1 for j in jobs if base_from <= j["endTime"] < since - dt.timedelta(hours=1))
+    base = sum(1 for j in jobs if base_from <= j["endTime"] < start)
     by_day = Counter(to_vn_date(j["endTime"]).isoformat() for j in now_jobs)
     sample = [{"endTime": j["endTime"], "client": j["clientName"], "policy": j["policyName"], "status": j["status"],
                "statusText": sc.describe(j["status"]), "mediaServer": j["mediaServer"]} for j in now_jobs[:SAMPLE_JOBS]]
     vm_ip.attach(db, sample, vm_key="client", vc_key=None)
     return {"label": "Job lỗi cùng thời gian", "mediaServers": sorted(hosts), "from": start, "total": len(now_jobs),
-            "byDay": [{"day": d, "failed": n} for d, n in sorted(by_day.items())], "baselinePerDay": round(base / BASELINE_DAYS, 1),
+            "byDay": [{"day": d, "failed": n} for d, n in sorted(by_day.items())],
+            "baselinePerDay": round(base / BASELINE_DAYS, 1) if oldest is not None and oldest <= base_from else None,
             "sampleJobs": sample, "ownerScope": osc.describe(db) if owner is not None else ""}
 
 
@@ -348,4 +354,4 @@ def issue(db: Session, source: str, issue_id: str, osc=None) -> Optional[Dict[st
     return {"issue": i, "node": i["node"] or None, "timeline": _timeline(db, i, source),
             "measures": _measures(db, i, s, node), "actions": _actions(i),
             "concurrentJobs": _concurrent_jobs(db, s, node, i["since"], now, osc) if node_level and node and i["since"] else None,
-            "limits": "Lỗi linh kiện đã hết không còn dấu: dòng thời gian chỉ gồm các lần ICO đã thấy."}
+            "limits": "Lỗi linh kiện đã hết không còn dấu: dòng thời gian chỉ gồm các lần ICO đã thấy; số liệu theo node."}

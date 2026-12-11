@@ -142,9 +142,11 @@ def test_issue_detail_counts_only_media_servers_of_the_node(db, monkeypatch):
     real = get_settings()
     monkeypatch.setattr(service, "get_settings", lambda: SimpleNamespace(flex=real.flex, netbackups=lambda: [SimpleNamespace(key=NBU, host="nbu.demo.local")]))
     now = dt.datetime.utcnow()
+    db.query(FlexComponent).update({"state_since": now - dt.timedelta(hours=1)})
     db.add(BackupSyncRun(nbu_key=NBU, status="ok", started_at=now, pool_count=0))
     db.add_all([_job(1, "media01.demo.local", now - dt.timedelta(minutes=30)), _job(2, "media01", now - dt.timedelta(minutes=20), "vm-b"),
-                _job(3, "other-media", now - dt.timedelta(minutes=10)), _job(4, "media01.demo.local", now - dt.timedelta(days=3))])
+                _job(3, "other-media", now - dt.timedelta(minutes=10)), _job(4, "media01.demo.local", now - dt.timedelta(days=3)),
+                _job(5, "other-media", now - dt.timedelta(days=16))])                 # oldest job: the history reaches the baseline window
     db.commit()
     s = _src(db)
     psu = next(i for i in s["issues"] if i["title"].startswith("Power Supply"))
@@ -185,3 +187,56 @@ def test_routes(db, admin, app_):
 def test_route_hidden_without_backup_feature(db, admin, monkeypatch):
     monkeypatch.setattr("app.features.is_on", lambda f, feat: feat != "backup")
     assert admin.get("/api/flex").status_code == 404
+
+
+def _psu_issue(db, monkeypatch, since):
+    real = get_settings()
+    monkeypatch.setattr(service, "get_settings", lambda: SimpleNamespace(flex=real.flex, netbackups=lambda: [SimpleNamespace(key=NBU, host="nbu.demo.local")]))
+    now = dt.datetime.utcnow()
+    db.query(FlexComponent).update({"state_since": since(now)})
+    db.commit()
+    psu = next(i for i in _src(db)["issues"] if i["title"].startswith("Power Supply"))
+    return now, psu
+
+
+def test_baseline_window_is_14_days_before_the_start_not_before_since(db, monkeypatch):
+    now, psu = _psu_issue(db, monkeypatch, lambda n: n - dt.timedelta(days=200))
+    seen = []
+    real = analysis._load_jobs
+    monkeypatch.setattr(analysis, "_load_jobs", lambda d, keys, since: seen.append(since) or real(d, keys, since))
+    service.issue(db, KEY, psu["id"])
+    assert seen and min(seen) >= now - dt.timedelta(days=21, hours=1)
+
+
+def test_baseline_is_none_when_history_is_shorter_than_the_window(db, monkeypatch):
+    now, psu = _psu_issue(db, monkeypatch, lambda n: n - dt.timedelta(hours=3))
+    db.add(_job(1, "media01", now - dt.timedelta(hours=1)))
+    db.add(_job(2, "media01", now - dt.timedelta(days=5)))
+    db.commit()
+    cj = service.issue(db, KEY, psu["id"])["concurrentJobs"]
+    assert cj["total"] == 1 and cj["baselinePerDay"] is None
+
+
+def test_read_error_alone_is_a_note_not_an_issue_and_state_text_never_says_none(db):
+    n = db.query(FlexNode).one()
+    n.error = "timeout"
+    c = db.query(FlexComponent).filter(FlexComponent.level.in_(("bad", "crit"))).first()
+    c.state = c.status = None
+    db.commit()
+    s = _src(db)
+    assert all(i["ref"] != "error" for i in s["issues"]) and s["nodes"][0]["error"] == "timeout"
+    assert all("None" not in i["title"] + i["summary"] for i in s["issues"])
+
+
+def test_capacity_level_on_rounded_percent_and_no_forecast_when_crit(db):
+    assert service.capacity_level(round(89.94, 1), 10) == "warn" and service.capacity_level(round(89.96, 1), 10) == "bad"
+    _set(db, storage_json={"capacity": 100 * TB, "allocated": 89.96 * TB, "available": 10 * TB, "enclosures": []})
+    assert _src(db)["capacity"]["level"] == "bad"
+    _set(db, storage_json={"capacity": 100 * TB, "allocated": 89.94 * TB, "available": 10 * TB, "enclosures": []})
+    assert _src(db)["capacity"]["level"] == "warn"
+    _set(db, storage_json={"capacity": 10 * TB, "allocated": 12 * TB, "available": -2 * TB, "enclosures": []})
+    now = dt.datetime.utcnow()
+    for d in range(5):
+        metrics.record(db, "flex", [(KEY, "allocated", (8 + d) * TB)], at=now - dt.timedelta(days=4 - d))
+    db.commit()
+    assert not any("Dự báo" in i["text"] for i in _src(db)["insights"])

@@ -40,7 +40,7 @@ function bkaNode(n, g) {
     .map(f => `<span class="bka-fact"><span class="muted-sub">${f[0]}</span> <span class="mono">${esc(f[1])}</span></span>`).join('');
   return `<article class="bka-node" data-bka-node="${esc(n.name)}"><div class="bka-node-h"><h3>${esc(n.name)}</h3>${uiLevelPill(n.level)}
       ${n.lastCached ? `<span class="muted-sub">Dữ liệu phần cứng lúc ${bkDate(n.lastCached)}</span>` : ''}</div>
-    <div class="bka-facts">${facts}</div>${n.error ? uiNote(`Lần đọc gần nhất lỗi: ${n.error}`, 'warn') : ''}${n.note ? uiNote(n.note) : ''}${hwBox}${stale}${bkaGrid(n, g)}</article>`;
+    <div class="bka-facts">${facts}</div>${n.error ? uiNote(`Lần đọc gần nhất lỗi (${uiDateTime(n.polledAt, 'short')}): ${n.error}`, 'warn') : ''}${n.note ? uiNote(n.note) : ''}${hwBox}${stale}${bkaGrid(n, g)}</article>`;
 }
 
 function bkaCapBar(c) {
@@ -190,7 +190,7 @@ function bkaDeep(d) {
     : '<p class="muted-sub">Chưa có sự kiện nào của vấn đề này trong kho sự kiện.</p>';
   const meas = d.measures.length ? bkaKv(d.measures.map(m => [m.label, m.unit === 'bytes' ? esc(bkaBytes(m.value)) : bkaVal(m.value)])) : '<p class="muted-sub">Không có số đo.</p>';
   const jobs = !cj ? '<p class="muted-sub">Không áp dụng cho loại vấn đề này, hoặc chưa ghép được NetBackup / media server của node.</p>' : `
-    <p>${uiNumber(cj.total)} job lỗi trên ${esc(cj.mediaServers.join(', '))} từ ${bkDate(cj.from)}; mức nền ${uiNumber(cj.baselinePerDay, 1, 1)} job/ngày trong 14 ngày trước.
+    <p>${uiNumber(cj.total)} job lỗi trên ${esc(cj.mediaServers.join(', '))} từ ${bkDate(cj.from)}; ${cj.baselinePerDay == null ? 'chưa đủ lịch sử để so mức nền.' : `mức nền ${uiNumber(cj.baselinePerDay, 1, 1)} job/ngày trong 14 ngày trước.`}
       <span class="muted-sub bk-wrap">Đây là các job lỗi xảy ra cùng thời gian, chưa chứng minh là do vấn đề này.${cj.ownerScope ? ` ${esc(cj.ownerScope)}.` : ''}</span></p>
     ${cj.byDay.length ? `<p class="muted-sub">${cj.byDay.map(x => `${esc(x.day.slice(8))}/${esc(x.day.slice(5, 7))}: ${uiNumber(x.failed)}`).join(' · ')}</p>` : ''}
     ${bkaTable(['Kết thúc (giờ VN)', 'Client', 'IP', 'Policy', 'Mã'], cj.sampleJobs.map(j => `<tr><td>${bkDate(j.endTime)}</td><td>${bkClientLink(j.client)}</td><td class="mono">${esc(j.ip || '—')}</td>

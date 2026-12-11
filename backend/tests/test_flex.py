@@ -223,7 +223,7 @@ def test_store_state_since_node_error_and_removal():
         collector.store(db, CFG, _data(("n1", "n2")), t2)
         db.commit()
         rows = _comp_rows(db)
-        assert db.query(FlexComponent).filter_by(source_key=CFG.key, node="n1").count() == 10 and rows[("Power", "Power Supply 2")].state_since == NOW
+        assert db.query(FlexComponent).filter_by(source_key=CFG.key, node="n1").count() == 10 and rows[("Power", "Power Supply 2")].state_since is None
         # level change -> state_since moves
         collector.store(db, CFG, _data(("n1", "n2"), faults={"appliance": [], "rbods": []}), t2 + dt.timedelta(hours=1))
         db.commit()
@@ -359,3 +359,29 @@ def test_nul_and_millisecond_timestamps():
     assert parse_node({"name": "a\x00b"})["name"] == "ab"
     assert parse_hardware(ALL, None)["lastCached"] == dt.datetime(2026, 1, 1)
     assert parse_hardware({"appliance": [], "last-cached": 1767225600000}, None)["lastCached"] == dt.datetime(2026, 1, 1)
+
+
+def test_state_since_unknown_for_first_seen_failures_and_kept_between_failing_levels():
+    from app.flex.collector import _since
+    t = NOW
+    assert _since(None, "crit", t) is None and _since(None, "ok", t) == t
+    assert _since(("ok", t), "bad", t + dt.timedelta(hours=1)) == t + dt.timedelta(hours=1)
+    assert _since(("bad", t), "crit", t + dt.timedelta(hours=1)) == t and _since(("crit", None), "bad", t) is None
+
+
+def test_failed_disk_of_a_returning_node_stays_unknown_and_is_current_only():
+    from app.backup import diagnose
+    Base.metadata.create_all(engine)
+    db = SessionLocal()
+    try:
+        for nodes, hours in ((("r1",), 0), ((), 1), (("r1",), 2)):
+            collector.store(db, CFG, _data(nodes), NOW + dt.timedelta(hours=hours))
+            db.commit()
+        disk = _comp_rows(db, "r1")[("Disk", "Disk 7")]
+        assert disk.state_since is None
+        ev = diagnose._flex_evidence("storage", "n", [{"mediaServer": "m1", "endTime": NOW}], NOW, dt.timedelta(hours=2), [
+            {"nbuKey": "n", "mediaHosts": {"m1"}, "node": "r1", "lastCached": None, "hwError": None,
+             "components": [{"type": disk.type, "id": disk.comp_id, "state": disk.state, "level": disk.level, "since": disk.state_since}]}], False)
+        assert [(e["confidence"], "không rõ thời điểm" in e["text"]) for e in ev] == [("current_only", True)]
+    finally:
+        db.close()

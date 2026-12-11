@@ -28,6 +28,17 @@ def _ckey(r) -> tuple:
     return r["enclosureKind"], r["enclosureId"], r["type"], r["id"]
 
 
+def _since(prev, level: str, now: dt.datetime):
+    """state_since of a component: unknown (None) when first seen already failing (it may have failed long before we looked);
+    kept while it stays failing (bad <-> crit); `now` when it turns failing or recovers."""
+    if prev is None:
+        return now if level == "ok" else None
+    old_level, old_since = prev
+    if (old_level == "ok") != (level == "ok"):
+        return now
+    return old_since or (now if level == "ok" else None)
+
+
 def store(db: Session, cfg: FlexConfig, data: Dict[str, Any], now: dt.datetime) -> FlexSourceState:
     key = cfg.key
     nodes = {n["name"]: n for n in data.get("nodes") or []}
@@ -59,7 +70,7 @@ def store(db: Session, cfg: FlexConfig, data: Dict[str, Any], now: dt.datetime) 
             "source_key": key, "node": name, "enclosure_kind": c["enclosureKind"], "enclosure_id": c["enclosureId"],
             "shelf_id": c["shelfId"], "type": c["type"], "comp_id": c["id"], "state": c["state"], "status": c["status"],
             "level": c["level"], "props_json": json.dumps(c["props"], ensure_ascii=False),
-            "state_since": since[_ckey(c)][1] if _ckey(c) in since and since[_ckey(c)][0] == c["level"] and since[_ckey(c)][1] else now}
+            "state_since": _since(since.get(_ckey(c)), c["level"], now)}
             for c in hw["components"]])
     st = db.get(FlexSourceState, key) or FlexSourceState(source_key=key)
     db.add(st)
