@@ -366,6 +366,7 @@ tính bằng luật: nguyên nhân, mức độ, độ tin cậy, mã lỗi, b�
 - Viết tiếng Việt có dấu, ngắn, đúng kỹ thuật.
 - CHỈ dựa vào dữ kiện. Không bịa số, tên máy, đường dẫn hay mã lỗi không có trong dữ kiện. Thiếu dữ kiện thì ghi vào "unknowns".
 - Mức độ (level) và độ tin cậy do luật quyết định: giữ nguyên, không tự nâng hay hạ. Bằng chứng "current_only" chỉ là trạng thái hiện tại, không chắc lúc lỗi.
+- Bằng chứng "flex" là trạng thái phần cứng Flex của node chạy media server; chỉ là trạng thái, không phải nguyên nhân đã chứng minh; "current_only" nghĩa là lỗi có từ trước, không chắc liên quan.
 - "likelyCauses": các nguyên nhân khả dĩ theo thứ tự khả năng; "confidence" high / medium / low dựa trên bằng chứng.
 - "checks": tối đa 8 bước kiểm tra cụ thể trên NetBackup / appliance (lệnh chỉ đọc, màn hình, log cần xem).
 - "fix": tối đa 6 việc xử lý. Việc ghi / xoá dữ liệu (xoá image, expire, đổi cấu hình) chỉ nêu khi đã cảnh báo rủi ro và nói cần xác nhận trước.

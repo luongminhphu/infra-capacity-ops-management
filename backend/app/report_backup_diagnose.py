@@ -7,7 +7,7 @@ from .report_pdf import COLORS, svg_bar_chart
 from .timeutil import parse_iso_to_vn_str as vn_time
 
 CONF_LABEL = {"matched": "Khớp phạm vi + thời gian", "code_only": "Chỉ khớp mã lỗi", "current_only": "Trạng thái hiện tại, không chắc lúc lỗi"}
-KIND_LABEL = {"pool": "Disk pool", "volume": "Volume", "trylog": "Try-log", "code": "Mã lỗi"}
+KIND_LABEL = {"pool": "Disk pool", "volume": "Volume", "trylog": "Try-log", "code": "Mã lỗi", "flex": "Phần cứng Flex"}
 SAMPLE_ROWS = 20
 
 

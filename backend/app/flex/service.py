@@ -127,11 +127,47 @@ def _capacity(db: Session, key: str, st: Optional[FlexSourceState], instances: L
             "note": CAPACITY_NOTE}
 
 
-def _nbu_pools(db: Session, instances: List[Dict[str, Any]], now: dt.datetime) -> Dict[str, Any]:
-    """Disk pools of the NetBackup primary that runs on this appliance: the source whose host is the NetBackupMaster instance's."""
+def _nbu_cfg(instances: List[Dict[str, Any]]) -> tuple:
+    """(NetBackup source, master hostnames): the source whose host is the NetBackupMaster instance's."""
     masters = [i for i in instances if i.get("application") == "NetBackupMaster" and i.get("hostname")]
     names = {short_name(i["hostname"]) for i in masters}
-    cfg = next((c for c in get_settings().netbackups() if short_name(c.host) in names), None)
+    return next((c for c in get_settings().netbackups() if short_name(c.host) in names), None), masters
+
+
+def _media_hosts(instances: List[Dict[str, Any]], node: str) -> set:
+    """Short hostnames of the media servers (master / media instances) that run on this node."""
+    return {short_name(i["hostname"]) for i in instances if i.get("application") in MEDIA_APPS and i.get("hostname") and node in (i.get("nodes") or [])}
+
+
+def nbu_links(db: Session) -> List[Dict[str, Any]]:
+    """Flex node ↔ NetBackup source for every Flex source that matches one: [{source, nbuKey, node: FlexNode, mediaHosts}]."""
+    out = []
+    for c in get_settings().flex():
+        st = db.get(FlexSourceState, c.key)
+        instances = _json(st.instances_json if st else None, [])
+        cfg, _ = _nbu_cfg(instances)
+        if cfg is not None:
+            out += [{"source": c.key, "nbuKey": cfg.key, "node": n, "mediaHosts": _media_hosts(instances, n.name)}
+                    for n in db.query(FlexNode).filter_by(source_key=c.key)]
+    return out
+
+
+def diagnose_hw(db: Session) -> List[Dict[str, Any]]:
+    """Plain per-node hardware state for backup/diagnose.py (NB-F1): one read of the Flex tables per request. Nodes without a media server are left out."""
+    links = [l for l in nbu_links(db) if l["mediaHosts"]]
+    comps: Dict[tuple, List[Dict[str, Any]]] = defaultdict(list)
+    for src in {l["source"] for l in links}:
+        for c in db.query(FlexComponent).filter(FlexComponent.source_key == src, FlexComponent.level.isnot(None), FlexComponent.level != "ok"):
+            comps[(src, c.node)].append({"type": c.type, "id": c.comp_id, "state": c.state, "level": c.level, "since": c.state_since})
+    return [{"nbuKey": l["nbuKey"], "mediaHosts": l["mediaHosts"], "node": l["node"].name, "lastCached": l["node"].last_cached,
+             "responding": not l["node"].error,
+             "hwError": {"code": l["node"].hw_error_code, "since": l["node"].hw_last_failed} if l["node"].hw_error_code else None,
+             "components": comps.get((l["source"], l["node"].name), [])} for l in links]
+
+
+def _nbu_pools(db: Session, instances: List[Dict[str, Any]], now: dt.datetime) -> Dict[str, Any]:
+    """Disk pools of the NetBackup primary that runs on this appliance."""
+    cfg, masters = _nbu_cfg(instances)
     if cfg is None:
         host = masters[0]["hostname"] if masters else "máy chủ primary của appliance"
         return {"nbuKey": None, "nbuPools": None, "nbuNote": f"Chưa ghép được NetBackup: thêm nguồn NetBackup có host = {host}"}
@@ -279,8 +315,7 @@ def _measures(db: Session, i: Dict[str, Any], s: Dict[str, Any], node: Optional[
 
 def _concurrent_jobs(db: Session, s: Dict[str, Any], node: Dict[str, Any], since: dt.datetime, now: dt.datetime, osc) -> Optional[Dict[str, Any]]:
     """Failed leaf jobs on this node's media servers from `since` − 1 h, per Vietnam day vs the mean of the 14 days before `since`."""
-    hosts = {short_name(i["hostname"]) for i in s["instances"] if i.get("application") in MEDIA_APPS and i.get("hostname")
-             and node["name"] in (i.get("nodes") or [])}
+    hosts = _media_hosts(s["instances"], node["name"])
     if not s["nbuKey"] or not hosts:
         return None
     start = max(since - dt.timedelta(hours=1), now - dt.timedelta(days=JOB_WINDOW_DAYS))

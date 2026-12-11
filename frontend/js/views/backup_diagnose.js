@@ -2,7 +2,7 @@
    api.backup.diagnose; this file only renders them (server = the page header's select, day = the box below). */
 
 const BKD_CONF = { matched: 'Khớp phạm vi + thời gian', code_only: 'Chỉ khớp mã lỗi', current_only: 'Trạng thái hiện tại, không chắc lúc lỗi' };   // = report_backup_diagnose.CONF_LABEL
-const BKD_KIND = { pool: 'Disk pool', volume: 'Volume', trylog: 'Try-log', code: 'Mã lỗi' };
+const BKD_KIND = { pool: 'Disk pool', volume: 'Volume', trylog: 'Try-log', code: 'Mã lỗi', flex: 'Phần cứng Flex' };
 const BKD_MAX_DAYS = 30;
 
 function bkdState() {

@@ -490,7 +490,7 @@ def test_removed_dead_code():
         assert not hasattr(rp, name), name
     css = rp._base_css("t", "now") + rp._exec_visual_css() + rp._exec_compact_css()
     assert ".headroom-" not in css and ".ref-line" not in css and "muted-inline" not in css
-    assert css.count(".stat-ico") == 1 and ".stat-ico" in rp._exec_visual_css()          # shared by both reports
+    assert css.count(".stat-ico") == 1 and ".stat-ico" in rp._base_css("t", "now")          # shared by every report with stat tiles
 
 
 # --- R-07: before / after figure per proposal -----------------------------------------------------------

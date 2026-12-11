@@ -1876,6 +1876,7 @@ Menu **Vận hành → Backup & DR → Chẩn đoán lỗi** (`#/backup/diagnose
 - **Ba bậc tin cậy**: *Khớp phạm vi + thời gian* (vd job lỗi 129 trên storage unit mà disk pool của nó đang ≥ ngưỡng high-water ở snapshot gần giờ lỗi); *Chỉ khớp mã lỗi*; *Trạng thái hiện tại, không chắc lúc lỗi*. Mọi bằng chứng có giờ đo.
 - **Try-log**: ICO đọc try-log của một job lỗi đại diện mỗi cụm. Tài khoản NetBackup chỉ đọc cần quyền RBAC **View** trên job; thiếu quyền thì bằng chứng try-log vắng và hệ thống ghi cảnh báo, đồng bộ vẫn chạy.
 - **Phân tích sâu bằng AI**: nút trong từng chẩn đoán, tác vụ `backup_diagnose` **mặc định tắt** (bật ở Cài đặt → AI & MCP). Kết quả là đề xuất, kiểm chứng trước khi làm.
+- **Phần cứng Flex**: khi nguồn Flex ghép được NetBackup và media server của cụm lỗi chạy trên một node Flex, chẩn đoán kèm bằng chứng *Phần cứng Flex* (tối đa 5): linh kiện đang lỗi hợp nhóm lỗi (ổ đĩa / RAID / enclosure cho Storage; card mạng / cổng cho Client / mạng; nguồn, quạt, nhiệt độ không gắn nhóm nào), node không phản hồi, hoặc không đọc được sức khoẻ phần cứng. Chỉ là bằng chứng: không đổi nguyên nhân hay độ tin cậy; lỗi có từ trước giờ lỗi ghi *không chắc liên quan*.
 - Lọc theo Owner: chỉ hiện chẩn đoán có job của client thuộc VM đang chọn; số job / client toàn cục giữ nguyên.
 
 ### Backup → Flex Appliance
