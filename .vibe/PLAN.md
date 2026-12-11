@@ -6,55 +6,10 @@
 | N0 | Chẩn đoán backup Veritas (chủ SP 10/12): vì sao job failed nhiều trong ngày — đầy disk volume / đầy phân vùng log / lỗi phần cứng / nguyên nhân khác; số đo biểu hiện; AI phân tích sâu qua ai_platform + Masker. Quyết định: phần cứng = **Flex Appliance** (đọc Flex Appliance Console, tài khoản chỉ đọc → ngoại lệ chỉ đọc mới vào quy tắc 1); log **chỉ qua API** (NetBackup job try-logs, disk volumes, Flex Console cảnh báo / phần cứng / dung lượng) — không SSH, không syslog, không Elastic; làm **ngay sau PLAN 2**, trước N1. Bước đầu: spike xác minh API Flex Console thật (tài liệu Veritas), không đoán endpoint. **Giao diện (chủ SP 10/12):** mục con riêng trong Backup (vd `#/backup/appliance`, “Flex Appliance”): sơ đồ đồ hoạ phần cứng (mặt trước / sau node + shelf: ổ đĩa, PSU, quạt, NIC / HBA — mỗi bộ phận tô theo 4 mức + glyph, bấm để xem chi tiết), trạng thái health, lỗi đang mở, capacity (disk pool / volume / phân vùng log, xu hướng + dự báo đầy); khối nhận định tổng hợp; deep dive từng lỗi / sự cố (dòng thời gian, số đo biểu hiện, job bị ảnh hưởng, nguyên nhân khả dĩ + bằng chứng, AI phân tích, việc cần làm). Sơ đồ vẽ bằng SVG/HTML từ dữ liệu (không ảnh hãng); báo cáo PDF / Excel vào Trung tâm báo cáo (quy tắc 10) | | done (PR #318, #319) |
 | N1 | Kiểm tra trước thay đổi (host / datastore / cluster → hệ thống & owner bị ảnh hưởng, N+1, VM chưa backup gần đây, sự cố mở / bảo trì trùng, nháp thông báo + mở cửa sổ bảo trì) | ghép cmdb/impact, capacity N+1, dr RPO, owners, events/sla | done (PR #320) |
 | N2 | Kế hoạch nâng cấp firmware / bản vá theo đợt (OME baseline, VMSA, EoGS → thứ tự host theo cluster giữ N+1, khớp cửa sổ bảo trì, runbook, theo dõi) | | done (PR #323) |
-| N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | doing |
+| N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | done (PR N3) |
 | N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
-
-# PLAN N3 — Điểm sẵn sàng chống ransomware theo hệ thống (12/12, đang làm)
-
-## Mục tiêu
-Mỗi hệ thống (owners `systems`) có một điểm 0–100 + mức 4 bậc trả lời “nếu bị ransomware, hệ thống này khôi phục được và có bị lây dễ không”: bản backup bất biến (WORM), RPO đạt, diễn tập khôi phục gần đây, Sophos khoẻ trên VM, agent PMP (vá) trên VM, SSH / ESXi Shell tắt trên host chạy VM. Trang Tuân thủ → Sẵn sàng ransomware (`#/conform/ransomware`), chi tiết từng hệ thống (VM / host chưa đạt, kèm IP), PDF / Excel ở Trung tâm báo cáo, một mục trong gói bằng chứng ISO 27001.
-
-## Ngoài phạm vi
-Không thu thập mới (chỉ ghép dữ liệu đã có: `dr`, `endpoint`, `std_agents`, `baseline`). Không Inbox / cảnh báo Discord / lịch sử điểm theo ngày (Hoãn). Không chấm VM không thuộc hệ thống nào.
-
-## Quyết định (sau Gate 1 — CHALLENGES N3-F1…F9, Q1–Q4)
-- D1 (F2, Q2): `ransomware/calc.py` thuần. Hai nhóm: **Khôi phục** (`worm` 25, `rpo` 20, `drill` 15) và **Chống lây** (`sophos` 20, `patch` 10, `ssh` 10). Mỗi thành phần ở một trong ba trạng thái:
-  - `na` (không áp dụng: mức quan trọng 3+ chưa diễn tập, mọi VM miễn trừ / appliance, không host VMware): bỏ và chia lại trọng số trong nhóm;
-  - `unmeasured` (nguồn chưa khai, lỗi, pending, dữ liệu quá cũ, mẫu số 0 do ghép hụt): KHÔNG chia lại;
-  - `measured` với `p ∈ [0,1]`.
-  - Điểm nhóm = Σ trọng số × p / Σ trọng số (na bị loại). Nhóm có thành phần `unmeasured`, hoặc phần đo được < 60 % trọng số nhóm → điểm nhóm `None` (“Chưa đủ dữ liệu”).
-  - Điểm chung = Σ có trọng số của cả 6 (cùng luật). Mức chung = mức xấu hơn của hai nhóm (`healthscore.calc.level_of`, ≥ 85 / 70 / 50). Một nhóm `None` → mức chung `None`. Không để Sophos tốt bù cho thiếu backup.
-  - Luôn trả độ phủ “đo được N / M thành phần” (M = số không `na`) + danh sách thành phần chưa đo được kèm lý do.
-- D2 (F1, F3–F8, Q3): mẫu số và “đạt” (VM = VM **đang bật** thuộc hệ thống, khoá theo CI id):
-  - `rpo`: VM bật trừ `ambiguous`; đạt = `vm_backups` state `ok`. Nguồn NetBackup không `ok` (`source_status`) → `unmeasured`. Số VM ambiguous hiện riêng.
-  - `worm` (F1): **cùng mẫu số với `rpo`**; đạt = có backup (`ok` / `late`) và `immutable`. VM không backup = không đạt. `worm` chỉ `unmeasured` / `na` khi `rpo` cũng vậy. Test đơn điệu: thêm một bản backup không làm điểm giảm.
-  - `drill` (F6): hàm mới `dr.rules.drill_credit(criticality, last_date, result, today)` → `ok` 1, `partial` 0,5, `failed` 0 nếu trong `DRILL_DAYS`; quá hạn / chưa có = 0 với mức 1–2; mức 3+ chưa có diễn tập trong hạn = `na`. Không đổi `R.drill` (trang DR giữ nguyên; ghi chú chỗ khác).
-  - `sophos` (F3, F8): VM bật trong `agent_scope` trừ miễn trừ; predicate dùng chung mới `endpoint/service.sophos_healthy(attrs_sophos, now)` = health `good`, tamper không False, lastSeen ≤ `STALE_DAYS`. Nguồn chưa khai / không ok / pending (`agent_sources`, `sophos_missing is None`) → `unmeasured` (Q1: mặc định an toàn). Số miễn trừ hiện trong chi tiết.
-  - `patch` (F9): nhãn “Agent vá (PMP)”; đạt = `cell_state("pmp") == ok`; nguồn như sophos → `unmeasured`.
-  - `ssh` (F4, F7): host ESXi chạy VM bật của hệ thống, khoá `(vcenterKey, host.lower())` lấy từ dòng VM; gọi trực tiếp check của quy tắc `esxi_ssh` + `esxi_shell` trong `baseline/rules.RULES` (không phụ thuộc cờ bật / tắt quy tắc); check `None` hoặc facts `captured_at` > 2 ngày → loại khỏi mẫu số + ghi chú; mọi host bị loại → `unmeasured`. Ngoại lệ đã duyệt = đạt, hiện số ngoại lệ.
-- D3 (F5, A2, A3): `ransomware/service.py` `report(db, osc)` = một nguồn số cho trang / PDF / Excel / evidence. Đọc VM một lần (`get_latest_combined`, truyền xuống, không gọi lại), backup qua `dr.service.vm_backups(..., systems=, universe=<mọi VM>)` như `prechange/service.py`, khoá CI id như `prechange._vm_ci`. Không đổi `dr.report`; trang + evidence ghi rõ: “chỉ VM đang bật, VM trùng tên ở hai vCenter (ambiguous) không tính” — khác trang Khôi phục & DR. Thành viên hệ thống không thấy trong kiểm kê → đếm “N VM không thấy trong kiểm kê”. `source_status.status_all` gọi một lần. Owner filter như `healthscore.report`. `entity(db, system_id)` cho chi tiết.
-- D4: VM luôn kèm IP (quy tắc 9).
-- D5: `get_current_user`, chỉ đọc. Module backup tắt → nhóm Khôi phục `unmeasured` (không bỏ).
-- D6 (F9): PDF + Excel → `exports.py` nhóm Sức khoẻ & cấu hình hạ tầng, Trung tâm báo cáo, `RPT_ACTIONS`; evidence: thêm Excel điểm theo hệ thống (có cột độ phủ, thành phần chưa đo được) vào thư mục control A.8.7 hiện có (`a87`), không thêm control mới.
-- D7: dòng điểm trên Hồ sơ hệ thống — Hoãn.
-- A1: chú thích trang: “bất biến = có ít nhất một bản WORM còn hạn trong catalog 8 ngày gần nhất”.
-
-## Tiêu chí hoàn thành
-- [ ] `ransomware/calc.py` có test số cụ thể: hai nhóm, na chia lại / unmeasured không chia lại → None, ngưỡng 60 %, mức chung = nhóm xấu hơn, đơn điệu (thêm backup không làm điểm giảm), drill_credit (partial 0,5, failed 0, mức 3+ na).
-- [ ] Test service trên demo: mẫu số `ssh` > 0 = số host thật chạy VM của hệ thống; Sophos chưa khai → unmeasured.
-- [ ] Test service: hệ thống demo có số đúng; owner-scope 403; bộ lọc owner.
-- [ ] `pytest tests -q` pass; `test_report_center`, `test_api_catalog`, `test_frontend_api_usage`, `test_owner_access` pass.
-- [ ] `ui_audit.js` trang mới 1440 + 390 px sáng / tối: 0 lỗi.
-
-## Task
-| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
-|----|-------|-----------|--------|------------|
-| N3-1 | `ransomware/calc.py` + test | — | TB | todo |
-| N3-2 | `ransomware/service.py` + `routers/ransomware.py` + api client + test | N3-1 | Cao (endpoint, owner scope) | todo |
-| N3-3 | Trang Tuân thủ → Sẵn sàng ransomware + docs | N3-2 | TB | todo |
-| N3-4 | PDF / Excel + Trung tâm báo cáo + evidence ISO | N3-2 | TB | todo |
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 

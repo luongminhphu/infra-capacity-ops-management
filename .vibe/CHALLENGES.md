@@ -1,24 +1,3 @@
-# Gate 2 N3-1/N3-2 (backend, 12/12): PASS WITH CONCERNS → N3-2b
-- F1 [Major] ngưỡng 60 % chết, na thoát ngưỡng — Accepted: tỉ số trên trọng số gốc của nhóm; nhóm còn 0 sau na = chưa đủ dữ liệu; hệ thống không VM bật → cờ `noVms`, đếm riêng (Q1).
-- F2 [Major] VM unknown co mẫu số — Accepted (b): helper chung “độ phủ trong thành phần” (đo được / (đo được + loại) < 60 % → unmeasured) cho agent unknown, ambiguous, host loại.
-- F3 [Major] catalog cũ / chưa đọc — Accepted: max(captured_at) BackupImageState theo nguồn; không có / > 2 ngày → unmeasured; test hàm thật.
-- F4 [Minor] vCenter cũ — Accepted: note theo hệ thống từ statuses.
-- F5 [Minor] so chuỗi hiển thị — Accepted: mã lý do.
-- F6 [Minor] hàm private — Accepted: `compliance.matrix`, `rules.excepted` công khai; một lần đọc kiểm kê.
-- A1 — Accepted: test demo build_all → notInInventory == 0.
-
-# Gate 1 N3 — Sẵn sàng ransomware (12/12): BLOCK → sửa plan
-## N3-F1 [Blocker] worm bỏ khi không backup → điểm cao, không đơn điệu — Accepted → D2 worm cùng mẫu số rpo + test đơn điệu
-## N3-F2 [Blocker] bỏ + chia lại mọi kiểu thiếu dữ liệu — Accepted → D1 ba trạng thái na / unmeasured / measured, ngưỡng 60 %, độ phủ
-## N3-F3 [Major] nguồn lỗi / cũ — Accepted → unmeasured theo source_status / agent_sources / captured_at
-## N3-F4 [Major] ssh suy từ findings — Accepted → gọi check trực tiếp; ngoại lệ đã duyệt = đạt (Opus), hiện số
-## N3-F5 [Major] lệch dr.report — Accepted một phần → vm_backups đúng cách (systems, universe, CI id); không đổi dr.report, ghi chú khác biệt
-## N3-F6 [Major] drill không xét kết quả — Accepted → dr.rules.drill_credit riêng, R.drill giữ nguyên
-## N3-F7 [Minor] khoá host — Accepted → (vcenterKey, host.lower()) + test mẫu số
-## N3-F8 [Minor] định nghĩa Sophos khoẻ — Accepted → endpoint/service.sophos_healthy dùng chung; hiện số miễn trừ
-## N3-F9 [Minor] nhãn patch / evidence — Accepted → “Agent vá (PMP)”, Excel vào thư mục A.8.7
-## N3-Q1 nguồn chưa khai → unmeasured (mặc định an toàn). Q2 → hai nhóm, mức chung = nhóm xấu hơn. Q3 → chỉ VM bật. Q4 → Deferred (cần dữ liệu thật). A1–A3 → D2 / D3.
-
 # CHALLENGES — ICO tự mô tả (10/12)
 
 Gate 1 (plan + `docs/design/ico-architecture-model.md`), kết luận PASS WITH CONCERNS.
