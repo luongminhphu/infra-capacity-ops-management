@@ -1,0 +1,116 @@
+{
+ "hostname": "flex-n1",
+ "last-cached": 1767225600,
+ "last-responded": 1767225660,
+ "appliance": [
+  {
+   "id": "appliance",
+   "properties": {
+    "shelfId": "0"
+   },
+   "types": [
+    {
+     "type": "Fan",
+     "components": [
+      {
+       "id": "System Fan 1",
+       "properties": {
+        "State": "OK",
+        "Status": "Present"
+       }
+      },
+      {
+       "id": "System Fan 2",
+       "properties": {
+        "State": "OK",
+        "Status": "Present"
+       }
+      }
+     ]
+    },
+    {
+     "type": "Power",
+     "components": [
+      {
+       "id": "Power Supply 1",
+       "properties": {
+        "State": "OK",
+        "Status": "Present"
+       }
+      },
+      {
+       "id": "Power Supply 2",
+       "properties": {
+        "State": "Failed",
+        "Status": "Present"
+       }
+      }
+     ]
+    },
+    {
+     "type": "Disk",
+     "components": [
+      {
+       "id": "Disk 1",
+       "properties": {
+        "State": "OK",
+        "Status": "Present",
+        "Slot": "1"
+       }
+      },
+      {
+       "id": "Disk 7",
+       "properties": {
+        "State": "Degraded",
+        "Status": "Present",
+        "Slot": "7"
+       }
+      },
+      {
+       "id": "Disk 8",
+       "properties": {
+        "State": "Optimal",
+        "Status": "Present",
+        "Slot": "8"
+       }
+      },
+      {
+       "id": "Disk 9"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "rbods": [
+  {
+   "id": "1",
+   "properties": {
+    "shelfId": "1"
+   },
+   "types": [
+    {
+     "type": "Disk",
+     "components": [
+      {
+       "id": "Disk 1",
+       "properties": {
+        "State": "OK",
+        "Status": "Present"
+       }
+      },
+      {
+       "id": "Disk 2",
+       "properties": {
+        "State": "OK",
+        "Status": "Present"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "ebods": [],
+ "jbods": []
+}
