@@ -81,7 +81,7 @@ pre{{white-space:pre-wrap;font-size:8pt;margin:2px 0;}}</style></head>
     <div class="cover-title" style="margin-bottom:6px;">Chẩn đoán lỗi backup — ngày {esc(day)}</div>
     <div class="meta-row">{meta}</div>
   </div></div>
-  <div class="section"><div class="section-title">{level_pill(worst)} Tổng kết</div><p>{esc(d['headline'])}</p>{tiles}</div>
+  <div class="section"><div class="section-title">{level_pill(worst)} Tổng kết</div><p>{esc(d['headline'])}</p><div class="stat-row">{tiles}</div></div>
   <div class="section"><div class="section-title">14 ngày gần nhất</div>{_history_html(d)}</div>
   <div class="section"><div class="section-title">Cách đọc</div>{READING}</div>
   {blocks}

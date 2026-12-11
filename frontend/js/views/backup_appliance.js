@@ -119,7 +119,9 @@ function bkaBody(d, g) {
   g.source = s.key;
   g.comps = [];
   const pick = d.sources.length > 1 ? `<label class="field"><span>Nguồn</span><select id="bkaSource">${d.sources.map(x => `<option value="${esc(x.key)}"${x.key === s.key ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : `<b>${esc(s.name)}</b>`;
-  const bar = `<div class="bka-bar-top">${pick}${uiLevelPill(s.level)}<span class="muted-sub">${esc(BKA_STATE[s.state] || s.state)}${s.lastOkAt ? ` · đọc lúc ${bkDate(s.lastOkAt)}` : ''}</span></div>
+  const bar = `<div class="bka-bar-top">${pick}${uiLevelPill(s.level)}<span class="muted-sub">${esc(BKA_STATE[s.state] || s.state)}${s.lastOkAt ? ` · đọc lúc ${bkDate(s.lastOkAt)}` : ''}</span>
+    <span class="bka-dl"><button class="btn btn-secondary btn-sm" type="button" data-bka-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-bka-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></span></div>
     ${s.state === 'error' ? uiNote(`Lỗi đọc: ${s.lastError || ''}`, 'crit') : ''}${s.note ? uiNote(s.note) : ''}`;
   return `${bar}${bkaSection('Nhận định', 'Tổng hợp từ phần cứng, dung lượng và instance; mức tệ nhất ở trên.', bkaInsights(s))}
     ${bkaSection('Sơ đồ phần cứng', 'Mỗi ô là một linh kiện Flex báo về; vị trí ô không phải vị trí khe vật lý. Bấm một ô để xem chi tiết.', s.nodes.map(n => bkaNode(n, g)).join('') || uiNote('Chưa đọc được node nào.', 'warn'))}
@@ -218,7 +220,16 @@ function bindBackupAppliance() {
     uiSetHashParams({ s: g.source, n: '' });
     bkaDraw($('#bkaOut'), g.data, g);
   });
-  body.addEventListener('click', e => {
+  body.addEventListener('click', async e => {
+    const dl = e.target.closest('[data-bka-dl]');
+    if (dl) {
+      const pdf = dl.dataset.bkaDl === 'pdf';
+      dl.disabled = true;
+      try { await (pdf ? api.backup.flexPdf : api.backup.flexXlsx).download({ query: { source: bkaState().source } }, `ICO_Flex_Appliance.${pdf ? 'pdf' : 'xlsx'}`); }
+      catch (err) { bkSetStatus(`Không xuất được báo cáo: ${err.message}`, true); }
+      finally { dl.disabled = false; }
+      return;
+    }
     const cell = e.target.closest('[data-bka-comp]'), iss = e.target.closest('[data-bka-issue]');
     if (cell) return bkaOpenComp(Number(cell.dataset.bkaComp));
     if (iss) return bkaOpenIssue(iss.dataset.bkaIssue);

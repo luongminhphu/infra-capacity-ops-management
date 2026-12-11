@@ -76,7 +76,7 @@ def _generate(out):
         csrf = c.cookies.get("ico_csrf") or c.cookies.get("csrf_token")
         if csrf:
             c.headers["X-CSRF-Token"] = csrf
-        for kind in ("pure", "netapp", "ome", "gestioip", "sdp", "sophos"):
+        for kind in ("pure", "netapp", "ome", "gestioip", "sdp", "sophos", "flex"):
             c.post("/api/admin/sources", json={"kind": kind, "key": f"{kind}-demo", "name": f"{kind} demo", "host": "", "demo": True})
         for _ in (1, 2):
             for name, fn in [("sync", lambda: sch.sync_everything(get_settings())), ("cmdb", sch._build_cmdb), ("xcheck", sch._correlate),

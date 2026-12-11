@@ -192,6 +192,8 @@
     'putThresholds': _apiFn('PUT', '/backup/thresholds', [], 'backup.putThresholds'),
     'flexReport': _apiFn('GET', '/flex', [], 'backup.flexReport'),
     'flexIssue': _apiFn('GET', '/flex/issues/{issue_id}', ['issue_id'], 'backup.flexIssue'),
+    'flexPdf': _apiFn('GET', '/flex/report.pdf', [], 'backup.flexPdf'),
+    'flexXlsx': _apiFn('GET', '/flex/report.xlsx', [], 'backup.flexXlsx'),
   };
 
   api.baseline = {

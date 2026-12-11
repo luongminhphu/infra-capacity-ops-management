@@ -1078,6 +1078,12 @@ td.code-cell {{ font-family:'DejaVu Sans Mono', monospace; font-size:7.5px; font
 .appendix-table.summary th, .appendix-table.summary td {{ font-size:7.6px; }}
 .appendix-table tr.group-row td {{ background:{COLORS['surface2']}; white-space:normal; padding:3px 6px; font-size:8.6px; }}
 .appendix-table td:last-child {{ white-space:normal; }}
+.stat-ico {{ vertical-align:-2px; margin-right:3px; }}
+.stat-row {{ display:flex; gap:6px; margin:5px 0 6px; }}
+.stat-tile {{ flex:1; background:#ffffff; border:1px solid {COLORS['border']}; border-radius:6px; padding:5px 8px 4px; }}
+.stat-label {{ font-size:7px; font-weight:700;   color:{COLORS['muted']}; }}
+.stat-value {{ font-size:13.5px; font-weight:800; color:{COLORS['ink']}; line-height:1.25; margin-top:1px; }}
+.stat-sub {{ font-size:7.3px; color:{COLORS['muted']}; margin-top:1px; }}
 """
 
 
@@ -2160,12 +2166,6 @@ def _exec_owner_html(findings: List[Dict[str, Any]], limit: int = 5) -> str:
 
 def _exec_visual_css() -> str:
     return f"""
-.stat-ico {{ vertical-align:-2px; margin-right:3px; }}
-.stat-row {{ display:flex; gap:6px; margin:5px 0 6px; }}
-.stat-tile {{ flex:1; background:#ffffff; border:1px solid {COLORS['border']}; border-radius:6px; padding:5px 8px 4px; }}
-.stat-label {{ font-size:7px; font-weight:700;   color:{COLORS['muted']}; }}
-.stat-value {{ font-size:13.5px; font-weight:800; color:{COLORS['ink']}; line-height:1.25; margin-top:1px; }}
-.stat-sub {{ font-size:7.3px; color:{COLORS['muted']}; margin-top:1px; }}
 .exec-brief .stat-tile {{ background:{COLORS['surface']}; }}
 .decision-table td {{ vertical-align:top; }}
 .decision-table .rec-num {{ display:inline-block; width:14px; height:14px; line-height:14px; border-radius:50%; background:{COLORS['primary']}; color:#fff; font-size:7.6px; font-weight:700; text-align:center; }}
