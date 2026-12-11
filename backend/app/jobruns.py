@@ -105,13 +105,14 @@ def record_syncs(results: List[Optional[Dict[str, Any]]], starts: Dict[int, Tupl
     _write(rows)
 
 
-def timed(job: str, fn: Callable[..., Any], *args, none_is: str = "error") -> Any:
+def timed(job: str, fn: Callable[..., Any], *args, none_is: str = "error", anywhere: bool = False) -> Any:
     """Run fn(*args), record it, return its result. The scheduler's step helpers return None on failure (they log
     the exception themselves); `none_is` says what None means for this step ("error" or "skipped").
     Leader-only work: the step is skipped when this pod lost leadership mid-round, and runs under a cross-pod lock of its
-    own, so a pod that just took over cannot run the same step at the same time (CI registry, events, owners…)."""
+    own, so a pod that just took over cannot run the same step at the same time (CI registry, events, owners…).
+    anywhere=True (an admin's manual sync, any pod): no leader check, the cross-pod lock alone keeps it off the round's step."""
     from . import leader
-    if not leader.is_leader():
+    if not anywhere and not leader.is_leader():
         skipped(job, "Bỏ qua: pod này không còn là leader.")
         return None
     with leader.db_source_lock("leader-step", job) as mine:

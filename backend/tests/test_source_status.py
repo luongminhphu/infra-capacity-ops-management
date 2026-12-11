@@ -135,3 +135,26 @@ def test_hardware_page_lists_a_never_synced_source(db, admin):
     d = admin.get("/api/hardware").json()
     assert d["configured"] is True and d["summary"]["servers"] == 0
     assert d["sources"] == [{"key": "ome-new", "name": "OME mới", "devices": None, "capturedAt": None, "never": True}]
+
+
+def test_manual_sync_rebuilds_ci_registry(db, admin, _no_rebuild_thread, monkeypatch):
+    r = _add(admin, kind="ome", key="ome-rb", name="OME rebuild", host="", demo=True)
+    out = admin.post(f"/api/admin/sources/{r['id']}/sync").json()
+    assert out["ok"] and out["rebuilding"] and _no_rebuild_thread == [1]       # started once, after a good read
+
+    from app import leader
+    from app.collectors import scheduler
+    from app.models import JobRun
+    monkeypatch.setattr(leader, "is_leader", lambda: False)                    # a standby pod still rebuilds after a manual sync
+    calls = []
+    monkeypatch.setattr(scheduler, "_build_cmdb", lambda: calls.append("cmdb") or {"cis": 1})
+    monkeypatch.setattr(scheduler, "_correlate", lambda: calls.append("xcheck") or {})
+    monkeypatch.setattr(scheduler, "_assign_owners", lambda: calls.append("owners") or {})
+    scheduler.rebuild_derived()
+    assert calls == ["cmdb", "xcheck", "owners"]
+    assert {j.job for j in db.query(JobRun).filter(JobRun.job.in_(("cmdb", "xcheck", "owners")), JobRun.status == "ok")} == \
+        {"cmdb", "xcheck", "owners"}
+    calls.clear()
+    monkeypatch.setattr(scheduler, "_build_cmdb", lambda: None)                # failed build: nothing derived from it
+    scheduler.rebuild_derived()
+    assert calls == []

@@ -542,6 +542,25 @@ def _correlate() -> Optional[Dict[str, Any]]:
         return None
 
 
+def rebuild_derived() -> None:
+    """CI registry, reconciliation and owner rules right after a manual sync, instead of at the next round (up to
+    POLL_INTERVAL_MINUTES later: a new agent source read "pending" until then). Any pod: each step takes the same
+    cross-pod step lock as the leader's round, and waits while a configuration restore runs.
+    shortcut: a step busy elsewhere is skipped, not queued — data synced meanwhile waits for the next round."""
+    from .. import inbox, leader
+    with leader.maintenance_shared():
+        if jobruns.timed("cmdb", _build_cmdb, anywhere=True):
+            jobruns.timed("xcheck", _correlate, anywhere=True)
+            jobruns.timed("owners", _assign_owners, anywhere=True)
+    inbox.invalidate()
+
+
+def start_rebuild() -> None:
+    """rebuild_derived in a daemon thread: the manual sync answers without waiting for the build."""
+    threading.Thread(target=contextvars.copy_context().run, args=(rebuild_derived,), name="rebuild-derived",
+                     daemon=True).start()
+
+
 def _assign_owners() -> Optional[Dict[str, Any]]:
     """Automatic system assignment from vCenter attributes / owner rules (owners/rules.py), after the CI build.
     ServiceDesk requests are linked to systems / VM CIs first (itsm/link.py): they feed the lowest source "itsm"."""
