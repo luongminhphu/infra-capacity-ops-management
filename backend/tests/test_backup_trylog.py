@@ -16,14 +16,14 @@ def test_try_log_keeps_warnings_and_tail_within_8kb():
     t = client.parse_try_log({"attributes": {"tryNumber": 2, "tryStatusCode": 129, "tryDestinationStorageUnit": "stu-a",
                                              "trySourceStorageUnit": "src", "tryLog": log}})
     assert t["tryNo"] == 2 and t["status"] == 129 and t["storageUnit"] == "stu-a"
-    assert len(t["lines"]) == 22 and t["lines"][0] == "01:03:00 ERROR line 3" and t["lines"][-1].endswith("line 29")
+    assert len(t["lines"]) == 22 and t["lines"][0] == "08:03:00 ERROR line 3" and t["lines"][-1].endswith("line 29")
     assert sum(len(x.encode()) + 1 for x in t["lines"]) <= client.TRY_LOG_MAX_BYTES
 
 
 def test_try_log_truncates_message_and_total_size():
     big = [{"timestamp": "2026-12-09T01:00:00.000Z", "severity": "ERROR", "message": "x" * 2000} for _ in range(30)]
     t = client.parse_try_log({"tryLog": big[:1]})
-    assert len(t["lines"][0]) == len("01:00:00 ERROR ") + 500
+    assert len(t["lines"][0]) == len("08:00:00 ERROR ") + 500
     t = client.parse_try_log({"tryLog": big})
     assert t["lines"][0] == "…" and sum(len(x.encode()) + 1 for x in t["lines"]) <= client.TRY_LOG_MAX_BYTES
     assert client.parse_try_log({"tryNumber": 1})["lines"] == []

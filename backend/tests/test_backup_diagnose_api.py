@@ -76,12 +76,12 @@ def test_pdf_and_xlsx(seeded, admin):
     x = _get(admin, "/report.xlsx")
     assert x.status_code == 200
     wb = load_workbook(io.BytesIO(x.content))
-    assert wb.sheetnames == ["Chẩn đoán", "Bằng chứng", "Job lỗi"]
+    assert wb.sheetnames == ["Chẩn đoán", "Bằng chứng", "14 ngày", "Job lỗi"]
     assert sum(1 for r in wb["Job lỗi"].iter_rows(values_only=True) if r[0] and str(r[0]).startswith("BKD")) == 8
 
 
 def test_pdf_escapes_trylog_html():
-    d = {"day": "2026-12-09", "headline": "h", "totals": {"leafJobs": 1, "failed": 1, "failedClients": 1}, "scattered": {"jobs": 0, "byGroup": [], "sampleJobs": []},
+    d = {"day": "2026-12-09", "headline": "h", "totals": {"leafJobs": 1, "failed": 1, "failedClients": 1}, "history": [{"day": "2026-12-09", "leafJobs": 1, "failed": 1, "failedClients": 1, "byGroup": {"client": 1}}], "scattered": {"jobs": 0, "byGroup": [], "sampleJobs": []},
          "diagnoses": [{"id": "BKD-1", "level": "bad", "cause": "c <b>x</b>", "groupLabel": "g", "scope": "s", "confidence": "matched", "jobs": 1, "clients": 1,
                         "baseline": 0, "codes": [], "action": "a", "timeline": [], "sampleJobs": [],
                         "evidence": [{"kind": "trylog", "text": "ERROR <script>alert(1)</script>", "measuredAt": None, "confidence": "matched"}]}]}

@@ -1,7 +1,9 @@
 """PDF "Chẩn đoán lỗi backup" (A4, HSC) — N0a. Numbers from backup.service.diagnose_report; no AI text in the PDF."""
 from typing import Any, Dict
 
+from .backup.status_codes import GROUP_SHORT
 from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, short_date, vn as _vn
+from .report_pdf import COLORS, svg_bar_chart
 from .timeutil import parse_iso_to_vn_str as vn_time
 
 CONF_LABEL = {"matched": "Khớp phạm vi + thời gian", "code_only": "Chỉ khớp mã lỗi", "current_only": "Trạng thái hiện tại, không chắc lúc lỗi"}
@@ -14,6 +16,26 @@ def _jobs_table(rows) -> str:
     return _table(["Client", "IP", "Policy", "Mã", "Kết thúc"],
                   [[esc(s.get("client") or "—"), esc(s.get("ip") or "—"), esc(s.get("policy") or "—"), _vn(s.get("status")), esc(vn_time(s.get("endTime")))]
                    for s in rows[:SAMPLE_ROWS]], (3,))
+
+
+def _history_html(d: Dict[str, Any]) -> str:
+    """Last 14 days + the viewed day: chart of failed jobs and the table behind it."""
+    h = d["history"]
+    chart = svg_bar_chart([short_date(x["day"])[:5] for x in h], [{"name": "Job lỗi", "color": COLORS["series1"], "values": [x["failed"] for x in h]}],
+                          width=690, height=150)
+    rows = []
+    for x in h:
+        top = max(x["byGroup"], key=x["byGroup"].get) if x["byGroup"] else None
+        cells = [esc(short_date(x["day"])), _vn(x["leafJobs"]), _vn(x["failed"]), _vn(x["failedClients"]), esc(GROUP_SHORT.get(top, "—"))]
+        rows.append([f"<b>{c}</b>" for c in cells] if x["day"] == d["day"] else cells)
+    return chart + _table(["Ngày", "Job", "Lỗi", "Client lỗi", "Nhóm chính"], rows, (1, 2, 3))
+
+
+READING = ("<ul><li><b>Cụm lỗi</b>: ít nhất 5 job lỗi cùng nhóm và phạm vi (storage unit hoặc media server) và gấp đôi mức nền, "
+           "hoặc 3 client lỗi trong 2 giờ. Mức nền = số lỗi trung bình mỗi ngày trong 14 ngày trước.</li>"
+           "<li><b>Độ tin cậy</b>: <i>Khớp phạm vi + thời gian</i> — bằng chứng đo gần giờ lỗi; <i>Chỉ khớp mã lỗi</i> — chỉ có mã; "
+           "<i>Trạng thái hiện tại</i> — số đo lúc khác, chưa chắc là nguyên nhân.</li>"
+           "<li><b>Giới hạn</b>: một job thử lại thành công không tính là lỗi; giờ theo giờ Việt Nam; try-log chỉ có cho một phần job lỗi.</li></ul>")
 
 
 def _block(d: Dict[str, Any]) -> str:
@@ -56,6 +78,8 @@ pre{{white-space:pre-wrap;font-size:8pt;margin:2px 0;}}</style></head>
     <div class="meta-row">{meta}</div>
   </div></div>
   <div class="section"><div class="section-title">{level_pill(worst)} Tổng kết</div><p>{esc(d['headline'])}</p>{tiles}</div>
+  <div class="section"><div class="section-title">14 ngày gần nhất</div>{_history_html(d)}</div>
+  <div class="section"><div class="section-title">Cách đọc</div>{READING}</div>
   {blocks}
   <div class="section"><div class="section-title">Lỗi rải rác</div>{scat}</div>
 </body></html>"""

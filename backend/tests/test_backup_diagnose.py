@@ -147,3 +147,12 @@ def test_diagnose_report_reads_the_database_and_attaches_ip():
             db.query(m).filter(m.nbu_key == "dgtest").delete()
         db.commit()
         db.close()
+
+
+def test_history_covers_15_days_with_per_day_counts():
+    d3 = DAY - dt.timedelta(days=3)
+    jobs = [job(i, 58, vn(2 + i, 0, d3), client=f"h{i}") for i in range(1, 5)] + [job(9, 0, vn(5, 0, d3), client="ok")] + full_pool_jobs()
+    h = run(jobs)["history"]
+    assert len(h) == 15 and h[-1]["day"] == DAY.isoformat() and h[0]["day"] == (DAY - dt.timedelta(days=14)).isoformat()
+    assert h[-4]["failed"] == 4 and h[-4]["byGroup"] == {"client": 4} and h[-4]["leafJobs"] == 5 and h[-4]["failedClients"] == 4
+    assert h[-1]["failed"] == 40 and h[-1]["byGroup"] == {"storage": 40} and h[0] == {**h[0], "leafJobs": 0, "byGroup": {}}

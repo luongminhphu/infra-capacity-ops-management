@@ -27,6 +27,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from ..config import NetBackupConfig
 from ..shared.identity import nbu_client_key
 from ..shared import netretry
+from ..timeutil import to_vn_str
 
 logger = logging.getLogger("vco.netbackup")
 
@@ -349,7 +350,7 @@ def parse_try_log(item: Dict[str, Any], index: int = 0) -> Dict[str, Any]:
         t = parse_time(e.get("timestamp"))
         sev = str(e.get("severity") or "INFO").upper()
         lines.append((_SEVERITY_RANK.get(sev, 0),
-                      f"{t.strftime('%H:%M:%S') if t else '--:--:--'} {sev} "
+                      f"{to_vn_str(t, '%H:%M:%S') if t else '--:--:--'} {sev} "
                       f"{' '.join(str(e.get('message') or '').split())[:TRY_LOG_MAX_MESSAGE]}"))
     cut = False
     size = sum(len(x[1].encode()) + 1 for x in lines)

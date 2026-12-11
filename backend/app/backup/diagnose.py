@@ -126,6 +126,21 @@ def _diagnosis(day, nbu, group, scope, jobs, baseline, pool_history, unit_pool, 
             "sampleJobs": [_sample(j) for j in reversed(jobs[-SAMPLE_MAX:])]}
 
 
+def _history(units: List[Dict[str, Any]], day: dt.date) -> List[Dict[str, Any]]:
+    """Per Vietnam day, the baseline window + `day` (oldest first), over the same de-duplicated units as the baseline."""
+    by_day: Dict[dt.date, List[Dict[str, Any]]] = defaultdict(list)
+    for j in units:
+        by_day[to_vn_date(j["endTime"])].append(j)
+    out = []
+    for d in (day - dt.timedelta(days=k) for k in range(BASELINE_DAYS, -1, -1)):
+        js = by_day.get(d, [])
+        bad = [j for j in js if (j.get("status") or 0) > 1]
+        out.append({"day": d.isoformat(), "leafJobs": len(js), "failed": len(bad),
+                    "failedClients": len({(j.get("clientKey") or j.get("clientName")) for j in bad}),
+                    "byGroup": dict(Counter(sc.group_of(j["status"]) for j in bad))})
+    return out
+
+
 def diagnose(jobs: List[Dict[str, Any]], day: dt.date, *, pool_history: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
              try_logs: Dict[Tuple[str, int], Dict[str, Any]], hwm_default: float = 95.0,
              slack: dt.timedelta = dt.timedelta(hours=2)) -> Dict[str, Any]:
@@ -165,4 +180,4 @@ def diagnose(jobs: List[Dict[str, Any]], day: dt.date, *, pool_history: List[Dic
         head = f"Không có cụm lỗi bất thường — {len(rest)} lỗi rải rác"
     else:
         head = "Không có job lỗi trong ngày"
-    return {"headline": head, "totals": totals, "diagnoses": diagnoses, "scattered": scattered}
+    return {"headline": head, "totals": totals, "history": _history(units, day), "diagnoses": diagnoses, "scattered": scattered}

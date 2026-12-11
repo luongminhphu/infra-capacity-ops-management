@@ -4,6 +4,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
+from .backup.status_codes import GROUP_SHORT
 from .report_backup_diagnose import CONF_LABEL, KIND_LABEL
 from .shared.levels import LEVEL_TEXT
 from .timeutil import parse_iso_to_vn_str as vn_time
@@ -25,6 +26,11 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 [[x["id"], KIND_LABEL.get(e["kind"], e["kind"]), e["text"], vn_time(e["measuredAt"]) if e.get("measuredAt") else "", CONF_LABEL.get(e["confidence"], "")]
                  for x in d["diagnoses"] for e in x["evidence"]], wrap_cols=(3,))
     _widths(we, {"A": 12, "B": 12, "C": 70, "D": 18, "E": 26})
+    wh = wb.create_sheet("14 ngày")
+    r = _sheet_title(wh, "14 ngày gần nhất", f"Tới ngày {d['day']}, theo ngày Việt Nam", 5)
+    _write_rows(wh, r, ["Ngày", "Job", "Lỗi", "Client lỗi", "Nhóm chính"],
+                [[x["day"], x["leafJobs"], x["failed"], x["failedClients"], GROUP_SHORT[max(x["byGroup"], key=x["byGroup"].get)] if x["byGroup"] else ""] for x in d["history"]])
+    _widths(wh, {"A": 12, "B": 8, "C": 8, "D": 12, "E": 22})
     wj = wb.create_sheet("Job lỗi")
     r = _sheet_title(wj, "Job lỗi mẫu", "Tối đa 50 job mỗi chẩn đoán và mỗi mẫu rải rác", 9)
     rows = [[x["id"], s] for x in d["diagnoses"] for s in x["sampleJobs"]] + [["Rải rác", s] for s in d["scattered"]["sampleJobs"]]

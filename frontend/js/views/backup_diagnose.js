@@ -50,6 +50,18 @@ function bkdItem(d, openId) {
     <span class="muted-sub bkd-meta">${uiNumber(d.jobs)} job · ${uiNumber(d.clients)} client · nền ${uiNumber(d.baseline, 1, 1)}/ngày · ${bkdVn(d.firstAt)} – ${bkdVn(d.lastAt)}</span></summary>${bkdDeep(d)}</details>`;
 }
 
+/* Failed jobs per Vietnam day, the baseline window + the viewed day (highlighted). */
+function bkdHistory(d) {
+  const h = d.history || [], max = Math.max(1, ...h.map(x => x.failed));
+  const cols = h.map(x => {
+    const cur = x.day === d.day, top = Object.keys(x.byGroup).sort((a, b) => x.byGroup[b] - x.byGroup[a])[0];
+    return `<li class="bkd-day${cur ? ' is-current' : ''}" title="${esc(`${x.day}: ${x.failed} / ${x.leafJobs} job lỗi · ${x.failedClients} client${top ? ' · ' + top : ''}`)}"${cur ? ' aria-current="date"' : ''}>
+      <span class="bkd-day-n">${uiNumber(x.failed)}</span><span class="bkd-day-bar" style="height:${Math.round(x.failed * 100 / max)}%"></span><span class="bkd-day-l">${esc(x.day.slice(8))}/${esc(x.day.slice(5, 7))}</span></li>`;
+  }).join('');
+  return `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">14 ngày gần nhất</div>
+    <p class="panel-sub">Số job lỗi mỗi ngày; ngày đang xem tô đậm.</p></div></div><ol class="bkd-days">${cols}</ol></section>`;
+}
+
 function bkdBody(d) {
   const t = d.totals, sc = d.scattered;
   const kpis = uiKpiStrip([{ label: 'Job (leaf)', value: uiNumber(t.leafJobs) }, { label: 'Job lỗi', valueHtml: `<span class="${t.failed ? 'tone-crit' : ''}">${uiNumber(t.failed)}</span>` },
@@ -60,6 +72,7 @@ function bkdBody(d) {
     <details class="bkd-item"><summary><span class="bkd-head"><b>Job mẫu lỗi rải rác</b></span></summary><div class="bkd-deep">${bkdJobsTable(sc.sampleJobs, false)}</div></details>` : uiNote('Không có lỗi rải rác.');
   return `${d.ownerScope ? uiNote(d.ownerScope) : ''}<p class="bkd-headline"><b>${esc(d.headline)}</b></p>
     <div class="kpi-strip-wrap">${kpis}</div>
+    ${bkdHistory(d)}
     <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chẩn đoán</div>
       <p class="panel-sub">Cụm lỗi vượt mức nền ${uiNumber(14)} ngày hoặc nhiều client lỗi cùng lúc. Bấm một dòng để xem bằng chứng và job mẫu.</p></div></div>${diag}</section>
     <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lỗi rải rác</div>
