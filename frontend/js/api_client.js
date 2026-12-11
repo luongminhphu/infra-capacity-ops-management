@@ -559,6 +559,17 @@
     'runStatus': _apiFn('GET', '/admin/retention/runs/{run_id}', ['run_id'], 'retention.runStatus'),
   };
 
+  api.rollout = {
+    'listPlans': _apiFn('GET', '/rollout', [], 'rollout.listPlans'),
+    'createPlan': _apiFn('POST', '/rollout', [], 'rollout.createPlan'),
+    'markItem': _apiFn('POST', '/rollout/items/{item_id}/mark', ['item_id'], 'rollout.markItem'),
+    'preview': _apiFn('POST', '/rollout/preview', [], 'rollout.preview'),
+    'deletePlan': _apiFn('DELETE', '/rollout/{plan_id}', ['plan_id'], 'rollout.deletePlan'),
+    'planDetail': _apiFn('GET', '/rollout/{plan_id}', ['plan_id'], 'rollout.planDetail'),
+    'closePlan': _apiFn('POST', '/rollout/{plan_id}/close', ['plan_id'], 'rollout.closePlan'),
+    'openWaveWindows': _apiFn('POST', '/rollout/{plan_id}/waves/{wave}/maintenance', ['plan_id', 'wave'], 'rollout.openWaveWindows'),
+  };
+
   api.settings = {
     'getCurrentThresholds': _apiFn('GET', '/settings', [], 'settings.getCurrentThresholds'),
     'updateThresholds': _apiFn('PUT', '/settings', [], 'settings.updateThresholds'),

@@ -41,6 +41,7 @@ from .routers import endpoint as endpoint_router
 from .routers import agent_compliance as agent_compliance_router
 from .routers import outage as outage_router
 from .routers import prechange as prechange_router
+from .routers import rollout as rollout_router
 from .routers import sla as sla_router
 from .routers import owner_rules as owner_rules_router
 from .routers import owner_portal as owner_portal_router
@@ -293,6 +294,7 @@ app.include_router(agent_compliance_router.router)
 app.include_router(sla_router.router)
 app.include_router(outage_router.router)
 app.include_router(prechange_router.router)
+app.include_router(rollout_router.router)
 app.include_router(owner_rules_router.router)      # before owners: /api/systems/rules is not /{id}
 app.include_router(owners_router.router)
 app.include_router(owner_portal_router.router)

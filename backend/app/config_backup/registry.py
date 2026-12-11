@@ -101,7 +101,7 @@ EXCLUDED: Dict[str, str] = {
          "monthly_report_notice weekly_digest_notice ops_alert_state inbox_acks inbox_assignments"),
     **_x("kết quả sinh ra (PDF, đánh giá đã lưu, kỳ rà soát): lịch sử, không phải cấu hình",
          "report_archive monthly_report_run license_assessments review_campaigns review_items review_notices "
-         "owner_proposals"),
+         "owner_proposals rollout_plan rollout_item"),
     **_x("bí mật đăng nhập: token / passkey / lời mời gắn với bản cài cũ",
          "api_tokens user_passkeys passkey_invites"),
     "spend_file_text": "chữ trích từ file: dựng lại bằng job trích chữ",

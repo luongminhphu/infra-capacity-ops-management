@@ -77,6 +77,7 @@ GROUPS: Dict[str, tuple] = {
     "sla": ("SLA & bảo trì", "sla"),
     "outage": ("Mô phỏng sự cố", "outage"),
     "prechange": ("Kiểm tra trước thay đổi", "prechange"),
+    "rollout": ("Kế hoạch nâng cấp", "rollout"),
     "owners": ("Hệ thống & Owner", "owners"),
     "owner-portal": ("Cổng Owner", "ownerPortal"),
     "owner-reviews": ("Rà soát owner", "ownerReviews"),
