@@ -1,3 +1,13 @@
+# Gate 1 N2 — Kế hoạch nâng cấp theo đợt (11/12): PASS WITH CONCERNS, 1 Blocker → sửa plan
+## N2-F1 [Blocker] firmware “xong” khi thiếu dữ liệu — Accepted → D5 (đích theo linh kiện, from / target, unconfirmed)
+## N2-F2 [Major] đích ESXi chỉ build — Accepted → D5 đích {line, build}, `esxiTargetLine`
+## N2-F3 [Major] safeParallel N−(k+1) lệch N1 — Accepted → D2 kiểm từng đợt bằng `prechange.calc.capacity`, tính khi đọc
+## N2-F4 [Major] vSAN / HA-DRS / datastore local — Accepted → D2 ép 1 + lý do
+## N2-F5 [Major] cửa sổ bảo trì trùng / mồ côi / không phủ OME — Accepted → D8
+## N2-F6 [Major] firmware đọc lại 12 giờ — Accepted một phần → D6 hiện giờ đo; đổi collector Deferred (rủi ro Cao, quy tắc 1 không đổi nhưng đổi nhịp gọi OME)
+## N2-F7 [Minor] lịch / thí điểm / nhóm / include_import / stored_text — Accepted → D1, D3, D4, D5
+## N2-Q1 VMSA mới sau khi lập — Accepted → cột “lý do mới ngoài kế hoạch”. N2-Q2 host đổi tên — Accepted → ghép theo serial trước
+
 # CHALLENGES — ICO tự mô tả (10/12)
 
 Gate 1 (plan + `docs/design/ico-architecture-model.md`), kết luận PASS WITH CONCERNS.
