@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..downloads import attachment
+from ..downloads import attachment, stamp
 from ..models import User
 from ..owners import mail_drafts
 from ..owners.service import audit
@@ -46,3 +46,17 @@ def mail_drafts_download(request: Request, t: str = Query(max_length=300), start
     audit(db, user, "prechange.mail_drafts.download", client_ip=_ip(request), target=t, owners=len(files))
     db.commit()
     return attachment(mail_drafts.zip_all(files), f"bao-tri-{slug}.zip")
+
+
+@router.get("/report.pdf", summary="Tải PDF biên bản kiểm tra trước thay đổi")
+def report_pdf(t: str = Query(max_length=300), start: Optional[str] = Query(default=None, alias="from", max_length=40),
+               end: Optional[str] = Query(default=None, alias="to", max_length=40), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..report_prechange import build_pdf
+    return attachment(build_pdf(iso_tree(service.report(db, t, start, end)), user.display_name or user.username), f"ICO_Kiem_tra_truoc_thay_doi_{stamp()}.pdf")
+
+
+@router.get("/report.xlsx", summary="Tải Excel biên bản kiểm tra trước thay đổi")
+def report_xlsx(t: str = Query(max_length=300), start: Optional[str] = Query(default=None, alias="from", max_length=40),
+                end: Optional[str] = Query(default=None, alias="to", max_length=40), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..excel_prechange import build_xlsx
+    return attachment(build_xlsx(iso_tree(service.report(db, t, start, end))), f"ICO_Kiem_tra_truoc_thay_doi_{stamp()}.xlsx")

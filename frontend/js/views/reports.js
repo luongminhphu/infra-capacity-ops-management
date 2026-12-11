@@ -243,6 +243,14 @@ function rptIncidents(ext) {
   return rptFmt(ext, api.incidents.reportPdf, api.incidents.reportXlsx).download({ query: m ? { month: m } : null }, `ICO_Su_co_SLA${m ? '_' + m : ''}.${ext}`);
 }
 
+function rptPrechange(fmt) {
+  const t = String(rptOpt('prechange.target', '')).trim();
+  if (!t) throw new Error('Nhập mục tiêu (host / cluster / datastore:vCenter:tên) ở tuỳ chọn của thẻ Biên bản kiểm tra trước thay đổi.');
+  const q = { t };
+  [['from', 'prechange.from'], ['to', 'prechange.to']].forEach(([k, o]) => { const v = rptOpt(o, ''); if (v) q[k] = new Date(v).toISOString(); });
+  return rptFmt(fmt, api.prechange.reportPdf, api.prechange.reportXlsx).download({ query: q }, `ICO_Kiem_tra_truoc_thay_doi.${fmt}`);
+}
+
 function rptXcQuery() {
   const p = new URLSearchParams();
   if (rptOpt('xc.level', '')) p.set('level', rptOpt('xc.level', ''));
@@ -336,6 +344,8 @@ const RPT_ACTIONS = {
     return api.monthlyReport.reportPdf.download({ query: m ? new URLSearchParams({ month: m }) : null }, `ICO_Bao_cao_thang${m ? '_' + m : ''}.pdf`);
   } },
   'inc-pdf': { label: 'Sự cố & SLA tháng (PDF)', run: () => rptIncidents('pdf') },
+  'prechange-pdf': { label: 'Biên bản kiểm tra trước thay đổi (PDF)', run: () => rptPrechange('pdf') },
+  'prechange-xlsx': { label: 'Biên bản kiểm tra trước thay đổi (Excel)', run: () => rptPrechange('xlsx') },
   'inc-xlsx': { label: 'Sự cố & SLA tháng (Excel)', run: () => rptIncidents('xlsx') },
   'infra-pdf': { label: 'Sức khoẻ hạ tầng (PDF)', run: () => api.infra.infraReportPdf.download({ query: rptScopeQuery() }, 'suc-khoe-ha-tang.pdf') },
   'infra-xlsx': { label: 'Sức khoẻ hạ tầng (Excel)', run: () => api.infra.infraReportXlsx.download({ query: rptScopeQuery() }, 'suc-khoe-ha-tang.xlsx') },

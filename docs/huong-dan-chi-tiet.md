@@ -369,7 +369,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Nhóm | Báo cáo |
 |---|---|
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
-| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
+| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Biên bản kiểm tra trước thay đổi** (PDF + Excel; mục tiêu + khung giờ), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
@@ -1336,6 +1336,7 @@ nút cùng tên trên thẻ host / cluster / datastore mở thẳng trang này).
 - **Người nhận / nháp email**: owner, Cc (phó owner + email hỗ trợ), hệ thống, số VM; VM / hệ thống không có người nhận được đếm riêng. Tải nháp .eml (một owner) hoặc .zip (mọi owner) — chỉ nháp, ICO không gửi; cần admin hoặc quản trị Hệ thống & Owner.
 - **Mở cửa sổ bảo trì** (cùng quyền): tạo cửa sổ phạm vi một đối tượng cho mục tiêu. Cửa sổ trên cluster giờ phủ cả host và VM của cluster và giữ im cảnh báo của chúng;
   quy tắc này áp cả cửa sổ cluster tạo trước đây, nên SLA xem trực tiếp có thể khác PDF tháng đã lưu.
+- **Biên bản cho CAB**: nút PDF / Excel trên dải kết luận và thẻ ở Trung tâm báo cáo (Sức khoẻ & cấu hình hạ tầng) tải cùng số liệu với trang: kết luận + lý do, sức chứa, bảng VM (kèm IP), sự cố, cửa sổ trùng, người nhận và ô ký “Người kiểm tra / Người duyệt (CAB)”.
 
 ### Tổng hợp tài sản & license (Kiểm kê → Tổng hợp tài sản)
 

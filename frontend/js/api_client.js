@@ -535,6 +535,8 @@
   api.prechange = {
     'check': _apiFn('GET', '/prechange', [], 'prechange.check'),
     'mailDraftsDownload': _apiFn('GET', '/prechange/mail-drafts', [], 'prechange.mailDraftsDownload'),
+    'reportPdf': _apiFn('GET', '/prechange/report.pdf', [], 'prechange.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/prechange/report.xlsx', [], 'prechange.reportXlsx'),
   };
 
   api.reportArchive = {

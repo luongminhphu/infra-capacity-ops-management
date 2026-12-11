@@ -129,7 +129,8 @@ function pcResultHtml(d) {
   const evRow = (e) => `<li class="pc-reason">${uiLevelPill(e.level)}<span>${esc(e.title)}<span class="muted-sub">${esc(uiDateTime(e.openedAt, 'short'))}</span></span></li>`;
   const winRow = (w) => `<li class="pc-reason">${uiTag('Cửa sổ khác')}<span>${esc(w.title)}<span class="muted-sub">${esc(uiDateTime(w.startsAt, 'short'))} → ${esc(uiDateTime(w.endsAt, 'short'))}</span></span></li>`;
   const attn = d.reasons.filter(r => r.level !== 'ok' && r.level !== 'info').length;
-  return `${uiVerdictBand(tone, meta, esc(`${uiNumber(d.vms.length)} VM bị ảnh hưởng, ${uiNumber(attn)} điểm cần chú ý`), '', 'Kết luận kiểm tra')}
+  const files = '<button class="btn btn-secondary btn-sm" type="button" data-pc-report="pdf"><i data-lucide="file-text"></i>PDF</button><button class="btn btn-secondary btn-sm" type="button" data-pc-report="xlsx"><i data-lucide="sheet"></i>Excel</button>';
+  return `${uiVerdictBand(tone, meta, esc(`${uiNumber(d.vms.length)} VM bị ảnh hưởng, ${uiNumber(attn)} điểm cần chú ý`), files, 'Kết luận kiểm tra')}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Lý do</div>
       <ul class="pc-reasons">${d.reasons.map(pcReason).join('') || '<li class="muted-sub">Không có lưu ý nào.</li>'}</ul></section>
     <p class="muted-sub">Số liệu tính đến ${d.dataAt ? esc(uiDateTime(d.dataAt, 'short')) : 'chưa rõ'}. ${esc(d.ownerScopeNote)} ${esc(d.limitNote)}</p>
@@ -152,6 +153,12 @@ document.addEventListener('click', async (e) => {
     [['from', '#pcFrom'], ['to', '#pcTo']].forEach(([k, sel]) => { const v = pcIso($(sel).value); if (v) q.set(k, v); });
     const hash = `#/incidents/prechange?${q}`;
     if (location.hash === hash) renderPrechangeView(); else location.hash = hash;
+    return;
+  }
+  const rep = e.target.closest('[data-pc-report]');
+  if (rep && pcState.data) {
+    const fmt = rep.dataset.pcReport;
+    ({ pdf: api.prechange.reportPdf, xlsx: api.prechange.reportXlsx })[fmt].download({ query: pcQuery() }, `ICO_Kiem_tra_truoc_thay_doi.${fmt}`).catch(err => uiAlert(err.message));
     return;
   }
   const eml = e.target.closest('[data-pc-eml]');
