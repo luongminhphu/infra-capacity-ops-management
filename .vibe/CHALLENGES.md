@@ -10,7 +10,7 @@
 ## N1-F5 [Major] ci_cover theo member_of đổi cả tắt cảnh báo + hồi tố SLA
 - Quyết định: Accepted có điều kiện → test muted keys, trang báo số host / VM bị giữ im, docs ghi hồi tố. Không đếm được prod từ đây; hồi tố coi là đúng ý người tạo cửa sổ cluster.
 ## N1-F6 [Major] CHECK kind trên PostgreSQL
-- Quyết định: Accepted → `ck_owner_mail_template_kind_v2` + RETIRED_CHECKS, theo kind, audit action riêng, tách đính kèm.
+- Quyết định: Accepted, giải theo cách nhỏ hơn → mẫu prechange cố định trong code, không đụng CHECK / bảng; audit action riêng, tách đính kèm.
 ## N1-F7 [Major] bộ lọc owner làm sai kết luận
 - Quyết định: Accepted → trang không áp bộ lọc owner, ghi một dòng.
 ## N1-F8..F10 [Minor] cửa sổ của chính thay đổi, datastore vm_count, người không được báo

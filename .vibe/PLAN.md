@@ -27,7 +27,7 @@ Không gửi email (chỉ nháp .eml như rà soát owner). Không gọi hạ t�
 - D5 (F4): sự cố / sự kiện mở trên CI bị ảnh hưởng (lô theo `impact.CHUNK`). Chỉ nhóm nguồn khả dụng `health, alarm, hardware, storage, datastore, flex, backup, vcenter` trên mục tiêu / host / datastore với mức crit → Không nên làm; còn lại → liệt kê, bad/crit = Cần xem lại. Ẩn nguồn theo tính năng.
 - D6 (F5): sửa `sla.ci_cover` theo `member_of` (cluster → host → VM). Chấp nhận hồi tố cho cửa sổ cluster cũ (người tạo đã có ý phủ cluster); ghi docs (SLA live có thể khác PDF tháng đã lưu). Test `muted_alert_keys` với cửa sổ cluster. Trang hiện “cảnh báo của N host / M VM sẽ bị giữ im” trước nút mở cửa sổ.
 - D7: kết luận lấy mức xấu nhất của các dòng lý do: crit → Không nên làm; warn/bad hoặc “không kiểm được” → Cần xem lại; còn lại Sẵn sàng. Có dòng “số liệu tính đến <giờ snapshot>” (Q4); snapshot vCenter của mục tiêu cũ > 24 giờ so với now, hoặc không tìm thấy CI mục tiêu → “không kiểm được”.
-- D8 (F6, F10, Q1): `OwnerMailTemplate` kind `prechange`: CHECK mới `ck_owner_mail_template_kind_v2` + tên cũ vào `RETIRED_CHECKS`; `get_template` / `save_template` / `_check` / placeholders theo kind; audit action riêng (không đụng `DRAFT_ACTION`); tách dựng .eml chung, đính kèm tuỳ chọn (rà soát giữ nguyên). Một .eml mỗi owner: To owner, Cc deputy + `support_emails`; .zip khi nhiều. Đếm “N VM / M hệ thống không có người nhận” trên trang + biên bản.
+- D8 (F6, F10, Q1; sửa 11/12): nháp thông báo dùng mẫu cố định trong code (không thêm kind vào `OwnerMailTemplate` → không đổi CHECK / schema; người gửi sửa nháp trong Outlook). Tách dựng .eml chung trong `mail_drafts` (đính kèm tuỳ chọn, rà soát giữ nguyên). Một .eml mỗi owner: To owner, Cc deputy + `support_emails`; .zip khi nhiều; audit action riêng `prechange.mail_drafts.download`. Mở cửa sổ dùng lại `POST /api/maintenance` (scope ci, CI mục tiêu). Đếm “N VM / M hệ thống không có người nhận”.
 - D9 (F7): xem trang / PDF / Excel `get_current_user`; trang KHÔNG áp bộ lọc owner (một dòng ghi rõ) — kết luận và người nhận luôn trên toàn bộ VM bị ảnh hưởng. Nháp email + mở cửa sổ `require_owner_admin` + audit.
 - D10 (F8): tab “Kiểm tra trước thay đổi” ở Vận hành → Sự cố & thay đổi (`#/incidents/prechange?t=&from=&to=`), nút trên thẻ host / datastore / cluster. Cửa sổ scope ci = CI mục tiêu chồng khung giờ = “cửa sổ của thay đổi này” (không là lý do, ẩn nút mở).
 - D11: PDF / Excel vào Trung tâm báo cáo nhóm Sức khoẻ & cấu hình hạ tầng, `feature` None; phần backup tự ẩn khi tắt module backup (A3).
@@ -42,8 +42,9 @@ Không gửi email (chỉ nháp .eml như rà soát owner). Không gọi hạ t�
 ## Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| N1-1 | Helper: `systems_of_vms`, `dr.vm_backups` 4 trạng thái (+ dr.report dùng lại), `sla.ci_cover` theo member_of, sự cố / sự kiện mở theo CI; test | — | TB | doing |
-| N1-2 | `prechange/` (calc thuần + service một nguồn số) + router `/api/prechange` + nháp email kind `prechange` (CHECK v2, tách .eml) + test | N1-1 | Cao (auth, email, schema) | todo |
+| N1-1 | Helper: `systems_of_vms`, `dr.vm_backups` 4 trạng thái (+ dr.report dùng lại), `sla.ci_cover` theo member_of, sự cố / sự kiện mở theo CI; test | — | TB | done |
+| N1-2a | `prechange/` calc + service + `GET /api/prechange` + test | N1-1 | TB | done |
+| N1-2b | nháp email (mẫu cố định, tách .eml) `GET /api/prechange/mail-drafts` + test | N1-2a | Cao (auth, email) | doing |
 | N1-3 | Trang + nút thẻ + routes + api client + docs | N1-2 | TB | todo |
 | N1-4 | PDF / Excel + Trung tâm báo cáo | N1-2 | Thấp | todo |
 
