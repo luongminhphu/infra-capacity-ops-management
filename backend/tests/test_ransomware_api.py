@@ -42,7 +42,7 @@ def _fact(db, host, ssh_on):
 @pytest.fixture()
 def world(db, monkeypatch):  # noqa: F811
     monkeypatch.setattr(data_access, "get_latest_combined", lambda d, keys=None, include_import=True, runs=None: ([H("esxA"), H("esxB")], VMS, []))
-    monkeypatch.setattr(service, "_backup_reason", lambda _db, _st: None)
+    monkeypatch.setattr(service, "_backup_reason", lambda _db, _st, _now: (None, ""))
     s = System(code="SYS-0001", name="Core", name_norm="core", criticality=1, env="prod")
     db.add(s)
     db.flush()
@@ -89,14 +89,15 @@ def test_ssh_exception_and_stale_facts(db, world):  # noqa: F811
     db.query(CfgFactState).filter_by(entity="esxA").update({"captured_at": NOW - dt.timedelta(days=3)})
     db.commit()
     row = service.report(db, now=NOW)["systems"][0]
-    assert comp(row, "ssh")["state"] == "measured" and any("quá 2 ngày" in n for n in row["notes"])
+    assert comp(row, "ssh")["state"] == "unmeasured" and comp(row, "ssh")["reason"].startswith("Chỉ đo được 1 / 2")   # 50 % < 60 %
+    assert any("quá 2 ngày" in n for n in row["notes"])
     db.query(CfgFactState).update({"captured_at": NOW - dt.timedelta(days=3)})
     db.commit()
     assert comp(service.report(db, now=NOW)["systems"][0], "ssh")["state"] == "unmeasured"
 
 
 def test_backup_source_down_is_unmeasured_not_zero(db, world, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(service, "_backup_reason", lambda _db, _st: "Nguồn NetBackup nbu lỗi hoặc dữ liệu cũ")
+    monkeypatch.setattr(service, "_backup_reason", lambda _db, _st, _now: ("error", "Nguồn NetBackup nbu lỗi hoặc dữ liệu cũ"))
     row = service.report(db, now=NOW)["systems"][0]
     assert [comp(row, k)["state"] for k in ("rpo", "worm")] == ["unmeasured", "unmeasured"]
     assert comp(row, "drill")["state"] == "measured"                                    # criticality 1, never drilled → 0, not skipped
@@ -104,7 +105,7 @@ def test_backup_source_down_is_unmeasured_not_zero(db, world, monkeypatch):  # n
 
 def test_entity_unknown_and_summary(db, world):  # noqa: F811
     rep = service.report(db, now=NOW)
-    assert rep["summary"] == {"systems": 1, "ready": 0, "attention": 0, "noData": 1}
+    assert rep["summary"] == {"systems": 1, "ready": 0, "attention": 0, "noData": 1, "noVms": 0}
     assert service.entity(db, world.id, now=NOW)["code"] == "SYS-0001"
     with pytest.raises(HTTPException) as e:
         service.entity(db, 9999, now=NOW)
@@ -126,3 +127,83 @@ def test_owner_portal_user_is_refused_and_owner_filter_applies(app_, owners, adm
     assert codes(admin.get(f"/api/ransomware?systems={owners['A']}")) == ["SYS-9001"]
     assert admin.get(f"/api/ransomware/systems/{owners['B']}?systems={owners['A']}").status_code == 404
     assert admin.get(f"/api/ransomware/systems/{owners['A']}").json()["code"] == "SYS-9001"
+
+
+# ---------------------------------------------------------------- Gate 2 fixes
+def _nbu(state="ok"):
+    return [{"family": "backup", "key": "nbu", "name": "nbu", "state": state}]
+
+
+def test_backup_reason_real_path(db):  # noqa: F811
+    from app.models import AppSetting
+    assert service._backup_reason(db, [], NOW)[0] == "nosource"
+    assert service._backup_reason(db, _nbu("error"), NOW)[0] == "error"
+    assert service._backup_reason(db, _nbu(), NOW) == ("stale", "Catalog NetBackup chưa đọc được hoặc đã cũ")      # no catalog row
+    db.add(BackupImageState(nbu_key="nbu", client_key="c", client="c", last_backup_at=NOW, captured_at=NOW - dt.timedelta(days=3)))
+    db.commit()
+    assert service._backup_reason(db, _nbu(), NOW)[0] == "stale"
+    db.query(BackupImageState).update({"captured_at": NOW - dt.timedelta(hours=5)})
+    db.commit()
+    assert service._backup_reason(db, _nbu(), NOW) == (None, "")
+    db.add(AppSetting(key="feature.backup", value="false"))
+    db.commit()
+    assert service._backup_reason(db, _nbu(), NOW)[0] == "off"
+
+
+def test_unknown_agents_below_coverage_is_unmeasured(db, world, monkeypatch):  # noqa: F811
+    from app.std_agents import compliance
+    ok = {"configured": True, "ok": True}
+    monkeypatch.setattr(compliance, "agent_sources", lambda _db, _now, _st=None: {"sophos": ok, "pmp": {"configured": False, "ok": False}})
+    # vm1 carries a Sophos agent, vm2 / vm3 are unknown (match unclear): 1 measured of 3 < 60 %
+    for ci in db.query(Ci).filter(Ci.type == "vm"):
+        a = json.loads(ci.attrs)
+        a["powerOn"] = ci.name != "vm4"
+        if ci.name == "vm1":
+            a["agents"] = {"sophos": {"status": "online", "lastCheckin": NOW.isoformat()}}
+        elif ci.name != "vm4":
+            a["agentsUnknown"] = ["sophos"]
+        ci.attrs = json.dumps(a)
+    db.commit()
+    row = service.report(db, now=NOW)["systems"][0]
+    sophos = comp(row, "sophos")
+    assert sophos["state"] == "unmeasured" and sophos["reason"] == "Chỉ đo được 1 / 3 VM ghép được agent"
+    # 2 measured of 3 = 67 % → measured
+    db.query(Ci).filter_by(name="vm2").update({"attrs": json.dumps({"vcenterKey": "vct", "powerOn": True, "agents": {"sophos": {"status": "online", "lastCheckin": NOW.isoformat()}}})})
+    db.commit()
+    assert comp(service.report(db, now=NOW)["systems"][0], "sophos")["state"] == "measured"
+
+
+def test_ambiguous_and_excluded_hosts_share_the_coverage_rule():
+    from app.ransomware import calc
+    assert calc.covered(9, 9, 1, [], "x")["state"] == "measured"
+    assert calc.covered(1, 1, 9, [], "x") == calc.unmeasured("Chỉ đo được 1 / 10 x")
+
+
+def test_system_without_powered_on_vm_is_novms_not_nodata(db, world, monkeypatch):  # noqa: F811
+    db.query(Ci).update({"attrs": json.dumps({"vcenterKey": "vct", "powerOn": False})})
+    monk = [dict(v, isPoweredOn=False) for v in VMS]
+    monkeypatch.setattr(data_access, "get_latest_combined", lambda d, keys=None, include_import=True, runs=None: ([H("esxA"), H("esxB")], monk, []))
+    db.commit()
+    rep = service.report(db, now=NOW)
+    assert rep["systems"][0]["noVms"] is True
+    assert (rep["summary"]["noVms"], rep["summary"]["noData"]) == (1, 0)
+
+
+def test_demo_sync_and_build_all_match_every_vm(db, monkeypatch):  # noqa: F811
+    from app.cmdb import builder
+    from app.collectors import scheduler
+    from app.config import VCenterConfig, get_settings
+    from app.dr import service as dr
+    from test_cmdb import _settings
+    keys = ["dv00", "dv01"]
+    for k in keys:
+        assert scheduler.sync_vcenter(db, VCenterConfig(k, k, "demo", 443, "u", "p", False, demo=True), get_settings()).status == "ok"
+    _settings(monkeypatch, vcs=keys, nbus=(), arrays=())
+    builder.build_all(db)
+    monkeypatch.setattr("app.vm_ip.attach", lambda _db, rows, **_k: rows)
+    dr.seed_demo(db)
+    db.commit()
+    monkeypatch.setattr(service, "_backup_reason", lambda _db, _st, _now: (None, ""))
+    rep = service.report(db)
+    assert rep["systems"] and all(r["notInInventory"] == 0 for r in rep["systems"])
+    assert all(next(c for c in r["components"] if c["key"] == "ssh")["state"] == "measured" for r in rep["systems"])

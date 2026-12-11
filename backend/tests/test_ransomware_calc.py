@@ -84,3 +84,12 @@ def test_sophos_healthy():
     assert not sophos_healthy({**ok, "lastSeen": (NOW - dt.timedelta(days=8)).isoformat()}, NOW)
     assert not sophos_healthy({**ok, "lastSeen": None}, NOW)
     assert not sophos_healthy(None, NOW)
+
+
+def test_na_cannot_shrink_the_denominator():
+    na = calc.na("x")
+    only_drill = _all(worm=na, rpo=na, sophos=na, patch=na, ssh=na)          # 15 / 60 and nothing live in prevent
+    assert _g(only_drill, "recover")["score"] is None and _g(only_drill, "prevent")["score"] is None and only_drill["score"] is None
+    ssh_only = _all(sophos=na, patch=na)                                     # 10 / 40 measured
+    assert _g(ssh_only, "prevent")["score"] is None and ssh_only["score"] is None
+    assert _g(_all(patch=na), "prevent")["score"] == 100.0                  # 30 / 40 = 75 % measured
