@@ -28,6 +28,23 @@ def is_stale(last_seen_at: Optional[dt.datetime], now: dt.datetime) -> bool:
     return bool(last_seen_at and last_seen_at < now - dt.timedelta(days=STALE_DAYS))
 
 
+def sophos_healthy(s: Optional[Dict[str, Any]], now: dt.datetime) -> bool:
+    """`s` = a VM CI's attrs.sophos: health good, tamper protection not off, contact within STALE_DAYS."""
+    if not s or s.get("health") != "good" or s.get("tamper") is False:
+        return False
+    seen = s.get("lastSeen")
+    if isinstance(seen, str):
+        try:
+            seen = dt.datetime.fromisoformat(seen)
+        except ValueError:
+            return False
+    if not isinstance(seen, dt.datetime):
+        return False
+    if seen.tzinfo is not None:                      # `now` is naive UTC like the DB columns
+        seen = seen.astimezone(dt.timezone.utc).replace(tzinfo=None)
+    return not is_stale(seen, now)
+
+
 def is_blocked(a) -> bool:
     """Sophos already stopped / cleaned the threat. Only the event type is trusted (never the free text, which an attacker
     can shape, e.g. a file name): its last "::" segment must be a known outcome and the type must not mention a failure."""
