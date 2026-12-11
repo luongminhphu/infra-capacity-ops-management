@@ -532,6 +532,10 @@
     'getProfile': _apiFn('GET', '/systems/{system_id}/profile', ['system_id'], 'owners.getProfile'),
   };
 
+  api.prechange = {
+    'check': _apiFn('GET', '/prechange', [], 'prechange.check'),
+  };
+
   api.reportArchive = {
     'listArchive': _apiFn('GET', '/report-archive', [], 'reportArchive.listArchive'),
     'delete': _apiFn('DELETE', '/report-archive/{archive_id}', ['archive_id'], 'reportArchive.delete'),
