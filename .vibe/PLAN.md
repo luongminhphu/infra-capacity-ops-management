@@ -5,45 +5,11 @@
 |---|---|---|---|
 | N0 | Chẩn đoán backup Veritas (chủ SP 10/12): vì sao job failed nhiều trong ngày — đầy disk volume / đầy phân vùng log / lỗi phần cứng / nguyên nhân khác; số đo biểu hiện; AI phân tích sâu qua ai_platform + Masker. Quyết định: phần cứng = **Flex Appliance** (đọc Flex Appliance Console, tài khoản chỉ đọc → ngoại lệ chỉ đọc mới vào quy tắc 1); log **chỉ qua API** (NetBackup job try-logs, disk volumes, Flex Console cảnh báo / phần cứng / dung lượng) — không SSH, không syslog, không Elastic; làm **ngay sau PLAN 2**, trước N1. Bước đầu: spike xác minh API Flex Console thật (tài liệu Veritas), không đoán endpoint. **Giao diện (chủ SP 10/12):** mục con riêng trong Backup (vd `#/backup/appliance`, “Flex Appliance”): sơ đồ đồ hoạ phần cứng (mặt trước / sau node + shelf: ổ đĩa, PSU, quạt, NIC / HBA — mỗi bộ phận tô theo 4 mức + glyph, bấm để xem chi tiết), trạng thái health, lỗi đang mở, capacity (disk pool / volume / phân vùng log, xu hướng + dự báo đầy); khối nhận định tổng hợp; deep dive từng lỗi / sự cố (dòng thời gian, số đo biểu hiện, job bị ảnh hưởng, nguyên nhân khả dĩ + bằng chứng, AI phân tích, việc cần làm). Sơ đồ vẽ bằng SVG/HTML từ dữ liệu (không ảnh hãng); báo cáo PDF / Excel vào Trung tâm báo cáo (quy tắc 10) | | done (PR #318, #319) |
 | N1 | Kiểm tra trước thay đổi (host / datastore / cluster → hệ thống & owner bị ảnh hưởng, N+1, VM chưa backup gần đây, sự cố mở / bảo trì trùng, nháp thông báo + mở cửa sổ bảo trì) | ghép cmdb/impact, capacity N+1, dr RPO, owners, events/sla | done (PR #320) |
-| N2 | Kế hoạch nâng cấp firmware / bản vá theo đợt (OME baseline, VMSA, EoGS → thứ tự host theo cluster giữ N+1, khớp cửa sổ bảo trì, runbook, theo dõi) | | doing |
+| N2 | Kế hoạch nâng cấp firmware / bản vá theo đợt (OME baseline, VMSA, EoGS → thứ tự host theo cluster giữ N+1, khớp cửa sổ bảo trì, runbook, theo dõi) | | done (PR #N2PR) |
 | N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | todo |
 | N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
-
-# PLAN N2 — Kế hoạch nâng cấp firmware / bản vá theo đợt (11/12, đang làm)
-
-## Mục tiêu
-Admin hạ tầng chọn phạm vi (ESXi / firmware Dell / cả hai) và lịch đêm bảo trì → ICO liệt kê host cần nâng cấp (VMSA mở, dòng ESXi hết hỗ trợ, linh kiện cũ hơn baseline OME), xếp vào các đợt theo cluster sao cho cluster vẫn giữ N+1, gán ngày giờ theo lịch, kèm runbook từng host. Lưu kế hoạch; tiến độ tự cập nhật theo lần đồng bộ (build / firmware mới) + đánh dấu tay. PDF / Excel cho CAB.
-
-## Ngoài phạm vi
-ICO không thực thi gì (không vLCM, không OME update job, không maintenance mode — quy tắc 1). Không host ngoài VMware (Proxmox / Nutanix). Không kéo thả thứ tự. Không tự tạo cửa sổ bảo trì khi lưu (nút theo đợt, dùng API sẵn có).
-
-## Quyết định (sau Gate 1 — CHALLENGES N2-F1…F7, Q1, Q2)
-- D1: ứng viên = host ESXi của vCenter VMware, `get_latest_combined(keys VMware, include_import=False)`. Lý do ESXi: VMSA mở (`lifecycle.rules.open_vmsa`) và / hoặc dòng EoGS mức bad / crit. Lý do firmware: dòng `HwFirmwareState.compliance == "upgrade"` của máy chủ OME có `service_tag == norm_serial(host.serial)`. Nhóm theo `(vcenterKey, cluster)`; host không cluster = nhóm riêng từng host.
-- D2 (F3, F4): sức chứa kiểm **theo từng đợt thật**, cùng định nghĩa N1: gọi `prechange.calc.capacity` với tập host của đợt (mở rộng `target_hosts` nhận nhiều host; không trừ thêm host lớn nhất) — “chịu được đợt bảo trì”. Tính lại lúc đọc, không lưu. `safeParallel` (gợi ý) = k lớn nhất mà k host RAM lớn nhất của nhóm cùng vắng vẫn không bad / crit; ép = 1 khi nhóm có vmk role `vsan` (`NetIface`), HA hoặc DRS tắt / không rõ, hoặc host có VM bật chỉ trên datastore local (`calc.local_datastore`); lý do hiện ra. Host đang maintenance vẫn là ứng viên (bị bỏ khỏi phần “còn lại” qua `usable`).
-- D3 (F7): thứ tự trong nhóm: mức quan trọng cao nhất (số lớn = ít quan trọng trước) của hệ thống có VM bật trên host, rồi số VM bật, rồi tên. Tham số `maxPerNight` (mặc định 4, toàn kế hoạch) và `pilot` (mặc định bật: đêm đầu chỉ 1 host, host ít ảnh hưởng nhất của toàn kế hoạch).
-- D4 (F7): lịch: ngày bắt đầu, các thứ (theo ngày **bắt đầu** đêm, giờ VN), giờ bắt đầu / kết thúc (kết thúc ≤ bắt đầu = +1 ngày; bằng nhau → 422), phút / host (mặc định 90; > độ dài đêm → 422). Mỗi đêm mỗi nhóm nhận tối đa `parallel × floor(độ dài / phút)` host, chặn bởi `maxPerNight`. Lưu UTC. Đêm trùng cửa sổ bảo trì `all` → ghi chú.
-- D5 (F1, F2, Q1, Q2): bảng `rollout_plan` (tiêu đề, phạm vi esxi / firmware / both, tham số JSON, trạng thái draft / active / closed, người / giờ) và `rollout_item` (plan, vCenter, host, cluster, serial, service tag, đợt, giờ bắt đầu / kết thúc UTC, đích JSON `{esxi: {line, build}, firmware: [{sourceKey, deviceId, component, from, target}]}`, trạng thái tay planned / skipped / failed + ghi chú, người / giờ, `maint_window_id`). Cột JSON đăng ký `stored_text`. Ghép item ↔ host hiện tại theo serial trước, rồi (vCenter, tên).
-  - Trạng thái suy ra (thuần, khi đọc): `done` / `pending` / `unconfirmed` (+ lý do). ESXi xong khi `esxiVersion` thuộc dòng đích và (đích có build) build ≥ đích; build không đọc được / host không còn trong bản đồng bộ → unconfirmed. Firmware xong khi **mỗi** linh kiện đích có dòng hiện tại, `version != from`, `compliance ∈ {ok, downgrade}`, `captured_at` > giờ bắt đầu item; thiếu dòng / compliance None / nguồn OME lỗi → unconfirmed. Đích ESXi: dòng hiện tại + build vá lớn nhất của VMSA mở; lý do EoGS → người lập chọn `esxiTargetLine` (mặc định dòng mới nhất trong bảng EoGS của esxi), build đích = fixedBuild lớn nhất của VMSA cho dòng đó (không có → None).
-  - Cột “lý do mới ngoài kế hoạch” tính khi đọc (VMSA / linh kiện upgrade hiện tại không có trong đích).
-- D6 (F6): runbook cố định theo phạm vi; ghi rõ firmware được OME đọc lại sau tối đa `OME_INVENTORY_HOURS` (12 giờ) nên xác nhận firmware có độ trễ; trang hiện “firmware đo lúc …”. Không đổi collector (Hoãn).
-- D7: xem `get_current_user` (không áp bộ lọc owner); tạo / sửa / đánh dấu / xoá / mở cửa sổ `require_admin` + audit.
-- D8 (F5): tab “Kế hoạch nâng cấp” ở Cấu hình & bản vá (`#/security/rollout`). Mở cửa sổ bảo trì theo đợt bằng endpoint của rollout (gọi `sla.save_window`): idempotent qua `maint_window_id`; phạm vi có firmware → CI `physical_server`, chỉ ESXi → CI host; host chưa có CI → bỏ qua + báo. Đánh dấu skipped / failed hoặc xoá kế hoạch → xoá cửa sổ chưa bắt đầu của item.
-- D9: PDF / Excel một kế hoạch → Trung tâm báo cáo kiểu `record:`.
-
-## Tiêu chí hoàn thành
-- [ ] `pytest tests -q` pass; test số cụ thể: lý do ESXi / firmware, safeParallel (cluster 4 host vừa / chật), thứ tự thí điểm, lịch qua nửa đêm + nhiều host / đêm, “đã xong” suy ra.
-- [ ] `test_report_center`, `test_api_catalog`, `test_frontend_api_usage`, `test_owner_access` pass.
-- [ ] `ui_audit.js` trang mới 1440 + 390 px sáng / tối: 0 lỗi.
-
-## Task
-| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
-|----|-------|-----------|--------|------------|
-| N2-1 | `rollout/calc.py` thuần: lý do, safeParallel, thứ tự, lịch, đã xong + test | — | TB | done |
-| N2-2 | `rollout/models.py` + `service.py` + `routers/rollout.py` + test | N2-1 | Cao (schema, endpoint) | doing |
-| N2-3 | Trang + routes + api client + docs | N2-2 | TB | todo |
-| N2-4 | PDF / Excel + Trung tâm báo cáo | N2-2 | Thấp | todo |
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 
