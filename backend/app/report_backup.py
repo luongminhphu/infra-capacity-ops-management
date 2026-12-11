@@ -115,9 +115,9 @@ def _daily(r: Dict[str, Any]) -> str:
     return f"""
   <div class="section">
     <div class="section-title"><span class="sec-num">#</span>Kết quả job backup theo ngày</div>
+    <div class="section-sub">Số job đã kết thúc mỗi ngày theo kết quả; số trên đầu cột là tỷ lệ thành công của ngày. Cách đếm job: mục Đọc báo cáo này.</div>
     <div class="chart-card">{svg_daily_stack(r['daily'], width=640, height=92)}</div>
     {legend}
-    <div class="small-note">Đếm job backup ở cấp thực thi (job con của một lần chạy VMware / multistream không đếm trùng với job cha). Thành công một phần (status 1) được tính là thành công nhưng cần rà soát. Số trên đầu cột: tỷ lệ thành công của ngày.</div>
     <div style="margin-top:6px;">{table}</div>
   </div>"""
 
@@ -188,8 +188,8 @@ def _failures(r: Dict[str, Any]) -> str:
     return f"""
   <div class="section">
     <div class="section-title"><span class="sec-num">#</span>Nguyên nhân lỗi</div>
+    <div class="section-sub">Job lỗi theo nhóm nguyên nhân. Mã lỗi backup được gom theo đầu mối xử lý để giao việc cho đúng bộ phận.</div>
     <div class="chart-card">{bars}</div>
-    <div class="small-note">Job lỗi theo nhóm nguyên nhân. Mã lỗi backup được gom theo đầu mối xử lý để giao việc cho đúng bộ phận.</div>
     <div style="margin-top:6px;">{groups}</div>
     <div style="margin-top:8px;">{codes}</div>
   </div>"""
@@ -232,10 +232,9 @@ def _coverage(r: Dict[str, Any], appendix: bool = True) -> str:
     return f"""
   <div class="section">
     <div class="section-title"><span class="sec-num">#</span>Độ phủ backup máy ảo</div>
-    <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px;break-inside:avoid;">{donut}
-      <div><div class="section-sub" style="margin-bottom:3px;">{scope_txt}Đối chiếu {vn(cov['total'], 0)} VM đang chạy {'trong phạm vi' if cov.get('scopeActive') else 'trong inventory vCenter'} với client NetBackup (theo tên VM, hostname guest hoặc IP).
+    <div class="section-sub">{scope_txt}Đối chiếu {vn(cov['total'], 0)} VM đang chạy {'trong phạm vi' if cov.get('scopeActive') else 'trong inventory vCenter'} với client NetBackup (theo tên VM, hostname guest hoặc IP).
       Có backup = thành công trong {th['coverage_days']} ngày. Không tính {vn(cov['poweredOff'], 0)} VM đang tắt và {vn(cov['excluded'], 0)} VM loại trừ theo tên{out_txt}.</div>
-      <div class="donut-legend">{leg}</div></div></div>
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px;">{donut}<div class="donut-legend">{leg}</div></div>
     {_table(["vCenter", "Cluster", "VM", "Có backup", "Lỗi", "Chưa backup", "Độ phủ"], rows)}
     <div class="small-note">Danh sách VM chưa backup: {"Phụ lục B" if appendix else "file Excel"}.</div>
   </div>"""
@@ -1048,9 +1047,9 @@ def _appendix(r: Dict[str, Any]) -> str:
 
 def _css() -> str:
     return f"""
+/* .section-sub is kept with its title only: with the next table / figure it made a 42-45 mm block (> 15 % of a page) */
 .sec-num {{ display:inline-block; min-width:16px; height:16px; line-height:16px; border-radius:3px; background:{COLORS['primary']}; color:#fff; font-size:9px; text-align:center; margin-right:6px; padding:0 3px; }}
 .chart-card {{ overflow:hidden; box-sizing:border-box; max-width:100%; padding:6px 8px; }}
-.section-sub {{ break-after:avoid; page-break-after:avoid; }}
 .num-table td:not(:first-child), .num-table th:not(:first-child) {{ text-align:right; }}
 .rec-cell {{ background:{COLORS['surface']}; border:1px solid {COLORS['divider']}; border-radius:5px; padding:5px 7px; }}
 .rec-label {{ font-size:7.4px; font-weight:700;   color:{COLORS['muted']}; margin-bottom:2px; }}
