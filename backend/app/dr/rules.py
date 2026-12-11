@@ -93,6 +93,14 @@ def drill(criticality: int, last: Optional[dt.date], today: dt.date) -> Dict[str
     return {"level": "ok", "reason": None}
 
 
+def drill_credit(criticality: int, last: Optional[dt.date], result: Optional[str], today: dt.date) -> Optional[float]:
+    """Credit of the last drill for scoring: inside DRILL_DAYS ok 1 / partial 0.5 / else 0; none or too old → 0 for
+    criticality 1–2, None (not applicable) otherwise."""
+    if last is not None and (today - last).days <= DRILL_DAYS:
+        return {"ok": 1.0, "partial": 0.5}.get(result or "", 0.0)
+    return 0.0 if criticality in CRITICAL else None
+
+
 def drill_due(criticality: int, last: Optional[dt.date], today: dt.date) -> Optional[dt.date]:
     """Date the next drill is due (criticality 1–2 only): never drilled → today (already late), else last + DRILL_DAYS.
     `drill()` is bad exactly when this is before today."""

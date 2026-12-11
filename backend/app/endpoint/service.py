@@ -11,7 +11,7 @@ from ..cmdb.query import parse_attrs
 from ..config import get_settings
 from ..correlation.models import NetIface
 from ..shared.levels import LEVEL_RANK, worst as worst_level
-from ..timeutil import to_iso_utc
+from ..timeutil import parse_iso_utc, to_iso_utc
 from .models import EpAlert, EpEndpoint, EpSourceState, EpVmMatch, EpVmPin
 
 HEALTH_LEVEL = {"bad": "bad", "suspicious": "warn", "good": "ok", "unknown": "warn"}
@@ -26,6 +26,19 @@ STALE_DAYS = 7
 def is_stale(last_seen_at: Optional[dt.datetime], now: dt.datetime) -> bool:
     """No contact for STALE_DAYS; an agent never seen (None) is not flagged."""
     return bool(last_seen_at and last_seen_at < now - dt.timedelta(days=STALE_DAYS))
+
+
+def sophos_healthy(s: Optional[Dict[str, Any]], now: dt.datetime) -> bool:
+    """`s` = a VM CI's attrs.sophos: health good, tamper protection not off, contact within STALE_DAYS."""
+    if not s or s.get("health") != "good" or s.get("tamper") is False:
+        return False
+    try:
+        seen = parse_iso_utc(s.get("lastSeen"))
+    except (ValueError, AttributeError):          # bad string / not a date
+        return False
+    if not isinstance(seen, dt.datetime):
+        return False
+    return not is_stale(seen, now)
 
 
 def is_blocked(a) -> bool:

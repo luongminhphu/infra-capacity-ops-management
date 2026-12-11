@@ -17,6 +17,7 @@ from .models import DRILL_RESULTS, BackupImage, BackupImageState, RestoreDrill, 
 logger = logging.getLogger(__name__)
 VCSA_EVERY = dt.timedelta(hours=6)
 CATALOG_DAYS = 8
+CATALOG_MAX_AGE = dt.timedelta(days=2)    # check_catalog: the newest catalog read must be younger than this
 RESTORE_DAYS = 400                     # first catalog read: every unexpired image (monthly fulls kept 1 year)
 BASELINE_DAYS = 45                     # backup jobs read for a what-if baseline when the catalog has no Full
 RESULT_LABELS = {"ok": "Đạt", "partial": "Đạt một phần", "failed": "Không đạt"}
@@ -262,6 +263,27 @@ def latest_images(db: Session, keys: Optional[Iterable[str]] = None) -> Dict[str
             if cur is None or im.last_backup_at > cur.last_backup_at:
                 images[im.client_key] = im
     return images
+
+
+def backup_unusable(db: Session, now: dt.datetime, statuses: Optional[List[Dict[str, Any]]] = None,
+                    check_catalog: bool = False) -> Optional[Tuple[str, str]]:
+    """(code, text) of why backup data cannot be trusted: off · nosource · error · stale (catalog not read within CATALOG_MAX_AGE,
+    only with check_catalog); None = usable. `statuses` = source_status.status_all of the caller's round (read here when omitted)."""
+    from .. import source_status
+    from ..features import get_features, is_on
+    if not is_on(get_features(db), "backup"):
+        return "off", "Module backup đang tắt"
+    nbu = [s for s in (statuses if statuses is not None else source_status.status_all(db, now, families={"backup"})) if s["family"] == "backup"]
+    if not nbu:
+        return "nosource", "Chưa khai báo nguồn NetBackup"
+    bad = [s["name"] for s in nbu if s["state"] != "ok"]
+    if bad:
+        return "error", f"Nguồn NetBackup {', '.join(bad)} lỗi hoặc dữ liệu cũ"
+    if check_catalog:
+        at = db.query(func.max(BackupImageState.captured_at)).filter(BackupImageState.nbu_key.in_([s["key"] for s in nbu])).scalar()
+        if at is None or now - at > CATALOG_MAX_AGE:
+            return "stale", "Catalog NetBackup chưa đọc được hoặc đã cũ"
+    return None
 
 
 def vm_backups(db: Session, vm_rows: Dict[Any, Dict[str, Any]], now: dt.datetime, th=None,

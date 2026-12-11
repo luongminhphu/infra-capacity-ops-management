@@ -75,32 +75,31 @@ def _links_from(db: Session, ids: Set[int], rels):
     return [(f, t) for part in chunks(list(ids)) for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.from_ci.in_(part), CiLink.relation.in_(rels))]
 
 
+def vm_cands(v: Dict[str, Any]) -> List[str]:
+    """CI source keys a VM row can have, best first: the builder keys a VM by instanceUuid (else "<vCenter>:<uuid or name>"), so two
+    VMs of one name in a vCenter stay two CIs."""
+    vc, uuid = v["vcenterKey"], str(v.get("instanceUuid") or "").strip().lower()
+    return ([uuid, f"{vc}:{uuid}"] if uuid else []) + [f"{vc}:{v['vm']}"]
+
+
 def _vm_ci(db: Session, vms: List[Dict[str, Any]]) -> List[Optional[int]]:
-    """CI id of each VM, same order. The builder keys a VM by instanceUuid (else "<vCenter>:<uuid or name>"), so two VMs of one
-    name in a vCenter stay two CIs."""
-    def cands(v):
-        vc, uuid = v["vcenterKey"], str(v.get("instanceUuid") or "").strip().lower()
-        return ([uuid, f"{vc}:{uuid}"] if uuid else []) + [f"{vc}:{v['vm']}"]
-    found = _lookup(db, "vm", (k for v in vms for k in cands(v)))
-    return [next((found[k] for k in cands(v) if k in found), None) for v in vms]
+    """CI id of each VM, same order."""
+    found = _lookup(db, "vm", (k for v in vms for k in vm_cands(v)))
+    return [next((found[k] for k in vm_cands(v) if k in found), None) for v in vms]
 
 
 def _backup(db: Session, vms: List[Dict[str, Any]], sys_of: Dict[int, Dict[str, Any]], now: dt.datetime, universe, off_too: bool):
     """(section, reasons, per-VM) for `vms` (per-VM keyed by position: {state, label, lastBackupAt, hoursSince, rpoHours}). Module off /
     no NetBackup declared → not checked (no reason); a source in error / stale / never read → unknown (the verdict stays at
     "Cần xem lại"). Powered-off VMs are checked only when off_too."""
-    from .. import source_status
     from ..dr import service as dr
-    from ..features import get_features, is_on
-    if not is_on(get_features(db), "backup"):
-        return {"checked": False, "note": "Module backup đang tắt: không kiểm backup."}, [], {}
-    if not any(f == "backup" for f, _k, _c in source_status.configured()):
-        return {"checked": False, "note": "Chưa khai báo nguồn NetBackup: không kiểm backup."}, [], {}
-    bad = [s for s in source_status.status_all(db, now, families={"backup"}) if s["state"] != "ok"]
-    if bad:
-        names = ", ".join(s["name"] for s in bad)
-        return ({"checked": False, "note": f"Không đọc được dữ liệu NetBackup ({names}): chưa kiểm được backup."},
-                [calc.reason("unknown", f"Không kiểm được backup: nguồn NetBackup {names} lỗi hoặc dữ liệu cũ.", "backup")], {})
+    why = dr.backup_unusable(db, now)
+    if why and why[0] in ("off", "nosource"):
+        return {"checked": False, "note": f"{why[1]}: không kiểm backup."}, [], {}
+    if why:
+        text = why[1]
+        return ({"checked": False, "note": f"{text}: chưa kiểm được backup."},
+                [calc.reason("unknown", f"Không kiểm được backup: {text[0].lower() + text[1:]}.", "backup")], {})
     rows = {i: v for i, v in enumerate(vms) if off_too or v.get("isPoweredOn")}
     res = dr.vm_backups(db, rows, now, systems=sys_of, universe=universe)
     per_vm = {i: {"state": b["state"], "label": calc.BACKUP_LABEL[b["state"]], "lastBackupAt": b["lastBackupAt"], "hoursSince": b["hoursSince"], "rpoHours": b["rpoHours"]}

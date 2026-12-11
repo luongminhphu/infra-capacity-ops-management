@@ -142,7 +142,7 @@ def evaluate(facts: List[Dict[str, Any]], rules: List[Dict[str, Any]], exception
     """facts: {vcenterKey, scope, entity, cluster, facts}. Returns {findings, excepted, checked} — findings / excepted rows:
     {code, rule, label, level, scope, entity, cluster, vcenterKey, detail} (+ exception on the excepted ones)."""
     facts = with_builds(facts)
-    findings, excepted, checked = [], [], {r["rule"]: 0 for r in rules}
+    findings, waived, checked = [], [], {r["rule"]: 0 for r in rules}
     for r in rules:
         if not r["enabled"]:
             continue
@@ -161,9 +161,9 @@ def evaluate(facts: List[Dict[str, Any]], rules: List[Dict[str, Any]], exception
                    "cluster": f.get("cluster"), "vcenterKey": f["vcenterKey"], "detail": detail}
             e = _excepted(exceptions, r["rule"], f, today)
             if e:
-                excepted.append({**row, "exception": {"id": e.get("id"), "reason": e["reason"], "until": e["until"].isoformat()}})
+                waived.append({**row, "exception": {"id": e.get("id"), "reason": e["reason"], "until": e["until"].isoformat()}})
             else:
                 findings.append(row)
     rank = {"crit": 0, "bad": 1, "warn": 2}
     findings.sort(key=lambda x: (rank[x["level"]], x["rule"], x["vcenterKey"], x["entity"]))
-    return {"findings": findings, "excepted": excepted, "checked": checked}
+    return {"findings": findings, "excepted": waived, "checked": checked}

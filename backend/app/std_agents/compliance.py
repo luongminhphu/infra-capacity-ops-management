@@ -188,12 +188,16 @@ def _vm_cis(db: Session, scope: Optional[set]):
     newest = base.with_entities(func.max(Ci.last_seen)).scalar()
     if newest is None:
         return
-    for ci in base.filter(Ci.last_seen >= newest - dt.timedelta(hours=2)):
-        if scope is None or ci.id in scope:
-            yield ci
+    recent = base.filter(Ci.last_seen >= newest - dt.timedelta(hours=2))
+    if scope is None:
+        yield from recent
+        return
+    ids = sorted(scope)
+    for i in range(0, len(ids), 500):                  # batches keep the IN list small
+        yield from recent.filter(Ci.id.in_(ids[i:i + 500]))
 
 
-def _matrix(db: Session, scope: Optional[set], now: dt.datetime, sources: Dict[str, Dict[str, Any]], cols: List[str]):
+def matrix(db: Session, scope: Optional[set], now: dt.datetime, sources: Dict[str, Dict[str, Any]], cols: List[str]):
     """Yield (ci row, attrs, {code: cell}) for every active, powered-on, non-template VM CI: the one definition of the matrix."""
     today = to_vn_date(now)                            # an exemption lasts through its Vietnam-time expiry date
     exempt = {(e.ci_id, e.agent): e for e in db.query(StdAgentExemption).filter(
@@ -217,14 +221,14 @@ def sophos_missing(db: Session, now: dt.datetime, sources: Dict[str, Dict[str, A
         return set()
     if sources["sophos"].get("reason") == PENDING:       # not matched yet: every VM would read missing, so P01 pauses (None)
         return None
-    return {ci.id for ci, _a, cells in _matrix(db, None, now, sources, ["sophos"]) if cells["sophos"]["state"] == "missing"}
+    return {ci.id for ci, _a, cells in matrix(db, None, now, sources, ["sophos"]) if cells["sophos"]["state"] == "missing"}
 
 
 def sophos_column(db: Session, now: dt.datetime, sources: Dict[str, Dict[str, Any]], scope: Optional[set] = None):
     """Only the Sophos column (D14), for the Endpoint page and the asset summary: (its `_stats` row, the `missing` VMs as
     [{ciId, name, vcenterKey}] by name). No IP / system join: the callers have those already."""
     rows = [{"ciId": ci.id, "name": ci.name, "vcenterKey": attrs.get("vcenterKey"), "cells": {"sophos": cells["sophos"]}}
-            for ci, attrs, cells in _matrix(db, scope, now, sources, ["sophos"])]
+            for ci, attrs, cells in matrix(db, scope, now, sources, ["sophos"])]
     sp = sources["sophos"]
     stat = _stats(next(a for a in AGENTS if a["code"] == "sophos"), rows, sp["configured"], sp["ok"])
     return stat, sorted((r for r in rows if r["cells"]["sophos"]["state"] == "missing"), key=lambda r: r["name"].lower())
@@ -235,10 +239,10 @@ PENDING_HOURS = 6
 
 
 def column_stats(db: Session, now: dt.datetime, sources: Optional[Dict[str, Dict[str, Any]]] = None):
-    """(sources, {code: `_stats` row}) of the configured columns: one `_matrix` pass, no system / IP join (Inbox)."""
+    """(sources, {code: `_stats` row}) of the configured columns: one `matrix` pass, no system / IP join (Inbox)."""
     sources = sources or agent_sources(db, now)
     cols = [a["code"] for a in AGENTS if sources[a["code"]]["configured"]]
-    rows = [{"cells": cells} for _ci, _attrs, cells in _matrix(db, None, now, sources, cols)]
+    rows = [{"cells": cells} for _ci, _attrs, cells in matrix(db, None, now, sources, cols)]
     return sources, {a["code"]: _stats(a, rows, True, sources[a["code"]]["ok"]) for a in AGENTS if a["code"] in cols}
 
 
@@ -285,7 +289,7 @@ def build(db: Session, osc=None, now: Optional[dt.datetime] = None, sources: Opt
     systems = dict(db.query(SystemMember.ci_id, System.name).join(System, System.id == SystemMember.system_id))
     cols = [a["code"] for a in AGENTS if sources[a["code"]]["configured"]]
     rows: List[Dict[str, Any]] = []
-    for ci, attrs, cells in _matrix(db, ci_scope, now, sources, cols):
+    for ci, attrs, cells in matrix(db, ci_scope, now, sources, cols):
         live = [cells[c]["state"] for c in cols if cells[c]["state"] != "na"]
         rows.append({"ciId": ci.id, "name": ci.name, "vcenterKey": attrs.get("vcenterKey"), "cluster": attrs.get("cluster"),
                      "system": systems.get(ci.id), "os": attrs.get("os"), "cells": cells,

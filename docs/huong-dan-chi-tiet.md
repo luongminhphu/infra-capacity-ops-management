@@ -369,7 +369,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Nhóm | Báo cáo |
 |---|---|
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
-| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Kế hoạch nâng cấp theo đợt** (PDF + Excel của từng kế hoạch, lối tắt *Mở trang*), **Biên bản kiểm tra trước thay đổi** (PDF + Excel; mục tiêu + khung giờ), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
+| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sẵn sàng chống ransomware** (PDF + Excel, lối tắt *Mở trang*), **Kế hoạch nâng cấp theo đợt** (PDF + Excel của từng kế hoạch, lối tắt *Mở trang*), **Biên bản kiểm tra trước thay đổi** (PDF + Excel; mục tiêu + khung giờ), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
@@ -1382,6 +1382,34 @@ Bấm vào một con số (máy chủ, host, VM theo HĐH, endpoint, phần mề
   bằng chứng ISO 27001.
 - DEMO: thêm nguồn Sophos Central với *Chế độ DEMO* — agent khớp VM demo, cố ý có VM thiếu agent, 2 agent xấu, 1 tắt tamper, 1 mất
   liên lạc, 1 endpoint mồ côi và 3 cảnh báo mức cao.
+
+### Sẵn sàng ransomware (N3, Vận hành → Tuân thủ → Sẵn sàng ransomware, `#/conform/ransomware`)
+
+Mỗi hệ thống (Hồ sơ hệ thống) có điểm 0–100 và mức 4 bậc trả lời: nếu bị ransomware, hệ thống **khôi phục được không** và **có dễ bị lây không**.
+Chỉ ghép dữ liệu ICO đã có (Khôi phục & DR, Bảo vệ endpoint, Agent tiêu chuẩn, Lệch cấu hình), không thu thập thêm; chỉ tính VM **đang bật**.
+
+| Nhóm | Thành phần (trọng số) | Đạt khi |
+|---|---|---|
+| Khôi phục | Backup bất biến WORM (25) | VM có backup (Đạt / Trễ) và có ít nhất một bản WORM còn hạn trong catalog 8 ngày gần nhất; VM chưa có backup = không đạt |
+| Khôi phục | Đạt RPO (20) | Backup của VM trong RPO theo mức quan trọng hệ thống |
+| Khôi phục | Diễn tập khôi phục (15) | Có diễn tập trong hạn: Đạt 1 điểm, Một phần 0,5, Lỗi 0; mức 1–2 chưa diễn tập = 0; mức 3+ chưa diễn tập = không áp dụng |
+| Chống lây | Sophos khoẻ (20) | Agent ghép được VM, sức khoẻ tốt, tamper protection bật, liên lạc trong hạn |
+| Chống lây | Agent vá — PMP (10) | Agent Patch Manager Plus của VM ở trạng thái Đạt |
+| Chống lây | SSH / Shell tắt trên host (10) | Host ESXi chạy VM của hệ thống tắt cả SSH và ESXi Shell (ngoại lệ đã duyệt tính là đạt, có hiện số) |
+
+- **Ba trạng thái mỗi thành phần**: *Không áp dụng* (bỏ khỏi tính, trọng số chia lại trong nhóm: mọi VM miễn trừ, mức 3+ chưa diễn tập, không có host VMware);
+  *Chưa đo được* (nguồn chưa khai, lỗi, dữ liệu cũ, ghép hụt — **không** chia lại, không bao giờ tính là đạt); *Đo được* với tỷ lệ đạt p.
+- **Điểm nhóm** = Σ trọng số × p / Σ trọng số của phần đo được. Nhóm còn thành phần *Chưa đo được*, hoặc phần đo được < 60 % trọng số nhóm,
+  thì **không có điểm** và hiện thẻ “Chưa đủ dữ liệu” (trạng thái bình thường, không phải lỗi). Luôn có độ phủ “Đo được N / M” và danh sách thành phần chưa đo được kèm lý do (vd. “Chưa khai báo nguồn Sophos Central”).
+- **Mức chung = mức xấu hơn của hai nhóm** (≥ 85 AN TOÀN · ≥ 70 THEO DÕI · ≥ 50 CẢNH BÁO · thấp hơn VƯỢT NGƯỠNG), nên Sophos tốt không bù được cho thiếu backup.
+  Hệ thống không có VM đang bật ghi “Không có VM đang bật”, không chấm.
+- **Trang**: dải số liệu, dòng nguồn chưa đo được, bảng mỗi hệ thống (điểm hai nhóm, điểm chung, độ phủ, lý do chính; bấm tiêu đề để sắp xếp). Bấm tên hệ thống → chi tiết `?id=N`:
+  từng thành phần (trọng số, trạng thái, điểm) và danh sách VM (kèm IP) / host (SSH, Shell) chưa đạt.
+- **Khác trang Khôi phục & DR**: trang đó tính mọi VM theo RPO; ở đây chỉ VM đang bật, VM trùng tên ở nhiều vCenter không gán được backup nên không tính vào RPO và WORM,
+  và diễn tập xét cả kết quả — số liệu hai nơi có thể lệch nhau, có chú thích trên trang.
+- **Phạm vi**: theo bộ lọc Owner trên thanh trên; chỉ đọc DB.
+- **Xuất**: PDF / Excel ở trang và ở Trung tâm báo cáo (nhóm Sức khoẻ & cấu hình hạ tầng, `GET /api/ransomware/report.pdf|xlsx`).
+- **API** (đăng nhập, chỉ đọc): `GET /api/ransomware` (mọi hệ thống: `systems[]`, `summary`, `sources`, `notes`, `ownerScope`), `GET /api/ransomware/systems/{id}`.
 
 ### Tuân thủ agent tiêu chuẩn (Vận hành → Tuân thủ, `#/conform`)
 
