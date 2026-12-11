@@ -1,13 +1,3 @@
 # LOG
-- 10/12: khảo sát registry + liên thông (2 Explore), viết docs/design/ico-architecture-model.md, PLAN K1–K2.
-- 10/12: Gate 1 → 6 Major, 6 Minor, tất cả Accepted/Deferred; plan đổi: K0, spike K1a + K3a, bỏ job linkage, MCP còn 3 tool.
-- 10/12: chủ SP chốt D6–D8; K0 xong (Opus); giao K1a, K3a, K1c song song.
-- 10/12: chủ SP thêm yêu cầu UX (AI đóng vai người dùng) → Lớp 4 + U1–U5.
-- 10/12: Gate 1 UX → F13–F21 Accepted; U4 xong (Opus); K1d thay page_view bằng page_flow sau Gate 2 K1c.
-- 10/12: chủ SP: chỉ một người dùng, cho đếm Ctrl+K hụt (D9). Gate 2 K1c → K1d.
-- 10/12: K1d xong (Playwright 10 via đúng; Opus: <a href> thường = link); full suite 2481 passed.
-- 10/12: PLAN 2 sao lưu cấu hình: khảo sát bảng (Explore), chủ SP chốt B-D1..D3.
-- 10/12: Gate 1 PLAN 2 BLOCK → BF1–BF12 Accepted; chờ chủ SP Q1–Q3.
-- 10/12: chủ SP chốt B-D9..D11; giao B1.
-- 10/12: Gate 2 B2 → B2b; G2-F2 Opus: luôn đòi mật khẩu file.
-- 10/12 PLAN 2 đóng: B1–B5 + B2b/B3b/B4b + S1 (/simplify) + SEC1 (security review). pytest toàn bộ 2524 pass, 1 fail có sẵn trên main (test_pdf_fill backup-pdf p4 0,84 — task riêng). Simplify chưa làm: gộp _open_zip với xlsx_io.guard_zip; gộp khoá với db_source_lock; exists() thay đọc-băm khi nạp gói; xuất ghi thẳng vào zip; đưa đặc cách từng bảng vào registry Entry; khoá shared ở decorator job chung; _audit riêng (G2-F7).
+> **Uỷ quyền chủ SP 10/12:** mỗi bước lớn (N0, N1…N6) xong + kiểm chứng (pytest, /simplify, security review) thì tự tạo PR và merge vào main, không cần hỏi lại.
+- 11/12 N1 đóng: N1-1…N1-5 + Gate 1/2; full suite pass (trừ test_pdf_fill backup-pdf có sẵn); test_mcp perf sửa phụ thuộc thứ tự.
