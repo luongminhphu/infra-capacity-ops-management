@@ -332,6 +332,17 @@ def system_of_vm(db: Session, ci_id: int) -> Optional[Dict[str, Any]]:
             "assignedAt": m.assigned_at.isoformat() + "Z" if m.assigned_at else None}
 
 
+def systems_of_vms(db: Session, ci_ids: Iterable[int]) -> Dict[int, Dict[str, Any]]:
+    """VM CI id → `out(system)` of its active system (one join per 1000 ids); VMs of no / a retired system are absent."""
+    ids = list(ci_ids)
+    res: Dict[int, Dict[str, Any]] = {}
+    for i in range(0, len(ids), 1000):
+        q = (db.query(SystemMember.ci_id, System).join(System, System.id == SystemMember.system_id)
+             .filter(SystemMember.ci_id.in_(ids[i:i + 1000]), System.status == "active"))
+        res.update({cid: out(s) for cid, s in q})
+    return res
+
+
 # ---------------------------------------------------------------- coverage (tab "VM chưa có owner")
 def coverage(db: Session, q: str = "", vcenter: str = "", offset: int = 0, limit: int = 100, cluster: str = "",
              power: str = "", folder: str = "", ids: bool = False) -> Dict[str, Any]:
