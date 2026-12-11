@@ -276,38 +276,46 @@ def _slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "owner"
 
 
-def smtp_from(db: Session):
+def smtp_from(db: Session, from_name: str = "ICO – Rà soát owner"):
     """SMTP settings for the From header (read once per download), or None: the mail client fills From."""
     try:
         from ..spend.notify import smtp_settings
-        return smtp_settings(db, from_name="ICO – Rà soát owner")
+        return smtp_settings(db, from_name=from_name)
     except Exception:                       # SMTP not readable
         return None
+
+
+def build_eml(to: str, cc: Sequence[str], subject: str, text: str, body: str, smtp=None,
+              attachments: Sequence[Tuple[bytes, str, str, str]] = ()) -> bytes:
+    """One unsent draft. attachments: (data, maintype, subtype, filename)."""
+    msg = EmailMessage(policy=policy.SMTP)          # CRLF line ends: Outlook opens the draft as written
+    if smtp and smtp.from_addr:
+        msg["From"] = formataddr((mailer.header(smtp.from_name), mailer.header(smtp.from_addr)))
+    msg["To"] = mailer.header(to)
+    if cc:
+        msg["Cc"] = mailer.header(", ".join(cc), 1000)
+    msg["Subject"] = subject
+    msg["X-Unsent"] = "1"                   # open as a draft (Outlook)
+    msg.set_content(text, cte="base64")              # base64, not quoted-printable: no soft line breaks for a client to mangle
+    msg.add_alternative(body, subtype="html", cte="base64")
+    for data, maintype, subtype, filename in attachments:
+        msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=filename)
+    return bytes(msg)
 
 
 def eml(o: Dict[str, Any], mail: Tuple[str, str, str], period: str, smtp=None, partial: bool = False) -> Tuple[str, bytes]:
     """partial: a chosen subset of the owner's systems — the file name carries the first code so two drafts differ."""
     subject, text, body = mail
-    msg = EmailMessage(policy=policy.SMTP)          # CRLF line ends: Outlook opens the draft as written
-    if smtp and smtp.from_addr:
-        msg["From"] = formataddr((mailer.header(smtp.from_name), mailer.header(smtp.from_addr)))
-    msg["To"] = mailer.header(o["email"])
-    if o["cc"]:
-        msg["Cc"] = mailer.header(", ".join(o["cc"]), 1000)
-    msg["Subject"] = subject
-    msg["X-Unsent"] = "1"                   # open as a draft (Outlook)
-    msg.set_content(text, cte="base64")              # base64, not quoted-printable: no soft line breaks for a client to mangle
-    msg.add_alternative(body, subtype="html", cte="base64")
     from ..excel_systems import build_xlsx
     d = {"systems": o["systems"], "unowned": None, "baseline": o.get("baseline"), "scope": f"Owner: {o['email']}",
          "totals": {**o["totals"], "systems": len(o["systems"])}}
-    msg.add_attachment(build_xlsx(d, f"VM cần rà soát — kỳ {period}"), maintype="application",
-                       subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                       filename=f"ra-soat-{_slug(period)}-{_slug(o['email'].split('@')[0])}.xlsx")
+    xlsx = (build_xlsx(d, f"VM cần rà soát — kỳ {period}"), "application", "vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            f"ra-soat-{_slug(period)}-{_slug(o['email'].split('@')[0])}.xlsx")
     extra = ""
     if partial and o["systems"]:
         extra = "-" + _slug(o["systems"][0]["code"]) + (f"_va_{len(o['systems']) - 1}" if len(o["systems"]) > 1 else "")
-    return f"ra-soat-{_slug(period)}-{_slug(o['email'].split('@')[0])}{extra}.eml", bytes(msg)
+    data = build_eml(o["email"], o["cc"], subject, text, body, smtp, [xlsx])
+    return f"ra-soat-{_slug(period)}-{_slug(o['email'].split('@')[0])}{extra}.eml", data
 
 
 def zip_all(items: List[Tuple[str, bytes]]) -> bytes:
