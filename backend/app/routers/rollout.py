@@ -24,7 +24,7 @@ def preview(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_u
 
 @router.post("", summary="Lưu kế hoạch nâng cấp theo đợt")
 def create_plan(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)) -> Dict[str, Any]:
-    return {"id": service.create(db, user, data.get("title"), data.get("scope"), data.get("params"))}
+    return service.create(db, user, data.get("title"), data.get("scope"), data.get("params"))
 
 
 @router.get("/{plan_id}", summary="Chi tiết kế hoạch nâng cấp, tiến độ và runbook")

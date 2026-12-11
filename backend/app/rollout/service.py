@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from ..shared.identity import norm_serial, usable_serial
+from ..shared.identity import usable_serial
 from ..timeutil import iso_tree
 from . import calc
 from .models import ITEM_STATES, PLAN_SCOPES, RolloutItem, RolloutPlan
@@ -39,7 +39,9 @@ def _runbook(scope: str, hours: int) -> List[str]:
 class Inputs:
     """Everything a plan needs from the database, read once per request."""
 
-    def __init__(self, db: Session, now: dt.datetime):
+    def __init__(self, db: Session, now: dt.datetime, light: bool = False, extra_tags: Any = ()):
+        """`light`: hosts + firmware only (progress of a plan), no VMs / health / datastores / vSAN / policy / VMSA / EoGS.
+        `extra_tags`: service tags of plan items whose host may be gone."""
         from .. import data_access
         from ..cmdb.registry import chunks
         from ..config import get_settings
@@ -52,20 +54,28 @@ class Inputs:
         keys = sorted(c.key for c in st.vcenters() if getattr(c, "platform", "vmware") == "vmware")
         self.now, self.today, self.ome_hours = now, today_vn(now), st.ome_inventory_hours
         self.hosts, self.vms, self.meta = data_access.get_latest_combined(db, keys, include_import=False)
-        self.health = {(vc, h): {"maintenance": m, "connection": c} for vc, h, m, c in
-                       db.query(HostHealthState.vcenter_key, HostHealthState.host, HostHealthState.maintenance, HostHealthState.connection)
-                       .filter(HostHealthState.vcenter_key.in_(keys or [""]))}
-        self.datastores = {(vc, n): {"hostCount": hc, "vmCount": vmc} for vc, n, hc, vmc in
-                           db.query(DatastoreState.vcenter_key, DatastoreState.name, DatastoreState.host_count, DatastoreState.vm_count)
-                           .filter(DatastoreState.vcenter_key.in_(keys or [""]))}
-        self.policy = data_access.get_effective_policy(db, st)
-        self.vmsa, self.eogs = lifecycle.vmsa_rows(db), [e for e in lifecycle.eogs_rows(db) if e["product"] == "esxi"]
-        self.vsan = {(k, ref) for k, ref in db.query(NetIface.source_key, NetIface.owner_ref)
-                     .filter(NetIface.role == "vsan", NetIface.owner_kind == "host", NetIface.source_kind == "vcenter")}
-        self.by_serial = {s: h for h in self.hosts for s in [norm_serial(h.get("serial"))] if s}
+        self.health, self.datastores, self.policy, self.vmsa, self.eogs, self.vsan = {}, {}, None, [], [], set()
+        if light:
+            self.vms = []
+        else:
+            self.health = {(vc, h): {"maintenance": m, "connection": c} for vc, h, m, c in
+                           db.query(HostHealthState.vcenter_key, HostHealthState.host, HostHealthState.maintenance, HostHealthState.connection)
+                           .filter(HostHealthState.vcenter_key.in_(keys or [""]))}
+            self.datastores = {(vc, n): {"hostCount": hc, "vmCount": vmc} for vc, n, hc, vmc in
+                               db.query(DatastoreState.vcenter_key, DatastoreState.name, DatastoreState.host_count, DatastoreState.vm_count)
+                               .filter(DatastoreState.vcenter_key.in_(keys or [""]))}
+            self.policy = data_access.get_effective_policy(db, st)
+            self.vmsa, self.eogs = lifecycle.vmsa_rows(db), [e for e in lifecycle.eogs_rows(db) if e["product"] == "esxi"]
+            self.vsan = {(k, ref) for k, ref in db.query(NetIface.source_key, NetIface.owner_ref)
+                         .filter(NetIface.role == "vsan", NetIface.owner_kind == "host", NetIface.source_kind == "vcenter")}
+        count: Dict[str, int] = defaultdict(int)
+        for h in self.hosts:
+            count[usable_serial(h.get("serial"))] += 1
+        # a serial seen on two hosts (cloned image, board swap) is no identity: those hosts match by (vCenter, name)
+        self.by_serial = {s: h for h in self.hosts for s in [usable_serial(h.get("serial"))] if s and count[s] == 1}
         self.by_name = {(h["vcenterKey"], h["host"]): h for h in self.hosts}
         self.fw: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
-        tags = sorted({t for h in self.hosts for t in [usable_serial(h.get("serial"))] if t})
+        tags = sorted({t for h in self.hosts for t in [usable_serial(h.get("serial"))] if t} | {t for t in extra_tags if t})
         for part in chunks(tags):
             q = (db.query(HwDeviceState.service_tag, HwFirmwareState.source_key, HwFirmwareState.device_id, HwFirmwareState.component,
                           HwFirmwareState.version, HwFirmwareState.baseline_version, HwFirmwareState.compliance, HwFirmwareState.captured_at)
@@ -127,9 +137,12 @@ def parse_params(raw: Any, scope: Any) -> Tuple[str, Dict[str, Any]]:
         _bad("Phạm vi phải là ESXi, firmware hoặc cả hai.")
     p = raw if isinstance(raw, dict) else {}
     try:
-        start = dt.date.fromisoformat(str(p.get("startDate")))
-    except ValueError:
+        from ..spend.fiscal import today_vn
+        start, today = dt.date.fromisoformat(str(p.get("startDate"))), today_vn()
+    except (ValueError, OverflowError):
         _bad("Ngày bắt đầu không hợp lệ: dùng dạng yyyy-mm-dd.")
+    if not today - dt.timedelta(days=1) <= start <= today + dt.timedelta(days=366):
+        _bad("Ngày bắt đầu phải từ hôm qua đến 366 ngày tới.")
     days = p.get("weekdays")
     if not isinstance(days, list) or not days or not all(isinstance(d, int) and not isinstance(d, bool) and 0 <= d <= 6 for d in days):
         _bad("Chọn ít nhất một thứ trong tuần.")
@@ -179,7 +192,7 @@ def _build(db: Session, scope: str, params: Dict[str, Any], now: dt.datetime) ->
         queues.append((gk, hs, par))
     try:
         sched = calc.schedule(queues, {**params, "startDate": dt.date.fromisoformat(params["startDate"])}, impact=impact) if queues else []
-    except ValueError as e:
+    except (ValueError, OverflowError) as e:
         _bad(str(e))
     cells: Dict[Tuple[str, dt.datetime], List[Dict[str, Any]]] = defaultdict(list)
     flat = []
@@ -187,7 +200,7 @@ def _build(db: Session, scope: str, params: Dict[str, Any], now: dt.datetime) ->
         h, key = s["host"], f"{s['group'][0]}|{s['group'][1]}"
         n = needs[(h["vcenterKey"], h["host"])]
         cells[(key, s["startsAt"])].append(h)
-        flat.append({"vcenterKey": h["vcenterKey"], "host": h["host"], "cluster": h.get("cluster"), "serial": norm_serial(h.get("serial")) or None,
+        flat.append({"vcenterKey": h["vcenterKey"], "host": h["host"], "cluster": h.get("cluster"), "serial": usable_serial(h.get("serial")) or None,
                      "serviceTag": usable_serial(h.get("serial")) or None, "wave": s["wave"], "night": s["night"], "group": key,
                      "startsAt": s["startsAt"], "endsAt": s["endsAt"], "target": n["target"], "reasons": n["reasons"]})
     cap = {ck: calc.wave_capacity({calc.group_key(hs[0]): hs}, inp.hosts, inp.vms, inp.health, inp.policy) for ck, hs in cells.items()}
@@ -200,7 +213,10 @@ def _build(db: Session, scope: str, params: Dict[str, Any], now: dt.datetime) ->
                       "capacity": [{"group": k, "startsAt": at, "hosts": [h["host"] for h in cells[(k, at)]], "reasons": cap[(k, at)]}
                                    for k, at in sorted(cells) if any(i["group"] == k and i["startsAt"] == at for i in its)],
                       "notes": [f"Đêm này trùng cửa sổ bảo trì toàn bộ: {x.title}." for x in all_wins if x.starts_at < hi and x.ends_at > lo]})
-    return {"scope": scope, "params": params, "groups": groups, "waves": waves, "excluded": len(inp.hosts) - len(work), "flat": flat,
+    taken = {(vc, h): pid for vc, h, pid in db.query(RolloutItem.vcenter_key, RolloutItem.host, RolloutItem.plan_id).join(RolloutPlan, RolloutPlan.id == RolloutItem.plan_id)
+                                                .filter(RolloutPlan.status == "active", RolloutItem.state == "planned", RolloutItem.host.in_([f["host"] for f in flat] or [""]))}
+    conflicts = [{"vcenterKey": f["vcenterKey"], "host": f["host"], "planId": taken[(f["vcenterKey"], f["host"])]} for f in flat if (f["vcenterKey"], f["host"]) in taken]
+    return {"scope": scope, "params": params, "groups": groups, "waves": waves, "excluded": len(inp.hosts) - len(work), "flat": flat, "conflicts": conflicts,
             "totals": {"hosts": len(flat), "groups": len(groups), "waves": len(waves)}}
 
 
@@ -211,7 +227,7 @@ def preview(db: Session, scope: Any, raw_params: Any, now: Optional[dt.datetime]
     return iso_tree({**out, "waves": [{**w, "night": w["night"].isoformat()} for w in out["waves"]]})
 
 
-def create(db: Session, user, title: Any, scope: Any, raw_params: Any, now: Optional[dt.datetime] = None) -> int:
+def create(db: Session, user, title: Any, scope: Any, raw_params: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     from ..owners.service import audit
     title = str(title or "").strip()
     if not title or len(title) > 255:
@@ -220,6 +236,9 @@ def create(db: Session, user, title: Any, scope: Any, raw_params: Any, now: Opti
     built = _build(db, scope, params, now or dt.datetime.utcnow())
     if not built["flat"]:
         _bad("Không có host nào cần nâng cấp theo phạm vi này.")
+    if built["conflicts"]:
+        names = ", ".join(f"{c['host']} (kế hoạch #{c['planId']})" for c in built["conflicts"][:10])
+        _bad(f"Host đã nằm trong kế hoạch khác đang chạy: {names}{'…' if len(built['conflicts']) > 10 else ''}.")
     plan = RolloutPlan(title=title, scope=scope, params=json.dumps(params), status="active", created_by=user.username)
     db.add(plan)
     db.flush()
@@ -228,26 +247,34 @@ def create(db: Session, user, title: Any, scope: Any, raw_params: Any, now: Opti
                for f in built["flat"])
     audit(db, user, "rollout.create", plan=plan.id, title=title, scope=scope, hosts=len(built["flat"]), waves=built["totals"]["waves"])
     db.commit()
-    return plan.id
+    return {"id": plan.id, "totals": built["totals"]}
 
 
 # ---------------------------------------------------------------- read
-def _item_view(it: RolloutItem, plan: RolloutPlan, inp: Inputs, params: Dict[str, Any]) -> Dict[str, Any]:
-    host = inp.host_now(it.serial, it.vcenter_key, it.host)
-    target, fw_now = json.loads(it.target), (inp.fw_of(host) if host else inp.fw.get(it.service_tag or "", []))
+def _item_view(it: RolloutItem, plan: RolloutPlan, inp: Optional[Inputs], params: Dict[str, Any], needs_now: bool = True) -> Dict[str, Any]:
+    """`inp` None = only the saved state is shown (closed plan). `needs_now` False skips host_needs (newReasons stays empty)."""
+    host = inp.host_now(it.serial, it.vcenter_key, it.host) if inp else None
+    target, fw_now = json.loads(it.target), (inp.fw.get(it.service_tag or "", []) if inp else [])
     wanted = {calc._fw_key(t) for t in target.get("firmware") or []}
     measured = [f["capturedAt"] for f in fw_now if calc._fw_key(f) in wanted and f.get("capturedAt")]
-    if it.state != "planned":
+    if plan.status == "closed":
+        status = {"state": it.final_state or it.state, "reasons": [it.note] if it.note else []}
+    elif it.state != "planned":
         status = {"state": it.state, "reasons": [it.note] if it.note else []}
     else:
         ok = all(inp.fw_ok.get(k, False) for k in {t["sourceKey"] for t in target.get("firmware") or []})
         status = calc.item_status({"target": target, "startsAt": it.starts_at}, host, fw_now, ok)
-    needs = calc.host_needs(host, plan.scope, inp.vmsa, inp.eogs, fw_now, inp.today, params.get("esxiTargetLine") or inp.default_line()) if host else {"reasons": []}
+    needs = calc.host_needs(host, plan.scope, inp.vmsa, inp.eogs, fw_now, inp.today, params.get("esxiTargetLine") or inp.default_line()) \
+        if host and needs_now and plan.status == "active" else {"reasons": []}
     return {"id": it.id, "vcenterKey": it.vcenter_key, "host": it.host, "cluster": it.cluster, "serial": it.serial, "serviceTag": it.service_tag,
             "wave": it.wave, "startsAt": it.starts_at, "endsAt": it.ends_at, "target": target, "reasons": json.loads(it.reasons),
             "manualState": it.state, "note": it.note, "maintWindowId": it.maint_window_id, "currentHost": host["host"] if host else None,
             "state": status["state"], "stateReasons": status["reasons"], "newReasons": calc.new_reasons(target, needs),
             "fwMeasuredAt": max(measured, default=None), "group": f"{it.vcenter_key}|{it.cluster or 'host:' + it.host}"}
+
+
+def _inputs_for(db: Session, now: dt.datetime, items: List[RolloutItem], light: bool) -> Inputs:
+    return Inputs(db, now, light=light, extra_tags={i.service_tag for i in items if i.service_tag})
 
 
 def _progress(views: List[Dict[str, Any]]) -> Dict[str, int]:
@@ -269,8 +296,9 @@ def listing(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     by_plan: Dict[int, List[RolloutItem]] = defaultdict(list)
     for it in db.query(RolloutItem).filter(RolloutItem.plan_id.in_([p.id for p in plans])):
         by_plan[it.plan_id].append(it)
-    inp = Inputs(db, now or dt.datetime.utcnow())
-    return iso_tree({"items": [{**_plan_out(p), "progress": _progress([_item_view(i, p, inp, json.loads(p.params)) for i in by_plan[p.id]])} for p in plans]})
+    active = [i for p in plans if p.status == "active" for i in by_plan[p.id]]
+    inp = _inputs_for(db, now or dt.datetime.utcnow(), active, light=True) if active else None
+    return iso_tree({"items": [{**_plan_out(p), "progress": _progress([_item_view(i, p, inp, json.loads(p.params), needs_now=False) for i in by_plan[p.id]])} for p in plans]})
 
 
 def _plan_or_404(db: Session, plan_id: int) -> RolloutPlan:
@@ -285,12 +313,13 @@ def detail(db: Session, plan_id: int, now: Optional[dt.datetime] = None) -> Dict
     plan = _plan_or_404(db, plan_id)
     now = now or dt.datetime.utcnow()
     rows = db.query(RolloutItem).filter(RolloutItem.plan_id == plan.id).order_by(RolloutItem.wave, RolloutItem.starts_at, RolloutItem.host).all()
-    inp, params = Inputs(db, now), json.loads(plan.params)
+    active = plan.status == "active"
+    inp, params = _inputs_for(db, now, rows, light=not active), json.loads(plan.params)
     views = [_item_view(i, plan, inp, params) for i in rows]
     cells: Dict[Tuple[str, dt.datetime], List[Dict[str, Any]]] = defaultdict(list)
     for v in views:
         host = inp.host_now(v["serial"], v["vcenterKey"], v["host"])
-        if host and v["state"] in ("pending", "unconfirmed"):
+        if active and host and v["state"] in ("pending", "unconfirmed"):
             cells[(v["group"], v["startsAt"])].append(host)
     cap = {ck: calc.wave_capacity({calc.group_key(hs[0]): hs}, inp.hosts, inp.vms, inp.health, inp.policy) for ck, hs in cells.items()}
     live = {i for (i,) in db.query(MaintWindow.id).filter(MaintWindow.id.in_([v["maintWindowId"] for v in views if v["maintWindowId"]] or [0]))}
@@ -301,13 +330,17 @@ def detail(db: Session, plan_id: int, now: Optional[dt.datetime] = None) -> Dict
 
 
 # ---------------------------------------------------------------- write
-def _delete_future_windows(db: Session, items: List[RolloutItem], now: dt.datetime) -> None:
+def _delete_future_windows(db: Session, user, items: List[RolloutItem], now: dt.datetime) -> None:
+    """Remove only the windows this plan made and nobody changed: scope ci, same start, not started yet (audited like the SLA page)."""
     from ..events.models import MaintWindow
+    from ..owners.service import audit
     ids = [i.maint_window_id for i in items if i.maint_window_id and i.starts_at > now]
-    if ids:
-        db.query(MaintWindow).filter(MaintWindow.id.in_(ids)).delete(synchronize_session=False)
+    wins = {w.id: w for w in db.query(MaintWindow).filter(MaintWindow.id.in_(ids))} if ids else {}
     for i in items:
-        if i.maint_window_id and i.starts_at > now:
+        w = wins.get(i.maint_window_id)
+        if w and w.scope == "ci" and w.starts_at == i.starts_at and w.starts_at > now:
+            audit(db, user, "maintenance.delete", title=w.title, scope=w.scope, scopeId=w.scope_id)
+            db.delete(w)
             i.maint_window_id = None
 
 
@@ -323,18 +356,27 @@ def mark(db: Session, user, item_id: int, state: Any, note: Any, now: Optional[d
         raise HTTPException(409, "Kế hoạch đã đóng.")
     it.state, it.note, it.updated_by, it.updated_at = state, str(note or "").strip()[:500] or None, user.username, now
     if state != "planned":
-        _delete_future_windows(db, [it], now)
+        _delete_future_windows(db, user, [it], now)
     audit(db, user, "rollout.mark", plan=it.plan_id, item=it.id, host=it.host, state=state)
     db.commit()
 
 
 def open_windows(db: Session, user, plan_id: int, wave: int, now: Optional[dt.datetime] = None) -> Dict[str, int]:
-    """One maintenance window per planned host of the wave that has none (idempotent through maint_window_id)."""
+    """One maintenance window per planned host of the wave that has none (idempotent through maint_window_id); hosts whose slot is
+    over or that are already done get none."""
+    from ..collectors.locks import SourceBusy, source_lock
+    try:
+        with source_lock("rollout-windows", str(plan_id)):
+            return _open_windows(db, user, plan_id, wave, now or dt.datetime.utcnow())
+    except SourceBusy:
+        raise HTTPException(409, "Đang mở cửa sổ cho kế hoạch này, thử lại sau.")
+
+
+def _open_windows(db: Session, user, plan_id: int, wave: int, now: dt.datetime) -> Dict[str, int]:
     from ..cmdb.models import vc_key
     from ..events import sla
     from ..events.models import MaintWindow
     from ..prechange.service import _lookup
-    now = now or dt.datetime.utcnow()
     plan = _plan_or_404(db, plan_id)
     if plan.status == "closed":
         raise HTTPException(409, "Kế hoạch đã đóng.")
@@ -343,9 +385,18 @@ def open_windows(db: Session, user, plan_id: int, wave: int, now: Optional[dt.da
         raise HTTPException(404, "Không có host nào ở đợt này.")
     live = {i for (i,) in db.query(MaintWindow.id).filter(MaintWindow.id.in_([i.maint_window_id for i in items if i.maint_window_id] or [0]))}
     todo = [i for i in items if i.maint_window_id not in live]
+    out = {"created": 0, "existing": len(items) - len(todo), "noCi": 0, "skippedPast": 0, "skippedDone": 0}
+    future = [i for i in todo if i.ends_at > now]
+    out["skippedPast"] = len(todo) - len(future)
+    if future:
+        inp, params = _inputs_for(db, now, future, light=True), json.loads(plan.params)
+        done = {i.id for i in future if _item_view(i, plan, inp, params, needs_now=False)["state"] == "done"}
+        out["skippedDone"] = len(done)
+        todo = [i for i in future if i.id not in done]
+    else:
+        todo = []
     phys = _lookup(db, "physical_server", (i.service_tag for i in todo)) if plan.scope != "esxi" else {}
     hyp = _lookup(db, "hypervisor_host", (vc_key(i.vcenter_key, i.host) for i in todo))
-    out = {"created": 0, "existing": len(items) - len(todo), "noCi": 0}
     for i in todo:
         ci = phys.get(i.service_tag) or hyp.get(vc_key(i.vcenter_key, i.host))
         if ci is None:
@@ -362,7 +413,15 @@ def open_windows(db: Session, user, plan_id: int, wave: int, now: Optional[dt.da
 def close(db: Session, user, plan_id: int, now: Optional[dt.datetime] = None) -> None:
     from ..owners.service import audit
     plan = _plan_or_404(db, plan_id)
-    plan.status, plan.closed_at = "closed", now or dt.datetime.utcnow()
+    now = now or dt.datetime.utcnow()
+    if plan.status == "closed":
+        return
+    items = db.query(RolloutItem).filter(RolloutItem.plan_id == plan.id).all()
+    inp, params = _inputs_for(db, now, items, light=True), json.loads(plan.params)
+    for i in items:
+        i.final_state = _item_view(i, plan, inp, params, needs_now=False)["state"]
+    _delete_future_windows(db, user, items, now)
+    plan.status, plan.closed_at = "closed", now
     audit(db, user, "rollout.close", plan=plan.id, title=plan.title)
     db.commit()
 
@@ -371,7 +430,7 @@ def delete(db: Session, user, plan_id: int, now: Optional[dt.datetime] = None) -
     from ..owners.service import audit
     plan = _plan_or_404(db, plan_id)
     items = db.query(RolloutItem).filter(RolloutItem.plan_id == plan.id).all()
-    _delete_future_windows(db, items, now or dt.datetime.utcnow())
+    _delete_future_windows(db, user, items, now or dt.datetime.utcnow())
     for i in items:
         db.delete(i)
     db.delete(plan)

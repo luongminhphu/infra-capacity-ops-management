@@ -31,7 +31,7 @@ class RolloutItem(Base):
                       Index("ix_rollout_item_wave", "plan_id", "wave"))
 
     id = Column(Integer, primary_key=True)
-    plan_id = Column(Integer, ForeignKey("rollout_plan.id", ondelete="CASCADE"), nullable=False, index=True)
+    plan_id = Column(Integer, ForeignKey("rollout_plan.id", ondelete="CASCADE"), nullable=False)
     vcenter_key = Column(String(64), nullable=False)
     host = Column(String(255), nullable=False)
     cluster = Column(String(255))
@@ -44,6 +44,7 @@ class RolloutItem(Base):
     reasons = Column(Text, nullable=False)                      # JSON list of reasons when the plan was made
     state = Column(String(8), nullable=False, default="planned")
     note = Column(String(500))
+    final_state = Column(String(16))                            # derived state frozen when the plan is closed
     updated_by = Column(String(255))
     updated_at = Column(DateTime)
     maint_window_id = Column(Integer)                           # no FK: the window can be deleted on its own page

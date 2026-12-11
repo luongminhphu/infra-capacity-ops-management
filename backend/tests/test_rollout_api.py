@@ -155,3 +155,69 @@ def test_open_windows_idempotent_and_mark_removes(admin, world):
     db.expire_all()
     assert db.query(MaintWindow).filter(MaintWindow.title.like("%kế hoạch #%")).count() == 0
     db.close()
+
+
+def test_junk_serial_matches_by_name(admin, world):
+    world[0]["serial"] = world[1]["serial"] = "To be filled by O.E.M."
+    pid = _create(admin)
+    items = {i["host"]: i for i in admin.get(f"/api/rollout/{pid}").json()["items"]}
+    assert items["esxA"]["serial"] is None and items["esxA"]["currentHost"] == "esxA" and items["esxB"]["currentHost"] == "esxB"
+    world[0]["esxiBuild"] = "24585383"
+    states = {i["host"]: i["state"] for i in admin.get(f"/api/rollout/{pid}").json()["items"]}
+    assert states["esxA"] == "done" and states["esxB"] == "pending"
+
+
+def test_close_freezes_state_and_removes_future_windows(admin, world):
+    db = SessionLocal()
+    for h in ("esxA", "esxB", "esxC"):
+        db.add(Ci(type="hypervisor_host", name=h, source_kind="vcenter", source_key=vc_key("rvc", h), attrs="{}", status="active", first_seen=NOW, last_seen=NOW))
+    db.commit()
+    pid = _create(admin)
+    for w in sorted({i["wave"] for i in admin.get(f"/api/rollout/{pid}").json()["items"]}):
+        admin.post(f"/api/rollout/{pid}/waves/{w}/maintenance")
+    like = MaintWindow.title.like("%kế hoạch #%")
+    assert db.query(MaintWindow).filter(like).count() == 3
+    mine = db.query(MaintWindow).filter(like).first()
+    mine.scope, mine.scope_id = "all", None                                             # edited by hand: not ours any more
+    db.commit()
+    world[0]["esxiBuild"] = "24585383"                                                  # esxA done at close time
+    assert admin.post(f"/api/rollout/{pid}/close").status_code == 200
+    db.expire_all()
+    assert db.query(MaintWindow).filter(like).count() == 1 and db.query(MaintWindow).filter(like).one().scope == "all"
+    world[0]["esxiBuild"] = "1"                                                         # live data changes afterwards
+    d = admin.get(f"/api/rollout/{pid}").json()
+    assert {i["host"]: i["state"] for i in d["items"]}["esxA"] == "done" and d["progress"]["done"] == 1
+    assert all(i["newReasons"] == [] for i in d["items"])
+    assert admin.get("/api/rollout").json()["items"][0]["progress"]["done"] == 1
+    db.close()
+
+
+def test_open_windows_skips_past_and_done(admin, world):
+    db = SessionLocal()
+    for h in ("esxA", "esxB", "esxC", "esxD"):
+        db.add(Ci(type="hypervisor_host", name=h, source_kind="vcenter", source_key=vc_key("rvc", h), attrs="{}", status="active", first_seen=NOW, last_seen=NOW))
+    db.commit()
+    pid = _create(admin)
+    wave = min(i["wave"] for i in admin.get(f"/api/rollout/{pid}").json()["items"])
+    world[3]["esxiBuild"] = "24585383"                                                  # esxD (wave 1) already patched
+    r = admin.post(f"/api/rollout/{pid}/waves/{wave}/maintenance").json()
+    assert r["created"] == 0 and r["skippedDone"] == 1 and r["skippedPast"] == 0
+    row = db.query(RolloutItem).filter_by(plan_id=pid, host="esxD").one()
+    row.ends_at = NOW - dt.timedelta(hours=1)
+    db.commit()
+    world[3]["esxiBuild"] = "24000000"
+    r = admin.post(f"/api/rollout/{pid}/waves/{wave}/maintenance").json()
+    assert r["created"] == 0 and r["skippedPast"] == 1
+    db.close()
+
+
+def test_start_date_range_and_conflicts(admin, world):
+    far = (dt.date.today() + dt.timedelta(days=400)).isoformat()
+    for bad in (far, "0001-01-01", "9999-12-31"):
+        assert admin.post("/api/rollout/preview", json={"scope": "esxi", "params": {**PARAMS, "startDate": bad}}).status_code == 422, bad
+    r = admin.post("/api/rollout", json={"title": "A", "scope": "esxi", "params": PARAMS})
+    assert r.status_code == 200 and r.json()["totals"] == {"hosts": 4, "groups": 1, "waves": 3} and r.json()["id"]
+    pv = admin.post("/api/rollout/preview", json={"scope": "esxi", "params": PARAMS}).json()
+    assert sorted(c["host"] for c in pv["conflicts"]) == ["esxA", "esxB", "esxC", "esxD"] and pv["conflicts"][0]["planId"] == r.json()["id"]
+    r2 = admin.post("/api/rollout", json={"title": "B", "scope": "esxi", "params": PARAMS})
+    assert r2.status_code == 422 and "esxA" in r2.text
