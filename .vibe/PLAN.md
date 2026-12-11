@@ -19,32 +19,31 @@ Trước khi bảo trì một host / datastore / cluster, người vận hành m
 ## Ngoài phạm vi
 Không gửi email (chỉ nháp .eml như rà soát owner). Không gọi hạ tầng (chỉ đọc DB). Không lập lịch nhiều đợt (đó là N2). Datastore phụ của VM (builder chỉ có datastore chính) — ghi giới hạn.
 
-## Quyết định
-- D1: mục tiêu dùng đúng chuỗi của Mô phỏng sự cố `host|cluster|datastore:<vc>:<name>`; khung giờ thay đổi `from`/`to` (mặc định ngày mai 22:00–02:00 giờ VN, ≤ 14 ngày như cửa sổ bảo trì).
-- D2: một nguồn số cho VM bị ảnh hưởng + khả năng chịu tải:
-  - host / datastore → `outage.service.run(targets=[t])` (VM dừng, HA restart có đủ chỗ trong cluster còn lại — đúng câu hỏi N+1 khi đưa host vào bảo trì; datastore → VM dừng, không áp N+1);
-  - cluster (vá lần lượt từng host) → `capacity.evaluate_ha_headroom` của cluster đó (mất host lớn nhất) + danh sách VM của cluster; không đụng `capacity.py` / `core.js`.
-- D3: backup: helper `dr.service.vm_backups(db, vm_rows)` → bản khôi phục được mới nhất mỗi VM (`BackupImageState` qua `vm_client_keys`); ngưỡng = RPO theo mức quan trọng của hệ thống (`rpo_by_criticality`), VM không hệ thống → mức 3; `dr.service.report` dùng lại helper (quy tắc 12). Không có nguồn NetBackup / tắt module backup → mục “chưa có dữ liệu backup”, không tính vào kết luận.
-- D4: owner: helper gộp `owners.service.systems_of_vms(db, ci_ids)` (một truy vấn join).
-- D5: sự cố / cảnh báo đang mở trên CI bị ảnh hưởng (mục tiêu + host + VM + datastore): `OpsIncident` chưa resolved theo ci_id / root_ci_id, `OpsEventOpen` theo ci_id; ẩn nguồn theo tính năng như `events._hidden_sources`.
-- D6: cửa sổ bảo trì trùng = `sla.windows(from,to)` ∩ phủ CI bị ảnh hưởng; sửa `sla.ci_cover` đi theo `member_of` (cửa sổ trên cluster phủ host + VM của nó) — là sửa lỗi, đổi SLA hiện có theo hướng đúng.
-- D7: kết luận: Không nên làm (crit) khi VM không có chỗ HA / cluster mất N+1 hoặc có sự cố crit đang mở trên CI; Cần xem lại (warn/bad) khi VM mức 1–2 quá RPO, sự cố khác đang mở, hoặc trùng cửa sổ bảo trì khác; còn lại Sẵn sàng. Mỗi lý do một dòng.
-- D8: nháp thông báo: `OwnerMailTemplate` kind mới `prechange` + bộ trường cố định riêng; tách phần dựng .eml chung trong `mail_drafts` (đính kèm tuỳ chọn) — rà soát giữ nguyên hành vi. Một .eml mỗi owner (To owner, Cc deputy), .zip khi nhiều.
-- D9: quyền: xem trang / PDF / Excel `get_current_user` + bộ lọc owner (OwnerScope); tải nháp email + mở cửa sổ bảo trì `require_owner_admin` (giống mail-drafts / maintenance hiện có), audit.
-- D10: giao diện: Vận hành → Sự cố & thay đổi → tab “Kiểm tra trước thay đổi” (`#/incidents/prechange?t=&from=&to=`); nút trên thẻ host / datastore / cluster cạnh “Mô phỏng sự cố”. Mở cửa sổ bảo trì ngay trên trang (scope ci = CI mục tiêu, khung giờ đã chọn).
-- D11: PDF / Excel vào Trung tâm báo cáo nhóm Sức khoẻ & cấu hình hạ tầng (quy tắc 10).
+## Quyết định (sau Gate 1 — CHALLENGES N1-F1…F10)
+- D1: mục tiêu dùng chuỗi của Mô phỏng sự cố `host|cluster|datastore:<vc>:<name>` (`outage.calc.parse_target`); khung giờ `from`/`to` (mặc định ngày mai 22:00–02:00 VN, ≤ 14 ngày). Snapshot `include_import=False`.
+- D2 (F1): KHÔNG dùng `outage.run` (câu hỏi “host chết”). VM bị ảnh hưởng = `outage.calc.affected` (thuần). Sức chứa = `capacity.build_capacity_model(host còn lại, VM bật của cluster, policy)`; host còn lại = host của cluster − mục tiêu − host không connected − host `HostHealthState.maintenance`; mục tiêu cluster (vá lần lượt) = trừ thêm host lớn nhất trong số còn lại; cluster 1 host / 0 host còn lại → crit “không có chỗ chuyển VM”. Thêm kiểm VM bật lớn nhất (RAM) ≤ RAM host lớn nhất còn lại. HA / DRS tắt hoặc không rõ = dòng thông tin (“phải vMotion tay”), không phải crit. VM chỉ nằm trên datastore local của host mục tiêu = warn “phải tắt trong lúc bảo trì”. Mục tiêu datastore: không áp sức chứa. Không đụng `capacity.py` / `core.js`.
+- D3 (F2, F3): `dr.service.vm_backups(db, vm_rows)` trả mỗi VM 4 trạng thái: `ok` (trong RPO) / `late` (quá RPO) / `none` (không có bản trong catalog) / `ambiguous` (khoá client trùng nhiều VM). Ngưỡng = RPO theo mức quan trọng (hệ thống active), VM không hệ thống → mức 3 nhưng `none` của VM không hệ thống vẫn tính “Cần xem lại”. `dr.report` dùng lại helper. Không khai báo nguồn NetBackup → “không kiểm” (ghi rõ, không tính); khai báo mà lỗi / stale (`source_status`) → “không kiểm được” = trần Cần xem lại.
+- D4: `owners.service.systems_of_vms(db, ci_ids)` một join, chỉ hệ thống active (A2).
+- D5 (F4): sự cố / sự kiện mở trên CI bị ảnh hưởng (lô theo `impact.CHUNK`). Chỉ nhóm nguồn khả dụng `health, alarm, hardware, storage, datastore, flex, backup, vcenter` trên mục tiêu / host / datastore với mức crit → Không nên làm; còn lại → liệt kê, bad/crit = Cần xem lại. Ẩn nguồn theo tính năng.
+- D6 (F5): sửa `sla.ci_cover` theo `member_of` (cluster → host → VM). Chấp nhận hồi tố cho cửa sổ cluster cũ (người tạo đã có ý phủ cluster); ghi docs (SLA live có thể khác PDF tháng đã lưu). Test `muted_alert_keys` với cửa sổ cluster. Trang hiện “cảnh báo của N host / M VM sẽ bị giữ im” trước nút mở cửa sổ.
+- D7: kết luận lấy mức xấu nhất của các dòng lý do: crit → Không nên làm; warn/bad hoặc “không kiểm được” → Cần xem lại; còn lại Sẵn sàng. Có dòng “số liệu tính đến <giờ snapshot>” (Q4); snapshot vCenter của mục tiêu cũ > 24 giờ so với now, hoặc không tìm thấy CI mục tiêu → “không kiểm được”.
+- D8 (F6, F10, Q1): `OwnerMailTemplate` kind `prechange`: CHECK mới `ck_owner_mail_template_kind_v2` + tên cũ vào `RETIRED_CHECKS`; `get_template` / `save_template` / `_check` / placeholders theo kind; audit action riêng (không đụng `DRAFT_ACTION`); tách dựng .eml chung, đính kèm tuỳ chọn (rà soát giữ nguyên). Một .eml mỗi owner: To owner, Cc deputy + `support_emails`; .zip khi nhiều. Đếm “N VM / M hệ thống không có người nhận” trên trang + biên bản.
+- D9 (F7): xem trang / PDF / Excel `get_current_user`; trang KHÔNG áp bộ lọc owner (một dòng ghi rõ) — kết luận và người nhận luôn trên toàn bộ VM bị ảnh hưởng. Nháp email + mở cửa sổ `require_owner_admin` + audit.
+- D10 (F8): tab “Kiểm tra trước thay đổi” ở Vận hành → Sự cố & thay đổi (`#/incidents/prechange?t=&from=&to=`), nút trên thẻ host / datastore / cluster. Cửa sổ scope ci = CI mục tiêu chồng khung giờ = “cửa sổ của thay đổi này” (không là lý do, ẩn nút mở).
+- D11: PDF / Excel vào Trung tâm báo cáo nhóm Sức khoẻ & cấu hình hạ tầng, `feature` None; phần backup tự ẩn khi tắt module backup (A3).
+- D12 (F9): mục tiêu datastore: `DatastoreState.vm_count` > số VM tìm thấy (nếu nguồn có điền) → dòng “N VM khác có đĩa trên datastore này” = Cần xem lại.
 
 ## Tiêu chí hoàn thành
-- [ ] `pytest tests -q` pass; test số cụ thể cho kết luận, RPO theo mức, N+1 host / cluster, cửa sổ trùng (gồm cửa sổ trên cluster phủ VM).
+- [ ] `pytest tests -q` pass; test số cụ thể: sức chứa host / cluster (host đang bảo trì bị trừ, HA tắt không crit, VM lớn nhất không vừa), backup 4 trạng thái, cửa sổ cluster phủ VM + muted keys, kết luận + “không kiểm được”, CHECK v2.
 - [ ] `test_report_center`, `test_api_catalog`, `test_frontend_api_usage`, `test_owner_access` pass.
 - [ ] `ui_audit.js` trang mới 1440 + 390 px sáng / tối: 0 lỗi.
-- [ ] Nháp .eml: `X-Unsent: 1`, To owner / Cc deputy, danh sách VM có IP, mở được.
+- [ ] Nháp .eml: `X-Unsent: 1`, To owner / Cc deputy + support, danh sách VM có IP.
 
 ## Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| N1-1 | Helper: `systems_of_vms`, `dr.vm_backups` (+ dr.report dùng lại), `sla.ci_cover` theo member_of + `windows_touching`, sự cố / cảnh báo mở theo CI; test | — | TB | todo |
-| N1-2 | `prechange/service.py` (một nguồn số) + router `/api/prechange` + nháp email kind `prechange` (tách dựng .eml) + test | N1-1 | Cao (auth, email) | todo |
+| N1-1 | Helper: `systems_of_vms`, `dr.vm_backups` 4 trạng thái (+ dr.report dùng lại), `sla.ci_cover` theo member_of, sự cố / sự kiện mở theo CI; test | — | TB | doing |
+| N1-2 | `prechange/` (calc thuần + service một nguồn số) + router `/api/prechange` + nháp email kind `prechange` (CHECK v2, tách .eml) + test | N1-1 | Cao (auth, email, schema) | todo |
 | N1-3 | Trang + nút thẻ + routes + api client + docs | N1-2 | TB | todo |
 | N1-4 | PDF / Excel + Trung tâm báo cáo | N1-2 | Thấp | todo |
 

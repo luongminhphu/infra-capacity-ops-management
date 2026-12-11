@@ -1,3 +1,21 @@
+# Gate 1 N1 — Kiểm tra trước thay đổi (11/12): BLOCK → xử lý bằng đổi plan
+## N1-F1 [Blocker] outage.run trả lời "host chết", không phải "bảo trì"
+- Quyết định: Accepted → D2 mới: `calc.affected` + `build_capacity_model` trên host còn lại (trừ host bảo trì / không connected), HA tắt = thông tin, VM local datastore = warn, kiểm VM lớn nhất (Q2).
+## N1-F2 [Major] VM chưa từng backup / không hệ thống lọt
+- Quyết định: Accepted → 4 trạng thái ok/late/none/ambiguous (gồm khoá trùng), `none` mức 1–2 hoặc không hệ thống = Cần xem lại.
+## N1-F3 [Major] dữ liệu cũ / thiếu không hạ kết luận
+- Quyết định: Accepted → trạng thái "không kiểm được" (trần Cần xem lại), độ tươi từ `source_status`, snapshot mục tiêu > 24 giờ, CI không thấy.
+## N1-F4 [Major] mọi crit đều chặn
+- Quyết định: Accepted → chỉ nhóm nguồn khả dụng trên mục tiêu / host / datastore mới chặn; lô IN theo CHUNK.
+## N1-F5 [Major] ci_cover theo member_of đổi cả tắt cảnh báo + hồi tố SLA
+- Quyết định: Accepted có điều kiện → test muted keys, trang báo số host / VM bị giữ im, docs ghi hồi tố. Không đếm được prod từ đây; hồi tố coi là đúng ý người tạo cửa sổ cluster.
+## N1-F6 [Major] CHECK kind trên PostgreSQL
+- Quyết định: Accepted → `ck_owner_mail_template_kind_v2` + RETIRED_CHECKS, theo kind, audit action riêng, tách đính kèm.
+## N1-F7 [Major] bộ lọc owner làm sai kết luận
+- Quyết định: Accepted → trang không áp bộ lọc owner, ghi một dòng.
+## N1-F8..F10 [Minor] cửa sổ của chính thay đổi, datastore vm_count, người không được báo
+- Quyết định: Accepted cả ba (D10, D12, D8). Q1 support_emails → Cc (giả định, chỉ là nháp); Q3 include_import=False; Q4 dòng "tính đến".
+
 # CHALLENGES — ICO tự mô tả (10/12)
 
 Gate 1 (plan + `docs/design/ico-architecture-model.md`), kết luận PASS WITH CONCERNS.
