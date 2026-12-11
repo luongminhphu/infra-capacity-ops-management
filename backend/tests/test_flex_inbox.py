@@ -125,25 +125,80 @@ def _jwt(exp):
     return f"x.{seg}.y"
 
 
-def test_token_expiry_fills_credential_expires_once(db):
+def test_token_expiry_parsed_and_collector_leaves_data_source_alone(db):
     from app.flex.client import token_expires_at
     exp = int(dt.datetime(2027, 3, 1, 12, tzinfo=dt.timezone.utc).timestamp())
     assert token_expires_at(_jwt(exp)) == dt.datetime(2027, 3, 1, 12)
     row = db.query(DataSource).filter_by(kind="flex", key=KEY).one()
     data = {"nodes": [], "storage": None, "instances": [], "note": None, "tokenExpiresAt": dt.datetime(2027, 3, 1, 12)}
-    cfg = FlexConfig(key=KEY, name="n", host="")
-    collector.store(db, cfg, data, dt.datetime.utcnow())
+    collector.store(db, FlexConfig(key=KEY, name="n", host=""), data, dt.datetime.utcnow())
     db.commit()
     db.refresh(row)
-    assert row.credential_expires == dt.date(2027, 3, 1)
-    data["tokenExpiresAt"] = dt.datetime(2027, 6, 1)
-    collector.store(db, cfg, data, dt.datetime.utcnow())
+    assert row.credential_expires is None
+
+
+def _cred(db, today):
+    return [i for i in inbox.credential_items(db, today) if "flex" in i["alertKey"]]
+
+
+def test_token_expiry_reminder_follows_the_state_row(db, monkeypatch):
+    today = dt.date(2027, 2, 20)
+    _sync(db)
+    st = db.get(FlexSourceState, KEY)
+    st.token_expires_at = dt.datetime(2027, 3, 2, 12)                 # in 10 days
     db.commit()
-    db.refresh(row)
-    assert row.credential_expires == dt.date(2027, 3, 1)
-    row.credential_expires = dt.date(2028, 1, 1)
+    got = _cred(db, today)
+    assert len(got) == 1 and got[0]["level"] == "warn" and "hết hạn sau 10 ngày" in got[0]["title"] and got[0]["role"] == "admin"
+    st.token_expires_at = None                                        # token replaced: no exp claim any more
     db.commit()
-    collector.store(db, cfg, data, dt.datetime.utcnow())
+    assert _cred(db, today) == []
+    # an admin-entered date on the same source wins: one reminder, not two
+    st.token_expires_at = dt.datetime(2027, 3, 2, 12)
+    db.query(DataSource).filter_by(kind="flex", key=KEY).one().credential_expires = dt.date(2027, 3, 5)
     db.commit()
-    db.refresh(row)
-    assert row.credential_expires == dt.date(2028, 1, 1)
+    got = _cred(db, today)
+    assert len(got) == 1 and "hết hạn sau 13 ngày" in got[0]["title"]
+
+
+def test_env_source_token_expiry_has_a_reminder(db, monkeypatch):
+    from app import config
+    db.query(DataSource).filter(DataSource.kind == "flex").delete()
+    db.commit()
+    monkeypatch.setenv("FLEX_2_HOST", "flex-env.corp.local")
+    monkeypatch.setenv("FLEX_2_KEY", "flex-env")
+    monkeypatch.setenv("FLEX_2_TOKEN", "t")
+    from app import sources
+    sources.invalidate_cache()
+    config.get_settings.cache_clear()
+    try:
+        db.add(FlexSourceState(source_key="flex-env", token_expires_at=dt.datetime(2027, 3, 2, 12)))
+        db.commit()
+        got = _cred(db, dt.date(2027, 2, 20))
+        assert len(got) == 1 and "flex-env" in got[0]["alertKey"]
+    finally:
+        monkeypatch.undo()
+        config.get_settings.cache_clear()
+        sources.invalidate_cache()
+        db.query(FlexSourceState).filter_by(source_key="flex-env").delete()
+        db.commit()
+
+
+def test_node_with_only_a_read_error_has_no_item(db):
+    _sync(db)
+    db.query(FlexComponent).delete()
+    n = db.query(FlexNode).one()
+    n.error = "timeout"
+    db.commit()
+    assert _node_items(db) == []
+    n.hw_error_code = "V-476-0-30002"
+    db.commit()
+    its = _node_items(db)
+    assert len(its) == 1 and "Lần đọc gần nhất lỗi: timeout" in its[0]["detail"] and "lần đọc gần nhất lỗi" not in its[0]["title"]
+
+
+def test_component_without_state_text_says_loi(db):
+    _sync(db)
+    c = db.query(FlexComponent).filter(FlexComponent.level.in_(("bad", "crit"))).first()
+    c.state = c.status = None
+    db.commit()
+    assert "None" not in _node_items(db)[0]["detail"]

@@ -5,6 +5,7 @@ All secrets (vCenter passwords, JWT secret, admin bootstrap password) come from
 environment variables / .env — never hardcoded and never committed to git.
 """
 import ipaddress
+import logging
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -468,15 +469,28 @@ class Settings(BaseSettings):
 
     def env_flex(self) -> list:
         from .flex import FlexConfig
+        from .sources import SourceError, validate_ca_pem, validate_host
         result = []
         for i in range(1, 5):
             env = lambda k, d="", p=f"FLEX_{i}_": os.environ.get(p + k, d)  # noqa: E731
             host, demo = env("HOST"), env("DEMO", "false").lower() in ("1", "true", "yes")
             if not host and not demo:
                 continue
+            try:
+                host = validate_host(host) if host else host
+            except SourceError:
+                logging.getLogger(__name__).warning("FLEX_%d_HOST is not a valid host name: source skipped", i)
+                continue
+            ca_pem = ""
+            if env("CA_CERT"):                          # path of a PEM file, like NETBACKUP_i_CA_CERT
+                try:
+                    with open(env("CA_CERT")) as f:
+                        ca_pem = validate_ca_pem(f.read())
+                except (SourceError, OSError) as exc:
+                    logging.getLogger(__name__).warning("FLEX_%d_CA_CERT not used: %s", i, type(exc).__name__)
             result.append(FlexConfig(
                 key=env("KEY", f"flex{i}"), name=env("NAME", host or f"Flex demo {i}"), host=host or f"flex-demo-{i}.local",
-                port=int(env("PORT", "443") or 443), token=env("TOKEN"), demo=demo,
+                port=int(env("PORT", "443") or 443), token=env("TOKEN"), demo=demo, ca_pem=ca_pem,
                 verify_tls=env("VERIFY_SSL", "false").lower() in ("1", "true", "yes"), origin="env"))
         return result
 

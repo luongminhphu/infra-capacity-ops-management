@@ -23,7 +23,7 @@ router = APIRouter(prefix="/api/admin/sources", tags=["sources"])
 status_router = APIRouter(prefix="/api/sources", tags=["sources"])
 FAMILY_OF_KIND = {"vcenter": "virtualization", "proxmox": "virtualization", "nutanix": "virtualization", "netbackup": "backup",
                   "pure": "storage", "netapp": "storage", "ome": "hardware", "gestioip": "ipam", "sdp": "itsm",
-                  "sophos": "endpoint", "zabbix": "monitoring", "flex": "backup",
+                  "sophos": "endpoint", "zabbix": "monitoring", "flex": "flex",
                   "elastic": "std_agents", "pmp": "std_agents"}
 
 
@@ -40,7 +40,7 @@ def _sync_task(fam: str, cfg, settings):
     from ..collectors import scheduler
     if fam == "virtualization":
         return lambda: scheduler._sync_vcenter_task(cfg, settings)
-    if fam == "backup" and cfg.kind == "flex":
+    if fam == "flex":
         return lambda: scheduler._sync_flex_task(cfg)
     if fam == "backup":
         return lambda: scheduler._sync_backup_task(cfg, settings)
@@ -241,11 +241,6 @@ def create_source(request: Request, data: Dict[str, Any] = Body(...), user: User
     agent_kinds = (*sources.STD_AGENT_KINDS, "sdp")             # one std_agent_host / state row per key across these kinds
     if row.kind in agent_kinds and db.query(DataSource).filter(DataSource.kind.in_(agent_kinds), DataSource.key == row.key).first():
         raise HTTPException(409, f"Mã {row.key} đã dùng cho một nguồn agent khác — chọn mã khác.")
-    backup_kinds = ("netbackup", "flex")                         # one "backup" status family: (family, key) must be unique
-    if row.kind in backup_kinds and (
-            db.query(DataSource).filter(DataSource.kind.in_(backup_kinds), DataSource.key == row.key).first()
-            or any(c.key == row.key for c in (*get_settings().netbackups(), *get_settings().flex()))):
-        raise HTTPException(409, f"Mã {row.key} đã dùng cho một nguồn Backup khác — chọn mã khác.")
     row.updated_by, row.updated_at = user.username, dt.datetime.utcnow()
     db.add(row)
     db.flush()

@@ -76,7 +76,7 @@ async function loadSources() {
     srcState.items = r.items;
     srcState.domainTypes = r.domainTypes;
     srcKeyBox(r);
-    $('#btnSrcImportEnv').classList.toggle('hidden', !r.items.some(i => i.origin === 'env' && !i.replacedByUi));
+    $('#btnSrcImportEnv').classList.toggle('hidden', !r.items.some(i => i.origin === 'env' && !i.replacedByUi && i.kind !== 'flex'));
     $('#srcTable tbody').innerHTML = r.items.length ? r.items.map(srcRow).join('')
       : uiEmptyRow(7, 'Chưa có nguồn dữ liệu — bấm “Thêm nguồn” rồi chọn loại.');
     refreshIcons();

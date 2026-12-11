@@ -61,9 +61,32 @@ def test_real_test_connection_message_and_no_token(monkeypatch):
     assert "SECRET-TOKEN" not in str(e.value)
 
 
-def test_flex_key_cannot_reuse_a_netbackup_key(app_, admin):
+def test_netbackup_ui_source_syncs_and_flex_has_its_own_family(app_, admin):
     nbu = admin.post("/api/admin/sources", json={"kind": "netbackup", "key": "bk-same", "name": "NBU", "demo": True})
     assert nbu.status_code == 200, nbu.text
-    r = admin.post("/api/admin/sources", json={**DEMO, "key": "bk-same"})
-    assert r.status_code == 409 and "Backup" in r.json()["detail"]
+    flex = admin.post("/api/admin/sources", json={**DEMO, "key": "bk-same"})   # same code as the NBU source: no longer a clash
+    assert flex.status_code == 200, flex.text
+    s = admin.post(f"/api/admin/sources/{nbu.json()['id']}/sync")
+    assert s.status_code == 200 and s.json()["ok"], s.text
+    assert s.json()["status"]["family"] == "backup"
+    with SessionLocal() as db:
+        fams = {(i["family"], i["key"]) for i in source_status.status_all(db)}
+        assert {("backup", "bk-same"), ("flex", "bk-same")} <= fams
+        assert source_status.FAMILIES["flex"] == "Flex Appliance"
     admin.delete(f"/api/admin/sources/{nbu.json()['id']}")
+    admin.delete(f"/api/admin/sources/{flex.json()['id']}")
+
+
+def test_failed_flex_source_does_not_change_backup_family():
+    items = [{"family": "backup", "state": "ok"}, {"family": "flex", "state": "error"}]
+    fams = {f["family"]: f["state"] for f in source_status.summary(
+        [{**i, "key": "k"} for i in items])["families"]}
+    assert fams == {"backup": "ok", "flex": "error"}
+
+
+def test_env_flex_skips_invalid_host(monkeypatch):
+    from app.config import Settings
+    monkeypatch.setenv("FLEX_1_HOST", "bad/host")
+    monkeypatch.setenv("FLEX_2_HOST", "Flex.Corp.Local")
+    got = Settings().env_flex()
+    assert [(c.key, c.host) for c in got] == [("flex2", "flex.corp.local")]

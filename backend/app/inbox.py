@@ -497,18 +497,33 @@ def lifecycle_items(db: Session) -> List[Dict[str, Any]]:
 
 def credential_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     """Enabled UI sources whose API key / password expires within CREDENTIAL_WARN_DAYS (or already has)."""
+    from .config import get_settings
+    from .flex.models import FlexSourceState
     from .models import DataSource
     from .sources import CREDENTIAL_WARN_DAYS
     out = []
-    rows = (db.query(DataSource).filter(DataSource.enabled.is_(True), DataSource.credential_expires.isnot(None),
-                                        DataSource.credential_expires <= today + dt.timedelta(days=CREDENTIAL_WARN_DAYS)))
-    for r in rows:
-        days = (r.credential_expires - today).days
+    limit = today + dt.timedelta(days=CREDENTIAL_WARN_DAYS)
+
+    def add(kind: str, key: str, name: str, host: str, expires: dt.date) -> None:
+        days = (expires - today).days
         lv = "crit" if days < 0 else "warn"
         when = "đã hết hạn" if days < 0 else "hết hạn hôm nay" if days == 0 else f"hết hạn sau {days} ngày"
-        out.append(item("lifecycle", lv, _key("lc", "cred", r.kind, r.key, lv), f"Key / mật khẩu nguồn {r.name} {when}",
-                        f"{r.kind} · {r.host} · hạn {r.credential_expires:%d/%m/%Y}. Gia hạn rồi cập nhật ở Cài đặt → Nguồn dữ liệu.",
-                        page="set-sources", page_label="Sửa nguồn", due=r.credential_expires, role="admin", push=True))
+        out.append(item("lifecycle", lv, _key("lc", "cred", kind, key, lv), f"Key / mật khẩu nguồn {name} {when}",
+                        f"{kind} · {host} · hạn {expires:%d/%m/%Y}. Gia hạn rồi cập nhật ở Cài đặt → Nguồn dữ liệu.",
+                        page="set-sources", page_label="Sửa nguồn", due=expires, role="admin", push=True))
+
+    admin_dated = set()
+    for r in db.query(DataSource).filter(DataSource.enabled.is_(True), DataSource.credential_expires.isnot(None)):
+        admin_dated.add((r.kind, r.key))
+        if r.credential_expires <= limit:
+            add(r.kind, r.key, r.name, r.host, r.credential_expires)
+    # Flex token expiry read from the JWT (covers environment sources); an admin-entered date on the same source wins.
+    cfgs = {c.key: c for c in get_settings().flex()}
+    if cfgs:
+        for st in db.query(FlexSourceState).filter(FlexSourceState.source_key.in_(cfgs), FlexSourceState.token_expires_at.isnot(None)):
+            c = cfgs[st.source_key]
+            if ("flex", c.key) not in admin_dated and st.token_expires_at.date() <= limit:
+                add("flex", c.key, c.name or c.key, c.host, st.token_expires_at.date())
     return out
 
 
@@ -822,20 +837,20 @@ def flex_items(db: Session) -> List[Dict[str, Any]]:
         if parts:
             lv = parts[0].level
             reasons.append((lv, "linh kiện hỏng" if lv == "crit" else "linh kiện cảnh báo",
-                            "; ".join(f"{c.type} {c.comp_id}: {c.state}" for c in parts[:8])[:500] + "."))
+                            "; ".join(f"{c.type} {c.comp_id}: {c.state or c.status or 'lỗi'}" for c in parts[:8])[:500] + "."))
         if n.hw_error_code:
             old = n.hw_last_failed is not None and now - n.hw_last_failed > dt.timedelta(days=7)
             since = f" từ {to_vn_str(n.hw_last_failed, '%d/%m/%Y')}" if n.hw_last_failed else ""
             reasons.append(("crit" if old else "bad", "không đọc được sức khoẻ phần cứng",
                             f"Flex báo {n.hw_error_code}{since}; trong thời gian này lỗi quạt / nguồn / ổ đĩa không được báo. "
                             "Liên hệ đội vận hành Flex hoặc hãng."))
-        if n.error:
-            reasons.append(("warn", "lần đọc gần nhất lỗi", f"Lỗi đọc: {n.error[:200]}"))
         if n.last_cached and (n.polled_at or now) - n.last_cached > dt.timedelta(hours=2):
             reasons.append(("warn", f"dữ liệu phần cứng cũ từ {to_vn_str(n.last_cached)}",
                             f"Dữ liệu phần cứng của node cũ từ {to_vn_str(n.last_cached)}; trạng thái linh kiện có thể đã đổi."))
         if not reasons:
-            continue
+            continue                                                 # a single failed read alone is not an item (flaps)
+        if n.error:
+            reasons.append((reasons[0][0], "", f"Lần đọc gần nhất lỗi: {n.error[:200]}"))
         level = min((r[0] for r in reasons), key=LEVEL_RANK.get)
         tail = next(r[1] for r in reasons if r[0] == level)
         evs = [_event(c.level, f"{c.type} {c.comp_id}", f"{c.state} · từ {to_vn_str(c.state_since)}") for c in parts]
