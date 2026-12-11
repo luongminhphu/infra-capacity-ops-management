@@ -542,6 +542,59 @@ def _correlate() -> Optional[Dict[str, Any]]:
         return None
 
 
+_DERIVED_BUSY = "Bỏ qua: sổ CI đang được dựng ở luồng / pod khác."
+
+
+def _derived(anywhere: bool = False) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
+    """cmdb → xcheck → owners. Callers hold the "derived" lock: reconciliation never reads a registry that another
+    thread / pod is half-way writing (build_all commits in four steps)."""
+    cmdb = jobruns.timed("cmdb", _build_cmdb, anywhere=anywhere)      # after every source of the round
+    if not cmdb:
+        for job in ("xcheck", "owners"):
+            jobruns.skipped(job, "Bỏ qua: dựng sổ CI lỗi.")
+        return None, None
+    jobruns.timed("xcheck", _correlate, anywhere=anywhere)
+    return cmdb, jobruns.timed("owners", _assign_owners, anywhere=anywhere)
+
+
+def _derived_round() -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]], bool]:
+    """The poll round's derived steps; busy (a manual sync's rebuild holds the lock) = skipped, not an error."""
+    from . import locks
+    try:
+        with locks.source_lock("leader-step", "derived"):
+            return (*_derived(), False)
+    except locks.SourceBusy:
+        for job in ("cmdb", "xcheck", "owners"):
+            jobruns.skipped(job, _DERIVED_BUSY)
+        return None, None, True
+
+
+def rebuild_derived(tries: int = 12, wait: float = 10.0) -> bool:
+    """CI registry, reconciliation and owner rules right after a manual sync, instead of at the next round (up to
+    POLL_INTERVAL_MINUTES later: a new agent source read "pending" until then). Any pod, under the same "derived" lock
+    as the round (it waits for a round already building, so the data just synced is included) and the restore lock.
+    shortcut: gives up after tries × wait seconds — then the next round picks the data up."""
+    from .. import inbox, leader
+    from . import locks
+    for attempt in range(tries):
+        try:
+            with leader.maintenance_shared(), locks.source_lock("leader-step", "derived"):
+                _derived(anywhere=True)
+            inbox.invalidate()
+            return True
+        except locks.SourceBusy:
+            if attempt + 1 < tries:
+                time.sleep(wait)
+    jobruns.skipped("cmdb", _DERIVED_BUSY)
+    return False
+
+
+def start_rebuild() -> None:
+    """rebuild_derived in a daemon thread: the manual sync answers without waiting for the build."""
+    threading.Thread(target=contextvars.copy_context().run, args=(rebuild_derived,), name="rebuild-derived",
+                     daemon=True).start()
+
+
 def _assign_owners() -> Optional[Dict[str, Any]]:
     """Automatic system assignment from vCenter attributes / owner rules (owners/rules.py), after the CI build.
     ServiceDesk requests are linked to systems / VM CIs first (itsm/link.py): they feed the lowest source "itsm"."""
@@ -718,14 +771,7 @@ async def scheduler_loop(app_settings: Settings):
             await asyncio.to_thread(held.enter_context, leader.maintenance_shared())   # waits while a configuration restore runs
             results = await asyncio.to_thread(sync_everything, app_settings)
             _beat(interval)
-            cmdb = await asyncio.to_thread(jobruns.timed, "cmdb", _build_cmdb)      # after every source of the round
-            _beat(interval)
-            if cmdb:
-                await asyncio.to_thread(jobruns.timed, "xcheck", _correlate)
-            owners = await asyncio.to_thread(jobruns.timed, "owners", _assign_owners) if cmdb else None
-            if not cmdb:
-                await asyncio.to_thread(jobruns.skipped, "xcheck", "Bỏ qua: dựng sổ CI lỗi.")
-                await asyncio.to_thread(jobruns.skipped, "owners", "Bỏ qua: dựng sổ CI lỗi.")
+            cmdb, owners, busy = await asyncio.to_thread(_derived_round)
             _beat(interval)
             await asyncio.to_thread(jobruns.timed, "dr", _dr_round)
             reviews = await asyncio.to_thread(jobruns.timed, "reviews", _owner_reviews)
@@ -764,7 +810,7 @@ async def scheduler_loop(app_settings: Settings):
             if rolled:
                 line += " " + " ".join(f"metrics_{k}={v}" for k, v in sorted(rolled.items()))
             line += (f" cmdb_ms={int(cmdb['seconds'] * 1000)} cmdb_cis={cmdb['cis']} cmdb_links={cmdb['links']}"
-                     f" cmdb_retired={cmdb['retired']}") if cmdb else " cmdb=error"
+                     f" cmdb_retired={cmdb['retired']}") if cmdb else (" cmdb=busy" if busy else " cmdb=error")
             if owners:
                 line += f" owners_add={owners['add']} owners_change={owners['change']} owners_remove={owners['remove']}"
             if reviews:

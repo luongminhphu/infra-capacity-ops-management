@@ -135,3 +135,35 @@ def test_hardware_page_lists_a_never_synced_source(db, admin):
     d = admin.get("/api/hardware").json()
     assert d["configured"] is True and d["summary"]["servers"] == 0
     assert d["sources"] == [{"key": "ome-new", "name": "OME mới", "devices": None, "capturedAt": None, "never": True}]
+
+
+def test_manual_sync_rebuilds_ci_registry(db, admin, _no_rebuild_thread, monkeypatch):
+    r = _add(admin, kind="ome", key="ome-rb", name="OME rebuild", host="", demo=True)
+    assert admin.post(f"/api/admin/sources/{r['id']}/sync").json()["ok"] and _no_rebuild_thread == [1]  # after a good read
+    from app.collectors import scheduler
+    monkeypatch.setattr(scheduler, "_sync_ome_task", lambda cfg: (_ for _ in ()).throw(RuntimeError("down")))
+    assert admin.post(f"/api/admin/sources/{r['id']}/sync").json()["ok"] is False and _no_rebuild_thread == [1]  # failed: none
+
+    from app import leader
+    from app.collectors import locks
+    from app.models import JobRun
+    monkeypatch.setattr(leader, "is_leader", lambda: False)                    # a standby pod still rebuilds after a manual sync
+    calls = []
+    monkeypatch.setattr(scheduler, "_build_cmdb", lambda: calls.append("cmdb") or {"cis": 1})
+    monkeypatch.setattr(scheduler, "_correlate", lambda: calls.append("xcheck") or {})
+    monkeypatch.setattr(scheduler, "_assign_owners", lambda: calls.append("owners") or {})
+    assert scheduler.rebuild_derived() is True and calls == ["cmdb", "xcheck", "owners"]
+    assert {j.job for j in db.query(JobRun).filter(JobRun.job.in_(("cmdb", "xcheck", "owners")), JobRun.status == "ok")} == \
+        {"cmdb", "xcheck", "owners"}
+
+    calls.clear()                                                              # the round is building: wait, then give up
+    with locks.source_lock("leader-step", "derived"):
+        assert scheduler.rebuild_derived(tries=2, wait=0) is False
+        monkeypatch.setattr(leader, "is_leader", lambda: True)
+        assert scheduler._derived_round() == (None, None, True)                # and the round skips while a rebuild runs
+    assert calls == []
+    assert db.query(JobRun).filter(JobRun.job == "xcheck", JobRun.status == "skipped",
+                                   JobRun.error == scheduler._DERIVED_BUSY).count() == 1
+
+    monkeypatch.setattr(scheduler, "_build_cmdb", lambda: None)                # failed build: nothing derived from it
+    assert scheduler._derived_round() == (None, None, False) and calls == []

@@ -69,8 +69,10 @@ def _sync_all_background(sources_total: int) -> None:
     from .. import inbox
     from ..collectors import scheduler
     try:
-        scheduler.sync_everything(get_settings(), deep=True)
+        results = scheduler.sync_everything(get_settings(), deep=True)
         inbox.invalidate()
+        if any(r.get("ok") for r in results):
+            scheduler.start_rebuild()
     except Exception:  # noqa: BLE001 — each source already logged / recorded its own failure
         logging.getLogger("vco.sources").exception("Background sync of every source failed")
     finally:
@@ -80,8 +82,8 @@ def _sync_all_background(sources_total: int) -> None:
 @status_router.post("/sync-all", summary="Đọc ngay mọi nguồn dữ liệu")
 def sync_all_sources(request: Request, response: Response, background: bool = Query(False),
                      user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    """Read every source now (read-only, same as a scheduler round; each source under its own lock). The CI registry,
-    owner rules and alerts follow at the next scheduler round on the leader pod.
+    """Read every source now (read-only, same as a scheduler round; each source under its own lock). background=1 then
+    rebuilds the CI registry, reconciliation and owner rules (scheduler.rebuild_derived); alerts follow at the next round.
 
     background=1 (the web page): returns 202 at once with the runId; GET /api/sources/sync-runs/{runId} reports the
     results when every source is done (job_runs, readable from any pod). A long sync no longer holds the HTTP request
@@ -164,7 +166,8 @@ def list_sources(user: User = Depends(require_admin), db: Session = Depends(get_
 
 @router.post("/{source_id}/sync", summary="Đọc ngay một nguồn dữ liệu")
 def sync_source(source_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    """Read one UI source now (read-only), whatever its kind; the answer says whether it worked and why not."""
+    """Read one UI source now (read-only), whatever its kind; the answer says whether it worked and why not.
+    A successful read then rebuilds the CI registry in the background (scheduler.start_rebuild)."""
     from .. import inbox, source_status
     from ..collectors import scheduler
     row = _row(db, source_id)
@@ -179,6 +182,8 @@ def sync_source(source_id: int, request: Request, user: User = Depends(require_a
     _audit(db, user, "sources.sync", request, row, ok=bool(res.get("ok")))
     db.commit()
     inbox.invalidate()
+    if res.get("ok"):
+        scheduler.start_rebuild()              # matches of the new data (agents ↔ VM…) without waiting for the next round
     st = next((i for i in source_status.status_all(db) if i["family"] == fam and i["key"] == row.key), None)
     return {"ok": bool(res.get("ok")), "error": res.get("error"), "skipped": bool(res.get("skipped")), "status": st}
 

@@ -49,6 +49,17 @@ def _reset_login_throttle():
 
 
 @pytest.fixture(autouse=True)
+def _no_rebuild_thread():
+    """A manual sync rebuilds the CI registry in a daemon thread; tests call scheduler.rebuild_derived themselves.
+    No `monkeypatch` here: sharing it would delay a test's own undo past other fixtures' teardown."""
+    from app.collectors import scheduler
+    calls, real = [], scheduler.start_rebuild
+    scheduler.start_rebuild = lambda: calls.append(1)
+    yield calls
+    scheduler.start_rebuild = real
+
+
+@pytest.fixture(autouse=True)
 def _fresh_run_cache():
     """Tests wipe and recreate snapshot runs / backup jobs (SQLite may reuse ids): start each test without cached rows."""
     from app import data_access

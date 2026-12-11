@@ -791,7 +791,9 @@ Sau mỗi vòng đồng bộ, pod leader dựng lại **sổ CI** từ dữ li�
   host có serial, số liên kết ghép theo tên). Client backup ẩn khi tắt tính năng Backup; khoản Opex chỉ hiện với người
   có quyền xem Chi phí.
 - Log mỗi vòng poll có `cmdb_ms`, `cmdb_cis`, `cmdb_links`, `cmdb_retired` (`cmdb=error` nếu dựng lỗi — vòng poll vẫn chạy).
-  Lưu ý: *Đồng bộ ngay* không dựng lại sổ; sổ cập nhật ở vòng poll kế tiếp.
+  *Đồng bộ ngay* (mọi nguồn) và nút *Đồng bộ* của một nguồn ở Cài đặt → Kết nối nguồn dữ liệu dựng lại sổ chạy nền ngay sau khi đọc xong
+  (kèm đối soát và gán owner; pod nào cũng chạy được, khoá chung với vòng poll nên không chạy chồng). Nút đồng bộ riêng của từng trang
+  (vd Backup) không dựng lại — sổ cập nhật ở vòng poll kế tiếp.
 
 ### Thẻ đối tượng, liên kết và tác động (ICO v2 G1c)
 
@@ -1250,8 +1252,8 @@ gần nhất**, không chỉ theo nút *Kiểm tra kết nối*:
 
 - **Thanh trên**: mỗi nhóm nguồn một chip (*Ảo hoá 4/4*, *Backup 1/1*, *Storage 2/3*, *Dell OME 1/1* — số nguồn kết nối tốt /
   tổng, chấm màu theo nguồn xấu nhất). Bấm chip để xem từng nguồn, thời điểm đồng bộ và lỗi. Trên điện thoại chỉ còn một chip tổng.
-- **Đồng bộ ngay** (admin) đọc **mọi nguồn**, không chỉ vCenter, và báo nguồn nào lỗi. Sổ CI, gán owner và cảnh báo cập nhật ở
-  vòng poll kế tiếp.
+- **Đồng bộ ngay** (admin) đọc **mọi nguồn**, không chỉ vCenter, và báo nguồn nào lỗi. Đọc xong thì dựng lại sổ CI, đối soát và gán owner
+  chạy nền (vd agent HSOC mới ghép với VM ngay, không chờ vòng poll); cảnh báo cập nhật ở vòng poll kế tiếp.
 - **Cài đặt → Nguồn dữ liệu**:
   - cột *Trạng thái kết nối* hiện trạng thái trên, thời điểm đồng bộ, lỗi, và kết quả *Kiểm tra kết nối* bấm tay nếu có;
   - nút đồng bộ riêng từng nguồn;
