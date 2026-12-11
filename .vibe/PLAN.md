@@ -51,6 +51,7 @@ Giả định (chưa có mẫu thật, ghi rõ): Flex ≥ 5.0, base `https://<co
 
 **N0b-1 — nguồn `flex` (rủi ro Cao: client nguồn, schema)**
 - Gói `backend/app/flex/`: `client.py` (`storage/http.JsonClient`, `allow` = chỉ GET; `get` kiểm path theo whitelist regex: `/v1/nodes`, `/v1/nodes/{n}`, `/v1/nodes/{n}/health/hardware` (`include=all`), `/v1/nodes/{n}/health/services` (cấm `live`), `/v3/storage` (`include=enclosures`), `/v3/instances`; header `X-Auth-Token` = personal API token (`secrets_box`); đọc `exp` của JWT không kiểm chữ ký → `tokenExpiresAt`), `parse.py` thuần (node, linh kiện = enclosure × type × component, `state` → 4 mức: OK→ok, Failed/Critical→crit, Degraded/Warning/Missing→bad, khác→warn; `properties` giữ ≤ 32 cặp khoá–giá trị chuỗi ≤ 255), `models.py` (`flex_source_state`, `flex_node` (thay theo nguồn), `flex_component` (thay theo nguồn: nguồn, node, enclosure, loại, id, state, status, level, props_json), `flex_storage`), `collector.py` (thay theo nguồn trong một transaction; 404 hardware → `hardware=None` = Flex < 5.0; 403 → lỗi nguồn giữ dữ liệu cũ; lỗi một node không xoá node khác), `demo_generator.py` (1 appliance 5360 + 1 shelf, 1 PSU Failed + 1 ổ Degraded, instance NetBackupMedia có hostname = media server demo).
+- (Gate 1: xem CHALLENGES NB-F1…F9 — các quyết định ở đó thay thế chỗ mâu thuẫn bên dưới.)
 - Đấu nối: kind `flex` trong `sources.py` (`Settings.flex()`), `routers/sources.py` (test kết nối), `scheduler._sync_flex_task` (leader, khoá theo nguồn), `source_status` nhóm Backup, `orphans.py`, `config_backup/registry.py` (bảng trạng thái EXCLUDED), `ai_platform._source_names` (hostname node / instance), form `sources.js`; CLAUDE.md quy tắc 1 + bản đồ code.
 - Inbox nguồn `flex` (linh kiện ≠ ok, token sắp hết hạn ≤ 14 ngày) → `events.SOURCES` để có sự kiện / sự cố / timeline sẵn có (không viết timeline riêng); `alert_rules` nguồn `flex`.
 
@@ -66,9 +67,12 @@ Tiêu chí: test parser với fixture theo schema (3 loại linh kiện, thiếu
 
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| N0b-1 | Nguồn flex + Inbox / events | — | Cao | todo |
-| N0b-2a | Service + API + trang Flex Appliance | N0b-1 | TB | todo |
-| N0b-2b | PDF / Excel / báo cáo + bằng chứng phần cứng trong chẩn đoán + AI | N0b-2a | TB | todo |
+| N0b-1a | flex: client / parse / models / collector / demo + test (NB-F2/F4/F7/F8) | — | Cao | todo |
+| N0b-1b | Đấu nối nguồn: sources / routers/sources / scheduler / source_status / orphans / registry / `_source_names` / sources.js / CLAUDE.md quy tắc 1, metrics capacity | N0b-1a | Cao | todo |
+| N0b-1c | Inbox nguồn flex (một mục / node) + events SOURCES / SOURCE_FEATURE / monthly / profile / alert_rules (NB-F3/F6) | N0b-1b | TB | todo |
+| N0b-2a | Service + API + trang Flex Appliance (lưới, capacity + dự báo, deep dive) | N0b-1c | TB | todo |
+| N0b-2b | PDF / Excel / Trung tâm báo cáo / docs | N0b-2a | Thấp | todo |
+| N0b-2c | Bằng chứng phần cứng trong chẩn đoán + AI (NB-F1, Gate 2 riêng) | N0b-2a | Cao | todo |
 
 ## Hoãn (N0)
 - Dịch vụ host NBU (spec `/config/hosts` chưa đọc) — làm khi spike config.yaml xong (N0b).
