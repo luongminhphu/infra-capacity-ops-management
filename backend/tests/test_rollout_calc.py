@@ -131,11 +131,11 @@ def test_schedule_errors():
 def test_wave_capacity():
     pol = Policy()
     hosts, vms = _cluster((20, 24))
-    rs = rc.wave_capacity({("vc", "c1"): hosts[:2]}, hosts, vms, {}, pol)
+    rs = rc.wave_capacity(hosts[:2], hosts, vms, {}, pol)
     assert any(r["level"] in ("bad", "crit") and r["text"].startswith("Cluster c1: ") for r in rs)
     hosts, vms = _cluster((4, 16))
-    assert not [r for r in rc.wave_capacity({("vc", "c1"): hosts[:2]}, hosts, vms, {}, pol) if r["level"] in ("bad", "crit")]
-    assert rc.wave_capacity({("vc", "host:solo"): [H("solo", cluster=None)]}, hosts, vms, {}, pol)[0]["level"] == "warn"
+    assert not [r for r in rc.wave_capacity(hosts[:2], hosts, vms, {}, pol) if r["level"] in ("bad", "crit")]
+    assert rc.wave_capacity([H("solo", cluster=None)], hosts, vms, {}, pol)[0]["level"] == "warn"
 
 
 def test_target_hosts_names():

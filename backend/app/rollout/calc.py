@@ -10,14 +10,18 @@ from ..capacity import Policy
 from ..lifecycle.rules import build_no, eogs_level, in_line, match_eogs, open_vmsa, vmsa_level
 from ..prechange import calc as pc
 from ..shared.text import vn_num
+from ..timeutil import vn_to_utc
 
-SCOPES = ("esxi", "firmware", "both")
 MAX_NIGHTS = 400
 Key = Tuple[Any, str]
 
 
-def _fw_key(f: Dict[str, Any]) -> Tuple[Any, Any, Any]:
+def fw_key(f: Dict[str, Any]) -> Tuple[Any, Any, Any]:
     return (f.get("sourceKey"), f.get("deviceId"), f.get("component"))
+
+
+def fw_reason_key(f: Dict[str, Any]) -> str:
+    return "fw:" + "|".join(str(x) for x in fw_key(f))
 
 
 def host_needs(host: Dict[str, Any], scope: str, vmsa: List[Dict[str, Any]], eogs: List[Dict[str, Any]], fw_rows: List[Dict[str, Any]],
@@ -51,7 +55,7 @@ def host_needs(host: Dict[str, Any], scope: str, vmsa: List[Dict[str, Any]], eog
             if f.get("compliance") == "upgrade":
                 firmware.append({"sourceKey": f.get("sourceKey"), "deviceId": f.get("deviceId"), "component": f.get("component"),
                                  "from": f.get("version"), "target": f.get("baselineVersion")})
-                reasons.append({"kind": "firmware", "level": "warn", "key": "fw:" + "|".join(str(x) for x in _fw_key(f)),
+                reasons.append({"kind": "firmware", "level": "warn", "key": fw_reason_key(f),
                                 "text": f"{f.get('component')} {f.get('version')} → baseline {f.get('baselineVersion')}"})
     return {"reasons": reasons, "target": {"esxi": esxi, "firmware": firmware}}
 
@@ -71,8 +75,9 @@ def order_hosts(hosts: List[Dict[str, Any]], impact: Dict[Key, Dict[str, Any]]) 
     return sorted(hosts, key=lambda h: _order_key(h, impact))
 
 
-def _scoped(vc, hosts, vms):
-    return [h for h in hosts if h.get("vcenterKey") == vc], [v for v in vms if v.get("vcenterKey", vc) == vc]
+def group_id(host: Dict[str, Any]) -> str:
+    vc, name = group_key(host)
+    return f"{vc}|{name}"
 
 
 def _fits(target, hosts, vms, health, policy: Policy) -> List[Dict[str, str]]:
@@ -82,26 +87,25 @@ def _fits(target, hosts, vms, health, policy: Policy) -> List[Dict[str, str]]:
 
 
 def safe_parallel(group_hosts: List[Dict[str, Any]], hosts, vms, health, policy: Policy, vsan: bool, datastores) -> Tuple[int, List[Dict[str, str]]]:
-    """Largest k (1 <= k <= n - 1) such that the k biggest-RAM hosts out together leave the cluster without a bad / crit capacity
+    """`hosts` / `vms` = the group's vCenter only. Largest k (1 <= k <= n - 1) such that the k biggest-RAM hosts out together leave the cluster without a bad / crit capacity
     reason. Forced to 1 for vSAN, HA / DRS not on, or VMs living on a host-local datastore."""
     n = len(group_hosts)
     if n <= 1:
         return 1, []
     vc = group_hosts[0].get("vcenterKey")
-    hs, vs = _scoped(vc, hosts, vms)
     names = [h["host"] for h in group_hosts]
     why = []
     if vsan:
         why.append("Cluster dùng vSAN: nâng cấp từng host một.")
     if any(h.get("clusterHa") is not True or h.get("clusterDrs") is not True for h in group_hosts):
         why.append("HA hoặc DRS của cluster đang tắt hoặc không rõ: nâng cấp từng host một.")
-    if pc.local_datastore({"type": "host", "vcenterKey": vc, "name": names[0], "names": names}, hs, vs, datastores):
+    if pc.local_datastore({"type": "host", "vcenterKey": vc, "name": names[0], "names": names}, hosts, vms, datastores):
         why.append("Có VM bật nằm trên datastore chỉ một host thấy: nâng cấp từng host một.")
     if why:
         return 1, [pc.reason("info", t, "parallel") for t in why]
     by_ram = [h["host"] for h in sorted(group_hosts, key=lambda h: -(h.get("ramGB") or 0))]
     for k in range(n - 1, 0, -1):
-        rs = _fits({"type": "host", "vcenterKey": vc, "name": by_ram[0], "names": by_ram[:k]}, hs, vs, health, policy)
+        rs = _fits({"type": "host", "vcenterKey": vc, "name": by_ram[0], "names": by_ram[:k]}, hosts, vms, health, policy)
         if not any(r["kind"] == "capacity" and r["level"] in ("bad", "crit") for r in rs):
             return k, []
     return 1, [pc.reason("bad", "Không giữ được sức chứa khi bảo trì 1 host.", "parallel")]
@@ -112,7 +116,7 @@ def _hm(s: str) -> int:
     return int(h) * 60 + int(m)
 
 
-def schedule(groups: List[Tuple[Any, List[Dict[str, Any]], int]], params: Dict[str, Any], tz_offset_hours: int = 7,
+def schedule(groups: List[Tuple[Any, List[Dict[str, Any]], int]], params: Dict[str, Any],
              impact: Optional[Dict[Key, Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
     """groups: (key, ordered hosts, parallel). Each valid night (weekday of the night's start date, VN time) every group gets at most
     parallel x floor(night length / minutesPerHost) hosts in order, the whole night at most maxPerNight. With `pilot`, the first
@@ -138,7 +142,7 @@ def schedule(groups: List[Tuple[Any, List[Dict[str, Any]], int]], params: Dict[s
         if day.weekday() in params["weekdays"]:
             wave += 1
             left = max_night
-            base = dt.datetime.combine(day, dt.time()) + dt.timedelta(minutes=start) - dt.timedelta(hours=tz_offset_hours)
+            base = vn_to_utc(day, start // 60, start % 60)
             for gi, (key, hs, par) in enumerate(queues):
                 cap = min(par * per_slot, left, len(hs))
                 if wave == 1 and pilot_group is not None:
@@ -152,19 +156,16 @@ def schedule(groups: List[Tuple[Any, List[Dict[str, Any]], int]], params: Dict[s
     return out
 
 
-def wave_capacity(wave_hosts_by_group: Dict[Tuple[Any, str], List[Dict[str, Any]]], hosts, vms, health, policy: Policy) -> List[Dict[str, str]]:
-    """Capacity reasons of one wave: per group, its hosts out together (same definition as the pre-change check)."""
-    out: List[Dict[str, str]] = []
-    for (vc, name), hs in wave_hosts_by_group.items():
-        label = name[5:] if name.startswith("host:") else name
-        if name.startswith("host:"):
-            out.append(pc.reason("warn", f"Host đơn lẻ {label}: VM phải tắt hoặc chuyển tay.", "capacity"))
-            continue
-        names = [h["host"] for h in hs]
-        cs, vs = _scoped(vc, hosts, vms)
-        for r in _fits({"type": "host", "vcenterKey": vc, "name": names[0], "names": names}, cs, vs, health, policy):
-            out.append({**r, "text": f"Cluster {label}: {r['text']}"})
-    return out
+def wave_capacity(group_hosts: List[Dict[str, Any]], hosts, vms, health, policy: Policy) -> List[Dict[str, str]]:
+    """Capacity reasons of the hosts of one group out together (same definition as the pre-change check); `hosts` / `vms` = that
+    vCenter only."""
+    vc, name = group_key(group_hosts[0])
+    label = name[5:] if name.startswith("host:") else name
+    if name.startswith("host:"):
+        return [pc.reason("warn", f"Host đơn lẻ {label}: VM phải tắt hoặc chuyển tay.", "capacity")]
+    names = [h["host"] for h in group_hosts]
+    return [{**r, "text": f"Cluster {label}: {r['text']}"}
+            for r in _fits({"type": "host", "vcenterKey": vc, "name": names[0], "names": names}, hosts, vms, health, policy)]
 
 
 def item_status(item: Dict[str, Any], host_now: Optional[Dict[str, Any]], fw_now: List[Dict[str, Any]], fw_source_ok: bool) -> Dict[str, Any]:
@@ -185,9 +186,9 @@ def item_status(item: Dict[str, Any], host_now: Optional[Dict[str, Any]], fw_now
             parts.append(("pending", f"Build {b} thấp hơn build đích {es['build']}"))
         else:
             parts.append(("done", "ESXi đạt đích"))
-    rows = {_fw_key(f): f for f in fw_now}
+    rows = {fw_key(f): f for f in fw_now}
     for t in tgt.get("firmware") or []:
-        f, name = rows.get(_fw_key(t)), t.get("component")
+        f, name = rows.get(fw_key(t)), t.get("component")
         started, at = item.get("startsAt"), (f or {}).get("capturedAt")
         if not fw_source_ok or f is None or f.get("compliance") is None or started is None or at is None:
             parts.append(("unconfirmed", f"Chưa xác nhận {name}: thiếu dữ liệu firmware hiện tại"))
@@ -205,8 +206,7 @@ def new_reasons(item_target: Dict[str, Any], needs_now: Dict[str, Any]) -> List[
     """Current reasons (host_needs output) the saved target does not cover: a VMSA fixed above the target build (or no ESXi
     target), an EoGS line when there is no ESXi target, a firmware component not in the target list."""
     es = (item_target or {}).get("esxi")
-    fw = {_fw_key(t) for t in (item_target or {}).get("firmware") or []}
-    fw_keys = {"fw:" + "|".join(str(x) for x in k) for k in fw}
+    fw = {fw_reason_key(t) for t in (item_target or {}).get("firmware") or []}
     out = []
     for r in needs_now["reasons"]:
         if r["kind"] == "vmsa":
@@ -214,7 +214,7 @@ def new_reasons(item_target: Dict[str, Any], needs_now: Dict[str, Any]) -> List[
         elif r["kind"] == "eogs":
             covered = es is not None
         else:
-            covered = r["key"] in fw_keys
+            covered = r["key"] in fw
         if not covered:
             out.append(r)
     return out

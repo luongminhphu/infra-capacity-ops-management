@@ -7,7 +7,7 @@ from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, lev
 from .timeutil import parse_iso_to_vn_str
 
 SCOPES = {"esxi": "ESXi", "firmware": "Firmware Dell", "both": "ESXi và firmware"}
-STATUS = {"draft": "Nháp", "active": "Đang thực hiện", "closed": "Đã đóng"}
+STATUS = {"active": "Đang thực hiện", "closed": "Đã đóng"}
 STATE = {"done": "Đã xong", "pending": "Đang chờ", "unconfirmed": "Chưa xác nhận", "skipped": "Bỏ qua", "failed": "Lỗi"}
 STATE_LEVEL = {"done": "ok", "unconfirmed": "warn", "failed": "bad"}
 KPI = (("total", "Tổng host"), ("done", "Đã xong"), ("pending", "Đang chờ"), ("unconfirmed", "Chưa xác nhận"), ("skipped", "Bỏ qua"), ("failed", "Lỗi"))
@@ -24,10 +24,6 @@ def target_text(t: Dict[str, Any]) -> str:
     return "; ".join(parts + [f"{f['component']} → {f['target']}" for f in t.get("firmware") or []])
 
 
-def reason_text(r: Dict[str, Any]) -> str:
-    return r.get("text") or ""
-
-
 def plan_info(d: Dict[str, Any]) -> List[List[Any]]:
     p = d["plan"]
     return [["Kế hoạch", p["title"]], ["Phạm vi", SCOPES.get(p["scope"], p["scope"])], ["Trạng thái", STATUS.get(p["status"], p["status"])],
@@ -36,9 +32,10 @@ def plan_info(d: Dict[str, Any]) -> List[List[Any]]:
 
 def host_rows(d: Dict[str, Any]) -> List[Dict[str, Any]]:
     """One flat dict of plain text per plan host: shared by the PDF tables and the Excel sheet."""
-    return [{"wave": i["wave"], "night": vn_time(i["startsAt"])[-10:], "start": vn_time(i["startsAt"]), "end": vn_time(i["endsAt"]),
+    return [{"wave": i["wave"], "night": parse_iso_to_vn_str(i["startsAt"], "%d/%m/%Y"), "start": vn_time(i["startsAt"]), "end": vn_time(i["endsAt"]),
+             "from": parse_iso_to_vn_str(i["startsAt"], "%H:%M"), "to": parse_iso_to_vn_str(i["endsAt"], "%H:%M"),
              "vcenter": i["vcenterKey"], "cluster": i.get("cluster") or "Host đơn lẻ", "host": i.get("currentHost") or i["host"],
-             "reasons": "; ".join(reason_text(r) for r in i["reasons"]), "esxi": ((i["target"].get("esxi") or {}).get("build") or ""),
+             "reasons": "; ".join(r.get("text") or "" for r in i["reasons"]), "esxi": ((i["target"].get("esxi") or {}).get("build") or ""),
              "firmware": "; ".join(f"{f['component']} → {f['target']}" for f in i["target"].get("firmware") or []),
              "target": target_text(i["target"]), "state": i["state"], "stateText": STATE.get(i["state"], i["state"]),
              "stateReasons": "; ".join(i.get("stateReasons") or []), "note": i.get("note") or ""} for i in d["items"]]
@@ -58,11 +55,11 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     waves = ""
     for wave, grp in groupby(hosts, key=lambda h: h["wave"]):
         rows = list(grp)
-        body = [[esc(h["host"]), esc(h["cluster"]), esc(h["start"][:5] + "–" + h["end"][:5]),
+        body = [[esc(h["host"]), esc(h["cluster"]), esc(h["from"] + "–" + h["to"]),
                  esc(h["reasons"] or "—") + (f"<br><span class='small-note'>Đích: {esc(h['target'])}</span>" if h["target"] else ""),
                  _state_cell(h), esc(h["note"] or "—")] for h in rows]
         waves += (f'<div class="section"><div class="section-title">Đợt {wave} · {esc(rows[0]["night"])} · '
-                  f'{esc(rows[0]["start"][:5])}–{esc(rows[-1]["end"][:5])} · {_vn(len(rows))} host</div>'
+                  f'{esc(rows[0]["from"])}–{esc(rows[-1]["to"])} · {_vn(len(rows))} host</div>'
                   f'{_table(["Host", "Cluster", "Giờ", "Lý do lúc lập và đích", "Trạng thái", "Ghi chú"], body)}</div>')
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Kế hoạch nâng cấp theo đợt', generated)}
 .ro-runbook{{margin:4px 0 0 16px;padding:0;font-size:10px}}</style></head>

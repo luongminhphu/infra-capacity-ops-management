@@ -3,29 +3,29 @@
    Số liệu từ rollout (rollout/service.py); trang không áp bộ lọc owner. ICO chỉ lập lịch và theo dõi, không thực thi nâng cấp.
    ========================================================= */
 const RO_SCOPES = { esxi: 'ESXi', firmware: 'Firmware Dell', both: 'ESXi và firmware' };
-const RO_STATUS = { draft: 'Nháp', active: 'Đang thực hiện', closed: 'Đã đóng' };
+const RO_STATUS = { active: 'Đang thực hiện', closed: 'Đã đóng' };
 const RO_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];   // 0 = Monday, like the API
 const RO_MARKS = { planned: 'Đang chờ', skipped: 'Bỏ qua', failed: 'Lỗi' };
 const roState = { seq: 0, preview: null, parallel: {}, lines: null };
 
-const roDay = (iso) => String(iso || '').split('-').reverse().join('/');
-const roSpan = (a, b) => `${uiDateTime(a, 'short')} → ${uiDateTime(b, 'short')}`;
+const roSpan = (a, b) => esc(`${uiDateTime(a, 'short')} → ${uiDateTime(b, 'short')}`);
+const roReasons = (xs) => (xs.length ? `<ul class="pc-reasons">${xs.map(uiReasonItem).join('')}</ul>` : UI_DASH);
+const roWaveSpan = (items) => roSpan(items[0].startsAt, items.reduce((m, i) => (i.endsAt > m ? i.endsAt : m), ''));
 // Consecutive time slots with the same capacity verdict collapse into one line.
 function roCapacity(cells) {
   const runs = [];
   for (const c of cells) {
-    const html = c.reasons.length ? `<ul class="pc-reasons">${c.reasons.map(roReason).join('')}</ul>` : `${uiLevelPill('ok')}<span>Đủ sức chứa</span>`;
+    const html = c.reasons.length ? roReasons(c.reasons) : `${uiLevelPill('ok')}<span>Đủ sức chứa</span>`;
     const last = runs[runs.length - 1];
     if (last && last.html === html) last.to = c.startsAt; else runs.push({ from: c.startsAt, to: c.startsAt, html });
   }
   return runs.map(r => `<li class="pc-reason"><span>${esc(uiDateTime(r.from, 'short'))}${r.to !== r.from ? ` – ${esc(uiDateTime(r.to, 'short'))}` : ''}</span>${r.html}</li>`).join('');
 }
-const roReason = (r) => `<li class="pc-reason">${r.level === 'info' ? uiTag('Thông tin') : uiLevelPill(r.level)}<span>${esc(r.text)}</span></li>`;
 
 /* Derived item state → [pill, label]. Pending / skipped are plain facts (tag); the rest carry a level. */
+const RO_STATES = { done: ['Đã xong', 'ok'], unconfirmed: ['Chưa xác nhận', 'warn'], failed: ['Lỗi', 'bad'], pending: ['Đang chờ'], skipped: ['Bỏ qua'] };
 function roStatePill(state) {
-  const lv = { done: 'ok', unconfirmed: 'warn', failed: 'bad' }[state];
-  const word = { done: 'Đã xong', unconfirmed: 'Chưa xác nhận', failed: 'Lỗi', pending: 'Đang chờ', skipped: 'Bỏ qua' }[state] || state;
+  const [word, lv] = RO_STATES[state] || [state];
   return lv ? `${uiLevelPill(lv)} ${uiTag(word)}` : uiTag(word);
 }
 
@@ -57,7 +57,7 @@ async function roListHtml() {
     const t = p.progress;
     return `<tr><td><a href="#/security/rollout?id=${p.id}"><strong>${esc(p.title)}</strong></a></td><td>${esc(RO_SCOPES[p.scope] || p.scope)}</td>
       <td>${uiTag(RO_STATUS[p.status] || p.status)}</td><td class="num">${uiNumber(t.total)}</td><td>${roBar(t)}</td>
-      <td>${p.firstAt ? esc(roSpan(p.firstAt, p.lastAt)) : UI_DASH}</td><td>${esc(p.createdBy || '—')}</td></tr>`;
+      <td>${p.firstAt ? roSpan(p.firstAt, p.lastAt) : UI_DASH}</td><td>${esc(p.createdBy || UI_DASH)}</td></tr>`;
   }).join('');
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Kế hoạch nâng cấp theo đợt</div>
       <p class="panel-sub">Xếp host cần vá ESXi hoặc nâng firmware thành các đợt theo cluster, vẫn giữ đủ sức chứa. ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi.
@@ -106,14 +106,14 @@ function roPreviewHtml(d) {
   if (!d.totals.hosts) return uiNote('Không có host nào cần nâng cấp theo phạm vi này.');
   const groups = d.groups.map(g => `<tr><td>${esc(g.label)}<span class="muted-sub"> · ${esc(g.vcenter)}</span></td><td class="num">${uiNumber(g.hosts.length)}</td><td class="num">${uiNumber(g.safeParallel)}</td>
       <td><select data-ro-par="${esc(g.key)}" aria-label="Số host song song của ${esc(g.label)}">${Array.from({ length: g.safeParallel }, (_, i) => `<option${i + 1 === g.parallel ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></td>
-      <td>${g.reasons.length ? `<ul class="pc-reasons">${g.reasons.map(roReason).join('')}</ul>` : '—'}</td></tr>`).join('');
+      <td>${roReasons(g.reasons)}</td></tr>`).join('');
   const waves = d.waves.map(w => {
     const its = w.items;
-    return `<div class="ro-wave"><h3 class="ro-wave-h">Đợt ${w.wave} · đêm ${esc(roDay(w.night))} <span class="muted-sub">${esc(roSpan(its[0].startsAt, its.reduce((m, i) => (i.endsAt > m ? i.endsAt : m), '')))}</span></h3>
+    return `<div class="ro-wave"><h3 class="ro-wave-h">Đợt ${w.wave} · đêm ${esc(uiVnDate(w.night))} <span class="muted-sub">${roWaveSpan(its)}</span></h3>
       ${w.notes.map(n => uiNote(n, 'warn')).join('')}
       <div class="table-scroll" role="region" tabindex="0" aria-label="Host của đợt ${w.wave}"><table class="data-table"><thead><tr><th>Host</th><th>Cluster</th><th>Giờ</th><th>Lý do nâng cấp</th></tr></thead><tbody>
-        ${its.map(i => `<tr><td><strong>${esc(i.host)}</strong></td><td>${esc(i.cluster || '—')}</td><td>${esc(roSpan(i.startsAt, i.endsAt))}</td>
-          <td><ul class="pc-reasons">${i.reasons.map(roReason).join('')}</ul></td></tr>`).join('')}</tbody></table></div>
+        ${its.map(i => `<tr><td><strong>${esc(i.host)}</strong></td><td>${esc(i.cluster || UI_DASH)}</td><td>${roSpan(i.startsAt, i.endsAt)}</td>
+          <td>${roReasons(i.reasons)}</td></tr>`).join('')}</tbody></table></div>
       <ul class="pc-reasons"><li class="muted-sub">Sức chứa khi các host cùng giờ vắng mặt:</li>${roCapacity(w.capacity)}</ul></div>`;
   }).join('');
   return `${uiKpiStrip([{ label: 'Host cần nâng cấp', value: uiNumber(d.totals.hosts) }, { label: 'Nhóm (cluster)', value: uiNumber(d.totals.groups) },
@@ -139,17 +139,17 @@ async function roPreview() {
 }
 
 /* ---------------- detail ---------------- */
-function roItemRow(it, plan, canMark) {
+function roItemRow(it, canMark) {
   const t = it.target || {};
   const target = [t.esxi ? `ESXi ${t.esxi.line || '?'}${t.esxi.build ? ` build ${t.esxi.build}` : ''}` : '', ...(t.firmware || []).map(f => `${f.component} → ${f.target}`)].filter(Boolean);
   const hostName = it.currentHost || it.host;
   const q = new URLSearchParams({ t: `host:${it.vcenterKey}:${hostName}`, from: it.startsAt, to: it.endsAt });
   const newR = it.newReasons || [];
   return `<tr><td>${uiEntityLink('host', hostName, it.vcenterKey)}<span class="muted-sub">${esc(it.cluster || 'Host đơn lẻ')}</span></td>
-    <td>${esc(roSpan(it.startsAt, it.endsAt))}${it.maintWindowId ? `<span class="muted-sub">Đã có cửa sổ bảo trì</span>` : ''}</td>
-    <td><ul class="pc-reasons">${it.reasons.map(roReason).join('')}</ul>${target.length ? `<span class="muted-sub">Đích: ${esc(target.join('; '))}</span>` : ''}</td>
+    <td>${roSpan(it.startsAt, it.endsAt)}${it.maintWindowId ? `<span class="muted-sub">Đã có cửa sổ bảo trì</span>` : ''}</td>
+    <td>${roReasons(it.reasons)}${target.length ? `<span class="muted-sub">Đích: ${esc(target.join('; '))}</span>` : ''}</td>
     <td>${roStatePill(it.state)}${it.stateReasons.map(r => `<span class="muted-sub">${esc(r)}</span>`).join('')}
-      ${newR.length ? `<div class="ro-new"><span class="muted-sub">Lý do mới ngoài kế hoạch:</span><ul class="pc-reasons">${newR.map(roReason).join('')}</ul></div>` : ''}
+      ${newR.length ? `<div class="ro-new"><span class="muted-sub">Lý do mới ngoài kế hoạch:</span>${roReasons(newR)}</div>` : ''}
       ${it.fwMeasuredAt ? `<span class="muted-sub">Firmware đo lúc ${esc(uiDateTime(it.fwMeasuredAt, 'short'))}</span>` : ''}</td>
     <td class="ro-ops"><a class="btn btn-ghost btn-sm" href="#/incidents/prechange?${esc(q)}">Kiểm tra trước</a>
       ${canMark ? `<select data-ro-mark="${it.id}" aria-label="Đánh dấu ${esc(it.host)}"><option value="">Đánh dấu…</option>${Object.entries(RO_MARKS).filter(([k]) => k !== it.manualState)
@@ -161,20 +161,19 @@ function roDetailHtml(d) {
   const waves = [...new Set(d.items.map(i => i.wave))].sort((a, b) => a - b).map(w => {
     const its = d.items.filter(i => i.wave === w);
     const open = admin && !closed && its.some(i => i.manualState === 'planned');
-    const hi = its.reduce((m, i) => (i.endsAt > m ? i.endsAt : m), '');
     const cap = [...new Map(its.flatMap(i => i.capacity || []).map(c => [c.text, c])).values()];
     return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đợt ${w}</div>
-        <p class="panel-sub">${esc(roSpan(its[0].startsAt, hi))} · ${uiNumber(its.length)} host</p></div>
+        <p class="panel-sub">${roWaveSpan(its)} · ${uiNumber(its.length)} host</p></div>
         ${open ? `<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-ro-window="${w}"><i data-lucide="wrench"></i>Mở cửa sổ bảo trì</button></div>` : ''}</div>
-      ${cap.length ? `<ul class="pc-reasons">${cap.map(roReason).join('')}</ul>` : ''}
+      ${cap.length ? roReasons(cap) : ''}
       <div class="table-scroll" role="region" tabindex="0" aria-label="Host của đợt ${w}"><table class="data-table"><thead><tr>
         <th>Host</th><th>Giờ</th><th>Lý do lúc lập</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-        <tbody>${its.map(i => roItemRow(i, p, admin && !closed)).join('')}</tbody></table></div></section>`;
+        <tbody>${its.map(i => roItemRow(i, admin && !closed)).join('')}</tbody></table></div></section>`;
   }).join('');
-  const kpi = uiKpiStrip([{ label: 'Tổng host', value: uiNumber(pr.total) }, { label: 'Đã xong', value: uiNumber(pr.done), status: pr.done ? { cls: 'ok', text: 'AN TOÀN' } : undefined },
+  const kpi = uiKpiStrip([{ label: 'Tổng host', value: uiNumber(pr.total) }, { label: 'Đã xong', value: uiNumber(pr.done), status: pr.done ? { cls: 'ok', text: UI_LEVELS.ok[1] } : undefined },
     { label: 'Đang chờ', value: uiNumber(pr.pending) },
-    { label: 'Chưa xác nhận', value: uiNumber(pr.unconfirmed), status: pr.unconfirmed ? { cls: 'warn', text: 'THEO DÕI' } : undefined },
-    { label: 'Bỏ qua', value: uiNumber(pr.skipped) }, { label: 'Lỗi', value: uiNumber(pr.failed), status: pr.failed ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined }]);
+    { label: 'Chưa xác nhận', value: uiNumber(pr.unconfirmed), status: pr.unconfirmed ? { cls: 'warn', text: UI_LEVELS.warn[1] } : undefined },
+    { label: 'Bỏ qua', value: uiNumber(pr.skipped) }, { label: 'Lỗi', value: uiNumber(pr.failed), status: pr.failed ? { cls: 'bad', text: UI_LEVELS.bad[1] } : undefined }]);
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(p.title)}</div>
       <p class="panel-sub">${uiTag(RO_STATUS[p.status] || p.status)} ${esc(RO_SCOPES[p.scope] || p.scope)} · tạo ${esc(uiDateTime(p.createdAt, 'short'))}${p.createdBy ? ` bởi ${esc(p.createdBy)}` : ''}.
         ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi; trang không áp bộ lọc owner.</p></div>
@@ -197,6 +196,16 @@ document.addEventListener('change', (e) => {
   else if (e.target.dataset.roMark && e.target.value) roMark(Number(e.target.dataset.roMark), e.target.value, e.target);
 });
 
+async function roOpenForm() {
+  const box = $('#roForm');
+  box.innerHTML = await roFormHtml();
+  roState.preview = null;
+  roState.parallel = {};
+  uiDateUpgrade(box);
+  refreshIcons();
+  box.scrollIntoView({ block: 'start' });
+}
+
 async function roMark(id, state, sel) {
   const note = await uiPrompt(`Ghi chú cho trạng thái “${RO_MARKS[state]}” (có thể để trống):`, '', { title: 'Đánh dấu host', maxLength: 500 });
   if (note === null) { sel.value = ''; return; }
@@ -213,7 +222,7 @@ document.addEventListener('click', async (e) => {
     const fmt = hit('data-ro-export').dataset.roExport;
     (fmt === 'pdf' ? api.rollout.reportPdf : api.rollout.reportXlsx).download(id, undefined, `ICO_Ke_hoach_nang_cap_${id}.${fmt}`).catch(err => uiAlert(err.message));
   }
-  else if (hit('data-ro-new')) { const box = $('#roForm'); box.innerHTML = await roFormHtml(); roState.preview = null; roState.parallel = {}; uiDateUpgrade(box); refreshIcons(); box.scrollIntoView({ block: 'start' }); }
+  else if (hit('data-ro-new')) roOpenForm();
   else if (hit('data-ro-cancel')) $('#roForm').innerHTML = '';
   else if (hit('data-ro-preview')) roPreview();
   else if (hit('data-ro-save')) {

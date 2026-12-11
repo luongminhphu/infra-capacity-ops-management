@@ -164,7 +164,7 @@ def test_junk_serial_matches_by_name(admin, world):
     world[0]["serial"] = world[1]["serial"] = "To be filled by O.E.M."
     pid = _create(admin)
     items = {i["host"]: i for i in admin.get(f"/api/rollout/{pid}").json()["items"]}
-    assert items["esxA"]["serial"] is None and items["esxA"]["currentHost"] == "esxA" and items["esxB"]["currentHost"] == "esxB"
+    assert items["esxA"]["serviceTag"] is None and items["esxA"]["currentHost"] == "esxA" and items["esxB"]["currentHost"] == "esxB"
     world[0]["esxiBuild"] = "24585383"
     states = {i["host"]: i["state"] for i in admin.get(f"/api/rollout/{pid}").json()["items"]}
     assert states["esxA"] == "done" and states["esxB"] == "pending"
@@ -241,3 +241,21 @@ def test_report_downloads(app_, admin, world):
     assert admin.post(f"/api/rollout/{pid}/close").status_code == 200
     assert admin.get(f"/api/rollout/{pid}/report.pdf").content.startswith(b"%PDF")          # closed plan: no capacity
     assert admin.get("/api/rollout/99999/report.pdf").status_code == 404 and admin.get("/api/rollout/99999/report.xlsx").status_code == 404
+
+
+def test_delete_keeps_window_with_other_scope_id(admin, world):
+    db = SessionLocal()
+    for h in ("esxA", "esxB", "esxC"):
+        db.add(Ci(type="hypervisor_host", name=h, source_kind="vcenter", source_key=vc_key("rvc", h), attrs="{}", status="active", first_seen=NOW, last_seen=NOW))
+    db.commit()
+    pid = _create(admin)
+    for w in sorted({i["wave"] for i in admin.get(f"/api/rollout/{pid}").json()["items"]}):
+        admin.post(f"/api/rollout/{pid}/waves/{w}/maintenance")
+    like = MaintWindow.title.like("%kế hoạch #%")
+    moved = db.query(MaintWindow).filter(like).first()
+    moved.scope_id = moved.scope_id + 1000                                              # same scope + start, another CI
+    db.commit()
+    assert admin.delete(f"/api/rollout/{pid}").status_code == 200
+    db.expire_all()
+    assert [w.id for w in db.query(MaintWindow).filter(like)] == [moved.id]
+    db.close()

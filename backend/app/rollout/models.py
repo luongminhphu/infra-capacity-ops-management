@@ -35,7 +35,6 @@ class RolloutItem(Base):
     vcenter_key = Column(String(64), nullable=False)
     host = Column(String(255), nullable=False)
     cluster = Column(String(255))
-    serial = Column(String(128))                                # shared/identity.norm_serial of the host
     service_tag = Column(String(64))                            # usable serial: the OME / physical_server key
     wave = Column(Integer, nullable=False)
     starts_at = Column(DateTime, nullable=False)                # UTC
