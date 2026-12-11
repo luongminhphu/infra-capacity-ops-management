@@ -128,7 +128,10 @@ function pcResultHtml(d) {
   const meta = `${uiPill(tone, d.verdict.text)}<span>${esc(`${{ host: 'Host', cluster: 'Cluster', datastore: 'Datastore' }[t.type]} ${t.name} · ${uiDateTime(d.from, 'short')} → ${uiDateTime(d.to, 'short')}`)}</span>`;
   const evRow = (e) => `<li class="pc-reason">${uiLevelPill(e.level)}<span>${esc(e.title)}<span class="muted-sub">${esc(uiDateTime(e.openedAt, 'short'))}</span></span></li>`;
   const winRow = (w) => `<li class="pc-reason">${uiTag('Cửa sổ khác')}<span>${esc(w.title)}<span class="muted-sub">${esc(uiDateTime(w.startsAt, 'short'))} → ${esc(uiDateTime(w.endsAt, 'short'))}</span></span></li>`;
-  return `${uiVerdictBand(tone, meta, esc(`${uiNumber(d.vms.length)} VM bị ảnh hưởng, ${uiNumber(d.reasons.filter(r => r.level !== 'ok' && r.level !== 'info').length)} điểm cần chú ý`), `<ul class="pc-reasons">${d.reasons.map(pcReason).join('') || '<li class="muted-sub">Không có lưu ý nào.</li>'}</ul>`, 'Kết luận kiểm tra')}
+  const attn = d.reasons.filter(r => r.level !== 'ok' && r.level !== 'info').length;
+  return `${uiVerdictBand(tone, meta, esc(`${uiNumber(d.vms.length)} VM bị ảnh hưởng, ${uiNumber(attn)} điểm cần chú ý`), '', 'Kết luận kiểm tra')}
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Lý do</div>
+      <ul class="pc-reasons">${d.reasons.map(pcReason).join('') || '<li class="muted-sub">Không có lưu ý nào.</li>'}</ul></section>
     <p class="muted-sub">Số liệu tính đến ${d.dataAt ? esc(uiDateTime(d.dataAt, 'short')) : 'chưa rõ'}. ${esc(d.ownerScopeNote)} ${esc(d.limitNote)}</p>
     ${pcCapacityHtml(d.capacity)}
     <section class="panel" id="pcVms">${pcVmsHtml(d)}</section>

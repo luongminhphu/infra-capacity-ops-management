@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from ..capacity import Policy, build_capacity_model, get_status_for_pct
 from ..shared.levels import LEVEL_RANK
+from ..shared.text import vn_num
 
 TYPES = ("host", "cluster", "datastore")
 WARN_PCT, HIGH_PCT = 80, 100
@@ -39,6 +40,10 @@ def target_hosts(target: Dict[str, Any], hosts) -> List[Dict[str, Any]]:
     if ty == "cluster":
         return [h for h in hosts if h["vcenterKey"] == vc and h.get("cluster") == name]
     return []
+
+
+def _gb(x) -> str:
+    return vn_num(x, 0 if float(x) == int(x) else 1)
 
 
 def _pct(x) -> Optional[float]:
@@ -83,13 +88,13 @@ def capacity(target: Dict[str, Any], hosts, vms, health, policy: Policy) -> Tupl
     ram_gb = sum(h.get("ramGB") or 0 for h in left)
     info = {"remainingHosts": len(left), "remainingNames": [h["host"] for h in left], "remainingRamGB": ram_gb, "cpuPct": _pct(model["cpuPct"]), "ramPct": _pct(model["ramPct"]),
             "droppedHost": dropped["host"] if dropped else None}
-    text = (f"Còn {len(left)} host ({ram_gb:g} GB RAM)" + (f" sau khi trừ host lớn nhất {dropped['host']}" if dropped else "")
-            + f": CPU {info['cpuPct']}%, RAM {info['ramPct']}% của ngưỡng overcommit.")
+    text = (f"Còn {len(left)} host ({_gb(ram_gb)} GB RAM)" + (f" sau khi trừ host lớn nhất {dropped['host']}" if dropped else "")
+            + f": CPU {vn_num(info['cpuPct'], 1)} %, RAM {vn_num(info['ramPct'], 1)} % của ngưỡng overcommit.")
     reasons.append(reason(level if level in ("ok", "warn", "bad", "crit") else "unknown", text, "capacity"))
     biggest = max(moving, key=lambda v: v.get("ramGB") or 0)
     host_max = max(h.get("ramGB") or 0 for h in left)
     if (biggest.get("ramGB") or 0) > host_max:
-        reasons.append(reason("bad", f"VM {biggest['vm']} dùng {biggest['ramGB']:g} GB RAM, lớn hơn host lớn nhất còn lại ({host_max:g} GB).", "capacity"))
+        reasons.append(reason("bad", f"VM {biggest['vm']} dùng {_gb(biggest['ramGB'])} GB RAM, lớn hơn host lớn nhất còn lại ({_gb(host_max)} GB).", "capacity"))
     return reasons, info
 
 
@@ -132,17 +137,20 @@ def _names(rows, n: int = 5) -> str:
     return ", ".join(names[:n]) + (f" và {len(names) - n} VM khác" if len(names) > n else "")
 
 
-def event_reasons(items: List[Dict[str, Any]], blocking_cis: Set[int], rest_cis: Set[int] = frozenset()) -> List[Dict[str, str]]:
-    """items: {source, level, title, ciId, rootCiId?}. crit of a BLOCKING source on the target / its hosts / datastores / the
-    infrastructure below them (ci or root ci) → crit (one line each); crit on the hosts left to receive the VMs (rest_cis) → bad
-    (one line each, does not block); the other bad / crit → one summary line, warn → one."""
+def event_reasons(items: List[Dict[str, Any]], blocking_cis: Set[int], rest_names: Optional[Dict[int, str]] = None) -> List[Dict[str, str]]:
+    """items: {source, level, title, ciId, rootCiId?}. crit of a BLOCKING source on the blocking set (the target, its hosts / for a
+    datastore target the datastore, plus the infrastructure below) → crit (one line each); any crit on a host left to receive the
+    VMs or its server (rest_names: ci id → host name) → bad (one line each, does not block); the other bad / crit → one summary
+    line, warn → one."""
+    rest_names = rest_names or {}
     out, bad, warn = [], 0, 0
     for it in items:
         ids = {it.get("ciId"), it.get("rootCiId")}
+        host = next((rest_names[i] for i in ids if i in rest_names), None)
         if it["level"] == "crit" and it["source"] in BLOCKING and ids & blocking_cis:
             out.append(reason("crit", f"Sự cố đang mở: {it['title']}.", "incident"))
-        elif it["level"] == "crit" and it["source"] in BLOCKING and ids & rest_cis:
-            out.append(reason("bad", f"Host nhận VM đang có sự cố: {it['title']}.", "incident"))
+        elif it["level"] == "crit" and host and not ids & blocking_cis:
+            out.append(reason("bad", f"Host nhận VM {host} đang có sự cố: {it['title']}.", "incident"))
         elif it["level"] in ("bad", "crit"):
             bad += 1
         elif it["level"] == "warn":

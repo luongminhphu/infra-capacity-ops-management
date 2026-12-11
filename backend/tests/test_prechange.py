@@ -172,7 +172,7 @@ def test_blocking_and_non_blocking_events(db, world):
     r = run(db)
     assert r["verdict"]["code"] == "stop" and any(x["level"] == "crit" and "PSU" in x["text"] for x in r["reasons"])
     r = run(db, "host:vct:esxB")                                         # esxA is a host left to receive esxB's VMs: bad, never a stop
-    assert r["verdict"]["code"] == "review" and "Host nhận VM đang có sự cố: PSU hỏng." in [x["text"] for x in r["reasons"] if x["kind"] == "incident"]
+    assert r["verdict"]["code"] == "review" and "Host nhận VM esxA đang có sự cố: PSU hỏng." in [x["text"] for x in r["reasons"] if x["kind"] == "incident"]
 
 
 def test_windows_own_and_overlapping(db, world):
@@ -256,8 +256,30 @@ def test_crit_on_remaining_host_or_its_server_is_bad_not_stop(db, world):
     db.commit()
     r = run(db)
     lines = [(x["level"], x["text"]) for x in r["reasons"] if x["kind"] == "incident"]
-    assert sorted(lines) == [("bad", "Host nhận VM đang có sự cố: TAG2 nguồn hỏng."), ("bad", "Host nhận VM đang có sự cố: esxB mất kết nối.")]
+    assert sorted(lines) == [("bad", "Host nhận VM esxB đang có sự cố: TAG2 nguồn hỏng."), ("bad", "Host nhận VM esxB đang có sự cố: esxB mất kết nối.")]
     assert r["verdict"]["code"] == "review"
+
+
+def test_vcenter_source_crit_on_remaining_host_is_bad_line(db, world):
+    db.add(OpsEventOpen(source="vcenter", event_key="v1", ci_id=world["esxB"], level="crit", title="HA: host lỗi", opened_at=NOW, last_seen=NOW))
+    db.commit()
+    r = run(db)
+    assert "Host nhận VM esxB đang có sự cố: HA: host lỗi." in [x["text"] for x in r["reasons"]] and r["verdict"]["code"] == "review"
+
+
+def test_datastore_crit_blocks_only_datastore_target(db, world):
+    db.add(OpsEventOpen(source="datastore", event_key="d1", ci_id=world["ds"], level="crit", title="Datastore usage on disk", opened_at=NOW, last_seen=NOW))
+    db.commit()
+    r = run(db)                                                          # host maintenance does not touch the VMs' datastore
+    assert r["verdict"]["code"] == "review" and not any(x["level"] == "crit" for x in r["reasons"])
+    assert any(x["level"] == "bad" and x["kind"] == "incident" for x in r["reasons"])
+    assert run(db, "datastore:vct:DS1")["verdict"]["code"] == "stop"
+
+
+def test_capacity_text_uses_vietnamese_numbers():
+    reasons, _ = calc.capacity({"vcenterKey": "vct", "type": "cluster", "name": "C1"}, [H(f"e{i}", ram=640) for i in range(6)],
+                               [V("a", "e0", ram=100)], {}, POL)
+    assert "(3.200 GB RAM)" in reasons[-1]["text"] and "CPU 0,2 %" in reasons[-1]["text"]
 
 
 def test_incident_rooted_on_target_host_stops(db, world):

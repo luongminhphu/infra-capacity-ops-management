@@ -73,6 +73,14 @@ def _below(db: Session, ids: Set[int], rels, hops: int = 1) -> Set[int]:
     return seen - set(ids)
 
 
+def _links_from(db: Session, ids: Set[int], rels):
+    """(from, to) CiLink pairs leaving `ids` with these relations, in chunks."""
+    from ..cmdb.impact import CHUNK
+    from ..cmdb.models import CiLink
+    cur = list(ids)
+    return [(f, t) for n in range(0, len(cur), CHUNK) for f, t in db.query(CiLink.from_ci, CiLink.to_ci).filter(CiLink.from_ci.in_(cur[n:n + CHUNK]), CiLink.relation.in_(rels))]
+
+
 def _vm_ci(db: Session, vms: List[Dict[str, Any]]) -> List[Optional[int]]:
     """CI id of each VM, same order. The builder keys a VM by instanceUuid (else "<vCenter>:<uuid or name>"), so two VMs of one
     name in a vCenter stay two CIs."""
@@ -156,15 +164,18 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
         reasons.append(calc.reason("unknown", f"{missing} VM chưa có trong sổ CI: chưa kiểm sự cố / hệ thống của chúng.", "fresh"))
 
     vm_cis = {c for c in vm_ci if c}
-    base = {c for c in (target_ci, *host_cis.values(), *ds_ci.values()) if c}
+    # a host / cluster change does not touch the datastores of its VMs (listed, never blocking); only a datastore target blocks on it
+    base = {c for c in (target_ci, *host_cis.values(), *(ds_ci.values() if tgt["type"] == "datastore" else ())) if c}
     blocking = base | _below(db, base, ("runs_on", "backed_by", "on"), hops=2)      # host → server, datastore → volume → array
-    rest = set(_lookup(db, "hypervisor_host", (vc_key(vc, n) for n in (cap or {}).get("remainingNames", []))).values())
-    rest |= _below(db, rest, ("runs_on",))
-    all_cis = vm_cis | _below(db, vm_cis, ("protected_by",)) | blocking | rest
+    rest_hosts = _lookup(db, "hypervisor_host", (vc_key(vc, n) for n in (cap or {}).get("remainingNames", [])))
+    rest_names = {i: k.removeprefix(f"{vc}:") for k, i in rest_hosts.items()}
+    for f, t in _links_from(db, set(rest_names), ("runs_on",)):
+        rest_names[t] = rest_names[f]
+    all_cis = vm_cis | _below(db, vm_cis, ("protected_by",)) | {c for c in ds_ci.values() if c} | blocking | set(rest_names)
     open_ = events.open_on(db, all_cis)
     seen = {(e["source"], e["ciId"]) for e in open_["events"]}
     items = open_["events"] + [i for i in open_["incidents"] if (i["source"], i["ciId"]) not in seen]
-    reasons += calc.event_reasons(items, blocking, rest - blocking)
+    reasons += calc.event_reasons(items, blocking, rest_names)
 
     own, others, mute = None, [], {"hosts": 0, "vms": 0}
     if target_ci is not None:
