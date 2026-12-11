@@ -51,11 +51,6 @@ async function pcRun(seq, p) {
   refreshIcons();
 }
 
-function pcReason(r) {
-  const pill = r.level === 'unknown' ? uiPill('na', 'Không kiểm được') : r.level === 'info' ? uiTag('Thông tin') : uiLevelPill(r.level);
-  return `<li class="pc-reason">${pill}<span>${esc(r.text)}</span></li>`;
-}
-
 function pcCapacityHtml(c) {
   if (!c) return '';
   const cells = [{ label: 'Host còn lại', value: uiNumber(c.remainingHosts), sub: c.droppedHost ? `đã trừ host lớn nhất ${c.droppedHost}` : 'sau khi trừ mục tiêu' }];
@@ -121,7 +116,7 @@ function pcResultHtml(d) {
   const files = '<button class="btn btn-secondary btn-sm" type="button" data-pc-report="pdf"><i data-lucide="file-text"></i>PDF</button><button class="btn btn-secondary btn-sm" type="button" data-pc-report="xlsx"><i data-lucide="sheet"></i>Excel</button>';
   return `${uiVerdictBand(tone, meta, esc(`${uiNumber(d.vms.length)} VM bị ảnh hưởng, ${uiNumber(attn)} điểm cần chú ý`), files, 'Kết luận kiểm tra')}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Lý do</div>
-      <ul class="pc-reasons">${d.reasons.map(pcReason).join('') || '<li class="muted-sub">Không có lưu ý nào.</li>'}</ul></section>
+      <ul class="pc-reasons">${d.reasons.map(uiReasonItem).join('') || '<li class="muted-sub">Không có lưu ý nào.</li>'}</ul></section>
     <p class="muted-sub">Số liệu tính đến ${d.dataAt ? esc(uiDateTime(d.dataAt, 'short')) : 'chưa rõ'}. ${esc(d.ownerScopeNote)} ${esc(d.limitNote)}</p>
     ${pcCapacityHtml(d.capacity)}
     <section class="panel" id="pcVms">${pcVmsHtml(d)}</section>

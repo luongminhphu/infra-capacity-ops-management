@@ -160,6 +160,7 @@
       <section id="viewIncidents" class="view-section hidden"><div id="incidentsMount"></div></section>
       <section id="viewChanges" class="view-section hidden"><div id="changesMount"></div></section>
       <section id="viewReclaim" class="view-section hidden"><div id="reclaimMount"></div></section>
+      <section id="viewRollout" class="view-section hidden"><div id="rolloutMount"></div></section>
       <section id="viewPrechange" class="view-section hidden"><div id="prechangeMount"></div></section>
       <section id="viewMaintenance" class="view-section hidden"><div id="maintMount"></div></section>
       <section id="viewOutage" class="view-section hidden"><div id="outageMount"></div></section>
@@ -810,6 +811,13 @@
                     <button class="btn btn-secondary btn-sm" type="button" data-report="prechange-pdf"><i data-lucide="file-text"></i>PDF</button>
                     <button class="btn btn-secondary btn-sm" type="button" data-report="prechange-xlsx"><i data-lucide="sheet"></i>Excel</button>
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="prechange">Mở trang</button>
+                  </div>
+                </article>
+                <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Kế hoạch nâng cấp theo đợt</div>
+                    <p class="report-card-desc">Xuất từ trang chi tiết của từng kế hoạch: tiến độ, runbook và host theo từng đợt.</p></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="ops-rollout">Mở trang</button>
                   </div>
                 </article>
                 <article class="report-card">
@@ -1617,6 +1625,7 @@
 <script src="js/views/hardware.js?v=__ASSET_V__"></script>
 <script src="js/views/incidents.js?v=__ASSET_V__"></script>
 <script src="js/views/prechange.js?v=__ASSET_V__"></script>
+<script src="js/views/rollout.js?v=__ASSET_V__"></script>
 <script src="js/views/itsm.js?v=__ASSET_V__"></script>
 <script src="js/views/config_audit.js?v=__ASSET_V__"></script>
 <script src="js/views/contention.js?v=__ASSET_V__"></script>

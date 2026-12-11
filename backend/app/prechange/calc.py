@@ -26,7 +26,8 @@ def reason(level: str, text: str, kind: str) -> Dict[str, str]:
 def target_hosts(target: Dict[str, Any], hosts) -> List[Dict[str, Any]]:
     name, ty = target["name"], target["type"]
     if ty == "host":
-        return [h for h in hosts if h["host"] == name]
+        names = set(target.get("names") or [name])    # `names` = several hosts out together (rollout waves)
+        return [h for h in hosts if h["host"] in names]
     if ty == "cluster":
         return [h for h in hosts if h.get("cluster") == name]
     return []

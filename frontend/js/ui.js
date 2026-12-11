@@ -564,6 +564,11 @@ function apiShared(fn, ttlMs) {   // fn = a no-argument library call, e.g. api.c
 const UI_LEVELS = { crit: ['crit', 'VƯỢT NGƯỠNG'], bad: ['bad', 'CẢNH BÁO'], warn: ['warn', 'THEO DÕI'], ok: ['ok', 'AN TOÀN'], info: ['na', 'Thông tin'] };   // MASTER §3 words
 const uiLevelWord = (lv) => String((UI_LEVELS[lv] || [])[1] || '').toLowerCase();   // 'vượt ngưỡng' for running text
 const uiLevelPill = (level) => uiPill(...(UI_LEVELS[level] || UI_LEVELS.info));
+/* One reason {level, text} as a list item (pre-change check, upgrade plan); `unknown` = a check that could not run. */
+function uiReasonItem(r) {
+  const pill = r.level === 'unknown' ? uiPill('na', 'Không kiểm được') : r.level === 'info' ? uiTag('Thông tin') : uiLevelPill(r.level);
+  return `<li class="pc-reason">${pill}<span>${esc(r.text)}</span></li>`;
+}
 /* Worst level with a count in a {crit, bad, warn} block as {cls, text}; undefined when clean. */
 const uiLevelStatus = (byLevel) => {
   const lv = ['crit', 'bad', 'warn'].find(k => byLevel[k]);
