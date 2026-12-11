@@ -1714,7 +1714,7 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .bka-cell.is-ok .bka-glyph{color:var(--status-ok);}
 .bka-cell.is-warn{background:var(--status-warn-bg);}
 .bka-cell.is-warn .bka-glyph{color:var(--status-warn-glyph);}
-.bka-cell.is-bad{background:var(--status-bad-bg);border-left:3px solid var(--status-bad);}
+.bka-cell.is-bad{background:var(--status-bad-bg);border-color:var(--status-bad);}
 .bka-cell.is-bad .bka-glyph{color:var(--status-bad);}
 .bka-cell.is-crit{background:var(--status-crit-solid);border-color:var(--status-crit-solid);color:var(--status-crit-ink);}
 .bka-cell.is-crit .bka-glyph{color:var(--status-crit-ink);}
