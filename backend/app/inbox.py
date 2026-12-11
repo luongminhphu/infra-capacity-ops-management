@@ -30,7 +30,7 @@ LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO
 SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh mục → Tài chính): home cards follow it
     "capacity": "Capacity", "runway": "Capacity sắp chạm ngưỡng", "contention": "Nghẽn tài nguyên",
     "datastore": "Datastore", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint", "agents": "Tuân thủ agent",
-    "hardware": "Máy chủ Dell (OME)", "backup": "Backup", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
+    "hardware": "Máy chủ Dell (OME)", "backup": "Backup", "flex": "Flex Appliance", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
     "spend": "Ngân sách & hợp đồng", "storage_blob": "Kho file"}
 CACHE_SECONDS = 60
@@ -796,6 +796,75 @@ def hardware_items(db: Session) -> List[Dict[str, Any]]:
     return out
 
 
+def _bytes_text(v: float) -> str:
+    return f"{_num(v / 1e12)} TB" if abs(v) >= 1e12 else f"{_num(v / 1e9)} GB"
+
+
+def flex_items(db: Session) -> List[Dict[str, Any]]:
+    """Flex Appliance (N0b-1c): one item per node (worst of failed parts / hardware data not readable / read error / stale
+    hardware data) and one per source whose allocated capacity reaches 80 % of the physical capacity."""
+    from .config import get_settings
+    from .flex.models import FlexComponent, FlexNode, FlexSourceState
+    from .timeutil import to_vn_str
+    cfgs = {c.key: c for c in get_settings().flex()}
+    if not cfgs:
+        return []
+    now = dt.datetime.utcnow()
+    comps: Dict[Tuple[str, str], List[Any]] = {}
+    for c in db.query(FlexComponent).filter(FlexComponent.source_key.in_(cfgs), FlexComponent.level.in_(("bad", "crit"))):
+        comps.setdefault((c.source_key, c.node), []).append(c)
+    kw = dict(feature="backup", page="bk-appliance", page_label="Xem appliance")
+    out = []
+    for n in db.query(FlexNode).filter(FlexNode.source_key.in_(cfgs)):
+        reasons: List[Tuple[str, str, str]] = []                     # (level, title tail, detail)
+        parts = sorted(comps.get((n.source_key, n.name), []), key=lambda c: (LEVEL_RANK[c.level], c.type, c.comp_id))
+        if parts:
+            lv = parts[0].level
+            reasons.append((lv, "linh kiện hỏng" if lv == "crit" else "linh kiện cảnh báo",
+                            "; ".join(f"{c.type} {c.comp_id}: {c.state}" for c in parts[:8])[:500] + "."))
+        if n.hw_error_code:
+            old = n.hw_last_failed is not None and now - n.hw_last_failed > dt.timedelta(days=7)
+            since = f" từ {to_vn_str(n.hw_last_failed, '%d/%m/%Y')}" if n.hw_last_failed else ""
+            reasons.append(("crit" if old else "bad", "không đọc được sức khoẻ phần cứng",
+                            f"Flex báo {n.hw_error_code}{since}; trong thời gian này lỗi quạt / nguồn / ổ đĩa không được báo. "
+                            "Liên hệ đội vận hành Flex hoặc hãng."))
+        if n.error:
+            reasons.append(("warn", "lần đọc gần nhất lỗi", f"Lỗi đọc: {n.error[:200]}"))
+        if n.last_cached and (n.polled_at or now) - n.last_cached > dt.timedelta(hours=2):
+            reasons.append(("warn", f"dữ liệu phần cứng cũ từ {to_vn_str(n.last_cached)}",
+                            f"Dữ liệu phần cứng của node cũ từ {to_vn_str(n.last_cached)}; trạng thái linh kiện có thể đã đổi."))
+        if not reasons:
+            continue
+        level = min((r[0] for r in reasons), key=LEVEL_RANK.get)
+        tail = next(r[1] for r in reasons if r[0] == level)
+        evs = [_event(c.level, f"{c.type} {c.comp_id}", f"{c.state} · từ {to_vn_str(c.state_since)}") for c in parts]
+        out.append(item("flex", level, _key("flex", n.source_key, n.name, level), f"Flex {n.name}: {tail}",
+                        " ".join(r[2] for r in reasons), query=f"s={quote(n.source_key)}&n={quote(n.name)}",
+                        alert_key=_key("flex", n.source_key, n.name), events=evs, **kw,
+                        facts=_facts(_fact("Phiên bản Flex", n.version), _fact("Serial", n.serial), _fact("IPMI", n.ipmi_ip),
+                                     _fact("Lần đọc phần cứng", n.last_cached.isoformat() + "Z" if n.last_cached else None, "datetime"))))
+    for st in db.query(FlexSourceState).filter(FlexSourceState.source_key.in_(cfgs)):
+        try:
+            s = json.loads(st.storage_json or "{}")
+        except ValueError:
+            continue
+        cap, alloc, avail = s.get("capacity"), s.get("allocated"), s.get("available")
+        if not cap or alloc is None:
+            continue
+        pct = alloc / cap * 100
+        level = "crit" if pct >= 100 or (avail is not None and avail < 0) else "bad" if pct >= 90 else "warn" if pct >= 80 else None
+        if level is None:
+            continue
+        name = cfgs[st.source_key].name or st.source_key
+        left = f", còn trống {'−' if avail < 0 else ''}{_bytes_text(abs(avail))}" if avail is not None else ""
+        out.append(item("flex", level, _key("flexcap", st.source_key, level),
+                        f"Flex {name}: " + ("đã cấp phát vượt dung lượng vật lý" if level == "crit" else f"dung lượng cấp phát {_num(pct)} %"),
+                        f"Cấp phát {_bytes_text(alloc)} / tổng {_bytes_text(cap)} ({_num(pct)} %){left}."
+                        + (" Không tạo / nới được instance, volume." if level == "crit" else ""),
+                        query=f"s={quote(st.source_key)}", alert_key=_key("flexcap", st.source_key), **kw))
+    return out
+
+
 def review_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     """Owner reviews (G3b): undecided VMs of closed periods (team hạ tầng decides), VMs to re-assign
     (chuyển owner / không phải của tôi), "Thu hồi" past its date while the VM is still active (chưa dọn)."""
@@ -910,7 +979,7 @@ PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("datastore", datastore_items, False), ("snapshot", snapshot_items, False),
     ("alarm", alarm_items, False), ("health", health_items, False), ("storage", storage_items, False), ("asset", asset_items, True),
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),
-    ("review", review_items, True), ("hardware", hardware_items, False), ("config", config_items, False),
+    ("review", review_items, True), ("hardware", hardware_items, False), ("flex", flex_items, False), ("config", config_items, False),
     ("lifecycle", lifecycle_items, False), ("lifecycle", credential_items, True), ("contention", contention_items, False),
     ("storage_blob", blob_items, False),
     ("dr", dr_items, False), ("xcheck", xcheck_items, False), ("endpoint", endpoint_items, False),

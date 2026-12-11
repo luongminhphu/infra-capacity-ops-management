@@ -29,6 +29,7 @@ _RULES: Dict[str, Tuple[str, bool, str]] = {
     "storage": (" (Pure / NetApp)", True, "bad"),
     "asset": (" (≥ 5 năm)", True, "crit"),
     "hardware": ("", True, "bad"),
+    "flex": (" (phần cứng, dung lượng)", True, "bad"),
     "config": (" (baseline)", False, "bad"),
     "lifecycle": (" (EoGS, VMSA, chứng chỉ TLS, key nguồn dữ liệu nhắc trước 14 ngày)", True, "crit"),
     "contention": (" (CPU ready, swap, độ trễ)", False, "bad"),

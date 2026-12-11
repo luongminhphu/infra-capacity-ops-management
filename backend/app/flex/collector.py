@@ -9,6 +9,7 @@ from typing import Any, Dict
 from sqlalchemy.orm import Session
 
 from .. import metrics
+from ..models import DataSource
 from . import FlexConfig, FlexError
 from .models import FlexComponent, FlexNode, FlexSourceState
 from .parse import UNREADABLE_NOTE, parse_hardware
@@ -65,6 +66,10 @@ def store(db: Session, cfg: FlexConfig, data: Dict[str, Any], now: dt.datetime) 
     db.add(st)
     st.last_ok_at, st.last_error, st.last_error_at = now, None, None
     st.token_expires_at, st.note = data.get("tokenExpiresAt"), data.get("note")
+    if st.token_expires_at:                            # token expiry → the key-expiry reminder (never overwrites an admin's date)
+        ds = db.query(DataSource).filter_by(kind="flex", key=key).first()
+        if ds is not None and ds.credential_expires is None:
+            ds.credential_expires = st.token_expires_at.date()
     if data.get("storage") is not None:                # a failed /v3/storage read keeps the previous capacity
         st.storage_json = json.dumps(data["storage"], ensure_ascii=False)
     st.instances_json = json.dumps(data.get("instances") or [], ensure_ascii=False)

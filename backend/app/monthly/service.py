@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
 ARCHIVE_USER = "ICO (báo cáo tháng tự động)"
 PDF_PATH = "/api/monthly-report/report.pdf"
-ITEM_SOURCES = ("capacity", "backup", "dr", "hardware", "lifecycle", "config", "contention", "datastore", "storage")
+ITEM_SOURCES = ("capacity", "backup", "dr", "hardware", "flex", "lifecycle", "config", "contention", "datastore", "storage")
 _MONTH = re.compile(r"^(20\d\d)-(0[1-9]|1[0-2])$")
 
 
