@@ -5,11 +5,43 @@
 |---|---|---|---|
 | N0 | Chẩn đoán backup Veritas (chủ SP 10/12): vì sao job failed nhiều trong ngày — đầy disk volume / đầy phân vùng log / lỗi phần cứng / nguyên nhân khác; số đo biểu hiện; AI phân tích sâu qua ai_platform + Masker. Quyết định: phần cứng = **Flex Appliance** (đọc Flex Appliance Console, tài khoản chỉ đọc → ngoại lệ chỉ đọc mới vào quy tắc 1); log **chỉ qua API** (NetBackup job try-logs, disk volumes, Flex Console cảnh báo / phần cứng / dung lượng) — không SSH, không syslog, không Elastic; làm **ngay sau PLAN 2**, trước N1. Bước đầu: spike xác minh API Flex Console thật (tài liệu Veritas), không đoán endpoint. **Giao diện (chủ SP 10/12):** mục con riêng trong Backup (vd `#/backup/appliance`, “Flex Appliance”): sơ đồ đồ hoạ phần cứng (mặt trước / sau node + shelf: ổ đĩa, PSU, quạt, NIC / HBA — mỗi bộ phận tô theo 4 mức + glyph, bấm để xem chi tiết), trạng thái health, lỗi đang mở, capacity (disk pool / volume / phân vùng log, xu hướng + dự báo đầy); khối nhận định tổng hợp; deep dive từng lỗi / sự cố (dòng thời gian, số đo biểu hiện, job bị ảnh hưởng, nguyên nhân khả dĩ + bằng chứng, AI phân tích, việc cần làm). Sơ đồ vẽ bằng SVG/HTML từ dữ liệu (không ảnh hãng); báo cáo PDF / Excel vào Trung tâm báo cáo (quy tắc 10) | | done (PR #318, #319) |
 | N1 | Kiểm tra trước thay đổi (host / datastore / cluster → hệ thống & owner bị ảnh hưởng, N+1, VM chưa backup gần đây, sự cố mở / bảo trì trùng, nháp thông báo + mở cửa sổ bảo trì) | ghép cmdb/impact, capacity N+1, dr RPO, owners, events/sla | done (PR #320) |
-| N2 | Kế hoạch nâng cấp firmware / bản vá theo đợt (OME baseline, VMSA, EoGS → thứ tự host theo cluster giữ N+1, khớp cửa sổ bảo trì, runbook, theo dõi) | | todo |
+| N2 | Kế hoạch nâng cấp firmware / bản vá theo đợt (OME baseline, VMSA, EoGS → thứ tự host theo cluster giữ N+1, khớp cửa sổ bảo trì, runbook, theo dõi) | | doing |
 | N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | todo |
 | N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
+
+# PLAN N2 — Kế hoạch nâng cấp firmware / bản vá theo đợt (11/12, đang làm)
+
+## Mục tiêu
+Admin hạ tầng chọn phạm vi (ESXi / firmware Dell / cả hai) và lịch đêm bảo trì → ICO liệt kê host cần nâng cấp (VMSA mở, dòng ESXi hết hỗ trợ, linh kiện cũ hơn baseline OME), xếp vào các đợt theo cluster sao cho cluster vẫn giữ N+1, gán ngày giờ theo lịch, kèm runbook từng host. Lưu kế hoạch; tiến độ tự cập nhật theo lần đồng bộ (build / firmware mới) + đánh dấu tay. PDF / Excel cho CAB.
+
+## Ngoài phạm vi
+ICO không thực thi gì (không vLCM, không OME update job, không maintenance mode — quy tắc 1). Không host ngoài VMware (Proxmox / Nutanix). Không kéo thả thứ tự. Không tự tạo cửa sổ bảo trì khi lưu (nút theo đợt, dùng API sẵn có).
+
+## Quyết định
+- D1: ứng viên = host ESXi (bản đồng bộ mới nhất, `data_access.get_latest_combined`). Lý do: ESXi — VMSA mở (`lifecycle.rules.open_vmsa`, đích = build vá lớn nhất), dòng phiên bản EoGS mức bad/crit; firmware — `HwFirmwareState.compliance == "upgrade"` của máy chủ OME khớp `norm_serial(host.serial) == service_tag`. Host không lý do nào trong phạm vi → không vào kế hoạch.
+- D2: mỗi cluster tính `safeParallel` = số host lớn nhất có thể bảo trì cùng lúc mà host còn lại (trừ thêm host lớn nhất = N+1) không vượt ngưỡng — dùng `capacity.build_capacity_model` + `get_status_for_pct` như N1 (hàm thuần mới, không đụng `capacity.py`). Mặc định chạy 1 host / cluster / lúc; người lập được nâng tới `safeParallel`. Cluster không giữ được N+1 ngay cả 1 host → vẫn xếp 1 host / lúc, đánh dấu “Cần xem lại”.
+- D3: thứ tự trong cluster: host ít ảnh hưởng trước (mức quan trọng cao nhất của hệ thống có VM bật trên host, rồi số VM bật, rồi tên) = đợt đầu là thí điểm. Các cluster chạy song song trong cùng đêm.
+- D4: lịch: ngày bắt đầu, các thứ trong tuần, giờ bắt đầu / kết thúc (giờ VN, qua nửa đêm được), phút / host (mặc định 90). Mỗi đêm mỗi cluster nhận `parallel × floor(độ dài / phút)` host. Đêm trùng cửa sổ bảo trì “toàn bộ” đã có → ghi chú, không bỏ.
+- D5: bảng mới `rollout_plan` (tiêu đề, phạm vi, tham số JSON, trạng thái draft/active/closed, người tạo) và `rollout_item` (plan, vCenter, host, cluster, đợt, giờ bắt đầu / kết thúc UTC, đích: build + danh sách linh kiện JSON, trạng thái tay planned/skipped/failed + ghi chú, người / giờ). “Đã xong” suy ra khi đọc: build hiện tại ≥ đích và không còn linh kiện trong danh sách ở `upgrade`. Không job nền.
+- D6: runbook cố định theo phạm vi (tiếng Việt): kiểm tra trước thay đổi (liên kết N1), vào maintenance mode, chờ VM chuyển, cập nhật firmware (OME / iDRAC), cập nhật ESXi (vLCM), khởi động lại, thoát maintenance, đồng bộ ICO để xác nhận. ICO chỉ hướng dẫn.
+- D7: xem `get_current_user` (không áp bộ lọc owner, như N1); tạo / sửa / đánh dấu / xoá `require_admin` + audit.
+- D8: tab “Kế hoạch nâng cấp” ở Cấu hình & bản vá (`#/security/rollout`). Nút mỗi đợt “Mở cửa sổ bảo trì” gọi `POST /api/maintenance` (scope ci host) cho từng host.
+- D9: PDF / Excel một kế hoạch (danh sách đợt + runbook) → Trung tâm báo cáo kiểu `record:` (báo cáo theo hồ sơ).
+
+## Tiêu chí hoàn thành
+- [ ] `pytest tests -q` pass; test số cụ thể: lý do ESXi / firmware, safeParallel (cluster 4 host vừa / chật), thứ tự thí điểm, lịch qua nửa đêm + nhiều host / đêm, “đã xong” suy ra.
+- [ ] `test_report_center`, `test_api_catalog`, `test_frontend_api_usage`, `test_owner_access` pass.
+- [ ] `ui_audit.js` trang mới 1440 + 390 px sáng / tối: 0 lỗi.
+
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| N2-1 | `rollout/calc.py` thuần: lý do, safeParallel, thứ tự, lịch, đã xong + test | — | TB | todo |
+| N2-2 | `rollout/models.py` + `service.py` + `routers/rollout.py` + test | N2-1 | Cao (schema, endpoint) | todo |
+| N2-3 | Trang + routes + api client + docs | N2-2 | TB | todo |
+| N2-4 | PDF / Excel + Trung tâm báo cáo | N2-2 | Thấp | todo |
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 
