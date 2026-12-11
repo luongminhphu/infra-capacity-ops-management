@@ -29,7 +29,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     wh = wb.create_sheet("14 ngày")
     r = _sheet_title(wh, "14 ngày gần nhất", f"Tới ngày {d['day']}, theo ngày Việt Nam", 5)
     _write_rows(wh, r, ["Ngày", "Job", "Lỗi", "Client lỗi", "Nhóm chính"],
-                [[x["day"], x["leafJobs"], x["failed"], x["failedClients"], GROUP_SHORT[max(x["byGroup"], key=x["byGroup"].get)] if x["byGroup"] else ""] for x in d["history"]])
+                [[x["day"], x["leafJobs"], x["failed"], x["failedClients"], GROUP_SHORT.get(x["topGroup"], "")] for x in d["history"]])
     _widths(wh, {"A": 12, "B": 8, "C": 8, "D": 12, "E": 22})
     wj = wb.create_sheet("Job lỗi")
     r = _sheet_title(wj, "Job lỗi mẫu", "Tối đa 50 job mỗi chẩn đoán và mỗi mẫu rải rác", 9)

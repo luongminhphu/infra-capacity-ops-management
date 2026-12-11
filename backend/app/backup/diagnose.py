@@ -33,9 +33,9 @@ def _units(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     good: Dict[Tuple, List[dt.datetime]] = defaultdict(list)
     key = lambda j: (j["nbuKey"], _ck(j), j.get("policyName"), j.get("scheduleName"))  # noqa: E731
     for j in leaf:
-        if (j.get("status") or 0) <= 1 and j.get("startTime"):
+        if sc.outcome(j.get("status")) != "failed" and j.get("startTime"):
             good[key(j)].append(j["startTime"])
-    return [j for j in leaf if (j.get("status") or 0) <= 1
+    return [j for j in leaf if sc.outcome(j.get("status")) != "failed"
             or not any(dt.timedelta(0) <= s - j["endTime"] <= RETRY_WINDOW for s in good.get(key(j), ()))]
 
 
@@ -47,7 +47,7 @@ def _burst(failed: List[Dict[str, Any]]) -> bool:
     """>= 3 distinct clients ending in failure inside one sliding 2-hour window."""
     js = sorted(failed, key=lambda j: j["endTime"])
     for i, a in enumerate(js):
-        win = {(b.get("clientKey") or b.get("clientName")) for b in js[i:] if b["endTime"] - a["endTime"] <= BURST_WINDOW}
+        win = {_ck(b) for b in js[i:] if b["endTime"] - a["endTime"] <= BURST_WINDOW}
         if len(win) >= BURST_CLIENTS:
             return True
     return False
@@ -70,7 +70,7 @@ def _pool_evidence(pool: str, snaps: List[Dict[str, Any]], last_at: dt.datetime,
     s = near if matched else max(snaps, key=lambda s: s["capturedAt"])
     conf = "matched" if matched else "current_only"
     when = to_iso_utc(s["capturedAt"])
-    suffix = "" if matched else f" (đo lúc {to_iso_utc(s['capturedAt'])}, không chắc lúc lỗi)"
+    suffix = "" if matched else f" (đo lúc {when}, không chắc lúc lỗi)"
     ev, facts = [], {"pool": pool, "matched": matched}
     hwm = s.get("highWaterPct") or hwm_default
     pct = s["usedBytes"] * 100.0 / s["totalBytes"] if s.get("usedBytes") is not None and s.get("totalBytes") else None
@@ -84,7 +84,6 @@ def _pool_evidence(pool: str, snaps: List[Dict[str, Any]], last_at: dt.datetime,
         if (v.get("state") or "").upper() == "DOWN":
             ev.append({"kind": "volume", "text": f"Volume {v.get('name')} của pool {pool} đang DOWN{suffix}", "measuredAt": when, "confidence": conf})
             facts.setdefault("down", f"volume {v.get('name')}")
-            facts.setdefault("volumes", []).append(v.get("name"))
     return ev, facts
 
 
@@ -128,13 +127,12 @@ def _diagnosis(day, nbu, group, scope, jobs, baseline, persist_days, pool_histor
     if owner is not None:                                      # the owner's own jobs first, then the rest, capped
         own = [j for j in newest if _ck(j) in owner]
         newest = own + [j for j in newest if _ck(j) not in owner]
-    names = {scope, facts.get("pool"), *facts.get("volumes", ()), *(j.get(k) for j in jobs for k in ("policyName", "storageUnit", "mediaServer"))}
     timeline = [{"at": to_iso_utc(first), "text": f"Lỗi đầu tiên: {jobs[0].get('clientName')} (mã {jobs[0]['status']})"}]
     timeline += [{"at": e["measuredAt"], "text": e["text"].splitlines()[0]} for e in evidence if e["measuredAt"]]
     timeline.append({"at": to_iso_utc(last), "text": f"Lỗi cuối cùng: {jobs[-1].get('clientName')} (mã {jobs[-1]['status']})"})
     timeline.sort(key=lambda t: t["at"])
     out = {"id": fnv_code("BKD", nbu, day.isoformat(), group, scope), "nbuKey": nbu, "kind": "spike" if persist_days is None else "persistent",
-           "persistDays": persist_days, "names": sorted(n for n in names if n and n != UNKNOWN), "group": group, "groupLabel": sc.GROUPS[group],
+           "persistDays": persist_days, "group": group, "groupLabel": sc.GROUPS[group],
             "scope": scope, "level": "crit" if n >= 20 or len(clients) >= 10 else "bad" if n >= 10 else "warn",
             "cause": cause, "confidence": conf, "evidence": evidence,
             "jobs": n, "clients": len(clients), "baseline": round(baseline, 2), "firstAt": to_iso_utc(first), "lastAt": to_iso_utc(last),
@@ -155,10 +153,10 @@ def _history(units: List[Dict[str, Any]], day: dt.date) -> List[Dict[str, Any]]:
     out = []
     for d in (day - dt.timedelta(days=k) for k in range(BASELINE_DAYS, -1, -1)):
         js = by_day.get(d, [])
-        bad = [j for j in js if (j.get("status") or 0) > 1]
-        out.append({"day": d.isoformat(), "leafJobs": len(js), "failed": len(bad),
-                    "failedClients": len({_ck(j) for j in bad}),
-                    "byGroup": dict(Counter(sc.group_of(j["status"]) for j in bad))})
+        bad = [j for j in js if sc.outcome(j.get("status")) == "failed"]
+        by_group = dict(Counter(sc.group_of(j["status"]) for j in bad))
+        out.append({"day": d.isoformat(), "leafJobs": len(js), "failed": len(bad), "failedClients": len({_ck(j) for j in bad}),
+                    "byGroup": by_group, "topGroup": max(by_group, key=by_group.get) if by_group else None})
     return out
 
 
@@ -174,11 +172,12 @@ def diagnose(jobs: List[Dict[str, Any]], day: dt.date, *, pool_history: List[Dic
     base_days: Dict[Tuple, Set[dt.date]] = defaultdict(set)
     for j in units:
         d = to_vn_date(j["endTime"])
-        if base_from <= d < day and (j.get("status") or 0) > 1:
+        if base_from <= d < day and sc.outcome(j.get("status")) == "failed":
             g = sc.group_of(j["status"])
-            base[(j["nbuKey"], g, _scope(j, g))] += 1
-            base_days[(j["nbuKey"], g, _scope(j, g))].add(d)
-    failed = [j for j in today if (j.get("status") or 0) > 1]
+            k = (j["nbuKey"], g, _scope(j, g))
+            base[k] += 1
+            base_days[k].add(d)
+    failed = [j for j in today if sc.outcome(j.get("status")) == "failed"]
     clusters: Dict[Tuple, List[Dict[str, Any]]] = defaultdict(list)
     for j in failed:
         g = sc.group_of(j["status"])

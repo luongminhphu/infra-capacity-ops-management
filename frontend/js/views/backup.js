@@ -126,6 +126,11 @@ function bindBackupHead() {
     if (e.target.id === 'bkServer') st.server = e.target.value;
     else if (e.target.id === 'bkDays') st.days = Number(e.target.value) || 7;
     else return;
+    if (st.sub === 'diagnose') {      // the diagnosis page loads its own data; the summary reloads when another tab opens
+      bkdReset(); st.lastKey = null;
+      renderBackupHead(); renderBackupBody();
+      return;
+    }
     await bkLoad(true);
     renderBackupHead();          // the per-server sync button depends on the chosen server
     renderBackupBody();

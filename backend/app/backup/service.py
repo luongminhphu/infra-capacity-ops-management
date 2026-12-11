@@ -8,13 +8,26 @@ from sqlalchemy.orm import Session
 
 from .. import data_access
 from ..models import AppSetting, BackupScheduleRule, BackupScopeRule
-from . import analysis
+from . import analysis, status_codes
 
 logger = logging.getLogger(__name__)
 
 
 def _keys(server: Optional[str]) -> Optional[List[str]]:
     return None if not server or server == "all" else [server]
+
+
+def _all_keys(db: Session) -> List[str]:
+    from ..models import BackupSyncRun
+    return [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct()]
+
+
+def _owner_client_keys(db: Session, osc) -> Optional[set]:
+    """Canonical client keys of the Owner-filtered VMs (None when no Owner filter is active)."""
+    if osc is None or not osc.active:
+        return None
+    from .client import vm_client_keys
+    return {k for v in osc.filter_vms(db, _vms(db)) for k in vm_client_keys(v)}
 
 
 def thresholds(db: Session) -> analysis.BackupThresholds:
@@ -226,8 +239,7 @@ def offload(db: Session, server: Optional[str], policies: List[str], now: Option
     now = now or dt.datetime.utcnow()
     keys = _keys(server)
     if keys is None:
-        from ..models import BackupSyncRun
-        keys = [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct()]
+        keys = _all_keys(db)
     th = th or thresholds(db)
     storage, history = analysis.load_storage(db, keys, now)
     unit_pool, images = _catalog(db, keys)                       # read once: the simulation and the pool fill fallback share it
@@ -269,7 +281,7 @@ def diagnose_report(db: Session, keys: Optional[List[str]], day: Optional[Any] =
     import json
     from sqlalchemy import func
     from ..config import get_settings
-    from ..models import BackupStorageSnapshot, BackupSyncRun, BackupTryLog
+    from ..models import BackupStorageSnapshot, BackupTryLog
     from ..outage.models import OutageStorageUnit
     from ..timeutil import to_iso_utc, to_vn_date, vn_to_utc
     from .. import vm_ip
@@ -277,16 +289,20 @@ def diagnose_report(db: Session, keys: Optional[List[str]], day: Optional[Any] =
     now = now or dt.datetime.utcnow()
     day = day or to_vn_date(now)
     if keys is None:
-        keys = [r[0] for r in db.query(BackupSyncRun.nbu_key).distinct()]
+        keys = _all_keys(db)
     jobs = analysis._load_jobs(db, keys, vn_to_utc(day - dt.timedelta(days=dg.BASELINE_DAYS)))
     lo, hi = vn_to_utc(day) - dt.timedelta(days=1), vn_to_utc(day) + dt.timedelta(days=2)
     S = BackupStorageSnapshot
-    newest = db.query(func.max(S.id)).filter(S.nbu_key.in_(keys)).group_by(S.nbu_key, S.name)
-    snaps = db.query(S).filter(S.nbu_key.in_(keys), (S.captured_at.between(lo, hi)) | S.id.in_(newest)).all()
+    snaps = db.query(S).filter(S.nbu_key.in_(keys), S.captured_at.between(lo, hi)).all()
+    have = {(s.nbu_key, s.name) for s in snaps}                # a pool with nothing in the window falls back to its newest snapshot
+    newest = [i for k, n, i in db.query(S.nbu_key, S.name, func.max(S.id)).filter(S.nbu_key.in_(keys)).group_by(S.nbu_key, S.name)
+              if (k, n) not in have]
+    if newest:
+        snaps += db.query(S).filter(S.id.in_(newest)).all()
     pool_history = [{**analysis._storage_dict(s), "volumes": json.loads(s.volumes_json or "[]")} for s in snaps]
     unit_pool = {(r.nbu_key, r.name): r.disk_pool for r in db.query(OutageStorageUnit).filter(
         OutageStorageUnit.nbu_key.in_(keys), OutageStorageUnit.disk_pool.isnot(None))}
-    failed = {(j["nbuKey"], j["jobId"]) for j in jobs if (j.get("status") or 0) > 1 and j.get("endTime") and lo <= j["endTime"] < hi}
+    failed = {(j["nbuKey"], j["jobId"]) for j in jobs if status_codes.outcome(j.get("status")) == "failed" and j.get("endTime") and lo <= j["endTime"] < hi}
     try_logs: Dict[Any, Any] = {}
     ids = sorted({i for _, i in failed})
     for n in range(0, len(ids), 500):
@@ -294,10 +310,7 @@ def diagnose_report(db: Session, keys: Optional[List[str]], day: Optional[Any] =
                   .order_by(BackupTryLog.try_no)):             # ascending: the largest try_no overwrites
             if (r.nbu_key, r.job_id) in failed:
                 try_logs[(r.nbu_key, r.job_id)] = {"status": r.status, "endedAt": r.ended_at, "lines": (r.lines or "").splitlines()}
-    owner = None
-    if osc is not None and osc.active:
-        from .client import vm_client_keys
-        owner = {k for v in osc.filter_vms(db, _vms(db)) for k in vm_client_keys(v)}
+    owner = _owner_client_keys(db, osc)
     slack = max(dt.timedelta(hours=1), 2 * dt.timedelta(minutes=get_settings().poll_interval_minutes))   # a snapshot is "at the time" within two polls
     out = dg.diagnose(jobs, day, pool_history=pool_history, unit_pool=unit_pool, try_logs=try_logs, slack=slack, owner_clients=owner)
     if owner is not None:

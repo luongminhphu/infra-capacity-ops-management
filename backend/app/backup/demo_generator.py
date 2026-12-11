@@ -169,10 +169,10 @@ ARCH_POLICY = {"name": "ARCH-DAILY", "type": "Standard", "stu": "stu-staging"}
 ARCH_CLIENTS = [f"arch{i:02d}.corp.local" for i in range(1, 17)]
 
 
-def _arch_burst(day: dt.date, now: dt.datetime) -> List[Dict[str, Any]]:
+def _arch_burst(now: dt.datetime) -> List[Dict[str, Any]]:
     """Starts 40 minutes before `now` (not before midnight Vietnam time), one client a minute, so the cluster is always "today" and near a pool snapshot."""
     first = max(vn_to_utc(to_vn_date(now)), now - dt.timedelta(minutes=40))
-    base = 1_000_000 + (day - dt.date(2020, 1, 1)).days * 2000 + 1500
+    base = 1_000_000 + (now.date() - dt.date(2020, 1, 1)).days * 2000 + 1500
     jobs = (_job(base + i, None, "BACKUP", ARCH_POLICY, "Full-Weekly", "FULL", c, first + dt.timedelta(minutes=i), 60, 0, 129, now, "stu-staging")
             for i, c in enumerate(ARCH_CLIENTS))
     return [j for j in jobs if j]
@@ -186,14 +186,14 @@ def jobs_payload(cfg: NetBackupConfig, since: dt.datetime, vm_names: List[str], 
     while day <= now.date():
         out.extend(j for j in _jobs_for_day(cfg, pols, day, now) if j["attributes"]["startTime"] >= _iso(since))
         if day == now.date():
-            out.extend(j for j in _arch_burst(day, now) if j["attributes"]["startTime"] >= _iso(since))
+            out.extend(j for j in _arch_burst(now) if j["attributes"]["startTime"] >= _iso(since))
         day += DAY
     return out
 
 
 def policies_payload(cfg: NetBackupConfig, vm_names: List[str]) -> List[Dict[str, Any]]:
     out = []
-    for p in _policies(cfg, vm_names):
+    for p in [*_policies(cfg, vm_names), {**ARCH_POLICY, "active": True, "clients": ARCH_CLIENTS, "hour": 21, "fullDay": 0}]:
         is_vm = p["type"] == "VMware"
         out.append({"type": "policy", "id": p["name"], "attributes": {"policy": {
             "policyName": p["name"], "policyType": p["type"],
@@ -235,10 +235,11 @@ def _demo_schedules(p: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 POOLS = [
-    # name, type, total TiB, used fraction at day 0, daily growth fraction
-    ("msdp-pool-01", "PureDisk", 32, 0.80, 0.0019),
-    ("msdp-dr-pool", "PureDisk", 24, 0.70, 0.0012),
-    ("advdisk-staging", "AdvancedDisk", 20, 0.42, 0.0004),
+    # name, type, total TiB, used fraction at day 0, daily growth fraction, high-water %, low-water %
+    # (staging sits above its small high-water mark: the demo failure cluster of stu-staging)
+    ("msdp-pool-01", "PureDisk", 32, 0.80, 0.0019, 98, 80),
+    ("msdp-dr-pool", "PureDisk", 24, 0.70, 0.0012, 98, 80),
+    ("advdisk-staging", "AdvancedDisk", 20, 0.42, 0.0004, 40, 30),
 ]
 
 
@@ -286,20 +287,20 @@ def pools_payload(cfg: NetBackupConfig, at: Optional[dt.datetime] = None) -> Lis
     at = at or dt.datetime.utcnow()
     day = (at - dt.datetime(2020, 1, 1)).total_seconds() / 86400.0
     out = []
-    for name, stype, tib, used0, growth in POOLS:
+    for name, stype, tib, used0, growth, hwm, lwm in POOLS:
         r = _rnd(cfg.key, name)
         total = tib * 1024 ** 4
         # Slow saw-tooth: expiring images reclaim space every ~60 days.
         frac = min(0.985, used0 + growth * ((day + r.randint(0, 30)) % 60) + r.uniform(-0.002, 0.002))
         out.append({"type": "diskPool", "id": name, "attributes": {
             "name": name, "sType": stype, "usableSizeBytes": total, "availableSpaceBytes": total * (1 - frac),
-            "highWaterMark": 40 if name == "advdisk-staging" else 98, "lowWaterMark": 30 if name == "advdisk-staging" else 80,   # staging sits above its small high-water mark: the demo failure cluster of stu-staging
+            "highWaterMark": hwm, "lowWaterMark": lwm,
             "diskVolumes": [{"name": f"{name}-vol{i}", "state": "UP",
                              "rawSizeBytes": total / 2, "freeSizeBytes": total / 2 * (1 - frac)} for i in (1, 2)]}})
     return out
 
 
-# status -> (try-log message, status text); other failures get a generic line
+# status -> try-log message of the failing line; other failures get a generic one
 _TRY_MESSAGES = {129: "Disk storage unit is full", 2074: "Disk volume is down", 58: "can't connect to client",
                  48: "client hostname could not be found", 196: "client backup was not attempted because backup window closed"}
 

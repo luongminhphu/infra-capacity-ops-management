@@ -87,7 +87,7 @@ def test_pdf_and_xlsx(seeded, admin):
 
 
 def test_pdf_escapes_trylog_html():
-    d = {"day": "2026-12-09", "headline": "h", "totals": {"leafJobs": 1, "failed": 1, "failedClients": 1}, "history": [{"day": "2026-12-09", "leafJobs": 1, "failed": 1, "failedClients": 1, "byGroup": {"client": 1}}], "scattered": {"jobs": 0, "byGroup": [], "sampleJobs": []},
+    d = {"day": "2026-12-09", "headline": "h", "totals": {"leafJobs": 1, "failed": 1, "failedClients": 1}, "history": [{"day": "2026-12-09", "leafJobs": 1, "failed": 1, "failedClients": 1, "byGroup": {"client": 1}, "topGroup": "client"}], "scattered": {"jobs": 0, "byGroup": [], "sampleJobs": []},
          "diagnoses": [{"id": "BKD-1", "level": "bad", "cause": "c <b>x</b>", "groupLabel": "g", "scope": "s", "confidence": "matched", "jobs": 1, "clients": 1,
                         "baseline": 0, "codes": [], "action": "a", "timeline": [], "sampleJobs": [],
                         "evidence": [{"kind": "trylog", "text": "ERROR <script>alert(1)</script>", "measuredAt": None, "confidence": "matched"}]}]}
@@ -149,15 +149,13 @@ def test_ai_off_by_default_then_masked_and_validated(seeded, admin, monkeypatch)
     assert admin.post(f"/api/backup/diagnose/BKD-NONE/ai?server={NBU}&day={DAY.isoformat()}").status_code == 404
 
 
-def test_policy_names_are_masked_only_for_backup_diagnose(seeded):
+def test_netbackup_names_are_masked_for_every_ai_task(seeded):
     db = SessionLocal()
     try:
-        db.add(BackupJob(nbu_key=NBU, job_id=99, category="backup", policy_name="Windows", storage_unit=SECRET, client_name="vm9", client_key="vm9"))
-        db.commit()
         ai_platform._names_cache.update(names=None)
-        text = json.dumps(ai_platform.masker_for(db).mask({"os": "Windows Server 2022", "policy": "Windows", "stu": SECRET}))
-        assert "Windows Server 2022" in text and SECRET in text                    # the default masker no longer knows policies / storage units
-        assert SECRET not in json.dumps(ai_platform.masker_for(db, [SECRET]).mask({"stu": SECRET}))
+        m = ai_platform.masker_for(db)
+        text = json.dumps(m.mask({"stu": SECRET, "pool": "dp-secret", "vol": VOLUME, "ms": "ms1", "policy": "pol-x"}))
+        assert not any(x in text for x in (SECRET, "dp-secret", VOLUME, "pol-x"))      # recent jobs, newest pool snapshot + its volumes
     finally:
         ai_platform._names_cache.update(names=None)
         db.close()

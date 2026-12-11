@@ -316,7 +316,7 @@ def parse_disk_pool(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         used = max(0.0, total - free)
     if free is None and total is not None and used is not None:
         free = max(0.0, total - used)
-    volumes = [{"name": str(_first(v, "name", "diskVolumeName", default="")), "state": str(v.get("state") or "").upper() or None,
+    volumes = [{"name": str(_first(v, "name", "diskVolumeName", default=""))[:255], "state": str(v.get("state") or "").upper()[:255] or None,
                 "totalBytes": _num(_first(v, "totalCapacityBytes", "usableSizeBytes", "rawSizeBytes")),
                 "freeBytes": _num(_first(v, "freeCapacityBytes", "freeSizeBytes", "availableSpaceBytes"))}
                for v in vols[:MAX_VOLUMES] if isinstance(v, dict)]   # explicit keys only: never cloudAttributes (proxy password)
@@ -352,14 +352,15 @@ def parse_try_log(item: Dict[str, Any], index: int = 0) -> Dict[str, Any]:
         lines.append((_SEVERITY_RANK.get(sev, 0),
                       f"{to_vn_str(t, '%H:%M:%S') if t else '--:--:--'} {sev} "
                       f"{' '.join(str(e.get('message') or '').split())[:TRY_LOG_MAX_MESSAGE]}"))
-    cut = False
     size = sum(len(x[1].encode()) + 1 for x in lines)
-    while lines and size > TRY_LOG_MAX_BYTES:
-        drop = min(range(len(lines)), key=lambda k: (lines[k][0], k))
-        size -= len(lines.pop(drop)[1].encode()) + 1
-        cut = True
-    out = [x[1] for x in lines]
-    if cut:
+    dropped = set()
+    for k in sorted(range(len(lines)), key=lambda k: (lines[k][0], k)):    # lowest severity first, oldest first
+        if size <= TRY_LOG_MAX_BYTES:
+            break
+        size -= len(lines[k][1].encode()) + 1
+        dropped.add(k)
+    out = [x[1] for k, x in enumerate(lines) if k not in dropped]
+    if dropped:
         out.insert(0, "…")
     no = _int(a.get("tryNumber"))
     return {"tryNo": no if no is not None and no >= 1 else index + 1, "start": parse_time(a.get("tryStartTime")),

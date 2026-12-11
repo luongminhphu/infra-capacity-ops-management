@@ -270,22 +270,32 @@ def _source_names(db: Session) -> set:
     from .endpoint.models import EpEndpoint
     from .hardware.models import HwDeviceState
     from .ipam.models import IpamHost
-    from .models import DatastoreState, StorageArrayState, StorageVolumeState
+    from .models import BackupJob, BackupStorageSnapshot, DatastoreState, StorageArrayState, StorageVolumeState
     from .monitoring.models import ZbxHost
+    from .outage.models import OutageStorageUnit
     from .std_agents.models import StdAgentHost
     out: set = set()
     for col in (DatastoreState.name, StorageArrayState.name, StorageVolumeState.name, HwDeviceState.name, IpamHost.hostname,
-                EpEndpoint.hostname, ZbxHost.host, ZbxHost.name, StdAgentHost.hostname):
+                EpEndpoint.hostname, ZbxHost.host, ZbxHost.name, StdAgentHost.hostname, OutageStorageUnit.name, OutageStorageUnit.disk_pool):
         try:
             out |= {n for (n,) in db.query(col).distinct() if n}
         except Exception:  # noqa: BLE001 — table missing on an old install: mask what we know
             db.rollback()
+    try:    # NetBackup names (backup_diagnose facts): policy / storage unit / media server of recent jobs, disk pools + volumes of the newest snapshots
+        since = dt.datetime.utcnow() - dt.timedelta(days=14)
+        for col in (BackupJob.policy_name, BackupJob.storage_unit, BackupJob.media_server):
+            out |= {n for (n,) in db.query(col).filter(BackupJob.start_time >= since).distinct() if n}
+        S = BackupStorageSnapshot
+        for name, vols in db.query(S.name, S.volumes_json).filter(S.id.in_(db.query(func.max(S.id)).group_by(S.nbu_key, S.name))):
+            out.add(name)
+            out |= {v.get("name") for v in json.loads(vols or "[]") if isinstance(v, dict)}
+    except Exception:  # noqa: BLE001
+        db.rollback()
     return out
 
 
-def masker_for(db: Session, extra: Iterable[str] = ()) -> Masker:
-    """`extra`: names only this task's facts carry (backup_diagnose: storage unit / policy / pool / volume): masked there, not everywhere."""
-    return Masker(_known_names(db) | {n.lower() for n in extra if n})
+def masker_for(db: Session) -> Masker:
+    return Masker(_known_names(db))
 
 
 # ---------------------------------------------------------------- running a task

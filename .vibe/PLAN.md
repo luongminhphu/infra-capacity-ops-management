@@ -42,6 +42,7 @@ Spike: `.vibe/ref/flex-api-spike.md`. Hai PR, mỗi PR tự chạy được:
 | N0a-1 | NBU: `volumes` trong snapshot pool + try-log nền (client, bảng `backup_try_log`, demo, retention, config_backup registry) | — | Cao (client nguồn, schema) | done |
 | N0a-2 | `backup/diagnose.py` + `diagnose_report` (một nguồn số) + test số liệu | N0a-1 | TB | done |
 | N0a-3 | Router + api_client + tab Chẩn đoán lỗi + AI `backup_diagnose` (tắt) + Masker + PDF / Excel + Trung tâm báo cáo + docs | N0a-2 | TB | done |
+| N0a-4…7 | Giao diện, 14 ngày, Gate 2 (M-F1…F8), /simplify + rà soát bảo mật | N0a-3 | TB | done |
 | N0b-1 | Flex: client + parser + models + collector + demo + kind `flex` (sources, routers/sources, source_status, orphans, config_backup registry, `_source_names`, sources.js) + CLAUDE.md quy tắc 1 | N0a merge | Cao | todo |
 | N0b-2 | Trang Flex Appliance (lưới phần cứng SVG, capacity, nhận định, deep dive) + diagnose nhận linh kiện + PDF / Excel | N0b-1 | TB | todo |
 
@@ -49,6 +50,7 @@ Spike: `.vibe/ref/flex-api-spike.md`. Hai PR, mỗi PR tự chạy được:
 - Dịch vụ host NBU (spec `/config/hosts` chưa đọc) — làm khi spike config.yaml xong (N0b).
 - “Không có job mới từ HH:MM” qua tuân thủ lịch — sau N0a, khi chẩn đoán đã ổn.
 - Phân vùng `/log` Flex — chỉ khi PromQL thật có `node_filesystem_*`.
+- /simplify chưa làm (N0a): cache chung trang / PDF / Excel / AI (TTL theo lần sync), đọc try-log song song, cận trên `_load_jobs`, sinh `OWNER_SCOPED_PATHS` từ api_catalog, bảng khả năng header theo tab Backup.
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 

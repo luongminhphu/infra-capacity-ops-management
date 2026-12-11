@@ -2,13 +2,12 @@
 from typing import Any, Dict
 
 from .backup.status_codes import GROUP_SHORT
-from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, short_date, vn as _vn
+from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, short_date, stat_tiles_html, vn as _vn
 from .report_pdf import COLORS, svg_bar_chart
 from .timeutil import parse_iso_to_vn_str as vn_time
 
 CONF_LABEL = {"matched": "Khớp phạm vi + thời gian", "code_only": "Chỉ khớp mã lỗi", "current_only": "Trạng thái hiện tại, không chắc lúc lỗi"}
 KIND_LABEL = {"pool": "Disk pool", "volume": "Volume", "trylog": "Try-log", "code": "Mã lỗi"}
-TRYLOG_LINES = 10
 SAMPLE_ROWS = 20
 
 
@@ -25,8 +24,7 @@ def _history_html(d: Dict[str, Any]) -> str:
                           width=690, height=150)
     rows = []
     for x in h:
-        top = max(x["byGroup"], key=x["byGroup"].get) if x["byGroup"] else None
-        cells = [esc(short_date(x["day"])), _vn(x["leafJobs"]), _vn(x["failed"]), _vn(x["failedClients"]), esc(GROUP_SHORT.get(top, "—"))]
+        cells = [esc(short_date(x["day"])), _vn(x["leafJobs"]), _vn(x["failed"]), _vn(x["failedClients"]), esc(GROUP_SHORT.get(x["topGroup"], "—"))]
         rows.append([f"<b>{c}</b>" for c in cells] if x["day"] == d["day"] else cells)
     return chart + _table(["Ngày", "Job", "Lỗi", "Client lỗi", "Nhóm chính"], rows, (1, 2, 3))
 
@@ -46,7 +44,7 @@ def _block(d: Dict[str, Any]) -> str:
     ev = "".join(
         f"<li><b>{esc(KIND_LABEL.get(e['kind'], e['kind']))}</b> · {esc(vn_time(e['measuredAt']) if e.get('measuredAt') else 'không có giờ đo')} · "
         f"<span class='small-note'>{esc(CONF_LABEL.get(e['confidence'], ''))}</span>"
-        + (f"<pre>{esc(chr(10).join(e['text'].splitlines()[:TRYLOG_LINES]))}</pre>" if e["kind"] == "trylog" else f"<br>{esc(e['text'])}")
+        + (f"<pre>{esc(e['text'])}</pre>" if e["kind"] == "trylog" else f"<br>{esc(e['text'])}")
         + "</li>" for e in d["evidence"])
     codes = ", ".join(f"{c['code']} ({_vn(c['jobs'])} job) — {c['desc']}" for c in d["codes"])
     line = "".join(f"<li>{esc(vn_time(t['at']))} — {esc(t['text'])}</li>" for t in d["timeline"])
@@ -67,7 +65,9 @@ def render_html(d: Dict[str, Any], username: str, scope_label: str = "") -> str:
     t = d["totals"]
     day = short_date(d["day"])
     worst = d["diagnoses"][0]["level"] if d["diagnoses"] else ("warn" if t["failed"] else "ok")
-    tiles = _table(["Job leaf", "Job lỗi", "Client lỗi"], [[_vn(t["leafJobs"]), _vn(t["failed"]), _vn(t["failedClients"])]], (0, 1, 2))
+    tiles = stat_tiles_html([{"label": "Job leaf", "value": _vn(t["leafJobs"]), "sub": "", "cls": "na"},
+                             {"label": "Job lỗi", "value": _vn(t["failed"]), "sub": "", "cls": "na"},
+                             {"label": "Client lỗi", "value": _vn(t["failedClients"]), "sub": "", "cls": "na"}])
     sc = d["scattered"]
     scat = (_table(["Nhóm lỗi", "Job"], [[esc(g["label"]), _vn(g["jobs"])] for g in sc["byGroup"]], (1,)) + _jobs_table(sc["sampleJobs"])
             if sc["jobs"] else '<div class="small-note">Không có.</div>')

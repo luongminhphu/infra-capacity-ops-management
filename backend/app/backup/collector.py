@@ -22,6 +22,7 @@ from ..config import NetBackupConfig, Settings, get_settings
 from ..models import BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun, BackupTryLog
 from . import analysis
 from . import client as nbu_client
+from . import status_codes as nbu_status
 from . import demo_generator
 
 logger = logging.getLogger("vco.netbackup")
@@ -188,7 +189,7 @@ def pick_try_log_jobs(jobs: List[Dict[str, Any]], have: set, limit: int = TRY_LO
     `have` is skipped whole. `jobs` = camelCase dicts (analysis shape); parents are found over all of `jobs`."""
     clusters: Dict[Any, List[Dict[str, Any]]] = {}
     for j in analysis._leaf_jobs(jobs):
-        if j.get("endTime") and (since is None or j["endTime"] >= since) and (j.get("status") or 0) > 1 and j.get("category") == "backup":
+        if j.get("endTime") and (since is None or j["endTime"] >= since) and nbu_status.outcome(j.get("status")) == "failed" and j.get("category") == "backup":
             clusters.setdefault((j["status"], j.get("storageUnit")), []).append(j)
     clusters = {k: c for k, c in clusters.items() if not any(x["jobId"] in have for x in c)}
     ranked = sorted(clusters.values(), key=lambda c: (-len(c), -max(x["endTime"] for x in c).timestamp()))
@@ -213,13 +214,13 @@ def _sync_try_logs(db: Session, cfg: NetBackupConfig, run: BackupSyncRun, now: d
     a failure never fails the sync. The batch stops on 403 / 404 of the first two jobs (warning on the run), on two network
     errors in a row, or after TRY_LOG_BUDGET seconds."""
     rows = (db.query(BackupJob.job_id, BackupJob.parent_job_id, BackupJob.status, BackupJob.category, BackupJob.storage_unit,
-                     BackupJob.media_server, BackupJob.end_time)
+                     BackupJob.end_time)
             .filter(BackupJob.nbu_key == cfg.key, BackupJob.start_time >= now - dt.timedelta(days=8),
                     BackupJob.end_time >= now - 2 * TRY_LOG_WINDOW).all())      # 48 h: a parent may end after its children
     have = {r[0] for r in db.query(BackupTryLog.job_id).filter(BackupTryLog.nbu_key == cfg.key,
                                                                 BackupTryLog.fetched_at >= now - TRY_LOG_KEEP).all()}
     picked = pick_try_log_jobs([{"nbuKey": cfg.key, "jobId": r[0], "parentJobId": r[1], "status": r[2], "category": r[3],
-                                 "storageUnit": r[4], "mediaServer": r[5], "startTime": None, "endTime": r[6]} for r in rows],
+                                 "storageUnit": r[4], "endTime": r[5]} for r in rows],
                                have, since=now - TRY_LOG_WINDOW)
     if not picked:
         return

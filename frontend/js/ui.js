@@ -1039,7 +1039,7 @@ function uiScrollRegions(root) {
 const UI_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const uiVnDate = (iso) => { const m = UI_DAY.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
 const uiIsoDay = (y, m, d) => { const t = new Date(Date.UTC(y, m, d)); return t.toISOString().slice(0, 10); };
-const uiTodayVn = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+const uiTodayVn = (offsetDays = 0) => new Date(Date.now() + offsetDays * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
 /* "05/12/2026", "5-12-2026", "05122026" → ISO; undefined = not shaped like a date, null = shaped but not a real day. */
 function uiParseVnDate(text) {
   const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(String(text).trim().replace(/^(\d{2})(\d{2})(\d{4})$/, '$1/$2/$3'));

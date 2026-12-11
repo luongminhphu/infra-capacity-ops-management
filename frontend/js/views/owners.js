@@ -909,7 +909,7 @@ function rvDetailHtml(d) {
       <tbody>${unowned || uiEmptyRow(4, 'Mọi VM đều có owner.')}</tbody></table></div>`;
 }
 
-const rvDateIso = (days) => new Date(Date.now() + days * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+const rvDateIso = (days) => uiTodayVn(days);
 
 /* Batched parent: its batches (child campaigns) with their own send state, then the form that creates the next batch. */
 function rvParentHtml(d) {

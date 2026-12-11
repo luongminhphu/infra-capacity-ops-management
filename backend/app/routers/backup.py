@@ -21,7 +21,7 @@ from ..pagination import set_page_headers
 from ..models import AppSetting, BackupPolicySnapshot, BackupScheduleRule, BackupScopeRule, BackupSyncRun, ReportLogo, User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
-from ..timeutil import iso_tree, to_iso_utc
+from ..timeutil import iso_tree, to_iso_utc, to_vn_date
 
 from ..backup.service import _keys, build_summary, schedule_rules, scope_rules, thresholds  # noqa: E402
 from ..features import require_feature
@@ -462,8 +462,7 @@ DIAGNOSE_MAX_DAYS = 30
 
 def _diagnose(db: Session, server: Optional[str], day: Optional[dt.date], osc: OwnerScope) -> Dict[str, Any]:
     from ..backup.service import diagnose_report
-    from ..spend.fiscal import today_vn
-    today = today_vn()
+    today = to_vn_date(dt.datetime.utcnow())
     if day is not None and not today - dt.timedelta(days=DIAGNOSE_MAX_DAYS) <= day <= today:
         raise HTTPException(422, f"Ngày chẩn đoán phải trong {DIAGNOSE_MAX_DAYS} ngày gần đây và không ở tương lai.")
     return diagnose_report(db, _keys(server), day or today, osc=osc)
@@ -499,6 +498,10 @@ def diagnose_ai(diag_id: str, server: Optional[str] = Query(default="all"), day:
                 osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from .. import ai_data, ai_platform
     from ..shared import ai_transport
+    try:
+        ai_platform.check(db, "backup_diagnose", user)           # before the (heavy) report: a disabled task costs nothing
+    except ai_platform.AiBlocked as exc:
+        raise HTTPException(409, str(exc)) from exc
     d = _diagnose(db, server, day, osc)
     one = next((x for x in d["diagnoses"] if x["id"] == diag_id), None)
     if one is None:

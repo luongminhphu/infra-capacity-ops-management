@@ -5,37 +5,25 @@ const BKD_CONF = { matched: 'Khớp phạm vi + thời gian', code_only: 'Chỉ 
 const BKD_KIND = { pool: 'Disk pool', volume: 'Volume', trylog: 'Try-log', code: 'Mã lỗi' };
 const BKD_MAX_DAYS = 30;
 
-const bkdDayIso = (offset = 0) => new Date(Date.now() + offset * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
-
-/* ISO UTC → "dd/mm hh:mm" in Vietnam time, whatever the browser's zone. */
-function bkdVn(iso) {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (isNaN(+d)) return esc(String(iso));
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-    .formatToParts(d).map(x => [x.type, x.value]));
-  return `${p.day}/${p.month} ${p.hour}:${p.minute}`;
-}
-
 function bkdState() {
   const st = bkState();
-  if (!st.diag) st.diag = { day: bkdDayIso(), data: null, error: null, key: null, seq: 0, ai: {} };
+  if (!st.diag) st.diag = { day: uiTodayVn(), data: null, error: null, loading: false, seq: 0, ai: {} };
   return st.diag;
 }
 
 const bkdJobsTable = (rows, withSchedule) => `<div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Client</th><th>IP</th><th>Policy</th>${withSchedule ? '<th>Schedule</th>' : ''}<th>Mã</th><th>Kết thúc (giờ VN)</th></tr></thead>
   <tbody>${(rows || []).map(s => `<tr><td>${bkClientLink(s.client)}</td><td class="mono">${esc(s.ip || '—')}</td><td>${esc(s.policy || '—')}</td>${withSchedule ? `<td>${esc(s.schedule || '—')}</td>` : ''}
-    <td class="num">${esc(String(s.status ?? '—'))}</td><td>${bkdVn(s.endTime)}</td></tr>`).join('') || uiEmptyRow(withSchedule ? 6 : 5, 'Không có job mẫu.')}</tbody></table></div>`;
+    <td class="num">${esc(String(s.status ?? '—'))}</td><td>${bkDate(s.endTime)}</td></tr>`).join('') || uiEmptyRow(withSchedule ? 6 : 5, 'Không có job mẫu.')}</tbody></table></div>`;
 
 function bkdEvidence(e) {
   const body = e.kind === 'trylog' ? `<pre class="bkd-log">${esc(e.text)}</pre>` : `<div>${esc(e.text)}</div>`;
-  return `<li><div><b>${esc(BKD_KIND[e.kind] || e.kind)}</b> · ${e.measuredAt ? bkdVn(e.measuredAt) : 'không có giờ đo'} · ${esc(BKD_CONF[e.confidence] || '')}</div>${body}</li>`;
+  return `<li><div><b>${esc(BKD_KIND[e.kind] || e.kind)}</b> · ${e.measuredAt ? bkDate(e.measuredAt) : 'không có giờ đo'} · ${esc(BKD_CONF[e.confidence] || '')}</div>${body}</li>`;
 }
 
 function bkdDeep(d) {
   return `<div class="bkd-deep">
     <div class="sp-h">Bằng chứng</div><ul class="bkd-list">${d.evidence.map(bkdEvidence).join('')}</ul>
-    <div class="sp-h">Dòng thời gian</div><ul class="bkd-list">${d.timeline.map(t => `<li>${bkdVn(t.at)} — ${esc(t.text)}</li>`).join('')}</ul>
+    <div class="sp-h">Dòng thời gian</div><ul class="bkd-list">${d.timeline.map(t => `<li>${bkDate(t.at)} — ${esc(t.text)}</li>`).join('')}</ul>
     <div class="sp-h">Mã lỗi</div><ul class="bkd-list">${d.codes.map(c => `<li><b>${esc(String(c.code))}</b> — ${esc(c.desc)} · ${uiNumber(c.jobs)} job</li>`).join('')}</ul>
     <div class="sp-h">Việc cần làm</div><p>${esc(d.action)}</p>
     <div class="sp-h">Job mẫu${d.ownerJobs ? ` (${uiNumber(d.ownerJobs)} của owner đang lọc)` : ''}</div>${bkdJobsTable(d.sampleJobs, true)}
@@ -43,18 +31,18 @@ function bkdDeep(d) {
       <div class="bkd-ai-out" id="bkdAi_${esc(d.id)}"></div></div></div>`;
 }
 
-function bkdItem(d, openId) {
-  return `<details class="bkd-item"${d.id === openId ? ' open' : ''}><summary>
+function bkdItem(d) {
+  return `<details class="bkd-item"><summary>
     <span class="bkd-head">${uiLevelPill(d.level)}<b class="bkd-cause">${esc(d.cause)}</b>${uiTag(BKD_CONF[d.confidence] || d.confidence)}${d.kind === 'persistent' ? uiTag(`Kéo dài ${uiNumber(d.persistDays)} ngày`) : ''}</span>
     <span class="muted-sub bkd-meta">${esc(d.groupLabel)} · ${esc(d.scope)}</span>
-    <span class="muted-sub bkd-meta">${uiNumber(d.jobs)} job · ${uiNumber(d.clients)} client · nền ${uiNumber(d.baseline, 1, 1)}/ngày · ${bkdVn(d.firstAt)} – ${bkdVn(d.lastAt)}</span></summary>${bkdDeep(d)}</details>`;
+    <span class="muted-sub bkd-meta">${uiNumber(d.jobs)} job · ${uiNumber(d.clients)} client · nền ${uiNumber(d.baseline, 1, 1)}/ngày · ${bkDate(d.firstAt)} – ${bkDate(d.lastAt)}</span></summary>${bkdDeep(d)}</details>`;
 }
 
 /* Failed jobs per Vietnam day, the baseline window + the viewed day (highlighted). */
 function bkdHistory(d) {
   const h = d.history || [], max = Math.max(1, ...h.map(x => x.failed));
   const cols = h.map(x => {
-    const cur = x.day === d.day, top = Object.keys(x.byGroup).sort((a, b) => x.byGroup[b] - x.byGroup[a])[0];
+    const cur = x.day === d.day, top = x.topGroup;
     return `<li class="bkd-day${cur ? ' is-current' : ''}" title="${esc(`${x.day}: ${x.failed} / ${x.leafJobs} job lỗi · ${x.failedClients} client${top ? ' · ' + top : ''}`)}"${cur ? ' aria-current="date"' : ''}>
       <span class="bkd-day-n">${uiNumber(x.failed)}</span><span class="bkd-day-bar" style="height:${Math.round(x.failed * 100 / max)}%"></span><span class="bkd-day-l">${esc(x.day.slice(8))}/${esc(x.day.slice(5, 7))}</span></li>`;
   }).join('');
@@ -80,26 +68,28 @@ function bkdBody(d) {
 }
 
 function bkdToolbar(g) {
-  return `<div class="bkd-bar"><label class="field"><span>Ngày</span><input id="bkdDay" data-date value="${esc(g.day)}" min="${bkdDayIso(-BKD_MAX_DAYS)}" max="${bkdDayIso()}"></label>
+  return `<div class="bkd-bar"><label class="field"><span>Ngày</span><input id="bkdDay" data-date value="${esc(g.day)}" min="${uiTodayVn(-BKD_MAX_DAYS)}" max="${uiTodayVn()}"></label>
     <button class="btn btn-secondary btn-sm" type="button" data-bkd-dl="xlsx"><i data-lucide="sheet"></i>Excel</button>
     <button class="btn btn-primary btn-sm" type="button" data-bkd-dl="pdf"><i data-lucide="file-text"></i>PDF</button></div>`;
 }
 
 function bkDiagnose() {
   const g = bkdState(), st = bkState();
-  const key = `${st.server}|${g.day}`;
-  if (g.key !== key) { g.key = key; bkdLoad(key); }
+  if (!g.data && !g.error && !g.loading) bkdLoad();
   return `<section class="table-card bkd-wrap">${bkdToolbar(g)}<div id="bkdOut">${g.error ? uiError(g.error, 'data-bkd-retry') : g.data ? bkdBody(g.data) : uiLoading('Đang chẩn đoán…')}</div></section>`;
 }
 
-async function bkdLoad(key) {
+/* Forget the loaded diagnosis (server or day changed, retry); the next render fetches again. */
+function bkdReset() { const g = bkdState(); g.seq++; g.data = null; g.error = null; g.loading = false; }
+
+async function bkdLoad() {
   const g = bkdState(), st = bkState(), seq = ++g.seq;
-  g.data = null; g.error = null;
+  g.data = null; g.error = null; g.loading = true;
   const out = $('#bkdOut'); if (out) out.innerHTML = uiLoading('Đang chẩn đoán…');
   let res = null, err = null;
   try { res = await api.backup.diagnose({ query: { server: st.server || 'all', day: g.day } }); } catch (e) { err = e.message; }
-  if (seq !== g.seq || g.key !== key) return;
-  g.data = res; g.error = err;
+  if (seq !== g.seq) return;
+  g.loading = false; g.data = res; g.error = err;
   const el = $('#bkdOut');
   if (!el) return;
   el.innerHTML = err ? uiError(err, 'data-bkd-retry') : bkdBody(res);
@@ -127,13 +117,14 @@ function bindBackupDiagnose() {
   body.dataset.bkdBound = '1';
   body.addEventListener('change', e => {
     if (e.target.id !== 'bkdDay' || !e.target.value) return;
+    bkdReset();
     bkdState().day = e.target.value;
     renderBackupBody();
   });
   body.addEventListener('click', async e => {
     const ai = e.target.closest('[data-bkd-ai]'), dl = e.target.closest('[data-bkd-dl]');
     if (ai) return bkdAi(ai);
-    if (e.target.closest('[data-bkd-retry]')) { const g = bkdState(); g.key = null; return renderBackupBody(); }
+    if (e.target.closest('[data-bkd-retry]')) { bkdReset(); return renderBackupBody(); }
     if (!dl) return;
     const g = bkdState(), st = bkState(), pdf = dl.dataset.bkdDl === 'pdf', fn = pdf ? api.backup.diagnosePdf : api.backup.diagnoseXlsx;
     dl.disabled = true;

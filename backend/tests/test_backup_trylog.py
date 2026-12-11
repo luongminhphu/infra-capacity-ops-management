@@ -136,6 +136,33 @@ def test_try_log_cut_drops_info_first_then_lowest_severity():
     assert sum(len(x.encode()) + 1 for x in t["lines"]) <= client.TRY_LOG_MAX_BYTES
 
 
+def _old_trim(lines, cap):
+    """The former O(n^2) trim (reference): drop the lowest severity, then oldest, one line at a time."""
+    lines, size, cut = list(lines), sum(len(x[1].encode()) + 1 for x in lines), False
+    while lines and size > cap:
+        size -= len(lines.pop(min(range(len(lines)), key=lambda k: (lines[k][0], k)))[1].encode()) + 1
+        cut = True
+    return ["…"] * cut + [x[1] for x in lines]
+
+
+def test_try_log_trim_matches_the_old_algorithm_and_is_fast_on_2000_lines(monkeypatch):
+    import time
+    sev = ["INFO", "WARNING", "ERROR", "WARNING", "CRITICAL", "INFO"]
+    log = [{"timestamp": f"2026-12-09T01:{i // 60:02d}:{i % 60:02d}.000Z", "severity": sev[i % 6], "message": f"m{i} " + "x" * (30 + i % 40)} for i in range(60)]
+    monkeypatch.setattr(client, "TRY_LOG_MAX_BYTES", 900)
+    got = client.parse_try_log({"tryLog": log, "tryNumber": 1})["lines"]
+    monkeypatch.setattr(client, "TRY_LOG_MAX_BYTES", 10 ** 9)
+    full = client.parse_try_log({"tryLog": log, "tryNumber": 1})["lines"]
+    ranks = [client._SEVERITY_RANK.get(sev[i % 6], 0) for i in range(60)]
+    kept = [i for i in range(60) if ranks[i] >= 1 or i >= 60 - client.TRY_LOG_TAIL]
+    assert got == _old_trim(list(zip([ranks[i] for i in kept], full)), 900)
+    monkeypatch.setattr(client, "TRY_LOG_MAX_BYTES", 8192)
+    big = [{"timestamp": "2026-12-09T01:00:00.000Z", "severity": "WARNING", "message": f"w{i} " + "y" * 50} for i in range(2500)]
+    t0 = time.monotonic()
+    out = client.parse_try_log({"tryLog": big})["lines"]
+    assert time.monotonic() - t0 < 1.0 and out[0] == "…" and out[-1].endswith("w2499 " + "y" * 50) and sum(len(x.encode()) + 1 for x in out) <= 8192
+
+
 def test_try_no_falls_back_to_position():
     tries = [{"attributes": {"tryStatusCode": 1}}, {"attributes": {"tryNumber": 0}}]
     assert [client.parse_try_log(x, n)["tryNo"] for n, x in enumerate(tries)] == [1, 2]
