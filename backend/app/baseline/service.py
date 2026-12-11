@@ -44,7 +44,7 @@ def report(db: Session, today: Optional[dt.date] = None) -> Dict[str, Any]:
     from .. import vm_ip
     from ..spend.fiscal import today_vn
     today = today or today_vn()
-    facts = _fact_rows(db.query(CfgFactState))
+    facts = fact_rows(db.query(CfgFactState))
     rl = rules(db)
     exc = exceptions(db)
     res = R.evaluate(facts, rl, exc, today)
@@ -67,7 +67,7 @@ def report(db: Session, today: Optional[dt.date] = None) -> Dict[str, Any]:
                         "capturedAt": captured.isoformat() + "Z" if captured else None}}
 
 
-def _fact_rows(q) -> List[Dict[str, Any]]:
+def fact_rows(q) -> List[Dict[str, Any]]:
     return [{"vcenterKey": f.vcenter_key, "scope": f.scope, "entity": f.entity, "cluster": f.cluster, "facts": json.loads(f.facts or "{}")}
             for f in q]
 
@@ -77,12 +77,12 @@ def for_entity(db: Session, scope: str, name: str, vcenter_key: str) -> List[Dic
     cluster's rows (HA / DRS / build drift)."""
     from ..spend.fiscal import today_vn
     q = db.query(CfgFactState).filter(CfgFactState.vcenter_key == (vcenter_key or ""))
-    own = _fact_rows(q.filter(CfgFactState.scope == scope, CfgFactState.entity == name))
+    own = fact_rows(q.filter(CfgFactState.scope == scope, CfgFactState.entity == name))
     if not own:
         return []
     cluster = own[0]["cluster"]
     if scope == "host" and cluster:
-        own = _fact_rows(q.filter(CfgFactState.cluster == cluster, CfgFactState.scope.in_(("host", "cluster"))))
+        own = fact_rows(q.filter(CfgFactState.cluster == cluster, CfgFactState.scope.in_(("host", "cluster"))))
     res = R.evaluate(own, rules(db), exceptions(db), today_vn())
     keep = lambda f: (f["scope"] == scope and f["entity"] == name) or (scope == "host" and f["scope"] == "cluster")  # noqa: E731
     return [f for f in res["findings"] if keep(f)] + [f for f in res["excepted"] if keep(f)]

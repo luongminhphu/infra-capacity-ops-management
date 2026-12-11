@@ -219,9 +219,8 @@ def a87(c: Ctx) -> Dict[str, Any]:
     from .. import excel_endpoint, excel_ransomware, report_endpoint
     from ..endpoint import service as endpoint
     from ..ransomware import service as ransomware
-    from ..timeutil import iso_tree
     d = endpoint.report(c.db)
-    rw = iso_tree(ransomware.report(c.db))
+    rw = ransomware.report(c.db)
     k = d["kpi"]
     return {"empty": not d["configured"],
             "facts": [("Độ phủ agent trên VM máy chủ (%)", k["coveragePct"] if k["coveragePct"] is not None else "—"),

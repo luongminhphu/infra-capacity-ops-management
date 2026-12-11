@@ -42,7 +42,7 @@ def _fact(db, host, ssh_on):
 @pytest.fixture()
 def world(db, monkeypatch):  # noqa: F811
     monkeypatch.setattr(data_access, "get_latest_combined", lambda d, keys=None, include_import=True, runs=None: ([H("esxA"), H("esxB")], VMS, []))
-    monkeypatch.setattr(service, "_backup_reason", lambda _db, _st, _now: (None, ""))
+    monkeypatch.setattr("app.dr.service.backup_unusable", lambda *_a, **_k: None)
     s = System(code="SYS-0001", name="Core", name_norm="core", criticality=1, env="prod")
     db.add(s)
     db.flush()
@@ -97,7 +97,7 @@ def test_ssh_exception_and_stale_facts(db, world):  # noqa: F811
 
 
 def test_backup_source_down_is_unmeasured_not_zero(db, world, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(service, "_backup_reason", lambda _db, _st, _now: ("error", "Nguồn NetBackup nbu lỗi hoặc dữ liệu cũ"))
+    monkeypatch.setattr("app.dr.service.backup_unusable", lambda *_a, **_k: ("error", "Nguồn NetBackup nbu lỗi hoặc dữ liệu cũ"))
     row = service.report(db, now=NOW)["systems"][0]
     assert [comp(row, k)["state"] for k in ("rpo", "worm")] == ["unmeasured", "unmeasured"]
     assert comp(row, "drill")["state"] == "measured"                                    # criticality 1, never drilled → 0, not skipped
@@ -134,20 +134,30 @@ def _nbu(state="ok"):
     return [{"family": "backup", "key": "nbu", "name": "nbu", "state": state}]
 
 
-def test_backup_reason_real_path(db):  # noqa: F811
+def test_backup_unusable_real_path(db):  # noqa: F811
+    from app.dr.service import backup_unusable as bu
     from app.models import AppSetting
-    assert service._backup_reason(db, [], NOW)[0] == "nosource"
-    assert service._backup_reason(db, _nbu("error"), NOW)[0] == "error"
-    assert service._backup_reason(db, _nbu(), NOW) == ("stale", "Catalog NetBackup chưa đọc được hoặc đã cũ")      # no catalog row
+    assert bu(db, NOW, [])[0] == "nosource"
+    assert bu(db, NOW, _nbu("error"))[0] == "error"
+    assert bu(db, NOW, _nbu()) is None                                                                       # catalog age is not checked by default
+    assert bu(db, NOW, _nbu(), check_catalog=True) == ("stale", "Catalog NetBackup chưa đọc được hoặc đã cũ")   # no catalog row
     db.add(BackupImageState(nbu_key="nbu", client_key="c", client="c", last_backup_at=NOW, captured_at=NOW - dt.timedelta(days=3)))
     db.commit()
-    assert service._backup_reason(db, _nbu(), NOW)[0] == "stale"
+    assert bu(db, NOW, _nbu(), check_catalog=True)[0] == "stale"
     db.query(BackupImageState).update({"captured_at": NOW - dt.timedelta(hours=5)})
     db.commit()
-    assert service._backup_reason(db, _nbu(), NOW) == (None, "")
+    assert bu(db, NOW, _nbu(), check_catalog=True) is None
     db.add(AppSetting(key="feature.backup", value="false"))
     db.commit()
-    assert service._backup_reason(db, _nbu(), NOW)[0] == "off"
+    assert bu(db, NOW, _nbu())[0] == "off"
+
+
+def test_ssh_rules_disabled_is_na(db, world):  # noqa: F811
+    from app.baseline.models import CfgRule
+    db.add_all([CfgRule(rule="esxi_ssh", enabled=False, level="bad"), CfgRule(rule="esxi_shell", enabled=False, level="bad")])
+    db.commit()
+    ssh = comp(service.report(db, now=NOW)["systems"][0], "ssh")
+    assert ssh == {**ssh, "state": "na", "reason": "Quy tắc SSH / Shell đang tắt ở Lệch cấu hình"}
 
 
 def test_unknown_agents_below_coverage_is_unmeasured(db, world, monkeypatch):  # noqa: F811
@@ -203,7 +213,7 @@ def test_demo_sync_and_build_all_match_every_vm(db, monkeypatch):  # noqa: F811
     monkeypatch.setattr("app.vm_ip.attach", lambda _db, rows, **_k: rows)
     dr.seed_demo(db)
     db.commit()
-    monkeypatch.setattr(service, "_backup_reason", lambda _db, _st, _now: (None, ""))
+    monkeypatch.setattr("app.dr.service.backup_unusable", lambda *_a, **_k: None)
     rep = service.report(db)
     assert rep["systems"] and all(r["notInInventory"] == 0 for r in rep["systems"])
     assert all(next(c for c in r["components"] if c["key"] == "ssh")["state"] == "measured" for r in rep["systems"])

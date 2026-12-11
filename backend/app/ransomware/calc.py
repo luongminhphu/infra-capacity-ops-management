@@ -65,15 +65,14 @@ def score(components: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
         s = None
         if total_w and len(done) == len(live) and done_w / sum(w for _k, _l, w in defs) >= MIN_MEASURED:
             s = round(100 * sum(r["points"] for r in done) / done_w, 1)
-        groups.append({"key": gkey, "label": glabel, "score": s, "level": None if s is None else level_of(s),
-                       "measuredWeight": done_w, "weight": total_w})
+        groups.append({"key": gkey, "label": glabel, "score": s, "level": None if s is None else level_of(s), "weight": total_w})
         miss += [{"key": r["key"], "label": r["label"], "reason": r.get("reason")} for r in live if r["state"] == "unmeasured"]
         comps += rows
     live = [r for r in comps if r["state"] != "na"]
     done = [r for r in live if r["state"] == "measured"]
     out, lvl = None, None
     if groups and all(g["score"] is not None for g in groups):
-        out = round(100 * sum(r["p"] * r["weight"] for r in done) / sum(r["weight"] for r in done), 1)
+        out = round(100 * sum(r["points"] for r in done) / sum(r["weight"] for r in done), 1)
         lvl = worst(*(g["level"] for g in groups))
     for r in comps:                                   # rounded for display only, after every sum
         r["points"] = None if r["points"] is None else round(r["points"], 2)

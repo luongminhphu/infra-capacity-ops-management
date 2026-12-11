@@ -92,18 +92,14 @@ def _backup(db: Session, vms: List[Dict[str, Any]], sys_of: Dict[int, Dict[str, 
     """(section, reasons, per-VM) for `vms` (per-VM keyed by position: {state, label, lastBackupAt, hoursSince, rpoHours}). Module off /
     no NetBackup declared → not checked (no reason); a source in error / stale / never read → unknown (the verdict stays at
     "Cần xem lại"). Powered-off VMs are checked only when off_too."""
-    from .. import source_status
     from ..dr import service as dr
-    from ..features import get_features, is_on
-    if not is_on(get_features(db), "backup"):
-        return {"checked": False, "note": "Module backup đang tắt: không kiểm backup."}, [], {}
-    if not any(f == "backup" for f, _k, _c in source_status.configured()):
-        return {"checked": False, "note": "Chưa khai báo nguồn NetBackup: không kiểm backup."}, [], {}
-    bad = [s for s in source_status.status_all(db, now, families={"backup"}) if s["state"] != "ok"]
-    if bad:
-        names = ", ".join(s["name"] for s in bad)
-        return ({"checked": False, "note": f"Không đọc được dữ liệu NetBackup ({names}): chưa kiểm được backup."},
-                [calc.reason("unknown", f"Không kiểm được backup: nguồn NetBackup {names} lỗi hoặc dữ liệu cũ.", "backup")], {})
+    why = dr.backup_unusable(db, now)
+    if why and why[0] in ("off", "nosource"):
+        return {"checked": False, "note": f"{why[1]}: không kiểm backup."}, [], {}
+    if why:
+        text = why[1]
+        return ({"checked": False, "note": f"{text}: chưa kiểm được backup."},
+                [calc.reason("unknown", f"Không kiểm được backup: {text[0].lower() + text[1:]}.", "backup")], {})
     rows = {i: v for i, v in enumerate(vms) if off_too or v.get("isPoweredOn")}
     res = dr.vm_backups(db, rows, now, systems=sys_of, universe=universe)
     per_vm = {i: {"state": b["state"], "label": calc.BACKUP_LABEL[b["state"]], "lastBackupAt": b["lastBackupAt"], "hoursSince": b["hoursSince"], "rpoHours": b["rpoHours"]}

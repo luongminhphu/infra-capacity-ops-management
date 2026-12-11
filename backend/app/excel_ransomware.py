@@ -5,13 +5,17 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
-from .report_ransomware import COMPONENTS, KPI, NO_SCORE, coverage_text, failing, group_score
+from .ransomware.service import COMPONENTS, KPI, NO_SCORE, coverage_text, failing, group_score
 from .shared.levels import LEVEL_TEXT
 
 
 def _cell(s: Dict[str, Any], key: str) -> Any:
     c = next(x for x in s["components"] if x["key"] == key)
     return round(c["p"] * 100, 1) if c["p"] is not None else ("Không áp dụng" if c["state"] == "na" else NO_SCORE) + (f": {c['reason']}" if c.get("reason") else "")
+
+
+def _score(v: Any) -> Any:
+    return NO_SCORE if v is None else v
 
 
 def build_xlsx(d: Dict[str, Any]) -> bytes:
@@ -21,10 +25,9 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     head = ["Mã", "Hệ thống", "Mức quan trọng", *[f"{label} (%)" for _, label in COMPONENTS], "Khôi phục", "Chống lây", "Điểm chung", "Mức", "Độ phủ",
             "Chưa đo được", "Ghi chú"]
     r = _sheet_title(ws, "Sẵn sàng chống ransomware", d.get("ownerScope") or "Toàn tổ chức", len(head))
-    _write_rows(ws, r, head, [[s["code"], s["name"], s["criticality"], *[_cell(s, k) for k, _ in COMPONENTS], group_score(s, "recover") if group_score(s, "recover") is not None else NO_SCORE,
-                               group_score(s, "prevent") if group_score(s, "prevent") is not None else NO_SCORE, s["score"] if s["score"] is not None else NO_SCORE,
-                               LEVEL_TEXT.get(s["level"], NO_SCORE), coverage_text(s), "; ".join(f"{u['label']}: {u.get('reason') or ''}" for u in s["unmeasured"]),
-                               "; ".join(s["notes"])] for s in d["systems"]])
+    _write_rows(ws, r, head, [[s["code"], s["name"], s["criticalityLabel"] or "—", *[_cell(s, k) for k, _ in COMPONENTS], _score(group_score(s, "recover")),
+                               _score(group_score(s, "prevent")), _score(s["score"]), LEVEL_TEXT.get(s["level"], NO_SCORE), coverage_text(s),
+                               "; ".join(f"{u['label']}: {u.get('reason') or ''}" for u in s["unmeasured"]), "; ".join(s["notes"])] for s in d["systems"]])
     _widths(ws, {"A": 12, "B": 30, "C": 14, **{c: 12 for c in "DEFGHI"}, "J": 12, "K": 12, "L": 12, "M": 14, "N": 30, "O": 60, "P": 60})
     wf = wb.create_sheet("Chưa đạt")
     head = ["Hệ thống", "Thành phần", "Đối tượng", "IP", "vCenter", "Chi tiết"]

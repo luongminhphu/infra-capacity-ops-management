@@ -11,7 +11,7 @@ from ..cmdb.query import parse_attrs
 from ..config import get_settings
 from ..correlation.models import NetIface
 from ..shared.levels import LEVEL_RANK, worst as worst_level
-from ..timeutil import to_iso_utc
+from ..timeutil import parse_iso_utc, to_iso_utc
 from .models import EpAlert, EpEndpoint, EpSourceState, EpVmMatch, EpVmPin
 
 HEALTH_LEVEL = {"bad": "bad", "suspicious": "warn", "good": "ok", "unknown": "warn"}
@@ -32,16 +32,12 @@ def sophos_healthy(s: Optional[Dict[str, Any]], now: dt.datetime) -> bool:
     """`s` = a VM CI's attrs.sophos: health good, tamper protection not off, contact within STALE_DAYS."""
     if not s or s.get("health") != "good" or s.get("tamper") is False:
         return False
-    seen = s.get("lastSeen")
-    if isinstance(seen, str):
-        try:
-            seen = dt.datetime.fromisoformat(seen)
-        except ValueError:
-            return False
+    try:
+        seen = parse_iso_utc(s.get("lastSeen"))
+    except (ValueError, AttributeError):          # bad string / not a date
+        return False
     if not isinstance(seen, dt.datetime):
         return False
-    if seen.tzinfo is not None:                      # `now` is naive UTC like the DB columns
-        seen = seen.astimezone(dt.timezone.utc).replace(tzinfo=None)
     return not is_stale(seen, now)
 
 

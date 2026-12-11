@@ -126,7 +126,7 @@ def with_builds(facts: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             for f in facts]
 
 
-def excepted(exc: List[Dict[str, Any]], rule: str, f: Dict[str, Any], today: dt.date) -> Optional[Dict[str, Any]]:
+def _excepted(exc: List[Dict[str, Any]], rule: str, f: Dict[str, Any], today: dt.date) -> Optional[Dict[str, Any]]:
     for e in exc:
         if e["rule"] != rule or e["until"] < today or e["vcenterKey"] not in ("", f["vcenterKey"]):
             continue
@@ -159,7 +159,7 @@ def evaluate(facts: List[Dict[str, Any]], rules: List[Dict[str, Any]], exception
             row = {"code": "CFG-" + finding_code(f"cfg:{r['rule']}", f.get("cluster"), f["entity"], f["vcenterKey"]).split("-")[1],
                    "rule": r["rule"], "label": r["label"], "level": r["level"], "scope": f["scope"], "entity": f["entity"],
                    "cluster": f.get("cluster"), "vcenterKey": f["vcenterKey"], "detail": detail}
-            e = excepted(exceptions, r["rule"], f, today)
+            e = _excepted(exceptions, r["rule"], f, today)
             if e:
                 waived.append({**row, "exception": {"id": e.get("id"), "reason": e["reason"], "until": e["until"].isoformat()}})
             else:

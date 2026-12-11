@@ -83,6 +83,9 @@ def test_sophos_healthy():
     assert not sophos_healthy({**ok, "health": "unknown"}, NOW)
     assert not sophos_healthy({**ok, "lastSeen": (NOW - dt.timedelta(days=8)).isoformat()}, NOW)
     assert not sophos_healthy({**ok, "lastSeen": None}, NOW)
+    assert sophos_healthy({**ok, "lastSeen": fresh + "Z"}, NOW)                       # trailing Z
+    assert not sophos_healthy({**ok, "lastSeen": (NOW - dt.timedelta(days=8)).isoformat() + "Z"}, NOW)
+    assert not sophos_healthy({**ok, "lastSeen": "not a date"}, NOW)
     assert not sophos_healthy(None, NOW)
 
 

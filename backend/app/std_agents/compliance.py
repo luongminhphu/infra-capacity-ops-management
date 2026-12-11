@@ -188,9 +188,13 @@ def _vm_cis(db: Session, scope: Optional[set]):
     newest = base.with_entities(func.max(Ci.last_seen)).scalar()
     if newest is None:
         return
-    for ci in base.filter(Ci.last_seen >= newest - dt.timedelta(hours=2)):
-        if scope is None or ci.id in scope:
-            yield ci
+    recent = base.filter(Ci.last_seen >= newest - dt.timedelta(hours=2))
+    if scope is None:
+        yield from recent
+        return
+    ids = sorted(scope)
+    for i in range(0, len(ids), 500):                  # batches keep the IN list small
+        yield from recent.filter(Ci.id.in_(ids[i:i + 500]))
 
 
 def matrix(db: Session, scope: Optional[set], now: dt.datetime, sources: Dict[str, Dict[str, Any]], cols: List[str]):
