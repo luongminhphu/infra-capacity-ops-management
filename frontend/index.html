@@ -169,6 +169,7 @@
       <section id="viewItsm" class="view-section hidden"><div id="itsmMount"></div></section>
       <section id="viewConfigAudit" class="view-section hidden"><div id="configMount"></div></section>
       <section id="viewConform" class="view-section hidden"><div id="conformMount"></div></section>
+      <section id="viewRansomware" class="view-section hidden"><div id="ransomwareMount"></div></section>
       <section id="viewLifecycle" class="view-section hidden"><div id="lifecycleMount"></div></section>
       <section id="viewContention" class="view-section hidden"><div id="contentionMount"></div></section>
       <section id="viewDr" class="view-section hidden"><div id="drMount"></div></section>
@@ -811,6 +812,15 @@
                     <button class="btn btn-secondary btn-sm" type="button" data-report="prechange-pdf"><i data-lucide="file-text"></i>PDF</button>
                     <button class="btn btn-secondary btn-sm" type="button" data-report="prechange-xlsx"><i data-lucide="sheet"></i>Excel</button>
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="prechange">Mở trang</button>
+                  </div>
+                </article>
+                <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Sẵn sàng chống ransomware</div>
+                    <p class="report-card-desc">Điểm theo hệ thống: backup bất biến, RPO, diễn tập khôi phục, Sophos, agent vá, SSH / Shell trên host — kèm độ phủ dữ liệu, VM và host chưa đạt (có IP).</p></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="ransomware-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="ransomware-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="conform-ransomware">Mở trang</button>
                   </div>
                 </article>
                 <article class="report-card">
@@ -1626,6 +1636,7 @@
 <script src="js/views/incidents.js?v=__ASSET_V__"></script>
 <script src="js/views/prechange.js?v=__ASSET_V__"></script>
 <script src="js/views/rollout.js?v=__ASSET_V__"></script>
+<script src="js/views/ransomware.js?v=__ASSET_V__"></script>
 <script src="js/views/itsm.js?v=__ASSET_V__"></script>
 <script src="js/views/config_audit.js?v=__ASSET_V__"></script>
 <script src="js/views/contention.js?v=__ASSET_V__"></script>

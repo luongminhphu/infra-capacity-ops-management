@@ -52,6 +52,8 @@ const PAGES = [
       desc: 'Sophos Central: VM máy chủ có / thiếu agent, sức khoẻ agent, tamper protection, cảnh báo mã độc 30 ngày.', scope: ['owner'] },
     { id: 'ops-conform', view: 'conform', icon: 'shield-check', label: 'Tuân thủ agent', title: 'Vận hành — tuân thủ agent tiêu chuẩn',
       desc: 'VM đã cài đủ agent tiêu chuẩn (HSOC, Sophos, Patch Manager, SDP) hay còn thiếu, kèm miễn trừ có thời hạn.', scope: ['owner'] },
+    { id: 'conform-ransomware', view: 'ransomware', icon: 'shield-alert', label: 'Sẵn sàng ransomware', title: 'Tuân thủ — sẵn sàng ransomware',
+      desc: 'Điểm theo hệ thống: backup bất biến, RPO, diễn tập khôi phục, Sophos, agent vá, SSH / Shell trên host; VM và host chưa đạt kèm IP.', scope: ['owner'] },
     { id: 'hardware', view: 'hardware', icon: 'server-cog', label: 'Máy chủ Dell (OME)', title: 'Sức khoẻ hạ tầng — máy chủ Dell (OME)',
       desc: 'Máy chủ Dell trong OpenManage Enterprise: trạng thái, linh kiện, ổ đĩa dự báo hỏng, firmware so baseline, bảo hành Dell ↔ Opex.', scope: ['owner'] },
     { id: 'incidents', view: 'incidents', icon: 'siren', label: 'Sự cố', title: 'Sự cố',
@@ -218,7 +220,7 @@ const MENU = [
     { key: 'incidents', label: 'Sự cố & thay đổi', icon: 'siren', tabs: [['incidents', '', 'Sự cố'], ['changes', 'changes', 'Nhật ký thay đổi'],
       ['prechange', 'prechange', 'Kiểm tra trước thay đổi'], ['maintenance', 'maintenance', 'Cửa sổ bảo trì'], ['sla', 'sla', 'SLA hệ thống']] },
     { key: 'security', label: 'Cấu hình & bản vá', icon: 'shield-half', tabs: [['infra-config', '', 'Lệch cấu hình'], ['infra-lifecycle', 'lifecycle', 'Vòng đời & bản vá'], ['ops-rollout', 'rollout', 'Kế hoạch nâng cấp']] },
-    { key: 'conform', label: 'Tuân thủ', icon: 'shield-check', tabs: [['ops-conform', '', 'Agent tiêu chuẩn']] },
+    { key: 'conform', label: 'Tuân thủ', icon: 'shield-check', tabs: [['ops-conform', '', 'Agent tiêu chuẩn'], ['conform-ransomware', 'ransomware', 'Sẵn sàng ransomware']] },
   ] },
   { label: 'Quy hoạch', icon: 'git-branch', entries: [
     { key: 'simulate', label: 'Quy hoạch capacity', icon: 'git-branch', tabs: [
@@ -327,6 +329,7 @@ const VIEWS = {
   hardware: { section: '#viewHardware', render: () => callIf('renderHardwareView') },
   endpoint: { section: '#viewEndpoint', render: () => callIf('renderEndpointView') },
   configaudit: { section: '#viewConfigAudit', render: () => callIf('renderConfigAuditView') },
+  ransomware: { section: '#viewRansomware', render: () => callIf('renderRansomwareView') },
   conform: { section: '#viewConform', render: () => callIf('renderConformView') },
   lifecycle: { module: 'lifecycle', section: '#viewLifecycle', render: () => callIf('renderLifecycleView') },
   contention: { section: '#viewContention', render: () => callIf('renderContentionView') },

@@ -216,16 +216,20 @@ def a59(c: Ctx) -> Dict[str, Any]:
 
 
 def a87(c: Ctx) -> Dict[str, Any]:
-    from .. import excel_endpoint, report_endpoint
+    from .. import excel_endpoint, excel_ransomware, report_endpoint
     from ..endpoint import service as endpoint
+    from ..ransomware import service as ransomware
+    from ..timeutil import iso_tree
     d = endpoint.report(c.db)
+    rw = iso_tree(ransomware.report(c.db))
     k = d["kpi"]
     return {"empty": not d["configured"],
             "facts": [("Độ phủ agent trên VM máy chủ (%)", k["coveragePct"] if k["coveragePct"] is not None else "—"),
                       ("VM máy chủ chưa có agent", k["vmsMissing"] if k["vmsMissing"] is not None else "—"), ("Agent không khoẻ / tắt tamper", k["unhealthy"] + k["tamperOff"]),
                       ("Cảnh báo mức cao 30 ngày (gồm đã chặn)", k["alertsHigh"]),
                       ("Cảnh báo chưa xử lý 30 ngày", k["alertsActive"])],
-            "files": [("Bao_ve_endpoint.pdf", report_endpoint.build_pdf(d, c.user)), ("Bao_ve_endpoint.xlsx", excel_endpoint.build_xlsx(d))]}
+            "files": [("Bao_ve_endpoint.pdf", report_endpoint.build_pdf(d, c.user)), ("Bao_ve_endpoint.xlsx", excel_endpoint.build_xlsx(d)),
+                      *([("Ransomware_san_sang.xlsx", excel_ransomware.build_xlsx(rw))] if rw["systems"] else [])]}
 
 
 def _level_text(lv: str) -> str:

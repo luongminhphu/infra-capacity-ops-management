@@ -5,11 +5,13 @@ from fastapi import APIRouter, Depends, Path
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..downloads import attachment, stamp
 from ..models import User
 from ..ransomware import service
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user
 from ..shared.fastjson import FastJSON
+from ..timeutil import iso_tree
 
 router = APIRouter(prefix="/api/ransomware", tags=["ransomware"])
 
@@ -23,3 +25,15 @@ def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(ge
 def one(system_id: int = Path(ge=1), osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
         db: Session = Depends(get_db)) -> Any:
     return FastJSON(service.entity(db, system_id, osc))
+
+
+@router.get("/report.pdf", summary="Tải PDF sẵn sàng chống ransomware")
+def report_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..report_ransomware import build_pdf
+    return attachment(build_pdf(iso_tree(service.report(db, osc)), user.display_name or user.username), f"ICO_San_sang_ransomware_{stamp()}.pdf")
+
+
+@router.get("/report.xlsx", summary="Tải Excel sẵn sàng chống ransomware")
+def report_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..excel_ransomware import build_xlsx
+    return attachment(build_xlsx(iso_tree(service.report(db, osc))), f"ICO_San_sang_ransomware_{stamp()}.xlsx")

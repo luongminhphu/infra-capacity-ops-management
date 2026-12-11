@@ -207,3 +207,27 @@ def test_demo_sync_and_build_all_match_every_vm(db, monkeypatch):  # noqa: F811
     rep = service.report(db)
     assert rep["systems"] and all(r["notInInventory"] == 0 for r in rep["systems"])
     assert all(next(c for c in r["components"] if c["key"] == "ssh")["state"] == "measured" for r in rep["systems"])
+
+
+# ---------------------------------------------------------------- N3-4 exports
+def test_report_exports_and_owner_scope(app_, owners, admin):  # noqa: F811
+    import io
+    from openpyxl import load_workbook
+    pdf = admin.get("/api/ransomware/report.pdf")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    r = admin.get("/api/ransomware/report.xlsx")
+    wb = load_workbook(io.BytesIO(r.content))
+    assert wb.sheetnames == ["Hệ thống", "Chưa đạt", "Ghi chú"]
+    n = len(admin.get("/api/ransomware").json()["systems"])
+    assert n >= 3 and sum(1 for row in wb["Hệ thống"].iter_rows(min_row=1, values_only=True) if row[0] and str(row[0]).startswith("SYS-")) == n
+    assert any("Độ phủ" in str(c.value) for row in wb["Hệ thống"].iter_rows() for c in row) and any("Đo được" in str(c.value) for row in wb["Hệ thống"].iter_rows() for c in row)
+    assert _login(app_, "owner.a@corp.example").get("/api/ransomware/report.pdf").status_code == 403
+    assert _login(app_, "owner.a@corp.example").get("/api/ransomware/report.xlsx").status_code == 403
+
+
+def test_evidence_a87_carries_ransomware_xlsx(db, world):  # noqa: F811
+    import datetime as dt2
+    from app.evidence import service as ev
+    d = ev.build(db, "2026", "admin", today=dt2.date(2026, 12, 11))
+    c = next(x for x in d["controls"] if x["control"] == "A.8.7")
+    assert "A.8.7/Ransomware_san_sang.xlsx" in [f["path"] for f in c["files"]]

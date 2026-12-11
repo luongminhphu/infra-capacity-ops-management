@@ -541,6 +541,8 @@
 
   api.ransomware = {
     'report': _apiFn('GET', '/ransomware', [], 'ransomware.report'),
+    'reportPdf': _apiFn('GET', '/ransomware/report.pdf', [], 'ransomware.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/ransomware/report.xlsx', [], 'ransomware.reportXlsx'),
     'one': _apiFn('GET', '/ransomware/systems/{system_id}', ['system_id'], 'ransomware.one'),
   };
 
