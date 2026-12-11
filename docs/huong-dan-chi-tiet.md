@@ -369,7 +369,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Nhóm | Báo cáo |
 |---|---|
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
-| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Biên bản kiểm tra trước thay đổi** (PDF + Excel; mục tiêu + khung giờ), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
+| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Kế hoạch nâng cấp theo đợt** (PDF + Excel của từng kế hoạch, lối tắt *Mở trang*), **Biên bản kiểm tra trước thay đổi** (PDF + Excel; mục tiêu + khung giờ), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
@@ -1829,6 +1829,8 @@ Menu **Vận hành → Cấu hình & bản vá → Kế hoạch nâng cấp** (`
 **Theo dõi**: tiến độ tự cập nhật theo lần đồng bộ: *Đã xong* (build ESXi đạt đích / firmware mới hơn và OME đo sau giờ bắt đầu), *Đang chờ*, *Chưa xác nhận* (thiếu số đo, host không còn trong đồng bộ, nguồn OME lỗi; không đoán), *Bỏ qua*, *Lỗi* (admin đánh dấu tay kèm ghi chú). Firmware do OME đọc lại sau tối đa `OME_INVENTORY_HOURS` (12 giờ) nên xác nhận firmware có độ trễ; mỗi host hiện “firmware đo lúc”. Cột *Lý do mới ngoài kế hoạch* là VMSA / linh kiện cần nâng cấp phát sinh sau khi lập. Mỗi host có nút *Kiểm tra trước* mở Kiểm tra trước thay đổi đúng khung giờ. Kế hoạch đã đóng giữ trạng thái chốt của từng host.
 
 **Cửa sổ bảo trì theo đợt** (admin, kế hoạch đang chạy): nút *Mở cửa sổ bảo trì* tạo một cửa sổ cho mỗi host chưa có (idempotent); bỏ qua host đã quá giờ bắt đầu, đã xong hoặc chưa có trong sổ CI. Đánh dấu Bỏ qua / Lỗi hoặc xoá kế hoạch xoá các cửa sổ chưa bắt đầu của host đó.
+
+**Xuất báo cáo**: nút PDF / Excel ở trang chi tiết (`GET /api/rollout/{id}/report.pdf|xlsx`, cùng số với trang): đầu trang, tiến độ, runbook, host theo từng đợt; PDF vào Kho báo cáo. Có lối tắt ở Trung tâm báo cáo.
 
 **Quyền**: xem = mọi người dùng bản đầy đủ; lập, đánh dấu, đóng, xoá, mở cửa sổ = admin (có audit).
 

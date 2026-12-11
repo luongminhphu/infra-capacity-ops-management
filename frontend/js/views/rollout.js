@@ -179,6 +179,8 @@ function roDetailHtml(d) {
       <p class="panel-sub">${uiTag(RO_STATUS[p.status] || p.status)} ${esc(RO_SCOPES[p.scope] || p.scope)} · tạo ${esc(uiDateTime(p.createdAt, 'short'))}${p.createdBy ? ` bởi ${esc(p.createdBy)}` : ''}.
         ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi; trang không áp bộ lọc owner.</p></div>
       <div class="panel-toolbar"><a class="btn btn-ghost btn-sm" href="#/security/rollout">Danh sách</a>
+        <button class="btn btn-secondary btn-sm" type="button" data-ro-export="pdf"><i data-lucide="file-text"></i>PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-ro-export="xlsx"><i data-lucide="sheet"></i>Excel</button>
         ${admin && !closed ? '<button class="btn btn-secondary btn-sm" type="button" data-ro-close>Đóng kế hoạch</button>' : ''}
         ${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-ro-delete>Xoá</button>' : ''}</div></div>
       <div id="roMsg"></div>${kpi}</section>
@@ -207,6 +209,10 @@ document.addEventListener('click', async (e) => {
   const id = Number(uiHashParams().get('id')) || 0;
   const hit = (a) => e.target.closest(`[${a}]`);
   if (hit('data-ro-reload')) renderRolloutView();
+  else if (hit('data-ro-export')) {
+    const fmt = hit('data-ro-export').dataset.roExport;
+    (fmt === 'pdf' ? api.rollout.reportPdf : api.rollout.reportXlsx).download(id, undefined, `ICO_Ke_hoach_nang_cap_${id}.${fmt}`).catch(err => uiAlert(err.message));
+  }
   else if (hit('data-ro-new')) { const box = $('#roForm'); box.innerHTML = await roFormHtml(); roState.preview = null; roState.parallel = {}; uiDateUpgrade(box); refreshIcons(); box.scrollIntoView({ block: 'start' }); }
   else if (hit('data-ro-cancel')) $('#roForm').innerHTML = '';
   else if (hit('data-ro-preview')) roPreview();

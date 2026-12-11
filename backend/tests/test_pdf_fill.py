@@ -95,6 +95,9 @@ def _generate(out):
             "quote": c.post("/api/solution/quotes", files={"file": ("Dell R770.xlsx", dell_configurator())}).json().get("id"),
             "case": c.post("/api/solution/cases", json={"name": "Core Banking 2027", "customer": "Khách A"}).json().get("id"),
             "plan": c.post("/api/spend/plans", json={"fiscalYear": datetime.date.today().year + 1}).json().get("id"),
+            "rollout": c.post("/api/rollout", json={"title": "Vá ESXi và firmware", "scope": "both", "params": {
+                "startDate": datetime.date.today().isoformat(), "weekdays": [5, 6], "startTime": "22:00", "endTime": "04:00",
+                "minutesPerHost": 90, "maxPerNight": 4, "pilot": True}}).json().get("id"),
         }
         targets = [g["id"] for g in c.get("/api/outage/targets").json()["items"] if g["type"] == "cluster"][:1]
         host_t = [g["id"] for g in c.get("/api/outage/targets").json()["items"] if g["type"] == "host"][:1]
@@ -110,7 +113,8 @@ def _generate(out):
         for e in (x for x in exports.EXPORTS if x["format"] == "pdf"):
             path = e["path"].replace("{code}", str(rec["renovation"]))
             if "{id}" in path:
-                path = path.replace("{id}", str(rec["review" if "/reviews/" in path else "quote" if "/quotes/" in path else "plan" if "/plans/" in path else "case"]))
+                path = path.replace("{id}", str(rec["review" if "/reviews/" in path else "quote" if "/quotes/" in path else "plan" if "/plans/" in path
+                                                    else "rollout" if "/rollout/" in path else "case"]))
             for variant, p in variants.get(e["id"], [("", {})]):
                 name = e["id"] + (f"-{variant}" if variant else "")
                 try:

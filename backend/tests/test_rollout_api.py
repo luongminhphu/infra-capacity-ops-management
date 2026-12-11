@@ -224,3 +224,20 @@ def test_start_date_range_and_conflicts(admin, world):
     assert sorted(c["host"] for c in pv["conflicts"]) == ["esxA", "esxB", "esxC", "esxD"] and pv["conflicts"][0]["planId"] == r.json()["id"]
     r2 = admin.post("/api/rollout", json={"title": "B", "scope": "esxi", "params": PARAMS})
     assert r2.status_code == 422 and "esxA" in r2.text
+
+
+def test_report_downloads(app_, admin, world):
+    import io
+    from openpyxl import load_workbook
+    pid = _create(admin)
+    n = len(admin.get(f"/api/rollout/{pid}").json()["items"])
+    r = admin.get(f"/api/rollout/{pid}/report.pdf")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF")
+    x = admin.get(f"/api/rollout/{pid}/report.xlsx")
+    assert x.status_code == 200
+    wb = load_workbook(io.BytesIO(x.content))
+    assert wb.sheetnames == ["Kế hoạch", "Host", "Runbook"]
+    assert sum(1 for row in wb["Host"].iter_rows(min_row=1) if isinstance(row[0].value, int)) == n
+    assert admin.post(f"/api/rollout/{pid}/close").status_code == 200
+    assert admin.get(f"/api/rollout/{pid}/report.pdf").content.startswith(b"%PDF")          # closed plan: no capacity
+    assert admin.get("/api/rollout/99999/report.pdf").status_code == 404 and admin.get("/api/rollout/99999/report.xlsx").status_code == 404

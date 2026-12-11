@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Depends
 from sqlalchemy.orm import Session
 
 from ..database import get_db
+from ..downloads import attachment
 from ..models import User
 from ..rollout import service
 from ..security import get_current_user, require_admin
@@ -53,3 +54,15 @@ def mark_item(item_id: int, data: Dict[str, Any] = Body(...), user: User = Depen
 @router.post("/{plan_id}/waves/{wave}/maintenance", summary="Mở cửa sổ bảo trì cho các host của một đợt")
 def open_wave_windows(plan_id: int, wave: int, user: User = Depends(require_admin), db: Session = Depends(get_db)) -> Dict[str, int]:
     return service.open_windows(db, user, plan_id, wave)
+
+
+@router.get("/{plan_id}/report.pdf", summary="Tải PDF kế hoạch nâng cấp theo đợt")
+def report_pdf(plan_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..report_rollout import build_pdf
+    return attachment(build_pdf(service.detail(db, plan_id), user.display_name or user.username), f"ICO_Ke_hoach_nang_cap_{plan_id}.pdf")
+
+
+@router.get("/{plan_id}/report.xlsx", summary="Tải Excel kế hoạch nâng cấp theo đợt")
+def report_xlsx(plan_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..excel_rollout import build_xlsx
+    return attachment(build_xlsx(service.detail(db, plan_id)), f"ICO_Ke_hoach_nang_cap_{plan_id}.xlsx")

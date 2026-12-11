@@ -567,6 +567,8 @@
     'deletePlan': _apiFn('DELETE', '/rollout/{plan_id}', ['plan_id'], 'rollout.deletePlan'),
     'planDetail': _apiFn('GET', '/rollout/{plan_id}', ['plan_id'], 'rollout.planDetail'),
     'closePlan': _apiFn('POST', '/rollout/{plan_id}/close', ['plan_id'], 'rollout.closePlan'),
+    'reportPdf': _apiFn('GET', '/rollout/{plan_id}/report.pdf', ['plan_id'], 'rollout.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/rollout/{plan_id}/report.xlsx', ['plan_id'], 'rollout.reportXlsx'),
     'openWaveWindows': _apiFn('POST', '/rollout/{plan_id}/waves/{wave}/maintenance', ['plan_id', 'wave'], 'rollout.openWaveWindows'),
   };
 
