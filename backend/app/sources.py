@@ -606,14 +606,11 @@ def test_connection(cfg, kind: str) -> str:
         except AgentSourceError as exc:
             raise SourceError(str(exc)) from exc
     if kind in FLEX_KINDS:
-        from .flex import FlexError
-        from .flex.client import FlexClient, _items
+        from .flex import FlexError, client as flex_client
         try:
-            nodes = _items(FlexClient(cfg).get("/v1/nodes"))
+            return flex_client.test(cfg)
         except FlexError as exc:
-            raise SourceError(str(exc).replace(cfg.token, "***") if cfg.token else str(exc)) from exc
-        version = next((n.get("version") for n in nodes if n.get("version") and n.get("version") != "-"), "?")
-        return f"Kết nối tốt — Flex {version} · {len(nodes)} node."
+            raise SourceError(str(exc)) from exc
     if kind in MONITORING_KINDS:
         from .monitoring import MonitoringError, zabbix
         try:

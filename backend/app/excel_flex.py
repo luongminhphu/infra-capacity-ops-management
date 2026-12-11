@@ -4,11 +4,10 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
-from .report_flex import GB
 from .shared.levels import LEVEL_TEXT
 from .timeutil import parse_iso_to_vn_str as vn_time
 
-_G = lambda v: None if v is None else round(v / GB, 1)  # noqa: E731
+_G = lambda v: None if v is None else round(v / 1024 ** 3, 1)  # noqa: E731
 _L = lambda v: LEVEL_TEXT.get(v, "") if v else ""  # noqa: E731
 _T = lambda v: vn_time(v) if v else ""  # noqa: E731
 

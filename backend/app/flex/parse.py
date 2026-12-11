@@ -52,7 +52,7 @@ def parse_node(item: Dict[str, Any]) -> Dict[str, Any]:
     ipmi = item.get("ipmi")
     ips = ipmi.get("ip-addresses") if isinstance(ipmi, dict) else None
     return {"name": _s(item.get("name"), _w(N.name)), "serial": _s(item.get("serial-number"), _w(N.serial)),
-            "state": _s(item.get("state"), _w(N.state)), "version": _known(item.get("version"), _w(N.version)),
+            "version": _known(item.get("version"), _w(N.version)),
             "firmware": _known(item.get("firmware-version"), _w(N.firmware)), "bios": _known(item.get("bios-version"), _w(N.bios)),
             "ip": _known(item.get("ipaddress"), _w(N.ip)),
             "ipmiIp": _s(ips[0], _w(N.ipmi_ip)) if isinstance(ips, list) and ips else None}
@@ -65,11 +65,9 @@ def _components(doc: Any) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
         return out
     for kind in KINDS:
         for enc in _list(doc.get(kind)):
-            eprops = enc.get("properties") if isinstance(enc.get("properties"), dict) else {}
             for t in _list(enc.get("types")):
                 for c in _list(t.get("components")):
                     out.append(({"enclosureKind": kind, "enclosureId": _s(enc.get("id"), _w(C.enclosure_id)) or "",
-                                 "shelfId": _s(eprops.get("shelfId"), _w(C.shelf_id)),
                                  "type": _s(t.get("type"), _w(C.type)) or ""}, c))
     return out
 
@@ -144,12 +142,12 @@ def parse_storage(doc: Any) -> Dict[str, Any]:
 def parse_instance(item: Dict[str, Any]) -> Dict[str, Any]:
     """Only the listed fields are kept (the real payload also carries name servers, tenant, security, add-ons ...)."""
     states = _list(item.get("state"))
-    vols = [{"id": _s(v.get("id")), "type": _s(v.get("type")), "name": _s(v.get("name")), "mount": _s(v.get("mnt_pnt")),
-             "size": _int(v.get("size")), "sizeBytes": _kib(v.get("size")), "immutable": v.get("immutable") is True} for v in _list(item.get("volumes"))]
+    vols = [{"type": _s(v.get("type")), "name": _s(v.get("name")), "mount": _s(v.get("mnt_pnt")),
+             "sizeBytes": _kib(v.get("size")), "immutable": v.get("immutable") is True} for v in _list(item.get("volumes"))]
     return {"id": _s(item.get("id")), "name": _s(item.get("name")), "hostname": _s(item.get("hostname")),
             "application": _s(item.get("application-name")), "type": _s(item.get("type")),
             "version": _s(item.get("version")) or _s(item.get("display-version")),
-            "currentState": _int(item.get("current-state")), "immutable": item.get("immutable-storage") is True,
+            "immutable": item.get("immutable-storage") is True,
             "nodes": sorted({n for n in (_s(s.get("node")) for s in states) if n}),
             "states": [{"node": _s(s.get("node")), "status": _s(s.get("status")), "message": _s(s.get("message"), 200)}
                        for s in states],

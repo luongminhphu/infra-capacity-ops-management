@@ -1,16 +1,14 @@
 """PDF "Flex Appliance" (A4, HSC) — N0b-2b. Numbers from flex.service.report (the page's source); nothing is recomputed here."""
 from typing import Any, Dict, List
 
-from .flex.service import CAPACITY_NOTE
+from .flex.service import fmt_bytes
 from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, short_date, stat_tiles_html, vn as _vn
 from .report_pdf import COLORS
 from .timeutil import parse_iso_to_vn_str as vn_time
 
-GB = 10 ** 9
 
-
-def gb(v) -> str:
-    return "—" if v is None else _vn(v / GB, 1)
+def size(v) -> str:
+    return "—" if v is None else fmt_bytes(v)
 
 
 def bad_components(node: Dict[str, Any]):
@@ -29,15 +27,15 @@ def bad_components(node: Dict[str, Any]):
 def _capacity_html(c: Dict[str, Any]) -> str:
     days = c["trend"]["daysToFull"]
     tiles = stat_tiles_html([
-        {"label": "Vật lý (GB)", "value": gb(c["totalBytes"]), "sub": "", "cls": "na"},
-        {"label": "Cấp phát (GB)", "value": gb(c["allocatedBytes"]), "sub": f"{_vn(c['allocatedPct'], 1)} % dung lượng vật lý", "cls": c["level"]},
-        {"label": "Còn trống (GB)", "value": gb(c["availableBytes"]), "sub": "", "cls": "na"},
-        {"label": "Dự trữ (GB)", "value": gb(c["reservedBytes"]), "sub": "", "cls": "na"}])
+        {"label": "Vật lý", "value": size(c["totalBytes"]), "sub": "", "cls": "na"},
+        {"label": "Cấp phát", "value": size(c["allocatedBytes"]), "sub": f"{_vn(c['allocatedPct'], 1)} % dung lượng vật lý", "cls": c["level"]},
+        {"label": "Còn trống", "value": size(c["availableBytes"]), "sub": "", "cls": "na"},
+        {"label": "Dự trữ", "value": size(c["reservedBytes"]), "sub": "", "cls": "na"}])
     fc = f"Dự báo cấp phát đầy sau khoảng {_vn(days)} ngày." if days is not None else "Chưa có dự báo đầy."
-    vols = _table(["Instance", "Loại", "Volume", "Mount", "Cấp phát (GB)", "Immutable"],
-                  [[esc(v["instance"] or "—"), esc(v["type"] or "—"), esc(v["name"] or "—"), esc(v["mount"] or "—"), gb(v["sizeBytes"]),
+    vols = _table(["Instance", "Loại", "Volume", "Mount", "Cấp phát", "Immutable"],
+                  [[esc(v["instance"] or "—"), esc(v["type"] or "—"), esc(v["name"] or "—"), esc(v["mount"] or "—"), size(v["sizeBytes"]),
                     "Có" if v["immutable"] else "Không"] for v in c["volumes"]], (4,)) if c["volumes"] else ""
-    return f"<div class='stat-row'>{tiles}</div><p class='small-note'>{esc(fc)}</p>{vols}<p class='small-note'>{esc(c.get('note') or CAPACITY_NOTE)}</p>"
+    return f"<div class='stat-row'>{tiles}</div><p class='small-note'>{esc(fc)}</p>{vols}<p class='small-note'>{esc(c['note'])}</p>"
 
 
 def _nodes_html(s: Dict[str, Any]) -> str:
@@ -66,8 +64,8 @@ def _source_html(s: Dict[str, Any]) -> str:
     if s["nbuPools"] is None:
         pools = f"<div class='small-note'>{esc(s['nbuNote'] or '')}</div>"
     else:
-        pools = _table(["Disk pool", "Loại", "Tổng (GB)", "Đã dùng (GB)", "Đã dùng %", "Trạng thái"],
-                       [[esc(p["name"]), esc(p["type"] or "—"), gb(p["totalBytes"]), gb(p["usedBytes"]), _vn(p["usedPct"], 1), esc(p["state"] or "—")]
+        pools = _table(["Disk pool", "Loại", "Tổng", "Đã dùng", "Đã dùng %", "Trạng thái"],
+                       [[esc(p["name"]), esc(p["type"] or "—"), size(p["totalBytes"]), size(p["usedBytes"]), _vn(p["usedPct"], 1), esc(p["state"] or "—")]
                         for p in s["nbuPools"]], (2, 3, 4)) if s["nbuPools"] else "<div class='small-note'>NetBackup chưa có disk pool.</div>"
     read = f"đọc lúc {esc(vn_time(s['lastOkAt']))}" if s["lastOkAt"] else "chưa đọc được"
     err = f"<div class='warn-box'>Lỗi đọc: {esc((s['lastError'] or '')[:200])}</div>" if s["state"] == "error" else ""

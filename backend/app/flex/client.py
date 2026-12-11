@@ -1,11 +1,12 @@
 """Flex Appliance REST client — GET only, fixed path + parameter whitelist checked BEFORE anything is sent.
 Refused (never reach the network): login / tokens / metrics / any other path, `live=` and unknown params, any non-GET."""
-import base64
 import datetime as dt
 import json
 import re
 import urllib.parse
 from typing import Any, Dict, Optional
+
+from jose import jwt
 
 from ..storage.http import JsonClient
 from . import FlexConfig, FlexError
@@ -45,17 +46,21 @@ class FlexClient:
         self.http = JsonClient(cfg, f"https://{cfg.host}:{cfg.port}/api", product="Flex Appliance",
                                api_hint="Flex Appliance REST", allow=lambda m, p: False, proxy=False)
         self.http.headers["X-Auth-Token"] = token
+        self._token = token
 
     def get(self, path: str, params: Optional[Dict[str, Any]] = None) -> Any:
         check(path, params)
-        return self.http.get(path, params or None)
+        try:
+            return self.http.get(path, params or None)
+        except FlexError as exc:     # an error text must never carry the token (it is stored and shown)
+            mask = lambda t: None if t is None else t.replace(self._token, "***")  # noqa: E731
+            raise FlexError(mask(str(exc)), status=exc.status, detail=mask(exc.detail), reason=mask(exc.reason)) from None
 
 
 def token_expires_at(token: str) -> Optional[dt.datetime]:
     """`exp` of a JWT payload (signature not checked); None when the token is not a JWT."""
     try:
-        seg = (token or "").split(".")[1]
-        exp = json.loads(base64.urlsafe_b64decode(seg + "=" * (-len(seg) % 4))).get("exp")
+        exp = jwt.get_unverified_claims(token or "").get("exp")
         return dt.datetime.fromtimestamp(int(exp), dt.timezone.utc).replace(tzinfo=None)
     except Exception:  # noqa: BLE001 — anything wrong = unknown expiry
         return None
@@ -116,3 +121,10 @@ def collect(cfg: FlexConfig) -> Dict[str, Any]:
     note = " ".join(notes) or None
     return {"nodes": nodes, "storage": storage, "instances": instances, "note": note,
             "tokenExpiresAt": token_expires_at(cfg.token)}
+
+
+def test(cfg: FlexConfig) -> str:
+    """Connection test for Cài đặt → Nguồn dữ liệu: reads /v1/nodes only. Raises FlexError (token already masked)."""
+    nodes = _items(FlexClient(cfg).get("/v1/nodes"))
+    version = next((n.get("version") for n in nodes if n.get("version") and n.get("version") != "-"), "?")
+    return f"Kết nối tốt — Flex {version} · {len(nodes)} node."

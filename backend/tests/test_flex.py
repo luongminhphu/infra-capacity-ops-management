@@ -81,7 +81,6 @@ def test_parse_hardware():
     assert rows[("appliance", "Power", "Power Supply 2")]["level"] == "crit"
     assert rows[("appliance", "Disk", "Disk 7")]["level"] == "bad"
     assert rows[("appliance", "Disk", "Disk 8")]["level"] == "ok" and rows[("appliance", "Disk", "Disk 8")]["state"] == "Optimal"
-    assert rows[("rbods", "Disk", "Disk 1")]["shelfId"] == "1"
     no_props = rows[("appliance", "Disk", "Disk 9")]
     assert no_props["state"] is None and no_props["level"] == "ok" and no_props["props"] == {}
     assert rows[("appliance", "Disk", "Disk 7")]["props"] == {"Slot": "7"}
@@ -110,7 +109,7 @@ def test_parse_node_storage_instance():
                         "volumes": [{"id": "logs", "type": "log", "mnt_pnt": "/mnt/nblogs", "size": 262144000}]})
     assert i["application"] == "USSEngine" and i["version"] == "11" and i["nodes"] == ["n1"] and i["ips"] == ["10.0.0.9"]
     assert i["states"] == [{"node": "n1", "status": "ONLINE", "message": "Running"}] and i["immutable"] is True
-    assert i["volumes"][0]["mount"] == "/mnt/nblogs" and i["volumes"][0]["size"] == 262144000 and i["volumes"][0]["sizeBytes"] == 268435456000 and "tenant-x" not in str(i)
+    assert i["volumes"][0]["mount"] == "/mnt/nblogs" and i["volumes"][0]["sizeBytes"] == 268435456000 and "tenant-x" not in str(i)
     neg = parse_storage({"capacity": 82, "available": -517, "enclosures": [{"id": "a", "luns": [{"id": "l"}]}]})
     assert neg["available"] == -517 and neg["enclosures"][0] == {"id": "a", "capacity": None, "internal": False,
                                                                  "primary": None, "luns": 1}
@@ -293,15 +292,15 @@ def test_zero_nodes_is_an_error(sent):
 
 def test_parser_strings_fit_their_columns():
     big = "x" * 300
-    n = parse_node({"name": big, "serial-number": big, "state": big, "version": big, "firmware-version": big,
+    n = parse_node({"name": big, "serial-number": big, "version": big, "firmware-version": big,
                     "bios-version": big, "ipaddress": big, "ipmi": {"ip-addresses": [big]}})
-    cols = {"name": FlexNode.name, "serial": FlexNode.serial, "state": FlexNode.state, "version": FlexNode.version,
+    cols = {"name": FlexNode.name, "serial": FlexNode.serial, "version": FlexNode.version,
             "firmware": FlexNode.firmware, "bios": FlexNode.bios, "ip": FlexNode.ip, "ipmiIp": FlexNode.ipmi_ip}
     assert all(0 < len(n[k]) <= c.type.length for k, c in cols.items())
-    doc = {"appliance": [{"id": big, "properties": {"shelfId": big}, "types": [{"type": big, "components": [
+    doc = {"appliance": [{"id": big, "types": [{"type": big, "components": [
         {"id": big, "properties": {"State": big, "Status": big}}]}]}]}
     r = parse_hardware(doc, {})["components"][0]
-    ccols = {"enclosureId": FlexComponent.enclosure_id, "shelfId": FlexComponent.shelf_id, "type": FlexComponent.type,
+    ccols = {"enclosureId": FlexComponent.enclosure_id, "type": FlexComponent.type,
              "id": FlexComponent.comp_id, "state": FlexComponent.state, "status": FlexComponent.status}
     assert all(0 < len(r[k]) <= c.type.length for k, c in ccols.items())
     from app.flex.parse import hardware_error
@@ -385,3 +384,32 @@ def test_failed_disk_of_a_returning_node_stays_unknown_and_is_current_only():
         assert [(e["confidence"], "không rõ thời điểm" in e["text"]) for e in ev] == [("current_only", True)]
     finally:
         db.close()
+
+
+def test_token_never_reaches_stored_error_or_note(sent, monkeypatch):
+    _wire(sent)
+    real = JsonClient.request
+
+    def leak(self, method, path, params=None, **kw):
+        if "flex-n2" in path:
+            raise FlexError("401 với tok-abc", status=500, detail="body tok-abc")
+        if path == "/v3/instances":
+            raise FlexError("tok-abc bị từ chối")
+        return real(self, method, path, params, **kw)
+    monkeypatch.setattr(JsonClient, "request", leak)
+    d = client.collect(CFG)
+    assert "tok-abc" not in str(d["nodes"][1]["error"]) and "***" in d["nodes"][1]["error"]
+    assert "tok-abc" not in d["note"] and "***" in d["note"]
+
+
+def test_connection_test_text_and_masking(sent, monkeypatch):
+    _wire(sent)
+    assert client.test(CFG).startswith("Kết nối tốt — Flex") and "2 node" in client.test(CFG)
+    monkeypatch.setattr(JsonClient, "request", lambda self, *a, **k: (_ for _ in ()).throw(FlexError("sai tok-abc")))
+    with pytest.raises(FlexError) as e:
+        client.test(CFG)
+    assert "tok-abc" not in str(e.value)
+
+
+def test_token_expires_at_not_a_jwt():
+    assert client.token_expires_at("khong-phai-jwt") is None and client.token_expires_at("") is None

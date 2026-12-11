@@ -7,10 +7,10 @@ import json
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy import exists, func, or_
+from sqlalchemy.orm import Session, aliased
 
-from .. import metrics, vm_ip
+from .. import metrics, source_status, vm_ip
 from ..backup import analysis, status_codes as sc
 from ..backup.service import _owner_client_keys
 from ..config import get_settings
@@ -19,6 +19,7 @@ from ..models import BackupJob
 from ..shared.codes import fnv_code
 from ..shared.identity import short_name
 from ..shared.levels import LEVEL_RANK, worst
+from ..shared.text import vn_num
 from ..timeutil import to_vn_date, to_vn_str
 from .models import FlexComponent, FlexNode, FlexSourceState
 
@@ -51,14 +52,26 @@ def _json(text: Optional[str], default: Any) -> Any:
     return v if isinstance(v, type(default)) else default
 
 
-def _num(v: Optional[float], digits: int = 1) -> str:
-    from ..inbox import _num as n
-    return n(v, digits)
+def fmt_num(v: Optional[float], digits: int = 1) -> str:
+    return "—" if v is None else vn_num(v, digits)
 
 
-def _bytes(v: float) -> str:
-    from ..inbox import _bytes_text
-    return ("−" if v < 0 else "") + _bytes_text(abs(v))
+def fmt_bytes(v: float) -> str:
+    """Binary units (1024), like the page's uiBytes and backup/analysis: "1.234,5 GB" / "12,3 TB"; a negative value keeps its sign."""
+    a = abs(v)
+    text = f"{fmt_num(a / 1024 ** 4)} TB" if a >= 1024 ** 4 else f"{fmt_num(a / 1024 ** 3)} GB"
+    return ("−" if v < 0 else "") + text
+
+
+def node_key(source: str, node: str) -> str:
+    """Event / alert key of one node in the inbox and the event store (OpsEvent.event_key)."""
+    from ..inbox import _key
+    return _key("flex", source, node)
+
+
+def capacity_key(source: str) -> str:
+    from ..inbox import _key
+    return _key("flexcap", source)
 
 
 def _day(t: Optional[dt.datetime]) -> str:
@@ -73,35 +86,55 @@ def _type(i: Dict[str, Any]) -> str:
     return i["ref"].split("|")[2]            # component refs are "kind|enclosure|type|id"
 
 
-def _issue(src: str, node: str, kind: str, ref: str, level: str, title: str, summary: str, since: Optional[dt.datetime]) -> Dict[str, Any]:
-    return {"id": fnv_code("FLX", src, node, kind, ref), "kind": kind, "ref": ref, "node": node, "level": level, "title": title,
-            "summary": summary, "since": since}
+def _issue(src: str, node: str, r: Dict[str, Any]) -> Dict[str, Any]:
+    return {"id": fnv_code("FLX", src, node, r["kind"], r["ref"]), "node": node,
+            **{k: r[k] for k in ("kind", "ref", "level", "title", "summary", "since")}}
+
+
+def node_reasons(n: FlexNode, comps: List[FlexComponent], now: dt.datetime) -> List[Dict[str, Any]]:
+    """Why a node is not AN TOÀN, one row per reason: {level, kind component | hwError | stale, ref, title, summary, since} (+ `comp` for
+    a component). The one rule for this page and inbox.flex_items; a failed read alone is not a reason (it flaps)."""
+    out: List[Dict[str, Any]] = []
+    for c in comps:
+        if c.level in ("bad", "crit"):
+            out.append({"level": c.level, "kind": "component", "ref": f"{c.enclosure_kind}|{c.enclosure_id}|{c.type}|{c.comp_id}",
+                        "title": f"{_label(c.type, c.comp_id)}: {state_text(c)}", "summary": f"{_label(c.type, c.comp_id)} ở trạng thái {state_text(c)}.",
+                        "since": c.state_since, "comp": c})
+    if n.hw_error_code:
+        old = n.hw_last_failed is not None and now - n.hw_last_failed > dt.timedelta(days=HW_OLD_DAYS)
+        since = f" từ {_day(n.hw_last_failed)}" if n.hw_last_failed else ""
+        out.append({"level": "crit" if old else "bad", "kind": "hwError", "ref": n.hw_error_code, "title": "Không đọc được sức khoẻ phần cứng",
+                    "summary": f"Flex báo {n.hw_error_code}{since}; lỗi quạt / nguồn / ổ đĩa không được báo trong thời gian này.", "since": n.hw_last_failed})
+    if n.last_cached and (n.polled_at or now) - n.last_cached > dt.timedelta(hours=STALE_HOURS):
+        out.append({"level": "warn", "kind": "stale", "ref": "cache", "title": "Dữ liệu phần cứng cũ",
+                    "summary": f"Dữ liệu phần cứng cũ từ {to_vn_str(n.last_cached)}; trạng thái linh kiện có thể đã đổi.", "since": n.last_cached})
+    return out
+
+
+def capacity_of(st: Optional[FlexSourceState]) -> Optional[Dict[str, Any]]:
+    """Physical / allocated capacity of a source from its stored /v3/storage read, with the level (None = no usable numbers)."""
+    s = _json(st.storage_json if st else None, {})
+    total, alloc, avail = s.get("capacity"), s.get("allocated"), s.get("available")
+    if not total or alloc is None:
+        return None
+    pct = round(alloc / total * 100, 1)
+    return {"total": total, "allocated": alloc, "available": avail, "reserved": s.get("reserved"), "pct": pct,
+            "level": capacity_level(pct, avail), "enclosures": s.get("enclosures") or []}
 
 
 def _node_out(n: FlexNode, comps: List[FlexComponent], now: dt.datetime) -> Dict[str, Any]:
     """One node with its hardware grouped by enclosure → type, and the issues its data gives."""
-    src, issues = n.source_key, []
     encl: Dict[tuple, Dict[str, List[Dict[str, Any]]]] = {}
     for c in comps:
         encl.setdefault((c.enclosure_kind, c.enclosure_id), {}).setdefault(c.type, []).append({
             "id": c.comp_id, "state": c.state, "status": c.status, "level": c.level, "since": c.state_since,
             "props": _json(c.props_json, {})})
-        if c.level in ("bad", "crit"):
-            issues.append(_issue(src, n.name, "component", f"{c.enclosure_kind}|{c.enclosure_id}|{c.type}|{c.comp_id}", c.level,
-                                 f"{_label(c.type, c.comp_id)}: {state_text(c)}", f"{_label(c.type, c.comp_id)} ở trạng thái {state_text(c)}.", c.state_since))
-    hw = None
-    if n.hw_error_code:
-        old = n.hw_last_failed is not None and now - n.hw_last_failed > dt.timedelta(days=HW_OLD_DAYS)
-        hw = {"code": n.hw_error_code, "message": n.hw_error_message, "lastFailed": n.hw_last_failed}
-        since = f" từ {_day(n.hw_last_failed)}" if n.hw_last_failed else ""
-        issues.append(_issue(src, n.name, "hwError", n.hw_error_code, "crit" if old else "bad", "Không đọc được sức khoẻ phần cứng",
-                             f"Flex báo {n.hw_error_code}{since}; lỗi quạt / nguồn / ổ đĩa không được báo trong thời gian này.", n.hw_last_failed))
-    stale = bool(n.last_cached and (n.polled_at or now) - n.last_cached > dt.timedelta(hours=STALE_HOURS))
-    if stale:
-        issues.append(_issue(src, n.name, "stale", "cache", "warn", "Dữ liệu phần cứng cũ",
-                             f"Dữ liệu phần cứng cũ từ {to_vn_str(n.last_cached)}; trạng thái linh kiện có thể đã đổi.", n.last_cached))
+    reasons = node_reasons(n, comps, now)
+    issues = [_issue(n.source_key, n.name, r) for r in reasons]
+    hw = {"code": n.hw_error_code, "message": n.hw_error_message, "lastFailed": n.hw_last_failed} if n.hw_error_code else None
     return {"name": n.name, "serial": n.serial, "version": n.version, "firmware": n.firmware, "bios": n.bios, "ipmiIp": n.ipmi_ip,
-            "ip": n.ip, "lastCached": n.last_cached, "lastResponded": n.last_responded, "polledAt": n.polled_at, "stale": stale,
+            "ip": n.ip, "lastCached": n.last_cached, "lastResponded": n.last_responded, "polledAt": n.polled_at,
+            "stale": any(r["kind"] == "stale" for r in reasons),
             "hwError": hw, "error": n.error, "note": n.note,
             "level": worst("ok", *(i["level"] for i in issues)),
             "enclosures": [{"kind": k, "id": e, "types": [{"type": t, "components": cs} for t, cs in types.items()]}
@@ -117,14 +150,14 @@ def _trend(db: Session, key: str, total: Optional[int], now: dt.datetime) -> Dic
             "perDayBytes": fc["perDay"] if fc else None, "daysToFull": fc["daysToLimit"] if fc else None}
 
 
-def _capacity(db: Session, key: str, st: Optional[FlexSourceState], instances: List[Dict[str, Any]], now: dt.datetime) -> Optional[Dict[str, Any]]:
-    s = _json(st.storage_json if st else None, {})
-    total, alloc, avail = s.get("capacity"), s.get("allocated"), s.get("available")
-    if not total or alloc is None:
+def _capacity(db: Session, key: str, st: Optional[FlexSourceState], instances: List[Dict[str, Any]], now: dt.datetime,
+              trend: bool) -> Optional[Dict[str, Any]]:
+    c = capacity_of(st)
+    if c is None:
         return None
-    pct = round(alloc / total * 100, 1)
-    return {"totalBytes": total, "allocatedBytes": alloc, "reservedBytes": s.get("reserved"), "availableBytes": avail, "allocatedPct": pct,
-            "level": capacity_level(pct, avail), "enclosures": s.get("enclosures") or [], "trend": _trend(db, key, total, now),
+    return {"totalBytes": c["total"], "allocatedBytes": c["allocated"], "reservedBytes": c["reserved"], "availableBytes": c["available"],
+            "allocatedPct": c["pct"], "level": c["level"], "enclosures": c["enclosures"],
+            "trend": _trend(db, key, c["total"], now) if trend else None,
             "volumes": [{"instance": i.get("name"), "type": v.get("type"), "name": v.get("name"), "mount": v.get("mount"),
                          "sizeBytes": v.get("sizeBytes"), "immutable": bool(v.get("immutable"))}
                         for i in instances for v in i.get("volumes") or []],
@@ -145,14 +178,19 @@ def _media_hosts(instances: List[Dict[str, Any]], node: str) -> set:
 
 def nbu_links(db: Session) -> List[Dict[str, Any]]:
     """Flex node ↔ NetBackup source for every Flex source that matches one: [{source, nbuKey, node: FlexNode, mediaHosts}]."""
+    cfgs = get_settings().flex()
+    if not cfgs:
+        return []
+    keys = [c.key for c in cfgs]
+    insts = {r.source_key: _json(r.instances_json, []) for r in db.query(FlexSourceState).filter(FlexSourceState.source_key.in_(keys))}
+    nodes: Dict[str, List[FlexNode]] = defaultdict(list)
+    for n in db.query(FlexNode).filter(FlexNode.source_key.in_(keys)):
+        nodes[n.source_key].append(n)
     out = []
-    for c in get_settings().flex():
-        st = db.get(FlexSourceState, c.key)
-        instances = _json(st.instances_json if st else None, [])
-        cfg, _ = _nbu_cfg(instances)
+    for c in cfgs:
+        cfg, _ = _nbu_cfg(insts.get(c.key, []))
         if cfg is not None:
-            out += [{"source": c.key, "nbuKey": cfg.key, "node": n, "mediaHosts": _media_hosts(instances, n.name)}
-                    for n in db.query(FlexNode).filter_by(source_key=c.key)]
+            out += [{"source": c.key, "nbuKey": cfg.key, "node": n, "mediaHosts": _media_hosts(insts[c.key], n.name)} for n in nodes[c.key]]
     return out
 
 
@@ -160,25 +198,25 @@ def diagnose_hw(db: Session) -> List[Dict[str, Any]]:
     """Plain per-node hardware state for backup/diagnose.py (NB-F1): one read of the Flex tables per request. Nodes without a media server are left out."""
     links = [l for l in nbu_links(db) if l["mediaHosts"]]
     comps: Dict[tuple, List[Dict[str, Any]]] = defaultdict(list)
-    for src in {l["source"] for l in links}:
-        for c in db.query(FlexComponent).filter(FlexComponent.source_key == src, FlexComponent.level.isnot(None), FlexComponent.level != "ok"):
-            comps[(src, c.node)].append({"type": c.type, "id": c.comp_id, "state": state_text(c), "level": c.level, "since": c.state_since})
+    if links:
+        for c in db.query(FlexComponent).filter(FlexComponent.source_key.in_({l["source"] for l in links}),
+                                                FlexComponent.level.isnot(None), FlexComponent.level != "ok"):
+            comps[(c.source_key, c.node)].append({"type": c.type, "id": c.comp_id, "state": state_text(c), "level": c.level, "since": c.state_since})
     return [{"nbuKey": l["nbuKey"], "mediaHosts": l["mediaHosts"], "node": l["node"].name, "lastCached": l["node"].last_cached,
              "hwError": {"code": l["node"].hw_error_code, "since": l["node"].hw_last_failed} if l["node"].hw_error_code else None,
              "components": comps.get((l["source"], l["node"].name), [])} for l in links]
 
 
-def _nbu_pools(db: Session, instances: List[Dict[str, Any]], now: dt.datetime) -> Dict[str, Any]:
-    """Disk pools of the NetBackup primary that runs on this appliance."""
+def _nbu_pools(db: Session, instances: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Disk pools of the NetBackup primary that runs on this appliance (latest pool read only)."""
     cfg, masters = _nbu_cfg(instances)
     if cfg is None:
         host = masters[0]["hostname"] if masters else "máy chủ primary của appliance"
         return {"nbuKey": None, "nbuPools": None, "nbuNote": f"Chưa ghép được NetBackup: thêm nguồn NetBackup có host = {host}"}
-    pools, _ = analysis.load_storage(db, [cfg.key], now)
     return {"nbuKey": cfg.key, "nbuNote": None, "nbuPools": [
         {"name": p["name"], "type": p["storageType"], "totalBytes": p["totalBytes"], "usedBytes": p["usedBytes"],
          "usedPct": round(p["usedBytes"] / p["totalBytes"] * 100, 1) if p["totalBytes"] and p["usedBytes"] is not None else None,
-         "highWaterPct": p["highWaterPct"], "state": p["state"], "capturedAt": p["capturedAt"]} for p in pools]}
+         "highWaterPct": p["highWaterPct"], "state": p["state"], "capturedAt": p["capturedAt"]} for p in analysis.latest_pools(db, cfg.key)]}
 
 
 def _insights(src: Dict[str, Any], now: dt.datetime) -> List[Dict[str, str]]:
@@ -186,17 +224,20 @@ def _insights(src: Dict[str, Any], now: dt.datetime) -> List[Dict[str, str]]:
     add = lambda level, text: out.append({"level": level, "text": text})  # noqa: E731
     if src["state"] == "error":
         add("bad", f"Lần đọc gần nhất của nguồn lỗi: {(src['lastError'] or '')[:200]}")
+    hw_level: Dict[str, str] = {}
+    by_node: Dict[str, Dict[str, List[Dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
+    for i in src["issues"]:
+        if i["kind"] == "hwError":
+            hw_level[i["node"]] = i["level"]
+        elif i["kind"] == "component":
+            by_node[i["node"]][_type(i)].append(i)
     for n in src["nodes"]:
         if n["hwError"]:
             h = n["hwError"]
             since = f" từ {_day(h['lastFailed'])}" if h["lastFailed"] else ""
-            add(next(i["level"] for i in src["issues"] if i["node"] == n["name"] and i["kind"] == "hwError"),
+            add(hw_level[n["name"]],
                 f"Node {n['name']} không đọc được sức khoẻ phần cứng (mã {h['code']}){since}: lỗi quạt / nguồn / ổ đĩa không được báo trong thời gian này.")
-        by_type: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
-        for i in src["issues"]:
-            if i["node"] == n["name"] and i["kind"] == "component":
-                by_type[_type(i)].append(i)
-        for t, items in by_type.items():
+        for t, items in by_node[n["name"]].items():
             add(worst(*(i["level"] for i in items)), f"Node {n['name']}: {len(items)} linh kiện {t} lỗi — " + "; ".join(i["title"] for i in items[:4]) + ".")
         if n["stale"]:
             add("warn", f"Node {n['name']}: dữ liệu phần cứng cũ từ {to_vn_str(n['lastCached'])}.")
@@ -205,11 +246,11 @@ def _insights(src: Dict[str, Any], now: dt.datetime) -> List[Dict[str, str]]:
     c = src["capacity"]
     if c:
         if c["level"] != "ok":
-            add(c["level"], f"Cấp phát {_num(c['allocatedPct'])} % dung lượng vật lý"
-                + (f", còn trống {_bytes(c['availableBytes'])}" if c["availableBytes"] is not None else "") + ".")
+            add(c["level"], f"Cấp phát {fmt_num(c['allocatedPct'])} % dung lượng vật lý"
+                + (f", còn trống {fmt_bytes(c['availableBytes'])}" if c["availableBytes"] is not None else "") + ".")
         d = c["trend"]["daysToFull"]
         if d is not None and c["level"] != "crit":
-            add("bad" if d <= 30 else "warn" if d <= 90 else "ok", f"Dự báo cấp phát đầy sau khoảng {_num(d, 0)} ngày (+{_bytes(c['trend']['perDayBytes'])} / ngày).")
+            add("bad" if d <= 30 else "warn" if d <= 90 else "ok", f"Dự báo cấp phát đầy sau khoảng {fmt_num(d, 0)} ngày (+{fmt_bytes(c['trend']['perDayBytes'])} / ngày).")
     for i in src["instances"]:
         bad = [s for s in i.get("states") or [] if (s.get("status") or "").upper() != "ONLINE"]
         if bad:
@@ -220,7 +261,8 @@ def _insights(src: Dict[str, Any], now: dt.datetime) -> List[Dict[str, str]]:
     return out or [{"level": "ok", "text": "Không phát hiện vấn đề ở phần cứng và dung lượng."}]
 
 
-def _source(db: Session, cfg: Any, now: dt.datetime) -> Dict[str, Any]:
+def _source(db: Session, cfg: Any, now: dt.datetime, full: bool = True) -> Dict[str, Any]:
+    """One source for the page. full=False (the issue deep dive) skips what only the page shows: trend, disk pools, insights."""
     key = cfg.key
     st = db.get(FlexSourceState, key)
     comps: Dict[str, List[FlexComponent]] = defaultdict(list)
@@ -228,24 +270,26 @@ def _source(db: Session, cfg: Any, now: dt.datetime) -> Dict[str, Any]:
         comps[c.node].append(c)
     nodes = [_node_out(n, comps.get(n.name, []), now) for n in db.query(FlexNode).filter_by(source_key=key).order_by(FlexNode.name)]
     instances = _json(st.instances_json if st else None, [])
-    cap = _capacity(db, key, st, instances, now)
+    cap = _capacity(db, key, st, instances, now, full)
     issues = [i for n in nodes for i in n.pop("issues")]
     if cap and cap["level"] != "ok":
-        issues.append(_issue(key, "", "capacity", "allocated", cap["level"], "Dung lượng cấp phát",
-                             f"Cấp phát {_num(cap['allocatedPct'])} % dung lượng vật lý.", None))
+        issues.append(_issue(key, "", {"kind": "capacity", "ref": "allocated", "level": cap["level"], "title": "Dung lượng cấp phát",
+                                       "summary": f"Cấp phát {fmt_num(cap['allocatedPct'])} % dung lượng vật lý.", "since": None}))
     for i in instances:
         bad = [s for s in i.get("states") or [] if (s.get("status") or "").upper() != "ONLINE"]
         if bad:
-            issues.append(_issue(key, "", "instance", i.get("id") or i.get("name") or "", "warn", f"Instance {i.get('name')} không ONLINE",
-                                 "; ".join(f"{s.get('node')}: {s.get('status')} {s.get('message') or ''}".strip() for s in bad), None))
+            issues.append(_issue(key, "", {"kind": "instance", "ref": i.get("id") or i.get("name") or "", "level": "warn",
+                                           "title": f"Instance {i.get('name')} không ONLINE", "since": None,
+                                           "summary": "; ".join(f"{s.get('node')}: {s.get('status')} {s.get('message') or ''}".strip() for s in bad)}))
     issues.sort(key=lambda i: (LEVEL_RANK[i["level"]], i["title"]))
-    err = bool(st and st.last_error and (not st.last_ok_at or (st.last_error_at or st.last_ok_at) >= st.last_ok_at))
-    out = {"key": key, "name": cfg.name or key, "state": "error" if err else "ok" if st and st.last_ok_at else "never",
+    state = source_status.state_of(st.last_ok_at if st else None, st.last_error_at if st and st.last_error else None, now, source_status.stale_after())
+    out = {"key": key, "name": cfg.name or key, "state": state,
            "lastOkAt": st.last_ok_at if st else None, "lastError": st.last_error if st else None, "note": st.note if st else None,
            "tokenExpiresAt": st.token_expires_at if st else None, "nodes": nodes, "capacity": cap, "instances": instances,
-           **_nbu_pools(db, instances, now), "issues": issues}
-    out["level"] = worst("ok", *(i["level"] for i in issues), *(["warn"] if err else []))
-    out["insights"] = sorted(_insights(out, now), key=lambda x: LEVEL_RANK.get(x["level"], 9))
+           **(_nbu_pools(db, instances) if full else {"nbuKey": getattr(_nbu_cfg(instances)[0], "key", None)}), "issues": issues}
+    out["level"] = worst("ok", *(i["level"] for i in issues), *(["warn"] if state in ("error", "stale") else []))
+    if full:
+        out["insights"] = sorted(_insights(out, now), key=lambda x: LEVEL_RANK.get(x["level"], 9))
     return out
 
 
@@ -283,18 +327,14 @@ def _actions(i: Dict[str, Any]) -> List[str]:
 
 
 def _timeline(db: Session, i: Dict[str, Any], src: str) -> List[Dict[str, Any]]:
-    from ..inbox import _key
-    if i["kind"] == "capacity":
-        ek = _key("flexcap", src)
-    elif i["kind"] == "instance":
+    if i["kind"] == "instance":
         return []
-    else:
-        ek = _key("flex", src, i["node"])
+    ek = capacity_key(src) if i["kind"] == "capacity" else node_key(src, i["node"])
     rows = db.query(OpsEvent).filter(OpsEvent.source == "flex", OpsEvent.event_key == ek).order_by(OpsEvent.at.desc()).limit(50)
     return [{"at": e.at, "level": e.level, "transition": e.transition, "title": e.title, "detail": e.detail} for e in reversed(rows.all())]
 
 
-def _measures(db: Session, i: Dict[str, Any], s: Dict[str, Any], node: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _measures(i: Dict[str, Any], s: Dict[str, Any], node: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     if i["kind"] == "component" and node:
         ref = i["ref"].split("|")
@@ -324,19 +364,24 @@ def _concurrent_jobs(db: Session, s: Dict[str, Any], node: Dict[str, Any], since
         return None
     start = max(since - dt.timedelta(hours=1), now - dt.timedelta(days=JOB_WINDOW_DAYS))
     base_from = start - dt.timedelta(days=BASELINE_DAYS)
-    oldest = db.query(func.min(BackupJob.start_time)).filter(BackupJob.nbu_key == s["nbuKey"]).scalar()
+    J, child = BackupJob, aliased(BackupJob)
+    has_history = db.query(exists().where(J.nbu_key == s["nbuKey"], J.start_time <= base_from)).scalar()
     owner = _owner_client_keys(db, osc)
-    jobs = [j for j in analysis._leaf_jobs(analysis._load_jobs(db, [s["nbuKey"]], base_from)) if j.get("category") == "backup" and j.get("endTime")
-            and sc.outcome(j.get("status")) == "failed" and short_name(j.get("mediaServer")) in hosts and (owner is None or j.get("clientKey") in owner)]
-    now_jobs = sorted((j for j in jobs if j["endTime"] >= start), key=lambda j: j["endTime"], reverse=True)
-    base = sum(1 for j in jobs if base_from <= j["endTime"] < start)
-    by_day = Counter(to_vn_date(j["endTime"]).isoformat() for j in now_jobs)
-    sample = [{"endTime": j["endTime"], "client": j["clientName"], "policy": j["policyName"], "status": j["status"],
-               "statusText": sc.describe(j["status"]), "mediaServer": j["mediaServer"]} for j in now_jobs[:SAMPLE_JOBS]]
+    q = (db.query(J.end_time, J.client_name, J.client_key, J.policy_name, J.status, J.media_server)
+         .filter(J.nbu_key == s["nbuKey"], J.start_time >= base_from, J.end_time >= base_from, J.category == "backup",
+                 J.status.isnot(None), J.status.notin_((0, 1)),                       # failed (status_codes.outcome)
+                 or_(*[func.lower(J.media_server).like(h + "%") for h in hosts]),    # prefix prefilter, exact short name below
+                 ~exists().where(child.nbu_key == J.nbu_key, child.parent_job_id == J.job_id)))      # leaf: nobody has it as parent
+    jobs = [r for r in q if short_name(r.media_server) in hosts and (owner is None or r.client_key in owner)]
+    now_jobs = sorted((j for j in jobs if j.end_time >= start), key=lambda j: j.end_time, reverse=True)
+    base = sum(1 for j in jobs if j.end_time < start)
+    by_day = Counter(to_vn_date(j.end_time).isoformat() for j in now_jobs)
+    sample = [{"endTime": j.end_time, "client": j.client_name, "policy": j.policy_name, "status": j.status,
+               "statusText": sc.describe(j.status), "mediaServer": j.media_server} for j in now_jobs[:SAMPLE_JOBS]]
     vm_ip.attach(db, sample, vm_key="client", vc_key=None)
     return {"label": "Job lỗi cùng thời gian", "mediaServers": sorted(hosts), "from": start, "total": len(now_jobs),
             "byDay": [{"day": d, "failed": n} for d, n in sorted(by_day.items())],
-            "baselinePerDay": round(base / BASELINE_DAYS, 1) if oldest is not None and oldest <= base_from else None,
+            "baselinePerDay": round(base / BASELINE_DAYS, 1) if has_history else None,
             "sampleJobs": sample, "ownerScope": osc.describe(db) if owner is not None else ""}
 
 
@@ -345,13 +390,13 @@ def issue(db: Session, source: str, issue_id: str, osc=None) -> Optional[Dict[st
     cfg = next((c for c in get_settings().flex() if c.key == source), None)
     if cfg is None:
         return None
-    s = _source(db, cfg, now)
+    s = _source(db, cfg, now, full=False)
     i = next((x for x in s["issues"] if x["id"] == issue_id), None)
     if i is None:
         return None
     node = next((n for n in s["nodes"] if n["name"] == i["node"]), None)
     node_level = i["kind"] in ("component", "hwError")
     return {"issue": i, "node": i["node"] or None, "timeline": _timeline(db, i, source),
-            "measures": _measures(db, i, s, node), "actions": _actions(i),
+            "measures": _measures(i, s, node), "actions": _actions(i),
             "concurrentJobs": _concurrent_jobs(db, s, node, i["since"], now, osc) if node_level and node and i["since"] else None,
             "limits": "Lỗi linh kiện đã hết không còn dấu: dòng thời gian chỉ gồm các lần ICO đã thấy; số liệu theo node."}

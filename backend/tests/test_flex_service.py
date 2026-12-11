@@ -79,7 +79,7 @@ def test_real_capacity_case_and_shared_level(db):
     s = _src(db)
     assert s["capacity"]["allocatedPct"] == 100.6 and s["capacity"]["level"] == "crit"
     assert any(i["kind"] == "capacity" and i["level"] == "crit" for i in s["issues"])
-    assert any("100,6 %" in i["text"] and "−517,4 GB" in i["text"] for i in s["insights"])
+    assert any("100,6 %" in i["text"] and "−481,9 GB" in i["text"] for i in s["insights"])
     inb = [i for i in inbox.flex_items(db) if i["alertKey"].startswith("flexcap|")]
     assert [i["level"] for i in inb] == ["crit"]
     for alloc, level in ((85, "warn"), (91, "bad"), (70, "ok"), (100, "crit")):
@@ -201,11 +201,13 @@ def _psu_issue(db, monkeypatch, since):
 
 def test_baseline_window_is_14_days_before_the_start_not_before_since(db, monkeypatch):
     now, psu = _psu_issue(db, monkeypatch, lambda n: n - dt.timedelta(days=200))
-    seen = []
-    real = analysis._load_jobs
-    monkeypatch.setattr(analysis, "_load_jobs", lambda d, keys, since: seen.append(since) or real(d, keys, since))
-    service.issue(db, KEY, psu["id"])
-    assert seen and min(seen) >= now - dt.timedelta(days=21, hours=1)
+    db.add_all([_job(1, "media01", now - dt.timedelta(days=30)),           # before the 14-day window: history exists, job not counted
+                _job(2, "media01", now - dt.timedelta(days=10)), _job(3, "media01", now - dt.timedelta(days=20))])
+    db.commit()
+    start = now - dt.timedelta(days=service.JOB_WINDOW_DAYS)
+    cj = service.issue(db, KEY, psu["id"])["concurrentJobs"]
+    assert abs(cj["from"] - start) < dt.timedelta(seconds=5) and cj["total"] == 0
+    assert cj["baselinePerDay"] == round(1 / service.BASELINE_DAYS, 1)       # only the job 10 days back is inside [start - 14 d, start)
 
 
 def test_baseline_is_none_when_history_is_shorter_than_the_window(db, monkeypatch):
@@ -240,3 +242,43 @@ def test_capacity_level_on_rounded_percent_and_no_forecast_when_crit(db):
         metrics.record(db, "flex", [(KEY, "allocated", (8 + d) * TB)], at=now - dt.timedelta(days=4 - d))
     db.commit()
     assert not any("Dự báo" in i["text"] for i in _src(db)["insights"])
+
+
+def test_fmt_bytes_is_binary_and_keeps_sign():
+    assert service.fmt_bytes(1024 ** 3) == "1,0 GB" and service.fmt_bytes(1000 * 1024 ** 3) == "1.000,0 GB"
+    assert service.fmt_bytes(2 * 1024 ** 4) == "2,0 TB" and service.fmt_bytes(-512 * 1024 ** 3) == "−512,0 GB"
+
+
+def test_capacity_of_and_node_reasons_are_the_one_rule(db):
+    st = db.get(FlexSourceState, KEY)
+    c = service.capacity_of(st)
+    assert (c["pct"], c["level"], c["total"], c["allocated"]) == (62.0, "ok", 1000 * TB, 620 * TB)
+    st.storage_json = json.dumps({"capacity": 100, "allocated": 120, "available": -20})
+    assert service.capacity_of(st)["level"] == "crit" and service.capacity_of(None) is None
+    n = db.query(FlexNode).one()
+    comps = db.query(FlexComponent).filter_by(node=n.name).all()
+    rs = service.node_reasons(n, comps, dt.datetime.utcnow())
+    assert sorted((r["kind"], r["level"]) for r in rs) == [("component", "bad"), ("component", "crit")]
+    page = {i["id"] for i in _src(db)["issues"] if i["kind"] == "component"}
+    assert len(page) == 2
+
+
+def test_source_goes_stale_when_the_last_good_read_is_old(db):
+    assert _src(db)["state"] == "ok"
+    db.get(FlexSourceState, KEY).last_ok_at = dt.datetime.utcnow() - dt.timedelta(days=2)
+    db.commit()
+    s = _src(db)
+    assert s["state"] == "stale" and s["level"] == "crit"      # crit from the PSU; stale alone would be warn
+
+
+def test_concurrent_jobs_counts_only_leaf_failed_backup_jobs(db, monkeypatch):
+    now, psu = _psu_issue(db, monkeypatch, lambda n: n - dt.timedelta(hours=3))
+    parent = _job(1, "media01", now - dt.timedelta(minutes=30))
+    child = _job(2, "media01", now - dt.timedelta(minutes=25), "vm-b")
+    child.parent_job_id = 1
+    ok = _job(3, "media01", now - dt.timedelta(minutes=20), "vm-c")
+    ok.status = 0
+    db.add_all([parent, child, ok])
+    db.commit()
+    cj = service.issue(db, KEY, psu["id"])["concurrentJobs"]
+    assert cj["total"] == 1 and cj["sampleJobs"][0]["client"] == "vm-b"

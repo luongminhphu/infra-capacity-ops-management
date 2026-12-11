@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import metrics
 from . import FlexConfig, FlexError
 from .models import FlexComponent, FlexNode, FlexSourceState
-from .parse import UNREADABLE_NOTE, parse_hardware
+from .parse import UNREADABLE_NOTE, _key, parse_hardware
 
 logger = logging.getLogger(__name__)
 
@@ -22,10 +22,6 @@ def read(cfg: FlexConfig) -> Dict[str, Any]:
         return demo_generator.collect(cfg)
     from . import client
     return client.collect(cfg)
-
-
-def _ckey(r) -> tuple:
-    return r["enclosureKind"], r["enclosureId"], r["type"], r["id"]
 
 
 def _since(prev, level: str, now: dt.datetime):
@@ -43,13 +39,17 @@ def store(db: Session, cfg: FlexConfig, data: Dict[str, Any], now: dt.datetime) 
     key = cfg.key
     nodes = {n["name"]: n for n in data.get("nodes") or []}
     old = {n.name: n for n in db.query(FlexNode).filter_by(source_key=key)}
-    for name in set(old) - set(nodes):
+    since: Dict[str, Dict[tuple, tuple]] = {}              # node -> component key -> (level, state_since), one read for the source
+    for c in db.query(FlexComponent).filter_by(source_key=key):
+        since.setdefault(c.node, {})[(c.enclosure_kind, c.enclosure_id, c.type, c.comp_id)] = (c.level, c.state_since)
+    gone = set(old) - set(nodes)
+    for name in gone:
         db.delete(old[name])
-        db.query(FlexComponent).filter_by(source_key=key, node=name).delete(synchronize_session=False)
+    replaced, rows = set(), []
     for name, n in nodes.items():
         row = old.get(name) or FlexNode(source_key=key, name=name)
         db.add(row)
-        row.serial, row.state, row.version = n.get("serial"), n.get("state"), n.get("version")
+        row.serial, row.version = n.get("serial"), n.get("version")
         row.firmware, row.bios, row.ipmi_ip = n.get("firmware"), n.get("bios"), n.get("ipmiIp")
         row.ip = n.get("ip")
         row.polled_at, row.note, row.error = now, n.get("note"), (n.get("error") or None)
@@ -63,15 +63,16 @@ def store(db: Session, cfg: FlexConfig, data: Dict[str, Any], now: dt.datetime) 
             row.note = UNREADABLE_NOTE
             continue
         row.last_cached, row.last_responded = hw["lastCached"], hw["lastResponded"]
-        since = {(c.enclosure_kind, c.enclosure_id, c.type, c.comp_id): (c.level, c.state_since)
-                 for c in db.query(FlexComponent).filter_by(source_key=key, node=name)}
-        db.query(FlexComponent).filter_by(source_key=key, node=name).delete(synchronize_session=False)
-        db.bulk_insert_mappings(FlexComponent, [{
+        replaced.add(name)
+        prev = since.get(name, {})
+        rows += [{
             "source_key": key, "node": name, "enclosure_kind": c["enclosureKind"], "enclosure_id": c["enclosureId"],
-            "shelf_id": c["shelfId"], "type": c["type"], "comp_id": c["id"], "state": c["state"], "status": c["status"],
+            "type": c["type"], "comp_id": c["id"], "state": c["state"], "status": c["status"],
             "level": c["level"], "props_json": json.dumps(c["props"], ensure_ascii=False),
-            "state_since": _since(since.get(_ckey(c)), c["level"], now)}
-            for c in hw["components"]])
+            "state_since": _since(prev.get(_key(c)), c["level"], now)} for c in hw["components"]]
+    if gone | replaced:
+        db.query(FlexComponent).filter(FlexComponent.source_key == key, FlexComponent.node.in_(gone | replaced)).delete(synchronize_session=False)
+    db.bulk_insert_mappings(FlexComponent, rows)
     st = db.get(FlexSourceState, key) or FlexSourceState(source_key=key)
     db.add(st)
     st.last_ok_at, st.last_error, st.last_error_at = now, None, None

@@ -103,7 +103,7 @@ def status_all(db: Session, now: Optional[dt.datetime] = None) -> List[Dict[str,
     from .models import BackupSyncRun, SnapshotRun, StorageArrayState
     now = now or dt.datetime.utcnow()
     srcs = configured()
-    keys = lambda fam, kind=None: [c.key for f, k, c in srcs if f == fam and kind in (None, k)]  # noqa: E731
+    keys = lambda fam: [c.key for f, _, c in srcs if f == fam]  # noqa: E731
     data = {"virtualization": _runs(db, SnapshotRun, "vcenter_key", keys("virtualization")),
             "backup": _runs(db, BackupSyncRun, "nbu_key", keys("backup")),
             "flex": _states(db, FlexSourceState, keys("flex")),

@@ -99,7 +99,7 @@ def test_capacity_levels(db):
     _sync(db)
     _set_storage(db, 82003982381219, 82521411645939, -517429264720)
     c = _cap_items(db)
-    assert len(c) == 1 and c[0]["level"] == "crit" and "100,6 %" in c[0]["detail"] and "−517,4 GB" in c[0]["detail"]
+    assert len(c) == 1 and c[0]["level"] == "crit" and "100,6 %" in c[0]["detail"] and "−481,9 GB" in c[0]["detail"]
     for alloc, level in ((85, "warn"), (91, "bad"), (70, None), (89.94, "warn"), (89.96, "bad")):
         _set_storage(db, 100 * 10 ** 12, int(alloc * 10 ** 12), int((100 - alloc) * 10 ** 12))
         got = _cap_items(db)
@@ -121,8 +121,8 @@ def test_hidden_when_backup_feature_off(db, monkeypatch):
 
 
 def _jwt(exp):
-    seg = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode().rstrip("=")
-    return f"x.{seg}.y"
+    seg = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")  # noqa: E731
+    return f"{seg({'alg': 'none'})}.{seg({'exp': exp})}.sig"
 
 
 def test_token_expiry_parsed_and_collector_leaves_data_source_alone(db):
