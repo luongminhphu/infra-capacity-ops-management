@@ -112,6 +112,8 @@ const PAGES = [
       desc: 'Lần backup thành công gần nhất, lỗi liên tiếp và đánh giá RPO của từng client.', scope: ['owner'] },
     { id: 'bk-jobs', feature: 'backup', view: 'backup', sub: 'jobs', icon: 'list-checks', label: 'Job backup', title: 'Job backup',
       desc: 'Danh sách job theo kết quả, loại job, client, policy và mã lỗi backup.', scope: [] },
+    { id: 'bk-diagnose', feature: 'backup', view: 'backup', sub: 'diagnose', icon: 'siren', label: 'Chẩn đoán lỗi', title: 'Backup — chẩn đoán lỗi trong ngày',
+      desc: 'Vì sao nhiều job backup lỗi trong ngày: cụm lỗi vượt mức nền, bằng chứng disk pool / try-log có giờ đo, việc cần làm.', scope: ['owner'] },
     { id: 'bk-schedule', feature: 'backup', view: 'backup', sub: 'schedule', icon: 'calendar-check', label: 'Tuân thủ lịch', title: 'Backup — tuân thủ lịch',
       desc: 'Đối chiếu từng đêm backup với lịch (đọc từ schedule của policy backup hoặc khai báo / import Excel): đạt, trễ, sai loại, lỗi, thiếu.', scope: [] },
     { id: 'bk-coverage', feature: 'backup', view: 'backup', sub: 'coverage', icon: 'shield-check', label: 'Độ phủ VM', title: 'Backup — độ phủ VM',
@@ -205,7 +207,7 @@ const MENU = [
       ['infra-ds', '', 'Datastore'], ['infra-snap', 'snapshots', 'Snapshot VM'], ['infra-alarm', 'alarms', 'Alarm vCenter'], ['infra-storage', 'storage', 'Mảng lưu trữ'],
       ['infra-health', 'hosts', 'Cảm biến host'], ['hardware', 'servers', 'Máy chủ Dell (OME)'], ['infra-endpoint', 'endpoint', 'Bảo vệ endpoint']] },
     { key: 'backup', label: 'Backup & DR', icon: 'database-backup', tabs: [
-      ['bk-overview', '', 'Tổng quan'], ['bk-clients', 'clients', 'Client & RPO'], ['bk-jobs', 'jobs', 'Job backup'], ['bk-schedule', 'schedule', 'Tuân thủ lịch'],
+      ['bk-overview', '', 'Tổng quan'], ['bk-clients', 'clients', 'Client & RPO'], ['bk-jobs', 'jobs', 'Job backup'], ['bk-diagnose', 'diagnose', 'Chẩn đoán lỗi'], ['bk-schedule', 'schedule', 'Tuân thủ lịch'],
       ['bk-coverage', 'coverage', 'Độ phủ VM'], ['bk-size', 'size', 'Dung lượng'], ['bk-storage', 'storage', 'Lưu trữ backup'], ['bk-whatif', 'whatif', 'Giả định'], ['bk-dr', 'dr', 'Khôi phục & DR']] },
     { key: 'incidents', label: 'Sự cố & thay đổi', icon: 'siren', tabs: [['incidents', '', 'Sự cố'], ['changes', 'changes', 'Nhật ký thay đổi'],
       ['maintenance', 'maintenance', 'Cửa sổ bảo trì'], ['sla', 'sla', 'SLA hệ thống']] },

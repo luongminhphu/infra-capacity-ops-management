@@ -1093,6 +1093,15 @@
                   <div class="report-card-actions"><button class="btn btn-ghost btn-sm" type="button" data-nav-link="bk-schedule">Xem lịch &amp; tuân thủ</button></div>
                 </article>
                 <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Chẩn đoán lỗi backup</div>
+                    <p class="report-card-desc">Vì sao job backup lỗi trong ngày hôm nay: cụm lỗi vượt mức nền, bằng chứng có giờ đo, việc cần làm và lỗi rải rác.</p></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="bk-diag-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="bk-diag-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="bk-diagnose">Mở trang</button>
+                  </div>
+                </article>
+                <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Khôi phục &amp; DR</div>
                     <p class="report-card-desc">Theo hệ thống: RPO theo mức quan trọng, bản immutable, diễn tập khôi phục; backup và sức khoẻ VCSA — bằng chứng A.5.30 / A.8.13.</p></div>
                   <div class="report-card-actions">
@@ -1565,6 +1574,7 @@
 <script src="js/views/backup_schedule.js?v=__ASSET_V__"></script>
 <script src="js/views/backup_size.js?v=__ASSET_V__"></script>
 <script src="js/views/backup_restore.js?v=__ASSET_V__"></script>
+<script src="js/views/backup_diagnose.js?v=__ASSET_V__"></script>
 <script src="js/views/admin.js?v=__ASSET_V__"></script>
 <script src="js/views/sources.js?v=__ASSET_V__"></script>
 <script src="js/views/home.js?v=__ASSET_V__"></script>

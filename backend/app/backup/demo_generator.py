@@ -163,6 +163,20 @@ def _jobs_for_day(cfg: NetBackupConfig, pols: List[Dict[str, Any]], day: dt.date
     return out
 
 
+# Today's failure cluster (backup diagnosis): ARCH_CLIENTS jobs end with status 129 on stu-staging, whose pool advdisk-staging stays above its high-water mark.
+ARCH_POLICY = {"name": "ARCH-DAILY", "type": "Standard", "stu": "stu-staging"}
+ARCH_CLIENTS = [f"arch{i:02d}.corp.local" for i in range(1, 17)]
+
+
+def _arch_burst(day: dt.date, now: dt.datetime) -> List[Dict[str, Any]]:
+    """Starts 40 minutes before `now` (not before midnight UTC), one client a minute, so the cluster is always "today" and near a pool snapshot."""
+    first = max(dt.datetime.combine(day, dt.time(0, 0)), now - dt.timedelta(minutes=40))
+    base = 1_000_000 + (day - dt.date(2020, 1, 1)).days * 2000 + 1500
+    jobs = (_job(base + i, None, "BACKUP", ARCH_POLICY, "Full-Weekly", "FULL", c, first + dt.timedelta(minutes=i), 60, 0, 129, now, "stu-staging")
+            for i, c in enumerate(ARCH_CLIENTS))
+    return [j for j in jobs if j]
+
+
 def jobs_payload(cfg: NetBackupConfig, since: dt.datetime, vm_names: List[str], now: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
     now = now or dt.datetime.utcnow()
     pols = _policies(cfg, vm_names)
@@ -170,6 +184,8 @@ def jobs_payload(cfg: NetBackupConfig, since: dt.datetime, vm_names: List[str], 
     day = (since - DAY).date()
     while day <= now.date():
         out.extend(j for j in _jobs_for_day(cfg, pols, day, now) if j["attributes"]["startTime"] >= _iso(since))
+        if day == now.date():
+            out.extend(j for j in _arch_burst(day, now) if j["attributes"]["startTime"] >= _iso(since))
         day += DAY
     return out
 
@@ -276,7 +292,7 @@ def pools_payload(cfg: NetBackupConfig, at: Optional[dt.datetime] = None) -> Lis
         frac = min(0.985, used0 + growth * ((day + r.randint(0, 30)) % 60) + r.uniform(-0.002, 0.002))
         out.append({"type": "diskPool", "id": name, "attributes": {
             "name": name, "sType": stype, "usableSizeBytes": total, "availableSpaceBytes": total * (1 - frac),
-            "highWaterMark": 98, "lowWaterMark": 80,
+            "highWaterMark": 40 if name == "advdisk-staging" else 98, "lowWaterMark": 30 if name == "advdisk-staging" else 80,   # staging sits above its small high-water mark: the demo failure cluster of stu-staging
             "diskVolumes": [{"name": f"{name}-vol{i}", "state": "DOWN" if name == "advdisk-staging" and i == 2 else "UP",
                              "rawSizeBytes": total / 2, "freeSizeBytes": total / 2 * (1 - frac)} for i in (1, 2)]}})
     return out

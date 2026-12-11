@@ -100,17 +100,17 @@ function renderBackupHead() {
     <div class="lic-head-row">
       <div class="panel-toolbar">
         <select id="bkServer" title="Máy chủ backup">${opts}</select>
-        <select id="bkDays" title="Kỳ thống kê">
+        ${st.sub === 'diagnose' ? '' : `<select id="bkDays" title="Kỳ thống kê">
           ${[1, 7, 14, 30, 60, 90].map(d => `<option value="${d}" ${d === st.days ? 'selected' : ''}>${d === 1 ? '24 giờ qua' : d + ' ngày qua'}</option>`).join('')}
-        </select>
+        </select>`}
         <span class="bk-chips">${chips || uiPill('na', 'Chưa cấu hình máy chủ backup')}</span>
       </div>
-      <div class="panel-toolbar">
+      ${st.sub === 'diagnose' ? '' : `<div class="panel-toolbar">
         ${uiIsAdmin() && st.server !== 'all' ? `<button class="btn btn-secondary btn-sm" id="bkSync" type="button"><i data-lucide="refresh-cw"></i>Đồng bộ ${esc(st.server)}</button>` : ''}
         <button class="btn btn-secondary btn-sm" id="bkXlsx" type="button"><i data-lucide="sheet"></i>Xuất Excel</button>
         <button class="btn btn-secondary btn-sm" id="bkPdfTech" type="button"><i data-lucide="file-text"></i>PDF Kỹ thuật</button>
         <button class="btn btn-primary btn-sm" id="bkPdf" type="button"><i data-lucide="file-text"></i>PDF Điều hành</button>
-      </div>
+      </div>`}
     </div>
     <p class="logo-upload-hint hidden" id="bkStatus" role="status" aria-live="polite"></p>`;
   $('#bkServer').value = st.server;
@@ -656,6 +656,11 @@ function renderBackupBody() {
   if (!body) return;
   bkDestroyCharts();
   if (st.sub === 'config') { body.innerHTML = bkConfig(); refreshIcons(); return; }
+  if (st.sub === 'diagnose') {
+    body.innerHTML = (st.servers || []).length ? bkDiagnose() : uiEmpty('Chưa có máy chủ backup.');
+    refreshIcons(); aiGate(body);
+    return;
+  }
   if (st.loading && !st.summary) { body.innerHTML = uiNote('Đang tải dữ liệu backup…'); return; }
   if (st.error) { body.innerHTML = `<section class="table-card">${uiError(`Không tải được dữ liệu backup: ${st.error}`)}</section>`; return; }
   const s = st.summary;
@@ -905,6 +910,8 @@ async function renderBackupView() {
   renderBackupHead();
   bindBackupHead();
   bindBackupBody();
+  bindBackupDiagnose();
+  if (st.sub === 'diagnose') { renderBackupBody(); return; }
   if (st.sub === 'config') {
     if (!st.thresholds) { try { st.thresholds = await api.backup.getThresholds(); } catch (err) { bkSetStatus(err.message, true); } }
     renderBackupBody();
