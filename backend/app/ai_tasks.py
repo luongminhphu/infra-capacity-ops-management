@@ -4,7 +4,7 @@ Both receive FACTS computed by code (inbox items, capacity brief, backup KPIs, b
 before sending, and return {headline, points[{level, text}], decisions[]} written in Vietnamese. The
 answer never replaces numbers: it is a summary shown with the label "AI soạn", next to the rule-based
 text which stays the reference."""
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Iterable, Optional
 
 from sqlalchemy.orm import Session
 
@@ -55,7 +55,7 @@ def _clean(raw: Dict[str, Any]) -> Dict[str, Any]:
 
 def run_json(db: Session, user: Optional[User], task: str, system: str, facts: Any, schema: Dict[str, Any],
              clean: Callable[[Dict[str, Any]], Any], max_tokens: int = 3000, cache: bool = True,
-             cache_key: Any = None) -> Dict[str, Any]:
+             cache_key: Any = None, extra_names: Iterable[str] = ()) -> Dict[str, Any]:
     """Shared path of every structured AI task: policy check → mask facts → call (cached, accounted)
     → validate with `clean` → unmask. Raises ai_platform.AiBlocked / transport.AiError."""
     import json
@@ -67,7 +67,7 @@ def run_json(db: Session, user: Optional[User], task: str, system: str, facts: A
     except ai_platform.AiBlocked as exc:
         ai_platform.record(db, task, user, "blocked", None, time.monotonic(), message=str(exc))
         raise
-    masker = ai_platform.masker_for(db) if (cfg.mask_names is None or cfg.mask_names) else ai_platform.Masker([])
+    masker = ai_platform.masker_for(db, extra_names) if (cfg.mask_names is None or cfg.mask_names) else ai_platform.Masker([])
     masked = masker.mask(facts)
     text = "Dữ kiện (JSON):\n" + json.dumps(masked, ensure_ascii=False, default=str)
     result, cached = ai_platform.run(db, user, task, lambda: clean(transport.complete_json(cfg, system, text, schema, max_tokens)),

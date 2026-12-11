@@ -263,11 +263,12 @@ def offload(db: Session, server: Optional[str], policies: List[str], now: Option
 
 def diagnose_report(db: Session, keys: Optional[List[str]], day: Optional[Any] = None, now: Optional[Any] = None, osc=None) -> Dict[str, Any]:
     """Why jobs failed on one Vietnam day (backup/diagnose.py): the one number source of the page, PDF and Excel.
-    osc (scope.OwnerScope): keeps the diagnoses with a sample job of a client of the selected VMs, and only those jobs; `jobs` / `clients`
-    stay estate-wide, `ownerJobs` counts the kept sample jobs (the sample is capped, so it is a floor)."""
+    osc (scope.OwnerScope): keeps the diagnoses with a job of a client of the selected VMs (judged on the whole cluster); `jobs` / `clients`
+    and the totals stay estate-wide, `ownerJobs` counts the owner's jobs."""
     import datetime as dt
     import json
     from sqlalchemy import func
+    from ..config import get_settings
     from ..models import BackupStorageSnapshot, BackupSyncRun, BackupTryLog
     from ..outage.models import OutageStorageUnit
     from ..timeutil import to_iso_utc, to_vn_date, vn_to_utc
@@ -293,17 +294,13 @@ def diagnose_report(db: Session, keys: Optional[List[str]], day: Optional[Any] =
                   .order_by(BackupTryLog.try_no)):             # ascending: the largest try_no overwrites
             if (r.nbu_key, r.job_id) in failed:
                 try_logs[(r.nbu_key, r.job_id)] = {"status": r.status, "endedAt": r.ended_at, "lines": (r.lines or "").splitlines()}
-    out = dg.diagnose(jobs, day, pool_history=pool_history, unit_pool=unit_pool, try_logs=try_logs)
+    owner = None
     if osc is not None and osc.active:
-        from .client import client_key, vm_client_keys
-        mine = {k for v in osc.filter_vms(db, _vms(db)) for k in vm_client_keys(v)}
-        out["scattered"] = {**out["scattered"], "sampleJobs": [s for s in out["scattered"]["sampleJobs"] if client_key(s["client"]) in mine]}
-        kept = []
-        for d in out["diagnoses"]:
-            own = [s for s in d["sampleJobs"] if client_key(s["client"]) in mine]
-            if own:
-                kept.append({**d, "sampleJobs": own, "ownerJobs": len(own)})
-        out["diagnoses"] = kept
+        from .client import vm_client_keys
+        owner = {k for v in osc.filter_vms(db, _vms(db)) for k in vm_client_keys(v)}
+    slack = max(dt.timedelta(hours=1), 2 * dt.timedelta(minutes=get_settings().poll_interval_minutes))   # a snapshot is "at the time" within two polls
+    out = dg.diagnose(jobs, day, pool_history=pool_history, unit_pool=unit_pool, try_logs=try_logs, slack=slack, owner_clients=owner)
+    if owner is not None:
         out["ownerScope"] = osc.describe(db)
     vm_ip.attach(db, [s for d in out["diagnoses"] for s in d["sampleJobs"]] + out["scattered"]["sampleJobs"], vm_key="client", vc_key=None)
     out.update(day=day.isoformat(), generatedAt=to_iso_utc(now))

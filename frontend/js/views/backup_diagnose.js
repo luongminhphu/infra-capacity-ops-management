@@ -45,7 +45,7 @@ function bkdDeep(d) {
 
 function bkdItem(d, openId) {
   return `<details class="bkd-item"${d.id === openId ? ' open' : ''}><summary>
-    <span class="bkd-head">${uiLevelPill(d.level)}<b class="bkd-cause">${esc(d.cause)}</b>${uiTag(BKD_CONF[d.confidence] || d.confidence)}</span>
+    <span class="bkd-head">${uiLevelPill(d.level)}<b class="bkd-cause">${esc(d.cause)}</b>${uiTag(BKD_CONF[d.confidence] || d.confidence)}${d.kind === 'persistent' ? uiTag(`Kéo dài ${uiNumber(d.persistDays)} ngày`) : ''}</span>
     <span class="muted-sub bkd-meta">${esc(d.groupLabel)} · ${esc(d.scope)}</span>
     <span class="muted-sub bkd-meta">${uiNumber(d.jobs)} job · ${uiNumber(d.clients)} client · nền ${uiNumber(d.baseline, 1, 1)}/ngày · ${bkdVn(d.firstAt)} – ${bkdVn(d.lastAt)}</span></summary>${bkdDeep(d)}</details>`;
 }
@@ -70,7 +70,7 @@ function bkdBody(d) {
     : (t.failed ? uiNote('Không có cụm lỗi bất thường — xem mục lỗi rải rác bên dưới.') : uiEmpty('Không có job lỗi trong ngày'));
   const scat = sc.jobs ? `<p class="muted-sub">${uiNumber(sc.jobs)} job · ${uiNumber(sc.clients)} client — ${sc.byGroup.map(g => `${esc(g.label)} ${uiNumber(g.jobs)}`).join(' · ')}</p>
     <details class="bkd-item"><summary><span class="bkd-head"><b>Job mẫu lỗi rải rác</b></span></summary><div class="bkd-deep">${bkdJobsTable(sc.sampleJobs, false)}</div></details>` : uiNote('Không có lỗi rải rác.');
-  return `${d.ownerScope ? uiNote(d.ownerScope) : ''}<p class="bkd-headline"><b>${esc(d.headline)}</b></p>
+  return `${d.ownerScope ? uiNote(`${d.ownerScope}${d.scopeNote ? ` · ${d.scopeNote}` : ''}`) : ''}<p class="bkd-headline"><b>${esc(d.headline)}</b></p>
     <div class="kpi-strip-wrap">${kpis}</div>
     ${bkdHistory(d)}
     <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chẩn đoán</div>

@@ -14,8 +14,9 @@ def vn(h, m=0, day=DAY):
     return vn_to_utc(day, h, m)
 
 
-def job(jid, status, end, stu="stu-a", client=None, parent=None, sched="Full", media="ms1"):
+def job(jid, status, end, stu="stu-a", client=None, parent=None, sched="Full", media="ms1", start=None):
     return {"nbuKey": "n", "jobId": jid, "parentJobId": parent, "category": "backup", "status": status, "endTime": end,
+            "startTime": start or end - dt.timedelta(minutes=5),
             "clientName": client or f"c{jid}", "clientKey": client or f"c{jid}", "policyName": "P", "scheduleName": sched,
             "storageUnit": stu, "mediaServer": media}
 
@@ -25,8 +26,8 @@ def pool(name, pct, at, state="UP", vols=None, hwm=95.0):
             "volumes": vols or []}
 
 
-def run(jobs, pools=(), unit_pool=None, try_logs=None):
-    return diagnose.diagnose(jobs, DAY, pool_history=list(pools), unit_pool=unit_pool or {("n", "stu-a"): "dp-a"}, try_logs=try_logs or {})
+def run(jobs, pools=(), unit_pool=None, try_logs=None, **kw):
+    return diagnose.diagnose(jobs, DAY, pool_history=list(pools), unit_pool=unit_pool or {("n", "stu-a"): "dp-a"}, try_logs=try_logs or {}, **kw)
 
 
 def full_pool_jobs(stu="stu-a"):
@@ -63,7 +64,7 @@ def test_scattered_failures_stay_below_the_baseline():
 
 def test_retry_chain_with_a_good_last_try_is_no_failure():
     jobs = [job(1, None, vn(1), client="app"), job(2, 129, vn(1, 10), parent=1, client="app"), job(3, 129, vn(1, 20), parent=1, client="app"),
-            job(4, 0, vn(1, 30), parent=1, client="app")]
+            job(4, 0, vn(1, 30), parent=1, client="app")]            # each try starts 5 minutes before it ends, after the previous one ended
     jobs[0]["status"] = 129
     out = run(jobs)
     assert out["totals"] == {"leafJobs": 1, "failed": 0, "failedClients": 0}
@@ -156,3 +157,51 @@ def test_history_covers_15_days_with_per_day_counts():
     assert len(h) == 15 and h[-1]["day"] == DAY.isoformat() and h[0]["day"] == (DAY - dt.timedelta(days=14)).isoformat()
     assert h[-4]["failed"] == 4 and h[-4]["byGroup"] == {"client": 4} and h[-4]["leafJobs"] == 5 and h[-4]["failedClients"] == 4
     assert h[-1]["failed"] == 40 and h[-1]["byGroup"] == {"storage": 40} and h[0] == {**h[0], "leafJobs": 0, "byGroup": {}}
+
+
+def test_retry_needs_a_good_job_started_after_the_failure_within_4_hours():
+    def one(good_start, fail_end=vn(10, 10)):
+        bad = job(1, 129, fail_end, client="app", start=vn(10))
+        ok = job(2, 0, good_start + dt.timedelta(minutes=5), client="app", start=good_start)
+        return run([bad, ok])["totals"]["failed"]
+    assert one(vn(22)) == 1                                      # (a) good job 12 hours later: the failure stands
+    assert one(vn(10, 30)) == 0                                  # (b) retry 20 minutes after the failure ended
+    assert one(vn(10, 5)) == 1                                   # (c) parallel stream started before the failure ended
+    assert one(vn(14, 10)) == 0 and one(vn(14, 11)) == 1         # the 4 hour edge
+
+
+def test_failure_over_9_days_becomes_persistent_but_7_days_is_a_spike():
+    def days(k):
+        return [job(d * 100 + i, 129, vn(1, i, DAY - dt.timedelta(days=d)), client=f"c{d}-{i}") for d in range(k) for i in range(16)]
+    out7 = run(days(7))["diagnoses"][0]                          # base 6 * 16 / 14 = 6.9; 16 >= 2 * 6.9
+    assert out7["kind"] == "spike" and out7["persistDays"] is None
+    out9 = run(days(9))
+    d = out9["diagnoses"][0]                                     # base 8 * 16 / 14 = 9.1; 16 < 18.3
+    assert d["kind"] == "persistent" and d["persistDays"] == 8 and d["jobs"] == 16 and "kéo dài 8 ngày" in out9["headline"]
+    assert out9["scattered"]["jobs"] == 0
+
+
+def test_owner_clients_judged_on_the_whole_cluster_and_samples_put_owner_first():
+    jobs = [job(i, 129, vn(1) + dt.timedelta(minutes=i)) for i in range(1, 301)]        # clients c1..c300, c1 and c299 are the owner's
+    out = run(jobs, owner_clients={"c1", "c299"})
+    d = out["diagnoses"][0]
+    assert d["jobs"] == 300 and d["ownerJobs"] == 2 and d["ownerClients"] == 2 and len(d["sampleJobs"]) == diagnose.SAMPLE_MAX
+    assert [(s["client"], s["own"]) for s in d["sampleJobs"][:3]] == [("c299", True), ("c1", True), ("c300", False)]
+    assert out["totals"]["failed"] == 300 and out["scopeNote"] == "Số tổng và 14 ngày là toàn hạ tầng"
+    assert run(jobs, owner_clients={"zz"})["diagnoses"] == []
+    assert "scopeNote" not in run(jobs)
+
+
+def test_owner_filter_applies_to_scattered_jobs():
+    jobs = [job(i, 58, vn(2 + i * 3), stu=None) for i in range(3)]
+    out = run(jobs, owner_clients={"c1"})
+    assert out["scattered"]["jobs"] == 1 and out["scattered"]["sampleJobs"][0]["own"] is True and out["totals"]["failed"] == 3
+
+
+def test_confidence_only_counts_evidence_the_cause_uses():
+    jobs = [job(i, 2074, vn(1, i)) for i in range(1, 8)]
+    d = run(jobs, [pool("dp-a", 99, vn(1, 5), hwm=None)])["diagnoses"][0]
+    assert any(e["kind"] == "pool" and e["confidence"] == "matched" for e in d["evidence"])    # 99% >= the default 98%, but 2074 is not a full-pool code
+    assert d["confidence"] == "code_only"
+    d = run(jobs, [pool("dp-a", 97, vn(1, 5), hwm=None)])["diagnoses"][0]
+    assert not any(e["kind"] == "pool" for e in d["evidence"]) and d["confidence"] == "code_only"     # 97% < 98%

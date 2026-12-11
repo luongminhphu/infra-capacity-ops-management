@@ -31,8 +31,12 @@ def _history_html(d: Dict[str, Any]) -> str:
     return chart + _table(["Ngày", "Job", "Lỗi", "Client lỗi", "Nhóm chính"], rows, (1, 2, 3))
 
 
+def kind_label(d: Dict[str, Any]) -> str:
+    return f"Kéo dài {d['persistDays']} ngày" if d.get("kind") == "persistent" else "Vượt mức nền"
+
+
 READING = ("<ul><li><b>Cụm lỗi</b>: ít nhất 5 job lỗi cùng nhóm và phạm vi (storage unit hoặc media server) và gấp đôi mức nền, "
-           "hoặc 3 client lỗi trong 2 giờ. Mức nền = số lỗi trung bình mỗi ngày trong 14 ngày trước.</li>"
+           "hoặc 3 client lỗi trong 2 giờ. Cụm không vượt mức nền là lỗi <i>kéo dài</i> (số ngày có lỗi cùng phạm vi trong 14 ngày trước). Mức nền = số lỗi trung bình mỗi ngày trong 14 ngày trước.</li>"
            "<li><b>Độ tin cậy</b>: <i>Khớp phạm vi + thời gian</i> — bằng chứng đo gần giờ lỗi; <i>Chỉ khớp mã lỗi</i> — chỉ có mã; "
            "<i>Trạng thái hiện tại</i> — số đo lúc khác, chưa chắc là nguyên nhân.</li>"
            "<li><b>Giới hạn</b>: một job thử lại thành công không tính là lỗi; giờ theo giờ Việt Nam; try-log chỉ có cho một phần job lỗi.</li></ul>")
@@ -49,7 +53,7 @@ def _block(d: Dict[str, Any]) -> str:
     return f"""<div class="section" style="page-break-inside:avoid;">
   <div class="section-title">{level_pill(d['level'])} {esc(d['cause'])}</div>
   <div class="meta-row"><span>Phạm vi: <b>{esc(d['groupLabel'])} · {esc(d['scope'])}</b></span><span>Độ tin cậy: <b>{esc(CONF_LABEL.get(d['confidence'], ''))}</b></span>
-  <span>{_vn(d['jobs'])} job · {_vn(d['clients'])} client · nền {_vn(d['baseline'], 1)} job / ngày</span></div>
+  <span>{esc(kind_label(d))}</span><span>{_vn(d['jobs'])} job · {_vn(d['clients'])} client · nền {_vn(d['baseline'], 1)} job / ngày</span></div>
   <p class="small-note">Mã lỗi: {esc(codes)}</p>
   <p><b>Bằng chứng</b></p><ul>{ev}</ul>
   <p><b>Dòng thời gian</b></p><ul>{line}</ul>
@@ -67,7 +71,7 @@ def render_html(d: Dict[str, Any], username: str, scope_label: str = "") -> str:
     sc = d["scattered"]
     scat = (_table(["Nhóm lỗi", "Job"], [[esc(g["label"]), _vn(g["jobs"])] for g in sc["byGroup"]], (1,)) + _jobs_table(sc["sampleJobs"])
             if sc["jobs"] else '<div class="small-note">Không có.</div>')
-    meta = "".join(f"<span>{x}</span>" for x in (f"Phạm vi: <b>{esc(scope_label)}</b>" if scope_label else "", f"Lập bởi: <b>{esc(username)}</b>") if x)
+    meta = "".join(f"<span>{x}</span>" for x in (f"Phạm vi: <b>{esc(scope_label)}</b>" if scope_label else "", f"Lập bởi: <b>{esc(username)}</b>", esc(d.get("scopeNote") or "")) if x)
     blocks = "".join(_block(x) for x in d["diagnoses"]) or '<div class="small-note">Không có cụm lỗi bất thường.</div>'
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Chẩn đoán lỗi backup', generated)}
 pre{{white-space:pre-wrap;font-size:8pt;margin:2px 0;}}</style></head>

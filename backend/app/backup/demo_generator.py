@@ -20,6 +20,7 @@ import random
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..config import NetBackupConfig
+from ..timeutil import to_vn_date, vn_to_utc
 
 DAY = dt.timedelta(days=1)
 
@@ -169,8 +170,8 @@ ARCH_CLIENTS = [f"arch{i:02d}.corp.local" for i in range(1, 17)]
 
 
 def _arch_burst(day: dt.date, now: dt.datetime) -> List[Dict[str, Any]]:
-    """Starts 40 minutes before `now` (not before midnight UTC), one client a minute, so the cluster is always "today" and near a pool snapshot."""
-    first = max(dt.datetime.combine(day, dt.time(0, 0)), now - dt.timedelta(minutes=40))
+    """Starts 40 minutes before `now` (not before midnight Vietnam time), one client a minute, so the cluster is always "today" and near a pool snapshot."""
+    first = max(vn_to_utc(to_vn_date(now)), now - dt.timedelta(minutes=40))
     base = 1_000_000 + (day - dt.date(2020, 1, 1)).days * 2000 + 1500
     jobs = (_job(base + i, None, "BACKUP", ARCH_POLICY, "Full-Weekly", "FULL", c, first + dt.timedelta(minutes=i), 60, 0, 129, now, "stu-staging")
             for i, c in enumerate(ARCH_CLIENTS))
@@ -293,7 +294,7 @@ def pools_payload(cfg: NetBackupConfig, at: Optional[dt.datetime] = None) -> Lis
         out.append({"type": "diskPool", "id": name, "attributes": {
             "name": name, "sType": stype, "usableSizeBytes": total, "availableSpaceBytes": total * (1 - frac),
             "highWaterMark": 40 if name == "advdisk-staging" else 98, "lowWaterMark": 30 if name == "advdisk-staging" else 80,   # staging sits above its small high-water mark: the demo failure cluster of stu-staging
-            "diskVolumes": [{"name": f"{name}-vol{i}", "state": "DOWN" if name == "advdisk-staging" and i == 2 else "UP",
+            "diskVolumes": [{"name": f"{name}-vol{i}", "state": "UP",
                              "rawSizeBytes": total / 2, "freeSizeBytes": total / 2 * (1 - frac)} for i in (1, 2)]}})
     return out
 

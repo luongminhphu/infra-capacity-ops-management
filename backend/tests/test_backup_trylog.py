@@ -97,7 +97,7 @@ def test_demo_sync_stores_try_logs_and_volumes_once():
         snap = db.query(BackupStorageSnapshot).order_by(BackupStorageSnapshot.id.desc()).first()
         vols = json.loads(snap.volumes_json)
         assert vols and {"name", "state", "totalBytes", "freeBytes"} == set(vols[0])
-        assert any(v["state"] == "DOWN" for s in db.query(BackupStorageSnapshot).filter(BackupStorageSnapshot.run_id == snap.run_id)
+        assert all(v["state"] == "UP" for s in db.query(BackupStorageSnapshot).filter(BackupStorageSnapshot.run_id == snap.run_id)
                    for v in json.loads(s.volumes_json))
         keys = [(r.job_id, r.try_no) for r in rows]
         assert len(keys) == len(set(keys))

@@ -396,4 +396,5 @@ def clean_diagnose(raw: Dict[str, Any]) -> Dict[str, Any]:
 
 def analyze_diagnosis(db: Session, user: Optional[User], d: Dict[str, Any], generated_at: Optional[str]) -> Dict[str, Any]:
     return ai_tasks.run_json(db, user, "backup_diagnose", DIAGNOSE_SYSTEM, diagnose_facts(d), DIAGNOSE_SCHEMA, clean_diagnose,
-                             max_tokens=3000, cache_key=f"{d.get('id')}|{(generated_at or '')[:13]}")
+                             max_tokens=3000, cache_key=f"{d.get('id')}|{(generated_at or '')[:13]}",
+                             extra_names=d.get("names") or ())

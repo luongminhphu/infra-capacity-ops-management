@@ -152,6 +152,7 @@ def storage_level(pct: Optional[float], days_to_full: Optional[float], state: Op
 
 
 FILL_HORIZON_DAYS = 3 * 365
+DEFAULT_HWM_PCT = 98.0   # a pool without its own high-water mark (also used by diagnose.py)
 
 
 def fill_eta(used: Optional[float], total: Optional[float], hwm_pct: Optional[float], per_day: Optional[float], now: dt.datetime,
@@ -166,7 +167,7 @@ def fill_eta(used: Optional[float], total: Optional[float], hwm_pct: Optional[fl
     elif per_day <= 0:
         out["note"] = "Không tăng (ổn định / đang giảm)"
     else:
-        hwm = total * (hwm_pct or 98.0) / 100.0
+        hwm = total * (hwm_pct or DEFAULT_HWM_PCT) / 100.0
         for lim, k_d, k_date in ((hwm, "daysToHwm", "dateHwm"), (total, "daysToFull", "dateFull")):
             d = max(0.0, (lim - used) / per_day)
             if d <= FILL_HORIZON_DAYS:
@@ -202,7 +203,7 @@ def storage_table(storage: List[Dict[str, Any]], storage_history: List[Dict[str,
         pct = _pct(used, tot) if tot and used is not None else None
         h = sorted(hist.get((s["nbuKey"], s["name"]), []))
         recent = [(t, u) for t, u, _ in h if t >= now - dt.timedelta(days=30)]
-        hwm = (s.get("highWaterPct") or 98.0) / 100.0
+        hwm = (s.get("highWaterPct") or DEFAULT_HWM_PCT) / 100.0
         fc = metrics.linear_forecast(recent, tot * hwm) if tot and used is not None else None
         slope = fc["perDay"] if fc else None                  # bytes / day
         dtf = fc["daysToLimit"] if fc else None

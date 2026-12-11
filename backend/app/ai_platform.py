@@ -266,18 +266,16 @@ def _known_names(db: Session) -> set:
 
 def _source_names(db: Session) -> set:
     """Names of the other sources an AI fact can carry: datastores, storage arrays / volumes, Dell OME devices, IPAM
-    hostnames (review C1), NetBackup media servers / storage units / disk pools / policies (N0), Sophos endpoint hostnames (đợt E7), Zabbix host names. Each table is optional (module never synced → empty)."""
+    hostnames (review C1), Sophos endpoint hostnames (đợt E7), Zabbix host names. Each table is optional (module never synced → empty)."""
     from .endpoint.models import EpEndpoint
     from .hardware.models import HwDeviceState
     from .ipam.models import IpamHost
-    from .models import BackupJob, BackupStorageSnapshot, DatastoreState, StorageArrayState, StorageVolumeState
+    from .models import DatastoreState, StorageArrayState, StorageVolumeState
     from .monitoring.models import ZbxHost
-    from .outage.models import OutageStorageUnit
     from .std_agents.models import StdAgentHost
     out: set = set()
     for col in (DatastoreState.name, StorageArrayState.name, StorageVolumeState.name, HwDeviceState.name, IpamHost.hostname,
-                EpEndpoint.hostname, ZbxHost.host, ZbxHost.name, StdAgentHost.hostname,
-                BackupJob.media_server, BackupJob.storage_unit, BackupJob.policy_name, BackupStorageSnapshot.name, OutageStorageUnit.name):
+                EpEndpoint.hostname, ZbxHost.host, ZbxHost.name, StdAgentHost.hostname):
         try:
             out |= {n for (n,) in db.query(col).distinct() if n}
         except Exception:  # noqa: BLE001 — table missing on an old install: mask what we know
@@ -285,8 +283,9 @@ def _source_names(db: Session) -> set:
     return out
 
 
-def masker_for(db: Session) -> Masker:
-    return Masker(_known_names(db))
+def masker_for(db: Session, extra: Iterable[str] = ()) -> Masker:
+    """`extra`: names only this task's facts carry (backup_diagnose: storage unit / policy / pool / volume): masked there, not everywhere."""
+    return Masker(_known_names(db) | {n.lower() for n in extra if n})
 
 
 # ---------------------------------------------------------------- running a task

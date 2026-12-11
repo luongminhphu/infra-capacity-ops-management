@@ -10,7 +10,7 @@ from openpyxl import load_workbook
 from app import ai_platform, report_backup_diagnose
 from app.backup import service
 from app.database import SessionLocal, ensure_schema
-from app.models import AiCache, AiRun, BackupJob, BackupSyncRun, BackupTryLog, User
+from app.models import AiCache, AiRun, BackupJob, BackupStorageSnapshot, BackupSyncRun, BackupTryLog, User
 from app.outage.models import OutageStorageUnit
 from app.security import hash_password
 from app.spend import ai as transport
@@ -24,7 +24,8 @@ from test_spend_opex import PW, _login, admin, app_  # noqa: F401  (fixtures)
 NBU = "dgapi"
 DAY = today_vn() - dt.timedelta(days=1)
 SECRET = "stu-secret-01"
-MODELS = (BackupTryLog, BackupJob, BackupSyncRun, OutageStorageUnit)
+VOLUME = "vol-secret-02"
+MODELS = (BackupTryLog, BackupJob, BackupStorageSnapshot, BackupSyncRun, OutageStorageUnit)
 
 
 def _wipe(db):
@@ -41,7 +42,12 @@ def seeded(app_):  # noqa: F811
     _wipe(db)
     for m in (AiRun, AiCache, SpendAiConfig):
         db.query(m).delete()
-    db.add(BackupSyncRun(nbu_key=NBU, status="ok", started_at=vn_to_utc(DAY, 1), pool_count=0))
+    run = BackupSyncRun(nbu_key=NBU, status="ok", started_at=vn_to_utc(DAY, 1), pool_count=1)
+    db.add(run)
+    db.flush()
+    db.add(BackupStorageSnapshot(run_id=run.id, nbu_key=NBU, name="dp-secret", total_bytes=100.0, used_bytes=10.0, high_water_pct=95.0, state="UP",
+                                 volumes_json=json.dumps([{"name": VOLUME, "state": "DOWN"}]), captured_at=vn_to_utc(DAY, 1, 4)))
+    db.add(OutageStorageUnit(nbu_key=NBU, name=SECRET, disk_pool="dp-secret"))
     for i in range(1, 9):
         db.add(BackupJob(nbu_key=NBU, job_id=i, category="backup", policy_name="pol-x", schedule_name="Full", client_name=f"vm{i}", client_key=f"vm{i}",
                          status=129, start_time=vn_to_utc(DAY, 0, 50), end_time=vn_to_utc(DAY, 1, i), storage_unit=SECRET, media_server="ms1"))
@@ -97,7 +103,9 @@ def test_owner_filter_keeps_only_diagnoses_with_own_clients(seeded, monkeypatch)
         monkeypatch.setattr(service, "_vms", lambda db_: vms)
         out = service.diagnose_report(db, [NBU], DAY, now=vn_to_utc(DAY, 12), osc=own)
         d = out["diagnoses"][0]
-        assert d["jobs"] == 8 and d["ownerJobs"] == 1 and [s["client"] for s in d["sampleJobs"]] == ["vm1"] and out["ownerScope"] == "Hệ thống A"
+        assert d["jobs"] == 8 and d["ownerJobs"] == 1 and d["ownerClients"] == 1 and out["ownerScope"] == "Hệ thống A"
+        assert [(s["client"], s["own"]) for s in d["sampleJobs"]][:2] == [("vm1", True), ("vm8", False)] and len(d["sampleJobs"]) == 8
+        assert out["totals"]["failed"] == 8 and out["scopeNote"]
         monkeypatch.setattr(service, "_vms", lambda db_: [{"vm": "other", "vcenterKey": "vc"}])
         assert service.diagnose_report(db, [NBU], DAY, now=vn_to_utc(DAY, 12), osc=own)["diagnoses"] == []
     finally:
@@ -137,5 +145,19 @@ def test_ai_off_by_default_then_masked_and_validated(seeded, admin, monkeypatch)
     assert out["summary"] == "Pool đầy." and [c["confidence"] for c in out["likelyCauses"]] == ["low"] and len(out["checks"]) == 8 and len(out["fix"]) == 6
     sent = seen[-1]["text"]
     facts = json.loads(sent.split("\n", 1)[1])
-    assert SECRET not in sent and "<host:" in sent and set(facts) >= {"cause", "level", "confidence", "codes", "evidence", "sampleJobs"}
+    assert SECRET not in sent and VOLUME not in sent and "dp-secret" not in sent and "<host:" in sent and set(facts) >= {"cause", "level", "confidence", "codes", "evidence", "sampleJobs"}
     assert admin.post(f"/api/backup/diagnose/BKD-NONE/ai?server={NBU}&day={DAY.isoformat()}").status_code == 404
+
+
+def test_policy_names_are_masked_only_for_backup_diagnose(seeded):
+    db = SessionLocal()
+    try:
+        db.add(BackupJob(nbu_key=NBU, job_id=99, category="backup", policy_name="Windows", storage_unit=SECRET, client_name="vm9", client_key="vm9"))
+        db.commit()
+        ai_platform._names_cache.update(names=None)
+        text = json.dumps(ai_platform.masker_for(db).mask({"os": "Windows Server 2022", "policy": "Windows", "stu": SECRET}))
+        assert "Windows Server 2022" in text and SECRET in text                    # the default masker no longer knows policies / storage units
+        assert SECRET not in json.dumps(ai_platform.masker_for(db, [SECRET]).mask({"stu": SECRET}))
+    finally:
+        ai_platform._names_cache.update(names=None)
+        db.close()
