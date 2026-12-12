@@ -369,7 +369,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | Nhóm | Báo cáo |
 |---|---|
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
-| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sẵn sàng chống ransomware** (PDF + Excel, lối tắt *Mở trang*), **Kế hoạch nâng cấp theo đợt** (PDF + Excel của từng kế hoạch, lối tắt *Mở trang*), **Biên bản kiểm tra trước thay đổi** (PDF + Excel; mục tiêu + khung giờ), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
+| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sẵn sàng chống ransomware** (PDF + Excel, lối tắt *Mở trang*), **Quyền quản trị vCenter** (PDF + Excel; chỉ admin, lối tắt *Mở trang*), **Kế hoạch nâng cấp theo đợt** (PDF + Excel của từng kế hoạch, lối tắt *Mở trang*), **Biên bản kiểm tra trước thay đổi** (PDF + Excel; mục tiêu + khung giờ), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
@@ -1340,6 +1340,28 @@ nút cùng tên trên thẻ host / cluster / datastore mở thẳng trang này).
   quy tắc này áp cả cửa sổ cluster tạo trước đây, nên SLA xem trực tiếp có thể khác PDF tháng đã lưu.
 - **Biên bản cho CAB**: nút PDF / Excel trên dải kết luận và thẻ ở Trung tâm báo cáo (Sức khoẻ & cấu hình hạ tầng) tải cùng số liệu với trang: kết luận + lý do, sức chứa, bảng VM (kèm IP), sự cố, cửa sổ trùng, người nhận và ô ký “Người kiểm tra / Người duyệt (CAB)”.
 
+### Quyền quản trị vCenter (Cấu hình & bản vá → Quyền quản trị vCenter, admin)
+
+Trang `#/security/access` (chỉ admin; API trả 403 cho người khác) cho thấy ai đang có quyền đặc quyền trên từng vCenter VMware. ICO chỉ đọc
+(`AuthorizationManager.RetrieveAllPermissions`, danh sách role, và quyền hiệu dụng của chính tài khoản ICO), không sửa quyền hay role.
+
+- **Phạm vi rà soát**: quyền gán cho user / group mà role có quyền ngoài `System.*`. **Bậc A** = quản trị nền tảng (sửa phân quyền, extension, chứng chỉ,
+  cài đặt chung, role Administrator…), **bậc B** = tác động VM / dữ liệu. Role chỉ đọc (Read-Only, View, Anonymous) và No Access không xét.
+- **Theo vCenter**: lần đọc (quá 26 giờ = *Dữ liệu cũ*, không xác nhận được dòng của vCenter đó), tài khoản ICO và kết quả kiểm: AN TOÀN, CẢNH BÁO
+  kèm danh sách quyền thừa, hoặc *Chưa kiểm được* (không bao giờ hiện như đạt).
+- **Phát hiện**: **V01** tài khoản ICO có quyền ngoài chỉ-đọc (tính cả Global Permission và group); **V02** role có quyền sửa phân quyền gán thẳng cho user
+  cá nhân; **V03** quyền chưa xác nhận, xác nhận trước lần đầu thấy, hoặc quá 183 ngày; **V04** (chỉ liệt kê) tài khoản `vsphere.local` có quyền bậc A.
+- **Xác nhận**: chọn dòng → *Xác nhận đã rà soát* (ghi chú ≤ 500 ký tự, chữ tự do, được escape). Lịch sử chỉ thêm. Xác nhận chỉ còn hiệu lực khi
+  role, quyền của role và *lan xuống* không đổi; đổi tên role thì không mất. Sau khi khôi phục cấu hình sang bản cài mới, xác nhận cũ chỉ còn là
+  lịch sử — cần xác nhận lại.
+- **Tài khoản hệ thống** (solution user `vpxd-*`, `vsphere-webclient-*`, `machine-*`… và group mặc định) nhận diện theo domain SSO mặc định
+  **`vsphere.local`**; vCenter đặt tên domain khác thì các tài khoản này hiện là quyền thường. Chúng ở khối gập riêng, không xét V02–V04, xác nhận
+  một lần (có thể *Quá hạn* sau 183 ngày).
+- **Giới hạn**: không gồm Global Permission (SSO) và thành viên group — xem ở vSphere Client. Chưa kiểm được trên vCenter thật: tên quyền vCenter 7 / 8,
+  quyền Read-Only đủ để đọc toàn bộ danh sách (chạy đồng bộ rồi đối chiếu với vSphere Client).
+- **Xuất**: PDF + Excel trên trang và ở Trung tâm báo cáo (Kho báo cáo phạm vi admin); gói bằng chứng ISO 27001 có control **A.8.2** (hiện trạng + số lượt
+  xác nhận trong kỳ).
+
 ### Tổng hợp tài sản & license (Kiểm kê → Tổng hợp tài sản)
 
 Một màn hình cho cả tổ chức (không lọc vCenter / Owner): máy chủ vật lý (chạy ảo hoá / bare-metal / bare-metal Windows), host theo nền tảng,
@@ -2099,6 +2121,7 @@ Chỉ đọc dữ liệu đã đồng bộ (vCenter, backup, showback), không t
   - mỗi control một thư mục, file lấy từ báo cáo sẵn có (không tính lại):
     - **A.5.24 – A.5.27**: Sự cố hạ tầng mở trong kỳ + thay đổi vCenter (Excel; MTTA / MTTR theo tháng, không có SLA); trạng thái sự cố lúc xuất;
     - **A.5.30**: Khôi phục & DR (PDF + Excel);
+    - **A.8.2**: Quyền quản trị vCenter (PDF + Excel; trạng thái lúc xuất, số lượt xác nhận trong kỳ);
     - **A.8.6**: Capacity Vận hành (PDF), Nghẽn tài nguyên, Nhu cầu năm & kế hoạch năm sau (Excel);
     - **A.8.7**: Bảo vệ endpoint Sophos (PDF + Excel; trạng thái lúc xuất);
     - **A.8.8**: Vòng đời & bản vá;
@@ -2982,19 +3005,12 @@ các bước sau trên **từng vCenter** (thực hiện trên vSphere Client, v
 
 1. **Administration → Single Sign On → Users and Groups** — tạo user `infra.mon` trong domain
    `vsphere.local` (hoặc dùng tài khoản AD/LDAP đã có nếu vCenter đã join domain).
-2. **Administration → Access Control → Roles** — tạo custom role, ví dụ `CapacityOpsReadOnly`,
-   dựa trên role có sẵn **Read-Only**, và bật thêm các quyền sau (đã đủ để đọc CPU/RAM/datastore
-   usage, không cần quyền ghi):
-   - `Host.Inventory.*` (chỉ phần *View*, không cần Modify)
-   - `Datastore.Browse datastore`
-   - `Global.Settings` (để đọc thông tin phiên bản, tuỳ chọn)
-   - Role gốc **Read-Only** đã bao gồm quyền xem VM, Host, Cluster, Datastore, Network — với hầu
-     hết môi trường, **Read-Only mặc định là đủ** và không cần custom role.
-3. **Administration → Access Control → Global Permissions** (khuyến nghị — áp dụng cho toàn bộ
-   inventory kể cả cluster/datacenter tạo sau này) hoặc gán ở cấp **vCenter Server** trong
-   **Hosts and Clusters**:
-   - Add Permission → chọn user `infra.mon@vsphere.local` → Role = `Read-Only` (hoặc custom role
-     ở bước 2) → tick **Propagate to children**.
+2. Dùng thẳng role **Read-Only** có sẵn của vCenter — đã đủ để đọc VM, host, cluster, datastore, network. **Không** tạo custom role, không thêm
+   `Host.Inventory.*`, `Global.Settings` hay quyền nào ngoài chỉ-đọc: ICO kiểm quyền hiệu dụng của chính tài khoản này và báo **V01** (mức CẢNH BÁO)
+   khi phiên đọc có quyền ngoài `System.*` (xem *Quyền quản trị vCenter* bên dưới).
+3. **Administration → Access Control → Global Permissions** (khuyến nghị) hoặc gán ở cấp **vCenter Server** trong **Hosts and Clusters**
+   (root, có Propagate để phủ cả cluster / datacenter tạo sau này):
+   - Add Permission → chọn user `infra.mon@vsphere.local` → Role = `Read-Only` → tick **Propagate to children**.
 4. Lặp lại bước 1–3 trên **cả 4 vCenter** với cùng username/password (đơn giản hoá vận hành) hoặc
    đặt mật khẩu khác nhau — cấu hình từng vCenter độc lập trong `.env` (`VCENTER_i_PASSWORD`).
 5. Nếu vCenter dùng chứng chỉ tự ký (self-signed), để `VCENTER_i_VERIFY_SSL=false` (mặc định) —

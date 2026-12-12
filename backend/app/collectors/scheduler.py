@@ -227,6 +227,12 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
         net.store(db, "vcenter", cfg.key, net.from_inventory(host_rows, vm_rows), now)   # every NIC / IP (đợt E)
         from ..baseline import service as baseline
         baseline.store(db, cfg.key, extras, now)    # configuration facts (G9a), evaluated on read
+        try:
+            from ..vcaccess import service as vcaccess
+            with db.begin_nested():                 # a failure here must not lose the inventory (N4)
+                vcaccess.store(db, cfg.key, extras, now)
+        except Exception as exc:  # noqa: BLE001 — principal names may sit in the error text: log the type only
+            logger.warning("vCenter access review not stored for %s (%s)", cfg.key, type(exc).__name__)
         from ..lifecycle import service as lifecycle
         lifecycle.store_product(db, cfg.key, extras, now)   # vCenter version / build (G9b)
         from ..contention import service as contention

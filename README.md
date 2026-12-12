@@ -101,7 +101,7 @@ Khai báo ở **Cài đặt → Nguồn dữ liệu** (admin) hoặc bằng bi�
 - Có nút **Kiểm tra kết nối**.
 - Mọi nguồn đều có chế độ **DEMO**.
 
-- **vCenter**: tạo một user dịch vụ (vd `infra.mon@vsphere.local`). Gán role **Read-Only** ở *Global Permissions*, tick
+- **vCenter**: tạo một user dịch vụ (vd `infra.mon@vsphere.local`). Gán role **Read-Only** có sẵn (không custom role) ở *Global Permissions* hoặc cấp vCenter, tick
   *Propagate to children*, làm trên từng vCenter. App chỉ đọc host / cluster / VM / datastore theo lô bằng
   PropertyCollector. Có biến `VCENTER_i_VERIFY_SSL` để bật / tắt kiểm tra chứng chỉ.
 - **NetBackup 9.x / 10.x**:

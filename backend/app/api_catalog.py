@@ -61,6 +61,7 @@ GROUPS: Dict[str, tuple] = {
     "cmdb": ("Sổ CI", "cmdb"),
     "incidents": ("Sự cố", "incidents"),
     "baseline": ("Baseline cấu hình", "baseline"),
+    "vcaccess": ("Quyền quản trị vCenter", "vcaccess"),
     "lifecycle": ("Vòng đời & bảo mật", "lifecycle"),
     "contention": ("Nghẽn tài nguyên", "contention"),
     "dr": ("Khôi phục & DR", "dr"),

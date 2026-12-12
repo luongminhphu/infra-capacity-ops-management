@@ -894,6 +894,13 @@
     'nav': _apiFn('POST', '/usage/nav', [], 'usage.nav'),
   };
 
+  api.vcaccess = {
+    'report': _apiFn('GET', '/vcaccess', [], 'vcaccess.report'),
+    'confirm': _apiFn('POST', '/vcaccess/confirm', [], 'vcaccess.confirm'),
+    'reportPdf': _apiFn('GET', '/vcaccess/report.pdf', [], 'vcaccess.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/vcaccess/report.xlsx', [], 'vcaccess.reportXlsx'),
+  };
+
   api.vcenters = {
     'listVcenters': _apiFn('GET', '/vcenters', [], 'vcenters.listVcenters'),
     'syncAll': _apiFn('POST', '/vcenters/sync-all', [], 'vcenters.syncAll'),

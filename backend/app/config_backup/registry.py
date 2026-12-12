@@ -51,7 +51,7 @@ TABLES: Dict[str, Entry] = {
     **_g("classify", "systems owner_rules owner_mail_templates owner_sequences cfg_rule cfg_exception lifecycle_eogs "
                      "vmsa_advisory showback_price ep_vm_pin serial_alias itsm_label_map itsm_project_map "
                      "vm_os_overrides backup_scope_rules backup_schedule_rules outage_site outage_site_member "
-                     "outage_storage_unit spend_notify_channels import_mappings restore_drill"),
+                     "outage_storage_unit spend_notify_channels import_mappings restore_drill vc_perm_review"),
     "xcheck_finding": Entry("classify", "upsert", ("code",), where="state = 'ignored'", skip_cols=("ci_id",),
                             note="chỉ quyết định bỏ qua, ghép theo mã; mục còn lại do vòng đối soát tự dựng lại"),
     "system_members": Entry("classify", "relink", ci_col="ci_id", where="source = 'manual'",
@@ -80,7 +80,7 @@ EXCLUDED: Dict[str, str] = {
     **_x("thu thập vCenter / hypervisor: dựng lại sau lần đồng bộ đầu",
          "snapshot_runs vm_snapshots host_snapshots cluster_aggregates compliance_findings datastore_states "
          "host_health_states vm_snapshot_states vc_alarm_states vc_product_state tls_cert_state vcsa_state "
-         "contention_state cfg_fact_state"),
+         "contention_state cfg_fact_state vc_access_state vc_perm_state"),
     **_x("thu thập backup NetBackup",
          "backup_jobs backup_policy_snapshots backup_storage_snapshots backup_sync_runs backup_image "
          "backup_image_state backup_try_log"),

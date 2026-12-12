@@ -499,6 +499,14 @@ def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetim
             logger.warning("Could not read configuration facts for %s", cfg.key, exc_info=True)
             extra["config"] = None
         try:
+            from . import permissions
+            extra["permissions"] = permissions.read(content)
+        except (socket.timeout, TimeoutError, ConnectionError, OSError):
+            raise
+        except Exception:  # noqa: BLE001 — the access review is optional (N4): None keeps the previous state
+            logger.warning("Could not read roles / permissions for %s", cfg.key, exc_info=True)
+            extra["permissions"] = None
+        try:
             from . import perf
             from ..config import get_settings
             st = get_settings()
