@@ -59,9 +59,9 @@ def test_read_shape_paths_and_ico_extra(monkeypatch):
     assert out["user"] == "ico" and out["icoExtra"] == ["VirtualMachine.Interact.PowerOn"] and out["icoNote"] is None
     assert seen == [(1, "k", ["VirtualMachine.Interact.PowerOn", "Global.Settings", "System.View"]),
                     (1, "k", ["VirtualMachine.Interact.PowerOn"])]
-    assert out["roles"][0] == {"id": -2, "name": "ReadOnly", "label": "Read-only", "privileges": ["System.View"]}
+    assert out["roles"][0] == {"id": -2, "name": "ReadOnly", "privileges": ["System.View"]}
     cl, root = out["permissions"]
-    assert cl["entity"] == {"moid": "domain-c8", "type": "ClusterComputeResource", "name": "Cl", "path": "DC / host / Cl", "isRoot": False}
+    assert cl["entity"] == {"moid": "domain-c8", "type": "ClusterComputeResource", "path": "DC / host / Cl", "isRoot": False}
     assert root["entity"]["path"] == "" and root["entity"]["isRoot"] and root["group"] and not root["propagate"]
     assert len(calls) == 3      # entities, then the parent levels (host folder, DC)
 
@@ -97,7 +97,7 @@ def test_timeout_is_reraised(monkeypatch):
 def test_entity_cap_and_none_entity(monkeypatch):
     many = [ref(f"vm-{i}", "VirtualMachine") for i in range(permissions.MAX_ENTITIES + 1)]
     perms = [NS(principal="p", group=False, roleId=1001, propagate=False, entity=e) for e in many]
-    monkeypatch.setattr(permissions, "_paths", lambda c, refs, r: {m: {"name": m, "path": m} for m in refs})
+    monkeypatch.setattr(permissions, "_paths", lambda c, refs, r: {m: m for m in refs})
     content, _ = fake(monkeypatch, make_has({"System.View"}), perms=perms)
     out = permissions.read(content)
     assert out["icoExtra"] is None and "500" in out["icoNote"]

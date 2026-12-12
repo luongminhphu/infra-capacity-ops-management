@@ -7,49 +7,9 @@
 | N1 | Kiểm tra trước thay đổi (host / datastore / cluster → hệ thống & owner bị ảnh hưởng, N+1, VM chưa backup gần đây, sự cố mở / bảo trì trùng, nháp thông báo + mở cửa sổ bảo trì) | ghép cmdb/impact, capacity N+1, dr RPO, owners, events/sla | done (PR #320) |
 | N2 | Kế hoạch nâng cấp firmware / bản vá theo đợt (OME baseline, VMSA, EoGS → thứ tự host theo cluster giữ N+1, khớp cửa sổ bảo trì, runbook, theo dõi) | | done (PR #323) |
 | N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | done (PR #324) |
-| N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | doing |
+| N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #NNN) |
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
-
-# PLAN N4 — Rà soát quyền quản trị vCenter (12/12, đang làm)
-
-## Mục tiêu
-Admin / auditor thấy ai đang có quyền đặc quyền trên từng vCenter (role, phạm vi, lan xuống hay không, user hay group), các điểm cần xử lý (tài khoản dịch vụ ICO thừa quyền, Admin gán thẳng cho user, quyền đặc quyền chưa ai xác nhận trong 6 tháng) và xác nhận định kỳ từng quyền → bằng chứng ISO 27001 A.8.2 / A.5.18 (PDF / Excel).
-
-## Ngoài phạm vi
-- Không mở rộng group thành thành viên (UserDirectory / SSO / AD) — group hiện là group. Không đọc global permission của SSO ngoài những gì `RetrieveAllPermissions` trả.
-- Không sửa quyền, không tạo / xoá role (chỉ đọc). Proxmox / Nutanix: không làm.
-- Không đưa vào Inbox / sự kiện lần này (Hoãn).
-
-## Quyết định (sau Gate 1 — CHALLENGES N4-F1…F9, Q1–Q4)
-- D1 Đọc trong cùng phiên kiểm kê (`collect_inventory_full`), chỉ đọc: thuộc tính `authorizationManager.roleList` / `privilegeList`, `sessionManager.currentSession.userName`, `rootFolder`; method `RetrieveAllPermissions()` và `HasPrivilegeOnEntities(entity=[root + mọi entity có permission], sessionId=phiên ICO, privId=mọi quyền ngoài System.*)` — cả hai privId `System.View` trong metadata pyVmomi. Tên + đường dẫn entity: một `retrieve_refs(content, refs, vim.ManagedEntity, ["name","parent"])` (+ cha theo lô) → đường dẫn "Datacenter / Cluster / …". `extras["permissions"]` None = lỗi → giữ dữ liệu cũ; nguồn không phải VMware không có khoá → xoá / không hiện. Module `vcenter/permissions.py`; demo `collect_permissions` (dùng lại `DEMO_USERS`, thêm solution user, group, tài khoản ICO). Quy tắc 1 ghi ngoại lệ mới; test grep: AuthorizationManager chỉ được gọi 2 method trên.
-- D2 Giới hạn cố định (trang / PDF / Excel / evidence): “Không gồm Global Permission (SSO) và thành viên group — xem ở vSphere Client.” Riêng tài khoản ICO được kiểm bằng quyền hiệu dụng (`HasPrivilegeOnEntities`) nên có tính cả global + group.
-- D3 Phân bậc quyền (Q1): role chỉ có `System.*` (ReadOnly −2, View −3, Anonymous −4) và NoAccess (−5) = không xét. Còn lại = trong phạm vi rà soát, bậc **A — quản trị nền tảng** nếu chứa quyền thuộc tiền tố `Authorization.`, `Sessions.ImpersonateUser`, `Extension.`, `Cryptographer.`, `VcIdentityProviders.`, `Certificate`, `Global.Settings` / `Global.Licenses`, `Host.Local.ManageUserGroups`, hoặc role id −1 / −6; ngược lại bậc **B — tác động VM / dữ liệu**. Role id âm lạ xét theo privilege, không hard-code danh sách đóng.
-- D4 Lưu `vc_perm_state` (thay theo vCenter, giữ `first_seen` theo khoá): vcenter_key, principal (nguyên văn), principal_key (lower), is_group, kind (`builtin` / `ico` / `person`), role_id, role_name, tier (A/B), entity_moid, entity_type, entity_path, is_root, propagate, sensitive (JSON danh sách quyền bậc A khớp — `stored_text`), grant_hash (role_id + propagate + hash tập quyền của role), first_seen, captured_at. Bảng `vc_access_state` mỗi vCenter: captured_at, error, ico_user, ico_extra (JSON quyền ngoài read-only của phiên ICO, None = không kiểm được). Bảng mới → `create_all`; registry sao lưu: state → EXCLUDED, review → TABLES.
-- D5 Quy tắc thuần (`vcaccess/rules.py`), mã `fnv_code`:
-  - V01 bad: phiên ICO có quyền ngoài `System.*` ở bất kỳ entity đã kiểm (`ico_extra` khác rỗng) — tính cả global + group. Không kiểm được → hiện “chưa kiểm được”, không bao giờ “đạt”.
-  - V02 warn: role chứa `Authorization.ModifyPermissions` hoặc `Authorization.ModifyRoles` gán thẳng cho user `person` (không phải group).
-  - V03 warn: quyền `person` (bậc A hoặc B) chưa xác nhận, xác nhận trước `first_seen`, hoặc quá 183 ngày.
-  - V04 (liệt kê, không mức): tài khoản cục bộ `vsphere.local` loại `person` có bậc A.
-  - `builtin` (mẫu tên solution user / group hệ thống của vCenter: `vpxd-*`, `vpxd-extension-*`, `vsphere-webclient-*`, `vCLSAdmin`, `vsan-health-*`, `machine-*`, `vsphere.local\(Administrators|TrustedAdmins|NsxAdministrators|SyncUsers|SolutionUsers|…)`) không vào V02–V04, hiện ở khối riêng; chỉ cần xác nhận một lần (Q4, đổi `grant_hash` thì xác nhận lại).
-- D6 Xác nhận: `vc_perm_review` chỉ thêm (lịch sử kỳ): vcenter_key, principal_key, is_group, role_id, entity_moid, propagate, grant_hash, reviewed_by, reviewed_at, note. Hợp lệ khi cùng khoá + cùng `grant_hash` + `reviewed_at ≥ first_seen` (+ ≤ 183 ngày với `person`). Đổi tên role không mất xác nhận; dựng lại vCenter (moid mới) thì mất — ghi docs.
-- D7 Quyền xem: mọi endpoint `require_admin` (đọc + ghi); `exports.py` `role: "admin"` (Kho báo cáo scope admin). Không đưa vào Hỏi ICO / MCP / Inbox lần này.
-- D8 Trang Cấu hình & bản vá → Quyền quản trị vCenter (`#/security/access`, chỉ admin thấy tab): theo vCenter: lần đọc (quá 26 giờ = dữ liệu cũ), tài khoản ICO + V01; bảng quyền `person` (principal, user / group, role, bậc, phạm vi + đường dẫn, lan xuống, quyền bậc A, xác nhận lần cuối, phát hiện), khối `builtin`, nút Xác nhận (chọn nhiều, ghi chú); PDF / Excel + Trung tâm báo cáo + evidence control mới A.8.2 (Excel + PDF). `orphans.py` dọn state khi gỡ nguồn.
-- D9 Docs: hướng dẫn tài khoản vCenter sửa thành “role Read-Only có sẵn là đủ; không gán custom role / Global.Settings / Host.Inventory”, kèm lưu ý V01.
-- Giả định cần kiểm trên vCenter thật (không có môi trường; chủ SP chạy đồng bộ rồi so với vSphere Client): A1 global permission không có trong `RetrieveAllPermissions`; A2 `HasPrivilegeOnEntities` chạy với Read-Only và tính global + group; A3 tài khoản Read-Only thấy đủ `RetrieveAllPermissions` / `roleList`; A4 tên quyền vCenter 7 / 8. Lỗi bất kỳ ở bước này → “chưa đọc được”, không làm hỏng kiểm kê.
-
-## Tiêu chí hoàn thành
-- [ ] `pytest tests/test_vcaccess*.py` có số liệu cụ thể (tập nhạy cảm, chuẩn hoá principal, V01–V04, hết hạn 183 ngày, quyền đổi role = chưa xác nhận).
-- [ ] Demo: `VCENTER_1_DEMO=true` → trang có dữ liệu, ít nhất một V01–V03.
-- [ ] Client chỉ gọi `RetrieveAllPermissions` + đọc thuộc tính (test grep chặn method khác của AuthorizationManager).
-- [ ] `test_report_center`, `test_api_catalog`, `test_frontend_api_usage`, `test_owner_access`, `test_pdf_fill` pass; full suite pass; ui_audit 1440 / 390.
-
-## Task
-| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
-|----|-------|-----------|--------|------------|
-| N4-1 | `vcenter/permissions.py` + demo + nối `collect_inventory_full` + quy tắc 1 + test | — | Cao (quy tắc 1) | todo |
-| N4-2 | `vcaccess/` models + store (scheduler) + rules + service + router + api client + registry + orphans + test | N4-1 | Cao (schema, endpoint) | todo |
-| N4-3 | Trang + PDF / Excel + Trung tâm báo cáo + evidence + docs | N4-2 | TB | todo |
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 

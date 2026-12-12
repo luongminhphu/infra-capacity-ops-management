@@ -4,8 +4,9 @@ from typing import Any, Dict, List
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
-from .report_vcaccess import ASSUMPTIONS, KPI, TIERS, ico_text, principal_text, review_text, scope_text, when
 from .shared.levels import LEVEL_TEXT
+from .timeutil import parse_iso_to_vn_str
+from .vcaccess.text import ASSUMPTIONS, TIERS, ico_text, principal_text, review_text, scope_text
 
 
 def _grant(r: Dict[str, Any]) -> List[Any]:
@@ -35,12 +36,12 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     wv = wb.create_sheet("vCenter")
     head = ["vCenter", "Lần đọc (giờ VN)", "Dữ liệu cũ", "Tài khoản ICO", "Kết quả kiểm", "Kiểm lần cuối (giờ VN)", "Quyền cần rà soát", "Bậc A", "Phát hiện"]
     r = _sheet_title(wv, "Theo vCenter", "", len(head))
-    _write_rows(wv, r, head, [[v["name"], when(v["capturedAt"]), "Có" if v["stale"] else "", v["icoUser"], ico_text(v), when(v["icoCheckedAt"]),
+    _write_rows(wv, r, head, [[v["name"], parse_iso_to_vn_str(v["capturedAt"]), "Có" if v["stale"] else "", v["icoUser"], ico_text(v), parse_iso_to_vn_str(v["icoCheckedAt"]),
                                v["counts"]["person"], v["counts"]["tierA"], v["counts"]["findings"]] for v in d["vcenters"]])
     _widths(wv, {"A": 16, "B": 20, "C": 11, "D": 32, "E": 60, "F": 22, "G": 18, "H": 8, "I": 10})
     wn = wb.create_sheet("Ghi chú")
     r = _sheet_title(wn, "Ghi chú", "", 2)
     sm = d["summary"]
-    _write_rows(wn, r, ["Mục", "Nội dung"], [*[[label, sm[k]] for k, label in KPI], ["Giới hạn", d["note"]], *[["Giả định", a] for a in ASSUMPTIONS]])
+    _write_rows(wn, r, ["Mục", "Nội dung"], [*[[k["label"], sm[k["key"]]] for k in d["kpi"]], ["Giới hạn", d["note"]], *[["Giả định", a] for a in ASSUMPTIONS]])
     _widths(wn, {"A": 30, "B": 110})
     return to_bytes(wb)

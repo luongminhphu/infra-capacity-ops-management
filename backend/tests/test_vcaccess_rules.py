@@ -53,8 +53,13 @@ def _rev(at, h="h1"):
             "grantHash": h, "reviewedAt": at}
 
 
+def _find(rows, reviews=(), ico=()):
+    idx = R.review_index(reviews)
+    return R.findings([{**r, "review": R.review_status(r, idx, TODAY)} for r in rows], list(ico))
+
+
 def _rules(rows, reviews=(), ico=()):
-    return sorted((f["rule"], f["level"]) for f in R.findings(rows, list(ico), list(reviews), TODAY))
+    return sorted((f["rule"], f["level"]) for f in _find(rows, reviews, ico))
 
 
 def test_v03_expires_after_183_days():
@@ -82,12 +87,12 @@ def test_v01_v02_v04_and_builtin():
     grp = _row(tier="A", sens=["Authorization.ModifyRoles"], principal="CORP\\admins", group=True)
     assert _rules([grp], [{**_rev(dt.datetime(2026, 12, 1)), "principalKey": "corp\\admins", "isGroup": True}]) == []
     assert _rules([_row(kind="builtin", tier="A", sens=["Authorization.ModifyRoles"])]) == []     # builtin: never V02 / V03
-    assert len({f["code"] for f in R.findings([admin], [], [], TODAY)}) == 3
+    assert len({f["code"] for f in _find([admin])}) == 3
 
 
 def test_v01_from_ico_row_even_when_extra_unknown():
     ico_row = _row(kind="ico", tier="B", principal="VSPHERE.LOCAL\\infra.mon")
-    f = R.findings([ico_row], [{"vcenterKey": "vc1", "icoUser": "u", "icoExtra": None}], [], TODAY)
+    f = _find([ico_row], ico=[{"vcenterKey": "vc1", "icoUser": "u", "icoExtra": None}])
     assert [(x["rule"], x["level"]) for x in f] == [("V01", "bad")] and "R tại group-d1" in f[0]["detail"]
 
 

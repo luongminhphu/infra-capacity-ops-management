@@ -4,8 +4,6 @@
    "Chưa kiểm được" / "Chưa đọc được" là trạng thái trung tính, không bao giờ hiện như AN TOÀN.
    ========================================================= */
 const vaState = { data: null, vc: '', need: false, q: '', sel: new Set() };
-const VA_RULES = { V01: 'Tài khoản ICO có quyền ngoài chỉ-đọc', V02: 'Quyền sửa phân quyền gán thẳng cho tài khoản cá nhân',
-  V03: 'Quyền chưa xác nhận hoặc xác nhận quá 183 ngày', V04: 'Tài khoản vsphere.local có quyền quản trị nền tảng' };
 const VA_TIER = { A: 'Bậc A', B: 'Bậc B' };
 const VA_TIER_TIP = { A: 'Quản trị nền tảng: sửa phân quyền, extension, chứng chỉ, cài đặt chung…', B: 'Tác động VM / dữ liệu' };
 const VA_FILES = '<button class="btn btn-secondary btn-sm" type="button" data-va-report="pdf"><i data-lucide="file-text"></i>PDF</button><button class="btn btn-secondary btn-sm" type="button" data-va-report="xlsx"><i data-lucide="sheet"></i>Excel</button>';
@@ -24,7 +22,10 @@ async function renderVcaccessView() {
 }
 
 const vaScope = (r) => (r.isRoot ? 'Toàn vCenter' : r.entityPath || r.entityMoid);
-const vaRule = (code) => { const k = code.slice(0, 3); return uiTag(k, VA_RULES[k]); };
+const vaRule = (code) => { const k = code.slice(0, 3); return uiTag(k, vaState.data.rules[k]); };
+const vaShowVc = () => vaState.data.vcenters.length > 1 && !vaState.vc;   // name the vCenter under the principal only when it is ambiguous
+const vaVcSub = (r) => (vaShowVc() ? `<span class="muted-sub">${esc(r.vcenterName || r.vcenterKey)}</span>` : '');
+const vaScopeHtml = (r) => `<td class="wrap">${esc(vaScope(r))}${r.isRoot ? '' : `<span class="muted-sub">${esc(r.entityType || UI_DASH)}</span>`}${r.propagate ? ` ${uiTag('lan xuống')}` : ''}</td>`;
 
 function vaReviewHtml(r) {
   const rv = r.review;
@@ -38,8 +39,7 @@ function vaIcoHtml(v) {
   if (!v.read) return '';
   const who = `<span class="mono">${esc(v.icoUser || UI_DASH)}</span>`;
   if (v.icoStatus === 'bad') {
-    const x = v.icoExtra;
-    return `<div>${who} ${uiLevelPill('bad')}</div><div class="muted-sub">Thừa quyền ngoài chỉ-đọc: ${esc(x.slice(0, 8).join(', '))}${x.length > 8 ? esc(` (+${x.length - 8})`) : ''}</div>`;
+    return `<div>${who} ${uiLevelPill('bad')}</div><div class="muted-sub">Thừa quyền ngoài chỉ-đọc: ${esc(v.icoExtraText)}</div>`;
   }
   if (v.icoStatus === 'ok') return `<div>${who} ${uiLevelPill('ok')}</div><div class="muted-sub">Chỉ có quyền chỉ-đọc</div>`;
   return `<div>${who} ${uiTag('Chưa kiểm được')}</div><div class="muted-sub">${esc(v.icoNote || 'Chưa có kết quả kiểm.')}${v.icoCheckedAt ? esc(` Kiểm lần cuối ${uiDateTime(v.icoCheckedAt)}.`) : ''}</div>`;
@@ -64,25 +64,23 @@ function vaPick(r) {
 }
 
 function vaRowsHtml() {
-  const val = (r, k) => ({ vc: r.vcenterName || '', principal: r.principal.toLowerCase(), role: r.roleName, tier: r.tier, scope: vaScope(r), propagate: r.propagate ? 1 : 0,
+  const val = (r, k) => ({ principal: r.principal.toLowerCase(), role: r.roleName, tier: r.tier, scope: vaScope(r),
     review: VA_REVIEW_RANK[r.review.status] * 1e13 + (r.review.reviewedAt ? Date.parse(r.review.reviewedAt) : 0), findings: r.findings.length })[k] ?? '';
   return applySort(vaState.data.grants.filter(vaMatch), 'vcaccess', val).map(r => `<tr>${vaPick(r)}
-      <td>${esc(r.vcenterName || r.vcenterKey)}</td>
-      <td><strong>${esc(r.principal)}</strong> ${uiTag(r.isGroup ? 'group' : 'user')}</td>
+      <td><strong>${esc(r.principal)}</strong> ${uiTag(r.isGroup ? 'group' : 'user')}${vaVcSub(r)}</td>
       <td>${esc(r.roleName)} ${uiTag(VA_TIER[r.tier], VA_TIER_TIP[r.tier])}${r.sensitive.length
         ? `<details class="va-sens"><summary>${uiNumber(r.sensitive.length)} quyền bậc A</summary><ul>${r.sensitive.map(p => `<li class="mono">${esc(p)}</li>`).join('')}</ul></details>` : ''}</td>
-      <td>${esc(vaScope(r))}${r.isRoot ? '' : `<span class="muted-sub">${esc(r.entityType || UI_DASH)}</span>`}</td>
-      <td>${r.propagate ? 'Có' : 'Không'}</td><td>${vaReviewHtml(r)}</td>
-      <td>${r.findings.map(vaRule).join(' ') || UI_DASH}</td></tr>`).join('') || uiEmptyRow(8, 'Không có quyền nào khớp bộ lọc.');
+      ${vaScopeHtml(r)}<td>${vaReviewHtml(r)}</td>
+      <td>${r.findings.map(vaRule).join(' ') || UI_DASH}</td></tr>`).join('') || uiEmptyRow(6, 'Không có quyền nào khớp bộ lọc.');
 }
 
 function vaBuiltinHtml(d) {
   if (!d.builtin.length) return '';
-  const rows = d.builtin.map(r => `<tr>${vaPick(r)}<td>${esc(r.vcenterName || r.vcenterKey)}</td><td>${esc(r.principal)} ${uiTag(r.isGroup ? 'group' : 'user')}</td>
-      <td>${esc(r.roleName)}</td><td>${esc(vaScope(r))}</td><td>${vaReviewHtml(r)}</td></tr>`).join('');
+  const rows = d.builtin.map(r => `<tr>${vaPick(r)}<td>${esc(r.principal)} ${uiTag(r.isGroup ? 'group' : 'user')}${vaVcSub(r)}</td>
+      <td>${esc(r.roleName)}</td>${vaScopeHtml(r)}<td>${vaReviewHtml(r)}</td></tr>`).join('');
   return `<details class="panel"><summary class="panel-title">Tài khoản hệ thống của vCenter (${uiNumber(d.builtin.length)})</summary>
     <p class="panel-sub">Solution user và group mặc định của vCenter: không xét V02–V04, chỉ cần xác nhận một lần (đổi role hoặc phạm vi thì xác nhận lại).</p>
-    <div class="table-scroll" role="region" tabindex="0" aria-label="Tài khoản hệ thống của vCenter"><table class="data-table"><thead><tr><th><span class="sr-only">Chọn</span></th><th>vCenter</th><th>Principal</th><th>Role</th><th>Phạm vi</th><th>Xác nhận</th></tr></thead>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Tài khoản hệ thống của vCenter"><table class="data-table"><thead><tr><th><span class="sr-only">Chọn</span></th><th>Principal</th><th>Role</th><th>Phạm vi</th><th>Xác nhận</th></tr></thead>
       <tbody>${rows}</tbody></table></div></details>`;
 }
 
@@ -100,9 +98,7 @@ function vaRender(mount) {
       <p class="panel-sub">Ai đang có quyền đặc quyền trên từng vCenter, tài khoản ICO có thừa quyền không và quyền nào chưa được xác nhận trong 6 tháng.
         Chỉ đọc từ vCenter, không sửa quyền.</p></div><div class="panel-toolbar">${VA_FILES}</div></div>
       ${uiNote(d.note)}
-      ${uiKpiStrip([{ label: 'Quyền cần rà soát', value: uiNumber(s.grants) }, { label: 'Bậc A', value: uiNumber(s.tierA), sub: 'quản trị nền tảng' },
-        { label: 'Chưa xác nhận / quá hạn', value: uiNumber(s.V03) }, { label: 'Gán thẳng quyền sửa phân quyền', value: uiNumber(s.V02) },
-        { label: 'Tài khoản ICO thừa quyền', value: uiNumber(s.V01) }])}
+      ${uiKpiStrip(d.kpi.map(k => ({ label: k.label, value: uiNumber(s[k.key]) })))}
       ${d.vcenters.length ? `<div class="va-vcs">${d.vcenters.map(vaVcenterHtml).join('')}</div>` : uiEmpty('Chưa có vCenter VMware nào.')}</section>
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Quyền cần rà soát</div>
       <div class="panel-toolbar"><button class="btn btn-primary btn-sm" type="button" id="vaConfirm" disabled><i data-lucide="check"></i><span>Xác nhận đã rà soát</span></button></div></div>
@@ -110,7 +106,7 @@ function vaRender(mount) {
         <label class="field"><span>Tìm</span><input type="search" data-va-filter="q" value="${esc(vaState.q)}" maxlength="120" placeholder="principal, role, phạm vi"></label>
         <label class="finding-filter-item"><input type="checkbox" data-va-filter="need"${vaState.need ? ' checked' : ''}><span>Chỉ cần xử lý</span></label></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Quyền cần rà soát"><table class="data-table" id="vaTable"><thead><tr>
-        <th><input type="checkbox" data-va-all aria-label="Chọn tất cả dòng đang hiện"></th>${th('vc', 'vCenter')}${th('principal', 'Principal')}${th('role', 'Role')}${th('scope', 'Phạm vi')}${th('propagate', 'Lan xuống')}${th('review', 'Xác nhận lần cuối')}${th('findings', 'Phát hiện')}</tr></thead>
+        <th><input type="checkbox" data-va-all aria-label="Chọn tất cả dòng đang hiện"></th>${th('principal', 'Principal')}${th('role', 'Role')}${th('scope', 'Phạm vi')}${th('review', 'Xác nhận lần cuối')}${th('findings', 'Phát hiện')}</tr></thead>
         <tbody id="vaBody"></tbody></table></div></section>
     ${vaBuiltinHtml(d)}`;
   bindSortableHeaders('vaTable', 'vcaccess', vaDraw);

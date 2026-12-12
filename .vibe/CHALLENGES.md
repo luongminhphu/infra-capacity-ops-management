@@ -1,26 +1,3 @@
-# Gate 2 N4-2 (12/12): PASS WITH CONCERNS → N4-2b
-- F1 [Major] confirm theo id đổi sau đồng bộ — Accepted: store cập nhật tại chỗ giữ id; confirm nhận (id, grantHash), bỏ dòng lệch / vCenter cũ, trả skipped.
-- F2 [Major] ico cũ gán cho tài khoản mới — Accepted: chỉ giữ khi cùng ico_user; dòng kind=ico cũng bật V01.
-- F3 [Major] permissions rỗng xoá first_seen — Accepted: rỗng = không đọc được, giữ state.
-- F4 [Minor] builtin — Accepted: tiền tố + hậu tố UUID; domain vsphere.local là giả định (docs). F5 — Accepted: vcenter_uuid đổi → không kế thừa. F6 — Accepted: ngày VN. F7 — Accepted (stale chặn confirm, V02 cho −1/−6, bỏ index thừa, escape note, docs khôi phục).
-- Q1 → builtin group (Administrators…) hết hạn 183 ngày như person; builtin user xác nhận một lần.
-
-# Gate 2 N4-1 (12/12): PASS WITH CONCERNS → N4-1b
-- F1 [Major] icoExtra [] giả — Accepted: privilegeList rỗng / đối chứng System.View / thiếu EntityPrivilege → None; (c) entity con chỉ kế thừa qua group không kiểm → ghi vào giới hạn cố định.
-- F2 [Major] chi phí — Accepted: root đủ quyền, entity khác chỉ hợp quyền role đang gán, trần 500 entity → None + icoNote, log thời lượng.
-- F3 [Minor] timeout — Accepted: re-raise. F4 — Accepted: bỏ entity None; N4-2 giữ ico_extra tốt gần nhất + ico_checked_at. F5 — Accepted: quét app/, tập method bằng.
-- Q1 / Q2 (global, quyền không ở root) → chờ thử trên vCenter thật; docs D9 ghi gán ở root.
-
-# Gate 1 N4 — Quyền quản trị vCenter (12/12): BLOCK → sửa plan
-## N4-F1 [Blocker] global permission không có trong RetrieveAllPermissions — Accepted → V01 dùng HasPrivilegeOnEntities phiên ICO; giới hạn cố định trên mọi đầu ra (D1, D2)
-## N4-F2 [Blocker] SENSITIVE mâu thuẫn docs role ICO — Accepted → ICO chỉ cần System.*; docs sửa thành Read-Only (D9)
-## N4-F3 [Major] so tên principal — Accepted → V01 không so tên; tên phiên từ currentSession.userName; khoá lower + is_group
-## N4-F4 [Major] khoá xác nhận — Accepted → role_id + propagate + grant_hash, first_seen, review chỉ thêm (D6)
-## N4-F5 [Major] builtin làm ngập, V02 chỉ −1 — Accepted → kind builtin / ico / person, V02 theo Authorization.Modify* (D5)
-## N4-F6 [Major] lộ danh sách admin — Accepted → require_admin + export role admin (D7)
-## N4-F7..F9 [Minor] — Accepted: một retrieve_refs ManagedEntity + đường dẫn; dữ liệu cũ 26 giờ + orphans; stored_text, registry, control A.8.2, DEMO_USERS
-## N4-Q1 → hai bậc A / B (D3). Q2 → chấp nhận kèm ghi chú (hỏi chủ SP, không chặn). Q3 → không có vCenter thật: làm phòng thủ, ghi giả định A1–A4. Q4 → builtin xác nhận một lần.
-
 # CHALLENGES — ICO tự mô tả (10/12)
 
 Gate 1 (plan + `docs/design/ico-architecture-model.md`), kết luận PASS WITH CONCERNS.

@@ -22,6 +22,15 @@ SYSTEM_GROUPS = {n.lower() for n in (
 LOCAL_DOMAIN = "vsphere.local"   # assumption: built-ins live in the default SSO domain; a renamed domain is treated as person
 
 
+RULE_TEXT = {"V01": "Tài khoản ICO có quyền ngoài chỉ-đọc", "V02": "Quyền sửa phân quyền gán thẳng cho tài khoản cá nhân",
+             "V03": f"Quyền chưa xác nhận hoặc xác nhận quá {REVIEW_DAYS} ngày", "V04": "Tài khoản vsphere.local có quyền quản trị nền tảng"}
+
+
+def head(items: Sequence[str], n: int, sep: str = ", ") -> str:
+    """First n items joined, plus "(+rest)" when more."""
+    return sep.join(items[:n]) + (f" (+{len(items) - n})" if len(items) > n else "")
+
+
 def split_principal(principal: str) -> Tuple[str, str]:
     """(domain, name) lower-cased from DOMAIN\\name or name@domain; domain "" when neither form."""
     p = (principal or "").strip().lower()
@@ -93,10 +102,9 @@ def _finding(rule: str, level: Optional[str], row: Dict[str, Any], detail: str, 
             "entityPath": row.get("entityPath"), "stateId": row.get("id"), "detail": detail}
 
 
-def findings(state_rows: Sequence[Dict[str, Any]], ico: Sequence[Dict[str, Any]], reviews: Sequence[Dict[str, Any]],
-             today: dt.date) -> List[Dict[str, Any]]:
-    """state_rows: camelCase vc_perm_state rows + `sensitive` (the role's tier-A rights); ico: [{vcenterKey, icoUser, icoExtra}]
-    (icoExtra None = not checkable: no finding, and the page must not show it as passing); reviews: camelCase vc_perm_review rows."""
+def findings(state_rows: Sequence[Dict[str, Any]], ico: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """state_rows: camelCase vc_perm_state rows + `sensitive` (the role's tier-A rights) + `review` (review_status); ico:
+    [{vcenterKey, icoUser, icoExtra}] (icoExtra None = not checkable: no finding, and the page must not show it as passing)."""
     out: List[Dict[str, Any]] = []
     ico_rows: Dict[str, List[Dict[str, Any]]] = {}
     for r in state_rows:
@@ -108,22 +116,20 @@ def findings(state_rows: Sequence[Dict[str, Any]], ico: Sequence[Dict[str, Any]]
         if extra or mine:
             parts = []
             if extra:
-                parts.append(f"quyền ngoài chỉ-đọc: {', '.join(extra[:5])}" + (f" (+{len(extra) - 5})" if len(extra) > 5 else ""))
+                parts.append(f"quyền ngoài chỉ-đọc: {head(extra, 5)}")
             if mine:
-                parts.append("được gán role " + "; ".join(f"{r['roleName']} tại {r.get('entityPath') or r['entityMoid']}" for r in mine[:3])
-                             + (f" (+{len(mine) - 3})" if len(mine) > 3 else ""))
+                parts.append("được gán role " + head([f"{r['roleName']} tại {r.get('entityPath') or r['entityMoid']}" for r in mine], 3, "; "))
             out.append(_finding("V01", "bad", {"vcenterKey": i["vcenterKey"], "principal": i.get("icoUser")},
                                 "Tài khoản ICO có " + "; ".join(parts), i["vcenterKey"]))
-    idx = review_index(reviews)
     for r in state_rows:
         if r["kind"] != "person":
             continue
         parts = (r["vcenterKey"], r["principalKey"], bool(r["isGroup"]), r["roleId"], r["entityMoid"])
         if not r["isGroup"] and (r["roleId"] in TIER_A_ROLES or any(p in r.get("sensitive", ()) for p in PERMISSION_ADMIN)):
             out.append(_finding("V02", "warn", r, "Role có quyền sửa phân quyền gán thẳng cho tài khoản cá nhân", *parts))
-        st = review_status(r, idx, today)
-        if st["status"] != "confirmed":
-            out.append(_finding("V03", "warn", r, "Quyền chưa được xác nhận" if st["status"] == "pending"
+        status = r["review"]["status"]
+        if status != "confirmed":
+            out.append(_finding("V03", "warn", r, "Quyền chưa được xác nhận" if status == "pending"
                                 else f"Xác nhận quá {REVIEW_DAYS} ngày", *parts))
         if r["tier"] == "A" and split_principal(r["principal"])[0] == LOCAL_DOMAIN and not r["isGroup"]:
             out.append(_finding("V04", None, r, "Tài khoản cục bộ vsphere.local có quyền quản trị nền tảng", *parts))

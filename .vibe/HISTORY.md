@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## N4 — Rà soát quyền quản trị vCenter (12/12/2026, PR #NNN)
+- **M** Cấu hình & bản vá → Quyền quản trị vCenter (`#/security/access`, chỉ admin): role / permission đặc quyền mỗi vCenter, tài khoản ICO thừa quyền (V01), gán thẳng người quyền sửa phân quyền (V02), chưa xác nhận / quá 183 ngày (V03); xác nhận đã rà soát; PDF / Excel (role admin) ở Trung tâm báo cáo; bằng chứng ISO A.8.2. Quy tắc 1 thêm ngoại lệ đọc `RetrieveAllPermissions` / `HasPrivilegeOnEntities`.
+- **QĐ** Đọc cùng phiên kiểm kê, `extras["permissions"]` None = giữ cũ. Bậc A / B theo tiền tố quyền (`vcaccess/rules.py`); kind person / builtin / ico. `vc_perm_state` cập nhật tại chỗ giữ id + `first_seen` + `grant_hash`; xác nhận (`vc_perm_review`, chỉ thêm) hợp lệ khi khoá + hash khớp và sau `first_seen`; confirm gửi (id, grantHash), bỏ dòng lệch / dữ liệu cũ > 26 giờ. Kiểm ICO chỉ giữ cho cùng user; vcenter_uuid đổi → không kế thừa; danh sách rỗng = không đọc được. Tài khoản ICO chỉ cần role Read-Only. Giới hạn cố định: không gồm Global Permission (SSO) và thành viên group.
+- **Mở** (1) giả định A1–A4 chưa kiểm trên vCenter thật (RetrieveAllPermissions không gồm global; HasPrivilegeOnEntities chạy với Read-Only và tính cả global + group; Read-Only thấy đủ danh sách; tên quyền trên 7 / 8) — chủ SP thử trên lab; (2) helper `uiReportFiles` chung cho nút PDF / Excel (ransomware, prechange, vcaccess); (3) Inbox / MCP / Hỏi ICO chưa có nguồn quyền vCenter; (4) thành viên group / Global Permission (cần SSO admin API); (5) chủ SP chọn: chấp nhận bằng chứng A.8.2 kèm ghi chú hay bắt nhập tay Global Permission.
+
 ## N3 — Sẵn sàng ransomware (12/12/2026, PR #324)
 - **M** Tuân thủ → Sẵn sàng ransomware (`#/conform/ransomware`, chi tiết `?id=`): điểm theo hệ thống, hai nhóm Khôi phục (WORM 25, RPO 20, diễn tập 15) / Chống lây (Sophos 20, agent PMP 10, SSH / Shell tắt trên host 10); PDF / Excel ở Trung tâm báo cáo; Excel vào gói bằng chứng ISO A.8.7.
 - **QĐ** Thành phần `na` (bỏ, chia lại) / `unmeasured` (không chia lại, nhóm không có điểm) / `measured`; nhóm cần ≥ 60 % trọng số GỐC đo được; mức chung = nhóm xấu hơn. Đo được < 60 % đối tượng → unmeasured (`calc.covered`). Chỉ VM bật; WORM cùng mẫu số RPO. Nguồn chưa khai / lỗi / cũ → unmeasured, kể cả Sophos / PMP chưa khai (chờ chủ SP xác nhận). Backup qua `dr.service.backup_unusable` (dùng chung prechange; catalog > 2 ngày chỉ chặn ransomware). SSH / Shell qua `baseline.rules.evaluate` (quy tắc tắt được tôn trọng, ngoại lệ đã duyệt = đạt). `drill_credit` riêng (thất bại = 0), `dr.rules.drill` giữ nguyên. Không đổi `dr.report`; ghi chú trên trang giải thích khác biệt.
@@ -170,9 +175,7 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - QĐ: không MinIO (ngừng duy trì); client S3 chung boto3, kho chạy RustFS (`k8s/08-rustfs.yaml`); không Object Lock / versioning / lifecycle, app duy nhất quyết định xoá; luôn ghi kép (cột cũ + object), đọc object trước; `blob_backend` theo dòng; dọn mồ côi chỉ báo cáo; pha 4 làm rỗng cột sau khi so sha, sau cờ `BLOB_DB_RELEASE` (tắt mặc định).
 - Mở: (1) xoá cột vật lý `report_archive.content` / `monthly_report_run.pdf` ở bản phát hành sau; (2) spike trên RustFS thật (init job xoay khoá); (3) /simplify chưa làm: hook xoá object trong `delete_chunked`, `staged_put` cho ghi kép, quy ước `blob_backend` ba bảng, layout FsStore, đọc kết quả check từ `job_runs`, bỏ đọc lại sau put, so khớp dạng luồng trong check. (PUT null về mặc định = G21; dọn tay xếp hàng leader = G20.)
 
-## 05/12 Rà soát tồn đọng (BL-1, BL-3, BL-4)
-- M: đóng các Deferred nhỏ; danh sách còn treo → mục "Mở chung" ở đầu file.
-- Mở: (1) Nhật ký thay đổi `?ci=`: link từ thẻ đối tượng chưa làm.
+## 05/12 Rà soát tồn đọng (BL-1, BL-3, BL-4) — Mở: (1) Nhật ký thay đổi `?ci=`: link từ thẻ đối tượng chưa làm.
 
 ## 06/12 Critique toàn dự án (CF-A…, PR-A / B / C1 / C2)
 - M: sửa 3 P0 + mọi số liệu / kết luận sai, rồi P1 giao diện.
@@ -184,9 +187,7 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - QĐ: mốc = kỳ gốc gần nhất có nhãn khác kỳ hiện tại (hoặc `compare=`), gồm mọi kỳ con kể cả `/x`; `owners/inventory.build(compare=True)` một nguồn số.
 - Mở: (1) luồng chỉ dùng bản nháp email (chưa có kỳ) — file ghi "Chưa có kỳ rà soát trước"; (2) PDF chưa có so sánh; (3) /simplify: `_chunks` ở itsm/fulfil.py + cmdb/registry.py, hook style theo dòng trong `_write_rows`, gộp `review._prev_decisions` với mốc so, `ReviewItem.signals_dict`.
 
-## 06/12 Dọn code chết (DC-1)
-- QĐ: bỏ import phải grep cả `<alias>.<tên>`, không chỉ pyflakes (bài học: `quotes.to_int` re-export giữ + `noqa F401`); giữ móc test `invalidate_*_cache`, `scheduler.sync_hardware_sources`, `proposal_doc.text_of`.
-- Mở: không.
+## 06/12 Dọn code chết (DC-1) — QĐ: bỏ import phải grep cả `<alias>.<tên>`; giữ móc test `invalidate_*_cache`, `scheduler.sync_hardware_sources`, `proposal_doc.text_of`.
 
 ## 07/12 Ngân sách ↔ Hợp đồng (SL-1, SL-2) + Wizard từng bước (BW-1…BW-6) + Thư viện API (AL-1…AL-6)
 - M: khoản ngân sách thấy hợp đồng / đã ký / đã trả; mỗi dòng ngân sách là một wizard có "Bước tiếp" + lối nhập dữ liệu cũ; mọi endpoint `/api` có nhóm + mô tả, client JS sinh tự động (quy tắc 13).

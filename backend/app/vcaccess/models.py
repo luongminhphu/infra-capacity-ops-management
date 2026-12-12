@@ -19,7 +19,7 @@ class VcAccessState(Base):
     ico_extra = Column(Text)             # JSON list of rights outside System.*; NULL = could not be checked
     ico_checked_at = Column(DateTime)    # when ico_extra was last actually checked (kept while later reads cannot check)
     ico_note = Column(String(500))       # why the last read could not check it
-    roles = Column(Text, nullable=False, default="{}")   # JSON: role id -> {name, label, tier, sensitive[]}
+    roles = Column(Text, nullable=False, default="{}")   # JSON: role id -> {name, tier, sensitive[]}
 
 
 class VcPermState(Base):
@@ -59,7 +59,6 @@ class VcPermReview(Base):
     is_group = Column(Boolean, nullable=False, default=False)
     role_id = Column(Integer, nullable=False)
     entity_moid = Column(String(64), nullable=False)
-    propagate = Column(Boolean, nullable=False, default=False)
     grant_hash = Column(String(16), nullable=False)
     reviewed_by = Column(String(255), nullable=False)
     reviewed_at = Column(DateTime, nullable=False, default=utcnow)

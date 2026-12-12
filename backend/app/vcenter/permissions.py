@@ -3,8 +3,8 @@
 HasPrivilegeOnEntities (the ICO session's own effective rights). Never add / remove / update a role or a permission.
 
 Shape (demo_generator.collect_permissions returns the same):
-  {user, roles[{id, name, label, privileges[]}],
-   permissions[{principal, group, roleId, propagate, entity{moid, type, name, path, isRoot}}],
+  {user, roles[{id, name, privileges[]}],
+   permissions[{principal, group, roleId, propagate, entity{moid, type, path, isRoot}}],
    icoExtra[str] | None,      # rights outside System.* the ICO session holds on the checked entities; None = not checkable
    icoNote str | None}        # why icoExtra is None
 """
@@ -15,7 +15,7 @@ from typing import Any, Dict, List
 
 from pyVmomi import vim
 
-from .extras import _moid, _sa, retrieve_refs
+from .extras import _moid, retrieve_refs
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +29,8 @@ def _type(ref) -> str:
     return getattr(ref, "_wsdlName", None) or type(ref).__name__.rsplit(".", 1)[-1]
 
 
-def _paths(content, refs: Dict[str, Any], root_moid: str) -> Dict[str, Dict[str, Any]]:
-    """moid -> {name, path} for the refs, reading missing parents one level (one call) at a time."""
+def _paths(content, refs: Dict[str, Any], root_moid: str) -> Dict[str, str]:
+    """moid -> path (names from the root, root excluded) for the refs, reading missing parents one level (one call) at a time."""
     props = retrieve_refs(content, list(refs.values()), vim.ManagedEntity, ["name", "parent"])
     for _ in range(MAX_DEPTH):
         missing = {}
@@ -48,7 +48,7 @@ def _paths(content, refs: Dict[str, Any], root_moid: str) -> Dict[str, Dict[str,
             seen.add(cur)
             names.append(props[cur].get("name") or cur)
             cur = _moid(props[cur].get("parent"))
-        out[moid] = {"name": (props.get(moid) or {}).get("name") or moid, "path": " / ".join(reversed(names))}
+        out[moid] = " / ".join(reversed(names))
     return out
 
 
@@ -92,8 +92,8 @@ def _ico_extra(am, session, root, entities: List[Any], root_privs: List[str], en
         return sorted(granted), None
     except (socket.timeout, TimeoutError, ConnectionError, OSError):
         raise
-    except Exception:  # noqa: BLE001 — the roles / permissions are still worth keeping
-        logger.warning("Could not check the effective privileges of the ICO session", exc_info=True)
+    except Exception as exc:  # noqa: BLE001 — the roles / permissions are still worth keeping
+        logger.warning("Could not check the effective privileges of the ICO session: %s", type(exc).__name__)
         return None, "Không kiểm được quyền của tài khoản ICO"
 
 
@@ -101,22 +101,22 @@ def read(content) -> Dict[str, Any]:
     am = content.authorizationManager
     session = content.sessionManager.currentSession
     root = content.rootFolder
-    roles = [{"id": r.roleId, "name": r.name, "label": _sa(r, "info", "label"), "privileges": list(r.privilege or [])}
-             for r in am.roleList or []]
+    root_moid = _moid(root)
+    roles = [{"id": r.roleId, "name": r.name, "privileges": list(r.privilege or [])} for r in am.roleList or []]
     perms = [p for p in (am.RetrieveAllPermissions() or []) if p.entity is not None]
-    refs = {_moid(root): root}
+    refs = {root_moid: root}
     for p in perms:
         refs.setdefault(_moid(p.entity), p.entity)
-    info = _paths(content, refs, _moid(root))
-    permissions = [{"principal": p.principal, "group": bool(p.group), "roleId": p.roleId, "propagate": bool(p.propagate),
-                    "entity": {"moid": _moid(p.entity), "type": _type(p.entity), "name": info[_moid(p.entity)]["name"],
-                               "path": info[_moid(p.entity)]["path"], "isRoot": _moid(p.entity) == _moid(root)}}
-                   for p in perms]
+    paths = _paths(content, refs, root_moid)
     root_privs = _non_system(x.privId for x in am.privilegeList or [])
     role_privs = {r["id"]: _non_system(r["privileges"]) for r in roles}
+    permissions, cand = [], {}
+    for p in perms:
+        moid = _moid(p.entity)
+        permissions.append({"principal": p.principal, "group": bool(p.group), "roleId": p.roleId, "propagate": bool(p.propagate),
+                            "entity": {"moid": moid, "type": _type(p.entity), "path": paths[moid], "isRoot": moid == root_moid}})
+        if moid != root_moid and role_privs.get(p.roleId):
+            cand[moid] = refs[moid]
     entity_privs = sorted({q for p in perms for q in role_privs.get(p.roleId, [])})
-    root_moid = _moid(root)
-    cand = {m: r for m, r in refs.items() if m != root_moid
-            and any(role_privs.get(p.roleId) for p in perms if _moid(p.entity) == m)}
     extra, note = _ico_extra(am, session, root, list(cand.values()), root_privs, entity_privs)
     return {"user": session.userName, "roles": roles, "permissions": permissions, "icoExtra": extra, "icoNote": note}

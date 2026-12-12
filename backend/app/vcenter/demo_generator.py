@@ -355,38 +355,38 @@ def collect_permissions(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_
     vm_ops = ["VirtualMachine.Interact.PowerOn", "VirtualMachine.Interact.PowerOff", "VirtualMachine.State.CreateSnapshot",
               "VirtualMachine.Config.Settings"]
     roles = [
-        {"id": -1, "name": "Admin", "label": "Administrator", "privileges": ["System.Anonymous", "System.View", "System.Read",
+        {"id": -1, "name": "Admin", "privileges": ["System.Anonymous", "System.View", "System.Read",
                                                                           "Authorization.ModifyPermissions", "Authorization.ModifyRoles"]},
-        {"id": -2, "name": "ReadOnly", "label": "Read-only", "privileges": ["System.Anonymous", "System.View", "System.Read"]},
-        {"id": -3, "name": "View", "label": "View", "privileges": ["System.Anonymous", "System.View"]},
-        {"id": -5, "name": "NoAccess", "label": "No access", "privileges": []},
-        {"id": -6, "name": "NoCryptoAdmin", "label": "No cryptography administrator",
+        {"id": -2, "name": "ReadOnly", "privileges": ["System.Anonymous", "System.View", "System.Read"]},
+        {"id": -3, "name": "View", "privileges": ["System.Anonymous", "System.View"]},
+        {"id": -5, "name": "NoAccess", "privileges": []},
+        {"id": -6, "name": "NoCryptoAdmin",
          "privileges": ["System.Anonymous", "System.View", "System.Read", "Authorization.ModifyPermissions"]},
-        {"id": 1001, "name": "VM-Operator", "label": "VM-Operator", "privileges": ["System.Anonymous", "System.View", "System.Read", *vm_ops]},
-        {"id": 1002, "name": "Backup Operator", "label": "Backup Operator",
+        {"id": 1001, "name": "VM-Operator", "privileges": ["System.Anonymous", "System.View", "System.Read", *vm_ops]},
+        {"id": 1002, "name": "Backup Operator",
          "privileges": ["System.Anonymous", "System.View", "System.Read", "VirtualMachine.Provisioning.GetVmFiles",
                         "VirtualMachine.State.CreateSnapshot", "VirtualMachine.State.RemoveSnapshot"]},
-        {"id": 1003, "name": "Security-Admin", "label": "Security-Admin",
+        {"id": 1003, "name": "Security-Admin",
          "privileges": ["System.Anonymous", "System.View", "System.Read", "Authorization.ModifyPermissions", "Authorization.ReassignRolePermissions"]},
     ]
 
-    def ent(moid, typ, name, path, root=False):
-        return {"moid": moid, "type": typ, "name": name, "path": path, "isRoot": root}
+    def ent(moid, typ, path, root=False):
+        return {"moid": moid, "type": typ, "path": path, "isRoot": root}
 
-    root = ent("group-d1", "Folder", "Datacenters", "", True)
+    root = ent("group-d1", "Folder", "", True)
     permissions = [
         {"principal": f"VSPHERE.LOCAL\\vpxd-extension-{uid}", "group": False, "roleId": -1, "propagate": True, "entity": root},
         {"principal": "VSPHERE.LOCAL\\Administrators", "group": True, "roleId": -1, "propagate": True, "entity": root},
         {"principal": "VSPHERE.LOCAL\\infra.mon", "group": False, "roleId": -2, "propagate": True, "entity": root},
         {"principal": users[0], "group": False, "roleId": -1, "propagate": True,
-         "entity": ent("domain-c8", "ClusterComputeResource", cluster, f"{dc} / host / {cluster}")},
+         "entity": ent("domain-c8", "ClusterComputeResource", f"{dc} / host / {cluster}")},
         {"principal": "CORP\\VM-Operators", "group": True, "roleId": 1001, "propagate": True,
-         "entity": ent("datacenter-3", "Datacenter", dc, dc)},
+         "entity": ent("datacenter-3", "Datacenter", dc)},
         {"principal": users[-1], "group": False, "roleId": 1003, "propagate": True, "entity": root},
         {"principal": "CORP\\Contractors", "group": True, "roleId": -5, "propagate": False,
-         "entity": ent("vm-101", "VirtualMachine", vm, f"{dc} / vm / {vm}")},
+         "entity": ent("vm-101", "VirtualMachine", f"{dc} / vm / {vm}")},
         {"principal": "CORP\\Backup-Svc", "group": False, "roleId": 1002, "propagate": False,
-         "entity": ent("host-21", "HostSystem", host, f"{dc} / host / {cluster} / {host}")},
+         "entity": ent("host-21", "HostSystem", f"{dc} / host / {cluster} / {host}")},
     ]
     return {"user": "VSPHERE.LOCAL\\infra.mon", "roles": roles, "permissions": permissions,
             "icoExtra": ["VirtualMachine.Interact.PowerOn"] if cfg.key.endswith("2") else [],
