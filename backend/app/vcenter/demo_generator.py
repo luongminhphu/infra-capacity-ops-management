@@ -313,7 +313,9 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
         a["vimType"] = vim_type.get(a["entityType"])
     agent = ({"agent": {"read": sum(1 for v in vm_rows if v["isPoweredOn"]), "missing": 0, "cut": 0, "denied": False}}
              if getattr(cfg, "platform", "vmware") == "proxmox" else {})
-    return {"datastores": datastores, "snapshots": snapshots, "alarms": alarms, "health": health, **agent,
+    access = ({"permissions": collect_permissions(cfg, host_rows, vm_rows)}
+              if getattr(cfg, "platform", "vmware") == "vmware" else {})
+    return {"datastores": datastores, "snapshots": snapshots, "alarms": alarms, "health": health, **agent, **access,
             "vcenterUuid": str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{cfg.key}/vcenter")), "config": collect_config(host_rows, vm_rows),
             "product": {"version": "7.0.3", "build": "21477706", "fullName": "VMware vCenter Server 7.0.3 build-21477706"},
             "perf": collect_perf(cfg, host_rows, vm_rows)}
@@ -335,6 +337,59 @@ def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: L
     hosts = [{"host": h["host"], "cluster": h["cluster"], "balloonMB": 0.0, "latencyMs": round(3 + (i % 4) * 1.5, 1)}
              for i, h in enumerate(host_rows)]
     return {"vms": vms, "hosts": hosts, "cut": 0}
+
+
+def collect_permissions(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Roles + permissions (vcenter/permissions.py shape): built-in roles, three custom roles (VM operator and Backup
+    Operator = tier B, one with Authorization.ModifyPermissions = tier A), solution user / group / ICO account on the
+    root, an AD user with Admin on a cluster, an AD group, a tier-A user on the root and a NoAccess entry. The second
+    demo vCenter's ICO session also holds a right outside System.* (finding V01)."""
+    users = [u for u in DEMO_USERS if "\\" in u] or [DEMO_USERS[0]]
+    first = host_rows[0] if host_rows else {}
+    cluster = first.get("cluster") or "PROD-CLUSTER-A"
+    host = first.get("host") or "esxi-01.demo.local"
+    vm = (vm_rows[0]["vm"] if vm_rows else "demo-vm-01")
+    dc = "DC-HSC"
+    base = int(hashlib.sha256(f"{cfg.key}/perm".encode()).hexdigest(), 16)
+    uid = str(uuid.UUID(int=base % (1 << 128)))
+    vm_ops = ["VirtualMachine.Interact.PowerOn", "VirtualMachine.Interact.PowerOff", "VirtualMachine.State.CreateSnapshot",
+              "VirtualMachine.Config.Settings"]
+    roles = [
+        {"id": -1, "name": "Admin", "label": "Administrator", "privileges": ["System.Anonymous", "System.View", "System.Read",
+                                                                          "Authorization.ModifyPermissions", "Authorization.ModifyRoles"]},
+        {"id": -2, "name": "ReadOnly", "label": "Read-only", "privileges": ["System.Anonymous", "System.View", "System.Read"]},
+        {"id": -3, "name": "View", "label": "View", "privileges": ["System.Anonymous", "System.View"]},
+        {"id": -5, "name": "NoAccess", "label": "No access", "privileges": []},
+        {"id": -6, "name": "NoCryptoAdmin", "label": "No cryptography administrator",
+         "privileges": ["System.Anonymous", "System.View", "System.Read", "Authorization.ModifyPermissions"]},
+        {"id": 1001, "name": "VM-Operator", "label": "VM-Operator", "privileges": ["System.Anonymous", "System.View", "System.Read", *vm_ops]},
+        {"id": 1002, "name": "Backup Operator", "label": "Backup Operator",
+         "privileges": ["System.Anonymous", "System.View", "System.Read", "VirtualMachine.Provisioning.GetVmFiles",
+                        "VirtualMachine.State.CreateSnapshot", "VirtualMachine.State.RemoveSnapshot"]},
+        {"id": 1003, "name": "Security-Admin", "label": "Security-Admin",
+         "privileges": ["System.Anonymous", "System.View", "System.Read", "Authorization.ModifyPermissions", "Authorization.ReassignRolePermissions"]},
+    ]
+
+    def ent(moid, typ, name, path, root=False):
+        return {"moid": moid, "type": typ, "name": name, "path": path, "isRoot": root}
+
+    root = ent("group-d1", "Folder", "Datacenters", "", True)
+    permissions = [
+        {"principal": f"VSPHERE.LOCAL\\vpxd-extension-{uid}", "group": False, "roleId": -1, "propagate": True, "entity": root},
+        {"principal": "VSPHERE.LOCAL\\Administrators", "group": True, "roleId": -1, "propagate": True, "entity": root},
+        {"principal": "VSPHERE.LOCAL\\infra.mon", "group": False, "roleId": -2, "propagate": True, "entity": root},
+        {"principal": users[0], "group": False, "roleId": -1, "propagate": True,
+         "entity": ent("domain-c8", "ClusterComputeResource", cluster, f"{dc} / host / {cluster}")},
+        {"principal": "CORP\\VM-Operators", "group": True, "roleId": 1001, "propagate": True,
+         "entity": ent("datacenter-3", "Datacenter", dc, dc)},
+        {"principal": users[-1], "group": False, "roleId": 1003, "propagate": True, "entity": root},
+        {"principal": "CORP\\Contractors", "group": True, "roleId": -5, "propagate": False,
+         "entity": ent("vm-101", "VirtualMachine", vm, f"{dc} / vm / {vm}")},
+        {"principal": "CORP\\Backup-Svc", "group": False, "roleId": 1002, "propagate": False,
+         "entity": ent("host-21", "HostSystem", host, f"{dc} / host / {cluster} / {host}")},
+    ]
+    return {"user": "VSPHERE.LOCAL\\infra.mon", "roles": roles, "permissions": permissions,
+            "icoExtra": ["VirtualMachine.Interact.PowerOn"] if cfg.key.endswith("2") else []}
 
 
 def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
