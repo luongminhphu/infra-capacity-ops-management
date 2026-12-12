@@ -1,3 +1,10 @@
+# Gate 2 N4-2 (12/12): PASS WITH CONCERNS → N4-2b
+- F1 [Major] confirm theo id đổi sau đồng bộ — Accepted: store cập nhật tại chỗ giữ id; confirm nhận (id, grantHash), bỏ dòng lệch / vCenter cũ, trả skipped.
+- F2 [Major] ico cũ gán cho tài khoản mới — Accepted: chỉ giữ khi cùng ico_user; dòng kind=ico cũng bật V01.
+- F3 [Major] permissions rỗng xoá first_seen — Accepted: rỗng = không đọc được, giữ state.
+- F4 [Minor] builtin — Accepted: tiền tố + hậu tố UUID; domain vsphere.local là giả định (docs). F5 — Accepted: vcenter_uuid đổi → không kế thừa. F6 — Accepted: ngày VN. F7 — Accepted (stale chặn confirm, V02 cho −1/−6, bỏ index thừa, escape note, docs khôi phục).
+- Q1 → builtin group (Administrators…) hết hạn 183 ngày như person; builtin user xác nhận một lần.
+
 # Gate 2 N4-1 (12/12): PASS WITH CONCERNS → N4-1b
 - F1 [Major] icoExtra [] giả — Accepted: privilegeList rỗng / đối chứng System.View / thiếu EntityPrivilege → None; (c) entity con chỉ kế thừa qua group không kiểm → ghi vào giới hạn cố định.
 - F2 [Major] chi phí — Accepted: root đủ quyền, entity khác chỉ hợp quyền role đang gán, trần 500 entity → None + icoNote, log thời lượng.
