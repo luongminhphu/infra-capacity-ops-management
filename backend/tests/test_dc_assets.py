@@ -154,7 +154,7 @@ def test_import_preview_commit_reimport_and_permissions(app_, admin, clean):
     viewer = _login(app_, "viewer1")
     assert _upload(viewer, "/api/assets/dc/import/preview", data).status_code == 403
     pv = _upload(admin, "/api/assets/dc/import/preview", data).json()
-    assert pv["counts"] == {"rows": 11, "new": 11, "update": 0, "same": 0, "errors": 2, "missing": 0}
+    assert pv["counts"] == {"rows": 11, "new": 11, "update": 0, "same": 0, "errors": 2, "missing": 0, "carryPlacement": 0}
     assert SessionLocal().query(DcAsset).count() == 0                     # preview writes nothing
     assert _upload(admin, "/api/assets/dc/import/commit", data).json() == {"new": 11, "update": 0, "same": 0, "removed": 0, "errors": 2}
     # same file again: nothing changes; one device date corrected: one update

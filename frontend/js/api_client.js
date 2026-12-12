@@ -539,6 +539,15 @@
     'reportXlsx': _apiFn('GET', '/prechange/report.xlsx', [], 'prechange.reportXlsx'),
   };
 
+  api.racks = {
+    'listRacks': _apiFn('GET', '/racks', [], 'racks.listRacks'),
+    'createRack': _apiFn('POST', '/racks', [], 'racks.createRack'),
+    'fit': _apiFn('GET', '/racks/fit', [], 'racks.fit'),
+    'place': _apiFn('PUT', '/racks/placement/{asset_id}', ['asset_id'], 'racks.place'),
+    'deleteRack': _apiFn('DELETE', '/racks/{rack_id}', ['rack_id'], 'racks.deleteRack'),
+    'updateRack': _apiFn('PUT', '/racks/{rack_id}', ['rack_id'], 'racks.updateRack'),
+  };
+
   api.ransomware = {
     'report': _apiFn('GET', '/ransomware', [], 'ransomware.report'),
     'reportPdf': _apiFn('GET', '/ransomware/report.pdf', [], 'ransomware.reportPdf'),

@@ -661,6 +661,8 @@ def _dr_round() -> Optional[Dict[str, Any]]:
                     db.commit()
             if any(c.demo for c in get_settings().vcenters()):
                 dr.seed_demo(db)
+                from ..racks import service as racks
+                racks.seed_demo(db)         # N5: sample racks, only while no rack exists
                 db.commit()
         _seed_demo_quote()
         _seed_demo_fulfil()

@@ -58,6 +58,7 @@ GROUPS: Dict[str, tuple] = {
     "bom": ("Chuẩn hoá BOM", "bom"),
     "solution": ("Giải pháp", "solution"),
     "dc-assets": ("Thiết bị Data Center", "dcAssets"),
+    "racks": ("Rack & điện", "racks"),
     "cmdb": ("Sổ CI", "cmdb"),
     "incidents": ("Sự cố", "incidents"),
     "baseline": ("Baseline cấu hình", "baseline"),

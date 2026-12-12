@@ -67,7 +67,7 @@ TABLES: Dict[str, Entry] = {
                   "quotations quote_requests renovation_cost_groups renovation_costs renovation_projects "
                   "spend_categories spend_cost_centers spend_files spend_payment_doc_defaults spend_quote_layouts "
                   "spend_reminder_log spend_sequences spend_vendors sol_case sol_option sol_option_quote "
-                  "sol_vendor_quote sol_vendor_quote_config sol_vendor_quote_line dc_assets license_entitlements "
+                  "sol_vendor_quote sol_vendor_quote_config sol_vendor_quote_line dc_rack dc_assets license_entitlements "
                   "itsm_year_plan sizing_scenario"),
 }
 
