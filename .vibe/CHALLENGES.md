@@ -1,3 +1,8 @@
+# Gate 2 P1a (12/12): PASS WITH CONCERNS — đối chiếu style từng ô trên 299 test Excel: 0 lệch
+- F1 [Major] chưa có script bench → Accepted: `backend/scripts/bench_write_rows.py` (cũ vs mới, trung vị 5 lần); tiêu chí P1a đo bằng script này.
+- F2 [Minor] test prepare-một-lần chỉ qua nhánh Sophos → Deferred (nhánh agent / Zabbix dùng cùng `_vm_prep`).
+- F3, F4 [Minor] → Accepted: một dòng docstring (noise_cidrs trùng lúc prepare; `_write_rows` ghi lên ô trống).
+
 # Gate 1 P1 (12/12): PASS WITH CONCERNS
 - F1 [Major] copy `_style` xoá định dạng ngày → Accepted (ô mẫu theo cột, date không fmts đi đường cũ, test từng ô) → P1a-1.
 - F2 [Major] cache backup không tồn tại → Accepted: bỏ khỏi P1a.

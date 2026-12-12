@@ -45,7 +45,7 @@ def match(endpoints: List[Dict[str, Any]], vms: List[Dict[str, Any]], ipam: Opti
           pins: Optional[Dict[Tuple[str, str], Any]] = None, noise_cidrs: Iterable[Any] = (),
           prepared: Optional[List[Dict[str, Any]]] = None) -> Dict[Tuple[str, str], Dict[str, Any]]:
     """{(sourceKey, endpointId): {state, ciKey, score, matchedBy, confidence, reason, candidates}}.
-    state: matched | pinned | ambiguous | workstation | none. `prepared` = prepare_vms(vms, noise_cidrs) (vms is then ignored)."""
+    state: matched | pinned | ambiguous | workstation | none. `prepared` = prepare_vms(vms, noise_cidrs) with the same noise_cidrs (vms is then ignored)."""
     nets, pins = _nets(noise_cidrs), pins or {}
     ipam_n = {norm_ip(k): short_name(v) for k, v in (ipam or {}).items() if norm_ip(k)}
     # data filter: a MAC / IP seen on several powered VMs (or several endpoints) identifies nobody

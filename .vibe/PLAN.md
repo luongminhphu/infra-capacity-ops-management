@@ -28,7 +28,7 @@ Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; p
 - D4 P1b (chủ SP 12/12 yêu cầu cân đối → thay Q7 / U5 cho lần này): D1 gộp Cấu hình & bản vá + Tuân thủ → "Bảo mật & tuân thủ" (+ Bảo vệ endpoint, Kế hoạch nâng cấp sang Sự cố & thay đổi); D2 miền "Tài sản & Tuân thủ"; D4 Thông số host + HĐH guest sang License; D5 Hồ sơ chứng từ vào Hợp đồng & thanh toán (PQ2 = có). **Bỏ D6** (Cài đặt đã có nhóm `PAGE_TAB_GROUPS`); **Backup 11 tab dùng `PAGE_TAB_GROUPS.backup`** thay tách mục. Giải pháp & báo giá giữ nguyên, không thêm liên kết.
 - D5 P1d dùng Chart.js / ECharts có sẵn, `chartPalette`, "Xem bảng"; mỗi biểu đồ ghi câu hỏi nó trả lời; heatmap lỗi backup có endpoint gom.
 ## Tiêu chí hoàn thành
-- [ ] P1a: `backend/scripts/bench_p1.py` (trung vị 5 lần): backup xlsx + correlation xlsx ≥ 1,4×; cmdb: chuẩn hoá danh sách VM 1 lần / vòng (đếm được); test style Excel từng ô (date không `fmts`, Formula, chuỗi `=`), `norm_ip([1])` / `norm_ip({})` = None; pytest pass.
+- [ ] P1a: `backend/scripts/bench_write_rows.py` (trung vị 5 lần) mới ≥ 1,4× cũ; cmdb: chuẩn hoá danh sách VM 1 lần / vòng (đếm được); test style Excel từng ô (date không `fmts`, Formula, chuỗi `=`), `norm_ip([1])` / `norm_ip({})` = None; pytest pass.
 - [ ] P1b: mỗi mục ≤ 8 tab hoặc có nhóm nhãn, không mục 1 tab; test mọi path MENU cũ vẫn phân giải + alias không trùng path MENU; `test_frontend_links` quét cả `backend/app`; `huong-dan-su-dung.md`, `huong-dan-chi-tiet.md`, CLAUDE.md cập nhật path.
 - [ ] P1c (mỗi PR): Playwright: link sâu mở đúng dòng; Back ở 390 px đóng sheet, URL về danh sách; chọn dòng ở 1440 px không đổi scrollTop; đóng sheet có dữ liệu chưa lưu thì hỏi; ui_audit 0.
 - [ ] P1d: mỗi biểu đồ có bảng thay thế + dark mode; ui_audit 0.

@@ -180,7 +180,7 @@ def _table(ws, ref: str, name: str, style: str = "TableStyleMedium2") -> None:
 
 def _write_rows(ws, row: int, header: List[str], rows: List[List[Any]], fmts: Optional[Dict[int, str]] = None,
                 wrap_cols: tuple = ()) -> int:
-    """Header + rows starting at column A; returns last data row."""
+    """Header + rows starting at column A (onto empty cells: styles already there are replaced); returns last data row."""
     for j, h in enumerate(header, 1):
         c = ws.cell(row=row, column=j, value=h)
         c.font = _font(10, True, "FFFFFF")
