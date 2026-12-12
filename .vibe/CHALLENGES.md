@@ -1,3 +1,10 @@
+# Gate 2 N5-1c + N5-2 (12/12): PASS WITH CONCERNS → N5-2b
+- F1 [Major] seed_demo ghi DB thật + vỡ unique — Accepted: chỉ khi mọi vCenter demo và dc_assets không có dòng ngoài `demo:`; có `demo:` rồi thì bỏ; commit riêng khỏi dr.seed_demo.
+- F2 [Major] máy 4xx vĩnh viễn / hết ngân sách — Accepted: 4xx từng máy không làm "chưa xong"; hết ngân sách thì vòng sau đọc máy cũ nhất / chưa có trước; ghi thời lượng vòng.
+- F3 [Major] thiếu powerW xoá số khai — Accepted: chỉ ghi khi có khoá. F4 — Accepted: số đo một dòng mỗi serial_key. F5 — Accepted: rack có lỗi vị trí ra danh sách "sửa vị trí trước"; gộp lỗi chồng theo cặp + khoảng U.
+- F6 / Q1 — Quyết định Opus: **khai tay > đo** (admin chủ động đè, vd số PDU); đo = peakW khi `since` ≤ 35 ngày, ngoài ra avgW (đỉnh tích luỹ lâu năm không đại diện); report trả currentW / avgW / peakW / sinceAt / powerBasis. Ghi PLAN D3.
+- F7 — Accepted hết (bỏ tham số thừa / dùng thật, Counter, PUT rack giữ giá trị khi thiếu khoá + warnings khi giảm U, omeMissing bỏ qua dòng removed, CLAUDE.md ở N5-3). A1 — Accepted: thêm 3 cột hw_power_state vào additive, max_w nullable an toàn.
+
 # Gate 2 N5-1 (12/12): PASS WITH CONCERNS → N5-1b
 - F1 [Major] lỗi mạng giữa vòng Metrics giữ khoá nguồn hàng giờ — Accepted: lỗi không có HTTP status → raise (power unset, thử vòng sau) + ngân sách thời gian.
 - F2 [Major] đọc một phần thay cả bảng — Accepted: chỉ thay máy đọc được, xoá máy không còn trong MonitoredDevices, máy lỗi giữ dòng cũ.
