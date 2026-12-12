@@ -213,6 +213,7 @@ class Settings(BaseSettings):
     ome_warranty_hours: int = Field(default=24)
     ome_power_hours: int = Field(default=24)                 # N5: Power Manager readings (opt-in per source)
     ome_power_max_devices: int = Field(default=500)
+    ome_power_budget_seconds: int = Field(default=300)       # time cap of one Metrics round; the rest waits for the next round
     ome_alert_backfill_days: int = Field(default=7)          # first read of AlertService: this far back
     hw_alert_retention_months: int = Field(default=13)       # hw_alert rows older than this are purged
     event_correlate_minutes: int = Field(default=15)          # G6: an event joins an incident of a strongly linked CI opened this recently

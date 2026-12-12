@@ -94,10 +94,12 @@ def store(db: Session, cfg: HardwareConfig, data: Dict[str, Any], now: dt.dateti
             "start_date": _day(w.get("start")), "end_date": _day(w.get("end")), "ship_date": _day(w.get("shipDate")),
             "captured_at": now} for w in data["warranties"]])
         row.warranty_at = now
-    if "power" in data:                                   # None = Power Manager not readable: keep rows, wait for the next interval
-        if data["power"] is not None:
-            _store_power(db, cfg.key, data["power"], now)
-        row.power_at = now
+    if "power" in data:                                   # None = Power Manager not readable: keep rows
+        pw = data["power"]
+        if pw is not None:
+            _store_power(db, cfg.key, pw, now)
+        if pw is None or pw["complete"]:                  # partial / budget / 5xx: leave power_at so the next poll retries
+            row.power_at = now
     elif not cfg.power_manager:
         db.query(HwPowerState).filter_by(source_key=cfg.key).delete(synchronize_session=False)
         row.power_at = None
@@ -137,11 +139,18 @@ def _store_inventory(db: Session, key: str, inv: Dict[int, Dict[str, Any]], now:
         for dev, d in inv.items() for x in d.get("firmware") or [] if x.get("component")])
 
 
-def _store_power(db: Session, key: str, power: Dict[int, Dict[str, Any]], now: dt.datetime) -> None:
-    db.query(HwPowerState).filter_by(source_key=key).delete(synchronize_session=False)
-    db.bulk_insert_mappings(HwPowerState, [{
-        "source_key": key, "device_id": dev, "max_w": p["maxW"], "avg_w": p.get("avgW"),
-        "measured_at": _at(p.get("measuredAt")), "captured_at": now} for dev, p in power.items()])
+def _store_power(db: Session, key: str, power: Dict[str, Any], now: dt.datetime) -> None:
+    """Upsert the servers read this round, drop those Power Manager no longer monitors; unread ones keep their row."""
+    q = db.query(HwPowerState).filter_by(source_key=key)
+    old = {r.device_id: r for r in q}
+    for dev, r in old.items():
+        if dev not in power["monitored"]:
+            db.delete(r)
+    for dev, p in power["values"].items():
+        r = old.get(dev) or HwPowerState(source_key=key, device_id=dev)
+        r.max_w, r.avg_w, r.measured_at, r.captured_at = p["maxW"], p.get("avgW"), _at(p.get("measuredAt")), now
+        if dev not in old:
+            db.add(r)
 
 
 def store_alerts(db: Session, key: str, alerts, now: dt.datetime) -> Optional[dt.datetime]:
@@ -195,7 +204,7 @@ def sync_hardware(db: Session, cfg: HardwareConfig) -> Dict[str, Any]:
         out = {"key": cfg.key, "ok": True, "devices": n, "health": h}
         for k, label in (("inventory", "inventory"), ("warranties", "warranties"), ("alerts", "alerts"), ("power", "power")):
             if data.get(k) is not None:
-                out[label] = len(data[k])
+                out[label] = len(data[k]["values"] if k == "power" else data[k])
         if data.get("warnings"):
             out["warning"] = "; ".join(data["warnings"])
         return out

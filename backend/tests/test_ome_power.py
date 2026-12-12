@@ -111,7 +111,9 @@ def test_collect_reads_only_monitored_servers(monkeypatch):
     monkeypatch.setattr(http.JsonClient, "request", _transport(_fix("ome_power_monitored.json"), {
         10074: _fix("ome_power_metrics.json"), 10075: {"Value": []}}, calls))
     out = ome.collect(CFG, {"power": True})
-    assert set(out["power"]) == {10074} and out["power"][10074]["maxW"] == 450
+    pw = out["power"]
+    assert set(pw["values"]) == {10074} and pw["values"][10074]["maxW"] == 450
+    assert pw["monitored"] == {10074, 10075} and pw["complete"] is True
     assert [c[1] for c in calls if c[0] == "POST" and c[1] == ome.METRICS] == [ome.METRICS] * 2
     assert all(c[2] == ome.metrics_body(c[2]["EntityId"]) for c in calls if c[1] == ome.METRICS)
 
@@ -135,10 +137,15 @@ def test_collect_timeout_leaves_power_unset_and_one_failed_device_is_skipped(mon
     monkeypatch.setattr(http.JsonClient, "request", _transport(HardwareError("Hết thời gian chờ"), {}, []))
     out = ome.collect(CFG, {"power": True})
     assert "power" not in out and out["warnings"] == ["Power Manager: Hết thời gian chờ"]
+    # timeout on the 2nd server: whole read left unset
+    monkeypatch.setattr(http.JsonClient, "request", _transport(_fix("ome_power_monitored.json"), {
+        10074: _fix("ome_power_metrics.json"), 10075: HardwareError("Hết thời gian chờ")}, []))
+    assert "power" not in ome.collect(CFG, {"power": True})
     monkeypatch.setattr(http.JsonClient, "request", _transport(_fix("ome_power_monitored.json"), {
         10074: _fix("ome_power_metrics.json"), 10075: HardwareError("403", status=403)}, []))
     out = ome.collect(CFG, {"power": True})
-    assert set(out["power"]) == {10074} and "1 máy không đọc được" in out["warnings"][0]
+    assert set(out["power"]["values"]) == {10074} and "1 máy không đọc được" in out["warnings"][0]
+    assert out["power"]["complete"] is False                                       # 403 on one server: partial, retry next poll
 
 
 # ---------------------------------------------------------------- plan + collector
@@ -167,6 +174,46 @@ def db(app_):
     s.close()
 
 
+def test_collect_every_server_403_is_a_permission_note(monkeypatch):
+    err = HardwareError("403", status=403)
+    monkeypatch.setattr(http.JsonClient, "request", _transport(_fix("ome_power_monitored.json"), {10074: err, 10075: err}, []))
+    out = ome.collect(CFG, {"power": True})
+    assert out["power"] is None and out["warnings"] == ["Tài khoản OME không đủ quyền đọc số đo công suất (Power Manager)."]
+
+
+def test_collect_monitored_rows_without_valid_id_are_unmatched(monkeypatch):
+    mon = {"value": [{"DeviceId": 10074}, {"DeviceId": 10075}]}
+    monkeypatch.setattr(http.JsonClient, "request", _transport(mon, {}, []))
+    out = ome.collect(CFG, {"power": True})
+    assert out["power"] is None and "không ghép được" in out["warnings"][0]
+
+
+def test_collect_budget_exhausted_is_partial(monkeypatch):
+    monkeypatch.setattr(http.JsonClient, "request", _transport(_fix("ome_power_monitored.json"), {
+        10074: _fix("ome_power_metrics.json"), 10075: _fix("ome_power_metrics.json")}, []))
+    monkeypatch.setattr(ome.get_settings(), "ome_power_budget_seconds", -1)
+    out = ome.collect(CFG, {"power": True})
+    assert out["power"]["values"] == {} and out["power"]["complete"] is False
+    assert "hết thời gian, đọc được 0 / 2 máy" in out["warnings"][0]
+
+
+def test_parse_power_ignores_zero_points():
+    p = ome.parse_power({"Value": [{"Type": 1, "Value": 0}, {"Type": 1, "Value": 410}, {"Type": 1, "Value": 300},
+                                   {"Type": 3, "Value": 0}, {"Type": 3, "Value": 200}]})
+    assert p["maxW"] == 410 and p["avgW"] == 200 and p["samples"] == 2
+    assert ome.parse_power({"Value": [{"Type": 1, "Value": 0}]}) is None
+
+
+def test_demo_to_real_switches_power_manager_off():
+    from app import sources
+    row = DataSource(kind="ome", key="ome-x", demo=True, options=json.dumps({"powerManager": True}))
+    sources.apply_input(row, {"name": "x", "demo": False, "host": "ome.local", "username": "u", "password": "p"}, False)
+    assert json.loads(row.options)["powerManager"] is False
+    row = DataSource(kind="ome", key="ome-y", demo=True, options=json.dumps({"powerManager": True}))
+    sources.apply_input(row, {"name": "x", "demo": False, "host": "ome.local", "username": "u", "password": "p", "powerManager": True}, False)
+    assert json.loads(row.options)["powerManager"] is True
+
+
 def _store(db, cfg, **extra):
     now = dt.datetime(2026, 11, 20, 12, 0)
     collector.store(db, cfg, {"devices": [], "health": [], **extra}, now)
@@ -174,15 +221,29 @@ def _store(db, cfg, **extra):
     return {r.device_id: (r.max_w, r.avg_w) for r in db.query(HwPowerState).filter_by(source_key=cfg.key)}
 
 
-def test_collector_replaces_keeps_and_clears(db):
+def _pw(values, monitored=None, complete=True):
     p = lambda mx: {"maxW": mx, "avgW": mx * 0.6, "samples": 3, "measuredAt": "2026-11-20T01:00:00"}  # noqa: E731
-    assert _store(db, CFG, power={1: p(400), 2: p(300)}) == {1: (400, 240.0), 2: (300, 180.0)}
+    return {"values": {d: p(m) for d, m in values.items()}, "monitored": set(monitored or values), "complete": complete}
+
+
+def test_collector_replaces_keeps_and_clears(db):
+    assert _store(db, CFG, power=_pw({1: 400, 2: 300})) == {1: (400, 240.0), 2: (300, 180.0)}
     assert db.query(HwSourceState).one().power_at is not None
     assert _store(db, CFG) == {1: (400, 240.0), 2: (300, 180.0)}                  # not read this round: kept
     assert _store(db, CFG, power=None) == {1: (400, 240.0), 2: (300, 180.0)}      # not readable: kept
-    assert _store(db, CFG, power={2: p(350)}) == {2: (350, 210.0)}                 # replaced
+    assert _store(db, CFG, power=_pw({2: 350}, {2})) == {2: (350, 210.0)}          # server 1 left MonitoredDevices: dropped
     assert _store(db, OFF) == {}                                                   # switched off: cleared
     assert db.query(HwSourceState).one().power_at is None
+
+
+def test_collector_partial_read_keeps_unread_rows_and_power_at(db):
+    _store(db, CFG, power=_pw({i: 100 * i for i in range(1, 6)}))
+    st = db.query(HwSourceState).one()
+    st.power_at = None
+    db.commit()
+    got = _store(db, CFG, power=_pw({1: 150, 2: 250, 4: 450, 5: 550}, range(1, 6), complete=False))   # server 3 answered 500
+    assert got == {1: (150, 90.0), 2: (250, 150.0), 3: (300, 180.0), 4: (450, 270.0), 5: (550, 330.0)}
+    assert db.query(HwSourceState).one().power_at is None                          # retried by the next poll
 
 
 # ---------------------------------------------------------------- demo
@@ -190,9 +251,9 @@ def test_demo_power_on_and_off():
     cfg = dataclasses.replace(CFG, key="demo-ome", demo=True)
     out = demo_generator.collect(cfg, {"power": True})
     tags = {d["deviceId"]: d["name"] for d in out["devices"]}
-    assert out["power"] and set(out["power"]) < set(tags)
-    assert len(out["power"]) == len(tags) - 1                                       # one server answers without a max point
-    for p in out["power"].values():
+    assert out["power"]["values"] and set(out["power"]["values"]) < set(tags)
+    assert len(out["power"]["values"]) == len(tags) - 1                                       # one server answers without a max point
+    for p in out["power"]["values"].values():
         assert 280 <= p["maxW"] <= 520 and p["avgW"] == pytest.approx(p["maxW"] * 0.6, abs=0.06)
     assert "power" not in demo_generator.collect(dataclasses.replace(cfg, power_manager=False), {"power": True})
     assert "power" not in demo_generator.collect(cfg, {"power": False})

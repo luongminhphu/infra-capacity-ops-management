@@ -16,6 +16,7 @@ anything else → warn with the reason "không có dữ liệu" (ICO's 4 levels:
 import datetime as dt
 import logging
 import re
+import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -342,8 +343,8 @@ def parse_power(payload: Any) -> Optional[Dict[str, Any]]:
             v = float(r.get("Value"))
         except (TypeError, ValueError):
             return None
-        if not v > 0 or v == float("inf"):
-            return None
+        if not 0 < v < float("inf"):
+            continue                                        # a zero / negative sample is a gap, not a reading
         (mx if t == METRIC_MAX_POWER else av).append(v)
         ts = _parse_time(r.get("Timestamp"))
         if ts:
@@ -457,10 +458,12 @@ def collect(cfg: HardwareConfig, plan: Optional[Dict[str, Any]] = None) -> Dict[
 
 
 def _read_power(c: OmeClient, devices: List[Dict[str, Any]], out: Dict[str, Any]) -> None:
-    """Max / avg power of the servers Power Manager monitors. out["power"] stays unset on a transient failure (retry next
-    round); None = not readable (4xx), noted, and not retried until the next interval."""
+    """Max / avg power of the servers Power Manager monitors. out["power"] = {values, monitored, complete}; None = not
+    readable (4xx / unmatched ids), noted. Raises on a failure without HTTP status (timeout) so out["power"] stays unset
+    and the next round retries; a server that answers 4xx / 5xx is skipped and keeps its stored row."""
     try:
-        monitored = {_int(r.get("Id")) for r in c.pages(MONITORED)}
+        rows = c.pages(MONITORED)
+        monitored = {i for i in (_int(r.get("Id")) for r in rows) if i is not None}
     except HardwareError as exc:
         if not (exc.status and 400 <= exc.status < 500):
             raise
@@ -468,30 +471,48 @@ def _read_power(c: OmeClient, devices: List[Dict[str, Any]], out: Dict[str, Any]
         out["warnings"].append("Power Manager chưa cài hoặc tài khoản không đủ quyền đọc số đo.")
         return
     ids = [d["deviceId"] for d in devices if d["deviceId"] in monitored]
-    if monitored - {None} and not ids:
+    if not ids:
+        if not rows:                                  # Power Manager monitors nothing: stored rows are stale
+            out["power"] = {"values": {}, "monitored": set(), "complete": True}
+            return
         out["power"] = None
         out["warnings"].append("Power Manager: không ghép được thiết bị đang giám sát với máy chủ của OME.")
         return
     max_n = max(1, get_settings().ome_power_max_devices)
-    power: Dict[int, Dict[str, Any]] = {}
-    failed = 0
-    for dev in ids[:max_n]:
+    budget = time.monotonic() + get_settings().ome_power_budget_seconds
+    todo = ids[:max_n]
+    values: Dict[int, Dict[str, Any]] = {}
+    failed = denied = tried = 0
+    for dev in todo:
+        if time.monotonic() > budget:
+            break
+        tried += 1
         try:
             p = parse_power(c.power_metrics(dev))
         except HardwareError as exc:
+            if not (exc.status and 400 <= exc.status < 600):
+                raise
             logger.info("OME Metrics of device %s: %s", dev, exc)
             failed += 1
+            denied += exc.status in (401, 403)
             continue
         if p:
-            power[dev] = p
+            values[dev] = p
+    if tried < len(todo):
+        out["warnings"].append(f"Power Manager: hết thời gian, đọc được {tried} / {len(todo)} máy.")
     if len(ids) > max_n:
         out["warnings"].append(f"Power Manager: chỉ đọc {max_n} / {len(ids)} máy.")
     if failed:
         out["warnings"].append(f"Power Manager: {failed} máy không đọc được số đo.")
-    if failed and not power:
-        out["power"] = None                           # nothing readable (e.g. role lacks the metric API): keep stored values
+    if denied and denied == tried:
+        out["warnings"] = [w for w in out["warnings"] if "không đọc được số đo" not in w]
+        out["warnings"].append("Tài khoản OME không đủ quyền đọc số đo công suất (Power Manager).")
+        out["power"] = None
         return
-    out["power"] = power
+    if failed and not values:
+        out["power"] = {"values": {}, "monitored": set(monitored), "complete": False}
+        return
+    out["power"] = {"values": values, "monitored": set(monitored), "complete": tried == len(todo) and not failed}
 
 
 def _optional(out: Dict[str, Any], label: str, fn) -> None:

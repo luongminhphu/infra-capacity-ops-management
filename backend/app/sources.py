@@ -295,6 +295,7 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
     if not name or len(name) > 128:
         raise SourceError("Tên hiển thị bắt buộc, tối đa 128 ký tự.")
     row.name = name
+    was_demo = bool(row.demo)
     row.demo = bool(data.get("demo"))
     row.host = validate_host(data.get("host") or (f"{row.key}.demo.local" if row.demo else ""))
     try:
@@ -478,7 +479,8 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
             timeout = max(10, min(int(data.get("timeout") or _opts(row).get("timeout") or 60), 300))
         except (TypeError, ValueError):
             raise SourceError("Timeout không hợp lệ.") from None
-        row.options = json.dumps({"timeout": timeout, "powerManager": bool(data.get("powerManager", _opts(row).get("powerManager", row.demo)))})
+        row.options = json.dumps({"timeout": timeout, "powerManager": bool(data.get(
+            "powerManager", False if was_demo and not row.demo else _opts(row).get("powerManager", row.demo)))})
         if not row.demo and not (row.username and row.password_enc):
             raise SourceError("Cần user + mật khẩu của tài khoản OME role Viewer (chỉ đọc).")
     elif kind == "proxmox":

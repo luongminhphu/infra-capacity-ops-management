@@ -335,6 +335,7 @@ function bindSourcesPanel() {
   dlg.addEventListener('close', () => { $('#srcPassword').value = ''; $('#srcApiKey').value = ''; });
   $('#srcZbxScheme').addEventListener('change', () => srcZbxWarn(true));
   $('#srcVerify').addEventListener('change', e => $('.src-ca').classList.toggle('hidden', !e.target.checked));
+  $('#srcDemo').addEventListener('change', e => { if (!e.target.checked) $('#srcPowerManager').checked = false; });   // demo → real: Power Manager stays off until ticked
   $('#btnSrcTest').addEventListener('click', async () => {
     const btn = $('#btnSrcTest');
     btn.disabled = true;

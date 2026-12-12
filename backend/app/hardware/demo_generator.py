@@ -181,7 +181,8 @@ def collect(cfg: HardwareConfig, plan: Optional[Dict[str, Any]] = None) -> Dict[
     if plan.get("warranty"):
         out["warranties"] = [w for sp in specs for w in (parse_warranty(r) for r in _warranty(sp, today)) if w]
     if plan.get("power") and cfg.power_manager:
-        out["power"] = {ids[sp["tag"]]: p for sp in specs if (p := parse_power(_power(sp, today)))}
+        out["power"] = {"values": {ids[sp["tag"]]: p for sp in specs if (p := parse_power(_power(sp, today)))},
+                        "monitored": {ids[sp["tag"]] for sp in specs}, "complete": True}
     since = plan.get("alertsSince")
     if since is not None:
         alerts = [a for a in (parse_alert(r) for r in _alerts(specs, today, ids)) if a]
