@@ -389,7 +389,8 @@ def collect_permissions(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_
          "entity": ent("host-21", "HostSystem", host, f"{dc} / host / {cluster} / {host}")},
     ]
     return {"user": "VSPHERE.LOCAL\\infra.mon", "roles": roles, "permissions": permissions,
-            "icoExtra": ["VirtualMachine.Interact.PowerOn"] if cfg.key.endswith("2") else []}
+            "icoExtra": ["VirtualMachine.Interact.PowerOn"] if cfg.key.endswith("2") else [],
+            "icoNote": None}
 
 
 def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:

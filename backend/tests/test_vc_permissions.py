@@ -1,5 +1,6 @@
 import re
 from pathlib import Path
+import pytest
 from types import SimpleNamespace as NS
 
 from app.config import VCenterConfig
@@ -16,7 +17,21 @@ HOSTF = ref("group-h4", "Folder")
 CL = ref("domain-c8", "ClusterComputeResource")
 
 
-def fake(monkeypatch, has_priv):
+def eps(entity, granted):
+    return [NS(entity=e, privAvailability=[NS(privId=q, isGranted=q in granted) for q in ids]) for e in entity] \
+        if (ids := eps.ids) else []
+
+
+def make_has(granted, seen=None, drop=0):
+    def has(entity, sessionId, privId):
+        if seen is not None:
+            seen.append((len(entity), sessionId, list(privId)))
+        eps.ids = privId
+        return eps(entity, granted)[drop:]
+    return has
+
+
+def fake(monkeypatch, has_priv, perms=None, privs=None):
     props = {"group-d1": {"name": "Datacenters"}, "datacenter-3": {"name": "DC", "parent": ROOT},
              "group-h4": {"name": "host", "parent": DC}, "domain-c8": {"name": "Cl", "parent": HOSTF}}
     calls = []
@@ -25,48 +40,84 @@ def fake(monkeypatch, has_priv):
         calls.append([r._moId for r in refs])
         return {r._moId: props[r._moId] for r in refs}
     monkeypatch.setattr(permissions, "retrieve_refs", retrieve)
-    am = NS(roleList=[NS(roleId=-2, name="ReadOnly", info=NS(label="Read-only"), privilege=["System.View"])],
-            privilegeList=[NS(privId="System.View"), NS(privId="VirtualMachine.Interact.PowerOn"), NS(privId="Global.Settings")],
-            RetrieveAllPermissions=lambda: [NS(principal="CORP\\a", group=False, roleId=-2, propagate=True, entity=CL),
-                                            NS(principal="CORP\\g", group=True, roleId=-2, propagate=False, entity=ROOT)],
-            HasPrivilegeOnEntities=has_priv)
+    if perms is None:
+        perms = [NS(principal="CORP\\a", group=False, roleId=1001, propagate=True, entity=CL),
+                 NS(principal="CORP\\g", group=True, roleId=-2, propagate=False, entity=ROOT)]
+    am = NS(roleList=[NS(roleId=-2, name="ReadOnly", info=NS(label="Read-only"), privilege=["System.View"]),
+                      NS(roleId=1001, name="Op", info=NS(label="Op"), privilege=["System.View", "VirtualMachine.Interact.PowerOn"])],
+            privilegeList=[NS(privId=x) for x in (privs if privs is not None else
+                           ["System.View", "VirtualMachine.Interact.PowerOn", "Global.Settings"])],
+            RetrieveAllPermissions=lambda: perms, HasPrivilegeOnEntities=has_priv)
     content = NS(authorizationManager=am, rootFolder=ROOT, sessionManager=NS(currentSession=NS(userName="ico", key="k")))
     return content, calls
 
 
 def test_read_shape_paths_and_ico_extra(monkeypatch):
     seen = []
-
-    def has(entity, sessionId, privId):
-        seen.append((len(entity), sessionId, privId))
-        return [NS(entity=entity[0], privAvailability=[NS(privId="VirtualMachine.Interact.PowerOn", isGranted=True),
-                                                       NS(privId="Global.Settings", isGranted=False)])]
-    content, calls = fake(monkeypatch, has)
+    content, calls = fake(monkeypatch, make_has({"System.View", "VirtualMachine.Interact.PowerOn"}, seen))
     out = permissions.read(content)
-    assert out["user"] == "ico" and out["icoExtra"] == ["VirtualMachine.Interact.PowerOn"]
-    assert seen == [(2, "k", ["VirtualMachine.Interact.PowerOn", "Global.Settings"])]
-    assert out["roles"] == [{"id": -2, "name": "ReadOnly", "label": "Read-only", "privileges": ["System.View"]}]
+    assert out["user"] == "ico" and out["icoExtra"] == ["VirtualMachine.Interact.PowerOn"] and out["icoNote"] is None
+    assert seen == [(1, "k", ["VirtualMachine.Interact.PowerOn", "Global.Settings", "System.View"]),
+                    (1, "k", ["VirtualMachine.Interact.PowerOn"])]
+    assert out["roles"][0] == {"id": -2, "name": "ReadOnly", "label": "Read-only", "privileges": ["System.View"]}
     cl, root = out["permissions"]
     assert cl["entity"] == {"moid": "domain-c8", "type": "ClusterComputeResource", "name": "Cl", "path": "DC / host / Cl", "isRoot": False}
     assert root["entity"]["path"] == "" and root["entity"]["isRoot"] and root["group"] and not root["propagate"]
     assert len(calls) == 3      # entities, then the parent levels (host folder, DC)
 
 
-def test_ico_extra_none_when_check_fails(monkeypatch):
+def test_ico_extra_empty_only_when_checked(monkeypatch):
+    content, _ = fake(monkeypatch, make_has({"System.View"}))
+    out = permissions.read(content)
+    assert out["icoExtra"] == [] and out["icoNote"] is None
+
+
+def test_none_cases(monkeypatch):
     def boom(**kw):
         raise RuntimeError("denied")
     content, _ = fake(monkeypatch, boom)
     out = permissions.read(content)
-    assert out["icoExtra"] is None and len(out["permissions"]) == 2
+    assert out["icoExtra"] is None and out["icoNote"] and len(out["permissions"]) == 2
+    content, _ = fake(monkeypatch, make_has({"System.View"}), privs=["System.View"])          # no non-System privilege
+    assert permissions.read(content)["icoExtra"] is None
+    content, _ = fake(monkeypatch, make_has({"VirtualMachine.Interact.PowerOn"}))             # control not granted
+    assert permissions.read(content)["icoExtra"] is None
+    content, _ = fake(monkeypatch, make_has({"System.View"}, drop=1))                          # short answer
+    assert permissions.read(content)["icoExtra"] is None
+
+
+def test_timeout_is_reraised(monkeypatch):
+    def slow(**kw):
+        raise TimeoutError("t")
+    content, _ = fake(monkeypatch, slow)
+    with pytest.raises(TimeoutError):
+        permissions.read(content)
+
+
+def test_entity_cap_and_none_entity(monkeypatch):
+    many = [ref(f"vm-{i}", "VirtualMachine") for i in range(permissions.MAX_ENTITIES + 1)]
+    perms = [NS(principal="p", group=False, roleId=1001, propagate=False, entity=e) for e in many]
+    monkeypatch.setattr(permissions, "_paths", lambda c, refs, r: {m: {"name": m, "path": m} for m in refs})
+    content, _ = fake(monkeypatch, make_has({"System.View"}), perms=perms)
+    out = permissions.read(content)
+    assert out["icoExtra"] is None and "500" in out["icoNote"]
+    perms = [NS(principal="p", group=False, roleId=1001, propagate=False, entity=None),
+             NS(principal="g", group=True, roleId=-2, propagate=False, entity=ROOT)]
+    content, _ = fake(monkeypatch, make_has({"System.View"}), perms=perms)
+    out = permissions.read(content)
+    assert len(out["permissions"]) == 1 and out["icoExtra"] == []
 
 
 def test_only_read_methods_on_authorization_manager():
-    src = (Path(permissions.__file__)).read_text(encoding="utf-8")
-    called = set(re.findall(r"\bam\.([A-Za-z]+)\(", src)) | set(re.findall(r"authorizationManager\.([A-Za-z]+)\(", src))
-    assert called <= {"RetrieveAllPermissions", "HasPrivilegeOnEntities"}
-    for bad in ("AddAuthorizationRole", "RemoveAuthorizationRole", "UpdateAuthorizationRole", "SetEntityPermissions",
-                "RemoveEntityPermission", "ResetEntityPermissions", "MergePermissions"):
-        assert bad not in src
+    from pyVmomi import vim
+    app = Path(permissions.__file__).parents[1]
+    bad = ("AddAuthorizationRole", "RemoveAuthorizationRole", "UpdateAuthorizationRole", "SetEntityPermissions",
+           "RemoveEntityPermission", "ResetEntityPermissions", "MergePermissions")
+    for f in app.rglob("*.py"):
+        assert not re.search(r"\.(%s)\(" % "|".join(bad), f.read_text(encoding="utf-8")), f
+    src = Path(permissions.__file__).read_text(encoding="utf-8")
+    called = {n for n in vim.AuthorizationManager._methodInfo if re.search(r"\.%s\(" % re.escape(n), src)}
+    assert called == {"RetrieveAllPermissions", "HasPrivilegeOnEntities"}
 
 
 def test_demo_cases_and_sync_path():
