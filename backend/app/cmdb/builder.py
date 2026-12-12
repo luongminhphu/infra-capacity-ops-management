@@ -52,6 +52,7 @@ class Graph:
         self.links: Dict[Tuple[Identity, Identity, str], Dict[str, Any]] = {}
         self.ep_match: Optional[Dict[Tuple[str, str], Dict[str, Any]]] = None   # endpoint → VM result (None = not computed)
         self.std_match: Dict[int, Dict[str, Any]] = {}                          # std_agent_host.id → match result
+        self.vm_prep: Optional[List[Dict[str, Any]]] = None                     # endpoint/match.prepare_vms, shared by every agent match
 
     def ci(self, type_: str, source_kind: str, source_key: str, name: str, attrs: Optional[Dict[str, Any]] = None) -> Identity:
         ident = (type_, source_kind, str(source_key)[:255])
@@ -323,6 +324,15 @@ def _vm_inputs(db: Session, vms: List[Dict[str, Any]], vm_ci: Dict[Tuple[str, st
     return vm_in
 
 
+def _vm_prep(g: Graph, vm_in: Dict[Identity, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """VM inputs normalised once per build for the Sophos / agent / Zabbix matches (noise networks are the same for all)."""
+    if g.vm_prep is None:
+        from ..config import noise_networks
+        from ..endpoint import match as ep_match
+        g.vm_prep = ep_match.prepare_vms(list(vm_in.values()), noise_networks())
+    return g.vm_prep
+
+
 def _zabbix(db: Session, g: Graph, vm_in: Dict[Identity, Dict[str, Any]]) -> None:
     """Zabbix hosts → the same matcher as Sophos (several names per host, IP-only match allowed: main address interface).
     attrs.zabbix = which hosts watch the VM; availability is read from zbx_host when the card is built (it flips too
@@ -341,7 +351,7 @@ def _zabbix(db: Session, g: Graph, vm_in: Dict[Identity, Dict[str, Any]]) -> Non
                       # a disabled host's address is not proof of anything: only enabled hosts claim an IP
                       "ips": [i.get("ip") for i in ifaces if i.get("main") and i.get("useip")] if h.enabled else []})
     found: Dict[Identity, Dict[str, Any]] = {}
-    res = ep_match.match(hosts, list(vm_in.values()), noise_cidrs=noise_networks())
+    res = ep_match.match(hosts, [], noise_cidrs=noise_networks(), prepared=_vm_prep(g, vm_in))
     for h in rows:
         r = res[(h.source_key, h.hostid)]
         if r["ciKey"] is None:
@@ -384,7 +394,7 @@ def _endpoint(db: Session, g: Graph, vm_ci: Dict[Tuple[str, str], Identity], vm_
     ipam = {h.ip: h.hostname for h in db.query(IpamHost.ip, IpamHost.hostname).filter(IpamHost.hostname.isnot(None))}
     pins = {(p.source_key, p.endpoint_id): vm_ci.get((p.vcenter_key or "", p.vm_name))
             for p in db.query(EpVmPin).filter(EpVmPin.source_key.in_(keys))}
-    g.ep_match = ep_match.match(eps, list(vm_in.values()), ipam, pins, noise_networks())
+    g.ep_match = ep_match.match(eps, [], ipam, pins, noise_networks(), prepared=_vm_prep(g, vm_in))
     best: Dict[Identity, Tuple[Tuple[str, str, str], Dict[str, Any]]] = {}
     for key, r in g.ep_match.items():
         e = last_seen[key]
@@ -429,7 +439,7 @@ def _std_agents(db: Session, g: Graph, vm_in: Dict[Identity, Dict[str, Any]], no
         res: Dict[Tuple[str, str], Dict[str, Any]] = {}
         for kind in kind_keys:
             res.update(ep_match.match([x for x in hosts if rows[(x["sourceKey"], x["endpointId"])].kind == kind],
-                                      list(vm_in.values()), noise_cidrs=noise_networks()))
+                                      [], noise_cidrs=noise_networks(), prepared=_vm_prep(g, vm_in)))
         for key, r in res.items():
             h, code = rows[key], CODE_OF_KIND[rows[key].kind]
             cands = json.dumps([c["name"] for c in r["candidates"] if c.get("name")][:5], ensure_ascii=False) if r["state"] == "ambiguous" else None

@@ -33,18 +33,23 @@ def _is_name(h: str) -> bool:
     return bool(h) and not norm_ip(h)
 
 
+def prepare_vms(vms: List[Dict[str, Any]], noise_cidrs: Iterable[Any] = ()) -> List[Dict[str, Any]]:
+    """VM inputs with their normalised MACs / IPs / names; build once and pass as match(prepared=) to several matches."""
+    nets = _nets(noise_cidrs)
+    return [{**v, "_macs": _macs(v.get("macs")), "_ips": _ips(v.get("ips"), nets),
+             "_names": {s for s in (short_name(v.get("name")), short_name(v.get("guestHostname"))) if _is_name(s)},
+             "_fqdn": norm_fqdn(v.get("guestHostname")), "_on": bool(v.get("powered")) and not v.get("template")} for v in vms]
+
+
 def match(endpoints: List[Dict[str, Any]], vms: List[Dict[str, Any]], ipam: Optional[Dict[str, str]] = None,
-          pins: Optional[Dict[Tuple[str, str], Any]] = None, noise_cidrs: Iterable[Any] = ()) -> Dict[Tuple[str, str], Dict[str, Any]]:
+          pins: Optional[Dict[Tuple[str, str], Any]] = None, noise_cidrs: Iterable[Any] = (),
+          prepared: Optional[List[Dict[str, Any]]] = None) -> Dict[Tuple[str, str], Dict[str, Any]]:
     """{(sourceKey, endpointId): {state, ciKey, score, matchedBy, confidence, reason, candidates}}.
-    state: matched | pinned | ambiguous | workstation | none."""
+    state: matched | pinned | ambiguous | workstation | none. `prepared` = prepare_vms(vms, noise_cidrs) (vms is then ignored)."""
     nets, pins = _nets(noise_cidrs), pins or {}
     ipam_n = {norm_ip(k): short_name(v) for k, v in (ipam or {}).items() if norm_ip(k)}
-    # prepare VMs; data filter: a MAC / IP seen on several powered VMs (or several endpoints) identifies nobody
-    pv = []
-    for v in vms:
-        pv.append({**v, "_macs": _macs(v.get("macs")), "_ips": _ips(v.get("ips"), nets),
-                   "_names": {s for s in (short_name(v.get("name")), short_name(v.get("guestHostname"))) if _is_name(s)},
-                   "_fqdn": norm_fqdn(v.get("guestHostname")), "_on": bool(v.get("powered")) and not v.get("template")})
+    # data filter: a MAC / IP seen on several powered VMs (or several endpoints) identifies nobody
+    pv = prepared if prepared is not None else prepare_vms(vms, noise_cidrs)
     vm_mac = Counter(m for v in pv if v["_on"] for m in v["_macs"])
     vm_ip = Counter(i for v in pv if v["_on"] for i in v["_ips"])
     name_count = Counter(n for v in pv for n in v["_names"])

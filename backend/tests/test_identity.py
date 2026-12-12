@@ -218,3 +218,10 @@ def test_demo_sync_stores_serial_and_old_rows_stay_readable(_schema):
         db.query(SnapshotRun).filter(SnapshotRun.id == run.id).delete(synchronize_session=False)
         db.commit()
         db.close()
+
+
+def test_norm_ip_cache_keeps_unhashable_and_odd_input_safe():
+    from app.shared.identity import norm_ip
+    assert norm_ip([1]) is None and norm_ip({}) is None and norm_ip(None) is None and norm_ip("  ") is None
+    assert norm_ip(" 10.0.0.1 ") == norm_ip("10.0.0.1") == "10.0.0.1"
+    assert norm_ip("2001:DB8::1") == "2001:db8::1" and norm_ip("10.0.0.256") is None

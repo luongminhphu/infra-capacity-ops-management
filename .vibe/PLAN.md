@@ -21,33 +21,28 @@ Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; p
 - Không O(n²); JSON < 1 s ở 3.350 VM. Nóng: PDF lớn 6–14 s (92–99 % WeasyPrint, ~0,3 s/trang), Excel lớn 3–11 s (~80 % `_write_rows` gán style từng ô), cmdb 1,3 s (`endpoint/match` chuẩn hoá lại 5 lần, `norm_ip` 157 k lần), xcheck 0,8 s (ORM đầy đủ), alerts 0,9–1,4 s (tính lại backup analysis / catalog_growth).
 - **Rust: không ứng viên đạt 5×** (CPU nặng nằm trong WeasyPrint / openpyxl). D-P1: không đưa Rust vào; sửa Python.
 - UI: 2 cơ chế list+pane (`uiPaneOrDialog`+#spDialog, `.hm-split`+`uiSheet`) + 3 kiểu khác (dialog lớn, đổi trang `?id=`, thay mount không URL); 26 tab cần đổi.
-## Quyết định
-- D1 Tách 4 milestone, mỗi milestone một PR: **P1a** hiệu năng → **P1b** menu → **P1c** chi tiết thống nhất → **P1d** biểu đồ.
-- D2 P1a không đổi nội dung báo cáo trừ khi chủ SP duyệt giới hạn dòng PDF (câu hỏi PQ1).
-- D3 P1c: một helper `uiDetail` (rộng: khung phải; hẹp: `uiSheet`), `uiPaneOrDialog` gọi qua nó; trang `#/entity` giữ làm thẻ đầy đủ; tham số URL (`?id=`, `?s=&d=`) giữ để link sâu chạy.
-- D4 P1b theo D1–D6 của ref/p1-ui.md §D (alias cho mọi path cũ, sửa link backend sinh sang path mới); Giải pháp & báo giá giữ nguyên, không thêm liên kết.
-- D5 P1d chỉ dùng Chart.js / ECharts đã có, `chartPalette`; mỗi biểu đồ có “Xem bảng”; không thêm endpoint trừ khi tránh N+1.
+## Quyết định (sau Gate 1, CHALLENGES "Gate 1 P1")
+- D1 4 milestone, mỗi milestone một PR: **P1a** hiệu năng → **P1b** menu → **P1c** chi tiết thống nhất (3 PR: P1c-1, P1c-2, P1c-3) → **P1d** biểu đồ.
+- D2 PQ1 = **giữ PDF đầy đủ** (chủ SP 12/12). P1a chỉ Excel (`_write_rows`) + cmdb (`endpoint/match`, `norm_ip`). Không `full_fonts`, không cache backup mới, không đọc cột trong `correlation/index`.
+- D3 P1c: helper `uiDetail` (rộng: khung phải; hẹp: `uiSheet`), nối `uiHasUnsaved` / `uiMayLeave` vào mọi đường đóng sheet; form sửa vẫn mở `#spDialog` đè lên. Rộng: chọn dòng = `uiSetHashParams` (replaceState, không render lại); hẹp: push một entry sheet. Link sâu `?id=` / `?s=&d=` giữ. Dialog mở từ **trang khác** (điểm sức khoẻ ở Điều hành, hệ thống từ DR / showback) giữ dialog. Host & VM bỏ khỏi P1c (`#/entity` là thẻ đầy đủ).
+- D4 P1b (chủ SP 12/12 yêu cầu cân đối → thay Q7 / U5 cho lần này): D1 gộp Cấu hình & bản vá + Tuân thủ → "Bảo mật & tuân thủ" (+ Bảo vệ endpoint, Kế hoạch nâng cấp sang Sự cố & thay đổi); D2 miền "Tài sản & Tuân thủ"; D4 Thông số host + HĐH guest sang License; D5 Hồ sơ chứng từ vào Hợp đồng & thanh toán (PQ2 = có). **Bỏ D6** (Cài đặt đã có nhóm `PAGE_TAB_GROUPS`); **Backup 11 tab dùng `PAGE_TAB_GROUPS.backup`** thay tách mục. Giải pháp & báo giá giữ nguyên, không thêm liên kết.
+- D5 P1d dùng Chart.js / ECharts có sẵn, `chartPalette`, "Xem bảng"; mỗi biểu đồ ghi câu hỏi nó trả lời; heatmap lỗi backup có endpoint gom.
 ## Tiêu chí hoàn thành
-- [ ] P1a: backup xlsx, ci export, correlation xlsx ≥ 1,4× nhanh hơn (script `scratchpad/bench`); cmdb build ≥ 1,5×; alerts không tính lại backup analysis; test byte-style Excel + pytest pass.
-- [ ] P1b: mỗi mục menu 3–8 tab; mọi path cũ chuyển đúng (test alias); `test_report_center`, `test_frontend_markup` pass.
-- [ ] P1c: 26 tab theo bảng B mở chi tiết bằng `uiDetail`; ui_audit 1440 / 390 = 0; Back trình duyệt đóng sheet / quay về danh sách.
-- [ ] P1d: ≥ 10 biểu đồ đề xuất ở ref/p1-ui.md §C, mỗi cái có bảng thay thế; dark mode; ui_audit 0.
+- [ ] P1a: `backend/scripts/bench_p1.py` (trung vị 5 lần): backup xlsx + correlation xlsx ≥ 1,4×; cmdb: chuẩn hoá danh sách VM 1 lần / vòng (đếm được); test style Excel từng ô (date không `fmts`, Formula, chuỗi `=`), `norm_ip([1])` / `norm_ip({})` = None; pytest pass.
+- [ ] P1b: mỗi mục ≤ 8 tab hoặc có nhóm nhãn, không mục 1 tab; test mọi path MENU cũ vẫn phân giải + alias không trùng path MENU; `test_frontend_links` quét cả `backend/app`; `huong-dan-su-dung.md`, `huong-dan-chi-tiet.md`, CLAUDE.md cập nhật path.
+- [ ] P1c (mỗi PR): Playwright: link sâu mở đúng dòng; Back ở 390 px đóng sheet, URL về danh sách; chọn dòng ở 1440 px không đổi scrollTop; đóng sheet có dữ liệu chưa lưu thì hỏi; ui_audit 0.
+- [ ] P1d: mỗi biểu đồ có bảng thay thế + dark mode; ui_audit 0.
 ## Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |---|---|---|---|---|
-| P1a-1 | `excel_style._write_rows` style dùng lại + test byte-style | — | TB | todo |
-| P1a-2 | `endpoint/match` chuẩn hoá VM một lần, `norm_ip` cache; `correlation/index.load` đọc cột; `inbox._compute` dùng lại kết quả backup | — | TB | todo |
-| P1a-3 | (nếu PQ1 = có) PDF lớn giới hạn dòng chi tiết + câu “xem đủ trong Excel” | PQ1 | TB | todo |
-| P1b-1 | MENU D1–D6 + PATH_ALIASES + link backend + docs | — | TB | todo |
-| P1c-1 | `uiDetail` + nhóm Tài chính (nhánh hẹp → sheet) + Client & RPO sheet | — | TB | todo |
-| P1c-2 | Dialog lớn → khung phải (Datastore, Alarm, Nghẽn, Flex, DR, Thiết bị DC, Đối soát, Điều hành, Ngân sách năm sau, NCC) | P1c-1 | TB | todo |
-| P1c-3 | Đổi trang / thay mount → khung phải giữ URL (OME, Rollout, Ransomware, ITSM, So sánh báo giá, Dự án, Nhật ký thay đổi, Phát hiện) | P1c-1 | TB | todo |
-| P1c-4 | Host & VM, Hệ thống (L) | P1c-1 | Cao | todo |
-| P1d-1 | `uiSpark` dùng chung + heatmap cluster × ngày, KPI sparkline, agent heatmap, sự cố / ITSM theo tháng, độ phủ owner, rack bullet | — | TB | todo |
-| P1d-2 | Treemap datastore (ngoại lệ MASTER U-05), heatmap lỗi backup (endpoint gom nếu cần), bảo hành theo quý, showback cột chồng | P1d-1 | TB | todo |
-## Câu hỏi chủ SP
-- PQ1 PDF lớn (lifecycle, baseline, đối soát, hệ thống, Dell OME: 17–37 trang, 6–14 s) chỉ in tối đa ~200 dòng mỗi bảng chi tiết + “xem đủ trong Excel”? (gói bằng chứng ISO dùng chung các PDF này)
-- PQ2 D5 gộp Hồ sơ chứng từ vào Hợp đồng & thanh toán (đảo đợt tách 21/11)?
+| P1a-1 | `excel_style._write_rows` ô mẫu theo cột + test style (đo 20 k × 15 ô: 2,61 → 1,17 s) | — | TB | review |
+| P1a-2 | `endpoint/match` chuẩn hoá VM một lần / vòng cmdb, `norm_ip` cache chuỗi | — | TB | review |
+| P1b-1 | MENU (D4) + PAGE_TAB_GROUPS backup + alias + link backend + test + docs | P1a merge | TB | todo |
+| P1c-1 | `uiDetail` + nhóm Tài chính + Client & RPO (spike A2: chi tiết có input sửa tại chỗ) | P1b merge | Cao | todo |
+| P1c-2 | Dialog lớn → khung phải (Datastore, Alarm, Nghẽn, Flex vấn đề, DR, Thiết bị DC, Đối soát, Ngân sách năm sau, NCC) | P1c-1 | TB | todo |
+| P1c-3 | Đổi trang / thay mount → khung phải (OME, Rollout, Ransomware, ITSM, So sánh báo giá, Dự án, Nhật ký thay đổi, Phát hiện, Hệ thống) | P1c-1 | Cao | todo |
+| P1d-1 | `uiSpark` + biểu đồ có endpoint sẵn (ref §C) | P1c | TB | todo |
+| P1d-2 | Treemap datastore (ngoại lệ U-05), heatmap lỗi backup + endpoint gom, bảo hành theo quý | P1d-1 | TB | todo |
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 
