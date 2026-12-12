@@ -1,3 +1,13 @@
+# Gate 1 N4 — Quyền quản trị vCenter (12/12): BLOCK → sửa plan
+## N4-F1 [Blocker] global permission không có trong RetrieveAllPermissions — Accepted → V01 dùng HasPrivilegeOnEntities phiên ICO; giới hạn cố định trên mọi đầu ra (D1, D2)
+## N4-F2 [Blocker] SENSITIVE mâu thuẫn docs role ICO — Accepted → ICO chỉ cần System.*; docs sửa thành Read-Only (D9)
+## N4-F3 [Major] so tên principal — Accepted → V01 không so tên; tên phiên từ currentSession.userName; khoá lower + is_group
+## N4-F4 [Major] khoá xác nhận — Accepted → role_id + propagate + grant_hash, first_seen, review chỉ thêm (D6)
+## N4-F5 [Major] builtin làm ngập, V02 chỉ −1 — Accepted → kind builtin / ico / person, V02 theo Authorization.Modify* (D5)
+## N4-F6 [Major] lộ danh sách admin — Accepted → require_admin + export role admin (D7)
+## N4-F7..F9 [Minor] — Accepted: một retrieve_refs ManagedEntity + đường dẫn; dữ liệu cũ 26 giờ + orphans; stored_text, registry, control A.8.2, DEMO_USERS
+## N4-Q1 → hai bậc A / B (D3). Q2 → chấp nhận kèm ghi chú (hỏi chủ SP, không chặn). Q3 → không có vCenter thật: làm phòng thủ, ghi giả định A1–A4. Q4 → builtin xác nhận một lần.
+
 # CHALLENGES — ICO tự mô tả (10/12)
 
 Gate 1 (plan + `docs/design/ico-architecture-model.md`), kết luận PASS WITH CONCERNS.
