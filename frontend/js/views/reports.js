@@ -335,6 +335,8 @@ const RPT_ACTIONS = {
   'lic-os': { label: 'Hệ điều hành guest (Excel)', run: () => rptLicense(() => licExportOs(), st => st.inv) },
   'as-pdf': { label: 'Tổng hợp tài sản & license (PDF)', run: () => api.licensing.assetSummaryPdf.download({}, 'ICO_Tong_hop_tai_san.pdf') },
   'as-xlsx': { label: 'Tổng hợp tài sản & license (Excel)', run: () => api.licensing.assetSummaryXlsx.download({}, 'ICO_Tong_hop_tai_san.xlsx') },
+  'racks-pdf': { label: 'Rack & điện (PDF)', run: () => api.racks.reportPdf.download({}, 'ICO_Rack_dien.pdf') },
+  'racks-xlsx': { label: 'Rack & điện (Excel)', run: () => api.racks.reportXlsx.download({}, 'ICO_Rack_dien.xlsx') },
   'bk-exec': { label: 'Báo cáo Backup — Điều hành (PDF)', run: () => rptBkPdf(true, 'executive') },
   'bk-tech': { label: 'Báo cáo Backup — Kỹ thuật (PDF)', run: () => rptBkPdf(!!rptOpt('bk.appendix', true), 'technical') },
   'bk-xlsx': { label: 'Thống kê backup (Excel)', run: () => api.backup.reportXlsx.download({ query: { server: rptOpt('bk.server', 'all') || 'all', days: Number(rptOpt('bk.days', 7)) || 7, policy: rptBkPolicies() } }, 'ICO_Thong_ke_backup.xlsx') },

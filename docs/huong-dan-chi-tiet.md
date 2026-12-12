@@ -31,7 +31,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | Quy hoạch | **Quy hoạch capacity** | Mô phỏng capacity · Dự phóng tăng trưởng · Sizing máy chủ |
 | | **Nhu cầu hạ tầng** | Yêu cầu ServiceDesk · Tổng kết năm · Nhu cầu năm sau · Đối soát cấp mới |
 | | **License** | Đánh giá & quyền sử dụng · Mô phỏng license · Ảnh chụp đánh giá |
-| Tài sản & Hệ thống | **Kiểm kê** | Host & VM · Thông số host · HĐH guest · Thiết bị Data Center |
+| Tài sản & Hệ thống | **Kiểm kê** | Host & VM · Thông số host · HĐH guest · Thiết bị Data Center · Rack & điện |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
 | | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Mẫu báo giá đã học · Tờ trình · Quản lý dự án (dự án IT + cải tạo văn phòng) |
@@ -372,7 +372,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm:
 | **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sẵn sàng chống ransomware** (PDF + Excel, lối tắt *Mở trang*), **Quyền quản trị vCenter** (PDF + Excel; chỉ admin, lối tắt *Mở trang*), **Kế hoạch nâng cấp theo đợt** (PDF + Excel của từng kế hoạch, lối tắt *Mở trang*), **Biên bản kiểm tra trước thay đổi** (PDF + Excel; mục tiêu + khung giờ), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
-| License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới) |
+| License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới), **Rack & điện** (PDF + Excel) |
 | Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel) — thẻ Kỹ thuật có tuỳ chọn *Policy giả định chuyển ra NAS* (tên policy, cách nhau dấu phẩy) áp cho cả ba file Backup, Chẩn đoán lỗi backup (PDF + Excel, ngày hôm nay; nút *Mở trang*), Flex Appliance (PDF + Excel; nút *Mở trang*), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
 | **Bằng chứng ISO 27001** (chỉ admin) | **Gói bằng chứng ISO 27001** theo kỳ (.zip) và **PDF tổng hợp** của gói |
 | Tài chính | Tổng quan ngân sách (PDF + Excel); **Danh mục dự án** (Excel, lọc loại / trạng thái); **Báo cáo theo hồ sơ**: lối tắt tới Ngân sách năm sau (Excel kế hoạch, **Tờ trình mua sắm PDF** — bìa, dự toán theo hạng mục, lý do bằng số, gợi ý giá + nguồn, phụ lục BOM host và danh sách thiết bị — và **Excel hồ sơ**: BOM × số host, Dự toán, Thiết bị; `GET /api/spend/plans/{id}/dossier.pdf`, `/dossier-bom.xlsx`, quyền xem Ngân sách), Hồ sơ dự án, Báo giá, BOM, Báo giá hãng, Phương án & TCO — mỗi hồ sơ xuất từ trang của nó |
@@ -735,6 +735,18 @@ tắt rule và thêm / sửa / xoá entitlement chỉ dành cho **quản trị v
 - **Chọn nhiều thiết bị**: đánh dấu ô đầu dòng (hoặc ô tiêu đề = mọi thiết bị đang hiện theo bộ lọc), rồi **Cập nhật
   quyết định** để áp một quyết định (thay thế, dùng tiếp, không mua bảo hành, thanh lý) cho tất cả trong một lần,
   ghi một dòng nhật ký.
+
+### Rack & điện — U trống, công suất và chỗ đặt máy mới
+
+**Kiểm kê → Rack & điện** (`#/assets/racks`) cho biết mỗi rack còn bao nhiêu U trống liền nhau, công suất đang dùng so với kW dùng được, và rack nào còn chỗ cho một máy mới.
+
+- **Khai báo** (quản trị viên): *Thêm rack* (tên, phòng / vị trí, số U, **Công suất dùng được (kW)**, ngưỡng theo dõi %). Rack cấp 2N thì nhập công suất một nhánh. Vị trí thiết bị (rack, U bắt đầu, chiều cao U) nhập tay ở *Đặt thiết bị* hoặc nút sửa trên dòng thiết bị; chiều cao 0 U dành cho PDU. Vị trí không nằm trong file Excel của Thiết bị Data Center nên nhập lại Excel không xoá vị trí. Thiết bị có số lượng > 1 phải tách dòng trước khi đặt.
+- **Màn hình**: danh sách rack bên trái (mức, thanh U %, thanh công suất %), khung chi tiết bên phải (màn hẹp mở thành sheet toàn màn hình): sơ đồ U (U1 ở dưới, thiết bị chồng U viền đỏ có glyph), thẻ số liệu, lỗi vị trí, bảng thiết bị kèm nguồn số công suất.
+- **Công suất của một thiết bị** lấy theo thứ tự: **Khai tay** (quản trị viên nhập, vd số PDU; ưu tiên cao nhất) > **Đo qua OME** > **Chưa có**. Số đo đọc qua Dell OME `GET /api/DeviceService/Devices(<Id>)/Power` (OME lấy từ iDRAC; chỉ GET, không khai iDRAC riêng), mỗi `OME_POWER_HOURS`; dùng **đỉnh** khi cửa sổ đo bắt đầu cách đây ≤ 35 ngày, ngoài ra dùng **trung bình**; số đo cũ hơn 3 ngày không dùng. Định mức PSU chỉ hiện là “trần định mức” để tham khảo, không dùng để chấm mức. Ô *Công suất khai* để trống nghĩa là dùng số đo qua OME.
+- **Mức rack**: công suất % = tổng W ÷ (kW × 1000); U % = U dùng ÷ số U. AN TOÀN dưới ngưỡng (mặc định 80 %), THEO DÕI từ ngưỡng, CẢNH BÁO từ 90 %, VƯỢT NGƯỠNG từ 100 % hoặc có thiết bị chồng U / vượt rack. Rack còn thiết bị chưa rõ công suất hoặc chưa khai kW: **chưa đủ dữ liệu** (nhãn “Thiếu n thiết bị” / “Chưa khai kW”), không tính là an toàn.
+- **Tìm chỗ đặt máy**: nhập số U và W, kết quả ba nhóm — *Phù hợp* (đủ U liền và công suất sau khi thêm dưới 90 %), *Thiếu dữ liệu công suất*, *Sửa vị trí trước* (rack có lỗi vị trí).
+- **Máy OME chưa có trong danh sách thiết bị DC**: máy Dell đọc từ OME mà service tag chưa có ở Thiết bị Data Center; nút *Tạo thiết bị* mở form điền sẵn hãng, model, service tag, tên.
+- **Xuất**: PDF + Excel (rack, thiết bị kèm nguồn số, lỗi vị trí, máy OME chưa có) ở trang và ở Trung tâm báo cáo → License & kiểm kê; `GET /api/racks/report.pdf|xlsx`. Quyền xem như các trang Kiểm kê; sửa cần quản trị viên; `dc_rack` nằm trong sao lưu cấu hình.
 
 ### Định danh phần cứng host (Service Tag) và khoá chuẩn — ICO v2 G1a
 

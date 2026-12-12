@@ -260,8 +260,8 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
 }
 
 /* Add / edit one device by hand (admin). Same fields as a row of the Excel list. */
-function dcForm(a) {
-  const v = a || { category: 'server', qty: 1, removed: false };
+function dcForm(a, prefill) {      // prefill: fields for a new device (no id), e.g. an OME server not yet in the list
+  const v = a || prefill || { category: 'server', qty: 1, removed: false };
   const opt = (val, t, cur) => `<option value="${esc(val)}"${String(val) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`;
   const inp = (id, label, val, extra = '') => `<label class="field"><span>${esc(label)}</span><input id="${id}" value="${esc(val ?? '')}" ${extra}></label>`;
   uiPanelDialog(a ? `Sửa thiết bị — ${esc(a.deviceId || a.serial || '')}` : 'Thêm thiết bị Data Center', `

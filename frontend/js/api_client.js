@@ -544,6 +544,8 @@
     'createRack': _apiFn('POST', '/racks', [], 'racks.createRack'),
     'fit': _apiFn('GET', '/racks/fit', [], 'racks.fit'),
     'place': _apiFn('PUT', '/racks/placement/{asset_id}', ['asset_id'], 'racks.place'),
+    'reportPdf': _apiFn('GET', '/racks/report.pdf', [], 'racks.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/racks/report.xlsx', [], 'racks.reportXlsx'),
     'deleteRack': _apiFn('DELETE', '/racks/{rack_id}', ['rack_id'], 'racks.deleteRack'),
     'updateRack': _apiFn('PUT', '/racks/{rack_id}', ['rack_id'], 'racks.updateRack'),
   };
