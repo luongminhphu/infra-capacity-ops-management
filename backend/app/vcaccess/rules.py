@@ -1,6 +1,7 @@
 """vCenter access review rules (N4) — pure, no database. Tiers, principal kinds, grant hashes, V01–V04 and review validity."""
 import datetime as dt
 import hashlib
+import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..shared.codes import fnv_code
@@ -11,13 +12,14 @@ TIER_A_ROLES = {-1, -6}                        # Admin, NoCryptoAdmin
 TIER_A_PREFIXES = ("Authorization.", "Sessions.ImpersonateUser", "Extension.", "Cryptographer.", "VcIdentityProviders.",
                    "Certificate", "Global.Settings", "Global.Licenses", "Host.Local.ManageUserGroups")
 PERMISSION_ADMIN = ("Authorization.ModifyPermissions", "Authorization.ModifyRoles")
-SYSTEM_USER_PREFIXES = ("vpxd-", "vsphere-webclient-", "vsan-health-", "machine-", "vclsadmin", "wcp-", "hms-", "vlcm-")
+# Solution users are "<service>-<uuid>" (or at least 8 hex / dash characters after the prefix); a hand-made "machine-ops" is a person.
+SYSTEM_USER_RE = re.compile(r"^(?:vpxd-extension|vpxd|vsphere-webclient|vsan-health|machine|wcp|hms|vlcm)-[0-9a-f-]{8,}$|^vclsadmin$")
 SYSTEM_GROUPS = {n.lower() for n in (
     "Administrators", "TrustedAdmins", "NsxAdministrators", "NsxAuditors", "NsxViAdministrators", "SyncUsers", "SolutionUsers",
     "ComponentManager.Administrators", "LicenseService.Administrators", "SystemConfiguration.Administrators",
     "SystemConfiguration.BashShellAdministrators", "CAAdmins", "ActAsUsers", "RegistryAdministrator", "AutoUpdate",
     "ServiceProviderUsers", "WorkloadStorage", "DCAdmins", "DCClients", "ExternalIDPUsers")}
-LOCAL_DOMAIN = "vsphere.local"
+LOCAL_DOMAIN = "vsphere.local"   # assumption: built-ins live in the default SSO domain; a renamed domain is treated as person
 
 
 def split_principal(principal: str) -> Tuple[str, str]:
@@ -51,7 +53,7 @@ def kind(principal: str, is_group: bool, ico_user: Optional[str]) -> str:
     dom, name = split_principal(principal)
     if ico_user and (dom, name) == split_principal(ico_user):
         return "ico"
-    if dom == LOCAL_DOMAIN and (name in SYSTEM_GROUPS if is_group else name.startswith(SYSTEM_USER_PREFIXES)):
+    if dom == LOCAL_DOMAIN and (name in SYSTEM_GROUPS if is_group else SYSTEM_USER_RE.match(name)):
         return "builtin"
     return "person"
 
@@ -73,12 +75,14 @@ def review_index(reviews: Sequence[Dict[str, Any]]) -> Dict[Tuple, List[Dict[str
 
 def review_status(row: Dict[str, Any], index: Dict[Tuple, List[Dict[str, Any]]], today: dt.date) -> Dict[str, Any]:
     """confirmed (valid) | expired (person, > 183 days) | pending. A review counts only for the same grant_hash and when made
-    at / after first_seen; the latest one decides. Built-in principals are confirmed once and never expire."""
+    at / after first_seen; the latest one decides. Persons and built-in groups expire after 183 days; built-in users are confirmed once.
+    A review dict may carry `reviewedDate` (Vietnam day, set by the service); else the UTC date is used."""
     ok = [rv for rv in index.get(_key(row), []) if rv["grantHash"] == row["grantHash"] and rv["reviewedAt"] >= row["firstSeen"]]
     if not ok:
         return {"status": "pending", "reviewedAt": None, "reviewedBy": None, "note": None}
     last = max(ok, key=lambda rv: rv["reviewedAt"])
-    expired = row["kind"] == "person" and (today - last["reviewedAt"].date()).days > REVIEW_DAYS
+    expires = row["kind"] == "person" or (row["kind"] == "builtin" and bool(row.get("isGroup")))
+    expired = expires and (today - (last.get("reviewedDate") or last["reviewedAt"].date())).days > REVIEW_DAYS
     return {"status": "expired" if expired else "confirmed", "reviewedAt": last["reviewedAt"], "reviewedBy": last.get("reviewedBy"),
             "note": last.get("note")}
 
@@ -94,17 +98,28 @@ def findings(state_rows: Sequence[Dict[str, Any]], ico: Sequence[Dict[str, Any]]
     """state_rows: camelCase vc_perm_state rows + `sensitive` (the role's tier-A rights); ico: [{vcenterKey, icoUser, icoExtra}]
     (icoExtra None = not checkable: no finding, and the page must not show it as passing); reviews: camelCase vc_perm_review rows."""
     out: List[Dict[str, Any]] = []
+    ico_rows: Dict[str, List[Dict[str, Any]]] = {}
+    for r in state_rows:
+        if r["kind"] == "ico":
+            ico_rows.setdefault(r["vcenterKey"], []).append(r)
     for i in ico:
-        if i.get("icoExtra"):
+        extra = i.get("icoExtra") or []
+        mine = ico_rows.get(i["vcenterKey"], [])
+        if extra or mine:
+            parts = []
+            if extra:
+                parts.append(f"quyền ngoài chỉ-đọc: {', '.join(extra[:5])}" + (f" (+{len(extra) - 5})" if len(extra) > 5 else ""))
+            if mine:
+                parts.append("được gán role " + "; ".join(f"{r['roleName']} tại {r.get('entityPath') or r['entityMoid']}" for r in mine[:3])
+                             + (f" (+{len(mine) - 3})" if len(mine) > 3 else ""))
             out.append(_finding("V01", "bad", {"vcenterKey": i["vcenterKey"], "principal": i.get("icoUser")},
-                                f"Tài khoản ICO có quyền ngoài chỉ-đọc: {', '.join(i['icoExtra'][:5])}"
-                                + (f" (+{len(i['icoExtra']) - 5})" if len(i["icoExtra"]) > 5 else ""), i["vcenterKey"]))
+                                "Tài khoản ICO có " + "; ".join(parts), i["vcenterKey"]))
     idx = review_index(reviews)
     for r in state_rows:
         if r["kind"] != "person":
             continue
         parts = (r["vcenterKey"], r["principalKey"], bool(r["isGroup"]), r["roleId"], r["entityMoid"])
-        if not r["isGroup"] and any(p in r.get("sensitive", ()) for p in PERMISSION_ADMIN):
+        if not r["isGroup"] and (r["roleId"] in TIER_A_ROLES or any(p in r.get("sensitive", ()) for p in PERMISSION_ADMIN)):
             out.append(_finding("V02", "warn", r, "Role có quyền sửa phân quyền gán thẳng cho tài khoản cá nhân", *parts))
         st = review_status(r, idx, today)
         if st["status"] != "confirmed":

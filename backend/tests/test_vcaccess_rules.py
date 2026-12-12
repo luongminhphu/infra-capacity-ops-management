@@ -26,7 +26,9 @@ def test_sensitive_sorted():
 
 @pytest.mark.parametrize("principal,group,want", [
     ("VSPHERE.LOCAL\\infra.mon", False, "ico"), ("infra.mon@vsphere.local", False, "ico"),
-    ("VSPHERE.LOCAL\\vpxd-extension-abc", False, "builtin"), ("vpxd-abc@vsphere.local", False, "builtin"),
+    ("VSPHERE.LOCAL\\vpxd-extension-1b2c3d4e-1111-2222-3333-444455556666", False, "builtin"), ("vpxd-abc@vsphere.local", False, "person"),
+    ("machine-ops@vsphere.local", False, "person"), ("vpxd-1b2c3d4e-1111-2222-3333-444455556666@vsphere.local", False, "builtin"),
+    ("VSPHERE.LOCAL\\vCLSAdmin", False, "builtin"),
     ("vsphere.local\\Administrators", True, "builtin"), ("CORP\\Administrators", True, "person"),
     ("CORP\\alice", False, "person"), ("VSPHERE.LOCAL\\Administrators", False, "person"),
 ])
@@ -81,3 +83,24 @@ def test_v01_v02_v04_and_builtin():
     assert _rules([grp], [{**_rev(dt.datetime(2026, 12, 1)), "principalKey": "corp\\admins", "isGroup": True}]) == []
     assert _rules([_row(kind="builtin", tier="A", sens=["Authorization.ModifyRoles"])]) == []     # builtin: never V02 / V03
     assert len({f["code"] for f in R.findings([admin], [], [], TODAY)}) == 3
+
+
+def test_v01_from_ico_row_even_when_extra_unknown():
+    ico_row = _row(kind="ico", tier="B", principal="VSPHERE.LOCAL\\infra.mon")
+    f = R.findings([ico_row], [{"vcenterKey": "vc1", "icoUser": "u", "icoExtra": None}], [], TODAY)
+    assert [(x["rule"], x["level"]) for x in f] == [("V01", "bad")] and "R tại group-d1" in f[0]["detail"]
+
+
+def test_v02_for_admin_role_without_listed_rights():
+    r = {**_row(tier="A"), "roleId": -1}
+    assert ("V02", "warn") in _rules([r])
+
+
+def test_builtin_group_expires_but_no_v03_builtin_user_never():
+    old = dt.datetime.combine(TODAY - dt.timedelta(days=200), dt.time(8))
+    rev = lambda p, g: {**_rev(old), "principalKey": p, "isGroup": g}
+    grp = _row(kind="builtin", tier="A", principal="vsphere.local\\Administrators", group=True)
+    usr = _row(kind="builtin", tier="A", principal="vsphere.local\\vclsadmin")
+    assert R.review_status(grp, R.review_index([rev(grp["principalKey"], True)]), TODAY)["status"] == "expired"
+    assert R.review_status(usr, R.review_index([rev(usr["principalKey"], False)]), TODAY)["status"] == "confirmed"
+    assert _rules([grp, usr]) == []

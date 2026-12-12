@@ -13,6 +13,7 @@ class VcAccessState(Base):
     __tablename__ = "vc_access_state"
 
     vcenter_key = Column(String(64), primary_key=True)
+    vcenter_uuid = Column(String(64))    # about.instanceUuid; a different one = the key now points at another vCenter
     captured_at = Column(DateTime, nullable=False, default=utcnow)
     ico_user = Column(String(255))
     ico_extra = Column(Text)             # JSON list of rights outside System.*; NULL = could not be checked
@@ -22,14 +23,14 @@ class VcAccessState(Base):
 
 
 class VcPermState(Base):
-    """One permission inside the review scope (tier A / B), replaced per vCenter at each sync; first_seen kept while grant_hash is the same."""
+    """One permission inside the review scope (tier A / B), updated in place per vCenter at each sync (ids stay); first_seen kept while grant_hash is the same."""
     __tablename__ = "vc_perm_state"
     __table_args__ = (UniqueConstraint("vcenter_key", "principal_key", "is_group", "role_id", "entity_moid", name="uq_vc_perm_state"),
                       CheckConstraint(_in("kind", KINDS), name="ck_vc_perm_kind"),
                       CheckConstraint(_in("tier", TIERS), name="ck_vc_perm_tier"))
 
     id = Column(Integer, primary_key=True)
-    vcenter_key = Column(String(64), nullable=False, index=True)
+    vcenter_key = Column(String(64), nullable=False)
     principal = Column(String(255), nullable=False)
     principal_key = Column(String(255), nullable=False)
     is_group = Column(Boolean, nullable=False, default=False)

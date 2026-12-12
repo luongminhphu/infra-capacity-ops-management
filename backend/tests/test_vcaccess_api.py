@@ -45,14 +45,77 @@ def test_report_admin_only_and_v01_on_second_vcenter(synced, admin, app_):  # no
 
 
 def test_confirm_removes_v03_of_that_row(synced, admin):
+    db = synced
     before = admin.get("/api/vcaccess?vcenter=vca1").json()
     row = next(g for g in before["grants"] if any(c.startswith("V03") for c in g["findings"]))
-    assert admin.post("/api/vcaccess/confirm", json={"ids": [row["id"], 999999], "note": "ok"}).json() == {"confirmed": 1}
+    assert service.confirm(db, [(row["id"], row["grantHash"]), (999999, "x")], "admin", "ok") == {"confirmed": 1, "skipped": 1}
+    db.commit()
     after = admin.get("/api/vcaccess?vcenter=vca1").json()
     g = next(x for x in after["grants"] if x["id"] == row["id"])
     assert g["review"]["status"] == "confirmed" and not any(c.startswith("V03") for c in g["findings"])
     assert after["summary"]["V03"] == before["summary"]["V03"] - 1
-    assert admin.post("/api/vcaccess/confirm", json={"ids": []}).status_code == 422
+
+
+def test_confirm_skips_hash_mismatch_and_stale(synced):
+    db = synced
+    row = db.query(VcPermState).filter_by(vcenter_key="vca1").first()
+    assert service.confirm(db, [(row.id, "deadbeef")], "a", "") == {"confirmed": 0, "skipped": 1}
+    st = db.get(VcAccessState, "vca1")
+    st.captured_at = dt.datetime.utcnow() - dt.timedelta(hours=27)
+    db.commit()
+    assert service.confirm(db, [(row.id, row.grant_hash)], "a", "") == {"confirmed": 0, "skipped": 1}
+
+
+def test_store_keeps_ids_and_first_seen_across_syncs(synced):
+    from app.vcenter.demo_generator import collect_permissions
+    db = synced
+    perm = collect_permissions(NS(key="vca1"), [], [])
+    t = dt.datetime(2026, 12, 1)
+    service.store(db, "vca1", {"permissions": perm, "vcenterUuid": "u1"}, t)
+    ids = {r.id: r.first_seen for r in db.query(VcPermState).filter_by(vcenter_key="vca1")}
+    service.store(db, "vca1", {"permissions": perm, "vcenterUuid": "u1"}, t + dt.timedelta(days=1))
+    db.commit()
+    assert {r.id: r.first_seen for r in db.query(VcPermState).filter_by(vcenter_key="vca1")} == ids
+    service.store(db, "vca1", {"permissions": perm, "vcenterUuid": "u2"}, t + dt.timedelta(days=2))   # other vCenter behind the key
+    db.commit()
+    assert {r.first_seen for r in db.query(VcPermState).filter_by(vcenter_key="vca1")} == {t + dt.timedelta(days=2)}
+
+
+def test_other_ico_user_does_not_inherit_check_and_empty_read_keeps_state(synced):
+    from app.vcenter.demo_generator import collect_permissions
+    db = synced
+    perm = collect_permissions(NS(key="vca2"), [], [])
+    t = dt.datetime(2026, 12, 12, 8)
+    service.store(db, "vca2", {"permissions": perm}, t)
+    n = db.query(VcPermState).filter_by(vcenter_key="vca2").count()
+    assert service.store(db, "vca2", {"permissions": {**perm, "permissions": []}}, t) == 0
+    assert service.store(db, "vca2", {"permissions": {**perm, "roles": []}}, t) == 0
+    assert db.query(VcPermState).filter_by(vcenter_key="vca2").count() == n
+    service.store(db, "vca2", {"permissions": {**perm, "user": "OTHER\\x", "icoExtra": None}}, t)
+    db.commit()
+    assert next(v for v in service.report(db, t)["vcenters"] if v["key"] == "vca2")["icoStatus"] == "unknown"
+    service.store(db, "vca2", {"permissions": {**perm, "user": perm["user"].upper(), "icoExtra": ["X.Y"]}}, t)
+    service.store(db, "vca2", {"permissions": {**perm, "user": perm["user"].lower(), "icoExtra": None}}, t)
+    db.commit()
+    assert next(v for v in service.report(db, t)["vcenters"] if v["key"] == "vca2")["icoStatus"] == "bad"
+
+
+def test_review_day_is_vietnam_day(synced):
+    db = synced
+    row = db.query(VcPermState).filter_by(vcenter_key="vca1", kind="person").first()
+    row.first_seen = dt.datetime(2026, 1, 1)
+    at = dt.datetime(2026, 6, 14, 17, 30)               # 00:30 on 15/06 in Vietnam
+    db.get(VcAccessState, "vca1").captured_at = at
+    service.confirm(db, [(row.id, row.grant_hash)], "a", "", at)
+    db.commit()
+
+    def status(now):
+        g = next(x for x in service.report(db, now, "vca1")["grants"] + service.report(db, now, "vca1")["builtin"] if x["id"] == row.id)
+        return g["review"]["status"]
+    day183 = dt.datetime(2026, 12, 15, 5)               # 15/06 + 183 days, VN
+    assert status(day183) != "expired"
+    assert (dt.date(2026, 12, 16) - dt.date(2026, 6, 15)).days == 184
+    assert status(dt.datetime(2026, 12, 16, 5)) == "expired"
 
 
 def test_store_clears_without_key_and_keeps_on_none(synced):
