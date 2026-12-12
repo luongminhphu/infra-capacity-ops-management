@@ -9,6 +9,7 @@
 | N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | done (PR #324) |
 | N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #325) |
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | doing |
+| P1 | Hiệu năng (đo → Rust có điều kiện) + cân đối menu + chuẩn danh sách / khung phải + biểu đồ (chủ SP 12/12: làm sau N5, trước N6) | | todo |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
 
 # PLAN N5 — Điện & chỗ trong rack (12/12, đang làm)
@@ -40,6 +41,16 @@ Kiểm kê → Thiết bị Data Center → tab **Rack & điện** (`#/assets/ra
 | N5-1c | Đọc `Devices(Id)/Power` (GET), gỡ Power Manager, khôi phục quy tắc 1 | N5-1 | Cao (quy tắc 1) | done (Gate 2 chờ) |
 | N5-2 | `dc_rack` + cột vị trí / `power_w` ở `dc_assets` + `racks/calc.py` + `service.report` + router + registry + test | — | Cao (schema, endpoint) | todo |
 | N5-3 | Tab Rack & điện + form vị trí + PDF / Excel + Trung tâm báo cáo + docs | N5-1, N5-2 | TB | todo |
+
+# PLAN P1 — Hiệu năng · cân đối menu · chuẩn chi tiết · biểu đồ (chờ, bắt đầu sau khi N5 merge)
+## Yêu cầu chủ SP (12/12)
+Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; phân bổ chức năng các mục chính cân đối (tránh mục quá mỏng / quá dày); giao diện lúc navigator lúc sheet không đồng nhất; thiếu biểu đồ / chart / heatmap trực quan, chuyên nghiệp.
+## Quyết định chủ SP (12/12)
+- Q1: làm sau khi N5 merge, trước N6.
+- Q2 Rust: **đo trước** (endpoint + job nền thật trên demo / `job_runs` / histogram `observability`); chỉ đưa sang Rust phần tính thuần CPU nếu nhanh hơn ≥ 5 lần và có test đối chiếu cùng kết quả; còn lại tối ưu Python / SQL / cache / index.
+- Q3 chi tiết: **danh sách + khung phải** trên màn rộng, tự thành sheet trên màn hẹp; hộp thoại chỉ cho xác nhận / form ngắn.
+## Dữ liệu ban đầu (MENU, routes.js 12/12)
+Dày: Backup & DR 11 tab, Cài đặt 16 tab, Kiểm kê 7, Sức khoẻ hạ tầng 7. Mỏng: Hồ sơ chứng từ 1, Tuân thủ 2, Hợp đồng & thanh toán 2, Báo cáo 2.
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 
