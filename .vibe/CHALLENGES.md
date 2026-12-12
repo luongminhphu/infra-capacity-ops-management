@@ -1,3 +1,9 @@
+# Gate 2 N4-1 (12/12): PASS WITH CONCERNS → N4-1b
+- F1 [Major] icoExtra [] giả — Accepted: privilegeList rỗng / đối chứng System.View / thiếu EntityPrivilege → None; (c) entity con chỉ kế thừa qua group không kiểm → ghi vào giới hạn cố định.
+- F2 [Major] chi phí — Accepted: root đủ quyền, entity khác chỉ hợp quyền role đang gán, trần 500 entity → None + icoNote, log thời lượng.
+- F3 [Minor] timeout — Accepted: re-raise. F4 — Accepted: bỏ entity None; N4-2 giữ ico_extra tốt gần nhất + ico_checked_at. F5 — Accepted: quét app/, tập method bằng.
+- Q1 / Q2 (global, quyền không ở root) → chờ thử trên vCenter thật; docs D9 ghi gán ở root.
+
 # Gate 1 N4 — Quyền quản trị vCenter (12/12): BLOCK → sửa plan
 ## N4-F1 [Blocker] global permission không có trong RetrieveAllPermissions — Accepted → V01 dùng HasPrivilegeOnEntities phiên ICO; giới hạn cố định trên mọi đầu ra (D1, D2)
 ## N4-F2 [Blocker] SENSITIVE mâu thuẫn docs role ICO — Accepted → ICO chỉ cần System.*; docs sửa thành Read-Only (D9)
