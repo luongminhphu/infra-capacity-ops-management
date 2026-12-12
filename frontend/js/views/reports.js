@@ -178,6 +178,7 @@ async function renderReportsView() {
   rptPlanSync(false);
   if (typeof bkState === 'function' && !bkState().servers && typeof bkLoadServers === 'function') await bkLoadServers();
   rptLoadReviews();
+  $('#rptVcaccessCard').classList.toggle('hidden', !uiIsAdmin());   // admin only: the API answers 403 to others
   rptRenderState();
   rptVerdict();
 }
@@ -346,6 +347,8 @@ const RPT_ACTIONS = {
   'inc-pdf': { label: 'Sự cố & SLA tháng (PDF)', run: () => rptIncidents('pdf') },
   'prechange-pdf': { label: 'Biên bản kiểm tra trước thay đổi (PDF)', run: () => rptPrechange('pdf') },
   'prechange-xlsx': { label: 'Biên bản kiểm tra trước thay đổi (Excel)', run: () => rptPrechange('xlsx') },
+  'vcaccess-pdf': { label: 'Quyền quản trị vCenter (PDF)', run: () => api.vcaccess.reportPdf.download({}, 'ICO_Quyen_quan_tri_vCenter.pdf') },
+  'vcaccess-xlsx': { label: 'Quyền quản trị vCenter (Excel)', run: () => api.vcaccess.reportXlsx.download({}, 'ICO_Quyen_quan_tri_vCenter.xlsx') },
   'ransomware-pdf': { label: 'Sẵn sàng chống ransomware (PDF)', run: () => api.ransomware.reportPdf.download({}, 'ICO_San_sang_ransomware.pdf') },
   'ransomware-xlsx': { label: 'Sẵn sàng chống ransomware (Excel)', run: () => api.ransomware.reportXlsx.download({}, 'ICO_San_sang_ransomware.xlsx') },
   'inc-xlsx': { label: 'Sự cố & SLA tháng (Excel)', run: () => rptIncidents('xlsx') },

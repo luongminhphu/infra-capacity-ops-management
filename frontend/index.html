@@ -169,6 +169,7 @@
       <section id="viewItsm" class="view-section hidden"><div id="itsmMount"></div></section>
       <section id="viewConfigAudit" class="view-section hidden"><div id="configMount"></div></section>
       <section id="viewConform" class="view-section hidden"><div id="conformMount"></div></section>
+      <section id="viewVcaccess" class="view-section hidden"><div id="vcaccessMount"></div></section>
       <section id="viewRansomware" class="view-section hidden"><div id="ransomwareMount"></div></section>
       <section id="viewLifecycle" class="view-section hidden"><div id="lifecycleMount"></div></section>
       <section id="viewContention" class="view-section hidden"><div id="contentionMount"></div></section>
@@ -823,6 +824,15 @@
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="conform-ransomware">Mở trang</button>
                   </div>
                 </article>
+                <article class="report-card" id="rptVcaccessCard">
+                  <div class="report-card-body"><div class="report-card-title">Quyền quản trị vCenter <span class="badge-admin">Admin</span></div>
+                    <p class="report-card-desc">Ai có quyền quản trị trên từng vCenter (role, phạm vi, lan xuống), tài khoản ICO có thừa quyền không, quyền nào chưa xác nhận trong 6 tháng — bằng chứng A.8.2.</p></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="vcaccess-pdf"><i data-lucide="file-text"></i>PDF</button>
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="vcaccess-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="security-access">Mở trang</button>
+                  </div>
+                </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Kế hoạch nâng cấp theo đợt</div>
                     <p class="report-card-desc">Xuất từ trang chi tiết của từng kế hoạch: tiến độ, runbook và host theo từng đợt.</p></div>
@@ -1178,7 +1188,7 @@
               <div class="report-grid">
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Gói bằng chứng ISO 27001</div>
-                    <p class="report-card-desc">Một file .zip cho một kỳ: PDF tổng hợp, PDF / Excel theo control A.5.30, A.8.6, A.8.8, A.8.9, A.8.13, A.8.32 (+ rà soát owner A.5.9 / A.5.18) và manifest SHA-256.</p>
+                    <p class="report-card-desc">Một file .zip cho một kỳ: PDF tổng hợp, PDF / Excel theo control A.5.30, A.8.2, A.8.6, A.8.8, A.8.9, A.8.13, A.8.32 (+ rà soát owner A.5.9 / A.5.18) và manifest SHA-256.</p>
                     <details class="rpt-opts" open><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                       <label class="field"><span>Kỳ</span><input data-opt="iso.period" maxlength="7" placeholder="2026-Q3 hoặc 2026"></label>
                       <p class="rpt-opt-note">Để trống: quý trước.</p>
@@ -1637,6 +1647,7 @@
 <script src="js/views/prechange.js?v=__ASSET_V__"></script>
 <script src="js/views/rollout.js?v=__ASSET_V__"></script>
 <script src="js/views/ransomware.js?v=__ASSET_V__"></script>
+<script src="js/views/vcaccess.js?v=__ASSET_V__"></script>
 <script src="js/views/itsm.js?v=__ASSET_V__"></script>
 <script src="js/views/config_audit.js?v=__ASSET_V__"></script>
 <script src="js/views/contention.js?v=__ASSET_V__"></script>

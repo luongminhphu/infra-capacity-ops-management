@@ -87,6 +87,20 @@ def a530(c: Ctx) -> Dict[str, Any]:
             "files": [("Khoi_phuc_DR.pdf", report_dr.build_pdf(d, c.user)), ("Khoi_phuc_DR.xlsx", excel_dr.build_xlsx(d))]}
 
 
+def a82(c: Ctx) -> Dict[str, Any]:
+    from .. import excel_vcaccess, report_vcaccess
+    from ..vcaccess import service
+    from ..vcaccess.models import VcPermReview
+    d = service.report(c.db)
+    reviews = c.db.query(VcPermReview).filter(VcPermReview.reviewed_at >= _utc(c.start), VcPermReview.reviewed_at < _utc(c.end)).count()
+    read = sum(v["read"] for v in d["vcenters"])
+    return {"empty": not read,
+            "facts": [("vCenter có dữ liệu quyền", read), ("Quyền cần rà soát", len(d["grants"])),
+                      ("Quyền đã xác nhận còn hạn", sum(g["review"]["status"] == "confirmed" for g in d["grants"])),
+                      ("Lượt xác nhận trong kỳ", reviews)],
+            "files": [("Quyen_quan_tri_vCenter.pdf", report_vcaccess.build_pdf(d, c.user)), ("Quyen_quan_tri_vCenter.xlsx", excel_vcaccess.build_xlsx(d))]}
+
+
 def a86(c: Ctx) -> Dict[str, Any]:
     from .. import data_access, history, report_pdf
     from ..config import get_settings
@@ -242,6 +256,8 @@ CONTROLS: List[Tuple[str, str, str, str, Callable[[Ctx], Dict[str, Any]]]] = [
      "Sự cố hạ tầng mở trong kỳ (MTTA / MTTR theo tháng, theo nguồn, đối tượng nhiều sự cố) và thay đổi vCenter; trạng thái sự cố lúc xuất.", a524),
     ("A.5.30", "A.5.30", "Sẵn sàng ICT cho liên tục kinh doanh",
      "RPO theo mức quan trọng, bản immutable, diễn tập khôi phục, backup và sức khoẻ VCSA.", a530),
+    ("A.8.2", "A.8.2", "Quyền truy cập đặc quyền",
+     "Ai có quyền quản trị trên từng vCenter (role, phạm vi, lan xuống), tài khoản ICO có thừa quyền không, xác nhận định kỳ (trạng thái lúc xuất; số lượt xác nhận trong kỳ).", a82),
     ("A.8.6", "A.8.6", "Quản lý năng lực (capacity)",
      "Capacity theo cluster (báo cáo Vận hành), nghẽn tài nguyên, nhu cầu năm và kế hoạch năm sau.", a86),
     ("A.8.7", "A.8.7", "Chống mã độc",

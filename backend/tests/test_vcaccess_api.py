@@ -41,7 +41,7 @@ def test_report_admin_only_and_v01_on_second_vcenter(synced, admin, app_):  # no
     assert {f["vcenterKey"] for f in d["findings"] if f["rule"] == "V01"} == {"vca2"}
     assert any(f["rule"] == "V03" for f in d["findings"]) and any(f["rule"] == "V02" for f in d["findings"])
     assert _login(app_, "viewer1").get("/api/vcaccess").status_code == 403
-    assert _login(app_, "viewer1").post("/api/vcaccess/confirm", json={"ids": [1]}).status_code == 403
+    assert _login(app_, "viewer1").post("/api/vcaccess/confirm", json={"items": [{"id": 1, "grantHash": "x"}]}).status_code == 403
 
 
 def test_confirm_removes_v03_of_that_row(synced, admin):
@@ -146,3 +146,10 @@ def test_unchecked_ico_keeps_last_check_until_26_hours(synced):
     service.store(db, "vca1", {"permissions": {**perm, "icoExtra": None}}, base)      # never checked
     db.commit()
     assert next(x for x in service.report(db, base)["vcenters"] if x["key"] == "vca1")["icoStatus"] == "unknown"
+
+
+def test_confirm_over_http(synced, admin):  # noqa: F811
+    row = next(g for g in admin.get("/api/vcaccess?vcenter=vca1").json()["grants"] if any(c.startswith("V03") for c in g["findings"]))
+    r = admin.post("/api/vcaccess/confirm", json={"items": [{"id": row["id"], "grantHash": row["grantHash"]}, {"id": 999999, "grantHash": "old"}], "note": "ok"})
+    assert r.status_code == 200 and r.json() == {"confirmed": 1, "skipped": 1}
+    assert admin.post("/api/vcaccess/confirm", json={"items": [], "note": ""}).status_code == 422

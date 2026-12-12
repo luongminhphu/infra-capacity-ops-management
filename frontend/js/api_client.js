@@ -897,6 +897,8 @@
   api.vcaccess = {
     'report': _apiFn('GET', '/vcaccess', [], 'vcaccess.report'),
     'confirm': _apiFn('POST', '/vcaccess/confirm', [], 'vcaccess.confirm'),
+    'reportPdf': _apiFn('GET', '/vcaccess/report.pdf', [], 'vcaccess.reportPdf'),
+    'reportXlsx': _apiFn('GET', '/vcaccess/report.xlsx', [], 'vcaccess.reportXlsx'),
   };
 
   api.vcenters = {
