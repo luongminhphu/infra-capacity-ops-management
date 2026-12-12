@@ -8,41 +8,11 @@
 | N2 | Kế hoạch nâng cấp firmware / bản vá theo đợt (OME baseline, VMSA, EoGS → thứ tự host theo cluster giữ N+1, khớp cửa sổ bảo trì, runbook, theo dõi) | | done (PR #323) |
 | N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | done (PR #324) |
 | N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #325) |
-| N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | doing |
+| N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #326) |
 | P1 | Hiệu năng (đo → Rust có điều kiện) + cân đối menu + chuẩn danh sách / khung phải + biểu đồ (chủ SP 12/12: làm sau N5, trước N6) | | todo |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
 
-# PLAN N5 — Điện & chỗ trong rack (12/12, đang làm)
-
-## Mục tiêu
-Kiểm kê → Thiết bị Data Center → tab **Rack & điện** (`#/assets/racks`): mỗi rack thấy U đã dùng / còn trống (khối trống liền nhất), thiết bị chồng U, công suất đang dùng so với kW cấp → 4 mức; trả lời được "còn đặt thêm máy X (n U, w W) vào rack nào". PDF / Excel ở Trung tâm báo cáo.
-
-## Ngoài phạm vi
-Điều khiển công suất (power cap / policy) của OME; nhóm vật lý Power Manager; nhập rack từ Excel; Inbox / MCP (hoãn); nhiệt độ / luồng gió.
-
-## Quyết định
-- D1 (chủ SP 12/12): vị trí thiết bị (rack, U bắt đầu, chiều cao U) **nhập tay trên ICO**; rack (tên, phòng / vị trí, số U, kW cấp, ngưỡng %) **admin khai trên ICO**.
-- D2 (chủ SP 12/12, chốt sau cùng: "Nếu đọc qua OME iDRAC thì ok giữ lại"): đọc công suất bằng `GET /api/DeviceService/Devices(<Id>)/Power` của OME (OME lấy từ iDRAC, không khai iDRAC riêng), chỉ GET, không plugin, không ngoại lệ mới; Power Manager đã gỡ. Dạng phản hồi chưa kiểm trên OME thật → parser phòng thủ, xin mẫu JSON.
-- D3 (sửa sau Gate 2) công suất chấm mức của mỗi thiết bị: khai tay `power_w` (admin đè, vd số PDU) > đo qua OME (ICO đọc ≤ 3 ngày; `peakW` khi `since` ≤ 35 ngày, ngoài ra `avgW`) > không rõ. Định mức PSU (OutputWatts lớn nhất) chỉ hiện là "trần định mức", không chấm. Ghi nguồn số trên mọi đầu ra (Gate 1 F2).
-- D4 mức rack: công suất % = Σ W / (kW × 1000); U % = U dùng / số U. AN TOÀN < ngưỡng (mặc định 80), THEO DÕI ≥ ngưỡng, CẢNH BÁO ≥ 90, VƯỢT NGƯỠNG ≥ 100 hoặc thiết bị chồng U / vượt số U. Có thiết bị không rõ công suất → mức công suất = chưa đủ dữ liệu (F3). Bỏ thiết bị `removed`; vị trí chỉ cho qty = 1; 0 U được (PDU).
-- D5 ghép thiết bị DC ↔ OME bằng `serial_key` = `norm_serial(service_tag)` (`shared/identity`).
-- D6 quyền: xem theo module dcassets (`get_current_user`), sửa rack / vị trí `require_admin`; `dc_rack` vào sao lưu cấu hình.
-
-## Tiêu chí hoàn thành
-- [ ] `pytest tests -q` pass; test calc có số cụ thể (chồng U, khối trống, % công suất, thứ tự nguồn số).
-- [ ] test quét `hardware/ome.py`: POST chỉ cho Sessions + MetricService/Metrics; mọi path khác GET.
-- [ ] demo: rack DEMO có số liệu, một rack chồng U, một rack ≥ 90 %.
-- [ ] ui_audit 1440 / 390 = 0; báo cáo ở Trung tâm báo cáo (`test_report_center`).
-
-## Task
-| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
-|----|-------|-----------|--------|------------|
-| N5-1 | OME Power Manager (opt-in) — thay bằng N5-1c | — | Cao | done → thay |
-| N5-1c | Đọc `Devices(Id)/Power` (GET), gỡ Power Manager, khôi phục quy tắc 1 | N5-1 | Cao (quy tắc 1) | done (Gate 2 chờ) |
-| N5-2 | `dc_rack` + cột vị trí / `power_w` ở `dc_assets` + `racks/calc.py` + `service.report` + router + registry + test | — | Cao (schema, endpoint) | todo |
-| N5-3 | Tab Rack & điện + form vị trí + PDF / Excel + Trung tâm báo cáo + docs | N5-1, N5-2 | TB | todo |
-
-# PLAN P1 — Hiệu năng · cân đối menu · chuẩn chi tiết · biểu đồ (chờ, bắt đầu sau khi N5 merge)
+# PLAN P1 — Hiệu năng · cân đối menu · chuẩn chi tiết · biểu đồ (đang làm, sau N5 merge)
 ## Yêu cầu chủ SP (12/12)
 Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; phân bổ chức năng các mục chính cân đối (tránh mục quá mỏng / quá dày); giao diện lúc navigator lúc sheet không đồng nhất; thiếu biểu đồ / chart / heatmap trực quan, chuyên nghiệp.
 ## Quyết định chủ SP (12/12)

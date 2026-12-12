@@ -1,26 +1,3 @@
-# Gate 2 N5-1c + N5-2 (12/12): PASS WITH CONCERNS → N5-2b
-- F1 [Major] seed_demo ghi DB thật + vỡ unique — Accepted: chỉ khi mọi vCenter demo và dc_assets không có dòng ngoài `demo:`; có `demo:` rồi thì bỏ; commit riêng khỏi dr.seed_demo.
-- F2 [Major] máy 4xx vĩnh viễn / hết ngân sách — Accepted: 4xx từng máy không làm "chưa xong"; hết ngân sách thì vòng sau đọc máy cũ nhất / chưa có trước; ghi thời lượng vòng.
-- F3 [Major] thiếu powerW xoá số khai — Accepted: chỉ ghi khi có khoá. F4 — Accepted: số đo một dòng mỗi serial_key. F5 — Accepted: rack có lỗi vị trí ra danh sách "sửa vị trí trước"; gộp lỗi chồng theo cặp + khoảng U.
-- F6 / Q1 — Quyết định Opus: **khai tay > đo** (admin chủ động đè, vd số PDU); đo = peakW khi `since` ≤ 35 ngày, ngoài ra avgW (đỉnh tích luỹ lâu năm không đại diện); report trả currentW / avgW / peakW / sinceAt / powerBasis. Ghi PLAN D3.
-- F7 — Accepted hết (bỏ tham số thừa / dùng thật, Counter, PUT rack giữ giá trị khi thiếu khoá + warnings khi giảm U, omeMissing bỏ qua dòng removed, CLAUDE.md ở N5-3). A1 — Accepted: thêm 3 cột hw_power_state vào additive, max_w nullable an toàn.
-
-# Gate 2 N5-1 (12/12): PASS WITH CONCERNS → N5-1b
-- F1 [Major] lỗi mạng giữa vòng Metrics giữ khoá nguồn hàng giờ — Accepted: lỗi không có HTTP status → raise (power unset, thử vòng sau) + ngân sách thời gian.
-- F2 [Major] đọc một phần thay cả bảng — Accepted: chỉ thay máy đọc được, xoá máy không còn trong MonitoredDevices, máy lỗi giữ dòng cũ.
-- F3 / Q2 — Accepted: chỉ đặt power_at khi đọc xong hoặc 4xx; mọi máy 403 → ghi chú quyền. F4 — Accepted: không dòng nào có Id → "không ghép được". F5 — Accepted: bỏ điểm ≤ 0. F6 — Accepted: demo → thật ép tắt powerManager trừ khi gửi rõ. F7 / Q1 — Accepted (N5-2b): tuổi số đo theo captured_at, chỉ dùng khi nguồn đang bật powerManager.
-
-# Gate 1 N5 — Điện & chỗ trong rack (12/12): PASS WITH CONCERNS
-- F1 [Major] POST Metrics không xét body — Accepted: allow theo cấu hình (chỉ khi `powerManager`), một hàm dựng body từ hằng số (chỉ EntityId int), test body + quét "POST" trong hardware/, quy tắc 1 cấm PowerService ngoài GET MonitoredDevices và mọi `*/Actions/*`.
-- F2 [Major] định mức PSU thổi phồng — Accepted: mức chỉ từ đo + khai; định mức PSU (max OutputWatts, parse từ `hw_part_state.detail`) hiện riêng là "trần định mức", không chấm mức.
-- F3 [Major] thiếu số vẫn AN TOÀN — Accepted: có thiết bị không có số đo / khai → mức công suất = chưa đủ dữ liệu; rack đó bị gắn cờ trong "đặt thêm".
-- F4 [Major] host chỉ có trong OME — Accepted: danh sách "máy OME chưa có trong thiết bị DC" + nút tạo thiết bị điền sẵn (form hiện có).
-- F5 [Major] nhập lại Excel — Accepted: vị trí / `power_w` KHÔNG vào `_COLS`; `plan()` chuyển vị trí sang dòng mới cùng serial_key với đúng một dòng missing + xem trước nêu số; calc bỏ `removed`; chỉ đặt vị trí khi qty = 1; số đo một lần mỗi serial_key; endpoint vị trí riêng.
-- F6 [Major] tải + số đo cũ — Accepted: `plan_for["power"]` mỗi `OME_POWER_HOURS` (24), trần `OME_POWER_MAX_DEVICES` (500), chỉ id trong MonitoredDevices, thay theo nguồn khi đọc được; số đo > 3 ngày rơi về bậc sau.
-- F7 [Minor] — Accepted: rack_id ON DELETE SET NULL; `dc_rack` cùng nhóm với dc_assets trong registry, `hw_power_state` loại trừ; gen_api_client + summary; `dc_rack.location` là vị trí rack, `dc_assets.location` giữ chữ từ Excel.
-- F8 [Minor] — Accepted một phần: cho chiều cao 0 U (PDU, không chiếm U); chặn khi lưu vượt số U; "dùng chung U" (half-width / sled) ghi là giới hạn.
-- Q1 → nhãn ô "Công suất dùng được (kW)", gợi ý: cấp 2N thì nhập một nhánh. Q2 → max của Duration 6 (1 tháng) để chấm, avg hiện kèm. Q3 → role Viewer có gọi được Metrics không: hỏi chủ SP thử, 403 → ghi chú trên nguồn, không lỗi đồng bộ. A1 → parser phòng thủ (chuỗi điểm hoặc một giá trị; lạ → None), fixture theo script mẫu Dell.
-
 # CHALLENGES — ICO tự mô tả (10/12)
 
 Gate 1 (plan + `docs/design/ico-architecture-model.md`), kết luận PASS WITH CONCERNS.
@@ -209,9 +186,3 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 - G4-F8 [Minor] `issue()` dựng cả nguồn → Deferred (một appliance, chi phí nhỏ); thêm "theo node" vào câu giới hạn.
 - G4-F9 [Minor] → Accepted: không dự báo đầy khi đã `crit`; mức tính trên % đã làm tròn 1 chữ số.
 - Q1 (từ vựng `type` thật), A1 (`mediaServer` ↔ hostname instance) → chờ mẫu `health/hardware` thật của người dùng.
-
-## Gate 2 N5-3 (PASS WITH CONCERNS)
-- F1 [Major] máy OME không tag / trùng serial đã thanh lý → Accepted → N5-3b.
-- F2–F6 [Minor] sơ đồ chồng U, dữ liệu cũ, powerW ngầm, ngày UTC, PDF note + test escape → Accepted → N5-3b.
-- Q1 qty > 1 giữ rack_id "ma" → Deferred (sửa ở trang Thiết bị DC; ghi chú tách dòng đã có).
-- /simplify N5: S1,2,4,5,6,7,10–15 → N5-3b; S3 (gộp kiểm chồng U trong place), S8 (bỏ measured_at), S9 → Rejected (đổi hành vi / schema, lợi ích nhỏ).
