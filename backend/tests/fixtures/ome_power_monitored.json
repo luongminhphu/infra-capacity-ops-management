@@ -1,4 +1,0 @@
-{"@odata.count": 2, "value": [
-  {"Id": 10074, "DeviceName": "idrac-7fhkz53", "ServiceTag": "7FHKZ53", "Model": "PowerEdge R750", "IsPartOfGroup": false, "PowerPolicyCapable": true},
-  {"Id": 10075, "DeviceName": "idrac-9qwxy63", "ServiceTag": "9QWXY63", "Model": "PowerEdge R750", "IsPartOfGroup": false, "PowerPolicyCapable": true}
-]}

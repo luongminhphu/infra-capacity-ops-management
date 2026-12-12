@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 from ..vcenter.demo_generator import CLUSTER_PLAN, demo_service_tag
 from . import HardwareConfig
 from .ome import (
-    merge_compliance, parse_alert, parse_compliance, parse_device, parse_inventory, parse_power, parse_subsystems,
+    merge_compliance, parse_alert, parse_compliance, parse_device, parse_device_power, parse_inventory, parse_subsystems,
     parse_warranty,
 )
 
@@ -124,12 +124,14 @@ def _alerts(specs: List[Dict[str, Any]], today: dt.date, device_ids: Dict[str, i
 
 
 def _power(spec: Dict[str, Any], today: dt.date) -> Dict[str, Any]:
-    """MetricService/Metrics answer of one demo server: max 280–520 W (stable per service tag), avg ≈ 60 % of it.
-    The second bare-metal server answers without a max-power point (parse_power → None)."""
-    mx = 280 + int(hashlib.sha1(spec["tag"].encode()).hexdigest()[:4], 16) % 241
-    ts = f"{today} 01:00:00.000"
-    pts = [] if spec["name"] == BARE_METAL[1][0] else [{"Type": 1, "Value": mx, "Timestamp": ts}]
-    return {"Value": pts + [{"Type": 3, "Value": round(mx * 0.6, 1), "Timestamp": ts}]}
+    """Devices(Id)/Power answer of one demo server: current 180–420 W, peak 300–560 W (stable per service tag), avg = current - 15,
+    window 30 days. The second bare-metal server answers `{}` (parse_device_power → None)."""
+    if spec["name"] == BARE_METAL[1][0]:
+        return {}
+    h = int(hashlib.sha1(spec["tag"].encode()).hexdigest()[:8], 16)
+    cur = 180 + h % 241
+    return {"instantaneousPower": str(cur), "avgPower": str(cur - 15), "peakPower": str(300 + (h >> 8) % 261), "unit": "watt",
+            "peakPowerTimeStamp": f"{today - dt.timedelta(days=3)} 14:00:00.000", "since": f"{today - dt.timedelta(days=30)} 00:00:00.000"}
 
 
 def _specs(cfg: HardwareConfig) -> List[Dict[str, Any]]:
@@ -180,9 +182,9 @@ def collect(cfg: HardwareConfig, plan: Optional[Dict[str, Any]] = None) -> Dict[
         out["baselineConfigured"] = True
     if plan.get("warranty"):
         out["warranties"] = [w for sp in specs for w in (parse_warranty(r) for r in _warranty(sp, today)) if w]
-    if plan.get("power") and cfg.power_manager:
-        out["power"] = {"values": {ids[sp["tag"]]: p for sp in specs if (p := parse_power(_power(sp, today)))},
-                        "monitored": {ids[sp["tag"]] for sp in specs}, "complete": True}
+    if plan.get("power"):
+        out["power"] = {"values": {ids[sp["tag"]]: p for sp in specs if (p := parse_device_power(_power(sp, today)))},
+                        "seen": set(ids.values()), "complete": True}
     since = plan.get("alertsSince")
     if since is not None:
         alerts = [a for a in (parse_alert(r) for r in _alerts(specs, today, ids)) if a]

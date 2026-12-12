@@ -194,16 +194,20 @@ class HwAlert(Base):
 
 
 class HwPowerState(Base):
-    """N5: system power of a monitored server from OME Power Manager — max / avg over the last month (replaced per source)."""
+    """N5: power of a server read through iDRAC (OME Devices(Id)/Power): current / avg / peak since `since_at`.
+    `max_w` = peak (the figure graded against rack power); `measured_at` = when ICO read it. One row per server, replaced per read."""
     __tablename__ = "hw_power_state"
     __table_args__ = (UniqueConstraint("source_key", "device_id", name="uq_hw_power_state"),)
 
     id = Column(Integer, primary_key=True)
     source_key = Column(String(64), nullable=False)
     device_id = Column(Integer, nullable=False)                 # OME device Id
-    max_w = Column(Float, nullable=False)
+    current_w = Column(Float)
+    max_w = Column(Float)                                       # peakPower; None when OME gives only a current value
     avg_w = Column(Float)
-    measured_at = Column(DateTime)                              # newest sample timestamp (UTC)
+    peak_at = Column(DateTime)
+    since_at = Column(DateTime)                                 # start of the avg / peak window reported by iDRAC
+    measured_at = Column(DateTime)                              # ICO read time (UTC)
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 

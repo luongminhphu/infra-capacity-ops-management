@@ -28,7 +28,7 @@ const SRC_DEFAULTS = {
     passLabel: 'Client Secret', userHint: 'Service Principal Read-Only', hostHint: 'api.central.sophos.com' },
 };
 /* Which credential fields each kind uses: user + password, API key / token, NetBackup-only fields. */
-const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up', 'pve'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up', 'ome'], gestioip: ['up', 'ipam', 'std'], sdp: ['key', 'sdp'], sophos: ['up'], zabbix: ['key', 'zbx'], flex: ['key'], elastic: ['key', 'std', 'fleet'], pmp: ['key', 'std'] };
+const SRC_FIELDS = { vcenter: ['up'], proxmox: ['up', 'pve'], nutanix: ['up'], netbackup: ['up', 'key', 'nbu'], pure: ['key'], netapp: ['up'], ome: ['up'], gestioip: ['up', 'ipam', 'std'], sdp: ['key', 'sdp'], sophos: ['up'], zabbix: ['key', 'zbx'], flex: ['key'], elastic: ['key', 'std', 'fleet'], pmp: ['key', 'std'] };
 
 function srcSetStatus(msg, isErr) { uiSetStatus('#srcStatus', msg, isErr ? 'error' : ''); }
 
@@ -162,7 +162,6 @@ function srcFormPayload() {
     demo: $('#srcDemo').checked, credentialExpires: $('#srcExpires').value,
   };
   if (kind === 'proxmox') p.guestAgent = $('#srcGuestAgent').checked;
-  if (kind === 'ome') p.powerManager = $('#srcPowerManager').checked;
   if (SRC_FIELDS[kind].includes('key')) p.apiKey = $('#srcApiKey').value;
   if (kind === 'sdp') {
     Object.assign(p, { apiKey: $('#srcApiKey').value, templates: $('#srcSdpTemplates').value, backfillFrom: $('#srcSdpFrom').value,
@@ -212,7 +211,6 @@ function openSourceDialog(kind, item) {
   $$('#srcDialog .src-nbu').forEach(el => el.classList.toggle('hidden', !fields.includes('nbu')));
   $$('#srcDialog .src-ipam').forEach(el => el.classList.toggle('hidden', !fields.includes('ipam')));
   $$('#srcDialog .src-pve').forEach(el => el.classList.toggle('hidden', !fields.includes('pve')));
-  $$('#srcDialog .src-ome').forEach(el => el.classList.toggle('hidden', !fields.includes('ome')));
   $$('#srcDialog .src-zbx').forEach(el => el.classList.toggle('hidden', !fields.includes('zbx')));
   $$('#srcDialog .src-std').forEach(el => el.classList.toggle('hidden', !fields.includes('std') && !fields.includes('zbx')));  // scheme + HTTP warning shared with Zabbix
   $$('#srcDialog .src-fleet').forEach(el => el.classList.toggle('hidden', !fields.includes('fleet')));
@@ -255,7 +253,6 @@ function openSourceDialog(kind, item) {
   $('#srcSdpRate').value = v.ratePerMin || '';
   $('#srcSdpEvery').value = v.intervalMinutes || '';
   $('#srcGuestAgent').checked = !!v.guestAgent;
-  $('#srcPowerManager').checked = !!v.powerManager;
   $('#srcVerify').checked = !!v.verifySsl;
   $('#srcCaPem').value = v.caPem || '';
   $('.src-ca').classList.toggle('hidden', !v.verifySsl);
@@ -335,7 +332,6 @@ function bindSourcesPanel() {
   dlg.addEventListener('close', () => { $('#srcPassword').value = ''; $('#srcApiKey').value = ''; });
   $('#srcZbxScheme').addEventListener('change', () => srcZbxWarn(true));
   $('#srcVerify').addEventListener('change', e => $('.src-ca').classList.toggle('hidden', !e.target.checked));
-  $('#srcDemo').addEventListener('change', e => { if (!e.target.checked) $('#srcPowerManager').checked = false; });   // demo → real: Power Manager stays off until ticked
   $('#btnSrcTest').addEventListener('click', async () => {
     const btn = $('#btnSrcTest');
     btn.disabled = true;
