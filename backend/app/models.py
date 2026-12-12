@@ -963,6 +963,11 @@ class DcAsset(Base):
     decision_at = Column(DateTime)
     disposed_on = Column(Date)                     # exit date decided in ICO (removed = true); kept over re-imports
     exit_kind = Column(String(16))                 # dispose (Thanh lý) | transfer (Luân chuyển cho HN); NULL = dispose
+    # N5 placement — written only by routers/racks.py (never by the Excel import / manual form, see dc_assets._COLS)
+    rack_id = Column(Integer, ForeignKey("dc_rack.id", ondelete="SET NULL"), index=True)
+    u_start = Column(Integer)
+    u_height = Column(Integer)                     # 0 = PDU, takes no U
+    power_w = Column(Integer)                      # declared power of this device, W
 
 
 class SizingScenario(Base):
@@ -1023,6 +1028,7 @@ from .owners import models as _owners_models  # noqa: E402,F401
 
 # Server hardware from Dell OME (G4).
 from .hardware import models as _hardware_models  # noqa: E402,F401
+from .racks import models as _racks_models  # noqa: E402,F401
 # IPAM (GestióIP) state, read-only source (docs/design/ico-correlation.md).
 from .ipam import models as _ipam_models  # noqa: E402,F401
 from .correlation import models as _correlation_models  # noqa: E402,F401

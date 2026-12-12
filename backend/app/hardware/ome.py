@@ -5,6 +5,7 @@ Session: POST /api/SessionService/Sessions {"UserName", "Password", "SessionType
   * /api/DeviceService/Devices — OData pages ($top / $skip, follow @odata.nextLink); servers only (Type 1000);
   * /api/DeviceService/Devices(<Id>)/SubSystemHealth — only for devices whose rollup Status is not normal
     (a normal rollup means every subsystem is normal, so healthy servers cost no extra call).
+  * N5: /api/DeviceService/Devices(<Id>)/Power — real-time power read through iDRAC, GET only, one call per server.
 Field names follow the OME 4.x API guide; where a real appliance answers differently, the parser accepts both
 (e.g. RollupStatus as string or number, Identifier vs DeviceServiceTag) — see tests/fixtures/ome_*.json.
 
@@ -14,9 +15,11 @@ anything else → warn with the reason "không có dữ liệu" (ICO's 4 levels:
 import datetime as dt
 import logging
 import re
+import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..config import get_settings
 from ..shared.identity import norm_ip, norm_mac, norm_serial
 from ..storage.http import JsonClient
 from . import HardwareConfig, HardwareError
@@ -39,6 +42,7 @@ MAX_BASELINES = 20
 MAX_ALERT_PAGES = 25             # 5 000 alerts per round; the rest next round (the cursor only moves over stored ones)
 HARDWARE_ALERT_CATEGORY = "system health"
 ALERT_SEVERITY = {16: "crit", 8: "bad", 1: "warn"}          # 2 info / 4 normal → info
+
 
 STATUS_LEVEL = {1000: "ok", 3000: "bad", 4000: "crit"}
 STATUS_LABEL = {1000: "Bình thường", 2000: "Không xác định", 3000: "Cảnh báo", 4000: "Nghiêm trọng", 5000: "Không có trạng thái"}
@@ -299,6 +303,30 @@ def parse_alert(r: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "message": _txt(r.get("Message"), 2000), "at": at}
 
 
+def _watts(v: Any) -> Optional[float]:
+    try:
+        f = float(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+    return f if 0 < f < float("inf") else None
+
+
+def parse_device_power(payload: Any) -> Optional[Dict[str, Any]]:
+    """Devices(Id)/Power answer → {currentW, avgW, peakW, peakAt, since}; None when it is not watts or carries no positive
+    current / peak value. Defensive: the shape is not documented (numbers may be strings, `power` for `instantaneousPower`)."""
+    if not isinstance(payload, dict):
+        return None
+    unit = str(payload.get("unit") or payload.get("powerUnit") or "").strip().lower()
+    if unit and unit not in ("watt", "watts", "w"):
+        return None
+    cur = _watts(payload.get("instantaneousPower", payload.get("power")))
+    peak = _watts(payload.get("peakPower"))
+    if cur is None and peak is None:
+        return None
+    return {"currentW": cur, "avgW": _watts(payload.get("avgPower")), "peakW": peak,
+            "peakAt": _parse_time(payload.get("peakPowerTimeStamp")), "since": _parse_time(payload.get("since"))}
+
+
 class OmeClient:
     def __init__(self, cfg: HardwareConfig):
         if not (cfg.username and cfg.password):
@@ -390,9 +418,57 @@ def collect(cfg: HardwareConfig, plan: Optional[Dict[str, Any]] = None) -> Dict[
                 "warranties", [w for w in (parse_warranty(r) for r in c.pages(WARRANTIES)) if w]))
         if plan.get("alertsSince") is not None:
             _optional(out, "Alert", lambda: out.__setitem__("alerts", _read_alerts(c, plan["alertsSince"])))
+        if plan.get("power"):
+            _optional(out, "Công suất", lambda: _read_power(c, devices, out, plan.get("powerOrder")))
         return out
     finally:
         c.logout()
+
+
+def _read_power(c: OmeClient, devices: List[Dict[str, Any]], out: Dict[str, Any], order: Optional[List[int]] = None) -> None:
+    """Devices(Id)/Power of every connected server, never-read servers first then the oldest read (`order` = device ids
+    already stored, oldest first), so a round cut by the cap / budget continues where it stopped. out["power"] = {values,
+    seen, complete}; None = no server readable (all 401 / 403), noted. Raises on a failure without HTTP status (timeout) so
+    out["power"] stays unset and the next round retries; a server that answers 4xx / 5xx is skipped and keeps its stored row.
+    complete = every server tried within the cap, no 5xx, budget not exhausted (a 4xx server does not hold the round open)."""
+    seen = {d["deviceId"] for d in devices}
+    rank = {dev: i for i, dev in enumerate(order or [])}
+    todo = sorted((d["deviceId"] for d in devices if d.get("connection") is not False), key=lambda x: rank.get(x, -1))
+    cfg = get_settings()
+    started = time.monotonic()
+    budget = started + cfg.ome_power_budget_seconds
+    max_n = max(1, cfg.ome_power_max_devices)
+    capped = todo[:max_n]
+    values: Dict[int, Dict[str, Any]] = {}
+    failed = denied = tried = server_err = 0
+    for dev in capped:
+        if time.monotonic() > budget:
+            break
+        tried += 1
+        try:
+            p = parse_device_power(c.get(f"{DEVICES}({dev})/Power"))
+        except HardwareError as exc:
+            if not (exc.status and 400 <= exc.status < 600):
+                raise
+            logger.info("OME Power of device %s: %s", dev, exc)
+            failed += 1
+            denied += exc.status in (401, 403)
+            server_err += exc.status >= 500
+            continue
+        if p:
+            values[dev] = p
+    logger.info("OME Power: %d máy trong %.1f giây (%d đọc được)", tried, time.monotonic() - started, len(values))
+    if denied and denied == tried:
+        out["warnings"].append("Tài khoản OME không đủ quyền đọc công suất máy chủ.")
+        out["power"] = None
+        return
+    if tried < len(capped):
+        out["warnings"].append(f"Công suất: hết thời gian, đọc được {tried} / {len(capped)} máy.")
+    if len(todo) > max_n:
+        out["warnings"].append(f"Công suất: chỉ đọc {max_n} / {len(todo)} máy.")
+    if failed:
+        out["warnings"].append(f"Công suất: {failed} máy không đọc được.")
+    out["power"] = {"values": values, "seen": seen, "complete": tried == len(capped) and not server_err}
 
 
 def _optional(out: Dict[str, Any], label: str, fn) -> None:

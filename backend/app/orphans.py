@@ -28,8 +28,8 @@ from .std_agents.models import StdAgentHost, StdAgentSourceState
 from .vcaccess.models import VcAccessState, VcPermState
 from .flex.models import FlexComponent, FlexNode, FlexSourceState
 from .hardware.models import (
-    HwAlert, HwComponentHealth, HwDeviceInventory, HwDeviceState, HwDiskState, HwFirmwareState, HwPartState, HwSourceState,
-    HwWarranty,
+    HwAlert, HwComponentHealth, HwDeviceInventory, HwDeviceState, HwDiskState, HwFirmwareState, HwPartState, HwPowerState,
+    HwSourceState, HwWarranty,
 )
 
 FAMILIES = {"vcenter": "Nền tảng ảo hoá", "netbackup": "Máy chủ backup", "storage": "Storage", "hardware": "Phần cứng (Dell OME)",
@@ -83,7 +83,7 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
         ("Sức khoẻ linh kiện", HwComponentHealth, "source_key"), ("Ổ đĩa", HwDiskState, "source_key"),
         ("Linh kiện", HwPartState, "source_key"), ("Firmware", HwFirmwareState, "source_key"),
         ("Inventory máy chủ", HwDeviceInventory, "source_key"), ("Bảo hành Dell", HwWarranty, "source_key"),
-        ("Alert phần cứng", HwAlert, "source_key"), ("Máy chủ", HwDeviceState, "source_key"),
+        ("Alert phần cứng", HwAlert, "source_key"), ("Công suất máy chủ", HwPowerState, "source_key"), ("Máy chủ", HwDeviceState, "source_key"),
         ("Trạng thái nguồn", HwSourceState, "source_key"),
     ],
 }

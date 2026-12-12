@@ -96,6 +96,8 @@ const PAGES = [
       desc: 'Ai đang giữ một IP hoặc một dải mạng, từ khi nào, trước đó là máy nào.', scope: [] },
     { id: 'dc-assets', view: 'dcassets', icon: 'warehouse', label: 'Thiết bị Data Center', title: 'Kiểm kê — thiết bị Data Center',
       desc: 'Danh sách thiết bị nhập từ Excel: tuổi theo chính sách 5 năm, bảo hành phần cứng và license / firmware ghép theo số serial với Opex.', scope: [] },
+    { id: 'assets-racks', view: 'racks', icon: 'server-cog', label: 'Rack & điện', title: 'Kiểm kê — rack & điện',
+      desc: 'U đã dùng, khối U trống và công suất của từng rack; tìm rack còn chỗ cho một máy mới.', scope: [] },
     { id: 'lic-hardware', view: 'licensing', sub: 'hardware', icon: 'cpu', label: 'Thông số host', title: 'Kiểm kê — thông số host',
       desc: 'Model, phiên bản hypervisor (ESXi, Proxmox VE, AHV), socket, physical core, logical thread, RAM và số VM của từng host.', scope: ['vcenter', 'cluster'] },
     { id: 'lic-os', view: 'licensing', sub: 'os', icon: 'app-window', label: 'HĐH guest', title: 'Kiểm kê — HĐH guest',
@@ -233,7 +235,7 @@ const MENU = [
   ] },
   { label: 'Tài sản & Hệ thống', icon: 'server', entries: [
     { key: 'assets', label: 'Kiểm kê', icon: 'server', tabs: [
-      ['inventory', '', 'Host & VM'], ['assets-summary', 'summary', 'Tổng hợp tài sản'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center'],
+      ['inventory', '', 'Host & VM'], ['assets-summary', 'summary', 'Tổng hợp tài sản'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center'], ['assets-racks', 'racks', 'Rack & điện'],
       ['assets-xcheck', 'xcheck', 'Đối soát dữ liệu'], ['assets-ip', 'ip', 'Tra IP']] },
     { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí theo hệ thống'],
       ['systems-reclaim', 'reclaim', 'Thu hồi tài nguyên']] },
@@ -278,6 +280,7 @@ const MODULES = {
   assetsummary: ['licensing_summary'],
   sla: ['sla'],
   dcassets: ['dc_assets'],
+  racks: ['racks'],
   lifecycle: ['lifecycle'],
   retention: ['retention'],
   cfgbackup: ['config_backup'],
@@ -326,6 +329,7 @@ const VIEWS = {
   inventory: { section: '#viewInventory', render: () => renderInventoryView() },
   assetsummary: { module: 'assetsummary', section: '#viewAssetSummary', render: () => callIf('renderAssetSummaryView') },
   dcassets: { module: 'dcassets', section: '#viewDcAssets', render: () => callIf('renderDcAssetsView') },
+  racks: { module: 'racks', section: '#viewRacks', render: () => callIf('renderRacksView') },
   xcheck: { section: '#viewXcheck', render: () => callIf('renderXcheckView') },
   iplookup: { section: '#viewIpLookup', render: () => callIf('renderIpLookupView') },
   hardware: { section: '#viewHardware', render: () => callIf('renderHardwareView') },

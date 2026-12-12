@@ -67,7 +67,7 @@ TABLES: Dict[str, Entry] = {
                   "quotations quote_requests renovation_cost_groups renovation_costs renovation_projects "
                   "spend_categories spend_cost_centers spend_files spend_payment_doc_defaults spend_quote_layouts "
                   "spend_reminder_log spend_sequences spend_vendors sol_case sol_option sol_option_quote "
-                  "sol_vendor_quote sol_vendor_quote_config sol_vendor_quote_line dc_assets license_entitlements "
+                  "sol_vendor_quote sol_vendor_quote_config sol_vendor_quote_line dc_rack dc_assets license_entitlements "
                   "itsm_year_plan sizing_scenario"),
 }
 
@@ -86,7 +86,7 @@ EXCLUDED: Dict[str, str] = {
          "backup_image_state backup_try_log"),
     **_x("thu thập storage / phần cứng / IPAM / giám sát / endpoint / agent / ServiceDesk",
          "storage_alert_states storage_array_states storage_volume_states hw_alert hw_component_health "
-         "hw_device_inventory hw_device_state hw_disk_state hw_firmware_state hw_part_state hw_source_state "
+         "hw_device_inventory hw_device_state hw_disk_state hw_firmware_state hw_part_state hw_power_state hw_source_state "
          "hw_warranty ipam_host ipam_network ipam_source_state ipam_vlan zbx_host zbx_source_state flex_source_state flex_node flex_component ep_alert "
          "ep_endpoint ep_software ep_source_state ep_vm_match std_agent_host std_agent_source_state itsm_request "
          "itsm_request_ci itsm_request_line itsm_source_state"),

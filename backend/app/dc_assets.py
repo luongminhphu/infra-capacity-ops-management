@@ -11,7 +11,7 @@ acquisition date, never read.
 import datetime as dt
 import logging
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -237,6 +237,9 @@ _COLS = {"category": "category", "business": "business_function", "bizType": "bi
          "acquiredOn": "acquired_on", "location": "location", "qty": "qty", "removed": "removed", "notes": "notes", "sheet": "sheet"}
 
 
+_PLACEMENT = ("rack_id", "u_start", "u_height", "power_w")     # written by routers/racks.py only, never part of _COLS
+
+
 def _values(r: Dict[str, Any]) -> Dict[str, Any]:
     return {col: (r[f] if r[f] != "" else None) if isinstance(r[f], str) else r[f] for f, col in _COLS.items()}
 
@@ -258,7 +261,16 @@ def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, A
     keys = {r["key"] for r in parsed["rows"]}
     cats = {s["category"] for s in parsed["sheets"]} | {r["category"] for r in parsed["rows"]}
     missing = [a for k, a in existing.items() if k not in keys and not a.removed and a.category in cats and a.sheet]
-    return {"new": new, "update": upd, "same": same, "missing": missing, "markMissing": mark_missing, "existing": existing}
+    # N5 (F5): a re-import that renames a device (new key, same serial) moves its rack position to the new row
+    old_by_serial = defaultdict(list)
+    for a in missing:
+        old_by_serial[a.serial_key].append(a)
+    new_serials = Counter(r["serialKey"] for r in new if r["serialKey"])
+    carry = [(r, old_by_serial[r["serialKey"]][0]) for r in new
+             if r["serialKey"] and new_serials[r["serialKey"]] == 1 and len(old_by_serial[r["serialKey"]]) == 1
+             and (old_by_serial[r["serialKey"]][0].rack_id is not None or old_by_serial[r["serialKey"]][0].power_w is not None)]
+    return {"new": new, "update": upd, "same": same, "missing": missing, "markMissing": mark_missing, "existing": existing,
+            "carry": carry}
 
 
 def public_plan(parsed: Dict[str, Any], p: Dict[str, Any]) -> Dict[str, Any]:
@@ -268,7 +280,8 @@ def public_plan(parsed: Dict[str, Any], p: Dict[str, Any]) -> Dict[str, Any]:
                "acquiredOn": r["acquiredOn"].isoformat() if r["acquiredOn"] else None, "removed": r["removed"],
                "action": action.get(id(r), "same")} for r in parsed["rows"]][:300]
     return {"sheets": parsed["sheets"], "counts": {"rows": len(parsed["rows"]), "new": len(p["new"]), "update": len(p["update"]),
-            "same": len(p["same"]), "errors": len(parsed["errors"]), "missing": len(p["missing"])},
+            "same": len(p["same"]), "errors": len(parsed["errors"]), "missing": len(p["missing"]),
+            "carryPlacement": len(p["carry"])},
             "rows": sample, "errors": parsed["errors"][:200], "duplicateSerials": parsed["duplicateSerials"][:100],
             "duplicateTags": parsed["duplicateTags"][:100],
             "missing": [{"deviceId": a.device_id, "serial": a.serial, "assetTag": a.asset_tag} for a in p["missing"][:100]]}
@@ -276,8 +289,14 @@ def public_plan(parsed: Dict[str, Any], p: Dict[str, Any]) -> Dict[str, Any]:
 
 def apply(db: Session, p: Dict[str, Any], username: str) -> Dict[str, int]:
     now = dt.datetime.utcnow()
+    created = {}
     for r in p["new"]:
-        db.add(DcAsset(asset_key=r["key"], imported_at=now, updated_by=username, **_values(r)))
+        created[r["key"]] = DcAsset(asset_key=r["key"], imported_at=now, updated_by=username, **_values(r))
+        db.add(created[r["key"]])
+    for r, old in p["carry"]:
+        for c in _PLACEMENT:
+            setattr(created[r["key"]], c, getattr(old, c))
+            setattr(old, c, None)               # also without "mark missing": no phantom overlap from the old row
     for r in p["update"]:
         a = p["existing"][r["key"]]
         for c, v in _values(r).items():

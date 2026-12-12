@@ -11,7 +11,8 @@ from typing import Any, Dict, List, Optional
 from ..vcenter.demo_generator import CLUSTER_PLAN, demo_service_tag
 from . import HardwareConfig
 from .ome import (
-    merge_compliance, parse_alert, parse_compliance, parse_device, parse_inventory, parse_subsystems, parse_warranty,
+    merge_compliance, parse_alert, parse_compliance, parse_device, parse_device_power, parse_inventory, parse_subsystems,
+    parse_warranty,
 )
 
 BARE_METAL = (("db-oracle-01", "PowerEdge R760"), ("backup-media-01", "PowerEdge R660xs"))
@@ -122,6 +123,17 @@ def _alerts(specs: List[Dict[str, Any]], today: dt.date, device_ids: Dict[str, i
     return out
 
 
+def _power(spec: Dict[str, Any], today: dt.date) -> Dict[str, Any]:
+    """Devices(Id)/Power answer of one demo server: current 180–420 W, peak 300–560 W (stable per service tag), avg = current - 15,
+    window 30 days. The second bare-metal server answers `{}` (parse_device_power → None)."""
+    if spec["name"] == BARE_METAL[1][0]:
+        return {}
+    h = int(hashlib.sha1(spec["tag"].encode()).hexdigest()[:8], 16)
+    cur = 180 + h % 241
+    return {"instantaneousPower": str(cur), "avgPower": str(cur - 15), "peakPower": str(300 + (h >> 8) % 261), "unit": "watt",
+            "peakPowerTimeStamp": f"{today - dt.timedelta(days=3)} 14:00:00.000", "since": f"{today - dt.timedelta(days=30)} 00:00:00.000"}
+
+
 def _specs(cfg: HardwareConfig) -> List[Dict[str, Any]]:
     specs: List[Dict[str, Any]] = []
     for vi, vc in enumerate(_demo_vcenters()):
@@ -170,6 +182,9 @@ def collect(cfg: HardwareConfig, plan: Optional[Dict[str, Any]] = None) -> Dict[
         out["baselineConfigured"] = True
     if plan.get("warranty"):
         out["warranties"] = [w for sp in specs for w in (parse_warranty(r) for r in _warranty(sp, today)) if w]
+    if plan.get("power"):
+        out["power"] = {"values": {ids[sp["tag"]]: p for sp in specs if (p := parse_device_power(_power(sp, today)))},
+                        "seen": set(ids.values()), "complete": True}
     since = plan.get("alertsSince")
     if since is not None:
         alerts = [a for a in (parse_alert(r) for r in _alerts(specs, today, ids)) if a]

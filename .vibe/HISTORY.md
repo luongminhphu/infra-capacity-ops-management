@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## N5 — Điện & chỗ trong rack (12/12/2026, PR #326)
+- **M** Kiểm kê → Rack & điện (`#/assets/racks`): admin khai rack (U, kW, ngưỡng), đặt thiết bị DC (U, số U, W khai tay); U dùng / khối trống / chồng U, công suất so kW theo 4 mức; Tìm chỗ đặt máy; máy OME chưa có trong danh sách DC (Tạo thiết bị); PDF / Excel ở Trung tâm báo cáo. Công suất đo qua OME `GET Devices(<Id>)/Power` (quy tắc 1).
+- **QĐ** Công suất = khai tay > đo OME (≤ 3 ngày; đỉnh khi cửa sổ ≤ 35 ngày, ngoài ra trung bình) > không rõ; PSU định mức chỉ tham khảo; thiếu số → mức điện None (chưa đủ dữ liệu). Bỏ qua thiết bị thanh lý; chỉ đặt khi qty = 1; 0U được. Ghép OME theo `norm_serial(service_tag)`; tag rác đếm riêng (`omeNoTag`); serial trùng thiết bị đã thanh lý gắn `removedAssetId`. `place` chỉ ghi `power_w` khi có khoá. Đọc power theo `powerOrder`, lượt dở giữ số cũ, `power_at` chỉ đặt khi xong; 4xx không chặn `complete`. Seed demo chỉ khi mọi vCenter là demo, session riêng. Không dùng Power Manager.
+- **Mở** (1) mẫu JSON thật `Devices(Id)/Power` + thời gian đọc trên OME thật; (2) demo `omeMissing` rỗng vì seed trước lần đồng bộ OME đầu; (3) report chưa có danh sách thiết bị chưa đặt (hộp đặt dùng `listAssets`); (4) qty > 1 sau khi đặt giữ `rack_id` ma — sửa ở trang Thiết bị DC; (5) /simplify bỏ qua: gộp kiểm chồng U trong `place`, bỏ `measured_at`, viết lại carry trong `dc_assets.plan`.
+
 ## N4 — Rà soát quyền quản trị vCenter (12/12/2026, PR #325)
 - **M** Cấu hình & bản vá → Quyền quản trị vCenter (`#/security/access`, chỉ admin): role / permission đặc quyền mỗi vCenter, tài khoản ICO thừa quyền (V01), gán thẳng người quyền sửa phân quyền (V02), chưa xác nhận / quá 183 ngày (V03); xác nhận đã rà soát; PDF / Excel (role admin) ở Trung tâm báo cáo; bằng chứng ISO A.8.2. Quy tắc 1 thêm ngoại lệ đọc `RetrieveAllPermissions` / `HasPrivilegeOnEntities`.
 - **QĐ** Đọc cùng phiên kiểm kê, `extras["permissions"]` None = giữ cũ. Bậc A / B theo tiền tố quyền (`vcaccess/rules.py`); kind person / builtin / ico. `vc_perm_state` cập nhật tại chỗ giữ id + `first_seen` + `grant_hash`; xác nhận (`vc_perm_review`, chỉ thêm) hợp lệ khi khoá + hash khớp và sau `first_seen`; confirm gửi (id, grantHash), bỏ dòng lệch / dữ liệu cũ > 26 giờ. Kiểm ICO chỉ giữ cho cùng user; vcenter_uuid đổi → không kế thừa; danh sách rỗng = không đọc được. Tài khoản ICO chỉ cần role Read-Only. Giới hạn cố định: không gồm Global Permission (SSO) và thành viên group.
@@ -118,20 +123,9 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - QĐ: đợt = kỳ con (`review_campaigns.parent_id`, nhãn `<kỳ>/<n>`); kỳ mẹ `batched` không item / email, không tự đóng theo hạn; `<kỳ>/x` gom VM còn lại khi đóng kỳ mẹ (ẩn khỏi Cổng Owner / Inbox, xếp "Chưa vào đợt"); `REVIEW_BATCHED` chỉ biến môi trường; cấm "/" trong nhãn tay.
 - Mở: (1) rollback bản cũ khi đã có kỳ theo đợt; (2) kiểm `period_label LIKE '%/%'` trên production trước phát hành.
 
-## 30/11 Hồ sơ mua sắm năm sau (M-01…M-07)
-- M: ICO tự lập bộ hồ sơ mua sắm cả năm từ Kế hoạch năm sau (tờ trình .docx, PDF, Excel BOM).
-- QĐ: một bộ cho cả năm, không bảng mới, `procurement/dossier.build` một nguồn số; giá = `spend/prices.price_for` khớp đúng model chuẩn hoá, báo giá đã xác minh ≤ 18 tháng, không có → để trống; cấu hình chuẩn = chép vào `itsm_year_plan.params`.
-- Mở: (1) khớp "Power Edge" vs "PowerEdge" (shortcut); (2) viền nút primary nền tối 2,63 : 1. (Đẩy lại cấu hình sau duyệt = G14.)
-
-## 30/11 – 03/12 Giả định chuyển backup ra NAS + SLP
-- M: Backup → Lưu trữ backup: chọn policy chuyển ra NAS → kho chính giảm bao nhiêu (as-is / to-be), NAS cần bao nhiêu.
-- QĐ: `backup/offload.simulate` thuần; MSDP = khoảng thấp–cao, không MSDP hệ số 1; luôn ba số trước / sau dedup; cột `outage_storage_unit.disk_pool`.
-- Mở: (1) Q1–Q3, A1–A3 kiểm trên NBU thật; (2) SLP-01 HOÃN — NBU 11.0 không có API storage-unit-groups, cả 2 unit cùng một pool; làm lại khi có SLP nhân bản sang pool khác hoặc NBU ≥ 2 disk pool. (dedupRatio theo job = G3.)
-
-## 01/12 Đối soát endpoint ↔ VM (E-00…E-04)
-- M: ghép agent Sophos với VM chắc chắn, lý do không khớp, ghép tay, P06 / P07.
-- QĐ: điểm MAC 100 · FQDN 60 · tên ngắn 40 · IP vCenter 30 (≤ 60) · IPAM 20; `is_noise_mac` không dùng bit LAA; `ep_vm_match` là nguồn duy nhất endpoint → CI; ghim tay áp lúc đọc; computer 0 ứng viên = workstation; trang có tự chẩn đoán (job cmdb / xcheck, P01 tạm dừng).
-- Mở: (1) sửa lỗi gốc nếu job `cmdb` lỗi trên prod (chưa có dữ liệu, PR riêng khi có).
+## 30/11 Hồ sơ mua sắm năm sau (M-01…M-07) — QĐ: một bộ cả năm, `procurement/dossier.build` một nguồn số, giá `spend/prices.price_for` (báo giá xác minh ≤ 18 tháng). Mở: khớp "Power Edge"; viền nút primary nền tối.
+## 30/11 – 03/12 Giả định chuyển backup ra NAS + SLP — QĐ: `backup/offload.simulate` thuần, MSDP khoảng thấp–cao. Mở: Q1–Q3 trên NBU thật; SLP-01 hoãn tới khi NBU ≥ 2 disk pool.
+## 01/12 Đối soát endpoint ↔ VM (E-00…E-04) — QĐ: điểm MAC 100 · FQDN 60 · tên 40 · IP 30 · IPAM 20; `ep_vm_match` nguồn duy nhất endpoint → CI. Mở: lỗi job `cmdb` trên prod.
 
 ## 01/12 Hiệu năng chuyển trang + ui-modern (Q-01, Q-03, U-01…U-07)
 - M: trang đã xem hiện ngay khi quay lại, bỏ tính thừa; ts-check, tải nhanh, 4 biểu đồ (đồ thị CI, timeline, sankey, heatmap).
