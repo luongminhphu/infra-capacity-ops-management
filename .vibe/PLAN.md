@@ -8,8 +8,37 @@
 | N2 | Kế hoạch nâng cấp firmware / bản vá theo đợt (OME baseline, VMSA, EoGS → thứ tự host theo cluster giữ N+1, khớp cửa sổ bảo trì, runbook, theo dõi) | | done (PR #323) |
 | N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | done (PR #324) |
 | N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #325) |
-| N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | todo |
+| N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | doing |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
+
+# PLAN N5 — Điện & chỗ trong rack (12/12, đang làm)
+
+## Mục tiêu
+Kiểm kê → Thiết bị Data Center → tab **Rack & điện** (`#/assets/racks`): mỗi rack thấy U đã dùng / còn trống (khối trống liền nhất), thiết bị chồng U, công suất đang dùng so với kW cấp → 4 mức; trả lời được "còn đặt thêm máy X (n U, w W) vào rack nào". PDF / Excel ở Trung tâm báo cáo.
+
+## Ngoài phạm vi
+Điều khiển công suất (power cap / policy) của OME; nhóm vật lý Power Manager; nhập rack từ Excel; Inbox / MCP (hoãn); nhiệt độ / luồng gió.
+
+## Quyết định
+- D1 (chủ SP 12/12): vị trí thiết bị (rack, U bắt đầu, chiều cao U) **nhập tay trên ICO**; rack (tên, phòng / vị trí, số U, kW cấp, ngưỡng %) **admin khai trên ICO**.
+- D2 (chủ SP bỏ qua câu Power Manager): mặc định không đọc Power Manager. Công tắc `powerManager` trên từng nguồn OME (tắt sẵn); bật thì đọc `GET /api/PowerService/MonitoredDevices` + `POST /api/MetricService/Metrics` (truy vấn đọc số đo, body cố định MetricTypes 1 / 3 — max / avg system power, Duration 6 = 1 tháng, EntityType 0) — ngoại lệ chỉ đọc mới vào quy tắc 1. Nguồn tài liệu: script mẫu Apache-2.0 `dell/OpenManage-Enterprise` (`get_power_manager_device_metrics.py`, `get_power_manager_monitoring_list.py`); plugin chưa cài / 4xx → ghi chú, không lỗi đồng bộ.
+- D3 công suất chấm mức của mỗi thiết bị: đo (max 1 tháng Power Manager, ≤ 3 ngày tuổi) > khai tay `power_w` > không rõ. Định mức PSU (OutputWatts lớn nhất) chỉ hiện là "trần định mức", không chấm. Ghi nguồn số trên mọi đầu ra (Gate 1 F2).
+- D4 mức rack: công suất % = Σ W / (kW × 1000); U % = U dùng / số U. AN TOÀN < ngưỡng (mặc định 80), THEO DÕI ≥ ngưỡng, CẢNH BÁO ≥ 90, VƯỢT NGƯỠNG ≥ 100 hoặc thiết bị chồng U / vượt số U. Có thiết bị không rõ công suất → mức công suất = chưa đủ dữ liệu (F3). Bỏ thiết bị `removed`; vị trí chỉ cho qty = 1; 0 U được (PDU).
+- D5 ghép thiết bị DC ↔ OME bằng `serial_key` = `norm_serial(service_tag)` (`shared/identity`).
+- D6 quyền: xem theo module dcassets (`get_current_user`), sửa rack / vị trí `require_admin`; `dc_rack` vào sao lưu cấu hình.
+
+## Tiêu chí hoàn thành
+- [ ] `pytest tests -q` pass; test calc có số cụ thể (chồng U, khối trống, % công suất, thứ tự nguồn số).
+- [ ] test quét `hardware/ome.py`: POST chỉ cho Sessions + MetricService/Metrics; mọi path khác GET.
+- [ ] demo: rack DEMO có số liệu, một rack chồng U, một rack ≥ 90 %.
+- [ ] ui_audit 1440 / 390 = 0; báo cáo ở Trung tâm báo cáo (`test_report_center`).
+
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| N5-1 | OME Power Manager (opt-in): allow + client + parser + `hw_power_state` + demo + nguồn / form + quy tắc 1 + test | — | Cao (quy tắc 1, schema) | todo |
+| N5-2 | `dc_rack` + cột vị trí / `power_w` ở `dc_assets` + `racks/calc.py` + `service.report` + router + registry + test | — | Cao (schema, endpoint) | todo |
+| N5-3 | Tab Rack & điện + form vị trí + PDF / Excel + Trung tâm báo cáo + docs | N5-1, N5-2 | TB | todo |
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 

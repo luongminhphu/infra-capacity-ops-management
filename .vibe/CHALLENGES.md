@@ -1,3 +1,14 @@
+# Gate 1 N5 — Điện & chỗ trong rack (12/12): PASS WITH CONCERNS
+- F1 [Major] POST Metrics không xét body — Accepted: allow theo cấu hình (chỉ khi `powerManager`), một hàm dựng body từ hằng số (chỉ EntityId int), test body + quét "POST" trong hardware/, quy tắc 1 cấm PowerService ngoài GET MonitoredDevices và mọi `*/Actions/*`.
+- F2 [Major] định mức PSU thổi phồng — Accepted: mức chỉ từ đo + khai; định mức PSU (max OutputWatts, parse từ `hw_part_state.detail`) hiện riêng là "trần định mức", không chấm mức.
+- F3 [Major] thiếu số vẫn AN TOÀN — Accepted: có thiết bị không có số đo / khai → mức công suất = chưa đủ dữ liệu; rack đó bị gắn cờ trong "đặt thêm".
+- F4 [Major] host chỉ có trong OME — Accepted: danh sách "máy OME chưa có trong thiết bị DC" + nút tạo thiết bị điền sẵn (form hiện có).
+- F5 [Major] nhập lại Excel — Accepted: vị trí / `power_w` KHÔNG vào `_COLS`; `plan()` chuyển vị trí sang dòng mới cùng serial_key với đúng một dòng missing + xem trước nêu số; calc bỏ `removed`; chỉ đặt vị trí khi qty = 1; số đo một lần mỗi serial_key; endpoint vị trí riêng.
+- F6 [Major] tải + số đo cũ — Accepted: `plan_for["power"]` mỗi `OME_POWER_HOURS` (24), trần `OME_POWER_MAX_DEVICES` (500), chỉ id trong MonitoredDevices, thay theo nguồn khi đọc được; số đo > 3 ngày rơi về bậc sau.
+- F7 [Minor] — Accepted: rack_id ON DELETE SET NULL; `dc_rack` cùng nhóm với dc_assets trong registry, `hw_power_state` loại trừ; gen_api_client + summary; `dc_rack.location` là vị trí rack, `dc_assets.location` giữ chữ từ Excel.
+- F8 [Minor] — Accepted một phần: cho chiều cao 0 U (PDU, không chiếm U); chặn khi lưu vượt số U; "dùng chung U" (half-width / sled) ghi là giới hạn.
+- Q1 → nhãn ô "Công suất dùng được (kW)", gợi ý: cấp 2N thì nhập một nhánh. Q2 → max của Duration 6 (1 tháng) để chấm, avg hiện kèm. Q3 → role Viewer có gọi được Metrics không: hỏi chủ SP thử, 403 → ghi chú trên nguồn, không lỗi đồng bộ. A1 → parser phòng thủ (chuỗi điểm hoặc một giá trị; lạ → None), fixture theo script mẫu Dell.
+
 # CHALLENGES — ICO tự mô tả (10/12)
 
 Gate 1 (plan + `docs/design/ico-architecture-model.md`), kết luận PASS WITH CONCERNS.
