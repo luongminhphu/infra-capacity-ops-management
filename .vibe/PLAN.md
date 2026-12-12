@@ -21,8 +21,8 @@ Kiểm kê → Thiết bị Data Center → tab **Rack & điện** (`#/assets/ra
 
 ## Quyết định
 - D1 (chủ SP 12/12): vị trí thiết bị (rack, U bắt đầu, chiều cao U) **nhập tay trên ICO**; rack (tên, phòng / vị trí, số U, kW cấp, ngưỡng %) **admin khai trên ICO**.
-- D2 (chủ SP bỏ qua câu Power Manager): mặc định không đọc Power Manager. Công tắc `powerManager` trên từng nguồn OME (tắt sẵn); bật thì đọc `GET /api/PowerService/MonitoredDevices` + `POST /api/MetricService/Metrics` (truy vấn đọc số đo, body cố định MetricTypes 1 / 3 — max / avg system power, Duration 6 = 1 tháng, EntityType 0) — ngoại lệ chỉ đọc mới vào quy tắc 1. Nguồn tài liệu: script mẫu Apache-2.0 `dell/OpenManage-Enterprise` (`get_power_manager_device_metrics.py`, `get_power_manager_monitoring_list.py`); plugin chưa cài / 4xx → ghi chú, không lỗi đồng bộ.
-- D3 công suất chấm mức của mỗi thiết bị: đo (max 1 tháng Power Manager, ≤ 3 ngày tuổi) > khai tay `power_w` > không rõ. Định mức PSU (OutputWatts lớn nhất) chỉ hiện là "trần định mức", không chấm. Ghi nguồn số trên mọi đầu ra (Gate 1 F2).
+- D2 (sửa 12/12 theo chủ SP: "OME thông qua iDRAC đọc được công suất real time"): đọc `GET /api/DeviceService/Devices(<Id>)/Power` (DeviceService.PowerUsage: công suất tức thời / trung bình / đỉnh + mốc, đơn vị watt) cho mọi máy chủ OME — chỉ GET, không cần plugin, không ngoại lệ mới. Bỏ phần Power Manager (POST MetricService/Metrics, công tắc nguồn) đã làm ở N5-1 / N5-1b; quy tắc 1 trở về như trước. Dạng phản hồi chưa có tài liệu chính thức trong tay (đối chiếu: trí nhớ API guide OME + bộ giả lập OME bên thứ ba) → parser phòng thủ nhận cả `instantaneousPower` / `power`, lạ → None; xin chủ SP mẫu JSON thật.
+- D3 công suất chấm mức của mỗi thiết bị: đo (đỉnh `peakPower` của iDRAC, ICO đọc ≤ 3 ngày trước) > khai tay `power_w` > không rõ. Định mức PSU (OutputWatts lớn nhất) chỉ hiện là "trần định mức", không chấm. Ghi nguồn số trên mọi đầu ra (Gate 1 F2).
 - D4 mức rack: công suất % = Σ W / (kW × 1000); U % = U dùng / số U. AN TOÀN < ngưỡng (mặc định 80), THEO DÕI ≥ ngưỡng, CẢNH BÁO ≥ 90, VƯỢT NGƯỠNG ≥ 100 hoặc thiết bị chồng U / vượt số U. Có thiết bị không rõ công suất → mức công suất = chưa đủ dữ liệu (F3). Bỏ thiết bị `removed`; vị trí chỉ cho qty = 1; 0 U được (PDU).
 - D5 ghép thiết bị DC ↔ OME bằng `serial_key` = `norm_serial(service_tag)` (`shared/identity`).
 - D6 quyền: xem theo module dcassets (`get_current_user`), sửa rack / vị trí `require_admin`; `dc_rack` vào sao lưu cấu hình.
@@ -36,7 +36,8 @@ Kiểm kê → Thiết bị Data Center → tab **Rack & điện** (`#/assets/ra
 ## Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| N5-1 | OME Power Manager (opt-in): allow + client + parser + `hw_power_state` + demo + nguồn / form + quy tắc 1 + test | — | Cao (quy tắc 1, schema) | todo |
+| N5-1 | OME Power Manager (opt-in) — thay bằng N5-1c | — | Cao | done → thay |
+| N5-1c | Đọc `Devices(Id)/Power` (GET), gỡ Power Manager, khôi phục quy tắc 1 | N5-1 | Cao (quy tắc 1) | doing |
 | N5-2 | `dc_rack` + cột vị trí / `power_w` ở `dc_assets` + `racks/calc.py` + `service.report` + router + registry + test | — | Cao (schema, endpoint) | todo |
 | N5-3 | Tab Rack & điện + form vị trí + PDF / Excel + Trung tâm báo cáo + docs | N5-1, N5-2 | TB | todo |
 
