@@ -1448,6 +1448,7 @@
                 <div class="field src-nbu"><label for="srcDomainType">Domain type</label><select id="srcDomainType"></select></div>
                 <div class="field src-nbu"><label for="srcDomainName">Domain name</label><input id="srcDomainName" placeholder="mặc định = tên máy chủ"></div>
               </div>
+              <label class="finding-filter-item src-ome"><input type="checkbox" id="srcPowerManager"><span>Đọc số đo công suất (Power Manager) — cần plugin Power Manager trên OME; ICO chỉ đọc số đo.</span></label>
               <label class="finding-filter-item src-pve"><input type="checkbox" id="srcGuestAgent"><span>Đọc guest agent (IP / HĐH của VM QEMU) — cần quyền VM.GuestAgent.Audit (PVE 9+) hoặc VM.Monitor (PVE ≤ 8, cho phép cả chạy lệnh trong guest)</span></label>
               <div class="field"><label for="srcExpires">Hết hạn key / mật khẩu</label><input id="srcExpires" data-date><span class="field-help">Nhắc gia hạn trước 14 ngày ở Trang chủ.</span><div id="srcExpiresNote"></div></div>
               <label class="finding-filter-item"><input type="checkbox" id="srcVerify"><span>Kiểm tra chứng chỉ TLS của máy chủ</span></label>

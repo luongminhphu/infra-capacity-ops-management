@@ -215,7 +215,7 @@ def test_demo_sync_joins_every_dell_host_and_lists_bare_metal(db, admin):
     scheduler.sync_vcenter(db, s.vcenters()[0], s)
     res = scheduler.sync_hardware_sources(s)
     assert res == [{"key": "ome-demo", "ok": True, "devices": 12, "health": 5,   # 10 Dell hosts + 2 bare-metal
-                    "inventory": 12, "warranties": 12, "alerts": 2}]
+                    "inventory": 12, "warranties": 12, "alerts": 2, "power": 11}]
     devs = db.query(HwDeviceState).filter_by(source_key="ome-demo").all()
     assert sorted(d.status for d in devs).count("ok") == 10
     assert {d.status for d in devs} == {"ok", "bad", "crit"}

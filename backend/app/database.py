@@ -110,7 +110,7 @@ def ensure_schema() -> None:
         "vc_alarm_states": [("entity_moid", "VARCHAR(64)"), ("vim_type", "VARCHAR(32)"), ("vc_uuid", "VARCHAR(64)")],
         "systems": [("deputy_name", "VARCHAR(128)"), ("support_emails", "TEXT"), ("support_name", "VARCHAR(128)"),
                     ("support_contact", "VARCHAR(255)")],
-        "hw_source_state": [("inventory_at", "TIMESTAMP"), ("warranty_at", "TIMESTAMP"), ("alert_cursor", "TIMESTAMP"),
+        "hw_source_state": [("inventory_at", "TIMESTAMP"), ("warranty_at", "TIMESTAMP"), ("alert_cursor", "TIMESTAMP"), ("power_at", "TIMESTAMP"),
                             ("baseline_configured", "BOOLEAN"), ("last_warning", "TEXT")],
         "hw_warranty": [("ship_date", "DATE")],
         "backup_image": [("storage_units", "TEXT")],

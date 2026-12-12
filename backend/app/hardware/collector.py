@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 
 from . import HardwareConfig, HardwareError
 from .models import (
-    HwAlert, HwComponentHealth, HwDeviceInventory, HwDeviceState, HwDiskState, HwFirmwareState, HwPartState, HwSourceState,
-    HwWarranty,
+    HwAlert, HwComponentHealth, HwDeviceInventory, HwDeviceState, HwDiskState, HwFirmwareState, HwPartState, HwPowerState,
+    HwSourceState, HwWarranty,
 )
 
 logger = logging.getLogger(__name__)
@@ -31,6 +31,7 @@ def plan_for(state: Optional[HwSourceState], now: dt.datetime) -> Dict[str, Any]
         return at is None or now - at >= dt.timedelta(hours=max(1, hours))
     cursor = state.alert_cursor if state else None
     return {"inventory": due(state.inventory_at if state else None, s.ome_inventory_hours),
+            "power": due(state.power_at if state else None, s.ome_power_hours),
             "warranty": due(state.warranty_at if state else None, s.ome_warranty_hours),
             "alertsSince": cursor or now - dt.timedelta(days=max(1, s.ome_alert_backfill_days))}
 
@@ -93,6 +94,13 @@ def store(db: Session, cfg: HardwareConfig, data: Dict[str, Any], now: dt.dateti
             "start_date": _day(w.get("start")), "end_date": _day(w.get("end")), "ship_date": _day(w.get("shipDate")),
             "captured_at": now} for w in data["warranties"]])
         row.warranty_at = now
+    if "power" in data:                                   # None = Power Manager not readable: keep rows, wait for the next interval
+        if data["power"] is not None:
+            _store_power(db, cfg.key, data["power"], now)
+        row.power_at = now
+    elif not cfg.power_manager:
+        db.query(HwPowerState).filter_by(source_key=cfg.key).delete(synchronize_session=False)
+        row.power_at = None
     if "alerts" in data:
         newest = store_alerts(db, cfg.key, data["alerts"], now)
         if newest and (row.alert_cursor is None or newest > row.alert_cursor):
@@ -127,6 +135,13 @@ def _store_inventory(db: Session, key: str, inv: Dict[int, Dict[str, Any]], now:
         "source_key": key, "device_id": dev, "component": x["component"][:255], "version": x.get("version"),
         "baseline_version": x.get("baselineVersion"), "compliance": x.get("compliance"), "captured_at": now}
         for dev, d in inv.items() for x in d.get("firmware") or [] if x.get("component")])
+
+
+def _store_power(db: Session, key: str, power: Dict[int, Dict[str, Any]], now: dt.datetime) -> None:
+    db.query(HwPowerState).filter_by(source_key=key).delete(synchronize_session=False)
+    db.bulk_insert_mappings(HwPowerState, [{
+        "source_key": key, "device_id": dev, "max_w": p["maxW"], "avg_w": p.get("avgW"),
+        "measured_at": _at(p.get("measuredAt")), "captured_at": now} for dev, p in power.items()])
 
 
 def store_alerts(db: Session, key: str, alerts, now: dt.datetime) -> Optional[dt.datetime]:
@@ -178,8 +193,8 @@ def sync_hardware(db: Session, cfg: HardwareConfig) -> Dict[str, Any]:
         logger.info("Synced hardware %s (%s): %d devices, %d subsystem rows in %.1fs", cfg.key, cfg.kind, n, h,
                     (now - started).total_seconds())
         out = {"key": cfg.key, "ok": True, "devices": n, "health": h}
-        for k, label in (("inventory", "inventory"), ("warranties", "warranties"), ("alerts", "alerts")):
-            if k in data:
+        for k, label in (("inventory", "inventory"), ("warranties", "warranties"), ("alerts", "alerts"), ("power", "power")):
+            if data.get(k) is not None:
                 out[label] = len(data[k])
         if data.get("warnings"):
             out["warning"] = "; ".join(data["warnings"])

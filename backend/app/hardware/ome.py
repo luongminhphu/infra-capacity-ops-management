@@ -5,6 +5,8 @@ Session: POST /api/SessionService/Sessions {"UserName", "Password", "SessionType
   * /api/DeviceService/Devices — OData pages ($top / $skip, follow @odata.nextLink); servers only (Type 1000);
   * /api/DeviceService/Devices(<Id>)/SubSystemHealth — only for devices whose rollup Status is not normal
     (a normal rollup means every subsystem is normal, so healthy servers cost no extra call).
+  * N5, only when the source has `powerManager` on: GET /api/PowerService/MonitoredDevices and
+    POST /api/MetricService/Metrics (a read query for system power, fixed body — `metrics_body`).
 Field names follow the OME 4.x API guide; where a real appliance answers differently, the parser accepts both
 (e.g. RollupStatus as string or number, Identifier vs DeviceServiceTag) — see tests/fixtures/ome_*.json.
 
@@ -17,6 +19,7 @@ import re
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..config import get_settings
 from ..shared.identity import norm_ip, norm_mac, norm_serial
 from ..storage.http import JsonClient
 from . import HardwareConfig, HardwareError
@@ -40,6 +43,12 @@ MAX_ALERT_PAGES = 25             # 5 000 alerts per round; the rest next round (
 HARDWARE_ALERT_CATEGORY = "system health"
 ALERT_SEVERITY = {16: "crit", 8: "bad", 1: "warn"}          # 2 info / 4 normal → info
 
+MONITORED = "/api/PowerService/MonitoredDevices"
+METRICS = "/api/MetricService/Metrics"
+POWER_PLUGIN = "2F6D05BE-EE4B-4B0E-B873-C8D2F64A4625"       # Power Manager plugin id (Dell sample get_power_manager_device_metrics.py)
+METRIC_MAX_POWER, METRIC_AVG_POWER = 1, 3
+DURATION_1_MONTH = 6
+
 STATUS_LEVEL = {1000: "ok", 3000: "bad", 4000: "crit"}
 STATUS_LABEL = {1000: "Bình thường", 2000: "Không xác định", 3000: "Cảnh báo", 4000: "Nghiêm trọng", 5000: "Không có trạng thái"}
 NO_DATA = "không có dữ liệu"
@@ -53,6 +62,21 @@ def allow(method: str, path: str) -> bool:
     if method == "DELETE":
         return bool(_DELETE_SESSION.match(path))
     return False
+
+
+def allow_for(cfg: HardwareConfig):
+    """`allow` plus — only when the source has Power Manager reading on — the one read query POST /api/MetricService/Metrics."""
+    def _allow(method: str, path: str) -> bool:
+        if method == "POST" and path == METRICS:
+            return bool(cfg.power_manager)
+        return allow(method, path)
+    return _allow
+
+
+def metrics_body(entity_id: int) -> Dict[str, Any]:
+    """The only body ICO sends to MetricService/Metrics: max + avg system power of one device over the last month."""
+    return {"PluginId": POWER_PLUGIN, "EntityType": 0, "EntityId": int(entity_id),
+            "MetricTypes": [METRIC_MAX_POWER, METRIC_AVG_POWER], "Duration": DURATION_1_MONTH, "SortOrder": 0}
 
 
 def _int(v: Any) -> Optional[int]:
@@ -299,13 +323,44 @@ def parse_alert(r: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "message": _txt(r.get("Message"), 2000), "at": at}
 
 
+def parse_power(payload: Any) -> Optional[Dict[str, Any]]:
+    """MetricService/Metrics answer → {maxW, avgW, samples, measuredAt}; None when it is not what we expect
+    (no max-power points, a non-numeric or non-positive value). Defensive: the shape is not verified on a real OME."""
+    rows = payload.get("Value") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        return None
+    mx: List[float] = []
+    av: List[float] = []
+    times: List[str] = []
+    for r in rows:
+        if not isinstance(r, dict):
+            return None
+        t = _int(r.get("Type"))
+        if t not in (METRIC_MAX_POWER, METRIC_AVG_POWER):
+            continue
+        try:
+            v = float(r.get("Value"))
+        except (TypeError, ValueError):
+            return None
+        if not v > 0 or v == float("inf"):
+            return None
+        (mx if t == METRIC_MAX_POWER else av).append(v)
+        ts = _parse_time(r.get("Timestamp"))
+        if ts:
+            times.append(ts)
+    if not mx:
+        return None
+    return {"maxW": max(mx), "avgW": round(sum(av) / len(av), 2) if av else None, "samples": len(mx),
+            "measuredAt": max(times) if times else None}
+
+
 class OmeClient:
     def __init__(self, cfg: HardwareConfig):
         if not (cfg.username and cfg.password):
             raise HardwareError("Chưa nhập tài khoản OME (role Viewer) và mật khẩu.")
         self.cfg = cfg
         self.netloc = f"{cfg.host}:{cfg.port}"
-        self.http = JsonClient(cfg, f"https://{self.netloc}", product="OpenManage Enterprise", api_hint="OME 4.x", allow=allow)
+        self.http = JsonClient(cfg, f"https://{self.netloc}", product="OpenManage Enterprise", api_hint="OME 4.x", allow=allow_for(cfg))
         self.session_id: Optional[str] = None
 
     def login(self) -> None:
@@ -360,6 +415,10 @@ class OmeClient:
     def get(self, path: str) -> Dict[str, Any]:
         return self.http.get(path) or {}
 
+    def power_metrics(self, device_id: int) -> Any:
+        body, _ = self.http.request("POST", METRICS, body=metrics_body(device_id))   # refused unless cfg.power_manager
+        return body
+
 
 def collect(cfg: HardwareConfig, plan: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """One OME session. Always: devices + subsystem health. `plan` adds the slower reads (collector.py decides when):
@@ -390,9 +449,49 @@ def collect(cfg: HardwareConfig, plan: Optional[Dict[str, Any]] = None) -> Dict[
                 "warranties", [w for w in (parse_warranty(r) for r in c.pages(WARRANTIES)) if w]))
         if plan.get("alertsSince") is not None:
             _optional(out, "Alert", lambda: out.__setitem__("alerts", _read_alerts(c, plan["alertsSince"])))
+        if plan.get("power") and cfg.power_manager:
+            _optional(out, "Power Manager", lambda: _read_power(c, devices, out))
         return out
     finally:
         c.logout()
+
+
+def _read_power(c: OmeClient, devices: List[Dict[str, Any]], out: Dict[str, Any]) -> None:
+    """Max / avg power of the servers Power Manager monitors. out["power"] stays unset on a transient failure (retry next
+    round); None = not readable (4xx), noted, and not retried until the next interval."""
+    try:
+        monitored = {_int(r.get("Id")) for r in c.pages(MONITORED)}
+    except HardwareError as exc:
+        if not (exc.status and 400 <= exc.status < 500):
+            raise
+        out["power"] = None
+        out["warnings"].append("Power Manager chưa cài hoặc tài khoản không đủ quyền đọc số đo.")
+        return
+    ids = [d["deviceId"] for d in devices if d["deviceId"] in monitored]
+    if monitored - {None} and not ids:
+        out["power"] = None
+        out["warnings"].append("Power Manager: không ghép được thiết bị đang giám sát với máy chủ của OME.")
+        return
+    max_n = max(1, get_settings().ome_power_max_devices)
+    power: Dict[int, Dict[str, Any]] = {}
+    failed = 0
+    for dev in ids[:max_n]:
+        try:
+            p = parse_power(c.power_metrics(dev))
+        except HardwareError as exc:
+            logger.info("OME Metrics of device %s: %s", dev, exc)
+            failed += 1
+            continue
+        if p:
+            power[dev] = p
+    if len(ids) > max_n:
+        out["warnings"].append(f"Power Manager: chỉ đọc {max_n} / {len(ids)} máy.")
+    if failed:
+        out["warnings"].append(f"Power Manager: {failed} máy không đọc được số đo.")
+    if failed and not power:
+        out["power"] = None                           # nothing readable (e.g. role lacks the metric API): keep stored values
+        return
+    out["power"] = power
 
 
 def _optional(out: Dict[str, Any], label: str, fn) -> None:

@@ -31,6 +31,7 @@ class HwSourceState(Base):
     # G4b: slower reads (deep inventory + firmware compliance, warranty) and the alert cursor
     inventory_at = Column(DateTime)
     warranty_at = Column(DateTime)
+    power_at = Column(DateTime)                     # N5: last Power Manager read (success or 4xx note)
     alert_cursor = Column(DateTime)                 # newest alert TimeStamp stored (alerts are read from it on)
     baseline_configured = Column(Boolean)           # None = never checked; False = OME has no firmware baseline
     last_warning = Column(Text)                     # a part that failed while the main read worked (e.g. warranty)
@@ -189,6 +190,20 @@ class HwAlert(Base):
     message_id = Column(String(32))
     message = Column(Text)
     at = Column(DateTime, nullable=False)
+    captured_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class HwPowerState(Base):
+    """N5: system power of a monitored server from OME Power Manager — max / avg over the last month (replaced per source)."""
+    __tablename__ = "hw_power_state"
+    __table_args__ = (UniqueConstraint("source_key", "device_id", name="uq_hw_power_state"),)
+
+    id = Column(Integer, primary_key=True)
+    source_key = Column(String(64), nullable=False)
+    device_id = Column(Integer, nullable=False)                 # OME device Id
+    max_w = Column(Float, nullable=False)
+    avg_w = Column(Float)
+    measured_at = Column(DateTime)                              # newest sample timestamp (UTC)
     captured_at = Column(DateTime, nullable=False, default=utcnow)
 
 

@@ -31,3 +31,4 @@ class HardwareConfig:
     timeout: int = 60
     kind: str = "ome"
     origin: str = "ui"
+    power_manager: bool = False      # N5: read Power Manager metrics (opt-in; adds one POST query, see ome.allow_for)

@@ -11,7 +11,8 @@ from typing import Any, Dict, List, Optional
 from ..vcenter.demo_generator import CLUSTER_PLAN, demo_service_tag
 from . import HardwareConfig
 from .ome import (
-    merge_compliance, parse_alert, parse_compliance, parse_device, parse_inventory, parse_subsystems, parse_warranty,
+    merge_compliance, parse_alert, parse_compliance, parse_device, parse_inventory, parse_power, parse_subsystems,
+    parse_warranty,
 )
 
 BARE_METAL = (("db-oracle-01", "PowerEdge R760"), ("backup-media-01", "PowerEdge R660xs"))
@@ -122,6 +123,15 @@ def _alerts(specs: List[Dict[str, Any]], today: dt.date, device_ids: Dict[str, i
     return out
 
 
+def _power(spec: Dict[str, Any], today: dt.date) -> Dict[str, Any]:
+    """MetricService/Metrics answer of one demo server: max 280–520 W (stable per service tag), avg ≈ 60 % of it.
+    The second bare-metal server answers without a max-power point (parse_power → None)."""
+    mx = 280 + int(hashlib.sha1(spec["tag"].encode()).hexdigest()[:4], 16) % 241
+    ts = f"{today} 01:00:00.000"
+    pts = [] if spec["name"] == BARE_METAL[1][0] else [{"Type": 1, "Value": mx, "Timestamp": ts}]
+    return {"Value": pts + [{"Type": 3, "Value": round(mx * 0.6, 1), "Timestamp": ts}]}
+
+
 def _specs(cfg: HardwareConfig) -> List[Dict[str, Any]]:
     specs: List[Dict[str, Any]] = []
     for vi, vc in enumerate(_demo_vcenters()):
@@ -170,6 +180,8 @@ def collect(cfg: HardwareConfig, plan: Optional[Dict[str, Any]] = None) -> Dict[
         out["baselineConfigured"] = True
     if plan.get("warranty"):
         out["warranties"] = [w for sp in specs for w in (parse_warranty(r) for r in _warranty(sp, today)) if w]
+    if plan.get("power") and cfg.power_manager:
+        out["power"] = {ids[sp["tag"]]: p for sp in specs if (p := parse_power(_power(sp, today)))}
     since = plan.get("alertsSince")
     if since is not None:
         alerts = [a for a in (parse_alert(r) for r in _alerts(specs, today, ids)) if a]

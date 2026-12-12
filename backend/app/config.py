@@ -211,6 +211,8 @@ class Settings(BaseSettings):
     # ---- Dell OME (hardware/): deep inventory / firmware compliance and warranty are read less often than the round ----
     ome_inventory_hours: int = Field(default=12)
     ome_warranty_hours: int = Field(default=24)
+    ome_power_hours: int = Field(default=24)                 # N5: Power Manager readings (opt-in per source)
+    ome_power_max_devices: int = Field(default=500)
     ome_alert_backfill_days: int = Field(default=7)          # first read of AlertService: this far back
     hw_alert_retention_months: int = Field(default=13)       # hw_alert rows older than this are purged
     event_correlate_minutes: int = Field(default=15)          # G6: an event joins an incident of a strongly linked CI opened this recently

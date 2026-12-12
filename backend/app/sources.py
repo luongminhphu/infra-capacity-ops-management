@@ -133,7 +133,8 @@ def to_config(row: DataSource):
         from .hardware import HardwareConfig
         return HardwareConfig(key=row.key, name=row.name, host=row.host, port=row.port, username=row.username or "",
                               password=_secret(row, "password_enc"), verify_ssl=bool(row.verify_ssl), ca_pem=row.ca_pem or "",
-                              demo=bool(row.demo), timeout=int(_opts(row).get("timeout") or 60), kind=row.kind)
+                              demo=bool(row.demo), timeout=int(_opts(row).get("timeout") or 60), kind=row.kind,
+                              power_manager=bool(_opts(row).get("powerManager", bool(row.demo))))
     if row.kind in STORAGE_KINDS:
         from .storage import StorageConfig
         return StorageConfig(key=row.key, name=row.name, vendor=row.kind, host=row.host, port=row.port,
@@ -477,7 +478,7 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
             timeout = max(10, min(int(data.get("timeout") or _opts(row).get("timeout") or 60), 300))
         except (TypeError, ValueError):
             raise SourceError("Timeout không hợp lệ.") from None
-        row.options = json.dumps({"timeout": timeout})
+        row.options = json.dumps({"timeout": timeout, "powerManager": bool(data.get("powerManager", _opts(row).get("powerManager", row.demo)))})
         if not row.demo and not (row.username and row.password_enc):
             raise SourceError("Cần user + mật khẩu của tài khoản OME role Viewer (chỉ đọc).")
     elif kind == "proxmox":
@@ -548,7 +549,7 @@ def public(row: DataSource) -> Dict[str, Any]:
         "timeout": o.get("timeout"), "scheme": o.get("scheme"), "basePath": o.get("basePath"), "clientName": o.get("clientName"), "apiPath": o.get("apiPath"),
         "serialColumn": o.get("serialColumn"), "macColumn": o.get("macColumn"), "updatedBy": row.updated_by,
         "templates": o.get("templates"), "backfillFrom": o.get("backfillFrom"), "ratePerMin": o.get("ratePerMin"),
-        "intervalMinutes": o.get("intervalMinutes"), "guestAgent": bool(o.get("guestAgent")),
+        "intervalMinutes": o.get("intervalMinutes"), "guestAgent": bool(o.get("guestAgent")), "powerManager": bool(o.get("powerManager", row.kind == "ome" and row.demo)),
         "credentialExpires": row.credential_expires.isoformat() if row.credential_expires else None,
         "credentialDaysLeft": credential_days_left(row), "credentialLevel": credential_level(credential_days_left(row)),
         "updatedAt": row.updated_at.isoformat() + "Z" if row.updated_at else None,
