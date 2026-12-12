@@ -9,18 +9,45 @@
 | N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | done (PR #324) |
 | N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #325) |
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #326) |
-| P1 | Hiệu năng (đo → Rust có điều kiện) + cân đối menu + chuẩn danh sách / khung phải + biểu đồ (chủ SP 12/12: làm sau N5, trước N6) | | todo |
+| P1 | Hiệu năng (đo → Rust có điều kiện) + cân đối menu + chuẩn danh sách / khung phải + biểu đồ (chủ SP 12/12: làm sau N5, trước N6) | P1a–P1d, mỗi cái một PR | doing |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
 
-# PLAN P1 — Hiệu năng · cân đối menu · chuẩn chi tiết · biểu đồ (đang làm, sau N5 merge)
+# PLAN P1 — Hiệu năng · cân đối menu · chuẩn chi tiết · biểu đồ (12/12, đang làm)
 ## Yêu cầu chủ SP (12/12)
-Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; phân bổ chức năng các mục chính cân đối (tránh mục quá mỏng / quá dày); giao diện lúc navigator lúc sheet không đồng nhất; thiếu biểu đồ / chart / heatmap trực quan, chuyên nghiệp.
+Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; phân bổ chức năng các mục chính cân đối; giao diện lúc navigator lúc sheet không đồng nhất; thiếu biểu đồ / heatmap.
 ## Quyết định chủ SP (12/12)
-- Q1: làm sau khi N5 merge, trước N6.
-- Q2 Rust: **đo trước** (endpoint + job nền thật trên demo / `job_runs` / histogram `observability`); chỉ đưa sang Rust phần tính thuần CPU nếu nhanh hơn ≥ 5 lần và có test đối chiếu cùng kết quả; còn lại tối ưu Python / SQL / cache / index.
-- Q3 chi tiết: **danh sách + khung phải** trên màn rộng, tự thành sheet trên màn hẹp; hộp thoại chỉ cho xác nhận / form ngắn.
-## Dữ liệu ban đầu (MENU, routes.js 12/12)
-Dày: Backup & DR 11 tab, Cài đặt 16 tab, Kiểm kê 7, Sức khoẻ hạ tầng 7. Mỏng: Hồ sơ chứng từ 1, Tuân thủ 2, Hợp đồng & thanh toán 2, Báo cáo 2.
+- Q1 làm sau N5, trước N6. Q2 Rust: đo trước, chỉ phần CPU thuần ≥ 5× + test đối chiếu. Q3 chi tiết: danh sách + khung phải (rộng), sheet (hẹp); hộp thoại chỉ cho xác nhận / form ngắn.
+## Số đo (ref/p1-latency.md, ref/p1-ui.md)
+- Không O(n²); JSON < 1 s ở 3.350 VM. Nóng: PDF lớn 6–14 s (92–99 % WeasyPrint, ~0,3 s/trang), Excel lớn 3–11 s (~80 % `_write_rows` gán style từng ô), cmdb 1,3 s (`endpoint/match` chuẩn hoá lại 5 lần, `norm_ip` 157 k lần), xcheck 0,8 s (ORM đầy đủ), alerts 0,9–1,4 s (tính lại backup analysis / catalog_growth).
+- **Rust: không ứng viên đạt 5×** (CPU nặng nằm trong WeasyPrint / openpyxl). D-P1: không đưa Rust vào; sửa Python.
+- UI: 2 cơ chế list+pane (`uiPaneOrDialog`+#spDialog, `.hm-split`+`uiSheet`) + 3 kiểu khác (dialog lớn, đổi trang `?id=`, thay mount không URL); 26 tab cần đổi.
+## Quyết định
+- D1 Tách 4 milestone, mỗi milestone một PR: **P1a** hiệu năng → **P1b** menu → **P1c** chi tiết thống nhất → **P1d** biểu đồ.
+- D2 P1a không đổi nội dung báo cáo trừ khi chủ SP duyệt giới hạn dòng PDF (câu hỏi PQ1).
+- D3 P1c: một helper `uiDetail` (rộng: khung phải; hẹp: `uiSheet`), `uiPaneOrDialog` gọi qua nó; trang `#/entity` giữ làm thẻ đầy đủ; tham số URL (`?id=`, `?s=&d=`) giữ để link sâu chạy.
+- D4 P1b theo D1–D6 của ref/p1-ui.md §D (alias cho mọi path cũ, sửa link backend sinh sang path mới); Giải pháp & báo giá giữ nguyên, không thêm liên kết.
+- D5 P1d chỉ dùng Chart.js / ECharts đã có, `chartPalette`; mỗi biểu đồ có “Xem bảng”; không thêm endpoint trừ khi tránh N+1.
+## Tiêu chí hoàn thành
+- [ ] P1a: backup xlsx, ci export, correlation xlsx ≥ 1,4× nhanh hơn (script `scratchpad/bench`); cmdb build ≥ 1,5×; alerts không tính lại backup analysis; test byte-style Excel + pytest pass.
+- [ ] P1b: mỗi mục menu 3–8 tab; mọi path cũ chuyển đúng (test alias); `test_report_center`, `test_frontend_markup` pass.
+- [ ] P1c: 26 tab theo bảng B mở chi tiết bằng `uiDetail`; ui_audit 1440 / 390 = 0; Back trình duyệt đóng sheet / quay về danh sách.
+- [ ] P1d: ≥ 10 biểu đồ đề xuất ở ref/p1-ui.md §C, mỗi cái có bảng thay thế; dark mode; ui_audit 0.
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|---|---|---|---|---|
+| P1a-1 | `excel_style._write_rows` style dùng lại + test byte-style | — | TB | todo |
+| P1a-2 | `endpoint/match` chuẩn hoá VM một lần, `norm_ip` cache; `correlation/index.load` đọc cột; `inbox._compute` dùng lại kết quả backup | — | TB | todo |
+| P1a-3 | (nếu PQ1 = có) PDF lớn giới hạn dòng chi tiết + câu “xem đủ trong Excel” | PQ1 | TB | todo |
+| P1b-1 | MENU D1–D6 + PATH_ALIASES + link backend + docs | — | TB | todo |
+| P1c-1 | `uiDetail` + nhóm Tài chính (nhánh hẹp → sheet) + Client & RPO sheet | — | TB | todo |
+| P1c-2 | Dialog lớn → khung phải (Datastore, Alarm, Nghẽn, Flex, DR, Thiết bị DC, Đối soát, Điều hành, Ngân sách năm sau, NCC) | P1c-1 | TB | todo |
+| P1c-3 | Đổi trang / thay mount → khung phải giữ URL (OME, Rollout, Ransomware, ITSM, So sánh báo giá, Dự án, Nhật ký thay đổi, Phát hiện) | P1c-1 | TB | todo |
+| P1c-4 | Host & VM, Hệ thống (L) | P1c-1 | Cao | todo |
+| P1d-1 | `uiSpark` dùng chung + heatmap cluster × ngày, KPI sparkline, agent heatmap, sự cố / ITSM theo tháng, độ phủ owner, rack bullet | — | TB | todo |
+| P1d-2 | Treemap datastore (ngoại lệ MASTER U-05), heatmap lỗi backup (endpoint gom nếu cần), bảo hành theo quý, showback cột chồng | P1d-1 | TB | todo |
+## Câu hỏi chủ SP
+- PQ1 PDF lớn (lifecycle, baseline, đối soát, hệ thống, Dell OME: 17–37 trang, 6–14 s) chỉ in tối đa ~200 dòng mỗi bảng chi tiết + “xem đủ trong Excel”? (gói bằng chứng ISO dùng chung các PDF này)
+- PQ2 D5 gộp Hồ sơ chứng từ vào Hợp đồng & thanh toán (đảo đợt tách 21/11)?
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 
