@@ -1,3 +1,8 @@
+# Gate 2 N5-1 (12/12): PASS WITH CONCERNS → N5-1b
+- F1 [Major] lỗi mạng giữa vòng Metrics giữ khoá nguồn hàng giờ — Accepted: lỗi không có HTTP status → raise (power unset, thử vòng sau) + ngân sách thời gian.
+- F2 [Major] đọc một phần thay cả bảng — Accepted: chỉ thay máy đọc được, xoá máy không còn trong MonitoredDevices, máy lỗi giữ dòng cũ.
+- F3 / Q2 — Accepted: chỉ đặt power_at khi đọc xong hoặc 4xx; mọi máy 403 → ghi chú quyền. F4 — Accepted: không dòng nào có Id → "không ghép được". F5 — Accepted: bỏ điểm ≤ 0. F6 — Accepted: demo → thật ép tắt powerManager trừ khi gửi rõ. F7 / Q1 — Accepted (N5-2b): tuổi số đo theo captured_at, chỉ dùng khi nguồn đang bật powerManager.
+
 # Gate 1 N5 — Điện & chỗ trong rack (12/12): PASS WITH CONCERNS
 - F1 [Major] POST Metrics không xét body — Accepted: allow theo cấu hình (chỉ khi `powerManager`), một hàm dựng body từ hằng số (chỉ EntityId int), test body + quét "POST" trong hardware/, quy tắc 1 cấm PowerService ngoài GET MonitoredDevices và mọi `*/Actions/*`.
 - F2 [Major] định mức PSU thổi phồng — Accepted: mức chỉ từ đo + khai; định mức PSU (max OutputWatts, parse từ `hw_part_state.detail`) hiện riêng là "trần định mức", không chấm mức.
