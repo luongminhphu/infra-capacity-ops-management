@@ -209,3 +209,9 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 - G4-F8 [Minor] `issue()` dựng cả nguồn → Deferred (một appliance, chi phí nhỏ); thêm "theo node" vào câu giới hạn.
 - G4-F9 [Minor] → Accepted: không dự báo đầy khi đã `crit`; mức tính trên % đã làm tròn 1 chữ số.
 - Q1 (từ vựng `type` thật), A1 (`mediaServer` ↔ hostname instance) → chờ mẫu `health/hardware` thật của người dùng.
+
+## Gate 2 N5-3 (PASS WITH CONCERNS)
+- F1 [Major] máy OME không tag / trùng serial đã thanh lý → Accepted → N5-3b.
+- F2–F6 [Minor] sơ đồ chồng U, dữ liệu cũ, powerW ngầm, ngày UTC, PDF note + test escape → Accepted → N5-3b.
+- Q1 qty > 1 giữ rack_id "ma" → Deferred (sửa ở trang Thiết bị DC; ghi chú tách dòng đã có).
+- /simplify N5: S1,2,4,5,6,7,10–15 → N5-3b; S3 (gộp kiểm chồng U trong place), S8 (bỏ measured_at), S9 → Rejected (đổi hành vi / schema, lợi ích nhỏ).
