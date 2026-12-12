@@ -5,7 +5,6 @@ GET    /api/racks/fit?u=&w=             — đặt thêm máy n U, w W vào rack
 POST   /api/racks · PUT / DELETE /api/racks/{id} — khai rack (admin)
 PUT    /api/racks/placement/{asset_id}  — đặt / bỏ vị trí và công suất khai của một thiết bị (admin)
 GET    /api/racks/report.pdf · report.xlsx — báo cáo Rack & điện"""
-import datetime as dt
 import json
 from typing import Any, Dict
 
@@ -13,8 +12,8 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..downloads import attachment
-from ..models import AuditLog, DcAsset, User
+from ..downloads import attachment, stamp
+from ..models import AuditLog, DcAsset, User, utcnow
 from ..racks import service
 from ..racks.models import DcRack
 from ..security import get_current_user, require_admin
@@ -27,31 +26,27 @@ def _audit(db: Session, request: Request, user: User, action: str, detail: Dict[
                     detail=json.dumps(detail)))
 
 
-def _now() -> dt.datetime:
-    return dt.datetime.utcnow()
-
-
 @router.get("", summary="Rack: U đã dùng, công suất và mức")
 def list_racks(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return service.report(db, _now())
+    return service.report(db, utcnow())
 
 
 @router.get("/fit", summary="Đặt thêm máy vào rack nào")
 def fit(u: int = Query(..., ge=1, le=60), w: int = Query(..., ge=1, le=20000), user: User = Depends(get_current_user),
         db: Session = Depends(get_db)):
-    return service.fit(db, _now(), u, w)
+    return service.fit(db, utcnow(), u, w)
 
 
 @router.get("/report.pdf", summary="Tải PDF báo cáo Rack & điện")
 def report_pdf(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..report_racks import build_pdf
-    return attachment(build_pdf(service.report(db, _now()), user.display_name or user.username), "ICO_Rack_dien.pdf")
+    return attachment(build_pdf(service.report(db, utcnow()), user.display_name or user.username), f"ICO_Rack_dien_{stamp()}.pdf")
 
 
 @router.get("/report.xlsx", summary="Tải Excel báo cáo Rack & điện")
 def report_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_racks import build_xlsx
-    return attachment(build_xlsx(service.report(db, _now())), "ICO_Rack_dien.xlsx")
+    return attachment(build_xlsx(service.report(db, utcnow())), f"ICO_Rack_dien_{stamp()}.xlsx")
 
 
 def _rack(db: Session, rack_id: int) -> DcRack:

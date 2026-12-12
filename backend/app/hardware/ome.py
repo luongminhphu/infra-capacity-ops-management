@@ -434,9 +434,10 @@ def _read_power(c: OmeClient, devices: List[Dict[str, Any]], out: Dict[str, Any]
     seen = {d["deviceId"] for d in devices}
     rank = {dev: i for i, dev in enumerate(order or [])}
     todo = sorted((d["deviceId"] for d in devices if d.get("connection") is not False), key=lambda x: rank.get(x, -1))
-    max_n = max(1, get_settings().ome_power_max_devices)
+    cfg = get_settings()
     started = time.monotonic()
-    budget = started + get_settings().ome_power_budget_seconds
+    budget = started + cfg.ome_power_budget_seconds
+    max_n = max(1, cfg.ome_power_max_devices)
     capped = todo[:max_n]
     values: Dict[int, Dict[str, Any]] = {}
     failed = denied = tried = server_err = 0

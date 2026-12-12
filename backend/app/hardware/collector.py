@@ -202,9 +202,11 @@ def sync_hardware(db: Session, cfg: HardwareConfig) -> Dict[str, Any]:
         logger.info("Synced hardware %s (%s): %d devices, %d subsystem rows in %.1fs", cfg.key, cfg.kind, n, h,
                     (now - started).total_seconds())
         out = {"key": cfg.key, "ok": True, "devices": n, "health": h}
-        for k, label in (("inventory", "inventory"), ("warranties", "warranties"), ("alerts", "alerts"), ("power", "power")):
+        for k in ("inventory", "warranties", "alerts"):
             if data.get(k) is not None:
-                out[label] = len(data[k]["values"] if k == "power" else data[k])
+                out[k] = len(data[k])
+        if data.get("power") is not None:
+            out["power"] = len(data["power"]["values"])
         if data.get("warnings"):
             out["warning"] = "; ".join(data["warnings"])
         return out

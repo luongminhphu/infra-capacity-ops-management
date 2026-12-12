@@ -6,8 +6,7 @@ from typing import Any, Dict
 
 from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, now_str,
                       stat_tiles_html, vn as _vn)
-from .racks.calc import error_text
-from .racks.text import kpis, power_source_text, u_text
+from .racks.text import POWER_STATUS_TEXT
 from .shared.levels import LEVEL_TEXT
 
 
@@ -15,14 +14,13 @@ def _power(r: Dict[str, Any]) -> str:
     kw = f"{_vn(r['powerKw'], 1)} kW" if r.get("powerKw") else "chưa khai kW"
     if r["powerStatus"] == "ok":
         return f"{_vn(r['totalW'])} W / {kw}<br><span class='small-note'>{_vn(r['pctPower'], 1)} %</span>"
-    note = "chưa khai kW" if r["powerStatus"] == "none" else f"thiếu số của {_vn(r['missingPower'])} thiết bị"
+    note = POWER_STATUS_TEXT["none"].lower() if r["powerStatus"] == "none" else f"thiếu số của {_vn(r['missingPower'])} thiết bị"
     return f"{_vn(r['totalW'])} W / {kw}<br><span class='small-note'>{esc(note)}</span>"
 
 
 def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
-    racks, k = d["racks"], kpis(d)
-    worst = next((lv for lv in ("crit", "bad", "warn") if any(r["level"] == lv for r in racks)), "ok")
+    racks, k, worst = d["racks"], d["kpis"], d["worst"]
     headline = (f"{_vn(k['racks'])} rack, còn {_vn(k['freeU'])} U trống; {_vn(k['high'])} rack từ THEO DÕI trở lên; "
                 f"{_vn(k['omeMissing'])} máy OME chưa có trong danh sách thiết bị DC.")
     tiles = stat_tiles_html([
@@ -38,16 +36,18 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         f"<div class='section-sub'><b>{esc(r['name'])}</b> — định mức PSU cộng lại {_vn(r['ratedSum'])} W (chỉ tham khảo, không dùng để chấm mức)"
         + (f"; {_vn(len(r['needsSplit']))} dòng số lượng &gt; 1 cần tách dòng để đặt rack" if r["needsSplit"] else "") + "</div>"
         + _table(["Thiết bị", "Loại", "U", "Cao (U)", "Công suất (W)", "Nguồn số", "Hiện tại / TB / đỉnh (W)"],
-                 [[esc(x["name"]), esc(x.get("category") or "—"), u_text(x), _vn(x["uHeight"]) if x.get("uHeight") is not None else "—",
-                   _vn(x["powerW"]) if x["powerW"] is not None else "—", esc(power_source_text(x)),
+                 [[esc(x["name"]) + (f"<br><span class='small-note'>{esc(x['note'])}</span>" if x.get("note") else ""), esc(x.get("category") or "—"), esc(x["uText"]), _vn(x["uHeight"]) if x.get("uHeight") is not None else "—",
+                   _vn(x["powerW"]) if x["powerW"] is not None else "—", esc(x["powerSourceText"]),
                    " / ".join(_vn(x[f]) if x.get(f) is not None else "—" for f in ("currentW", "avgW", "peakW"))]
                   for x in sorted(r["devices"], key=lambda x: x.get("uStart") or 0)], (3, 4))
         if r["devices"] else "<div class='small-note'>Chưa đặt thiết bị.</div>" for r in racks)
     errs = [(r["name"], e) for r in racks for e in r["errors"]]
-    sec3 = _table(["Rack", "Lỗi"], [[esc(n), esc(error_text(e))] for n, e in errs]) if errs else '<div class="small-note">Không có lỗi vị trí.</div>'
+    sec3 = _table(["Rack", "Lỗi"], [[esc(n), esc(e["text"])] for n, e in errs]) if errs else '<div class="small-note">Không có lỗi vị trí.</div>'
     sec4 = _table(["Máy", "Service tag", "Model", "iDRAC"],
                   [[esc(m["name"]), esc(m["serviceTag"] or "—"), esc(m["model"] or "—"), esc(m["idracIp"] or "—")] for m in d["omeMissing"]]) \
         if d["omeMissing"] else '<div class="small-note">Mọi máy OME đã có trong danh sách thiết bị DC.</div>'
+    if d["omeNoTag"]:
+        sec4 += f'<div class="small-note">{_vn(d["omeNoTag"])} máy OME chưa có service tag hợp lệ nên không ghép được.</div>'
     return f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css('Rack & điện', generated)}{exec_visual_css()}</style></head>
 <body>
   <div class="cover-header"><div>

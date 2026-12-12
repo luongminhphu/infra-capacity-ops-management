@@ -631,13 +631,17 @@ def _seed_demo_quote() -> None:
         logger.exception("Demo quote seed failed")
 
 
+def _all_vcenters_demo() -> bool:
+    vcs = get_settings().vcenters()
+    return bool(vcs) and all(v.demo for v in vcs)
+
+
 def _seed_demo_fulfil() -> None:
     """DEMO: new-VM requests built on the demo VMs (provisioning check); own session, like the quote seed."""
     from ..itsm import fulfil
     try:
         with SessionLocal() as db:
-            vcs = get_settings().vcenters()
-            if not vcs or not all(v.demo for v in vcs):         # never put demo requests next to real VMs
+            if not _all_vcenters_demo():                        # never put demo requests next to real VMs
                 return
             for c in get_settings().itsm():
                 if c.demo:
@@ -653,8 +657,7 @@ def _seed_demo_racks() -> None:
     from ..racks import service as racks
     try:
         with SessionLocal() as db:
-            vcs = get_settings().vcenters()
-            if not vcs or not all(v.demo for v in vcs):         # never put demo devices next to real ones
+            if not _all_vcenters_demo():                        # never put demo devices next to real ones
                 return
             racks.seed_demo(db)
             db.commit()                                         # leaving the session rolls back on error

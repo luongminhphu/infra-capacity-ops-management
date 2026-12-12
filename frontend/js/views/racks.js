@@ -7,6 +7,7 @@ const rkState = { data: null, sel: null, error: null, warn: [], fit: null, fitIn
 const RK_CAT = { server: 'Máy chủ', storage: 'Lưu trữ', network: 'Mạng', other: 'Khác' };
 
 async function rkLoad() {
+  rkState.fit = null;                              // any reload follows a write (or a page visit): the old fit answer is stale
   try { rkState.data = await api.racks.listRacks(); rkState.error = null; } catch (err) { rkState.error = err.message; }
 }
 
@@ -14,7 +15,8 @@ async function renderRacksView() {
   const mount = $('#racksMount');
   if (!mount) return;
   rkBind(mount);
-  if (!rkState.data) { mount.innerHTML = uiLoading(); await rkLoad(); }
+  if (!rkState.data) mount.innerHTML = uiLoading();
+  await rkLoad();
   const id = new URLSearchParams(location.hash.split('?')[1] || '').get('id');
   if (id) rkState.sel = Number(id);
   rkRender();
@@ -22,15 +24,6 @@ async function renderRacksView() {
 
 const rkRacks = () => rkState.data.racks;
 const rkPct = (v) => (v === null || v === undefined ? '—' : `${fmtNum(v, 1)} %`);
-const rkDate = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
-const rkUText = (d) => (d.uStart == null || d.uHeight == null ? '—' : d.uHeight <= 1 ? `U${d.uStart}` : `U${d.uStart}–${d.uStart + d.uHeight - 1}`);
-const rkErr = (e) => ({ missing: `${e.device}: chưa có vị trí U`, outside: `${e.device}: vượt rack (U${e.u})`, overlap: `${e.device} chồng U${e.u}` })[e.kind] || e.device;
-
-function rkSource(d) {
-  if (d.powerSource === 'declared') return 'Khai tay';
-  if (d.powerSource !== 'measured') return 'Chưa có';
-  return d.powerBasis === 'peak' ? `Đo qua OME (đỉnh${d.sinceAt ? ` từ ${rkDate(d.sinceAt)}` : ''})` : 'Đo qua OME (trung bình)';
-}
 
 function rkPowerBadge(r) {
   if (r.powerStatus === 'none') return uiTag('Chưa khai kW');
@@ -41,15 +34,12 @@ function rkPowerBadge(r) {
 const rkBar = (pct, label) => `<span class="rk-bar" role="img" aria-label="${esc(`${label}: ${pct === null ? 'chưa đủ dữ liệu' : rkPct(pct)}`)}"><i style="width:${pct === null ? 0 : Math.min(pct, 100).toFixed(1)}%"></i></span>`;
 
 function rkKpis(d) {
-  const racks = d.racks;
-  const freeU = racks.reduce((s, r) => s + r.uCount - r.usedU, 0);
-  const high = racks.filter(r => r.level !== 'ok').length;
-  const unplaced = Object.values(d.unplaced).reduce((s, n) => s + n, 0);
+  const k = d.kpis;
   return uiKpiStrip([
-    { label: 'Rack', valueHtml: `${fmtInt(racks.length)}<small>rack</small>`, subHtml: `${fmtInt(freeU)} U trống` },
-    { label: 'Rack từ THEO DÕI', valueHtml: `${fmtInt(high)}<small>rack</small>`, subHtml: 'Mức U hoặc công suất', status: high ? { cls: uiWorst('ok', ...racks.map(r => r.level)), text: UI_LEVELS[uiWorst('ok', ...racks.map(r => r.level))][1] } : null },
-    { label: 'Thiết bị chưa đặt rack', valueHtml: `${fmtInt(unplaced)}<small>thiết bị</small>`, subHtml: 'Đang dùng, chưa có vị trí' },
-    { label: 'Máy OME chưa có trong danh sách DC', valueHtml: `${fmtInt(d.omeMissing.length)}<small>máy</small>`, subHtml: 'Ghép theo service tag' },
+    { label: 'Rack', valueHtml: `${fmtInt(k.racks)}<small>rack</small>`, subHtml: `${fmtInt(k.freeU)} U trống` },
+    { label: 'Rack từ THEO DÕI', valueHtml: `${fmtInt(k.high)}<small>rack</small>`, subHtml: 'Mức U hoặc công suất', status: k.high ? { cls: d.worst, text: UI_LEVELS[d.worst][1] } : null },
+    { label: 'Thiết bị chưa đặt rack', valueHtml: `${fmtInt(k.unplaced)}<small>thiết bị</small>`, subHtml: 'Đang dùng, chưa có vị trí' },
+    { label: 'Máy OME chưa có trong danh sách DC', valueHtml: `${fmtInt(k.omeMissing)}<small>máy</small>`, subHtml: 'Ghép theo service tag' },
   ]);
 }
 
@@ -96,8 +86,8 @@ function rkDetail() {
     : { valueHtml: `${fmtInt(r.totalW)}<small>W</small>`, subHtml: r.powerStatus === 'none' ? 'Chưa khai kW dùng được' : `Thiếu số của ${fmtInt(r.missingPower)} thiết bị: chưa chấm mức` };
   const devs = [...r.devices].sort((a, b) => (a.uStart || 0) - (b.uStart || 0));
   const trs = devs.map(x => `<tr><td><b>${esc(x.name)}</b>${x.note ? `<span class="muted-sub">${esc(x.note)}</span>` : ''}</td><td>${esc(RK_CAT[x.category] || x.category || '—')}</td>
-      <td class="num">${esc(rkUText(x))}</td><td class="num">${x.uHeight == null ? '—' : fmtInt(x.uHeight)}</td>
-      <td class="num">${x.powerW == null ? '—' : fmtInt(x.powerW)}<span class="muted-sub">${esc(rkSource(x))}</span></td>
+      <td class="num">${esc(x.uText)}</td><td class="num">${x.uHeight == null ? '—' : fmtInt(x.uHeight)}</td>
+      <td class="num">${x.powerW == null ? '—' : fmtInt(x.powerW)}<span class="muted-sub">${esc(x.powerSourceText)}</span></td>
       <td class="num">${['currentW', 'avgW', 'peakW'].map(f => x[f] == null ? '—' : fmtInt(x[f])).join(' / ')}</td>
       ${admin ? `<td><button class="btn btn-ghost btn-sm" type="button" data-rk-edit="${x.id}" aria-label="${esc(`Sửa vị trí ${x.name}`)}"><i data-lucide="pencil"></i></button></td>` : ''}</tr>`).join('');
   box.innerHTML = `<button class="btn btn-ghost btn-sm hm-back" type="button" data-rk-back><i data-lucide="arrow-left"></i>Về danh sách rack</button>
@@ -112,7 +102,7 @@ function rkDetail() {
       { label: 'Công suất', tip: 'Tổng công suất từng thiết bị: số khai tay nếu có, không thì số đo qua OME (đỉnh nếu cửa sổ đo ≤ 35 ngày, ngoài ra trung bình).', ...power },
       { label: 'Trần định mức PSU', tip: 'Cộng định mức nguồn của các máy. Chỉ để tham khảo: không dùng để chấm mức.', valueHtml: `${fmtInt(r.ratedSum)}<small>W</small>`, subHtml: 'Chỉ tham khảo' },
     ])}
-    ${r.errors.length ? `<div class="rk-errors" role="alert"><b>Lỗi vị trí</b><ul>${r.errors.map(e => `<li>${esc(rkErr(e))}</li>`).join('')}</ul></div>` : ''}
+    ${r.errors.length ? `<div class="rk-errors" role="alert"><b>Lỗi vị trí</b><ul>${r.errors.map(e => `<li>${esc(e.text)}</li>`).join('')}</ul></div>` : ''}
     ${r.needsSplit.length ? uiNote(`${fmtInt(r.needsSplit.length)} dòng có số lượng > 1 — tách dòng để đặt rack: ${r.needsSplit.map(x => `${x.name} (${x.qty})`).join(', ')}.`, 'warn') : ''}
     <div class="rk-body"><div>${rkDiagram(r, admin)}</div>
       <div class="table-scroll"><table class="data-table rk-table"><thead><tr><th>Thiết bị</th><th>Loại</th><th class="num">U</th><th class="num">Cao (U)</th><th class="num">Công suất (W)</th>
@@ -123,7 +113,7 @@ function rkDetail() {
 
 /* U1 at the bottom: row = uCount - u + 1. Free U are separate cells (number shown, dimmed); a device is one block spanning its U. */
 function rkDiagram(r, admin) {
-  const n = r.uCount, occupied = new Set(), blocks = [], flat = [];
+  const n = r.uCount, occupied = new Set(), items = [], flat = [];
   const bad = new Set(r.errors.flatMap(e => e.deviceIds || (e.deviceId ? [e.deviceId] : [])));
   r.devices.forEach(d => {
     if (d.uStart == null || d.uHeight == null) return;
@@ -131,15 +121,25 @@ function rkDiagram(r, admin) {
     const from = Math.max(d.uStart, 1), to = Math.min(d.uStart + d.uHeight - 1, n);
     if (to < from) return;
     for (let u = from; u <= to; u++) occupied.add(u);
-    const tag = admin ? 'button type="button"' : 'div';
-    blocks.push(`<${tag} class="rk-blk${bad.has(d.id) ? ' is-err' : ''}" style="grid-row:${n - to + 1} / span ${to - from + 1}" title="${esc(`${d.name} · ${rkUText(d)}`)}"${admin ? ` data-rk-edit="${d.id}"` : ''}>
-      ${bad.has(d.id) ? '<span class="hm-lv lv-crit" aria-hidden="true"></span><span class="sr-only">Lỗi vị trí: </span>' : ''}<span class="rk-blk-t">${esc(d.name)}</span><span class="rk-blk-w">${d.powerW == null ? '' : `${fmtInt(d.powerW)} W`}</span></${admin ? 'button' : 'div'}>`);
+    items.push({ d, from, to });
   });
+  // overlapping devices (a position error) get side-by-side columns so both stay visible and clickable
+  let cl = null, cols = 1;
+  items.sort((a, b) => a.from - b.from || a.to - b.to).forEach(it => {
+    if (!cl || it.from > cl.end) cl = { end: it.to, ends: [] };
+    let c = cl.ends.findIndex(e => e < it.from);
+    if (c < 0) { c = cl.ends.length; cl.ends.push(it.to); } else cl.ends[c] = it.to;
+    cl.end = Math.max(cl.end, it.to);
+    it.col = c; it.cl = cl; cols = Math.max(cols, cl.ends.length);
+  });
+  const tag = admin ? 'button type="button"' : 'div';
+  const blocks = items.map(({ d, from, to, col, cl: g }) => `<${tag} class="rk-blk${bad.has(d.id) ? ' is-err' : ''}" style="grid-row:${n - to + 1} / span ${to - from + 1};grid-column:${col + 1} / ${col === g.ends.length - 1 ? -1 : col + 2}" title="${esc(`${d.name} · ${d.uText}`)}"${admin ? ` data-rk-edit="${d.id}"` : ''}>
+      ${bad.has(d.id) ? '<span class="hm-lv lv-crit" aria-hidden="true"></span><span class="sr-only">Lỗi vị trí: </span>' : ''}<span class="rk-blk-t">${esc(d.name)}</span><span class="rk-blk-w">${d.powerW == null ? '' : `${fmtInt(d.powerW)} W`}</span></${admin ? 'button' : 'div'}>`);
   const cells = [];
   for (let u = 1; u <= n; u++) if (!occupied.has(u)) cells.push(`<div class="rk-free" style="grid-row:${n - u + 1}"></div>`);
   const ruler = Array.from({ length: n }, (_, i) => `<span class="rk-un" style="grid-row:${i + 1}">${n - i}</span>`).join('');
   return `<div class="rk-diagram" role="group" aria-label="${esc(`Sơ đồ rack ${r.name}, U1 ở dưới`)}"><div class="rk-ruler" style="grid-template-rows:repeat(${n},var(--rk-u))" aria-hidden="true">${ruler}</div>
-    <div class="rk-grid" style="grid-template-rows:repeat(${n},var(--rk-u))">${cells.join('')}${blocks.join('')}</div></div>
+    <div class="rk-grid" style="grid-template-rows:repeat(${n},var(--rk-u));grid-template-columns:repeat(${cols},minmax(0,1fr))">${cells.join('')}${blocks.join('')}</div></div>
     ${flat.length ? `<p class="muted-sub rk-flat">Không chiếm U: ${flat.map(d => esc(d.name)).join(', ')}</p>` : ''}`;
 }
 
@@ -161,11 +161,12 @@ function rkFitHtml() {
 function rkOmeHtml(d, admin) {
   const unplaced = Object.values(d.unplaced).reduce((s, n) => s + n, 0);
   const rows = d.omeMissing.map((m, i) => `<tr><td><b>${esc(m.name || '—')}</b></td><td class="mono">${esc(m.serviceTag || '—')}</td><td>${esc(m.model || '—')}</td>
-      <td class="mono">${esc(m.idracIp || '—')}</td>${admin ? `<td><button class="btn btn-secondary btn-sm" type="button" data-rk-create="${i}">Tạo thiết bị</button></td>` : ''}</tr>`).join('');
+      <td class="mono">${esc(m.idracIp || '—')}</td>${admin ? `<td>${m.removedAssetId ? `<span class="muted-sub">Đã thanh lý trong danh sách DC</span> ${navLink('dc-assets', 'inline-link', 'Mở Thiết bị Data Center')}` : `<button class="btn btn-secondary btn-sm" type="button" data-rk-create="${i}">Tạo thiết bị</button>`}</td>` : ''}</tr>`).join('');
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Máy OME chưa có trong danh sách thiết bị DC</div>
     <p class="panel-sub">Máy chủ Dell đọc từ OME nhưng service tag chưa có trong danh sách thiết bị Data Center nên chưa đặt được vào rack.</p>
     ${rows ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Máy</th><th>Service tag</th><th>Model</th><th>iDRAC</th>${admin ? '<th><span class="sr-only">Thao tác</span></th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>`
       : uiEmpty('Mọi máy OME đã có trong danh sách thiết bị DC.')}
+    ${d.omeNoTag ? `<p class="muted-sub">${fmtInt(d.omeNoTag)} máy OME chưa có service tag hợp lệ nên không ghép được.</p>` : ''}
     <p class="muted-sub rk-unplaced">${fmtInt(unplaced)} thiết bị đang dùng chưa đặt rack. ${navLink('dc-assets', 'inline-link', 'Mở Thiết bị Data Center')}</p></section>`;
 }
 
@@ -229,7 +230,7 @@ async function rkPlaceForm(dev, rackId) {
   $('#rkpSave').onclick = () => {
     const w = $('#rkpW').value.trim();
     const body = { rackId: Number($('#rkpRack').value), uStart: $('#rkpStart').value, uHeight: $('#rkpH').value };
-    if (w !== String(declared ?? '')) body.powerW = w === '' ? null : Number(w);      // only a changed box overwrites the declared power
+    if (!dev || w !== String(declared ?? '')) body.powerW = w === '' ? null : Number(w);      // editing: only a changed box overwrites the declared power; picking from the list: always sent (empty = null)
     return send(body);
   };
   if (dev) $('#rkpClear').onclick = () => send({ rackId: null });
@@ -254,7 +255,7 @@ function rkBind(mount) {
     const t = (sel) => e.target.closest(sel);
     let b;
     if (t('[data-rk-reload]')) { rkState.warn = []; return reload(); }
-    if ((b = t('[data-rk-dl]'))) { api.racks[b.dataset.rkDl].download({}, `ICO_Rack_dien.${b.dataset.rkDl === 'reportPdf' ? 'pdf' : 'xlsx'}`); return; }
+    if ((b = t('[data-rk-dl]'))) { api.racks[b.dataset.rkDl].download({}); return; }
     if (t('[data-rk-back]')) { uiSheet(t('.hm-split'), false); return; }
     if (t('[data-rk-add]')) { rkRackForm(null); return; }
     if ((b = t('[data-rk-edit-rack]'))) { rkRackForm(rkRacks().find(r => r.id === Number(b.dataset.rkEditRack))); return; }

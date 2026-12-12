@@ -9,9 +9,14 @@ from sqlalchemy.orm import Session
 
 from ..hardware.models import HwDeviceState, HwPartState, HwPowerState
 from ..models import DcAsset
-from ..shared.identity import norm_serial
-from . import calc
+from ..shared.identity import is_junk_serial, norm_serial
+from ..shared.levels import worst
+from . import calc, text
 from .models import DcRack
+
+
+def _name(a: DcAsset) -> str:
+    return a.device_id or a.asset_tag or a.serial or f"#{a.id}"
 
 
 class RackError(ValueError):
@@ -66,7 +71,7 @@ def save_rack(db: Session, r: Optional[DcRack], d: Dict[str, Any], username: str
 
 def overflow_warnings(db: Session, r: DcRack) -> List[str]:
     """Devices whose last U is past the rack's U count (after lowering it): saved anyway, the admin fixes them."""
-    return [f"{a.device_id or a.asset_tag or a.serial or a.id} vượt rack {r.name} ({r.u_count} U): U cuối là {a.u_start + max(a.u_height, 1) - 1}."
+    return [f"{_name(a)} vượt rack {r.name} ({r.u_count} U): U cuối là {a.u_start + max(a.u_height, 1) - 1}."
             for a in db.query(DcAsset).filter(DcAsset.rack_id == r.id, DcAsset.removed.is_(False), DcAsset.u_start.isnot(None),
                                               DcAsset.u_height.isnot(None))
             if a.u_start + max(a.u_height, 1) - 1 > r.u_count]
@@ -104,7 +109,7 @@ def place(db: Session, a: DcAsset, d: Dict[str, Any], username: str) -> List[str
         for o in db.query(DcAsset).filter(DcAsset.rack_id == rack.id, DcAsset.id != a.id, DcAsset.removed.is_(False),
                                           DcAsset.u_height > 0, DcAsset.qty == 1):
             if o.u_start is not None and o.u_start <= end and o.u_start + o.u_height - 1 >= s:
-                warnings.append(f"Chồng U với {o.device_id} (U{o.u_start}–{o.u_start + o.u_height - 1}).")
+                warnings.append(f"Chồng U với {_name(o)} (U{o.u_start}–{o.u_start + o.u_height - 1}).")
     a.rack_id, a.u_start, a.u_height, a.updated_by = rack.id, s, h, username
     if has_power:
         a.power_w = power
@@ -144,8 +149,8 @@ def report(db: Session, now: dt.datetime) -> Dict[str, Any]:
     racks = [{"id": r.id, "name": r.name, "location": r.location, "uCount": r.u_count, "powerKw": r.power_kw,
               "warnPct": r.warn_pct, "notes": r.notes} for r in db.query(DcRack).order_by(DcRack.name)]
     placed, measured_on = [], {}                  # one server = one measurement: only the first row of a serial_key gets it
-    for a in db.query(DcAsset).filter(DcAsset.rack_id.in_([r["id"] for r in racks] or [-1])).order_by(DcAsset.id):
-        name = a.device_id or a.asset_tag or a.serial or f"#{a.id}"
+    for a in db.query(DcAsset).filter(DcAsset.rack_id.isnot(None)).order_by(DcAsset.id):
+        name = _name(a)
         key = a.serial_key or ""
         row = {"id": a.id, "name": name, "rackId": a.rack_id,
                "uStart": a.u_start, "uHeight": a.u_height, "qty": a.qty or 1, "removed": bool(a.removed),
@@ -159,14 +164,21 @@ def report(db: Session, now: dt.datetime) -> Dict[str, Any]:
             else:
                 measured_on[key] = name
         placed.append({**row, **ome_row})
-    keys = {k for (k,) in db.query(DcAsset.serial_key).filter(DcAsset.serial_key.isnot(None), DcAsset.removed.is_(False)) if k}
+    keys, gone = set(), {}                        # serial_key of listed devices / of decommissioned ones (first id)
+    for k, i, removed in db.query(DcAsset.serial_key, DcAsset.id, DcAsset.removed).filter(DcAsset.serial_key.isnot(None)).order_by(DcAsset.id):
+        if k and removed:
+            gone.setdefault(k, i)
+        elif k:
+            keys.add(k)
     unplaced = dict(db.query(DcAsset.category, func.count()).filter(DcAsset.rack_id.is_(None), DcAsset.removed.is_(False))
                     .group_by(DcAsset.category).all())
+    todo = [d for d in ome["devices"] if norm_serial(d.service_tag) not in keys]
     missing = [{"sourceKey": d.source_key, "deviceId": d.device_id, "name": d.name, "serviceTag": d.service_tag,
-                "model": d.model, "idracIp": d.idrac_ip}
-               for d in ome["devices"] if norm_serial(d.service_tag) not in keys]
-    return {"racks": calc.analyze(racks, placed, now), "omeMissing": missing, "unplaced": unplaced,
-            "generatedAt": now.isoformat(timespec="seconds")}
+                "model": d.model, "idracIp": d.idrac_ip, "removedAssetId": gone.get(norm_serial(d.service_tag))}
+               for d in todo if not is_junk_serial(d.service_tag)]
+    out = {"racks": calc.analyze(racks, placed, now), "omeMissing": missing, "omeNoTag": len(todo) - len(missing),
+           "unplaced": unplaced, "generatedAt": now.isoformat(timespec="seconds")}
+    return {**out, "kpis": text.kpis(out), "worst": worst("ok", *(r["level"] for r in out["racks"]))}
 
 
 def fit(db: Session, now: dt.datetime, u: int, w: int) -> Dict[str, Any]:

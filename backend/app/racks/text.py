@@ -1,6 +1,8 @@
 """Plain-text labels of rack data shared by the PDF and the Excel (the web page has its own HTML version)."""
 from typing import Any, Dict
 
+POWER_STATUS_TEXT = {"ok": "Đủ dữ liệu", "insufficient": "Chưa đủ dữ liệu", "none": "Chưa khai kW"}
+
 
 def power_source_text(d: Dict[str, Any]) -> str:
     src = d.get("powerSource")
@@ -8,8 +10,8 @@ def power_source_text(d: Dict[str, Any]) -> str:
         return "Khai tay"
     if src == "measured":
         if d.get("powerBasis") == "peak":
-            since = (d.get("sinceAt") or "")[:10]
-            return f"Đo qua OME (đỉnh từ {since[8:]}/{since[5:7]}/{since[:4]})" if since else "Đo qua OME (đỉnh)"
+            since = d.get("sinceDate")
+            return f"Đo qua OME (đỉnh từ {since})" if since else "Đo qua OME (đỉnh)"
         return "Đo qua OME (trung bình)"
     return "Chưa có"
 

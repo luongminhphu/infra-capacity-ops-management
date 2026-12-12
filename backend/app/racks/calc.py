@@ -9,7 +9,8 @@ import itertools
 from typing import Any, Dict, List, Optional
 
 from ..shared.levels import worst
-from ..timeutil import to_iso_utc
+from ..timeutil import to_iso_utc, to_vn_str
+from .text import power_source_text, u_text
 
 MEASURE_MAX_AGE = dt.timedelta(days=3)
 PEAK_MAX_WINDOW = dt.timedelta(days=35)
@@ -26,7 +27,8 @@ def level(pct: float, warn_pct: int) -> str:
 
 def device_power(d: Dict[str, Any], now: dt.datetime) -> Dict[str, Any]:
     since = d.get("sinceAt")
-    out = {"powerW": None, "powerSource": "unknown", "powerBasis": None, "sinceAt": to_iso_utc(since)}
+    out = {"powerW": None, "powerSource": "unknown", "powerBasis": None, "sinceAt": to_iso_utc(since),
+           "sinceDate": to_vn_str(since, "%d/%m/%Y") if since else None}
     if d.get("declaredW") is not None:
         return {**out, "powerW": d["declaredW"], "powerSource": "declared"}
     at, peak, avg = d.get("measuredAt"), d.get("peakW"), d.get("avgW")
@@ -84,7 +86,8 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
                 errors.append({"kind": "outside", "deviceId": d["id"], "device": d["name"], "u": f"{s}–{s + h - 1}"})
             for u in range(max(s, 1), min(s + h - 1, u_count) + 1):
                 by_u.setdefault(u, []).append(d)
-        out_devices.append({**d, **device_power(d, now)})
+        p = device_power(d, now)
+        out_devices.append({**d, **p, "uText": u_text(d), "powerSourceText": power_source_text(p)})
     pairs: Dict[tuple, List[int]] = {}
     for u in sorted(by_u):
         for x, y in itertools.combinations(sorted(by_u[u], key=lambda d: d["id"]), 2):
@@ -92,6 +95,8 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
     for (i, j, nx, ny), us in pairs.items():
         for lo, hi in _runs(us):
             errors.append({"kind": "overlap", "u": f"{lo}–{hi}" if hi > lo else str(lo), "device": f"{nx} và {ny}", "deviceIds": [i, j]})
+    for e in errors:
+        e["text"] = error_text(e)
     free = _blocks(set(by_u), u_count)
     used = len(by_u)
     pct_u = used / u_count * 100
