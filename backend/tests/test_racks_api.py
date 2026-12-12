@@ -69,9 +69,9 @@ def test_placement_checks_and_report(app_, admin, clean):
     assert r.status_code == 200 and "Chồng U" in r.json()["warnings"][0]
     rep = admin.get("/api/racks").json()["racks"][0]
     assert rep["level"] == "crit" and rep["totalW"] == 1000 and rep["usedU"] == 2
-    assert rep["errors"][0]["u"] == 6
+    assert rep["errors"][0]["u"] == "6"
     out = admin.get("/api/racks/fit", params={"u": 2, "w": 500}).json()
-    assert [x["name"] for x in out["fit"]] == ["R1"]
+    assert out["fit"] == [] and [x["name"] for x in out["fixFirst"]] == ["R1"]          # overlapping rack: fix it first
     assert admin.get("/api/racks/fit", params={"u": 0, "w": 5}).status_code == 422
     assert admin.put(f"/api/racks/placement/{a1}", json={"rackId": None}).status_code == 200      # clear
     assert admin.get("/api/racks").json()["unplaced"]["server"] == 2                              # a1 + big
@@ -85,14 +85,18 @@ def test_report_joins_ome_power_and_lists_missing_servers(app_, admin, clean):
     for n, tag in ((1, "aaa-0009"), (2, "BBB0002")):
         db.add(HwDeviceState(source_key="ome-t", device_id=n, service_tag=tag, name=f"srv{n}", model="PowerEdge R750",
                              status="ok", power_state="on", idrac_ip="10.0.0.%d" % n))
-    db.add(HwPowerState(source_key="ome-t", device_id=1, max_w=420, avg_w=300, measured_at=dt.datetime.utcnow()))
+    db.add(HwPowerState(source_key="ome-t", device_id=1, max_w=420, avg_w=300, current_w=310, measured_at=dt.datetime.utcnow(),
+                        since_at=dt.datetime.utcnow() - dt.timedelta(days=30)))
     db.add(HwPartState(source_key="ome-t", device_id=1, kind="psu", name="PSU1", detail="1400 W", status="ok"))
     db.add(HwPartState(source_key="ome-t", device_id=1, kind="psu", name="PSU2", detail="750 W", status="ok"))
     db.commit()
     db.close()
     rep = admin.get("/api/racks").json()
     d = rep["racks"][0]["devices"][0]
-    assert d["powerW"] == 420 and d["powerSource"] == "measured" and d["ratedW"] == 1400   # measured beats declared 100 W
+    assert d["powerW"] == 100 and d["powerSource"] == "declared" and d["ratedW"] == 1400 and d["peakW"] == 420   # declared beats measured
+    assert admin.put(f"/api/racks/placement/{aid}", json={"rackId": rid, "uStart": 1, "uHeight": 1, "powerW": None}).status_code == 200
+    d = admin.get("/api/racks").json()["racks"][0]["devices"][0]
+    assert d["powerW"] == 420 and d["powerSource"] == "measured" and d["powerBasis"] == "peak"
     assert [m["serviceTag"] for m in rep["omeMissing"]] == ["BBB0002"] and rep["omeMissing"][0]["idracIp"] == "10.0.0.2"
 
 
@@ -133,3 +137,72 @@ def test_seed_demo_has_overlap_and_hot_rack(app_, admin, clean):
     by = {r["name"]: r for r in admin.get("/api/racks").json()["racks"]}
     assert set(by) == {"DEMO-R01", "DEMO-R02", "DEMO-R03"}
     assert by["DEMO-R03"]["level"] == "crit" and by["DEMO-R02"]["pctPower"] == 95.8 and by["DEMO-R02"]["level"] == "bad"
+
+
+def test_place_keeps_declared_power_without_key_and_clears_on_null(app_, admin, clean):
+    rid = admin.post("/api/racks", json={"name": "R1"}).json()["id"]
+    aid = _asset("a1", "SN1")
+    put = lambda **b: admin.put(f"/api/racks/placement/{aid}", json=b)  # noqa: E731
+    put(rackId=rid, uStart=1, uHeight=1, powerW=500)
+    put(rackId=rid, uStart=2, uHeight=1)                                       # no powerW key: kept
+    put(rackId=None)                                                           # unplace: kept
+    db = SessionLocal()
+    assert db.get(DcAsset, aid).power_w == 500
+    db.close()
+    put(rackId=None, powerW=None)
+    db = SessionLocal()
+    assert db.get(DcAsset, aid).power_w is None
+    db.close()
+
+
+def test_duplicate_serial_counts_measurement_once(app_, admin, clean):
+    rid = admin.post("/api/racks", json={"name": "R1", "powerKw": 10}).json()["id"]
+    a1, a2 = _asset("x1", "DUP0001"), _asset("x2", "DUP0001")
+    for i, u in ((a1, 1), (a2, 3)):
+        admin.put(f"/api/racks/placement/{i}", json={"rackId": rid, "uStart": u, "uHeight": 2})
+    db = SessionLocal()
+    db.add(HwDeviceState(source_key="ome-t", device_id=1, service_tag="DUP0001", name="s", model="m", status="ok", power_state="on"))
+    db.add(HwPowerState(source_key="ome-t", device_id=1, max_w=450, avg_w=400, measured_at=dt.datetime.utcnow(),
+                        since_at=dt.datetime.utcnow() - dt.timedelta(days=2)))
+    db.commit()
+    db.close()
+    rk = admin.get("/api/racks").json()["racks"][0]
+    assert rk["totalW"] == 450 and rk["missingPower"] == 1
+    assert rk["devices"][1]["note"] == "trùng serial — số đo đã tính ở x1"
+
+
+def test_put_keeps_missing_keys_and_warns_when_shrunk(app_, admin, clean):
+    rid = admin.post("/api/racks", json={"name": "R1", "uCount": 42, "powerKw": 8, "warnPct": 70}).json()["id"]
+    aid = _asset("a1", "SN1")
+    admin.put(f"/api/racks/placement/{aid}", json={"rackId": rid, "uStart": 30, "uHeight": 4})
+    r = admin.put(f"/api/racks/{rid}", json={"uCount": 20})
+    assert r.status_code == 200 and "U cuối là 33" in r.json()["warnings"][0]
+    db = SessionLocal()
+    rk = db.get(DcRack, rid)
+    assert (rk.name, rk.power_kw, rk.warn_pct, rk.u_count) == ("R1", 8, 70, 20)
+    db.close()
+
+
+def test_omeMissing_ignores_removed_rows_and_seed_runs_once(app_, admin, clean):
+    from app.racks import service
+    aid = _asset("gone", "GONE001")
+    db = SessionLocal()
+    db.get(DcAsset, aid).removed = True
+    db.add(HwDeviceState(source_key="ome-t", device_id=1, service_tag="GONE001", name="s", model="m", status="ok", power_state="on"))
+    db.commit()
+    db.close()
+    assert [m["serviceTag"] for m in admin.get("/api/racks").json()["omeMissing"]] == ["GONE001"]
+    db = SessionLocal()
+    service.seed_demo(db)                                                    # a real (non demo:) device is listed: no seed
+    assert db.query(DcRack).count() == 0
+    db.query(DcAsset).delete()
+    db.commit()
+    service.seed_demo(db)
+    db.commit()
+    assert db.query(DcRack).count() == 3
+    db.query(DcRack).delete()
+    db.commit()
+    service.seed_demo(db)                                                    # racks deleted, demo devices remain: no seed, no error
+    db.commit()
+    assert db.query(DcRack).count() == 0
+    db.close()

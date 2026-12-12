@@ -118,8 +118,27 @@ def test_collect_timeout_on_second_server_leaves_power_unset(monkeypatch):
 def test_collect_one_404_skips_that_server_partial(monkeypatch):
     monkeypatch.setattr(http.JsonClient, "request", _transport({10074: GOOD, 10075: HardwareError("404", status=404)}))
     out = ome.collect(CFG, {"power": True})
-    assert set(out["power"]["values"]) == {10074} and out["power"]["complete"] is False
+    assert set(out["power"]["values"]) == {10074} and out["power"]["complete"] is True      # a 404 does not hold the round open
     assert "1 máy không đọc được" in out["warnings"][0]
+
+
+def test_collect_one_500_keeps_round_open(monkeypatch):
+    monkeypatch.setattr(http.JsonClient, "request", _transport({10074: GOOD, 10075: HardwareError("500", status=500)}))
+    assert ome.collect(CFG, {"power": True})["power"]["complete"] is False
+
+
+def test_collect_reads_unread_then_oldest_first_and_continues_after_budget(monkeypatch):
+    calls = []
+    monkeypatch.setattr(http.JsonClient, "request", _transport({10074: GOOD, 10075: GOOD}, calls))
+    ome.collect(CFG, {"power": True, "powerOrder": [10075]})                        # 10074 never read: first
+    assert [c[1] for c in calls if c[1].endswith("/Power")][0].startswith("/api/DeviceService/Devices(10074)")
+    calls.clear()
+    ome.collect(CFG, {"power": True, "powerOrder": [10075, 10074]})                 # 10075 is the oldest
+    assert [c[1] for c in calls if c[1].endswith("/Power")][0].startswith("/api/DeviceService/Devices(10075)")
+    calls.clear()
+    monkeypatch.setattr(ome.get_settings(), "ome_power_max_devices", 1)
+    out = ome.collect(CFG, {"power": True, "powerOrder": [10074]})                  # cap 1: only the never-read one
+    assert set(out["power"]["values"]) == {10075} and out["power"]["complete"] is True
 
 
 def test_collect_every_server_403_is_a_permission_note(monkeypatch):
@@ -201,3 +220,13 @@ def test_demo_power_for_every_server_but_the_empty_one():
     for p in out["power"]["values"].values():
         assert 180 <= p["currentW"] <= 420 and p["avgW"] == p["currentW"] - 15 and 300 <= p["peakW"] <= 560
     assert "power" not in demo_generator.collect(cfg, {"power": False})
+
+
+def test_sync_orders_power_by_oldest_capture(db, monkeypatch):
+    _store(db, power=_pw({1: 400, 2: 300}))
+    db.query(HwPowerState).filter_by(device_id=1).one().captured_at = dt.datetime(2026, 11, 1)
+    db.commit()
+    seen = {}
+    monkeypatch.setattr(collector, "read", lambda cfg, plan: seen.update(plan) or {"devices": [], "health": []})
+    collector.sync_hardware(db, CFG)
+    assert seen["powerOrder"] == [1, 2]

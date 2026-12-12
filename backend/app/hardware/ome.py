@@ -419,23 +419,27 @@ def collect(cfg: HardwareConfig, plan: Optional[Dict[str, Any]] = None) -> Dict[
         if plan.get("alertsSince") is not None:
             _optional(out, "Alert", lambda: out.__setitem__("alerts", _read_alerts(c, plan["alertsSince"])))
         if plan.get("power"):
-            _optional(out, "Công suất", lambda: _read_power(c, devices, out))
+            _optional(out, "Công suất", lambda: _read_power(c, devices, out, plan.get("powerOrder")))
         return out
     finally:
         c.logout()
 
 
-def _read_power(c: OmeClient, devices: List[Dict[str, Any]], out: Dict[str, Any]) -> None:
-    """Devices(Id)/Power of every connected server. out["power"] = {values, seen, complete}; None = no server readable
-    (all 401 / 403), noted. Raises on a failure without HTTP status (timeout) so out["power"] stays unset and the next round
-    retries; a server that answers 4xx / 5xx is skipped and keeps its stored row."""
+def _read_power(c: OmeClient, devices: List[Dict[str, Any]], out: Dict[str, Any], order: Optional[List[int]] = None) -> None:
+    """Devices(Id)/Power of every connected server, never-read servers first then the oldest read (`order` = device ids
+    already stored, oldest first), so a round cut by the cap / budget continues where it stopped. out["power"] = {values,
+    seen, complete}; None = no server readable (all 401 / 403), noted. Raises on a failure without HTTP status (timeout) so
+    out["power"] stays unset and the next round retries; a server that answers 4xx / 5xx is skipped and keeps its stored row.
+    complete = every server tried within the cap, no 5xx, budget not exhausted (a 4xx server does not hold the round open)."""
     seen = {d["deviceId"] for d in devices}
-    todo = [d["deviceId"] for d in devices if d.get("connection") is not False]
+    rank = {dev: i for i, dev in enumerate(order or [])}
+    todo = sorted((d["deviceId"] for d in devices if d.get("connection") is not False), key=lambda x: rank.get(x, -1))
     max_n = max(1, get_settings().ome_power_max_devices)
-    budget = time.monotonic() + get_settings().ome_power_budget_seconds
+    started = time.monotonic()
+    budget = started + get_settings().ome_power_budget_seconds
     capped = todo[:max_n]
     values: Dict[int, Dict[str, Any]] = {}
-    failed = denied = tried = 0
+    failed = denied = tried = server_err = 0
     for dev in capped:
         if time.monotonic() > budget:
             break
@@ -448,9 +452,11 @@ def _read_power(c: OmeClient, devices: List[Dict[str, Any]], out: Dict[str, Any]
             logger.info("OME Power of device %s: %s", dev, exc)
             failed += 1
             denied += exc.status in (401, 403)
+            server_err += exc.status >= 500
             continue
         if p:
             values[dev] = p
+    logger.info("OME Power: %d máy trong %.1f giây (%d đọc được)", tried, time.monotonic() - started, len(values))
     if denied and denied == tried:
         out["warnings"].append("Tài khoản OME không đủ quyền đọc công suất máy chủ.")
         out["power"] = None
@@ -461,7 +467,7 @@ def _read_power(c: OmeClient, devices: List[Dict[str, Any]], out: Dict[str, Any]
         out["warnings"].append(f"Công suất: chỉ đọc {max_n} / {len(todo)} máy.")
     if failed:
         out["warnings"].append(f"Công suất: {failed} máy không đọc được.")
-    out["power"] = {"values": values, "seen": seen, "complete": tried == len(capped) and not failed}
+    out["power"] = {"values": values, "seen": seen, "complete": tried == len(capped) and not server_err}
 
 
 def _optional(out: Dict[str, Any], label: str, fn) -> None:

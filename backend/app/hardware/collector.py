@@ -180,6 +180,8 @@ def sync_hardware(db: Session, cfg: HardwareConfig) -> Dict[str, Any]:
     with source_lock("hardware", cfg.key):          # raises SourceBusy while another sync runs (any pod)
         started = dt.datetime.utcnow()
         plan = plan_for(db.query(HwSourceState).filter_by(source_key=cfg.key).first(), started)
+        if plan["power"]:                         # never-read servers first, then the oldest read (cap / budget continue next round)
+            plan["powerOrder"] = [d for (d,) in db.query(HwPowerState.device_id).filter_by(source_key=cfg.key).order_by(HwPowerState.captured_at)]
         db.rollback()                             # end the read transaction before minutes of OME calls (no idle-in-transaction)
         try:
             data = read(cfg, plan)

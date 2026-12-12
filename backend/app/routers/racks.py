@@ -55,8 +55,9 @@ def _save(request: Request, db: Session, user: User, r, data: Dict[str, Any], ac
         db.rollback()
         raise HTTPException(422, str(exc))
     _audit(db, request, user, action, {"id": r.id, "name": r.name})
+    warnings = service.overflow_warnings(db, r)
     db.commit()
-    return {"id": r.id}
+    return {"id": r.id, "warnings": warnings}
 
 
 @router.post("", summary="Thêm rack")

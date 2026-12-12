@@ -1,14 +1,18 @@
 """Pure rack maths (no DB): used U, free blocks, overlaps, power vs usable kW, 4 levels, "where can I add a server".
 
-A device is {id, name, rackId, uStart, uHeight, qty, removed, measuredW, measuredAt, declaredW, ratedW, ...};
-extra keys pass through. Power of a device: measured (<= MEASURE_MAX_AGE) > declared > unknown. `ratedW`
-(PSU nameplate) is only summed for display, never graded (Gate 1 F2)."""
+A device is {id, name, rackId, uStart, uHeight, qty, removed, declaredW, currentW, avgW, peakW, sinceAt, measuredAt, ratedW, ...};
+extra keys pass through. Power of a device: declared > measured (read <= MEASURE_MAX_AGE ago) > unknown. Measured = peak when the
+iDRAC window started <= PEAK_MAX_WINDOW ago, else the average (a years-old peak is not representative). `ratedW` (PSU
+nameplate) is only summed for display, never graded (Gate 1 F2)."""
 import datetime as dt
+import itertools
 from typing import Any, Dict, List, Optional
 
 from ..shared.levels import worst
+from ..timeutil import to_iso_utc
 
 MEASURE_MAX_AGE = dt.timedelta(days=3)
+PEAK_MAX_WINDOW = dt.timedelta(days=35)
 FIT_MAX_PCT = 90.0
 
 
@@ -21,12 +25,18 @@ def level(pct: float, warn_pct: int) -> str:
 
 
 def device_power(d: Dict[str, Any], now: dt.datetime) -> Dict[str, Any]:
-    at, w = d.get("measuredAt"), d.get("measuredW")
-    if w is not None and at is not None and now - at <= MEASURE_MAX_AGE:
-        return {"powerW": w, "powerSource": "measured"}
+    since = d.get("sinceAt")
+    out = {"powerW": None, "powerSource": "unknown", "powerBasis": None, "sinceAt": to_iso_utc(since)}
     if d.get("declaredW") is not None:
-        return {"powerW": d["declaredW"], "powerSource": "declared"}
-    return {"powerW": None, "powerSource": "unknown"}
+        return {**out, "powerW": d["declaredW"], "powerSource": "declared"}
+    at, peak, avg = d.get("measuredAt"), d.get("peakW"), d.get("avgW")
+    if at is None or now - at > MEASURE_MAX_AGE:
+        return out
+    if peak is not None and (avg is None or (since is not None and now - since <= PEAK_MAX_WINDOW)):
+        return {**out, "powerW": peak, "powerSource": "measured", "powerBasis": "peak"}
+    if avg is not None:
+        return {**out, "powerW": avg, "powerSource": "measured", "powerBasis": "avg"}
+    return out
 
 
 def _blocks(occupied: set, u_count: int) -> List[Dict[str, int]]:
@@ -39,6 +49,21 @@ def _blocks(occupied: set, u_count: int) -> List[Dict[str, int]]:
             out.append({"from": start, "to": u - 1, "size": u - start})
             start = None
     return out
+
+
+def _runs(us: List[int]) -> List[tuple]:
+    out = [[us[0], us[0]]]
+    for u in us[1:]:
+        if u == out[-1][1] + 1:
+            out[-1][1] = u
+        else:
+            out.append([u, u])
+    return [tuple(r) for r in out]
+
+
+def error_text(e: Dict[str, Any]) -> str:
+    return {"missing": "{device}: chưa có vị trí U", "outside": "{device}: vượt rack (U{u})",
+            "overlap": "{device} chồng U{u}"}[e["kind"]].format(**e)
 
 
 def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.datetime) -> Dict[str, Any]:
@@ -60,10 +85,13 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
             for u in range(max(s, 1), min(s + h - 1, u_count) + 1):
                 by_u.setdefault(u, []).append(d)
         out_devices.append({**d, **device_power(d, now)})
+    pairs: Dict[tuple, List[int]] = {}
     for u in sorted(by_u):
-        if len(by_u[u]) > 1:
-            errors.append({"kind": "overlap", "u": u, "device": " / ".join(x["name"] for x in by_u[u]),
-                           "deviceIds": [x["id"] for x in by_u[u]]})
+        for x, y in itertools.combinations(sorted(by_u[u], key=lambda d: d["id"]), 2):
+            pairs.setdefault((x["id"], y["id"], x["name"], y["name"]), []).append(u)
+    for (i, j, nx, ny), us in pairs.items():
+        for lo, hi in _runs(us):
+            errors.append({"kind": "overlap", "u": f"{lo}–{hi}" if hi > lo else str(lo), "device": f"{nx} và {ny}", "deviceIds": [i, j]})
     free = _blocks(set(by_u), u_count)
     used = len(by_u)
     pct_u = used / u_count * 100
@@ -99,12 +127,16 @@ def analyze(racks: List[Dict[str, Any]], devices: List[Dict[str, Any]], now: dt.
 
 def fit(results: List[Dict[str, Any]], u_needed: int, w_needed: int) -> Dict[str, List[Dict[str, Any]]]:
     """Racks that take u_needed free U in a row and stay under FIT_MAX_PCT power; racks with room but without
-    power data (no kW, or a device of unknown power) are listed apart — never counted as fitting (Gate 1 F3)."""
-    ok, unknown = [], []
+    power data (no kW, or a device of unknown power) are listed apart — never counted as fitting (Gate 1 F3); racks with
+    position errors go to fixFirst."""
+    ok, unknown, fix = [], [], []
     for r in results:
         if r["largestFree"] < u_needed:
             continue
         item = {"rackId": r["id"], "name": r["name"], "location": r.get("location"), "largestFree": r["largestFree"]}
+        if r["errors"]:                       # position errors make the free space untrustworthy: fix them first
+            fix.append({**item, "errors": [error_text(e) for e in r["errors"]]})
+            continue
         if r["powerStatus"] != "ok":
             unknown.append({**item, "reason": "Chưa khai kW dùng được" if r["powerStatus"] == "none"
                             else f"{r['missingPower']} thiết bị chưa rõ công suất"})
@@ -113,4 +145,4 @@ def fit(results: List[Dict[str, Any]], u_needed: int, w_needed: int) -> Dict[str
         if (r["totalW"] + w_needed) / cap * 100 < FIT_MAX_PCT:
             ok.append({**item, "headroomW": round(cap - r["totalW"] - w_needed)})
     ok.sort(key=lambda x: -x["headroomW"])
-    return {"fit": ok, "unknownPower": unknown}
+    return {"fit": ok, "unknownPower": unknown, "fixFirst": fix}

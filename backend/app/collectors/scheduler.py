@@ -648,6 +648,20 @@ def _seed_demo_fulfil() -> None:
         logger.exception("Demo provisioning seed failed")
 
 
+def _seed_demo_racks() -> None:
+    """DEMO (N5): sample racks, own session / commit so a failure cannot roll back the DR seed; only when every vCenter is demo."""
+    from ..racks import service as racks
+    try:
+        with SessionLocal() as db:
+            vcs = get_settings().vcenters()
+            if not vcs or not all(v.demo for v in vcs):         # never put demo devices next to real ones
+                return
+            racks.seed_demo(db)
+            db.commit()                                         # leaving the session rolls back on error
+    except Exception:  # noqa: BLE001 — demo data only
+        logger.exception("Demo rack seed failed")
+
+
 def _dr_round() -> Optional[Dict[str, Any]]:
     """Khôi phục & DR (G9d): VCSA health + backup of every VMware vCenter every 6 hours (appliance API, read-only);
     DEMO: sample systems / drill while no system exists."""
@@ -661,11 +675,10 @@ def _dr_round() -> Optional[Dict[str, Any]]:
                     db.commit()
             if any(c.demo for c in get_settings().vcenters()):
                 dr.seed_demo(db)
-                from ..racks import service as racks
-                racks.seed_demo(db)         # N5: sample racks, only while no rack exists
                 db.commit()
         _seed_demo_quote()
         _seed_demo_fulfil()
+        _seed_demo_racks()
         return out
     except Exception:  # noqa: BLE001 — DR facts are optional: never stops the polling loop
         logger.exception("DR round failed")

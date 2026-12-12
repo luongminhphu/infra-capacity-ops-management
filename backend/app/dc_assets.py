@@ -11,7 +11,7 @@ acquisition date, never read.
 import datetime as dt
 import logging
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -265,9 +265,9 @@ def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, A
     old_by_serial = defaultdict(list)
     for a in missing:
         old_by_serial[a.serial_key].append(a)
-    new_serials = [r["serialKey"] for r in new if r["serialKey"]]
+    new_serials = Counter(r["serialKey"] for r in new if r["serialKey"])
     carry = [(r, old_by_serial[r["serialKey"]][0]) for r in new
-             if r["serialKey"] and new_serials.count(r["serialKey"]) == 1 and len(old_by_serial[r["serialKey"]]) == 1
+             if r["serialKey"] and new_serials[r["serialKey"]] == 1 and len(old_by_serial[r["serialKey"]]) == 1
              and (old_by_serial[r["serialKey"]][0].rack_id is not None or old_by_serial[r["serialKey"]][0].power_w is not None)]
     return {"new": new, "update": upd, "same": same, "missing": missing, "markMissing": mark_missing, "existing": existing,
             "carry": carry}

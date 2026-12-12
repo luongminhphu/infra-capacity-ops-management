@@ -115,6 +115,7 @@ def ensure_schema() -> None:
         "hw_source_state": [("inventory_at", "TIMESTAMP"), ("warranty_at", "TIMESTAMP"), ("alert_cursor", "TIMESTAMP"), ("power_at", "TIMESTAMP"),
                             ("baseline_configured", "BOOLEAN"), ("last_warning", "TEXT")],
         "hw_warranty": [("ship_date", "DATE")],
+        "hw_power_state": [("current_w", "FLOAT"), ("peak_at", "TIMESTAMP"), ("since_at", "TIMESTAMP")],
         "backup_image": [("storage_units", "TEXT")],
         "backup_storage_snapshots": [("volumes_json", "TEXT")],
         "outage_storage_unit": [("disk_pool", "VARCHAR(255)")],
