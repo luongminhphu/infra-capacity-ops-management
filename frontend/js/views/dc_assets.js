@@ -101,8 +101,7 @@ function dcRender(openSheet) {
       <span class="hm-r"><b>${a.removed ? esc(a.disposedOn ? `${a.exitKind === 'transfer' ? 'Luân chuyển HN' : 'Thanh lý'} ${dcDate(a.disposedOn)}` : 'Đã thanh lý') : esc(a.levelText)}</b>${esc(a.ageText)}</span>
       <span class="hm-m">${esc([[a.brand, a.model].filter(Boolean).join(' '), a.serial, a.business || a.categoryLabel, a.env, a.location].filter(Boolean).join(' · '))}</span></li>`).join('');
   const allOn = shown.length > 0 && shown.every(a => dcState.sel.has(a.id));
-  const prev = dcState.cur !== null && mount.querySelector('.hm-split.hm-open');
-  const sheetId = prev ? prev.dataset.sheetId : '';
+  const keep = uiSheetKeep(mount);
   mount.innerHTML = `${dcKpis(d.summary, d)}
     <section class="panel">${head}
       <div class="panel-toolbar infra-toolbar dc-filters">
@@ -115,7 +114,7 @@ function dcRender(openSheet) {
         ${pick ? `<label class="infra-check"><input type="checkbox" id="dcSelAll"${allOn ? ' checked' : ''}> Chọn tất cả đang hiện</label>` : ''}
       </div>
       ${pick ? '<div class="dc-bulk" id="dcBulk" role="status"></div>' : ''}
-      <section class="hm-split hm-sheet cp-split" aria-label="Thiết bị Data Center"><div class="hm-list">
+      <section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Thiết bị Data Center"><div class="hm-list">
         ${rows ? `<ul class="hm-rows" id="dcList" role="listbox" tabindex="0" aria-label="Thiết bị Data Center">${rows}</ul>` : uiEmpty('Không có thiết bị khớp bộ lọc.')}
         <p class="hm-hint"><span>${fmtInt(list.length)} thiết bị</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="dcDetail" aria-live="polite">${uiEmpty('Chọn một thiết bị ở danh sách bên trái.')}</div></section>
@@ -127,13 +126,10 @@ function dcRender(openSheet) {
     ${dcWarrantyHtml(dcState.warranty)}`;
   dcBulkBar();
   refreshIcons();
-  if (dcState.cur !== null && dcState.shown.includes(dcState.cur)) {
-    dcSelect(dcState.cur, false);
-    if (sheetId || (openSheet && uiSheetMode())) {
-      const split = mount.querySelector('.hm-split');
-      if (sheetId) split.dataset.sheetId = sheetId;
-      if (sheetId) uiSheetSet(split, true); else uiSheet(split, true);
-    }
+  if ($('#dcList')) {      // a redraw keeps the open detail; a wide screen opens the first row when nothing is picked
+    if (!openSheet) { const k = uiListPick('#dcList', 'dcId', dcState.cur); dcState.cur = k ? Number(k) : null; }
+    keep();
+    if (dcState.cur !== null && dcState.shown.includes(dcState.cur)) dcSelect(dcState.cur, !!openSheet);
   }
 }
 
@@ -171,7 +167,7 @@ function dcSelect(id, open, focus) {
   if (!a || !box) return;
   dcState.cur = id;
   uiListSelect('#dcList', 'dcId', id, focus);
-  uiSetHashParams({ id: String(id) });
+  uiSelHash({ id: String(id) }, open);
   if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
   const opex = d.opexDetail ? (a.opex.length ? `<div class="table-scroll"><table class="data-table"><caption class="sr-only">Opex ghép theo SN</caption>
       <thead><tr><th>Opex</th><th>Nội dung</th><th>Nhà cung cấp</th><th>Hết hạn</th></tr></thead>
@@ -405,7 +401,7 @@ function dcBind() {
     if (row && !e.target.closest('a, button, input')) dcSelect(Number(row.dataset.dcId), true);
   });
   mount.addEventListener('keydown', (e) => {
-    if (e.target.id === 'dcList') uiListKeys(e, 'dcId', String(dcState.cur), (k) => dcSelect(Number(k), false, true), () => uiFocusDetail('#dcDetail'));
+    if (e.target.closest('#dcList')) uiListKeys(e, 'dcId', String(dcState.cur), (k) => dcSelect(Number(k), false, true), () => uiFocusDetail('#dcDetail'));
   });
 }
 

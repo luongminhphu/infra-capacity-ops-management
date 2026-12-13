@@ -19,7 +19,7 @@ async function renderRacksView() {
   await rkLoad();
   const id = new URLSearchParams(location.hash.split('?')[1] || '').get('id');
   if (id) rkState.sel = Number(id);
-  rkRender();
+  rkRender(!!id);
 }
 
 const rkRacks = () => rkState.data.racks;
@@ -43,9 +43,11 @@ function rkKpis(d) {
   ]);
 }
 
-function rkRender() {
+/* deep: a ?id= link opens the rack (phones: the sheet). */
+function rkRender(deep) {
   const mount = $('#racksMount');
   if (!mount) return;
+  const keep = uiSheetKeep(mount);
   if (rkState.error) { mount.innerHTML = uiError(rkState.error, 'data-rk-reload'); return; }
   const d = rkState.data, admin = uiIsAdmin();
   if (!rkRacks().some(r => r.id === rkState.sel)) rkState.sel = rkRacks().length && uiWide() ? rkRacks()[0].id : null;
@@ -62,7 +64,7 @@ function rkRender() {
         <button class="btn btn-secondary btn-sm" type="button" data-rk-dl="reportXlsx"><i data-lucide="sheet"></i>Excel</button>
         <button class="btn btn-ghost btn-sm" type="button" data-rk-reload><i data-lucide="refresh-cw"></i>Tải lại</button></div></div>
       ${rkKpis(d)}</section>
-    <section class="hm-split hm-sheet panel rk-split" aria-label="Danh sách rack">
+    <section class="hm-split hm-sheet panel rk-split" data-sel-param="id" aria-label="Danh sách rack">
       <div class="hm-list">${rows ? `<ul class="hm-rows" id="rkList" role="listbox" tabindex="0" aria-label="Rack">${rows}</ul>`
         : uiEmpty(admin ? 'Chưa có rack. Bấm “Thêm rack” để khai rack đầu tiên.' : 'Chưa có rack. Quản trị viên khai rack trước.')}
         <p class="hm-hint"><span>${fmtInt(rkRacks().length)} rack</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
@@ -70,14 +72,15 @@ function rkRender() {
     </section>
     ${rkFitHtml()}${rkOmeHtml(d, admin)}`;
   refreshIcons();
-  if (rkState.sel !== null) rkDetail();
+  keep();
+  if (rkState.sel !== null) { rkDetail(deep); if (deep && uiSheetMode()) uiSheet(mount.querySelector('.hm-split'), true); }
 }
 
-function rkDetail() {
+function rkDetail(open) {
   const r = rkRacks().find(x => x.id === rkState.sel), box = $('#rkDetail');
   if (!r || !box) return;
   uiListSelect('#rkList', 'rk', r.id, false);
-  uiSetHashParams({ id: String(r.id) });
+  uiSelHash({ id: String(r.id) }, open);
   const admin = uiIsAdmin();
   const free = r.freeBlocks.length ? r.freeBlocks.map(b => b.size > 1 ? `U${b.from}–${b.to}` : `U${b.from}`).join(', ') : 'không còn';
   const kw = r.powerKw ? `${fmtNum(r.powerKw, 1)} kW` : 'chưa khai';
@@ -281,12 +284,12 @@ function rkBind(mount) {
     const row = t('[data-rk]');
     if (row && !t('a')) {
       rkState.sel = Number(row.dataset.rk); rkState.warn = [];
-      rkDetail();
+      rkDetail(true);
       if (uiSheetMode()) uiSheet($('#racksMount .hm-split'), true);
     }
   });
   mount.addEventListener('keydown', (e) => {
-    if (e.target.id !== 'rkList') return;
+    if (!e.target.closest('#rkList')) return;
     uiListKeys(e, 'rk', String(rkState.sel), (k) => { rkState.sel = Number(k); rkState.warn = []; rkDetail(); uiListSelect('#rkList', 'rk', k, true); }, () => uiFocusDetail('#rkDetail'));
   });
 }

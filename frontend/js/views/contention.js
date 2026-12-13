@@ -15,10 +15,11 @@ async function renderContentionView() {
   const p = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (p.has('q')) ctnState.q = p.get('q');
   if (p.has('sel')) ctnState.sel = p.get('sel');
+  const keep = uiSheetKeep(mount);
   mount.innerHTML = uiLoading();
   try {
     ctnState.data = await apiShared(api.contention.report, 60000);
-    ctRender(mount);
+    ctRender(mount, p.has('sel'), keep);
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
 
@@ -43,7 +44,8 @@ function ctVerdict(d) {
   return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có balloon, swap hoặc độ trễ disk vượt ngưỡng — xem bảng bên dưới.', points, 'Kết luận nghẽn tài nguyên');
 }
 
-function ctRender(mount) {
+/* deep: a ?sel= link opens the detail (phones: the sheet); keep: puts back a sheet that was open before the redraw. */
+function ctRender(mount, deep, keep) {
   const d = ctnState.data, s = d.summary, t = d.thresholds;
   const vms = d.vms.filter(ctMatch);
   const row = (kind, r, i, right, meta) => `<li class="hm-row" role="option" id="ct-r-${i}" data-ct-open="${esc(`${kind}|${r.vcenterKey}|${r.name}`)}" aria-selected="${ctnState.sel === `${kind}|${r.vcenterKey}|${r.name}`}">
@@ -70,13 +72,17 @@ function ctRender(mount) {
     ${ctHmShell()}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">VM và host (nghẽn nhiều nhất trước)</div>
       <p class="panel-sub">Bấm một dòng để xem số đo và xu hướng 7 / 30 ngày: CPU ready, co-stop, balloon, swap, độ trễ disk.</p>
-      ${items ? `<section class="hm-split hm-sheet cp-split" aria-label="VM và host nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="VM và host">${items}</ul>
+      ${items ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="VM và host nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="VM và host">${items}</ul>
         <p class="hm-hint"><span>${uiNumber(Math.min(vms.length, 200))} / ${uiNumber(vms.length)} VM · ${uiNumber(hosts.length)} host</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="ctDetail" aria-live="polite">${uiEmpty('Chọn một VM hoặc host ở danh sách bên trái.')}</div></section>` : uiEmpty('Không có VM hay host khớp.')}
       ${vms.length > 200 ? `<p class="muted-sub">Hiện 200 / ${uiNumber(vms.length)} VM — lọc thêm để xem phần còn lại.</p>` : ''}</section>`;
   refreshIcons();
   ctHmLoad(mount);
-  if (ctnState.sel && $('#ctList')) ctSelect(ctnState.sel, false);      // a re-render (search, heatmap click) keeps the open detail
+  if ($('#ctList')) {      // a re-render (search, heatmap click) keeps the open detail; a wide screen opens the first row when nothing is picked
+    if (!deep) ctnState.sel = uiListPick('#ctList', 'ctOpen', ctnState.sel);      // a linked row outside the list still opens
+    if (keep) keep();
+    if (ctnState.sel) ctSelect(ctnState.sel, !!deep);
+  }
 }
 
 /* Heatmap cluster × time from contention/heatmap (metrics kind "cluster", written at each sync). */
@@ -143,7 +149,7 @@ function ctHmDraw(body, d) {
 async function ctSelect(key, open, focus) {
   ctnState.sel = key;
   uiListSelect('#ctList', 'ctOpen', key, focus);
-  uiSetHashParams({ sel: key });
+  uiSelHash({ sel: key }, open);
   const box = $('#ctDetail');
   if (!box) return;
   const [kind, vc, ...rest] = key.split('|'), name = rest.join('|'), days = ctnState.days;
@@ -208,7 +214,7 @@ function ctBind(mount) {
     if (row && !e.target.closest('a')) ctSelect(row.dataset.ctOpen, true);
   });
   mount.addEventListener('keydown', (e) => {
-    if (e.target.id !== 'ctList') return;
+    if (!e.target.closest('#ctList')) return;
     uiListKeys(e, 'ctOpen', ctnState.sel, (k) => ctSelect(k, false, true), () => uiFocusDetail('#ctDetail'));
   });
 }

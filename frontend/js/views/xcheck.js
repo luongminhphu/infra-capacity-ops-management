@@ -44,7 +44,7 @@ function xcListHtml(items) {
       <span class="hm-lv lv-${f.level === 'info' ? 'na' : esc(f.level)}" aria-hidden="true"></span><span class="hm-t">${esc(f.title)}</span>
       <span class="hm-r"><b>${esc((UI_LEVELS[f.level] || UI_LEVELS.info)[1])}</b></span><span class="hm-m mono">${esc(f.code)}</span></li>`;
   }).join('');
-  return `<section class="hm-split hm-sheet cp-split" aria-label="Phát hiện đối soát"><div class="hm-list">
+  return `<section class="hm-split hm-sheet cp-split" data-sel-param="code" aria-label="Phát hiện đối soát"><div class="hm-list">
       <ul class="hm-rows" id="xcList" role="listbox" tabindex="0" aria-label="Phát hiện đối soát">${rows}</ul>
       <p class="hm-hint"><span>${fmtInt(items.length)} phát hiện</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
     <div class="hm-detail" id="xcDetail" aria-live="polite">${uiEmpty('Chọn một phát hiện ở danh sách bên trái.')}</div></section>`;
@@ -56,7 +56,7 @@ function xcSelect(code, open, focus) {
   if (!f || !box) return;
   xcState.cur = code;
   uiListSelect('#xcList', 'xcOpen', code, focus);
-  uiSetHashParams({ code });
+  uiSelHash({ code }, open);
   if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
   const ev = (f.detail || []).length ? `<ul class="en-links">${f.detail.map(e => `<li><span class="muted-sub">${esc(e.source)} · ${esc(e.field)}</span> ${esc(e.value)}</li>`).join('')}</ul>` : '<p class="muted-sub">Không có bằng chứng chi tiết.</p>';
   box.innerHTML = `<button class="btn btn-ghost btn-sm hm-back" type="button" data-xc-back><i data-lucide="arrow-left"></i>Về danh sách</button>
@@ -180,6 +180,7 @@ function xcVerdict(k, ownerScope) {
 }
 
 function xcDraw(mount, dev, fnd) {
+  const keep = uiSheetKeep(mount);
   const k = dev.kpi;
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   if (fnd.rules.length) xcState.rules = fnd.rules;
@@ -242,6 +243,8 @@ function xcDraw(mount, dev, fnd) {
       if (row) xcSelect(row.dataset.xcOpen, true);
     };
     open.onkeydown = (e) => uiListKeys(e, 'xcOpen', xcState.cur, (k) => xcSelect(k, false, true), () => uiFocusDetail('#xcDetail'));
+    if (!xcState.deep) xcState.cur = uiListPick('#xcList', 'xcOpen', xcState.cur) || null;      // a wide screen opens the first finding when nothing is picked
+    keep();
     if (xcState.cur && fnd.items.some(f => f.code === xcState.cur)) { xcSelect(xcState.cur, xcState.deep); xcState.deep = false; }
     else xcState.cur = null;
   }

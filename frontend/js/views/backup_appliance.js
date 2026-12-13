@@ -99,7 +99,7 @@ function bkaInstances(s) {
 
 function bkaIssues(s, g) {
   if (!s.issues.length) return uiEmpty('Không có vấn đề.');
-  return `<section class="hm-split hm-sheet cp-split" aria-label="Vấn đề"><div class="hm-list"><ul class="hm-rows" id="bkaIssueList" role="listbox" tabindex="0" aria-label="Vấn đề">${s.issues.map((i, n) => `
+  return `<section class="hm-split hm-sheet cp-split" data-sel-param="i" aria-label="Vấn đề"><div class="hm-list"><ul class="hm-rows" id="bkaIssueList" role="listbox" tabindex="0" aria-label="Vấn đề">${s.issues.map((i, n) => `
     <li class="hm-row" role="option" id="bka-i-${n}" data-bka-issue="${esc(i.id)}" aria-selected="${g.issue === i.id}"><span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
       <span class="hm-t">${esc(i.title)}</span><span class="hm-r"><b>${esc((UI_LEVELS[i.level] || UI_LEVELS.info)[1])}</b></span>
       <span class="hm-m">${esc(i.summary)}<span class="muted-sub">${esc(i.node || '—')}${i.since ? ` · từ ${bkDate(i.since)}` : ''}</span></span></li>`).join('')}</ul>
@@ -134,12 +134,19 @@ function bkaBody(d, g) {
 }
 
 function bkaDraw(out, d, g) {
+  const keep = g.keep || uiSheetKeep(out);      // g.keep: taken by renderBackupView before the page was emptied for the reload
+  g.keep = null;
   bkDestroyCharts();
   out.innerHTML = bkaBody(d, g);
   const s = d.sources.find(x => x.key === g.source);
   if (s) bkaDrawTrend(s.capacity);
   refreshIcons();
-  if (g.issue && $('#bkaIssueList')) { bkaSelectIssue(g.issue, g.openIssue); g.openIssue = false; }
+  if ($('#bkaIssueList')) {      // a wide screen opens the first issue when nothing is picked; a link (g.openIssue) opens the sheet on a phone, once
+    if (!g.openIssue) g.issue = uiListPick('#bkaIssueList', 'bkaIssue', g.issue);
+    keep();
+    if (g.issue) bkaSelectIssue(g.issue, g.openIssue);
+    g.openIssue = false;
+  } else keep();
   if (g.focus) {
     const el = [...out.querySelectorAll('[data-bka-node]')].find(x => x.dataset.bkaNode === g.focus);
     g.focus = '';
@@ -210,7 +217,7 @@ async function bkaSelectIssue(id, open, focus) {
   const g = bkaState();
   g.issue = id;
   uiListSelect('#bkaIssueList', 'bkaIssue', id, focus);
-  uiSetHashParams({ i: id });
+  uiSelHash({ i: id }, open);
   const box = $('#bkaIssueDetail');
   if (!box) return;
   const back = '<button class="btn btn-ghost btn-sm hm-back" type="button" data-bka-back><i data-lucide="arrow-left"></i>Về danh sách</button>';
@@ -237,7 +244,7 @@ function bindBackupAppliance() {
     bkaDraw($('#bkaOut'), g.data, g);
   });
   body.addEventListener('keydown', e => {
-    if (e.target.id === 'bkaIssueList') uiListKeys(e, 'bkaIssue', bkaState().issue, (k) => bkaSelectIssue(k, false, true), () => uiFocusDetail('#bkaIssueDetail'));
+    if (e.target.closest('#bkaIssueList')) uiListKeys(e, 'bkaIssue', bkaState().issue, (k) => bkaSelectIssue(k, false, true), () => uiFocusDetail('#bkaIssueDetail'));
   });
   body.addEventListener('click', async e => {
     const dl = e.target.closest('[data-bka-dl]');

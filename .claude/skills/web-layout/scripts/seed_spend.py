@@ -289,6 +289,17 @@ class Seed:
         self.bundle("Hợp đồng và phụ lục bảo hành Dell PowerEdge", [{"kind": "contract", "id": ca["id"]}],
                     ["contract", "contract_annex", "acceptance"], split=True)
 
+        # two more systems beside the demo pair: the DR / systems lists need ≥ 3 rows for the list-key checks (found by name, so a second run adds none)
+        have_sys = {x["name"] for x in a.get("/api/systems", status="active")["items"]}
+        for n, crit in (("Hệ thống nội bộ A (demo)", 3), ("Hệ thống nội bộ B (demo)", 4)):
+            if n not in have_sys:
+                a.post("/api/systems", {"name": n, "criticality": crit, "ownerEmail": ""})
+
+        # next-year budget plan: one draft (lines come from the data above); a second run finds it and skips
+        plans = a.get("/api/spend/plans")["items"]
+        if not any(x["status"] in ("draft", "submitted") for x in plans):
+            a.post("/api/spend/plans", {})
+
         for o in (oa, ob, oc, od, prev, oe, of, og, oh):
             if o:
                 self.track("Opex", f"/api/spend/opex/{o['code']}")

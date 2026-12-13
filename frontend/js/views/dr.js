@@ -14,10 +14,11 @@ async function renderDrView() {
   const p = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (p.has('q')) drState.q = p.get('q');
   if (p.has('sys')) drState.sel = p.get('sys');
+  const keep = uiSheetKeep(mount);
   mount.innerHTML = uiLoading();
   try {
     drState.data = await api.dr.report({ cache: { onFresh: apiFreshRedraw(mount, renderDrView) } });
-    drRender(mount);
+    drRender(mount, p.has('sys'), keep);
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
 
@@ -59,7 +60,8 @@ function drVerdict(d) {
   return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có hệ thống chưa đạt RPO hoặc bản khôi phục — xem bảng theo hệ thống.', [...worst, ...extra], 'Kết luận khôi phục và DR');
 }
 
-function drRender(mount) {
+/* deep: a ?sys= link opens the detail (phones: the sheet); keep: puts back a sheet that was open before the redraw. */
+function drRender(mount, deep, keep) {
   const d = drState.data, s = d.summary, admin = uiIsAdmin(), q = drState.q.toLowerCase();
   const systems = d.systems.filter(x => !q || [x.code, x.name].some(v => v.toLowerCase().includes(q)));
   const vcsa = d.vcsa.map(v => `<tr><td>${DR_LV(v.level)}</td><td><b>${esc(v.vcenterKey)}</b><span class="muted-sub">${esc(v.location || '')}</span></td>
@@ -90,7 +92,7 @@ function drRender(mount) {
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức QT</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
         <tbody>${dueRows || uiEmptyRow(5, 'Không có hệ thống nào sắp đến hạn diễn tập.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div><p class="panel-sub">Bấm một dòng để xem từng VM.</p>
-      ${systems.length ? `<section class="hm-split hm-sheet cp-split" aria-label="Hệ thống"><div class="hm-list"><ul class="hm-rows" id="drList" role="listbox" tabindex="0" aria-label="Hệ thống">${systems.map(drSystemRow).join('')}</ul>
+      ${systems.length ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sys" aria-label="Hệ thống"><div class="hm-list"><ul class="hm-rows" id="drList" role="listbox" tabindex="0" aria-label="Hệ thống">${systems.map(drSystemRow).join('')}</ul>
         <p class="hm-hint"><span>${uiNumber(systems.length)} hệ thống</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="drDetail" aria-live="polite">${uiEmpty('Chọn một hệ thống ở danh sách bên trái.')}</div></section>`
         : uiEmpty('Chưa có hệ thống — tạo ở Tài sản & Tuân thủ → Hệ thống & Owner.')}</section>
@@ -112,14 +114,18 @@ function drRender(mount) {
         <button class="btn btn-primary btn-sm" type="button" data-dr-add>Lưu lần diễn tập</button>` : ''}</section>`;
   refreshIcons();
   drFill();
-  if (drState.sel && $('#drList')) drSelect(drState.sel, false);      // a re-render (search, drill saved) keeps the open detail
+  if ($('#drList')) {      // a re-render (search, drill saved) keeps the open detail; a wide screen opens the first row when nothing is picked
+    if (!deep) drState.sel = uiListPick('#drList', 'drSys', drState.sel);
+    if (keep) keep();
+    if (drState.sel) drSelect(drState.sel, !!deep);
+  }
 }
 
 /* Select a system row: mark it, keep the deep link, show its VMs in the pane (phones: a full-screen sheet). */
 function drSelect(id, open, focus) {
   drState.sel = String(id);
   uiListSelect('#drList', 'drSys', id, focus);
-  uiSetHashParams({ sys: String(id) });
+  uiSelHash({ sys: String(id) }, open);
   const s = drState.data.systems.find(x => String(x.id) === String(id)), box = $('#drDetail');
   if (!box) return;
   box.innerHTML = `<button class="btn btn-ghost btn-sm hm-back" type="button" data-dr-back><i data-lucide="arrow-left"></i>Về danh sách</button>${s
@@ -175,7 +181,7 @@ function drBind(mount) {
     drBind.t = setTimeout(() => { const pos = e.target.selectionStart; drRender(mount); const el = mount.querySelector('[data-dr-q]'); el.focus(); el.setSelectionRange(pos, pos); }, 300);
   });
   mount.addEventListener('keydown', (e) => {
-    if (e.target.id === 'drList') uiListKeys(e, 'drSys', drState.sel, (k) => drSelect(k, false, true), () => uiFocusDetail('#drDetail'));
+    if (e.target.closest('#drList')) uiListKeys(e, 'drSys', drState.sel, (k) => drSelect(k, false, true), () => uiFocusDetail('#drDetail'));
   });
   mount.addEventListener('click', async (e) => {
     if (e.target.closest('[data-dr-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }

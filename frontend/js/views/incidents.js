@@ -27,6 +27,7 @@ async function renderIncidentsView() {
   const hp = uiHashParams(), id = hp.get('id');
   for (const k of Object.keys(INC_DEFAULT)) if (hp.has(k)) incState[k] = hp.get(k) === 'all' ? '' : hp.get(k);     // filters live in the URL: ?status= (all = tất cả) &level=&source=&days=
   if (id) incState.sel = id;             // deep link (inbox "Sự cố #N"): open that incident in the detail pane
+  const keep = uiSheetKeep(mount);
   mount.innerHTML = uiLoading();
   try {
     const p = new URLSearchParams(Object.keys(INC_DEFAULT).map(k => [k, incState[k]]).filter(([, v]) => v));
@@ -41,6 +42,7 @@ async function renderIncidentsView() {
     const tl = mount.querySelector('#incTimeline');
     if (tl) incState.tlChart = incTimelineDraw(tl, ['Sự cố', 'Thay đổi'], incState.tl.pts);
     refreshIcons();
+    keep();
     if (incState.sel) incSelect(incState.sel, false, !!id);
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
@@ -98,7 +100,7 @@ function incListHtml(list, ordered, stats) {
   return `${verdict}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Danh sách sự cố</div>
       <p class="panel-sub inc-sub">Sự cố mở khi một đối tượng chuyển sang THEO DÕI trở lên và tự đóng khi mọi sự kiện của nó hết.</p>
       ${filters}
-      <div class="hm-split hm-sheet cp-split">
+      <div class="hm-split hm-sheet cp-split" data-sel-param="id">
         <div class="hm-list">${groups ? `<ul class="hm-rows" id="incList" role="listbox" tabindex="0" aria-label="Sự cố, sắp theo mức">${groups}</ul>` : uiEmpty('Không có sự cố khớp bộ lọc.')}
           <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span><kbd>N</kbd> nhận</span><span><kbd>E</kbd> đóng</span><span>${esc(fmtInt(ordered.length))} sự cố${list.truncated ? ' (500 mới nhất)' : ''}</span></p></div>
         <div class="hm-detail" id="incDetail" aria-live="polite">${uiEmpty('Chọn một sự cố ở danh sách bên trái.')}</div>
@@ -120,7 +122,7 @@ function incListHtml(list, ordered, stats) {
 async function incSelect(id, focus, open) {
   incState.sel = String(id);
   uiListSelect('#incList', 'inc', id, focus);
-  uiSetHashParams({ id: String(id) });
+  uiSelHash({ id: String(id) }, open);
   const box = $('#incDetail');
   if (!box) return;
   box.innerHTML = uiLoading();
@@ -316,7 +318,7 @@ function incBind(mount) {
     if (row && !e.target.closest('a')) incSelect(row.dataset.inc, false, true);
   });
   mount.addEventListener('keydown', (e) => {
-    if (e.target.id !== 'incList') return;
+    if (!e.target.closest('#incList')) return;
     // E closes, N picks up the selected incident: the same keys and order as the inbox (E = xong)
     const act = !e.ctrlKey && !e.metaKey && !e.altKey && { e: 'resolve', n: 'ack' }[e.key.toLowerCase()];
     const btn = act && $(`#incDetail [data-inc-act="${act}"]`);

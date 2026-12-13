@@ -100,10 +100,49 @@ function uiSheetClose(split, on) {
 }
 function uiSheetSet(split, on) {
   split.classList.toggle('hm-open', on);
-  if (on) { const b = split.querySelector('.hm-back'); if (b) b.focus(); return; }
-  const sel = split.querySelector('.hm-row[aria-selected="true"]'), lb = split.querySelector('.hm-rows');
-  if (sel) sel.scrollIntoView({ block: 'center' });
-  if (lb) lb.focus();
+  const detail = split.querySelector('.hm-detail');
+  if (on) {
+    // focus the back button; a detail that fills in later (loading → content) replaces it, so take the focus again from the new one
+    const go = () => { const b = split.querySelector('.hm-back'); if (b) b.focus({ preventScroll: true }); return !!b; };
+    if (!detail) return;
+    go();
+    const mo = new MutationObserver(() => {
+      const a = /** @type {Element} */ (document.activeElement);
+      if (!split.classList.contains('hm-open')) mo.disconnect();
+      else if (!detail.contains(a) && !a.closest('dialog')) go();
+    });
+    mo.observe(detail, { childList: true });
+    setTimeout(() => mo.disconnect(), 4000);
+    return;
+  }
+  // a phone's list URL carries no selection (data-sel-param="ds,alarm"): Back must land on the list, and a redraw must not reopen the sheet
+  if (uiSheetMode() && split.isConnected && split.dataset.selParam) uiSetHashParams(Object.fromEntries(split.dataset.selParam.split(',').map(k => [k, ''])));
+  const sel = /** @type {HTMLElement|null} */ (split.querySelector('.hm-row[aria-selected="true"]')), lb = /** @type {HTMLElement|null} */ (split.querySelector('.hm-rows'));
+  if (sel) { sel.scrollIntoView({ block: 'center' }); sel.tabIndex = -1; sel.focus({ preventScroll: true }); }
+  else if (lb) lb.focus();
+}
+/* A page that redraws its split (filter, refresh) while a phone sheet is open: call before the redraw, call the result after it
+   (the new split must hold the selected row). Keeps the sheet and its history entry; with nothing left to show, closes the entry. */
+function uiSheetKeep(mount) {
+  const o = /** @type {HTMLElement|null} */ (mount.querySelector('.hm-split.hm-open')), id = o && o.dataset.sheetId;
+  if (!id || !history.state || String(history.state.uiSheet) !== id) return () => {};
+  return () => {
+    const s = /** @type {HTMLElement|null} */ (mount.querySelector('.hm-split'));
+    if (s && s.querySelector('.hm-row[aria-selected="true"]')) { s.dataset.sheetId = id; uiSheetSet(s, true); }
+    else history.back();
+  };
+}
+/* Selection of a list → detail page in the hash (?ds=…). On a phone it is written only while the sheet is open or being opened
+   (open = a pick by the user), never by a quiet redraw. */
+function uiSelHash(params, open) {
+  if (uiSheetMode() && !open && !document.querySelector('.hm-split.hm-open')) return;
+  uiSetHashParams(params);
+}
+/* Key to show when a list → detail page is drawn: the current one while it is still in the list, else on a wide screen the first
+   option (the pane is never left empty beside a list); '' when there is none. A phone never opens a sheet by itself. */
+function uiListPick(listSel, keyAttr, cur) {
+  const keys = [...document.querySelectorAll(`${listSel} [role="option"]`)].map(o => /** @type {HTMLElement} */ (o).dataset[keyAttr]);
+  return keys.includes(String(cur)) ? String(cur) : uiWide() ? keys[0] || '' : '';
 }
 document.addEventListener('keydown', (e) => {     // list keys typed on the page go to the visible list (the hint row promises it)
   if (e.ctrlKey || e.metaKey || e.altKey || !/^[jkehn]$/i.test(e.key)) return;
@@ -214,7 +253,7 @@ new MutationObserver(() => {
    Enter / Space open the current item. `open(key, focus)` renders the detail; `onEnter(key)` (optional) replaces
    what Enter does — e.g. move focus into the detail pane with uiFocusDetail. */
 function uiListKeys(e, keyAttr, current, open, onEnter) {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(e.target.tagName)) return;     // a field / link inside a row keeps its own keys
   const lb = e.currentTarget === e.target ? e.target : e.target.closest('[role="listbox"]');
   if (!lb) return;
   const keys = [...lb.querySelectorAll('[role="option"]')].map(o => o.dataset[keyAttr]);

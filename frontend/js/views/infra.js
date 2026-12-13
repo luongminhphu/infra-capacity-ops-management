@@ -61,7 +61,8 @@ function infraTakeQuery() {
 }
 
 function infraSyncUrl() {
-  uiSetHashParams({ q: infraState.q.trim(), issues: infraState.onlyIssues ? '1' : '', alarm: infraState.sub === 'alarms' ? infraState.sel.alarms : '', ds: infraState.sub === 'datastores' ? infraState.sel.datastores : '', vm: '', host: '', array: '' });
+  uiSetHashParams({ q: infraState.q.trim(), issues: infraState.onlyIssues ? '1' : '', vm: '', host: '', array: '' });
+  uiSelHash({ alarm: infraState.sub === 'alarms' ? infraState.sel.alarms : '', ds: infraState.sub === 'datastores' ? infraState.sel.datastores : '' });
   infraState.lastQuery = location.hash;      // our own write is not a new deep link
 }
 
@@ -164,7 +165,7 @@ const infraDays = (v) => (v === null || v === undefined) ? '—' : fmtInt(v);
 
 /* The list of a list → detail tab: one row per object, the full figures in the pane (and in the Excel / PDF). */
 function infraSplitHtml(label, noun, rows, items) {
-  return `<section class="hm-split hm-sheet cp-split" aria-label="${esc(label)}"><div class="hm-list"><ul class="hm-rows" id="infraList" role="listbox" tabindex="0" aria-label="${esc(label)}">${items}</ul>
+  return `<section class="hm-split hm-sheet cp-split" data-sel-param="ds,alarm" aria-label="${esc(label)}"><div class="hm-list"><ul class="hm-rows" id="infraList" role="listbox" tabindex="0" aria-label="${esc(label)}">${items}</ul>
     <p class="hm-hint"><span>${fmtInt(rows)} ${esc(noun)}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
     <div class="hm-detail" id="infraDetail" aria-live="polite">${uiEmpty(`Chọn một ${noun} ở danh sách bên trái.`)}</div></section>`;
 }
@@ -266,6 +267,7 @@ function infraStorage(data) {
 function infraRender() {
   const mount = $('#infraMount');
   if (!mount) return;
+  const keep = uiSheetKeep(mount);
   const sub = infraState.sub, rows = infraState.data[sub] || [];
   mount.classList.toggle('infra-no-scope', sub === 'storage');   // storage has no scope row: keep the content where the other tabs put it
   const body = infraState.error ? uiError(infraState.error, 'data-infra-retry')
@@ -283,7 +285,11 @@ function infraRender() {
     </section>`;
   if (typeof homeVerdictInbox === 'function') homeVerdictInbox(mount, null, INFRA_SOURCE[sub]);
   refreshIcons();
-  if (infraState.sel[sub] && $('#infraList')) infraSelect(sub, infraState.sel[sub], false);      // a re-render (filter, reload) keeps the open detail
+  if ($('#infraList')) {      // a re-render (filter, reload) keeps the open detail; a wide screen opens the first row when nothing is picked
+    infraState.sel[sub] = uiListPick('#infraList', 'infra', infraState.sel[sub]);
+    if (infraState.sel[sub]) infraSelect(sub, infraState.sel[sub], false);
+    keep();
+  }
 }
 
 function infraBind() {
@@ -319,7 +325,7 @@ function infraBind() {
     if (row && !e.target.closest('a, button')) infraSelect(infraState.sub, row.dataset.infra, true);
   });
   mount.addEventListener('keydown', (e) => {
-    if (e.target.id !== 'infraList') return;
+    if (!e.target.closest('#infraList')) return;
     const sub = infraState.sub;
     uiListKeys(e, 'infra', infraState.sel[sub], (k) => infraSelect(sub, k, false, true), () => uiFocusDetail('#infraDetail'));
   });
@@ -365,7 +371,7 @@ function infraDrawDs(h) {
 async function infraSelect(sub, key, open, focus) {
   infraState.sel[sub] = key;
   uiListSelect('#infraList', 'infra', key, focus);
-  uiSetHashParams({ [INFRA_SEL_PARAM[sub]]: key });
+  uiSelHash({ [INFRA_SEL_PARAM[sub]]: key }, open);
   infraState.lastQuery = location.hash;      // our own write is not a new deep link
   const box = $('#infraDetail');
   if (!box) return;

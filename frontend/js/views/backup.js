@@ -321,7 +321,7 @@ function bkClients(s) {
           <select data-bk-filter="clientStatus" aria-label="Lọc theo đánh giá">${['all', 'crit', 'warn', 'ok'].map(k => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${k === 'all' ? 'Tất cả' : BK_STATUS[k]} (${cnt(k)})</option>`).join('')}</select>
           <span class="search-box"><i data-lucide="search"></i><input type="text" data-bk-filter="clientQ" placeholder="Tìm client / IP / policy" aria-label="Tìm client, IP hoặc policy" value="${esc(f.q)}"/></span>
         </div></div>
-      <div class="hm-split hm-sheet cp-split">
+      <div class="hm-split hm-sheet cp-split" data-sel-param="sel">
         <div class="hm-list"><ul class="hm-rows" id="bkClientList" role="listbox" tabindex="0" aria-label="Client backup, nhóm theo đánh giá"${sel ? ` aria-activedescendant="bkc-${sel._i}"` : ''}>${groups || `<li role="presentation">${uiEmpty('Không có client phù hợp.')}</li>`}</ul>
           <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span>${list.length} / ${all.length} client</span></p></div>
         <div class="hm-detail" id="bkClientDetail" aria-live="polite">${bkClientDetail(sel)}</div>
@@ -362,7 +362,7 @@ function bkClientSelect(name, focus) {
   const i = all.findIndex(c => c.client === name);
   $('#bkClientDetail').innerHTML = bkClientDetail(i >= 0 ? { ...all[i], _i: i } : null);
   refreshIcons();
-  uiSetHashParams({ sel: name, client: '' });
+  uiSelHash({ sel: name, client: '' }, !focus);
   st.lastQuery = location.hash;      // our own write is not a new deep link (as bkSyncUrl)
   if (focus) list.focus();
   else if (uiSheetMode()) uiSheet(list.closest('.hm-split'), true);
@@ -683,11 +683,11 @@ function renderBackupBody() {
     return;
   }
   const html = { overview: bkOverview, clients: bkClients, coverage: bkCoverage, storage: bkStorage, whatif: bkWhatif, schedule: bkSchedule, size: bkSizePage }[st.sub];
-  const wasOpen = /** @type {HTMLElement|null} */ (body.querySelector('.hm-split.hm-open'));   // a re-render (bkInvalidate) must not orphan the sheet's history entry
-  const sheetId = wasOpen && wasOpen.dataset.sheetId;
+  const keep = uiSheetKeep(body);      // a re-render (bkInvalidate) must not orphan the sheet's history entry
   body.innerHTML = st.sub === 'jobs' ? bkJobs() : html(s);
-  const split = /** @type {HTMLElement|null} */ (sheetId && body.querySelector('.hm-split'));
-  if (split) { split.dataset.sheetId = sheetId; split.classList.add('hm-open'); }
+  keep();
+  const split = st.deepSel && body.querySelector('.hm-split');
+  if (split) { st.deepSel = false; if (uiSheetMode()) uiSheet(split, true); }
   bkSyncUrl(st);
   body.querySelectorAll('input[data-tri="some"]').forEach(i => { i.indeterminate = true; });
   refreshIcons();
@@ -811,7 +811,7 @@ function bindBackupBody() {
   body.addEventListener('mouseover', night);
   body.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target.dataset.bkFilter === 'jobQ') { st.jobFilter.q = e.target.value; clearTimeout(qTimer); bkLoadJobs(); return; }
-    if (e.target.id !== 'bkClientList') return;
+    if (!e.target.closest('#bkClientList')) return;
     uiListKeys(e, 'bkClient', st.clientSel, bkClientSelect, () => uiFocusDetail('#bkClientDetail'));   // J / K / ↑↓ / Home / End / Enter, same as every list
   });
   body.addEventListener('click', async e => {
@@ -930,7 +930,12 @@ async function renderBackupView() {
   bindBackupBody();
   bindBackupDiagnose();
   bindBackupAppliance();
-  if (st.sub === 'appliance') { bkaReset(); bkaTakeQuery(); renderBackupBody(); return; }
+  if (st.sub === 'appliance') {
+    const body = $('#bkBody');
+    bkaState().keep = body && body.querySelector('#bkaIssueList') ? uiSheetKeep(body) : null;      // the reload empties the page: keep the open sheet across it
+    bkaReset(); bkaTakeQuery(); renderBackupBody();
+    return;
+  }
   if (st.sub === 'diagnose') { renderBackupBody(); return; }
   if (st.sub === 'config') {
     if (!st.thresholds) { try { st.thresholds = await api.backup.getThresholds(); } catch (err) { bkSetStatus(err.message, true); } }
@@ -968,6 +973,7 @@ function bkTakeQuery(st) {
   if (st.sub === 'jobs' && BK_URL.jobs.some(([k]) => q.has(k))) st.jobs = null;
   if (q.get('sel')) st.clientSel = q.get('sel');
   if (q.get('client')) { st.clientFilter = { ...st.clientFilter, status: 'all', q: q.get('client') }; st.clientSel = q.get('client'); }
+  st.deepSel = st.sub === 'clients' && !!(q.get('sel') || q.get('client'));      // a link to a client opens its sheet on a phone, once
   if (q.get('q')) { st.jobFilter = { ...st.jobFilter, q: q.get('q') }; st.jobs = null; }
 }
 
