@@ -86,6 +86,22 @@ document.addEventListener('click', (e) => {
   const to = /** @type {HTMLElement|undefined} */ (rows[i + Number(/** @type {HTMLElement} */ (b).dataset.uiNav)]);
   if (to && i >= 0) to.click();
 });
+/* Trước / Sau stay disabled at the first / last row; re-synced whenever the list or its selection changes. */
+function uiNavSync() {
+  document.querySelectorAll('.ui-sheet-nav').forEach((nav) => {
+    const split = nav.closest('.hm-split');
+    const lb = split ? split.querySelector('[role="listbox"]') : [...document.querySelectorAll('#mainContent [role="listbox"]')].find(x => /** @type {HTMLElement} */ (x).offsetParent);
+    if (!lb) return;
+    const rows = [...lb.querySelectorAll('[role="option"]')], i = rows.findIndex(r => r.getAttribute('aria-selected') === 'true');
+    nav.querySelectorAll('[data-ui-nav]').forEach((b) => {
+      const off = i < 0 || i + Number(/** @type {HTMLElement} */ (b).dataset.uiNav) < 0 || i + Number(/** @type {HTMLElement} */ (b).dataset.uiNav) >= rows.length;
+      /** @type {HTMLButtonElement} */ (b).disabled = off; b.setAttribute('aria-disabled', String(off));
+    });
+  });
+}
+let uiNavTimer = 0;
+new MutationObserver(() => { cancelAnimationFrame(uiNavTimer); uiNavTimer = requestAnimationFrame(uiNavSync); })
+  .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
 /* pill (HTML, optional): the level / warning words of the head, under the title. A blank code leaves the sub line out. */
 function uiPaneOrDialog(paneSel, title, code, body, actions, pill) {
   const pane = $(paneSel);

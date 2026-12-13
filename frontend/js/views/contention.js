@@ -23,6 +23,9 @@ async function renderContentionView() {
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
 
+/* Reasons that do not restate a figure already shown as the row's main number / in the detail's figures (ready %, disk latency). */
+const ctWhy = (r) => esc(r.reasons.filter(x => !/^(CPU ready|độ trễ disk)/.test(x)).join('; '));
+
 function ctMatch(r) {
   const q = ctnState.q.toLowerCase();
   return !q || [r.name, r.cluster, r.host, r.ip, r.vcenterKey].some(v => String(v || '').toLowerCase().includes(q));
@@ -49,7 +52,7 @@ function ctRender(mount, deep, keep) {
   const d = ctnState.data, s = d.summary, t = d.thresholds;
   const row = (kind, r, i, right, meta) => `<li class="hm-row" role="option" id="ct-r-${i}" data-ct-open="${esc(`${kind}|${r.vcenterKey}|${r.name}`)}" aria-selected="${ctnState.sel === `${kind}|${r.vcenterKey}|${r.name}`}">
       <span class="hm-lv lv-${esc(r.level)}" aria-hidden="true"></span><span class="hm-t">${uiTag(kind === 'vm' ? 'VM' : 'Host')} ${esc(r.name)}${kind === 'vm' ? ` ${uiVmIp(r.ip)}` : ''}</span>
-      <span class="hm-r"><b>${right}</b>${uiRowLevel(r.level)}</span><span class="hm-m">${meta}${r.reasons.length ? `<span class="muted-sub">${esc(r.reasons.join('; '))}</span>` : ''}</span></li>`;
+      <span class="hm-r"><b>${right}</b>${uiRowLevel(r.level)}</span><span class="hm-m">${meta}${ctWhy(r) ? `<span class="muted-sub">${ctWhy(r)}</span>` : ''}</span></li>`;
   const keep1 = (r) => ctMatch(r) && (!ctnState.issues || r.level !== 'ok');
   const vms = d.vms.filter(keep1), hosts = d.hosts.filter(keep1);
   // one list, worst level first, then the main figure (ready % of a VM, latency of a host); a wide screen opens its first row = the worst
@@ -170,7 +173,7 @@ async function ctSelect(key, open, focus) {
       ${[7, 30].map(d => `<option value="${d}"${d === days ? ' selected' : ''}>${d} ngày</option>`).join('')}</select></label></div>`);
   const body = (h, n) => `${uiSheetBar('data-ct-back')}
     ${uiDetailHead(`${kind === 'vm' ? 'VM' : 'Host'} ${esc(name)}`, `${esc(r ? r.cluster || '—' : '—')} · ${esc(vc)}${kind === 'vm' && r ? ` · ${uiVmIp(r.ip)}` : ''}`,
-      r ? `${CT_LV(r.level)}${r.reasons.length ? ` <span class="muted-sub">${esc(r.reasons.join('; '))}</span>` : ''}` : '')}
+      r ? `${CT_LV(r.level)}${ctWhy(r) ? ` <span class="muted-sub">${ctWhy(r)}</span>` : ''}` : '')}
     ${uiDetailActions(`<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref(kind, name, vc))}">Mở thẻ ${kind === 'vm' ? 'VM' : 'host'}</a>`)}
     ${now}${pick(n)}${h}`;
   box.innerHTML = body(uiLoading(), 0);

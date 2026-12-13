@@ -111,7 +111,7 @@ function bpRender() {
       ${anyLv ? `<span class="hm-lv lv-${level}" aria-hidden="true"></span>` : ''}${editable ? `<input type="checkbox" class="hm-pick" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch: ${esc(l.title)}">` : `<span aria-hidden="true">${l.included ? '✓' : '—'}</span>`}
       <span class="hm-t">${esc(l.title)}</span>
       <span class="hm-r"><b>${spMoney(l.amountGross)}</b>${esc(l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch')}</span>
-      <span class="hm-m">${esc([BP_SOURCE[l.source], l.sourceCode, l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}</span></li>`).join('');
+      <span class="hm-m">${esc([BP_SOURCE[l.source], l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}</span></li>`).join('');
   const capTone = s.overCap ? 'tone-crit' : 'tone-ok';
   const verdict = uiVerdict(s.overCap ? 'crit' : s.staleCount || flagged.some(x => x.level !== 'na') ? 'warn' : 'ok',
     `${s.count} dòng · Opex ${spMoney(s.byKind.opex)} · Capex ${spMoney(s.byKind.capex)}`,
@@ -123,31 +123,30 @@ function bpRender() {
         <p class="panel-sub">Opex / Capex của FY ${esc(p.fiscalYear)} không thuộc dòng nào của kế hoạch — tổng ${spMoney(act.unplannedTotal)}.</p></div></div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mã</th><th>Nội dung</th><th class="num">Sau VAT</th></tr></thead>
       <tbody>${act.unplanned.map(u => `<tr><td>${spRefLink(u.code)}</td><td class="wrap">${esc(u.title)}</td><td class="num">${spMoney(u.amountGross)}</td></tr>`).join('')}</tbody></table></div></section>` : '';
-  mount.innerHTML = `
+  mount.innerHTML = `${verdict}
     <section class="panel">
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">${esc(p.name)} ${bpStatusTag(p.status, p.statusLabel)}</div>
           <p class="panel-sub">FY ${esc(p.fiscalYear)} (${spDate(p.fiscalRange[0])} – ${spDate(p.fiscalRange[1])}) · bản v${esc(p.version)} ·
             lập bởi ${esc(p.createdBy)}${p.approvedBy ? ` · duyệt bởi ${esc(p.approvedBy)} ${esc(spTimeSafe(p.approvedAt))}` : ''}</p></div>
-        <div class="panel-toolbar">${picker}${newBtn}</div>
+        <div class="panel-toolbar">${picker}${newBtn}${actions}</div>
       </div>
       ${editable ? '' : '<p class="muted-sub">Kế hoạch đã gửi duyệt hoặc bạn không có quyền sửa: các ô chỉ để xem.</p>'}
-      <details class="chart-table bp-cfg"><summary>Thông số kế hoạch</summary>
+      <details class="chart-table bp-cfg"><summary>Thông số kế hoạch và hướng dẫn thao tác</summary>
       <div class="form-grid-aligned bp-head">
         <label class="field"><span data-tip="Cộng thêm vào giá các khoản Opex đến kỳ gia hạn trong năm kế hoạch (trước VAT).">% tăng giá gia hạn</span><input type="number" min="0" max="100" step="0.5" data-bp-set="upliftPct" value="${esc(p.upliftPct)}" ${editable ? '' : 'disabled'}></label>
         <label class="field"><span data-tip="Mức tối đa của cả kế hoạch. Vượt trần thì các dòng ưu tiên thấp nằm dưới đường cắt.">Trần ngân sách sau VAT (đ)</span><input type="number" data-money min="0" step="1000000" data-bp-set="budgetCap" value="${esc(p.budgetCap ?? '')}" placeholder="Không đặt" ${editable ? '' : 'disabled'}></label>
         <label class="field sp-span2"><span>Ghi chú / giả định</span><input type="text" maxlength="5000" data-bp-set="notes" value="${esc(p.notes || '')}" placeholder="vd: tỷ giá 25.500, tăng giá license 8%" ${editable ? '' : 'disabled'}></label>
       </div>
-      </details>
-      <div class="sim-actions">${actions}</div>
       ${emptyPlan && can.submit ? '<p class="field-help">Chưa gửi duyệt được: kế hoạch chưa có số tiền. Thêm đề xuất hoặc nhập giá cho các dòng trước.</p>' : ''}
       ${can.apply ? '<p class="field-help">“Tạo Opex / Capex từ đề xuất mới” tạo Opex (Dự kiến) và Capex (Nháp) cho đề xuất mới và dòng thay thế / dùng tiếp thiết bị chưa tạo.</p>' : ''}
       ${editable ? '<p class="field-help">“Làm mới gợi ý” cập nhật dòng gợi ý theo dữ liệu Opex / Capex mới nhất, giữ nguyên dòng bạn đã sửa.</p>' : ''}
+      </details>
       <p class="criteria-status" id="bpMsg" role="status"></p>
     </section>
     <div class="bp-views">${spViews('data-bp-view', bpState.view, [['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']], 'Nội dung kế hoạch')}</div>
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
-    ${uiListPage({ verdict, title: 'Các dòng kế hoạch', actions: groups,
+    ${uiListPage({ title: 'Các dòng kế hoạch', actions: groups,
       sub: `${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch (cần lý do).' : 'Bấm một dòng để xem chi tiết.'} Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).`,
       split: `<section class="hm-split cp-split sp-split" aria-label="Các dòng kế hoạch">
       <div class="hm-list">${rows ? `<ul class="hm-rows${anyLv ? '' : ' no-lv'}" id="bpList" role="listbox" tabindex="0" aria-label="Các dòng kế hoạch">${rows}</ul>
@@ -318,7 +317,7 @@ function bpOpenLine(id, focus, open) {
   const act = p.actuals, a = act && act.lines[l.id], dl = (t, v) => `<div class="sp-dl-item"><dt>${t}</dt><dd>${v}</dd></div>`;
   const { pills } = bpLineFlags(l, new Set(p.summary.cutLineIds || []));
   const body = `<dl class="sp-dl">
-    ${dl('Nguồn', `${esc(BP_SOURCE[l.source])} ${esc(l.sourceCode || l.kind.toUpperCase())}`)}
+    ${dl('Nguồn', `${esc(BP_SOURCE[l.source])} ${l.sourceCode ? spRefLink(l.sourceCode) : esc(l.kind.toUpperCase())}`)}
     ${dl('Loại chi phí · nhà cung cấp', esc([l.categoryName, l.vendorName].filter(Boolean).join(' · ') || '—'))}
     ${dl('Bắt đầu', `${spDate(l.startDate)}${l.terms > 1 ? ` · ${esc(l.terms)} kỳ` : ''}`)}
     ${l.source === 'new' || BP_DEVICE(l) ? '' : dl('Hiện tại (trước VAT)', spMoney(l.baseNet))}
@@ -329,7 +328,7 @@ function bpOpenLine(id, focus, open) {
     ${l.detail ? dl('Chi tiết nguồn', esc(l.detail)) : ''}
     ${dl('Ghi chú', esc(l.note || '—'))}
     ${dl('Cập nhật', `${esc(l.updatedBy || '—')} ${esc(spTimeSafe(l.updatedAt))}`)}</dl>`;
-  const host = uiPaneOrDialog('#bpDetail', esc(l.title), `${BP_SOURCE[l.source]} ${l.sourceCode || ''}`.trim(), body,
+  const host = uiPaneOrDialog('#bpDetail', esc(l.title), '', body,
     p.can.edit ? '<button class="btn btn-primary btn-sm" type="button" id="bpEdit"><i data-lucide="pencil"></i>Sửa dòng</button>' : '', pills);
   uiListSelect('#bpList', 'bpLine', String(id), focus);
   uiSelHash({ line: String(id) }, open);      // after the sheet's history entry exists: Back lands on the list URL

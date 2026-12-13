@@ -111,8 +111,10 @@ function bkaIssues(s, g) {
 
 /* The verdict is the worst insight (the server lists it first); the others are its points. */
 function bkaVerdict(s) {
-  const ins = s.insights || [];
-  return ins.length ? uiVerdict(s.level, s.name, ins[0].text, ins.slice(1).map(i => i.text), 'Kết luận Flex Appliance') : '';
+  const ins = s.insights || [], by = {};
+  s.issues.forEach(i => { const k = i.node || s.name; (by[k] = by[k] || [0, 0])[0] += 1; if (i.level === 'crit') by[k][1] += 1; });
+  const sum = Object.entries(by).map(([k, [n, c]]) => `${k}: ${uiNumber(n)} vấn đề${c ? ` (${uiNumber(c)} vượt ngưỡng)` : ''}`).join('; ');
+  return ins.length ? uiVerdict(s.level, s.name, sum ? `${sum}.` : ins[0].text, ins.slice(1).map(i => i.text), 'Kết luận Flex Appliance') : '';
 }
 
 const bkaSection = (title, sub, body) => `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div>
@@ -126,11 +128,11 @@ function bkaBody(d, g) {
   g.source = s.key;
   g.comps = [];
   const pick = d.sources.length > 1 ? `<label class="field"><span>Nguồn</span><select id="bkaSource">${d.sources.map(x => `<option value="${esc(x.key)}"${x.key === s.key ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : `<b>${esc(s.name)}</b>`;
-  const bar = `<div class="bka-bar-top">${pick}${uiLevelPill(s.level)}<span class="muted-sub">${esc(BKA_STATE[s.state] || s.state)}${s.lastOkAt ? ` · đọc lúc ${bkDate(s.lastOkAt)}` : ''}</span>
-    <span class="bka-dl"><button class="btn btn-secondary btn-sm" type="button" data-bka-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-bka-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></span></div>
+  const bar = `<div class="bka-bar-top">${pick}${uiLevelPill(s.level)}<span class="muted-sub">${esc(BKA_STATE[s.state] || s.state)}${s.lastOkAt ? ` · đọc lúc ${bkDate(s.lastOkAt)}` : ''}</span></div>
     ${s.state === 'error' ? uiNote(`Lỗi đọc: ${s.lastError || ''}`, 'crit') : ''}${s.note ? uiNote(s.note) : ''}`;
-  return `${bar}${uiListPage({ verdict: bkaVerdict(s), title: 'Vấn đề', sub: 'Mỗi dòng là một lý do mức không phải AN TOÀN. Bấm một dòng để xem việc cần làm và dòng thời gian.', split: bkaIssues(s, g) })}
+  const dl = `<span class="bka-dl"><button class="btn btn-secondary btn-sm" type="button" data-bka-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-bka-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></span>`;
+  return `${uiListPage({ verdict: bkaVerdict(s), title: 'Vấn đề', sub: 'Mỗi dòng là một lý do mức không phải AN TOÀN. Bấm một dòng để xem việc cần làm và dòng thời gian.', actions: dl, bar, split: bkaIssues(s, g) })}
     ${bkaSection('Sơ đồ phần cứng', 'Mỗi ô là một linh kiện Flex báo về; vị trí ô không phải vị trí khe vật lý. Bấm một ô để xem chi tiết.', s.nodes.map(n => bkaNode(n, g)).join('') || uiNote('Chưa đọc được node nào.', 'warn'))}
     ${bkaSection('Dung lượng', 'Cấp phát so với dung lượng vật lý; có thể vượt 100 %.', bkaCapacity(s))}
     ${bkaSection('Instance', '', bkaInstances(s))}`;

@@ -48,9 +48,13 @@ function dcKpis(s, d) {
 
 /* One sentence: the worst of what the KPI strip counts. */
 function dcVerdict(s, d) {
-  const limit = Math.round(d.limitMonths / 12), lv = s.crit ? 'crit' : s.ge5 ? 'bad' : s.warn ? 'warn' : 'ok';
-  return uiVerdict(lv, `${fmtInt(s.total || 0)} thiết bị đang dùng`, lv === 'ok' ? `Không thiết bị nào dùng từ ${limit} năm hoặc sắp hết bảo hành.`
-    : `${fmtInt(s.ge5)} thiết bị dùng từ ${limit} năm${s.crit ? `, ${fmtInt(s.crit)} không còn bảo hành phần cứng` : ''}${s.warn ? `; ${fmtInt(s.warn)} sắp đủ ${limit} năm hoặc hết bảo hành` : ''}.`, [], 'Kết luận thiết bị Data Center');
+  const limit = Math.round(d.limitMonths / 12), total = s.total || 0, unk = s.unknown || 0;
+  let lv = s.crit ? 'crit' : s.ge5 ? 'bad' : s.warn ? 'warn' : 'ok';
+  if (lv === 'ok' && total && unk >= total) lv = 'warn';       // nothing could be assessed: not "safe"
+  const noDate = unk ? `${fmtInt(unk)} thiết bị chưa có ngày đưa vào dùng — chưa đánh giá được vòng đời.` : '';
+  const text = lv === 'ok' || !(s.ge5 || s.warn) ? (lv === 'ok' ? `Không thiết bị nào dùng từ ${limit} năm hoặc sắp hết bảo hành.` : '')
+    : `${fmtInt(s.ge5)} thiết bị dùng từ ${limit} năm${s.crit ? `, ${fmtInt(s.crit)} không còn bảo hành phần cứng` : ''}${s.warn ? `; ${fmtInt(s.warn)} sắp đủ ${limit} năm hoặc hết bảo hành` : ''}.`;
+  return uiVerdict(lv, `${fmtInt(total)} thiết bị đang dùng`, [text, noDate].filter(Boolean).join(' '), [], 'Kết luận thiết bị Data Center');
 }
 
 function dcCov(c, d) {

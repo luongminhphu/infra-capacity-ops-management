@@ -74,7 +74,7 @@ function vdRender() {
       <span class="hm-r"><b>${spMoney(v.opexTotal + v.capexTotal)}</b>${esc(v.quotes)} báo giá · ${esc(v.contracts)} HĐ</span>
       <span class="hm-m">Opex ${spMoney(v.opexTotal)} · Capex ${spMoney(v.capexTotal)}<span class="muted-sub">${esc([v.shortName ? v.name : '', ...v.tags].filter(Boolean).join(' · '))} ${lvOf(v) === 'ok' ? '' : uiTag((VD_STATUS[v.status] || ['', v.statusLabel])[1])}</span></span></li>`).join('');
   const all = vdState.list || [], total = all.reduce((n, v) => n + v.opexTotal + v.capexTotal, 0), top = all.slice().sort((a, b) => (b.opexTotal + b.capexTotal) - (a.opexTotal + a.capexTotal))[0];
-  const verdict = all.length ? uiVerdict(noShort || anyLv ? 'warn' : 'ok', `${all.length} nhà cung cấp`,
+  const verdict = all.length ? uiVerdict(anyLv ? 'warn' : 'ok', `${all.length} nhà cung cấp`,
     `${all.length} nhà cung cấp, tổng chi ${spMoney(total)} (Opex + Capex).`,
     [...(top && total ? [`Lớn nhất: ${top.shortName || top.name}, ${spMoney(top.opexTotal + top.capexTotal)}.`] : []), ...(noShort ? [`${noShort} nhà cung cấp chưa có tên viết tắt.`] : []),
       ...(all.some(v => lvOf(v) !== 'ok') ? ['Có nhà cung cấp tạm ngừng hoặc không hợp tác.'] : [])], 'Kết luận nhà cung cấp') : '';
@@ -131,8 +131,7 @@ async function vdOpen(id, focus, cached, open) {
   const body = `${uiDl([['Tên đầy đủ', esc(v.name)], ['Tên viết tắt', esc(v.shortName)], ['Tên gọi khác', esc(v.aliases.join(' · '))], ['Mã số thuế', esc(v.taxCode)],
       ['Lĩnh vực', v.tags.map(t => uiTag(t)).join(' ')], ['Địa chỉ', esc(v.address)],
       ['Người liên hệ', esc([v.contactName, v.contactEmail, v.contactPhone].filter(Boolean).join(' · '))], ['Website', esc(v.website)],
-      ['Trạng thái', `${spPill(...(VD_STATUS[v.status] || ['na', v.statusLabel]))}${v.statusReason ? ` ${esc(v.statusReason)}` : ''}`], ['Ghi chú', esc(v.notes)]],
-      spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-vd-edit-inline>Sửa hồ sơ</button>' : '')}
+      ['Trạng thái', `${spPill(...(VD_STATUS[v.status] || ['na', v.statusLabel]))}${v.statusReason ? ` ${esc(v.statusReason)}` : ''}`], ['Ghi chú', esc(v.notes)]])}
     ${hist('Báo giá', v.quotes.map(q => `<li>${spRefLink(q.code)} ${esc(q.title)} · ${spMoney(q.total)}${q.won ? ' · ' + uiTag('Được chọn') : ''}${q.evalTotal !== null ? ` · điểm ${esc(qtNum(q.evalTotal, 2))} (${esc(q.evalClass)})` : ''}</li>`), 'Chưa có báo giá.')}
     ${hist('Hợp đồng', v.contracts.map(c => `<li>${spRefLink(c.code)} ${esc(c.title)}</li>`), 'Chưa có hợp đồng.')}
     ${hist('Opex', v.opex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} · FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</li>`), 'Chưa có khoản Opex.')}
@@ -142,7 +141,6 @@ async function vdOpen(id, focus, cached, open) {
   uiListSelect('#vdList', 'vdId', String(id), focus);
   uiSelHash({ vendor: String(id) }, open);      // after the sheet's history entry exists: Back lands on the list URL
   spOnce('#vdEdit', async () => vdEdit(v));
-  spOnce('[data-vd-edit-inline]', async () => vdEdit(v));
 }
 
 function vdEdit(v) {
