@@ -25,6 +25,16 @@ Gate 1 mở rộng (ui.js helper + T-E): PASS WITH CONCERNS, không Blocker.
 - GX-F7 [Minor] đụng file → Accepted: danh sách file từng task, index.html chỉ E-04, DEMO do Opus giữ, commit E-02 trước.
 - GX-F8 [Minor] quy tắc 10 → Accepted E8: không thêm thẻ; sửa mô tả "Bảng đang xem" + docs.
 - GX-F9 [Minor] thứ tự / cột IP → Accepted (brief 9).
+Gate 2 mở rộng (30 file): PASS WITH CONCERNS, không Blocker → T-E07.
+- GX2-F1 [Major] `chgState.list` bẩn URL / query → Accepted.
+- GX2-F2 [Major] nút trong `.form-grid-aligned` lệch hàng → Accepted: ra panel-toolbar.
+- GX2-F3 [Major] dự án cải tạo chưa có nút; xcheck cần xác minh → Accepted.
+- GX2-F4 [Minor] tải thêm ngoài helper → Accepted: helper nhận `rows` async.
+- GX2-F5 [Minor] chép lặp → Accepted: `uiLevelText`, `uiSelectText`, cột bộ ba trong helper.
+- GX2-F6 [Minor] code thừa → Accepted.
+- GX2-F7 [Minor] chữ lệch màn hình (vcaccess, sla fmt, find guard) → Accepted.
+- GX2-F8 [Minor] nhãn trùng Backup → Accepted: "Excel báo cáo".
+- Q2 Opex chỉ 200 dòng (PAGE_MAX) → Deferred: ghi chú "chỉ N / tổng" đủ cho lần này; nâng trần xuất khi chủ SP cần.
 
 # CHALLENGES — ICO tự mô tả (10/12)
 

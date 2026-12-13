@@ -53,6 +53,23 @@ function rwSourcesHtml(sources) {
 const rwLevel = (s) => (s.noVms ? 'na' : s.level || 'na');
 const rwLevelWord = (s) => (s.noVms ? 'Không có VM' : s.score == null ? RW_NO_DATA : UI_LEVELS[s.level] ? UI_LEVELS[s.level][1] : '');
 
+/* The systems after the search box, worst first (the wide screen opens the first). */
+const rwFiltered = () => {
+  const q = rwState.q.trim().toLowerCase();
+  return rwState.data.systems.filter(s => !q || `${s.name} ${s.code}`.toLowerCase().includes(q))
+    .sort((a, b) => uiLevelCmp(rwLevel(a), rwLevel(b)) || (a.score ?? 101) - (b.score ?? 101) || a.name.localeCompare(b.name));
+};
+
+function rwExport(btn) {
+  const sc = (s, k) => (rwGroup(s, k).score ?? '');
+  return uiExportList({ btn, filename: 'ICO_San_sang_ransomware_he_thong', title: 'Sẵn sàng ransomware',
+    cols: [['name', 'Hệ thống'], ['code', 'Mã'], ['crit', 'Mức quan trọng'], ['level', 'Mức'], ['score', 'Điểm', 'num1'], ['recover', 'Khôi phục', 'num1'], ['prevent', 'Chống lây', 'num1'],
+      ['vms', 'VM đang bật', 'int'], ['reason', 'Lý do chính']],
+    rows: rwFiltered().map(s => ({ name: s.name, code: s.code, crit: s.criticalityLabel || '', level: rwLevelWord(s), score: s.score ?? '', recover: sc(s, 'recover'), prevent: sc(s, 'prevent'),
+      vms: s.vms, reason: rwTopReason(s) })),
+    notes: [['Tên hoặc mã hệ thống', rwState.q.trim()]] });
+}
+
 function rwVerdict(d) {
   const m = d.summary, lv = uiWorst('na', ...d.systems.map(s => s.level).filter(Boolean));
   return uiVerdict(lv === 'na' ? 'info' : lv, `${fmtInt(m.systems)} hệ thống`, m.attention ? `${fmtInt(m.attention)} / ${fmtInt(m.systems)} hệ thống dưới mức AN TOÀN, ${fmtInt(m.ready)} sẵn sàng.` : `${fmtInt(m.ready)} / ${fmtInt(m.systems)} hệ thống sẵn sàng.`, [], 'Kết luận sẵn sàng ransomware');
@@ -63,14 +80,12 @@ function rwVerdict(d) {
 function rwRender(mount, how, keep = uiSheetKeep(mount)) {
   if (how === 'deep') rwState.link = '';
   if (rwState.error) { mount.innerHTML = uiError(rwState.error, 'data-rw-reload'); keep(); return; }
-  const d = rwState.data, m = d.summary, q = rwState.q.trim().toLowerCase();
-  const list = d.systems.filter(s => !q || `${s.name} ${s.code}`.toLowerCase().includes(q))
-    .sort((a, b) => uiLevelCmp(rwLevel(a), rwLevel(b)) || (a.score ?? 101) - (b.score ?? 101) || a.name.localeCompare(b.name));      // worst first: the wide screen opens it
+  const d = rwState.data, m = d.summary, list = rwFiltered();
   const rows = list.map((s, n) => `<li class="hm-row" role="option" id="rw-${n}" data-rw-key="${s.id}" aria-selected="false">
       <span class="hm-lv lv-${rwLevel(s)}" aria-hidden="true"></span><span class="hm-t">${esc(s.name)}</span>
       <span class="hm-r"><b>${esc(rwLevelWord(s))}</b></span>
       <span class="hm-m">${esc([s.code, s.criticalityLabel, `Khôi phục ${rwScore(rwGroup(s, 'recover').score) || UI_DASH}`, `Chống lây ${rwScore(rwGroup(s, 'prevent').score) || UI_DASH}`].filter(Boolean).join(' · '))}<span class="muted-sub">${esc(rwTopReason(s))}</span></span></li>`).join('');
-  const bar = uiListBar({ qAttr: 'id="rwQ"', q: rwState.q, placeholder: 'Tên hoặc mã hệ thống…' });
+  const bar = uiListBar({ qAttr: 'id="rwQ"', q: rwState.q, placeholder: 'Tên hoặc mã hệ thống…', extra: uiXlsxButton('data-rw-list') });
   mount.innerHTML = `${rwVerdict(d)}${d.ownerScope ? uiNote(d.ownerScope) : ''}
     ${uiListPage({ title: 'Sẵn sàng chống ransomware',
       sub: 'Nếu bị ransomware, hệ thống có khôi phục được không và có dễ bị lây không: backup bất biến, RPO, diễn tập, Sophos, agent vá, SSH / Shell trên host. Chỉ dùng dữ liệu ICO đã có, không quét thêm hạ tầng.',
@@ -158,6 +173,8 @@ function rwBind(mount) {
       ({ pdf: api.ransomware.reportPdf, xlsx: api.ransomware.reportXlsx })[fmt].download({}, `ICO_San_sang_ransomware.${fmt}`).catch(err => uiAlert(err.message));
       return;
     }
+    const lst = e.target.closest('[data-rw-list]');
+    if (lst) { rwExport(lst); return; }
     if (e.target.closest('[data-rw-reload]')) { rwState.data = null; renderRansomwareView(); return; }
     if (e.target.closest('[data-rw-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     if (e.target.closest('[data-rw-clear]')) {      // the open system stays; the filter goes

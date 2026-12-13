@@ -24,7 +24,8 @@ async function renderContentionView() {
 }
 
 /* Reasons that do not restate a figure already shown as the row's main number / in the detail's figures (ready %, disk latency). */
-const ctWhy = (r) => esc(r.reasons.filter(x => !/^(CPU ready|độ trễ disk)/.test(x)).join('; '));
+const ctWhyText = (r) => r.reasons.filter(x => !/^(CPU ready|độ trễ disk)/.test(x)).join('; ');
+const ctWhy = (r) => esc(ctWhyText(r));
 
 function ctMatch(r) {
   const q = ctnState.q.toLowerCase();
@@ -47,17 +48,31 @@ function ctVerdict(d) {
   return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có balloon, swap hoặc độ trễ disk vượt ngưỡng — xem bảng bên dưới.', points, 'Kết luận nghẽn tài nguyên');
 }
 
+/* One list, worst level first, then the main figure (ready % of a VM, latency of a host); a wide screen opens its first row = the worst.
+   The screen and the Excel read the same rows. */
+function ctList(d) {
+  const keep1 = (r) => ctMatch(r) && (!ctnState.issues || r.level !== 'ok');
+  const vms = d.vms.filter(keep1), hosts = d.hosts.filter(keep1);
+  const items = [...hosts.map(r => ({ kind: 'host', r, n: r.latencyMs || 0 })), ...vms.map(r => ({ kind: 'vm', r, n: r.readyPct || 0 }))]
+    .sort((x, y) => uiLevelCmp(x.r.level, y.r.level) || y.n - x.n);
+  return { items, vms, hosts };
+}
+
+const CT_XLSX_COLS = [['kind', 'Loại'], ['name', 'Tên'], ['ip', 'IP'], ['level', 'Trạng thái'], ['cluster', 'Cluster'], ['vcenterKey', 'vCenter'], ['readyPct', 'CPU ready (%)', 'num1'],
+  ['costopPct', 'Co-stop (%)', 'num1'], ['latencyMs', 'Độ trễ disk (ms)', 'num1'], ['balloonMB', 'Balloon (MB)', 'int'], ['swappedMB', 'Swap (MB)', 'int'], ['vcpu', 'vCPU', 'int'], ['why', 'Lý do']];
+async function ctExport(btn) {
+  const rows = ctList(ctnState.data).items.map(({ kind, r }) => ({ ...r, kind: kind === 'vm' ? 'VM' : 'Host', level: uiLevelText(r.level), why: ctWhyText(r) }));
+  await uiExportList({ btn, filename: 'ICO_Nghen_tai_nguyen', title: 'Nghẽn tài nguyên', cols: CT_XLSX_COLS, rows,
+    notes: [['Tìm', ctnState.q], ['Chỉ mục cần xử lý', ctnState.issues && 'Có']] });
+}
+
 /* deep: a ?sel= link opens the detail (phones: the sheet); keep: puts back a sheet that was open before the redraw. */
 function ctRender(mount, deep, keep) {
   const d = ctnState.data, s = d.summary, t = d.thresholds;
   const row = (kind, r, i, right, meta) => `<li class="hm-row" role="option" id="ct-r-${i}" data-ct-open="${esc(`${kind}|${r.vcenterKey}|${r.name}`)}" aria-selected="${ctnState.sel === `${kind}|${r.vcenterKey}|${r.name}`}">
       <span class="hm-lv lv-${esc(r.level)}" aria-hidden="true"></span><span class="hm-t">${uiTag(kind === 'vm' ? 'VM' : 'Host')} ${esc(r.name)}${kind === 'vm' ? ` ${uiVmIp(r.ip)}` : ''}</span>
       <span class="hm-r"><b>${right}</b>${uiRowLevel(r.level)}</span><span class="hm-m">${meta}${ctWhy(r) ? `<span class="muted-sub">${ctWhy(r)}</span>` : ''}</span></li>`;
-  const keep1 = (r) => ctMatch(r) && (!ctnState.issues || r.level !== 'ok');
-  const vms = d.vms.filter(keep1), hosts = d.hosts.filter(keep1);
-  // one list, worst level first, then the main figure (ready % of a VM, latency of a host); a wide screen opens its first row = the worst
-  const items = [...hosts.map(r => ({ kind: 'host', r, n: r.latencyMs || 0 })), ...vms.map(r => ({ kind: 'vm', r, n: r.readyPct || 0 }))]
-    .sort((x, y) => uiLevelCmp(x.r.level, y.r.level) || y.n - x.n);
+  const { items, vms, hosts } = ctList(d);
   const shown = items.slice(0, 200).map(({ kind, r }, i) => kind === 'host'
     ? row('host', r, i, `${ctN(r.latencyMs)} ms`, `${esc(r.cluster || '—')} · balloon ${ctN(r.balloonMB, 0)} MB`)
     : row('vm', r, i, `Ready ${ctN(r.readyPct, 2)}%`, `${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU · độ trễ ${ctN(r.latencyMs)} ms`)).join('');
@@ -65,7 +80,8 @@ function ctRender(mount, deep, keep) {
       <td>${CT_LV(c.level)}</td><td>${uiEntityLink('cluster', c.cluster, c.vcenterKey)}<span class="muted-sub">${esc(c.vcenterKey)}</span></td>
       <td class="num">${uiNumber(c.hot)} / ${uiNumber(c.vms)}</td><td class="num">${uiNumber(c.sharePct, 1)}%</td><td class="num">${uiNumber(c.readyAvg, 2)}%</td></tr>`).join('');
   const hostVm = uiListPage({ verdict: ctVerdict(d), title: 'Host và VM, nghẽn nhiều nhất trước', sub: 'Bấm một dòng để xem số đo hiện tại và xu hướng 7 / 30 ngày.',
-    bar: uiListBar({ qAttr: 'data-ct-q', q: ctnState.q, placeholder: 'VM, IP, host, cluster', issuesAttr: 'data-ct-issues', issues: ctnState.issues }),
+    bar: uiListBar({ qAttr: 'data-ct-q', q: ctnState.q, placeholder: 'VM, IP, host, cluster', issuesAttr: 'data-ct-issues', issues: ctnState.issues,
+      extra: uiXlsxButton(`data-ct-xlsx${items.length ? '' : ' disabled'}`) }),
     split: shown ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Host và VM nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Host và VM">${shown}</ul>
         <p class="hm-hint"><span>${uiNumber(hosts.length)} host · ${uiNumber(Math.min(vms.length, items.length))} VM${items.length > 200 ? ` · hiện 200 / ${uiNumber(items.length)} dòng, lọc thêm để xem phần còn lại` : ''}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="ctDetail" aria-live="polite">${uiEmpty('Chọn một host hoặc VM ở danh sách bên trái.')}</div></section>` : uiEmpty('Không có VM hay host khớp.') });
@@ -225,6 +241,8 @@ function ctBind(mount) {
     ctSelect(ctnState.sel, false);
   });
   mount.addEventListener('click', (e) => {
+    const xl = e.target.closest('[data-ct-xlsx]');
+    if (xl) { ctExport(xl); return; }
     if (e.target.closest('[data-ct-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     const row = e.target.closest('[data-ct-open]');
     if (row && !e.target.closest('a')) ctSelect(row.dataset.ctOpen, true);

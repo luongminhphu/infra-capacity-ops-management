@@ -72,7 +72,9 @@ function cfgRender(mount) {
         { label: 'Cảnh báo', value: uiNumber(s.byLevel.bad + s.byLevel.crit) }, { label: 'Theo dõi', value: uiNumber(s.byLevel.warn) },
         { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }, { label: 'Host · VM đã đọc', value: `${uiNumber(s.hosts)} · ${uiNumber(s.vms)}` }])}
       <div class="form-grid-aligned"><label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${opt('', 'Mọi quy tắc')}${d.rules.map(r => opt(r.rule, r.label)).join('')}</select></label>
-        <label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label></div>
+        <label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label>
+</div>
+      <div class="panel-toolbar">${uiXlsxButton('data-cfg-list')}</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức · mã</th><th>Quy tắc (yêu cầu)</th><th>Đối tượng</th><th>Hiện tại</th><th><span class="sr-only">Hành động</span></th></tr></thead>
         <tbody>${findRows || uiEmptyRow(5, 'Không có lệch cấu hình khớp bộ lọc.')}</tbody></table></div>
       ${rows.length > 500 ? `<p class="muted-sub">Hiện 500 / ${uiNumber(rows.length)} dòng — lọc thêm hoặc xuất Excel.</p>` : ''}</section>
@@ -83,6 +85,15 @@ function cfgRender(mount) {
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Quy tắc</th><th>Bật</th><th>Mức</th><th>Tham số</th><th class="num">Đã kiểm</th><th class="num">Lệch</th><th class="num">Ngoại lệ</th></tr></thead>
         <tbody>${ruleRows}</tbody></table></div></details>` : ''}`;
   refreshIcons();
+}
+
+function cfgExport(btn) {
+  const rule = cfgState.data.rules.find(r => r.rule === cfgState.rule);
+  return uiExportList({ btn, filename: 'ICO_Lech_cau_hinh', title: 'Lệch cấu hình',
+    cols: [['level', 'Mức'], ['code', 'Mã'], ['label', 'Quy tắc'], ['entity', 'Đối tượng'], ['scope', 'Loại'], ['ip', 'IP'], ['cluster', 'Cluster'], ['vcenter', 'vCenter'], ['detail', 'Hiện tại']],
+    rows: cfgState.data.findings.filter(cfgMatch).map(f => ({ level: uiLevelText(f.level), code: f.code, label: f.label, entity: f.entity, scope: CFG_SCOPE[f.scope],
+      ip: f.scope === 'vm' ? f.ip || '' : '', cluster: f.cluster || '', vcenter: f.vcenterKey, detail: f.detail })),
+    notes: [['Quy tắc', rule ? rule.label : ''], ['Tìm', cfgState.q], ['Chưa gồm', 'Lệch đã chấp nhận (ngoại lệ còn hạn)']] });
 }
 
 async function cfgSaveRule(rule) {
@@ -129,6 +140,8 @@ function cfgBind(mount) {
     if (r) { try { await cfgSaveRule(r.dataset.cfgRule); } catch (err) { uiAlert(err.message); } }
   });
   mount.addEventListener('click', async (e) => {
+    const lst = e.target.closest('[data-cfg-list]');
+    if (lst) { cfgExport(lst); return; }
     const dl = e.target.closest('[data-cfg-dl]');
     if (dl) { ({ pdf: api.baseline.reportPdf, xlsx: api.baseline.reportXlsx })[dl.dataset.cfgDl].download(undefined, `ICO_Baseline_cau_hinh.${dl.dataset.cfgDl}`); return; }
     const x = e.target.closest('[data-cfg-exc]');

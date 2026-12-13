@@ -73,15 +73,26 @@ function cmpCards(d) {
 }
 
 /* ---------- Matrix ---------- */
-function cmpCell(c) {
-  const [g, label, tone] = CMP_CELL[c.state] || CMP_CELL.unknown;
+// Plain text of one matrix cell, shared by the table and the Excel export.
+function cmpCellText(c) {
+  const [, label] = CMP_CELL[c.state] || CMP_CELL.unknown;
+  const sub = cmpCellSub(c);
+  return `${label}${c.weak && c.state === 'ok' ? '*' : ''}${sub ? ` · ${sub}` : ''}`;
+}
+
+function cmpCellSub(c) {
   const dt = c.detail || {};
   const seen = dt.lastCheckin ? `liên lạc cuối ${uiDateTime(dt.lastCheckin, 'date')}` : '';
   const parts = c.state === 'ok' ? [c.weak ? 'ghép theo tên' : '', dt.source, seen]
     : c.state === 'stale' ? [seen, dt.source]
     : c.state === 'exempt' ? [dt.reason, dt.expiresOn ? `đến ${uiDateTime(dt.expiresOn, 'date')}` : '']
     : (c.state === 'na' || c.state === 'unknown') ? [dt.reason] : [];
-  const sub = parts.filter(Boolean).join(' · ');
+  return parts.filter(Boolean).join(' · ');
+}
+
+function cmpCell(c) {
+  const [g, label, tone] = CMP_CELL[c.state] || CMP_CELL.unknown;
+  const sub = cmpCellSub(c);
   return `<td class="ag-c"><span class="ag-cell is-${tone}">${g} ${esc(label)}${c.weak && c.state === 'ok' ? '*' : ''}</span>${sub ? `<span class="muted-sub ag-sub">${esc(sub)}</span>` : ''}</td>`;
 }
 
@@ -145,6 +156,7 @@ function cmpFilters(d) {
     ${vcs.length > 1 ? `<select id="cmpVc" aria-label="vCenter">${opt(vcs, cmpState.vc, 'Mọi vCenter')}</select>` : ''}
     ${cls.length ? `<select id="cmpCl" aria-label="Cluster">${opt(cls, cmpState.cl, 'Mọi cluster')}</select>` : ''}
     ${sys.length ? `<select id="cmpSys" aria-label="Hệ thống">${opt(sys, cmpState.sys, 'Mọi hệ thống')}</select>` : ''}
+    ${uiXlsxButton('data-cmp-list="matrix"')}
     <span class="src-spacer"></span>
     <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="xlsx"><i data-lucide="sheet"></i>Excel nhanh</button>
     <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="technical"><i data-lucide="file-text"></i>PDF kỹ thuật</button>
@@ -186,14 +198,19 @@ function cmpExemptTab() {
 /* ---------- Unmatched agents tab ---------- */
 function cmpUnmatchedTab(d) {
   if (cmpState.data.ownerScope) return uiNote('Chỉ xem được khi không lọc theo owner.');
-  return `<div class="panel-toolbar infra-toolbar dc-filters ag-filters"><input type="search" id="cmpUq" placeholder="Tìm hostname hoặc IP" value="${esc(cmpState.uq)}" aria-label="Tìm hostname hoặc IP"></div>
+  return `<div class="panel-toolbar infra-toolbar dc-filters ag-filters"><input type="search" id="cmpUq" placeholder="Tìm hostname hoặc IP" value="${esc(cmpState.uq)}" aria-label="Tìm hostname hoặc IP">
+    ${uiXlsxButton('data-cmp-list="unmatched"')}</div>
     <div id="cmpUTable">${cmpUnmatchedTable(d)}</div>`;
 }
 
+const cmpUnmatchedRows = (d) => {
+  const q = cmpState.uq.trim().toLowerCase();
+  return d.unmatched.filter(u => !q || `${u.hostname || ''} ${(u.ips || []).join(' ')}`.toLowerCase().includes(q));
+};
+
 function cmpUnmatchedTable(d) {
   const label = (c) => (d.agents.find(a => a.code === c) || {}).label || c;
-  const q = cmpState.uq.trim().toLowerCase();
-  const rows = d.unmatched.filter(u => !q || `${u.hostname || ''} ${(u.ips || []).join(' ')}`.toLowerCase().includes(q)), shown = rows.slice(0, cmpState.ulimit);
+  const rows = cmpUnmatchedRows(d), shown = rows.slice(0, cmpState.ulimit);
   return `<div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Agent không khớp VM"><table class="data-table">
     <caption class="sr-only">Agent không ghép được VM nào</caption>
     <thead><tr><th>Agent</th><th>Nguồn</th><th>Hostname</th><th>IP</th><th>HĐH</th><th>Liên lạc cuối</th><th>Lý do</th><th>Ứng viên</th></tr></thead>
@@ -275,6 +292,26 @@ async function cmpSaveRules() {
   } catch (err) { $('#cmpNote').innerHTML = uiNote(err.message, 'crit'); }       // 422: the server says which rule is wrong
 }
 
+/* ---------- Excel of the filtered lists ---------- */
+function cmpExport(btn) {
+  const d = cmpState.data, s = cmpState, label = (c) => (d.agents.find(a => a.code === c) || {}).label || c;
+  if (btn.dataset.cmpList === 'unmatched') {
+    return uiExportList({ btn, filename: 'ICO_Agent_khong_khop_VM', title: 'Agent không khớp VM',
+      cols: [['agent', 'Agent'], ['source', 'Nguồn'], ['hostname', 'Hostname'], ['ip', 'IP'], ['os', 'HĐH'], ['lastCheckin', 'Liên lạc cuối'], ['reason', 'Lý do'], ['candidates', 'Ứng viên']],
+      rows: cmpUnmatchedRows(d).map(u => ({ agent: label(u.agent), source: u.source || '', hostname: u.hostname || '', ip: (u.ips || []).join(', '),
+        os: u.os || '', lastCheckin: u.lastCheckin ? uiDateTime(u.lastCheckin, 'date') : '', reason: u.reason || '', candidates: (u.candidates || []).join(', ') })),
+      notes: [['Tìm hostname hoặc IP', s.uq.trim()]] });
+  }
+  const on = cmpAgents(), opt = (id) => { const o = $(`#${id}`); return o && o.value ? uiSelectText(o) : ''; };
+  return uiExportList({ btn, filename: 'ICO_Tuan_thu_agent_VM', title: 'Ma trận VM theo agent',
+    cols: [{ key: 'name', label: 'VM' }, { key: 'ip', label: 'IP' }, { key: 'system', label: 'Hệ thống' }, { key: 'os', label: 'HĐH' },
+      ...on.map(a => ({ key: a.code, label: a.label })), { key: 'ok', label: 'Đạt' }],
+    rows: cmpRows().map(r => ({ name: r.name, ip: r.ip || '', system: r.system || 'Chưa gán', os: r.os || '',
+      ...Object.fromEntries(on.map(a => [a.code, cmpCellText(r.cells[a.code])])), ok: r.applicable ? `${r.okCount}/${r.applicable}` : '' })),
+    notes: [['Tìm VM hoặc IP', s.q.trim()], ['Thiếu agent', s.miss.map(c => label(c)).join(', ')], ['Trạng thái ô', opt('cmpSt')],
+      ['vCenter', s.vc], ['Cluster', s.cl], ['Hệ thống', s.sys]] });
+}
+
 /* ---------- Events (bound once on the mount) ---------- */
 function cmpBind(mount) {
   if (mount.dataset.cmpBound) return;
@@ -293,6 +330,8 @@ function cmpBind(mount) {
     if (tab) { cmpState.tab = tab.dataset.cmpTab; uiSetHashParams({ tab: cmpState.tab === 'matrix' ? '' : cmpState.tab }); try { await cmpLoadTab(); } catch (err) { cmpState.err = err.message; } return full(); }
     if (t.closest('[data-cmp-more]')) { cmpState.limit += CMP_PAGE; return cmpDrawTable(); }
     if (t.closest('[data-cmp-umore]')) { cmpState.ulimit += CMP_PAGE; $('#cmpUTable').innerHTML = cmpUnmatchedTable(cmpState.data); return; }
+    const lst = t.closest('[data-cmp-list]');
+    if (lst) return cmpExport(lst);
     const dl = t.closest('[data-cmp-dl]');
     if (dl) {
       const f = { xlsx: [api.agentCompliance.reportXlsx, 'ICO_Tuan_thu_agent.xlsx'], technical: [api.agentCompliance.reportTechnical, 'ICO_Tuan_thu_agent_ky_thuat.pdf'],

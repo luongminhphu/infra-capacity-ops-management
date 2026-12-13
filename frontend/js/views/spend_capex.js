@@ -69,7 +69,7 @@ function cpxRender() {
           <details class="sp-more"${f.fy ? ' open' : ''}><summary>Lọc${f.fy ? ' <span class="n">1</span>' : ''}</summary>
             <div class="sp-filters sp-filters-pop">
               <label class="field"><span>Năm tài chính</span><select data-cpx-filter="fy">${spOpt('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => spOpt(y, `FY ${y}`, f.fy)).join('')}</select></label>
-            </div></details>`)}
+            </div></details>${uiXlsxButton('data-cpx-xlsx')}`)}
         ${cpxState.error ? `${uiError(cpxState.error)}` : ''}
         ${rows ? `<ul class="hm-rows" id="cpxList" role="listbox" tabindex="0" aria-label="Dự án Capex">${rows}</ul>
           <div class="hm-hint"><span>${list.length} dự án</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>`
@@ -83,6 +83,16 @@ function cpxRender() {
 }
 
 const cpxApply = async () => { spFilterSave('capex', cpxState.filter, CPX_DEFAULT); await cpxLoad(); await cpxShow(); };
+function cpxExport(btn) {
+  const f = cpxState.filter, list = cpxState.list || [];
+  return uiExportList({ btn, filename: 'ICO_Chi_phi_Capex', title: 'Dự án Capex',
+    cols: [{ key: 'code', label: 'Mã' }, { key: 'name', label: 'Dự án' }, { key: 'fy', label: 'Năm tài chính' }, { key: 'goLive', label: 'Go-live' }, { key: 'status', label: 'Trạng thái' },
+      { key: 'items', label: 'Hạng mục', fmt: 'int' }, { key: 'amount', label: 'Giá trị sau VAT (đ)', fmt: 'int' }, { key: 'opexN', label: 'Khoản Opex', fmt: 'int' },
+      { key: 'opex', label: 'Opex gia hạn (đ)', fmt: 'int' }, { key: 'owner', label: 'Người phụ trách' }],
+    rows: list.map(p => ({ code: p.code, name: p.name, fy: `FY ${p.fiscalYear}`, goLive: p.goLiveDate ? spDate(p.goLiveDate) : '', status: (CPX_STATUS[p.status] || ['', p.statusLabel])[1],
+      items: p.itemCount, amount: Number(p.amountGross) || 0, opexN: p.opexCount || 0, opex: Number(p.opexGross) || 0, owner: p.ownerName || '' })),
+    notes: [['Trạng thái', f.status !== 'all' && (CPX_VIEWS.find(([k]) => k === f.status) || [])[1]], ['Năm tài chính', f.fy && `FY ${f.fy}`], ['Tìm', f.q], ['Bước', f.step && (cpxState.stepLabel || f.step)]] });
+}
 function cpxBind() {
   if (cpxState.bound) return;
   cpxState.bound = true;
@@ -102,6 +112,8 @@ function cpxBind() {
       cpxState.list = (cpxState.all || []).filter(p => cpxIn(cpxState.filter.status, p));
       return cpxShow();
     }
+    const xb = e.target.closest('[data-cpx-xlsx]');
+    if (xb) return cpxExport(xb);
     const row = e.target.closest('[data-cpx-code]');
     if (row) return cpxOpenDetail(row.dataset.cpxCode);
     if (e.target.closest('[data-cpx-new]')) return cpxOpenForm(null);

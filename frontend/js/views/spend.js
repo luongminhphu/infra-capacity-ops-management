@@ -303,14 +303,16 @@ async function spLoadMeta(force) {
   spState.meta = await api.spend.meta();
 }
 
-async function spLoadList() {
-  const f = spState.filter;
-  const qs = new URLSearchParams({ page: f.page, size: 50 });
+const spOpexQuery = (page, size) => {
+  const f = spState.filter, qs = new URLSearchParams({ page, size });
   ['fy', 'status', 'category', 'vendor', 'costCenter', 'q', 'step'].forEach(k => { if (f[k] !== '' && f[k] !== null) qs.set(k, f[k]); });
+  return qs;
+};
+async function spLoadList() {
   spState.loading = true;
   try {
     // one request: the list carries the whole-register expiring / overdue counters (audit API-04)
-    const list = await api.spend.listOpex({ query: qs });
+    const list = await api.spend.listOpex({ query: spOpexQuery(spState.filter.page, 50) });
     spState.list = list;
     spState.counts = list.counts || { expiring: 0, overdue: 0 };
     spState.error = null;
@@ -421,7 +423,7 @@ function spRenderPage() {
               <label class="field"><span>Loại chi phí</span><select data-sp-filter="category">${spOpt('', 'Tất cả', f.category)}${m.categories.map(x => spOpt(x.id, x.name, f.category)).join('')}</select></label>
               <label class="field"><span>Nhà cung cấp</span><select data-sp-filter="vendor">${spOpt('', 'Tất cả', f.vendor)}${m.vendors.map(x => spOpt(x.id, x.name, f.vendor)).join('')}</select></label>
               <label class="field"><span>Trung tâm chi phí</span><select data-sp-filter="costCenter">${spOpt('', 'Tất cả', f.costCenter)}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, f.costCenter)).join('')}</select></label>
-            </div></details>`)}
+            </div></details>${uiXlsxButton('data-sp-xlsx')}`)}
         ${spState.error ? `${uiError(spState.error)}` : ''}
         ${groups ? `<ul class="hm-rows" id="spList" role="listbox" tabindex="0" aria-label="Khoản Opex, sắp theo ngày hết hạn"${spState.pick.on ? ' class="is-pick"' : ''}>${groups}</ul>`
           : emptyLabels.length ? spFilteredEmpty('khoản', emptyLabels, filterLabels.length ? undefined : '<button class="btn btn-ghost btn-sm" type="button" data-sp-view="all">Xem tất cả</button>')
@@ -440,6 +442,25 @@ function spRenderPage() {
   if (!(spPendingLink && spPendingLink.kind === 'code' && !/^(CPX|HD|TT|BG|CTVP|DAIT)-/.test(spPendingLink.value))) return uiShowFirst(l.items.map(it => it.code), spState.selected, spOpenDetail, '#spDetail');
 }
 
+/* "Xuất Excel" of the filtered Opex list: one request with the server's largest page (200), rows in the on-screen (bucket) order. */
+async function spOpexExport(btn) {
+  const f = spState.filter, m = spState.meta;
+  const left = (it) => it.status !== 'active' ? it.displayLabel : it.daysLeft < 0 ? `quá ${-it.daysLeft} ngày` : it.daysLeft === 0 ? 'hết hạn hôm nay' : `còn ${it.daysLeft} ngày`;
+  const named = (list, v, text) => { const x = list.find(o => String(o.id) === v); return x ? text(x) : v; };
+  await uiExportList({ btn, filename: 'ICO_Chi_phi_Opex', title: 'Opex',
+    cols: [{ key: 'code', label: 'Mã' }, { key: 'title', label: 'Khoản' }, { key: 'vendor', label: 'Nhà cung cấp' }, { key: 'contracts', label: 'Hợp đồng' },
+      { key: 'end', label: 'Ngày kết thúc' }, { key: 'left', label: 'Thời hạn' }, { key: 'amount', label: 'Giá trị sau VAT (đ)', fmt: 'int' }, { key: 'owner', label: 'Người phụ trách' }],
+    rows: async () => {
+      const l = await api.spend.listOpex({ query: spOpexQuery(1, 200) });
+      const items = spBuckets(l.items).flatMap(g => g.items);
+      return { rows: items.map(it => ({ code: it.code, title: it.title, vendor: it.vendorName || '', contracts: it.contracts.map(c => c.code).join(', '), end: it.endDate ? spDate(it.endDate) : '',
+        left: left(it), amount: Number(it.amountGross) || 0, owner: it.ownerName || '' })), notes: [l.total > items.length && ['Giới hạn', `Chỉ gồm ${items.length} / ${l.total} dòng.`]] };
+    },
+    notes: [['Trạng thái', (SP_STATUS_FILTER.find(([v]) => v === f.status) || ['', f.status])[1]], ['Năm tài chính', f.fy && `FY ${f.fy}`],
+      ['Loại chi phí', f.category && named(m.categories, f.category, x => x.name)], ['Nhà cung cấp', f.vendor && named(m.vendors, f.vendor, x => x.name)],
+      ['Trung tâm chi phí', f.costCenter && named(m.costCenters, f.costCenter, x => `${x.code} — ${x.name}`)], ['Tìm', f.q], ['Bước', f.step && (spState.stepLabel || f.step)]] });
+}
+
 function spBindPage() {
   const mount = $('#spendMount');
   if (spState.bound) return;
@@ -456,6 +477,8 @@ function spBindPage() {
     const view = e.target.closest('[data-sp-view]');
     if (view) { spState.filter.status = view.dataset.spView; return apply(); }
     if (spState.sub === 'opex' && e.target.closest('[data-sp-filter-clear]')) { Object.assign(spState.filter, SP_OPEX_DEFAULT); spState.stepLabel = ''; return apply(); }
+    const xb = e.target.closest('[data-sp-xlsx]');
+    if (xb && spState.sub === 'opex') return spOpexExport(xb);
     if (e.target.closest('[data-sp-pick-mode]')) return spPickMode(!spState.pick.on);
     const act = e.target.closest('[data-sp-pick-act]');
     if (act) return spPickAct(act.dataset.spPickAct);

@@ -35,7 +35,8 @@ function asMissingHtml(ep) {
   const more = ep.missing.length > list.length ? `<button class="btn btn-ghost btn-sm" type="button" data-as-more>Xem thêm ${fmtInt(ep.missing.length - list.length)} VM</button>` : '';
   return `<div class="table-scroll" role="region" tabindex="0" aria-label="VM thiếu agent"><table class="data-table"><caption class="sr-only">VM máy chủ chưa có agent Sophos</caption>
     <thead><tr><th>VM</th><th>IP</th><th>Loại HĐH</th></tr></thead><tbody>${list.map(m => `<tr><td>${uiEntityLink('vm', m.vm, m.vcenterKey)}</td><td>${esc(m.ip || '—')}</td><td>${esc(LIC_CATEGORY_LABEL[m.category] || m.category)}</td></tr>`).join('')}</tbody></table></div>
-    <p class="muted-sub">${fmtInt(list.length)} / ${fmtInt(ep.missing.length)} VM. ${more} <button class="btn btn-ghost btn-sm" type="button" data-nav-link="infra-endpoint">Bảo vệ endpoint</button></p>`;
+    <p class="muted-sub">${fmtInt(list.length)} / ${fmtInt(ep.missing.length)} VM. ${more} <button class="btn btn-ghost btn-sm" type="button" data-nav-link="infra-endpoint">Bảo vệ endpoint</button>
+      ${uiXlsxButton('data-as-missing-xlsx')}</p>`;
 }
 
 function asSoftwareHtml(sw) {
@@ -164,6 +165,10 @@ function asDraw(mount) {
   });
   const more = mount.querySelector('[data-as-more]');
   if (more) more.onclick = () => { asState.allMissing = true; asDraw(mount); };
+  const mx = mount.querySelector('[data-as-missing-xlsx]');
+  if (mx) mx.onclick = () => uiExportList({ btn: mx, filename: 'ICO_VM_chua_co_agent_Sophos', title: 'VM chưa có agent Sophos',
+    cols: [{ key: 'vm', label: 'VM' }, { key: 'ip', label: 'IP' }, { key: 'vcenterKey', label: 'vCenter' }, { key: 'category', label: 'Loại HĐH' }],
+    rows: ep.missing.map(m => ({ ...m, category: LIC_CATEGORY_LABEL[m.category] || m.category })) });
   refreshIcons();
 }
 

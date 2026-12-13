@@ -77,10 +77,18 @@ async function renderSlaView() {
       <p class="panel-sub">Gián đoạn = sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới, trừ cửa sổ bảo trì.
         SLA chỉ trừ thời gian sự cố VƯỢT NGƯỠNG ngoài cửa sổ bảo trì; sự cố mức thấp hơn không trừ, nên một hệ thống có thể còn 100 % dù có sự cố khác.
         Mục tiêu theo mức quan trọng: ${Object.entries(d.targets).map(([k, v]) => `mức ${k} ${uiNumber(v)} %`).join(' · ')}.</p></div>
-      <div class="panel-toolbar"><select id="slaMonth" aria-label="Tháng">${months.map(m => `<option value="${m}"${m === (slaState.month || months[0]) ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select></div></div>
+      <div class="panel-toolbar"><select id="slaMonth" aria-label="Tháng">${months.map(m => `<option value="${m}"${m === (slaState.month || months[0]) ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select>
+        ${uiXlsxButton(`data-sla-xlsx${d.items.length ? '' : ' disabled'}`)}</div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="SLA hệ thống"><table class="data-table">
         <thead><tr><th>Hệ thống</th><th>Mức</th><th class="num">Khả dụng</th><th class="num">Mục tiêu</th><th>Trạng thái</th><th class="num">Gián đoạn (phút)</th><th class="num">Bảo trì (phút)</th></tr></thead>
         <tbody>${rows || uiEmptyRow(7, 'Chưa có hệ thống nào.')}</tbody></table></div></section>`;
+  const xl = mount.querySelector('[data-sla-xlsx]');
+  xl.onclick = () => uiExportList({ btn: xl, filename: `ICO_SLA_he_thong_${d.month}`, title: 'SLA hệ thống',
+    cols: [{ key: 'system', label: 'Hệ thống' }, { key: 'criticality', label: 'Mức' }, { key: 'availability', label: 'Khả dụng (%)' }, { key: 'target', label: 'Mục tiêu (%)' },
+      { key: 'level', label: 'Trạng thái' }, { key: 'downtime', label: 'Gián đoạn (phút)', fmt: 'int' }, { key: 'maintenance', label: 'Bảo trì (phút)', fmt: 'int' }],
+    rows: d.items.map(r => ({ system: `${r.code} ${r.name}`, criticality: r.criticality ?? '', availability: r.availability, target: r.target,
+      level: uiLevelText(r.level), downtime: r.downtimeMinutes, maintenance: r.maintenanceMinutes })),
+    notes: [['Tháng', d.month]] });
   $('#slaMonth').onchange = (e) => { slaState.month = e.target.value === months[0] ? '' : e.target.value; renderSlaView(); };
 }
 

@@ -8,6 +8,7 @@ const ppState = { list: null, selected: null, bound: false, error: null, ai: nul
 const PP_STATUS = { draft: ['na', 'Nháp'], submitted: ['warn', 'Đã trình'], approved: ['ok', 'Đã duyệt'], rejected: ['crit', 'Không duyệt'] };
 /* Next step by proposal status (role who does it, label); approved → only "Tạo hợp đồng" while a contract can still be made. */
 const PP_STEPS = { gen: ['editor', 'Soạn file (chỉ dữ liệu)'], submit: ['editor', 'Đánh dấu đã trình'], approve: ['approver', 'Duyệt'], reopen: ['editor', 'Mở lại để sửa'], contract: ['editor', 'Tạo hợp đồng'] };
+const ppKey = (p) => `${p.code} ${p.subject} ${p.capexCode || ''}`.toLowerCase();   // text the search box matches
 const ppStepKey = (p, canCreate) => ({ draft: p.file ? 'submit' : 'gen', submitted: 'approve', rejected: 'reopen', approved: canCreate ? 'contract' : null })[p.status] || null;
 const PP_KIND = { A: 'Mẫu A — trình Tổng Giám Đốc', B: 'Mẫu B — trình Ban Mua sắm / COO' };
 const PP_SECTION_KIND = { editable: ['ok', 'Soạn nội dung'], locked: ['na', 'Giữ nguyên'], opinion: ['na', 'Để trống'], approval: ['warn', 'Bảng ký'], title: ['na', 'Tiêu đề phụ lục'] };
@@ -37,7 +38,7 @@ function ppRender() {
   const row = (p) => {
     const [tone, label] = PP_STATUS[p.status] || ['na', p.statusLabel];
     const link = p.capexCode ? `Capex ${p.capexCode}` : (p.opexCount ? `${p.opexCount} khoản Opex` : '');
-    return `<li class="sp-li" role="option" id="pp-opt-${esc(p.code)}" data-pp-code="${esc(p.code)}" data-pp-q="${esc(`${p.code} ${p.subject} ${p.capexCode || ''}`.toLowerCase())}" aria-selected="${p.code === ppState.selected}">
+    return `<li class="sp-li" role="option" id="pp-opt-${esc(p.code)}" data-pp-code="${esc(p.code)}" data-pp-q="${esc(ppKey(p))}" aria-selected="${p.code === ppState.selected}">
       <span class="hm-lv lv-${esc(tone)}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(p.subject)}</span>
       <span class="sp-li-r"><b>${esc(label)}</b>${esc(spTime(p.updatedAt))}</span>
@@ -60,7 +61,7 @@ function ppRender() {
     <section class="hm-split panel sp-split" aria-label="Danh sách tờ trình">
       <div class="hm-list">
         ${spToolbar('', importBtn + newBtn)}
-        ${spSearchRow('ppQ', 'data-pp-q-input placeholder="Mã, tiêu đề, mã khoản…"')}
+        ${spSearchRow('ppQ', 'data-pp-q-input placeholder="Mã, tiêu đề, mã khoản…"', uiXlsxButton('data-pp-xlsx'))}
         ${ppState.error ? uiError(ppState.error) : ''}
         ${groups ? `<ul class="hm-rows" id="ppList" role="listbox" tabindex="0" aria-label="Tờ trình, nhóm theo trạng thái">${groups}</ul>`
           : uiEmpty('Chưa có tờ trình. Tờ trình soạn từ một dự án Capex, khoản Opex hoặc gói so sánh báo giá.',
@@ -78,12 +79,25 @@ async function ppShow() {
   await uiShowFirst(order, ppState.selected, ppOpenDetail);
 }
 
+function ppExport(btn) {
+  const q = ($('#ppQ').value || '').trim().toLowerCase();       // the list hides rows client-side: filter the same way
+  const list = Object.keys(PP_STATUS).flatMap(k => (ppState.list || []).filter(p => p.status === k && (!q || ppKey(p).includes(q))));
+  return uiExportList({ btn, filename: 'ICO_To_trinh', title: 'Tờ trình',
+    cols: [{ key: 'code', label: 'Mã' }, { key: 'subject', label: 'Tiêu đề' }, { key: 'status', label: 'Trạng thái' }, { key: 'kind', label: 'Mẫu' }, { key: 'link', label: 'Khoản / dự án' },
+      { key: 'quote', label: 'So sánh báo giá' }, { key: 'file', label: 'File' }, { key: 'updated', label: 'Cập nhật' }],
+    rows: list.map(p => ({ code: p.code, subject: p.subject, status: (PP_STATUS[p.status] || ['', p.statusLabel])[1], kind: `Mẫu ${p.kind}`,
+      link: p.capexCode ? `Capex ${p.capexCode}` : (p.opexCount ? `${p.opexCount} khoản Opex` : ''), quote: p.quoteCode || '',
+      file: p.hasFile ? (p.aiProvider === 'anthropic' ? 'AI soạn' : 'Điền theo mẫu') : 'Chưa soạn file', updated: spTime(p.updatedAt) })),
+    notes: [['Tìm', q]] });
+}
 function ppBind() {
   if (ppState.bound) return;
   ppState.bound = true;
   const mount = $('#spendMount');
   mount.addEventListener('click', (e) => {
     if (!(appState.view === 'spend' && spState.sub === 'proposals')) return;
+    const xb = e.target.closest('[data-pp-xlsx]');
+    if (xb) return ppExport(xb);
     const row = e.target.closest('[data-pp-code]');
     if (row) return ppOpenDetail(row.dataset.ppCode);
     if (e.target.closest('[data-pp-import]')) return ppOpenImport();

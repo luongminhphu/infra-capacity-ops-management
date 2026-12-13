@@ -106,6 +106,7 @@ function bpRender() {
   }), 'Lọc theo nguồn');
   // worst first (over the ceiling, then warned), then in the plan, then the bigger amount: a wide screen opens the first row
   const flagged = lines.map(l => ({ l, ...bpLineFlags(l, cut) })).sort((x, y) => uiLevelCmp(x.level, y.level) || y.l.included - x.l.included || y.l.amountGross - x.l.amountGross);
+  bpState.shown = flagged;       // the rows the export button takes, in screen order
   const anyLv = flagged.some(x => x.level !== 'na');      // no warning anywhere: no level column at all
   const rows = flagged.map(({ l, level, first }) => `<li class="hm-row has-pick${l.included ? '' : ' bp-out'}" role="option" id="bp-opt-${esc(l.id)}" data-bp-line="${esc(l.id)}" aria-selected="${l.id === bpState.line}">
       ${anyLv ? `<span class="hm-lv lv-${level}" aria-hidden="true"></span>` : ''}${editable ? `<input type="checkbox" class="hm-pick" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch: ${esc(l.title)}">` : `<span aria-hidden="true">${l.included ? '✓' : '—'}</span>`}
@@ -146,7 +147,7 @@ function bpRender() {
     </section>
     <div class="bp-views">${spViews('data-bp-view', bpState.view, [['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']], 'Nội dung kế hoạch')}</div>
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
-    ${uiListPage({ title: 'Các dòng kế hoạch', actions: groups,
+    ${uiListPage({ title: 'Các dòng kế hoạch', actions: groups + uiXlsxButton('data-bp-lines-xlsx'),
       sub: `${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch (cần lý do).' : 'Bấm một dòng để xem chi tiết.'} Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).`,
       split: `<section class="hm-split cp-split sp-split" aria-label="Các dòng kế hoạch">
       <div class="hm-list">${rows ? `<ul class="hm-rows${anyLv ? '' : ' no-lv'}" id="bpList" role="listbox" tabindex="0" aria-label="Các dòng kế hoạch">${rows}</ul>
@@ -406,6 +407,15 @@ function bpBind() {
     }
     const grp = e.target.closest('[data-bp-group]');
     if (grp) { bpState.group = grp.dataset.bpGroup; bpRender(); return; }
+    const xb = e.target.closest('[data-bp-lines-xlsx]');
+    if (xb) {
+      const group = bpState.group === 'all' ? '' : BP_SOURCE[bpState.group];
+      return uiExportList({ btn: xb, filename: `ICO_Ke_hoach_FY${p.fiscalYear}`, title: `Kế hoạch FY ${p.fiscalYear}`,
+        cols: [{ key: 'title', label: 'Dòng kế hoạch' }, { key: 'source', label: 'Nguồn' }, { key: 'start', label: 'Ngày bắt đầu' }, { key: 'amount', label: 'Sau VAT (đ)', fmt: 'int' }, { key: 'state', label: 'Ưu tiên / trạng thái' }],
+        rows: bpState.shown.map(({ l, first }) => ({ title: l.title, source: BP_SOURCE[l.source] || l.source, start: l.startDate ? spDate(l.startDate) : '', amount: Number(l.amountGross) || 0,
+          state: l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch' })),
+        notes: [['Kế hoạch', p.name], ['Nguồn', group]] });
+    }
     if (e.target.closest('[data-bp-add]')) { bpOpenNew(); return; }
     if (e.target.closest('[data-bp-export]')) {
       try { await api.spendPlans.exportPlan.download(p.id, undefined, `ke-hoach-ngan-sach-${p.fiscalYear}.xlsx`); } catch (err) { bpMsg(err.message); }

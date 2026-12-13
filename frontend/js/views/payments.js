@@ -68,7 +68,7 @@ async function renderPaymentsPage(keepPane, reuse) {
     <section class="hm-split panel sp-split" aria-label="Danh sách đợt thanh toán">
       <div class="hm-list">
         ${spToolbar(spViews('data-paylist', payListState.status, PAY_VIEWS.map(([k, t]) => [k, esc(t)])))}
-        ${spSearchRow('payQ', `value="${esc(payListState.q)}" placeholder="Mã hợp đồng, tên đợt, nhà cung cấp"`)}
+        ${spSearchRow('payQ', `value="${esc(payListState.q)}" placeholder="Mã hợp đồng, tên đợt, nhà cung cấp"`, uiXlsxButton('data-pay-xlsx'))}
         ${spFilterChip(payListState.status === PAY_DEFAULT.status || payListState.status === 'all' ? [] : [payViewLabel])}
         ${groups ? `<ul class="hm-rows" id="payList" role="listbox" tabindex="0" aria-label="Đợt thanh toán, nhóm theo hạn">${groups}</ul>` : q || payListState.status !== 'all' ? spFilteredEmpty('đợt', [q && `khớp “${q}”`, payListState.status !== 'all' && payViewLabel.toLowerCase()].filter(Boolean), q ? undefined : '<button class="btn btn-ghost btn-sm" type="button" data-paylist="all">Xem tất cả</button>') : uiEmpty('Không có đợt thanh toán nào. Bước 1: ký hợp đồng. Bước 2: lập lịch thanh toán trong', navLink('spend-contracts', 'inline-link', 'chi tiết hợp đồng') + '. Bước 3: đợt hiện ở đây để nộp hồ sơ và ghi nhận thanh toán.')}
         <div class="hm-hint"><span>${d.items.length} đợt · sớm nhất trước</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
@@ -124,6 +124,15 @@ async function payShowItem(row) {
   };
 }
 
+function payExport(btn) {
+  const items = payBuckets((payListState.data && payListState.data.items) || []).flatMap(g => g.items);   // same grouping as the screen
+  return uiExportList({ btn, filename: 'ICO_Dot_thanh_toan', title: 'Đợt thanh toán',
+    cols: [{ key: 'contract', label: 'Mã hợp đồng' }, { key: 'contractTitle', label: 'Hợp đồng' }, { key: 'name', label: 'Đợt' }, { key: 'vendor', label: 'Nhà cung cấp' },
+      { key: 'due', label: 'Hạn' }, { key: 'dueLabel', label: 'Tình trạng hạn' }, { key: 'status', label: 'Trạng thái' }, { key: 'amount', label: 'Số tiền (đ)', fmt: 'int' }, { key: 'docs', label: 'Hồ sơ' }],
+    rows: items.map(p => ({ contract: p.contractCode, contractTitle: p.contractTitle || '', name: payName(p), vendor: p.vendor || '', due: p.dueDate ? spDateSafe(p.dueDate) : '',
+      dueLabel: payDue(p), status: p.statusLabel, amount: Number(p.amount) || 0, docs: `${p.docsDone}/${p.docsTotal}` })),
+    notes: [['Trạng thái', payListState.status !== 'all' && (PAY_VIEWS.find(([k]) => k === payListState.status) || ['', payListState.status])[1]], ['Tìm', payListState.q.trim()]] });
+}
 function payBindList() {
   const mount = $('#spendMount');
   const onSearch = spSearchHandler('#payQ', async (q) => { payListState.q = q; await renderPaymentsPage(true, true); });
@@ -133,6 +142,8 @@ function payBindList() {
     const f = e.target.closest('[data-paylist]');
     if (f) { payListState.status = f.dataset.paylist; spFilterSave('payments', payListState, PAY_DEFAULT); return renderPaymentsPage(); }
     if (e.target.closest('[data-sp-filter-clear]')) { payListState.status = PAY_DEFAULT.status; payListState.q = ''; spFilterSave('payments', payListState, PAY_DEFAULT); return renderPaymentsPage(); }
+    const xb = e.target.closest('[data-pay-xlsx]');
+    if (xb) return payExport(xb);
     const row = e.target.closest('[data-pay-pick]');
     if (row) payOpenPick(row.dataset.payPick);
   };

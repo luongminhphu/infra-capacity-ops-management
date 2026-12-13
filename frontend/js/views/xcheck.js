@@ -50,7 +50,7 @@ function xcListHtml(items) {
     const { t } = xcTitle(f);
     return `<li class="hm-row" role="option" id="xc-${esc(f.code)}" data-xc-open="${esc(f.code)}" aria-selected="${f.code === xcState.cur}">
       <span class="hm-lv lv-${f.level === 'info' ? 'na' : esc(f.level)}" aria-hidden="true"></span><span class="hm-t">${esc(t)}</span>
-      <span class="hm-r"><b>${esc((UI_LEVELS[f.level] || UI_LEVELS.info)[1])}</b></span><span class="hm-m"><span class="mono">${esc(f.rule)}</span> ${esc(f.ruleLabel)}</span></li>`;
+      <span class="hm-r"><b>${esc(uiLevelText(f.level))}</b></span><span class="hm-m"><span class="mono">${esc(f.rule)}</span> ${esc(f.ruleLabel)}</span></li>`;
   }).join('');
   return `<section class="hm-split hm-sheet cp-split" data-sel-param="code" aria-label="Phát hiện đối soát"><div class="hm-list">
       <ul class="hm-rows" id="xcList" role="listbox" tabindex="0" aria-label="Phát hiện đối soát">${rows}</ul>
@@ -186,6 +186,18 @@ function xcVerdict(k, ownerScope) {
   return uiVerdict(lv, meta, `${fmtInt(k.findingsOpen - info)} phát hiện đối soát đang mở${hi ? `, ${fmtInt(hi)} ở mức cảnh báo trở lên` : ''}.`, points, 'Kết luận đối soát');
 }
 
+/* Findings tab as filtered on screen. The server Excel (matrix + open findings) follows q / level / rule / missing but not the state select or "chỉ mục cần xử lý". */
+function xcExport(btn, fnd) {
+  const items = xcState.issues ? fnd.items.filter(f => f.level !== 'info') : fnd.items;
+  const rule = xcState.rules.find(r => r.rule === xcState.rule);
+  return uiExportList({ btn, filename: 'ICO_Doi_soat_phat_hien', title: 'Phát hiện đối soát',
+    cols: [['code', 'Mã'], ['level', 'Mức'], ['rule', 'Quy tắc'], ['ruleLabel', 'Tên quy tắc'], ['title', 'Phát hiện'], ['ci', 'Đối tượng'], ['ip', 'IP'], ['state', 'Trạng thái'], ['firstSeen', 'Thấy từ']],
+    rows: items.map(f => ({ code: f.code, level: uiLevelText(f.level), rule: f.rule, ruleLabel: f.ruleLabel, title: f.title, ci: f.ci ? f.ci.name : '', ip: f.ci && f.ci.ip || '',
+      state: { open: 'Đang mở', ignored: 'Đã bỏ qua', resolved: 'Đã hết' }[f.state] || f.state, firstSeen: uiDateTime(f.firstSeen, 'full') })),
+    notes: [['Trạng thái', uiSelectText($('#xcStateSel'))], ['Tìm', xcState.q], ['Mức', uiLevelText(xcState.level)], ['Quy tắc', rule ? `${rule.rule} · ${rule.label}` : ''],
+      ['Chỉ mục cần xử lý', xcState.issues && 'Bật'], fnd.hasMore && ['Giới hạn', `Chỉ gồm ${fmtInt(fnd.items.length)} / ${fmtInt(fnd.total)} phát hiện đầu (trước khi lọc mục thông tin).`]] });
+}
+
 function xcDraw(mount, dev, fnd) {
   const keep = uiSheetKeep(mount);
   const k = dev.kpi;
@@ -200,10 +212,11 @@ function xcDraw(mount, dev, fnd) {
   const bar = `<div class="sim-tabbar" role="tablist" aria-label="Đối soát">${tabs.map(([key, t]) => `<button class="sim-tab${key === xcState.tab ? ' active' : ''}" type="button" role="tab"
         aria-selected="${key === xcState.tab}" data-xc-tab="${key}">${esc(t)}</button>`).join('')}</div>
     ${uiListBar({ qAttr: 'id="xcQ"', q: xcState.q, placeholder: 'Serial, mã đối soát, tên…', issuesAttr: xcState.tab === 'findings' ? 'data-xc-issues' : '', issues: xcState.issues,
-      extra: `${sel('xcLevel', 'Mức', `${opt('', 'Mọi mức', xcState.level)}${['crit', 'bad', 'warn', 'info'].map(l => opt(l, UI_LEVELS[l][1], xcState.level)).join('')}`)}
+      extra: `${sel('xcLevel', 'Mức', `${opt('', 'Mọi mức', xcState.level)}${['crit', 'bad', 'warn', 'info'].map(l => opt(l, uiLevelText(l), xcState.level)).join('')}`)}
         ${sel('xcRule', 'Quy tắc', `${opt('', 'Mọi quy tắc', xcState.rule)}${xcState.rules.map(r => opt(r.rule, `${r.rule} · ${r.label}`, xcState.rule)).join('')}`)}
         ${xcState.tab === 'devices' ? sel('xcMissing', 'Thiếu ở nguồn', `${opt('', 'Mọi nguồn', xcState.missing)}${dev.families.map(f => opt(f, `Thiếu ở ${dev.familyLabels[f]}`, xcState.missing)).join('')}`)
-          : sel('xcStateSel', 'Trạng thái', [['open', 'Đang mở'], ['ignored', 'Đã bỏ qua'], ['resolved', 'Đã hết']].map(([v, t]) => opt(v, t, xcState.state)).join(''))}` })}`;
+          : sel('xcStateSel', 'Trạng thái', [['open', 'Đang mở'], ['ignored', 'Đã bỏ qua'], ['resolved', 'Đã hết']].map(([v, t]) => opt(v, t, xcState.state)).join(''))}
+        ${xcState.tab === 'findings' ? uiXlsxButton(`data-xc-xlsx${fnd.items.length ? '' : ' disabled'}`) : ''}` })}`;
   const split = xcState.tab === 'devices'
     ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Thiết bị × nguồn"><table class="data-table infra-table">
             <caption class="sr-only">Thiết bị theo serial và nguồn đang thấy</caption>
@@ -234,6 +247,7 @@ function xcDraw(mount, dev, fnd) {
   const iss = $('[data-xc-issues]'); if (iss) iss.onchange = (e) => { xcState.issues = e.target.checked; xcDraw(mount, dev, fnd); };
   const ms = $('#xcMissing'); if (ms) ms.onchange = (e) => { xcState.missing = e.target.value; xcSyncUrl(); renderXcheckView('devices'); };
   const st = $('#xcStateSel'); if (st) st.onchange = (e) => { xcState.state = e.target.value; xcSyncUrl(); renderXcheckView('findings'); };
+  const xl = $('[data-xc-xlsx]'); if (xl) xl.onclick = () => xcExport(xl, fnd);
   mount.querySelectorAll('[data-xc-dl]').forEach(b => {
     b.onclick = () => ({ pdf: api.correlation.reportPdf, xlsx: api.correlation.reportXlsx })[b.dataset.xcDl].download({ query: xcQuery() }, `ICO_Doi_soat_du_lieu.${b.dataset.xcDl}`);
   });

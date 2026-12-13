@@ -55,7 +55,7 @@ function ctRender() {
     <section class="hm-split panel sp-split" aria-label="Danh sách hợp đồng">
       <div class="hm-list">
         ${spToolbar(spViews('data-ct-view', f.status, CT_VIEWS.map(([v, t]) => [v, esc(t)])), ctNewBtn())}
-        ${spSearchRow('ctQ', `data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng"`)}
+        ${spSearchRow('ctQ', `data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng"`, uiXlsxButton('data-ct-xlsx'))}
         ${ctState.error ? `${uiError(ctState.error)}` : ''}
         ${groups ? `<ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Hợp đồng, nhóm theo trạng thái">${groups}</ul>`
           : uiEmpty(spCan('editor') ? 'Chưa có hợp đồng khớp bộ lọc. Bước 1: bấm “Thêm hợp đồng” hoặc tạo từ một khoản Opex. Bước 2: tải phiên bản đầu, chốt bản và ghi bản ký. Bước 3: lập lịch các đợt thanh toán.' : 'Chưa có hợp đồng khớp bộ lọc. Quyền chỉnh sửa do quản trị viên cấp.',
@@ -99,6 +99,15 @@ async function ctShow() {
   await uiShowFirst((ctState.list || []).map(c => c.code), ctState.selected, ctOpenDetail);
 }
 
+function ctExport(btn) {
+  const f = ctState.filter, list = Object.keys(CT_STATUS).flatMap(k => (ctState.list || []).filter(c => c.status === k));   // same grouping as the screen
+  return uiExportList({ btn, filename: 'ICO_Hop_dong', title: 'Hợp đồng',
+    cols: [{ key: 'code', label: 'Mã' }, { key: 'title', label: 'Hợp đồng' }, { key: 'status', label: 'Trạng thái' }, { key: 'version', label: 'Phiên bản' }, { key: 'vendor', label: 'Nhà cung cấp' },
+      { key: 'link', label: 'Khoản / dự án' }, { key: 'value', label: 'Giá trị (đ)', fmt: 'int' }, { key: 'paid', label: 'Đã trả (đ)', fmt: 'int' }, { key: 'budget', label: 'Ngân sách (đ)', fmt: 'int' }, { key: 'updated', label: 'Cập nhật' }],
+    rows: list.map(c => ({ code: c.code, title: c.title, status: (CT_STATUS[c.status] || ['', c.statusLabel])[1], version: c.currentVersion ? `v${c.currentVersion}` : '', vendor: c.vendorName || '',
+      link: `${c.linkKind === 'opex' ? 'Opex' : 'Capex'} ${c.linkCode || ''}`.trim(), value: c.value ?? '', paid: c.paid ?? 0, budget: c.linkBudget ?? '', updated: spTime(c.updatedAt) })),
+    notes: [['Trạng thái', f.status && (CT_VIEWS.find(([v]) => v === f.status) || [])[1]], ['Tìm', f.q]] });
+}
 function ctBind() {
   if (ctState.bound) return;
   ctState.bound = true;
@@ -113,6 +122,8 @@ function ctBind() {
     if (spState.sub !== 'contracts') return;
     const view = e.target.closest('[data-ct-view]');
     if (view) { ctState.filter.status = view.dataset.ctView; await ctLoad(); return ctShow(); }
+    const xb = e.target.closest('[data-ct-xlsx]');
+    if (xb) return ctExport(xb);
     const row = e.target.closest('[data-ct-code]');
     if (row) return ctOpenDetail(row.dataset.ctCode);
     if (e.target.closest('[data-ct-new]')) return ctOpenCreate();

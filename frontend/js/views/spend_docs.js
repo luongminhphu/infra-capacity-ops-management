@@ -62,7 +62,7 @@ function dbRenderList() {
     <section class="hm-split panel sp-split" aria-label="Hồ sơ chứng từ">
       <div class="hm-list">
         ${spToolbar('', dbCanEdit() ? '<button class="btn btn-primary btn-sm" type="button" data-db-new><i data-lucide="upload"></i>Tải hồ sơ</button>' : '')}
-        ${spSearchRow('dbQ', `value="${esc(dbState.q)}" placeholder="Mã hoặc tiêu đề hồ sơ"`)}
+        ${spSearchRow('dbQ', `value="${esc(dbState.q)}" placeholder="Mã hoặc tiêu đề hồ sơ"`, uiXlsxButton('data-db-xlsx'))}
         ${dbState.error ? uiError(dbState.error) : ''}
         ${list.length ? `<ul class="hm-rows" id="dbList" role="listbox" tabindex="0" aria-label="Bộ hồ sơ chứng từ">${list.map(dbRow).join('')}</ul>`
           : uiEmpty(dbCanEdit() ? `Chưa có bộ hồ sơ. Tải một file PDF scan tổng để ${dbState.ai ? 'AI đề xuất cách tách' : 'tự chia bằng cách bấm vạch giữa hai trang'} theo loại tài liệu.` : 'Chưa có bộ hồ sơ.')}
@@ -73,6 +73,14 @@ function dbRenderList() {
   refreshIcons();
 }
 
+function dbExport(btn) {
+  const list = dbState.list;
+  return uiExportList({ btn, filename: 'ICO_Ho_so_chung_tu', title: 'Hồ sơ chứng từ',
+    cols: [{ key: 'code', label: 'Mã' }, { key: 'title', label: 'Tiêu đề' }, { key: 'status', label: 'Trạng thái' }, { key: 'items', label: 'Tài liệu', fmt: 'int' }, { key: 'pages', label: 'Trang', fmt: 'int' }, { key: 'links', label: 'Liên kết' }],
+    rows: list.map(b => ({ code: b.code, title: b.title, status: (DB_STATUS[b.status] || ['', b.status])[1], items: b.itemCount, pages: b.pageCount,
+      links: (b.links || []).length ? b.links.map(l => `${DB_KIND[l.kind]} ${l.code || ''}`.trim()).join(', ') : 'chưa liên kết' })),
+    notes: [['Tìm', dbState.q.trim()]] });
+}
 function dbBind() {
   if (dbState.bound) return;
   dbState.bound = true;
@@ -80,6 +88,8 @@ function dbBind() {
   mount.addEventListener('input', spSearchHandler('#dbQ', async (q) => { dbState.q = q; await renderDocsPage(true); }));
   mount.addEventListener('click', (e) => {
     if (spState.sub !== 'docs') return;
+    const xb = e.target.closest('[data-db-xlsx]');
+    if (xb) return dbExport(xb);
     const row = e.target.closest('[data-db-code]');
     if (row) return dbOpen(row.dataset.dbCode);
     if (e.target.closest('[data-db-new]')) return dbOpenUpload();

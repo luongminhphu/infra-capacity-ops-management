@@ -363,7 +363,11 @@ VMware Tools báo, lấy theo lần đồng bộ mới nhất):
 
 ### Trung tâm báo cáo (Báo cáo → Trung tâm báo cáo)
 
-Mọi file xuất của app ở một chỗ, chia theo nhóm:
+Mọi file xuất của app ở một chỗ, chia theo nhóm. Ngoài các báo cáo này, **mọi danh sách có bộ lọc** (bảng hoặc danh sách → chi tiết, hộp thoại sau một con số) có nút
+**Xuất Excel** ở thanh lọc: tải đúng các dòng đang lọc, cùng cột và chữ như màn hình (VM luôn kèm IP), sheet *Ghi chú* ghi bộ lọc
+(kể cả bộ lọc Owner) và giờ xuất; mỗi lần xuất ghi nhật ký kiểm toán `export.xlsx`. Các danh sách này không có thẻ riêng ở đây.
+
+
 
 | Nhóm | Báo cáo |
 |---|---|

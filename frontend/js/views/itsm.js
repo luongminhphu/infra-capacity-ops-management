@@ -7,6 +7,19 @@
 const itsmState = { status: 'review', kind: '', q: '', sel: '', link: '', dseq: 0, cur: null, stats: null, projects: null, qual: null, sub: 'requests', year: 0, pv: { status: '', month: '', open: new Set(), data: null } };
 const ITSM_FILTERS = ['status', 'kind', 'q'];
 
+const itsmStatusText = (r) => r.reviewedAt ? 'Đã duyệt' : r.parseLabel;
+const ITSM_STATUS = { review: 'Chờ duyệt', parsed: 'Đọc tự động', reviewed: 'Đã duyệt', failed: 'Bỏ qua', all: 'Tất cả' };
+
+/* The listed requests (all of d.items, not only what is drawn) as an Excel sheet; text = what the list shows. */
+async function itsmExport(btn) {
+  const d = itsmState.list, kind = d.kinds.find(k => k.key === itsmState.kind);
+  await uiExportList({ btn, filename: 'ICO_Yeu_cau_ServiceDesk', title: 'Yêu cầu ServiceDesk',
+    cols: [{ key: 'reqId', label: 'Mã phiếu' }, { key: 'subject', label: 'Tiêu đề' }, { key: 'kind', label: 'Loại yêu cầu' }, { key: 'status', label: 'Trạng thái' },
+      { key: 'requester', label: 'Người yêu cầu' }, { key: 'createdAt', label: 'Ngày tạo' }],
+    rows: d.items.map(r => ({ reqId: r.reqId, subject: r.subject || '', kind: r.kindLabel, status: itsmStatusText(r), requester: r.requester || '', createdAt: r.createdAt ? uiDateTime(r.createdAt, 'full') : '' })),
+    notes: [['Tìm', itsmState.q], ['Trạng thái', ITSM_STATUS[itsmState.status]], ['Loại yêu cầu', kind && kind.label], d.truncated && ['Giới hạn', `Chỉ gồm ${fmtInt(d.items.length)} yêu cầu mới nhất.`]] });
+}
+
 function itsmNum(v) { return v === null || v === undefined ? '' : String(v); }
 
 async function renderItsmView(how) {
@@ -110,16 +123,17 @@ async function itsmProposalsDialog() {
 function itsmReqRender(mount, how, keep, d) {
   if (how === 'deep') itsmState.link = '';
   const { stats, projects } = itsmState;
+  itsmState.list = d;
   const ms = itsmMonthly(stats);
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const rows = d.items.map((r, n) => `<li class="hm-row" role="option" id="itsm-${n}" data-itsm-key="${r.id}" aria-selected="false">
       <span class="hm-lv lv-na" aria-hidden="true"></span><span class="hm-t">${esc(r.subject || '—')}</span>
-      <span class="hm-r"><b>${esc(r.reviewedAt ? 'Đã duyệt' : r.parseLabel)}</b></span>
+      <span class="hm-r"><b>${esc(itsmStatusText(r))}</b></span>
       <span class="hm-m">${esc(`#${r.reqId} · ${r.kindLabel} · ${r.requester || '—'}${r.createdAt ? ` · ${uiDateTime(r.createdAt, 'short')}` : ''}`)}</span></li>`).join('');
   const bar = uiListBar({ qAttr: 'data-itsm-filter="q" aria-label="Tìm yêu cầu"', q: itsmState.q, placeholder: 'Mã phiếu, tiêu đề, người yêu cầu…', extra: `
-      <label class="field"><span>Trạng thái</span><select data-itsm-filter="status">${[['review', 'Chờ duyệt'], ['parsed', 'Đọc tự động'],
-        ['reviewed', 'Đã duyệt'], ['failed', 'Bỏ qua'], ['all', 'Tất cả']].map(([v, t]) => opt(v, t, itsmState.status)).join('')}</select></label>
-      <label class="field"><span>Loại yêu cầu</span><select data-itsm-filter="kind">${opt('', 'Mọi loại', itsmState.kind)}${d.kinds.map(k => opt(k.key, k.label, itsmState.kind)).join('')}</select></label>` });
+      <label class="field"><span>Trạng thái</span><select data-itsm-filter="status">${Object.entries(ITSM_STATUS).map(([v, t]) => opt(v, t, itsmState.status)).join('')}</select></label>
+      <label class="field"><span>Loại yêu cầu</span><select data-itsm-filter="kind">${opt('', 'Mọi loại', itsmState.kind)}${d.kinds.map(k => opt(k.key, k.label, itsmState.kind)).join('')}</select></label>
+      ${uiXlsxButton(`data-itsm-xlsx${d.items.length ? '' : ' disabled'}`)}` });
   mount.innerHTML = `${uiListPage({ verdict: itsmListVerdict(d.summary, stats), title: 'Yêu cầu từ ServiceDesk',
       sub: 'Bảng tài nguyên trong yêu cầu được đọc tự động. Yêu cầu chưa đọc chắc chắn (chữ tự do, nhãn lạ, AI gợi ý) chờ người duyệt; chỉ yêu cầu đọc tự động hoặc đã duyệt mới vào thống kê.', bar,
       split: `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Yêu cầu"><div class="hm-list">
@@ -266,6 +280,8 @@ function itsmBind(mount) {
       try { await itsmAnnualClick(e, mount); } catch (err) { uiAlert(err.message); }
       return;
     }
+    const xl = e.target.closest('[data-itsm-xlsx]');
+    if (xl) { itsmExport(xl); return; }
     if (e.target.closest('[data-itsm-proposals]')) { itsmProposalsDialog(); return; }
     if (e.target.closest('[data-itsm-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     if (e.target.closest('[data-itsm-clear]')) {      // the open request stays; the filter goes (all statuses, so it is listed)
