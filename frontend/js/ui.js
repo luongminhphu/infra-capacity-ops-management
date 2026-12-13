@@ -38,16 +38,23 @@ const uiWide = () => matchMedia('(min-width: 1024px)').matches;
 async function uiShowFirst(codes, selected, open, paneSel) {
   if (!codes.length || !uiWide()) return;
   const code = codes.includes(selected) ? selected : codes[0];
-  if (paneSel && $(`${paneSel} .sp-pane-head .muted-sub`)?.textContent === code) return;
+  if (paneSel && $(`${paneSel} .ui-dhead .muted-sub`)?.textContent === code) return;
   await open(code);
 }
+/* The head of every list → detail pane (MASTER §6): title (a heading, level 3 under the page's level-2 panel title), muted sub line
+   (vCenter / source / code), the level pill on its own line. title / sub / pillHtml are HTML: escape before passing. */
+function uiDetailHead(title, sub, pillHtml, id) {
+  return `<div class="ui-dhead"><div class="panel-title" role="heading" aria-level="3"${id ? ` id="${id}"` : ''}>${title}</div>
+    ${sub ? `<p class="muted-sub">${sub}</p>` : ''}${pillHtml ? `<p class="ui-dhead-pill">${pillHtml}</p>` : ''}</div>`;
+}
+/* The one action bar of a detail (buttons and links, sticky at the bottom of a phone sheet); '' when there is none. */
+const uiDetailActions = (html) => ((html || '').trim() ? `<div class="hm-d-actions">${html.trim()}</div>` : '');
 function uiPaneOrDialog(paneSel, title, code, body, actions) {
   const pane = $(paneSel);
   if (pane && uiWide()) {
     if (!$('#spDialog').open) $('#spDialogBody').innerHTML = '';
     const render = () => {
-      pane.innerHTML = `<div class="sp-pane-head"><h3 id="spPaneTitle">${title}</h3><span class="muted-sub">${esc(code)}</span></div>
-        <div class="sp-pane-actions">${(actions || '').trim()}</div>
+      pane.innerHTML = `${uiDetailHead(title, esc(code), '', 'spPaneTitle')}${uiDetailActions(actions)}
         <p class="src-result" id="spDialogMsg" role="status"></p>
         <div class="sp-dialog-body">${body}</div>`;
       refreshIcons();
@@ -640,6 +647,8 @@ function apiShared(fn, ttlMs) {   // fn = a no-argument library call, e.g. api.c
 const UI_LEVELS = { crit: ['crit', 'VƯỢT NGƯỠNG'], bad: ['bad', 'CẢNH BÁO'], warn: ['warn', 'THEO DÕI'], ok: ['ok', 'AN TOÀN'], info: ['na', 'Thông tin'] };   // MASTER §3 words
 const uiLevelWord = (lv) => String((UI_LEVELS[lv] || [])[1] || '').toLowerCase();   // 'vượt ngưỡng' for running text
 const uiLevelPill = (level) => uiPill(...(UI_LEVELS[level] || UI_LEVELS.info));
+/* Level word under the figure of a list row (a glyph alone is not a label): visible off ok, screen-reader text on ok, nothing for na. */
+const uiRowLevel = (level) => (level === 'ok' ? '<span class="sr-only">AN TOÀN</span>' : UI_LEVELS[level] ? esc(UI_LEVELS[level][1]) : '');
 /* One reason {level, text} as a list item (pre-change check, upgrade plan); `unknown` = a check that could not run. */
 function uiReasonItem(r) {
   const pill = r.level === 'unknown' ? uiPill('na', 'Không kiểm được') : r.level === 'info' ? uiTag('Thông tin') : uiLevelPill(r.level);

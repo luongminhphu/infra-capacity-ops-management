@@ -382,13 +382,13 @@ def evaluate(a: DcAsset, links: List[Dict[str, Any]], today: dt.date, limit: int
             level = lv
 
     if a.removed:
-        return {"months": months, "level": "ok", "reasons": [], "hw": hw, "lic": lic}
+        return {"months": months, "level": "ok", "reasons": [], "hw": hw, "lic": lic, "noData": False}
     kept = extended_until(a, today)
     if a.decision == "nocover" and kept is not None:
         # Kept on purpose without a warranty / license contract: no age or coverage signal until the review date.
         reasons.append("Không mua bảo hành" + (f" đến {kept.strftime('%m/%Y')}" if kept != dt.date.max else "")
                        + (f" — {DECISION_REASONS[a.decision_reason].lower()}" if a.decision_reason in DECISION_REASONS else ""))
-        return {"months": months, "level": "ok", "reasons": reasons, "hw": hw, "lic": lic}
+        return {"months": months, "level": "ok", "reasons": reasons, "hw": hw, "lic": lic, "noData": False}
     if months is None:
         reasons.append("Thiếu ngày đưa vào sử dụng")
     elif months >= limit:
@@ -413,7 +413,8 @@ def evaluate(a: DcAsset, links: List[Dict[str, Any]], today: dt.date, limit: int
     if lic["state"] == "expired":
         worse("warn")
         reasons.append(f"Hết hạn license / firmware từ {lic['end'].strftime('%d/%m/%Y')}")
-    return {"months": months, "level": level, "reasons": reasons, "hw": hw, "lic": lic}
+    # No start date and nothing else wrong: "ok" would claim a verdict nobody could give (level and Inbox stay as they were).
+    return {"months": months, "level": level, "reasons": reasons, "hw": hw, "lic": lic, "noData": months is None and level == "ok"}
 
 
 def _host_names(db: Session) -> Dict[str, Tuple[str, str]]:
@@ -471,7 +472,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             "disposedOn": a.disposed_on.isoformat() if a.disposed_on else None,
             "ageMonths": ev["months"], "ageText": age_text(ev["months"]), "ageBucket": bucket,
             "limitDate": add_months(a.acquired_on, limit).isoformat() if a.acquired_on else None,
-            "level": ev["level"], "reasons": ev["reasons"],
+            "level": ev["level"], "reasons": ev["reasons"], "noData": ev["noData"],
             "levelText": (EXIT_DONE.get(a.exit_kind or "dispose", "Đã thanh lý") if a.disposed_on else "Đã thanh lý")
             if a.removed else LEVEL_TEXT[ev["level"]],
             "exitKind": (a.exit_kind or "dispose") if a.disposed_on else None,

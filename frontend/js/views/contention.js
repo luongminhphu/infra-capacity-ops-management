@@ -50,10 +50,11 @@ function ctRender(mount, deep, keep) {
   const vms = d.vms.filter(ctMatch);
   const row = (kind, r, i, right, meta) => `<li class="hm-row" role="option" id="ct-r-${i}" data-ct-open="${esc(`${kind}|${r.vcenterKey}|${r.name}`)}" aria-selected="${ctnState.sel === `${kind}|${r.vcenterKey}|${r.name}`}">
       <span class="hm-lv lv-${esc(r.level)}" aria-hidden="true"></span><span class="hm-t">${esc(r.name)}${kind === 'vm' ? ` ${uiVmIp(r.ip)}` : ''}</span>
-      <span class="hm-r"><b>${right}</b></span><span class="hm-m">${meta}${r.reasons.length ? `<span class="muted-sub">${esc(r.reasons.join('; '))}</span>` : ''}</span></li>`;
+      <span class="hm-r"><b>${right}</b>${uiRowLevel(r.level)}</span><span class="hm-m">${meta}${r.reasons.length ? `<span class="muted-sub">${esc(r.reasons.join('; '))}</span>` : ''}</span></li>`;
   const hosts = d.hosts.filter(ctMatch);
-  const items = [...vms.slice(0, 200).map((r, i) => row('vm', r, i, `Ready ${ctN(r.readyPct, 2)}%`, `${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU · độ trễ ${ctN(r.latencyMs)} ms`)),
-    ...hosts.map((r, i) => row('host', r, 200 + i, `${ctN(r.latencyMs)} ms`, `Host · ${esc(r.cluster || '—')} · balloon ${ctN(r.balloonMB, 0)} MB`))].join('');
+  const grp = (label, n) => `<li class="hm-group" role="presentation"><span>${label}</span><span>${uiNumber(n)}</span></li>`;      // hosts first: there are few, and a hot host explains its VMs
+  const items = [...(hosts.length ? [grp('Host', hosts.length)] : []), ...hosts.map((r, i) => row('host', r, i, `${ctN(r.latencyMs)} ms`, `${esc(r.cluster || '—')} · balloon ${ctN(r.balloonMB, 0)} MB`)),
+    ...(vms.length ? [grp('VM', vms.length)] : []), ...vms.slice(0, 200).map((r, i) => row('vm', r, hosts.length + i, `Ready ${ctN(r.readyPct, 2)}%`, `${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU · độ trễ ${ctN(r.latencyMs)} ms`))].join('');
   const clRows = d.clusters.filter(c => !ctnState.q || c.cluster.toLowerCase().includes(ctnState.q.toLowerCase())).map(c => `<tr>
       <td>${CT_LV(c.level)}</td><td>${uiEntityLink('cluster', c.cluster, c.vcenterKey)}<span class="muted-sub">${esc(c.vcenterKey)}</span></td>
       <td class="num">${uiNumber(c.hot)} / ${uiNumber(c.vms)}</td><td class="num">${uiNumber(c.sharePct, 1)}%</td><td class="num">${uiNumber(c.readyAvg, 2)}%</td></tr>`).join('');
@@ -70,11 +71,11 @@ function ctRender(mount, deep, keep) {
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Cluster</th><th class="num">VM nghẽn</th><th class="num">Tỷ lệ</th><th class="num">CPU ready TB</th></tr></thead>
         <tbody>${clRows || uiEmptyRow(5, 'Chưa có số đo.')}</tbody></table></div></section>
     ${ctHmShell()}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">VM và host (nghẽn nhiều nhất trước)</div>
-      <p class="panel-sub">Bấm một dòng để xem số đo và xu hướng 7 / 30 ngày: CPU ready, co-stop, balloon, swap, độ trễ disk.</p>
-      ${items ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="VM và host nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="VM và host">${items}</ul>
-        <p class="hm-hint"><span>${uiNumber(Math.min(vms.length, 200))} / ${uiNumber(vms.length)} VM · ${uiNumber(hosts.length)} host</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
-        <div class="hm-detail" id="ctDetail" aria-live="polite">${uiEmpty('Chọn một VM hoặc host ở danh sách bên trái.')}</div></section>` : uiEmpty('Không có VM hay host khớp.')}
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Host và VM (nghẽn nhiều nhất trước)</div>
+      <p class="panel-sub">Bấm một dòng để xem số đo hiện tại và xu hướng 7 / 30 ngày: CPU ready, co-stop, balloon, swap, độ trễ disk.</p>
+      ${items ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Host và VM nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Host và VM">${items}</ul>
+        <p class="hm-hint"><span>${uiNumber(hosts.length)} host · ${uiNumber(Math.min(vms.length, 200))} / ${uiNumber(vms.length)} VM</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
+        <div class="hm-detail" id="ctDetail" aria-live="polite">${uiEmpty('Chọn một host hoặc VM ở danh sách bên trái.')}</div></section>` : uiEmpty('Không có VM hay host khớp.')}
       ${vms.length > 200 ? `<p class="muted-sub">Hiện 200 / ${uiNumber(vms.length)} VM — lọc thêm để xem phần còn lại.</p>` : ''}</section>`;
   refreshIcons();
   ctHmLoad(mount);
@@ -155,20 +156,27 @@ async function ctSelect(key, open, focus) {
   const [kind, vc, ...rest] = key.split('|'), name = rest.join('|'), days = ctnState.days;
   const r = (kind === 'vm' ? ctnState.data.vms : ctnState.data.hosts).find(x => x.vcenterKey === vc && x.name === name);
   if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
-  const body = (h) => `<button class="btn btn-ghost btn-sm hm-back" type="button" data-ct-back><i data-lucide="arrow-left"></i>Về danh sách</button>
-    <div class="panel-title" role="heading" aria-level="3">${kind === 'vm' ? 'VM' : 'Host'} ${uiEntityLink(kind, name, vc)}${kind === 'vm' && r ? ` ${uiVmIp(r.ip)}` : ''} ${r ? CT_LV(r.level) : ''}</div>
-    ${r ? `<p class="muted-sub">${esc(r.cluster || '—')} · ${esc(vc)}${r.reasons.length ? ` · ${esc(r.reasons.join('; '))}` : ''}</p>` : ''}
-    <div class="form-grid-aligned"><label class="field"><span>Khoảng</span><select data-nodirty data-ct-days>
-      ${[7, 30].map(n => `<option value="${n}"${n === days ? ' selected' : ''}>${n} ngày</option>`).join('')}</select></label></div>${h}`;
-  box.innerHTML = body(uiLoading());
+  const unit = (v, u, d = 1) => (v === null || v === undefined ? '—' : `${uiNumber(v, d)} ${u}`);
+  const dl = (t, v) => `<div class="sp-dl-item"><dt>${t}</dt><dd>${v}</dd></div>`;
+  const now = !r ? '' : `<dl class="sp-dl ct-now">${kind === 'vm'
+    ? `${dl('CPU ready', unit(r.readyPct, '%', 2))}${dl('Co-stop', unit(r.costopPct, '%', 2))}${dl('Độ trễ disk', unit(r.latencyMs, 'ms'))}
+       ${dl('Balloon', unit(r.balloonMB, 'MB', 0))}${dl('Swap', unit(r.swappedMB, 'MB', 0))}${dl('vCPU', uiNumber(r.vcpu))}`
+    : `${dl('Độ trễ disk', unit(r.latencyMs, 'ms'))}${dl('Balloon', unit(r.balloonMB, 'MB', 0))}`}</dl>`;
+  const pick = (n) => (n < 2 ? '' : `<div class="form-grid-aligned"><label class="field"><span>Khoảng</span><select data-nodirty data-ct-days>
+      ${[7, 30].map(d => `<option value="${d}"${d === days ? ' selected' : ''}>${d} ngày</option>`).join('')}</select></label></div>`);
+  const body = (h, n) => `<button class="btn btn-ghost btn-sm hm-back" type="button" data-ct-back><i data-lucide="arrow-left"></i>Về danh sách</button>
+    ${uiDetailHead(`${kind === 'vm' ? 'VM' : 'Host'} ${uiEntityLink(kind, name, vc)}`, `${esc(r ? r.cluster || '—' : '—')} · ${esc(vc)}${kind === 'vm' && r ? ` · ${uiVmIp(r.ip)}` : ''}`,
+      r ? `${CT_LV(r.level)}${r.reasons.length ? ` <span class="muted-sub">${esc(r.reasons.join('; '))}</span>` : ''}` : '')}
+    ${now}${pick(n)}${h}`;
+  box.innerHTML = body(uiLoading(), 0);
   let h;
   try { h = await api.contention.history({ query: { kind, name, vc, days } }); }
-  catch (err) { if (ctnState.sel === key) box.innerHTML = body(uiError(err.message)); return; }
+  catch (err) { if (ctnState.sel === key) box.innerHTML = body(uiError(err.message), 0); return; }
   if (ctnState.sel !== key || ctnState.days !== days) return;      // another row / range was picked meanwhile
   const keys = Object.keys(h);
   const n = keys.length ? h[keys[0]].length : 0;
   box.innerHTML = body(n < 2 ? uiNote(`Chưa đủ số đo để vẽ xu hướng: mới có ${n} lần đọc, cần ít nhất 2. Biểu đồ hiện sau lần đồng bộ vCenter kế tiếp.`)
-    : '<div class="infra-chart"><canvas id="ctChart" aria-label="Xu hướng nghẽn tài nguyên"></canvas></div>');
+    : '<div class="infra-chart"><canvas id="ctChart" aria-label="Xu hướng nghẽn tài nguyên"></canvas></div>', n);
   refreshIcons();
   if (n < 2) return;
   if (ctnState.chart) { ctnState.chart.destroy(); ctnState.chart = null; }

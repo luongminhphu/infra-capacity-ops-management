@@ -6,7 +6,7 @@
    ========================================================= */
 
 const qtState = { list: null, current: null, comparison: null, tab: 'quotes', bound: false, error: null };
-const vdState = { list: null, q: '', bound: false, error: null, sel: null, profile: null };
+const vdState = { list: null, q: '', bound: false, error: null, sel: null, profile: null, deep: false };
 const QT_STATUS = { draft: ['na', 'Nháp'], comparing: ['warn', 'Đang so sánh'], selected: ['ok', 'Đã chọn NCC'], closed: ['na', 'Đóng'] };
 const QT_STATE = { pending: 'Chưa đọc', extracted: 'Chờ kiểm tra', verified: 'Đã kiểm tra', failed: 'Không đọc được' };   // workflow states: neutral tags (MASTER §3)
 const QT_WS = { cabling: 'Cabling (gồm Hub)', network: 'Network', vc: 'Video Conference', other: 'Khác' };
@@ -52,6 +52,8 @@ async function qtDownload(download, btn) {
 
 /* =================================================================== Nhà cung cấp */
 async function renderVendorsPage() {
+  const v = uiHashParams().get('vendor');      // a shared link opens that vendor (phones: the sheet)
+  if (v) { vdState.sel = v; vdState.deep = true; }
   try { vdState.list = await api.spendQuotes.listVendorProfiles(); vdState.error = null; }
   catch (err) { vdState.list = []; vdState.error = err.message; }
   vdRender();
@@ -63,10 +65,10 @@ function vdRender() {
   const list = (vdState.list || []).filter(v => !q || [v.name, v.shortName, ...(v.aliases || []), ...(v.tags || [])].some(x => (x || '').toLowerCase().includes(q)));
   const noShort = (vdState.list || []).filter(v => !v.shortName).length;
   const rows = list.map(v => `<li class="hm-row" role="option" id="vd-opt-${esc(v.id)}" data-vd-id="${esc(v.id)}" aria-selected="${String(v.id) === String(vdState.sel)}">
-      <span class="hm-lv lv-${esc((VD_STATUS[v.status] || ['na'])[0])}" aria-hidden="true"></span>
+      <span class="hm-lv lv-${esc(((VD_STATUS[v.status] || ['na'])[0]) === 'ok' ? 'na' : (VD_STATUS[v.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="hm-t">${esc(v.shortName || v.name)}</span>
       <span class="hm-r"><b>${spMoney(v.opexTotal + v.capexTotal)}</b>${esc(v.quotes)} báo giá · ${esc(v.contracts)} HĐ</span>
-      <span class="hm-m">${esc([v.shortName ? v.name : '', (VD_STATUS[v.status] || ['', v.statusLabel])[1], ...v.tags].filter(Boolean).join(' · '))}</span></li>`).join('');
+      <span class="hm-m">${esc([v.shortName ? v.name : '', ...v.tags].filter(Boolean).join(' · '))} ${uiTag((VD_STATUS[v.status] || ['', v.statusLabel])[1])}</span></li>`).join('');
   $('#spendMount').innerHTML = `
     <section class="table-card">
       <div class="panel-head">
@@ -85,7 +87,11 @@ function vdRender() {
       <div class="hm-detail sp-detail" id="vdDetail" aria-live="polite" aria-labelledby="spPaneTitle">${rows ? uiNote('Đang mở…') : uiEmpty('Chọn một nhà cung cấp ở danh sách bên trái.')}</div>
     </section>`;
   refreshIcons();
-  if (list.length) uiShowFirst(list.map(v => String(v.id)), String(vdState.sel), (id) => vdOpen(id, false, true));
+  if (!list.length) return;
+  const deep = vdState.deep && list.some(v => String(v.id) === String(vdState.sel));
+  vdState.deep = false;
+  if (deep && !uiWide()) vdOpen(vdState.sel, false, true, true);      // a link: the phone sheet; wide screens take it from uiShowFirst
+  else uiShowFirst(list.map(v => String(v.id)), String(vdState.sel), (id) => vdOpen(id, false, true));
 }
 
 function vdBind() {
@@ -101,22 +107,23 @@ function vdBind() {
   });
   mount.addEventListener('click', (e) => {
     const row = spState.sub === 'vendors' && e.target.closest('[data-vd-id]');
-    if (row) vdOpen(row.dataset.vdId);
+    if (row) vdOpen(row.dataset.vdId, false, false, true);
   });
   mount.addEventListener('keydown', (e) => {
-    if (spState.sub !== 'vendors' || e.target.id !== 'vdList') return;
+    if (spState.sub !== 'vendors' || !e.target.closest('#vdList')) return;
     uiListKeys(e, 'vdId', String(vdState.sel), (k, focus) => vdOpen(k, focus));
   });
 }
 
 /* A vendor profile in the right pane (phones: a sheet); the edit form is a dialog on top. */
-async function vdOpen(id, focus, cached) {
+async function vdOpen(id, focus, cached, open) {
+  vdState.sel = id;      // before the request: a slower answer of an earlier row must not replace this one
   let v = cached && vdState.profile && String(vdState.profile.id) === String(id) ? vdState.profile : null;   // typing in the search box re-renders the list: no new request
   if (!v) {
-    try { v = await api.spendQuotes.vendorProfile(id); } catch (err) { uiAlert(err.message); return; }
+    try { v = await api.spendQuotes.vendorProfile(id); } catch (err) { if (vdState.sel === id) uiAlert(err.message); return; }
+    if (vdState.sel !== id) return;
     vdState.profile = v;
   }
-  vdState.sel = id;
   const hist = (title, rows, empty) => `<div class="sp-h">${title}</div>${rows.length ? `<ul class="sp-cc">${rows.join('')}</ul>` : `<p class="muted-sub">${empty}</p>`}`;
   const dl = (t, val) => `<div class="sp-dl-item"><dt>${t}</dt><dd>${val || '—'}</dd></div>`;
   const body = `<dl class="sp-dl">
@@ -133,6 +140,7 @@ async function vdOpen(id, focus, cached) {
   uiPaneOrDialog('#vdDetail', esc(v.label), v.shortName ? 'Nhà cung cấp' : 'NCC', body,
     spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" id="vdEdit"><i data-lucide="pencil"></i>Sửa hồ sơ</button>' : '');
   uiListSelect('#vdList', 'vdId', String(id), focus);
+  uiSelHash({ vendor: String(id) }, open);      // after the sheet's history entry exists: Back lands on the list URL
   spOnce('#vdEdit', async () => vdEdit(v));
 }
 

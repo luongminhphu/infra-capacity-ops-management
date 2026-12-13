@@ -33,17 +33,23 @@ function xcFindingsHtml(items, opts = {}) {
       ${opts.actions ? `<div class="xc-actions">${xcActionButtons(f, 'btn-ghost')}</div>` : ''}</li>`).join('')}</ul>`;
 }
 
-/* Findings page: one list (group header per rule) beside the detail pane; a row opens the finding in the pane (phones: a sheet). */
+/* An IP rule (I01–I12) is about an address: the IP is the title and the machines go to the line below; the others keep their title. */
+function xcTitle(f) {
+  const m = f.rule[0] === 'I' ? /\b(?:\d{1,3}\.){3}\d{1,3}\b/.exec(f.title) : null;
+  return m ? { t: m[0], sub: f.title.replace(/^IP \S+ /, '') } : { t: f.title, sub: '' };
+}
+
+/* Findings page: one list (group header per rule, in order of first appearance) beside the detail pane; a row opens the finding in the pane (phones: a sheet). */
 function xcListHtml(items) {
   if (!items.length) return uiEmpty('Không có phát hiện đối soát nào đang mở.');
-  let rule = null;
-  const rows = items.map(f => {
-    const head = f.rule !== rule ? `<li class="hm-group" role="presentation"><span><span class="mono">${esc(f.rule)}</span> ${esc(f.ruleLabel)}</span><span>${fmtInt(items.filter(x => x.rule === f.rule).length)}</span></li>` : '';
-    rule = f.rule;
-    return `${head}<li class="hm-row" role="option" id="xc-${esc(f.code)}" data-xc-open="${esc(f.code)}" aria-selected="${f.code === xcState.cur}">
-      <span class="hm-lv lv-${f.level === 'info' ? 'na' : esc(f.level)}" aria-hidden="true"></span><span class="hm-t">${esc(f.title)}</span>
-      <span class="hm-r"><b>${esc((UI_LEVELS[f.level] || UI_LEVELS.info)[1])}</b></span><span class="hm-m mono">${esc(f.code)}</span></li>`;
-  }).join('');
+  const groups = new Map();
+  items.forEach(f => { if (!groups.has(f.rule)) groups.set(f.rule, []); groups.get(f.rule).push(f); });
+  const rows = [...groups.values()].map(list => `<li class="hm-group" role="presentation"><span><span class="mono">${esc(list[0].rule)}</span> ${esc(list[0].ruleLabel)}</span><span>${fmtInt(list.length)}</span></li>${list.map(f => {
+    const { t, sub } = xcTitle(f);
+    return `<li class="hm-row" role="option" id="xc-${esc(f.code)}" data-xc-open="${esc(f.code)}" aria-selected="${f.code === xcState.cur}">
+      <span class="hm-lv lv-${f.level === 'info' ? 'na' : esc(f.level)}" aria-hidden="true"></span><span class="hm-t">${esc(t)}</span>
+      <span class="hm-r"><b>${esc((UI_LEVELS[f.level] || UI_LEVELS.info)[1])}</b></span><span class="hm-m">${sub ? `${esc(sub)} · ` : ''}<span class="mono">${esc(f.code)}</span></span></li>`;
+  }).join('')}`).join('');
   return `<section class="hm-split hm-sheet cp-split" data-sel-param="code" aria-label="Phát hiện đối soát"><div class="hm-list">
       <ul class="hm-rows" id="xcList" role="listbox" tabindex="0" aria-label="Phát hiện đối soát">${rows}</ul>
       <p class="hm-hint"><span>${fmtInt(items.length)} phát hiện</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
@@ -59,17 +65,16 @@ function xcSelect(code, open, focus) {
   uiSelHash({ code }, open);
   if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
   const ev = (f.detail || []).length ? `<ul class="en-links">${f.detail.map(e => `<li><span class="muted-sub">${esc(e.source)} · ${esc(e.field)}</span> ${esc(e.value)}</li>`).join('')}</ul>` : '<p class="muted-sub">Không có bằng chứng chi tiết.</p>';
+  const tt = xcTitle(f);
   box.innerHTML = `<button class="btn btn-ghost btn-sm hm-back" type="button" data-xc-back><i data-lucide="arrow-left"></i>Về danh sách</button>
-    <div class="panel-title" role="heading" aria-level="3">${esc(f.title)}</div>
-    <div class="panel-toolbar infra-toolbar">${xcActionButtons(f, 'btn-secondary')}</div>
+    ${uiDetailHead(esc(tt.t), `${esc(f.rule)} · ${esc(f.ruleLabel)}${tt.sub ? ` · ${esc(tt.sub)}` : ''}`, xcLevel(f.level))}
+    ${uiDetailActions(xcActionButtons(f, 'btn-secondary'))}
     <dl class="sp-dl">
       <div class="sp-dl-item"><dt>Mã đối soát</dt><dd class="mono">${esc(f.code)}</dd></div>
-      <div class="sp-dl-item"><dt>Quy tắc</dt><dd>${esc(f.rule)} · ${esc(f.ruleLabel)}</dd></div>
-      <div class="sp-dl-item"><dt>Mức</dt><dd>${xcLevel(f.level)}</dd></div>
       ${f.ci ? `<div class="sp-dl-item"><dt>Đối tượng</dt><dd>${xcCiLink(f.ci)}</dd></div>` : ''}
       <div class="sp-dl-item"><dt>Thấy từ</dt><dd>${esc(uiDateTime(f.firstSeen))}</dd></div>
       ${f.state === 'ignored' ? `<div class="sp-dl-item"><dt>Bỏ qua</dt><dd>đến ${esc(uiDateTime(f.ignoredUntil))} (${esc(f.ignoredBy || '')}: ${esc(f.ignoredReason || '')})</dd></div>` : ''}
-    </dl><h3 class="panel-subtitle">Bằng chứng</h3>${ev}`;
+    </dl><div class="sp-h" role="heading" aria-level="4">Bằng chứng</div>${ev}`;
   xcBindActions(box, () => {      // a decision moves the finding to another state view: leave it (close the phone sheet) and reload the list
     xcState.cur = null; uiSetHashParams({ code: '' });
     const split = box.closest('.hm-split');

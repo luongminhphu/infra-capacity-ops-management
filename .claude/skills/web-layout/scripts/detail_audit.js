@@ -11,7 +11,7 @@ const PASS = process.env.ICO_PASS;
 if (!PASS) { console.error('set ICO_PASS'); process.exit(2); }
 const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 // page, row selector, detail selector of the right pane (wide), hash parameter that must carry the selection (null = page writes none),
-// 5th = list keys / default selection / Back / deep link are checked (false: the Finance lists of P1c-2d)
+// 5th = list keys / default selection / Back / deep link are checked (false: the Finance lists still to do; their sheet is #spDialog)
 const PAGES = [
   ['#/', '#homeMount .hm-row', '#homeMount .hm-detail', 'item', true],
   ['#/incidents', '#incList .hm-row', '#incDetail', 'id', true],
@@ -24,8 +24,8 @@ const PAGES = [
   ['#/backup/dr', '#drList .hm-row', '#drDetail', 'sys', true],
   ['#/assets/dc', '#dcList .hm-row', '#dcDetail', 'id', true],
   ['#/assets/xcheck?tab=findings', '#xcList .hm-row', '#xcDetail', 'code', true],
-  ['#/budget/plan', '#bpList .hm-row', '.sp-detail', null, false],
-  ['#/procure', '#vdList .hm-row', '.sp-detail', null, false],
+  ['#/budget/plan', '#bpList .hm-row', '.sp-detail', 'line', true],
+  ['#/procure', '#vdList .hm-row', '.sp-detail', 'vendor', true],
   ['#/budget/opex', '.sp-split [role="option"]', '.sp-detail', null, false],
   ['#/contracts', '.sp-split [role="option"]', '.sp-detail', null, false],
   ['#/contracts/payments', '.sp-split [role="option"]', '.sp-detail', null, false],
@@ -144,12 +144,12 @@ const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not
         await closeSheet(phone).catch(() => {});
         const h1 = await phone.evaluate(() => location.hash);
         await phone.evaluate(() => renderActiveView()); await phone.waitForTimeout(2500);
-        const open2 = await phone.locator('.hm-split.hm-open').count(), h2 = await phone.evaluate(() => location.hash);
+        const open2 = await sheetOpen(phone), h2 = await phone.evaluate(() => location.hash);
         r.f = !open2 && !has.test(h1) && !has.test(h2) ? 'pass' : `FAIL(open=${open2} afterBack=${h1} afterRedraw=${h2})`;
         // (g) a link that carries the selection (the hash the wide page wrote) opens the sheet when the page is entered on a phone
         if (deepHash && has.test(deepHash)) {
           await phone.goto(BASE + '/' + deepHash); await phone.reload(); await phone.waitForTimeout(3500);
-          const open3 = await phone.locator('.hm-split.hm-open').count();
+          const open3 = await sheetOpen(phone);
           r.g = open3 ? 'pass' : `FAIL(no sheet for ${deepHash})`;
         } else r.g = 'FAIL no deep hash';
       }

@@ -5,7 +5,7 @@
    spState / spDialog / helpers with spend.js. Roles are re-checked by the API.
    ========================================================= */
 
-const bpState = { list: null, planId: null, plan: null, line: null, error: null, bound: false, group: 'all', view: 'lines', dossier: null, dossierMsg: '', docxKind: 'A' };
+const bpState = { list: null, planId: null, plan: null, line: null, error: null, bound: false, group: 'all', view: 'lines', dossier: null, dossierMsg: '', docxKind: 'A', deep: false };
 const BP_STATUS = { draft: ['na', 'Nháp'], submitted: ['warn', 'Chờ duyệt'], approved: ['ok', 'Đã duyệt'], superseded: ['na', 'Đã thay thế'] };
 const BP_SOURCE = { renewal: 'Gia hạn', committed: 'Đã ghi nhận', capex: 'Dự án Capex', replace: 'Thay thế thiết bị', extend: 'Dùng tiếp thiết bị', warranty: 'Bảo hành Dell', capacity: 'Mở rộng ảo hoá', license: 'License host mới', lifecycle: 'Hết hỗ trợ ESXi / vCenter', new: 'Mới đề xuất' };
 /* Draft / replaced are workflow states, not health levels: a neutral tag (MASTER §3). */
@@ -29,6 +29,8 @@ async function bpLoad() {
 }
 
 async function renderPlanPage() {
+  const ln = uiHashParams().get('line');      // a shared link opens that line (phones: the sheet)
+  if (ln) { bpState.line = Number(ln); bpState.deep = true; }
   await bpLoad();
   bpRender();
   bpBind();
@@ -40,11 +42,12 @@ const bpPct = (v) => (v === null || v === undefined) ? '—' : `${v > 0 ? '+' : 
 function bpLineFlags(l, cut) {
   const noVendor = l.source === 'new' && l.kind === 'opex' && !l.vendorId && !l.appliedCode && l.included;
   const noPrice = BP_DEVICE(l) && !l.amountNet && l.included && !l.appliedCode;
-  const pills = [l.stale ? spPill('warn', 'Nguồn đã thay đổi') : '', cut.has(l.id) ? spPill('crit', 'Vượt trần') : '',
-    noVendor ? spPill('warn', 'Thiếu nhà cung cấp') : '', noPrice ? spPill('warn', 'Chưa có giá dự toán') : '',
-    l.appliedCode ? `${spPill('ok', 'Đã tạo')} ${spRefLink(l.appliedCode)}` : ''].filter(Boolean).join(' ');
-  const level = !l.included ? 'na' : cut.has(l.id) ? 'crit' : l.stale || noVendor || noPrice ? 'warn' : 'ok';
-  return { pills, level };
+  const flags = [l.stale && ['warn', 'Nguồn đã thay đổi'], cut.has(l.id) && ['crit', 'Vượt trần'], noVendor && ['warn', 'Thiếu nhà cung cấp'],
+    noPrice && ['warn', 'Chưa có giá dự toán']].filter(Boolean);
+  const pills = [...flags.map(([t, w]) => spPill(t, w)), l.appliedCode ? `${spPill('ok', 'Đã tạo')} ${spRefLink(l.appliedCode)}` : ''].filter(Boolean).join(' ');
+  // a line with no warning has no health verdict (na), not AN TOÀN; the first warning's words go on the row
+  const level = !l.included || !flags.length ? 'na' : cut.has(l.id) ? 'crit' : 'warn';
+  return { pills, level, first: flags.length ? flags[0][1] : '' };
 }
 
 function bpRender() {
@@ -102,11 +105,11 @@ function bpRender() {
     return !n && k !== bpState.group ? [] : [[k, `${esc(t)} (${n})`]];   // a view with no lines filters nothing
   }), 'Lọc theo nguồn');
   const rows = lines.map(l => {
-    const { level } = bpLineFlags(l, cut);
+    const { level, first } = bpLineFlags(l, cut);
     return `<li class="hm-row has-pick${l.included ? '' : ' bp-out'}" role="option" id="bp-opt-${esc(l.id)}" data-bp-line="${esc(l.id)}" aria-selected="${l.id === bpState.line}">
       <span class="hm-lv lv-${level}" aria-hidden="true"></span>${editable ? `<input type="checkbox" class="hm-pick" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch: ${esc(l.title)}">` : `<span aria-hidden="true">${l.included ? '✓' : '—'}</span>`}
       <span class="hm-t">${esc(l.title)}</span>
-      <span class="hm-r"><b>${spMoney(l.amountGross)}</b>${esc(BP_PRIORITY[l.priority])}</span>
+      <span class="hm-r"><b>${spMoney(l.amountGross)}</b>${esc(l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch')}</span>
       <span class="hm-m">${esc([BP_SOURCE[l.source], l.sourceCode, l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}</span></li>`;
   }).join('');
   const capTone = s.overCap ? 'tone-crit' : 'tone-ok';
@@ -167,7 +170,12 @@ function bpRender() {
     </section>
     ${unplanned}`}`;
   refreshIcons();
-  if (bpState.view !== 'dossier' && lines.length) uiShowFirst(lines.map(l => String(l.id)), String(bpState.line), (id) => bpOpenLine(Number(id)));
+  if (bpState.view !== 'dossier' && lines.length) {
+    const deep = bpState.deep && lines.some(l => l.id === bpState.line);
+    bpState.deep = false;
+    if (deep && !uiWide()) bpOpenLine(bpState.line, false, true);
+    else uiShowFirst(lines.map(l => String(l.id)), String(bpState.line), (id) => bpOpenLine(Number(id)));
+  }
 }
 
 /* ---- Hồ sơ mua sắm (procurement/dossier.py): one source of numbers with the PDF / Excel / Word memo ---- */
@@ -302,7 +310,7 @@ function bpFormData(isNew) {
 }
 
 /* A line in the right pane (phones: a sheet); the edit form stays a dialog on top. */
-function bpOpenLine(id, focus) {
+function bpOpenLine(id, focus, open) {
   const p = bpState.plan, l = p.lines.find(x => x.id === id);
   if (!l) return;
   bpState.line = id;
@@ -323,6 +331,7 @@ function bpOpenLine(id, focus) {
   const host = uiPaneOrDialog('#bpDetail', esc(l.title), `${BP_SOURCE[l.source]} ${l.sourceCode || ''}`.trim(), body,
     p.can.edit ? '<button class="btn btn-primary btn-sm" type="button" id="bpEdit"><i data-lucide="pencil"></i>Sửa dòng</button>' : '');
   uiListSelect('#bpList', 'bpLine', String(id), focus);
+  uiSelHash({ line: String(id) }, open);      // after the sheet's history entry exists: Back lands on the list URL
   spOnce('#bpEdit', async () => bpEditLine(l));
   return host;
 }
@@ -429,7 +438,7 @@ function bpBind() {
     if (spHandleRef(e)) return;
     if (e.target.closest('[data-bp-inc]')) return;           // handled by change
     const row = e.target.closest('[data-bp-line]');
-    if (row) bpOpenLine(Number(row.dataset.bpLine));
+    if (row) bpOpenLine(Number(row.dataset.bpLine), false, true);
   });
   mount.addEventListener('change', async (e) => {
     if (spState.sub !== 'plan') return;
@@ -456,7 +465,7 @@ function bpBind() {
     }
   });
   mount.addEventListener('keydown', (e) => {
-    if (spState.sub !== 'plan' || e.target.id !== 'bpList') return;
+    if (spState.sub !== 'plan' || !e.target.closest('#bpList')) return;
     uiListKeys(e, 'bpLine', String(bpState.line), (k, focus) => bpOpenLine(Number(k), focus));
   });
 }

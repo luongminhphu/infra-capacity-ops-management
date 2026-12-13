@@ -37,7 +37,7 @@ function bkaNode(n, g) {
   const stale = n.stale ? `<p class="bka-stale">${uiPill('warn', UI_LEVELS.warn[1])} Dữ liệu phần cứng cũ từ ${bkDate(n.lastCached)}; trạng thái linh kiện có thể đã đổi.</p>` : '';
   const facts = [['Serial', n.serial], ['Flex', n.version], ['Firmware', n.firmware], ['BIOS', n.bios], ['IP', n.ip], ['IPMI', n.ipmiIp]].filter(f => f[1])
     .map(f => `<span class="bka-fact"><span class="muted-sub">${f[0]}</span> <span class="mono">${esc(f[1])}</span></span>`).join('');
-  return `<article class="bka-node" data-bka-node="${esc(n.name)}"><div class="bka-node-h"><h3>${esc(n.name)}</h3>${uiLevelPill(n.level)}
+  return `<article class="bka-node" data-bka-node="${esc(n.name)}"><div class="bka-node-h"><div class="panel-title" role="heading" aria-level="3">${esc(n.name)}</div>${uiLevelPill(n.level)}
       ${n.lastCached ? `<span class="muted-sub">Dữ liệu phần cứng lúc ${bkDate(n.lastCached)}</span>` : ''}</div>
     <div class="bka-facts">${facts}</div>${n.error ? uiNote(`Lần đọc gần nhất lỗi (${uiDateTime(n.polledAt, 'short')}): ${n.error}`, 'warn') : ''}${n.note ? uiNote(n.note) : ''}${hwBox}${stale}${bkaGrid(n, g)}</article>`;
 }
@@ -190,9 +190,10 @@ function bkaOpenComp(i) {
   const x = bkaState().comps[i];
   if (!x) return;
   const c = x.c, props = Object.entries(c.props || {});
-  const dlg = uiDialog('bkaCompDlg', { title: `${x.type} ${c.id}`, narrow: true });
-  dlg.body.innerHTML = `<p>${c.level ? uiLevelPill(c.level) : uiPill('na', 'Chưa biết')}</p>${bkaKv([['Node', esc(x.node)], ['Trạng thái (State)', esc(c.state || '—')], ['Status', esc(c.status || '—')],
-    ['Từ khi', c.since ? bkDate(c.since) : '—'], ...props.map(p => [p[0], esc(p[1])])])}
+  const dlg = uiDialog('bkaCompDlg', { title: `${x.node} · ${x.type} ${c.id}`, narrow: true });
+  const raw = (v) => `<span class="mono">${esc(v || '—')}</span>`;      // what Flex answered, word for word
+  dlg.body.innerHTML = `<p>${c.level ? uiLevelPill(c.level) : uiPill('na', 'Chưa biết')}</p>${bkaKv([['Node', esc(x.node)], ['Trạng thái do Flex báo', raw(c.state)], ['Chi tiết do Flex báo', raw(c.status)],
+    ['Từ khi', c.since ? bkDate(c.since) : '—'], ...props.map(p => [p[0], raw(p[1])])])}
     ${c.level === 'ok' || c.level === null ? '' : '<p class="muted-sub">Lỗi đã hết sẽ không còn dấu ở mức linh kiện; lịch sử mức của node nằm ở Vận hành → Sự cố.</p>'}`;
   dlg.open();
 }
@@ -207,7 +208,7 @@ function bkaDeep(d) {
       <span class="muted-sub bk-wrap">Đây là các job lỗi xảy ra cùng thời gian, chưa chứng minh là do vấn đề này.${cj.ownerScope ? ` ${esc(cj.ownerScope)}.` : ''}</span></p>
     ${cj.byDay.length ? `<p class="muted-sub">${cj.byDay.map(x => `${esc(x.day.slice(8))}/${esc(x.day.slice(5, 7))}: ${uiNumber(x.failed)}`).join(' · ')}</p>` : ''}
     ${bkdJobsTable(cj.sampleJobs, false)}`;
-  return `<p>${uiLevelPill(i.level)} ${esc(i.summary)}</p><div class="sp-h">Dòng thời gian</div>${tl}<div class="sp-h">Số đo</div>${meas}
+  return `${uiDetailHead(esc(i.title), `${esc(i.node || '—')}${i.since ? ` · từ ${bkDate(i.since)}` : ''}`, uiLevelPill(i.level))}<p>${esc(i.summary)}</p><div class="sp-h">Dòng thời gian</div>${tl}<div class="sp-h">Số đo</div>${meas}
     <div class="sp-h">Job lỗi cùng thời gian</div>${jobs}<div class="sp-h">Việc cần làm</div><ul class="bkd-list">${d.actions.map(a => `<li>${esc(a)}</li>`).join('')}</ul>
     <p class="muted-sub">${esc(d.limits)}</p>`;
 }

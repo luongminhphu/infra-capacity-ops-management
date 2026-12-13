@@ -38,8 +38,8 @@ const drReasons = (list) => esc((list || []).map(drReason).join('; ') || '—');
 
 function drSystemRow(s, i) {
   return `<li class="hm-row" role="option" id="dr-r-${i}" data-dr-sys="${esc(s.id)}" aria-selected="${drState.sel === String(s.id)}">
-    <span class="hm-lv lv-${esc(s.level === 'na' ? 'ok' : s.level)}" aria-hidden="true"></span><span class="hm-t">${esc(s.code)} <span class="muted-sub">${esc(s.name)}</span></span>
-    <span class="hm-r"><b>Mức ${esc(s.criticality)}</b>RPO ${uiNumber(s.rpoHours)} giờ</span>
+    <span class="hm-lv lv-${esc(s.level)}" aria-hidden="true"></span><span class="hm-t">${esc(s.code)} <span class="muted-sub">${esc(s.name)}</span></span>
+    <span class="hm-r"><b>Quan trọng mức ${esc(s.criticality)}</b>${[`RPO ${uiNumber(s.rpoHours)} giờ`, uiRowLevel(s.level)].filter(Boolean).join(' · ')}</span>
     <span class="hm-m">${uiNumber(s.protected)} / ${uiNumber(s.vms)} VM có backup${s.overRpo ? ` · ${uiNumber(s.overRpo)} quá RPO` : ''} · ${uiNumber(s.immutable)} immutable ·
       ${s.lastDrill ? `diễn tập ${drDate(s.lastDrill.on)} (${esc(s.lastDrill.resultLabel)})` : 'chưa diễn tập'}<span class="muted-sub">${drReasons(s.reasons)}</span></span></li>`;
 }
@@ -129,17 +129,19 @@ function drSelect(id, open, focus) {
   const s = drState.data.systems.find(x => String(x.id) === String(id)), box = $('#drDetail');
   if (!box) return;
   box.innerHTML = `<button class="btn btn-ghost btn-sm hm-back" type="button" data-dr-back><i data-lucide="arrow-left"></i>Về danh sách</button>${s
-    ? `<div class="panel-title" role="heading" aria-level="3">${esc(s.code)} — ${esc(s.name)} ${DR_LV(s.level)}</div>${drVmTable(s)}` : uiNote('Hệ thống này không còn trong danh sách.')}`;
+    ? `${uiDetailHead(`${esc(s.code)} — ${esc(s.name)}`, `Quan trọng mức ${esc(s.criticality)} · RPO ${uiNumber(s.rpoHours)} giờ`,
+        `${DR_LV(s.level)}${s.reasons.length ? ` <span class="muted-sub">${drReasons(s.reasons)}</span>` : ''}`)}${drVmTable(s, false)}` : uiNote('Hệ thống này không còn trong danh sách.')}`;
   refreshIcons();
   if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
 }
 
-function drVmTable(s) {
-  return `<p class="muted-sub">Mức quan trọng ${esc(s.criticality)} · RPO ${uiNumber(s.rpoHours)} giờ${s.reasons.length ? ' · ' + drReasons(s.reasons) : ''}</p>
-    <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Backup khôi phục được</th><th class="num">Số bản</th><th>Immutable</th></tr></thead>
-    <tbody>${s.vmRows.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)} <span class="muted-sub mono sr-inline">${esc(v.ip || '—')}</span></td>
-      <td>${v.lastBackupAt ? `${uiDateTime(v.lastBackupAt, 'short')}<span class="muted-sub">cách đây ${uiNumber(v.hoursSince, 1)} giờ${v.hoursSince > s.rpoHours ? ' — quá RPO' : ''}</span>` : `${uiLevelPill('bad')}<span class="muted-sub">Không có trong catalog</span>`}</td>
-      <td class="num">${uiNumber(v.copies)}</td><td>${v.immutable ? uiTag('WORM') : (v.lastBackupAt ? uiPill('warn', 'THEO DÕI', 'Không có bản bất biến') : '—')}</td></tr>`).join('') || uiEmptyRow(4, 'Hệ thống chưa có VM.')}</tbody></table></div>`;
+/* lead: the system dialog has no head above the table, so the criticality / RPO line goes with it; the pane's head already says it. */
+function drVmTable(s, lead = true) {
+  return `${lead ? `<p class="muted-sub">Quan trọng mức ${esc(s.criticality)} · RPO ${uiNumber(s.rpoHours)} giờ${s.reasons.length ? ' · ' + drReasons(s.reasons) : ''}</p>` : ''}
+    <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Backup · immutable</th></tr></thead>
+    <tbody>${s.vmRows.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)}<span class="muted-sub mono">${esc(v.ip || '—')}</span></td>
+      <td>${v.lastBackupAt ? `${uiDateTime(v.lastBackupAt, 'short')}<span class="muted-sub">cách đây ${uiNumber(v.hoursSince, 1)} giờ · ${uiNumber(v.copies)} bản${v.hoursSince > s.rpoHours ? ' — quá RPO' : ''}</span>` : `${uiLevelPill('bad')}<span class="muted-sub">Không có trong catalog</span>`}
+        ${v.immutable ? uiTag('WORM') : (v.lastBackupAt ? uiPill('warn', 'THEO DÕI', 'Không có bản bất biến') : '')}</td></tr>`).join('') || uiEmptyRow(2, 'Hệ thống chưa có VM.')}</tbody></table></div>`;
 }
 
 /* Hệ thống & Owner → system dialog: the DR block of that system (Backup module on). */

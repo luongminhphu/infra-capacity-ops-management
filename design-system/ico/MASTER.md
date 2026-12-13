@@ -157,6 +157,14 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   (nhánh hẹp = `#spDialog.ui-sheet-dlg`, cùng dáng sheet). Hộp thoại chỉ cho xác nhận / form ngắn; chi tiết mở từ **trang khác**
   (điểm sức khoẻ, hệ thống từ DR / showback) là ngoại lệ giữ hộp thoại; `#/entity` là thẻ đầy đủ. Kiểm bằng `detail_audit.js`
   (skill `web-layout`).
+- **Đầu khung chi tiết + thanh hành động** (P1c-2d, critique 13/12/2026, 28 → ≥ 36): mọi khung chi tiết mở bằng `uiDetailHead(tiêu đề, dòng phụ, pill)` —
+  tiêu đề là `panel-title` `role="heading" aria-level="3"` (dưới tiêu đề panel mức 2; tiêu đề nhỏ trong khung là `div.sp-h` `aria-level="4"`, không dùng
+  thẻ `<h3>` để khỏi nhảy cấp), dòng phụ muted (vCenter / nguồn / mã), pill mức ở **dòng riêng** (lý do đi cùng pill, không dính vào số liệu), rồi
+  `sp-dl`. Mọi nút và liên kết của khung nằm trong một `.hm-d-actions` (`uiDetailActions`; sticky đáy trên điện thoại): hành động chính trước, thao tác
+  phá huỷ (`btn-danger`) tự đẩy sang cuối thanh. Khung dẫn tiếp: datastore → thẻ datastore + Kiểm tra trước thay đổi; nhãn nút có động từ (“Mở thẻ host”).
+  Dòng danh sách: glyph không tự là nhãn — `hm-r` ghi chữ mức khi ≠ AN TOÀN (`uiRowLevel`, AN TOÀN là chữ sr-only); trạng thái quy trình (Nháp, Đang
+  dùng, dòng kế hoạch không cảnh báo, thiết bị chưa có ngày) là `lv-na` + `uiTag`, không phải AN TOÀN. Mặc định chọn dòng đầu ở ≥ 1024 px; khung Tài chính
+  ghi `?line=` (kế hoạch) / `?vendor=` (NCC) vào URL khi chọn, vào trang với tham số đó mở đúng dòng (điện thoại: sheet).
 - **Thanh phạm vi chỉ hiện ở tab dùng nó** (`routes.js` `scope`; Sizing giữ phạm vi vCenter vì kiểm hấp thụ vào cluster hiện có), không thêm nút “Phạm vi báo cáo” thứ hai trong form: mọi tab của một trang dùng chung một thanh. Form giả định dài là lưới nhiều cột (`auto-fill minmax(220px,1fr)`, 1 cột ở 390 px), nhóm nâng cao là `details` thu gọn. Nguồn: critique Impeccable 11 (Quy hoạch capacity, H4 / H8).
 - Phạm vi (vCenter / cluster / host) trên điện thoại (< 640 px) gom sau nút “Phạm vi: …” (`aria-expanded`). Nguồn: §7 “không
   quá 3 select hiện cùng lúc”; vòng 2 PR8.

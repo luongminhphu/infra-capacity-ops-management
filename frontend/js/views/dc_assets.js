@@ -96,9 +96,9 @@ function dcRender(openSheet) {
   dcState.shown = shown.map(a => a.id);
   const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
   const rows = shown.map(a => `<li class="hm-row${pick ? ' has-pick' : ''}" role="option" id="dc-${esc(a.id)}" data-dc-id="${esc(a.id)}" aria-selected="${a.id === dcState.cur}">
-      <span class="hm-lv lv-${a.removed ? 'na' : esc(a.level)}" aria-hidden="true"></span>${pick ? `<input type="checkbox" class="hm-pick" data-dc-sel="${esc(a.id)}"${dcState.sel.has(a.id) ? ' checked' : ''} aria-label="Chọn ${esc(a.deviceId || a.serial || '')}">` : ''}
+      <span class="hm-lv lv-${a.removed || a.noData ? 'na' : esc(a.level)}" aria-hidden="true"></span>${pick ? `<input type="checkbox" class="hm-pick" data-dc-sel="${esc(a.id)}"${dcState.sel.has(a.id) ? ' checked' : ''} aria-label="Chọn ${esc(a.deviceId || a.serial || '')}">` : ''}
       <span class="hm-t">${a.host && typeof uiEntityLink === 'function' ? uiEntityLink('host', a.host, a.vcenterKey) : esc(a.deviceId || '—')}</span>
-      <span class="hm-r"><b>${a.removed ? esc(a.disposedOn ? `${a.exitKind === 'transfer' ? 'Luân chuyển HN' : 'Thanh lý'} ${dcDate(a.disposedOn)}` : 'Đã thanh lý') : esc(a.levelText)}</b>${esc(a.ageText)}</span>
+      <span class="hm-r"><b>${a.removed ? esc(a.disposedOn ? `${a.exitKind === 'transfer' ? 'Luân chuyển HN' : 'Thanh lý'} ${dcDate(a.disposedOn)}` : 'Đã thanh lý') : esc(a.noData ? 'Chưa đủ dữ liệu' : a.levelText)}</b>${esc(a.ageText)}</span>
       <span class="hm-m">${esc([[a.brand, a.model].filter(Boolean).join(' '), a.serial, a.business || a.categoryLabel, a.env, a.location].filter(Boolean).join(' · '))}</span></li>`).join('');
   const allOn = shown.length > 0 && shown.every(a => dcState.sel.has(a.id));
   const keep = uiSheetKeep(mount);
@@ -176,23 +176,23 @@ function dcSelect(id, open, focus) {
     : uiNote('Chưa có Opex nào khai báo SN này — thêm SN vào mục “Thiết bị” của Opex bảo hành / license.'))
     : uiNote(`Có ${fmtInt(a.opexCount)} Opex ghép theo SN — cần quyền xem Chi phí để xem chi tiết.`);
   box.innerHTML = `<button class="btn btn-ghost btn-sm hm-back" type="button" data-dc-back><i data-lucide="arrow-left"></i>Về danh sách</button>
-    <div class="panel-title" role="heading" aria-level="3">${esc(a.deviceId || a.serial || 'Thiết bị')}</div>
-    <div class="panel-toolbar infra-toolbar">${dcCanDecide() ? '<button class="btn btn-secondary btn-sm" type="button" id="dcDecide">Quyết định</button>' : ''}
-      ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}</div>
+    ${uiDetailHead(esc(a.deviceId || a.serial || 'Thiết bị'), esc([a.categoryLabel, [a.brand, a.model].filter(Boolean).join(' '), a.serial].filter(Boolean).join(' · ')),
+      `${a.removed ? uiTag(a.levelText) : a.noData ? uiTag('Chưa đủ dữ liệu') : uiPill(a.level, a.levelText)}${a.reasons.length ? ` <span class="muted-sub">${esc(a.reasons.join(' · '))}</span>` : ''}`)}
+    ${uiDetailActions(`${dcCanDecide() ? '<button class="btn btn-secondary btn-sm" type="button" id="dcDecide">Quyết định</button>' : ''}
+      ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
     <dl class="sp-dl">
       <div class="sp-dl-item"><dt>Nhóm · chức năng</dt><dd>${esc(a.categoryLabel)}${a.business ? ` · ${esc(a.business)}` : ''}${a.env ? ` · ${esc(a.env)}` : ''}${a.bizType ? ` · ${esc(a.bizType)}` : ''}</dd></div>
       <div class="sp-dl-item"><dt>Hãng · model</dt><dd>${esc([a.brand, a.model].filter(Boolean).join(' ') || '—')}</dd></div>
       <div class="sp-dl-item"><dt>SN · asset tag</dt><dd>${esc(a.serial || '—')} · ${esc(a.assetTag || '—')}</dd></div>
       <div class="sp-dl-item"><dt>Vị trí</dt><dd>${esc(a.location || '—')}</dd></div>
       <div class="sp-dl-item"><dt>Đưa vào dùng</dt><dd>${dcDate(a.acquiredOn)} · ${esc(a.ageText)}${a.limitDate ? ` · đủ ${esc(Math.round(d.limitMonths / 12))} năm ${dcDate(a.limitDate)}` : ''}</dd></div>
-      <div class="sp-dl-item"><dt>Trạng thái</dt><dd>${a.removed ? uiTag(a.levelText) : uiPill(a.level, a.levelText)} ${esc(a.reasons.join(' · '))}</dd></div>
       <div class="sp-dl-item"><dt>Quyết định vòng đời</dt><dd>${dcDecisionText(a.decision)}</dd></div>
       <div class="sp-dl-item"><dt>Bảo hành phần cứng</dt><dd>${dcCov(a.hw, d)}</dd></div>
       <div class="sp-dl-item"><dt>License / firmware</dt><dd>${dcCov(a.license, d)}</dd></div>
       <div class="sp-dl-item"><dt>Nguồn</dt><dd>${a.manual ? 'Nhập tay' : `Excel · sheet ${esc(a.sheet)}`}${a.updatedBy ? ` · ${esc(a.updatedBy)}` : ''}</dd></div>
       ${a.notes ? `<div class="sp-dl-item"><dt>Ghi chú</dt><dd>${esc(a.notes)}</dd></div>` : ''}
     </dl>
-    <h3 class="panel-subtitle">Opex ghép theo SN</h3>${opex}`;
+    <div class="sp-h" role="heading" aria-level="4">Opex ghép theo SN</div>${opex}`;
   refreshIcons();
   const dec = $('#dcDecide');
   if (dec) dec.onclick = () => dcDecisionForm({ title: `Quyết định — ${a.deviceId || a.serial}`, base: { ids: [a.id] }, current: a.decision,
