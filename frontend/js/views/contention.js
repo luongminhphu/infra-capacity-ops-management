@@ -3,7 +3,7 @@
    (realtime, 15 minutes averaged at each sync). Data: contention (contention/service.report — same as Inbox).
    Separate from the overcommit % of the Capacity tab (allocation vs threshold).
    ========================================================= */
-const ctnState = { q: '', sel: '', days: 7, data: null, chart: null, hm: { metric: 'readyP95', days: 7, data: null, chart: null } };
+const ctnState = { q: '', issues: false, sel: '', days: 7, data: null, chart: null, hm: { metric: 'readyP95', days: 7, data: null, chart: null } };
 const CT_HM = { readyP95: 'CPU ready p95 (%)', costopP95: 'Co-stop p95 (%)', contendedPct: 'VM nghẽn CPU ready (%)' };
 const CT_LV = (lv) => uiLevelPill(lv === 'ok' ? 'ok' : lv);
 const ctN = (v, d = 1) => (v === null || v === undefined ? '—' : uiNumber(v, d));
@@ -47,25 +47,26 @@ function ctVerdict(d) {
 /* deep: a ?sel= link opens the detail (phones: the sheet); keep: puts back a sheet that was open before the redraw. */
 function ctRender(mount, deep, keep) {
   const d = ctnState.data, s = d.summary, t = d.thresholds;
-  const vms = d.vms.filter(ctMatch);
   const row = (kind, r, i, right, meta) => `<li class="hm-row" role="option" id="ct-r-${i}" data-ct-open="${esc(`${kind}|${r.vcenterKey}|${r.name}`)}" aria-selected="${ctnState.sel === `${kind}|${r.vcenterKey}|${r.name}`}">
-      <span class="hm-lv lv-${esc(r.level)}" aria-hidden="true"></span><span class="hm-t">${esc(r.name)}${kind === 'vm' ? ` ${uiVmIp(r.ip)}` : ''}</span>
+      <span class="hm-lv lv-${esc(r.level)}" aria-hidden="true"></span><span class="hm-t">${uiTag(kind === 'vm' ? 'VM' : 'Host')} ${esc(r.name)}${kind === 'vm' ? ` ${uiVmIp(r.ip)}` : ''}</span>
       <span class="hm-r"><b>${right}</b>${uiRowLevel(r.level)}</span><span class="hm-m">${meta}${r.reasons.length ? `<span class="muted-sub">${esc(r.reasons.join('; '))}</span>` : ''}</span></li>`;
-  const hosts = d.hosts.filter(ctMatch);
-  const grp = (label, n) => `<li class="hm-group" role="presentation"><span>${label}</span><span>${uiNumber(n)}</span></li>`;      // hosts first: there are few, and a hot host explains its VMs
-  const items = [...(hosts.length ? [grp('Host', hosts.length)] : []), ...hosts.map((r, i) => row('host', r, i, `${ctN(r.latencyMs)} ms`, `${esc(r.cluster || '—')} · balloon ${ctN(r.balloonMB, 0)} MB`)),
-    ...(vms.length ? [grp('VM', vms.length)] : []), ...vms.slice(0, 200).map((r, i) => row('vm', r, hosts.length + i, `Ready ${ctN(r.readyPct, 2)}%`, `${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU · độ trễ ${ctN(r.latencyMs)} ms`))].join('');
+  const keep1 = (r) => ctMatch(r) && (!ctnState.issues || r.level !== 'ok');
+  const vms = d.vms.filter(keep1), hosts = d.hosts.filter(keep1);
+  // one list, worst level first, then the main figure (ready % of a VM, latency of a host); a wide screen opens its first row = the worst
+  const items = [...hosts.map(r => ({ kind: 'host', r, n: r.latencyMs || 0 })), ...vms.map(r => ({ kind: 'vm', r, n: r.readyPct || 0 }))]
+    .sort((x, y) => (UI_LEVEL_RANK[x.r.level] ?? 9) - (UI_LEVEL_RANK[y.r.level] ?? 9) || y.n - x.n);
+  const shown = items.slice(0, 200).map(({ kind, r }, i) => kind === 'host'
+    ? row('host', r, i, `${ctN(r.latencyMs)} ms`, `${esc(r.cluster || '—')} · balloon ${ctN(r.balloonMB, 0)} MB`)
+    : row('vm', r, i, `Ready ${ctN(r.readyPct, 2)}%`, `${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU · độ trễ ${ctN(r.latencyMs)} ms`)).join('');
   const clRows = d.clusters.filter(c => !ctnState.q || c.cluster.toLowerCase().includes(ctnState.q.toLowerCase())).map(c => `<tr>
       <td>${CT_LV(c.level)}</td><td>${uiEntityLink('cluster', c.cluster, c.vcenterKey)}<span class="muted-sub">${esc(c.vcenterKey)}</span></td>
       <td class="num">${uiNumber(c.hot)} / ${uiNumber(c.vms)}</td><td class="num">${uiNumber(c.sharePct, 1)}%</td><td class="num">${uiNumber(c.readyAvg, 2)}%</td></tr>`).join('');
-  const hostVm = `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Host và VM (nghẽn nhiều nhất trước)</div>
-      <p class="panel-sub">Bấm một dòng để xem số đo hiện tại và xu hướng 7 / 30 ngày.</p>
-      <div class="form-grid-aligned"><label class="field"><span>Tìm</span><input type="search" data-ct-q value="${esc(ctnState.q)}" maxlength="120" placeholder="VM, IP, host, cluster"></label></div>
-      ${items ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Host và VM nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Host và VM">${items}</ul>
-        <p class="hm-hint"><span>${uiNumber(hosts.length)} host · ${uiNumber(Math.min(vms.length, 200))} / ${uiNumber(vms.length)} VM</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
-        <div class="hm-detail" id="ctDetail" aria-live="polite">${uiEmpty('Chọn một host hoặc VM ở danh sách bên trái.')}</div></section>` : uiEmpty('Không có VM hay host khớp.')}
-      ${vms.length > 200 ? `<p class="muted-sub">Hiện 200 / ${uiNumber(vms.length)} VM — lọc thêm để xem phần còn lại.</p>` : ''}</section>`;
-  mount.innerHTML = `${ctVerdict(d)}${hostVm}
+  const hostVm = uiListPage({ verdict: ctVerdict(d), title: 'Host và VM, nghẽn nhiều nhất trước', sub: 'Bấm một dòng để xem số đo hiện tại và xu hướng 7 / 30 ngày.',
+    bar: uiListBar({ qAttr: 'data-ct-q', q: ctnState.q, placeholder: 'VM, IP, host, cluster', issuesAttr: 'data-ct-issues', issues: ctnState.issues }),
+    split: shown ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Host và VM nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Host và VM">${shown}</ul>
+        <p class="hm-hint"><span>${uiNumber(hosts.length)} host · ${uiNumber(Math.min(vms.length, items.length))} VM${items.length > 200 ? ` · hiện 200 / ${uiNumber(items.length)} dòng, lọc thêm để xem phần còn lại` : ''}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
+        <div class="hm-detail" id="ctDetail" aria-live="polite">${uiEmpty('Chọn một host hoặc VM ở danh sách bên trái.')}</div></section>` : uiEmpty('Không có VM hay host khớp.') });
+  mount.innerHTML = `${hostVm}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tổng quan nghẽn</div>
       <p class="panel-sub">Trung bình 15 phút gần nhất của mỗi lần đồng bộ vCenter (chỉ đọc).</p></div></div>
       ${uiKpiStrip([{ label: 'VM nghẽn', value: uiNumber(s.hotVms), sub: `${uiNumber(s.badVms)} mức cảnh báo · ${uiNumber(s.vms)} VM đã đo` },
@@ -167,7 +168,7 @@ async function ctSelect(key, open, focus) {
     : `${dl('Độ trễ disk', unit(r.latencyMs, 'ms'))}${dl('Balloon', unit(r.balloonMB, 'MB', 0))}`}</dl>`;
   const pick = (n) => (n < 2 ? '' : `<div class="form-grid-aligned"><label class="field"><span>Khoảng</span><select data-nodirty data-ct-days>
       ${[7, 30].map(d => `<option value="${d}"${d === days ? ' selected' : ''}>${d} ngày</option>`).join('')}</select></label></div>`);
-  const body = (h, n) => `<button class="btn btn-ghost btn-sm hm-back" type="button" data-ct-back><i data-lucide="arrow-left"></i>Về danh sách</button>
+  const body = (h, n) => `${uiSheetBar('data-ct-back')}
     ${uiDetailHead(`${kind === 'vm' ? 'VM' : 'Host'} ${esc(name)}`, `${esc(r ? r.cluster || '—' : '—')} · ${esc(vc)}${kind === 'vm' && r ? ` · ${uiVmIp(r.ip)}` : ''}`,
       r ? `${CT_LV(r.level)}${r.reasons.length ? ` <span class="muted-sub">${esc(r.reasons.join('; '))}</span>` : ''}` : '')}
     ${uiDetailActions(`<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref(kind, name, vc))}">Mở thẻ ${kind === 'vm' ? 'VM' : 'host'}</a>`)}
@@ -209,6 +210,7 @@ function ctBind(mount) {
     ctBind.t = setTimeout(() => { const pos = e.target.selectionStart; ctRender(mount); const el = mount.querySelector('[data-ct-q]'); el.focus(); el.setSelectionRange(pos, pos); }, 300);
   });
   mount.addEventListener('change', (e) => {
+    if (e.target.closest('[data-ct-issues]')) { ctnState.issues = e.target.checked; ctRender(mount); return; }
     const m = e.target.closest('[data-ct-hm-metric]'), n = e.target.closest('[data-ct-hm-days]');
     if (!m && !n) return;
     if (m) ctnState.hm.metric = m.value; else ctnState.hm.days = Number(n.value);

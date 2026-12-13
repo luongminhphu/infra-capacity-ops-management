@@ -57,6 +57,35 @@ function uiDl(pairs, editHtml = '') {
   return `<dl class="sp-dl">${shown.map(([t, v]) => `<div class="sp-dl-item"><dt>${t}</dt><dd>${v}</dd></div>`).join('')}</dl>
     ${missing.length ? `<p class="muted-sub">Chưa khai: ${missing.join(', ')}.${editHtml ? ` ${editHtml}` : ''}</p>` : ''}`;
 }
+/* The frame of every list → detail page (MASTER §6 "Trang danh sách → chi tiết"): verdict sentence first, then ONE card holding the
+   title, the filter bar and the split; extra blocks (KPI, charts, tables) come after it. title / sub / bar / split are HTML. */
+function uiListPage({ verdict = '', title, sub = '', actions = '', bar = '', split }) {
+  return `${verdict}<section class="panel ui-listpage"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${title}</div>
+    ${sub ? `<p class="panel-sub">${sub}</p>` : ''}</div>${actions ? `<div class="panel-toolbar">${actions}</div>` : ''}</div>${bar}${split}</section>`;
+}
+/* The filter bar of that card: the search box always has its visible label "Tìm"; a list that has levels gets the "Chỉ mục cần xử lý"
+   switch (issuesAttr = its data- attribute); extra = page-specific controls (HTML). */
+function uiListBar({ qAttr, q = '', placeholder = '', issuesAttr = '', issues = false, extra = '' }) {
+  return `<div class="ui-listbar"><label class="field"><span>Tìm</span><input type="search" ${qAttr} value="${esc(q)}" maxlength="120" placeholder="${esc(placeholder)}"></label>
+    ${issuesAttr ? `<label class="infra-check"><input type="checkbox" ${issuesAttr}${issues ? ' checked' : ''}> Chỉ mục cần xử lý</label>` : ''}${extra}</div>`;
+}
+/* Top of a phone sheet: "Về danh sách" (backAttr = the page's own data- hook) and Trước / Sau, which open the previous / next row of the
+   list and keep the sheet open (like J / K). Hidden on wide screens. */
+function uiSheetBar(backAttr, label = 'Về danh sách') {
+  return `<div class="ui-sheet-bar"><button class="btn btn-ghost btn-sm hm-back ui-sheet-back" type="button" ${backAttr}><i data-lucide="arrow-left"></i>${esc(label)}</button>
+    <span class="ui-sheet-nav" role="group" aria-label="Chuyển dòng"><button class="btn btn-ghost btn-sm" type="button" data-ui-nav="-1" aria-label="Dòng trước"><i data-lucide="arrow-up"></i>Trước</button>
+    <button class="btn btn-ghost btn-sm" type="button" data-ui-nav="1" aria-label="Dòng sau"><i data-lucide="arrow-down"></i>Sau</button></span></div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = /** @type {Element} */ (e.target).closest('[data-ui-nav]');
+  if (!b) return;
+  const split = b.closest('.hm-split');
+  const lb = split ? split.querySelector('[role="listbox"]') : [...document.querySelectorAll('#mainContent [role="listbox"]')].find(x => /** @type {HTMLElement} */ (x).offsetParent);
+  if (!lb) return;
+  const rows = [...lb.querySelectorAll('[role="option"]')], i = rows.findIndex(r => r.getAttribute('aria-selected') === 'true');
+  const to = /** @type {HTMLElement|undefined} */ (rows[i + Number(/** @type {HTMLElement} */ (b).dataset.uiNav)]);
+  if (to && i >= 0) to.click();
+});
 /* pill (HTML, optional): the level / warning words of the head, under the title. A blank code leaves the sub line out. */
 function uiPaneOrDialog(paneSel, title, code, body, actions, pill) {
   const pane = $(paneSel);
@@ -78,7 +107,7 @@ function uiPaneOrDialog(paneSel, title, code, body, actions, pill) {
   dlg.classList.add('ui-sheet-dlg');
   const mount = $('#spDialogBody');
   if (sheet) {
-    mount.querySelector('.src-dialog-head').outerHTML = `<button class="btn btn-ghost btn-sm hm-back ui-sheet-back" type="button" data-sp-close><i data-lucide="arrow-left"></i>Về danh sách</button>
+    mount.querySelector('.src-dialog-head').outerHTML = `${uiSheetBar('data-sp-close')}
       ${uiDetailHead(title, esc(code), pill, 'spDialogTitle')}`;
     mount.querySelector('.src-dialog-actions').outerHTML = uiDetailActions(`<span class="ui-dirty">Có thay đổi chưa lưu</span>${actions || ''}`) || '';
     refreshIcons();

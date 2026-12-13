@@ -334,7 +334,7 @@ function bkClientDetail(c) {
   const code = c.lastStatus !== null && c.lastStatus !== undefined ? `<code>${esc(String(c.lastStatus))}</code> · ` : '';
   const fact = (l, v) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
   return `
-    <button class="btn btn-ghost btn-sm hm-back" type="button" data-bk-back><i data-lucide="arrow-left"></i>Về danh sách client</button>
+    ${uiSheetBar('data-bk-back', 'Về danh sách client')}
     <div class="hm-d-top">${bkLevel(c.status, c.statusLabel)}<h3>${esc(c.client)}</h3></div>
     <div class="hm-d-meta"><span class="mono">IP ${esc(c.ip || '—')}</span><span>${esc(c.policyTypes.join(', ') || '—')}</span><span>${esc(c.policies.join(', ') || '—')}</span></div>
     ${c.note ? `<div class="hm-d-sec"><h4>Tình trạng</h4><p>${esc(c.note)}</p></div>` : ''}

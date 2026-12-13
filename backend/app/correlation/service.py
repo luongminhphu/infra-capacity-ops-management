@@ -143,6 +143,16 @@ def finding_out(f, cis: Dict[int, Dict[str, Any]]) -> Dict[str, Any]:
             "ignoredUntil": to_iso_utc(f.ignored_until), "spend": f.role_hint == "spend"}
 
 
+VM_EVIDENCE = ("guest", "VM khớp")      # evidence lines whose value is a VM name (I01 / I02 guest address, I07 candidates)
+
+
+def _evidence_ips(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Give the VM evidence lines of findings their IP (CLAUDE.md rule 9): a line with an "ip" key is a VM, the key is None when unknown."""
+    from ..vm_ip import attach
+    attach(db, [e for f in items for e in f["detail"]], vm_key="value", vc_key=None, only=lambda e: e["field"] in VM_EVIDENCE)
+    return items
+
+
 def visible(q, spend_ok: bool):
     """Findings on Opex data (role_hint "spend") only for users who may see Chi phí."""
     return q if spend_ok else q.filter((XcheckFinding.role_hint.is_(None)) | (XcheckFinding.role_hint != "spend"))
@@ -200,7 +210,7 @@ def findings(db: Session, spend_ok: bool, osc=None, offset: int = 0, limit: int 
     order = case({lv: r for lv, r in LEVEL_RANK.items()}, value=XcheckFinding.level, else_=9)
     page = qry.order_by(order, XcheckFinding.rule, XcheckFinding.code).offset(offset).limit(limit).all()
     cis = ci_brief(db, (f.ci_id for f in page))
-    return {"items": [finding_out(f, cis) for f in page], "total": total, "offset": offset, "hasMore": offset + limit < total,
+    return {"items": _evidence_ips(db, [finding_out(f, cis) for f in page]), "total": total, "offset": offset, "hasMore": offset + limit < total,
             "levels": counts, "rules": [{"rule": k, "label": RULES[k].label if k in RULES else k, "count": v}
                                         for k, v in sorted(by_rule.items())]}
 
@@ -274,7 +284,7 @@ def device(db: Session, ci_id: int, serial: str, host_ids: List[int], spend_ok: 
     found = sorted(fq.limit(100).all(), key=lambda f: (_rank(f.level), f.rule))
     fcis = ci_brief(db, [f.ci_id for f in found])
     return {"seenBy": seen, "keys": keys, "components": parts, "ips": [binding_out(b, {}) for b in binds],
-            "findings": [finding_out(f, fcis) for f in found]}
+            "findings": _evidence_ips(db, [finding_out(f, fcis) for f in found])}
 
 
 # ---------------------------------------------------------------- device matrix (Kiểm kê → Đối soát, E5)

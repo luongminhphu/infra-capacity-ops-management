@@ -104,16 +104,20 @@ function bpRender() {
     const n = k === 'all' ? p.lines.length : p.lines.filter(l => l.source === k).length;
     return !n && k !== bpState.group ? [] : [[k, `${esc(t)} (${n})`]];   // a view with no lines filters nothing
   }), 'Lọc theo nguồn');
-  const rows = lines.map(l => {
-    const { level, first } = bpLineFlags(l, cut);
-    return `<li class="hm-row has-pick${l.included ? '' : ' bp-out'}" role="option" id="bp-opt-${esc(l.id)}" data-bp-line="${esc(l.id)}" aria-selected="${l.id === bpState.line}">
-      <span class="hm-lv lv-${level}" aria-hidden="true"></span>${editable ? `<input type="checkbox" class="hm-pick" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch: ${esc(l.title)}">` : `<span aria-hidden="true">${l.included ? '✓' : '—'}</span>`}
+  // worst first (over the ceiling, then warned), then in the plan, then the bigger amount: a wide screen opens the first row
+  const flagged = lines.map(l => ({ l, ...bpLineFlags(l, cut) })).sort((x, y) => (UI_LEVEL_RANK[x.level] ?? 9) - (UI_LEVEL_RANK[y.level] ?? 9) || y.l.included - x.l.included || y.l.amountGross - x.l.amountGross);
+  const anyLv = flagged.some(x => x.level !== 'na');      // no warning anywhere: no level column at all
+  const rows = flagged.map(({ l, level, first }) => `<li class="hm-row has-pick${l.included ? '' : ' bp-out'}" role="option" id="bp-opt-${esc(l.id)}" data-bp-line="${esc(l.id)}" aria-selected="${l.id === bpState.line}">
+      ${anyLv ? `<span class="hm-lv lv-${level}" aria-hidden="true"></span>` : ''}${editable ? `<input type="checkbox" class="hm-pick" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch: ${esc(l.title)}">` : `<span aria-hidden="true">${l.included ? '✓' : '—'}</span>`}
       <span class="hm-t">${esc(l.title)}</span>
       <span class="hm-r"><b>${spMoney(l.amountGross)}</b>${esc(l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch')}</span>
-      <span class="hm-m">${esc([BP_SOURCE[l.source], l.sourceCode, l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}</span></li>`;
-  }).join('');
+      <span class="hm-m">${esc([BP_SOURCE[l.source], l.sourceCode, l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}</span></li>`).join('');
   const capTone = s.overCap ? 'tone-crit' : 'tone-ok';
-  const verdict = `Kế hoạch FY ${esc(p.fiscalYear)} so với FY ${esc(s.baseline.fiscalYear)}: ${esc(s.deltaText)}.`;
+  const verdict = uiVerdict(s.overCap ? 'crit' : s.staleCount || flagged.some(x => x.level !== 'na') ? 'warn' : 'ok',
+    `${s.count} dòng · Opex ${spMoney(s.byKind.opex)} · Capex ${spMoney(s.byKind.capex)}`,
+    `Kế hoạch FY ${p.fiscalYear}: tổng ${spMoney(s.total)} sau VAT. So với FY ${s.baseline.fiscalYear}: ${s.deltaText}.`,
+    [...(s.overCap ? [`Vượt trần ${spMoney(s.overCap)}: ${s.cutLineIds.length} dòng nằm dưới đường cắt (theo ưu tiên).`] : []),
+      ...(s.staleCount ? [`${s.staleCount} dòng có nguồn đã thay đổi (Opex đã gia hạn / ngừng, dự án bị xoá) — kiểm tra rồi bỏ khỏi kế hoạch hoặc xoá.`] : [])], 'Kết luận kế hoạch năm sau');
   const unplanned = act && act.unplanned.length ? `<section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phát sinh ngoài kế hoạch</div>
         <p class="panel-sub">Opex / Capex của FY ${esc(p.fiscalYear)} không thuộc dòng nào của kế hoạch — tổng ${spMoney(act.unplannedTotal)}.</p></div></div>
@@ -143,19 +147,13 @@ function bpRender() {
     </section>
     <div class="bp-views">${spViews('data-bp-view', bpState.view, [['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']], 'Nội dung kế hoạch')}</div>
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
-    <div class="insight-box"><p><strong>${verdict}</strong></p></div>
-    ${s.staleCount ? `<div class="insight-box src-warning"><strong>${esc(s.staleCount)} dòng có nguồn đã thay đổi</strong> (Opex đã gia hạn / ngừng, dự án bị xoá). Kiểm tra rồi bỏ khỏi kế hoạch hoặc xoá.</div>` : ''}
-    <section class="table-card">
-      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Các dòng kế hoạch</div>
-        <p class="panel-sub">${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch (cần lý do).' : 'Bấm một dòng để xem chi tiết.'}
-          Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).</p></div>
-        <div class="panel-toolbar">${groups}</div></div>
-    </section>
-    <section class="hm-split panel sp-split" aria-label="Các dòng kế hoạch">
-      <div class="hm-list">${rows ? `<ul class="hm-rows" id="bpList" role="listbox" tabindex="0" aria-label="Các dòng kế hoạch">${rows}</ul>
+    ${uiListPage({ verdict, title: 'Các dòng kế hoạch', actions: groups,
+      sub: `${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch (cần lý do).' : 'Bấm một dòng để xem chi tiết.'} Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).`,
+      split: `<section class="hm-split cp-split sp-split" aria-label="Các dòng kế hoạch">
+      <div class="hm-list">${rows ? `<ul class="hm-rows${anyLv ? '' : ' no-lv'}" id="bpList" role="listbox" tabindex="0" aria-label="Các dòng kế hoạch">${rows}</ul>
         <div class="hm-hint"><span>${lines.length} dòng</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>` : uiEmpty('Không có dòng nào.')}</div>
       <div class="hm-detail sp-detail" id="bpDetail" aria-live="polite" aria-labelledby="spPaneTitle">${rows ? uiNote('Đang mở…') : uiEmpty('Chọn một dòng ở danh sách bên trái.')}</div>
-    </section>
+    </section>` })}
     <div class="kpi-strip-wrap">${uiKpiStrip([
       { label: `Kế hoạch FY ${p.fiscalYear}`, valueHtml: spMoney(s.total), subHtml: `${esc(s.count)} dòng · ${esc(s.deltaText)}` },
       { label: `Thực tế FY ${s.baseline.fiscalYear}`, valueHtml: spMoney(s.baseline.total), subHtml: `Opex ${spMoney(s.baseline.opex)} · Capex ${spMoney(s.baseline.capex)}` },
@@ -176,7 +174,7 @@ function bpRender() {
     const deep = bpState.deep && lines.some(l => l.id === bpState.line);
     bpState.deep = false;
     if (deep && !uiWide()) bpOpenLine(bpState.line, false, true);
-    else uiShowFirst(lines.map(l => String(l.id)), String(bpState.line), (id) => bpOpenLine(Number(id)));
+    else uiShowFirst(flagged.map(x => String(x.l.id)), String(bpState.line), (id) => bpOpenLine(Number(id)));
     if (deep) uiRevealSplit(mount);
   }
 }

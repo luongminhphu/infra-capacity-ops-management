@@ -262,7 +262,7 @@ function incDetailHtml(i, imp) {
     ...(i.resolvedAt ? [['Đóng', `${esc(uiDateTime(i.resolvedAt, 'short'))} · ${esc(i.resolvedBy === 'system' ? 'tự động (mọi sự kiện đã hết)' : i.resolvedBy || '')}`]] : []),
     ...(i.ticketRef ? [['Phiếu SDP', i.ticketUrl ? `<a href="${esc(i.ticketUrl)}" target="_blank" rel="noopener noreferrer">${esc(i.ticketRef)}</a>` : esc(i.ticketRef)]] : []),
     ...(i.flapping ? [['Chập chờn', 'Có: mở / đóng nhiều lần trong 6 giờ']] : []), ...(i.note ? [['Ghi chú', esc(i.note)]] : [])];
-  return `<button class="btn btn-ghost btn-sm hm-back" type="button" data-inc-back><i data-lucide="arrow-left"></i>Về danh sách sự cố</button>
+  return `${uiSheetBar('data-inc-back', 'Về danh sách sự cố')}
     <div class="hm-d-top">${uiLevelPill(i.level)}<h3>${esc(i.title)}</h3></div>
     <div class="hm-d-meta"><span>Sự cố #${esc(String(i.id))}</span><span>${esc(i.sourceLabel)}</span><span>Mở ${esc(uiDateTime(i.openedAt, 'short'))}</span></div>
     ${act}

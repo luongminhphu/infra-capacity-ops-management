@@ -50,27 +50,29 @@ function rkRender(deep) {
   const keep = uiSheetKeep(mount);
   if (rkState.error) { mount.innerHTML = uiError(rkState.error, 'data-rk-reload'); return; }
   const d = rkState.data, admin = uiIsAdmin();
-  if (!rkRacks().some(r => r.id === rkState.sel)) rkState.sel = rkRacks().length && uiWide() ? rkRacks()[0].id : null;
-  const rows = rkRacks().map(r => `<li class="hm-row" role="option" id="rk-${r.id}" data-rk="${r.id}" aria-selected="${r.id === rkState.sel}">
+  const racks = rkRacks().slice().sort((a, b) => (UI_LEVEL_RANK[a.level] ?? 9) - (UI_LEVEL_RANK[b.level] ?? 9) || (b.pctU ?? 0) - (a.pctU ?? 0));      // worst first: the wide screen opens it
+  if (!racks.some(r => r.id === rkState.sel)) rkState.sel = racks.length && uiWide() ? racks[0].id : null;
+  const rows = racks.map(r => `<li class="hm-row" role="option" id="rk-${r.id}" data-rk="${r.id}" aria-selected="${r.id === rkState.sel}">
       <span class="hm-lv lv-${esc(r.level)}" aria-hidden="true"></span>
       <span class="hm-t">${esc(r.name)}</span><span class="hm-r"><b>${esc(UI_LEVELS[r.level][1])}</b></span>
       <span class="hm-m">${r.location ? `${esc(r.location)}` : ''}
         <span class="rk-line"><span>U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}</span>${rkBar(r.pctU, 'U đã dùng')}</span>
         <span class="rk-line"><span>Điện ${r.pctPower === null ? '' : rkPct(r.pctPower)}</span>${rkBar(r.pctPower, 'Công suất')}${rkPowerBadge(r)}</span></span></li>`).join('');
-  mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Rack &amp; điện</div>
-      <p class="panel-sub">Vị trí và công suất khai tay do quản trị viên nhập; số đo công suất đọc qua Dell OME. Mức: U dùng, công suất so với kW dùng được.</p></div>
-      <div class="panel-toolbar infra-toolbar">${admin ? '<button class="btn btn-secondary btn-sm" type="button" data-rk-add><i data-lucide="plus"></i>Thêm rack</button>' : ''}
+  const k = d.kpis, verdict = racks.length ? uiVerdict(d.worst, `${fmtInt(k.racks)} rack · ${fmtInt(k.freeU)} U trống`,
+    k.high ? `${fmtInt(k.high)} rack ở mức theo dõi trở lên (U hoặc công suất).` : 'Mọi rack còn trong ngưỡng U và công suất.',
+    [...(k.unplaced ? [`${fmtInt(k.unplaced)} thiết bị đang dùng chưa có vị trí rack.`] : []), ...(k.omeMissing ? [`${fmtInt(k.omeMissing)} máy Dell OME chưa có trong danh sách thiết bị DC.`] : [])], 'Kết luận rack và điện') : '';
+  mount.innerHTML = `${uiListPage({ verdict, title: 'Rack &amp; điện', sub: 'Vị trí và công suất khai tay do quản trị viên nhập; số đo công suất đọc qua Dell OME. Mức: U dùng, công suất so với kW dùng được.',
+      actions: `${admin ? '<button class="btn btn-secondary btn-sm" type="button" data-rk-add><i data-lucide="plus"></i>Thêm rack</button>' : ''}
         <button class="btn btn-secondary btn-sm" type="button" data-rk-dl="reportPdf"><i data-lucide="file-text"></i>PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-rk-dl="reportXlsx"><i data-lucide="sheet"></i>Excel</button>
-        <button class="btn btn-ghost btn-sm" type="button" data-rk-reload><i data-lucide="refresh-cw"></i>Tải lại</button></div></div>
-      ${rkKpis(d)}</section>
-    <section class="hm-split hm-sheet panel rk-split" data-sel-param="id" aria-label="Danh sách rack">
+        <button class="btn btn-ghost btn-sm" type="button" data-rk-reload><i data-lucide="refresh-cw"></i>Tải lại</button>`,
+      split: `<section class="hm-split hm-sheet cp-split rk-split" data-sel-param="id" aria-label="Danh sách rack">
       <div class="hm-list">${rows ? `<ul class="hm-rows" id="rkList" role="listbox" tabindex="0" aria-label="Rack">${rows}</ul>`
         : uiEmpty(admin ? 'Chưa có rack. Bấm “Thêm rack” để khai rack đầu tiên.' : 'Chưa có rack. Quản trị viên khai rack trước.')}
-        <p class="hm-hint"><span>${fmtInt(rkRacks().length)} rack</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
+        <p class="hm-hint"><span>${fmtInt(racks.length)} rack</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
       <div class="hm-detail" id="rkDetail" aria-live="polite">${rows ? uiEmpty('Chọn một rack ở danh sách bên trái.') : ''}</div>
-    </section>
-    ${rkFitHtml()}${rkOmeHtml(d, admin)}`;
+    </section>` })}
+    ${rkKpis(d)}${rkFitHtml()}${rkOmeHtml(d, admin)}`;
   refreshIcons();
   keep();
   if (rkState.sel !== null) { rkDetail(deep); if (deep && uiSheetMode()) uiSheet(mount.querySelector('.hm-split'), true); }
@@ -93,7 +95,7 @@ function rkDetail(open) {
       <td class="num">${x.powerW == null ? '—' : fmtInt(x.powerW)}<span class="muted-sub">${esc(x.powerSourceText)}</span></td>
       <td class="num">${['currentW', 'avgW', 'peakW'].map(f => x[f] == null ? '—' : fmtInt(x[f])).join(' / ')}</td>
       ${admin ? `<td><button class="btn btn-ghost btn-sm" type="button" data-rk-edit="${x.id}" aria-label="${esc(`Sửa vị trí ${x.name}`)}"><i data-lucide="pencil"></i></button></td>` : ''}</tr>`).join('');
-  box.innerHTML = `<button class="btn btn-ghost btn-sm hm-back" type="button" data-rk-back><i data-lucide="arrow-left"></i>Về danh sách rack</button>
+  box.innerHTML = `${uiSheetBar('data-rk-back', 'Về danh sách rack')}
     <div class="rk-head"><div><h3 class="rk-name">${esc(r.name)}</h3><p class="muted-sub">${esc([r.location, r.notes].filter(Boolean).join(' · ') || 'Chưa ghi vị trí')}</p></div>
       <div class="rk-actions">${uiPill(r.level, UI_LEVELS[r.level][1])}${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-rk-place-in="${r.id}"><i data-lucide="plus"></i>Đặt thiết bị</button>
         <button class="btn btn-secondary btn-sm" type="button" data-rk-edit-rack="${r.id}"><i data-lucide="pencil"></i>Sửa rack</button>

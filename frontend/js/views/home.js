@@ -282,7 +282,7 @@ function homeRenderDetail() {
     : `<button class="btn btn-secondary btn-sm" type="button" data-home-load-people><i data-lucide="user-plus"></i>${i.assignee ? 'Đổi người xử lý' : 'Giao việc'}</button>`;
   const list = homeListParts(sd.context);
   box.innerHTML = `
-    <button class="btn btn-ghost btn-sm hm-back" type="button" data-home-back><i data-lucide="arrow-left"></i>Về danh sách việc</button>
+    ${uiSheetBar('data-home-back', 'Về danh sách việc')}
     <div class="hm-d-top">${uiPill(HOME_LEVEL_TONE[i.level], i.levelLabel)}<h3>${esc(homeCleanTitle(i.title))}</h3></div>
     <div class="hm-d-meta"><span>${esc(i.sourceLabel)}</span>${i.due ? `<span>Hạn ${esc(spDateSafe(i.due))}</span>` : ''}
       ${i.assignee ? `<span>Ai xử lý: <b>${esc(i.assignee.displayName)}</b> (giao bởi ${esc(i.assignee.assignedBy)})</span>` : '<span>Chưa giao cho ai</span>'}

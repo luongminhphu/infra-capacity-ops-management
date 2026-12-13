@@ -204,7 +204,9 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 /* Inbox below 1024 px: the detail opens as a full-screen sheet over the list, with "Về danh sách việc" (MASTER §1.3). */
 @media (max-width:1023px){
   .hm-split.hm-open .hm-detail{position:fixed;inset:0;z-index:55;overflow:auto;background:var(--bg-app);border-top:0;padding:var(--space-4);}
-  .hm-split.hm-open .hm-back{display:inline-flex;margin-bottom:var(--space-3);}
+  .hm-split.hm-open .hm-back{display:inline-flex;align-self:flex-start;margin-bottom:var(--space-3);}
+  .hm-split.hm-open .ui-sheet-bar{display:flex;margin-bottom:var(--space-3);}
+  .hm-split.hm-open .ui-sheet-bar .hm-back{margin:0;}
 }
 @media (max-width:1023px){
   /* actions sit at the bottom of the sheet, within thumb reach */
@@ -262,3 +264,11 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   .kpi-cell{padding:var(--space-3);}
   .kpi-cell:nth-child(odd):not(:last-child){border-right:1px solid var(--border);}
 }
+/* Phone sheet: the action bar meets the screen edge, no extra line under it. */
+@media (max-width:1023px){.hm-split.hm-open .hm-d-actions{border-bottom:0;margin-bottom:0;}}
+/* Finance list → detail inside the list card (ui.js uiListPage): same split as .sp-split.panel. */
+.sp-split.cp-split{grid-template-columns:minmax(360px,42%) minmax(0,1fr);min-height:560px;}
+@media (max-width:1023px){.sp-split.cp-split{grid-template-columns:1fr;}}
+/* No level column: the has-pick checkbox is the first column. */
+.hm-rows.no-lv .hm-row.has-pick{grid-template-columns:20px minmax(0,1fr) auto;}
+.hm-rows.no-lv .hm-row.has-pick .hm-m{grid-column:2;}

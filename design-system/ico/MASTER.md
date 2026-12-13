@@ -165,6 +165,19 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   Dòng danh sách: glyph không tự là nhãn — `hm-r` ghi chữ mức khi ≠ AN TOÀN (`uiRowLevel`, AN TOÀN là chữ sr-only); trạng thái quy trình (Nháp, Đang
   dùng, dòng kế hoạch không cảnh báo, thiết bị chưa có ngày) là `lv-na` + `uiTag`, không phải AN TOÀN. Mặc định chọn dòng đầu ở ≥ 1024 px; khung Tài chính
   ghi `?line=` (kế hoạch) / `?vendor=` (NCC) vào URL khi chọn, vào trang với tham số đó mở đúng dòng (điện thoại: sheet).
+- **Trang danh sách → chi tiết: một khung chung** (P1c-2f, critique 13/12/2026 lần 3 = 29/40, H4 Nhất quán kẹt ở 2 vì mỗi lần sửa xong lại có một trang làm khác;
+  chủ sản phẩm cho phép đổi quy tắc khi cách mới tốt hơn). Khung chốt bằng helper và kiểm tự động (`detail_audit.js` cột *frame*), không vá từng trang:
+  1. Thứ tự: **kết luận một câu** (`uiVerdict`, mọi trang) → **một card** gồm tiêu đề panel + thanh lọc + split (`uiListPage`) → khối phụ (KPI, biểu đồ, bảng; dài thì `<details>`).
+     Trên 390 px danh sách là thứ đầu tiên sau kết luận (KPI nằm sau card).
+  2. Thanh lọc (`uiListBar`): ô tìm luôn có nhãn “Tìm” hiện; trang có mức có công tắc “Chỉ mục cần xử lý”; chọn nhiều / hành động hàng loạt nằm trong hàng đầu
+     danh sách; select ít dùng gom vào “Lọc thêm” (`details.ui-more`), tối đa 3 select hiện.
+  3. Sắp xếp: mức xấu nhất trước, rồi số chính; ≥ 1024 px tự chọn dòng đầu = dòng xấu nhất.
+  4. Dòng: glyph mức + chữ mức chỉ khi danh sách có mức; danh sách không có mức (NCC, dòng kế hoạch không cảnh báo) dùng `.hm-rows.no-lv`, không cột glyph
+     (chấm tròn đứt vô nghĩa). Số tiền / số chính luôn có nhãn ngắn (“Opex … · Capex …”).
+  5. Sheet điện thoại: `uiSheetBar(attr)` = “Về danh sách” (không kéo giãn) + **Trước / Sau** (đi dòng trước / sau như J / K, giữ sheet mở; `[data-ui-nav]`), cả ở
+     `.hm-open` và `#spDialog.ui-sheet-dlg`; thanh hành động sát mép, không viền thừa bên dưới.
+  6. Khung chi tiết: đầu → mô tả / số liệu → hành động / liên kết đi tiếp → **việc cần làm** → bằng chứng / lịch sử; mục không áp dụng thì ẩn. Mọi đối tượng nhắc tới
+     (VM, host, datastore, mã Opex / Capex / hợp đồng) là liên kết, VM kèm IP (quy tắc 9).
 - **Thanh phạm vi chỉ hiện ở tab dùng nó** (`routes.js` `scope`; Sizing giữ phạm vi vCenter vì kiểm hấp thụ vào cluster hiện có), không thêm nút “Phạm vi báo cáo” thứ hai trong form: mọi tab của một trang dùng chung một thanh. Form giả định dài là lưới nhiều cột (`auto-fill minmax(220px,1fr)`, 1 cột ở 390 px), nhóm nâng cao là `details` thu gọn. Nguồn: critique Impeccable 11 (Quy hoạch capacity, H4 / H8).
 - Phạm vi (vCenter / cluster / host) trên điện thoại (< 640 px) gom sau nút “Phạm vi: …” (`aria-expanded`). Nguồn: §7 “không
   quá 3 select hiện cùng lúc”; vòng 2 PR8.
