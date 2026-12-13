@@ -33,31 +33,50 @@ function xcFindingsHtml(items, opts = {}) {
       ${opts.actions ? `<div class="xc-actions">${xcActionButtons(f, 'btn-ghost')}</div>` : ''}</li>`).join('')}</ul>`;
 }
 
-/* Findings page: grouped by rule (code + name + count), each group folds open to its rows; a row opens the detail dialog. */
-function xcGroupedHtml(items) {
+/* Findings page: one list (group header per rule) beside the detail pane; a row opens the finding in the pane (phones: a sheet). */
+function xcListHtml(items) {
   if (!items.length) return uiEmpty('Không có phát hiện đối soát nào đang mở.');
-  const groups = new Map();
-  items.forEach(f => { if (!groups.has(f.rule)) groups.set(f.rule, []); groups.get(f.rule).push(f); });
-  return [...groups].map(([rule, list], n) => `<details class="xc-group"${n === 0 || groups.size === 1 ? ' open' : ''}>
-      <summary><span class="mono">${esc(rule)}</span> ${esc(list[0].ruleLabel)} <span class="muted-sub">${fmtInt(list.length)} mục</span></summary>
-      <ul class="home-list xc-list">${list.map(f => `<li class="home-item"><div class="home-item-main">
-        <button class="link-btn xc-open" type="button" data-xc-open="${esc(f.code)}">${xcLevel(f.level)} <span class="mono">${esc(f.code)}</span> ${esc(f.title)}</button></div></li>`).join('')}</ul></details>`).join('');
+  let rule = null;
+  const rows = items.map(f => {
+    const head = f.rule !== rule ? `<li class="hm-group" role="presentation"><span><span class="mono">${esc(f.rule)}</span> ${esc(f.ruleLabel)}</span><span>${fmtInt(items.filter(x => x.rule === f.rule).length)}</span></li>` : '';
+    rule = f.rule;
+    return `${head}<li class="hm-row" role="option" id="xc-${esc(f.code)}" data-xc-open="${esc(f.code)}" aria-selected="${f.code === xcState.cur}">
+      <span class="hm-lv lv-${f.level === 'info' ? 'na' : esc(f.level)}" aria-hidden="true"></span><span class="hm-t">${esc(f.title)}</span>
+      <span class="hm-r"><b>${esc((UI_LEVELS[f.level] || UI_LEVELS.info)[1])}</b></span><span class="hm-m mono">${esc(f.code)}</span></li>`;
+  }).join('');
+  return `<section class="hm-split hm-sheet cp-split" aria-label="Phát hiện đối soát"><div class="hm-list">
+      <ul class="hm-rows" id="xcList" role="listbox" tabindex="0" aria-label="Phát hiện đối soát">${rows}</ul>
+      <p class="hm-hint"><span>${fmtInt(items.length)} phát hiện</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
+    <div class="hm-detail" id="xcDetail" aria-live="polite">${uiEmpty('Chọn một phát hiện ở danh sách bên trái.')}</div></section>`;
 }
 
-/* Detail dialog of one finding: evidence + reconciliation code; the decision buttons live here. */
-function xcFindingDialog(f, onDone) {
+/* Detail of one finding: evidence + reconciliation code; the decision buttons live here. */
+function xcSelect(code, open, focus) {
+  const f = (xcState.fnd ? xcState.fnd.items : []).find(x => x.code === code), box = $('#xcDetail');
+  if (!f || !box) return;
+  xcState.cur = code;
+  uiListSelect('#xcList', 'xcOpen', code, focus);
+  uiSetHashParams({ code });
+  if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
   const ev = (f.detail || []).length ? `<ul class="en-links">${f.detail.map(e => `<li><span class="muted-sub">${esc(e.source)} · ${esc(e.field)}</span> ${esc(e.value)}</li>`).join('')}</ul>` : '<p class="muted-sub">Không có bằng chứng chi tiết.</p>';
-  uiPanelDialog(esc(f.title), `<dl class="sp-dl">
+  box.innerHTML = `<button class="btn btn-ghost btn-sm hm-back" type="button" data-xc-back><i data-lucide="arrow-left"></i>Về danh sách</button>
+    <div class="panel-title" role="heading" aria-level="3">${esc(f.title)}</div>
+    <div class="panel-toolbar infra-toolbar">${xcActionButtons(f, 'btn-secondary')}</div>
+    <dl class="sp-dl">
       <div class="sp-dl-item"><dt>Mã đối soát</dt><dd class="mono">${esc(f.code)}</dd></div>
       <div class="sp-dl-item"><dt>Quy tắc</dt><dd>${esc(f.rule)} · ${esc(f.ruleLabel)}</dd></div>
       <div class="sp-dl-item"><dt>Mức</dt><dd>${xcLevel(f.level)}</dd></div>
       ${f.ci ? `<div class="sp-dl-item"><dt>Đối tượng</dt><dd>${xcCiLink(f.ci)}</dd></div>` : ''}
       <div class="sp-dl-item"><dt>Thấy từ</dt><dd>${esc(uiDateTime(f.firstSeen))}</dd></div>
       ${f.state === 'ignored' ? `<div class="sp-dl-item"><dt>Bỏ qua</dt><dd>đến ${esc(uiDateTime(f.ignoredUntil))} (${esc(f.ignoredBy || '')}: ${esc(f.ignoredReason || '')})</dd></div>` : ''}
-    </dl><h3 class="panel-subtitle">Bằng chứng</h3>${ev}`,
-  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
-    ${xcActionButtons(f, 'btn-secondary')}`);
-  xcBindActions($('#spDialog'), () => { $('#spDialog').close(); onDone(); });
+    </dl><h3 class="panel-subtitle">Bằng chứng</h3>${ev}`;
+  xcBindActions(box, () => {      // a decision moves the finding to another state view: leave it (close the phone sheet) and reload the list
+    xcState.cur = null; uiSetHashParams({ code: '' });
+    const split = box.closest('.hm-split');
+    if (split.classList.contains('hm-open')) uiSheet(split, false);
+    renderXcheckView('findings');
+  });
+  refreshIcons();
 }
 
 /* Wire the Bỏ qua… / Đã xử lý / Mở lại buttons of a mounted list; onDone re-renders. */
@@ -112,7 +131,7 @@ function xcDeviceHtml(x) {
 }
 
 /* ---------- Kiểm kê → Đối soát (#/assets/xcheck) ---------- */
-const xcState = { tab: 'devices', q: '', level: '', rule: '', missing: '', state: 'open', rules: [] };
+const xcState = { tab: 'devices', q: '', level: '', rule: '', missing: '', state: 'open', rules: [], cur: null };
 const XC_CELL = { yes: ['ok', '●', 'Có'], no: ['na', '—', 'Không có'], diff: ['warn', '≠', 'Có nhưng lệch model'] };
 
 const XC_URL = ['tab', 'q', 'level', 'rule', 'missing', 'state'];
@@ -133,7 +152,8 @@ async function renderXcheckView(only) {
   if (!only) {
     const q = uiHashParams();      // filters live in the URL: ?tab= ?q= ?level= ?rule= ?missing= ?state=
     for (const k of XC_URL) if (q.has(k)) xcState[k] = q.get(k);
-    if (!q.has('tab') && (q.has('rule') || q.has('q'))) xcState.tab = 'findings';      // deep link from the inbox
+    if (!q.has('tab') && (q.has('rule') || q.has('q') || q.has('code'))) xcState.tab = 'findings';      // deep link from the inbox
+    if (q.has('code')) { xcState.cur = q.get('code'); xcState.deep = true; }
   }
   if (!only || !xcState.dev) mount.innerHTML = uiLoading();
   try {
@@ -200,7 +220,7 @@ function xcDraw(mount, dev, fnd) {
             <thead><tr><th>Serial</th>${dev.families.map(f => `<th class="xc-cell">${esc(dev.familyLabels[f])}</th>`).join('')}<th>Bảo hành Dell</th><th>Phát hiện</th></tr></thead>
             <tbody>${rows || uiEmptyRow(dev.families.length + 3, 'Không có thiết bị khớp bộ lọc.')}</tbody></table></div>
            <p class="muted-sub">● có · — không có · ≠ có nhưng lệch model. ${fmtInt(dev.items.length)} / ${fmtInt(dev.total)} thiết bị${dev.hasMore ? ' (500 dòng đầu)' : ''}.</p>`
-        : xcGroupedHtml(fnd.items)}
+        : xcListHtml(fnd.items)}
     </section>`;
   mount.querySelectorAll('[data-xc-tab]').forEach(b => { b.onclick = () => { xcState.tab = b.dataset.xcTab; xcSyncUrl(); xcDraw(mount, dev, fnd); }; });
   const reload = () => { xcSyncUrl(); renderXcheckView(); };
@@ -214,9 +234,17 @@ function xcDraw(mount, dev, fnd) {
   mount.querySelectorAll('[data-xc-dl]').forEach(b => {
     b.onclick = () => ({ pdf: api.correlation.reportPdf, xlsx: api.correlation.reportXlsx })[b.dataset.xcDl].download({ query: xcQuery() }, `ICO_Doi_soat_du_lieu.${b.dataset.xcDl}`);
   });
-  mount.querySelectorAll('[data-xc-open]').forEach(b => {
-    b.onclick = () => xcFindingDialog(fnd.items.find(f => f.code === b.dataset.xcOpen), () => renderXcheckView('findings'));
-  });
+  const open = $('#xcList');
+  if (open) {
+    mount.onclick = (e) => {
+      if (e.target.closest('[data-xc-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
+      const row = e.target.closest('[data-xc-open]');
+      if (row) xcSelect(row.dataset.xcOpen, true);
+    };
+    open.onkeydown = (e) => uiListKeys(e, 'xcOpen', xcState.cur, (k) => xcSelect(k, false, true), () => uiFocusDetail('#xcDetail'));
+    if (xcState.cur && fnd.items.some(f => f.code === xcState.cur)) { xcSelect(xcState.cur, xcState.deep); xcState.deep = false; }
+    else xcState.cur = null;
+  }
   refreshIcons();
 }
 
