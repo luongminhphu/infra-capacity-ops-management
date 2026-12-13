@@ -219,3 +219,7 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 - F4 detail_audit thiếu dữ liệu: Accepted → P1c-2c (run_demo Flex + seed plan / NCC, SKIP rõ ràng).
 - F5–F9, F11, F12 + critique (đầu khung 4 kiểu, khung không dẫn đi đâu, DC thiếu ngày = AN TOÀN, nhãn mức, DR cắt bảng): Accepted → P1c-2d.
 - Critique: Đối soát 3 select ở 390 px: Rejected (MASTER cho ≤ 3 select). Side-tab / nested-cards của detector: false positive (vạch trạng thái, khung split chuẩn).
+
+## Gate 2 cuối P1c-2 (PASS WITH CONCERNS) + critique 4 (28/40)
+- Chủ sản phẩm chọn "sửa P1/P2 rồi tạo PR" (13/12); gọn khung app trên điện thoại → P1c-2h, PR riêng.
+- F1 `.ui-more` trùng, F2 sheet Tài chính tải lại trang, F3–F8: Accepted → P1c-2i. Q1: > 50 % thiết bị thiếu ngày → THEO DÕI. Q2: Trước / Sau chỉ khi sheet thuộc danh sách trang. Khung split chép 6 lần: Deferred (ghi mô tả PR; helper uiListPage đã gom phần ngoài).
