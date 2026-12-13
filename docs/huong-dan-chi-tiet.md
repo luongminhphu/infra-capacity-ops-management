@@ -1696,12 +1696,33 @@ Menu **Vận hành → Sự cố & thay đổi → Nhật ký thay đổi** (`#/
   - Sự cố chỉ có loại sự kiện này đóng khi người dùng bấm *Đóng sự cố*.
 - `change_log` giữ 13 tháng như `ops_event`.
 - **Thay đổi dẫn tới sự cố** (khối đầu trang): một thao tác **có người thực hiện** (tạo / xoá / đổi cấu hình / di chuyển / bật / tắt VM,
-  host vào / ra bảo trì; DRS / HA không có user nên không tính) được tính là *gây sự cố* khi nó là thao tác **gần nhất** trên cùng đối tượng
+  host vào / ra bảo trì; DRS / HA không có user nên không tính) được tính là *có sự cố sau* khi nó là thao tác **gần nhất** trên cùng đối tượng
   trước một sự cố mở trong vòng 24 giờ — một sự cố chỉ quy cho một thay đổi. Thao tác của 24 giờ gần nhất chưa tính (cửa sổ chưa đóng).
   - Chỉ khớp trực tiếp theo CI (đổi VM → sự cố trên chính VM đó), không lan sang host / cluster; sự kiện một lần (HA, host mất kết nối) và alarm không tính là thay đổi.
   - Thống kê 12 tháng theo tháng, loại thay đổi, cluster (10 cao nhất; VM → host → cluster theo vị trí hiện tại, VM đã xoá không thuộc cluster nào; tên trùng giữa hai vCenter ghi kèm vCenter) và giờ trong ngày (giờ Việt Nam); theo bộ lọc Owner.
-  - Tỷ lệ theo tháng cũng nằm ở dòng *Thay đổi gây sự cố (24 giờ)* của KPI 12 tháng.
+  - Tỷ lệ theo tháng cũng nằm ở dòng *Thay đổi có sự cố sau (24 giờ)* của KPI 12 tháng.
 - API: `GET /api/changes?kind=&user=&q=&days=`, `GET /api/changes/stats?months=` (1–13, mặc định 12), `GET /api/ci/{id}/changes`.
+
+### Đồ thị timeline (dòng thời gian)
+
+Những chỗ cần đọc "cái gì trước, cái gì sau, kéo dài bao lâu" có đồ thị timeline kèm tiêu đề, một câu cách đọc, chú giải glyph + nhãn,
+vạch *Bây giờ* và một câu nhận định dạng đếm. Danh sách / bảng ngay bên dưới là bản đầy đủ của đồ thị.
+
+| Nơi | Dạng | Ghi chú |
+|---|---|---|
+| Sự cố → Timeline 30 ngày; thẻ đối tượng → Timeline sự kiện | điểm theo làn | danh sách thay đổi bị cắt 1.000 mục thì trục bắt đầu từ thay đổi cũ nhất đã nhận và ghi rõ |
+| Nhật ký thay đổi | điểm theo nhóm loại, số đếm gom ở server (không bị cắt) | ◆ = có thao tác có sự cố trên cùng đối tượng trong 24 giờ sau; câu tỷ lệ chỉ khi ≥ 5 thao tác, tính trên mọi thao tác trong phạm vi |
+| Chi tiết sự cố | thay đổi 24 giờ trước + sự kiện, mốc Mở / Nhận / Đóng, dải *Chờ nhận* / *Xử lý* | câu tóm tắt luôn hiện |
+| Kế hoạch nâng cấp | lưới cluster × đêm, ô = số host theo trạng thái | cột *Đêm nay* / *Đợt kế* |
+| Cửa sổ bảo trì | lịch 30 ngày trước → 30 ngày tới | đếm cặp cửa sổ chồng giờ; không vẽ sự cố (phạm vi khác nhau) |
+| Backup → Chẩn đoán lỗi (mở một cụm) | lỗi đầu / cuối + bằng chứng đo khớp | bằng chứng đo sau đó không vẽ |
+| Backup → Flex Appliance (một lỗi) | sự kiện của cả node | 50 sự kiện mới nhất |
+| Vòng đời & bản vá | hạn hỗ trợ chung ESXi / vCenter + hạn chứng chỉ, 24 tháng tới | vạch 180 / 365 ngày |
+
+- Đồ thị điểm chỉ vẽ khi có ≥ 3 thời điểm khác nhau và hộp rộng ≥ 480 px; hẹp hơn (điện thoại, khung chi tiết hẹp) chỉ còn câu + danh sách.
+- Kéo / cuộn chuột trên đồ thị hoặc kéo thanh dưới trục để phóng to; điểm dồn vào một khoảng nhỏ thì đồ thị mở sẵn ở khoảng đó.
+- Giờ hiển thị theo giờ của trình duyệt. *Có sự cố sau* chỉ là quan hệ thời gian trên cùng đối tượng, không kết luận nguyên nhân.
+- `GET /api/changes` trả thêm `followedByIncident` mỗi dòng (null = không phải thao tác của người hoặc 24 giờ gần nhất), `followed`, `timeline`.
 
 ### ServiceDesk Plus — nguồn yêu cầu VM (ICO v2 G7a)
 

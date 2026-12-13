@@ -84,3 +84,76 @@ def test_failure_stats_and_api(app_, admin, db):
     assert got.status_code == 200 and len(got.json()["byHour"]) == 24
     k = r.get("/api/kpi").json()
     assert len(k["changeFailPct"]) == 12 and len(k["changes"]) == 12
+
+
+def test_listing_followed_flag_and_timeline(app_, db, monkeypatch):
+    def ci(key):
+        c = Ci(type="vm", source_kind="vcenter", source_key=key, name=key, status="active", attrs=json.dumps({"vcenterKey": "cfvc"}))
+        db.add(c)
+        db.flush()
+        return c.id
+    vm, vm2 = ci("cf-t1"), ci("cf-t2")
+    n = [0]
+
+    def chg(kind, at, c, user="ops"):
+        n[0] += 1
+        db.add(ChangeLog(at=at, vcenter_key="cfvc", vc_event_id=n[0], kind=kind, ci_id=c, user_name=user, object_type="vm", object_name="x", detail="{}"))
+        db.flush()
+        return n[0]
+    cfg = chg("vm_reconfigured", T, vm)                      # 10:00, last change before the incident is 10:30 -> not flagged
+    on = chg("vm_powered_on", T + dt.timedelta(minutes=30), vm)
+    drs = chg("vm_migrated", T + H, vm2, None)               # no user -> null
+    late = chg("vm_powered_off", NOW - H, vm2)               # last 24 h -> null
+    db.add(OpsIncident(ci_id=vm, root_ci_id=vm, group_key=f"ci:{vm}", source="vcenter", title="x", status="open", peak_level="bad", opened_at=T + H))
+    db.commit()
+
+    got = changes.listing(db, days=10, now=NOW)
+    flag = {i["id"]: i["followedByIncident"] for i in got["items"]}
+    assert flag == {cfg: False, on: True, drs: None, late: None}
+    assert got["followed"] == {"actions": 2, "followed": 1, "windowHours": 24, "pct": 50.0}
+    assert got["followed"]["followed"] == changes.failure_stats(db, 12, None, NOW)["total"]["failed"]
+    f = changes.listing(db, kind="vm_reconfigured", days=10, now=NOW)       # filtered: flag and count still on the full reference set
+    assert [i["followedByIncident"] for i in f["items"]] == [False] and f["followed"] == got["followed"]
+
+    tl = got["timeline"]
+    assert tl["bucketMinutes"] == 1440 and tl["lanes"] == ["Cấu hình / nguồn VM", "Di chuyển VM"]
+    assert sum(p["n"] for p in tl["points"]) == 4 and sum(p["followed"] for p in tl["points"]) == 1
+    assert changes.listing(db, days=3, now=NOW)["timeline"]["bucketMinutes"] == 60
+
+    monkeypatch.setattr(changes, "MAX_LIST", 2)
+    cut = changes.listing(db, days=10, now=NOW)
+    assert cut["truncated"] is True and len(cut["items"]) == 2 and sum(p["n"] for p in cut["timeline"]["points"]) == 4
+
+
+def test_listing_owner_scope_limits_flags_and_timeline(app_, db, monkeypatch):
+    from app.events import service as ev
+    cis = []
+    for key in ("cf-s1", "cf-s2"):
+        c = Ci(type="vm", source_kind="vcenter", source_key=key, name=key, status="active", attrs=json.dumps({"vcenterKey": "cfvc"}))
+        db.add(c)
+        db.flush()
+        cis.append(c.id)
+    for n, c in enumerate(cis + cis, 1):
+        db.add(ChangeLog(at=T + n * H, vcenter_key="cfvc", vc_event_id=n, kind="vm_reconfigured", ci_id=c, user_name="ops",
+                         object_type="vm", object_name="x", detail="{}"))
+    db.commit()
+    assert changes.listing(db, days=10, now=NOW)["followed"]["actions"] == 4
+    monkeypatch.setattr(ev, "scope_ci_ids", lambda _db, _osc: {cis[0]})        # owner of one system
+    got = changes.listing(db, days=10, now=NOW, osc=object())
+    assert got["followed"]["actions"] == 2 and len(got["items"]) == 2
+    assert sum(p["n"] for p in got["timeline"]["points"]) == 2
+
+
+def test_listing_recent_change_takes_the_incident(app_, db):
+    c = Ci(type="vm", source_kind="vcenter", source_key="cf-r1", name="cf-r1", status="active", attrs=json.dumps({"vcenterKey": "cfvc"}))
+    db.add(c)
+    db.flush()
+    for n, at in ((1, NOW - 30 * H), (2, NOW - 12 * H)):         # A, then B inside the last 24 h
+        db.add(ChangeLog(at=at, vcenter_key="cfvc", vc_event_id=n, kind="vm_reconfigured", ci_id=c.id, user_name="ops",
+                         object_type="vm", object_name="x", detail="{}"))
+    db.add(OpsIncident(ci_id=c.id, root_ci_id=c.id, group_key=f"ci:{c.id}", source="vcenter", title="x", status="open",
+                       peak_level="bad", opened_at=NOW - 10 * H))
+    db.commit()
+    got = changes.listing(db, days=10, now=NOW)
+    assert {i["followedByIncident"] for i in got["items"]} == {False, None}    # B (still open) takes the incident, not A
+    assert got["followed"]["followed"] == 0

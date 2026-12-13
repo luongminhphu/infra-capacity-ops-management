@@ -11,6 +11,7 @@
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #326) |
 | P1 | Hiệu năng (đo → Rust có điều kiện) + cân đối menu + chuẩn danh sách / khung phải + biểu đồ (chủ SP 12/12: làm sau N5, trước N6) | P1a–P1d, mỗi cái một PR | done (PR #327–#330, #332, P1c-3) — xem HISTORY "P1" |
 | P1e | Nút *Xuất Excel* cho mọi danh sách lọc — yêu cầu chủ SP 13/12 (uỷ quyền merge 15:39) | | done (PR #334) — xem HISTORY "P1e" |
+| TL | Đồ thị timeline (Nhật ký thay đổi, chi tiết sự cố, kế hoạch nâng cấp, bảo trì, chẩn đoán backup / Flex, vòng đời) — chủ SP 13/12 | | done (PR #336) — xem HISTORY "TL" |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | done |
 
 # Tiếp theo: N6 (chưa lập plan)

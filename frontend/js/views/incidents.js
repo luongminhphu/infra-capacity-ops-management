@@ -3,7 +3,7 @@
    monthly MTTA / MTTR, top CIs. Owner filter added by apiRequest. Data: incidents*, ci/<id>/timeline.
    ========================================================= */
 const INC_DEFAULT = { status: 'active', level: '', source: '', days: '' };
-const incState = { ...INC_DEFAULT, sel: '', stats: null, rows: new Map(), tl: null, tlChart: null };   // stats: 6 months, independent of the filters
+const incState = { ...INC_DEFAULT, sel: '', stats: null, rows: new Map(), tl30: null };   // stats: 6 months; tl30: 30-day timeline data {at, inc, chg} — both independent of the list filters
 // Workflow state of an incident (not a health level: the level glyph carries that) → plain text / neutral tag.
 const INC_STATUS = { open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' };
 const INC_VIEWS = [['active', 'Chưa đóng'], ...Object.entries(INC_STATUS), ['', 'Tất cả']];
@@ -13,11 +13,7 @@ const incDaysText = (v) => (INC_DAYS.find(([k]) => k === v) || [])[1];
 const INC_TRANSITION = { open: 'Mở', worse: 'Nặng hơn', better: 'Nhẹ hơn', clear: 'Hết', ip_on: 'Nhận IP', ip_off: 'Thôi giữ IP' };
 
 /* Minutes → "1 giờ 30 phút" / "45 phút" / "chưa có". */
-function incDuration(min) {
-  if (min === null || min === undefined) return 'chưa có';
-  const h = Math.floor(min / 60), m = Math.round(min % 60);
-  return h ? `${uiNumber(h)} giờ${m ? ` ${m} phút` : ''}` : `${m} phút`;
-}
+const incDuration = (min) => (min === null || min === undefined ? 'chưa có' : uiDuration(min * 6e4));
 
 /* The listed incidents (ordered like the list) as an Excel sheet. */
 async function incExport(btn) {
@@ -49,17 +45,20 @@ async function renderIncidentsView() {
   mount.innerHTML = uiLoading();
   try {
     const p = new URLSearchParams(Object.keys(INC_DEFAULT).map(k => [k, incState[k]]).filter(([, v]) => v));
-    const [list, stats, tlInc, tlChg] = await Promise.all([api.incidents.incidents({ query: p }), incState.stats || api.incidents.incidentStats({ query: { months: 6 } }),
-      api.incidents.incidents({ query: { days: 30 } }).catch(() => null), api.changes.changeLog({ query: { days: 30 } }).catch(() => null)]);   // the timeline is optional
+    const fresh = incState.tl30 && Date.now() - incState.tl30.at < 6e4;     // changing a filter does not reload the 30-day timeline
+    const [list, stats, tl30] = await Promise.all([api.incidents.incidents({ query: p }), incState.stats || api.incidents.incidentStats({ query: { months: 6 } }),
+      fresh ? incState.tl30 : Promise.all([api.incidents.incidents({ query: { days: 30 } }), api.changes.changeLog({ query: { days: 30 } })])
+        .then(([inc, chg]) => ({ at: Date.now(), inc, chg })).catch(() => null)]);   // the timeline is optional
     incState.stats = stats;
+    incState.tl30 = tl30;
     const ordered = [...list.items].sort((a, b) => uiLevelCmp(a.level, b.level));   // stable: newest first inside a level
     incState.rows = new Map(ordered.map(i => [String(i.id), i]));
     incState.list = { ordered, sources: list.sources, truncated: list.truncated };
     if (!id && !ordered.some(i => String(i.id) === String(incState.sel))) incState.sel = ordered.length ? String(ordered[0].id) : '';
-    if (incState.tlChart) { incState.tlChart.dispose(); incState.tlChart = null; }
-    mount.innerHTML = incListHtml(list, ordered, stats) + incTimelinePanelHtml(tlInc, tlChg);
+    const panel = incTimelinePanelHtml(tl30);
+    mount.innerHTML = incListHtml(list, ordered, stats) + panel.html;
     const tl = mount.querySelector('#incTimeline');
-    if (tl) incState.tlChart = incTimelineDraw(tl, ['Sự cố', 'Thay đổi'], incState.tl.pts);
+    if (tl) uiTimelineDraw(tl, ['Sự cố', 'Thay đổi'], panel.pts, { bucket: 864e5 });
     refreshIcons();
     keep();
     if (incState.sel) incSelect(incState.sel, false, !!id);
@@ -156,6 +155,7 @@ async function incSelect(id, focus, open) {
     const imp = row ? early : await impact(i.ci);
     if (incState.sel !== String(id)) return;      // another row was picked meanwhile
     box.innerHTML = incDetailHtml(i, imp);
+    requestAnimationFrame(() => { if (incState.sel === String(id)) incDrawDetail(i); });   // after the pane has a width
     refreshIcons();
     if (sheet) uiSheet(box.closest('.hm-split'), true);
   } catch (err) {
@@ -172,84 +172,31 @@ function incEventsHtml(events, link) {
       <p class="home-item-detail">${esc(uiDateTime(e.at, 'short'))} · ${esc(e.sourceLabel)}${e.detail ? `: ${esc(e.detail)}` : ''}</p></div></li>`).join('')}</ul>`;
 }
 
-/* Timeline (ECharts, U-05): lanes on a time axis, point = one hour of one lane (count when several), shape = MASTER §3 glyph of the worst level.
-   pts: [{ t (ms), lane (index), level, tip (plain text), href }]. The axis is the last 30 days up to now (older points widen it,
-   nothing reaches into the future). ≤ 480 px the chart is skipped: the table below is the view. */
-const INC_TL_SYMBOL = { ok: 'circle', warn: 'path://M0,50 Q50,0 100,50 Q50,100 0,50 Z M50,30 A20,20 0 1,0 50,70 A20,20 0 1,0 50,30 Z',   // eye
-  bad: 'triangle', crit: 'path://M30,5 L70,5 L95,30 L95,70 L70,95 L30,95 L5,70 L5,30 Z' };   // octagon
-const INC_TL_MAX = 400, INC_TL_DAYS = 30, INC_TL_TIP_LINES = 6;
-function incTimelineLegend() {
-  return `<div class="inc-tl-legend" aria-label="Chú giải">${['ok', 'warn', 'bad', 'crit'].map(uiLevelPill).join('')}${uiTag('Thay đổi / không mức')}</div>`;
-}
-function incTimelineHtml(tableHtml, note) {
-  const narrow = matchMedia('(max-width: 480px)').matches;
-  return `${narrow ? '' : `<div data-inc-tl-box><div class="inc-tl" data-inc-tl role="group" aria-label="Timeline"></div>${incTimelineLegend()}</div>`}${note ? `<p class="muted-sub">${esc(note)}</p>` : ''}
-    <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary>${tableHtml}</details>`;
-}
-
-/* Points of the same lane and hour become one marker (worst level, count, tooltip lists them). */
-function incTimelineBuckets(pts) {
-  const m = new Map();
-  for (const x of pts) {
-    const k = `${x.lane}|${Math.floor(x.t / 36e5)}`, b = m.get(k);
-    if (b) b.items.push(x); else m.set(k, { lane: x.lane, items: [x], t: Math.floor(x.t / 36e5) * 36e5 + 18e5 });
-  }
-  return [...m.values()].map(b => {
-    const level = uiWorst('', ...b.items.map(x => x.level).filter(Boolean));
-    const n = b.items.length, lines = b.items.slice(0, INC_TL_TIP_LINES).map(x => x.tip);
-    return { t: n === 1 ? b.items[0].t : b.t, lane: b.lane, level, n, href: n === 1 ? b.items[0].href : '',
-      tip: n === 1 ? lines[0] : `${n} mục (${uiDateTime(b.t, 'short')} + 1 giờ)\n${lines.join('\n')}${n > lines.length ? `\n… và ${n - lines.length} mục khác (xem bảng)` : ''}` };
-  });
-}
-
-function incTimelineDraw(root, lanes, pts) {
-  const el = root.querySelector('[data-inc-tl]');
-  if (!el || !pts.length) { if (el) el.closest('[data-inc-tl-box]').remove(); return null; }
-  el.style.height = `${96 + lanes.length * 44}px`;
-  const now = Date.now(), max = now, min = Math.min(now - INC_TL_DAYS * 864e5, ...pts.map(x => x.t));
-  const day = (v) => new Date(v).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit' });
-  const data = incTimelineBuckets(pts.filter(x => x.t <= max));
-  return uiEChart(el, (p) => {
-    const color = { ok: p.ok, warn: p.warn, bad: p.bad, crit: p.crit };
-    return {
-      grid: { left: 8, right: 16, top: 12, bottom: 28, containLabel: true },
-      tooltip: { trigger: 'item' },
-      tipText: (x) => x.data.tip,
-      xAxis: { type: 'time', min, max, axisLabel: { color: p.muted, formatter: day }, axisLine: { lineStyle: { color: p.axis } }, splitLine: { lineStyle: { color: p.grid } } },
-      yAxis: { type: 'category', data: lanes, inverse: true, axisLabel: { color: p.muted }, axisLine: { lineStyle: { color: p.axis } }, splitLine: { show: true, lineStyle: { color: p.grid } } },
-      series: [{ type: 'scatter', cursor: 'pointer', labelLayout: { hideOverlap: true }, data: data.map(x => ({ value: [x.t, x.lane], tip: x.tip, href: x.href,
-        symbol: INC_TL_SYMBOL[x.level] || 'circle', symbolSize: x.n > 1 ? 18 : 13,
-        label: { show: x.n > 1, position: 'top', formatter: String(x.n), color: p.text, fontSize: 11 },
-        itemStyle: { color: color[x.level] || p.series[0], borderColor: p.text, borderWidth: 1 } })) }],
-    };
-  }, (e) => { if (e.data && e.data.href) location.hash = e.data.href; });
-}
-
 /* Event of the CI timeline / incident row → timeline point. */
 const incEventPoint = (e, lane) => ({ t: Date.parse(e.at), lane, level: e.level, href: e.incidentId ? `#/incidents?id=${e.incidentId}` : '',
   tip: `${INC_TRANSITION[e.transition] || e.transition}: ${e.title}\n${uiDateTime(e.at, 'short')} · ${e.sourceLabel}` });
 const incChangePoint = (c, lane) => { const obj = c.object || (c.ci && c.ci.name) || ''; return ({ t: Date.parse(c.at), lane, level: '', href: c.ci ? `#/entity?type=ci&id=${encodeURIComponent(c.ci.id)}` : '',
-  obj, title: `${c.kindLabel}${c.message ? `: ${c.message}` : ''}`,
-  tip: `${c.kindLabel}: ${obj || 'không rõ'}\n${uiDateTime(c.at, 'short')} · ${c.user || 'hệ thống'}${c.message ? `\n${c.message}` : ''}` }); };
+  obj, ip: c.ip, title: `${c.kindLabel}${c.message ? `: ${c.message}` : ''}`,
+  tip: `${c.kindLabel}: ${obj || 'không rõ'}${c.ip ? ` (${c.ip})` : ''}\n${uiDateTime(c.at, 'short')} · ${c.user || 'hệ thống'}${c.message ? `\n${c.message}` : ''}` }); };
 
-/* The chart as a real table: one row per plotted item (incidents and changes), newest first. */
-function incTimelineTable(pts) {
-  const link = (x, text) => x.href ? `<a href="${esc(x.href)}">${esc(text)}</a>` : esc(text);
-  return `<div class="table-scroll" role="region" tabindex="0" aria-label="Timeline dạng bảng"><table class="data-table inc-tl-table"><thead><tr><th>Thời điểm</th><th>Mức</th><th>Đối tượng</th><th>Tiêu đề</th></tr></thead>
-    <tbody>${pts.slice(0, INC_TL_MAX).map(x => `<tr><td>${esc(uiDateTime(x.t, 'short'))}</td><td>${x.level ? uiLevelPill(x.level) : uiTag('Thay đổi')}</td><td>${esc(x.obj || UI_DASH)}</td><td>${link(x, x.title)}</td></tr>`).join('')}${pts.length > INC_TL_MAX ? `<tr><td colspan="4" class="muted-sub">… và ${fmtInt(pts.length - INC_TL_MAX)} mục khác</td></tr>` : ''}</tbody></table></div>`;
-}
-
-/* 30 days of incidents + changes on the incidents page; null when either list is unavailable. */
-function incTimelinePanelHtml(incs, chg) {
-  if (!incs || !chg) return '';
-  const inc = incs.items.filter(i => i.openedAt).map(i => { const title = `Sự cố #${i.id}: ${i.title}`; return { t: Date.parse(i.openedAt), lane: 0, level: i.level, href: `#/incidents?id=${i.id}`,
+/* 30 days of incidents + changes on the incidents page: incidents one by one, changes as the server's counts per Vietnam day (never cut at 1.000).
+   Returns {html, pts}; no data (either list unavailable) → empty. */
+function incTimelinePanelHtml(d) {
+  if (!d || !d.chg.timeline) return { html: '', pts: [] };
+  const { inc, chg } = d, tl = chg.timeline;
+  const incPts = inc.items.filter(i => i.openedAt).map(i => { const title = `Sự cố #${i.id}: ${i.title}`; return { t: Date.parse(i.openedAt), lane: 0, level: i.level, href: `#/incidents?id=${i.id}`,
     obj: i.ci ? i.ci.name : '', title, tip: `${title}\n${uiDateTime(i.openedAt, 'short')} · ${i.sourceLabel}` }; });
   const cg = chg.items.filter(c => c.at).map(c => incChangePoint(c, 1));
-  const all = [...inc, ...cg].sort((a, b) => b.t - a.t), cut = all.length > INC_TL_MAX;
-  incState.tl = { pts: all.slice(0, INC_TL_MAX) };
-  return `<section class="panel" id="incTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline 30 ngày</div>
-    <p class="panel-sub">Sự cố và thay đổi toàn hệ thống. Bấm một điểm để mở sự cố hoặc đối tượng; số trên điểm là số mục trong cùng giờ.</p>
-    ${incTimelineHtml(incTimelineTable(all), cut ? `Chỉ vẽ ${fmtInt(INC_TL_MAX)} điểm mới nhất trên ${fmtInt(all.length)}; bảng có đủ.` : '')}</section>`;
+  const day = tl.bucketMinutes * 6e4;
+  const counts = tl.points.map(p => ({ t: Date.parse(p.t), lane: 1, level: '', n: p.n,
+    tip: `Thay đổi: ${fmtInt(p.n)} · ${uiDateTime(p.t, day === 864e5 ? 'date' : 'short')} ${uiTimelineLabel(day)}` }));
+  const html = `<section class="panel" id="incTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline 30 ngày</div>
+    <p class="panel-sub">Sự cố và thay đổi toàn hệ thống.</p>
+    ${uiTimelineHtml({ table: uiTimelineTable([...incPts, ...cg].sort((a, b) => b.t - a.t)),
+      note: chg.truncated ? 'Bảng chỉ có 1.000 thay đổi mới nhất; đồ thị đếm đủ.' : '',
+      read: 'Mỗi điểm là sự cố hoặc thay đổi trong cùng ngày (ngày theo giờ Việt Nam); hình theo mức; bấm điểm lẻ để mở sự cố hoặc đối tượng; số trên điểm là số mục gộp.' })}
+    </section>`;
+  return { html, pts: [...incPts, ...counts] };
 }
 
 // Pick from the people who can use the app (name only), like the Inbox "Ai xử lý" select; '' = unassign.
@@ -271,6 +218,32 @@ async function incPickAssignee(id, current, currentName) {
   });
 }
 
+/* One sentence that always shows, even when the chart is not drawn: when it opened, how fast it was picked up / closed, what changed before. */
+function incSummary(i) {
+  const open = Date.parse(i.openedAt), now = Date.now(), min = (t) => (t - open) / 6e4, n = (i.changesBefore || []).length;
+  const ack = i.ackedAt ? `nhận sau ${incDuration(min(Date.parse(i.ackedAt)))}` : i.status === 'resolved' ? 'không ai nhận' : `chưa ai nhận (đã ${incDuration(min(now))})`;
+  const end = i.resolvedAt ? `đóng sau ${incDuration(min(Date.parse(i.resolvedAt)))}` : `đang mở ${incDuration(min(now))}`;
+  return `Mở ${uiDateTime(i.openedAt, 'short')}; ${ack}; ${end}. ${n ? `${fmtInt(n)} thay đổi` : 'Không có thay đổi'} trên các đối tượng trong 24 giờ trước.`;
+}
+
+function incTimelineHtml(i) {
+  return `<div class="hm-d-sec" id="incDetailTl"><h4>Dòng thời gian</h4><p>${esc(incSummary(i))}</p>
+    ${uiTimelineHtml({ read: 'Mỗi điểm là một thay đổi hoặc sự kiện; vạch đứng là mốc Mở / Nhận / Đóng; dải mờ là thời gian chờ nhận (từ lúc mở) và thời gian xử lý (từ lúc mở đến lúc đóng). Danh sách bên dưới có đủ chi tiết.',
+      legend: ['Dải mờ: chờ nhận / xử lý'] })}</div>`;
+}
+
+function incDrawDetail(i) {
+  const root = $('#incDetailTl');
+  if (!root) return;
+  const open = Date.parse(i.openedAt), now = Date.now(), ack = i.ackedAt && Date.parse(i.ackedAt), end = i.resolvedAt ? Date.parse(i.resolvedAt) : now;
+  const chg = (i.changesBefore || []).filter(c => c.at).map(c => incChangePoint(c, 0)), ev = i.events.map(e => incEventPoint(e, 1));
+  const all = [...chg, ...ev], min = Math.min(open - 36e5, ...all.map(x => x.t)), last = Math.max(end, ...all.map(x => x.t));
+  const max = i.resolvedAt || last > now ? last + Math.max(36e5, (last - min) * 0.05) : now;
+  const marks = [{ t: open, label: 'Mở' }, ...(ack ? [{ t: ack, label: 'Nhận' }] : []), ...(i.resolvedAt ? [{ t: end, label: 'Đóng' }] : [])];
+  const areas = [{ from: open, to: ack || end, label: 'Chờ nhận' }, ...(end > open ? [{ from: open, to: end, label: 'Xử lý (từ lúc mở)' }] : [])];
+  uiTimelineDraw(root, ['Thay đổi', 'Sự kiện'], all, { min, max, marks, areas, describedBy: 'incEvList incChgList' });
+}
+
 function incDetailHtml(i, imp) {
   const tk = '<button class="btn btn-secondary btn-sm" type="button" data-inc-act="ticket">Số phiếu SDP</button>';
   const act = i.status === 'resolved' ? `<div class="hm-d-actions">${tk}</div>` : `<div class="hm-d-actions">
@@ -288,8 +261,9 @@ function incDetailHtml(i, imp) {
     ${act}
     <dl class="sp-dl">${facts.map(([k, v]) => `<div class="sp-dl-item"><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>
     ${imp ? `<div class="hm-d-sec"><h4>Tác động</h4><p>${esc(enImpactText(imp))}</p></div>` : ''}
-    <div class="hm-d-sec"><h4>Diễn biến</h4>${incEventsHtml(i.events)}</div>
-    <div class="hm-d-sec"><h4>Thay đổi trong 24 giờ trước sự cố</h4><p class="muted-sub">Event vCenter trên các đối tượng của sự cố: ai đổi gì ngay trước khi lỗi.</p>${chgListHtml(i.changesBefore || [])}</div>`;
+    ${incTimelineHtml(i)}
+    <div class="hm-d-sec"><h4>Diễn biến</h4><div id="incEvList">${incEventsHtml(i.events)}</div></div>
+    <div class="hm-d-sec"><h4>Thay đổi trong 24 giờ trước sự cố</h4><p class="muted-sub">Event vCenter trên các đối tượng của sự cố: ai đổi gì ngay trước khi lỗi.</p><div id="incChgList">${chgListHtml(i.changesBefore || [])}</div></div>`;
 }
 
 function incBind(mount) {
@@ -329,7 +303,7 @@ function incBind(mount) {
       }
       try {
         await api.incidents.incidentAction(id, action, { body });
-        if (action === 'ack' || action === 'resolve') incState.stats = null;        // MTTA / MTTR move on ack and resolve
+        if (action === 'ack' || action === 'resolve') incState.stats = incState.tl30 = null;        // MTTA / MTTR move on ack and resolve
         renderIncidentsView();
       }
       catch (err) { uiAlert(err.message); }
@@ -356,12 +330,13 @@ const chgState = { kind: '', user: '', q: '', days: '7', ci: '' };
 let chgList = null;      // last result, kept out of chgState (that object builds the query + hash)
 
 /* One change row: object (+ IP for VMs, rule 9), what, who, when. Shared by the page, the entity card and the incident page. */
+const CHG_FOLLOWED = '◆ Có sự cố trong 24 giờ sau';
 function chgRowHtml(c) {
   const obj = c.ci ? `<a href="#/entity?type=ci&id=${encodeURIComponent(c.ci.id)}">${esc(c.object || c.ci.name)}</a>` : esc(c.object || 'không rõ');
   return `<tr><td>${c.at ? esc(uiDateTime(c.at, 'short')) : uiTag('snapshot')}</td><td>${uiTag(c.kindLabel)}</td>
     <td>${obj}${c.vcenterKey ? `<span class="muted-sub">${esc(c.vcenterKey)}</span>` : ''}</td><td class="mono">${c.ip ? esc(c.ip) : '<span class="muted-sub">chưa có</span>'}</td>
     <td>${esc(c.user || (c.source === 'snapshot' ? 'không rõ (so sánh snapshot)' : 'hệ thống'))}</td>
-    <td>${esc(c.message || '')}</td></tr>`;
+    <td>${c.followedByIncident === true ? `${uiTag(CHG_FOLLOWED)} ` : ''}${esc(c.message || '')}</td></tr>`;
 }
 
 function chgListHtml(items) {
@@ -373,7 +348,7 @@ function chgListHtml(items) {
 function chgFailTable(title, head, rows) {
   const pct = (r) => (r.pct == null ? UI_DASH : `${uiNumber(r.pct, 1)} %`);
   return `<div><div class="muted-sub"><b>${esc(title)}</b></div><div class="table-scroll" role="region" tabindex="0" aria-label="${esc(title)}">
-    <table class="data-table"><thead><tr><th>${esc(head)}</th><th class="num">Thay đổi</th><th class="num">Gây sự cố</th><th class="num">Tỷ lệ</th></tr></thead>
+    <table class="data-table"><thead><tr><th>${esc(head)}</th><th class="num">Thay đổi</th><th class="num">Có sự cố sau</th><th class="num">Tỷ lệ</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td>${esc(r.name)}</td><td class="num">${uiNumber(r.changes)}</td><td class="num">${uiNumber(r.failed)}</td><td class="num">${pct(r)}</td></tr>`).join('')
       || `<tr><td colspan="4">${UI_DASH}</td></tr>`}</tbody></table></div></div>`;
 }
@@ -381,19 +356,42 @@ function chgFailTable(title, head, rows) {
 function chgFailHtml(f) {
   if (!f) return '';
   const t = f.total, max = Math.max(1, ...f.byHour.map(h => h.changes));
-  const hours = f.byHour.map(h => `<div class="chg-hour" title="${esc(`${h.hour} giờ: ${h.changes} thay đổi, ${h.failed} gây sự cố`)}">
+  const hours = f.byHour.map(h => `<div class="chg-hour" title="${esc(`${h.hour} giờ: ${h.changes} thay đổi, ${h.failed} có sự cố sau`)}">
     <span class="chg-bar" style="height:${Math.round(h.changes * 100 / max)}%"><i style="height:${h.changes ? Math.round(h.failed * 100 / h.changes) : 0}%"></i></span><small>${h.hour}</small></div>`).join('');
   return `<details class="panel"><summary class="panel-title">Thay đổi dẫn tới sự cố — ${uiNumber(t.failed)} / ${uiNumber(t.changes)} trong 12 tháng</summary>
-    <p class="panel-sub">Thao tác có người thực hiện được tính là gây sự cố khi nó là thao tác gần nhất trên cùng đối tượng trước một sự cố mở trong ${uiNumber(f.windowHours)} giờ (không tính DRS / HA, không lan sang host / cluster, chưa tính ${uiNumber(f.windowHours)} giờ gần nhất).</p>
-    ${uiKpiStrip([{ label: 'Thay đổi 12 tháng', value: uiNumber(t.changes) }, { label: 'Gây sự cố', value: uiNumber(t.failed) },
+    <p class="panel-sub">Thao tác có người thực hiện được tính là "có sự cố sau" khi nó là thao tác gần nhất trên cùng đối tượng trước một sự cố mở trong ${uiNumber(f.windowHours)} giờ (không tính DRS / HA, không lan sang host / cluster, chưa tính ${uiNumber(f.windowHours)} giờ gần nhất).</p>
+    ${uiKpiStrip([{ label: 'Thay đổi 12 tháng', value: uiNumber(t.changes) }, { label: 'Có sự cố sau', value: uiNumber(t.failed) },
       { label: 'Tỷ lệ', value: t.pct == null ? UI_DASH : uiNumber(t.pct, 1), unit: t.pct == null ? '' : '%' }])}
     <div class="chg-fail-grid">
       ${chgFailTable('Theo tháng', 'Tháng', f.byMonth.filter(r => r.changes).map(r => ({ ...r, name: `${r.month.slice(5)}/${r.month.slice(0, 4)}` })))}
       ${chgFailTable('Theo loại thay đổi', 'Loại', f.byKind.map(r => ({ ...r, name: r.label })))}
       ${chgFailTable('Theo cluster (10 cao nhất)', 'Cluster', f.byCluster.map(r => ({ ...r, name: r.cluster })))}
     </div>
-    <div class="muted-sub"><b>Theo giờ trong ngày (giờ Việt Nam)</b> — chiều cao = số thay đổi, phần đậm = gây sự cố</div>
+    <div class="muted-sub"><b>Theo giờ trong ngày (giờ Việt Nam)</b> — chiều cao = số thay đổi, phần đậm = có sự cố sau</div>
     <div class="chg-hours" role="img" aria-label="Số thay đổi theo giờ trong ngày">${hours}</div></details>`;
+}
+
+/* Server-grouped counts (never cut at 1.000): one point per lane and hour / day; ◆ = some change in it had an incident on the same object within 24 h. */
+function chgTimelineHtml(d) {
+  const tl = d.timeline, f = d.followed;
+  if (!tl || !tl.points.length) return '';
+  const unit = tl.bucketMinutes === 60 ? 'giờ' : 'ngày';
+  const sentence = f && f.actions >= 5 ? `${fmtInt(f.followed)} / ${fmtInt(f.actions)} thao tác của người (${fmtInt(d.days)} ngày, trừ ${fmtInt(f.windowHours)} giờ cuối) có sự cố trên cùng đối tượng trong ${fmtInt(f.windowHours)} giờ sau (${uiNumber(f.pct, 1)} %). Con số này tính trên mọi thao tác trong phạm vi, không theo bộ lọc loại / người.` : '';
+  return `<div id="chgTimeline">
+    ${uiTimelineHtml({ note: d.truncated ? 'Danh sách bên dưới chỉ có 1.000 thay đổi mới nhất; đồ thị đếm đủ.' : '', legend: [CHG_FOLLOWED], levels: false,
+      read: `Mỗi điểm là số thay đổi của một nhóm trong cùng ${unit}${unit === 'ngày' ? ' (ngày theo giờ Việt Nam)' : ''}. Hình ◆ = có ít nhất một thao tác có sự cố trên cùng đối tượng trong 24 giờ sau; danh sách bên dưới có đủ chi tiết.` })}
+    ${sentence ? `<p>${esc(sentence)}</p>` : ''}</div>`;
+}
+
+function chgDrawTimeline(d) {
+  const root = $('#chgTimeline');
+  if (!root) return;
+  const tl = d.timeline, size = tl.bucketMinutes * 6e4, day = size === 864e5;
+  const pts = tl.points.map(p => ({ t: Date.parse(p.t), lane: p.lane, level: '', n: p.n, followed: p.followed,
+    tip: `${tl.lanes[p.lane]}: ${fmtInt(p.n)} thay đổi · ${uiDateTime(p.t, day ? 'date' : 'short')} ${uiTimelineLabel(size)}${p.followed ? `\n${fmtInt(p.followed)} có sự cố trong 24 giờ sau` : ''}` }));
+  // the axis runs over whole buckets: from the first bucket's start to the end of the last one (or now, when the data was read a while ago)
+  const min = Math.min(Date.parse(tl.since), ...pts.map(p => p.t)), max = Math.max(Date.parse(tl.until), Date.now(), ...pts.map(p => p.t + size));
+  uiTimelineDraw(root, tl.lanes, pts, { min, max, bucket: size, symbol: (x) => (x.followed ? 'diamond' : 'circle'), describedBy: 'chgList' });
 }
 
 async function renderChangesView() {
@@ -418,10 +416,12 @@ async function renderChangesView() {
       </div>
       <div class="panel-toolbar">${uiXlsxButton('data-chg-xlsx', d.items.length)}</div>
       ${chgState.ci ? `<p class="muted-sub">Đang lọc theo CI #${esc(chgState.ci)} · <button class="btn btn-ghost btn-sm" type="button" data-chg-clear-ci>Bỏ lọc</button></p>` : ''}
-      ${chgListHtml(d.items)}${d.truncated ? '<p class="muted-sub">Chỉ hiện 1.000 thay đổi mới nhất — thu hẹp bộ lọc.</p>' : ''}</section>
+      ${chgTimelineHtml(d)}
+      <div id="chgList">${chgListHtml(d.items)}</div>${d.truncated ? '<p class="muted-sub">Chỉ hiện 1.000 thay đổi mới nhất — thu hẹp bộ lọc.</p>' : ''}</section>
     ${d.snapshot.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Chỉ thấy qua so sánh snapshot</div>
       <p class="panel-sub">VM thêm / bớt / đổi cấu hình giữa hai lần đồng bộ mà không có event tương ứng (event đã quá hạn lưu của vCenter hoặc chưa đọc).</p>
       ${chgListHtml(d.snapshot)}</section>` : ''}${chgFailHtml(fail)}`;
+    chgDrawTimeline(d);
     refreshIcons();
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }

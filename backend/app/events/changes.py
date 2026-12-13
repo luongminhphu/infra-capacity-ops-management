@@ -22,6 +22,14 @@ KIND_LABELS = {"vm_created": "Tạo VM", "vm_removed": "Xoá VM", "vm_reconfigur
                "vm_powered_on": "Bật VM", "vm_powered_off": "Tắt VM", "host_connection_lost": "Host mất kết nối",
                "host_maintenance_enter": "Host vào bảo trì", "host_maintenance_exit": "Host ra khỏi bảo trì",
                "ha_vm_restarted": "HA khởi động lại VM", "ha_host_failed": "HA: host lỗi", "alarm_status": "Alarm đổi trạng thái"}
+# Timeline lanes (fixed order): kind -> lane label.
+KIND_GROUP = {"vm_created": "Tạo / xoá VM", "vm_removed": "Tạo / xoá VM", "vm_reconfigured": "Cấu hình / nguồn VM",
+              "vm_powered_on": "Cấu hình / nguồn VM", "vm_powered_off": "Cấu hình / nguồn VM", "vm_migrated": "Di chuyển VM",
+              "host_connection_lost": "Host", "host_maintenance_enter": "Host", "host_maintenance_exit": "Host",
+              "ha_vm_restarted": "HA / alarm", "ha_host_failed": "HA / alarm", "alarm_status": "HA / alarm"}
+LANES = list(dict.fromkeys(KIND_GROUP.values()))
+LANE_OF = {k: LANES.index(v) for k, v in KIND_GROUP.items()}
+_UNSET = object()      # "scope ids not computed yet" (None means unrestricted)
 # Changes that are incidents by themselves (no "cleared" state): turned into ops_event rows by events.service.run.
 POINT_LEVEL = {"ha_host_failed": "crit", "host_connection_lost": "crit", "ha_vm_restarted": "bad"}
 BEFORE_INCIDENT = dt.timedelta(hours=24)
@@ -104,8 +112,37 @@ def listing(db: Session, kind: Optional[str] = None, user: Optional[str] = None,
     rows = qry.order_by(ChangeLog.at.desc(), ChangeLog.id.desc()).limit(MAX_LIST + 1).all()
     users = sorted({u for (u,) in db.query(ChangeLog.user_name).filter(ChangeLog.at >= since, ChangeLog.user_name.isnot(None)).distinct()})
     snapshot = _unexplained(db, days, rows) if not (kind or user or ci or ids is not None) else []
-    return {"items": _rows(db, rows[:MAX_LIST]), "truncated": len(rows) > MAX_LIST, "users": users,
-            "kinds": [{"key": k, "label": KIND_LABELS[k]} for k in CHANGE_KINDS], "snapshot": snapshot, "days": days}
+    # The reference set ignores the kind / user / q / ci filters: an incident credits the LAST change on its CI, filtered or not.
+    flags = {i: bad for i, _, _, _, bad in _marked(db, since, now - FAIL_WINDOW, osc, ids)}
+    truncated = len(rows) > MAX_LIST
+    items = _rows(db, rows[:MAX_LIST])
+    for it in items:
+        it["followedByIncident"] = flags.get(it["id"])
+    n_followed = sum(flags.values())
+    return {"items": items, "truncated": truncated, "users": users,
+            "kinds": [{"key": k, "label": KIND_LABELS[k]} for k in CHANGE_KINDS], "snapshot": snapshot, "days": days,
+            "followed": {"actions": len(flags), "followed": n_followed, "windowHours": int(FAIL_WINDOW.total_seconds() // 3600),
+                         "pct": _pct(n_followed, len(flags))},
+            "timeline": _timeline([(r.at, r.kind, r.id) for r in rows] if not truncated else
+                                  qry.with_entities(ChangeLog.at, ChangeLog.kind, ChangeLog.id).all(), flags, since, now, days)}
+
+
+def _timeline(rows: List[Any], flags: Dict[int, bool], since: dt.datetime, now: dt.datetime, days: int) -> Dict[str, Any]:
+    """Counts per lane x bucket over ALL matching rows (not cut at MAX_LIST). Lane = KIND_GROUP, bucket = hour (<= 7 days) or Vietnam day."""
+    from ..timeutil import vn_day_start
+    step = 60 if days <= 7 else 1440
+    # shortcut: bucketed in Python after fetching three columns (no SQL bucket function shared by SQLite / PostgreSQL); move to SQL if rows reach millions.
+    acc: Dict[Any, List[int]] = {}
+    for at, k, i in rows:
+        lane = LANE_OF[k]                              # kinds are limited to CHANGE_KINDS at store()
+        t = at.replace(minute=0, second=0, microsecond=0) if step == 60 else vn_day_start(at)
+        b = acc.setdefault((t, lane), [0, 0])
+        b[0] += 1
+        b[1] += bool(flags.get(i))
+    used = sorted({lane for _, lane in acc})
+    pos = {lane: j for j, lane in enumerate(used)}
+    return {"bucketMinutes": step, "lanes": [LANES[x] for x in used], "since": _iso(since), "until": _iso(now),
+            "points": [{"t": _iso(t), "lane": pos[lane], "n": b[0], "followed": b[1]} for (t, lane), b in sorted(acc.items())]}
 
 
 def _unexplained(db: Session, days: int, events: List[ChangeLog]) -> List[Dict[str, Any]]:
@@ -133,10 +170,11 @@ def _unexplained(db: Session, days: int, events: List[ChangeLog]) -> List[Dict[s
     return out_rows[:MAX_LIST]
 
 
-def _period(db: Session, lo: dt.datetime, hi: dt.datetime, osc=None):
+def _period(db: Session, lo: dt.datetime, hi: dt.datetime, osc=None, ids: Any = _UNSET):
     from .service import scope_ci_ids
     q = db.query(ChangeLog).filter(ChangeLog.at >= lo, ChangeLog.at < hi)
-    ids = scope_ci_ids(db, osc)
+    if ids is _UNSET:
+        ids = scope_ci_ids(db, osc)
     return q if ids is None else q.filter(ChangeLog.ci_id.in_(list(ids) or [-1]))
 
 
@@ -212,21 +250,16 @@ def _cluster_labels(db: Session, ids: List[int]) -> Dict[int, str]:
     return {i: f"{n} ({vc})" if n in dup and vc else n for i, (n, vc) in rows.items()}
 
 
-def failure_stats(db: Session, months: int = 12, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    """Share of change actions done by a person (DRS / HA moves have no user) followed by an incident on the same CI within
-    FAIL_WINDOW — by month, kind, cluster and Vietnam hour. Direct CI match only; no spread to host / cluster. Changes of the
-    last FAIL_WINDOW are left out (their window is still open)."""
-    from ..kpi import _months
-    from ..timeutil import to_vn_date, vn_to_utc
+def _marked(db: Session, since: dt.datetime, until: dt.datetime, osc=None, ids: Any = _UNSET) -> List[Any]:
+    """Reference set of change actions done by a person in [since, until) → [(id, at, kind, ci_id, followed)], where followed =
+    an incident (visible sources only) opened on the same CI within FAIL_WINDOW after it (see failure_marks)."""
     from .models import OpsEvent, OpsIncident
     from .service import _hidden_sources
-    now = now or dt.datetime.utcnow()
-    ms = _months(now, months)
-    since = vn_to_utc(dt.date.fromisoformat(ms[0] + "-01"))
-    rows = _period(db, since, now - FAIL_WINDOW, osc).filter(ChangeLog.kind.in_(CHANGE_ACTIONS), ChangeLog.user_name.isnot(None)) \
-        .with_entities(ChangeLog.at, ChangeLog.kind, ChangeLog.ci_id).all()
+    # Changes up to until + FAIL_WINDOW credit incidents too (a later change on the CI takes the incident), then only [since, until) is kept.
+    rows = _period(db, since, until + FAIL_WINDOW, osc, ids).filter(ChangeLog.kind.in_(CHANGE_ACTIONS), ChangeLog.user_name.isnot(None)) \
+        .with_entities(ChangeLog.id, ChangeLog.at, ChangeLog.kind, ChangeLog.ci_id).all()
     iq = db.query(OpsIncident.id, OpsIncident.opened_at, OpsIncident.ci_id, OpsIncident.root_ci_id) \
-        .filter(OpsIncident.opened_at > since, OpsIncident.opened_at <= now + FAIL_WINDOW)
+        .filter(OpsIncident.opened_at > since, OpsIncident.opened_at <= until + FAIL_WINDOW)
     hidden = _hidden_sources(db)
     if hidden:
         iq = iq.filter(OpsIncident.source.notin_(hidden))
@@ -242,11 +275,24 @@ def failure_stats(db: Session, months: int = 12, osc=None, now: Optional[dt.date
             by_ci.setdefault(c, []).append(opened)
     for xs in by_ci.values():
         xs.sort()
-    marks = failure_marks([(r[0], r[2]) for r in rows], by_ci)
+    marks = failure_marks([(r[1], r[3]) for r in rows], by_ci)
+    return [(*r, bad) for r, bad in zip(rows, marks) if r[1] < until]
+
+
+def failure_stats(db: Session, months: int = 12, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """Share of change actions done by a person (DRS / HA moves have no user) followed by an incident on the same CI within
+    FAIL_WINDOW — by month, kind, cluster and Vietnam hour. Direct CI match only; no spread to host / cluster. Changes of the
+    last FAIL_WINDOW are left out (their window is still open)."""
+    from ..kpi import _months
+    from ..timeutil import to_vn_date, vn_to_utc
+    now = now or dt.datetime.utcnow()
+    ms = _months(now, months)
+    since = vn_to_utc(dt.date.fromisoformat(ms[0] + "-01"))
+    rows = _marked(db, since, now - FAIL_WINDOW, osc)
     cluster = _cluster_of(db) if rows else {}
     mon, kind, clu = {m: [0, 0] for m in ms}, {}, {}
     hour = [[0, 0] for _ in range(24)]
-    for (at, k, ci), bad in zip(rows, marks):
+    for _, at, k, ci, bad in rows:
         buckets = [mon.setdefault(f"{to_vn_date(at):%Y-%m}", [0, 0]), kind.setdefault(k, [0, 0]), hour[(at + dt.timedelta(hours=7)).hour]]
         if ci in cluster:
             buckets.append(clu.setdefault(cluster[ci], [0, 0]))

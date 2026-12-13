@@ -20,10 +20,31 @@ function bkdEvidence(e) {
   return `<li><div><b>${esc(BKD_KIND[e.kind] || e.kind)}</b> · ${e.measuredAt ? bkDate(e.measuredAt) : 'không có giờ đo'} · ${esc(BKD_CONF[e.confidence] || '')}</div>${body}</li>`;
 }
 
+/* Timeline of one cluster: first / last failed job (lane "Job lỗi") + measurements that match the failure time (lane "Bằng chứng").
+   Evidence read later ("current_only") is not drawn. The old list stays below as the table. Drawn when the <details> opens, destroyed when it closes. */
+function bkdTimeline(d) {
+  const f = Date.parse(d.firstAt), l = Date.parse(d.lastAt), timed = d.evidence.filter(e => e.measuredAt);
+  const k = timed.filter(e => e.confidence === 'matched').length, later = timed.filter(e => e.confidence === 'current_only').length;
+  const note = `${uiNumber(d.jobs)} job lỗi từ ${uiDateTime(d.firstAt, 'short')} đến ${uiDateTime(d.lastAt, 'short')} (cách nhau ${uiDuration(Math.max(6e4, l - f))})${timed.length ? `; ${uiNumber(k)} / ${uiNumber(timed.length)} bằng chứng đo khớp thời điểm lỗi` : ''}.${later ? ` ${uiNumber(later)} bằng chứng đo sau đó (không vẽ).` : ''}`;
+  const list = `<ul class="bkd-list">${d.timeline.map(t => `<li>${bkDate(t.at)} — ${esc(t.text)}</li>`).join('')}</ul>`;
+  return `<div class="bkd-tl" data-bkd-tl="${esc(d.id)}">${uiTimelineHtml({ table: list, note, read: 'Mỗi điểm là một mốc; dải mờ nối lỗi đầu với lỗi cuối.', legend: ['Bằng chứng'], changeTag: false })}</div>`;
+}
+
+function bkdTlDraw(det) {
+  const g = bkdState(), d = g.data && g.data.diagnoses.find(x => x.id === det.dataset.id), root = det.querySelector('[data-bkd-tl]');
+  if (!d || !root) return;
+  const first = d.timeline[0], last = d.timeline[d.timeline.length - 1];
+  const pts = [{ t: Date.parse(d.firstAt), lane: 0, level: d.level, tip: `${uiDateTime(d.firstAt, 'short')} — ${first ? first.text : 'Lỗi đầu tiên'}` },
+    { t: Date.parse(d.lastAt), lane: 0, level: d.level, tip: `${uiDateTime(d.lastAt, 'short')} — ${last ? last.text : 'Lỗi cuối cùng'}` },
+    ...d.evidence.filter(e => e.measuredAt && e.confidence !== 'current_only').map(e => ({ t: Date.parse(e.measuredAt), lane: 1, tip: `${uiDateTime(e.measuredAt, 'short')} — ${BKD_KIND[e.kind] || e.kind}: ${e.text.split('\n')[0]}` }))]
+    .filter(x => !isNaN(x.t));
+  uiTimelineDraw(root, ['Job lỗi', 'Bằng chứng'], pts, { fit: true, areas: [{ from: Date.parse(d.firstAt), to: Date.parse(d.lastAt), label: 'Từ lỗi đầu đến lỗi cuối' }] });
+}
+
 function bkdDeep(d) {
   return `<div class="bkd-deep">
     <div class="sp-h">Bằng chứng</div><ul class="bkd-list">${d.evidence.map(bkdEvidence).join('')}</ul>
-    <div class="sp-h">Dòng thời gian</div><ul class="bkd-list">${d.timeline.map(t => `<li>${bkDate(t.at)} — ${esc(t.text)}</li>`).join('')}</ul>
+    <div class="sp-h">Dòng thời gian</div>${bkdTimeline(d)}
     <div class="sp-h">Mã lỗi</div><ul class="bkd-list">${d.codes.map(c => `<li><b>${esc(String(c.code))}</b> — ${esc(c.desc)} · ${uiNumber(c.jobs)} job</li>`).join('')}</ul>
     <div class="sp-h">Việc cần làm</div><p>${esc(d.action)}</p>
     <div class="sp-h">Job mẫu${d.ownerJobs ? ` (${uiNumber(d.ownerJobs)} của owner đang lọc)` : ''}</div>${bkdJobsTable(d.sampleJobs, true)}
@@ -32,7 +53,7 @@ function bkdDeep(d) {
 }
 
 function bkdItem(d) {
-  return `<details class="bkd-item"><summary>
+  return `<details class="bkd-item" data-id="${esc(d.id)}"><summary>
     <span class="bkd-head">${uiLevelPill(d.level)}<b class="bkd-cause">${esc(d.cause)}</b>${uiTag(BKD_CONF[d.confidence] || d.confidence)}${d.kind === 'persistent' ? uiTag(`Kéo dài ${uiNumber(d.persistDays)} ngày`) : ''}</span>
     <span class="muted-sub bkd-meta">${esc(d.groupLabel)} · ${esc(d.scope)}</span>
     <span class="muted-sub bkd-meta">${uiNumber(d.jobs)} job · ${uiNumber(d.clients)} client · nền ${uiNumber(d.baseline, 1, 1)}/ngày · ${bkDate(d.firstAt)} – ${bkDate(d.lastAt)}</span></summary>${bkdDeep(d)}</details>`;
@@ -167,6 +188,11 @@ function bindBackupDiagnose() {
   const body = $('#bkBody');
   if (!body || body.dataset.bkdBound) return;
   body.dataset.bkdBound = '1';
+  body.addEventListener('toggle', e => {      // toggle does not bubble: capture it
+    const det = e.target.closest && e.target.closest('details.bkd-item[data-id]');
+    if (!det) return;
+    if (det.open) bkdTlDraw(det); else { const box = det.querySelector('[data-ui-tl]'); if (box && box._uiChart) box._uiChart.destroy(); }
+  }, true);
   body.addEventListener('change', e => {
     if (e.target.id !== 'bkdDay' || !e.target.value) return;
     bkdSetDay(e.target.value);

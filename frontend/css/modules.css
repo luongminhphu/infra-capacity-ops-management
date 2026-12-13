@@ -1203,7 +1203,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .en-graph-scroll { max-height: 70vh; overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
 
 /* ECharts timeline (U-05) */
-.inc-tl { width: 100%; margin-bottom: var(--space-2); }
+.ui-tl { width: 100%; margin-bottom: var(--space-2); }
 
 /* Showback sankey (U-06) */
 .sb-flow { width: 100%; margin-bottom: var(--space-2); }
@@ -1253,9 +1253,9 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .history-table th{white-space:normal;vertical-align:bottom;}
 
 /* Incident timeline: legend + text table (beats the right-aligned numeric .chart-table header rule) */
-.inc-tl-legend { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-2); }
-.chart-table .inc-tl-table { width: 100%; }
-.chart-table .inc-tl-table thead th:not(:first-child) { text-align: left; }
+.ui-tl-legend { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-2); }
+.chart-table .ui-tl-table { width: 100%; }
+.chart-table .ui-tl-table thead th:not(:first-child) { text-align: left; }
 
 /* Cấu hình: object repeated under the rule on phones, where the Đối tượng column is scrolled away */
 .cfg-obj-m{display:none;}
@@ -1829,3 +1829,37 @@ button.rk-blk:hover{background:var(--overlay-hover);}
 .chart-box{width:100%;margin-bottom:var(--space-2);}
 .ui-out-of-list{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-3);margin-bottom:var(--space-3);}
 .ui-out-of-list>*{margin:0;}
+
+/* Kế hoạch nâng cấp: lưới cluster × đêm (rollout.js roGridHtml). */
+.ro-gridwrap{flex:none;width:0;min-width:100%;}
+.ro-grid tbody th{position:static;text-transform:none;letter-spacing:0;cursor:default;background:var(--bg-surface);text-align:left;vertical-align:top;width:88px;max-width:88px;white-space:normal;overflow-wrap:anywhere;}
+.ro-grid{table-layout:auto;}
+.ro-grid td{vertical-align:top;min-width:60px;padding:var(--space-1);}
+.ro-grid thead th{padding-inline:var(--space-1);}
+.ro-leg{display:inline-flex;align-items:center;gap:var(--space-1);font-size:var(--fs-caption);}
+.ro-grid thead th .muted-sub{display:block;}
+.ro-grid .ro-now{background:var(--brand-tint);}
+.ro-cell .pill,.ro-leg .pill{position:relative;}
+.ro-cell{display:flex;flex-wrap:wrap;gap:var(--space-1);width:100%;min-height:var(--control-h-sm);padding:var(--space-1);border:1px solid transparent;border-radius:var(--radius-sm);background:transparent;color:var(--text-primary);font:inherit;font-size:var(--fs-caption);cursor:pointer;}
+.ro-cell:hover{background:var(--overlay-hover);border-color:var(--border);}
+.ro-n{display:inline-flex;align-items:center;gap:2px;font-variant-numeric:var(--numeric-features);}
+.ro-legend{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);margin:var(--space-2) 0 0;}
+tr.ro-hit>td{background:var(--selected-bg);}
+
+/* Cửa sổ bảo trì: lịch 60 ngày (sla.js mwCalendarHtml). */
+.mc-cal{table-layout:fixed;width:100%;}
+.mc-cal th{text-align:center;cursor:default;position:static;}
+.mc-cal td.mc-d{height:auto;min-height:84px;vertical-align:top;white-space:normal;border:1px solid var(--border-subtle);padding:var(--space-1) var(--space-2);}
+.mc-cal .mc-n{display:block;font-weight:var(--fw-semibold);}
+.mc-cal .mc-c{display:block;color:var(--text-secondary);}
+.mc-cal .mc-names{display:flex;flex-direction:column;gap:2px;}
+.mc-cal .mc-w{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mc-cal .mc-today{background:var(--brand-tint);}
+.mc-cal .mc-out{opacity:.55;}
+@media (max-width:640px){
+  .mc-cal .mc-names{display:none;}
+  .mc-cal td.mc-d{position:relative;min-height:56px;padding:var(--space-1);}
+  .mc-cal .mc-tag,.mc-cal .mc-u{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+  .mc-cal .mc-today{box-shadow:inset 0 0 0 2px var(--brand);}
+}
+.mc-cal .mc-c b{display:inline-block;min-width:1.6em;padding:0 var(--space-1);border-radius:var(--radius-pill);background:var(--brand-tint);border:1px solid var(--brand-tint-border);text-align:center;color:var(--text-primary);}

@@ -773,6 +773,12 @@ function uiDateTime(iso, style = 'full') {
   if (style === 'date') return `${dm}/${d.getFullYear()}`;
   return style === 'short' ? `${dm} ${hm}` : `${dm}/${d.getFullYear()} ${hm}`;
 }
+/* A length of time in ms as "2 ngày 3 giờ" / "5 giờ 10 phút" / "7 phút"; null or negative gives ''. */
+function uiDuration(ms) {
+  if (ms === null || ms === undefined || !(ms >= 0)) return '';
+  const m = Math.round(ms / 6e4), h = Math.floor(m / 60), day = Math.floor(h / 24);
+  return day >= 2 ? `${uiNumber(day)} ngày${h % 24 ? ` ${h % 24} giờ` : ''}` : h ? `${uiNumber(h)} giờ${m % 60 ? ` ${m % 60} phút` : ''}` : `${m} phút`;
+}
 /* Shared by several modules (Trang chủ, AI, Passkey…): kept under the old name. */
 const spTimeSafe = (iso) => uiDateTime(iso);
 
@@ -1065,9 +1071,13 @@ function uiChart(el, config) {
 /* ECharts (timeline / sankey / heatmap — MASTER §8 exception) is a lazy vendor module (routes.js MODULES.echarts); this is the
    only place that calls `echarts.init`. build(palette) returns an option; `tipText(params)` (plain text, \n = new line) replaces any
    HTML formatter, so tooltips are always escaped. Redraws on theme change, resizes with the box, animation off for reduced motion.
-   Returns a handle at once; dispose() works before the library has loaded. */
+   Returns a handle at once; destroy() works before the library has loaded (dispose() is its alias). A new chart on an element that
+   already has one replaces it, and every chart whose element left the page is destroyed whenever a new one is made. */
+const uiECharts = new Set();
 function uiEChart(el, build, onClick) {
-  const h = { chart: null, dead: false, ro: null, mo: null,
+  for (const o of uiECharts) if (!o.el.isConnected) o.destroy();
+  if (el._uiChart) el._uiChart.destroy();
+  const h = { el, chart: null, dead: false, ro: null, mo: null,
     draw() {
       if (!h.chart) return;
       if (!el.isConnected) { h.destroy(); return; }   // page left without destroy(): drop observers
@@ -1078,8 +1088,8 @@ function uiEChart(el, build, onClick) {
         ...o, ...(tip ? { tooltip: { confine: true, backgroundColor: p.bg,
           borderColor: p.divider, textStyle: { color: p.text }, ...o.tooltip, formatter: (x) => esc(tip(x)).replace(/\n/g, '<br>') } } : {}) }, true);
     },
-    destroy() { this.dispose(); },
-    dispose() { this.dead = true; if (this.ro) this.ro.disconnect(); if (this.mo) this.mo.disconnect(); if (this.chart) { this.chart.dispose(); this.chart = null; } } };
+    dispose() { this.destroy(); },
+    destroy() { this.dead = true; uiECharts.delete(this); if (el._uiChart === this) el._uiChart = null; if (this.ro) this.ro.disconnect(); if (this.mo) this.mo.disconnect(); if (this.chart) { this.chart.dispose(); this.chart = null; } } };
   const make = () => {
     if (h.dead || !el || !el.isConnected) return;
     h.chart = echarts.init(el, null, { renderer: 'svg' });
@@ -1090,8 +1100,118 @@ function uiEChart(el, build, onClick) {
     h.mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     h.draw();
   };
+  el._uiChart = h; uiECharts.add(h);
   if (typeof echarts !== 'undefined') make(); else uiRequire('echarts').then(make, (e) => uiAlert(e.message));
   return h;
+}
+
+/* Timeline (ECharts): lanes on a time axis, point = one bucket of one lane (count when several), shape = MASTER §3 glyph of the worst level.
+   pts: [{ t (ms), lane (index), level, tip (plain text), href, obj, title, ip, n (count the point stands for, default 1) }]. Default axis = last 30 days up to now (older points widen it);
+   opts.min / max (ms) set it, so future points can show; opts.fit = the points ± 10 %; opts.bucket (ms) replaces the automatic size (points are then grouped by floor(t / bucket)); opts.describedBy = id read by the chart when there is no <details> table. Bucket = 10 min (axis ≤ 2 days), 1 hour (≤ 45 days), else 1 day.
+   The chart is drawn only when the box is ≥ 480 px wide and the points fall on ≥ 3 distinct times; otherwise the table below is the view. */
+const UI_TL_SYMBOL = { ok: 'circle', warn: 'path://M0,50 Q50,0 100,50 Q50,100 0,50 Z M50,30 A20,20 0 1,0 50,70 A20,20 0 1,0 50,30 Z',   // eye
+  bad: 'triangle', crit: 'path://M30,5 L70,5 L95,30 L95,70 L70,95 L30,95 L5,70 L5,30 Z' };   // octagon
+let uiTlSeq = 0;
+const UI_TL_MAX = 400, UI_TL_DAYS = 30, UI_TL_TIP_LINES = 6, UI_TL_MIN_WIDTH = 480;
+/* opts: table (HTML of the real table, '' = the page's own list is the table), note (muted line under the chart, stays when the chart is not drawn),
+   read (how-to-read line, inside the box so it goes with the chart), legend (extra tags), levels (4 level pills), changeTag (the "no level" tag). */
+function uiTimelineHtml({ table = '', note = '', read = '', legend = [], levels = true, changeTag = true } = {}) {
+  const tags = `${levels ? `${['ok', 'warn', 'bad', 'crit'].map(uiLevelPill).join('')}${changeTag ? uiTag('Thay đổi / không mức') : ''}` : ''}${legend.map(t => uiTag(t)).join('')}`;
+  return `<div data-ui-tl-box><div class="ui-tl" data-ui-tl role="group" aria-label="Timeline"></div>
+    <div class="ui-tl-legend" aria-label="Chú giải">${tags}<span data-ui-tl-now>${uiTag('┆ Bây giờ')}</span></div>${read ? `<p class="muted-sub">${esc(read)}</p>` : ''}</div>${note ? `<p class="muted-sub">${esc(note)}</p>` : ''}
+    ${table ? `<details class="chart-table"><summary>Xem bảng</summary>${table}</details>` : ''}`;
+}
+
+/* Bucket size (ms, tip label) by axis length. */
+function uiTimelineBucket(span) {
+  return span <= 2 * 864e5 ? 6e5 : span <= 45 * 864e5 ? 36e5 : 864e5;
+}
+const uiTimelineLabel = (size) => size === 864e5 ? 'cả ngày' : `+ ${uiDuration(size)}`;
+
+/* Points of the same lane and bucket become one marker (worst level, count, tooltip lists them). */
+const UI_VN_OFFSET = 7 * 36e5;   // day buckets = Vietnam days (UTC+7, no DST), same as the server
+function uiTimelineBuckets(pts, size) {
+  const m = new Map(), off = size === 864e5 ? UI_VN_OFFSET : 0, start = (t) => Math.floor((t + off) / size) * size - off;
+  for (const x of pts) {
+    const s = start(x.t), k = `${x.lane}|${s}`, b = m.get(k);
+    if (b) b.items.push(x); else m.set(k, { lane: x.lane, items: [x], s, t: s + size / 2 });
+  }
+  return [...m.values()].map(b => {
+    const level = uiWorst('', ...b.items.map(x => x.level).filter(Boolean));
+    const n = b.items.reduce((s, x) => s + (x.n || 1), 0), followed = b.items.reduce((s, x) => s + (x.followed || 0), 0), one = b.items.length === 1, lines = b.items.slice(0, UI_TL_TIP_LINES).map(x => x.tip);
+    return { t: one ? b.items[0].t : b.t, s: b.s, lane: b.lane, level, n, followed, href: one ? b.items[0].href : '', raw: one ? b.items[0] : null,
+      tip: one ? lines[0] : `${n} mục (${uiDateTime(b.s, size === 864e5 ? 'date' : 'short')} ${uiTimelineLabel(size)})\n${lines.join('\n')}${b.items.length > lines.length ? `\n… và ${b.items.length - lines.length} mục khác (xem bảng)` : ''}` };
+  });
+}
+
+function uiTimelineDraw(root, lanes, pts, opts = {}) {
+  const el = root.querySelector('[data-ui-tl]');
+  if (!el) return null;
+  const now = Date.now(), ts0 = pts.map(x => x.t);
+  let min = opts.min ?? Math.min(now - UI_TL_DAYS * 864e5, ...ts0), max = opts.max ?? now;
+  if (opts.fit && ts0.length) {   // axis = the points + 10 % (at least one bucket) on both sides
+    const lo0 = Math.min(...ts0), hi0 = Math.max(...ts0), pad = Math.max((hi0 - lo0) * 0.1, opts.bucket || uiTimelineBucket(hi0 - lo0));
+    min = lo0 - pad; max = hi0 + pad;
+  }
+  const size = opts.bucket || uiTimelineBucket(max - min);
+  const data = uiTimelineBuckets(pts.filter(x => x.t >= min && x.t <= max), size);
+  for (const x of data) x.t = Math.min(max, Math.max(min, x.t));   // a bucket centre past the axis end would be clipped away
+  if (!el.clientWidth && el.isConnected) {   // inside a hidden tab: decide (chart or table) once it is shown
+    for (const o of uiECharts) if (!o.el.isConnected) o.destroy();
+    if (el._uiChart) el._uiChart.destroy();
+    const ro = new ResizeObserver(() => { if (el.clientWidth) { h.destroy(); uiTimelineDraw(root, lanes, pts, opts); } });
+    const h = { el, destroy() { ro.disconnect(); uiECharts.delete(h); if (el._uiChart === h) el._uiChart = null; }, dispose() { h.destroy(); } };
+    ro.observe(el);
+    uiECharts.add(h);
+    el._uiChart = h;
+    return h;
+  }
+  const table = root.querySelector('details.chart-table');
+  if (el.clientWidth < UI_TL_MIN_WIDTH || new Set(data.map(x => x.s)).size < 3) {   // too narrow / too few times: the table is the view
+    el.closest('[data-ui-tl-box]').remove();
+    if (table) table.open = true;
+    return null;
+  }
+  if (table && !table.id) table.id = `ui-tl-table-${++uiTlSeq}`;
+  const desc = table ? table.id : opts.describedBy;
+  if (desc) el.setAttribute('aria-describedby', desc);
+  const showNow = now >= min && now <= max;
+  // points packed into a small part of the axis (e.g. a new install, one busy hour): open zoomed on them, the slider still shows the whole axis
+  const ts = data.map(x => x.t), lo = Math.min(...ts), hi = Math.max(...ts, showNow ? now : -Infinity), pad = Math.max((hi - lo) * 0.1, size);
+  const zoom = hi - lo < (max - min) / 4 ? { startValue: Math.max(min, lo - pad), endValue: Math.min(max, hi + pad) } : {};
+  root.querySelector('[data-ui-tl-now]').hidden = !showNow;
+  el.style.height = `${126 + lanes.length * 44}px`;
+  const symbol = opts.symbol || ((x) => UI_TL_SYMBOL[x.level] || 'circle');
+  return uiEChart(el, (p) => {
+    const color = { ok: p.ok, warn: p.warn, bad: p.bad, crit: p.crit };
+    const lines = [...(showNow ? [{ t: now, label: 'Bây giờ' }] : []), ...(opts.marks || [])].filter(m => m.t >= min && m.t <= max);
+    return {
+      grid: { left: 8, right: 16, top: 28, bottom: 58, containLabel: true },
+      // dense hours stay readable: wheel / pinch zoom on the chart + a slider under the axis
+      dataZoom: [{ type: 'inside', filterMode: 'none', ...zoom }, { type: 'slider', filterMode: 'none', ...zoom, height: 16, bottom: 6, showDetail: false, borderColor: p.divider, textStyle: { color: p.muted } }],
+      tooltip: { trigger: 'item' },
+      tipText: (x) => x.data.tip,
+      xAxis: { type: 'time', min, max, axisLabel: { color: p.muted, hideOverlap: true,   // ECharts picks the level from the zoom: hours inside a day, the year once the axis crosses one
+        formatter: { year: '{yyyy}', month: '{MM}/{yyyy}', day: max - min > 300 * 864e5 ? '{dd}/{MM}/{yyyy}' : '{dd}/{MM}', hour: '{HH}:{mm}', minute: '{HH}:{mm}', second: '{HH}:{mm}', millisecond: '{HH}:{mm}' } }, axisLine: { lineStyle: { color: p.axis } }, splitLine: { lineStyle: { color: p.grid } } },
+      yAxis: { type: 'category', data: lanes, inverse: true, axisLabel: { color: p.muted }, axisLine: { lineStyle: { color: p.axis } }, splitLine: { show: true, lineStyle: { color: p.grid } } },
+      series: [{ type: 'scatter', cursor: 'pointer', labelLayout: { hideOverlap: true },
+        markLine: lines.length ? { silent: true, symbol: 'none', lineStyle: { color: p.muted, type: 'dashed' }, label: { color: p.muted, fontSize: 11, position: 'start' },
+          data: lines.map(m => ({ xAxis: m.t, label: { formatter: m.label } })) } : undefined,
+        markArea: opts.areas && opts.areas.length ? { silent: true, itemStyle: { color: chartAlpha(p.muted, 0.1) }, label: { color: p.muted, fontSize: 11, position: 'insideBottom' },
+          data: opts.areas.map(a => [{ xAxis: a.from, name: a.label }, { xAxis: a.to }]) } : undefined,
+        data: data.map(x => ({ value: [x.t, x.lane], tip: x.tip, href: x.href,
+          symbol: symbol(x.raw || x), symbolSize: x.n > 1 ? 18 : 13,
+          label: { show: x.n > 1, position: 'top', formatter: String(x.n), color: p.text, fontSize: 11 },
+          itemStyle: { color: color[x.level] || p.series[0], borderColor: p.text, borderWidth: 1 } })) }],
+    };
+  }, (e) => { if (e.data && e.data.href) location.hash = e.data.href; });
+}
+
+/* The chart as a real table: one row per item, newest first. */
+function uiTimelineTable(pts) {
+  const link = (x, text) => x.href ? `<a href="${esc(x.href)}">${esc(text)}</a>` : esc(text);
+  return `<div class="table-scroll" role="region" tabindex="0" aria-label="Timeline dạng bảng"><table class="data-table ui-tl-table"><thead><tr><th>Thời điểm</th><th>Mức</th><th>Đối tượng</th><th>IP</th><th>Tiêu đề</th></tr></thead>
+    <tbody>${pts.slice(0, UI_TL_MAX).map(x => `<tr><td>${esc(uiDateTime(x.t, 'short'))}</td><td>${x.level ? uiLevelPill(x.level) : uiTag('Thay đổi')}</td><td>${esc(x.obj || UI_DASH)}</td><td class="mono">${esc(x.ip || UI_DASH)}</td><td>${link(x, x.title)}</td></tr>`).join('')}${pts.length > UI_TL_MAX ? `<tr><td colspan="5" class="muted-sub">… và ${fmtInt(pts.length - UI_TL_MAX)} mục khác</td></tr>` : ''}</tbody></table></div>`;
 }
 
 function destroyChart(key) {
