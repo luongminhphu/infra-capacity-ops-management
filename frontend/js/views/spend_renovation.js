@@ -57,7 +57,7 @@ function rnRenderList() {
           ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-secondary btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}
           ${uiMoreMenu([{ attr: 'data-rn-act="portfolio"', label: 'Excel danh mục' }, spCan('admin') && { attr: 'data-rn-act="groups"', label: 'Nhóm chi phí' }, spCan('admin') && { attr: 'data-rn-act="import"', label: 'Nhập lịch sử' }])}
       `)}
-      ${spSearchRow('rnSearch', `maxlength="80" autocomplete="off" value="${esc(rnState.q)}" placeholder="Dự án, nội dung tài liệu"`, uiXlsxButton(`data-rn-act="list-xlsx"${shown.length ? '' : ' disabled'}`))}
+      ${spSearchRow('rnSearch', `maxlength="80" autocomplete="off" value="${esc(rnState.q)}" placeholder="Dự án, nội dung tài liệu"`, uiXlsxButton('data-rn-act="list-xlsx"', shown.length))}
       <div id="rnSearchOut"></div>
       <div id="rnListBody">
       ${rnState.error ? `${uiError(rnState.error)}` : ''}

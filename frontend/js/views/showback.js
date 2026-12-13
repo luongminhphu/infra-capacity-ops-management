@@ -213,7 +213,7 @@ async function renderReclaimView() {
         <tbody>${sys || uiEmptyRow(3, 'Không có đề xuất thu hồi.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đề xuất thu hồi</div></div>
       <div class="panel-toolbar"><select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
-        ${uiXlsxButton(`data-rc-xlsx${list.length ? '' : ' disabled'}`)}</div></div>
+        ${uiXlsxButton('data-rc-xlsx', list.length)}</div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Đề xuất thu hồi"><table class="data-table">
         <thead><tr><th>Đề xuất</th><th>VM</th><th>Hệ thống · owner</th><th>Lý do</th><th class="num">Tiết kiệm / tháng</th></tr></thead>
         <tbody>${rows || uiEmptyRow(5, 'Không có đề xuất.')}</tbody></table></div>

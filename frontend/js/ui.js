@@ -896,11 +896,13 @@ function uiResetPrefs() { uiPrefs.data = {}; uiPrefs.loaded = false; uiPrefs.loa
    filter, notes [[label, value]…] (filters, cut-off; empty / false entries dropped) and export time.
    cols = [{key, label, fmt?}] or [key, label, fmt?]; rows may be an async function (a list that must fetch more first) returning the
    rows, or {rows, notes}. Always pass btn: it is locked while this runs; a failure is shown with uiAlert. */
-const uiXlsxButton = (attr) => `<button class="btn btn-secondary btn-sm" type="button" title="Tải các dòng đang lọc" ${attr}><i data-lucide="sheet"></i>Xuất Excel</button>`;
+const uiXlsxButton = (attr, hasRows = true) => `<button class="btn btn-secondary btn-sm" type="button" title="Tải các dòng đang lọc" ${attr}${hasRows ? '' : ' disabled'}><i data-lucide="sheet"></i>Xuất Excel</button>`;
 /* Text of a level ('ok' / 'warn' / 'bad' / 'crit') as on screen, '' when unknown. */
 const uiLevelText = (lv) => (UI_LEVELS[lv] || [])[1] || '';
 /* Shown text of the chosen option of a <select> ('' when none) — for the "Ghi chú" sheet of an export. */
-const uiSelectText = (el) => (el && el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].textContent.trim() : '');
+const uiSelectText = (el, { skipEmpty = false } = {}) => (!el || !el.selectedOptions || !el.selectedOptions[0] || (skipEmpty && (!el.value || el.value === 'all')) ? '' : el.selectedOptions[0].textContent.trim());
+/* Date-time text as on screen, '' when empty — for export rows. */
+const uiDateText = (iso, style = 'full') => (iso ? uiDateTime(iso, style) : '');
 async function uiExportList({ btn = null, filename, title, cols, rows, notes = [] }) {
   const was = btn ? btn.disabled : false;       // a redraw meanwhile may have set it: keep that
   if (btn) btn.disabled = true;

@@ -16,7 +16,7 @@ async function itsmExport(btn) {
   await uiExportList({ btn, filename: 'ICO_Yeu_cau_ServiceDesk', title: 'Yêu cầu ServiceDesk',
     cols: [{ key: 'reqId', label: 'Mã phiếu' }, { key: 'subject', label: 'Tiêu đề' }, { key: 'kind', label: 'Loại yêu cầu' }, { key: 'status', label: 'Trạng thái' },
       { key: 'requester', label: 'Người yêu cầu' }, { key: 'createdAt', label: 'Ngày tạo' }],
-    rows: d.items.map(r => ({ reqId: r.reqId, subject: r.subject || '', kind: r.kindLabel, status: itsmStatusText(r), requester: r.requester || '', createdAt: r.createdAt ? uiDateTime(r.createdAt, 'full') : '' })),
+    rows: d.items.map(r => ({ reqId: r.reqId, subject: r.subject || '', kind: r.kindLabel, status: itsmStatusText(r), requester: r.requester || '', createdAt: uiDateText(r.createdAt) })),
     notes: [['Tìm', itsmState.q], ['Trạng thái', ITSM_STATUS[itsmState.status]], ['Loại yêu cầu', kind && kind.label], d.truncated && ['Giới hạn', `Chỉ gồm ${fmtInt(d.items.length)} yêu cầu mới nhất.`]] });
 }
 
@@ -133,7 +133,7 @@ function itsmReqRender(mount, how, keep, d) {
   const bar = uiListBar({ qAttr: 'data-itsm-filter="q" aria-label="Tìm yêu cầu"', q: itsmState.q, placeholder: 'Mã phiếu, tiêu đề, người yêu cầu…', extra: `
       <label class="field"><span>Trạng thái</span><select data-itsm-filter="status">${Object.entries(ITSM_STATUS).map(([v, t]) => opt(v, t, itsmState.status)).join('')}</select></label>
       <label class="field"><span>Loại yêu cầu</span><select data-itsm-filter="kind">${opt('', 'Mọi loại', itsmState.kind)}${d.kinds.map(k => opt(k.key, k.label, itsmState.kind)).join('')}</select></label>
-      ${uiXlsxButton(`data-itsm-xlsx${d.items.length ? '' : ' disabled'}`)}` });
+      ${uiXlsxButton('data-itsm-xlsx', d.items.length)}` });
   mount.innerHTML = `${uiListPage({ verdict: itsmListVerdict(d.summary, stats), title: 'Yêu cầu từ ServiceDesk',
       sub: 'Bảng tài nguyên trong yêu cầu được đọc tự động. Yêu cầu chưa đọc chắc chắn (chữ tự do, nhãn lạ, AI gợi ý) chờ người duyệt; chỉ yêu cầu đọc tự động hoặc đã duyệt mới vào thống kê.', bar,
       split: `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Yêu cầu"><div class="hm-list">

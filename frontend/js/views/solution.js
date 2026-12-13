@@ -54,7 +54,7 @@ function solBar(id, buttons, msgId) {
 function solSearchHtml(id, placeholder, vendors, xlsxAttr) {
   return `<div class="sp-search-row"><label class="sr-only" for="${id}">Tìm</label><input id="${id}" type="search" placeholder="${esc(placeholder)}" data-sol-q>
     ${vendors && vendors.length > 1 ? `<div class="hm-views" role="group" aria-label="Lọc theo hãng">${vendors.map(v => `<button class="hm-view" type="button" data-sol-vendor="${esc(v)}" aria-pressed="false">${esc(v)}</button>`).join('')}</div>` : ''}
-    ${uiXlsxButton(`${xlsxAttr}`)}</div>`;
+    ${uiXlsxButton(xlsxAttr)}</div>`;
 }
 /* "Xuất Excel" of a list filtered by hiding rows: export the items whose row is still visible (list order = row order). */
 function solExport(mount, btn, items, { filename, title, cols, rowOf }) {

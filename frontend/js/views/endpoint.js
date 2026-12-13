@@ -231,13 +231,13 @@ function epMatchText(e) {
 }
 
 function epExport() {
-  const sel = (id) => { const o = $(`#${id}`); return o && o.value ? uiSelectText(o) : ''; };
+  const sel = (id) => uiSelectText($(`#${id}`), { skipEmpty: true });
   const list = epFiltered();
   return uiExportList({ btn: $('#epXlsx'), filename: 'ICO_Agent_Sophos', title: 'Agent Sophos',
     cols: [['host', 'Endpoint'], ['os', 'HĐH'], ['vm', 'VM'], ['ip', 'IP'], ['match', 'Ghép agent ↔ VM'], ['level', 'Mức'], ['health', 'Sức khoẻ'], ['tamper', 'Tamper'], ['seen', 'Liên lạc cuối']],
     rows: list.map(e => ({ host: e.hostname || e.endpointId, os: e.os || '', vm: e.vm ? e.vm.name : '', ip: e.vm ? e.vm.ip || '' : '', match: epMatchText(e),
       level: uiLevelText(e.level), health: `${EP_HEALTH[e.health] || e.health || ''}${e.stale ? ' · mất liên lạc' : ''}`,
-      tamper: e.tamper === false ? 'Tắt' : 'Bật', seen: e.lastSeenAt ? uiDateTime(e.lastSeenAt, 'full') : '' })),
+      tamper: e.tamper === false ? 'Tắt' : 'Bật', seen: uiDateText(e.lastSeenAt) })),
     notes: [['Tìm máy, VM, IP', epState.q.trim()], ['Sức khoẻ', sel('epH')], ['Ghép', sel('epM')]] });
 }
 

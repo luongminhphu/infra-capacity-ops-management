@@ -6,6 +6,7 @@ const INC_DEFAULT = { status: 'active', level: '', source: '', days: '' };
 const incState = { ...INC_DEFAULT, sel: '', stats: null, rows: new Map(), tl: null, tlChart: null };   // stats: 6 months, independent of the filters
 // Workflow state of an incident (not a health level: the level glyph carries that) → plain text / neutral tag.
 const INC_STATUS = { open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' };
+const INC_VIEWS = [['active', 'Chưa đóng'], ...Object.entries(INC_STATUS), ['', 'Tất cả']];
 // Age filter: one list for the <select> options and the export note.
 const INC_DAYS = [['1', '24 giờ qua'], ['7', '7 ngày qua'], ['30', '30 ngày qua'], ['90', '90 ngày qua']];
 const incDaysText = (v) => (INC_DAYS.find(([k]) => k === v) || [])[1];
@@ -20,14 +21,14 @@ function incDuration(min) {
 
 /* The listed incidents (ordered like the list) as an Excel sheet. */
 async function incExport(btn) {
-  const { ordered, sources, truncated } = incState.list, opt = (v, t) => (v ? t : '');
+  const { ordered, sources, truncated } = incState.list;
   await uiExportList({ btn, filename: 'ICO_Su_co', title: 'Danh sách sự cố',
     cols: [{ key: 'id', label: 'Mã', fmt: 'int' }, { key: 'title', label: 'Sự cố' }, { key: 'level', label: 'Mức' }, { key: 'status', label: 'Trạng thái' }, { key: 'source', label: 'Nguồn' },
       { key: 'openedAt', label: 'Mở lúc' }, { key: 'events', label: 'Số sự kiện', fmt: 'int' }, { key: 'assignee', label: 'Người xử lý' }, { key: 'ticket', label: 'Phiếu' },
       { key: 'ci', label: 'Đối tượng' }, { key: 'ip', label: 'IP' }, { key: 'flapping', label: 'Chập chờn' }],
     rows: ordered.map(i => ({ id: i.id, title: i.title, level: uiLevelText(i.level), status: INC_STATUS[i.status] || i.status, source: i.sourceLabel, openedAt: uiDateTime(i.openedAt, 'full'),
-      events: i.eventCount, assignee: i.assigneeName || i.assignee || '', ticket: i.ticketRef || '', ci: i.ci ? i.ci.name : '', ip: i.ci && i.ci.ip || '', flapping: opt(i.flapping, 'Có') })),
-    notes: [['Trạng thái', { active: 'Chưa đóng', open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' }[incState.status] || 'Tất cả'],
+      events: i.eventCount, assignee: i.assigneeName || i.assignee || '', ticket: i.ticketRef || '', ci: i.ci ? i.ci.name : '', ip: i.ci && i.ci.ip || '', flapping: i.flapping ? 'Có' : '' })),
+    notes: [['Trạng thái', (INC_VIEWS.find(([v]) => v === incState.status) || [])[1] || 'Tất cả'],
       ['Mức', uiLevelText(incState.level)], ['Nguồn', incState.source && (sources.find(s => s.key === incState.source) || {}).label],
       ['Mở trong', incDaysText(incState.days)], truncated && ['Giới hạn', `Chỉ gồm ${fmtInt(ordered.length)} sự cố mới nhất.`]] });
 }
@@ -84,9 +85,9 @@ function incListHtml(list, ordered, stats) {
   const extra = (incState.level ? 1 : 0) + (incState.source ? 1 : 0) + (incState.days ? 1 : 0);
   const changed = Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]);
   const filters = `<div class="inc-filters">
-      <div class="hm-views" role="group" aria-label="Trạng thái">${[['active', 'Chưa đóng'], ['open', 'Đang mở'], ['acked', 'Đã nhận'], ['resolved', 'Đã đóng'], ['', 'Tất cả']].map(([v, t]) => view(v, t)).join('')}</div>
+      <div class="hm-views" role="group" aria-label="Trạng thái">${INC_VIEWS.map(([v, t]) => view(v, t)).join('')}</div>
       ${changed ? '<button class="link-btn" type="button" data-inc-reset>Xoá bộ lọc</button>' : ''}
-      ${uiXlsxButton(`data-inc-xlsx${ordered.length ? '' : ' disabled'}`)}
+      ${uiXlsxButton('data-inc-xlsx', ordered.length > 0)}
     <details class="rpt-opts inc-more"${extra ? ' open' : ''}><summary><i data-lucide="sliders-horizontal"></i>Thêm bộ lọc${extra ? ` (${extra})` : ''}</summary>
       <div class="hm-chips inc-level" role="group" aria-label="Mức">${[['', 'Mọi mức'], ['crit', 'VƯỢT NGƯỠNG'], ['bad', 'CẢNH BÁO'], ['warn', 'THEO DÕI']].map(([v, t]) => chip('level', v, t)).join('')}</div>
       <div class="form-grid-aligned">
@@ -415,7 +416,7 @@ async function renderChangesView() {
         <label class="field"><span>Thời gian</span><select data-chg-filter="days">${INC_DAYS.map(([v, t]) => opt(v, t, chgState.days)).join('')}</select></label>
         <label class="field"><span>Tìm đối tượng</span><input type="search" data-chg-filter="q" value="${esc(chgState.q)}" maxlength="80"></label>
       </div>
-      <div class="panel-toolbar">${uiXlsxButton(`data-chg-xlsx${d.items.length ? '' : ' disabled'}`)}</div>
+      <div class="panel-toolbar">${uiXlsxButton('data-chg-xlsx', d.items.length)}</div>
       ${chgState.ci ? `<p class="muted-sub">Đang lọc theo CI #${esc(chgState.ci)} · <button class="btn btn-ghost btn-sm" type="button" data-chg-clear-ci>Bỏ lọc</button></p>` : ''}
       ${chgListHtml(d.items)}${d.truncated ? '<p class="muted-sub">Chỉ hiện 1.000 thay đổi mới nhất — thu hẹp bộ lọc.</p>' : ''}</section>
     ${d.snapshot.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Chỉ thấy qua so sánh snapshot</div>

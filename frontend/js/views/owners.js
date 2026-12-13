@@ -155,7 +155,7 @@ function osSystemsHtml(list) {
      ${uiSelectField('osDept', 'Phòng ban', opt('', 'Mọi phòng ban', f.department) + fc.departments.map(d => opt(d, d, f.department)).join(''))}
      ${uiSelectField('osCrit', 'Mức quan trọng', opt('', 'Mọi mức', f.criticality) + fc.criticality.map(c => opt(c.value, c.label, f.criticality)).join(''))}
      ${uiSelectField('osEnv', 'Môi trường', opt('', 'Mọi môi trường', f.env) + fc.envs.map(e => opt(e.value, e.label, f.env)).join(''))}
-     ${uiXlsxButton(`data-os-xlsx="systems"${list.length ? '' : ' disabled'}`)}` });
+     ${uiXlsxButton('data-os-xlsx="systems"', list.length)}` });
   return uiListPage({ title: 'Hệ thống & Owner',
     sub: 'Owner là Team Lead đại diện nhóm dự án / phòng ban (email Entra). Mỗi VM thuộc tối đa một hệ thống; gán tay luôn thắng gán tự động. Mức quan trọng 1 = quan trọng nhất.',
     actions: osActions(), bar,
@@ -180,7 +180,7 @@ function osUnownedHtml() {
         <select id="osCovPower" aria-label="Nguồn VM">${opt('', 'Bật và tắt', cf.power)}${opt('on', 'Đang bật', cf.power)}${opt('off', 'Đang tắt', cf.power)}</select>
         <input type="search" id="osCovFolder" placeholder="Thư mục vCenter chứa…" value="${esc(cf.folder)}" aria-label="Lọc theo thư mục vCenter">
         ${osCovFiltered() ? '<button class="btn btn-ghost btn-sm" type="button" data-os-cov-reset>Xoá lọc</button>' : ''}
-        ${uiXlsxButton(`data-os-xlsx="unowned"${c.items.length ? '' : ' disabled'}`)}
+        ${uiXlsxButton('data-os-xlsx="unowned"', c.items.length)}
       </div>`;
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VM chưa thuộc hệ thống (${fmtInt(c.itemsTotal)})</div>
       <p class="panel-sub">VM đang có trong sổ CI nhưng chưa gán hệ thống. Gán ở đây, trên thẻ VM, hoặc bằng file Excel (sheet VM).</p></div>

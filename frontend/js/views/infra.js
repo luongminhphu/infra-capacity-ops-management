@@ -249,7 +249,7 @@ const INFRA_XLSX = {
     row: (d) => ({ ...d, clusters: d.clusters.join(', '), level: infraLevelText(d), reasons: (d.reasons || []).join('; ') }) },
   snapshots: { file: 'Snapshot_VM', title: 'Snapshot VM', cols: [['level', 'Trạng thái'], ['vm', 'VM'], ['ip', 'IP'], ['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['host', 'Host'],
     ['count', 'Số snapshot', 'int'], ['ageDays', 'Cũ nhất (ngày)', 'num1'], ['oldestAt', 'Snapshot cũ nhất lúc'], ['sizeGB', 'Dữ liệu (GB)', 'num1'], ['items', 'Snapshot'], ['backupLike', 'Của phần mềm backup'], ['reasons', 'Lý do']],
-    row: (s) => ({ ...s, level: infraLevelText(s), oldestAt: s.oldestAt ? uiDateTime(s.oldestAt, 'full') : '', items: s.items.map(i => i.name).join('; '), backupLike: infraYesNo(s.backupLike), reasons: (s.reasons || []).join('; ') }) },
+    row: (s) => ({ ...s, level: infraLevelText(s), oldestAt: uiDateText(s.oldestAt), items: s.items.map(i => i.name).join('; '), backupLike: infraYesNo(s.backupLike), reasons: (s.reasons || []).join('; ') }) },
   alarms: { file: 'Alarm_vCenter', title: 'Alarm vCenter', cols: [['level', 'Trạng thái'], ['alarm', 'Alarm'], ['entityType', 'Loại đối tượng'], ['entity', 'Đối tượng'], ['ip', 'IP'], ['cluster', 'Cluster'],
     ['vcenterKey', 'vCenter'], ['at', 'Kích hoạt lúc'], ['acknowledged', 'Đã xác nhận']],
     row: (a) => ({ ...a, level: infraLevelText(a), entityType: INFRA_ENTITY[a.entityType] || a.entityType, ip: a.entityType === 'vm' ? a.ip : '', at: uiDateTime(a.at, 'full'), acknowledged: infraYesNo(a.acknowledged) }) },
@@ -261,17 +261,10 @@ const INFRA_XLSX = {
     row: (v) => ({ ...v, kind: v.kind === 'lun' ? 'LUN' : 'Volume', datastores: v.datastores.map(d => `${d.datastore} (${d.vcenterKey})`).join('; '), vmCount: v.datastores.length ? v.vmCount : null }) },
 };
 
-/* Rows of the open tab, ready for uiExportList; null while the tab has nothing loaded. */
-function infraExportData() {
-  const sub = infraState.sub, x = INFRA_XLSX[sub], data = infraState.data[sub];
-  if (!data || infraState.error) return null;
-  const rows = INFRA_LISTS[sub](data).map(x.row);
-  return { rows, cols: x.cols };
-}
 async function infraExport(btn) {
-  const sub = infraState.sub, x = INFRA_XLSX[sub], d = infraExportData();
-  if (!d) return;
-  await uiExportList({ btn, filename: `ICO_${x.file}`, title: x.title, cols: d.cols, rows: d.rows,
+  const sub = infraState.sub, x = INFRA_XLSX[sub], data = infraState.data[sub];
+  if (!data || infraState.error) return;
+  await uiExportList({ btn, filename: `ICO_${x.file}`, title: x.title, cols: x.cols, rows: INFRA_LISTS[sub](data).map(x.row),
     notes: [['Tìm', infraState.q.trim()], ['Chỉ mục cần xử lý', infraState.onlyIssues && 'Có'], ['vCenter', infraVc() === 'all' ? '' : infraVc()]] });
 }
 

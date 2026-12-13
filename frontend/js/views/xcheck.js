@@ -45,8 +45,8 @@ function xcTitle(f) {
 /* Findings page: one list, worst level first (the server sorts level → rule → code), beside the detail pane; a row opens the finding in the pane (phones: a sheet). */
 /* The findings shown: "chỉ mục cần xử lý" hides the info level — list, export and its button use this one filter. */
 const xcShownFindings = (fnd) => (xcState.issues ? fnd.items.filter(f => f.level !== 'info') : fnd.items);
-function xcListHtml(fnd) {
-  const list = xcShownFindings(fnd);
+const XC_STATE = { open: 'Đang mở', ignored: 'Đã bỏ qua', resolved: 'Đã hết' };
+function xcListHtml(list) {
   if (!list.length) return uiEmpty('Không có phát hiện đối soát nào đang mở.');
   const rows = list.map(f => {
     const { t } = xcTitle(f);
@@ -196,15 +196,15 @@ function xcExport(btn, fnd) {
     cols: [['code', 'Mã'], ['level', 'Mức'], ['rule', 'Quy tắc'], ['ruleLabel', 'Tên quy tắc'], ['title', 'Phát hiện'], ['ci', 'Đối tượng'], ['ip', 'IP'], ['state', 'Trạng thái'], ['firstSeen', 'Thấy từ'],
       ...(ign ? [['ignoredUntil', 'Bỏ qua đến'], ['ignoredBy', 'Người bỏ qua'], ['ignoredReason', 'Lý do']] : [])],
     rows: items.map(f => ({ code: f.code, level: uiLevelText(f.level), rule: f.rule, ruleLabel: f.ruleLabel, title: f.title, ci: f.ci ? f.ci.name : '', ip: f.ci && f.ci.ip || '',
-      state: { open: 'Đang mở', ignored: 'Đã bỏ qua', resolved: 'Đã hết' }[f.state] || f.state, firstSeen: uiDateTime(f.firstSeen, 'full'),
-      ...(ign ? { ignoredUntil: f.ignoredUntil ? uiDateTime(f.ignoredUntil, 'full') : '', ignoredBy: f.ignoredBy || '', ignoredReason: f.ignoredReason || '' } : {}) })),
+      state: XC_STATE[f.state] || f.state, firstSeen: uiDateTime(f.firstSeen, 'full'),
+      ...(ign ? { ignoredUntil: uiDateText(f.ignoredUntil), ignoredBy: f.ignoredBy || '', ignoredReason: f.ignoredReason || '' } : {}) })),
     notes: [['Trạng thái', uiSelectText($('#xcStateSel'))], ['Tìm', xcState.q], ['Mức', uiLevelText(xcState.level)], ['Quy tắc', rule ? `${rule.rule} · ${rule.label}` : ''],
       ['Chỉ mục cần xử lý', xcState.issues && 'Bật'], fnd.hasMore && ['Giới hạn', `Chỉ gồm ${fmtInt(fnd.items.length)} / ${fmtInt(fnd.total)} phát hiện đầu (trước khi lọc mục thông tin).`]] });
 }
 
 function xcDraw(mount, dev, fnd) {
   const keep = uiSheetKeep(mount);
-  const k = dev.kpi;
+  const k = dev.kpi, shown = xcShownFindings(fnd);
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   if (fnd.rules.length) xcState.rules = fnd.rules;
   const rows = dev.items.map(r => `<tr><td>${uiEntityLink('server', r.serial, '', true)}<span class="muted-sub">${esc([r.name !== r.serial ? r.name : '', r.model].filter(Boolean).join(' · '))}</span></td>
@@ -219,15 +219,15 @@ function xcDraw(mount, dev, fnd) {
       extra: `${sel('xcLevel', 'Mức', `${opt('', 'Mọi mức', xcState.level)}${['crit', 'bad', 'warn', 'info'].map(l => opt(l, uiLevelText(l), xcState.level)).join('')}`)}
         ${sel('xcRule', 'Quy tắc', `${opt('', 'Mọi quy tắc', xcState.rule)}${xcState.rules.map(r => opt(r.rule, `${r.rule} · ${r.label}`, xcState.rule)).join('')}`)}
         ${xcState.tab === 'devices' ? sel('xcMissing', 'Thiếu ở nguồn', `${opt('', 'Mọi nguồn', xcState.missing)}${dev.families.map(f => opt(f, `Thiếu ở ${dev.familyLabels[f]}`, xcState.missing)).join('')}`)
-          : sel('xcStateSel', 'Trạng thái', [['open', 'Đang mở'], ['ignored', 'Đã bỏ qua'], ['resolved', 'Đã hết']].map(([v, t]) => opt(v, t, xcState.state)).join(''))}
-        ${xcState.tab === 'findings' ? uiXlsxButton(`data-xc-xlsx${xcShownFindings(fnd).length ? '' : ' disabled'}`) : ''}` })}`;
+          : sel('xcStateSel', 'Trạng thái', Object.entries(XC_STATE).map(([v, t]) => opt(v, t, xcState.state)).join(''))}
+        ${xcState.tab === 'findings' ? uiXlsxButton('data-xc-xlsx', shown.length) : ''}` })}`;
   const split = xcState.tab === 'devices'
     ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Thiết bị × nguồn"><table class="data-table infra-table">
             <caption class="sr-only">Thiết bị theo serial và nguồn đang thấy</caption>
             <thead><tr><th>Serial</th>${dev.families.map(f => `<th class="xc-cell">${esc(dev.familyLabels[f])}</th>`).join('')}<th>Bảo hành Dell</th><th>Phát hiện</th></tr></thead>
             <tbody>${rows || uiEmptyRow(dev.families.length + 3, 'Không có thiết bị khớp bộ lọc.')}</tbody></table></div>
            <p class="muted-sub">● có · — không có · ≠ có nhưng lệch model. ${fmtInt(dev.items.length)} / ${fmtInt(dev.total)} thiết bị${dev.hasMore ? ' (500 dòng đầu)' : ''}.</p>`
-    : xcListHtml(fnd);
+    : xcListHtml(shown);
   // verdict → the list card → KPI (a phone shows the list right under the sentence)
   mount.innerHTML = `${dev.ownerScope ? uiNote(dev.ownerScope) : ''}
     ${uiListPage({ verdict: xcVerdict(k, dev.ownerScope), title: 'Đối soát dữ liệu', sub: 'Các nguồn có khớp nhau theo serial, IP và sổ tài sản không. Mã đối soát giữ nguyên giữa các vòng đồng bộ.',

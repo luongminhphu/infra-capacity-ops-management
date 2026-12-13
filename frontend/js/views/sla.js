@@ -78,7 +78,7 @@ async function renderSlaView() {
         SLA chỉ trừ thời gian sự cố VƯỢT NGƯỠNG ngoài cửa sổ bảo trì; sự cố mức thấp hơn không trừ, nên một hệ thống có thể còn 100 % dù có sự cố khác.
         Mục tiêu theo mức quan trọng: ${Object.entries(d.targets).map(([k, v]) => `mức ${k} ${uiNumber(v)} %`).join(' · ')}.</p></div>
       <div class="panel-toolbar"><select id="slaMonth" aria-label="Tháng">${months.map(m => `<option value="${m}"${m === (slaState.month || months[0]) ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select>
-        ${uiXlsxButton(`data-sla-xlsx${d.items.length ? '' : ' disabled'}`)}</div></div>
+        ${uiXlsxButton('data-sla-xlsx', d.items.length)}</div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="SLA hệ thống"><table class="data-table">
         <thead><tr><th>Hệ thống</th><th>Mức</th><th class="num">Khả dụng</th><th class="num">Mục tiêu</th><th>Trạng thái</th><th class="num">Gián đoạn (phút)</th><th class="num">Bảo trì (phút)</th></tr></thead>
         <tbody>${rows || uiEmptyRow(7, 'Chưa có hệ thống nào.')}</tbody></table></div></section>`;

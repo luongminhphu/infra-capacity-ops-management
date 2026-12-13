@@ -12,6 +12,7 @@ from .. import capacity, data_access
 from ..config import get_settings
 from ..database import get_db
 from ..excel_style import csv_safe, guard_formula
+from ..login_guard import client_ip
 from ..models import AuditLog, User
 from ..security import get_current_user
 
@@ -129,12 +130,6 @@ def export_xlsx(payload: XlsxPayload, request: Request, user: User = Depends(get
     if total_rows > MAX_XLSX_ROWS:
         raise HTTPException(status_code=413, detail=f"Quá nhiều dòng ({total_rows:,}); giới hạn {MAX_XLSX_ROWS:,}.")
 
-    # Lists of every page (Chi phí included) leave a trace like the server reports do.
-    db.add(AuditLog(username=user.username, action="export.xlsx", client_ip=request.client.host if request.client else None,
-                    detail=json.dumps({"filename": payload.filename[:120], "sheets": [s.name[:40] for s in payload.sheets], "rows": total_rows},
-                                      ensure_ascii=False)))
-    db.commit()
-
     wb = Workbook()
     wb.remove(wb.active)
     head_font = Font(bold=True, color="FFFFFF")
@@ -180,6 +175,11 @@ def export_xlsx(payload: XlsxPayload, request: Request, user: User = Depends(get
     out = io.BytesIO()
     wb.save(out)
     out.seek(0)
+    # Lists of every page (Chi phí included) leave a trace like the server reports do; written once the file is built.
+    db.add(AuditLog(username=user.username, action="export.xlsx", client_ip=client_ip(request) or None,
+                    detail=json.dumps({"filename": payload.filename[:120], "sheets": [s.name[:40] for s in payload.sheets], "rows": total_rows},
+                                      ensure_ascii=False)))
+    db.commit()
     # ASCII only: HTTP headers are latin-1 and str.isalnum() accepts Vietnamese letters.
     safe = "".join(ch for ch in payload.filename if (ch.isalnum() and ch.isascii()) or ch in "-_") or "export"
     filename = f"{safe}_{dt.datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"

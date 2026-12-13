@@ -302,13 +302,13 @@ function cmpExport(btn) {
         os: u.os || '', lastCheckin: u.lastCheckin ? uiDateTime(u.lastCheckin, 'date') : '', reason: u.reason || '', candidates: (u.candidates || []).join(', ') })),
       notes: [['Tìm hostname hoặc IP', s.uq.trim()]] });
   }
-  const on = cmpAgents(), opt = (id) => { const o = $(`#${id}`); return o && o.value ? uiSelectText(o) : ''; };
+  const on = cmpAgents();
   return uiExportList({ btn, filename: 'ICO_Tuan_thu_agent_VM', title: 'Ma trận VM theo agent',
     cols: [{ key: 'name', label: 'VM' }, { key: 'ip', label: 'IP' }, { key: 'system', label: 'Hệ thống' }, { key: 'os', label: 'HĐH' },
       ...on.map(a => ({ key: a.code, label: a.label })), { key: 'ok', label: 'Đạt' }],
     rows: cmpRows().map(r => ({ name: r.name, ip: r.ip || '', system: r.system || 'Chưa gán', os: r.os || '',
       ...Object.fromEntries(on.map(a => [a.code, cmpCellText(r.cells[a.code])])), ok: r.applicable ? `${r.okCount}/${r.applicable}` : '' })),
-    notes: [['Tìm VM hoặc IP', s.q.trim()], ['Thiếu agent', s.miss.map(c => label(c)).join(', ')], ['Trạng thái ô', opt('cmpSt')],
+    notes: [['Tìm VM hoặc IP', s.q.trim()], ['Thiếu agent', s.miss.map(c => label(c)).join(', ')], ['Trạng thái ô', uiSelectText($('#cmpSt'), { skipEmpty: true })],
       ['vCenter', s.vc], ['Cluster', s.cl], ['Hệ thống', s.sys]] });
 }
 

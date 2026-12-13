@@ -85,7 +85,7 @@ const DC_XLSX_COLS = [['deviceId', 'Thiết bị'], ['categoryLabel', 'Nhóm'], 
   ['assetTag', 'Asset tag'], ['location', 'Vị trí'], ['acquiredOn', 'Đưa vào dùng'], ['ageText', 'Tuổi'], ['status', 'Trạng thái'], ['hw', 'Bảo hành phần cứng'], ['license', 'License / firmware'],
   ['decision', 'Quyết định vòng đời'], ['reasons', 'Lý do']];
 async function dcExport(btn) {
-  const d = dcState.data, sel = (id) => { const o = $(id); return o && o.value ? uiSelectText(o) : ''; };
+  const d = dcState.data, sel = (id) => uiSelectText($(id), { skipEmpty: true });
   const rows = dcFiltered(d.items).map(a => ({ ...a, acquiredOn: a.acquiredOn ? dcDate(a.acquiredOn) : '', status: dcStatusText(a), hw: dcCovText(a.hw), license: dcCovText(a.license),
     decision: a.decision ? [a.decision.label, a.decision.reasonLabel, a.decision.until ? dcDate(a.decision.until) : '', a.decision.note].filter(Boolean).join(' · ') : '', reasons: a.reasons.join('; ') }));
   await uiExportList({ btn, filename: 'ICO_Thiet_bi_Data_Center', title: 'Thiết bị Data Center', cols: DC_XLSX_COLS, rows,
@@ -136,7 +136,7 @@ function dcRender(openSheet) {
   const bar = uiListBar({ qAttr: 'id="dcQ"', q: dcState.q, placeholder: 'Tên, SN, asset tag, model…', issuesAttr: 'id="dcIssues"', issues: dcState.onlyIssues,
     extra: `${uiSelectField('dcCat', 'Nhóm thiết bị', `${opt('', 'Mọi nhóm', dcState.cat)}${opt('server', 'Máy chủ', dcState.cat)}${opt('storage', 'Lưu trữ', dcState.cat)}${opt('network', 'Mạng', dcState.cat)}${opt('other', 'Khác', dcState.cat)}`)}
       ${uiSelectField('dcLevel', 'Trạng thái', `${opt('', 'Mọi trạng thái', dcState.level)}${opt('crit', 'VƯỢT NGƯỠNG', dcState.level)}${opt('bad', 'CẢNH BÁO', dcState.level)}${opt('warn', 'THEO DÕI', dcState.level)}${opt('ok', 'AN TOÀN', dcState.level)}${opt('nodata', 'Chưa đủ dữ liệu', dcState.level)}`)}${more}
-      ${uiXlsxButton(`data-dc-xlsx${list.length ? '' : ' disabled'}`)}` });
+      ${uiXlsxButton('data-dc-xlsx', list.length)}` });
   const rule = `Ngưỡng: dùng từ ${limitY} năm CẢNH BÁO (không còn bảo hành phần cứng: VƯỢT NGƯỠNG), từ ${warnY} năm THEO DÕI. Thiết bị đủ ${limitY} năm trong năm kế hoạch được gợi ý ở Ngân sách → Kế hoạch năm sau → “Thay thế thiết bị” (Capex). Bảo hành / license: Opex có số serial trùng${d.opexDetail ? '' : ' (chi tiết hợp đồng cần quyền xem Chi phí)'}.`;
   const split = `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Thiết bị Data Center"><div class="hm-list">
         ${pick ? `<div class="hm-bulk"><label><input type="checkbox" id="dcSelAll"${allOn ? ' checked' : ''}> Chọn tất cả đang hiện</label></div><div class="dc-bulk" id="dcBulk" role="status"></div>` : ''}
@@ -446,9 +446,8 @@ async function dcWarrantyExport(btn) {
   const rows = dcWarrantyList(dcState.warranty).map(i => ({ ...i, host: i.host || i.name, dellEnd: i.dellEnd ? dcDate(i.dellEnd) : '',
     opex: i.opex ? [i.opex.code || (DC_COV[i.opex.state] || DC_COV.none)[2], i.opex.title, i.opex.end ? `hết ${dcDate(i.opex.end)}` : ''].filter(Boolean).join(' · ') : 'Chưa có Opex',
     systems: i.systems.map(x => `${x.code} (mức ${x.criticality})`).join(', '), level: uiLevelText(i.level) }));
-  const c = $('#dcWCase');
   await uiExportList({ btn, filename: 'ICO_Bao_hanh_Dell_Opex', title: 'Bảo hành Dell - Opex', cols, rows,
-    notes: [['Loại chênh lệch', c && c.value ? uiSelectText(c) : '']] });
+    notes: [['Loại chênh lệch', uiSelectText($('#dcWCase'), { skipEmpty: true })]] });
 }
 
 function dcWarrantyHtml(w) {
@@ -470,7 +469,7 @@ function dcWarrantyHtml(w) {
       <p class="panel-sub">Máy chủ Dell trong OpenManage Enterprise, ghép service tag với danh sách SN của Opex bảo hành phần cứng.
         Cập nhật bảo hành: ${w.warrantyAt ? uiDateTime(w.warrantyAt, 'short') : 'chưa đọc'}.</p></div>
       <div class="panel-toolbar infra-toolbar"><select id="dcWCase" class="dc-wcase" aria-label="Loại chênh lệch">${opt('', `Mọi loại (${fmtInt(w.items.length)})`, dcState.wCase)}${w.cases.map(c => opt(c.case, `${DC_WCASE_SHORT[c.case] || c.label} (${fmtInt(count(c.case))})`, dcState.wCase)).join('')}</select>
-        ${uiXlsxButton(`data-dc-wxlsx${list.length ? '' : ' disabled'}`)}</div></div>
+        ${uiXlsxButton('data-dc-wxlsx', list.length)}</div></div>
     ${w.items.length ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Đối chiếu bảo hành Dell và Opex"><table class="data-table infra-table">
       <caption class="sr-only">Đối chiếu bảo hành Dell và Opex</caption>
       <thead><tr><th>Mã đối soát</th><th>Máy chủ</th><th>Bảo hành Dell đến</th><th>Opex bảo hành</th><th>Hệ thống mức 1–2</th><th>Chênh lệch</th><th>Mức</th></tr></thead>

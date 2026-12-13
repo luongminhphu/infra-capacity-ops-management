@@ -351,7 +351,7 @@ function cpOpen(code, open, focus) {
 const CP_XLSX_COLS = [['code', 'Mã đối soát'], ['severity', 'Mức'], ['typeLabel', 'Loại kiểm tra'], ['entity', 'Đối tượng'], ['ip', 'IP'], ['cluster', 'Cluster'],
   ['vcenterKey', 'vCenter'], ['metric', 'Chỉ số'], ['recommendation', 'Nên làm gì']];
 function cpExport(btn) {
-  const sel = (id) => { const o = $(id); return o.value === 'all' ? '' : uiSelectText(o); };
+  const sel = (id) => uiSelectText($(id), { skipEmpty: true });
   return uiExportList({ btn, filename: 'ICO_Phat_hien_compliance', title: 'Phát hiện compliance', cols: CP_XLSX_COLS,
     rows: cpState.rows.map(f => ({ ...f, severity: SEVERITY_LABEL[f.severity] })),
     notes: [['Tìm', $('#complianceSearch').value.trim()], ['Mức độ', sel('#complianceSeverityFilter')], ['Loại kiểm tra', sel('#complianceTypeFilter')]] });

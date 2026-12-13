@@ -79,7 +79,7 @@ async function roExportList(btn) {
     cols: [{ key: 'title', label: 'Kế hoạch' }, { key: 'status', label: 'Trạng thái' }, { key: 'scope', label: 'Phạm vi' }, { key: 'progress', label: 'Host xong / tổng' },
       { key: 'firstAt', label: 'Bắt đầu' }, { key: 'lastAt', label: 'Kết thúc' }],
     rows: roListed().map(p => ({ title: p.title, status: RO_STATUS[p.status] || p.status, scope: RO_SCOPES[p.scope] || p.scope, progress: roProgress(p),
-      firstAt: p.firstAt ? uiDateTime(p.firstAt, 'full') : '', lastAt: p.lastAt ? uiDateTime(p.lastAt, 'full') : '' })),
+      firstAt: uiDateText(p.firstAt), lastAt: uiDateText(p.lastAt) })),
     notes: [['Tìm', roState.q.trim()]] });
 }
 
@@ -99,7 +99,7 @@ function roRender(how, keep = uiSheetKeep($('#rolloutMount') || document)) {
     ${uiListPage({ title: 'Kế hoạch nâng cấp theo đợt',
       sub: 'Xếp host cần vá ESXi hoặc nâng firmware thành các đợt theo cluster, vẫn giữ đủ sức chứa. ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi. Tiến độ tự cập nhật theo lần đồng bộ; số liệu không áp bộ lọc owner.',
       actions: uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-ro-new><i data-lucide="plus"></i>Lập kế hoạch</button>' : '',
-      bar: uiListBar({ qAttr: 'id="roQ"', q: roState.q, placeholder: 'Tiêu đề kế hoạch…', extra: uiXlsxButton(`data-ro-xlsx${list.length ? '' : ' disabled'}`) }),
+      bar: uiListBar({ qAttr: 'id="roQ"', q: roState.q, placeholder: 'Tiêu đề kế hoạch…', extra: uiXlsxButton('data-ro-xlsx', list.length) }),
       split: `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Kế hoạch nâng cấp"><div class="hm-list">
         ${rows ? `<ul class="hm-rows" id="roList" role="listbox" tabindex="0" aria-label="Kế hoạch nâng cấp">${rows}</ul>`
           : uiEmpty(roState.items.length ? 'Không có kế hoạch khớp bộ lọc.' : uiIsAdmin() ? 'Chưa có kế hoạch. Bấm “Lập kế hoạch” để xem trước các đợt.' : 'Chưa có kế hoạch nào.')}

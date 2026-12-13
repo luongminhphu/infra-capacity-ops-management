@@ -78,7 +78,7 @@ function vaExport(btn) {
   return uiExportList({ btn, filename: 'ICO_Quyen_quan_tri_vCenter_ra_soat', title: 'Quyền cần rà soát', cols,
     rows: vaRows().map(r => ({ principal: r.principal, kind: r.isGroup ? 'group' : 'user', vcenter: r.vcenterName || r.vcenterKey, role: r.roleName, tier: VA_TIER[r.tier],
       sensitive: r.sensitive.join(', '), scope: vaScope(r), review: vaReviewLabel(r.review), reviewedBy: r.review.reviewedBy || '',
-      reviewedAt: r.review.reviewedAt ? uiDateTime(r.review.reviewedAt, 'full') : '', findings: r.findings.map(vaRuleText).join('; ') })),
+      reviewedAt: uiDateText(r.review.reviewedAt), findings: r.findings.map(vaRuleText).join('; ') })),
     notes: [['vCenter', vc ? vc.name : ''], ['Chỉ cần xử lý', vaState.need && 'Có'], ['Tìm', vaState.q]] });
 }
 

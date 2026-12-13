@@ -11,7 +11,7 @@
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #326) |
 | P1 | Hiệu năng (đo → Rust có điều kiện) + cân đối menu + chuẩn danh sách / khung phải + biểu đồ (chủ SP 12/12: làm sau N5, trước N6) | P1a–P1d, mỗi cái một PR | done (PR #327–#330, #332, P1c-3) — xem HISTORY "P1" |
 | P1e | Nút *Xuất Excel* trong hộp thoại danh sách sau con số (Kiểm kê → Tổng hợp tài sản) — yêu cầu chủ SP 13/12, ngoài lộ trình N; **chưa có uỷ quyền merge, chờ chủ SP duyệt PR** | | doing |
-| N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
+| N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | done |
 
 # Tiếp theo: N6 (chưa lập plan)
 
@@ -35,10 +35,10 @@ Danh sách drill-down của trang khác; đổi giới hạn 5.000 dòng; route 
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
 | E-02 | helper ui.js + licensing_summary dùng helper (Opus) | Thấp | done |
-| E-03 | Bảo mật & tuân thủ: agents, endpoint, vcaccess, config_audit, lifecycle, ransomware | TB | todo |
-| E-04 | Hạ tầng & kiểm kê: infra, hardware, contention, capacity (compliance), entity (VM trên host / datastore), dc_assets (+ bảo hành), licensing_summary A2 | TB | todo |
-| E-05 | Vận hành / backup / owner: incidents, itsm, rollout, sla, dr, backup (clients, jobs), outage, showback reclaim, owners (VM của hệ thống, hệ thống, VM chưa có owner) | TB | todo |
-| E-06 | Tài chính: spend (Opex), spend_capex, spend_contract, payments, spend_proposal, spend_quote, spend_docs, spend_plan, solution | TB | todo |
+| E-03 | Bảo mật & tuân thủ: agents, endpoint, vcaccess, config_audit, lifecycle, ransomware | TB | done |
+| E-04 | Hạ tầng & kiểm kê: infra, hardware, contention, capacity (compliance), entity (VM trên host / datastore), dc_assets (+ bảo hành), licensing_summary A2 | TB | done |
+| E-05 | Vận hành / backup / owner: incidents, itsm, rollout, sla, dr, backup (clients, jobs), outage, showback reclaim, owners (VM của hệ thống, hệ thống, VM chưa có owner) | TB | done |
+| E-06 | Tài chính: spend (Opex), spend_capex, spend_contract, payments, spend_proposal, spend_quote, spend_docs, spend_plan, solution | TB | done |
 
 ## Task
 | ID | Mô tả | Rủi ro | Trạng thái |
@@ -82,13 +82,13 @@ Lần này chỉ làm nền K1 + K2 (không đổi hành vi); K3–K6 là lộ t
 | K1a | spike: gán 57 tag + 171 bảng vào ~25 module, báo phân bố (.vibe/ref/module-spike.md: 25 module, platform 12,4 % route / 11,7 % bảng) | — | Thấp | done |
 | K1c | bộ đếm lượt mở trang (bảng + route + app.js) | — | Cao (schema) | done (Gate 2 → K1d) |
 | K1d | thay `page_view` bằng `page_flow(day, from, to, via, views)`, via tường minh, Ctrl+K không chọn, sửa Gate 2 K1c | — | Cao (schema) | done |
-| K1b | modules.py + trường `module` ở registry + test | K1a | TB | todo |
+| K1b | modules.py + trường `module` ở registry + test | K1a | TB | done |
 | K3a | spike so 2 matcher VM ↔ backup client (chờ số production) | — | Thấp | review |
-| K2 | archmap CLI + JSON + mcp_arch 3 tool + prompt + eval | K1b | Cao (MCP) | todo |
-| U1 | archmap phần UI (menu, trang, liên kết, cú bấm) + tool `ico_arch_ui` | K2 | TB | todo |
-| U3 | `ux-tasks.json` 3 vai, việc từ lời người dùng, holdout, chế độ người làm, tree test lộ từng tầng + prompt `ico_ux_review` (F13–F15, F19) | U1 | TB | todo |
+| K2 | archmap CLI + JSON + mcp_arch 3 tool + prompt + eval | K1b | Cao (MCP) | done |
+| U1 | archmap phần UI (menu, trang, liên kết, cú bấm) + tool `ico_arch_ui` | K2 | TB | done |
+| U3 | `ux-tasks.json` 3 vai, việc từ lời người dùng, holdout, chế độ người làm, tree test lộ từng tầng + prompt `ico_ux_review` (F13–F15, F19) | U1 | TB | done |
 | U4 | Ctrl+K không dấu + khớp từng từ (`uiFold` / `uiMatchWords`); `kw` sau khi có dữ liệu | — | Thấp | done |
-| U5 | đề xuất MENU mới: holdout + người thật + ≥ 30 ngày page_flow, ≤ 5 mục / đợt, chủ SP duyệt | U3 | TB | todo |
+| U5 | đề xuất MENU mới: holdout + người thật + ≥ 30 ngày page_flow, ≤ 5 mục / đợt, chủ SP duyệt | U3 | TB | done |
 | (hoãn) | hợp đồng `Column.info` + test cột (cần spike F7) | K2 | TB | hoãn |
 
 # Hoãn

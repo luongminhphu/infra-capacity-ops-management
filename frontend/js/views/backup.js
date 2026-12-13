@@ -333,7 +333,7 @@ async function bkExportJobs(btn) {
     rows: async () => {
       const j = st.jobs.rows.length < st.jobs.total ? await api.backup.jobs({ query: bkJobsQuery(5000) }) : st.jobs;
       return { rows: j.rows.map(r => ({ jobId: String(r.jobId), jobType: r.jobType || '', client: r.clientName || '', ip: r.ip || '', policy: [r.policyName, r.scheduleLabel].filter(Boolean).join(' · '),
-        start: r.startTime ? uiDateTime(r.startTime, 'full') : '', minutes: r.elapsedSec ? Math.round(r.elapsedSec / 60) : '', gb: (r.kbytes || 0) / 1048576, outcome: BK_OUTCOME[r.outcome].label, code: code(r) })),
+        start: uiDateText(r.startTime), minutes: r.elapsedSec ? Math.round(r.elapsedSec / 60) : '', gb: (r.kbytes || 0) / 1048576, outcome: BK_OUTCOME[r.outcome].label, code: code(r) })),
         notes: [j.rows.length < j.total && ['Giới hạn', `Chỉ gồm ${bkNum(j.rows.length)} / ${bkNum(j.total)} job.`]] };
     },
     notes: [['Kết quả', f.outcome !== 'all' && (BK_OUTCOME[f.outcome] || {}).label], ['Loại job', f.category !== 'all' && (BK_JOB_CAT.find(([k]) => k === f.category) || [])[1]], ['Tìm', f.q.trim()],
@@ -365,7 +365,7 @@ function bkClients(s) {
         <div class="panel-toolbar">
           <select data-bk-filter="clientStatus" aria-label="Lọc theo đánh giá">${['all', 'crit', 'warn', 'ok'].map(k => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${k === 'all' ? 'Tất cả' : BK_STATUS[k]} (${cnt(k)})</option>`).join('')}</select>
           <span class="search-box"><i data-lucide="search"></i><input type="text" data-bk-filter="clientQ" placeholder="Tìm client / IP / policy" aria-label="Tìm client, IP hoặc policy" value="${esc(f.q)}"/></span>
-          ${uiXlsxButton(`data-bk-xlsx="clients"${list.length ? '' : ' disabled'}`)}
+          ${uiXlsxButton('data-bk-xlsx="clients"', list.length)}
         </div></div>
       <div class="hm-split hm-sheet cp-split" data-sel-param="sel">
         <div class="hm-list"><ul class="hm-rows" id="bkClientList" role="listbox" tabindex="0" aria-label="Client backup, nhóm theo đánh giá"${sel ? ` aria-activedescendant="bkc-${sel._i}"` : ''}>${groups || `<li role="presentation">${uiEmpty('Không có client phù hợp.')}</li>`}</ul>
@@ -470,7 +470,7 @@ function bkJobs() {
           <select data-bk-filter="jobOutcome" aria-label="Lọc theo kết quả job">${[['all', 'Mọi kết quả'], ...['failed', 'partial', 'success', 'running'].map(k => [k, BK_OUTCOME[k].label])].map(([k, l]) => `<option value="${k}" ${f.outcome === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <select data-bk-filter="jobCategory" aria-label="Lọc theo loại job">${BK_JOB_CAT.map(([k, l]) => `<option value="${k}" ${f.category === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <span class="search-box bk-job-q"><i data-lucide="search"></i><input type="text" data-bk-filter="jobQ" aria-label="Tìm job" placeholder="Client, policy, job, mã lỗi" value="${esc(f.q)}"/></span>
-          ${uiXlsxButton(`data-bk-xlsx="jobs"${bkState().jobs && bkState().jobs.rows && bkState().jobs.rows.length ? '' : ' disabled'}`)}
+          ${uiXlsxButton('data-bk-xlsx="jobs"', !!(bkState().jobs && bkState().jobs.rows && bkState().jobs.rows.length))}
         </div></div>
       <div id="bkJobsList">${bkJobsList()}</div>
     </section>`;
@@ -528,7 +528,7 @@ function bkCoverage(s) {
           ${filt}
           <select data-bk-filter="covState">${[...Object.entries(BK_COV_STATE), ['all', 'Cả hai']].map(([kk, l]) => `<option value="${kk}" ${f.state === kk ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <span class="search-box"><i data-lucide="search"></i><input type="text" data-bk-filter="covQ" placeholder="Tìm VM / host / IP" value="${esc(f.q)}"/></span>
-          ${uiXlsxButton(`data-bk-xlsx="coverage"${vms.length ? '' : ' disabled'}`)}
+          ${uiXlsxButton('data-bk-xlsx="coverage"', vms.length)}
         </div></div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>vCenter</th><th>Cluster</th><th>Host</th><th>IP</th><th class="num">vCPU</th><th class="num">RAM (GB)</th><th class="num">Disk (GB)</th>${all ? '<th>Tình trạng</th>' : ''}</tr></thead>
       <tbody>${rows || uiEmptyRow(all ? 9 : 8, 'Không có VM nào.')}</tbody></table></div>

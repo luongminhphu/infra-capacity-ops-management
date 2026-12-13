@@ -6,7 +6,7 @@
 const lcState = { q: '', data: null };
 const LC_LV = (lv) => (lv === 'na' ? uiTag('không xác định') : uiLevelPill(lv));
 const lcDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
-const lcLvText = (lv) => (lv === 'na' ? 'không xác định' : (UI_LEVELS[lv] || [])[1] || '');
+const lcLvText = (lv) => (lv === 'na' ? 'không xác định' : uiLevelText(lv));
 const lcDays = (r) => (r.daysLeft === null ? '—' : r.daysLeft < 0 ? `đã quá ${uiNumber(-r.daysLeft)}` : uiNumber(r.daysLeft));
 const lcOverdueDays = (r) => Math.max(0, Math.floor((Date.now() - Date.parse(r.patchDue)) / 864e5));
 const lcXlsx = (list) => uiXlsxButton(`data-lc-list="${list}"`);
