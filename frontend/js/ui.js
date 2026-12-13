@@ -695,6 +695,21 @@ function uiNumber(v, digits = 0, minDigits = 0) {
   return Number(v).toLocaleString('vi-VN', { maximumFractionDigits: Math.max(digits, minDigits), minimumFractionDigits: minDigits });
 }
 
+/* Inline SVG sparkline. Null / NaN entries keep their x slot but draw nothing; < 2 valid points -> dash.
+   Scale = min..max of the series unless opts.min / opts.max fix it (e.g. 0..100 for a score). */
+function uiSpark(values, { label = '', w = 90, h = 22, digits = 1, unit = '', min, max } = {}) {
+  const pts = (values || []).map((v, i) => [i, v == null ? NaN : Number(v)]).filter(p => isFinite(p[1]));
+  if (pts.length < 2) return '<span class="muted-sub">—</span>';
+  const ys = pts.map(p => p[1]), lo = min ?? Math.min(...ys), hi = max ?? Math.max(...ys);
+  const n = Math.max(1, values.length - 1), pad = 2;
+  const X = (i) => pad + i / n * (w - 2 * pad);
+  const Y = (v) => hi === lo ? h / 2 : h - pad - (v - lo) / (hi - lo) * (h - 2 * pad);
+  const line = pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');
+  const last = pts[pts.length - 1], u = unit ? ' ' + unit : '';
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}: ${uiNumber(ys[0], digits)}${esc(u)} → ${uiNumber(last[1], digits)}${esc(u)}">
+    <polyline points="${line}" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="${X(last[0]).toFixed(1)}" cy="${Y(last[1]).toFixed(1)}" r="2" fill="currentColor"/></svg>`;
+}
+
 /* Byte size in the largest unit that keeps the value below 1.024: "1,5 MB"; blank → dash. */
 function uiBytes(n) {
   if (uiBlank(n)) return UI_DASH;
@@ -925,7 +940,7 @@ function uiDsLink(name) {
 function chartPalette() {
   const cs = getComputedStyle(document.documentElement);
   const g = (name) => cs.getPropertyValue(name).trim();
-  return { text:g('--text-primary'), muted:g('--text-secondary'), divider:g('--border-subtle'), primary:g('--brand'), accent:g('--accent'), ok:g('--status-ok'), warn:g('--status-warn'), bad:g('--status-bad'), crit:g('--status-crit'), faint:g('--text-tertiary'),
+  return { text:g('--text-primary'), muted:g('--text-secondary'), divider:g('--border-subtle'), primary:g('--brand'), accent:g('--accent'), ok:g('--status-ok'), warn:g('--status-warn'), bad:g('--status-bad'), crit:g('--status-crit'), faint:g('--text-tertiary'), bg:g('--bg-elevated'),
     // MASTER §8 (FE-06): at most 3 categorical series colours + `other` grey ("Khác" / total / not emphasised).
     // More categories → chartSeriesColor(i) greys out everything after the third. `seq` = one hue, light → dark,
     // only for ordered buckets (sizes, steps), never for unrelated categories.
@@ -962,7 +977,7 @@ function chartAlpha(color, a) {
    `config` may be a function: it is called for every draw and again on 'ico-theme', so palette colours follow the theme. */
 let uiChartInit = false;
 function uiChart(el, config) {
-  const onTheme = () => make();
+  const onTheme = () => { if (el && !el.isConnected) h.destroy(); else make(); };
   const h = { chart: null, dead: false, destroy() { this.dead = true; document.removeEventListener('ico-theme', onTheme); if (this.chart) { this.chart.destroy(); this.chart = null; } } };
   const make = () => {
     if (h.dead || !el || !el.isConnected) return;
@@ -990,13 +1005,15 @@ function uiEChart(el, build, onClick) {
   const h = { chart: null, dead: false, ro: null, mo: null,
     draw() {
       if (!h.chart) return;
+      if (!el.isConnected) { h.destroy(); return; }   // page left without destroy(): drop observers
       const p = chartPalette(), o = build(p), tip = o.tipText;
       delete o.tipText;
       h.chart.setOption({ aria: { enabled: true }, animation: !matchMedia('(prefers-reduced-motion: reduce)').matches,
         textStyle: { color: p.text, fontFamily: '"Inter Variable", Inter, "Noto Sans", system-ui, sans-serif' },
-        ...o, ...(tip ? { tooltip: { confine: true, backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--bg-elevated').trim(),
+        ...o, ...(tip ? { tooltip: { confine: true, backgroundColor: p.bg,
           borderColor: p.divider, textStyle: { color: p.text }, ...o.tooltip, formatter: (x) => esc(tip(x)).replace(/\n/g, '<br>') } } : {}) }, true);
     },
+    destroy() { this.dispose(); },
     dispose() { this.dead = true; if (this.ro) this.ro.disconnect(); if (this.mo) this.mo.disconnect(); if (this.chart) { this.chart.dispose(); this.chart = null; } } };
   const make = () => {
     if (h.dead || !el || !el.isConnected) return;

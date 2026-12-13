@@ -7,7 +7,7 @@
    (a server outside the filter / the first 1.000 rows still shows, no row selected, with a "Xoá lọc" note).
    Data: hardware, hardware/servers/<source>/<device>, hardware/report.pdf|xlsx.
    ========================================================= */
-const hwState = { data: null, error: null, status: '', model: '', days: '', q: '', sel: '', seq: 0, detail: null };
+const hwState = { chart: null, data: null, error: null, status: '', model: '', days: '', q: '', sel: '', seq: 0, detail: null };
 const HW_DAYS = [['', 'Mọi hạn bảo hành'], ['30', 'Hết trong 30 ngày'], ['90', 'Hết trong 90 ngày'], ['180', 'Hết trong 180 ngày'], ['365', 'Hết trong 1 năm']];
 const HW_OPEX = { active: ['ok', 'AN TOÀN', 'Còn hiệu lực'], planned: ['warn', 'THEO DÕI', 'Chưa bắt đầu'], expired: ['bad', 'CẢNH BÁO', 'Đã hết hạn'], none: ['na', 'Chưa có Opex'] };
 const hwDate = (iso) => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—';
@@ -55,6 +55,34 @@ function hwOpexCell(w) {
   if (!w) return '—';
   const [tone, word, text] = HW_OPEX[w.opexState] || HW_OPEX.none;
   return `${w.opexCode ? `<span class="mono">${esc(w.opexCode)}</span>` : uiPill(tone, word, text)}${w.opexEnd ? `<span class="muted-sub">hết ${esc(hwDate(w.opexEnd))}</span>` : ''}`;
+}
+
+/* Dell warranty ends per quarter (this + next 7), then later / unknown so the bars add up to the list: the list already loaded, same rows as the table below. */
+const HW_LATER = 9, HW_UNKNOWN = 10;      // bar indexes: "Sau 2 năm", "Không rõ"
+const hwQIdx = (iso) => Number(iso.slice(0, 4)) * 4 + Math.floor((Number(iso.slice(5, 7)) - 1) / 3);
+function hwWarrantyQuarters(list) {
+  const q0 = hwQIdx(uiTodayVn());   // Vietnam date, like the backend's daysLeft
+  const labels = ['Đã hết', ...Array.from({ length: 8 }, (_, i) => `Q${(q0 + i) % 4 + 1}/${Math.floor((q0 + i) / 4)}`), 'Sau 2 năm', 'Không rõ'], data = labels.map(() => 0);
+  for (const i of list) {
+    const e = i.warranty && i.warranty.dellEnd;
+    if (!e) { data[HW_UNKNOWN]++; continue; }
+    const k = i.warranty.daysLeft < 0 ? 0 : hwQIdx(e) - q0 + 1;
+    data[Math.min(k, HW_LATER)]++;
+  }
+  return { labels, data };
+}
+
+function hwDrawWarranty(list) {
+  if (hwState.chart) { hwState.chart.destroy(); hwState.chart = null; }
+  const el = $('#hwChartWarranty');
+  if (!el) return;
+  const { labels, data } = hwWarrantyQuarters(list);
+  hwState.chart = uiChart(el, () => {
+    const c = chartPalette();
+    return { type: 'bar', data: { labels, datasets: [{ label: 'Số máy chủ', data, backgroundColor: labels.map((l, i) => i >= HW_LATER ? c.other : chartSeriesColor(0, c)) }] },
+      options: uiChartBase(c, { animation: false, plugins: { legend: { display: false } },
+        scales: { x: { ticks: { color: c.axis }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: c.axis, precision: 0 }, grid: { color: c.grid } } } }) };
+  });
 }
 
 function hwVerdict(s) {
@@ -115,8 +143,12 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
       { label: 'Ổ dự báo hỏng', value: uiNumber(s.disksPredictive), sub: 'SMART', status: s.disksPredictive ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : undefined },
       { label: 'Firmware lệch', value: uiNumber(s.firmwareBehind), sub: 'so baseline OME' },
       { label: 'Hết bảo hành Dell', value: uiNumber(s.warrantyExpired), sub: `${uiNumber(s.warrantyExpiring90)} hết trong 90 ngày` },
-    ])}`;
+    ])}
+    ${list.length ? `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Hết bảo hành Dell theo quý</div>
+      <p class="panel-sub">Bao nhiêu máy hết bảo hành Dell trong 2 năm tới, quý nào dồn nhiều? Cột “Đã hết” là máy đã quá hạn; “Sau 2 năm” và “Không rõ” (chưa có dữ liệu bảo hành) để tổng cột bằng số máy trong danh sách.</p></div></div>
+      <div class="chart-wrap chart-wrap-split"><canvas id="hwChartWarranty" role="img" aria-label="Số máy chủ hết bảo hành Dell theo quý"></canvas></div></section>` : ''}`;
   refreshIcons();
+  hwDrawWarranty(list);
   if (how === 'pick') hwState.sel = uiListPick('#hwList', 'hwKey', hwState.sel);
   keep();
   if (hwState.sel) hwOpen(hwState.sel, how === 'deep');

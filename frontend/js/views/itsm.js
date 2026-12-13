@@ -98,6 +98,7 @@ async function itsmProposalsDialog() {
    Process status is not a level: the dot is neutral (lv-na) and the word says where the request stands. */
 function itsmReqRender(mount, how, keep) {
   const { list: d, stats, projects } = itsmState.data;
+  const ms = itsmMonthly(stats);
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const keys = d.items.map(r => String(r.id));
   if (how === 'pick') itsmState.sel = keys.includes(itsmState.sel) ? itsmState.sel : uiWide() ? keys[0] || '' : '';
@@ -115,8 +116,9 @@ function itsmReqRender(mount, how, keep) {
         ${rows ? `<ul class="hm-rows" id="itsmList" role="listbox" tabindex="0" aria-label="Yêu cầu ServiceDesk">${rows}</ul>` : uiEmpty('Không có yêu cầu khớp bộ lọc.')}
         <p class="hm-hint"><span>${fmtInt(d.items.length)} yêu cầu${d.truncated ? ' (1.000 mới nhất)' : ''}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="itsmDetail" aria-live="polite">${uiEmpty('Chọn một yêu cầu ở danh sách bên trái.')}</div></section>` })}
-    ${itsmStatsHtml(stats)}${itsmProjectsHtml(projects)}${uiIsAdmin() ? '<div data-itsm-quality></div>' : ''}`;      // admin-only reader quality sits last: loading it never moves the answer above
+    ${itsmStatsHtml(stats, ms)}${itsmProjectsHtml(projects)}${uiIsAdmin() ? '<div data-itsm-quality></div>' : ''}`;      // admin-only reader quality sits last: loading it never moves the answer above
   refreshIcons();
+  itsmDrawChart(ms);
   keep(!!itsmState.sel && !keys.includes(itsmState.sel));      // D7: an open request outside the list keeps its sheet
   if (itsmState.sel) itsmOpen(itsmState.sel, how === 'deep');
   else if (uiHashParams().get('id')) uiSetHashParams({ id: '' });
@@ -312,19 +314,54 @@ function itsmKindCell(b, kind) {
   return `<td class="num"><b>${uiNumber(b.vms)} VM</b><span class="muted-sub">${uiNumber(b.requests)} yêu cầu · ${itsmRes(b, kind === 'resize')}</span></td>`;
 }
 
-function itsmStatsHtml(s) {
+/* byMonth only holds months that have requests: fill the 12 months from `since` to the current month with zeros. */
+function itsmMonths(since) {
+  const out = [], cur = uiTodayVn().slice(0, 7);
+  let [y, m] = since.split('-').map(Number), k = `${y}-${String(m).padStart(2, '0')}`;
+  while (k <= cur) {
+    out.push(k);
+    if (++m > 12) { m = 1; y++; }
+    k = `${y}-${String(m).padStart(2, '0')}`;
+  }
+  return out;
+}
+
+/* The 12 month keys + stats by month, built once for the table and the chart. */
+const itsmMonthly = (s) => ({ months: itsmMonths(s.since), by: Object.fromEntries(s.byMonth.map(m => [m.month, m])) });
+
+let itsmChart = null;
+function itsmDrawChart({ months, by }) {
+  if (itsmChart) { itsmChart.destroy(); itsmChart = null; }
+  const canvas = $('#itsmChart');
+  if (!canvas) return;
+  itsmChart = uiChart(canvas, () => {
+    const pal = chartPalette();
+    return { type: 'bar',
+      data: { labels: months.map(k => k.split('-').reverse().join('/')),
+        datasets: ITSM_KINDS3.map(([k, label], i) => ({ label, data: months.map(mo => (by[mo] && by[mo][k] ? by[mo][k].vms : 0)), backgroundColor: chartSeriesColor(i, pal) })) },
+      options: uiChartBase(pal, {
+        scales: { x: { ticks: { color: pal.axis }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: pal.axis, precision: 0 }, grid: { color: pal.grid } } },
+        plugins: { icoDataTable: false, legend: { labels: { color: pal.text } },
+          tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${uiNumber(c.parsed.y)} VM` } } } }) };
+  });
+}
+
+function itsmStatsHtml(s, { months, by }) {
   const t = s.total;
   const kpis = ITSM_KINDS3.map(([k, label, tpl]) => `<div class="kpi-cell"><div class="kpi-l">${esc(label)}</div>
       <div class="kpi-v">${uiNumber(t[k].vms)} VM</div><div class="kpi-s">${uiNumber(t[k].requests)} yêu cầu ${esc(tpl)} · ${k === 'resize' ? 'thay đổi ' : k === 'decommission' ? 'thu hồi ' : ''}${itsmRes(t[k], k === 'resize')}</div></div>`).join('');
-  const rows = s.byMonth.slice().reverse().map(m => `<tr><td>${esc(m.month.split('-').reverse().join('/'))}</td>${ITSM_KINDS3.map(([k]) => itsmKindCell(m[k], k)).join('')}</tr>`).join('');
+  const rows = !s.byMonth.length ? '' : months.slice().reverse().map(mo => `<tr><td>${esc(mo.split('-').reverse().join('/'))}</td>${ITSM_KINDS3.map(([k]) => itsmKindCell((by[mo] || {})[k], k)).join('')}</tr>`).join('');
   const pending = ITSM_KINDS3.reduce((a, [k]) => a + (s.pendingReview[k] || 0), 0);
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Thống kê 12 tháng — tạo mới, nâng cấp, xoá VM</div>
       <p class="panel-sub">Từ ${esc(s.since.split('-').reverse().join('/'))}. VM và tài nguyên = tổng các dòng × số lượng: cấp phát mới là tài nguyên tạo ra,
         nâng cấp là phần thay đổi To-be − As-is (dấu − là giảm), xoá VM là tài nguyên thu hồi.${t.resize.noAsIs ? ` ${uiNumber(t.resize.noAsIs)} dòng nâng cấp thiếu bảng As-is chưa tính được phần thay đổi.` : ''}
         Chỉ tính yêu cầu đọc tự động hoặc đã duyệt${pending ? ` — còn ${uiNumber(pending)} yêu cầu chờ duyệt chưa tính` : ''}.</p>
+      <p class="panel-sub">Mỗi tháng tạo, nâng cấp, xoá bao nhiêu VM?</p>
       <div class="kpi-strip">${kpis}</div>
+      ${!rows ? `${uiNote('Chưa có yêu cầu trong 12 tháng.')}</section>` : `<div class="infra-chart"><canvas id="itsmChart" role="img" aria-label="Số VM cấp mới, nâng cấp, xoá theo tháng"></canvas></div>
+      <details class="chart-table"><summary>Xem bảng</summary>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Tháng</th>${ITSM_KINDS3.map(([, l]) => `<th class="num">${esc(l)}</th>`).join('')}</tr></thead>
-      <tbody>${rows || uiEmptyRow(4, 'Chưa có yêu cầu trong 12 tháng.')}</tbody></table></div></section>`;
+      <tbody>${rows}</tbody></table></div></details></section>`}`;
 }
 
 /* =========================================================

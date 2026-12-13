@@ -1183,6 +1183,8 @@ API backend: `GET /api/backup/servers`, `POST /api/backup/servers/{key}/sync`, `
 
 ### Sức khoẻ hạ tầng — datastore, snapshot VM, alarm vCenter, sức khoẻ host
 
+Tab Datastore có khối *Bản đồ dung lượng* (treemap, mặc định đóng): diện tích = dung lượng, màu nhạt theo mức, nhãn có ký hiệu mức; cùng danh sách đang lọc, ô < 1 % gộp thành “Khác”, bấm ô để chọn datastore. Có *Xem bảng*; màn ≤ 480 px chỉ hiện bảng.
+
 Menu **Vận hành → Sức khoẻ hạ tầng**. Đọc trong cùng phiên vCenter của mỗi lượt poll (chỉ đọc, PropertyCollector):
 `Datastore.summary` / `host`, `VirtualMachine.snapshot` (+ `layoutEx` chỉ cho VM đang có snapshot), `rootFolder.triggeredAlarmState`
 (+ tên alarm), `HostSystem.runtime.healthSystemRuntime`. Role **Read-Only** mặc định của vCenter là đủ. Lưu *trạng thái hiện tại*
@@ -1309,6 +1311,8 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
   Excel đã xác nhận). Áp dụng ở vòng đồng bộ tới.
 
 ### Hồ sơ hệ thống, cửa sổ bảo trì, SLA, thu hồi tài nguyên, KPI 12 tháng
+
+KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
 
 - **Hồ sơ hệ thống** (`owners/profile.py`, `GET /api/systems/{id}/profile`): một chỗ gom mọi thứ về một hệ thống — VM + IP, nơi chạy
   (host → máy chủ vật lý, datastore), trạng thái theo mảng từ các sự kiện đang mở trên VM và hạ tầng bên dưới (capacity, backup, phần
@@ -1529,6 +1533,8 @@ ICO chỉ **đọc** Zabbix qua JSON-RPC để biết VM nào đang được gi�
 
 ### Phần cứng — nguồn Dell OpenManage Enterprise (ICO v2 G4a)
 
+Trang Máy chủ Dell (OME) có biểu đồ cột *Hết bảo hành Dell theo quý*: đã hết, 8 quý tới, không rõ; cùng danh sách đang lọc, có *Xem bảng*.
+
 ICO đọc máy chủ Dell và sức khoẻ linh kiện từ **một** OpenManage Enterprise 4.x (kind `ome`). OME là nguồn duy nhất cho
 máy chủ Dell; máy HPE / hãng khác không có ở đây.
 
@@ -1716,6 +1722,8 @@ On-Premises qua API v3, **chỉ đọc**: client chỉ gửi GET, không tạo h
   cả dạng `{"name": …}` lẫn chữ thường.
 
 ### Nhu cầu hạ tầng — đọc yêu cầu ServiceDesk thành tài nguyên (ICO v2 G7b)
+
+Thống kê có biểu đồ cột theo tháng (12 tháng) cùng số với bảng.
 
 Menu **Quy hoạch → Nhu cầu hạ tầng** (`#/demand`).
 
@@ -1965,6 +1973,8 @@ Menu **Vận hành → Capacity & Compliance → Nghẽn tài nguyên** (`#/capa
 API: `GET /api/contention`, `GET /api/contention/history?kind=vm|host&name=&vc=&days=`.
 
 ### Backup → Chẩn đoán lỗi
+
+Trang có heatmap client × ngày (cùng số với cột 14 ngày, 30 client lỗi nhiều nhất; bấm ô để đổi ngày xem).
 
 Menu **Vận hành → Backup & DR → Chẩn đoán lỗi** (`#/backup/diagnose`, cần module Backup). Trả lời câu "hôm nay vì sao nhiều job backup lỗi". Chọn máy chủ NetBackup (ô ở đầu trang) và ngày (giờ VN, tối đa 30 ngày trước); *PDF* / *Excel* xuất đúng ngày đang xem, cũng có ở Trung tâm báo cáo (ngày = hôm nay).
 
