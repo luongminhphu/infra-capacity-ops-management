@@ -38,7 +38,7 @@ Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; p
 | P1a-1 | `excel_style._write_rows` ô mẫu theo cột + test style (đo 20 k × 15 ô: 2,61 → 1,17 s) | — | TB | done |
 | P1a-2 | `endpoint/match` chuẩn hoá VM một lần / vòng cmdb, `norm_ip` cache chuỗi | — | TB | done |
 | P1b-1 | MENU (D4) + PAGE_TAB_GROUPS backup + alias + link backend + test + docs (Thông số host / HĐH guest giữ ở Kiểm kê, Gate 2 F1) | P1a merge | TB | done |
-| P1c-1 | `uiDetail` + nhóm Tài chính + Client & RPO (spike A2: chi tiết có input sửa tại chỗ) | P1b merge | Cao | todo |
+| P1c-1 | chuẩn hm-split + uiSheet (chặn chưa lưu), Tài chính hẹp = sheet toàn màn, Client & RPO sheet, detail_audit.js | P1b merge | Cao | review |
 | P1c-2 | Dialog lớn → khung phải (Datastore, Alarm, Nghẽn, Flex vấn đề, DR, Thiết bị DC, Đối soát, Ngân sách năm sau, NCC) | P1c-1 | TB | todo |
 | P1c-3 | Đổi trang / thay mount → khung phải (OME, Rollout, Ransomware, ITSM, So sánh báo giá, Dự án, Nhật ký thay đổi, Phát hiện, Hệ thống) | P1c-1 | Cao | todo |
 | P1d-1 | `uiSpark` + biểu đồ có endpoint sẵn (ref §C) | P1c | TB | todo |

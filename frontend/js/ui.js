@@ -56,7 +56,12 @@ function uiPaneOrDialog(paneSel, title, code, body, actions) {
     return pane;
   }
   uiPanelDialog(`${esc(code)} — ${title}`, body, actions);
-  const dlg = $('#spDialog');            // a sheet like the inbox's: one history entry, Back closes it
+  const dlg = $('#spDialog');            // a sheet like the inbox's: full screen, "Về danh sách", one history entry, Back closes it
+  dlg.classList.add('ui-sheet-dlg');
+  if (!dlg.querySelector('.ui-sheet-back')) {
+    $('#spDialogBody').insertAdjacentHTML('afterbegin', '<button class="btn btn-ghost btn-sm ui-sheet-back" type="button" data-sp-close><i data-lucide="arrow-left"></i>Về danh sách</button>');
+    refreshIcons();
+  }
   if (!dlg.dataset.sheetId) { dlg.dataset.sheetId = String(++uiHist.sheet); uiPush({ uiSheet: uiHist.sheet }, location.href); }
   return $('#spDialogBody');
 }
@@ -78,6 +83,14 @@ const uiRestore = () => { if (uiHist.stable !== uiHist.idx) history.go(uiHist.st
    closing returns focus to the selected row of the list. One mechanism for the inbox and the incident list. */
 function uiSheet(split, on) {
   if (!split) return;
+  const detail = split.querySelector('.hm-detail');
+  if (on && detail && !detail.dataset.dirtyBound) { detail.dataset.dirtyBound = '1'; uiTrackDirty(detail); }
+  // typed edits inside the sheet: ask before any close (button, Esc); popstate asks for the Back gesture
+  if (!on && detail && detail.classList.contains('is-dirty')) { uiMayLeave().then(ok => { if (ok) uiSheetClean(split); }); return; }
+  uiSheetClose(split, on);
+}
+const uiSheetClean = (split) => { uiMarkClean(); split.querySelector('.hm-detail')?.classList.remove('is-dirty'); uiSheetClose(split, false); };
+function uiSheetClose(split, on) {
   // opening pushes one history entry (same URL: no hashchange, no re-render) tagged with the sheet's id; closing goes back
   // through it, so the phone's Back gesture and the "Về danh sách" button take the same path (popstate below)
   if (on && !split.classList.contains('hm-open')) { split.dataset.sheetId = String(++uiHist.sheet); uiPush({ uiSheet: uiHist.sheet }, location.href); }
@@ -110,7 +123,17 @@ window.addEventListener('popstate', async (e) => {
   const st = e.state, sid = st && st.uiSheet != null ? String(st.uiSheet) : '';
   if (st && st.idx != null) uiHist.idx = st.idx;
   const open = /** @type {HTMLElement|null} */ (document.querySelector('.hm-split.hm-open'));
-  if (open && open.dataset.sheetId !== sid) uiSheetSet(open, false);
+  if (open && open.dataset.sheetId !== sid) {
+    const d = open.querySelector('.hm-detail');
+    if (d && d.classList.contains('is-dirty') && location.hash === uiHist.url) {
+      uiHist.asking = true;
+      const ok = await uiConfirmDiscard();
+      uiHist.asking = false;
+      if (!ok) { uiRestore(); return; }
+      uiMarkClean(); d.classList.remove('is-dirty');
+    }
+    uiSheetSet(open, false);
+  }
   // phone Finance detail (#spDialog) shares the mechanism; a step that also changes the page is asked by the hashchange handler
   const dlg = $('#spDialog');
   if (dlg && dlg.open && dlg.dataset.sheetId && dlg.dataset.sheetId !== sid && location.hash === uiHist.url) {
@@ -230,6 +253,7 @@ function uiListSelect(listSel, keyAttr, key, focus) {
 /* The shared panel dialog (#spDialog in index.html): title is trusted HTML built by the caller (escape data!). */
 function uiPanelDialog(title, body, actions) {
   const dlg = $('#spDialog');
+  dlg.classList.remove('ui-sheet-dlg');           // a plain form opened from inside a sheet is a normal modal on top
   $('#spDialogBody').onclick = null;
   $('#spDialogBody').innerHTML = `
     <div class="src-dialog-head"><div class="panel-title" role="heading" aria-level="2" id="spDialogTitle">${title}</div>
@@ -247,7 +271,7 @@ function uiPanelDialog(title, body, actions) {
     dlg.addEventListener('click', async (e) => { if (e.target.closest('[data-sp-close]') && await uiMayCloseDialog()) dlg.close(); });
     dlg.addEventListener('cancel', async (e) => { if (!uiDirty) return; e.preventDefault(); if (await uiMayCloseDialog()) dlg.close(); });
     dlg.addEventListener('close', () => {
-      uiDirty = false; dlg.classList.remove('is-dirty');
+      uiDirty = false; dlg.classList.remove('is-dirty', 'ui-sheet-dlg');
       const id = dlg.dataset.sheetId;       // closed by code or a button: step back through the entry the phone detail pushed
       if (id) { uiClearUnsaved(); delete dlg.dataset.sheetId; if (history.state && String(history.state.uiSheet) === id) history.back(); }
     });

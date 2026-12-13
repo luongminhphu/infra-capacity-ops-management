@@ -148,6 +148,12 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   mã / tên đối tượng, không phải chỉ số mảng.
   Nguồn: quyết định hướng C (16/11/2026); `--domain ux` “Keyboard Navigation”. `search.py` **không có kết quả phù hợp
   trong dữ liệu** cho mẫu list → detail (`master detail list`, `list detail split view`).
+- **Chi tiết đối tượng** (P1c, quyết định 13/12/2026): danh sách + khung phải (≥ 1024 px) → **sheet toàn màn hình** có nút
+  “Về danh sách” (< 1024 px); Back, Esc và nút đều đóng sheet và hỏi nếu có ô đã sửa (`uiTrackDirty` / `uiMayLeave`). Chọn dòng ở
+  màn rộng ghi khoá vào hash bằng `replaceState`, không render lại. Chuẩn là `.hm-split` + `uiSheet`; Tài chính giữ `uiPaneOrDialog`
+  (nhánh hẹp = `#spDialog.ui-sheet-dlg`, cùng dáng sheet). Hộp thoại chỉ cho xác nhận / form ngắn; chi tiết mở từ **trang khác**
+  (điểm sức khoẻ, hệ thống từ DR / showback) là ngoại lệ giữ hộp thoại; `#/entity` là thẻ đầy đủ. Kiểm bằng `detail_audit.js`
+  (skill `web-layout`).
 - **Thanh phạm vi chỉ hiện ở tab dùng nó** (`routes.js` `scope`; Sizing giữ phạm vi vCenter vì kiểm hấp thụ vào cluster hiện có), không thêm nút “Phạm vi báo cáo” thứ hai trong form: mọi tab của một trang dùng chung một thanh. Form giả định dài là lưới nhiều cột (`auto-fill minmax(220px,1fr)`, 1 cột ở 390 px), nhóm nâng cao là `details` thu gọn. Nguồn: critique Impeccable 11 (Quy hoạch capacity, H4 / H8).
 - Phạm vi (vCenter / cluster / host) trên điện thoại (< 640 px) gom sau nút “Phạm vi: …” (`aria-expanded`). Nguồn: §7 “không
   quá 3 select hiện cùng lúc”; vòng 2 PR8.
