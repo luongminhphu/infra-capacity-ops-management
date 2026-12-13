@@ -6,7 +6,7 @@
    ========================================================= */
 
 const qtState = { list: null, current: null, comparison: null, tab: 'quotes', bound: false, error: null };
-const vdState = { list: null, q: '', bound: false, error: null };
+const vdState = { list: null, q: '', bound: false, error: null, sel: null, profile: null, deep: false };
 const QT_STATUS = { draft: ['na', 'Nháp'], comparing: ['warn', 'Đang so sánh'], selected: ['ok', 'Đã chọn NCC'], closed: ['na', 'Đóng'] };
 const QT_STATE = { pending: 'Chưa đọc', extracted: 'Chờ kiểm tra', verified: 'Đã kiểm tra', failed: 'Không đọc được' };   // workflow states: neutral tags (MASTER §3)
 const QT_WS = { cabling: 'Cabling (gồm Hub)', network: 'Network', vc: 'Video Conference', other: 'Khác' };
@@ -52,6 +52,8 @@ async function qtDownload(download, btn) {
 
 /* =================================================================== Nhà cung cấp */
 async function renderVendorsPage() {
+  const v = uiHashParams().get('vendor');      // a shared link opens that vendor (phones: the sheet)
+  if (v) { vdState.sel = v; vdState.deep = true; }
   try { vdState.list = await api.spendQuotes.listVendorProfiles(); vdState.error = null; }
   catch (err) { vdState.list = []; vdState.error = err.message; }
   vdRender();
@@ -62,28 +64,36 @@ function vdRender() {
   const q = vdState.q.toLowerCase();
   const list = (vdState.list || []).filter(v => !q || [v.name, v.shortName, ...(v.aliases || []), ...(v.tags || [])].some(x => (x || '').toLowerCase().includes(q)));
   const noShort = (vdState.list || []).filter(v => !v.shortName).length;
-  const rows = list.map(v => `<tr data-vd-id="${esc(v.id)}" class="sp-row" tabindex="0">
-      <td><b>${esc(v.shortName || '—')}</b></td>
-      <td class="wrap">${esc(v.name)}${v.aliases.length ? `<span class="muted-sub">Tên khác: ${esc(v.aliases.join(' · '))}</span>` : ''}</td>
-      <td class="wrap">${v.tags.map(t => `${uiTag(t)}`).join(' ') || '—'}</td>
-      <td>${spPill(...(VD_STATUS[v.status] || ['na', v.statusLabel]))}</td>
-      <td class="num">${esc(v.quotes)}<span class="muted-sub">chọn ${esc(v.won)}</span></td>
-      <td class="num">${esc(v.contracts)}</td>
-      <td class="num">${spMoney(v.opexTotal + v.capexTotal)}</td></tr>`).join('');
-  $('#spendMount').innerHTML = `
-    <section class="table-card">
-      <div class="panel-head">
-        <div><div class="panel-title" role="heading" aria-level="2">Nhà cung cấp</div>
-          <p class="panel-sub">Tên viết tắt dùng thống nhất trong bảng so sánh, phiếu đánh giá và tờ trình. Tên gọi khác giúp nhận đúng NCC khi tên trên báo giá viết khác.</p></div>
-      </div>
-      ${noShort ? `<p class="criteria-status">${esc(noShort)} nhà cung cấp chưa có tên viết tắt.</p>` : ''}
-      <div class="sp-filters"><label class="field sp-search"><span>Tìm</span><input type="text" data-vd-q value="${esc(vdState.q)}" placeholder="Tên, viết tắt, lĩnh vực"></label></div>
-      ${vdState.error ? `${uiError(vdState.error)}` : ''}
-      ${spTableOrEmpty('<tr><th>Tên viết tắt</th><th>Tên đầy đủ</th><th>Lĩnh vực</th><th>Trạng thái</th><th class="num">Báo giá</th><th class="num">Hợp đồng</th><th class="num">Opex + Capex</th></tr>', rows,
-        vdState.list && vdState.list.length ? 'Không có nhà cung cấp nào khớp.' : 'Chưa có nhà cung cấp. NCC được tạo khi nhập Opex, Capex hoặc tải lên báo giá.',
-        vdState.list && vdState.list.length ? '' : '<a class="btn btn-secondary btn-sm" href="#/budget/opex">Mở Opex</a> <a class="btn btn-secondary btn-sm" href="#/procure/quotes">Mở So sánh báo giá</a>')}
-    </section>`;
+  const lvOf = (v) => ((VD_STATUS[v.status] || ['na'])[0]);
+  // worst status first (blocked, paused), then the bigger spend: a wide screen opens the first row
+  const sorted = list.slice().sort((a, b) => uiLevelCmp(lvOf(a), lvOf(b)) || (b.opexTotal + b.capexTotal) - (a.opexTotal + a.capexTotal));
+  const anyLv = sorted.some(v => lvOf(v) !== 'ok');      // every vendor in use: no level column
+  const rows = sorted.map(v => `<li class="hm-row" role="option" id="vd-opt-${esc(v.id)}" data-vd-id="${esc(v.id)}" aria-selected="${uiWide() && String(v.id) === String(vdState.sel)}">
+      ${anyLv ? `<span class="hm-lv${lvOf(v) === 'ok' ? '' : ` lv-${esc(lvOf(v))}`}" aria-hidden="true"></span>` : ''}
+      <span class="hm-t">${esc(v.shortName || v.name)}</span>
+      <span class="hm-r"><b>${spMoney(v.opexTotal + v.capexTotal)}</b>${esc(v.quotes)} báo giá · ${esc(v.contracts)} HĐ</span>
+      <span class="hm-m">Opex ${spMoney(v.opexTotal)} · Capex ${spMoney(v.capexTotal)}<span class="muted-sub">${esc([v.shortName ? v.name : '', ...v.tags].filter(Boolean).join(' · '))} ${lvOf(v) === 'ok' ? '' : uiTag((VD_STATUS[v.status] || ['', v.statusLabel])[1])}</span></span></li>`).join('');
+  const all = vdState.list || [], total = all.reduce((n, v) => n + v.opexTotal + v.capexTotal, 0), top = all.slice().sort((a, b) => (b.opexTotal + b.capexTotal) - (a.opexTotal + a.capexTotal))[0];
+  const verdict = all.length ? uiVerdict(anyLv ? 'warn' : 'ok', `${all.length} nhà cung cấp`,
+    `${all.length} nhà cung cấp, tổng chi ${spMoney(total)} (Opex + Capex).`,
+    [...(top && total ? [`Lớn nhất: ${top.shortName || top.name}, ${spMoney(top.opexTotal + top.capexTotal)}.`] : []), ...(noShort ? [`${noShort} nhà cung cấp chưa có tên viết tắt.`] : []),
+      ...(all.some(v => lvOf(v) !== 'ok') ? ['Có nhà cung cấp tạm ngừng hoặc không hợp tác.'] : [])], 'Kết luận nhà cung cấp') : '';
+  $('#spendMount').innerHTML = `${vdState.error ? uiError(vdState.error) : ''}${uiListPage({ verdict, title: 'Nhà cung cấp',
+    sub: 'Tên viết tắt dùng thống nhất trong bảng so sánh, phiếu đánh giá và tờ trình. Tên gọi khác giúp nhận đúng NCC khi tên trên báo giá viết khác.',
+    bar: uiListBar({ qAttr: 'data-vd-q', q: vdState.q, placeholder: 'Tên, viết tắt, lĩnh vực' }),
+    split: `<section class="hm-split cp-split sp-split" aria-label="Nhà cung cấp">
+      <div class="hm-list">${rows ? `<ul class="hm-rows${anyLv ? '' : ' no-lv'}" id="vdList" role="listbox" tabindex="0" aria-label="Nhà cung cấp">${rows}</ul>
+        <div class="hm-hint"><span>${list.length} nhà cung cấp</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>`
+        : uiEmpty(vdState.list && vdState.list.length ? 'Không có nhà cung cấp nào khớp.' : 'Chưa có nhà cung cấp. NCC được tạo khi nhập Opex, Capex hoặc tải lên báo giá.',
+          vdState.list && vdState.list.length ? '' : '<a class="btn btn-secondary btn-sm" href="#/budget/opex">Mở Opex</a> <a class="btn btn-secondary btn-sm" href="#/procure/quotes">Mở So sánh báo giá</a>')}</div>
+      <div class="hm-detail sp-detail" id="vdDetail" aria-live="polite" aria-labelledby="spPaneTitle">${rows ? uiNote('Đang mở…') : uiEmpty('Chọn một nhà cung cấp ở danh sách bên trái.')}</div>
+    </section>` })}`;
   refreshIcons();
+  if (!list.length) return;
+  const deep = vdState.deep && list.some(v => String(v.id) === String(vdState.sel));
+  vdState.deep = false;
+  if (deep && !uiWide()) vdOpen(vdState.sel, false, true);      // a link: the phone sheet; wide screens take it from uiShowFirst
+  else uiShowFirst(sorted.map(v => String(v.id)), String(vdState.sel), (id) => vdOpen(id, false, true));
 }
 
 function vdBind() {
@@ -98,48 +108,67 @@ function vdBind() {
     const box = $('[data-vd-q]'); if (box) { box.focus(); box.setSelectionRange(pos, pos); }
   });
   mount.addEventListener('click', (e) => {
+    if (spState.sub === 'vendors' && spHandleRef(e)) return;
     const row = spState.sub === 'vendors' && e.target.closest('[data-vd-id]');
-    if (row) vdOpen(row.dataset.vdId);
+    if (row) vdOpen(row.dataset.vdId, false, false);
   });
   mount.addEventListener('keydown', (e) => {
-    const row = spState.sub === 'vendors' && e.target.closest('[data-vd-id]');
-    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); vdOpen(row.dataset.vdId); }
+    if (spState.sub !== 'vendors' || !e.target.closest('#vdList')) return;
+    uiListKeys(e, 'vdId', String(vdState.sel), (k, focus) => vdOpen(k, focus));
   });
 }
 
-async function vdOpen(id) {
-  let v;
-  try { v = await api.spendQuotes.vendorProfile(id); } catch (err) { uiAlert(err.message); return; }
-  const ro = !spCan('editor') ? ' disabled' : '';
+/* A vendor profile in the right pane (phones: a sheet); the edit form is a dialog on top. */
+async function vdOpen(id, focus, cached) {
+  vdState.sel = id;      // before the request: a slower answer of an earlier row must not replace this one
+  let v = cached && vdState.profile && String(vdState.profile.id) === String(id) ? vdState.profile : null;   // typing in the search box re-renders the list: no new request
+  if (!v) {
+    try { v = await api.spendQuotes.vendorProfile(id); } catch (err) { if (vdState.sel === id) uiAlert(err.message); return; }
+    if (vdState.sel !== id) return;
+    vdState.profile = v;
+  }
   const hist = (title, rows, empty) => `<div class="sp-h">${title}</div>${rows.length ? `<ul class="sp-cc">${rows.join('')}</ul>` : `<p class="muted-sub">${empty}</p>`}`;
+  const body = `${uiDl([['Tên đầy đủ', esc(v.name)], ['Tên viết tắt', esc(v.shortName)], ['Tên gọi khác', esc(v.aliases.join(' · '))], ['Mã số thuế', esc(v.taxCode)],
+      ['Lĩnh vực', v.tags.map(t => uiTag(t)).join(' ')], ['Địa chỉ', esc(v.address)],
+      ['Người liên hệ', esc([v.contactName, v.contactEmail, v.contactPhone].filter(Boolean).join(' · '))], ['Website', esc(v.website)],
+      ['Trạng thái', `${spPill(...(VD_STATUS[v.status] || ['na', v.statusLabel]))}${v.statusReason ? ` ${esc(v.statusReason)}` : ''}`], ['Ghi chú', esc(v.notes)]])}
+    ${hist('Báo giá', v.quotes.map(q => `<li>${spRefLink(q.code)} ${esc(q.title)} · ${spMoney(q.total)}${q.won ? ' · ' + uiTag('Được chọn') : ''}${q.evalTotal !== null ? ` · điểm ${esc(qtNum(q.evalTotal, 2))} (${esc(q.evalClass)})` : ''}</li>`), 'Chưa có báo giá.')}
+    ${hist('Hợp đồng', v.contracts.map(c => `<li>${spRefLink(c.code)} ${esc(c.title)}</li>`), 'Chưa có hợp đồng.')}
+    ${hist('Opex', v.opex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} · FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</li>`), 'Chưa có khoản Opex.')}
+    ${hist('Hạng mục Capex', v.capexItems.map(i => `<li>${spRefLink(i.projectCode)} ${esc(i.description)} · ${spMoney(i.amountGross)}</li>`), 'Chưa có hạng mục Capex.')}`;
+  uiSelHash({ vendor: String(id) }, true);      // before the sheet's history entry: both entries share one URL, so closing the sheet does not reload the page
+  uiPaneOrDialog('#vdDetail', esc(v.label), v.shortName && v.shortName !== v.label ? v.shortName : '', body,
+    spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" id="vdEdit"><i data-lucide="pencil"></i>Sửa hồ sơ</button>' : '', '', 'vendor');
+  uiListSelect('#vdList', 'vdId', String(id), focus);
+  spOnce('#vdEdit', async () => vdEdit(v));
+}
+
+function vdEdit(v) {
   const body = `<form id="vdForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field"><span>Tên viết tắt</span><input name="shortName" maxlength="64" value="${esc(v.shortName || '')}" placeholder="Vd: THRAKONE"${ro}></label>
-      <label class="field"><span>Tên đầy đủ *</span><input name="name" maxlength="255" value="${esc(v.name)}"${ro}></label>
-      <label class="field sp-span2"><span>Tên gọi khác (mỗi dòng một tên)</span><textarea name="aliases" rows="2"${ro}>${esc(v.aliases.join('\n'))}</textarea></label>
-      <label class="field"><span>Mã số thuế</span><input name="taxCode" maxlength="32" value="${esc(v.taxCode || '')}"${ro}></label>
-      <label class="field"><span>Lĩnh vực (cách nhau dấu phẩy)</span><input name="tags" maxlength="500" value="${esc(v.tags.join(', '))}" placeholder="Cabling, Network, Video Conference"${ro}></label>
-      <label class="field sp-span2"><span>Địa chỉ</span><input name="address" maxlength="500" value="${esc(v.address || '')}"${ro}></label>
-      <label class="field"><span>Người liên hệ</span><input name="contactName" maxlength="128" value="${esc(v.contactName || '')}"${ro}></label>
-      <label class="field"><span>Email</span><input name="contactEmail" type="email" maxlength="255" value="${esc(v.contactEmail || '')}"${ro}></label>
-      <label class="field"><span>Điện thoại</span><input name="contactPhone" maxlength="64" value="${esc(v.contactPhone || '')}"${ro}></label>
-      <label class="field"><span>Website</span><input name="website" maxlength="255" value="${esc(v.website || '')}"${ro}></label>
-      <label class="field"><span>Trạng thái</span><select name="status"${ro}>${Object.entries(VD_STATUS).map(([k, [, t]]) => spOpt(k, t, v.status)).join('')}</select></label>
-      <label class="field"><span>Lý do (khi tạm ngừng / không hợp tác)</span><input name="statusReason" maxlength="500" value="${esc(v.statusReason || '')}"${ro}></label>
-      <label class="field sp-span2"><span>Ghi chú</span><textarea name="notes" rows="2" maxlength="5000"${ro}>${esc(v.notes || '')}</textarea></label>
-    </div></form>
-    ${hist('Báo giá', v.quotes.map(q => `<li><b>${esc(q.code)}</b> — ${esc(q.title)} · ${spMoney(q.total)}${q.won ? ' · ' + uiTag('Được chọn') : ''}${q.evalTotal !== null ? ` · điểm ${esc(qtNum(q.evalTotal, 2))} (${esc(q.evalClass)})` : ''}</li>`), 'Chưa có báo giá.')}
-    ${hist('Hợp đồng', v.contracts.map(c => `<li><b>${esc(c.code)}</b> — ${esc(c.title)}</li>`), 'Chưa có hợp đồng.')}
-    ${hist('Opex', v.opex.map(o => `<li><b>${esc(o.code)}</b> — ${esc(o.title)} · FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</li>`), 'Chưa có khoản Opex.')}
-    ${hist('Hạng mục Capex', v.capexItems.map(i => `<li><b>${esc(i.projectCode)}</b> — ${esc(i.description)} · ${spMoney(i.amountGross)}</li>`), 'Chưa có hạng mục Capex.')}`;
-  uiPanelDialog(`Nhà cung cấp — ${esc(v.label)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
-    ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" id="vdSave" data-validate>Lưu</button>' : ''}`);
+      <label class="field"><span>Tên viết tắt</span><input name="shortName" maxlength="64" value="${esc(v.shortName || '')}" placeholder="Vd: THRAKONE"></label>
+      <label class="field"><span>Tên đầy đủ *</span><input name="name" maxlength="255" value="${esc(v.name)}"></label>
+      <label class="field sp-span2"><span>Tên gọi khác (mỗi dòng một tên)</span><textarea name="aliases" rows="2">${esc(v.aliases.join('\n'))}</textarea></label>
+      <label class="field"><span>Mã số thuế</span><input name="taxCode" maxlength="32" value="${esc(v.taxCode || '')}"></label>
+      <label class="field"><span>Lĩnh vực (cách nhau dấu phẩy)</span><input name="tags" maxlength="500" value="${esc(v.tags.join(', '))}" placeholder="Cabling, Network, Video Conference"></label>
+      <label class="field sp-span2"><span>Địa chỉ</span><input name="address" maxlength="500" value="${esc(v.address || '')}"></label>
+      <label class="field"><span>Người liên hệ</span><input name="contactName" maxlength="128" value="${esc(v.contactName || '')}"></label>
+      <label class="field"><span>Email</span><input name="contactEmail" type="email" maxlength="255" value="${esc(v.contactEmail || '')}"></label>
+      <label class="field"><span>Điện thoại</span><input name="contactPhone" maxlength="64" value="${esc(v.contactPhone || '')}"></label>
+      <label class="field"><span>Website</span><input name="website" maxlength="255" value="${esc(v.website || '')}"></label>
+      <label class="field"><span>Trạng thái</span><select name="status">${Object.entries(VD_STATUS).map(([k, [, t]]) => spOpt(k, t, v.status)).join('')}</select></label>
+      <label class="field"><span>Lý do (khi tạm ngừng / không hợp tác)</span><input name="statusReason" maxlength="500" value="${esc(v.statusReason || '')}"></label>
+      <label class="field sp-span2"><span>Ghi chú</span><textarea name="notes" rows="2" maxlength="5000">${esc(v.notes || '')}</textarea></label>
+    </div></form>`;
+  uiPanelDialog(`Nhà cung cấp — ${esc(v.label)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+    <button class="btn btn-primary btn-sm" type="button" id="vdSave" data-validate>Lưu</button>`);
   spOnce('#vdSave', async () => {
     const fd = Object.fromEntries(new FormData($('#vdForm')).entries());
     const payload = { ...fd, aliases: fd.aliases.split('\n').map(s => s.trim()).filter(Boolean),
       tags: fd.tags.split(',').map(s => s.trim()).filter(Boolean) };
     try {
-      await api.spendQuotes.updateVendorProfile(id, { body: payload });
+      await api.spendQuotes.updateVendorProfile(v.id, { body: payload });
       spMsg('Đã lưu.', true);
+      vdState.profile = null;
       if (spState.sub === 'vendors') { vdState.list = await api.spendQuotes.listVendorProfiles(); vdRender(); }
     } catch (err) { spMsg(err.message); }
   });

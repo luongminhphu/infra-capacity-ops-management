@@ -38,16 +38,81 @@ const uiWide = () => matchMedia('(min-width: 1024px)').matches;
 async function uiShowFirst(codes, selected, open, paneSel) {
   if (!codes.length || !uiWide()) return;
   const code = codes.includes(selected) ? selected : codes[0];
-  if (paneSel && $(`${paneSel} .sp-pane-head .muted-sub`)?.textContent === code) return;
+  if (paneSel && $(`${paneSel} .ui-dhead .muted-sub`)?.textContent === code) return;
   await open(code);
 }
-function uiPaneOrDialog(paneSel, title, code, body, actions) {
+/* The head of every list → detail pane (MASTER §6): title (a heading, level 3 under the page's level-2 panel title), muted sub line
+   (vCenter / source / code), the level pill on its own line. title / sub / pillHtml are HTML: escape before passing. */
+function uiDetailHead(title, sub, pillHtml, id) {
+  return `<div class="ui-dhead"><div class="panel-title" role="heading" aria-level="3"${id ? ` id="${id}"` : ''}>${title}</div>
+    ${sub ? `<p class="muted-sub">${sub}</p>` : ''}${pillHtml ? `<p class="ui-dhead-pill">${pillHtml}</p>` : ''}</div>`;
+}
+/* The one action bar of a detail (buttons and links, sticky at the bottom of a phone sheet); '' when there is none. */
+const uiDetailActions = (html) => ((html || '').trim() ? `<div class="hm-d-actions">${html.trim()}</div>` : '');
+/* The facts of a detail as a <dl class="sp-dl"> from [label, html] pairs: blank values ('' / null / '—') are left out and named once
+   in "Chưa khai: a, b, c" (+ editHtml, e.g. an edit button), so a half-filled record does not read as a wall of dashes. */
+function uiDl(pairs, editHtml = '') {
+  const has = (v) => v !== null && v !== undefined && !['', '—'].includes(String(v).trim());
+  const shown = pairs.filter(p => has(p[1])), missing = pairs.filter(p => !has(p[1])).map(p => esc(p[0]));
+  return `<dl class="sp-dl">${shown.map(([t, v]) => `<div class="sp-dl-item"><dt>${t}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${missing.length ? `<p class="muted-sub">Chưa khai: ${missing.join(', ')}.${editHtml ? ` ${editHtml}` : ''}</p>` : ''}`;
+}
+/* The frame of every list → detail page (MASTER §6 "Trang danh sách → chi tiết"): verdict sentence first, then ONE card holding the
+   title, the filter bar and the split; extra blocks (KPI, charts, tables) come after it. title / sub / bar / split are HTML. */
+function uiListPage({ verdict = '', title, sub = '', actions = '', bar = '', split }) {
+  return `${verdict}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${title}</div>
+    ${sub ? `<p class="panel-sub">${sub}</p>` : ''}</div>${actions ? `<div class="panel-toolbar">${actions}</div>` : ''}</div>${bar}${split}</section>`;
+}
+/* The filter bar of that card: the search box always has its visible label "Tìm"; a list that has levels gets the "Chỉ mục cần xử lý"
+   switch (issuesAttr = its data- attribute); extra = page-specific controls (HTML). */
+/* A labelled <select> of a filter bar; options = ready <option> HTML. */
+const uiSelectField = (id, label, options, cls = '') => `<label class="field"><span>${label}</span><select id="${id}"${cls ? ` class="${cls}"` : ''}>${options}</select></label>`;
+function uiListBar({ qAttr, q = '', placeholder = '', issuesAttr = '', issues = false, extra = '' }) {
+  return `<div class="ui-listbar"><label class="field"><span>Tìm</span><input type="search" ${qAttr} value="${esc(q)}" maxlength="120" placeholder="${esc(placeholder)}"></label>
+    ${issuesAttr ? `<label class="infra-check"><input type="checkbox" ${issuesAttr}${issues ? ' checked' : ''}> Chỉ mục cần xử lý</label>` : ''}${extra}</div>`;
+}
+/* Top of a phone sheet: "Về danh sách" (backAttr = the page's own data- hook) and Trước / Sau, which open the previous / next row of the
+   list and keep the sheet open (like J / K). Hidden on wide screens. */
+function uiSheetBar(backAttr, label = 'Về danh sách') {
+  return `<div class="ui-sheet-bar"><button class="btn btn-ghost btn-sm hm-back ui-sheet-back" type="button" ${backAttr}><i data-lucide="arrow-left"></i>${esc(label)}</button>
+    <span class="ui-sheet-nav" role="group" aria-label="Chuyển dòng"><button class="btn btn-ghost btn-sm" type="button" data-ui-nav="-1" aria-label="Dòng trước"><i data-lucide="arrow-up"></i>Trước</button>
+    <button class="btn btn-ghost btn-sm" type="button" data-ui-nav="1" aria-label="Dòng sau"><i data-lucide="arrow-down"></i>Sau</button></span></div>`;
+}
+document.addEventListener('click', async (e) => {
+  const b = /** @type {Element} */ (e.target).closest('[data-ui-nav]');
+  if (!b) return;
+  const split = b.closest('.hm-split');
+  const lb = split ? split.querySelector('[role="listbox"]') : [...document.querySelectorAll('#mainContent [role="listbox"]')].find(x => /** @type {HTMLElement} */ (x).offsetParent);
+  if (!lb) return;
+  const rows = [...lb.querySelectorAll('[role="option"]')], i = rows.findIndex(r => r.getAttribute('aria-selected') === 'true');
+  const to = /** @type {HTMLElement|undefined} */ (rows[i + Number(/** @type {HTMLElement} */ (b).dataset.uiNav)]);
+  if (to && i >= 0 && await uiMayCloseDialog()) to.click();      // typed text in the sheet is asked about, like closing it
+});
+/* Trước / Sau stay disabled at the first / last row; re-synced whenever the list or its selection changes. */
+function uiNavSync() {
+  document.querySelectorAll('.ui-sheet-nav').forEach((nav) => {
+    const split = nav.closest('.hm-split');
+    const lb = split ? split.querySelector('[role="listbox"]') : [...document.querySelectorAll('#mainContent [role="listbox"]')].find(x => /** @type {HTMLElement} */ (x).offsetParent);
+    const rows = lb ? [...lb.querySelectorAll('[role="option"]')] : [], i = rows.findIndex(r => r.getAttribute('aria-selected') === 'true');
+    // a dialog sheet pages through the list only when it shows the selected row of the page's own list
+    const dlg = /** @type {HTMLElement|null} */ (nav.closest('#spDialog'));
+    /** @type {HTMLElement} */ (nav).hidden = !lb || i < 0 || (!!dlg && !dlg.dataset.inList);
+    nav.querySelectorAll('[data-ui-nav]').forEach((b) => {
+      const off = i < 0 || i + Number(/** @type {HTMLElement} */ (b).dataset.uiNav) < 0 || i + Number(/** @type {HTMLElement} */ (b).dataset.uiNav) >= rows.length;
+      /** @type {HTMLButtonElement} */ (b).disabled = off; b.setAttribute('aria-disabled', String(off));
+    });
+  });
+}
+let uiNavTimer = 0;
+new MutationObserver(() => { cancelAnimationFrame(uiNavTimer); uiNavTimer = requestAnimationFrame(uiNavSync); })
+  .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
+/* pill (HTML, optional): the level / warning words of the head, under the title. A blank code leaves the sub line out. */
+function uiPaneOrDialog(paneSel, title, code, body, actions, pill, selParam = '') {
   const pane = $(paneSel);
   if (pane && uiWide()) {
     if (!$('#spDialog').open) $('#spDialogBody').innerHTML = '';
     const render = () => {
-      pane.innerHTML = `<div class="sp-pane-head"><h3 id="spPaneTitle">${title}</h3><span class="muted-sub">${esc(code)}</span></div>
-        <div class="sp-pane-actions">${(actions || '').trim()}</div>
+      pane.innerHTML = `${uiDetailHead(title, esc(code), pill, 'spPaneTitle')}${uiDetailActions(actions)}
         <p class="src-result" id="spDialogMsg" role="status"></p>
         <div class="sp-dialog-body">${body}</div>`;
       refreshIcons();
@@ -55,21 +120,29 @@ function uiPaneOrDialog(paneSel, title, code, body, actions) {
     render();
     return pane;
   }
-  uiPanelDialog(`${esc(code)} — ${title}`, body, actions);
-  const dlg = $('#spDialog');            // a sheet like the inbox's: full screen, "Về danh sách", one history entry, Back closes it
+  const dlg = $('#spDialog');            // a sheet like the inbox's: full screen, the same head and sticky action bar as .hm-detail, "Về danh sách", one history entry, Back closes it
+  if (!dlg.open) dlg._ret = document.activeElement;
+  const sheet = uiSheetMode();            // wide pages without a pane keep the modal (× in its head)
+  uiPanelDialog(sheet || !code ? title : `${esc(code)} — ${title}`, body, actions);
   dlg.classList.add('ui-sheet-dlg');
-  if (!dlg.querySelector('.ui-sheet-back')) {
-    $('#spDialogBody').insertAdjacentHTML('afterbegin', '<button class="btn btn-ghost btn-sm ui-sheet-back" type="button" data-sp-close><i data-lucide="arrow-left"></i>Về danh sách</button>');
+  const mount = $('#spDialogBody');
+  if (sheet) {
+    mount.querySelector('.src-dialog-head').outerHTML = `${uiSheetBar('data-sp-close')}
+      ${uiDetailHead(title, esc(code), pill, 'spDialogTitle')}`;
+    mount.querySelector('.src-dialog-actions').outerHTML = uiDetailActions(`<span class="ui-dirty">Có thay đổi chưa lưu</span>${actions || ''}`) || '';
     refreshIcons();
+    mount.querySelector('.ui-sheet-back').focus({ preventScroll: true });
   }
   if (!dlg.dataset.sheetId) { dlg.dataset.sheetId = String(++uiHist.sheet); uiPush({ uiSheet: uiHist.sheet }, location.href); }
+  if (sheet) dlg.dataset.inList = pane ? '1' : '';
+  if (sheet && selParam) dlg.dataset.selParam = selParam;      // selection params (written before this push) are dropped when the sheet closes
   return $('#spDialogBody');
 }
 
 /* History bookkeeping, one gate for the whole app. Every entry we create carries `state.idx` (rising; kept by replaceState),
    so "stay" after a Back / Forward / link step goes back with history.go(stable - idx) instead of pushing a copy.
    `stable` = idx of the position last let through (survives several steps while asking), `url` = its hash (restore events carry the same hash: ignored). */
-const uiHist = { idx: (history.state && history.state.idx) || 0, stable: 0, url: location.hash, sheet: (history.state && history.state.uiSheet) || 0, asking: false };
+const uiHist = { clearSel: '', idx: (history.state && history.state.idx) || 0, stable: 0, url: location.hash, sheet: (history.state && history.state.uiSheet) || 0, asking: false };
 uiHist.stable = uiHist.idx;
 if (!history.state || history.state.idx == null) history.replaceState({ ...history.state, idx: uiHist.idx }, '');
 function uiPush(state, url, replace) {
@@ -100,10 +173,53 @@ function uiSheetClose(split, on) {
 }
 function uiSheetSet(split, on) {
   split.classList.toggle('hm-open', on);
-  if (on) { const b = split.querySelector('.hm-back'); if (b) b.focus(); return; }
-  const sel = split.querySelector('.hm-row[aria-selected="true"]'), lb = split.querySelector('.hm-rows');
-  if (sel) sel.scrollIntoView({ block: 'center' });
-  if (lb) lb.focus();
+  const detail = split.querySelector('.hm-detail');
+  if (on) {
+    // focus the back button; a detail that fills in later (loading → content) replaces it, so take the focus again from the new one
+    const go = () => { const b = split.querySelector('.hm-back'); if (b) b.focus({ preventScroll: true }); return !!b; };
+    if (!detail) return;
+    go();
+    const mo = new MutationObserver(() => {
+      const a = /** @type {Element} */ (document.activeElement);
+      if (!split.classList.contains('hm-open')) mo.disconnect();
+      else if (!detail.contains(a) && !a.closest('dialog')) go();
+    });
+    mo.observe(detail, { childList: true });
+    setTimeout(() => mo.disconnect(), 4000);
+    return;
+  }
+  // a phone's list URL carries no selection (data-sel-param="ds,alarm"): Back must land on the list, and a redraw must not reopen the sheet
+  if (uiSheetMode() && split.isConnected) uiClearSel(split.dataset.selParam);
+  const sel = /** @type {HTMLElement|null} */ (split.querySelector('.hm-row[aria-selected="true"]')), lb = /** @type {HTMLElement|null} */ (split.querySelector('.hm-rows'));
+  if (sel) { sel.scrollIntoView({ block: 'center' }); sel.tabIndex = -1; sel.focus({ preventScroll: true }); }
+  else if (lb) lb.focus();
+}
+/* A page that redraws its split (filter, refresh) while a phone sheet is open: call before the redraw, call the result after it
+   (the new split must hold the selected row). Keeps the sheet and its history entry; with nothing left to show, closes the entry. */
+function uiSheetKeep(mount) {
+  const o = /** @type {HTMLElement|null} */ (mount.querySelector('.hm-split.hm-open')), id = o && o.dataset.sheetId;
+  if (!id || !history.state || String(history.state.uiSheet) !== id) return () => {};
+  return () => {
+    if (!history.state || String(history.state.uiSheet) !== id) return;      // the user stepped back while the page reloaded: nothing to reopen or undo
+    const s = /** @type {HTMLElement|null} */ (mount.querySelector('.hm-split'));
+    if (s && s.querySelector('.hm-row[aria-selected="true"]')) { s.dataset.sheetId = id; uiSheetSet(s, true); }
+    else history.back();
+  };
+}
+/* Selection of a list → detail page in the hash (?ds=…). One rule on a phone: a page entered with the selection in the URL opens
+   its sheet (the page passes open = true); only uiListPick (no parameter) leaves the sheet closed. The hash is written only while a sheet
+   is open or being opened (open = a pick by the user), never by a quiet redraw. */
+function uiSelHash(params, open) {
+  if (uiSheetMode() && !open && !document.querySelector('.hm-split.hm-open')) return;
+  uiSetHashParams(params);
+}
+/* A page entered with a selection in the URL: bring its list → detail split into view once (wide screens; a phone opens the sheet). */
+function uiRevealSplit(mount) { if (uiWide()) mount.querySelector('.hm-split')?.scrollIntoView({ block: 'start' }); }
+/* Key to show when a list → detail page is drawn: the current one while it is still in the list, else on a wide screen the first
+   option (the pane is never left empty beside a list); '' when there is none. A phone never opens a sheet by itself. */
+function uiListPick(listSel, keyAttr, cur) {
+  const keys = [...document.querySelectorAll(`${listSel} [role="option"]`)].map(o => /** @type {HTMLElement} */ (o).dataset[keyAttr]);
+  return keys.includes(String(cur)) ? String(cur) : uiWide() ? keys[0] || '' : '';
 }
 document.addEventListener('keydown', (e) => {     // list keys typed on the page go to the visible list (the hint row promises it)
   if (e.ctrlKey || e.metaKey || e.altKey || !/^[jkehn]$/i.test(e.key)) return;
@@ -123,6 +239,7 @@ document.addEventListener('keydown', (e) => {     // Esc closes a phone sheet, f
 window.addEventListener('popstate', async (e) => {
   const st = e.state, sid = st && st.uiSheet != null ? String(st.uiSheet) : '';
   if (st && st.idx != null) uiHist.idx = st.idx;
+  if (uiHist.clearSel) { uiClearSel(uiHist.clearSel); uiHist.clearSel = ''; }      // a phone dialog sheet closed by a button: its entry is gone, drop its selection
   const open = /** @type {HTMLElement|null} */ (document.querySelector('.hm-split.hm-open'));
   if (open && open.dataset.sheetId !== sid) {
     // a dialog (a form opened from the sheet) is on top: Back closes it, the sheet stays
@@ -146,14 +263,14 @@ window.addEventListener('popstate', async (e) => {
   }
   // phone Finance detail (#spDialog) shares the mechanism; a step that also changes the page is asked by the hashchange handler
   const dlg = $('#spDialog');
-  if (dlg && dlg.open && dlg.dataset.sheetId && dlg.dataset.sheetId !== sid && location.hash === uiHist.url) {
+  if (dlg && dlg.open && dlg.dataset.sheetId && dlg.dataset.sheetId !== sid && uiSameSans(location.hash, uiHist.url, dlg.dataset.selParam)) {
     if (uiDirty) {
       uiHist.asking = true;                 // the hashchange of the same step must not ask / restore a second time
       const ok = await uiConfirmDiscard();
       uiHist.asking = false;
       if (!ok) { uiRestore(); return; }
     }
-    uiClearUnsaved(); delete dlg.dataset.sheetId; dlg.close();
+    uiClearUnsaved(); delete dlg.dataset.sheetId; uiClearSel(dlg.dataset.selParam); dlg.close();
   }
   if (!uiHist.asking && location.hash === uiHist.url) uiHist.stable = uiHist.idx;     // a sheet step: accepted
 });
@@ -176,6 +293,7 @@ const uiVmIp = (/** @type {string | null | undefined} */ ip) => `<span class="mu
 const UI_GROUP_LABEL = { crit: 'Vượt ngưỡng', bad: 'Cảnh báo', warn: 'Theo dõi', task: 'Chờ xử lý', info: 'Thông tin' };
 /* Level order (worst first) and the worst of several levels — the frontend twin of backend shared/levels.py. */
 const UI_LEVEL_RANK = { crit: 0, bad: 1, warn: 2, ok: 3, na: 4 };
+const uiLevelCmp = (a, b) => (UI_LEVEL_RANK[a] ?? 9) - (UI_LEVEL_RANK[b] ?? 9);      // Array.sort comparator: worst first
 const uiWorst = (...levels) => levels.reduce((a, b) => ((UI_LEVEL_RANK[b] ?? 9) < (UI_LEVEL_RANK[a] ?? 9) ? b : a));
 /* Rewrite the hash (selection / tab) without a history step and without dropping the sheet's history state. */
 const uiReplaceHash = (hash) => { history.replaceState(history.state, '', hash); uiHist.url = location.hash; };
@@ -188,6 +306,14 @@ function uiSetHashParams(obj) {
   const s = p.toString();
   uiReplaceHash(path + (s ? `?${s}` : ''));
 }
+
+/* Two hashes that differ only in the selection parameters (Trước / Sau rewrote the open sheet's URL, not the entry below it). */
+function uiSameSans(a, b, csv) {
+  const strip = (h) => { const [p, q] = h.split('?'), ps = new URLSearchParams(q || ''); (csv || '').split(',').forEach(k => ps.delete(k)); return `${p}?${ps}`; };
+  return a === b || (!!csv && strip(a) === strip(b));
+}
+/* Drop the selection parameters ("ds,alarm") from the hash. */
+const uiClearSel = (csv) => { if (csv) uiSetHashParams(Object.fromEntries(csv.split(',').map(k => [k, '']))); };
 
 /* Effective theme ('light' | 'dark') — set on <html> by js/theme-init.js; the only reader of the attribute besides the observers. */
 function uiTheme() { return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'; }
@@ -214,7 +340,7 @@ new MutationObserver(() => {
    Enter / Space open the current item. `open(key, focus)` renders the detail; `onEnter(key)` (optional) replaces
    what Enter does — e.g. move focus into the detail pane with uiFocusDetail. */
 function uiListKeys(e, keyAttr, current, open, onEnter) {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(e.target.tagName)) return;     // a field / link inside a row keeps its own keys
   const lb = e.currentTarget === e.target ? e.target : e.target.closest('[role="listbox"]');
   if (!lb) return;
   const keys = [...lb.querySelectorAll('[role="option"]')].map(o => o.dataset[keyAttr]);
@@ -283,9 +409,17 @@ function uiPanelDialog(title, body, actions) {
     dlg.addEventListener('click', async (e) => { if (e.target.closest('[data-sp-close]') && await uiMayCloseDialog()) dlg.close(); });
     dlg.addEventListener('cancel', async (e) => { if (!uiDirty) return; e.preventDefault(); if (await uiMayCloseDialog()) dlg.close(); });
     dlg.addEventListener('close', () => {
+      const wasSheet = dlg.classList.contains('ui-sheet-dlg');      // a form dialog closing must not steal the focus
       uiDirty = false; dlg.classList.remove('is-dirty', 'ui-sheet-dlg');
+      const back = dlg._ret && dlg._ret.isConnected ? dlg._ret : document.querySelector('.sp-split [role="option"][aria-selected="true"]');
+      dlg._ret = null;
       const id = dlg.dataset.sheetId;       // closed by code or a button: step back through the entry the phone detail pushed
-      if (id) { uiClearUnsaved(); delete dlg.dataset.sheetId; if (history.state && String(history.state.uiSheet) === id) history.back(); }
+      if (back && wasSheet) { back.tabIndex = -1; back.focus({ preventScroll: true }); }       // a closed sheet hands the focus back to its row
+      if (id) {
+        uiClearUnsaved(); delete dlg.dataset.sheetId;
+        if (history.state && String(history.state.uiSheet) === id) { uiHist.clearSel = dlg.dataset.selParam || ''; history.back(); }
+      }
+      delete dlg.dataset.selParam; delete dlg.dataset.inList;
     });
   }
 }
@@ -601,6 +735,8 @@ function apiShared(fn, ttlMs) {   // fn = a no-argument library call, e.g. api.c
 const UI_LEVELS = { crit: ['crit', 'VƯỢT NGƯỠNG'], bad: ['bad', 'CẢNH BÁO'], warn: ['warn', 'THEO DÕI'], ok: ['ok', 'AN TOÀN'], info: ['na', 'Thông tin'] };   // MASTER §3 words
 const uiLevelWord = (lv) => String((UI_LEVELS[lv] || [])[1] || '').toLowerCase();   // 'vượt ngưỡng' for running text
 const uiLevelPill = (level) => uiPill(...(UI_LEVELS[level] || UI_LEVELS.info));
+/* Level word under the figure of a list row (a glyph alone is not a label): visible off ok, screen-reader text on ok, nothing for na. */
+const uiRowLevel = (level) => (level === 'ok' ? '<span class="sr-only">AN TOÀN</span>' : UI_LEVELS[level] ? esc(UI_LEVELS[level][1]) : '');
 /* One reason {level, text} as a list item (pre-change check, upgrade plan); `unknown` = a check that could not run. */
 function uiReasonItem(r) {
   const pill = r.level === 'unknown' ? uiPill('na', 'Không kiểm được') : r.level === 'info' ? uiTag('Thông tin') : uiLevelPill(r.level);

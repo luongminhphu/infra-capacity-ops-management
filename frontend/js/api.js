@@ -118,7 +118,7 @@ function apiFreshRedraw(mount, redraw) {
   const hash = route();
   return () => {
     const a = document.activeElement;
-    const busy = document.querySelector('dialog[open]') || (a && mount.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+    const busy = document.querySelector('dialog[open]') || mount.querySelector('.hm-split.hm-open') || (a && mount.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
     if (!mount.isConnected || route() !== hash) return;
     if (!busy) { const y = window.scrollY; Promise.resolve(redraw()).then(() => window.scrollTo(0, y)); return; }
     if (mount.querySelector('[data-api-fresh]')) return;

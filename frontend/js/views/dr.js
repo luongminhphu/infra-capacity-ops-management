@@ -3,7 +3,7 @@
    file-based backup, restore drill log. Data: dr (dr/service.report — same as the PDF / Excel and Inbox).
    Drills: admin (server-checked).
    ========================================================= */
-const drState = { q: '', data: null };
+const drState = { q: '', issues: false, sel: '', data: null };
 const DR_LV = (lv) => (lv === 'na' ? uiTag('không xác định') : uiLevelPill(lv));
 const drDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
 
@@ -13,10 +13,12 @@ async function renderDrView() {
   drBind(mount);
   const p = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (p.has('q')) drState.q = p.get('q');
+  if (p.has('sys')) drState.sel = p.get('sys');
+  const keep = uiSheetKeep(mount);
   mount.innerHTML = uiLoading();
   try {
     drState.data = await api.dr.report({ cache: { onFresh: apiFreshRedraw(mount, renderDrView) } });
-    drRender(mount);
+    drRender(mount, p.has('sys'), keep);
   } catch (err) { mount.innerHTML = uiError(err.message); }
 }
 
@@ -34,14 +36,12 @@ function drHealth(h) {
 const drReason = (r) => { const t = String(r).replace(/^([a-z]+): /, (m, k) => (DR_HEALTH[k] ? `${DR_HEALTH[k]}: ` : m)); return t.charAt(0).toUpperCase() + t.slice(1); };
 const drReasons = (list) => esc((list || []).map(drReason).join('; ') || '—');
 
-function drSystemRow(s) {
-  return `<tr class="infra-row" tabindex="0" data-dr-sys="${esc(s.id)}"><td>${DR_LV(s.level)}</td>
-    <td><b>${esc(s.code)}</b><span class="muted-sub">${esc(s.name)}</span></td>
-    <td class="num">${esc(s.criticality)}<span class="muted-sub">RPO ${uiNumber(s.rpoHours)} giờ</span></td>
-    <td class="num">${uiNumber(s.protected)} / ${uiNumber(s.vms)}${s.overRpo ? `<span class="muted-sub">${uiNumber(s.overRpo)} quá RPO</span>` : ''}</td>
-    <td class="num">${uiNumber(s.immutable)}</td>
-    <td>${s.lastDrill ? `${drDate(s.lastDrill.on)}<span class="muted-sub">${esc(s.lastDrill.resultLabel)}${s.lastDrill.rtoMinutes !== null ? ` · RTO ${uiNumber(s.lastDrill.rtoMinutes)} phút` : ''}</span>` : '—'}</td>
-    <td class="wrap">${drReasons(s.reasons)}</td></tr>`;
+function drSystemRow(s, i) {
+  return `<li class="hm-row" role="option" id="dr-r-${i}" data-dr-sys="${esc(s.id)}" aria-selected="${drState.sel === String(s.id)}">
+    <span class="hm-lv lv-${esc(s.level)}" aria-hidden="true"></span><span class="hm-t">${esc(s.code)} <span class="muted-sub">${esc(s.name)}</span></span>
+    <span class="hm-r"><b>Quan trọng mức ${esc(s.criticality)}</b>RPO ${uiNumber(s.rpoHours)} giờ${s.level === 'ok' ? uiRowLevel('ok') : ` · ${uiRowLevel(s.level)}`}</span>
+    <span class="hm-m">${uiNumber(s.protected)} / ${uiNumber(s.vms)} VM có backup${s.overRpo ? ` · ${uiNumber(s.overRpo)} quá RPO` : ''}
+      <span class="muted-sub">${s.lastDrill ? `Diễn tập ${drDate(s.lastDrill.on)} (${esc(s.lastDrill.resultLabel)})` : 'Chưa diễn tập'}${s.reasons.length ? ` · ${esc(drReason(s.reasons[0]))}${s.reasons.length > 1 ? ` (+${uiNumber(s.reasons.length - 1)})` : ''}` : ''}</span></span></li>`;
 }
 
 /* Verdict: worst level over systems and VCSA; the sentence counts what the KPI strip does not say together. */
@@ -60,9 +60,11 @@ function drVerdict(d) {
   return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có hệ thống chưa đạt RPO hoặc bản khôi phục — xem bảng theo hệ thống.', [...worst, ...extra], 'Kết luận khôi phục và DR');
 }
 
-function drRender(mount) {
+/* deep: a ?sys= link opens the detail (phones: the sheet); keep: puts back a sheet that was open before the redraw. */
+function drRender(mount, deep, keep) {
   const d = drState.data, s = d.summary, admin = uiIsAdmin(), q = drState.q.toLowerCase();
-  const systems = d.systems.filter(x => !q || [x.code, x.name].some(v => v.toLowerCase().includes(q)));
+  const systems = d.systems.filter(x => (!q || [x.code, x.name].some(v => v.toLowerCase().includes(q))) && (!drState.issues || x.level !== 'ok'))
+    .sort((a, b) => uiLevelCmp(a.level, b.level) || a.criticality - b.criticality);      // worst first: the wide screen opens it
   const vcsa = d.vcsa.map(v => `<tr><td>${DR_LV(v.level)}</td><td><b>${esc(v.vcenterKey)}</b><span class="muted-sub">${esc(v.location || '')}</span></td>
       <td>${drHealth(v.health)}</td>
       <td>${v.lastJobAt ? `${uiDateTime(v.lastJobAt, 'short')}<span class="muted-sub">${esc(v.lastJobStatus || '')}</span>` : '—'}</td>
@@ -76,24 +78,25 @@ function drRender(mount) {
       <td>${uiSystemLink(x.id, `${x.code} — ${x.name}`)}</td><td class="num">${esc(x.criticality)}</td><td>${x.lastDrill ? drDate(x.lastDrill.on) : 'Chưa diễn tập'}</td>
       <td>${!x.lastDrill ? 'Ngay' : drDate(x.drillDue)}<span class="muted-sub">${!x.lastDrill ? '' : x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
   const sysOpt = d.systems.map(x => `<option value="${esc(x.id)}">${esc(`${x.code} — ${x.name}`)}</option>`).join('');
-  mount.innerHTML = `${drVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Khôi phục &amp; DR</div>
-      <p class="panel-sub">RPO theo mức quan trọng của hệ thống (${[1, 2, 3, 4].map(k => `mức ${k}: ${uiNumber(d.rpo[k])} giờ`).join(', ')} — sửa ở Cài đặt → Ngưỡng backup),
-        bản backup khôi phục được trong catalog NetBackup 8 ngày gần nhất và bản trên storage immutable (WORM), diễn tập khôi phục (mức 1–2: tối thiểu 12 tháng / lần),
-        sức khoẻ và backup của VCSA.</p></div>
-      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-dr-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-dr-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div></div>
+  mount.innerHTML = `${uiListPage({ verdict: drVerdict(d), title: 'Theo hệ thống', sub: 'Bấm một dòng để xem từng VM: backup gần nhất và bản immutable.',
+      actions: `<button class="btn btn-secondary btn-sm" type="button" data-dr-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-dr-dl="xlsx"><i data-lucide="sheet"></i>Excel</button>`,
+      bar: uiListBar({ qAttr: 'data-dr-q', q: drState.q, placeholder: 'Mã hoặc tên hệ thống', issuesAttr: 'data-dr-issues', issues: drState.issues }),
+      split: systems.length ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sys" aria-label="Hệ thống"><div class="hm-list"><ul class="hm-rows" id="drList" role="listbox" tabindex="0" aria-label="Hệ thống">${systems.map(drSystemRow).join('')}</ul>
+        <p class="hm-hint"><span>${uiNumber(systems.length)} hệ thống</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
+        <div class="hm-detail" id="drDetail" aria-live="polite">${uiEmpty('Chọn một hệ thống ở danh sách bên trái.')}</div></section>`
+        : uiEmpty(d.systems.length ? 'Không có hệ thống khớp bộ lọc.' : 'Chưa có hệ thống — tạo ở Tài sản & Tuân thủ → Hệ thống & Owner.') })}
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Tổng quan khôi phục</div>
+      <p class="panel-sub">RPO, bản immutable (WORM), diễn tập khôi phục và VCSA của hệ thống mức 1–2.</p>
       ${uiKpiStrip([{ label: 'Hệ thống mức 1–2', value: uiNumber(s.critical), sub: `${uiNumber(s.systems)} hệ thống` },
         { label: 'Thiếu bản immutable', value: uiNumber(s.noImmutable) }, { label: 'Cần diễn tập', value: uiNumber(s.drillDue) },
         { label: 'VCSA có vấn đề', value: uiNumber(s.vcsaIssues), sub: `${uiNumber(s.catalogClients)} client trong catalog` }])}
-      <div class="form-grid-aligned"><label class="field"><span>Tìm hệ thống</span><input type="search" data-dr-q value="${esc(drState.q)}" maxlength="120" placeholder="mã hoặc tên"></label></div></section>
+      <details class="chart-table"><summary>Cách tính</summary><p class="muted-sub">RPO theo mức quan trọng (${[1, 2, 3, 4].map(k => `mức ${k}: ${uiNumber(d.rpo[k])} giờ`).join(', ')}; sửa ở Cài đặt → Ngưỡng backup).
+        Bản khôi phục được lấy từ catalog NetBackup 8 ngày gần nhất; diễn tập mức 1–2 tối thiểu 12 tháng / lần.</p></details></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Sắp đến hạn diễn tập</div>
-      <p class="panel-sub">Hệ thống mức 1–2 có hạn diễn tập (12 tháng sau lần gần nhất) trong 60 ngày tới hoặc đã quá hạn.</p>
+      <p class="panel-sub">Hệ thống mức 1–2 có hạn diễn tập trong 60 ngày tới hoặc đã quá hạn.</p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức QT</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
         <tbody>${dueRows || uiEmptyRow(5, 'Không có hệ thống nào sắp đến hạn diễn tập.')}</tbody></table></div></section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div><p class="panel-sub">Bấm một dòng để xem từng VM.</p>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Hệ thống</th><th class="num">Mức QT</th><th class="num">VM có backup</th>
-        <th class="num">Immutable</th><th>Diễn tập gần nhất</th><th>Lý do</th></tr></thead>
-        <tbody>${systems.map(drSystemRow).join('') || uiEmptyRow(7, 'Chưa có hệ thống — tạo ở Tài sản & Tuân thủ → Hệ thống & Owner.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">VCSA — sức khoẻ và backup</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>vCenter</th><th>Sức khoẻ</th><th>Backup gần nhất</th><th>Lý do</th></tr></thead>
         <tbody>${vcsa || uiEmptyRow(5, 'Chưa đọc VCSA nào (mỗi 6 giờ một lần).')}</tbody></table></div></section>
@@ -112,20 +115,35 @@ function drRender(mount) {
         <button class="btn btn-primary btn-sm" type="button" data-dr-add>Lưu lần diễn tập</button>` : ''}</section>`;
   refreshIcons();
   drFill();
+  if ($('#drList')) {      // a re-render (search, drill saved) keeps the open detail; a wide screen opens the first row when nothing is picked
+    if (!deep) drState.sel = uiListPick('#drList', 'drSys', drState.sel);
+    if (keep) keep();
+    if (drState.sel) drSelect(drState.sel, !!deep);
+    if (deep) uiRevealSplit(mount);
+  }
 }
 
-function drSystemDialog(id) {
-  const s = drState.data.systems.find(x => String(x.id) === String(id));
-  if (!s) return;
-  uiPanelDialog(`${esc(s.code)} — ${esc(s.name)}`, drVmTable(s), '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
+/* Select a system row: mark it, keep the deep link, show its VMs in the pane (phones: a full-screen sheet). */
+function drSelect(id, open, focus) {
+  drState.sel = String(id);
+  uiListSelect('#drList', 'drSys', id, focus);
+  uiSelHash({ sys: String(id) }, open);
+  const s = drState.data.systems.find(x => String(x.id) === String(id)), box = $('#drDetail');
+  if (!box) return;
+  box.innerHTML = `${uiSheetBar('data-dr-back')}${s
+    ? `${uiDetailHead(`${esc(s.code)} — ${esc(s.name)}`, `Quan trọng mức ${esc(s.criticality)} · RPO ${uiNumber(s.rpoHours)} giờ`,
+        `${DR_LV(s.level)}${s.reasons.length ? ` <span class="muted-sub">${drReasons(s.reasons)}</span>` : ''}`)}${drVmTable(s, false)}` : uiNote('Hệ thống này không còn trong danh sách.')}`;
+  refreshIcons();
+  if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
 }
 
-function drVmTable(s) {
-  return `<p class="muted-sub">Mức quan trọng ${esc(s.criticality)} · RPO ${uiNumber(s.rpoHours)} giờ${s.reasons.length ? ' · ' + drReasons(s.reasons) : ''}</p>
-    <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Backup khôi phục được</th><th class="num">Số bản</th><th>Immutable</th></tr></thead>
-    <tbody>${s.vmRows.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)} <span class="muted-sub mono sr-inline">${esc(v.ip || '—')}</span></td>
-      <td>${v.lastBackupAt ? `${uiDateTime(v.lastBackupAt, 'short')}<span class="muted-sub">cách đây ${uiNumber(v.hoursSince, 1)} giờ${v.hoursSince > s.rpoHours ? ' — quá RPO' : ''}</span>` : `${uiLevelPill('bad')}<span class="muted-sub">Không có trong catalog</span>`}</td>
-      <td class="num">${uiNumber(v.copies)}</td><td>${v.immutable ? uiTag('WORM') : (v.lastBackupAt ? uiPill('warn', 'THEO DÕI', 'Không có bản bất biến') : '—')}</td></tr>`).join('') || uiEmptyRow(4, 'Hệ thống chưa có VM.')}</tbody></table></div>`;
+/* lead: the system dialog has no head above the table, so the criticality / RPO line goes with it; the pane's head already says it. */
+function drVmTable(s, lead = true) {
+  return `${lead ? `<p class="muted-sub">Quan trọng mức ${esc(s.criticality)} · RPO ${uiNumber(s.rpoHours)} giờ${s.reasons.length ? ' · ' + drReasons(s.reasons) : ''}</p>` : ''}
+    <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Backup · immutable</th></tr></thead>
+    <tbody>${s.vmRows.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)}<span class="muted-sub mono">${esc(v.ip || '—')}</span></td>
+      <td>${v.lastBackupAt ? `${uiDateTime(v.lastBackupAt, 'short')}<span class="muted-sub">cách đây ${uiNumber(v.hoursSince, 1)} giờ · ${uiNumber(v.copies)} bản${v.hoursSince > s.rpoHours ? ' — quá RPO' : ''}</span>` : `${uiLevelPill('bad')}<span class="muted-sub">Không có trong catalog</span>`}
+        ${v.immutable ? uiTag('WORM') : (v.lastBackupAt ? uiPill('warn', 'THEO DÕI', 'Không có bản bất biến') : '')}</td></tr>`).join('') || uiEmptyRow(2, 'Hệ thống chưa có VM.')}</tbody></table></div>`;
 }
 
 /* Hệ thống & Owner → system dialog: the DR block of that system (Backup module on). */
@@ -158,6 +176,7 @@ function drBind(mount) {
   mount.dataset.bound = '1';
   const redraw = (d) => { drState.data = d; drRender(mount); };
   mount.addEventListener('change', (e) => {
+    if (e.target.closest('[data-dr-issues]')) { drState.issues = e.target.checked; drRender(mount); return; }
     if (e.target.closest('#drSys')) drFill();
   });
   mount.addEventListener('input', (e) => {
@@ -166,10 +185,13 @@ function drBind(mount) {
     clearTimeout(drBind.t);
     drBind.t = setTimeout(() => { const pos = e.target.selectionStart; drRender(mount); const el = mount.querySelector('[data-dr-q]'); el.focus(); el.setSelectionRange(pos, pos); }, 300);
   });
-  const open = (e) => { const r = e.target.closest('[data-dr-sys]'); if (r && !e.target.closest('a')) drSystemDialog(r.dataset.drSys); };
-  mount.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(e); });
+  mount.addEventListener('keydown', (e) => {
+    if (e.target.closest('#drList')) uiListKeys(e, 'drSys', drState.sel, (k) => drSelect(k, false, true), () => uiFocusDetail('#drDetail'));
+  });
   mount.addEventListener('click', async (e) => {
-    open(e);
+    if (e.target.closest('[data-dr-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
+    const sys = e.target.closest('[data-dr-sys]');
+    if (sys && !e.target.closest('a')) drSelect(sys.dataset.drSys, true);
     const dl = e.target.closest('[data-dr-dl]');
     try {
       if (dl) return ({ pdf: api.dr.reportPdf, xlsx: api.dr.reportXlsx })[dl.dataset.drDl].download(undefined, `ICO_Khoi_phuc_DR.${dl.dataset.drDl}`);

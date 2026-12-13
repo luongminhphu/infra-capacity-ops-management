@@ -212,3 +212,14 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 - G4-F8 [Minor] `issue()` dựng cả nguồn → Deferred (một appliance, chi phí nhỏ); thêm "theo node" vào câu giới hạn.
 - G4-F9 [Minor] → Accepted: không dự báo đầy khi đã `crit`; mức tính trên % đã làm tròn 1 chữ số.
 - Q1 (từ vựng `type` thật), A1 (`mediaServer` ↔ hostname instance) → chờ mẫu `health/hardware` thật của người dùng.
+
+## Gate 2 P1c-2 + critique 13/12 (28/40)
+- F1 hash giữ tham số → sheet tự mở lại: Accepted → P1c-2c (đóng sheet điện thoại xoá tham số; Q1 chốt "URL về danh sách").
+- F2 vẽ lại làm mất sheet / F3 J K một bước / F10 link sâu không mở sheet: Accepted → P1c-2c, sửa gốc ở ui.js / api.js (mở phạm vi).
+- F4 detail_audit thiếu dữ liệu: Accepted → P1c-2c (run_demo Flex + seed plan / NCC, SKIP rõ ràng).
+- F5–F9, F11, F12 + critique (đầu khung 4 kiểu, khung không dẫn đi đâu, DC thiếu ngày = AN TOÀN, nhãn mức, DR cắt bảng): Accepted → P1c-2d.
+- Critique: Đối soát 3 select ở 390 px: Rejected (MASTER cho ≤ 3 select). Side-tab / nested-cards của detector: false positive (vạch trạng thái, khung split chuẩn).
+
+## Gate 2 cuối P1c-2 (PASS WITH CONCERNS) + critique 4 (28/40)
+- Chủ sản phẩm chọn "sửa P1/P2 rồi tạo PR" (13/12); gọn khung app trên điện thoại → P1c-2h, PR riêng.
+- F1 `.ui-more` trùng, F2 sheet Tài chính tải lại trang, F3–F8: Accepted → P1c-2i. Q1: > 50 % thiết bị thiếu ngày → THEO DÕI. Q2: Trước / Sau chỉ khi sheet thuộc danh sách trang. Khung split chép 6 lần: Deferred (ghi mô tả PR; helper uiListPage đã gom phần ngoài).

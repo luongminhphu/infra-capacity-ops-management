@@ -127,7 +127,13 @@ def test_levels_age_and_coverage():
     # young device, HW warranty and license expired → THEO DÕI with both reasons
     e = ev(D(2024, 1, 1), [_cov("hw_warranty", D(2024, 1, 1), D(2025, 12, 31)), _cov("license", D(2025, 1, 1), D(2026, 6, 30))])
     assert e["level"] == "warn" and e["reasons"] == ["Hết bảo hành phần cứng từ 31/12/2025", "Hết hạn license / firmware từ 30/06/2026"]
-    assert ev(D(2024, 1, 1))["level"] == "ok"
+    assert ev(D(2024, 1, 1))["level"] == "ok" and not ev(D(2024, 1, 1))["noData"]
+    # no start date: level stays ok (Inbox unchanged) but the verdict is flagged as unknown
+    e = ev(None)
+    assert e["level"] == "ok" and e["noData"] is True and e["reasons"] == ["Thiếu ngày đưa vào sử dụng"]
+    # no start date but a license already expired: a real finding, not "no data"
+    e = ev(None, [_cov("license", D(2025, 1, 1), D(2026, 6, 30))])
+    assert e["level"] == "warn" and e["noData"] is False
     # removed devices never alert
     assert dc_assets.evaluate(_asset(D(2010, 1, 1), removed=True), [], today, 60, 48)["level"] == "ok"
 

@@ -26,7 +26,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _write_rows(wf, r2, ["Mã đối soát", "Quy tắc", "Tên quy tắc", "Mức", "Phát hiện", "Đối tượng", "IP", "Từ", "Bằng chứng"],
                 [[f["code"], f["rule"], f["ruleLabel"], LEVEL_TEXT.get(f["level"], "Thông tin"), f["title"],
                   (f.get("ci") or {}).get("name"), (f.get("ci") or {}).get("ip"), f["firstSeen"],
-                  " — ".join(f"{e['source']} · {e['field']}: {e['value']}" for e in f["detail"])] for f in fd["items"]])
+                  " — ".join(f"{e['source']} · {e['field']}: {e['value']}{' (' + e['ip'] + ')' if e.get('ip') else ''}" for e in f["detail"])] for f in fd["items"]])
     _widths(wf, {"A": 12, "B": 8, "C": 34, "D": 14, "E": 60, "F": 26, "G": 16, "H": 20, "I": 60})
     wi = wb.create_sheet("IP đang dùng")
     r3 = _sheet_title(wi, "IP đang dùng", "Ai đang giữ IP nào, theo nguồn báo (lịch sử 13 tháng: trang Tra IP)", 6)

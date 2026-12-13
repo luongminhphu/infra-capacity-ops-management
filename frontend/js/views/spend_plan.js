@@ -5,7 +5,7 @@
    spState / spDialog / helpers with spend.js. Roles are re-checked by the API.
    ========================================================= */
 
-const bpState = { list: null, planId: null, plan: null, error: null, bound: false, group: 'all', view: 'lines', dossier: null, dossierMsg: '', docxKind: 'A' };
+const bpState = { list: null, planId: null, plan: null, line: null, error: null, bound: false, group: 'all', view: 'lines', dossier: null, dossierMsg: '', docxKind: 'A', deep: false };
 const BP_STATUS = { draft: ['na', 'Nháp'], submitted: ['warn', 'Chờ duyệt'], approved: ['ok', 'Đã duyệt'], superseded: ['na', 'Đã thay thế'] };
 const BP_SOURCE = { renewal: 'Gia hạn', committed: 'Đã ghi nhận', capex: 'Dự án Capex', replace: 'Thay thế thiết bị', extend: 'Dùng tiếp thiết bị', warranty: 'Bảo hành Dell', capacity: 'Mở rộng ảo hoá', license: 'License host mới', lifecycle: 'Hết hỗ trợ ESXi / vCenter', new: 'Mới đề xuất' };
 /* Draft / replaced are workflow states, not health levels: a neutral tag (MASTER §3). */
@@ -29,12 +29,26 @@ async function bpLoad() {
 }
 
 async function renderPlanPage() {
+  const ln = uiHashParams().get('line');      // a shared link opens that line (phones: the sheet)
+  if (ln) { bpState.line = Number(ln); bpState.deep = true; }
   await bpLoad();
   bpRender();
   bpBind();
 }
 
 const bpPct = (v) => (v === null || v === undefined) ? '—' : `${v > 0 ? '+' : ''}${uiNumber(v, 1)}%`;
+
+/* Warnings of one line: the pills of the detail and the level glyph of the list row. */
+function bpLineFlags(l, cut) {
+  const noVendor = l.source === 'new' && l.kind === 'opex' && !l.vendorId && !l.appliedCode && l.included;
+  const noPrice = BP_DEVICE(l) && !l.amountNet && l.included && !l.appliedCode;
+  const flags = [l.stale && ['warn', 'Nguồn đã thay đổi'], cut.has(l.id) && ['crit', 'Vượt trần'], noVendor && ['warn', 'Thiếu nhà cung cấp'],
+    noPrice && ['warn', 'Chưa có giá dự toán']].filter(Boolean);
+  const pills = [...flags.map(([t, w]) => spPill(t, w)), l.appliedCode ? `${spPill('ok', 'Đã tạo')} ${spRefLink(l.appliedCode)}` : ''].filter(Boolean).join(' ');
+  // a line with no warning has no health verdict (na), not AN TOÀN; the first warning's words go on the row
+  const level = !l.included || !flags.length ? 'na' : cut.has(l.id) ? 'crit' : 'warn';
+  return { pills, level, first: flags.length ? flags[0][1] : '' };
+}
 
 function bpRender() {
   const mount = $('#spendMount');
@@ -90,56 +104,55 @@ function bpRender() {
     const n = k === 'all' ? p.lines.length : p.lines.filter(l => l.source === k).length;
     return !n && k !== bpState.group ? [] : [[k, `${esc(t)} (${n})`]];   // a view with no lines filters nothing
   }), 'Lọc theo nguồn');
-  const rows = lines.map(l => {
-    const a = act && act.lines[l.id];
-    const noVendor = l.source === 'new' && l.kind === 'opex' && !l.vendorId && !l.appliedCode && l.included;
-    const noPrice = BP_DEVICE(l) && !l.amountNet && l.included && !l.appliedCode;
-    const flags = [l.stale ? spPill('warn', 'Nguồn đã thay đổi') : '', cut.has(l.id) ? spPill('crit', 'Vượt trần') : '',
-      noVendor ? spPill('warn', 'Thiếu nhà cung cấp') : '', noPrice ? spPill('warn', 'Chưa có giá dự toán') : '',
-      l.appliedCode ? `${spPill('ok', 'Đã tạo')} ${spRefLink(l.appliedCode)}` : ''].join(' ');
-    return `<tr class="sp-row${l.included ? '' : ' bp-out'}" data-bp-line="${esc(l.id)}" tabindex="0">
-      <td>${editable ? `<input type="checkbox" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch">` : (l.included ? '✓' : '—')}</td>
-      <td><b>${esc(BP_SOURCE[l.source])}</b><span class="muted-sub">${esc(l.sourceCode || l.kind.toUpperCase())}</span></td>
-      <td class="wrap">${esc(l.title)}<span class="muted-sub">${esc([l.categoryName, l.vendorName].filter(Boolean).join(' · '))}</span>${(BP_DEVICE(l) || l.source === 'license') && l.detail ? `<span class="muted-sub bp-detail">${esc(l.detail)}</span>` : ''}${flags ? `<span class="muted-sub">${flags}</span>` : ''}</td>
-      <td>${spDate(l.startDate)}${l.terms > 1 ? `<span class="muted-sub">${esc(l.terms)} kỳ</span>` : ''}</td>
-      <td class="num">${l.source === 'new' || BP_DEVICE(l) ? '—' : spMoney(l.baseNet)}</td>
-      <td class="num">${l.amountMode === 'manual' ? 'Nhập tay' : bpPct(l.effectiveUpliftPct)}</td>
-      <td class="num"><b>${spMoney(l.amountGross)}</b><span class="muted-sub">trước VAT ${spMoney(l.amountNet)}</span></td>
-      <td>${esc(BP_PRIORITY[l.priority])}</td>
-      ${act ? `<td class="num">${spMoney(a ? a.actual : 0)}${a && a.refs.length ? `<span class="muted-sub">${a.refs.map(spRefLink).join(' ')}</span>` : ''}</td>
-               <td class="num ${a && a.variance > 0 ? 'tone-bad' : ''}">${a ? spMoney(a.variance) : '—'}</td>` : ''}
-      <td class="wrap">${esc(l.note || '')}</td></tr>`;
-  }).join('');
+  // worst first (over the ceiling, then warned), then in the plan, then the bigger amount: a wide screen opens the first row
+  const flagged = lines.map(l => ({ l, ...bpLineFlags(l, cut) })).sort((x, y) => uiLevelCmp(x.level, y.level) || y.l.included - x.l.included || y.l.amountGross - x.l.amountGross);
+  const anyLv = flagged.some(x => x.level !== 'na');      // no warning anywhere: no level column at all
+  const rows = flagged.map(({ l, level, first }) => `<li class="hm-row has-pick${l.included ? '' : ' bp-out'}" role="option" id="bp-opt-${esc(l.id)}" data-bp-line="${esc(l.id)}" aria-selected="${l.id === bpState.line}">
+      ${anyLv ? `<span class="hm-lv lv-${level}" aria-hidden="true"></span>` : ''}${editable ? `<input type="checkbox" class="hm-pick" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch: ${esc(l.title)}">` : `<span aria-hidden="true">${l.included ? '✓' : '—'}</span>`}
+      <span class="hm-t">${esc(l.title)}</span>
+      <span class="hm-r"><b>${spMoney(l.amountGross)}</b>${esc(l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch')}</span>
+      <span class="hm-m">${esc([BP_SOURCE[l.source], l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}</span></li>`).join('');
   const capTone = s.overCap ? 'tone-crit' : 'tone-ok';
-  const verdict = `Kế hoạch FY ${esc(p.fiscalYear)} so với FY ${esc(s.baseline.fiscalYear)}: ${esc(s.deltaText)}.`;
+  const verdict = uiVerdict(s.overCap ? 'crit' : s.staleCount || flagged.some(x => x.level !== 'na') ? 'warn' : 'ok',
+    `${s.count} dòng · Opex ${spMoney(s.byKind.opex)} · Capex ${spMoney(s.byKind.capex)}`,
+    `Kế hoạch FY ${p.fiscalYear}: tổng ${spMoney(s.total)} sau VAT. So với FY ${s.baseline.fiscalYear}: ${s.deltaText}.`,
+    [...(s.overCap ? [`Vượt trần ${spMoney(s.overCap)}: ${s.cutLineIds.length} dòng nằm dưới đường cắt (theo ưu tiên).`] : []),
+      ...(s.staleCount ? [`${s.staleCount} dòng có nguồn đã thay đổi (Opex đã gia hạn / ngừng, dự án bị xoá) — kiểm tra rồi bỏ khỏi kế hoạch hoặc xoá.`] : [])], 'Kết luận kế hoạch năm sau');
   const unplanned = act && act.unplanned.length ? `<section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phát sinh ngoài kế hoạch</div>
         <p class="panel-sub">Opex / Capex của FY ${esc(p.fiscalYear)} không thuộc dòng nào của kế hoạch — tổng ${spMoney(act.unplannedTotal)}.</p></div></div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mã</th><th>Nội dung</th><th class="num">Sau VAT</th></tr></thead>
       <tbody>${act.unplanned.map(u => `<tr><td>${spRefLink(u.code)}</td><td class="wrap">${esc(u.title)}</td><td class="num">${spMoney(u.amountGross)}</td></tr>`).join('')}</tbody></table></div></section>` : '';
-  mount.innerHTML = `
+  mount.innerHTML = `${verdict}
     <section class="panel">
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">${esc(p.name)} ${bpStatusTag(p.status, p.statusLabel)}</div>
           <p class="panel-sub">FY ${esc(p.fiscalYear)} (${spDate(p.fiscalRange[0])} – ${spDate(p.fiscalRange[1])}) · bản v${esc(p.version)} ·
             lập bởi ${esc(p.createdBy)}${p.approvedBy ? ` · duyệt bởi ${esc(p.approvedBy)} ${esc(spTimeSafe(p.approvedAt))}` : ''}</p></div>
-        <div class="panel-toolbar">${picker}${newBtn}</div>
+        <div class="panel-toolbar">${picker}${newBtn}${actions}</div>
       </div>
       ${editable ? '' : '<p class="muted-sub">Kế hoạch đã gửi duyệt hoặc bạn không có quyền sửa: các ô chỉ để xem.</p>'}
+      <details class="chart-table"><summary>Thông số kế hoạch và hướng dẫn thao tác</summary>
       <div class="form-grid-aligned bp-head">
         <label class="field"><span data-tip="Cộng thêm vào giá các khoản Opex đến kỳ gia hạn trong năm kế hoạch (trước VAT).">% tăng giá gia hạn</span><input type="number" min="0" max="100" step="0.5" data-bp-set="upliftPct" value="${esc(p.upliftPct)}" ${editable ? '' : 'disabled'}></label>
         <label class="field"><span data-tip="Mức tối đa của cả kế hoạch. Vượt trần thì các dòng ưu tiên thấp nằm dưới đường cắt.">Trần ngân sách sau VAT (đ)</span><input type="number" data-money min="0" step="1000000" data-bp-set="budgetCap" value="${esc(p.budgetCap ?? '')}" placeholder="Không đặt" ${editable ? '' : 'disabled'}></label>
         <label class="field sp-span2"><span>Ghi chú / giả định</span><input type="text" maxlength="5000" data-bp-set="notes" value="${esc(p.notes || '')}" placeholder="vd: tỷ giá 25.500, tăng giá license 8%" ${editable ? '' : 'disabled'}></label>
       </div>
-      <div class="sim-actions">${actions}</div>
       ${emptyPlan && can.submit ? '<p class="field-help">Chưa gửi duyệt được: kế hoạch chưa có số tiền. Thêm đề xuất hoặc nhập giá cho các dòng trước.</p>' : ''}
       ${can.apply ? '<p class="field-help">“Tạo Opex / Capex từ đề xuất mới” tạo Opex (Dự kiến) và Capex (Nháp) cho đề xuất mới và dòng thay thế / dùng tiếp thiết bị chưa tạo.</p>' : ''}
       ${editable ? '<p class="field-help">“Làm mới gợi ý” cập nhật dòng gợi ý theo dữ liệu Opex / Capex mới nhất, giữ nguyên dòng bạn đã sửa.</p>' : ''}
+      </details>
       <p class="criteria-status" id="bpMsg" role="status"></p>
     </section>
     <div class="bp-views">${spViews('data-bp-view', bpState.view, [['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']], 'Nội dung kế hoạch')}</div>
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
-    <div class="insight-box"><p><strong>${verdict}</strong></p></div>
+    ${uiListPage({ title: 'Các dòng kế hoạch', actions: groups,
+      sub: `${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch (cần lý do).' : 'Bấm một dòng để xem chi tiết.'} Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).`,
+      split: `<section class="hm-split cp-split sp-split" aria-label="Các dòng kế hoạch">
+      <div class="hm-list">${rows ? `<ul class="hm-rows${anyLv ? '' : ' no-lv'}" id="bpList" role="listbox" tabindex="0" aria-label="Các dòng kế hoạch">${rows}</ul>
+        <div class="hm-hint"><span>${lines.length} dòng</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>` : uiEmpty('Không có dòng nào.')}</div>
+      <div class="hm-detail sp-detail" id="bpDetail" aria-live="polite" aria-labelledby="spPaneTitle">${rows ? uiNote('Đang mở…') : uiEmpty('Chọn một dòng ở danh sách bên trái.')}</div>
+    </section>` })}
     <div class="kpi-strip-wrap">${uiKpiStrip([
       { label: `Kế hoạch FY ${p.fiscalYear}`, valueHtml: spMoney(s.total), subHtml: `${esc(s.count)} dòng · ${esc(s.deltaText)}` },
       { label: `Thực tế FY ${s.baseline.fiscalYear}`, valueHtml: spMoney(s.baseline.total), subHtml: `Opex ${spMoney(s.baseline.opex)} · Capex ${spMoney(s.baseline.capex)}` },
@@ -147,7 +160,6 @@ function bpRender() {
       act ? { label: 'Đã thực hiện', tip: 'Số đã chi thực tế trong năm kế hoạch (Opex, Capex đến hạn), so với kế hoạch.', valueHtml: `<span class="${act.variance > 0 ? 'tone-bad' : ''}">${spMoney(act.actualTotal)}</span>`, subHtml: `${act.usedPct === null ? '—' : uiNumber(act.usedPct, 1) + '% kế hoạch'} · ngoài kế hoạch ${spMoney(act.unplannedTotal)}` }
         : { label: 'Trần ngân sách', tip: 'Mức chi tối đa của cả kế hoạch. “Không đặt” là chưa giới hạn, nên không có đường cắt.', valueHtml: `<span class="${s.cap === null ? '' : capTone}">${s.cap === null ? 'Không đặt' : spMoney(s.cap)}</span>`, subHtml: s.overCap ? `Vượt ${spMoney(s.overCap)} — ${esc(s.cutLineIds.length)} dòng dưới đường cắt (theo ưu tiên)` : s.cap === null ? 'Chưa đặt trần' : 'Trong trần' },
     ])}</div>
-    ${s.staleCount ? `<div class="insight-box src-warning"><strong>${esc(s.staleCount)} dòng có nguồn đã thay đổi</strong> (Opex đã gia hạn / ngừng, dự án bị xoá). Kiểm tra rồi bỏ khỏi kế hoạch hoặc xoá.</div>` : ''}
     <div class="sr-two">
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo quý tài chính</div>
         <p class="panel-sub">Theo ngày bắt đầu / thanh toán của từng dòng — dùng để lên dòng tiền. Dòng chưa có ngày tính vào Q1.</p>${quarters}</section>
@@ -155,18 +167,15 @@ function bpRender() {
         <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Loại</th><th class="num">FY ${esc(s.baseline.fiscalYear)}</th><th class="num">Kế hoạch</th><th class="num">Thay đổi</th></tr></thead>
         <tbody>${cats || uiEmptyRow(4, 'Chưa có dòng nào.')}</tbody></table></div></section>
     </div>
-    <section class="table-card">
-      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Các dòng kế hoạch</div>
-        <p class="panel-sub">${editable ? 'Bấm một dòng để sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch (cần lý do).' : 'Bấm một dòng để xem chi tiết.'}
-          Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).</p></div>
-        <div class="panel-toolbar">${groups}</div></div>
-      <div class="table-scroll"><table class="data-table sp-table">
-        <thead><tr><th></th><th>Nguồn</th><th>Nội dung</th><th>Bắt đầu</th><th class="num">Hiện tại (trước VAT)</th><th class="num">% tăng</th>
-          <th class="num">Kế hoạch (sau VAT)</th><th>Ưu tiên</th>${act ? '<th class="num">Thực hiện</th><th class="num">Chênh lệch</th>' : ''}<th>Ghi chú</th></tr></thead>
-        <tbody>${rows || uiEmptyRow(act ? 11 : 9, 'Không có dòng nào.')}</tbody></table></div>
-    </section>
     ${unplanned}`}`;
   refreshIcons();
+  if (bpState.view !== 'dossier' && lines.length) {
+    const deep = bpState.deep && lines.some(l => l.id === bpState.line);
+    bpState.deep = false;
+    if (deep && !uiWide()) bpOpenLine(bpState.line);
+    else uiShowFirst(flagged.map(x => String(x.l.id)), String(bpState.line), (id) => bpOpenLine(Number(id)));
+    if (deep) uiRevealSplit(mount);
+  }
 }
 
 /* ---- Hồ sơ mua sắm (procurement/dossier.py): one source of numbers with the PDF / Excel / Word memo ---- */
@@ -300,20 +309,35 @@ function bpFormData(isNew) {
   return d;
 }
 
-function bpOpenLine(id) {
+/* A line in the right pane (phones: a sheet); the edit form stays a dialog on top. */
+function bpOpenLine(id, focus) {
   const p = bpState.plan, l = p.lines.find(x => x.id === id);
   if (!l) return;
-  if (!p.can.edit) {
-    uiPanelDialog(esc(l.title), `<dl class="sp-dl">
-      <div class="sp-dl-item"><dt>Nguồn</dt><dd>${esc(BP_SOURCE[l.source])} ${esc(l.sourceCode || '')}</dd></div>
-      <div class="sp-dl-item"><dt>Kế hoạch</dt><dd>${spMoney(l.amountGross)} (trước VAT ${spMoney(l.amountNet)})</dd></div>
-      <div class="sp-dl-item"><dt>Hiện tại</dt><dd>${spMoney(l.baseNet)}</dd></div>
-      <div class="sp-dl-item"><dt>Ưu tiên</dt><dd>${esc(BP_PRIORITY[l.priority])}</dd></div>
-      <div class="sp-dl-item"><dt>Ghi chú</dt><dd>${esc(l.note || '—')}</dd></div>
-      ${l.detail ? `<div class="sp-dl-item"><dt>Chi tiết nguồn</dt><dd>${esc(l.detail)}</dd></div>` : ''}
-      <div class="sp-dl-item"><dt>Cập nhật</dt><dd>${esc(l.updatedBy || '—')} ${esc(spTimeSafe(l.updatedAt))}</dd></div></dl>`);
-    return;
-  }
+  bpState.line = id;
+  const act = p.actuals, a = act && act.lines[l.id], dl = (t, v) => `<div class="sp-dl-item"><dt>${t}</dt><dd>${v}</dd></div>`;
+  const { pills } = bpLineFlags(l, new Set(p.summary.cutLineIds || []));
+  const body = `<dl class="sp-dl">
+    ${dl('Nguồn', `${esc(BP_SOURCE[l.source])} ${l.sourceCode ? spRefLink(l.sourceCode) : esc(l.kind.toUpperCase())}`)}
+    ${dl('Loại chi phí · nhà cung cấp', esc([l.categoryName, l.vendorName].filter(Boolean).join(' · ') || '—'))}
+    ${dl('Bắt đầu', `${spDate(l.startDate)}${l.terms > 1 ? ` · ${esc(l.terms)} kỳ` : ''}`)}
+    ${l.source === 'new' || BP_DEVICE(l) ? '' : dl('Hiện tại (trước VAT)', spMoney(l.baseNet))}
+    ${dl('% tăng', l.amountMode === 'manual' ? 'Nhập tay' : bpPct(l.effectiveUpliftPct))}
+    ${dl('Kế hoạch (sau VAT)', `<b>${spMoney(l.amountGross)}</b> · trước VAT ${spMoney(l.amountNet)}`)}
+    ${dl('Ưu tiên', esc(BP_PRIORITY[l.priority]))}
+    ${act ? dl('Thực hiện', `${spMoney(a ? a.actual : 0)}${a && a.refs.length ? ` ${a.refs.map(spRefLink).join(' ')}` : ''}`) + dl('Chênh lệch', `<span class="${a && a.variance > 0 ? 'tone-bad' : ''}">${a ? spMoney(a.variance) : '—'}</span>`) : ''}
+    ${l.detail ? dl('Chi tiết nguồn', esc(l.detail)) : ''}
+    ${dl('Ghi chú', esc(l.note || '—'))}
+    ${dl('Cập nhật', `${esc(l.updatedBy || '—')} ${esc(spTimeSafe(l.updatedAt))}`)}</dl>`;
+  uiSelHash({ line: String(id) }, true);      // before the sheet's history entry: both entries share one URL, so closing the sheet does not reload the page
+  const host = uiPaneOrDialog('#bpDetail', esc(l.title), '', body,
+    p.can.edit ? '<button class="btn btn-primary btn-sm" type="button" id="bpEdit"><i data-lucide="pencil"></i>Sửa dòng</button>' : '', pills, 'line');
+  uiListSelect('#bpList', 'bpLine', String(id), focus);
+  spOnce('#bpEdit', async () => bpEditLine(l));
+  return host;
+}
+
+function bpEditLine(l) {
+  const p = bpState.plan;
   const isNew = l.source === 'new';
   const device = BP_DC_DEVICE(l) && l.sourceId && !l.stale && typeof dcDecisionForm === 'function';
   uiPanelDialog(`Sửa dòng — ${esc(l.title)}`, bpLineForm(l), `${isNew || l.stale ? '<button class="btn btn-ghost btn-sm btn-danger" type="button" id="bpDel">Xoá dòng</button>' : ''}
@@ -441,8 +465,7 @@ function bpBind() {
     }
   });
   mount.addEventListener('keydown', (e) => {
-    if (spState.sub !== 'plan' || e.key !== 'Enter') return;
-    const row = e.target.closest('[data-bp-line]');
-    if (row && !e.target.closest('input')) bpOpenLine(Number(row.dataset.bpLine));
+    if (spState.sub !== 'plan' || !e.target.closest('#bpList')) return;
+    uiListKeys(e, 'bpLine', String(bpState.line), (k, focus) => bpOpenLine(Number(k), focus));
   });
 }

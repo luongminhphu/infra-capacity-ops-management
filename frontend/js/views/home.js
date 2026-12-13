@@ -202,7 +202,8 @@ function homeRender() {
   homeState.picked = new Set([...homeState.picked].filter(k => bulk.some(i => i.key === k)));
   const picked = [...homeState.picked];
   const want = new URLSearchParams(location.hash.split('?')[1] || '').get('item');   // a shared link opens that item
-  if (want && !homeState.selected && items.some(i => i.key === want)) homeState.selected = want;
+  const deep = !!want && !homeState.selected && items.some(i => i.key === want);      // opens the sheet on a phone, once
+  if (deep) homeState.selected = want;
   if (!items.some(i => i.key === homeState.selected)) homeState.selected = items.length ? items[0].key : '';
   const v = homeVerdict(d);
   const nContention = d.items.filter(i => !i.ack && i.source === 'contention').length;   // same items as the Capacity verdict
@@ -228,6 +229,7 @@ function homeRender() {
   }).join('');
   const views = HOME_VIEWS.map(([k, t]) => `<button class="hm-view" type="button" data-home-view="${k}" aria-pressed="${homeState.view === k}">${esc(t)}${
     k === 'open' ? ` <span class="n">${esc(homeCounts(d.items).total)}</span>` : k === 'mine' ? ` <span class="n">${esc(mine)}</span>` : k === 'unassigned' ? ` <span class="n">${esc(unassigned)}</span>` : ''}</button>`).join('');
+  const keep = uiSheetKeep($('#homeMount'));      // a redraw (assign, tick, filter) must not drop an open phone sheet
   $('#homeMount').innerHTML = `
     ${uiVerdictBand(v.tone, `${uiPill(v.tone, v.label)}<span>Mức cao nhất trong việc mới</span>
         <button class="link-btn" type="button" data-home-jump>Đến danh sách việc</button>
@@ -240,7 +242,7 @@ function homeRender() {
     ${domains}
     ${d.error ? uiError(d.error, 'data-home-refresh') : ''}
     ${d.unavailable.length ? `<p class="criteria-status">Tạm thời không đọc được: ${esc(d.unavailable.join(', '))}.</p>` : ''}
-    <section class="hm-split hm-sheet panel${groups ? '' : ' hm-empty'}" aria-label="Inbox">
+    <section class="hm-split hm-sheet panel${groups ? '' : ' hm-empty'}" aria-label="Inbox" data-sel-param="item">
       <div class="hm-list">
         <div class="hm-toolbar"><div class="hm-views" role="group" aria-label="Chế độ xem">${views}</div>
           <button class="btn btn-ghost btn-sm" type="button" data-home-refresh title="Đọc lại từ mọi module"><i data-lucide="refresh-cw"></i><span class="sr-only">Làm mới</span></button></div>
@@ -261,6 +263,8 @@ ${picked.length ? `<button class="btn btn-secondary btn-sm" type="button" data-h
       <div class="hm-detail" id="homeDetail" aria-live="polite"></div>
     </section>`;
   homeRenderDetail();
+  keep();
+  if (deep && uiSheetMode()) homeOpenDetail(true);
   const lb = $('#homeMount .hm-rows'), sel = lb && lb.querySelector('[aria-selected="true"]');
   if (lb && sel) lb.setAttribute('aria-activedescendant', sel.id);
   refreshIcons();
@@ -278,7 +282,7 @@ function homeRenderDetail() {
     : `<button class="btn btn-secondary btn-sm" type="button" data-home-load-people><i data-lucide="user-plus"></i>${i.assignee ? 'Đổi người xử lý' : 'Giao việc'}</button>`;
   const list = homeListParts(sd.context);
   box.innerHTML = `
-    <button class="btn btn-ghost btn-sm hm-back" type="button" data-home-back><i data-lucide="arrow-left"></i>Về danh sách việc</button>
+    ${uiSheetBar('data-home-back', 'Về danh sách việc')}
     <div class="hm-d-top">${uiPill(HOME_LEVEL_TONE[i.level], i.levelLabel)}<h3>${esc(homeCleanTitle(i.title))}</h3></div>
     <div class="hm-d-meta"><span>${esc(i.sourceLabel)}</span>${i.due ? `<span>Hạn ${esc(spDateSafe(i.due))}</span>` : ''}
       ${i.assignee ? `<span>Ai xử lý: <b>${esc(i.assignee.displayName)}</b> (giao bởi ${esc(i.assignee.assignedBy)})</span>` : '<span>Chưa giao cho ai</span>'}
