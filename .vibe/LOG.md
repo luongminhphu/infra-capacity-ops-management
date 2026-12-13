@@ -5,3 +5,4 @@
 - 12/12 N5 đóng: N5-1…N5-3b + Gate 1/2, /simplify + security review (không phát hiện), PR #326; chuyển P1.
 - 13/12 P1a: Excel _write_rows 2,2×, cmdb chuẩn hoá VM một lần + norm_ip cache; Gate 1/2; bỏ qua /simplify + security review (thay đổi nhỏ, không bề mặt mới).
 - 13/12 P1b: menu cân đối (Bảo mật & tuân thủ, rollout → Sự cố, Hồ sơ chứng từ → Hợp đồng, nhóm tab Backup); Gate 2 F1 giữ Thông số host / HĐH guest ở Kiểm kê.
+- 13/12 P1c-1: một mẫu chi tiết (hm-split + uiSheet, Tài chính hẹp = sheet toàn màn), chặn chưa lưu một nguồn uiDirty, detail_audit.js; Gate 2 F1–F5 sửa ở P1c-1b. Hoãn: uiPanelDialog xoá uiDirty của sheet bên dưới.

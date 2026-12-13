@@ -321,7 +321,7 @@ function bkClients(s) {
           <select data-bk-filter="clientStatus" aria-label="Lọc theo đánh giá">${['all', 'crit', 'warn', 'ok'].map(k => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${k === 'all' ? 'Tất cả' : BK_STATUS[k]} (${cnt(k)})</option>`).join('')}</select>
           <span class="search-box"><i data-lucide="search"></i><input type="text" data-bk-filter="clientQ" placeholder="Tìm client / IP / policy" aria-label="Tìm client, IP hoặc policy" value="${esc(f.q)}"/></span>
         </div></div>
-      <div class="hm-split cp-split">
+      <div class="hm-split hm-sheet cp-split">
         <div class="hm-list"><ul class="hm-rows" id="bkClientList" role="listbox" tabindex="0" aria-label="Client backup, nhóm theo đánh giá"${sel ? ` aria-activedescendant="bkc-${sel._i}"` : ''}>${groups || `<li role="presentation">${uiEmpty('Không có client phù hợp.')}</li>`}</ul>
           <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span>${list.length} / ${all.length} client</span></p></div>
         <div class="hm-detail" id="bkClientDetail" aria-live="polite">${bkClientDetail(sel)}</div>
@@ -334,6 +334,7 @@ function bkClientDetail(c) {
   const code = c.lastStatus !== null && c.lastStatus !== undefined ? `<code>${esc(String(c.lastStatus))}</code> · ` : '';
   const fact = (l, v) => `<div><dt>${l}</dt><dd>${v}</dd></div>`;
   return `
+    <button class="btn btn-ghost btn-sm hm-back" type="button" data-bk-back><i data-lucide="arrow-left"></i>Về danh sách client</button>
     <div class="hm-d-top">${bkLevel(c.status, c.statusLabel)}<h3>${esc(c.client)}</h3></div>
     <div class="hm-d-meta"><span class="mono">IP ${esc(c.ip || '—')}</span><span>${esc(c.policyTypes.join(', ') || '—')}</span><span>${esc(c.policies.join(', ') || '—')}</span></div>
     ${c.note ? `<div class="hm-d-sec"><h4>Tình trạng</h4><p>${esc(c.note)}</p></div>` : ''}
@@ -361,8 +362,10 @@ function bkClientSelect(name, focus) {
   const i = all.findIndex(c => c.client === name);
   $('#bkClientDetail').innerHTML = bkClientDetail(i >= 0 ? { ...all[i], _i: i } : null);
   refreshIcons();
+  uiSetHashParams({ sel: name, client: '' });
+  st.lastQuery = location.hash;      // our own write is not a new deep link (as bkSyncUrl)
   if (focus) list.focus();
-  else if (matchMedia('(max-width:1023px)').matches) $('#bkClientDetail').scrollIntoView({ block: 'start' });
+  else if (uiSheetMode()) uiSheet(list.closest('.hm-split'), true);
 }
 
 /* Job list: a table from 640 px up, one card per job below it (result + error code visible without scrolling). */
@@ -680,7 +683,11 @@ function renderBackupBody() {
     return;
   }
   const html = { overview: bkOverview, clients: bkClients, coverage: bkCoverage, storage: bkStorage, whatif: bkWhatif, schedule: bkSchedule, size: bkSizePage }[st.sub];
+  const wasOpen = /** @type {HTMLElement|null} */ (body.querySelector('.hm-split.hm-open'));   // a re-render (bkInvalidate) must not orphan the sheet's history entry
+  const sheetId = wasOpen && wasOpen.dataset.sheetId;
   body.innerHTML = st.sub === 'jobs' ? bkJobs() : html(s);
+  const split = /** @type {HTMLElement|null} */ (sheetId && body.querySelector('.hm-split'));
+  if (split) { split.dataset.sheetId = sheetId; split.classList.add('hm-open'); }
   bkSyncUrl(st);
   body.querySelectorAll('input[data-tri="some"]').forEach(i => { i.indeterminate = true; });
   refreshIcons();
@@ -826,6 +833,7 @@ function bindBackupBody() {
       return;
     }
     night(e);
+    if (e.target.closest('[data-bk-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     const cl = e.target.closest('[data-bk-client]');
     if (cl) { bkClientSelect(cl.dataset.bkClient); return; }
     const a = e.target.closest('[data-bk-action]');
@@ -958,6 +966,7 @@ function bkTakeQuery(st) {
   const q = new URLSearchParams(raw);
   for (const [k, g, f] of BK_URL[st.sub] || []) if (q.has(k)) st[g][f] = q.get(k);
   if (st.sub === 'jobs' && BK_URL.jobs.some(([k]) => q.has(k))) st.jobs = null;
+  if (q.get('sel')) st.clientSel = q.get('sel');
   if (q.get('client')) { st.clientFilter = { ...st.clientFilter, status: 'all', q: q.get('client') }; st.clientSel = q.get('client'); }
   if (q.get('q')) { st.jobFilter = { ...st.jobFilter, q: q.get('q') }; st.jobs = null; }
 }

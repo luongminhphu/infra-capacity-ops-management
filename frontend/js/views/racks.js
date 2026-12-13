@@ -149,7 +149,7 @@ function rkFitHtml() {
   const group = (title, list, fn) => `<div class="rk-fit-g"><h4>${title} <span class="muted-sub sr-inline">${fmtInt(list.length)} rack</span></h4>${list.length ? `<ul>${list.map(fn).join('')}</ul>` : '<p class="muted-sub">Không có.</p>'}</div>`;
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Tìm chỗ đặt máy</div>
     <p class="panel-sub">Máy cần n U liền nhau và w W: rack nào còn chỗ mà công suất sau khi thêm vẫn dưới 90 %.</p>
-    <form class="rk-fit" data-rk-fit><label class="field"><span>Số U</span><input id="rkU" type="number" min="1" max="60" step="1" inputmode="numeric" value="${esc(i.u)}"></label>
+    <form class="rk-fit" data-rk-fit data-nodirty><label class="field"><span>Số U</span><input id="rkU" type="number" min="1" max="60" step="1" inputmode="numeric" value="${esc(i.u)}"></label>
       <label class="field"><span>Công suất (W)</span><input id="rkW" type="number" min="1" max="20000" step="1" inputmode="numeric" value="${esc(i.w)}"></label>
       <button class="btn btn-primary btn-sm" type="submit">Tìm rack</button></form>
     <p class="src-result" id="rkFitMsg" role="status"></p>
