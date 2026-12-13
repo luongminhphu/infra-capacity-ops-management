@@ -1,3 +1,8 @@
+# Gate 2 P1b (13/12): PASS WITH CONCERNS — alias / link sâu ổn, OLD_PATHS khớp 93 path
+- F1 [Major] tắt License vẫn còn mục License (2 tab kiểm kê không feature) → Accepted (b): trả 2 tab về Kiểm kê (8 tab) → P1b-1b.
+- F2, F3, F4 [Minor] → Accepted → P1b-1b.
+- Q1 huy hiệu Sophos sang miền Tài sản & Tuân thủ → chấp nhận (bảo vệ endpoint thuộc bảo mật); ghi vào mô tả PR.
+
 # Gate 2 P1a (12/12): PASS WITH CONCERNS — đối chiếu style từng ô trên 299 test Excel: 0 lệch
 - F1 [Major] chưa có script bench → Accepted: `backend/scripts/bench_write_rows.py` (cũ vs mới, trung vị 5 lần); tiêu chí P1a đo bằng script này.
 - F2 [Minor] test prepare-một-lần chỉ qua nhánh Sophos → Deferred (nhánh agent / Zabbix dùng cùng `_vm_prep`).
