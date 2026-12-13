@@ -273,7 +273,7 @@ function homeRenderDetail() {
   if (!i) { box.innerHTML = uiEmpty('Chọn một việc ở danh sách bên trái.'); return; }
   const sd = homeSplitDetail(i.detail);
   const people = homeState.assignees && homeState.assignees.key === i.key ? homeState.assignees.list : null;
-  const assignSel = people ? `<label class="field hm-assign"><span>Ai xử lý</span><select data-home-assign>
+  const assignSel = people ? `<label class="field hm-assign"><span>Ai xử lý</span><select data-home-assign data-nodirty>
       <option value="">— Chưa giao —</option>${people.map(p => `<option value="${esc(p.username)}"${i.assignee && i.assignee.username === p.username ? ' selected' : ''}>${esc(p.displayName)}</option>`).join('')}</select></label>`
     : `<button class="btn btn-secondary btn-sm" type="button" data-home-load-people><i data-lucide="user-plus"></i>${i.assignee ? 'Đổi người xử lý' : 'Giao việc'}</button>`;
   const list = homeListParts(sd.context);

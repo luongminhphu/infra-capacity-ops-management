@@ -362,7 +362,8 @@ function bkClientSelect(name, focus) {
   const i = all.findIndex(c => c.client === name);
   $('#bkClientDetail').innerHTML = bkClientDetail(i >= 0 ? { ...all[i], _i: i } : null);
   refreshIcons();
-  uiSetHashParams({ sel: name });
+  uiSetHashParams({ sel: name, client: '' });
+  st.lastQuery = location.hash;      // our own write is not a new deep link (as bkSyncUrl)
   if (focus) list.focus();
   else if (uiSheetMode()) uiSheet(list.closest('.hm-split'), true);
 }
@@ -682,7 +683,11 @@ function renderBackupBody() {
     return;
   }
   const html = { overview: bkOverview, clients: bkClients, coverage: bkCoverage, storage: bkStorage, whatif: bkWhatif, schedule: bkSchedule, size: bkSizePage }[st.sub];
+  const wasOpen = /** @type {HTMLElement|null} */ (body.querySelector('.hm-split.hm-open'));   // a re-render (bkInvalidate) must not orphan the sheet's history entry
+  const sheetId = wasOpen && wasOpen.dataset.sheetId;
   body.innerHTML = st.sub === 'jobs' ? bkJobs() : html(s);
+  const split = /** @type {HTMLElement|null} */ (sheetId && body.querySelector('.hm-split'));
+  if (split) { split.dataset.sheetId = sheetId; split.classList.add('hm-open'); }
   bkSyncUrl(st);
   body.querySelectorAll('input[data-tri="some"]').forEach(i => { i.indeterminate = true; });
   refreshIcons();

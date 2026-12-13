@@ -85,11 +85,12 @@ function uiSheet(split, on) {
   if (!split) return;
   const detail = split.querySelector('.hm-detail');
   if (on && detail && !detail.dataset.dirtyBound) { detail.dataset.dirtyBound = '1'; uiTrackDirty(detail); }
-  // typed edits inside the sheet: ask before any close (button, Esc); popstate asks for the Back gesture
-  if (!on && detail && detail.classList.contains('is-dirty')) { uiMayLeave().then(ok => { if (ok) uiSheetClean(split); }); return; }
+  if (on) uiMarkClean();      // opening, or another row loaded into the open sheet: a fresh detail starts clean
+  // typed edits inside the sheet (the single flag uiDirty): ask before any close (button, Esc); popstate asks for the Back gesture
+  if (!on && uiDirty) { uiMayLeave().then(ok => { if (ok) uiSheetClean(split); }); return; }
   uiSheetClose(split, on);
 }
-const uiSheetClean = (split) => { uiMarkClean(); split.querySelector('.hm-detail')?.classList.remove('is-dirty'); uiSheetClose(split, false); };
+const uiSheetClean = (split) => { uiMarkClean(); uiSheetClose(split, false); };
 function uiSheetClose(split, on) {
   // opening pushes one history entry (same URL: no hashchange, no re-render) tagged with the sheet's id; closing goes back
   // through it, so the phone's Back gesture and the "Về danh sách" button take the same path (popstate below)
@@ -124,13 +125,22 @@ window.addEventListener('popstate', async (e) => {
   if (st && st.idx != null) uiHist.idx = st.idx;
   const open = /** @type {HTMLElement|null} */ (document.querySelector('.hm-split.hm-open'));
   if (open && open.dataset.sheetId !== sid) {
-    const d = open.querySelector('.hm-detail');
-    if (d && d.classList.contains('is-dirty') && location.hash === uiHist.url) {
+    // a dialog (a form opened from the sheet) is on top: Back closes it, the sheet stays
+    const top = /** @type {HTMLDialogElement|undefined} */ ([...document.querySelectorAll('dialog[open]')].find(d => !(d.id === 'spDialog' && /** @type {HTMLElement} */ (d).dataset.sheetId)));
+    if (top && location.hash === uiHist.url) {
+      uiHist.asking = true;
+      const ok = await uiMayCloseDialog();
+      uiHist.asking = false;
+      if (ok) top.close();
+      uiRestore();
+      return;
+    }
+    if (uiDirty && location.hash === uiHist.url) {
       uiHist.asking = true;
       const ok = await uiConfirmDiscard();
       uiHist.asking = false;
       if (!ok) { uiRestore(); return; }
-      uiMarkClean(); d.classList.remove('is-dirty');
+      uiMarkClean();
     }
     uiSheetSet(open, false);
   }
@@ -236,6 +246,8 @@ function uiFocusDetail(sel) {
 function uiListSelect(listSel, keyAttr, key, focus) {
   const lb = $(listSel);
   if (!lb) return;
+  const prev = lb.querySelector('[role="option"][aria-selected="true"]');
+  if (prev && prev.dataset[keyAttr] !== String(key)) uiMarkClean();     // another detail: edits of the old one are gone
   /** @type {any} */ let sel = null;
   lb.querySelectorAll('[role="option"]').forEach(o => { const on = o.dataset[keyAttr] === String(key); o.setAttribute('aria-selected', String(on)); if (on) sel = o; });
   if (sel) {
@@ -299,7 +311,8 @@ function uiMarkDirty(root) {
 }
 /* After a save done in place (the dialog stays open): forget the edits so Esc / × do not ask. */
 function uiMarkClean() {
-  uiDirty = false; $('#spDialog')?.classList.remove('is-dirty');
+  uiDirty = false;
+  document.querySelectorAll('#spDialog.is-dirty, .hm-detail.is-dirty').forEach(el => el.classList.remove('is-dirty'));
 }
 /* "Is anything unsaved": the dialog form (uiDirty) plus pages that register their own state (spend_docs, solution). */
 const uiUnsaved = [];
