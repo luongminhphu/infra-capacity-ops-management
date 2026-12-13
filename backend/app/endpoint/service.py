@@ -1,4 +1,4 @@
-"""Sức khoẻ hạ tầng → Bảo vệ endpoint (đợt E7): one source of numbers for the page, PDF, Excel, inbox and ISO A.8.7."""
+"""Bảo mật & tuân thủ → Bảo vệ endpoint (đợt E7): one source of numbers for the page, PDF, Excel, inbox and ISO A.8.7."""
 import datetime as dt
 import json
 import logging

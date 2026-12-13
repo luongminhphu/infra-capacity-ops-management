@@ -1,4 +1,4 @@
-"""Sức khoẻ hạ tầng → Bảo vệ endpoint (Sophos Central, đợt E7): coverage, agent health, alerts; PDF / Excel.
+"""Bảo mật & tuân thủ → Bảo vệ endpoint (Sophos Central, đợt E7): coverage, agent health, alerts; PDF / Excel.
 Read-only over the database; any user of the full app; the owner filter keeps the VMs of the selected systems."""
 import json
 

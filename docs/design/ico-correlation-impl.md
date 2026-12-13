@@ -357,7 +357,7 @@ cảnh báo mã độc vào Hộp việc → sự kiện / sự cố gắn đún
 | `cmdb/builder.py::_endpoint` | Không tạo CI loại mới: endpoint `server` ghép **VM** theo thứ tự MAC (mạnh) → FQDN / tên ngắn (yếu) → IP (yếu), đúng một ứng viên; ghép được thì gắn thuộc tính `attrs.sophos` = {health, tamper, lastSeen} lên CI VM / host. Không ghép được → danh sách “endpoint mồ côi” (P05) |
 | `correlation/rules.py` | P01–P05 (bảng dưới), cần nhóm `endpoint` + `virtualization` ok |
 | `inbox.py` | Nguồn `endpoint` = “Bảo vệ endpoint”: một mục cho mỗi máy có alert `high` chưa quá 7 ngày (mức VƯỢT NGƯỠNG) hoặc `medium` (CẢNH BÁO), `ci` = VM ghép được; `events.SOURCES += ("endpoint",)`; `alert_rules` `endpoint` mặc định **bật** mức `bad` |
-| Trang | Tab **“Bảo vệ endpoint”** trong *Sức khoẻ hạ tầng* (`#/health/endpoint`): KPI độ phủ, bảng máy (tên VM + **IP** theo quy tắc 9, health, tamper, agent, lần thấy cuối), alert 30 ngày; khối Sophos trên thẻ VM |
+| Trang | Tab **“Bảo vệ endpoint”** trong *Bảo mật & tuân thủ* (`#/security/endpoint`): KPI độ phủ, bảng máy (tên VM + **IP** theo quy tắc 9, health, tamper, agent, lần thấy cuối), alert 30 ngày; khối Sophos trên thẻ VM |
 | Báo cáo | PDF / Excel “Độ phủ bảo vệ endpoint” (`report_endpoint.py`, `excel_endpoint.py`), khai `exports.py`, thẻ Trung tâm báo cáo nhóm *Sức khoẻ & cấu hình hạ tầng* (quy tắc 10) |
 | `evidence/service.py` | Control **A.8.7 Chống mã độc**: Excel độ phủ + alert trong kỳ; không có nguồn → `KHONG_CO_DU_LIEU.txt` |
 | `ai_platform` / MCP | Hostname Sophos vào `_source_names` của `Masker`; `mcp_extra.ico_source_status` tự có nhóm mới |

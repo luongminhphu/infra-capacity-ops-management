@@ -11,7 +11,7 @@ phong cách infra-ops (nền sáng, một màu nhấn xanh logo, font Inter); b�
 
 Vỏ app: **thanh miền (icon rail)** bên trái chọn miền, **menu con** bên cạnh liệt kê mục của miền đang mở (kèm số việc).
 Menu chia theo **công việc**, không theo nguồn dữ liệu (gom lại 21/11/2026): **Vận hành** (theo dõi sống, cảnh báo, sự cố),
-**Quy hoạch** (mô phỏng, nhu cầu, license), **Tài sản & Hệ thống** (kiểm kê, hệ thống & owner), **Tài chính** (ngân sách, mua sắm,
+**Quy hoạch** (mô phỏng, nhu cầu, license), **Tài sản & Tuân thủ** (kiểm kê, hệ thống & owner, bảo mật & tuân thủ), **Tài chính** (ngân sách, mua sắm,
 hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính năng giống nhau nằm cùng một mục; không còn mục chỉ có một tab.
 - Mỗi mục menu gom nhiều trang thành **tab trong trang**.
 - Địa chỉ có dạng `#/<mục>/<tab>`, vd `#/backup/jobs`, `#/procure/quotes`, `#/settings/sources`. Địa chỉ giữ được khi
@@ -24,19 +24,18 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | — | **Trang chủ** | Hôm nay (Inbox chung) · Điều hành (tóm tắt, KPI, xu hướng, quyết định) · Lịch hạn (mọi mốc có ngày) |
 | Vận hành | **Capacity** | Tổng quan · Phát hiện (vi phạm ngưỡng, VM idle / tắt lâu / thừa cấu hình) · Xu hướng & biến động · Nghẽn tài nguyên |
 | | **Sức khoẻ hạ tầng** | Datastore · Snapshot VM · Alarm vCenter · Mảng lưu trữ (Pure / NetApp) · Cảm biến host · Máy chủ Dell (OME) |
-| | **Tuân thủ** | Agent tiêu chuẩn (ma trận VM × agent) · Miễn trừ · Agent không khớp VM |
 | | **Backup & DR** | Tổng quan · Client & RPO · Job backup · Chẩn đoán lỗi · Tuân thủ lịch · Độ phủ VM · Dung lượng · Lưu trữ backup (disk pool & policy) · Giả định (chuyển policy ra NAS) · Khôi phục & DR |
-| | **Sự cố & thay đổi** | Sự cố · Nhật ký thay đổi |
-| | **Cấu hình & bản vá** | Lệch cấu hình (baseline) · Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS) |
+| | **Sự cố & thay đổi** | Sự cố · Nhật ký thay đổi · Kiểm tra trước thay đổi · Cửa sổ bảo trì · SLA hệ thống · Kế hoạch nâng cấp |
 | Quy hoạch | **Quy hoạch capacity** | Mô phỏng capacity · Dự phóng tăng trưởng · Sizing máy chủ |
 | | **Nhu cầu hạ tầng** | Yêu cầu ServiceDesk · Tổng kết năm · Nhu cầu năm sau · Đối soát cấp mới |
 | | **License** | Đánh giá & quyền sử dụng · Mô phỏng license · Ảnh chụp đánh giá |
-| Tài sản & Hệ thống | **Kiểm kê** | Host & VM · Thông số host · HĐH guest · Thiết bị Data Center · Rack & điện |
-| | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) |
+| Tài sản & Tuân thủ | **Kiểm kê** | Host & VM · Tổng hợp tài sản · Thông số host · HĐH guest · Thiết bị Data Center · Rack & điện · Đối soát dữ liệu · Tra IP |
+| | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) · Thu hồi tài nguyên |
+| | **Bảo mật & tuân thủ** | Lệch cấu hình (baseline) · Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS) · Quyền quản trị vCenter · Agent tiêu chuẩn (ma trận VM × agent, miễn trừ, agent không khớp VM) · Bảo vệ endpoint (Sophos) · Sẵn sàng ransomware |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
 | | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Mẫu báo giá đã học · Tờ trình · Quản lý dự án (dự án IT + cải tạo văn phòng) |
 | | **Giải pháp & báo giá** | Chuẩn hoá BOM · Báo giá hãng · Phương án giải pháp (pre-sale: quote của hãng ở dạng chuẩn, phương án A / B / C kiểm đủ / thiếu host) |
-| | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán |
+| | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán · Hồ sơ chứng từ |
 | Hệ thống | **Báo cáo** | Trung tâm báo cáo · Kho báo cáo |
 | | **Cài đặt** | *Ngưỡng & thông báo*: Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo · Chi phí & nhắc hạn — *Dữ liệu*: Nguồn dữ liệu · Tính năng · AI & MCP — *Owner*: Gán owner tự động · Rà soát owner — *Truy cập*: Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |
 
@@ -837,7 +836,7 @@ Thẻ đối tượng (Ctrl + K → chọn một kết quả) đọc từ sổ C
 
 ### Hệ thống & Owner (ICO v2 G2a)
 
-**Tài sản & Hệ thống → Hệ thống & Owner**: mỗi VM thuộc tối đa một **hệ thống** nghiệp vụ; mỗi hệ thống có **owner** là Team Lead
+**Tài sản & Tuân thủ → Hệ thống & Owner**: mỗi VM thuộc tối đa một **hệ thống** nghiệp vụ; mỗi hệ thống có **owner** là Team Lead
 đại diện nhóm dự án / phòng ban (email đăng nhập Microsoft Entra, UPN).
 
 - **Hệ thống**: mã `SYS-0001` (tự cấp, không dùng lại), tên (không trùng, không phân biệt hoa thường / dấu cách), dự án, phòng ban,
@@ -1063,7 +1062,7 @@ Mỗi kỳ (mặc định 6 tháng) ICO lập danh sách **mọi VM có owner** 
   Kỳ chạy thử chỉ lập email để xem trước, như G3a.
 - **Sau khi đóng kỳ**, team hạ tầng (admin hoặc owner admin) quyết định thay owner ở Cài đặt → Rà soát owner (*Còn dùng* /
   *Không xác định được owner*). VM **Chuyển owner** / **Không phải của tôi** vào hàng **Cần gán lại owner**: gán lại ở
-  Tài sản & Hệ thống → Hệ thống & Owner rồi bấm *Đã gán lại*.
+  Tài sản & Tuân thủ → Hệ thống & Owner rồi bấm *Đã gán lại*.
 - **Kết quả kỳ**: tỷ lệ phản hồi (VM có quyết định / VM có owner), số VM theo quyết định, tài nguyên thu hồi
   (Thu hồi = toàn bộ vCPU / RAM / disk của VM; Giảm cấu hình = phần giảm), quy ra tiền bằng đơn giá `REVIEW_UNIT_COST_VCPU`,
   `REVIEW_UNIT_COST_RAM_GB`, `REVIEW_UNIT_COST_DISK_GB` (VND / đơn vị / tháng; × 12 cho năm — để 0 thì không quy tiền).
@@ -1352,7 +1351,7 @@ nút cùng tên trên thẻ host / cluster / datastore mở thẳng trang này).
   quy tắc này áp cả cửa sổ cluster tạo trước đây, nên SLA xem trực tiếp có thể khác PDF tháng đã lưu.
 - **Biên bản cho CAB**: nút PDF / Excel trên dải kết luận và thẻ ở Trung tâm báo cáo (Sức khoẻ & cấu hình hạ tầng) tải cùng số liệu với trang: kết luận + lý do, sức chứa, bảng VM (kèm IP), sự cố, cửa sổ trùng, người nhận và ô ký “Người kiểm tra / Người duyệt (CAB)”.
 
-### Quyền quản trị vCenter (Cấu hình & bản vá → Quyền quản trị vCenter, admin)
+### Quyền quản trị vCenter (Bảo mật & tuân thủ → Quyền quản trị vCenter, admin)
 
 Trang `#/security/access` (chỉ admin; API trả 403 cho người khác) cho thấy ai đang có quyền đặc quyền trên từng vCenter VMware. ICO chỉ đọc
 (`AuthorizationManager.RetrieveAllPermissions`, danh sách role, và quyền hiệu dụng của chính tài khoản ICO), không sửa quyền hay role.
@@ -1392,7 +1391,7 @@ Bấm vào một con số (máy chủ, host, VM theo HĐH, endpoint, phần mề
 - **Giới hạn**: SQL Server không rõ edition được tính Standard và so với tổng quyền SQL Standard + Enterprise; SQL Server trên Linux và máy
   vật lý chưa ghép VM (chưa có số core) chưa tính; edition Express / Developer bỏ qua.
 
-### Bảo vệ endpoint — nguồn Sophos Central (đợt E7, Sức khoẻ hạ tầng → Bảo vệ endpoint)
+### Bảo vệ endpoint — nguồn Sophos Central (đợt E7, Bảo mật & tuân thủ → Bảo vệ endpoint)
 
 - **Kết nối**: Sophos Central Admin → *Global Settings → API Credentials Management* → tạo credential vai trò **Service Principal
   Read-Only**. Ở Cài đặt → Nguồn dữ liệu → *+ Sophos Central*: Client ID, Client Secret (lưu mã hoá, không bao giờ trả về). Địa chỉ cố
@@ -1417,7 +1416,7 @@ Bấm vào một con số (máy chủ, host, VM theo HĐH, endpoint, phần mề
 - DEMO: thêm nguồn Sophos Central với *Chế độ DEMO* — agent khớp VM demo, cố ý có VM thiếu agent, 2 agent xấu, 1 tắt tamper, 1 mất
   liên lạc, 1 endpoint mồ côi và 3 cảnh báo mức cao.
 
-### Sẵn sàng ransomware (N3, Vận hành → Tuân thủ → Sẵn sàng ransomware, `#/conform/ransomware`)
+### Sẵn sàng ransomware (N3, Bảo mật & tuân thủ → Sẵn sàng ransomware, `#/security/ransomware`)
 
 Mỗi hệ thống (Hồ sơ hệ thống) có điểm 0–100 và mức 4 bậc trả lời: nếu bị ransomware, hệ thống **khôi phục được không** và **có dễ bị lây không**.
 Chỉ ghép dữ liệu ICO đã có (Khôi phục & DR, Bảo vệ endpoint, Agent tiêu chuẩn, Lệch cấu hình), không thu thập thêm; chỉ tính VM **đang bật**.
@@ -1445,7 +1444,7 @@ Chỉ ghép dữ liệu ICO đã có (Khôi phục & DR, Bảo vệ endpoint, Ag
 - **Xuất**: PDF / Excel ở trang và ở Trung tâm báo cáo (nhóm Sức khoẻ & cấu hình hạ tầng, `GET /api/ransomware/report.pdf|xlsx`).
 - **API** (đăng nhập, chỉ đọc): `GET /api/ransomware` (mọi hệ thống: `systems[]`, `summary`, `sources`, `notes`, `ownerScope`), `GET /api/ransomware/systems/{id}`.
 
-### Tuân thủ agent tiêu chuẩn (Vận hành → Tuân thủ, `#/conform`)
+### Tuân thủ agent tiêu chuẩn (Tài sản & Tuân thủ → Bảo mật & tuân thủ → Agent tiêu chuẩn, `#/security/agents`)
 
 Trả lời một câu: VM nào chưa cài đủ agent tiêu chuẩn của tổ chức, thiếu agent nào, bao nhiêu phần trăm đạt.
 
@@ -1850,7 +1849,7 @@ API: `GET /api/itsm/provision?status=&month=&since=`, `GET /api/itsm/provision/r
 
 ### Baseline cấu hình ESXi / cluster / VM (ICO v2 G9a)
 
-Menu **Vận hành → Cấu hình & bản vá → Lệch cấu hình** (`#/security`). Cấu hình đọc trong cùng phiên kiểm kê vCenter, **chỉ đọc**
+Menu **Tài sản & Tuân thủ → Bảo mật & tuân thủ → Lệch cấu hình** (`#/security`). Cấu hình đọc trong cùng phiên kiểm kê vCenter, **chỉ đọc**
 (PropertyCollector; syslog qua `QueryOptions`, cũng là lời gọi đọc). Proxmox / Nutanix không có baseline nên không bao giờ báo lệch
 kiểu VMware. Mục không đọc được (tài khoản thiếu quyền, host cũ) không tính là lệch.
 
@@ -1880,7 +1879,7 @@ API: `GET /api/baseline`, `PUT /api/baseline/rules/{rule}`, `POST /api/baseline/
 
 ### Kế hoạch nâng cấp theo đợt (N2)
 
-Menu **Vận hành → Cấu hình & bản vá → Kế hoạch nâng cấp** (`#/security/rollout`, chi tiết `?id=N`). **ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi** (không vLCM, không OME update job, không maintenance mode). Chỉ đọc dữ liệu đã đồng bộ; không áp bộ lọc owner.
+Menu **Vận hành → Sự cố & thay đổi → Kế hoạch nâng cấp** (`#/incidents/rollout`, chi tiết `?id=N`). **ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi** (không vLCM, không OME update job, không maintenance mode). Chỉ đọc dữ liệu đã đồng bộ; không áp bộ lọc owner.
 
 **Lập kế hoạch** (admin): chọn phạm vi *ESXi*, *Firmware Dell* hoặc cả hai, ngày bắt đầu, các thứ trong tuần (theo ngày bắt đầu đêm, giờ Việt Nam), giờ bắt đầu / kết thúc (kết thúc ≤ bắt đầu = sang ngày hôm sau), phút mỗi host (mặc định 90), tối đa host mỗi đêm (mặc định 4) và *Thí điểm*. Bấm *Xem trước* rồi *Lưu kế hoạch*.
 - **Host cần nâng cấp**: host ESXi của vCenter VMware có VMSA chưa vá, dòng ESXi hết hỗ trợ (EoGS mức CẢNH BÁO / VƯỢT NGƯỠNG; chọn *Dòng ESXi đích*) hoặc linh kiện Dell cũ hơn baseline OME (ghép theo service tag). Host không cần nâng cấp bị loại và được đếm.
@@ -1900,7 +1899,7 @@ API: `GET /api/rollout`, `POST /api/rollout/preview`, `POST /api/rollout`, `GET 
 
 ### Vòng đời & bản vá (ICO v2 G9b)
 
-Menu **Vận hành → Cấu hình & bản vá → Vòng đời & bản vá** (`#/security/lifecycle`). ICO không tải gì từ Internet: hai bảng tham chiếu do admin nhập.
+Menu **Tài sản & Tuân thủ → Bảo mật & tuân thủ → Vòng đời & bản vá** (`#/security/lifecycle`). ICO không tải gì từ Internet: hai bảng tham chiếu do admin nhập.
 
 **Bảng EoGS** (hết hỗ trợ chung): mỗi dòng là sản phẩm (ESXi / vCenter) + dòng phiên bản (`8.0`, `7.0`, hoặc chi tiết hơn `8.0.3` — dòng
 dài nhất khớp thắng) + ngày EoGS, EoTG. Thêm tay trên trang hoặc nhập .xlsx theo *File mẫu* (thay cả bảng).
@@ -2041,7 +2040,7 @@ API: `GET /api/dr/clients/{client}` (điểm khôi phục, VM, policy, baseline;
 
 ### Chi phí hạ tầng theo hệ thống — showback (ICO v2 G9e)
 
-Menu **Tài sản & Hệ thống → Hệ thống & Owner → Chi phí (showback)** (`#/owners/showback`). Showback: cho owner / phòng ban thấy chi phí hạ tầng
+Menu **Tài sản & Tuân thủ → Hệ thống & Owner → Chi phí (showback)** (`#/owners/showback`). Showback: cho owner / phòng ban thấy chi phí hạ tầng
 mình dùng, **không** thu tiền.
 
 - **Đơn giá nội bộ** theo năm tài chính, đồng / đơn vị / tháng: vCPU, GB RAM, GB disk (mặc định + riêng từng mảng storage đang theo dõi),
@@ -2752,7 +2751,7 @@ nút *Bước tiếp* của dòng ngân sách luôn nói cùng một việc.
 ### Hồ sơ chứng từ (miền Tài chính)
 
 Một file PDF scan tổng (đề nghị thanh toán, hợp đồng, hoá đơn, CO, CQ, biên bản…) được chia thành từng tài liệu riêng,
-mỗi tài liệu một file PDF nhỏ, rồi liên kết vào dự án, hợp đồng, đợt thanh toán, dự án Capex hoặc khoản Opex. Vào **Tài chính → Hồ sơ chứng từ** (mục riêng của miền Tài chính, đường dẫn `#/docbundles`; đường cũ `#/contracts/docs` vẫn mở được).
+mỗi tài liệu một file PDF nhỏ, rồi liên kết vào dự án, hợp đồng, đợt thanh toán, dự án Capex hoặc khoản Opex. Vào **Tài chính → Hợp đồng & thanh toán → Hồ sơ chứng từ** (`#/contracts/docs`; đường cũ `#/docbundles` vẫn mở được).
 
 **Luồng**
 

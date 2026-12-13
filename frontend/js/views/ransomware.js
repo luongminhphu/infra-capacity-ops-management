@@ -1,5 +1,5 @@
 /* =========================================================
-   Vận hành → Tuân thủ → Sẵn sàng ransomware (#/conform/ransomware, chi tiết ?id=N).
+   Tài sản & Tuân thủ → Bảo mật & tuân thủ → Sẵn sàng ransomware (#/security/ransomware, chi tiết ?id=N).
    Số liệu từ ransomware (ransomware/service.py) — cùng nguồn với PDF / Excel. Chỉ dùng dữ liệu ICO đã có.
    "Chưa đủ dữ liệu" là một trạng thái, không phải lỗi: thẻ trung tính, không dùng mức.
    ========================================================= */
@@ -52,7 +52,7 @@ function rwSourcesHtml(sources) {
 function rwRowsHtml(d) {
   const val = (s, k) => ({ name: s.name, crit: s.criticality ?? 99, recover: rwGroup(s, 'recover').score ?? -1, prevent: rwGroup(s, 'prevent').score ?? -1,
     score: s.score ?? -1, cover: s.coverage.measured / (s.coverage.applicable || 1) })[k] ?? '';
-  return applySort(d.systems, 'ransomware', val).map(s => `<tr><td><a href="#/conform/ransomware?id=${s.id}"><strong>${esc(s.name)}</strong></a><span class="muted-sub">${esc(s.code)}</span></td>
+  return applySort(d.systems, 'ransomware', val).map(s => `<tr><td><a href="#/security/ransomware?id=${s.id}"><strong>${esc(s.name)}</strong></a><span class="muted-sub">${esc(s.code)}</span></td>
       <td>${s.criticalityLabel ? esc(s.criticalityLabel) : UI_DASH}</td><td>${rwCell(rwGroup(s, 'recover'))}</td>
       <td>${rwCell(rwGroup(s, 'prevent'))}</td><td>${rwOverall(s)}</td><td>${esc(rwCover(s))}</td><td>${esc(rwTopReason(s))}</td></tr>`).join('') || uiEmptyRow(7, 'Chưa có hệ thống nào.');
 }
@@ -100,7 +100,7 @@ function rwDetailHtml(s) {
   const facts = [['ambiguous', 'VM trùng tên ở nhiều vCenter (không tính backup)'], ['exempt', 'VM miễn trừ agent'], ['sshExceptions', 'host có ngoại lệ SSH / Shell đã duyệt'],
     ['notInInventory', 'VM không thấy trong kiểm kê']].filter(([k]) => s[k]).map(([k, t]) => `<li>${uiNumber(s[k])} ${esc(t)}</li>`).join('');
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(`${s.name} (${s.code})`)}</div>
-      <p class="panel-sub"><a href="#/conform/ransomware">← Mọi hệ thống</a> · ${esc(s.criticalityLabel ? `Mức quan trọng ${s.criticalityLabel}` : 'Chưa gán mức quan trọng')} · ${uiNumber(s.vms)} VM đang bật · ${esc(rwCover(s))} thành phần</p></div>
+      <p class="panel-sub"><a href="#/security/ransomware">← Mọi hệ thống</a> · ${esc(s.criticalityLabel ? `Mức quan trọng ${s.criticalityLabel}` : 'Chưa gán mức quan trọng')} · ${uiNumber(s.vms)} VM đang bật · ${esc(rwCover(s))} thành phần</p></div>
       <div class="panel-toolbar">${rwOverall(s)}</div></div>
       ${s.unmeasured.length ? uiNote(`Chưa đo được: ${s.unmeasured.map(u => `${u.label} (${u.reason || 'không rõ'})`).join('; ')}.`) : ''}
       ${facts ? `<ul class="rw-list">${facts}</ul>` : ''}</section>

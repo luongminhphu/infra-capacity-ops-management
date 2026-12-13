@@ -1,4 +1,4 @@
-"""Standard-agent compliance (Vận hành → Tuân thủ): one source of numbers for the page, Excel and PDF.
+"""Standard-agent compliance (Bảo mật & tuân thủ → Agent tiêu chuẩn): one source of numbers for the page, Excel and PDF.
 Rows = active, powered-on VM CIs of the registry; the agent ↔ VM match is done by cmdb/builder.py (attrs.agents / attrs.sophos
 / attrs.agentsUnknown), so this module only reads the registry, the exemption table and the source status."""
 import datetime as dt

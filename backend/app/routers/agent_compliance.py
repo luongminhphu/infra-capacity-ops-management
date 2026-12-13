@@ -1,4 +1,4 @@
-"""Vận hành → Tuân thủ agent tiêu chuẩn: matrix, PDF (kỹ thuật / điều hành), Excel, exemptions (admin).
+"""Bảo mật & tuân thủ → Agent tiêu chuẩn: matrix, PDF (kỹ thuật / điều hành), Excel, exemptions (admin).
 Read-only over the database (numbers from std_agents.compliance.build); owner filter keeps the VMs of the selected systems."""
 import datetime as dt
 import json

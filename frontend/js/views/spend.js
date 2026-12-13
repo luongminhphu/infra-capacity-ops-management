@@ -95,7 +95,7 @@ function spOpenLink(link) {
   if (/^(CTVP|DAIT)-/.test(v) && typeof rnOpen === 'function') return rnOpen(v);
   return spOpenDetail(v);
 }
-const SP_ROUTE_RE = /^#\/(spend-|budget|procure|contracts|docs|docbundles)/;
+const SP_ROUTE_RE = /^#\/(spend-|budget|procure|contracts|docs)/;
 if (!SP_ROUTE_RE.test(location.hash || '')) spPendingLink = null;
 window.addEventListener('ico:navigated', () => {
   const m = SP_ROUTE_RE.test(location.hash || '') ? SP_LINK_RE.exec(location.hash || '') : null;

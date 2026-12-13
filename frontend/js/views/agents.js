@@ -1,5 +1,5 @@
 /* =========================================================
-   Vận hành → Tuân thủ → Agent tiêu chuẩn: ma trận VM × agent (HSOC, Sophos, Patch Manager, SDP), miễn trừ, agent không khớp VM.
+   Bảo mật & tuân thủ → Agent tiêu chuẩn: ma trận VM × agent (HSOC, Sophos, Patch Manager, SDP), miễn trừ, agent không khớp VM.
    Số liệu từ agent-compliance (std_agents/compliance.build) — cùng nguồn với Excel / PDF.
    ========================================================= */
 const CMP_CELL = {
