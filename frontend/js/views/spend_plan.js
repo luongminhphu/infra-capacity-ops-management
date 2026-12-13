@@ -128,11 +128,13 @@ function bpRender() {
         <div class="panel-toolbar">${picker}${newBtn}</div>
       </div>
       ${editable ? '' : '<p class="muted-sub">Kế hoạch đã gửi duyệt hoặc bạn không có quyền sửa: các ô chỉ để xem.</p>'}
+      <details class="chart-table bp-cfg"><summary>Thông số kế hoạch</summary>
       <div class="form-grid-aligned bp-head">
         <label class="field"><span data-tip="Cộng thêm vào giá các khoản Opex đến kỳ gia hạn trong năm kế hoạch (trước VAT).">% tăng giá gia hạn</span><input type="number" min="0" max="100" step="0.5" data-bp-set="upliftPct" value="${esc(p.upliftPct)}" ${editable ? '' : 'disabled'}></label>
         <label class="field"><span data-tip="Mức tối đa của cả kế hoạch. Vượt trần thì các dòng ưu tiên thấp nằm dưới đường cắt.">Trần ngân sách sau VAT (đ)</span><input type="number" data-money min="0" step="1000000" data-bp-set="budgetCap" value="${esc(p.budgetCap ?? '')}" placeholder="Không đặt" ${editable ? '' : 'disabled'}></label>
         <label class="field sp-span2"><span>Ghi chú / giả định</span><input type="text" maxlength="5000" data-bp-set="notes" value="${esc(p.notes || '')}" placeholder="vd: tỷ giá 25.500, tăng giá license 8%" ${editable ? '' : 'disabled'}></label>
       </div>
+      </details>
       <div class="sim-actions">${actions}</div>
       ${emptyPlan && can.submit ? '<p class="field-help">Chưa gửi duyệt được: kế hoạch chưa có số tiền. Thêm đề xuất hoặc nhập giá cho các dòng trước.</p>' : ''}
       ${can.apply ? '<p class="field-help">“Tạo Opex / Capex từ đề xuất mới” tạo Opex (Dự kiến) và Capex (Nháp) cho đề xuất mới và dòng thay thế / dùng tiếp thiết bị chưa tạo.</p>' : ''}
@@ -142,21 +144,7 @@ function bpRender() {
     <div class="bp-views">${spViews('data-bp-view', bpState.view, [['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']], 'Nội dung kế hoạch')}</div>
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
     <div class="insight-box"><p><strong>${verdict}</strong></p></div>
-    <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: `Kế hoạch FY ${p.fiscalYear}`, valueHtml: spMoney(s.total), subHtml: `${esc(s.count)} dòng · ${esc(s.deltaText)}` },
-      { label: `Thực tế FY ${s.baseline.fiscalYear}`, valueHtml: spMoney(s.baseline.total), subHtml: `Opex ${spMoney(s.baseline.opex)} · Capex ${spMoney(s.baseline.capex)}` },
-      { label: 'Opex kế hoạch', valueHtml: spMoney(s.byKind.opex), subHtml: `Capex ${spMoney(s.byKind.capex)} · tăng giá gia hạn ${spMoney(s.renewalUplift)} (trước VAT)` },
-      act ? { label: 'Đã thực hiện', tip: 'Số đã chi thực tế trong năm kế hoạch (Opex, Capex đến hạn), so với kế hoạch.', valueHtml: `<span class="${act.variance > 0 ? 'tone-bad' : ''}">${spMoney(act.actualTotal)}</span>`, subHtml: `${act.usedPct === null ? '—' : uiNumber(act.usedPct, 1) + '% kế hoạch'} · ngoài kế hoạch ${spMoney(act.unplannedTotal)}` }
-        : { label: 'Trần ngân sách', tip: 'Mức chi tối đa của cả kế hoạch. “Không đặt” là chưa giới hạn, nên không có đường cắt.', valueHtml: `<span class="${s.cap === null ? '' : capTone}">${s.cap === null ? 'Không đặt' : spMoney(s.cap)}</span>`, subHtml: s.overCap ? `Vượt ${spMoney(s.overCap)} — ${esc(s.cutLineIds.length)} dòng dưới đường cắt (theo ưu tiên)` : s.cap === null ? 'Chưa đặt trần' : 'Trong trần' },
-    ])}</div>
     ${s.staleCount ? `<div class="insight-box src-warning"><strong>${esc(s.staleCount)} dòng có nguồn đã thay đổi</strong> (Opex đã gia hạn / ngừng, dự án bị xoá). Kiểm tra rồi bỏ khỏi kế hoạch hoặc xoá.</div>` : ''}
-    <div class="sr-two">
-      <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo quý tài chính</div>
-        <p class="panel-sub">Theo ngày bắt đầu / thanh toán của từng dòng — dùng để lên dòng tiền. Dòng chưa có ngày tính vào Q1.</p>${quarters}</section>
-      <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo loại chi phí</div>
-        <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Loại</th><th class="num">FY ${esc(s.baseline.fiscalYear)}</th><th class="num">Kế hoạch</th><th class="num">Thay đổi</th></tr></thead>
-        <tbody>${cats || uiEmptyRow(4, 'Chưa có dòng nào.')}</tbody></table></div></section>
-    </div>
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Các dòng kế hoạch</div>
         <p class="panel-sub">${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch (cần lý do).' : 'Bấm một dòng để xem chi tiết.'}
@@ -168,6 +156,20 @@ function bpRender() {
         <div class="hm-hint"><span>${lines.length} dòng</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>` : uiEmpty('Không có dòng nào.')}</div>
       <div class="hm-detail sp-detail" id="bpDetail" aria-live="polite" aria-labelledby="spPaneTitle">${rows ? uiNote('Đang mở…') : uiEmpty('Chọn một dòng ở danh sách bên trái.')}</div>
     </section>
+    <div class="kpi-strip-wrap">${uiKpiStrip([
+      { label: `Kế hoạch FY ${p.fiscalYear}`, valueHtml: spMoney(s.total), subHtml: `${esc(s.count)} dòng · ${esc(s.deltaText)}` },
+      { label: `Thực tế FY ${s.baseline.fiscalYear}`, valueHtml: spMoney(s.baseline.total), subHtml: `Opex ${spMoney(s.baseline.opex)} · Capex ${spMoney(s.baseline.capex)}` },
+      { label: 'Opex kế hoạch', valueHtml: spMoney(s.byKind.opex), subHtml: `Capex ${spMoney(s.byKind.capex)} · tăng giá gia hạn ${spMoney(s.renewalUplift)} (trước VAT)` },
+      act ? { label: 'Đã thực hiện', tip: 'Số đã chi thực tế trong năm kế hoạch (Opex, Capex đến hạn), so với kế hoạch.', valueHtml: `<span class="${act.variance > 0 ? 'tone-bad' : ''}">${spMoney(act.actualTotal)}</span>`, subHtml: `${act.usedPct === null ? '—' : uiNumber(act.usedPct, 1) + '% kế hoạch'} · ngoài kế hoạch ${spMoney(act.unplannedTotal)}` }
+        : { label: 'Trần ngân sách', tip: 'Mức chi tối đa của cả kế hoạch. “Không đặt” là chưa giới hạn, nên không có đường cắt.', valueHtml: `<span class="${s.cap === null ? '' : capTone}">${s.cap === null ? 'Không đặt' : spMoney(s.cap)}</span>`, subHtml: s.overCap ? `Vượt ${spMoney(s.overCap)} — ${esc(s.cutLineIds.length)} dòng dưới đường cắt (theo ưu tiên)` : s.cap === null ? 'Chưa đặt trần' : 'Trong trần' },
+    ])}</div>
+    <div class="sr-two">
+      <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo quý tài chính</div>
+        <p class="panel-sub">Theo ngày bắt đầu / thanh toán của từng dòng — dùng để lên dòng tiền. Dòng chưa có ngày tính vào Q1.</p>${quarters}</section>
+      <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo loại chi phí</div>
+        <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Loại</th><th class="num">FY ${esc(s.baseline.fiscalYear)}</th><th class="num">Kế hoạch</th><th class="num">Thay đổi</th></tr></thead>
+        <tbody>${cats || uiEmptyRow(4, 'Chưa có dòng nào.')}</tbody></table></div></section>
+    </div>
     ${unplanned}`}`;
   refreshIcons();
   if (bpState.view !== 'dossier' && lines.length) {
@@ -175,6 +177,7 @@ function bpRender() {
     bpState.deep = false;
     if (deep && !uiWide()) bpOpenLine(bpState.line, false, true);
     else uiShowFirst(lines.map(l => String(l.id)), String(bpState.line), (id) => bpOpenLine(Number(id)));
+    if (deep) uiRevealSplit(mount);
   }
 }
 
@@ -316,7 +319,7 @@ function bpOpenLine(id, focus, open) {
   bpState.line = id;
   const act = p.actuals, a = act && act.lines[l.id], dl = (t, v) => `<div class="sp-dl-item"><dt>${t}</dt><dd>${v}</dd></div>`;
   const { pills } = bpLineFlags(l, new Set(p.summary.cutLineIds || []));
-  const body = `${pills ? `<p>${pills}</p>` : ''}<dl class="sp-dl">
+  const body = `<dl class="sp-dl">
     ${dl('Nguồn', `${esc(BP_SOURCE[l.source])} ${esc(l.sourceCode || l.kind.toUpperCase())}`)}
     ${dl('Loại chi phí · nhà cung cấp', esc([l.categoryName, l.vendorName].filter(Boolean).join(' · ') || '—'))}
     ${dl('Bắt đầu', `${spDate(l.startDate)}${l.terms > 1 ? ` · ${esc(l.terms)} kỳ` : ''}`)}
@@ -329,7 +332,7 @@ function bpOpenLine(id, focus, open) {
     ${dl('Ghi chú', esc(l.note || '—'))}
     ${dl('Cập nhật', `${esc(l.updatedBy || '—')} ${esc(spTimeSafe(l.updatedAt))}`)}</dl>`;
   const host = uiPaneOrDialog('#bpDetail', esc(l.title), `${BP_SOURCE[l.source]} ${l.sourceCode || ''}`.trim(), body,
-    p.can.edit ? '<button class="btn btn-primary btn-sm" type="button" id="bpEdit"><i data-lucide="pencil"></i>Sửa dòng</button>' : '');
+    p.can.edit ? '<button class="btn btn-primary btn-sm" type="button" id="bpEdit"><i data-lucide="pencil"></i>Sửa dòng</button>' : '', pills);
   uiListSelect('#bpList', 'bpLine', String(id), focus);
   uiSelHash({ line: String(id) }, open);      // after the sheet's history entry exists: Back lands on the list URL
   spOnce('#bpEdit', async () => bpEditLine(l));

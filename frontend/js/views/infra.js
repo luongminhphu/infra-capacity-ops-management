@@ -98,7 +98,7 @@ async function infraAlarmPane(a) {
     a.entityType === 'host' ? `<a class="btn btn-secondary btn-sm" href="#/health/hosts?host=${esc(encodeURIComponent(a.entity))}">Mở cảm biến host</a>` : '',
     a.entityType === 'host' || a.entityType === 'vm' ? `<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref(a.entityType, a.entity, a.vcenterKey))}">Mở thẻ ${a.entityType === 'host' ? 'host' : 'VM'}</a>` : ''].join('');
   return `${INFRA_BACK}${uiDetailHead(`Alarm ${esc(a.alarm)}`, `${esc(a.cluster || '—')} · ${esc(a.vcenterKey)}`,
-      `${infraPill(a)} <span class="muted-sub">${a.status === 'red' ? 'Đỏ' : 'Vàng'} trên vCenter</span>`)}${uiDetailActions(jumps)}
+      infraPill(a))}${uiDetailActions(jumps)}
     <dl class="sp-dl">
       <div class="sp-dl-item"><dt>Kích hoạt lúc</dt><dd>${uiDateTime(a.at)}</dd></div>
       <div class="sp-dl-item"><dt>Đối tượng</dt><dd>${uiTag(INFRA_ENTITY[a.entityType] || a.entityType)} ${card}${a.entityType === 'vm' ? ` ${uiVmIp(a.ip)}` : ''}</dd></div>
@@ -341,7 +341,8 @@ async function infraDsPane(d) {
   return { h: err ? null : h, html: `${INFRA_BACK}${uiDetailHead(`Datastore ${esc(d.name)}`, esc(d.vcenterKey),
       `${infraPill(d)}${d.reasons.length ? ` <span class="muted-sub">${esc(d.reasons.join(' · '))}</span>` : ''}`)}${uiDetailActions(actions)}
     <dl class="sp-dl">
-      <div class="sp-dl-item"><dt>Đã dùng</dt><dd>${fmtNum(d.usedGB, 0)} / ${fmtNum(d.capacityGB, 0)} GB (${d.usedPct === null ? '—' : fmtNum(d.usedPct, 1) + '%'}) · trống ${fmtNum(d.freeGB, 0)} GB</dd></div>
+      <div class="sp-dl-item"><dt>Đã dùng</dt><dd>${fmtNum(d.usedGB, 0)} / ${fmtNum(d.capacityGB, 0)} GB (${d.usedPct === null ? '—' : fmtNum(d.usedPct, 1) + '%'})</dd></div>
+      <div class="sp-dl-item"><dt>Trống</dt><dd>${fmtNum(d.freeGB, 0)} GB</dd></div>
       <div class="sp-dl-item"><dt>Loại · cấp phát thin</dt><dd>${esc(d.type || '—')} · ${d.provisionedPct === null ? '—' : fmtNum(d.provisionedPct, 0) + '%'}</dd></div>
       <div class="sp-dl-item"><dt>Tăng trung bình</dt><dd>${d.growthGBPerDay === null ? '—' : fmtNum(d.growthGBPerDay, 1) + ' GB / ngày'}</dd></div>
       <div class="sp-dl-item"><dt>Dự báo đầy</dt><dd>${d.daysToFull === null ? 'Chưa dự báo được' : `sau ${fmtInt(d.daysToFull)} ngày (${esc(d.fullDate.split('-').reverse().join('/'))})`}</dd></div>

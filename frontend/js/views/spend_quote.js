@@ -64,7 +64,7 @@ function vdRender() {
   const q = vdState.q.toLowerCase();
   const list = (vdState.list || []).filter(v => !q || [v.name, v.shortName, ...(v.aliases || []), ...(v.tags || [])].some(x => (x || '').toLowerCase().includes(q)));
   const noShort = (vdState.list || []).filter(v => !v.shortName).length;
-  const rows = list.map(v => `<li class="hm-row" role="option" id="vd-opt-${esc(v.id)}" data-vd-id="${esc(v.id)}" aria-selected="${String(v.id) === String(vdState.sel)}">
+  const rows = list.map(v => `<li class="hm-row" role="option" id="vd-opt-${esc(v.id)}" data-vd-id="${esc(v.id)}" aria-selected="${uiWide() && String(v.id) === String(vdState.sel)}">
       <span class="hm-lv lv-${esc(((VD_STATUS[v.status] || ['na'])[0]) === 'ok' ? 'na' : (VD_STATUS[v.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="hm-t">${esc(v.shortName || v.name)}</span>
       <span class="hm-r"><b>${spMoney(v.opexTotal + v.capexTotal)}</b>${esc(v.quotes)} báo giá · ${esc(v.contracts)} HĐ</span>
@@ -75,8 +75,8 @@ function vdRender() {
         <div><div class="panel-title" role="heading" aria-level="2">Nhà cung cấp</div>
           <p class="panel-sub">Tên viết tắt dùng thống nhất trong bảng so sánh, phiếu đánh giá và tờ trình. Tên gọi khác giúp nhận đúng NCC khi tên trên báo giá viết khác.</p></div>
       </div>
-      ${noShort ? `<p class="criteria-status">${esc(noShort)} nhà cung cấp chưa có tên viết tắt.</p>` : ''}
-      <div class="sp-filters"><label class="field sp-search"><span>Tìm</span><input type="text" data-vd-q value="${esc(vdState.q)}" placeholder="Tên, viết tắt, lĩnh vực"></label></div>
+      <div class="sp-filters"><label class="field sp-search"><span>Tìm</span><input type="text" data-vd-q value="${esc(vdState.q)}" placeholder="Tên, viết tắt, lĩnh vực"></label>
+        ${noShort ? `<p class="muted-sub sp-filter-note">${esc(noShort)} nhà cung cấp chưa có tên viết tắt.</p>` : ''}</div>
       ${vdState.error ? `${uiError(vdState.error)}` : ''}
     </section>
     <section class="hm-split panel sp-split" aria-label="Nhà cung cấp">
@@ -125,19 +125,15 @@ async function vdOpen(id, focus, cached, open) {
     vdState.profile = v;
   }
   const hist = (title, rows, empty) => `<div class="sp-h">${title}</div>${rows.length ? `<ul class="sp-cc">${rows.join('')}</ul>` : `<p class="muted-sub">${empty}</p>`}`;
-  const dl = (t, val) => `<div class="sp-dl-item"><dt>${t}</dt><dd>${val || '—'}</dd></div>`;
-  const body = `<dl class="sp-dl">
-      ${dl('Tên đầy đủ', esc(v.name))}${dl('Tên viết tắt', esc(v.shortName))}
-      ${dl('Tên gọi khác', esc(v.aliases.join(' · ')))}${dl('Mã số thuế', esc(v.taxCode))}
-      ${dl('Lĩnh vực', v.tags.map(t => uiTag(t)).join(' '))}${dl('Địa chỉ', esc(v.address))}
-      ${dl('Người liên hệ', esc([v.contactName, v.contactEmail, v.contactPhone].filter(Boolean).join(' · ')))}${dl('Website', esc(v.website))}
-      ${dl('Trạng thái', `${spPill(...(VD_STATUS[v.status] || ['na', v.statusLabel]))}${v.statusReason ? ` ${esc(v.statusReason)}` : ''}`)}
-      ${dl('Ghi chú', esc(v.notes))}</dl>
+  const body = `${uiDl([['Tên đầy đủ', esc(v.name)], ['Tên viết tắt', esc(v.shortName)], ['Tên gọi khác', esc(v.aliases.join(' · '))], ['Mã số thuế', esc(v.taxCode)],
+      ['Lĩnh vực', v.tags.map(t => uiTag(t)).join(' ')], ['Địa chỉ', esc(v.address)],
+      ['Người liên hệ', esc([v.contactName, v.contactEmail, v.contactPhone].filter(Boolean).join(' · '))], ['Website', esc(v.website)],
+      ['Trạng thái', `${spPill(...(VD_STATUS[v.status] || ['na', v.statusLabel]))}${v.statusReason ? ` ${esc(v.statusReason)}` : ''}`], ['Ghi chú', esc(v.notes)]])}
     ${hist('Báo giá', v.quotes.map(q => `<li><b>${esc(q.code)}</b> — ${esc(q.title)} · ${spMoney(q.total)}${q.won ? ' · ' + uiTag('Được chọn') : ''}${q.evalTotal !== null ? ` · điểm ${esc(qtNum(q.evalTotal, 2))} (${esc(q.evalClass)})` : ''}</li>`), 'Chưa có báo giá.')}
     ${hist('Hợp đồng', v.contracts.map(c => `<li><b>${esc(c.code)}</b> — ${esc(c.title)}</li>`), 'Chưa có hợp đồng.')}
     ${hist('Opex', v.opex.map(o => `<li><b>${esc(o.code)}</b> — ${esc(o.title)} · FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</li>`), 'Chưa có khoản Opex.')}
     ${hist('Hạng mục Capex', v.capexItems.map(i => `<li><b>${esc(i.projectCode)}</b> — ${esc(i.description)} · ${spMoney(i.amountGross)}</li>`), 'Chưa có hạng mục Capex.')}`;
-  uiPaneOrDialog('#vdDetail', esc(v.label), v.shortName ? 'Nhà cung cấp' : 'NCC', body,
+  uiPaneOrDialog('#vdDetail', esc(v.label), v.shortName && v.shortName !== v.label ? v.shortName : '', body,
     spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" id="vdEdit"><i data-lucide="pencil"></i>Sửa hồ sơ</button>' : '');
   uiListSelect('#vdList', 'vdId', String(id), focus);
   uiSelHash({ vendor: String(id) }, open);      // after the sheet's history entry exists: Back lands on the list URL

@@ -58,31 +58,34 @@ function ctRender(mount, deep, keep) {
   const clRows = d.clusters.filter(c => !ctnState.q || c.cluster.toLowerCase().includes(ctnState.q.toLowerCase())).map(c => `<tr>
       <td>${CT_LV(c.level)}</td><td>${uiEntityLink('cluster', c.cluster, c.vcenterKey)}<span class="muted-sub">${esc(c.vcenterKey)}</span></td>
       <td class="num">${uiNumber(c.hot)} / ${uiNumber(c.vms)}</td><td class="num">${uiNumber(c.sharePct, 1)}%</td><td class="num">${uiNumber(c.readyAvg, 2)}%</td></tr>`).join('');
-  mount.innerHTML = `${ctVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nghẽn tài nguyên</div>
-      <p class="panel-sub">Đọc từ vCenter mỗi lần đồng bộ (trung bình 15 phút gần nhất, chỉ đọc). Ngưỡng: CPU ready ≥ ${uiNumber(t.ready[0])}% theo dõi, ≥ ${uiNumber(t.ready[1])}% cảnh báo;
-        co-stop ≥ ${uiNumber(t.costop[0])}%; độ trễ disk ≥ ${uiNumber(t.latency[0])} / ${uiNumber(t.latency[1])} ms; balloon / swap kéo dài ≥ ${uiNumber(t.sustained)} lần đồng bộ;
-        cluster có ≥ ${uiNumber(t.clusterSharePct)}% VM nghẽn là cảnh báo. Khác % ngưỡng overcommit ở tab Capacity (cấp phát).</p></div></div>
-      ${uiKpiStrip([{ label: 'VM nghẽn', value: uiNumber(s.hotVms), sub: `${uiNumber(s.badVms)} mức cảnh báo · ${uiNumber(s.vms)} VM đã đo` },
-        { label: 'Host nghẽn', value: uiNumber(s.hotHosts), sub: `${uiNumber(s.hosts)} host đã đo` },
-        { label: 'Cluster cảnh báo', value: uiNumber(d.clusters.filter(c => c.level !== 'ok').length), sub: `${uiNumber(d.clusters.length)} cluster` },
-        { label: 'Đo lúc', value: s.capturedAt ? uiDateTime(s.capturedAt, 'short') : '—' }])}
-      <div class="form-grid-aligned"><label class="field"><span>Tìm</span><input type="search" data-ct-q value="${esc(ctnState.q)}" maxlength="120" placeholder="VM, IP, host, cluster"></label></div></section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo cluster</div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Cluster</th><th class="num">VM nghẽn</th><th class="num">Tỷ lệ</th><th class="num">CPU ready TB</th></tr></thead>
-        <tbody>${clRows || uiEmptyRow(5, 'Chưa có số đo.')}</tbody></table></div></section>
-    ${ctHmShell()}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Host và VM (nghẽn nhiều nhất trước)</div>
-      <p class="panel-sub">Bấm một dòng để xem số đo hiện tại và xu hướng 7 / 30 ngày: CPU ready, co-stop, balloon, swap, độ trễ disk.</p>
+  const hostVm = `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Host và VM (nghẽn nhiều nhất trước)</div>
+      <p class="panel-sub">Bấm một dòng để xem số đo hiện tại và xu hướng 7 / 30 ngày.</p>
+      <div class="form-grid-aligned"><label class="field"><span>Tìm</span><input type="search" data-ct-q value="${esc(ctnState.q)}" maxlength="120" placeholder="VM, IP, host, cluster"></label></div>
       ${items ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Host và VM nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Host và VM">${items}</ul>
         <p class="hm-hint"><span>${uiNumber(hosts.length)} host · ${uiNumber(Math.min(vms.length, 200))} / ${uiNumber(vms.length)} VM</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="ctDetail" aria-live="polite">${uiEmpty('Chọn một host hoặc VM ở danh sách bên trái.')}</div></section>` : uiEmpty('Không có VM hay host khớp.')}
       ${vms.length > 200 ? `<p class="muted-sub">Hiện 200 / ${uiNumber(vms.length)} VM — lọc thêm để xem phần còn lại.</p>` : ''}</section>`;
+  mount.innerHTML = `${ctVerdict(d)}${hostVm}
+    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tổng quan nghẽn</div>
+      <p class="panel-sub">Trung bình 15 phút gần nhất của mỗi lần đồng bộ vCenter (chỉ đọc).</p></div></div>
+      ${uiKpiStrip([{ label: 'VM nghẽn', value: uiNumber(s.hotVms), sub: `${uiNumber(s.badVms)} mức cảnh báo · ${uiNumber(s.vms)} VM đã đo` },
+        { label: 'Host nghẽn', value: uiNumber(s.hotHosts), sub: `${uiNumber(s.hosts)} host đã đo` },
+        { label: 'Cluster cảnh báo', value: uiNumber(d.clusters.filter(c => c.level !== 'ok').length), sub: `${uiNumber(d.clusters.length)} cluster` },
+        { label: 'Đo lúc', value: s.capturedAt ? uiDateTime(s.capturedAt, 'short') : '—' }])}
+      <details class="chart-table"><summary>Ngưỡng đánh giá</summary>
+        <p class="muted-sub">CPU ready ≥ ${uiNumber(t.ready[0])}% theo dõi, ≥ ${uiNumber(t.ready[1])}% cảnh báo; co-stop ≥ ${uiNumber(t.costop[0])}%; độ trễ disk ≥ ${uiNumber(t.latency[0])} / ${uiNumber(t.latency[1])} ms;
+          balloon / swap kéo dài ≥ ${uiNumber(t.sustained)} lần đồng bộ; cluster có ≥ ${uiNumber(t.clusterSharePct)}% VM nghẽn là cảnh báo. Khác % ngưỡng overcommit ở tab Capacity.</p></details></section>
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo cluster</div>
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Cluster</th><th class="num">VM nghẽn</th><th class="num">Tỷ lệ</th><th class="num">CPU ready TB</th></tr></thead>
+        <tbody>${clRows || uiEmptyRow(5, 'Chưa có số đo.')}</tbody></table></div></section>
+    ${ctHmShell()}`;
   refreshIcons();
   ctHmLoad(mount);
   if ($('#ctList')) {      // a re-render (search, heatmap click) keeps the open detail; a wide screen opens the first row when nothing is picked
     if (!deep) ctnState.sel = uiListPick('#ctList', 'ctOpen', ctnState.sel);      // a linked row outside the list still opens
     if (keep) keep();
     if (ctnState.sel) ctSelect(ctnState.sel, !!deep);
+    if (deep) uiRevealSplit(mount);
   }
 }
 
@@ -156,7 +159,7 @@ async function ctSelect(key, open, focus) {
   const [kind, vc, ...rest] = key.split('|'), name = rest.join('|'), days = ctnState.days;
   const r = (kind === 'vm' ? ctnState.data.vms : ctnState.data.hosts).find(x => x.vcenterKey === vc && x.name === name);
   if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
-  const unit = (v, u, d = 1) => (v === null || v === undefined ? '—' : `${uiNumber(v, d)} ${u}`);
+  const unit = (v, u, d = 1) => (v === null || v === undefined ? 'chưa đo' : `${uiNumber(v, d)} ${u}`);
   const dl = (t, v) => `<div class="sp-dl-item"><dt>${t}</dt><dd>${v}</dd></div>`;
   const now = !r ? '' : `<dl class="sp-dl ct-now">${kind === 'vm'
     ? `${dl('CPU ready', unit(r.readyPct, '%', 2))}${dl('Co-stop', unit(r.costopPct, '%', 2))}${dl('Độ trễ disk', unit(r.latencyMs, 'ms'))}
@@ -165,8 +168,9 @@ async function ctSelect(key, open, focus) {
   const pick = (n) => (n < 2 ? '' : `<div class="form-grid-aligned"><label class="field"><span>Khoảng</span><select data-nodirty data-ct-days>
       ${[7, 30].map(d => `<option value="${d}"${d === days ? ' selected' : ''}>${d} ngày</option>`).join('')}</select></label></div>`);
   const body = (h, n) => `<button class="btn btn-ghost btn-sm hm-back" type="button" data-ct-back><i data-lucide="arrow-left"></i>Về danh sách</button>
-    ${uiDetailHead(`${kind === 'vm' ? 'VM' : 'Host'} ${uiEntityLink(kind, name, vc)}`, `${esc(r ? r.cluster || '—' : '—')} · ${esc(vc)}${kind === 'vm' && r ? ` · ${uiVmIp(r.ip)}` : ''}`,
+    ${uiDetailHead(`${kind === 'vm' ? 'VM' : 'Host'} ${esc(name)}`, `${esc(r ? r.cluster || '—' : '—')} · ${esc(vc)}${kind === 'vm' && r ? ` · ${uiVmIp(r.ip)}` : ''}`,
       r ? `${CT_LV(r.level)}${r.reasons.length ? ` <span class="muted-sub">${esc(r.reasons.join('; '))}</span>` : ''}` : '')}
+    ${uiDetailActions(`<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref(kind, name, vc))}">Mở thẻ ${kind === 'vm' ? 'VM' : 'host'}</a>`)}
     ${now}${pick(n)}${h}`;
   box.innerHTML = body(uiLoading(), 0);
   let h;

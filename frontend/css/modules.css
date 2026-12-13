@@ -1698,7 +1698,7 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .bka-alert p{margin:var(--space-1) 0 0;}
 .bka-stale{margin:var(--space-2) 0;}
 .bka-encl-list{display:flex;flex-direction:column;gap:var(--space-3);}
-.bka-encl{padding:var(--space-2) var(--space-3);background:var(--bg-surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);min-width:0;}
+.bka-encl{padding:var(--space-2) 0 var(--space-2) var(--space-3);border-left:2px solid var(--border);min-width:0;}
 .bka-encl-h{font-weight:600;margin-bottom:var(--space-1);}
 .bka-type{margin-top:var(--space-2);}
 .bka-type-h{font-size:var(--fs-caption);color:var(--text-secondary);margin-bottom:var(--space-1);}
@@ -1792,13 +1792,14 @@ button.rk-blk:hover{background:var(--overlay-hover);}
 .rk-fit-g h4{margin:0 0 var(--space-1);}
 .rk-fit-g ul{margin:0;padding-left:var(--space-4);}
 .rk-unplaced{margin-top:var(--space-3);}
-/* Detail sheet of Finance lists on phones: #spDialog fills the screen with "Về danh sách" (MASTER §6, same as .hm-open). */
-.ui-sheet-back{display:none;align-self:flex-start;margin-bottom:var(--space-3);}
+/* Detail sheet of Finance lists on phones: #spDialog fills the screen like .hm-open (MASTER §6): same padding, back button, head and sticky action bar. */
+.ui-sheet-back{align-self:flex-start;margin-bottom:var(--space-3);}
 @media (max-width:1023px){
-  #spDialog.ui-sheet-dlg{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;}
-  #spDialog.ui-sheet-dlg #spDialogBody{max-height:calc(100dvh - 2 * var(--space-5));}
+  #spDialog.ui-sheet-dlg{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;padding:var(--space-4) var(--space-4) 0;}
+  #spDialog.ui-sheet-dlg #spDialogBody{height:100%;max-height:none;}
   #spDialog.ui-sheet-dlg .ui-sheet-back{display:inline-flex;}
-  #spDialog.ui-sheet-dlg .src-dialog-head [data-sp-close]{display:none;}
+  #spDialog.ui-sheet-dlg .hm-d-actions{margin:0;margin-top:auto;background:var(--bg-app);border-top:1px solid var(--border-subtle);border-bottom:0;
+    padding:var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-bottom));}
 }
 
 /* List → detail pane head (ui.js::uiDetailHead): title, muted sub line, level pill on its own line, clear gap before the facts */
@@ -1808,3 +1809,5 @@ button.rk-blk:hover{background:var(--overlay-hover);}
 .ui-dhead-pill{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-1);}
 .hm-d-actions .btn-danger{margin-inline-start:auto;}
 .ct-now{margin-bottom:var(--space-4);}
+/* A note that shares the row of a filter box: it sits on the input's line, not on its label's. */
+.sp-filters .sp-filter-note{grid-column:span 2;align-self:end;margin:0;min-height:var(--control-h-sm);display:flex;align-items:center;white-space:normal;}

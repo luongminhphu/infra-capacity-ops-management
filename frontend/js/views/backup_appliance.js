@@ -4,6 +4,7 @@
 
 const BKA_KIND = { appliance: 'Appliance', rbods: 'RBOD', ebods: 'EBOD', jbods: 'JBOD' };
 const BKA_STATE = { ok: 'Đọc bình thường', error: 'Lần đọc gần nhất lỗi', never: 'Chưa đọc lần nào', stale: 'Dữ liệu cũ' };
+const BKA_PROP = { State: 'Trạng thái', Status: 'Chi tiết', Slot: 'Khe', Present: 'Có mặt' };      // what Flex calls a field; the value stays word for word
 const BKA_ISO = /^\d{4}-\d\d-\d\dT/;
 
 function bkaState() {
@@ -127,10 +128,10 @@ function bkaBody(d, g) {
     <button class="btn btn-secondary btn-sm" type="button" data-bka-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></span></div>
     ${s.state === 'error' ? uiNote(`Lỗi đọc: ${s.lastError || ''}`, 'crit') : ''}${s.note ? uiNote(s.note) : ''}`;
   return `${bar}${bkaSection('Nhận định', 'Tổng hợp từ phần cứng, dung lượng và instance; mức tệ nhất ở trên.', bkaInsights(s))}
+    ${bkaSection('Vấn đề', 'Mỗi dòng là một lý do mức không phải AN TOÀN. Bấm một dòng để xem dòng thời gian và việc cần làm.', bkaIssues(s, g))}
     ${bkaSection('Sơ đồ phần cứng', 'Mỗi ô là một linh kiện Flex báo về; vị trí ô không phải vị trí khe vật lý. Bấm một ô để xem chi tiết.', s.nodes.map(n => bkaNode(n, g)).join('') || uiNote('Chưa đọc được node nào.', 'warn'))}
     ${bkaSection('Dung lượng', 'Cấp phát so với dung lượng vật lý; có thể vượt 100 %.', bkaCapacity(s))}
-    ${bkaSection('Instance', '', bkaInstances(s))}
-    ${bkaSection('Vấn đề', 'Mỗi dòng là một lý do khiến mức không phải AN TOÀN. Bấm một dòng để xem dòng thời gian, số đo và việc cần làm.', bkaIssues(s, g))}`;
+    ${bkaSection('Instance', '', bkaInstances(s))}`;
 }
 
 function bkaDraw(out, d, g) {
@@ -145,6 +146,7 @@ function bkaDraw(out, d, g) {
     if (!g.openIssue) g.issue = uiListPick('#bkaIssueList', 'bkaIssue', g.issue);
     keep();
     if (g.issue) bkaSelectIssue(g.issue, g.openIssue);
+    if (g.openIssue) uiRevealSplit(out);
     g.openIssue = false;
   } else keep();
   if (g.focus) {
@@ -193,14 +195,14 @@ function bkaOpenComp(i) {
   const dlg = uiDialog('bkaCompDlg', { title: `${x.node} · ${x.type} ${c.id}`, narrow: true });
   const raw = (v) => `<span class="mono">${esc(v || '—')}</span>`;      // what Flex answered, word for word
   dlg.body.innerHTML = `<p>${c.level ? uiLevelPill(c.level) : uiPill('na', 'Chưa biết')}</p>${bkaKv([['Node', esc(x.node)], ['Trạng thái do Flex báo', raw(c.state)], ['Chi tiết do Flex báo', raw(c.status)],
-    ['Từ khi', c.since ? bkDate(c.since) : '—'], ...props.map(p => [p[0], raw(p[1])])])}
+    ['Từ khi', c.since ? bkDate(c.since) : '—'], ...props.map(p => [BKA_PROP[p[0]] || p[0], raw(p[1])])])}
     ${c.level === 'ok' || c.level === null ? '' : '<p class="muted-sub">Lỗi đã hết sẽ không còn dấu ở mức linh kiện; lịch sử mức của node nằm ở Vận hành → Sự cố.</p>'}`;
   dlg.open();
 }
 
 function bkaDeep(d) {
   const i = d.issue, cj = d.concurrentJobs;
-  const tl = d.timeline.length ? `<ul class="bkd-list">${d.timeline.map(t => `<li>${bkDate(t.at)} — ${esc(t.transition === 'clear' ? 'Đã hết' : t.title)}${t.level ? ` ${uiLevelPill(t.level)}` : ''}</li>`).join('')}</ul>`
+  const tl = d.timeline.length ? `<ul class="bkd-list">${d.timeline.map(t => `<li>${bkDate(t.at)} — ${esc(t.transition === 'clear' ? 'Đã hết' : t.title)}${t.level ? ` <span class="muted-sub">mức sự kiện ${esc((UI_LEVELS[t.level] || UI_LEVELS.info)[1])}</span>` : ''}</li>`).join('')}</ul>`
     : '<p class="muted-sub">Chưa có sự kiện nào của vấn đề này trong kho sự kiện.</p>';
   const meas = d.measures.length ? bkaKv(d.measures.map(m => [m.label, m.unit === 'bytes' ? esc(bkaBytes(m.value)) : bkaVal(m.value)])) : '<p class="muted-sub">Không có số đo.</p>';
   const jobs = !cj ? '<p class="muted-sub">Không áp dụng cho loại vấn đề này, hoặc chưa ghép được NetBackup / media server của node.</p>' : `

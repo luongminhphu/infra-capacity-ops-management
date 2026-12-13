@@ -74,7 +74,7 @@ function dcRender(openSheet) {
   const d = dcState.data;
   const admin = uiIsAdmin();
   const head = `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Thiết bị Data Center</div>
-      <p class="panel-sub">Danh sách nhập từ Excel. Tuổi tính từ ngày đưa vào dùng; bảo hành / license ghép theo số serial với Opex.</p></div>
+      <p class="panel-sub">Nhập từ Excel. Tuổi tính từ ngày đưa vào dùng; bảo hành ghép theo serial với Opex.</p></div>
       <div class="panel-toolbar infra-toolbar">${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-dc-add><i data-lucide="plus"></i>Thêm thiết bị</button>
         <button class="btn btn-primary btn-sm" type="button" data-dc-import><i data-lucide="upload"></i>Nhập Excel</button>` : ''}
       <button class="btn btn-ghost btn-sm" type="button" data-dc-reload><i data-lucide="refresh-cw"></i>Tải lại</button></div></div>`;
@@ -180,18 +180,11 @@ function dcSelect(id, open, focus) {
       `${a.removed ? uiTag(a.levelText) : a.noData ? uiTag('Chưa đủ dữ liệu') : uiPill(a.level, a.levelText)}${a.reasons.length ? ` <span class="muted-sub">${esc(a.reasons.join(' · '))}</span>` : ''}`)}
     ${uiDetailActions(`${dcCanDecide() ? '<button class="btn btn-secondary btn-sm" type="button" id="dcDecide">Quyết định</button>' : ''}
       ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
-    <dl class="sp-dl">
-      <div class="sp-dl-item"><dt>Nhóm · chức năng</dt><dd>${esc(a.categoryLabel)}${a.business ? ` · ${esc(a.business)}` : ''}${a.env ? ` · ${esc(a.env)}` : ''}${a.bizType ? ` · ${esc(a.bizType)}` : ''}</dd></div>
-      <div class="sp-dl-item"><dt>Hãng · model</dt><dd>${esc([a.brand, a.model].filter(Boolean).join(' ') || '—')}</dd></div>
-      <div class="sp-dl-item"><dt>SN · asset tag</dt><dd>${esc(a.serial || '—')} · ${esc(a.assetTag || '—')}</dd></div>
-      <div class="sp-dl-item"><dt>Vị trí</dt><dd>${esc(a.location || '—')}</dd></div>
-      <div class="sp-dl-item"><dt>Đưa vào dùng</dt><dd>${dcDate(a.acquiredOn)} · ${esc(a.ageText)}${a.limitDate ? ` · đủ ${esc(Math.round(d.limitMonths / 12))} năm ${dcDate(a.limitDate)}` : ''}</dd></div>
-      <div class="sp-dl-item"><dt>Quyết định vòng đời</dt><dd>${dcDecisionText(a.decision)}</dd></div>
-      <div class="sp-dl-item"><dt>Bảo hành phần cứng</dt><dd>${dcCov(a.hw, d)}</dd></div>
-      <div class="sp-dl-item"><dt>License / firmware</dt><dd>${dcCov(a.license, d)}</dd></div>
-      <div class="sp-dl-item"><dt>Nguồn</dt><dd>${a.manual ? 'Nhập tay' : `Excel · sheet ${esc(a.sheet)}`}${a.updatedBy ? ` · ${esc(a.updatedBy)}` : ''}</dd></div>
-      ${a.notes ? `<div class="sp-dl-item"><dt>Ghi chú</dt><dd>${esc(a.notes)}</dd></div>` : ''}
-    </dl>
+    ${uiDl([['Nhóm · chức năng', esc([a.categoryLabel, a.business, a.env, a.bizType].filter(Boolean).join(' · '))], ['Hãng · model', esc([a.brand, a.model].filter(Boolean).join(' '))],
+      ['SN · asset tag', esc([a.serial, a.assetTag].filter(Boolean).join(' · '))], ['Vị trí', esc(a.location)],
+      ['Đưa vào dùng', esc([a.acquiredOn ? dcDate(a.acquiredOn) : '', a.ageText, a.limitDate ? `đủ ${Math.round(d.limitMonths / 12)} năm ${dcDate(a.limitDate)}` : ''].filter(Boolean).join(' · '))],
+      ['Quyết định vòng đời', dcDecisionText(a.decision)], ['Bảo hành phần cứng', dcCov(a.hw, d)], ['License / firmware', dcCov(a.license, d)],
+      ['Nguồn', esc(`${a.manual ? 'Nhập tay' : `Excel · sheet ${a.sheet}`}${a.updatedBy ? ` · ${a.updatedBy}` : ''}`)], ['Ghi chú', esc(a.notes)]])}
     <div class="sp-h" role="heading" aria-level="4">Opex ghép theo SN</div>${opex}`;
   refreshIcons();
   const dec = $('#dcDecide');

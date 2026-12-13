@@ -151,6 +151,11 @@ const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not
           await phone.goto(BASE + '/' + deepHash); await phone.reload(); await phone.waitForTimeout(3500);
           const open3 = await sheetOpen(phone);
           r.g = open3 ? 'pass' : `FAIL(no sheet for ${deepHash})`;
+          // the same link followed inside the running app (from the home page, no reload): the sheet must open as well
+          await phone.goto(BASE + (hash === '#/' ? '/#/incidents' : '/#/')); await phone.reload(); await phone.waitForTimeout(2500);
+          await phone.evaluate((h) => { location.hash = h; }, deepHash.replace(/^#/, ''));
+          await phone.waitForTimeout(3500);
+          if (r.g === 'pass' && !(await sheetOpen(phone))) r.g = `FAIL(no sheet after in-app link ${deepHash})`;
         } else r.g = 'FAIL no deep hash';
       }
     } catch (e) { r.b = 'FAIL ' + e.message.split('\n').slice(0, 6).join(' / '); }

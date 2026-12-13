@@ -39,9 +39,9 @@ const drReasons = (list) => esc((list || []).map(drReason).join('; ') || '—');
 function drSystemRow(s, i) {
   return `<li class="hm-row" role="option" id="dr-r-${i}" data-dr-sys="${esc(s.id)}" aria-selected="${drState.sel === String(s.id)}">
     <span class="hm-lv lv-${esc(s.level)}" aria-hidden="true"></span><span class="hm-t">${esc(s.code)} <span class="muted-sub">${esc(s.name)}</span></span>
-    <span class="hm-r"><b>Quan trọng mức ${esc(s.criticality)}</b>${[`RPO ${uiNumber(s.rpoHours)} giờ`, uiRowLevel(s.level)].filter(Boolean).join(' · ')}</span>
-    <span class="hm-m">${uiNumber(s.protected)} / ${uiNumber(s.vms)} VM có backup${s.overRpo ? ` · ${uiNumber(s.overRpo)} quá RPO` : ''} · ${uiNumber(s.immutable)} immutable ·
-      ${s.lastDrill ? `diễn tập ${drDate(s.lastDrill.on)} (${esc(s.lastDrill.resultLabel)})` : 'chưa diễn tập'}<span class="muted-sub">${drReasons(s.reasons)}</span></span></li>`;
+    <span class="hm-r"><b>Quan trọng mức ${esc(s.criticality)}</b>RPO ${uiNumber(s.rpoHours)} giờ${s.level === 'ok' ? uiRowLevel('ok') : ` · ${uiRowLevel(s.level)}`}</span>
+    <span class="hm-m">${uiNumber(s.protected)} / ${uiNumber(s.vms)} VM có backup${s.overRpo ? ` · ${uiNumber(s.overRpo)} quá RPO` : ''} · ${uiNumber(s.immutable)} immutable
+      <span class="muted-sub">${s.lastDrill ? `Diễn tập ${drDate(s.lastDrill.on)} (${esc(s.lastDrill.resultLabel)})` : 'Chưa diễn tập'}${s.reasons.length ? ` · ${esc(drReason(s.reasons[0]))}${s.reasons.length > 1 ? ` (+${uiNumber(s.reasons.length - 1)})` : ''}` : ''}</span></span></li>`;
 }
 
 /* Verdict: worst level over systems and VCSA; the sentence counts what the KPI strip does not say together. */
@@ -77,25 +77,26 @@ function drRender(mount, deep, keep) {
       <td>${uiSystemLink(x.id, `${x.code} — ${x.name}`)}</td><td class="num">${esc(x.criticality)}</td><td>${x.lastDrill ? drDate(x.lastDrill.on) : 'Chưa diễn tập'}</td>
       <td>${!x.lastDrill ? 'Ngay' : drDate(x.drillDue)}<span class="muted-sub">${!x.lastDrill ? '' : x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
   const sysOpt = d.systems.map(x => `<option value="${esc(x.id)}">${esc(`${x.code} — ${x.name}`)}</option>`).join('');
-  mount.innerHTML = `${drVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Khôi phục &amp; DR</div>
-      <p class="panel-sub">RPO theo mức quan trọng của hệ thống (${[1, 2, 3, 4].map(k => `mức ${k}: ${uiNumber(d.rpo[k])} giờ`).join(', ')} — sửa ở Cài đặt → Ngưỡng backup),
-        bản backup khôi phục được trong catalog NetBackup 8 ngày gần nhất và bản trên storage immutable (WORM), diễn tập khôi phục (mức 1–2: tối thiểu 12 tháng / lần),
-        sức khoẻ và backup của VCSA.</p></div>
+  mount.innerHTML = `${drVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div>
+      <p class="panel-sub">Bấm một dòng để xem từng VM: backup gần nhất và bản immutable.</p></div>
       <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-dr-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-dr-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div></div>
-      ${uiKpiStrip([{ label: 'Hệ thống mức 1–2', value: uiNumber(s.critical), sub: `${uiNumber(s.systems)} hệ thống` },
-        { label: 'Thiếu bản immutable', value: uiNumber(s.noImmutable) }, { label: 'Cần diễn tập', value: uiNumber(s.drillDue) },
-        { label: 'VCSA có vấn đề', value: uiNumber(s.vcsaIssues), sub: `${uiNumber(s.catalogClients)} client trong catalog` }])}
-      <div class="form-grid-aligned"><label class="field"><span>Tìm hệ thống</span><input type="search" data-dr-q value="${esc(drState.q)}" maxlength="120" placeholder="mã hoặc tên"></label></div></section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Sắp đến hạn diễn tập</div>
-      <p class="panel-sub">Hệ thống mức 1–2 có hạn diễn tập (12 tháng sau lần gần nhất) trong 60 ngày tới hoặc đã quá hạn.</p>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức QT</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
-        <tbody>${dueRows || uiEmptyRow(5, 'Không có hệ thống nào sắp đến hạn diễn tập.')}</tbody></table></div></section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div><p class="panel-sub">Bấm một dòng để xem từng VM.</p>
+      <div class="form-grid-aligned"><label class="field"><span>Tìm hệ thống</span><input type="search" data-dr-q value="${esc(drState.q)}" maxlength="120" placeholder="mã hoặc tên"></label></div>
       ${systems.length ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sys" aria-label="Hệ thống"><div class="hm-list"><ul class="hm-rows" id="drList" role="listbox" tabindex="0" aria-label="Hệ thống">${systems.map(drSystemRow).join('')}</ul>
         <p class="hm-hint"><span>${uiNumber(systems.length)} hệ thống</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="drDetail" aria-live="polite">${uiEmpty('Chọn một hệ thống ở danh sách bên trái.')}</div></section>`
         : uiEmpty('Chưa có hệ thống — tạo ở Tài sản & Tuân thủ → Hệ thống & Owner.')}</section>
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Tổng quan khôi phục</div>
+      <p class="panel-sub">RPO, bản immutable (WORM), diễn tập khôi phục và VCSA của hệ thống mức 1–2.</p>
+      ${uiKpiStrip([{ label: 'Hệ thống mức 1–2', value: uiNumber(s.critical), sub: `${uiNumber(s.systems)} hệ thống` },
+        { label: 'Thiếu bản immutable', value: uiNumber(s.noImmutable) }, { label: 'Cần diễn tập', value: uiNumber(s.drillDue) },
+        { label: 'VCSA có vấn đề', value: uiNumber(s.vcsaIssues), sub: `${uiNumber(s.catalogClients)} client trong catalog` }])}
+      <details class="chart-table"><summary>Cách tính</summary><p class="muted-sub">RPO theo mức quan trọng (${[1, 2, 3, 4].map(k => `mức ${k}: ${uiNumber(d.rpo[k])} giờ`).join(', ')}; sửa ở Cài đặt → Ngưỡng backup).
+        Bản khôi phục được lấy từ catalog NetBackup 8 ngày gần nhất; diễn tập mức 1–2 tối thiểu 12 tháng / lần.</p></details></section>
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Sắp đến hạn diễn tập</div>
+      <p class="panel-sub">Hệ thống mức 1–2 có hạn diễn tập trong 60 ngày tới hoặc đã quá hạn.</p>
+      <div class="table-scroll"><table class="data-table"><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức QT</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
+        <tbody>${dueRows || uiEmptyRow(5, 'Không có hệ thống nào sắp đến hạn diễn tập.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">VCSA — sức khoẻ và backup</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>vCenter</th><th>Sức khoẻ</th><th>Backup gần nhất</th><th>Lý do</th></tr></thead>
         <tbody>${vcsa || uiEmptyRow(5, 'Chưa đọc VCSA nào (mỗi 6 giờ một lần).')}</tbody></table></div></section>
@@ -118,6 +119,7 @@ function drRender(mount, deep, keep) {
     if (!deep) drState.sel = uiListPick('#drList', 'drSys', drState.sel);
     if (keep) keep();
     if (drState.sel) drSelect(drState.sel, !!deep);
+    if (deep) uiRevealSplit(mount);
   }
 }
 

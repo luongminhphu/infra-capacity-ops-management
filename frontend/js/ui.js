@@ -49,12 +49,21 @@ function uiDetailHead(title, sub, pillHtml, id) {
 }
 /* The one action bar of a detail (buttons and links, sticky at the bottom of a phone sheet); '' when there is none. */
 const uiDetailActions = (html) => ((html || '').trim() ? `<div class="hm-d-actions">${html.trim()}</div>` : '');
-function uiPaneOrDialog(paneSel, title, code, body, actions) {
+/* The facts of a detail as a <dl class="sp-dl"> from [label, html] pairs: blank values ('' / null / '—') are left out and named once
+   in "Chưa khai: a, b, c" (+ editHtml, e.g. an edit button), so a half-filled record does not read as a wall of dashes. */
+function uiDl(pairs, editHtml = '') {
+  const has = (v) => v !== null && v !== undefined && !['', '—'].includes(String(v).trim());
+  const shown = pairs.filter(p => has(p[1])), missing = pairs.filter(p => !has(p[1])).map(p => esc(p[0]));
+  return `<dl class="sp-dl">${shown.map(([t, v]) => `<div class="sp-dl-item"><dt>${t}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${missing.length ? `<p class="muted-sub">Chưa khai: ${missing.join(', ')}.${editHtml ? ` ${editHtml}` : ''}</p>` : ''}`;
+}
+/* pill (HTML, optional): the level / warning words of the head, under the title. A blank code leaves the sub line out. */
+function uiPaneOrDialog(paneSel, title, code, body, actions, pill) {
   const pane = $(paneSel);
   if (pane && uiWide()) {
     if (!$('#spDialog').open) $('#spDialogBody').innerHTML = '';
     const render = () => {
-      pane.innerHTML = `${uiDetailHead(title, esc(code), '', 'spPaneTitle')}${uiDetailActions(actions)}
+      pane.innerHTML = `${uiDetailHead(title, esc(code), pill, 'spPaneTitle')}${uiDetailActions(actions)}
         <p class="src-result" id="spDialogMsg" role="status"></p>
         <div class="sp-dialog-body">${body}</div>`;
       refreshIcons();
@@ -62,12 +71,18 @@ function uiPaneOrDialog(paneSel, title, code, body, actions) {
     render();
     return pane;
   }
-  uiPanelDialog(`${esc(code)} — ${title}`, body, actions);
-  const dlg = $('#spDialog');            // a sheet like the inbox's: full screen, "Về danh sách", one history entry, Back closes it
+  const dlg = $('#spDialog');            // a sheet like the inbox's: full screen, the same head and sticky action bar as .hm-detail, "Về danh sách", one history entry, Back closes it
+  if (!dlg.open) dlg._ret = document.activeElement;
+  const sheet = uiSheetMode();            // wide pages without a pane keep the modal (× in its head)
+  uiPanelDialog(sheet || !code ? title : `${esc(code)} — ${title}`, body, actions);
   dlg.classList.add('ui-sheet-dlg');
-  if (!dlg.querySelector('.ui-sheet-back')) {
-    $('#spDialogBody').insertAdjacentHTML('afterbegin', '<button class="btn btn-ghost btn-sm ui-sheet-back" type="button" data-sp-close><i data-lucide="arrow-left"></i>Về danh sách</button>');
+  const mount = $('#spDialogBody');
+  if (sheet) {
+    mount.querySelector('.src-dialog-head').outerHTML = `<button class="btn btn-ghost btn-sm hm-back ui-sheet-back" type="button" data-sp-close><i data-lucide="arrow-left"></i>Về danh sách</button>
+      ${uiDetailHead(title, esc(code), pill, 'spDialogTitle')}`;
+    mount.querySelector('.src-dialog-actions').outerHTML = uiDetailActions(`<span class="ui-dirty">Có thay đổi chưa lưu</span>${actions || ''}`) || '';
     refreshIcons();
+    mount.querySelector('.ui-sheet-back').focus({ preventScroll: true });
   }
   if (!dlg.dataset.sheetId) { dlg.dataset.sheetId = String(++uiHist.sheet); uiPush({ uiSheet: uiHist.sheet }, location.href); }
   return $('#spDialogBody');
@@ -139,12 +154,15 @@ function uiSheetKeep(mount) {
     else history.back();
   };
 }
-/* Selection of a list → detail page in the hash (?ds=…). On a phone it is written only while the sheet is open or being opened
-   (open = a pick by the user), never by a quiet redraw. */
+/* Selection of a list → detail page in the hash (?ds=…). One rule on a phone: a page entered with the selection in the URL opens
+   its sheet (the page passes open = true); only uiListPick (no parameter) leaves the sheet closed. The hash is written only while a sheet
+   is open or being opened (open = a pick by the user), never by a quiet redraw. */
 function uiSelHash(params, open) {
   if (uiSheetMode() && !open && !document.querySelector('.hm-split.hm-open')) return;
   uiSetHashParams(params);
 }
+/* A page entered with a selection in the URL: bring its list → detail split into view once (wide screens; a phone opens the sheet). */
+function uiRevealSplit(mount) { if (uiWide()) mount.querySelector('.hm-split')?.scrollIntoView({ block: 'start' }); }
 /* Key to show when a list → detail page is drawn: the current one while it is still in the list, else on a wide screen the first
    option (the pane is never left empty beside a list); '' when there is none. A phone never opens a sheet by itself. */
 function uiListPick(listSel, keyAttr, cur) {
@@ -330,6 +348,9 @@ function uiPanelDialog(title, body, actions) {
     dlg.addEventListener('cancel', async (e) => { if (!uiDirty) return; e.preventDefault(); if (await uiMayCloseDialog()) dlg.close(); });
     dlg.addEventListener('close', () => {
       uiDirty = false; dlg.classList.remove('is-dirty', 'ui-sheet-dlg');
+      const back = dlg._ret && dlg._ret.isConnected ? dlg._ret : document.querySelector('.sp-split [role="option"][aria-selected="true"]');
+      dlg._ret = null;
+      if (back) { back.tabIndex = -1; back.focus({ preventScroll: true }); }       // a closed sheet hands the focus back to its row
       const id = dlg.dataset.sheetId;       // closed by code or a button: step back through the entry the phone detail pushed
       if (id) { uiClearUnsaved(); delete dlg.dataset.sheetId; if (history.state && String(history.state.uiSheet) === id) history.back(); }
     });
