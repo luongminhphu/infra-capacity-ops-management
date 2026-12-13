@@ -433,8 +433,6 @@ const EN_GRAPH_SHAPE = { physical_server: 'rectangle', hypervisor_host: 'round-r
   storage_volume: 'round-pentagon', storage_array: 'hexagon', vm: 'ellipse', backup_client: 'round-tag' };
 const EN_GRAPH_GLYPH = { crit: '✖ ', bad: '▲ ', warn: '● ', ok: '' };      // level glyph in the label: not colour alone
 
-function enGraphLabel(n) { return n.type === 'vm' && n.ip ? `${n.name} · ${n.ip}` : n.name; }
-
 function enGraphTable(root, items) {
   const rows = [{ ...root, level: 0 }, ...items].map(n => `<tr><td>${esc(EN_CI_TYPE[n.type] || n.type)}</td>
     <td>${enCiLink(n.id, n.name)}</td><td>${esc(n.ip || '—')}</td><td>${uiLevelPill(n.state || 'ok')}</td><td class="num">${uiNumber(n.level)}</td></tr>`).join('');
@@ -442,26 +440,96 @@ function enGraphTable(root, items) {
     <tbody>${rows}</tbody></table></div>`;
 }
 
+/* Left-to-right tree layout: one column per level; a leaf gets the next row, an inner node the row of its first child, so a VM
+   and its backup client share a row and the root sits top-left. Pure (no DOM / EN_*): tests cut it out of this file. Edges outside the tree are drawn
+   but do not place anything; a node whose parent is hidden hangs off the root without a tree edge. */
+function enGraphLayout(rootId, items, edges) {
+  const ROW_H = 34, COL_W = 260, root = String(rootId);
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const info = new Map([[root, { id: root, type: '', name: '', level: 0 }]]);
+  items.forEach(n => { if (String(n.id) !== root) info.set(String(n.id), { id: String(n.id), type: String(n.type || ''), name: String(n.name || ''), level: n.level }); });
+  const nb = new Map([...info.keys()].map(k => [k, new Map()]));
+  edges.forEach(e => {
+    const a = String(e.source), b = String(e.target);
+    if (a === b || !info.has(a) || !info.has(b)) return;
+    [[a, b], [b, a]].forEach(([x, y]) => nb.get(x).set(y, nb.get(x).get(y) || !e.weak));   // strong if any edge is strong
+  });
+  const kids = new Map([...info.keys()].map(k => [k, []])), tree = new Set();
+  info.forEach(n => {
+    if (n.id === root) return;
+    const order = (a, b) => (nb.get(n.id).get(b.id) - nb.get(n.id).get(a.id)) || cmp(a.name, b.name) || cmp(a.id, b.id);
+    const near = [...nb.get(n.id).keys()].map(k => info.get(k));
+    let c = near.filter(m => m.level === n.level - 1).sort(order);
+    if (!c.length) c = near.filter(m => m.level < n.level).sort(order);
+    if (c.length) tree.add(`${c[0].id}-${n.id}`);
+    kids.get(c.length ? c[0].id : root).push(n);
+  });
+  let row = 0;
+  const y = new Map();
+  const place = id => {
+    const ks = kids.get(id).sort((a, b) => cmp(a.type, b.type) || cmp(a.name, b.name) || cmp(a.id, b.id));
+    y.set(id, ks.length ? ks.map(k => place(k.id))[0] : row++);   // top-aligned: the root shows first, no blank band
+    return y.get(id);
+  };
+  place(root);
+  const pos = {};
+  info.forEach(n => { pos[n.id] = { x: n.level * COL_W, y: y.get(n.id) * ROW_H }; });
+  return { pos, tree, rows: Math.max(row, 1), cols: Math.max(...[...info.values()].map(n => n.level)) + 1, rowH: ROW_H, colW: COL_W };
+}
+
+/* VM: name / IP on two lines; Cytoscape cannot ellipsize wrapped text, so the name is cut here (~200 px at 11 px), never the IP (rule 9). */
+function enGraphLabel(n) { return n.type === 'vm' && n.ip ? `${n.name.length > 30 ? n.name.slice(0, 29) + '…' : n.name}\n${n.ip}` : n.name; }
+
+function enGraphLegend(imp) {
+  const byLevel = new Map();
+  [{ ...imp.root, level: 0 }, ...imp.items].forEach(n => {
+    if (!byLevel.has(n.level)) byLevel.set(n.level, new Set());
+    byLevel.get(n.level).add(EN_CI_TYPE[n.type] || n.type);
+  });
+  const path = [...byLevel.keys()].sort((a, b) => a - b).map(l => [...byLevel.get(l)].join(' / ')).join(' → ');
+  return path + (imp.edges.some(e => e.weak) ? ' · nét đứt = ghép theo tên' : '');
+}
+
 function enGraphDraw(cyBox, imp) {
   const pal = chartPalette(), tone = { ok: pal.ok, warn: pal.warn, bad: pal.bad, crit: pal.crit };
-  const surface = getComputedStyle(document.documentElement).getPropertyValue('--bg-surface-2').trim();
-  const nodes = [{ ...imp.root, level: 0, state: imp.root.state || 'ok' }, ...imp.items]
-    .map(n => ({ data: { id: String(n.id), label: (EN_GRAPH_GLYPH[n.state] || '') + enGraphLabel(n), type: n.type, state: n.state || 'ok', name: n.name } }));
-  const edges = imp.edges.map((e, i) => ({ data: { id: `e${i}`, source: String(e.source), target: String(e.target), weak: e.weak ? 1 : 0 } }));
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const css = getComputedStyle(document.documentElement);
+  const surface = css.getPropertyValue('--bg-surface-2').trim(), labelBg = css.getPropertyValue('--bg-surface').trim();
+  const rootNode = { ...imp.root, level: 0, state: imp.root.state || 'ok' };
+  const level = new Map([rootNode, ...imp.items].map(n => [String(n.id), n.level]));
+  const lay = enGraphLayout(imp.root.id, imp.items, imp.edges);
+  const nodes = [rootNode, ...imp.items].map(n => ({ data: { id: String(n.id), type: n.type, state: n.state || 'ok', name: n.name,
+    label: (EN_GRAPH_GLYPH[n.state] || '') + enGraphLabel(n) } }));
+  const edges = imp.edges.filter(e => level.has(String(e.source)) && level.has(String(e.target))).map((e, i) => {
+    const swap = level.get(String(e.source)) > level.get(String(e.target)), s = String(swap ? e.target : e.source), t = String(swap ? e.source : e.target);
+    return { data: { id: `e${i}`, source: s, target: t, weak: e.weak ? 1 : 0, tree: lay.tree.has(`${s}-${t}`) ? 1 : 0 } };
+  });
+  const pad = 28, labelW = 200;
+  // touch: Cytoscape eats a drag that starts on a node, so the canvas is the frame and Cytoscape pans; mouse: the browser scrolls
+  const touch = matchMedia('(pointer: coarse)').matches, frameW = cyBox.parentElement.clientWidth;
+  let w = Math.max((lay.cols - 1) * lay.colW + labelW + 2 * pad, frameW), h = Math.max((lay.rows - 1) * lay.rowH + 2 * pad, 200);
+  if (touch) { w = frameW; h = Math.min(h, Math.round(innerHeight * 0.7)); }
+  cyBox.style.width = `${w}px`; cyBox.style.height = `${h}px`;      // size before cytoscape(): the browser scrolls, not Cytoscape
   const cy = cytoscape({
-    container: cyBox, elements: [...nodes, ...edges], minZoom: 0.2, maxZoom: 2.5,
-    layout: { name: 'breadthfirst', roots: `#${imp.root.id}`, directed: false, padding: 16, spacingFactor: 1.1, animate: !still, animationDuration: 250 },
+    container: cyBox, elements: [...nodes, ...edges], pixelRatio: Math.min(devicePixelRatio || 1, Math.sqrt(16e6 / (w * h))),   // iOS caps a canvas at ~16.7 M px
+    userZoomingEnabled: false, userPanningEnabled: touch, boxSelectionEnabled: false, autoungrabify: true,
+    layout: { name: 'preset', fit: false, positions: n => lay.pos[n.id()], animate: false },
     style: [
-      { selector: 'node', style: { label: 'data(label)', 'font-size': 11, color: pal.text, 'text-valign': 'bottom', 'text-margin-y': 4,
-        'text-wrap': 'ellipsis', 'text-max-width': 130, 'background-color': surface, 'border-width': 3, 'border-color': pal.muted, width: 26, height: 26 } },
+      { selector: 'node', style: { label: 'data(label)', 'font-size': 11, color: pal.text, 'text-halign': 'right', 'text-valign': 'center', 'text-margin-x': 8,
+        'text-wrap': 'ellipsis', 'text-max-width': labelW, 'text-background-color': labelBg, 'text-background-opacity': 1, 'text-background-padding': 2,
+        'background-color': surface, 'border-width': 3, 'border-color': pal.muted, width: 26, height: 26 } },
+      { selector: 'node[type="vm"]', style: { 'text-wrap': 'wrap' } },
       ...Object.keys(EN_GRAPH_SHAPE).map(t => ({ selector: `node[type="${t}"]`, style: { shape: EN_GRAPH_SHAPE[t] } })),
       ...Object.keys(tone).map(l => ({ selector: `node[state="${l}"]`, style: { 'border-color': tone[l] } })),
       { selector: `node[id="${imp.root.id}"]`, style: { width: 38, height: 38, 'font-weight': 700, 'background-color': pal.primary } },
-      { selector: 'edge', style: { width: 1.5, 'line-color': pal.muted, 'target-arrow-color': pal.muted, 'target-arrow-shape': 'triangle', 'curve-style': 'bezier' } },
+      { selector: 'edge', style: { events: 'no', width: 1, 'line-color': pal.muted, 'curve-style': 'bezier', opacity: 0.5 } },
+      { selector: 'edge[tree = 1]', style: { width: 1.5, opacity: 1, 'curve-style': 'taxi', 'taxi-direction': 'horizontal', 'taxi-turn': -45 } },
       { selector: 'edge[weak = 1]', style: { 'line-style': 'dashed' } },
+      { selector: '.faded', style: { opacity: 0.12 } },
     ],
   });
+  cy.zoom(1); cy.pan({ x: pad, y: pad });
+  cy.on('mouseover', 'node', ev => cy.batch(() => cy.elements().not(ev.target.closedNeighborhood()).addClass('faded')));
+  cy.on('mouseout', 'node', () => cy.batch(() => cy.$('.faded').removeClass('faded')));
   cy.on('tap', 'node', (ev) => { location.hash = uiEntityHref('ci', ev.target.data('name'), '', ev.target.id()); });
   return cy;
 }
@@ -473,8 +541,9 @@ function enGraphBind(mount) {
   const view = () => {
     if (cy) { cy.destroy(); cy = null; }
     box.innerHTML = `<div class="en-graph-bar"><button class="btn btn-ghost btn-sm" type="button" data-en-gmode>${graphOn ? 'Xem bảng' : 'Xem đồ thị'}</button>
+      <span class="muted-sub">${esc(enGraphLegend(imp))}</span>
       ${imp.truncated ? `<span class="muted-sub">Đã cắt ở ${uiNumber(imp.items.length)} CI.</span>` : ''}</div>
-      ${graphOn ? '<div class="en-graph-canvas" data-en-gcy role="img" aria-label="Đồ thị tác động; bảng tương đương: bấm Xem bảng"></div>' : enGraphTable(imp.root, imp.items)}`;
+      ${graphOn ? '<div class="en-graph-scroll" tabindex="0"><div data-en-gcy role="img" aria-label="Đồ thị tác động; bảng tương đương: bấm Xem bảng"></div></div>' : enGraphTable(imp.root, imp.items)}`;
     box.querySelector('[data-en-gmode]').onclick = () => { graphOn = !graphOn; view(); };
     if (graphOn) cy = enGraphDraw(box.querySelector('[data-en-gcy]'), imp);
   };
