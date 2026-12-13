@@ -317,6 +317,7 @@ def diagnose_report(db: Session, keys: Optional[List[str]], day: Optional[Any] =
                       flex_hw=flex_service.diagnose_hw(db))
     if owner is not None:
         out["ownerScope"] = osc.describe(db)
-    vm_ip.attach(db, [s for d in out["diagnoses"] for s in d["sampleJobs"]] + out["scattered"]["sampleJobs"], vm_key="client", vc_key=None)
+    vm_ip.attach(db, [s for d in out["diagnoses"] for s in d["sampleJobs"]] + out["scattered"]["sampleJobs"] + out["heatmap"]["rows"],
+                 vm_key="client", vc_key=None)
     out.update(day=day.isoformat(), generatedAt=to_iso_utc(now))
     return out

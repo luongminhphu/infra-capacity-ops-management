@@ -183,19 +183,52 @@ def _diagnosis(day, nbu, group, scope, jobs, baseline, persist_days, pool_histor
     return out
 
 
+def _window(day: dt.date) -> List[dt.date]:
+    """The baseline window + `day`, oldest first (shared by `_history` and `heatmap`)."""
+    return [day - dt.timedelta(days=k) for k in range(BASELINE_DAYS, -1, -1)]
+
+
 def _history(units: List[Dict[str, Any]], day: dt.date) -> List[Dict[str, Any]]:
     """Per Vietnam day, the baseline window + `day` (oldest first), over the same de-duplicated units as the baseline."""
     by_day: Dict[dt.date, List[Dict[str, Any]]] = defaultdict(list)
     for j in units:
         by_day[to_vn_date(j["endTime"])].append(j)
     out = []
-    for d in (day - dt.timedelta(days=k) for k in range(BASELINE_DAYS, -1, -1)):
+    for d in _window(day):
         js = by_day.get(d, [])
         bad = [j for j in js if sc.outcome(j.get("status")) == "failed"]
         by_group = dict(Counter(sc.group_of(j["status"]) for j in bad))
         out.append({"day": d.isoformat(), "leafJobs": len(js), "failed": len(bad), "failedClients": len({_ck(j) for j in bad}),
                     "byGroup": by_group, "topGroup": max(by_group, key=by_group.get) if by_group else None})
     return out
+
+
+def heatmap(units: List[Dict[str, Any]], day: dt.date, owner_clients: Optional[Set] = None, top: int = 30) -> Dict[str, Any]:
+    """Failed units (already through `_units`) per (server, client) per Vietnam day over the same days as `_history` (a column sums to
+    `history[i].failed` when nothing is cut). owner_clients filters first, then the `top` rows by (failures on `day`, window total, name)."""
+    days = _window(day)
+    col = {d: i for i, d in enumerate(days)}
+    cells: Dict[Tuple, Counter] = defaultdict(Counter)
+    name: Dict[Tuple, Tuple[dt.datetime, str]] = {}
+    total: Counter = Counter()
+    for j in units:
+        d = to_vn_date(j["endTime"])
+        if d not in col or sc.outcome(j.get("status")) != "failed":
+            continue
+        ck = _ck(j)
+        if owner_clients is not None and ck not in owner_clients:
+            continue
+        k = (j["nbuKey"], ck)
+        cells[k][d] += 1
+        total[k] += 1
+        if k not in name or j["endTime"] > name[k][0]:
+            name[k] = (j["endTime"], j.get("clientName") or str(ck))
+    ranked = sorted(cells, key=lambda k: (-cells[k][day], -total[k], name[k][1]))
+    shown = ranked[:top]
+    rows = [{"nbuKey": k[0], "client": name[k][1], "total": total[k], "today": cells[k][day]} for k in shown]
+    values = [[i, col[d], n] for i, k in enumerate(shown) for d, n in sorted(cells[k].items())]
+    return {"days": [d.isoformat() for d in days], "rows": rows, "values": values, "clientsTotal": len(ranked),
+            "otherFailed": sum(total[k] for k in ranked[top:])}
 
 
 def diagnose(jobs: List[Dict[str, Any]], day: dt.date, *, pool_history: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
@@ -252,7 +285,9 @@ def diagnose(jobs: List[Dict[str, Any]], day: dt.date, *, pool_history: List[Dic
         head = "Không có job lỗi của owner đang lọc"
     else:
         head = "Không có job lỗi trong ngày"
-    out = {"headline": head, "totals": totals, "history": _history(units, day), "diagnoses": diagnoses, "scattered": scattered}
+    out = {"headline": head, "totals": totals, "history": _history(units, day), "heatmap": heatmap(units, day, owner_clients),
+           "diagnoses": diagnoses, "scattered": scattered}
     if owner_clients is not None:
         out["scopeNote"] = "Số tổng và 14 ngày là toàn hạ tầng"
+        out["heatmap"]["scopeNote"] = "Bản đồ chỉ gồm client của owner đang lọc; cột 14 ngày phía trên vẫn tính toàn hạ tầng."
     return out

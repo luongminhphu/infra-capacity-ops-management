@@ -50,6 +50,56 @@ function bkdHistory(d) {
     <p class="panel-sub">Số job lỗi mỗi ngày; ngày đang xem tô đậm.</p></div></div><ol class="bkd-days">${cols}</ol></section>`;
 }
 
+/* Failed jobs per client × day (d.heatmap, same units as the 14-day bars). ≤ 480 px: table only. A click opens that day. */
+function bkdHeatmap(d) {
+  const h = d.heatmap, head = (sub) => `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Client lỗi theo ngày</div>
+    <p class="panel-sub">Client nào lỗi lặp lại trong 14 ngày, và ngày đang xem có client mới lỗi không?</p></div></div>${sub}</section>`;
+  if (!h || !h.values.length) return head(uiNote('Không có job lỗi trong 14 ngày.'));
+  const { multi } = bkdHmFmt(h), narrow = matchMedia('(max-width: 480px)').matches;
+  const rows = h.rows.map(r => `<tr><td>${bkClientLink(r.client)}${multi ? `<span class="muted-sub">${esc(r.nbuKey)}</span>` : ''}</td><td class="mono">${esc(r.ip || '—')}</td>
+    <td class="num">${uiNumber(r.today)}</td><td class="num">${uiNumber(r.total)}</td></tr>`).join('');
+  return head(`${h.scopeNote ? uiNote(h.scopeNote) : ''}${narrow ? '' : '<div class="chart-box" data-bkd-hm role="group" aria-label="Bản đồ nhiệt lỗi backup theo client và ngày"></div>'}
+    <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table"><thead><tr><th>Client</th><th>IP</th>
+      <th class="num">Lỗi ngày đang xem</th><th class="num">Tổng 14 ngày</th></tr></thead><tbody>${rows}</tbody></table></div></details>
+    ${h.otherFailed ? `<p class="muted-sub">Còn ${uiNumber(h.clientsTotal - h.rows.length)} client khác với ${uiNumber(h.otherFailed)} lần lỗi không hiện.</p>` : ''}`);
+}
+
+/* Shared by the table and the chart: several NetBackup servers → label carries the server; dd/mm day label. */
+function bkdHmFmt(h) {
+  const multi = new Set(h.rows.map(r => r.nbuKey)).size > 1;
+  return { multi, dm: (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}`, lbl: (r) => multi ? `${r.client} · ${r.nbuKey}` : r.client };
+}
+
+/* Open another day (date box or heatmap click): forget the loaded diagnosis, render again. */
+function bkdSetDay(day) {
+  bkdReset();
+  bkdState().day = day;
+  renderBackupBody();
+}
+
+/* Draw the heatmap chart into the freshly rendered page (no-op when the table-only layout is shown). */
+function bkdHeatDraw() {
+  const g = bkdState(), d = g.data, el = document.querySelector('[data-bkd-hm]'), charts = bkState().charts;
+  if (charts.hm) { charts.hm.destroy(); charts.hm = null; }      // bkDestroyCharts() destroys it when the page is left
+  if (!d || !d.heatmap || !el) return;
+  const h = d.heatmap, { dm, lbl } = bkdHmFmt(h), last = h.days.length - 1, max = Math.max(1, ...h.values.map(v => v[2]));
+  el.style.height = `${90 + h.rows.length * 22}px`;      // ≤ 30 rows: every client keeps a readable label
+  charts.hm = uiEChart(el, (p) => ({
+    grid: { left: 236, right: 16, top: 8, bottom: 32 },      // fixed label column: containLabel + truncate clips long names on the left
+    tooltip: { position: 'top' },
+    tipText: (x) => `${lbl(h.rows[x.value[1]])}\nIP: ${h.rows[x.value[1]].ip || '—'}\n${dm(h.days[x.value[0]])}: ${uiNumber(x.value[2])} lỗi`,
+    xAxis: { type: 'category', data: h.days.map(dm), splitArea: { show: false }, axisLine: { lineStyle: { color: p.axis } },
+      axisLabel: { color: p.muted, formatter: (v, i) => i === last ? `{b|${v}}` : v, rich: { b: { fontWeight: 700, color: p.text } } } },
+    yAxis: { type: 'category', data: h.rows.map(lbl), inverse: true, axisLabel: { color: p.muted, interval: 0, width: 220, overflow: 'truncate' }, axisLine: { lineStyle: { color: p.axis } } },
+    visualMap: { show: false, min: 0, max, dimension: 2, inRange: { color: p.seq } },
+    series: [{ type: 'heatmap', cursor: 'pointer', itemStyle: { borderColor: p.bg, borderWidth: 1 },
+      data: h.values.map(([i, j, n]) => ({ value: [j, i, n], ...(j === last ? { itemStyle: { borderColor: p.text, borderWidth: 2 } } : {}) })) }],
+  }), (e) => {
+    const day = e.value && h.days[e.value[0]];
+    if (day && day !== g.day && day >= uiTodayVn(-BKD_MAX_DAYS)) bkdSetDay(day);
+  });
+}
+
 function bkdBody(d) {
   const t = d.totals, sc = d.scattered;
   const kpis = uiKpiStrip([{ label: 'Job (leaf)', value: uiNumber(t.leafJobs) }, { label: 'Job lỗi', valueHtml: `<span class="${t.failed ? 'tone-crit' : ''}">${uiNumber(t.failed)}</span>` },
@@ -61,6 +111,7 @@ function bkdBody(d) {
   return `${d.ownerScope ? uiNote(`${d.ownerScope}${d.scopeNote ? ` · ${d.scopeNote}` : ''}`) : ''}<p class="bkd-headline"><b>${esc(d.headline)}</b></p>
     <div class="kpi-strip-wrap">${kpis}</div>
     ${bkdHistory(d)}
+    ${bkdHeatmap(d)}
     <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chẩn đoán</div>
       <p class="panel-sub">Cụm lỗi vượt mức nền ${uiNumber(14)} ngày hoặc nhiều client lỗi cùng lúc. Bấm một dòng để xem bằng chứng và job mẫu.</p></div></div>${diag}</section>
     <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lỗi rải rác</div>
@@ -75,7 +126,7 @@ function bkdToolbar(g) {
 
 function bkDiagnose() {
   const g = bkdState(), st = bkState();
-  if (!g.data && !g.error && !g.loading) bkdLoad();
+  if (!g.data && !g.error && !g.loading) bkdLoad(); else if (g.data) queueMicrotask(bkdHeatDraw);   // cached data: the chart is drawn once the HTML is in
   return `<section class="table-card bkd-wrap">${bkdToolbar(g)}<div id="bkdOut">${g.error ? uiError(g.error, 'data-bkd-retry') : g.data ? bkdBody(g.data) : uiLoading('Đang chẩn đoán…')}</div></section>`;
 }
 
@@ -94,6 +145,7 @@ async function bkdLoad() {
   if (!el) return;
   el.innerHTML = err ? uiError(err, 'data-bkd-retry') : bkdBody(res);
   refreshIcons();
+  bkdHeatDraw();
   aiGate(el);
 }
 
@@ -117,9 +169,7 @@ function bindBackupDiagnose() {
   body.dataset.bkdBound = '1';
   body.addEventListener('change', e => {
     if (e.target.id !== 'bkdDay' || !e.target.value) return;
-    bkdReset();
-    bkdState().day = e.target.value;
-    renderBackupBody();
+    bkdSetDay(e.target.value);
   });
   body.addEventListener('click', async e => {
     const ai = e.target.closest('[data-bkd-ai]'), dl = e.target.closest('[data-bkd-dl]');

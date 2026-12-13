@@ -44,6 +44,33 @@ Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; p
 | P1d-1 | `uiSpark` + biểu đồ có endpoint sẵn (ref §C) | P1c | TB | todo |
 | P1d-2 | Treemap datastore (ngoại lệ U-05), heatmap lỗi backup + endpoint gom, bảo hành theo quý | P1d-1 | TB | todo |
 
+## P1d — kế hoạch chi tiết (13/12, thread "Thêm heatmap lỗi backup và treemap datastore"; một PR "P1d: biểu đồ")
+Mục tiêu: các trang đang chỉ có bảng số có biểu đồ trả lời đúng một câu hỏi; heatmap lỗi backup (client × ngày) và treemap datastore.
+Ngoài phạm vi: sparkline 30 ngày trong bảng datastore (cần endpoint gom mới, hoãn), đổi PDF / Excel, thư viện mới, Rust.
+Giả định: P1c-3 chưa làm nhưng P1d không đụng khung chi tiết → không chặn; nếu P1c-3 merge trước thì rebase.
+- D-d1 Chart.js cho cột (Xem bảng tự động qua `uiChartTablePlugin`); ECharts chỉ heatmap / treemap (U-05, thêm treemap vào MASTER §8). ECharts luôn kèm `<details class="chart-table">` tự dựng, ≤ 480 px chỉ bảng (như `ctHmDraw`).
+- D-d2 Mỗi biểu đồ có một dòng `panel-sub` nêu câu hỏi nó trả lời; màu chỉ từ `chartPalette()`; mức = glyph + nhãn; vẽ lại khi đổi theme.
+- D-d3 Không thêm endpoint; biểu đồ dùng dữ liệu trang đã tải. Ngoại lệ: sparkline thẻ mảng lưu trữ gọi `/infra/storage/{key}/history` mỗi thẻ (ít mảng).
+- D-d4 (sau Gate 1 F1–F3) Heatmap lỗi backup = khoá `heatmap` trong `diagnose_report`, tính bằng hàm thuần mới ở `backup/diagnose.py` trên cùng `_units` (leaf job, bỏ lỗi đã retry OK, ngày VN theo endTime) và cùng cửa sổ 14 ngày (`BASELINE_DAYS`, không tham số `days`) → không route mới, không SQL mới. Hàng = (`nbuKey`, khoá client `_ck`), lọc owner TRƯỚC rồi lấy top 30, sắp theo (lỗi ngày đang xem, tổng 14 ngày) giảm dần; trả `clientsTotal`, `otherFailed`; tổng cột (không cắt) == `history[].failed` cùng ngày (khi không lọc owner). IP qua `vm_ip.attach(vc_key=None)`. Lọc owner: ghi rõ cột 14 ngày phía trên vẫn toàn hạ tầng. Bấm ô → chẩn đoán ngày đó.
+- D-d5 `uiSpark(values, {label})` ở ui.js thay `hsSpark`, bỏ điểm null, min / max theo từng chuỗi; dùng ở Điểm sức khoẻ, KPI 12 tháng (giữ ↗/↘), thẻ mảng lưu trữ.
+- D-d6 Treemap datastore: trong `<details>` mặc định đóng trên trang Datastore, theo đúng bộ lọc danh sách; nền ô = `chartAlpha(màu mức, 0,25)`, nhãn `p.text` + glyph mức; ô < 1 % tổng gộp “Khác (N datastore)”.
+- D-d7 Cắt (Gate 1): đường CPU / RAM ở Capacity (F6 trùng Điều hành), heatmap Xu hướng (F7), độ phủ owner theo vCenter (F4 thiếu dữ liệu), sự cố + MTTA / MTTR và % thay đổi gây sự cố (F5, đã có ở KPI + sparkline), heatmap cluster × agent (F8), chi phí theo phòng ban (F10).
+### Tiêu chí P1d
+- [x] pytest pass; test heatmap có số cụ thể (job cha không tính, lỗi đã retry OK không tính, job qua 0 giờ VN theo endTime, owner lọc trước top N, tổng cột == history.failed).
+- [x] ui_audit 0 ở 1440 + 390 px trên các trang sửa; ảnh sáng + tối mỗi biểu đồ (Playwright, demo).
+- [x] Mỗi biểu đồ có Xem bảng; pyflakes file Python sửa.
+### Task P1d
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|---|---|---|---|---|
+| P1d-1a | `uiSpark` + Điểm sức khoẻ, KPI 12 tháng, sparkline thẻ mảng lưu trữ | — | Thấp | done |
+| P1d-1b | ServiceDesk cột nhóm 12 tháng (đủ tháng); rack: bỏ — trang đã có thanh điện + tag mỗi rack (racks.js:60) | — | Thấp | done |
+| P1d-2a | Heatmap lỗi backup trong diagnose (hàm thuần + test + vẽ ở Chẩn đoán lỗi) | — | TB | done |
+| P1d-2b | Treemap datastore (+ MASTER U-05), máy Dell hết bảo hành theo quý (Đã hết / quý / Không rõ), docs | 1a | TB | done |
+### Hoãn (P1d)
+- Sparkline 30 ngày trong bảng datastore: cần endpoint gom (quy tắc 8).
+- Độ phủ owner theo vCenter: backend cần trả `byVcenter {total, owned}`.
+- Heatmap cluster × agent: backend trả `byCluster` từ `_stats`.
+
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 
 ## Mục tiêu
