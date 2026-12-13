@@ -1,9 +1,10 @@
 import csv
 import datetime as dt
 import io
+import json
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -11,7 +12,8 @@ from .. import capacity, data_access
 from ..config import get_settings
 from ..database import get_db
 from ..excel_style import csv_safe, guard_formula
-from ..models import User
+from ..login_guard import client_ip
+from ..models import AuditLog, User
 from ..security import get_current_user
 
 from ..scope import OwnerScope, owner_scope_query, scope_keys as _scope_keys
@@ -100,7 +102,7 @@ class XlsxColumn(BaseModel):
 
 
 class XlsxSheet(BaseModel):
-    name: str = Field(min_length=1, max_length=31)
+    name: str = Field(min_length=1, max_length=200)  # _safe_sheet_name strips and cuts to Excel's 31
     columns: List[XlsxColumn]
     rows: List[Dict[str, Any]]
 
@@ -116,7 +118,7 @@ def _safe_sheet_name(name: str) -> str:
 
 
 @router.post("/xlsx", summary="Tải Excel từ dữ liệu bảng đã dựng sẵn ở giao diện")
-def export_xlsx(payload: XlsxPayload, user: User = Depends(get_current_user)):
+def export_xlsx(payload: XlsxPayload, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     try:
         from openpyxl import Workbook
         from openpyxl.styles import Alignment, Font, PatternFill
@@ -173,6 +175,11 @@ def export_xlsx(payload: XlsxPayload, user: User = Depends(get_current_user)):
     out = io.BytesIO()
     wb.save(out)
     out.seek(0)
+    # Lists of every page (Chi phí included) leave a trace like the server reports do; written once the file is built.
+    db.add(AuditLog(username=user.username, action="export.xlsx", client_ip=client_ip(request) or None,
+                    detail=json.dumps({"filename": payload.filename[:120], "sheets": [s.name[:40] for s in payload.sheets], "rows": total_rows},
+                                      ensure_ascii=False)))
+    db.commit()
     # ASCII only: HTTP headers are latin-1 and str.isalnum() accepts Vietnamese letters.
     safe = "".join(ch for ch in payload.filename if (ch.isalnum() and ch.isascii()) or ch in "-_") or "export"
     filename = f"{safe}_{dt.datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"

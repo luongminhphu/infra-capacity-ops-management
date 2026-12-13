@@ -57,7 +57,7 @@ function rnRenderList() {
           ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-secondary btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}
           ${uiMoreMenu([{ attr: 'data-rn-act="portfolio"', label: 'Excel danh mục' }, spCan('admin') && { attr: 'data-rn-act="groups"', label: 'Nhóm chi phí' }, spCan('admin') && { attr: 'data-rn-act="import"', label: 'Nhập lịch sử' }])}
       `)}
-      ${spSearchRow('rnSearch', `maxlength="80" autocomplete="off" value="${esc(rnState.q)}" placeholder="Dự án, nội dung tài liệu"`)}
+      ${spSearchRow('rnSearch', `maxlength="80" autocomplete="off" value="${esc(rnState.q)}" placeholder="Dự án, nội dung tài liệu"`, uiXlsxButton('data-rn-act="list-xlsx"', shown.length))}
       <div id="rnSearchOut"></div>
       <div id="rnListBody">
       ${rnState.error ? `${uiError(rnState.error)}` : ''}
@@ -73,6 +73,19 @@ function rnRenderList() {
     </section>`;
   rnShowSearch();
   refreshIcons();
+}
+
+/* The project list as filtered on screen (type chip; an active search narrows it to the projects found). */
+function rnExport(btn) {
+  const searching = rnState.q.length >= 2;      // the screen then shows the projects found, of every type
+  if (searching && (!rnState.found || rnState.found.error)) return uiAlert('Chờ kết quả tìm rồi xuất lại.');
+  const found = searching ? new Set(rnState.found.projects.map(p => p.code)) : null;
+  const rows = (rnState.list || []).filter(p => (found ? found.has(p.code) : rnState.kind === 'all' || p.kind === rnState.kind));
+  return uiExportList({ btn, filename: 'ICO_Du_an', title: 'Quản lý dự án',
+    cols: [['type', 'Loại'], ['code', 'Mã'], ['name', 'Dự án'], ['year', 'Năm'], ['status', 'Trạng thái'], ['phase', 'Giai đoạn'], ['main', 'Giá trị chính (đ)', 'int'], ['mainKind', 'Loại giá trị']],
+    rows: rows.map(p => ({ type: RN_TYPE[p.kind] || p.kind, code: p.code, name: `${p.kind === 'it' ? '' : `${p.floor} · `}${p.name}`, year: String(p.year), status: (RN_STATUS[p.status] || [])[1] || p.statusLabel,
+      phase: p.phaseLabel, main: p.main, mainKind: p.mainKind ? RN_KIND[p.mainKind] : '' })),
+    notes: found ? [['Tìm', rnState.q], ['Ghi chú', 'Chỉ gồm dự án tìm thấy; tài liệu tìm thấy không vào file.']] : [['Loại', rnState.kind === 'all' ? '' : RN_TYPE[rnState.kind]]] });
 }
 
 /* Search: debounce 300 ms, min 2 chars; a reply for an older query is dropped. */
@@ -492,6 +505,7 @@ function rnMsg(text, ok) {
 }
 
 async function rnAction(act, btn) {
+  if (act === 'list-xlsx') return rnExport(btn);
   if (act === 'portfolio') return qtDownload(() => api.spendRenovations.portfolioXlsx.download({ query: rnState.kind === 'all' ? undefined : { kind: rnState.kind } }, 'danh-muc-du-an.xlsx'), btn);
   const d = rnState.current;
   const run = async (fn, ok, direct) => {      // direct: fn returns the new detail (phase / milestone commands)

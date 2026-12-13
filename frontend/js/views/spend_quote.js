@@ -61,27 +61,39 @@ async function renderVendorsPage() {
   vdBind();
 }
 
-function vdRender() {
+const vdLv = (v) => ((VD_STATUS[v.status] || ['na'])[0]);
+/* The vendors the search box keeps, in screen order: worst status first (blocked, paused), then the bigger spend. */
+function vdSorted() {
   const q = vdState.q.toLowerCase();
-  const list = (vdState.list || []).filter(v => !q || [v.name, v.shortName, ...(v.aliases || []), ...(v.tags || [])].some(x => (x || '').toLowerCase().includes(q)));
+  return (vdState.list || []).filter(v => !q || [v.name, v.shortName, ...(v.aliases || []), ...(v.tags || [])].some(x => (x || '').toLowerCase().includes(q)))
+    .sort((a, b) => uiLevelCmp(vdLv(a), vdLv(b)) || (b.opexTotal + b.capexTotal) - (a.opexTotal + a.capexTotal));
+}
+function vdExport(btn) {
+  return uiExportList({ btn, filename: 'ICO_Nha_cung_cap', title: 'Nhà cung cấp',
+    cols: [{ key: 'name', label: 'Nhà cung cấp' }, { key: 'short', label: 'Tên viết tắt' }, { key: 'tags', label: 'Lĩnh vực' }, { key: 'status', label: 'Trạng thái' },
+      { key: 'opex', label: 'Opex (đ)', fmt: 'int' }, { key: 'capex', label: 'Capex (đ)', fmt: 'int' }, { key: 'quotes', label: 'Báo giá', fmt: 'int' }, { key: 'contracts', label: 'Hợp đồng', fmt: 'int' }],
+    rows: vdSorted().map(v => ({ name: v.name, short: v.shortName || '', tags: (v.tags || []).join(', '), status: (VD_STATUS[v.status] || ['', v.statusLabel])[1],
+      opex: Number(v.opexTotal) || 0, capex: Number(v.capexTotal) || 0, quotes: v.quotes, contracts: v.contracts })),
+    notes: [['Tìm', vdState.q.trim()]] });
+}
+
+function vdRender() {
+  const list = vdSorted();
   const noShort = (vdState.list || []).filter(v => !v.shortName).length;
-  const lvOf = (v) => ((VD_STATUS[v.status] || ['na'])[0]);
-  // worst status first (blocked, paused), then the bigger spend: a wide screen opens the first row
-  const sorted = list.slice().sort((a, b) => uiLevelCmp(lvOf(a), lvOf(b)) || (b.opexTotal + b.capexTotal) - (a.opexTotal + a.capexTotal));
-  const anyLv = sorted.some(v => lvOf(v) !== 'ok');      // every vendor in use: no level column
-  const rows = sorted.map(v => `<li class="hm-row" role="option" id="vd-opt-${esc(v.id)}" data-vd-id="${esc(v.id)}" aria-selected="${uiWide() && String(v.id) === String(vdState.sel)}">
-      ${anyLv ? `<span class="hm-lv${lvOf(v) === 'ok' ? '' : ` lv-${esc(lvOf(v))}`}" aria-hidden="true"></span>` : ''}
+  const anyLv = list.some(v => vdLv(v) !== 'ok');      // every vendor in use: no level column
+  const rows = list.map(v => `<li class="hm-row" role="option" id="vd-opt-${esc(v.id)}" data-vd-id="${esc(v.id)}" aria-selected="${uiWide() && String(v.id) === String(vdState.sel)}">
+      ${anyLv ? `<span class="hm-lv${vdLv(v) === 'ok' ? '' : ` lv-${esc(vdLv(v))}`}" aria-hidden="true"></span>` : ''}
       <span class="hm-t">${esc(v.shortName || v.name)}</span>
       <span class="hm-r"><b>${spMoney(v.opexTotal + v.capexTotal)}</b>${esc(v.quotes)} báo giá · ${esc(v.contracts)} HĐ</span>
-      <span class="hm-m">Opex ${spMoney(v.opexTotal)} · Capex ${spMoney(v.capexTotal)}<span class="muted-sub">${esc([v.shortName ? v.name : '', ...v.tags].filter(Boolean).join(' · '))} ${lvOf(v) === 'ok' ? '' : uiTag((VD_STATUS[v.status] || ['', v.statusLabel])[1])}</span></span></li>`).join('');
+      <span class="hm-m">Opex ${spMoney(v.opexTotal)} · Capex ${spMoney(v.capexTotal)}<span class="muted-sub">${esc([v.shortName ? v.name : '', ...v.tags].filter(Boolean).join(' · '))} ${vdLv(v) === 'ok' ? '' : uiTag((VD_STATUS[v.status] || ['', v.statusLabel])[1])}</span></span></li>`).join('');
   const all = vdState.list || [], total = all.reduce((n, v) => n + v.opexTotal + v.capexTotal, 0), top = all.slice().sort((a, b) => (b.opexTotal + b.capexTotal) - (a.opexTotal + a.capexTotal))[0];
   const verdict = all.length ? uiVerdict(anyLv ? 'warn' : 'ok', `${all.length} nhà cung cấp`,
     `${all.length} nhà cung cấp, tổng chi ${spMoney(total)} (Opex + Capex).`,
     [...(top && total ? [`Lớn nhất: ${top.shortName || top.name}, ${spMoney(top.opexTotal + top.capexTotal)}.`] : []), ...(noShort ? [`${noShort} nhà cung cấp chưa có tên viết tắt.`] : []),
-      ...(all.some(v => lvOf(v) !== 'ok') ? ['Có nhà cung cấp tạm ngừng hoặc không hợp tác.'] : [])], 'Kết luận nhà cung cấp') : '';
+      ...(all.some(v => vdLv(v) !== 'ok') ? ['Có nhà cung cấp tạm ngừng hoặc không hợp tác.'] : [])], 'Kết luận nhà cung cấp') : '';
   $('#spendMount').innerHTML = `${vdState.error ? uiError(vdState.error) : ''}${uiListPage({ verdict, title: 'Nhà cung cấp',
     sub: 'Tên viết tắt dùng thống nhất trong bảng so sánh, phiếu đánh giá và tờ trình. Tên gọi khác giúp nhận đúng NCC khi tên trên báo giá viết khác.',
-    bar: uiListBar({ qAttr: 'data-vd-q', q: vdState.q, placeholder: 'Tên, viết tắt, lĩnh vực' }),
+    bar: uiListBar({ qAttr: 'data-vd-q', q: vdState.q, placeholder: 'Tên, viết tắt, lĩnh vực', extra: uiXlsxButton('data-vd-xlsx') }),
     split: `<section class="hm-split cp-split sp-split" aria-label="Nhà cung cấp">
       <div class="hm-list">${rows ? `<ul class="hm-rows${anyLv ? '' : ' no-lv'}" id="vdList" role="listbox" tabindex="0" aria-label="Nhà cung cấp">${rows}</ul>
         <div class="hm-hint"><span>${list.length} nhà cung cấp</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>`
@@ -94,7 +106,7 @@ function vdRender() {
   const deep = vdState.deep && list.some(v => String(v.id) === String(vdState.sel));
   vdState.deep = false;
   if (deep && !uiWide()) vdOpen(vdState.sel, false, true);      // a link: the phone sheet; wide screens take it from uiShowFirst
-  else uiShowFirst(sorted.map(v => String(v.id)), String(vdState.sel), (id) => vdOpen(id, false, true));
+  else uiShowFirst(list.map(v => String(v.id)), String(vdState.sel), (id) => vdOpen(id, false, true));
 }
 
 function vdBind() {
@@ -110,6 +122,8 @@ function vdBind() {
   });
   mount.addEventListener('click', (e) => {
     if (spState.sub === 'vendors' && spHandleRef(e)) return;
+    const xb = spState.sub === 'vendors' && e.target.closest('[data-vd-xlsx]');
+    if (xb) return vdExport(xb);
     const row = spState.sub === 'vendors' && e.target.closest('[data-vd-id]');
     if (row) vdOpen(row.dataset.vdId, false, false);
   });
@@ -778,8 +792,9 @@ async function qtOpenPrices() {
   uiPanelDialog('Tra cứu đơn giá theo mặt hàng', `
     <p class="panel-sub">Tìm theo model hoặc tên hàng trong các báo giá <b>đã kiểm tra</b>; đơn giá quy đổi VND, trước VAT.</p>
     <div class="sp-inline"><input type="text" id="qpQ" data-nodirty maxlength="80" placeholder="Vd: C9300-48T, Meraki, cáp Cat6A"><button class="btn btn-primary btn-sm" type="button" id="qpGo">Tìm</button></div>
-    <div id="qpOut"></div>`, '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
+    <div id="qpOut"></div>`, `${uiXlsxButton('id="qpXlsx" disabled')}<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>`);
   $('#spDialog').classList.add('qt-wide');
+  let last = null, lastQ = '';      // the result on screen and the text that found it (the box may change after)
   $('#spDialog').addEventListener('close', () => $('#spDialog').classList.remove('qt-wide'), { once: true });
   const go = async () => {
     try {
@@ -791,9 +806,16 @@ async function qtOpenPrices() {
         ${r.items.map(i => `<tr><td>${esc(spDate(i.date))}</td><td>${esc(i.vendor)}${i.selected ? ' ' + uiTag('chọn') : ''}</td><td>${esc(i.request)}<span class="muted-sub">${esc(i.requestTitle)}</span></td>
           <td class="wrap">${esc(i.description)}${i.model ? `<span class="muted-sub">${esc(i.model)}</span>` : ''}</td><td class="num">${esc(qtNum(i.qty, 3))} ${esc(i.unit || '')}</td><td class="num">${esc(qtNum(i.unitPriceVnd))}</td></tr>`).join('') || uiEmptyRow(6, 'Không có dòng nào.')}
         </tbody></table></div>`;
+      last = r; lastQ = $('#qpQ').value.trim(); $('#qpXlsx').disabled = !r.items.length;
       spMsg('');
     } catch (err) { spMsg(err.message); }
   };
+  $('#qpXlsx').onclick = (e) => uiExportList({ btn: e.currentTarget, filename: 'ICO_Tra_cuu_don_gia', title: 'Tra cứu đơn giá',
+    cols: [{ key: 'date', label: 'Ngày' }, { key: 'vendor', label: 'NCC' }, { key: 'request', label: 'Gói' }, { key: 'requestTitle', label: 'Tên gói' }, { key: 'description', label: 'Hàng' },
+      { key: 'model', label: 'Model' }, { key: 'qty', label: 'SL', fmt: 'num1' }, { key: 'unit', label: 'Đơn vị' }, { key: 'price', label: 'Đơn giá (VND)', fmt: 'int' }],
+    rows: last.items.map(i => ({ date: spDate(i.date), vendor: `${i.vendor}${i.selected ? ' (chọn)' : ''}`, request: i.request, requestTitle: i.requestTitle, description: i.description,
+      model: i.model || '', qty: Number(i.qty) || 0, unit: i.unit || '', price: Math.round(Number(i.unitPriceVnd)) || 0 })),
+    notes: [['Tìm', lastQ], last.truncated && ['Giới hạn', `Chỉ gồm ${last.items.length} dòng đầu (còn nữa).`]] });
   spOnce('#qpGo', go);
   $('#qpQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
   $('#qpQ').focus();

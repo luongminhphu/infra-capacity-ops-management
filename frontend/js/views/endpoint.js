@@ -111,7 +111,8 @@ async function renderEndpointView() {
     <section class="panel" id="epTable"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Agent Sophos</div></div></div>
       <div class="panel-toolbar infra-toolbar dc-filters"><input type="search" id="epQ" placeholder="Tìm máy, VM, IP…" value="${esc(epState.q)}" aria-label="Tìm agent">
         <select id="epH" aria-label="Sức khoẻ">${EP_HEALTH_FILTERS.map(([v, t]) => `<option value="${v}"${v === epState.h ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
-        <select id="epM" aria-label="Ghép">${EP_MATCH_FILTERS.map(([v, t]) => `<option value="${v}"${v === epState.m ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+        <select id="epM" aria-label="Ghép">${EP_MATCH_FILTERS.map(([v, t]) => `<option value="${v}"${v === epState.m ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+        ${uiXlsxButton('id="epXlsx"')}</div>
       <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Agent Sophos"><table class="data-table infra-table ep-table">
         <caption class="sr-only">Agent Sophos, VM khớp và trạng thái</caption>
         <thead><tr><th>Endpoint</th><th>VM${uiInfo('Ghép agent ↔ VM theo điểm: MAC 100, FQDN 60, tên máy 40, IP 30.', 'Ghép agent ↔ VM')}</th><th>Trạng thái</th>
@@ -124,6 +125,7 @@ async function renderEndpointView() {
   mount.querySelectorAll('[data-ep-dl]').forEach(b => {
     b.onclick = () => ({ pdf: api.endpoint.reportPdf, xlsx: api.endpoint.reportXlsx })[b.dataset.epDl].download(undefined, `ICO_Bao_ve_endpoint.${b.dataset.epDl}`);
   });
+  $('#epXlsx').onclick = epExport;
   $('#epM').onchange = (ev) => { epState.m = ev.target.value; uiSetHashParams({ m: epState.m }); epList(); };
   $('#epH').onchange = (ev) => { epState.h = ev.target.value; uiSetHashParams({ h: epState.h }); epList(); };
   mount.onclick = epClick;
@@ -212,15 +214,38 @@ function epMatchCell(e, admin) {
     + (admin && EP_UNMATCHED.includes(m.state) ? `<button class="btn btn-ghost btn-sm" type="button" data-ep-pin="${id}" aria-label="Ghép tay ${name}">Ghép tay</button>` : '');
 }
 
+/* The loaded agents after the search box and the two selects, in screen order. */
+function epFiltered() {
+  const d = epState.data, t = epState.q.trim().toLowerCase();
+  const m = epState.m, h = EP_HEALTH_TEST[epState.h], st = (e) => e.match.state;
+  return d.endpoints.filter(e => (!m || (m === 'matched' ? st(e) === 'matched' || st(e) === 'pinned' : m === 'unmatched' ? EP_UNMATCHED.includes(st(e)) : st(e) === m))
+    && (!h || h(e)) && (!t || [e.hostname, e.os, e.vm && e.vm.name, e.vm && e.vm.ip].some(x => String(x || '').toLowerCase().includes(t))))
+    .sort((a, b) => EP_LEVEL_RANK[a.level] - EP_LEVEL_RANK[b.level] || !a.vm - !b.vm || String(a.hostname || '').localeCompare(String(b.hostname || ''), 'vi'));
+}
+
+/* Plain text of the match column, shared by the Excel export (the screen draws the same facts with links). */
+function epMatchText(e) {
+  const m = e.match;
+  if (e.vm) return `ghép theo ${epBy(m.matchedBy) || '—'}${m.confidence === 'medium' ? ' · tin cậy vừa' : ''}${m.state === 'pinned' ? ` · ghép tay bởi ${m.pinnedBy || '—'}` : ''}`;
+  return [EP_STATE_TAG[m.state], m.reason].filter(Boolean).join(' · ');
+}
+
+function epExport() {
+  const sel = (id) => uiSelectText($(`#${id}`), { skipEmpty: true });
+  const list = epFiltered();
+  return uiExportList({ btn: $('#epXlsx'), filename: 'ICO_Agent_Sophos', title: 'Agent Sophos',
+    cols: [['host', 'Endpoint'], ['os', 'HĐH'], ['vm', 'VM'], ['ip', 'IP'], ['match', 'Ghép agent ↔ VM'], ['level', 'Mức'], ['health', 'Sức khoẻ'], ['tamper', 'Tamper'], ['seen', 'Liên lạc cuối']],
+    rows: list.map(e => ({ host: e.hostname || e.endpointId, os: e.os || '', vm: e.vm ? e.vm.name : '', ip: e.vm ? e.vm.ip || '' : '', match: epMatchText(e),
+      level: uiLevelText(e.level), health: `${EP_HEALTH[e.health] || e.health || ''}${e.stale ? ' · mất liên lạc' : ''}`,
+      tamper: e.tamper === false ? 'Tắt' : 'Bật', seen: uiDateText(e.lastSeenAt) })),
+    notes: [['Tìm máy, VM, IP', epState.q.trim()], ['Sức khoẻ', sel('epH')], ['Ghép', sel('epM')]] });
+}
+
 /* Filter the already loaded agents locally and redraw only the list (the search box keeps focus and caret). */
 function epList() {
   const d = epState.data, tb = $('#epRows');
   if (!d || !tb) return;
-  const t = epState.q.trim().toLowerCase();
-  const m = epState.m, h = EP_HEALTH_TEST[epState.h], st = (e) => e.match.state;
-  const list = d.endpoints.filter(e => (!m || (m === 'matched' ? st(e) === 'matched' || st(e) === 'pinned' : m === 'unmatched' ? EP_UNMATCHED.includes(st(e)) : st(e) === m))
-    && (!h || h(e)) && (!t || [e.hostname, e.os, e.vm && e.vm.name, e.vm && e.vm.ip].some(x => String(x || '').toLowerCase().includes(t))))
-    .sort((a, b) => EP_LEVEL_RANK[a.level] - EP_LEVEL_RANK[b.level] || !a.vm - !b.vm || String(a.hostname || '').localeCompare(String(b.hostname || ''), 'vi'));
+  const list = epFiltered();
   const admin = uiIsAdmin();
   const rows = list.slice(0, 1000).map(e => `<tr tabindex="-1" data-ep-row="${esc(`${e.sourceKey}|${e.endpointId}`)}"><td class="ep-c-host"><b>${esc(e.hostname || e.endpointId)}</b><span class="muted-sub">${epOs(e.os)}</span></td>
       <td class="ep-c-vm">${epMatchCell(e, admin)}</td><td class="ep-c-lv">${uiLevelPill(e.level)} <span class="muted-sub">${esc(EP_HEALTH[e.health] || e.health)}${e.stale ? ' · mất liên lạc' : ''}</span></td>

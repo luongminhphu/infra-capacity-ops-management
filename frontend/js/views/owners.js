@@ -113,6 +113,37 @@ function osRender(how = 'pick', keepSheet, listOnly = false) {
 /* Systems list order: no owner first (the verdict is about owner coverage), then the most critical (level 1), then name. */
 const osSorted = () => osState.list.slice().sort((a, b) => Number(!!a.ownerEmail) - Number(!!b.ownerEmail) || a.criticality - b.criticality || a.name.localeCompare(b.name));
 
+async function osExportSystems(btn) {
+  const f = osState.f, fc = osState.facets, label = (xs, v) => (xs.find(x => String(x.value) === String(v)) || {}).label;
+  const list = osSorted();
+  await uiExportList({ btn, filename: 'ICO_He_thong_Owner', title: 'Hệ thống & Owner',
+    cols: [{ key: 'code', label: 'Mã' }, { key: 'name', label: 'Hệ thống' }, { key: 'department', label: 'Phòng ban' }, { key: 'project', label: 'Dự án' }, { key: 'criticality', label: 'Mức quan trọng' },
+      { key: 'env', label: 'Môi trường' }, { key: 'owner', label: 'Owner' }, { key: 'ownerEmail', label: 'Email owner' }, { key: 'vms', label: 'Số VM', fmt: 'int' }],
+    rows: list.map(s => ({ code: s.code, name: s.name, department: s.department || '', project: s.project || '', criticality: s.criticalityLabel || '', env: s.envLabel || '',
+      owner: s.ownerEmail ? s.ownerName || '' : 'Chưa có owner', ownerEmail: s.ownerEmail || '', vms: s.vmCount })),
+    notes: [['Tìm', f.q], ['Owner', f.owner], ['Phòng ban', f.department], ['Mức quan trọng', f.criticality && label(fc.criticality, f.criticality)], ['Môi trường', f.env && label(fc.envs, f.env)],
+      list.length >= 500 && ['Giới hạn', 'Chỉ gồm 500 hệ thống đầu — lọc để thu hẹp.']] });
+}
+
+/* The VM list of the open system (what its table shows), IP next to the name. */
+async function osExportMembers(btn) {
+  const { s, vms } = osState.cur;
+  await uiExportList({ btn, filename: `ICO_VM_he_thong_${s.code}`.replace(/[^A-Za-z0-9_-]+/g, '_'), title: `VM của ${s.code}`,
+    cols: [{ key: 'vm', label: 'VM' }, { key: 'ip', label: 'IP' }, { key: 'vcenter', label: 'vCenter' }, { key: 'cluster', label: 'Cluster' }, { key: 'source', label: 'Nguồn gán' }, { key: 'by', label: 'Người gán' }],
+    rows: vms.map(v => ({ vm: v.vm, ip: v.ip || '', vcenter: v.vcenterKey || '', cluster: v.cluster || '', source: OS_SRC[v.source] || v.source, by: v.assignedBy || '' })),
+    notes: [['Hệ thống', `${s.code} — ${s.name}`]] });
+}
+
+/* The VMs without a system, as filtered above (the page holds the first 500). */
+async function osExportUnowned(btn) {
+  const c = osState.cov, cf = osState.cf;
+  await uiExportList({ btn, filename: 'ICO_VM_chua_thuoc_he_thong', title: 'VM chưa thuộc hệ thống',
+    cols: [{ key: 'vm', label: 'VM' }, { key: 'ip', label: 'IP' }, { key: 'folder', label: 'Thư mục' }, { key: 'vcenter', label: 'vCenter' }, { key: 'cluster', label: 'Cluster' }, { key: 'power', label: 'Bật / tắt' }],
+    rows: c.items.map(v => ({ vm: v.vm, ip: v.ip || '', folder: v.folderPath || '', vcenter: v.vcenterKey || '', cluster: v.cluster || '', power: v.powerOn ? 'Bật' : 'Tắt' })),
+    notes: [['Tên VM hoặc IP', osState.covQ], ['vCenter', cf.vcenter.join(', ')], ['Cluster', cf.cluster.join(', ')], ['Nguồn VM', { on: 'Đang bật', off: 'Đang tắt' }[cf.power]], ['Thư mục', cf.folder],
+      c.itemsTotal > c.items.length && ['Giới hạn', `Chỉ gồm ${fmtInt(c.items.length)} / ${fmtInt(c.itemsTotal)} VM.`]] });
+}
+
 function osSystemsHtml(list) {
   const f = osState.f, fc = osState.facets;
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
@@ -123,7 +154,8 @@ function osSystemsHtml(list) {
     `<label class="field"><span>Owner</span><input type="search" id="osOwner" placeholder="Email hoặc tên" value="${esc(f.owner)}"></label>
      ${uiSelectField('osDept', 'Phòng ban', opt('', 'Mọi phòng ban', f.department) + fc.departments.map(d => opt(d, d, f.department)).join(''))}
      ${uiSelectField('osCrit', 'Mức quan trọng', opt('', 'Mọi mức', f.criticality) + fc.criticality.map(c => opt(c.value, c.label, f.criticality)).join(''))}
-     ${uiSelectField('osEnv', 'Môi trường', opt('', 'Mọi môi trường', f.env) + fc.envs.map(e => opt(e.value, e.label, f.env)).join(''))}` });
+     ${uiSelectField('osEnv', 'Môi trường', opt('', 'Mọi môi trường', f.env) + fc.envs.map(e => opt(e.value, e.label, f.env)).join(''))}
+     ${uiXlsxButton('data-os-xlsx="systems"', list.length)}` });
   return uiListPage({ title: 'Hệ thống & Owner',
     sub: 'Owner là Team Lead đại diện nhóm dự án / phòng ban (email Entra). Mỗi VM thuộc tối đa một hệ thống; gán tay luôn thắng gán tự động. Mức quan trọng 1 = quan trọng nhất.',
     actions: osActions(), bar,
@@ -148,6 +180,7 @@ function osUnownedHtml() {
         <select id="osCovPower" aria-label="Nguồn VM">${opt('', 'Bật và tắt', cf.power)}${opt('on', 'Đang bật', cf.power)}${opt('off', 'Đang tắt', cf.power)}</select>
         <input type="search" id="osCovFolder" placeholder="Thư mục vCenter chứa…" value="${esc(cf.folder)}" aria-label="Lọc theo thư mục vCenter">
         ${osCovFiltered() ? '<button class="btn btn-ghost btn-sm" type="button" data-os-cov-reset>Xoá lọc</button>' : ''}
+        ${uiXlsxButton('data-os-xlsx="unowned"', c.items.length)}
       </div>`;
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VM chưa thuộc hệ thống (${fmtInt(c.itemsTotal)})</div>
       <p class="panel-sub">VM đang có trong sổ CI nhưng chưa gán hệ thống. Gán ở đây, trên thẻ VM, hoặc bằng file Excel (sheet VM).</p></div>
@@ -365,6 +398,7 @@ function osDetailHtml(s, vms) {
         <td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.cluster || '—')}</td><td>${uiTag(OS_SRC[v.source] || v.source)}<span class="muted-sub">${esc(v.assignedBy || '')}</span></td>
         ${can ? `<td><button class="btn btn-ghost btn-sm" type="button" data-os-unassign="${esc(v.ciId)}">Bỏ gán</button></td>` : ''}</tr>`).join('')
         || uiEmptyRow(can ? 5 : 4, 'Chưa có VM — gán ở tab “VM chưa có owner” hoặc trên thẻ VM.')}</tbody></table></div>
+    ${vms.length ? `<div class="sp-pane-actions">${uiXlsxButton('data-os-xlsx="members" title="Tải danh sách VM của hệ thống"')}</div>` : ''}
     <div data-os-blk="profile"></div><div data-os-blk="dr"></div><div data-os-blk="sb"></div><div data-os-blk="hs"></div>`;
 }
 
@@ -685,6 +719,8 @@ function osBind() {
       ({ pdf: api.owners.reportPdf, xlsx: api.owners.reportXlsx })[f].download({}, `vm-theo-he-thong.${f}`).catch(err => uiAlert(err.message)).finally(() => { rep.disabled = false; });
       return;
     }
+    const xl = e.target.closest('[data-os-xlsx]');
+    if (xl) { ({ systems: osExportSystems, unowned: osExportUnowned, members: osExportMembers })[xl.dataset.osXlsx](xl); return; }
     if (e.target.closest('[data-os-mail]')) { osMailDialog(); return; }
     if (e.target.closest('[data-os-export]')) { api.owners.exportXlsx.download({}, 'he-thong-owner.xlsx'); return; }
     if (e.target.closest('[data-os-clear]')) {

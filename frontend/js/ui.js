@@ -891,6 +891,38 @@ async function uiReadPrefs() {
 /* Sign-out: the next user starts from their own server copy. */
 function uiResetPrefs() { uiPrefs.data = {}; uiPrefs.loaded = false; uiPrefs.loading = null; }
 
+/* "Xuất Excel" of a list exactly as it is filtered on screen (endpoint "Bảng đang xem", api.exportFiles.exportXlsx): sheet 1 = rows
+   (plain text / numbers, same text as the screen; a VM list keeps its own IP column), sheet 2 "Ghi chú" = list name, row count, Owner
+   filter, notes [[label, value]…] (filters, cut-off; empty / false entries dropped) and export time.
+   cols = [{key, label, fmt?}] or [key, label, fmt?]; rows may be an async function (a list that must fetch more first) returning the
+   rows, or {rows, notes}. Always pass btn: it is locked while this runs; a failure is shown with uiAlert. */
+const uiXlsxButton = (attr, hasRows = true) => `<button class="btn btn-secondary btn-sm" type="button" title="Tải các dòng đang lọc" ${attr}${hasRows ? '' : ' disabled'}><i data-lucide="sheet"></i>Xuất Excel</button>`;
+/* Text of a level ('ok' / 'warn' / 'bad' / 'crit') as on screen, '' when unknown. */
+const uiLevelText = (lv) => (UI_LEVELS[lv] || [])[1] || '';
+/* Shown text of the chosen option of a <select> ('' when none) — for the "Ghi chú" sheet of an export. */
+const uiSelectText = (el, { skipEmpty = false } = {}) => (!el || !el.selectedOptions || !el.selectedOptions[0] || (skipEmpty && (!el.value || el.value === 'all')) ? '' : el.selectedOptions[0].textContent.trim());
+/* Date-time text as on screen, '' when empty — for export rows. */
+const uiDateText = (iso, style = 'full') => (iso ? uiDateTime(iso, style) : '');
+async function uiExportList({ btn = null, filename, title, cols, rows, notes = [] }) {
+  const was = btn ? btn.disabled : false;       // a redraw meanwhile may have set it: keep that
+  if (btn) btn.disabled = true;
+  try {
+    if (typeof rows === 'function') {
+      const got = await rows();
+      if (Array.isArray(got)) rows = got; else { rows = got.rows; notes = [...notes, ...(got.notes || [])]; }
+    }
+    const owner = typeof ownerScopeSummary === 'function' ? ownerScopeSummary() : '';      // the screen already follows it: say so
+    const info = [['Danh sách', title], ['Số dòng', rows.length], ['Bộ lọc Owner', owner],
+      ...notes.filter(n => n && n[1] !== false && !uiBlank(n[1]) && String(n[1]).trim() !== ''),
+      ['Xuất lúc', uiDateTime(new Date().toISOString(), 'full')]].filter(([, v]) => v !== '').map(([k, v]) => ({ k, v }));
+    const columns = cols.map(c => (Array.isArray(c) ? { key: c[0], label: c[1], fmt: c[2] || null } : { key: c.key, label: c.label, fmt: c.fmt || null }));
+    await api.exportFiles.exportXlsx.download({ body: { filename, sheets: [
+      { name: title, columns, rows },
+      { name: 'Ghi chú', columns: [{ key: 'k', label: 'Mục' }, { key: 'v', label: 'Giá trị' }], rows: info }] } }, `${filename}.xlsx`);
+  } catch (err) { uiAlert(`Không xuất được Excel: ${err.message}`); }
+  finally { if (btn) btn.disabled = was; }
+}
+
 /* Download what an API endpoint returns (PDF / Excel / CSV). Throws ApiError with the server's detail. */
 async function uiDownload(url, options = {}, fallbackName = 'download') {
   if (typeof ownerScopeApply === 'function') url = ownerScopeApply(url);       // PDF / Excel follow the owner filter

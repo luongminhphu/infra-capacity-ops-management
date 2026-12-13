@@ -35,7 +35,8 @@ function asMissingHtml(ep) {
   const more = ep.missing.length > list.length ? `<button class="btn btn-ghost btn-sm" type="button" data-as-more>Xem thêm ${fmtInt(ep.missing.length - list.length)} VM</button>` : '';
   return `<div class="table-scroll" role="region" tabindex="0" aria-label="VM thiếu agent"><table class="data-table"><caption class="sr-only">VM máy chủ chưa có agent Sophos</caption>
     <thead><tr><th>VM</th><th>IP</th><th>Loại HĐH</th></tr></thead><tbody>${list.map(m => `<tr><td>${uiEntityLink('vm', m.vm, m.vcenterKey)}</td><td>${esc(m.ip || '—')}</td><td>${esc(LIC_CATEGORY_LABEL[m.category] || m.category)}</td></tr>`).join('')}</tbody></table></div>
-    <p class="muted-sub">${fmtInt(list.length)} / ${fmtInt(ep.missing.length)} VM. ${more} <button class="btn btn-ghost btn-sm" type="button" data-nav-link="infra-endpoint">Bảo vệ endpoint</button></p>`;
+    <p class="muted-sub">${fmtInt(list.length)} / ${fmtInt(ep.missing.length)} VM. ${more} <button class="btn btn-ghost btn-sm" type="button" data-nav-link="infra-endpoint">Bảo vệ endpoint</button>
+      ${uiXlsxButton('data-as-missing-xlsx')}</p>`;
 }
 
 function asSoftwareHtml(sw) {
@@ -45,6 +46,15 @@ function asSoftwareHtml(sw) {
     ${sw.note ? `<p class="muted-sub">${esc(sw.note)}</p>` : ''}`;
 }
 
+// Plain text of one cell, shared by the table and the Excel export so both read the same.
+function asText(c, v, row, dateStyle = 'short') {
+  if (c.key === 'os' && row.osCategory && v === row.osCategory) return LIC_CATEGORY_LABEL[v] || v;   // no version known: the category label
+  if (c.key === 'product') return AS_SW[v] || v;
+  if (c.key === 'stale') return v ? 'Mất liên lạc' : '';
+  if (c.key === 'lastSeen') return v ? uiDateTime(v, dateStyle) : '';
+  return uiBlank(v) ? '' : v;
+}
+
 function asCell(c, v, row) {
   if (c.key === 'name') {
     const e = row.entity;
@@ -52,12 +62,10 @@ function asCell(c, v, row) {
     const href = e.type === 'ci' ? uiEntityHref('ci', row.name, null, e.id) : uiEntityHref(e.type, e.name, e.vc);
     return `<a class="entity-link" href="${esc(href)}"><strong>${esc(row.name)}</strong></a>`;       // label stays the row's own name
   }
-  if (c.key === 'os' && row.osCategory && v === row.osCategory) return esc(LIC_CATEGORY_LABEL[v] || v);   // no version known: the category label
-  if (c.key === 'product') return esc(AS_SW[v] || v);
   if (c.key === 'stale') return v ? uiTag('Mất liên lạc') : '';
-  if (c.key === 'lastSeen') return v ? esc(uiDateTime(v, 'short')) : '—';
   if (typeof v === 'number') return uiNumber(v);
-  return uiBlank(v) ? '—' : esc(v);
+  const t = asText(c, v, row);
+  return t === '' ? '—' : esc(t);
 }
 
 let asOpenSeq = 0;
@@ -76,9 +84,14 @@ async function asItemsDialog(group, title, type, platform, state) {
   } catch (err) { if (seq === asOpenSeq) dlg.body.innerHTML = uiError(err.message); return; }
   if (seq !== asOpenSeq) return;                // a newer dialog was opened while this one loaded
   const cols = r.columns;
-  const draw = (needle) => {
+  const pick = (needle) => {
     const n = needle.trim().toLowerCase();
-    const rows = n ? r.rows.filter(x => cols.some(c => String(x[c.key] ?? '').toLowerCase().includes(n))) : r.rows;
+    return n ? r.rows.filter(x => cols.some(c => String(x[c.key] ?? '').toLowerCase().includes(n))) : r.rows;
+  };
+  let exporting = false;
+  const draw = (needle) => {
+    const rows = pick(needle);
+    dlg.body.querySelector('[data-as-xlsx]').disabled = exporting || !rows.length;     // draw owns the button state
     dlg.body.querySelector('[data-as-body]').innerHTML = rows.map(x => `<tr>${cols.map(c => `<td${typeof x[c.key] === 'number' ? ' class="num"' : ''}>${asCell(c, x[c.key], x)}</td>`).join('')}</tr>`).join('')
       || uiEmptyRow(cols.length, 'Không có dòng nào khớp.');
     dlg.body.querySelector('[data-as-count]').textContent = `${fmtInt(rows.length)} / ${fmtInt(r.total)}${r.rows.length < r.total ? ` — chỉ hiện ${fmtInt(r.limit)} dòng đầu` : ''}`;
@@ -86,9 +99,21 @@ async function asItemsDialog(group, title, type, platform, state) {
   dlg.body.innerHTML = `${r.rows.length > 20 ? '<input type="search" class="input" data-as-q placeholder="Lọc theo tên, IP…" aria-label="Lọc danh sách">' : ''}
     <div class="table-scroll" role="region" tabindex="0" aria-label="${esc(title)}"><table class="data-table"><caption class="sr-only">${esc(title)}</caption>
     <thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody data-as-body></tbody></table></div>
-    <p class="muted-sub" data-as-count></p>`;
+    <div class="src-dialog-actions"><p class="muted-sub" data-as-count></p><span class="src-spacer"></span>
+      ${uiXlsxButton('data-as-xlsx')}</div>`;
   draw('');
   const q = dlg.body.querySelector('[data-as-q]');
+  const btn = dlg.body.querySelector('[data-as-xlsx]');
+  btn.onclick = async () => {
+    const needle = (q ? q.value : '').trim();       // read the box now: the table redraws 200 ms after typing
+    const slug = [r.group, type, platform, state].filter(Boolean).join('_').replace(/[^A-Za-z0-9_-]+/g, '_');
+    exporting = true;
+    await uiExportList({ btn, filename: `ICO_Tong_hop_tai_san_${slug}`, title, cols: cols.map(c => ({ ...c, fmt: c.key === 'sockets' || c.key === 'cores' ? 'int' : null })),
+      rows: pick(needle).map(x => Object.fromEntries(cols.map(c => [c.key, asText(c, x[c.key], x, 'full')]))),
+      notes: [['Lọc theo', needle], r.rows.length < r.total && ['Giới hạn', `Chỉ gồm ${fmtInt(r.limit)} dòng đầu của ${fmtInt(r.total)}${needle ? ', lọc trong số đó' : ''}.`]] });
+    exporting = false; draw(q ? q.value : '');
+  };
+  refreshIcons();
   if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => draw(q.value), 200); }; }
 }
 
@@ -140,6 +165,10 @@ function asDraw(mount) {
   });
   const more = mount.querySelector('[data-as-more]');
   if (more) more.onclick = () => { asState.allMissing = true; asDraw(mount); };
+  const mx = mount.querySelector('[data-as-missing-xlsx]');
+  if (mx) mx.onclick = () => uiExportList({ btn: mx, filename: 'ICO_VM_chua_co_agent_Sophos', title: 'VM chưa có agent Sophos',
+    cols: [{ key: 'vm', label: 'VM' }, { key: 'ip', label: 'IP' }, { key: 'vcenterKey', label: 'vCenter' }, { key: 'category', label: 'Loại HĐH' }],
+    rows: ep.missing.map(m => ({ ...m, category: LIC_CATEGORY_LABEL[m.category] || m.category })) });
   refreshIcons();
 }
 

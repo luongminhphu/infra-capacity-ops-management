@@ -60,11 +60,26 @@ function drVerdict(d) {
   return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có hệ thống chưa đạt RPO hoặc bản khôi phục — xem bảng theo hệ thống.', [...worst, ...extra], 'Kết luận khôi phục và DR');
 }
 
+/* The systems the list shows: filtered, worst first (the wide screen opens it). */
+function drListed() {
+  const q = drState.q.toLowerCase();
+  return drState.data.systems.filter(x => (!q || [x.code, x.name].some(v => v.toLowerCase().includes(q))) && (!drState.issues || x.level !== 'ok'))
+    .sort((a, b) => uiLevelCmp(a.level, b.level) || a.criticality - b.criticality);
+}
+
+async function drExportList(btn) {
+  await uiExportList({ btn, filename: 'ICO_Khoi_phuc_DR_he_thong', title: 'Khôi phục & DR theo hệ thống',
+    cols: [{ key: 'code', label: 'Mã hệ thống' }, { key: 'name', label: 'Tên hệ thống' }, { key: 'criticality', label: 'Mức quan trọng', fmt: 'int' }, { key: 'rpo', label: 'RPO (giờ)', fmt: 'num1' },
+      { key: 'level', label: 'Trạng thái' }, { key: 'vms', label: 'VM', fmt: 'int' }, { key: 'protected', label: 'VM có backup', fmt: 'int' }, { key: 'overRpo', label: 'VM quá RPO', fmt: 'int' },
+      { key: 'drill', label: 'Diễn tập gần nhất' }, { key: 'reasons', label: 'Lý do' }],
+    rows: drListed().map(x => ({ code: x.code, name: x.name, criticality: x.criticality, rpo: x.rpoHours, level: uiLevelText(x.level), vms: x.vms, protected: x.protected, overRpo: x.overRpo || 0,
+      drill: x.lastDrill ? `${drDate(x.lastDrill.on)} (${x.lastDrill.resultLabel})` : 'Chưa diễn tập', reasons: x.reasons.map(drReason).join('; ') })),
+    notes: [['Tìm', drState.q], ['Chỉ mục cần xử lý', drState.issues && 'Có']] });
+}
+
 /* deep: a ?sys= link opens the detail (phones: the sheet); keep: puts back a sheet that was open before the redraw. */
 function drRender(mount, deep, keep) {
-  const d = drState.data, s = d.summary, admin = uiIsAdmin(), q = drState.q.toLowerCase();
-  const systems = d.systems.filter(x => (!q || [x.code, x.name].some(v => v.toLowerCase().includes(q))) && (!drState.issues || x.level !== 'ok'))
-    .sort((a, b) => uiLevelCmp(a.level, b.level) || a.criticality - b.criticality);      // worst first: the wide screen opens it
+  const d = drState.data, s = d.summary, admin = uiIsAdmin(), systems = drListed();
   const vcsa = d.vcsa.map(v => `<tr><td>${DR_LV(v.level)}</td><td><b>${esc(v.vcenterKey)}</b><span class="muted-sub">${esc(v.location || '')}</span></td>
       <td>${drHealth(v.health)}</td>
       <td>${v.lastJobAt ? `${uiDateTime(v.lastJobAt, 'short')}<span class="muted-sub">${esc(v.lastJobStatus || '')}</span>` : '—'}</td>
@@ -81,7 +96,7 @@ function drRender(mount, deep, keep) {
   mount.innerHTML = `${uiListPage({ verdict: drVerdict(d), title: 'Theo hệ thống', sub: 'Bấm một dòng để xem từng VM: backup gần nhất và bản immutable.',
       actions: `<button class="btn btn-secondary btn-sm" type="button" data-dr-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-dr-dl="xlsx"><i data-lucide="sheet"></i>Excel</button>`,
-      bar: uiListBar({ qAttr: 'data-dr-q', q: drState.q, placeholder: 'Mã hoặc tên hệ thống', issuesAttr: 'data-dr-issues', issues: drState.issues }),
+      bar: uiListBar({ qAttr: 'data-dr-q', q: drState.q, placeholder: 'Mã hoặc tên hệ thống', issuesAttr: 'data-dr-issues', issues: drState.issues, extra: uiXlsxButton('data-dr-xlsx', systems.length) }),
       split: systems.length ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sys" aria-label="Hệ thống"><div class="hm-list"><ul class="hm-rows" id="drList" role="listbox" tabindex="0" aria-label="Hệ thống">${systems.map(drSystemRow).join('')}</ul>
         <p class="hm-hint"><span>${uiNumber(systems.length)} hệ thống</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="drDetail" aria-live="polite">${uiEmpty('Chọn một hệ thống ở danh sách bên trái.')}</div></section>`
@@ -187,7 +202,8 @@ function drBind(mount) {
     if (e.target.closest('[data-dr-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     const sys = e.target.closest('[data-dr-sys]');
     if (sys && !e.target.closest('a')) drSelect(sys.dataset.drSys, true);
-    const dl = e.target.closest('[data-dr-dl]');
+    const dl = e.target.closest('[data-dr-dl]'), xl = e.target.closest('[data-dr-xlsx]');
+    if (xl) { drExportList(xl); return; }
     try {
       if (dl) return ({ pdf: api.dr.reportPdf, xlsx: api.dr.reportXlsx })[dl.dataset.drDl].download(undefined, `ICO_Khoi_phuc_DR.${dl.dataset.drDl}`);
       if (e.target.closest('[data-dr-add]')) {

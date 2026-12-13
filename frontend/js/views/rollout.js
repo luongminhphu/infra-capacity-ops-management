@@ -68,6 +68,21 @@ function roVerdict(items) {
     : 'Chưa có kế hoạch nâng cấp nào.', [], 'Kết luận kế hoạch nâng cấp');
 }
 
+function roListed() {
+  const q = roState.q.trim().toLowerCase();
+  return roState.items.filter(p => !q || p.title.toLowerCase().includes(q)).sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
+}
+
+const roProgress = (p) => `${fmtInt(p.progress.done)} / ${fmtInt(p.progress.total)}`;
+async function roExportList(btn) {
+  await uiExportList({ btn, filename: 'ICO_Ke_hoach_nang_cap', title: 'Kế hoạch nâng cấp',
+    cols: [{ key: 'title', label: 'Kế hoạch' }, { key: 'status', label: 'Trạng thái' }, { key: 'scope', label: 'Phạm vi' }, { key: 'progress', label: 'Host xong / tổng' },
+      { key: 'firstAt', label: 'Bắt đầu' }, { key: 'lastAt', label: 'Kết thúc' }],
+    rows: roListed().map(p => ({ title: p.title, status: RO_STATUS[p.status] || p.status, scope: RO_SCOPES[p.scope] || p.scope, progress: roProgress(p),
+      firstAt: uiDateText(p.firstAt), lastAt: uiDateText(p.lastAt) })),
+    notes: [['Tìm', roState.q.trim()]] });
+}
+
 /* how: 'deep' = entered with ?id= naming another plan (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
    'keep' = after an action on the open plan (mark, close, windows) or clearing the filter: keep it even outside the list (D7). */
 function roRender(how, keep = uiSheetKeep($('#rolloutMount') || document)) {
@@ -75,17 +90,16 @@ function roRender(how, keep = uiSheetKeep($('#rolloutMount') || document)) {
   const card = $('#roCard');
   if (!card) return;
   if (roState.error) { card.innerHTML = uiError(roState.error, 'data-ro-reload'); keep(); return; }
-  const q = roState.q.trim().toLowerCase();
-  const list = roState.items.filter(p => !q || p.title.toLowerCase().includes(q)).sort((a, b) => (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1));
+  const list = roListed();
   const rows = list.map((p, n) => `<li class="hm-row" role="option" id="ro-${n}" data-ro-key="${p.id}" aria-selected="false">
       <span class="hm-lv lv-na" aria-hidden="true"></span><span class="hm-t">${esc(p.title)}</span>
       <span class="hm-r"><b>${esc(RO_STATUS[p.status] || p.status)}</b></span>
-      <span class="hm-m">${esc(`${RO_SCOPES[p.scope] || p.scope} · ${fmtInt(p.progress.done)} / ${fmtInt(p.progress.total)} host xong`)}${p.firstAt ? `<span class="muted-sub">${roSpan(p.firstAt, p.lastAt)}</span>` : ''}</span></li>`).join('');
+      <span class="hm-m">${esc(`${RO_SCOPES[p.scope] || p.scope} · ${roProgress(p)} host xong`)}${p.firstAt ? `<span class="muted-sub">${roSpan(p.firstAt, p.lastAt)}</span>` : ''}</span></li>`).join('');
   card.innerHTML = `${roVerdict(roState.items)}
     ${uiListPage({ title: 'Kế hoạch nâng cấp theo đợt',
       sub: 'Xếp host cần vá ESXi hoặc nâng firmware thành các đợt theo cluster, vẫn giữ đủ sức chứa. ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi. Tiến độ tự cập nhật theo lần đồng bộ; số liệu không áp bộ lọc owner.',
       actions: uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-ro-new><i data-lucide="plus"></i>Lập kế hoạch</button>' : '',
-      bar: uiListBar({ qAttr: 'id="roQ"', q: roState.q, placeholder: 'Tiêu đề kế hoạch…' }),
+      bar: uiListBar({ qAttr: 'id="roQ"', q: roState.q, placeholder: 'Tiêu đề kế hoạch…', extra: uiXlsxButton('data-ro-xlsx', list.length) }),
       split: `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Kế hoạch nâng cấp"><div class="hm-list">
         ${rows ? `<ul class="hm-rows" id="roList" role="listbox" tabindex="0" aria-label="Kế hoạch nâng cấp">${rows}</ul>`
           : uiEmpty(roState.items.length ? 'Không có kế hoạch khớp bộ lọc.' : uiIsAdmin() ? 'Chưa có kế hoạch. Bấm “Lập kế hoạch” để xem trước các đợt.' : 'Chưa có kế hoạch nào.')}
@@ -266,6 +280,7 @@ function roBind(mount) {
   });
   mount.addEventListener('click', async (e) => {
     const hit = (a) => e.target.closest(`[${a}]`), id = Number(roState.sel) || 0;
+    if (hit('data-ro-xlsx')) { roExportList(hit('data-ro-xlsx')); return; }
     if (hit('data-ro-reload')) { renderRolloutView(); return; }
     if (hit('data-ro-back')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     if (hit('data-ro-clear')) { roState.q = ''; uiSetHashParams({ q: '' }); roRender('keep'); return; }

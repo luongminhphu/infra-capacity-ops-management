@@ -276,6 +276,7 @@ function renderComplianceTable() {
   const rows = cpVisibleRows(all).sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || String(a.cluster).localeCompare(String(b.cluster)) || String(a.entity).localeCompare(String(b.entity)));
   $('#complianceRowCount').textContent = `${rows.length} phát hiện`;
   cpState.rows = rows;
+  $('#btnExportComplianceXlsx').disabled = !rows.length;
   const deep = cpState.deep;
   cpState.deep = '';
   const groups = ['critical', 'warning', 'info'].map(sev => {
@@ -346,10 +347,21 @@ function cpOpen(code, open, focus) {
   refreshIcons();
 }
 
+/* Excel of the findings exactly as listed (filters, hidden info rows, order). */
+const CP_XLSX_COLS = [['code', 'Mã đối soát'], ['severity', 'Mức'], ['typeLabel', 'Loại kiểm tra'], ['entity', 'Đối tượng'], ['ip', 'IP'], ['cluster', 'Cluster'],
+  ['vcenterKey', 'vCenter'], ['metric', 'Chỉ số'], ['recommendation', 'Nên làm gì']];
+function cpExport(btn) {
+  const sel = (id) => uiSelectText($(id), { skipEmpty: true });
+  return uiExportList({ btn, filename: 'ICO_Phat_hien_compliance', title: 'Phát hiện compliance', cols: CP_XLSX_COLS,
+    rows: cpState.rows.map(f => ({ ...f, severity: SEVERITY_LABEL[f.severity] })),
+    notes: [['Tìm', $('#complianceSearch').value.trim()], ['Mức độ', sel('#complianceSeverityFilter')], ['Loại kiểm tra', sel('#complianceTypeFilter')]] });
+}
+
 function cpBind() {
   const list = $('#complianceList');
   if (!list || cpState.bound) return;
   cpState.bound = true;
+  $('#btnExportComplianceXlsx').onclick = (e) => cpExport(e.currentTarget);
   list.addEventListener('click', (e) => { const o = e.target.closest('[data-cp]'); if (o) cpOpen(o.dataset.cp, true); });
   list.addEventListener('keydown', (e) => uiListKeys(e, 'cp', cpState.selected, (c) => cpOpen(c, false, true), () => uiFocusDetail('#complianceDetail')));
   $('#complianceDetail').addEventListener('click', (e) => {

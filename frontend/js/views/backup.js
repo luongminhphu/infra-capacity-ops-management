@@ -11,6 +11,9 @@ const BK_TTL_MS = 60 * 1000;
 const BK_STATUS = { ok: UI_LEVELS.ok[1], warn: UI_LEVELS.warn[1], crit: UI_LEVELS.crit[1], na: 'Không hoạt động' };
 const BK_SEV = { critical: { cls: 'crit', label: BK_STATUS.crit }, warning: { cls: 'warn', label: BK_STATUS.warn }, info: { cls: 'na', label: UI_LEVELS.info[1] } };
 const BK_OUTCOME = { success: { cls: 'ok', label: 'Thành công' }, partial: { cls: 'warn', label: 'Một phần' }, failed: { cls: 'crit', label: 'Lỗi' }, running: { cls: 'na', label: 'Đang chạy' } };
+/* Shared by the <select>, the table and the Excel notes. */
+const BK_JOB_CAT = [['backup', 'Backup'], ['copy', 'Nhân bản (DR)'], ['restore', 'Restore'], ['all', 'Mọi loại job']];
+const BK_COV_STATE = { unprotected: 'Chưa backup', failing: 'Có job nhưng lỗi' };
 const BK_READY = Object.fromEntries(['ok', 'warn', 'crit'].map(k => [k, { cls: k, label: BK_STATUS[k] }]));
 
 function bkState() {
@@ -61,15 +64,25 @@ async function bkLoad(force) {
   }
 }
 
+const bkJobsQuery = (limit) => {
+  const st = bkState(), f = st.jobFilter;
+  return Object.fromEntries(Object.entries({ server: st.server, days: st.days, outcome: f.outcome === 'all' ? '' : f.outcome, category: f.category, q: f.q, limit }).filter(([, v]) => v !== '' && v !== null && v !== undefined));
+};
+
 /* Only the list is redrawn while loading, so the search box keeps focus and what is typed. */
 async function bkLoadJobs() {
   const st = bkState();
-  const f = st.jobFilter, seq = st.jobSeq = (st.jobSeq || 0) + 1;
-  const draw = () => { const el = $('#bkJobsList'); if (el) el.innerHTML = bkJobsList(); else renderBackupBody(); };
+  const seq = st.jobSeq = (st.jobSeq || 0) + 1;
+  const draw = () => {
+    const el = $('#bkJobsList');
+    if (el) el.innerHTML = bkJobsList(); else renderBackupBody();
+    const xl = $('[data-bk-xlsx="jobs"]');
+    if (xl) xl.disabled = !(st.jobs && st.jobs.rows && st.jobs.rows.length);
+  };
   st.jobs = { loading: true };
   draw();
   let res;
-  try { res = await api.backup.jobs({ query: Object.fromEntries(Object.entries({ server: st.server, days: st.days, outcome: f.outcome === 'all' ? '' : f.outcome, category: f.category, q: f.q, limit: 1000 }).filter(([, v]) => v !== '' && v !== null && v !== undefined)) }); }
+  try { res = await api.backup.jobs({ query: bkJobsQuery(1000) }); }
   catch (err) { res = { error: err.message }; }
   if (seq !== st.jobSeq) return;
   st.jobs = res;
@@ -111,7 +124,7 @@ function renderBackupHead() {
       </div>
       ${st.sub === 'diagnose' ? '' : `<div class="panel-toolbar">
         ${uiIsAdmin() && st.server !== 'all' ? `<button class="btn btn-secondary btn-sm" id="bkSync" type="button"><i data-lucide="refresh-cw"></i>Đồng bộ ${esc(st.server)}</button>` : ''}
-        <button class="btn btn-secondary btn-sm" id="bkXlsx" type="button"><i data-lucide="sheet"></i>Xuất Excel</button>
+        <button class="btn btn-secondary btn-sm" id="bkXlsx" type="button"><i data-lucide="sheet"></i>Excel báo cáo</button>
         <button class="btn btn-secondary btn-sm" id="bkPdfTech" type="button"><i data-lucide="file-text"></i>PDF Kỹ thuật</button>
         <button class="btn btn-primary btn-sm" id="bkPdf" type="button"><i data-lucide="file-text"></i>PDF Điều hành</button>
       </div>`}
@@ -293,13 +306,45 @@ function bkOverview(s) {
 /* Client & RPO as list → detail (pages/danh-sach.md): grouped by assessment, worst first; the detail pane
    holds what the 11-column table spread across a row. Same rows / filters / thresholds as before. */
 const BK_CL_ORDER = { crit: 0, warn: 1, ok: 2, na: 3 };
+/* The clients the list shows: filtered, grouped by level (the same array feeds the list and the Excel export). */
+function bkClientsListed(clients, f) {
+  const q = f.q.trim().toLowerCase();
+  return clients.filter(c => (f.status === 'all' || c.status === f.status) && (!q || `${c.client} ${c.ip || ''} ${c.policies.join(' ')}`.toLowerCase().includes(q)))
+    .sort((a, b) => (BK_CL_ORDER[a.status] ?? 9) - (BK_CL_ORDER[b.status] ?? 9));   // stable: keeps server order inside a group
+}
+
+async function bkExportClients(btn) {
+  const st = bkState(), f = st.clientFilter, list = bkClientsListed(st.summary.clients || [], f);
+  await uiExportList({ btn, filename: 'ICO_Backup_client_RPO', title: 'Client & RPO',
+    cols: [{ key: 'client', label: 'Client' }, { key: 'ip', label: 'IP' }, { key: 'status', label: 'Đánh giá' }, { key: 'statusLabel', label: 'Tình trạng' }, { key: 'policies', label: 'Policy' },
+      { key: 'lastSuccessAt', label: 'Thành công gần nhất' }, { key: 'hours', label: 'Đã qua (giờ)', fmt: 'num1' }, { key: 'fail', label: 'Lỗi liên tiếp', fmt: 'int' }],
+    rows: list.map(c => ({ client: c.client, ip: c.ip || '', status: BK_STATUS[c.status] || '', statusLabel: c.statusLabel || '', policies: c.policies.join(', '),
+      lastSuccessAt: c.lastSuccessAt ? uiDateTime(c.lastSuccessAt, 'full') : 'Chưa có', hours: c.lastSuccessAt ? c.hoursSinceSuccess : '', fail: c.consecutiveFail || 0 })),
+    notes: [['Đánh giá', f.status !== 'all' && BK_STATUS[f.status]], ['Tìm', f.q.trim()], ['Máy chủ backup', st.server !== 'all' && st.server]] });
+}
+
+/* All jobs of the current filter (one call, API max 5.000); the screen holds 1.000. */
+async function bkExportJobs(btn) {
+  const st = bkState(), f = st.jobFilter;
+  const code = (r) => `${r.status !== null && r.status !== undefined ? `${r.status} · ` : ''}${r.statusText || ''}`;
+  await uiExportList({ btn, filename: 'ICO_Backup_job', title: 'Job backup',
+    cols: [{ key: 'jobId', label: 'Job ID' }, { key: 'jobType', label: 'Loại' }, { key: 'client', label: 'Client' }, { key: 'ip', label: 'IP' }, { key: 'policy', label: 'Policy / lịch' },
+      { key: 'start', label: 'Bắt đầu' }, { key: 'minutes', label: 'Thời lượng (phút)', fmt: 'int' }, { key: 'gb', label: 'GB', fmt: 'num1' }, { key: 'outcome', label: 'Kết quả' }, { key: 'code', label: 'Mã · mô tả' }],
+    rows: async () => {
+      const j = st.jobs.rows.length < st.jobs.total ? await api.backup.jobs({ query: bkJobsQuery(5000) }) : st.jobs;
+      return { rows: j.rows.map(r => ({ jobId: String(r.jobId), jobType: r.jobType || '', client: r.clientName || '', ip: r.ip || '', policy: [r.policyName, r.scheduleLabel].filter(Boolean).join(' · '),
+        start: uiDateText(r.startTime), minutes: r.elapsedSec ? Math.round(r.elapsedSec / 60) : '', gb: (r.kbytes || 0) / 1048576, outcome: BK_OUTCOME[r.outcome].label, code: code(r) })),
+        notes: [j.rows.length < j.total && ['Giới hạn', `Chỉ gồm ${bkNum(j.rows.length)} / ${bkNum(j.total)} job.`]] };
+    },
+    notes: [['Kết quả', f.outcome !== 'all' && (BK_OUTCOME[f.outcome] || {}).label], ['Loại job', f.category !== 'all' && (BK_JOB_CAT.find(([k]) => k === f.category) || [])[1]], ['Tìm', f.q.trim()],
+      ['Máy chủ backup', st.server !== 'all' && st.server], ['Số ngày', st.days]] });
+}
+
 function bkClients(s) {
   const st = bkState(), f = st.clientFilter;
-  const q = f.q.trim().toLowerCase();
   // The selection is the client NAME (audit FE-20): an array index pointed at another client after a filter / reload.
   const all = (s.clients || []).map((c, i) => ({ ...c, _i: i }));
-  const list = all.filter(c => (f.status === 'all' || c.status === f.status) && (!q || `${c.client} ${c.ip || ''} ${c.policies.join(' ')}`.toLowerCase().includes(q)))
-    .sort((a, b) => (BK_CL_ORDER[a.status] ?? 9) - (BK_CL_ORDER[b.status] ?? 9));   // stable: keeps server order inside a group
+  const list = bkClientsListed(all, f);
   const cnt = (k) => all.filter(c => k === 'all' || c.status === k).length;
   if (!list.some(c => c.client === st.clientSel)) st.clientSel = list.length ? list[0].client : null;
   const groups = ['crit', 'warn', 'ok', 'na'].map(k => {
@@ -320,6 +365,7 @@ function bkClients(s) {
         <div class="panel-toolbar">
           <select data-bk-filter="clientStatus" aria-label="Lọc theo đánh giá">${['all', 'crit', 'warn', 'ok'].map(k => `<option value="${k}" ${f.status === k ? 'selected' : ''}>${k === 'all' ? 'Tất cả' : BK_STATUS[k]} (${cnt(k)})</option>`).join('')}</select>
           <span class="search-box"><i data-lucide="search"></i><input type="text" data-bk-filter="clientQ" placeholder="Tìm client / IP / policy" aria-label="Tìm client, IP hoặc policy" value="${esc(f.q)}"/></span>
+          ${uiXlsxButton('data-bk-xlsx="clients"', list.length)}
         </div></div>
       <div class="hm-split hm-sheet cp-split" data-sel-param="sel">
         <div class="hm-list"><ul class="hm-rows" id="bkClientList" role="listbox" tabindex="0" aria-label="Client backup, nhóm theo đánh giá"${sel ? ` aria-activedescendant="bkc-${sel._i}"` : ''}>${groups || `<li role="presentation">${uiEmpty('Không có client phù hợp.')}</li>`}</ul>
@@ -388,7 +434,7 @@ function bkJobsList() {
   return `<div class="table-scroll bk-job-table"><table class="data-table"><thead><tr><th>Job ID</th><th>Loại</th><th>Client</th><th>IP</th><th>Policy / lịch</th><th>Bắt đầu</th><th class="num">Thời lượng</th><th class="num">GB</th><th>Kết quả</th><th>Mã · mô tả</th></tr></thead>
       <tbody>${rows || uiEmptyRow(10, 'Không có job phù hợp.')}</tbody></table></div>
     <ul class="bk-job-cards" aria-label="Job backup">${cards || `<li>${uiEmpty('Không có job phù hợp.')}</li>`}</ul>
-    <div class="row-count">${j.rows.length < j.total ? `Hiển thị ${j.rows.length} / ` : ''}${bkNum(j.total)} job — danh sách đầy đủ trong file Excel.</div>
+    <div class="row-count">${j.rows.length < j.total ? `Hiển thị ${j.rows.length} / ` : ''}${bkNum(j.total)} job. Nút Xuất Excel ở thanh lọc tải đủ các job đang lọc.</div>
     ${bkProbeBox()}`;
 }
 
@@ -421,22 +467,39 @@ function bkJobs() {
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Job backup</div><p class="panel-sub">Job của máy chủ backup trong kỳ đã chọn (lưu lịch sử theo mỗi lần đồng bộ).</p></div>
         <div class="panel-toolbar">
-          <select data-bk-filter="jobOutcome" aria-label="Lọc theo kết quả job">${[['all', 'Mọi kết quả'], ['failed', 'Lỗi'], ['partial', 'Một phần'], ['success', 'Thành công'], ['running', 'Đang chạy']].map(([k, l]) => `<option value="${k}" ${f.outcome === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-          <select data-bk-filter="jobCategory" aria-label="Lọc theo loại job">${[['backup', 'Backup'], ['copy', 'Nhân bản (DR)'], ['restore', 'Restore'], ['all', 'Mọi loại job']].map(([k, l]) => `<option value="${k}" ${f.category === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <select data-bk-filter="jobOutcome" aria-label="Lọc theo kết quả job">${[['all', 'Mọi kết quả'], ...['failed', 'partial', 'success', 'running'].map(k => [k, BK_OUTCOME[k].label])].map(([k, l]) => `<option value="${k}" ${f.outcome === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <select data-bk-filter="jobCategory" aria-label="Lọc theo loại job">${BK_JOB_CAT.map(([k, l]) => `<option value="${k}" ${f.category === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <span class="search-box bk-job-q"><i data-lucide="search"></i><input type="text" data-bk-filter="jobQ" aria-label="Tìm job" placeholder="Client, policy, job, mã lỗi" value="${esc(f.q)}"/></span>
+          ${uiXlsxButton('data-bk-xlsx="jobs"', !!(bkState().jobs && bkState().jobs.rows && bkState().jobs.rows.length))}
         </div></div>
       <div id="bkJobsList">${bkJobsList()}</div>
     </section>`;
+}
+
+/* VM needing a backup check: the list as filtered on screen (the same array feeds the table and the Excel export). */
+function bkCovListed(cov, f) {
+  const q = f.q.trim().toLowerCase();
+  const pass = (v) => (f.vc === 'all' || (v.vcenterKey || 'import') === f.vc) && (f.cl === 'all' || v.cluster === f.cl);
+  const vms = (f.state === 'unprotected' ? cov.unprotectedVms : f.state === 'failing' ? cov.failingVms : cov.unprotectedVms.concat(cov.failingVms))
+    .filter(v => pass(v) && (!q || `${v.vm} ${v.cluster} ${v.host || ''} ${v.ip || ''}`.toLowerCase().includes(q)));
+  return { vms, pass };
+}
+
+async function bkExportCoverage(btn) {
+  const st = bkState(), f = st.covFilter, { vms } = bkCovListed(st.summary.coverage, f);
+  await uiExportList({ btn, filename: 'ICO_Backup_do_phu_VM', title: 'VM cần xác nhận backup',
+    cols: [{ key: 'vm', label: 'VM' }, { key: 'ip', label: 'IP' }, { key: 'vc', label: 'vCenter' }, { key: 'cluster', label: 'Cluster' }, { key: 'host', label: 'Host' },
+      { key: 'vcpu', label: 'vCPU', fmt: 'int' }, { key: 'ram', label: 'RAM (GB)', fmt: 'num1' }, { key: 'disk', label: 'Disk (GB)', fmt: 'num1' }, { key: 'state', label: 'Tình trạng' }],
+    rows: vms.map(v => ({ vm: v.vm, ip: v.ip || '', vc: v.vcenterKey || '', cluster: v.cluster || '', host: v.host || '', vcpu: v.vcpu, ram: v.ramGB, disk: v.diskGB,
+      state: BK_COV_STATE[v.state] })),
+    notes: [['Tình trạng', BK_COV_STATE[f.state]], ['vCenter', f.vc !== 'all' && f.vc], ['Cluster', f.cl !== 'all' && f.cl], ['Tìm', f.q.trim()]] });
 }
 
 function bkCoverage(s) {
   const cov = s.coverage;
   if (!cov.available) return `${bkScopePanel(cov)}<section class="table-card"><div class="empty-note">Chưa có inventory vCenter để đối chiếu. Bấm “Đồng bộ ngay” (vCenter) — trang này tự cập nhật sau khi đồng bộ xong.</div></section>`;
   const f = bkState().covFilter;
-  const q = f.q.trim().toLowerCase();
-  const pass = (v) => (f.vc === 'all' || (v.vcenterKey || 'import') === f.vc) && (f.cl === 'all' || v.cluster === f.cl);
-  const vms = (f.state === 'unprotected' ? cov.unprotectedVms : f.state === 'failing' ? cov.failingVms : cov.unprotectedVms.concat(cov.failingVms))
-    .filter(v => pass(v) && (!q || `${v.vm} ${v.cluster} ${v.host || ''} ${v.ip || ''}`.toLowerCase().includes(q)));
+  const { vms, pass } = bkCovListed(cov, f);
   const vcOpts = [...new Set(cov.byCluster.map(c => c.vcenterKey))].sort();
   const clOpts = [...new Set(cov.byCluster.filter(c => f.vc === 'all' || c.vcenterKey === f.vc).map(c => c.cluster))].sort();
   const byCl = cov.byCluster.filter(c => pass({ vcenterKey: c.vcenterKey, cluster: c.cluster })).map(c => `<tr><td>${esc(c.vcenterKey)}</td><td><b>${esc(c.cluster)}</b></td><td class="num">${c.total}</td><td class="num">${c.protected}</td>
@@ -444,7 +507,7 @@ function bkCoverage(s) {
   const all = f.state === 'all';   // one state chosen = the column would repeat the filter
   const rows = vms.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey)}</td><td>${esc(v.vcenterKey || '')}</td><td>${uiEntityLink('cluster', v.cluster, v.vcenterKey, false)}</td><td>${esc(v.host || '—')}</td><td>${esc(v.ip || '—')}</td>
     <td class="num">${bkNum(v.vcpu)}</td><td class="num">${bkNum(v.ramGB)}</td><td class="num">${bkNum(v.diskGB)}</td>
-    ${all ? `<td>${v.state === 'unprotected' ? bkPill('crit', 'Chưa backup') : bkPill('warn', 'Có job nhưng lỗi')}</td>` : ''}</tr>`).join('');
+    ${all ? `<td>${v.state === 'unprotected' ? bkPill('crit', BK_COV_STATE.unprotected) : bkPill('warn', BK_COV_STATE.failing)}</td>` : ''}</tr>`).join('');
   const k = [['VM đang chạy' + (cov.scopeActive ? ' (trong phạm vi)' : ''), bkNum(cov.total), `Không tính ${cov.poweredOff} VM tắt · ${cov.excluded} VM loại trừ theo tên${cov.scopeActive ? ` · ${cov.outOfScope} VM ngoài phạm vi` : ''}`],
              ['Có backup', bkNum(cov.protected), `Thành công trong ${s.thresholds.coverage_days} ngày · ${bkPct(cov.pct)}`],
              ['Có job nhưng lỗi', bkNum(cov.failing), 'Có trong policy / có job, chưa thành công'],
@@ -463,8 +526,9 @@ function bkCoverage(s) {
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VM cần xác nhận backup</div><p class="panel-sub">Xác nhận với System Owner: bổ sung vào policy / query VMware hoặc ghi nhận ngoại lệ (thêm từ khoá loại trừ ở trang Nguồn &amp; ngưỡng).</p></div>
         <div class="panel-toolbar">
           ${filt}
-          <select data-bk-filter="covState">${[['unprotected', 'Chưa backup'], ['failing', 'Có job nhưng lỗi'], ['all', 'Cả hai']].map(([kk, l]) => `<option value="${kk}" ${f.state === kk ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <select data-bk-filter="covState">${[...Object.entries(BK_COV_STATE), ['all', 'Cả hai']].map(([kk, l]) => `<option value="${kk}" ${f.state === kk ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <span class="search-box"><i data-lucide="search"></i><input type="text" data-bk-filter="covQ" placeholder="Tìm VM / host / IP" value="${esc(f.q)}"/></span>
+          ${uiXlsxButton('data-bk-xlsx="coverage"', vms.length)}
         </div></div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>vCenter</th><th>Cluster</th><th>Host</th><th>IP</th><th class="num">vCPU</th><th class="num">RAM (GB)</th><th class="num">Disk (GB)</th>${all ? '<th>Tình trạng</th>' : ''}</tr></thead>
       <tbody>${rows || uiEmptyRow(all ? 9 : 8, 'Không có VM nào.')}</tbody></table></div>
@@ -834,6 +898,8 @@ function bindBackupBody() {
     }
     night(e);
     if (e.target.closest('[data-bk-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
+    const xl = e.target.closest('[data-bk-xlsx]');
+    if (xl) { ({ jobs: bkExportJobs, clients: bkExportClients, coverage: bkExportCoverage })[xl.dataset.bkXlsx](xl); return; }
     const cl = e.target.closest('[data-bk-client]');
     if (cl) { bkClientSelect(cl.dataset.bkClient); return; }
     const a = e.target.closest('[data-bk-action]');

@@ -78,6 +78,21 @@ function dcFiltered(items) {
     && (!q || [a.deviceId, a.serial, a.assetTag, a.brand, a.model, a.business, a.location, a.env].join(' ').toLowerCase().includes(q)));
 }
 
+/* Status word of a device, shared by the list rows and the Excel. */
+const dcStatusText = (a) => (a.removed ? (a.disposedOn ? `${a.exitKind === 'transfer' ? 'Luân chuyển HN' : 'Thanh lý'} ${dcDate(a.disposedOn)}` : 'Đã thanh lý') : a.noData ? 'Chưa đủ dữ liệu' : a.levelText);
+const dcCovText = (c) => `${(DC_COV[c.state] || DC_COV.none)[2]}${c.endDate ? ` đến ${dcDate(c.endDate)}` : ''}`;
+const DC_XLSX_COLS = [['deviceId', 'Thiết bị'], ['categoryLabel', 'Nhóm'], ['business', 'Chức năng'], ['env', 'Môi trường'], ['brand', 'Hãng'], ['model', 'Model'], ['serial', 'SN'],
+  ['assetTag', 'Asset tag'], ['location', 'Vị trí'], ['acquiredOn', 'Đưa vào dùng'], ['ageText', 'Tuổi'], ['status', 'Trạng thái'], ['hw', 'Bảo hành phần cứng'], ['license', 'License / firmware'],
+  ['decision', 'Quyết định vòng đời'], ['reasons', 'Lý do']];
+async function dcExport(btn) {
+  const d = dcState.data, sel = (id) => uiSelectText($(id), { skipEmpty: true });
+  const rows = dcFiltered(d.items).map(a => ({ ...a, acquiredOn: a.acquiredOn ? dcDate(a.acquiredOn) : '', status: dcStatusText(a), hw: dcCovText(a.hw), license: dcCovText(a.license),
+    decision: a.decision ? [a.decision.label, a.decision.reasonLabel, a.decision.until ? dcDate(a.decision.until) : '', a.decision.note].filter(Boolean).join(' · ') : '', reasons: a.reasons.join('; ') }));
+  await uiExportList({ btn, filename: 'ICO_Thiet_bi_Data_Center', title: 'Thiết bị Data Center', cols: DC_XLSX_COLS, rows,
+    notes: [['Tìm', dcState.q.trim()], ['Nhóm thiết bị', sel('#dcCat')], ['Trạng thái', sel('#dcLevel')], ['Tuổi thiết bị', sel('#dcAge')], ['Chỉ mục cần xử lý', dcState.onlyIssues && 'Có'],
+      ['Thiết bị đã thanh lý', dcState.showRemoved && 'Có hiện']] });
+}
+
 /* openSheet: a deep link (?id=) opens the detail as a sheet on phones. */
 function dcRender(openSheet) {
   const mount = $('#dcAssetsMount');
@@ -110,7 +125,7 @@ function dcRender(openSheet) {
   const rows = shown.map(a => `<li class="hm-row${pick ? ' has-pick' : ''}" role="option" id="dc-${esc(a.id)}" data-dc-id="${esc(a.id)}" aria-selected="${a.id === dcState.cur}">
       <span class="hm-lv lv-${a.removed || a.noData ? 'na' : esc(a.level)}" aria-hidden="true"></span>${pick ? `<input type="checkbox" class="hm-pick" data-dc-sel="${esc(a.id)}"${dcState.sel.has(a.id) ? ' checked' : ''} aria-label="Chọn ${esc(a.deviceId || a.serial || '')}">` : ''}
       <span class="hm-t">${a.host && typeof uiEntityLink === 'function' ? uiEntityLink('host', a.host, a.vcenterKey) : esc(a.deviceId || '—')}</span>
-      <span class="hm-r"><b>${a.removed ? esc(a.disposedOn ? `${a.exitKind === 'transfer' ? 'Luân chuyển HN' : 'Thanh lý'} ${dcDate(a.disposedOn)}` : 'Đã thanh lý') : esc(a.noData ? 'Chưa đủ dữ liệu' : a.levelText)}</b>${esc(a.ageText)}</span>
+      <span class="hm-r"><b>${esc(dcStatusText(a))}</b>${esc(a.ageText)}</span>
       <span class="hm-m">${esc([[a.brand, a.model].filter(Boolean).join(' '), a.serial, a.business || a.categoryLabel, a.env, a.location].filter(Boolean).join(' · '))}</span></li>`).join('');
   const allOn = shown.length > 0 && shown.every(a => dcState.sel.has(a.id));
   const keep = uiSheetKeep(mount);
@@ -120,7 +135,8 @@ function dcRender(openSheet) {
       <label class="infra-check"><input type="checkbox" id="dcRemoved"${dcState.showRemoved ? ' checked' : ''}> Hiện thiết bị đã thanh lý / luân chuyển</label></div></details>`;
   const bar = uiListBar({ qAttr: 'id="dcQ"', q: dcState.q, placeholder: 'Tên, SN, asset tag, model…', issuesAttr: 'id="dcIssues"', issues: dcState.onlyIssues,
     extra: `${uiSelectField('dcCat', 'Nhóm thiết bị', `${opt('', 'Mọi nhóm', dcState.cat)}${opt('server', 'Máy chủ', dcState.cat)}${opt('storage', 'Lưu trữ', dcState.cat)}${opt('network', 'Mạng', dcState.cat)}${opt('other', 'Khác', dcState.cat)}`)}
-      ${uiSelectField('dcLevel', 'Trạng thái', `${opt('', 'Mọi trạng thái', dcState.level)}${opt('crit', 'VƯỢT NGƯỠNG', dcState.level)}${opt('bad', 'CẢNH BÁO', dcState.level)}${opt('warn', 'THEO DÕI', dcState.level)}${opt('ok', 'AN TOÀN', dcState.level)}${opt('nodata', 'Chưa đủ dữ liệu', dcState.level)}`)}${more}` });
+      ${uiSelectField('dcLevel', 'Trạng thái', `${opt('', 'Mọi trạng thái', dcState.level)}${opt('crit', 'VƯỢT NGƯỠNG', dcState.level)}${opt('bad', 'CẢNH BÁO', dcState.level)}${opt('warn', 'THEO DÕI', dcState.level)}${opt('ok', 'AN TOÀN', dcState.level)}${opt('nodata', 'Chưa đủ dữ liệu', dcState.level)}`)}${more}
+      ${uiXlsxButton('data-dc-xlsx', list.length)}` });
   const rule = `Ngưỡng: dùng từ ${limitY} năm CẢNH BÁO (không còn bảo hành phần cứng: VƯỢT NGƯỠNG), từ ${warnY} năm THEO DÕI. Thiết bị đủ ${limitY} năm trong năm kế hoạch được gợi ý ở Ngân sách → Kế hoạch năm sau → “Thay thế thiết bị” (Capex). Bảo hành / license: Opex có số serial trùng${d.opexDetail ? '' : ' (chi tiết hợp đồng cần quyền xem Chi phí)'}.`;
   const split = `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Thiết bị Data Center"><div class="hm-list">
         ${pick ? `<div class="hm-bulk"><label><input type="checkbox" id="dcSelAll"${allOn ? ' checked' : ''}> Chọn tất cả đang hiện</label></div><div class="dc-bulk" id="dcBulk" role="status"></div>` : ''}
@@ -393,6 +409,8 @@ function dcBind() {
     dcRender();
   });
   mount.addEventListener('click', async (e) => {
+    const xl = e.target.closest('[data-dc-xlsx], [data-dc-wxlsx]');
+    if (xl) { await (xl.hasAttribute('data-dc-xlsx') ? dcExport(xl) : dcWarrantyExport(xl)); return; }
     if (e.target.closest('[data-dc-reload]')) { mount.innerHTML = uiLoading(); await dcLoad(); dcRender(); return; }
     if (e.target.closest('[data-dc-import]')) { dcImportDialog(); return; }
     if (e.target.closest('[data-dc-add]')) { dcForm(null); return; }
@@ -421,11 +439,22 @@ function dcWarrantyVerdict(w) {
   return uiVerdict(worst, 'Bảo hành Dell ↔ Opex', `${fmtInt(w.items.length)} máy chủ cần đối chiếu bảo hành (${counts}).`, reasons, 'Kết luận bảo hành');
 }
 
+const dcWarrantyList = (w) => w.items.filter(i => !dcState.wCase || i.case === dcState.wCase);
+async function dcWarrantyExport(btn) {
+  const cols = [['code', 'Mã đối soát'], ['host', 'Máy chủ'], ['name', 'Tên OME'], ['serviceTag', 'Service tag'], ['model', 'Model'], ['dellEnd', 'Bảo hành Dell đến'], ['dellService', 'Gói dịch vụ Dell'],
+    ['opex', 'Opex bảo hành'], ['systems', 'Hệ thống mức 1–2'], ['vms', 'VM đang chạy', 'int'], ['caseLabel', 'Chênh lệch'], ['level', 'Mức']];
+  const rows = dcWarrantyList(dcState.warranty).map(i => ({ ...i, host: i.host || i.name, dellEnd: i.dellEnd ? dcDate(i.dellEnd) : '',
+    opex: i.opex ? [i.opex.code || (DC_COV[i.opex.state] || DC_COV.none)[2], i.opex.title, i.opex.end ? `hết ${dcDate(i.opex.end)}` : ''].filter(Boolean).join(' · ') : 'Chưa có Opex',
+    systems: i.systems.map(x => `${x.code} (mức ${x.criticality})`).join(', '), level: uiLevelText(i.level) }));
+  await uiExportList({ btn, filename: 'ICO_Bao_hanh_Dell_Opex', title: 'Bảo hành Dell - Opex', cols, rows,
+    notes: [['Loại chênh lệch', uiSelectText($('#dcWCase'), { skipEmpty: true })]] });
+}
+
 function dcWarrantyHtml(w) {
   if (!w || !w.configured) return '';
   const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
   const count = (c) => w.items.filter(i => i.case === c).length;
-  const list = w.items.filter(i => !dcState.wCase || i.case === dcState.wCase);
+  const list = dcWarrantyList(w);
   const opex = (o) => !o ? '<span class="muted-sub">Chưa có Opex</span>'
     : `${o.code ? `<span class="mono">${esc(o.code)}</span>` : esc(DC_COV[o.state] ? DC_COV[o.state][2] : o.state)}<span class="muted-sub">${o.title ? esc(o.title) + ' · ' : ''}hết ${dcDate(o.end)}</span>`;
   const rows = list.slice(0, 500).map(i => `<tr>
@@ -439,7 +468,8 @@ function dcWarrantyHtml(w) {
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Bảo hành Dell ↔ Opex</div>
       <p class="panel-sub">Máy chủ Dell trong OpenManage Enterprise, ghép service tag với danh sách SN của Opex bảo hành phần cứng.
         Cập nhật bảo hành: ${w.warrantyAt ? uiDateTime(w.warrantyAt, 'short') : 'chưa đọc'}.</p></div>
-      <div class="panel-toolbar infra-toolbar"><select id="dcWCase" class="dc-wcase" aria-label="Loại chênh lệch">${opt('', `Mọi loại (${fmtInt(w.items.length)})`, dcState.wCase)}${w.cases.map(c => opt(c.case, `${DC_WCASE_SHORT[c.case] || c.label} (${fmtInt(count(c.case))})`, dcState.wCase)).join('')}</select></div></div>
+      <div class="panel-toolbar infra-toolbar"><select id="dcWCase" class="dc-wcase" aria-label="Loại chênh lệch">${opt('', `Mọi loại (${fmtInt(w.items.length)})`, dcState.wCase)}${w.cases.map(c => opt(c.case, `${DC_WCASE_SHORT[c.case] || c.label} (${fmtInt(count(c.case))})`, dcState.wCase)).join('')}</select>
+        ${uiXlsxButton('data-dc-wxlsx', list.length)}</div></div>
     ${w.items.length ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Đối chiếu bảo hành Dell và Opex"><table class="data-table infra-table">
       <caption class="sr-only">Đối chiếu bảo hành Dell và Opex</caption>
       <thead><tr><th>Mã đối soát</th><th>Máy chủ</th><th>Bảo hành Dell đến</th><th>Opex bảo hành</th><th>Hệ thống mức 1–2</th><th>Chênh lệch</th><th>Mức</th></tr></thead>

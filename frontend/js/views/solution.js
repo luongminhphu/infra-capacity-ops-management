@@ -51,9 +51,17 @@ function solBar(id, buttons, msgId) {
       <span class="src-spacer"></span>${buttons}</div>`;
 }
 /* Search box (+ optional vendor chips) over a list table: filters the rows in place by their text, no re-render. */
-function solSearchHtml(id, placeholder, vendors) {
+function solSearchHtml(id, placeholder, vendors, xlsxAttr) {
   return `<div class="sp-search-row"><label class="sr-only" for="${id}">Tìm</label><input id="${id}" type="search" placeholder="${esc(placeholder)}" data-sol-q>
-    ${vendors && vendors.length > 1 ? `<div class="hm-views" role="group" aria-label="Lọc theo hãng">${vendors.map(v => `<button class="hm-view" type="button" data-sol-vendor="${esc(v)}" aria-pressed="false">${esc(v)}</button>`).join('')}</div>` : ''}</div>`;
+    ${vendors && vendors.length > 1 ? `<div class="hm-views" role="group" aria-label="Lọc theo hãng">${vendors.map(v => `<button class="hm-view" type="button" data-sol-vendor="${esc(v)}" aria-pressed="false">${esc(v)}</button>`).join('')}</div>` : ''}
+    ${uiXlsxButton(xlsxAttr)}</div>`;
+}
+/* "Xuất Excel" of a list filtered by hiding rows: export the items whose row is still visible (list order = row order). */
+function solExport(mount, btn, items, { filename, title, cols, rowOf }) {
+  const trs = [...mount.querySelectorAll('table.sol-list tbody tr')];
+  const vendor = mount.querySelector('[data-sol-vendor][aria-pressed="true"]');
+  return uiExportList({ btn, filename, title, cols, rows: items.filter((_, i) => !trs[i].hidden).map(rowOf),
+    notes: [['Tìm', mount.querySelector('[data-sol-q]').value.trim()], ['Hãng', vendor && vendor.dataset.solVendor]] });
 }
 function solBindSearch(mount) {
   const q = mount.querySelector('[data-sol-q]');
@@ -104,13 +112,19 @@ async function renderSolQuotesView() {
         <p class="panel-sub">Lưu báo giá của hãng ở dạng chuẩn: cấu hình, thông số, giá list / % giảm / net và loại chi phí từng dòng — đầu vào cho phương án và TCO.</p></div></div>
       ${solCanEdit() ? `<div class="sol-upload">${uiDropzone('solFile', 'Chọn file báo giá .xlsx / .pdf', 'Dell Solutions Configurator, Cisco CCW, HPE (One Config / IRIS) hoặc bảng kê thường; PDF cần có kẻ bảng (không phải bản quét).', '.xlsx,.pdf')}</div>` : ''}
       <p class="criteria-status" id="solMsg" role="status"></p>
-      ${items.length > 1 ? solSearchHtml('solQ', 'Tên, hãng hoặc số báo giá', vendors) : ''}
+      ${items.length > 1 ? solSearchHtml('solQ', 'Tên, hãng hoặc số báo giá', vendors, 'data-sol-xlsx') : ''}
       ${items.length ? `<div class="table-scroll"><table class="data-table sol-list"><thead><tr><th>Báo giá</th><th>Hãng</th><th>Số báo giá</th><th>Hiệu lực đến</th>
         <th class="num">Cấu hình</th><th class="num">Tổng (chưa VAT)</th><th>Trạng thái</th></tr></thead><tbody>${rows}</tbody></table></div>`
         : uiEmpty(solCanEdit() ? 'Chưa có báo giá hãng nào. Chọn file báo giá ở trên để tải lên báo giá đầu tiên.' : 'Chưa có báo giá hãng nào.')}
     </section>`;
   refreshIcons();
   solBindSearch(mount);
+  const xq = mount.querySelector('[data-sol-xlsx]');
+  if (xq) xq.onclick = () => solExport(mount, xq, items, { filename: 'ICO_Bao_gia_hang', title: 'Báo giá hãng',
+    cols: [{ key: 'title', label: 'Báo giá' }, { key: 'vendor', label: 'Hãng' }, { key: 'distributor', label: 'Nhà phân phối' }, { key: 'quoteNo', label: 'Số báo giá' }, { key: 'valid', label: 'Hiệu lực đến' },
+      { key: 'configs', label: 'Cấu hình', fmt: 'int' }, { key: 'total', label: 'Tổng chưa VAT' }, { key: 'currency', label: 'Tiền tệ' }, { key: 'state', label: 'Trạng thái' }],
+    rowOf: (q) => ({ title: q.title, vendor: q.vendor || '', distributor: q.distributor || '', quoteNo: q.quoteNo || '', valid: solDate(q.validUntil), configs: q.configs, total: Number(q.total) || 0,
+      currency: q.currency || '', state: q.stateLabel }) });
   const file = $('#solFile');
   if (file) file.onchange = () => solUpload(file.files[0]);
   solListRows(mount, 'data-sol-open', SOL_QUOTES);
@@ -294,7 +308,7 @@ async function renderSolCasesView() {
         <label class="field"><span>Khách hàng / dự án</span><input name="customer" maxlength="200"></label>
         <div class="sc-new-act"><button class="btn btn-primary btn-sm" type="submit"><i data-lucide="plus"></i>Tạo hồ sơ</button></div></form>` : ''}
       <p class="criteria-status" id="scMsg" role="status"></p>
-      ${items.length > 1 ? solSearchHtml('scQ', 'Tên hồ sơ hoặc khách hàng') : ''}
+      ${items.length > 1 ? solSearchHtml('scQ', 'Tên hồ sơ hoặc khách hàng', null, 'data-sc-xlsx') : ''}
       ${items.length ? `<div class="table-scroll"><table class="data-table sol-list"><thead><tr><th>Hồ sơ</th><th>Khách hàng / dự án</th>
         <th class="num">Số VM</th><th class="num">Phương án</th><th>Cập nhật</th></tr></thead><tbody>
         ${items.map(c => `<tr data-sc-open="${c.id}" tabindex="0" role="link" aria-label="Mở hồ sơ ${esc(c.name)}"><td><b>${esc(c.name)}</b><div class="muted-sub">${esc(c.createdBy || '')}</div></td>
@@ -304,6 +318,10 @@ async function renderSolCasesView() {
     </section>`;
   refreshIcons();
   solBindSearch(mount);
+  const xc = mount.querySelector('[data-sc-xlsx]');
+  if (xc) xc.onclick = () => solExport(mount, xc, items, { filename: 'ICO_Phuong_an_giai_phap', title: 'Phương án giải pháp',
+    cols: [{ key: 'name', label: 'Hồ sơ' }, { key: 'customer', label: 'Khách hàng / dự án' }, { key: 'vms', label: 'Số VM', fmt: 'int' }, { key: 'options', label: 'Phương án', fmt: 'int' }, { key: 'updated', label: 'Cập nhật' }],
+    rowOf: (c) => ({ name: c.name, customer: c.customer || '', vms: c.vmCount, options: c.options, updated: uiDateTime(c.updatedAt) }) });
   const form = $('#scNew');
   if (form) form.onsubmit = async (e) => {
     e.preventDefault();
