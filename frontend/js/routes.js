@@ -229,12 +229,11 @@ const MENU = [
       ['whatif', '', 'Mô phỏng capacity'], ['planning', 'planning', 'Dự phóng tăng trưởng'], ['sizing', 'sizing', 'Sizing máy chủ'], ['outage', 'outage', 'Mô phỏng sự cố']] },
     { key: 'demand', label: 'Nhu cầu hạ tầng', icon: 'inbox', tabs: [['itsm-requests', '', 'Yêu cầu ServiceDesk'], ['itsm-annual', 'annual', 'Tổng kết năm'], ['itsm-plan', 'plan', 'Nhu cầu năm sau'], ['itsm-provision', 'provision', 'Đối soát cấp mới']] },
     { key: 'license', label: 'License', icon: 'badge-check', tabs: [
-      ['lic-assess', '', 'Đánh giá & quyền sử dụng'], ['lic-whatif', 'whatif', 'Mô phỏng license'], ['lic-snapshots', 'snapshots', 'Ảnh chụp đánh giá'],
-      ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest']] },
+      ['lic-assess', '', 'Đánh giá & quyền sử dụng'], ['lic-whatif', 'whatif', 'Mô phỏng license'], ['lic-snapshots', 'snapshots', 'Ảnh chụp đánh giá']] },
   ] },
   { label: 'Tài sản & Tuân thủ', icon: 'server', entries: [
     { key: 'assets', label: 'Kiểm kê', icon: 'server', tabs: [
-      ['inventory', '', 'Host & VM'], ['assets-summary', 'summary', 'Tổng hợp tài sản'], ['dc-assets', 'dc', 'Thiết bị Data Center'], ['assets-racks', 'racks', 'Rack & điện'],
+      ['inventory', '', 'Host & VM'], ['assets-summary', 'summary', 'Tổng hợp tài sản'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center'], ['assets-racks', 'racks', 'Rack & điện'],
       ['assets-xcheck', 'xcheck', 'Đối soát dữ liệu'], ['assets-ip', 'ip', 'Tra IP']] },
     { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí theo hệ thống'],
       ['systems-reclaim', 'reclaim', 'Thu hồi tài nguyên']] },
@@ -266,7 +265,7 @@ const PATH_ALIASES = {
   'simulate/license': 'lic-whatif', 'assets/inventory': 'inventory', 'docs/reports': 'reports', 'procure/bom': 'bom', 'solution/layouts': 'spend-quote-layouts', 'budget/item': 'spend-item',
   // 12/12/2026 menu rebalance (P1b)
   'conform': 'ops-conform', 'conform/ransomware': 'conform-ransomware', 'security/rollout': 'ops-rollout', 'health/endpoint': 'infra-endpoint',
-  'assets/hardware': 'lic-hardware', 'assets/os': 'lic-os', 'docbundles': 'spend-docs',
+  'docbundles': 'spend-docs',
 };
 
 const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]; if (typeof fn === 'function') fn(...args); };

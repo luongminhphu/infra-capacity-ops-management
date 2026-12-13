@@ -1,5 +1,5 @@
 /* =========================================================
-   Sức khoẻ hạ tầng → Bảo vệ endpoint (Sophos Central, đợt E7) + khối Sophos trên thẻ VM.
+   Bảo mật & tuân thủ → Bảo vệ endpoint (Sophos Central, đợt E7) + khối Sophos trên thẻ VM.
    Số liệu từ endpoint (endpoint/service.report) — cùng nguồn với PDF / Excel và Inbox.
    ========================================================= */
 const EP_HEALTH = { good: 'Tốt', suspicious: 'Đáng ngờ', bad: 'Xấu', unknown: 'Chưa rõ' };

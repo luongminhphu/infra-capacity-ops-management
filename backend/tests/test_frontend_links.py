@@ -154,6 +154,7 @@ OLD_PATHS = {
 
 def _menu_paths():
     paths = {}
+    assert len(re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S)) == MENU_SRC.count("{ key: '")
     for key, tabs in re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S):
         for page_id, slug in re.findall(r"\['([a-z0-9-]+)', '([a-z0-9-]*)', '", tabs):
             paths[f"{key}/{slug}" if slug else key] = page_id
@@ -164,7 +165,7 @@ def test_old_menu_paths_still_resolve():
     now, alias = _menu_paths(), dict(re.findall(r"'([a-z0-9/-]+)': '([a-z0-9-]+)'", ALIAS_SRC))
     lost = {p: i for p, i in OLD_PATHS.items() if (now.get(p) or alias.get(p)) != i}
     assert not lost, f"old path no longer opens its page: {lost}"
-    assert {"conform", "conform/ransomware", "security/rollout", "health/endpoint", "assets/hardware", "assets/os", "docbundles"} <= set(alias)
+    assert {"conform", "conform/ransomware", "security/rollout", "health/endpoint", "docbundles"} <= set(alias)
 
 
 def test_aliases_do_not_shadow_menu_paths():
@@ -174,8 +175,20 @@ def test_aliases_do_not_shadow_menu_paths():
 
 def test_every_menu_entry_has_2_to_8_tabs_or_groups():
     app = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
-    grouped = set(re.findall(r"^  ([a-z]+): \[\['", app[app.index("const PAGE_TAB_GROUPS"):], re.M))
+    start = app.index("const PAGE_TAB_GROUPS")
+    grouped = set(re.findall(r"^  ([a-z]+): \[\['", app[start:app.index("};", start)], re.M))
+    entries = re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S)
+    assert len(entries) == MENU_SRC.count("{ key: '")
     for key, tabs in re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S):
         n = len(re.findall(r"\['[a-z0-9-]+', '[a-z0-9-]*', '", tabs))
         assert n >= 2, f"{key}: a menu entry with one tab"
         assert n <= 8 or key in grouped, f"{key}: {n} tabs and no PAGE_TAB_GROUPS"
+
+
+def test_feature_gated_tabs_do_not_leave_an_entry_of_other_features():
+    """Turning a feature off hides its tabs; an entry must not be left holding tabs of an unrelated purpose (P1b F1).
+    Tabs of one entry share one feature (or none), except these two historical mixes."""
+    feat = {m.group(1): m.group(2) for m in re.finditer(r"\{ id: '([a-z0-9-]+)'(?:, feature: '(\w+)')?", PAGES_SRC)}
+    for key, tabs in re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S):
+        ids = re.findall(r"\['([a-z0-9-]+)', '[a-z0-9-]*', '", tabs)
+        assert len({feat.get(i) for i in ids}) == 1 or key in {"simulate", "settings"}, key

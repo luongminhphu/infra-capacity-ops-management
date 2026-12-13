@@ -149,10 +149,13 @@ def test_menu_groups_follow_master_navigation_rules():
     assert {t for t in labels if labels.count(t) > 1} <= {'Tổng quan'}   # the entry name already says which overview
     aliases = routes[routes.index("const PATH_ALIASES"):routes.index("};", routes.index("const PATH_ALIASES"))]
     assert all(t in pages for t in re.findall(r": '([a-z0-9-]+)'", aliases))
-    settings = next(t for k, _l, t in entries if k == "settings")
     block = app[app.index("const PAGE_TAB_GROUPS"):app.index("};", app.index("const PAGE_TAB_GROUPS"))]
-    grouped = block[block.index("  settings: ["):]
-    assert set(re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '", settings)) == set(re.findall(r"'([a-z0-9-]+)'", grouped))
+    parts = re.split(r"^  ([a-z]+): ", block, flags=re.M)[1:]
+    grouped = {k: set(re.findall(r"'([a-z0-9-]+)'", body)) for k, body in zip(parts[::2], parts[1::2])}
+    assert {"settings", "backup"} <= set(grouped)
+    for key, ids in grouped.items():
+        tabs = next(t for k, _l, t in entries if k == key)
+        assert set(re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '", tabs)) == ids, key
     html = open(INDEX, encoding="utf-8").read()
     assert not re.findall(r"<(?:th|span|label)\b[^>]*\stitle=", html)
 

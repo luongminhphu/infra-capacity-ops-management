@@ -110,7 +110,7 @@ Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk. Yêu cầu đ�
 
 ## Kiểm kê
 
-Danh sách host, VM (kèm IP), tổng hợp tài sản, thiết bị Data Center, rack và đối soát dữ liệu. Thông số host và HĐH guest nay ở mục *License*. `Ctrl K` mở thẳng thẻ của một đối tượng: thông tin, sức khoẻ, sự cố, thay đổi, backup. Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
+Danh sách host, VM (kèm IP), tổng hợp tài sản, thông số host, HĐH guest, thiết bị Data Center, rack và đối soát dữ liệu. `Ctrl K` mở thẳng thẻ của một đối tượng: thông tin, sức khoẻ, sự cố, thay đổi, backup. Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
 
 ## Hệ thống & Owner
 

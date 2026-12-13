@@ -28,8 +28,8 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | | **Sự cố & thay đổi** | Sự cố · Nhật ký thay đổi · Kiểm tra trước thay đổi · Cửa sổ bảo trì · SLA hệ thống · Kế hoạch nâng cấp |
 | Quy hoạch | **Quy hoạch capacity** | Mô phỏng capacity · Dự phóng tăng trưởng · Sizing máy chủ |
 | | **Nhu cầu hạ tầng** | Yêu cầu ServiceDesk · Tổng kết năm · Nhu cầu năm sau · Đối soát cấp mới |
-| | **License** | Đánh giá & quyền sử dụng · Mô phỏng license · Ảnh chụp đánh giá · Thông số host · HĐH guest |
-| Tài sản & Tuân thủ | **Kiểm kê** | Host & VM · Tổng hợp tài sản · Thiết bị Data Center · Rack & điện · Đối soát dữ liệu · Tra IP |
+| | **License** | Đánh giá & quyền sử dụng · Mô phỏng license · Ảnh chụp đánh giá |
+| Tài sản & Tuân thủ | **Kiểm kê** | Host & VM · Tổng hợp tài sản · Thông số host · HĐH guest · Thiết bị Data Center · Rack & điện · Đối soát dữ liệu · Tra IP |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) · Thu hồi tài nguyên |
 | | **Bảo mật & tuân thủ** | Lệch cấu hình (baseline) · Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS) · Quyền quản trị vCenter · Agent tiêu chuẩn (ma trận VM × agent, miễn trừ, agent không khớp VM) · Bảo vệ endpoint (Sophos) · Sẵn sàng ransomware |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
@@ -218,7 +218,7 @@ cơ sở (năm tài chính = năm đặt hàng, đơn giá tuỳ chọn), rồi 
   nguyên; tiêu đề trông như dữ liệu — file không có dòng tiêu đề — cũng bị che). Cách ánh xạ đã xác nhận được **nhớ**
   theo bộ tiêu đề cột (bảng `import_mappings`); lần sau tự áp dụng. Chỉ người lưu hoặc admin sửa được một cách ánh xạ;
   admin xem / xoá qua `GET` / `DELETE /api/import-mappings`.
-- **License → HĐH guest → AI gợi ý VM chưa rõ**: đề xuất họ / phiên bản / edition cho tối đa 60 VM *Other / Unknown*
+- **Kiểm kê → HĐH guest → AI gợi ý VM chưa rõ**: đề xuất họ / phiên bản / edition cho tối đa 60 VM *Other / Unknown*
   chưa ghi đè, kèm độ tin cậy và lý do. Chỉ đề xuất tin cậy cao được tick sẵn. Tick chọn rồi **Ghi đè các VM đã chọn** (dùng ghi đè thủ công sẵn có, ghi chú
   "AI đề xuất").
 - **Capacity → Xu hướng & biến động → AI tóm tắt biến động**: tóm tắt VM thêm / bỏ / đổi cấu hình trong kỳ theo cluster.

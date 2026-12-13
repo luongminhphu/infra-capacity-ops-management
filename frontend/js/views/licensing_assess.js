@@ -114,7 +114,7 @@ function renderLicAssess() {
 
     <div class="insight-box"><strong>So sánh edition Windows Server:</strong> ${recText}</div>
 
-    <div class="sim-card lic-gap-card"><h3 class="lic-h4">Thiếu dữ liệu / cần xác nhận</h3>${list(gaps)}${gaps.length && a.totals.unknownVms ? '<a class="btn btn-secondary btn-sm" href="#/license/os" data-nav-link="lic-os">Xác nhận HĐH của VM chưa rõ</a>' : ''}</div>
+    <div class="sim-card lic-gap-card"><h3 class="lic-h4">Thiếu dữ liệu / cần xác nhận</h3>${list(gaps)}${gaps.length && a.totals.unknownVms ? '<a class="btn btn-secondary btn-sm" href="#/assets/os" data-nav-link="lic-os">Xác nhận HĐH của VM chưa rõ</a>' : ''}</div>
     <details class="chart-table lic-how"><summary>Cách tính (công thức và giả định)</summary>
       <div class="lic-3col">
         <div class="sim-card"><h3 class="lic-h4">Công thức — Windows Server</h3>${list(ws.formula)}<h3 class="lic-h4">Giả định</h3>${list(ws.assumptions)}</div>
