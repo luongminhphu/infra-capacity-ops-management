@@ -891,6 +891,24 @@ async function uiReadPrefs() {
 /* Sign-out: the next user starts from their own server copy. */
 function uiResetPrefs() { uiPrefs.data = {}; uiPrefs.loaded = false; uiPrefs.loading = null; }
 
+/* "Xuất Excel" of a list exactly as it is filtered on screen (endpoint "Bảng đang xem", api.exportFiles.exportXlsx): sheet 1 = rows (plain text /
+   numbers, same text as the screen; a VM list keeps its IP column), sheet 2 "Ghi chú" = list name, row count, notes [[label, value]…]
+   (filters, cut-off) and export time. btn (optional) is locked while it runs; a failure is shown with uiAlert. */
+const uiXlsxButton = (attr) => `<button class="btn btn-secondary btn-sm" type="button" ${attr}><i data-lucide="sheet"></i>Xuất Excel</button>`;
+async function uiExportList({ btn = null, filename, title, cols, rows, notes = [] }) {
+  const owner = typeof ownerScopeSummary === 'function' ? ownerScopeSummary() : '';      // the screen already follows it: say so
+  const info = [['Danh sách', title], ['Số dòng', rows.length], ['Bộ lọc Owner', owner],
+    ...notes.filter(n => n && n[1] !== false && !uiBlank(n[1]) && String(n[1]).trim() !== ''),
+    ['Xuất lúc', uiDateTime(new Date().toISOString(), 'full')]].filter(([, v]) => v !== '').map(([k, v]) => ({ k, v }));
+  if (btn) btn.disabled = true;
+  try {
+    await api.exportFiles.exportXlsx.download({ body: { filename, sheets: [
+      { name: title, columns: cols.map(c => ({ key: c.key, label: c.label, fmt: c.fmt || null })), rows },
+      { name: 'Ghi chú', columns: [{ key: 'k', label: 'Mục' }, { key: 'v', label: 'Giá trị' }], rows: info }] } }, `${filename}.xlsx`);
+  } catch (err) { uiAlert(`Không xuất được Excel: ${err.message}`); }
+  finally { if (btn) btn.disabled = false; }
+}
+
 /* Download what an API endpoint returns (PDF / Excel / CSV). Throws ApiError with the server's detail. */
 async function uiDownload(url, options = {}, fallbackName = 'download') {
   if (typeof ownerScopeApply === 'function') url = ownerScopeApply(url);       // PDF / Excel follow the owner filter

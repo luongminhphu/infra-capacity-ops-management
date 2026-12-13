@@ -27,6 +27,19 @@ Danh sách drill-down của trang khác; đổi giới hạn 5.000 dòng; route 
 ## Tiêu chí
 - [ ] `test_report_center`, `test_frontend_api_usage`, `test_api_catalog`, `test_export*` pass; full `pytest -q` pass
 - [ ] DEMO (Playwright): bấm "đang tắt" → Xuất Excel → file có số dòng = số trong hộp thoại, cột IP; lọc chữ → file theo lọc; ui_audit 1440 + 390 px
+## Mở rộng (chủ SP 13/12 15:39: "thêm nút này cho toàn bộ các chỗ có danh sách lọc ở các trang khác", rồi PR + merge main — uỷ quyền merge cho P1e)
+- E4: helper chung `ui.js::uiExportList({btn, filename, title, cols, rows, notes})` + `uiXlsxButton(attr)`; mỗi danh sách gửi đúng mảng đã lọc (không chỉ phần đang vẽ khi bị cắt "Xem thêm"), chữ giống màn hình, VM có cột IP; sheet "Ghi chú" ghi bộ lọc.
+- E5: danh sách phân trang ở server (owners/unowned, backup jobs, Opex): tải hết theo cùng bộ lọc nếu API cho, không thì xuất phần đã tải + ghi chú "chỉ N / tổng".
+- E6: bỏ qua (giá trị thấp / không phải danh sách đối tượng): Kho báo cáo, Thư viện API, bảng trừ điểm sức khoẻ, Lịch việc; đã có xuất theo lọc: capacity host / VM, license, ITSM provision, đối soát, hồ sơ dự án.
+- E7: nút đặt ở `uiListPage.actions` / thanh lọc của danh sách; không CSS mới (cần thì báo).
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| E-02 | helper ui.js + licensing_summary dùng helper (Opus) | Thấp | done |
+| E-03 | Bảo mật & tuân thủ: agents, endpoint, vcaccess, config_audit, lifecycle, ransomware | TB | todo |
+| E-04 | Hạ tầng & kiểm kê: infra, hardware, contention, capacity (compliance), entity (VM trên host / datastore), dc_assets (+ bảo hành), licensing_summary A2 | TB | todo |
+| E-05 | Vận hành / backup / owner: incidents, itsm, rollout, sla, dr, backup (clients, jobs), outage, showback reclaim, owners (VM của hệ thống, hệ thống, VM chưa có owner) | TB | todo |
+| E-06 | Tài chính: spend (Opex), spend_capex, spend_contract, payments, spend_proposal, spend_quote, spend_docs, spend_plan, solution | TB | todo |
+
 ## Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|

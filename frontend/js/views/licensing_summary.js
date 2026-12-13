@@ -99,27 +99,18 @@ async function asItemsDialog(group, title, type, platform, state) {
     <div class="table-scroll" role="region" tabindex="0" aria-label="${esc(title)}"><table class="data-table"><caption class="sr-only">${esc(title)}</caption>
     <thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody data-as-body></tbody></table></div>
     <div class="src-dialog-actions"><p class="muted-sub" data-as-count></p><span class="src-spacer"></span>
-      <button class="btn btn-secondary btn-sm" type="button" data-as-xlsx><i data-lucide="sheet"></i>Xuất Excel</button></div>
-    <p class="src-result err" data-as-err role="alert"></p>`;
+      ${uiXlsxButton('data-as-xlsx')}</div>`;
   draw('');
   const q = dlg.body.querySelector('[data-as-q]');
-  const btn = dlg.body.querySelector('[data-as-xlsx]'), errEl = dlg.body.querySelector('[data-as-err]');
+  const btn = dlg.body.querySelector('[data-as-xlsx]');
   btn.onclick = async () => {
     const needle = (q ? q.value : '').trim();       // read the box now: the table redraws 200 ms after typing
-    const rows = pick(needle).map(x => Object.fromEntries(cols.map(c => [c.key, asText(c, x[c.key], x, 'full')])));
-    // Notes go on their own sheet so they never sort or count as data rows.
-    const notes = [{ k: 'Danh sách', v: title }, { k: 'Số dòng', v: rows.length },
-      ...(needle ? [{ k: 'Lọc theo', v: needle }] : []),
-      ...(r.rows.length < r.total ? [{ k: 'Giới hạn', v: `Chỉ gồm ${fmtInt(r.limit)} dòng đầu của ${fmtInt(r.total)}${needle ? ', lọc trong số đó' : ''}.` }] : []),
-      { k: 'Xuất lúc', v: uiDateTime(new Date().toISOString(), 'full') }];
     const slug = [r.group, type, platform, state].filter(Boolean).join('_').replace(/[^A-Za-z0-9_-]+/g, '_');
-    exporting = btn.disabled = true; errEl.textContent = '';
-    try {
-      await licDownloadXlsx({ filename: `ICO_Tong_hop_tai_san_${slug}`, sheets: [
-        { name: title, columns: cols.map(c => ({ key: c.key, label: c.label, fmt: c.key === 'sockets' || c.key === 'cores' ? 'int' : null })), rows },
-        { name: 'Ghi chú', columns: [{ key: 'k', label: 'Mục' }, { key: 'v', label: 'Giá trị' }], rows: notes }] });
-    } catch (err) { errEl.textContent = `Không xuất được Excel: ${err.message}`; }
-    finally { exporting = false; draw(q ? q.value : ''); }
+    exporting = true;
+    await uiExportList({ btn, filename: `ICO_Tong_hop_tai_san_${slug}`, title, cols: cols.map(c => ({ ...c, fmt: c.key === 'sockets' || c.key === 'cores' ? 'int' : null })),
+      rows: pick(needle).map(x => Object.fromEntries(cols.map(c => [c.key, asText(c, x[c.key], x, 'full')]))),
+      notes: [['Lọc theo', needle], r.rows.length < r.total && ['Giới hạn', `Chỉ gồm ${fmtInt(r.limit)} dòng đầu của ${fmtInt(r.total)}${needle ? ', lọc trong số đó' : ''}.`]] });
+    exporting = false; draw(q ? q.value : '');
   };
   refreshIcons();
   if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => draw(q.value), 200); }; }

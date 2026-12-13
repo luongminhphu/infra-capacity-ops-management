@@ -15,6 +15,16 @@ Gate 2 (diff): PASS WITH CONCERNS, không Blocker.
 - G2-F4 [Minor] cắt đôi surrogate → Accepted: `Array.from(title)`.
 - G2-F5 [Minor] lastSeen thiếu năm → Accepted: file dùng `'full'`.
 - G2-F6 [Minor] tên file nhóm ep trùng → Accepted: slug ghép type / platform / state.
+Gate 1 mở rộng (ui.js helper + T-E): PASS WITH CONCERNS, không Blocker.
+- GX-F1 [Major] nút Excel sẵn có → Accepted: brief mục 8 (bỏ qua nơi đã theo lọc; nút mới ở thanh lọc, title "Tải các dòng đang lọc"); bỏ hardware, outage.
+- GX-F2 [Major] xuất Chi phí không để dấu vết → Accepted: `/api/export/xlsx` ghi `AuditLog` action `export.xlsx` (tên file, sheet, số dòng) cho mọi nơi gọi; test.
+- GX-F3 [Major] file không ghi bộ lọc Owner → Accepted: helper chèn `ownerScopeSummary()`.
+- GX-F4 [Minor] notes false / khoảng trắng → Accepted (helper).
+- GX-F5 [Minor] luôn truyền btn → Accepted (brief 6).
+- GX-F6 [Minor] tải hết 100.000 / body 32 MB → Accepted: một lần gọi limit tối đa, trần 20.000, note "chỉ N / tổng".
+- GX-F7 [Minor] đụng file → Accepted: danh sách file từng task, index.html chỉ E-04, DEMO do Opus giữ, commit E-02 trước.
+- GX-F8 [Minor] quy tắc 10 → Accepted E8: không thêm thẻ; sửa mô tả "Bảng đang xem" + docs.
+- GX-F9 [Minor] thứ tự / cột IP → Accepted (brief 9).
 
 # CHALLENGES — ICO tự mô tả (10/12)
 

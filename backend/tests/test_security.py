@@ -231,6 +231,16 @@ def test_export_xlsx_cuts_long_sheet_names_instead_of_rejecting(client):
     assert load_workbook(io.BytesIO(r.content)).active.title == "Agent Sophos mất liên lạc · ser"
 
 
+def test_export_xlsx_leaves_an_audit_row(client):
+    from app.database import SessionLocal
+    from app.models import AuditLog
+    r = client.post("/api/export/xlsx", json={"filename": "ICO_Opex", "sheets": [{"name": "Opex", "columns": [{"key": "a", "label": "A"}], "rows": [{"a": 1}, {"a": 2}]}]})
+    assert r.status_code == 200
+    with SessionLocal() as db:
+        row = db.query(AuditLog).filter(AuditLog.action == "export.xlsx").order_by(AuditLog.id.desc()).first()
+    assert row is not None and '"rows": 2' in row.detail and "ICO_Opex" in row.detail
+
+
 def test_csv_safe():
     assert csv_safe("=1+1") == "'=1+1" and csv_safe("-x") == "'-x" and csv_safe("vm-01") == "vm-01"
     assert csv_safe(-5) == -5 and csv_safe(None) is None
