@@ -5,6 +5,34 @@
 const MW_SCOPE = { all: 'Toàn bộ hạ tầng', system: 'Một hệ thống', ci: 'Một đối tượng (host, máy chủ, datastore…)' };
 const MW_STATE = { active: 'Đang bảo trì', planned: 'Sắp tới', done: 'Đã xong' };
 
+/* Calendar of maintenance windows: weeks from the Monday of (today − 30 d) to the Sunday of (today + 30 d); a window touches a day when it overlaps [00:00, 24:00) local. */
+const MW_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'], MW_SCOPE_WORD = { all: 'Toàn bộ', system: 'Hệ thống', ci: 'CI' };
+function mwCalendarHtml(items) {
+  const DAY = 864e5, day0 = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+  const today = day0(Date.now()), lo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30), hi = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 31);
+  const ws = items.map(w => ({ ...w, a: new Date(w.startsAt), b: new Date(w.endsAt) })).filter(w => w.a < hi && w.b > lo).sort((x, y) => x.a - y.a);
+  if (!ws.length) return uiEmpty('Không có cửa sổ bảo trì nào trong 60 ngày quanh hôm nay.');
+  const now = new Date(), in30 = new Date(+today + 31 * DAY), soon = ws.filter(w => w.b > now && w.a < in30);
+  // windows not yet over that share hours on the same scope (or one of them covers everything); sorted by start: stop at the first that begins after i ends
+  const live = ws.filter(w => w.b > now), clash = new Set(), same = (x, y) => x.scope === 'all' || y.scope === 'all' || (x.scope === y.scope && x.scopeId === y.scopeId);
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length && live[j].a < live[i].b; j++) if (same(live[i], live[j])) { clash.add(live[i]); clash.add(live[j]); }
+  const sum = `${uiNumber(soon.length)} cửa sổ trong 30 ngày tới${soon.length ? `; gần nhất: ${soon[0].title} ${uiDateTime(soon[0].startsAt, 'short')}` : ''}.${clash.size ? ` ${uiNumber(clash.size)} cửa sổ chưa kết thúc trùng giờ trên cùng phạm vi.` : ''}`;
+  const start = new Date(lo.getFullYear(), lo.getMonth(), lo.getDate() - ((lo.getDay() + 6) % 7));
+  const weeks = [];
+  for (let d = start; d < hi; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7)) {
+    const cells = Array.from({ length: 7 }, (_, i) => {
+      const c = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i), nx = new Date(c.getFullYear(), c.getMonth(), c.getDate() + 1);
+      const hit = ws.filter(w => w.a < nx && w.b > c), isToday = +c === +today, out = c < lo || c >= hi;
+      const dm = uiDateTime(c, 'date'), num = c.getDate() === 1 || (weeks.length === 0 && i === 0) ? dm.slice(0, 5) : dm.slice(0, 2);
+      const names = hit.slice(0, 2).map(w => `<span class="mc-w" title="${esc(`${MW_SCOPE_WORD[w.scope]}${w.scopeName ? ` ${w.scopeName}` : ''}: ${w.title}, ${uiDateTime(w.startsAt, 'short')} → ${uiDateTime(w.endsAt, 'short')}`)}">${w.scope === 'all' ? `${uiTag('Toàn bộ')} ` : ''}${esc(w.title)}</span>`).join('');
+      return `<td class="mc-d${isToday ? ' mc-today' : ''}${out ? ' mc-out' : ''}"><span class="mc-n">${num}</span>${isToday ? '<span class="tag mc-tag">Hôm nay</span>' : ''}${hit.length ? `<span class="mc-c"><b>${uiNumber(hit.length)}</b><span class="mc-u"> cửa sổ</span></span><span class="mc-names">${names}${hit.length > 2 ? `<span class="muted-sub">+${hit.length - 2}</span>` : ''}</span>` : ''}</td>`;
+    });
+    weeks.push(`<tr>${cells.join('')}</tr>`);
+  }
+  return `<p class="muted-sub">Mỗi ô là một ngày; số là cửa sổ bảo trì chạm ngày đó (30 ngày trước → 30 ngày tới).</p><p>${esc(sum)}</p>
+    <table class="data-table mc-cal"><thead><tr>${MW_DAYS.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${weeks.join('')}</tbody></table>`;
+}
+
 async function renderMaintenanceView() {
   const mount = $('#maintMount');
   if (!mount) return;
@@ -32,6 +60,7 @@ async function renderMaintenanceView() {
         <label class="field mw-note"><span>Ghi chú</span><input id="mwNote" maxlength="500"></label>
         <button class="btn btn-primary btn-sm" type="submit">Lưu</button>
       </form><p class="src-result" id="mwMsg" role="status"></p></section>` : ''}
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Lịch bảo trì</div>${mwCalendarHtml(d.items)}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Cửa sổ bảo trì (60 ngày qua và sắp tới)</div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Cửa sổ bảo trì"><table class="data-table">
         <thead><tr><th>Tên</th><th>Phạm vi</th><th>Thời gian</th><th>Trạng thái</th><th>Người khai</th>${d.canManage ? '<th></th>' : ''}</tr></thead>
@@ -115,7 +144,7 @@ async function renderKpiView() {
   const rows = [
     ...Object.entries(d.labels).map(([k, l]) => ({ label: l.label, unit: l.unit, vals: d.series[k], now: d.current[k], better: l.higherIsBetter })),
     { label: '% hệ thống đạt SLA', unit: '%', vals: d.slaOnTargetPct, now: d.slaOnTargetPct[d.slaOnTargetPct.length - 1], better: true },
-    { label: 'Thay đổi gây sự cố (24 giờ)', unit: '%', vals: d.changeFailPct, now: d.changeFailPct[d.changeFailPct.length - 1], better: false },
+    { label: 'Thay đổi có sự cố sau (24 giờ)', unit: '%', vals: d.changeFailPct, now: d.changeFailPct[d.changeFailPct.length - 1], better: false },
     { label: 'Số sự cố', unit: '', vals: d.incidents, now: d.incidents[d.incidents.length - 1], better: false },
     { label: 'MTTA (phút)', unit: '', vals: d.mttaMin, now: d.mttaMin[d.mttaMin.length - 1], better: false },
     { label: 'MTTR (phút)', unit: '', vals: d.mttrMin, now: d.mttrMin[d.mttrMin.length - 1], better: false },

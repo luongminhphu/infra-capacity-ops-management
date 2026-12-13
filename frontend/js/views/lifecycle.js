@@ -4,6 +4,7 @@
    EoGS / VMSA tables, certificate scan: admin (server-checked). Nothing is fetched from the Internet.
    ========================================================= */
 const lcState = { q: '', data: null };
+const LC_TL_MONTHS = 24, LC_TL_BEFORE_DAYS = 30;
 const LC_LV = (lv) => (lv === 'na' ? uiTag('không xác định') : uiLevelPill(lv));
 const lcDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
 const lcLvText = (lv) => (lv === 'na' ? 'không xác định' : uiLevelText(lv));
@@ -29,8 +30,8 @@ function lcMatch(r) {
   return !q || [r.name, r.host, r.vmsa, r.vcenterKey, r.cluster, r.version, r.build, r.kindLabel].some(v => String(v || '').toLowerCase().includes(q));
 }
 
-function lcTable(head, rows, empty) {
-  return `<div class="table-scroll"><table class="data-table"><thead><tr>${head.map(h => `<th${h.startsWith('#') ? ' class="num"' : ''}>${esc(h.replace(/^#/, ''))}</th>`).join('')}</tr></thead>
+function lcTable(head, rows, empty, id) {
+  return `<div class="table-scroll"><table class="data-table"${id ? ` id="${id}"` : ''}><thead><tr>${head.map(h => `<th${h.startsWith('#') ? ' class="num"' : ''}>${esc(h.replace(/^#/, ''))}</th>`).join('')}</tr></thead>
     <tbody>${rows.join('') || uiEmptyRow(head.length, empty)}</tbody></table></div>`;
 }
 
@@ -57,18 +58,39 @@ function lcVerdict(d) {
   return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có mục cần theo dõi: hỗ trợ sắp hết hoặc chứng chỉ sắp hết hạn trong 90 ngày.', points, 'Kết luận vòng đời');
 }
 
+/* Deadlines on a time axis (today − 30 days … + 24 months): EoGS of a version line (ESXi / vCenter lanes) and certificate expiry. The two tables below are the table
+   view. Counts use the server's daysLeft, like the KPI cards; rows without EoGS / with a read error are not drawn. */
+function lcTimeline(f) {
+  const day = 864e5, now = Date.now(), min = now - LC_TL_BEFORE_DAYS * day, end = new Date(now); end.setMonth(end.getMonth() + LC_TL_MONTHS);
+  const max = +end, at = (iso) => Date.parse(`${String(iso).slice(0, 10)}T00:00:00`);
+  const life = f.life.filter(r => r.eogs && r.daysLeft !== null), certs = f.certs.filter(c => !c.error && c.daysLeft !== null);
+  const pts = [...life.map(r => ({ t: at(r.eogs), lane: r.product === 'vcenter' ? 1 : 0, level: r.level === 'na' ? '' : r.level, tip: `${r.productLabel} ${r.version || '—'} · ${r.name} — hết hỗ trợ chung ${lcDate(r.eogs)}` })),
+    ...certs.map(c => ({ t: at(c.notAfter), lane: 2, level: c.level === 'na' ? '' : c.level, tip: `${c.kindLabel} ${c.name} (${c.host}:${c.port}) — hết hạn ${lcDate(c.notAfter)}` }))];
+  const soon = life.filter(r => r.daysLeft >= 0 && r.daysLeft <= 365), first = Math.min(...soon.map(r => r.daysLeft));
+  const nearest = soon.filter(r => r.daysLeft === first), vers = [...new Set(nearest.map(r => `${r.productLabel} ${r.version || '—'}`))].join(', ');
+  const b = certs.filter(c => c.daysLeft >= 0 && c.daysLeft <= 90).length, over = life.filter(r => r.daysLeft < 0).length, expired = certs.filter(c => c.daysLeft < 0).length;
+  const late = certs.filter(c => at(c.notAfter) > max).length;
+  const parts = [soon.length && `${uiNumber(soon.length)} đối tượng hết hỗ trợ chung trong 365 ngày tới (gần nhất ${lcDate(nearest[0].eogs)}: ${vers})`,
+    b && `${uiNumber(b)} chứng chỉ hết hạn trong 90 ngày`, over && `${uiNumber(over)} đối tượng đã hết hỗ trợ`, expired && `${uiNumber(expired)} chứng chỉ đã hết hạn`,
+    late && `${uiNumber(late)} chứng chỉ hết hạn sau ${LC_TL_MONTHS} tháng (không vẽ)`].filter(Boolean);
+  const sentence = `${parts.length ? parts.join('; ') : 'Không có mốc hạn nào trong 365 ngày tới'}${lcState.q ? ' (theo bộ lọc)' : ''}.`;
+  const read = 'Mỗi điểm là ngày hết hỗ trợ chung (EoGS) của một dòng phiên bản hoặc ngày hết hạn chứng chỉ; số trên điểm là số đối tượng cùng ngày. Chứng chỉ đổi mức ở 90 / 60 / 30 ngày, phiên bản ở 365 / 180 ngày.';
+  return { pts, min, max, html: `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Mốc hạn ${LC_TL_MONTHS} tháng tới</div></div></div>
+    <div data-lc-tl>${uiTimelineHtml({ note: sentence, read, changeTag: false })}</div></section>` };
+}
+
 function lcRender(mount) {
-  const d = lcState.data, s = d.summary, admin = uiIsAdmin();
+  const d = lcState.data, s = d.summary, admin = uiIsAdmin(), f = { life: d.lifecycle.filter(lcMatch), vmsa: d.vmsa.filter(lcMatch), certs: d.certs.filter(lcMatch) }, tl = lcTimeline(f);
   const bad = (k) => s[k].crit + s[k].bad;
-  const life = d.lifecycle.filter(lcMatch).slice(0, 500).map(r => `<tr><td>${LC_LV(r.level)}</td><td>${lcObj(r)}</td>
+  const life = f.life.slice(0, 500).map(r => `<tr><td>${LC_LV(r.level)}</td><td>${lcObj(r)}</td>
       <td>${esc(r.version || '—')}<span class="muted-sub">build ${esc(r.build || '—')}</span></td>
       <td>${r.eogs ? lcDate(r.eogs) : '<span class="muted-sub">chưa có trong bảng EoGS</span>'}</td>
       <td class="num">${lcDays(r)}</td></tr>`);
-  const vmsa = d.vmsa.filter(lcMatch).slice(0, 500).map(r => `<tr><td>${LC_LV(r.level)}</td><td><b>${esc(r.vmsa)}</b><span class="muted-sub">${esc(r.title || '')}</span></td>
+  const vmsa = f.vmsa.slice(0, 500).map(r => `<tr><td>${LC_LV(r.level)}</td><td><b>${esc(r.vmsa)}</b><span class="muted-sub">${esc(r.title || '')}</span></td>
       <td class="num">${uiNumber(r.cvss, 1)}</td><td>${lcObj(r)}</td><td class="num">${esc(r.build)} → ${esc(r.fixedBuild)}</td>
       <td class="num">${r.exposedDays === null ? '—' : uiNumber(r.exposedDays)}</td>
       <td>${r.patchDue ? lcDate(r.patchDue) : '—'}${r.overdue ? `<span class="muted-sub">quá ${uiNumber(lcOverdueDays(r))} ngày</span>` : ''}</td></tr>`);
-  const certs = d.certs.filter(lcMatch).map(c => `<tr><td>${LC_LV(c.level)}</td><td><b>${esc(c.name)}</b><span class="muted-sub">${esc(c.kindLabel)}</span></td>
+  const certs = f.certs.map(c => `<tr><td>${LC_LV(c.level)}</td><td><b>${esc(c.name)}</b><span class="muted-sub">${esc(c.kindLabel)}</span></td>
       <td class="mono">${esc(c.host)}:${esc(c.port)}</td>
       <td>${c.error ? `<span class="muted-sub">${esc(c.error)}</span>` : `${lcDate(c.notAfter)}<span class="muted-sub">còn ${uiNumber(c.daysLeft)} ngày</span>`}</td>
       <td>${esc(c.issuer || '—')}${c.selfSigned ? ' ' + uiTag('tự ký') : ''}</td></tr>`);
@@ -80,7 +102,7 @@ function lcRender(mount) {
   const tools = (kind, label) => admin ? `<div class="panel-toolbar">
       <button class="btn btn-ghost btn-sm" type="button" data-lc-tpl="${kind}"><i data-lucide="download"></i>File mẫu</button>
       <label class="btn btn-secondary btn-sm"><i data-lucide="upload"></i>Nhập ${label} (.xlsx)<input type="file" accept=".xlsx" data-lc-import="${kind}" hidden></label></div>` : '';
-  mount.innerHTML = `${lcVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Vòng đời &amp; bản vá</div>
+  mount.innerHTML = `${lcVerdict(d)}${tl.html}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Vòng đời &amp; bản vá</div>
       <p class="panel-sub">Phiên bản ESXi / vCenter so với bảng hết hỗ trợ (EoGS), bản tin bảo mật VMSA chưa vá theo build, và chứng chỉ TLS của mọi nguồn (đọc bằng TLS handshake, mỗi ngày một lần). Hai bảng EoGS / VMSA do admin nhập — ICO không tải gì từ Internet.</p></div>
       <div class="panel-toolbar">${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-lc-scan><i data-lucide="refresh-cw"></i>Đọc lại chứng chỉ</button>' : ''}
         <button class="btn btn-secondary btn-sm" type="button" data-lc-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
@@ -92,12 +114,12 @@ function lcRender(mount) {
         { label: 'Chứng chỉ chưa đọc được', value: uiNumber(s.certs.na), sub: s.certsCheckedAt ? `đọc lúc ${uiDateTime(s.certsCheckedAt, 'short')}` : 'chưa đọc lần nào' }])}
       <div class="form-grid-aligned"><label class="field"><span>Tìm</span><input type="search" data-lc-q value="${esc(lcState.q)}" maxlength="120" placeholder="host, vCenter, VMSA, build"></label></div></section>
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Vòng đời ESXi / vCenter</div><div class="panel-toolbar">${lcXlsx('life')}</div></div>
-      ${lcTable(['Mức', 'Đối tượng', 'Phiên bản', 'Hết hỗ trợ (EoGS)', '#Còn (ngày)'], life, 'Không có host / vCenter khớp.')}</section>
+      ${lcTable(['Mức', 'Đối tượng', 'Phiên bản', 'Hết hỗ trợ (EoGS)', '#Còn (ngày)'], life, 'Không có host / vCenter khớp.', 'lcLifeTable')}</section>
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">VMSA chưa vá</div><div class="panel-toolbar">${lcXlsx('vmsa')}</div></div>
       <p class="panel-sub">Hạn vá theo CVSS: ≥ 9 trong 14 ngày, ≥ 7 trong 30 ngày, còn lại 90 ngày kể từ ngày công bố. Số ngày phơi nhiễm tính từ ngày công bố VMSA (ICO không biết ngày host bắt đầu thiếu bản vá).</p>
       ${lcTable(['Mức', 'VMSA', '#CVSS', 'Đối tượng', '#Build hiện tại → đã vá', '#Phơi nhiễm (ngày)', 'Hạn vá'], vmsa, d.vmsaTable.length ? 'Không có VMSA chưa vá.' : 'Chưa nhập bảng VMSA.')}</section>
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Chứng chỉ TLS</div><div class="panel-toolbar">${lcXlsx('certs')}</div></div>
-      ${lcTable(['Mức', 'Nguồn', 'Máy chủ', 'Hết hạn', 'Bên cấp'], certs, 'Chưa có chứng chỉ nào được đọc.')}</section>
+      ${lcTable(['Mức', 'Nguồn', 'Máy chủ', 'Hết hạn', 'Bên cấp'], certs, 'Chưa có chứng chỉ nào được đọc.', 'lcCertTable')}</section>
     <div class="sr-two">
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Bảng EoGS</div>${tools('eogs', 'EoGS')}</div>
         ${lcTable(['Dòng phiên bản', 'EoGS', 'EoTG', 'Ghi chú', ''], eogsRows, 'Chưa có dòng nào.')}
@@ -110,6 +132,8 @@ function lcRender(mount) {
         ${lcTable(['VMSA', '#CVSS', 'Dòng phiên bản', '#Build đã vá', ''], vmsaRows, 'Chưa có dòng nào.')}</section>
     </div>`;
   refreshIcons();
+  const root = mount.querySelector('[data-lc-tl]'), now = Date.now(), day = 864e5;
+  uiTimelineDraw(root, ['Hỗ trợ ESXi', 'Hỗ trợ vCenter', 'Chứng chỉ'], tl.pts, { min: tl.min, max: tl.max, describedBy: 'lcLifeTable lcCertTable', marks: [180, 365].map(n => ({ t: now + n * day, label: `${n} ngày` })) });
 }
 
 /* Excel of the three filtered lists (all rows of the filter, not only the 500 drawn). */

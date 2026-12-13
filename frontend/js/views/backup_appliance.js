@@ -204,9 +204,25 @@ function bkaOpenComp(i) {
   dlg.open();
 }
 
+/* Events of the whole node (or of the appliance capacity), not of this issue alone: chart + the list as its table. */
+function bkaTimeline(d) {
+  const i = d.issue, tl = d.timeline;
+  const list = `<ul class="bkd-list">${tl.map(t => `<li>${bkDate(t.at)} — ${esc(t.transition === 'clear' ? 'Đã hết' : t.title)}${t.level ? ` <span class="muted-sub">mức sự kiện ${esc((UI_LEVELS[t.level] || UI_LEVELS.info)[1])}</span>` : ''}</li>`).join('')}</ul>`;
+  const open = i.since ? `Mở lúc ${uiDateTime(i.since, 'short')}, đang mở ${uiDuration(Math.max(6e4, Date.now() - Date.parse(i.since)))}. ` : '';
+  const note = `${open}${i.kind === 'capacity' ? 'Dung lượng' : `Node ${i.node || '—'}`}: ${uiNumber(tl.length)} sự kiện từ ${uiDateTime(tl[0].at, 'date')}${tl.length === 50 ? ' (50 sự kiện mới nhất)' : ''}.`;
+  return `<div data-bka-tl>${uiTimelineHtml({ table: list, note, read: 'Mỗi điểm là một sự kiện của cả node, không chỉ lỗi này; hình tròn trống là sự kiện đã hết.', legend: ['Đã hết'], changeTag: false })}</div>`;
+}
+
+function bkaTlDraw(box, d) {
+  const root = box.querySelector('[data-bka-tl]');
+  if (!root) return;
+  const pts = d.timeline.map(t => ({ t: Date.parse(t.at), lane: 0, level: t.transition === 'clear' ? '' : t.level, tip: `${uiDateTime(t.at, 'short')} — ${t.transition === 'clear' ? 'Đã hết' : t.title}` })).filter(x => !isNaN(x.t));
+  uiTimelineDraw(root, ['Sự kiện'], pts, { symbol: (x) => x.level ? UI_TL_SYMBOL[x.level] || 'circle' : 'emptyCircle' });
+}
+
 function bkaDeep(d, g) {
   const i = d.issue, cj = d.concurrentJobs;
-  const tl = d.timeline.length ? `<ul class="bkd-list">${d.timeline.map(t => `<li>${bkDate(t.at)} — ${esc(t.transition === 'clear' ? 'Đã hết' : t.title)}${t.level ? ` <span class="muted-sub">mức sự kiện ${esc((UI_LEVELS[t.level] || UI_LEVELS.info)[1])}</span>` : ''}</li>`).join('')}</ul>`
+  const tl = d.timeline.length ? bkaTimeline(d)
     : '<p class="muted-sub">Chưa có sự kiện nào của vấn đề này trong kho sự kiện.</p>';
   const meas = d.measures.length ? bkaKv(d.measures.map(m => [m.label, m.unit === 'bytes' ? esc(bkaBytes(m.value)) : bkaVal(m.value)])) : '<p class="muted-sub">Không có số đo.</p>';
   const jobs = !cj ? '' : `
@@ -235,13 +251,14 @@ async function bkaSelectIssue(id, open, focus) {
   const back = uiSheetBar('data-bka-back');
   box.innerHTML = back + uiLoading();
   if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
-  let html;
-  try { const d = await api.backup.flexIssue(id, { query: { source: g.source } }), src = g.data.sources.find(x => x.key === g.source);
+  let html, detail;
+  try { const d = detail = await api.backup.flexIssue(id, { query: { source: g.source } }), src = g.data.sources.find(x => x.key === g.source);
     g.node = src && src.nodes.find(n => n.name === d.issue.node);
     html = bkaDeep(d, g); }
   catch (e) { html = uiError(e.message, null, '', 'Không tải được chi tiết', e.status === 404 ? 'missing' : 'error'); }
   if (g.issue !== id) return;      // another issue was picked meanwhile
   box.innerHTML = back + html;
+  if (detail && detail.timeline.length) bkaTlDraw(box, detail);
   refreshIcons();
 }
 

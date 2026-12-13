@@ -11,7 +11,13 @@ const roState = { dseq: 0, items: [], error: null, q: '', sel: '', link: '', det
 
 const roSpan = (a, b) => esc(`${uiDateTime(a, 'short')} → ${uiDateTime(b, 'short')}`);
 const roReasons = (xs) => (xs.length ? `<ul class="pc-reasons">${xs.map(uiReasonItem).join('')}</ul>` : UI_DASH);
-const roWaveSpan = (items) => roSpan(items[0].startsAt, items.reduce((m, i) => (i.endsAt > m ? i.endsAt : m), ''));
+const roMin = (items, k) => items.reduce((m, i) => (i[k] < m ? i[k] : m), items[0][k]), roMax = (items, k) => items.reduce((m, i) => (i[k] > m ? i[k] : m), '');
+const roWaveSpan = (items) => roSpan(roMin(items, 'startsAt'), roMax(items, 'endsAt'));
+/* Waves of a plan in order: [{ w, g (its items), from, to }], built once per render. */
+const roWaves = (items) => [...new Set(items.map(i => i.wave))].sort((a, b) => a - b).map(w => {
+  const g = items.filter(i => i.wave === w);
+  return { w, g, from: roMin(g, 'startsAt'), to: roMax(g, 'endsAt') };
+});
 // Consecutive time slots with the same capacity verdict collapse into one line.
 function roCapacity(cells) {
   const runs = [];
@@ -206,7 +212,7 @@ function roItemRow(it, canMark) {
   const hostName = it.currentHost || it.host;
   const q = new URLSearchParams({ t: `host:${it.vcenterKey}:${hostName}`, from: it.startsAt, to: it.endsAt });
   const newR = it.newReasons || [];
-  return `<tr><td>${uiEntityLink('host', hostName, it.vcenterKey)}<span class="muted-sub">${esc(it.cluster || 'Host đơn lẻ')}</span></td>
+  return `<tr data-ro-w="${it.wave}" data-ro-c="${esc(it.cluster || '')}"><td>${uiEntityLink('host', hostName, it.vcenterKey)}<span class="muted-sub">${esc(it.cluster || 'Host đơn lẻ')}</span></td>
     <td>${roSpan(it.startsAt, it.endsAt)}${it.maintWindowId ? `<span class="muted-sub">Đã có cửa sổ bảo trì</span>` : ''}</td>
     <td>${roReasons(it.reasons)}${target.length ? `<span class="muted-sub">Đích: ${esc(target.join('; '))}</span>` : ''}</td>
     <td>${roStatePill(it.state)}${it.stateReasons.map(r => `<span class="muted-sub">${esc(r)}</span>`).join('')}
@@ -217,13 +223,50 @@ function roItemRow(it, canMark) {
         .map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>` : ''}</td></tr>`;
 }
 
+/* Night grid (cluster × night). A wave's night is the local day of its earliest start; before noon it still belongs to the evening before. */
+function roNight(from) {
+  const d = new Date(from);
+  if (d.getHours() < 12) d.setDate(d.getDate() - 1);
+  return uiDateTime(d, 'date').slice(0, 5);
+}
+/* Glyph-only mark with the word for screen readers; skipped keeps a short tag so it differs from pending. */
+function roStateMark(state) {
+  const [word, lv] = RO_STATES[state] || [state];
+  return state === 'skipped' ? uiTag(word) : `<span class="pill ${lv || 'na'}"><span class="sr-only">${esc(word)}</span></span>`;
+}
+const RO_ORDER = ['failed', 'unconfirmed', 'pending', 'done', 'skipped'];
+/* One cell = host counts per state (glyph + number); the host names live in the title / aria-label. */
+function roCell(cell, w, c) {
+  const word = (st) => RO_STATES[st][0];
+  const label = RO_ORDER.map(st => [st, cell.filter(i => i.state === st)]).filter(([, g]) => g.length).map(([st, g]) => ({ st, g }));
+  const names = label.map(({ st, g }) => `${word(st)}: ${g.map(i => i.currentHost || i.host).join(', ')}`).join('; ');
+  return `<button type="button" class="ro-cell" data-ro-wave="${w}" data-ro-cl="${esc(c)}" title="${esc(names)}" aria-label="${esc(names)}">${label.map(({ st, g }) => `<span class="ro-n">${roStateMark(st)}${uiNumber(g.length)}</span>`).join('')}</button>`;
+}
+function roGridHtml(its, byWave) {
+  const now = new Date().toISOString(), waves = byWave.map(x => ({ ...x, night: roNight(x.from) }));
+  const next = waves.find(x => x.from > now), live = waves.some(x => x.from <= now && now <= x.to);
+  const tag = (x) => (x.from <= now && now <= x.to ? 'Đêm nay' : x === next && !live ? 'Đợt kế' : '');
+  const clusters = [...new Set(its.map(i => i.cluster || ''))];
+  const head = waves.map(x => `<th scope="col" class="${tag(x) ? 'ro-now' : ''}">Đợt ${x.w}<span class="muted-sub">${esc(x.night)}</span>${tag(x) ? `<span class="tag">${tag(x)}</span>` : ''}</th>`).join('');
+  const rows = clusters.map(c => `<tr><th scope="row" title="${esc(c || 'Host đơn lẻ')}">${esc(c || 'Host đơn lẻ')}</th>${waves.map(x => {
+    const cell = x.g.filter(i => (i.cluster || '') === c);
+    return `<td class="${tag(x) ? 'ro-now' : ''}">${cell.length ? roCell(cell, x.w, c) : ''}</td>`;
+  }).join('')}</tr>`).join('');
+  const done = its.filter(i => i.state === 'done').length, failed = its.filter(i => i.state === 'failed').length;
+  const sum = `${uiNumber(done)} / ${uiNumber(its.length)} host đã xong${next ? `; đợt kế: đêm ${next.night}, ${uiNumber(next.g.length)} host` : ''}.${failed ? ` ${uiNumber(failed)} host lỗi.` : ''}`;
+  return `<div class="sp-h" role="heading" aria-level="4">Lịch theo đêm</div>
+    <p class="muted-sub">Hàng là cluster, cột là đêm chạy theo đợt; mỗi ô là số host theo trạng thái đêm đó, rê chuột để xem tên.</p>
+    <p>${esc(sum)}</p>
+    <div class="table-scroll ro-gridwrap" role="region" tabindex="0" aria-label="Lịch nâng cấp theo cluster và đêm"><table class="data-table ro-grid"><thead><tr><th scope="col">Cluster</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="ro-legend">${Object.entries(RO_STATES).map(([k, [word]]) => `<span class="ro-leg">${roStateMark(k)}${k === 'skipped' ? '' : esc(word)}</span>`).join('')}</p>`;
+}
+
 function roDetailHtml(d) {
   const p = d.plan, pr = d.progress, closed = p.status === 'closed', admin = uiIsAdmin();
-  const waves = [...new Set(d.items.map(i => i.wave))].sort((a, b) => a - b).map(w => {
-    const its = d.items.filter(i => i.wave === w);
+  const byWave = roWaves(d.items), waves = byWave.map(({ w, g: its }) => {
     const open = admin && !closed && its.some(i => i.manualState === 'planned');
     const cap = [...new Map(its.flatMap(i => i.capacity || []).map(c => [c.text, c])).values()];
-    return `<div class="sp-h" role="heading" aria-level="4">Đợt ${w}</div>
+    return `<div class="sp-h" role="heading" aria-level="4" id="ro-wave-${w}">Đợt ${w}</div>
       <p class="muted-sub">${roWaveSpan(its)} · ${uiNumber(its.length)} host${open ? ` <button class="btn btn-secondary btn-sm" type="button" data-ro-window="${w}"><i data-lucide="wrench"></i>Mở cửa sổ bảo trì</button>` : ''}</p>
       ${cap.length ? roReasons(cap) : ''}
       <div class="table-scroll" role="region" tabindex="0" aria-label="Host của đợt ${w}"><table class="data-table"><thead><tr>
@@ -239,7 +282,7 @@ function roDetailHtml(d) {
       <button class="btn btn-secondary btn-sm" type="button" data-ro-export="xlsx"><i data-lucide="sheet"></i>Excel</button>
       ${admin && !closed ? '<button class="btn btn-secondary btn-sm" type="button" data-ro-close>Đóng kế hoạch</button>' : ''}
       ${admin ? '<button class="btn btn-danger btn-sm" type="button" data-ro-delete>Xoá</button>' : ''}`)}
-    ${kpi}
+    ${kpi}${d.items.length ? roGridHtml(d.items, byWave) : ''}
     <div class="sp-h" role="heading" aria-level="4">Runbook</div>
     <ol class="ro-runbook">${d.runbook.map(s => `<li>${esc(s)}</li>`).join('')}</ol>${waves}`;
 }
@@ -280,6 +323,13 @@ function roBind(mount) {
   });
   mount.addEventListener('click', async (e) => {
     const hit = (a) => e.target.closest(`[${a}]`), id = Number(roState.sel) || 0;
+    if (hit('data-ro-wave')) {
+      const b = hit('data-ro-wave'), rows = [...document.querySelectorAll(`tr[data-ro-w="${b.dataset.roWave}"]`)];
+      const tr = rows.find(r => r.dataset.roC === b.dataset.roCl);
+      (document.getElementById(`ro-wave-${b.dataset.roWave}`) || tr)?.scrollIntoView({ block: 'start' });
+      if (tr) { tr.classList.add('ro-hit'); setTimeout(() => tr.classList.remove('ro-hit'), 2000); }
+      return;
+    }
     if (hit('data-ro-xlsx')) { roExportList(hit('data-ro-xlsx')); return; }
     if (hit('data-ro-reload')) { renderRolloutView(); return; }
     if (hit('data-ro-back')) { uiSheet(e.target.closest('.hm-split'), false); return; }

@@ -11,7 +11,55 @@
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #326) |
 | P1 | Hiệu năng (đo → Rust có điều kiện) + cân đối menu + chuẩn danh sách / khung phải + biểu đồ (chủ SP 12/12: làm sau N5, trước N6) | P1a–P1d, mỗi cái một PR | done (PR #327–#330, #332, P1c-3) — xem HISTORY "P1" |
 | P1e | Nút *Xuất Excel* cho mọi danh sách lọc — yêu cầu chủ SP 13/12 (uỷ quyền merge 15:39) | | done (PR #334) — xem HISTORY "P1e" |
+| TL | Đồ thị timeline (Nhật ký thay đổi, chi tiết sự cố, kế hoạch nâng cấp, bảo trì, chẩn đoán backup / Flex, vòng đời) — chủ SP 13/12 | xem PLAN "TL" | doing |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | done |
+
+# PLAN — TL: đồ thị timeline cho dữ liệu theo thời gian (13/12/2026, thread "Thêm đồ thị timeline")
+> Merge: PLAN không có uỷ quyền cho TL → PR xong thì hỏi chủ SP trước khi merge.
+
+# Mục tiêu
+Chỗ người dùng cần hiểu "cái gì trước, cái gì sau, kéo dài bao lâu" có timeline kèm nội dung giải thích (chủ SP 13/12: "chuyên nghiệp,
+logic, dễ hiểu"): tiêu đề, một câu cách đọc, chú giải glyph + nhãn, vạch "bây giờ", câu nhận định dạng đếm có mẫu số + cửa sổ, danh sách đi kèm (VM có IP).
+Chủ SP chọn V1–V4, sau đó V5–V6 (cùng PR).
+
+# Vị trí
+- V1 Nhật ký thay đổi `#/incidents/changes` — điểm theo làn nhóm loại, số gom ở server; dấu riêng "có sự cố trên cùng đối tượng trong 24 giờ sau".
+- V2 Chi tiết sự cố (khung phải) — thay đổi 24 giờ trước → sự kiện → mốc Mở / Nhận / Đóng, dải thời gian nhận / xử lý.
+- V3 Kế hoạch nâng cấp (chi tiết) — lưới host × đêm HTML/CSS, ô = glyph trạng thái, cột "đêm nay".
+- V4 Cửa sổ bảo trì — lịch 60 ngày (30 trước → 30 tới) gom theo ngày, HTML/CSS; không vẽ sự cố (F11).
+- V5 Chẩn đoán lỗi backup (deep dive cụm) + Flex Appliance (deep dive lỗi) — thay `<ul>` "Dòng thời gian" bằng timeline điểm + danh sách.
+- V6 Vòng đời & bảo mật — mốc hạn EoGS / chứng chỉ 24 tháng tới, vạch 90 / 180 / 365 ngày.
+Ngoài phạm vi: PDF / Excel (timeline chỉ trên web), Hợp đồng (đã có), lịch sử capacity / KPI, job backup từng client, Tra IP / điểm khôi phục (đợt sau nếu cần).
+
+# Ràng buộc & quyết định (Gate 1 F1–F13 nhận hết, xem CHALLENGES "TL")
+- D1: helper điểm chuyển từ incidents.js lên ui.js (`uiTimelineHtml` / `uiTimelineDraw` / `uiTimelineBuckets`), thêm đúng: `min` / `max` trục, cỡ gom theo độ dài trục, mốc dọc (mặc định "bây giờ" khi trong trục) + `markArea` tuỳ chọn. Thanh khoảng không vào helper (V3 / V4 là HTML/CSS).
+- D2: chart chỉ vẽ khi ≥ 3 thời điểm khác nhau VÀ bề rộng hộp chứa ≥ 480 px (đo lúc vẽ, không matchMedia viewport); ngoài ra chỉ danh sách + câu nhận định.
+- D3: "bảng tương đương" = danh sách sẵn có của trang khi có (aria-describedby), không sinh bảng thứ hai; nơi chưa có danh sách thì bảng của helper (có cột IP).
+- D4: câu nhận định là câu đếm có mẫu số + cửa sổ; câu TỶ LỆ khi mẫu nhỏ (< 5) hoặc dữ liệu bị cắt → không sinh (câu đếm thuần được phép); không dùng chữ "gây sự cố".
+- D5: V1 cờ `followedByIncident` tính trên tập chuẩn (thao tác của người, CHANGE_ACTIONS, trong phạm vi owner, không theo bộ lọc kind / user / q / ci) — dùng chung hàm với `failure_stats`; 24 giờ cuối = null. Số timeline V1 gom ở server, không cắt 1.000.
+- D6: mọi chuỗi ngoài qua `tipText` / `esc()`; href chỉ hash nội bộ; handle ECharts dispose khi vẽ lại.
+- D7: giờ theo trình duyệt như cả app; trục ghi rõ ngày.
+
+# Tiêu chí hoàn thành
+- [ ] `python -m pytest tests -q` pass (trừ `test_pdf_fill[backup-diagnose-pdf]` fail sẵn trên main); test V1: có/không lọc cờ ở cùng dòng, tổng cờ = `failure_stats` cùng cửa sổ, 24 giờ cuối = null, timeline không cắt khi > MAX_LIST.
+- [ ] grep: `incTimelineDraw` / `INC_TL_SYMBOL` không còn; phần vẽ ở entity.js gọi helper ui.js.
+- [ ] Playwright DEMO 1440 / 1100 / 390 px, sáng + tối: V1–V6 có tiêu đề + cách đọc + chú giải + nhận định; 390 px chỉ danh sách / lưới đọc được; `ui_audit.js` không lệch hàng / cắt chữ / cuộn ngang trang; console sạch; ảnh trước/sau Sự cố + thẻ CI không vỡ.
+- [ ] Chọn 10 sự cố liên tiếp: không còn instance ECharts / ResizeObserver treo.
+- [ ] `check_api_usage` + `test_frontend_api_usage` pass; pyflakes file .py đã sửa; gen_api_client nếu đổi route.
+
+# Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| TL-01 | helper timeline ở ui.js + chuyển Sự cố / thẻ CI + sửa timeline 30 ngày khi danh sách bị cắt + IP | — | TB | done |
+| TL-02 | backend V1: `followedByIncident`, `followed` (đếm), `timeline` gom server + test | — | TB | done |
+| TL-03 | V1 frontend Nhật ký thay đổi | TL-01, TL-02 | Thấp | done |
+| TL-04 | V2 chi tiết sự cố | TL-01 | Thấp | done |
+| TL-05 | V3 lưới host × đêm Kế hoạch nâng cấp | — | Thấp | done |
+| TL-06 | V4 lịch bảo trì 60 ngày | — | Thấp | done |
+| TL-07 | V5 backup chẩn đoán + Flex | TL-01 | Thấp | done |
+| TL-08 | V6 vòng đời & bảo mật | TL-01 | Thấp | done |
+| TL-09 | ảnh 1440/1100/390, ui_audit, /simplify, security review | tất cả | — | done |
+| TL-10 | sửa theo Gate 2 vòng 1 + 2 + /simplify | tất cả | Cao | done |
 
 # Tiếp theo: N6 (chưa lập plan)
 
