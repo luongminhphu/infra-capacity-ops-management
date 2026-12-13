@@ -250,6 +250,8 @@ function renderComplianceKpis() {
 
   const box = $('#complianceKpis');
   box.className = 'kpi-strip-wrap';
+  const lv = crit ? 'crit' : warn ? 'warn' : 'ok';
+  $('#complianceVerdict').innerHTML = uiVerdict(lv, `${fmtInt(findings.length)} phát hiện`, crit || warn ? `${crit} phát hiện vượt ngưỡng, ${warn} cần theo dõi.` : 'Không có phát hiện vượt ngưỡng hay cần theo dõi.', [], 'Kết luận phát hiện capacity');
   box.innerHTML = uiKpiStrip([
     { label: 'Tổng phát hiện', value: fmtInt(findings.length), sub: `Vượt ngưỡng ${crit} · Theo dõi ${warn} · Thông tin ${info}` },
     { label: 'Host CPU / RAM vượt ngưỡng', value: String((byType.host_cpu || 0) + (byType.host_ram || 0)), sub: 'Mức dùng của host vượt ngưỡng cấu hình' },
@@ -258,37 +260,38 @@ function renderComplianceKpis() {
   ]);
 }
 
-const cpState = { selected: '', bound: false, rows: [], showInfo: false };
+const cpState = { selected: '', deep: '', bound: false, rows: [], showInfo: false };
 const CP_TONE = { critical: 'crit', warning: 'warn', info: 'na' };
+const cpPill = (f) => f.severity === 'info' ? uiTag(SEVERITY_LABEL.info) : uiPill(CP_TONE[f.severity], SEVERITY_LABEL[f.severity]);
 
-/* Findings as a list grouped by severity → detail pane (pages/danh-sach.md). Same rows / filters as before
-   (getFilteredCompliance); the detail shows the recommendation and links to the host / VM card. */
+/* Findings as a list grouped by severity → detail pane / phone sheet (pages/danh-sach.md). Same rows / filters as before
+   (getFilteredCompliance); the detail shows the recommendation and links to the host / VM card. A redraw (data, filters) never writes
+   the hash or opens a sheet by itself: only a pick by the user (cpOpen(…, true)) or a deep link (cpState.deep) does. */
 function renderComplianceTable() {
-  const all = getFilteredCompliance();
-  const infoN = all.filter(r => r.severity === 'info').length;
-  cpInfoToggle(infoN);
-  const rows = cpVisibleRows(all).sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || String(a.cluster).localeCompare(String(b.cluster)) || String(a.entity).localeCompare(String(b.entity)));
-  const list = $('#complianceList');
+  const root = $('#viewCompliance'), list = $('#complianceList');
   if (!list) return;
+  const keep = uiSheetKeep(root);
+  const all = getFilteredCompliance();
+  cpInfoToggle(all.filter(r => r.severity === 'info').length);
+  const rows = cpVisibleRows(all).sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || String(a.cluster).localeCompare(String(b.cluster)) || String(a.entity).localeCompare(String(b.entity)));
   $('#complianceRowCount').textContent = `${rows.length} phát hiện`;
   cpState.rows = rows;
-  if (!rows.some(r => r.code === cpState.selected)) cpState.selected = rows.length ? rows[0].code : '';
+  const deep = cpState.deep;
+  cpState.deep = '';
   const groups = ['critical', 'warning', 'info'].map(sev => {
     const g = rows.filter(r => r.severity === sev);
     if (!g.length) return '';
     return `<li class="hm-group" role="presentation"><span>${esc(SEVERITY_LABEL[sev])}</span><span>${g.length}</span></li>` + g.map(f => `
-      <li class="hm-row" role="option" id="cp-${esc(f.code)}" data-cp="${esc(f.code)}" aria-selected="${f.code === cpState.selected}">
+      <li class="hm-row" role="option" id="cp-${esc(f.code)}" data-cp="${esc(f.code)}" aria-selected="false">
         <span class="hm-lv lv-${CP_TONE[f.severity]}" aria-hidden="true"></span>
         <span class="hm-t">${esc(f.entity)}</span>
-        <span class="hm-r"><code>${esc(f.code)}</code></span>
-        <span class="hm-m">${esc(f.typeLabel)}${f.ip ? ' · IP ' + esc(f.ip) : ''} · ${esc(f.cluster || '—')}${f.vcenterKey ? ' · ' + esc(f.vcenterKey) : ''}</span>
-        <span class="sr-only">${esc(SEVERITY_LABEL[f.severity])}</span></li>`).join('');
+        <span class="hm-r"><b>${esc(SEVERITY_LABEL[f.severity])}</b></span>
+        <span class="hm-m"><code>${esc(f.code)}</code> · ${esc(f.typeLabel)}${f.ip ? ' · IP ' + esc(f.ip) : ''} · ${esc(f.cluster || '—')}${f.vcenterKey ? ' · ' + esc(f.vcenterKey) : ''}</span></li>`).join('');
   }).join('');
   list.innerHTML = groups || `<li role="presentation">${uiEmpty('Không có phát hiện nào khớp bộ lọc.')}</li>`;
-  const sel = list.querySelector('[aria-selected="true"]');
-  if (sel) list.setAttribute('aria-activedescendant', sel.id); else list.removeAttribute('aria-activedescendant');
-  cpRenderDetail();
-  cpBind();
+  // deep link: that finding even when the filters hide it (D7, its sheet stays); else keep the open one while listed, else the first on a wide screen
+  cpState.selected = uiListSettle('#complianceList', 'cp', deep || cpState.selected, !deep, keep);
+  cpOpen(cpState.selected, !!deep);
 }
 
 /* "Thông tin" findings are noise next to real ones: hidden until asked for (in memory only — uiPref keys are a server whitelist). */
@@ -306,41 +309,70 @@ function cpInfoToggle(n) {
   lb.querySelector('span').textContent = `Hiện cả mục thông tin (${n})`;
 }
 
-function cpRenderDetail() {
-  const box = $('#complianceDetail');
-  const f = cpState.rows.find(r => r.code === cpState.selected);
-  if (!box) return;
-  if (!f) { box.innerHTML = uiEmpty('Chọn một phát hiện ở danh sách bên trái.'); return; }
-  const entity = /^host_/.test(f.type) ? uiEntityLink('host', f.entity, f.vcenterKey) : /^vm_/.test(f.type) ? uiEntityLink('vm', f.entity, f.vcenterKey) : `<b>${esc(f.entity)}</b>`;
-  box.innerHTML = `
-    <div class="hm-d-top">${f.severity === 'info' ? uiTag(SEVERITY_LABEL.info) : uiPill(CP_TONE[f.severity], SEVERITY_LABEL[f.severity])}<h2>${esc(f.typeLabel)}: ${esc(f.entity)}</h2></div>
-    <div class="hm-d-meta"><span>Mã đối soát <code>${esc(f.code)}</code></span>${/^vm_/.test(f.type) ? `<span class="mono">IP ${esc(f.ip || '—')}</span>` : ''}<span>Cluster ${esc(f.cluster || '—')}</span>${f.vcenterKey ? `<span>${esc(f.vcenterKey)}</span>` : ''}</div>
-    <div class="hm-d-sec"><h4>Nên làm gì</h4><p>${esc(f.recommendation)}</p></div>
-    <div class="hm-d-sec"><h4>Chỉ số</h4><p class="mono">${esc(f.metric)}</p></div>
-    <div class="hm-d-sec"><h4>Đối tượng</h4><p>${entity}</p></div>
+/* Does the page's own filter (search / severity / type / hidden info rows) exclude this finding? Else the shared cluster / host filter does: no "Xoá lọc" button. */
+function cpPageOut(f) {
+  const P = appState.compliance, q = P.search.trim().toLowerCase();
+  return (P.severity !== 'all' && f.severity !== P.severity) || (P.type !== 'all' && f.type !== P.type)
+    || (!!q && !(`${f.code} ${f.entity} ${f.cluster} ${f.typeLabel} ${f.ip || ''}`).toLowerCase().includes(q))
+    || (f.severity === 'info' && !cpState.showInfo && P.severity !== 'info');
+}
+
+/* Show one finding in the pane (phones: the sheet). Looked up in all findings, so a deep link the filters hide still shows. */
+function cpOpen(code, open, focus) {
+  const f = code ? buildComplianceFindings().find(r => r.code === code) : null;
+  cpState.selected = f ? code : '';
+  if (!f) {
+    const box = $('#complianceDetail');
+    if (!box) return;
+    uiListSelect('#complianceList', 'cp', '', focus);
+    if (code) uiSetHashParams({ code: '' });      // a code that does not exist: drop it from the URL
+    box.innerHTML = uiEmpty(code ? `Không có phát hiện mã ${code}.` : 'Chọn một phát hiện ở danh sách bên trái.');
+    return;
+  }
+  const pane = uiPaneOpen({ detail: '#complianceDetail', list: '#complianceList', attr: 'cp', key: code, params: { code }, open, focus, back: 'data-cp-back' });
+  if (!pane) return;
+  const { box, out, bar } = pane;
+  const isHost = /^host_/.test(f.type), isVm = /^vm_/.test(f.type);
+  const link = (type, label, icon) => `<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref(type, f.entity, f.vcenterKey))}"><i data-lucide="${icon}"></i>${label}</a>`;
+  const actions = isHost ? link('host', 'Mở thẻ host', 'server') + `<a class="btn btn-secondary btn-sm" href="#/incidents/prechange?t=${esc(encodeURIComponent(`host:${f.vcenterKey}:${f.entity}`))}">Kiểm tra trước thay đổi</a>`
+    : isVm ? link('vm', 'Mở thẻ VM', 'monitor') : '';
+  box.innerHTML = `${bar}${out ? uiOutOfList(cpPageOut(f) ? 'data-cp-clear' : '') : ''}
+    ${uiDetailHead(esc(`${f.typeLabel}: ${f.entity}`), esc(['Mã ' + f.code, f.cluster || '—', f.vcenterKey].filter(Boolean).join(' · ')), cpPill(f))}
+    ${uiDetailActions(actions)}
+    ${uiDl([['IP', isVm ? `<span class="mono">${esc(f.ip || '—')}</span>` : ''], ['Cluster', esc(f.cluster || '—')], ['vCenter', esc(f.vcenterKey || '')]])}
+    <div class="sp-h" role="heading" aria-level="4">Nên làm gì</div><p>${esc(f.recommendation)}</p>
+    <div class="sp-h" role="heading" aria-level="4">Chỉ số</div><p class="mono">${esc(f.metric)}</p>
     <p class="muted-sub">Mã đối soát giống nhau trên web, PDF Vận hành và PDF Kỹ thuật — dùng để tra ngược từ báo cáo.</p>`;
+  refreshIcons();
 }
 
 function cpBind() {
   const list = $('#complianceList');
   if (!list || cpState.bound) return;
   cpState.bound = true;
-  const select = (code, focus) => {
-    cpState.selected = code;
-    list.querySelectorAll('[role="option"]').forEach(o => o.setAttribute('aria-selected', String(o.dataset.cp === code)));
-    const o = list.querySelector(`[data-cp="${CSS.escape(code)}"]`);
-    if (o) { list.setAttribute('aria-activedescendant', o.id); o.scrollIntoView({ block: 'nearest' }); }
-    cpRenderDetail();
-    if (focus) list.focus();
-    else if (matchMedia('(max-width:1023px)').matches) { const d = $('#complianceDetail'); if (d) d.scrollIntoView({ block: 'start' }); }
-  };
-  list.addEventListener('click', (e) => { const o = e.target.closest('[data-cp]'); if (o) select(o.dataset.cp); });
-  list.addEventListener('keydown', (e) => uiListKeys(e, 'cp', cpState.selected, select, () => uiFocusDetail('#complianceDetail')));
+  list.addEventListener('click', (e) => { const o = e.target.closest('[data-cp]'); if (o) cpOpen(o.dataset.cp, true); });
+  list.addEventListener('keydown', (e) => uiListKeys(e, 'cp', cpState.selected, (c) => cpOpen(c, false, true), () => uiFocusDetail('#complianceDetail')));
+  $('#complianceDetail').addEventListener('click', (e) => {
+    if (e.target.closest('[data-cp-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
+    if (!e.target.closest('[data-cp-clear]')) return;      // the open finding stays; the page filters go
+    const f = buildComplianceFindings().find(r => r.code === cpState.selected);
+    Object.assign(appState.compliance, { search: '', severity: 'all', type: 'all' });
+    $('#complianceSearch').value = ''; $('#complianceSeverityFilter').value = 'all'; $('#complianceTypeFilter').value = 'all';
+    if (f && f.severity === 'info') cpState.showInfo = true;
+    cpState.deep = cpState.selected;
+    renderComplianceTable();
+    renderComplianceKpis();
+  });
 }
 
 function renderComplianceView() {
+  cpBind();
+  const code = uiHashParams().get('code') || '';      // ?code=<mã đối soát> (PDF tra ngược, link sâu)
+  const deep = code && code !== cpState.selected ? code : '';      // deep only for a finding other than the open one (a redraw by the global filters is not a link)
+  cpState.deep = deep;
   renderComplianceKpis();
   renderComplianceTable();
+  if (deep) uiRevealSplit($('#viewCompliance'));
 }
 
 /* ---------- Inventory: Host table ---------- */

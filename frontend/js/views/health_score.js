@@ -57,7 +57,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('[data-hs-open]')) e.target.click(); });
 
-/* Cluster card (CI card) and system dialog: the breakdown of that entity. */
+/* Cluster card (CI card): the breakdown of that entity. */
 async function hsIntoEntity(mount, params) {
   try {
     const x = await api.healthScore.one({ query: params });
@@ -68,10 +68,5 @@ async function hsIntoEntity(mount, params) {
   } catch (err) { return null; /* no score for this object */ }
 }
 
-async function hsIntoSystemDialog(id) {
-  try {
-    const x = await api.healthScore.one({ query: { system: id } });
-    const host = $('#spDialogBody .sp-dialog-body');
-    if (host) host.insertAdjacentHTML('beforeend', `<div class="sp-h">Điểm sức khoẻ</div>${hsBreakdownHtml(x)}`);
-  } catch (err) { /* optional block */ }
-}
+/* Hệ thống & Owner → system pane: the breakdown of system `id`. */
+const hsSystemHtml = async (id) => `<div class="sp-h" role="heading" aria-level="4">Điểm sức khoẻ</div>${hsBreakdownHtml(await api.healthScore.one({ query: { system: id } }))}`;

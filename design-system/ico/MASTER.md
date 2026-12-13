@@ -155,7 +155,7 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   chỉ ghi hash khi người dùng chọn). Vào trang ≥ 1024 px tự chọn dòng đầu (`uiListPick`), < 1024 px không tự mở sheet; link có
   tham số chọn mở sheet. Mở sheet → focus “Về danh sách”, đóng → focus dòng đã chọn. Chuẩn là `.hm-split` + `uiSheet`; Tài chính giữ `uiPaneOrDialog`
   (nhánh hẹp = `#spDialog.ui-sheet-dlg`, cùng dáng sheet). Hộp thoại chỉ cho xác nhận / form ngắn; chi tiết mở từ **trang khác**
-  (điểm sức khoẻ, hệ thống từ DR / showback) là ngoại lệ giữ hộp thoại; `#/entity` là thẻ đầy đủ. Kiểm bằng `detail_audit.js`
+  (điểm sức khoẻ cluster ở Điều hành) là ngoại lệ giữ hộp thoại; hệ thống từ DR / showback / thẻ luôn mở ở khung qua `#/systems?id=`; `#/entity` là thẻ đầy đủ. Kiểm bằng `detail_audit.js`
   (skill `web-layout`).
 - **Đầu khung chi tiết + thanh hành động** (P1c-2d, critique 13/12/2026, 28 → ≥ 36): mọi khung chi tiết mở bằng `uiDetailHead(tiêu đề, dòng phụ, pill)` —
   tiêu đề là `panel-title` `role="heading" aria-level="3"` (dưới tiêu đề panel mức 2; tiêu đề nhỏ trong khung là `div.sp-h` `aria-level="4"`, không dùng

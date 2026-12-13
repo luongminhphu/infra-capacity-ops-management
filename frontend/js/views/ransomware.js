@@ -1,9 +1,10 @@
 /* =========================================================
    Tài sản & Tuân thủ → Bảo mật & tuân thủ → Sẵn sàng ransomware (#/security/ransomware, chi tiết ?id=N).
+   Bố cục (P1c): một card — thanh lọc + danh sách bên trái, chi tiết hệ thống bên phải (điện thoại: sheet); link sâu ?id=N (hệ thống ngoài bộ lọc vẫn hiện, không dòng nào được chọn).
    Số liệu từ ransomware (ransomware/service.py) — cùng nguồn với PDF / Excel. Chỉ dùng dữ liệu ICO đã có.
    "Chưa đủ dữ liệu" là một trạng thái, không phải lỗi: thẻ trung tính, không dùng mức.
    ========================================================= */
-const rwState = { seq: 0, data: null, key: '', at: 0 };
+const rwState = { dseq: 0, data: null, error: null, key: '', at: 0, q: '', sel: '', link: '' };
 const RW_REUSE_MS = 60000;      // the list is reused for the detail and for the way back, for this long and the same owner filter
 const RW_SOURCES = { backup: 'NetBackup', sophos: 'Sophos Central', pmp: 'Patch Manager Plus', baseline: 'Cấu hình host (vCenter)' };
 const RW_NO_DATA = 'Chưa đủ dữ liệu';
@@ -21,25 +22,25 @@ function rwTopReason(s) {
   return weak ? `${weak.label}: ${uiNumber(weak.p * 100, 0)} % đạt` : UI_DASH;
 }
 
+
+async function rwLoad() {
+  const key = JSON.stringify(ownerScope.value);
+  if (rwState.data && rwState.key === key && Date.now() - rwState.at < RW_REUSE_MS) return;
+  try { rwState.data = await api.ransomware.report(); rwState.key = key; rwState.at = Date.now(); rwState.error = null; }
+  catch (err) { rwState.error = err.message; }
+}
+
 async function renderRansomwareView() {
   const mount = $('#ransomwareMount');
   if (!mount) return;
-  const seq = ++rwState.seq;
-  const id = Number(uiHashParams().get('id')) || 0;
+  rwBind(mount);
+  const p = uiHashParams(), id = p.get('id') || '';
+  const how = uiListEntry(rwState, id, 'sel', p.has('q') && p.get('q') !== rwState.q);      // a link that sets the filter is deep too
+  if (p.has('q')) rwState.q = p.get('q');
+  const keep = uiSheetKeep(mount);
   mount.innerHTML = uiLoading();
-  try {
-    const key = JSON.stringify(ownerScope.value);
-    const cached = rwState.data && rwState.key === key && Date.now() - rwState.at < RW_REUSE_MS ? rwState.data : null;
-    const row = id && cached ? cached.systems.find(x => x.id === id) : null;
-    let d = row ? { ...row, sources: cached.sources, notes: [...row.notes, ...cached.notes], ownerScope: cached.ownerScope } : null;
-    if (!d && id) d = await api.ransomware.one(id);
-    if (!d) d = cached || await api.ransomware.report();
-    if (seq !== rwState.seq) return;
-    if (!id) Object.assign(rwState, { data: d, key, at: cached === d ? rwState.at : Date.now() });
-    mount.innerHTML = id ? rwDetailHtml(d) : rwListHtml(d);
-    if (!id) { bindSortableHeaders('rwTable', 'ransomware', rwDraw); highlightSortHeaders('rwTable', 'ransomware'); }
-  } catch (err) { if (seq === rwState.seq) mount.innerHTML = uiError(err.message); return; }
-  refreshIcons();
+  await rwLoad();
+  rwRender(mount, how, keep);
 }
 
 /* ---------------- list ---------------- */
@@ -49,29 +50,60 @@ function rwSourcesHtml(sources) {
   return uiNote(`Nguồn chưa đo được: ${bad.map(([k, s]) => `${RW_SOURCES[k] || k} (${s.reason || 'không rõ'})`).join('; ')}. Thành phần dùng nguồn này ghi “chưa đo được”, không tính là đạt.`, 'warn');
 }
 
-function rwRowsHtml(d) {
-  const val = (s, k) => ({ name: s.name, crit: s.criticality ?? 99, recover: rwGroup(s, 'recover').score ?? -1, prevent: rwGroup(s, 'prevent').score ?? -1,
-    score: s.score ?? -1, cover: s.coverage.measured / (s.coverage.applicable || 1) })[k] ?? '';
-  return applySort(d.systems, 'ransomware', val).map(s => `<tr><td><a href="#/security/ransomware?id=${s.id}"><strong>${esc(s.name)}</strong></a><span class="muted-sub">${esc(s.code)}</span></td>
-      <td>${s.criticalityLabel ? esc(s.criticalityLabel) : UI_DASH}</td><td>${rwCell(rwGroup(s, 'recover'))}</td>
-      <td>${rwCell(rwGroup(s, 'prevent'))}</td><td>${rwOverall(s)}</td><td>${esc(rwCover(s))}</td><td>${esc(rwTopReason(s))}</td></tr>`).join('') || uiEmptyRow(7, 'Chưa có hệ thống nào.');
-}
-function rwDraw() { $('#rwBody').innerHTML = rwRowsHtml(rwState.data); }
+const rwLevel = (s) => (s.noVms ? 'na' : s.level || 'na');
+const rwLevelWord = (s) => (s.noVms ? 'Không có VM' : s.score == null ? RW_NO_DATA : UI_LEVELS[s.level] ? UI_LEVELS[s.level][1] : '');
 
-function rwListHtml(d) {
-  const m = d.summary;
-  const th = (k, t) => `<th data-key="${k}">${t}</th>`;
-  return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Sẵn sàng chống ransomware</div>
-      <p class="panel-sub">Nếu bị ransomware, hệ thống có khôi phục được không và có dễ bị lây không: backup bất biến, RPO, diễn tập, Sophos, agent vá, SSH / Shell trên host.
-        Chỉ dùng dữ liệu ICO đã có, không quét thêm hạ tầng.</p></div><div class="panel-toolbar">${RW_FILES}</div></div>
-      ${d.ownerScope ? `<p class="muted-sub">${esc(d.ownerScope)}</p>` : ''}
-      ${uiKpiStrip([{ label: 'Hệ thống', value: uiNumber(m.systems) }, { label: 'Sẵn sàng', value: uiNumber(m.ready), sub: 'mức AN TOÀN' },
-        { label: 'Cần chú ý', value: uiNumber(m.attention), sub: 'dưới mức AN TOÀN' }, { label: RW_NO_DATA, value: uiNumber(m.noData) }, { label: 'Không có VM đang bật', value: uiNumber(m.noVms) }])}
-      ${rwSourcesHtml(d.sources)}
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Điểm sẵn sàng ransomware theo hệ thống"><table class="data-table" id="rwTable"><thead><tr>
-        ${th('name', 'Hệ thống')}${th('crit', 'Quan trọng')}${th('recover', 'Khôi phục')}${th('prevent', 'Chống lây')}${th('score', 'Điểm chung')}${th('cover', 'Độ phủ')}<th>Lý do chính</th></tr></thead>
-        <tbody id="rwBody">${rwRowsHtml(d)}</tbody></table></div>
-      <ul class="rw-list">${d.notes.map(n => `<li class="muted-sub">${esc(n)}</li>`).join('')}</ul></section>`;
+function rwVerdict(d) {
+  const m = d.summary, lv = uiWorst('na', ...d.systems.map(s => s.level).filter(Boolean));
+  return uiVerdict(lv === 'na' ? 'info' : lv, `${fmtInt(m.systems)} hệ thống`, m.attention ? `${fmtInt(m.attention)} / ${fmtInt(m.systems)} hệ thống dưới mức AN TOÀN, ${fmtInt(m.ready)} sẵn sàng.` : `${fmtInt(m.ready)} / ${fmtInt(m.systems)} hệ thống sẵn sàng.`, [], 'Kết luận sẵn sàng ransomware');
+}
+
+/* how: 'deep' = entered with ?id= naming another system (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
+   'keep' = after the page's own filter is cleared: keep the open one even outside the list (D7). */
+function rwRender(mount, how, keep = uiSheetKeep(mount)) {
+  if (how === 'deep') rwState.link = '';
+  if (rwState.error) { mount.innerHTML = uiError(rwState.error, 'data-rw-reload'); keep(); return; }
+  const d = rwState.data, m = d.summary, q = rwState.q.trim().toLowerCase();
+  const list = d.systems.filter(s => !q || `${s.name} ${s.code}`.toLowerCase().includes(q))
+    .sort((a, b) => uiLevelCmp(rwLevel(a), rwLevel(b)) || (a.score ?? 101) - (b.score ?? 101) || a.name.localeCompare(b.name));      // worst first: the wide screen opens it
+  const rows = list.map((s, n) => `<li class="hm-row" role="option" id="rw-${n}" data-rw-key="${s.id}" aria-selected="false">
+      <span class="hm-lv lv-${rwLevel(s)}" aria-hidden="true"></span><span class="hm-t">${esc(s.name)}</span>
+      <span class="hm-r"><b>${esc(rwLevelWord(s))}</b></span>
+      <span class="hm-m">${esc([s.code, s.criticalityLabel, `Khôi phục ${rwScore(rwGroup(s, 'recover').score) || UI_DASH}`, `Chống lây ${rwScore(rwGroup(s, 'prevent').score) || UI_DASH}`].filter(Boolean).join(' · '))}<span class="muted-sub">${esc(rwTopReason(s))}</span></span></li>`).join('');
+  const bar = uiListBar({ qAttr: 'id="rwQ"', q: rwState.q, placeholder: 'Tên hoặc mã hệ thống…' });
+  mount.innerHTML = `${rwVerdict(d)}${d.ownerScope ? uiNote(d.ownerScope) : ''}
+    ${uiListPage({ title: 'Sẵn sàng chống ransomware',
+      sub: 'Nếu bị ransomware, hệ thống có khôi phục được không và có dễ bị lây không: backup bất biến, RPO, diễn tập, Sophos, agent vá, SSH / Shell trên host. Chỉ dùng dữ liệu ICO đã có, không quét thêm hạ tầng.',
+      actions: RW_FILES, bar,
+      split: `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Hệ thống"><div class="hm-list">
+        ${rows ? `<ul class="hm-rows" id="rwList" role="listbox" tabindex="0" aria-label="Hệ thống">${rows}</ul>` : uiEmpty(d.systems.length ? 'Không có hệ thống khớp bộ lọc.' : 'Chưa có hệ thống nào.')}
+        <p class="hm-hint"><span>${fmtInt(list.length)} / ${fmtInt(d.systems.length)} hệ thống</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
+        <div class="hm-detail" id="rwDetail" aria-live="polite">${uiEmpty('Chọn một hệ thống ở danh sách bên trái.')}</div></section>` })}
+    ${uiKpiStrip([{ label: 'Hệ thống', value: uiNumber(m.systems) }, { label: 'Sẵn sàng', value: uiNumber(m.ready), sub: 'mức AN TOÀN' },
+      { label: 'Cần chú ý', value: uiNumber(m.attention), sub: 'dưới mức AN TOÀN' }, { label: RW_NO_DATA, value: uiNumber(m.noData) }, { label: 'Không có VM đang bật', value: uiNumber(m.noVms) }])}
+    ${rwSourcesHtml(d.sources)}
+    <ul class="rw-list">${d.notes.map(n => `<li class="muted-sub">${esc(n)}</li>`).join('')}</ul>`;
+  refreshIcons();
+  rwState.sel = uiListSettle('#rwList', 'rwKey', rwState.sel, how === 'pick', keep);
+  if (rwState.sel) rwOpen(rwState.sel, how === 'deep');
+}
+
+/* Show one system in the pane (phones: the sheet). The list's own row when it is there, else one read; a late answer of an older pick is dropped (dseq). */
+async function rwOpen(key, open, focus) {
+  const pane = uiPaneOpen({ detail: '#rwDetail', list: '#rwList', attr: 'rwKey', key, params: { id: key }, open, focus, back: 'data-rw-back' });
+  if (!pane) return;
+  const { box, out, bar } = pane;
+  rwState.sel = key;
+  const seq = ++rwState.dseq, c = rwState.data, row = c.systems.find(x => String(x.id) === key);
+  let det = row ? { ...row, sources: c.sources, notes: [...row.notes, ...c.notes], ownerScope: c.ownerScope } : null;
+  if (!det) {
+    box.innerHTML = `${bar}${uiLoading()}`;
+    try { det = await api.ransomware.one(Number(key)); }
+    catch (err) { if (seq === rwState.dseq) { box.innerHTML = `${bar}${uiError(err.message)}`; refreshIcons(); } return; }
+    if (seq !== rwState.dseq) return;
+  }
+  box.innerHTML = `${bar}${out ? uiOutOfList(c.systems.some(x => String(x.id) === key) ? 'data-rw-clear' : '') : ''}${rwDetailHtml(det)}`;
+  refreshIcons();
 }
 
 /* ---------------- detail ---------------- */
@@ -91,27 +123,50 @@ function rwItemsHtml(c) {
 function rwGroupHtml(s, g) {
   const rows = s.components.filter(c => c.group === g.key).map(c => `<tr><td>${esc(c.label)}${rwItemsHtml(c)}</td><td class="num">${uiNumber(c.weight)}</td>
       <td>${rwStateHtml(c)}</td><td class="num">${c.points == null ? UI_DASH : uiNumber(c.points, 1)}</td></tr>`).join('');
-  return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">${esc(g.label)}</div><div>${rwCell(g)}</div></div>
+  return `<div class="sp-h" role="heading" aria-level="4">${esc(g.label)} ${rwCell(g)}</div>
     <div class="table-scroll" role="region" tabindex="0" aria-label="${esc(g.label)}"><table class="data-table"><thead><tr><th>Thành phần</th><th class="num">Trọng số</th><th>Trạng thái</th><th class="num">Điểm</th></tr></thead>
-      <tbody>${rows}</tbody></table></div></section>`;
+      <tbody>${rows}</tbody></table></div>`;
 }
 
 function rwDetailHtml(s) {
   const facts = [['ambiguous', 'VM trùng tên ở nhiều vCenter (không tính backup)'], ['exempt', 'VM miễn trừ agent'], ['sshExceptions', 'host có ngoại lệ SSH / Shell đã duyệt'],
     ['notInInventory', 'VM không thấy trong kiểm kê']].filter(([k]) => s[k]).map(([k, t]) => `<li>${uiNumber(s[k])} ${esc(t)}</li>`).join('');
-  return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(`${s.name} (${s.code})`)}</div>
-      <p class="panel-sub"><a href="#/security/ransomware">← Mọi hệ thống</a> · ${esc(s.criticalityLabel ? `Mức quan trọng ${s.criticalityLabel}` : 'Chưa gán mức quan trọng')} · ${uiNumber(s.vms)} VM đang bật · ${esc(rwCover(s))} thành phần</p></div>
-      <div class="panel-toolbar">${rwOverall(s)}</div></div>
-      ${s.unmeasured.length ? uiNote(`Chưa đo được: ${s.unmeasured.map(u => `${u.label} (${u.reason || 'không rõ'})`).join('; ')}.`) : ''}
-      ${facts ? `<ul class="rw-list">${facts}</ul>` : ''}</section>
+  return `${uiDetailHead(esc(`${s.name} (${s.code})`), esc(`${s.criticalityLabel ? `Mức quan trọng ${s.criticalityLabel}` : 'Chưa gán mức quan trọng'} · ${fmtInt(s.vms)} VM đang bật · ${rwCover(s)} thành phần`), rwOverall(s))}
+    ${s.unmeasured.length ? uiNote(`Chưa đo được: ${s.unmeasured.map(u => `${u.label} (${u.reason || 'không rõ'})`).join('; ')}.`) : ''}
+    ${facts ? `<ul class="rw-list">${facts}</ul>` : ''}
     ${s.groups.map(g => rwGroupHtml(s, g)).join('')}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Ghi chú</div>
-      <ul class="rw-list">${s.notes.map(n => `<li class="muted-sub">${esc(n)}</li>`).join('') || '<li class="muted-sub">Không có.</li>'}</ul></section>`;
+    <div class="sp-h" role="heading" aria-level="4">Ghi chú</div>
+    <ul class="rw-list">${s.notes.map(n => `<li class="muted-sub">${esc(n)}</li>`).join('') || '<li class="muted-sub">Không có.</li>'}</ul>`;
 }
 
-document.addEventListener('click', (e) => {
-  const rep = e.target.closest('[data-rw-report]');
-  if (!rep || !$('#ransomwareMount')?.contains(rep)) return;
-  const fmt = rep.dataset.rwReport;
-  ({ pdf: api.ransomware.reportPdf, xlsx: api.ransomware.reportXlsx })[fmt].download({}, `ICO_San_sang_ransomware.${fmt}`).catch(err => uiAlert(err.message));
-});
+function rwBind(mount) {
+  if (mount.dataset.bound) return;
+  mount.dataset.bound = '1';
+  mount.addEventListener('input', (e) => {
+    if (e.target.id !== 'rwQ') return;
+    rwState.q = e.target.value;
+    uiSetHashParams({ q: rwState.q.trim() });
+    uiSearchRedraw(rwState, e.target, () => rwRender(mount, 'pick'));
+  });
+  mount.addEventListener('keydown', (e) => {
+    if (e.target.closest('#rwList')) uiListKeys(e, 'rwKey', rwState.sel, (k) => rwOpen(k, false, true), () => uiFocusDetail('#rwDetail'));
+  });
+  mount.addEventListener('click', (e) => {
+    const rep = e.target.closest('[data-rw-report]');
+    if (rep) {
+      const fmt = rep.dataset.rwReport;
+      ({ pdf: api.ransomware.reportPdf, xlsx: api.ransomware.reportXlsx })[fmt].download({}, `ICO_San_sang_ransomware.${fmt}`).catch(err => uiAlert(err.message));
+      return;
+    }
+    if (e.target.closest('[data-rw-reload]')) { rwState.data = null; renderRansomwareView(); return; }
+    if (e.target.closest('[data-rw-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
+    if (e.target.closest('[data-rw-clear]')) {      // the open system stays; the filter goes
+      rwState.q = '';
+      uiSetHashParams({ q: '' });
+      rwRender(mount, 'keep');
+      return;
+    }
+    const row = e.target.closest('[data-rw-key]');
+    if (row && !e.target.closest('a')) rwOpen(row.dataset.rwKey, true);
+  });
+}

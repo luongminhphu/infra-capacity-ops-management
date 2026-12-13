@@ -58,7 +58,8 @@ CSS mới cho bố cục thêm vào **cuối `frontend/css/modules.css`** (hoặ
    node .claude/skills/web-layout/scripts/api_smoke.js <url> <passFile> <out.json> [width]   # ghi mọi request /api khi mở từng trang; `--diff a.json b.json` so hai lần chạy (baseline trước / sau khi đổi lớp gọi API)
    ```
    Trang Tài chính cần dữ liệu: sau khi demo lên, chạy `ICO_PASS='<mật khẩu admin demo>' python3 .claude/skills/web-layout/scripts/seed_spend.py --url http://localhost:8765`
-   (gọi API công khai, chạy lại không tạo trùng; tạo Opex / Capex / hợp đồng / đợt thanh toán / tờ trình / hồ sơ chứng từ đủ các trạng thái, in bảng mã đã tạo; không tạo Giải pháp & báo giá).
+   (gọi API công khai, chạy lại không tạo trùng; tạo Opex / Capex / hợp đồng / đợt thanh toán / tờ trình / hồ sơ chứng từ đủ các trạng thái, 2 gói báo giá rỗng và 2 dự án, in bảng mã đã tạo).
+   Trang khác cần dữ liệu (Dell OME, ServiceDesk Plus, hệ thống + owner, kế hoạch nâng cấp): chạy `seed_demo.py` (cùng tham số) **trước** `seed_spend.py`; thứ tự run_demo → chờ đồng bộ vCenter → seed_demo → seed_spend, in số dòng mỗi trang.
    `--pages home,sizing` để chạy vài trang; `--theme light`; `--json` lấy số liệu thô. Script đo 44 trang:
    **LỆCH** (ô nhập cùng hàng lệch > 3 px), **CẮT** (chữ bị `overflow:hidden` / ellipsis, tuỳ chọn select rộng hơn ô),
    **DÀI** (nút / pill / tab > 1 dòng; nhãn / tiêu đề / `th` > 2 dòng), **cuộn ngang**. Exit 1 khi có cuộn ngang hoặc lỗi JS.

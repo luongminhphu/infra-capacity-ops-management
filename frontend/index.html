@@ -289,7 +289,7 @@
 
       <!-- ================= GIÁM SÁT · COMPLIANCE ================= -->
       <section id="viewCompliance" class="view-section hidden">
-        <section class="kpi-grid" id="complianceKpis"></section>
+        <div id="complianceVerdict"></div>
 
         <section class="panel">
           <div class="panel-head">
@@ -319,12 +319,13 @@
             </div>
           </div>
           <!-- pages/danh-sach.md: findings list → detail (was a 7-column table) -->
-          <div class="hm-split cp-split" id="complianceSplit">
+          <div class="hm-split hm-sheet cp-split" id="complianceSplit" data-sel-param="code">
             <div class="hm-list"><ul class="hm-rows" id="complianceList" role="listbox" tabindex="0" aria-label="Phát hiện compliance, nhóm theo mức độ"></ul>
               <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span id="complianceRowCount"></span></p></div>
             <div class="hm-detail" id="complianceDetail" aria-live="polite"></div>
           </div>
         </section>
+        <section class="kpi-grid" id="complianceKpis"></section>
       </section>
 
       <!-- ================= INVENTORY · HOST & VM ================= -->

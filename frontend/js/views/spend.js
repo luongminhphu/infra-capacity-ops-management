@@ -90,9 +90,12 @@ function spOpenLink(link) {
   if (/^CPX-/.test(v) && typeof cpxOpenDetail === 'function') return cpxOpenDetail(v);
   if (/^HD-/.test(v) && typeof ctOpenDetail === 'function') return ctOpenDetail(v);
   if (/^TT-/.test(v) && typeof ppOpenDetail === 'function') return ppOpenDetail(v);
-  if (/^BG-/.test(v) && typeof qtOpen === 'function') { qtState.tab = 'quotes'; return qtOpen(v); }
+  if (/^(BG|CTVP|DAIT)-/.test(v)) {      // So sánh báo giá / Quản lý dự án read `?code=` themselves: a ref button elsewhere goes there
+    const to = `#/procure/${/^BG-/.test(v) ? 'quotes' : 'renovations'}?code=${v}`;
+    if (location.hash !== to && uiHashParams().get('code') !== v) location.hash = to;
+    return;
+  }
   if (/^HSCT-/.test(v) && typeof dbState !== 'undefined') return goPage('spend-docs', () => { dbState.selected = v; });
-  if (/^(CTVP|DAIT)-/.test(v) && typeof rnOpen === 'function') return rnOpen(v);
   return spOpenDetail(v);
 }
 const SP_ROUTE_RE = /^#\/(spend-|budget|procure|contracts|docs)/;

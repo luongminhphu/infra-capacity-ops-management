@@ -195,15 +195,17 @@ function uiSheetSet(split, on) {
   else if (lb) lb.focus();
 }
 /* A page that redraws its split (filter, refresh) while a phone sheet is open: call before the redraw, call the result after it
-   (the new split must hold the selected row). Keeps the sheet and its history entry; with nothing left to show, closes the entry. */
+   (the new split must hold the selected row, or pass still = true when its pane shows an item outside the list, D7). Keeps the sheet
+   and its history entry; with nothing left to show, closes the entry and drops the selection from the list URL. */
 function uiSheetKeep(mount) {
   const o = /** @type {HTMLElement|null} */ (mount.querySelector('.hm-split.hm-open')), id = o && o.dataset.sheetId;
   if (!id || !history.state || String(history.state.uiSheet) !== id) return () => {};
-  return () => {
+  const selParam = o.dataset.selParam || '';
+  return (still = false) => {
     if (!history.state || String(history.state.uiSheet) !== id) return;      // the user stepped back while the page reloaded: nothing to reopen or undo
     const s = /** @type {HTMLElement|null} */ (mount.querySelector('.hm-split'));
-    if (s && s.querySelector('.hm-row[aria-selected="true"]')) { s.dataset.sheetId = id; uiSheetSet(s, true); }
-    else history.back();
+    if (s && (still || s.querySelector('.hm-row[aria-selected="true"]'))) { s.dataset.sheetId = id; uiSheetSet(s, true); }
+    else { uiHist.clearSel = selParam; history.back(); }      // popstate drops ?id= from the list entry
   };
 }
 /* Selection of a list → detail page in the hash (?ds=…). One rule on a phone: a page entered with the selection in the URL opens
@@ -220,6 +222,44 @@ function uiRevealSplit(mount) { if (uiWide()) mount.querySelector('.hm-split')?.
 function uiListPick(listSel, keyAttr, cur) {
   const keys = [...document.querySelectorAll(`${listSel} [role="option"]`)].map(o => /** @type {HTMLElement} */ (o).dataset[keyAttr]);
   return keys.includes(String(cur)) ? String(cur) : uiWide() ? keys[0] || '' : '';
+}
+/* D7: a key in the URL that is not in the (filtered) list → the pane still shows that item, no row is selected and uiListPick is not called on the first draw;
+   put this note above the pane. The page handles the click on the element carrying clearAttr (e.g. 'data-xx-clear'); clearAttr '' = the page's own filters are not the cause (shared scope filter): note only. */
+function uiOutOfList(clearAttr) {
+  return `<div class="ui-out-of-list">${uiNote(clearAttr ? 'Mục này không nằm trong bộ lọc hiện tại.' : 'Mục này nằm ngoài bộ lọc chung đang chọn.')}${clearAttr ? `<button class="btn btn-ghost btn-sm" type="button" ${clearAttr}>Xoá lọc</button>` : ''}</div>`;
+}
+/* Head of a list → detail page entry (one rule for every page): 'deep' when the URL names another item than the open one (a link from elsewhere), or a link still being drawn
+   (st.link stays set until that draw ran, so a render that starts meanwhile stays deep); else 'pick'. force = the link also sets a filter. Writes the key into st[keyField]. */
+function uiListEntry(st, id, keyField = 'sel', force = false) {
+  const how = id && (force || id !== st[keyField] || st.link === id) ? 'deep' : 'pick';
+  if (how === 'deep') st.link = id;
+  if (id) st[keyField] = id;
+  return how;
+}
+/* Tail of a list → detail redraw: choose the key (pick = keep or first on a wide screen), mark its row, hand the phone sheet back
+   (still = the key is outside the list, D7). Returns the key to open; '' = nothing to show. */
+function uiListSettle(listSel, keyAttr, cur, pick, keep) {
+  const key = pick ? uiListPick(listSel, keyAttr, cur) : String(cur || '');
+  uiListSelect(listSel, keyAttr, key);
+  keep(!!key && !document.querySelector(`${listSel} [role="option"][aria-selected="true"]`));
+  return key;
+}
+/* Head of a list → detail open: mark the row, write the selection to the URL, open the phone sheet. Returns {box, out, bar} or null when the page is gone.
+   opt = { detail, list, attr, key, params, open, focus, back } (selectors / data attribute names / the back button attribute). */
+function uiPaneOpen(opt) {
+  const box = $(opt.detail);
+  if (!box) return null;
+  uiListSelect(opt.list, opt.attr, opt.key, opt.focus);
+  uiSelHash(opt.params, opt.open);
+  const split = box.closest('.hm-split'), out = !split.querySelector('.hm-row[aria-selected="true"]');
+  if (uiSheetMode() && opt.open) uiSheet(split, true);
+  return { box, out, bar: uiSheetBar(opt.back) };
+}
+/* Debounced search box: redraw after 300 ms, then give the rebuilt input (same id) its focus and caret back. holder keeps the timer. */
+function uiSearchRedraw(holder, input, redraw) {
+  const id = input.id;
+  clearTimeout(holder.t);
+  holder.t = setTimeout(() => { const pos = input.selectionStart; redraw(); const el = document.getElementById(id); if (el) { el.focus(); el.setSelectionRange(pos, pos); } }, 300);
 }
 document.addEventListener('keydown', (e) => {     // list keys typed on the page go to the visible list (the hint row promises it)
   if (e.ctrlKey || e.metaKey || e.altKey || !/^[jkehn]$/i.test(e.key)) return;
@@ -917,7 +957,7 @@ function uiEntityLink(type, name, vcenterKey, strong = true) {
   return `<a class="entity-link" href="${esc(uiEntityHref(type, name, vcenterKey))}" title="Mở trang ${{ host: 'host', cluster: 'cluster' }[type] || 'VM'}">${label}</a>`;
 }
 
-/* System name → its detail dialog (#/systems?id=N). The owner portal has no such page: plain text there. */
+/* System name → its detail pane (#/systems?id=N). The owner portal has no such page: plain text there. */
 function uiSystemLink(id, label) {
   if (!label) return '—';
   if (!id || (typeof currentUser !== 'undefined' && currentUser && currentUser.accessScope === 'owner')) return esc(label);

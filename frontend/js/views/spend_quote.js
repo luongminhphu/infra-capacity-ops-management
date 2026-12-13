@@ -8,6 +8,7 @@
 const qtState = { list: null, current: null, comparison: null, tab: 'quotes', bound: false, error: null };
 const vdState = { list: null, q: '', bound: false, error: null, sel: null, profile: null, deep: false };
 const QT_STATUS = { draft: ['na', 'Nháp'], comparing: ['warn', 'Đang so sánh'], selected: ['ok', 'Đã chọn NCC'], closed: ['na', 'Đóng'] };
+const QT_TABS = ['quotes', 'compare', 'eval', 'decide'];
 const QT_STATE = { pending: 'Chưa đọc', extracted: 'Chờ kiểm tra', verified: 'Đã kiểm tra', failed: 'Không đọc được' };   // workflow states: neutral tags (MASTER §3)
 const QT_WS = { cabling: 'Cabling (gồm Hub)', network: 'Network', vc: 'Video Conference', other: 'Khác' };
 const QT_LINE = { item: 'Hàng', note: 'Chi tiết', discount: 'Chiết khấu', subtotal: 'Cộng', vat: 'VAT', total: 'Tổng' };   // short: the select column is narrow
@@ -137,8 +138,17 @@ async function vdOpen(id, focus, cached) {
     ${hist('Opex', v.opex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} · FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</li>`), 'Chưa có khoản Opex.')}
     ${hist('Hạng mục Capex', v.capexItems.map(i => `<li>${spRefLink(i.projectCode)} ${esc(i.description)} · ${spMoney(i.amountGross)}</li>`), 'Chưa có hạng mục Capex.')}`;
   uiSelHash({ vendor: String(id) }, true);      // before the sheet's history entry: both entries share one URL, so closing the sheet does not reload the page
-  uiPaneOrDialog('#vdDetail', esc(v.label), v.shortName && v.shortName !== v.label ? v.shortName : '', body,
+  const host = uiPaneOrDialog('#vdDetail', esc(v.label), v.shortName && v.shortName !== v.label ? v.shortName : '', body,
     spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" id="vdEdit"><i data-lucide="pencil"></i>Sửa hồ sơ</button>' : '', '', 'vendor');
+  if (host.id === 'spDialogBody') host.onclick = (e) => {      // the phone sheet sits outside #spendMount
+    const ref = e.target.closest('[data-sp-ref]');
+    if (!ref) return;
+    const link = { kind: 'code', value: ref.dataset.spRef }, id = $('#spDialog').dataset.sheetId, pops = !!id && !!history.state && String(history.state.uiSheet) === id;
+    // closing pops the sheet's history entry (one popstate): go to the item after it, else it is pushed first and Back lands on the sheet again
+    if (pops) window.addEventListener('popstate', () => spOpenLink(link), { once: true });
+    spCloseDialog();
+    if (!pops) spOpenLink(link);
+  };
   uiListSelect('#vdList', 'vdId', String(id), focus);
   spOnce('#vdEdit', async () => vdEdit(v));
 }
@@ -175,17 +185,39 @@ function vdEdit(v) {
 }
 
 /* =================================================================== So sánh báo giá */
+/* The URL is the only source of the open package: `?code=` (+ `&tab=`); Back / a shared link / a reload land on the same screen.
+   Workbench helpers (also used by spend_renovation.js): open pushes one history entry, "list" pops it when it is the entry below. */
+let qtListIdx = null;     // history index of the list entry the open came from; null = the item was not reached from this page's list
+const qtListHash = () => location.hash.split('?')[0];
+const qtGoWorkbench = (params) => { location.hash = `${qtListHash()}?${new URLSearchParams(params)}`; };
+/* Show a record in its workbench: already the open one → open it again in place (data changed), else navigate to it. */
+const qtShow = (code, open) => uiHashParams().get('code') === code ? open(code) : qtGoWorkbench({ code });
+window.addEventListener('ico:navigated', (e) => {
+  const to = new URLSearchParams(e.detail.hash.split('?')[1] || ''), from = e.detail.from || '';
+  const fromList = to.has('code') && !from.includes('code=') && from.split('?')[0] === e.detail.hash.split('?')[0];
+  qtListIdx = fromList && history.state && history.state.idx != null ? history.state.idx - 1 : null;
+});
+function qtBackToList() {
+  const i = history.state && history.state.idx;
+  if (i != null && qtListIdx != null && i === qtListIdx + 1) history.back(); else location.hash = qtListHash();
+}
+/* Gone / forbidden item: say so and put the list address in its place (no history entry that reopens it). */
+function qtReplaceWithList() { uiReplaceHash(qtListHash()); }
+let qtDirty = false;      // typed scores / weights / conclusion of the evaluation form
 async function renderQuotesPage() {
   qtBind();
-  if (qtState.current) { await qtOpen(qtState.current.code); return; }
+  const p = uiHashParams(), code = p.get('code');
+  if (code) { qtState.tab = QT_TABS.includes(p.get('tab')) ? p.get('tab') : 'quotes'; await qtOpen(code); return; }
+  qtState.current = null;
   try { qtState.list = await api.spendQuotes.listRequests(); qtState.error = null; }
   catch (err) { qtState.list = []; qtState.error = err.message; }
   qtRenderList();
 }
 
-/* Gói báo giá as a grouped list (pages/danh-sach.md). The package itself is a workbench (quotes, line comparison,
-   evaluation, decision) too wide for a side pane, so it keeps its full-width page. */
+/* Gói báo giá as a grouped list (pages/danh-sach.md). The package itself is a workbench (tabs, line comparison, score form;
+   D6) too wide for a side pane: it takes the full width on its own address. */
 function qtRenderList() {
+  qtDirty = false;
   const list = qtState.list || [];
   const row = (r) => `<li class="sp-li" role="option" id="qt-opt-${esc(r.code)}" data-qt-code="${esc(r.code)}" aria-selected="false">
       <span class="hm-lv lv-${esc((QT_STATUS[r.status] || ['na'])[0])}" aria-hidden="true"></span>
@@ -220,21 +252,29 @@ function qtBind() {
   if (qtState.bound) return;
   qtState.bound = true;
   const mount = $('#spendMount');
+  uiRegisterUnsaved(() => qtDirty && !!$('#qtCrit'), () => { qtDirty = false; });
   mount.addEventListener('input', (e) => {
     if (spState.sub !== 'quotes' || !e.target.matches('#qtCrit .qt-score, #qtCrit .qt-w, #qtEval [name="conclusion"]')) return;
+    if (e.isTrusted) qtDirty = true;
     e.target.classList.remove('qt-sugg'); e.target.removeAttribute('title');
     qtEvalLive();
   });
-  mount.addEventListener('click', (e) => {
+  mount.addEventListener('click', async (e) => {
     if (spState.sub !== 'quotes') return;
     if (spHandleRef(e)) return;
     const row = e.target.closest('[data-qt-code]');
-    if (row) return qtOpen(row.dataset.qtCode);
+    if (row) return qtGoWorkbench({ code: row.dataset.qtCode });
     if (e.target.closest('[data-qt-new]')) return qtOpenForm();
     if (e.target.closest('[data-qt-prices]')) return qtOpenPrices();
-    if (e.target.closest('[data-qt-back]')) { qtState.current = null; return renderQuotesPage(); }
+    if (e.target.closest('[data-qt-back]')) return qtBackToList();
     const tab = e.target.closest('[data-qt-tab]');
-    if (tab) { qtState.tab = tab.dataset.qtTab; return qtRenderDetail(); }
+    if (tab) {
+      if (tab.dataset.qtTab === qtState.tab || !await uiMayLeave()) return;
+      uiClearUnsaved();
+      qtState.tab = tab.dataset.qtTab;
+      uiSetHashParams({ tab: qtState.tab === 'quotes' ? '' : qtState.tab });
+      return qtRenderDetail();
+    }
     const act = e.target.closest('[data-qt-act]');
     if (act) return qtAction(act.dataset.qtAct, act.dataset.qid, act);
   });
@@ -243,7 +283,7 @@ function qtBind() {
     const k = e.key.toLowerCase();
     if (k === 'enter' || k === ' ') {
       const sel = $('#qtList [aria-selected="true"]') || $('#qtList [role="option"]');
-      if (sel) { e.preventDefault(); qtOpen(sel.dataset.qtCode); }
+      if (sel) { e.preventDefault(); qtGoWorkbench({ code: sel.dataset.qtCode }); }
       return;
     }
     uiListKeys(e, 'qtCode', ($('#qtList [aria-selected="true"]') || {}).dataset?.qtCode, (code) => uiListSelect('#qtList', 'qtCode', code, true));
@@ -277,7 +317,7 @@ async function qtOpenForm(r) {
     try {
       const d = await (r ? api.spendQuotes.updateRequest(r.code, { body: fd }) : api.spendQuotes.createRequest({ body: fd }));
       $('#spDialog').close();
-      await qtOpen(d.code);
+      await qtShow(d.code, qtOpen);
     } catch (err) { spMsg(err.message); }
   });
 }
@@ -286,13 +326,14 @@ async function qtOpen(code) {
   try {
     const [d, c] = await Promise.all([api.spendQuotes.getRequest(code), api.spendQuotes.getComparison(code)]);
     qtState.current = d; qtState.comparison = c;
-  } catch (err) { uiAlert(err.message); qtState.current = null; return; }
+  } catch (err) { uiAlert(err.message); qtState.current = null; qtReplaceWithList(); return renderQuotesPage(); }
   qtRenderDetail();
 }
 
 function qtLocked() { const d = qtState.current; return !d || d.status === 'selected' || d.status === 'closed'; }
 
 function qtRenderDetail() {
+  qtDirty = false;
   const d = qtState.current;
   const tabs = [['quotes', `Báo giá (${d.quotations.length})`], ['compare', 'So sánh'], ['eval', 'Đánh giá NCC'], ['decide', 'Kết luận']];
   const body = { quotes: qtTabQuotes, compare: qtTabCompare, eval: qtTabEval, decide: qtTabDecide }[qtState.tab] || qtTabQuotes;
@@ -450,6 +491,7 @@ function qtEvalApplySuggestion(d) {
   });
   const concl = $('#qtEval [name="conclusion"]');
   if (concl && sg.conclusion) { concl.value = sg.conclusion; concl.classList.add('qt-sugg'); }
+  qtDirty = true;
   qtEvalLive();
   qtMsg('Đã điền gợi ý theo giá — kiểm tra rồi bấm Lưu đánh giá.', true);
 }
@@ -513,7 +555,7 @@ async function qtAction(act, qid, btn) {
   if (act === 'edit') return qtOpenForm(d);
   if (act === 'delete') {
     if (!await uiConfirm(`Xoá gói ${code} và mọi báo giá, file đính kèm?`)) return;
-    try { await api.spendQuotes.deleteRequest(code); qtState.current = null; renderQuotesPage(); } catch (err) { uiAlert(err.message); }
+    try { await api.spendQuotes.deleteRequest(code); qtState.current = null; qtReplaceWithList(); renderQuotesPage(); } catch (err) { uiAlert(err.message); }
     return;
   }
   if (act === 'upload') {
@@ -545,9 +587,10 @@ async function qtAction(act, qid, btn) {
       delete i.dataset.cid;
     });
     rows[rows.length - 1].after(tpl);
+    qtDirty = true;
     return;
   }
-  if (act === 'crit-del') { btn.closest('tr').remove(); return; }
+  if (act === 'crit-del') { btn.closest('tr').remove(); qtDirty = true; return; }
   if (act === 'eval-suggest') return qtEvalApplySuggestion(d);
   if (act === 'eval-save') return run(() => api.spendQuotes.saveEvaluation(code, { body: qtReadEval() }), 'Đã lưu đánh giá.');
   if (act === 'select') {
