@@ -289,10 +289,9 @@ function renderComplianceTable() {
         <span class="hm-m"><code>${esc(f.code)}</code> · ${esc(f.typeLabel)}${f.ip ? ' · IP ' + esc(f.ip) : ''} · ${esc(f.cluster || '—')}${f.vcenterKey ? ' · ' + esc(f.vcenterKey) : ''}</span></li>`).join('');
   }).join('');
   list.innerHTML = groups || `<li role="presentation">${uiEmpty('Không có phát hiện nào khớp bộ lọc.')}</li>`;
-  // deep link: that finding even when the filters hide it (D7); else keep the open one while listed, else the first on a wide screen
-  cpState.selected = deep || uiListPick('#complianceList', 'cp', cpState.selected);
+  // deep link: that finding even when the filters hide it (D7, its sheet stays); else keep the open one while listed, else the first on a wide screen
+  cpState.selected = uiListSettle('#complianceList', 'cp', deep || cpState.selected, !deep, keep);
   cpOpen(cpState.selected, !!deep);
-  keep();
 }
 
 /* "Thông tin" findings are noise next to real ones: hidden until asked for (in memory only — uiPref keys are a server whitelist). */
@@ -310,28 +309,34 @@ function cpInfoToggle(n) {
   lb.querySelector('span').textContent = `Hiện cả mục thông tin (${n})`;
 }
 
+/* Does the page's own filter (search / severity / type / hidden info rows) exclude this finding? Else the shared cluster / host filter does: no "Xoá lọc" button. */
+function cpPageOut(f) {
+  const P = appState.compliance, q = P.search.trim().toLowerCase();
+  return (P.severity !== 'all' && f.severity !== P.severity) || (P.type !== 'all' && f.type !== P.type)
+    || (!!q && !(`${f.code} ${f.entity} ${f.cluster} ${f.typeLabel} ${f.ip || ''}`).toLowerCase().includes(q))
+    || (f.severity === 'info' && !cpState.showInfo && P.severity !== 'info');
+}
+
 /* Show one finding in the pane (phones: the sheet). Looked up in all findings, so a deep link the filters hide still shows. */
 function cpOpen(code, open, focus) {
-  const box = $('#complianceDetail');
-  if (!box) return;
-  const bar = uiSheetBar('data-cp-back');
   const f = code ? buildComplianceFindings().find(r => r.code === code) : null;
   cpState.selected = f ? code : '';
-  uiListSelect('#complianceList', 'cp', cpState.selected, focus);
   if (!f) {
+    const box = $('#complianceDetail');
+    if (!box) return;
+    uiListSelect('#complianceList', 'cp', '', focus);
     if (code) uiSetHashParams({ code: '' });      // a code that does not exist: drop it from the URL
     box.innerHTML = uiEmpty(code ? `Không có phát hiện mã ${code}.` : 'Chọn một phát hiện ở danh sách bên trái.');
     return;
   }
-  uiSelHash({ code }, open);
-  const split = box.closest('.hm-split');
-  const out = !split.querySelector('.hm-row[aria-selected="true"]');
-  if (uiSheetMode() && open) uiSheet(split, true);
+  const pane = uiPaneOpen({ detail: '#complianceDetail', list: '#complianceList', attr: 'cp', key: code, params: { code }, open, focus, back: 'data-cp-back' });
+  if (!pane) return;
+  const { box, out, bar } = pane;
   const isHost = /^host_/.test(f.type), isVm = /^vm_/.test(f.type);
   const link = (type, label, icon) => `<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref(type, f.entity, f.vcenterKey))}"><i data-lucide="${icon}"></i>${label}</a>`;
   const actions = isHost ? link('host', 'Mở thẻ host', 'server') + `<a class="btn btn-secondary btn-sm" href="#/incidents/prechange?t=${esc(encodeURIComponent(`host:${f.vcenterKey}:${f.entity}`))}">Kiểm tra trước thay đổi</a>`
     : isVm ? link('vm', 'Mở thẻ VM', 'monitor') : '';
-  box.innerHTML = `${bar}${out ? uiOutOfList('data-cp-clear') : ''}
+  box.innerHTML = `${bar}${out ? uiOutOfList(cpPageOut(f) ? 'data-cp-clear' : '') : ''}
     ${uiDetailHead(esc(`${f.typeLabel}: ${f.entity}`), esc(['Mã ' + f.code, f.cluster || '—', f.vcenterKey].filter(Boolean).join(' · ')), cpPill(f))}
     ${uiDetailActions(actions)}
     ${uiDl([['IP', isVm ? `<span class="mono">${esc(f.ip || '—')}</span>` : ''], ['Cluster', esc(f.cluster || '—')], ['vCenter', esc(f.vcenterKey || '')]])}
@@ -363,10 +368,11 @@ function cpBind() {
 function renderComplianceView() {
   cpBind();
   const code = uiHashParams().get('code') || '';      // ?code=<mã đối soát> (PDF tra ngược, link sâu)
-  cpState.deep = code;
+  const deep = code && code !== cpState.selected ? code : '';      // deep only for a finding other than the open one (a redraw by the global filters is not a link)
+  cpState.deep = deep;
   renderComplianceKpis();
   renderComplianceTable();
-  if (code) uiRevealSplit($('#viewCompliance'));
+  if (deep) uiRevealSplit($('#viewCompliance'));
 }
 
 /* ---------- Inventory: Host table ---------- */

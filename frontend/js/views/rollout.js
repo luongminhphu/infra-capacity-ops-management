@@ -7,7 +7,7 @@ const RO_SCOPES = { esxi: 'ESXi', firmware: 'Firmware Dell', both: 'ESXi và fir
 const RO_STATUS = { active: 'Đang thực hiện', closed: 'Đã đóng' };
 const RO_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];   // 0 = Monday, like the API
 const RO_MARKS = { planned: 'Đang chờ', skipped: 'Bỏ qua', failed: 'Lỗi' };
-const roState = { seq: 0, dseq: 0, items: [], error: null, q: '', sel: '', preview: null, parallel: {}, lines: null };
+const roState = { dseq: 0, items: [], error: null, q: '', sel: '', link: '', detail: null, preview: null, parallel: {}, lines: null };
 
 const roSpan = (a, b) => esc(`${uiDateTime(a, 'short')} → ${uiDateTime(b, 'short')}`);
 const roReasons = (xs) => (xs.length ? `<ul class="pc-reasons">${xs.map(uiReasonItem).join('')}</ul>` : UI_DASH);
@@ -40,19 +40,21 @@ async function renderRolloutView() {
   if (!mount) return;
   roBind(mount);
   const p = uiHashParams(), id = p.get('id') || '';
+  const how = uiListEntry(roState, id);
   if (p.has('q')) roState.q = p.get('q');
-  if (id) roState.sel = id;
   const keep = uiSheetKeep(mount);
+  roState.detail = null;
   mount.innerHTML = `<div id="roCard">${uiLoading()}</div><div id="roForm"></div>`;
   await roLoad();
-  roRender(id ? 'deep' : 'pick', keep);
+  roRender(how, keep);
 }
 
 /* Re-read the list and redraw the card only (the open form stays); the open plan is read again. */
-async function roReload(how = 'pick') {
+async function roReload(how = 'keep') {
   const mount = $('#rolloutMount');
   if (!mount) return;
   const keep = uiSheetKeep(mount);
+  roState.detail = null;      // a mark / close / window changed the open plan
   await roLoad();
   roRender(how, keep);
 }
@@ -66,8 +68,10 @@ function roVerdict(items) {
     : 'Chưa có kế hoạch nâng cấp nào.', [], 'Kết luận kế hoạch nâng cấp');
 }
 
-/* how: 'deep' = entered with ?id= (keep that plan, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens). */
-function roRender(how, keep) {
+/* how: 'deep' = entered with ?id= naming another plan (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
+   'keep' = after an action on the open plan (mark, close, windows) or clearing the filter: keep it even outside the list (D7). */
+function roRender(how, keep = uiSheetKeep($('#rolloutMount') || document)) {
+  if (how === 'deep') roState.link = '';
   const card = $('#roCard');
   if (!card) return;
   if (roState.error) { card.innerHTML = uiError(roState.error, 'data-ro-reload'); keep(); return; }
@@ -88,27 +92,26 @@ function roRender(how, keep) {
         <p class="hm-hint"><span>${fmtInt(list.length)} / ${fmtInt(roState.items.length)} kế hoạch</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="roDetail" aria-live="polite">${uiEmpty('Chọn một kế hoạch ở danh sách bên trái.')}</div></section>` })}`;
   refreshIcons();
-  if (how === 'pick') roState.sel = uiListPick('#roList', 'roKey', roState.sel);
-  keep();
+  roState.sel = uiListSettle('#roList', 'roKey', roState.sel, how === 'pick', keep);
   if (roState.sel) roOpen(roState.sel, how === 'deep');
 }
 
-/* Show one plan in the pane (phones: the sheet). Always read again (marks change it); a late answer of an older pick is dropped (dseq). */
+/* Show one plan in the pane (phones: the sheet). Cached until roReload (marks change it); a late answer of an older pick is dropped (dseq). */
 async function roOpen(key, open, focus) {
-  const box = $('#roDetail');
-  if (!box) return;
+  const pane = uiPaneOpen({ detail: '#roDetail', list: '#roList', attr: 'roKey', key, params: { id: key }, open, focus, back: 'data-ro-back' });
+  if (!pane) return;
+  const { box, out, bar } = pane;
   roState.sel = key;
   const seq = ++roState.dseq;
-  uiListSelect('#roList', 'roKey', key, focus);
-  uiSelHash({ id: key }, open);
-  const split = box.closest('.hm-split'), out = !split.querySelector('.hm-row[aria-selected="true"]');
-  if (uiSheetMode() && open) uiSheet(split, true);
-  const bar = uiSheetBar('data-ro-back');
   box.innerHTML = `${bar}${uiLoading()}`;
   try {
-    const det = await api.rollout.planDetail(Number(key));
-    if (seq !== roState.dseq) return;
-    box.innerHTML = `${bar}${out ? uiOutOfList('data-ro-clear') : ''}${roDetailHtml(det)}`;
+    let det = roState.detail && roState.detail.key === key ? roState.detail.det : null;
+    if (!det) {
+      det = await api.rollout.planDetail(Number(key));
+      if (seq !== roState.dseq) return;
+      roState.detail = { key, det };
+    }
+    box.innerHTML = `${bar}${out ? uiOutOfList(roState.items.some(p => String(p.id) === key) ? 'data-ro-clear' : '') : ''}${roDetailHtml(det)}`;
   } catch (err) { if (seq === roState.dseq) box.innerHTML = `${bar}${uiError(err.message)}`; }
   refreshIcons();
 }
@@ -256,8 +259,7 @@ function roBind(mount) {
     if (e.target.id !== 'roQ') return;
     roState.q = e.target.value;
     uiSetHashParams({ q: roState.q.trim() });
-    clearTimeout(roBind.t);
-    roBind.t = setTimeout(() => { const pos = e.target.selectionStart; roRender('pick', uiSheetKeep(mount)); const el = $('#roQ'); if (el) { el.focus(); el.setSelectionRange(pos, pos); } }, 300);
+    uiSearchRedraw(roState, e.target, () => roRender('pick'));
   });
   mount.addEventListener('keydown', (e) => {
     if (e.target.closest('#roList')) uiListKeys(e, 'roKey', roState.sel, (k) => roOpen(k, false, true), () => uiFocusDetail('#roDetail'));
@@ -266,7 +268,7 @@ function roBind(mount) {
     const hit = (a) => e.target.closest(`[${a}]`), id = Number(roState.sel) || 0;
     if (hit('data-ro-reload')) { renderRolloutView(); return; }
     if (hit('data-ro-back')) { uiSheet(e.target.closest('.hm-split'), false); return; }
-    if (hit('data-ro-clear')) { roState.q = ''; uiSetHashParams({ q: '' }); roRender('deep', uiSheetKeep(mount)); return; }
+    if (hit('data-ro-clear')) { roState.q = ''; uiSetHashParams({ q: '' }); roRender('keep'); return; }
     const row = hit('data-ro-key');
     if (row && !e.target.closest('a')) { roOpen(row.dataset.roKey, true); return; }
     if (hit('data-ro-export')) {
@@ -302,13 +304,8 @@ function roBind(mount) {
       if (!await uiConfirm('Xoá kế hoạch này cùng các cửa sổ bảo trì chưa bắt đầu của nó?', { okLabel: 'Xoá', danger: true })) return;
       try { await api.rollout.deletePlan(id); } catch (err) { uiAlert(err.message); return; }
       roState.sel = '';
-      const split = mount.querySelector('.hm-split.hm-open');
-      if (split) {      // a phone sheet: leave through its history entry, then show the list
-        const closed = new Promise(r => { window.addEventListener('popstate', r, { once: true }); setTimeout(r, 600); });
-        uiSheet(split, false);
-        await closed;
-      } else uiSetHashParams({ id: '' });
-      roReload();
+      if (!uiSheetMode()) uiSetHashParams({ id: '' });      // a phone sheet closes in roRender (keep → history.back)
+      roReload('pick');
     }
   });
 }

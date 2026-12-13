@@ -138,8 +138,17 @@ async function vdOpen(id, focus, cached) {
     ${hist('Opex', v.opex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} · FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</li>`), 'Chưa có khoản Opex.')}
     ${hist('Hạng mục Capex', v.capexItems.map(i => `<li>${spRefLink(i.projectCode)} ${esc(i.description)} · ${spMoney(i.amountGross)}</li>`), 'Chưa có hạng mục Capex.')}`;
   uiSelHash({ vendor: String(id) }, true);      // before the sheet's history entry: both entries share one URL, so closing the sheet does not reload the page
-  uiPaneOrDialog('#vdDetail', esc(v.label), v.shortName && v.shortName !== v.label ? v.shortName : '', body,
+  const host = uiPaneOrDialog('#vdDetail', esc(v.label), v.shortName && v.shortName !== v.label ? v.shortName : '', body,
     spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" id="vdEdit"><i data-lucide="pencil"></i>Sửa hồ sơ</button>' : '', '', 'vendor');
+  if (host.id === 'spDialogBody') host.onclick = (e) => {      // the phone sheet sits outside #spendMount
+    const ref = e.target.closest('[data-sp-ref]');
+    if (!ref) return;
+    const link = { kind: 'code', value: ref.dataset.spRef }, id = $('#spDialog').dataset.sheetId, pops = !!id && !!history.state && String(history.state.uiSheet) === id;
+    // closing pops the sheet's history entry (one popstate): go to the item after it, else it is pushed first and Back lands on the sheet again
+    if (pops) window.addEventListener('popstate', () => spOpenLink(link), { once: true });
+    spCloseDialog();
+    if (!pops) spOpenLink(link);
+  };
   uiListSelect('#vdList', 'vdId', String(id), focus);
   spOnce('#vdEdit', async () => vdEdit(v));
 }
@@ -178,12 +187,16 @@ function vdEdit(v) {
 /* =================================================================== So sánh báo giá */
 /* The URL is the only source of the open package: `?code=` (+ `&tab=`); Back / a shared link / a reload land on the same screen.
    Workbench helpers (also used by spend_renovation.js): open pushes one history entry, "list" pops it when it is the entry below. */
-let qtListIdx = null;     // history index of the list entry the last open left
+let qtListIdx = null;     // history index of the list entry the open came from; null = the item was not reached from this page's list
 const qtListHash = () => location.hash.split('?')[0];
-function qtGoWorkbench(params, fromList) {
-  if (fromList) qtListIdx = history.state && history.state.idx;
-  location.hash = `${qtListHash()}?${new URLSearchParams(params)}`;
-}
+const qtGoWorkbench = (params) => { location.hash = `${qtListHash()}?${new URLSearchParams(params)}`; };
+/* Show a record in its workbench: already the open one → open it again in place (data changed), else navigate to it. */
+const qtShow = (code, open) => uiHashParams().get('code') === code ? open(code) : qtGoWorkbench({ code });
+window.addEventListener('ico:navigated', (e) => {
+  const to = new URLSearchParams(e.detail.hash.split('?')[1] || ''), from = e.detail.from || '';
+  const fromList = to.has('code') && !from.includes('code=') && from.split('?')[0] === e.detail.hash.split('?')[0];
+  qtListIdx = fromList && history.state && history.state.idx != null ? history.state.idx - 1 : null;
+});
 function qtBackToList() {
   const i = history.state && history.state.idx;
   if (i != null && qtListIdx != null && i === qtListIdx + 1) history.back(); else location.hash = qtListHash();
@@ -250,7 +263,7 @@ function qtBind() {
     if (spState.sub !== 'quotes') return;
     if (spHandleRef(e)) return;
     const row = e.target.closest('[data-qt-code]');
-    if (row) return qtGoWorkbench({ code: row.dataset.qtCode }, true);
+    if (row) return qtGoWorkbench({ code: row.dataset.qtCode });
     if (e.target.closest('[data-qt-new]')) return qtOpenForm();
     if (e.target.closest('[data-qt-prices]')) return qtOpenPrices();
     if (e.target.closest('[data-qt-back]')) return qtBackToList();
@@ -270,7 +283,7 @@ function qtBind() {
     const k = e.key.toLowerCase();
     if (k === 'enter' || k === ' ') {
       const sel = $('#qtList [aria-selected="true"]') || $('#qtList [role="option"]');
-      if (sel) { e.preventDefault(); qtGoWorkbench({ code: sel.dataset.qtCode }, true); }
+      if (sel) { e.preventDefault(); qtGoWorkbench({ code: sel.dataset.qtCode }); }
       return;
     }
     uiListKeys(e, 'qtCode', ($('#qtList [aria-selected="true"]') || {}).dataset?.qtCode, (code) => uiListSelect('#qtList', 'qtCode', code, true));
@@ -304,7 +317,7 @@ async function qtOpenForm(r) {
     try {
       const d = await (r ? api.spendQuotes.updateRequest(r.code, { body: fd }) : api.spendQuotes.createRequest({ body: fd }));
       $('#spDialog').close();
-      if (uiHashParams().get('code') === d.code) await qtOpen(d.code); else qtGoWorkbench({ code: d.code }, true);
+      await qtShow(d.code, qtOpen);
     } catch (err) { spMsg(err.message); }
   });
 }
@@ -478,6 +491,7 @@ function qtEvalApplySuggestion(d) {
   });
   const concl = $('#qtEval [name="conclusion"]');
   if (concl && sg.conclusion) { concl.value = sg.conclusion; concl.classList.add('qt-sugg'); }
+  qtDirty = true;
   qtEvalLive();
   qtMsg('Đã điền gợi ý theo giá — kiểm tra rồi bấm Lưu đánh giá.', true);
 }

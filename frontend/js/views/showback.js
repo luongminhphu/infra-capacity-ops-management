@@ -181,7 +181,7 @@ function sbBind(mount) {
 /* Hệ thống & Owner → system pane: monthly cost of system `id` from a showback report `d` ('' when it is not in it). */
 function sbSystemHtml(d, id) {
   const g = d.bySystem.find(x => x.key === id);
-  return g ? `<div class="sp-h">Chi phí hạ tầng (showback, năm ${esc(d.year)})</div>
+  return g ? `<div class="sp-h" role="heading" aria-level="4">Chi phí hạ tầng (showback, năm ${esc(d.year)})</div>
       <dl class="sp-dl"><div class="sp-dl-item"><dt>Tổng / tháng</dt><dd><b>${sbMoney(g.total)}</b></dd></div>
         <div class="sp-dl-item"><dt>CPU + RAM</dt><dd>${sbMoney(g.cpu + g.ram)}</dd></div><div class="sp-dl-item"><dt>Disk + backup</dt><dd>${sbMoney(g.disk + g.backup)}</dd></div>
         <div class="sp-dl-item"><dt>License</dt><dd>${sbMoney(g.license)}</dd></div></dl>` : '';

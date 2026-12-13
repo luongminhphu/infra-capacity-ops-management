@@ -7,7 +7,7 @@
    (a server outside the filter / the first 1.000 rows still shows, no row selected, with a "Xoá lọc" note).
    Data: hardware, hardware/servers/<source>/<device>, hardware/report.pdf|xlsx.
    ========================================================= */
-const hwState = { chart: null, data: null, error: null, status: '', model: '', days: '', q: '', sel: '', seq: 0, detail: null };
+const hwState = { chart: null, data: null, error: null, status: '', model: '', days: '', q: '', sel: '', link: '', dseq: 0, detail: null };
 const HW_DAYS = [['', 'Mọi hạn bảo hành'], ['30', 'Hết trong 30 ngày'], ['90', 'Hết trong 90 ngày'], ['180', 'Hết trong 180 ngày'], ['365', 'Hết trong 1 năm']];
 const HW_OPEX = { active: ['ok', 'AN TOÀN', 'Còn hiệu lực'], planned: ['warn', 'THEO DÕI', 'Chưa bắt đầu'], expired: ['bad', 'CẢNH BÁO', 'Đã hết hạn'], none: ['na', 'Chưa có Opex'] };
 const hwDate = (iso) => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—';
@@ -21,7 +21,6 @@ function hwQuery() {
 }
 
 async function hwLoad(onFresh) {
-  hwState.detail = null;      // a new read: the cached detail may be stale
   try { hwState.data = await api.hardware.servers({ query: hwQuery(), cache: { onFresh } }); hwState.error = null; }
   catch (err) { hwState.error = err.message; }
 }
@@ -33,13 +32,14 @@ async function renderHardwareView() {
   const mount = $('#hardwareMount');
   if (!mount) return;
   hwBind(mount);
-  const q = uiHashParams(), deep = !!(q.get('s') && q.get('d'));
+  const q = uiHashParams(), urlKey = q.get('s') && q.get('d') ? `${q.get('s')}|${q.get('d')}` : '';
+  const how = uiListEntry(hwState, urlKey);
   for (const [k, f] of HW_URL) if (q.has(k)) hwState[f] = q.get(k);     // list filters: ?status= ?model= ?days= ?q=
-  if (deep) hwState.sel = `${q.get('s')}|${q.get('d')}`;
   const keep = uiSheetKeep(mount);
+  hwState.detail = null;      // a page entry / fresh data / sync: the cached detail may be stale (a filter change keeps it)
   mount.innerHTML = uiLoading();
   await hwLoad(apiFreshRedraw(mount, renderHardwareView));
-  hwRender(mount, deep ? 'deep' : 'pick', keep);
+  hwRender(mount, how, keep);
 }
 
 function hwLevel(level) { const [tone, text] = UI_LEVELS[level] || UI_LEVELS.info; return uiPill(tone, text); }
@@ -93,8 +93,10 @@ function hwVerdict(s) {
   return uiVerdict(lv, `${fmtInt(s.servers)} máy chủ`, `${parts.join(', ')}.`, [], 'Kết luận máy chủ Dell');
 }
 
-/* how: 'deep' = entered with ?s=&d= (keep that server, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens). */
+/* how: 'deep' = entered with ?s=&d= naming another server (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
+   'keep' = after an action on the open server: keep it even outside the list (D7). */
 function hwRender(mount, how, keep = uiSheetKeep(mount)) {
+  if (how === 'deep') hwState.link = '';
   if (hwState.error) { mount.innerHTML = uiError(hwState.error); keep(); return; }
   const d = hwState.data, s = d.summary;
   if (!d.configured) {
@@ -149,31 +151,27 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
       <div class="chart-wrap chart-wrap-split"><canvas id="hwChartWarranty" role="img" aria-label="Số máy chủ hết bảo hành Dell theo quý"></canvas></div></section>` : ''}`;
   refreshIcons();
   hwDrawWarranty(list);
-  if (how === 'pick') hwState.sel = uiListPick('#hwList', 'hwKey', hwState.sel);
-  keep();
+  hwState.sel = uiListSettle('#hwList', 'hwKey', hwState.sel, how === 'pick', keep);
   if (hwState.sel) hwOpen(hwState.sel, how === 'deep');
 }
 
-/* Show one server in the pane (phones: the sheet). A late answer of an older pick is dropped (seq). */
+/* Show one server in the pane (phones: the sheet). A late answer of an older pick is dropped (dseq). */
 async function hwOpen(key, open, focus) {
-  const box = $('#hwDetail');
-  if (!box) return;
+  const at = key.lastIndexOf('|'), src = key.slice(0, at), dev = Number(key.slice(at + 1));
+  const pane = uiPaneOpen({ detail: '#hwDetail', list: '#hwList', attr: 'hwKey', key, params: { s: src, d: String(dev) }, open, focus, back: 'data-hw-back' });
+  if (!pane) return;
+  const { box, out, bar } = pane;
   hwState.sel = key;
-  const seq = ++hwState.seq, at = key.lastIndexOf('|'), src = key.slice(0, at), dev = Number(key.slice(at + 1));
-  uiListSelect('#hwList', 'hwKey', key, focus);
-  uiSelHash({ s: src, d: String(dev) }, open);
-  const out = !box.closest('.hm-split').querySelector('.hm-row[aria-selected="true"]');
-  if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
-  const bar = uiSheetBar('data-hw-back');
+  const seq = ++hwState.dseq;
   let det = hwState.detail && hwState.detail.key === key ? hwState.detail.data : null;
   if (!det) {
     box.innerHTML = `${bar}${uiLoading()}`;
     try { det = await api.hardware.serverDetail(src, dev); }
-    catch (err) { if (seq === hwState.seq) { box.innerHTML = `${bar}${uiError(err.message)}`; refreshIcons(); } return; }
-    if (seq !== hwState.seq) return;
+    catch (err) { if (seq === hwState.dseq) { box.innerHTML = `${bar}${uiError(err.message)}`; refreshIcons(); } return; }
+    if (seq !== hwState.dseq) return;
     hwState.detail = { key, data: det };
   }
-  box.innerHTML = `${bar}${out ? uiOutOfList('data-hw-clear') : ''}${hwDetailHtml(det)}`;
+  box.innerHTML = `${bar}${out ? uiOutOfList(hwState.data.items.some(i => `${i.sourceKey}|${i.deviceId}` === key) ? 'data-hw-clear' : '') : ''}${hwDetailHtml(det)}`;
   refreshIcons();
 }
 
@@ -241,8 +239,7 @@ function hwBind(mount) {
     if (e.target.id !== 'hwQ') return;
     hwState.q = e.target.value;
     hwSyncUrl();
-    clearTimeout(hwBind.t);
-    hwBind.t = setTimeout(() => { const pos = e.target.selectionStart; hwRender(mount, 'pick'); const el = $('#hwQ'); if (el) { el.focus(); el.setSelectionRange(pos, pos); } }, 300);
+    uiSearchRedraw(hwState, e.target, () => hwRender(mount, 'pick'));
   });
   mount.addEventListener('keydown', (e) => {
     if (e.target.closest('#hwList')) uiListKeys(e, 'hwKey', hwState.sel, (k) => hwOpen(k, false, true), () => uiFocusDetail('#hwDetail'));
@@ -259,7 +256,7 @@ function hwBind(mount) {
       Object.assign(hwState, { status: '', model: '', days: '', q: '' });
       hwSyncUrl();
       const keep = uiSheetKeep(mount);
-      hwLoad().then(() => hwRender(mount, 'deep', keep));
+      hwLoad().then(() => hwRender(mount, 'keep', keep));
       return;
     }
     const sb = e.target.closest('[data-hw-sync]');

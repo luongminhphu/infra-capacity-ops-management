@@ -4,7 +4,7 @@
    Số liệu từ ransomware (ransomware/service.py) — cùng nguồn với PDF / Excel. Chỉ dùng dữ liệu ICO đã có.
    "Chưa đủ dữ liệu" là một trạng thái, không phải lỗi: thẻ trung tính, không dùng mức.
    ========================================================= */
-const rwState = { seq: 0, dseq: 0, data: null, error: null, key: '', at: 0, q: '', sel: '' };
+const rwState = { dseq: 0, data: null, error: null, key: '', at: 0, q: '', sel: '', link: '' };
 const RW_REUSE_MS = 60000;      // the list is reused for the detail and for the way back, for this long and the same owner filter
 const RW_SOURCES = { backup: 'NetBackup', sophos: 'Sophos Central', pmp: 'Patch Manager Plus', baseline: 'Cấu hình host (vCenter)' };
 const RW_NO_DATA = 'Chưa đủ dữ liệu';
@@ -35,12 +35,12 @@ async function renderRansomwareView() {
   if (!mount) return;
   rwBind(mount);
   const p = uiHashParams(), id = p.get('id') || '';
+  const how = uiListEntry(rwState, id, 'sel', p.has('q') && p.get('q') !== rwState.q);      // a link that sets the filter is deep too
   if (p.has('q')) rwState.q = p.get('q');
-  if (id) rwState.sel = id;
   const keep = uiSheetKeep(mount);
   mount.innerHTML = uiLoading();
   await rwLoad();
-  rwRender(mount, id ? 'deep' : 'pick', keep);
+  rwRender(mount, how, keep);
 }
 
 /* ---------------- list ---------------- */
@@ -58,8 +58,10 @@ function rwVerdict(d) {
   return uiVerdict(lv === 'na' ? 'info' : lv, `${fmtInt(m.systems)} hệ thống`, m.attention ? `${fmtInt(m.attention)} / ${fmtInt(m.systems)} hệ thống dưới mức AN TOÀN, ${fmtInt(m.ready)} sẵn sàng.` : `${fmtInt(m.ready)} / ${fmtInt(m.systems)} hệ thống sẵn sàng.`, [], 'Kết luận sẵn sàng ransomware');
 }
 
-/* how: 'deep' = entered with ?id= (keep that system, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens). */
+/* how: 'deep' = entered with ?id= naming another system (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
+   'keep' = after the page's own filter is cleared: keep the open one even outside the list (D7). */
 function rwRender(mount, how, keep = uiSheetKeep(mount)) {
+  if (how === 'deep') rwState.link = '';
   if (rwState.error) { mount.innerHTML = uiError(rwState.error, 'data-rw-reload'); keep(); return; }
   const d = rwState.data, m = d.summary, q = rwState.q.trim().toLowerCase();
   const list = d.systems.filter(s => !q || `${s.name} ${s.code}`.toLowerCase().includes(q))
@@ -82,22 +84,17 @@ function rwRender(mount, how, keep = uiSheetKeep(mount)) {
     ${rwSourcesHtml(d.sources)}
     <ul class="rw-list">${d.notes.map(n => `<li class="muted-sub">${esc(n)}</li>`).join('')}</ul>`;
   refreshIcons();
-  if (how === 'pick') rwState.sel = uiListPick('#rwList', 'rwKey', rwState.sel);
-  keep();
+  rwState.sel = uiListSettle('#rwList', 'rwKey', rwState.sel, how === 'pick', keep);
   if (rwState.sel) rwOpen(rwState.sel, how === 'deep');
 }
 
 /* Show one system in the pane (phones: the sheet). The list's own row when it is there, else one read; a late answer of an older pick is dropped (dseq). */
 async function rwOpen(key, open, focus) {
-  const box = $('#rwDetail');
-  if (!box) return;
+  const pane = uiPaneOpen({ detail: '#rwDetail', list: '#rwList', attr: 'rwKey', key, params: { id: key }, open, focus, back: 'data-rw-back' });
+  if (!pane) return;
+  const { box, out, bar } = pane;
   rwState.sel = key;
   const seq = ++rwState.dseq, c = rwState.data, row = c.systems.find(x => String(x.id) === key);
-  uiListSelect('#rwList', 'rwKey', key, focus);
-  uiSelHash({ id: key }, open);
-  const split = box.closest('.hm-split'), out = !split.querySelector('.hm-row[aria-selected="true"]');
-  if (uiSheetMode() && open) uiSheet(split, true);
-  const bar = uiSheetBar('data-rw-back');
   let det = row ? { ...row, sources: c.sources, notes: [...row.notes, ...c.notes], ownerScope: c.ownerScope } : null;
   if (!det) {
     box.innerHTML = `${bar}${uiLoading()}`;
@@ -105,7 +102,7 @@ async function rwOpen(key, open, focus) {
     catch (err) { if (seq === rwState.dseq) { box.innerHTML = `${bar}${uiError(err.message)}`; refreshIcons(); } return; }
     if (seq !== rwState.dseq) return;
   }
-  box.innerHTML = `${bar}${out ? uiOutOfList('data-rw-clear') : ''}${rwDetailHtml(det)}`;
+  box.innerHTML = `${bar}${out ? uiOutOfList(c.systems.some(x => String(x.id) === key) ? 'data-rw-clear' : '') : ''}${rwDetailHtml(det)}`;
   refreshIcons();
 }
 
@@ -149,8 +146,7 @@ function rwBind(mount) {
     if (e.target.id !== 'rwQ') return;
     rwState.q = e.target.value;
     uiSetHashParams({ q: rwState.q.trim() });
-    clearTimeout(rwBind.t);
-    rwBind.t = setTimeout(() => { const pos = e.target.selectionStart; rwRender(mount, 'pick'); const el = $('#rwQ'); if (el) { el.focus(); el.setSelectionRange(pos, pos); } }, 300);
+    uiSearchRedraw(rwState, e.target, () => rwRender(mount, 'pick'));
   });
   mount.addEventListener('keydown', (e) => {
     if (e.target.closest('#rwList')) uiListKeys(e, 'rwKey', rwState.sel, (k) => rwOpen(k, false, true), () => uiFocusDetail('#rwDetail'));
@@ -167,7 +163,7 @@ function rwBind(mount) {
     if (e.target.closest('[data-rw-clear]')) {      // the open system stays; the filter goes
       rwState.q = '';
       uiSetHashParams({ q: '' });
-      rwRender(mount, 'deep');
+      rwRender(mount, 'keep');
       return;
     }
     const row = e.target.closest('[data-rw-key]');

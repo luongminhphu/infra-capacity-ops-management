@@ -6,7 +6,7 @@ usage: ICO_PASS='<admin password>' python3 seed_spend.py [--url http://localhost
 Only the public API, only the standard library (no direct DB writes: nothing a real flow cannot create).
 Safe to run again: each record is looked up by its title first and skipped when it exists; later steps
 (instalments, status moves) only run while the record is still in the earlier state.
-Not seeded: quotations inside a quote request (vendor files), the AI split (done by hand through the items API).
+Not seeded: vendor files of quotations (two file-less quotations per package are), the AI split (done by hand through the items API).
 Systems, OME, ServiceDesk Plus and rollout plans are seeded by seed_demo.py.
 """
 import argparse
@@ -295,6 +295,9 @@ class Seed:
         for t, ws, est in (("Cáp quang và patch panel tầng FL6", "cabling", 480_000_000), ("Thiết bị mạng core switch cho DC phụ", "network", 1_250_000_000)):
             if t not in have_q:
                 a.post("/api/spend/quotes", {"title": t, "workstream": ws, "estimateAmount": est, "description": "Gói demo cho kiểm tra giao diện."})
+        for q in a.get("/api/spend/quotes"):      # two vendor quotations (no file) so the evaluation tab has rows to score
+            for v in ("Công ty Mạng Demo A", "Công ty Mạng Demo B")[q.get("quotations", 0):]:
+                a.call("POST", f"/api/spend/quotes/{q['code']}/quotations", form={"vendorName": v})
         have_p = {p["name"] for p in a.get("/api/spend/renovations")}
         for body in ({"kind": "it", "name": "Dự án nâng cấp hạ tầng mạng DC (demo)", "year": Y},
                      {"kind": "renovation", "name": "Cải tạo văn phòng tầng 6 (demo)", "year": Y, "floor": "FL6"}):

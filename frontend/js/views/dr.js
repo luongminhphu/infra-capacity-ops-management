@@ -149,7 +149,7 @@ function drVmTable(s, lead = true) {
 /* Hệ thống & Owner → system pane: the DR block of system `id` from a DR report `d` ('' when it is not in it). */
 function drSystemHtml(d, id) {
   const s = d.systems.find(x => x.id === id);
-  return s ? `<div class="sp-h">Khôi phục &amp; DR ${DR_LV(s.level)}</div>${drVmTable(s)}` : '';
+  return s ? `<div class="sp-h" role="heading" aria-level="4">Khôi phục &amp; DR ${DR_LV(s.level)}</div>${drVmTable(s)}` : '';
 }
 
 /* Drill form defaults from the page data: the member VM with the newest backup. Only fields that are empty or still hold

@@ -69,4 +69,4 @@ async function hsIntoEntity(mount, params) {
 }
 
 /* Hệ thống & Owner → system pane: the breakdown of system `id`. */
-const hsSystemHtml = async (id) => `<div class="sp-h">Điểm sức khoẻ</div>${hsBreakdownHtml(await api.healthScore.one({ query: { system: id } }))}`;
+const hsSystemHtml = async (id) => `<div class="sp-h" role="heading" aria-level="4">Điểm sức khoẻ</div>${hsBreakdownHtml(await api.healthScore.one({ query: { system: id } }))}`;

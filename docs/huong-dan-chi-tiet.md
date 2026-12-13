@@ -2069,7 +2069,7 @@ mình dùng, **không** thu tiền.
 - Khối **Dòng chi phí** (sankey): thành phần (CPU / RAM / Disk / Backup / License) → hệ thống → phòng ban, cộng từ chi phí từng VM của cùng báo cáo
   nên tổng bằng tổng showback. Giữ 15 hệ thống đắt nhất, phần còn lại gộp *Khác (n hệ thống)*; VM chưa có hệ thống ở nút *Chưa gán hệ thống*.
   Rê chuột xem số tiền và % tổng, bấm hệ thống để mở khung chi tiết hệ thống. *Xem bảng* hiện cùng số liệu dạng bảng; màn hình ≤ 480 px mặc định hiện bảng.
-- Hộp thoại hệ thống có khối chi phí; **cổng Owner** có cột *Chi phí hạ tầng / tháng* — owner chỉ thấy hệ thống của mình.
+- Khung chi tiết hệ thống có khối chi phí; **cổng Owner** có cột *Chi phí hạ tầng / tháng* — owner chỉ thấy hệ thống của mình.
 
 API: `GET /api/showback?year=`, `PUT /api/showback/prices/{năm}` (Chi phí admin), `GET /api/showback/report.pdf|xlsx?year=`,
 `GET /api/owner/showback` (cổng Owner).

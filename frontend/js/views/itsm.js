@@ -4,7 +4,7 @@
    new table labels. Data: api.itsm requests / labels. Decisions and labels: admin only (server-checked).
    The original body is shown in an iframe with sandbox="" (no script, no form, no navigation) from server-cleaned HTML.
    ========================================================= */
-const itsmState = { status: 'review', kind: '', q: '', sel: '', dseq: 0, data: null, sub: 'requests', year: 0, pv: { status: '', month: '', open: new Set(), data: null } };
+const itsmState = { status: 'review', kind: '', q: '', sel: '', link: '', dseq: 0, cur: null, stats: null, projects: null, qual: null, sub: 'requests', year: 0, pv: { status: '', month: '', open: new Set(), data: null } };
 const ITSM_FILTERS = ['status', 'kind', 'q'];
 
 function itsmNum(v) { return v === null || v === undefined ? '' : String(v); }
@@ -15,19 +15,29 @@ async function renderItsmView(how) {
   itsmBind(mount);
   const hp = uiHashParams(), id = hp.get('id') || '';
   if (itsmState.sub === 'requests') for (const k of ITSM_FILTERS) if (hp.has(k)) itsmState[k] = hp.get(k);     // ?status= ?kind= ?q=
-  if (id) itsmState.sel = id;
+  // a redraw under an open phone sheet keeps it (D7)
+  if (!how) { how = uiListEntry(itsmState, id); if (how === 'pick' && mount.querySelector('.hm-split.hm-open')) how = 'keep'; }
+  else if (id) itsmState.sel = id;
   const keep = uiSheetKeep(mount);
+  itsmState.cur = null;
   mount.innerHTML = uiLoading();
   try {
     if (itsmState.sub === 'provision') { await itsmProvRender(mount); return; }
     if (itsmState.sub !== 'requests') { await itsmAnnualRender(mount); return; }
-    const p = new URLSearchParams(ITSM_FILTERS.filter(k => itsmState[k]).map(k => [k, itsmState[k]]));
-    const [list, stats, projects] = await Promise.all([api.itsm.requests({ query: p }), api.itsm.requestStats({ query: { months: 12 } }), api.itsm.projects()]);
-    itsmState.data = { list, stats, projects };
-    itsmReqRender(mount, how || (id ? 'deep' : 'pick'), keep);
-    const q = mount.querySelector('[data-itsm-quality]');      // slow (scores every approved request): after the list is on screen
-    if (q) itsmQualityHtml().then(h => { if (q.isConnected) { q.innerHTML = h; refreshIcons(); } });
+    itsmState.qual = null;      // a full read: the stats and the reader quality change with it
+    let list;
+    [list, itsmState.stats, itsmState.projects] = await Promise.all([itsmList(), api.itsm.requestStats({ query: { months: 12 } }), api.itsm.projects()]);
+    itsmReqRender(mount, how, keep, list);
   } catch (err) { mount.innerHTML = uiError(err.message); keep(); }
+}
+
+const itsmList = () => api.itsm.requests({ query: new URLSearchParams(ITSM_FILTERS.filter(k => itsmState[k]).map(k => [k, itsmState[k]])) });
+
+/* A filter changed: read only the list; the stats, projects and reader quality on screen stay. */
+async function itsmRefilter(mount, how) {
+  const keep = uiSheetKeep(mount);
+  try { itsmReqRender(mount, how, keep, await itsmList()); }
+  catch (err) { mount.innerHTML = uiError(err.message); keep(); }
 }
 
 /* Reader quality (admin): auto-read share, unknown labels, hand-edit rate, per-field precision / recall on the labelled set,
@@ -94,15 +104,15 @@ async function itsmProposalsDialog() {
   };
 }
 
-/* how: 'deep' = entered with ?id= (keep that request, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens).
+/* how: 'deep' = entered with ?id= naming another request (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
+   'keep' = after clearing the filter: keep the open one even outside the list (D7).
    Process status is not a level: the dot is neutral (lv-na) and the word says where the request stands. */
-function itsmReqRender(mount, how, keep) {
-  const { list: d, stats, projects } = itsmState.data;
+function itsmReqRender(mount, how, keep, d) {
+  if (how === 'deep') itsmState.link = '';
+  const { stats, projects } = itsmState;
   const ms = itsmMonthly(stats);
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
-  const keys = d.items.map(r => String(r.id));
-  if (how === 'pick') itsmState.sel = keys.includes(itsmState.sel) ? itsmState.sel : uiWide() ? keys[0] || '' : '';
-  const rows = d.items.map((r, n) => `<li class="hm-row" role="option" id="itsm-${n}" data-itsm-key="${r.id}" aria-selected="${String(r.id) === itsmState.sel}">
+  const rows = d.items.map((r, n) => `<li class="hm-row" role="option" id="itsm-${n}" data-itsm-key="${r.id}" aria-selected="false">
       <span class="hm-lv lv-na" aria-hidden="true"></span><span class="hm-t">${esc(r.subject || '—')}</span>
       <span class="hm-r"><b>${esc(r.reviewedAt ? 'Đã duyệt' : r.parseLabel)}</b></span>
       <span class="hm-m">${esc(`#${r.reqId} · ${r.kindLabel} · ${r.requester || '—'}${r.createdAt ? ` · ${uiDateTime(r.createdAt, 'short')}` : ''}`)}</span></li>`).join('');
@@ -119,25 +129,26 @@ function itsmReqRender(mount, how, keep) {
     ${itsmStatsHtml(stats, ms)}${itsmProjectsHtml(projects)}${uiIsAdmin() ? '<div data-itsm-quality></div>' : ''}`;      // admin-only reader quality sits last: loading it never moves the answer above
   refreshIcons();
   itsmDrawChart(ms);
-  keep(!!itsmState.sel && !keys.includes(itsmState.sel));      // D7: an open request outside the list keeps its sheet
+  const qb = mount.querySelector('[data-itsm-quality]');      // slow (scores every approved request): after the list is on screen
+  if (qb) {
+    if (itsmState.qual) qb.innerHTML = itsmState.qual;
+    else itsmQualityHtml().then(h => { itsmState.qual = h; if (qb.isConnected) { qb.innerHTML = h; refreshIcons(); } });
+  }
+  itsmState.sel = uiListSettle('#itsmList', 'itsmKey', itsmState.sel, how === 'pick', keep);      // D7: an open request outside the list keeps its sheet
   if (itsmState.sel) itsmOpen(itsmState.sel, how === 'deep');
   else if (uiHashParams().get('id')) uiSetHashParams({ id: '' });
 }
 
 /* Show one request in the pane (phones: the sheet). Always one read (lines, body); a late answer of an older pick is dropped (dseq). */
 async function itsmOpen(key, open, focus) {
-  const box = $('#itsmDetail');
-  if (!box) return;
+  const pane = uiPaneOpen({ detail: '#itsmDetail', list: '#itsmList', attr: 'itsmKey', key, params: { id: key }, open, focus, back: 'data-itsm-back' });
+  if (!pane) return;
+  const { box, out, bar } = pane;
   itsmState.sel = key;
   const seq = ++itsmState.dseq;
-  uiListSelect('#itsmList', 'itsmKey', key, focus);
-  uiSelHash({ id: key }, open);
-  const split = box.closest('.hm-split'), out = !split.querySelector('.hm-row[aria-selected="true"]');
-  if (uiSheetMode() && open) uiSheet(split, true);
-  const bar = uiSheetBar('data-itsm-back');
-  box.innerHTML = `${bar}${uiLoading()}`;
-  let r;
-  try { r = await api.itsm.requestDetail(key); }
+  let r = itsmState.cur && String(itsmState.cur.id) === key ? itsmState.cur : null;      // the same request again (a refilter): no new read
+  if (!r) box.innerHTML = `${bar}${uiLoading()}`;
+  try { r = r || await api.itsm.requestDetail(key); }
   catch (err) {
     if (seq !== itsmState.dseq) return;
     itsmState.sel = '';                               // stale link (request gone / other database): note, no ?id=
@@ -148,7 +159,7 @@ async function itsmOpen(key, open, focus) {
   }
   if (seq !== itsmState.dseq) return;
   itsmState.cur = r;
-  box.innerHTML = `${bar}${out ? uiOutOfList('data-itsm-clear') : ''}${itsmDetailHtml(r)}`;
+  box.innerHTML = `${bar}${out ? uiOutOfList(itsmState.status !== 'all' || itsmState.kind || itsmState.q ? 'data-itsm-clear' : '') : ''}${itsmDetailHtml(r)}`;
   refreshIcons();
 }
 
@@ -205,14 +216,15 @@ function itsmReviewDialog(r) {
   $('#itsmApprove').onclick = () => itsmDecide(r, { action: 'approve', lines: itsmLines(body), kind: $('#itsmKind').value }, true);
 }
 
-/* Send the decision; ok → close the form and read the list + pane again (the request keeps showing, flagged "ngoài bộ lọc" when the filter hides it now). */
+/* Send the decision; ok → close the form and read the list + pane again (on to the next request in the list). */
 async function itsmDecide(r, body, inDialog) {
   const btn = inDialog ? $('#itsmApprove') : null;
   if (btn) btn.disabled = true;
   try { await api.itsm.review(r.id, { body }); }
   catch (err) { if (inDialog) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); btn.disabled = false; } else uiAlert(err.message); return; }
   if (inDialog) $('#spDialog').close();
-  renderItsmView();
+  itsmState.cur = null;
+  renderItsmView('pick');      // on to the next request waiting for a decision
 }
 
 function itsmLines(root) {
@@ -234,7 +246,7 @@ function itsmBind(mount) {
     const pm0 = e.target.closest('[data-pv-month]');
     if (pm0) { itsmState.pv.month = pm0.value; renderItsmView(); return; }
     const f = e.target.closest('[data-itsm-filter]');
-    if (f) { itsmState[f.dataset.itsmFilter] = f.value.trim(); uiSetHashParams(Object.fromEntries(ITSM_FILTERS.map(k => [k, itsmState[k]]))); renderItsmView('pick'); return; }
+    if (f) { itsmState[f.dataset.itsmFilter] = f.value.trim(); uiSetHashParams(Object.fromEntries(ITSM_FILTERS.map(k => [k, itsmState[k]]))); itsmRefilter(mount, 'pick'); return; }
     const pm = e.target.closest('[data-itsm-project]');
     if (pm) {
       const body = { project: pm.dataset.itsmProject, systemId: pm.value ? Number(pm.value) : null };
@@ -259,7 +271,7 @@ function itsmBind(mount) {
     if (e.target.closest('[data-itsm-clear]')) {      // the open request stays; the filter goes (all statuses, so it is listed)
       Object.assign(itsmState, { status: 'all', kind: '', q: '' });
       uiSetHashParams(Object.fromEntries(ITSM_FILTERS.map(k => [k, itsmState[k]])));
-      renderItsmView('deep');
+      itsmRefilter(mount, 'keep');
       return;
     }
     if (e.target.closest('[data-itsm-review]')) { itsmReviewDialog(itsmState.cur); return; }

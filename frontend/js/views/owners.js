@@ -3,9 +3,10 @@
    VM thuộc hệ thống; tab "VM chưa có owner" (độ phủ). Data: api.owners.*, nhập / xuất Excel cùng mẫu.
    Ghi: admin hoặc người có quyền "Quản trị Hệ thống & Owner" (Cài đặt → Người dùng & quyền).
    ========================================================= */
-const osState = { sub: 'systems', list: null, at: 0, total: 0, facets: null, cov: null, error: null, sel: new Set(), file: null,
+const OS_F0 = { q: '', owner: '', department: '', criticality: '', env: '' };      // no list filter
+const osState = { sub: 'systems', link: '', list: null, at: 0, total: 0, facets: null, cov: null, error: null, sel: new Set(), file: null,
   key: '', dseq: 0, cur: null, rep: null,      // key = open system (string id), dseq = detail load counter, cur = {s, vms} shown, rep = DR / showback reports reused for a minute
-  f: { q: '', owner: '', department: '', criticality: '', env: '' }, covQ: '',
+  f: { ...OS_F0 }, covQ: '',
   cf: { vcenter: [], cluster: [], power: '', folder: '' }, msOpen: '' };
 const OS_CRIT = { 1: 'crit', 2: 'bad', 3: 'warn', 4: 'ok' };
 
@@ -37,11 +38,11 @@ async function renderOwnersView() {
   if (!mount) return;
   osBind();
   const id = osState.sub === 'systems' ? uiHashParams().get('id') || '' : '';     // #/systems?id=N opens that system in the pane
-  if (id) osState.key = id;
+  const how = uiListEntry(osState, id, 'key');
   const keep = uiSheetKeep(mount);
   if (!osState.list) { mount.innerHTML = uiLoading(); await osLoad(); }
-  else if (Date.now() - (osState.at || 0) > 5000) { osRender(id ? 'deep' : 'pick', keep); await osLoad(); osRender('pick'); return; }   // back on the page: members may have changed elsewhere
-  osRender(id ? 'deep' : 'pick', keep);
+  else if (Date.now() - (osState.at || 0) > 5000) { osRender(how, keep, true); await osLoad(); osRender(how); return; }   // back on the page: members may have changed elsewhere
+  osRender(how, keep);
 }
 
 /* Conclusion first (MASTER §6): how much of the estate has a responsible owner. Level by coverage — 100 % ok, ≥ 90 % warn,
@@ -79,33 +80,34 @@ function osActions() {
       <button class="btn btn-ghost btn-sm" type="button" data-os-export title="Danh sách hệ thống và VM, nhập lại được"><i data-lucide="download"></i>Excel để nhập lại</button>`;
 }
 
-/* how: 'deep' = entered with ?id= (keep that system, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens). */
-function osRender(how = 'pick', keepSheet) {
+/* how: 'deep' = entered with ?id= naming another system (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
+   'keep' = after an action on the open system: keep it even outside the list (D7). */
+function osRender(how = 'pick', keepSheet, listOnly = false) {
+  if (how === 'deep' && !listOnly) osState.link = '';
   const mount = $('#ownersMount');
   if (!mount) return;
   const keep = keepSheet || uiSheetKeep(mount);
   if (osState.error) { mount.innerHTML = uiError(osState.error); keep(); return; }
   if (!osState.list) return;                    // a newer load is still running (it draws when done)
   const act = document.activeElement, caret = act && mount.contains(act) && act.id ? [act.id, act.selectionStart] : null;
-  let still = false, restored = false;
-  if (osState.sub === 'unowned') mount.innerHTML = osVerdict() + osKpiStrip() + osUnownedHtml();
+  const unowned = osState.sub === 'unowned';
+  let cached = null, pick = how === 'pick';
+  if (unowned) mount.innerHTML = osVerdict() + osKpiStrip() + osUnownedHtml();
   else {
-    const body = mount.querySelector('[data-os-body]'), cached = body && body.dataset.osFor ? { key: body.dataset.osFor, html: body.innerHTML } : null;
-    const list = osSorted(), listed = list.some(x => String(x.id) === osState.key);
-    // on a phone sheet showing a system outside the list (D7) a redraw keeps it; else the open one while listed, else the first (wide screens)
-    if (how === 'pick' && !listed && !(osState.key && mount.querySelector('.hm-split.hm-open'))) osState.key = list.length && uiWide() ? String(list[0].id) : '';
-    still = !!osState.key && !list.some(x => String(x.id) === osState.key);
-    mount.innerHTML = osVerdict() + osSystemsHtml(list) + osKpiStrip();
-    if (how !== 'deep' && cached && cached.key === osState.key) { osRestore(cached.key, cached.html); restored = true; }
+    const body = mount.querySelector('[data-os-body]');
+    cached = body && body.dataset.osFor ? { key: body.dataset.osFor, html: body.innerHTML } : null;
+    pick = pick && !(osState.key && mount.querySelector('.hm-split.hm-open'));      // a phone sheet showing a system outside the list (D7) stays
+    mount.innerHTML = osVerdict() + osSystemsHtml(osSorted()) + osKpiStrip();
   }
   refreshIcons();
   if (caret) {                                  // filters re-render the panel: keep the caret in the box being typed in
     const el = document.getElementById(caret[0]);
     if (el) { el.focus(); if (typeof caret[1] === 'number' && el.setSelectionRange) el.setSelectionRange(caret[1], caret[1]); }
   }
-  keep(still);
-  if (osState.sub === 'unowned') osBulkBar();
-  else if (osState.key && !restored) osOpen(osState.key, how === 'deep');
+  if (unowned) { keep(); osBulkBar(); return; }
+  osState.key = uiListSettle('#osList', 'osKey', osState.key, pick, keep);
+  if (how !== 'deep' && cached && cached.key === osState.key) osRestore(cached.key, cached.html);      // a redraw of the list keeps the pane already filled
+  else if (osState.key && !listOnly) osOpen(osState.key, how === 'deep');      // listOnly: the pane opens once, after the reload
 }
 
 /* Systems list order: no owner first (the verdict is about owner coverage), then the most critical (level 1), then name. */
@@ -114,7 +116,7 @@ const osSorted = () => osState.list.slice().sort((a, b) => Number(!!a.ownerEmail
 function osSystemsHtml(list) {
   const f = osState.f, fc = osState.facets;
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
-  const rows = list.map((s, n) => `<li class="hm-row" role="option" id="os-${n}" data-os-key="${esc(s.id)}" aria-selected="${String(s.id) === osState.key}">
+  const rows = list.map((s, n) => `<li class="hm-row" role="option" id="os-${n}" data-os-key="${esc(s.id)}" aria-selected="false">
       <span class="hm-t">${esc(s.name)}</span><span class="hm-r"><b>${fmtInt(s.vmCount)} VM</b></span>
       <span class="hm-m">${esc([s.code, s.department, s.criticalityLabel].filter(Boolean).join(' · '))}<span class="muted-sub">${s.ownerEmail ? esc(s.ownerName || s.ownerEmail) : uiTag('Chưa có owner')}</span></span></li>`).join('');
   const bar = uiListBar({ qAttr: 'id="osQ"', q: f.q, placeholder: 'Mã, tên, dự án…', extra:
@@ -197,13 +199,6 @@ async function osAssignDialog(ciIds, label, onDone, opts = {}) {
   };
 }
 
-/* Support cell of the systems list: team / person + first e-mail (+n). */
-function osSupportCell(s) {
-  const em = s.supportEmails || [];
-  if (!em.length && !s.supportName) return '<span class="muted-sub">—</span>';
-  return `${esc(s.supportName || em[0])}${em.length ? `<span class="muted-sub">${esc(s.supportName ? em[0] : '')}${em.length > 1 ? ` +${em.length - 1}` : ''}</span>` : ''}`;
-}
-
 /* Add / edit / clone a system. Three groups: the system, operations (owner + backup: receive reviews and alerts),
    support (project team called in when needed — contact only, no Owner-portal access). Clone = a new system prefilled
    with the metadata of `s` (name "… (bản sao)", no VM). */
@@ -269,11 +264,12 @@ function osForm(s, opts = {}) {
 }
 
 /* Reload the list after a change; the open system's pane is read again (its cached copy is dropped). */
-async function osAfter() {
+async function osAfter(how = 'keep') {
   const body = $('[data-os-body]');
   if (body) body.dataset.osFor = '';
+  osState.rep = null;      // DR / showback blocks of the pane: members changed
   await osLoad();
-  osRender('pick');
+  osRender(how);
 }
 
 /* Delete a system: only when it has no VM. With VMs → explain and open the system, where they can be moved or unassigned. */
@@ -290,7 +286,7 @@ async function osDelete(s) {
     await api.owners.deleteSystem(s.id);
     if ($('#spDialog').open) $('#spDialog').close();
     if (osState.key === String(s.id)) { osState.key = ''; osState.cur = null; if (!uiSheetMode()) uiSetHashParams({ id: '' }); }      // a phone sheet closes in osRender (keep → history.back)
-    osState.facets = null; await osAfter();
+    osState.facets = null; await osAfter('pick');
     uiAlert(`Đã xoá hệ thống ${s.code}.`);
   } catch (err) { uiAlert(err.message); await osLoad(); osRender(); }
 }
@@ -324,7 +320,15 @@ const osFrame = (inner) => `${uiSheetBar('data-os-back')}<div data-os-out></div>
 /* D7: the pane shows a system that is not a row of the (filtered) list. */
 function osOutNote(box) {
   const out = box.querySelector('[data-os-out]');
-  if (out) out.innerHTML = box.closest('.hm-split').querySelector('.hm-row[aria-selected="true"]') ? '' : uiOutOfList('data-os-nofilter');
+  if (out) out.innerHTML = box.closest('.hm-split').querySelector('.hm-row[aria-selected="true"]') ? '' : uiOutOfList(osFilterOut() ? 'data-os-nofilter' : '');
+}
+/* Does this page's own filter exclude the open system? (else the shared scope filter does: no "Xoá lọc" button) */
+function osFilterOut() {
+  const f = osState.f, s = osState.cur && String(osState.cur.s.id) === osState.key ? osState.cur.s : null;
+  if (!s) return Object.values(f).some(Boolean);
+  const has = (vals, q) => !q.trim() || vals.some(v => String(v || '').toLowerCase().includes(q.trim().toLowerCase()));
+  return !has([s.code, s.name, s.project], f.q) || !has([s.ownerEmail, s.ownerName], f.owner) || (!!f.department && s.department !== f.department)
+    || (f.criticality !== '' && String(s.criticality) !== String(f.criticality)) || (!!f.env && s.env !== f.env);
 }
 
 /* A redraw of the list keeps the pane that is already filled (no reload, no new report calls). */
@@ -379,14 +383,12 @@ function osBlocks(id, seq) {
 /* Show one system in the pane (phones: the sheet) from GET /systems/{id} — works without the list (deep link, retired, filtered out, beyond 500 rows).
    A late answer of an older pick is dropped (dseq). */
 async function osOpen(key, open, focus) {
-  const box = $('#osDetail');
-  if (!box) return;
   key = String(key);
+  const pane = uiPaneOpen({ detail: '#osDetail', list: '#osList', attr: 'osKey', key, params: { id: key }, open, focus, back: 'data-os-back' });
+  if (!pane) return;
+  const box = pane.box;
   osState.key = key;
   const seq = ++osState.dseq;
-  uiListSelect('#osList', 'osKey', key, focus);
-  uiSelHash({ id: key }, open);
-  if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
   box.innerHTML = osFrame(`<div data-os-body>${uiLoading()}</div>`);
   osOutNote(box);
   let s, vms;
@@ -404,6 +406,7 @@ async function osOpen(key, open, focus) {
   const body = box.querySelector('[data-os-body]');
   body.dataset.osFor = key;
   body.innerHTML = osDetailHtml(s, vms);
+  osOutNote(box);
   refreshIcons();
   osBlocks(Number(key), seq);
 }
@@ -714,8 +717,8 @@ function osBind() {
     }
     if (e.target.closest('[data-os-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     if (e.target.closest('[data-os-nofilter]')) {       // the open system stays; the filters go
-      osState.f = { q: '', owner: '', department: '', criticality: '', env: '' };
-      await osLoad(); osRender('deep'); return;
+      osState.f = { ...OS_F0 };
+      await osLoad(); osRender('keep'); return;
     }
     if (await osPaneClick(e)) return;
     const row = e.target.closest('[data-os-key]');

@@ -9,75 +9,10 @@
 | N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | done (PR #324) |
 | N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #325) |
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #326) |
-| P1 | Hiệu năng (đo → Rust có điều kiện) + cân đối menu + chuẩn danh sách / khung phải + biểu đồ (chủ SP 12/12: làm sau N5, trước N6) | P1a–P1d, mỗi cái một PR | doing |
+| P1 | Hiệu năng (đo → Rust có điều kiện) + cân đối menu + chuẩn danh sách / khung phải + biểu đồ (chủ SP 12/12: làm sau N5, trước N6) | P1a–P1d, mỗi cái một PR | done (PR #327–#330, #332, P1c-3) — xem HISTORY "P1" |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
 
-# PLAN P1 — Hiệu năng · cân đối menu · chuẩn chi tiết · biểu đồ (12/12, đang làm)
-## Yêu cầu chủ SP (12/12)
-Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; phân bổ chức năng các mục chính cân đối; giao diện lúc navigator lúc sheet không đồng nhất; thiếu biểu đồ / heatmap.
-## Quyết định chủ SP (12/12)
-- Q1 làm sau N5, trước N6. Q2 Rust: đo trước, chỉ phần CPU thuần ≥ 5× + test đối chiếu. Q3 chi tiết: danh sách + khung phải (rộng), sheet (hẹp); hộp thoại chỉ cho xác nhận / form ngắn.
-## Số đo (ref/p1-latency.md, ref/p1-ui.md)
-- Không O(n²); JSON < 1 s ở 3.350 VM. Nóng: PDF lớn 6–14 s (92–99 % WeasyPrint, ~0,3 s/trang), Excel lớn 3–11 s (~80 % `_write_rows` gán style từng ô), cmdb 1,3 s (`endpoint/match` chuẩn hoá lại 5 lần, `norm_ip` 157 k lần), xcheck 0,8 s (ORM đầy đủ), alerts 0,9–1,4 s (tính lại backup analysis / catalog_growth).
-- **Rust: không ứng viên đạt 5×** (CPU nặng nằm trong WeasyPrint / openpyxl). D-P1: không đưa Rust vào; sửa Python.
-- UI: 2 cơ chế list+pane (`uiPaneOrDialog`+#spDialog, `.hm-split`+`uiSheet`) + 3 kiểu khác (dialog lớn, đổi trang `?id=`, thay mount không URL); 26 tab cần đổi.
-## Quyết định (sau Gate 1, CHALLENGES "Gate 1 P1")
-- D1 4 milestone, mỗi milestone một PR: **P1a** hiệu năng → **P1b** menu → **P1c** chi tiết thống nhất (3 PR: P1c-1, P1c-2, P1c-3) → **P1d** biểu đồ.
-- D2 PQ1 = **giữ PDF đầy đủ** (chủ SP 12/12). P1a chỉ Excel (`_write_rows`) + cmdb (`endpoint/match`, `norm_ip`). Không `full_fonts`, không cache backup mới, không đọc cột trong `correlation/index`.
-- D3 P1c: helper `uiDetail` (rộng: khung phải; hẹp: `uiSheet`), nối `uiHasUnsaved` / `uiMayLeave` vào mọi đường đóng sheet; form sửa vẫn mở `#spDialog` đè lên. Rộng: chọn dòng = `uiSetHashParams` (replaceState, không render lại); hẹp: push một entry sheet. Link sâu `?id=` / `?s=&d=` giữ. Dialog mở từ **trang khác** (điểm sức khoẻ ở Điều hành, hệ thống từ DR / showback) giữ dialog. Host & VM bỏ khỏi P1c (`#/entity` là thẻ đầy đủ).
-- D4 P1b (chủ SP 12/12 yêu cầu cân đối → thay Q7 / U5 cho lần này): D1 gộp Cấu hình & bản vá + Tuân thủ → "Bảo mật & tuân thủ" (+ Bảo vệ endpoint, Kế hoạch nâng cấp sang Sự cố & thay đổi); D2 miền "Tài sản & Tuân thủ"; D4 Thông số host + HĐH guest sang License; D5 Hồ sơ chứng từ vào Hợp đồng & thanh toán (PQ2 = có). **Bỏ D6** (Cài đặt đã có nhóm `PAGE_TAB_GROUPS`); **Backup 11 tab dùng `PAGE_TAB_GROUPS.backup`** thay tách mục. Giải pháp & báo giá giữ nguyên, không thêm liên kết.
-- D6 P1c-3 (13/12): gói báo giá (4 tab, bảng so sánh rộng, phiếu chấm điểm) và dự án (tab, form hạng mục) là **bàn làm việc**, không phải "xem chi tiết": giữ toàn chiều rộng, chỉ thêm tham số `?code=` + một mục lịch sử (Back về danh sách, link sâu, bỏ mẹo `qtState.current` ở spend_renovation). Ghi ngoại lệ này vào MASTER §6. Tiêu chí (Gate 1 F5): chi tiết có **tab hoặc form nhập nhiều dòng** là nội dung chính → trang có URL + Back; còn lại → khung (bảng rộng cuộn trong `table-scroll`). Hệ thống: mọi đường mở → khung phải; link từ showback / DR / thẻ là `#/systems?id=` (MASTER §6 bỏ câu ngoại lệ hệ thống).
-- D7 P1c-3 (Gate 1 F1/F6): khoá trong URL không có trong danh sách (bị lọc / ngoài giới hạn) → vẫn nạp chi tiết theo khoá vào khung, không dòng nào chọn, ghi `uiOutOfList` ("Không nằm trong bộ lọc hiện tại · Xoá lọc"). Khung P1c-3 không có ô gõ inline; sửa / duyệt mở #spDialog. Control lưu ngay có `data-nodirty`.
-- D5 P1d dùng Chart.js / ECharts có sẵn, `chartPalette`, "Xem bảng"; mỗi biểu đồ ghi câu hỏi nó trả lời; heatmap lỗi backup có endpoint gom.
-## Tiêu chí hoàn thành
-- [ ] P1a: `backend/scripts/bench_write_rows.py` (trung vị 5 lần) mới ≥ 1,4× cũ; cmdb: chuẩn hoá danh sách VM 1 lần / vòng (đếm được); test style Excel từng ô (date không `fmts`, Formula, chuỗi `=`), `norm_ip([1])` / `norm_ip({})` = None; pytest pass.
-- [ ] P1b: mỗi mục ≤ 8 tab hoặc có nhóm nhãn, không mục 1 tab; test mọi path MENU cũ vẫn phân giải + alias không trùng path MENU; `test_frontend_links` quét cả `backend/app`; `huong-dan-su-dung.md`, `huong-dan-chi-tiet.md`, CLAUDE.md cập nhật path.
-- [ ] P1c (mỗi PR): Playwright: link sâu mở đúng dòng; Back ở 390 px đóng sheet, URL về danh sách; chọn dòng ở 1440 px không đổi scrollTop; đóng sheet có dữ liệu chưa lưu thì hỏi; ui_audit 0.
-- [ ] P1d: mỗi biểu đồ có bảng thay thế + dark mode; ui_audit 0.
-## Task
-| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
-|---|---|---|---|---|
-| P1a-1 | `excel_style._write_rows` ô mẫu theo cột + test style (đo 20 k × 15 ô: 2,61 → 1,17 s) | — | TB | done |
-| P1a-2 | `endpoint/match` chuẩn hoá VM một lần / vòng cmdb, `norm_ip` cache chuỗi | — | TB | done |
-| P1b-1 | MENU (D4) + PAGE_TAB_GROUPS backup + alias + link backend + test + docs (Thông số host / HĐH guest giữ ở Kiểm kê, Gate 2 F1) | P1a merge | TB | done |
-| P1c-1 | chuẩn hm-split + uiSheet (chặn chưa lưu), Tài chính hẹp = sheet toàn màn, Client & RPO sheet, detail_audit.js | P1b merge | Cao | done |
-| P1c-2 | Dialog lớn → khung phải (Datastore, Alarm, Nghẽn, Flex vấn đề, DR, Thiết bị DC, Đối soát, Ngân sách năm sau, NCC) | P1c-1 | TB | done |
-| P1c-3 | Đổi trang / thay mount → khung phải (OME, Rollout, Ransomware, ITSM, So sánh báo giá, Dự án, Nhật ký thay đổi, Phát hiện, Hệ thống) — chia 3a–3e | P1c-1 | Cao | doing |
-| P1c-3-0 | Demo seed (nguồn OME + SDP demo, hệ thống, kế hoạch rollout, gói báo giá, dự án) trong run_demo / seed; helper `uiOutOfList` (D7); detail_audit cột "deep ngoài list" | P1c-2 | TB | done |
-| P1c-3e | So sánh báo giá + Dự án: trang có URL `?code=&tab=` (D6), Back về danh sách, chặn chưa lưu form đánh giá; kịch bản Playwright riêng | 3-0 | TB | review |
-| P1c-3a | OME `?s=&d=` → Ransomware `?id=` → Rollout `?id=` (form lập kế hoạch giữ ở trang, select đánh dấu `data-nodirty`): bảng đổi trang → `.hm-split.hm-sheet` | 3-0 | Cao | todo |
-| P1c-3b | ITSM `?id=` → hm-split, khung chỉ đọc (iframe `sandbox=""` giữ), duyệt phiếu → form #spDialog | 3a | Cao | todo |
-| P1c-3c | Phát hiện: split sẵn có → `hm-sheet` + `?code=` (Nhật ký thay đổi bỏ khỏi P1c-3, Gate 1 F8) | 3a | TB | todo |
-| P1c-3d | Hệ thống: dialog → khung `?id=`; khối DR / chi phí / điểm có chỗ giữ + kiểm khoá, báo cáo nạp một lần; mọi luồng gán / xoá ở 1440 + 390 | 3c | Cao | todo |
-| P1d-1 | `uiSpark` + biểu đồ có endpoint sẵn (ref §C) | P1c | TB | done (PR #332) |
-| P1d-2 | Treemap datastore (ngoại lệ U-05), heatmap lỗi backup + endpoint gom, bảo hành theo quý | P1d-1 | TB | done (PR #332) |
-
-## P1d — kế hoạch chi tiết (13/12, thread "Thêm heatmap lỗi backup và treemap datastore"; một PR "P1d: biểu đồ")
-Mục tiêu: các trang đang chỉ có bảng số có biểu đồ trả lời đúng một câu hỏi; heatmap lỗi backup (client × ngày) và treemap datastore.
-Ngoài phạm vi: sparkline 30 ngày trong bảng datastore (cần endpoint gom mới, hoãn), đổi PDF / Excel, thư viện mới, Rust.
-Giả định: P1c-3 chưa làm nhưng P1d không đụng khung chi tiết → không chặn; nếu P1c-3 merge trước thì rebase.
-- D-d1 Chart.js cho cột (Xem bảng tự động qua `uiChartTablePlugin`); ECharts chỉ heatmap / treemap (U-05, thêm treemap vào MASTER §8). ECharts luôn kèm `<details class="chart-table">` tự dựng, ≤ 480 px chỉ bảng (như `ctHmDraw`).
-- D-d2 Mỗi biểu đồ có một dòng `panel-sub` nêu câu hỏi nó trả lời; màu chỉ từ `chartPalette()`; mức = glyph + nhãn; vẽ lại khi đổi theme.
-- D-d3 Không thêm endpoint; biểu đồ dùng dữ liệu trang đã tải. Ngoại lệ: sparkline thẻ mảng lưu trữ gọi `/infra/storage/{key}/history` mỗi thẻ (ít mảng).
-- D-d4 (sau Gate 1 F1–F3) Heatmap lỗi backup = khoá `heatmap` trong `diagnose_report`, tính bằng hàm thuần mới ở `backup/diagnose.py` trên cùng `_units` (leaf job, bỏ lỗi đã retry OK, ngày VN theo endTime) và cùng cửa sổ 14 ngày (`BASELINE_DAYS`, không tham số `days`) → không route mới, không SQL mới. Hàng = (`nbuKey`, khoá client `_ck`), lọc owner TRƯỚC rồi lấy top 30, sắp theo (lỗi ngày đang xem, tổng 14 ngày) giảm dần; trả `clientsTotal`, `otherFailed`; tổng cột (không cắt) == `history[].failed` cùng ngày (khi không lọc owner). IP qua `vm_ip.attach(vc_key=None)`. Lọc owner: ghi rõ cột 14 ngày phía trên vẫn toàn hạ tầng. Bấm ô → chẩn đoán ngày đó.
-- D-d5 `uiSpark(values, {label})` ở ui.js thay `hsSpark`, bỏ điểm null, min / max theo từng chuỗi; dùng ở Điểm sức khoẻ, KPI 12 tháng (giữ ↗/↘), thẻ mảng lưu trữ.
-- D-d6 Treemap datastore: trong `<details>` mặc định đóng trên trang Datastore, theo đúng bộ lọc danh sách; nền ô = `chartAlpha(màu mức, 0,25)`, nhãn `p.text` + glyph mức; ô < 1 % tổng gộp “Khác (N datastore)”.
-- D-d7 Cắt (Gate 1): đường CPU / RAM ở Capacity (F6 trùng Điều hành), heatmap Xu hướng (F7), độ phủ owner theo vCenter (F4 thiếu dữ liệu), sự cố + MTTA / MTTR và % thay đổi gây sự cố (F5, đã có ở KPI + sparkline), heatmap cluster × agent (F8), chi phí theo phòng ban (F10).
-### Tiêu chí P1d
-- [x] pytest pass; test heatmap có số cụ thể (job cha không tính, lỗi đã retry OK không tính, job qua 0 giờ VN theo endTime, owner lọc trước top N, tổng cột == history.failed).
-- [x] ui_audit 0 ở 1440 + 390 px trên các trang sửa; ảnh sáng + tối mỗi biểu đồ (Playwright, demo).
-- [x] Mỗi biểu đồ có Xem bảng; pyflakes file Python sửa.
-### Task P1d
-| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
-|---|---|---|---|---|
-| P1d-1a | `uiSpark` + Điểm sức khoẻ, KPI 12 tháng, sparkline thẻ mảng lưu trữ | — | Thấp | done |
-| P1d-1b | ServiceDesk cột nhóm 12 tháng (đủ tháng); rack: bỏ — trang đã có thanh điện + tag mỗi rack (racks.js:60) | — | Thấp | done |
-| P1d-2a | Heatmap lỗi backup trong diagnose (hàm thuần + test + vẽ ở Chẩn đoán lỗi) | — | TB | done |
-| P1d-2b | Treemap datastore (+ MASTER U-05), máy Dell hết bảo hành theo quý (Đã hết / quý / Không rõ), docs | 1a | TB | done |
-### Hoãn (P1d)
-- Sparkline 30 ngày trong bảng datastore: cần endpoint gom (quy tắc 8).
-- Độ phủ owner theo vCenter: backend cần trả `byVcenter {total, owned}`.
-- Heatmap cluster × agent: backend trả `byCluster` từ `_stats`.
+# Tiếp theo: N6 (chưa lập plan)
 
 # PLAN — ICO tự mô tả: bản kê module, hợp đồng thực thể, MCP kiến trúc (10/12)
 
