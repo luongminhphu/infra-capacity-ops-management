@@ -3,3 +3,4 @@
 - 12/12 N3 đóng: N3-1…N3-5 + Gate 1/2, /simplify (N3-5) + security review (không phát hiện); chuyển N4.
 - 12/12 N4 đóng: N4-1…N4-4 + Gate 1/2, /simplify (N4-4) + security review (không phát hiện); chuyển N5.
 - 12/12 N5 đóng: N5-1…N5-3b + Gate 1/2, /simplify + security review (không phát hiện), PR #326; chuyển P1.
+- 13/12 P1a: Excel _write_rows 2,2×, cmdb chuẩn hoá VM một lần + norm_ip cache; Gate 1/2; bỏ qua /simplify + security review (thay đổi nhỏ, không bề mặt mới).
