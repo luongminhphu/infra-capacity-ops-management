@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## UG1 — Bố trí lại đồ thị tác động (13/12/2026, PR này)
+## UG1 — Bố trí lại đồ thị tác động (13/12/2026, PR #335)
 - **M** Đồ thị tác động trên thẻ CI hết chồng nhãn / bó cạnh khi nhiều đối tượng (1 host → 31 VM → 22 client; tới 300 CI, 5 cột), vẫn vẽ đủ mọi CI.
 - **QĐ** `entity.js::enGraphLayout` thuần (test `test_entity_graph_layout.py` cắt hàm bằng regex — giữ `}` cột 0, không DOM / `localeCompare`): cột = level, cha = hàng xóm level − 1 (strong > tên > id; không có → level nhỏ hơn; vẫn không → gắn gốc, không vẽ cạnh giả), lá một hàng, nút trong ở hàng con đầu (căn trên, gốc ở góc trên trái). Vẽ `preset`, zoom 1, cạnh cây taxi (turn −45 px từ target), cạnh ngoài cây bezier mờ, không mũi tên, nhãn có nền, VM 2 dòng tên (cắt 30 ký tự) / IP. Chuột: trình duyệt cuộn `.en-graph-scroll` (canvas = cỡ đồ thị); cảm ứng (`pointer: coarse`): canvas = khung, Cytoscape pan. `pixelRatio` theo diện tích ≤ 16 M px. Không đổi backend.
 - **Mở** (1) Cảm ứng: kéo bắt đầu trên nút (26 px) không pan — chỉ vùng trống; chưa thử thiết bị thật. (2) Đổi theme vẽ lại mất vị trí cuộn khung. (3) Mọi VM nối 2 datastore → quạt nét mờ dài; nếu rối thì chỉ hiện cạnh ngoài cây khi rê chuột. (4) Collapse nhóm khi > 300 CI, legend hình nút.
