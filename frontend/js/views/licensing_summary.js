@@ -45,6 +45,15 @@ function asSoftwareHtml(sw) {
     ${sw.note ? `<p class="muted-sub">${esc(sw.note)}</p>` : ''}`;
 }
 
+// Plain text of one cell, shared by the table and the Excel export so both read the same.
+function asText(c, v, row, dateStyle = 'short') {
+  if (c.key === 'os' && row.osCategory && v === row.osCategory) return LIC_CATEGORY_LABEL[v] || v;   // no version known: the category label
+  if (c.key === 'product') return AS_SW[v] || v;
+  if (c.key === 'stale') return v ? 'Mất liên lạc' : '';
+  if (c.key === 'lastSeen') return v ? uiDateTime(v, dateStyle) : '';
+  return uiBlank(v) ? '' : v;
+}
+
 function asCell(c, v, row) {
   if (c.key === 'name') {
     const e = row.entity;
@@ -52,12 +61,10 @@ function asCell(c, v, row) {
     const href = e.type === 'ci' ? uiEntityHref('ci', row.name, null, e.id) : uiEntityHref(e.type, e.name, e.vc);
     return `<a class="entity-link" href="${esc(href)}"><strong>${esc(row.name)}</strong></a>`;       // label stays the row's own name
   }
-  if (c.key === 'os' && row.osCategory && v === row.osCategory) return esc(LIC_CATEGORY_LABEL[v] || v);   // no version known: the category label
-  if (c.key === 'product') return esc(AS_SW[v] || v);
   if (c.key === 'stale') return v ? uiTag('Mất liên lạc') : '';
-  if (c.key === 'lastSeen') return v ? esc(uiDateTime(v, 'short')) : '—';
   if (typeof v === 'number') return uiNumber(v);
-  return uiBlank(v) ? '—' : esc(v);
+  const t = asText(c, v, row);
+  return t === '' ? '—' : esc(t);
 }
 
 let asOpenSeq = 0;
@@ -76,9 +83,14 @@ async function asItemsDialog(group, title, type, platform, state) {
   } catch (err) { if (seq === asOpenSeq) dlg.body.innerHTML = uiError(err.message); return; }
   if (seq !== asOpenSeq) return;                // a newer dialog was opened while this one loaded
   const cols = r.columns;
-  const draw = (needle) => {
+  const pick = (needle) => {
     const n = needle.trim().toLowerCase();
-    const rows = n ? r.rows.filter(x => cols.some(c => String(x[c.key] ?? '').toLowerCase().includes(n))) : r.rows;
+    return n ? r.rows.filter(x => cols.some(c => String(x[c.key] ?? '').toLowerCase().includes(n))) : r.rows;
+  };
+  let exporting = false;
+  const draw = (needle) => {
+    const rows = pick(needle);
+    dlg.body.querySelector('[data-as-xlsx]').disabled = exporting || !rows.length;     // draw owns the button state
     dlg.body.querySelector('[data-as-body]').innerHTML = rows.map(x => `<tr>${cols.map(c => `<td${typeof x[c.key] === 'number' ? ' class="num"' : ''}>${asCell(c, x[c.key], x)}</td>`).join('')}</tr>`).join('')
       || uiEmptyRow(cols.length, 'Không có dòng nào khớp.');
     dlg.body.querySelector('[data-as-count]').textContent = `${fmtInt(rows.length)} / ${fmtInt(r.total)}${r.rows.length < r.total ? ` — chỉ hiện ${fmtInt(r.limit)} dòng đầu` : ''}`;
@@ -86,9 +98,30 @@ async function asItemsDialog(group, title, type, platform, state) {
   dlg.body.innerHTML = `${r.rows.length > 20 ? '<input type="search" class="input" data-as-q placeholder="Lọc theo tên, IP…" aria-label="Lọc danh sách">' : ''}
     <div class="table-scroll" role="region" tabindex="0" aria-label="${esc(title)}"><table class="data-table"><caption class="sr-only">${esc(title)}</caption>
     <thead><tr>${cols.map(c => `<th>${esc(c.label)}</th>`).join('')}</tr></thead><tbody data-as-body></tbody></table></div>
-    <p class="muted-sub" data-as-count></p>`;
+    <div class="src-dialog-actions"><p class="muted-sub" data-as-count></p><span class="src-spacer"></span>
+      <button class="btn btn-secondary btn-sm" type="button" data-as-xlsx><i data-lucide="sheet"></i>Xuất Excel</button></div>
+    <p class="src-result err" data-as-err role="alert"></p>`;
   draw('');
   const q = dlg.body.querySelector('[data-as-q]');
+  const btn = dlg.body.querySelector('[data-as-xlsx]'), errEl = dlg.body.querySelector('[data-as-err]');
+  btn.onclick = async () => {
+    const needle = (q ? q.value : '').trim();       // read the box now: the table redraws 200 ms after typing
+    const rows = pick(needle).map(x => Object.fromEntries(cols.map(c => [c.key, asText(c, x[c.key], x, 'full')])));
+    // Notes go on their own sheet so they never sort or count as data rows.
+    const notes = [{ k: 'Danh sách', v: title }, { k: 'Số dòng', v: rows.length },
+      ...(needle ? [{ k: 'Lọc theo', v: needle }] : []),
+      ...(r.rows.length < r.total ? [{ k: 'Giới hạn', v: `Chỉ gồm ${fmtInt(r.limit)} dòng đầu của ${fmtInt(r.total)}${needle ? ', lọc trong số đó' : ''}.` }] : []),
+      { k: 'Xuất lúc', v: uiDateTime(new Date().toISOString(), 'full') }];
+    const slug = [r.group, type, platform, state].filter(Boolean).join('_').replace(/[^A-Za-z0-9_-]+/g, '_');
+    exporting = btn.disabled = true; errEl.textContent = '';
+    try {
+      await licDownloadXlsx({ filename: `ICO_Tong_hop_tai_san_${slug}`, sheets: [
+        { name: title, columns: cols.map(c => ({ key: c.key, label: c.label, fmt: c.key === 'sockets' || c.key === 'cores' ? 'int' : null })), rows },
+        { name: 'Ghi chú', columns: [{ key: 'k', label: 'Mục' }, { key: 'v', label: 'Giá trị' }], rows: notes }] });
+    } catch (err) { errEl.textContent = `Không xuất được Excel: ${err.message}`; }
+    finally { exporting = false; draw(q ? q.value : ''); }
+  };
+  refreshIcons();
   if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => draw(q.value), 200); }; }
 }
 

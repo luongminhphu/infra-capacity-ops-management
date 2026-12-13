@@ -100,7 +100,7 @@ class XlsxColumn(BaseModel):
 
 
 class XlsxSheet(BaseModel):
-    name: str = Field(min_length=1, max_length=31)
+    name: str = Field(min_length=1, max_length=200)  # _safe_sheet_name strips and cuts to Excel's 31
     columns: List[XlsxColumn]
     rows: List[Dict[str, Any]]
 

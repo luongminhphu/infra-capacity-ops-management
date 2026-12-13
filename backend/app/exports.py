@@ -24,7 +24,7 @@ EXPORTS: List[Dict[str, Any]] = [
     {"id": "inventory-csv", "group": "inventory", "label": "Host / VM / phát hiện (CSV)", "format": "csv",
      "method": "GET", "path": "/api/export/csv", "rx": r"^/api/export/csv$", "feature": None, "role": None, "archive": False, "center": ["cap-csv"]},
     {"id": "inventory-xlsx", "group": "inventory", "label": "Bảng đang xem (Excel)", "format": "xlsx",
-     "method": "POST", "path": "/api/export/xlsx", "rx": r"^/api/export/xlsx$", "feature": None, "role": None, "archive": False, "center": ["inv-hosts", "inv-vms", "lic-assess", "lic-hw", "lic-os"]},
+     "method": "POST", "path": "/api/export/xlsx", "rx": r"^/api/export/xlsx$", "feature": None, "role": None, "archive": False, "center": ["inv-hosts", "inv-vms", "lic-assess", "lic-hw", "lic-os", "record:assets-summary"]},
     {"id": "backup-pdf", "group": "backup", "label": "Báo cáo Backup (PDF)", "format": "pdf",
      "method": "GET", "path": "/api/backup/report/pdf", "rx": r"^/api/backup/report/pdf$", "feature": "backup", "role": None, "archive": True, "center": ["bk-exec", "bk-tech"]},
     {"id": "backup-xlsx", "group": "backup", "label": "Dữ liệu Backup (Excel)", "format": "xlsx",

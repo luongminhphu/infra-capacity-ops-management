@@ -1,3 +1,4 @@
 # LOG
 > **Uỷ quyền chủ SP 10/12:** mỗi bước lớn (N0, N1…N6) xong + kiểm chứng (pytest, /simplify, security review) thì tự tạo PR và merge vào main, không cần hỏi lại.
 - 13/12 P1 đóng (P1a–P1d, P1c-3): Gate 1 + Gate 2 hai vòng, /simplify (P1c-3h) sửa 8 điểm, security review không phát hiện, pytest 2864 pass / 7 skip; gộp vào HISTORY "P1"; tiếp N6.
+- 13/12 P1e: Gate 1 → dùng lại POST /api/export/xlsx (không route mới); E-01 Opus tự làm (~40 dòng JS, dưới ngưỡng giao Sonnet); Gate 2 sửa F1 F3–F6, hoãn F2. /simplify: sửa licDownloadXlsx, `exporting` do draw giữ, server cắt tên sheet (max_length 200 + `_safe_sheet_name`); bỏ qua: haystack lọc (lọc có sẵn, ≤ 5.000 dòng), helper ghi chú / slug / qtDownload dùng chung (chưa có nơi gọi thứ hai trong PR này). /security-review: skill lỗi (không có origin/HEAD) → rà tay: không route / quyền mới, lỗi hiện bằng textContent, ô qua guard_formula.

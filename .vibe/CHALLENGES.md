@@ -1,3 +1,21 @@
+# CHALLENGES — P1e Xuất Excel danh sách (13/12)
+Gate 1: PASS WITH CONCERNS.
+- G1-F1 [Major] route mới chép "Bảng đang xem" → Accepted: dùng `POST /api/export/xlsx` (E1).
+- G1-F2 [Major] lọc server lệch ô lọc JS → hết theo F1 (lọc vẫn ở JS, cùng hàm `pick`).
+- G1-F3 [Major] tên sheet ký tự cấm → `_safe_sheet_name` server lọc; JS cắt 31 ký tự (pydantic max 31).
+- G1-F4 [Major] cắt 5.000 không báo → Accepted: dòng ghi chú cuối file.
+- G1-F5 [Minor] 400 vs 422 → hết theo F1.
+- G1-F6 [Minor] không thêm nút trùng → Accepted: chỉ sửa mô tả thẻ + docs.
+- G1-F7 [Minor] tính lại lúc bấm → hết theo F1.
+- G1-F8 [Minor] đọc ô lọc lúc bấm, tắt nút khi 0 dòng → Accepted.
+Gate 2 (diff): PASS WITH CONCERNS, không Blocker.
+- G2-F1 [Major] nút không bắt lỗi / bấm đúp → Accepted: khoá nút, try/catch, lỗi hiện trong hộp thoại.
+- G2-F2 [Minor] ký tự điều khiển trong ô → 500 ở `/api/export/xlsx` (lỗi có sẵn, mọi nơi gọi) → Deferred: sửa tầng chung trong PR riêng.
+- G2-F3 [Minor] ghi chú nằm trong vùng dữ liệu, sai nghĩa khi cắt + lọc → Accepted: sheet "Ghi chú" riêng, một câu đúng nghĩa.
+- G2-F4 [Minor] cắt đôi surrogate → Accepted: `Array.from(title)`.
+- G2-F5 [Minor] lastSeen thiếu năm → Accepted: file dùng `'full'`.
+- G2-F6 [Minor] tên file nhóm ep trùng → Accepted: slug ghép type / platform / state.
+
 # CHALLENGES — ICO tự mô tả (10/12)
 
 Gate 1 (plan + `docs/design/ico-architecture-model.md`), kết luận PASS WITH CONCERNS.

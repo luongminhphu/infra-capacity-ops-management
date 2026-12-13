@@ -223,6 +223,14 @@ def test_export_xlsx_endpoint_neutralises_formulas(client):
     assert ws["B2"].value == -5                                       # numbers untouched
 
 
+def test_export_xlsx_cuts_long_sheet_names_instead_of_rejecting(client):
+    """A dialog title longer than Excel's 31 characters (Tổng hợp tài sản lists) is cut and cleaned on the server."""
+    name = "Agent Sophos mất liên lạc · server / Windows [x]"
+    r = client.post("/api/export/xlsx", json={"filename": "x", "sheets": [{"name": name, "columns": [{"key": "a", "label": "A"}], "rows": [{"a": 1}]}]})
+    assert r.status_code == 200
+    assert load_workbook(io.BytesIO(r.content)).active.title == "Agent Sophos mất liên lạc · ser"
+
+
 def test_csv_safe():
     assert csv_safe("=1+1") == "'=1+1" and csv_safe("-x") == "'-x" and csv_safe("vm-01") == "vm-01"
     assert csv_safe(-5) == -5 and csv_safe(None) is None
