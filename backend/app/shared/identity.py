@@ -5,6 +5,7 @@ empty string / None for unusable input (documented per function) so callers can 
 """
 import ipaddress
 import re
+from functools import lru_cache
 from typing import Any, Optional
 
 _NON_ALNUM = re.compile(r"[^A-Z0-9]")
@@ -67,8 +68,11 @@ def norm_naa(s: Any) -> str:
 def norm_ip(s: Any) -> Optional[str]:
     """IPv4 / IPv6 address in canonical text form; None when the value is not a valid address."""
     v = str(s if s is not None else "").strip()
-    if not v:
-        return None
+    return _norm_ip_text(v) if v else None
+
+
+@lru_cache(maxsize=65536)       # the CI build parses the same VM / agent addresses ~150 k times a round
+def _norm_ip_text(v: str) -> Optional[str]:
     try:
         return str(ipaddress.ip_address(v))
     except ValueError:

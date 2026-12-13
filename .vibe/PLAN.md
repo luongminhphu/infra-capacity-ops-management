@@ -9,18 +9,40 @@
 | N3 | Điểm sẵn sàng chống ransomware theo hệ thống (WORM, RPO, diễn tập, Sophos, PMP, SSH/Shell) + bằng chứng ISO | | done (PR #324) |
 | N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #325) |
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #326) |
-| P1 | Hiệu năng (đo → Rust có điều kiện) + cân đối menu + chuẩn danh sách / khung phải + biểu đồ (chủ SP 12/12: làm sau N5, trước N6) | | todo |
+| P1 | Hiệu năng (đo → Rust có điều kiện) + cân đối menu + chuẩn danh sách / khung phải + biểu đồ (chủ SP 12/12: làm sau N5, trước N6) | P1a–P1d, mỗi cái một PR | doing |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | todo |
 
-# PLAN P1 — Hiệu năng · cân đối menu · chuẩn chi tiết · biểu đồ (đang làm, sau N5 merge)
+# PLAN P1 — Hiệu năng · cân đối menu · chuẩn chi tiết · biểu đồ (12/12, đang làm)
 ## Yêu cầu chủ SP (12/12)
-Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; phân bổ chức năng các mục chính cân đối (tránh mục quá mỏng / quá dày); giao diện lúc navigator lúc sheet không đồng nhất; thiếu biểu đồ / chart / heatmap trực quan, chuyên nghiệp.
+Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; phân bổ chức năng các mục chính cân đối; giao diện lúc navigator lúc sheet không đồng nhất; thiếu biểu đồ / heatmap.
 ## Quyết định chủ SP (12/12)
-- Q1: làm sau khi N5 merge, trước N6.
-- Q2 Rust: **đo trước** (endpoint + job nền thật trên demo / `job_runs` / histogram `observability`); chỉ đưa sang Rust phần tính thuần CPU nếu nhanh hơn ≥ 5 lần và có test đối chiếu cùng kết quả; còn lại tối ưu Python / SQL / cache / index.
-- Q3 chi tiết: **danh sách + khung phải** trên màn rộng, tự thành sheet trên màn hẹp; hộp thoại chỉ cho xác nhận / form ngắn.
-## Dữ liệu ban đầu (MENU, routes.js 12/12)
-Dày: Backup & DR 11 tab, Cài đặt 16 tab, Kiểm kê 7, Sức khoẻ hạ tầng 7. Mỏng: Hồ sơ chứng từ 1, Tuân thủ 2, Hợp đồng & thanh toán 2, Báo cáo 2.
+- Q1 làm sau N5, trước N6. Q2 Rust: đo trước, chỉ phần CPU thuần ≥ 5× + test đối chiếu. Q3 chi tiết: danh sách + khung phải (rộng), sheet (hẹp); hộp thoại chỉ cho xác nhận / form ngắn.
+## Số đo (ref/p1-latency.md, ref/p1-ui.md)
+- Không O(n²); JSON < 1 s ở 3.350 VM. Nóng: PDF lớn 6–14 s (92–99 % WeasyPrint, ~0,3 s/trang), Excel lớn 3–11 s (~80 % `_write_rows` gán style từng ô), cmdb 1,3 s (`endpoint/match` chuẩn hoá lại 5 lần, `norm_ip` 157 k lần), xcheck 0,8 s (ORM đầy đủ), alerts 0,9–1,4 s (tính lại backup analysis / catalog_growth).
+- **Rust: không ứng viên đạt 5×** (CPU nặng nằm trong WeasyPrint / openpyxl). D-P1: không đưa Rust vào; sửa Python.
+- UI: 2 cơ chế list+pane (`uiPaneOrDialog`+#spDialog, `.hm-split`+`uiSheet`) + 3 kiểu khác (dialog lớn, đổi trang `?id=`, thay mount không URL); 26 tab cần đổi.
+## Quyết định (sau Gate 1, CHALLENGES "Gate 1 P1")
+- D1 4 milestone, mỗi milestone một PR: **P1a** hiệu năng → **P1b** menu → **P1c** chi tiết thống nhất (3 PR: P1c-1, P1c-2, P1c-3) → **P1d** biểu đồ.
+- D2 PQ1 = **giữ PDF đầy đủ** (chủ SP 12/12). P1a chỉ Excel (`_write_rows`) + cmdb (`endpoint/match`, `norm_ip`). Không `full_fonts`, không cache backup mới, không đọc cột trong `correlation/index`.
+- D3 P1c: helper `uiDetail` (rộng: khung phải; hẹp: `uiSheet`), nối `uiHasUnsaved` / `uiMayLeave` vào mọi đường đóng sheet; form sửa vẫn mở `#spDialog` đè lên. Rộng: chọn dòng = `uiSetHashParams` (replaceState, không render lại); hẹp: push một entry sheet. Link sâu `?id=` / `?s=&d=` giữ. Dialog mở từ **trang khác** (điểm sức khoẻ ở Điều hành, hệ thống từ DR / showback) giữ dialog. Host & VM bỏ khỏi P1c (`#/entity` là thẻ đầy đủ).
+- D4 P1b (chủ SP 12/12 yêu cầu cân đối → thay Q7 / U5 cho lần này): D1 gộp Cấu hình & bản vá + Tuân thủ → "Bảo mật & tuân thủ" (+ Bảo vệ endpoint, Kế hoạch nâng cấp sang Sự cố & thay đổi); D2 miền "Tài sản & Tuân thủ"; D4 Thông số host + HĐH guest sang License; D5 Hồ sơ chứng từ vào Hợp đồng & thanh toán (PQ2 = có). **Bỏ D6** (Cài đặt đã có nhóm `PAGE_TAB_GROUPS`); **Backup 11 tab dùng `PAGE_TAB_GROUPS.backup`** thay tách mục. Giải pháp & báo giá giữ nguyên, không thêm liên kết.
+- D5 P1d dùng Chart.js / ECharts có sẵn, `chartPalette`, "Xem bảng"; mỗi biểu đồ ghi câu hỏi nó trả lời; heatmap lỗi backup có endpoint gom.
+## Tiêu chí hoàn thành
+- [ ] P1a: `backend/scripts/bench_write_rows.py` (trung vị 5 lần) mới ≥ 1,4× cũ; cmdb: chuẩn hoá danh sách VM 1 lần / vòng (đếm được); test style Excel từng ô (date không `fmts`, Formula, chuỗi `=`), `norm_ip([1])` / `norm_ip({})` = None; pytest pass.
+- [ ] P1b: mỗi mục ≤ 8 tab hoặc có nhóm nhãn, không mục 1 tab; test mọi path MENU cũ vẫn phân giải + alias không trùng path MENU; `test_frontend_links` quét cả `backend/app`; `huong-dan-su-dung.md`, `huong-dan-chi-tiet.md`, CLAUDE.md cập nhật path.
+- [ ] P1c (mỗi PR): Playwright: link sâu mở đúng dòng; Back ở 390 px đóng sheet, URL về danh sách; chọn dòng ở 1440 px không đổi scrollTop; đóng sheet có dữ liệu chưa lưu thì hỏi; ui_audit 0.
+- [ ] P1d: mỗi biểu đồ có bảng thay thế + dark mode; ui_audit 0.
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|---|---|---|---|---|
+| P1a-1 | `excel_style._write_rows` ô mẫu theo cột + test style (đo 20 k × 15 ô: 2,61 → 1,17 s) | — | TB | done |
+| P1a-2 | `endpoint/match` chuẩn hoá VM một lần / vòng cmdb, `norm_ip` cache chuỗi | — | TB | done |
+| P1b-1 | MENU (D4) + PAGE_TAB_GROUPS backup + alias + link backend + test + docs | P1a merge | TB | todo |
+| P1c-1 | `uiDetail` + nhóm Tài chính + Client & RPO (spike A2: chi tiết có input sửa tại chỗ) | P1b merge | Cao | todo |
+| P1c-2 | Dialog lớn → khung phải (Datastore, Alarm, Nghẽn, Flex vấn đề, DR, Thiết bị DC, Đối soát, Ngân sách năm sau, NCC) | P1c-1 | TB | todo |
+| P1c-3 | Đổi trang / thay mount → khung phải (OME, Rollout, Ransomware, ITSM, So sánh báo giá, Dự án, Nhật ký thay đổi, Phát hiện, Hệ thống) | P1c-1 | Cao | todo |
+| P1d-1 | `uiSpark` + biểu đồ có endpoint sẵn (ref §C) | P1c | TB | todo |
+| P1d-2 | Treemap datastore (ngoại lệ U-05), heatmap lỗi backup + endpoint gom, bảo hành theo quý | P1d-1 | TB | todo |
 
 # PLAN 2 — Sao lưu & khôi phục cấu hình (10/12, đang làm; PLAN "ICO tự mô tả" bên dưới tạm dừng sau PR #316)
 

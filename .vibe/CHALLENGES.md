@@ -1,3 +1,19 @@
+# Gate 2 P1a (12/12): PASS WITH CONCERNS — đối chiếu style từng ô trên 299 test Excel: 0 lệch
+- F1 [Major] chưa có script bench → Accepted: `backend/scripts/bench_write_rows.py` (cũ vs mới, trung vị 5 lần); tiêu chí P1a đo bằng script này.
+- F2 [Minor] test prepare-một-lần chỉ qua nhánh Sophos → Deferred (nhánh agent / Zabbix dùng cùng `_vm_prep`).
+- F3, F4 [Minor] → Accepted: một dòng docstring (noise_cidrs trùng lúc prepare; `_write_rows` ghi lên ô trống).
+
+# Gate 1 P1 (12/12): PASS WITH CONCERNS
+- F1 [Major] copy `_style` xoá định dạng ngày → Accepted (ô mẫu theo cột, date không fmts đi đường cũ, test từng ô) → P1a-1.
+- F2 [Major] cache backup không tồn tại → Accepted: bỏ khỏi P1a.
+- F3 [Major] P1b trái Q7 / U5 → Accepted một phần: chủ SP 12/12 yêu cầu cân đối → thay Q7 cho P1b; giảm phạm vi (F4).
+- F4 [Major] D6 thừa → Accepted: bỏ D6; Backup dùng `PAGE_TAB_GROUPS`.
+- F5 [Major] link backend / hướng dẫn chưa có test → Accepted → P1b-1.
+- F6 [Major] sheet mất chặn chưa lưu → Accepted → D3 + spike A2 trong P1c-1.
+- F7 [Major] P1c quá lớn → Accepted: 3 PR, quy ước replaceState / push, bỏ Host & VM.
+- F8 [Minor] lru_cache TypeError → Accepted (cache trên chuỗi) → P1a-2. F9 → Accepted: bỏ. F10 → Accepted: bench vào backend/scripts, tiêu chí đếm được. F11 → Accepted.
+- Q1 PQ1 = giữ PDF đủ → P1a chỉ Excel + cmdb. Q2 hết (bỏ D3 tách mục). Q3 full_fonts → Rejected (file ×4–10). Q4 → D3: dialog mở từ trang khác giữ dialog.
+
 # CHALLENGES — ICO tự mô tả (10/12)
 
 Gate 1 (plan + `docs/design/ico-architecture-model.md`), kết luận PASS WITH CONCERNS.

@@ -191,3 +191,12 @@ def test_report_counts_demo_alerts_without_limit(db):
     k = r["kpi"]
     assert (k["alertsActive"], k["alertsHigh"], k["alerts30d"], k["vmsServers"]) == (1, 3, 3, 3)       # vm-a, vm-b protected + vm-c missing (D14: the compliance column, not the P01 rows)
     assert [(x["level"], x["blocked"]) for x in r["alerts"]] == [("crit", False), ("warn", True), ("warn", True)]
+
+
+def test_build_prepares_the_vm_list_once(db, monkeypatch):
+    from app.endpoint import match as ep_match
+    calls = []
+    real = ep_match.prepare_vms
+    monkeypatch.setattr(ep_match, "prepare_vms", lambda *a, **k: calls.append(1) or real(*a, **k))
+    builder.build_all(db, T0)
+    assert len(calls) == 1 and states(db)["e1"][0] == "matched"

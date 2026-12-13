@@ -9,12 +9,16 @@ text that starts with + - @ (or a tab / CR) when it is re-parsed. Text from vCen
 goes through `guard_formula` / `ext_cell` (or `_write_rows`, which uses it) and stays plain text.
 Formulas the code builds itself (SUM, IFERROR…) are either written directly with ws.cell, or wrapped
 in `Formula(...)` when they pass through `_write_rows`."""
+import datetime as _dt
+from copy import copy
 from typing import Any, Dict, List, Optional
 
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 from .shared.text import vn_num
+
+_DATES = (_dt.date, _dt.time, _dt.timedelta)
 
 
 # ---------------------------------------------------------------------------
@@ -176,7 +180,7 @@ def _table(ws, ref: str, name: str, style: str = "TableStyleMedium2") -> None:
 
 def _write_rows(ws, row: int, header: List[str], rows: List[List[Any]], fmts: Optional[Dict[int, str]] = None,
                 wrap_cols: tuple = ()) -> int:
-    """Header + rows starting at column A; returns last data row."""
+    """Header + rows starting at column A (onto empty cells: styles already there are replaced); returns last data row."""
     for j, h in enumerate(header, 1):
         c = ws.cell(row=row, column=j, value=h)
         c.font = _font(10, True, "FFFFFF")
@@ -185,13 +189,21 @@ def _write_rows(ws, row: int, header: List[str], rows: List[List[Any]], fmts: Op
     ws.row_dimensions[row].height = 30
     body_font = _font(10)
     aligns = {w: Alignment(vertical="top", wrap_text=w) for w in (False, True)}
+    protos: Dict[int, Any] = {}     # column → style of its first plain cell; copying it is ~2× faster than setting font / alignment per cell
     for i, r in enumerate(rows, 1):
         for j, v in enumerate(r, 1):
             c = guard_formula(ws.cell(row=row + i, column=j, value=v), v)
-            c.font = body_font
-            c.alignment = aligns[j in wrap_cols]
-            if fmts and j in fmts:
-                c.number_format = fmts[j]
+            if isinstance(v, _DATES):           # openpyxl gives dates their own number format: never overwrite it
+                c.font, c.alignment = body_font, aligns[j in wrap_cols]
+                if fmts and j in fmts:
+                    c.number_format = fmts[j]
+            elif j in protos:
+                c._style = copy(protos[j])
+            else:
+                c.font, c.alignment = body_font, aligns[j in wrap_cols]
+                if fmts and j in fmts:
+                    c.number_format = fmts[j]
+                protos[j] = c._style
     return row + len(rows)
 
 
