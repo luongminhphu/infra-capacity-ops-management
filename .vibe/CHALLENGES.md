@@ -1,3 +1,8 @@
+# Gate 2 P1c-1 (13/12): PASS WITH CONCERNS
+- F1 [Major] cờ dirty `.hm-detail` bật sai / không xoá → Accepted → P1c-1b (một nguồn `uiDirty`, reset khi đổi dòng, `data-nodirty` cho control lưu ngay).
+- F2 [Major] detail_audit pass giả → Accepted → P1c-1b.
+- F3, F4, F5 [Minor] + A1, A2 → Accepted → P1c-1b.
+
 # Gate 2 P1b (13/12): PASS WITH CONCERNS — alias / link sâu ổn, OLD_PATHS khớp 93 path
 - F1 [Major] tắt License vẫn còn mục License (2 tab kiểm kê không feature) → Accepted (b): trả 2 tab về Kiểm kê (8 tab) → P1b-1b.
 - F2, F3, F4 [Minor] → Accepted → P1b-1b.
