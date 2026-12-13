@@ -10,40 +10,11 @@
 | N4 | Rà soát quyền quản trị vCenter (chỉ đọc AuthorizationManager) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #325) |
 | N5 | Điện & chỗ trong rack (OME power chỉ đọc + Thiết bị DC) → ngoại lệ chỉ đọc mới vào quy tắc 1 | | done (PR #326) |
 | P1 | Hiệu năng (đo → Rust có điều kiện) + cân đối menu + chuẩn danh sách / khung phải + biểu đồ (chủ SP 12/12: làm sau N5, trước N6) | P1a–P1d, mỗi cái một PR | done (PR #327–#330, #332, P1c-3) — xem HISTORY "P1" |
-| P1e | Nút *Xuất Excel* trong hộp thoại danh sách sau con số (Kiểm kê → Tổng hợp tài sản) — yêu cầu chủ SP 13/12, ngoài lộ trình N; **chưa có uỷ quyền merge, chờ chủ SP duyệt PR** | | doing |
+| P1e | Nút *Xuất Excel* cho mọi danh sách lọc — yêu cầu chủ SP 13/12 (uỷ quyền merge 15:39) | | done (PR #334) — xem HISTORY "P1e" |
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | done |
 
 # Tiếp theo: N6 (chưa lập plan)
 
-# PLAN — P1e: Xuất Excel danh sách sau con số (13/12)
-## Mục tiêu
-Trong hộp thoại mở ra khi bấm con số của Tổng hợp tài sản (máy chủ vật lý, ảo hoá, bare-metal, VM bật / tổng / tắt, host, storage, HĐH, agent Sophos, phần mềm), có nút *Xuất Excel* tải đúng tập đang hiện (kể cả ô lọc chữ), cùng cột với bảng.
-## Ngoài phạm vi
-Danh sách drill-down của trang khác; đổi giới hạn 5.000 dòng; route / builder Excel mới.
-## Quyết định (sau Gate 1, xem CHALLENGES P1e)
-- E1: dùng lại `POST /api/export/xlsx` ("Bảng đang xem", đã `guard_formula`, `_safe_sheet_name`, `get_current_user`) với đúng các dòng hộp thoại đang giữ → đúng tập đang hiện theo cấu trúc (G1-F1).
-- E2: `asText` một hàm chữ dùng chung bảng + file (nhãn HĐH, phần mềm, "Mất liên lạc", giờ VN); nút đọc ô lọc lúc bấm, tắt khi 0 dòng; dòng ghi chú cuối file khi bị cắt 5.000 / đang lọc.
-- E3: quy tắc 10: `inventory-xlsx.center` thêm `record:assets-summary` (thẻ Tổng hợp tài sản đã có *Mở trang*), sửa mô tả thẻ + docs.
-## Tiêu chí
-- [ ] `test_report_center`, `test_frontend_api_usage`, `test_api_catalog`, `test_export*` pass; full `pytest -q` pass
-- [ ] DEMO (Playwright): bấm "đang tắt" → Xuất Excel → file có số dòng = số trong hộp thoại, cột IP; lọc chữ → file theo lọc; ui_audit 1440 + 390 px
-## Mở rộng (chủ SP 13/12 15:39: "thêm nút này cho toàn bộ các chỗ có danh sách lọc ở các trang khác", rồi PR + merge main — uỷ quyền merge cho P1e)
-- E4: helper chung `ui.js::uiExportList({btn, filename, title, cols, rows, notes})` + `uiXlsxButton(attr)`; mỗi danh sách gửi đúng mảng đã lọc (không chỉ phần đang vẽ khi bị cắt "Xem thêm"), chữ giống màn hình, VM có cột IP; sheet "Ghi chú" ghi bộ lọc.
-- E5: danh sách phân trang ở server (owners/unowned, backup jobs, Opex): tải hết theo cùng bộ lọc nếu API cho, không thì xuất phần đã tải + ghi chú "chỉ N / tổng".
-- E6: bỏ qua (giá trị thấp / không phải danh sách đối tượng): Kho báo cáo, Thư viện API, bảng trừ điểm sức khoẻ, Lịch việc; đã có xuất theo lọc: capacity host / VM, license, ITSM provision, đối soát, hồ sơ dự án.
-- E7: nút đặt ở `uiListPage.actions` / thanh lọc của danh sách; không CSS mới (cần thì báo).
-| ID | Mô tả | Rủi ro | Trạng thái |
-|----|-------|--------|------------|
-| E-02 | helper ui.js + licensing_summary dùng helper (Opus) | Thấp | done |
-| E-03 | Bảo mật & tuân thủ: agents, endpoint, vcaccess, config_audit, lifecycle, ransomware | TB | done |
-| E-04 | Hạ tầng & kiểm kê: infra, hardware, contention, capacity (compliance), entity (VM trên host / datastore), dc_assets (+ bảo hành), licensing_summary A2 | TB | done |
-| E-05 | Vận hành / backup / owner: incidents, itsm, rollout, sla, dr, backup (clients, jobs), outage, showback reclaim, owners (VM của hệ thống, hệ thống, VM chưa có owner) | TB | done |
-| E-06 | Tài chính: spend (Opex), spend_capex, spend_contract, payments, spend_proposal, spend_quote, spend_docs, spend_plan, solution | TB | done |
-
-## Task
-| ID | Mô tả | Rủi ro | Trạng thái |
-|----|-------|--------|------------|
-| E-01 | nút trong hộp thoại + asText + exports + docs (Opus tự làm — nhỏ, không route mới) | Thấp | done |
 
 # PLAN — ICO tự mô tả: bản kê module, hợp đồng thực thể, MCP kiến trúc (10/12)
 
