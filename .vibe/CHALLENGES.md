@@ -223,3 +223,24 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 ## Gate 2 cuối P1c-2 (PASS WITH CONCERNS) + critique 4 (28/40)
 - Chủ sản phẩm chọn "sửa P1/P2 rồi tạo PR" (13/12); gọn khung app trên điện thoại → P1c-2h, PR riêng.
 - F1 `.ui-more` trùng, F2 sheet Tài chính tải lại trang, F3–F8: Accepted → P1c-2i. Q1: > 50 % thiết bị thiếu ngày → THEO DÕI. Q2: Trước / Sau chỉ khi sheet thuộc danh sách trang. Khung split chép 6 lần: Deferred (ghi mô tả PR; helper uiListPage đã gom phần ngoài).
+
+## Gate 1 P1c-3 (13/12): PASS WITH CONCERNS
+- F1 [Blocker] link sâu tới mục ngoài danh sách (ITSM lọc review, hệ thống lọc / retired / > 500, OME > 1.000): Accepted → D7 + P1c-3-0 (helper `uiOutOfList`, cột audit "deep ngoài list").
+- F2 [Major] khối DR / showback / điểm chèn bất đồng bộ vào khung, gọi cả báo cáo mỗi lần J/K: Accepted → P1c-3d (chỗ giữ cố định + kiểm khoá trước khi chèn, báo cáo DR / showback nạp một lần / trang, vẽ lại danh sách không đụng khung khi khoá không đổi; phạm vi thêm dr.js / showback.js / health_score.js).
+- F3 [Major] luồng gán / bỏ gán / xoá bám #spDialog + osOpenId: Accepted → brief P1c-3d liệt kê từng luồng, khoá chọn trong state, `uiSelHash`, `uiSheetKeep`.
+- F4 [Major] 3e hai nguồn sự thật + form đánh giá NCC không chặn chưa lưu: Accepted → P1c-3e (URL là nguồn duy nhất, `?tab=`, `uiRegisterUnsaved`, lỗi / xoá xoá `?code=`, một đường mở `spOpenLink`).
+- F5 [Major] tiêu chí "bàn làm việc" mơ hồ: Accepted → D6 có tiêu chí kiểm được (tab hoặc form nhập nhiều dòng là nội dung chính → trang có URL); Rollout / OME vào khung (select đánh dấu `data-nodirty`), ITSM duyệt phiếu → form #spDialog (D3), khung chỉ đọc.
+- F6 [Major] form inline trong khung rộng mất dữ liệu khi đổi dòng: Accepted → D7 (khung P1c-3 không có ô gõ inline; form mở #spDialog).
+- F7 [Major] audit SKIP vì demo thiếu OME / SDP / hệ thống / rollout / gói báo giá: Accepted → P1c-3-0 seed + tiêu chí "không trang nào SKIP"; 3e có kịch bản Playwright riêng.
+- F8 [Minor] Nhật ký thay đổi: khung không thêm thông tin, danh sách snapshot không khoá, hai listbox: Accepted → bỏ khỏi P1c-3 (giữ bảng + link thẻ CI). Hoãn tới khi backend có "sự cố sau thay đổi" theo dòng.
+- F9 [Minor] thứ tự: Accepted → 3-0 → 3e → 3a (OME → Ransomware → Rollout) → 3b → 3c → 3d; sửa huong-dan-chi-tiet trong PR.
+- Q2 chấp nhận (Back 1 về danh sách, như P1c-2). Q3 `?tab=` vào URL.
+
+## Gate 2 P1c-3 vòng 1 (3-0, 3e, 3a) — BLOCK
+- F1 [Blocker] `spOpenLink` return sớm làm chết nút mã BG / CTVP / DAIT: Accepted → Opus sửa (điều hướng `#/procure/quotes|renovations?code=`).
+- F2 [Major] điện thoại: vẽ lại khi sheet mở luôn đóng sheet (dòng vẽ aria-selected=false trước `keep()`): Accepted → ui.js `uiSheetKeep` nhận `keep(still)` cho D7 + xoá tham số chọn khi đóng (Opus); trang vẽ aria-selected đúng → P1c-3f; báo ngay cho 3b / 3d đang chạy.
+- F3 [Major] rollout xoá trên điện thoại popstate + 600 ms: Accepted → P1c-3f (đặt sel rỗng + vẽ lại, helper tự back).
+- F4 [Major] `qtListIdx` dùng chung, không reset: Accepted → P1c-3f (đặt theo `ico:navigated` detail.from).
+- F5 [Minor] gợi ý điểm không bật dirty; checkbox so sánh dự án vẽ lại mất số: Accepted → P1c-3f.
+- F6 [Minor] lặp debounce / mở khung ở 3 trang, seq chết: Accepted → P1c-3f (helper chung ở ui.js, áp cho cả 6 trang P1c-3).
+- Q1 → giải bằng `keep(still)`.

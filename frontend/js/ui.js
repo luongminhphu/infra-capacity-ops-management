@@ -195,15 +195,17 @@ function uiSheetSet(split, on) {
   else if (lb) lb.focus();
 }
 /* A page that redraws its split (filter, refresh) while a phone sheet is open: call before the redraw, call the result after it
-   (the new split must hold the selected row). Keeps the sheet and its history entry; with nothing left to show, closes the entry. */
+   (the new split must hold the selected row, or pass still = true when its pane shows an item outside the list, D7). Keeps the sheet
+   and its history entry; with nothing left to show, closes the entry and drops the selection from the list URL. */
 function uiSheetKeep(mount) {
   const o = /** @type {HTMLElement|null} */ (mount.querySelector('.hm-split.hm-open')), id = o && o.dataset.sheetId;
   if (!id || !history.state || String(history.state.uiSheet) !== id) return () => {};
-  return () => {
+  const selParam = o.dataset.selParam || '';
+  return (still = false) => {
     if (!history.state || String(history.state.uiSheet) !== id) return;      // the user stepped back while the page reloaded: nothing to reopen or undo
     const s = /** @type {HTMLElement|null} */ (mount.querySelector('.hm-split'));
-    if (s && s.querySelector('.hm-row[aria-selected="true"]')) { s.dataset.sheetId = id; uiSheetSet(s, true); }
-    else history.back();
+    if (s && (still || s.querySelector('.hm-row[aria-selected="true"]'))) { s.dataset.sheetId = id; uiSheetSet(s, true); }
+    else { uiHist.clearSel = selParam; history.back(); }      // popstate drops ?id= from the list entry
   };
 }
 /* Selection of a list → detail page in the hash (?ds=…). One rule on a phone: a page entered with the selection in the URL opens
@@ -220,6 +222,11 @@ function uiRevealSplit(mount) { if (uiWide()) mount.querySelector('.hm-split')?.
 function uiListPick(listSel, keyAttr, cur) {
   const keys = [...document.querySelectorAll(`${listSel} [role="option"]`)].map(o => /** @type {HTMLElement} */ (o).dataset[keyAttr]);
   return keys.includes(String(cur)) ? String(cur) : uiWide() ? keys[0] || '' : '';
+}
+/* D7: a key in the URL that is not in the (filtered) list → the pane still shows that item, no row is selected and uiListPick is not called on the first draw;
+   put this note above the pane. The page handles the click on the element carrying clearAttr (e.g. 'data-xx-clear'). */
+function uiOutOfList(clearAttr) {
+  return `<div class="ui-out-of-list">${uiNote('Mục này không nằm trong bộ lọc hiện tại.')}<button class="btn btn-ghost btn-sm" type="button" ${clearAttr}>Xoá lọc</button></div>`;
 }
 document.addEventListener('keydown', (e) => {     // list keys typed on the page go to the visible list (the hint row promises it)
   if (e.ctrlKey || e.metaKey || e.altKey || !/^[jkehn]$/i.test(e.key)) return;

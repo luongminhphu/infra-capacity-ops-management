@@ -16,11 +16,15 @@ const rnMoney = (v) => (v === null || v === undefined) ? '<span class="muted-sub
 const rnAmtText = (v) => { const t = String(v ?? '').trim(); if (!/^[\d.\s]+$/.test(t)) return t; return Number(t.replace(/[.\s]/g, '')).toLocaleString('vi-VN'); };
 const rnPct = (v) => (v === null || v === undefined) ? '—' : `${v > 0 ? '+' : ''}${Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%`;
 
-/* Deep links (Inbox / agenda `?code=`) are opened by spend.js::spOpenLink -> rnOpen; an unknown code falls back to the list. */
+/* The URL is the only source of the open project (`?code=`, also Inbox / agenda deep links); an unknown code falls back to the list.
+   Workbench helpers (qtGoWorkbench, qtBackToList) live in spend_quote.js. */
+let rnDirty = false;      // typed costs / line groups not saved yet
 async function renderRenovationsPage() {
   rnBind();
   destroyChart('rnUnit');
-  if (rnState.current) { await rnOpen(rnState.current.code); return; }
+  const code = uiHashParams().get('code');
+  if (code) { await rnOpen(code); return; }
+  rnState.current = null; rnState.history = null;
   try { rnState.list = await api.spendRenovations.listProjects(); rnState.error = null; }
   catch (err) { rnState.list = []; rnState.error = err.message; }
   rnRenderList();
@@ -115,12 +119,13 @@ function rnBind() {
   if (rnState.bound) return;
   rnState.bound = true;
   const mount = $('#spendMount');
+  uiRegisterUnsaved(() => rnDirty && !!$('.rn-amt, [data-rn-line]'), () => { rnDirty = false; });
   mount.addEventListener('click', (e) => {
     if (spState.sub !== 'renovations') return;
     const row = e.target.closest('[data-rn-code]');
-    if (row) return rnOpen(row.dataset.rnCode);
+    if (row) return qtGoWorkbench({ code: row.dataset.rnCode }, true);
     const quote = e.target.closest('[data-rn-quote]');
-    if (quote) { qtState.current = { code: quote.dataset.rnQuote }; qtState.tab = 'quotes'; location.hash = '#/spend-quotes'; return; }
+    if (quote) { location.hash = `#/procure/quotes?${new URLSearchParams({ code: quote.dataset.rnQuote })}`; return; }
     const act = e.target.closest('[data-rn-act]');
     if (act) return rnAction(act.dataset.rnAct, act);
     const kind = e.target.closest('[data-rn-kind]');
@@ -131,7 +136,8 @@ function rnBind() {
     }
   });
   mount.addEventListener('change', (e) => {
-    if (e.target.matches && e.target.matches('.rn-amt')) { e.target.value = rnAmtText(e.target.value); return; }
+    if (e.target.matches && e.target.matches('.rn-amt')) { e.target.value = rnAmtText(e.target.value); if (e.isTrusted) rnDirty = true; return; }
+    if (e.isTrusted && e.target.matches && e.target.matches('[data-rn-line]')) { rnDirty = true; return; }
     if (spState.sub === 'renovations' && e.target.matches && e.target.matches('[data-rn-same]')) { rnState.sameTags = e.target.checked; return rnOpen(rnState.current.code); }
     if (spState.sub === 'renovations' && e.target.matches && e.target.matches('[data-rn-similar]')) { rnState.similar = e.target.checked; return rnOpen(rnState.current.code); }
     if (spState.sub === 'renovations' && e.target.matches && e.target.matches('[data-rn-metric]')) { rnState.metric = e.target.value; return rnDrawChart(); }
@@ -142,9 +148,12 @@ function rnBind() {
   mount.addEventListener('input', (e) => { if (e.target.id === 'rnDocQ') rnDocFilter(e.target); else if (e.target.id === 'rnSearch') rnSearchInput(e.target.value); });
   mount.addEventListener('keydown', (e) => {
     const row = spState.sub === 'renovations' && e.target.closest('[data-rn-code]');
-    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); rnOpen(row.dataset.rnCode); }
+    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); qtGoWorkbench({ code: row.dataset.rnCode }, true); }
   });
 }
+
+/* After a save: refresh when this project is already in the URL, else open it on its own address. */
+async function rnShow(code) { if (uiHashParams().get('code') === code) await rnOpen(code); else qtGoWorkbench({ code }, true); }
 
 async function rnOpen(code) {
   if (!rnState.current || rnState.current.code !== code) { rnState.history = null; rnState.sameTags = false; rnState.similar = false; rnState.metric = null; }
@@ -153,7 +162,7 @@ async function rnOpen(code) {
   try {
     rnState.current = await api.spendRenovations.getProject(code, { query: qs });
     rnState.mapping = rnState.current.kind !== 'it' && rnState.current.quoteRequests.length ? await api.spendRenovations.quoteMapping(code) : null;
-  } catch (err) { uiAlert(err.message); rnState.current = null; return renderRenovationsPage(); }
+  } catch (err) { uiAlert(err.message); rnState.current = null; qtReplaceWithList(); return renderRenovationsPage(); }
   rnRenderDetail();
 }
 
@@ -186,6 +195,7 @@ function rnToolbar(d, ed, xlsxLabel) {
 }
 
 function rnRenderDetail() {
+  rnDirty = false;
   destroyChart('rnUnit');
   if (rnState.current.kind === 'it') return rnRenderItDetail();
   const d = rnState.current, ed = rnEditable();
@@ -219,6 +229,7 @@ function rnRenderDetail() {
 }
 
 function rnRenderItDetail() {
+  rnDirty = false;
   const d = rnState.current, ed = rnEditable(), m = d.money, cmp = d.compare;
   const src = m.source === 'capex' && d.capex ? `Từ Capex ${d.capex.code}` : 'Nhập tay';
   const card = (k) => `<div class="sp-dl-item"><dt>${RN_KIND[k]}</dt><dd><b>${rnMoney(m[k])}</b><span class="muted-sub">${esc(src)}</span></dd></div>`;
@@ -484,7 +495,7 @@ async function rnAction(act, btn) {
     btn.disabled = true;
     try { const r = await fn(); await (direct ? rnApply(d, r) : rnOpen(d.code)); if (ok) rnMsg(ok, true); } catch (err) { rnMsg(err.message); } finally { btn.disabled = false; }
   };
-  if (act === 'back') { rnState.current = null; rnState.history = null; return renderRenovationsPage(); }
+  if (act === 'back') return qtBackToList();
   if (act === 'new') return rnOpenForm();
   if (act === 'new-it') return rnOpenItForm();
   if (act === 'edit') return d.kind === 'it' ? rnOpenItForm(d) : rnOpenForm(d);
@@ -525,7 +536,7 @@ async function rnAction(act, btn) {
   if (act === 'reopen') return run(() => api.spendRenovations.reopenProject(d.code));
   if (act === 'delete') {
     if (!await uiConfirm(`Xoá dự án ${d.code} và toàn bộ số liệu? Không hoàn tác được.`)) return;
-    try { await api.spendRenovations.deleteProject(d.code); rnState.current = null; renderRenovationsPage(); } catch (err) { rnMsg(err.message); }
+    try { await api.spendRenovations.deleteProject(d.code); rnState.current = null; qtReplaceWithList(); renderRenovationsPage(); } catch (err) { rnMsg(err.message); }
     return;
   }
   if (act === 'save-costs') {
@@ -562,7 +573,7 @@ async function rnOpenForm(p) {
     if (p) { fd.rowVersion = p.rowVersion; fd.isHistorical = p.isHistorical; }
     try {
       const d = await (p ? api.spendRenovations.updateProject(p.code, { body: fd }) : api.spendRenovations.createProject({ body: fd }));
-      $('#spDialog').close(); await rnOpen(d.code);
+      $('#spDialog').close(); await rnShow(d.code);
     } catch (err) { spMsg(err.message); }
   });
 }
@@ -607,7 +618,7 @@ async function rnOpenItForm(p) {
     if (p) fd.rowVersion = p.rowVersion; else fd.kind = 'it';
     try {
       const d = await (p ? api.spendRenovations.updateProject(p.code, { body: fd }) : api.spendRenovations.createProject({ body: fd }));
-      $('#spDialog').close(); await rnOpen(d.code);
+      $('#spDialog').close(); await rnShow(d.code);
     } catch (err) { spMsg(err.message); }
   });
 }

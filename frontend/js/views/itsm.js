@@ -4,34 +4,30 @@
    new table labels. Data: api.itsm requests / labels. Decisions and labels: admin only (server-checked).
    The original body is shown in an iframe with sandbox="" (no script, no form, no navigation) from server-cleaned HTML.
    ========================================================= */
-const itsmState = { status: 'review', kind: '', q: '', sub: 'requests', year: 0, pv: { status: '', month: '', open: new Set(), data: null } };
+const itsmState = { status: 'review', kind: '', q: '', sel: '', dseq: 0, data: null, sub: 'requests', year: 0, pv: { status: '', month: '', open: new Set(), data: null } };
 const ITSM_FILTERS = ['status', 'kind', 'q'];
 
 function itsmNum(v) { return v === null || v === undefined ? '' : String(v); }
 
-async function renderItsmView() {
+async function renderItsmView(how) {
   const mount = $('#itsmMount');
   if (!mount) return;
   itsmBind(mount);
-  const hp = uiHashParams(), id = hp.get('id');
+  const hp = uiHashParams(), id = hp.get('id') || '';
   if (itsmState.sub === 'requests') for (const k of ITSM_FILTERS) if (hp.has(k)) itsmState[k] = hp.get(k);     // ?status= ?kind= ?q=
+  if (id) itsmState.sel = id;
+  const keep = uiSheetKeep(mount);
   mount.innerHTML = uiLoading();
   try {
     if (itsmState.sub === 'provision') { await itsmProvRender(mount); return; }
     if (itsmState.sub !== 'requests') { await itsmAnnualRender(mount); return; }
-    if (id) {
-      const r = await api.itsm.requestDetail(id).catch(() => null);
-      if (r) { mount.innerHTML = itsmDetailHtml(r); refreshIcons(); return; }
-      uiSetHashParams({ id: '' });                    // stale link (request gone / other database): back to the list
-    }
     const p = new URLSearchParams(ITSM_FILTERS.filter(k => itsmState[k]).map(k => [k, itsmState[k]]));
-    const [list, stats] = await Promise.all([api.itsm.requests({ query: p }), api.itsm.requestStats({ query: { months: 12 } })]);
-    mount.innerHTML = itsmListVerdict(list.summary, stats) + itsmStatsHtml(stats) + itsmListHtml(list) + itsmProjectsHtml(await api.itsm.projects())
-      + (uiIsAdmin() ? '<div data-itsm-quality></div>' : '');       // admin-only reader quality sits last: loading it never moves the answer above
-    refreshIcons();
+    const [list, stats, projects] = await Promise.all([api.itsm.requests({ query: p }), api.itsm.requestStats({ query: { months: 12 } }), api.itsm.projects()]);
+    itsmState.data = { list, stats, projects };
+    itsmReqRender(mount, how || (id ? 'deep' : 'pick'), keep);
     const q = mount.querySelector('[data-itsm-quality]');      // slow (scores every approved request): after the list is on screen
     if (q) itsmQualityHtml().then(h => { if (q.isConnected) { q.innerHTML = h; refreshIcons(); } });
-  } catch (err) { mount.innerHTML = uiError(err.message); }
+  } catch (err) { mount.innerHTML = uiError(err.message); keep(); }
 }
 
 /* Reader quality (admin): auto-read share, unknown labels, hand-edit rate, per-field precision / recall on the labelled set,
@@ -98,29 +94,60 @@ async function itsmProposalsDialog() {
   };
 }
 
-function itsmListHtml(d) {
-  const s = d.summary;
+/* how: 'deep' = entered with ?id= (keep that request, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens).
+   Process status is not a level: the dot is neutral (lv-na) and the word says where the request stands. */
+function itsmReqRender(mount, how, keep) {
+  const { list: d, stats, projects } = itsmState.data;
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
-  const rows = d.items.map(r => `<tr class="infra-row" tabindex="0" data-itsm-open="${r.id}">
-      <td>${uiTag(r.reviewedAt ? 'Đã duyệt' : r.parseLabel)}</td>
-      <td><b>${esc(r.subject || '—')}</b><span class="muted-sub">#${esc(r.reqId)} · ${esc(r.template || '—')}</span></td>
-      <td>${uiTag(r.kindLabel)}</td><td>${esc(r.requester || '—')}<span class="muted-sub">${esc(r.department || '')}</span></td>
-      <td>${r.createdAt ? esc(uiDateTime(r.createdAt, 'short')) : '—'}</td></tr>`).join('');
-  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Yêu cầu từ ServiceDesk</div>
-      <p class="panel-sub">Bảng tài nguyên trong yêu cầu được đọc tự động. Yêu cầu chưa đọc chắc chắn (chữ tự do, nhãn lạ, AI gợi ý) chờ người duyệt; chỉ yêu cầu đọc tự động hoặc đã duyệt mới vào thống kê.</p>
-      <div class="kpi-strip"><div class="kpi-cell"><div class="kpi-l">Yêu cầu mọi thời gian</div><div class="kpi-v">${uiNumber(s.total)}</div></div>
-        <div class="kpi-cell"><div class="kpi-l">Đã vào thống kê</div><div class="kpi-v">${uiNumber(s.counted)}</div></div>
-        <div class="kpi-cell"><div class="kpi-l">Chờ duyệt</div><div class="kpi-v">${uiNumber(s.pending)}</div></div>
-        <div class="kpi-cell"><div class="kpi-l">Bảng đọc tự động</div><div class="kpi-v">${s.autoTablePct === null ? '—' : `${uiNumber(s.autoTablePct, 1)}%`}</div></div></div>
-      <div class="form-grid-aligned">
-        <label class="field"><span>Trạng thái</span><select data-itsm-filter="status">${[['review', 'Chờ duyệt'], ['parsed', 'Đọc tự động'],
-          ['reviewed', 'Đã duyệt'], ['failed', 'Bỏ qua'], ['all', 'Tất cả']].map(([v, t]) => opt(v, t, itsmState.status)).join('')}</select></label>
-        <label class="field"><span>Loại yêu cầu</span><select data-itsm-filter="kind">${opt('', 'Mọi loại', itsmState.kind)}${d.kinds.map(k => opt(k.key, k.label, itsmState.kind)).join('')}</select></label>
-        <label class="field"><span>Tìm</span><input type="search" data-itsm-filter="q" placeholder="Mã phiếu, tiêu đề, người yêu cầu…" value="${esc(itsmState.q)}" maxlength="120"></label>
-      </div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Trạng thái</th><th>Yêu cầu</th><th>Loại</th><th>Người yêu cầu</th><th>Tạo lúc</th></tr></thead>
-      <tbody>${rows || uiEmptyRow(5, 'Không có yêu cầu khớp bộ lọc.')}</tbody></table></div>
-      ${d.truncated ? '<p class="muted-sub">Chỉ hiện 1.000 yêu cầu mới nhất.</p>' : ''}</section>`;
+  const keys = d.items.map(r => String(r.id));
+  if (how === 'pick') itsmState.sel = keys.includes(itsmState.sel) ? itsmState.sel : uiWide() ? keys[0] || '' : '';
+  const rows = d.items.map((r, n) => `<li class="hm-row" role="option" id="itsm-${n}" data-itsm-key="${r.id}" aria-selected="${String(r.id) === itsmState.sel}">
+      <span class="hm-lv lv-na" aria-hidden="true"></span><span class="hm-t">${esc(r.subject || '—')}</span>
+      <span class="hm-r"><b>${esc(r.reviewedAt ? 'Đã duyệt' : r.parseLabel)}</b></span>
+      <span class="hm-m">${esc(`#${r.reqId} · ${r.kindLabel} · ${r.requester || '—'}${r.createdAt ? ` · ${uiDateTime(r.createdAt, 'short')}` : ''}`)}</span></li>`).join('');
+  const bar = uiListBar({ qAttr: 'data-itsm-filter="q" aria-label="Tìm yêu cầu"', q: itsmState.q, placeholder: 'Mã phiếu, tiêu đề, người yêu cầu…', extra: `
+      <label class="field"><span>Trạng thái</span><select data-itsm-filter="status">${[['review', 'Chờ duyệt'], ['parsed', 'Đọc tự động'],
+        ['reviewed', 'Đã duyệt'], ['failed', 'Bỏ qua'], ['all', 'Tất cả']].map(([v, t]) => opt(v, t, itsmState.status)).join('')}</select></label>
+      <label class="field"><span>Loại yêu cầu</span><select data-itsm-filter="kind">${opt('', 'Mọi loại', itsmState.kind)}${d.kinds.map(k => opt(k.key, k.label, itsmState.kind)).join('')}</select></label>` });
+  mount.innerHTML = `${uiListPage({ verdict: itsmListVerdict(d.summary, stats), title: 'Yêu cầu từ ServiceDesk',
+      sub: 'Bảng tài nguyên trong yêu cầu được đọc tự động. Yêu cầu chưa đọc chắc chắn (chữ tự do, nhãn lạ, AI gợi ý) chờ người duyệt; chỉ yêu cầu đọc tự động hoặc đã duyệt mới vào thống kê.', bar,
+      split: `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Yêu cầu"><div class="hm-list">
+        ${rows ? `<ul class="hm-rows" id="itsmList" role="listbox" tabindex="0" aria-label="Yêu cầu ServiceDesk">${rows}</ul>` : uiEmpty('Không có yêu cầu khớp bộ lọc.')}
+        <p class="hm-hint"><span>${fmtInt(d.items.length)} yêu cầu${d.truncated ? ' (1.000 mới nhất)' : ''}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
+        <div class="hm-detail" id="itsmDetail" aria-live="polite">${uiEmpty('Chọn một yêu cầu ở danh sách bên trái.')}</div></section>` })}
+    ${itsmStatsHtml(stats)}${itsmProjectsHtml(projects)}${uiIsAdmin() ? '<div data-itsm-quality></div>' : ''}`;      // admin-only reader quality sits last: loading it never moves the answer above
+  refreshIcons();
+  keep(!!itsmState.sel && !keys.includes(itsmState.sel));      // D7: an open request outside the list keeps its sheet
+  if (itsmState.sel) itsmOpen(itsmState.sel, how === 'deep');
+  else if (uiHashParams().get('id')) uiSetHashParams({ id: '' });
+}
+
+/* Show one request in the pane (phones: the sheet). Always one read (lines, body); a late answer of an older pick is dropped (dseq). */
+async function itsmOpen(key, open, focus) {
+  const box = $('#itsmDetail');
+  if (!box) return;
+  itsmState.sel = key;
+  const seq = ++itsmState.dseq;
+  uiListSelect('#itsmList', 'itsmKey', key, focus);
+  uiSelHash({ id: key }, open);
+  const split = box.closest('.hm-split'), out = !split.querySelector('.hm-row[aria-selected="true"]');
+  if (uiSheetMode() && open) uiSheet(split, true);
+  const bar = uiSheetBar('data-itsm-back');
+  box.innerHTML = `${bar}${uiLoading()}`;
+  let r;
+  try { r = await api.itsm.requestDetail(key); }
+  catch (err) {
+    if (seq !== itsmState.dseq) return;
+    itsmState.sel = '';                               // stale link (request gone / other database): note, no ?id=
+    uiSetHashParams({ id: '' });
+    box.innerHTML = `${bar}${uiNote(`Không mở được yêu cầu: ${err.message}`, 'warn')}`;
+    refreshIcons();
+    return;
+  }
+  if (seq !== itsmState.dseq) return;
+  itsmState.cur = r;
+  box.innerHTML = `${bar}${out ? uiOutOfList('data-itsm-clear') : ''}${itsmDetailHtml(r)}`;
+  refreshIcons();
 }
 
 function itsmListVerdict(s, st) {
@@ -130,44 +157,65 @@ function itsmListVerdict(s, st) {
     s.pending ? `${uiNumber(s.pending)} yêu cầu đang chờ duyệt, chưa vào thống kê.` : 'Không có yêu cầu nào chờ duyệt.', pts, 'Kết luận yêu cầu ServiceDesk');
 }
 
+const ITSM_KINDS = [['new_vm', 'Cấp phát mới (VM provisioning)'], ['resize', 'Nâng cấp / tinh chỉnh (VM reconfiguration)'],
+  ['decommission', 'Xoá VM (VM Decommission)'], ['other', 'Khác']];
+const ITSM_NUM_FIELDS = ['vcpu', 'ram_gb', 'disk_gb', 'qty', 'vcpu_before', 'ram_gb_before', 'disk_gb_before'];
+
 function itsmDetailHtml(r) {
   const admin = uiIsAdmin() && !r.reviewedAt;
-  const cell = (ln, f, i) => admin
-    ? `<input data-itsm-cell="${i}|${f.key}" value="${esc(itsmNum(ln[f.key]))}" aria-label="${esc(f.label)} dòng ${i + 1}"${['vcpu', 'ram_gb', 'disk_gb', 'qty', 'vcpu_before', 'ram_gb_before', 'disk_gb_before'].includes(f.key) ? ' inputmode="decimal"' : ''}>`
-    : esc(itsmNum(ln[f.key]) || '—');
-  const lines = r.lines.length ? r.lines : (admin ? [{}] : []);
-  const table = lines.length ? `<div class="table-scroll"><table class="data-table"><thead><tr>${r.fields.map(f => `<th>${esc(f.label)}</th>`).join('')}</tr></thead>
-      <tbody>${lines.map((ln, i) => `<tr>${r.fields.map(f => `<td>${cell(ln, f, i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : uiEmpty('Chưa đọc được dòng nào.');
-  const kinds = [['new_vm', 'Cấp phát mới (VM provisioning)'], ['resize', 'Nâng cấp / tinh chỉnh (VM reconfiguration)'],
-    ['decommission', 'Xoá VM (VM Decommission)'], ['other', 'Khác']];
+  const table = r.lines.length ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Tài nguyên đọc được"><table class="data-table"><thead><tr>${r.fields.map(f => `<th>${esc(f.label)}</th>`).join('')}</tr></thead>
+      <tbody>${r.lines.map(ln => `<tr>${r.fields.map(f => `<td>${esc(itsmNum(ln[f.key]) || '—')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : uiEmpty('Chưa đọc được dòng nào.');
   const labels = r.unknownLabels.length ? `<div class="panel-sub">Nhãn chưa biết trong bảng — gán vào trường chuẩn để lần sau đọc tự động:</div>
-      <ul class="en-links">${r.unknownLabels.map(l => `<li>${uiTag(l)}${uiIsAdmin() ? ` <select data-itsm-label="${esc(l)}" aria-label="Trường chuẩn cho nhãn ${esc(l)}">
-        <option value="">— chọn trường —</option>${r.labelFields.map(f => `<option value="${esc(f.key)}">${esc(f.label)}</option>`).join('')}</select>` : ''}</li>`).join('')}</ul>` : '';
-  return `<section class="panel"><div class="panel-head"><div><div class="eyebrow">Yêu cầu #${esc(r.reqId)} · ${esc(r.template || '')}</div>
-      <div class="panel-title" role="heading" aria-level="2">${esc(r.subject || '—')}</div>
-      <p class="panel-sub">${esc(r.requester || '—')} · ${esc(r.requesterEmail || '')} · ${esc(r.department || '')} · ${esc(r.status || '')}</p></div>
-      <div class="panel-toolbar">${r.sdpUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(r.sdpUrl)}" target="_blank" rel="noopener noreferrer">Mở trên ServiceDesk</a>` : ''}
-        <button class="btn btn-ghost btn-sm" type="button" data-itsm-back>Danh sách yêu cầu</button></div></div>
-      ${r.project === null ? '' : enDl([['Dự án', esc(r.project)], ['Hệ thống', r.system ? `${esc(r.system.name)} <span class="muted-sub mono">${esc(r.system.code)}</span>` : uiPill('warn', 'THEO DÕI', 'Chưa khớp hệ thống')],
-              ['VM', r.vms.length ? r.vms.map(v => `${uiEntityLink('vm', v.vm, v.vcenterKey, false)} <span class="muted-sub mono sr-inline">${esc(v.ip || '—')}</span>${v.match === 'weak' ? ' ' + uiTag('tên ngắn') : ''}${v.retired ? ' ' + uiTag('đã gỡ') : ''}`).join(', ') : '—']])}
-      <p>${uiTag(r.reviewedAt ? `Đã duyệt bởi ${r.reviewedBy}` : r.parseLabel)}
-        ${r.confidence !== null && r.confidence !== undefined ? `<span class="muted-sub sr-inline">độ tin cậy ${uiNumber(r.confidence * 100)}%</span>` : ''}</p></section>
-    <div class="sr-two">
-      <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nội dung gốc</div>
-        <iframe class="itsm-body" sandbox="" title="Nội dung gốc của yêu cầu" srcdoc="${esc(r.bodyHtml || '<p>(trống)</p>')}"></iframe></section>
-      <section class="panel"><div class="panel-title" role="heading" aria-level="2">Tài nguyên đọc được</div>
-        ${admin ? `<label class="field"><span>Loại yêu cầu</span><select id="itsmKind">${kinds.map(([v, t]) => `<option value="${v}"${v === r.kind ? ' selected' : ''}>${t}</option>`).join('')}</select></label>` : `<p>${uiTag(r.kindLabel)}</p>`}
-        ${table}
-        ${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-itsm-addline>Thêm dòng</button>' : ''}
-        ${labels}
-        ${admin ? `<div class="sp-pane-actions"><button class="btn btn-primary btn-sm" type="button" data-itsm-act="approve">Duyệt</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-itsm-act="skip">Bỏ qua</button></div>` : ''}</section>
-    </div>`;
+      <ul class="en-links">${r.unknownLabels.map(l => `<li>${uiTag(l)}${uiIsAdmin() ? ` <span data-nodirty><select data-itsm-label="${esc(l)}" aria-label="Trường chuẩn cho nhãn ${esc(l)}">
+        <option value="">— chọn trường —</option>${r.labelFields.map(f => `<option value="${esc(f.key)}">${esc(f.label)}</option>`).join('')}</select></span>` : ''}</li>`).join('')}</ul>` : '';
+  const conf = r.confidence !== null && r.confidence !== undefined ? ` <span class="muted-sub sr-inline">độ tin cậy ${uiNumber(r.confidence * 100)}%</span>` : '';
+  const dl = r.project === null ? '' : uiDl([['Dự án', esc(r.project)], ['Hệ thống', r.system ? `${esc(r.system.name)} <span class="muted-sub mono">${esc(r.system.code)}</span>` : uiPill('warn', 'THEO DÕI', 'Chưa khớp hệ thống')],
+    ['VM', r.vms.length ? r.vms.map(v => `${uiEntityLink('vm', v.vm, v.vcenterKey, false)} <span class="muted-sub mono sr-inline">${esc(v.ip || '—')}</span>${v.match === 'weak' ? ' ' + uiTag('tên ngắn') : ''}${v.retired ? ' ' + uiTag('đã gỡ') : ''}`).join(', ') : '—']]);
+  const acts = (r.sdpUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(r.sdpUrl)}" target="_blank" rel="noopener noreferrer">Mở trên ServiceDesk</a>` : '')
+    + (admin ? '<button class="btn btn-primary btn-sm" type="button" data-itsm-review>Duyệt…</button><button class="btn btn-secondary btn-sm" type="button" data-itsm-skip>Bỏ qua</button>' : '');
+  return `${uiDetailHead(esc(r.subject || '—'), esc(`#${r.reqId} · ${r.template || '—'} · ${[r.requester, r.requesterEmail, r.department, r.status].filter(Boolean).join(' · ')}`),
+      `${uiTag(r.reviewedAt ? `Đã duyệt bởi ${r.reviewedBy}` : r.parseLabel)}${conf}`)}
+    ${dl}
+    <div class="sp-h" role="heading" aria-level="4">Tài nguyên đọc được ${uiTag(r.kindLabel)}</div>
+    ${table}${labels}
+    <div class="sp-h" role="heading" aria-level="4">Nội dung gốc</div>
+    <iframe class="itsm-body" sandbox="" title="Nội dung gốc của yêu cầu" srcdoc="${esc(r.bodyHtml || '<p>(trống)</p>')}"></iframe>
+    ${uiDetailActions(acts)}`;
 }
 
-function itsmLines(mount) {
+/* Review form (admin, request not decided yet): kind + the lines the reader found, editable; Duyệt saves them, the decision is final. */
+function itsmReviewDialog(r) {
+  const lines = r.lines.length ? r.lines : [{}];
+  const cell = (ln, f, i) => `<input data-itsm-cell="${i}|${f.key}" value="${esc(itsmNum(ln[f.key]))}" aria-label="${esc(f.label)} dòng ${i + 1}"${ITSM_NUM_FIELDS.includes(f.key) ? ' inputmode="decimal"' : ''}>`;
+  uiPanelDialog(`Duyệt yêu cầu #${esc(r.reqId)}`, `<p class="muted-sub">${esc(r.subject || '')}</p>
+    <label class="field"><span>Loại yêu cầu</span><select id="itsmKind">${ITSM_KINDS.map(([v, t]) => `<option value="${v}"${v === r.kind ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Dòng tài nguyên"><table class="data-table"><thead><tr>${r.fields.map(f => `<th>${esc(f.label)}</th>`).join('')}</tr></thead>
+      <tbody>${lines.map((ln, i) => `<tr>${r.fields.map(f => `<td>${cell(ln, f, i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <button class="btn btn-ghost btn-sm" type="button" data-itsm-addline>Thêm dòng</button>`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+   <button class="btn btn-primary btn-sm" type="button" id="itsmApprove">Duyệt</button>`);
+  const body = $('#spDialogBody');
+  body.onclick = (e) => {
+    if (!e.target.closest('[data-itsm-addline]')) return;
+    const tb = body.querySelector('tbody'), i = tb.rows.length;
+    tb.insertAdjacentHTML('beforeend', `<tr>${r.fields.map(f => `<td>${cell({}, f, i)}</td>`).join('')}</tr>`);
+  };
+  $('#itsmApprove').onclick = () => itsmDecide(r, { action: 'approve', lines: itsmLines(body), kind: $('#itsmKind').value }, true);
+}
+
+/* Send the decision; ok → close the form and read the list + pane again (the request keeps showing, flagged "ngoài bộ lọc" when the filter hides it now). */
+async function itsmDecide(r, body, inDialog) {
+  const btn = inDialog ? $('#itsmApprove') : null;
+  if (btn) btn.disabled = true;
+  try { await api.itsm.review(r.id, { body }); }
+  catch (err) { if (inDialog) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); btn.disabled = false; } else uiAlert(err.message); return; }
+  if (inDialog) $('#spDialog').close();
+  renderItsmView();
+}
+
+function itsmLines(root) {
   const out = [];
-  mount.querySelectorAll('[data-itsm-cell]').forEach(el => {
+  root.querySelectorAll('[data-itsm-cell]').forEach(el => {
     const [i, k] = el.dataset.itsmCell.split('|');
     out[i] = out[i] || {};
     out[i][k] = el.value.trim().replace(',', '.');
@@ -178,14 +226,13 @@ function itsmLines(mount) {
 function itsmBind(mount) {
   if (mount.dataset.bound) return;
   mount.dataset.bound = '1';
-  const id = () => new URLSearchParams((location.hash.split('?')[1]) || '').get('id');
   mount.addEventListener('change', async (e) => {
     const yr = e.target.closest('[data-itsm-year]');
     if (yr) { itsmState.year = Number(yr.value); renderItsmView(); return; }
     const pm0 = e.target.closest('[data-pv-month]');
     if (pm0) { itsmState.pv.month = pm0.value; renderItsmView(); return; }
     const f = e.target.closest('[data-itsm-filter]');
-    if (f) { itsmState[f.dataset.itsmFilter] = f.value.trim(); uiSetHashParams(Object.fromEntries(ITSM_FILTERS.map(k => [k, itsmState[k]]))); renderItsmView(); return; }
+    if (f) { itsmState[f.dataset.itsmFilter] = f.value.trim(); uiSetHashParams(Object.fromEntries(ITSM_FILTERS.map(k => [k, itsmState[k]]))); renderItsmView('pick'); return; }
     const pm = e.target.closest('[data-itsm-project]');
     if (pm) {
       const body = { project: pm.dataset.itsmProject, systemId: pm.value ? Number(pm.value) : null };
@@ -206,25 +253,24 @@ function itsmBind(mount) {
       return;
     }
     if (e.target.closest('[data-itsm-proposals]')) { itsmProposalsDialog(); return; }
-    if (e.target.closest('[data-itsm-back]')) { location.hash = '#/demand'; return; }
-    if (e.target.closest('[data-itsm-addline]')) {
-      const tb = mount.querySelector('.sr-two tbody');
-      const i = tb ? tb.rows.length : 0;
-      if (tb) tb.insertAdjacentHTML('beforeend', `<tr>${[...tb.rows[0].cells].map((c, j) => `<td><input data-itsm-cell="${i}|${esc(c.querySelector('input').dataset.itsmCell.split('|')[1])}" aria-label="Dòng ${i + 1}"></td>`).join('')}</tr>`);
+    if (e.target.closest('[data-itsm-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
+    if (e.target.closest('[data-itsm-clear]')) {      // the open request stays; the filter goes (all statuses, so it is listed)
+      Object.assign(itsmState, { status: 'all', kind: '', q: '' });
+      uiSetHashParams(Object.fromEntries(ITSM_FILTERS.map(k => [k, itsmState[k]])));
+      renderItsmView('deep');
       return;
     }
-    const a = e.target.closest('[data-itsm-act]');
-    if (a) {
-      const body = a.dataset.itsmAct === 'approve' ? { action: 'approve', lines: itsmLines(mount), kind: $('#itsmKind').value } : { action: 'skip' };
-      try { await api.itsm.review(id(), { body }); renderItsmView(); }
-      catch (err) { uiAlert(err.message); }
+    if (e.target.closest('[data-itsm-review]')) { itsmReviewDialog(itsmState.cur); return; }
+    if (e.target.closest('[data-itsm-skip]')) {
+      if (await uiConfirm('Bỏ qua yêu cầu này? Yêu cầu sẽ không vào thống kê và không đổi lại được.', { okLabel: 'Bỏ qua' })) itsmDecide(itsmState.cur, { action: 'skip' }, false);
       return;
     }
-    const row = e.target.closest('[data-itsm-open]');
-    if (row) location.hash = `#/demand?id=${encodeURIComponent(row.dataset.itsmOpen)}`;
+    const row = e.target.closest('[data-itsm-key]');
+    if (row && !e.target.closest('a')) itsmOpen(row.dataset.itsmKey, true);
   });
   mount.addEventListener('keydown', (e) => {
-    const row = e.target.closest('[data-itsm-open],[data-pv-req],[data-pv-status]');
+    if (e.target.closest('#itsmList')) { uiListKeys(e, 'itsmKey', itsmState.sel, (k) => itsmOpen(k, false, true), () => uiFocusDetail('#itsmDetail')); return; }
+    const row = e.target.closest('[data-pv-req],[data-pv-status]');
     if (row && e.key === 'Enter') row.click();
   });
 }

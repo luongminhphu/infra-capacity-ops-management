@@ -2,6 +2,7 @@
 // Back closes it and asks first when a field in it was edited.
 // Columns: wide (pane + scroll + hash) | phone-sheet | phone-dirty (c) | immediate-save (d) | keys (J twice = two rows, a row is selected on entry)
 // | back (Back + redraw: sheet stays closed, URL back to the list) | deep (a link with the selection opens the sheet on a phone)
+// | outside (i) = a deep link to an item that is not in the list (PAGES[5] = outHash; '-' without it): wide = the pane has content, no row selected, `.ui-out-of-list` shown; phone = the sheet opens
 // | frame (h) = the one list -> detail frame (MASTER §6): a verdict before the split, every search box has a visible label, the row opened on entry has the
 //   worst level of the list, on a phone the Back button is under half the sheet width and Trước / Sau are there.
 // SKIP(no data) = the demo has fewer than 2 rows for this page (seed it: run_demo.sh + seed_spend.py), never a silent pass.
@@ -14,6 +15,7 @@ if (!PASS) { console.error('set ICO_PASS'); process.exit(2); }
 const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 // page, row selector, detail selector of the right pane (wide), hash parameter that must carry the selection (null = page writes none),
 // 5th = list keys / default selection / Back / deep link are checked (false: the Finance lists still to do; their sheet is #spDialog)
+// 6th (optional) = outHash, a deep link to an item outside the default list filter (needs seed_demo.py data)
 const PAGES = [
   ['#/', '#homeMount .hm-row', '#homeMount .hm-detail', 'item', true],
   ['#/incidents', '#incList .hm-row', '#incDetail', 'id', true],
@@ -22,12 +24,18 @@ const PAGES = [
   ['#/health', '#infraList .hm-row', '#infraDetail', 'ds', true],
   ['#/health/alarms', '#infraList .hm-row', '#infraDetail', 'alarm', true],
   ['#/capacity/contention', '#ctList .hm-row', '#ctDetail', 'sel', true],
+  ['#/capacity/compliance', '#complianceList .hm-row', '#complianceDetail', 'code', true, '#/capacity/compliance?code=OVP-A7D2A'],
   ['#/backup/appliance', '#bkaIssueList .hm-row', '#bkaIssueDetail', 'i', true],
   ['#/backup/dr', '#drList .hm-row', '#drDetail', 'sys', true],
   ['#/assets/dc', '#dcList .hm-row', '#dcDetail', 'id', true],
   ['#/assets/xcheck?tab=findings', '#xcList .hm-row', '#xcDetail', 'code', true],
   ['#/budget/plan', '#bpList .hm-row', '.sp-detail', 'line', true],
   ['#/procure', '#vdList .hm-row', '.sp-detail', 'vendor', true],
+  ['#/health/servers', '#hwList .hm-row', '#hwDetail', 's', true, '#/health/servers?status=crit&s=ome-demo&d=96311'],
+  ['#/security/ransomware', '#rwList .hm-row', '#rwDetail', 'id', true, '#/security/ransomware?q=core&id=2'],
+  ['#/incidents/rollout', '#roList .hm-row', '#roDetail', 'id', true],
+  ['#/systems', '#osList .hm-row', '#osDetail', 'id', true, '#/systems?id=5'],
+  ['#/demand', '#itsmList .hm-row', '#itsmDetail', 'id', true, '#/demand?id=59'],
   ['#/budget/opex', '.sp-split [role="option"]', '.sp-detail', null, false],
   ['#/contracts', '.sp-split [role="option"]', '.sp-detail', null, false],
   ['#/contracts/payments', '.sp-split [role="option"]', '.sp-detail', null, false],
@@ -55,9 +63,9 @@ const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not
     await p.goBack(); await p.waitForTimeout(800);
     if (await p.locator('#uiConfirm[open]').count()) { await p.click('#uiConfirm button[value=yes]'); await p.waitForTimeout(800); }
   };
-  for (const [hash, row, det, selParam, full] of PAGES) {
+  for (const [hash, row, det, selParam, full, outHash] of PAGES) {
     if (only && !only.includes(hash)) continue;
-    const r = { page: hash, a: '-', b: '-', c: '-', d: '-', e: '-', f: '-', g: '-', h: '-' };
+    const r = { page: hash, a: '-', b: '-', c: '-', d: '-', e: '-', f: '-', g: '-', h: '-', i: '-' };
     let deepHash = '';
     const hf = [];      // failures of the frame check (h)
     if (full) try {      // (e) a row is selected on entry; J pressed twice moves two rows (the key goes to the focused row, not only to the list)
@@ -92,6 +100,13 @@ const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not
       if (!m) hf.push('no list');
       else { if (!m.verdict) hf.push('no verdict before the split'); if (!m.labelled) hf.push('search without a visible label'); if (!m.hasSel) hf.push('no row selected on entry'); else if (!m.worst) hf.push('the open row is not the worst'); }
     } catch (e) { hf.push(e.message.split('\n')[0]); }
+    if (outHash) try {      // (i) deep link to an item outside the list: wide shows it with no row selected; phone opens the sheet
+      await wide.goto(BASE + '/' + outHash); await wide.reload(); await wide.waitForSelector(row, { timeout: 8000 }).catch(() => {}); await wide.waitForTimeout(2500);
+      const m = await wide.evaluate((d) => ({ text: ((document.querySelector(d) || {}).innerText || '').trim().length, sel: document.querySelectorAll('.hm-row[aria-selected="true"]').length, note: document.querySelectorAll('.ui-out-of-list').length }), det);
+      await phone.goto(BASE + '/' + outHash); await phone.reload(); await phone.waitForTimeout(3500);
+      const sheet = await sheetOpen(phone);
+      r.i = m.text > 0 && !m.sel && m.note && sheet ? 'pass' : `FAIL(text=${m.text} selected=${m.sel} note=${m.note} sheet=${sheet})`;
+    } catch (e) { r.i = 'FAIL ' + e.message.split('\n')[0]; }
     try {
       await enter(wide, hash, row);
       const rows = wide.locator(row);
@@ -170,7 +185,7 @@ const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not
       }
       const keepEl = await phone.evaluate((sel) => { const e = document.querySelector(sel); window.__rowEl = e; window.__sy = scrollY; window.__dlgSheet = !!document.querySelector('#spDialog.ui-sheet-dlg[open]'); return !!e; }, row);
       await closeSheet(phone).catch(() => {});
-      if (full && keepEl) {      // (i) closing the sheet must not redraw the page (the list DOM is the same); a #spDialog sheet must not move its scroll either (a split sheet scrolls to its row on purpose)
+      if (full && keepEl) {      // closing the sheet must not redraw the page (the list DOM is the same); a #spDialog sheet must not move its scroll either (a split sheet scrolls to its row on purpose)
         const same = await phone.evaluate(() => ({ connected: !!window.__rowEl && window.__rowEl.isConnected, dy: window.__dlgSheet ? Math.abs(scrollY - window.__sy) : 0 }));
         if (!same.connected || same.dy > 2) hf.push(`closing the sheet redrew the page (connected=${same.connected} scroll moved ${same.dy}px)`);
       }
@@ -202,12 +217,12 @@ const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not
     res.push(r);
   }
   await b.close();
-  console.log('page'.padEnd(30), 'wide | phone-sheet | dirty (c) | immediate-save (d) | keys (e) | back (f) | deep link (g) | frame (h)');
-  for (const r of res) console.log(r.page.padEnd(30), r.a, '|', r.b, '|', r.c, '|', r.d, '|', r.e, '|', r.f, '|', r.g, '|', r.h);
+  console.log('page'.padEnd(30), 'wide | phone-sheet | dirty (c) | immediate-save (d) | keys (e) | back (f) | deep link (g) | frame (h) | outside list (i)');
+  for (const r of res) console.log(r.page.padEnd(30), r.a, '|', r.b, '|', r.c, '|', r.d, '|', r.e, '|', r.f, '|', r.g, '|', r.h, '|', r.i);
   const skips = res.filter(r => Object.values(r).some(x => String(x).startsWith('SKIP'))).map(r => r.page);
   if (skips.length) console.log('SKIP(no data):', skips.join(', '));
   const ranC = res.filter(r => r.c === 'pass').length;
   console.log(`pages: ${res.length}, dirty check (c) ran on ${ranC}`);
   if (!res.length) { console.error('--only matched no page'); process.exit(1); }
-  process.exit(res.some(r => [r.a, r.b, r.c, r.d, r.e, r.f, r.g, r.h].some(x => x.startsWith('FAIL'))) || (!only && ranC === 0) ? 1 : 0);
+  process.exit(res.some(r => [r.a, r.b, r.c, r.d, r.e, r.f, r.g, r.h, r.i].some(x => x.startsWith('FAIL'))) || (!only && ranC === 0) ? 1 : 0);
 })();

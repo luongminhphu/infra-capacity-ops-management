@@ -4,6 +4,7 @@
    Ghi: admin hoặc người có quyền "Quản trị Hệ thống & Owner" (Cài đặt → Người dùng & quyền).
    ========================================================= */
 const osState = { sub: 'systems', list: null, at: 0, total: 0, facets: null, cov: null, error: null, sel: new Set(), file: null,
+  key: '', dseq: 0, cur: null, rep: null,      // key = open system (string id), dseq = detail load counter, cur = {s, vms} shown, rep = DR / showback reports reused for a minute
   f: { q: '', owner: '', department: '', criticality: '', env: '' }, covQ: '',
   cf: { vcenter: [], cluster: [], power: '', folder: '' }, msOpen: '' };
 const OS_CRIT = { 1: 'crit', 2: 'bad', 3: 'warn', 4: 'ok' };
@@ -35,11 +36,12 @@ async function renderOwnersView() {
   const mount = $('#ownersMount');
   if (!mount) return;
   osBind();
-  const deep = osState.sub === 'systems' ? Number(uiHashParams().get('id')) : 0;     // #/systems?id=N opens that system
+  const id = osState.sub === 'systems' ? uiHashParams().get('id') || '' : '';     // #/systems?id=N opens that system in the pane
+  if (id) osState.key = id;
+  const keep = uiSheetKeep(mount);
   if (!osState.list) { mount.innerHTML = uiLoading(); await osLoad(); }
-  else if (Date.now() - (osState.at || 0) > 5000) { osRender(); await osLoad(); }   // back on the page: members may have changed elsewhere
-  osRender();
-  if (deep && deep !== osOpenId) osOpen(deep);       // not again while that system's dialog is already open (re-render)
+  else if (Date.now() - (osState.at || 0) > 5000) { osRender(id ? 'deep' : 'pick', keep); await osLoad(); osRender('pick'); return; }   // back on the page: members may have changed elsewhere
+  osRender(id ? 'deep' : 'pick', keep);
 }
 
 /* Conclusion first (MASTER §6): how much of the estate has a responsible owner. Level by coverage — 100 % ok, ≥ 90 % warn,
@@ -54,9 +56,9 @@ function osVerdict() {
   return uiVerdict(level, `Độ phủ owner ${uiNumber(c.ownedPct, 1)} %`, sentence, [], 'Kết luận owner', acts.trim());
 }
 
-function osKpis() {
+function osKpiStrip() {
   const c = osState.cov;
-  return osVerdict() + uiKpiStrip([
+  return uiKpiStrip([
     { label: 'Hệ thống', valueHtml: `${fmtInt(osState.list.length)}<small>đang hoạt động</small>`,
       subHtml: `${fmtInt(osState.list.filter(s => !s.ownerEmail).length)} hệ thống chưa có owner` },
     { label: 'VM có owner', valueHtml: c.ownedPct === null ? '—' : `${esc(uiNumber(c.ownedPct, 1))}<small>%</small>`,
@@ -66,57 +68,68 @@ function osKpis() {
   ]);
 }
 
-function osHead() {
+/* The toolbar of the page card. */
+function osActions() {
   const can = osCan();
-  return `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Hệ thống & Owner</div>
-      <p class="panel-sub">Owner là Team Lead đại diện nhóm dự án / phòng ban (email Entra). Mỗi VM thuộc tối đa một hệ thống; gán tay luôn thắng gán tự động.</p></div>
-    <div class="panel-toolbar infra-toolbar">${can ? `<button class="btn btn-primary btn-sm" type="button" data-os-add><i data-lucide="plus"></i>Thêm hệ thống</button>
-      <button class="btn btn-secondary btn-sm" type="button" data-os-import><i data-lucide="upload"></i>Nhập Excel</button>` : ''}
-      ${can ? '<button class="btn btn-secondary btn-sm" type="button" data-os-mail title="Bản nháp email rà soát tài nguyên định kỳ gửi owner (ISO 27001)"><i data-lucide="mail"></i>Email rà soát</button>' : ''}
+  return `${can ? `<button class="btn btn-primary btn-sm" type="button" data-os-add><i data-lucide="plus"></i>Thêm hệ thống</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-os-import><i data-lucide="upload"></i>Nhập Excel</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-os-mail title="Bản nháp email rà soát tài nguyên định kỳ gửi owner (ISO 27001)"><i data-lucide="mail"></i>Email rà soát</button>` : ''}
       <button class="btn btn-ghost btn-sm" type="button" data-os-report="pdf" title="Danh sách VM theo hệ thống — PDF"><i data-lucide="file-text"></i>PDF VM theo hệ thống</button>
       <button class="btn btn-ghost btn-sm" type="button" data-os-report="xlsx" title="Danh sách VM theo hệ thống — Excel"><i data-lucide="sheet"></i>Excel VM theo hệ thống</button>
-      <button class="btn btn-ghost btn-sm" type="button" data-os-export title="Danh sách hệ thống và VM, nhập lại được"><i data-lucide="download"></i>Excel để nhập lại</button></div></div>`;
+      <button class="btn btn-ghost btn-sm" type="button" data-os-export title="Danh sách hệ thống và VM, nhập lại được"><i data-lucide="download"></i>Excel để nhập lại</button>`;
 }
 
-function osRender() {
+/* how: 'deep' = entered with ?id= (keep that system, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens). */
+function osRender(how = 'pick', keepSheet) {
   const mount = $('#ownersMount');
   if (!mount) return;
-  if (osState.error) { mount.innerHTML = uiError(osState.error); return; }
-  const act = document.activeElement, keep = act && mount.contains(act) && act.id ? [act.id, act.selectionStart] : null;
-  mount.innerHTML = osKpis() + (osState.sub === 'unowned' ? osUnownedHtml() : osSystemsHtml());
-  refreshIcons();
-  if (keep) {                                   // filters re-render the panel: keep the caret in the box being typed in
-    const el = document.getElementById(keep[0]);
-    if (el) { el.focus(); if (typeof keep[1] === 'number' && el.setSelectionRange) el.setSelectionRange(keep[1], keep[1]); }
+  const keep = keepSheet || uiSheetKeep(mount);
+  if (osState.error) { mount.innerHTML = uiError(osState.error); keep(); return; }
+  if (!osState.list) return;                    // a newer load is still running (it draws when done)
+  const act = document.activeElement, caret = act && mount.contains(act) && act.id ? [act.id, act.selectionStart] : null;
+  let still = false, restored = false;
+  if (osState.sub === 'unowned') mount.innerHTML = osVerdict() + osKpiStrip() + osUnownedHtml();
+  else {
+    const body = mount.querySelector('[data-os-body]'), cached = body && body.dataset.osFor ? { key: body.dataset.osFor, html: body.innerHTML } : null;
+    const list = osSorted(), listed = list.some(x => String(x.id) === osState.key);
+    // on a phone sheet showing a system outside the list (D7) a redraw keeps it; else the open one while listed, else the first (wide screens)
+    if (how === 'pick' && !listed && !(osState.key && mount.querySelector('.hm-split.hm-open'))) osState.key = list.length && uiWide() ? String(list[0].id) : '';
+    still = !!osState.key && !list.some(x => String(x.id) === osState.key);
+    mount.innerHTML = osVerdict() + osSystemsHtml(list) + osKpiStrip();
+    if (how !== 'deep' && cached && cached.key === osState.key) { osRestore(cached.key, cached.html); restored = true; }
   }
+  refreshIcons();
+  if (caret) {                                  // filters re-render the panel: keep the caret in the box being typed in
+    const el = document.getElementById(caret[0]);
+    if (el) { el.focus(); if (typeof caret[1] === 'number' && el.setSelectionRange) el.setSelectionRange(caret[1], caret[1]); }
+  }
+  keep(still);
   if (osState.sub === 'unowned') osBulkBar();
+  else if (osState.key && !restored) osOpen(osState.key, how === 'deep');
 }
 
-function osSystemsHtml() {
+/* Systems list order: no owner first (the verdict is about owner coverage), then the most critical (level 1), then name. */
+const osSorted = () => osState.list.slice().sort((a, b) => Number(!!a.ownerEmail) - Number(!!b.ownerEmail) || a.criticality - b.criticality || a.name.localeCompare(b.name));
+
+function osSystemsHtml(list) {
   const f = osState.f, fc = osState.facets;
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
-  const rows = osState.list.map(s => `<tr class="infra-row" tabindex="0" data-os-id="${esc(s.id)}">
-      <td><b>${esc(s.name)}</b><span class="muted-sub mono">${esc(s.code)}</span></td>
-      <td>${esc(s.project || '—')}<span class="muted-sub">${esc(s.department || '')}</span></td>
-      <td>${s.ownerEmail ? (s.ownerName ? `${esc(s.ownerName)}<span class="muted-sub">${esc(s.ownerEmail)}</span>` : esc(s.ownerEmail)) : uiTag('Chưa có owner')}
-        ${s.deputyEmail ? `<span class="muted-sub">Backup: ${esc(s.deputyName || s.deputyEmail)}</span>` : ''}</td>
-      <td>${osSupportCell(s)}</td>
-      <td>${uiTag(s.criticalityLabel)}</td><td>${esc(s.envLabel)}</td><td class="num">${fmtInt(s.vmCount)}</td>
-      ${osCan() ? `<td class="os-row-actions"><button class="btn btn-ghost btn-sm" type="button" data-os-clone="${esc(s.id)}" title="Nhân bản ${esc(s.code)}: tạo hệ thống mới với cùng thông tin" aria-label="Nhân bản ${esc(s.code)}"><i data-lucide="copy"></i>Nhân bản</button></td>` : ''}</tr>`).join('');
-  return `<section class="panel">${osHead()}
-      <div class="panel-toolbar infra-toolbar dc-filters">
-        <input type="search" id="osQ" placeholder="Tìm mã, tên, dự án…" value="${esc(f.q)}" aria-label="Tìm hệ thống">
-        <input type="search" id="osOwner" placeholder="Email / tên owner" value="${esc(f.owner)}" aria-label="Lọc theo owner">
-        <select id="osDept" aria-label="Phòng ban">${opt('', 'Mọi phòng ban', f.department)}${fc.departments.map(d => opt(d, d, f.department)).join('')}</select>
-        <select id="osCrit" aria-label="Mức độ quan trọng">${opt('', 'Mọi mức quan trọng', f.criticality)}${fc.criticality.map(c => opt(c.value, c.label, f.criticality)).join('')}</select>
-        <select id="osEnv" aria-label="Môi trường">${opt('', 'Mọi môi trường', f.env)}${fc.envs.map(e => opt(e.value, e.label, f.env)).join('')}</select>
-      </div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Hệ thống"><table class="data-table infra-table">
-        <caption class="sr-only">Hệ thống nghiệp vụ và owner</caption>
-        <thead><tr><th>Hệ thống</th><th>Dự án · phòng ban</th><th>Owner · backup</th><th>Support</th><th>Mức quan trọng</th><th>Môi trường</th><th class="num">VM</th>${osCan() ? '<th></th>' : ''}</tr></thead>
-        <tbody>${rows || uiEmptyRow(osCan() ? 8 : 7, osCan() ? 'Chưa có hệ thống — bấm “Thêm hệ thống” hoặc “Nhập Excel”.' : 'Chưa có hệ thống khớp bộ lọc.')}</tbody></table></div>
-      <p class="muted-sub">${fmtInt(osState.list.length)} hệ thống${osState.list.length >= 500 ? ' (hiện 500 dòng đầu — lọc để thu hẹp)' : ''}. Mức quan trọng 1 = quan trọng nhất.</p>
-    </section>`;
+  const rows = list.map((s, n) => `<li class="hm-row" role="option" id="os-${n}" data-os-key="${esc(s.id)}" aria-selected="${String(s.id) === osState.key}">
+      <span class="hm-t">${esc(s.name)}</span><span class="hm-r"><b>${fmtInt(s.vmCount)} VM</b></span>
+      <span class="hm-m">${esc([s.code, s.department, s.criticalityLabel].filter(Boolean).join(' · '))}<span class="muted-sub">${s.ownerEmail ? esc(s.ownerName || s.ownerEmail) : uiTag('Chưa có owner')}</span></span></li>`).join('');
+  const bar = uiListBar({ qAttr: 'id="osQ"', q: f.q, placeholder: 'Mã, tên, dự án…', extra:
+    `<label class="field"><span>Owner</span><input type="search" id="osOwner" placeholder="Email hoặc tên" value="${esc(f.owner)}"></label>
+     ${uiSelectField('osDept', 'Phòng ban', opt('', 'Mọi phòng ban', f.department) + fc.departments.map(d => opt(d, d, f.department)).join(''))}
+     ${uiSelectField('osCrit', 'Mức quan trọng', opt('', 'Mọi mức', f.criticality) + fc.criticality.map(c => opt(c.value, c.label, f.criticality)).join(''))}
+     ${uiSelectField('osEnv', 'Môi trường', opt('', 'Mọi môi trường', f.env) + fc.envs.map(e => opt(e.value, e.label, f.env)).join(''))}` });
+  return uiListPage({ title: 'Hệ thống & Owner',
+    sub: 'Owner là Team Lead đại diện nhóm dự án / phòng ban (email Entra). Mỗi VM thuộc tối đa một hệ thống; gán tay luôn thắng gán tự động. Mức quan trọng 1 = quan trọng nhất.',
+    actions: osActions(), bar,
+    split: `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Hệ thống"><div class="hm-list">
+      ${rows ? `<ul class="hm-rows no-lv" id="osList" role="listbox" tabindex="0" aria-label="Hệ thống">${rows}</ul>`
+        : uiEmpty(osCan() ? 'Chưa có hệ thống khớp bộ lọc — bấm “Thêm hệ thống” hoặc “Nhập Excel”.' : 'Chưa có hệ thống khớp bộ lọc.')}
+      <p class="hm-hint"><span>${fmtInt(list.length)} hệ thống${list.length >= 500 ? ' (hiện 500 dòng đầu — lọc để thu hẹp)' : ''}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
+      <div class="hm-detail" id="osDetail" aria-live="polite">${uiEmpty('Chọn một hệ thống ở danh sách bên trái.')}</div></section>` });
 }
 
 function osUnownedHtml() {
@@ -178,7 +191,7 @@ async function osAssignDialog(ciIds, label, onDone, opts = {}) {
       const r = await api.owners.addMembers($('#osaSys').value, { body: { ciIds, move: $('#osaMove').checked } });
       $('#spDialog').close();
       osState.at = 0;                             // the page's lists are stale (also when assigned from the VM card)
-      if (onDone) await onDone();                 // first: a re-opened system dialog must not cover the message
+      if (onDone) await onDone();
       uiAlert(`Đã gán ${fmtInt(r.added)} VM${r.moved ? `, chuyển ${fmtInt(r.moved)} VM` : ''}${r.unchanged ? `; ${fmtInt(r.unchanged)} VM đã ở hệ thống này` : ''}.`);
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#osaSave').disabled = false; }
   };
@@ -245,26 +258,39 @@ function osForm(s, opts = {}) {
       criticality: Number(g('#osfCrit')), env: g('#osfEnv'), costCenter: g('#osfCost'), note: g('#osfNote') };
     $('#osfSave').disabled = true;
     try {
-      await (editing ? api.owners.updateSystem(s.id, { body }) : api.owners.createSystem({ body }));
+      const saved = await (editing ? api.owners.updateSystem(s.id, { body }) : api.owners.createSystem({ body }));
       $('#spDialog').close();
-      osState.facets = null; await osLoad(); osRender();
+      if (!editing) osState.key = String(saved.id);        // a new / cloned system becomes the open one
+      osState.facets = null; await osAfter();
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#osfSave').disabled = false; }
   };
   const del = $('#osfDel');
   if (del) del.onclick = () => osDelete(s);
 }
 
+/* Reload the list after a change; the open system's pane is read again (its cached copy is dropped). */
+async function osAfter() {
+  const body = $('[data-os-body]');
+  if (body) body.dataset.osFor = '';
+  await osLoad();
+  osRender('pick');
+}
+
 /* Delete a system: only when it has no VM. With VMs → explain and open the system, where they can be moved or unassigned. */
 async function osDelete(s) {
   if (s.vmCount) {
-    if (await uiConfirm(`${s.code} — ${s.name} còn ${fmtInt(s.vmCount)} VM. Chỉ xoá được hệ thống không còn VM: chuyển VM sang hệ thống khác hoặc bỏ gán hết trước. Mở hệ thống để xử lý VM?`, { okLabel: 'Mở hệ thống', danger: false })) osOpen(s.id);
+    if (await uiConfirm(`${s.code} — ${s.name} còn ${fmtInt(s.vmCount)} VM. Chỉ xoá được hệ thống không còn VM: chuyển VM sang hệ thống khác hoặc bỏ gán hết trước. Mở hệ thống để xử lý VM?`, { okLabel: 'Mở hệ thống', danger: false })) {
+      if ($('#spDialog').open) $('#spDialog').close();
+      osOpen(String(s.id), true);
+    }
     return;
   }
   if (!await uiConfirm(`Xoá hệ thống ${s.code} — ${s.name}? Thao tác được ghi nhật ký, mã ${s.code} không dùng lại.`, { danger: true, okLabel: 'Xoá' })) return;
   try {
     await api.owners.deleteSystem(s.id);
     if ($('#spDialog').open) $('#spDialog').close();
-    osState.facets = null; await osLoad(); osRender();
+    if (osState.key === String(s.id)) { osState.key = ''; osState.cur = null; if (!uiSheetMode()) uiSetHashParams({ id: '' }); }      // a phone sheet closes in osRender (keep → history.back)
+    osState.facets = null; await osAfter();
     uiAlert(`Đã xoá hệ thống ${s.code}.`);
   } catch (err) { uiAlert(err.message); await osLoad(); osRender(); }
 }
@@ -285,98 +311,124 @@ function osProfileHtml(p) {
     ${facets}<dl class="sp-dl">${place(p.placement.server, 'Máy chủ vật lý')}${place(p.placement.host, 'Host')}${place(p.placement.datastore, 'Datastore')}</dl>`;
 }
 
-async function osProfileInto(id) {
-  try {
-    const p = await api.owners.getProfile(id);
-    const host = $('#spDialogBody .sp-dialog-body');
-    if (host) host.insertAdjacentHTML('beforeend', osProfileHtml(p));   // after the VM list: that is the next thing to read
-  } catch (err) { /* optional block */ }
+/* DR and showback reports are read once per minute for every system the pane shows (J / K do not call them again). */
+function osReport(kind) {
+  const key = JSON.stringify(ownerScope.value);
+  if (!osState.rep || osState.rep.key !== key || Date.now() - osState.rep.at > 60000) osState.rep = { key, at: Date.now() };
+  const c = osState.rep;
+  if (!c[kind]) c[kind] = (kind === 'dr' ? api.dr.report() : api.showback.report()).catch((err) => { delete c[kind]; throw err; });
+  return c[kind];
 }
 
-/* The dialog keeps ?id= in the URL; closing drops it (only while still on this page — a page change closes the dialog too). */
-let osOpenId = 0;      // system whose dialog is open now (0 = none)
-function osDialogClosed() {
-  osOpenId = 0;
-  if (navIdFromHash() === 'systems' && uiHashParams().get('id')) uiSetHashParams({ id: '' });
+const osFrame = (inner) => `${uiSheetBar('data-os-back')}<div data-os-out></div>${inner}`;
+/* D7: the pane shows a system that is not a row of the (filtered) list. */
+function osOutNote(box) {
+  const out = box.querySelector('[data-os-out]');
+  if (out) out.innerHTML = box.closest('.hm-split').querySelector('.hm-row[aria-selected="true"]') ? '' : uiOutOfList('data-os-nofilter');
 }
 
-/* Open one system by id from GET /systems/{id} (works without the list: deep link, id beyond the first 500 rows). */
-async function osOpen(id) {
-  const h0 = location.hash;
-  let s, vms;
-  try {
-    s = await api.owners.getSystem(id);
-    if (location.hash !== h0) return;
-    vms = (await api.owners.getMembers(id)).items;
-  } catch (err) {
-    if (location.hash === h0) { uiSetHashParams({ id: '' }); uiAlert(err.status === 404 ? `Không tìm thấy hệ thống #${id}.` : err.status === 403 ? `Bạn không có quyền xem hệ thống #${id}.` : err.message); }
-    return;
-  }
-  if (location.hash !== h0) return;
-  uiSetHashParams({ id: String(id) });
-  osOpenId = Number(id);
+/* A redraw of the list keeps the pane that is already filled (no reload, no new report calls). */
+function osRestore(key, html) {
+  const box = $('#osDetail');
+  if (!box) return;
+  box.innerHTML = osFrame(`<div data-os-body data-os-for="${esc(key)}">${html}</div>`);
+  osOutNote(box);
+  refreshIcons();
+}
+
+const OS_SRC = { manual: 'Gán tay', attribute: 'Thuộc tính vCenter', tag: 'vSphere tag', rule: 'Quy tắc', itsm: 'ServiceDesk' };
+
+function osDetailHtml(s, vms) {
   const can = !!s.canManage && s.status !== 'retired';
-  const src = { manual: 'Gán tay', attribute: 'Thuộc tính vCenter', tag: 'vSphere tag', rule: 'Quy tắc', itsm: 'ServiceDesk' };
-  const kv = (l, v) => `<div class="sp-dl-item"><dt>${esc(l)}</dt><dd>${v}</dd></div>`;
-  uiPanelDialog(`${esc(s.code)} — ${esc(s.name)}`, `
-    <dl class="sp-dl">
-      ${kv('Owner', s.ownerEmail ? `${esc(s.ownerName || '')} <span class="mono">${esc(s.ownerEmail)}</span>` : uiTag('Chưa có owner'))}
-      ${kv('Backup', s.deputyEmail ? `${esc(s.deputyName || '')} <span class="mono">${esc(s.deputyEmail)}</span>` : '—')}${kv('Quản lý trực tiếp', esc(s.managerEmail || '—'))}
-      ${kv('Support', (s.supportEmails || []).length || s.supportName ? `${esc(s.supportName || '')}${(s.supportEmails || []).map(e => ` <span class="mono">${esc(e)}</span>`).join(',')}` : '—')}
-      ${s.supportContact ? kv('Liên hệ support', esc(s.supportContact)) : ''}
-      ${kv('Dự án · phòng ban', esc([s.project, s.department].filter(Boolean).join(' · ') || '—'))}
-      ${kv('Mức quan trọng · môi trường', `${uiTag(s.criticalityLabel)} ${esc(s.envLabel)}`)}
-      ${s.costCenter ? kv('Trung tâm chi phí', esc(s.costCenter)) : ''}${s.note ? kv('Ghi chú', esc(s.note)) : ''}
-      ${s.status === 'retired' ? kv('Trạng thái', uiTag('Đã ngừng sử dụng')) : ''}
-      ${kv('Cập nhật', esc(`${spTimeSafe(s.updatedAt)}${s.updatedBy ? ' · ' + s.updatedBy : ''}`))}
-    </dl>
-    <div class="sp-h">VM của hệ thống (${fmtInt(vms.length)})</div>
-    ${can && vms.length ? `<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" id="osMoveAll"><i data-lucide="arrow-right-left"></i>Chuyển hết VM sang hệ thống khác</button>
-      <button class="btn btn-ghost btn-sm btn-danger" type="button" id="osUnassignAll">Bỏ gán hết VM</button></div>` : ''}
+  const acts = can ? `<button class="btn btn-primary btn-sm" type="button" data-os-edit><i data-lucide="pencil"></i>Sửa</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-os-clone-sys><i data-lucide="copy"></i>Nhân bản</button>
+    ${vms.length ? `<button class="btn btn-secondary btn-sm" type="button" data-os-move><i data-lucide="arrow-right-left"></i>Chuyển hết VM…</button>
+      <button class="btn btn-ghost btn-sm btn-danger" type="button" data-os-unall>Bỏ gán hết VM</button>` : ''}
+    <button class="btn btn-danger btn-sm" type="button" data-os-del${vms.length ? ` title="Còn ${vms.length} VM — chuyển hoặc bỏ gán hết trước"` : ''}><i data-lucide="trash-2"></i>Xoá</button>` : '';
+  const sup = (s.supportEmails || []).length || s.supportName ? `${esc(s.supportName || '')}${(s.supportEmails || []).map(e => ` <span class="mono">${esc(e)}</span>`).join(',')}` : '';
+  return `${uiDetailHead(esc(s.name), esc([s.code, s.department].filter(Boolean).join(' · ')), `${uiTag(s.criticalityLabel)}${s.status === 'retired' ? ` ${uiTag('Đã ngừng sử dụng')}` : ''}`)}
+    ${uiDetailActions(acts)}<p class="src-result" role="status" data-os-msg></p>
+    ${uiDl([
+      ['Owner', s.ownerEmail ? `${esc(s.ownerName || '')} <span class="mono">${esc(s.ownerEmail)}</span>` : uiTag('Chưa có owner')],
+      ['Backup', s.deputyEmail ? `${esc(s.deputyName || '')} <span class="mono">${esc(s.deputyEmail)}</span>` : ''],
+      ['Quản lý trực tiếp', esc(s.managerEmail || '')], ['Support', sup], ['Liên hệ support', esc(s.supportContact || '')],
+      ['Dự án', esc(s.project || '')], ['Môi trường', esc(s.envLabel || '')], ['Trung tâm chi phí', esc(s.costCenter || '')], ['Ghi chú', esc(s.note || '')],
+      ['Cập nhật', esc(`${spTimeSafe(s.updatedAt)}${s.updatedBy ? ' · ' + s.updatedBy : ''}`)]])}
+    <div class="sp-h" role="heading" aria-level="4">VM của hệ thống (${fmtInt(vms.length)})</div>
     <div class="table-scroll" role="region" tabindex="0" aria-label="VM của hệ thống"><table class="data-table">
       <thead><tr><th>VM</th><th>IP</th><th>Cluster</th><th>Nguồn gán</th>${can ? '<th></th>' : ''}</tr></thead>
       <tbody>${vms.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)}<span class="muted-sub">${esc(v.vcenterKey)}</span></td>
-        <td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.cluster || '—')}</td><td>${uiTag(src[v.source] || v.source)}<span class="muted-sub">${esc(v.assignedBy || '')}</span></td>
+        <td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.cluster || '—')}</td><td>${uiTag(OS_SRC[v.source] || v.source)}<span class="muted-sub">${esc(v.assignedBy || '')}</span></td>
         ${can ? `<td><button class="btn btn-ghost btn-sm" type="button" data-os-unassign="${esc(v.ciId)}">Bỏ gán</button></td>` : ''}</tr>`).join('')
-        || uiEmptyRow(can ? 5 : 4, 'Chưa có VM — gán ở tab “VM chưa có owner” hoặc trên thẻ VM.')}</tbody></table></div>`,
-  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
-   ${can ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" id="osDel"${vms.length ? ` title="Còn ${vms.length} VM — chuyển hoặc bỏ gán hết trước"` : ''}><i data-lucide="trash-2"></i>Xoá</button>
-     <button class="btn btn-secondary btn-sm" type="button" id="osClone"><i data-lucide="copy"></i>Nhân bản</button><button class="btn btn-primary btn-sm" type="button" id="osEdit"><i data-lucide="pencil"></i>Sửa</button>` : ''}`);
-  const dlg = $('#spDialog');
-  dlg.removeEventListener('close', osDialogClosed);
-  dlg.addEventListener('close', osDialogClosed, { once: true });
-  osProfileInto(id);
-  drIntoSystemDialog(id);
-  sbIntoSystemDialog(id);
-  hsIntoSystemDialog(id);
-  const edit = $('#osEdit');
-  if (edit) edit.onclick = () => osForm(s);
-  const cln = $('#osClone');
-  if (cln) cln.onclick = () => osForm(s, { clone: true });
-  const delB = $('#osDel');
-  if (delB) delB.onclick = () => (vms.length
-    ? uiSetStatus($('#spDialogMsg'), `Còn ${fmtInt(vms.length)} VM — dùng “Chuyển hết VM” hoặc “Bỏ gán hết VM” trước khi xoá.`, 'error')
-    : osDelete({ ...s, vmCount: 0 }));
-  const ids = vms.map(v => v.ciId);
-  const moveAll = $('#osMoveAll');
-  if (moveAll) moveAll.onclick = () => osAssignDialog(ids, `${fmtInt(ids.length)} VM của ${s.code}`, async () => { await osLoad(); osRender(); await osOpen(id); },
-    { move: true, exclude: s.id });
-  const unAll = $('#osUnassignAll');
-  if (unAll) unAll.onclick = async () => {
-    if (!await uiConfirm(`Bỏ gán ${fmtInt(ids.length)} VM khỏi ${s.code}? Các VM sẽ thành chưa có owner (tab “VM chưa có owner”).`, { danger: true })) return;
-    try {
-      await api.owners.removeMembers(id, { body: { ciIds: ids } });
-      await osLoad(); osRender(); osOpen(id);
-    } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
-  };
-  $('#spDialogBody').onclick = async (e) => {
+        || uiEmptyRow(can ? 5 : 4, 'Chưa có VM — gán ở tab “VM chưa có owner” hoặc trên thẻ VM.')}</tbody></table></div>
+    <div data-os-blk="profile"></div><div data-os-blk="dr"></div><div data-os-blk="sb"></div><div data-os-blk="hs"></div>`;
+}
+
+/* The four fixed blocks fill in as their data arrives, only while this system is still the open one (seq). */
+function osBlocks(id, seq) {
+  const fill = (name, html) => html.then((h) => {
+    const slot = seq === osState.dseq && document.querySelector(`#osDetail [data-os-blk="${name}"]`);
+    if (slot && h) slot.innerHTML = h;
+  }).catch(() => { /* optional block */ });
+  fill('profile', api.owners.getProfile(id).then(osProfileHtml));
+  if (featureOn('backup')) fill('dr', osReport('dr').then(d => drSystemHtml(d, id)));
+  fill('sb', osReport('sb').then(d => sbSystemHtml(d, id)));
+  fill('hs', hsSystemHtml(id));
+}
+
+/* Show one system in the pane (phones: the sheet) from GET /systems/{id} — works without the list (deep link, retired, filtered out, beyond 500 rows).
+   A late answer of an older pick is dropped (dseq). */
+async function osOpen(key, open, focus) {
+  const box = $('#osDetail');
+  if (!box) return;
+  key = String(key);
+  osState.key = key;
+  const seq = ++osState.dseq;
+  uiListSelect('#osList', 'osKey', key, focus);
+  uiSelHash({ id: key }, open);
+  if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
+  box.innerHTML = osFrame(`<div data-os-body>${uiLoading()}</div>`);
+  osOutNote(box);
+  let s, vms;
+  try { [s, vms] = await Promise.all([api.owners.getSystem(key), api.owners.getMembers(key).then(r => r.items)]); }
+  catch (err) {
+    if (seq !== osState.dseq) return;
+    osState.key = ''; osState.cur = null;
+    uiSetHashParams({ id: '' });
+    box.querySelector('[data-os-out]').innerHTML = '';
+    box.querySelector('[data-os-body]').innerHTML = uiNote(err.status === 404 ? `Không tìm thấy hệ thống #${key}.` : err.status === 403 ? `Bạn không có quyền xem hệ thống #${key}.` : err.message);
+    return;
+  }
+  if (seq !== osState.dseq) return;
+  osState.cur = { s, vms };
+  const body = box.querySelector('[data-os-body]');
+  body.dataset.osFor = key;
+  body.innerHTML = osDetailHtml(s, vms);
+  refreshIcons();
+  osBlocks(Number(key), seq);
+}
+
+/* Buttons of the open system's pane. */
+async function osPaneClick(e) {
+  const c = osState.cur;
+  if (!c || String(c.s.id) !== osState.key) return false;
+  const { s, vms } = c, msg = () => $('#osDetail [data-os-msg]'), ids = vms.map(v => v.ciId);
+  const fail = (err) => uiSetStatus(msg(), err.message, 'error');
+  if (e.target.closest('[data-os-edit]')) osForm(s);
+  else if (e.target.closest('[data-os-clone-sys]')) osForm(s, { clone: true });
+  else if (e.target.closest('[data-os-del]')) {
+    if (vms.length) uiSetStatus(msg(), `Còn ${fmtInt(vms.length)} VM — dùng “Chuyển hết VM” hoặc “Bỏ gán hết VM” trước khi xoá.`, 'error');
+    else osDelete({ ...s, vmCount: 0 });
+  } else if (e.target.closest('[data-os-move]')) osAssignDialog(ids, `${fmtInt(ids.length)} VM của ${s.code}`, osAfter, { move: true, exclude: s.id });
+  else if (e.target.closest('[data-os-unall]')) {
+    if (!await uiConfirm(`Bỏ gán ${fmtInt(ids.length)} VM khỏi ${s.code}? Các VM sẽ thành chưa có owner (tab “VM chưa có owner”).`, { danger: true })) return true;
+    try { await api.owners.removeMembers(s.id, { body: { ciIds: ids } }); await osAfter(); } catch (err) { fail(err); }
+  } else {
     const b = e.target.closest('[data-os-unassign]');
-    if (!b) return;
-    try {
-      await api.owners.removeMembers(id, { body: { ciIds: [Number(b.dataset.osUnassign)] } });
-      await osLoad(); osRender(); osOpen(id);
-    } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
-  };
+    if (!b) return false;
+    try { await api.owners.removeMembers(s.id, { body: { ciIds: [Number(b.dataset.osUnassign)] } }); await osAfter(); } catch (err) { fail(err); }
+  }
+  return true;
 }
 
 /* ---------------------------------------------------------------- Email rà soát định kỳ (ISO 27001)
@@ -591,7 +643,7 @@ function osBind() {
   if (!mount || mount.dataset.bound) return;
   mount.dataset.bound = '1';
   let timer = null;
-  const reloadSoon = () => { clearTimeout(timer); timer = setTimeout(async () => { await osLoad(); osRender(); }, 300); };
+  const reloadSoon = () => { clearTimeout(timer); timer = setTimeout(async () => { await osLoad(); osRender(); }, 300); };      // osRender keeps an open phone sheet itself
   mount.addEventListener('input', (e) => {
     const map = { osQ: 'q', osOwner: 'owner' };
     if (map[e.target.id]) { osState.f[map[e.target.id]] = e.target.value; reloadSoon(); }
@@ -656,18 +708,21 @@ function osBind() {
       } catch (err) { uiAlert(err.message); }
       return;
     }
-    const cl = e.target.closest('[data-os-clone]');
-    if (cl) { const s = osState.list.find(x => x.id === Number(cl.dataset.osClone)); if (s) osForm(s, { clone: true }); return; }
     if (e.target.closest('[data-os-bulk]')) {
       osAssignDialog([...osState.sel], `${fmtInt(osState.sel.size)} VM`, async () => { osState.sel.clear(); await osLoad(); osRender(); });
       return;
     }
-    const row = e.target.closest('[data-os-id]');
-    if (row && !e.target.closest('a, button, input')) osOpen(Number(row.dataset.osId));
+    if (e.target.closest('[data-os-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
+    if (e.target.closest('[data-os-nofilter]')) {       // the open system stays; the filters go
+      osState.f = { q: '', owner: '', department: '', criticality: '', env: '' };
+      await osLoad(); osRender('deep'); return;
+    }
+    if (await osPaneClick(e)) return;
+    const row = e.target.closest('[data-os-key]');
+    if (row && !e.target.closest('a')) osOpen(row.dataset.osKey, true);
   });
   mount.addEventListener('keydown', (e) => {
-    const row = e.target.closest('[data-os-id]');
-    if (row && e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); osOpen(Number(row.dataset.osId)); }
+    if (e.target.closest('#osList')) uiListKeys(e, 'osKey', osState.key, (k) => osOpen(k, false, true), () => uiFocusDetail('#osDetail'));
   });
 }
 

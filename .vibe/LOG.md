@@ -8,3 +8,4 @@
 - 13/12 P1c-1: một mẫu chi tiết (hm-split + uiSheet, Tài chính hẹp = sheet toàn màn), chặn chưa lưu một nguồn uiDirty, detail_audit.js; Gate 2 F1–F5 sửa ở P1c-1b. Hoãn: uiPanelDialog xoá uiDirty của sheet bên dưới.
 - 2026-12-13 P1c-2a: Datastore / Alarm / Nghẽn / Flex vấn đề / DR → khung phải; pytest 2822 pass, ui_audit 0, detail_audit 5 trang pass.
 - 13/12 P1c-2b–2i: khung chung danh sách → chi tiết (uiListPage / uiSheetBar / uiLevelCmp), Gate 2 hai vòng sửa hết; critique 28→29→28, chủ sản phẩm chọn PR; pytest 2823 pass, detail_audit 16/16, ui_audit 0. Hoãn: gộp split shell 6 view, ciId datastore.
+- 13/12 P1c-3: Gate 1 (1 Blocker F1, 6 Major) → D6 tiêu chí bàn làm việc, D7 ngoài danh sách; Nhật ký thay đổi bỏ khỏi P1c-3; 3-0 seed demo + uiOutOfList xong.

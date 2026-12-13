@@ -26,6 +26,8 @@ Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; p
 - D2 PQ1 = **giữ PDF đầy đủ** (chủ SP 12/12). P1a chỉ Excel (`_write_rows`) + cmdb (`endpoint/match`, `norm_ip`). Không `full_fonts`, không cache backup mới, không đọc cột trong `correlation/index`.
 - D3 P1c: helper `uiDetail` (rộng: khung phải; hẹp: `uiSheet`), nối `uiHasUnsaved` / `uiMayLeave` vào mọi đường đóng sheet; form sửa vẫn mở `#spDialog` đè lên. Rộng: chọn dòng = `uiSetHashParams` (replaceState, không render lại); hẹp: push một entry sheet. Link sâu `?id=` / `?s=&d=` giữ. Dialog mở từ **trang khác** (điểm sức khoẻ ở Điều hành, hệ thống từ DR / showback) giữ dialog. Host & VM bỏ khỏi P1c (`#/entity` là thẻ đầy đủ).
 - D4 P1b (chủ SP 12/12 yêu cầu cân đối → thay Q7 / U5 cho lần này): D1 gộp Cấu hình & bản vá + Tuân thủ → "Bảo mật & tuân thủ" (+ Bảo vệ endpoint, Kế hoạch nâng cấp sang Sự cố & thay đổi); D2 miền "Tài sản & Tuân thủ"; D4 Thông số host + HĐH guest sang License; D5 Hồ sơ chứng từ vào Hợp đồng & thanh toán (PQ2 = có). **Bỏ D6** (Cài đặt đã có nhóm `PAGE_TAB_GROUPS`); **Backup 11 tab dùng `PAGE_TAB_GROUPS.backup`** thay tách mục. Giải pháp & báo giá giữ nguyên, không thêm liên kết.
+- D6 P1c-3 (13/12): gói báo giá (4 tab, bảng so sánh rộng, phiếu chấm điểm) và dự án (tab, form hạng mục) là **bàn làm việc**, không phải "xem chi tiết": giữ toàn chiều rộng, chỉ thêm tham số `?code=` + một mục lịch sử (Back về danh sách, link sâu, bỏ mẹo `qtState.current` ở spend_renovation). Ghi ngoại lệ này vào MASTER §6. Tiêu chí (Gate 1 F5): chi tiết có **tab hoặc form nhập nhiều dòng** là nội dung chính → trang có URL + Back; còn lại → khung (bảng rộng cuộn trong `table-scroll`). Hệ thống: mọi đường mở → khung phải; link từ showback / DR / thẻ là `#/systems?id=` (MASTER §6 bỏ câu ngoại lệ hệ thống).
+- D7 P1c-3 (Gate 1 F1/F6): khoá trong URL không có trong danh sách (bị lọc / ngoài giới hạn) → vẫn nạp chi tiết theo khoá vào khung, không dòng nào chọn, ghi `uiOutOfList` ("Không nằm trong bộ lọc hiện tại · Xoá lọc"). Khung P1c-3 không có ô gõ inline; sửa / duyệt mở #spDialog. Control lưu ngay có `data-nodirty`.
 - D5 P1d dùng Chart.js / ECharts có sẵn, `chartPalette`, "Xem bảng"; mỗi biểu đồ ghi câu hỏi nó trả lời; heatmap lỗi backup có endpoint gom.
 ## Tiêu chí hoàn thành
 - [ ] P1a: `backend/scripts/bench_write_rows.py` (trung vị 5 lần) mới ≥ 1,4× cũ; cmdb: chuẩn hoá danh sách VM 1 lần / vòng (đếm được); test style Excel từng ô (date không `fmts`, Formula, chuỗi `=`), `norm_ip([1])` / `norm_ip({})` = None; pytest pass.
@@ -40,7 +42,13 @@ Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; p
 | P1b-1 | MENU (D4) + PAGE_TAB_GROUPS backup + alias + link backend + test + docs (Thông số host / HĐH guest giữ ở Kiểm kê, Gate 2 F1) | P1a merge | TB | done |
 | P1c-1 | chuẩn hm-split + uiSheet (chặn chưa lưu), Tài chính hẹp = sheet toàn màn, Client & RPO sheet, detail_audit.js | P1b merge | Cao | done |
 | P1c-2 | Dialog lớn → khung phải (Datastore, Alarm, Nghẽn, Flex vấn đề, DR, Thiết bị DC, Đối soát, Ngân sách năm sau, NCC) | P1c-1 | TB | done |
-| P1c-3 | Đổi trang / thay mount → khung phải (OME, Rollout, Ransomware, ITSM, So sánh báo giá, Dự án, Nhật ký thay đổi, Phát hiện, Hệ thống) | P1c-1 | Cao | todo |
+| P1c-3 | Đổi trang / thay mount → khung phải (OME, Rollout, Ransomware, ITSM, So sánh báo giá, Dự án, Nhật ký thay đổi, Phát hiện, Hệ thống) — chia 3a–3e | P1c-1 | Cao | doing |
+| P1c-3-0 | Demo seed (nguồn OME + SDP demo, hệ thống, kế hoạch rollout, gói báo giá, dự án) trong run_demo / seed; helper `uiOutOfList` (D7); detail_audit cột "deep ngoài list" | P1c-2 | TB | done |
+| P1c-3e | So sánh báo giá + Dự án: trang có URL `?code=&tab=` (D6), Back về danh sách, chặn chưa lưu form đánh giá; kịch bản Playwright riêng | 3-0 | TB | review |
+| P1c-3a | OME `?s=&d=` → Ransomware `?id=` → Rollout `?id=` (form lập kế hoạch giữ ở trang, select đánh dấu `data-nodirty`): bảng đổi trang → `.hm-split.hm-sheet` | 3-0 | Cao | todo |
+| P1c-3b | ITSM `?id=` → hm-split, khung chỉ đọc (iframe `sandbox=""` giữ), duyệt phiếu → form #spDialog | 3a | Cao | todo |
+| P1c-3c | Phát hiện: split sẵn có → `hm-sheet` + `?code=` (Nhật ký thay đổi bỏ khỏi P1c-3, Gate 1 F8) | 3a | TB | todo |
+| P1c-3d | Hệ thống: dialog → khung `?id=`; khối DR / chi phí / điểm có chỗ giữ + kiểm khoá, báo cáo nạp một lần; mọi luồng gán / xoá ở 1440 + 390 | 3c | Cao | todo |
 | P1d-1 | `uiSpark` + biểu đồ có endpoint sẵn (ref §C) | P1c | TB | todo |
 | P1d-2 | Treemap datastore (ngoại lệ U-05), heatmap lỗi backup + endpoint gom, bảo hành theo quý | P1d-1 | TB | todo |
 

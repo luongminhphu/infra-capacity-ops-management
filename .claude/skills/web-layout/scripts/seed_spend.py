@@ -6,7 +6,8 @@ usage: ICO_PASS='<admin password>' python3 seed_spend.py [--url http://localhost
 Only the public API, only the standard library (no direct DB writes: nothing a real flow cannot create).
 Safe to run again: each record is looked up by its title first and skipped when it exists; later steps
 (instalments, status moves) only run while the record is still in the earlier state.
-Not seeded: Giải pháp & báo giá (quote requests), the AI split (done by hand through the items API).
+Not seeded: quotations inside a quote request (vendor files), the AI split (done by hand through the items API).
+Systems, OME, ServiceDesk Plus and rollout plans are seeded by seed_demo.py.
 """
 import argparse
 import datetime as dt
@@ -289,11 +290,16 @@ class Seed:
         self.bundle("Hợp đồng và phụ lục bảo hành Dell PowerEdge", [{"kind": "contract", "id": ca["id"]}],
                     ["contract", "contract_annex", "acceptance"], split=True)
 
-        # two more systems beside the demo pair: the DR / systems lists need ≥ 3 rows for the list-key checks (found by name, so a second run adds none)
-        have_sys = {x["name"] for x in a.get("/api/systems", status="active")["items"]}
-        for n, crit in (("Hệ thống nội bộ A (demo)", 3), ("Hệ thống nội bộ B (demo)", 4)):
-            if n not in have_sys:
-                a.post("/api/systems", {"name": n, "criticality": crit, "ownerEmail": ""})
+        # quote requests (So sánh báo giá) and IT / renovation projects (Quản lý dự án): the list -> page checks need >= 2 rows each
+        have_q = {q["title"] for q in a.get("/api/spend/quotes")}
+        for t, ws, est in (("Cáp quang và patch panel tầng FL6", "cabling", 480_000_000), ("Thiết bị mạng core switch cho DC phụ", "network", 1_250_000_000)):
+            if t not in have_q:
+                a.post("/api/spend/quotes", {"title": t, "workstream": ws, "estimateAmount": est, "description": "Gói demo cho kiểm tra giao diện."})
+        have_p = {p["name"] for p in a.get("/api/spend/renovations")}
+        for body in ({"kind": "it", "name": "Dự án nâng cấp hạ tầng mạng DC (demo)", "year": Y},
+                     {"kind": "renovation", "name": "Cải tạo văn phòng tầng 6 (demo)", "year": Y, "floor": "FL6"}):
+            if body["name"] not in have_p:
+                a.post("/api/spend/renovations", body)
 
         # next-year budget plan: one draft (lines come from the data above); a second run finds it and skips
         plans = a.get("/api/spend/plans")["items"]

@@ -178,17 +178,13 @@ function sbBind(mount) {
   });
 }
 
-/* Hệ thống & Owner → system dialog: monthly cost of that system. */
-async function sbIntoSystemDialog(id) {
-  try {
-    const d = await api.showback.report();
-    const g = d.bySystem.find(x => x.key === id);
-    const host = $('#spDialogBody .sp-dialog-body');
-    if (g && host) host.insertAdjacentHTML('beforeend', `<div class="sp-h">Chi phí hạ tầng (showback, năm ${esc(d.year)})</div>
+/* Hệ thống & Owner → system pane: monthly cost of system `id` from a showback report `d` ('' when it is not in it). */
+function sbSystemHtml(d, id) {
+  const g = d.bySystem.find(x => x.key === id);
+  return g ? `<div class="sp-h">Chi phí hạ tầng (showback, năm ${esc(d.year)})</div>
       <dl class="sp-dl"><div class="sp-dl-item"><dt>Tổng / tháng</dt><dd><b>${sbMoney(g.total)}</b></dd></div>
         <div class="sp-dl-item"><dt>CPU + RAM</dt><dd>${sbMoney(g.cpu + g.ram)}</dd></div><div class="sp-dl-item"><dt>Disk + backup</dt><dd>${sbMoney(g.disk + g.backup)}</dd></div>
-        <div class="sp-dl-item"><dt>License</dt><dd>${sbMoney(g.license)}</dd></div></dl>`);
-  } catch (err) { /* cost block is optional on this dialog */ }
+        <div class="sp-dl-item"><dt>License</dt><dd>${sbMoney(g.license)}</dd></div></dl>` : '';
 }
 
 /* ---------- Hệ thống & Owner → Thu hồi tài nguyên (#/owners/reclaim): showback/reclaim.py ---------- */

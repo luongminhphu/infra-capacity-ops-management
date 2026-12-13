@@ -146,15 +146,10 @@ function drVmTable(s, lead = true) {
         ${v.immutable ? uiTag('WORM') : (v.lastBackupAt ? uiPill('warn', 'THEO DÕI', 'Không có bản bất biến') : '')}</td></tr>`).join('') || uiEmptyRow(2, 'Hệ thống chưa có VM.')}</tbody></table></div>`;
 }
 
-/* Hệ thống & Owner → system dialog: the DR block of that system (Backup module on). */
-async function drIntoSystemDialog(id) {
-  if (!featureOn('backup')) return;
-  try {
-    const d = await api.dr.report();
-    const s = d.systems.find(x => x.id === id);
-    const host = $('#spDialogBody .sp-dialog-body');
-    if (s && host) host.insertAdjacentHTML('beforeend', `<div class="sp-h">Khôi phục &amp; DR ${DR_LV(s.level)}</div>${drVmTable(s)}`);
-  } catch (err) { /* DR block is optional on this dialog */ }
+/* Hệ thống & Owner → system pane: the DR block of system `id` from a DR report `d` ('' when it is not in it). */
+function drSystemHtml(d, id) {
+  const s = d.systems.find(x => x.id === id);
+  return s ? `<div class="sp-h">Khôi phục &amp; DR ${DR_LV(s.level)}</div>${drVmTable(s)}` : '';
 }
 
 /* Drill form defaults from the page data: the member VM with the newest backup. Only fields that are empty or still hold

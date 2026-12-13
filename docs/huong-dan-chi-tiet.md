@@ -1607,7 +1607,7 @@ Mã Opex chỉ hiện với người có quyền xem Chi phí. **Kế hoạch n�
   số VM. Máy không có host là *bare-metal*.
 - **Lọc**: trạng thái, model, *hết bảo hành Dell trong 30 / 90 / 180 / 365 ngày* (gồm máy đã hết), ô tìm kiếm, và bộ lọc
   **Owner** chung của app. Lọc theo owner giữ lại máy đang chạy VM của hệ thống được chọn (qua sổ CI).
-- **Chi tiết một máy** (bấm dòng; địa chỉ `#/hardware?s=<nguồn>&d=<id>`):
+- **Chi tiết một máy** (bấm dòng: khung bên phải, trên điện thoại là trang toàn màn hình; địa chỉ `#/hardware?s=<nguồn>&d=<id>`, máy ngoài bộ lọc vẫn mở được kèm nút *Xoá lọc*):
   - sức khoẻ từng phân hệ;
   - ổ đĩa (đánh dấu dự báo hỏng);
   - bộ nguồn, RAID, RAM;
@@ -1744,8 +1744,9 @@ Menu **Quy hoạch → Nhu cầu hạ tầng** (`#/demand`).
 - Độ tin cậy tính theo độ đầy đủ của vCPU, RAM và Disk / tên VM.
 - Từ 0,7 trở lên là *Đọc tự động*. Thấp hơn, chữ tự do hoặc nhãn lạ thì vào hàng chờ duyệt.
 - Nếu AI đã bật, ICO hỏi AI một lần (che tên, có hạn mức, ghi `ai_runs`). Kết quả AI **không được tin tự động**: luôn ở *Chờ duyệt*.
-- Màn duyệt đặt nội dung gốc (hiển thị an toàn: không script, không tải ảnh / link) cạnh các dòng đọc được. Admin sửa dòng, đổi loại,
-  rồi *Duyệt* hoặc *Bỏ qua*.
+- Danh sách yêu cầu nằm bên trái, bấm một dòng thì khung bên phải (điện thoại: toàn màn hình) hiện nội dung gốc (hiển thị an toàn: không script,
+  không tải ảnh / link) cùng các dòng đọc được; địa chỉ `#/demand?id=<số>` mở thẳng phiếu, kể cả phiếu ngoài bộ lọc (có nút *Xoá lọc*).
+  Admin bấm *Duyệt…* để mở form sửa dòng, đổi loại rồi *Duyệt*, hoặc *Bỏ qua*.
 - Nhãn chưa biết hiện ngay trên màn duyệt. Gán nhãn vào trường chuẩn thì mọi yêu cầu chưa ai duyệt được đọc lại.
 - Quyết định của người là cuối: SDP sửa nội dung sau đó cũng không đọc lại.
 
@@ -2005,7 +2006,7 @@ Menu **Vận hành → Backup → Khôi phục & DR** (`#/backup/dr`, cần modu
 - **VCSA**: mỗi 6 giờ đọc sức khoẻ và backup file-based của từng vCenter VMware qua vSphere Automation API (mở / đóng phiên `/api/session`,
   còn lại chỉ GET; cần vSphere 7.0 U2+). Sức khoẻ đỏ → VƯỢT NGƯỠNG, vàng / cam → THEO DÕI; chưa có lịch, lần gần nhất lỗi hoặc > 7 ngày không
   có bản thành công → CẢNH BÁO. Không đọc được (quyền) chỉ hiện trên trang.
-- Inbox nguồn *Khôi phục & DR* (gửi Discord mặc định từ CẢNH BÁO); hộp thoại hệ thống ở Hệ thống & Owner có khối DR từng VM.
+- Inbox nguồn *Khôi phục & DR* (gửi Discord mặc định từ CẢNH BÁO); khung chi tiết hệ thống ở Hệ thống & Owner (`#/systems?id=`) có khối DR từng VM.
 - DEMO: khi chưa có hệ thống nào, tạo 2 hệ thống mẫu (mức 1, 2) và một lần diễn tập cũ để trang có ví dụ.
 
 Kế hoạch diễn tập: hạn của hệ thống mức 1–2 = lần diễn tập gần nhất + 365 ngày (chưa diễn tập = quá hạn ngay; `dr/rules.drill_due`). Trang có khối
@@ -2057,7 +2058,7 @@ mình dùng, **không** thu tiền.
   bằng tổng mọi VM.
 - Khối **Dòng chi phí** (sankey): thành phần (CPU / RAM / Disk / Backup / License) → hệ thống → phòng ban, cộng từ chi phí từng VM của cùng báo cáo
   nên tổng bằng tổng showback. Giữ 15 hệ thống đắt nhất, phần còn lại gộp *Khác (n hệ thống)*; VM chưa có hệ thống ở nút *Chưa gán hệ thống*.
-  Rê chuột xem số tiền và % tổng, bấm hệ thống để mở hộp thoại. *Xem bảng* hiện cùng số liệu dạng bảng; màn hình ≤ 480 px mặc định hiện bảng.
+  Rê chuột xem số tiền và % tổng, bấm hệ thống để mở khung chi tiết hệ thống. *Xem bảng* hiện cùng số liệu dạng bảng; màn hình ≤ 480 px mặc định hiện bảng.
 - Hộp thoại hệ thống có khối chi phí; **cổng Owner** có cột *Chi phí hạ tầng / tháng* — owner chỉ thấy hệ thống của mình.
 
 API: `GET /api/showback?year=`, `PUT /api/showback/prices/{năm}` (Chi phí admin), `GET /api/showback/report.pdf|xlsx?year=`,
@@ -2065,7 +2066,7 @@ API: `GET /api/showback?year=`, `PUT /api/showback/prices/{năm}` (Chi phí admi
 
 ### Điểm sức khoẻ theo cluster / hệ thống (ICO v2 G10a)
 
-**Trang chủ → Điều hành**, khối *Điểm sức khoẻ*; thẻ cluster (`#/entity?type=ci&id=`) và hộp thoại hệ thống có phần phân rã.
+**Trang chủ → Điều hành**, khối *Điểm sức khoẻ*; thẻ cluster (`#/entity?type=ci&id=`) và khung chi tiết hệ thống có phần phân rã.
 
 - Điểm 0–100 tính từ **sự kiện đang mở** của kho sự kiện (mọi nguồn Inbox đã gắn CI) và **sự cố đang mở**:
 
