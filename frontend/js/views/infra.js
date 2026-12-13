@@ -39,8 +39,10 @@ async function renderInfraView() {
   infraBind();
   const target = infraTakeQuery();
   if (!infraState.data[infraState.sub]) mount.innerHTML = uiLoading();
+  const sub = infraState.sub, deepKey = target && (sub === 'alarms' ? target.alarm : sub === 'datastores' ? target.ds : '');
+  if (deepKey) infraState.sel[sub] = deepKey;
   await infraLoad();
-  infraRender();
+  infraRender(!!deepKey);      // the linked row opens in the same pass
   if (target) infraOpenTarget(target);
 }
 
@@ -66,8 +68,6 @@ function infraSyncUrl() {
 }
 
 function infraOpenTarget(t) {
-  if (t.alarm) { if (infraState.sub === 'alarms') infraSelect('alarms', t.alarm, true); return; }
-  if (t.ds) { if (infraState.sub === 'datastores') infraSelect('datastores', t.ds, true); return; }
   if (t.array) {
     const card = [...document.querySelectorAll('[data-infra-array]')].find(el => el.dataset.infraArray === t.array);
     if (!card) return;
@@ -157,7 +157,7 @@ function infraFilter(rows, text) {
   return rows.filter(r => (!infraState.onlyIssues || r.level !== 'ok') && (!q || text(r).toLowerCase().includes(q)));
 }
 /* Worst level first, then the main figure: a wide screen opens the first row, so it is the one that needs a decision. */
-const infraWorst = (list, n) => list.slice().sort((a, b) => (UI_LEVEL_RANK[a.level] ?? 9) - (UI_LEVEL_RANK[b.level] ?? 9) || n(b) - n(a));
+const infraWorst = (list, n) => list.slice().sort((a, b) => uiLevelCmp(a.level, b.level) || n(b) - n(a));
 
 const infraPill = (r) => uiPill(r.level, r.levelText || INFRA_LEVEL[r.level]);
 const infraDays = (v) => (v === null || v === undefined) ? '—' : fmtInt(v);
@@ -263,10 +263,10 @@ function infraStorage(data) {
   return `<div class="infra-arrays">${cards || uiNote('Không có mảng cần xử lý.')}</div><div class="sp-h" role="heading" aria-level="3">Volume / LUN ↔ datastore ↔ VM</div>${table}`;
 }
 
-function infraRender() {
+function infraRender(deep) {
   const mount = $('#infraMount');
   if (!mount) return;
-  const keep = uiSheetKeep(mount);
+  const sheetOpen = !!mount.querySelector('.hm-split.hm-open'), keep = uiSheetKeep(mount);
   const sub = infraState.sub, rows = infraState.data[sub] || [];
   mount.classList.toggle('infra-no-scope', sub === 'storage');   // storage has no scope row: keep the content where the other tabs put it
   const body = infraState.error ? uiError(infraState.error, 'data-infra-retry')
@@ -281,8 +281,9 @@ function infraRender() {
   if (typeof homeVerdictInbox === 'function') homeVerdictInbox(mount, null, INFRA_SOURCE[sub]);
   refreshIcons();
   if ($('#infraList')) {      // a re-render (filter, reload) keeps the open detail; a wide screen opens the first row when nothing is picked
-    infraState.sel[sub] = uiListPick('#infraList', 'infra', infraState.sel[sub]);
-    if (infraState.sel[sub]) infraSelect(sub, infraState.sel[sub], false);
+    if (!deep) infraState.sel[sub] = uiListPick('#infraList', 'infra', infraState.sel[sub]);
+    // a closed phone sheet loads nothing: the detail is fetched when it opens (deep link: open now; sheet kept across this redraw: reload into it)
+    if (infraState.sel[sub] && (uiWide() || sheetOpen || deep)) infraSelect(sub, infraState.sel[sub], deep);
     keep();
   }
 }

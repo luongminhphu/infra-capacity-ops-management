@@ -57,7 +57,7 @@ function ctRender(mount, deep, keep) {
   const vms = d.vms.filter(keep1), hosts = d.hosts.filter(keep1);
   // one list, worst level first, then the main figure (ready % of a VM, latency of a host); a wide screen opens its first row = the worst
   const items = [...hosts.map(r => ({ kind: 'host', r, n: r.latencyMs || 0 })), ...vms.map(r => ({ kind: 'vm', r, n: r.readyPct || 0 }))]
-    .sort((x, y) => (UI_LEVEL_RANK[x.r.level] ?? 9) - (UI_LEVEL_RANK[y.r.level] ?? 9) || y.n - x.n);
+    .sort((x, y) => uiLevelCmp(x.r.level, y.r.level) || y.n - x.n);
   const shown = items.slice(0, 200).map(({ kind, r }, i) => kind === 'host'
     ? row('host', r, i, `${ctN(r.latencyMs)} ms`, `${esc(r.cluster || '—')} · balloon ${ctN(r.balloonMB, 0)} MB`)
     : row('vm', r, i, `Ready ${ctN(r.readyPct, 2)}%`, `${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU · độ trễ ${ctN(r.latencyMs)} ms`)).join('');

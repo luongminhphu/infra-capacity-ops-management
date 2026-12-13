@@ -293,7 +293,11 @@ def _open(c):
 
 
 def _bind_evs(bs) -> List[Dict[str, Any]]:
-    return [ev(SOURCE_NAMES.get(b.source, b.source), b.role, b.label) for b in bs]
+    out = [ev(SOURCE_NAMES.get(b.source, b.source), b.role, b.label) for b in bs]
+    for e, b in zip(out, bs):
+        if b.source == "virtualization":
+            e["vcenterKey"] = b.source_key            # lets the VM's IP be looked up in the right vCenter
+    return out
 
 
 def _by_ip(rows):

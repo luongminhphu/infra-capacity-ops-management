@@ -48,9 +48,9 @@ function rkRender(deep) {
   const mount = $('#racksMount');
   if (!mount) return;
   const keep = uiSheetKeep(mount);
-  if (rkState.error) { mount.innerHTML = uiError(rkState.error, 'data-rk-reload'); return; }
+  if (rkState.error) { mount.innerHTML = uiError(rkState.error, 'data-rk-reload'); keep(); return; }
   const d = rkState.data, admin = uiIsAdmin();
-  const racks = rkRacks().slice().sort((a, b) => (UI_LEVEL_RANK[a.level] ?? 9) - (UI_LEVEL_RANK[b.level] ?? 9) || (b.pctU ?? 0) - (a.pctU ?? 0));      // worst first: the wide screen opens it
+  const racks = rkRacks().slice().sort((a, b) => uiLevelCmp(a.level, b.level) || (b.pctU ?? 0) - (a.pctU ?? 0));      // worst first: the wide screen opens it
   if (!racks.some(r => r.id === rkState.sel)) rkState.sel = racks.length && uiWide() ? racks[0].id : null;
   const rows = racks.map(r => `<li class="hm-row" role="option" id="rk-${r.id}" data-rk="${r.id}" aria-selected="${r.id === rkState.sel}">
       <span class="hm-lv lv-${esc(r.level)}" aria-hidden="true"></span>

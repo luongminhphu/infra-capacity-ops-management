@@ -48,9 +48,10 @@ function dcKpis(s, d) {
 
 /* One sentence: the worst of what the KPI strip counts. */
 function dcVerdict(s, d) {
-  const limit = Math.round(d.limitMonths / 12), total = s.total || 0, unk = s.unknown || 0;
+  const limit = Math.round(d.limitMonths / 12), total = s.total || 0;
+  const live = d.items.filter(a => !a.removed), unk = live.filter(a => a.noData).length;
   let lv = s.crit ? 'crit' : s.ge5 ? 'bad' : s.warn ? 'warn' : 'ok';
-  if (lv === 'ok' && total && unk >= total) lv = 'warn';       // nothing could be assessed: not "safe"
+  if (unk * 2 > live.length) lv = uiWorst(lv, 'warn');       // most of the fleet could not be assessed: not "safe"
   const noDate = unk ? `${fmtInt(unk)} thiết bị chưa có ngày đưa vào dùng — chưa đánh giá được vòng đời.` : '';
   const text = lv === 'ok' || !(s.ge5 || s.warn) ? (lv === 'ok' ? `Không thiết bị nào dùng từ ${limit} năm hoặc sắp hết bảo hành.` : '')
     : `${fmtInt(s.ge5)} thiết bị dùng từ ${limit} năm${s.crit ? `, ${fmtInt(s.crit)} không còn bảo hành phần cứng` : ''}${s.warn ? `; ${fmtInt(s.warn)} sắp đủ ${limit} năm hoặc hết bảo hành` : ''}.`;
@@ -72,7 +73,7 @@ function dcFiltered(items) {
   return items.filter(a => (dcState.showRemoved || !a.removed)
     && (!dcState.cat || a.category === dcState.cat)
     && (!dcState.age || a.ageBucket === dcState.age)
-    && (!dcState.level || a.level === dcState.level)
+    && (!dcState.level || (dcState.level === 'nodata' ? a.noData : a.level === dcState.level && !a.noData))      // no data is its own group, never "AN TOÀN"
     && (!dcState.onlyIssues || a.level !== 'ok')
     && (!q || [a.deviceId, a.serial, a.assetTag, a.brand, a.model, a.business, a.location, a.env].join(' ').toLowerCase().includes(q)));
 }
@@ -114,13 +115,12 @@ function dcRender(openSheet) {
   const allOn = shown.length > 0 && shown.every(a => dcState.sel.has(a.id));
   const keep = uiSheetKeep(mount);
   const limitY = Math.round(d.limitMonths / 12), warnY = Math.round(d.warnMonths / 12);
-  const sel = (id, label, options) => `<label class="field"><span>${label}</span><select id="${id}">${options}</select></label>`;
-  const more = `<details class="ui-more"${dcState.age || dcState.showRemoved ? ' open' : ''}><summary>Lọc thêm</summary><div class="ui-more-body">
-      ${sel('dcAge', 'Tuổi thiết bị', `${opt('', 'Mọi độ tuổi', dcState.age)}${Object.entries(DC_AGE).map(([k, t]) => opt(k, t, dcState.age)).join('')}`)}
+  const more = `<details class="ui-listbar-more"${dcState.age || dcState.showRemoved ? ' open' : ''}><summary>Lọc thêm</summary><div class="ui-listbar-more-body">
+      ${uiSelectField('dcAge', 'Tuổi thiết bị', `${opt('', 'Mọi độ tuổi', dcState.age)}${Object.entries(DC_AGE).map(([k, t]) => opt(k, t, dcState.age)).join('')}`)}
       <label class="infra-check"><input type="checkbox" id="dcRemoved"${dcState.showRemoved ? ' checked' : ''}> Hiện thiết bị đã thanh lý / luân chuyển</label></div></details>`;
   const bar = uiListBar({ qAttr: 'id="dcQ"', q: dcState.q, placeholder: 'Tên, SN, asset tag, model…', issuesAttr: 'id="dcIssues"', issues: dcState.onlyIssues,
-    extra: `${sel('dcCat', 'Nhóm thiết bị', `${opt('', 'Mọi nhóm', dcState.cat)}${opt('server', 'Máy chủ', dcState.cat)}${opt('storage', 'Lưu trữ', dcState.cat)}${opt('network', 'Mạng', dcState.cat)}${opt('other', 'Khác', dcState.cat)}`)}
-      ${sel('dcLevel', 'Trạng thái', `${opt('', 'Mọi trạng thái', dcState.level)}${opt('crit', 'VƯỢT NGƯỠNG', dcState.level)}${opt('bad', 'CẢNH BÁO', dcState.level)}${opt('warn', 'THEO DÕI', dcState.level)}${opt('ok', 'AN TOÀN', dcState.level)}`)}${more}` });
+    extra: `${uiSelectField('dcCat', 'Nhóm thiết bị', `${opt('', 'Mọi nhóm', dcState.cat)}${opt('server', 'Máy chủ', dcState.cat)}${opt('storage', 'Lưu trữ', dcState.cat)}${opt('network', 'Mạng', dcState.cat)}${opt('other', 'Khác', dcState.cat)}`)}
+      ${uiSelectField('dcLevel', 'Trạng thái', `${opt('', 'Mọi trạng thái', dcState.level)}${opt('crit', 'VƯỢT NGƯỠNG', dcState.level)}${opt('bad', 'CẢNH BÁO', dcState.level)}${opt('warn', 'THEO DÕI', dcState.level)}${opt('ok', 'AN TOÀN', dcState.level)}${opt('nodata', 'Chưa đủ dữ liệu', dcState.level)}`)}${more}` });
   const rule = `Ngưỡng: dùng từ ${limitY} năm CẢNH BÁO (không còn bảo hành phần cứng: VƯỢT NGƯỠNG), từ ${warnY} năm THEO DÕI. Thiết bị đủ ${limitY} năm trong năm kế hoạch được gợi ý ở Ngân sách → Kế hoạch năm sau → “Thay thế thiết bị” (Capex). Bảo hành / license: Opex có số serial trùng${d.opexDetail ? '' : ' (chi tiết hợp đồng cần quyền xem Chi phí)'}.`;
   const split = `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Thiết bị Data Center"><div class="hm-list">
         ${pick ? `<div class="hm-bulk"><label><input type="checkbox" id="dcSelAll"${allOn ? ' checked' : ''}> Chọn tất cả đang hiện</label></div><div class="dc-bulk" id="dcBulk" role="status"></div>` : ''}

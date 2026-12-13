@@ -66,7 +66,7 @@ function vdRender() {
   const noShort = (vdState.list || []).filter(v => !v.shortName).length;
   const lvOf = (v) => ((VD_STATUS[v.status] || ['na'])[0]);
   // worst status first (blocked, paused), then the bigger spend: a wide screen opens the first row
-  const sorted = list.slice().sort((a, b) => (UI_LEVEL_RANK[lvOf(a)] ?? 9) - (UI_LEVEL_RANK[lvOf(b)] ?? 9) || (b.opexTotal + b.capexTotal) - (a.opexTotal + a.capexTotal));
+  const sorted = list.slice().sort((a, b) => uiLevelCmp(lvOf(a), lvOf(b)) || (b.opexTotal + b.capexTotal) - (a.opexTotal + a.capexTotal));
   const anyLv = sorted.some(v => lvOf(v) !== 'ok');      // every vendor in use: no level column
   const rows = sorted.map(v => `<li class="hm-row" role="option" id="vd-opt-${esc(v.id)}" data-vd-id="${esc(v.id)}" aria-selected="${uiWide() && String(v.id) === String(vdState.sel)}">
       ${anyLv ? `<span class="hm-lv${lvOf(v) === 'ok' ? '' : ` lv-${esc(lvOf(v))}`}" aria-hidden="true"></span>` : ''}
@@ -92,7 +92,7 @@ function vdRender() {
   if (!list.length) return;
   const deep = vdState.deep && list.some(v => String(v.id) === String(vdState.sel));
   vdState.deep = false;
-  if (deep && !uiWide()) vdOpen(vdState.sel, false, true, true);      // a link: the phone sheet; wide screens take it from uiShowFirst
+  if (deep && !uiWide()) vdOpen(vdState.sel, false, true);      // a link: the phone sheet; wide screens take it from uiShowFirst
   else uiShowFirst(sorted.map(v => String(v.id)), String(vdState.sel), (id) => vdOpen(id, false, true));
 }
 
@@ -110,7 +110,7 @@ function vdBind() {
   mount.addEventListener('click', (e) => {
     if (spState.sub === 'vendors' && spHandleRef(e)) return;
     const row = spState.sub === 'vendors' && e.target.closest('[data-vd-id]');
-    if (row) vdOpen(row.dataset.vdId, false, false, true);
+    if (row) vdOpen(row.dataset.vdId, false, false);
   });
   mount.addEventListener('keydown', (e) => {
     if (spState.sub !== 'vendors' || !e.target.closest('#vdList')) return;
@@ -119,7 +119,7 @@ function vdBind() {
 }
 
 /* A vendor profile in the right pane (phones: a sheet); the edit form is a dialog on top. */
-async function vdOpen(id, focus, cached, open) {
+async function vdOpen(id, focus, cached) {
   vdState.sel = id;      // before the request: a slower answer of an earlier row must not replace this one
   let v = cached && vdState.profile && String(vdState.profile.id) === String(id) ? vdState.profile : null;   // typing in the search box re-renders the list: no new request
   if (!v) {
@@ -136,10 +136,10 @@ async function vdOpen(id, focus, cached, open) {
     ${hist('Hợp đồng', v.contracts.map(c => `<li>${spRefLink(c.code)} ${esc(c.title)}</li>`), 'Chưa có hợp đồng.')}
     ${hist('Opex', v.opex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} · FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</li>`), 'Chưa có khoản Opex.')}
     ${hist('Hạng mục Capex', v.capexItems.map(i => `<li>${spRefLink(i.projectCode)} ${esc(i.description)} · ${spMoney(i.amountGross)}</li>`), 'Chưa có hạng mục Capex.')}`;
+  uiSelHash({ vendor: String(id) }, true);      // before the sheet's history entry: both entries share one URL, so closing the sheet does not reload the page
   uiPaneOrDialog('#vdDetail', esc(v.label), v.shortName && v.shortName !== v.label ? v.shortName : '', body,
-    spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" id="vdEdit"><i data-lucide="pencil"></i>Sửa hồ sơ</button>' : '');
+    spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" id="vdEdit"><i data-lucide="pencil"></i>Sửa hồ sơ</button>' : '', '', 'vendor');
   uiListSelect('#vdList', 'vdId', String(id), focus);
-  uiSelHash({ vendor: String(id) }, open);      // after the sheet's history entry exists: Back lands on the list URL
   spOnce('#vdEdit', async () => vdEdit(v));
 }
 

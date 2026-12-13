@@ -168,7 +168,12 @@ const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not
           if (asked) await phone.click('#uiConfirm button[value=yes]');
         } else r.d = 'FAIL no assign select';
       }
+      const keepEl = await phone.evaluate((sel) => { const e = document.querySelector(sel); window.__rowEl = e; window.__sy = scrollY; window.__dlgSheet = !!document.querySelector('#spDialog.ui-sheet-dlg[open]'); return !!e; }, row);
       await closeSheet(phone).catch(() => {});
+      if (full && keepEl) {      // (i) closing the sheet must not redraw the page (the list DOM is the same); a #spDialog sheet must not move its scroll either (a split sheet scrolls to its row on purpose)
+        const same = await phone.evaluate(() => ({ connected: !!window.__rowEl && window.__rowEl.isConnected, dy: window.__dlgSheet ? Math.abs(scrollY - window.__sy) : 0 }));
+        if (!same.connected || same.dy > 2) hf.push(`closing the sheet redrew the page (connected=${same.connected} scroll moved ${same.dy}px)`);
+      }
       const still = await sheetOpen(phone);
       const st = await phone.evaluate(() => history.state && history.state.uiSheet);
       r.b = !still && !st ? 'pass' : `FAIL(open=${still} uiSheet=${st} url=${phone.url()})`;

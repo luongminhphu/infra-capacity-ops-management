@@ -105,7 +105,7 @@ function bpRender() {
     return !n && k !== bpState.group ? [] : [[k, `${esc(t)} (${n})`]];   // a view with no lines filters nothing
   }), 'Lọc theo nguồn');
   // worst first (over the ceiling, then warned), then in the plan, then the bigger amount: a wide screen opens the first row
-  const flagged = lines.map(l => ({ l, ...bpLineFlags(l, cut) })).sort((x, y) => (UI_LEVEL_RANK[x.level] ?? 9) - (UI_LEVEL_RANK[y.level] ?? 9) || y.l.included - x.l.included || y.l.amountGross - x.l.amountGross);
+  const flagged = lines.map(l => ({ l, ...bpLineFlags(l, cut) })).sort((x, y) => uiLevelCmp(x.level, y.level) || y.l.included - x.l.included || y.l.amountGross - x.l.amountGross);
   const anyLv = flagged.some(x => x.level !== 'na');      // no warning anywhere: no level column at all
   const rows = flagged.map(({ l, level, first }) => `<li class="hm-row has-pick${l.included ? '' : ' bp-out'}" role="option" id="bp-opt-${esc(l.id)}" data-bp-line="${esc(l.id)}" aria-selected="${l.id === bpState.line}">
       ${anyLv ? `<span class="hm-lv lv-${level}" aria-hidden="true"></span>` : ''}${editable ? `<input type="checkbox" class="hm-pick" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch: ${esc(l.title)}">` : `<span aria-hidden="true">${l.included ? '✓' : '—'}</span>`}
@@ -132,7 +132,7 @@ function bpRender() {
         <div class="panel-toolbar">${picker}${newBtn}${actions}</div>
       </div>
       ${editable ? '' : '<p class="muted-sub">Kế hoạch đã gửi duyệt hoặc bạn không có quyền sửa: các ô chỉ để xem.</p>'}
-      <details class="chart-table bp-cfg"><summary>Thông số kế hoạch và hướng dẫn thao tác</summary>
+      <details class="chart-table"><summary>Thông số kế hoạch và hướng dẫn thao tác</summary>
       <div class="form-grid-aligned bp-head">
         <label class="field"><span data-tip="Cộng thêm vào giá các khoản Opex đến kỳ gia hạn trong năm kế hoạch (trước VAT).">% tăng giá gia hạn</span><input type="number" min="0" max="100" step="0.5" data-bp-set="upliftPct" value="${esc(p.upliftPct)}" ${editable ? '' : 'disabled'}></label>
         <label class="field"><span data-tip="Mức tối đa của cả kế hoạch. Vượt trần thì các dòng ưu tiên thấp nằm dưới đường cắt.">Trần ngân sách sau VAT (đ)</span><input type="number" data-money min="0" step="1000000" data-bp-set="budgetCap" value="${esc(p.budgetCap ?? '')}" placeholder="Không đặt" ${editable ? '' : 'disabled'}></label>
@@ -172,7 +172,7 @@ function bpRender() {
   if (bpState.view !== 'dossier' && lines.length) {
     const deep = bpState.deep && lines.some(l => l.id === bpState.line);
     bpState.deep = false;
-    if (deep && !uiWide()) bpOpenLine(bpState.line, false, true);
+    if (deep && !uiWide()) bpOpenLine(bpState.line);
     else uiShowFirst(flagged.map(x => String(x.l.id)), String(bpState.line), (id) => bpOpenLine(Number(id)));
     if (deep) uiRevealSplit(mount);
   }
@@ -310,7 +310,7 @@ function bpFormData(isNew) {
 }
 
 /* A line in the right pane (phones: a sheet); the edit form stays a dialog on top. */
-function bpOpenLine(id, focus, open) {
+function bpOpenLine(id, focus) {
   const p = bpState.plan, l = p.lines.find(x => x.id === id);
   if (!l) return;
   bpState.line = id;
@@ -328,10 +328,10 @@ function bpOpenLine(id, focus, open) {
     ${l.detail ? dl('Chi tiết nguồn', esc(l.detail)) : ''}
     ${dl('Ghi chú', esc(l.note || '—'))}
     ${dl('Cập nhật', `${esc(l.updatedBy || '—')} ${esc(spTimeSafe(l.updatedAt))}`)}</dl>`;
+  uiSelHash({ line: String(id) }, true);      // before the sheet's history entry: both entries share one URL, so closing the sheet does not reload the page
   const host = uiPaneOrDialog('#bpDetail', esc(l.title), '', body,
-    p.can.edit ? '<button class="btn btn-primary btn-sm" type="button" id="bpEdit"><i data-lucide="pencil"></i>Sửa dòng</button>' : '', pills);
+    p.can.edit ? '<button class="btn btn-primary btn-sm" type="button" id="bpEdit"><i data-lucide="pencil"></i>Sửa dòng</button>' : '', pills, 'line');
   uiListSelect('#bpList', 'bpLine', String(id), focus);
-  uiSelHash({ line: String(id) }, open);      // after the sheet's history entry exists: Back lands on the list URL
   spOnce('#bpEdit', async () => bpEditLine(l));
   return host;
 }
@@ -438,7 +438,7 @@ function bpBind() {
     if (spHandleRef(e)) return;
     if (e.target.closest('[data-bp-inc]')) return;           // handled by change
     const row = e.target.closest('[data-bp-line]');
-    if (row) bpOpenLine(Number(row.dataset.bpLine), false, true);
+    if (row) bpOpenLine(Number(row.dataset.bpLine));
   });
   mount.addEventListener('change', async (e) => {
     if (spState.sub !== 'plan') return;

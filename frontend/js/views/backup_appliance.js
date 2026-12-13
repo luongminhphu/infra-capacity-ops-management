@@ -100,7 +100,7 @@ function bkaInstances(s) {
 
 function bkaIssues(s, g) {
   if (!s.issues.length) return uiEmpty('Không có vấn đề.');
-  const issues = s.issues.slice().sort((a, b) => (UI_LEVEL_RANK[a.level] ?? 9) - (UI_LEVEL_RANK[b.level] ?? 9));      // worst first: the wide screen opens it
+  const issues = s.issues.slice().sort((a, b) => uiLevelCmp(a.level, b.level));      // worst first: the wide screen opens it
   return `<section class="hm-split hm-sheet cp-split" data-sel-param="i" aria-label="Vấn đề"><div class="hm-list"><ul class="hm-rows" id="bkaIssueList" role="listbox" tabindex="0" aria-label="Vấn đề">${issues.map((i, n) => `
     <li class="hm-row" role="option" id="bka-i-${n}" data-bka-issue="${esc(i.id)}" aria-selected="${g.issue === i.id}"><span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
       <span class="hm-t">${esc(i.title)}</span><span class="hm-r"><b>${esc((UI_LEVELS[i.level] || UI_LEVELS.info)[1])}</b></span>

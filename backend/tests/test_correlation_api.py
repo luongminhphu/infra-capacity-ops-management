@@ -113,8 +113,11 @@ def test_top_rule_ignores_info_while_levelled_rows_exist():
 def test_vm_evidence_lines_get_the_vm_ip(monkeypatch):
     from app import vm_ip
     from app.correlation.service import _evidence_ips
-    monkeypatch.setattr(vm_ip, "index", lambda db: {("", "vm-a"): "10.0.0.7"})
+    monkeypatch.setattr(vm_ip, "index", lambda db: {("", "vm-a"): "10.0.0.7", ("vc1", "vm-a"): "10.1.1.1", ("vc2", "vm-a"): "10.2.2.2"})
     items = [{"detail": [{"source": "Ảo hoá", "field": "guest", "value": "VM-A"}, {"source": "Ảo hoá", "field": "guest", "value": "vm-gone"},
-                         {"source": "Opex", "field": "host", "value": "vm-a"}]}]
+                         {"source": "Opex", "field": "host", "value": "vm-a"}, {"source": "Sophos", "field": "guest", "value": "vm-a"},
+                         {"source": "Ảo hoá", "field": "guest", "value": "vm-a", "vcenterKey": "vc2"}]}]
     d = _evidence_ips(None, items)[0]["detail"]
     assert d[0]["ip"] == "10.0.0.7" and d[1]["ip"] is None and "ip" not in d[2]
+    assert "ip" not in d[3]                       # Sophos endpoint hostname: not a VM
+    assert d[4]["ip"] == "10.2.2.2"               # the line's own vCenter

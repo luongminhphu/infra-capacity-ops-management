@@ -196,7 +196,7 @@ function xcDraw(mount, dev, fnd) {
       <td>${r.dellEnd ? esc(uiDateTime(r.dellEnd, 'date')) : '—'}</td>
       <td class="wrap">${r.findings.slice(0, 4).map(x => `${xcLevel(x.level)} <span class="mono">${esc(x.code)}</span>`).join('<br>') || '—'}</td></tr>`).join('');
   const tabs = [['devices', `Thiết bị (${fmtInt(dev.total)})`], ['findings', `Phát hiện (${fmtInt(fnd.total)})`]];
-  const sel = (id, label, options) => `<label class="field"><span>${label}</span><select id="${id}" class="hw-filter">${options}</select></label>`;
+  const sel = (id, label, options) => uiSelectField(id, label, options, 'hw-filter');
   const bar = `<div class="sim-tabbar" role="tablist" aria-label="Đối soát">${tabs.map(([key, t]) => `<button class="sim-tab${key === xcState.tab ? ' active' : ''}" type="button" role="tab"
         aria-selected="${key === xcState.tab}" data-xc-tab="${key}">${esc(t)}</button>`).join('')}</div>
     ${uiListBar({ qAttr: 'id="xcQ"', q: xcState.q, placeholder: 'Serial, mã đối soát, tên…', issuesAttr: xcState.tab === 'findings' ? 'data-xc-issues' : '', issues: xcState.issues,
@@ -247,9 +247,10 @@ function xcDraw(mount, dev, fnd) {
     open.onkeydown = (e) => uiListKeys(e, 'xcOpen', xcState.cur, (k) => xcSelect(k, false, true), () => uiFocusDetail('#xcDetail'));
     if (!xcState.deep) xcState.cur = uiListPick('#xcList', 'xcOpen', xcState.cur) || null;      // a wide screen opens the first finding when nothing is picked
     keep();
-    if (xcState.cur && fnd.items.some(f => f.code === xcState.cur)) { xcSelect(xcState.cur, xcState.deep); xcState.deep = false; }
+    if (xcState.cur && fnd.items.some(f => f.code === xcState.cur)) xcSelect(xcState.cur, xcState.deep);
     else xcState.cur = null;
   }
+  xcState.deep = false;      // a deep link counts once, on whichever tab it landed
   refreshIcons();
 }
 

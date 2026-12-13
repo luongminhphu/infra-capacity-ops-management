@@ -34,7 +34,7 @@ async function renderIncidentsView() {
     const [list, stats, tlInc, tlChg] = await Promise.all([api.incidents.incidents({ query: p }), incState.stats || api.incidents.incidentStats({ query: { months: 6 } }),
       api.incidents.incidents({ query: { days: 30 } }).catch(() => null), api.changes.changeLog({ query: { days: 30 } }).catch(() => null)]);   // the timeline is optional
     incState.stats = stats;
-    const ordered = [...list.items].sort((a, b) => (UI_LEVEL_RANK[a.level] ?? 9) - (UI_LEVEL_RANK[b.level] ?? 9));   // stable: newest first inside a level
+    const ordered = [...list.items].sort((a, b) => uiLevelCmp(a.level, b.level));   // stable: newest first inside a level
     incState.rows = new Map(ordered.map(i => [String(i.id), i]));
     if (!id && !ordered.some(i => String(i.id) === String(incState.sel))) incState.sel = ordered.length ? String(ordered[0].id) : '';
     if (incState.tlChart) { incState.tlChart.dispose(); incState.tlChart = null; }
@@ -44,7 +44,7 @@ async function renderIncidentsView() {
     refreshIcons();
     keep();
     if (incState.sel) incSelect(incState.sel, false, !!id);
-  } catch (err) { mount.innerHTML = uiError(err.message); }
+  } catch (err) { mount.innerHTML = uiError(err.message); keep(); }      // nothing left to show: the open sheet's history entry closes
 }
 
 /* Right of the verdict sentence: how fast incidents are handled this month and where they cluster (the tables below

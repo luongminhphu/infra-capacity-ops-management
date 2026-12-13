@@ -64,7 +64,7 @@ function drVerdict(d) {
 function drRender(mount, deep, keep) {
   const d = drState.data, s = d.summary, admin = uiIsAdmin(), q = drState.q.toLowerCase();
   const systems = d.systems.filter(x => (!q || [x.code, x.name].some(v => v.toLowerCase().includes(q))) && (!drState.issues || x.level !== 'ok'))
-    .sort((a, b) => (UI_LEVEL_RANK[a.level] ?? 9) - (UI_LEVEL_RANK[b.level] ?? 9) || a.criticality - b.criticality);      // worst first: the wide screen opens it
+    .sort((a, b) => uiLevelCmp(a.level, b.level) || a.criticality - b.criticality);      // worst first: the wide screen opens it
   const vcsa = d.vcsa.map(v => `<tr><td>${DR_LV(v.level)}</td><td><b>${esc(v.vcenterKey)}</b><span class="muted-sub">${esc(v.location || '')}</span></td>
       <td>${drHealth(v.health)}</td>
       <td>${v.lastJobAt ? `${uiDateTime(v.lastJobAt, 'short')}<span class="muted-sub">${esc(v.lastJobStatus || '')}</span>` : '—'}</td>

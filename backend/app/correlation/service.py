@@ -144,12 +144,14 @@ def finding_out(f, cis: Dict[int, Dict[str, Any]]) -> Dict[str, Any]:
 
 
 VM_EVIDENCE = ("guest", "VM khớp")      # evidence lines whose value is a VM name (I01 / I02 guest address, I07 candidates)
+VM_EVIDENCE_SOURCES = ("Ảo hoá", "NetBackup")      # a Sophos "guest" line is an endpoint hostname, not a VM name
 
 
 def _evidence_ips(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Give the VM evidence lines of findings their IP (CLAUDE.md rule 9): a line with an "ip" key is a VM, the key is None when unknown."""
+    """Give the VM evidence lines of findings their IP (CLAUDE.md rule 9): a line with an "ip" key is a VM, the key is None when unknown.
+    A line that names its vCenter ("vcenterKey") is matched in that vCenter only."""
     from ..vm_ip import attach
-    attach(db, [e for f in items for e in f["detail"]], vm_key="value", vc_key=None, only=lambda e: e["field"] in VM_EVIDENCE)
+    attach(db, [e for f in items for e in f["detail"]], vm_key="value", only=lambda e: e["field"] in VM_EVIDENCE and e["source"] in VM_EVIDENCE_SOURCES)
     return items
 
 
