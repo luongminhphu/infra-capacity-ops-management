@@ -902,6 +902,7 @@ const uiLevelText = (lv) => (UI_LEVELS[lv] || [])[1] || '';
 /* Shown text of the chosen option of a <select> ('' when none) — for the "Ghi chú" sheet of an export. */
 const uiSelectText = (el) => (el && el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].textContent.trim() : '');
 async function uiExportList({ btn = null, filename, title, cols, rows, notes = [] }) {
+  const was = btn ? btn.disabled : false;       // a redraw meanwhile may have set it: keep that
   if (btn) btn.disabled = true;
   try {
     if (typeof rows === 'function') {
@@ -917,7 +918,7 @@ async function uiExportList({ btn = null, filename, title, cols, rows, notes = [
       { name: title, columns, rows },
       { name: 'Ghi chú', columns: [{ key: 'k', label: 'Mục' }, { key: 'v', label: 'Giá trị' }], rows: info }] } }, `${filename}.xlsx`);
   } catch (err) { uiAlert(`Không xuất được Excel: ${err.message}`); }
-  finally { if (btn) btn.disabled = false; }
+  finally { if (btn) btn.disabled = was; }
 }
 
 /* Download what an API endpoint returns (PDF / Excel / CSV). Throws ApiError with the server's detail. */

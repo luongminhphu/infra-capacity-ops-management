@@ -35,6 +35,13 @@ Gate 2 mở rộng (30 file): PASS WITH CONCERNS, không Blocker → T-E07.
 - GX2-F7 [Minor] chữ lệch màn hình (vcaccess, sla fmt, find guard) → Accepted.
 - GX2-F8 [Minor] nhãn trùng Backup → Accepted: "Excel báo cáo".
 - Q2 Opex chỉ 200 dòng (PAGE_MAX) → Deferred: ghi chú "chỉ N / tổng" đủ cho lần này; nâng trần xuất khi chủ SP cần.
+Gate 2 vòng 2: PASS WITH CONCERNS.
+- GX3-N1 [Major] dự án cải tạo xuất lệch khi đang tìm → Accepted: đang tìm thì xuất đúng dự án tìm thấy, chờ kết quả thì báo.
+- GX3-N2 [Minor] xcheck nút không tắt khi lọc hết → Accepted: `xcShownFindings` dùng chung danh sách / file / nút.
+- GX3-N3 [Minor] xcheck thiếu cột bỏ qua → Accepted: 3 cột khi trạng thái "Đã bỏ qua".
+- GX3-N4 [Minor] config_audit nút không tắt khi 0 dòng → Accepted (spend / quote giữ: danh sách tải ở server, nút luôn bật).
+- GX3-N5 [Minor] ghi chú "Tìm" backup job lệch 350 ms debounce → Deferred (hiếm, chỉ ghi chú).
+- GX3-N6 [Minor] helper bật lại nút sai → Accepted: giữ trạng thái trước.
 
 # CHALLENGES — ICO tự mô tả (10/12)
 

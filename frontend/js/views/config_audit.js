@@ -74,7 +74,7 @@ function cfgRender(mount) {
       <div class="form-grid-aligned"><label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${opt('', 'Mọi quy tắc')}${d.rules.map(r => opt(r.rule, r.label)).join('')}</select></label>
         <label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label>
 </div>
-      <div class="panel-toolbar">${uiXlsxButton('data-cfg-list')}</div>
+      <div class="panel-toolbar">${uiXlsxButton(`data-cfg-list${rows.length ? '' : ' disabled'}`)}</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức · mã</th><th>Quy tắc (yêu cầu)</th><th>Đối tượng</th><th>Hiện tại</th><th><span class="sr-only">Hành động</span></th></tr></thead>
         <tbody>${findRows || uiEmptyRow(5, 'Không có lệch cấu hình khớp bộ lọc.')}</tbody></table></div>
       ${rows.length > 500 ? `<p class="muted-sub">Hiện 500 / ${uiNumber(rows.length)} dòng — lọc thêm hoặc xuất Excel.</p>` : ''}</section>
