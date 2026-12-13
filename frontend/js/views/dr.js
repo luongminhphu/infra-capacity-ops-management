@@ -3,7 +3,7 @@
    file-based backup, restore drill log. Data: dr (dr/service.report — same as the PDF / Excel and Inbox).
    Drills: admin (server-checked).
    ========================================================= */
-const drState = { q: '', data: null };
+const drState = { q: '', sel: '', data: null };
 const DR_LV = (lv) => (lv === 'na' ? uiTag('không xác định') : uiLevelPill(lv));
 const drDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
 
@@ -13,6 +13,7 @@ async function renderDrView() {
   drBind(mount);
   const p = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (p.has('q')) drState.q = p.get('q');
+  if (p.has('sys')) drState.sel = p.get('sys');
   mount.innerHTML = uiLoading();
   try {
     drState.data = await api.dr.report({ cache: { onFresh: apiFreshRedraw(mount, renderDrView) } });
@@ -34,14 +35,12 @@ function drHealth(h) {
 const drReason = (r) => { const t = String(r).replace(/^([a-z]+): /, (m, k) => (DR_HEALTH[k] ? `${DR_HEALTH[k]}: ` : m)); return t.charAt(0).toUpperCase() + t.slice(1); };
 const drReasons = (list) => esc((list || []).map(drReason).join('; ') || '—');
 
-function drSystemRow(s) {
-  return `<tr class="infra-row" tabindex="0" data-dr-sys="${esc(s.id)}"><td>${DR_LV(s.level)}</td>
-    <td><b>${esc(s.code)}</b><span class="muted-sub">${esc(s.name)}</span></td>
-    <td class="num">${esc(s.criticality)}<span class="muted-sub">RPO ${uiNumber(s.rpoHours)} giờ</span></td>
-    <td class="num">${uiNumber(s.protected)} / ${uiNumber(s.vms)}${s.overRpo ? `<span class="muted-sub">${uiNumber(s.overRpo)} quá RPO</span>` : ''}</td>
-    <td class="num">${uiNumber(s.immutable)}</td>
-    <td>${s.lastDrill ? `${drDate(s.lastDrill.on)}<span class="muted-sub">${esc(s.lastDrill.resultLabel)}${s.lastDrill.rtoMinutes !== null ? ` · RTO ${uiNumber(s.lastDrill.rtoMinutes)} phút` : ''}</span>` : '—'}</td>
-    <td class="wrap">${drReasons(s.reasons)}</td></tr>`;
+function drSystemRow(s, i) {
+  return `<li class="hm-row" role="option" id="dr-r-${i}" data-dr-sys="${esc(s.id)}" aria-selected="${drState.sel === String(s.id)}">
+    <span class="hm-lv lv-${esc(s.level === 'na' ? 'ok' : s.level)}" aria-hidden="true"></span><span class="hm-t">${esc(s.code)} <span class="muted-sub">${esc(s.name)}</span></span>
+    <span class="hm-r"><b>Mức ${esc(s.criticality)}</b>RPO ${uiNumber(s.rpoHours)} giờ</span>
+    <span class="hm-m">${uiNumber(s.protected)} / ${uiNumber(s.vms)} VM có backup${s.overRpo ? ` · ${uiNumber(s.overRpo)} quá RPO` : ''} · ${uiNumber(s.immutable)} immutable ·
+      ${s.lastDrill ? `diễn tập ${drDate(s.lastDrill.on)} (${esc(s.lastDrill.resultLabel)})` : 'chưa diễn tập'}<span class="muted-sub">${drReasons(s.reasons)}</span></span></li>`;
 }
 
 /* Verdict: worst level over systems and VCSA; the sentence counts what the KPI strip does not say together. */
@@ -91,9 +90,10 @@ function drRender(mount) {
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức QT</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
         <tbody>${dueRows || uiEmptyRow(5, 'Không có hệ thống nào sắp đến hạn diễn tập.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div><p class="panel-sub">Bấm một dòng để xem từng VM.</p>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Hệ thống</th><th class="num">Mức QT</th><th class="num">VM có backup</th>
-        <th class="num">Immutable</th><th>Diễn tập gần nhất</th><th>Lý do</th></tr></thead>
-        <tbody>${systems.map(drSystemRow).join('') || uiEmptyRow(7, 'Chưa có hệ thống — tạo ở Tài sản & Tuân thủ → Hệ thống & Owner.')}</tbody></table></div></section>
+      ${systems.length ? `<section class="hm-split hm-sheet cp-split" aria-label="Hệ thống"><div class="hm-list"><ul class="hm-rows" id="drList" role="listbox" tabindex="0" aria-label="Hệ thống">${systems.map(drSystemRow).join('')}</ul>
+        <p class="hm-hint"><span>${uiNumber(systems.length)} hệ thống</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
+        <div class="hm-detail" id="drDetail" aria-live="polite">${uiEmpty('Chọn một hệ thống ở danh sách bên trái.')}</div></section>`
+        : uiEmpty('Chưa có hệ thống — tạo ở Tài sản & Tuân thủ → Hệ thống & Owner.')}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">VCSA — sức khoẻ và backup</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>vCenter</th><th>Sức khoẻ</th><th>Backup gần nhất</th><th>Lý do</th></tr></thead>
         <tbody>${vcsa || uiEmptyRow(5, 'Chưa đọc VCSA nào (mỗi 6 giờ một lần).')}</tbody></table></div></section>
@@ -112,12 +112,20 @@ function drRender(mount) {
         <button class="btn btn-primary btn-sm" type="button" data-dr-add>Lưu lần diễn tập</button>` : ''}</section>`;
   refreshIcons();
   drFill();
+  if (drState.sel && $('#drList')) drSelect(drState.sel, false);      // a re-render (search, drill saved) keeps the open detail
 }
 
-function drSystemDialog(id) {
-  const s = drState.data.systems.find(x => String(x.id) === String(id));
-  if (!s) return;
-  uiPanelDialog(`${esc(s.code)} — ${esc(s.name)}`, drVmTable(s), '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
+/* Select a system row: mark it, keep the deep link, show its VMs in the pane (phones: a full-screen sheet). */
+function drSelect(id, open, focus) {
+  drState.sel = String(id);
+  uiListSelect('#drList', 'drSys', id, focus);
+  uiSetHashParams({ sys: String(id) });
+  const s = drState.data.systems.find(x => String(x.id) === String(id)), box = $('#drDetail');
+  if (!box) return;
+  box.innerHTML = `<button class="btn btn-ghost btn-sm hm-back" type="button" data-dr-back><i data-lucide="arrow-left"></i>Về danh sách</button>${s
+    ? `<div class="panel-title" role="heading" aria-level="3">${esc(s.code)} — ${esc(s.name)} ${DR_LV(s.level)}</div>${drVmTable(s)}` : uiNote('Hệ thống này không còn trong danh sách.')}`;
+  refreshIcons();
+  if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
 }
 
 function drVmTable(s) {
@@ -166,10 +174,13 @@ function drBind(mount) {
     clearTimeout(drBind.t);
     drBind.t = setTimeout(() => { const pos = e.target.selectionStart; drRender(mount); const el = mount.querySelector('[data-dr-q]'); el.focus(); el.setSelectionRange(pos, pos); }, 300);
   });
-  const open = (e) => { const r = e.target.closest('[data-dr-sys]'); if (r && !e.target.closest('a')) drSystemDialog(r.dataset.drSys); };
-  mount.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(e); });
+  mount.addEventListener('keydown', (e) => {
+    if (e.target.id === 'drList') uiListKeys(e, 'drSys', drState.sel, (k) => drSelect(k, false, true), () => uiFocusDetail('#drDetail'));
+  });
   mount.addEventListener('click', async (e) => {
-    open(e);
+    if (e.target.closest('[data-dr-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
+    const sys = e.target.closest('[data-dr-sys]');
+    if (sys && !e.target.closest('a')) drSelect(sys.dataset.drSys, true);
     const dl = e.target.closest('[data-dr-dl]');
     try {
       if (dl) return ({ pdf: api.dr.reportPdf, xlsx: api.dr.reportXlsx })[dl.dataset.drDl].download(undefined, `ICO_Khoi_phuc_DR.${dl.dataset.drDl}`);

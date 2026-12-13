@@ -39,7 +39,7 @@ Rà điểm độ trễ cao → Rust nếu hiệu quả hơn; tối ưu UI/UX; p
 | P1a-2 | `endpoint/match` chuẩn hoá VM một lần / vòng cmdb, `norm_ip` cache chuỗi | — | TB | done |
 | P1b-1 | MENU (D4) + PAGE_TAB_GROUPS backup + alias + link backend + test + docs (Thông số host / HĐH guest giữ ở Kiểm kê, Gate 2 F1) | P1a merge | TB | done |
 | P1c-1 | chuẩn hm-split + uiSheet (chặn chưa lưu), Tài chính hẹp = sheet toàn màn, Client & RPO sheet, detail_audit.js | P1b merge | Cao | done |
-| P1c-2 | Dialog lớn → khung phải (Datastore, Alarm, Nghẽn, Flex vấn đề, DR, Thiết bị DC, Đối soát, Ngân sách năm sau, NCC) | P1c-1 | TB | todo |
+| P1c-2 | Dialog lớn → khung phải (Datastore, Alarm, Nghẽn, Flex vấn đề, DR, Thiết bị DC, Đối soát, Ngân sách năm sau, NCC) | P1c-1 | TB | doing |
 | P1c-3 | Đổi trang / thay mount → khung phải (OME, Rollout, Ransomware, ITSM, So sánh báo giá, Dự án, Nhật ký thay đổi, Phát hiện, Hệ thống) | P1c-1 | Cao | todo |
 | P1d-1 | `uiSpark` + biểu đồ có endpoint sẵn (ref §C) | P1c | TB | todo |
 | P1d-2 | Treemap datastore (ngoại lệ U-05), heatmap lỗi backup + endpoint gom, bảo hành theo quý | P1d-1 | TB | todo |

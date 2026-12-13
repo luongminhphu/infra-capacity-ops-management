@@ -3,7 +3,7 @@
    (realtime, 15 minutes averaged at each sync). Data: contention (contention/service.report — same as Inbox).
    Separate from the overcommit % of the Capacity tab (allocation vs threshold).
    ========================================================= */
-const ctnState = { q: '', data: null, chart: null, hm: { metric: 'readyP95', days: 7, data: null, chart: null } };
+const ctnState = { q: '', sel: '', days: 7, data: null, chart: null, hm: { metric: 'readyP95', days: 7, data: null, chart: null } };
 const CT_HM = { readyP95: 'CPU ready p95 (%)', costopP95: 'Co-stop p95 (%)', contendedPct: 'VM nghẽn CPU ready (%)' };
 const CT_LV = (lv) => uiLevelPill(lv === 'ok' ? 'ok' : lv);
 const ctN = (v, d = 1) => (v === null || v === undefined ? '—' : uiNumber(v, d));
@@ -14,6 +14,7 @@ async function renderContentionView() {
   ctBind(mount);
   const p = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (p.has('q')) ctnState.q = p.get('q');
+  if (p.has('sel')) ctnState.sel = p.get('sel');
   mount.innerHTML = uiLoading();
   try {
     ctnState.data = await apiShared(api.contention.report, 60000);
@@ -45,14 +46,12 @@ function ctVerdict(d) {
 function ctRender(mount) {
   const d = ctnState.data, s = d.summary, t = d.thresholds;
   const vms = d.vms.filter(ctMatch);
-  const vmRows = vms.slice(0, 200).map(r => `<tr class="infra-row" tabindex="0" data-ct-open="vm|${esc(r.vcenterKey)}|${esc(r.name)}" data-ct-ip="${esc(r.ip || '')}">
-      <td>${CT_LV(r.level)}</td><td>${uiEntityLink('vm', r.name, r.vcenterKey)} ${uiVmIp(r.ip)}
-        <span class="muted-sub">${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU</span></td>
-      <td class="num">${ctN(r.readyPct, 2)}</td><td class="num">${ctN(r.costopPct, 2)}</td><td class="num">${ctN(r.balloonMB, 0)}</td>
-      <td class="num">${ctN(r.swappedMB, 0)}</td><td class="num">${ctN(r.latencyMs)}</td><td class="wrap">${esc(r.reasons.join('; '))}</td></tr>`).join('');
-  const hostRows = d.hosts.filter(ctMatch).map(r => `<tr class="infra-row" tabindex="0" data-ct-open="host|${esc(r.vcenterKey)}|${esc(r.name)}">
-      <td>${CT_LV(r.level)}</td><td>${uiEntityLink('host', r.name, r.vcenterKey)}<span class="muted-sub">${esc(r.cluster || '—')}</span></td>
-      <td class="num">${ctN(r.latencyMs)}</td><td class="num">${ctN(r.balloonMB, 0)}</td><td class="wrap">${esc(r.reasons.join('; '))}</td></tr>`).join('');
+  const row = (kind, r, i, right, meta) => `<li class="hm-row" role="option" id="ct-r-${i}" data-ct-open="${esc(`${kind}|${r.vcenterKey}|${r.name}`)}" aria-selected="${ctnState.sel === `${kind}|${r.vcenterKey}|${r.name}`}">
+      <span class="hm-lv lv-${esc(r.level)}" aria-hidden="true"></span><span class="hm-t">${esc(r.name)}${kind === 'vm' ? ` ${uiVmIp(r.ip)}` : ''}</span>
+      <span class="hm-r"><b>${right}</b></span><span class="hm-m">${meta}${r.reasons.length ? `<span class="muted-sub">${esc(r.reasons.join('; '))}</span>` : ''}</span></li>`;
+  const hosts = d.hosts.filter(ctMatch);
+  const items = [...vms.slice(0, 200).map((r, i) => row('vm', r, i, `Ready ${ctN(r.readyPct, 2)}%`, `${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU · độ trễ ${ctN(r.latencyMs)} ms`)),
+    ...hosts.map((r, i) => row('host', r, 200 + i, `${ctN(r.latencyMs)} ms`, `Host · ${esc(r.cluster || '—')} · balloon ${ctN(r.balloonMB, 0)} MB`))].join('');
   const clRows = d.clusters.filter(c => !ctnState.q || c.cluster.toLowerCase().includes(ctnState.q.toLowerCase())).map(c => `<tr>
       <td>${CT_LV(c.level)}</td><td>${uiEntityLink('cluster', c.cluster, c.vcenterKey)}<span class="muted-sub">${esc(c.vcenterKey)}</span></td>
       <td class="num">${uiNumber(c.hot)} / ${uiNumber(c.vms)}</td><td class="num">${uiNumber(c.sharePct, 1)}%</td><td class="num">${uiNumber(c.readyAvg, 2)}%</td></tr>`).join('');
@@ -69,20 +68,15 @@ function ctRender(mount) {
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Cluster</th><th class="num">VM nghẽn</th><th class="num">Tỷ lệ</th><th class="num">CPU ready TB</th></tr></thead>
         <tbody>${clRows || uiEmptyRow(5, 'Chưa có số đo.')}</tbody></table></div></section>
     ${ctHmShell()}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">VM (nghẽn nhiều nhất trước)</div>
-      <p class="panel-sub">Bấm một dòng để xem xu hướng 7 / 30 ngày.</p>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>VM</th><th class="num" data-tip="Phần trăm thời gian VM sẵn sàng chạy nhưng phải chờ CPU vật lý của host.">Ready %</th>
-        <th class="num" data-tip="Phần trăm thời gian VM nhiều vCPU phải dừng một số vCPU để chờ các vCPU còn lại được xếp lịch.">Co-stop %</th>
-        <th class="num" data-tip="RAM driver balloon trong VM đang trả lại cho host khi host thiếu RAM.">Balloon MB</th>
-        <th class="num" data-tip="RAM của VM bị host đẩy ra đĩa: chậm hơn balloon nhiều lần.">Swap MB</th>
-        <th class="num" data-tip="Thời gian trung bình một lệnh đọc / ghi đĩa chờ được xử lý.">Độ trễ ms</th><th>Lý do</th></tr></thead>
-        <tbody>${vmRows || uiEmptyRow(8, 'Không có VM khớp.')}</tbody></table></div>
-      ${vms.length > 200 ? `<p class="muted-sub">Hiện 200 / ${uiNumber(vms.length)} VM — lọc thêm để xem phần còn lại.</p>` : ''}</section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Host</div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>Host</th><th class="num">Độ trễ ms</th><th class="num">Balloon MB</th><th>Lý do</th></tr></thead>
-        <tbody>${hostRows || uiEmptyRow(5, 'Không có host khớp.')}</tbody></table></div></section>`;
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">VM và host (nghẽn nhiều nhất trước)</div>
+      <p class="panel-sub">Bấm một dòng để xem số đo và xu hướng 7 / 30 ngày: CPU ready, co-stop, balloon, swap, độ trễ disk.</p>
+      ${items ? `<section class="hm-split hm-sheet cp-split" aria-label="VM và host nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="VM và host">${items}</ul>
+        <p class="hm-hint"><span>${uiNumber(Math.min(vms.length, 200))} / ${uiNumber(vms.length)} VM · ${uiNumber(hosts.length)} host</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
+        <div class="hm-detail" id="ctDetail" aria-live="polite">${uiEmpty('Chọn một VM hoặc host ở danh sách bên trái.')}</div></section>` : uiEmpty('Không có VM hay host khớp.')}
+      ${vms.length > 200 ? `<p class="muted-sub">Hiện 200 / ${uiNumber(vms.length)} VM — lọc thêm để xem phần còn lại.</p>` : ''}</section>`;
   refreshIcons();
   ctHmLoad(mount);
+  if (ctnState.sel && $('#ctList')) ctSelect(ctnState.sel, false);      // a re-render (search, heatmap click) keeps the open detail
 }
 
 /* Heatmap cluster × time from contention/heatmap (metrics kind "cluster", written at each sync). */
@@ -145,21 +139,31 @@ function ctHmDraw(body, d) {
   });
 }
 
-async function ctOpen(kind, vc, name, days = 7, ip = '') {
-  const body = (h) => `<div class="form-grid-aligned"><label class="field"><span>Khoảng</span><select data-nodirty data-ct-days="${esc(kind)}|${esc(vc)}|${esc(name)}">
+/* Select a VM / host row (key = kind|vcenter|name): mark it, keep the deep link, load the trend into the pane (phones: a sheet). */
+async function ctSelect(key, open, focus) {
+  ctnState.sel = key;
+  uiListSelect('#ctList', 'ctOpen', key, focus);
+  uiSetHashParams({ sel: key });
+  const box = $('#ctDetail');
+  if (!box) return;
+  const [kind, vc, ...rest] = key.split('|'), name = rest.join('|'), days = ctnState.days;
+  const r = (kind === 'vm' ? ctnState.data.vms : ctnState.data.hosts).find(x => x.vcenterKey === vc && x.name === name);
+  if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
+  const body = (h) => `<button class="btn btn-ghost btn-sm hm-back" type="button" data-ct-back><i data-lucide="arrow-left"></i>Về danh sách</button>
+    <div class="panel-title" role="heading" aria-level="3">${kind === 'vm' ? 'VM' : 'Host'} ${uiEntityLink(kind, name, vc)}${kind === 'vm' && r ? ` ${uiVmIp(r.ip)}` : ''} ${r ? CT_LV(r.level) : ''}</div>
+    ${r ? `<p class="muted-sub">${esc(r.cluster || '—')} · ${esc(vc)}${r.reasons.length ? ` · ${esc(r.reasons.join('; '))}` : ''}</p>` : ''}
+    <div class="form-grid-aligned"><label class="field"><span>Khoảng</span><select data-nodirty data-ct-days>
       ${[7, 30].map(n => `<option value="${n}"${n === days ? ' selected' : ''}>${n} ngày</option>`).join('')}</select></label></div>${h}`;
-  uiPanelDialog(`${kind === 'vm' ? 'VM' : 'Host'} ${esc(name)}${kind === 'vm' ? ` ${uiVmIp(ip)}` : ''}`, body(uiLoading()), '<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
+  box.innerHTML = body(uiLoading());
   let h;
   try { h = await api.contention.history({ query: { kind, name, vc, days } }); }
-  catch (err) { $('#spDialogBody .sp-dialog-body').innerHTML = uiError(err.message); return; }
+  catch (err) { if (ctnState.sel === key) box.innerHTML = body(uiError(err.message)); return; }
+  if (ctnState.sel !== key || ctnState.days !== days) return;      // another row / range was picked meanwhile
   const keys = Object.keys(h);
   const n = keys.length ? h[keys[0]].length : 0;
-  $('#spDialogBody .sp-dialog-body').innerHTML = body(n < 2 ? uiNote(`Chưa đủ số đo để vẽ xu hướng: mới có ${n} lần đọc, cần ít nhất 2. Biểu đồ hiện sau lần đồng bộ vCenter kế tiếp.`)
+  box.innerHTML = body(n < 2 ? uiNote(`Chưa đủ số đo để vẽ xu hướng: mới có ${n} lần đọc, cần ít nhất 2. Biểu đồ hiện sau lần đồng bộ vCenter kế tiếp.`)
     : '<div class="infra-chart"><canvas id="ctChart" aria-label="Xu hướng nghẽn tài nguyên"></canvas></div>');
-  $('#spDialogBody').onchange = (e) => {
-    const sel = e.target.closest('[data-ct-days]');
-    if (sel) { const [k, v, nm] = sel.dataset.ctDays.split('|'); ctOpen(k, v, nm, Number(sel.value), ip); }
-  };
+  refreshIcons();
   if (n < 2) return;
   if (ctnState.chart) { ctnState.chart.destroy(); ctnState.chart = null; }
   const pal = chartPalette();
@@ -193,13 +197,20 @@ function ctBind(mount) {
     ctHmLoad(mount);
     mount.querySelectorAll('[data-ct-hm-metric]').forEach(x => { x.value = ctnState.hm.metric; });
   });
-  const open = (e) => {
-    if (e.target.closest('a')) return;
+  mount.addEventListener('change', (e) => {
+    if (!e.target.closest('[data-ct-days]')) return;
+    ctnState.days = Number(e.target.value);
+    ctSelect(ctnState.sel, false);
+  });
+  mount.addEventListener('click', (e) => {
+    if (e.target.closest('[data-ct-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     const row = e.target.closest('[data-ct-open]');
-    if (row) { const [k, vc, ...name] = row.dataset.ctOpen.split('|'); ctOpen(k, vc, name.join('|'), 7, row.dataset.ctIp || ''); }
-  };
-  mount.addEventListener('click', open);
-  mount.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(e); });
+    if (row && !e.target.closest('a')) ctSelect(row.dataset.ctOpen, true);
+  });
+  mount.addEventListener('keydown', (e) => {
+    if (e.target.id !== 'ctList') return;
+    uiListKeys(e, 'ctOpen', ctnState.sel, (k) => ctSelect(k, false, true), () => uiFocusDetail('#ctDetail'));
+  });
 }
 
 /* Entity cards (VM / host): the latest figures. */

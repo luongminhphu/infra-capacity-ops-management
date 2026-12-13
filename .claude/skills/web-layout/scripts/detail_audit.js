@@ -13,6 +13,11 @@ const PAGES = [
   ['#/incidents', '#incList .hm-row', '#incDetail', 'id'],
   ['#/assets/racks', '#rkList .hm-row', '#racksMount .hm-detail', 'id'],
   ['#/backup/clients', '#bkClientList .hm-row', '#bkClientDetail', 'sel'],
+  ['#/health', '#infraList .hm-row', '#infraDetail', 'ds'],
+  ['#/health/alarms', '#infraList .hm-row', '#infraDetail', 'alarm'],
+  ['#/capacity/contention', '#ctList .hm-row', '#ctDetail', 'sel'],
+  ['#/backup/appliance', '#bkaIssueList .hm-row', '#bkaIssueDetail', 'i'],
+  ['#/backup/dr', '#drList .hm-row', '#drDetail', 'sys'],
   ['#/budget/opex', '.sp-split [role="option"]', '.sp-detail'],
   ['#/contracts', '.sp-split [role="option"]', '.sp-detail'],
   ['#/contracts/payments', '.sp-split [role="option"]', '.sp-detail'],
@@ -48,6 +53,7 @@ const FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not
       const sc = await wide.evaluateHandle(SCROLLER(row));
       const scrollable = !!sc.asElement();
       if (scrollable) await sc.evaluate(e => { e.scrollTop = Math.min(120, e.scrollHeight - e.clientHeight); });
+      else await rows.first().scrollIntoViewIfNeeded();      // the list lies low on a long page: bring it into view (the page scroll is not what is measured)
       await wide.waitForTimeout(200);
       const before = scrollable ? await sc.evaluate(e => e.scrollTop) : 0;
       if (scrollable && before <= 0) throw new Error('list did not scroll');

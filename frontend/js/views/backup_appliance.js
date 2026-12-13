@@ -8,7 +8,7 @@ const BKA_ISO = /^\d{4}-\d\d-\d\dT/;
 
 function bkaState() {
   const st = bkState();
-  if (!st.app) st.app = { data: null, error: null, loading: false, seq: 0, source: '', focus: '', comps: [] };
+  if (!st.app) st.app = { data: null, error: null, loading: false, seq: 0, source: '', focus: '', issue: '', openIssue: false, comps: [] };
   return st.app;
 }
 
@@ -97,10 +97,14 @@ function bkaInstances(s) {
   return bkaTable(['Instance', 'Loại', 'Phiên bản', 'Trạng thái theo node', 'Immutable', 'IP'], rows, 'Chưa đọc được instance.');
 }
 
-function bkaIssues(s) {
-  const rows = s.issues.map(i => `<tr><td>${uiLevelPill(i.level)}</td><td><b>${esc(i.title)}</b><span class="muted-sub bk-wrap">${esc(i.summary)}</span></td><td>${esc(i.node || '—')}</td>
-    <td>${i.since ? bkDate(i.since) : '—'}</td><td><button class="btn btn-secondary btn-sm" type="button" data-bka-issue="${esc(i.id)}">Chi tiết</button></td></tr>`);
-  return bkaTable(['Mức', 'Vấn đề', 'Node', 'Từ khi', ''], rows, 'Không có vấn đề.');
+function bkaIssues(s, g) {
+  if (!s.issues.length) return uiEmpty('Không có vấn đề.');
+  return `<section class="hm-split hm-sheet cp-split" aria-label="Vấn đề"><div class="hm-list"><ul class="hm-rows" id="bkaIssueList" role="listbox" tabindex="0" aria-label="Vấn đề">${s.issues.map((i, n) => `
+    <li class="hm-row" role="option" id="bka-i-${n}" data-bka-issue="${esc(i.id)}" aria-selected="${g.issue === i.id}"><span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
+      <span class="hm-t">${esc(i.title)}</span><span class="hm-r"><b>${esc((UI_LEVELS[i.level] || UI_LEVELS.info)[1])}</b></span>
+      <span class="hm-m">${esc(i.summary)}<span class="muted-sub">${esc(i.node || '—')}${i.since ? ` · từ ${bkDate(i.since)}` : ''}</span></span></li>`).join('')}</ul>
+    <p class="hm-hint"><span>${uiNumber(s.issues.length)} vấn đề</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
+    <div class="hm-detail" id="bkaIssueDetail" aria-live="polite">${uiEmpty('Chọn một vấn đề ở danh sách bên trái.')}</div></section>`;
 }
 
 function bkaInsights(s) {
@@ -126,7 +130,7 @@ function bkaBody(d, g) {
     ${bkaSection('Sơ đồ phần cứng', 'Mỗi ô là một linh kiện Flex báo về; vị trí ô không phải vị trí khe vật lý. Bấm một ô để xem chi tiết.', s.nodes.map(n => bkaNode(n, g)).join('') || uiNote('Chưa đọc được node nào.', 'warn'))}
     ${bkaSection('Dung lượng', 'Cấp phát so với dung lượng vật lý; có thể vượt 100 %.', bkaCapacity(s))}
     ${bkaSection('Instance', '', bkaInstances(s))}
-    ${bkaSection('Vấn đề', 'Mỗi dòng là một lý do khiến mức không phải AN TOÀN. Bấm Chi tiết để xem dòng thời gian, số đo và việc cần làm.', bkaIssues(s))}`;
+    ${bkaSection('Vấn đề', 'Mỗi dòng là một lý do khiến mức không phải AN TOÀN. Bấm một dòng để xem dòng thời gian, số đo và việc cần làm.', bkaIssues(s, g))}`;
 }
 
 function bkaDraw(out, d, g) {
@@ -135,6 +139,7 @@ function bkaDraw(out, d, g) {
   const s = d.sources.find(x => x.key === g.source);
   if (s) bkaDrawTrend(s.capacity);
   refreshIcons();
+  if (g.issue && $('#bkaIssueList')) { bkaSelectIssue(g.issue, g.openIssue); g.openIssue = false; }
   if (g.focus) {
     const el = [...out.querySelectorAll('[data-bka-node]')].find(x => x.dataset.bkaNode === g.focus);
     g.focus = '';
@@ -168,6 +173,8 @@ function bkaTakeQuery() {
   const g = bkaState(), q = uiHashParams();
   if (q.get('s')) g.source = q.get('s');
   if (q.get('n')) g.focus = q.get('n');
+  g.issue = q.get('i') || '';
+  g.openIssue = !!g.issue;      // a link opens the issue (phones: the sheet) once
 }
 
 const bkaKv = (rows) => `<table class="data-table bka-kv"><tbody>${rows.map(r => `<tr><th scope="row">${esc(r[0])}</th><td>${r[1]}</td></tr>`).join('')}</tbody></table>`;
@@ -198,13 +205,23 @@ function bkaDeep(d) {
     <p class="muted-sub">${esc(d.limits)}</p>`;
 }
 
-async function bkaOpenIssue(id) {
+/* Select an issue: mark the row, keep the deep link, load its detail into the pane (phones: a full-screen sheet). */
+async function bkaSelectIssue(id, open, focus) {
   const g = bkaState();
-  const dlg = uiDialog('bkaIssueDlg', { title: 'Chi tiết vấn đề' });
-  dlg.body.innerHTML = uiLoading();
-  dlg.open();
-  try { dlg.body.innerHTML = bkaDeep(await api.backup.flexIssue(id, { query: { source: g.source } })); refreshIcons(); }
-  catch (e) { dlg.body.innerHTML = uiError(e.message, null, '', 'Không tải được chi tiết', e.status === 404 ? 'missing' : 'error'); }
+  g.issue = id;
+  uiListSelect('#bkaIssueList', 'bkaIssue', id, focus);
+  uiSetHashParams({ i: id });
+  const box = $('#bkaIssueDetail');
+  if (!box) return;
+  const back = '<button class="btn btn-ghost btn-sm hm-back" type="button" data-bka-back><i data-lucide="arrow-left"></i>Về danh sách</button>';
+  box.innerHTML = back + uiLoading();
+  if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
+  let html;
+  try { html = bkaDeep(await api.backup.flexIssue(id, { query: { source: g.source } })); }
+  catch (e) { html = uiError(e.message, null, '', 'Không tải được chi tiết', e.status === 404 ? 'missing' : 'error'); }
+  if (g.issue !== id) return;      // another issue was picked meanwhile
+  box.innerHTML = back + html;
+  refreshIcons();
 }
 
 function bindBackupAppliance() {
@@ -215,8 +232,12 @@ function bindBackupAppliance() {
     if (e.target.id !== 'bkaSource') return;
     const g = bkaState();
     g.source = e.target.value;
-    uiSetHashParams({ s: g.source, n: '' });
+    g.issue = '';
+    uiSetHashParams({ s: g.source, n: '', i: '' });
     bkaDraw($('#bkaOut'), g.data, g);
+  });
+  body.addEventListener('keydown', e => {
+    if (e.target.id === 'bkaIssueList') uiListKeys(e, 'bkaIssue', bkaState().issue, (k) => bkaSelectIssue(k, false, true), () => uiFocusDetail('#bkaIssueDetail'));
   });
   body.addEventListener('click', async e => {
     const dl = e.target.closest('[data-bka-dl]');
@@ -230,7 +251,8 @@ function bindBackupAppliance() {
     }
     const cell = e.target.closest('[data-bka-comp]'), iss = e.target.closest('[data-bka-issue]');
     if (cell) return bkaOpenComp(Number(cell.dataset.bkaComp));
-    if (iss) return bkaOpenIssue(iss.dataset.bkaIssue);
+    if (e.target.closest('[data-bka-back]')) return uiSheet(e.target.closest('.hm-split'), false);
+    if (iss && !e.target.closest('a')) return bkaSelectIssue(iss.dataset.bkaIssue, true);
     if (e.target.closest('[data-bka-retry]')) { bkaReset(); renderBackupBody(); }
   });
 }
