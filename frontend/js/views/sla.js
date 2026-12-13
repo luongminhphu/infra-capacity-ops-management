@@ -115,7 +115,7 @@ async function renderKpiView() {
   const have = Math.max(0, ...Object.values(d.series).map(v => v.filter(x => x != null).length));    // months with a recorded KPI (SLA / incident rows are rebuilt from the incident store)
   const body = have <= 1 ? uiNote(`Cần ít nhất 2 tháng dữ liệu để xem xu hướng; hiện có ${have}. Chỉ số được ghi mỗi ngày một lần từ khi bật tính năng.`) : `<div class="table-scroll" role="region" tabindex="0" aria-label="KPI 12 tháng"><table class="data-table kpi-table">
       <thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th><th>Xu hướng</th>${d.months.map(m => `<th class="num">${esc(mlabel(m))}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(r => `<tr><td>${esc(r.label)}</td><td class="num"><b>${esc(kpiFmt(r.now, r.unit))}</b></td><td>${trend(r.vals, r.better)}</td>
+      <tbody>${rows.map(r => `<tr><td>${esc(r.label)}</td><td class="num"><b>${esc(kpiFmt(r.now, r.unit))}</b></td><td>${uiSpark(r.vals, { label: r.label, unit: r.unit })} ${trend(r.vals, r.better)}</td>
         ${r.vals.map(v => `<td class="num">${esc(kpiFmt(v, r.unit))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">KPI hạ tầng 12 tháng</div>
       <p class="panel-sub">Mỗi tỷ lệ là số của chính tính năng đó (Backup, Hệ thống & Owner, Sophos, Đối soát, Sự cố, SLA, Thu hồi), ghi mỗi ngày một lần; cột tháng là giá trị ghi cuối tháng.</p></div></div>

@@ -166,3 +166,28 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 ## Gate 2 cuối P1c-2 (PASS WITH CONCERNS) + critique 4 (28/40)
 - Chủ sản phẩm chọn "sửa P1/P2 rồi tạo PR" (13/12); gọn khung app trên điện thoại → P1c-2h, PR riêng.
 - F1 `.ui-more` trùng, F2 sheet Tài chính tải lại trang, F3–F8: Accepted → P1c-2i. Q1: > 50 % thiết bị thiếu ngày → THEO DÕI. Q2: Trước / Sau chỉ khi sheet thuộc danh sách trang. Khung split chép 6 lần: Deferred (ghi mô tả PR; helper uiListPage đã gom phần ngoài).
+
+# Gate 1 P1d (13/12)
+- F1 Blocker heatmap đếm khác Chẩn đoán → Accepted: D-d4 dùng `_units` của diagnose.
+- F2 Major gom ngày VN trong SQL → Accepted: không SQL, cố định 14 ngày (cache job).
+- F3 Major owner / top N / khoá client → Accepted: lọc owner trước, hàng (nbuKey, _ck), clientsTotal / otherFailed.
+- F4 Major độ phủ owner theo vCenter không có dữ liệu → Accepted: cắt, Hoãn.
+- F5 Major sự cố + MTTA / MTTR nhiều trục → Accepted: cắt (KPI 12 tháng + sparkline).
+- F6 Major đường CPU / RAM Capacity trùng Điều hành → Accepted: cắt.
+- F7 Minor heatmap Xu hướng → Accepted: cắt.
+- F8 Minor cluster × agent tính % ở client → Accepted: cắt, Hoãn.
+- F9 Minor rack "định mức" → Accepted: nhãn "kW dùng được", rack chưa chấm hiện tag.
+- F10 Minor showback cột chồng trùng → Accepted: cắt.
+- F11 Minor treemap nhãn / ô nhỏ → Accepted: D-d6 (nền tint, gộp Khác, trong details).
+- F12 Minor null / tháng thiếu → Accepted: uiSpark bỏ null; ITSM đủ 12 tháng, cột nhóm; bảo hành có Đã hết / Không rõ.
+- Q2 top 30 che lỗi mới → sắp theo lỗi ngày đang xem rồi tổng. A3 P1c-3 → P1d không sửa hàm render danh sách.
+# Gate 2 P1d (13/12)
+- F1 Major treemap gộp sạch vào "Khác" → Accepted: giữ top 60 ô lớn nhất / vCenter, không gộp bad / crit (P1d-fix).
+- F2 Major details tự đóng khi lọc, 390 px mở cả bảng → Accepted: `infraState.tmOpen`, hẹp: details ngoài đóng.
+- F3 Major `_units` chạy hai lần → Accepted: `heatmap(units, …)` gọi trong `diagnose()`.
+- F4 Minor bảo hành theo UTC → Accepted: dùng `warranty.daysLeft < 0`, quý theo `uiTodayVn()`.
+- F5 Minor ECharts không dispose khi rời tab, `bg` ngoài build → Accepted.
+- F6 Minor cache sparkline → Accepted: clear khi tải lại, lỗi giữ null.
+- F7 Minor bảng ITSM thiếu tháng 0 → Accepted.
+- Q1 sparkline mảng co giãn → Accepted: thang 0–100.
+- A2 client rỗng hiện "None" → Deferred (chưa thấy ca thật).

@@ -128,7 +128,7 @@ function ctHmDraw(body, d) {
   const rows = stats.map(x => `<tr><td>${esc(x.c.name)}<span class="muted-sub">${esc(x.c.vcenter)}</span></td><td class="num">${ctN(x.avg, 2)}${x.avg === null ? '' : unit}</td>
       <td class="num">${ctN(x.max, 2)}${x.max === null ? '' : unit}</td><td class="num">${uiNumber(x.over)} / ${uiNumber(x.n)}</td></tr>`).join('');
   const few = d.hours.length < 2;
-  body.innerHTML = `${few ? uiNote('Cần ít nhất 2 lần đo để vẽ xu hướng.') : narrow ? '' : '<div class="ct-hm" data-ct-hm-chart role="group" aria-label="Bản đồ nhiệt nghẽn theo cluster"></div>'}
+  body.innerHTML = `${few ? uiNote('Cần ít nhất 2 lần đo để vẽ xu hướng.') : narrow ? '' : '<div class="chart-box" data-ct-hm-chart role="group" aria-label="Bản đồ nhiệt nghẽn theo cluster"></div>'}
     <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table"><thead><tr><th>Cluster</th>
       <th class="num">Trung bình</th><th class="num">Lớn nhất</th><th class="num" data-tip="Số điểm đo chạm ngưỡng theo dõi (${esc(uiNumber(warn))}${esc(unit)}) trên tổng số điểm.">Điểm vượt ngưỡng</th></tr></thead>
       <tbody>${rows}</tbody></table></div></details>`;
@@ -136,7 +136,6 @@ function ctHmDraw(body, d) {
   if (!el) return;
   el.style.height = `${Math.min(520, 110 + d.clusters.length * 30)}px`;
   const max = Math.max(bad * 1.5, ...d.values.map(x => x[2]));
-  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg-elevated').trim();
   h.chart = uiEChart(el, (p) => ({
     grid: { left: 8, right: 16, top: 8, bottom: 56, containLabel: true },
     tooltip: { position: 'top' },
@@ -144,8 +143,8 @@ function ctHmDraw(body, d) {
     xAxis: { type: 'category', data: d.hours.map(when), axisLabel: { color: p.muted, hideOverlap: true }, axisLine: { lineStyle: { color: p.axis } }, splitArea: { show: false } },
     yAxis: { type: 'category', data: d.clusters.map(lbl), inverse: true, axisLabel: { color: p.muted }, axisLine: { lineStyle: { color: p.axis } } },
     visualMap: { show: false, min: 0, max, dimension: 2, inRange: { color: p.seq } },
-    series: [{ type: 'heatmap', cursor: 'pointer', itemStyle: { borderColor: bg, borderWidth: 1 },
-      data: d.values.map(([i, j, v]) => ({ value: [j, i, v], ...(v >= warn ? { label: { show: true, formatter: '▲', color: p.text, textBorderColor: bg, textBorderWidth: 2 } } : {}) })) }],
+    series: [{ type: 'heatmap', cursor: 'pointer', itemStyle: { borderColor: p.bg, borderWidth: 1 },
+      data: d.values.map(([i, j, v]) => ({ value: [j, i, v], ...(v >= warn ? { label: { show: true, formatter: '▲', color: p.text, textBorderColor: p.bg, textBorderWidth: 2 } } : {}) })) }],
   }), (e) => {
     if (!e.value) return;
     ctnState.q = d.clusters[e.value[1]].name;

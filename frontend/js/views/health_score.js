@@ -5,15 +5,6 @@
    ========================================================= */
 const HS_LV = (lv) => uiLevelPill(lv);
 
-/* 90-day trend as a small inline SVG (one point per day, 0–100). */
-function hsSpark(trend) {
-  if (!trend || trend.length < 2) return '<span class="muted-sub">—</span>';
-  const w = 90, h = 22, n = trend.length - 1;
-  const pts = trend.map((p, i) => `${(i / n * w).toFixed(1)},${(h - p[1] / 100 * h).toFixed(1)}`).join(' ');
-  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="Xu hướng 90 ngày: ${uiNumber(trend[0][1], 1)} → ${uiNumber(trend[n][1], 1)}">
-    <polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
-}
-
 function hsTop(x) {
   const top = x.components.filter(c => c.deduction > 0).sort((a, b) => b.deduction - a.deduction).slice(0, 2);
   return top.map(c => `${esc(c.label)} −${uiNumber(c.deduction, 1)}`).join(' · ') || 'Không có điểm trừ';
@@ -25,7 +16,7 @@ function hsBreakdownHtml(x) {
       <td class="wrap">${c.issues.length ? `<ul class="en-links">${c.issues.slice(0, 8).map(i => `<li>${uiLevelPill(i.level)} ${i.page
         ? `<button class="link-btn" type="button" data-nav-link="${esc(i.page)}">${esc(i.title)}</button>` : esc(i.title)}</li>`).join('')}
         ${c.issues.length > 8 ? `<li class="muted-sub">… và ${uiNumber(c.issues.length - 8)} sự kiện khác</li>` : ''}</ul>` : '<span class="muted-sub">Không có sự kiện đang mở</span>'}</td></tr>`).join('');
-  return `<p>${HS_LV(x.level)} <b>${uiNumber(x.score, 1)}</b> / 100 ${hsSpark(x.trend)}</p>
+  return `<p>${HS_LV(x.level)} <b>${uiNumber(x.score, 1)}</b> / 100 ${uiSpark((x.trend || []).map(p => p[1]), { label: 'Xu hướng 90 ngày', min: 0, max: 100 })}</p>
     <div class="table-scroll"><table class="data-table hs-table"><thead><tr><th>Thành phần</th><th class="num">Điểm trừ</th><th>Sự kiện đang mở</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${x.dropped.length ? `<p class="muted-sub">Không tính (nguồn chưa cấu hình / module tắt): ${esc(x.dropped.map(d => d.label).join(', '))} — trọng số chia lại cho các thành phần còn lại.</p>` : ''}`;
 }
@@ -40,7 +31,7 @@ async function renderHealthScores() {
   const table = (rows, kind) => `<div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}</th>
       <th class="num">Điểm</th><th>90 ngày</th><th>Trừ nhiều nhất</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="infra-row" tabindex="0" data-hs-open="${kind}|${i}">
       <td>${HS_LV(x.level)}</td><td>${kind === 'cluster' ? uiEntityLink('cluster', x.name, x.vcenterKey, false) : `<b>${esc(x.code)}</b>`}<span class="muted-sub">${esc(kind === 'cluster' ? x.vcenterKey : x.name)} · ${uiNumber(x.vms)} VM</span></td>
-      <td class="num"><b>${uiNumber(x.score, 1)}</b></td><td>${hsSpark(x.trend)}</td><td>${hsTop(x)}</td></tr>`).join('') || uiEmptyRow(5, 'Chưa có dữ liệu.')}</tbody></table></div>`;
+      <td class="num"><b>${uiNumber(x.score, 1)}</b></td><td>${uiSpark((x.trend || []).map(p => p[1]), { label: 'Xu hướng 90 ngày', min: 0, max: 100 })}</td><td>${hsTop(x)}</td></tr>`).join('') || uiEmptyRow(5, 'Chưa có dữ liệu.')}</tbody></table></div>`;
   mount.innerHTML = `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Điểm sức khoẻ</div>
       <p class="panel-sub">0–100 từ sự kiện và sự cố đang mở: Capacity & storage 20, Nghẽn 15, Cấu hình 10, Vòng đời 15, Backup & DR 20, Phần cứng 10, Sự cố 10.
         ≥ 85 an toàn · ≥ 70 theo dõi · ≥ 50 cảnh báo. Thấp nhất trước; bấm một dòng để xem từng điểm trừ.</p></div></div>

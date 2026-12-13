@@ -3,7 +3,7 @@
    Data: infra/* (state stored at each vCenter sync — no call to vCenter from here).
    Cài đặt → Cảnh báo: settings/alerts (admin).
    ========================================================= */
-const infraState = { sub: 'datastores', q: '', onlyIssues: false, data: {}, summary: null, error: null, loading: false, sel: { datastores: '', alarms: '' } };
+const infraState = { tm: null, tmList: [], tmOpen: false, sub: 'datastores', q: '', onlyIssues: false, data: {}, summary: null, error: null, loading: false, sel: { datastores: '', alarms: '' } };
 const INFRA_SEL_PARAM = { datastores: 'ds', alarms: 'alarm' };
 const INFRA_TABS = { datastores: 'infra-ds', snapshots: 'infra-snap', alarms: 'infra-alarm', hosts: 'infra-health', storage: 'infra-storage' };
 const INFRA_LEVEL = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', ok: 'AN TOÀN' };
@@ -20,6 +20,7 @@ function infraVc() {
 async function infraLoad(force) {
   const sub = infraState.sub;
   if (infraState.data[sub] && !force) return;
+  if (force) infraSparkCache.clear();
   infraState.loading = true;
   const opts = { query: { vcenter: infraVc() } };
   try {
@@ -172,11 +173,71 @@ function infraSplitHtml(label, noun, rows, items) {
 const infraRow = (i, key, level, title, right, meta) => `<li class="hm-row" role="option" id="infra-r-${i}" data-infra="${esc(key)}" aria-selected="${infraState.sel[infraState.sub] === key}">
   <span class="hm-lv lv-${esc(level)}" aria-hidden="true"></span><span class="hm-t">${title}</span><span class="hm-r"><b>${right}</b></span><span class="hm-m">${meta}</span></li>`;
 
+/* Capacity map: area = capacity, fill = level (glyph + word in the label / tooltip / table). Same filtered list as the rows. */
+const INFRA_TM_GLYPH = { ok: '✓', warn: '!', bad: '▲', crit: '✖' };
+const infraPct = (v) => (v === null || v === undefined ? '—' : fmtPct(v));
+const infraSize = (gb) => (gb >= 1024 ? `${fmtNum(gb / 1024, 1)} TB` : `${fmtNum(gb, 0)} GB`);
+
+function infraTmHtml(list) {
+  if (!list.length) return '';
+  const narrow = matchMedia('(max-width: 480px)').matches;
+  const rows = list.slice().sort((a, b) => b.capacityGB - a.capacityGB).map(d => `<tr><td>${esc(d.name)}</td><td>${esc(d.vcenterKey)}</td><td class="num">${infraSize(d.capacityGB)}</td>
+    <td class="num">${infraPct(d.usedPct)}</td><td>${uiLevelPill(d.level)}</td></tr>`).join('');
+  return `<details class="ds-tm"${infraState.tmOpen ? ' open' : ''}><summary>Bản đồ dung lượng</summary>
+    <p class="panel-sub">Datastore nào chiếm nhiều dung lượng và đang đầy?</p>
+    ${narrow ? '' : '<div class="chart-box" data-ds-tm role="group" aria-label="Bản đồ dung lượng datastore"></div>'}
+    <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table"><caption class="sr-only">Dung lượng datastore</caption>
+      <thead><tr><th>Datastore</th><th>vCenter</th><th class="num">Dung lượng</th><th class="num">% dùng</th><th>Mức</th></tr></thead><tbody>${rows}</tbody></table></div></details></details>`;
+}
+
+function infraTmNode(d) {
+  const used = d.usedGB ?? (d.capacityGB - (d.freeGB || 0)), pct = infraPct(d.usedPct);
+  return { name: d.name, value: d.capacityGB, level: d.level, key: `${d.vcenterKey}|${d.key}`, pct,
+    tip: `${d.name}\n${d.vcenterKey}\n${infraSize(used)} / ${infraSize(d.capacityGB)} · ${pct}\nMức: ${uiLevelWord(d.level)}` };
+}
+
+const INFRA_TM_MAX = 60;      // cells per vCenter: the biggest by capacity, plus every bad / crit datastore
+function infraTmData(list) {
+  const group = (items) => {
+    const keep = new Set(items.slice().sort((a, b) => b.capacityGB - a.capacityGB).slice(0, INFRA_TM_MAX));
+    items.forEach(d => { if (d.level === 'bad' || d.level === 'crit') keep.add(d); });
+    const big = items.filter(d => keep.has(d)).map(infraTmNode), small = items.filter(d => !keep.has(d));
+    if (!small.length) return big;
+    const worst = small.slice().sort((a, b) => uiLevelCmp(a.level, b.level))[0].level, cap = small.reduce((a, d) => a + d.capacityGB, 0);
+    return [...big, { name: `Khác (${small.length} datastore)`, value: cap, level: worst, other: true, pct: '',
+      tip: `Khác (${small.length} datastore nhỏ hơn)\n${infraSize(cap)}\nMức xấu nhất: ${uiLevelWord(worst)}` }];
+  };
+  const vcs = [...new Set(list.map(d => d.vcenterKey))];
+  return vcs.length > 1 ? vcs.map(vc => ({ name: vc, children: group(list.filter(d => d.vcenterKey === vc)) })) : group(list);
+}
+
+function infraDrawTm(list) {
+  const box = document.querySelector('details.ds-tm'), el = box && box.querySelector('[data-ds-tm]');
+  if (!el) return;
+  const draw = () => {
+    if (infraState.tm || !box.open) return;
+    const data = infraTmData(list.filter(d => d.capacityGB > 0));
+    el.style.height = '320px';
+    infraState.tm = uiEChart(el, (p) => {
+      const color = (n) => (n.level in INFRA_TM_GLYPH ? p[n.level] : p.other);
+      const paint = (n) => (n.children ? { ...n, children: n.children.map(paint) } : { ...n, itemStyle: { color: chartAlpha(color(n), 0.25), borderColor: p.divider, borderWidth: 1 } });
+      return { tipText: (x) => (x.data && x.data.tip) || '',
+        series: [{ type: 'treemap', roam: false, nodeClick: false, breadcrumb: { show: false }, width: '100%', height: '100%', cursor: 'pointer',
+          label: { show: true, color: p.text, overflow: 'truncate', formatter: (x) => `${INFRA_TM_GLYPH[x.data.level] || '·'} ${x.name}${x.data.pct ? `\n${x.data.pct}` : ''}` },
+          upperLabel: { show: true, height: 20, color: p.muted, formatter: '{b}' }, levels: [{ upperLabel: { show: false } }], itemStyle: { borderColor: p.divider, borderWidth: 1, gapWidth: 1 },
+          data: data.map(paint) }] };
+    }, (e) => { if (e.data && e.data.key && !e.data.other) infraSelect(infraState.sub, e.data.key, true); });
+  };
+  box.addEventListener('toggle', () => { infraState.tmOpen = box.open; draw(); });
+  draw();
+}
+
 function infraDatastores(rows) {
   const list = infraWorst(infraFilter(rows, r => `${r.name} ${r.clusters.join(' ')} ${r.vcenterKey}`), d => d.usedPct ?? 0);
+  infraState.tmList = list;      // the treemap draws the same filtered rows after mount
   if (!rows.length) return uiEmpty('Chưa có dữ liệu datastore — dữ liệu có sau lần đồng bộ vCenter kế tiếp.');
-  return `${list.length ? infraSplitHtml('Datastore', 'datastore', list.length, list.map((d, i) => infraRow(i, `${d.vcenterKey}|${d.key}`, d.level, esc(d.name), esc(d.levelText || INFRA_LEVEL[d.level]),
-    `${d.usedPct === null ? '—' : fmtNum(d.usedPct, 1) + '%'} đã dùng · ${fmtNum(d.freeGB, 0)} GB trống${d.daysToFull === null || d.daysToFull === undefined ? '' : ` · đầy sau ${fmtInt(d.daysToFull)} ngày`}
+  return `${infraTmHtml(list)}${list.length ? infraSplitHtml('Datastore', 'datastore', list.length, list.map((d, i) => infraRow(i, `${d.vcenterKey}|${d.key}`, d.level, esc(d.name), esc(d.levelText || INFRA_LEVEL[d.level]),
+    `${infraPct(d.usedPct)} đã dùng · ${fmtNum(d.freeGB, 0)} GB trống${d.daysToFull === null || d.daysToFull === undefined ? '' : ` · đầy sau ${fmtInt(d.daysToFull)} ngày`}
       <span class="muted-sub">${esc(d.clusters.join(', ') || '—')} · ${esc(d.vcenterKey)}</span>`)).join('')) : uiEmpty('Không có datastore khớp bộ lọc.')}
     <p class="muted-sub">Ngưỡng: ≥ 80% THEO DÕI · ≥ 90% CẢNH BÁO · ≥ 95% VƯỢT NGƯỠNG; dự báo đầy ≤ 30 ngày CẢNH BÁO, ≤ 7 ngày VƯỢT NGƯỠNG
       (xu hướng tuyến tính 30 ngày, cần ≥ 3 ngày lịch sử). Bấm một dòng để xem biểu đồ.</p>`;
@@ -234,7 +295,7 @@ function infraStorage(data) {
     uiIsAdmin() ? '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-sources">Mở Nguồn dữ liệu</button>' : '');
   const cards = arrays.filter(a => !infraState.onlyIssues || a.level !== 'ok').map(a => `<article class="infra-array" data-infra-array="${esc(a.sourceKey)}">
       <header><div><b>${esc(a.name)}</b><span class="muted-sub">${esc(a.model || (a.vendor === 'pure' ? 'Pure FlashArray' : 'NetApp ONTAP'))} · ${esc(a.version || '—')}</span></div>${infraPill(a)}</header>
-      <div class="infra-use">${uiBullet(a.usedPct, a.name)}<b class="num">${a.usedPct === null ? '—' : fmtNum(a.usedPct, 1) + '%'}</b></div>
+      <div class="infra-use">${uiBullet(a.usedPct, a.name)}<b class="num">${a.usedPct === null ? '—' : fmtNum(a.usedPct, 1) + '%'}</b><span data-infra-spark="${esc(a.sourceKey)}"><span class="muted-sub">—</span></span></div>
       <dl class="sp-dl">
         <div class="sp-dl-item"><dt>Vật lý đã dùng</dt><dd>${a.usedGB === null ? '—' : fmtNum(a.usedGB / 1024, 1)} / ${a.capacityGB === null ? '—' : fmtNum(a.capacityGB / 1024, 1)} TB</dd></div>
         <div class="sp-dl-item"><dt>Giảm dữ liệu</dt><dd>${a.dataReduction === null ? '—' : fmtNum(a.dataReduction, 1) + ' : 1'}</dd></div>
@@ -263,9 +324,24 @@ function infraStorage(data) {
   return `<div class="infra-arrays">${cards || uiNote('Không có mảng cần xử lý.')}</div><div class="sp-h" role="heading" aria-level="3">Volume / LUN ↔ datastore ↔ VM</div>${table}`;
 }
 
+/* 30-day used-% sparkline per array card, filled after the page is drawn; a failed / short series stays "—". */
+const infraSparkCache = new Map();      // sourceKey → promise of the sparkline HTML: a filter re-render does not fetch again
+function infraStorageSparks(mount) {
+  mount.querySelectorAll('[data-infra-spark]').forEach(async (el) => {
+    const key = el.dataset.infraSpark;
+    if (!infraSparkCache.has(key)) infraSparkCache.set(key, api.infra.storageHistory(key, { query: { days: 30 } }).then((h) => {
+      const cap = new Map(h.capacityGB.map(p => [p[0], p[1]]));
+      return uiSpark(h.usedGB.map(p => cap.get(p[0]) > 0 ? p[1] / cap.get(p[0]) * 100 : null), { label: 'Dùng 30 ngày', unit: '%', min: 0, max: 100 });
+    }).catch(() => null));      // a failure stays null: no refetch per keystroke, cleared on reload
+    const html = await infraSparkCache.get(key);
+    if (html && el.isConnected) el.innerHTML = html;
+  });
+}
+
 function infraRender(deep) {
   const mount = $('#infraMount');
   if (!mount) return;
+  if (infraState.tm) { infraState.tm.dispose(); infraState.tm = null; }
   const sheetOpen = !!mount.querySelector('.hm-split.hm-open'), keep = uiSheetKeep(mount);
   const sub = infraState.sub, rows = infraState.data[sub] || [];
   mount.classList.toggle('infra-no-scope', sub === 'storage');   // storage has no scope row: keep the content where the other tabs put it
@@ -279,6 +355,8 @@ function infraRender(deep) {
     bar: uiListBar({ qAttr: 'data-infra-q', q: infraState.q, placeholder: 'Tên, cluster…', issuesAttr: 'data-infra-issues', issues: infraState.onlyIssues }),
     split: `<div id="infraBody">${body}</div>` });
   if (typeof homeVerdictInbox === 'function') homeVerdictInbox(mount, null, INFRA_SOURCE[sub]);
+  if (sub === 'storage' && !infraState.error) infraStorageSparks(mount);
+  if (sub === 'datastores' && !infraState.error) infraDrawTm(infraState.tmList);
   refreshIcons();
   if ($('#infraList')) {      // a re-render (filter, reload) keeps the open detail; a wide screen opens the first row when nothing is picked
     if (!deep) infraState.sel[sub] = uiListPick('#infraList', 'infra', infraState.sel[sub]);
