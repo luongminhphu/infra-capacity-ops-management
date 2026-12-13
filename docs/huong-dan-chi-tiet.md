@@ -818,9 +818,12 @@ Thẻ đối tượng (Ctrl + K → chọn một kết quả) đọc từ sổ C
   - **Tác động** — "Nếu đối tượng này lỗi: N host, M VM, K client backup…": những gì phụ thuộc vào đối tượng, tối đa 4 tầng
     (máy chủ vật lý → host → VM → client backup; mảng lưu trữ → volume → datastore → VM; cluster → host → VM). Thiết bị DC và
     Opex là hồ sơ, không tính vào tác động. Số đối tượng nối qua liên kết ghép theo tên được nêu riêng.
-    Nút **Đồ thị tác động** vẽ đối tượng gốc và các CI bị ảnh hưởng theo tầng (Cytoscape.js 3.30.4, nạp khi bấm): hình nút theo
-    loại, viền + ký hiệu (✖ ▲ ●) theo mức sự kiện đang mở, VM ghi "tên · IP", nét đứt = liên kết ghép theo tên; bấm nút mở thẻ
-    CI đó. **Xem bảng** cho cùng dữ liệu (loại, tên, IP, trạng thái, tầng) và là chế độ mặc định ở màn hình ≤ 480 px. Tối đa
+    Nút **Đồ thị tác động** vẽ đối tượng gốc và các CI bị ảnh hưởng theo tầng (Cytoscape.js 3.30.4, nạp khi bấm), đọc từ trái
+    sang phải: mỗi tầng một cột, gốc ở góc trên trái, mỗi đối tượng một hàng (client backup cùng hàng với VM của nó), nên nhãn
+    không chồng nhau dù nhiều đối tượng; dòng chú giải trên đồ thị nêu thứ tự loại theo tầng. Hình nút theo loại, viền + ký hiệu
+    (✖ ▲ ●) theo mức sự kiện đang mở, VM ghi tên và IP trên hai dòng, nét đứt = liên kết ghép theo tên, nét mờ = liên kết phụ
+    ngoài cây (vd VM trên datastore thứ hai). Rê chuột lên một nút để làm nổi nhánh của nó; bấm nút mở thẻ CI đó. Chữ giữ cỡ cố
+    định: đồ thị lớn thì cuộn khung (chuột / bàn phím); trên màn cảm ứng kéo vùng trống để di chuyển đồ thị. **Xem bảng** cho cùng dữ liệu (loại, tên, IP, trạng thái, tầng) và là chế độ mặc định ở màn hình ≤ 480 px. Tối đa
     300 CI, quá thì ghi chú "Đã cắt". `GET /api/ci/{id}/impact` trả thêm `edges`, `ip` (VM), `state`.
   - **Liên kết** — nhóm theo quan hệ (chạy trên host, lưu trên datastore, client backup, máy chủ vật lý…), mỗi nhóm hiện 12 mục
     đầu; liên kết ghép theo tên / IP có nhãn **ghép theo tên**.
