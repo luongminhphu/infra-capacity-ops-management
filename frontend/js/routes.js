@@ -38,23 +38,23 @@ const PAGES = [
       desc: 'Mảng Pure FlashArray / NetApp ONTAP: dung lượng, hiệu năng, linh kiện, alert; volume ↔ datastore ↔ VM.', scope: [] },
     { id: 'infra-health', view: 'infra', sub: 'hosts', icon: 'heart-pulse', label: 'Cảm biến host', title: 'Sức khoẻ hạ tầng — cảm biến host',
       desc: 'Cảm biến phần cứng host (nguồn, quạt, nhiệt độ, bộ nhớ) và trạng thái kết nối.', scope: ['vcenter'] },
-    { id: 'infra-config', view: 'configaudit', icon: 'list-checks', label: 'Lệch cấu hình', title: 'Cấu hình & bản vá — lệch cấu hình',
+    { id: 'infra-config', view: 'configaudit', icon: 'list-checks', label: 'Lệch cấu hình', title: 'Bảo mật & tuân thủ — lệch cấu hình',
       desc: 'Baseline ESXi / cluster / VM: SSH, ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO gắn.', scope: [] },
     { id: 'bk-dr', feature: 'backup', view: 'dr', icon: 'life-buoy', label: 'Khôi phục & DR', title: 'Backup — khôi phục & DR',
       desc: 'RPO theo mức quan trọng hệ thống, bản backup khôi phục được và bản immutable (WORM), sổ diễn tập khôi phục, sức khoẻ và backup VCSA.', scope: [] },
     { id: 'cap-contention', view: 'contention', icon: 'gauge-circle', label: 'Nghẽn tài nguyên', title: 'Capacity — nghẽn tài nguyên',
       desc: 'CPU ready, co-stop, balloon, swap và độ trễ disk của VM / host (QueryPerf, 15 phút gần nhất mỗi lần đồng bộ); cluster có nhiều VM nghẽn.', scope: [] },
-    { id: 'infra-lifecycle', view: 'lifecycle', icon: 'shield-half', label: 'Vòng đời & bản vá', title: 'Cấu hình & bản vá — vòng đời & bản vá',
+    { id: 'infra-lifecycle', view: 'lifecycle', icon: 'shield-half', label: 'Vòng đời & bản vá', title: 'Bảo mật & tuân thủ — vòng đời & bản vá',
       desc: 'ESXi / vCenter hết hỗ trợ (EoGS), bản tin bảo mật VMSA chưa vá theo build, chứng chỉ TLS của mọi nguồn sắp hết hạn.', scope: [] },
-    { id: 'ops-rollout', view: 'rollout', icon: 'calendar-cog', label: 'Kế hoạch nâng cấp', title: 'Cấu hình & bản vá — kế hoạch nâng cấp theo đợt',
+    { id: 'ops-rollout', view: 'rollout', icon: 'calendar-cog', label: 'Kế hoạch nâng cấp', title: 'Sự cố & thay đổi — kế hoạch nâng cấp theo đợt',
       desc: 'Host cần vá ESXi hoặc nâng firmware Dell xếp thành các đợt theo cluster giữ đủ sức chứa, gán đêm bảo trì, runbook và tiến độ tự cập nhật. ICO chỉ lập lịch và theo dõi.', scope: [] },
-    { id: 'security-access', admin: true, view: 'vcaccess', icon: 'key-round', label: 'Quyền quản trị vCenter', title: 'Cấu hình & bản vá — quyền quản trị vCenter',
+    { id: 'security-access', admin: true, view: 'vcaccess', icon: 'key-round', label: 'Quyền quản trị vCenter', title: 'Bảo mật & tuân thủ — quyền quản trị vCenter',
       desc: 'Ai có quyền quản trị trên từng vCenter (role, phạm vi, lan xuống), tài khoản ICO có thừa quyền không, xác nhận định kỳ từng quyền (admin).', scope: [] },
-    { id: 'infra-endpoint', view: 'endpoint', icon: 'shield-check', label: 'Bảo vệ endpoint', title: 'Sức khoẻ hạ tầng — bảo vệ endpoint',
+    { id: 'infra-endpoint', view: 'endpoint', icon: 'shield-check', label: 'Bảo vệ endpoint', title: 'Bảo mật & tuân thủ — bảo vệ endpoint',
       desc: 'Sophos Central: VM máy chủ có / thiếu agent, sức khoẻ agent, tamper protection, cảnh báo mã độc 30 ngày.', scope: ['owner'] },
-    { id: 'ops-conform', view: 'conform', icon: 'shield-check', label: 'Tuân thủ agent', title: 'Vận hành — tuân thủ agent tiêu chuẩn',
+    { id: 'ops-conform', view: 'conform', icon: 'shield-check', label: 'Agent tiêu chuẩn', title: 'Bảo mật & tuân thủ — agent tiêu chuẩn',
       desc: 'VM đã cài đủ agent tiêu chuẩn (HSOC, Sophos, Patch Manager, SDP) hay còn thiếu, kèm miễn trừ có thời hạn.', scope: ['owner'] },
-    { id: 'conform-ransomware', view: 'ransomware', icon: 'shield-alert', label: 'Sẵn sàng ransomware', title: 'Tuân thủ — sẵn sàng ransomware',
+    { id: 'conform-ransomware', view: 'ransomware', icon: 'shield-alert', label: 'Sẵn sàng ransomware', title: 'Bảo mật & tuân thủ — sẵn sàng ransomware',
       desc: 'Điểm theo hệ thống: backup bất biến, RPO, diễn tập khôi phục, Sophos, agent vá, SSH / Shell trên host; VM và host chưa đạt kèm IP.', scope: ['owner'] },
     { id: 'hardware', view: 'hardware', icon: 'server-cog', label: 'Máy chủ Dell (OME)', title: 'Sức khoẻ hạ tầng — máy chủ Dell (OME)',
       desc: 'Máy chủ Dell trong OpenManage Enterprise: trạng thái, linh kiện, ổ đĩa dự báo hỏng, firmware so baseline, bảo hành Dell ↔ Opex.', scope: ['owner'] },
@@ -98,9 +98,9 @@ const PAGES = [
       desc: 'Danh sách thiết bị nhập từ Excel: tuổi theo chính sách 5 năm, bảo hành phần cứng và license / firmware ghép theo số serial với Opex.', scope: [] },
     { id: 'assets-racks', view: 'racks', icon: 'server-cog', label: 'Rack & điện', title: 'Kiểm kê — rack & điện',
       desc: 'U đã dùng, khối U trống và công suất của từng rack; tìm rack còn chỗ cho một máy mới.', scope: [] },
-    { id: 'lic-hardware', view: 'licensing', sub: 'hardware', icon: 'cpu', label: 'Thông số host', title: 'Kiểm kê — thông số host',
+    { id: 'lic-hardware', view: 'licensing', sub: 'hardware', icon: 'cpu', label: 'Thông số host', title: 'License — thông số host',
       desc: 'Model, phiên bản hypervisor (ESXi, Proxmox VE, AHV), socket, physical core, logical thread, RAM và số VM của từng host.', scope: ['vcenter', 'cluster'] },
-    { id: 'lic-os', view: 'licensing', sub: 'os', icon: 'app-window', label: 'HĐH guest', title: 'Kiểm kê — HĐH guest',
+    { id: 'lic-os', view: 'licensing', sub: 'os', icon: 'app-window', label: 'HĐH guest', title: 'License — HĐH guest',
       desc: 'Phân loại guest OS (Windows Server, Linux, khác) làm cơ sở tính license Windows Server.', scope: ['vcenter', 'cluster'] },
     { id: 'whatif', feature: 'whatif', view: 'whatif', icon: 'git-branch', label: 'Mô phỏng capacity', title: 'Mô phỏng capacity',
       desc: 'Mô phỏng thêm / nâng cấp host, thêm / resize VM, decommission VM idle và kịch bản mẫu.', scope: ['vcenter'] },
@@ -205,7 +205,7 @@ const PAGES = [
 ];
 
 /* ---------- Super-app menu (docs/design/super-app.md §2.1, regrouped 21/11/2026) ----------
-   Four domains (Vận hành / Quy hoạch / Tài sản & Hệ thống / Tài chính) + Hệ thống. Each menu entry groups
+   Four domains (Vận hành / Quy hoạch / Tài sản & Tuân thủ / Tài chính) + Hệ thống. Each menu entry groups
    existing pages (NAV_ITEMS ids) as in-page tabs; `path` is the hash route of a tab
    (#/backup/jobs). Old ids (#/bk-jobs) and paths of moved tabs (PATH_ALIASES) still work. */
 const MENU = [
@@ -217,28 +217,29 @@ const MENU = [
       ['dashboard', '', 'Tổng quan'], ['compliance', 'compliance', 'Phát hiện'], ['history', 'trends', 'Xu hướng & biến động'], ['cap-contention', 'contention', 'Nghẽn tài nguyên']] },
     { key: 'health', label: 'Sức khoẻ hạ tầng', icon: 'activity', tabs: [
       ['infra-ds', '', 'Datastore'], ['infra-snap', 'snapshots', 'Snapshot VM'], ['infra-alarm', 'alarms', 'Alarm vCenter'], ['infra-storage', 'storage', 'Mảng lưu trữ'],
-      ['infra-health', 'hosts', 'Cảm biến host'], ['hardware', 'servers', 'Máy chủ Dell (OME)'], ['infra-endpoint', 'endpoint', 'Bảo vệ endpoint']] },
+      ['infra-health', 'hosts', 'Cảm biến host'], ['hardware', 'servers', 'Máy chủ Dell (OME)']] },
     { key: 'backup', label: 'Backup & DR', icon: 'database-backup', tabs: [
       ['bk-overview', '', 'Tổng quan'], ['bk-clients', 'clients', 'Client & RPO'], ['bk-jobs', 'jobs', 'Job backup'], ['bk-diagnose', 'diagnose', 'Chẩn đoán lỗi'], ['bk-appliance', 'appliance', 'Flex Appliance'], ['bk-schedule', 'schedule', 'Tuân thủ lịch'],
       ['bk-coverage', 'coverage', 'Độ phủ VM'], ['bk-size', 'size', 'Dung lượng'], ['bk-storage', 'storage', 'Lưu trữ backup'], ['bk-whatif', 'whatif', 'Giả định'], ['bk-dr', 'dr', 'Khôi phục & DR']] },
     { key: 'incidents', label: 'Sự cố & thay đổi', icon: 'siren', tabs: [['incidents', '', 'Sự cố'], ['changes', 'changes', 'Nhật ký thay đổi'],
-      ['prechange', 'prechange', 'Kiểm tra trước thay đổi'], ['maintenance', 'maintenance', 'Cửa sổ bảo trì'], ['sla', 'sla', 'SLA hệ thống']] },
-    { key: 'security', label: 'Cấu hình & bản vá', icon: 'shield-half', tabs: [['infra-config', '', 'Lệch cấu hình'], ['infra-lifecycle', 'lifecycle', 'Vòng đời & bản vá'], ['ops-rollout', 'rollout', 'Kế hoạch nâng cấp'], ['security-access', 'access', 'Quyền quản trị vCenter']] },
-    { key: 'conform', label: 'Tuân thủ', icon: 'shield-check', tabs: [['ops-conform', '', 'Agent tiêu chuẩn'], ['conform-ransomware', 'ransomware', 'Sẵn sàng ransomware']] },
+      ['prechange', 'prechange', 'Kiểm tra trước thay đổi'], ['maintenance', 'maintenance', 'Cửa sổ bảo trì'], ['sla', 'sla', 'SLA hệ thống'], ['ops-rollout', 'rollout', 'Kế hoạch nâng cấp']] },
   ] },
   { label: 'Quy hoạch', icon: 'git-branch', entries: [
     { key: 'simulate', label: 'Quy hoạch capacity', icon: 'git-branch', tabs: [
       ['whatif', '', 'Mô phỏng capacity'], ['planning', 'planning', 'Dự phóng tăng trưởng'], ['sizing', 'sizing', 'Sizing máy chủ'], ['outage', 'outage', 'Mô phỏng sự cố']] },
     { key: 'demand', label: 'Nhu cầu hạ tầng', icon: 'inbox', tabs: [['itsm-requests', '', 'Yêu cầu ServiceDesk'], ['itsm-annual', 'annual', 'Tổng kết năm'], ['itsm-plan', 'plan', 'Nhu cầu năm sau'], ['itsm-provision', 'provision', 'Đối soát cấp mới']] },
     { key: 'license', label: 'License', icon: 'badge-check', tabs: [
-      ['lic-assess', '', 'Đánh giá & quyền sử dụng'], ['lic-whatif', 'whatif', 'Mô phỏng license'], ['lic-snapshots', 'snapshots', 'Ảnh chụp đánh giá']] },
+      ['lic-assess', '', 'Đánh giá & quyền sử dụng'], ['lic-whatif', 'whatif', 'Mô phỏng license'], ['lic-snapshots', 'snapshots', 'Ảnh chụp đánh giá'],
+      ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest']] },
   ] },
-  { label: 'Tài sản & Hệ thống', icon: 'server', entries: [
+  { label: 'Tài sản & Tuân thủ', icon: 'server', entries: [
     { key: 'assets', label: 'Kiểm kê', icon: 'server', tabs: [
-      ['inventory', '', 'Host & VM'], ['assets-summary', 'summary', 'Tổng hợp tài sản'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center'], ['assets-racks', 'racks', 'Rack & điện'],
+      ['inventory', '', 'Host & VM'], ['assets-summary', 'summary', 'Tổng hợp tài sản'], ['dc-assets', 'dc', 'Thiết bị Data Center'], ['assets-racks', 'racks', 'Rack & điện'],
       ['assets-xcheck', 'xcheck', 'Đối soát dữ liệu'], ['assets-ip', 'ip', 'Tra IP']] },
     { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí theo hệ thống'],
       ['systems-reclaim', 'reclaim', 'Thu hồi tài nguyên']] },
+    { key: 'security', label: 'Bảo mật & tuân thủ', icon: 'shield-half', tabs: [['infra-config', '', 'Lệch cấu hình'], ['infra-lifecycle', 'lifecycle', 'Vòng đời & bản vá'], ['security-access', 'access', 'Quyền quản trị vCenter'],
+      ['ops-conform', 'agents', 'Agent tiêu chuẩn'], ['infra-endpoint', 'endpoint', 'Bảo vệ endpoint'], ['conform-ransomware', 'ransomware', 'Sẵn sàng ransomware']] },
   ] },
   { label: 'Tài chính', icon: 'wallet', domain: 'finance', entries: [
     { key: 'budget', label: 'Ngân sách', icon: 'wallet', tabs: [
@@ -247,8 +248,7 @@ const MENU = [
       ['spend-vendors', '', 'Nhà cung cấp'], ['spend-quotes', 'quotes', 'So sánh báo giá'], ['spend-quote-layouts', 'layouts', 'Mẫu báo giá đã học'],
       ['spend-proposals', 'proposals', 'Tờ trình'], ['spend-renovations', 'renovations', 'Quản lý dự án']] },
     { key: 'solution', label: 'Giải pháp & báo giá', icon: 'briefcase-business', tabs: [['bom', '', 'Chuẩn hoá BOM'], ['sol-quotes', 'quotes', 'Báo giá hãng'], ['sol-cases', 'cases', 'Phương án giải pháp']] },
-    { key: 'contracts', label: 'Hợp đồng & thanh toán', icon: 'scroll-text', tabs: [['spend-contracts', '', 'Hợp đồng'], ['spend-payments', 'payments', 'Đợt thanh toán']] },
-    { key: 'docbundles', label: 'Hồ sơ chứng từ', icon: 'files', tabs: [['spend-docs', '', 'Hồ sơ chứng từ']] },
+    { key: 'contracts', label: 'Hợp đồng & thanh toán', icon: 'scroll-text', tabs: [['spend-contracts', '', 'Hợp đồng'], ['spend-payments', 'payments', 'Đợt thanh toán'], ['spend-docs', 'docs', 'Hồ sơ chứng từ']] },
   ] },
   { label: 'Hệ thống', icon: 'settings', domain: 'system', entries: [
     { key: 'docs', label: 'Báo cáo', icon: 'file-text', tabs: [['reports', '', 'Trung tâm báo cáo'], ['report-archive', 'archive', 'Kho báo cáo']] },
@@ -260,10 +260,13 @@ const MENU = [
   ] },
 ];
 
-/* Paths of tabs that moved in the 21/11/2026 regrouping (links in e-mails, bookmarks, docs). */
+/* Paths of tabs that moved in the 21/11/2026 and 12/12/2026 regroupings (links in e-mails, bookmarks, docs). */
 const PATH_ALIASES = {
   'health/config': 'infra-config', 'health/lifecycle': 'infra-lifecycle', 'health/datastores': 'infra-ds',
-  'simulate/license': 'lic-whatif', 'assets/inventory': 'inventory', 'docs/reports': 'reports', 'procure/bom': 'bom', 'solution/layouts': 'spend-quote-layouts', 'contracts/docs': 'spend-docs', 'budget/item': 'spend-item',
+  'simulate/license': 'lic-whatif', 'assets/inventory': 'inventory', 'docs/reports': 'reports', 'procure/bom': 'bom', 'solution/layouts': 'spend-quote-layouts', 'budget/item': 'spend-item',
+  // 12/12/2026 menu rebalance (P1b)
+  'conform': 'ops-conform', 'conform/ransomware': 'conform-ransomware', 'security/rollout': 'ops-rollout', 'health/endpoint': 'infra-endpoint',
+  'assets/hardware': 'lic-hardware', 'assets/os': 'lic-os', 'docbundles': 'spend-docs',
 };
 
 const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]; if (typeof fn === 'function') fn(...args); };

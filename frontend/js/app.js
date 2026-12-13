@@ -166,6 +166,8 @@ function syncNavState() {
 }
 
 const PAGE_TAB_GROUPS = {
+  backup: [['Theo dõi', ['bk-overview', 'bk-clients', 'bk-jobs', 'bk-diagnose', 'bk-schedule', 'bk-coverage']],
+    ['Lưu trữ & thiết bị', ['bk-appliance', 'bk-size', 'bk-storage', 'bk-whatif']], ['Khôi phục', ['bk-dr']]],
   settings: [['Ngưỡng & thông báo', ['settings', 'bk-config', 'set-alerts', 'set-spend']], ['Dữ liệu', ['set-sources', 'set-xcheck', 'set-features', 'set-ai', 'set-retention', 'set-backup']],
     ['Owner', ['set-owners', 'set-reviews']], ['Truy cập', ['set-users', 'set-auth', 'set-brand', 'sys-api']]],
 };

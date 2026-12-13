@@ -139,18 +139,19 @@ def test_menu_groups_follow_master_navigation_rules():
     pages = set(re.findall(r"\{ id: '([a-z0-9-]+)'", routes))
     menu = routes[routes.index("const MENU = ["):routes.index("const PATH_ALIASES")]
     entries = re.findall(r"\{ key: '([a-z]+)', label: '([^']+)'.*?tabs: \[(.*?)\] \}", menu, re.S)
-    assert len(entries) == 19
+    assert len(entries) == 17
     labels = []
     for key, _label, tabs in entries:
         ids = re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '([^']+)'\]", tabs)
-        assert len(ids) >= 2 or key in ("docbundles", "conform"), f"menu entry {key} has a single tab"   # Hồ sơ chứng từ: own entry by product-owner decision 03/12/2026
+        assert len(ids) >= 2, f"menu entry {key} has a single tab"
         assert all(i in pages for i, _ in ids), key
         labels += [t for _, t in ids]
     assert {t for t in labels if labels.count(t) > 1} <= {'Tổng quan'}   # the entry name already says which overview
     aliases = routes[routes.index("const PATH_ALIASES"):routes.index("};", routes.index("const PATH_ALIASES"))]
     assert all(t in pages for t in re.findall(r": '([a-z0-9-]+)'", aliases))
     settings = next(t for k, _l, t in entries if k == "settings")
-    grouped = app[app.index("const PAGE_TAB_GROUPS"):app.index("};", app.index("const PAGE_TAB_GROUPS"))]
+    block = app[app.index("const PAGE_TAB_GROUPS"):app.index("};", app.index("const PAGE_TAB_GROUPS"))]
+    grouped = block[block.index("  settings: ["):]
     assert set(re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '", settings)) == set(re.findall(r"'([a-z0-9-]+)'", grouped))
     html = open(INDEX, encoding="utf-8").read()
     assert not re.findall(r"<(?:th|span|label)\b[^>]*\stitle=", html)

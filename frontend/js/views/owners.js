@@ -164,7 +164,7 @@ function osBulkBar() {
 async function osAssignDialog(ciIds, label, onDone, opts = {}) {
   let systems;
   try { systems = (await api.owners.listSystems({ query: { limit: 500 } })).items.filter(x => x.id !== opts.exclude); } catch (err) { uiAlert(err.message); return; }
-  if (!systems.length) { uiAlert(opts.exclude ? 'Chưa có hệ thống khác để chuyển VM sang — tạo hệ thống mới trước.' : 'Chưa có hệ thống nào — tạo hệ thống trước (Tài sản & Hệ thống → Hệ thống & Owner).'); return; }
+  if (!systems.length) { uiAlert(opts.exclude ? 'Chưa có hệ thống khác để chuyển VM sang — tạo hệ thống mới trước.' : 'Chưa có hệ thống nào — tạo hệ thống trước (Tài sản & Tuân thủ → Hệ thống & Owner).'); return; }
   uiPanelDialog(`Gán hệ thống — ${esc(label)}`, `
     <div class="form-grid-aligned dc-form">
       <label class="field sp-span2"><span>Hệ thống</span><select id="osaSys">${systems.map(s => `<option value="${esc(s.id)}">${esc(`${s.code} — ${s.name}${s.ownerEmail ? ` (${s.ownerEmail})` : ''}`)}</option>`).join('')}</select></label>

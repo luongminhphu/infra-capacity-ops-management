@@ -1,5 +1,5 @@
 /* =========================================================
-   Cấu hình & bản vá → Quyền quản trị vCenter (#/security/access, admin).
+   Bảo mật & tuân thủ → Quyền quản trị vCenter (#/security/access, admin).
    Số liệu từ vcaccess (vcaccess/service.py) — cùng nguồn với PDF / Excel / bằng chứng ISO A.8.2.
    "Chưa kiểm được" / "Chưa đọc được" là trạng thái trung tính, không bao giờ hiện như AN TOÀN.
    ========================================================= */

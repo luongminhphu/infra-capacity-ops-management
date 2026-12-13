@@ -18,7 +18,8 @@ ALIASES = set(re.findall(r"'([a-z0-9/-]+)': '", ALIAS_SRC))
 VALID = PAGE_IDS | PATHS | ALIASES
 OUTSIDE_MENU = {"owner/review", "login"}                  # owner portal routes handled by owner_portal.js
 
-SOURCES = sorted(p for p in (ROOT / "js").rglob("*.js")) + [ROOT / "index.html"]
+APP = ROOT.parent / "backend" / "app"
+SOURCES = sorted(p for p in (ROOT / "js").rglob("*.js")) + [ROOT / "index.html"] + sorted(APP.rglob("*.py"))
 # Links to fix in the files another change is editing (T-03); remove entries as they are repaired.
 KNOWN_DEAD: set = set()
 
@@ -27,9 +28,12 @@ def _links():
     nav, hashes = [], []
     for f in SOURCES:
         text = f.read_text(encoding="utf-8")
-        rel = f.relative_to(ROOT).as_posix()
-        nav += [(rel, m) for m in re.findall(r'data-nav-link="([^"$]+)"', text)]
+        rel = f.relative_to(ROOT.parent).as_posix()
+        if f.suffix != ".py":
+            nav += [(rel, m) for m in re.findall(r'data-nav-link="([^"$]+)"', text)]
         for m in re.finditer(r"#/([a-z0-9][a-z0-9/-]*)(?=[?'\"`)\s<&]|$)", text):
+            if f.suffix == ".py" and m.group(1) in {"owner", "owner/review"}:      # owner portal routes (owner_portal.js)
+                continue
             if text[m.end():m.end() + 1] != "$":
                 hashes.append((rel, m.group(1).rstrip("/")))
     return nav, hashes
@@ -48,3 +52,130 @@ def test_hash_routes_exist():
     dead = sorted({f"{f}: #/{r}" for f, r in _links()[1]
                    if r not in VALID and not any(r == o or r.startswith(o + "/") for o in OUTSIDE_MENU)} - KNOWN_DEAD)
     assert not dead, f"#/ link to a route that does not exist: {dead}"
+
+
+# Every MENU path before the 12/12/2026 rebalance (P1b) -> page id it opened. Old links (e-mail, bookmarks) must keep working.
+OLD_PATHS = {
+    "home": "home",
+    "home/leader": "executive",
+    "home/kpi": "kpi",
+    "home/agenda": "agenda",
+    "capacity": "dashboard",
+    "capacity/compliance": "compliance",
+    "capacity/trends": "history",
+    "capacity/contention": "cap-contention",
+    "health": "infra-ds",
+    "health/snapshots": "infra-snap",
+    "health/alarms": "infra-alarm",
+    "health/storage": "infra-storage",
+    "health/hosts": "infra-health",
+    "health/servers": "hardware",
+    "health/endpoint": "infra-endpoint",
+    "backup": "bk-overview",
+    "backup/clients": "bk-clients",
+    "backup/jobs": "bk-jobs",
+    "backup/diagnose": "bk-diagnose",
+    "backup/appliance": "bk-appliance",
+    "backup/schedule": "bk-schedule",
+    "backup/coverage": "bk-coverage",
+    "backup/size": "bk-size",
+    "backup/storage": "bk-storage",
+    "backup/whatif": "bk-whatif",
+    "backup/dr": "bk-dr",
+    "incidents": "incidents",
+    "incidents/changes": "changes",
+    "incidents/prechange": "prechange",
+    "incidents/maintenance": "maintenance",
+    "incidents/sla": "sla",
+    "security": "infra-config",
+    "security/lifecycle": "infra-lifecycle",
+    "security/rollout": "ops-rollout",
+    "security/access": "security-access",
+    "conform": "ops-conform",
+    "conform/ransomware": "conform-ransomware",
+    "simulate": "whatif",
+    "simulate/planning": "planning",
+    "simulate/sizing": "sizing",
+    "simulate/outage": "outage",
+    "demand": "itsm-requests",
+    "demand/annual": "itsm-annual",
+    "demand/plan": "itsm-plan",
+    "demand/provision": "itsm-provision",
+    "license": "lic-assess",
+    "license/whatif": "lic-whatif",
+    "license/snapshots": "lic-snapshots",
+    "assets": "inventory",
+    "assets/summary": "assets-summary",
+    "assets/hardware": "lic-hardware",
+    "assets/os": "lic-os",
+    "assets/dc": "dc-assets",
+    "assets/racks": "assets-racks",
+    "assets/xcheck": "assets-xcheck",
+    "assets/ip": "assets-ip",
+    "owners": "systems",
+    "owners/unowned": "systems-unowned",
+    "owners/showback": "systems-showback",
+    "owners/reclaim": "systems-reclaim",
+    "budget": "spend-overview",
+    "budget/opex": "spend-opex",
+    "budget/capex": "spend-capex",
+    "budget/plan": "spend-plan",
+    "procure": "spend-vendors",
+    "procure/quotes": "spend-quotes",
+    "procure/layouts": "spend-quote-layouts",
+    "procure/proposals": "spend-proposals",
+    "procure/renovations": "spend-renovations",
+    "solution": "bom",
+    "solution/quotes": "sol-quotes",
+    "solution/cases": "sol-cases",
+    "contracts": "spend-contracts",
+    "contracts/payments": "spend-payments",
+    "docbundles": "spend-docs",
+    "docs": "reports",
+    "docs/archive": "report-archive",
+    "settings": "settings",
+    "settings/backup": "bk-config",
+    "settings/alerts": "set-alerts",
+    "settings/spend": "set-spend",
+    "settings/sources": "set-sources",
+    "settings/xcheck": "set-xcheck",
+    "settings/features": "set-features",
+    "settings/ai": "set-ai",
+    "settings/retention": "set-retention",
+    "settings/cfgbackup": "set-backup",
+    "settings/owners": "set-owners",
+    "settings/reviews": "set-reviews",
+    "settings/users": "set-users",
+    "settings/auth": "set-auth",
+    "settings/brand": "set-brand",
+    "settings/api": "sys-api",
+}
+
+
+def _menu_paths():
+    paths = {}
+    for key, tabs in re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S):
+        for page_id, slug in re.findall(r"\['([a-z0-9-]+)', '([a-z0-9-]*)', '", tabs):
+            paths[f"{key}/{slug}" if slug else key] = page_id
+    return paths
+
+
+def test_old_menu_paths_still_resolve():
+    now, alias = _menu_paths(), dict(re.findall(r"'([a-z0-9/-]+)': '([a-z0-9-]+)'", ALIAS_SRC))
+    lost = {p: i for p, i in OLD_PATHS.items() if (now.get(p) or alias.get(p)) != i}
+    assert not lost, f"old path no longer opens its page: {lost}"
+    assert {"conform", "conform/ransomware", "security/rollout", "health/endpoint", "assets/hardware", "assets/os", "docbundles"} <= set(alias)
+
+
+def test_aliases_do_not_shadow_menu_paths():
+    """PATH_PAGE wins over PATH_ALIASES in app.js, so an alias equal to a real path is dead code."""
+    assert not sorted(set(_menu_paths()) & ALIASES)
+
+
+def test_every_menu_entry_has_2_to_8_tabs_or_groups():
+    app = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
+    grouped = set(re.findall(r"^  ([a-z]+): \[\['", app[app.index("const PAGE_TAB_GROUPS"):], re.M))
+    for key, tabs in re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S):
+        n = len(re.findall(r"\['[a-z0-9-]+', '[a-z0-9-]*', '", tabs))
+        assert n >= 2, f"{key}: a menu entry with one tab"
+        assert n <= 8 or key in grouped, f"{key}: {n} tabs and no PAGE_TAB_GROUPS"

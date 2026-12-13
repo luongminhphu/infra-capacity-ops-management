@@ -1,5 +1,5 @@
 /* =========================================================
-   Cấu hình & bản vá → Kế hoạch nâng cấp (#/security/rollout, chi tiết ?id=N).
+   Sự cố & thay đổi → Kế hoạch nâng cấp (#/incidents/rollout, chi tiết ?id=N).
    Số liệu từ rollout (rollout/service.py); trang không áp bộ lọc owner. ICO chỉ lập lịch và theo dõi, không thực thi nâng cấp.
    ========================================================= */
 const RO_SCOPES = { esxi: 'ESXi', firmware: 'Firmware Dell', both: 'ESXi và firmware' };
@@ -55,7 +55,7 @@ async function roListHtml() {
   const d = await api.rollout.listPlans();
   const rows = d.items.map(p => {
     const t = p.progress;
-    return `<tr><td><a href="#/security/rollout?id=${p.id}"><strong>${esc(p.title)}</strong></a></td><td>${esc(RO_SCOPES[p.scope] || p.scope)}</td>
+    return `<tr><td><a href="#/incidents/rollout?id=${p.id}"><strong>${esc(p.title)}</strong></a></td><td>${esc(RO_SCOPES[p.scope] || p.scope)}</td>
       <td>${uiTag(RO_STATUS[p.status] || p.status)}</td><td class="num">${uiNumber(t.total)}</td><td>${roBar(t)}</td>
       <td>${p.firstAt ? roSpan(p.firstAt, p.lastAt) : UI_DASH}</td><td>${esc(p.createdBy || UI_DASH)}</td></tr>`;
   }).join('');
@@ -177,7 +177,7 @@ function roDetailHtml(d) {
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(p.title)}</div>
       <p class="panel-sub">${uiTag(RO_STATUS[p.status] || p.status)} ${esc(RO_SCOPES[p.scope] || p.scope)} · tạo ${esc(uiDateTime(p.createdAt, 'short'))}${p.createdBy ? ` bởi ${esc(p.createdBy)}` : ''}.
         ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi; trang không áp bộ lọc owner.</p></div>
-      <div class="panel-toolbar"><a class="btn btn-ghost btn-sm" href="#/security/rollout">Danh sách</a>
+      <div class="panel-toolbar"><a class="btn btn-ghost btn-sm" href="#/incidents/rollout">Danh sách</a>
         <button class="btn btn-secondary btn-sm" type="button" data-ro-export="pdf"><i data-lucide="file-text"></i>PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-ro-export="xlsx"><i data-lucide="sheet"></i>Excel</button>
         ${admin && !closed ? '<button class="btn btn-secondary btn-sm" type="button" data-ro-close>Đóng kế hoạch</button>' : ''}
@@ -227,7 +227,7 @@ document.addEventListener('click', async (e) => {
   else if (hit('data-ro-preview')) roPreview();
   else if (hit('data-ro-save')) {
     const f = roReadForm();
-    try { location.hash = `#/security/rollout?id=${(await api.rollout.createPlan({ body: { title: f.title, scope: f.scope, params: f.params } })).id}`; }
+    try { location.hash = `#/incidents/rollout?id=${(await api.rollout.createPlan({ body: { title: f.title, scope: f.scope, params: f.params } })).id}`; }
     catch (err) { $('#roMsg').innerHTML = uiNote(err.message, 'crit'); }
   } else if (hit('data-ro-window')) {
     const btn = hit('data-ro-window');
@@ -244,6 +244,6 @@ document.addEventListener('click', async (e) => {
       api.rollout.closePlan(id).then(renderRolloutView).catch(err => uiAlert(err.message));
   } else if (hit('data-ro-delete')) {
     if (await uiConfirm('Xoá kế hoạch này cùng các cửa sổ bảo trì chưa bắt đầu của nó?', { okLabel: 'Xoá', danger: true }))
-      api.rollout.deletePlan(id).then(() => { location.hash = '#/security/rollout'; }).catch(err => uiAlert(err.message));
+      api.rollout.deletePlan(id).then(() => { location.hash = '#/incidents/rollout'; }).catch(err => uiAlert(err.message));
   }
 });

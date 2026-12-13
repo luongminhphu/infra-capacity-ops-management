@@ -67,6 +67,8 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 - *Độ phủ VM*: VM đang chạy chưa có bản backup thành công.
 - *Khôi phục & DR*: bản khôi phục mới nhất, bản bất biến (WORM), diễn tập khôi phục.
 
+Các tab chia 3 nhóm: *Theo dõi*, *Lưu trữ & thiết bị*, *Khôi phục*.
+
 Đổi máy chủ backup và kỳ thống kê ở dải *Phạm vi*; xuất Excel / PDF ở cùng chỗ.
 
 ## Sự cố & thay đổi
@@ -79,19 +81,18 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 
 **Nhật ký thay đổi**: ai làm gì trên vCenter, khi nào (tạo / xoá VM, đổi cấu hình, HA restart…). Dùng để tìm nguyên nhân khi có sự cố.
 
-## Tuân thủ
+## Bảo mật & tuân thủ
 
-Ma trận VM × agent tiêu chuẩn (HSOC / Elastic, Sophos, Patch Mgmt, SDP), mẫu số là VM đang bật trên vCenter / Proxmox / Nutanix.
+**Agent tiêu chuẩn**: ma trận VM × agent tiêu chuẩn (HSOC / Elastic, Sophos, Patch Mgmt, SDP), mẫu số là VM đang bật trên vCenter / Proxmox / Nutanix.
 
 - Ô **Đạt** khi agent khớp VM và còn liên lạc; **Thiếu** / **Mất liên lạc** là việc cần làm. Nguồn lỗi hoặc chưa ghép xong thì cột hiện **Chưa xác định**, không tính %.
 - VM không cài được agent (appliance): chọn VM → *Đánh dấu appliance*, hoặc admin thêm quy tắc theo tên / HĐH. Miễn trừ một agent cần lý do.
 - Tab **Agent không khớp VM**: agent báo về nhưng không tìm thấy VM tương ứng (tên lệch, VM đã xoá, máy vật lý).
 - Xuất Excel ngay trên trang; PDF kỹ thuật / điều hành ở Báo cáo.
 
-## Cấu hình & bản vá
-
 - **Lệch cấu hình**: host / VM khác baseline (SSH, NTP, syslog, lockdown, VMware Tools…). Mục được miễn trừ có lý do và hạn.
 - **Vòng đời & bản vá**: phiên bản sắp hết hỗ trợ, bản vá bảo mật còn thiếu, chứng chỉ TLS sắp hết hạn.
+- **Quyền quản trị vCenter** (admin), **Bảo vệ endpoint** (Sophos) và **Sẵn sàng ransomware** nằm cùng mục.
 
 ## Quy hoạch capacity
 
@@ -109,7 +110,7 @@ Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk. Yêu cầu đ�
 
 ## Kiểm kê
 
-Danh sách host, VM (kèm IP), thông số phần cứng, hệ điều hành guest và thiết bị Data Center. `Ctrl K` mở thẳng thẻ của một đối tượng: thông tin, sức khoẻ, sự cố, thay đổi, backup. Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
+Danh sách host, VM (kèm IP), tổng hợp tài sản, thiết bị Data Center, rack và đối soát dữ liệu. Thông số host và HĐH guest nay ở mục *License*. `Ctrl K` mở thẳng thẻ của một đối tượng: thông tin, sức khoẻ, sự cố, thay đổi, backup. Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
 
 ## Hệ thống & Owner
 
@@ -157,7 +158,7 @@ Khu vực pre-sale: chuẩn hoá quote của hãng, sau đó là phương án gi
 
 Hợp đồng, phụ lục, đợt thanh toán và hạn gia hạn. Đợt sắp đến hạn hiện ở Trang chủ.
 
-## Hồ sơ chứng từ
+### Hồ sơ chứng từ
 
 Tải một file PDF scan tổng, xem ảnh từng trang, chia thành các tài liệu theo loại (đề nghị thanh toán, hợp đồng, hoá đơn, CO / CQ…)
 rồi liên kết vào dự án, hợp đồng, đợt thanh toán hoặc Capex. Bấm vạch giữa hai trang để cắt hoặc nối, rồi bấm *Tách*. Các lần tách
