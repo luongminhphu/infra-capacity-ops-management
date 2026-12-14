@@ -93,6 +93,12 @@ def _pool_evidence(pool: str, snaps: List[Dict[str, Any]], last_at: dt.datetime,
     return ev, facts
 
 
+def flex_type_matches(group: str, type_: Optional[str]) -> bool:
+    """Whether a Flex component type can explain a failure group: whole-word tokens, never fan / power / temperature."""
+    tokens = set(re.split(r"[^a-z0-9]+", (type_ or "").lower()))
+    return not tokens & FLEX_NONE and bool(tokens & FLEX_TYPES.get(group, set()))
+
+
 def _flex_evidence(group: str, nbu: str, jobs: List[Dict[str, Any]], last: dt.datetime, slack: dt.timedelta, flex_hw: List[Dict[str, Any]],
                    persistent: bool) -> List[Dict]:
     """Hardware state of the Flex node that runs the cluster's media server (NB-F1): evidence only, never a cause. A component error
@@ -111,9 +117,8 @@ def _flex_evidence(group: str, nbu: str, jobs: List[Dict[str, Any]], last: dt.da
                           "text": f"Không đọc được sức khoẻ phần cứng node {n['node']} (mã {h['code']}) từ {to_vn_str(h['since'])}"
                                   " — lỗi phần cứng có thể không hiện"})
         for c in n["components"]:
-            tokens = set(re.split(r"[^a-z0-9]+", (c["type"] or "").lower()))
             since = c.get("since")
-            if tokens & FLEX_NONE or not tokens & FLEX_TYPES.get(group, set()) or (since and since > last + slack):
+            if not flex_type_matches(group, c["type"]) or (since and since > last + slack):
                 continue
             matched = not persistent and since is not None and abs(since - first) <= slack
             text = f"Node {n['node']}: {c['type']} {c['id']} {c['state']}"
@@ -134,6 +139,11 @@ def _cause(group: str, top: int, evidence: List[Dict], facts: Dict) -> Tuple[str
     if any(e["kind"] == "trylog" and e["confidence"] == "matched" for e in evidence):
         return f"{sc.GROUPS[group]} — theo try-log của job lỗi", "matched"
     return f"{sc.GROUPS[group]} — chưa có bằng chứng ngoài mã lỗi", "code_only"
+
+
+def group_level(jobs: int, clients: int) -> str:
+    """Level of a failure group by its failed jobs and distinct clients (shared with flex/analyze)."""
+    return "crit" if jobs >= 20 or clients >= 10 else "bad" if jobs >= 10 else "warn"
 
 
 def _diagnosis(day, nbu, group, scope, jobs, baseline, persist_days, pool_history, unit_pool, try_logs, hwm_default, slack, owner, flex_hw) -> Dict[str, Any]:
@@ -171,7 +181,7 @@ def _diagnosis(day, nbu, group, scope, jobs, baseline, persist_days, pool_histor
     timeline.sort(key=lambda t: t["at"])
     out = {"id": fnv_code("BKD", nbu, day.isoformat(), group, scope), "nbuKey": nbu, "kind": "spike" if persist_days is None else "persistent",
            "persistDays": persist_days, "group": group, "groupLabel": sc.GROUPS[group],
-            "scope": scope, "level": "crit" if n >= 20 or len(clients) >= 10 else "bad" if n >= 10 else "warn",
+            "scope": scope, "level": group_level(n, len(clients)),
             "cause": cause, "confidence": conf, "evidence": evidence,
             "jobs": n, "clients": len(clients), "baseline": round(baseline, 2), "firstAt": to_iso_utc(first), "lastAt": to_iso_utc(last),
             "codes": [{"code": c, "desc": sc.describe(c), "jobs": k} for c, k in codes.most_common()],

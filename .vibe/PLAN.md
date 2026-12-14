@@ -19,6 +19,33 @@
 | GD | Ổ đĩa trong HĐH sắp đầy + đề xuất giảm RAM thừa (chủ SP 14/12, mục #4 đợt gợi ý; duyệt ngoại lệ Zabbix `item.get` / `trend.get`) | | done (PR #344) — xem HISTORY "GD" |
 | DR | Dọn rác hệ thống (chủ SP 14/12, mục #7 + gom): R1 đổi Thu hồi tài nguyên thành *Dọn rác hệ thống* + datastore không còn VM; R2 VMDK / thư mục VM mồ côi (ngoại lệ `Datastore.Browse`, chủ SP duyệt); sau đó R3 license vSphere (đọc LicenseManager, không cần Global.Licenses), R4 storage policy (StorageProfile.View), R5 vLCM chỉ đọc — mỗi bước một PR | chủ SP merge R1 (#345), R2 (#346); uỷ quyền merge R3 (14/12 23:07) | R1 done · R2 done · R3 done (PR #347) · R4 tiếp |
 | VL | Tra cứu nhanh VM theo IP / tên VM / hostname HĐH (chủ SP 14/12): mở rộng Ctrl K + khung xem trước + Hồ sơ nhanh VM | chủ SP duyệt merge 15/12 | done (PR #348, xem HISTORY "VL") |
+| FX | Chẩn đoán Flex Appliance nâng cao (chủ SP 14/12): phân tích lỗi theo node, tương quan, xu hướng, đề xuất xử lý / tối ưu. FX-1 dữ liệu sẵn có; FX-2 đọc thêm GET đã duyệt (Flex `health/services`, `/v1/tasks`, NBU `/config/hosts` + `/admin/hosts/{uuid}/services`) — cần mẫu JSON thật | chưa có uỷ quyền merge → chờ duyệt | FX-1 review |
+
+# PLAN FX-1 — Phân tích & đề xuất Flex Appliance trên dữ liệu sẵn có (14/12, sau Gate 1 — CHALLENGES "FX")
+Mục tiêu: trang Backup → Flex Appliance (+ PDF / Excel Flex) có khối **Phân tích & đề xuất** theo từng node: nhóm lỗi job 14 ngày,
+tín hiệu tương quan (pool, linh kiện Flex, hwError, instance), xu hướng 7 ngày vs 7 ngày trước, disk pool của node + ngày tới HWM,
+và danh sách việc nên làm xếp ưu tiên.
+Ngoài phạm vi: API mới (FX-2), chập chờn linh kiện (cần schema), chữ ký try-log, hồi quy số lỗi, dời lịch khi không có triệu chứng,
+"pool khác trống", nâng phần cứng thành nguyên nhân (NB-F1 giữ nguyên), AI mới.
+- D-FX-1 Một nguồn số: `flex/analyze.py` thuần + `flex/service._analysis(db, src, now)` gọi trong `_source(full=True)`; trang / PDF / Excel dùng cùng kết quả.
+- D-FX-2 Job lỗi = leaf backup, status lỗi (như `_concurrent_jobs`), media server khớp `_media_hosts` của node, 14 ngày VN; chỉ nạp job LỖI (SQL),
+  không `_load_jobs`. Chưa trừ job chạy lại (khác trang Chẩn đoán lỗi) → ghi trong `limits`. Job lỗi trước khi có media server không vào (Q1) → `limits`.
+- D-FX-3 Nhóm = (`status_codes.group_of`, phạm vi = storage unit nếu nhóm storage, ngược lại media server) như `diagnose._scope`.
+- D-FX-4 Nguyên nhân khả dĩ dùng `diagnose._cause` với trạng thái pool HIỆN TẠI → độ tin cậy tối đa `current_only`; còn lại `code_only`.
+  Linh kiện Flex / hwError chỉ là bằng chứng (token theo `diagnose.FLEX_TYPES` / `FLEX_NONE`, tách helper dùng chung). Mỗi nhóm có ngày đỉnh → liên kết `#/backup/diagnose?day=`.
+- D-FX-5 Xu hướng node: last7 vs prev7; `None` ("Chưa đủ dữ liệu") khi có ngày VN trong 14 ngày không có `BackupSyncRun` ok của nbuKey.
+  Tăng: last7 ≥ max(1,5 × prev7, prev7 + 5); giảm: last7 ≤ 0,5 × prev7 và prev7 − last7 ≥ 5; còn lại ổn định.
+- D-FX-6 Pool của node = disk pool của storage unit (`OutageStorageUnit.disk_pool`) mà job (mọi trạng thái, 7 ngày) trên media server của node dùng; số + mức từ
+  `analysis.storage_table` (ngưỡng `backup.service.thresholds`). Không gắn được → không hiện (pool cùng domain vẫn ở khối cũ).
+- D-FX-7 Đề xuất theo luật, mỗi dòng: level, title, action, why (bằng chứng). Nguồn: nhóm có nguyên nhân pool; linh kiện lỗi (`ACTIONS`); hwError; xu hướng tăng;
+  pool `fill.daysToHwm` ≤ 30; nhóm `window` (mã 196) tăng → "gợi ý xem xét lịch / cửa sổ backup"; instance không ONLINE. ICO không thực thi gì.
+- D-FX-8 Khối mới chỉ hiện số đếm, không tên client → không cần IP / bộ lọc owner (deep dive giữ nguyên).
+Tiêu chí: `pytest tests/test_flex_analyze.py` (số liệu cụ thể: nhóm, nguyên nhân current_only / code_only, NB-F1, xu hướng tăng / giảm / ổn định / thiếu dữ liệu,
+pool gắn qua STU, đề xuất 196); DEMO hiện khối có nhóm 129 → nguyên nhân pool; PDF / Excel có mục mới; pytest toàn bộ; pyflakes; ui_audit 1440 / 390; Gate 2.
+| ID | Mô tả | Trạng thái |
+|---|---|---|
+| FX-T1 | backend: `flex/analyze.py` + `service._analysis` + helper token ở `diagnose` + test | done |
+| FX-T2 | giao diện `backup_appliance.js` + CSS + PDF `report_flex.py` + Excel `excel_flex.py` + tài liệu | done |
 
 # PLAN DR — Dọn rác hệ thống (14/12) — R1 / R2 đã merge (#345, #346), xem HISTORY "DR R1–R2"
 > **Uỷ quyền chủ SP 14/12 23:07:** "làm tiếp R3, merge code vào main mà không cần hỏi lại" → R3 kiểm chứng xong thì tự tạo PR và merge.
