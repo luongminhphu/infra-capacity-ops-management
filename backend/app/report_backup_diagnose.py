@@ -48,13 +48,15 @@ def _block(d: Dict[str, Any]) -> str:
         + "</li>" for e in d["evidence"])
     codes = ", ".join(f"{c['code']} ({_vn(c['jobs'])} job) — {c['desc']}" for c in d["codes"])
     line = "".join(f"<li>{esc(vn_time(t['at']))} — {esc(t['text'])}</li>" for t in d["timeline"])
-    return f"""<div class="section" style="page-break-inside:avoid;">
+    # only the head is kept together: a whole diagnosis (evidence + timeline + sample jobs) can be most of a page, and
+    # keeping it whole left a gap whose size followed the demo clock (test_pdf_fill failed late in the Vietnam day)
+    return f"""<div class="section"><div style="page-break-inside:avoid;">
   <div class="section-title">{level_pill(d['level'])} {esc(d['cause'])}</div>
   <div class="meta-row"><span>Phạm vi: <b>{esc(d['groupLabel'])} · {esc(d['scope'])}</b></span><span>Độ tin cậy: <b>{esc(CONF_LABEL.get(d['confidence'], ''))}</b></span>
   <span>{esc(kind_label(d))}</span><span>{_vn(d['jobs'])} job · {_vn(d['clients'])} client · nền {_vn(d['baseline'], 1)} job / ngày</span></div>
-  <p class="small-note">Mã lỗi: {esc(codes)}</p>
-  <p><b>Bằng chứng</b></p><ul>{ev}</ul>
-  <p><b>Dòng thời gian</b></p><ul>{line}</ul>
+  <p class="small-note">Mã lỗi: {esc(codes)}</p></div>
+  <p style="break-after:avoid;"><b>Bằng chứng</b></p><ul>{ev}</ul>
+  <p style="break-after:avoid;"><b>Dòng thời gian</b></p><ul>{line}</ul>
   <p><b>Việc cần làm:</b> {esc(d['action'])}</p>
   {_jobs_table(d['sampleJobs'])}
 </div>"""

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import capacity, data_access
 from ..config import get_settings
 from ..database import get_db
-from ..excel_style import csv_safe, guard_formula
+from ..excel_style import csv_safe, guard_formula, xl_text
 from ..login_guard import client_ip
 from ..models import AuditLog, User
 from ..security import get_current_user
@@ -114,7 +114,7 @@ class XlsxPayload(BaseModel):
 
 def _safe_sheet_name(name: str) -> str:
     bad = '[]:*?/\\'
-    return "".join(c for c in name if c not in bad)[:31] or "Sheet"
+    return "".join(c for c in xl_text(name) if c not in bad)[:31] or "Sheet"
 
 
 @router.post("/xlsx", summary="Tải Excel từ dữ liệu bảng đã dựng sẵn ở giao diện")
@@ -138,7 +138,7 @@ def export_xlsx(payload: XlsxPayload, request: Request, user: User = Depends(get
 
     for sheet in payload.sheets or []:
         ws = wb.create_sheet(_safe_sheet_name(sheet.name))
-        ws.append([c.label for c in sheet.columns])
+        ws.append([xl_text(c.label) for c in sheet.columns])
         for cell in ws[1]:
             guard_formula(cell)
             cell.font = head_font
@@ -150,7 +150,7 @@ def export_xlsx(payload: XlsxPayload, request: Request, user: User = Depends(get
                 v = row.get(c.key)
                 if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
                     v = None  # NaN / Infinity → empty cell
-                values.append(v)
+                values.append(xl_text(v))
             ws.append(values)
             for cell in ws[ws.max_row]:
                 guard_formula(cell)  # every value comes from the browser: never a formula

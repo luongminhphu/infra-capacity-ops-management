@@ -13,6 +13,7 @@ import datetime as _dt
 from copy import copy
 from typing import Any, Dict, List, Optional
 
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
@@ -46,8 +47,16 @@ def guard_formula(cell, value: Any = _UNSET):
     return cell
 
 
+def xl_text(value: Any) -> Any:
+    """Drop control characters openpyxl refuses (IllegalCharacterError → HTTP 500), e.g. in a VM or host name."""
+    if isinstance(value, str) and ILLEGAL_CHARACTERS_RE.search(value):
+        return ILLEGAL_CHARACTERS_RE.sub("", value)
+    return value
+
+
 def ext_cell(ws, row: int, column: int, value: Any):
     """ws.cell(...) for a value coming from outside (vCenter, NetBackup, user input)."""
+    value = xl_text(value)
     return guard_formula(ws.cell(row=row, column=column, value=value), value)
 
 
@@ -182,7 +191,7 @@ def _write_rows(ws, row: int, header: List[str], rows: List[List[Any]], fmts: Op
                 wrap_cols: tuple = ()) -> int:
     """Header + rows starting at column A (onto empty cells: styles already there are replaced); returns last data row."""
     for j, h in enumerate(header, 1):
-        c = ws.cell(row=row, column=j, value=h)
+        c = ws.cell(row=row, column=j, value=xl_text(h))
         c.font = _font(10, True, "FFFFFF")
         c.fill = _fill(NAVY)
         c.alignment = Alignment(vertical="center", wrap_text=True)
@@ -192,6 +201,7 @@ def _write_rows(ws, row: int, header: List[str], rows: List[List[Any]], fmts: Op
     protos: Dict[int, Any] = {}     # column → style of its first plain cell; copying it is ~2× faster than setting font / alignment per cell
     for i, r in enumerate(rows, 1):
         for j, v in enumerate(r, 1):
+            v = xl_text(v)
             c = guard_formula(ws.cell(row=row + i, column=j, value=v), v)
             if isinstance(v, _DATES):           # openpyxl gives dates their own number format: never overwrite it
                 c.font, c.alignment = body_font, aligns[j in wrap_cols]
