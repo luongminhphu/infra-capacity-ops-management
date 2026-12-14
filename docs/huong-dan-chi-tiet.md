@@ -1467,13 +1467,16 @@ Trả lời một câu: VM nào chưa cài đủ agent tiêu chuẩn của tổ 
 
   | Cột | Nguồn | Đạt khi |
   |---|---|---|
-  | HSOC | Elastic Fleet | Agent `online` / `updating` / `enrolling` và liên lạc ≤ 7 ngày |
+  | HSOC | Elastic Fleet | Liên lạc ≤ 7 ngày; agent `orphaned` (đã rời máy, chỉ còn Defend) không Đạt; agent `uninstalled` coi như không có |
   | Sophos | Sophos Central (kết quả ghép VM của Bảo vệ endpoint) | Liên lạc ≤ 7 ngày |
-  | Patch Mgmt | Patch Manager Plus | Máy đã cài agent (`installation_status` 22), liên lạc ≤ 7 ngày |
+  | Patch Mgmt | Patch Manager Plus | Máy đã cài agent (`installation_status` 22), liên lạc ≤ 7 ngày (`agent_last_contact_time`) |
   | SDP | Kho máy ServiceDesk Plus (`workstations`) | Có trong kho; có ngày quét thì quét ≤ 14 ngày (máy SDP thấy qua vCenter không có ngày quét vẫn Đạt) |
 
 - **Trạng thái một ô** (xét theo thứ tự): *Miễn trừ* ⊘ > *Không áp dụng* – > *Chưa xác định* ? > *Đạt* ✓ > *Mất liên lạc* ◐
-  (có agent nhưng quá hạn / offline) > *Thiếu* ✕. Ô nào cũng có glyph + nhãn.
+  (có agent nhưng liên lạc cuối quá hạn) > *Thiếu* ✕. Ô nào cũng có glyph + nhãn.
+  - Chỉ **lần liên lạc cuối** quyết định Đạt / Mất liên lạc, so theo ngày giờ Việt Nam. Trạng thái tức thời của nguồn (Fleet
+    `degraded` / `error` = Kibana *Unhealthy*, `offline` lúc đồng bộ; PMP offline) không đổi mức, chỉ thành ghi chú trên ô
+    (vd *Đạt · Agent báo lỗi (degraded)*) ở trang, Excel ma trận và bảng *VM thiếu agent* (PDF / Excel); ma trận PDF không in ghi chú. Ô PMP cũng là thành phần *Agent vá* của Sẵn sàng ransomware.
   - *Không áp dụng* và *Miễn trừ* nằm ngoài mẫu số. VM mới tạo chưa quá số ngày `days` của quy tắc P01 (mặc định 7, Cài đặt →
     Đối soát & mô phỏng) cũng là *Không áp dụng*; sổ CI mới dựng thì chưa coi VM nào là mới.
   - *Chưa xác định*: nguồn lỗi / quá hạn đồng bộ, agent ghép nhiều VM, hoặc nguồn mới đồng bộ và đang chờ ghép (sổ CI dựng lại sau lần đồng bộ).

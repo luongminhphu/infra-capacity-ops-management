@@ -31,6 +31,7 @@ from ..config import get_settings
 from ..models import utcnow
 from ..shared.vm_scope import agent_scope
 from ..std_agents import source_keys
+from ..timeutil import to_vn_date
 from ..shared.identity import nbu_client_key, norm_fqdn, norm_ip, norm_mac, norm_naa, norm_serial, short_name, usable_serial
 from . import registry
 from .models import vc_key
@@ -418,7 +419,7 @@ def _std_agents(db: Session, g: Graph, vm_in: Dict[Identity, Dict[str, Any]], no
     matched agent of that code; attrs.agentsUnknown = codes whose match is ambiguous for the VM (also Sophos, from g.ep_match)."""
     from ..config import noise_networks
     from ..endpoint import match as ep_match
-    from ..std_agents.compliance import CODE_OF_KIND, STALE_DAYS
+    from ..std_agents.compliance import CODE_OF_KIND, LOST, STALE_DAYS
     from ..std_agents.models import StdAgentHost
     now = now or utcnow()
     kind_keys = {k: v for k, v in source_keys(get_settings()).items() if k != "sophos"}      # Sophos is matched by _endpoint
@@ -450,10 +451,11 @@ def _std_agents(db: Session, g: Graph, vm_in: Dict[Identity, Dict[str, Any]], no
                     ambiguous[c["ciKey"]].add(code)
             if r["ciKey"] is None:
                 continue
-            rank = (h.last_checkin.date().isoformat() if h.last_checkin else "", h.source_key, h.agent_id)
+            day = to_vn_date(h.last_checkin).isoformat() if h.last_checkin else ""      # VN day: attrs change at most once a day
+            rank = (h.status not in LOST, day, h.source_key, h.agent_id)                # live before orphaned
             if (r["ciKey"], code) not in best or rank > best[(r["ciKey"], code)][0]:     # newest check-in; ties by key
                 best[(r["ciKey"], code)] = (rank, {"source": h.source_key, "agentId": h.agent_id, "status": h.status,
-                                                   "lastCheckin": rank[0] or None, "matchedBy": r["matchedBy"], "confidence": r["confidence"]})
+                                                   "lastCheckin": day or None, "matchedBy": r["matchedBy"], "confidence": r["confidence"]})
         for (ident, code), (_rank, a) in best.items():
             if ident in g.cis:
                 g.cis[ident]["attrs"].setdefault("agents", {})[code] = a

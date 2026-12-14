@@ -17,9 +17,9 @@ _GLYPH = {"ok": "ok", "stale": "warn", "missing": "bad", "exempt": "na", "unknow
 
 
 def state_text(cell: Dict[str, Any]) -> str:
-    """Plain text of one matrix cell, with the weak-match note ("ghép theo tên")."""
-    w = cell.get("weak")
-    return STATE[cell["state"]] + (" (ghép theo tên)" if w else "")
+    """Plain text of one matrix cell, with the weak-match note ("ghép theo tên") and the source-state note."""
+    note = (cell.get("detail") or {}).get("note")
+    return STATE[cell["state"]] + (" (ghép theo tên)" if cell.get("weak") else "") + (f" · {note}" if note else "")
 
 
 def owner_text(r: Dict[str, Any]) -> str:
@@ -37,7 +37,7 @@ def gap_lines(d: Dict[str, Any]) -> List[Dict[str, Any]]:
         for code, c in r["cells"].items():
             if c["state"] in ("missing", "stale"):
                 det = c.get("detail") or {}
-                out.append({"vm": r["name"], "ip": r.get("ip"), "owner": owner_text(r), "agent": agents[code]["label"], "code": code, "state": STATE[c["state"]],
+                out.append({"vm": r["name"], "ip": r.get("ip"), "owner": owner_text(r), "agent": agents[code]["label"], "code": code, "state": state_text(c),
                             "lastCheckin": det.get("lastCheckin"), "source": det.get("source")})
     return out
 

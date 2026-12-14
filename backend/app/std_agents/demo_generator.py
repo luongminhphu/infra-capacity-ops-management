@@ -1,6 +1,6 @@
 """DEMO agent sources (rule 2): raw Fleet / PMP records for the demo-vCenter VMs, parsed by the real parsers, with the cases the
 compliance matrix must show. Elastic: VMs with i % 9 == 4 missing, one offline for 10 days, one re-enrolled (old record offline,
-new online), one agent on a non-VM (ws-demo-01). PMP: VMs with i % 7 == 2 missing, one machine with installation_status 21 (dropped)."""
+new online), one degraded (ok with a note), one uninstalled record (dropped), one agent on a non-VM (ws-demo-01). PMP: VMs with i % 7 == 2 missing, one machine with installation_status 21 (dropped)."""
 import datetime as dt
 from typing import Any, Dict, List
 
@@ -35,6 +35,9 @@ def _fleet(vms: List[Dict[str, Any]], now: dt.datetime) -> List[Dict[str, Any]]:
         raw[0].update(status="offline", last_checkin=_iso(now - dt.timedelta(days=10)))
         old = dict(raw[1], id="fa-old-0001", status="offline", last_checkin=_iso(now - dt.timedelta(days=30)))
         raw.append(old)                                                        # re-enrolled: same host name twice
+    if len(raw) > 3:
+        raw[2].update(status="degraded")                                       # unhealthy but checking in: ok with a note
+        raw.append(dict(raw[3], id="fa-gone-0001", status="uninstalled"))      # dropped by the parser
     raw.append(rec("fa-ws-01", "ws-demo-01", "10.9.9.9", "online", now - dt.timedelta(minutes=5)))
     return raw
 

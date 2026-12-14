@@ -44,6 +44,7 @@ def test_parse_agent_fixture():
     b = fleet.parse_agent(items[1])
     assert b["hostname"] == "srv-a02" and b["ips"] == ["10.1.2.4"] and b["version"] == "8.13.0"
     assert fleet.parse_agent(items[2]) is None and fleet.parse_agent(items[3]) is None
+    assert fleet.parse_agent({**items[0], "status": "uninstalled"}) is None      # agent removed from the host: VM reads "missing"
 
 
 def test_fleet_collect_dedupes_reenrolled(monkeypatch):

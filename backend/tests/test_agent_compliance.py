@@ -5,6 +5,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
+from app import report_agents
 from app.cmdb import builder
 from app.cmdb.builder import Graph, _std_agents, _vm_inputs
 from app.cmdb.models import Ci
@@ -56,6 +57,10 @@ def _ci(db, name, agents=None, first_seen=None, **attrs):
     db.add(ci)
     db.flush()
     return ci
+
+
+def _cell(code, a, now=NOW):
+    return compliance.cell_state(code, {"agents": {code: a}}, True, None, False, now, "")
 
 
 def _agent(days_ago=0, status="online", conf="high"):
@@ -208,7 +213,7 @@ def test_same_mac_in_fleet_and_pmp_matches_the_right_vm_of_two_same_name_vms(db,
     vms = [{"vm": "app01", "vcenterKey": k, "instanceUuid": u, "ipAddress": None, "isPoweredOn": True} for k, u in (("vcA", "ua"), ("vcB", "ub"))]
     for k, u, mac in (("vcA", "ua", "00:50:56:aa:aa:aa"), ("vcB", "ub", "00:50:56:bb:bb:bb")):
         db.add(NetIface(source_kind="vcenter", source_key=k, owner_kind="vm", owner_ref=u, role="guest", mac=mac, ip=None))
-    now = dt.datetime.utcnow()
+    now = dt.datetime(2026, 12, 1, 18, 0)                  # 02/12 01:00 VN
     for key, kind in (("ag-e", "elastic"), ("ag-p", "pmp")):
         db.add(StdAgentHost(source_key=key, kind=kind, agent_id="a1", hostname="app01", ips_json="[]",
                             macs_json='["00:50:56:aa:aa:aa"]', status="online", last_checkin=now))
@@ -220,7 +225,7 @@ def test_same_mac_in_fleet_and_pmp_matches_the_right_vm_of_two_same_name_vms(db,
     _std_agents(db, g, _vm_inputs(db, vms, vm_ci), now)
     a = g.cis[vm_ci[("vcA", "app01")]]["attrs"]["agents"]
     assert {c: (x["confidence"], "mac" in x["matchedBy"]) for c, x in a.items()} == {"hsoc": ("high", True), "pmp": ("high", True)}
-    assert a["hsoc"]["lastCheckin"] == now.date().isoformat()
+    assert a["hsoc"]["lastCheckin"] == "2026-12-02"                # VN day, not the UTC 01/12
     assert "agents" not in g.cis[vm_ci[("vcB", "app01")]]["attrs"]
 
 
@@ -245,7 +250,7 @@ def test_failed_source_only_turns_non_ok_cells_unknown(db, monkeypatch):
     assert r["total"]["den"] == 3 and r["total"]["full"] == 2              # PMP (source down) is left out: only the hsoc cells decide
 
 
-def test_fleet_updating_counts_as_online_and_checkin_compared_by_date(db, monkeypatch):
+def test_fleet_updating_is_ok_without_note_and_checkin_compared_by_date(db, monkeypatch):
     _ci(db, "vm-u", {"hsoc": {**_agent(), "status": "updating"}})
     _ci(db, "vm-d", {"hsoc": {**_agent(days_ago=7), "lastCheckin": (NOW - dt.timedelta(days=7)).date().isoformat()}})
     _ci(db, "vm-o", {"hsoc": {**_agent(days_ago=8), "lastCheckin": (NOW - dt.timedelta(days=8)).date().isoformat()}})
@@ -472,7 +477,39 @@ def test_pending_ignores_rows_of_removed_source_and_does_not_hide_errors(db, mon
 def test_sdp_record_without_scan_date_counts_as_present():
     """A VM in the SDP inventory without a scan time (found via the vCenter probe) is ok; an old scan or another agent without check-in is stale."""
     old = (NOW - dt.timedelta(days=40)).isoformat()
-    cell = lambda code, a: compliance.cell_state(code, {"agents": {code: a}}, True, None, False, NOW, "")["state"]   # noqa: E731
+    cell = lambda code, a: _cell(code, a)["state"]   # noqa: E731
     assert cell("sdp", {"status": "online", "lastCheckin": None}) == "ok"
     assert cell("sdp", {"status": "online", "lastCheckin": old}) == "stale"
     assert cell("hsoc", {"status": "online", "lastCheckin": None}) == "stale"
+
+
+def test_contact_age_decides_and_source_state_is_a_note():
+    """Fleet degraded / error / offline and PMP offline within STALE_DAYS stay ok with a note; orphaned is never ok (AG)."""
+    cell = _cell
+    for status, note in (("degraded", "Agent báo lỗi (degraded)"), ("error", "Agent báo lỗi (error)"), ("offline", "Offline lúc đồng bộ")):
+        c = cell("hsoc", _agent(status=status))
+        assert (c["state"], c["detail"]["note"]) == ("ok", note)
+    assert cell("pmp", _agent(days_ago=3, status="offline"))["state"] == "ok"
+    assert cell("hsoc", _agent(status="weird"))["detail"]["note"] == "Trạng thái nguồn không rõ"
+    assert cell("hsoc", _agent())["detail"]["note"] is None
+    c = cell("hsoc", _agent(status="orphaned"))
+    assert (c["state"], c["detail"]["note"]) == ("stale", "Agent mồ côi (orphaned)")
+    assert cell("hsoc", _agent(days_ago=10, status="degraded"))["state"] == "stale"
+    assert "degraded" in report_agents.state_text(cell("hsoc", _agent(status="degraded")))
+
+
+def test_contact_age_compared_by_vietnam_date():
+    """now = 08/12 17:30 UTC = 09/12 VN → oldest ok VN day = 02/12. 01/12 16:00 UTC is 01/12 23:00 VN → stale (the UTC date said ok);
+    01/12 18:00 UTC is 02/12 01:00 VN → ok."""
+    now = dt.datetime(2026, 12, 8, 17, 30)
+    cell = lambda code, last: _cell(code, {"status": "online", "lastCheckin": last}, now)["state"]   # noqa: E731
+    assert cell("sophos", "2026-12-01T18:00:00") == "ok"
+    assert cell("sophos", "2026-12-01T16:00:00") == "stale"
+    assert cell("hsoc", "2026-12-02") == "ok" and cell("hsoc", "2026-12-01") == "stale"      # builder stores the VN day
+
+
+def test_demo_fleet_has_degraded_and_drops_uninstalled():
+    from app.std_agents import fleet
+    raw = demo_generator._fleet([{"vm": f"vm{i}", "ipAddress": f"10.0.0.{i}"} for i in range(6)], NOW)
+    parsed = [a for a in map(fleet.parse_agent, raw) if a]
+    assert any(a["status"] == "degraded" for a in parsed) and "fa-gone-0001" not in {a["agentId"] for a in parsed}

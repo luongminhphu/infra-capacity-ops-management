@@ -15,6 +15,22 @@
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | done |
 | OW | Cột Owner ở Bảo mật & tuân thủ → Agent tiêu chuẩn (chủ SP 14/12, ưu tiên trước việc tồn đọng): cột + ô lọc Owner, Owner trong Xuất Excel và Excel nhanh (Ma trận, VM thiếu agent); PDF giữ nguyên | chưa có uỷ quyền merge → chờ duyệt | review |
 | X | Việc tồn đọng (chủ SP 14/12, uỷ quyền merge): X1 ký tự điều khiển → 500 Excel, X2 test PDF chẩn đoán theo giờ, X3 khung chi tiết Nhật ký thay đổi, X4 gọn khung app điện thoại | | done (PR #339–#342) — xem HISTORY "X" |
+| AG | Sửa trạng thái *Mất liên lạc* ở Agent tiêu chuẩn (chủ SP 14/12): ô Đạt xét theo lần liên lạc cuối (ngày VN); agent còn liên lạc nhưng báo lỗi = Đạt + ghi chú (chủ SP chọn) | chưa có uỷ quyền merge → chờ duyệt | doing |
+
+# PLAN AG — Mất liên lạc ở Agent tiêu chuẩn (14/12)
+Nguyên nhân (điều tra chỉ đọc): `compliance.cell_state` đòi `status ∈ {online, updating, enrolling}` VÀ liên lạc ≤ N ngày. Fleet
+`degraded` / `error` / `orphaned` (Kibana: Unhealthy — vẫn check-in) và `offline` tạm thời (im lặng vài phút), PMP `computer_live_status` 2
+(trạng thái lúc đọc) đều thành Mất liên lạc dù liên lạc cuối = hôm nay. Ngày so theo UTC.
+- D-AG1: Đạt / Mất liên lạc chỉ xét lần liên lạc cuối so với `STALE_DAYS` (theo ngày giờ VN). Trạng thái nguồn không đổi mức.
+- D-AG2 (chủ SP chọn trên thẻ): agent còn hạn nhưng trạng thái nguồn khác online/updating/enrolling → vẫn Đạt, chi tiết ô `status`
+  + ghi chú ("agent báo lỗi (degraded)", "offline lúc đồng bộ"); web, Excel / PDF ma trận cùng ghi chú.
+- D-AG3: Fleet `uninstalled` (agent đã gỡ khỏi máy) bỏ ở parser như `unenrolled` → ô Thiếu, không phải Đạt.
+- D-AG4: builder lưu `lastCheckin` = ngày VN (vẫn theo ngày để không ghi lại CI mỗi lần đồng bộ).
+- D-AG5 (Gate 1 F1/F2): Fleet `orphaned` luôn Mất liên lạc; ô PMP đổi kéo theo thành phần `patch` của Sẵn sàng ransomware (chủ ý).
+- Tiêu chí: test cell_state với degraded / offline / ngày VN biên 23:30 UTC; test parser uninstalled; pytest pass; tài liệu hướng dẫn chi tiết sửa bảng điều kiện.
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| AG-1 | compliance.cell_state + builder ngày VN + fleet uninstalled + agents.js / report_agents ghi chú + test + tài liệu | Cao (số tuân thủ, client nguồn) | doing |
 
 # Tiếp theo: N6 (chưa lập plan)
 

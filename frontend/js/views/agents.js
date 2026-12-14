@@ -83,8 +83,8 @@ function cmpCellText(c) {
 function cmpCellSub(c) {
   const dt = c.detail || {};
   const seen = dt.lastCheckin ? `liên lạc cuối ${uiDateTime(dt.lastCheckin, 'date')}` : '';
-  const parts = c.state === 'ok' ? [c.weak ? 'ghép theo tên' : '', dt.source, seen]
-    : c.state === 'stale' ? [seen, dt.source]
+  const parts = c.state === 'ok' ? [dt.note, c.weak ? 'ghép theo tên' : '', dt.source, seen]
+    : c.state === 'stale' ? [dt.note, seen, dt.source]
     : c.state === 'exempt' ? [dt.reason, dt.expiresOn ? `đến ${uiDateTime(dt.expiresOn, 'date')}` : '']
     : (c.state === 'na' || c.state === 'unknown') ? [dt.reason] : [];
   return parts.filter(Boolean).join(' · ');
