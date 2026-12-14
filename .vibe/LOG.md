@@ -18,3 +18,4 @@
 - 14/12 GD-2 done (Sonnet; Opus sửa _items OR → IN + registry config_backup); GD-3 Opus tự làm (reclaim + test + tài liệu).
 - 14/12 GD Gate 2: PASS WITH CONCERNS, F1–F6 sửa (Opus).
 - 14/12 GD /simplify (4 góc): sửa trend trả (out, lỗi), dùng lại version của collect(), bỏ value_avg / freeGB / ciId / need_trend mặc định / mục gd chết ở ops_alerts, _slow_burn + worst + enPct/enVal. Hoãn: wildcard search item.get (chưa kiểm trên Zabbix thật), linear_forecast dùng chung (đổi biên 7 ngày / 3650 ngày), đọc attrs bằng JSON path SQL, upsert thay delete+insert, gộp cổng trend_at nguồn/dòng, hiện metrics_note trên trang Nguồn, FACETS/INCIDENT_SOURCES suy từ SOURCE_LABELS, SLA bỏ nguồn không phải gián đoạn (cần chủ SP).
+- 14/12 GD security review: không phát hiện (quy tắc 1, token, XSS, Excel, không route mới).
