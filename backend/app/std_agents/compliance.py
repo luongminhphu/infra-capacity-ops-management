@@ -286,13 +286,15 @@ def build(db: Session, osc=None, now: Optional[dt.datetime] = None, sources: Opt
     now = now or utcnow()
     sources = sources or agent_sources(db, now)
     ci_scope = scope_ci_ids(db, osc)
-    systems = dict(db.query(SystemMember.ci_id, System.name).join(System, System.id == SystemMember.system_id))
+    systems = {ci_id: (name, owner_name, owner_email) for ci_id, name, owner_name, owner_email in db.query(
+        SystemMember.ci_id, System.name, System.owner_name, System.owner_email).join(System, System.id == SystemMember.system_id)}
     cols = [a["code"] for a in AGENTS if sources[a["code"]]["configured"]]
     rows: List[Dict[str, Any]] = []
     for ci, attrs, cells in matrix(db, ci_scope, now, sources, cols):
         live = [cells[c]["state"] for c in cols if cells[c]["state"] != "na"]
+        system, owner_name, owner_email = systems.get(ci.id, (None, None, None))
         rows.append({"ciId": ci.id, "name": ci.name, "vcenterKey": attrs.get("vcenterKey"), "cluster": attrs.get("cluster"),
-                     "system": systems.get(ci.id), "os": attrs.get("os"), "cells": cells,
+                     "system": system, "ownerName": owner_name, "ownerEmail": owner_email, "os": attrs.get("os"), "cells": cells,
                      "okCount": sum(s in ("ok", "exempt") for s in live), "applicable": len(live)})
     rows.sort(key=lambda r: (-sum(c["state"] in ("stale", "missing") for c in r["cells"].values()), r["name"].lower()))
     attach(db, rows, vm_key="name")

@@ -12,7 +12,7 @@ const CMP_MATCH = { name_contains: 'Tên chứa', name_prefix: 'Tên bắt đầ
 const CMP_ACTION = { exclude: 'Loại trừ', include: 'Bắt buộc cài' };
 const CMP_INCLUDE_WARN = 20;      // an include rule pulling in this many appliance VMs raises a P01 item per VM: say so
 const CMP_PAGE = 500, CMP_MAX_PICK = 500;      // the batch API takes at most 500 VMs per call
-const cmpState = { tab: 'matrix', q: '', miss: [], st: '', vc: '', cl: '', sys: '', limit: CMP_PAGE, sel: new Set(), msOpen: '',
+const cmpState = { tab: 'matrix', q: '', miss: [], st: '', vc: '', cl: '', sys: '', own: '', limit: CMP_PAGE, sel: new Set(), msOpen: '',
   uq: '', ulimit: CMP_PAGE, err: '', data: null, ex: null, rules: null, rulesDraft: null, note: '' };
 const cmpAgents = () => cmpState.data.stats.filter(s => s.configured);
 
@@ -96,13 +96,19 @@ function cmpCell(c) {
   return `<td class="ag-c"><span class="ag-cell is-${tone}">${g} ${esc(label)}${c.weak && c.state === 'ok' ? '*' : ''}</span>${sub ? `<span class="muted-sub ag-sub">${esc(sub)}</span>` : ''}</td>`;
 }
 
+/* Owner as the Hệ thống & Owner page reads it: a system has an owner once it has an owner e-mail. */
+const cmpOwnerKey = (r) => r.ownerEmail || (r.system ? '-none' : '-unassigned');
+const cmpOwnerText = (r) => (r.ownerEmail ? r.ownerName || r.ownerEmail : r.system ? 'Chưa có owner' : '');
+
 function cmpRows() {
   const s = cmpState, miss = s.miss, q = s.q.trim().toLowerCase(), on = cmpAgents();
   const has = (r, st) => on.some(a => r.cells[a.code].state === st);
   let rows = s.data.rows.filter(r => (!q || `${r.name} ${r.ip || ''}`.toLowerCase().includes(q))
     && (!miss.length || miss.some(c => r.cells[c].state === 'missing'))
-    && (!s.st || has(r, s.st)) && (!s.vc || r.vcenterKey === s.vc) && (!s.cl || r.cluster === s.cl) && (!s.sys || (r.system || '') === s.sys));
+    && (!s.st || has(r, s.st)) && (!s.vc || r.vcenterKey === s.vc) && (!s.cl || r.cluster === s.cl) && (!s.sys || (r.system || '') === s.sys)
+    && (!s.own || cmpOwnerKey(r) === s.own));
   return applySort(rows, 'cmpMatrix', (r, key) => (key === 'name' ? r.name.toLowerCase() : key === 'system' ? (r.system || '').toLowerCase()
+    : key === 'owner' ? cmpOwnerText(r).toLowerCase()
     : key === 'ok' ? r.okCount : CMP_RANK.na - CMP_RANK[r.cells[key].state]));      // descending = the worst cells first
 }
 
@@ -110,15 +116,16 @@ function cmpTable(rows) {
   const admin = uiIsAdmin(), on = cmpAgents(), shown = rows.slice(0, cmpState.limit);
   const sortTh = (key, label, cls = '', extra = '') => `<th class="${cls}" data-key="${key}">${esc(label)}${extra}</th>`;
   const head = `<tr>${admin ? `<th class="ag-pick"><input type="checkbox" data-cmp-all aria-label="Chọn mọi VM đang hiện"${shown.length && shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}></th>` : ''}
-    ${sortTh('name', 'VM · IP', 'ag-vm')}${sortTh('system', 'Hệ thống')}
+    ${sortTh('name', 'VM · IP', 'ag-vm')}${sortTh('system', 'Hệ thống')}${sortTh('owner', 'Owner')}
     ${on.map(a => sortTh(a.code, a.label, 'ag-c', `<span class="muted-sub ag-sub">${a.pct == null ? 'chưa xác định' : `${uiNumber(a.pct, 1)}% đạt`}</span>`)).join('')}${sortTh('ok', 'Đạt', 'ag-c')}</tr>`;
   const body = shown.map(r => `<tr${cmpState.sel.has(r.ciId) ? ' class="is-picked"' : ''}>
     ${admin ? `<td class="ag-pick"><input type="checkbox" data-cmp-pick="${r.ciId}" aria-label="Chọn ${esc(r.name)}"${cmpState.sel.has(r.ciId) ? ' checked' : ''}></td>` : ''}
     <td class="ag-vm"><a class="entity-link" href="${esc(uiEntityHref('ci', r.name, '', r.ciId))}"><strong>${esc(r.name)}</strong></a>${uiVmIp(r.ip)}</td>
     <td>${esc(r.system || 'Chưa gán')}${r.os ? `<span class="muted-sub ag-sub">${esc(r.os)}</span>` : ''}</td>
+    <td>${r.ownerEmail ? `${esc(cmpOwnerText(r))}${r.ownerName ? `<span class="muted-sub ag-sub">${esc(r.ownerEmail)}</span>` : ''}` : cmpOwnerText(r) ? uiTag(cmpOwnerText(r)) : '—'}</td>
     ${on.map(a => cmpCell(r.cells[a.code])).join('')}
     <td class="ag-c ag-sum">${r.applicable ? `${uiNumber(r.okCount)}/${uiNumber(r.applicable)}` : '—'}</td></tr>`).join('');
-  const cols = on.length + 3 + (admin ? 1 : 0);
+  const cols = on.length + 4 + (admin ? 1 : 0);
   return `<div class="ag-legend">${Object.values(CMP_CELL).map(([g, l, t]) => `<span class="ag-cell is-${t}">${g} ${esc(l)}</span>`).join('')}<span class="muted-sub">* ghép theo tên</span></div>
     <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Ma trận VM theo agent"><table class="data-table ag-table" id="cmpMatrix">
       <caption class="sr-only">VM theo agent tiêu chuẩn: đạt, mất liên lạc, thiếu, không áp dụng, chưa xác định, miễn trừ</caption>
@@ -149,6 +156,13 @@ function cmpFilters(d) {
   const uniq = (k) => [...new Set(d.rows.map(r => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
   const opt = (list, cur, all) => `<option value="">${all}</option>${list.map(v => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join('')}`;
   const vcs = uniq('vcenterKey'), cls = uniq('cluster'), sys = uniq('system');
+  const owners = new Map();       // e-mail → label; the first name met wins (owner_name is free text per system)
+  d.rows.forEach(r => { if (r.ownerEmail && !owners.has(r.ownerEmail)) owners.set(r.ownerEmail, r.ownerName ? `${r.ownerName} (${r.ownerEmail})` : r.ownerEmail); });
+  const ownOpts = [['', 'Mọi owner'], ...[...owners].sort((a, b) => a[1].localeCompare(b[1], 'vi')),
+    ['-none', 'Chưa có owner'], ['-unassigned', 'Chưa gán hệ thống']];
+  for (const [k, list] of [['vc', vcs], ['cl', cls], ['sys', sys], ['own', ownOpts.map(([v]) => v)]]) {
+    if (!list.includes(cmpState[k])) cmpState[k] = '';      // the value left the data (reload, owner filter): never filter by an option not shown
+  }
   return `<div class="panel-toolbar infra-toolbar dc-filters ag-filters">
     <input type="search" id="cmpQ" placeholder="Tìm VM hoặc IP" value="${esc(cmpState.q)}" aria-label="Tìm VM hoặc IP">
     ${cmpMissSelect()}
@@ -156,6 +170,7 @@ function cmpFilters(d) {
     ${vcs.length > 1 ? `<select id="cmpVc" aria-label="vCenter">${opt(vcs, cmpState.vc, 'Mọi vCenter')}</select>` : ''}
     ${cls.length ? `<select id="cmpCl" aria-label="Cluster">${opt(cls, cmpState.cl, 'Mọi cluster')}</select>` : ''}
     ${sys.length ? `<select id="cmpSys" aria-label="Hệ thống">${opt(sys, cmpState.sys, 'Mọi hệ thống')}</select>` : ''}
+    <select id="cmpOwn" aria-label="Owner">${ownOpts.map(([v, t]) => `<option value="${esc(v)}"${v === cmpState.own ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
     ${uiXlsxButton('data-cmp-list="matrix"')}
     <span class="src-spacer"></span>
     <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="xlsx"><i data-lucide="sheet"></i>Excel nhanh</button>
@@ -304,12 +319,12 @@ function cmpExport(btn) {
   }
   const on = cmpAgents();
   return uiExportList({ btn, filename: 'ICO_Tuan_thu_agent_VM', title: 'Ma trận VM theo agent',
-    cols: [{ key: 'name', label: 'VM' }, { key: 'ip', label: 'IP' }, { key: 'system', label: 'Hệ thống' }, { key: 'os', label: 'HĐH' },
+    cols: [{ key: 'name', label: 'VM' }, { key: 'ip', label: 'IP' }, { key: 'system', label: 'Hệ thống' }, { key: 'owner', label: 'Owner' }, { key: 'os', label: 'HĐH' },
       ...on.map(a => ({ key: a.code, label: a.label })), { key: 'ok', label: 'Đạt' }],
-    rows: cmpRows().map(r => ({ name: r.name, ip: r.ip || '', system: r.system || 'Chưa gán', os: r.os || '',
+    rows: cmpRows().map(r => ({ name: r.name, ip: r.ip || '', system: r.system || 'Chưa gán', owner: cmpOwnerText(r), os: r.os || '',
       ...Object.fromEntries(on.map(a => [a.code, cmpCellText(r.cells[a.code])])), ok: r.applicable ? `${r.okCount}/${r.applicable}` : '' })),
     notes: [['Tìm VM hoặc IP', s.q.trim()], ['Thiếu agent', s.miss.map(c => label(c)).join(', ')], ['Trạng thái ô', uiSelectText($('#cmpSt'), { skipEmpty: true })],
-      ['vCenter', s.vc], ['Cluster', s.cl], ['Hệ thống', s.sys]] });
+      ['vCenter', s.vc], ['Cluster', s.cl], ['Hệ thống', s.sys], ['Owner', uiSelectText($('#cmpOwn'), { skipEmpty: true })]] });
 }
 
 /* ---------- Events (bound once on the mount) ---------- */
@@ -354,7 +369,7 @@ function cmpBind(mount) {
   mount.addEventListener('change', (e) => {
     const t = /** @type {HTMLInputElement} */ (e.target);
     if (t.matches('[data-ms-opt]')) { cmpState.miss = uiMultiValues('cmpMiss'); cmpState.msOpen = 'cmpMiss'; $('#cmpMiss').outerHTML = cmpMissSelect(); return redrawTable(); }
-    const map = { cmpSt: 'st', cmpVc: 'vc', cmpCl: 'cl', cmpSys: 'sys' };
+    const map = { cmpSt: 'st', cmpVc: 'vc', cmpCl: 'cl', cmpSys: 'sys', cmpOwn: 'own' };
     if (map[t.id]) { cmpState[map[t.id]] = t.value; return redrawTable(); }
     if (t.matches('[data-cmp-all]')) { const rows = cmpRows(); rows.slice(0, cmpState.limit).forEach(r => (t.checked ? cmpState.sel.add(r.ciId) : cmpState.sel.delete(r.ciId))); cmpDrawTable(rows); return redrawBar(); }
     if (t.matches('[data-cmp-pick]')) { t.checked ? cmpState.sel.add(Number(t.dataset.cmpPick)) : cmpState.sel.delete(Number(t.dataset.cmpPick)); t.closest('tr').classList.toggle('is-picked', t.checked); return redrawBar(); }

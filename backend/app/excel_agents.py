@@ -4,7 +4,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
-from .report_agents import exempt_lines, gap_lines, na_lines, state_text, unmatched_lines
+from .report_agents import exempt_lines, gap_lines, na_lines, owner_text, state_text, unmatched_lines
 from .shared.levels import LEVEL_TEXT
 
 
@@ -21,16 +21,16 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 + [["Tất cả agent (VM đạt đủ)", "", t["full"], "", "", "", "", "", t["pct"], LEVEL_TEXT.get(t["level"], ""), "", "", ""]], fmts={9: "0.0"})
     _widths(ws, {"A": 28, "B": 16, "C": 10, "D": 14, "E": 10, "F": 10, "G": 10, "H": 16, "I": 9, "J": 14, "K": 12, "L": 18, "M": 20})
     wm = wb.create_sheet("Ma trận")
-    r = _sheet_title(wm, "Ma trận VM × agent", "Ghép theo tên = độ tin cậy vừa", 6 + len(agents))
-    _write_rows(wm, r, ["VM", "IP", "Cluster", "Hệ thống", "HĐH"] + [a["label"] for a in agents] + ["Đạt"],
-                [[v["name"], v.get("ip"), v.get("cluster"), v.get("system"), v.get("os")] + [state_text(v["cells"][a["code"]]) for a in agents]
+    r = _sheet_title(wm, "Ma trận VM × agent", "Ghép theo tên = độ tin cậy vừa", 7 + len(agents))
+    _write_rows(wm, r, ["VM", "IP", "Cluster", "Hệ thống", "Owner", "HĐH"] + [a["label"] for a in agents] + ["Đạt"],
+                [[v["name"], v.get("ip"), v.get("cluster"), v.get("system"), owner_text(v), v.get("os")] + [state_text(v["cells"][a["code"]]) for a in agents]
                  + [f"{v['okCount']}/{v['applicable']}"] for v in d["rows"]])
-    _widths(wm, {"A": 28, "B": 16, "C": 18, "D": 24, "E": 26, **{chr(70 + i): 22 for i in range(len(agents))}, chr(70 + len(agents)): 8})
+    _widths(wm, {"A": 28, "B": 16, "C": 18, "D": 24, "E": 24, "F": 26, **{chr(71 + i): 22 for i in range(len(agents))}, chr(71 + len(agents)): 8})
     wg = wb.create_sheet("VM thiếu agent")
-    r = _sheet_title(wg, "VM thiếu agent hoặc mất liên lạc", "Mỗi dòng một VM × agent", 6)
-    _write_rows(wg, r, ["VM", "IP", "Agent", "Trạng thái", "Liên lạc cuối", "Nguồn"],
-                [[g["vm"], g["ip"], g["agent"], g["state"], g["lastCheckin"], g["source"]] for g in gap_lines(d)])
-    _widths(wg, {"A": 28, "B": 16, "C": 14, "D": 14, "E": 22, "F": 18})
+    r = _sheet_title(wg, "VM thiếu agent hoặc mất liên lạc", "Mỗi dòng một VM × agent", 7)
+    _write_rows(wg, r, ["VM", "IP", "Owner", "Agent", "Trạng thái", "Liên lạc cuối", "Nguồn"],
+                [[g["vm"], g["ip"], g["owner"], g["agent"], g["state"], g["lastCheckin"], g["source"]] for g in gap_lines(d)])
+    _widths(wg, {"A": 28, "B": 16, "C": 24, "D": 14, "E": 14, "F": 22, "G": 18})
     we = wb.create_sheet("Miễn trừ")
     r = _sheet_title(we, "Miễn trừ còn hạn", "Do admin khai; hết hạn thì VM tính lại như thường", 6)
     _write_rows(we, r, ["VM", "IP", "Agent", "Lý do", "Người đặt", "Hết hạn"],

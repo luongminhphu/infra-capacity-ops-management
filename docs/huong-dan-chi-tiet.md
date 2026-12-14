@@ -1501,8 +1501,9 @@ Trả lời một câu: VM nào chưa cài đủ agent tiêu chuẩn của tổ 
   loại trừ, HĐH ngoài danh sách) về lại phạm vi cần agent; thắng mọi cách loại trừ nhưng miễn trừ *Tất cả (appliance)*, VM tắt và template
   vẫn ngoài ma trận. Kiểu khớp *Tên đúng bằng* so cả tên VM, không chuỗi con. Số “đang khớp” của quy tắc bắt buộc cài = VM đang ngoài phạm vi sẽ được đưa vào.
 - **Quyền**: mọi người dùng xem; ghi miễn trừ / quy tắc cần admin (có ghi nhật ký). Theo **bộ lọc Owner** (chỉ VM của hệ thống đã chọn).
+- **Cột Owner** của ma trận lấy từ hệ thống của VM (Hệ thống & Owner): tên owner, email dòng phụ; hệ thống chưa có email owner = *Chưa có owner*. Ô lọc *Owner* chỉ khớp owner (không deputy) và lọc ngay trên trang, thẻ số không đổi; khác **bộ lọc Owner** toàn app (owner hoặc deputy, tính lại số). PDF không có cột này.
 - **Báo cáo** (Trung tâm báo cáo → Sức khoẻ & cấu hình hạ tầng → *Tuân thủ agent tiêu chuẩn*; nút Excel nhanh ở trang, cùng số liệu):
-  - **Excel**: sheet Tóm tắt (theo agent), Ma trận (VM · IP · cluster · hệ thống · HĐH · 4 ô · Đạt), VM thiếu agent, Miễn trừ,
+  - **Excel**: sheet Tóm tắt (theo agent), Ma trận (VM · IP · cluster · hệ thống · owner · HĐH · 4 ô · Đạt), VM thiếu agent (có cột owner), Miễn trừ,
     Nguồn dữ liệu, Agent không khớp VM, VM không áp dụng;
   - **PDF điều hành** (một trang): kết luận, % đạt theo agent, hệ thống / cluster thiếu nhiều nhất, đề xuất hành động;
   - **PDF kỹ thuật**: thêm ma trận VM × agent, VM thiếu theo agent, ô ghép yếu, miễn trừ, trạng thái nguồn, agent không khớp VM,

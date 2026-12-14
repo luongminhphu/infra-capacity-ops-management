@@ -22,6 +22,13 @@ def state_text(cell: Dict[str, Any]) -> str:
     return STATE[cell["state"]] + (" (ghép theo tên)" if w else "")
 
 
+def owner_text(r: Dict[str, Any]) -> str:
+    """Owner cell as the Hệ thống & Owner page shows it: a system has an owner only once it has an owner e-mail."""
+    if r.get("ownerEmail"):
+        return r.get("ownerName") or r["ownerEmail"]
+    return "Chưa có owner" if r.get("system") else ""
+
+
 def gap_lines(d: Dict[str, Any]) -> List[Dict[str, Any]]:
     """One line per VM × agent that is missing / out of contact (shared with the Excel)."""
     agents = {a["code"]: a for a in d["agents"]}
@@ -30,7 +37,7 @@ def gap_lines(d: Dict[str, Any]) -> List[Dict[str, Any]]:
         for code, c in r["cells"].items():
             if c["state"] in ("missing", "stale"):
                 det = c.get("detail") or {}
-                out.append({"vm": r["name"], "ip": r.get("ip"), "agent": agents[code]["label"], "code": code, "state": STATE[c["state"]],
+                out.append({"vm": r["name"], "ip": r.get("ip"), "owner": owner_text(r), "agent": agents[code]["label"], "code": code, "state": STATE[c["state"]],
                             "lastCheckin": det.get("lastCheckin"), "source": det.get("source")})
     return out
 
