@@ -5,3 +5,4 @@
 - 13/12 UG1 đóng: Gate 1 (F1–F10 nhận hết) + Gate 2 (F1 cảm ứng, F2 pixelRatio, F3 code chết, F4 tên dài, F7 test thời gian sửa; F5/F6 hoãn), ảnh Playwright trước / sau 1440 + 390 + cảm ứng; gộp HISTORY "UG1".
 
 - 13/12 TL đóng: Gate 1 + Gate 2 hai vòng, /simplify, rà bảo mật tay, pytest 2874 pass / 7 skip; gộp HISTORY "TL".
+- 14/12 Prompt-audit cấu hình Claude Code: chỉ sửa chữ trong CLAUDE.md / cowork.md / 5 skill (dữ kiện cũ, quy tắc giao việc), không đụng code → bỏ Gate 1 / Gate 2 và pytest.

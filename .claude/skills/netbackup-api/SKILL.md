@@ -11,7 +11,8 @@ description: Dùng khi sửa module Backup / Veritas NetBackup — backend/app/b
   Các endpoint đang dùng (cổng 1556):
   - `GET /netbackup/admin/jobs` — activity monitor
   - `GET /netbackup/config/policies` và `/netbackup/config/policies/{name}`
-  - `GET /netbackup/storage/disk-pools`
+  - `GET /netbackup/storage/disk-pools`, `/netbackup/storage/storage-units`
+  - `GET /netbackup/catalog/images` (catalog cho Khôi phục & DR)
   Thêm endpoint mới → chỉ GET, ghi vào docstring đầu `backup/client.py` và mục
   "Tài khoản read-only cho NetBackup" trong docs/huong-dan-chi-tiet.md (quyền RBAC cần cấp).
 - Header media type theo `NETBACKUP_n_API_VERSION` (8.0 cho NBU 10.0, 12.0 cho 10.4). Lỗi **406**
