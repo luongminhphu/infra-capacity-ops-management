@@ -511,6 +511,12 @@ def _asset_summary(db: Session) -> Dict[str, Any]:
     return summary.build(db, is_on(get_features(db), "license"))
 
 
+@license_router.get("/vsphere", summary="License vSphere đọc từ vCenter")
+def vsphere_licenses(vcenter: Optional[str] = Query(None, max_length=64), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from ..vclicense import service
+    return service.report(db, _scope_keys(vcenter))
+
+
 @router.get("/summary", summary="Tổng hợp tài sản và license toàn tổ chức")
 def asset_summary(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return _asset_summary(db)

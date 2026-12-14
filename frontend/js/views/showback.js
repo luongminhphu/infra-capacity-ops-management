@@ -197,9 +197,9 @@ async function renderReclaimView() {
   try { d = await api.showback.reclaim(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const list = rcState.kind ? d.items.filter(r => r.kind === rcState.kind) : d.items;
   const rcSystem = (r) => (r.system ? `${r.system.code} ${r.system.name}` : r.object ? 'hạ tầng' : 'chưa gán hệ thống');
-  const rows = list.slice(0, 1000).map(r => { const ds = r.object === 'datastore', file = r.object === 'file'; return `<tr><td>${uiTag(r.kindLabel)}${r.code ? `<span class="muted-sub mono">${esc(r.code)}</span>` : ''}</td>
+  const rows = list.slice(0, 1000).map(r => { const ds = r.object === 'datastore'; return `<tr><td>${uiTag(r.kindLabel)}${r.code ? `<span class="muted-sub mono">${esc(r.code)}</span>` : ''}</td>
       <td>${ds ? `${uiDsLink(r.vm)}<span class="muted-sub">datastore · ${esc(r.vcenterKey || '')}</span>`
-        : file ? `<span class="mono rc-path">${esc(r.vm)}</span><span class="muted-sub">file · ${esc(r.vcenterKey || '')}</span>`
+        : r.object ? `<span${r.object === 'file' ? ' class="mono rc-path"' : ''}>${esc(r.vm)}</span><span class="muted-sub">${r.object === 'license' ? 'license vSphere' : esc(r.object)} · ${esc(r.vcenterKey || '')}</span>`
         : `${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span>`}</td>
       <td>${r.system ? `${uiSystemLink(r.system.id, `${r.system.code} ${r.system.name}`)}<span class="muted-sub">${esc(r.system.ownerEmail || 'chưa có owner')}</span>` : `<span class="muted-sub">${rcSystem(r)}</span>`}</td>
       <td class="wrap">${esc(r.reason || '')}${r.vcpuAfter ? ` → ${esc(r.vcpuAfter)} vCPU` : ''}</td><td class="num">${r.object ? '—' : sbMoney(r.saving)}</td></tr>`; }).join('');

@@ -7,6 +7,7 @@
   snapshot      snapshot cũ hơn 7 ngày        — size GB × giá disk
   empty_datastore datastore không còn VM      — no money (a LUN is only saved when given back to the array): GB only, a candidate
   orphan_vmdk / orphan_snapshot / unregistered_vm — files found by the datastore scan (dsfiles, R2): GB only, a candidate
+  idle_license  vSphere key with nothing assigned (vclicense, R3): no money, a candidate
 
 Numbers: capacity.build_compliance_findings (the same codes as Capacity → Phát hiện) and showback.report (the same cost as
 Chi phí theo hệ thống). Money in whole VND per month."""
@@ -22,9 +23,11 @@ from ..shared.identity import SCANNABLE_DS_TYPES, datastore_backing_key
 from ..shared.text import vn_num
 
 SNAPSHOT_DAYS = 7
+OBJECTS = {**dict.fromkeys(FILE_KINDS, "file"), "empty_datastore": "datastore", "idle_license": "license"}
 KIND_LABELS = {"decommission": "Thu hồi VM tắt lâu", "idle": "Thu hồi VM không dùng", "rightsize": "Giảm vCPU thừa",
                "rightsize_ram": "Giảm RAM thừa", "snapshot": "Xoá snapshot cũ", "empty_datastore": "Datastore không còn VM",
-               "orphan_vmdk": "VMDK mồ côi", "orphan_snapshot": "Delta snapshot sót", "unregistered_vm": "Thư mục VM chưa đăng ký"}
+               "orphan_vmdk": "VMDK mồ côi", "orphan_snapshot": "Delta snapshot sót", "unregistered_vm": "Thư mục VM chưa đăng ký",
+               "idle_license": "License vSphere chưa dùng"}
 
 
 def rightsize_vcpu(vcpu: int, usage_pct: float, threshold_pct: float) -> int:
@@ -96,7 +99,7 @@ def empty_datastores(states: List[Any]) -> List[Dict[str, Any]]:
         used = max(0.0, (d.capacity_gb or 0) - (d.free_gb or 0))
         n_vc = len({x.vcenter_key for x in g})
         where = f" (thấy ở {n_vc} vCenter)" if n_vc > 1 else ""
-        out.append({"kind": "empty_datastore", "kindLabel": KIND_LABELS["empty_datastore"], "object": "datastore", "code": None,
+        out.append({"kind": "empty_datastore", "kindLabel": KIND_LABELS["empty_datastore"], "object": OBJECTS["empty_datastore"], "code": None,
                     "vm": d.name, "ip": None, "vcenterKey": d.vcenter_key, "system": None,
                     "reason": f"{d.ds_type}, 0 VM, {d.host_count} host mount{where}; đã dùng {vn_num(used, 1)} / {vn_num(d.capacity_gb or 0, 1)} GB "
                               "— ứng viên: có thể là đích replica, content library, ISO; kiểm trước khi gỡ",
@@ -107,15 +110,28 @@ def empty_datastores(states: List[Any]) -> List[Dict[str, Any]]:
 def file_rows(found: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Reclaim rows for dsfiles.service.rows(): no money, no VM, so no IP and no system."""
     from ..timeutil import parse_iso_to_vn_str as day
-    return [{"kind": f["kind"], "kindLabel": KIND_LABELS[f["kind"]], "object": "file", "code": None, "vm": f["path"], "ip": None,
+    return [{"kind": f["kind"], "kindLabel": KIND_LABELS[f["kind"]], "object": OBJECTS[f["kind"]], "code": None, "vm": f["path"], "ip": None,
              "vcenterKey": f["vcenterKey"], "system": None, "sizeGb": f["sizeGb"],
              "reason": f"{vn_num(f['sizeGb'], 1)} GB tối đa, {vn_num(f['files'], 0)} file, sửa lần cuối {day(f['modifiedAt'], '%d/%m/%Y')}, "
                        f"thấy {f['seenCount']} lượt quét (gần nhất {day(f['lastSeen'], '%d/%m/%Y')}) — ứng viên, kiểm trước khi xoá",
              "vcpu": None, "vcpuAfter": None, "saving": 0} for f in found if f["kind"] in FILE_KINDS]
 
 
+def license_rows(idle: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Reclaim rows for vclicense.service.idle(): a key has no VM, no IP, no system and no price here."""
+    from ..timeutil import parse_iso_to_vn_str as day
+    out = []
+    for k in idle:
+        qty = " ".join(filter(None, (vn_num(k["total"], 0) if k["total"] > 0 else "không giới hạn", k["costUnit"])))
+        until = f"hết hạn {day(k['expiresAt'], '%d/%m/%Y')}" if k.get("expiresAt") else "vĩnh viễn"
+        out.append({"kind": "idle_license", "kindLabel": KIND_LABELS["idle_license"], "object": OBJECTS["idle_license"], "code": None,
+                    "vm": f"{k['name']} …{k.get('keyTail') or '—'}", "ip": None, "vcenterKey": ", ".join(k["vcenters"]), "system": None,
+                    "reason": f"{qty}, {until}. Ứng viên — kiểm trước khi gỡ", "vcpu": None, "vcpuAfter": None, "saving": 0})
+    return out
+
+
 def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    from .. import capacity, data_access
+    from .. import capacity, data_access, features
     from ..config import get_settings
     from ..models import VmSnapshotState
     from . import service as showback
@@ -176,6 +192,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
         g["count"] += 1
         g["saving"] += r["saving"]
     scan = None
+    license_on = features.is_on(features.get_features(db), "license")
     if osc is None or not osc.active:                        # a datastore / file has no owner: hidden under the owner filter, not in bySystem
         from ..models import DatastoreState
         cfgs = get_settings().vmware_vcenters()              # Proxmox "nfs" storages carry no VM count
@@ -183,11 +200,18 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
         rows += empty_datastores(db.query(DatastoreState).filter(DatastoreState.vcenter_key.in_(keys)).all())
         rows += file_rows(dsfiles.rows(db, [c.key for c in cfgs if c.ds_scan], now))
         scan = dsfiles.status(db, cfgs)
+        if license_on:
+            from ..vclicense import service as vclicense
+            rows += license_rows(vclicense.idle(db, now))
     rows.sort(key=lambda r: (-r["saving"], -(r.get("sizeGb") or 0), r["vm"]))   # unpriced files: largest first
+    if not license_on:      # module off: no idle_license tile / filter that would read "0"
+        kinds = {k: v for k, v in KIND_LABELS.items() if k != "idle_license"}
+    else:
+        kinds = KIND_LABELS
     by_kind = {k: {"label": lbl, "count": sum(1 for r in rows if r["kind"] == k), "saving": sum(r["saving"] for r in rows if r["kind"] == k)}
-               for k, lbl in KIND_LABELS.items()}
+               for k, lbl in kinds.items()}
     for k, g in by_kind.items():
-        g["object"] = "file" if k in FILE_KINDS else "datastore" if k == "empty_datastore" else None
+        g["object"] = OBJECTS.get(k)
         if g["object"] == "file":
             g["sizeGb"] = sum(r["sizeGb"] for r in rows if r["kind"] == k)
     priced = any(float(prices.get(k) or 0) for k in ("vcpu", "ram_gb")) or disk_price > 0

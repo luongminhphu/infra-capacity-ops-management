@@ -112,6 +112,8 @@ function renderLicAssess() {
         </table></div>
     </div>
 
+    ${st.viewingSnapshot ? '' : renderLicVsphere(st.vsphere)}
+
     <div class="insight-box"><strong>So sánh edition Windows Server:</strong> ${recText}</div>
 
     <div class="sim-card lic-gap-card"><h3 class="lic-h4">Thiếu dữ liệu / cần xác nhận</h3>${list(gaps)}${gaps.length && a.totals.unknownVms ? '<a class="btn btn-secondary btn-sm" href="#/assets/os" data-nav-link="lic-os">Xác nhận HĐH của VM chưa rõ</a>' : ''}</div>
@@ -122,6 +124,67 @@ function renderLicAssess() {
       </div></details>
 
     ${st.viewingSnapshot ? '' : renderLicEntitlements() + renderLicRules()}`;
+}
+
+/* ---------- License vSphere read from vCenter (R3): GET /licensing/vsphere, no key is ever sent whole ---------- */
+const licVsKey = (k) => (k.eval ? 'Dùng thử' : `…${k.keyTail || '—'}`);
+const licVsTotal = (k) => (k.total > 0 ? licNum(k.total) : 'không giới hạn');
+const licVsLeft = (k) => (k.free === null || k.free === undefined ? '—' : licNum(k.free));
+const licVsExpiry = (k) => (k.expiresAt ? uiDateTime(k.expiresAt, 'date') : '—');
+
+function renderLicVsphere(d) {
+  const head = (sub, extra = '') => `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">License vSphere trên vCenter</div>${sub}</div>${extra}</div>`;
+  if (!d) return `<section class="table-card">${head('')}${uiNote('Không đọc được license vSphere lúc này. Bấm Làm mới để thử lại.', 'warn')}</section>`;
+  const unl = d.unlicensed, rec = d.reconcile;
+  const unread = (d.vcenters || []).filter(v => !v.read).map(v => v.key);
+  const notes = [unread.length ? `Chưa đọc được license của ${unread.join(', ')} — chưa xét host của vCenter này.` : '',
+    unl.noHostAssignments.length ? `${unl.noHostAssignments.join(', ')} không trả dòng gán license cho host nên không liệt kê host (VCF 9 cấp phép bằng file).` : '',
+    d.keys.some(k => k.note) ? 'Có key báo số đã dùng khác nhau giữa các vCenter: ICO cộng lại.' : ''].filter(Boolean).map(t => uiNote(t)).join('');
+  if (!d.keys.length) {
+    const why = unread.length ? 'Chưa đọc được license từ vCenter nào; kiểm tra nguồn và lần đồng bộ gần nhất.' : 'vCenter không trả license nào.';
+    return `<section class="table-card">${head('')}${uiEmpty(why)}${notes}</section>`;
+  }
+  const rows = d.keys.map(k => `<tr><td class="mono">${esc(licVsKey(k))}</td><td class="wrap">${esc(k.name || '—')}${k.note ? `<span class="muted-sub">${esc(k.note)}</span>` : ''}</td>
+    <td>${esc(k.costUnit || '—')}</td><td class="num">${licVsTotal(k)}</td><td class="num">${licNum(k.used)}</td><td class="num">${licVsLeft(k)}</td>
+    <td>${licVsExpiry(k)}</td><td>${esc((k.vcenters || []).join(', '))}</td><td class="num">${licNum(k.hostCount)}</td>
+    <td>${uiLevelPill(k.level)}<span class="muted-sub">${esc(k.reason || '')}</span></td></tr>`).join('');
+  const hostRows = unl.hosts.map(h => `<tr><td>${esc(h.vcenterKey)}</td><td>${esc(h.cluster || '—')}</td><td>${uiEntityLink('host', h.host, h.vcenterKey)}</td><td>${esc(h.reason)}</td></tr>`).join('');
+  const recRow = (label, g) => `<tr><td>${label}</td><td class="num">${licNum(g.vcenterUnits)}</td><td class="num">${g.declared === null ? '—' : licNum(g.declared)}</td>
+    <td class="num">${g.diff === null ? '—' : licNum(g.diff)}</td><td>${g.level ? uiLevelPill(g.level) : ''}<span class="muted-sub">${esc(g.reason)}</span></td></tr>`;
+  const recShown = [['Per-core', rec.core], ['Per-CPU', rec.cpuPackage]].filter(([, g]) => g.vcenterUnits > 0 || g.declared !== null);
+  return `<section class="table-card">
+    ${head(`<p class="panel-sub">${uiLevelPill(d.level)} ${licNum(d.keys.length)} key · ${licNum(unl.hosts.length)} host chưa có license chính thức${rec.notCompared.length ? ` · ${licNum(rec.notCompared.length)} key không đối chiếu (đơn vị khác)` : ''}.</p>`,
+      `<div class="panel-toolbar">${uiXlsxButton('data-lic-action="export-vs-keys"')}</div>`)}
+    <div class="table-scroll" role="region" tabindex="0" aria-label="License vSphere theo key"><table class="data-table lic-table">
+      <thead><tr><th>Key</th><th>Tên</th><th>Đơn vị</th><th class="num">Tổng</th><th class="num">Đã dùng</th><th class="num">Còn</th><th>Hết hạn</th><th>vCenter</th><th class="num">Host gán</th><th>Mức</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>
+    ${notes}
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="3">Host chưa có license chính thức</div></div>
+      <div class="panel-toolbar">${uiXlsxButton('data-lic-action="export-vs-hosts"', unl.hosts.length > 0)}</div></div>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="Host chưa có license chính thức"><table class="data-table lic-table">
+      <thead><tr><th>vCenter</th><th>Cluster</th><th>Host</th><th>Lý do</th></tr></thead>
+      <tbody>${hostRows || uiEmptyRow(4, 'Không có host nào.')}</tbody></table></div>
+    ${recShown.length ? `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="3">Đối chiếu với quyền sử dụng đã khai</div>
+      <p class="panel-sub">Chỉ key ESXi chính thức; tổng số trên vCenter so với tổng đã khai tay.</p></div></div>
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Đối chiếu license vSphere"><table class="data-table lic-table">
+        <thead><tr><th>Nhóm</th><th class="num">Trên vCenter</th><th class="num">Đã khai</th><th class="num">Lệch</th><th>Mức</th></tr></thead>
+        <tbody>${recShown.map(([l, g]) => recRow(l, g)).join('')}</tbody></table></div>` : ''}
+  </section>`;
+}
+
+function licExportVsphere(btn, which) {
+  const d = licState().vsphere;
+  if (which === 'hosts') {
+    return uiExportList({ btn, filename: 'ICO_License_vSphere_host', title: 'Host chưa có license',
+      cols: [['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['host', 'Host'], ['reason', 'Lý do']],
+      rows: d.unlicensed.hosts.map(h => ({ vcenterKey: h.vcenterKey, cluster: h.cluster || '', host: h.host, reason: h.reason })) });
+  }
+  return uiExportList({ btn, filename: 'ICO_License_vSphere', title: 'License vSphere',
+    cols: [['key', 'Key'], ['name', 'Tên'], ['unit', 'Đơn vị'], ['total', 'Tổng'], ['used', 'Đã dùng'], ['free', 'Còn'], ['expires', 'Hết hạn'],
+      ['vcenters', 'vCenter'], ['hosts', 'Host gán'], ['level', 'Mức'], ['reason', 'Lý do']],
+    rows: d.keys.map(k => ({ key: licVsKey(k), name: k.name || '', unit: k.costUnit || '', total: k.total > 0 ? k.total : 'không giới hạn', used: k.used,
+      free: k.free === null ? '' : k.free, expires: uiDateText(k.expiresAt, 'date'), vcenters: (k.vcenters || []).join(', '), hosts: k.hostCount,
+      level: uiLevelText(k.level), reason: k.reason || '' })) });
 }
 
 /* ---------- Entitlements ---------- */
