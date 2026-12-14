@@ -15,7 +15,7 @@ Thiết kế gốc (đã duyệt): `docs/design/spend-module.md`; phần mở r�
 | Opex (khoản định kỳ) | `spend/service.py`, `models.py` | `routers/spend.py` | `views/spend.js` | `report_spend.py`, `excel_spend.py` |
 | Capex → Opex dự kiến | `spend/capex.py` | `spend_capex.py` | `spend_capex.js` | |
 | Hợp đồng (version, Final, bản ký, xoá version cũ) | `spend/contracts.py` | `spend_contracts.py` | `spend_contract.js` | |
-| Đợt thanh toán + checklist hồ sơ | — | `spend_payments.py` | `spend_payment.js` (trong hợp đồng), `home.js` (`renderPaymentsPage`) | |
+| Đợt thanh toán + checklist hồ sơ | — | `spend_payments.py` | `spend_payment.js` (trong hợp đồng), `payments.js` (`renderPaymentsPage`) | |
 | Báo giá / NCC / phiếu đánh giá | `spend/quotes.py` | `spend_quotes.py` | `spend_quote.js` | `excel_quotes.py` |
 | Tờ trình (.docx từ mẫu) | `spend/proposal_doc.py`, `ai.py` | `spend_proposals.py` | `spend_proposal.js` | |
 | Kế hoạch năm sau | `spend/budget_plan.py` | `spend_plans.py` | `spend_plan.js` | `excel_budget_plan.py` |
@@ -60,8 +60,8 @@ phải qua `uiRequire('spend').then(...)`.
     trạng thái) trong cùng transaction.
 12. **Báo giá NCC — một dòng tính `thành tiền × số bộ`** (`quotes.line_total`), ở mọi nơi cộng tiền (thẻ NCC, so sánh,
     kéo số sang cải tạo). NCC trình bày “gói × N phòng” theo 3 kiểu: dòng gói có giá + chi tiết cho 1 phòng (CMC), gói là
-    tiêu đề có giá (SVT), chi tiết đã nhân sẵn (HPT). `normalize_bundles` chỉ đổi khi chi tiết cộng đúng bằng đơn giá gói
-    **và** làm khớp tổng NCC ghi; VAT tính theo từng dòng khi báo giá in thuế từng dòng (phần mềm KCT = 0). AI chỉ chép số
+    tiêu đề có giá (SVT), chi tiết đã nhân sẵn (HPT). `spend/quote_layout.py` (`bundles`, `reconcile`) chỉ nhận cách hiểu gói khi chi tiết cộng đúng
+    bằng đơn giá gói **và** làm khớp tổng NCC ghi; VAT tính theo từng dòng khi báo giá in thuế từng dòng (phần mềm KCT = 0). AI chỉ chép số
     như in (`QUOTE_SYSTEM`), mọi phép tính và nhận dạng do code; test số liệu thật ở `tests/test_spend_quote_bundles.py`.
 13. **Schema**: không Alembic — bảng mới qua `create_all()`, cột thêm vào bảng cũ qua `additive` trong
     `database.py::ensure_schema()` (nullable hoặc có DEFAULT, chạy cả SQLite và PostgreSQL).

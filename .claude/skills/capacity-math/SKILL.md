@@ -62,7 +62,7 @@ bật (mặc định tắt vì SAN dùng chung + thick provisioning cho số li�
 Mã phải **ổn định** — cùng một vấn đề có cùng mã trên web, PDF Vận hành và PDF Kỹ thuật.
 Cluster được định danh theo cặp (vCenter, cluster): `capacity.cluster_groups` ⇄ `core.js buildClusterGroups` (khoá `vcenterKey` thiếu → `""`,
 sắp theo (name, vcenterKey) theo code point), dòng cluster có `vcenterKey` + `label` ("tên · vCenter" khi trùng tên); phát hiện
-`overcommit_cpu` / `overcommit_ram` mang `vcenterKey` của cluster nên mã CCPU / CRAM đã đổi một lần (T-28).
+`overcommit_cpu` / `overcommit_ram` mang `vcenterKey` của cluster.
 Không đổi thứ tự trường, cách nối hay prefix nếu không có lý do nghiệp vụ; đổi thì đổi cả
 `findingCode()` trong `core.js`.
 

@@ -7,7 +7,7 @@ Phiên chính là **Opus, Orchestrator**. Opus điều phối hai subagent:
 
 | Vai | Model | Gọi bằng | Nhiệm vụ | Tuyệt đối không |
 |---|---|---|---|---|
-| **Orchestrator** | Opus (phiên chính) | — | Hiểu yêu cầu, lập kế hoạch, chia task, giao việc, kiểm chứng, ra quyết định cuối | Tự code các task lớn (chỉ được sửa nhỏ dưới ~15 dòng hoặc nối các phần lại với nhau) |
+| **Orchestrator** | Opus (phiên chính) | — | Hiểu yêu cầu, lập kế hoạch, chia task, giao việc, kiểm chứng, ra quyết định cuối | Giao cho Sonnet việc Opus tự làm xong trong vài lệnh sửa (sửa nhỏ, nối các phần): việc đó Opus tự làm. Task code lớn, tách được thành brief rõ thì giao `sonnet-coder` |
 | **Coder** | Sonnet | subagent `sonnet-coder` | Làm **đúng một task** theo brief | Đổi phạm vi, đổi kiến trúc, tự thêm tính năng |
 | **Critic** | Fable | subagent `fable-critic` | Phản biện, đặt câu hỏi khó, tìm rủi ro và giả định sai | Viết code, sửa file, đưa ra quyết định thay Opus |
 
@@ -167,7 +167,7 @@ Challenge đã xử lý trước đó (đừng lặp lại nếu không có bằ
 
 # Bối cảnh riêng của dự án
 
-> Repo: **infra-capacity-ops-management (ICO)**. Quy tắc gốc: `CLAUDE.md` (12 quy tắc bắt buộc + bản đồ code). Lộ trình: `docs/design/ico-v2-plan.md`, `docs/design/ico-v2-prompts.md`.
+> Repo: **infra-capacity-ops-management (ICO)**. Quy tắc gốc: `CLAUDE.md` (13 quy tắc bắt buộc + bản đồ code). Lộ trình: `docs/design/ico-v2-plan.md`, `docs/design/ico-v2-prompts.md`.
 
 ## Lệnh kiểm chứng
 ```bash
