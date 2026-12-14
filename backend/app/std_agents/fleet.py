@@ -36,8 +36,8 @@ def _utc(v: Any) -> Optional[dt.datetime]:
 
 
 def parse_agent(item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """None for an unenrolled agent or an item without id."""
-    if not isinstance(item, dict) or not item.get("id") or item.get("status") == "unenrolled" or item.get("unenrolled_at"):
+    """None for an unenrolled / uninstalled agent (gone from the host: the VM reads "missing") or an item without id."""
+    if not isinstance(item, dict) or not item.get("id") or item.get("status") in ("unenrolled", "uninstalled") or item.get("unenrolled_at"):
         return None
     meta = item.get("local_metadata") if isinstance(item.get("local_metadata"), dict) else {}
     host = meta.get("host") if isinstance(meta.get("host"), dict) else {}

@@ -26,7 +26,10 @@ AGENTS = [{"code": "hsoc", "label": "HSOC", "desc": "Elastic Agent", "kind": "el
 assert tuple(a["code"] for a in AGENTS) == AGENT_CODES
 CODE_OF_KIND = {a["kind"]: a["code"] for a in AGENTS}
 STALE_DAYS = {"hsoc": 7, "sophos": 7, "pmp": 7, "sdp": 14}      # no contact for longer = not ok (compared by date)
-ONLINE = ("online", "updating", "enrolling")                    # Fleet states that still count as reachable
+HEALTHY = ("online", "updating", "enrolling", "unknown")        # source states that need no note on the cell (unknown = PMP / Fleet gave none)
+LOST = ("orphaned",)        # Fleet: agent gone from the host (audit_unenrolled_reason), Defend left behind → never ok
+STATUS_NOTE = {"degraded": "Agent báo lỗi (degraded)", "error": "Agent báo lỗi (error)", "offline": "Offline lúc đồng bộ",
+               "inactive": "Fleet báo không hoạt động", "unenrolling": "Đang gỡ khỏi Fleet", "orphaned": "Agent mồ côi (orphaned)"}
 SDP_STALE = dt.timedelta(hours=18)                              # 3 × the 6-hour read of the SDP inventory
 SRC_DOWN = "Nguồn không đồng bộ được"
 UNMATCHED = {"ambiguous": "Trùng nhiều VM", "none": "Không thấy VM theo tên / IP / MAC"}      # listed agents with no VM assigned
@@ -126,13 +129,15 @@ def cell_state(code: str, attrs: Dict[str, Any], src_ok: bool, exempt: Optional[
         if not src_ok or code in attrs.get("agentsUnknown", []):
             return _cell("unknown", {"reason": src_reason if not src_ok else "Ghép chưa rõ"})
         return _cell("missing")
-    last = _dt(a.get("lastCheckin"))
-    fresh = last.date() >= (now - dt.timedelta(days=STALE_DAYS[code])).date() if last else code == "sdp"   # SDP record without a scan date: present
-    ok = a.get("status") in ONLINE and fresh
+    last, status = _dt(a.get("lastCheckin")), a.get("status")
+    # only the last contact decides (by VN date): a live state such as Fleet degraded / offline or PMP live status is a note
+    fresh = to_vn_date(last) >= to_vn_date(now - dt.timedelta(days=STALE_DAYS[code])) if last else code == "sdp"   # SDP without scan date: present
+    ok = fresh and status not in LOST
     if not ok and not src_ok:           # only a cell that is not ok becomes unknown when its source is down
         return _cell("unknown", {"reason": src_reason})
-    return _cell("ok" if ok else "stale", {"source": a.get("source"), "lastCheckin": to_iso_utc(last), "matchedBy": a.get("matchedBy") or []},
-                 a.get("confidence") == "medium")
+    note = None if status in HEALTHY else STATUS_NOTE.get(status, "Trạng thái nguồn không rõ")
+    return _cell("ok" if ok else "stale", {"source": a.get("source"), "lastCheckin": to_iso_utc(last), "matchedBy": a.get("matchedBy") or [],
+                                           "note": note}, a.get("confidence") == "medium")
 
 
 RULES_KEY = "agents.appliance_rules."     # one app_settings row per rule (value ≤ 255 chars): <prefix><index> = JSON

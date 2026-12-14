@@ -35,7 +35,7 @@ class StdAgentHost(Base):
     macs_json = Column(Text, nullable=False, default="[]")
     os = Column(String(255))
     version = Column(String(32))
-    status = Column(String(16), nullable=False, default="unknown")        # online | offline | error | degraded | updating | inactive | unknown
+    status = Column(String(16), nullable=False, default="unknown")        # Fleet status / PMP live status (online | offline | degraded | orphaned …); a note only, contact age decides
     last_checkin = Column(DateTime)                                       # naive UTC
     first_seen = Column(DateTime, nullable=False, default=utcnow)
     match_candidates = Column(Text)                                       # JSON list of up to 5 VM names while ambiguous, else NULL
