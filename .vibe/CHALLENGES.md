@@ -11,6 +11,8 @@ Gate 1: PASS WITH CONCERNS, không Blocker.
 - Q1: OwnerScope là bộ lọc hiển thị (như `GET /api/incidents/{id}`) → detail KHÔNG lọc theo osc, 404 chỉ khi id không có; ngoài danh sách → `uiOutOfList` (D7). Sửa D1.
 - Q2: link sự cố kèm thử trên demo (đóng vẫn mở được) → X3-2.
 - A1: thêm `order_by(at, id)` trong `_marked` cho hoà ổn định → X3-1.
+Gate 2: PASS WITH CONCERNS, không Blocker. F1 detail chỉ nạp CI của nó (ids=[ci], sự cố lọc theo CI) → sửa; F2 nhãn tiếng Việt cho `detail`, bỏ null / eventType → sửa; F3 "Xoá lọc" nới cả Thời gian về 90 ngày → sửa; F4 câu `recent` khi đã có sự cố + tách no_user / not_action → sửa; F5 test biên cửa sổ + hoà cùng giây → sửa; F6 chặn câu trả lời cũ khi đổi lọc (lseq) → sửa. Q1 gộp sự cố cập nhật `OpsEvent.incident_id` (service.py:255) → ownIncident vẫn đúng.
+/simplify: sửa — `_marked_core` bỏ `marks` (cờ = id có trong credit), `hidden` truyền xuống, `vce_event_key` dùng chung, `_inc_out`, `uiDl`, `chgObj` / `chgWho` dùng chung, `out` từ `uiPaneOpen`, `chgNarrowed` thay `chgFilteredOut`. Không sửa: `reason` lặp quy tắc tập chuẩn bằng Python (đổi lớn hơn), ORDER BY thay sắp xếp Python, cache chi tiết khi vẽ lại, `changeFailure` tải lại mỗi lần đổi lọc (có từ trước).
 
 # CHALLENGES — ICO tự mô tả (10/12)
 

@@ -110,3 +110,25 @@ def test_detail_api(app_, admin, db):
     got = c.get(f"/api/changes/{r.id}")
     assert got.status_code == 200 and got.json()["item"]["id"] == r.id
     assert c.get("/api/changes/999999").status_code == 404
+
+
+@pytest.mark.parametrize("gap, followed", [(dt.timedelta(0), False), (dt.timedelta(microseconds=1), True), (24 * H, True),
+                                           (24 * H + dt.timedelta(microseconds=1), False)])
+def test_flag_matches_listing_at_window_edges(db, gap, followed):
+    """Incident opened exactly at the change (not after it), at +1 µs, at +24 h (in) and just past it (out)."""
+    ci = _ci(db, f"cd-edge-{gap.total_seconds()}")
+    c = _chg(db, "vm_reconfigured", T, ci)
+    _inc(db, ci, T + gap)
+    db.commit()
+    listed = {i["id"]: i["followedByIncident"] for i in changes.listing(db, days=30, now=NOW)["items"]}
+    assert listed[c.id] is followed and changes.detail(db, c.id, now=NOW)["item"]["followedByIncident"] is followed
+
+
+def test_same_instant_actions_credit_the_higher_id(db):
+    ci = _ci(db, "cd-tie")
+    a, b = _chg(db, "vm_reconfigured", T, ci), _chg(db, "vm_reconfigured", T, ci)
+    _inc(db, ci, T + H)
+    db.commit()
+    listed = {i["id"]: i["followedByIncident"] for i in changes.listing(db, days=30, now=NOW)["items"]}
+    assert (listed[a.id], listed[b.id]) == (False, True)
+    assert [changes.detail(db, x.id, now=NOW)["item"]["followedByIncident"] for x in (a, b)] == [False, True]

@@ -328,15 +328,17 @@ function incBind(mount) {
    ========================================================= */
 const chgState = { kind: '', user: '', q: '', days: '7', ci: '' };
 let chgList = null;      // last result, kept out of chgState (that object builds the query + hash)
-const chgSt = { sel: '', link: '', dseq: 0 };      // list → detail state (uiListEntry); sel is not a filter, so it stays out of chgState
+const chgSt = { sel: '', link: '', dseq: 0, lseq: 0 };      // list → detail state (uiListEntry); sel is not a filter, so it stays out of chgState
 
 /* One change row: object (+ IP for VMs, rule 9), what, who, when. Shared by the page, the entity card and the incident page. */
 const CHG_FOLLOWED = '◆ Có sự cố trong 24 giờ sau';
+const chgObj = (c) => (c.ci ? `<a href="#/entity?type=ci&id=${encodeURIComponent(c.ci.id)}">${esc(c.object || c.ci.name)}</a>` : esc(c.object || 'không rõ'));
+const chgWho = (c) => c.user || (c.source === 'snapshot' ? 'không rõ (so sánh snapshot)' : 'hệ thống');
 function chgRowHtml(c) {
-  const obj = c.ci ? `<a href="#/entity?type=ci&id=${encodeURIComponent(c.ci.id)}">${esc(c.object || c.ci.name)}</a>` : esc(c.object || 'không rõ');
+  const obj = chgObj(c);
   return `<tr><td>${c.at ? esc(uiDateTime(c.at, 'short')) : uiTag('snapshot')}</td><td>${uiTag(c.kindLabel)}</td>
     <td>${obj}${c.vcenterKey ? `<span class="muted-sub">${esc(c.vcenterKey)}</span>` : ''}</td><td class="mono">${c.ip ? esc(c.ip) : '<span class="muted-sub">chưa có</span>'}</td>
-    <td>${esc(c.user || (c.source === 'snapshot' ? 'không rõ (so sánh snapshot)' : 'hệ thống'))}</td>
+    <td>${esc(chgWho(c))}</td>
     <td>${c.followedByIncident === true ? `${uiTag(CHG_FOLLOWED)} ` : ''}${esc(c.message || '')}</td></tr>`;
 }
 
@@ -416,9 +418,11 @@ async function renderChangesView() {
   if (how === 'pick' && mount.querySelector('.hm-split.hm-open')) how = 'keep';
   const keep = uiSheetKeep(mount);
   mount.innerHTML = uiLoading();
+  const seq = ++chgSt.lseq;
   try {
     const [d, fail] = await Promise.all([api.changes.changeLog({ query: new URLSearchParams(Object.entries(chgState).filter(([, v]) => v)) }),
       api.changes.changeFailure().catch(() => null)]);       // the failure panel is optional: no panel when it fails
+    if (seq !== chgSt.lseq) return;      // a newer filter change is drawing
     const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
     chgList = d;
     if (how === 'deep') chgSt.link = '';
@@ -450,16 +454,13 @@ async function renderChangesView() {
   } catch (err) { mount.innerHTML = uiError(err.message); keep(); }
 }
 
-/* True when the page filters (kind / user / q / ci) are what leaves this change out of the list. */
-function chgFilteredOut(c) {
-  const has = (v, w) => String(v || '').toLowerCase().includes(w.toLowerCase());
-  return !!((chgState.kind && c.kind !== chgState.kind) || (chgState.user && !has(c.user, chgState.user)) || (chgState.q && !has(c.object, chgState.q))
-    || (chgState.ci && String(c.ci && c.ci.id) !== chgState.ci));
-}
+/* Any page filter narrower than the widest view (what "Xoá lọc" resets): then it may be what leaves the open change out of the list. */
+const chgNarrowed = () => !!(chgState.kind || chgState.user || chgState.q || chgState.ci || chgState.days !== INC_DAYS[INC_DAYS.length - 1][0]);
 
+/* The vCenter event fields worth showing (vcenter/events.py); eventType and empty values are left out. */
+const CHG_DETAIL_LABEL = { host: 'Host', alarm: 'Cảnh báo', from: 'Từ mức', to: 'Sang mức', fromHost: 'Từ host', toHost: 'Sang host' };
 const chgIncLink = (n) => `<a href="#/incidents?id=${encodeURIComponent(n)}">sự cố #${esc(n)}</a>`;
 const chgPickBtn = (id, text) => `<button class="btn btn-ghost btn-sm" type="button" data-chg-open="${esc(id)}">${esc(text)}</button>`;
-const chgWho = (c) => c.user || (c.source === 'snapshot' ? 'không rõ (so sánh snapshot)' : 'hệ thống');
 
 /* Does the change lead to an incident? One sentence per case (F2); the 24-hour window is the one of the failure panel. */
 function chgVerdictHtml(d) {
@@ -473,22 +474,23 @@ function chgVerdictHtml(d) {
       ${i.creditedChangeId ? chgPickBtn(i.creditedChangeId, 'Xem thay đổi đó') : ''}</p>`).join('')
       : '<p>Không có sự cố nào trên đối tượng này trong 24 giờ sau.</p>';
   }
-  return `<p>${c.followedReason === 'recent' ? 'Chưa đủ 24 giờ để kết luận.' : 'Không tính vào tỷ lệ (không phải thao tác của người).'}</p>`;
+  if (c.followedReason === 'recent') return `<p>${incidents.length ? 'Đã có sự cố mở sau thay đổi này; chưa chốt vì chưa đủ 24 giờ.' : 'Chưa đủ 24 giờ để kết luận.'}</p>`;
+  return `<p>${c.followedReason === 'no_user' ? 'Không tính vào tỷ lệ: không có người thực hiện (DRS / HA / hệ thống).' : 'Không tính vào tỷ lệ: đây là sự kiện của hạ tầng, không phải thao tác thay đổi.'}</p>`;
 }
 
 /* The pane of one change: what, who, verdict, the incidents that followed, the other changes on the same object. */
 function chgDetailHtml(d) {
   const { item: c, incidents, ownIncident: own, nearby } = d, vm = c.objectType === 'vm';
-  const obj = c.ci ? `<a href="#/entity?type=ci&id=${encodeURIComponent(c.ci.id)}">${esc(c.object || c.ci.name)}</a>` : esc(c.object || 'không rõ');
-  const dl = (rows) => `<dl class="sp-dl">${rows.map(([t, v]) => `<div class="sp-dl-item"><dt>${esc(t)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-  const extra = Object.entries(c.detail || {}).map(([k, v]) => [k, esc(v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v))]);
+  const obj = chgObj(c);
+  const extra = Object.entries(c.detail || {}).filter(([k, v]) => CHG_DETAIL_LABEL[k] && v != null && v !== '')
+    .map(([k, v]) => [CHG_DETAIL_LABEL[k], esc(typeof v === 'object' ? JSON.stringify(v) : String(v))]);
   const incTable = incidents.length ? `<div class="hm-d-sec"><h4>Sự cố trong 24 giờ sau</h4><div class="table-scroll" role="region" tabindex="0" aria-label="Sự cố trong 24 giờ sau">
       <table class="data-table"><thead><tr><th>Sự cố</th><th>Mức</th><th>Trạng thái</th><th>Mở lúc</th></tr></thead><tbody>${incidents.map(i => `<tr>
         <td><a href="#/incidents?id=${encodeURIComponent(i.id)}">#${esc(i.id)} ${esc(i.title)}</a></td><td>${uiLevelPill(i.level)}</td><td>${uiTag(INC_STATUS[i.status] || i.status)}</td>
         <td>${esc(uiDateTime(i.openedAt, 'short'))}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   const near = nearby.length ? `<div class="hm-d-sec"><h4>Thay đổi khác trên đối tượng (± 24 giờ)</h4><ul class="en-links">${nearby.map(n => `<li>${chgPickBtn(n.id, `${uiDateTime(n.at, 'short')} · ${n.kindLabel} · ${chgWho(n)}${n.objectType === 'vm' ? ` · ${n.ip || 'chưa có IP'}` : ''}`)}</li>`).join('')}</ul></div>` : '';
   return `${uiDetailHead(`${esc(c.kindLabel)} · ${obj}`, `${vm ? `${uiVmIp(c.ip)} · ` : ''}${esc(c.vcenterKey || '')}`, '')}
-    ${dl([['Lúc', esc(uiDateTime(c.at, 'full'))], ['Người thực hiện', esc(chgWho(c))], ['Chi tiết', esc(c.message || '—')], ...extra])}
+    ${uiDl([['Lúc', esc(uiDateTime(c.at, 'full'))], ['Người thực hiện', esc(chgWho(c))], ['Chi tiết', esc(c.message || '—')], ...extra])}
     ${chgVerdictHtml(d)}${own ? `<p>Sự kiện này thuộc ${chgIncLink(own.id)}.</p>` : ''}${incTable}${near}`;
 }
 
@@ -496,15 +498,14 @@ function chgDetailHtml(d) {
 async function chgOpen(key, open, focus) {
   const pane = uiPaneOpen({ detail: '#chgDetail', list: '#chgList', attr: 'chgOpen', key, params: { sel: key }, open, focus, back: 'data-chg-back' });
   if (!pane) return;
-  const { box, bar } = pane, seq = ++chgSt.dseq;
+  const { box, out, bar } = pane, seq = ++chgSt.dseq;
   chgSt.sel = key;
   box.innerHTML = `${bar}${uiLoading()}`;
   let d;
   try { d = await api.changes.changeDetail(key); }
   catch (err) { if (seq === chgSt.dseq) { box.innerHTML = `${bar}${uiError(err.message)}`; refreshIcons(); } return; }
   if (seq !== chgSt.dseq) return;
-  const out = !box.closest('.hm-split').querySelector('.hm-row[aria-selected="true"]');
-  box.innerHTML = `${bar}${out ? uiOutOfList(chgFilteredOut(d.item) ? 'data-chg-clear' : '') : ''}${chgDetailHtml(d)}`;
+  box.innerHTML = `${bar}${out ? uiOutOfList(chgNarrowed() ? 'data-chg-clear' : '') : ''}${chgDetailHtml(d)}`;
   refreshIcons();
 }
 
@@ -531,8 +532,8 @@ function chgBind(mount) {
     const xl = e.target.closest('[data-chg-xlsx]');
     if (xl) { chgExport(xl); return; }
     if (e.target.closest('[data-chg-clear-ci]')) { chgState.ci = ''; chgSt.sel = ''; uiSetHashParams({ ...chgState, sel: '' }); renderChangesView(); return; }
-    if (e.target.closest('[data-chg-clear]')) {      // keep days and the open change
-      Object.assign(chgState, { kind: '', user: '', q: '', ci: '' });
+    if (e.target.closest('[data-chg-clear]')) {      // keep the open change; widen the period to the longest one
+      Object.assign(chgState, { kind: '', user: '', q: '', ci: '', days: INC_DAYS[INC_DAYS.length - 1][0] });
       uiSetHashParams(chgState);
       renderChangesView();
       return;

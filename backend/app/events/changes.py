@@ -259,8 +259,10 @@ def _cluster_labels(db: Session, ids: List[int]) -> Dict[int, str]:
     return {i: f"{n} ({vc})" if n in dup and vc else n for i, (n, vc) in rows.items()}
 
 
-def _marked_core(db: Session, since: dt.datetime, until: dt.datetime, osc=None, ids: Any = _UNSET):
-    """→ (rows [(id, at, kind, ci_id)], marks, incidents {id: (opened_at, title, level, status, cis)}, credits {(incident id, ci id): change id})."""
+def _marked_core(db: Session, since: dt.datetime, until: dt.datetime, osc=None, ids: Any = _UNSET, hidden=None):
+    """→ (rows [(id, at, kind, ci_id)], incidents {id: (opened_at, title, level, status, cis)}, credits {(incident id, ci id): change id}).
+    ids = only these CIs (credit is decided per CI, so the result for them is the same as for the whole estate)."""
+    from sqlalchemy import or_
     from .models import OpsEvent, OpsIncident
     from .service import _hidden_sources
     # Changes up to until + FAIL_WINDOW credit incidents too (a later change on the CI takes the incident), then only [since, until) is kept.
@@ -269,9 +271,13 @@ def _marked_core(db: Session, since: dt.datetime, until: dt.datetime, osc=None, 
     iq = db.query(OpsIncident.id, OpsIncident.opened_at, OpsIncident.ci_id, OpsIncident.root_ci_id, OpsIncident.title,
                   OpsIncident.peak_level, OpsIncident.status) \
         .filter(OpsIncident.opened_at > since, OpsIncident.opened_at <= until + FAIL_WINDOW)
-    hidden = _hidden_sources(db)
+    hidden = _hidden_sources(db) if hidden is None else hidden
     if hidden:
         iq = iq.filter(OpsIncident.source.notin_(hidden))
+    if ids is not _UNSET and ids is not None:
+        ids = list(ids) or [-1]
+        iq = iq.filter(or_(OpsIncident.ci_id.in_(ids), OpsIncident.root_ci_id.in_(ids),
+                           OpsIncident.id.in_(db.query(OpsEvent.incident_id).filter(OpsEvent.ci_id.in_(ids)))))
     incs = iq.all()
     cis: Dict[int, set] = {r[0]: {c for c in (r[2], r[3]) if c} for r in incs}
     iids = list(cis)
@@ -283,54 +289,56 @@ def _marked_core(db: Session, since: dt.datetime, until: dt.datetime, osc=None, 
         for c in cis[r[0]]:
             by_ci.setdefault(c, []).append((r[1], r[0]))
     credit = _credit([(r[1], r[3]) for r in rows], by_ci)
-    marks = [False] * len(rows)
-    for i, _, _ in credit:
-        marks[i] = True
-    return (rows, marks, {r[0]: (r[1], r[4], r[5], r[6], cis[r[0]]) for r in incs},
-            {(iid, ci): rows[i][0] for i, iid, ci in credit})
+    return rows, {r[0]: (r[1], r[4], r[5], r[6], cis[r[0]]) for r in incs}, {(iid, ci): rows[i][0] for i, iid, ci in credit}
 
 
 def _marked(db: Session, since: dt.datetime, until: dt.datetime, osc=None, ids: Any = _UNSET) -> List[Any]:
     """Reference set of change actions done by a person in [since, until) → [(id, at, kind, ci_id, followed)], where followed =
     an incident (visible sources only) opened on the same CI within FAIL_WINDOW after it (see failure_marks)."""
-    rows, marks, _, _ = _marked_core(db, since, until, osc, ids)
-    return [(*r, bad) for r, bad in zip(rows, marks) if r[1] < until]
+    rows, _, credit = _marked_core(db, since, until, osc, ids)
+    done = set(credit.values())
+    return [(*r, r[0] in done) for r in rows if r[1] < until]
+
+
+def _inc_out(iid: int, title: str, level: str, status: str, opened: dt.datetime) -> Dict[str, Any]:
+    return {"id": iid, "title": title, "level": level, "status": status, "openedAt": _iso(opened)}
 
 
 def detail(db: Session, change_id: int, now: Optional[dt.datetime] = None) -> Optional[Dict[str, Any]]:
     """One change for the detail pane: the row, the incidents that followed it (and which change each one is credited to),
     the incident it is by itself (point events) and the other changes on the same CI within a day."""
     from .models import OpsEvent, OpsIncident
-    from .service import _hidden_sources
+    from .service import _hidden_sources, vce_event_key
     r = db.get(ChangeLog, change_id)
     if r is None:
         return None
     now = now or dt.datetime.utcnow()
-    item = _rows(db, [r])[0]
+    hidden = _hidden_sources(db)
     reason = "no_user" if r.user_name is None else "not_action" if r.kind not in CHANGE_ACTIONS else "recent" if r.at >= now - FAIL_WINDOW else None
     incidents: List[Dict[str, Any]] = []
-    nearby: List[Dict[str, Any]] = []
     flag = False if reason is None else None      # no CI: a person's old action is in the reference set, never followed
     if r.ci_id:
         # Same call as listing, window moved to this change: incidents in (at, at + FAIL_WINDOW], changes from at - FAIL_WINDOW.
-        rows, marks, incs, credit = _marked_core(db, r.at - FAIL_WINDOW, r.at + dt.timedelta(microseconds=1))
+        # Credit is decided per CI, so only this CI's actions are loaded (same result as the whole estate).
+        _, incs, credit = _marked_core(db, r.at - FAIL_WINDOW, r.at + dt.timedelta(microseconds=1), ids=[r.ci_id], hidden=hidden)
         if reason is None:
-            flag = next((bad for x, bad in zip(rows, marks) if x[0] == r.id), None)
+            flag = r.id in credit.values()
         for iid, (opened, title, level, status, cis) in sorted(incs.items(), key=lambda kv: (kv[1][0], kv[0])):
             if r.ci_id in cis and r.at < opened <= r.at + FAIL_WINDOW:
-                incidents.append({"id": iid, "title": title, "level": level, "status": status, "openedAt": _iso(opened),
-                                  "creditedChangeId": credit.get((iid, r.ci_id))})
+                incidents.append({**_inc_out(iid, title, level, status, opened), "creditedChangeId": credit.get((iid, r.ci_id))})
         near = (db.query(ChangeLog).filter(ChangeLog.ci_id == r.ci_id, ChangeLog.id != r.id, ChangeLog.at >= r.at - FAIL_WINDOW,
                                            ChangeLog.at <= r.at + FAIL_WINDOW)
                 .order_by(ChangeLog.at.desc(), ChangeLog.id.desc()).limit(20).all())
-        nearby = _rows(db, near)
+    else:
+        near = []
+    item, *nearby = _rows(db, [r, *near])
     own = None
-    if r.kind in POINT_LEVEL and "vcenter" not in _hidden_sources(db):
+    if r.kind in POINT_LEVEL and "vcenter" not in hidden:
         i = (db.query(OpsIncident).join(OpsEvent, OpsEvent.incident_id == OpsIncident.id)
-             .filter(OpsEvent.source == "vcenter", OpsEvent.event_key == f"vce|{r.vcenter_key}|{r.vc_event_id}", OpsEvent.transition == "open")
+             .filter(OpsEvent.source == "vcenter", OpsEvent.event_key == vce_event_key(r), OpsEvent.transition == "open")
              .order_by(OpsEvent.id).first())
         if i:
-            own = {"id": i.id, "title": i.title, "level": i.peak_level, "status": i.status, "openedAt": _iso(i.opened_at)}
+            own = _inc_out(i.id, i.title, i.peak_level, i.status, i.opened_at)
     item["followedByIncident"] = flag
     item["followedReason"] = reason
     return {"item": item, "incidents": incidents[:20], "ownIncident": own, "nearby": nearby}

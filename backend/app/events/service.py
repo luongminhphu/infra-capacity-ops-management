@@ -317,8 +317,13 @@ def _points(db: Session) -> List[Dict[str, Any]]:
             .order_by(ChangeLog.at, ChangeLog.id).limit(500).all())
     for r in rows:
         r.handled = True
-    return [{"source": "vcenter", "key": f"vce|{r.vcenter_key}|{r.vc_event_id}", "level": POINT_LEVEL[r.kind], "ciId": r.ci_id,
+    return [{"source": "vcenter", "key": vce_event_key(r), "level": POINT_LEVEL[r.kind], "ciId": r.ci_id,
              "title": f"{KIND_LABELS[r.kind]}: {r.object_name or '—'}", "detail": r.message or "", "at": r.at} for r in rows]
+
+
+def vce_event_key(r) -> str:
+    """Event key of a change-log row that is an incident by itself (also how changes.detail finds that incident)."""
+    return f"vce|{r.vcenter_key}|{r.vc_event_id}"
 
 
 def _backfill_ci(db: Session) -> None:
