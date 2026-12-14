@@ -29,7 +29,7 @@ LEVEL_RANK = {k: i for i, k in enumerate(LEVELS)}
 LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "task": "Chờ xử lý", "info": "Thông tin"}
 SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh mục → Tài chính): home cards follow it
     "capacity": "Capacity", "runway": "Capacity sắp chạm ngưỡng", "contention": "Nghẽn tài nguyên",
-    "datastore": "Datastore", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint", "agents": "Tuân thủ agent",
+    "datastore": "Datastore", "guestdisk": "Ổ đĩa trong HĐH", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint", "agents": "Tuân thủ agent",
     "hardware": "Máy chủ Dell (OME)", "backup": "Backup", "flex": "Flex Appliance", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
     "spend": "Ngân sách & hợp đồng", "storage_blob": "Kho file"}
@@ -339,6 +339,30 @@ def datastore_items(db: Session) -> List[Dict[str, Any]]:
                                      _fact("Đầy sau", f"~{d['daysToFull']:.0f} ngày" if d.get("daysToFull") is not None else None),
                                      _fact("Storage", f"{d['storage']['array']} · {d['storage']['volume']}" if d.get("storage") else None)),
                         events=[_event(d["level"], r) for r in d["reasons"]]))
+    return out
+
+
+def _full(d: Dict[str, Any]) -> str:
+    return f" · đầy sau ~{d['daysToFull']:.0f} ngày" if d["daysToFull"] is not None else ""
+
+
+def guestdisk_items(db: Session) -> List[Dict[str, Any]]:
+    """GD-2: one item per VM with a partition at CẢNH BÁO or worse, or one that fills within 30 days (steady THEO DÕI stays on the VM card)."""
+    from .monitoring import service as monitoring
+    out = []
+    for m in monitoring.vm_metrics(db).values():
+        bad = [d for d in m["disks"] if d["level"] in ("crit", "bad") or (d["daysToFull"] is not None and d["daysToFull"] <= monitoring.FULL_DAYS)]
+        if not bad:
+            continue
+        top, vc, vm = bad[0], m["vcenterKey"], m["vm"]
+        level = _slow_burn(m["level"])      # a full partition is a lasting state, not an outage (no SLA downtime)
+        ip_only = "" if m.get("confidence") == "high" else " (host Zabbix ghép theo IP — kiểm tra đúng máy)"
+        out.append(item("guestdisk", level, _key("gd", vc, vm, level), f"VM {vm}: ổ {top['fs']} dùng {_num(top['usedPct'])} %{_full(top)}",
+                        "; ".join(f"{d['fs']} {_num(d['usedPct'])} %{_full(d)}" for d in bad) + ip_only, alert_key=_key("gd", vc, vm),
+                        ci={"type": "vm", "name": vm, "vc": vc}, links=_entity_link("vm", vm, vc),
+                        facts=_facts(_fact("vCenter", vc), _fact("Số phân vùng", str(len(m["disks"])))),
+                        events=[_event(_slow_burn(d["level"]), f"{vm}: ổ {d['fs']} dùng {_num(d['usedPct'])} %{_full(d)}", at=d["measuredAt"],
+                                       entity={"type": "vm", "name": vm, "vc": vc}) for d in bad]))
     return out
 
 
@@ -974,7 +998,7 @@ def runway_items(db: Session) -> List[Dict[str, Any]]:
 
 PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("capacity", capacity_items, False), ("runway", runway_items, False), ("backup", backup_items, False),
-    ("datastore", datastore_items, False), ("snapshot", snapshot_items, False),
+    ("datastore", datastore_items, False), ("guestdisk", guestdisk_items, False), ("snapshot", snapshot_items, False),
     ("alarm", alarm_items, False), ("health", health_items, False), ("storage", storage_items, False), ("asset", asset_items, True),
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),
     ("review", review_items, True), ("hardware", hardware_items, False), ("flex", flex_items, False), ("config", config_items, False),

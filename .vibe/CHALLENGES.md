@@ -1,3 +1,19 @@
+# CHALLENGES — GD ổ đĩa HĐH + RAM thừa (14/12)
+Gate 1: BLOCK (sửa được trong PLAN).
+## F1 [Blocker] trend.get không lô / ngân sách — Accepted → D-GD3 (2 nhịp, lô 50 item, ngân sách + trần, cut). Spike Q1 không làm được (không có Zabbix HSC) → giả định ghi tài liệu.
+## F2 [Major] số đo cũ / đọc một phần — Accepted → D-GD4 (measured_at, thay theo host, orphans, additive).
+## F3 [Major] RAM theo ghép IP / cache — Accepted → D-GD6 (high + 1 host, total ±10 %, ≥ 28 ngày, ≤ 50 %, lý do rõ). Loại hệ thống quan trọng: Deferred (owner xác nhận trong rà soát).
+## F4 [Major] guestdisk ngập Inbox / đăng ký tay — Accepted → D-GD5 (Inbox chỉ bad+/dự báo, bỏ trống ≥ 50 GB + /boot, alert_rules tắt, 6 chỗ đăng ký); không vào healthscore.
+## F5 [Minor] KPI / cột vcpuAfter — Accepted: trước → sau trong reason, ghi tài liệu KPI.
+## F6 [Minor] parse khoá ngoặc kép, quyền method, trends=0 — Accepted (test + metrics_note + "chưa đủ dữ liệu").
+Gate 2: PASS WITH CONCERNS, không Blocker.
+## G2-F1 [Major] lỗi trend.get vứt số item.get — Accepted: mọi lỗi trend dừng vòng trend, items vẫn lưu, lỗi vào metrics_note; test.
+## G2-F2 [Major] RAM dùng số đo cũ — Accepted: memory chỉ khi số đo ≤ 24 giờ và trend ≤ 2 × ZABBIX_TREND_HOURS; test.
+## G2-F3 [Major] crit vào SLA / điểm sức khoẻ — Accepted (a): mức Inbox / sự kiện guestdisk tối đa CẢNH BÁO; sự cố mở bad vẫn vào thành phần sự cố của điểm sức khoẻ (chấp nhận, như nguồn khác).
+## G2-F4 [Major] thẻ VM nạp cả bảng — Accepted: ≤ 50 host thì lọc hostid IN.
+## G2-F5 [Minor] ghép chỉ theo IP — Accepted: chi tiết mục Inbox ghi "ghép theo IP".
+## G2-F6 [Minor] lặt vặt — Accepted: bọc commit nhánh lỗi, bỏ value_type / trends khỏi ITEM_FIELDS, ghi giới hạn VM trùng tên vào tài liệu, khoảng trắng.
+
 # CHALLENGES — AG Mất liên lạc (14/12)
 Gate 1: PASS WITH CONCERNS.
 ## F1 [Major] Ransomware `patch` (ô PMP) đổi theo — Accepted: hệ quả chủ ý (D-AG5), ghi tài liệu + mô tả PR, thêm test ô PMP offline còn hạn = ok.

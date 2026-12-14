@@ -10,19 +10,27 @@ field of the body; < 5.4 has no API tokens. Errors never contain the token. host
 (never "extend") so nothing beyond the listed fields leaves Zabbix.
 """
 import re
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..shared.identity import norm_mac, norm_serial
 from ..storage.http import JsonClient
 from . import MonitoringConfig, MonitoringError
 
-READ_METHODS = frozenset({"apiinfo.version", "host.get"})
+READ_METHODS = frozenset({"apiinfo.version", "host.get", "item.get", "trend.get"})
 BATCH = 500
 MAX_HOSTS = 50000
 HOST_FIELDS = ["hostid", "host", "name", "status", "flags", "maintenance_status"]
 IFACE_FIELDS = ["interfaceid", "ip", "dns", "useip", "main", "type", "available"]
 INVENTORY_FIELDS = ["serialno_a", "macaddress_a"]
+ITEM_FIELDS = ["itemid", "hostid", "key_", "lastvalue", "lastclock"]
+TREND_FIELDS = ["itemid", "clock", "num", "value_max"]
+TREND_BATCH = 50
+TREND_DAYS = 30
+ITEM_KEY_SEARCH = ["vfs.fs.size[", "vfs.fs.dependent.size[", "vm.memory.util", "vm.memory.size[total]"]
 _AVAIL = {"1": "ok", "2": "bad"}
+_FS_KEY = re.compile(r"^vfs\.fs\.(?:dependent\.)?size\[(.*)\]$", re.S)
+_SKIP_FS = ("/boot", "/snap/")
 
 
 def parse_version(text: Any) -> Tuple[int, int]:
@@ -134,3 +142,138 @@ def test(cfg: MonitoringConfig) -> Dict[str, Any]:
     if not _rows(call(cfg, "host.get", {"output": ["hostid"], "limit": 1}, parse_version(version_text))):
         raise MonitoringError("Token không thấy host nào — kiểm tra quyền nhóm host của user API.")
     return {"version": str(version_text)[:32]}
+
+
+def _split_params(text: str) -> List[str]:
+    """Zabbix key parameters: commas split unless inside double quotes (\\" escapes a quote)."""
+    out, cur, quoted, i = [], "", False, 0
+    while i < len(text):
+        c = text[i]
+        if quoted and c == "\\" and text[i + 1:i + 2] == '"':
+            cur += '"'
+            i += 1
+        elif c == '"':
+            quoted = not quoted
+        elif c == "," and not quoted:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += c
+        i += 1
+    return out + [cur.strip()]
+
+
+def parse_item_key(key: Any) -> Optional[Tuple[str, str, str]]:
+    """(kind, fs, metric) of an item key we read, else None. kind fs: metric pused | total; kind mem: pused | total."""
+    key = str(key or "").strip()
+    if key in ("vm.memory.utilization", "vm.memory.util", "vm.memory.utilization[]", "vm.memory.util[]"):
+        return ("mem", "", "pused")
+    if key == "vm.memory.size[total]":
+        return ("mem", "", "total")
+    m = _FS_KEY.match(key)
+    if not m:
+        return None
+    params = _split_params(m.group(1))
+    fs, metric = params[0], params[1] if len(params) > 1 else ""
+    if metric not in ("pused", "total") or not fs or fs.startswith("{#") or fs.startswith(_SKIP_FS):
+        return None
+    return ("fs", fs[:255], metric)
+
+
+def _num(v: Any) -> Optional[float]:
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_items(raw: List[Any]) -> List[Dict[str, Any]]:
+    """item.get rows → items we read (value / epoch None when the item never got a value: lastclock 0 or empty)."""
+    out = []
+    for r in raw:
+        if not isinstance(r, dict) or r.get("hostid") in (None, "") or r.get("itemid") in (None, ""):
+            continue
+        parsed = parse_item_key(r.get("key_"))
+        if not parsed:
+            continue
+        clock = int(_num(r.get("lastclock")) or 0)
+        value = _num(r.get("lastvalue")) if clock else None
+        out.append({"hostid": str(r["hostid"]), "itemid": str(r["itemid"]), "kind": parsed[0], "fs": parsed[1], "metric": parsed[2],
+                    "value": value, "measuredAt": clock if value is not None else None})
+    return out
+
+
+def collect_items(cfg: MonitoringConfig, version: Tuple[int, int], hostids: List[str]) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for i in range(0, len(hostids), BATCH):
+        params = {"output": ITEM_FIELDS, "hostids": hostids[i:i + BATCH], "monitored": True,
+                  "filter": {"status": "0", "state": "0"}, "search": {"key_": ITEM_KEY_SEARCH},
+                  "searchByAny": True, "startSearch": True}
+        result = call(cfg, "item.get", params, version)
+        if not isinstance(result, list):
+            raise MonitoringError("Zabbix trả về danh sách item không đúng dạng.")
+        out += parse_items(result)
+    return out
+
+
+def summarize_trend(points: List[Dict[str, Any]], now_ts: float) -> Dict[str, Any]:
+    """Trend rows {clock, num, value_avg, value_max} → peakPct (max of value_max), trendDays (UTC days with samples) and
+    slopePctDay (least squares of the daily max over the day number, None under 7 days). Rows older than TREND_DAYS are ignored."""
+    daily: Dict[int, float] = {}
+    for p in points or []:
+        clock, vmax = _num(p.get("clock")), _num(p.get("value_max"))
+        if clock is None or vmax is None or (_num(p.get("num")) or 0) <= 0 or clock < now_ts - TREND_DAYS * 86400:
+            continue
+        day = int(clock // 86400)
+        daily[day] = max(daily.get(day, vmax), vmax)
+    if not daily:
+        return {"peakPct": None, "trendDays": None, "slopePctDay": None}
+    slope = None
+    if len(daily) >= 7:
+        xs, ys = list(daily), list(daily.values())
+        mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+        den = sum((x - mx) ** 2 for x in xs)
+        slope = round(sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den, 3) if den else None
+    return {"peakPct": round(max(daily.values()), 2), "trendDays": len(daily), "slopePctDay": slope}
+
+
+def collect_trends(cfg: MonitoringConfig, version: Tuple[int, int], itemids: List[str], budget_s: float, max_items: int,
+                   clock=time.monotonic) -> Tuple[Dict[str, Dict[str, Any]], Optional[str]]:
+    """trend.get of the given item ids (callers pass only pused items), 50 per call → ({itemid: summary}, error text | None).
+    The item cap, the time budget or the first failed call stops the round; the ids left out are the cut."""
+    deadline = clock() + budget_s
+    now = time.time()
+    ids = list(itemids)
+    ids = ids[:max(0, max_items)]
+    out: Dict[str, Dict[str, Any]] = {}
+    for i in range(0, len(ids), TREND_BATCH):
+        if clock() > deadline:
+            break
+        batch = ids[i:i + TREND_BATCH]
+        try:
+            result = call(cfg, "trend.get", {"output": TREND_FIELDS, "itemids": batch, "time_from": int(now - TREND_DAYS * 86400)}, version)
+            if not isinstance(result, list):
+                raise MonitoringError("Zabbix trả về dữ liệu trend không đúng dạng.")
+        except MonitoringError as exc:   # any trend failure (timeout, 5xx, method not allowed) stops the round, items still count
+            return out, f"trend.get: {exc}"[:300]
+        grouped: Dict[str, List[Dict[str, Any]]] = {x: [] for x in batch}
+        for p in result:
+            if isinstance(p, dict) and str(p.get("itemid")) in grouped:
+                grouped[str(p["itemid"])].append(p)
+        out.update({k: summarize_trend(v, now) for k, v in grouped.items()})
+    return out, None
+
+
+def collect_metrics(cfg: MonitoringConfig, version: Tuple[int, int], hostids: List[str], want_trend: bool, need_trend) -> Dict[str, Any]:
+    """Items of `hostids` (+ 30-day trend summaries of the pused items `need_trend` accepts, when want_trend).
+    {"items": [...], "trends": {itemid: summary}, "cut": number of items left unread}."""
+    from ..config import get_settings
+    st = get_settings()
+    items = collect_items(cfg, version, hostids)
+    trends: Dict[str, Dict[str, Any]] = {}
+    cut, error = 0, None
+    if want_trend:
+        ids = [i["itemid"] for i in items if i["metric"] == "pused" and need_trend(i)]
+        trends, error = collect_trends(cfg, version, ids, st.zabbix_trend_budget_seconds, st.zabbix_trend_max_items)
+        cut = len(ids) - len(trends)
+    return {"items": items, "trends": trends, "cut": cut, "trendError": error}

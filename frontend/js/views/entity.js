@@ -23,6 +23,14 @@ const enVal = (v, suffix = '') => (v === null || v === undefined || v === '') ? 
 const enOsName = (os) => { const l = os.label || '', v = os.version || ''; return [v.toLowerCase().startsWith(l.toLowerCase()) ? '' : l, v, os.edition || ''].filter(Boolean).map(esc).join(' ') || '—'; };
 /* Thẻ VM: host Zabbix khớp (d.zabbix, đọc đúng các host đã ghép). Trạng thái interface "không rõ" (chỉ agent chủ động) không tô đỏ. */
 const ZBX_AVAIL = { ok: () => uiLevelPill('ok'), bad: () => uiLevelPill('bad'), unknown: () => uiTag('không rõ') };
+/* Partitions of the guest OS (Zabbix pused): a reading older than a day carries no level. */
+function zbxDisksHtml(z) {
+  const rows = (z.disks || []).map(d => `<tr><td>${esc(d.fs)}</td><td class="num">${enPct(d.usedPct)}</td>
+    <td class="num">${enVal(d.totalGB, ' GB')}</td><td class="num">${d.daysToFull == null ? UI_DASH : '~' + uiNumber(d.daysToFull, 0) + ' ngày'}</td>
+    <td>${d.stale ? uiTag('số đo cũ') : d.level ? uiLevelPill(d.level) : UI_DASH}</td></tr>`).join('');
+  const ram = z.memory && z.memory.usedPct != null ? `<p class="muted-sub">RAM dùng ${uiNumber(z.memory.usedPct, 1)} %${z.memory.peakPct == null ? '' : ` · đỉnh 30 ngày ${uiNumber(z.memory.peakPct, 1)} %`}</p>` : '';
+  return (rows ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Phân vùng</th><th class="num">Đã dùng</th><th class="num">Dung lượng</th><th class="num">Đầy sau</th><th>Mức</th></tr></thead><tbody>${rows}</tbody></table></div>` : '') + ram;
+}
 function zbxVmHtml(z) {
   if (!z) return '';
   const ipOnly = (z.matchedBy || []).join() === 'ip';
@@ -30,7 +38,7 @@ function zbxVmHtml(z) {
     ['Giám sát', h.enabled ? 'Bật' : 'Tắt'], ['Bảo trì', h.maintenance ? 'Đang bảo trì' : 'Không'],
     ['Discovery vCenter', h.discovered ? 'Có' : 'Không'], ['Interface', (ZBX_AVAIL[h.available] || ZBX_AVAIL.unknown)()]])).join('');
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Giám sát (Zabbix) ${z.monitored ? (ipOnly ? uiTag('Ghép theo IP') : uiLevelPill('ok')) : uiTag('không bật')}</div>
-    ${hosts}<p class="muted-sub">Ghép theo ${esc(epBy(z.matchedBy) || '—')}${z.confidence === 'medium' ? ' ' + uiTag('tin cậy vừa') : ''}</p></section>`;
+    ${hosts}${zbxDisksHtml(z)}<p class="muted-sub">Ghép theo ${esc(epBy(z.matchedBy) || '—')}${z.confidence === 'medium' ? ' ' + uiTag('tin cậy vừa') : ''}</p></section>`;
 }
 
 const enDl = (pairs) => `<dl class="sp-dl en-dl">${pairs.map(([l, v]) => `<div class="sp-dl-item"><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;

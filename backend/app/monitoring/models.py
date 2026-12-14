@@ -1,5 +1,5 @@
 """Latest Zabbix state per source, replaced at each sync. IPs stay in zbx_host.ips_json (no net_iface rows yet)."""
-from sqlalchemy import Boolean, Column, DateTime, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, DateTime, Float, Index, Integer, String, Text, UniqueConstraint
 
 from ..models import Base, utcnow
 
@@ -14,6 +14,9 @@ class ZbxSourceState(Base):
     last_ok_at = Column(DateTime)
     last_error = Column(Text)
     last_error_at = Column(DateTime)
+    metrics_at = Column(DateTime)         # last item.get round that finished
+    trend_at = Column(DateTime)           # last trend.get round that read every item (not cut)
+    metrics_note = Column(Text)
 
 
 class ZbxHost(Base):
@@ -34,6 +37,25 @@ class ZbxHost(Base):
     serial = Column(String(128))
     mac = Column(String(17))
     first_seen = Column(DateTime, nullable=False, default=utcnow)
+
+
+class ZbxItemState(Base):
+    """OS partition / RAM numbers of one host: latest value (item.get) + 30-day trend summary (trend.get). One row per (host, kind, fs)."""
+    __tablename__ = "zbx_item_state"
+    __table_args__ = (UniqueConstraint("source_key", "hostid", "kind", "fs", name="uq_zbx_item_state"), Index("ix_zbx_item_state_source", "source_key"))
+
+    id = Column(Integer, primary_key=True)
+    source_key = Column(String(64), nullable=False)
+    hostid = Column(String(32), nullable=False)
+    kind = Column(String(8), nullable=False)                              # fs | mem
+    fs = Column(String(255), nullable=False, default="")                  # mount point / drive; "" for mem
+    used_pct = Column(Float)
+    total_bytes = Column(Float)
+    measured_at = Column(DateTime)                                        # lastclock of the pused item; None = no value yet
+    peak_pct = Column(Float)
+    slope_pct_day = Column(Float)
+    trend_days = Column(Integer)
+    trend_at = Column(DateTime)
 
 
 from ..shared.stored_text import json_column as _json  # noqa: E402

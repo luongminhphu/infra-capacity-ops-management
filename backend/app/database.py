@@ -120,6 +120,7 @@ def ensure_schema() -> None:
         "backup_storage_snapshots": [("volumes_json", "TEXT")],
         "outage_storage_unit": [("disk_pool", "VARCHAR(255)")],
         "ep_source_state": [("software_at", "TIMESTAMP"), ("software_note", "TEXT")],
+        "zbx_source_state": [("metrics_at", "TIMESTAMP"), ("trend_at", "TIMESTAMP"), ("metrics_note", "TEXT")],
         "itsm_source_state": [("templates", "TEXT")],
         "itsm_request": [("unknown_labels", "TEXT"), ("reviewed_hash", "VARCHAR(64)")],
         "itsm_label_map": [("template", "VARCHAR(255) NOT NULL DEFAULT ''"), ("status", "VARCHAR(16) NOT NULL DEFAULT 'approved'"),

@@ -1333,7 +1333,11 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   tháng. Gián đoạn = các sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới (gộp chồng thời gian), trừ cửa
   sổ bảo trì. Mục tiêu theo mức quan trọng: mức 1 99,9 %, mức 2 99,5 %, mức 3 99 %, mức 4 98 %.
 - **Thu hồi tài nguyên** (Hệ thống & Owner → Thu hồi tài nguyên, Excel ở Trung tâm báo cáo): VM tắt lâu và VM không dùng (toàn bộ chi phí
-  VM), vCPU thừa (vCPU vượt ⌈vCPU × usage / ngưỡng⌉, tối thiểu 2), snapshot cũ hơn 7 ngày (dung lượng × đơn giá disk) — tiền tiết kiệm
+  VM), vCPU thừa (vCPU vượt ⌈vCPU × usage / ngưỡng⌉, tối thiểu 2), **RAM thừa** (từ 14/12/2026, theo Zabbix: RAM sau =
+  max(4 GB, ⌈RAM × đỉnh 30 ngày ÷ 80 %⌉, RAM ÷ 2); chỉ khi VM bật, ghép Zabbix tin cậy cao với đúng một host, `vm.memory.size[total]` lệch
+  RAM vCenter ≤ 10 %, trend phủ ≥ 28 ngày, giảm ≥ 2 GB; % RAM của Zabbix không tính cache nên ứng dụng sống nhờ cache (CSDL, Elasticsearch)
+  cần owner xác nhận; giảm RAM phải tắt VM; số đo cũ hơn 24 giờ hoặc trend cũ hơn 2 chu kỳ thì không đề xuất; hai VM trùng tên trong
+  cùng vCenter có thể ghép nhầm số đo (cổng lệch RAM ≤ 10 % chặn phần lớn); KPI *Tiết kiệm thu hồi* nhảy bậc từ ngày này), snapshot cũ hơn 7 ngày (dung lượng × đơn giá disk) — tiền tiết kiệm
   mỗi tháng theo đơn giá showback, gom theo hệ thống và owner để xác nhận ở kỳ rà soát.
 - **Rủi ro đơn điểm** (quy tắc đối soát): X04 mọi VM đang bật của một hệ thống nằm trên cùng một datastore (CẢNH BÁO nếu mức 1–2),
   X05 hệ thống mức 1–2 chỉ có một VM đang bật; cùng X02 (≥ 50 % VM dồn một máy chủ).
@@ -1528,11 +1532,12 @@ agent, vá, quét đều bị chặn.
 
 ### Giám sát — nguồn Zabbix (Cài đặt → Nguồn dữ liệu → + Zabbix)
 
-ICO chỉ **đọc** Zabbix qua JSON-RPC để biết VM nào đang được giám sát (hỗ trợ Zabbix 6.0, 6.4, 7.x). Chỉ gọi hai phương thức
-`apiinfo.version` và `host.get` (mọi lời gọi JSON-RPC đều là HTTP POST, nên ICO tự giới hạn theo tên phương thức).
+ICO chỉ **đọc** Zabbix qua JSON-RPC để biết VM nào đang được giám sát và đọc % dùng phân vùng / RAM trong HĐH (hỗ trợ Zabbix 6.0,
+6.4, 7.x). Chỉ gọi bốn phương thức `apiinfo.version`, `host.get`, `item.get`, `trend.get` (mọi lời gọi JSON-RPC đều là HTTP POST, nên
+ICO tự giới hạn theo tên phương thức).
 
 - **Tạo user riêng**: Zabbix → *Users → User roles* → tạo role (loại User) với *API access = Enabled* và **API methods = Allow list**
-  chỉ gồm `apiinfo.version`, `host.get`; tắt mọi quyền sửa. Tạo user dùng role đó, cấp quyền **đọc** (Read) trên các nhóm host cần theo dõi
+  chỉ gồm `apiinfo.version`, `host.get`, `item.get`, `trend.get`; tắt mọi quyền sửa. Tạo user dùng role đó, cấp quyền **đọc** (Read) trên các nhóm host cần theo dõi
   — host ngoài nhóm này ICO không thấy. Token không thấy host nào thì kiểm tra kết nối báo lỗi.
 - **API token**: *Users → API tokens → Create API token* cho user trên, **đặt ngày hết hạn**. Dán vào ô API token (lưu mã hoá, không
   bao giờ trả về) và nhập cùng ngày vào *Hết hạn key / mật khẩu* để ICO nhắc trước 14 ngày.
@@ -1542,7 +1547,22 @@ ICO chỉ **đọc** Zabbix qua JSON-RPC để biết VM nào đang được gi�
   các host Zabbix lẫn giữa VM bật (tin cậy vừa); IP trùng hai máy (VIP) không ghép. Host discovery từ vCenter ghép theo tên hiển thị.
   “Đang giám sát” = có ít nhất một host **bật** khớp (host bảo trì vẫn tính). Thẻ VM có khối *Giám sát (Zabbix)*: bật / tắt, bảo trì,
   discovery, trạng thái interface (*không rõ* khi chỉ có agent chủ động, không tô đỏ) và cách ghép.
-- DEMO: thêm nguồn với *Chế độ DEMO* — mỗi VM demo một host, cố ý thiếu vài VM, 1 host tắt, 1 interface lỗi, 1 host discovery, 1 VIP.
+- DEMO: thêm nguồn với *Chế độ DEMO* — mỗi VM demo một host, cố ý thiếu vài VM, 1 host tắt, 1 interface lỗi, 1 host discovery, 1 VIP;
+  phân vùng đủ 4 mức, một phân vùng sắp đầy theo xu hướng, một số đo cũ, vài VM RAM thừa.
+- **Ổ đĩa trong HĐH + RAM** (mỗi lượt đồng bộ: `item.get` của host bật; mỗi `ZABBIX_TREND_HOURS` giờ, mặc định 24: `trend.get` 30 ngày,
+  lô 50 item, ngân sách `ZABBIX_TREND_BUDGET_SECONDS` = 120 giây, trần `ZABBIX_TREND_MAX_ITEMS` = 20.000 item — phần chưa đọc ghi “cắt”
+  ở ghi chú nguồn và đọc tiếp lượt sau; ICO không lưu trend thô, chỉ lưu đỉnh 30 ngày, độ dốc %/ngày, số ngày có dữ liệu).
+  - Khoá item theo **template chuẩn** Zabbix (giả định, chưa kiểm trên Zabbix HSC): phân vùng `vfs.fs.size[<fs>,pused|total]` và
+    `vfs.fs.dependent.size[<fs>,pused|total]` (bỏ `/boot*`, `/snap/*`), RAM `vm.memory.utilization` (Linux) / `vm.memory.util`
+    (Windows) + `vm.memory.size[total]`. Template tuỳ biến dùng khoá khác thì ghi chú nguồn báo “N host không có item … khớp khoá chuẩn”.
+  - Mức phân vùng (ngưỡng của ICO, độc lập trigger Zabbix): ≥ 95 % VƯỢT NGƯỠNG, ≥ 90 % CẢNH BÁO, ≥ 85 % hoặc đầy trong ≤ 30 ngày theo
+    xu hướng (cần ≥ 7 ngày trend) THEO DÕI; phân vùng còn trống ≥ 50 GB không lên mức trừ khi sắp đầy; số đo cũ hơn 24 giờ không lên
+    mức (thẻ VM ghi *số đo cũ*).
+  - Inbox nguồn **Ổ đĩa trong HĐH**: một mục / VM khi có phân vùng từ CẢNH BÁO hoặc sắp đầy (THEO DÕI tĩnh chỉ hiện ở thẻ VM); có sự kiện /
+    sự cố như nguồn hạ tầng khác nhưng **tối đa CẢNH BÁO** (ổ đầy là tình trạng kéo dài, không tính là gián đoạn trong SLA; VƯỢT NGƯỠNG
+    chỉ hiện ở thẻ VM); host Zabbix ghép chỉ theo IP thì mục ghi rõ để kiểm tra đúng máy; gửi cảnh báo ra kênh **mặc định tắt**
+    (Cài đặt → Cảnh báo). Lỗi `trend.get` (thiếu quyền, timeout, 5xx) không chặn số đo hiện tại, chỉ ghi vào ghi chú nguồn. Thẻ VM, khối *Giám sát (Zabbix)*: bảng
+    phân vùng (đã dùng, dung lượng, đầy sau, mức) và RAM (dùng hiện tại, đỉnh 30 ngày).
 
 ### Phần cứng — nguồn Dell OpenManage Enterprise (ICO v2 G4a)
 
