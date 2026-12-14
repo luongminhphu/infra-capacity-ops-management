@@ -214,6 +214,7 @@
   api.changes = {
     'changeLog': _apiFn('GET', '/changes', [], 'changes.changeLog'),
     'changeFailure': _apiFn('GET', '/changes/stats', [], 'changes.changeFailure'),
+    'changeDetail': _apiFn('GET', '/changes/{change_id}', ['change_id'], 'changes.changeDetail'),
   };
 
   api.cmdb = {

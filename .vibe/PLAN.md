@@ -17,6 +17,28 @@
 
 # Tiếp theo: N6 (chưa lập plan)
 
+# PLAN — X: việc tồn đọng (chủ SP 14/12: "làm tiếp các task còn tồn đọng, tạo PR và merge vào main" — uỷ quyền merge X1–X4)
+| ID | Việc | PR | Trạng thái |
+|---|---|---|---|
+| X1 | Ký tự điều khiển → 500 khi xuất Excel (`excel_style.xl_text`) | #339 | done |
+| X2 | `test_pdf_fill[backup-diagnose-pdf]` fail cuối ngày VN (khối chẩn đoán `page-break-inside:avoid`) | #340 | done |
+| X3 | Nhật ký thay đổi: danh sách + khung phải (P1 Mở 1) | #341 | done |
+| X4 | P1c-2h gọn khung app trên điện thoại | | todo |
+
+## X3 — Nhật ký thay đổi: danh sách + khung phải
+### Mục tiêu
+Bấm một thay đổi ở Sự cố & thay đổi → Nhật ký thay đổi mở khung chi tiết (rộng: khung phải; hẹp: sheet) có URL `?sel=`, Back, Trước / Sau — như mọi danh sách khác sau P1 — và trả lời "thay đổi này có kéo theo sự cố không, sự cố nào, quanh đó còn thay đổi gì".
+### Ngoài phạm vi
+Không đổi cách tính "có sự cố sau" (`failure_marks`, FAIL_WINDOW 24 giờ); không đổi timeline, Excel, thẻ đối tượng / trang sự cố (dùng chung `chgRowHtml` — giữ); phần "Chỉ thấy qua so sánh snapshot" giữ bảng (không có id).
+### Quyết định
+- D1: route mới `GET /api/changes/{change_id}` (`get_current_user`, tag `changes`, summary tiếng Việt) → `events/changes.detail(db, id, osc)`: dòng thay đổi (cùng `out` + IP, `followedByIncident` cùng quy tắc với listing: chỉ thao tác có người, tập chuẩn), `incidents` = sự cố (nguồn hiển thị) mở trên cùng CI (ci / root / sự kiện, như `_marked`) trong (at, at + 24 giờ] — id, tiêu đề, mức, trạng thái, lúc mở —, `nearby` = thay đổi khác trên cùng CI trong ± 24 giờ (≤ 20, mới nhất trước). 404 khi id không có; KHÔNG lọc theo Owner (bộ lọc hiển thị, như `GET /api/incidents/{id}`) — sửa theo Gate 1 Q1. Chi tiết hợp đồng: CHALLENGES X3 F1–F4.
+- D2: frontend: danh sách sự kiện thành `hm-split hm-sheet` + `hm-rows` listbox (như `incidents.js`), khoá URL `sel`; khung = các trường + link thẻ đối tượng, danh sách sự cố có link `#/incidents?id=`, thay đổi lân cận chọn được trong khung.
+- D3: `chgRowHtml` (thẻ CI, trang sự cố) giữ nguyên.
+### Tiêu chí hoàn thành
+- [ ] `pytest tests/test_change_log.py tests/test_change_failure.py tests/test_api_catalog.py tests/test_frontend_*.py tests/test_owner_access.py -q` pass; test mới cho `detail` với số liệu cụ thể (cờ khớp listing ở 3 trạng thái, sự cố ghi cho thao tác gần hơn, POINT_LEVEL, ci NULL, nguồn ẩn, id không có → 404).
+- [ ] `python backend/scripts/gen_api_client.py` không còn diff; `check_api_usage` OK.
+- [ ] detail_audit.js + ui_audit.js 1440 / 390 = 0 lỗi trên `#/incidents/changes`.
+
 
 # PLAN — ICO tự mô tả: bản kê module, hợp đồng thực thể, MCP kiến trúc (10/12)
 

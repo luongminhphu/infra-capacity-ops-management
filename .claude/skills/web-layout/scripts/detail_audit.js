@@ -35,6 +35,7 @@ const PAGES = [
   ['#/health/servers', '#hwList .hm-row', '#hwDetail', 's', true, '#/health/servers?status=crit&s=ome-demo&d=96311'],
   ['#/security/ransomware', '#rwList .hm-row', '#rwDetail', 'id', true, '#/security/ransomware?q=core&id=2'],
   ['#/incidents/rollout', '#roList .hm-row', '#roDetail', 'id', true],
+  ['#/incidents/changes', '#chgList .hm-row', '#chgDetail', 'sel', true],
   ['#/systems', '#osList .hm-row', '#osDetail', 'id', true, '#/systems?id=5'],
   ['#/demand', '#itsmList .hm-row', '#itsmDetail', 'id', true, '#/demand?id=59'],
   ['#/budget/opex', '.sp-split [role="option"]', '.sp-detail', null, false],
