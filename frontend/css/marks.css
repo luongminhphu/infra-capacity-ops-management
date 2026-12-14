@@ -272,3 +272,12 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 /* No level column: the has-pick checkbox is the first column. */
 .hm-rows.no-lv .hm-row.has-pick{grid-template-columns:20px minmax(0,1fr) auto;}
 .hm-rows.no-lv .hm-row.has-pick .hm-m{grid-column:2;}
+/* Phones (P1c-2h): the "Mục" select and the scope buttons share one row instead of two stacked bars,
+   so the first list row moves up; the scope wraps to its own row when both do not fit or it is open. */
+@media (max-width:640px){
+  .page-chrome{display:flex;flex-wrap:wrap;align-items:center;}
+  .page-chrome>*{min-width:0;}
+  .page-chrome>.topbar-scope{flex:1 1 100%;}
+  #pageTabs:is(.page-tabs-many,.page-tabs-grouped){flex:1 1 245px;max-width:none;padding:0;border:0;background:none;}
+  #pageTabs:is(.page-tabs-many,.page-tabs-grouped):not(.hidden)+.topbar-scope:not(.is-open){flex:0 1 auto;margin-left:0;}
+}

@@ -1681,6 +1681,11 @@ Menu **Vận hành → Sự cố & thay đổi → Nhật ký thay đổi** (`#/
     ra bảo trì, HA khởi động lại VM, HA phát hiện host lỗi, alarm đổi trạng thái.
 - **Người thực hiện** là tài khoản vCenter ghi trong event; DRS / HA không có người nên ghi *hệ thống*. Lọc theo loại, người,
   thời gian, tên đối tượng và bộ lọc Owner. VM luôn kèm IP.
+- **Chi tiết một thay đổi**: bấm một dòng mở khung bên phải (điện thoại: sheet; URL `?sel=`, phím mũi tên, nút quay lại).
+  Khung nêu đối tượng, người thực hiện, trước / sau, các sự cố mở trên cùng đối tượng trong 24 giờ sau và sự cố đó được
+  ghi cho thay đổi nào (mỗi sự cố chỉ ghi cho thao tác cuối của người trên đối tượng), cùng các thay đổi khác trên đối tượng
+  trong ± 24 giờ. Thay đổi không được ghi sự cố thì nói rõ lý do: chưa đủ 24 giờ, không có người thực hiện, hoặc không phải
+  thao tác. Sự kiện một lần (HA khởi động lại VM, host lỗi, mất kết nối) dẫn thẳng tới sự cố của chính nó.
 - **Chỉ thấy qua so sánh snapshot**: VM thêm / bớt / đổi cấu hình giữa hai lần đồng bộ mà không có event tương ứng (event đã quá
   hạn lưu của vCenter hoặc chưa đọc). Phần này không có người thực hiện.
 - **Thẻ đối tượng** có mục *Thay đổi gần đây*. **Trang sự cố** có *Thay đổi trong 24 giờ trước sự cố* trên các đối tượng của sự
