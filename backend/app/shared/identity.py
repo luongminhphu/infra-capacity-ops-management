@@ -4,6 +4,7 @@ Pure functions only — no imports from business modules. Each returns a normali
 empty string / None for unusable input (documented per function) so callers can skip the key.
 """
 import ipaddress
+import json
 import re
 from functools import lru_cache
 from typing import Any, Optional
@@ -63,6 +64,16 @@ def norm_naa(s: Any) -> str:
     if n.startswith("naa."):
         n = n[4:]
     return _HEX.sub("", n)[:64]
+
+
+SCANNABLE_DS_TYPES = ("vmfs", "nfs", "nfs41")    # Proxmox / Nutanix storages, vSAN, vVol hold nothing to give back as a LUN
+
+
+def datastore_backing_key(d: Any) -> Optional[tuple]:
+    """Identity of the storage behind a datastore state row across vCenters: sorted NAAs, else the NFS export path; None = unknown."""
+    b = json.loads(d.backing) if d.backing else {}
+    naa = tuple(sorted(norm_naa(n) for n in b.get("naa") or [] if n))
+    return ("naa", naa) if naa else ("nfs", b["nfsPath"].rstrip("/") or "/") if b.get("nfsPath") else None
 
 
 def norm_ip(s: Any) -> Optional[str]:

@@ -47,6 +47,22 @@ def sensitive(privileges: Sequence[str]) -> List[str]:
     return sorted({p for p in privileges if p.startswith(TIER_A_PREFIXES)})
 
 
+SCAN_RIGHTS = frozenset({"Datastore.Browse"})   # ICO may hold these on a vCenter with datastore scanning on (DR R2)
+
+
+def ico_allowed(privileges: Sequence[str], allowed) -> bool:
+    """True when every right outside System.* is one ICO may hold (`allowed`)."""
+    return all(p.startswith("System.") or p in allowed for p in privileges)
+
+
+def ico_excess(ico: Dict[str, Any], rows: Sequence[Dict[str, Any]]) -> Tuple[List[str], List[Dict[str, Any]]]:
+    """What counts against ICO on one vCenter: (rights outside read-only, ICO role rows). With ico["dsScan"] the SCAN_RIGHTS are
+    allowed there, and a row counts unless its role holds only System.* + SCAN_RIGHTS (`browseOnly`)."""
+    scan = bool(ico.get("dsScan"))
+    extra = [p for p in ico.get("icoExtra") or [] if not (scan and p in SCAN_RIGHTS)]
+    return extra, [r for r in rows if not (scan and r.get("browseOnly"))]
+
+
 def tier(role_id: int, privileges: Sequence[str]) -> Optional[str]:
     """None = outside the review (read-only roles, NoAccess, only System.* rights); A = platform administration; B = VM / data impact."""
     if role_id in NOT_REVIEWED_ROLES:
@@ -104,15 +120,14 @@ def _finding(rule: str, level: Optional[str], row: Dict[str, Any], detail: str, 
 
 def findings(state_rows: Sequence[Dict[str, Any]], ico: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """state_rows: camelCase vc_perm_state rows + `sensitive` (the role's tier-A rights) + `review` (review_status); ico:
-    [{vcenterKey, icoUser, icoExtra}] (icoExtra None = not checkable: no finding, and the page must not show it as passing)."""
+    [{vcenterKey, icoUser, icoExtra, dsScan?}] (icoExtra None = not checkable: no finding, and the page must not show it as passing)."""
     out: List[Dict[str, Any]] = []
     ico_rows: Dict[str, List[Dict[str, Any]]] = {}
     for r in state_rows:
         if r["kind"] == "ico":
             ico_rows.setdefault(r["vcenterKey"], []).append(r)
     for i in ico:
-        extra = i.get("icoExtra") or []
-        mine = ico_rows.get(i["vcenterKey"], [])
+        extra, mine = ico_excess(i, ico_rows.get(i["vcenterKey"], []))
         if extra or mine:
             parts = []
             if extra:

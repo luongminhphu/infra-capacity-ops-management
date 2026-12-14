@@ -102,24 +102,45 @@ def test_x05_critical_system_with_one_vm():
 def test_reclaim_and_kpi_api(app_, admin, monkeypatch):
     from app import kpi
     from app.database import SessionLocal
+    from app.dsfiles.models import DsFileFinding, DsScanState
     from app.models import DatastoreState, MetricPoint
+    now = dt.datetime.utcnow()
     with SessionLocal() as db:
+        for i, (path, seen, ago) in enumerate((("[DS-SPARE] a/x.vmdk", 2, 1), ("[DS-SPARE] a/once.vmdk", 1, 1), ("[DS-SPARE] a/old.vmdk", 3, 400))):
+            db.add(DsFileFinding(vcenter_key="vc-x", ds_key="datastore-9", path=path, path_key=f"k{i}", kind="orphan_vmdk", size_gb=12.5, files=2,
+                                 modified_at=now - dt.timedelta(days=30), first_seen=now - dt.timedelta(days=9),
+                                 last_seen=now - dt.timedelta(hours=ago), seen_count=seen))
+        db.add(DsScanState(vcenter_key="vc-x", ds_key="datastore-9", ds_name="DS-SPARE", scanned_at=now, finished_at=now, status="ok", file_count=5,
+                           verified_at=now))
         db.add(DatastoreState(vcenter_key="vc-x", ds_key="datastore-9", name="DS-SPARE", ds_type="VMFS", capacity_gb=100, free_gb=90,
                               host_count=2, vm_count=0, backing='{"naa": ["naa.1"]}'))
         db.commit()
     from app.config import Settings
-    monkeypatch.setattr(Settings, "vmware_vcenters", lambda self: [SimpleNamespace(key="vc-x")])   # a Proxmox / removed source is not listed
+    monkeypatch.setattr(Settings, "vmware_vcenters", lambda self: [SimpleNamespace(key="vc-x", name="VC X", ds_scan=True)])   # a Proxmox / removed source is not listed
     r = admin.get("/api/showback/reclaim")
-    assert r.status_code == 200 and set(r.json()["byKind"]) == {"decommission", "idle", "rightsize", "rightsize_ram", "snapshot", "empty_datastore"}
+    assert r.status_code == 200 and set(r.json()["byKind"]) == {"decommission", "idle", "rightsize", "rightsize_ram", "snapshot", "empty_datastore",
+                                                                     "orphan_vmdk", "orphan_snapshot", "unregistered_vm"}
     assert all("systemId" in g for g in r.json()["bySystem"])             # the page links each group to #/systems?id=
     ds = [x for x in r.json()["items"] if x["kind"] == "empty_datastore" and x["vcenterKey"] == "vc-x"]
     assert [(x["vm"], x["saving"], x["ip"]) for x in ds] == [("DS-SPARE", 0, None)]      # no money, not in bySystem
-    assert sum(g["count"] for g in r.json()["bySystem"]) == len(r.json()["items"]) - len(ds)
+    files = [x for x in r.json()["items"] if x.get("object") == "file"]       # seen 2 and fresh only (seen 1 / 400 h-old are out)
+    assert [(x["vm"], x["saving"], x["ip"], x["system"]) for x in files] == [("[DS-SPARE] a/x.vmdk", 0, None, None)]
+    assert "12,5 GB tối đa, 2 file" in files[0]["reason"] and "thấy 2 lượt quét" in files[0]["reason"]
+    assert r.json()["byKind"]["orphan_vmdk"]["sizeGb"] == 12.5
+    assert r.json()["scan"][0]["key"] == "vc-x" and r.json()["scan"][0]["ok"] == 1
+    assert sum(g["count"] for g in r.json()["bySystem"]) == len(r.json()["items"]) - len(ds) - len(files)
+    from app.scope import OwnerScope
+    from app.showback import reclaim
+    with SessionLocal() as db:       # the same file rows exist, but an owner filter hides infrastructure rows
+        d = reclaim.report(db, osc=OwnerScope.from_query(owners="nobody@x.vn"))
+    assert not [x for x in d["items"] if x.get("object")] and d["scan"] is None
     x = admin.get("/api/showback/reclaim.xlsx")
     assert x.status_code == 200 and x.content[:2] == b"PK"
     with SessionLocal() as db:
         db.query(MetricPoint).filter(MetricPoint.kind == "kpi").delete()
         db.query(DatastoreState).filter(DatastoreState.vcenter_key == "vc-x").delete()
+        db.query(DsFileFinding).filter(DsFileFinding.vcenter_key == "vc-x").delete()
+        db.query(DsScanState).filter(DsScanState.vcenter_key == "vc-x").delete()
         db.commit()
     assert kpi.maybe_record()["points"] >= 2                             # xcheckOpen + incidentsOpen at least
     with SessionLocal() as db:                                           # no showback prices: no "0 đ" point recorded

@@ -1344,6 +1344,29 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   đích vSphere Replication, content library, kho ISO cũng không có VM đăng ký, nên kiểm trước khi gỡ. Không gắn tiền (chỉ trả LUN về mảng
   mới tiết kiệm), không vào KPI *Tiết kiệm thu hồi*, không vào bảng theo hệ thống, ẩn khi bật bộ lọc Owner. VM bị `orphaned` / `inaccessible`
   có thể không còn trong danh sách datastore của vCenter → datastore của nó hiện 0 VM (chưa kiểm trên vCenter thật).
+- **File mồ côi trên datastore** (từ 14/12/2026, mặc định tắt, bật theo từng vCenter): ba loại ứng viên — *VMDK mồ côi* (đĩa không VM nào dùng),
+  *Delta snapshot sót* (`-000001.vmdk` không còn trong chuỗi snapshot) và *Thư mục VM chưa đăng ký* (có `.vmx` không thuộc VM nào). Chỉ liệt kê,
+  ICO không xoá / di chuyển / unregister; không gắn tiền, không vào KPI, không vào bảng theo hệ thống, ẩn khi bật bộ lọc Owner. Cỡ là **tối đa**
+  (tổng dung lượng cấp phát của file, đĩa thin có thể dùng thật ít hơn). Một file chỉ hiện sau **2 lượt quét liên tiếp** và biến mất nếu datastore
+  không được quét lại trong 1,5 chu kỳ hoặc ICO không kiểm lại được tập file đang dùng trong 24 giờ (VM mất kết nối, vCenter không đọc được). Khối *Quét datastore* trên trang cho biết mỗi vCenter đã quét / lỗi / bỏ qua / thiếu quyền bao nhiêu datastore.
+  - Cấp quyền: trong vCenter, nhân bản role *Read-Only* thành role tuỳ biến, thêm đúng một quyền `Datastore.Browse`, gán role đó cho `infra.mon`
+    thay Read-Only, **ở gốc vCenter, có lan xuống** — thiếu quyền đọc một thư mục VM thì datastore chứa VM đó bị bỏ lượt quét.
+    `Datastore.Browse` cũng cho tải file qua HTTP; ICO không dùng đường này. Trang *Quyền quản trị vCenter* không báo V01 cho role này khi vCenter đã bật quét. Thiếu quyền thì datastore ghi trạng thái
+    *thiếu quyền*, không ảnh hưởng phần còn lại.
+  - Bật: ô chọn ở form nguồn vCenter (Cài đặt → Nguồn dữ liệu) hoặc `VCENTER_i_DATASTORE_SCAN=true`.
+  - Lịch: job `dsscan` chạy ở pod leader, bước cuối mỗi vòng; mỗi vòng tối đa **1 datastore mỗi vCenter** (datastore quét lâu nhất trước), mỗi datastore
+    tối đa một lần mỗi `DSSCAN_HOURS` (mặc định 168 giờ), cả vòng không quá `DSSCAN_BUDGET_SECONDS` (900 giây). Một Task quá `DSSCAN_TASK_TIMEOUT`
+    (300 giây) thì bỏ, vCenter đó nghỉ 24 giờ; thiếu quyền cũng nghỉ 24 giờ; datastore lỗi được thử lại sau 24 giờ.
+  - Thư mục bỏ qua: `.sdd.sf`, `.vSphere-HA`, `.dvsData`, `.naa.*`, `.locker`, `.iorm.sf`, `vmkdump`, `contentlib-*`, `fcd`, `catalog`, `kubevols`, `hbr*`,
+    `vCLS*`, `scratch`, `.snapshot`; thư mục có file sửa < 7 ngày, có `.vswp` hoặc khoá `.lck` coi là đang dùng. NFS có thư mục `.snapshot` / `.zfs`
+    của NAS cũng được bỏ.
+  - Bỏ cả datastore (ghi lý do, không có ứng viên): datastore thấy ở hơn một vCenter (hoãn), không xác định được LUN / export NFS phía sau,
+    hoặc có VM mất kết nối (`orphaned` / `inaccessible`) vì không biết VM đó đang dùng file nào.
+    Datastore dùng chung với vCenter đã tắt nguồn cũng bị bỏ (ICO giữ dữ liệu datastore cũ của nó); có vCenter đã khai mà chưa đồng bộ lần nào thì
+    chưa quét datastore nào. VM đăng ký ở vCenter / ESXi **không khai trong ICO** mà dùng chung datastore sẽ hiện thành ứng viên — luôn kiểm trước khi xoá.
+  - Giả định chưa kiểm trên vCenter thật (A1–A7 trong kế hoạch R2): clone liên kết liệt kê đĩa cha, `-flat` trả kèm cỡ thật, datastore ≥ 10.000 file
+    xong trong 300 giây, `-ctk` / `-digest` / `-rdm` có trong danh sách file của VM, Task bỏ sau timeout tự kết thúc, VMFS ẩn `.lck`. Chạy thử trên một
+    vCenter nhỏ trước khi bật rộng.
 - **Rủi ro đơn điểm** (quy tắc đối soát): X04 mọi VM đang bật của một hệ thống nằm trên cùng một datastore (CẢNH BÁO nếu mức 1–2),
   X05 hệ thống mức 1–2 chỉ có một VM đang bật; cùng X02 (≥ 50 % VM dồn một máy chủ).
 - **VM tạo / xoá không có phiếu ServiceDesk** (quy tắc đối soát X06, CẢNH BÁO, 30 ngày, dung sai 14 ngày): sự kiện tạo VM (gồm clone /

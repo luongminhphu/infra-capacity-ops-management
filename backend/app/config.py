@@ -30,11 +30,18 @@ def _positive_int(v) -> Optional[int]:
     return n if n > 0 else None
 
 
+# Orphaned datastore file scan (R2): a datastore at most once per DSSCAN_HOURS, DSSCAN_BUDGET_SECONDS for a whole round.
+DSSCAN_HOURS = _positive_int(os.environ.get("DSSCAN_HOURS")) or 168
+DSSCAN_BUDGET_SECONDS = _positive_int(os.environ.get("DSSCAN_BUDGET_SECONDS")) or 900
+DSSCAN_TASK_TIMEOUT = _positive_int(os.environ.get("DSSCAN_TASK_TIMEOUT")) or 300
+
+
 class VCenterConfig:
     def __init__(self, key: str, name: str, host: str, port: int, username: str,
                  password: str, verify_ssl: bool, demo: bool = False, ca_pem: str = "", origin: str = "env",
-                 timeout: Optional[int] = None, platform: str = "vmware", agent: bool = False):
+                 timeout: Optional[int] = None, platform: str = "vmware", agent: bool = False, ds_scan: bool = False):
         self.key = key
+        self.ds_scan = ds_scan        # VMware only: browse datastores for orphaned files (needs Datastore.Browse), opt-in per source
         self.agent = agent            # Proxmox only: read the QEMU guest agent (IP / OS of VMs), opt-in per source
         # vmware (vCenter, pyVmomi) | proxmox (Proxmox VE API token) | nutanix (Prism Element v2.0): app/hypervisors/
         self.platform = platform
@@ -445,6 +452,7 @@ class Settings(BaseSettings):
                 verify_ssl=os.environ.get(prefix + "VERIFY_SSL", "false").lower() in ("1", "true", "yes"),
                 demo=demo,
                 timeout=_positive_int(os.environ.get(prefix + "TIMEOUT")),
+                ds_scan=os.environ.get(prefix + "DATASTORE_SCAN", "false").lower() in ("1", "true", "yes"),
             ))
         return result
 

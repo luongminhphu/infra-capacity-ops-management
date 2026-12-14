@@ -34,4 +34,4 @@ def ico_text(v: Dict[str, Any]) -> str:
         return f"{ICO_TEXT['bad']}: {v['icoExtraText']}"
     if v["icoStatus"] == "unknown":
         return ICO_TEXT["unknown"] + (f" — {v['icoNote']}" if v["icoNote"] else "")
-    return ICO_TEXT["ok"]
+    return ICO_TEXT["ok"] + (f" + {v['icoAllowedText']}" if v.get("icoAllowedText") else "")

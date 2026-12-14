@@ -232,6 +232,11 @@ def demo_backing(vc_key: str, ds_name: str, ds_type: str) -> Dict[str, Any]:
     return {"naa": ["naa.600a0980" + h[:12].upper().encode().hex()], "nfsHost": None, "nfsPath": None}
 
 
+def _demo_ds_key(i: int) -> str:
+    """Demo datastore key by position in the sorted name list (shared by collect_extras and the file scan)."""
+    return f"datastore-{1000 + i}"
+
+
 def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
     """Datastores sized from the demo VMs (one nearly full and growing, one at the watch level), VM snapshots
     of various ages (incl. short-lived backup snapshots), a few triggered alarms and two hosts with sensor issues."""
@@ -258,7 +263,7 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
         cap = round(d["used"] / fill, 1)
         ds_type = "NFS" if i % 4 == 3 else "VMFS"
         datastores.append({
-            "key": f"datastore-{1000 + i}", "name": name, "type": ds_type, **demo_backing(cfg.key, name, ds_type),
+            "key": _demo_ds_key(i), "name": name, "type": ds_type, **demo_backing(cfg.key, name, ds_type),
             "capacityGB": cap, "freeGB": round(max(0.0, cap - d["used"]), 1), "uncommittedGB": round(max(0.0, d["prov"] - d["used"]), 1),
             "accessible": True, "maintenance": "normal", "clusters": [d["cluster"]],
             "hostCount": hosts_by_cluster.get(d["cluster"], 0), "vmCount": d["vms"],
@@ -349,7 +354,8 @@ def collect_permissions(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_
     """Roles + permissions (vcenter/permissions.py shape): built-in roles, three custom roles (VM operator and Backup
     Operator = tier B, one with Authorization.ModifyPermissions = tier A), solution user / group / ICO account on the
     root, an AD user with Admin on a cluster, an AD group, a tier-A user on the root and a NoAccess entry. The second
-    demo vCenter's ICO session also holds a right outside System.* (finding V01)."""
+    demo vCenter's ICO session also holds a right outside System.* (finding V01). With datastore scanning on (R2) the ICO
+    account gets a Read-Only + Datastore.Browse role instead of ReadOnly (allowed, no V01)."""
     users = [u for u in DEMO_USERS if "\\" in u] or [DEMO_USERS[0]]
     first = host_rows[0] if host_rows else {}
     cluster = first.get("cluster") or "PROD-CLUSTER-A"
@@ -374,7 +380,9 @@ def collect_permissions(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_
                         "VirtualMachine.State.CreateSnapshot", "VirtualMachine.State.RemoveSnapshot"]},
         {"id": 1003, "name": "Security-Admin",
          "privileges": ["System.Anonymous", "System.View", "System.Read", "Authorization.ModifyPermissions", "Authorization.ReassignRolePermissions"]},
+        {"id": 1004, "name": "ICO-ReadOnly-Browse", "privileges": ["System.Anonymous", "System.View", "System.Read", "Datastore.Browse"]},
     ]
+    browse = bool(getattr(cfg, "ds_scan", False))
 
     def ent(moid, typ, path, root=False):
         return {"moid": moid, "type": typ, "path": path, "isRoot": root}
@@ -383,7 +391,7 @@ def collect_permissions(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_
     permissions = [
         {"principal": f"VSPHERE.LOCAL\\vpxd-extension-{uid}", "group": False, "roleId": -1, "propagate": True, "entity": root},
         {"principal": "VSPHERE.LOCAL\\Administrators", "group": True, "roleId": -1, "propagate": True, "entity": root},
-        {"principal": "VSPHERE.LOCAL\\infra.mon", "group": False, "roleId": -2, "propagate": True, "entity": root},
+        {"principal": "VSPHERE.LOCAL\\infra.mon", "group": False, "roleId": 1004 if browse else -2, "propagate": True, "entity": root},
         {"principal": users[0], "group": False, "roleId": -1, "propagate": True,
          "entity": ent("domain-c8", "ClusterComputeResource", f"{dc} / host / {cluster}")},
         {"principal": "CORP\\VM-Operators", "group": True, "roleId": 1001, "propagate": True,
@@ -395,7 +403,7 @@ def collect_permissions(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_
          "entity": ent("host-21", "HostSystem", f"{dc} / host / {cluster} / {host}")},
     ]
     return {"user": "VSPHERE.LOCAL\\infra.mon", "roles": roles, "permissions": permissions,
-            "icoExtra": ["VirtualMachine.Interact.PowerOn"] if cfg.key.endswith("2") else [],
+            "icoExtra": (["Datastore.Browse"] if browse else []) + (["VirtualMachine.Interact.PowerOn"] if cfg.key.endswith("2") else []),
             "icoNote": None}
 
 
@@ -472,3 +480,70 @@ def collect_events(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
                 ev(n, kind, "VmPoweredOffEvent" if kind == "vm_powered_off" else "VmPoweredOnEvent", "vm", v["vm"], user,
                    f"{v['vm']} {'đã tắt' if kind == 'vm_powered_off' else 'đã bật'}")
     return [x for x in out if since < x["at"] <= until]
+
+
+# ---------------------------------------------------------------- datastore files (vcenter/dsfiles.py shape, R2)
+_GB = 1024 ** 3
+
+
+def _demo_ds_vms(cfg: VCenterConfig) -> Dict[str, Tuple[str, List[Dict[str, Any]]]]:
+    """ds_key → (datastore name, VM rows) with the same keys collect_extras assigns (sorted names, datastore-1000…)."""
+    by_ds: Dict[str, List[Dict[str, Any]]] = {}
+    for v in collect_inventory(cfg)[1]:
+        by_ds.setdefault(v["datastore"], []).append(v)
+    return {_demo_ds_key(i): (n, by_ds[n]) for i, n in enumerate(sorted(by_ds))}
+
+
+def _demo_vm_files(ds: str, v: Dict[str, Any], swap: bool) -> List[Tuple[str, str, int]]:
+    d, b = f"[{ds}] {v['vm']}/", v["vm"]
+    files = [(d, f"{b}.vmx", 3100), (d, f"{b}.vmdk", 640), (d, f"{b}-flat.vmdk", int(v["diskProvGB"] * _GB)), (d, f"{b}.nvram", 8684)]
+    if swap:
+        files.append((d, f"{b}-{hashlib.sha1(b.encode()).hexdigest()[:8]}.vswp", int(v["ramGB"] * _GB)))
+    return files
+
+
+def demo_used(cfg: VCenterConfig, ds_keys: List[str]) -> Dict[str, Dict[str, Any]]:
+    return _used(_demo_ds_vms(cfg), ds_keys)
+
+
+def _used(layout: Dict[str, Tuple[str, List[Dict[str, Any]]]], ds_keys: List[str]) -> Dict[str, Dict[str, Any]]:
+    all_vms = [(n, v) for n, vms in layout.values() for v in vms]
+    vmx = [f"[{n}] {v['vm']}/{v['vm']}.vmx" for n, v in all_vms]
+    dirs = sorted({p[:p.rfind("/") + 1] for p in vmx})
+    out = {}
+    for k in ds_keys:
+        n, vms = layout.get(k, (None, []))
+        files = [f"{d}{f}" for v in vms for d, f, _s in _demo_vm_files(n, v, v["isPoweredOn"])]
+        out[k] = {"used": sorted({*vmx, *files}), "vmxDirs": dirs, "blocked": None}
+    return out
+
+
+def collect_files(cfg: VCenterConfig, ds_key: str) -> Dict[str, Any]:
+    """Files of one demo datastore: every VM's own files (all in `used`) plus the orphan story: a leftover disk and a
+    snapshot delta inside registered VM folders, an unregistered VM folder, a copy in progress (1 day old), housekeeping
+    folders and a folder with a live .vswp. Dates are today minus 40…200 days, stable per datastore key."""
+    import datetime as _dt
+    layout = _demo_ds_vms(cfg)
+    name, vms = layout.get(ds_key, (None, []))
+    res = _used(layout, [ds_key])[ds_key]
+    if not vms:
+        return {"files": [], **res}
+    now = _dt.datetime.utcnow().replace(microsecond=0)
+    rnd = _seeded_random(f"{cfg.key}/files/{ds_key}")
+    iso = lambda days: (now - _dt.timedelta(days=days)).isoformat() + "Z"  # noqa: E731
+    ordered = sorted(vms, key=lambda v: (v["isPoweredOn"], v["vm"]))      # powered-off VMs host the stray files
+    v1, v2 = ordered[0], ordered[1 % len(ordered)]
+    rows: List[Tuple[str, str, int, str]] = []
+    for v in vms:
+        age = rnd.randint(10, 60)
+        rows += [(d, f, s, iso(age)) for d, f, s in _demo_vm_files(name, v, v["isPoweredOn"] and v not in (v1, v2))]
+    d1, d2, old = f"[{name}] {v1['vm']}/", f"[{name}] {v2['vm']}/", lambda: iso(rnd.randint(40, 200))
+    rows += [(d1, "old-disk_1.vmdk", 580, old()), (d1, "old-disk_1-flat.vmdk", 80 * _GB, old()),
+             (d2, f"{v2['vm']}-000002.vmdk", 420, old()), (d2, f"{v2['vm']}-000002-sesparse.vmdk", 6 * _GB, old())]
+    r, t = f"[{name}] retired-app01/", old()
+    rows += [(r, "retired-app01.vmx", 3000, t), (r, "retired-app01.vmdk", 600, t), (r, "retired-app01-flat.vmdk", 120 * _GB, t)]
+    rows.append((f"[{name}] copy-in-progress/", "copy-in-progress.vmdk", 10 * _GB, iso(1)))
+    rows += [(f"[{name}] .sdd.sf/", "fixed-name.sf", 4096, old()), (f"[{name}] .vSphere-HA/", "FDM-heartbeat", 4096, old())]
+    o, t = f"[{name}] vm-old-running/", old()
+    rows += [(o, "vm-old-running.vmx", 3000, t), (o, "vm-old-running.vmdk", 600, t), (o, "vm-old-running-1a2b3c4d.vswp", 8 * _GB, t)]
+    return {"files": [{"folder": d, "name": f, "sizeBytes": s, "modified": m} for d, f, s, m in rows], **res}

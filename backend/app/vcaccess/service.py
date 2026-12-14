@@ -50,7 +50,8 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
     for r in data["roles"]:
         t = R.tier(r["id"], privs[r["id"]])
         if t:
-            roles[str(r["id"])] = {"name": r["name"], "tier": t, "sensitive": R.sensitive(privs[r["id"]])}
+            roles[str(r["id"])] = {"name": r["name"], "tier": t, "sensitive": R.sensitive(privs[r["id"]]),
+                                   "browseOnly": R.ico_allowed(privs[r["id"]], R.SCAN_RIGHTS)}
     rows: Dict[tuple, Dict[str, Any]] = {}
     for p in data["permissions"]:
         role = roles.get(str(p["roleId"]))
@@ -129,11 +130,13 @@ def report(db: Session, now: Optional[dt.datetime] = None, vcenter: Optional[str
     names = {c.key: getattr(c, "name", None) or c.key for c in cfgs}
     for r in rows:      # review_status once per row; findings read it
         r["review"] = R.review_status(r, idx, today)
+        r["browseOnly"] = bool((roles.get(r["vcenterKey"], {}).get(str(r["roleId"])) or {}).get("browseOnly"))
+    ds_scan = {c.key for c in cfgs if getattr(c, "ds_scan", False)}
     ico = {}
     for k, s in states.items():
         at = s.ico_checked_at or s.captured_at    # the retained check counts only while it is recent
         extra = json.loads(s.ico_extra) if s.ico_extra is not None and _fresh(at, now) else None
-        ico[k] = {"vcenterKey": k, "icoUser": s.ico_user, "icoExtra": extra, "icoNote": s.ico_note,
+        ico[k] = {"vcenterKey": k, "icoUser": s.ico_user, "icoExtra": extra, "icoNote": s.ico_note, "dsScan": k in ds_scan,
                   "icoCheckedAt": to_iso_utc(at) if s.ico_extra is not None else None}
     found = R.findings(rows, list(ico.values()))
     by_row: Dict[int, List[str]] = {}
@@ -153,10 +156,13 @@ def report(db: Session, now: Optional[dt.datetime] = None, vcenter: Optional[str
     for c in cfgs:
         s, i, mine = states.get(c.key), ico.get(c.key), by_vc.get(c.key, [])
         extra = i["icoExtra"] if i else None
-        status = "bad" if any(r["kind"] == "ico" for r in mine) else "unknown" if extra is None else "bad" if extra else "ok"
+        bad_extra, bad_rows = R.ico_excess(i or {}, [r for r in mine if r["kind"] == "ico"])
+        allowed_held = [p for p in extra or [] if p not in bad_extra]
+        status = "bad" if bad_rows else "unknown" if extra is None else "bad" if bad_extra else "ok"
         vcs.append({"key": c.key, "name": names[c.key], "read": bool(s), "capturedAt": to_iso_utc(s.captured_at) if s else None,
                     "stale": bool(s) and not _fresh(s.captured_at, now),
-                    "icoUser": s.ico_user if s else None, "icoExtra": extra, "icoExtraText": R.head(extra, 5) if extra else "", "icoStatus": status,
+                    "icoUser": s.ico_user if s else None, "icoExtra": extra, "icoExtraText": R.head(bad_extra, 5) if bad_extra else "",
+                    "icoAllowedText": f"{R.head(allowed_held, 5)} (quét datastore)" if allowed_held else "", "icoStatus": status,
                     "icoCheckedAt": i["icoCheckedAt"] if i else None, "icoNote": i["icoNote"] if i else None,
                     "counts": {"person": sum(r["kind"] == "person" for r in mine), "builtin": sum(r["kind"] != "person" for r in mine),
                                "tierA": sum(r["kind"] == "person" and r["tier"] == "A" for r in mine), "findings": found_n.get(c.key, 0)}})

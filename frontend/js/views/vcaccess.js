@@ -43,7 +43,7 @@ function vaIcoHtml(v) {
   if (v.icoStatus === 'bad') {
     return `<div>${who} ${uiLevelPill('bad')}</div><div class="muted-sub">Thừa quyền ngoài chỉ-đọc: ${esc(v.icoExtraText)}</div>`;
   }
-  if (v.icoStatus === 'ok') return `<div>${who} ${uiLevelPill('ok')}</div><div class="muted-sub">Chỉ có quyền chỉ-đọc</div>`;
+  if (v.icoStatus === 'ok') return `<div>${who} ${uiLevelPill('ok')}</div><div class="muted-sub">Chỉ có quyền chỉ-đọc${v.icoAllowedText ? esc(` + ${v.icoAllowedText}`) : ''}</div>`;
   return `<div>${who} ${uiTag('Chưa kiểm được')}</div><div class="muted-sub">${esc(v.icoNote || 'Chưa có kết quả kiểm.')}${v.icoCheckedAt ? esc(` Kiểm lần cuối ${uiDateTime(v.icoCheckedAt)}.`) : ''}</div>`;
 }
 

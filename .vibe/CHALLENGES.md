@@ -1,3 +1,73 @@
+## DR R2 Gate 2 vòng 2 (14/12) — PASS WITH CONCERNS (vòng cuối)
+- G2b-F1 [Major] `prune` N+1 sau commit (expire_on_commit) → Accepted: đọc tuple cột, xoá / cập nhật `verified_at` bằng một UPDATE / DELETE.
+- G2b-F2 [Minor] lượt đọc blocked lặp mỗi vòng → Accepted: `_prune_tried` theo vCenter (≤ 1 lần / giờ, cả khi blocked) + test.
+- G2b-F3 [Minor] dsscan ra ngoài khoá bảo trì → Accepted: `_dsscan_round` bọc `leader.maintenance_shared()`.
+- G2b-F4 [Minor] cắt 1.000 dòng theo đường dẫn → Accepted: sắp dòng không tiền theo GB giảm dần + ghi chú "Đang hiện 1.000 / N".
+- Q1 (đọc VM trước Task để tránh Task vô ích khi blocked) → Deferred: cần đo `_read_vms` trên vCenter thật (cùng spike A2 / A3).
+
+## DR R2 Gate 2 vòng 1 (14/12) — PASS WITH CONCERNS
+- G2-F1 [Major] datastore dùng chung với vCenter đang tắt / chưa đồng bộ vẫn quét → Accepted: `pick` dựng tập backing từ MỌI `DatastoreState`; vCenter đã khai chưa có dòng nào → mọi vCenter quét nghỉ 24 giờ (`UNSYNCED`) + test.
+- G2-F2 [Major] VM ICO không đọc được (thiếu quyền một phần cây VM) → Accepted: đọc thêm `Datastore.vm`; moId không có trong tập VM → `blocked`; tài liệu ghi gán role ở gốc, có lan xuống + test.
+- G2-F3 [Major] finding cũ hiện khi không kiểm lại được; `.vmx` ở gốc → Accepted: cột `ds_scan_state.verified_at` (scan / prune tin được), `rows` chỉ hiện datastore status ok và kiểm trong 24 giờ; gốc datastore không ra `unregistered_vm` + test.
+- G2-F4 [Minor] lỗi nghỉ 168 giờ, thiếu quyền lan dần → Accepted: error / no_permission / running thử lại sau 24 giờ; no_permission cho cả vCenter nghỉ 24 giờ + test.
+- G2-F5 [Minor] ngân sách còn ít vẫn tạo Task; prune mỗi vòng → Accepted: chỉ tạo Task khi còn đủ `DSSCAN_TASK_TIMEOUT`; prune tối đa mỗi giờ / datastore (`VERIFY_HOURS`).
+- G2-F6 [Minor] `is_used` hẹp hơn `classify` → Accepted: so theo nhóm đĩa + test.
+- G2-F7 [Minor] in sai đường dẫn khi VM/ và vm/ → Accepted (đường dẫn từ thư mục của chính file + test). Nhãn snapshot theo tên `-NNNNNN` → Rejected: quy ước VMware, dòng ghi "ứng viên".
+- G2-F8 [Minor] CLAUDE.md thiếu `CreateFilter` / `WaitForUpdatesEx` và ghi chú HTTP `/folder` → Accepted.
+- Q1 (`Datastore.vm` có lọc theo quyền?) / Q2 (logout có huỷ Task?) → Deferred: cần vCenter thật, ghi trong tài liệu giả định.
+
+# CHALLENGES — DR R2 Gate 1 vòng 2 (14/12): PASS WITH CONCERNS
+## F1 [Major] V01 hai chỗ, thiếu privilege lúc báo cáo, không gắn opt-in — Accepted → D-R2-17 (R2-0).
+## F2 [Major] VM orphaned không biết datastore — Accepted → D-R2-12 (blocked cả vCenter).
+## F3 [Major] mất bước ẩn lúc đọc (C-F6) — Accepted cách 2 → D-R2-13 (đọc lại tập đang dùng mỗi vòng, không Task).
+## F4 [Major] loại trừ cây con / .snapshot — Accepted loại trừ theo tổ tiên (+ .zfs, lost+found). Rejected tách Task theo thư mục cấp một (nhiều Task hơn trong Recent Tasks); NFS bật snapdir: timeout + ghi tài liệu.
+## F5 [Major] ghép đường dẫn / nhóm gốc / .vmtx / hbr — Accepted → D-R2-11, D-R2-14.
+## F6 [Major] backing rỗng — Accepted → D-R2-15.
+## F7 [Minor] vị trí job / heartbeat / timeout — Accepted → D-R2-16.
+## F8 [Minor] trang Dọn rác — Accepted → D-R2-18.
+## F9 [Minor] cỡ RDM / thin — Accepted → D-R2-14.
+## F10 [Minor] chia task / chỗ phải đụng — Accepted → R2-0…R2-3.
+## Q1 layoutEx mọi VM — Accepted → D-R2-12. Q2 đọc sau Task — Accepted. A10 Task mất → error (test).
+
+# CHALLENGES — DR R2 VMDK mồ côi, Gate 1 vòng 1 (14/12, plan nháp ở thư mục dự án)
+
+## C-F1 [Blocker] Tập "đang dùng" còn sót (layoutEx rỗng, vSphere Replication, bên ngoài ICO, mtime)
+- Quyết định: Accepted → D2b: VM không `connected` hoặc `layoutEx.file` rỗng mà có `vmPathName` → bảo vệ thư mục + mọi datastore của VM.
+  D4b: thư mục có `*.lck` / `.lck-*` / `.vswp` / `vmware.log` sửa < 7 ngày = đang được dùng ngoài ICO, không finding.
+  D4 thêm `hbr*`, `.vmware-hbr`, `kubevols`. vCenter VMware đã khai mà lượt này không đọc được (kể cả đang tắt) → không finding cho
+  datastore nó từng thấy. Bỏ thang mức theo tuổi: mọi dòng THEO DÕI, nhãn "ứng viên — kiểm lại trước khi xoá"; tuổi chỉ để loại file mới.
+
+## C-F2 [Blocker] `Datastore.Browse` nới quyền `infra.mon` và làm N4 báo V01 chính ICO
+- Quyết định: chủ SP duyệt 14/12 12:04 (thẻ "Đồng ý, bật theo từng vCenter"): role tuỳ biến Read-Only + `Datastore.Browse`; `vcaccess/rules.py` cho phép đúng
+  privilege này (test); tính năng opt-in theo nguồn (`options.datastoreScan`, mặc định tắt); thiếu quyền → trạng thái "thiếu quyền Datastore.Browse".
+  Ghi rõ trong quy tắc 1: quyền này cũng cho tải file qua HTTP `/folder`; ICO không gọi `/folder`.
+
+## C-F3 [Major] `summary.url` không đủ cho NFS (IP vs FQDN); bảng thiếu khoá nối
+- Quyết định: Accepted → NFS so thêm `nfsPath` (cùng remotePath = cùng datastore, thà gộp nhầm); ánh xạ tên → url theo vCenter trong phiên;
+  `ds_scan_state` lưu `ds_key` (moId) để nối `DatastoreState` / link vSphere. Test NFS IP vs FQDN.
+
+## C-F4 [Major] Task chồng nhau khi timeout; Task nặng
+- Quyết định: Accepted → một datastore / vCenter / vòng poll; timeout thì dừng vCenter đó vòng này và nghỉ datastore `ORPHAN_SCAN_HOURS`;
+  giành lượt (`scanned_at`) + commit trước khi tạo Task; chờ bằng `RetrievePropertiesEx` poll `info.state` (không `WaitForTask` /
+  `CreateFilter` / `CancelTask`); dùng `FileQuery` thô (gộp flat/delta ở rules.py). Test fake nghiêm (ngoài whitelist → raise).
+  Spike đo trên vCenter thật: không làm được trong cloud → A2 / A3 ghi giả định chưa kiểm, chủ SP chạy thử 1 datastore ngoài giờ sau deploy.
+
+## C-F5 [Major] Job chặn cảnh báo và đồng bộ tay
+- Quyết định: Accepted → bước cuối vòng leader, try/except như `tls`; khoá riêng `source_lock("dsscan", key)`; ngân sách theo cả vòng.
+
+## C-F6 [Major] Kết quả cũ tới 7 ngày
+- Quyết định: Accepted (b) → mỗi dòng / file xuất in "quét lúc"; quá `ORPHAN_SCAN_HOURS` × 1,5 → ra khỏi tổng GB, nhãn "cần quét lại";
+  lúc đọc báo cáo ẩn dòng mà thư mục / file trùng `vmPathName` / đĩa của VM trong kiểm kê mới nhất. Thay theo datastore giữ `first_seen`.
+
+## C-F7 [Major] Phạm vi quá lớn
+- Quyết định: Accepted → hoãn `iso`, `vswp` riêng, glob loại trừ ở Cài đặt, loại `orphan` ở Thu hồi tài nguyên, PDF, `vm_hint`.
+  Giữ: client + rules + service + job + tab + Excel (Trung tâm báo cáo).
+
+## C-F8 [Minor] Chỗ phải đụng / trùng tên
+- Quyết định: Accepted → 2 bảng vào `config_backup` `EXCLUDED`; `orphans.py` xoá theo `vcenter_key` đã quét; đặt tên gói `dsfiles`,
+  job `dsscan`, route `#/health/dsfiles`, nhãn "File mồ côi trên datastore"; `layoutEx` chỉ đọc trong phiên quét, không thêm vào `VM_PROPS`;
+  hạ chữ thường chỉ gây bỏ sót (chủ ý); kiểm `ico-archmap.json` / test registry khi code.
+
 # CHALLENGES — DR R1 Dọn rác hệ thống (14/12)
 Gate 1: PASS WITH CONCERNS, không Blocker.
 ## F1 [Major] Proxmox / Nutanix / vSAN 0 VM thành rác — Accepted → D-DR2 chỉ VMFS / NFS / NFS41.
