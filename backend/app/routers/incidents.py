@@ -97,3 +97,12 @@ def change_failure(months: int = Query(default=12, ge=1, le=13), osc: OwnerScope
     """Thay đổi → sự cố: share of changes followed by an incident on the same object within 24 h."""
     from ..events import changes
     return changes.failure_stats(db, months, osc)
+
+
+@changes_router.get("/{change_id}", summary="Chi tiết một thay đổi: sự cố sau đó và thay đổi lân cận")
+def change_detail(change_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..events import changes
+    r = changes.detail(db, change_id)
+    if r is None:
+        raise HTTPException(404, "Không tìm thấy thay đổi.")
+    return r
