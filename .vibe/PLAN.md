@@ -22,7 +22,7 @@
 |---|---|---|---|
 | X1 | Ký tự điều khiển → 500 khi xuất Excel (`excel_style.xl_text`) | #339 | done |
 | X2 | `test_pdf_fill[backup-diagnose-pdf]` fail cuối ngày VN (khối chẩn đoán `page-break-inside:avoid`) | #340 | done |
-| X3 | Nhật ký thay đổi: danh sách + khung phải (P1 Mở 1) | | review |
+| X3 | Nhật ký thay đổi: danh sách + khung phải (P1 Mở 1) | #341 | done |
 | X4 | P1c-2h gọn khung app trên điện thoại | | todo |
 
 ## X3 — Nhật ký thay đổi: danh sách + khung phải
