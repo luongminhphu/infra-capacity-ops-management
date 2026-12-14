@@ -104,7 +104,7 @@ EXPORTS: List[Dict[str, Any]] = [
      "feature": "spend", "role": "spend:viewer", "archive": False, "center": ["record:spend-renovations"]},
     {"id": "showback-pdf", "group": "owners", "label": "Chi phí hạ tầng theo hệ thống (PDF)", "format": "pdf",
      "method": "GET", "path": "/api/showback/report.pdf", "rx": r"^/api/showback/report\.pdf$", "feature": None, "role": None, "archive": True, "center": ["sb-pdf"]},
-    {"id": "reclaim-xlsx", "group": "owners", "label": "Thu hồi tài nguyên — tiết kiệm mỗi tháng (Excel)", "format": "xlsx",
+    {"id": "reclaim-xlsx", "group": "owners", "label": "Dọn rác hệ thống — tiết kiệm mỗi tháng (Excel)", "format": "xlsx",
      "method": "GET", "path": "/api/showback/reclaim.xlsx", "rx": r"^/api/showback/reclaim\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["rc-xlsx"]},
     {"id": "showback-xlsx", "group": "owners", "label": "Chi phí hạ tầng theo hệ thống (Excel)", "format": "xlsx",
      "method": "GET", "path": "/api/showback/report.xlsx", "rx": r"^/api/showback/report\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["sb-xlsx"]},

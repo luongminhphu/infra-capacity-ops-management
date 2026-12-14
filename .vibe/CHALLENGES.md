@@ -1,18 +1,19 @@
-# CHALLENGES — GD ổ đĩa HĐH + RAM thừa (14/12)
-Gate 1: BLOCK (sửa được trong PLAN).
-## F1 [Blocker] trend.get không lô / ngân sách — Accepted → D-GD3 (2 nhịp, lô 50 item, ngân sách + trần, cut). Spike Q1 không làm được (không có Zabbix HSC) → giả định ghi tài liệu.
-## F2 [Major] số đo cũ / đọc một phần — Accepted → D-GD4 (measured_at, thay theo host, orphans, additive).
-## F3 [Major] RAM theo ghép IP / cache — Accepted → D-GD6 (high + 1 host, total ±10 %, ≥ 28 ngày, ≤ 50 %, lý do rõ). Loại hệ thống quan trọng: Deferred (owner xác nhận trong rà soát).
-## F4 [Major] guestdisk ngập Inbox / đăng ký tay — Accepted → D-GD5 (Inbox chỉ bad+/dự báo, bỏ trống ≥ 50 GB + /boot, alert_rules tắt, 6 chỗ đăng ký); không vào healthscore.
-## F5 [Minor] KPI / cột vcpuAfter — Accepted: trước → sau trong reason, ghi tài liệu KPI.
-## F6 [Minor] parse khoá ngoặc kép, quyền method, trends=0 — Accepted (test + metrics_note + "chưa đủ dữ liệu").
-Gate 2: PASS WITH CONCERNS, không Blocker.
-## G2-F1 [Major] lỗi trend.get vứt số item.get — Accepted: mọi lỗi trend dừng vòng trend, items vẫn lưu, lỗi vào metrics_note; test.
-## G2-F2 [Major] RAM dùng số đo cũ — Accepted: memory chỉ khi số đo ≤ 24 giờ và trend ≤ 2 × ZABBIX_TREND_HOURS; test.
-## G2-F3 [Major] crit vào SLA / điểm sức khoẻ — Accepted (a): mức Inbox / sự kiện guestdisk tối đa CẢNH BÁO; sự cố mở bad vẫn vào thành phần sự cố của điểm sức khoẻ (chấp nhận, như nguồn khác).
-## G2-F4 [Major] thẻ VM nạp cả bảng — Accepted: ≤ 50 host thì lọc hostid IN.
-## G2-F5 [Minor] ghép chỉ theo IP — Accepted: chi tiết mục Inbox ghi "ghép theo IP".
-## G2-F6 [Minor] lặt vặt — Accepted: bọc commit nhánh lỗi, bỏ value_type / trends khỏi ITEM_FIELDS, ghi giới hạn VM trùng tên vào tài liệu, khoảng trắng.
+# CHALLENGES — DR R1 Dọn rác hệ thống (14/12)
+Gate 1: PASS WITH CONCERNS, không Blocker.
+## F1 [Major] Proxmox / Nutanix / vSAN 0 VM thành rác — Accepted → D-DR2 chỉ VMFS / NFS / NFS41.
+## F2 [Major] LUN chia sẻ giữa vCenter báo oan / đếm đôi — Accepted → gom theo backing, mọi bản 0 VM, một dòng.
+## F3 [Major] tiền GB dùng × giá disk sai nghĩa, méo KPI — Accepted (khác a/b): không gắn tiền, chỉ GB; KPI không đổi.
+## F4 [Major] 0 VM ≠ không dùng; ngưỡng 1 GB — Accepted: bỏ ngưỡng, nhãn "ứng viên" + lý do; miễn trừ theo tên → Hoãn (khi có báo oan thật). A1 (vm.datastore rỗng với VM orphaned) ghi tài liệu.
+## F5 [Minor] datastore rơi vào "Chưa gán hệ thống" — Accepted: không vào bySystem.
+## F6 [Minor] link / DEMO — Accepted: `dsKey`, frontend rẽ theo `object`, demo thêm datastore trống.
+## F7 [Minor] chỗ đổi nhãn sót — Accepted: theo danh sách Fable; không đụng capacity.py / core.js / report_pdf (nghĩa thường); KPI giữ nhãn.
+## Q2 tên dưới Hệ thống & Owner — giữ chữ chủ SP.
+Gate 2: PASS WITH CONCERNS.
+## G2-F1 [Major] Proxmox storage "nfs" luôn 0 VM lọt vào — Accepted: chỉ `DatastoreState` của vCenter VMware đang khai (`vmware_keys`), test.
+## G2-F2 [Minor] nguồn đã gỡ còn dòng cũ — Accepted (cùng bộ lọc G2-F1).
+## G2-F3 [Minor] "thấy ở N vCenter" đếm bản — Accepted: đếm vCenter khác nhau; gộp NFS theo path giữ (Gate 1).
+## G2-F4 [Minor] "0 đ" / không link / cắt 1.000 dòng — Accepted: "—", `uiDsLink`, bỏ `dsKey` không dùng; cắt 1.000 dòng: Deferred (hiếm).
+## G2-F5 [Minor] test phụ thuộc fixture; thiếu test Owner — Accepted lọc theo vcenterKey; test Owner bật: Deferred (một dòng `osc.active`).
 
 # CHALLENGES — AG Mất liên lạc (14/12)
 Gate 1: PASS WITH CONCERNS.

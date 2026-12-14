@@ -1,8 +1,10 @@
-"""Thu hồi tài nguyên (showback/reclaim.py), SPOF rules X04 / X05, KPI 12 tháng (kpi.py)."""
+"""Dọn rác hệ thống (showback/reclaim.py), SPOF rules X04 / X05, KPI 12 tháng (kpi.py)."""
 import datetime as dt
+import json
+from types import SimpleNamespace
 
 from app.correlation import index, rules
-from app.showback.reclaim import pick, ram_candidate, rightsize_ram, rightsize_vcpu
+from app.showback.reclaim import empty_datastores, pick, ram_candidate, rightsize_ram, rightsize_vcpu
 from test_spend_opex import _login, admin, app_  # noqa: F401  (fixtures)
 
 NOW = dt.datetime(2026, 11, 27, 8, 0)
@@ -33,6 +35,28 @@ def test_ram_candidate_gates():
     assert ram_candidate(on, {**mem, "totalGB": 24.0}) is None         # Zabbix total off by > 10 %
     assert ram_candidate({"isPoweredOn": True, "ramGB": 6}, {**mem, "totalGB": 6.0}) == 4      # cut of exactly 2 GB
     assert ram_candidate({"isPoweredOn": True, "ramGB": 5}, {**mem, "totalGB": 5.0}) is None   # 5 → 4: cut < 2 GB
+
+
+def _ds(vc, key, vms=0, ds_type="VMFS", hosts=4, naa="naa.624A9370aa", nfs=None, accessible=True, maintenance="normal"):
+    return SimpleNamespace(vcenter_key=vc, ds_key=key, name=f"DS-{key}", ds_type=ds_type, capacity_gb=2048.0, free_gb=2046.4,
+                           accessible=accessible, maintenance=maintenance, host_count=hosts,
+                           vm_count=vms, backing=json.dumps({"naa": [naa] if naa else [], "nfsPath": nfs}))
+
+
+def test_empty_datastores():
+    got = empty_datastores([_ds("vc", "a")])
+    assert [(r["vm"], r["saving"], r["kind"]) for r in got] == [("DS-a", 0, "empty_datastore")]
+    assert "đã dùng 1,6 / 2.048,0 GB" in got[0]["reason"]
+    # same LUN on a second vCenter (NAA case / prefix differ): one row; a VM there → not a candidate
+    both = empty_datastores([_ds("vc", "a"), _ds("vc2", "b", naa="naa.624a9370AA")])
+    assert len(both) == 1 and "thấy ở 2 vCenter" in both[0]["reason"]
+    assert empty_datastores([_ds("vc", "a"), _ds("vc2", "b", vms=3, naa="624a9370aa")]) == []
+    # NFS export by path across vCenters (IP vs FQDN mount): one VM anywhere keeps it
+    assert empty_datastores([_ds("vc", "n", ds_type="NFS", naa=None, nfs="/vol/iso/"),
+                             _ds("vc2", "m", ds_type="NFS41", naa=None, nfs="/vol/iso", vms=1)]) == []
+    for skip in (_ds("vc", "a", vms=1), _ds("vc", "a", hosts=1), _ds("vc", "a", ds_type="vsan"), _ds("vc", "a", ds_type="dir"),
+                 _ds("vc", "a", ds_type="nutanix"), _ds("vc", "a", accessible=False), _ds("vc", "a", maintenance="inMaintenance")):
+        assert empty_datastores([skip]) == []
 
 
 def _ctx(**kw):
@@ -75,17 +99,27 @@ def test_x05_critical_system_with_one_vm():
     assert [(x.subject, x.ci_id) for x in _run("X05", _ctx(cis=cis, systems=systems))] == [("SYS-0001", 1)]
 
 
-def test_reclaim_and_kpi_api(app_, admin):
+def test_reclaim_and_kpi_api(app_, admin, monkeypatch):
     from app import kpi
     from app.database import SessionLocal
-    from app.models import MetricPoint
+    from app.models import DatastoreState, MetricPoint
+    with SessionLocal() as db:
+        db.add(DatastoreState(vcenter_key="vc-x", ds_key="datastore-9", name="DS-SPARE", ds_type="VMFS", capacity_gb=100, free_gb=90,
+                              host_count=2, vm_count=0, backing='{"naa": ["naa.1"]}'))
+        db.commit()
+    from app.config import Settings
+    monkeypatch.setattr(Settings, "vmware_vcenters", lambda self: [SimpleNamespace(key="vc-x")])   # a Proxmox / removed source is not listed
     r = admin.get("/api/showback/reclaim")
-    assert r.status_code == 200 and set(r.json()["byKind"]) == {"decommission", "idle", "rightsize", "rightsize_ram", "snapshot"}
+    assert r.status_code == 200 and set(r.json()["byKind"]) == {"decommission", "idle", "rightsize", "rightsize_ram", "snapshot", "empty_datastore"}
     assert all("systemId" in g for g in r.json()["bySystem"])             # the page links each group to #/systems?id=
+    ds = [x for x in r.json()["items"] if x["kind"] == "empty_datastore" and x["vcenterKey"] == "vc-x"]
+    assert [(x["vm"], x["saving"], x["ip"]) for x in ds] == [("DS-SPARE", 0, None)]      # no money, not in bySystem
+    assert sum(g["count"] for g in r.json()["bySystem"]) == len(r.json()["items"]) - len(ds)
     x = admin.get("/api/showback/reclaim.xlsx")
     assert x.status_code == 200 and x.content[:2] == b"PK"
     with SessionLocal() as db:
         db.query(MetricPoint).filter(MetricPoint.kind == "kpi").delete()
+        db.query(DatastoreState).filter(DatastoreState.vcenter_key == "vc-x").delete()
         db.commit()
     assert kpi.maybe_record()["points"] >= 2                             # xcheckOpen + incidentsOpen at least
     with SessionLocal() as db:                                           # no showback prices: no "0 đ" point recorded
@@ -97,3 +131,12 @@ def test_reclaim_and_kpi_api(app_, admin):
     with SessionLocal() as db:
         db.query(MetricPoint).filter(MetricPoint.kind == "kpi").delete()
         db.commit()
+
+
+def test_demo_has_a_spare_datastore():
+    from app.config import VCenterConfig
+    from app.vcenter import demo_generator
+    cfg = VCenterConfig("vc1", "vc1", "demo", 443, "", "", False, demo=True)
+    hosts, vms = demo_generator.collect_inventory(cfg)
+    spare = [d for d in demo_generator.collect_extras(cfg, hosts, vms)["datastores"] if d["vmCount"] == 0]
+    assert [(d["name"].endswith("-SPARE"), d["hostCount"] >= 2) for d in spare] == [(True, True)]
