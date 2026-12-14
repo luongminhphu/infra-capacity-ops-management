@@ -523,3 +523,14 @@ def display_text(text: str) -> str:
 def result_hash(result: Dict[str, Any]) -> str:
     core = {k: result.get(k) for k in ("totals", "windowsServer", "vmware", "clusters")}
     return hashlib.sha256(json.dumps(core, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:16]
+
+
+def vmware_entitled(ents: List[Dict[str, Any]], vcenter_keys: Optional[List[str]]) -> Dict[str, Optional[float]]:
+    """Hand-declared VMware entitlement in scope: core products (units = cores) and legacy per-CPU (units = CPUs). None = nothing declared."""
+    ents = [e for e in ents if _ent_matches_scope(e, vcenter_keys, None)]
+    out: Dict[str, Optional[float]] = {}
+    for group, products, unit in (("core", VMWARE_CORE_PRODUCTS, "core"), ("cpuPackage", VMWARE_LEGACY_PRODUCT, "cpu")):
+        sums = [_ent_summary(ents, p, unit) for p in products]
+        total = sum(s["units"] for s in sums)
+        out[group] = total if total > 0 or any(s["declaredNone"] for s in sums) else None
+    return out

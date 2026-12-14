@@ -480,10 +480,15 @@ def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetim
             logger.warning("Could not read folders / resource pools for %s", cfg.key, exc_info=True)
             owner_src, field_names = [{}, {}], {}
         host_rows, vm_rows = build_rows(*fetched, *owner_src, field_names)
+        hosts_o, compute_o, vms_o, ds_o = fetched
+        try:
+            names = host_names(hosts_o, compute_o)
+        except Exception:  # noqa: BLE001 — was inside each optional reader's guard: never lose the inventory over it
+            logger.warning("Could not name hosts for %s", cfg.key, exc_info=True)
+            names = {}
         try:
             from . import extras as _extras
-            hosts_o, compute_o, vms_o, ds_o = fetched
-            extra = _extras.build_extras(content, hosts_o, compute_o, vms_o, ds_o, host_names(hosts_o, compute_o))
+            extra = _extras.build_extras(content, hosts_o, compute_o, vms_o, ds_o, names)
         except (socket.timeout, TimeoutError, ConnectionError, OSError):
             raise
         except Exception:  # noqa: BLE001 — operational extras are optional; the inventory is what matters
@@ -491,8 +496,7 @@ def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetim
             extra = {"datastores": [], "snapshots": [], "alarms": [], "health": [], "error": True}
         try:
             from . import config_facts
-            hosts_o, compute_o, vms_o, _ds = fetched
-            extra["config"] = config_facts.read(content, hosts_o, compute_o, vms_o, host_names(hosts_o, compute_o))
+            extra["config"] = config_facts.read(content, hosts_o, compute_o, vms_o, names)
         except (socket.timeout, TimeoutError, ConnectionError, OSError):
             raise
         except Exception:  # noqa: BLE001 — the baseline is optional: None keeps the previous facts (G9a)
@@ -507,11 +511,20 @@ def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetim
             logger.warning("Could not read roles / permissions for %s", cfg.key, exc_info=True)
             extra["permissions"] = None
         try:
+            from . import licenses
+            extra["licenses"] = licenses.read(content, names)
+            logger.info("Read %d vSphere license keys / %d assignments for %s", len(extra["licenses"]["licenses"]),
+                        len(extra["licenses"]["assignments"]), cfg.key)
+        except (socket.timeout, TimeoutError, ConnectionError, OSError):
+            raise
+        except Exception as exc:  # noqa: BLE001 — optional (R3): None keeps the previous state; no exc_info (a fault may carry a key)
+            logger.warning("Could not read vSphere licenses for %s (%s)", cfg.key, type(exc).__name__)
+            extra["licenses"] = None
+        try:
             from . import perf
             from ..config import get_settings
             st = get_settings()
-            hosts_o, _c, vms_o, _ds = fetched
-            extra["perf"] = perf.read(content, hosts_o, vms_o, host_names(hosts_o, _c), st.perf_max_vms, st.perf_budget_seconds)
+            extra["perf"] = perf.read(content, hosts_o, vms_o, names, st.perf_max_vms, st.perf_budget_seconds)
         except (socket.timeout, TimeoutError, ConnectionError, OSError):
             raise
         except Exception:  # noqa: BLE001 — contention counters are optional (G9c): None keeps the previous state

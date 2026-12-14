@@ -233,6 +233,12 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
                 vcaccess.store(db, cfg.key, extras, now)
         except Exception as exc:  # noqa: BLE001 — principal names may sit in the error text: log the type only
             logger.warning("vCenter access review not stored for %s (%s)", cfg.key, type(exc).__name__)
+        try:
+            from ..vclicense import service as vclicense
+            with db.begin_nested():                 # license keys are optional data too (R3)
+                vclicense.store(db, cfg.key, extras, now)
+        except Exception as exc:  # noqa: BLE001 — log the type only
+            logger.warning("vSphere licenses not stored for %s (%s)", cfg.key, type(exc).__name__)
         from ..lifecycle import service as lifecycle
         lifecycle.store_product(db, cfg.key, extras, now)   # vCenter version / build (G9b)
         from ..contention import service as contention

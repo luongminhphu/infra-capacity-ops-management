@@ -692,6 +692,29 @@ API: `/api/licensing/clusters`, `/inventory`, `/overrides`, `/rules` (+`/version
 tắt rule và thêm / sửa / xoá entitlement chỉ dành cho **quản trị viên**; link nguồn của rule phải là
 `http://` hoặc `https://`.
 
+#### License vSphere đọc từ vCenter (từ 14/12/2026)
+
+Khối *License vSphere trên vCenter* ở License → Đánh giá & quyền sử dụng (không hiện khi đang xem ảnh chụp). ICO đọc license đang có trong từng
+vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu với quyền sử dụng khai tay.
+
+- **Quyền**: role *Read-Only* là đủ (thuộc tính `licenseManager.licenses` và `QueryAssignedLicenses` chỉ cần System.View). **Không cấp
+  `Global.Licenses`**: đó là quyền ghi (thêm / gỡ / gán license); nếu tài khoản dịch vụ có quyền này, cảnh báo V01 ở Quyền quản trị vCenter vẫn báo.
+- **Key**: ICO chỉ giữ và hiện 5 ký tự cuối (`…ZQ9X7`), không lưu / log / trả key đầy đủ. Key dùng thử hiện là *Dùng thử*. Nếu vCenter che toàn bộ key
+  thì các key cùng edition gộp chung một dòng, cộng tổng / đã dùng, lấy hạn sớm nhất (không có 5 ký tự cuối để phân biệt).
+- **Linked Mode**: key cùng mã ở nhiều vCenter mà cùng tổng / đã dùng được coi là một bản; nếu khác nhau thì lấy tổng lớn nhất, đã dùng cộng lại và
+  ghi chú *Số đã dùng cộng từ N nhóm vCenter* (nhóm = các vCenter báo cùng số). Tổng ≤ 0 là không giới hạn (không có cột *Còn*).
+- **Mức key** (ưu tiên từ trên): hết hạn mà không còn dùng (đã dùng 0, không host gán) = THEO DÕI và vào Dọn rác; hết hạn còn dùng hoặc dùng vượt
+  số lượng = VƯỢT NGƯỠNG; dùng thử có host gán, hạn ≤ 30 ngày = CẢNH BÁO; hạn ≤ 90 ngày = THEO DÕI.
+- **Host chưa có license chính thức**: host đang kết nối gán key dùng thử, gán key không có trong danh sách key của vCenter, hoặc không có dòng gán nào (CẢNH BÁO). vCenter không trả dòng gán host nào
+  (VCF 9 cấp phép bằng file) thì không liệt kê host, chỉ ghi chú; vCenter chưa đọc được license, hoặc lần đọc license thành công gần nhất đã quá
+  48 giờ, thì không xét (tránh báo oan host mới thêm).
+- **Đối chiếu**: chỉ key ESXi chính thức (`esx.*`, không dùng thử, còn hạn), chỉ khi xem toàn bộ vCenter và mọi vCenter đã đọc được license (ngược lại
+  ghi *chưa đủ dữ liệu để đối chiếu*). Đơn vị `core` / `cpuCore` so với tổng quyền core VMware khai tay (vSphere Std / Ent Plus / VVF / VCF);
+  `cpuPackage` (kể cả `cpuPackage:Ncore` — tính theo CPU) so với per-CPU legacy; đơn vị khác không đối chiếu. Lệch = THEO DÕI. Bảng key và bảng host có nút *Xuất Excel*.
+- **Giả định chưa kiểm trên vCenter thật**: A1 hạn nằm ở `properties.expirationDate`; A2 `entityId` của host trong dòng gán là moId; A3 nhận ra key dùng thử
+  khi vCenter che key; A4 đơn vị tính lạ (`costUnit`) thì chỉ hiện, không đối chiếu; Q2 `used` ở Linked Mode là số của cả miền; Q4 VCF 9 cấp phép bằng file nên có thể
+  không có dòng gán host. Sai lệch ở các điểm này chỉ làm khối hiển thị thiếu hoặc *không đối chiếu*, không ghi gì lên vCenter.
+
 ### Thiết bị Data Center — tuổi thiết bị, bảo hành và license theo số serial
 
 **Kiểm kê → Thiết bị Data Center** (tab đầu tiên của mục Tài sản) quản lý máy chủ, lưu trữ, thiết bị mạng của Data Center:
@@ -1344,6 +1367,9 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   đích vSphere Replication, content library, kho ISO cũng không có VM đăng ký, nên kiểm trước khi gỡ. Không gắn tiền (chỉ trả LUN về mảng
   mới tiết kiệm), không vào KPI *Tiết kiệm thu hồi*, không vào bảng theo hệ thống, ẩn khi bật bộ lọc Owner. VM bị `orphaned` / `inaccessible`
   có thể không còn trong danh sách datastore của vCenter → datastore của nó hiện 0 VM (chưa kiểm trên vCenter thật).
+  **License vSphere chưa dùng** (từ 14/12/2026, khi bật tính năng License): key đã đọc từ vCenter, đã dùng = 0, không host gán, không phải dùng thử (key đã hết hạn còn nằm trong vCenter cũng vào đây) —
+  một dòng mỗi key (gộp Linked Mode), ghi đơn vị, tổng và hạn. Chỉ là ứng viên: key dự phòng hoặc mua trước cho đợt mở rộng cũng có thể chưa dùng.
+  Không gắn tiền, không vào KPI và bảng theo hệ thống, ẩn khi bật bộ lọc Owner.
 - **File mồ côi trên datastore** (từ 14/12/2026, mặc định tắt, bật theo từng vCenter): ba loại ứng viên — *VMDK mồ côi* (đĩa không VM nào dùng),
   *Delta snapshot sót* (`-000001.vmdk` không còn trong chuỗi snapshot) và *Thư mục VM chưa đăng ký* (có `.vmx` không thuộc VM nào). Chỉ liệt kê,
   ICO không xoá / di chuyển / unregister; không gắn tiền, không vào KPI, không vào bảng theo hệ thống, ẩn khi bật bộ lọc Owner. Cỡ là **tối đa**

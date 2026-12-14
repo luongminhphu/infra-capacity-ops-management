@@ -12,17 +12,11 @@
 - 14/12 AG: Gate 1 (F1–F5, F2 offline Rejected) + Gate 2 (F1–F4 sửa, F5 hoãn).
 - 14/12 AG /simplify: biến `day` thay `rank[1]`, gom lambda test thành `_cell`; bỏ qua: builder lưu timestamp đầy đủ (đổi D-AG4, CI ghi lại mỗi lượt).
 - 14/12 AG: pytest 2889 pass / 7 skip; security review không phát hiện; PR mở, chờ duyệt.
-- 14/12 DR: bắt đầu R1 (gộp GD vào HISTORY). Gate 1 + Gate 2 bắt buộc (tiền).
-- 14/12 DR R1 Gate 1: PASS WITH CONCERNS, F1–F7 nhận (F3: không gắn tiền). Opus tự code (nhỏ).
-- 14/12 DR R1 code (Opus): reclaim empty_datastore + demo + nhãn + test; ui_audit 1440/390 sạch.
-- 14/12 DR R1 Gate 2: PASS WITH CONCERNS, G2-F1..F5 sửa (Proxmox nfs → chỉ vCenter VMware đang khai).
-- 14/12 DR R1 /simplify (4 góc): bỏ cờ object (dùng kind), rcSystem dùng chung, bỏ lọc trùng keys, min thay sorted, json.loads gọn, NFS '/' như infra, Settings.vmware_vcenters() (rollout / lifecycle / hardware demo / reclaim), by_sys trước khi thêm datastore, Excel 'hạ tầng'. Hoãn: vcaccess giữ biểu thức cũ (test mock get_settings bằng SimpleNamespace); helper backing_identity chung với infra._match; Proxmox ds_vm không bao giờ điền (vmCount luôn 0) — sửa ở client nguồn, PR riêng.
-- 14/12 DR R1: pytest 2919 pass / 7 skip (19 phút); rà bảo mật tay không phát hiện (không route mới, tên datastore qua esc / uiDsLink, Excel qua _write_rows); PR mở, chờ duyệt.
-- 14/12 DR R1 merge (PR #345, chủ SP). R2 bắt đầu: plan vào PLAN.md (đã gồm C-F1..F8; thu hẹp: chỉ datastore một vCenter, không tiền, trong trang Dọn rác).
-- 14/12 DR R2 Gate 1 vòng 2: PASS WITH CONCERNS, F1–F10 nhận (F4 tách Task: Rejected). Task R2-0..R2-3.
-- 14/12 R2-0 (Opus), R2-1, R2-2a (Sonnet) xong + test mục tiêu pass; R2-2b đang làm.
-- 14/12 R2-2b xong; Opus sửa: datastore bị blocked không quét lại mỗi vòng (chỉ skipped do shared / không backing mới coi như chưa quét) + test.
-- 14/12 R2-3 xong; Gate 2 vòng 1 PASS WITH CONCERNS, F1–F8 sửa (trừ nhãn snapshot), test mục tiêu 47 pass.
-- 14/12 /simplify: 4 góc, sửa hầu hết (R2-S); dsscan chạy task nền + kiểm leader. Bỏ: browseOnly giữ (A3), _when giữ tz-aware, GIB hằng riêng (nhỏ). Gate 2 vòng 2 đang chạy.
-- 14/12 Gate 2 vòng 2 PASS WITH CONCERNS: F1–F4 sửa, Q1 hoãn (cần vCenter thật).
-- 14/12 pytest toàn bộ 2950 pass / 1 lỗi phụ thuộc thứ tự (test demo dsfiles để lại dữ liệu sync → sửa, chạy lại 274 test liên quan pass). PR R2 mở.
+
+- 14/12 DR R1–R2 đóng (#345, #346), gộp HISTORY "DR R1–R2". R3 bắt đầu (uỷ quyền merge); không quyền mới — `Global.Licenses` là quyền ghi.
+- 14/12 R3 Gate 1: BLOCK (F1 keyId) → sửa plan, F1–F8 nhận, Q1–Q4 hoãn (không có vCenter thật). Task R3-1..R3-4.
+- 14/12 R3-1..R3-3 xong (Sonnet), test mục tiêu 117 pass; Opus: key hết hạn không vào đối chiếu, `parse_iso` public. R3-4 đang làm; Gate 2 phần backend chạy song song.
+- 14/12 R3-4 xong (Sonnet; ui_audit license + reclaim 1440/390 sạch). Gate 2 vòng 1 backend PASS WITH CONCERNS, F1–F8 sửa (Opus), F8 nạp VM hoãn.
+- 14/12 R3 /simplify (4 góc) → R3-S: UTC naive + timeutil, `vclicense.idle` cho Dọn rác (không đọc kiểm kê), `assess.vmware_entitled`, OBJECTS một bảng, showback.js nhánh chung, demo dạng bảng, host_names một lần. Bỏ: key_level vẫn tự parse hạn (test gọi dict trần); `report` vẫn dùng get_latest_combined (cache sẵn).
+- 14/12 R3 Gate 2 vòng 2 PASS WITH CONCERNS: F1–F4 sửa (Opus), test R3 29 pass.
+- 14/12 R3: pytest toàn bộ 2969 pass / 7 skip (19 phút); rà bảo mật tay (không route ghi, route GET có feature + auth, escape đã soát ở Gate 2 v2, key không lưu / log); gộp HISTORY "DR R3".

@@ -119,7 +119,7 @@ def test_reclaim_and_kpi_api(app_, admin, monkeypatch):
     monkeypatch.setattr(Settings, "vmware_vcenters", lambda self: [SimpleNamespace(key="vc-x", name="VC X", ds_scan=True)])   # a Proxmox / removed source is not listed
     r = admin.get("/api/showback/reclaim")
     assert r.status_code == 200 and set(r.json()["byKind"]) == {"decommission", "idle", "rightsize", "rightsize_ram", "snapshot", "empty_datastore",
-                                                                     "orphan_vmdk", "orphan_snapshot", "unregistered_vm"}
+                                                                     "orphan_vmdk", "orphan_snapshot", "unregistered_vm", "idle_license"}
     assert all("systemId" in g for g in r.json()["bySystem"])             # the page links each group to #/systems?id=
     ds = [x for x in r.json()["items"] if x["kind"] == "empty_datastore" and x["vcenterKey"] == "vc-x"]
     assert [(x["vm"], x["saving"], x["ip"]) for x in ds] == [("DS-SPARE", 0, None)]      # no money, not in bySystem
@@ -151,6 +151,34 @@ def test_reclaim_and_kpi_api(app_, admin, monkeypatch):
     assert h["series"]["xcheckOpen"][-1] is not None                     # today's point lands in the current month
     with SessionLocal() as db:
         db.query(MetricPoint).filter(MetricPoint.kind == "kpi").delete()
+        db.commit()
+
+
+def test_idle_license_row(app_, monkeypatch):
+    from app.database import SessionLocal
+    from app.scope import OwnerScope
+    from app.showback import reclaim
+    from app.vclicense import service as vcl
+    from app.vclicense.models import VcLicenseAssign, VcLicenseState
+    from app.config import Settings
+    monkeypatch.setattr(Settings, "vmware_vcenters", lambda self: [SimpleNamespace(key="vc-x", name="VC X", ds_scan=False)])
+    lic = {"keyId": "esx.x:ZQ9X7", "keyTail": "ZQ9X7", "name": "vSphere Ent Plus", "editionKey": "esx.x", "costUnit": "cpuPackage",
+           "total": 64, "used": 0, "expiresAt": None, "eval": False}
+    with SessionLocal() as db:
+        vcl.store(db, "vc-x", {"licenses": {"licenses": [lic], "assignments": []}})
+        db.commit()
+        d = reclaim.report(db)
+        row = [r for r in d["items"] if r["kind"] == "idle_license"]
+        assert [(r["vm"], r["object"], r["saving"], r["ip"], r["system"], r["vcenterKey"]) for r in row] == \
+            [("vSphere Ent Plus …ZQ9X7", "license", 0, None, None, "vc-x")]
+        assert row[0]["reason"] == "64 cpuPackage, vĩnh viễn. Ứng viên — kiểm trước khi gỡ"
+        assert d["byKind"]["idle_license"]["object"] == "license" and d["byKind"]["idle_license"]["count"] == 1
+        assert not [r for r in reclaim.report(db, osc=OwnerScope.from_query(owners="nobody@x.vn"))["items"] if r["kind"] == "idle_license"]
+        monkeypatch.setattr("app.features.is_on", lambda f, k: False)
+        assert not [r for r in reclaim.report(db)["items"] if r["kind"] == "idle_license"]
+        assert "idle_license" not in reclaim.report(db)["byKind"]      # module off: no tile reading "0"
+        for m in (VcLicenseAssign, VcLicenseState):
+            db.query(m).delete()
         db.commit()
 
 

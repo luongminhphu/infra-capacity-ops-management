@@ -324,10 +324,11 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
         a["vimType"] = vim_type.get(a["entityType"])
     agent = ({"agent": {"read": sum(1 for v in vm_rows if v["isPoweredOn"]), "missing": 0, "cut": 0, "denied": False}}
              if getattr(cfg, "platform", "vmware") == "proxmox" else {})
-    access = ({"permissions": collect_permissions(cfg, host_rows, vm_rows)}
-              if getattr(cfg, "platform", "vmware") == "vmware" else {})
+    vmware = getattr(cfg, "platform", "vmware") == "vmware"
+    access = ({"permissions": collect_permissions(cfg, host_rows, vm_rows), "licenses": collect_licenses(cfg, host_rows)}
+              if vmware else {})
     return {"datastores": datastores, "snapshots": snapshots, "alarms": alarms, "health": health, **agent, **access,
-            "vcenterUuid": str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{cfg.key}/vcenter")), "config": collect_config(host_rows, vm_rows),
+            "vcenterUuid": _vc_uuid(cfg), "config": collect_config(host_rows, vm_rows),
             "product": {"version": "7.0.3", "build": "21477706", "fullName": "VMware vCenter Server 7.0.3 build-21477706"},
             "perf": collect_perf(cfg, host_rows, vm_rows)}
 
@@ -348,6 +349,34 @@ def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: L
     hosts = [{"host": h["host"], "cluster": h["cluster"], "balloonMB": 0.0, "latencyMs": round(3 + (i % 4) * 1.5, 1)}
              for i, h in enumerate(host_rows)]
     return {"vms": vms, "hosts": hosts, "cut": 0}
+
+
+def _vc_uuid(cfg: VCenterConfig) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{cfg.key}/vcenter"))
+
+
+def collect_licenses(cfg: VCenterConfig, host_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """vSphere licenses (vcenter/licenses.py shape): Enterprise Plus (shared by both demo vCenters, same total / used), an unused
+    Standard key, a key expiring in 20 days and an evaluation key assigned to one host (the first demo vCenter's last host)."""
+    import datetime as _dt
+    from ..timeutil import to_iso_utc
+    from .licenses import key_ident
+    expires = to_iso_utc(_dt.datetime.utcnow().replace(microsecond=0) + _dt.timedelta(days=20))
+    # (edition, raw key, name, total, used, expiresAt)
+    spec = [("esx.vsphere8EnterprisePlus.cpuPackageCoreLimited", "XXXXX-XXXXX-XXXXX-XXXXX-AB12C", "vSphere 8 Enterprise Plus", 512, 384, None),
+            ("esx.vsphere8Standard.cpuPackageCoreLimited", "XXXXX-XXXXX-XXXXX-XXXXX-CD34E", "vSphere 8 Standard", 64, 0, None),
+            ("esx.vsphere7EnterprisePlus.cpuPackageCoreLimited", "XXXXX-XXXXX-XXXXX-XXXXX-EF56G", "vSphere 7 Enterprise Plus", 128, 96, expires),
+            ("eval", "00000-00000-00000-00000-00000", "Evaluation Mode", 0, 0, None)]
+    lics = [{"keyId": kid, "keyTail": tail, "name": name, "editionKey": ed, "costUnit": "" if is_eval else "core",
+             "total": total, "used": used, "expiresAt": exp, "eval": is_eval}
+            for ed, raw, name, total, used, exp in spec for kid, tail, is_eval in [key_ident(ed, raw)]]
+    ent_id, ev_id = lics[0]["keyId"], lics[3]["keyId"]
+    hosts = [h["host"] for h in host_rows]
+    eval_host = hosts[-1] if cfg.key.endswith("1") and len(hosts) > 1 else None
+    assigns = [{"entityId": f"host-{21 + i}", "entityName": h, "kind": "host", "keyId": ev_id if h == eval_host else ent_id}
+               for i, h in enumerate(hosts)]
+    assigns.append({"entityId": _vc_uuid(cfg), "entityName": cfg.key, "kind": "vcenter", "keyId": ent_id})
+    return {"licenses": lics, "assignments": assigns}
 
 
 def collect_permissions(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, Any]:

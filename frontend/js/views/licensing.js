@@ -115,11 +115,12 @@ async function licLoad(force = false) {
   try {
     // ESXi / Hệ điều hành belong to Tài sản: with the License module off only the inventory is loaded.
     const licOn = featureOn('license');
-    const [inv, assess, rules, ents, snaps] = await Promise.all([
+    const [inv, assess, rules, ents, snaps, vsphere] = await Promise.all([
       api.licensing.inventory({query: licQuery(sc.vcenter, sc.cluster, sc.clusters)}), licOn ? api.licensing.assessLive({query: licQuery(sc.vcenter, sc.cluster, sc.clusters)}) : null,
       licOn ? api.licensing.listRules() : [], licOn ? api.licensing.listEntitlements() : { items: [] }, licOn ? api.licensing.listSnapshots() : [],
+      licOn ? api.licensing.vsphereLicenses({query: sc.vcenter && sc.vcenter !== 'all' ? {vcenter: sc.vcenter} : {}}).catch(() => null) : null,
     ]);
-    st.inv = inv; st.assess = assess; st.rules = rules; st.ents = ents.items; st.entMeta = ents; st.snaps = snaps;
+    st.inv = inv; st.assess = assess; st.vsphere = vsphere; st.rules = rules; st.ents = ents.items; st.entMeta = ents; st.snaps = snaps;
     st.lastScopeKey = key; st.viewingSnapshot = null;
     licSetStatus('');
   } catch (e) {
@@ -226,6 +227,7 @@ async function onLicBodyClick(e) {
     else if (act === 'export-hw') await licExportHardware();
     else if (act === 'export-os') await licExportOs();
     else if (act === 'export-assess') await licExportAssess();
+    else if (act.startsWith('export-vs-')) await licExportVsphere(btn, act.slice(10));
     else if (act === 'export-pdf') {
       const sc = licScope();
       licSetStatus('Đang tạo PDF executive summary…');

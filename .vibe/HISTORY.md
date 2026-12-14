@@ -5,6 +5,18 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## DR R3 — License vSphere đọc từ vCenter (14/12/2026, PR #347)
+- **M** Trang License → Đánh giá có khối License vSphere (key …5 ký tự cuối, tổng / dùng / còn, hạn, host gán, mức), host chưa có license chính thức, đối chiếu với quyền khai tay; Dọn rác thêm `idle_license`.
+- **QĐ** Không quyền mới: `licenseManager.licenses` + `QueryAssignedLicenses` chỉ cần System.View; `Global.Licenses` là quyền GHI → không cấp (đính chính đề xuất cũ). Key không rời `vcenter/licenses.py`: `keyId` = editionKey:5 ký tự cuối (không trộn vCenter; `:eval` dùng thử, `:masked` key che hết — cộng dồn). Bảng `vc_license_state` / `vc_license_assign` thay theo vCenter trong savepoint. Gộp Linked Mode theo cặp (total, used) khác nhau; hết hạn không dùng = THEO DÕI + Dọn rác; host chỉ xét khi lần đọc ≤ 48 giờ và vCenter có dòng gán host; host gán key không có trong danh sách = chưa có license; đối chiếu chỉ khi xem toàn bộ + mọi vCenter đã đọc, core / cpuCore ↔ quyền core, `cpuPackage*` ↔ per-CPU (`assess.vmware_entitled`).
+- **Mở** (1) chưa kiểm trên vCenter thật: dạng key với Read-Only (che?), `expirationDate`, entityId = moId, `scope` = instanceUuid, `used` Linked Mode, assignedLicense của host dùng thử, VCF 9 (không dòng gán host); (2) Inbox / sự kiện cho hạn license vSphere; (3) `report` vẫn nạp VM qua `get_latest_combined` (cache sẵn) chỉ để lấy host; log số dòng gán bị loại theo scope.
+
+## DR R1–R2 — Dọn rác hệ thống (14/12/2026, PR #345 R1, #346 R2)
+- **M** *Thu hồi tài nguyên* đổi thành *Dọn rác hệ thống* (route / API giữ); thêm datastore không còn VM (R1) và file mồ côi trên datastore (R2: VMDK mồ côi, delta snapshot sót, thư mục VM chưa đăng ký). Chỉ đề xuất, không xoá, không gắn tiền.
+- **QĐ R1** gom `DatastoreState` theo backing (`identity.datastore_backing_key`: NAA / NFS path); ứng viên khi mọi bản VMFS / NFS / NFS41, 0 VM, accessible, không bảo trì, ≥ 2 host; chỉ vCenter VMware đang khai; dòng `object = "datastore"`, không vào `bySystem`, ẩn khi lọc Owner.
+- **QĐ R2** ngoại lệ quy tắc 1: một `SearchDatastoreSubFolders_Task`, chờ bằng `RetrievePropertiesEx` trên `info` của Task (không Cancel / Wait / Filter, không HTTP `/folder`); opt-in theo vCenter (`ds_scan`, `VCENTER_i_DATASTORE_SCAN`, ô `#srcDsScan`). Hợp đồng D-R2-11 `{files, used, vmxDirs, blocked}`; `blocked` (VM không connected / layoutEx rỗng / moId trong `Datastore.vm` mà không đọc được) → không ra finding. Job `dsscan` leader, task nền cạnh vòng poll, trong `maintenance_shared`; mỗi vCenter ≤ 1 datastore / vòng, ≤ 1 lần / 168 giờ, Task 300 s, ngân sách 900 s; lỗi / thiếu quyền / chưa đồng bộ → nghỉ 24 giờ (dòng `ds_key = "*"`). Datastore dùng chung giữa vCenter / không backing → bỏ qua. Hiện khi `seen_count ≥ 2`, datastore ok + `verified_at` ≤ 24 giờ (`prune` đọc lại tập đang dùng ≤ 1 lần / giờ). vcaccess: ICO được `Datastore.Browse` khi vCenter bật quét (`ico_allowed`, `browseOnly`).
+- **Mở** (1) giả định chưa kiểm trên vCenter thật: A1 linked / instant clone trong `layoutEx.file`, A2 `-flat` kèm cỡ thật, A3 ≥ 10.000 file xong trong 300 s, A4 `-ctk` / `-digest` / `-rdm` trong layoutEx, A6 Task bỏ sau timeout tự kết thúc, A7 VMFS ẩn `.lck`, Q1 `Datastore.vm` có lọc theo quyền, Q2 logout có huỷ Task; (2) đọc VM trước Task để tránh Task vô ích khi blocked (đo `_read_vms` thật); (3) ghép tập "đang dùng" giữa vCenter để quét datastore dùng chung; (4) Proxmox `ds_vm` không bao giờ điền (vmCount luôn 0) — sửa ở client nguồn, PR riêng; (5) miễn trừ datastore trống theo tên khi có báo oan; test Owner bật cho dòng datastore; (6) /simplify hoãn: helper `backing_identity` chung với `infra._match`, vcaccess còn biểu thức cũ cho test SimpleNamespace.
+- **Bẫy** test dùng `sync_vcenter` để lại dữ liệu làm test khác fail theo thứ tự → chèn `DatastoreState` trực tiếp.
+
 ## GD — Ổ đĩa trong HĐH + giảm RAM thừa (14/12/2026, PR #344)
 - **M** Cảnh báo phân vùng HĐH sắp đầy theo VM (Inbox `guestdisk`, thẻ VM) và đề xuất *Giảm RAM thừa* ở Thu hồi tài nguyên; nguồn Zabbix chỉ đọc (`item.get`, `trend.get`, chủ SP duyệt).
 - **QĐ** Hai nhịp: `item.get` mỗi lượt (lô 500 host), `trend.get` 30 ngày mỗi `ZABBIX_TREND_HOURS` (lô 50 item, ngân sách + trần, `cut` vào `metrics_note`); tóm tắt thuần → `zbx_item_state` (thay theo host, `measured_at` / `trend_at`, số > 24 giờ không lên mức). Mức phân vùng 95 / 90 / 85 % hoặc đầy ≤ 30 ngày; Inbox / sự kiện tối đa CẢNH BÁO, `alert_rules` mặc định tắt. RAM = max(4, ⌈RAM × đỉnh 30 ngày / 80 %⌉, RAM / 2), chỉ ghép Zabbix tin cậy high + 1 host, total ±10 %, trend ≥ 28 ngày, giảm ≥ 2 GB; trước → sau trong `reason`.
@@ -149,10 +161,7 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 
 - U-03: script nạp ngay 1.967 → 1.168 KB thô, lucide 487 → 32 KB, đăng nhập 405 → 275 ms, chuyển trang lạnh trung vị 68 → 66 ms (bảng đầy đủ: `git show 816f8d2:.vibe/HISTORY.md`).
 
-## 01/12 Zabbix · Đối soát VM cấp mới · ITSM tự học
-- M: nguồn Zabbix chỉ đọc (VM được giám sát); đối soát phiếu SDP cấp VM ↔ VM thật (tab, Inbox X07, thẻ VM, PDF / Excel); bộ đọc bảng phiếu học từ chỉnh sửa người duyệt.
-- QĐ: Zabbix chỉ `READ_METHODS`, API token, `attrs.zabbix` trên CI VM. `itsm/fulfil.py` một nguồn số, không schema; chấm lúc bàn giao = snapshot đầu sau `resolved_at`, tài nguyên / HĐH chỉ Lệch khi cả snapshot bàn giao lẫn mới nhất lệch; X07 bật mặc định. Luật học = đề xuất, admin duyệt mới áp; không dùng AI cho gợi ý.
-- Mở: không.
+## 01/12 Zabbix · Đối soát VM cấp mới · ITSM tự học — QĐ: Zabbix chỉ `READ_METHODS` + API token; `itsm/fulfil.py` một nguồn số, chấm lúc bàn giao = snapshot đầu sau `resolved_at`; luật học bảng phiếu = đề xuất, admin duyệt. Chi tiết `git show a952985:.vibe/HISTORY.md`.
 
 ## 01–05/12 Quản lý dự án (P-01…P-07)
 - M: mục lớn "Quản lý dự án" cho dự án IT và cải tạo văn phòng: giai đoạn + mốc, tài liệu, CO / CQ, chi phí, so sánh dự án tương đồng, tìm cả nội dung file.
@@ -166,15 +175,9 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - Mở: (1) /simplify style: observer document ô ngày, observer thuộc tính (bỏ qua có lý do); (2) critique 11 mục — Nhóm E (E-01 License + Owner, E-02 Ngân sách + Mua sắm, E-03 Hợp đồng + Giải pháp + Báo cáo) và Nhóm F (Cài đặt, thanh phạm vi Quy hoạch, form Sizing nhiều cột) còn ghi "todo", không thấy ghi xong; có thể đã phủ bởi critique 06/12 — chi tiết `git show b79dfa9:.vibe/ref/crit11/A-<mục>.md`. (Cờ tabs Trang chủ, sheet Thêm = G24, G25.)
 - Đóng: gom hàm định dạng ngày cũ → `uiDateTime` (backlog).
 
-## 03/12 Hồ sơ chứng từ (DB-01…DB-06, DOC-1)
-- M: tải PDF scan tổng, AI đề xuất chia theo 12 loại tài liệu, người duyệt rồi tách, liên kết dự án / hợp đồng / đợt / Capex; checklist đợt lấy file từ hồ sơ.
-- QĐ: AI `doc_split` mặc định tắt, tắt / lỗi → một đoạn `other`; pdf_sandbox tiến trình con có RLIMIT; tách lại giữ lịch sử (`superseded_at`); xoá đợt CASCADE liên kết (chấp nhận); có huỷ phân tích.
-- Mở: (1) giữ cách chia khi sửa metadata (`doc_bundles.save_items`); (2) N+1 của `dbHydrate`.
+## 03/12 Hồ sơ chứng từ (DB-01…DB-06) — QĐ: AI `doc_split` mặc định tắt; pdf_sandbox tiến trình con RLIMIT; tách lại giữ lịch sử. Mở: giữ cách chia khi sửa metadata; N+1 `dbHydrate`.
 
-## 01–05/12 Kho file S3 (blobstore pha 1–4)
-- M: file và báo cáo lưu ở kho object S3 thay PVC RWX `/data/files` và cột nhị phân DB.
-- QĐ: không MinIO (ngừng duy trì); client S3 chung boto3, kho chạy RustFS (`k8s/08-rustfs.yaml`); không Object Lock / versioning / lifecycle, app duy nhất quyết định xoá; luôn ghi kép (cột cũ + object), đọc object trước; `blob_backend` theo dòng; dọn mồ côi chỉ báo cáo; pha 4 làm rỗng cột sau khi so sha, sau cờ `BLOB_DB_RELEASE` (tắt mặc định).
-- Mở: (1) xoá cột vật lý `report_archive.content` / `monthly_report_run.pdf` ở bản phát hành sau; (2) spike trên RustFS thật (init job xoay khoá); (3) /simplify chưa làm: hook xoá object trong `delete_chunked`, `staged_put` cho ghi kép, quy ước `blob_backend` ba bảng, layout FsStore, đọc kết quả check từ `job_runs`, bỏ đọc lại sau put, so khớp dạng luồng trong check. (PUT null về mặc định = G21; dọn tay xếp hàng leader = G20.)
+## 01–05/12 Kho file S3 (blobstore pha 1–4) — QĐ: client S3 boto3, RustFS; ghi kép, đọc object trước; app duy nhất quyết định xoá; pha 4 làm rỗng cột sau cờ `BLOB_DB_RELEASE`. Mở: xoá cột `report_archive.content` / `monthly_report_run.pdf`; spike RustFS thật. Chi tiết `git show a952985:.vibe/HISTORY.md`.
 
 ## 05/12 Rà soát tồn đọng (BL-1, BL-3, BL-4) — Mở: (1) Nhật ký thay đổi `?ci=`: link từ thẻ đối tượng chưa làm.
 
@@ -183,10 +186,7 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - QĐ: kết luận Điều hành = mức xấu nhất mọi mảng (thêm khối `outside` từ `ops_event_open` không gắn cluster / hệ thống + nguồn mất kết nối; lọc một vCenter thì bỏ khối ngoài); client thuộc hệ thống dùng RPO theo mức quan trọng, ngưỡng 26 / 72 giờ chỉ cho client ngoài hệ thống; trạng thái rỗng không pill AN TOÀN; ô tiền giữ `type=number` + dòng `data-money` dưới ô; thẻ đối tượng mở bằng một câu kết luận + pill.
 - Mở: (1) Owner + showback Phân bổ ở 390 px vẫn `.table-scroll`; (2) BOM giữ chữ đang gõ dở khi response về; (3) giá showback mặc định theo biến môi trường (C-30 Q1); (4) bất đối xứng thang đo trong / ngoài cluster (đã hỏi chủ sản phẩm có chặn ở CẢNH BÁO không); (5) PR-C1 /simplify: `openTotal` gốc của `GET /spend/payments` trùng `global.openTotal`; mức datastore chưa lưu sẵn lúc đồng bộ; kết luận Điều hành đọc `sourceStatusCache` qua `typeof`; entity.js nhiều lớp chặn thẻ cũ (`hash0`, `enCi`, `mount.enD`); (6) PR-C2 /simplify: guard "chưa lưu" Hồ sơ chứng từ chưa gộp với `solTrackDirty` / `solMayLeave` (G-1 của Tài chính sẽ làm); menu "Khác" chưa dùng `popover`; `renderSubNav` / `markNav` nhánh riêng cho `PAGE_TAB_GROUPS`.
 
-## 06/12 Excel VM theo hệ thống so kỳ trước (SD-1…SD-4)
-- M: Excel "Danh sách VM theo hệ thống" tô VM mới, gạch VM đã bỏ so với kỳ rà soát gần nhất.
-- QĐ: mốc = kỳ gốc gần nhất có nhãn khác kỳ hiện tại (hoặc `compare=`), gồm mọi kỳ con kể cả `/x`; `owners/inventory.build(compare=True)` một nguồn số.
-- Mở: (1) luồng chỉ dùng bản nháp email (chưa có kỳ) — file ghi "Chưa có kỳ rà soát trước"; (2) PDF chưa có so sánh; (3) /simplify: `_chunks` ở itsm/fulfil.py + cmdb/registry.py, hook style theo dòng trong `_write_rows`, gộp `review._prev_decisions` với mốc so, `ReviewItem.signals_dict`.
+## 06/12 Excel VM theo hệ thống so kỳ trước (SD-1…SD-4) — QĐ: mốc = kỳ gốc gần nhất khác nhãn (hoặc `compare=`); `owners/inventory.build(compare=True)`. Mở: PDF chưa so sánh; /simplify `_chunks` dùng chung.
 
 ## 06/12 Dọn code chết (DC-1) — QĐ: bỏ import phải grep cả `<alias>.<tên>`; giữ móc test `invalidate_*_cache`, `scheduler.sync_hardware_sources`, `proposal_doc.text_of`.
 
