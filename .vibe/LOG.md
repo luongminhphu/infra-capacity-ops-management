@@ -20,3 +20,6 @@
 - 14/12 R3 /simplify (4 góc) → R3-S: UTC naive + timeutil, `vclicense.idle` cho Dọn rác (không đọc kiểm kê), `assess.vmware_entitled`, OBJECTS một bảng, showback.js nhánh chung, demo dạng bảng, host_names một lần. Bỏ: key_level vẫn tự parse hạn (test gọi dict trần); `report` vẫn dùng get_latest_combined (cache sẵn).
 - 14/12 R3 Gate 2 vòng 2 PASS WITH CONCERNS: F1–F4 sửa (Opus), test R3 29 pass.
 - 14/12 R3: pytest toàn bộ 2969 pass / 7 skip (19 phút); rà bảo mật tay (không route ghi, route GET có feature + auth, escape đã soát ở Gate 2 v2, key không lưu / log); gộp HISTORY "DR R3".
+
+
+- 15/12 VL đóng (#348): Gate 1 + Gate 2, /simplify, security review sạch, pytest 2983 pass / 7 skip; gộp HISTORY "VL", chủ SP duyệt merge.

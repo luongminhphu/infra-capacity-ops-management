@@ -23,8 +23,9 @@ from ..features import get_features, is_on
 from ..baseline import service as baseline
 from ..contention import service as contention
 from ..cmdb import query as cq
-from ..models import User
-from ..shared.identity import norm_serial
+from ..config import noise_networks
+from ..models import User, utcnow
+from ..shared.identity import is_noise_ip, norm_ip, norm_serial, short_name
 from ..shared.text import like_pattern
 from ..spend.roles import has_role
 
@@ -104,15 +105,23 @@ def search(db: Session, user: User, q: str) -> Dict[str, Any]:
                         "entity": {"type": "host", "name": h["host"], "vcenterKey": h.get("vcenterKey") or ""}})
             if sum(1 for x in out if x["type"] == "host") >= PER_TYPE:
                 break
-    n = 0
+    ipmap, nets = _vm_ips(db), noise_networks()
+    ranked = []
     for v in vms:
-        hay = " ".join(str(v.get(k) or "") for k in ("vm", "ipAddress", "guestHostname")).lower()
-        if t in hay:
-            out.append({"type": "vm", "label": v["vm"], "sub": f"VM · {v.get('cluster') or '—'} · {v.get('ipAddress') or 'không có IP'}",
-                        "entity": {"type": "vm", "name": v["vm"], "vcenterKey": v.get("vcenterKey") or ""}})
-            n += 1
-            if n >= PER_TYPE:
-                break
+        ips = _ips_of(v, ipmap, nets)
+        r = _vm_rank(t, v, ips)
+        if r:
+            ranked.append((r, v, ips))
+    ranked.sort(key=lambda x: (x[0][0], not x[1].get("isPoweredOn"), (x[1].get("vm") or "").lower()))
+    best = ranked[0][0][0] if ranked else 9
+    for (_rank, kind, val), v, ips in ranked[:PER_TYPE]:
+        out.append({"type": "vm", "label": v["vm"], "sub": f"VM · {v.get('cluster') or '—'} · {v.get('ipAddress') or 'không có IP'}",
+                    "entity": {"type": "vm", "name": v["vm"], "vcenterKey": v.get("vcenterKey") or ""},
+                    "matched": kind, "matchedValue": val,
+                    "vm": {"ips": ips[:4], "ipMore": max(0, len(ips) - 4), "guestHostname": v.get("guestHostname"),
+                           "isPoweredOn": bool(v.get("isPoweredOn")), "cluster": v.get("cluster"), "host": v.get("host"),
+                           "vcpu": v.get("vcpu"), "ramGB": v.get("ramGB"), "diskProvGB": v.get("diskProvGB"),
+                           "os": (v.get("guestFullName") or v.get("toolsGuestFullName")) if is_on(features, "license") else None}})
     if is_on(features, "backup"):
         known_vms = {(v.get("vm") or "").lower() for v in vms}
         n = 0
@@ -128,7 +137,54 @@ def search(db: Session, user: User, q: str) -> Dict[str, Any]:
     out.extend(_like_hits(db, user, t))
     # Ctrl + K is global: the Owner filter (OwnerScope) is deliberately not applied (decision D-Đ2a).
     spend = _spend_hits(db, t) if _spend_ok(user, features) else []
-    return {"q": term, "items": out + spend}
+    items = out + spend
+    if norm_ip(term) and best > 1:         # a full IP no VM holds exactly: the "Tra IP" line first
+        items.sort(key=lambda i: i["type"] != "ip")
+    return {"q": term, "items": items}
+
+
+def _vm_ips(db: Session) -> Dict[tuple, List[str]]:
+    """{(vCenter key, VM instanceUuid or name): extra IPs} from net_iface, noise networks dropped, cached."""
+    from ..correlation.models import NetIface
+
+    def load():
+        nets = noise_networks()
+        out: Dict[tuple, set] = {}
+        for sk, ref, ip in (db.query(NetIface.source_key, NetIface.owner_ref, NetIface.ip)
+                            .filter(NetIface.source_kind == "vcenter", NetIface.owner_kind == "vm", NetIface.ip.isnot(None))):
+            if not is_noise_ip(ip, nets):
+                out.setdefault((sk, ref), set()).add(ip)
+        return {k: sorted(x) for k, x in out.items()}
+
+    return _cached("vm_ips", CACHE_SECONDS, load)
+
+
+def _ips_of(v: Dict[str, Any], ipmap: Dict[tuple, List[str]], nets=None) -> List[str]:
+    """Every IP of a VM: the primary one (guest.ipAddress) first, then the other NIC addresses."""
+    main = v.get("ipAddress")
+    first = [main] if main and not is_noise_ip(main, nets if nets is not None else noise_networks()) else []
+    rest = ipmap.get((v.get("vcenterKey") or "", str(v.get("instanceUuid") or v.get("vm") or "")), [])
+    seen = {norm_ip(main)} if first else set()
+    return first + [x for x in rest if norm_ip(x) not in seen]
+
+
+def _vm_rank(t: str, v: Dict[str, Any], ips: List[str]):
+    """Best (rank, matched, value) of a VM for the lower-case term, or None. 0 = exact primary IP; 1 = exact name / other IP /
+    guest hostname; 2 = starts with; 3 = contains."""
+    main = ips[0] if ips and ips[0] == v.get("ipAddress") else ""     # a noise primary IP is not searchable
+    host = v.get("guestHostname") or ""
+    cands = [("ip", main), ("name", v.get("vm") or "")]
+    cands += [("ip2", x) for x in ips if x != main]
+    cands += [("hostname", host), ("hostname", short_name(host) or "")]
+    best = None
+    for kind, val in cands:
+        low = val.lower()
+        if not low or t not in low:
+            continue
+        r = 0 if low == t and kind == "ip" else 1 if low == t else 2 if low.startswith(t) else 3
+        if best is None or r < best[0]:
+            best = (r, kind, val)          # the value as the source wrote it, for display
+    return best
 
 
 def _pattern_hits(db: Session, user: User, term: str, features: Dict[str, bool]) -> List[Dict[str, Any]]:
@@ -383,13 +439,13 @@ def host_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str
     return out
 
 
-def _ome_block(db: Session, serial: Optional[str], user: User, features: Dict[str, bool]) -> Optional[Dict[str, Any]]:
+def _ome_block(db: Session, serial: Optional[str], user: User, features: Dict[str, bool], brief: bool = False) -> Optional[Dict[str, Any]]:
     sk = norm_serial(serial)
     if not sk:
         return None
     from ..hardware import service as hw
     from ..spend.fiscal import today_vn
-    return hw.card_block(db, sk, today_vn(), _spend_ok(user, features))
+    return hw.card_block(db, sk, today_vn(), _spend_ok(user, features), brief)
 
 
 def _server_ref(db: Session, serial: Optional[str]) -> Optional[Dict[str, Any]]:
@@ -441,6 +497,10 @@ def vm_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str, 
         from ..monitoring import service as monitoring
         out["zabbix"] = monitoring.vm_block(db, cq.attrs_of(ci).get("zabbix"))
     out["canAssignSystem"] = ci is not None and owners.can_manage(user)
+    out["ips"] = _ips_of(v, _vm_ips(db))[:16]
+    out["infra"] = _vm_infra(db, user, features, _find(hosts, "host", v.get("host") or "", v.get("vcenterKey") or ""), ci,
+                             v.get("datastore"))
+    out["agents"] = _vm_agents(db, ci)
     out["cfgFindings"] = baseline.for_entity(db, "vm", v["vm"], v.get("vcenterKey") or "")
     out["contention"] = contention.for_entity(db, "vm", v["vm"], v.get("vcenterKey") or "")
     if ci is not None and get_settings().itsm():
@@ -449,6 +509,45 @@ def vm_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str, 
         from ..itsm import fulfil
         out["provision"] = fulfil.for_vm(db, ci.id)
     return out
+
+
+def _vm_infra(db: Session, user: User, features: Dict[str, bool], host: Optional[Dict[str, Any]], ci,
+              ds_name: Optional[str]) -> Dict[str, Any]:
+    """Where a VM runs: physical server under its host and its main datastore (the snapshot's config.datastore, else the first
+    stored_on link) with volume / array."""
+    from ..cmdb.models import Ci, CiLink
+    server = None
+    ref = _server_ref(db, host.get("serial")) if host else None
+    if ref is not None:
+        ome = _ome_block(db, host.get("serial"), user, features, brief=True) or {}
+        server = {**ref, "model": ome.get("model") or host.get("model"), "level": ome.get("level")}
+    datastore = None
+    if ci is not None:
+        dss = (db.query(Ci.id, Ci.name).join(CiLink, CiLink.to_ci == Ci.id)
+               .filter(CiLink.from_ci == ci.id, CiLink.relation == "stored_on", Ci.status == "active").order_by(Ci.name).all())
+        main = next((d for d in dss if d.name == ds_name), dss[0] if dss else None)
+        if main is not None:
+            datastore = {"name": main.name, "count": len(dss), "storage": _ds_storage(db, main)}
+    if datastore is None and ds_name and ds_name != "UNKNOWN":     # "UNKNOWN" = the collector's no-datastore placeholder
+        datastore = {"name": ds_name, "count": 1, "storage": None}
+    return {"server": server, "datastore": datastore}
+
+
+def _vm_agents(db: Session, ci) -> Optional[Dict[str, Any]]:
+    """Standard agent cells of one VM (the compliance matrix); None without a CI or a configured agent source."""
+    if ci is None:
+        return None
+    from ..std_agents import compliance
+    now = utcnow()
+    sources = _cached("agent_sources", CACHE_SECONDS, lambda: compliance.agent_sources(db, now))
+    cols = [a for a in compliance.AGENTS if sources[a["code"]]["configured"]]
+    if not cols:
+        return None
+    head = [{"code": a["code"], "label": a["label"]} for a in cols]
+    codes = [a["code"] for a in cols]
+    for _ci, _attrs, cells in compliance.matrix(db, {ci.id}, now, sources, codes):
+        return {"cols": head, "cells": {c: cells[c] for c in codes}}
+    return {"cols": head, "cells": None, "note": "Không áp dụng (VM tắt hoặc template)"}
 
 
 def _protected_by(db: Session, ci) -> Dict[str, str]:
@@ -533,6 +632,21 @@ def cluster_ci(db: Session, user: User, name: str, vcenter: str) -> Dict[str, An
     return {"id": cq.visible_ci(db, user, rows[0].id).id}
 
 
+def _ds_storage(db: Session, ds) -> Optional[Dict[str, Any]]:
+    """Volume (backed_by) and array (on) behind a datastore CI; None when no volume is linked."""
+    from ..cmdb.models import Ci, CiLink
+    vol = (db.query(Ci, CiLink.confidence, CiLink.attrs).join(CiLink, CiLink.to_ci == Ci.id)
+           .filter(CiLink.from_ci == ds.id, CiLink.relation == "backed_by").first())
+    if vol is None:
+        return None
+    array = (db.query(Ci).join(CiLink, CiLink.to_ci == Ci.id)
+             .filter(CiLink.from_ci == vol[0].id, CiLink.relation == "on").first())
+    return {"volume": vol[0].name, "volumeId": vol[0].id, "confidence": vol[1],
+            "matchedBy": json.loads(vol[2] or "{}").get("matchedBy"),
+            "array": array.name if array else None, "arrayId": array.id if array else None,
+            "vendor": cq.attrs_of(array).get("vendor") if array else None}
+
+
 def datastore_card(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
     """Datastore by CI id: capacity (latest state), the array volume behind it, VMs on it, impact."""
     from ..cmdb.models import Ci, CiLink
@@ -544,12 +658,6 @@ def datastore_card(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
     vc = a.get("vcenterKey") or ""
     st = db.query(DatastoreState).filter(DatastoreState.vcenter_key == vc,
                                          DatastoreState.ds_key == c.source_key[len(vc) + 1:]).first()
-    vol = (db.query(Ci, CiLink.confidence, CiLink.attrs).join(CiLink, CiLink.to_ci == Ci.id)
-           .filter(CiLink.from_ci == c.id, CiLink.relation == "backed_by").first())
-    array = None
-    if vol is not None:
-        array = (db.query(Ci).join(CiLink, CiLink.to_ci == Ci.id)
-                 .filter(CiLink.from_ci == vol[0].id, CiLink.relation == "on").first())
     vms = (db.query(Ci).join(CiLink, CiLink.from_ci == Ci.id)
            .filter(CiLink.to_ci == c.id, CiLink.relation == "stored_on", Ci.status == "active").order_by(Ci.name).limit(500).all())
     cap = st.capacity_gb if st else None
@@ -558,14 +666,10 @@ def datastore_card(db: Session, user: User, ci_id: int) -> Dict[str, Any]:
         from .. import infra
         _u, pct, _o, _f, _d, level, reasons = infra.datastore_assess_one(db, st)
         used_pct = round(pct, 1) if pct is not None else None
-    import json
     return {"type": "datastore", "id": c.id, "name": c.name, "vcenterKey": vc, "status": c.status, "dsType": a.get("dsType"),
             "capacity": {"capacityGB": cap, "freeGB": st.free_gb if st else None, "usedPct": used_pct,
                          "accessible": st.accessible if st else None, "clusters": json.loads(st.clusters or "[]") if st else []},
             "level": level, "levelReasons": reasons, "storageConfigured": bool(get_settings().storages()),
-            "storage": {"volume": vol[0].name, "volumeId": vol[0].id, "confidence": vol[1],
-                        "matchedBy": json.loads(vol[2] or "{}").get("matchedBy"),
-                        "array": array.name if array else None, "arrayId": array.id if array else None,
-                        "vendor": cq.attrs_of(array).get("vendor") if array else None} if vol is not None else None,
+            "storage": _ds_storage(db, c),
             "vms": _ds_vms(db, vms),
             "ci": cq.card_extras(db, user, c)}

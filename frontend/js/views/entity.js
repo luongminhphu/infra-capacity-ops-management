@@ -309,27 +309,78 @@ function entityHostHtml(d) {
       <tbody>${vms || `<tr><td colspan="5">${uiEmpty('Không có VM.')}</td></tr>`}</tbody></table></div></section>`;
 }
 
+const EN_COVER = { protected: ['ok', 'AN TOÀN', 'Có backup'], failing: ['warn', 'THEO DÕI', 'Có job nhưng lỗi'], unprotected: ['crit', 'VƯỢT NGƯỠNG', 'Chưa backup'] };
+const enCoverPill = (b) => { const cv = EN_COVER[b.coverage]; return cv ? uiPill(...cv) : uiPill('na', 'Không xác định'); };
+const enCoverageHref = (name, vc) => homeLink('bk-coverage', `cq=${encodeURIComponent(name)}&state=all${vc ? `&vc=${encodeURIComponent(vc)}` : ''}`);
+const enOwnerRows = (s) => [['Owner', s.ownerEmail ? `${esc(s.ownerName || '')} <span class="mono">${esc(s.ownerEmail)}</span>` : uiTag('Chưa có owner')],
+  ...(s.deputyEmail ? [['Backup', `${esc(s.deputyName || '')} <span class="mono">${esc(s.deputyEmail)}</span>`]] : [])];
+
+/* Hồ sơ nhanh VM: one source of display for the Ctrl K preview (d = null, only the search hit) and the top of the VM card. */
+function vmQuickHtml(d, hit) {
+  const hv = (hit && hit.vm) || {};
+  const ent = (hit && hit.entity) || {};
+  const c = (d && d.config) || null;
+  const name = d ? d.name : ent.name;
+  const vc = d ? d.vcenterKey : ent.vcenterKey;
+  const ips = d && d.ips ? d.ips : (hv.ips || []);
+  const more = !d && hv.ipMore ? ` <span class="muted-sub">+${esc(uiNumber(hv.ipMore))}</span>` : '';
+  const host = d ? d.host : hv.host, cluster = d ? d.cluster : hv.cluster;
+  const on = c ? c.isPoweredOn : hv.isPoweredOn;
+  const num = (v, u) => v === null || v === undefined ? '—' : `${esc(uiNumber(v))} ${u}`;
+  const osText = d ? (d.os ? `${enOsName(d.os)}${d.os.overridden ? ' ' + uiTag('ghi đè') : ''}` : '—') : esc(hv.os || '—');
+  const load = '<span class="muted-sub">Đang tải…</span>';
+  const ident = enDl([['VM', `<strong>${esc(name)}</strong> ${on === undefined || on === null ? '' : uiPower(on)}`],
+    ['IP', ips.length ? `<span class="mono">${ips.map(esc).join('</span>, <span class="mono">')}</span>${more}` : '—'],
+    ['Hostname', esc((c ? c.guestHostname : hv.guestHostname) || '—')], ['Hệ điều hành', osText],
+    ['vCPU · RAM · Disk', `${num(c ? c.vcpu : hv.vcpu, 'vCPU')} · ${num(c ? c.ramGB : hv.ramGB, 'GB')} · ${num(c ? c.diskProvGB : hv.diskProvGB, 'GB')}`]]);
+  const sys = d && d.system;
+  const resp = !d ? load : enDl(sys ? [['Hệ thống', uiSystemLink(sys.id, sys.name)],
+      ...enOwnerRows(sys)]
+    : [['Hệ thống', uiTag('Chưa gán hệ thống')]]);
+  const inf = d && d.infra, sv = inf && inf.server, ds = inf && inf.datastore, st = ds && ds.storage;
+  const where = enDl([['vCenter · cluster', `${esc(vc || '—')} › ${uiEntityLink('cluster', cluster, vc, false)}`],
+    ['Host', host ? uiEntityLink('host', host, vc, false) : '—'],
+    ...(d ? [['Máy chủ vật lý', sv ? `${enServerLink(sv.serial)}${sv.model ? ' ' + esc(sv.model) : ''}${sv.level ? ' ' + uiLevelPill(sv.level) : ''}` : '—'],
+      ['Datastore', ds ? `${uiDsLink(ds.name)}${ds.count > 1 ? ` ${uiTag('datastore chính')} <span class="muted-sub">(+${esc(uiNumber(ds.count - 1))})</span>` : ''}` : '—'],
+      ['Volume › mảng', st ? `${enCiLink(st.volumeId, st.volume)} › ${st.array ? enCiLink(st.arrayId, st.array) : '—'}` : '<span class="muted-sub">chưa ghép volume</span>']] : [])]);
+  const rows = [];
+  if (d && featureOn('backup') && d.backup !== null) {
+    const b = d.backup;
+    rows.push(['Backup', `${enCoverPill(b)}${b.client ? ` <span class="muted-sub">${b.client.lastSuccessAt ? 'thành công ' + esc(spTimeSafe(b.client.lastSuccessAt)) : 'chưa có lần thành công'}</span>` : ''}`]);
+  }
+  if (d && d.agents) {
+    const a = d.agents;
+    rows.push(['Agent', a.cells ? a.cols.map(col => { const [, label, tone] = CMP_CELL[(a.cells[col.code] || {}).state] || CMP_CELL.unknown; return `${esc(col.label)} ${uiPill(tone, label)}`; }).join(' ') : `<span class="muted-sub">${esc(a.note || 'Không áp dụng')}</span>`]);
+  }
+  const z = d && d.zabbix;
+  if (z) {
+    const av = z.hosts.some(h => h.available === 'bad') ? 'bad' : z.hosts.length && z.hosts.every(h => h.available === 'ok') ? 'ok' : 'unknown';
+    rows.push(['Zabbix', z.monitored ? ZBX_AVAIL[av]() : uiTag('không bật')]);
+  }
+  const prot = !d ? load : rows.length ? enDl(rows) : '<span class="muted-sub">—</span>';
+  const grp = (t, h) => `<div class="vq-grp"><div class="vq-h">${t}</div>${h}</div>`;
+  return `<div class="vq">${grp('Định danh', ident)}${grp('Trách nhiệm', resp)}${grp('Chạy ở đâu', where)}${grp('Bảo vệ', prot)}</div>`;
+}
+
 function entityVmHtml(d) {
-  const c = d.config, os = d.os, b = d.backup;
-  const cov = b ? { protected: ['ok', 'AN TOÀN', 'Có backup'], failing: ['warn', 'THEO DÕI', 'Có job nhưng lỗi'], unprotected: ['crit', 'VƯỢT NGƯỠNG', 'Chưa backup'] }[b.coverage] : null;
-  const backup = b === null ? '' : `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Backup ${cov ? uiPill(...cov) : uiPill('na', 'Không xác định')}</div>
+  const c = d.config, b = d.backup;
+  const backup = b === null ? '' : `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Backup ${enCoverPill(b)}</div>
       ${b.client ? enDl([['Client', `<a class="entity-link" href="#/backup/clients?client=${encodeURIComponent(b.client.client)}" title="Mở client trong Client &amp; RPO">${esc(b.client.client)}</a>${b.matchedBy ? ' ' + uiTag('ghép theo tên', EN_MATCH[b.matchedBy] || '') : ''}`], ['Đánh giá', uiPill(({ ok: 'ok', warn: 'warn', crit: 'crit' })[b.client.status] || 'na', b.client.statusLabel)],
                          ['Policy', enVal((b.client.policies || []).join(', '))], ['Thành công gần nhất', b.client.lastSuccessAt ? esc(spTimeSafe(b.client.lastSuccessAt)) : '—'],
                          ['Đã qua (giờ)', enVal(b.client.hoursSinceSuccess)], ['RPO (giờ)', enVal(b.client.rpoHours)],
                          ['Lỗi liên tiếp', enVal(b.client.consecutiveFail)], ['Kết quả lần cuối', enVal(b.client.lastStatusText)]])
         : '<p class="muted-sub">Không khớp client backup nào (theo tên VM, hostname guest hoặc IP).</p>'}
       <div class="panel-toolbar">${b.client ? `<button class="btn btn-secondary btn-sm" type="button" data-en-restore="${esc(b.client.key)}" data-client="${esc(b.client.client)}"><i data-lucide="history"></i>Điểm khôi phục &amp; giả định</button>` : ''}
-        <a class="btn btn-secondary btn-sm" href="${esc(homeLink('bk-coverage', `cq=${encodeURIComponent(d.name)}&state=all${d.vcenterKey ? `&vc=${encodeURIComponent(d.vcenterKey)}` : ''}`))}">Độ phủ backup VM</a></div></section>`;
+        <a class="btn btn-secondary btn-sm" href="${esc(enCoverageHref(d.name, d.vcenterKey))}">Độ phủ backup VM</a></div></section>`;
   return `
+    <section class="panel" data-en-tab="overview"><div class="panel-title" role="heading" aria-level="2">Hồ sơ nhanh</div>${vmQuickHtml(d)}</section>
     <section class="panel"><div class="panel-head"><div>
       <div class="panel-title" role="heading" aria-level="2">Thông tin VM ${uiTag(c.isPoweredOn ? 'Đang chạy' : 'Tắt')}</div>
       <p class="panel-sub">Cluster ${uiEntityLink('cluster', d.cluster, d.vcenterKey)} · host ${d.host ? uiEntityLink('host', d.host, d.vcenterKey, false) : '—'}</p></div>
       <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-nav-link="history">Xu hướng & biến động</button>
         <button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-os">Hệ điều hành</button></div></div>
       ${enDl([['vCPU', enVal(c.vcpu)], ['RAM (GB)', enVal(c.ramGB)], ['Disk cấp / dùng (GB)', `${enVal(c.diskProvGB)} / ${enVal(c.diskUsedGB)}`],
-              ['Datastore', c.datastore ? uiDsLink(c.datastore) : '—'], ['IP', enVal(c.ipAddress)], ['Hostname guest', enVal(c.guestHostname)],
-              ['VMware Tools', enVal(UI_TOOLS_LABEL[c.toolsStatus] || c.toolsStatus)], ['Không hoạt động (ngày)', enVal(c.lastActivityDays)], ['Tắt (ngày)', enVal(c.powerOffDays)],
-              ...(os ? [['Hệ điều hành', `${enOsName(os)}${os.overridden ? ' ' + uiTag('ghi đè') : ''}`]] : [])])}
+              ['VMware Tools', enVal(UI_TOOLS_LABEL[c.toolsStatus] || c.toolsStatus)], ['Không hoạt động (ngày)', enVal(c.lastActivityDays)], ['Tắt (ngày)', enVal(c.powerOffDays)]])}
     </section>
     ${backup}
     ${enSystemHtml(d)}
@@ -378,8 +429,7 @@ function enSystemHtml(d) {
   const s = d.system;
   const btn = d.canAssignSystem ? `<button class="btn btn-secondary btn-sm" type="button" data-en-assign="${esc(d.ci.id)}" data-en-vm="${esc(d.name)}">${s ? 'Đổi hệ thống' : 'Gán hệ thống'}</button>` : '';
   const body = s ? enDl([['Hệ thống', `${uiSystemLink(s.id, s.name)} <span class="muted-sub mono">${esc(s.code)}</span>`],
-      ['Owner', s.ownerEmail ? `${esc(s.ownerName || '')} <span class="mono">${esc(s.ownerEmail)}</span>` : uiTag('Chưa có owner')],
-      ...(s.deputyEmail ? [['Backup', `${esc(s.deputyName || '')} <span class="mono">${esc(s.deputyEmail)}</span>`]] : []),
+      ...enOwnerRows(s),
       ...((s.supportEmails || []).length || s.supportName ? [['Support (đội dự án)', `${esc(s.supportName || '')}${(s.supportEmails || []).map(e => ` <span class="mono">${esc(e)}</span>`).join(',')}${s.supportContact ? `<span class="muted-sub">${esc(s.supportContact)}</span>` : ''}`]] : []),
       ['Dự án · phòng ban', esc([s.project, s.department].filter(Boolean).join(' · ') || '—')],
       ['Mức quan trọng', uiTag(s.criticalityLabel)], ['Gán bởi', esc(`${({ manual: 'Gán tay', itsm: 'Yêu cầu ServiceDesk' })[s.source] || s.source}${s.assignedBy ? ' · ' + s.assignedBy : ''}`)]])
@@ -734,28 +784,84 @@ function openPalette() {
     dlg.id = 'palDialog';
     dlg.className = 'src-dialog pal-dialog';
     dlg.setAttribute('aria-label', 'Tìm kiếm');
-    dlg.innerHTML = `<input type="text" id="palInput" placeholder="Tìm host, VM, serial, datastore, mã khoản / hợp đồng, trang…" autocomplete="off" aria-controls="palList">
-      <ul class="pal-list" id="palList" role="listbox"></ul><p class="pal-hint">↑ ↓ chọn · Enter mở · Esc đóng</p>`;
+    dlg.innerHTML = `<input type="text" id="palInput" autocomplete="off" aria-controls="palList">
+      <div class="pal-body"><ul class="pal-list" id="palList" role="listbox"></ul><aside class="pal-preview" id="palPreview"></aside></div>
+      <p class="pal-hint">↑ ↓ chọn · Enter mở · Esc đóng</p>`;
     document.body.appendChild(dlg);
+    $('#palPreview').addEventListener('click', palPreviewClick);
     $('#palInput').addEventListener('input', () => { palState.typed = true; palQuery(); });
     $('#palInput').addEventListener('keydown', palKeys);
     $('#palList').addEventListener('click', (e) => { const li = e.target.closest('[data-pal]'); if (li) palGo(Number(li.dataset.pal)); });
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     // closed after typing without picking anything: one "search_none" row on the current page (the typed text is never sent)
-    dlg.addEventListener('close', () => { if (palState.typed && !palState.picked && activeNavId) countNav(activeNavId, 'search_none'); });
+    dlg.addEventListener('close', () => { clearTimeout(palPrev.timer); palPrev.seq++; if (palState.typed && !palState.picked && activeNavId) countNav(activeNavId, 'search_none'); });
   }
   palState.typed = false; palState.picked = false;
+  palPrev.cache.clear();
+  $('#palInput').placeholder = uiWide() ? 'Tìm VM theo tên, IP, hostname — hoặc host, serial, datastore, mã, trang…' : 'Tìm VM, IP, host, serial, trang…';
   $('#palInput').value = '';
   palShow(palRecent().concat(palActions('').concat(palPages('')).slice(0, 12)));
   dlg.showModal();
   $('#palInput').focus();
 }
 
+/* The sub-line of a VM hit says which secondary field matched (built here, not in `sub`). */
+const PAL_MATCH = { ip2: 'IP phụ', hostname: 'hostname' };
+function palSub(it) { return it.type === 'vm' && PAL_MATCH[it.matched] && it.matchedValue ? `${PAL_MATCH[it.matched]} ${it.matchedValue}` : (it.sub || ''); }
+
 function palShow(items, emptyText = 'Không tìm thấy.') {
   palState.items = items; palState.active = 0;
   $('#palList').innerHTML = items.map((it, i) => `<li class="pal-item${i === 0 ? ' active' : ''}" role="option" data-pal="${i}" aria-selected="${i === 0}">
-      <span class="pal-type">${esc(PAL_TYPE[it.type] || it.type)}</span><span class="pal-label">${esc(it.label)}</span><span class="pal-sub">${esc(it.sub || '')}</span></li>`).join('')
+      <span class="pal-type">${esc(PAL_TYPE[it.type] || it.type)}</span><span class="pal-label">${esc(it.label)}</span><span class="pal-sub">${esc(palSub(it))}</span></li>`).join('')
     || `<li class="pal-empty">${esc(emptyText)}</li>`;
+  palPreview();
+}
+
+/* Ctrl K preview (>= 1024 px): the hit's own fields at once, the full VM card after 200 ms on the same row. */
+const palPrev = { timer: null, seq: 0, cache: new Map() };
+function palPreview() {
+  const box = $('#palPreview');
+  if (!box || !uiWide()) return;
+  clearTimeout(palPrev.timer);
+  const seq = ++palPrev.seq;
+  const hit = palState.items[palState.active];
+  if (!hit || hit.type !== 'vm' || !hit.entity) { box.innerHTML = '<p class="muted-sub">Chọn một VM để xem nhanh.</p>'; return; }
+  const key = `${hit.entity.vcenterKey}|${hit.entity.name}`;
+  const draw = (d, note) => { box.innerHTML = palActionsHtml(hit, d) + (note ? `<p class="muted-sub">${esc(note)}</p>` : '') + vmQuickHtml(d, hit); refreshIcons(); };
+  if (palPrev.cache.has(key)) { draw(palPrev.cache.get(key)); return; }
+  draw(null);
+  palPrev.timer = setTimeout(async () => {
+    try {
+      const d = await api.entities.vmCard({ query: { name: hit.entity.name, vcenter: hit.entity.vcenterKey } });
+      if (seq !== palPrev.seq) return;
+      // another VM with the same name (or vCenter) answered: keep the hit's own fields, never copy that VM's IP
+      const ip0 = (hit.vm && hit.vm.ips || [])[0];
+      if (d.vcenterKey !== hit.entity.vcenterKey || (ip0 && !(d.ips || []).includes(ip0))) { draw(null, 'Nhiều VM trùng tên — mở thẻ VM để xem đủ'); return; }
+      palPrev.cache.set(key, d);
+      draw(d);
+    } catch (err) { if (seq === palPrev.seq) draw(null, 'Không tải được chi tiết'); }
+  }, 200);
+}
+
+function palActionsHtml(hit, d) {
+  const hv = hit.vm || {}, ent = hit.entity;
+  const ip = ((d && d.ips) || hv.ips || [])[0] || '', host = (d && d.config ? d.config.guestHostname : hv.guestHostname) || '';
+  const cp = (v, label) => v ? `<button class="btn btn-secondary btn-sm" type="button" data-pal-copy="${esc(v)}">${label}</button>` : '';
+  return `<div class="pal-actions"><button class="btn btn-primary btn-sm" type="button" data-pal-open>Mở thẻ VM</button>
+    ${cp(ip, 'Sao chép IP')}${cp(ent.name, 'Sao chép tên')}${cp(host, 'Sao chép hostname')}
+    ${ip && navItemVisible('assets-ip') ? `<a class="btn btn-secondary btn-sm" href="${esc(homeLink('assets-ip', `ip=${encodeURIComponent(ip)}`))}">Tra IP</a>` : ''}
+    ${featureOn('backup') ? `<a class="btn btn-secondary btn-sm" href="${esc(enCoverageHref(ent.name, ent.vcenterKey))}">Độ phủ backup</a>` : ''}
+    <span class="muted-sub" id="palCopyMsg" role="status"></span></div>`;
+}
+
+async function palPreviewClick(e) {
+  if (e.target.closest('[data-pal-open]')) { palGo(palState.active); return; }
+  if (e.target.closest('a[href]')) { palState.picked = true; $('#palDialog').close(); return; }
+  const b = e.target.closest('[data-pal-copy]');
+  if (!b) return;
+  let msg;
+  try { await navigator.clipboard.writeText(b.dataset.palCopy); msg = 'Đã sao chép'; } catch (err) { msg = 'Không sao chép được — chọn chữ để sao chép'; }
+  const m = $('#palCopyMsg'); if (m) m.textContent = msg;
 }
 
 function palQuery() {
@@ -783,6 +889,7 @@ function palKeys(e) {
     palState.active = (palState.active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
     $$('#palList .pal-item').forEach((li, i) => { li.classList.toggle('active', i === palState.active); li.setAttribute('aria-selected', i === palState.active); });
     const cur = $$('#palList .pal-item')[palState.active]; if (cur) cur.scrollIntoView({ block: 'nearest' });
+    palPreview();
   } else if (e.key === 'Enter') { e.preventDefault(); palGo(palState.active); }
 }
 
