@@ -278,6 +278,6 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   .page-chrome{display:flex;flex-wrap:wrap;align-items:center;}
   .page-chrome>*{min-width:0;}
   .page-chrome>.topbar-scope{flex:1 1 100%;}
-  #pageTabs:is(.page-tabs-many,.page-tabs-grouped){flex:1 1 170px;max-width:none;padding:0;border:0;background:none;}
+  #pageTabs:is(.page-tabs-many,.page-tabs-grouped){flex:1 1 245px;max-width:none;padding:0;border:0;background:none;}
   #pageTabs:is(.page-tabs-many,.page-tabs-grouped):not(.hidden)+.topbar-scope:not(.is-open){flex:0 1 auto;margin-left:0;}
 }
