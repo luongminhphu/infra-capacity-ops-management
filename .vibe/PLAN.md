@@ -15,7 +15,7 @@
 | N6 | "Lần trước xử lý thế nào?" (sự cố / thay đổi / phiếu SDP tương tự trên CI, AI tóm tắt qua ai_platform + Masker) | | done |
 | OW | Cột Owner ở Bảo mật & tuân thủ → Agent tiêu chuẩn (chủ SP 14/12, ưu tiên trước việc tồn đọng): cột + ô lọc Owner, Owner trong Xuất Excel và Excel nhanh (Ma trận, VM thiếu agent); PDF giữ nguyên | chưa có uỷ quyền merge → chờ duyệt | review |
 | X | Việc tồn đọng (chủ SP 14/12, uỷ quyền merge): X1 ký tự điều khiển → 500 Excel, X2 test PDF chẩn đoán theo giờ, X3 khung chi tiết Nhật ký thay đổi, X4 gọn khung app điện thoại | | done (PR #339–#342) — xem HISTORY "X" |
-| AG | Sửa trạng thái *Mất liên lạc* ở Agent tiêu chuẩn (chủ SP 14/12): ô Đạt xét theo lần liên lạc cuối (ngày VN); agent còn liên lạc nhưng báo lỗi = Đạt + ghi chú (chủ SP chọn) | chưa có uỷ quyền merge → chờ duyệt | doing |
+| AG | Sửa trạng thái *Mất liên lạc* ở Agent tiêu chuẩn (chủ SP 14/12): ô Đạt xét theo lần liên lạc cuối (ngày VN); agent còn liên lạc nhưng báo lỗi = Đạt + ghi chú (chủ SP chọn) | chưa có uỷ quyền merge → chờ duyệt | review |
 
 # PLAN AG — Mất liên lạc ở Agent tiêu chuẩn (14/12)
 Nguyên nhân (điều tra chỉ đọc): `compliance.cell_state` đòi `status ∈ {online, updating, enrolling}` VÀ liên lạc ≤ N ngày. Fleet
@@ -30,7 +30,7 @@ Nguyên nhân (điều tra chỉ đọc): `compliance.cell_state` đòi `status 
 - Tiêu chí: test cell_state với degraded / offline / ngày VN biên 23:30 UTC; test parser uninstalled; pytest pass; tài liệu hướng dẫn chi tiết sửa bảng điều kiện.
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| AG-1 | compliance.cell_state + builder ngày VN + fleet uninstalled + agents.js / report_agents ghi chú + test + tài liệu | Cao (số tuân thủ, client nguồn) | doing |
+| AG-1 | compliance.cell_state + builder ngày VN + fleet uninstalled + agents.js / report_agents ghi chú + test + tài liệu | Cao (số tuân thủ, client nguồn) | done |
 
 # Tiếp theo: N6 (chưa lập plan)
 

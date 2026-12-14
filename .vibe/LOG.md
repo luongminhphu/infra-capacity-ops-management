@@ -11,3 +11,4 @@
 - 14/12 AG: bắt đầu; Opus tự sửa (≈5 file nhỏ), Gate 1 + Gate 2 không bỏ (số tuân thủ).
 - 14/12 AG: Gate 1 (F1–F5, F2 offline Rejected) + Gate 2 (F1–F4 sửa, F5 hoãn).
 - 14/12 AG /simplify: biến `day` thay `rank[1]`, gom lambda test thành `_cell`; bỏ qua: builder lưu timestamp đầy đủ (đổi D-AG4, CI ghi lại mỗi lượt).
+- 14/12 AG: pytest 2889 pass / 7 skip; security review không phát hiện; PR mở, chờ duyệt.
