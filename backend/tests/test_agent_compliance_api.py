@@ -57,6 +57,7 @@ def test_report_owner_scope_and_files(seeded, app_):
     d = c.get("/api/agent-compliance").json()
     assert {r["name"] for r in d["rows"]} == {"web01", "<script>x</script>"} and d["total"]["vms"] == 2
     web = next(r for r in d["rows"] if r["name"] == "web01")
+    assert (web["system"], web["ownerName"], web["ownerEmail"]) == ("Hệ thống A", None, "a@corp.example")
     assert web["ip"] == "10.0.0.1" and web["cells"]["hsoc"] == {**web["cells"]["hsoc"], "state": "ok", "weak": True}
     assert web["cells"]["pmp"]["state"] == "na"
     scoped = c.get("/api/agent-compliance", params={"systems": str(seeded["system"])}).json()
@@ -69,6 +70,12 @@ def test_report_owner_scope_and_files(seeded, app_):
     mx = [[cell.value for cell in r] for r in wb["Ma trận"].iter_rows()]
     row = next(r for r in mx if r[0] == "web01")
     assert row[1] == "10.0.0.1" and "Đạt (ghép theo tên)" in row
+    head = next(r for r in mx if r[0] == "VM")
+    assert head[3:6] == ["Hệ thống", "Owner", "HĐH"] and row[3:6] == ["Hệ thống A", "a@corp.example", "Windows"]
+    assert next(r for r in mx if r[0] == "<script>x</script>")[4] is None      # no system: blank owner
+    gaps = [[cell.value for cell in r] for r in wb["VM thiếu agent"].iter_rows()]
+    assert next(r for r in gaps if r[0] == "VM")[2:4] == ["Owner", "Agent"]
+    assert next(r for r in gaps if r[0] == "web01")[2:4] == ["a@corp.example", "Sophos"]
     for path in ("report-technical.pdf", "report-executive.pdf"):
         r = c.get(f"/api/agent-compliance/{path}")
         assert r.status_code == 200 and r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF")
@@ -208,3 +215,11 @@ def test_exemptions_batch_one_transaction_one_audit(seeded, app_):
     db.close()
     assert audits == 2
     assert admin.get("/api/agent-compliance/appliance-rules").json()["vmTotal"] == 2
+
+
+def test_owner_text():
+    from app.report_agents import owner_text
+    assert owner_text({"system": "A", "ownerName": "Nam", "ownerEmail": "n@x"}) == "Nam"
+    assert owner_text({"system": "A", "ownerName": None, "ownerEmail": "n@x"}) == "n@x"
+    assert owner_text({"system": "A", "ownerName": "Nam", "ownerEmail": None}) == "Chưa có owner"      # name without e-mail = no owner
+    assert owner_text({"system": None, "ownerName": None, "ownerEmail": None}) == ""
