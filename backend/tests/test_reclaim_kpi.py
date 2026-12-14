@@ -2,7 +2,7 @@
 import datetime as dt
 
 from app.correlation import index, rules
-from app.showback.reclaim import pick, rightsize_vcpu
+from app.showback.reclaim import pick, ram_candidate, rightsize_ram, rightsize_vcpu
 from test_spend_opex import _login, admin, app_  # noqa: F401  (fixtures)
 
 NOW = dt.datetime(2026, 11, 27, 8, 0)
@@ -16,7 +16,27 @@ def test_rightsize_vcpu():
     assert rightsize_vcpu(8, 10.0, 0) == 8
 
 
+def test_rightsize_ram():
+    assert rightsize_ram(32, 30.0) == 16                   # ceil(32 × 30 / 80) = 12 but never below half (16)
+    assert rightsize_ram(32, 50.0) == 20                   # ceil(20)
+    assert rightsize_ram(8, 10.0) == 4                     # floor 4 GB
+    assert rightsize_ram(16, 90.0) == 16                   # never above today
+
+
+def test_ram_candidate_gates():
+    mem = {"peakPct": 30.0, "trendDays": 29, "totalGB": 31.4}
+    on = {"isPoweredOn": True, "ramGB": 32}
+    assert ram_candidate(on, mem) == 16
+    assert ram_candidate({**on, "isPoweredOn": False}, mem) is None
+    assert ram_candidate(on, None) is None                             # no single trusted host
+    assert ram_candidate(on, {**mem, "trendDays": 20}) is None         # < 28 days
+    assert ram_candidate(on, {**mem, "totalGB": 24.0}) is None         # Zabbix total off by > 10 %
+    assert ram_candidate({"isPoweredOn": True, "ramGB": 6}, {**mem, "totalGB": 6.0}) == 4      # cut of exactly 2 GB
+    assert ram_candidate({"isPoweredOn": True, "ramGB": 5}, {**mem, "totalGB": 5.0}) is None   # 5 → 4: cut < 2 GB
+
+
 def _ctx(**kw):
+
     c = index.Ctx(now=NOW)
     c.fam_ok = {"virtualization": True}
     for k, v in kw.items():
@@ -60,7 +80,7 @@ def test_reclaim_and_kpi_api(app_, admin):
     from app.database import SessionLocal
     from app.models import MetricPoint
     r = admin.get("/api/showback/reclaim")
-    assert r.status_code == 200 and set(r.json()["byKind"]) == {"decommission", "idle", "rightsize", "snapshot"}
+    assert r.status_code == 200 and set(r.json()["byKind"]) == {"decommission", "idle", "rightsize", "rightsize_ram", "snapshot"}
     assert all("systemId" in g for g in r.json()["bySystem"])             # the page links each group to #/systems?id=
     x = admin.get("/api/showback/reclaim.xlsx")
     assert x.status_code == 200 and x.content[:2] == b"PK"

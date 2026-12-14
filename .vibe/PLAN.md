@@ -16,6 +16,41 @@
 | OW | Cột Owner ở Bảo mật & tuân thủ → Agent tiêu chuẩn (chủ SP 14/12, ưu tiên trước việc tồn đọng): cột + ô lọc Owner, Owner trong Xuất Excel và Excel nhanh (Ma trận, VM thiếu agent); PDF giữ nguyên | chưa có uỷ quyền merge → chờ duyệt | review |
 | X | Việc tồn đọng (chủ SP 14/12, uỷ quyền merge): X1 ký tự điều khiển → 500 Excel, X2 test PDF chẩn đoán theo giờ, X3 khung chi tiết Nhật ký thay đổi, X4 gọn khung app điện thoại | | done (PR #339–#342) — xem HISTORY "X" |
 | AG | Sửa trạng thái *Mất liên lạc* ở Agent tiêu chuẩn (chủ SP 14/12): ô Đạt xét theo lần liên lạc cuối (ngày VN); agent còn liên lạc nhưng báo lỗi = Đạt + ghi chú (chủ SP chọn) | chưa có uỷ quyền merge → chờ duyệt | review |
+| GD | Ổ đĩa trong HĐH sắp đầy + đề xuất giảm RAM thừa (chủ SP 14/12, mục #4 đợt gợi ý; duyệt ngoại lệ Zabbix `item.get` / `trend.get`) | chưa có uỷ quyền merge → chờ duyệt | review |
+
+# PLAN GD — Ổ đĩa HĐH sắp đầy + giảm RAM thừa (14/12)
+Mục tiêu: (a) cảnh báo phân vùng trong HĐH (C:, /, /var…) sắp đầy, gắn VM, kể cả khi datastore còn trống; (b) Thu hồi tài nguyên
+có thêm đề xuất *Giảm RAM thừa* theo RAM dùng thật trong HĐH (hiện chỉ có vCPU). Nguồn: Zabbix, chỉ đọc.
+Ngoài phạm vi: trang danh sách riêng / báo cáo PDF mới (xem qua Inbox + thẻ VM + Thu hồi có sẵn), đổi `capacity.py` / `core.js`
+(finding vCPU giữ nguyên), RAM của host, Proxmox / Nutanix guest agent, ghi `trend` thô vào DB.
+- D-GD1 (chủ SP duyệt 14/12): `READ_METHODS` thêm `item.get`, `trend.get` — vẫn so chính xác, output liệt kê tường minh; quy tắc 1 ghi thêm.
+- D-GD2: khoá item theo template chuẩn Zabbix ≥ 5.4 (giả định, chưa kiểm payload HSC): phân vùng `vfs.fs.size[<fs>,pused|total]` và
+  `vfs.fs.dependent.size[<fs>,pused|total]`; RAM `vm.memory.utilization` (Linux) / `vm.memory.util` (Windows). Khoá khác bỏ qua.
+- D-GD3 (Gate 1 F1): hai nhịp. `item.get` (lastvalue / lastclock) mỗi lượt đồng bộ host, lô 500 host, `monitored: true`,
+  `filter {status: 0, state: 0}`, khoá lọc lại bằng regex ở ICO. `trend.get` 30 ngày mỗi `ZABBIX_TREND_HOURS` (mặc định 24), lô
+  ≤ 50 item, output `itemid, clock, num, value_avg, value_max`, không `limit`, ngân sách `ZABBIX_TREND_BUDGET_SECONDS` (mặc định 120)
+  + trần `ZABBIX_TREND_MAX_ITEMS` (mặc định 20 000); hết ngân sách / timeout đầu tiên → dừng, phần cắt ghi `cut` vào `metrics_note`.
+  Chỉ phân vùng `pused` + RAM có trend. Tóm tắt thuần trong client → `zbx_item_state`; không lưu trend thô. Host commit trước, số đo sau.
+- D-GD4 (F2): `zbx_item_state` thay theo host đã đọc xong (host chưa đọc giữ số cũ), mỗi dòng có `measured_at` (= lastclock, 0 → không
+  có số) và `trend_at`; số đo cũ > 24 giờ không lên mức (thẻ VM ghi "số đo cũ"). Lỗi số đo không làm hỏng đồng bộ host, ghi
+  `zbx_source_state.metrics_note` (cột mới vào `additive`); thiếu quyền method ghi rõ method. `metrics_note` nêu "N host không có item khớp
+  khoá" (F6/Q3). Đăng ký `zbx_item_state` ở `orphans.py`.
+- D-GD5 (F4): mức phân vùng ≥ 95 % VƯỢT NGƯỠNG, ≥ 90 % CẢNH BÁO, ≥ 85 % hoặc đầy trong ≤ 30 ngày (≥ 7 ngày trend, độ dốc > 0) THEO DÕI;
+  bỏ qua phân vùng còn trống ≥ 50 GB (trừ dự báo đầy) và `/boot*`, `/snap/*`. Ngưỡng là của ICO (Zabbix vẫn có trigger riêng).
+  Inbox nguồn `guestdisk` "Ổ đĩa trong HĐH": chỉ CẢNH BÁO trở lên hoặc có dự báo đầy; THEO DÕI tĩnh chỉ hiện ở thẻ VM; một mục / VM,
+  link thẻ VM. Đăng ký: `inbox.SOURCE_LABELS` / `PROVIDERS`, `events.SOURCES`, `alert_rules` (mặc định TẮT như contention),
+  `ops_alerts` tiền tố, `owners/profile.FACETS`, `mcp_infra.INCIDENT_SOURCES`. Không vào điểm sức khoẻ / báo cáo tháng (lần này).
+- D-GD6 (F3): RAM đề xuất = max(4, ⌈RAM × đỉnh 30 ngày / 80 %⌉, RAM / 2) GB; chỉ khi: VM bật, ghép Zabbix tin cậy high và đúng một host,
+  `vm.memory.size[total]` lệch `ramGB` ≤ 10 %, trend phủ ≥ 28 ngày, giảm ≥ 2 GB, VM không nằm trong *thu hồi cả VM*. Lý do ghi
+  "đỉnh 30 ngày, không tính cache — cần tắt VM, owner xác nhận". Tiết kiệm = GB giảm × đơn giá RAM showback.
+  "trước → sau" đi trong `reason` (Excel / web / nháp email không thêm cột). KPI `reclaimSaving` nhảy bậc: ghi tài liệu.
+Tiêu chí: test thuần (parse khoá, tóm tắt trend có số, mức phân vùng, `rightsize_ram`), test `call` vẫn chặn method ghi, test demo có
+phân vùng đủ 4 mức + VM RAM thừa; pytest pass; pyflakes; tài liệu + CLAUDE.md quy tắc 1 / bản đồ code.
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| GD-1 | Client Zabbix item.get / trend.get + tóm tắt thuần + `zbx_item_state` + nhịp đọc + DEMO + CLAUDE.md quy tắc 1 | Cao (client nguồn, schema) | done |
+| GD-2 | Dịch vụ phân vùng HĐH theo VM + Inbox `guestdisk` (sự kiện / cảnh báo) + khối thẻ VM | TB | done |
+| GD-3 | Thu hồi: *Giảm RAM thừa* (reclaim.py, Excel, showback.js) + tài liệu | Cao (tiền) | done |
 
 # PLAN AG — Mất liên lạc ở Agent tiêu chuẩn (14/12)
 Nguyên nhân (điều tra chỉ đọc): `compliance.cell_state` đòi `status ∈ {online, updating, enrolling}` VÀ liên lạc ≤ N ngày. Fleet

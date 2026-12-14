@@ -26,7 +26,7 @@ KEEP = {"id", "ci_id", "type", "loai", "level", "status", "source", "direction",
         "ten", "name", "vm", "host"}          # name fields: already tagged by type in the tool (C-102)
 SYSTEM_KEYS = ("id", "code", "name", "project", "department", "ownerEmail", "ownerName", "deputyEmail", "deputyName",
                "supportEmails", "supportName", "supportContact", "managerEmail", "criticality", "env", "source")
-INCIDENT_SOURCES = ["capacity", "backup", "datastore", "snapshot", "alarm", "health", "storage", "hardware", "config",
+INCIDENT_SOURCES = ["capacity", "backup", "datastore", "guestdisk", "snapshot", "alarm", "health", "storage", "hardware", "config",
                     "lifecycle", "contention", "dr", "xcheck", "endpoint", "vcenter"]
 MAX_INCIDENT_WINDOW = 500
 

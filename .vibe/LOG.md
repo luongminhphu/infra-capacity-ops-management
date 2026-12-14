@@ -12,3 +12,11 @@
 - 14/12 AG: Gate 1 (F1–F5, F2 offline Rejected) + Gate 2 (F1–F4 sửa, F5 hoãn).
 - 14/12 AG /simplify: biến `day` thay `rank[1]`, gom lambda test thành `_cell`; bỏ qua: builder lưu timestamp đầy đủ (đổi D-AG4, CI ghi lại mỗi lượt).
 - 14/12 AG: pytest 2889 pass / 7 skip; security review không phát hiện; PR mở, chờ duyệt.
+- 14/12 GD: bắt đầu (Zabbix item.get / trend.get, chủ SP duyệt ngoại lệ); Gate 1 + Gate 2 bắt buộc (client nguồn, schema, tiền).
+- 14/12 GD Gate 1: BLOCK → F1–F6 vào D-GD3..6, F3 loại hệ thống quan trọng Deferred.
+- 14/12 GD-1 done (Sonnet, 29 test, Opus đọc diff: ok); GD-2 giao Sonnet.
+- 14/12 GD-2 done (Sonnet; Opus sửa _items OR → IN + registry config_backup); GD-3 Opus tự làm (reclaim + test + tài liệu).
+- 14/12 GD Gate 2: PASS WITH CONCERNS, F1–F6 sửa (Opus).
+- 14/12 GD /simplify (4 góc): sửa trend trả (out, lỗi), dùng lại version của collect(), bỏ value_avg / freeGB / ciId / need_trend mặc định / mục gd chết ở ops_alerts, _slow_burn + worst + enPct/enVal. Hoãn: wildcard search item.get (chưa kiểm trên Zabbix thật), linear_forecast dùng chung (đổi biên 7 ngày / 3650 ngày), đọc attrs bằng JSON path SQL, upsert thay delete+insert, gộp cổng trend_at nguồn/dòng, hiện metrics_note trên trang Nguồn, FACETS/INCIDENT_SOURCES suy từ SOURCE_LABELS, SLA bỏ nguồn không phải gián đoạn (cần chủ SP).
+- 14/12 GD security review: không phát hiện (quy tắc 1, token, XSS, Excel, không route mới).
+- 14/12 GD pytest 2917 pass / 7 skip (20 phút); PR mở, chờ chủ SP duyệt (chưa có uỷ quyền merge).

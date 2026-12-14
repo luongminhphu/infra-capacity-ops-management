@@ -23,6 +23,7 @@ _RULES: Dict[str, Tuple[str, bool, str]] = {
     "capacity": (" (mốc 90 %)", True, "crit"),
     "backup": (" (mốc 90 %)", True, "crit"),
     "datastore": ("", True, "bad"),
+    "guestdisk": ("", False, "bad"),
     "snapshot": ("", True, "crit"),
     "alarm": ("", True, "crit"),
     "health": ("", True, "bad"),

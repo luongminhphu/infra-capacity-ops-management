@@ -3,6 +3,7 @@
   decommission  VM tắt lâu (vm_off)         — the whole VM cost (disk + backup keep being paid while it is off)
   idle          VM bật nhưng rảnh (vm_idle)  — the whole VM cost
   rightsize     thừa vCPU (vm_overprovision) — vCPU above ceil(vCPU × usage % / ngưỡng %), at least 2, × giá vCPU
+  rightsize_ram thừa RAM (Zabbix, trong HĐH)  — RAM above rightsize_ram(), × giá RAM (D-GD6: one trusted host, ≥ 28 days)
   snapshot      snapshot cũ hơn 7 ngày        — size GB × giá disk
 
 Numbers: capacity.build_compliance_findings (the same codes as Capacity → Phát hiện) and showback.report (the same cost as
@@ -17,7 +18,7 @@ from ..shared.text import vn_num
 
 SNAPSHOT_DAYS = 7
 KIND_LABELS = {"decommission": "Thu hồi VM tắt lâu", "idle": "Thu hồi VM không dùng", "rightsize": "Giảm vCPU thừa",
-               "snapshot": "Xoá snapshot cũ"}
+               "rightsize_ram": "Giảm RAM thừa", "snapshot": "Xoá snapshot cũ"}
 
 
 def rightsize_vcpu(vcpu: int, usage_pct: float, threshold_pct: float) -> int:
@@ -25,6 +26,31 @@ def rightsize_vcpu(vcpu: int, usage_pct: float, threshold_pct: float) -> int:
     if threshold_pct <= 0:
         return vcpu
     return max(2, min(vcpu, math.ceil(vcpu * usage_pct / threshold_pct)))
+
+
+RAM_TARGET_PCT = 80      # peak after the cut stays under this
+RAM_FLOOR_GB = 4
+RAM_MIN_CUT_GB = 2
+RAM_MIN_DAYS = 28
+RAM_TOTAL_TOLERANCE = 0.10   # Zabbix vm.memory.size[total] vs vCenter ramGB: a larger gap = wrong match / ballooning
+
+
+def rightsize_ram(ram_gb: float, peak_pct: float) -> int:
+    """GB that keeps the 30-day peak under RAM_TARGET_PCT: max(floor, ceil(RAM × peak / target), half of today), never above today."""
+    ram = int(math.ceil(ram_gb))
+    return min(ram, max(RAM_FLOOR_GB, math.ceil(ram_gb * peak_pct / RAM_TARGET_PCT), math.ceil(ram_gb / 2)))
+
+
+def ram_candidate(v: Dict[str, Any], mem: Optional[Dict[str, Any]]) -> Optional[int]:
+    """RAM after the cut, or None when D-GD6 says no (VM off, no trusted single host, short trend, total mismatch, small cut)."""
+    ram = float(v.get("ramGB") or 0)
+    if not v.get("isPoweredOn") or not mem or ram <= 0 or mem.get("peakPct") is None or (mem.get("trendDays") or 0) < RAM_MIN_DAYS:
+        return None
+    total = mem.get("totalGB")
+    if not total or abs(total - ram) > ram * RAM_TOTAL_TOLERANCE:
+        return None
+    after = rightsize_ram(ram, float(mem["peakPct"]))
+    return after if ram - after >= RAM_MIN_CUT_GB else None
 
 
 def pick(findings: List[Dict[str, Any]], raw: Dict[Any, Dict[str, Any]], threshold: float) -> List[Any]:
@@ -75,6 +101,22 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
         rows.append({"kind": kind, "kindLabel": KIND_LABELS[kind], "code": f["code"], "vm": v["vm"], "ip": v.get("ip"),
                      "vcenterKey": v.get("vcenterKey"), "system": v.get("system"), "reason": f.get("metric"),
                      "vcpu": v.get("vcpu"), "vcpuAfter": after, "saving": saving})
+    from ..monitoring.service import vm_metrics
+    whole = {(r["vcenterKey"] or "", r["vm"]) for r in rows if r["kind"] in ("decommission", "idle")}
+    for key, m in vm_metrics(db).items():
+        v, x = cost.get(key), raw.get(key)
+        after = ram_candidate(x, m["memory"]) if v is not None and x is not None and key not in whole else None
+        if after is None:
+            continue
+        ram = float(x["ramGB"])
+        saving = int(round((ram - after) * float(prices.get("ram_gb") or 0)))
+        if saving <= 0:
+            continue
+        rows.append({"kind": "rightsize_ram", "kindLabel": KIND_LABELS["rightsize_ram"], "code": None, "vm": v["vm"], "ip": v.get("ip"),
+                     "vcenterKey": v.get("vcenterKey"), "system": v.get("system"),
+                     "reason": f"RAM {vn_num(ram, 0)} GB, đỉnh 30 ngày {vn_num(m['memory']['peakPct'], 1)} % (Zabbix, không tính cache) "
+                               f"→ {after} GB; cần tắt VM, owner xác nhận",
+                     "vcpu": None, "vcpuAfter": None, "saving": saving})
     disk_price = float(((prices.get("disk_gb") or {}).get("")) or 0)
     for s in db.query(VmSnapshotState).filter(VmSnapshotState.oldest_at < now - dt.timedelta(days=SNAPSHOT_DAYS),
                                               VmSnapshotState.size_gb > 0):
