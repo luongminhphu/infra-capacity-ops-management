@@ -1,3 +1,15 @@
+# CHALLENGES — VL Gate 1 (14/12): PASS WITH CONCERNS, không Blocker
+- C-01 Major hit `ip` đã có → Accepted: D5 chỉ đổi thứ tự.
+- C-02 Major D4 kéo N+1 mỗi phím → Accepted: hit chỉ dữ liệu snapshot.
+- C-03 Major chuỗi storage sai đường / thiếu datastore → Accepted: helper chung `backed_by`/`on`, "datastore chính"; G19 (mọi datastore của VM) Deferred.
+- C-04 Major sai cột agent → Accepted: dùng `matrix()` một CI, Zabbix riêng.
+- C-05 Major mức chung mâu thuẫn → Accepted phương án (a): bỏ (5); verdict VM tính cả backup / agent = Deferred, cần chủ sản phẩm quyết.
+- C-06 Minor chi phí `vm_card` → Accepted: spike T-00.
+- C-07 Major khoá net_iface / IP trùng / IP nhiễu → Accepted vào D3.
+- C-08 Minor frontend (trùng dòng, clipboard, vCenter khớp, esc, `sub`) → Accepted vào D9 / T-02.
+- Q4 gộp dòng Client backup / Endpoint vào dòng VM → Deferred.
+- A1 (source_key Proxmox / Nutanix), A2 (máy chủ vật lý weak), A3 (chi phí agent_sources) → kiểm trong T-00 / T-01b.
+
 # CHALLENGES — DR R3 Gate 2 vòng 2 (cuối, 14/12): PASS WITH CONCERNS
 ## F1 [Major] host gán key không có trong danh sách / dòng gán rỗng thành "có license" — Accepted: chỉ key thật của vCenter mới tính; `:eval` → Đang dùng thử, khác → "License không có trong danh sách key" + test.
 ## F2 [Major] key che toàn bộ cùng edition: bản sau bị bỏ — Accepted: cộng total / used, hạn sớm nhất + test + tài liệu.
