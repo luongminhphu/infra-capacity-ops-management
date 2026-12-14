@@ -6,3 +6,4 @@
 
 - 13/12 TL đóng: Gate 1 + Gate 2 hai vòng, /simplify, rà bảo mật tay, pytest 2874 pass / 7 skip; gộp HISTORY "TL".
 - 14/12 Prompt-audit cấu hình Claude Code: chỉ sửa chữ trong CLAUDE.md / cowork.md / 5 skill (dữ kiện cũ, quy tắc giao việc), không đụng code → bỏ Gate 1 / Gate 2 và pytest.
+- 14/12 X3 Gate 1 (Fable): PASS WITH CONCERNS, F1–F8 nhận hết (CHALLENGES X3). X3-1 backend `GET /api/changes/{id}` + test, X3-2 khung giao diện (detail_audit + ui_audit 1440/390 sạch). Dừng theo yêu cầu chủ SP (ưu tiên cột Owner); còn Gate 2, /simplify, pytest toàn bộ.

@@ -205,21 +205,30 @@ def before(db: Session, ci_ids: Iterable[int], at: dt.datetime, limit: int = 100
     return _rows(db, rows)
 
 
-def failure_marks(changes: List[Any], incidents: Dict[int, List[dt.datetime]], window: dt.timedelta = FAIL_WINDOW) -> List[bool]:
-    """changes = [(at, ci_id)], incidents = ci_id → opened_at. Each incident marks only the LAST change on its CI before it,
-    when that change is at most `window` earlier — one incident is one failed change, not every edit of the day."""
+def _credit(changes: List[Any], incidents: Dict[int, List[Any]], window: dt.timedelta = FAIL_WINDOW) -> List[Any]:
+    """The one rule: each incident credits only the LAST change on its CI before it, when that change is at most `window` earlier.
+    changes = [(at, ci_id)], incidents = ci_id → [(opened_at, key)] → [(change index, key, ci_id)]."""
     by: Dict[int, List[Any]] = {}
     for i, (at, ci) in enumerate(changes):
         if ci:
             by.setdefault(ci, []).append((at, i))
-    out = [False] * len(changes)
+    out = []
     for ci, opened in incidents.items():
         xs = sorted(by.get(ci, []))
         ats = [a for a, _ in xs]
-        for t in opened:
+        for t, key in opened:
             j = bisect.bisect_left(ats, t) - 1
             if j >= 0 and t - ats[j] <= window:
-                out[xs[j][1]] = True
+                out.append((xs[j][1], key, ci))
+    return out
+
+
+def failure_marks(changes: List[Any], incidents: Dict[int, List[dt.datetime]], window: dt.timedelta = FAIL_WINDOW) -> List[bool]:
+    """changes = [(at, ci_id)], incidents = ci_id → opened_at. Each incident marks only the LAST change on its CI before it,
+    when that change is at most `window` earlier — one incident is one failed change, not every edit of the day."""
+    out = [False] * len(changes)
+    for i, _, _ in _credit(changes, {ci: [(t, None) for t in ts] for ci, ts in incidents.items()}, window):
+        out[i] = True
     return out
 
 
@@ -250,33 +259,81 @@ def _cluster_labels(db: Session, ids: List[int]) -> Dict[int, str]:
     return {i: f"{n} ({vc})" if n in dup and vc else n for i, (n, vc) in rows.items()}
 
 
-def _marked(db: Session, since: dt.datetime, until: dt.datetime, osc=None, ids: Any = _UNSET) -> List[Any]:
-    """Reference set of change actions done by a person in [since, until) → [(id, at, kind, ci_id, followed)], where followed =
-    an incident (visible sources only) opened on the same CI within FAIL_WINDOW after it (see failure_marks)."""
+def _marked_core(db: Session, since: dt.datetime, until: dt.datetime, osc=None, ids: Any = _UNSET):
+    """→ (rows [(id, at, kind, ci_id)], marks, incidents {id: (opened_at, title, level, status, cis)}, credits {(incident id, ci id): change id})."""
     from .models import OpsEvent, OpsIncident
     from .service import _hidden_sources
     # Changes up to until + FAIL_WINDOW credit incidents too (a later change on the CI takes the incident), then only [since, until) is kept.
     rows = _period(db, since, until + FAIL_WINDOW, osc, ids).filter(ChangeLog.kind.in_(CHANGE_ACTIONS), ChangeLog.user_name.isnot(None)) \
-        .with_entities(ChangeLog.id, ChangeLog.at, ChangeLog.kind, ChangeLog.ci_id).all()
-    iq = db.query(OpsIncident.id, OpsIncident.opened_at, OpsIncident.ci_id, OpsIncident.root_ci_id) \
+        .order_by(ChangeLog.at, ChangeLog.id).with_entities(ChangeLog.id, ChangeLog.at, ChangeLog.kind, ChangeLog.ci_id).all()
+    iq = db.query(OpsIncident.id, OpsIncident.opened_at, OpsIncident.ci_id, OpsIncident.root_ci_id, OpsIncident.title,
+                  OpsIncident.peak_level, OpsIncident.status) \
         .filter(OpsIncident.opened_at > since, OpsIncident.opened_at <= until + FAIL_WINDOW)
     hidden = _hidden_sources(db)
     if hidden:
         iq = iq.filter(OpsIncident.source.notin_(hidden))
     incs = iq.all()
-    cis: Dict[int, set] = {i: {c for c in (ci, root) if c} for i, _, ci, root in incs}
-    ids = list(cis)
-    for k in range(0, len(ids), 500):
-        for iid, ci in db.query(OpsEvent.incident_id, OpsEvent.ci_id).filter(OpsEvent.incident_id.in_(ids[k:k + 500]), OpsEvent.ci_id.isnot(None)).distinct():
+    cis: Dict[int, set] = {r[0]: {c for c in (r[2], r[3]) if c} for r in incs}
+    iids = list(cis)
+    for k in range(0, len(iids), 500):
+        for iid, ci in db.query(OpsEvent.incident_id, OpsEvent.ci_id).filter(OpsEvent.incident_id.in_(iids[k:k + 500]), OpsEvent.ci_id.isnot(None)).distinct():
             cis[iid].add(ci)
-    by_ci: Dict[int, List[dt.datetime]] = {}
-    for iid, opened, _, _ in incs:
-        for c in cis[iid]:
-            by_ci.setdefault(c, []).append(opened)
-    for xs in by_ci.values():
-        xs.sort()
-    marks = failure_marks([(r[1], r[3]) for r in rows], by_ci)
+    by_ci: Dict[int, List[Any]] = {}
+    for r in incs:
+        for c in cis[r[0]]:
+            by_ci.setdefault(c, []).append((r[1], r[0]))
+    credit = _credit([(r[1], r[3]) for r in rows], by_ci)
+    marks = [False] * len(rows)
+    for i, _, _ in credit:
+        marks[i] = True
+    return (rows, marks, {r[0]: (r[1], r[4], r[5], r[6], cis[r[0]]) for r in incs},
+            {(iid, ci): rows[i][0] for i, iid, ci in credit})
+
+
+def _marked(db: Session, since: dt.datetime, until: dt.datetime, osc=None, ids: Any = _UNSET) -> List[Any]:
+    """Reference set of change actions done by a person in [since, until) → [(id, at, kind, ci_id, followed)], where followed =
+    an incident (visible sources only) opened on the same CI within FAIL_WINDOW after it (see failure_marks)."""
+    rows, marks, _, _ = _marked_core(db, since, until, osc, ids)
     return [(*r, bad) for r, bad in zip(rows, marks) if r[1] < until]
+
+
+def detail(db: Session, change_id: int, now: Optional[dt.datetime] = None) -> Optional[Dict[str, Any]]:
+    """One change for the detail pane: the row, the incidents that followed it (and which change each one is credited to),
+    the incident it is by itself (point events) and the other changes on the same CI within a day."""
+    from .models import OpsEvent, OpsIncident
+    from .service import _hidden_sources
+    r = db.get(ChangeLog, change_id)
+    if r is None:
+        return None
+    now = now or dt.datetime.utcnow()
+    item = _rows(db, [r])[0]
+    reason = "no_user" if r.user_name is None else "not_action" if r.kind not in CHANGE_ACTIONS else "recent" if r.at >= now - FAIL_WINDOW else None
+    incidents: List[Dict[str, Any]] = []
+    nearby: List[Dict[str, Any]] = []
+    flag = False if reason is None else None      # no CI: a person's old action is in the reference set, never followed
+    if r.ci_id:
+        # Same call as listing, window moved to this change: incidents in (at, at + FAIL_WINDOW], changes from at - FAIL_WINDOW.
+        rows, marks, incs, credit = _marked_core(db, r.at - FAIL_WINDOW, r.at + dt.timedelta(microseconds=1))
+        if reason is None:
+            flag = next((bad for x, bad in zip(rows, marks) if x[0] == r.id), None)
+        for iid, (opened, title, level, status, cis) in sorted(incs.items(), key=lambda kv: (kv[1][0], kv[0])):
+            if r.ci_id in cis and r.at < opened <= r.at + FAIL_WINDOW:
+                incidents.append({"id": iid, "title": title, "level": level, "status": status, "openedAt": _iso(opened),
+                                  "creditedChangeId": credit.get((iid, r.ci_id))})
+        near = (db.query(ChangeLog).filter(ChangeLog.ci_id == r.ci_id, ChangeLog.id != r.id, ChangeLog.at >= r.at - FAIL_WINDOW,
+                                           ChangeLog.at <= r.at + FAIL_WINDOW)
+                .order_by(ChangeLog.at.desc(), ChangeLog.id.desc()).limit(20).all())
+        nearby = _rows(db, near)
+    own = None
+    if r.kind in POINT_LEVEL and "vcenter" not in _hidden_sources(db):
+        i = (db.query(OpsIncident).join(OpsEvent, OpsEvent.incident_id == OpsIncident.id)
+             .filter(OpsEvent.source == "vcenter", OpsEvent.event_key == f"vce|{r.vcenter_key}|{r.vc_event_id}", OpsEvent.transition == "open")
+             .order_by(OpsEvent.id).first())
+        if i:
+            own = {"id": i.id, "title": i.title, "level": i.peak_level, "status": i.status, "openedAt": _iso(i.opened_at)}
+    item["followedByIncident"] = flag
+    item["followedReason"] = reason
+    return {"item": item, "incidents": incidents[:20], "ownIncident": own, "nearby": nearby}
 
 
 def failure_stats(db: Session, months: int = 12, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
