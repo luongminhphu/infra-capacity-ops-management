@@ -1864,3 +1864,4 @@ tr.ro-hit>td{background:var(--selected-bg);}
 }
 .mc-cal .mc-c b{display:inline-block;min-width:1.6em;padding:0 var(--space-1);border-radius:var(--radius-pill);background:var(--brand-tint);border:1px solid var(--brand-tint-border);text-align:center;color:var(--text-primary);}
 .ag-filters select{max-width:240px;}      /* long system / owner labels must not stretch the toolbar */
+.rc-path{display:block;overflow-wrap:anywhere;}

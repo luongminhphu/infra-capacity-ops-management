@@ -153,3 +153,25 @@ def test_confirm_over_http(synced, admin):  # noqa: F811
     r = admin.post("/api/vcaccess/confirm", json={"items": [{"id": row["id"], "grantHash": row["grantHash"]}, {"id": 999999, "grantHash": "old"}], "note": "ok"})
     assert r.status_code == 200 and r.json() == {"confirmed": 1, "skipped": 1}
     assert admin.post("/api/vcaccess/confirm", json={"items": [], "note": ""}).status_code == 422
+
+
+def test_browse_role_allowed_only_on_vcenter_with_datastore_scan(app_, admin, monkeypatch):  # noqa: F811
+    from app.collectors import scheduler
+    from app.config import VCenterConfig, get_settings
+    db = SessionLocal()
+    _clean(db)
+    for k in KEYS:
+        cfg = VCenterConfig(k, k, "demo", 443, "u", "p", False, demo=True, ds_scan=True)
+        assert scheduler.sync_vcenter(db, cfg, get_settings()).status == "ok"
+    try:
+        for scan, want, texts in ((True, ("ok", 0), ("", "Datastore.Browse (quét datastore)")), (False, ("bad", 1), ("Datastore.Browse", ""))):
+            monkeypatch.setattr(service, "get_settings", lambda s=scan: NS(vcenters=lambda: [
+                NS(key="vca1", name="VCA1", platform="vmware", ds_scan=s)]))
+            d = admin.get("/api/vcaccess").json()
+            v = d["vcenters"][0]
+            assert (v["icoStatus"], d["summary"]["V01"]) == want and (v["icoExtraText"], v["icoAllowedText"]) == texts
+            ico = [r for r in d["builtin"] if r["kind"] == "ico"]
+            assert ico and ico[0]["tier"] == "B" and ico[0]["roleName"] == "ICO-ReadOnly-Browse"
+    finally:
+        _clean(db)
+        db.close()

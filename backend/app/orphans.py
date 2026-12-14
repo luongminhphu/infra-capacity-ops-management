@@ -25,6 +25,7 @@ from .ipam.models import IpamHost, IpamNetwork, IpamSourceState, IpamVlan
 from .itsm.models import ItsmRequest, ItsmSourceState
 from .monitoring.models import ZbxHost, ZbxItemState, ZbxSourceState
 from .std_agents.models import StdAgentHost, StdAgentSourceState
+from .dsfiles.models import DsFileFinding, DsScanState
 from .vcaccess.models import VcAccessState, VcPermState
 from .flex.models import FlexComponent, FlexNode, FlexSourceState
 from .hardware.models import (
@@ -54,6 +55,7 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
         ("Sức khoẻ host", HostHealthState, "vcenter_key"), ("Phân loại HĐH sửa tay", VmOsOverride, "vcenter_key"),
         ("Phạm vi backup", BackupScopeRule, "vcenter_key"),
         ("Quyền vCenter (đọc)", VcAccessState, "vcenter_key"), ("Quyền vCenter", VcPermState, "vcenter_key"),
+        ("File datastore mồ côi", DsFileFinding, "vcenter_key"), ("Trạng thái quét datastore", DsScanState, "vcenter_key"),
         ("Card mạng / IP (đối soát)", NetIface, "source_key", NetIface.source_kind == "vcenter"),
     ],
     "netbackup": [

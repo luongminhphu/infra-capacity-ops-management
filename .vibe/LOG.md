@@ -18,3 +18,11 @@
 - 14/12 DR R1 Gate 2: PASS WITH CONCERNS, G2-F1..F5 sửa (Proxmox nfs → chỉ vCenter VMware đang khai).
 - 14/12 DR R1 /simplify (4 góc): bỏ cờ object (dùng kind), rcSystem dùng chung, bỏ lọc trùng keys, min thay sorted, json.loads gọn, NFS '/' như infra, Settings.vmware_vcenters() (rollout / lifecycle / hardware demo / reclaim), by_sys trước khi thêm datastore, Excel 'hạ tầng'. Hoãn: vcaccess giữ biểu thức cũ (test mock get_settings bằng SimpleNamespace); helper backing_identity chung với infra._match; Proxmox ds_vm không bao giờ điền (vmCount luôn 0) — sửa ở client nguồn, PR riêng.
 - 14/12 DR R1: pytest 2919 pass / 7 skip (19 phút); rà bảo mật tay không phát hiện (không route mới, tên datastore qua esc / uiDsLink, Excel qua _write_rows); PR mở, chờ duyệt.
+- 14/12 DR R1 merge (PR #345, chủ SP). R2 bắt đầu: plan vào PLAN.md (đã gồm C-F1..F8; thu hẹp: chỉ datastore một vCenter, không tiền, trong trang Dọn rác).
+- 14/12 DR R2 Gate 1 vòng 2: PASS WITH CONCERNS, F1–F10 nhận (F4 tách Task: Rejected). Task R2-0..R2-3.
+- 14/12 R2-0 (Opus), R2-1, R2-2a (Sonnet) xong + test mục tiêu pass; R2-2b đang làm.
+- 14/12 R2-2b xong; Opus sửa: datastore bị blocked không quét lại mỗi vòng (chỉ skipped do shared / không backing mới coi như chưa quét) + test.
+- 14/12 R2-3 xong; Gate 2 vòng 1 PASS WITH CONCERNS, F1–F8 sửa (trừ nhãn snapshot), test mục tiêu 47 pass.
+- 14/12 /simplify: 4 góc, sửa hầu hết (R2-S); dsscan chạy task nền + kiểm leader. Bỏ: browseOnly giữ (A3), _when giữ tz-aware, GIB hằng riêng (nhỏ). Gate 2 vòng 2 đang chạy.
+- 14/12 Gate 2 vòng 2 PASS WITH CONCERNS: F1–F4 sửa, Q1 hoãn (cần vCenter thật).
+- 14/12 pytest toàn bộ 2950 pass / 1 lỗi phụ thuộc thứ tự (test demo dsfiles để lại dữ liệu sync → sửa, chạy lại 274 test liên quan pass). PR R2 mở.

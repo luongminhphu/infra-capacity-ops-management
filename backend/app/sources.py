@@ -146,7 +146,7 @@ def to_config(row: DataSource):
                              password=_secret(row, "password_enc"), verify_ssl=bool(row.verify_ssl), demo=bool(row.demo),
                              ca_pem=row.ca_pem or "", origin="ui",
                              timeout=_positive_int(_opts(row).get("timeout")), platform=KIND_PLATFORM[row.kind],
-                             agent=bool(_opts(row).get("guestAgent")))
+                             agent=bool(_opts(row).get("guestAgent")), ds_scan=row.kind == "vcenter" and bool(_opts(row).get("datastoreScan")))
     o = _opts(row)
     return NetBackupConfig(key=row.key, name=row.name, host=row.host, port=row.port,
                            api_key=_secret(row, "api_key_enc"), username=row.username or "",
@@ -494,6 +494,8 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
             raise SourceError("Cần user + mật khẩu Prism Element role Viewer (chỉ đọc).")
     elif not row.demo and not (row.username and row.password_enc):
         raise SourceError("Cần user + mật khẩu của tài khoản vCenter chỉ đọc.")
+    if kind == "vcenter":
+        row.options = json.dumps({**_opts(row), "datastoreScan": bool(data.get("datastoreScan"))})
     if "enabled" in data:
         row.enabled = bool(data.get("enabled"))
     if "credentialExpires" in data:
@@ -549,6 +551,7 @@ def public(row: DataSource) -> Dict[str, Any]:
         "serialColumn": o.get("serialColumn"), "macColumn": o.get("macColumn"), "updatedBy": row.updated_by,
         "templates": o.get("templates"), "backfillFrom": o.get("backfillFrom"), "ratePerMin": o.get("ratePerMin"),
         "intervalMinutes": o.get("intervalMinutes"), "guestAgent": bool(o.get("guestAgent")),
+        "datastoreScan": row.kind == "vcenter" and bool(o.get("datastoreScan")),
         "credentialExpires": row.credential_expires.isoformat() if row.credential_expires else None,
         "credentialDaysLeft": credential_days_left(row), "credentialLevel": credential_level(credential_days_left(row)),
         "updatedAt": row.updated_at.isoformat() + "Z" if row.updated_at else None,

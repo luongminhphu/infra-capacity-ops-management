@@ -15,7 +15,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                        f"{d['total']['count']} đề xuất · {vn_num(d['total']['saving'])} đ / tháng theo đơn giá showback năm {d['year']}", 10)
     _write_rows(ws, row, ["Đề xuất", "Mã đối soát", "Đối tượng", "IP", "vCenter", "Hệ thống", "Owner", "Lý do", "vCPU sau", "Tiết kiệm / tháng (đ)"],
                 [[r["kindLabel"], r["code"], r["vm"], r["ip"], r["vcenterKey"],
-                  f"{r['system']['code']} — {r['system']['name']}" if r["system"] else "hạ tầng" if r["kind"] == "empty_datastore" else "", (r["system"] or {}).get("ownerEmail"),
+                  f"{r['system']['code']} — {r['system']['name']}" if r["system"] else "hạ tầng" if r.get("object") else "", (r["system"] or {}).get("ownerEmail"),
                   r["reason"], r["vcpuAfter"], r["saving"]] for r in d["items"]])
     _widths(ws, {"A": 22, "B": 12, "C": 28, "D": 16, "E": 10, "F": 30, "G": 28, "H": 50, "I": 9, "J": 18})
     ws2 = wb.create_sheet("Theo hệ thống")

@@ -17,7 +17,7 @@
 | X | Việc tồn đọng (chủ SP 14/12, uỷ quyền merge): X1 ký tự điều khiển → 500 Excel, X2 test PDF chẩn đoán theo giờ, X3 khung chi tiết Nhật ký thay đổi, X4 gọn khung app điện thoại | | done (PR #339–#342) — xem HISTORY "X" |
 | AG | Sửa trạng thái *Mất liên lạc* ở Agent tiêu chuẩn (chủ SP 14/12): ô Đạt xét theo lần liên lạc cuối (ngày VN); agent còn liên lạc nhưng báo lỗi = Đạt + ghi chú (chủ SP chọn) | chưa có uỷ quyền merge → chờ duyệt | review |
 | GD | Ổ đĩa trong HĐH sắp đầy + đề xuất giảm RAM thừa (chủ SP 14/12, mục #4 đợt gợi ý; duyệt ngoại lệ Zabbix `item.get` / `trend.get`) | | done (PR #344) — xem HISTORY "GD" |
-| DR | Dọn rác hệ thống (chủ SP 14/12, mục #7 + gom): R1 đổi Thu hồi tài nguyên thành *Dọn rác hệ thống* + datastore không còn VM; R2 VMDK / thư mục VM mồ côi (ngoại lệ `Datastore.Browse`, chủ SP duyệt); sau đó R3 license vSphere (Global.Licenses), R4 storage policy (StorageProfile.View), R5 vLCM chỉ đọc — mỗi bước một PR | chưa có uỷ quyền merge → chờ duyệt | R1 review |
+| DR | Dọn rác hệ thống (chủ SP 14/12, mục #7 + gom): R1 đổi Thu hồi tài nguyên thành *Dọn rác hệ thống* + datastore không còn VM; R2 VMDK / thư mục VM mồ côi (ngoại lệ `Datastore.Browse`, chủ SP duyệt); sau đó R3 license vSphere (Global.Licenses), R4 storage policy (StorageProfile.View), R5 vLCM chỉ đọc — mỗi bước một PR | chủ SP merge R1 (PR #345, 14/12 22:03) | R1 done · R2 review (PR chờ chủ SP duyệt) |
 
 # PLAN DR — Dọn rác hệ thống (14/12)
 Chủ SP 14/12: "dựa trên thông tin hiện có, bổ sung tính năng dọn rác hệ thống, VM không còn dùng / ít dùng … gom về 1 function như cách
@@ -42,6 +42,72 @@ pytest pass; pyflakes; DEMO 1440 + 390 px trang Dọn rác hệ thống (ui_audi
 |----|-------|--------|------------|
 | R1-1 | reclaim.py loại empty_datastore + test; đổi nhãn backend (exports, Excel) | Cao (tiền) | done |
 | R1-2 | showback.js cột Đối tượng + dòng datastore; nhãn routes / index.html / reports.js; tài liệu | TB | done |
+
+## R2 — VMDK / thư mục VM mồ côi (ngoại lệ `Datastore.Browse`, chủ SP duyệt 14/12 12:04 "Đồng ý, bật theo từng vCenter")
+Nháp + Gate 1 vòng 1: thư mục dự án `orphan-vmdk/` (C-F1…C-F8 chép vào CHALLENGES). Plan dưới đây đã gồm các quyết định đó.
+Ngoài phạm vi: xoá / di chuyển / unregister (quy tắc 1); Proxmox / Nutanix / vSAN / vVol; datastore thấy ở > 1 vCenter (bỏ qua, ghi
+trạng thái — hoãn ghép tập "đang dùng" giữa vCenter); ISO, .vswp riêng, glob loại trừ ở Cài đặt, PDF, gợi ý VM, tiền; Inbox / sự kiện.
+- D-R2-1 Quy tắc 1 thêm: chỉ `HostDatastoreBrowser.SearchDatastoreSubFolders_Task` (lấy `Datastore.browser`), spec `FileQuery` thô +
+  `details` (fileType, fileSize, modification); chờ Task bằng `RetrievePropertiesEx` đọc `info.state` / `info.error` / `info.result`
+  của chính Task (không `WaitForTask` / `CreateFilter` / `WaitForUpdatesEx` / `CancelTask`); cấm `SearchDatastore_Task` khác, `FileManager`,
+  `VirtualDiskManager`, `Delete*` / `Move*`, HTTP `/folder`. Quyền `Datastore.Browse` (role tuỳ biến Read-Only + Browse).
+- D-R2-2 Opt-in theo vCenter: `VCenterConfig.ds_scan` (options `datastoreScan` của `data_sources` + biến `VCENTER_i_DATASTORE_SCAN`),
+  ô chọn ở form nguồn vCenter VMware (`sources.js`), mặc định tắt.
+- D-R2-3 Job `dsscan` ở leader, bước CUỐI vòng (sau mọi bước khác), try/except như `tls`, khoá riêng `source_lock("dsscan", key)`.
+  Mỗi vòng: mỗi vCenter bật tối đa MỘT datastore (quét lâu nhất trước), mỗi datastore ≤ 1 lần / `DSSCAN_HOURS` (168); ngân sách cả vòng
+  `DSSCAN_BUDGET_SECONDS` (900), Task timeout `DSSCAN_TASK_TIMEOUT` (300) → dừng vCenter đó vòng này, datastore nghỉ đủ chu kỳ.
+  Giành lượt: ghi `scanned_at` + commit TRƯỚC khi tạo Task (pod thứ hai / restart không quét lại).
+- D-R2-4 Datastore được quét: VMFS / NFS / NFS41, accessible, không bảo trì, backing (khoá như R1) chỉ thấy ở vCenter này trong số vCenter
+  VMware đã khai; khác → trạng thái `skipped` + lý do.
+- D-R2-5 Trong cùng phiên quét: đọc `layoutEx.file` + `summary.config.vmPathName` + `runtime.connectionState` + `datastore` của MỌI VM
+  (kể cả template) bằng PropertyCollector theo lô → tập "đang dùng" (đường dẫn chuẩn hoá: `[ds] path` → (ds, path lower-case)).
+  VM không `connected` hoặc `layoutEx.file` rỗng mà có `vmPathName` → datastore của VM đó KHÔNG ra finding lượt này (ghi lý do).
+- D-R2-6 Phân loại (thuần, `dsfiles/rules.py`): bỏ thư mục loại trừ (`.sdd.sf`, `.vSphere-HA`, `.dvsData`, `.naa.*`, `.locker`, `.iorm.sf`,
+  `.vmkdump`, `vmkdump`, `contentlib-*`, `fcd`, `catalog`, `kubevols`, `hbr*`, `.vmware-hbr`, `vCLS*`, `scratch`, `.snapshot`); thư mục có file
+  sửa < 7 ngày, có `.vswp` hoặc `*.lck` / `.lck-*` = đang được dùng ngoài ICO → bỏ cả thư mục. Thư mục có `.vmx` không thuộc VM nào và không
+  file nào trong tập đang dùng → `unregistered` (một dòng, tổng GB). Còn lại: descriptor `.vmdk` không trong tập → `snapshot` nếu
+  `-NNNNNN.vmdk`, khác → `vmdk`; kích thước gộp `-flat` / `-delta` / `-sesparse` / `-ctk` / `-digest` / `-rdm(p)` cùng gốc.
+- D-R2-7 Bảng (quy tắc 4, mới): `ds_scan_state` (vcenter_key, ds_key, ds_name, scanned_at, finished_at, status ok / error / skipped /
+  no_permission / running, note, file_count) và `ds_file_finding` (vcenter_key, ds_key, path, kind, size_gb, modified_at, first_seen,
+  last_seen, seen_count) — thay theo datastore sau lượt quét xong, giữ `first_seen` / tăng `seen_count`; `orphans.py` họ vcenter,
+  `config_backup` EXCLUDED.
+- D-R2-8 Dọn rác hệ thống: loại `orphan_vmdk` "VMDK mồ côi", `orphan_snapshot` "Delta snapshot sót", `unregistered_vm` "Thư mục VM chưa
+  đăng ký" — chỉ dòng `seen_count ≥ 2` và `last_seen` ≤ 1,5 × `DSSCAN_HOURS`; không tiền (như datastore trống), lý do ghi đường dẫn, GB,
+  sửa cuối, "quét lúc", "ứng viên — kiểm trước khi xoá"; ẩn khi bật bộ lọc Owner; khối "Quét datastore" (vCenter bật, datastore đã quét /
+  lỗi / bỏ qua) trên trang. Excel sẵn có mang dòng mới (quy tắc 10 không cần thẻ mới).
+- D-R2-9 `vcaccess`: ICO được phép `Datastore.Browse` — V01 không báo khi quyền ngoài chỉ-đọc ⊆ {Datastore.Browse} và role gán cho ICO chỉ
+  có System.* + Datastore.Browse; test.
+- D-R2-10 DEMO: `demo_generator.collect_files` cây file khớp VM demo + mồ côi đủ 3 loại + 1 file mới + 1 thư mục loại trừ + 1 thư mục có .vswp.
+Giả định chưa kiểm trên vCenter thật: A1 linked / instant clone liệt kê đĩa cha trong `layoutEx.file`; A2 `FileQuery` trả `-flat` kèm cỡ thật;
+A3 datastore ≥ 10.000 file xong trong 300 s; A4 `-ctk` / `-digest` / `-rdm` có trong `layoutEx.file`; A6 Task bỏ sau timeout tự kết thúc;
+A7 VMFS ẩn `.lck` (chỉ NFS thấy).
+Tiêu chí: test thuần rules (loại trừ, đang dùng ngoài ICO, 3 loại, gộp cỡ, VM không connected chặn datastore); test client fake nghiêm
+(ngoài whitelist → raise, timeout không tạo Task thứ hai cùng vòng, ngân sách); test lịch / giành lượt / chỉ vCenter bật; test vcaccess;
+test reclaim (seen_count, quá hạn, owner); pytest pass; pyflakes; ui_audit 1440 + 390; gen_api_client nếu route đổi.
+Sau Gate 1 vòng 2 (CHALLENGES "R2 Gate 1 vòng 2"), bổ sung / thay:
+- D-R2-11 Hợp đồng dữ liệu (để R2-1 và R2-2a làm song song): client / demo trả `{"files": [{"folder": "[ds] a/b/", "name": "x-flat.vmdk",
+  "sizeBytes": int, "modified": "ISO Z" | None}], "used": ["[ds] a/b/x.vmdk", …], "vmxDirs": ["[ds] a/", …], "blocked": str | None}`
+  (chuỗi thô của vSphere; mọi chuẩn hoá ở `dsfiles/rules.py`). `blocked` ≠ None = không ra finding (lý do hiển thị).
+- D-R2-12 Đọc VM SAU Task: mọi VM (kể cả template) đọc rẻ `summary.config.vmPathName`, `runtime.connectionState`, `datastore`; `layoutEx.file`
+  chỉ cho VM có datastore đang quét trong `datastore` hoặc `datastore` rỗng. VM không `connected` mà `datastore` rỗng hoặc `vmPathName` không
+  tách được về datastore đã biết (kể cả `[] /vmfs/…`) → `blocked` cho cả vCenter; VM không `connected` / `layoutEx` rỗng trên datastore đang quét → `blocked`.
+- D-R2-13 Mỗi vòng (không Task) với vCenter bật có finding: đọc lại tập đang dùng của các datastore có finding (`read_used`) → xoá finding đã có chủ.
+- D-R2-14 Rules: loại trừ theo MỌI đoạn tổ tiên (+ `.zfs`, `lost+found`); thư mục có file `hbr*` → bỏ cả thư mục; `.vmtx` như `.vmx`; nhóm gốc
+  (descriptor / `-flat` / `-delta` / `-sesparse` / `-ctk` / `-digest` / `-rdm(p)`) đang dùng nếu bất kỳ thành viên nào trong tập; `-flat` /
+  `-delta` / `-sesparse` lẻ → `vmdk` / `snapshot`; `-ctk` / `-digest` lẻ bỏ; `-rdm(p)` không cộng cỡ; cỡ ghi "tối đa" (thin chưa đo).
+- D-R2-15 Backing rỗng → `skipped` (không dùng khoá dự phòng); hàm khoá backing tách khỏi `empty_datastores`, R1 / R2 dùng chung.
+- D-R2-16 Job `dsscan` chạy sau `record_round`, `_beat` trước / sau; Task timeout → vCenter nghỉ 24 giờ (`ds_scan_state` dòng `ds_key = "*"`).
+- D-R2-17 V01 (R2-0): predicate thuần `rules.ico_allowed(privs, allowed)` dùng cho `findings` và `icoStatus`; `allowed = {Datastore.Browse}` chỉ khi
+  `cfg.ds_scan`; chỉ dòng `kind == "ico"`; `tier()` không đổi (người có Browse vẫn bậc B); `icoExtra` thật vẫn hiển thị.
+- D-R2-18 Không route mới: trạng thái quét đi trong payload `/api/showback/reclaim` (`scan`); dòng có `object` "datastore" / "file";
+  KPI gộp một thẻ "File mồ côi" (số dòng + GB); DEMO seed `seen_count ≥ 2`; bảng hiện hết dòng khi lọc theo loại.
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| R2-0 | vcaccess: ICO được `Datastore.Browse` khi vCenter bật quét (predicate chung findings + icoStatus, cờ `browseOnly` trong JSON roles, demo, test) | Cao (auth) | done |
+| R2-1 | `vcenter/dsfiles.py` client (browse Task + chờ + đọc VM) + demo `collect_files` + `VCenterConfig.ds_scan` (env, sources.py, form) + quy tắc 1 | Cao (client nguồn) | done |
+| R2-2a | `dsfiles/rules.py` thuần (tách đường dẫn, loại trừ, đang dùng ngoài ICO, 3 loại, gộp cỡ) + test | TB | done |
+| R2-2b | `dsfiles/` models + service (scan_round, store, prune, rows, status) + ensure_schema + orphans / config_backup + job `dsscan` + test | Cao (schema) | done |
+| R2-3 | reclaim 3 loại (`object`), KPI "File mồ côi", khối Quét datastore, Excel, tài liệu (role tuỳ biến), .env.example / k8s, CLAUDE.md, archmap | TB | done |
 
 # PLAN AG — Mất liên lạc ở Agent tiêu chuẩn (14/12)
 Nguyên nhân (điều tra chỉ đọc): `compliance.cell_state` đòi `status ∈ {online, updating, enrolling}` VÀ liên lạc ≤ N ngày. Fleet

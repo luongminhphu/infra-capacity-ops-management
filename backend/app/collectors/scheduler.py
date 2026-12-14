@@ -779,6 +779,30 @@ def sleep_seconds(interval: float, ran: float) -> float:
     return max(min(60.0, interval), interval - ran)   # floor: a round longer than the interval still rests a minute
 
 
+_dsscan_task: Optional["asyncio.Task[None]"] = None
+
+
+def _dsscan_round(scan_round) -> None:
+    from .. import leader
+    with leader.maintenance_shared():      # a config restore waits for the scan, as for the poll round
+        jobruns.timed("dsscan", scan_round, none_is="skipped")
+
+
+async def _run_dsscan() -> None:
+    from ..dsfiles import service as dsfiles_service
+    try:       # orphaned datastore files (R2): one datastore per opted-in vCenter; recorded in job_runs
+        await asyncio.to_thread(_dsscan_round, dsfiles_service.scan_round)
+    except Exception:  # noqa: BLE001
+        logger.exception("Datastore file scan failed")
+
+
+def _start_dsscan() -> None:
+    """Run the scan beside the poll loop (a datastore Task can take minutes); never two at once."""
+    global _dsscan_task
+    if _dsscan_task is None or _dsscan_task.done():
+        _dsscan_task = asyncio.create_task(_run_dsscan())
+
+
 async def scheduler_loop(app_settings: Settings):
     """Poll every source each interval, off the API event loop."""
     from .. import leader
@@ -842,6 +866,8 @@ async def scheduler_loop(app_settings: Settings):
                          f" review_waiting={reviews['waiting']}")
             logger.info("%s", line)
             await asyncio.to_thread(jobruns.record_round, results, time.monotonic() - started)
+            _beat(interval)
+            _start_dsscan()
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001

@@ -109,3 +109,18 @@ def test_builtin_group_expires_but_no_v03_builtin_user_never():
     assert R.review_status(grp, R.review_index([rev(grp["principalKey"], True)]), TODAY)["status"] == "expired"
     assert R.review_status(usr, R.review_index([rev(usr["principalKey"], False)]), TODAY)["status"] == "confirmed"
     assert _rules([grp, usr]) == []
+
+
+def test_datastore_browse_allowed_only_when_scanning_is_on():
+    assert R.ico_allowed(["System.Read", "Datastore.Browse"], R.SCAN_RIGHTS)
+    assert not R.ico_allowed(["Datastore.Browse", "Datastore.DeleteFile"], R.SCAN_RIGHTS)
+    ico_row = {**_row(kind="ico", principal="VSPHERE.LOCAL\\infra.mon"), "browseOnly": True}
+    on = {"vcenterKey": "vc1", "icoUser": "u", "icoExtra": ["Datastore.Browse"], "dsScan": True}
+    off = {**on, "dsScan": False}
+    assert _rules([ico_row], ico=[on]) == []
+    assert _rules([ico_row], ico=[off]) == [("V01", "bad")]
+    assert _rules([], ico=[{**on, "icoExtra": ["Datastore.Browse", "VirtualMachine.Interact.PowerOn"]}]) == [("V01", "bad")]
+    assert _rules([{**ico_row, "browseOnly": False}], ico=[on]) == [("V01", "bad")]   # role has more than Browse
+    # a person holding the same role is still tier B and must be confirmed
+    assert R.tier(1001, ["System.Read", "Datastore.Browse"]) == "B"
+    assert _rules([{**_row(), "browseOnly": True}], ico=[on]) == [("V03", "warn")]
