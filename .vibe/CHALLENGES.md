@@ -1,25 +1,3 @@
-# CHALLENGES — VL Gate 2 (14/12): PASS WITH CONCERNS, không Blocker
-- G2-F1 [Major] Test thiếu (ô agent missing, Tra IP lên đầu, cắt 8 sau xếp, bật trước tắt) → Accepted: thêm 4 test (test_vm_lookup.py, 12 test).
-- G2-F2 [Major] Thẻ mất Datastore khi chưa có CI; "chính" theo ABC → Accepted: `_vm_infra` ưu tiên `config.datastore` của snapshot, không có CI vẫn trả tên.
-- G2-F3 [Minor] Volume không có mảng → link rỗng → Accepted.
-- G2-F4 [Minor] VM trùng tên: khung lật sang VM khác → Accepted phần an toàn: IP của hit không có trong thẻ → giữ dữ liệu hit + ghi chú. Truyền instanceUuid vào vm_card: Deferred.
-- G2-F5 [Minor] vCenter lệch → "Đang tải…" mãi → Accepted (ghi chú thay vì im lặng).
-- G2-F6 [Minor] os hit khi tắt license / mất tag "ghi đè" / IP nhiễu chính vẫn tìm được / so IP thô / trường thừa → Accepted hết; Zabbix chưa ghép không hiện dòng: Rejected (thẻ cũ cũng vậy, Zabbix không phải agent tiêu chuẩn).
-- G2-F7 [Minor] Quét toàn bộ VM mỗi phím (~10 ms / 2.000 VM) → Deferred (dựng chỉ mục khi > 10.000 VM).
-- G2-F8 [Minor] Palette: timer khi đóng, link không đặt picked, aria-live cả khung → Accepted; nháy khung + hover chọn dòng → Deferred.
-
-# CHALLENGES — VL Gate 1 (14/12): PASS WITH CONCERNS, không Blocker
-- C-01 Major hit `ip` đã có → Accepted: D5 chỉ đổi thứ tự.
-- C-02 Major D4 kéo N+1 mỗi phím → Accepted: hit chỉ dữ liệu snapshot.
-- C-03 Major chuỗi storage sai đường / thiếu datastore → Accepted: helper chung `backed_by`/`on`, "datastore chính"; G19 (mọi datastore của VM) Deferred.
-- C-04 Major sai cột agent → Accepted: dùng `matrix()` một CI, Zabbix riêng.
-- C-05 Major mức chung mâu thuẫn → Accepted phương án (a): bỏ (5); verdict VM tính cả backup / agent = Deferred, cần chủ sản phẩm quyết.
-- C-06 Minor chi phí `vm_card` → Accepted: spike T-00.
-- C-07 Major khoá net_iface / IP trùng / IP nhiễu → Accepted vào D3.
-- C-08 Minor frontend (trùng dòng, clipboard, vCenter khớp, esc, `sub`) → Accepted vào D9 / T-02.
-- Q4 gộp dòng Client backup / Endpoint vào dòng VM → Deferred.
-- A1 (source_key Proxmox / Nutanix), A2 (máy chủ vật lý weak), A3 (chi phí agent_sources) → kiểm trong T-00 / T-01b.
-
 # CHALLENGES — DR R3 Gate 2 vòng 2 (cuối, 14/12): PASS WITH CONCERNS
 ## F1 [Major] host gán key không có trong danh sách / dòng gán rỗng thành "có license" — Accepted: chỉ key thật của vCenter mới tính; `:eval` → Đang dùng thử, khác → "License không có trong danh sách key" + test.
 ## F2 [Major] key che toàn bộ cùng edition: bản sau bị bỏ — Accepted: cộng total / used, hạn sớm nhất + test + tài liệu.

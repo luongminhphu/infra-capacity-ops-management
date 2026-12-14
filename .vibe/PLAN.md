@@ -18,73 +18,7 @@
 | AG | Sửa trạng thái *Mất liên lạc* ở Agent tiêu chuẩn (chủ SP 14/12): ô Đạt xét theo lần liên lạc cuối (ngày VN); agent còn liên lạc nhưng báo lỗi = Đạt + ghi chú (chủ SP chọn) | chưa có uỷ quyền merge → chờ duyệt | review |
 | GD | Ổ đĩa trong HĐH sắp đầy + đề xuất giảm RAM thừa (chủ SP 14/12, mục #4 đợt gợi ý; duyệt ngoại lệ Zabbix `item.get` / `trend.get`) | | done (PR #344) — xem HISTORY "GD" |
 | DR | Dọn rác hệ thống (chủ SP 14/12, mục #7 + gom): R1 đổi Thu hồi tài nguyên thành *Dọn rác hệ thống* + datastore không còn VM; R2 VMDK / thư mục VM mồ côi (ngoại lệ `Datastore.Browse`, chủ SP duyệt); sau đó R3 license vSphere (đọc LicenseManager, không cần Global.Licenses), R4 storage policy (StorageProfile.View), R5 vLCM chỉ đọc — mỗi bước một PR | chủ SP merge R1 (#345), R2 (#346); uỷ quyền merge R3 (14/12 23:07) | R1 done · R2 done · R3 done (PR #347) · R4 tiếp |
-| VL | Tra cứu nhanh VM theo IP / tên VM / hostname HĐH (chủ SP 14/12): mở rộng Ctrl K + khung xem trước + Hồ sơ nhanh VM | chưa có uỷ quyền merge → chờ duyệt | doing |
-
-# PLAN VL — Tra cứu nhanh VM qua Ctrl K (14/12)
-Chủ SP 14/12: "1 nơi tra cứu nhanh thông tin máy chủ ảo dựa trên IP hoặc VM name hoặc hostname bên trong VM" + bổ sung 12:01 (thông tin xoay quanh VM đầy đủ, tổ chức thông minh). Nháp + Gate 1: thư mục dự án `vm-lookup/`. Chưa có uỷ quyền merge → chờ duyệt.
-## Mục tiêu
-Gõ IP (kể cả IP phụ của VM), tên VM hoặc hostname trong HĐH vào Ctrl K (nút "Tìm" trên topbar) → VM đúng nhất lên đầu,
-thấy ngay khung xem trước (IP, hostname, trạng thái, cluster / host, HĐH, vCPU / RAM / disk, hệ thống + owner) và thao tác
-nhanh (mở thẻ VM, sao chép IP / tên / hostname, Tra IP, độ phủ backup) mà không rời trang đang đứng.
-Bổ sung của chủ sản phẩm (14/12 12:01): mọi thông tin xoay quanh VM phải thể hiện đầy đủ nhưng tổ chức thông minh — host vật lý,
-volume storage, backup, các agent đã cài, cluster / hệ thống, owner…
-
-## Khảo sát: đã có gì
-- Ctrl K (`entity.js::openPalette`, `GET /api/search` → `services/entities.search`) ĐÃ tìm VM theo tên / `ipAddress` / `guestHostname`
-  từ snapshot mới nhất (cache 30 s), tối đa 8 VM, Enter mở thẻ VM `#/entity?type=vm`.
-- Thẻ VM (`entityVmHtml`) đã đủ chi tiết (IP, hostname guest, backup, hệ thống, ITSM, nghẽn, cấu hình, compliance).
-- Tra IP (`#/assets/ip`, `correlation.service.ip_lookup`) = ai đang giữ IP + lịch sử gán (ip_binding, mọi nguồn kể cả IPAM).
-- Khoảng trống:
-  1. Chỉ so `guest.ipAddress` (IP chính). IP phụ (NIC thứ 2, mạng backup) nằm ở `net_iface` nhưng không được tìm.
-  2. Không xếp hạng: lấy 8 VM đầu theo thứ tự snapshot, khớp chuỗi con → gõ `10.1.2.3` có thể ra `10.1.2.30..39` mà mất VM đúng.
-  3. Dòng kết quả không nói khớp theo trường nào, không hiện hostname / mọi IP; phải mở thẻ mới thấy.
-  5. Thẻ VM thiếu "chuỗi hạ tầng bên dưới": chỉ có link host + tên datastore; máy chủ vật lý (service tag, mức Dell OME, model)
-     và volume / mảng storage chỉ thấy gián tiếp qua đồ thị tác động. Agent: thẻ có khối Sophos + Zabbix nhưng không có
-     Elastic / Patch Manager Plus (ma trận `std_agents/compliance`). Không có khối tóm tắt một màn hình.
-  4. Dòng "IP → Tra IP" đã có (`_xcheck_hits`), nhưng đứng sau các dòng VM khớp chuỗi con; gõ IP đầy đủ mà không VM nào khớp đúng thì nó phải lên đầu.
-
-## Ngoài phạm vi
-- Trang tra cứu riêng (Ctrl K đã có mặt ở mọi trang — mở rộng nó thay vì làm trang mới).
-- Bộ lọc Owner cho Ctrl K (giữ D-Đ2a: tìm kiếm toàn cục).
-- Tìm host theo IP vmk, tìm theo MAC (để sau nếu cần).
-- Không gọi nguồn dữ liệu nào (quy tắc 1): chỉ đọc DB — snapshot mới nhất, `net_iface`, `system_members`, `ip_binding`.
-- Không thêm route, không đổi schema, không có file xuất (quy tắc 10 không áp dụng).
-
-## Ràng buộc & quyết định
-- D1: Mở rộng `GET /api/search` (thêm trường vào hit `vm`), không thêm route → không đổi `api_client.js`.
-- D2: Xếp hạng VM: khớp đúng (tên / bất kỳ IP / hostname / tên ngắn của hostname) > khớp đầu chuỗi > chuỗi con; cùng hạng thì VM bật trước, rồi theo tên. Cắt 8 SAU khi xếp.
-- D3 (sửa theo C-07): IP phụ: map cache (CACHE_SECONDS) `(source_key, owner_ref)` ↔ `(vcenterKey, instanceUuid or vm)` từ `net_iface` lọc `source_kind="vcenter"`, `owner_kind="vm"`; bỏ IP nhiễu bằng `is_noise_ip`; hiển thị tối đa 4 IP + "+N". Hạng: khớp đúng IP chính > khớp đúng IP phụ / tên / hostname > đầu chuỗi > chuỗi con.
-- D4 (sửa theo C-02): hit VM chỉ mang phần (1) có sẵn trong snapshot (IP chính + IP phụ, hostname, bật / tắt, cluster / host, vCPU / RAM / disk) + `matched` / `matchedValue` ở trường riêng, KHÔNG nhét vào `sub` (Hỏi ICO chuyển `sub` sang AI). Hệ thống / owner / hạ tầng / bảo vệ chỉ từ `vm_card`.
-- D5 (sửa theo C-01): không thêm hit `ip` mới; chỉ đổi thứ tự — truy vấn là IP đầy đủ và không VM nào khớp đúng → dòng `ip` sẵn có lên đầu.
-- D6: Khung xem trước: ≥ 1024 px hiện bên phải danh sách cho dòng VM đang chọn; < 1024 px không có khung, Enter mở thẻ VM như hiện nay. Nút sao chép dùng `navigator.clipboard`.
-
-- D7: Một khối "Hồ sơ nhanh VM" dùng chung cho khung xem trước Ctrl K và đầu tab Tổng quan của thẻ VM (một hàm JS
-  `vmQuickHtml(d)`, một nguồn số = `vm_card`). Nhóm theo câu hỏi người vận hành: (1) Định danh — tên, mọi IP, hostname, HĐH,
-  bật / tắt; (2) Ai chịu trách nhiệm — hệ thống, owner / deputy, support; (3) Chạy ở đâu — vCenter › cluster › host ›
-  máy chủ vật lý (service tag, model, mức OME) và datastore › volume › mảng (tầng); (4) Được bảo vệ chưa — backup (độ phủ,
-  lần thành công cuối, RPO) và agent (Sophos / Elastic / PMP / Zabbix: Đạt / Thiếu / Mất liên lạc / Miễn trừ / không áp dụng);
-  (5) bỏ (C-05): không đặt mức chung trong khối nhanh / khung xem trước; mỗi dòng (4) tự mang pill. Verdict thẻ giữ như cũ. Mỗi dòng là link tới thẻ / trang chi tiết; các khối chi tiết hiện có giữ nguyên ở các tab.
-- D8 (sửa theo C-03, C-04): `vm_card` thêm `infra`: máy chủ vật lý dùng lại `_server_ref` / `_ome_block` (link strong ưu tiên, weak ghi độ tin cậy, không có → "—");
-  datastore qua `stored_on` của CI VM → volume / mảng bằng helper tách từ `datastore_card` (`backed_by` / `on`), nhãn "datastore chính" (G19 chưa làm).
-  `agents` = `std_agents.compliance.matrix(db, {ci.id}, …)` (cột HSOC / Sophos / PMP / SDP theo cấu hình); không có dòng → "Không áp dụng (VM tắt / template)". Zabbix giữ khối riêng.
-- D9: Khung xem trước Ctrl K: hiện ngay phần (1) từ chính hit (không chờ mạng); khi dòng được chọn ≥ 200 ms thì gọi
-  `api.entities.vmCard` (đã có) một lần, cache theo (vCenter, tên) trong phiên palette, rồi lấp (2)–(4) nếu `d.vcenterKey` khớp hit (C-08). Khung giữ chỗ cố định, cuộn riêng; huỷ kết quả cũ khi đổi dòng. Sao chép bọc try / catch (http không có clipboard). Khối "Thông tin VM" trên thẻ gỡ các dòng đã có trong khối nhanh (chỉ để số đo).
-
-## Tiêu chí hoàn thành
-- [ ] Test `vm_card` demo: VM trên host demo có service tag → `infra.server.serial` đúng; VM thiếu Sophos (ca P01 demo) → `agents` có ô `missing`.
-- [ ] Test (số liệu demo cụ thể): gõ IP `172.16.x` của VM thứ 10 (không dùng ca clone I01) → VM đó đứng đầu, `matched="ip2"`; ca I01 → VM có IP chính đứng trên bản clone; IP đầy đủ có VM khác cùng tiền tố → VM khớp đúng đứng đầu; hostname guest → `matched="hostname"`; IP đầy đủ không VM nào giữ → dòng `ip` đứng đầu; `q=10.1.2` vẫn chỉ ra `["vm"]`; `sub` không đổi.
-- [ ] `python -m pytest tests -q` pass; pyflakes file sửa; `tests/test_frontend_api_usage.py` pass.
-- [ ] Demo (VCENTER_1_DEMO=true …): Ctrl K gõ IP / tên / hostname thấy xem trước + sao chép được; `ui_audit.js` 1440 + 390 px không lỗi mới.
-- [ ] Ghi mục Tìm kiếm trong `docs/huong-dan-chi-tiet.md`.
-
-## Task
-| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
-|----|-------|-----------|--------|------------|
-| T-00 | Spike: đo `vm_card` ấm / nguội (p95, số truy vấn) ở demo nhiều VM; > 150 ms ấm thì thêm tham số gọn cho khung xem trước | — | Thấp | done: demo 206 VM ấm 18–23 ms, nguội 411 ms (một lần / 30 s) → không cần chế độ gọn |
-| T-01 (+T-01b → brief VL-1) | Backend `services/entities.search`: xếp hạng VM, IP phụ từ net_iface, trường xem trước + `matched`, hit `ip`; test | — | TB | done |
-| T-01b | Backend `vm_card`: `infra` (máy chủ vật lý + volume / mảng) và `agents` (ô compliance của VM); test số liệu demo | — | TB | done |
-| T-02 (brief VL-2) | Frontend palette: khung xem trước VM + thao tác nhanh, khối `vmQuickHtml` dùng chung với đầu thẻ VM, placeholder nói rõ IP / hostname, CSS cuối `modules.css` | T-01, T-01b | TB | done |
-| T-03 | Tài liệu `huong-dan-chi-tiet.md` | T-02 | Thấp | done |
+| VL | Tra cứu nhanh VM theo IP / tên VM / hostname HĐH (chủ SP 14/12): mở rộng Ctrl K + khung xem trước + Hồ sơ nhanh VM | chủ SP duyệt merge 15/12 | done (PR #348, xem HISTORY "VL") |
 
 # PLAN DR — Dọn rác hệ thống (14/12) — R1 / R2 đã merge (#345, #346), xem HISTORY "DR R1–R2"
 > **Uỷ quyền chủ SP 14/12 23:07:** "làm tiếp R3, merge code vào main mà không cần hỏi lại" → R3 kiểm chứng xong thì tự tạo PR và merge.

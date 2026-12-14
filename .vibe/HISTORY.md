@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## VL — Tra cứu nhanh VM qua Ctrl K (14/12/2026, PR #348)
+- **M** Ctrl K tìm VM theo IP (cả IP NIC phụ), tên VM, hostname trong HĐH; khung xem trước ≥ 1024 px + nút sao chép / Tra IP / Độ phủ backup; khối *Hồ sơ nhanh* 4 nhóm (định danh · trách nhiệm · chạy ở đâu · bảo vệ) dùng chung cho khung xem trước và đầu thẻ VM.
+- **QĐ** Không route / schema mới. Hạng VM: IP chính đúng 0 > tên / IP phụ / hostname đúng 1 > đầu chuỗi 2 > chứa 3; cùng hạng VM bật trước; cắt 8 sau xếp. IP phụ từ `net_iface` (vcenter, vm), bỏ mạng nhiễu kể cả IP chính nhiễu. IP đầy đủ không VM nào giữ đúng → dòng Tra IP lên đầu. Không nhét dữ liệu mới vào `sub` (Hỏi ICO gửi `sub` cho AI); HĐH trên hit chỉ khi bật license. `vm_card.infra`: máy chủ = `card_block(brief=True)` (model + mức), datastore chính = `config.datastore` của snapshot (không CI vẫn hiện tên; bỏ "UNKNOWN") → `_ds_storage`; `agents` = `compliance.matrix` một VM (`agent_sources` cache 30 s). Xem trước: hit vẽ ngay, `vmCard` sau 200 ms, VM trùng tên (IP hit không có trong thẻ) → giữ dữ liệu hit, không chép nhầm IP.
+- **Mở** (1) khung xem trước gọi cả `vm_card` → endpoint gọn khi chậm; (2) chỉ mục tìm kiếm dựng sẵn khi > 10.000 VM (~5 µs / VM / phím); (3) tra VM theo instanceUuid thay tên, hit cùng dạng `config`; (4) cờ datastore chính trên `stored_on` (G19), gộp index IP mọi NIC vào `vm_ip.py`; (5) nháy khung khi gõ, hover chọn dòng; (6) chưa thử vCenter thật.
+
 ## DR R3 — License vSphere đọc từ vCenter (14/12/2026, PR #347)
 - **M** Trang License → Đánh giá có khối License vSphere (key …5 ký tự cuối, tổng / dùng / còn, hạn, host gán, mức), host chưa có license chính thức, đối chiếu với quyền khai tay; Dọn rác thêm `idle_license`.
 - **QĐ** Không quyền mới: `licenseManager.licenses` + `QueryAssignedLicenses` chỉ cần System.View; `Global.Licenses` là quyền GHI → không cấp (đính chính đề xuất cũ). Key không rời `vcenter/licenses.py`: `keyId` = editionKey:5 ký tự cuối (không trộn vCenter; `:eval` dùng thử, `:masked` key che hết — cộng dồn). Bảng `vc_license_state` / `vc_license_assign` thay theo vCenter trong savepoint. Gộp Linked Mode theo cặp (total, used) khác nhau; hết hạn không dùng = THEO DÕI + Dọn rác; host chỉ xét khi lần đọc ≤ 48 giờ và vCenter có dòng gán host; host gán key không có trong danh sách = chưa có license; đối chiếu chỉ khi xem toàn bộ + mọi vCenter đã đọc, core / cpuCore ↔ quyền core, `cpuPackage*` ↔ per-CPU (`assess.vmware_entitled`).
@@ -176,20 +181,14 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - Đóng: gom hàm định dạng ngày cũ → `uiDateTime` (backlog).
 
 ## 03/12 Hồ sơ chứng từ (DB-01…DB-06) — QĐ: AI `doc_split` mặc định tắt; pdf_sandbox tiến trình con RLIMIT; tách lại giữ lịch sử. Mở: giữ cách chia khi sửa metadata; N+1 `dbHydrate`.
-
 ## 01–05/12 Kho file S3 (blobstore pha 1–4) — QĐ: client S3 boto3, RustFS; ghi kép, đọc object trước; app duy nhất quyết định xoá; pha 4 làm rỗng cột sau cờ `BLOB_DB_RELEASE`. Mở: xoá cột `report_archive.content` / `monthly_report_run.pdf`; spike RustFS thật. Chi tiết `git show a952985:.vibe/HISTORY.md`.
-
 ## 05/12 Rà soát tồn đọng (BL-1, BL-3, BL-4) — Mở: (1) Nhật ký thay đổi `?ci=`: link từ thẻ đối tượng chưa làm.
-
 ## 06/12 Critique toàn dự án (CF-A…, PR-A / B / C1 / C2)
 - M: sửa 3 P0 + mọi số liệu / kết luận sai, rồi P1 giao diện.
 - QĐ: kết luận Điều hành = mức xấu nhất mọi mảng (thêm khối `outside` từ `ops_event_open` không gắn cluster / hệ thống + nguồn mất kết nối; lọc một vCenter thì bỏ khối ngoài); client thuộc hệ thống dùng RPO theo mức quan trọng, ngưỡng 26 / 72 giờ chỉ cho client ngoài hệ thống; trạng thái rỗng không pill AN TOÀN; ô tiền giữ `type=number` + dòng `data-money` dưới ô; thẻ đối tượng mở bằng một câu kết luận + pill.
 - Mở: (1) Owner + showback Phân bổ ở 390 px vẫn `.table-scroll`; (2) BOM giữ chữ đang gõ dở khi response về; (3) giá showback mặc định theo biến môi trường (C-30 Q1); (4) bất đối xứng thang đo trong / ngoài cluster (đã hỏi chủ sản phẩm có chặn ở CẢNH BÁO không); (5) PR-C1 /simplify: `openTotal` gốc của `GET /spend/payments` trùng `global.openTotal`; mức datastore chưa lưu sẵn lúc đồng bộ; kết luận Điều hành đọc `sourceStatusCache` qua `typeof`; entity.js nhiều lớp chặn thẻ cũ (`hash0`, `enCi`, `mount.enD`); (6) PR-C2 /simplify: guard "chưa lưu" Hồ sơ chứng từ chưa gộp với `solTrackDirty` / `solMayLeave` (G-1 của Tài chính sẽ làm); menu "Khác" chưa dùng `popover`; `renderSubNav` / `markNav` nhánh riêng cho `PAGE_TAB_GROUPS`.
-
 ## 06/12 Excel VM theo hệ thống so kỳ trước (SD-1…SD-4) — QĐ: mốc = kỳ gốc gần nhất khác nhãn (hoặc `compare=`); `owners/inventory.build(compare=True)`. Mở: PDF chưa so sánh; /simplify `_chunks` dùng chung.
-
 ## 06/12 Dọn code chết (DC-1) — QĐ: bỏ import phải grep cả `<alias>.<tên>`; giữ móc test `invalidate_*_cache`, `scheduler.sync_hardware_sources`, `proposal_doc.text_of`.
-
 ## 07/12 Ngân sách ↔ Hợp đồng (SL-1, SL-2) + Wizard từng bước (BW-1…BW-6) + Thư viện API (AL-1…AL-6)
 - M: khoản ngân sách thấy hợp đồng / đã ký / đã trả; mỗi dòng ngân sách là một wizard có "Bước tiếp" + lối nhập dữ liệu cũ; mọi endpoint `/api` có nhóm + mô tả, client JS sinh tự động (quy tắc 13).
 - QĐ: "Lịch thanh toán" = Σ amount đợt (không gọi là giá trị hợp đồng; giá trị hợp đồng nay là `value_amount`, xem PLAN.md); mức tổng = xấu nhất theo khoản; `spend/workflow.py` `steps` thuần + `for_lines` + `refs`; đợt `paid` legacy chỉ approver; importer `contract` khớp tiêu đề tiền / ngày trả chính xác; dòng gia hạn không có HĐ riêng dùng HĐ trên chuỗi `renewed_from` (≤ 5 bậc); `api_client.js` là file sinh, `/docs` đóng.

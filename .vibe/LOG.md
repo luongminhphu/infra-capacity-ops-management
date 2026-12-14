@@ -21,7 +21,5 @@
 - 14/12 R3 Gate 2 vòng 2 PASS WITH CONCERNS: F1–F4 sửa (Opus), test R3 29 pass.
 - 14/12 R3: pytest toàn bộ 2969 pass / 7 skip (19 phút); rà bảo mật tay (không route ghi, route GET có feature + auth, escape đã soát ở Gate 2 v2, key không lưu / log); gộp HISTORY "DR R3".
 
-- 14/12 VL bắt đầu: Gate 1 (C-01…C-08) đã chạy lúc chờ lượt; plan + RESOLVE chép từ `vm-lookup/`.
-- 14/12 VL T-00: vm_card ấm 18–23 ms / nguội 411 ms ở demo 206 VM → không chế độ gọn. VL-1 (backend) + VL-2 (frontend) giao Sonnet song song (không chung file).- 14/12 VL Gate 2: PASS WITH CONCERNS; F1–F6, F8 sửa (4 test mới), F4 phần uuid / F7 / F8 nháy hoãn.
-- 14/12 VL /simplify: sửa EN_AGENT→CMP_CELL, uiWide, enOwnerRows / enCoverageHref / enCoverPill, card_block(brief) thay detail(), agent_sources cache, bỏ id thừa. Hoãn: endpoint xem trước gọn, chỉ mục tìm kiếm dựng sẵn, hit cùng dạng config, tra theo instanceUuid, cờ datastore chính trong CMDB, gộp index IP vào vm_ip.py.
-- 14/12 VL /security-review: không lỗ hổng; infra / agents không theo cờ module — giống thẻ host / trang agent hiện có, giữ nguyên.
+
+- 15/12 VL đóng (#348): Gate 1 + Gate 2, /simplify, security review sạch, pytest 2983 pass / 7 skip; gộp HISTORY "VL", chủ SP duyệt merge.
