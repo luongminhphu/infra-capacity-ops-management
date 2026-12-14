@@ -80,11 +80,11 @@ volume storage, backup, các agent đã cài, cluster / hệ thống, owner…
 ## Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| T-00 | Spike: đo `vm_card` ấm / nguội (p95, số truy vấn) ở demo nhiều VM; > 150 ms ấm thì thêm tham số gọn cho khung xem trước | — | Thấp | todo |
-| T-01 | Backend `services/entities.search`: xếp hạng VM, IP phụ từ net_iface, trường xem trước + `matched`, hit `ip`; test | — | TB | todo |
-| T-01b | Backend `vm_card`: `infra` (máy chủ vật lý + volume / mảng) và `agents` (ô compliance của VM); test số liệu demo | — | TB | todo |
-| T-02 | Frontend palette: khung xem trước VM + thao tác nhanh, khối `vmQuickHtml` dùng chung với đầu thẻ VM, placeholder nói rõ IP / hostname, CSS cuối `modules.css` | T-01, T-01b | TB | todo |
-| T-03 | Tài liệu `huong-dan-chi-tiet.md` | T-02 | Thấp | todo |
+| T-00 | Spike: đo `vm_card` ấm / nguội (p95, số truy vấn) ở demo nhiều VM; > 150 ms ấm thì thêm tham số gọn cho khung xem trước | — | Thấp | done: demo 206 VM ấm 18–23 ms, nguội 411 ms (một lần / 30 s) → không cần chế độ gọn |
+| T-01 (+T-01b → brief VL-1) | Backend `services/entities.search`: xếp hạng VM, IP phụ từ net_iface, trường xem trước + `matched`, hit `ip`; test | — | TB | done |
+| T-01b | Backend `vm_card`: `infra` (máy chủ vật lý + volume / mảng) và `agents` (ô compliance của VM); test số liệu demo | — | TB | done |
+| T-02 (brief VL-2) | Frontend palette: khung xem trước VM + thao tác nhanh, khối `vmQuickHtml` dùng chung với đầu thẻ VM, placeholder nói rõ IP / hostname, CSS cuối `modules.css` | T-01, T-01b | TB | done |
+| T-03 | Tài liệu `huong-dan-chi-tiet.md` | T-02 | Thấp | done |
 
 # PLAN DR — Dọn rác hệ thống (14/12) — R1 / R2 đã merge (#345, #346), xem HISTORY "DR R1–R2"
 > **Uỷ quyền chủ SP 14/12 23:07:** "làm tiếp R3, merge code vào main mà không cần hỏi lại" → R3 kiểm chứng xong thì tự tạo PR và merge.

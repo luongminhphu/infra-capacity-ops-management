@@ -1,3 +1,13 @@
+# CHALLENGES — VL Gate 2 (14/12): PASS WITH CONCERNS, không Blocker
+- G2-F1 [Major] Test thiếu (ô agent missing, Tra IP lên đầu, cắt 8 sau xếp, bật trước tắt) → Accepted: thêm 4 test (test_vm_lookup.py, 12 test).
+- G2-F2 [Major] Thẻ mất Datastore khi chưa có CI; "chính" theo ABC → Accepted: `_vm_infra` ưu tiên `config.datastore` của snapshot, không có CI vẫn trả tên.
+- G2-F3 [Minor] Volume không có mảng → link rỗng → Accepted.
+- G2-F4 [Minor] VM trùng tên: khung lật sang VM khác → Accepted phần an toàn: IP của hit không có trong thẻ → giữ dữ liệu hit + ghi chú. Truyền instanceUuid vào vm_card: Deferred.
+- G2-F5 [Minor] vCenter lệch → "Đang tải…" mãi → Accepted (ghi chú thay vì im lặng).
+- G2-F6 [Minor] os hit khi tắt license / mất tag "ghi đè" / IP nhiễu chính vẫn tìm được / so IP thô / trường thừa → Accepted hết; Zabbix chưa ghép không hiện dòng: Rejected (thẻ cũ cũng vậy, Zabbix không phải agent tiêu chuẩn).
+- G2-F7 [Minor] Quét toàn bộ VM mỗi phím (~10 ms / 2.000 VM) → Deferred (dựng chỉ mục khi > 10.000 VM).
+- G2-F8 [Minor] Palette: timer khi đóng, link không đặt picked, aria-live cả khung → Accepted; nháy khung + hover chọn dòng → Deferred.
+
 # CHALLENGES — VL Gate 1 (14/12): PASS WITH CONCERNS, không Blocker
 - C-01 Major hit `ip` đã có → Accepted: D5 chỉ đổi thứ tự.
 - C-02 Major D4 kéo N+1 mỗi phím → Accepted: hit chỉ dữ liệu snapshot.

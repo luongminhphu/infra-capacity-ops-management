@@ -252,12 +252,15 @@ def detail(db: Session, source_key: str, device_id: int, today: dt.date, opex_de
                        "inventoryAt": _iso(st.inventory_at) if st else None, "baselineConfigured": st.baseline_configured if st else None}}
 
 
-def card_block(db: Session, service_tag: str, today: dt.date, opex_detail: bool) -> Optional[Dict[str, Any]]:
+def card_block(db: Session, service_tag: str, today: dt.date, opex_detail: bool, brief: bool = False) -> Optional[Dict[str, Any]]:
     """OME part of the physical server card (G1c): None when no configured OME source reports this tag."""
     d = (db.query(HwDeviceState).filter(HwDeviceState.source_key.in_(_keys() or [""]), HwDeviceState.service_tag == service_tag)
          .order_by(HwDeviceState.source_key).first())
     if d is None:
         return None
+    if brief:                           # model + level only (VM card): the listing rules for one server, not the detail page
+        it = listing(db, today, opex_detail=opex_detail, only=(d.source_key, d.device_id))["items"]
+        return {"model": d.model, "level": it[0]["level"] if it else None}
     full = detail(db, d.source_key, d.device_id, today, opex_detail)
     keep = ("sourceKey", "deviceId", "name", "model", "idracIp", "idracUrl", "powerText", "level", "levelText", "reasons",
             "disksPredictive", "firmware", "warranty", "lastInventoryAt", "os", "osHostname", "subsystems")

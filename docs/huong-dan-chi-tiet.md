@@ -171,12 +171,25 @@ và theo cluster (cùng engine với PDF).
 - Có sẵn thao tác nhanh: tạo Opex, tạo gói báo giá, tạo dự án cải tạo, xem kết quả quy hoạch, đồng bộ.
 - Kết quả lọc theo quyền: người không có vai trò Chi phí không thấy mã chi phí.
 - Mở mã nào là vào đúng chi tiết của mã đó.
+- **Tra cứu nhanh VM**: gõ tên VM, IP (cả IP phụ của NIC thứ hai, mạng backup…) hoặc hostname trong HĐH (đủ FQDN hay tên
+  ngắn). VM khớp đúng đứng đầu: IP chính khớp đúng > tên / IP phụ / hostname khớp đúng > khớp đầu chuỗi > chứa chuỗi; cùng
+  hạng thì VM đang bật trước. Dòng ghi rõ khi khớp theo *IP phụ* hay *hostname*. IP nhiễu (dải `XCHECK_NOISE_CIDRS`, mặc định
+  docker `172.17.0.0/16`; loopback, link-local) không dùng để tìm. Gõ một IP đầy đủ mà không VM nào khớp đúng → dòng *IP* (Tra IP:
+  ai đang giữ, lịch sử) lên đầu.
+- **Khung xem trước** (màn ≥ 1024 px): chọn một VM bằng ↑ ↓ là thấy ngay *Hồ sơ nhanh VM* bên phải, kèm nút *Mở thẻ VM* (= Enter),
+  *Sao chép IP / tên / hostname*, *Tra IP*, *Độ phủ backup*. Phần định danh hiện tức thì; phần còn lại nạp sau khi dừng ở dòng đó
+  0,2 giây. Màn hẹp hơn không có khung — Enter mở thẻ VM. Tìm kiếm không áp bộ lọc Owner (toàn cục).
 
 **Trang đối tượng (một đối tượng — một trang)**, mở từ bảng Host & VM, Compliance, Độ phủ backup và từ tìm kiếm:
 - **Host**: capacity, phần cứng & ESXi, trạng thái cluster (HA / DRS), phát hiện compliance, VM trên host, và
   bảo hành / hợp đồng Opex có khai báo thiết bị này (nếu có vai trò Chi phí).
-- **VM**: cấu hình, host, hệ điều hành (gồm ghi đè), backup (độ phủ, client, policy, lần thành công gần nhất, RPO),
-  phát hiện compliance.
+- **VM**: khối **Hồ sơ nhanh** ở đầu tab Tổng quan (cùng nội dung khung xem trước Ctrl + K), gom theo 4 câu hỏi:
+  *Định danh* (tên, mọi IP, hostname, HĐH, bật / tắt, vCPU · RAM · Disk), *Trách nhiệm* (hệ thống, owner / deputy),
+  *Chạy ở đâu* (vCenter › cluster › host › máy chủ vật lý theo service tag + mức Dell OME; datastore › volume › mảng storage —
+  chỉ *datastore chính*, VM có đĩa trên nhiều datastore ghi "+N"), *Bảo vệ* (độ phủ backup + lần thành công cuối, agent tiêu
+  chuẩn HSOC / Sophos / Patch Mgmt / SDP đúng như ma trận Agent tiêu chuẩn, Zabbix). Khối này không có mức chung; mức của thẻ
+  giữ như cũ. Bên dưới: cấu hình (vCPU, RAM, disk, Tools, ngày không hoạt động / tắt), backup chi tiết, hệ thống & owner (gán),
+  phiếu ServiceDesk, nghẽn, lệch cấu hình, phát hiện compliance.
 
 **Quy hoạch → Capex nháp**: ở bảng kết quả theo cluster, nút **Tạo Capex nháp** tạo dự án Capex gồm n node theo kịch bản
 cơ sở (năm tài chính = năm đặt hàng, đơn giá tuỳ chọn), rồi mở dự án vừa tạo.
