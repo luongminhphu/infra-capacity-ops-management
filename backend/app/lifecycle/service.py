@@ -31,7 +31,7 @@ def products(db: Session) -> List[Dict[str, Any]]:
     """ESXi hosts of VMware vCenters (latest sync) + every vCenter's own version."""
     from .. import data_access
     from ..config import get_settings
-    vmware = {c.key for c in get_settings().vcenters() if getattr(c, "platform", "vmware") == "vmware"}
+    vmware = {c.key for c in get_settings().vmware_vcenters()}
     hosts, _vms, _ = data_access.get_latest_combined(db, sorted(vmware))
     out = [{"product": "esxi", "name": h["host"], "vcenterKey": h.get("vcenterKey") or "", "cluster": h.get("cluster"),
             "version": h.get("esxiVersion"), "build": h.get("esxiBuild")} for h in hosts if h.get("esxiVersion")]

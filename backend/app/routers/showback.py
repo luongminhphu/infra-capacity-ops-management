@@ -52,15 +52,15 @@ def report_pdf(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope
     return attachment(build_pdf(d, user.display_name or user.username), f"ICO_Showback_{d['year']}.pdf")
 
 
-@router.get("/reclaim", summary="Danh sách VM nên thu hồi và tiền tiết kiệm")
+@router.get("/reclaim", summary="Dọn rác hệ thống: đề xuất thu hồi và tiền tiết kiệm")
 def reclaim(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Thu hồi tài nguyên: VM tắt lâu / không dùng / thừa vCPU / snapshot cũ, mỗi dòng có tiền tiết kiệm mỗi tháng (showback/reclaim.py)."""
+    """Dọn rác hệ thống: VM tắt lâu / không dùng / thừa vCPU / RAM / snapshot cũ / datastore không còn VM, mỗi dòng có tiền tiết kiệm mỗi tháng (showback/reclaim.py)."""
     from ..showback import reclaim as rc
     return rc.report(db, osc)
 
 
-@router.get("/reclaim.xlsx", summary="Tải Excel danh sách thu hồi tài nguyên")
+@router.get("/reclaim.xlsx", summary="Tải Excel dọn rác hệ thống")
 def reclaim_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_reclaim import build_xlsx
     from ..showback import reclaim as rc
-    return attachment(build_xlsx(rc.report(db, osc)), "ICO_Thu_hoi_tai_nguyen.xlsx")
+    return attachment(build_xlsx(rc.report(db, osc)), "ICO_Don_rac_he_thong.xlsx")

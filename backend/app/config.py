@@ -379,6 +379,10 @@ class Settings(BaseSettings):
         from .sources import vcenter_configs
         return vcenter_configs(self)
 
+    def vmware_vcenters(self) -> List[VCenterConfig]:
+        """VMware vCenters only (not Proxmox / Nutanix sources)."""
+        return [c for c in self.vcenters() if getattr(c, "platform", "vmware") == "vmware"]
+
     def netbackups(self) -> List[NetBackupConfig]:
         from .sources import netbackup_configs
         return netbackup_configs(self)

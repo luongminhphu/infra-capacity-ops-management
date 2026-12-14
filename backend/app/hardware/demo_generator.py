@@ -22,7 +22,7 @@ PSU_FAULT_CLUSTER = "PROD-CLUSTER-B"          # first host of this cluster: PSU 
 def _demo_vcenters() -> List[str]:
     try:
         from ..config import get_settings
-        return sorted(c.key for c in get_settings().vcenters() if c.demo and getattr(c, "platform", "vmware") == "vmware")
+        return sorted(c.key for c in get_settings().vmware_vcenters() if c.demo)
     except Exception:  # noqa: BLE001 — settings / sources not ready: bare-metal only
         return []
 

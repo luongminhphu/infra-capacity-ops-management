@@ -1,24 +1,28 @@
-"""Thu hồi tài nguyên có giá trị tiền: what each capacity finding / old snapshot costs per month at showback prices.
+"""Dọn rác hệ thống: what each capacity finding / old snapshot costs per month at showback prices, plus empty datastores.
 
   decommission  VM tắt lâu (vm_off)         — the whole VM cost (disk + backup keep being paid while it is off)
   idle          VM bật nhưng rảnh (vm_idle)  — the whole VM cost
   rightsize     thừa vCPU (vm_overprovision) — vCPU above ceil(vCPU × usage % / ngưỡng %), at least 2, × giá vCPU
   rightsize_ram thừa RAM (Zabbix, trong HĐH)  — RAM above rightsize_ram(), × giá RAM (D-GD6: one trusted host, ≥ 28 days)
   snapshot      snapshot cũ hơn 7 ngày        — size GB × giá disk
+  empty_datastore datastore không còn VM      — no money (a LUN is only saved when given back to the array): GB only, a candidate
 
 Numbers: capacity.build_compliance_findings (the same codes as Capacity → Phát hiện) and showback.report (the same cost as
 Chi phí theo hệ thống). Money in whole VND per month."""
 import datetime as dt
+import json
 import math
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
+from ..shared.identity import norm_naa
 from ..shared.text import vn_num
 
 SNAPSHOT_DAYS = 7
 KIND_LABELS = {"decommission": "Thu hồi VM tắt lâu", "idle": "Thu hồi VM không dùng", "rightsize": "Giảm vCPU thừa",
-               "rightsize_ram": "Giảm RAM thừa", "snapshot": "Xoá snapshot cũ"}
+               "rightsize_ram": "Giảm RAM thừa", "snapshot": "Xoá snapshot cũ", "empty_datastore": "Datastore không còn VM"}
+EMPTY_DS_TYPES = ("vmfs", "nfs", "nfs41")    # Proxmox / Nutanix storages, vSAN, vVol hold nothing to give back as a LUN
 
 
 def rightsize_vcpu(vcpu: int, usage_pct: float, threshold_pct: float) -> int:
@@ -71,6 +75,33 @@ def pick(findings: List[Dict[str, Any]], raw: Dict[Any, Dict[str, Any]], thresho
                     continue
             seen.add(key)
             out.append((kind, f, after))
+    return out
+
+
+def empty_datastores(states: List[Any]) -> List[Dict[str, Any]]:
+    """One row per storage backing whose every copy (one per vCenter that mounts it) has no VM: VMware VMFS / NFS, shared
+    (≥ 2 hosts: a host-local boot / scratch datastore is skipped), accessible, not in maintenance. A candidate only: a
+    replica target, content library or ISO store has no registered VM either."""
+    groups: Dict[Any, List[Any]] = {}
+    for d in states:
+        b = json.loads(d.backing) if d.backing else {}
+        naa = tuple(sorted(norm_naa(n) for n in b.get("naa") or [] if n))
+        key = ("naa", naa) if naa else ("nfs", b["nfsPath"].rstrip("/") or "/") if b.get("nfsPath") else ("ds", d.vcenter_key, d.ds_key)
+        groups.setdefault(key, []).append(d)
+    out = []
+    for g in groups.values():
+        if not all((d.ds_type or "").lower() in EMPTY_DS_TYPES and not d.vm_count and d.accessible
+                   and (d.maintenance or "normal") == "normal" and (d.host_count or 0) >= 2 for d in g):
+            continue
+        d = min(g, key=lambda x: (x.vcenter_key, x.name))
+        used = max(0.0, (d.capacity_gb or 0) - (d.free_gb or 0))
+        n_vc = len({x.vcenter_key for x in g})
+        where = f" (thấy ở {n_vc} vCenter)" if n_vc > 1 else ""
+        out.append({"kind": "empty_datastore", "kindLabel": KIND_LABELS["empty_datastore"], "code": None,
+                    "vm": d.name, "ip": None, "vcenterKey": d.vcenter_key, "system": None,
+                    "reason": f"{d.ds_type}, 0 VM, {d.host_count} host mount{where}; đã dùng {vn_num(used, 1)} / {vn_num(d.capacity_gb or 0, 1)} GB "
+                              "— ứng viên: có thể là đích replica, content library, ISO; kiểm trước khi gỡ",
+                    "vcpu": None, "vcpuAfter": None, "saving": 0})
     return out
 
 
@@ -128,9 +159,6 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
                      "vcenterKey": s.vcenter_key, "system": v.get("system"),
                      "reason": f"{s.snapshot_count} snapshot, cũ nhất {(now - s.oldest_at).days} ngày, {vn_num(s.size_gb or 0, 1)} GB",
                      "vcpu": None, "vcpuAfter": None, "saving": int(round((s.size_gb or 0) * disk_price))})
-    rows.sort(key=lambda r: (-r["saving"], r["vm"]))
-    by_kind = {k: {"label": lbl, "count": sum(1 for r in rows if r["kind"] == k), "saving": sum(r["saving"] for r in rows if r["kind"] == k)}
-               for k, lbl in KIND_LABELS.items()}
     by_sys: Dict[Any, Dict[str, Any]] = {}
     for r in rows:
         s = r["system"] or {}
@@ -138,6 +166,13 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
                                             "owner": s.get("ownerEmail"), "systemId": s.get("id"), "count": 0, "saving": 0})
         g["count"] += 1
         g["saving"] += r["saving"]
+    if osc is None or not osc.active:                        # a datastore has no owner: hidden under the owner filter, not in bySystem
+        from ..models import DatastoreState
+        keys = [c.key for c in get_settings().vmware_vcenters()]   # Proxmox "nfs" storages carry no VM count
+        rows += empty_datastores(db.query(DatastoreState).filter(DatastoreState.vcenter_key.in_(keys)).all())
+    rows.sort(key=lambda r: (-r["saving"], r["vm"]))
+    by_kind = {k: {"label": lbl, "count": sum(1 for r in rows if r["kind"] == k), "saving": sum(r["saving"] for r in rows if r["kind"] == k)}
+               for k, lbl in KIND_LABELS.items()}
     priced = any(float(prices.get(k) or 0) for k in ("vcpu", "ram_gb")) or disk_price > 0
     return {"year": sb["year"], "items": rows, "byKind": by_kind, "pricesMissing": not priced,
             "bySystem": sorted(by_sys.values(), key=lambda g: -g["saving"]),

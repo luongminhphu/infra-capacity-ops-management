@@ -53,7 +53,7 @@ class Inputs:
         from ..spend.fiscal import today_vn
         from ..correlation.models import NetIface
         st = get_settings()
-        keys = sorted(c.key for c in st.vcenters() if getattr(c, "platform", "vmware") == "vmware")
+        keys = sorted(c.key for c in st.vmware_vcenters())
         self.today, self.ome_hours = today_vn(now), st.ome_inventory_hours
         self.hosts, self.vms, _ = data_access.get_latest_combined(db, keys, include_import=False)
         self.health, self.datastores, self.policy, self.vmsa, self.eogs, self.vsan = {}, {}, None, [], [], set()

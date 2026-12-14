@@ -263,6 +263,12 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
             "accessible": True, "maintenance": "normal", "clusters": [d["cluster"]],
             "hostCount": hosts_by_cluster.get(d["cluster"], 0), "vmCount": d["vms"],
         })
+    if datastores:              # a spare LUN left after a migration: Dọn rác hệ thống → Datastore không còn VM
+        c = datastores[0]["clusters"][0]
+        name = f"DS-{c}-SPARE"
+        datastores.append({"key": "datastore-1999", "name": name, "type": "VMFS", **demo_backing(cfg.key, name, "VMFS"),
+                           "capacityGB": 2048.0, "freeGB": 2046.4, "uncommittedGB": 0.0, "accessible": True, "maintenance": "normal",
+                           "clusters": [c], "hostCount": hosts_by_cluster.get(c, 0), "vmCount": 0})
     snapshots = []
     for v in vm_rows:
         if rnd.random() > 0.09:

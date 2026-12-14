@@ -30,7 +30,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | | **Nhu cầu hạ tầng** | Yêu cầu ServiceDesk · Tổng kết năm · Nhu cầu năm sau · Đối soát cấp mới |
 | | **License** | Đánh giá & quyền sử dụng · Mô phỏng license · Ảnh chụp đánh giá |
 | Tài sản & Tuân thủ | **Kiểm kê** | Host & VM · Tổng hợp tài sản · Thông số host · HĐH guest · Thiết bị Data Center · Rack & điện · Đối soát dữ liệu · Tra IP |
-| | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) · Thu hồi tài nguyên |
+| | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) · Dọn rác hệ thống |
 | | **Bảo mật & tuân thủ** | Lệch cấu hình (baseline) · Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS) · Quyền quản trị vCenter · Agent tiêu chuẩn (ma trận VM × agent, miễn trừ, agent không khớp VM) · Bảo vệ endpoint (Sophos) · Sẵn sàng ransomware |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
 | | **Mua sắm** | Nhà cung cấp · So sánh báo giá · Mẫu báo giá đã học · Tờ trình · Quản lý dự án (dự án IT + cải tạo văn phòng) |
@@ -373,7 +373,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm. Ngoài các báo c
 |---|---|
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
 | **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sẵn sàng chống ransomware** (PDF + Excel, lối tắt *Mở trang*), **Quyền quản trị vCenter** (PDF + Excel; chỉ admin, lối tắt *Mở trang*), **Kế hoạch nâng cấp theo đợt** (PDF + Excel của từng kế hoạch, lối tắt *Mở trang*), **Biên bản kiểm tra trước thay đổi** (PDF + Excel; mục tiêu + khung giờ), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
-| **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Thu hồi tài nguyên** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
+| **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Dọn rác hệ thống** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới), **Rack & điện** (PDF + Excel) |
 | Backup & DR | Báo cáo Backup Điều hành + Kỹ thuật (PDF), thống kê backup (Excel) — thẻ Kỹ thuật có tuỳ chọn *Policy giả định chuyển ra NAS* (tên policy, cách nhau dấu phẩy) áp cho cả ba file Backup, Chẩn đoán lỗi backup (PDF + Excel, ngày hôm nay; nút *Mở trang*), Flex Appliance (PDF + Excel; nút *Mở trang*), Khôi phục & DR (PDF + Excel), **Mô phỏng sự cố** (PDF + Excel; nút *Mở trang* tới Quy hoạch → Mô phỏng sự cố) |
@@ -453,7 +453,7 @@ Ngoài CPU / RAM / overcommit, bảng có hai cột tham khảo:
   RAM tính khi mất host nhiều RAM nhất — cùng `capacity.evaluate_ha_headroom`, JS `evaluateHaHeadroom`), kèm mức theo 4 mức như cột trạng thái.
   Cluster chỉ có 1 host ghi “chưa đủ host”. Thẻ “Theo cluster” ghi thêm “giữ N+1” / “mất N+1”.
 - **Có thể thu hồi**: số VM · vCPU · GB RAM gom từ phát hiện VM tắt lâu, VM idle (cả VM) và VM cấp dư vCPU (phần vượt
-  `ceil(vCPU × usage ÷ ngưỡng)`, tối thiểu 2 vCPU; VM đã tính cả VM thì không tính lại). Bấm vào để sang trang Thu hồi tài nguyên (không có tiền ở đây).
+  `ceil(vCPU × usage ÷ ngưỡng)`, tối thiểu 2 vCPU; VM đã tính cả VM thì không tính lại). Bấm vào để sang trang Dọn rác hệ thống (không có tiền ở đây).
 
 ### Inbox — Capacity sắp chạm ngưỡng
 
@@ -1332,13 +1332,18 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
 - **SLA hệ thống** (Sự cố & thay đổi → SLA hệ thống, theo bộ lọc Owner): độ khả dụng mỗi tháng = 1 − thời gian gián đoạn / thời gian
   tháng. Gián đoạn = các sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới (gộp chồng thời gian), trừ cửa
   sổ bảo trì. Mục tiêu theo mức quan trọng: mức 1 99,9 %, mức 2 99,5 %, mức 3 99 %, mức 4 98 %.
-- **Thu hồi tài nguyên** (Hệ thống & Owner → Thu hồi tài nguyên, Excel ở Trung tâm báo cáo): VM tắt lâu và VM không dùng (toàn bộ chi phí
+- **Dọn rác hệ thống** (Hệ thống & Owner → Dọn rác hệ thống, trước 14/12/2026 tên *Thu hồi tài nguyên*; Excel ở Trung tâm báo cáo): VM tắt lâu và VM không dùng (toàn bộ chi phí
   VM), vCPU thừa (vCPU vượt ⌈vCPU × usage / ngưỡng⌉, tối thiểu 2), **RAM thừa** (từ 14/12/2026, theo Zabbix: RAM sau =
   max(4 GB, ⌈RAM × đỉnh 30 ngày ÷ 80 %⌉, RAM ÷ 2); chỉ khi VM bật, ghép Zabbix tin cậy cao với đúng một host, `vm.memory.size[total]` lệch
   RAM vCenter ≤ 10 %, trend phủ ≥ 28 ngày, giảm ≥ 2 GB; % RAM của Zabbix không tính cache nên ứng dụng sống nhờ cache (CSDL, Elasticsearch)
   cần owner xác nhận; giảm RAM phải tắt VM; số đo cũ hơn 24 giờ hoặc trend cũ hơn 2 chu kỳ thì không đề xuất; hai VM trùng tên trong
   cùng vCenter có thể ghép nhầm số đo (cổng lệch RAM ≤ 10 % chặn phần lớn); KPI *Tiết kiệm thu hồi* nhảy bậc từ ngày này), snapshot cũ hơn 7 ngày (dung lượng × đơn giá disk) — tiền tiết kiệm
-  mỗi tháng theo đơn giá showback, gom theo hệ thống và owner để xác nhận ở kỳ rà soát.
+  mỗi tháng theo đơn giá showback, gom theo hệ thống và owner để xác nhận ở kỳ rà soát. **Datastore không còn VM** (từ 14/12/2026): datastore
+  VMware VMFS / NFS / NFS41 dùng chung (≥ 2 host), truy cập được, không bảo trì, 0 VM (template và vCLS tính là VM) trên **mọi** vCenter
+  thấy cùng LUN (NAA) hoặc cùng export NFS (đường dẫn) — một dòng mỗi LUN; storage Proxmox / Nutanix, vSAN, vVol không xét. Chỉ là ứng viên:
+  đích vSphere Replication, content library, kho ISO cũng không có VM đăng ký, nên kiểm trước khi gỡ. Không gắn tiền (chỉ trả LUN về mảng
+  mới tiết kiệm), không vào KPI *Tiết kiệm thu hồi*, không vào bảng theo hệ thống, ẩn khi bật bộ lọc Owner. VM bị `orphaned` / `inaccessible`
+  có thể không còn trong danh sách datastore của vCenter → datastore của nó hiện 0 VM (chưa kiểm trên vCenter thật).
 - **Rủi ro đơn điểm** (quy tắc đối soát): X04 mọi VM đang bật của một hệ thống nằm trên cùng một datastore (CẢNH BÁO nếu mức 1–2),
   X05 hệ thống mức 1–2 chỉ có một VM đang bật; cùng X02 (≥ 50 % VM dồn một máy chủ).
 - **VM tạo / xoá không có phiếu ServiceDesk** (quy tắc đối soát X06, CẢNH BÁO, 30 ngày, dung sai 14 ngày): sự kiện tạo VM (gồm clone /

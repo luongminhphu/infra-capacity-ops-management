@@ -187,7 +187,7 @@ function sbSystemHtml(d, id) {
         <div class="sp-dl-item"><dt>License</dt><dd>${sbMoney(g.license)}</dd></div></dl>` : '';
 }
 
-/* ---------- Hệ thống & Owner → Thu hồi tài nguyên (#/owners/reclaim): showback/reclaim.py ---------- */
+/* ---------- Hệ thống & Owner → Dọn rác hệ thống (#/owners/reclaim): showback/reclaim.py ---------- */
 const rcState = { kind: '' };
 async function renderReclaimView() {
   const mount = $('#reclaimMount');
@@ -196,35 +196,38 @@ async function renderReclaimView() {
   let d;
   try { d = await api.showback.reclaim(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const list = rcState.kind ? d.items.filter(r => r.kind === rcState.kind) : d.items;
-  const rows = list.slice(0, 1000).map(r => `<tr><td>${uiTag(r.kindLabel)}${r.code ? `<span class="muted-sub mono">${esc(r.code)}</span>` : ''}</td>
-      <td>${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span></td>
-      <td>${r.system ? `${uiSystemLink(r.system.id, `${r.system.code} ${r.system.name}`)}<span class="muted-sub">${esc(r.system.ownerEmail || 'chưa có owner')}</span>` : '<span class="muted-sub">chưa gán hệ thống</span>'}</td>
-      <td class="wrap">${esc(r.reason || '')}${r.vcpuAfter ? ` → ${esc(r.vcpuAfter)} vCPU` : ''}</td><td class="num">${sbMoney(r.saving)}</td></tr>`).join('');
+  const rcSystem = (r) => (r.system ? `${r.system.code} ${r.system.name}` : r.kind === 'empty_datastore' ? 'hạ tầng' : 'chưa gán hệ thống');
+  const rows = list.slice(0, 1000).map(r => { const ds = r.kind === 'empty_datastore'; return `<tr><td>${uiTag(r.kindLabel)}${r.code ? `<span class="muted-sub mono">${esc(r.code)}</span>` : ''}</td>
+      <td>${ds ? `${uiDsLink(r.vm)}<span class="muted-sub">datastore · ${esc(r.vcenterKey || '')}</span>`
+        : `${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span>`}</td>
+      <td>${r.system ? `${uiSystemLink(r.system.id, `${r.system.code} ${r.system.name}`)}<span class="muted-sub">${esc(r.system.ownerEmail || 'chưa có owner')}</span>` : `<span class="muted-sub">${rcSystem(r)}</span>`}</td>
+      <td class="wrap">${esc(r.reason || '')}${r.vcpuAfter ? ` → ${esc(r.vcpuAfter)} vCPU` : ''}</td><td class="num">${ds ? '—' : sbMoney(r.saving)}</td></tr>`; }).join('');
   const sys = d.bySystem.slice(0, 10).map(g => `<tr><td>${uiSystemLink(g.systemId, g.system)}<span class="muted-sub">${esc(g.owner || '')}</span></td>
       <td class="num">${fmtInt(g.count)}</td><td class="num">${sbMoney(g.saving)}</td></tr>`).join('');
   mount.innerHTML = `${d.pricesMissing ? `<div class="insight-box" role="note"><strong>Chưa có đơn giá showback năm ${esc(d.year)}</strong>, nên tiền tiết kiệm đang là 0 đ. Nhập đơn giá ở <a href="#/owners/showback" data-nav-link="systems-showback">Chi phí theo hệ thống</a> (quyền Chi phí admin).</div>` : ''}
     ${uiKpiStrip([{ label: 'Tiết kiệm được / tháng', value: sbMoney(d.total.saving), sub: `${fmtInt(d.total.count)} đề xuất · đơn giá năm ${d.year}` },
-      ...Object.values(d.byKind).map(k => ({ label: k.label, value: sbMoney(k.saving), sub: `${fmtInt(k.count)} đề xuất` }))])}
+      ...Object.entries(d.byKind).map(([key, k]) => key === 'empty_datastore' ? { label: k.label, value: fmtInt(k.count), sub: 'ứng viên · không gắn tiền' }
+        : { label: k.label, value: sbMoney(k.saving), sub: `${fmtInt(k.count)} đề xuất` })])}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div>
       <p class="panel-sub">Gửi owner xác nhận ở kỳ rà soát; VM chưa gán hệ thống cần gán owner trước.</p></div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-rc-dl><i data-lucide="sheet"></i>Excel</button></div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Tiết kiệm theo hệ thống"><table class="data-table">
         <thead><tr><th>Hệ thống</th><th class="num">Đề xuất</th><th class="num">Tiết kiệm / tháng</th></tr></thead>
         <tbody>${sys || uiEmptyRow(3, 'Không có đề xuất thu hồi.')}</tbody></table></div></section>
-    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đề xuất thu hồi</div></div>
+    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đề xuất dọn rác</div></div>
       <div class="panel-toolbar"><select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
         ${uiXlsxButton('data-rc-xlsx', list.length)}</div></div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Đề xuất thu hồi"><table class="data-table">
-        <thead><tr><th>Đề xuất</th><th>VM</th><th>Hệ thống · owner</th><th>Lý do</th><th class="num">Tiết kiệm / tháng</th></tr></thead>
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Đề xuất dọn rác"><table class="data-table">
+        <thead><tr><th>Đề xuất</th><th>Đối tượng</th><th>Hệ thống · owner</th><th>Lý do</th><th class="num">Tiết kiệm / tháng</th></tr></thead>
         <tbody>${rows || uiEmptyRow(5, 'Không có đề xuất.')}</tbody></table></div>
-      <p class="muted-sub">VM tắt lâu / không dùng: toàn bộ chi phí VM; vCPU thừa: phần vCPU vượt mức đủ dùng (tối thiểu 2); snapshot cũ hơn 7 ngày: dung lượng × đơn giá disk.</p></section>`;
+      <p class="muted-sub">VM tắt lâu / không dùng: toàn bộ chi phí VM; vCPU thừa: phần vCPU vượt mức đủ dùng (tối thiểu 2); snapshot cũ hơn 7 ngày: dung lượng × đơn giá disk; datastore không còn VM: chỉ là ứng viên, không gắn tiền — kiểm replica, content library, ISO trước khi gỡ.</p></section>`;
   $('#rcKind').onchange = (e) => { rcState.kind = e.target.value; renderReclaimView(); };
-  mount.querySelector('[data-rc-dl]').onclick = () => api.showback.reclaimXlsx.download(undefined, 'ICO_Thu_hoi_tai_nguyen.xlsx');
+  mount.querySelector('[data-rc-dl]').onclick = () => api.showback.reclaimXlsx.download(undefined, 'ICO_Don_rac_he_thong.xlsx');
   const xl = mount.querySelector('[data-rc-xlsx]');
-  xl.onclick = () => uiExportList({ btn: xl, filename: 'ICO_De_xuat_thu_hoi', title: 'Đề xuất thu hồi',
-    cols: [{ key: 'kind', label: 'Đề xuất' }, { key: 'vm', label: 'VM' }, { key: 'ip', label: 'IP' }, { key: 'system', label: 'Hệ thống' }, { key: 'owner', label: 'Owner' },
+  xl.onclick = () => uiExportList({ btn: xl, filename: 'ICO_De_xuat_don_rac', title: 'Đề xuất dọn rác',
+    cols: [{ key: 'kind', label: 'Đề xuất' }, { key: 'vm', label: 'Đối tượng' }, { key: 'ip', label: 'IP' }, { key: 'system', label: 'Hệ thống' }, { key: 'owner', label: 'Owner' },
       { key: 'reason', label: 'Lý do' }, { key: 'saving', label: 'Tiết kiệm / tháng (đ)', fmt: 'int' }],
-    rows: list.map(r => ({ kind: r.kindLabel, vm: r.vm, ip: r.ip || '', system: r.system ? `${r.system.code} ${r.system.name}` : 'chưa gán hệ thống',
+    rows: list.map(r => ({ kind: r.kindLabel, vm: r.vm, ip: r.ip || '', system: rcSystem(r),
       owner: r.system ? r.system.ownerEmail || 'chưa có owner' : '', reason: `${r.reason || ''}${r.vcpuAfter ? ` → ${r.vcpuAfter} vCPU` : ''}`, saving: r.saving })),
     notes: [['Loại đề xuất', rcState.kind && d.byKind[rcState.kind]?.label]] });
   refreshIcons();
