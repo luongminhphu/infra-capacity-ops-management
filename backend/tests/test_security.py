@@ -10,7 +10,7 @@ from weasyprint.urls import URLFetcher
 from app import report_pdf, sources
 from app.config import Settings, get_settings, jwt_secret_problem
 from app.database import SessionLocal
-from app.excel_style import Formula, _write_rows, csv_safe
+from app.excel_style import Formula, _write_rows, csv_safe, ext_cell
 from app.models import DataSource
 
 ADMIN = {"username": "admin", "password": "Admin12345!"}
@@ -239,6 +239,29 @@ def test_export_xlsx_leaves_an_audit_row(client):
     with SessionLocal() as db:
         row = db.query(AuditLog).filter(AuditLog.action == "export.xlsx").order_by(AuditLog.id.desc()).first()
     assert row is not None and '"rows": 2' in row.detail and "ICO_Opex" in row.detail
+
+
+def test_export_xlsx_drops_control_characters(client):
+    """A host / VM name with a control character used to raise IllegalCharacterError → 500."""
+    payload = {"filename": "x", "sheets": [{"name": "VM\x07", "columns": [{"key": "vm", "label": "Tên\x1f VM"}],
+                                            "rows": [{"vm": "vm\x00-01\x0b"}, {"vm": "=\x01cmd()"}, {"vm": "a\tb\nc"}]}]}
+    r = client.post("/api/export/xlsx", json=payload)
+    assert r.status_code == 200
+    ws = load_workbook(io.BytesIO(r.content)).active
+    assert ws.title == "VM" and ws["A1"].value == "Tên VM" and ws["A2"].value == "vm-01"
+    assert ws["A3"].data_type == "s" and ws["A3"].value == "=cmd()"  # still guarded after stripping
+    assert ws["A4"].value == "a\tb\nc"                              # tab / newline are legal: kept
+
+
+def test_write_rows_and_ext_cell_drop_control_characters():
+    wb = Workbook()
+    ws = wb.active
+    _write_rows(ws, 1, ["H\x02"], [["host\x1b-01"], [Formula("=SUM(1,2)")]])
+    ext_cell(ws, 5, 1, "\x08-ds")
+    out = _roundtrip(wb).active
+    assert out["A1"].value == "H" and out["A2"].value == "host-01"
+    assert out["A3"].data_type == "f"
+    assert out["A5"].value == "-ds" and out["A5"].data_type == "s"
 
 
 def test_csv_safe():
