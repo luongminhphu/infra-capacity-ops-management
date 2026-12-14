@@ -7,3 +7,4 @@
 - 13/12 TL đóng: Gate 1 + Gate 2 hai vòng, /simplify, rà bảo mật tay, pytest 2874 pass / 7 skip; gộp HISTORY "TL".
 - 14/12 Prompt-audit cấu hình Claude Code: chỉ sửa chữ trong CLAUDE.md / cowork.md / 5 skill (dữ kiện cũ, quy tắc giao việc), không đụng code → bỏ Gate 1 / Gate 2 và pytest.
 - 14/12 X1 ký tự điều khiển → 500 khi xuất Excel (P1e Mở 1): `excel_style.xl_text` dùng ở `_write_rows` / `ext_cell` / `/api/export/xlsx`; sửa lỗi nhỏ rõ nguyên nhân, ngoài vùng nhạy cảm → bỏ Gate 1 / Gate 2. Còn ~140 `ws.append` trực tiếp ở các excel_*.py chưa qua helper.
+- 14/12 X2 `test_pdf_fill[backup-diagnose-pdf]` fail cuối ngày VN: tái hiện bằng time-machine (23:10 VN → trang 2 lấp 0,79) — gốc là `page-break-inside:avoid` trên cả khối chẩn đoán (cỡ khối theo đồng hồ demo). Sửa báo cáo: chỉ giữ liền phần đầu khối; kiểm 4 mốc giờ (23:10, 23:50, 00:05, 13:00 VN) đều đạt. Sửa nhỏ rõ nguyên nhân → bỏ Gate 1 / Gate 2.
