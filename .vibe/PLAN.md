@@ -17,12 +17,12 @@
 | X | Việc tồn đọng (chủ SP 14/12, uỷ quyền merge): X1 ký tự điều khiển → 500 Excel, X2 test PDF chẩn đoán theo giờ, X3 khung chi tiết Nhật ký thay đổi, X4 gọn khung app điện thoại | | done (PR #339–#342) — xem HISTORY "X" |
 | AG | Sửa trạng thái *Mất liên lạc* ở Agent tiêu chuẩn (chủ SP 14/12): ô Đạt xét theo lần liên lạc cuối (ngày VN); agent còn liên lạc nhưng báo lỗi = Đạt + ghi chú (chủ SP chọn) | chưa có uỷ quyền merge → chờ duyệt | review |
 | GD | Ổ đĩa trong HĐH sắp đầy + đề xuất giảm RAM thừa (chủ SP 14/12, mục #4 đợt gợi ý; duyệt ngoại lệ Zabbix `item.get` / `trend.get`) | | done (PR #344) — xem HISTORY "GD" |
-| DR | Dọn rác hệ thống (chủ SP 14/12, mục #7 + gom): R1 đổi Thu hồi tài nguyên thành *Dọn rác hệ thống* + datastore không còn VM; R2 VMDK / thư mục VM mồ côi (ngoại lệ `Datastore.Browse`, chủ SP duyệt); sau đó R3 license vSphere (đọc LicenseManager, không cần Global.Licenses), R4 storage policy (StorageProfile.View), R5 vLCM chỉ đọc — mỗi bước một PR | chủ SP merge R1 (#345), R2 (#346); uỷ quyền merge R3 (14/12 23:07) | R1 done · R2 done · R3 done (PR #347) · R4 done · R5 tiếp |
+| DR | Dọn rác hệ thống (chủ SP 14/12, mục #7 + gom): R1 đổi Thu hồi tài nguyên thành *Dọn rác hệ thống* + datastore không còn VM; R2 VMDK / thư mục VM mồ côi (ngoại lệ `Datastore.Browse`, chủ SP duyệt); sau đó R3 license vSphere (đọc LicenseManager, không cần Global.Licenses), R4 storage policy (StorageProfile.View), R5 vLCM chỉ đọc — mỗi bước một PR | chủ SP merge R1 (#345), R2 (#346); uỷ quyền merge R3 (14/12 23:07) | R1 done · R2 done · R3 done (PR #347) · R4 done · R5 done |
 | VL | Tra cứu nhanh VM theo IP / tên VM / hostname HĐH (chủ SP 14/12): mở rộng Ctrl K + khung xem trước + Hồ sơ nhanh VM | chủ SP duyệt merge 15/12 | done (PR #348, xem HISTORY "VL") |
 | FX | Chẩn đoán Flex Appliance nâng cao (chủ SP 14/12): phân tích lỗi theo node, tương quan, xu hướng, đề xuất xử lý / tối ưu. FX-1 dữ liệu sẵn có; FX-2 đọc thêm GET đã duyệt (Flex `health/services`, `/v1/tasks`, NBU `/config/hosts` + `/admin/hosts/{uuid}/services`) — cần mẫu JSON thật | chủ SP duyệt merge FX-1 15/12 | FX-1 done (PR #349), FX-2 chờ mẫu JSON — xem HISTORY "FX-1" |
 
-# PLAN DR — Dọn rác hệ thống (14/12) — R1–R4 đã merge, xem HISTORY "DR R1–R2", "DR R3", "DR R4"
-Tiếp: R5 vLCM chỉ đọc (chủ SP đã duyệt; tra tên quyền / API trong tài liệu Broadcom hoặc pyVmomi typeinfo trước, không đoán), sửa Proxmox `ds_vm` chưa có dữ liệu.
+# PLAN DR — Dọn rác hệ thống (14/12) — R1–R5 đã merge, xem HISTORY "DR R1–R2", "DR R3", "DR R4", "DR R5"
+Tiếp: sửa Proxmox `ds_vm` chưa có dữ liệu.
 
 # PLAN AG — Mất liên lạc ở Agent tiêu chuẩn (14/12)
 Nguyên nhân (điều tra chỉ đọc): `compliance.cell_state` đòi `status ∈ {online, updating, enrolling}` VÀ liên lạc ≤ N ngày. Fleet

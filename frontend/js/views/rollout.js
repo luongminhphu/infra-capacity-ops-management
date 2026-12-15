@@ -7,8 +7,9 @@ const RO_SCOPES = { esxi: 'ESXi', firmware: 'Firmware Dell', both: 'ESXi và fir
 const RO_STATUS = { active: 'Đang thực hiện', closed: 'Đã đóng' };
 const RO_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];   // 0 = Monday, like the API
 const RO_MARKS = { planned: 'Đang chờ', skipped: 'Bỏ qua', failed: 'Lỗi' };
-const roState = { dseq: 0, items: [], error: null, q: '', sel: '', link: '', detail: null, preview: null, parallel: {}, lines: null };
+const roState = { dseq: 0, items: [], error: null, q: '', sel: '', link: '', detail: null, preview: null, note: null, parallel: {}, lines: null };
 
+const roNote = (n) => (n ? `<p class="panel-sub">${esc(n)}</p>` : '');
 const roSpan = (a, b) => esc(`${uiDateTime(a, 'short')} → ${uiDateTime(b, 'short')}`);
 const roReasons = (xs) => (xs.length ? `<ul class="pc-reasons">${xs.map(uiReasonItem).join('')}</ul>` : UI_DASH);
 const roMin = (items, k) => items.reduce((m, i) => (i[k] < m ? i[k] : m), items[0][k]), roMax = (items, k) => items.reduce((m, i) => (i[k] > m ? i[k] : m), '');
@@ -37,7 +38,7 @@ function roStatePill(state) {
 }
 
 async function roLoad() {
-  try { roState.items = (await api.rollout.listPlans()).items; roState.error = null; }
+  try { const r = await api.rollout.listPlans(); roState.items = r.items; roState.note = r.vlcmNote; roState.error = null; }
   catch (err) { roState.error = err.message; }
 }
 
@@ -101,7 +102,7 @@ function roRender(how, keep = uiSheetKeep($('#rolloutMount') || document)) {
       <span class="hm-lv lv-na" aria-hidden="true"></span><span class="hm-t">${esc(p.title)}</span>
       <span class="hm-r"><b>${esc(RO_STATUS[p.status] || p.status)}</b></span>
       <span class="hm-m">${esc(`${RO_SCOPES[p.scope] || p.scope} · ${roProgress(p)} host xong`)}${p.firstAt ? `<span class="muted-sub">${roSpan(p.firstAt, p.lastAt)}</span>` : ''}</span></li>`).join('');
-  card.innerHTML = `${roVerdict(roState.items)}
+  card.innerHTML = `${roVerdict(roState.items)}${roNote(roState.note)}
     ${uiListPage({ title: 'Kế hoạch nâng cấp theo đợt',
       sub: 'Xếp host cần vá ESXi hoặc nâng firmware thành các đợt theo cluster, vẫn giữ đủ sức chứa. ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi. Tiến độ tự cập nhật theo lần đồng bộ; số liệu không áp bộ lọc owner.',
       actions: uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-ro-new><i data-lucide="plus"></i>Lập kế hoạch</button>' : '',
@@ -170,7 +171,7 @@ function roReadForm() {
 }
 
 function roPreviewHtml(d) {
-  if (!d.totals.hosts) return uiNote('Không có host nào cần nâng cấp theo phạm vi này.');
+  if (!d.totals.hosts) return roNote(d.vlcmNote) + uiNote('Không có host nào cần nâng cấp theo phạm vi này.');
   const groups = d.groups.map(g => `<tr><td>${esc(g.label)}<span class="muted-sub"> · ${esc(g.vcenter)}</span></td><td class="num">${uiNumber(g.hosts.length)}</td><td class="num">${uiNumber(g.safeParallel)}</td>
       <td><select data-ro-par="${esc(g.key)}" aria-label="Số host song song của ${esc(g.label)}">${Array.from({ length: g.safeParallel }, (_, i) => `<option${i + 1 === g.parallel ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></td>
       <td>${roReasons(g.reasons)}</td></tr>`).join('');
@@ -183,7 +184,7 @@ function roPreviewHtml(d) {
           <td>${roReasons(i.reasons)}</td></tr>`).join('')}</tbody></table></div>
       <ul class="pc-reasons"><li class="muted-sub">Sức chứa khi các host cùng giờ vắng mặt:</li>${roCapacity(w.capacity)}</ul></div>`;
   }).join('');
-  return `${uiKpiStrip([{ label: 'Host cần nâng cấp', value: uiNumber(d.totals.hosts) }, { label: 'Nhóm (cluster)', value: uiNumber(d.totals.groups) },
+  return `${roNote(d.vlcmNote)}${uiKpiStrip([{ label: 'Host cần nâng cấp', value: uiNumber(d.totals.hosts) }, { label: 'Nhóm (cluster)', value: uiNumber(d.totals.groups) },
       { label: 'Số đợt', value: uiNumber(d.totals.waves) }, { label: 'Host loại bỏ', value: uiNumber(d.excluded), sub: 'không cần nâng cấp' }])}
     <div class="panel-title" role="heading" aria-level="3">Nhóm và số host song song</div>
     <div class="table-scroll" role="region" tabindex="0" aria-label="Nhóm cluster"><table class="data-table"><thead><tr><th>Nhóm</th><th class="num">Số host</th><th class="num">Gợi ý song song</th><th>Song song</th><th>Ghi chú</th></tr></thead><tbody>${groups}</tbody></table></div>
@@ -207,14 +208,12 @@ async function roPreview() {
 
 /* ---------------- detail ---------------- */
 function roItemRow(it, canMark) {
-  const t = it.target || {};
-  const target = [t.esxi ? `ESXi ${t.esxi.line || '?'}${t.esxi.build ? ` build ${t.esxi.build}` : ''}` : '', ...(t.firmware || []).map(f => `${f.component} → ${f.target}`)].filter(Boolean);
   const hostName = it.currentHost || it.host;
   const q = new URLSearchParams({ t: `host:${it.vcenterKey}:${hostName}`, from: it.startsAt, to: it.endsAt });
   const newR = it.newReasons || [];
   return `<tr data-ro-w="${it.wave}" data-ro-c="${esc(it.cluster || '')}"><td>${uiEntityLink('host', hostName, it.vcenterKey)}<span class="muted-sub">${esc(it.cluster || 'Host đơn lẻ')}</span></td>
     <td>${roSpan(it.startsAt, it.endsAt)}${it.maintWindowId ? `<span class="muted-sub">Đã có cửa sổ bảo trì</span>` : ''}</td>
-    <td>${roReasons(it.reasons)}${target.length ? `<span class="muted-sub">Đích: ${esc(target.join('; '))}</span>` : ''}</td>
+    <td>${roReasons(it.reasons)}${it.targetText ? `<span class="muted-sub">Đích: ${esc(it.targetText)}</span>` : ''}</td>
     <td>${roStatePill(it.state)}${it.stateReasons.map(r => `<span class="muted-sub">${esc(r)}</span>`).join('')}
       ${newR.length ? `<div class="ro-new"><span class="muted-sub">Lý do mới ngoài kế hoạch:</span>${roReasons(newR)}</div>` : ''}
       ${it.fwMeasuredAt ? `<span class="muted-sub">Firmware đo lúc ${esc(uiDateTime(it.fwMeasuredAt, 'short'))}</span>` : ''}</td>
@@ -282,7 +281,7 @@ function roDetailHtml(d) {
       <button class="btn btn-secondary btn-sm" type="button" data-ro-export="xlsx"><i data-lucide="sheet"></i>Excel</button>
       ${admin && !closed ? '<button class="btn btn-secondary btn-sm" type="button" data-ro-close>Đóng kế hoạch</button>' : ''}
       ${admin ? '<button class="btn btn-danger btn-sm" type="button" data-ro-delete>Xoá</button>' : ''}`)}
-    ${kpi}${d.items.length ? roGridHtml(d.items, byWave) : ''}
+    ${roNote(d.vlcmNote)}${kpi}${d.items.length ? roGridHtml(d.items, byWave) : ''}
     <div class="sp-h" role="heading" aria-level="4">Runbook</div>
     <ol class="ro-runbook">${d.runbook.map(s => `<li>${esc(s)}</li>`).join('')}</ol>${waves}`;
 }

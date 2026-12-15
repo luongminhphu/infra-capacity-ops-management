@@ -435,7 +435,7 @@ def collect_permissions(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_
          "entity": ent("host-21", "HostSystem", f"{dc} / host / {cluster} / {host}")},
     ]
     return {"user": "VSPHERE.LOCAL\\infra.mon", "roles": roles, "permissions": permissions,
-            "icoExtra": (["Datastore.Browse"] if browse else []) + ["StorageProfile.View"] + (["VirtualMachine.Interact.PowerOn"] if cfg.key.endswith("2") else []),
+            "icoExtra": (["Datastore.Browse"] if browse else []) + ["StorageProfile.View", "VcIntegrity.lifecycleSoftwareSpecification.Read"] + (["VirtualMachine.Interact.PowerOn"] if cfg.key.endswith("2") else []),
             "icoNote": None}
 
 
@@ -590,3 +590,45 @@ def collect_files(cfg: VCenterConfig, ds_key: str) -> Dict[str, Any]:
     o, t = f"[{name}] vm-old-running/", old()
     rows += [(o, "vm-old-running.vmx", 3000, t), (o, "vm-old-running.vmdk", 600, t), (o, "vm-old-running-1a2b3c4d.vswp", 8 * _GB, t)]
     return {"files": [{"folder": d, "name": f, "sizeBytes": s, "modified": m} for d, f, s, m in rows], **res}
+
+
+def collect_vlcm(cfg: VCenterConfig) -> Dict[str, Any]:
+    """vLCM compliance in the shape of vlcm.read (the vAPI JSON goes through the real parser). vc…2: no permission."""
+    from . import vlcm
+    host_rows, _ = collect_inventory(cfg)
+    names = list(dict.fromkeys(h["cluster"] for h in host_rows))
+    scan = (datetime.datetime.utcnow() - datetime.timedelta(days=1)).isoformat() + "Z"
+    denied, ok = cfg.key.endswith("2"), "COMPLIANT"
+    clusters: List[Dict[str, Any]] = []
+    for ci, cname in enumerate(names):
+        moid = f"domain-c{8 + ci}"
+        rows = [h for h in host_rows if h["cluster"] == cname]
+        row: Dict[str, Any] = {"moid": moid, "name": cname, "result": "denied" if denied else "ok", "hosts": []}
+        clusters.append(row)
+        if denied:
+            continue
+        if ci == 1:
+            row["result"] = "noResult"
+            continue
+        hosts: Dict[str, Any] = {}
+        info = {f"host-{ci}{i}": {"name": h["host"]} for i, h in enumerate(rows)}
+        unavailable: List[str] = []
+        for i, h in enumerate(rows):
+            hid, build = f"host-{ci}{i}", int(h["esxiBuild"])
+            tgt = f"8.0.3-0.0.{build + 1000}" if ci == 0 and i == 0 else f"8.0.3-0.0.{build}"
+            base_ok, hsp_ok = not (ci == 0 and i == 0), not (ci == 0 and i == 1)
+            if ci == 0 and i == 3:
+                unavailable.append(hid)
+                continue
+            hosts[hid] = {
+                "status": "INCOMPATIBLE" if ci == 0 and i == 2 else ok if base_ok and hsp_ok else "NON_COMPLIANT",
+                "impact": "NO_IMPACT" if base_ok and hsp_ok else "MAINTENANCE_MODE_REQUIRED", "scan_time": scan,
+                "base_image": {"status": ok if base_ok else "NON_COMPLIANT", "current": {"version": f"8.0.3-0.0.{build}"}, "target": {"version": tgt}},
+                "add_on": {"status": ok}, "components": {}, "solutions": {},
+                **({"hardware_support": {"com.dell.hsm": {"status": "NON_COMPLIANT", "current": {"pkg": "com.dell.hsm", "version": "DEL.802.0.0-1.0"},
+                                                          "target": {"pkg": "com.dell.hsm", "version": "DEL.803.0.0-1.1"}}}} if not hsp_ok else {}),
+            }
+        payload = {"status": ok if all(x["status"] == ok for x in hosts.values()) else "NON_COMPLIANT", "scan_time": scan,
+                   "hosts": hosts, "host_info": info, "unavailable_hosts": unavailable}
+        row["hosts"] = vlcm.parse_cluster(payload)
+    return {"status": "noPermission" if denied else "ok", "error": None, "clusters": clusters, "skipped": 0}

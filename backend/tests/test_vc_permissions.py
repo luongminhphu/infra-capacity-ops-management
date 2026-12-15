@@ -125,8 +125,9 @@ def test_demo_cases_and_sync_path():
     cfg2 = VCenterConfig("vc2", "B", "demo", 443, "u", "p", False, demo=True)
     hosts, vms = demo_generator.collect_inventory(cfg1)
     ex = demo_generator.collect_extras(cfg1, hosts, vms)["permissions"]
-    assert ex["icoExtra"] == ["StorageProfile.View"]
-    assert demo_generator.collect_extras(cfg2, hosts, vms)["permissions"]["icoExtra"] == ["StorageProfile.View", "VirtualMachine.Interact.PowerOn"]
+    vl = "VcIntegrity.lifecycleSoftwareSpecification.Read"
+    assert ex["icoExtra"] == ["StorageProfile.View", vl]
+    assert demo_generator.collect_extras(cfg2, hosts, vms)["permissions"]["icoExtra"] == ["StorageProfile.View", vl, "VirtualMachine.Interact.PowerOn"]
     roles = {r["id"]: r for r in ex["roles"]}
     assert {-1, -2, -3, -5, -6} <= set(roles)
     assert any(p.startswith("Authorization.ModifyPermissions") for r in roles.values() if r["id"] > 0 for p in r["privileges"])

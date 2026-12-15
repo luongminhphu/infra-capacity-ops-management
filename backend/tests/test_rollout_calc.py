@@ -189,3 +189,87 @@ def test_new_reasons():
     assert rc.new_reasons(now["target"], now) == []
     saved = {"esxi": {"line": "8.0", "build": 100}, "firmware": []}
     assert [r["key"] for r in rc.new_reasons(saved, now)] == ["vmsa:VMSA-2024-0001", "fw:ome|1|BIOS"]
+
+
+# ---- R5: vLCM compliance as reasons
+SCAN = dt.datetime(2026, 12, 14, 18, 0)       # 15/12/2026 01:00 VN → the VN date is the next day
+VL = {"status": "NON_COMPLIANT", "baseStatus": "NON_COMPLIANT", "baseCur": "8.0.3-24000000", "baseTgt": "8.0.3-24674346", "addonStatus": None,
+      "addonCur": None, "addonTgt": None, "hspStatus": "NON_COMPLIANT", "hspCur": "1.0", "hspTgt": "2.0", "compBad": 0,
+      "commit": "c1", "scanTime": SCAN}
+
+
+def _vl(**kw):
+    return {**VL, **kw}
+
+
+def test_host_needs_vlcm_image_and_hsp_by_scope():
+    h = H("a", esxiBuild="24000000")
+    esxi = rc.host_needs(h, "esxi", [], [], [], TODAY, vlcm=VL)
+    assert [r["key"] for r in esxi["reasons"]] == ["vlcm:image:8.0.3-24674346"]
+    assert esxi["reasons"][0]["text"] == "Lệch image vLCM: ESXi 8.0.3-24000000 → 8.0.3-24674346 (kiểm lúc 15/12/2026)"
+    assert esxi["target"]["vlcm"] == {"image": "8.0.3-24674346", "commit": "c1"}
+    fw = rc.host_needs(h, "firmware", [], [], [], TODAY, vlcm=VL)
+    assert [r["key"] for r in fw["reasons"]] == ["vlcm:hsp:2.0"]
+    assert fw["reasons"][0]["text"] == "Gói hỗ trợ phần cứng (HSP) 1.0 → 2.0 (kiểm lúc 15/12/2026)"
+    both = rc.host_needs(h, "both", [], [], [], TODAY, vlcm=_vl(addonStatus="NON_COMPLIANT", addonCur="a1", addonTgt="a2", compBad=3))
+    assert both["reasons"][0]["text"].startswith("Lệch image vLCM: ESXi 8.0.3-24000000 → 8.0.3-24674346; add-on a1 → a2; 3 thành phần (kiểm lúc")
+    assert rc.vlcm_keys(both["target"]["vlcm"]) == ["vlcm:image:8.0.3-24674346", "vlcm:hsp:2.0"]
+    assert rc.target_text(both["target"]) == "vLCM: image 8.0.3-24674346, HSP 2.0"
+
+
+def test_host_needs_vlcm_ignored_cases():
+    h = H("a", esxiBuild="24000000")
+    old = rc.host_needs(h, "both", VMSA, EOGS, [], TODAY, "8.0")
+    assert rc.host_needs(h, "both", VMSA, EOGS, [], TODAY, "8.0", vlcm=None) == old and "vlcm" not in old["target"]
+    assert rc.host_needs(H("a", esxiBuild="24674346"), "esxi", [], [], [], TODAY, vlcm=VL)["reasons"] == []          # build moved since the scan
+    for st in ("INCOMPATIBLE", "UNAVAILABLE", "COMPLIANT"):
+        assert rc.host_needs(h, "both", [], [], [], TODAY, vlcm=_vl(status=st))["reasons"] == []
+    only_other = rc.host_needs(h, "both", [], [], [], TODAY, vlcm=_vl(baseStatus="COMPLIANT", hspStatus="COMPLIANT"))
+    assert only_other["reasons"] == [] and "vlcm" not in only_other["target"]
+    assert rc.host_needs(h, "both", [], [], [], TODAY, vlcm=_vl(baseStatus="COMPLIANT", compBad=1))["reasons"][0]["key"].startswith("vlcm:image:")
+
+
+def _vit(part="image", commit="c1"):
+    return {"startsAt": STARTED, "target": {"esxi": None, "firmware": [], "vlcm": {part: "X", "commit": commit}}}
+
+
+def test_item_status_vlcm():
+    ok = {"status": "COMPLIANT", "baseStatus": "COMPLIANT", "addonStatus": None, "compBad": 0, "hspStatus": "COMPLIANT", "hspTgt": "2.0",
+          "commit": "c1", "scanTime": LATER}
+    it = _vit()
+    assert rc.item_status(it, None, [], True, ok) == {"state": "done", "reasons": []}
+    assert "ICO chưa có kết quả" in rc.item_status(it, None, [], True, None)["reasons"][0]
+    assert rc.item_status(it, None, [], True, {**ok, "scanTime": None})["state"] == "unconfirmed"
+    stale = rc.item_status(it, None, [], True, {**ok, "scanTime": STARTED - dt.timedelta(hours=1)})
+    assert stale["state"] == "unconfirmed" and "Check compliance" in stale["reasons"][0]
+    assert rc.item_status(it, None, [], True, {**ok, "status": "UNAVAILABLE"})["state"] == "unconfirmed"
+    assert rc.item_status(it, None, [], True, {**ok, "compBad": 1}) == {"state": "pending", "reasons": ["Image vLCM còn lệch"]}
+    old_lag = {**ok, "compBad": 1, "scanTime": STARTED - dt.timedelta(days=3)}                     # still lagging before the slot = work to do
+    assert rc.item_status(it, None, [], True, old_lag)["state"] == "pending"
+    assert rc.item_status(it, None, [], True, {**ok, "baseStatus": "INCOMPATIBLE"})["state"] == "pending"
+    hsp = _vit("hsp")
+    assert rc.item_status(hsp, None, [], True, ok)["state"] == "done"
+    assert rc.item_status(hsp, None, [], True, {**ok, "hspStatus": "NON_COMPLIANT"})["reasons"] == ["Gói hỗ trợ phần cứng (HSP) còn lệch"]
+    assert rc.item_status(hsp, None, [], True, {**ok, "hspStatus": None, "hspTgt": None})["state"] == "done"
+    changed = rc.item_status(it, None, [], True, {**ok, "compBad": 1, "commit": "c2"})
+    assert changed["reasons"] == ["Image vLCM còn lệch (image đã đổi sau khi lập kế hoạch)"]
+    assert rc.item_status(_it(), None, [], True)["state"] == "done"                                           # empty target: as before
+
+
+def test_new_reasons_vlcm_by_key():
+    h = H("a", esxiBuild="24000000")
+    now = rc.host_needs(h, "both", [], [], [], TODAY, vlcm=VL)
+    assert rc.new_reasons(now["target"], now) == []
+    assert [r["key"] for r in rc.new_reasons({"esxi": None, "firmware": [], "vlcm": {"image": "8.0.3-24674346"}}, now)] == ["vlcm:hsp:2.0"]
+    assert len(rc.new_reasons({"esxi": None, "firmware": []}, now)) == 2
+
+
+def test_vlcm_build_and_stale_flag():
+    assert rc._vlcm_build("8.0.3-0.35.24280767") == 24280767 and rc._vlcm_build("8.0.3") is None and rc._vlcm_build(None) is None
+    lag = {"status": "NON_COMPLIANT", "baseStatus": "NON_COMPLIANT", "baseCur": "8.0.3-0.0.111111", "baseTgt": None, "compBad": 0}
+    moved = rc.host_needs(H("a", esxiBuild="222222"), "esxi", [], [], [], TODAY, vlcm=lag)
+    assert moved["reasons"] == [] and moved["vlcmStale"] is True                    # build moved after the scan: dropped, counted
+    kept = rc.host_needs(H("a", esxiBuild="111111"), "esxi", [], [], [], TODAY, vlcm=lag)
+    assert kept["vlcmStale"] is False and kept["reasons"][0]["key"] == "vlcm:image:—"   # no target version: no "None" in the key
+    short = rc.host_needs(H("a", esxiBuild="222222"), "esxi", [], [], [], TODAY, vlcm={**lag, "baseCur": "8.0.3"})
+    assert short["reasons"] and not short["vlcmStale"]                               # "8.0.3" carries no build: not compared

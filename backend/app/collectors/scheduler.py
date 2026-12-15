@@ -672,16 +672,26 @@ def _seed_demo_racks() -> None:
 
 
 def _dr_round() -> Optional[Dict[str, Any]]:
-    """Khôi phục & DR (G9d): VCSA health + backup of every VMware vCenter every 6 hours (appliance API, read-only);
+    """Khôi phục & DR (G9d): VCSA health + backup, and vLCM image compliance (R5), of every VMware vCenter every 6 hours (read-only);
     DEMO: sample systems / drill while no system exists."""
     from ..dr import service as dr
-    out = {"vcsa": 0}
+    from ..vlcm import service as vlcm_service
+    out = {"vcsa": 0, "vlcm": 0}
     try:
         with SessionLocal() as db:
             for cfg in get_settings().vcenters():
-                if getattr(cfg, "platform", "vmware") == "vmware" and dr.maybe_read_vcsa(db, cfg):
+                if getattr(cfg, "platform", "vmware") != "vmware":
+                    continue
+                if dr.maybe_read_vcsa(db, cfg):
                     out["vcsa"] += 1
                     db.commit()
+                try:       # vLCM image compliance (R5): one vCenter failing never stops the others
+                    if vlcm_service.maybe_read(db, cfg):
+                        out["vlcm"] += 1
+                        db.commit()
+                except Exception:  # noqa: BLE001
+                    logger.exception("vLCM read failed for %s", cfg.key)
+                    db.rollback()
             if any(c.demo for c in get_settings().vcenters()):
                 dr.seed_demo(db)
                 db.commit()

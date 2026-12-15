@@ -25,6 +25,4 @@
 - 15/12 VL đóng (#348): Gate 1 + Gate 2, /simplify, security review sạch, pytest 2983 pass / 7 skip; gộp HISTORY "VL", chủ SP duyệt merge.
 
 - 15/12 FX-1 đóng (#349): Gate 1 + Gate 2, /simplify, rà bảo mật tay, pytest 2992 pass / 7 skip; chủ SP duyệt merge; gộp HISTORY "FX-1".
-- 15/12 R4 (SPBM) bắt đầu, uỷ quyền merge; plan R4-1..R4-2, Gate 1.
-- 15/12 R4 Gate 1 PASS WITH CONCERNS (F1–F8 nhận, Q2 làm đường chính). R4-1 xong (6 test spbm, 124 pass); R4-2, R4-3 chạy song song; Gate 2 R4-1.
-- 15/12 R4 Gate 2 v1 (R4-1) 4 Minor sửa; Gate 2 v2 (toàn diff) F1–F5 sửa, Q1 giữ bật. ui_audit #/security 1440/390 sạch. /simplify (4 góc) → R4-S: bỏ deviating/at, chép fact chỉ khi error, parse_iso_utc, db.merge, poolSize=1, ICO_ROLE_OK từ ALLOWED_WHY, demo spbm một lần. Bỏ qua: trạng thái SPBM vào bảng riêng thay app_settings (đổi schema cho trạng thái nhỏ; giữ app_settings + loại khỏi sao lưu); `config_facts.read(spbm=)` gói khối status (nhỏ).
+- 15/12 DR R3–R5 đóng: Gate 1 + Gate 2, /simplify, security review; gộp vào HISTORY "DR R3" / "DR R4" / "DR R5" (CHALLENGES R3–R4: `git show 328370e:.vibe/CHALLENGES.md`).
