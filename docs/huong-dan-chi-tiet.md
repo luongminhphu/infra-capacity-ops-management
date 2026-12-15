@@ -742,6 +742,9 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
   - Nhập lại cùng file không tạo trùng (nhận diện theo asset tag). Tuỳ chọn *Đánh dấu đã thanh lý các thiết bị không có trong file*.
 - **Thêm thiết bị / Sửa** (quản trị viên): nhập tay từng thiết bị cùng các trường như file Excel. Cần tên (ID) và SN hoặc
   asset tag. Thiết bị nhập tay không bị lần nhập Excel đánh dấu thanh lý.
+- **Nhân bản** (quản trị viên, khung chi tiết): mở form *Thêm thiết bị* chép nhóm, chức năng, môi trường, khối, hãng, model,
+  vị trí, thiết bị cha (khi còn dùng) và ngày đưa vào dùng của thiết bị đang xem; tên, SN, asset tag, vị trí trong thiết bị và ghi chú để trống,
+  số lượng = 1. Không chép quyết định vòng đời, vị trí rack, thành phần. Lưu xong trang chọn luôn thiết bị mới (xoá bộ lọc nếu nó che).
 - **Mức trạng thái** (ngưỡng `ASSET_AGE_LIMIT_MONTHS` = 60, `ASSET_AGE_WARN_MONTHS` = 48):
   - dùng từ 5 năm → CẢNH BÁO; từ 5 năm mà không còn bảo hành phần cứng (hết hạn hoặc chưa ghép) → VƯỢT NGƯỠNG;
   - từ 4 năm → THEO DÕI (kèm tháng đủ 5 năm); hết bảo hành phần cứng (dưới 5 năm) hoặc hết license / firmware → THEO DÕI.

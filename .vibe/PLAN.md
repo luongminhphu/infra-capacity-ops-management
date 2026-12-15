@@ -21,6 +21,7 @@
 | VL | Tra cứu nhanh VM theo IP / tên VM / hostname HĐH (chủ SP 14/12): mở rộng Ctrl K + khung xem trước + Hồ sơ nhanh VM | chủ SP duyệt merge 15/12 | done (PR #348, xem HISTORY "VL") |
 | FX | Chẩn đoán Flex Appliance nâng cao (chủ SP 14/12): phân tích lỗi theo node, tương quan, xu hướng, đề xuất xử lý / tối ưu. FX-1 dữ liệu sẵn có; FX-2 đọc thêm GET đã duyệt (Flex `health/services`, `/v1/tasks`, NBU `/config/hosts` + `/admin/hosts/{uuid}/services`) — cần mẫu JSON thật | chủ SP duyệt merge FX-1 15/12 | FX-1 done (PR #349), FX-2 chờ mẫu JSON — xem HISTORY "FX-1" |
 | RD | Thiết kế lại Rack & điện theo chuẩn DCIM (chủ SP 15/12): RD-1 sơ đồ mặt sàn … RD-6 báo cáo, mỗi bước một PR | chủ SP duyệt lộ trình 15/12 10:12; RD-1, RD-2 merge từng PR; **RD-3 → RD-6 gộp một PR, chủ SP uỷ quyền merge một lần khi xong (15/12 14:51)** | RD-1 done (#352) · RD-2 done (#354) · RD-3 → RD-6 done (#355) · RD-7 done (PR, merge chờ chủ SP duyệt) |
+| CL | Nhân bản thiết bị Data Center (chủ SP 15/12): nút *Nhân bản* ở khung chi tiết → form Thêm điền sẵn | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "CL" |
 
 # PLAN RD — Rack & điện chuẩn DCIM (15/12) — RD-1…RD-6 đã xong, xem HISTORY "RD-3 → RD-6", "RD-2", "RD-1"
 

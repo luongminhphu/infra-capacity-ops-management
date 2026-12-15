@@ -3,7 +3,8 @@
    bảo hành phần cứng / license – firmware ghép theo số serial với Opex.
    Data: assets/dc (list), assets/dc/import/preview|commit (admin).
    ========================================================= */
-const dcState = { data: null, warranty: null, wCase: '', error: null, q: '', cat: '', age: '', level: '', onlyIssues: false, showRemoved: false, file: null, sel: new Set(), cur: null };
+const DC_F0 = { q: '', cat: '', age: '', level: '', onlyIssues: false, showRemoved: false };      // list filters, also what a clone clears
+const dcState = { data: null, warranty: null, wCase: '', error: null, ...DC_F0, file: null, sel: new Set(), cur: null };
 const DC_AGE = { le3: '≤ 3 năm', '3to5': '3 – 5 năm', ge5: '≥ 5 năm', unknown: 'Chưa có ngày' };
 const DC_REASONS = { budget: 'Vượt ngân sách', good: 'Thiết bị còn tốt', support: 'Hãng còn hỗ trợ', project: 'Chờ dự án / chuyển đổi khác', other: 'Lý do khác' };
 const DC_SPEND_RANK = { none: 0, viewer: 1, editor: 2, approver: 3, admin: 4 };
@@ -23,7 +24,7 @@ async function renderDcAssetsView() {
   if (!mount) return;
   const q = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (q.get('level')) { dcState.level = q.get('level'); dcState.onlyIssues = false; }
-  if (q.get('cat')) { dcState.cat = q.get('cat'); dcState.q = ''; dcState.age = ''; dcState.level = ''; dcState.onlyIssues = false; }
+  if (q.get('cat')) Object.assign(dcState, DC_F0, { cat: q.get('cat'), showRemoved: dcState.showRemoved });
   if (q.get('warranty')) dcState.wCase = q.get('warranty');
   if (q.get('id')) dcState.cur = Number(q.get('id'));
   dcBind();
@@ -204,7 +205,7 @@ function dcSelect(id, open, focus) {
     ${uiDetailHead(esc(a.deviceId || a.serial || 'Thiết bị'), esc([a.categoryLabel, [a.brand, a.model].filter(Boolean).join(' '), a.serial].filter(Boolean).join(' · ')),
       `${a.removed || a.component ? uiTag(a.levelText) : a.noData ? uiTag('Chưa đủ dữ liệu') : uiPill(a.level, a.levelText)}${a.reasons.length ? ` <span class="muted-sub">${esc(a.reasons.join(' · '))}</span>` : ''}`)}
     ${uiDetailActions(`${dcCanDecide() ? '<button class="btn btn-secondary btn-sm" type="button" id="dcDecide">Quyết định</button>' : ''}
-      ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
+      ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-secondary btn-sm" type="button" id="dcClone"><i data-lucide="copy"></i>Nhân bản</button><button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
     ${uiDl([['Nhóm · chức năng', esc([a.categoryLabel, a.business, a.env, a.bizType].filter(Boolean).join(' · '))], ['Hãng · model', esc([a.brand, a.model].filter(Boolean).join(' '))],
       ['SN · asset tag', esc([a.serial, a.assetTag].filter(Boolean).join(' · '))], ['Vị trí', esc(a.location)],
       ['Đưa vào dùng', esc([a.acquiredOn ? dcDate(a.acquiredOn) : '', a.ageText, a.limitDate ? `đủ ${Math.round(d.limitMonths / 12)} năm ${dcDate(a.limitDate)}` : ''].filter(Boolean).join(' · '))],
@@ -219,6 +220,8 @@ function dcSelect(id, open, focus) {
     onDone: async () => { await dcLoad(); dcRender(); } });
   const edit = $('#dcEdit');
   if (edit) edit.onclick = () => dcForm(a);
+  const clone = $('#dcClone');
+  if (clone) clone.onclick = () => dcForm(null, dcCloneOf(a), a);
   const del = $('#dcDel');
   if (del) del.onclick = async () => {
     if (!await uiConfirm(`Xoá thiết bị ${a.deviceId || a.serial}? Lần nhập Excel sau sẽ thêm lại nếu còn trong file.`, { danger: true })) return;
@@ -305,15 +308,23 @@ function dcPartsTable(a, items) {
       <td>${k.component ? 'Thành phần trong' : 'Thiết bị riêng'}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
-/* Add / edit one device by hand (admin). Same fields as a row of the Excel list. */
-function dcForm(a, prefill) {      // prefill: fields for a new device (no id), e.g. an OME server not yet in the list
+/* Fields a clone keeps: never the identity (name / SN / tag), slot, notes, decision, Opex or rack place; one unit, in use. */
+const dcCloneOf = (a) => ({ category: a.category, business: a.business, env: a.env, bizType: a.bizType, brand: a.brand, model: a.model,
+  acquiredOn: a.acquiredOn, location: a.location, qty: 1, removed: false,
+  parentId: dcState.data.items.some(x => x.id === a.parentId && !x.removed) ? a.parentId : null });      // a decommissioned parent is refused on create
+
+/* Add / edit one device by hand (admin). Same fields as a row of the Excel list.
+   prefill: fields for a new device (no id), e.g. an OME server not yet in the list; from: the device being cloned. */
+function dcForm(a, prefill, from) {
   const v = a || prefill || { category: 'server', qty: 1, removed: false };
   const opt = (val, t, cur) => `<option value="${esc(val)}"${String(val) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`;
   const inp = (id, label, val, extra = '') => `<label class="field"><span>${esc(label)}</span><input id="${id}" value="${esc(val ?? '')}" ${extra}></label>`;
   const items = (dcState.data && dcState.data.items) || [];
   const hasKids = !!a && items.some(x => x.parentId === a.id);
   const parents = items.filter(x => (!x.removed && !x.parentId && (!a || x.id !== a.id)) || x.id === v.parentId).sort((x, y) => dcName(x).localeCompare(dcName(y)));
-  uiPanelDialog(a ? `Sửa thiết bị — ${esc(a.deviceId || a.serial || '')}` : 'Thêm thiết bị Data Center', `
+  uiPanelDialog(a ? `Sửa thiết bị — ${esc(a.deviceId || a.serial || '')}` : from ? `Nhân bản từ ${esc(dcName(from))}` : 'Thêm thiết bị Data Center', `
+    ${from ? `<p class="dc-form-help">Đã chép thông tin của <b>${esc(dcName(from))}</b>, kể cả ngày đưa vào dùng — sửa ngày nếu là máy mới mua. Nhập tên, SN / asset tag${from.slot ? ', vị trí trong thiết bị' : ''} rồi bấm Thêm.
+      Không chép quyết định vòng đời, vị trí rack và thành phần.</p>` : ''}
     <div class="form-grid-aligned dc-form">
       <label class="field"><span>Nhóm</span><select id="dcfCat">${['server', 'storage', 'network', 'other'].map(k => opt(k, { server: 'Máy chủ', storage: 'Lưu trữ', network: 'Mạng', other: 'Khác' }[k], v.category)).join('')}</select></label>
       ${inp('dcfId', 'Tên thiết bị (ID)', v.deviceId, 'maxlength="255" required')}
@@ -345,11 +356,17 @@ function dcForm(a, prefill) {      // prefill: fields for a new device (no id), 
       slot: g('#dcfSlot'), ...(hasKids || !items.length ? {} : { parentId: $('#dcfParent').value ? Number($('#dcfParent').value) : null }) };
     $('#dcfSave').disabled = true;
     try {
-      await (a ? api.dcAssets.updateAsset(a.id, { body }) : api.dcAssets.createAsset({ body }));
+      const saved = await (a ? api.dcAssets.updateAsset(a.id, { body }) : api.dcAssets.createAsset({ body }));
       $('#spDialog').close();
-      await dcLoad(); dcRender();
+      await dcLoad();
+      if (!from) { dcRender(); return; }
+      dcState.cur = saved.id;      // show the clone, clearing the filters (e.g. a search for the source's name) that would hide it
+      const item = dcState.data.items.find(x => x.id === saved.id);
+      if (item && !dcFiltered([item]).length) Object.assign(dcState, DC_F0, { showRemoved: dcState.showRemoved || item.removed });
+      dcRender(true);
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#dcfSave').disabled = false; }
   };
+  if (from) $('#dcfId').focus();
 }
 
 function dcImportDialog() {
