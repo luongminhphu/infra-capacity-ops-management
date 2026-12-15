@@ -159,8 +159,7 @@ thiết bị gắn một mặt (patch panel phía sau) không bị báo chồng 
 | T-13 | Giao diện mặt trước / sau + form thụ động, CSS, ui_audit | T-12 | TB | todo |
 | T-14 | PDF / Excel dòng thụ động + cột Mặt | T-12 | Thấp | todo |
 
-# PLAN DR — Dọn rác hệ thống (14/12) — R1–R5 đã merge, xem HISTORY "DR R1–R2", "DR R3", "DR R4", "DR R5"
-Tiếp: sửa Proxmox `ds_vm` chưa có dữ liệu.
+# PLAN DR — Dọn rác hệ thống (14/12) — R1–R5 + Proxmox `ds_vm` đã xong, xem HISTORY "DR R1–R2", "DR R3", "DR R4", "DR R5", "PX"
 
 # PLAN AG — Mất liên lạc ở Agent tiêu chuẩn (14/12)
 Nguyên nhân (điều tra chỉ đọc): `compliance.cell_state` đòi `status ∈ {online, updating, enrolling}` VÀ liên lạc ≤ N ngày. Fleet

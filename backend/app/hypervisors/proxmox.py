@@ -18,6 +18,9 @@ Reads, all in one pass per poll:
   /nodes/{node}/status                  CPU model / sockets / cores / threads / MHz, memory, pve-manager version
   /cluster/resources?type=vm            every QEMU VM and LXC container (one call, no per-VM request)
   /cluster/resources?type=storage       storages (shared ones once, local ones per node)
+  /nodes/{node}/{qemu|lxc}/{vmid}/config  disks of a VM → VM count per storage (`VM.Audit`); each VM is re-read at most
+                                        every DISK_EVERY_S, within a per-round budget, the rest from the last reading.
+                                        Not `/storage/{s}/content`: PVE silently hides guest volumes there without VM.Config.Disk.
 """
 import dataclasses
 import ipaddress
@@ -41,9 +44,10 @@ AGENT_PATHS = ("network-get-interfaces", "get-osinfo", "get-host-name")     # th
 AGENT_TIMEOUT = 10          # seconds per agent call (the budget is checked before each one)
 AGENT_THREADS = 8
 _N = r"/nodes/[A-Za-z0-9-]+"
-_ALLOWED = tuple(re.compile(x) for x in (
-    r"/version", r"/cluster/status", r"/nodes", r"/cluster/resources", _N + r"/status",
-    _N + r"/qemu/\d+/agent/(?:" + "|".join(AGENT_PATHS) + ")", _N + r"/lxc/\d+/interfaces"))
+_ALLOWED = tuple((re.compile(x), params) for x, params in (    # (path, query parameters it may carry)
+    (r"/version", ()), (r"/cluster/status", ()), (r"/nodes", ()), (r"/cluster/resources", ("type",)), (_N + r"/status", ()),
+    (_N + r"/qemu/\d+/agent/(?:" + "|".join(AGENT_PATHS) + ")", ()), (_N + r"/lxc/\d+/interfaces", ()),
+    (_N + r"/(?:qemu|lxc)/\d+/config", ())))
 
 
 class ProxmoxClient:
@@ -60,7 +64,7 @@ class ProxmoxClient:
         self.http.headers["Authorization"] = f"PVEAPIToken={token_id}={cfg.password}"
 
     def get(self, path: str, params: Optional[Dict[str, Any]] = None) -> Any:
-        if not any(r.fullmatch(path) for r in _ALLOWED):          # rule 1: read-only whitelist, nothing else leaves
+        if not any(r.fullmatch(path) and set(params or ()) <= set(ok) for r, ok in _ALLOWED):   # rule 1: read-only whitelist
             raise StorageError(f"Chặn lời gọi GET {path.split('?')[0]}: ICO chỉ đọc các đường dẫn đã khai báo của Proxmox VE.")
         body, _ = self.http.request("GET", path, params)
         return (body or {}).get("data")
@@ -222,9 +226,83 @@ def enrich(c, vms: List[Dict[str, Any]], agent: bool, max_vms: int, budget: floa
     return stats
 
 
+DISK_KEY = re.compile(r"rootfs|vmstate|(?:scsi|sata|ide|virtio|efidisk|tpmstate|unused|mp)\d+")
+VOLUME = re.compile(r"(?:file=|volume=)?([A-Za-z][A-Za-z0-9_.-]*):\S")   # "storage:volume", optionally key=value form
+DISK_EVERY_S = 6 * 3600     # a VM's disk layout is re-read at most this often
+DISK_RETRY_S = 900          # a failed read is retried after this, behind the VMs already due
+DISK_MAX = 300              # config reads per round
+DISK_BUDGET_S = 30.0
+# (source key, instanceUuid) → (monotonic when due again, storages of the last good read or None). Per process: another
+# pod / a restart starts empty and counts fewer VMs for a few rounds. shortcut: in-memory, persist if counts must survive restarts.
+_DISKS: Dict[Tuple[str, str], Tuple[float, Optional[Tuple[str, ...]]]] = {}
+_DISKS_LOCK = threading.Lock()
+
+
+def parse_disks(config: Any) -> Tuple[str, ...]:
+    """Storage names holding a VM's volumes from its config: `scsi0: ceph-vm:vm-101-disk-0,size=32G`, `rootfs: local-lvm:…`,
+    old `file=…` / `volume=…` forms. A CD-ROM with an ISO or cloud-init volume counts (storage maintenance hits the VM, like
+    vCenter `Datastore.vm`); `none`, bind mounts (`/host/path,mp=…`) and pass-through devices (`/dev/…`) hold no volume."""
+    if not isinstance(config, dict):
+        return ()
+    out = set()
+    for k, v in config.items():
+        if DISK_KEY.fullmatch(str(k)) and isinstance(v, str):
+            out.update(m.group(1) for m in map(VOLUME.match, v.split(",")[:2]) if m)
+    return tuple(sorted(out))
+
+
+def read_disks(c, resources: List[Dict[str, Any]], key: str, online: Optional[set] = None, now: Optional[float] = None) -> Dict[str, Tuple[str, ...]]:
+    """instanceUuid → storages, for every non-template VM: the oldest (or never read) readings first, up to DISK_MAX within
+    DISK_BUDGET_S, VMs of an offline node skipped; the rest keep their last reading (none yet → not counted). Never raises."""
+    now = time.monotonic() if now is None else now
+    vms = {f"{r.get('type')}/{r.get('vmid')}": r for r in resources or []
+           if r.get("type") in ("qemu", "lxc") and not int(num(r.get("template"))) and r.get("node")}
+    with _DISKS_LOCK:
+        for k in [k for k in _DISKS if k[0] == key and k[1] not in vms]:   # gone VMs leave the cache
+            del _DISKS[k]
+        last = {u: _DISKS.get((key, u)) for u in vms}
+    due = sorted((u for u in vms if (online is None or vms[u]["node"] in online) and (last[u] is None or last[u][0] <= now)),
+                 key=lambda u: last[u][0] if last[u] else 0.0)     # never tried, then the longest overdue
+
+    def tried(u: str, got: Optional[Tuple[str, ...]]) -> None:
+        with _DISKS_LOCK:     # a failure keeps the last good reading and is due again after DISK_RETRY_S
+            _DISKS[(key, u)] = (now + DISK_EVERY_S, got) if got is not None else (now + DISK_RETRY_S, (last[u] or (0, None))[1])
+
+    stats = {"read": 0, "cut": 0, "failed": 0, "denied": False}
+    deadline = time.monotonic() + DISK_BUDGET_S
+    for u in due[:DISK_MAX]:
+        if time.monotonic() >= deadline:
+            break
+        r = vms[u]
+        try:
+            got = parse_disks(c.get(f"/nodes/{r['node']}/{r['type']}/{int(num(r.get('vmid')))}/config"))
+        except StorageError as exc:
+            tried(u, None)
+            stats["failed"] += 1
+            if exc.status == 403:
+                stats["denied"] = True
+                break
+            if exc.status is None:              # timeout / connection: the next calls would wait as long
+                break
+            continue
+        tried(u, got)
+        stats["read"] += 1
+    stats["cut"] = len(due) - stats["read"] - stats["failed"]
+    if stats["cut"] or stats["failed"]:
+        logger.warning("Proxmox %s: VM disks read %d, cut %d, failed %d (denied=%s); the rest keep their last reading",
+                       key, stats["read"], stats["cut"], stats["failed"], stats["denied"])
+    with _DISKS_LOCK:
+        return {u: got for u in vms if (got := (_DISKS.get((key, u)) or (0, None))[1]) is not None}
+
+
+def _ds_key(storage: Any, node: Any, shared: bool) -> str:
+    return f"shared/{storage}" if shared else f"{node}/{storage}"
+
+
 def parse(cluster: str, nodes: List[Dict[str, Any]], node_status: Dict[str, Dict[str, Any]],
-          resources: List[Dict[str, Any]], storages: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
-    """Pure: API payloads → (host_rows, vm_rows, extras)."""
+          resources: List[Dict[str, Any]], storages: List[Dict[str, Any]],
+          disks: Optional[Dict[str, Any]] = None) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
+    """Pure: API payloads → (host_rows, vm_rows, extras). `disks`: instanceUuid → storage names holding its disks (read_disks)."""
     hosts, health = [], []
     for n in sorted(nodes or [], key=lambda x: str(x.get("node"))):
         name = str(n.get("node") or "")
@@ -255,9 +333,13 @@ def parse(cluster: str, nodes: List[Dict[str, Any]], node_status: Dict[str, Dict
         })
         health.append(health_row(name, cluster, online, "Node offline", "connected" if online else "disconnected"))
     vms, ds_vm = [], {}
+    shared = {str(s.get("storage")) for s in storages or [] if int(num(s.get("shared")))}
     for r in resources or []:
         if r.get("type") not in ("qemu", "lxc") or int(num(r.get("template"))):
             continue
+        for name in (disks or {}).get(f"{r.get('type')}/{r.get('vmid')}", ()):
+            k = _ds_key(name, r.get("node"), name in shared)
+            ds_vm[k] = ds_vm.get(k, 0) + 1
         on = r.get("status") == "running"
         maxmem, maxdisk = num(r.get("maxmem")), num(r.get("maxdisk"))
         # QEMU reports disk usage only through the guest agent (0 otherwise): use the provisioned size then.
@@ -279,7 +361,7 @@ def parse(cluster: str, nodes: List[Dict[str, Any]], node_status: Dict[str, Dict
         if s.get("status") not in (None, "available"):
             continue
         shared = bool(int(num(s.get("shared"))))
-        key = f"shared/{s.get('storage')}" if shared else f"{s.get('node')}/{s.get('storage')}"
+        key = _ds_key(s.get("storage"), s.get("node"), shared)
         if key in seen:
             seen[key]["hostCount"] += 1
             continue
@@ -306,9 +388,11 @@ def collect(cfg) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, 
                 logger.warning("Proxmox %s: status of node %s unreadable", cfg.key, n.get("node"), exc_info=True)
     resources = c.get("/cluster/resources", {"type": "vm"}) or []
     storages = c.get("/cluster/resources", {"type": "storage"}) or []
-    hosts, vms, extras = parse(cluster, nodes, status, resources, storages)
+    short = ProxmoxClient(cfg, timeout=AGENT_TIMEOUT)      # per-VM reads: short timeout, no retries
+    disks = read_disks(short, resources, cfg.key, {n.get("node") for n in nodes if n.get("status") == "online"})
+    hosts, vms, extras = parse(cluster, nodes, status, resources, storages, disks)
     st = get_settings()
-    extras["agent"] = enrich(ProxmoxClient(cfg, timeout=AGENT_TIMEOUT), vms, bool(getattr(cfg, "agent", False)),
+    extras["agent"] = enrich(short, vms, bool(getattr(cfg, "agent", False)),
                              st.proxmox_agent_max_vms, st.proxmox_agent_budget_seconds, int(time.time() // 60), cfg.key,
                              st.proxmox_agent_keep_hours)
     return hosts, vms, extras

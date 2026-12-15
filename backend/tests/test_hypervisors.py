@@ -66,16 +66,21 @@ def test_proxmox_client_is_get_only_with_api_token(monkeypatch):
     def fake(self, method, path, params=None, headers=None):
         calls.append((method, path, dict(params or {}), self.headers.get("Authorization")))
         data = {"/version": {"version": "8.2.4"}, "/cluster/status": [{"type": "cluster", "name": "PVE-PROD"}],
-                "/nodes": PVE_NODES, "/nodes/pve01/status": PVE_STATUS["pve01"]}
+                "/nodes": PVE_NODES, "/nodes/pve01/status": PVE_STATUS["pve01"], **PVE_CONFIG}
         if path == "/cluster/resources":
             return {"data": PVE_RES if params["type"] == "vm" else PVE_STORAGE}, {}
         return {"data": data[path]}, {}
     monkeypatch.setattr(JsonClient, "request", fake)
-    hosts, vms, _ = proxmox.collect(_cfg())
+    hosts, vms, ex = proxmox.collect(_cfg())
     assert len(hosts) == 2 and len(vms) == 2 and hosts[0]["cluster"] == "PVE-PROD"
+    assert {d["key"]: d["vmCount"] for d in ex["datastores"]} == {"shared/ceph-vm": 1, "pve01/local-lvm": 2}
     assert {m for m, *_ in calls} == {"GET"}
     assert calls[0][3] == "PVEAPIToken=ico@pve!monitor=11111111-2222-3333-4444-555555555555"
-    assert [p for _, p, *_ in calls].count("/cluster/resources") == 2                 # no per-VM request
+    assert [p for _, p, *_ in calls].count("/cluster/resources") == 2
+    assert sorted(p for _, p, *_ in calls if p.endswith("/config")) == sorted(PVE_CONFIG)  # one config per VM, no template
+    calls.clear()
+    proxmox.collect(_cfg())
+    assert not [p for _, p, *_ in calls if p.endswith("/config")]                      # re-read only after DISK_EVERY_S
     assert "pve02" not in " ".join(p for _, p, *_ in calls)                            # offline node not queried
     assert proxmox.test(_cfg()).startswith("Kết nối thành công: Proxmox VE 8.2.4 · cụm PVE-PROD · 1/2 node online")
     with pytest.raises(StorageError, match="Token ID dạng"):
@@ -87,6 +92,95 @@ def test_json_client_still_refuses_writes_for_hypervisors():
     c = JsonClient(http_view(_cfg()), "https://pve01.corp.example:8006/api2/json", product="Proxmox VE")
     with pytest.raises(StorageError, match="ICO chỉ đọc dữ liệu Proxmox VE"):
         c.request("POST", "/nodes/pve01/qemu/101/status/stop")
+
+
+PVE_CONFIG = {
+    "/nodes/pve01/qemu/101/config": {"scsi0": "ceph-vm:vm-101-disk-0,size=32G", "scsi1": "local-lvm:vm-101-disk-1,size=68G",
+                                     "efidisk0": "ceph-vm:vm-101-disk-2,size=1M", "ide2": "local:iso/ubuntu.iso,media=cdrom",
+                                     "net0": "virtio=AA:BB:CC:DD:EE:FF,bridge=vmbr0", "boot": "order=scsi0"},
+    "/nodes/pve01/lxc/200/config": {"rootfs": "local-lvm:vm-200-disk-0,size=20G", "mp0": "/srv/data,mp=/data", "ostype": "debian"},
+}
+
+
+def test_proxmox_parse_disks():
+    assert proxmox.parse_disks(PVE_CONFIG["/nodes/pve01/qemu/101/config"]) == ("ceph-vm", "local", "local-lvm")   # ISO counts, like vCenter
+    assert proxmox.parse_disks(PVE_CONFIG["/nodes/pve01/lxc/200/config"]) == ("local-lvm",)
+    assert proxmox.parse_disks({"ide2": "none,media=cdrom", "scsi0": "/dev/disk/by-path/pci-0000:00:1f.2-ata-1,size=1T",
+                                "unused0": "nfs1:101/vm-101-disk-3.qcow2", "sata0": 5, "scsihw": "virtio-scsi-pci", "scsi": "x:y",
+                                "hostpci0": "0000:01:00.0", "ide3": "ceph-vm:vm-101-cloudinit,media=cdrom"}) == ("ceph-vm", "nfs1")
+    assert proxmox.parse_disks({"virtio0": "cache=writeback,file=nfs2:1/vm-1-disk-0.raw", "rootfs": "volume=zfs1:subvol-1-disk-0,size=8G",
+                                "vmstate": "ceph-vm:vm-1-state-x"}) == ("ceph-vm", "nfs2", "zfs1")
+    assert proxmox.parse_disks(None) == () and proxmox.parse_disks([]) == ()
+
+
+def test_proxmox_vm_count_per_storage():
+    disks = {"qemu/101": ("ceph-vm", "local-lvm"), "lxc/200": ("local-lvm",), "qemu/9000": ("ceph-vm",), "qemu/555": ("ceph-vm",)}
+    _, vms, ex = proxmox.parse("PVE-PROD", PVE_NODES, PVE_STATUS, PVE_RES, PVE_STORAGE, disks)
+    assert {d["key"]: d["vmCount"] for d in ex["datastores"]} == {"shared/ceph-vm": 1, "pve01/local-lvm": 2}   # template / gone vmid not counted
+    assert {v["datastore"] for v in vms} == {"UNKNOWN"}                                    # VM datastore left as is (owner, 15/12)
+    assert all(d["vmCount"] == 0 for d in proxmox.parse("PVE-PROD", PVE_NODES, PVE_STATUS, PVE_RES, PVE_STORAGE)[2]["datastores"])
+
+
+class _FakeClient:
+    def __init__(self, fail=None):
+        self.calls, self.fail = [], fail or {}
+
+    def get(self, path, params=None):
+        self.calls.append(path)
+        if path in self.fail:
+            raise self.fail[path]
+        return PVE_CONFIG.get(path, PVE_CONFIG["/nodes/pve01/qemu/101/config"] if "/qemu/" in path else {})
+
+
+def test_proxmox_read_disks_order_and_cache(monkeypatch):
+    res = PVE_RES + [{"type": "qemu", "vmid": 102, "node": "pve02", "template": 0}]
+    c = _FakeClient({"/nodes/pve01/lxc/200/config": StorageError("x", status=500)})
+    got = proxmox.read_disks(c, res, "k", online={"pve01"}, now=1000.0)
+    assert got == {"qemu/101": ("ceph-vm", "local", "local-lvm")}             # failed VM not counted, offline node skipped
+    assert "/nodes/pve02/qemu/102/config" not in c.calls and "/nodes/pve01/qemu/9000/config" not in c.calls
+    c = _FakeClient()
+    assert proxmox.read_disks(c, res, "k", online={"pve01"}, now=1001.0) == {"qemu/101": ("ceph-vm", "local", "local-lvm")}
+    assert c.calls == []                                                       # failed one waits DISK_RETRY_S
+    assert "lxc/200" in proxmox.read_disks(c, res, "k", online={"pve01"}, now=1000.0 + proxmox.DISK_RETRY_S)
+    assert c.calls == ["/nodes/pve01/lxc/200/config"]
+    monkeypatch.setattr(proxmox, "DISK_MAX", 1)
+    c = _FakeClient()
+    proxmox.read_disks(c, res, "k", online={"pve01"}, now=1000.0 + proxmox.DISK_EVERY_S + 5)
+    assert c.calls == ["/nodes/pve01/qemu/101/config"]                         # oldest first, capped
+    assert proxmox.read_disks(_FakeClient(), res[:1], "k", now=0.0) == {"qemu/101": ("ceph-vm", "local", "local-lvm")}   # gone VMs leave
+    assert ("k", "lxc/200") not in proxmox._DISKS
+
+
+def test_proxmox_read_disks_failing_vm_does_not_block_the_rest():
+    res = [{"type": "qemu", "vmid": n, "node": "pve01"} for n in (100, 101)]
+    bad = {"/nodes/pve01/qemu/100/config": StorageError("timeout")}            # no HTTP status: stop the round
+    c = _FakeClient(bad)
+    assert proxmox.read_disks(c, res, "k", now=0.0) == {} and c.calls == ["/nodes/pve01/qemu/100/config"]
+    c = _FakeClient(bad)
+    assert proxmox.read_disks(c, res, "k", now=300.0) == {"qemu/101": ("ceph-vm", "local", "local-lvm")}
+    assert c.calls == ["/nodes/pve01/qemu/101/config"]                         # the failing VM went to the back
+    c = _FakeClient({"/nodes/pve01/qemu/100/config": StorageError("x", status=403)})
+    proxmox._DISKS.clear()
+    proxmox.read_disks(c, res, "k", now=0.0)
+    assert c.calls == ["/nodes/pve01/qemu/100/config"]                         # 403: stop
+
+
+def test_proxmox_read_disks_budget(monkeypatch):
+    ticks = iter([0.0, 0.0, proxmox.DISK_BUDGET_S + 1])                        # deadline set, first VM read, then out of time
+    monkeypatch.setattr(proxmox.time, "monotonic", lambda: next(ticks))
+    c = _FakeClient()
+    got = proxmox.read_disks(c, [{"type": "qemu", "vmid": n, "node": "pve01"} for n in (100, 101)], "k", now=0.0)
+    assert c.calls == ["/nodes/pve01/qemu/100/config"] and list(got) == ["qemu/100"]
+
+
+def test_proxmox_client_refuses_config_params_and_other_paths(monkeypatch):
+    monkeypatch.setattr(JsonClient, "request", lambda self, m, p, params=None, headers=None: ({"data": {}}, {}))
+    c = proxmox.ProxmoxClient(_cfg())
+    assert c.get("/nodes/pve01/qemu/101/config") == {}
+    for path, params in (("/nodes/pve01/qemu/101/config", {"current": 1}), ("/nodes/pve01/qemu/101/config/x", None),
+                         ("/nodes/pve01/storage/local/content", None), ("/nodes/pve01/qemu/abc/config", None)):
+        with pytest.raises(StorageError, match="Chặn lời gọi GET"):
+            c.get(path, params)
 
 
 # ---------------------------------------------------------------- Nutanix
@@ -317,7 +411,7 @@ def test_collect_survives_agent_timeout_and_only_gets(monkeypatch):
         calls.append((method, path))
         if "/agent/" in path:
             raise StorageError("timeout")
-        data = {"/cluster/status": [{"type": "cluster", "name": "P"}], "/nodes": PVE_NODES, "/nodes/pve01/status": PVE_STATUS["pve01"]}
+        data = {"/cluster/status": [{"type": "cluster", "name": "P"}], "/nodes": PVE_NODES, "/nodes/pve01/status": PVE_STATUS["pve01"], **PVE_CONFIG}
         return {"data": (PVE_RES if params["type"] == "vm" else PVE_STORAGE) if path == "/cluster/resources" else data[path]}, {}
     monkeypatch.setattr(JsonClient, "request", fake)
     hosts, vms, extras = proxmox.collect(_cfg(agent=True))
@@ -330,8 +424,10 @@ def test_collect_survives_agent_timeout_and_only_gets(monkeypatch):
 @pytest.fixture(autouse=True)
 def _empty_agent_cache():
     proxmox._LAST.clear()
+    proxmox._DISKS.clear()
     yield
     proxmox._LAST.clear()
+    proxmox._DISKS.clear()
 
 
 def test_last_good_reading_fills_what_a_round_could_not_read():
