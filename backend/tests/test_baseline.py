@@ -1,6 +1,7 @@
 """ICO v2 G9a: configuration baseline — every rule compliant / deviating / not applicable, exceptions (valid, expired, cluster-wide),
 build drift in a cluster, Proxmox (no facts) never shows VMware deviations, demo facts, store keeps facts on a read error."""
 import datetime as dt
+import json
 from types import SimpleNamespace as NS
 
 import pytest
@@ -96,7 +97,7 @@ def test_store_replace_keep_on_error_and_proxmox_clears(db, monkeypatch):  # noq
     got = {(f["rule"], f["entity"]) for f in rep["findings"]}
     assert {("esxi_ssh", "esx0"), ("esxi_shell", "esx1"), ("ntp", "esx3"), ("syslog", "esx4"),
             ("cluster_ha", "PRD"), ("cluster_drs", "DEV"), ("build_drift", "PRD"), ("vm_tools", "vm3"), ("vm_tools", "vm10"),
-            ("vm_hw", "vm5"), ("vm_iso", "vm6")} == got
+            ("vm_hw", "vm5"), ("vm_iso", "vm6"), ("vm_policy", "vm4"), ("vm_policy", "vm7")} == got
     assert rep["summary"]["findings"] == len(got) and rep["summary"]["hosts"] == 5
     assert service.store(db, "vc1", {"config": None}) == 0                   # read error: previous facts kept
     assert db.query(CfgFactState).count() == 21
@@ -157,3 +158,85 @@ def test_config_facts_reader_uses_reads_only():
     assert (rows[0]["host"], f["sshRunning"], f["sshPolicy"], f["ntpRunning"], f["lockdown"], f["syslogHost"], f["build"]) == \
         ("esx01", True, "on", True, "lockdownDisabled", "udp://log:514", "24022510")
     assert "shellRunning" not in f
+
+
+@pytest.mark.parametrize("facts,want", [
+    ({}, (None, "")),
+    ({"policyCompliance": "compliant"}, (None, "")),
+    ({"policyCompliance": "unknown"}, (None, "")),
+    ({"policyCompliance": "nonCompliant", "storagePolicies": ["Gold", "Silver"], "policyCheckedAt": "2026-12-10T20:00:00+00:00"},
+     (False, "Gold, Silver — không tuân thủ, kiểm lúc 11/12/2026")),         # 20:00 UTC = 03:00 VN next day
+    ({"policyCompliance": "outOfDate", "storagePolicies": ["Gold"]}, (False, "Gold — policy đã đổi, chưa áp lại")),
+    ({"policyCompliance": "nonCompliant"}, (False, "Chưa đọc được tên policy — không tuân thủ")),
+])
+def test_policy_rule(facts, want):
+    assert R._policy(facts, None) == want
+
+
+def _vm_cfg(spbm, **facts):
+    return {"config": {"hosts": [], "clusters": [], "vms": [{"vm": "vm1", "cluster": "PRD", "facts": {"poweredOn": True, **facts}}], "spbm": spbm}}
+
+
+def _old_vm_fact(hours, now):
+    return CfgFactState(vcenter_key="vc1", scope="vm", entity="vm1", cluster="PRD", captured_at=now, facts=json.dumps(
+        {"policyCompliance": "nonCompliant", "storagePolicies": ["Gold"], "policyReadAt": (now - dt.timedelta(hours=hours)).isoformat()}))
+
+
+@pytest.mark.parametrize("status,hours,kept", [("error", 10, True), ("error", 50, False), ("ok", 10, False), ("noPermission", 10, False)])
+def test_store_spbm_state_and_keep_old_policy(db, status, hours, kept, monkeypatch):  # noqa: F811
+    from types import SimpleNamespace as NS
+    from app.config import get_settings
+    from app.models import AppSetting
+    monkeypatch.setattr(type(get_settings()), "vcenters", lambda _self: [NS(key="vc1", name="VC Một")])
+    now = dt.datetime(2026, 12, 15, 12, 0)
+    db.add(_old_vm_fact(hours, now))
+    db.commit()
+    service.store(db, "vc1", _vm_cfg({"status": status, "cut": 1}), now)
+    db.commit()
+    facts = json.loads(db.query(CfgFactState).filter(CfgFactState.scope == "vm").one().facts)
+    assert ("policyCompliance" in facts) is kept
+    assert json.loads(db.get(AppSetting, "spbm.vc1").value) == {"s": status, "c": 1}
+    db.add(AppSetting(key="spbm.gone", value='{"s":"error"}'))     # a removed source: not reported
+    assert service.report(db, TODAY)["spbm"] == [{"vcenterKey": "vc1", "name": "VC Một", "status": status, "cut": 1}]
+
+
+def test_store_spbm_new_fact_wins_and_key_cleared(db):  # noqa: F811
+    from app.models import AppSetting
+    now = dt.datetime(2026, 12, 15, 12, 0)
+    db.add(_old_vm_fact(1, now))
+    db.commit()
+    service.store(db, "vc1", _vm_cfg({"status": "error", "cut": 0}, policyCompliance="outOfDate"), now)
+    db.commit()
+    assert json.loads(db.query(CfgFactState).one().facts)["policyCompliance"] == "outOfDate"
+    service.store(db, "vc1", {"datastores": []}, now)
+    db.commit()
+    assert db.get(AppSetting, "spbm.vc1") is None
+
+
+def test_spbm_note_text():
+    assert service.spbm_note([{"name": "DC1", "status": "ok", "cut": 0}]) == ""
+    assert service.spbm_note([{"name": "DC1", "status": "ok", "cut": 12}, {"name": "DC2", "status": "noPermission", "cut": 0},
+                              {"name": "DC3", "status": "error", "cut": 0}]) == (
+        "Storage policy: DC1 còn 12 VM chưa đọc được tên policy; DC2 chưa cấp quyền View VM storage policies; "
+        "DC3 đọc lỗi lượt gần nhất (giữ kết quả cũ ≤ 48 giờ).")
+
+
+def test_store_spbm_no_block_and_duplicate_names(db):  # noqa: F811
+    from app.models import AppSetting
+    now = dt.datetime(2026, 12, 15, 12, 0)
+    db.add(AppSetting(key="spbm.vc1", value='{"s":"ok"}'))
+    db.add(_old_vm_fact(10, now))
+    db.commit()
+    cfg = _vm_cfg(None)
+    del cfg["config"]["spbm"]                       # Proxmox / Nutanix demo: config without SPBM
+    service.store(db, "vc1", cfg, now)
+    db.commit()
+    assert db.get(AppSetting, "spbm.vc1") is None
+    db.query(CfgFactState).delete()
+    db.add(_old_vm_fact(10, now))
+    db.commit()
+    cfg = _vm_cfg({"status": "error", "cut": 0})
+    cfg["config"]["vms"].append({"vm": "vm1", "cluster": "DEV", "facts": {"poweredOn": True}})   # same name twice: no copy
+    service.store(db, "vc1", cfg, now)
+    db.commit()
+    assert not any("policyCompliance" in json.loads(f.facts) for f in db.query(CfgFactState))

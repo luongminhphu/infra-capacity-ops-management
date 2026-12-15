@@ -44,7 +44,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     {f'<ol class="rec-sum">{lst}</ol>' if lst else ''}
     <div class="stat-row" style="margin-bottom:0;">{tiles}</div>
   </div>
-  <div class="section"><div class="section-title">1. Quy tắc</div>{rules}</div>
+  <div class="section"><div class="section-title">1. Quy tắc</div>{rules}{f'<div class="small-note">{esc(d["spbmNote"])}</div>' if d.get("spbmNote") else ""}</div>
   <div class="section"><div class="section-title">2. Lệch cấu hình</div>{finds if d['findings'] else empty}</div>
   <div class="section"><div class="section-title">3. Ngoại lệ đã chấp nhận</div>{exc if d['excepted'] else empty}</div>
 </body></html>"""

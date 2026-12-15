@@ -1,3 +1,29 @@
+# CHALLENGES — DR R4 Gate 2 vòng 2 (toàn bộ diff, 15/12): PASS WITH CONCERNS
+## F1 [Major] khoá `spbm.` chưa khai registry sao lưu — Accepted: thêm vào SETTINGS_EXCLUDED_PREFIXES (trạng thái chạy) + UNRESOLVED_OK có lý do.
+## F2 [Major] PDF / Excel / gói ISO im lặng khi SPBM chưa đọc — Accepted: `service.spbm_note` một nguồn chữ, `report()["spbmNote"]` cho web / PDF / Excel (evidence dùng chung builder) + test.
+## F3 [Minor] demo Proxmox ghi "đọc lỗi" — Accepted: config không có khối spbm → xoá khoá, không suy ra error + test.
+## F4 [Minor] chép theo tên khi trùng tên — Accepted: bỏ chép với tên trùng ở dữ liệu cũ hoặc mới + test.
+## F5 [Minor] tài liệu lệch 3 chỗ + panel-sub — Accepted, sửa chữ.
+## Q1 outOfDate hàng loạt trên vSAN → mặc định bật? — Giữ bật ở mức THEO DÕI (admin tắt được trên trang); báo chủ SP trong báo cáo đóng. A1 / A2 — Deferred (vCenter thật).
+
+# CHALLENGES — DR R4 Gate 2 vòng 1 (R4-1 client, 15/12): PASS WITH CONCERNS
+## F1 [Minor] "403" trong mọi chuỗi lỗi → noPermission giả; HTTP 503 bị coi là lô xấu — Accepted (Opus): 403 chỉ với HTTPException, HTTPException dừng như OSError; NotAuthenticated (lớp con NoPermission) → error (Q2) + test.
+## F2 [Minor] timeout bước lấy tên không dừng, ngân sách chỉ bọc vòng Fetch — Accepted: một hạn chót từ đầu `read`, `_policy_names` ném lại OSError / HTTPException.
+## F3 [Minor] DEMO gắn SPBM cho nguồn Proxmox / Nutanix — Accepted: chỉ nguồn VMware (sửa sau R4-3 vì cùng file).
+## F4 [Minor] lỗ test — Accepted: sai kiểu MO, giữ TLS context, IPv6, `_denied`, 503 dừng. Test DEMO: R4-2 / R4-3.
+## Q1 PBM trả Set-Cookie khác `vmware_soap_session` → KeyError trong pyVmomi — Deferred: cần vCenter thật; mẫu pyvmomi-community / govmomi dùng cùng cách; dấu hiệu "SPBM read failed: KeyError" ghi vào tài liệu + PR. A1 dạng key ref đĩa — Deferred.
+
+# CHALLENGES — DR R4 Gate 1 (15/12): PASS WITH CONCERNS
+## F1 [Major] PBM xác thực bằng SOAP header `vcSessionCookie`, không phải HTTP cookie — Accepted → D-R4-1: `requestContext=` qua constructor + `sessionId=`, id từ `si._stub.GetSessionId()`; cấm `GetRequestContext()` (thread-local lẫn vCenter); test request có `vcSessionCookie`, thread-local rỗng.
+## F2 [Major] lỗi SPBM im lặng (mặc định thiếu quyền) — Accepted → D-R4-7: trạng thái đọc theo vCenter (ok / noPermission / error) lưu `app_settings` `spbm.<vc>`, hiện ghi chú ở quy tắc `vm_policy`; thiếu quyền log info.
+## F3 [Major] SPBM lỗi một lượt → cảnh báo đóng / mở — Accepted → D-R4-8: lỗi thì chép 2 fact cũ của VM (cùng vCenter + tên) khi `policyCheckedAt` ≤ 48 giờ. Cắt ngân sách gần như hết nhờ Q2.
+## F4 [Major] timeout PBM làm mất inventory; TLS context — Accepted: `spbm.read` nuốt mọi Exception (kể cả timeout, có comment), timeout min(nguồn, 20 s), dừng sau timeout đầu; sslContext + host lấy từ `si._stub`; poolSize=0 + DropConnections.
+## F5 [Major] vcaccess thiếu 3 chỗ — Accepted → D-R4-5: `ICO_ROLE_OK = SCAN_RIGHTS | READ_RIGHTS` cho browseOnly, trừ READ_RIGHTS vô điều kiện, nhãn theo quyền, demo icoExtra thêm View; ghi tài liệu role System + View ra khỏi rà soát.
+## F6 [Minor] whitelist — Accepted: so cặp (kiểu MO, wsdlName), kiểm trước SerializeRequest, test vá GetConnection; gọi `RetrieveContent()` không đọc property.
+## F7 [Minor] gộp theo tên VM — Accepted: SPBM đọc trước, truyền dict moid → fact vào `config_facts._vm_facts`.
+## F8 [Minor] kết quả cũ / tên policy ngoài — Accepted: detail có "kiểm lúc dd/mm/yyyy" (oldestCheckTime), tên cắt 80 ký tự, escape như mọi detail.
+## Q1 lô lỗi vì một VM — Accepted: lô Fetch lỗi (không phải quyền / timeout) thì chia đôi một lần; VM vẫn giữ trạng thái từ Q2. Q2 `PbmQueryByRollupComplianceStatus` — Accepted làm đường chính (D-R4-4). Q3 / Q4 / A1–A3 — Deferred: cần vCenter thật (A1 assert sessionId rỗng → error; A3 vCLS / template gửi bình thường).
+
 # CHALLENGES — DR R3 Gate 2 vòng 2 (cuối, 14/12): PASS WITH CONCERNS
 ## F1 [Major] host gán key không có trong danh sách / dòng gán rỗng thành "có license" — Accepted: chỉ key thật của vCenter mới tính; `:eval` → Đang dùng thử, khác → "License không có trong danh sách key" + test.
 ## F2 [Major] key che toàn bộ cùng edition: bản sau bị bỏ — Accepted: cộng total / used, hạn sớm nhất + test + tài liệu.

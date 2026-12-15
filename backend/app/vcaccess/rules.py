@@ -48,6 +48,9 @@ def sensitive(privileges: Sequence[str]) -> List[str]:
 
 
 SCAN_RIGHTS = frozenset({"Datastore.Browse"})   # ICO may hold these on a vCenter with datastore scanning on (DR R2)
+READ_RIGHTS = frozenset({"StorageProfile.View"})   # SPBM read, always allowed for ICO (DR R4)
+ALLOWED_WHY = {"Datastore.Browse": "quét datastore", "StorageProfile.View": "storage policy"}
+ICO_ROLE_OK = frozenset(ALLOWED_WHY)
 
 
 def ico_allowed(privileges: Sequence[str], allowed) -> bool:
@@ -57,9 +60,9 @@ def ico_allowed(privileges: Sequence[str], allowed) -> bool:
 
 def ico_excess(ico: Dict[str, Any], rows: Sequence[Dict[str, Any]]) -> Tuple[List[str], List[Dict[str, Any]]]:
     """What counts against ICO on one vCenter: (rights outside read-only, ICO role rows). With ico["dsScan"] the SCAN_RIGHTS are
-    allowed there, and a row counts unless its role holds only System.* + SCAN_RIGHTS (`browseOnly`)."""
+    allowed there, and a row counts unless its role holds only System.* + the rights ICO may hold (ICO_ROLE_OK, flag `browseOnly`; READ_RIGHTS are always allowed)."""
     scan = bool(ico.get("dsScan"))
-    extra = [p for p in ico.get("icoExtra") or [] if not (scan and p in SCAN_RIGHTS)]
+    extra = [p for p in ico.get("icoExtra") or [] if p not in READ_RIGHTS and not (scan and p in SCAN_RIGHTS)]
     return extra, [r for r in rows if not (scan and r.get("browseOnly"))]
 
 
@@ -69,7 +72,7 @@ def tier(role_id: int, privileges: Sequence[str]) -> Optional[str]:
         return None
     if role_id in TIER_A_ROLES:
         return "A"
-    if all(p.startswith("System.") for p in privileges):
+    if all(p.startswith("System.") or p in READ_RIGHTS for p in privileges):
         return None
     return "A" if sensitive(privileges) else "B"
 

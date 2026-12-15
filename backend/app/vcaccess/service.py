@@ -51,7 +51,7 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
         t = R.tier(r["id"], privs[r["id"]])
         if t:
             roles[str(r["id"])] = {"name": r["name"], "tier": t, "sensitive": R.sensitive(privs[r["id"]]),
-                                   "browseOnly": R.ico_allowed(privs[r["id"]], R.SCAN_RIGHTS)}
+                                   "browseOnly": R.ico_allowed(privs[r["id"]], R.ICO_ROLE_OK)}
     rows: Dict[tuple, Dict[str, Any]] = {}
     for p in data["permissions"]:
         role = roles.get(str(p["roleId"]))
@@ -162,7 +162,7 @@ def report(db: Session, now: Optional[dt.datetime] = None, vcenter: Optional[str
         vcs.append({"key": c.key, "name": names[c.key], "read": bool(s), "capturedAt": to_iso_utc(s.captured_at) if s else None,
                     "stale": bool(s) and not _fresh(s.captured_at, now),
                     "icoUser": s.ico_user if s else None, "icoExtra": extra, "icoExtraText": R.head(bad_extra, 5) if bad_extra else "",
-                    "icoAllowedText": f"{R.head(allowed_held, 5)} (quét datastore)" if allowed_held else "", "icoStatus": status,
+                    "icoAllowedText": R.head([f"{p} ({R.ALLOWED_WHY[p]})" for p in allowed_held], 5), "icoStatus": status,
                     "icoCheckedAt": i["icoCheckedAt"] if i else None, "icoNote": i["icoNote"] if i else None,
                     "counts": {"person": sum(r["kind"] == "person" for r in mine), "builtin": sum(r["kind"] != "person" for r in mine),
                                "tierA": sum(r["kind"] == "person" and r["tier"] == "A" for r in mine), "findings": found_n.get(c.key, 0)}})

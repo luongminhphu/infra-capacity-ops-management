@@ -25,6 +25,7 @@ UNRESOLVED_OK = {
     ("routers/backup.py", "key"): "'backup_' + field, built one line above",
     ("alert_rules.py", "key"): "_row / _put helper body; callers are scanned and give alerts.*",
     ("correlation/engine.py", "key"): "xcheck.rule.* prefix (SETTINGS_PREFIX in the same file)",
+    ("baseline/service.py", "key"): "spbm.<vCenter> run state, built one line above (excluded prefix)",
 }
 
 

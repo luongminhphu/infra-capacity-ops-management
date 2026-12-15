@@ -13,7 +13,8 @@ FIRST = dt.datetime(2026, 1, 1)
     (-1, ["System.View"], "A"), (-6, [], "A"), (-2, ["System.Read"], None), (-5, [], None),
     (1000, ["System.Anonymous", "System.Read"], None), (1001, ["VirtualMachine.Interact.PowerOn"], "B"),
     (1002, ["System.View", "Authorization.ModifyPermissions"], "A"), (1003, ["Global.Licenses"], "A"),
-    (1004, ["Datastore.Browse"], "B"), (-9, ["Extension.Register"], "A"),
+    (1004, ["Datastore.Browse"], "B"), (1005, ["System.View", "StorageProfile.View"], None),
+    (1006, ["System.View", "StorageProfile.View", "VirtualMachine.Interact.PowerOn"], "B"), (-9, ["Extension.Register"], "A"),
 ])
 def test_tier(rid, privs, want):
     assert R.tier(rid, privs) == want
@@ -124,3 +125,15 @@ def test_datastore_browse_allowed_only_when_scanning_is_on():
     # a person holding the same role is still tier B and must be confirmed
     assert R.tier(1001, ["System.Read", "Datastore.Browse"]) == "B"
     assert _rules([{**_row(), "browseOnly": True}], ico=[on]) == [("V03", "warn")]
+
+
+def test_storage_profile_view_is_always_allowed_for_ico():
+    view = {"vcenterKey": "vc1", "icoUser": "u", "icoExtra": ["StorageProfile.View"], "dsScan": False}
+    assert _rules([], ico=[view]) == []                                                       # scan off, View alone: no V01
+    both = {**view, "icoExtra": ["Datastore.Browse", "StorageProfile.View"]}
+    assert _rules([], ico=[{**both, "dsScan": True}]) == []
+    assert _rules([], ico=[both]) == [("V01", "bad")]                                          # scan off: Browse counts
+    assert R.ico_allowed(["System.Read", "Datastore.Browse", "StorageProfile.View"], R.ICO_ROLE_OK)
+    row = {**_row(kind="ico", principal="VSPHERE.LOCAL\\infra.mon"), "browseOnly": True}
+    assert _rules([row], ico=[{**both, "dsScan": True}]) == []
+    assert _rules([row], ico=[both]) == [("V01", "bad")]

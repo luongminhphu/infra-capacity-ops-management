@@ -8,6 +8,7 @@ import datetime as dt
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ..capacity import finding_code
+from ..timeutil import parse_iso_to_vn_str
 
 Check = Callable[[Dict[str, Any], Any], Tuple[Optional[bool], str]]
 TOOLS_OK = ("guestToolsCurrent", "guestToolsUnmanaged", "guestToolsSupportedNew")
@@ -86,6 +87,16 @@ def _iso(f, _p):
     return not isos, ", ".join(isos)[:300]
 
 
+def _policy(f, _p):
+    state = f.get("policyCompliance")
+    if state not in ("nonCompliant", "outOfDate"):
+        return None, ""
+    names = ", ".join(f.get("storagePolicies") or []) or "Chưa đọc được tên policy"
+    text = "không tuân thủ" if state == "nonCompliant" else "policy đã đổi, chưa áp lại"
+    when = f", kiểm lúc {parse_iso_to_vn_str(f['policyCheckedAt'], '%d/%m/%Y')}" if f.get("policyCheckedAt") else ""
+    return False, f"{names} — {text}{when}"[:300]
+
+
 # key → (scope, label, default level, default param, param label, check)
 RULES: Dict[str, Tuple[str, str, str, Any, str, Check]] = {
     "esxi_ssh": ("host", "SSH trên ESXi phải tắt", "bad", None, "", _service("ssh")),
@@ -99,6 +110,7 @@ RULES: Dict[str, Tuple[str, str, str, Any, str, Check]] = {
     "vm_tools": ("vm", "VMware Tools phải cập nhật", "warn", None, "", _tools),
     "vm_hw": ("vm", "Phần cứng VM phải đạt phiên bản tối thiểu", "warn", 14, "vmx tối thiểu", _hw),
     "vm_iso": ("vm", "VM đang chạy không được gắn ISO", "warn", None, "", _iso),
+    "vm_policy": ("vm", "VM phải tuân thủ storage policy", "warn", None, "", _policy),
 }
 
 
