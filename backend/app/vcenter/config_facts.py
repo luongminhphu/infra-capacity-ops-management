@@ -73,7 +73,7 @@ def _cluster_facts(compute) -> List[Dict[str, Any]]:
     return out
 
 
-def _vm_facts(content, vms, host_info) -> List[Dict[str, Any]]:
+def _vm_facts(content, vms, host_info, policy=None) -> List[Dict[str, Any]]:
     on = {moid: obj for moid, (obj, props) in vms.items()
           if str(_sa(props.get("summary"), "runtime", "powerState") or "") == "poweredOn"}
     devices: Dict[str, Dict[str, Any]] = {}
@@ -92,12 +92,13 @@ def _vm_facts(content, vms, host_info) -> List[Dict[str, Any]]:
             f["isos"] = [str(_sa(d, "backing", "fileName") or "ISO")[:200] for d in devices[moid].get(VM_DEVICE_PATH) or []
                          if isinstance(d, vim.vm.device.VirtualCdrom) and isinstance(_sa(d, "backing"), vim.vm.device.VirtualCdrom.IsoBackingInfo)
                          and _sa(d, "connectable", "connected")]
+        f.update((policy or {}).get(moid) or {})
         _host, cluster = host_info.get(_moid(_sa(s, "runtime", "host")), (None, "UNKNOWN"))
         out.append({"vm": _sa(s, "config", "name") or props.get("name") or moid, "cluster": cluster,
                     "facts": {k: v for k, v in f.items() if v is not None}})
     return out
 
 
-def read(content, hosts, compute, vms, host_info: Dict[str, Tuple[str, str]]) -> Dict[str, List[Dict[str, Any]]]:
+def read(content, hosts, compute, vms, host_info: Dict[str, Tuple[str, str]], policy=None) -> Dict[str, List[Dict[str, Any]]]:
     return {"hosts": _host_facts(content, hosts, host_info), "clusters": _cluster_facts(compute),
-            "vms": _vm_facts(content, vms, host_info)}
+            "vms": _vm_facts(content, vms, host_info, policy)}

@@ -164,7 +164,8 @@ def test_browse_role_allowed_only_on_vcenter_with_datastore_scan(app_, admin, mo
         cfg = VCenterConfig(k, k, "demo", 443, "u", "p", False, demo=True, ds_scan=True)
         assert scheduler.sync_vcenter(db, cfg, get_settings()).status == "ok"
     try:
-        for scan, want, texts in ((True, ("ok", 0), ("", "Datastore.Browse (quét datastore)")), (False, ("bad", 1), ("Datastore.Browse", ""))):
+        for scan, want, texts in ((True, ("ok", 0), ("", "Datastore.Browse (quét datastore), StorageProfile.View (storage policy)")),
+                                  (False, ("bad", 1), ("Datastore.Browse", "StorageProfile.View (storage policy)"))):
             monkeypatch.setattr(service, "get_settings", lambda s=scan: NS(vcenters=lambda: [
                 NS(key="vca1", name="VCA1", platform="vmware", ds_scan=s)]))
             d = admin.get("/api/vcaccess").json()

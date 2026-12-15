@@ -3,7 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
-from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
+from .excel_style import _sheet_title, _widths, _write_rows, to_bytes, xl_text
 from .shared.levels import LEVEL_TEXT
 
 
@@ -12,9 +12,11 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     ws = wb.active
     ws.title = "Quy tắc"
     r = _sheet_title(ws, "Baseline cấu hình ESXi / cluster / VM", f"{d['summary']['findings']} lệch · {d['summary']['excepted']} ngoại lệ", 8)
-    _write_rows(ws, r, ["Quy tắc", "Phạm vi", "Bật", "Mức", "Tham số", "Đã kiểm", "Lệch", "Ngoại lệ"],
+    last = _write_rows(ws, r, ["Quy tắc", "Phạm vi", "Bật", "Mức", "Tham số", "Đã kiểm", "Lệch", "Ngoại lệ"],
                 [[x["label"], x["scopeLabel"], "Có" if x["enabled"] else "Không", LEVEL_TEXT[x["level"]], x["param"], x["checked"],
                   x["findings"], x["excepted"]] for x in d["rules"]])
+    if d.get("spbmNote"):
+        ws.cell(row=last + 2, column=1, value=xl_text(d["spbmNote"]))
     _widths(ws, {"A": 40, "B": 12, "C": 8, "D": 16, "E": 10, "F": 10, "G": 10, "H": 10})
     head = ["Mã", "Mức", "Quy tắc", "Phạm vi", "Đối tượng", "IP", "Cluster", "vCenter", "Chi tiết"]
     row = lambda f: [f["code"], LEVEL_TEXT[f["level"]], f["label"], f["scope"], f["entity"], f.get("ip"), f.get("cluster"),  # noqa: E731

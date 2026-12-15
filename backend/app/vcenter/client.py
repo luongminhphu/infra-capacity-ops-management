@@ -495,8 +495,10 @@ def collect_inventory_full(cfg: VCenterConfig, events_since: Optional[dt.datetim
             logger.warning("Could not build datastore / snapshot / alarm / health data for %s", cfg.key, exc_info=True)
             extra = {"datastores": [], "snapshots": [], "alarms": [], "health": [], "error": True}
         try:
-            from . import config_facts
-            extra["config"] = config_facts.read(content, hosts_o, compute_o, vms_o, names)
+            from . import config_facts, spbm
+            sp = spbm.read(si, content, vms_o, timeout=timeout_for(cfg))     # swallows its own errors
+            extra["config"] = config_facts.read(content, hosts_o, compute_o, vms_o, names, sp["facts"])
+            extra["config"]["spbm"] = {k: sp[k] for k in ("status", "cut")}
         except (socket.timeout, TimeoutError, ConnectionError, OSError):
             raise
         except Exception:  # noqa: BLE001 — the baseline is optional: None keeps the previous facts (G9a)

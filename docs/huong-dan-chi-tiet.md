@@ -1388,7 +1388,7 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   ICO không xoá / di chuyển / unregister; không gắn tiền, không vào KPI, không vào bảng theo hệ thống, ẩn khi bật bộ lọc Owner. Cỡ là **tối đa**
   (tổng dung lượng cấp phát của file, đĩa thin có thể dùng thật ít hơn). Một file chỉ hiện sau **2 lượt quét liên tiếp** và biến mất nếu datastore
   không được quét lại trong 1,5 chu kỳ hoặc ICO không kiểm lại được tập file đang dùng trong 24 giờ (VM mất kết nối, vCenter không đọc được). Khối *Quét datastore* trên trang cho biết mỗi vCenter đã quét / lỗi / bỏ qua / thiếu quyền bao nhiêu datastore.
-  - Cấp quyền: trong vCenter, nhân bản role *Read-Only* thành role tuỳ biến, thêm đúng một quyền `Datastore.Browse`, gán role đó cho `infra.mon`
+  - Cấp quyền: trong vCenter, dùng role `ICO-ReadOnly` (nhân bản *Read-Only*, thêm `Datastore.Browse` và `StorageProfile.View` — xem *Tạo tài khoản read-only trên vCenter*), gán cho `infra.mon`
     thay Read-Only, **ở gốc vCenter, có lan xuống** — thiếu quyền đọc một thư mục VM thì datastore chứa VM đó bị bỏ lượt quét.
     `Datastore.Browse` cũng cho tải file qua HTTP; ICO không dùng đường này. Trang *Quyền quản trị vCenter* không báo V01 cho role này khi vCenter đã bật quét. Thiếu quyền thì datastore ghi trạng thái
     *thiếu quyền*, không ảnh hưởng phần còn lại.
@@ -1439,7 +1439,8 @@ Trang `#/security/access` (chỉ admin; API trả 403 cho người khác) cho th
 (`AuthorizationManager.RetrieveAllPermissions`, danh sách role, và quyền hiệu dụng của chính tài khoản ICO), không sửa quyền hay role.
 
 - **Phạm vi rà soát**: quyền gán cho user / group mà role có quyền ngoài `System.*`. **Bậc A** = quản trị nền tảng (sửa phân quyền, extension, chứng chỉ,
-  cài đặt chung, role Administrator…), **bậc B** = tác động VM / dữ liệu. Role chỉ đọc (Read-Only, View, Anonymous) và No Access không xét.
+  cài đặt chung, role Administrator…), **bậc B** = tác động VM / dữ liệu. Role chỉ đọc (Read-Only, View, Anonymous), No Access và role chỉ gồm `System.*` + `StorageProfile.View` không xét.
+  `StorageProfile.View` là quyền đọc được phép của ICO: không bao giờ tính vào V01 (`Datastore.Browse` chỉ được phép khi vCenter bật quét datastore).
 - **Theo vCenter**: lần đọc (quá 26 giờ = *Dữ liệu cũ*, không xác nhận được dòng của vCenter đó), tài khoản ICO và kết quả kiểm: AN TOÀN, CẢNH BÁO
   kèm danh sách quyền thừa, hoặc *Chưa kiểm được* (không bao giờ hiện như đạt).
 - **Phát hiện**: **V01** tài khoản ICO có quyền ngoài chỉ-đọc (tính cả Global Permission và group); **V02** role có quyền sửa phân quyền gán thẳng cho user
@@ -2001,7 +2002,13 @@ kiểu VMware. Mục không đọc được (tài khoản thiếu quyền, host 
 | VMware Tools phải cập nhật | VM đang chạy | THEO DÕI | Current / unmanaged (open-vm-tools) |
 | Phần cứng VM phải đạt phiên bản tối thiểu | VM | THEO DÕI | ≥ vmx tối thiểu (mặc định 14, sửa được) |
 | ISO đang gắn | VM đang chạy | THEO DÕI | Không có CD-ROM nối với file ISO |
+| VM phải tuân thủ storage policy | VM | THEO DÕI | Kết quả tuân thủ vCenter đã lưu không phải nonCompliant / outOfDate |
 
+- **Storage policy (SPBM)**: ICO chỉ đọc kết quả tuân thủ mà vCenter đã lưu (`/pbm/sdk`, cùng phiên kiểm kê), **không chạy kiểm** tuân thủ.
+  Cần quyền *VM storage policies → View VM storage policies* (`StorageProfile.View`). Trang, PDF và Excel có ghi chú khi một vCenter thiếu quyền, đọc lỗi hoặc còn VM chưa đọc được tên policy;
+  một lượt đọc lỗi thì giữ kết quả cũ tối đa 48 giờ. Chỉ VM lệch được lưu, nên cột *Đã kiểm* của quy tắc này = số VM lệch.
+  Kết quả có thể cũ (policy gắn tag trên VMFS thường chỉ được kiểm lúc gán): chi tiết ghi *kiểm lúc dd/mm/yyyy*, muốn mới thì bấm *Check compliance* trên vSphere.
+  Chưa thử trên vCenter thật: log `SPBM read failed: KeyError` nghĩa là dịch vụ PBM trả cookie phiên khác dự kiến — báo lại để sửa client.
 - Mỗi lệch có **mã đối soát** `CFG-XXXXX` ổn định (FNV-1a của quy tắc + vCenter + cluster + đối tượng).
 - **Admin** bật / tắt quy tắc, đổi mức và tham số ngay trên trang — áp dụng ngay vì quy tắc được đánh giá khi đọc.
 - **Chấp nhận có hạn**: cho một đối tượng hoặc cả cluster, có lý do và ngày hết hạn (tối đa 1 năm). Hết hạn thì lệch hiện lại.
@@ -3154,12 +3161,14 @@ các bước sau trên **từng vCenter** (thực hiện trên vSphere Client, v
 
 1. **Administration → Single Sign On → Users and Groups** — tạo user `infra.mon` trong domain
    `vsphere.local` (hoặc dùng tài khoản AD/LDAP đã có nếu vCenter đã join domain).
-2. Dùng thẳng role **Read-Only** có sẵn của vCenter — đã đủ để đọc VM, host, cluster, datastore, network. **Không** tạo custom role, không thêm
-   `Host.Inventory.*`, `Global.Settings` hay quyền nào ngoài chỉ-đọc: ICO kiểm quyền hiệu dụng của chính tài khoản này và báo **V01** (mức CẢNH BÁO)
-   khi phiên đọc có quyền ngoài `System.*` (xem *Quyền quản trị vCenter* bên dưới).
+2. Tạo role `ICO-ReadOnly` bằng cách **nhân bản role Read-Only** rồi thêm đúng hai quyền: *Datastore → Browse datastore* (chỉ khi bật quét file
+   datastore, R2) và *VM storage policies → View VM storage policies* (đọc tuân thủ storage policy, R4). **Không** cấp `Global.Licenses`, `Global.Health`,
+   `Host.Inventory.*`, `Global.Settings` hay quyền ghi nào: ICO kiểm quyền hiệu dụng của chính tài khoản này và báo **V01** (mức CẢNH BÁO)
+   khi phiên đọc có quyền ngoài `System.*` và hai quyền đọc được phép trên (xem *Quyền quản trị vCenter* bên dưới).
 3. **Administration → Access Control → Global Permissions** (khuyến nghị) hoặc gán ở cấp **vCenter Server** trong **Hosts and Clusters**
    (root, có Propagate để phủ cả cluster / datacenter tạo sau này):
-   - Add Permission → chọn user `infra.mon@vsphere.local` → Role = `Read-Only` → tick **Propagate to children**.
+   - Add Permission → chọn user `infra.mon@vsphere.local` → Role = `ICO-ReadOnly` → tick **Propagate to children**.
+   Thêm user vào nhóm SSO `SystemConfiguration.ReadOnly` để đọc sức khoẻ / backup VCSA.
 4. Lặp lại bước 1–3 trên **cả 4 vCenter** với cùng username/password (đơn giản hoá vận hành) hoặc
    đặt mật khẩu khác nhau — cấu hình từng vCenter độc lập trong `.env` (`VCENTER_i_PASSWORD`).
 5. Nếu vCenter dùng chứng chỉ tự ký (self-signed), để `VCENTER_i_VERIFY_SSL=false` (mặc định) —
@@ -4092,7 +4101,7 @@ ra Internet. Request có header `Origin` lạ (từ trình duyệt) bị từ ch
   gửi qua kết nối mã hoá.
 - Mật khẩu vCenter và `JWT_SECRET`/`ADMIN_PASSWORD` chỉ nằm trong `.env` (đã thêm vào
   `.gitignore`), không commit vào Git.
-- Tài khoản vCenter chỉ cần quyền **Read-Only** — không có rủi ro ứng dụng vô tình thay đổi cấu
+- Tài khoản vCenter chỉ cần quyền đọc (role `ICO-ReadOnly` = *Read-Only* + hai quyền xem, xem mục tạo tài khoản) — không có rủi ro ứng dụng vô tình thay đổi cấu
   hình hạ tầng.
 - MCP server chỉ đọc, chỉ admin dùng được, token cá nhân có hạn (lưu SHA-256), thu hồi được, mọi lần gọi
   được audit; log được che secret trước khi lưu và che hostname/IP trước khi trả cho AI.

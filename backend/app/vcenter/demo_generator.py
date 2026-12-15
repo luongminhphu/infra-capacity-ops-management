@@ -4,11 +4,12 @@ Synthetic inventory generator used when a vCenter is configured with DEMO=true
 Executive/Technical views, compliance engine, historical trend — before real
 vCenter credentials are wired in. Clearly surfaced in the UI as demo data.
 """
+import datetime
 import hashlib
 import random
 import time
 import uuid
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from ..config import VCenterConfig
 
@@ -325,10 +326,11 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
     agent = ({"agent": {"read": sum(1 for v in vm_rows if v["isPoweredOn"]), "missing": 0, "cut": 0, "denied": False}}
              if getattr(cfg, "platform", "vmware") == "proxmox" else {})
     vmware = getattr(cfg, "platform", "vmware") == "vmware"
+    spbm = ("ok" if cfg.key.endswith("1") else "noPermission") if vmware else None      # other vCenters: no permission, no facts
     access = ({"permissions": collect_permissions(cfg, host_rows, vm_rows), "licenses": collect_licenses(cfg, host_rows)}
               if vmware else {})
     return {"datastores": datastores, "snapshots": snapshots, "alarms": alarms, "health": health, **agent, **access,
-            "vcenterUuid": _vc_uuid(cfg), "config": collect_config(host_rows, vm_rows),
+            "vcenterUuid": _vc_uuid(cfg), "config": collect_config(host_rows, vm_rows, spbm),
             "product": {"version": "7.0.3", "build": "21477706", "fullName": "VMware vCenter Server 7.0.3 build-21477706"},
             "perf": collect_perf(cfg, host_rows, vm_rows)}
 
@@ -409,7 +411,8 @@ def collect_permissions(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_
                         "VirtualMachine.State.CreateSnapshot", "VirtualMachine.State.RemoveSnapshot"]},
         {"id": 1003, "name": "Security-Admin",
          "privileges": ["System.Anonymous", "System.View", "System.Read", "Authorization.ModifyPermissions", "Authorization.ReassignRolePermissions"]},
-        {"id": 1004, "name": "ICO-ReadOnly-Browse", "privileges": ["System.Anonymous", "System.View", "System.Read", "Datastore.Browse"]},
+        {"id": 1004, "name": "ICO-ReadOnly-Browse",
+         "privileges": ["System.Anonymous", "System.View", "System.Read", "Datastore.Browse", "StorageProfile.View"]},
     ]
     browse = bool(getattr(cfg, "ds_scan", False))
 
@@ -432,14 +435,16 @@ def collect_permissions(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_
          "entity": ent("host-21", "HostSystem", f"{dc} / host / {cluster} / {host}")},
     ]
     return {"user": "VSPHERE.LOCAL\\infra.mon", "roles": roles, "permissions": permissions,
-            "icoExtra": (["Datastore.Browse"] if browse else []) + (["VirtualMachine.Interact.PowerOn"] if cfg.key.endswith("2") else []),
+            "icoExtra": (["Datastore.Browse"] if browse else []) + ["StorageProfile.View"] + (["VirtualMachine.Interact.PowerOn"] if cfg.key.endswith("2") else []),
             "icoNote": None}
 
 
-def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]], spbm: Optional[str] = "ok") -> Dict[str, List[Dict[str, Any]]]:
     """Configuration facts (vcenter/config_facts.py shape) with fixed deviations: SSH on one host, ESXi Shell on another,
     lockdown off, no NTP, no syslog, one cluster with a different ESXi build, HA admission control off, DRS off,
-    old VMware Tools / hardware version and a mounted ISO on a few VMs."""
+    old VMware Tools / hardware version and a mounted ISO on a few VMs. `spbm` (R4): None = platform without SPBM (no block, no
+    facts), "ok" = storage policy deviations, "noPermission" = block without facts."""
+    now = datetime.datetime.now(datetime.timezone.utc)
     hosts = []
     first_cluster = host_rows[0]["cluster"] if host_rows else None
     last_of_first = max((i for i, h in enumerate(host_rows) if h["cluster"] == first_cluster), default=-1)
@@ -460,7 +465,16 @@ def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]
         vms.append({"vm": v["vm"], "cluster": v["cluster"], "facts": {
             "poweredOn": on, "toolsStatus": "guestToolsNeedUpgrade" if i % 7 == 3 else "guestToolsCurrent",
             "hwVersion": 13 if i % 11 == 5 else 19, "isos": ["[DS01] iso/rhel-9.4.iso"] if on and i % 13 == 6 else []}})
-    return {"hosts": hosts, "clusters": clusters, "vms": vms}
+        if spbm == "ok" and (i % 17 == 4 or i % 19 == 7):
+            bad = i % 17 == 4
+            vms[-1]["facts"].update({
+                "policyCompliance": "nonCompliant" if bad else "outOfDate",
+                "storagePolicies": ["vSAN Default Storage Policy" if bad else "Gold - Pure"],
+                "policyCheckedAt": (now - datetime.timedelta(days=3)).isoformat(), "policyReadAt": now.isoformat()})
+    out = {"hosts": hosts, "clusters": clusters, "vms": vms}
+    if spbm:
+        out["spbm"] = {"status": spbm, "cut": 0}
+    return out
 
 
 DEMO_USERS = ("administrator@vsphere.local", "CORP\\nguyen.van.a", "CORP\\tran.thi.b", "svc-veeam@vsphere.local")

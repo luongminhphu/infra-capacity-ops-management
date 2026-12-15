@@ -17,69 +17,12 @@
 | X | Việc tồn đọng (chủ SP 14/12, uỷ quyền merge): X1 ký tự điều khiển → 500 Excel, X2 test PDF chẩn đoán theo giờ, X3 khung chi tiết Nhật ký thay đổi, X4 gọn khung app điện thoại | | done (PR #339–#342) — xem HISTORY "X" |
 | AG | Sửa trạng thái *Mất liên lạc* ở Agent tiêu chuẩn (chủ SP 14/12): ô Đạt xét theo lần liên lạc cuối (ngày VN); agent còn liên lạc nhưng báo lỗi = Đạt + ghi chú (chủ SP chọn) | chưa có uỷ quyền merge → chờ duyệt | review |
 | GD | Ổ đĩa trong HĐH sắp đầy + đề xuất giảm RAM thừa (chủ SP 14/12, mục #4 đợt gợi ý; duyệt ngoại lệ Zabbix `item.get` / `trend.get`) | | done (PR #344) — xem HISTORY "GD" |
-| DR | Dọn rác hệ thống (chủ SP 14/12, mục #7 + gom): R1 đổi Thu hồi tài nguyên thành *Dọn rác hệ thống* + datastore không còn VM; R2 VMDK / thư mục VM mồ côi (ngoại lệ `Datastore.Browse`, chủ SP duyệt); sau đó R3 license vSphere (đọc LicenseManager, không cần Global.Licenses), R4 storage policy (StorageProfile.View), R5 vLCM chỉ đọc — mỗi bước một PR | chủ SP merge R1 (#345), R2 (#346); uỷ quyền merge R3 (14/12 23:07) | R1 done · R2 done · R3 done (PR #347) · R4 tiếp |
+| DR | Dọn rác hệ thống (chủ SP 14/12, mục #7 + gom): R1 đổi Thu hồi tài nguyên thành *Dọn rác hệ thống* + datastore không còn VM; R2 VMDK / thư mục VM mồ côi (ngoại lệ `Datastore.Browse`, chủ SP duyệt); sau đó R3 license vSphere (đọc LicenseManager, không cần Global.Licenses), R4 storage policy (StorageProfile.View), R5 vLCM chỉ đọc — mỗi bước một PR | chủ SP merge R1 (#345), R2 (#346); uỷ quyền merge R3 (14/12 23:07) | R1 done · R2 done · R3 done (PR #347) · R4 done · R5 tiếp |
 | VL | Tra cứu nhanh VM theo IP / tên VM / hostname HĐH (chủ SP 14/12): mở rộng Ctrl K + khung xem trước + Hồ sơ nhanh VM | chủ SP duyệt merge 15/12 | done (PR #348, xem HISTORY "VL") |
 | FX | Chẩn đoán Flex Appliance nâng cao (chủ SP 14/12): phân tích lỗi theo node, tương quan, xu hướng, đề xuất xử lý / tối ưu. FX-1 dữ liệu sẵn có; FX-2 đọc thêm GET đã duyệt (Flex `health/services`, `/v1/tasks`, NBU `/config/hosts` + `/admin/hosts/{uuid}/services`) — cần mẫu JSON thật | chủ SP duyệt merge FX-1 15/12 | FX-1 done (PR #349), FX-2 chờ mẫu JSON — xem HISTORY "FX-1" |
 
-# PLAN DR — Dọn rác hệ thống (14/12) — R1 / R2 đã merge (#345, #346), xem HISTORY "DR R1–R2"
-> **Uỷ quyền chủ SP 14/12 23:07:** "làm tiếp R3, merge code vào main mà không cần hỏi lại" → R3 kiểm chứng xong thì tự tạo PR và merge.
-
-## R3 — License vSphere thật trên vCenter (chỉ đọc, không quyền mới)
-Bằng chứng (pyVmomi `_typeinfo_vim.py`): `LicenseManager.licenses` không đòi privilege riêng, `licenseAssignmentManager` System.View,
-`LicenseAssignmentManager.QueryAssignedLicenses` System.View → tài khoản Read-Only đọc được. `Global.Licenses` chỉ cần cho lệnh GHI
-(AddLicense, RemoveLicense, UpdateLicense, UpdateAssignedLicense, RemoveAssignedLicense, SetLicenseEdition, Enable/DisableFeature,
-ConfigureLicenseSource, Update/RemoveLicenseLabel) và DecodeLicense / QuerySupportedFeatures / QueryLicenseSourceAvailability → KHÔNG cấp,
-V01 tiếp tục báo nếu ICO có nó (đính chính đề xuất cũ với chủ SP 14/12).
-Mục tiêu: trang License thấy license vSphere đang có trong từng vCenter (tên, đơn vị, tổng / đã dùng / còn, hạn, host đang gán),
-host dùng thử / chưa gán license, và đối chiếu với quyền sử dụng khai tay; Dọn rác hệ thống thêm loại "License vSphere chưa dùng".
-Ngoài phạm vi: gán / gỡ / thêm license (quy tắc 1); Proxmox / Nutanix; vSAN / Tanzu / NSX key (chỉ hiện, không đối chiếu); Inbox / sự kiện
-cho hạn license (hoãn — đã có nhắc hạn entitlement khai tay); PDF / Excel báo cáo mới (bảng có Xuất Excel nhanh `uiExportList`); tiền.
-- D-R3-1 Quy tắc 1 thêm: license vSphere chỉ đọc thuộc tính `licenseManager.licenses` và gọi `LicenseAssignmentManager.QueryAssignedLicenses()`
-  (`vcenter/licenses.py`, cùng phiên kiểm kê, `extras["licenses"]`); cấm mọi phương thức khác của LicenseManager / LicenseAssignmentManager.
-- D-R3-2 (Gate 1 F1/F2/F8) License key không rời client: client chỉ trả `keyTail` = 5 ký tự cuối (sau khi bỏ khoảng trắng, chữ hoa) và
-  `keyId` = `editionKey + ":" + keyTail` (có ở cả key đầy đủ lẫn key bị vCenter che khi thiếu Global.Licenses; không HMAC, không trộn vCenter →
-  Linked Mode gộp được). Dùng thử: `editionKey == "eval"` hoặc key chỉ gồm 0 / dấu gạch / ký tự che → `eval = True`. Whitelist trường
-  (không chuyển `properties` / `labels` / `assignedLicense` nguyên), log lỗi chỉ ghi tên kiểu lỗi. Lỗi đọc licenses HOẶC QueryAssignedLicenses
-  → cả khối None = giữ dữ liệu cũ. Một dòng log info tóm tắt số key / số gán (không key).
-- D-R3-3 Dữ liệu client (demo cùng dạng): `{"licenses": [{keyId, keyTail, name, editionKey, costUnit, total, used, expiresAt ISO Z | None,
-  eval}], "assignments": [{entityId, entityName, kind host | vcenter | other, keyId}]}`; assignment lọc `scope == about.instanceUuid` khi cả hai
-  có giá trị (F4: Linked Mode không lấy tài sản vCenter khác); `entityId == instanceUuid` → kind vcenter; moId có trong `host_names` → kind host
-  + tên host; khác → other. Khử trùng (entityId, keyId). `expirationDate` trong `properties` → UTC ISO.
-- D-R3-4 (F3/F4) Bảng mới `vc_license_state` (vcenter_key, key_id, key_tail, name, edition_key, cost_unit, total, used, expires_at, is_eval,
-  captured_at; UNIQUE vcenter + key_id) và `vc_license_assign` (vcenter_key, entity_id, entity_name, kind, key_id, captured_at; UNIQUE vcenter +
-  entity_id + key_id) — thay theo vCenter, trong `db.begin_nested()` + try/except (log tên kiểu lỗi) như vcaccess. Mốc "đã đọc license" của một
-  vCenter = có dòng `vc_license_state` (key dùng thử luôn có khi đọc thành công); vCenter chưa có mốc → "chưa đọc được", không xét host.
-  `orphans.py` họ vcenter; `config_backup` EXCLUDED.
-- D-R3-5 (F5/F6) Phép tính thuần `licensing/vsphere.py`:
-  - Gộp theo `keyId` qua vCenter: mọi bản cùng (total, used) → coi là Linked Mode, lấy một bản; khác → total = max, used = tổng, ghi chú
-    "used cộng từ N vCenter". `total <= 0` = không giới hạn (không có "còn", không VƯỢT NGƯỠNG theo số lượng).
-  - Mức key (ưu tiên từ trên): hết hạn VƯỢT NGƯỠNG; used > total > 0 VƯỢT NGƯỠNG; dùng thử có host gán CẢNH BÁO; hạn ≤ 30 ngày CẢNH BÁO;
-    ≤ 90 ngày THEO DÕI; còn lại AN TOÀN.
-  - Host chưa có license chính thức (CẢNH BÁO): host VMware connected của vCenter đã có mốc mà gán key dùng thử; hoặc không có dòng gán nào
-    trong khi vCenter có ≥ 1 dòng gán kind host (vCenter không trả dòng gán host nào — VCF 9 cấp phép bằng file — thì không liệt kê, ghi chú).
-  - Đối chiếu khai tay (một con số, mức vCenter trong phạm vi, không theo cluster): chỉ key `editionKey` bắt đầu `esx.` không dùng thử; costUnit
-    chứa `core` → Σ total so với tổng quyền core VMware khai tay (`vmw_ent_total` của `assess`: vsphere_std + ent_plus + vvf + vcf); costUnit
-    `cpuPackage` → so với `vmware_cpu_legacy`; khác → "không đối chiếu". Lệch = THEO DÕI. Tên chỉ để hiển thị.
-- D-R3-6 API `GET /api/licensing/vsphere` (router licensing, đã có `require_feature("license")` + get_current_user, lọc vCenter theo scope),
-  khối mới trên trang *Đánh giá & quyền sử dụng* (key …XXXXX, tên, đơn vị, tổng / dùng / còn, hạn, vCenter, số host gán, mức; host chưa có
-  license kèm vCenter / cluster; đối chiếu; vCenter chưa đọc được). Xuất Excel nhanh qua `uiExportList` (không thẻ Trung tâm báo cáo).
-- D-R3-7 (F7) Dọn rác: loại `idle_license` "License vSphere chưa dùng" (used = 0, không dùng thử, chưa hết hạn), `object = "license"`, không tiền,
-  `vm` = "<tên> …XXXXX", `vcenterKey` = các vCenter nối ", ", lý do: đơn vị + tổng + hạn; chỉ khi tính năng `license` bật và không bật bộ lọc
-  Owner. Sửa cùng: `byKind.object` (reclaim.py), nhánh `object` ở `showback.js`, cột hệ thống Excel (`excel_reclaim.py`).
-- D-R3-8 DEMO: vc1 3 key (Ent Plus core đang dùng, 1 key không dùng, 1 key hết hạn sau 20 ngày) + key dùng thử gán 1 host; vc2 chung key
-  Ent Plus với vc1 (cùng total / used — Linked Mode).
-Sau Gate 2 vòng 1 (CHALLENGES "R3 Gate 2"): key hết hạn không dùng = THEO DÕI + Dọn rác; đối chiếu chỉ khi toàn bộ vCenter đã đọc; per-CPU = tiền tố cpuPackage; host chỉ xét khi lần đọc ≤ 48 giờ.
-Không có vCenter thật để spike (Gate 1 Q1–Q4): giả định A1 `expirationDate` trong properties, A2 entityId host = moId, A3 dùng thử nhận ra được khi
-key bị che, A4 costUnit lạ → "không đối chiếu", Q1 dạng key khi Read-Only, Q2 `used` toàn miền ở Linked Mode, Q4 VCF 9 — ghi tài liệu; lỗi
-đọc / lưu license không làm hỏng kiểm kê (F3/F4).
-Tiêu chí: test thuần mức / gộp / đối chiếu với số cụ thể; test client fake (chỉ gọi 2 thứ trên, key không có trong kết quả / log); test store
-thay theo vCenter + None giữ cũ; test API + owner scope; test reclaim `idle_license`; pytest pass; pyflakes; gen_api_client; ui_audit 1440 + 390.
-| ID | Mô tả | Rủi ro | Trạng thái |
-|----|-------|--------|------------|
-| R3-1 | `vcenter/licenses.py` + demo `collect_licenses` + nối vào `collect_inventory_full` / demo extras + quy tắc 1 CLAUDE.md + test client | Cao (client nguồn) | done |
-| R3-2 | `licensing/vsphere.py` thuần (gộp, mức, host chưa license, đối chiếu) + test số | Cao (license) | done |
-| R3-3 | models 2 bảng + store (savepoint) trong scheduler + service report + API + orphans / config_backup + test | Cao (schema) | done |
-| R3-4 | UI khối License vSphere + reclaim `idle_license` + Excel + tài liệu + gen_api_client | TB | done |
+# PLAN DR — Dọn rác hệ thống (14/12) — R1–R4 đã merge, xem HISTORY "DR R1–R2", "DR R3", "DR R4"
+Tiếp: R5 vLCM chỉ đọc (chủ SP đã duyệt; tra tên quyền / API trong tài liệu Broadcom hoặc pyVmomi typeinfo trước, không đoán), sửa Proxmox `ds_vm` chưa có dữ liệu.
 
 # PLAN AG — Mất liên lạc ở Agent tiêu chuẩn (14/12)
 Nguyên nhân (điều tra chỉ đọc): `compliance.cell_state` đòi `status ∈ {online, updating, enrolling}` VÀ liên lạc ≤ N ngày. Fleet

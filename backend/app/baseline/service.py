@@ -1,15 +1,19 @@
 """Configuration baseline — storage, settings and the one report every consumer reads (page, Excel, PDF, Inbox, cards)."""
 import datetime as dt
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from . import rules as R
+from ..models import AppSetting
+from ..timeutil import parse_iso_utc
 from .models import CfgException, CfgFactState, CfgRule
 
+SPBM_KEEP_HOURS = 48      # an SPBM read error keeps the previous policy facts this long (D-R4-8)
+POLICY_KEYS = ("policyCompliance", "storagePolicies", "policyCheckedAt", "policyReadAt")
 SCOPE_LABELS = {"host": "Host ESXi", "cluster": "Cluster", "vm": "VM"}
 
 
@@ -20,7 +24,15 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
         return 0
     cfg = (extras or {}).get("config") or {}
     now = now or dt.datetime.utcnow()
-    db.query(CfgFactState).filter(CfgFactState.vcenter_key == vcenter_key).delete(synchronize_session=False)
+    sp = cfg.get("spbm")
+    _store_spbm(db, vcenter_key, sp)
+    q = db.query(CfgFactState).filter(CfgFactState.vcenter_key == vcenter_key)
+    old = _old_policy_facts(q, now) if sp and sp.get("status") == "error" else {}     # noPermission: the old result is not coming back
+    seen = Counter(v["vm"] for v in cfg.get("vms") or [])
+    for v in cfg.get("vms") or []:     # by name: skip names that are not unique (the old rows carry no moid)
+        if v["vm"] in old and seen[v["vm"]] == 1 and "policyCompliance" not in v["facts"]:
+            v["facts"] = {**v["facts"], **old[v["vm"]]}
+    q.delete(synchronize_session=False)
     rows = ([{"scope": "host", "entity": h["host"], "cluster": h.get("cluster"), "facts": h["facts"]} for h in cfg.get("hosts") or []]
             + [{"scope": "cluster", "entity": c["cluster"], "cluster": c["cluster"], "facts": c["facts"]} for c in cfg.get("clusters") or []]
             + [{"scope": "vm", "entity": v["vm"], "cluster": v.get("cluster"), "facts": v["facts"]} for v in cfg.get("vms") or []])
@@ -28,6 +40,43 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
                                             "cluster": (r["cluster"] or None) and str(r["cluster"])[:255],
                                             "facts": json.dumps(r["facts"], ensure_ascii=False), "captured_at": now} for r in rows])
     return len(rows)
+
+
+def _store_spbm(db: Session, vcenter_key: str, sp: Optional[Dict[str, Any]]) -> None:
+    key = f"spbm.{vcenter_key}"[:64]
+    if not sp:                     # no baseline, or a platform without SPBM (Proxmox / Nutanix)
+        row = db.get(AppSetting, key)
+        if row:
+            db.delete(row)
+        return
+    db.merge(AppSetting(key=key, value=json.dumps({"s": sp.get("status") or "error", "c": sp.get("cut") or 0}, separators=(",", ":"))))
+
+
+def _old_policy_facts(q, now: dt.datetime) -> Dict[str, Dict[str, Any]]:
+    """{VM name: policy facts} of the previous read, only those read within SPBM_KEEP_HOURS."""
+    out = {}
+    for f in q.filter(CfgFactState.scope == "vm", CfgFactState.facts.like('%"policyCompliance"%')):
+        facts = json.loads(f.facts or "{}")
+        try:
+            read = parse_iso_utc(facts.get("policyReadAt"))
+        except (ValueError, TypeError, AttributeError):
+            continue
+        if read and now - read <= dt.timedelta(hours=SPBM_KEEP_HOURS):
+            out[f.entity] = None if f.entity in out else {k: facts[k] for k in POLICY_KEYS if k in facts}
+    return {k: v for k, v in out.items() if v}
+
+
+def spbm_note(spbm: List[Dict[str, Any]]) -> str:
+    """One line for the page, the PDF and the Excel when the storage policy rule did not see every VMware vCenter."""
+    parts = []
+    for v in spbm:
+        if v["status"] == "noPermission":
+            parts.append(f"{v['name']} chưa cấp quyền View VM storage policies")
+        elif v["status"] != "ok":
+            parts.append(f"{v['name']} đọc lỗi lượt gần nhất (giữ kết quả cũ ≤ {SPBM_KEEP_HOURS} giờ)")
+        elif v.get("cut"):
+            parts.append(f"{v['name']} còn {v['cut']} VM chưa đọc được tên policy")
+    return f"Storage policy: {'; '.join(parts)}." if parts else ""
 
 
 def rules(db: Session) -> List[Dict[str, Any]]:
@@ -59,7 +108,12 @@ def report(db: Session, today: Optional[dt.date] = None) -> Dict[str, Any]:
     vm_ip.attach(db, res["findings"], vm_key="entity", only=is_vm)
     vm_ip.attach(db, res["excepted"], vm_key="entity", only=is_vm)
     captured = db.query(func.max(CfgFactState.captured_at)).scalar()
-    return {"rules": rl, "findings": res["findings"], "excepted": res["excepted"],
+    from ..config import get_settings
+    names = {c.key: c.name for c in get_settings().vcenters()}      # a removed source leaves its key behind: skip it
+    spbm = [{"vcenterKey": a.key[5:], "name": names[a.key[5:]], "status": v.get("s"), "cut": v.get("c", 0)}
+            for a in db.query(AppSetting).filter(AppSetting.key.like("spbm.%")).order_by(AppSetting.key) if a.key[5:] in names
+            for v in [json.loads(a.value)]]
+    return {"rules": rl, "spbm": spbm, "spbmNote": spbm_note(spbm), "findings": res["findings"], "excepted": res["excepted"],
             "exceptions": [{**e, "until": e["until"].isoformat()} for e in exc],
             "summary": {"findings": len(res["findings"]), "excepted": len(res["excepted"]),
                         "byLevel": {lv: sum(1 for f in res["findings"] if f["level"] == lv) for lv in ("crit", "bad", "warn")},
