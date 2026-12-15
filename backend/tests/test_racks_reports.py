@@ -39,8 +39,8 @@ def test_reports_carry_racks_devices_and_missing_ome(app_, admin, clean):
     assert rack["R-RPT"][3] == 4 and rack["R-RPT"][7] == 800            # U5-7 (overlap on U6) + patch panel U10 · 500 + 300 W, passive 0 W
     devs = [row for row in wb["Thiết bị"].iter_rows(values_only=True) if row[0] == "R-RPT"]
     by = {x[1]: x for x in devs}
-    assert sorted(by) == ["PP-01", "svr-a", "svr-b"] and by["svr-a"][7] == "Khai tay" and by["svr-a"][4] == "Cả thân"
-    assert by["PP-01"][2:6] == ("Patch Panel", "U10", "Sau", 1) and by["PP-01"][6] == 0 and by["PP-01"][7] == "Thụ động"
+    assert sorted(by) == ["PP-01", "svr-a", "svr-b"] and by["svr-a"][8] == "Khai tay" and by["svr-a"][4] == "Cả thân"
+    assert by["PP-01"][2:6] == ("Patch Panel", "U10", "Sau", 1) and by["PP-01"][6] == "—" and by["PP-01"][7] == 0 and by["PP-01"][8] == "Thụ động"
     assert any("chồng" in str(row[1]) for row in wb["Lỗi vị trí"].iter_rows(values_only=True))
     assert any(row[1] == "OMEONLY1" for row in wb["Máy OME chưa có"].iter_rows(values_only=True))
 

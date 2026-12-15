@@ -139,7 +139,7 @@ def test_seed_demo_has_overlap_and_hot_rack(app_, admin, clean):
     db.close()
     by = {r["name"]: r for r in admin.get("/api/racks").json()["racks"]}
     assert set(by) == {"DEMO-R01", "DEMO-R02", "DEMO-R03"}
-    assert by["DEMO-R03"]["level"] == "crit" and by["DEMO-R02"]["pctPower"] == 95.8 and by["DEMO-R02"]["level"] == "bad"
+    assert by["DEMO-R03"]["level"] == "crit" and by["DEMO-R02"]["pctPower"] == 97.7 and by["DEMO-R02"]["level"] == "bad"   # one 32 A branch = 5,888 kW
 
 
 def test_place_keeps_declared_power_without_key_and_clears_on_null(app_, admin, clean):

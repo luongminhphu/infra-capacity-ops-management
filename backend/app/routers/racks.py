@@ -1,27 +1,33 @@
 """Kiểm kê → Thiết bị Data Center → Rack & điện (racks/).
 
 GET    /api/racks                       — rack, U, công suất, mức; máy OME chưa có trong danh sách DC
-GET    /api/racks/fit?u=&w=             — đặt thêm máy n U, w W vào rack nào
+GET    /api/racks/fit?u=&w=&kg=           — đặt thêm máy n U, w W vào rack nào
 GET    ... ?site=<id>|none              — chỉ rack của một site (none = chưa gán); gồm /fit, /report.pdf, /report.xlsx
 POST   /api/racks · PUT / DELETE /api/racks/{id} — khai rack, kèm khu vực + ô (cageId, gridRow, gridCol) (admin)
 POST   /api/racks/sites · PUT / DELETE /api/racks/sites/{id} — khai site DC / DR / HO (admin)
 POST   /api/racks/cages · PUT / DELETE /api/racks/cages/{id} — khu vực lồng quây hàng × cột (admin)
-PUT    /api/racks/placement/{asset_id}  — đặt / bỏ vị trí, mặt gắn và công suất khai của một thiết bị (admin)
+PUT    /api/racks/placement/{asset_id}  — đặt / bỏ vị trí, mặt gắn, nhánh điện và công suất khai của một thiết bị (admin)
+POST   /api/racks/{rack_id}/reservations · PUT / DELETE /api/racks/reservations/{id} — giữ chỗ U / điện / kg cho dự án (admin)
+GET    /api/racks/types · POST / PUT / DELETE /api/racks/types/{id} — thư viện mẫu thiết bị + model chưa có mẫu (ghi: admin)
 POST   /api/racks/{rack_id}/items · PUT / DELETE /api/racks/items/{id} — thiết bị thụ động (patch panel, ODF, tấm che…) (admin)
-GET    /api/racks/report.pdf · report.xlsx — báo cáo Rack & điện"""
+GET    /api/racks/import/template.xlsx · POST /import/preview|commit — nhập vị trí thiết bị từ Excel, xem trước rồi ghi (admin)
+GET    /api/racks/report.pdf · report.xlsx — báo cáo Rack & điện
+GET    /api/racks/elevation.pdf?site=&rack= — bản vẽ mặt tủ trước / sau, mỗi rack một trang"""
 import json
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..downloads import attachment, stamp
 from ..models import AuditLog, DcAsset, User, utcnow
-from ..racks import service
-from ..racks.models import DcCage, DcRack, DcRackItem, DcSite
+from ..racks import importer, service
+from ..racks.models import DcCage, DcDeviceType, DcRack, DcRackItem, DcReservation, DcSite
 from ..security import get_current_user, require_admin
+from ..shared.xlsx_io import read_upload
 
 router = APIRouter(prefix="/api/racks", tags=["racks"])
 
@@ -49,9 +55,9 @@ def list_racks(site: Optional[str] = Query(None), user: User = Depends(get_curre
 
 
 @router.get("/fit", summary="Đặt thêm máy vào rack nào")
-def fit(u: int = Query(..., ge=1, le=60), w: int = Query(..., ge=1, le=20000), site: Optional[str] = Query(None),
-        user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return service.fit(db, utcnow(), u, w, _site(db, site))
+def fit(u: int = Query(..., ge=1, le=60), w: int = Query(..., ge=1, le=20000), kg: Optional[float] = Query(None, ge=0, le=5000),
+        site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return service.fit(db, utcnow(), u, w, _site(db, site), kg)
 
 
 @router.get("/report.pdf", summary="Tải PDF báo cáo Rack & điện")
@@ -68,6 +74,17 @@ def report_xlsx(site: Optional[str] = Query(None), user: User = Depends(get_curr
     return attachment(build_xlsx(rep), f"ICO_Rack_dien{_site_suffix(rep)}_{stamp()}.xlsx")
 
 
+@router.get("/elevation.pdf", summary="Tải PDF bản vẽ mặt tủ")
+def elevation_pdf(site: Optional[str] = Query(None), rack: Optional[int] = Query(None), user: User = Depends(get_current_user),
+                  db: Session = Depends(get_db)):
+    from ..report_rack_elevation import build
+    from ..racks.text import site_text
+    rep = service.report(db, utcnow(), _site(db, site))
+    if rack is not None and not any(r["id"] == rack for r in rep["racks"]):
+        raise HTTPException(404, "Không có rack này.")
+    return attachment(build(rep, site_text(rep), rack), f"ICO_Ban_ve_mat_tu{_site_suffix(rep)}_{stamp()}.pdf")
+
+
 def _get(db: Session, model, obj_id: int, msg: str):
     o = db.get(model, obj_id)
     if not o:
@@ -75,7 +92,8 @@ def _get(db: Session, model, obj_id: int, msg: str):
     return o
 
 
-def _write(request: Request, db: Session, user: User, save, obj, data: Dict[str, Any], action: str, clash: str, extra=None):
+def _write(request: Request, db: Session, user: User, save, obj, data: Dict[str, Any], action: str, clash: str, extra=None,
+           name_of=lambda o: o.name):
     """Shared save path of site / cage / rack: RackError and a lost unique race both answer 422."""
     try:
         obj = save(db, obj, data, user.username)
@@ -86,7 +104,7 @@ def _write(request: Request, db: Session, user: User, save, obj, data: Dict[str,
     except IntegrityError:
         db.rollback()
         raise HTTPException(422, clash)
-    detail = {"id": obj.id, "name": obj.name, **(extra(obj) if extra else {})}
+    detail = {"id": obj.id, "name": name_of(obj), **(extra(obj) if extra else {})}
     _audit(db, request, user, action, detail)
     return obj
 
@@ -144,6 +162,85 @@ def delete_cage(cage_id: int, request: Request, user: User = Depends(require_adm
     return {"ok": True}
 
 
+@router.get("/types", summary="Mẫu thiết bị và model chưa có mẫu")
+def list_types(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return service.types(db)
+
+
+_TYPE_CLASH = "Đã có mẫu cho model này."
+
+
+def _model(t: DcDeviceType) -> str:
+    return t.model
+
+
+@router.post("/types", summary="Thêm mẫu thiết bị")
+def create_type(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    t = _write(request, db, user, service.save_type, None, data, "racks.type.create", _TYPE_CLASH,
+               name_of=_model)
+    db.commit()
+    return {"id": t.id}
+
+
+@router.put("/types/{type_id}", summary="Sửa mẫu thiết bị")
+def update_type(type_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                db: Session = Depends(get_db)):
+    t = _write(request, db, user, service.save_type, _get(db, DcDeviceType, type_id, "Không có mẫu này."), data, "racks.type.update",
+               _TYPE_CLASH, name_of=_model)
+    db.commit()
+    return {"id": t.id}
+
+
+@router.delete("/types/{type_id}", summary="Xoá mẫu thiết bị")
+def delete_type(type_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    t = _get(db, DcDeviceType, type_id, "Không có mẫu này.")
+    _audit(db, request, user, "racks.type.delete", {"id": t.id, "model": t.model})
+    service.delete_type(db, t)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/import/template.xlsx", summary="Tải Excel mẫu nhập vị trí thiết bị")
+def import_template(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return attachment(importer.template(db), f"ICO_mau_vi_tri_thiet_bi_{stamp()}.xlsx")
+
+
+async def _import(request: Request, file: UploadFile, allow_move: bool, user: User, db: Session, commit: bool):
+    data = await read_upload(request, file, 5 * 1024 * 1024)
+    name = (file.filename or "")[:120]
+
+    def _run():
+        try:
+            res = importer.run(db, importer.parse(data), user.username, allow_move)
+            if commit:
+                done = [[x["deviceId"], x["rack"], x["uText"], x["fromText"]] for x in res["rows"]
+                        if x["status"] in ("place", "move")]   # who moved where, not only counts (Gate 2 F4)
+                _audit(db, request, user, "racks.import", {"file": name, **res["counts"], "rows": done})
+                db.commit()
+            else:
+                db.rollback()            # the result is already built: nothing of the preview stays
+            return res
+        except Exception:
+            db.rollback()
+            raise
+    try:
+        return await run_in_threadpool(_run)
+    except importer.ImportError_ as exc:
+        raise HTTPException(422, str(exc))
+
+
+@router.post("/import/preview", summary="Xem trước nhập vị trí thiết bị từ Excel")
+async def import_preview(request: Request, allowMove: bool = False, file: UploadFile = File(...), user: User = Depends(require_admin),
+                         db: Session = Depends(get_db)):
+    return await _import(request, file, allowMove, user, db, False)
+
+
+@router.post("/import/commit", summary="Nhập vị trí thiết bị từ Excel")
+async def import_commit(request: Request, allowMove: bool = False, file: UploadFile = File(...), user: User = Depends(require_admin),
+                        db: Session = Depends(get_db)):
+    return await _import(request, file, allowMove, user, db, True)
+
+
 def _save(request: Request, db: Session, user: User, r, data: Dict[str, Any], action: str):
     r = _write(request, db, user, service.save_rack, r, data, action, "Tên tủ hoặc ô vừa bị người khác dùng. Tải lại trang.",
                lambda o: {"cageId": o.cage_id, "gridRow": o.grid_row, "gridCol": o.grid_col})
@@ -170,7 +267,7 @@ def place(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), use
         db.rollback()
         raise HTTPException(422, str(exc))
     _audit(db, request, user, "racks.place", {"id": a.id, "deviceId": a.device_id, "rackId": a.rack_id, "uStart": a.u_start,
-                                              "uHeight": a.u_height, "face": a.face, "powerW": a.power_w})
+                                              "uHeight": a.u_height, "face": a.face, "powerW": a.power_w, "feed": a.feed})
     db.commit()
     return {"ok": True, "warnings": warnings}
 
@@ -208,6 +305,40 @@ def delete_item(item_id: int, request: Request, user: User = Depends(require_adm
     i = _get(db, DcRackItem, item_id, "Không có thiết bị thụ động này.")
     _item_audit(db, request, user, "racks.item.delete", i)
     service.delete_item(db, i)
+    db.commit()
+    return {"ok": True}
+
+
+def _save_reservation(request: Request, db: Session, user: User, res, rack, data: Dict[str, Any], action: str):
+    try:
+        res, warnings = service.save_reservation(db, res, rack, data, user.username)
+    except service.RackError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc))
+    _audit(db, request, user, action, {"id": res.id, "rackId": res.rack_id, "project": res.project, "uStart": res.u_start,
+                                       "uHeight": res.u_height, "until": res.until.isoformat()})
+    db.commit()
+    return {"id": res.id, "warnings": warnings}
+
+
+@router.post("/{rack_id}/reservations", summary="Giữ chỗ trong rack cho dự án")
+def create_reservation(rack_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                       db: Session = Depends(get_db)):
+    return _save_reservation(request, db, user, None, _get(db, DcRack, rack_id, "Không có rack này."), data, "racks.reservation.create")
+
+
+@router.put("/reservations/{res_id}", summary="Sửa chỗ giữ")
+def update_reservation(res_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                       db: Session = Depends(get_db)):
+    return _save_reservation(request, db, user, _get(db, DcReservation, res_id, "Không có chỗ giữ này."), None, data,
+                             "racks.reservation.update")
+
+
+@router.delete("/reservations/{res_id}", summary="Xoá chỗ giữ")
+def delete_reservation(res_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    res = _get(db, DcReservation, res_id, "Không có chỗ giữ này.")
+    _audit(db, request, user, "racks.reservation.delete", {"id": res.id, "rackId": res.rack_id, "project": res.project})
+    service.delete_reservation(db, res)
     db.commit()
     return {"ok": True}
 

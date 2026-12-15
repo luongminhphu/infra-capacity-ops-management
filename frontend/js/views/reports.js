@@ -337,6 +337,7 @@ const RPT_ACTIONS = {
   'as-xlsx': { label: 'Tổng hợp tài sản & license (Excel)', run: () => api.licensing.assetSummaryXlsx.download({}, 'ICO_Tong_hop_tai_san.xlsx') },
   'racks-pdf': { label: 'Rack & điện (PDF)', run: () => api.racks.reportPdf.download({}, 'ICO_Rack_dien.pdf') },
   'racks-xlsx': { label: 'Rack & điện (Excel)', run: () => api.racks.reportXlsx.download({}, 'ICO_Rack_dien.xlsx') },
+  'racks-elevation-pdf': { label: 'Bản vẽ mặt tủ (PDF)', run: () => api.racks.elevationPdf.download({}, 'ICO_Ban_ve_mat_tu.pdf') },
   'bk-exec': { label: 'Báo cáo Backup — Điều hành (PDF)', run: () => rptBkPdf(true, 'executive') },
   'bk-tech': { label: 'Báo cáo Backup — Kỹ thuật (PDF)', run: () => rptBkPdf(!!rptOpt('bk.appendix', true), 'technical') },
   'bk-xlsx': { label: 'Thống kê backup (Excel)', run: () => api.backup.reportXlsx.download({ query: { server: rptOpt('bk.server', 'all') || 'all', days: Number(rptOpt('bk.days', 7)) || 7, policy: rptBkPolicies() } }, 'ICO_Thong_ke_backup.xlsx') },

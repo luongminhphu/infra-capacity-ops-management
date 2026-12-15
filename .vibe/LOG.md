@@ -28,6 +28,5 @@
 - 15/12 DR R3–R5 đóng: Gate 1 + Gate 2, /simplify, security review; gộp vào HISTORY "DR R3" / "DR R4" / "DR R5" (CHALLENGES R3–R4: `git show 328370e:.vibe/CHALLENGES.md`).
 - 15/12 PX bắt đầu (lượt code sau RD-1 #352). Gate 1 BLOCK (content bị lọc theo VM.Config.Disk) → đổi sang config từng VM; chủ SP chọn chỉ đếm VM. PX-1 Opus tự làm. Gate 2 PASS WITH CONCERNS (F1/F3–F5 sửa, F2 hoãn), /simplify sửa cache (khi tới hạn), whitelist theo tham số, `_ds_key`, client timeout ngắn; gộp HISTORY "PX".
 
-- 15/12 RD-1 đóng (#352): Gate 1 ×2 + Gate 2 (backend, frontend), /simplify, security review sạch, pytest 3068 pass / 7 skip; chủ SP duyệt merge; gộp HISTORY "RD-1". RD-2 bắt đầu (PX merged #353).- 15/12 RD-2 Gate 1 PASS WITH CONCERNS: C-13…C-18 nhận hết (bỏ pdu khỏi item, tấm che không tính U).
-- 15/12 RD-2 T01–T03 xong; Gate 2 PASS WITH CONCERNS: C-19…C-22 sửa hết.
-- 15/12 /simplify: sửa `calc.faces_clash` dùng chung, `_face(v, default)`, `label` trên dòng item, gộp `taken`, bỏ churn `missing`. Chưa sửa (ghi PR): JS chép nhãn kind/face (theo mẫu RK_CAT), `passive` rẽ nhánh nhiều nơi, `dc_assets.face` NULL = cả thân vs item lưu "full" (giữ tương thích dòng cũ), helper `_span` / `_try` ở service/router.
+- 15/12 RD-1 đóng (#352), RD-2 đóng (#354): Gate 1 + Gate 2, /simplify, security review sạch, pytest 3080 pass / 7 skip; chủ SP duyệt merge; gộp HISTORY. RD-3 bắt đầu.
+- 15/12 RD-3→RD-6 (một PR): Gate 1 ×2, Gate 2 backend (F1–F6 sửa, freeW theo nhánh) + Gate 2 cuối (F1–F8 sửa), /simplify 4 góc sửa 9 điểm (bỏ qua ghi HISTORY); gộp HISTORY "RD-3 → RD-6".

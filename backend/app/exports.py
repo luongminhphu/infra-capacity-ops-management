@@ -150,6 +150,8 @@ EXPORTS: List[Dict[str, Any]] = [
      "method": "GET", "path": "/api/racks/report.pdf", "rx": r"^/api/racks/report\.pdf$", "feature": None, "role": None, "archive": True, "center": ["racks-pdf"]},
     {"id": "racks-xlsx", "group": "inventory", "label": "Rack & điện (Excel)", "format": "xlsx",
      "method": "GET", "path": "/api/racks/report.xlsx", "rx": r"^/api/racks/report\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["racks-xlsx"]},
+    {"id": "racks-elevation-pdf", "group": "inventory", "label": "Bản vẽ mặt tủ (PDF)", "format": "pdf",
+     "method": "GET", "path": "/api/racks/elevation.pdf", "rx": r"^/api/racks/elevation\.pdf$", "feature": None, "role": None, "archive": True, "center": ["racks-elevation-pdf"]},
     {"id": "hardware-xlsx", "group": "hardware", "label": "Phần cứng — máy chủ, bảo hành, firmware (Excel)", "format": "xlsx",
      "method": "GET", "path": "/api/hardware/report.xlsx", "rx": r"^/api/hardware/report\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["hw-xlsx"]},
     {"id": "infra-pdf", "group": "infra", "label": "Sức khoẻ hạ tầng (PDF)", "format": "pdf",

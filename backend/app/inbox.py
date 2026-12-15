@@ -683,7 +683,22 @@ def asset_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
                         f"{names}{more}. Đưa vào Kế hoạch năm sau → Thay thế thiết bị.", page="dc-assets",
                         query=f"level={level}", alert_key=_key("as", level)))
     out.extend(warranty_items(db, today))
+    out.extend(reservation_items(db, today))
     return out
+
+
+def reservation_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
+    """Rack reservations (RD-5) that expire within EXPIRING_DAYS or already did: the admin extends or frees them."""
+    from .racks.models import DcRack, DcReservation
+    from .racks.text import EXPIRING_DAYS
+    q = (db.query(DcReservation.project, DcRack.name).join(DcRack, DcRack.id == DcReservation.rack_id)
+         .filter(DcReservation.until <= today + dt.timedelta(days=EXPIRING_DAYS)))
+    n = q.count()
+    if not n:
+        return []
+    names = ", ".join(f"{p} ({r})" for p, r in q.order_by(DcReservation.until, DcReservation.id).limit(6)) + (f" và {n - 6} chỗ giữ khác" if n > 6 else "")
+    return [item("asset", "warn", _key("ar", n), f"{vn_g(n)} chỗ giữ trong rack sắp hết hạn hoặc đã quá hạn",
+                 f"{names}. Gia hạn hoặc xoá để trả chỗ.", page="assets-racks", alert_key=_key("ar"))]
 
 
 WARRANTY_TITLES = {
