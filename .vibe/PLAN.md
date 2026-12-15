@@ -33,8 +33,8 @@ Bản đầy đủ + RESOLVE Gate 1: project file `flex-diag/fx2-plan.md`; mẫu
 - D-FX2-5 Flex `GET /v1/nodes/{n}/health/services` không tham số → `flex_node.services_json` (additive), chỉ một dòng trên thẻ node, không mức.
 | Task | Mô tả | Trạng thái |
 |---|---|---|
-| FX2-T1 | backend + demo + test + CLAUDE.md quy tắc 1 | todo |
-| FX2-T2 | thẻ node trên trang Flex + tài liệu | todo |
+| FX2-T1 | backend + demo + test + CLAUDE.md quy tắc 1 | done |
+| FX2-T2 | thẻ node trên trang Flex + tài liệu + sửa Gate 2 | done |
 
 # PLAN AT — Loại thiết bị + quy tắc mã tài sản (15/12) — xong, xem HISTORY "AT"; PR chờ chủ SP duyệt merge
 

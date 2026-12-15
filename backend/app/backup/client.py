@@ -674,16 +674,27 @@ SERVICE_BUDGET_SECONDS = 120
 _UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
+ESSENTIAL_SERVICES = ("bpcd", "vmd", "nbrmms", "nbsl", "nbsvcmon")      # services of a NetBackup media server (sample read, FX-2)
+
+
 def parse_host_services(doc: Any) -> List[Dict[str, Any]]:
     """`GET /admin/hosts/{uuid}/services` → [{name, status (upper), startUp}] (strings cut to 64)."""
-    items = (doc or {}).get("data") if isinstance(doc, dict) else None
+    items = doc.get("data") if isinstance(doc, dict) else None
     out = []
     for it in items if isinstance(items, list) else []:
-        a = it.get("attributes") if isinstance(it, dict) and isinstance(it.get("attributes"), dict) else {}
-        name = str(it.get("id") or a.get("displayName") or "")[:64] if isinstance(it, dict) else ""
+        if not isinstance(it, dict):
+            continue
+        a = it.get("attributes") if isinstance(it.get("attributes"), dict) else {}
+        name = str(it.get("id") or a.get("displayName") or "")[:64]
         if name:
             out.append({"name": name, "status": str(a.get("status") or "").upper()[:64], "startUp": str(a.get("startUp") or "")[:64]})
     return out
+
+
+def _raise_own(exc: "NetBackupError") -> None:
+    """A network / timeout error or 401 / 403 is ICO's own problem, not the host's: re-raise it."""
+    if exc.status is None or exc.status in (401, 403):
+        raise exc
 
 
 def collect_host_services(cfg: NetBackupConfig, hosts: Dict[str, Optional[str]]) -> Dict[str, Dict[str, Any]]:
@@ -712,8 +723,7 @@ def collect_host_services(cfg: NetBackupConfig, hosts: Dict[str, Optional[str]])
                     if short in wanted and short not in ids and isinstance(u, str) and _UUID.fullmatch(u):
                         ids[short] = u
             except NetBackupError as exc:
-                if exc.status is None or exc.status in (401, 403):
-                    raise
+                _raise_own(exc)
                 listing = str(exc)
         for h in wanted:
             if time.monotonic() - started > SERVICE_BUDGET_SECONDS:
@@ -724,8 +734,7 @@ def collect_host_services(cfg: NetBackupConfig, hosts: Dict[str, Optional[str]])
             try:
                 out[h] = {"uuid": ids[h], "services": parse_host_services(c.get(f"/admin/hosts/{ids[h]}/services")), "error": None, "kind": "ok"}
             except NetBackupError as exc:
-                if exc.status is None or exc.status in (401, 403):
-                    raise
+                _raise_own(exc)
                 if exc.status >= 500:
                     out[h] = {"uuid": ids[h], "services": None, "error": str(exc)[:300], "kind": "unreachable"}
                 else:                                  # 404 = stale uuid: drop it so the next round asks /config/hosts again

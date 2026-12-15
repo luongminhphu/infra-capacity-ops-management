@@ -868,7 +868,8 @@ def flex_items(db: Session) -> List[Dict[str, Any]]:
         comps.setdefault((c.source_key, c.node), []).append(c)
     kw = dict(feature="backup", page="bk-appliance", page_label="Xem appliance")
     out = []
-    nbu = fx.nbu_states_by_node(db, list(cfgs), now)
+    states = db.query(FlexSourceState).filter(FlexSourceState.source_key.in_(cfgs)).all()
+    nbu = fx.nbu_states_by_node(db, {st.source_key: fx.instances_of(st) for st in states}, now)
     for n in db.query(FlexNode).filter(FlexNode.source_key.in_(cfgs)):
         reasons = fx.node_reasons(n, comps.get((n.source_key, n.name), []), now, nbu.get((n.source_key, n.name)))
         if not reasons:
@@ -888,7 +889,7 @@ def flex_items(db: Session) -> List[Dict[str, Any]]:
                         alert_key=fx.node_key(n.source_key, n.name), events=evs, **kw,
                         facts=_facts(_fact("Phiên bản Flex", n.version), _fact("Serial", n.serial), _fact("IPMI", n.ipmi_ip),
                                      _fact("Lần đọc phần cứng", n.last_cached.isoformat() + "Z" if n.last_cached else None, "datetime"))))
-    for st in db.query(FlexSourceState).filter(FlexSourceState.source_key.in_(cfgs)):
+    for st in states:
         cap = fx.capacity_of(st)
         if cap is None or cap["level"] == "ok":
             continue

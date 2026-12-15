@@ -156,8 +156,9 @@ def test_host_keep_seven_days_and_incomplete_answer(db, monkeypatch):
         monkeypatch.setattr(nbu_collector.demo_generator, "host_services_payload", lambda c, h: {x: {"data": {"id": "x"}} for x in h})
         nbu_collector._sync_host_services(db, cfg, now + dt.timedelta(minutes=5))
         db.refresh(row)
-        assert row.last_ok_at == before and row.bad_streak == 0 and row.error.startswith(service.NBU_MISSING)
-        assert service.nbu_service_state(row, now + dt.timedelta(minutes=5))["level"] is None
+        assert row.last_ok_at == before and row.bad_streak == 0 and row.error is None
+        st = service.nbu_service_state(row, now + dt.timedelta(minutes=5))
+        assert st["level"] is None and st["text"].startswith("phản hồi thiếu dịch vụ thiết yếu")
     finally:
         _wipe_nbu(db)
 

@@ -296,7 +296,7 @@ def _sync_host_services(db: Session, cfg: NetBackupConfig, now: dt.datetime) -> 
     if not hosts:
         db.commit()
         return
-    known = {h: (rows[h].uuid if h in rows else None) for h in hosts}
+    known = {h: getattr(rows.get(h), "uuid", None) for h in hosts}
     db.commit()                                   # keep the deletes; no transaction stays open across the network
     if cfg.demo:
         read = {h: {"uuid": None, "services": nbu_client.parse_host_services(d), "error": None, "kind": "ok"}
@@ -315,12 +315,11 @@ def _sync_host_services(db: Session, cfg: NetBackupConfig, now: dt.datetime) -> 
             continue
         row.services_json = json.dumps(services, ensure_ascii=False)
         names = {x["name"] for x in services}
-        missing = [n for n in fx.ESSENTIAL_NBU if n not in names]
-        if missing:                                # an empty / odd answer is not "all fine": unknown, no last_ok_at, streak restarts
-            row.error, row.bad_streak = fx.NBU_MISSING + ", ".join(missing), 0
+        if not names.issuperset(nbu_client.ESSENTIAL_SERVICES):   # an empty / odd answer is not "all fine": unknown (nbu_service_state
+            row.bad_streak = 0                                    # names what is missing), no last_ok_at, streak restarts
             continue
         row.last_ok_at = now
-        stopped = any(x["name"] in fx.ESSENTIAL_NBU and x["status"] == "STOPPED" for x in services)
+        stopped = any(x["name"] in nbu_client.ESSENTIAL_SERVICES and x["status"] == "STOPPED" for x in services)
         row.bad_streak = (row.bad_streak or 0) + 1 if stopped else 0
     db.commit()
 

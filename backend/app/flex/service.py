@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, aliased
 
 from .. import metrics, source_status, vm_ip
 from ..backup import analysis, status_codes as sc
+from ..backup.client import ESSENTIAL_SERVICES as ESSENTIAL_NBU
 from ..backup.service import _owner_client_keys, thresholds
 from ..config import get_settings
 from ..events.models import OpsEvent
@@ -33,9 +34,7 @@ TREND_DAYS, TREND_POINTS = 30, 120
 BASELINE_DAYS, JOB_WINDOW_DAYS, SAMPLE_JOBS = 14, 7, 50
 CAPACITY_NOTE = "Flex chỉ cho biết dung lượng cấp phát, không cho biết phần đã dùng của volume."
 MEDIA_APPS = ("NetBackupMaster", "NetBackupMedia")
-ESSENTIAL_NBU = ("bpcd", "vmd", "nbrmms", "nbsl", "nbsvcmon")      # services of a NetBackup media server (sample read, FX-2)
 NBU_SERVICE_STALE = dt.timedelta(hours=24)
-NBU_MISSING = "Thiếu dịch vụ trong phản hồi: "       # nbu_host_service.error when the answer lacks an essential service (set by backup/collector)
 
 
 def capacity_level(alloc_pct: Optional[float], available: Optional[float]) -> str:
@@ -103,7 +102,7 @@ def nbu_service_state(row: Any, now: dt.datetime, primary: bool = False) -> Dict
     if row.read_at is None:
         out["text"] = "chưa đọc"
         return out
-    if row.error and not row.error.startswith(NBU_MISSING):
+    if row.error:
         if row.last_ok_at is None:
             out["text"] = f"chưa đọc được: {row.error}"
         elif streak >= 2:
@@ -133,11 +132,11 @@ def nbu_service_state(row: Any, now: dt.datetime, primary: bool = False) -> Dict
 
 
 def _nbu_reason(s: Dict[str, Any]) -> Dict[str, Any]:
+    base = {"level": s["level"], "kind": "nbuService", "ref": s["host"]}
     if s["level"] == "crit":
         t = f"Dịch vụ NetBackup dừng trên {s['host']}: " + ", ".join(s["stopped"])
-        return {"level": "crit", "kind": "nbuService", "ref": s["host"], "title": t, "summary": t + ".", "since": None, "stopped": s["stopped"]}
-    return {"level": "bad", "kind": "nbuService", "ref": s["host"], "title": f"Không đọc được dịch vụ NetBackup trên {s['host']}",
-            "summary": s["text"] + ".", "since": s["lastOkAt"]}
+        return {**base, "title": t, "summary": t + ".", "since": None, "stopped": s["stopped"]}
+    return {**base, "title": f"Không đọc được dịch vụ NetBackup trên {s['host']}", "summary": s["text"] + ".", "since": s["lastOkAt"]}
 
 
 def node_reasons(n: FlexNode, comps: List[FlexComponent], now: dt.datetime, nbu: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
@@ -215,6 +214,11 @@ def _capacity(db: Session, key: str, st: Optional[FlexSourceState], instances: L
             "note": CAPACITY_NOTE}
 
 
+def instances_of(st: Optional[FlexSourceState]) -> List[Dict[str, Any]]:
+    """Parsed `/v3/instances` of one source (empty when never read)."""
+    return _json(st.instances_json if st else None, [])
+
+
 def _nbu_cfg(instances: List[Dict[str, Any]]) -> tuple:
     """(NetBackup source, master hostnames): the source whose host is the NetBackupMaster instance's."""
     masters = [i for i in instances if i.get("application") == "NetBackupMaster" and i.get("hostname")]
@@ -246,28 +250,25 @@ def nbu_links(db: Session) -> List[Dict[str, Any]]:
 
 
 def nbu_service_hosts(db: Session, nbu_key: str) -> List[str]:
-    """Short hostnames of the master / media instances (on any Flex source linked to this NetBackup source) whose services ICO reads."""
-    cfgs = get_settings().flex()
-    insts = {r.source_key: _json(r.instances_json, []) for r in db.query(FlexSourceState).filter(FlexSourceState.source_key.in_([c.key for c in cfgs]))}
-    return sorted({short_name(i["hostname"]) for c in cfgs if getattr(_nbu_cfg(insts.get(c.key, []))[0], "key", None) == nbu_key
-                   for i in insts.get(c.key, []) if i.get("application") in MEDIA_APPS and i.get("hostname")})
+    """Short hostnames of the master / media instances (on the Flex nodes linked to this NetBackup source) whose services ICO reads."""
+    return sorted({h for l in nbu_links(db) if l["nbuKey"] == nbu_key for h in l["mediaHosts"]})
 
 
-def nbu_states_by_node(db: Session, sources: List[str], now: dt.datetime) -> Dict[tuple, List[Dict[str, Any]]]:
-    """{(flex source key, node): [nbu_service_state of the NetBackup hosts on that node]} — one query on nbu_host_service for all sources;
-    the host of a NetBackupMaster instance is read as a primary."""
-    insts = {r.source_key: _json(r.instances_json, []) for r in db.query(FlexSourceState).filter(FlexSourceState.source_key.in_(sources))}
-    nbu_of = {k: getattr(_nbu_cfg(v)[0], "key", None) for k, v in insts.items()}
-    keys = {k for k in nbu_of.values() if k}
-    if not keys:
-        return {}
-    rows = {(r.nbu_key, r.host): r for r in db.query(NbuHostService).filter(NbuHostService.nbu_key.in_(keys))}
-    out: Dict[tuple, List[Dict[str, Any]]] = {}
+def nbu_states_by_node(db: Session, insts: Dict[str, List[Dict[str, Any]]], now: dt.datetime) -> Dict[tuple, List[Dict[str, Any]]]:
+    """{(flex source key, node): [nbu_service_state of the NetBackup hosts on that node]} from the parsed instances of each Flex source —
+    one query on nbu_host_service for all sources; the host of a NetBackupMaster instance is read as a primary."""
+    linked = []
     for k, v in insts.items():
+        cfg, masters = _nbu_cfg(v)
+        if cfg is not None:
+            linked.append((k, v, cfg.key, {short_name(i["hostname"]) for i in masters}))
+    if not linked:
+        return {}
+    rows = {(r.nbu_key, r.host): r for r in db.query(NbuHostService).filter(NbuHostService.nbu_key.in_({l[2] for l in linked}))}
+    out: Dict[tuple, List[Dict[str, Any]]] = {}
+    for k, v, nbu_key, masters in linked:
         for node in {nd for i in v for nd in i.get("nodes") or []}:
-            masters = {short_name(i["hostname"]) for i in v if i.get("application") == "NetBackupMaster" and i.get("hostname")}
-            found = [nbu_service_state(rows[(nbu_of[k], h)], now, h in masters)
-                     for h in sorted(_media_hosts(v, node)) if (nbu_of[k], h) in rows] if nbu_of[k] else []
+            found = [nbu_service_state(rows[(nbu_key, h)], now, h in masters) for h in sorted(_media_hosts(v, node)) if (nbu_key, h) in rows]
             if found:
                 out[(k, node)] = found
     return out
@@ -403,9 +404,9 @@ def _source(db: Session, cfg: Any, now: dt.datetime, full: bool = True) -> Dict[
     comps: Dict[str, List[FlexComponent]] = defaultdict(list)
     for c in db.query(FlexComponent).filter_by(source_key=key).order_by(FlexComponent.id):
         comps[c.node].append(c)
-    nbu = nbu_states_by_node(db, [key], now)
+    instances = instances_of(st)
+    nbu = nbu_states_by_node(db, {key: instances}, now)
     nodes = [_node_out(n, comps.get(n.name, []), now, nbu.get((key, n.name))) for n in db.query(FlexNode).filter_by(source_key=key).order_by(FlexNode.name)]
-    instances = _json(st.instances_json if st else None, [])
     cap = _capacity(db, key, st, instances, now, full)
     nbu_cfg, masters = _nbu_cfg(instances)
     latest = analysis.latest_pools(db, nbu_cfg.key) if full and nbu_cfg else []
