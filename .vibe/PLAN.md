@@ -19,10 +19,22 @@
 | GD | Ổ đĩa trong HĐH sắp đầy + đề xuất giảm RAM thừa (chủ SP 14/12, mục #4 đợt gợi ý; duyệt ngoại lệ Zabbix `item.get` / `trend.get`) | | done (PR #344) — xem HISTORY "GD" |
 | DR | Dọn rác hệ thống (chủ SP 14/12, mục #7 + gom): R1 đổi Thu hồi tài nguyên thành *Dọn rác hệ thống* + datastore không còn VM; R2 VMDK / thư mục VM mồ côi (ngoại lệ `Datastore.Browse`, chủ SP duyệt); sau đó R3 license vSphere (đọc LicenseManager, không cần Global.Licenses), R4 storage policy (StorageProfile.View), R5 vLCM chỉ đọc — mỗi bước một PR | chủ SP merge R1 (#345), R2 (#346); uỷ quyền merge R3 (14/12 23:07) | R1 done · R2 done · R3 done (PR #347) · R4 done · R5 done |
 | VL | Tra cứu nhanh VM theo IP / tên VM / hostname HĐH (chủ SP 14/12): mở rộng Ctrl K + khung xem trước + Hồ sơ nhanh VM | chủ SP duyệt merge 15/12 | done (PR #348, xem HISTORY "VL") |
-| FX | Chẩn đoán Flex Appliance nâng cao (chủ SP 14/12): phân tích lỗi theo node, tương quan, xu hướng, đề xuất xử lý / tối ưu. FX-1 dữ liệu sẵn có; FX-2 đọc thêm GET đã duyệt (Flex `health/services`, `/v1/tasks`, NBU `/config/hosts` + `/admin/hosts/{uuid}/services`) — cần mẫu JSON thật | chủ SP duyệt merge FX-1 15/12 | FX-1 done (PR #349), FX-2 chờ mẫu JSON — xem HISTORY "FX-1" |
+| FX | Chẩn đoán Flex Appliance nâng cao (chủ SP 14/12): phân tích lỗi theo node, tương quan, xu hướng, đề xuất xử lý / tối ưu. FX-1 dữ liệu sẵn có; FX-2 đọc thêm GET đã duyệt (Flex `health/services`, NBU `/config/hosts` + `/admin/hosts/{uuid}/services`) (`/v1/tasks` bỏ: trả mật khẩu NBU không che) | chủ SP duyệt merge FX-1 15/12 | FX-1 done (PR #349); FX-2 doing (chờ duyệt merge) |
 | RD | Thiết kế lại Rack & điện theo chuẩn DCIM (chủ SP 15/12): RD-1 sơ đồ mặt sàn … RD-6 báo cáo, mỗi bước một PR | chủ SP duyệt lộ trình 15/12 10:12; RD-1, RD-2 merge từng PR; **RD-3 → RD-6 gộp một PR, chủ SP uỷ quyền merge một lần khi xong (15/12 14:51)** | RD-1 done (#352) · RD-2 done (#354) · RD-3 → RD-6 done (#355) · RD-7 done (PR, merge chờ chủ SP duyệt) |
 | CL | Nhân bản thiết bị Data Center (chủ SP 15/12): nút *Nhân bản* ở khung chi tiết → form Thêm điền sẵn | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "CL" |
 | AT | Loại thiết bị + quy tắc mã tài sản cho Thiết bị Data Center (chủ SP 15/12): danh mục loại (admin), cột Loại, mẫu mã tuỳ biến, đổi mã toàn bộ | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "AT" |
+
+# PLAN FX-2 — Dịch vụ NetBackup trên media server Flex + ghi chú dịch vụ appliance (15/12, sau Gate 1)
+Bản đầy đủ + RESOLVE Gate 1: project file `flex-diag/fx2-plan.md`; mẫu thật `flex-diag/samples/`. Chủ SP bỏ `/v1/tasks` (trả mật khẩu NBU không che).
+- D-FX2-1 NBU: `GET /config/hosts` (chỉ khi thiếu uuid) + `GET /admin/hosts/{uuid}/services` trong đồng bộ NBU, phiên riêng như `collect_dr`, sau try-log, lỗi không hỏng lượt. Host = instance `MEDIA_APPS` của Flex nối với nguồn NBU này.
+- D-FX2-2 Bảng mới `nbu_host_service` (nbu_key, host, uuid, read_at, last_ok_at, error, services_json, bad_streak); uuid khớp regex trước khi ghép path.
+- D-FX2-3 Thiết yếu: bpcd, vmd, nbrmms, nbsl, nbsvcmon (mẫu media thật; primary dùng cùng danh sách tới khi có mẫu). Dừng ≥ 2 lượt liền → VƯỢT NGƯỠNG; từng đọc được mà nay lỗi ≥ 2 lượt → CẢNH BÁO; chưa từng đọc được (vd status 21) → không mức; read_at > 24 giờ → bỏ qua.
+- D-FX2-4 Lý do vào `flex.service.node_reasons` (kind `nbuService`) → trang / Inbox / PDF / Excel cùng một nguồn.
+- D-FX2-5 Flex `GET /v1/nodes/{n}/health/services` không tham số → `flex_node.services_json` (additive), chỉ một dòng trên thẻ node, không mức.
+| Task | Mô tả | Trạng thái |
+|---|---|---|
+| FX2-T1 | backend + demo + test + CLAUDE.md quy tắc 1 | todo |
+| FX2-T2 | thẻ node trên trang Flex + tài liệu | todo |
 
 # PLAN AT — Loại thiết bị + quy tắc mã tài sản (15/12) — xong, xem HISTORY "AT"; PR chờ chủ SP duyệt merge
 
