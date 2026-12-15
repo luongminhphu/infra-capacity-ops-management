@@ -23,8 +23,27 @@ def u_text(d: Dict[str, Any]) -> str:
     return f"U{s}" if h <= 1 else f"U{s}–{s + h - 1}"
 
 
-def kpis(data: Dict[str, Any]) -> Dict[str, int]:
+NOT_IN_SITE = "Không thuộc site nào — xem báo cáo Tất cả"
+SITE_NOTE = "Máy OME chưa có trong DC và thiết bị chưa đặt rack không tính theo site — xem báo cáo Tất cả"
+
+
+def site_text(d: Dict[str, Any]) -> str:
+    """Cover line of a report cut to one site (empty for the full report)."""
+    s = d.get("site")
+    return f"Site: {s['code']} — {s['name']}" if s and s["code"] else f"Site: {s['name']}" if s else ""
+
+
+def place_text(r: Dict[str, Any]) -> str:
+    """Where a rack stands: site · cage · row · column, else the free-text location."""
+    if r.get("cageId"):
+        return " · ".join(filter(None, [r.get("siteCode"), r.get("cageName"), f"Hàng {r['gridRow']} · Cột {r['gridCol']}"]))
+    return " · ".join(filter(None, [r.get("siteCode"), r.get("location")])) or "—"
+
+
+def kpis(data: Dict[str, Any]) -> Dict[str, Any]:
     racks = data["racks"]
+    # unplaced / omeMissing describe the whole organisation: None when the report is cut to one site
     return {"racks": len(racks), "freeU": sum(r["uCount"] - r["usedU"] for r in racks),
-            "high": sum(1 for r in racks if r["level"] != "ok"), "unplaced": sum(data["unplaced"].values()),
-            "omeMissing": len(data["omeMissing"])}
+            "high": sum(1 for r in racks if r["level"] != "ok"),
+            "unplaced": None if data["unplaced"] is None else sum(data["unplaced"].values()),
+            "omeMissing": None if data["omeMissing"] is None else len(data["omeMissing"])}

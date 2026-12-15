@@ -7,7 +7,7 @@ import pytest
 from app.database import SessionLocal
 from app.hardware.models import HwDeviceState, HwPartState, HwPowerState
 from app.models import DcAsset
-from app.racks.models import DcRack
+from app.racks.models import DcCage, DcRack, DcSite
 
 from test_dc_assets import _book, _upload
 from test_spend_opex import _login, admin, app_  # noqa: F401,F811  (fixtures)
@@ -19,6 +19,8 @@ def clean():
         db = SessionLocal()
         db.query(DcAsset).delete()
         db.query(DcRack).delete()
+        db.query(DcCage).delete()
+        db.query(DcSite).delete()
         db.query(HwPowerState).delete()
         db.query(HwPartState).delete()
         db.query(HwDeviceState).delete()
@@ -205,4 +207,208 @@ def test_omeMissing_ignores_removed_rows_and_seed_runs_once(app_, admin, clean):
     service.seed_demo(db)                                                    # racks deleted, demo devices remain: no seed, no error
     db.commit()
     assert db.query(DcRack).count() == 0
+    db.close()
+
+
+# ---- sites, cages and grid cells (RD-1) ----
+
+def _site(admin, code, name="S"):
+    return admin.post("/api/racks/sites", json={"code": code, "name": name}).json()["id"]
+
+
+def _cage(admin, site, name="C1", **kw):
+    r = admin.post("/api/racks/cages", json={"siteId": site, "name": name, **kw})
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+def _rack_row(rid):
+    db = SessionLocal()
+    r = db.get(DcRack, rid)
+    out = (r.site_id, r.cage_id, r.grid_row, r.grid_col)
+    db.close()
+    return out
+
+
+def test_site_crud_and_guards(app_, admin, clean):
+    viewer = _login(app_, "viewer1")
+    assert viewer.post("/api/racks/sites", json={"code": "DC", "name": "x"}).status_code == 403
+    sid = _site(admin, " dc ", "Data Center")
+    assert admin.post("/api/racks/sites", json={"code": "DC", "name": "again"}).status_code == 422
+    assert admin.post("/api/racks/sites", json={"code": "bad code", "name": "x"}).status_code == 422
+    assert admin.put(f"/api/racks/sites/{sid}", json={"name": "DC 1"}).status_code == 200
+    assert [(s["code"], s["name"]) for s in admin.get("/api/racks").json()["sites"]] == [("DC", "DC 1")]
+    assert admin.put("/api/racks/sites/9999", json={}).status_code == 404
+    cid = _cage(admin, sid)
+    r = admin.delete(f"/api/racks/sites/{sid}")
+    assert r.status_code == 422 and "1 khu vực / 0 tủ" in r.json()["detail"]
+    admin.delete(f"/api/racks/cages/{cid}")
+    rid = admin.post("/api/racks", json={"name": "R1", "siteId": sid}).json()["id"]
+    assert "0 khu vực / 1 tủ" in admin.delete(f"/api/racks/sites/{sid}").json()["detail"]
+    admin.delete(f"/api/racks/{rid}")
+    assert admin.delete(f"/api/racks/sites/{sid}").status_code == 200
+
+
+def test_cage_crud_cells_and_resize(app_, admin, clean):
+    viewer = _login(app_, "viewer1")
+    sid = _site(admin, "DC")
+    assert viewer.post("/api/racks/cages", json={"siteId": sid, "name": "C"}).status_code == 403
+    cid = _cage(admin, sid, "C1", room="P1", rows=3, cols=2)
+    assert admin.post("/api/racks/cages", json={"siteId": sid, "name": "C1"}).status_code == 422          # same name, same site
+    assert admin.post("/api/racks/cages", json={"siteId": sid, "name": "C2", "rows": 21}).status_code == 422
+    assert admin.post("/api/racks/cages", json={"siteId": 999, "name": "C3"}).status_code == 422
+    c2 = _cage(admin, sid, "C2", rows=1, cols=1)
+    b1 = admin.post("/api/racks", json={"name": "B1", "cageId": cid, "gridRow": 1, "gridCol": 1}).json()["id"]
+    b2 = admin.post("/api/racks", json={"name": "B2"}).json()["id"]
+    assert _rack_row(b1) == (sid, cid, 1, 1)
+    put = lambda i, **b: admin.put(f"/api/racks/{i}", json=b)  # noqa: E731
+    assert put(b2, cageId=cid, gridRow=1, gridCol=1).status_code == 422                        # cell taken
+    assert put(b2, cageId=cid, gridRow=4, gridCol=1).status_code == 422                        # outside the grid
+    assert put(b2, cageId=cid, gridRow=1, gridCol=3).status_code == 422
+    assert put(b2, cageId=999, gridRow=1, gridCol=1).status_code == 422                        # no such cage
+    assert put(b2, cageId=cid, gridRow=3, gridCol=2).status_code == 200                        # place
+    assert put(b2, notes="x").status_code == 200 and _rack_row(b2) == (sid, cid, 3, 2)         # key missing: cell kept
+    assert put(b2, cageId=cid, gridRow=2, gridCol=2).status_code == 200                        # move cell
+    assert put(b2, cageId=c2, gridRow=1, gridCol=1).status_code == 200                         # move cage
+    assert put(b2, cageId=cid, gridRow=3, gridCol=2).status_code == 200
+    rep = admin.get("/api/racks").json()
+    assert {r["name"]: (r["cageId"], r["gridRow"], r["gridCol"]) for r in rep["racks"]} == {"B1": (cid, 1, 1), "B2": (cid, 3, 2)}
+    assert {c["name"]: c["placed"] for c in rep["cages"]} == {"C1": 2, "C2": 0}
+    r = admin.put(f"/api/racks/cages/{cid}", json={"rows": 2})                                 # B2 sits in row 3
+    assert r.status_code == 422 and "B2 (Hàng 3 · Cột 2)" in r.json()["detail"] and "B1" not in r.json()["detail"]
+    db = SessionLocal()
+    assert db.get(DcCage, cid).rows == 3
+    db.close()
+    assert put(b2, cageId=None).status_code == 200 and _rack_row(b2) == (sid, None, None, None)
+    assert admin.put(f"/api/racks/cages/{cid}", json={"rows": 2}).status_code == 200            # nothing outside now
+    assert put(b1, cageId=cid, gridRow=1, gridCol=None).status_code == 422
+    assert admin.delete(f"/api/racks/cages/{cid}").status_code == 200
+    assert _rack_row(b1) == (sid, None, None, None)
+    assert admin.delete(f"/api/racks/cages/{cid}").status_code == 404
+
+
+def test_site_follows_cage_and_filters(app_, admin, clean):
+    dc, dr = _site(admin, "DC"), _site(admin, "DR")
+    cdr = _cage(admin, dr, "C1", rows=2, cols=2)
+    b = admin.post("/api/racks", json={"name": "B1", "siteId": dc}).json()["id"]
+    assert admin.post("/api/racks", json={"name": "B1", "siteId": dr}).status_code == 200            # same name, other site
+    assert admin.post("/api/racks", json={"name": "B1", "siteId": dr}).status_code == 422            # same site
+    assert admin.post("/api/racks", json={"name": "B1", "siteId": 999}).status_code == 422
+    assert admin.put(f"/api/racks/{b}", json={"cageId": cdr, "gridRow": 1, "gridCol": 1}).status_code == 422   # B1 exists in DR
+    assert admin.put(f"/api/racks/{b}", json={"name": "B9"}).status_code == 200
+    assert admin.put(f"/api/racks/{b}", json={"cageId": cdr, "gridRow": 1, "gridCol": 1, "siteId": dc}).status_code == 422
+    assert admin.put(f"/api/racks/{b}", json={"cageId": cdr, "gridRow": 1, "gridCol": 1}).status_code == 200
+    assert _rack_row(b)[0] == dr
+    assert admin.put(f"/api/racks/{b}", json={"siteId": None}).status_code == 422                  # in a cage: site follows the cage
+    # the cage moves to DC: its racks follow
+    assert admin.put(f"/api/racks/cages/{cdr}", json={"siteId": dc}).status_code == 200
+    assert _rack_row(b)[0] == dc
+    db = SessionLocal()
+    assert not db.query(DcRack).join(DcCage, DcRack.cage_id == DcCage.id).filter(DcRack.site_id != DcCage.site_id).count()
+    db.close()
+    admin.post("/api/racks", json={"name": "LOOSE"})
+    names = lambda **q: sorted(r["name"] for r in admin.get("/api/racks", params=q).json()["racks"])  # noqa: E731
+    assert names() == ["B1", "B9", "LOOSE"]
+    assert names(site=dc) == ["B9"] and names(site=dr) == ["B1"] and names(site="none") == ["LOOSE"]
+    for bad in ("abc", "999", "²", "99999999999"):
+        assert admin.get("/api/racks", params={"site": bad}).status_code == 422
+    cut = admin.get("/api/racks", params={"site": dc}).json()
+    assert cut["omeMissing"] is None and cut["unplaced"] is None and cut["site"]["code"] == "DC"
+    assert [c["name"] for c in cut["cages"]] == ["C1"] and admin.get("/api/racks", params={"site": dr}).json()["cages"] == []
+    assert admin.get("/api/racks", params={"site": "none"}).json()["site"]["name"] == "Chưa gán site"
+    assert admin.get("/api/racks").json()["omeMissing"] == [] and [s["racks"] for s in admin.get("/api/racks").json()["sites"]] == [1, 1]
+    fit = admin.get("/api/racks/fit", params={"u": 1, "w": 1, "site": dr}).json()
+    assert [x["name"] for x in fit["unknownPower"]] == ["B1"] and fit["unknownPower"][0]["siteCode"] == "DR" and not fit["fit"]
+    for ext in ("pdf", "xlsx"):
+        r = admin.get(f"/api/racks/report.{ext}", params={"site": dr})
+        assert r.status_code == 200 and "_DR_" in r.headers["content-disposition"]
+        assert admin.get(f"/api/racks/report.{ext}", params={"site": "none"}).status_code == 200
+    from app.excel_racks import build_xlsx
+    from app.report_racks import render_html
+    html = render_html(cut, "u")
+    assert "Không thuộc site nào" in html and "Site: DC" in html and "không tính theo site" in html
+    from io import BytesIO
+    from openpyxl import load_workbook
+    wb = load_workbook(BytesIO(build_xlsx(cut)))
+    assert any("Không thuộc site nào" in str(c.value) for ws in wb for row in ws.iter_rows() for c in row)
+
+
+def test_site_filter_keeps_serial_dedup_of_all_racks(app_, admin, clean):
+    dc, dr = _site(admin, "DC"), _site(admin, "DR")
+    r1 = admin.post("/api/racks", json={"name": "A", "siteId": dc, "powerKw": 10}).json()["id"]
+    r2 = admin.post("/api/racks", json={"name": "B", "siteId": dr, "powerKw": 10}).json()["id"]
+    a1, a2 = _asset("x1", "DUP0001"), _asset("x2", "DUP0001")                  # a1 has the smaller id: it keeps the reading
+    admin.put(f"/api/racks/placement/{a1}", json={"rackId": r1, "uStart": 1, "uHeight": 1})
+    admin.put(f"/api/racks/placement/{a2}", json={"rackId": r2, "uStart": 1, "uHeight": 1})
+    db = SessionLocal()
+    db.add(HwDeviceState(source_key="ome-t", device_id=1, service_tag="DUP0001", name="s", model="m", status="ok", power_state="on"))
+    db.add(HwPowerState(source_key="ome-t", device_id=1, max_w=450, avg_w=400, measured_at=dt.datetime.utcnow(),
+                        since_at=dt.datetime.utcnow() - dt.timedelta(days=2)))
+    db.commit()
+    db.close()
+    tw = lambda **q: {r["name"]: r["totalW"] for r in admin.get("/api/racks", params=q).json()["racks"]}  # noqa: E731
+    assert tw()["B"] == 0 and tw(site=dr) == {"B": 0} and tw(site=dc) == {"A": 450}
+
+
+def test_seed_demo_has_sites_and_cage(app_, admin, clean):
+    from app.racks import service
+    db = SessionLocal()
+    service.seed_demo(db)
+    db.commit()
+    db.close()
+    rep = admin.get("/api/racks").json()
+    assert [(s["code"], s["racks"]) for s in rep["sites"]] == [("DC", 2), ("DR", 1)]
+    assert [(c["name"], c["rows"], c["cols"], c["placed"]) for c in rep["cages"]] == [("DEMO-CAGE-1", 2, 4, 2)]
+    assert {r["name"]: (r["siteCode"], r["gridRow"], r["gridCol"]) for r in rep["racks"]}["DEMO-R03"] == ("DR", None, None)
+    from app.racks.text import place_text
+    assert {r["name"]: place_text(r) for r in rep["racks"]} == {
+        "DEMO-R01": "DC · DEMO-CAGE-1 · Hàng 1 · Cột 1", "DEMO-R02": "DC · DEMO-CAGE-1 · Hàng 1 · Cột 2", "DEMO-R03": "DR · Phòng máy DEMO"}
+    from app.report_racks import render_html
+    assert "DEMO-CAGE-1 · Hàng 1 · Cột 2" in render_html(rep, "u")
+
+
+def test_slot_unique_index_is_restored_and_enforced(app_, clean):
+    from sqlalchemy import inspect, text
+    from sqlalchemy.exc import IntegrityError
+    from app.database import engine, ensure_schema
+    ensure_schema()
+    with engine.begin() as conn:
+        conn.execute(text("DROP INDEX IF EXISTS uq_dc_rack_slot"))
+    ensure_schema()
+    assert "uq_dc_rack_slot" in {i["name"] for i in inspect(engine).get_indexes("dc_rack")}
+    db = SessionLocal()
+    s = DcSite(code="T", name="t")
+    db.add(s)
+    db.flush()
+    c = DcCage(site_id=s.id, name="c", rows=1, cols=1)
+    db.add(c)
+    db.flush()
+    db.add(DcRack(name="a", site_id=s.id, cage_id=c.id, grid_row=1, grid_col=1))
+    db.flush()
+    db.add(DcRack(name="b", site_id=s.id, cage_id=c.id, grid_row=1, grid_col=1))
+    with pytest.raises(IntegrityError):
+        db.flush()
+    db.rollback()
+    db.close()
+
+
+def test_racks_without_site_still_have_unique_names(app_, clean):
+    from sqlalchemy.exc import IntegrityError
+    db = SessionLocal()
+    db.add(DcRack(name="dup"))
+    db.flush()
+    db.add(DcRack(name="dup"))
+    with pytest.raises(IntegrityError):
+        db.flush()
+    db.rollback()
+    db.close()
+
+
+def test_seed_demo_skipped_when_a_site_exists(app_, admin, clean):
+    from app.racks import service
+    _site(admin, "DC")
+    db = SessionLocal()
+    service.seed_demo(db)
+    db.commit()
+    assert not db.query(DcRack).count()
     db.close()

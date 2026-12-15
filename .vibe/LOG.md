@@ -26,3 +26,5 @@
 
 - 15/12 FX-1 đóng (#349): Gate 1 + Gate 2, /simplify, rà bảo mật tay, pytest 2992 pass / 7 skip; chủ SP duyệt merge; gộp HISTORY "FX-1".
 - 15/12 DR R3–R5 đóng: Gate 1 + Gate 2, /simplify, security review; gộp vào HISTORY "DR R3" / "DR R4" / "DR R5" (CHALLENGES R3–R4: `git show 328370e:.vibe/CHALLENGES.md`).
+- 15/12 RD-1 bắt đầu (R5 merged #351): Gate 1 PASS WITH CONCERNS, C-01…C-06 nhận hết; T-01 / T-02 giao Sonnet, T-03 Opus.
+- 15/12 RD-1 /simplify (4 góc): sửa — `report()` lọc site không tính OME / chưa đặt rack; Counter; `_site` dùng chung; `_slot` trả (cage, row, col); `place` một nguồn cho web / PDF / Excel; cờ lọc = `d.site`; JS `rkOpts` / `rkAct` / `rkTry` thay các bản chép. Chưa sửa (ghi PR): FK ghép (cage_id, site_id) để DB giữ site tủ = site khu vực (đổi schema, để RD sau); pref `rackSite` thay bằng `listFilter`; `RETIRED_GUARDS` gộp vào `RETIRED_CHECKS`; `_upsert` / `_call` helper; đổi khu vực vẽ lại cả trang; link sâu ngoài site tải 2 lần.

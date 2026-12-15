@@ -6,7 +6,7 @@ from typing import Any, Dict
 
 from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, now_str,
                       stat_tiles_html, vn as _vn)
-from .racks.text import POWER_STATUS_TEXT
+from .racks.text import NOT_IN_SITE, POWER_STATUS_TEXT, SITE_NOTE, site_text
 from .shared.levels import LEVEL_TEXT
 
 
@@ -21,15 +21,18 @@ def _power(r: Dict[str, Any]) -> str:
 def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
     racks, k, worst = d["racks"], d["kpis"], d["worst"]
+    cut = d["site"] is not None                   # cut to one site: OME / unplaced numbers are organisation-wide
     headline = (f"{_vn(k['racks'])} rack, còn {_vn(k['freeU'])} U trống; {_vn(k['high'])} rack từ THEO DÕI trở lên; "
-                f"{_vn(k['omeMissing'])} máy OME chưa có trong danh sách thiết bị DC.")
+                + (f"{SITE_NOTE}." if cut else f"{_vn(k['omeMissing'])} máy OME chưa có trong danh sách thiết bị DC."))
     tiles = stat_tiles_html([
         {"label": "Rack", "value": _vn(k["racks"]), "sub": f"{_vn(k['freeU'])} U trống", "cls": "na"},
         {"label": "Cần theo dõi", "value": _vn(k["high"]), "sub": "mức U hoặc công suất", "cls": worst},
-        {"label": "Chưa đặt rack", "value": _vn(k["unplaced"]), "sub": "thiết bị đang dùng", "cls": "warn" if k["unplaced"] else "ok"},
-        {"label": "OME chưa có trong DC", "value": _vn(k["omeMissing"]), "sub": "máy chủ", "cls": "warn" if k["omeMissing"] else "ok"}])
+        {"label": "Chưa đặt rack", "value": "—" if cut else _vn(k["unplaced"]),
+         "sub": NOT_IN_SITE if cut else "thiết bị đang dùng", "cls": "na" if cut else "warn" if k["unplaced"] else "ok"},
+        {"label": "OME chưa có trong DC", "value": "—" if cut else _vn(k["omeMissing"]),
+         "sub": NOT_IN_SITE if cut else "máy chủ", "cls": "na" if cut else "warn" if k["omeMissing"] else "ok"}])
     sec1 = _table(["Rack", "Vị trí", "U dùng / tổng", "Khối trống lớn nhất", "Công suất", "Mức"],
-                  [[f"<b>{esc(r['name'])}</b>", esc(r.get("location") or "—"), f"{_vn(r['usedU'])} / {_vn(r['uCount'])}<br><span class='small-note'>{_vn(r['pctU'], 1)} %</span>",
+                  [[f"<b>{esc(r['name'])}</b>", esc(r['place']), f"{_vn(r['usedU'])} / {_vn(r['uCount'])}<br><span class='small-note'>{_vn(r['pctU'], 1)} %</span>",
                     f"{_vn(r['largestFree'])} U", _power(r), _pill(r["level"])] for r in racks], (2, 3)) \
         if racks else '<div class="small-note">Chưa khai rack nào.</div>'
     sec2 = "".join(
@@ -43,8 +46,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         if r["devices"] else "<div class='small-note'>Chưa đặt thiết bị.</div>" for r in racks)
     errs = [(r["name"], e) for r in racks for e in r["errors"]]
     sec3 = _table(["Rack", "Lỗi"], [[esc(n), esc(e["text"])] for n, e in errs]) if errs else '<div class="small-note">Không có lỗi vị trí.</div>'
-    sec4 = _table(["Máy", "Service tag", "Model", "iDRAC"],
-                  [[esc(m["name"]), esc(m["serviceTag"] or "—"), esc(m["model"] or "—"), esc(m["idracIp"] or "—")] for m in d["omeMissing"]]) \
+    sec4 = f'<div class="small-note">{NOT_IN_SITE}.</div>' if cut else _table(
+        ["Máy", "Service tag", "Model", "iDRAC"],
+        [[esc(m["name"]), esc(m["serviceTag"] or "—"), esc(m["model"] or "—"), esc(m["idracIp"] or "—")] for m in d["omeMissing"]]) \
         if d["omeMissing"] else '<div class="small-note">Mọi máy OME đã có trong danh sách thiết bị DC.</div>'
     if d["omeNoTag"]:
         sec4 += f'<div class="small-note">{_vn(d["omeNoTag"])} máy OME chưa có service tag hợp lệ nên không ghép được.</div>'
@@ -53,7 +57,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="cover-header"><div>
     <div class="eyebrow">Infrastructure Capacity Ops · Kiểm kê · {esc(generated.split(' ')[-1])}</div>
     <div class="cover-title" style="margin-bottom:6px;">Rack &amp; điện — U trống và công suất</div>
-    <div class="meta-row"><span>Rack: <b>{_vn(k['racks'])}</b></span><span>Lập bởi: <b>{esc(username)}</b></span></div>
+    <div class="meta-row"><span>Rack: <b>{_vn(k['racks'])}</b></span><span>Lập bởi: <b>{esc(username)}</b></span>{f"<span><b>{esc(site_text(d))}</b></span>" if cut else ""}</div>
   </div></div>
   <div class="exec-brief {worst}">
     <div class="exec-brief-head">{_pill(worst)}<span class="exec-brief-title">Tổng kết — {esc(LEVEL_TEXT[worst])}</span></div>

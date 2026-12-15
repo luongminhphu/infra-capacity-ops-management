@@ -138,7 +138,7 @@ def fit(results: List[Dict[str, Any]], u_needed: int, w_needed: int) -> Dict[str
     for r in results:
         if r["largestFree"] < u_needed:
             continue
-        item = {"rackId": r["id"], "name": r["name"], "location": r.get("location"), "largestFree": r["largestFree"]}
+        item = {"rackId": r["id"], "name": r["name"], "location": r.get("location"), "siteCode": r.get("siteCode"), "largestFree": r["largestFree"]}
         if r["errors"]:                       # position errors make the free space untrustworthy: fix them first
             fix.append({**item, "errors": [error_text(e) for e in r["errors"]]})
             continue

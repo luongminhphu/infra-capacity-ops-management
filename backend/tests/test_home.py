@@ -124,6 +124,8 @@ def test_prefs_are_per_user_and_bounded(app_, editor):
     assert editor.put("/api/me/prefs", json={"theme": "dark", "historyMonths": 7}).json()["historyMonths"] == 6
     assert editor.get("/api/me/prefs").json()["theme"] == "dark" and viewer.get("/api/me/prefs").json() == {}
     assert editor.put("/api/me/prefs", json={"theme": "system"}).json()["theme"] == "system"
+    put = lambda v: editor.put("/api/me/prefs", json={"rackSite": v}).json().get("rackSite")  # noqa: E731
+    assert put("12") == "12" and put("none") == "none" and put("") == "" and put("x1") == "" and put("1" * 10) == ""
 
 
 def test_list_filter_pref_shape(editor):

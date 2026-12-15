@@ -1887,3 +1887,21 @@ tr.ro-hit>td{background:var(--selected-bg);}
 .bka-recs b{display:block;}
 .bka-an .data-table td{white-space:normal;}
 .bka-an .data-table td.bka-cause{min-width:16rem;}
+/* Rack & điện — floor plan of one caged area (RD-1): only .rk-floor-scroll scrolls sideways, never the page (390 px). */
+.rk-floor{margin:var(--space-3) 0;}
+.rk-floor-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-2) var(--space-4);}
+.rk-floor-head .field{flex:0 1 260px;min-width:0;}
+.rk-floor-scroll{max-width:100%;overflow-x:auto;padding-bottom:var(--space-2);}
+.rk-floor-grid{display:grid;gap:var(--space-1);width:max-content;}
+.rk-axis{display:flex;align-items:center;justify-content:center;font-size:var(--fs-caption);color:var(--text-tertiary);font-variant-numeric:var(--numeric-features);}
+.rk-cell{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);min-width:132px;min-height:96px;padding:var(--space-2);border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font:inherit;font-size:var(--fs-caption);text-align:left;}
+button.rk-cell{cursor:pointer;}
+button.rk-cell:hover{background:var(--overlay-hover);}
+.rk-cell:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+.rk-cell[aria-current="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--selected-bg);}
+.rk-cell.is-empty{align-items:center;justify-content:center;border-style:dashed;background:transparent;color:var(--text-secondary);}
+.rk-cell-t{font-size:var(--fs-body-sm);overflow-wrap:anywhere;}
+.rk-cell .rk-line{flex-wrap:wrap;width:100%;margin-top:0;}
+.rk-cell .rk-line>span:first-child{flex:0 0 auto;}
+.rk-cell .rk-bar{max-width:none;flex:1 1 100%;}
+.rk-loose{margin-top:var(--space-2);}

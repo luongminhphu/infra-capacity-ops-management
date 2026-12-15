@@ -5,7 +5,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
-from .racks.text import POWER_STATUS_TEXT
+from .racks.text import NOT_IN_SITE, POWER_STATUS_TEXT, SITE_NOTE, site_text
 from .shared.levels import LEVEL_TEXT
 
 
@@ -14,10 +14,12 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Rack"
-    row = _sheet_title(ws, "Rack & điện", f"{k['racks']} rack · {k['freeU']} U trống · {k['omeMissing']} máy OME chưa có trong danh sách DC", 12)
+    cut = d["site"] is not None                   # cut to one site: OME numbers are organisation-wide
+    sub = f"{k['racks']} rack · {k['freeU']} U trống · " + (f"{site_text(d)} · {SITE_NOTE}" if cut else f"{k['omeMissing']} máy OME chưa có trong danh sách DC")
+    row = _sheet_title(ws, "Rack & điện", sub, 12)
     _write_rows(ws, row, ["Rack", "Vị trí", "Số U", "U dùng", "% U", "Khối trống lớn nhất (U)", "kW dùng được", "Tổng công suất (W)",
                           "% công suất", "Công suất", "Định mức PSU (W, tham khảo)", "Mức"],
-                [[r["name"], r["location"], r["uCount"], r["usedU"], r["pctU"], r["largestFree"], r["powerKw"], r["totalW"], r["pctPower"],
+                [[r["name"], r["place"], r["uCount"], r["usedU"], r["pctU"], r["largestFree"], r["powerKw"], r["totalW"], r["pctPower"],
                   POWER_STATUS_TEXT[r["powerStatus"]] + (f" (thiếu {r['missingPower']})" if r["powerStatus"] == "insufficient" else ""),
                   r["ratedSum"], LEVEL_TEXT[r["level"]]] for r in racks])
     _widths(ws, {"A": 18, "B": 22, "C": 8, "D": 8, "E": 8, "F": 14, "G": 12, "H": 14, "I": 11, "J": 26, "K": 16, "L": 14})
@@ -34,6 +36,6 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     wm = wb.create_sheet("Máy OME chưa có")
     r4 = _sheet_title(wm, "Máy OME chưa có trong danh sách thiết bị DC", "Ghép theo service tag", 5)
     _write_rows(wm, r4, ["Máy", "Service tag", "Model", "iDRAC", "Nguồn OME"],
-                [[m["name"], m["serviceTag"], m["model"], m["idracIp"], m["sourceKey"]] for m in d["omeMissing"]])
+                [[m["name"], m["serviceTag"], m["model"], m["idracIp"], m["sourceKey"]] for m in d["omeMissing"] or []] or ([[NOT_IN_SITE]] if cut else []))
     _widths(wm, {"A": 28, "B": 14, "C": 22, "D": 16, "E": 18})
     return to_bytes(wb)

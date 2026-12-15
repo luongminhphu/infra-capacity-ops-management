@@ -20,6 +20,144 @@
 | DR | Dọn rác hệ thống (chủ SP 14/12, mục #7 + gom): R1 đổi Thu hồi tài nguyên thành *Dọn rác hệ thống* + datastore không còn VM; R2 VMDK / thư mục VM mồ côi (ngoại lệ `Datastore.Browse`, chủ SP duyệt); sau đó R3 license vSphere (đọc LicenseManager, không cần Global.Licenses), R4 storage policy (StorageProfile.View), R5 vLCM chỉ đọc — mỗi bước một PR | chủ SP merge R1 (#345), R2 (#346); uỷ quyền merge R3 (14/12 23:07) | R1 done · R2 done · R3 done (PR #347) · R4 done · R5 done |
 | VL | Tra cứu nhanh VM theo IP / tên VM / hostname HĐH (chủ SP 14/12): mở rộng Ctrl K + khung xem trước + Hồ sơ nhanh VM | chủ SP duyệt merge 15/12 | done (PR #348, xem HISTORY "VL") |
 | FX | Chẩn đoán Flex Appliance nâng cao (chủ SP 14/12): phân tích lỗi theo node, tương quan, xu hướng, đề xuất xử lý / tối ưu. FX-1 dữ liệu sẵn có; FX-2 đọc thêm GET đã duyệt (Flex `health/services`, `/v1/tasks`, NBU `/config/hosts` + `/admin/hosts/{uuid}/services`) — cần mẫu JSON thật | chủ SP duyệt merge FX-1 15/12 | FX-1 done (PR #349), FX-2 chờ mẫu JSON — xem HISTORY "FX-1" |
+| RD | Thiết kế lại Rack & điện theo chuẩn DCIM (chủ SP 15/12): RD-1 sơ đồ mặt sàn … RD-6 báo cáo, mỗi bước một PR | chủ SP duyệt lộ trình 15/12 10:12; merge chờ duyệt từng PR | RD-1 doing |
+
+# PLAN RD — Thiết kế lại Rack & điện theo chuẩn ứng dụng vận hành DC (DCIM) — chủ SP 15/12
+
+## 1. Rà soát bản hiện tại (N5, PR #326) so với chuẩn DCIM
+| Năng lực DCIM | Hiện có | Thiếu |
+|---|---|---|
+| Phân cấp vị trí (site → phòng → lồng quây → hàng → tủ) | `dc_rack.location` chữ tự do | Không có phòng / lồng quây / toạ độ tủ, không sơ đồ mặt sàn |
+| Mặt tủ (rack elevation) | Sơ đồ U một mặt; PDU 0U chỉ liệt kê tên | Không mặt trước / sau, không độ sâu (nửa / cả thân), không thiết bị thụ động (patch panel, ODF, quản lý cáp, tấm che, khay) |
+| Mẫu thiết bị (device type) | Cao U nhập tay từng máy | Không thư viện model → U, độ sâu, W định mức, kg; phải gõ lại mỗi máy |
+| Nhập liệu | Đặt từng máy một bằng form | 221 thiết bị đang dùng chưa có vị trí — không nhập hàng loạt từ Excel |
+| Điện | 1 số kW dùng được / tủ; W = khai tay > đo OME; 4 mức | Không nhánh A / B, không định mức CB (A, V, pha), không hạ định mức 80 %, không kiểm dự phòng khi mất một nhánh |
+| Nhiệt / khối lượng | — | Không BTU/h (= W × 3,412), không kg / tải sàn |
+| Hoạch định | "Đặt máy n U, w W vào đâu" (U liền + < 90 % kW) | Không giữ chỗ cho dự án, không công suất bị "kẹt" (còn U hết điện / ngược lại), chưa xét dự phòng A/B, khối lượng |
+| Báo cáo | PDF / Excel bảng rack + thiết bị + lỗi vị trí | Không bản vẽ mặt tủ, không sơ đồ mặt sàn, không tổng hợp theo phòng |
+
+## 2. Lộ trình — mỗi bước một PR, làm tuần tự
+| Bước | Nội dung | Schema | Ghi chú |
+|---|---|---|---|
+| **RD-1** | Sơ đồ mặt sàn: khu vực lồng quây (tên, phòng, hàng × cột), gán tủ B1, B2… vào ô, mỗi ô hiện mức + U dùng + W / % điện; bấm ô mở tủ | `dc_cage` + 3 cột `dc_rack` | Yêu cầu đầu tiên; đã Gate 1 — chi tiết mục RD-1 |
+| **RD-2** | Mặt tủ trước / sau đầy đủ: thiết bị thụ động (Patch Panel, ODF, Cable Management, tấm che, khay, PDU), mặt gắn trước / sau / cả thân, chồng U theo mặt | `dc_rack_item` + `dc_assets.face` | Chi tiết mục RD-2 |
+| **RD-3** | Thư viện mẫu thiết bị (model → U, độ sâu, W định mức, kg; gợi ý từ model OME) + nhập vị trí hàng loạt từ Excel (tủ, U, mặt) có xem trước | `dc_device_type` + cột liên kết | Giải bài 221 thiết bị chưa đặt |
+| **RD-4** | Chuỗi điện tủ: nhánh A / B (CB A, V, 1 / 3 pha, hạ định mức 80 %), thiết bị nhận nhánh nào; kiểm dự phòng "mất nhánh A thì nhánh B gánh nổi không"; nhiệt BTU/h; khối lượng tủ | `dc_rack_feed` + cột | Thay số kW đơn lẻ (giữ tương thích: tủ chưa khai nhánh dùng kW cũ) |
+| **RD-5** | Hoạch định chỗ: giữ chỗ U / W cho dự án (hạn, người giữ), công suất bị kẹt, "đặt máy mới" xét U + điện + dự phòng A/B + khối lượng + chỗ giữ | `dc_reservation` | |
+| **RD-6** | Báo cáo DCIM: bản vẽ mặt tủ trước / sau (PDF), sơ đồ mặt sàn theo khu vực, tổng hợp theo phòng / khu vực (U, kW, BTU, kg); Trung tâm báo cáo | — | Quy tắc 10 |
+
+**Hoãn** (điều kiện để làm): đấu nối cáp / cổng patch panel (khi có nhu cầu tra đường cáp); cảm biến nhiệt độ / độ ẩm và đo điện PDU thật
+(cần nguồn dữ liệu mới SNMP / Redfish → ngoại lệ chỉ đọc mới ở quy tắc 1, chủ SP duyệt); lối đi nóng / lạnh, cột nhà, CRAC trên sơ đồ mặt sàn (sau RD-1 nếu cần).
+
+## 3. Nguyên tắc chung cho cả lộ trình
+- Một nguồn số: `racks/service.report()` cho trang / PDF / Excel; phép tính thuần ở `racks/calc.py` có test số liệu (quy tắc 11).
+- Dữ liệu cũ giữ nghĩa: thiết bị chưa khai mặt = cả thân; tủ chưa khai nhánh điện = kW cũ; tủ chưa gán khu vực vẫn hiện như nay.
+- Ghi cần `require_admin` + audit; bảng mới vào sao lưu cấu hình; route mới → `gen_api_client.py`.
+- Web theo MASTER (4 mức glyph + nhãn, không cuộn ngang trang ở 390 px); PDF / Excel theo HSC.
+
+## RD-1: Sơ đồ lồng quây (cage) ở Rack & điện
+
+> Nháp ở project files, CHƯA ghi vào `.vibe/` (thread R5 đang giữ lượt sửa code). Khi tới lượt: chép vào `.vibe/PLAN.md`, branch từ main mới nhất.
+
+## Mục tiêu
+Kiểm kê → Rack & điện có thêm chế độ xem **Sơ đồ**: admin tạo khu vực lồng quây (tên, số hàng × số cột), gán rack đã khai (B1, B2…) vào ô;
+mỗi ô hiện nhanh mức (glyph + nhãn), U dùng / tổng + %, công suất W + % kW (hoặc "Chưa khai kW" / "Thiếu n thiết bị"). Bấm ô → mở rack ở khung chi tiết hiện có.
+
+## Ngoài phạm vi
+- Ô đặc biệt (lối đi nóng / lạnh, cột nhà, CRAC, PDU sàn), hướng mặt tủ, kéo-thả, kích thước thật (m) — Hoãn, chỉ làm khi chủ SP yêu cầu.
+- Tổng điện theo khu vực so với hạn mức điện của cage (chưa có số liệu) — Hoãn.
+- Không đổi phép tính rack (`racks/calc.py::analyze_rack`), không đổi mức.
+
+## Khảo sát (main @ 328370e)
+- `racks/models.py` `dc_rack` (name UNIQUE, location tự do, u_count, power_kw, warn_pct); thiết bị đặt qua cột trên `dc_assets`.
+- `racks/service.py::report` = một nguồn số cho trang / PDF / Excel; ghi qua `save_rack` / `place` / `delete_rack` (admin, audit).
+- `routers/racks.py` `/api/racks*`; `frontend/js/views/racks.js` (297 dòng, danh sách trái + chi tiết phải + sơ đồ U).
+- `config_backup/registry.py` có `dc_rack` trong nhóm → bảng mới phải đăng ký.
+
+## Ràng buộc & quyết định (đề xuất)
+- D1 Schema: bảng mới `dc_cage` (id, name UNIQUE ≤ 64, rows 1–20, cols 1–30 CHECK, notes ≤ 500, updated_by / at) + 3 cột additive trên `dc_rack`:
+  `cage_id INTEGER REFERENCES dc_cage(id) ON DELETE SET NULL`, `grid_row INTEGER`, `grid_col INTEGER` (nullable). `Index("uq_dc_rack_slot", cage_id, grid_row, grid_col, unique=True)`
+  (C-01: phải là Index để `_ensure_indexes` tạo trên bảng cũ; service vẫn tự kiểm ô bận + bắt IntegrityError → 422). Toạ độ từ 1; CHECK ba cột cùng NULL
+  hoặc cùng có giá trị ≥ 1; service luôn ghi / xoá cả ba (C-04). Một rack ở tối đa một ô (cột trên chính rack). `location` giữ nguyên, không đồng bộ với cage (giả định Q2).
+- D9 Site (chủ SP 15/12 10:35: 3 site DC, DR, HO; Gate 1 vòng 2 C-07…C-12): bảng `dc_site` (id, code ≤ 16 UNIQUE vd "DC", name ≤ 128, notes ≤ 500, updated_by / at),
+  khác `outage_site` của Mô phỏng sự cố (không đồng bộ, C-11). Phân cấp Site → Khu vực (phòng = chữ `room` trên cage) → ô → Tủ.
+  - `dc_cage.site_id` NOT NULL FK; `dc_rack.site_id` additive nullable FK (không ON DELETE; service chặn xoá site còn cage / tủ → 422). Tủ cũ: NULL = "Chưa gán site".
+  - Một hàm duy nhất ghi `rack.site_id`, chạy sau khi quyết ô: có cage → site của cage; 422 chỉ khi body GỐC (trước merge) gửi `siteId` khác site cage (C-07).
+    Đổi site của cage → UPDATE site các tủ trong cage cùng transaction. Test bất biến: không tủ nào trong cage lệch site.
+  - Tên: tủ UNIQUE theo (site_id, name) — `Index("uq_dc_rack_site_name", unique=True)` + bỏ UNIQUE cũ `dc_rack_name_key` qua `RETIRED_CHECKS` (PG, có canh index mới như `uq_itsm_label_map`);
+    service tự kiểm trùng cả khi site NULL. Cage UNIQUE (site_id, name) bằng Index (C-10). DC và DR cùng có B1 được.
+  - `?site=<id|none>` cho `GET /api/racks`, `/fit`, `report.pdf|xlsx`; một hàm parse, id lạ → 422. `report()` tính như Tất cả (khử trùng serial trên toàn bộ) rồi mới cắt tủ theo site (C-08);
+    khi lọc: `site = {id, code, name}`, `omeMissing` / `unplaced` = None, PDF / Excel ghi "Không thuộc site nào — xem báo cáo Tất cả", bìa + tên file có mã site. `fit` theo site, item có `siteCode` (C-09).
+  - Trang: chọn site đầu trang (Tất cả / từng site / Chưa gán site, nhớ `uiPref`, site đã xoá → Tất cả); Trung tâm báo cáo giữ Tất cả. Thiết bị HO không trong tủ: chưa thuộc site (RD-3 xét `site_id` thiết bị).
+  - API ghi: `POST /api/racks/sites`, `PUT|DELETE /api/racks/sites/{id}` (admin + audit); `siteId` trên body cage / rack. DEMO: site DC (cage + R01, R02), DR (R03).
+- D2 Toạ độ: chỉ đánh số hàng / cột ở lề lưới, báo cáo ghi "Hàng 1 · Cột 3" — không nhãn kiểu A3 để khỏi lẫn với tên tủ B1 (C-03). Quy mô = hàng × cột, hiện "n / tổng vị trí đã gán" (Q1). Tên tủ là `dc_rack.name` do người dùng đặt (B1, B2…), không sinh tự động.
+- D3 API (admin cho ghi, `require_admin` + audit như rack): `POST /api/racks/cages`, `PUT|DELETE /api/racks/cages/{id}`,
+  gán ô qua `PUT /api/racks/{id}` sẵn có thêm khoá `cageId / gridRow / gridCol` (null = bỏ ô; audit ghi vị trí) — không route slot riêng (C-05).
+  Chuyển sang ô / cage khác được; ô đã có rack khác → 422 kèm cách làm "bỏ tủ kia ra trước" (không hoán đổi ngầm).
+  Đọc: `report()` thêm `cages: [{id, name, rows, cols, notes}]` và mỗi rack thêm `cageId / gridRow / gridCol` — cùng `GET /api/racks`, không endpoint đọc mới.
+  Route mới → chạy `gen_api_client.py`, summary tiếng Việt.
+- D4 Thu nhỏ cage mà còn rack ngoài lưới → 422 liệt kê rack; xoá cage → rack về "chưa gán ô" (xoá tay trong service, không dựa ON DELETE SET NULL của SQLite — như `delete_rack`).
+- D5 Giao diện: khối *Sơ đồ khu vực* toàn chiều rộng phía trên `hm-split`, chọn khu vực + nút khai khu vực (admin); lưới CSS grid ô `min-width` cố định
+  trong vùng cuộn riêng có nhãn (`role="region" tabindex="0"`) — trang không cuộn ngang, cùng cơ chế cho < 640 px (C-02). Ô = tên tủ, glyph + nhãn mức, U a/b + thanh, W + % (hoặc nhãn thiếu dữ liệu).
+  Ô trống (admin) → chọn rack chưa gán hoặc *Thêm rack* (`rkRackForm`) rồi gán luôn (C-06); ô có rack → chọn rack ở khung chi tiết (sheet < 1024 px). Rack chưa gán khu vực liệt kê dưới lưới. Không màu mới, token `tokens.css`, CSS cuối `modules.css`.
+- D6 Báo cáo: cột *Khu vực · Vị trí* ("Cage-1 · Hàng 1 · Cột 3") ở bảng rack của PDF và sheet Rack của Excel. Lưới trong PDF: Hoãn (C-05) — làm khi chủ SP cần in sơ đồ. Không file xuất mới → `exports.py` / Trung tâm báo cáo giữ nguyên.
+- D7 DEMO: `seed_demo` thêm cage "DEMO-CAGE-1" 2 × 4, gán 3 rack demo; lần cài demo đã có rack không seed lại (giữ quy tắc hiện tại).
+- D8 Sao lưu cấu hình: `dc_cage` vào cùng nhóm với `dc_rack` trong `config_backup/registry.py`, thứ tự khôi phục cage trước rack (FK).
+
+## Tiêu chí hoàn thành
+- [ ] `test_racks_api.py`: tạo / sửa / xoá cage; gán, chuyển, bỏ ô; ô bận → 422; ô ngoài lưới → 422; thu nhỏ cage còn rack ngoài → 422; xoá cage → rack còn, cage_id NULL; viewer ghi → 403; owner scope → 403.
+- [ ] Test nâng cấp theo mẫu `test_retention.py:118`: DROP index, chạy lại `ensure_schema` → index có lại, insert trùng ô bị từ chối.
+- [ ] Sao lưu / khôi phục cấu hình giữ cage + vị trí (test hiện có của config_backup pass + một ca).
+- [ ] PDF / Excel có khu vực (test_racks_reports thêm ca).
+- [ ] `python -m pytest tests -q` pass; pyflakes file sửa; `gen_api_client.py` không còn diff; `ui_audit.js` 1440 + 390 px không lệch / cắt / cuộn ngang.
+
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| T-01 | Schema `dc_cage` + cột `dc_rack`, `ensure_schema` additive, registry sao lưu, service (save/delete cage, set slot, report thêm cages), router + api_client, seed demo, test API | — | Cao (schema, endpoint ghi) | todo |
+| T-02 | Giao diện Sơ đồ trong `racks.js` + CSS `modules.css` + ui_audit 1440 / 390 | T-01 | TB | todo |
+| T-03 | PDF / Excel: cột Khu vực · Vị trí, test báo cáo (Opus tự làm, nhỏ) | T-01 | Thấp | todo |
+
+---
+
+## RD-2: Thiết bị thụ động + mặt trước / mặt sau tủ (chưa qua Gate 1)
+
+## Mục tiêu
+Sơ đồ U của tủ hiện đủ: ngoài máy có điện còn có Patch Panel, ODF, Cable Management, tấm che (blanking), khay (shelf)…; xem được **mặt trước** và **mặt sau** tủ,
+thiết bị gắn một mặt (patch panel phía sau) không bị báo chồng với thiết bị mặt kia.
+
+## Ngoài phạm vi
+- Dây nhảy / cổng đấu nối của patch panel, ODF (số cổng chỉ ghi chú). Ảnh mặt trước hãng. In sơ đồ U ra PDF (giữ như hiện tại).
+
+## Ràng buộc & quyết định (đề xuất)
+- D10 Thiết bị thụ động KHÔNG vào `dc_assets` (nếu vào sẽ lẫn vào kiểm kê, tuổi 5 năm, gợi ý *Thay thế thiết bị* Capex, ghép SN ↔ Opex). Bảng mới `dc_rack_item`:
+  id, rack_id FK `dc_rack` (ON DELETE CASCADE + xoá tay trong `delete_rack`), kind CHECK IN (`patch_panel`, `odf`, `cable_mgmt`, `blank`, `shelf`, `pdu`, `other`),
+  label ≤ 64, u_start ≥ 1, u_height 0–10 (0 = PDU dọc, không chiếm U), face, notes ≤ 500, updated_by / at. Công suất = 0 W (biết rõ, không làm rack "thiếu dữ liệu").
+- D11 Mặt gắn `face` ∈ `front` | `rear` | `full` (NULL = `full`): cột additive `dc_assets.face VARCHAR(8)` (không vào `_COLS` Excel, giống `rack_id`) + cột trên `dc_rack_item`
+  (mặc định: patch_panel / odf / cable_mgmt / blank → `rear`? hay `front`? — chọn theo kind ở form, người dùng đổi được).
+- D12 Phép tính (`racks/calc.py`, test số liệu cụ thể): mỗi U có tập mặt đã chiếm; chồng U = cùng U và (một bên `full` hoặc cùng mặt). U đã dùng / khối trống / `fit`
+  tính theo U có bất kỳ mặt nào bị chiếm (máy mới mặc định full-depth) — giữ nghĩa hiện tại với dữ liệu cũ (mọi thiết bị cũ = full).
+  Thêm `usedUFront` / `usedURear` chỉ để hiển thị.
+- D13 API: `POST /api/racks/{id}/items`, `PUT|DELETE /api/racks/items/{item_id}` (admin + audit); `PUT /api/racks/placement/{asset_id}` nhận thêm `face`.
+  Đọc: `report()` gộp item vào `devices` của rack với `kind="passive"`, `powerW=0`, `powerSource="passive"`.
+- D14 Giao diện: nút chuyển *Mặt trước / Mặt sau* trên sơ đồ U (hoặc hai cột cạnh nhau ≥ 1440 px); thiết bị `full` hiện ở cả hai mặt (mặt sau ghi nhạt "thân máy");
+  thụ động có kiểu ô riêng (không W, nhãn loại); nút *Thêm thiết bị thụ động* (admin) cạnh *Đặt thiết bị*.
+- D15 Báo cáo: bảng thiết bị của PDF / Excel thêm dòng thụ động (loại, U, mặt, 0 W) + cột *Mặt*.
+- D16 DEMO: rack demo thêm vài patch panel / cable mgmt phía sau, một ODF.
+- D17 Sao lưu cấu hình: `dc_rack_item` cùng nhóm `dc_rack`.
+
+## Tiêu chí hoàn thành
+- [ ] `test_racks_calc.py`: patch panel `rear` cùng U với server `front` → không lỗi chồng; với server `full` → chồng; hai `rear` → chồng; U dùng = hợp; thụ động không làm `powerStatus` thành insufficient.
+- [ ] `test_racks_api.py`: CRUD item, viewer 403, owner scope 403, item ngoài rack 422, xoá rack xoá item.
+- [ ] Báo cáo có dòng thụ động + cột Mặt; pytest toàn bộ pass; ui_audit 1440 + 390.
+
+## Task
+| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+|----|-------|-----------|--------|------------|
+| T-11 | Schema `dc_rack_item` + `dc_assets.face`, calc mặt / chồng U + test số liệu | RD-1 merge | Cao | todo |
+| T-12 | Service / router item + face, api_client, demo, sao lưu, test API | T-11 | Cao | todo |
+| T-13 | Giao diện mặt trước / sau + form thụ động, CSS, ui_audit | T-12 | TB | todo |
+| T-14 | PDF / Excel dòng thụ động + cột Mặt | T-12 | Thấp | todo |
 
 # PLAN DR — Dọn rác hệ thống (14/12) — R1–R5 đã merge, xem HISTORY "DR R1–R2", "DR R3", "DR R4", "DR R5"
 Tiếp: sửa Proxmox `ds_vm` chưa có dữ liệu.
