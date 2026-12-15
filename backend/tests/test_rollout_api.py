@@ -259,3 +259,46 @@ def test_delete_keeps_window_with_other_scope_id(admin, world):
     db.expire_all()
     assert [w.id for w in db.query(MaintWindow).filter(like)] == [moved.id]
     db.close()
+
+
+def test_vlcm_reason_note_and_progress(admin, world, monkeypatch):
+    """Stored rows (vlcm.service.store) → preview reason + note → plan progress, end to end on the database."""
+    from types import SimpleNamespace as NS
+    from app.config import get_settings
+    from app.vlcm import service as vlcm_service
+    from app.vlcm.models import VlcmHostState, VlcmSourceState
+    st, real = get_settings(), get_settings().vmware_vcenters
+    monkeypatch.setattr(type(st), "vmware_vcenters", lambda self: [*real(), NS(key="rvc", name="RVC")])   # the fixture hosts live on "rvc"
+
+    def put(status, base, scan):
+        db = SessionLocal()
+        host = {"host": "esxE", "status": status, "impact": None, "baseStatus": base, "baseCur": "8.0.3-0.0.24674346",
+                "baseTgt": "8.0.3-0.0.25000000", "addonStatus": None, "addonCur": None, "addonTgt": None, "hspStatus": None, "hspCur": None,
+                "hspTgt": None, "compBad": 0, "commit": "c1", "scanTime": scan.isoformat() + "Z"}
+        vlcm_service.store(db, "rvc", {"status": "ok", "error": None, "skipped": 0, "clusters": [
+            {"moid": "domain-c2", "name": "C2", "result": "ok", "hosts": [host]},
+            {"moid": "domain-c3", "name": "C3", "result": "noResult", "hosts": []}]}, dt.datetime.utcnow())
+        db.commit()
+        db.close()
+    try:
+        put("NON_COMPLIANT", "NON_COMPLIANT", NOW - dt.timedelta(days=1))
+        out = admin.post("/api/rollout/preview", json={"scope": "esxi", "params": PARAMS}).json()
+        assert out["totals"]["hosts"] == 5 and out["excluded"] == 0 and "1 cluster chưa có kết quả kiểm tra" in out["vlcmNote"]
+        e = next(i for w in out["waves"] for i in w["items"] if i["host"] == "esxE")
+        assert e["reasons"][0]["key"] == "vlcm:image:8.0.3-0.0.25000000" and e["target"]["vlcm"]["commit"] == "c1"
+        pid = _create(admin, "esxi")
+        d = admin.get(f"/api/rollout/{pid}").json()
+        assert d["vlcmNote"] == out["vlcmNote"] and admin.get("/api/rollout").json()["vlcmNote"] == out["vlcmNote"]
+        it = next(i for i in d["items"] if i["host"] == "esxE")
+        assert it["state"] == "pending" and "Image vLCM còn lệch" in it["stateReasons"]          # last scan still lagging
+        put("COMPLIANT", "COMPLIANT", NOW - dt.timedelta(hours=1))
+        it = next(i for i in admin.get(f"/api/rollout/{pid}").json()["items"] if i["host"] == "esxE")
+        assert it["state"] == "unconfirmed" and any("cũ hơn giờ bắt đầu" in r for r in it["stateReasons"])   # reached, but scanned before the slot
+        put("COMPLIANT", "COMPLIANT", NOW + dt.timedelta(days=60))
+        assert next(i for i in admin.get(f"/api/rollout/{pid}").json()["items"] if i["host"] == "esxE")["state"] == "done"
+    finally:
+        db = SessionLocal()
+        db.query(VlcmHostState).filter(VlcmHostState.vcenter_key == "rvc").delete()
+        db.query(VlcmSourceState).filter(VlcmSourceState.vcenter_key == "rvc").delete()
+        db.commit()
+        db.close()

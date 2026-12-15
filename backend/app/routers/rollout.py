@@ -59,10 +59,10 @@ def open_wave_windows(plan_id: int, wave: int, user: User = Depends(require_admi
 @router.get("/{plan_id}/report.pdf", summary="Tải PDF kế hoạch nâng cấp theo đợt")
 def report_pdf(plan_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..report_rollout import build_pdf
-    return attachment(build_pdf(service.detail(db, plan_id), user.display_name or user.username), f"ICO_Ke_hoach_nang_cap_{plan_id}.pdf")
+    return attachment(build_pdf(service.detail(db, plan_id, with_note=False), user.display_name or user.username), f"ICO_Ke_hoach_nang_cap_{plan_id}.pdf")
 
 
 @router.get("/{plan_id}/report.xlsx", summary="Tải Excel kế hoạch nâng cấp theo đợt")
 def report_xlsx(plan_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_rollout import build_xlsx
-    return attachment(build_xlsx(service.detail(db, plan_id)), f"ICO_Ke_hoach_nang_cap_{plan_id}.xlsx")
+    return attachment(build_xlsx(service.detail(db, plan_id, with_note=False)), f"ICO_Ke_hoach_nang_cap_{plan_id}.xlsx")

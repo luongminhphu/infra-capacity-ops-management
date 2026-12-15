@@ -9,9 +9,11 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from ..config import get_settings
 from ..collectors.locks import SourceBusy, source_lock
 from ..shared.identity import usable_serial
 from ..timeutil import iso_tree
+from ..vlcm import service as vlcm_service
 from . import calc
 from .models import ITEM_STATES, PLAN_SCOPES, RolloutItem, RolloutPlan
 
@@ -21,11 +23,13 @@ RUNBOOK = {
              "Đưa host vào maintenance mode, chờ DRS chuyển hết VM (cluster giữ đủ chỗ cho đợt này).",
              "Cập nhật ESXi tới build đích bằng vLCM / image profile của đơn vị.",
              "Khởi động lại, kiểm tra host kết nối lại vCenter và thoát maintenance mode.",
+             "Host theo image vLCM: chạy Check compliance trên cluster trước khi bắt đầu và sau khi xong — ICO chỉ đọc kết quả gần nhất, không tự chạy.",
              "Đánh dấu host trong kế hoạch; ICO tự xác nhận khi lần đồng bộ sau thấy build mới."],
     "firmware": ["Kiểm tra backup gần nhất của các VM trên host và sự cố đang mở.",
                  "Đưa host vào maintenance mode, chờ DRS chuyển hết VM.",
                  "Cập nhật firmware các linh kiện trong danh sách đích bằng OME / iDRAC.",
                  "Khởi động lại, kiểm tra host kết nối lại vCenter và thoát maintenance mode.",
+                 "Host có gói hỗ trợ phần cứng (HSP) trong image vLCM: chạy Check compliance trên cluster trước và sau — ICO chỉ đọc kết quả gần nhất, không tự chạy.",
                  "Firmware do OME đọc lại sau tối đa {hours} giờ: xác nhận firmware có độ trễ, xem “firmware đo lúc”."],
 }
 
@@ -38,6 +42,10 @@ def _runbook(scope: str, hours: int) -> List[str]:
 
 
 # ---------------------------------------------------------------- inputs (read once)
+def _vc_keys() -> List[str]:
+    return sorted(c.key for c in get_settings().vmware_vcenters())
+
+
 class Inputs:
     """Everything a plan needs from the database, read once per request."""
 
@@ -46,15 +54,14 @@ class Inputs:
         `extra_tags`: service tags of plan items whose host may be gone."""
         from .. import data_access
         from ..cmdb.registry import chunks
-        from ..config import get_settings
         from ..hardware.models import HwDeviceState, HwFirmwareState, HwSourceState
         from ..lifecycle import service as lifecycle
         from ..models import DatastoreState, HostHealthState
         from ..spend.fiscal import today_vn
         from ..correlation.models import NetIface
-        st = get_settings()
-        keys = sorted(c.key for c in st.vmware_vcenters())
-        self.today, self.ome_hours = today_vn(now), st.ome_inventory_hours
+        st, keys = get_settings(), _vc_keys()
+        self.today, self.ome_hours, self.keys = today_vn(now), st.ome_inventory_hours, keys
+        self.vlcm = vlcm_service.rows(db, keys, now)
         self.hosts, self.vms, _ = data_access.get_latest_combined(db, keys, include_import=False)
         self.health, self.datastores, self.policy, self.vmsa, self.eogs, self.vsan = {}, {}, None, [], [], set()
         if light:
@@ -105,6 +112,9 @@ class Inputs:
     def scope(self, vc: Any) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
         """(hosts, VMs) of one vCenter, for the capacity checks."""
         return self.by_vc.get(vc, ([], []))
+
+    def vlcm_of(self, host: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        return self.vlcm.get((host["vcenterKey"], host["host"]))
 
     def fw_of(self, host: Dict[str, Any]) -> List[Dict[str, Any]]:
         return self.fw.get(self.tag_of(host), [])
@@ -203,9 +213,10 @@ def _build(db: Session, scope: str, params: Dict[str, Any], now: dt.datetime) ->
     from ..events.models import MaintWindow
     inp = Inputs(db, now)
     line = params.get("esxiTargetLine") or inp.default_line()
-    needs, work = {}, []
+    needs, work, stale = {}, [], 0
     for h in inp.hosts:
-        n = calc.host_needs(h, scope, inp.vmsa, inp.eogs, inp.fw_of(h), inp.today, line)
+        n = calc.host_needs(h, scope, inp.vmsa, inp.eogs, inp.fw_of(h), inp.today, line, vlcm=inp.vlcm_of(h))
+        stale += n["vlcmStale"]
         if n["reasons"]:
             needs[(h["vcenterKey"], h["host"])] = n
             work.append(h)
@@ -252,13 +263,14 @@ def _build(db: Session, scope: str, params: Dict[str, Any], now: dt.datetime) ->
                                  .filter(RolloutPlan.status == "active", RolloutItem.state == "planned", RolloutItem.host.in_(part))}
     conflicts = [{"vcenterKey": f["vcenterKey"], "host": f["host"], "planId": taken[(f["vcenterKey"], f["host"])]} for f in flat if (f["vcenterKey"], f["host"]) in taken]
     return {"scope": scope, "params": params, "groups": groups, "waves": waves, "excluded": len(inp.hosts) - len(work), "flat": flat, "conflicts": conflicts,
-            "totals": {"hosts": len(flat), "groups": len(groups), "waves": len(waves)}}
+            "totals": {"hosts": len(flat), "groups": len(groups), "waves": len(waves)}, "keys": inp.keys, "vlcmStale": stale}
 
 
 def preview(db: Session, scope: Any, raw_params: Any, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     scope, params = parse_params(raw_params, scope)
     out = _build(db, scope, params, now or dt.datetime.utcnow())
     out.pop("flat")
+    out["vlcmNote"] = vlcm_service.note(db, out.pop("keys"), out.pop("vlcmStale"))
     return iso_tree({**out, "waves": [{**w, "night": w["night"].isoformat()} for w in out["waves"]]})
 
 
@@ -303,12 +315,13 @@ def _item_view(it: RolloutItem, plan: RolloutPlan, inp: Optional[Inputs], params
         status = {"state": it.state, "reasons": [it.note] if it.note else []}
     else:
         ok = all(inp.fw_ok.get(k, False) for k in {t["sourceKey"] for t in target.get("firmware") or []})
-        status = calc.item_status({"target": target, "startsAt": it.starts_at}, host, fw_now, ok)
-    needs = calc.host_needs(host, plan.scope, inp.vmsa, inp.eogs, fw_now, inp.today, params.get("esxiTargetLine") or inp.default_line()) \
+        status = calc.item_status({"target": target, "startsAt": it.starts_at}, host, fw_now, ok, inp.vlcm_of(host) if host else None)
+    needs = calc.host_needs(host, plan.scope, inp.vmsa, inp.eogs, fw_now, inp.today, params.get("esxiTargetLine") or inp.default_line(),
+                           vlcm=inp.vlcm_of(host)) \
         if host and needs_now and plan.status == "active" else {"reasons": []}
     return {"id": it.id, "vcenterKey": it.vcenter_key, "host": it.host, "cluster": it.cluster, "serviceTag": it.service_tag,
             "wave": it.wave, "startsAt": it.starts_at, "endsAt": it.ends_at, "target": target, "reasons": json.loads(it.reasons),
-            "manualState": it.state, "note": it.note, "maintWindowId": it.maint_window_id, "currentHost": host["host"] if host else None,
+            "targetText": calc.target_text(target), "manualState": it.state, "note": it.note, "maintWindowId": it.maint_window_id, "currentHost": host["host"] if host else None,
             "state": status["state"], "stateReasons": status["reasons"], "newReasons": calc.new_reasons(target, needs),
             "fwMeasuredAt": max(measured, default=None), "group": f"{it.vcenter_key}|{it.cluster or 'host:' + it.host}", "_host": host}
 
@@ -331,8 +344,9 @@ def _plan_out(plan: RolloutPlan) -> Dict[str, Any]:
 
 def listing(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     plans = db.query(RolloutPlan).order_by(RolloutPlan.created_at.desc(), RolloutPlan.id.desc()).all()
+    note = vlcm_service.note(db, _vc_keys())
     if not plans:
-        return {"items": []}
+        return {"items": [], "vlcmNote": note}
     by_plan: Dict[int, List[RolloutItem]] = defaultdict(list)
     for it in db.query(RolloutItem).filter(RolloutItem.plan_id.in_([p.id for p in plans])):
         by_plan[it.plan_id].append(it)
@@ -343,7 +357,7 @@ def listing(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
         base = _plan_out(p)
         out.append({**base, "progress": _progress([_item_view(i, p, inp, base["params"], needs_now=False) for i in by_plan[p.id]]),
                     "firstAt": min((i.starts_at for i in by_plan[p.id]), default=None), "lastAt": max((i.ends_at for i in by_plan[p.id]), default=None)})
-    return iso_tree({"items": out})
+    return iso_tree({"items": out, "vlcmNote": note})
 
 
 def _plan_or_404(db: Session, plan_id: int) -> RolloutPlan:
@@ -353,7 +367,8 @@ def _plan_or_404(db: Session, plan_id: int) -> RolloutPlan:
     return plan
 
 
-def detail(db: Session, plan_id: int, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+def detail(db: Session, plan_id: int, now: Optional[dt.datetime] = None, with_note: bool = True) -> Dict[str, Any]:
+    """`with_note` False for the PDF / Excel files, which do not print the vLCM note."""
     from ..events.models import MaintWindow
     plan = _plan_or_404(db, plan_id)
     now = now or dt.datetime.utcnow()
@@ -371,7 +386,8 @@ def detail(db: Session, plan_id: int, now: Optional[dt.datetime] = None) -> Dict
     for v in views:
         v["capacity"] = cap.get((v["group"], v["startsAt"]), [])
         v["maintWindowId"] = v["maintWindowId"] if v["maintWindowId"] in live else None
-    return iso_tree({"plan": _plan_out(plan), "items": views, "progress": _progress(views), "runbook": _runbook(plan.scope, inp.ome_hours)})
+    return iso_tree({"plan": _plan_out(plan), "items": views, "progress": _progress(views), "runbook": _runbook(plan.scope, inp.ome_hours),
+                     "vlcmNote": vlcm_service.note(db, inp.keys) if with_note else None})
 
 
 # ---------------------------------------------------------------- write

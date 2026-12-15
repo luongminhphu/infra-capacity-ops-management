@@ -6,6 +6,7 @@ everything else. Reads: /api/appliance/health/{system, storage, database, swap, 
 /api/appliance/recovery/backup/{schedules, job/details}. Needs vSphere 7.0 U2+ and the "read appliance" privilege."""
 import base64
 import datetime as dt
+from contextlib import contextmanager
 from types import SimpleNamespace as NS
 from typing import Any, Dict, Optional
 
@@ -52,16 +53,28 @@ def parse(health: Dict[str, Optional[str]], schedules: Any, jobs: Any) -> Dict[s
             "lastSuccessAt": _time(ok.get("end_time")) if ok else None}
 
 
-def read(cfg) -> Dict[str, Any]:
-    """Health + backup schedule / last jobs of one vCenter appliance. Raises StorageError (Vietnamese, no secret)."""
+@contextmanager
+def session(cfg, product: str = "vCenter (VCSA)"):
+    """Open the read-only API session, yield the JsonClient (token header set), always DELETE the session."""
     conn = NS(host=cfg.host, port=cfg.port or 443, verify_ssl=cfg.verify_ssl, ca_pem=getattr(cfg, "ca_pem", ""), timeout=cfg.timeout or 30)
-    http = JsonClient(conn, f"https://{cfg.host}:{cfg.port or 443}", product="vCenter (VCSA)", api_hint="vSphere 7.0 U2 trở lên", allow=allow)
+    http = JsonClient(conn, f"https://{cfg.host}:{cfg.port or 443}", product=product, api_hint="vSphere 7.0 U2 trở lên", allow=allow)
     basic = base64.b64encode(f"{cfg.username}:{cfg.password}".encode()).decode()
     token = http.request("POST", SESSION, headers={"Authorization": f"Basic {basic}"})[0]
     if not isinstance(token, str) or not token:
         raise StorageError("VCSA không trả về phiên API.")
     http.headers["vmware-api-session-id"] = token
     try:
+        yield http
+    finally:
+        try:
+            http.request("DELETE", SESSION)
+        except StorageError:
+            pass
+
+
+def read(cfg) -> Dict[str, Any]:
+    """Health + backup schedule / last jobs of one vCenter appliance. Raises StorageError (Vietnamese, no secret)."""
+    with session(cfg) as http:
         health: Dict[str, Optional[str]] = {}
         for k in HEALTH:
             try:
@@ -74,11 +87,6 @@ def read(cfg) -> Dict[str, Any]:
         except StorageError:
             jobs = {}
         return parse(health, schedules, jobs)
-    finally:
-        try:
-            http.request("DELETE", SESSION)
-        except StorageError:
-            pass
 
 
 def demo(cfg, now: Optional[dt.datetime] = None) -> Dict[str, Any]:

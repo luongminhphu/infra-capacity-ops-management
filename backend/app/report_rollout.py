@@ -4,6 +4,7 @@ from itertools import groupby
 from typing import Any, Dict, List
 
 from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, vn as _vn
+from .rollout.calc import target_text
 from .timeutil import parse_iso_to_vn_str
 
 SCOPES = {"esxi": "ESXi", "firmware": "Firmware Dell", "both": "ESXi và firmware"}
@@ -16,12 +17,6 @@ NOTE = "ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi."
 
 def vn_time(iso: Any) -> str:
     return parse_iso_to_vn_str(iso)
-
-
-def target_text(t: Dict[str, Any]) -> str:
-    esxi = t.get("esxi")
-    parts = [f"ESXi {esxi.get('line') or '?'}" + (f" build {esxi['build']}" if esxi.get("build") else "")] if esxi else []
-    return "; ".join(parts + [f"{f['component']} → {f['target']}" for f in t.get("firmware") or []])
 
 
 def plan_info(d: Dict[str, Any]) -> List[List[Any]]:

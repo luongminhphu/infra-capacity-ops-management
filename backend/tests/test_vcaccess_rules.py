@@ -131,6 +131,7 @@ def test_storage_profile_view_is_always_allowed_for_ico():
     view = {"vcenterKey": "vc1", "icoUser": "u", "icoExtra": ["StorageProfile.View"], "dsScan": False}
     assert _rules([], ico=[view]) == []                                                       # scan off, View alone: no V01
     both = {**view, "icoExtra": ["Datastore.Browse", "StorageProfile.View"]}
+    assert _rules([], ico=[{**view, "icoExtra": ["VcIntegrity.lifecycleSoftwareSpecification.Read"]}]) == []   # vLCM read (R5)
     assert _rules([], ico=[{**both, "dsScan": True}]) == []
     assert _rules([], ico=[both]) == [("V01", "bad")]                                          # scan off: Browse counts
     assert R.ico_allowed(["System.Read", "Datastore.Browse", "StorageProfile.View"], R.ICO_ROLE_OK)

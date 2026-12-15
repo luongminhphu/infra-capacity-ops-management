@@ -4,13 +4,15 @@ Rows are dicts like data_access.get_latest_combined (host: host, vcenterKey, clu
 clusterHa, clusterDrs; vm: vm, host, isPoweredOn, ramGB, cluster). `health` / `datastores` / `policy` as in prechange.calc.
 A reason is {level, text, kind, key, ...}; `key` identifies it so a later look can tell which reasons are new (new_reasons)."""
 import datetime as dt
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..capacity import Policy
 from ..lifecycle.rules import build_no, eogs_level, in_line, match_eogs, open_vmsa, vmsa_level
 from ..prechange import calc as pc
 from ..shared.text import vn_num
-from ..timeutil import vn_to_utc
+from ..timeutil import to_vn_str, vn_to_utc
+from ..vcenter.vlcm import BAD as VLCM_BAD
 
 MAX_NIGHTS = 400
 Key = Tuple[Any, str]
@@ -24,8 +26,57 @@ def fw_reason_key(f: Dict[str, Any]) -> str:
     return "fw:" + "|".join(str(x) for x in fw_key(f))
 
 
+def _vlcm_build(version: Any) -> Optional[int]:
+    """Build number of a vLCM base image version like 8.0.3-24022510 (digits after the last "." or "-")."""
+    m = re.search(r"[.-](\d{5,})$", str(version or ""))
+    return int(m.group(1)) if m else None
+
+
+VLCM_PARTS = (("image", "image"), ("hsp", "HSP"))   # target["vlcm"] field, label
+
+
+def vlcm_keys(t: Optional[Dict[str, Any]]) -> List[str]:
+    """Reason keys a saved target["vlcm"] covers."""
+    return [f"vlcm:{p}:{t[p]}" for p, _ in VLCM_PARTS if (t or {}).get(p)]
+
+
+def _vlcm_reasons(host: Dict[str, Any], scope: str, v: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], Dict[str, Any], bool]:
+    """(reasons, target parts {image, hsp}, stale) from the last vLCM compliance scan of the host. NON_COMPLIANT only: INCOMPATIBLE /
+    UNAVAILABLE are notes, not work. `stale`: an image drift was dropped because the host build moved since the scan."""
+    if v.get("status") != "NON_COMPLIANT":
+        return [], {}, False
+    when = f" (kiểm lúc {to_vn_str(v['scanTime'], '%d/%m/%Y')})" if v.get("scanTime") else ""
+    out, tgt, stale = [], {}, False
+    bad = lambda k: v.get(k) == "NON_COMPLIANT"  # noqa: E731
+    if scope in ("esxi", "both") and (bad("baseStatus") or bad("addonStatus") or (v.get("compBad") or 0) > 0):
+        scanned, now = _vlcm_build(v.get("baseCur")), build_no(host.get("esxiBuild"))
+        if scanned is not None and now is not None and scanned != now:   # build moved since the scan: the result is stale
+            stale = True
+        else:
+            text = f"Lệch image vLCM: ESXi {v.get('baseCur') or '—'} → {v.get('baseTgt') or '—'}"
+            if bad("addonStatus"):
+                text += f"; add-on {v.get('addonCur') or '—'} → {v.get('addonTgt') or '—'}"
+            if (v.get("compBad") or 0) > 0:
+                text += f"; {v['compBad']} thành phần"
+            tgt["image"] = v.get("baseTgt") or "—"
+            out.append({"kind": "vlcm", "level": "warn", "key": f"vlcm:image:{tgt['image']}", "text": text + when})
+    if scope in ("firmware", "both") and v.get("hspTgt") and bad("hspStatus"):
+        tgt["hsp"] = v["hspTgt"]
+        out.append({"kind": "vlcm", "level": "warn", "key": f"vlcm:hsp:{tgt['hsp']}",
+                    "text": f"Gói hỗ trợ phần cứng (HSP) {v.get('hspCur') or '—'} → {v['hspTgt']}{when}"})
+    return out, tgt, stale
+
+
+def target_text(t: Dict[str, Any]) -> str:
+    """One line for a saved target: web detail, PDF and Excel."""
+    esxi = t.get("esxi")
+    parts = [f"ESXi {esxi.get('line') or '?'}" + (f" build {esxi['build']}" if esxi.get("build") else "")] if esxi else []
+    vl = [f"{label} {t['vlcm'][p]}" for p, label in VLCM_PARTS if (t.get("vlcm") or {}).get(p)]
+    return "; ".join(parts + [f"{f['component']} → {f['target']}" for f in t.get("firmware") or []] + (["vLCM: " + ", ".join(vl)] if vl else []))
+
+
 def host_needs(host: Dict[str, Any], scope: str, vmsa: List[Dict[str, Any]], eogs: List[Dict[str, Any]], fw_rows: List[Dict[str, Any]],
-               today: dt.date, target_line: Optional[str] = None) -> Dict[str, Any]:
+               today: dt.date, target_line: Optional[str] = None, vlcm: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Why a host needs work and what it should reach. Empty `reasons` = leave the host out.
     ESXi target = {line, build}. Open VMSA only: current line, highest fixedBuild of the open VMSA. EoGS bad / crit (line out of
     support): `target_line` with the highest fixedBuild of any VMSA for it (None when none); with `target_line` None the line is None,
@@ -57,7 +108,12 @@ def host_needs(host: Dict[str, Any], scope: str, vmsa: List[Dict[str, Any]], eog
                                  "from": f.get("version"), "target": f.get("baselineVersion")})
                 reasons.append({"kind": "firmware", "level": "warn", "key": fw_reason_key(f),
                                 "text": f"{f.get('component')} {f.get('version')} → baseline {f.get('baselineVersion')}"})
-    return {"reasons": reasons, "target": {"esxi": esxi, "firmware": firmware}}
+    target: Dict[str, Any] = {"esxi": esxi, "firmware": firmware}
+    vl, tgt, stale = _vlcm_reasons(host, scope, vlcm) if vlcm else ([], {}, False)
+    if vl:
+        reasons += vl
+        target["vlcm"] = {**tgt, "commit": vlcm.get("commit")}
+    return {"reasons": reasons, "target": target, "vlcmStale": stale}
 
 
 def group_key(host: Dict[str, Any]) -> Tuple[Any, str]:
@@ -168,7 +224,33 @@ def wave_capacity(group_hosts: List[Dict[str, Any]], hosts, vms, health, policy:
             for r in _fits({"type": "host", "vcenterKey": vc, "name": names[0], "names": names}, hosts, vms, health, policy)]
 
 
-def item_status(item: Dict[str, Any], host_now: Optional[Dict[str, Any]], fw_now: List[Dict[str, Any]], fw_source_ok: bool) -> Dict[str, Any]:
+def _vlcm_parts(item: Dict[str, Any], vl: Dict[str, Any], now: Optional[Dict[str, Any]]) -> List[Tuple[str, str]]:
+    """Like firmware: still lagging in the last scan → pending; reached but scanned before the start → unconfirmed."""
+    parts = [p for p, _ in VLCM_PARTS if vl.get(p)]
+    if now is None or now.get("status") == "UNAVAILABLE" or now.get("scanTime") is None:
+        return [("unconfirmed", "Chưa xác nhận vLCM: ICO chưa có kết quả kiểm tra của host — xem ghi chú vLCM")] * len(parts)
+    started = item.get("startsAt")
+    newer = vl.get("commit") and now.get("commit") and vl["commit"] != now["commit"]
+    out = []
+    for p in parts:
+        if p == "hsp":
+            label = "Gói hỗ trợ phần cứng (HSP)"
+            ok = now.get("hspStatus") == "COMPLIANT" or (now.get("hspStatus") is None and not now.get("hspTgt"))
+        else:
+            label = "Image vLCM"
+            ok = now.get("baseStatus") not in VLCM_BAD and now.get("addonStatus") not in VLCM_BAD and not (now.get("compBad") or 0)
+        if not ok:
+            out.append(("pending", f"{label} còn lệch" + (" (image đã đổi sau khi lập kế hoạch)" if newer else "")))
+        elif started is not None and now["scanTime"] < started:
+            out.append(("unconfirmed", "Chưa xác nhận vLCM: kết quả kiểm tra cũ hơn giờ bắt đầu — chạy Check compliance trên cluster sau khi xong, "
+                                       "ICO đọc lại trong tối đa 6 giờ"))
+        else:
+            out.append(("done", f"{label} đạt"))
+    return out
+
+
+def item_status(item: Dict[str, Any], host_now: Optional[Dict[str, Any]], fw_now: List[Dict[str, Any]], fw_source_ok: bool,
+                vlcm_now: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Derived progress: done / pending / unconfirmed (never guessed from missing data). Any pending part → pending; else any
     unconfirmed part → unconfirmed; else done."""
     tgt = item.get("target") or {}
@@ -198,6 +280,7 @@ def item_status(item: Dict[str, Any], host_now: Optional[Dict[str, Any]], fw_now
             parts.append(("done", f"{name} đã lên {f.get('version')}"))
         else:
             parts.append(("unconfirmed", f"Chưa xác nhận {name}: số đo firmware cũ hơn giờ bắt đầu"))
+    parts += _vlcm_parts(item, tgt["vlcm"], vlcm_now) if tgt.get("vlcm") else []
     state = "pending" if any(s == "pending" for s, _ in parts) else "unconfirmed" if any(s == "unconfirmed" for s, _ in parts) else "done"
     return {"state": state, "reasons": [t for s, t in parts if s != "done"]}
 
@@ -206,15 +289,15 @@ def new_reasons(item_target: Dict[str, Any], needs_now: Dict[str, Any]) -> List[
     """Current reasons (host_needs output) the saved target does not cover: a VMSA fixed above the target build (or no ESXi
     target), an EoGS line when there is no ESXi target, a firmware component not in the target list."""
     es = (item_target or {}).get("esxi")
-    fw = {fw_reason_key(t) for t in (item_target or {}).get("firmware") or []}
+    keys = {fw_reason_key(t) for t in (item_target or {}).get("firmware") or []} | set(vlcm_keys((item_target or {}).get("vlcm")))
     out = []
     for r in needs_now["reasons"]:
         if r["kind"] == "vmsa":
             covered = es is not None and es.get("build") is not None and r["fixedBuild"] <= es["build"]
         elif r["kind"] == "eogs":
             covered = es is not None
-        else:
-            covered = r["key"] in fw
+        else:   # firmware, vlcm
+            covered = r["key"] in keys
         if not covered:
             out.append(r)
     return out

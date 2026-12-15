@@ -48,8 +48,9 @@ def sensitive(privileges: Sequence[str]) -> List[str]:
 
 
 SCAN_RIGHTS = frozenset({"Datastore.Browse"})   # ICO may hold these on a vCenter with datastore scanning on (DR R2)
-READ_RIGHTS = frozenset({"StorageProfile.View"})   # SPBM read, always allowed for ICO (DR R4)
-ALLOWED_WHY = {"Datastore.Browse": "quét datastore", "StorageProfile.View": "storage policy"}
+VLCM_READ = "VcIntegrity.lifecycleSoftwareSpecification.Read"
+READ_RIGHTS = frozenset({"StorageProfile.View", VLCM_READ})   # SPBM + vLCM compliance read, always allowed for ICO (DR R4, R5)
+ALLOWED_WHY = {"Datastore.Browse": "quét datastore", "StorageProfile.View": "storage policy", VLCM_READ: "vLCM"}
 ICO_ROLE_OK = frozenset(ALLOWED_WHY)
 
 

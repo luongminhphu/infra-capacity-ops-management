@@ -1439,8 +1439,8 @@ Trang `#/security/access` (chỉ admin; API trả 403 cho người khác) cho th
 (`AuthorizationManager.RetrieveAllPermissions`, danh sách role, và quyền hiệu dụng của chính tài khoản ICO), không sửa quyền hay role.
 
 - **Phạm vi rà soát**: quyền gán cho user / group mà role có quyền ngoài `System.*`. **Bậc A** = quản trị nền tảng (sửa phân quyền, extension, chứng chỉ,
-  cài đặt chung, role Administrator…), **bậc B** = tác động VM / dữ liệu. Role chỉ đọc (Read-Only, View, Anonymous), No Access và role chỉ gồm `System.*` + `StorageProfile.View` không xét.
-  `StorageProfile.View` là quyền đọc được phép của ICO: không bao giờ tính vào V01 (`Datastore.Browse` chỉ được phép khi vCenter bật quét datastore).
+  cài đặt chung, role Administrator…), **bậc B** = tác động VM / dữ liệu. Role chỉ đọc (Read-Only, View, Anonymous), No Access và role chỉ gồm `System.*` + `StorageProfile.View` / `VcIntegrity.lifecycleSoftwareSpecification.Read` không xét.
+  `StorageProfile.View` và `VcIntegrity.lifecycleSoftwareSpecification.Read` là quyền đọc được phép của ICO: không bao giờ tính vào V01 (`Datastore.Browse` chỉ được phép khi vCenter bật quét datastore).
 - **Theo vCenter**: lần đọc (quá 26 giờ = *Dữ liệu cũ*, không xác nhận được dòng của vCenter đó), tài khoản ICO và kết quả kiểm: AN TOÀN, CẢNH BÁO
   kèm danh sách quyền thừa, hoặc *Chưa kiểm được* (không bao giờ hiện như đạt).
 - **Phát hiện**: **V01** tài khoản ICO có quyền ngoài chỉ-đọc (tính cả Global Permission và group); **V02** role có quyền sửa phân quyền gán thẳng cho user
@@ -2021,15 +2021,16 @@ API: `GET /api/baseline`, `PUT /api/baseline/rules/{rule}`, `POST /api/baseline/
 
 ### Kế hoạch nâng cấp theo đợt (N2)
 
-Menu **Vận hành → Sự cố & thay đổi → Kế hoạch nâng cấp** (`#/incidents/rollout`, chi tiết `?id=N`). **ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi** (không vLCM, không OME update job, không maintenance mode). Chỉ đọc dữ liệu đã đồng bộ; không áp bộ lọc owner.
+Menu **Vận hành → Sự cố & thay đổi → Kế hoạch nâng cấp** (`#/incidents/rollout`, chi tiết `?id=N`). **ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi** (không chạy vLCM, không OME update job, không maintenance mode). Chỉ đọc dữ liệu đã đồng bộ; không áp bộ lọc owner.
 
 **Lập kế hoạch** (admin): chọn phạm vi *ESXi*, *Firmware Dell* hoặc cả hai, ngày bắt đầu, các thứ trong tuần (theo ngày bắt đầu đêm, giờ Việt Nam), giờ bắt đầu / kết thúc (kết thúc ≤ bắt đầu = sang ngày hôm sau), phút mỗi host (mặc định 90), tối đa host mỗi đêm (mặc định 4) và *Thí điểm*. Bấm *Xem trước* rồi *Lưu kế hoạch*.
-- **Host cần nâng cấp**: host ESXi của vCenter VMware có VMSA chưa vá, dòng ESXi hết hỗ trợ (EoGS mức CẢNH BÁO / VƯỢT NGƯỠNG; chọn *Dòng ESXi đích*) hoặc linh kiện Dell cũ hơn baseline OME (ghép theo service tag). Host không cần nâng cấp bị loại và được đếm.
+- **Host cần nâng cấp**: host ESXi của vCenter VMware có VMSA chưa vá, dòng ESXi hết hỗ trợ (EoGS mức CẢNH BÁO / VƯỢT NGƯỠNG; chọn *Dòng ESXi đích*) hoặc linh kiện Dell cũ hơn baseline OME (ghép theo service tag), hoặc lệch image vLCM của cluster. Host không cần nâng cấp bị loại và được đếm.
+- **vLCM (chỉ đọc)**: mỗi 6 giờ ICO đọc *kết quả Check compliance gần nhất* mà vCenter đã có cho từng cluster dùng image (GET `/api/esx/settings/clusters/{cluster}/software/compliance`); ICO **không bao giờ chạy** Check compliance. Host lệch base image / add-on / thành phần → lý do ở phạm vi ESXi; lệch gói hỗ trợ phần cứng (HSP) → lý do ở phạm vi Firmware; chữ lý do có “kiểm lúc dd/mm/yyyy”. Kết quả có build base hiện tại khác build ESXi của kiểm kê bị coi là lỗi thời và bỏ qua. Host *incompatible* (image không áp được, kể cả image thấp hơn bản đang chạy) không vào kế hoạch mà được đếm trong dòng ghi chú vLCM trên trang. Dòng ghi chú còn nêu vCenter chưa có quyền *Image Privileges → Read*, cluster chưa có kết quả (dùng baseline hoặc chưa chạy Check compliance), cluster đọc lỗi / bị cắt và host vLCM không khớp tên host kiểm kê. Dữ liệu quá 48 giờ không dùng.
 - **Nhóm và song song**: nhóm theo cluster (host không cluster = nhóm riêng). *Gợi ý song song* = số host lớn nhất cùng vắng mà cluster vẫn không CẢNH BÁO / VƯỢT NGƯỠNG về sức chứa (cùng định nghĩa Kiểm tra trước thay đổi); ép về 1 khi cluster dùng vSAN, HA hoặc DRS tắt / không rõ, hoặc có VM bật chỉ nằm trên datastore local. Có thể chọn song song nhỏ hơn gợi ý.
 - **Thứ tự và thí điểm**: trong nhóm, host của hệ thống ít quan trọng nhất trước, rồi ít VM bật trước. Thí điểm: đêm đầu chỉ 1 host ít ảnh hưởng nhất của toàn kế hoạch. Mỗi ô giờ hiện sức chứa còn lại khi các host của ô đó cùng vắng; đêm trùng cửa sổ bảo trì toàn bộ có ghi chú.
 - Host đã nằm trong kế hoạch đang chạy khác thì không lưu được (xem trước báo trùng).
 
-**Theo dõi**: tiến độ tự cập nhật theo lần đồng bộ: *Đã xong* (build ESXi đạt đích / firmware mới hơn và OME đo sau giờ bắt đầu), *Đang chờ*, *Chưa xác nhận* (thiếu số đo, host không còn trong đồng bộ, nguồn OME lỗi; không đoán), *Bỏ qua*, *Lỗi* (admin đánh dấu tay kèm ghi chú). Firmware do OME đọc lại sau tối đa `OME_INVENTORY_HOURS` (12 giờ) nên xác nhận firmware có độ trễ; mỗi host hiện “firmware đo lúc”. Cột *Lý do mới ngoài kế hoạch* là VMSA / linh kiện cần nâng cấp phát sinh sau khi lập. Mỗi host có nút *Kiểm tra trước* mở Kiểm tra trước thay đổi đúng khung giờ. Kế hoạch đã đóng giữ trạng thái chốt của từng host.
+**Theo dõi**: tiến độ tự cập nhật theo lần đồng bộ: *Đã xong* (build ESXi đạt đích / firmware mới hơn và OME đo sau giờ bắt đầu), *Đang chờ*, *Chưa xác nhận* (thiếu số đo, host không còn trong đồng bộ, nguồn OME lỗi; không đoán), *Bỏ qua*, *Lỗi* (admin đánh dấu tay kèm ghi chú). Firmware do OME đọc lại sau tối đa `OME_INVENTORY_HOURS` (12 giờ) nên xác nhận firmware có độ trễ; mỗi host hiện “firmware đo lúc”. Phần vLCM chỉ *Đã xong* / *Đang chờ* khi kết quả Check compliance mới hơn giờ bắt đầu của host; cũ hơn thì *Chưa xác nhận* — vào vCenter chạy Check compliance trên cluster (chưa kiểm trên vCenter thật: vCenter có tự kiểm lại sau remediate hay không; tên host trong kết quả vLCM có trùng tên kiểm kê không). Image của cluster đổi sau khi lập kế hoạch thì trạng thái ghi “image đã đổi sau khi lập kế hoạch”. Cột *Lý do mới ngoài kế hoạch* là VMSA / linh kiện cần nâng cấp phát sinh sau khi lập. Mỗi host có nút *Kiểm tra trước* mở Kiểm tra trước thay đổi đúng khung giờ. Kế hoạch đã đóng giữ trạng thái chốt của từng host.
 
 **Cửa sổ bảo trì theo đợt** (admin, kế hoạch đang chạy): nút *Mở cửa sổ bảo trì* tạo một cửa sổ cho mỗi host chưa có (idempotent); bỏ qua host đã quá giờ bắt đầu, đã xong hoặc chưa có trong sổ CI. Đánh dấu Bỏ qua / Lỗi hoặc xoá kế hoạch xoá các cửa sổ chưa bắt đầu của host đó.
 
@@ -3162,9 +3163,10 @@ các bước sau trên **từng vCenter** (thực hiện trên vSphere Client, v
 1. **Administration → Single Sign On → Users and Groups** — tạo user `infra.mon` trong domain
    `vsphere.local` (hoặc dùng tài khoản AD/LDAP đã có nếu vCenter đã join domain).
 2. Tạo role `ICO-ReadOnly` bằng cách **nhân bản role Read-Only** rồi thêm đúng hai quyền: *Datastore → Browse datastore* (chỉ khi bật quét file
-   datastore, R2) và *VM storage policies → View VM storage policies* (đọc tuân thủ storage policy, R4). **Không** cấp `Global.Licenses`, `Global.Health`,
+   datastore, R2), *VM storage policies → View VM storage policies* (đọc tuân thủ storage policy, R4) và *VMware vSphere Lifecycle Manager → Lifecycle Manager: Image Privileges → Read*
+   (`VcIntegrity.lifecycleSoftwareSpecification.Read`, đọc kết quả tuân thủ image vLCM cho Kế hoạch nâng cấp, R5). **Không** cấp `Global.Licenses`, `Global.Health`,
    `Host.Inventory.*`, `Global.Settings` hay quyền ghi nào: ICO kiểm quyền hiệu dụng của chính tài khoản này và báo **V01** (mức CẢNH BÁO)
-   khi phiên đọc có quyền ngoài `System.*` và hai quyền đọc được phép trên (xem *Quyền quản trị vCenter* bên dưới).
+   khi phiên đọc có quyền ngoài `System.*` và các quyền đọc được phép trên (xem *Quyền quản trị vCenter* bên dưới).
 3. **Administration → Access Control → Global Permissions** (khuyến nghị) hoặc gán ở cấp **vCenter Server** trong **Hosts and Clusters**
    (root, có Propagate để phủ cả cluster / datacenter tạo sau này):
    - Add Permission → chọn user `infra.mon@vsphere.local` → Role = `ICO-ReadOnly` → tick **Propagate to children**.
@@ -4101,7 +4103,7 @@ ra Internet. Request có header `Origin` lạ (từ trình duyệt) bị từ ch
   gửi qua kết nối mã hoá.
 - Mật khẩu vCenter và `JWT_SECRET`/`ADMIN_PASSWORD` chỉ nằm trong `.env` (đã thêm vào
   `.gitignore`), không commit vào Git.
-- Tài khoản vCenter chỉ cần quyền đọc (role `ICO-ReadOnly` = *Read-Only* + hai quyền xem, xem mục tạo tài khoản) — không có rủi ro ứng dụng vô tình thay đổi cấu
+- Tài khoản vCenter chỉ cần quyền đọc (role `ICO-ReadOnly` = *Read-Only* + các quyền xem, xem mục tạo tài khoản) — không có rủi ro ứng dụng vô tình thay đổi cấu
   hình hạ tầng.
 - MCP server chỉ đọc, chỉ admin dùng được, token cá nhân có hạn (lưu SHA-256), thu hồi được, mọi lần gọi
   được audit; log được che secret trước khi lưu và che hostname/IP trước khi trả cho AI.

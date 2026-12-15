@@ -1056,4 +1056,5 @@ from .outage import models as _outage_models  # noqa: E402,F401
 # Staged upgrade plan (N2).
 from .rollout import models as _rollout_models  # noqa: E402,F401
 from .dsfiles import models as _dsfiles_models  # noqa: E402,F401
+from .vlcm import models as _vlcm_models  # noqa: E402,F401
 from .vclicense import models as _vclicense_models  # noqa: E402,F401
