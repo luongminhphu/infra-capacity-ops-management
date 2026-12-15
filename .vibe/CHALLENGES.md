@@ -1,31 +1,3 @@
-# CHALLENGES — FX-1 Gate 2 (Fable, 15/12): PASS WITH CONCERNS — Opus sửa
-- G2-F1 [Major] truy vấn job lỗi không cận start_time → Accepted: `start_time >= start − 2 ngày` (index start_time).
-- G2-F2 [Major] pool DOWN nhận hành động pool đầy → Accepted: `DOWN_ACTION` / `FULL_ACTION` + test.
-- G2-F3 [Major] đề xuất 196 khi thiếu ngày đồng bộ → Accepted: chỉ khi `trend.direction` không None + test.
-- G2-F4 [Minor] `?day=` lần bấm thứ hai → Accepted: đọc rồi bỏ query bằng `history.replaceState`. Link không mang server: Deferred (trang Chẩn đoán lọc theo server đang chọn, thường "all").
-- G2-F5 [Minor] pool vượt HWM / DOWN không có job lỗi → Accepted: luật theo trạng thái hiện tại; "Đã vượt" ở web + PDF; ngưỡng mặc định 98 cả hai phía. `storage_table` không catalog fallback: Deferred (đắt, chỉ ảnh hưởng pool không tăng).
-- G2-F6 [Minor] `latest_pools` hai lần, history 31 ngày cả domain → Deferred (ghi PR; số truy vấn cố định).
-- G2-F7 [Minor] test biên → Accepted một phần: biên `direction`, DOWN, 196 thiếu ngày, pool vượt không job; biên ngày VN / tiền tố media → Deferred.
-- /simplify (4 góc) → FX-T3 sửa: cờ pool `overHwm` / `down` một chỗ, mức pool theo ngưỡng admin (`status`), nhãn tin cậy dùng chung `CONF_LABEL` / `BKD_CONF`, `trend.text` một nguồn, `group_level` / `component_label` / `hw_error_action` / `_failed_leaf_jobs` dùng chung, `latest_pools` một lần + history chỉ pool cần, `storage_table` giữ `capturedAt`, ngày qua helper, `?day=` lưu trên hash. Chưa sửa (ghi PR): index `backup_jobs(nbu_key, parent_job_id)` (schema), gộp hai truy vấn job, `sync_days` distinct.
-- Q1 lỗi `_analysis` làm sập trang → Accepted: try/except → `analysis = None` + log tên lỗi. Q2 ngưỡng mức nhóm tuyệt đối → Deferred (cần số thật).
-
-# CHALLENGES — FX Gate 1 (Fable, 14/12/2026) — RESOLVE của Opus
-Kết luận Fable: BLOCK bản nháp đầu; PASS WITH CONCERNS nếu cắt theo F1–F4. Opus chấp nhận cắt.
-
-- C-01 [Blocker] F1 plan đảo NB-F1 (phần cứng → nguyên nhân) không có bằng chứng mới. → Accepted: phần cứng Flex chỉ là "bằng chứng trùng thời điểm"; nguyên nhân chỉ từ `diagnose._cause` (pool / volume DOWN / try-log). Nâng lại chỉ khi có mẫu `health/hardware` 200 thật và chủ SP đồng ý (Q3).
-- C-02 [Blocker] F2 "chập chờn" không tính được từ ops_event (khoá theo node, không theo linh kiện). → Deferred: cần lịch sử mức linh kiện (schema), làm khi ops_event flex cho thấy có hiện tượng thật (Q4).
-- C-03 [Major] F3 try-log chỉ 1 job / cụm, giữ 14 ngày. → Accepted: gom theo nhóm mã × STU / media server như `diagnose`; try-log chỉ là "log mẫu, 1 / N job có log".
-- C-04 [Major] F4 tiêu chí demo không đạt / dạy sai. → Accepted: demo = cụm 129 nguyên nhân "pool đầy (matched)", ổ / PSU là bằng chứng `current_only`; ca trùng giờ chỉ trong test thuần.
-- C-05 [Major] F5 viết lại diagnose. → Accepted: dùng `dg.diagnose` lọc theo `mediaHosts` của node; tách `_units` + nền để tính một lần nhiều ngày nếu cần; `_concurrent_jobs` dùng cùng định nghĩa job lỗi (khử retry) hoặc ghi rõ khác biệt.
-- C-06 [Major] F6 nạp 44 ngày job mỗi lần mở trang. → Accepted: xu hướng bằng SQL GROUP BY ngày + lọc media server; diagnose chỉ cho ngày có cụm / sự kiện; deep dive đọc cửa sổ quanh `since`.
-- C-07 [Major] F7 pool "trên appliance" không xác định. → Accepted: gắn pool qua job → STU → `disk_pool` của job trên media server của node; còn lại ghi "cùng domain NetBackup"; bỏ đề xuất "pool khác trống".
-- C-08 [Major] F8 dời lịch không có bằng chứng tải. → Accepted: chỉ bắn khi mã 196 (hết cửa sổ) tăng so với 7 ngày trước hoặc thời lượng policy tăng so với nền của chính nó; nhãn "gợi ý xem xét".
-- C-09 [Major] F9 hồi quy trên số đếm nhỏ, ngày thiếu = 0. → Accepted: chỉ so 7 ngày với 7 ngày trước, `None` khi thiếu ngày theo `BackupSyncRun`; không gọi là "dự báo lỗi"; test có ca thiếu dữ liệu.
-- C-10 [Minor] F10 owner / IP. → Accepted: khối mới chỉ hiện số đếm ở trang tổng; danh sách client / job mẫu (deep dive) dùng `osc` + `vm_ip.attach(vc_key=None)`.
-- C-11 [Major] F11 FX-2 thiếu căn cứ (NB-F8 đã bỏ health/services; tasks schema 2.x; NBU host services có thể gọi realtime / 403). → Accepted: FX-2 = spike, chỉ làm sau khi người dùng gửi mẫu JSON 200 thật (health/hardware, health/services); không viết parser khi chưa có mẫu; /v1/tasks và NBU host services hoãn.
-- Q1 (job lỗi storage có media server không) → task spike trong FX-1: đo trên demo + ghi giới hạn; khi có DB thật chạy truy vấn đếm.
-- Q2 (instance HA liệt kê cả 2 node) → giữ ghi chú "Giới hạn" trên trang.
-
 # CHALLENGES — DR R3 Gate 2 vòng 2 (cuối, 14/12): PASS WITH CONCERNS
 ## F1 [Major] host gán key không có trong danh sách / dòng gán rỗng thành "có license" — Accepted: chỉ key thật của vCenter mới tính; `:eval` → Đang dùng thử, khác → "License không có trong danh sách key" + test.
 ## F2 [Major] key che toàn bộ cùng edition: bản sau bị bỏ — Accepted: cộng total / used, hạn sớm nhất + test + tài liệu.

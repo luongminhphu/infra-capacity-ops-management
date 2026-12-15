@@ -23,6 +23,5 @@
 
 
 - 15/12 VL đóng (#348): Gate 1 + Gate 2, /simplify, security review sạch, pytest 2983 pass / 7 skip; gộp HISTORY "VL", chủ SP duyệt merge.
-- 14/12 FX Gate 1 (Fable): BLOCK bản nháp → cắt phạm vi theo C-01…C-11; chủ SP duyệt 3 đường GET cho FX-2. 15/12 bắt đầu FX-1 (lượt code trống sau #348).
-- 15/12 FX-1: FX-T1/T2 xong (Sonnet), Opus sửa bảng + link Ngày đỉnh; ui_audit sạch 1440/390; Gate 2 PASS WITH CONCERNS → sửa F1–F5, Q1.
-- 15/12 FX-1: /simplify (FX-T3) xong; pytest toàn bộ 2992 pass / 7 skip (19,5 phút); rà bảo mật tay sạch; mở PR.
+
+- 15/12 FX-1 đóng (#349): Gate 1 + Gate 2, /simplify, rà bảo mật tay, pytest 2992 pass / 7 skip; chủ SP duyệt merge; gộp HISTORY "FX-1".
