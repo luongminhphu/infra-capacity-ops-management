@@ -30,20 +30,25 @@ table.elev td.u {{ width:7mm; text-align:right; color:{c['faint']}; background:#
 """
 
 
-def _face(rack: Dict[str, Any], face: str) -> str:
-    el = calc.elevation(rack, face)
-    rows, h = [], min(4.1, 200 / max(rack["uCount"], 1))   # mm per U: a 60 U rack still fits one A4 page (Gate 2 F4)
+def _face(el: Dict[str, Any], face: str, h: float) -> str:
+    rows = []
     for r in el["rows"]:
         b = r["block"]
         cell = ("" if r["covered"] else f'<td class="k-{b["kind"]}" rowspan="{b["span"]}">{esc(b["name"])}</td>' if b else "<td></td>")
         rows.append(f'<tr style="height:{h:.2f}mm"><td class="u">{r["u"]}</td>{cell}</tr>')
     title = "Mặt trước" if face == "front" else "Mặt sau"
-    return f'<div class="face-head">{title}</div><table class="elev"><tbody>{"".join(rows)}</tbody></table>', el["extra"], el["noU"]
+    return f'<div class="face-head">{title}</div><table class="elev"><tbody>{"".join(rows)}</tbody></table>'
 
 
-def _page(r: Dict[str, Any]) -> str:
-    (front, ex_f, nu_f), (rear, ex_r, nu_r) = _face(r, "front"), _face(r, "rear")
-    extra, no_u = list(dict.fromkeys(ex_f + ex_r)), list(dict.fromkeys(nu_f + nu_r))
+def _page(r: Dict[str, Any], first: bool = False) -> str:
+    els = {f: calc.elevation(r, f) for f in ("front", "rear")}
+    extra = list(dict.fromkeys(els["front"]["extra"] + els["rear"]["extra"]))
+    no_u = list(dict.fromkeys(els["front"]["noU"] + els["rear"]["noU"]))
+    # mm per U: the drawing fills the page (rule: pages >= 85 % full) but a 60 U rack and its notes still fit one A4 page;
+    # the first page also carries the cover header
+    room = (182 if first else 222) - 3.6 * (len(extra) + bool(no_u))
+    h = max(2.5, min(5.4, room / max(r["uCount"], 1)))
+    front, rear = _face(els["front"], "front", h), _face(els["rear"], "rear", h)
     kw = f"{_vn(r['totalW'] / 1000, 2)} kW" + (f" / {_vn(r['powerKw'], 1)} kW dùng được" if r.get("powerKw") else "")
     kg = f"kg: {kg_text(r)}" + (f" / {_vn(r['maxKg'], 0)}" if r.get("maxKg") else "")
     feeds = "" if not r["feedsOut"] else f" · Dự phòng A/B: {esc(redundancy_text(r))}"
@@ -58,7 +63,7 @@ def _page(r: Dict[str, Any]) -> str:
 def build(data: Dict[str, Any], site_label: str = "", rack_id: Optional[int] = None) -> bytes:
     generated = now_str()
     racks = [r for r in data["racks"] if rack_id is None or r["id"] == rack_id]
-    body = "".join(_page(r) for r in racks) or '<div class="small-note">Không có rack nào để vẽ.</div>'
+    body = "".join(_page(r, i == 0) for i, r in enumerate(racks)) or '<div class="small-note">Không có rack nào để vẽ.</div>'
     html = (f'<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css("Bản vẽ mặt tủ", generated)}{_css()}</style></head><body>'
             f'<div class="cover-header"><div><div class="eyebrow">Infrastructure Capacity Ops · Kiểm kê · {esc(generated.split(" ")[-1])}</div>'
             f'<div class="cover-title" style="margin-bottom:6px;">Bản vẽ mặt tủ</div>'
