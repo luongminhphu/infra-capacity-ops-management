@@ -1,3 +1,35 @@
+# CHALLENGES — RD-1 (Gate 1 RD-1, Fable 15/12: PASS WITH CONCERNS, không Blocker)
+## C-01 [Major] UNIQUE khai bằng UniqueConstraint sẽ không có trên DB production
+- Quyết định: Accepted → `Index(unique=True)`, service bắt IntegrityError → 422, test nâng cấp DROP index rồi `ensure_schema`.
+## C-02 [Major] 20 × 30 ô không vừa 1440 px; lưới không vừa khung trái 34 %
+- Quyết định: Accepted → khối toàn chiều rộng trên `hm-split`, ô min-width, vùng cuộn riêng có nhãn; bỏ layout xếp dọc < 640 px. Giữ giới hạn 20 × 30.
+## C-03 [Major] Nhãn ô A3 lẫn với tên tủ B1
+- Quyết định: Accepted → số hàng / cột ở lề, báo cáo "Hàng · Cột".
+## C-04 [Minor] Bất biến vị trí
+- Quyết định: Accepted → toạ độ từ 1, CHECK cả ba cùng NULL / cùng có, service ghi cả ba.
+## C-05 [Minor] Phạm vi thừa (lưới PDF, rackIds, route slot)
+- Quyết định: Accepted → PDF/Excel chỉ thêm cột; bỏ rackIds; gán ô qua PUT /api/racks/{id}.
+## C-06 [Minor] Luồng thao tác (ô trống không còn rack, chuyển cage, sheet)
+- Quyết định: Accepted → *Thêm rack* từ ô, cho chuyển cage (có test), kiểm sheet < 1024 px.
+## Gate 1 vòng 2 (D9 Site) — PASS WITH CONCERNS, không Blocker
+## C-07 [Major] Ba đường làm lệch site tủ ↔ cage — Accepted: một hàm ghi site, 422 theo body gốc, đổi site cage kéo tủ theo, test bất biến.
+## C-08 [Major] Lọc site làm PDF / Excel khẳng định sai + đổi W khử trùng serial — Accepted: lọc sau khi tính, None + câu "Không thuộc site nào".
+## C-09 [Major] `fit` chưa theo site — Accepted.
+## C-10 [Major] UNIQUE toàn cục tên tủ / cage — Accepted: (site_id, name) cho cả hai; bỏ `dc_rack_name_key` qua RETIRED_CHECKS (Q1 Opus quyết: tên trùng giữa site là chuyện thường).
+## C-11 [Minor] `outage_site` khác — Accepted: ghi vào D9, không nối.
+## C-12 [Minor] Brief / tiêu chí / tham số — Accepted: brief T01 viết lại; Q2 HO → RD-3.
+## Gate 2 vòng 1 (backend T-01) — PASS WITH CONCERNS
+## G2-F1 [Major] Câu "Không thuộc site nào" ghép vào headline sai nghĩa — Accepted: `text.SITE_NOTE` có chủ ngữ cho headline / phụ đề.
+## G2-F2..F6 [Minor] — Accepted: `parse_site` dùng `_int` (² / số quá lớn → 422); partial unique `uq_dc_rack_nosite_name`; IntegrityError tủ báo câu trung tính; `siteId` (kể cả null) khác site khu vực → 422; seed bỏ qua khi đã có site. Bỏ qua: gridRow khi thiếu cageId, 2.7 → 2, dict → chuỗi (hành vi `_int` / `str` sẵn có).
+## G2-F7 [Minor] Thiếu test sao lưu — Accepted: round trip có site → cage → tủ trong ô. A1 kiểm trên PostgreSQL 16 thật (main cũ → ensure_schema mới ×2): `dc_rack_name_key` bỏ, 3 unique index + `ck_dc_rack_slot` có, B1 ở 2 site được, B1 trùng khi chưa site bị chặn.
+## Gate 2 vòng 1 (frontend T-02) — PASS WITH CONCERNS, tất cả Accepted
+- F1 [Major] ⓘ `<button>` lồng trong ô `<button>` → `rkPowerBadge(r, false)` không title trong ô.
+- F2 dòng meta mất `location` khi có site không ô → `[siteCode, cageName · ô | location]`, bỏ `rkCageOf` (dùng `r.cageName`).
+- F3 chỉ quay về Tất cả site khi 422; xoá kiểm `d.sites.some` (code chết). F4 link `?id=` ngoài site → tải Tất cả site, không ghi pref.
+- F5 trả focus về select sau render; ô trống viewer `role="img"`. F6 `data?.cages`; rkRackForm / rkPlaceForm dùng `rkTry` / `rkDone`; hint "Theo site của khu vực.".
+- Q1 gán tủ site khác vào ô → `uiConfirm` nêu site mới.
+## Q1 quy mô = hàng × cột (mặc định, nêu với chủ SP). Q2 giữ `location` song song, không đồng bộ.
+
 # CHALLENGES — AG Mất liên lạc (14/12)
 Gate 1: PASS WITH CONCERNS.
 ## F1 [Major] Ransomware `patch` (ô PMP) đổi theo — Accepted: hệ quả chủ ý (D-AG5), ghi tài liệu + mô tả PR, thêm test ô PMP offline còn hạn = ok.

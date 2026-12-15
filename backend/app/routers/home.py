@@ -41,6 +41,8 @@ def _clean_prefs(data: Dict[str, Any]) -> Dict[str, Any]:
         out["historyMonths"] = data["historyMonths"]
     if data.get("historyGroup") in ("cluster", "vcenter"):
         out["historyGroup"] = data["historyGroup"]
+    if isinstance(data.get("rackSite"), str) and re.fullmatch(r"|none|\d{1,9}", data["rackSite"]):   # Rack & điện site filter
+        out["rackSite"] = data["rackSite"]
     for key in ("reportAi", "reportArchive"):
         if isinstance(data.get(key), bool):
             out[key] = data[key]

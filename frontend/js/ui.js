@@ -844,7 +844,7 @@ function reportArchiveOn() { return uiPref('reportArchive', false) === true; }
    localStorage mirrors them (theme is applied before sign-in, no flash) and holds the old values once,
    which are sent up the first time the server has none. */
 const UI_PREF_KEYS = { theme: 'vco.theme', historyMonths: 'vco.historyMonths', historyGroup: 'vco.historyGroupV2',
-  reportAi: 'vco.reportAi', reportArchive: 'vco.reportArchive', ownerScope: 'ico.ownerScope' };   // ownerScope: JSON text
+  reportAi: 'vco.reportAi', reportArchive: 'vco.reportArchive', ownerScope: 'ico.ownerScope', rackSite: 'ico.rackSite' };   // ownerScope: JSON text
 // Keys without a local mirror (listFilter: JSON of the last list filters) live on the server only.
 const uiPrefs = { data: {}, loaded: false, loading: null, timer: null, pending: {} };
 function uiPrefLocal(key) {

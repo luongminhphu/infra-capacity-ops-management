@@ -2,9 +2,10 @@
 dc_assets (declared power) and, per server (serial_key), the peak power read through OME (hw_power_state) and the PSU rating (hw_part_state)."""
 import datetime as dt
 import re
+from collections import Counter
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..hardware.models import HwDeviceState, HwPartState, HwPowerState
@@ -12,7 +13,7 @@ from ..models import DcAsset
 from ..shared.identity import is_junk_serial, norm_serial
 from ..shared.levels import worst
 from . import calc, text
-from .models import DcRack
+from .models import DcCage, DcRack, DcSite
 
 
 def _name(a: DcAsset) -> str:
@@ -37,15 +38,142 @@ def _int(v: Any, label: str, lo: int, hi: int, required: bool = True) -> Optiona
     return n
 
 
+_SITE_CODE = re.compile(r"[A-Z0-9_-]{1,16}")
+_ID = (1, 2**31 - 1)
+
+
+def save_site(db: Session, s: Optional[DcSite], d: Dict[str, Any], username: str) -> DcSite:
+    if s is not None:
+        d = {"code": s.code, "name": s.name, "notes": s.notes, **d}
+    code = str(d.get("code") or "").strip().upper()
+    if not code:
+        raise RackError("Thiếu mã site.")
+    if not _SITE_CODE.fullmatch(code):
+        raise RackError("Mã site chỉ gồm chữ, số, - và _ (tối đa 16 ký tự).")
+    name = str(d.get("name") or "").strip()[:128]
+    if not name:
+        raise RackError("Thiếu tên site.")
+    if db.query(DcSite.id).filter(DcSite.code == code, DcSite.id != (s.id if s else -1)).first():
+        raise RackError("Đã có site cùng mã.")
+    vals = dict(code=code, name=name, notes=str(d.get("notes") or "").strip()[:500] or None, updated_by=username)
+    if s is None:
+        s = DcSite(**vals)
+        db.add(s)
+    else:
+        for k, v in vals.items():
+            setattr(s, k, v)
+    return s
+
+
+def delete_site(db: Session, s: DcSite) -> None:
+    n = db.query(func.count(DcCage.id)).filter(DcCage.site_id == s.id).scalar()
+    m = db.query(func.count(DcRack.id)).filter(DcRack.site_id == s.id).scalar()
+    if n or m:
+        raise RackError(f"Site còn {n} khu vực / {m} tủ — chuyển trước khi xoá.")
+    db.delete(s)
+
+
+def parse_site(db: Session, raw: Optional[str]) -> Any:
+    """Query value of ?site= : None (all) | "none" (not assigned) | id of an existing site."""
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    if raw == "none":
+        return "none"
+    return _site(db, raw).id
+
+
+def _site(db: Session, v: Any) -> DcSite:
+    s = db.get(DcSite, _int(v, "Site", *_ID))
+    if s is None:
+        raise RackError("Không có site này.")
+    return s
+
+
+def _in_site(col, site: Optional[int]):
+    return col == site if site is not None else col.is_(None)
+
+
+def save_cage(db: Session, c: Optional[DcCage], d: Dict[str, Any], username: str) -> DcCage:
+    if c is not None:                                  # PUT: a missing key keeps the stored value
+        d = {"name": c.name, "siteId": c.site_id, "room": c.room, "rows": c.rows, "cols": c.cols, "notes": c.notes, **d}
+    name = str(d.get("name") or "").strip()[:64]
+    if not name:
+        raise RackError("Thiếu tên khu vực.")
+    site = _site(db, d.get("siteId"))
+    if db.query(DcCage.id).filter(DcCage.site_id == site.id, DcCage.name == name, DcCage.id != (c.id if c else -1)).first():
+        raise RackError("Đã có khu vực cùng tên trong site này.")
+    rows, cols = _int(d.get("rows", 1), "Số hàng", 1, 20), _int(d.get("cols", 1), "Số cột", 1, 30)
+    if c is not None:
+        out = db.query(DcRack).filter(DcRack.cage_id == c.id, or_(DcRack.grid_row > rows, DcRack.grid_col > cols)) \
+            .order_by(DcRack.grid_row, DcRack.grid_col).all()
+        if out:
+            more = ", …" if len(out) > 5 else ""
+            raise RackError("Còn tủ ngoài lưới mới: " + ", ".join(f"{r.name} (Hàng {r.grid_row} · Cột {r.grid_col})" for r in out[:5])
+                            + f"{more} — chuyển hoặc bỏ các tủ này trước.")
+        if site.id != c.site_id:                       # racks follow their cage; a name clash in the new site is an error
+            names = [n for (n,) in db.query(DcRack.name).filter(DcRack.cage_id == c.id)]
+            if names and db.query(DcRack.id).filter(DcRack.site_id == site.id, DcRack.name.in_(names)).first():
+                raise RackError("Site mới đã có tủ trùng tên với tủ trong khu vực này.")
+            db.query(DcRack).filter(DcRack.cage_id == c.id).update({"site_id": site.id}, synchronize_session=False)
+    vals = dict(site_id=site.id, name=name, room=str(d.get("room") or "").strip()[:64] or None, rows=rows, cols=cols,
+                notes=str(d.get("notes") or "").strip()[:500] or None, updated_by=username)
+    if c is None:
+        c = DcCage(**vals)
+        db.add(c)
+    else:
+        for k, v in vals.items():
+            setattr(c, k, v)
+    return c
+
+
+def delete_cage(db: Session, c: DcCage) -> None:
+    # do not rely on ON DELETE SET NULL (SQLite): racks leave the grid but keep their site
+    db.query(DcRack).filter(DcRack.cage_id == c.id).update(
+        {"cage_id": None, "grid_row": None, "grid_col": None}, synchronize_session=False)
+    db.delete(c)
+
+
+def _slot(db: Session, r: Optional[DcRack], d: Dict[str, Any]) -> tuple:
+    """(cage, row, col) named by the merged body, all None = not in a grid; a taken cell is an error."""
+    if d.get("cageId") in (None, ""):
+        return None, None, None
+    cage = db.get(DcCage, _int(d.get("cageId"), "Khu vực", *_ID))
+    if cage is None:
+        raise RackError("Không có khu vực này.")
+    row, col = _int(d.get("gridRow"), "Hàng", 1, cage.rows), _int(d.get("gridCol"), "Cột", 1, cage.cols)
+    other = db.query(DcRack).filter(DcRack.cage_id == cage.id, DcRack.grid_row == row, DcRack.grid_col == col,
+                                    DcRack.id != (r.id if r else -1)).first()
+    if other:
+        raise RackError(f"Ô Hàng {row} · Cột {col} của {cage.name} đã có tủ {other.name} — bỏ tủ đó ra khỏi ô trước.")
+    return cage, row, col
+
+
+def _rack_site(db: Session, raw: Dict[str, Any], d: Dict[str, Any], cage: Optional[DcCage]) -> Optional[int]:
+    """The only place that decides rack.site_id: the cage's site when in a cage, else the merged body's siteId."""
+    if cage is not None:
+        sent = raw.get("siteId")
+        if "siteId" in raw and (sent in (None, "") or _int(sent, "Site", *_ID) != cage.site_id):
+            code = db.get(DcSite, cage.site_id).code
+            raise RackError(f"Tủ đang trong khu vực {cage.name} của site {code} — bỏ khỏi ô trước khi đổi site.")
+        return cage.site_id
+    if d.get("siteId") in (None, ""):
+        return None
+    return _site(db, d["siteId"]).id
+
+
 def save_rack(db: Session, r: Optional[DcRack], d: Dict[str, Any], username: str) -> DcRack:
+    raw = d
     if r is not None:                                  # PUT: a missing key keeps the stored value
         d = {"name": r.name, "location": r.location, "uCount": r.u_count, "powerKw": r.power_kw, "warnPct": r.warn_pct,
-             "notes": r.notes, **d}
+             "notes": r.notes, "cageId": r.cage_id, "gridRow": r.grid_row, "gridCol": r.grid_col, "siteId": r.site_id, **d}
     name = str(d.get("name") or "").strip()[:64]
     if not name:
         raise RackError("Thiếu tên rack.")
-    if db.query(DcRack.id).filter(DcRack.name == name, DcRack.id != (r.id if r else -1)).first():
-        raise RackError("Đã có rack cùng tên.")
+    cage, row, col = _slot(db, r, d)
+    site = _rack_site(db, raw, d, cage)
+    if db.query(DcRack.id).filter(DcRack.name == name, _in_site(DcRack.site_id, site), DcRack.id != (r.id if r else -1)).first():
+        raise RackError("Đã có rack cùng tên trong site này.")
     kw = d.get("powerKw")
     if kw in (None, ""):
         kw = None
@@ -59,7 +187,8 @@ def save_rack(db: Session, r: Optional[DcRack], d: Dict[str, Any], username: str
     vals = dict(name=name, location=str(d.get("location") or "").strip()[:128] or None,
                 u_count=_int(d.get("uCount", 42), "Số U", 1, 60), power_kw=kw,
                 warn_pct=_int(d.get("warnPct", 80), "Ngưỡng theo dõi (%)", 50, 95),
-                notes=str(d.get("notes") or "").strip()[:500] or None, updated_by=username)
+                notes=str(d.get("notes") or "").strip()[:500] or None, updated_by=username, site_id=site,
+                cage_id=cage and cage.id, grid_row=row, grid_col=col)
     if r is None:
         r = DcRack(**vals)
         db.add(r)
@@ -144,10 +273,16 @@ def _ome(db: Session) -> Dict[str, Any]:
     return {"devices": devs, "byTag": by_tag}
 
 
-def report(db: Session, now: dt.datetime) -> Dict[str, Any]:
+def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
+    """site: None = every rack | "none" = racks without a site | site id. Everything is computed for all racks first
+    (serial dedup of OME readings spans sites), then the rack list is cut."""
     ome = _ome(db)
+    sites = {s.id: s for s in db.query(DcSite).order_by(DcSite.code)}
+    cage_rows = {c.id: c for c in db.query(DcCage)}
     racks = [{"id": r.id, "name": r.name, "location": r.location, "uCount": r.u_count, "powerKw": r.power_kw,
-              "warnPct": r.warn_pct, "notes": r.notes} for r in db.query(DcRack).order_by(DcRack.name)]
+              "warnPct": r.warn_pct, "notes": r.notes, "siteId": r.site_id, "siteCode": sites[r.site_id].code if r.site_id in sites else None,
+              "cageId": r.cage_id, "cageName": cage_rows[r.cage_id].name if r.cage_id else None, "gridRow": r.grid_row, "gridCol": r.grid_col}
+             for r in db.query(DcRack).order_by(DcRack.name)]
     placed, measured_on = [], {}                  # one server = one measurement: only the first row of a serial_key gets it
     for a in db.query(DcAsset).filter(DcAsset.rack_id.isnot(None)).order_by(DcAsset.id):
         name = _name(a)
@@ -164,25 +299,42 @@ def report(db: Session, now: dt.datetime) -> Dict[str, Any]:
             else:
                 measured_on[key] = name
         placed.append({**row, **ome_row})
-    keys, gone = set(), {}                        # serial_key of listed devices / of decommissioned ones (first id)
-    for k, i, removed in db.query(DcAsset.serial_key, DcAsset.id, DcAsset.removed).filter(DcAsset.serial_key.isnot(None)).order_by(DcAsset.id):
-        if k and removed:
-            gone.setdefault(k, i)
-        elif k:
-            keys.add(k)
-    unplaced = dict(db.query(DcAsset.category, func.count()).filter(DcAsset.rack_id.is_(None), DcAsset.removed.is_(False))
-                    .group_by(DcAsset.category).all())
-    todo = [d for d in ome["devices"] if norm_serial(d.service_tag) not in keys]
-    missing = [{"sourceKey": d.source_key, "deviceId": d.device_id, "name": d.name, "serviceTag": d.service_tag,
-                "model": d.model, "idracIp": d.idrac_ip, "removedAssetId": gone.get(norm_serial(d.service_tag))}
-               for d in todo if not is_junk_serial(d.service_tag)]
-    out = {"racks": calc.analyze(racks, placed, now), "omeMissing": missing, "omeNoTag": len(todo) - len(missing),
-           "unplaced": unplaced, "generatedAt": now.isoformat(timespec="seconds")}
-    return {**out, "kpis": text.kpis(out), "worst": worst("ok", *(r["level"] for r in out["racks"]))}
+    for r in racks:
+        r["place"] = text.place_text(r)
+    all_racks = calc.analyze(racks, placed, now)
+    per_site, in_cage = Counter(r["siteId"] for r in all_racks), Counter(r["cageId"] for r in all_racks if r["cageId"])
+    cut = site is not None
+    shown = [r for r in all_racks if not cut or (r["siteId"] is None if site == "none" else r["siteId"] == site)]
+    cages = [{"id": c.id, "siteId": c.site_id, "siteCode": sites[c.site_id].code, "name": c.name, "room": c.room, "rows": c.rows,
+              "cols": c.cols, "notes": c.notes, "placed": in_cage[c.id]}
+             for c in cage_rows.values() if site != "none" and (not cut or c.site_id == site)]
+    cages.sort(key=lambda c: (c["siteCode"], c["name"]))
+    out = {"racks": shown, "generatedAt": now.isoformat(timespec="seconds"),
+           "sites": [{"id": s.id, "code": s.code, "name": s.name, "notes": s.notes, "racks": per_site[s.id]} for s in sites.values()],
+           "site": None if not cut else {"id": None, "code": None, "name": "Chưa gán site"} if site == "none"
+           else {"id": site, "code": sites[site].code, "name": sites[site].name},
+           "cages": cages}
+    if cut:                                       # these describe the whole organisation, not one site: not computed
+        out.update(omeMissing=None, omeNoTag=None, unplaced=None)
+    else:
+        keys, gone = set(), {}                        # serial_key of listed devices / of decommissioned ones (first id)
+        for k, i, removed in db.query(DcAsset.serial_key, DcAsset.id, DcAsset.removed).filter(DcAsset.serial_key.isnot(None)).order_by(DcAsset.id):
+            if k and removed:
+                gone.setdefault(k, i)
+            elif k:
+                keys.add(k)
+        unplaced = dict(db.query(DcAsset.category, func.count()).filter(DcAsset.rack_id.is_(None), DcAsset.removed.is_(False))
+                        .group_by(DcAsset.category).all())
+        todo = [d for d in ome["devices"] if norm_serial(d.service_tag) not in keys]
+        missing = [{"sourceKey": d.source_key, "deviceId": d.device_id, "name": d.name, "serviceTag": d.service_tag,
+                    "model": d.model, "idracIp": d.idrac_ip, "removedAssetId": gone.get(norm_serial(d.service_tag))}
+                   for d in todo if not is_junk_serial(d.service_tag)]
+        out.update(omeMissing=missing, omeNoTag=len(todo) - len(missing), unplaced=unplaced)
+    return {**out, "kpis": text.kpis(out), "worst": worst("ok", *(r["level"] for r in shown))}
 
 
-def fit(db: Session, now: dt.datetime, u: int, w: int) -> Dict[str, Any]:
-    return {"u": u, "w": w, **calc.fit(report(db, now)["racks"], u, w)}
+def fit(db: Session, now: dt.datetime, u: int, w: int, site: Any = None) -> Dict[str, Any]:
+    return {"u": u, "w": w, **calc.fit(report(db, now, site)["racks"], u, w)}
 
 
 def seed_demo(db: Session) -> None:
@@ -190,13 +342,21 @@ def seed_demo(db: Session) -> None:
     devices. Skipped when a rack exists, when demo devices were seeded before (admin deleted the racks) and when real
     devices are listed."""
     demo = DcAsset.asset_key.like("demo:%")
-    if db.query(DcRack.id).first() or db.query(DcAsset.id).filter(demo).first() or db.query(DcAsset.id).filter(~demo).first():
+    if db.query(DcRack.id).first() or db.query(DcSite.id).first() or db.query(DcAsset.id).filter(demo).first() or db.query(DcAsset.id).filter(~demo).first():
         return
     from ..config import get_settings
     if any(c.demo for c in get_settings().hardware()) and not db.query(HwDeviceState.id).first():
         return                                    # wait for the first demo OME sync so R01 can use its servers
-    r1, r2, r3 = (DcRack(name=n, location="Phòng máy DEMO", u_count=42, power_kw=kw, warn_pct=80, updated_by="demo")
-                  for n, kw in (("DEMO-R01", 8.0), ("DEMO-R02", 6.0), ("DEMO-R03", None)))
+    dc, dr = DcSite(code="DC", name="Data Center DEMO", updated_by="demo"), DcSite(code="DR", name="DR DEMO", updated_by="demo")
+    db.add_all([dc, dr])
+    db.flush()
+    cage = DcCage(site_id=dc.id, name="DEMO-CAGE-1", room="Phòng máy DEMO", rows=2, cols=4, updated_by="demo")
+    db.add(cage)
+    db.flush()
+    r1, r2, r3 = (DcRack(name=n, location="Phòng máy DEMO", u_count=42, power_kw=kw, warn_pct=80, updated_by="demo", site_id=site.id,
+                         **pos) for n, kw, site, pos in (("DEMO-R01", 8.0, dc, dict(cage_id=cage.id, grid_row=1, grid_col=1)),
+                                                         ("DEMO-R02", 6.0, dc, dict(cage_id=cage.id, grid_row=1, grid_col=2)),
+                                                         ("DEMO-R03", None, dr, {})))
     db.add_all([r1, r2, r3])
     db.flush()
     spec = []                                     # (rack, device, serial, u_start, u_height, declared W)

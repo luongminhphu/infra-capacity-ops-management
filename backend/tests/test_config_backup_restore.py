@@ -15,6 +15,7 @@ from app.database import Base, SessionLocal
 from app.models import AppSetting, AuditLog, DataSource, User, UserPref
 from app.correlation.models import XcheckFinding
 from app.owners.models import OwnerProposal, OwnerRule, System
+from app.racks.models import DcCage, DcRack, DcSite
 from app.security import hash_password
 from app.spend.models import (Contract, ContractPayment, OpexItem, SpendCategory, SpendNotifyChannel, SpendSequence,
                               SpendVendor)
@@ -87,6 +88,13 @@ def src(app_):  # noqa: F811
     s.add(sysm)
     s.flush()
     s.add(OwnerRule(match_kind="folder", pattern="/b3", system_id=sysm.id))
+    site = DcSite(code="B3", name="Site B3")                    # RD-1: site -> cage -> rack in a cell survive a round trip
+    s.add(site)
+    s.flush()
+    cage = DcCage(site_id=site.id, name="Cage B3", rows=2, cols=2)
+    s.add(cage)
+    s.flush()
+    s.add(DcRack(name="B3-R1", site_id=site.id, cage_id=cage.id, grid_row=2, grid_col=1))
     vendor, cat = SpendVendor(name="NCC B3", name_norm="ncc b3"), SpendCategory(code="B3CAT", name="Loại B3", grp="other")
     s.add_all([vendor, cat])
     s.flush()
@@ -172,6 +180,8 @@ def test_round_trip_all_groups(admin, src):  # noqa: F811
     row = s.query(OpexItem).filter_by(code="OPX-B3-2").one()
     assert s.get(OpexItem, row.renewed_from_id).code == "OPX-B3-1"            # self reference restored
     assert s.query(DataSource).filter_by(key="b3-vc").one().password_enc.startswith("f1:")
+    rk = s.query(DcRack).filter_by(name="B3-R1").one()
+    assert (rk.grid_row, rk.grid_col, s.get(DcCage, rk.cage_id).name, s.get(DcSite, rk.site_id).code) == (2, 1, "Cage B3", "B3")
     assert secrets_box.decrypt(s.query(SpendNotifyChannel).one().webhook_enc) == HOOK
     assert s.query(AppSetting).filter_by(key="spend.state.b3keep").one().value == "x"       # run state never touched
     audit = s.query(AuditLog).filter_by(action="config_backup.restore").order_by(AuditLog.id.desc()).first()

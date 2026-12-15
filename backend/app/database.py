@@ -93,6 +93,8 @@ def ensure_schema() -> None:
                       ("approved_by", "VARCHAR(255)"), ("imported", "BOOLEAN DEFAULT FALSE")],
         "spend_notify_channels": [("ops_alerts", "BOOLEAN DEFAULT FALSE"), ("ops_min_level", "VARCHAR(8)"), ("chat_id", "VARCHAR(64)")],
         "budget_plan_lines": [("detail", "VARCHAR(1000)"), ("plan_assets", "TEXT")],
+        "dc_rack": [("cage_id", "INTEGER REFERENCES dc_cage(id) ON DELETE SET NULL"), ("grid_row", "INTEGER"),
+                    ("grid_col", "INTEGER"), ("site_id", "INTEGER REFERENCES dc_site(id)")],
         "dc_assets": [("disposed_on", "DATE"), ("exit_kind", "VARCHAR(16)"),
                       ("rack_id", "INTEGER REFERENCES dc_rack(id) ON DELETE SET NULL"), ("u_start", "INTEGER"),
                       ("u_height", "INTEGER"), ("power_w", "INTEGER")],
@@ -288,7 +290,11 @@ RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_a
                   ("itsm_label_map", "ck_itsm_label_field"),
                   ("doc_links", "ck_doc_link_one"),       # v2 also counts opex_id
                   ("contracts", "ck_contract_final"),     # v2: signed without Final (old contract archived from its scan)
-                  ("itsm_label_map", "uq_itsm_label_map"))       # old UNIQUE(label_norm): replaced by index uq_itsm_label_map_tpl
+                  ("itsm_label_map", "uq_itsm_label_map"),       # old UNIQUE(label_norm): replaced by index uq_itsm_label_map_tpl
+                  ("dc_rack", "dc_rack_name_key"))               # old UNIQUE(name): replaced by index uq_dc_rack_site_name
+
+
+RETIRED_GUARDS = {"uq_itsm_label_map": "uq_itsm_label_map_tpl", "dc_rack_name_key": "uq_dc_rack_site_name"}
 
 
 def _drop_retired_checks(conn) -> None:
@@ -301,9 +307,10 @@ def _drop_retired_checks(conn) -> None:
     for table, name in RETIRED_CHECKS:
         if table not in tables:
             continue
-        if name == "uq_itsm_label_map" and not conn.execute(text(           # never leave the table without a unique label key
+        guard = RETIRED_GUARDS.get(name)       # never leave the table without its replacement unique key
+        if guard and not conn.execute(text(
                 "SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
-                "WHERE c.relname = 'uq_itsm_label_map_tpl' AND i.indisvalid AND i.indisunique")).first():
+                "WHERE c.relname = :n AND i.indisvalid AND i.indisunique"), {"n": guard}).first():
             continue
         conn.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {name}"))
 

@@ -544,10 +544,16 @@
   api.racks = {
     'listRacks': _apiFn('GET', '/racks', [], 'racks.listRacks'),
     'createRack': _apiFn('POST', '/racks', [], 'racks.createRack'),
+    'createCage': _apiFn('POST', '/racks/cages', [], 'racks.createCage'),
+    'deleteCage': _apiFn('DELETE', '/racks/cages/{cage_id}', ['cage_id'], 'racks.deleteCage'),
+    'updateCage': _apiFn('PUT', '/racks/cages/{cage_id}', ['cage_id'], 'racks.updateCage'),
     'fit': _apiFn('GET', '/racks/fit', [], 'racks.fit'),
     'place': _apiFn('PUT', '/racks/placement/{asset_id}', ['asset_id'], 'racks.place'),
     'reportPdf': _apiFn('GET', '/racks/report.pdf', [], 'racks.reportPdf'),
     'reportXlsx': _apiFn('GET', '/racks/report.xlsx', [], 'racks.reportXlsx'),
+    'createSite': _apiFn('POST', '/racks/sites', [], 'racks.createSite'),
+    'deleteSite': _apiFn('DELETE', '/racks/sites/{site_id}', ['site_id'], 'racks.deleteSite'),
+    'updateSite': _apiFn('PUT', '/racks/sites/{site_id}', ['site_id'], 'racks.updateSite'),
     'deleteRack': _apiFn('DELETE', '/racks/{rack_id}', ['rack_id'], 'racks.deleteRack'),
     'updateRack': _apiFn('PUT', '/racks/{rack_id}', ['rack_id'], 'racks.updateRack'),
   };
