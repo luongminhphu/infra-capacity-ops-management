@@ -20,6 +20,7 @@ import random
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..config import NetBackupConfig
+from ..shared.identity import short_name
 from ..timeutil import to_vn_date, vn_to_utc
 
 DAY = dt.timedelta(days=1)
@@ -303,6 +304,17 @@ def pools_payload(cfg: NetBackupConfig, at: Optional[dt.datetime] = None) -> Lis
 # status -> try-log message of the failing line; other failures get a generic one
 _TRY_MESSAGES = {129: "Disk storage unit is full", 2074: "Disk volume is down", 58: "can't connect to client",
                  48: "client hostname could not be found", 196: "client backup was not attempted because backup window closed"}
+
+
+def host_services_payload(cfg: NetBackupConfig, hosts: List[str]) -> Dict[str, Dict[str, Any]]:
+    """`/admin/hosts/{uuid}/services` documents per short host name (FX-2): every essential service runs; a media server has the
+    non-essential `spad` STOPPED (normal, must not raise a level)."""
+    primary = short_name(cfg.host)
+    def doc(host: str) -> Dict[str, Any]:
+        return {"data": [{"type": "service", "id": n, "attributes": {"displayName": n, "startUp": "Boot",
+                          "status": "STOPPED" if n == "spad" and host != primary else "RUNNING"}}
+                         for n in ("bpcd", "vmd", "nbrmms", "nbsl", "nbsvcmon", "nbcctd", "spad")]}
+    return {h: doc(h) for h in hosts}
 
 
 def try_logs_payload(cfg: NetBackupConfig, job: Dict[str, Any]) -> List[Dict[str, Any]]:

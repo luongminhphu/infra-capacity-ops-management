@@ -152,3 +152,11 @@ def parse_instance(item: Dict[str, Any]) -> Dict[str, Any]:
             "states": [{"node": _s(s.get("node")), "status": _s(s.get("status")), "message": _s(s.get("message"), 200)}
                        for s in states],
             "ips": [i for i in (_s(n.get("ipaddress")) for n in _list(item.get("networks"))) if i], "volumes": vols}
+
+
+def parse_services(doc: Any) -> Dict[str, Any]:
+    """`health/services`: {local-svc, cluster-svc, instances, enabled, last-checked} → one flat list (name, state, description)."""
+    d = doc if isinstance(doc, dict) else {}
+    rows = [{"name": _s(x.get("service-name"), 128), "state": _int(x.get("state")), "description": _s(x.get("description"), 200)}
+            for k in ("local-svc", "cluster-svc", "instances") for x in _list(d.get(k)) if _s(x.get("service-name"), 128)]
+    return {"enabled": d["enabled"] if isinstance(d.get("enabled"), bool) else None, "lastChecked": _ts(d.get("last-checked")), "services": rows}

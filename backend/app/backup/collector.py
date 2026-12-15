@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from .. import data_access
 from ..config import NetBackupConfig, Settings, get_settings
-from ..models import BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun, BackupTryLog
+from ..models import BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun, BackupTryLog, NbuHostService
 from . import analysis
 from . import client as nbu_client
 from . import status_codes as nbu_status
@@ -35,6 +35,7 @@ TRY_LOG_KEEP = dt.timedelta(days=14)
 TRY_LOG_WINDOW = dt.timedelta(hours=24)
 TRY_LOG_JOBS = 15                         # representative failed jobs read per sync
 TRY_LOG_BUDGET = 120.0                    # seconds for the whole try-log step (the source lock is held meanwhile)
+NBU_HOST_KEEP = dt.timedelta(days=7)         # a Flex host stays in nbu_host_service this long after it leaves the instance list
 TRY_LOG_DENIED = "Không đọc được try-log (thiếu quyền VIEW job / bản NetBackup không hỗ trợ)"
 
 
@@ -283,6 +284,46 @@ def _sync_try_logs(db: Session, cfg: NetBackupConfig, run: BackupSyncRun, now: d
         db.rollback()
 
 
+def _sync_host_services(db: Session, cfg: NetBackupConfig, now: dt.datetime) -> None:
+    """Service state of the NetBackup hosts that run on Flex (FX-2): one row per host, `bad_streak` counts reads in a row that were a
+    problem (an essential service stopped, or readable before and not now). Read-only GETs, own session, no DB transaction while waiting."""
+    from ..flex import service as fx
+    hosts = fx.nbu_service_hosts(db, cfg.key)
+    rows = {r.host: r for r in db.query(NbuHostService).filter(NbuHostService.nbu_key == cfg.key)}
+    for h in rows.keys() - set(hosts):             # a host missing from one read of the instances is kept for a week (F1)
+        if rows[h].read_at is None or now - rows[h].read_at > NBU_HOST_KEEP:
+            db.delete(rows[h])
+    if not hosts:
+        db.commit()
+        return
+    known = {h: getattr(rows.get(h), "uuid", None) for h in hosts}
+    db.commit()                                   # keep the deletes; no transaction stays open across the network
+    if cfg.demo:
+        read = {h: {"uuid": None, "services": nbu_client.parse_host_services(d), "error": None, "kind": "ok"}
+                for h, d in demo_generator.host_services_payload(cfg, hosts).items()}
+    else:                                          # raises on ICO's own network / permission problem: the caller logs it, no row changes
+        read = nbu_client.collect_host_services(cfg, known)
+    rows = {r.host: r for r in db.query(NbuHostService).filter(NbuHostService.nbu_key == cfg.key)}
+    for h, r in read.items():
+        row = rows.get(h) or NbuHostService(nbu_key=cfg.key, host=h, bad_streak=0)
+        db.add(row)
+        row.uuid, row.read_at, row.error = r["uuid"], now, r["error"]
+        services = r["services"]
+        if services is None:
+            # only "the primary cannot reach it" counts; 404 / not listed = unknown, which is no problem either: the streak restarts
+            row.bad_streak = (row.bad_streak or 0) + 1 if r["kind"] == "unreachable" and row.last_ok_at is not None else 0
+            continue
+        row.services_json = json.dumps(services, ensure_ascii=False)
+        names = {x["name"] for x in services}
+        if not names.issuperset(nbu_client.ESSENTIAL_SERVICES):   # an empty / odd answer is not "all fine": unknown (nbu_service_state
+            row.bad_streak = 0                                    # names what is missing), no last_ok_at, streak restarts
+            continue
+        row.last_ok_at = now
+        stopped = any(x["name"] in nbu_client.ESSENTIAL_SERVICES and x["status"] == "STOPPED" for x in services)
+        row.bad_streak = (row.bad_streak or 0) + 1 if stopped else 0
+    db.commit()
+
+
 def _purge(db: Session, cfg: NetBackupConfig, settings: Settings, now: dt.datetime) -> None:
     """Keep the configured days of backup history (Settings → Lưu trữ dữ liệu; BACKUP_RETENTION_DAYS is the default, 183 = 6 months, decision 16/11/2026):
     jobs, sync runs and storage snapshots older than that go; policy snapshots after 14 days (only
@@ -356,6 +397,11 @@ def _sync_netbackup_locked(db: Session, cfg: NetBackupConfig, settings: Settings
             _sync_try_logs(db, cfg, run, now)
         except Exception as exc:  # noqa: BLE001 — jobs are committed; the evidence step never turns the sync into an error
             logger.warning("NetBackup %s: try-log step failed (%s)", cfg.key, type(exc).__name__)   # no exc_info: SQL params carry log text
+            db.rollback()
+        try:
+            _sync_host_services(db, cfg, now)
+        except Exception as exc:  # noqa: BLE001 — the service step never turns the sync into an error
+            logger.warning("NetBackup %s: host service step failed (%s)", cfg.key, type(exc).__name__)
             db.rollback()
         logger.info("Synced NetBackup %s: %d jobs, %d policies, %d pools", cfg.key, run.jobs_fetched, len(policies), len(pools))
         return run

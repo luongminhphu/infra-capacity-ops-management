@@ -1,0 +1,7 @@
+{"hosts": [
+ {"uuid": "aaaaaaaa-1111-4222-8333-444444444444", "hostName": "nbu-primary.example.local", "nbuHostType": "PRIMARY_SERVER", "machineNbuType": "NOT_DEFINED", "osType": "UNIX", "nbuVersion": "NetBackup_11.0"},
+ {"uuid": "11111111-2222-4333-8444-555555555555", "hostName": "nbu-media.example.local", "nbuHostType": "MEDIA_SERVER", "machineNbuType": "NOT_DEFINED", "osType": "UNIX", "nbuVersion": "NetBackup_11.0"},
+ {"uuid": "bbbbbbbb-1111-4222-8333-444444444444", "hostName": "nbu-worm.example.local", "nbuHostType": "MEDIA_SERVER", "machineNbuType": "MSDP_CONTAINER", "osType": "UNIX", "nbuVersion": "NetBackup_11.0"},
+ {"uuid": "../../config/policies", "hostName": "bad-uuid.example.local", "nbuHostType": "MEDIA_SERVER"},
+ {"uuid": "cccccccc-1111-4222-8333-444444444444", "hostName": "app-db01", "nbuHostType": "CLIENT"}
+]}

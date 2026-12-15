@@ -84,7 +84,7 @@ EXCLUDED: Dict[str, str] = {
          "contention_state cfg_fact_state vc_access_state vc_perm_state vc_license_state vc_license_assign ds_scan_state ds_file_finding vlcm_source_state vlcm_host_state"),
     **_x("thu thập backup NetBackup",
          "backup_jobs backup_policy_snapshots backup_storage_snapshots backup_sync_runs backup_image "
-         "backup_image_state backup_try_log"),
+         "backup_image_state backup_try_log nbu_host_service"),
     **_x("thu thập storage / phần cứng / IPAM / giám sát / endpoint / agent / ServiceDesk",
          "storage_alert_states storage_array_states storage_volume_states hw_alert hw_component_health "
          "hw_device_inventory hw_device_state hw_disk_state hw_firmware_state hw_part_state hw_power_state hw_source_state "

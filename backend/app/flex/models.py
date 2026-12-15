@@ -38,6 +38,7 @@ class FlexNode(Base):
     hw_error_code = Column(String(64))     # appliance still gathering hardware data (health/hardware answered an error body)
     hw_error_message = Column(Text)
     hw_last_failed = Column(DateTime)
+    services_json = Column(Text)           # parse_services result of health/services (FX-2); None = never read
 
 
 class FlexComponent(Base):
@@ -63,3 +64,4 @@ from ..shared.stored_text import json_column as _json  # noqa: E402
 _json(FlexSourceState.storage_json, dict, "Dung lượng Flex")
 _json(FlexSourceState.instances_json, list, "Instance Flex")
 _json(FlexComponent.props_json, dict, "Thuộc tính linh kiện Flex")
+_json(FlexNode.services_json, dict, "Dịch vụ appliance Flex")

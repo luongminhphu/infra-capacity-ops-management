@@ -19,13 +19,14 @@ import logging
 import re
 import os
 import ssl
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from ..config import NetBackupConfig
-from ..shared.identity import nbu_client_key
+from ..shared.identity import nbu_client_key, short_name
 from ..shared import netretry
 from ..timeutil import to_vn_str
 
@@ -666,6 +667,81 @@ def collect_dr(cfg: NetBackupConfig, since: dt.datetime) -> Tuple[List[Dict[str,
         return c.fetch_images(since), c.fetch_storage_units()
     finally:
         c.logout()
+
+
+MAX_SERVICE_HOSTS = 10
+SERVICE_BUDGET_SECONDS = 120
+_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+ESSENTIAL_SERVICES = ("bpcd", "vmd", "nbrmms", "nbsl", "nbsvcmon")      # services of a NetBackup media server (sample read, FX-2)
+
+
+def parse_host_services(doc: Any) -> List[Dict[str, Any]]:
+    """`GET /admin/hosts/{uuid}/services` → [{name, status (upper), startUp}] (strings cut to 64)."""
+    items = doc.get("data") if isinstance(doc, dict) else None
+    out = []
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict):
+            continue
+        a = it.get("attributes") if isinstance(it.get("attributes"), dict) else {}
+        name = str(it.get("id") or a.get("displayName") or "")[:64]
+        if name:
+            out.append({"name": name, "status": str(a.get("status") or "").upper()[:64], "startUp": str(a.get("startUp") or "")[:64]})
+    return out
+
+
+def _raise_own(exc: "NetBackupError") -> None:
+    """A network / timeout error or 401 / 403 is ICO's own problem, not the host's: re-raise it."""
+    if exc.status is None or exc.status in (401, 403):
+        raise exc
+
+
+def collect_host_services(cfg: NetBackupConfig, hosts: Dict[str, Optional[str]]) -> Dict[str, Dict[str, Any]]:
+    """{short host name: {uuid, services | None, error | None, kind}} for at most MAX_SERVICE_HOSTS hosts — read-only GETs (/config/hosts only
+    when a uuid is missing, then /admin/hosts/{uuid}/services) in their own session (FX-2). The uuid is checked before it goes in a path.
+    kind: ok · unknown (404, host not listed, other answer — says nothing about the host) · unreachable (status >= 500, e.g. NBU 21).
+    A network / timeout error or 401 / 403 is ICO's own problem: it is raised, nothing is stored. Hosts left when SERVICE_BUDGET_SECONDS
+    runs out are missing from the result."""
+    wanted = dict(list(hosts.items())[:MAX_SERVICE_HOSTS])
+    started = time.monotonic()
+    c = NetBackupClient(cfg)
+    c.login()
+    out: Dict[str, Dict[str, Any]] = {}
+
+    def unknown(error: str, uuid: Optional[str] = None) -> Dict[str, Any]:
+        return {"uuid": uuid, "services": None, "error": error[:300], "kind": "unknown"}
+    try:
+        ids = {h: u for h, u in wanted.items() if u and _UUID.fullmatch(u)}
+        listing: Optional[str] = None
+        if len(ids) < len(wanted):
+            try:
+                for it in (c.get("/config/hosts") or {}).get("hosts") or []:
+                    if not isinstance(it, dict) or str(it.get("nbuHostType") or "").upper() == "CLIENT":
+                        continue
+                    u, short = it.get("uuid"), short_name(it.get("hostName"))
+                    if short in wanted and short not in ids and isinstance(u, str) and _UUID.fullmatch(u):
+                        ids[short] = u
+            except NetBackupError as exc:
+                _raise_own(exc)
+                listing = str(exc)
+        for h in wanted:
+            if time.monotonic() - started > SERVICE_BUDGET_SECONDS:
+                break
+            if h not in ids:
+                out[h] = unknown(listing or "Không thấy host trong /config/hosts")
+                continue
+            try:
+                out[h] = {"uuid": ids[h], "services": parse_host_services(c.get(f"/admin/hosts/{ids[h]}/services")), "error": None, "kind": "ok"}
+            except NetBackupError as exc:
+                _raise_own(exc)
+                if exc.status >= 500:
+                    out[h] = {"uuid": ids[h], "services": None, "error": str(exc)[:300], "kind": "unreachable"}
+                else:                                  # 404 = stale uuid: drop it so the next round asks /config/hosts again
+                    out[h] = unknown(str(exc), ids[h] if exc.status != 404 else None)
+    finally:
+        c.logout()
+    return out
 
 
 def collect(cfg: NetBackupConfig, since: dt.datetime) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[str]]:

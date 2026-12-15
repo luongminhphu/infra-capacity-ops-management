@@ -1,0 +1,1 @@
+{"local-svc": [{"service-name": "autosupport-client", "state": 2, "interval-state": 0, "description": "This service monitors the appliance hardware and software components for AutoSupport."}], "enabled": true, "node": "flex-node-01", "last-checked": 1797318018, "last-responded": 1797318077}

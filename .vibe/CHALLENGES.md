@@ -1,3 +1,14 @@
+# CHALLENGES — FX-2 Gate 2 (Fable, 15/12): PASS WITH CONCERNS — Opus sửa qua FX2-T2
+- Gate 1 (15/12): xem project file `flex-diag/fx2-plan.md` mục RESOLVE; chủ SP bỏ `/v1/tasks`.
+- F1 [Major] `/v3/instances` lỗi một lượt xoá `nbu_host_service` → Accepted: instances None giữ bản cũ; xoá host vắng > 7 ngày.
+- F2 [Major] phản hồi rỗng / lạ thành AN TOÀN → Accepted: ok chỉ khi đủ 5 dịch vụ thiết yếu RUNNING; thiếu = không xác định, không đặt last_ok_at.
+- F3 [Major] lỗi quyền / mạng của ICO thành "không nối được" → Accepted: 401/403/mạng dừng vòng, 404 tra lại uuid, chỉ 5xx tính; ngân sách 120 s; bỏ host CLIENT.
+- F4 [Minor] đếm theo lượt, không theo thời gian → Accepted một phần: ghi tài liệu; đổi sang thời gian Deferred (cần cột mới).
+- F5 [Minor] lastChecked lệch múi giờ → Accepted (to_iso_utc).
+- F6 [Minor] dữ liệu > 24 giờ làm sự cố tự đóng → Accepted: giữ mức + "Dữ liệu cũ từ …".
+- F7 [Minor] demo crit thường trực, short_name, orphans, tách tiêu đề trong _actions → Accepted. Phiên login riêng (khác G1-F2): Rejected — theo tiền lệ `collect_dr`, phiên riêng tách lỗi khỏi đồng bộ job.
+- Q1 primary chưa có mẫu → Accepted: primary dừng dịch vụ không gán mức tới khi có mẫu. Q2 thời gian trả status 21: đo trên hệ thống thật (ngân sách 120 s chặn trên). Q3 đưa dịch vụ NBU vào khối Phân tích & đề xuất: Deferred (lý do node đã vào Inbox / Vấn đề / PDF / Excel).
+
 # CHALLENGES — AG Mất liên lạc (14/12)
 Gate 1: PASS WITH CONCERNS.
 ## F1 [Major] Ransomware `patch` (ô PMP) đổi theo — Accepted: hệ quả chủ ý (D-AG5), ghi tài liệu + mô tả PR, thêm test ô PMP offline còn hạn = ok.

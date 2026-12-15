@@ -491,6 +491,22 @@ class BackupTryLog(Base):
     fetched_at = Column(DateTime, nullable=False, default=utcnow)
 
 
+class NbuHostService(Base):
+    """NetBackup service state of one media server / primary running on Flex (FX-2); latest read per host."""
+    __tablename__ = "nbu_host_service"
+    __table_args__ = (UniqueConstraint("nbu_key", "host", name="uq_nbu_host_service"),)
+
+    id = Column(Integer, primary_key=True)
+    nbu_key = Column(String(64), nullable=False)
+    host = Column(String(255), nullable=False)
+    uuid = Column(String(36), nullable=True)
+    read_at = Column(DateTime, nullable=True)
+    last_ok_at = Column(DateTime, nullable=True)
+    error = Column(Text, nullable=True)
+    services_json = Column(Text, nullable=True)
+    bad_streak = Column(Integer, nullable=False, default=0)
+
+
 class BackupScopeRule(Base):
     """Systems that must be backed up (e.g. production only): VM coverage is measured on VMs
     matching any rule. No rows = every VM in the vCenter inventory is in scope."""
@@ -1026,6 +1042,7 @@ _json(LicenseAssessment.result_json, dict, "Kết quả snapshot license", nulla
 _json(BackupPolicySnapshot.clients_json, list, "Danh sách client của policy")
 _json(BackupPolicySnapshot.schedules_json, list, "Danh sách schedule của policy")
 _json(BackupStorageSnapshot.volumes_json, list, "Danh sách volume của disk pool")
+_json(NbuHostService.services_json, list, "Dịch vụ NetBackup của host")
 _csv(BackupScheduleRule.full_days, "Ngày chạy Full", item=r"[0-6]", nullable=False)
 _csv(BackupScheduleRule.incr_days, "Ngày chạy Incremental", item=r"[0-6]", nullable=False)
 _json(DataSource.options, dict, "Tuỳ chọn nguồn dữ liệu")

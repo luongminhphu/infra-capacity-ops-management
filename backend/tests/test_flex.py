@@ -43,7 +43,7 @@ def sent(monkeypatch):
 @pytest.mark.parametrize("path,params", [
     ("/v1/login", None), ("/v1/tokens/metrics", None), ("/v1/nodes/a%2Fb", None), ("/v1/nodes/a/b", None),
     ("/v1/nodes/n1/health/hardware", {"live": "1"}), ("/v1/nodes/n1/health/hardware", {"include": "foo"}),
-    ("/v3/storage", {"include": "luns"}), ("/v1/nodes", {"x": "1"}), ("/v1/nodes/n1/health/services", None)])
+    ("/v3/storage", {"include": "luns"}), ("/v1/nodes", {"x": "1"}), ("/v1/nodes/n1/health/services", {"live": "true"})])
 def test_whitelist_refuses_without_sending(sent, path, params):
     with pytest.raises(FlexError):
         client.FlexClient(CFG).get(path, params)
