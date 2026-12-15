@@ -38,9 +38,11 @@ function bkaNode(n, g) {
   const stale = n.stale ? `<p class="bka-stale">${uiPill('warn', UI_LEVELS.warn[1])} Dữ liệu phần cứng cũ từ ${bkDate(n.lastCached)}; trạng thái linh kiện có thể đã đổi.</p>` : '';
   const facts = [['Serial', n.serial], ['Flex', n.version], ['Firmware', n.firmware], ['BIOS', n.bios], ['IP', n.ip], ['IPMI', n.ipmiIp]].filter(f => f[1])
     .map(f => `<span class="bka-fact"><span class="muted-sub">${f[0]}</span> <span class="mono">${esc(f[1])}</span></span>`).join('');
+  const svc = (n.nbuServices || []).map(s => `<span class="bka-fact">${s.level ? uiLevelPill(s.level) : uiTag('Chưa xác định')} <span class="mono">${esc(s.host)}</span> <span class="muted-sub">${esc(s.text)}</span></span>`).join('');
+  const app = n.applianceServices && (n.applianceServices.services || []).length ? `<p class="muted-sub">Dịch vụ appliance (Flex chưa công bố ý nghĩa mã trạng thái): ${n.applianceServices.services.map(x => `${esc(x.name)} mã ${esc(x.state ?? '—')}`).join(' · ')}${n.applianceServices.lastChecked ? ` · kiểm lúc ${bkDate(n.applianceServices.lastChecked)}` : ''}</p>` : '';
   return `<article class="bka-node" data-bka-node="${esc(n.name)}"><div class="bka-node-h"><div class="panel-title" role="heading" aria-level="3">${esc(n.name)}</div>${uiLevelPill(n.level)}
       ${n.lastCached ? `<span class="muted-sub">Dữ liệu phần cứng lúc ${bkDate(n.lastCached)}</span>` : ''}</div>
-    <div class="bka-facts">${facts}</div>${n.error ? uiNote(`Lần đọc gần nhất lỗi (${uiDateTime(n.polledAt, 'short')}): ${n.error}`, 'warn') : ''}${n.note ? uiNote(n.note) : ''}${hwBox}${stale}${bkaGrid(n, g)}</article>`;
+    <div class="bka-facts">${facts}</div>${svc ? `<div class="bka-facts"><span class="muted-sub">Dịch vụ NetBackup</span>${svc}</div>` : ''}${app}${n.error ? uiNote(`Lần đọc gần nhất lỗi (${uiDateTime(n.polledAt, 'short')}): ${n.error}`, 'warn') : ''}${n.note ? uiNote(n.note) : ''}${hwBox}${stale}${bkaGrid(n, g)}</article>`;
 }
 
 function bkaCapBar(c) {

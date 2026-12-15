@@ -55,6 +55,8 @@ def store(db: Session, cfg: FlexConfig, data: Dict[str, Any], now: dt.datetime) 
         row.polled_at, row.note, row.error = now, n.get("note"), (n.get("error") or None)
         row.hw_error_code, row.hw_error_message, row.hw_last_failed = (
             n.get("hwErrorCode"), n.get("hwErrorMessage"), n.get("hwLastFailed"))
+        if n.get("services") is not None:              # None = keep the previous read
+            row.services_json = json.dumps(n["services"], ensure_ascii=False, default=lambda t: t.isoformat())
         if n.get("error") or n.get("hardware") is None:
             row.last_responded = n.get("lastResponded") or row.last_responded
             continue                                   # unreadable: keep the previous components and cache times

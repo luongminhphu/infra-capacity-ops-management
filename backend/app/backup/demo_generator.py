@@ -305,6 +305,17 @@ _TRY_MESSAGES = {129: "Disk storage unit is full", 2074: "Disk volume is down", 
                  48: "client hostname could not be found", 196: "client backup was not attempted because backup window closed"}
 
 
+def host_services_payload(cfg: NetBackupConfig, hosts: List[str]) -> Dict[str, Dict[str, Any]]:
+    """`/admin/hosts/{uuid}/services` documents per short host name (FX-2): the primary runs the 5 essential services, a media server
+    has nbrmms STOPPED (so the page shows the two-reads rule)."""
+    primary = (cfg.host or "").split(".")[0].lower()
+    def doc(host: str) -> Dict[str, Any]:
+        return {"data": [{"type": "service", "id": n, "attributes": {"displayName": n, "startUp": "Boot",
+                          "status": "STOPPED" if n == "nbrmms" and host != primary else "RUNNING"}}
+                         for n in ("bpcd", "vmd", "nbrmms", "nbsl", "nbsvcmon", "nbcctd")]}
+    return {h: doc(h) for h in hosts}
+
+
 def try_logs_payload(cfg: NetBackupConfig, job: Dict[str, Any]) -> List[Dict[str, Any]]:
     """One try of a failed job as /admin/jobs/{id}/try-logs returns it: INFO chatter, then the line matching the status."""
     status = job.get("status")

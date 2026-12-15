@@ -16,6 +16,7 @@ _ROUTES = (  # (path regex, allowed params)
     (re.compile(r"/v1/nodes"), ({},)),
     (re.compile(rf"/v1/nodes/{_NODE}"), ({},)),
     (re.compile(rf"/v1/nodes/{_NODE}/health/hardware"), ({}, {"include": "all"})),
+    (re.compile(rf"/v1/nodes/{_NODE}/health/services"), ({},)),       # never `live=` (FX-2)
     (re.compile(r"/v3/storage"), ({}, {"include": "enclosures"})),
     (re.compile(r"/v3/instances"), ({},)),
 )
@@ -94,7 +95,7 @@ def _items(doc: Any) -> list:
 
 
 def collect(cfg: FlexConfig) -> Dict[str, Any]:
-    from .parse import hardware_error, parse_instance, parse_node, parse_storage
+    from .parse import hardware_error, parse_instance, parse_node, parse_services, parse_storage
     cli = FlexClient(cfg)
     nodes = []
     for item in _items(cli.get("/v1/nodes")):
@@ -125,6 +126,10 @@ def collect(cfg: FlexConfig) -> Dict[str, Any]:
                     node.update(err)
                 else:
                     node["error"] = str(exc)[:300]
+        try:
+            node["services"] = parse_services(cli.get(base[:-len("hardware")] + "services"))
+        except FlexError:
+            node["services"] = None
         nodes.append(node)
     if not nodes:
         raise FlexError("Flex trả 0 node — giữ dữ liệu lần trước.")

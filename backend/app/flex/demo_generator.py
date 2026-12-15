@@ -5,7 +5,7 @@ import time
 from typing import Any, Dict, List
 
 from . import FlexConfig
-from .parse import parse_instance, parse_node, parse_storage
+from .parse import parse_instance, parse_node, parse_services, parse_storage
 
 NODE = "flex-demo-n1"
 TB = 10 ** 12
@@ -41,7 +41,9 @@ def collect(cfg: FlexConfig) -> Dict[str, Any]:
     cached = time.time() - 300
     node = parse_node({"name": NODE, "serial-number": "DEMOFLEX5360", "state": "RUNNING", "version": "6.0", "ipaddress": "10.250.0.11",
                        "firmware-version": "-", "bios-version": "BIOS-2.1", "ipmi": {"ip-addresses": ["10.250.0.21"]}})
-    node.update(hardware=_hardware(False, cached), faults=_hardware(True, cached), note=None, error=None)
+    node.update(hardware=_hardware(False, cached), faults=_hardware(True, cached), note=None, error=None,
+                services=parse_services({"local-svc": [{"service-name": "autosupport-client", "state": 2, "description": "AutoSupport monitor"}],
+                                         "enabled": True, "last-checked": cached}))
     storage = parse_storage({"capacity": 1000 * TB, "reserved": 40 * TB, "allocated": 620 * TB, "available": 340 * TB,
                              "enclosures": [{"id": "0", "capacity": 500 * TB, "internal": True, "primary": True},
                                             {"id": "1", "capacity": 500 * TB, "internal": False, "primary": False}]})

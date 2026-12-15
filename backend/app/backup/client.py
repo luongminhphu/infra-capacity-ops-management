@@ -25,7 +25,7 @@ import urllib.request
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from ..config import NetBackupConfig
-from ..shared.identity import nbu_client_key
+from ..shared.identity import nbu_client_key, short_name
 from ..shared import netretry
 from ..timeutil import to_vn_str
 
@@ -666,6 +666,56 @@ def collect_dr(cfg: NetBackupConfig, since: dt.datetime) -> Tuple[List[Dict[str,
         return c.fetch_images(since), c.fetch_storage_units()
     finally:
         c.logout()
+
+
+MAX_SERVICE_HOSTS = 10
+_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def parse_host_services(doc: Any) -> List[Dict[str, Any]]:
+    """`GET /admin/hosts/{uuid}/services` → [{name, status (upper), startUp}] (strings cut to 64)."""
+    items = (doc or {}).get("data") if isinstance(doc, dict) else None
+    out = []
+    for it in items if isinstance(items, list) else []:
+        a = it.get("attributes") if isinstance(it, dict) and isinstance(it.get("attributes"), dict) else {}
+        name = str(it.get("id") or a.get("displayName") or "")[:64] if isinstance(it, dict) else ""
+        if name:
+            out.append({"name": name, "status": str(a.get("status") or "").upper()[:64], "startUp": str(a.get("startUp") or "")[:64]})
+    return out
+
+
+def collect_host_services(cfg: NetBackupConfig, hosts: Dict[str, Optional[str]]) -> Dict[str, Dict[str, Any]]:
+    """{short host name: {uuid, services | None, error | None}} for at most MAX_SERVICE_HOSTS hosts — read-only GETs (/config/hosts only
+    when a uuid is missing, then /admin/hosts/{uuid}/services) in their own session (FX-2). The uuid is checked before it goes in a path."""
+    wanted = dict(list(hosts.items())[:MAX_SERVICE_HOSTS])
+    c = NetBackupClient(cfg)
+    c.login()
+    out: Dict[str, Dict[str, Any]] = {}
+    try:
+        ids = {h: u for h, u in wanted.items() if u and _UUID.fullmatch(u)}
+        if len(ids) < len(wanted):
+            try:
+                for it in (c.get("/config/hosts") or {}).get("hosts") or []:
+                    u = it.get("uuid") if isinstance(it, dict) else None
+                    short = short_name(it.get("hostName")) if isinstance(it, dict) else ""
+                    if short in wanted and short not in ids and isinstance(u, str) and _UUID.fullmatch(u):
+                        ids[short] = u
+            except NetBackupError as exc:
+                for h in wanted.keys() - ids.keys():
+                    out[h] = {"uuid": None, "services": None, "error": str(exc)[:300]}
+        for h in wanted:
+            if h in out:
+                continue
+            if h not in ids:
+                out[h] = {"uuid": None, "services": None, "error": "Không thấy host trong /config/hosts"}
+                continue
+            try:
+                out[h] = {"uuid": ids[h], "services": parse_host_services(c.get(f"/admin/hosts/{ids[h]}/services")), "error": None}
+            except NetBackupError as exc:
+                out[h] = {"uuid": ids[h], "services": None, "error": str(exc)[:300]}
+    finally:
+        c.logout()
+    return out
 
 
 def collect(cfg: NetBackupConfig, since: dt.datetime) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[str]]:
