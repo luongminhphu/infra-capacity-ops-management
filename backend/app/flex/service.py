@@ -35,6 +35,7 @@ CAPACITY_NOTE = "Flex chỉ cho biết dung lượng cấp phát, không cho bi�
 MEDIA_APPS = ("NetBackupMaster", "NetBackupMedia")
 ESSENTIAL_NBU = ("bpcd", "vmd", "nbrmms", "nbsl", "nbsvcmon")      # services of a NetBackup media server (sample read, FX-2)
 NBU_SERVICE_STALE = dt.timedelta(hours=24)
+NBU_MISSING = "Thiếu dịch vụ trong phản hồi: "       # nbu_host_service.error when the answer lacks an essential service (set by backup/collector)
 
 
 def capacity_level(alloc_pct: Optional[float], available: Optional[float]) -> str:
@@ -90,17 +91,19 @@ def _type(i: Dict[str, Any]) -> str:
 
 def _issue(src: str, node: str, r: Dict[str, Any]) -> Dict[str, Any]:
     return {"id": fnv_code("FLX", src, node, r["kind"], r["ref"]), "node": node,
-            **{k: r[k] for k in ("kind", "ref", "level", "title", "summary", "since")}}
+            **{k: r[k] for k in ("kind", "ref", "level", "title", "summary", "since", "stopped") if k in r}}
 
 
-def nbu_service_state(row: Any, now: dt.datetime) -> Dict[str, Any]:
-    """Level of one NetBackup host's service read (`nbu_host_service` row): essential service stopped on 2 reads in a row → crit; was readable,
-    now not readable on 2 reads in a row → bad; never readable (e.g. status 21) or the read older than 24 h → no level."""
+def nbu_service_state(row: Any, now: dt.datetime, primary: bool = False) -> Dict[str, Any]:
+    """Level of one NetBackup host's service read (`nbu_host_service` row): all 5 essential services present and RUNNING → ok; one STOPPED on
+    2 reads in a row → crit (a primary has no sample yet: no level); was readable, now status >= 500 on 2 reads in a row → bad; missing
+    names / odd status / never readable → no level; data older than 24 h keeps its level with a prefix."""
     out = {"host": row.host, "level": None, "stopped": [], "text": "", "readAt": row.read_at, "lastOkAt": row.last_ok_at, "error": row.error}
     streak = row.bad_streak or 0
-    if row.read_at is None or now - row.read_at > NBU_SERVICE_STALE:
-        out["text"] = "chưa đọc / dữ liệu cũ"
-    elif row.error:
+    if row.read_at is None:
+        out["text"] = "chưa đọc"
+        return out
+    if row.error and not row.error.startswith(NBU_MISSING):
         if row.last_ok_at is None:
             out["text"] = f"chưa đọc được: {row.error}"
         elif streak >= 2:
@@ -108,20 +111,31 @@ def nbu_service_state(row: Any, now: dt.datetime) -> Dict[str, Any]:
         else:
             out["text"] = "lỗi đọc lần đầu, chờ lượt sau"
     else:
-        out["stopped"] = [x["name"] for x in _json(row.services_json, []) if x.get("name") in ESSENTIAL_NBU and x.get("status") == "STOPPED"]
-        if not out["stopped"]:
+        svcs = {x.get("name"): x.get("status") for x in _json(row.services_json, [])}
+        missing = [n for n in ESSENTIAL_NBU if n not in svcs]
+        odd = [f"{n}={svcs[n]}" for n in ESSENTIAL_NBU if n in svcs and svcs[n] not in ("RUNNING", "STOPPED")]
+        out["stopped"] = [n for n in ESSENTIAL_NBU if svcs.get(n) == "STOPPED"]
+        if missing:
+            out["text"] = "phản hồi thiếu dịch vụ thiết yếu: " + ", ".join(missing)
+        elif odd:
+            out["text"] = "trạng thái lạ: " + ", ".join(odd)
+        elif not out["stopped"]:
             out.update(level="ok", text="các dịch vụ thiết yếu đang chạy")
+        elif primary:
+            out["text"] = "dịch vụ dừng: " + ", ".join(out["stopped"]) + " (chưa có mẫu primary, chưa gán mức)"
         elif streak >= 2:
             out.update(level="crit", text="dừng: " + ", ".join(out["stopped"]))
         else:
             out["text"] = "dịch vụ thiết yếu dừng, lần đọc đầu, chờ lượt sau"
+    if now - row.read_at > NBU_SERVICE_STALE:
+        out["text"] = f"Dữ liệu cũ từ {to_vn_str(row.read_at)}: " + out["text"]
     return out
 
 
 def _nbu_reason(s: Dict[str, Any]) -> Dict[str, Any]:
     if s["level"] == "crit":
         t = f"Dịch vụ NetBackup dừng trên {s['host']}: " + ", ".join(s["stopped"])
-        return {"level": "crit", "kind": "nbuService", "ref": s["host"], "title": t, "summary": t + ".", "since": None}
+        return {"level": "crit", "kind": "nbuService", "ref": s["host"], "title": t, "summary": t + ".", "since": None, "stopped": s["stopped"]}
     return {"level": "bad", "kind": "nbuService", "ref": s["host"], "title": f"Không đọc được dịch vụ NetBackup trên {s['host']}",
             "summary": s["text"] + ".", "since": s["lastOkAt"]}
 
@@ -239,19 +253,21 @@ def nbu_service_hosts(db: Session, nbu_key: str) -> List[str]:
                    for i in insts.get(c.key, []) if i.get("application") in MEDIA_APPS and i.get("hostname")})
 
 
-def nbu_states_by_node(db: Session, sources: List[str]) -> Dict[tuple, List[Dict[str, Any]]]:
-    """{(flex source key, node): [nbu_service_state of the NetBackup hosts on that node]} — one query on nbu_host_service for all sources."""
+def nbu_states_by_node(db: Session, sources: List[str], now: dt.datetime) -> Dict[tuple, List[Dict[str, Any]]]:
+    """{(flex source key, node): [nbu_service_state of the NetBackup hosts on that node]} — one query on nbu_host_service for all sources;
+    the host of a NetBackupMaster instance is read as a primary."""
     insts = {r.source_key: _json(r.instances_json, []) for r in db.query(FlexSourceState).filter(FlexSourceState.source_key.in_(sources))}
     nbu_of = {k: getattr(_nbu_cfg(v)[0], "key", None) for k, v in insts.items()}
     keys = {k for k in nbu_of.values() if k}
     if not keys:
         return {}
-    now = dt.datetime.utcnow()
-    rows = {(r.nbu_key, r.host): nbu_service_state(r, now) for r in db.query(NbuHostService).filter(NbuHostService.nbu_key.in_(keys))}
+    rows = {(r.nbu_key, r.host): r for r in db.query(NbuHostService).filter(NbuHostService.nbu_key.in_(keys))}
     out: Dict[tuple, List[Dict[str, Any]]] = {}
     for k, v in insts.items():
         for node in {nd for i in v for nd in i.get("nodes") or []}:
-            found = [rows[(nbu_of[k], h)] for h in sorted(_media_hosts(v, node)) if (nbu_of[k], h) in rows] if nbu_of[k] else []
+            masters = {short_name(i["hostname"]) for i in v if i.get("application") == "NetBackupMaster" and i.get("hostname")}
+            found = [nbu_service_state(rows[(nbu_of[k], h)], now, h in masters)
+                     for h in sorted(_media_hosts(v, node)) if (nbu_of[k], h) in rows] if nbu_of[k] else []
             if found:
                 out[(k, node)] = found
     return out
@@ -387,7 +403,7 @@ def _source(db: Session, cfg: Any, now: dt.datetime, full: bool = True) -> Dict[
     comps: Dict[str, List[FlexComponent]] = defaultdict(list)
     for c in db.query(FlexComponent).filter_by(source_key=key).order_by(FlexComponent.id):
         comps[c.node].append(c)
-    nbu = nbu_states_by_node(db, [key])
+    nbu = nbu_states_by_node(db, [key], now)
     nodes = [_node_out(n, comps.get(n.name, []), now, nbu.get((key, n.name))) for n in db.query(FlexNode).filter_by(source_key=key).order_by(FlexNode.name)]
     instances = _json(st.instances_json if st else None, [])
     cap = _capacity(db, key, st, instances, now, full)
@@ -437,7 +453,7 @@ def _actions(i: Dict[str, Any]) -> List[str]:
                 "Xem disk pool NetBackup cùng domain để biết phần đã dùng thật."]
     if k == "nbuService":
         if i["level"] == "crit":
-            return [f"Đội NetBackup kiểm tra và khởi động lại dịch vụ {i['title'].split(': ', 1)[1]} trên {i['ref']}; xem log nbsvcmon."]
+            return [f"Đội NetBackup kiểm tra và khởi động lại dịch vụ {', '.join(i['stopped'])} trên {i['ref']}; xem log nbsvcmon."]
         return [f"Kiểm tra instance {i['ref']} còn chạy trên Flex Console và mạng / firewall từ primary tới host (cổng 1556)."]
     if k == "stale":
         return ["Chờ lần đọc kế tiếp; nếu vẫn cũ, kiểm tra kết nối và token của nguồn ở Cài đặt → Nguồn dữ liệu."]

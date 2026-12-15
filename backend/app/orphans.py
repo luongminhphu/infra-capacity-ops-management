@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .models import (
-    BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun, BackupScopeRule, ClusterAggregate,
+    BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun, BackupScopeRule, NbuHostService, ClusterAggregate,
     ComplianceFindingSnapshot, DataSource, DatastoreState, HostHealthState, HostSnapshot, MetricPoint, MetricRollup,
     SnapshotRun, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState, VmOsOverride, VmSnapshot,
     VmSnapshotState,
@@ -65,6 +65,7 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
     "netbackup": [
         ("Job backup", BackupJob, "nbu_key"), ("Policy (lịch sử)", BackupPolicySnapshot, "nbu_key"),
         ("Disk pool (lịch sử)", BackupStorageSnapshot, "nbu_key"), ("Lần đồng bộ", BackupSyncRun, "nbu_key"),
+        ("Dịch vụ NetBackup (host)", NbuHostService, "nbu_key"),
     ],
     "storage": [
         ("Volume / LUN", StorageVolumeState, "source_key"), ("Alert", StorageAlertState, "source_key"),

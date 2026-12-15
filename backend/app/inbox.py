@@ -868,7 +868,7 @@ def flex_items(db: Session) -> List[Dict[str, Any]]:
         comps.setdefault((c.source_key, c.node), []).append(c)
     kw = dict(feature="backup", page="bk-appliance", page_label="Xem appliance")
     out = []
-    nbu = fx.nbu_states_by_node(db, list(cfgs))
+    nbu = fx.nbu_states_by_node(db, list(cfgs), now)
     for n in db.query(FlexNode).filter(FlexNode.source_key.in_(cfgs)):
         reasons = fx.node_reasons(n, comps.get((n.source_key, n.name), []), now, nbu.get((n.source_key, n.name)))
         if not reasons:

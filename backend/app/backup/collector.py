@@ -35,6 +35,7 @@ TRY_LOG_KEEP = dt.timedelta(days=14)
 TRY_LOG_WINDOW = dt.timedelta(hours=24)
 TRY_LOG_JOBS = 15                         # representative failed jobs read per sync
 TRY_LOG_BUDGET = 120.0                    # seconds for the whole try-log step (the source lock is held meanwhile)
+NBU_HOST_KEEP = dt.timedelta(days=7)         # a Flex host stays in nbu_host_service this long after it leaves the instance list
 TRY_LOG_DENIED = "Không đọc được try-log (thiếu quyền VIEW job / bản NetBackup không hỗ trợ)"
 
 
@@ -289,29 +290,38 @@ def _sync_host_services(db: Session, cfg: NetBackupConfig, now: dt.datetime) -> 
     from ..flex import service as fx
     hosts = fx.nbu_service_hosts(db, cfg.key)
     rows = {r.host: r for r in db.query(NbuHostService).filter(NbuHostService.nbu_key == cfg.key)}
-    for h in rows.keys() - set(hosts):
-        db.delete(rows[h])
+    for h in rows.keys() - set(hosts):             # a host missing from one read of the instances is kept for a week (F1)
+        if rows[h].read_at is None or now - rows[h].read_at > NBU_HOST_KEEP:
+            db.delete(rows[h])
     if not hosts:
         db.commit()
         return
     known = {h: (rows[h].uuid if h in rows else None) for h in hosts}
     db.commit()                                   # keep the deletes; no transaction stays open across the network
     if cfg.demo:
-        read = {h: {"uuid": None, "services": nbu_client.parse_host_services(d), "error": None}
+        read = {h: {"uuid": None, "services": nbu_client.parse_host_services(d), "error": None, "kind": "ok"}
                 for h, d in demo_generator.host_services_payload(cfg, hosts).items()}
-    else:
+    else:                                          # raises on ICO's own network / permission problem: the caller logs it, no row changes
         read = nbu_client.collect_host_services(cfg, known)
     rows = {r.host: r for r in db.query(NbuHostService).filter(NbuHostService.nbu_key == cfg.key)}
     for h, r in read.items():
         row = rows.get(h) or NbuHostService(nbu_key=cfg.key, host=h, bad_streak=0)
         db.add(row)
-        row.uuid, row.read_at = r["uuid"] or row.uuid, now
-        row.error = r["error"]
-        if r["services"] is not None:
-            row.last_ok_at, row.services_json = now, json.dumps(r["services"], ensure_ascii=False)
-        problem = r["services"] is not None and any(
-            s["name"] in fx.ESSENTIAL_NBU and s["status"] == "STOPPED" for s in r["services"]) or (r["error"] and row.last_ok_at is not None)
-        row.bad_streak = (row.bad_streak or 0) + 1 if problem else 0
+        row.uuid, row.read_at, row.error = r["uuid"], now, r["error"]
+        services = r["services"]
+        if services is None:
+            # only "the primary cannot reach it" counts; 404 / not listed = unknown, which is no problem either: the streak restarts
+            row.bad_streak = (row.bad_streak or 0) + 1 if r["kind"] == "unreachable" and row.last_ok_at is not None else 0
+            continue
+        row.services_json = json.dumps(services, ensure_ascii=False)
+        names = {x["name"] for x in services}
+        missing = [n for n in fx.ESSENTIAL_NBU if n not in names]
+        if missing:                                # an empty / odd answer is not "all fine": unknown, no last_ok_at, streak restarts
+            row.error, row.bad_streak = fx.NBU_MISSING + ", ".join(missing), 0
+            continue
+        row.last_ok_at = now
+        stopped = any(x["name"] in fx.ESSENTIAL_NBU and x["status"] == "STOPPED" for x in services)
+        row.bad_streak = (row.bad_streak or 0) + 1 if stopped else 0
     db.commit()
 
 

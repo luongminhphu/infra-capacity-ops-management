@@ -20,6 +20,7 @@ import random
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..config import NetBackupConfig
+from ..shared.identity import short_name
 from ..timeutil import to_vn_date, vn_to_utc
 
 DAY = dt.timedelta(days=1)
@@ -306,13 +307,13 @@ _TRY_MESSAGES = {129: "Disk storage unit is full", 2074: "Disk volume is down", 
 
 
 def host_services_payload(cfg: NetBackupConfig, hosts: List[str]) -> Dict[str, Dict[str, Any]]:
-    """`/admin/hosts/{uuid}/services` documents per short host name (FX-2): the primary runs the 5 essential services, a media server
-    has nbrmms STOPPED (so the page shows the two-reads rule)."""
-    primary = (cfg.host or "").split(".")[0].lower()
+    """`/admin/hosts/{uuid}/services` documents per short host name (FX-2): every essential service runs; a media server has the
+    non-essential `spad` STOPPED (normal, must not raise a level)."""
+    primary = short_name(cfg.host)
     def doc(host: str) -> Dict[str, Any]:
         return {"data": [{"type": "service", "id": n, "attributes": {"displayName": n, "startUp": "Boot",
-                          "status": "STOPPED" if n == "nbrmms" and host != primary else "RUNNING"}}
-                         for n in ("bpcd", "vmd", "nbrmms", "nbsl", "nbsvcmon", "nbcctd")]}
+                          "status": "STOPPED" if n == "spad" and host != primary else "RUNNING"}}
+                         for n in ("bpcd", "vmd", "nbrmms", "nbsl", "nbsvcmon", "nbcctd", "spad")]}
     return {h: doc(h) for h in hosts}
 
 

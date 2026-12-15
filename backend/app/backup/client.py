@@ -19,6 +19,7 @@ import logging
 import re
 import os
 import ssl
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -669,6 +670,7 @@ def collect_dr(cfg: NetBackupConfig, since: dt.datetime) -> Tuple[List[Dict[str,
 
 
 MAX_SERVICE_HOSTS = 10
+SERVICE_BUDGET_SECONDS = 120
 _UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
@@ -685,34 +687,49 @@ def parse_host_services(doc: Any) -> List[Dict[str, Any]]:
 
 
 def collect_host_services(cfg: NetBackupConfig, hosts: Dict[str, Optional[str]]) -> Dict[str, Dict[str, Any]]:
-    """{short host name: {uuid, services | None, error | None}} for at most MAX_SERVICE_HOSTS hosts — read-only GETs (/config/hosts only
-    when a uuid is missing, then /admin/hosts/{uuid}/services) in their own session (FX-2). The uuid is checked before it goes in a path."""
+    """{short host name: {uuid, services | None, error | None, kind}} for at most MAX_SERVICE_HOSTS hosts — read-only GETs (/config/hosts only
+    when a uuid is missing, then /admin/hosts/{uuid}/services) in their own session (FX-2). The uuid is checked before it goes in a path.
+    kind: ok · unknown (404, host not listed, other answer — says nothing about the host) · unreachable (status >= 500, e.g. NBU 21).
+    A network / timeout error or 401 / 403 is ICO's own problem: it is raised, nothing is stored. Hosts left when SERVICE_BUDGET_SECONDS
+    runs out are missing from the result."""
     wanted = dict(list(hosts.items())[:MAX_SERVICE_HOSTS])
+    started = time.monotonic()
     c = NetBackupClient(cfg)
     c.login()
     out: Dict[str, Dict[str, Any]] = {}
+
+    def unknown(error: str, uuid: Optional[str] = None) -> Dict[str, Any]:
+        return {"uuid": uuid, "services": None, "error": error[:300], "kind": "unknown"}
     try:
         ids = {h: u for h, u in wanted.items() if u and _UUID.fullmatch(u)}
+        listing: Optional[str] = None
         if len(ids) < len(wanted):
             try:
                 for it in (c.get("/config/hosts") or {}).get("hosts") or []:
-                    u = it.get("uuid") if isinstance(it, dict) else None
-                    short = short_name(it.get("hostName")) if isinstance(it, dict) else ""
+                    if not isinstance(it, dict) or str(it.get("nbuHostType") or "").upper() == "CLIENT":
+                        continue
+                    u, short = it.get("uuid"), short_name(it.get("hostName"))
                     if short in wanted and short not in ids and isinstance(u, str) and _UUID.fullmatch(u):
                         ids[short] = u
             except NetBackupError as exc:
-                for h in wanted.keys() - ids.keys():
-                    out[h] = {"uuid": None, "services": None, "error": str(exc)[:300]}
+                if exc.status is None or exc.status in (401, 403):
+                    raise
+                listing = str(exc)
         for h in wanted:
-            if h in out:
-                continue
+            if time.monotonic() - started > SERVICE_BUDGET_SECONDS:
+                break
             if h not in ids:
-                out[h] = {"uuid": None, "services": None, "error": "Không thấy host trong /config/hosts"}
+                out[h] = unknown(listing or "Không thấy host trong /config/hosts")
                 continue
             try:
-                out[h] = {"uuid": ids[h], "services": parse_host_services(c.get(f"/admin/hosts/{ids[h]}/services")), "error": None}
+                out[h] = {"uuid": ids[h], "services": parse_host_services(c.get(f"/admin/hosts/{ids[h]}/services")), "error": None, "kind": "ok"}
             except NetBackupError as exc:
-                out[h] = {"uuid": ids[h], "services": None, "error": str(exc)[:300]}
+                if exc.status is None or exc.status in (401, 403):
+                    raise
+                if exc.status >= 500:
+                    out[h] = {"uuid": ids[h], "services": None, "error": str(exc)[:300], "kind": "unreachable"}
+                else:                                  # 404 = stale uuid: drop it so the next round asks /config/hosts again
+                    out[h] = unknown(str(exc), ids[h] if exc.status != 404 else None)
     finally:
         c.logout()
     return out

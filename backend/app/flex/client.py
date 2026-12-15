@@ -142,7 +142,7 @@ def collect(cfg: FlexConfig) -> Dict[str, Any]:
     try:
         instances = [parse_instance(i) for i in _items(cli.get("/v3/instances"))]
     except FlexError as exc:
-        instances = []
+        instances = None                      # None = keep the previous read (store)
         notes.append(f"Không đọc được instance: {str(exc)[:200]}")
     note = " ".join(notes) or None
     return {"nodes": nodes, "storage": storage, "instances": instances, "note": note,

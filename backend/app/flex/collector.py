@@ -9,6 +9,7 @@ from typing import Any, Dict
 from sqlalchemy.orm import Session
 
 from .. import metrics
+from ..timeutil import to_iso_utc
 from . import FlexConfig, FlexError
 from .models import FlexComponent, FlexNode, FlexSourceState
 from .parse import UNREADABLE_NOTE, _key, parse_hardware
@@ -56,7 +57,7 @@ def store(db: Session, cfg: FlexConfig, data: Dict[str, Any], now: dt.datetime) 
         row.hw_error_code, row.hw_error_message, row.hw_last_failed = (
             n.get("hwErrorCode"), n.get("hwErrorMessage"), n.get("hwLastFailed"))
         if n.get("services") is not None:              # None = keep the previous read
-            row.services_json = json.dumps(n["services"], ensure_ascii=False, default=lambda t: t.isoformat())
+            row.services_json = json.dumps(n["services"], ensure_ascii=False, default=to_iso_utc)
         if n.get("error") or n.get("hardware") is None:
             row.last_responded = n.get("lastResponded") or row.last_responded
             continue                                   # unreadable: keep the previous components and cache times
@@ -81,7 +82,8 @@ def store(db: Session, cfg: FlexConfig, data: Dict[str, Any], now: dt.datetime) 
     st.token_expires_at, st.note = data.get("tokenExpiresAt"), data.get("note")
     if data.get("storage") is not None:                # a failed /v3/storage read keeps the previous capacity
         st.storage_json = json.dumps(data["storage"], ensure_ascii=False)
-    st.instances_json = json.dumps(data.get("instances") or [], ensure_ascii=False)
+    if data.get("instances") is not None:              # a failed /v3/instances read keeps the previous instances
+        st.instances_json = json.dumps(data["instances"], ensure_ascii=False)
     return st
 
 
