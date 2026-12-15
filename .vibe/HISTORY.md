@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## PX — Proxmox: đếm VM trên storage (15/12/2026, PR #PXNUM)
+## PX — Proxmox: đếm VM trên storage (15/12/2026, PR #353)
 - **M** Datastore Proxmox có số VM thật (`vmCount`) cho Sức khoẻ hạ tầng, thẻ datastore, Kiểm tra trước thay đổi; VM vẫn `datastore: "UNKNOWN"` (chủ SP 15/12: chỉ đếm, không đụng Capacity / CMDB / X04).
 - **QĐ** Gate 1 BLOCK: không dùng `/nodes/{n}/storage/{s}/content` (PVE ẩn volume guest khi thiếu `VM.Config.Disk`, còn activate storage). Đọc `GET /nodes/{n}/{qemu|lxc}/{vmid}/config` không tham số (quy tắc 1; whitelist mang tham số cho phép theo từng đường dẫn). `parse_disks` thuần: khoá đĩa có số + rootfs / vmstate, `storage:volume` (cả `file=` / `volume=`), ISO / cloud-init có tính, bind mount / pass-through không. `read_disks`: cache tiến trình `_DISKS` (khi tới hạn, storages), đọc lại 6 giờ, lỗi thử lại sau 15 phút giữ kết quả cũ, ≤ 300 VM / 30 s / lượt, 403 hoặc lỗi mạng dừng lượt, bỏ node offline, client timeout ngắn dùng chung với guest agent.
 - **Mở** (1) F2: cache theo pod → sau khởi động lại / đổi leader cụm > 300 VM đếm thiếu vài lượt (lưu bảng khi số nhảy thật); (2) A1 chưa thử config QEMU / LXC thật; (3) /simplify bỏ qua: đọc song song với enrich, gộp vào `_LAST`, dùng `_outcome` cho 403.
