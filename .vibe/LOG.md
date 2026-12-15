@@ -23,3 +23,5 @@
 
 
 - 15/12 VL đóng (#348): Gate 1 + Gate 2, /simplify, security review sạch, pytest 2983 pass / 7 skip; gộp HISTORY "VL", chủ SP duyệt merge.
+
+- 15/12 FX-1 đóng (#349): Gate 1 + Gate 2, /simplify, rà bảo mật tay, pytest 2992 pass / 7 skip; chủ SP duyệt merge; gộp HISTORY "FX-1".

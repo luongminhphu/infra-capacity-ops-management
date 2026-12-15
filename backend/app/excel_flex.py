@@ -4,6 +4,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
+from .report_backup_diagnose import CONF_LABEL
 from .shared.levels import LEVEL_TEXT
 from .timeutil import parse_iso_to_vn_str as vn_time
 
@@ -45,4 +46,13 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _sheet(wb, "Disk pool", "Disk pool NetBackup của primary chạy trên appliance", ["Nguồn", "Disk pool", "Loại", "Tổng (GB)", "Đã dùng (GB)", "Đã dùng %", "Trạng thái", "Đo lúc"],
            [[s["name"], p["name"], p["type"], _G(p["totalBytes"]), _G(p["usedBytes"]), p["usedPct"], p["state"], _T(p["capturedAt"])] for s in ss for p in s["nbuPools"] or []],
            {"A": 24, "B": 28, "C": 14, "D": 14, "E": 14, "F": 12, "G": 14, "H": 18})
+    an = [(s["name"], n, g) for s in ss if s.get("analysis") for n in s["analysis"]["nodes"] for g in n["groups"]]
+    _sheet(wb, "Phân tích", "Job lỗi 14 ngày theo nhóm; phần cứng chỉ là bằng chứng, không phải nguyên nhân đã chứng minh",
+           ["Nguồn", "Node", "Nhóm", "Phạm vi", "7 ngày", "7 ngày trước", "Client", "Mã chính", "Nguyên nhân khả dĩ", "Độ tin cậy", "Ngày đỉnh"],
+           [[sn, n["node"], g["groupLabel"], g["scope"], g["jobs7"], g["jobsPrev7"], g["clients7"], ", ".join(f"{c['code']} ({c['jobs']})" for c in g["topCodes"]),
+             g["cause"], CONF_LABEL.get(g["confidence"], g["confidence"]), g["peakDay"]] for sn, n, g in an],
+           {"A": 24, "B": 18, "C": 18, "D": 22, "E": 10, "F": 12, "G": 10, "H": 22, "I": 50, "J": 24, "K": 12}, wrap=(8,))
+    _sheet(wb, "Đề xuất", "Việc nên làm theo luật, kèm bằng chứng", ["Nguồn", "Node", "Mức", "Việc", "Hành động", "Lý do"],
+           [[s["name"], n["node"], _L(r["level"]), r["title"], r["action"], r["why"]] for s in ss if s.get("analysis") for n in s["analysis"]["nodes"] for r in n["recommendations"]],
+           {"A": 24, "B": 18, "C": 14, "D": 36, "E": 60, "F": 60}, wrap=(4, 5))
     return to_bytes(wb)

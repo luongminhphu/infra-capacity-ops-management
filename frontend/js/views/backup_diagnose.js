@@ -94,7 +94,10 @@ function bkdHmFmt(h) {
 /* Open another day (date box or heatmap click): forget the loaded diagnosis, render again. */
 function bkdSetDay(day) {
   bkdReset();
-  bkdState().day = day;
+  const g = bkdState();
+  g.day = day;
+  uiSetHashParams({ day: day === uiTodayVn() ? '' : day });      // the day lives in the hash like the other filters (reload / shared link keep it)
+  g.lastHash = location.hash;
   renderBackupBody();
 }
 
@@ -146,7 +149,12 @@ function bkdToolbar(g) {
 }
 
 function bkDiagnose() {
-  const g = bkdState(), st = bkState();
+  const g = bkdState();
+  if (g.lastHash !== location.hash) {      // a link, reload or pasted URL: take the day from the hash
+    g.lastHash = location.hash;
+    const q = uiHashParams().get('day');
+    if (/^\d{4}-\d\d-\d\d$/.test(q || '') && q !== g.day && q >= uiTodayVn(-BKD_MAX_DAYS) && q <= uiTodayVn()) { bkdReset(); g.day = q; }
+  }
   if (!g.data && !g.error && !g.loading) bkdLoad(); else if (g.data) queueMicrotask(bkdHeatDraw);   // cached data: the chart is drawn once the HTML is in
   return `<section class="table-card bkd-wrap">${bkdToolbar(g)}<div id="bkdOut">${g.error ? uiError(g.error, 'data-bkd-retry') : g.data ? bkdBody(g.data) : uiLoading('Đang chẩn đoán…')}</div></section>`;
 }

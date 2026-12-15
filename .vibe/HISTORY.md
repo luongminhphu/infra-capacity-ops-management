@@ -5,6 +5,12 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## FX-1 — Phân tích & đề xuất Flex Appliance (15/12/2026, PR #349)
+- **M** Trang Backup → Flex Appliance (+ PDF / Excel Flex) có khối *Phân tích & đề xuất* theo node: nhóm lỗi job 14 ngày VN, bằng chứng (pool, linh kiện Flex, hwError), xu hướng 7 vs 7 ngày, disk pool của node + ngày tới HWM, việc nên làm xếp ưu tiên; Ngày đỉnh mở `#/backup/diagnose?day=` (ngày lưu trên hash).
+- **QĐ** Một nguồn số `flex/analyze.py` thuần + `flex/service._analysis` (lỗi → `analysis = None` + log, trang không sập). NB-F1 giữ: phần cứng Flex chỉ là bằng chứng, không đổi nguyên nhân / tin cậy. Job lỗi = leaf backup trên media server của node, `start_time ≥ start − 2 ngày`; nhóm `group_of` × phạm vi như `diagnose`; nguyên nhân `diagnose._cause` với pool HIỆN TẠI → tối đa `current_only`. Xu hướng None khi có ngày thiếu `BackupSyncRun` ok; đề xuất 196 chỉ khi có xu hướng. Pool qua STU → `disk_pool`; cờ `overHwm` / `down` một chỗ, mức theo ngưỡng admin; DOWN ≠ đầy (`DOWN_ACTION` / `FULL_ACTION`). Chỉ số đếm → không cần IP / lọc owner.
+- **FX-2** (chủ SP duyệt 14/12) thêm GET chỉ đọc: Flex `/api/v1/nodes/{n}/health/services` (không `live=`), Flex `/api/v1/tasks`, NBU `/config/hosts` + `/admin/hosts/{uuid}/services` — ghi vào quy tắc 1 cùng PR; chờ mẫu JSON thật (health/hardware 200, health/services), thiếu mẫu thì parser khoan dung, thiếu = "không có tín hiệu".
+- **Mở** (1) index `backup_jobs(nbu_key, parent_job_id)` + gộp hai truy vấn job + `sync_days` distinct (/simplify hoãn); (2) link Ngày đỉnh chưa mang `server`; (3) `storage_table` không fallback catalog; (4) ngưỡng mức nhóm tuyệt đối — chỉnh theo số thật; (5) chập chờn linh kiện (cần lịch sử mức, schema); (6) test biên ngày VN / tiền tố media server; (7) chưa trừ job chạy lại; job lỗi trước khi có media server không vào.
+
 ## VL — Tra cứu nhanh VM qua Ctrl K (14/12/2026, PR #348)
 - **M** Ctrl K tìm VM theo IP (cả IP NIC phụ), tên VM, hostname trong HĐH; khung xem trước ≥ 1024 px + nút sao chép / Tra IP / Độ phủ backup; khối *Hồ sơ nhanh* 4 nhóm (định danh · trách nhiệm · chạy ở đâu · bảo vệ) dùng chung cho khung xem trước và đầu thẻ VM.
 - **QĐ** Không route / schema mới. Hạng VM: IP chính đúng 0 > tên / IP phụ / hostname đúng 1 > đầu chuỗi 2 > chứa 3; cùng hạng VM bật trước; cắt 8 sau xếp. IP phụ từ `net_iface` (vcenter, vm), bỏ mạng nhiễu kể cả IP chính nhiễu. IP đầy đủ không VM nào giữ đúng → dòng Tra IP lên đầu. Không nhét dữ liệu mới vào `sub` (Hỏi ICO gửi `sub` cho AI); HĐH trên hit chỉ khi bật license. `vm_card.infra`: máy chủ = `card_block(brief=True)` (model + mức), datastore chính = `config.datastore` của snapshot (không CI vẫn hiện tên; bỏ "UNKNOWN") → `_ds_storage`; `agents` = `compliance.matrix` một VM (`agent_sources` cache 30 s). Xem trước: hit vẽ ngay, `vmCard` sau 200 ms, VM trùng tên (IP hit không có trong thẻ) → giữ dữ liệu hit, không chép nhầm IP.
@@ -152,20 +158,16 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - M: chia email rà soát theo hệ thống tick chọn, cả bản nháp .eml lẫn kỳ 6 tháng.
 - QĐ: đợt = kỳ con (`review_campaigns.parent_id`, nhãn `<kỳ>/<n>`); kỳ mẹ `batched` không item / email, không tự đóng theo hạn; `<kỳ>/x` gom VM còn lại khi đóng kỳ mẹ (ẩn khỏi Cổng Owner / Inbox, xếp "Chưa vào đợt"); `REVIEW_BATCHED` chỉ biến môi trường; cấm "/" trong nhãn tay.
 - Mở: (1) rollback bản cũ khi đã có kỳ theo đợt; (2) kiểm `period_label LIKE '%/%'` trên production trước phát hành.
-
 ## 30/11 Hồ sơ mua sắm năm sau (M-01…M-07) — QĐ: một bộ cả năm, `procurement/dossier.build` một nguồn số, giá `spend/prices.price_for` (báo giá xác minh ≤ 18 tháng). Mở: khớp "Power Edge"; viền nút primary nền tối.
 ## 30/11 – 03/12 Giả định chuyển backup ra NAS + SLP — QĐ: `backup/offload.simulate` thuần, MSDP khoảng thấp–cao. Mở: Q1–Q3 trên NBU thật; SLP-01 hoãn tới khi NBU ≥ 2 disk pool.
 ## 01/12 Đối soát endpoint ↔ VM (E-00…E-04) — QĐ: điểm MAC 100 · FQDN 60 · tên 40 · IP 30 · IPAM 20; `ep_vm_match` nguồn duy nhất endpoint → CI. Mở: lỗi job `cmdb` trên prod.
-
 ## 01/12 Hiệu năng chuyển trang + ui-modern (Q-01, Q-03, U-01…U-07)
 - M: trang đã xem hiện ngay khi quay lại, bỏ tính thừa; ts-check, tải nhanh, 4 biểu đồ (đồ thị CI, timeline, sankey, heatmap).
 - QĐ: không Redis; `apiCached` 60 s phía trình duyệt, xoá khi 401 / đăng nhập; giữ classic script + global (CSP chặn import map) — không ES modules / Web Components / `@layer`; ECharts + Cytoscape tự host, nạp lười, theme từ `chartPalette`, có "Xem bảng" (ngoại lệ MASTER §8, `.vibe/CHALLENGES-ui-modern.md` — GIỮ, MASTER trỏ tới); `uiAutoLabel` mỗi control xét một lần.
 - Mở: (1) Q-02 tính sẵn ở leader + `shared/cache.py` kèm F1–F3, F9 (= G6); (2) VM có hai `hosted_on`: entity khác report; (3) `apiCached` chưa có test tự động; (4) `settings/spend` gộp / lười tải khối admin ít dùng.
 - Đóng: `backup/jobs` lọc / phân trang trong SQL (BJ-01).
 - Số đo (perf_audit, demo, 81 route, Chromium 1440): sau sửa `uiAutoLabel` (ấm) settings/spend 2468 → 223 ms, demand 1385 → 141, incidents 1254 → 142, backup 1208 → 345, home/leader 935 → 121.
-
 - U-03: script nạp ngay 1.967 → 1.168 KB thô, lucide 487 → 32 KB, đăng nhập 405 → 275 ms, chuyển trang lạnh trung vị 68 → 66 ms (bảng đầy đủ: `git show 816f8d2:.vibe/HISTORY.md`).
-
 ## 01/12 Zabbix · Đối soát VM cấp mới · ITSM tự học — QĐ: Zabbix chỉ `READ_METHODS` + API token; `itsm/fulfil.py` một nguồn số, chấm lúc bàn giao = snapshot đầu sau `resolved_at`; luật học bảng phiếu = đề xuất, admin duyệt. Chi tiết `git show a952985:.vibe/HISTORY.md`.
 
 ## 01–05/12 Quản lý dự án (P-01…P-07)

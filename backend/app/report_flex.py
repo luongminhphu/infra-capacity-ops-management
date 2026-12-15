@@ -3,6 +3,7 @@ from typing import Any, Dict, List
 
 from .flex.service import fmt_bytes
 from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, level_pill, now_str, short_date, stat_tiles_html, vn as _vn
+from .report_backup_diagnose import CONF_LABEL
 from .report_pdf import COLORS
 from .timeutil import parse_iso_to_vn_str as vn_time
 
@@ -52,6 +53,26 @@ def _nodes_html(s: Dict[str, Any]) -> str:
     return "".join(out) or "<div class='small-note'>Chưa đọc được node nào.</div>"
 
 
+def _analysis_html(a: Dict[str, Any]) -> str:
+    out = []
+    for n in a["nodes"]:
+        recs = "".join(f"<li>{level_pill(r['level'])} <b>{esc(r['title'])}</b> — {esc(r['action'])}<br><span class='small-note'>{esc(r['why'])}</span></li>"
+                       for r in n["recommendations"]) or "<li class='small-note'>Chưa có việc nào cần làm theo dữ liệu hiện có.</li>"
+        groups = _table(["Nhóm", "Phạm vi", "7 ngày", "7 ngày trước", "Client", "Mã chính", "Nguyên nhân khả dĩ", "Ngày đỉnh"],
+                        [[f"{level_pill(g['level'])} {esc(g['groupLabel'])}", esc(g["scope"]), _vn(g["jobs7"]), _vn(g["jobsPrev7"]), _vn(g["clients7"]),
+                          "<br>".join(f"{esc(c['code'])} {esc(c['desc'])} ({_vn(c['jobs'])})" for c in g["topCodes"]),
+                          f"{esc(g['cause'])} <span class='small-note'>({esc(CONF_LABEL.get(g['confidence'], g['confidence']))})</span>", esc(short_date(g["peakDay"]))]
+                         for g in n["groups"]], (2, 3, 4)) if n["groups"] else "<div class='small-note'>Không có job lỗi trên media server của node trong 14 ngày.</div>"
+        pools = _table(["Disk pool", "Đã dùng %", "HWM %", "Trạng thái", "Ngày tới HWM"],
+                       [[esc(p["name"]), _vn(p["usedPct"], 1), _vn(p["highWaterPct"], 0), esc(p["state"] or "—"),
+                         "Đã vượt" if p["overHwm"]
+                         else "—" if (p.get("fill") or {}).get("daysToHwm") is None else _vn(p["fill"]["daysToHwm"])] for p in n["pools"]], (1, 2, 4)) if n["pools"] else ""
+        out.append(f"<h4>{esc(n['node'])}</h4><p class='small-note'>{esc(n['trend']['text'])}</p><ul>{recs}</ul>{groups}{pools}")
+    limits = "".join(f"<li>{esc(x)}</li>" for x in a["limits"])
+    return ("<p><b>Phân tích &amp; đề xuất</b></p><p class='small-note'>Phần cứng là bằng chứng đi kèm, không phải nguyên nhân đã chứng minh.</p>"
+            f"{''.join(out)}<ul class='small-note'>{limits}</ul>")
+
+
 def _source_html(s: Dict[str, Any]) -> str:
     insights = "".join(f"<li>{level_pill(i['level']) if i['level'] != 'info' else ''} {esc(i['text'])}</li>" for i in s["insights"])
     issues = _table(["Mức", "Vấn đề", "Node", "Từ khi"],
@@ -72,6 +93,7 @@ def _source_html(s: Dict[str, Any]) -> str:
     cap = _capacity_html(s["capacity"]) if s["capacity"] else "<div class='small-note'>Chưa có số dung lượng.</div>"
     return f"""<div class="section"><div class="section-title">{level_pill(s['level'])} {esc(s['name'])} <span class="small-note">· {read}</span></div>{err}
   <p><b>Nhận định</b></p><ul>{insights}</ul>
+  {_analysis_html(s['analysis']) if s.get('analysis') else ''}
   <p><b>Dung lượng</b></p>{cap}
   <p><b>Vấn đề</b></p>{issues}
   <p><b>Linh kiện không bình thường</b></p>{_nodes_html(s)}

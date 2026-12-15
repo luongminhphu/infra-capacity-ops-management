@@ -3,6 +3,7 @@ stores it): hardware grid per node, capacity (+ 30-day trend / full-date forecas
 insights, issues and the deep dive of one issue. Wording rule (NB-F1): jobs that failed at the same time are shown next to an
 issue as "Job lỗi cùng thời gian" with the baseline, never as a proven cause."""
 import datetime as dt
+import logging
 import json
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional
@@ -12,17 +13,20 @@ from sqlalchemy.orm import Session, aliased
 
 from .. import metrics, source_status, vm_ip
 from ..backup import analysis, status_codes as sc
-from ..backup.service import _owner_client_keys
+from ..backup.service import _owner_client_keys, thresholds
 from ..config import get_settings
 from ..events.models import OpsEvent
-from ..models import BackupJob
+from ..models import BackupJob, BackupStorageSnapshot, BackupSyncRun
+from ..outage.models import OutageStorageUnit
 from ..shared.codes import fnv_code
 from ..shared.identity import short_name
 from ..shared.levels import LEVEL_RANK, worst
 from ..shared.text import vn_num
-from ..timeutil import to_vn_date, to_vn_str
+from ..timeutil import to_vn_date, to_vn_str, vn_to_utc
+from .analyze import DAYS, LIMITS, analyze, component_action, component_label, hw_error_action
 from .models import FlexComponent, FlexNode, FlexSourceState
 
+logger = logging.getLogger(__name__)
 STALE_HOURS = 2
 HW_OLD_DAYS = 7                    # same cut as inbox.flex_items: a hardware error older than a week is VƯỢT NGƯỠNG
 TREND_DAYS, TREND_POINTS = 30, 120
@@ -78,10 +82,6 @@ def _day(t: Optional[dt.datetime]) -> str:
     return to_vn_str(t, "%d/%m/%Y") if t else ""
 
 
-def _label(type_: str, comp_id: str) -> str:
-    return comp_id if comp_id.lower().startswith(type_.lower()) else f"{type_} {comp_id}".strip()
-
-
 def _type(i: Dict[str, Any]) -> str:
     return i["ref"].split("|")[2]            # component refs are "kind|enclosure|type|id"
 
@@ -98,7 +98,7 @@ def node_reasons(n: FlexNode, comps: List[FlexComponent], now: dt.datetime) -> L
     for c in comps:
         if c.level in ("bad", "crit"):
             out.append({"level": c.level, "kind": "component", "ref": f"{c.enclosure_kind}|{c.enclosure_id}|{c.type}|{c.comp_id}",
-                        "title": f"{_label(c.type, c.comp_id)}: {state_text(c)}", "summary": f"{_label(c.type, c.comp_id)} ở trạng thái {state_text(c)}.",
+                        "title": f"{component_label(c.type, c.comp_id)}: {state_text(c)}", "summary": f"{component_label(c.type, c.comp_id)} ở trạng thái {state_text(c)}.",
                         "since": c.state_since, "comp": c})
     if n.hw_error_code:
         old = n.hw_last_failed is not None and now - n.hw_last_failed > dt.timedelta(days=HW_OLD_DAYS)
@@ -207,16 +207,15 @@ def diagnose_hw(db: Session) -> List[Dict[str, Any]]:
              "components": comps.get((l["source"], l["node"].name), [])} for l in links]
 
 
-def _nbu_pools(db: Session, instances: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Disk pools of the NetBackup primary that runs on this appliance (latest pool read only)."""
-    cfg, masters = _nbu_cfg(instances)
+def _nbu_pools(cfg: Any, masters: List[Dict[str, Any]], latest: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Disk pools of the NetBackup primary that runs on this appliance (`latest` = analysis.latest_pools, read once per source)."""
     if cfg is None:
         host = masters[0]["hostname"] if masters else "máy chủ primary của appliance"
         return {"nbuKey": None, "nbuPools": None, "nbuNote": f"Chưa ghép được NetBackup: thêm nguồn NetBackup có host = {host}"}
     return {"nbuKey": cfg.key, "nbuNote": None, "nbuPools": [
         {"name": p["name"], "type": p["storageType"], "totalBytes": p["totalBytes"], "usedBytes": p["usedBytes"],
          "usedPct": round(p["usedBytes"] / p["totalBytes"] * 100, 1) if p["totalBytes"] and p["usedBytes"] is not None else None,
-         "highWaterPct": p["highWaterPct"], "state": p["state"], "capturedAt": p["capturedAt"]} for p in analysis.latest_pools(db, cfg.key)]}
+         "highWaterPct": p["highWaterPct"], "state": p["state"], "capturedAt": p["capturedAt"]} for p in latest]}
 
 
 def _insights(src: Dict[str, Any], now: dt.datetime) -> List[Dict[str, str]]:
@@ -261,6 +260,63 @@ def _insights(src: Dict[str, Any], now: dt.datetime) -> List[Dict[str, str]]:
     return out or [{"level": "ok", "text": "Không phát hiện vấn đề ở phần cứng và dung lượng."}]
 
 
+def _failed_leaf_jobs(db: Session, key: str, hosts: set, since: dt.datetime, start_from: Optional[dt.datetime] = None) -> List[Any]:
+    """Failed backup leaf jobs (nobody has them as parent) that ended from `since` on media servers whose short name is in `hosts`; rows
+    (end_time, status, storage_unit, media_server, client_key, client_name, policy_name). `start_from` = earliest start (default `since` − 2 days)."""
+    J, child = BackupJob, aliased(BackupJob)
+    q = (db.query(J.end_time, J.status, J.storage_unit, J.media_server, J.client_key, J.client_name, J.policy_name)
+         .filter(J.nbu_key == key, J.start_time >= (start_from or since - dt.timedelta(days=2)), J.end_time >= since, J.category == "backup",
+                 J.status.isnot(None), J.status.notin_((0, 1)),                                              # failed (status_codes.outcome)
+                 or_(*[func.lower(J.media_server).like(h + "%") for h in hosts]),                           # prefix prefilter, exact short name below
+                 ~exists().where(child.nbu_key == J.nbu_key, child.parent_job_id == J.job_id)))
+    return [r for r in q if short_name(r.media_server) in hosts]
+
+
+def _analysis(db: Session, src: Dict[str, Any], now: dt.datetime, latest: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Per-node analysis (flex/analyze.py) of a built source: one query each for failed jobs, the storage units in use, good reads,
+    pool history, unit → pool; `latest` = the primary's latest pool read; nodes without a media server are left out."""
+    key = src["nbuKey"]
+    hosts = {n["name"]: _media_hosts(src["instances"], n["name"]) for n in src["nodes"]}
+    hosts = {n: h for n, h in hosts.items() if h}
+    if not hosts:
+        return {"nodes": [], "limits": list(LIMITS)}
+    all_hosts = set().union(*hosts.values())
+    today = to_vn_date(now)
+    start = vn_to_utc(today - dt.timedelta(days=DAYS - 1))
+    J = BackupJob
+    failed = _failed_leaf_jobs(db, key, all_hosts, start)
+    on_media = or_(*[func.lower(J.media_server).like(h + "%") for h in all_hosts])
+    stus = [(u, short_name(m)) for u, m in (db.query(J.storage_unit, J.media_server).distinct()
+                                            .filter(J.nbu_key == key, J.start_time >= now - dt.timedelta(days=JOB_WINDOW_DAYS), J.storage_unit.isnot(None), on_media))
+            if short_name(m) in all_hosts]
+    pool_of = dict(db.query(OutageStorageUnit.name, OutageStorageUnit.disk_pool).filter(
+        OutageStorageUnit.nbu_key == key, OutageStorageUnit.name.in_({u for u, _ in stus}), OutageStorageUnit.disk_pool.isnot(None)))
+    sync_days = {to_vn_date(t) for (t,) in db.query(BackupSyncRun.started_at).filter(BackupSyncRun.nbu_key == key, BackupSyncRun.status == "ok", BackupSyncRun.started_at >= start)}
+    wanted = set(pool_of.values())
+    pools = []
+    if wanted:
+        history = [analysis._storage_dict(r) for r in db.query(BackupStorageSnapshot).filter(
+            BackupStorageSnapshot.nbu_key == key, BackupStorageSnapshot.name.in_(wanted), BackupStorageSnapshot.captured_at >= now - dt.timedelta(days=31))]
+        pools = analysis.storage_table([p for p in latest if p["name"] in wanted], history, thresholds(db), now)[0]
+    inputs = []
+    for n in src["nodes"]:
+        if n["name"] not in hosts:
+            continue
+        unit_pool = {u: pool_of[u] for u, m in stus if m in hosts[n["name"]] and u in pool_of}
+        node_pools = set(unit_pool.values())
+        inputs.append({
+            "node": n["name"], "nbuKey": key, "mediaServers": sorted(hosts[n["name"]]), "syncDays": sync_days, "unitPool": unit_pool,
+            "failed": [{"endTime": r.end_time, "status": r.status, "storageUnit": r.storage_unit, "mediaServer": r.media_server, "clientKey": r.client_key or r.client_name}
+                       for r in failed if short_name(r.media_server) in hosts[n["name"]]],
+            "components": [{"type": t["type"], "id": c["id"], "state": c["state"] or c["status"] or "lỗi", "level": c["level"], "since": c["since"]}
+                           for e in n["enclosures"] for t in e["types"] for c in t["components"] if c["level"] not in (None, "ok")],
+            "hwError": {"code": n["hwError"]["code"], "since": n["hwError"]["lastFailed"]} if n["hwError"] else None,
+            "pools": [p for p in pools if p["name"] in node_pools],
+            "instancesBad": [i.get("name") or "" for i in src["instances"]
+                             if n["name"] in (i.get("nodes") or []) and any((s.get("status") or "").upper() != "ONLINE" for s in i.get("states") or [])]})
+    return analyze(inputs, now)
+
+
 def _source(db: Session, cfg: Any, now: dt.datetime, full: bool = True) -> Dict[str, Any]:
     """One source for the page. full=False (the issue deep dive) skips what only the page shows: trend, disk pools, insights."""
     key = cfg.key
@@ -271,6 +327,8 @@ def _source(db: Session, cfg: Any, now: dt.datetime, full: bool = True) -> Dict[
     nodes = [_node_out(n, comps.get(n.name, []), now) for n in db.query(FlexNode).filter_by(source_key=key).order_by(FlexNode.name)]
     instances = _json(st.instances_json if st else None, [])
     cap = _capacity(db, key, st, instances, now, full)
+    nbu_cfg, masters = _nbu_cfg(instances)
+    latest = analysis.latest_pools(db, nbu_cfg.key) if full and nbu_cfg else []
     issues = [i for n in nodes for i in n.pop("issues")]
     if cap and cap["level"] != "ok":
         issues.append(_issue(key, "", {"kind": "capacity", "ref": "allocated", "level": cap["level"], "title": "Dung lượng cấp phát",
@@ -286,10 +344,15 @@ def _source(db: Session, cfg: Any, now: dt.datetime, full: bool = True) -> Dict[
     out = {"key": key, "name": cfg.name or key, "state": state,
            "lastOkAt": st.last_ok_at if st else None, "lastError": st.last_error if st else None, "note": st.note if st else None,
            "tokenExpiresAt": st.token_expires_at if st else None, "nodes": nodes, "capacity": cap, "instances": instances,
-           **(_nbu_pools(db, instances) if full else {"nbuKey": getattr(_nbu_cfg(instances)[0], "key", None)}), "issues": issues}
+           **(_nbu_pools(nbu_cfg, masters, latest) if full else {"nbuKey": getattr(nbu_cfg, "key", None)}), "issues": issues}
     out["level"] = worst("ok", *(i["level"] for i in issues), *(["warn"] if state in ("error", "stale") else []))
     if full:
         out["insights"] = sorted(_insights(out, now), key=lambda x: LEVEL_RANK.get(x["level"], 9))
+        try:
+            out["analysis"] = _analysis(db, out, now, latest) if out["nbuKey"] else None
+        except Exception as exc:  # noqa: BLE001 — the analysis is extra: a bad row must not take the hardware page / PDF / Excel down
+            logger.warning("Flex analysis failed for %s: %s", key, type(exc).__name__)
+            out["analysis"] = None
     return out
 
 
@@ -299,25 +362,12 @@ def report(db: Session, source: Optional[str] = None) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------- deep dive of one issue
-ACTIONS = {
-    "Power": "Kiểm tra nguồn điện và dây cấp của bộ nguồn (PSU) báo lỗi; nhờ đội hạ tầng / hãng thay nếu vẫn lỗi.",
-    "Fan": "Kiểm tra quạt báo lỗi và luồng gió của tủ rack; báo đội hạ tầng / hãng thay quạt nếu vẫn lỗi.",
-    "Disk": "Xác định ổ đĩa báo lỗi trên Flex Console, kiểm tra trạng thái RAID / rebuild; báo hãng để thay ổ.",
-    "Network": "Kiểm tra cáp, cổng switch và trạng thái liên kết của card mạng báo lỗi.",
-    "Temperature": "Kiểm tra nhiệt độ phòng máy, luồng gió và quạt của node; báo đội hạ tầng nếu nhiệt độ vẫn cao.",
-}
-ACTIONS["PSU"] = ACTIONS["Power"]
-COMPONENT_DEFAULT = "Báo đội vận hành Flex / hãng để kiểm tra linh kiện này; ghi lại thời điểm bắt đầu lỗi."
-
-
 def _actions(i: Dict[str, Any]) -> List[str]:
     k = i["kind"]
     if k == "component":
-        t = _type(i).lower()
-        return [next((v for name, v in ACTIONS.items() if name.lower() in t), COMPONENT_DEFAULT)]
+        return [component_action(_type(i))]
     if k == "hwError":
-        return [f"Báo đội vận hành Flex / hãng (mã {i['ref']}, từ {_day(i['since']) or 'chưa rõ'}).",
-                "Trong thời gian này theo dõi quạt / nguồn / ổ đĩa bằng cách khác (đèn báo, Flex Console)."]
+        return [hw_error_action(i["ref"], _day(i["since"]) or None)]
     if k == "capacity":
         return ["Kiểm tra volume, instance cấp phát lớn; xin thêm dung lượng hoặc giải phóng trước khi tạo / nới instance mới.",
                 "Xem disk pool NetBackup cùng domain để biết phần đã dùng thật."]
@@ -364,15 +414,10 @@ def _concurrent_jobs(db: Session, s: Dict[str, Any], node: Dict[str, Any], since
         return None
     start = max(since - dt.timedelta(hours=1), now - dt.timedelta(days=JOB_WINDOW_DAYS))
     base_from = start - dt.timedelta(days=BASELINE_DAYS)
-    J, child = BackupJob, aliased(BackupJob)
+    J = BackupJob
     has_history = db.query(exists().where(J.nbu_key == s["nbuKey"], J.start_time <= base_from)).scalar()
     owner = _owner_client_keys(db, osc)
-    q = (db.query(J.end_time, J.client_name, J.client_key, J.policy_name, J.status, J.media_server)
-         .filter(J.nbu_key == s["nbuKey"], J.start_time >= base_from, J.end_time >= base_from, J.category == "backup",
-                 J.status.isnot(None), J.status.notin_((0, 1)),                       # failed (status_codes.outcome)
-                 or_(*[func.lower(J.media_server).like(h + "%") for h in hosts]),    # prefix prefilter, exact short name below
-                 ~exists().where(child.nbu_key == J.nbu_key, child.parent_job_id == J.job_id)))      # leaf: nobody has it as parent
-    jobs = [r for r in q if short_name(r.media_server) in hosts and (owner is None or r.client_key in owner)]
+    jobs = [r for r in _failed_leaf_jobs(db, s["nbuKey"], hosts, base_from, base_from) if owner is None or r.client_key in owner]
     now_jobs = sorted((j for j in jobs if j.end_time >= start), key=lambda j: j.end_time, reverse=True)
     base = sum(1 for j in jobs if j.end_time < start)
     by_day = Counter(to_vn_date(j.end_time).isoformat() for j in now_jobs)

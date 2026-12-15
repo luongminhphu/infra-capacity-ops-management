@@ -228,7 +228,7 @@ def storage_table(storage: List[Dict[str, Any]], storage_history: List[Dict[str,
             "freeTB": round((tot - used) / 1024 ** 4, 2) if tot and used is not None else None, "usedPct": pct,
             "highWaterPct": s.get("highWaterPct"), "growthTBPerDay": round(slope / 1024 ** 4, 3) if slope is not None else None,
             "daysToFull": round(dtf) if dtf is not None else None,        # to the high-water mark by the usage trend only; `fill` is the full picture
-            "fill": fill, "status": st, "levelReason": why,
+            "fill": fill, "status": st, "levelReason": why, "capturedAt": s.get("capturedAt"),
         })
     storage_rows.sort(key=lambda r: -(r["usedPct"] or 0))
     return storage_rows, hist
