@@ -5,6 +5,12 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## CL — Nhân bản thiết bị Data Center (15/12/2026, PR chờ chủ SP duyệt merge)
+- **M** nút *Nhân bản* (admin) ở khung chi tiết Thiết bị DC → `dcForm(null, dcCloneOf(a), a)`, lưu qua `createAsset` sẵn có; chỉ frontend.
+- **QĐ** chép nhóm / chức năng / môi trường / khối / hãng / model / vị trí / thiết bị cha (khi còn dùng) / **ngày đưa vào dùng (chủ SP chọn)**; trống tên / SN / tag / slot / ghi chú; qty = 1; không chép quyết định, rack, thành phần. Lưu xong chọn bản sao, xoá bộ lọc nếu nó che.
+- Gate 1: F1 chọn bản sao khi đang lọc, F3 qty, F5 whitelist, F7 racks.js giữ nguyên → nhận. Gate 2: nhắc slot khi nguồn là thành phần, bỏ cha đã thanh lý, hiện thiết bị đã thanh lý → sửa.
+- Không có test tự động (chỉ JS); kiểm bằng Playwright demo 1440 + 390 + `ui_audit`.
+
 ## RD-7 — Thiết bị nhiều thành phần: storage chassis + controller + disk shelf (15/12/2026, PR chờ chủ SP duyệt merge)
 - **M** Thiết bị DC thuộc một thiết bị cha (một tầng); controller = thành phần trong (không U / điện / chưa đặt / tuổi / bảo hành / Inbox / kế hoạch riêng), dòng chassis ghi "Thành phần: … SN …"; shelf đặt rack riêng ghi "Thuộc …"; CI con —member_of→ cha.
 - **QĐ** `dc_assets.parent_id` (FK tự tham chiếu ON DELETE SET NULL, khai trên model để restore chèn NULL rồi UPDATE) + `slot`; thành phần trong = slot + cha chưa thanh lý + không rack (`is_component` / SQL `exclude_components`); PUT thiếu khoá giữ nguyên, cha không đổi được phép dù đã thanh lý; nhập Excel carry quan hệ + trỏ lại con; chassis thừa hưởng `records` chỉ tới storage_array; xoá cha gỡ con trong code.
