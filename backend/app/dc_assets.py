@@ -15,7 +15,7 @@ from collections import Counter, defaultdict
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from .models import DcAsset
 from .shared.identity import norm_serial
@@ -62,6 +62,20 @@ _LIMITS = {"business": 128, "bizType": 32, "env": 16, "deviceId": 255, "brand": 
 
 class ImportError_(ValueError):
     pass
+
+
+# ---------------------------------------------------------------- RD-7: inner components (controller of a chassis)
+def is_component(a: DcAsset, parent_removed: bool) -> bool:
+    """The one definition: has a parent and a slot, the parent is not decommissioned and the device has no rack position
+    (a placed child, e.g. a disk shelf, is a device of its own)."""
+    return bool(a.parent_id and a.slot and not parent_removed and a.rack_id is None)
+
+
+def exclude_components(q):
+    """SQL form of `not is_component` for a query on DcAsset."""
+    p = aliased(DcAsset)
+    return q.outerjoin(p, p.id == DcAsset.parent_id).filter(
+        DcAsset.parent_id.is_(None) | DcAsset.slot.is_(None) | p.removed.is_(True) | DcAsset.rack_id.isnot(None))
 
 
 # ---------------------------------------------------------------- normalisation
@@ -238,6 +252,7 @@ _COLS = {"category": "category", "business": "business_function", "bizType": "bi
 
 
 _PLACEMENT = ("rack_id", "u_start", "u_height", "power_w", "face", "feed")     # written by routers/racks.py only, never part of _COLS
+_CARRIED = _PLACEMENT + ("parent_id", "slot")                                  # moved to the renamed row by a re-import
 
 
 def _values(r: Dict[str, Any]) -> Dict[str, Any]:
@@ -266,9 +281,14 @@ def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, A
     for a in missing:
         old_by_serial[a.serial_key].append(a)
     new_serials = Counter(r["serialKey"] for r in new if r["serialKey"])
-    carry = [(r, old_by_serial[r["serialKey"]][0]) for r in new
-             if r["serialKey"] and new_serials[r["serialKey"]] == 1 and len(old_by_serial[r["serialKey"]]) == 1
-             and (old_by_serial[r["serialKey"]][0].rack_id is not None or old_by_serial[r["serialKey"]][0].power_w is not None)]
+    parents = {i for (i,) in db.query(DcAsset.parent_id).filter(DcAsset.parent_id.in_([a.id for a in missing])).distinct()} if missing else set()
+    carry = []
+    for r in new:
+        olds = old_by_serial[r["serialKey"]] if r["serialKey"] else []
+        o = olds[0] if len(olds) == 1 else None
+        if o and new_serials[r["serialKey"]] == 1 and (
+                any(x is not None for x in (o.rack_id, o.power_w, o.parent_id)) or o.id in parents):
+            carry.append((r, o))
     return {"new": new, "update": upd, "same": same, "missing": missing, "markMissing": mark_missing, "existing": existing,
             "carry": carry}
 
@@ -294,9 +314,12 @@ def apply(db: Session, p: Dict[str, Any], username: str) -> Dict[str, int]:
         created[r["key"]] = DcAsset(asset_key=r["key"], imported_at=now, updated_by=username, **_values(r))
         db.add(created[r["key"]])
     for r, old in p["carry"]:
-        for c in _PLACEMENT:
-            setattr(created[r["key"]], c, getattr(old, c))
+        new_row = created[r["key"]]
+        for c in _CARRIED:
+            setattr(new_row, c, getattr(old, c))
             setattr(old, c, None)               # also without "mark missing": no phantom overlap from the old row
+        db.flush()                              # new_row.id, and a child carried earlier, must be in the table for the repoint
+        db.query(DcAsset).filter(DcAsset.parent_id == old.id).update({"parent_id": new_row.id}, synchronize_session="fetch")
     for r in p["update"]:
         a = p["existing"][r["key"]]
         for c, v in _values(r).items():
@@ -443,6 +466,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
     assets = db.query(DcAsset).order_by(DcAsset.category, DcAsset.business_function, DcAsset.device_id).all()
     links = opex_links(db, (a.serial_key for a in assets))
     hosts = _host_names(db)
+    removed_ids = {a.id for a in assets if a.removed}
     items = []
     summary = {"total": 0, "removed": 0, "transferred": 0, "noCover": 0, "ge5": 0, "3to5": 0, "le3": 0, "unknown": 0, "crit": 0, "bad": 0, "warn": 0,
                "hwActive": 0, "hwNone": 0, "hwExpired": 0, "licActive": 0, "linked": 0}
@@ -450,7 +474,10 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
         lk = links.get(a.serial_key or "", [])
         ev = evaluate(a, lk, today, limit, warn)
         bucket = age_bucket(ev["months"], limit)
-        if a.removed:
+        comp = is_component(a, a.parent_id in removed_ids)
+        if comp:                                    # D51: age / warranty follow the parent; not a device of its own in the totals
+            ev = {**ev, "level": "ok", "reasons": ["Tuổi, bảo hành theo thiết bị cha"], "noData": False}
+        elif a.removed:
             summary["removed"] += 1
             summary["transferred"] += bool(a.disposed_on) and a.exit_kind == "transfer"
         else:
@@ -468,13 +495,14 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             "bizType": a.biz_type, "env": a.env, "deviceId": a.device_id, "brand": a.brand, "model": a.model, "serial": a.serial,
             "assetTag": a.asset_tag, "acquiredOn": a.acquired_on.isoformat() if a.acquired_on else None, "location": a.location,
             "qty": a.qty, "removed": a.removed, "notes": a.notes, "sheet": a.sheet, "manual": not a.sheet,
+            "parentId": a.parent_id, "slot": a.slot, "component": comp,
             "updatedBy": a.updated_by, "decision": decision_public(a),
             "disposedOn": a.disposed_on.isoformat() if a.disposed_on else None,
             "ageMonths": ev["months"], "ageText": age_text(ev["months"]), "ageBucket": bucket,
             "limitDate": add_months(a.acquired_on, limit).isoformat() if a.acquired_on else None,
             "level": ev["level"], "reasons": ev["reasons"], "noData": ev["noData"],
             "levelText": (EXIT_DONE.get(a.exit_kind or "dispose", "Đã thanh lý") if a.disposed_on else "Đã thanh lý")
-            if a.removed else LEVEL_TEXT[ev["level"]],
+            if a.removed else "Thành phần" if comp else LEVEL_TEXT[ev["level"]],
             "exitKind": (a.exit_kind or "dispose") if a.disposed_on else None,
             "hw": _cov_public(ev["hw"], opex_detail), "license": _cov_public(ev["lic"], opex_detail),
             "opex": [{"id": o["id"], "code": o["code"], "title": o["title"], "grp": o["grp"], "category": o["category"],
@@ -563,8 +591,8 @@ def group_of(db: Session, asset_id: int, year_end: dt.date, limit: Optional[int]
     if a is None:
         return []
     biz = (a.business_function or "").strip()
-    return [x for x in db.query(DcAsset).filter(DcAsset.category == a.category, DcAsset.removed.is_(False),
-                                               DcAsset.acquired_on.isnot(None))
+    return [x for x in exclude_components(db.query(DcAsset).filter(DcAsset.category == a.category, DcAsset.removed.is_(False),
+                                                                   DcAsset.acquired_on.isnot(None)))
             if (x.business_function or "").strip() == biz and add_months(x.acquired_on, limit) <= year_end]
 
 
@@ -599,7 +627,7 @@ def plan_suggestions(db: Session, year_start: dt.date, year_end: dt.date,
     from .spend.fiscal import today_vn
     from .spend.models import SpendCategory
     limit = limit or get_settings().asset_age_limit_months
-    rows = [a for a in db.query(DcAsset).filter(DcAsset.removed.is_(False), DcAsset.acquired_on.isnot(None))
+    rows = [a for a in exclude_components(db.query(DcAsset).filter(DcAsset.removed.is_(False), DcAsset.acquired_on.isnot(None)))
             if add_months(a.acquired_on, limit) <= year_end]
     if not rows:
         return []
@@ -697,16 +725,47 @@ def save_manual(db: Session, a: Optional[DcAsset], d: Dict[str, Any], username: 
     if clash:
         raise ImportError_("Đã có thiết bị cùng " + ("asset tag." if rec["assetTag"] else "SN và tên."))
     vals = _values(rec)
+    link = {}                                       # parentId / slot: a missing key keeps the stored value
+    if "parentId" in d:
+        link["parent_id"] = _parent_id(db, a, d["parentId"])
+    if "slot" in d:
+        link["slot"] = _text(d["slot"])[:32] or None
     if a is None:
-        a = DcAsset(asset_key=key, imported_at=dt.datetime.utcnow(), updated_by=username, **vals)
+        a = DcAsset(asset_key=key, imported_at=dt.datetime.utcnow(), updated_by=username, **vals, **link)
         db.add(a)
     else:
+        for c, v in link.items():
+            setattr(a, c, v)
         for c, v in vals.items():
             setattr(a, c, v)
         a.asset_key, a.imported_at, a.updated_by = key, dt.datetime.utcnow(), username
         if not a.removed:
             a.disposed_on = a.exit_kind = None      # put back into use from the edit form
     return a
+
+
+def _parent_id(db: Session, a: Optional[DcAsset], v: Any) -> Optional[int]:
+    """Validated parent id (one level only); None / "" detaches."""
+    if v in (None, ""):
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, str)) or not str(v).strip().isdecimal() or len(str(v).strip()) > 10 \
+            or int(v) > 2 ** 31 - 1:                # INTEGER column: a bigger id cannot exist
+        raise ImportError_("Thiết bị cha không hợp lệ.")
+    pid = int(v)
+    if a is not None and pid == a.parent_id:
+        return pid                                  # unchanged: keep the link even when the parent was decommissioned since
+    if a is not None and pid == a.id:
+        raise ImportError_("Thiết bị không thể thuộc chính nó.")
+    p = db.get(DcAsset, pid)
+    if p is None:
+        raise ImportError_("Không có thiết bị cha này.")
+    if p.parent_id:
+        raise ImportError_("Thiết bị cha đã thuộc thiết bị khác (chỉ một tầng).")
+    if p.removed:
+        raise ImportError_("Thiết bị cha đã thanh lý.")
+    if a is not None and db.query(DcAsset.id).filter(DcAsset.parent_id == a.id).first():
+        raise ImportError_("Thiết bị đang có thành phần nên không thể thuộc thiết bị khác.")
+    return pid
 
 
 _LABELS = {"deviceId": "tên thiết bị (ID)", "serial": "SN", "assetTag": "asset tag"}

@@ -178,6 +178,7 @@ def delete_asset(asset_id: int, request: Request, user: User = Depends(require_a
         raise HTTPException(404, "Không có thiết bị này.")
     db.add(AuditLog(username=user.username, action="dc_assets.delete", client_ip=request.client.host if request.client else None,
                     detail=json.dumps({"deviceId": a.device_id, "assetTag": a.asset_tag})))
+    db.query(DcAsset).filter(DcAsset.parent_id == a.id).update({"parent_id": None})   # SQLite does not enforce ON DELETE SET NULL
     db.delete(a)
     db.commit()
     inbox.invalidate()

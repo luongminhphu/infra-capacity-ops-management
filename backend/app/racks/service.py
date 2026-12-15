@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from ..dc_assets import exclude_components, is_component
 from ..hardware.models import HwDeviceState, HwPartState, HwPowerState
 from ..models import DcAsset, utcnow
 from ..shared.identity import is_junk_serial, norm_serial
@@ -511,6 +512,27 @@ def _ome(db: Session) -> Dict[str, Any]:
     return {"devices": devs, "byTag": by_tag}
 
 
+def _family_notes(db: Session, placed: List[Dict[str, Any]]) -> None:
+    """RD-7: a placed parent lists its inner components in `note`; a placed child says which device it belongs to."""
+    kids = db.query(DcAsset).filter(DcAsset.parent_id.isnot(None), DcAsset.removed.is_(False)).order_by(DcAsset.id).all()
+    if not kids:
+        return
+    parents = {a.id: a for a in db.query(DcAsset).filter(DcAsset.id.in_({k.parent_id for k in kids}))}
+    inner: Dict[int, List[str]] = {}
+    for k in kids:
+        if is_component(k, parents[k.parent_id].removed):
+            inner.setdefault(k.parent_id, []).append(f"{k.slot} · SN {k.serial}" if k.serial else k.slot)
+    owner = {k.id: k.parent_id for k in kids}
+    for row in placed:
+        if row["id"] in inner:
+            extra = "Thành phần: " + ", ".join(inner[row["id"]])
+        elif row["id"] in owner:
+            extra = "Thuộc " + _name(parents[owner[row["id"]]])
+        else:
+            continue
+        row["note"] = "; ".join(filter(None, (row.get("note"), extra)))
+
+
 def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
     """site: None = every rack | "none" = racks without a site | site id. Everything is computed for all racks first
     (serial dedup of OME readings spans sites), then the rack list is cut."""
@@ -555,6 +577,7 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
         if row["ratedSource"] == "type":
             row["ratedW"] = tw
         placed.append(row)
+    _family_notes(db, placed)
     placed += [{"uid": f"i{i.id}", "itemId": i.id, "passive": True, "kind": i.kind, "name": _item_name(i), "category": "passive",
                 "rackId": i.rack_id, "uStart": i.u_start, "uHeight": i.u_height, "face": i.face, "label": i.label, "notes": i.notes}
                for i in db.query(DcRackItem).order_by(DcRackItem.id)]
@@ -586,7 +609,8 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
                 gone.setdefault(k, i)
             elif k:
                 keys.add(k)
-        unplaced = dict(db.query(DcAsset.category, func.count()).filter(DcAsset.rack_id.is_(None), DcAsset.removed.is_(False))
+        unplaced = dict(exclude_components(db.query(DcAsset.category, func.count())
+                                           .filter(DcAsset.rack_id.is_(None), DcAsset.removed.is_(False)))
                         .group_by(DcAsset.category).all())
         todo = [d for d in ome["devices"] if norm_serial(d.service_tag) not in keys]
         missing = [{"sourceKey": d.source_key, "deviceId": d.device_id, "name": d.name, "serviceTag": d.service_tag,
@@ -638,6 +662,16 @@ def seed_demo(db: Session) -> None:
         db.add(DcAsset(model=model.get(name, "PowerEdge R760") if rack is r1 else None, asset_key=f"demo:{rack.name}:{name}", category="network" if "sw" in name else "server", device_id=name,
                        brand="DEMO", serial=serial, serial_key=norm_serial(serial), qty=1, removed=False, rack_id=rack.id,
                        u_start=s, u_height=h, power_w=w, face="front" if name == "demo-sw-core" else None, updated_by="demo"))
+    chassis = DcAsset(asset_key="demo:DEMO-R03:demo-stor-01", category="storage", device_id="demo-stor-01", brand="DEMO", serial="DEMOSTOR1",
+                      serial_key=norm_serial("DEMOSTOR1"), qty=1, removed=False, rack_id=r3.id, u_start=20, u_height=2, power_w=600, updated_by="demo")
+    db.add(chassis)
+    db.flush()                                    # RD-7: storage = chassis + 2 controllers (no rack) + a shelf placed on its own
+    db.add_all(DcAsset(asset_key=f"demo:DEMO-R03:{name}", category="storage", device_id=name, brand="DEMO", serial=sn, serial_key=norm_serial(sn),
+                       qty=1, removed=False, parent_id=chassis.id, slot=slot, rack_id=rack, u_start=u, u_height=2 if rack else None,
+                       power_w=300 if rack else None, updated_by="demo")
+               for name, sn, slot, rack, u in (("demo-stor-01-ctl-a", "DEMOCTLA", "Controller A", None, None),
+                                               ("demo-stor-01-ctl-b", "DEMOCTLB", "Controller B", None, None),
+                                               ("demo-shelf-01", "DEMOSHELF1", None, r3.id, 22)))
     have = {k for (k,) in db.query(DcDeviceType.model_key)}
     db.add_all(DcDeviceType(brand=b, model=m, model_key=norm_text(m), u_height=u, face=f, rated_w=w, weight_kg=kg, updated_by="demo")
                for b, m, u, f, w, kg in (("Dell", "PowerEdge R760", 2, "full", 1400, Decimal("28.5")),

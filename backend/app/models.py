@@ -972,6 +972,9 @@ class DcAsset(Base):
     power_w = Column(Integer)                      # declared power of this device, W
     face = Column(String(8))                       # RD-2: front | rear | full; NULL = full
     feed = Column(String(2))                       # RD-4: power branch A | B | AB; NULL = not declared
+    # RD-7: one level of parent device (chassis -> controller / shelf); the FK must stay on the model for config restore
+    parent_id = Column(Integer, ForeignKey("dc_assets.id", ondelete="SET NULL"), index=True)
+    slot = Column(String(32))                      # "Controller A": with a parent and no rack = inner component
 
 
 class SizingScenario(Base):

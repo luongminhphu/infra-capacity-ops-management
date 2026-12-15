@@ -507,19 +507,27 @@ def _write_matches(db: Session, g: Graph, ids: Dict[Identity, int], now: dt.date
 def _dc_assets(db: Session, g: Graph) -> None:
     from ..models import DcAsset
     arrays_by_serial = {v: i for i, ks in g.keys.items() if i[0] == "storage_array" for k, v in ks if k == "serial"}
-    for a in db.query(DcAsset).filter(DcAsset.removed.is_(False)):
-        ident = g.ci("dc_asset", "dc_asset", a.asset_key, a.device_id or a.serial or a.asset_key,
-                     {"category": a.category, "brand": a.brand, "model": a.model, "location": a.location, "env": a.env})
+    assets = db.query(DcAsset).filter(DcAsset.removed.is_(False)).all()
+    ci, matched = {}, {}                              # asset id → CI / the storage array it matched
+    for a in assets:
+        ident = ci[a.id] = g.ci("dc_asset", "dc_asset", a.asset_key, a.device_id or a.serial or a.asset_key,
+                                {"category": a.category, "brand": a.brand, "model": a.model, "location": a.location, "env": a.env})
         g.key(ident, "serial", usable_serial(a.serial_key or a.serial))
         g.key(ident, "asset_tag", norm_serial(a.asset_tag))
+        target = None
         if a.category == "server":
-            phys = _physical(g, a.serial_key or a.serial, "dc_asset", a.brand, a.model)
-            if phys:
-                g.link(ident, phys, "records", "dc_asset", "strong", {"matchedBy": "serial"})
+            target = _physical(g, a.serial_key or a.serial, "dc_asset", a.brand, a.model)
         elif a.category == "storage":
-            arr = arrays_by_serial.get(usable_serial(a.serial_key or a.serial))
-            if arr:
-                g.link(ident, arr, "records", "dc_asset", "strong", {"matchedBy": "serial"})
+            target = matched[a.id] = arrays_by_serial.get(usable_serial(a.serial_key or a.serial))
+        if target:
+            g.link(ident, target, "records", "dc_asset", "strong", {"matchedBy": "serial"})
+    for a in assets:                                  # RD-7: component —member_of→ parent; the parent inherits the record target
+        parent = ci.get(a.parent_id)
+        if parent is None:
+            continue
+        g.link(ci[a.id], parent, "member_of", "dc_asset", "strong", {"slot": a.slot})
+        if matched.get(a.id) and not matched.get(a.parent_id):     # D46b: only a storage array is inherited
+            g.link(parent, matched[a.id], "records", "dc_asset", "strong", {"matchedBy": "component serial"})
 
 
 def _opex(db: Session, g: Graph, host_ci: Dict[Tuple[str, str], Identity]) -> None:

@@ -30,3 +30,4 @@
 
 - 15/12 RD-1 đóng (#352), RD-2 đóng (#354): Gate 1 + Gate 2, /simplify, security review sạch, pytest 3080 pass / 7 skip; chủ SP duyệt merge; gộp HISTORY. RD-3 bắt đầu.
 - 15/12 RD-3→RD-6 (một PR): Gate 1 ×2, Gate 2 backend (F1–F6 sửa, freeW theo nhánh) + Gate 2 cuối (F1–F8 sửa), /simplify 4 góc sửa 9 điểm (bỏ qua ghi HISTORY); gộp HISTORY "RD-3 → RD-6".
+- 15/12 RD-7 đóng: Gate 1 (F1–F6 nhận, Q1 records chỉ storage_array) + Gate 2 (G2-F1…F6 nhận), /simplify (một định nghĩa thành phần, bỏ dead_parents), security review 1 Low (giới hạn parentId) đã sửa; pytest 3147 pass / 7 skip, 1 lỗi giờ chạy `test_reliability::test_hung_vcenter…` không liên quan (chạy lại pass); gộp HISTORY "RD-7".

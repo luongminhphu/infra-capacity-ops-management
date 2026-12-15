@@ -457,7 +457,7 @@ async function rkPlaceForm(dev, rackId) {
   let options = '', models = {};
   if (!dev) {
     const placed = new Set(rkRacks().flatMap(r => r.devices.filter(x => !x.passive).map(x => x.id)));
-    try { const list = await api.dcAssets.listAssets(); models = Object.fromEntries(list.items.map(x => [x.id, x.model])); options = list.items.filter(a => !a.removed && (a.qty || 1) === 1 && !placed.has(a.id)).map(a => `<option value="${esc(a.id)}">${esc([a.deviceId || a.serial || a.assetTag || `#${a.id}`, a.model].filter(Boolean).join(' · '))}</option>`).join(''); }
+    try { const list = await api.dcAssets.listAssets(); models = Object.fromEntries(list.items.map(x => [x.id, x.model])); options = list.items.filter(a => !a.removed && !a.component && (a.qty || 1) === 1 && !placed.has(a.id)).map(a => `<option value="${esc(a.id)}">${esc([a.deviceId || a.serial || a.assetTag || `#${a.id}`, a.model].filter(Boolean).join(' · '))}</option>`).join(''); }
     catch (err) { uiAlert(err.message); return; }
     if (!options) { uiAlert('Mọi thiết bị đang dùng trong danh sách Data Center đã có rack (hoặc có số lượng > 1 cần tách dòng).'); return; }
   }
