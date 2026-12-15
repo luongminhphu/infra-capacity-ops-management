@@ -6,7 +6,8 @@ iDRAC window started <= PEAK_MAX_WINDOW ago, else the average (a years-old peak 
 nameplate) is only summed for display, never graded (Gate 1 F2)."""
 import datetime as dt
 import itertools
-from typing import Any, Dict, List, Optional
+import math
+from typing import Any, Dict, List, Optional, Sequence
 
 from ..shared.levels import worst
 from ..timeutil import to_iso_utc, to_vn_str
@@ -15,6 +16,9 @@ from .text import power_source_text, u_text
 MEASURE_MAX_AGE = dt.timedelta(days=3)
 PEAK_MAX_WINDOW = dt.timedelta(days=35)
 FIT_MAX_PCT = 90.0
+STRANDED_MIN_W = 500          # free watts below this are not worth calling "stranded"
+STRANDED_MAX_W_FOR_U = 300    # free U with less watts than this left are "stranded U"
+BTU_PER_W = 3.412
 
 
 def level(pct: float, warn_pct: int) -> str:
@@ -86,8 +90,84 @@ def error_text(e: Dict[str, Any]) -> str:
             "overlap": "{device} chồng U{u}"}[e["kind"]].format(**e)
 
 
-def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.datetime) -> Dict[str, Any]:
-    """rack = {id, name, location, uCount, powerKw, warnPct, ...}; devices = the ones with this rackId."""
+def feed_kw(breaker_a: float, volts: float, phases: int, derate_pct: float) -> float:
+    """Usable kW of one power branch: single phase V x A, three phase sqrt(3) x V x A, derated (continuous-load rule)."""
+    va = (math.sqrt(3) if phases == 3 else 1) * volts * breaker_a
+    return round(va * derate_pct / 100 / 1000, 3)
+
+
+def rack_kw(kws: Sequence[float], mode: str) -> float:
+    """Usable kW of a rack from its branches: 2n = the weaker branch, shared = the sum."""
+    return min(kws) if mode == "2n" else round(sum(kws), 3)
+
+
+def _feed_state(feeds: List[Dict[str, Any]], mode: str, active: List[Dict[str, Any]], missing: int, warn: int) -> Dict[str, Any]:
+    """Worst-case load per branch. 2n: a branch carries its own devices + the A+B ones (the other branch is lost);
+    shared: A+B devices are split half-half. Unknown / orphan feed letters are counted, never hidden (C-32)."""
+    names = [f["name"] for f in feeds]
+    kws = {f["name"]: feed_kw(f["breakerA"], f["volts"], f["phases"], f["deratePct"]) for f in feeds}
+    only, ab, unknown, single = dict.fromkeys(names, 0), 0, 0, []
+    for d in active:
+        want = d.get("feed")
+        unknown += want is None
+        tg = set(names) if want in (None, "AB") else {want} & set(names)
+        if not tg:
+            tg = set(names)
+            d["feedNote"] = f"Nhánh {want} không có trong tủ: tính vào {'+'.join(names)}"
+        w = d["powerW"] or 0
+        if len(tg) > 1:
+            ab += w
+        else:
+            only[next(iter(tg))] += w
+            if want is not None:
+                single.append(d["name"])
+
+    def pct(load: float, kw: float) -> Optional[float]:
+        return None if missing or not kw else load / (kw * 1000) * 100
+
+    out, raw = [], []
+    for n in names:
+        load = only[n] + (ab if mode == "2n" else ab / 2)
+        p = pct(load, kws[n])
+        raw.append(p)
+        out.append({"name": n, "kw": kws[n], "loadW": round(load), "pct": None if p is None else round(p, 1),
+                    "level": None if p is None else level(p, warn)})
+    red = None
+    if mode == "2n" and len(names) == 2:
+        loss, lraw = {}, []
+        for dead, alive in ((names[0], names[1]), (names[1], names[0])):
+            load = only[alive] + ab
+            p = pct(load, kws[alive])
+            lraw.append(p)
+            loss[dead] = {"loadW": round(load), "kwLeft": kws[alive], "pct": None if p is None else round(p, 1)}
+        status = "insufficient" if None in lraw else "overload" if any(p >= 100 for p in lraw) else "ok"
+        red = {"status": status, "singleFeed": single, "loss": loss}
+    return {"out": out, "kw": rack_kw(list(kws.values()), mode), "redundancy": red,
+            "unknown": unknown, "raw": raw}
+
+
+def _reservation_view(res: Sequence[Dict[str, Any]], today: Optional[dt.date], u_count: int,
+                      occupied: Dict[int, List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """Reservations never enter by_u / errors / usedU (C-30); they only shrink what is left for fit / stranded."""
+    out, held = [], set()
+    w = kg = 0
+    for r in res:
+        active = today is None or r.get("until") is None or r["until"] >= today
+        s = r.get("uStart") or 1                            # uHeight 0 = power-only hold, no U
+        us = range(max(s, 1), min(s + r["uHeight"] - 1, u_count) + 1)
+        clash = any(faces_clash(r.get("face"), d.get("face")) for u in us for d in occupied.get(u, ()) if d.get("kind") != "blank")
+        out.append({**r, "active": active, "overlapsDevice": clash})
+        if active:
+            held.update(us)
+            w += r.get("powerW") or 0
+            kg += r.get("weightKg") or 0
+    return {"list": out, "held": held, "w": w, "kg": kg}
+
+
+def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.datetime,
+                 reservations: Sequence[Dict[str, Any]] = (), today: Optional[dt.date] = None) -> Dict[str, Any]:
+    """rack = {id, name, location, uCount, powerKw, warnPct, [feeds, feedMode, maxKg], ...}; devices = the ones with this rackId.
+    `today` is the VN date from the caller (reservation expiry); None = every reservation is still active."""
     u_count, warn = rack["uCount"], rack["warnPct"]
     counted = [d for d in devices if not d.get("removed") and d.get("qty", 1) == 1]
     needs_split = [{"id": d["id"], "name": d["name"], "qty": d["qty"]}
@@ -125,11 +205,16 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
     used = len(taken)
     pct_u = used / u_count * 100
     u_level = "crit" if errors else level(pct_u, warn)
+    res = _reservation_view(reservations, today, u_count, by_u)
+    free_after = _blocks(set(taken) | res["held"], u_count)
 
+    active = [d for d in out_devices if not d.get("passive")]
     known = [d["powerW"] for d in out_devices if d["powerW"] is not None]
     missing = len(out_devices) - len(known)
     total_w = sum(known)
-    kw = rack.get("powerKw")
+    feeds = rack.get("feeds") or []
+    fs = _feed_state(feeds, rack.get("feedMode") or "2n", active, missing, warn) if feeds else None
+    kw = fs["kw"] if fs else rack.get("powerKw")
     pct_p = p_level = None
     if not kw:
         status = "none"
@@ -139,30 +224,78 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
         status = "ok"
         pct_p = total_w / (kw * 1000) * 100
         p_level = level(pct_p, warn)
-    return {**rack, "usedU": used, "usedUFront": front, "usedURear": rear, "pctU": round(pct_u, 1), "uLevel": u_level, "freeBlocks": free,
-            "largestFree": max((b["size"] for b in free), default=0), "errors": errors, "needsSplit": needs_split,
+        if fs:
+            pct_p = max(fs["raw"])
+            p_level = worst(*(f["level"] for f in fs["out"]))
+    weights = [d.get("weightKg") for d in active]
+    kg = sum(w for w in weights if w is not None)
+    missing_kg = weights.count(None)
+    max_kg = rack.get("maxKg")
+    pct_kg = kg / max_kg * 100 if max_kg and not missing_kg else None
+    kg_level = None if pct_kg is None else "crit" if pct_kg >= 100 else "bad" if pct_kg >= 90 else "ok"   # no watch band
+    free_w = stranded_w = stranded_u = None
+    largest_after = max((b["size"] for b in free_after), default=0)
+    if status == "ok":
+        free_w = _free_w(fs, rack.get("feedMode") or "2n", kw, total_w, res["w"])
+        stranded_w = free_w if largest_after == 0 and free_w >= STRANDED_MIN_W else 0
+        free_u = sum(b["size"] for b in free_after)
+        stranded_u = free_u if free_w < STRANDED_MAX_W_FOR_U and free_u >= 2 else 0
+    return {**rack, "powerKw": kw, "usedU": used, "usedUFront": front, "usedURear": rear, "pctU": round(pct_u, 1), "uLevel": u_level,
+            "freeBlocks": free, "largestFree": max((b["size"] for b in free), default=0), "errors": errors, "needsSplit": needs_split,
             "devices": out_devices, "totalW": total_w, "missingPower": missing, "powerStatus": status,
             "pctPower": None if pct_p is None else round(pct_p, 1), "powerLevel": p_level,
             "ratedSum": sum(d.get("ratedW") or 0 for d in out_devices),
-            "level": worst(u_level, p_level or "ok")}
+            "feedsOut": fs["out"] if fs else [], "redundancy": fs["redundancy"] if fs else None,
+            "feedUnknown": fs["unknown"] if fs else 0,
+            "btuH": round(total_w * BTU_PER_W), "btuMissing": missing,
+            "weightKg": kg, "missingWeight": missing_kg, "maxKg": max_kg,
+            "pctKg": None if pct_kg is None else round(pct_kg, 1), "kgLevel": kg_level,
+            "reservations": res["list"], "reservedU": len(res["held"]), "reservedW": res["w"], "reservedKg": res["kg"],
+            "freeBlocksAfter": free_after, "largestFreeAfter": largest_after,
+            "freeW": free_w, "strandedW": stranded_w, "strandedU": stranded_u,
+            "level": worst(u_level, p_level or "ok", kg_level or "ok")}
 
 
-def analyze(racks: List[Dict[str, Any]], devices: List[Dict[str, Any]], now: dt.datetime) -> List[Dict[str, Any]]:
+def _free_w(fs: Optional[Dict[str, Any]], mode: str, kw: float, total_w: int, reserved_w: int) -> int:
+    """W of one more A+B device the rack still takes under FIT_MAX_PCT, after reservations (also A+B). With feeds it is the
+    tightest branch, worst case: 2n puts the whole A+B load on each branch, shared half of it (Gate 2 F1 / F2)."""
+    if not fs:
+        return round(kw * 1000 * FIT_MAX_PCT / 100 - total_w - reserved_w)
+    share = 0.5 if mode == "shared" and len(fs["out"]) > 1 else 1   # one branch takes the whole new device (Gate 2 F1)
+    return round(min((f["kw"] * 1000 * FIT_MAX_PCT / 100 - f["loadW"]) / share for f in fs["out"]) - reserved_w)
+
+
+def analyze(racks: List[Dict[str, Any]], devices: List[Dict[str, Any]], now: dt.datetime,
+            reservations: Optional[List[Dict[str, Any]]] = None, today: Optional[dt.date] = None) -> List[Dict[str, Any]]:
     by_rack: Dict[Optional[int], List[Dict[str, Any]]] = {}
     for d in devices:
         by_rack.setdefault(d["rackId"], []).append(d)
-    return [analyze_rack(r, by_rack.get(r["id"], []), now) for r in racks]
+    res_by: Dict[Optional[int], List[Dict[str, Any]]] = {}
+    for r in reservations or ():
+        res_by.setdefault(r["rackId"], []).append(r)
+    return [analyze_rack(r, by_rack.get(r["id"], []), now, res_by.get(r["id"], ()), today) for r in racks]
 
 
-def fit(results: List[Dict[str, Any]], u_needed: int, w_needed: int) -> Dict[str, List[Dict[str, Any]]]:
-    """Racks that take u_needed free U in a row and stay under FIT_MAX_PCT power; racks with room but without
-    power data (no kW, or a device of unknown power) are listed apart — never counted as fitting (Gate 1 F3); racks with
-    position errors go to fixFirst."""
-    ok, unknown, fix = [], [], []
+def _reject_reason(r: Dict[str, Any], w: int, kg: Optional[float]) -> Optional[str]:
+    """Why a rack with enough U still cannot take the new server (power is already known to be graded)."""
+    # freeW is per branch, worst case (2n: a lost branch hands its A+B load over), so it also covers A/B redundancy
+    if r["freeW"] <= w:
+        return "Vượt điện"
+    if r.get("maxKg") and not r["missingWeight"] and kg is not None and r["weightKg"] + r["reservedKg"] + kg >= r["maxKg"]:
+        return "Quá tải sàn"
+    return None
+
+
+def fit(results: List[Dict[str, Any]], u_needed: int, w_needed: int, kg_needed: Optional[float] = None) -> Dict[str, List[Dict[str, Any]]]:
+    """Racks that take u_needed free U in a row (after active reservations) and stay under FIT_MAX_PCT power; racks with room but
+    without power data (no kW, or a device of unknown power) are listed apart — never counted as fitting (Gate 1 F3); racks with
+    position errors go to fixFirst; racks with room that fail on power / A-B redundancy / floor load go to rejected."""
+    ok, unknown, fix, rejected = [], [], [], []
     for r in results:
-        if r["largestFree"] < u_needed:
+        largest = r["largestFreeAfter"]
+        if largest < u_needed:
             continue
-        item = {"rackId": r["id"], "name": r["name"], "location": r.get("location"), "siteCode": r.get("siteCode"), "largestFree": r["largestFree"]}
+        item = {"rackId": r["id"], "name": r["name"], "location": r.get("location"), "siteCode": r.get("siteCode"), "largestFree": largest}
         if r["errors"]:                       # position errors make the free space untrustworthy: fix them first
             fix.append({**item, "errors": [error_text(e) for e in r["errors"]]})
             continue
@@ -170,8 +303,45 @@ def fit(results: List[Dict[str, Any]], u_needed: int, w_needed: int) -> Dict[str
             unknown.append({**item, "reason": "Chưa khai kW dùng được" if r["powerStatus"] == "none"
                             else f"{r['missingPower']} thiết bị chưa rõ công suất"})
             continue
-        cap = r["powerKw"] * 1000
-        if (r["totalW"] + w_needed) / cap * 100 < FIT_MAX_PCT:
-            ok.append({**item, "headroomW": round(cap - r["totalW"] - w_needed)})
+        why = _reject_reason(r, w_needed, kg_needed)
+        if why:
+            rejected.append({"rackId": r["id"], "name": r["name"], "siteCode": r.get("siteCode"), "reason": why})
+            continue
+        note = (f"Chưa kiểm tải sàn: thiếu kg của {r['missingWeight']} thiết bị"
+                if kg_needed is not None and r.get("maxKg") and r["missingWeight"] else None)   # Gate 2 F7: fits, but kg was not checked
+        ok.append({**item, "headroomW": r["freeW"] - w_needed, **({"note": note} if note else {})})
     ok.sort(key=lambda x: -x["headroomW"])
-    return {"fit": ok, "unknownPower": unknown, "fixFirst": fix}
+    return {"fit": ok, "unknownPower": unknown, "fixFirst": fix, "rejected": rejected}
+
+
+def elevation(rack: Dict[str, Any], face: str) -> Dict[str, Any]:
+    """Drawing data of one face: rows from the top U down; a block sits on its highest U with `span` rows, the U below it are
+    `covered`. Whatever cannot be drawn (overlap, no position) goes to `extra` as text; 0 U items and power-only holds are
+    not errors and go to `noU`."""
+    u_count = rack["uCount"]
+    shown = [d for d in rack["devices"] if not d.get("passive")] + [d for d in rack["devices"] if d.get("passive")]
+    shown += [{**r, "uid": f"r{r['id']}", "name": f"Giữ chỗ: {r.get('project') or r.get('holder') or ''}".strip(), "reservation": True}
+              for r in rack.get("reservations", ()) if r["active"]]
+    rows = {u: {"u": u, "block": None, "covered": False} for u in range(u_count, 0, -1)}
+    extra, no_u, taken = [], [], set()
+    for d in shown:
+        s, h = d.get("uStart"), d.get("uHeight")
+        if h is not None and h <= 0:
+            no_u.append(d["name"] + (" (chỉ giữ điện)" if d.get("reservation") else ""))
+        elif s is None or h is None:
+            extra.append(f"{d['name']}: chưa có vị trí")
+        elif _face(d) in (face, "full"):
+            lo, hi = max(s, 1), min(s + h - 1, u_count)
+            us = set(range(lo, hi + 1))
+            if not us:
+                extra.append(f"{d['name']}: ngoài rack")
+            elif us & taken:
+                extra.append(f"{d['name']}: chồng U{lo}–{hi}" if hi > lo else f"{d['name']}: chồng U{lo}")
+            else:
+                taken |= us
+                kind = ("reservation" if d.get("reservation") else "body" if _face(d) == "full" and face == "rear"
+                        else ("blank" if d["kind"] == "blank" else "passive") if d.get("passive") else "device")
+                rows[hi]["block"] = {"uid": d["uid"], "name": d["name"], "kind": kind, "span": hi - lo + 1}
+                for u in range(lo, hi):
+                    rows[u]["covered"] = True
+    return {"rows": list(rows.values()), "extra": extra, "noU": no_u}

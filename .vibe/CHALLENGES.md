@@ -1,11 +1,3 @@
-# CHALLENGES — RD-2 (Gate 1 Fable 15/12: PASS WITH CONCERNS, không Blocker)
-## C-13 [Major] id lẫn hai bảng ở nhiều chỗ hơn deviceIds — Accepted: item không mang `id` trần (`uid` + `itemId`), errors / JS khoá theo uid, khoá sắp cặp (passive, id số), test trùng id.
-## C-14 [Major] Tấm che tính là U đã dùng — Accepted (Q1 Opus quyết, mặc định DCIM, báo chủ SP trong PR): `blank` vẽ + xét chồng nhưng không vào U bị chiếm; test tủ kín tấm che.
-## C-15 [Major] `face` không đi theo vị trí (carry Excel, bỏ khỏi rack, xoá tủ) — Accepted: `_PLACEMENT` + xoá cùng U + test carry.
-## C-16 [Minor] CHECK kind sẽ phải đổi tên — Accepted: kiểm ở service theo `KIND_TEXT`, CHECK chỉ cho `face`.
-## C-17 [Minor] PDU hai chỗ khai — Accepted: bỏ `pdu` khỏi item, PDU giữ ở `dc_assets`; nhánh điện RD-4.
-## C-18 [Minor] Chỗ plan chưa nhắc — Accepted: `overflow_warnings` xét item, xác nhận xoá tủ, `esc` label / notes, `power_source_text` passive, gợi ý khay. Khôi phục bản sao lưu cũ (chưa có bảng item) làm mất item: ghi tài liệu. Q2 (Excel DC đã có dòng patch panel?) không kiểm được ở cloud → ghi PR.
-
 # CHALLENGES — AG Mất liên lạc (14/12)
 Gate 1: PASS WITH CONCERNS.
 ## F1 [Major] Ransomware `patch` (ô PMP) đổi theo — Accepted: hệ quả chủ ý (D-AG5), ghi tài liệu + mô tả PR, thêm test ô PMP offline còn hạn = ok.

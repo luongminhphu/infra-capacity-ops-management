@@ -71,7 +71,7 @@ def test_removed_and_qty_not_counted_and_fit():
     c = calc.analyze_rack(rack(id=3, name="C"), [dev(3, 1, 2, declaredW=100)], NOW)                         # no kW
     d = calc.analyze_rack(rack(id=4, name="D", powerKw=1), [dev(4, 1, 2, declaredW=800)], NOW)              # 1.300 / 1.000
     out = calc.fit([a, b, c, d], 2, 500)
-    assert [x["name"] for x in out["fit"]] == ["B", "A"] and out["fit"][0]["headroomW"] == 7500
+    assert [x["name"] for x in out["fit"]] == ["B", "A"] and out["fit"][0]["headroomW"] == 6500   # headroom under the 90 % fit limit
     assert [x["name"] for x in out["unknownPower"]] == ["C"]
 
 

@@ -3,17 +3,20 @@ dc_assets (declared power) and, per server (serial_key), the peak power read thr
 import datetime as dt
 import re
 from collections import Counter
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..hardware.models import HwDeviceState, HwPartState, HwPowerState
-from ..models import DcAsset
+from ..models import DcAsset, utcnow
 from ..shared.identity import is_junk_serial, norm_serial
 from ..shared.levels import worst
+from ..shared.text import norm_text, parse_number
+from ..timeutil import to_vn_date
 from . import calc, text
-from .models import DcCage, DcRack, DcRackItem, DcSite
+from .models import DcCage, DcDeviceType, DcRack, DcRackFeed, DcRackItem, DcReservation, DcSite
 
 
 def _name(a: DcAsset) -> str:
@@ -24,7 +27,7 @@ class RackError(ValueError):
     """Invalid input (the router answers 422)."""
 
 
-def _int(v: Any, label: str, lo: int, hi: int, required: bool = True) -> Optional[int]:
+def parse_int(v: Any, label: str, lo: int, hi: int, required: bool = True) -> Optional[int]:
     if v in (None, ""):
         if required:
             raise RackError(f"Thiếu {label}.")
@@ -84,7 +87,7 @@ def parse_site(db: Session, raw: Optional[str]) -> Any:
 
 
 def _site(db: Session, v: Any) -> DcSite:
-    s = db.get(DcSite, _int(v, "Site", *_ID))
+    s = db.get(DcSite, parse_int(v, "Site", *_ID))
     if s is None:
         raise RackError("Không có site này.")
     return s
@@ -103,7 +106,7 @@ def save_cage(db: Session, c: Optional[DcCage], d: Dict[str, Any], username: str
     site = _site(db, d.get("siteId"))
     if db.query(DcCage.id).filter(DcCage.site_id == site.id, DcCage.name == name, DcCage.id != (c.id if c else -1)).first():
         raise RackError("Đã có khu vực cùng tên trong site này.")
-    rows, cols = _int(d.get("rows", 1), "Số hàng", 1, 20), _int(d.get("cols", 1), "Số cột", 1, 30)
+    rows, cols = parse_int(d.get("rows", 1), "Số hàng", 1, 20), parse_int(d.get("cols", 1), "Số cột", 1, 30)
     if c is not None:
         out = db.query(DcRack).filter(DcRack.cage_id == c.id, or_(DcRack.grid_row > rows, DcRack.grid_col > cols)) \
             .order_by(DcRack.grid_row, DcRack.grid_col).all()
@@ -138,10 +141,10 @@ def _slot(db: Session, r: Optional[DcRack], d: Dict[str, Any]) -> tuple:
     """(cage, row, col) named by the merged body, all None = not in a grid; a taken cell is an error."""
     if d.get("cageId") in (None, ""):
         return None, None, None
-    cage = db.get(DcCage, _int(d.get("cageId"), "Khu vực", *_ID))
+    cage = db.get(DcCage, parse_int(d.get("cageId"), "Khu vực", *_ID))
     if cage is None:
         raise RackError("Không có khu vực này.")
-    row, col = _int(d.get("gridRow"), "Hàng", 1, cage.rows), _int(d.get("gridCol"), "Cột", 1, cage.cols)
+    row, col = parse_int(d.get("gridRow"), "Hàng", 1, cage.rows), parse_int(d.get("gridCol"), "Cột", 1, cage.cols)
     other = db.query(DcRack).filter(DcRack.cage_id == cage.id, DcRack.grid_row == row, DcRack.grid_col == col,
                                     DcRack.id != (r.id if r else -1)).first()
     if other:
@@ -153,7 +156,7 @@ def _rack_site(db: Session, raw: Dict[str, Any], d: Dict[str, Any], cage: Option
     """The only place that decides rack.site_id: the cage's site when in a cage, else the merged body's siteId."""
     if cage is not None:
         sent = raw.get("siteId")
-        if "siteId" in raw and (sent in (None, "") or _int(sent, "Site", *_ID) != cage.site_id):
+        if "siteId" in raw and (sent in (None, "") or parse_int(sent, "Site", *_ID) != cage.site_id):
             code = db.get(DcSite, cage.site_id).code
             raise RackError(f"Tủ đang trong khu vực {cage.name} của site {code} — bỏ khỏi ô trước khi đổi site.")
         return cage.site_id
@@ -166,7 +169,8 @@ def save_rack(db: Session, r: Optional[DcRack], d: Dict[str, Any], username: str
     raw = d
     if r is not None:                                  # PUT: a missing key keeps the stored value
         d = {"name": r.name, "location": r.location, "uCount": r.u_count, "powerKw": r.power_kw, "warnPct": r.warn_pct,
-             "notes": r.notes, "cageId": r.cage_id, "gridRow": r.grid_row, "gridCol": r.grid_col, "siteId": r.site_id, **d}
+             "notes": r.notes, "cageId": r.cage_id, "gridRow": r.grid_row, "gridCol": r.grid_col, "siteId": r.site_id,
+             "feedMode": r.feed_mode, "maxKg": r.max_kg, **d}
     name = str(d.get("name") or "").strip()[:64]
     if not name:
         raise RackError("Thiếu tên rack.")
@@ -184,9 +188,15 @@ def save_rack(db: Session, r: Optional[DcRack], d: Dict[str, Any], username: str
             raise RackError("Công suất dùng được (kW) phải là số.")
         if not 0 < kw <= 1000:
             raise RackError("Công suất dùng được (kW) phải trong khoảng 0–1000.")
-    vals = dict(name=name, location=str(d.get("location") or "").strip()[:128] or None,
-                u_count=_int(d.get("uCount", 42), "Số U", 1, 60), power_kw=kw,
-                warn_pct=_int(d.get("warnPct", 80), "Ngưỡng theo dõi (%)", 50, 95),
+    mode = d.get("feedMode") or "2n"
+    if mode not in text.FEED_MODES:
+        raise RackError("Kiểu nhánh điện phải là 2N hoặc dùng chung.")
+    feeds = _feeds(d["feeds"]) if "feeds" in d else None
+    mode_changed = r is not None and r.feed_mode != mode
+    vals = dict(name=name, location=str(d.get("location") or "").strip()[:128] or None, feed_mode=mode,
+                max_kg=parse_int(d.get("maxKg"), "Tải tối đa (kg)", 1, 5000, required=False),
+                u_count=parse_int(d.get("uCount", 42), "Số U", 1, 60), power_kw=kw,
+                warn_pct=parse_int(d.get("warnPct", 80), "Ngưỡng theo dõi (%)", 50, 95),
                 notes=str(d.get("notes") or "").strip()[:500] or None, updated_by=username, site_id=site,
                 cage_id=cage and cage.id, grid_row=row, grid_col=col)
     if r is None:
@@ -195,7 +205,57 @@ def save_rack(db: Session, r: Optional[DcRack], d: Dict[str, Any], username: str
     else:
         for k, v in vals.items():
             setattr(r, k, v)
+    if feeds is not None or mode_changed:              # a new mode changes the kW of the stored branches too
+        _store_feeds(db, r, feeds)
     return r
+
+
+def _feeds(raw: Any) -> List[Dict[str, Any]]:
+    """Validated branch rows of a body (A / B once each, at most two)."""
+    if not isinstance(raw, list) or len(raw) > 2:
+        raise RackError("Nhánh điện phải là danh sách tối đa 2 nhánh (A, B).")
+    out, seen = [], set()
+    for f in raw:
+        if not isinstance(f, dict):
+            raise RackError("Nhánh điện không hợp lệ.")
+        name = f.get("name")
+        if name not in text.FEED_NAMES:
+            raise RackError("Tên nhánh điện phải là A hoặc B.")
+        if name in seen:
+            raise RackError(f"Nhánh {name} khai hai lần.")
+        seen.add(name)
+        ph = parse_int(f.get("phases", 1), f"Số pha nhánh {name}", 1, 3)
+        if ph == 2:
+            raise RackError(f"Số pha nhánh {name} phải là 1 hoặc 3.")
+        v = parse_int(f.get("volts") or (400 if ph == 3 else 230), f"Điện áp nhánh {name} (V)", 100, 480)
+        if ph == 3 and v < 300:
+            raise RackError(f"Nhánh {name} 3 pha nhập điện áp dây, vd 400 V.")
+        out.append(dict(name=name, breaker_a=parse_int(f.get("breakerA"), f"CB nhánh {name} (A)", 1, 400), volts=v, phases=ph,
+                        derate_pct=parse_int(f.get("deratePct", 80), f"Hạ định mức nhánh {name} (%)", 50, 100),
+                        notes=str(f.get("notes") or "").strip()[:200] or None))
+    return out
+
+
+def _store_feeds(db: Session, r: DcRack, feeds: Optional[List[Dict[str, Any]]]) -> None:
+    """Upsert by branch name (never delete-all-then-insert: an old pod may read between), then write the effective kW to
+    power_kw so an old pod that knows no branches still reads the right number (C-36). feeds None = keep the stored
+    branches, only refresh power_kw."""
+    db.flush()
+    old = {f.name: f for f in db.query(DcRackFeed).filter(DcRackFeed.rack_id == r.id)}
+    if feeds is None:
+        feeds = [dict(breaker_a=f.breaker_a, volts=f.volts, phases=f.phases, derate_pct=f.derate_pct) for f in old.values()]
+    else:
+        for f in feeds:
+            if f["name"] in old:
+                for k, v in f.items():
+                    setattr(old[f["name"]], k, v)
+            else:
+                db.add(DcRackFeed(rack_id=r.id, **f))
+        for n, o in old.items():
+            if n not in {f["name"] for f in feeds}:
+                db.delete(o)
+    if feeds:
+        r.power_kw = calc.rack_kw([calc.feed_kw(f["breaker_a"], f["volts"], f["phases"], f["derate_pct"]) for f in feeds], r.feed_mode)
 
 
 def _item_name(i: DcRackItem) -> str:
@@ -213,8 +273,9 @@ def overflow_warnings(db: Session, r: DcRack) -> List[str]:
 def delete_rack(db: Session, r: DcRack) -> None:
     # do not rely on ON DELETE SET NULL (SQLite): devices lose their position, keep the declared power
     db.query(DcAsset).filter(DcAsset.rack_id == r.id).update(
-        {"rack_id": None, "u_start": None, "u_height": None, "face": None}, synchronize_session=False)
-    db.query(DcRackItem).filter(DcRackItem.rack_id == r.id).delete(synchronize_session=False)   # SQLite: no FK cascade
+        {"rack_id": None, "u_start": None, "u_height": None, "face": None, "feed": None}, synchronize_session=False)
+    for m in (DcRackItem, DcRackFeed, DcReservation):            # SQLite: no FK cascade
+        db.query(m).filter(m.rack_id == r.id).delete(synchronize_session=False)
     db.delete(r)
 
 
@@ -251,8 +312,8 @@ def save_item(db: Session, i: Optional[DcRackItem], rack: Optional[DcRack], d: D
     if not isinstance(kind, str) or kind not in text.KIND_TEXT:
         raise RackError("Loại thiết bị thụ động không hợp lệ.")
     face = _face(d.get("face"), text.DEFAULT_FACE[kind])
-    h = _int(d.get("uHeight", 1), "Chiều cao (U)", 0, 10)
-    s = _int(d.get("uStart"), "U bắt đầu", 1, rack.u_count)
+    h = parse_int(d.get("uHeight", 1), "Chiều cao (U)", 0, 10)
+    s = parse_int(d.get("uStart"), "U bắt đầu", 1, rack.u_count)
     end = s + max(h, 1) - 1
     if end > rack.u_count:
         raise RackError(f"Thiết bị vượt rack {rack.name} ({rack.u_count} U): U cuối là {end}.")
@@ -272,33 +333,154 @@ def delete_item(db: Session, i: DcRackItem) -> None:
     db.delete(i)
 
 
+def _kg(v: Any) -> Optional[Decimal]:
+    if v in (None, ""):
+        return None
+    n = parse_number(v)
+    if n is None:
+        raise RackError("Khối lượng (kg) phải là số.")
+    n = n.quantize(Decimal("0.1"), ROUND_HALF_UP)
+    if not 0 <= n <= 2000:
+        raise RackError("Khối lượng (kg) phải trong khoảng 0–2000.")
+    return n
+
+
+def save_type(db: Session, t: Optional[DcDeviceType], d: Dict[str, Any], username: str) -> DcDeviceType:
+    if t is not None:                                  # PUT: a missing key keeps the stored value
+        d = {"brand": t.brand, "model": t.model, "uHeight": t.u_height, "face": t.face, "ratedW": t.rated_w,
+             "weightKg": t.weight_kg, "notes": t.notes, **d}
+    model = str(d.get("model") or "").strip()[:128]
+    key = norm_text(model)
+    if not key:
+        raise RackError("Thiếu model.")
+    if db.query(DcDeviceType.id).filter(DcDeviceType.model_key == key, DcDeviceType.id != (t.id if t else -1)).first():
+        raise RackError("Đã có mẫu cho model này.")
+    vals = dict(brand=str(d.get("brand") or "").strip()[:64] or None, model=model, model_key=key,
+                u_height=parse_int(d.get("uHeight", 1), "Chiều cao (U)", 0, 20), face=_face(d.get("face")),
+                rated_w=parse_int(d.get("ratedW"), "W định mức một PSU", 0, 100000, required=False), weight_kg=_kg(d.get("weightKg")),
+                notes=str(d.get("notes") or "").strip()[:500] or None, updated_by=username)
+    if t is None:
+        t = DcDeviceType(**vals)
+        db.add(t)
+    else:
+        for k, v in vals.items():
+            setattr(t, k, v)
+    return t
+
+
+def delete_type(db: Session, t: DcDeviceType) -> None:
+    db.delete(t)
+
+
+def types(db: Session) -> Dict[str, Any]:
+    """Templates (+ number of listed devices of that model) and the models of listed devices that have no template yet."""
+    groups: Dict[str, Dict[str, Any]] = {}
+    for model, brand, serial_key in db.query(DcAsset.model, DcAsset.brand, DcAsset.serial_key).filter(
+            DcAsset.removed.is_(False), DcAsset.model.isnot(None)):
+        key = norm_text(model)
+        if key:
+            g = groups.setdefault(key, {"models": Counter(), "brands": Counter(), "tags": []})
+            g["models"][model.strip()] += 1
+            if brand and brand.strip():
+                g["brands"][brand.strip()] += 1
+            g["tags"].append(serial_key)
+    rows = db.query(DcDeviceType).order_by(DcDeviceType.model).all()
+    have = {t.model_key for t in rows}
+    by_tag = _ome(db)["byTag"]
+    sugg = []
+    for key, g in groups.items():
+        if key in have:
+            continue
+        model = g["models"].most_common(1)[0][0]
+        sugg.append({"model": model, "brand": g["brands"].most_common(1)[0][0] if g["brands"] else None, "modelKey": key,
+                     "assets": sum(g["models"].values()),
+                     "ratedW": max((by_tag.get(k, {}).get("ratedW") or 0 for k in g["tags"] if k), default=0) or None,
+                     "uHint": text.u_hint(model)})
+    sugg.sort(key=lambda x: (-x["assets"], x["modelKey"]))
+    return {"types": [{"id": t.id, "brand": t.brand, "model": t.model, "uHeight": t.u_height, "face": t.face, "ratedW": t.rated_w,
+                       "weightKg": float(t.weight_kg) if t.weight_kg is not None else None, "notes": t.notes,
+                       "assets": len(groups[t.model_key]["tags"]) if t.model_key in groups else 0} for t in rows],
+            "suggestions": sugg}
+
+
 def place(db: Session, a: DcAsset, d: Dict[str, Any], username: str) -> List[str]:
     """Set or clear the position of one device; returns warnings (overlap is allowed so the admin can fix it step by step)."""
     has_power = "powerW" in d                    # a body without the key keeps the declared power; null clears it
-    power = _int(d.get("powerW"), "Công suất khai (W)", 0, 100000, required=False)
+    power = parse_int(d.get("powerW"), "Công suất khai (W)", 0, 100000, required=False)
     if d.get("rackId") in (None, ""):
-        a.rack_id = a.u_start = a.u_height = a.face = None
+        a.rack_id = a.u_start = a.u_height = a.face = a.feed = None
         a.updated_by = username
         if has_power:
             a.power_w = power
         return []
-    rack = db.get(DcRack, _int(d.get("rackId"), "Rack", 1, 2**31 - 1))
+    rack = db.get(DcRack, parse_int(d.get("rackId"), "Rack", 1, 2**31 - 1))
     if rack is None:
         raise RackError("Không có rack này.")
     if (a.qty or 1) != 1:
         raise RackError("Thiết bị có số lượng > 1: tách thành từng dòng trước khi đặt vào rack.")
     face = _face(d["face"]) if "face" in d else (a.face if a.rack_id else None) or "full"   # face left by an old pod is not reused
-    h = _int(d.get("uHeight"), "Chiều cao (U)", 0, 20)
-    s = _int(d.get("uStart"), "U bắt đầu", 1, rack.u_count)
+    feed = d["feed"] if "feed" in d else a.feed if a.rack_id else None      # like face: reused only while the device stays in a rack
+    if feed in ("", None):
+        feed = None
+    elif feed not in text.FEED_CHOICES:
+        raise RackError("Nhánh điện của thiết bị phải là A, B hoặc AB.")
+    h = parse_int(d.get("uHeight"), "Chiều cao (U)", 0, 20)
+    s = parse_int(d.get("uStart"), "U bắt đầu", 1, rack.u_count)
     end = s + max(h, 1) - 1
     if end > rack.u_count:
         raise RackError(f"Thiết bị vượt rack {rack.name} ({rack.u_count} U): U cuối là {end}.")
     warnings = _overlap_warnings(db, rack, s, h, face, f"a{a.id}")
     a.rack_id, a.u_start, a.u_height, a.updated_by = rack.id, s, h, username
-    a.face = None if face == "full" else face
+    a.face, a.feed = None if face == "full" else face, feed
     if has_power:
         a.power_w = power
     return warnings
+
+
+def _date(v: Any, label: str) -> dt.date:
+    try:
+        return dt.date.fromisoformat(str(v or "")[:10])
+    except ValueError:
+        raise RackError(f"{label} phải là ngày (yyyy-mm-dd).")
+
+
+def save_reservation(db: Session, res: Optional[DcReservation], rack: Optional[DcRack], d: Dict[str, Any], username: str):
+    """Create (rack given) or update (rack None = the reservation's own) a hold; returns (reservation, warnings).
+    Two still-valid holds may not share U on the same face; a clash with a device is only a warning (C-30)."""
+    if res is not None:                                # PUT: a missing key keeps the stored value
+        d = {"uStart": res.u_start, "uHeight": res.u_height, "face": res.face, "powerW": res.power_w, "weightKg": res.weight_kg,
+             "project": res.project, "holder": res.holder, "until": res.until, "notes": res.notes, **d}
+        rack = db.get(DcRack, res.rack_id)
+    project = str(d.get("project") or "").strip()[:128]
+    if not project:
+        raise RackError("Thiếu tên dự án.")
+    until = _date(d.get("until"), "Hạn giữ chỗ")
+    face = _face(d.get("face"))
+    h = parse_int(d.get("uHeight", 1), "Chiều cao (U)", 0, 20)
+    s = parse_int(d.get("uStart"), "U bắt đầu", 1, rack.u_count) if h else None
+    if h and s + h - 1 > rack.u_count:
+        raise RackError(f"Chỗ giữ vượt rack {rack.name} ({rack.u_count} U): U cuối là {s + h - 1}.")
+    vals = dict(u_start=s, u_height=h, face=face, power_w=parse_int(d.get("powerW"), "Công suất giữ (W)", 0, 100000, required=False),
+                weight_kg=parse_int(d.get("weightKg"), "Khối lượng giữ (kg)", 0, 5000, required=False), project=project,
+                holder=str(d.get("holder") or "").strip()[:128] or None, until=until,
+                notes=str(d.get("notes") or "").strip()[:500] or None, updated_by=username)
+    if h and until >= to_vn_date(utcnow()):
+        for o in db.query(DcReservation).filter(DcReservation.rack_id == rack.id, DcReservation.u_height > 0,
+                                                DcReservation.until >= to_vn_date(utcnow()), DcReservation.id != (res.id if res else -1)):
+            if o.u_start <= s + h - 1 and o.u_start + o.u_height - 1 >= s and calc.faces_clash(face, o.face):
+                raise RackError(f"Chồng U với chỗ giữ của dự án {o.project} (U{o.u_start}–{o.u_start + o.u_height - 1}).")
+    if res is None:
+        res = DcReservation(rack_id=rack.id, created_by=username, **vals)
+        db.add(res)
+    else:
+        for k, v in vals.items():
+            setattr(res, k, v)
+    db.flush()
+    return res, _overlap_warnings(db, rack, s, h, face, f"r{res.id}")
+
+
+def delete_reservation(db: Session, res: DcReservation) -> None:
+    db.delete(res)
 
 
 def _rated(detail: Optional[str]) -> Optional[int]:
@@ -333,20 +515,33 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
     """site: None = every rack | "none" = racks without a site | site id. Everything is computed for all racks first
     (serial dedup of OME readings spans sites), then the rack list is cut."""
     ome = _ome(db)
+    type_w, kg = {}, {}
+    for key, rated, weight in db.query(DcDeviceType.model_key, DcDeviceType.rated_w, DcDeviceType.weight_kg):
+        if rated:
+            type_w[key] = rated
+        if weight is not None:
+            kg[key] = float(weight)
     sites = {s.id: s for s in db.query(DcSite).order_by(DcSite.code)}
     cage_rows = {c.id: c for c in db.query(DcCage)}
+    feeds: Dict[int, List[Dict[str, Any]]] = {}
+    for f in db.query(DcRackFeed).order_by(DcRackFeed.name):
+        feeds.setdefault(f.rack_id, []).append({"name": f.name, "breakerA": f.breaker_a, "volts": f.volts, "phases": f.phases,
+                                                "deratePct": f.derate_pct, "notes": f.notes})
     racks = [{"id": r.id, "name": r.name, "location": r.location, "uCount": r.u_count, "powerKw": r.power_kw,
               "warnPct": r.warn_pct, "notes": r.notes, "siteId": r.site_id, "siteCode": sites[r.site_id].code if r.site_id in sites else None,
-              "cageId": r.cage_id, "cageName": cage_rows[r.cage_id].name if r.cage_id else None, "gridRow": r.grid_row, "gridCol": r.grid_col}
+              "cageId": r.cage_id, "cageName": cage_rows[r.cage_id].name if r.cage_id else None, "gridRow": r.grid_row, "gridCol": r.grid_col,
+              "feeds": feeds.get(r.id, []), "feedMode": r.feed_mode, "maxKg": r.max_kg}
              for r in db.query(DcRack).order_by(DcRack.name)]
     placed, measured_on = [], {}                  # one server = one measurement: only the first row of a serial_key gets it
     for a in db.query(DcAsset).filter(DcAsset.rack_id.isnot(None)).order_by(DcAsset.id):
         name = _name(a)
         key = a.serial_key or ""
+        mkey = norm_text(a.model or "")
         row = {"id": a.id, "uid": f"a{a.id}", "name": name, "rackId": a.rack_id, "face": a.face or "full",
                "uStart": a.u_start, "uHeight": a.u_height, "qty": a.qty or 1, "removed": bool(a.removed),
                "category": a.category, "brand": a.brand, "model": a.model, "serial": a.serial,
-               "assetTag": a.asset_tag, "declaredW": a.power_w}
+               "assetTag": a.asset_tag, "declaredW": a.power_w, "feed": a.feed,
+               "weightKg": kg.get(mkey)}
         ome_row = ome["byTag"].get(key, {})
         if key and not a.removed and (a.qty or 1) == 1:
             if key in measured_on:
@@ -354,13 +549,22 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
                 ome_row = {"ratedW": ome_row.get("ratedW")}
             else:
                 measured_on[key] = name
-        placed.append({**row, **ome_row})
+        row.update(ome_row)
+        tw = type_w.get(mkey)
+        row["ratedSource"] = "ome" if row.get("ratedW") else "type" if tw else None
+        if row["ratedSource"] == "type":
+            row["ratedW"] = tw
+        placed.append(row)
     placed += [{"uid": f"i{i.id}", "itemId": i.id, "passive": True, "kind": i.kind, "name": _item_name(i), "category": "passive",
                 "rackId": i.rack_id, "uStart": i.u_start, "uHeight": i.u_height, "face": i.face, "label": i.label, "notes": i.notes}
                for i in db.query(DcRackItem).order_by(DcRackItem.id)]
     for r in racks:
         r["place"] = text.place_text(r)
-    all_racks = calc.analyze(racks, placed, now)
+    today = to_vn_date(now)
+    held = [{"id": h.id, "rackId": h.rack_id, "uStart": h.u_start, "uHeight": h.u_height, "face": h.face, "powerW": h.power_w,
+             "weightKg": h.weight_kg, "project": h.project, "holder": h.holder, "until": h.until, "notes": h.notes,
+             "updatedBy": h.updated_by} for h in db.query(DcReservation).order_by(DcReservation.until, DcReservation.id)]
+    all_racks = calc.analyze(racks, placed, now, held, today)
     per_site, in_cage = Counter(r["siteId"] for r in all_racks), Counter(r["cageId"] for r in all_racks if r["cageId"])
     cut = site is not None
     shown = [r for r in all_racks if not cut or (r["siteId"] is None if site == "none" else r["siteId"] == site)]
@@ -368,7 +572,7 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
               "cols": c.cols, "notes": c.notes, "placed": in_cage[c.id]}
              for c in cage_rows.values() if site != "none" and (not cut or c.site_id == site)]
     cages.sort(key=lambda c: (c["siteCode"], c["name"]))
-    out = {"racks": shown, "generatedAt": now.isoformat(timespec="seconds"),
+    out = {"racks": shown, "today": today, "generatedAt": now.isoformat(timespec="seconds"),
            "sites": [{"id": s.id, "code": s.code, "name": s.name, "notes": s.notes, "racks": per_site[s.id]} for s in sites.values()],
            "site": None if not cut else {"id": None, "code": None, "name": "Chưa gán site"} if site == "none"
            else {"id": site, "code": sites[site].code, "name": sites[site].name},
@@ -392,8 +596,8 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
     return {**out, "kpis": text.kpis(out), "worst": worst("ok", *(r["level"] for r in shown))}
 
 
-def fit(db: Session, now: dt.datetime, u: int, w: int, site: Any = None) -> Dict[str, Any]:
-    return {"u": u, "w": w, **calc.fit(report(db, now, site)["racks"], u, w)}
+def fit(db: Session, now: dt.datetime, u: int, w: int, site: Any = None, kg: Optional[float] = None) -> Dict[str, Any]:
+    return {"u": u, "w": w, "kg": kg, **calc.fit(report(db, now, site)["racks"], u, w, kg)}
 
 
 def seed_demo(db: Session) -> None:
@@ -413,11 +617,15 @@ def seed_demo(db: Session) -> None:
     db.add(cage)
     db.flush()
     r1, r2, r3 = (DcRack(name=n, location="Phòng máy DEMO", u_count=42, power_kw=kw, warn_pct=80, updated_by="demo", site_id=site.id,
-                         **pos) for n, kw, site, pos in (("DEMO-R01", 8.0, dc, dict(cage_id=cage.id, grid_row=1, grid_col=1)),
-                                                         ("DEMO-R02", 6.0, dc, dict(cage_id=cage.id, grid_row=1, grid_col=2)),
+                         **pos) for n, kw, site, pos in (("DEMO-R01", 5.888, dc, dict(cage_id=cage.id, grid_row=1, grid_col=1, max_kg=900)),
+                                                         ("DEMO-R02", 5.888, dc, dict(cage_id=cage.id, grid_row=1, grid_col=2)),
                                                          ("DEMO-R03", None, dr, {})))
     db.add_all([r1, r2, r3])
     db.flush()
+    db.add_all(DcRackFeed(rack_id=r1.id, name=n, breaker_a=32, volts=230, phases=1, derate_pct=80) for n in "AB")
+    db.add(DcRackFeed(rack_id=r2.id, name="A", breaker_a=32, volts=230, phases=1, derate_pct=80))
+    db.add(DcReservation(rack_id=r1.id, u_start=30, u_height=2, face="full", power_w=800, weight_kg=40, project="Mở rộng core banking",
+                         holder="Demo", until=to_vn_date(utcnow()) + dt.timedelta(days=30), created_by="demo", updated_by="demo"))
     spec = []                                     # (rack, device, serial, u_start, u_height, declared W)
     ome = db.query(HwDeviceState).order_by(HwDeviceState.device_id).limit(4).all()
     for i, d in enumerate(ome):
@@ -425,10 +633,17 @@ def seed_demo(db: Session) -> None:
     spec += [(r1, "demo-sw-core", "DEMOSW01", 40, 1, 300), (r1, "demo-pdu-a", "DEMOPDU1", 41, 0, 0)]
     spec += [(r2, f"demo-gpu-{i}", f"DEMOGPU{i}", 1 + 4 * i, 4, 1150) for i in range(5)]
     spec += [(r3, "demo-app-a", "DEMOAPPA", 10, 2, 400), (r3, "demo-app-b", "DEMOAPPB", 11, 2, 400)]
+    model = {"demo-sw-core": "Nexus 93180YC-FX", "demo-pdu-a": "AP8853"}   # R01 matches device types -> kg is shown (Gate 2 F6)
     for rack, name, serial, s, h, w in spec:
-        db.add(DcAsset(asset_key=f"demo:{rack.name}:{name}", category="network" if "sw" in name else "server", device_id=name,
+        db.add(DcAsset(model=model.get(name, "PowerEdge R760") if rack is r1 else None, asset_key=f"demo:{rack.name}:{name}", category="network" if "sw" in name else "server", device_id=name,
                        brand="DEMO", serial=serial, serial_key=norm_serial(serial), qty=1, removed=False, rack_id=rack.id,
                        u_start=s, u_height=h, power_w=w, face="front" if name == "demo-sw-core" else None, updated_by="demo"))
+    have = {k for (k,) in db.query(DcDeviceType.model_key)}
+    db.add_all(DcDeviceType(brand=b, model=m, model_key=norm_text(m), u_height=u, face=f, rated_w=w, weight_kg=kg, updated_by="demo")
+               for b, m, u, f, w, kg in (("Dell", "PowerEdge R760", 2, "full", 1400, Decimal("28.5")),
+                                         ("Dell", "PowerEdge R660", 1, "full", 1100, Decimal("19")),
+                                         ("Cisco", "Nexus 93180YC-FX", 1, "front", 650, Decimal("9")),
+                                         ("APC", "AP8853", 0, "rear", 0, Decimal("5"))) if norm_text(m) not in have)
     db.add_all(DcRackItem(rack_id=r1.id, kind=k, label=lb, u_start=u, u_height=1, face=f, updated_by="demo")
                for k, lb, u, f in (("odf", "ODF-A", 42, "rear"), ("patch_panel", "PP-A", 40, "rear"),
                                    ("cable_mgmt", None, 39, "rear"), ("blank", None, 20, "front")))
