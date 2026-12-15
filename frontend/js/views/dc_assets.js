@@ -49,7 +49,7 @@ function dcKpis(s, d) {
 /* One sentence: the worst of what the KPI strip counts. */
 function dcVerdict(s, d) {
   const limit = Math.round(d.limitMonths / 12), total = s.total || 0;
-  const live = d.items.filter(a => !a.removed), unk = live.filter(a => a.noData).length;
+  const live = d.items.filter(a => !a.removed && !a.component), unk = live.filter(a => a.noData).length;
   let lv = s.crit ? 'crit' : s.ge5 ? 'bad' : s.warn ? 'warn' : 'ok';
   if (unk * 2 > live.length) lv = uiWorst(lv, 'warn');       // most of the fleet could not be assessed: not "safe"
   const noDate = unk ? `${fmtInt(unk)} thiết bị chưa có ngày đưa vào dùng — chưa đánh giá được vòng đời.` : '';
@@ -73,7 +73,7 @@ function dcFiltered(items) {
   return items.filter(a => (dcState.showRemoved || !a.removed)
     && (!dcState.cat || a.category === dcState.cat)
     && (!dcState.age || a.ageBucket === dcState.age)
-    && (!dcState.level || (dcState.level === 'nodata' ? a.noData : a.level === dcState.level && !a.noData))      // no data is its own group, never "AN TOÀN"
+    && (!dcState.level || !a.component && (dcState.level === 'nodata' ? a.noData : a.level === dcState.level && !a.noData))      // no data is its own group, never "AN TOÀN"
     && (!dcState.onlyIssues || a.level !== 'ok')
     && (!q || [a.deviceId, a.serial, a.assetTag, a.brand, a.model, a.business, a.location, a.env].join(' ').toLowerCase().includes(q)));
 }
@@ -202,14 +202,16 @@ function dcSelect(id, open, focus) {
     : uiNote(`Có ${fmtInt(a.opexCount)} Opex ghép theo SN — cần quyền xem Chi phí để xem chi tiết.`);
   box.innerHTML = `${uiSheetBar('data-dc-back')}
     ${uiDetailHead(esc(a.deviceId || a.serial || 'Thiết bị'), esc([a.categoryLabel, [a.brand, a.model].filter(Boolean).join(' '), a.serial].filter(Boolean).join(' · ')),
-      `${a.removed ? uiTag(a.levelText) : a.noData ? uiTag('Chưa đủ dữ liệu') : uiPill(a.level, a.levelText)}${a.reasons.length ? ` <span class="muted-sub">${esc(a.reasons.join(' · '))}</span>` : ''}`)}
+      `${a.removed || a.component ? uiTag(a.levelText) : a.noData ? uiTag('Chưa đủ dữ liệu') : uiPill(a.level, a.levelText)}${a.reasons.length ? ` <span class="muted-sub">${esc(a.reasons.join(' · '))}</span>` : ''}`)}
     ${uiDetailActions(`${dcCanDecide() ? '<button class="btn btn-secondary btn-sm" type="button" id="dcDecide">Quyết định</button>' : ''}
       ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
     ${uiDl([['Nhóm · chức năng', esc([a.categoryLabel, a.business, a.env, a.bizType].filter(Boolean).join(' · '))], ['Hãng · model', esc([a.brand, a.model].filter(Boolean).join(' '))],
       ['SN · asset tag', esc([a.serial, a.assetTag].filter(Boolean).join(' · '))], ['Vị trí', esc(a.location)],
       ['Đưa vào dùng', esc([a.acquiredOn ? dcDate(a.acquiredOn) : '', a.ageText, a.limitDate ? `đủ ${Math.round(d.limitMonths / 12)} năm ${dcDate(a.limitDate)}` : ''].filter(Boolean).join(' · '))],
       ['Quyết định vòng đời', dcDecisionText(a.decision)], ['Bảo hành phần cứng', dcCov(a.hw, d)], ['License / firmware', dcCov(a.license, d)],
+      ...dcFamilyRows(a, d.items),
       ['Nguồn', esc(`${a.manual ? 'Nhập tay' : `Excel · sheet ${a.sheet}`}${a.updatedBy ? ` · ${a.updatedBy}` : ''}`)], ['Ghi chú', esc(a.notes)]])}
+    ${dcPartsTable(a, d.items)}
     <div class="sp-h" role="heading" aria-level="4">Opex ghép theo SN</div>${opex}`;
   refreshIcons();
   const dec = $('#dcDecide');
@@ -285,11 +287,32 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
   };
 }
 
+/* RD-7: one-level device family (storage chassis + controllers + disk shelves). */
+const dcName = (x) => x.deviceId || x.assetTag || x.serial || `#${x.id}`;      // same order as racks/service._name
+function dcFamilyRows(a, items) {
+  if (!a.parentId) return [];
+  const p = items.find(x => x.id === a.parentId);
+  return [['Thuộc thiết bị', esc([p ? dcName(p) : `#${a.parentId}`, a.slot].filter(Boolean).join(' · ')) +
+    (a.component ? '<span class="muted-sub">Thành phần trong: không tính riêng tuổi, bảo hành, U và điện — xem thiết bị cha.</span>' : '')]];
+}
+function dcPartsTable(a, items) {
+  const kids = items.filter(x => x.parentId === a.id);
+  if (!kids.length) return '';
+  return `<div class="sp-h" role="heading" aria-level="4">Thành phần (${fmtInt(kids.length)})</div>
+    <div class="table-scroll"><table class="data-table"><caption class="sr-only">Thành phần của thiết bị</caption>
+    <thead><tr><th>Thiết bị</th><th>Vị trí trong thiết bị</th><th>SN</th><th>Loại</th></tr></thead>
+    <tbody>${kids.map(k => `<tr><td>${esc(dcName(k))}${k.removed ? '<span class="muted-sub">Đã thanh lý</span>' : ''}</td><td>${esc(k.slot || '—')}</td><td>${esc(k.serial || '—')}</td>
+      <td>${k.component ? 'Thành phần trong' : 'Thiết bị riêng'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
 /* Add / edit one device by hand (admin). Same fields as a row of the Excel list. */
 function dcForm(a, prefill) {      // prefill: fields for a new device (no id), e.g. an OME server not yet in the list
   const v = a || prefill || { category: 'server', qty: 1, removed: false };
   const opt = (val, t, cur) => `<option value="${esc(val)}"${String(val) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`;
   const inp = (id, label, val, extra = '') => `<label class="field"><span>${esc(label)}</span><input id="${id}" value="${esc(val ?? '')}" ${extra}></label>`;
+  const items = (dcState.data && dcState.data.items) || [];
+  const hasKids = !!a && items.some(x => x.parentId === a.id);
+  const parents = items.filter(x => (!x.removed && !x.parentId && (!a || x.id !== a.id)) || x.id === v.parentId).sort((x, y) => dcName(x).localeCompare(dcName(y)));
   uiPanelDialog(a ? `Sửa thiết bị — ${esc(a.deviceId || a.serial || '')}` : 'Thêm thiết bị Data Center', `
     <div class="form-grid-aligned dc-form">
       <label class="field"><span>Nhóm</span><select id="dcfCat">${['server', 'storage', 'network', 'other'].map(k => opt(k, { server: 'Máy chủ', storage: 'Lưu trữ', network: 'Mạng', other: 'Khác' }[k], v.category)).join('')}</select></label>
@@ -305,10 +328,12 @@ function dcForm(a, prefill) {      // prefill: fields for a new device (no id), 
       ${inp('dcfLoc', 'Vị trí', v.location, 'maxlength="128" placeholder="DC / DR / AB TOWER"')}
       ${inp('dcfQty', 'Số lượng', v.qty, 'type="number" min="1" step="1"')}
       <label class="field"><span>Tình trạng</span><select id="dcfRemoved">${opt('0', 'Đang dùng', v.removed ? '1' : '0')}${opt('1', 'Đã thanh lý', v.removed ? '1' : '0')}</select></label>
+      <label class="field"><span>Thuộc thiết bị</span><select id="dcfParent"${hasKids ? ' disabled' : ''}>${opt('', '— Không —', v.parentId)}${parents.map(x => opt(x.id, [dcName(x), x.model].filter(Boolean).join(' · '), v.parentId)).join('')}</select></label>
+      ${inp('dcfSlot', 'Vị trí trong thiết bị', v.slot, 'maxlength="32" placeholder="vd: Controller A"')}
       <label class="field sp-span2"><span>Ghi chú</span><input id="dcfNotes" maxlength="500" value="${esc(v.notes || '')}"></label>
     </div>
     <datalist id="dcEnvList"><option value="PROD"><option value="BETA"><option value="UAT"><option value="DEV"></datalist>
-    <p class="muted-sub dc-form-help">Cần SN hoặc asset tag. Bảo hành / license tự ghép khi SN này có trong mục “Thiết bị” của một Opex.</p>`,
+    <p class="muted-sub dc-form-help">${hasKids ? 'Thiết bị đang có thành phần nên không thuộc thiết bị khác. ' : ''}Controller: chọn thiết bị cha + ghi vị trí trong thiết bị, không đặt rack. Disk shelf: chọn thiết bị cha, đặt rack như thiết bị thường. Cần SN hoặc asset tag. Bảo hành / license tự ghép khi SN này có trong mục “Thiết bị” của một Opex.</p>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="dcfSave">${a ? 'Lưu' : 'Thêm'}</button>`);
   $('#dcfSave').onclick = async () => {
@@ -316,7 +341,8 @@ function dcForm(a, prefill) {      // prefill: fields for a new device (no id), 
     const g = (id) => $(id).value.trim();
     const body = { category: g('#dcfCat'), deviceId: g('#dcfId'), business: g('#dcfBiz'), env: g('#dcfEnv'), bizType: g('#dcfType'),
       brand: g('#dcfBrand'), model: g('#dcfModel'), serial: g('#dcfSn'), assetTag: g('#dcfTag'), acquiredOn: g('#dcfDate') || null,
-      location: g('#dcfLoc'), qty: Number(g('#dcfQty') || 1), removed: g('#dcfRemoved') === '1', notes: g('#dcfNotes') };
+      location: g('#dcfLoc'), qty: Number(g('#dcfQty') || 1), removed: g('#dcfRemoved') === '1', notes: g('#dcfNotes'),
+      slot: g('#dcfSlot'), ...(hasKids || !items.length ? {} : { parentId: $('#dcfParent').value ? Number($('#dcfParent').value) : null }) };
     $('#dcfSave').disabled = true;
     try {
       await (a ? api.dcAssets.updateAsset(a.id, { body }) : api.dcAssets.createAsset({ body }));

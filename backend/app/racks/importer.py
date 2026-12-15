@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
-from ..dc_assets import _text
+from ..dc_assets import _text, exclude_components
 from ..models import DcAsset
 from ..shared.identity import norm_serial
 from ..shared.text import norm_text
@@ -30,8 +30,8 @@ class ImportError_(ValueError):
 
 
 def _unplaced(db: Session) -> List[DcAsset]:
-    return (db.query(DcAsset).filter(DcAsset.removed.is_(False), DcAsset.rack_id.is_(None), DcAsset.qty == 1)
-            .order_by(DcAsset.device_id, DcAsset.id).all())
+    q = db.query(DcAsset).filter(DcAsset.removed.is_(False), DcAsset.rack_id.is_(None), DcAsset.qty == 1)
+    return exclude_components(q).order_by(DcAsset.device_id, DcAsset.id).all()
 
 
 def template(db: Session) -> bytes:
