@@ -15,10 +15,12 @@ from collections import Counter, defaultdict
 from decimal import Decimal
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, aliased
 
-from .models import DcAsset
-from .shared.identity import norm_serial
+from .models import AppSetting, DcAsset, DcAssetKind
+from .racks.models import DcRack, DcSite
+from .shared.identity import norm_serial, usable_serial
 from .spend.fiscal import add_months
 from .shared.text import norm_text
 from .shared.xlsx_io import XlsxError, read_rows
@@ -52,6 +54,7 @@ ALIASES: Dict[str, Tuple[str, ...]] = {
     "location": ("location", "vi tri", "dia diem", "site"),
     "notes": ("note", "notes", "ghi chu", "remark", "remarks"),
     "category": ("category", "nhom thiet bi", "loai thiet bi"),
+    "kind": ("device type", "kind", "ma loai"),
 }
 _FIELD_OF = {a: f for f, aliases in ALIASES.items() for a in aliases}
 _REMOVED = {"removed", "da thanh ly", "thanh ly", "decommissioned", "retired", "da go"}
@@ -62,6 +65,10 @@ _LIMITS = {"business": 128, "bizType": 32, "env": 16, "deviceId": 255, "brand": 
 
 class ImportError_(ValueError):
     pass
+
+
+class KindInUse(ImportError_):
+    """A kind still assigned to devices cannot be deleted (the API answers 409)."""
 
 
 # ---------------------------------------------------------------- RD-7: inner components (controller of a chassis)
@@ -92,7 +99,7 @@ def _text(v: Any) -> str:
     return re.sub(r"\s+", " ", str(v)).strip()
 
 
-def _date(v: Any) -> Tuple[Optional[dt.date], bool]:
+def parse_date(v: Any) -> Tuple[Optional[dt.date], bool]:
     """(date, ok). Excel dates, serial day numbers, dd/mm/yyyy, yyyy-mm-dd. Empty → (None, True)."""
     if v is None or v == "":
         return None, True
@@ -137,7 +144,7 @@ def category_of(sheet: str, value: str = "") -> str:
 
 def asset_key(category: str, serial: str, tag: str, device: str) -> str:
     if tag:
-        return ("tag:" + re.sub(r"\s+", "", tag.upper()))[:255]
+        return ("tag:" + _norm_code(tag))[:255]
     return f"sn:{category}:{serial_key(serial)}:{norm_text(device)}"[:255]
 
 
@@ -162,8 +169,10 @@ def _header(rows: List[List[Any]]) -> Tuple[int, Dict[str, int]]:
     return -1, {}
 
 
-def parse(data: bytes) -> Dict[str, Any]:
-    """Rows of every sheet that has an asset table. Raises ImportError_ for an unreadable / empty file."""
+def parse(data: bytes, kinds: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """Rows of every sheet that has an asset table. Raises ImportError_ for an unreadable / empty file.
+    `kinds` = the catalogue the "Loại thiết bị" / "Device type" cell is matched against (default: DEFAULT_KINDS)."""
+    kinds = _prep_kinds(kinds or DEFAULT_KINDS)
     try:
         sheets = read_rows(data, max_sheets=MAX_SHEETS, max_rows=MAX_ROWS, max_cols=40)
     except XlsxError as exc:
@@ -189,11 +198,12 @@ def parse(data: bytes) -> Dict[str, Any]:
                 else:
                     vals[k] = carry[k]
             removed = norm_text(vals.get("business", "")) in _REMOVED
-            acquired, ok = _date(get("acquired"))
+            acquired, ok = parse_date(get("acquired"))
             rec = {"sheet": title[:64], "row": i + 1, "removed": removed, "acquiredOn": acquired, "qty": _qty(get("qty")) if "qty" in cols else 1}
             for f, lim in _LIMITS.items():
                 rec[f] = (vals.get(f) or "")[:lim]
             rec["category"] = category_of(title, vals.get("category", ""))
+            rec["kind"] = next((k for k in (match_kind(vals.get(f, ""), rec["category"], kinds) for f in ("kind", "category")) if k), "")
             rec["serialKey"] = serial_key(rec["serial"])
             problems = []
             if not ok:
@@ -259,23 +269,61 @@ def _values(r: Dict[str, Any]) -> Dict[str, Any]:
     return {col: (r[f] if r[f] != "" else None) if isinstance(r[f], str) else r[f] for f, col in _COLS.items()}
 
 
+def _norm_code(s: Any) -> str:
+    return re.sub(r"\s+", "", str(s or "").upper())
+
+
 def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, Any]:
-    existing = {a.asset_key: a for a in db.query(DcAsset)}
-    new, upd, same = [], [], []
+    """Match each file row to a device: by asset_key (the import identity, never recomputed), else by the current
+    asset tag when exactly one unmatched device has it (a tag generated in ICO survives the next import of an old file)."""
+    every = db.query(DcAsset).all()
+    by_key = {a.asset_key: a for a in every}
+    by_tag, by_prev = defaultdict(list), defaultdict(list)
+    for a in every:
+        if a.asset_tag:
+            by_tag[_norm_code(a.asset_tag)].append(a)
+        if a.asset_tag_prev:
+            by_prev[_norm_code(a.asset_tag_prev)].append(a)
+    owners = _owners(every)
+    matched: Dict[int, DcAsset] = {}
+    used = set()
     for r in parsed["rows"]:
-        a = existing.get(r["key"])
-        if a is not None and a.disposed_on and not r["removed"]:
-            r["removed"] = True                     # disposed in ICO: an older list still showing it does not revive it
+        if r["key"] in by_key:
+            matched[id(r)] = by_key[r["key"]]
+            used.add(by_key[r["key"]].id)
+    for index in (by_tag, by_prev):                 # current tag first, then the tag the device had before ICO re-coded it
+        for r in parsed["rows"]:
+            if id(r) in matched or not r["assetTag"]:
+                continue
+            free = [a for a in index.get(_norm_code(r["assetTag"]), [])
+                    if a.id not in used and not (r["serialKey"] and a.serial_key and r["serialKey"] != a.serial_key)]
+            if len(free) == 1:
+                matched[id(r)] = free[0]
+                used.add(free[0].id)
+    new, upd, same, conflicts = [], [], [], []
+    for r in parsed["rows"]:
+        a = matched.get(id(r))
+        if a is not None:
+            if a.disposed_on and not r["removed"]:
+                r["removed"] = True                 # disposed in ICO: an older list still showing it does not revive it
+            if not r["assetTag"] or _norm_code(r["assetTag"]) == _norm_code(a.asset_tag_prev):
+                r["assetTag"] = a.asset_tag or ""   # blank cell / the tag it had before ICO re-coded it: keep the ICO tag
         vals = _values(r)
+        changed = r["assetTag"] and not (a and _norm_code(r["assetTag"]) == _norm_code(a.asset_tag))
+        hit = code_taken(owners, r["assetTag"], a.id if a else None) if changed else None
+        if hit:                                     # a new code of another device (current / previous / identity): never a second holder;
+            # a tag two devices already share (old lists) is left as it is
+            conflicts.append({"sheet": r["sheet"], "row": r["row"], "deviceId": r["deviceId"], "assetTag": r["assetTag"],
+                              "owner": hit.device_id or hit.asset_tag})
+            continue
         if a is None:
             new.append(r)
-        elif any(getattr(a, c) != v for c, v in vals.items()):
+        elif any(getattr(a, c) != v for c, v in vals.items()) or (r["kind"] and r["kind"] != a.kind):
             upd.append(r)
         else:
             same.append(r)
-    keys = {r["key"] for r in parsed["rows"]}
     cats = {s["category"] for s in parsed["sheets"]} | {r["category"] for r in parsed["rows"]}
-    missing = [a for k, a in existing.items() if k not in keys and not a.removed and a.category in cats and a.sheet]
+    missing = [a for a in every if a.id not in used and not a.removed and a.category in cats and a.sheet]
     # N5 (F5): a re-import that renames a device (new key, same serial) moves its rack position to the new row
     old_by_serial = defaultdict(list)
     for a in missing:
@@ -289,20 +337,22 @@ def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, A
         if o and new_serials[r["serialKey"]] == 1 and (
                 any(x is not None for x in (o.rack_id, o.power_w, o.parent_id)) or o.id in parents):
             carry.append((r, o))
-    return {"new": new, "update": upd, "same": same, "missing": missing, "markMissing": mark_missing, "existing": existing,
-            "carry": carry}
+    return {"new": new, "update": upd, "same": same, "missing": missing, "markMissing": mark_missing, "matched": matched,
+            "carry": carry, "conflicts": conflicts}
 
 
 def public_plan(parsed: Dict[str, Any], p: Dict[str, Any]) -> Dict[str, Any]:
     action = {id(r): "new" for r in p["new"]} | {id(r): "update" for r in p["update"]}
+    errors = parsed["errors"] + [{"sheet": c["sheet"], "row": c["row"], "deviceId": c["deviceId"], "serial": "",
+                                  "errors": [f"Asset tag trùng mã (cũ) của {c['owner']}"]} for c in p["conflicts"]]
     sample = [{"sheet": r["sheet"], "row": r["row"], "category": r["category"], "deviceId": r["deviceId"], "brand": r["brand"],
                "model": r["model"], "serial": r["serial"], "assetTag": r["assetTag"],
                "acquiredOn": r["acquiredOn"].isoformat() if r["acquiredOn"] else None, "removed": r["removed"],
                "action": action.get(id(r), "same")} for r in parsed["rows"]][:300]
     return {"sheets": parsed["sheets"], "counts": {"rows": len(parsed["rows"]), "new": len(p["new"]), "update": len(p["update"]),
-            "same": len(p["same"]), "errors": len(parsed["errors"]), "missing": len(p["missing"]),
+            "same": len(p["same"]), "errors": len(errors), "missing": len(p["missing"]),
             "carryPlacement": len(p["carry"])},
-            "rows": sample, "errors": parsed["errors"][:200], "duplicateSerials": parsed["duplicateSerials"][:100],
+            "rows": sample, "errors": errors[:200], "duplicateSerials": parsed["duplicateSerials"][:100],
             "duplicateTags": parsed["duplicateTags"][:100],
             "missing": [{"deviceId": a.device_id, "serial": a.serial, "assetTag": a.asset_tag} for a in p["missing"][:100]]}
 
@@ -311,7 +361,7 @@ def apply(db: Session, p: Dict[str, Any], username: str) -> Dict[str, int]:
     now = dt.datetime.utcnow()
     created = {}
     for r in p["new"]:
-        created[r["key"]] = DcAsset(asset_key=r["key"], imported_at=now, updated_by=username, **_values(r))
+        created[r["key"]] = DcAsset(asset_key=r["key"], imported_at=now, updated_by=username, kind=r["kind"] or None, **_values(r))
         db.add(created[r["key"]])
     for r, old in p["carry"]:
         new_row = created[r["key"]]
@@ -321,9 +371,11 @@ def apply(db: Session, p: Dict[str, Any], username: str) -> Dict[str, int]:
         db.flush()                              # new_row.id, and a child carried earlier, must be in the table for the repoint
         db.query(DcAsset).filter(DcAsset.parent_id == old.id).update({"parent_id": new_row.id}, synchronize_session="fetch")
     for r in p["update"]:
-        a = p["existing"][r["key"]]
+        a = p["matched"][id(r)]
         for c, v in _values(r).items():
             setattr(a, c, v)
+        if r["kind"]:
+            a.kind = r["kind"]
         a.imported_at, a.updated_by = now, username
     removed = 0
     if p["markMissing"]:
@@ -466,6 +518,9 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
     assets = db.query(DcAsset).order_by(DcAsset.category, DcAsset.business_function, DcAsset.device_id).all()
     links = opex_links(db, (a.serial_key for a in assets))
     hosts = _host_names(db)
+    kind_list = _prep_kinds(kinds(db))
+    kind_name = {k["code"]: k for k in kind_list}
+    sites, racks, by_name = _site_ctx(db)
     removed_ids = {a.id for a in assets if a.removed}
     items = []
     summary = {"total": 0, "removed": 0, "transferred": 0, "noCover": 0, "ge5": 0, "3to5": 0, "le3": 0, "unknown": 0, "crit": 0, "bad": 0, "warn": 0,
@@ -490,12 +545,17 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             summary["linked"] += bool(lk)
             summary["noCover"] += a.decision == "nocover" and extended_until(a, today) is not None
         hv = hosts.get((a.device_id or "").split(".")[0].lower()) if a.category == "server" else None
+        site_code, site_from = site_code_of(a, sites, racks, by_name)
         items.append({
+            "siteId": a.site_id, "siteCode": site_code, "siteFrom": site_from,
             "id": a.id, "category": a.category, "categoryLabel": CATEGORY_LABELS[a.category], "business": a.business_function,
             "bizType": a.biz_type, "env": a.env, "deviceId": a.device_id, "brand": a.brand, "model": a.model, "serial": a.serial,
             "assetTag": a.asset_tag, "acquiredOn": a.acquired_on.isoformat() if a.acquired_on else None, "location": a.location,
             "qty": a.qty, "removed": a.removed, "notes": a.notes, "sheet": a.sheet, "manual": not a.sheet,
             "parentId": a.parent_id, "slot": a.slot, "component": comp,
+            "kind": a.kind, "kindName": kind_name[a.kind]["name"] if a.kind in kind_name else None,
+            "kindGroup": kind_name[a.kind]["grp"] if a.kind in kind_name else None, "assetTagPrev": a.asset_tag_prev,
+            "suggestedKind": None if a.kind else suggest_kind(a, kind_list),
             "updatedBy": a.updated_by, "decision": decision_public(a),
             "disposedOn": a.disposed_on.isoformat() if a.disposed_on else None,
             "ageMonths": ev["months"], "ageText": age_text(ev["months"]), "ageBucket": bucket,
@@ -559,7 +619,7 @@ def set_decision(db: Session, assets: List[DcAsset], d: Dict[str, Any], username
     reason = d.get("reason") or None
     if decision in KEEP_DECISIONS and reason not in DECISION_REASONS:
         raise ImportError_("Chọn lý do dùng tiếp (vượt ngân sách, còn tốt …).")
-    until, ok = _date(d.get("until"))
+    until, ok = parse_date(d.get("until"))
     if not ok:
         raise ImportError_("Ngày xem lại không hợp lệ.")
     note = _text(d.get("note"))[:500] or None
@@ -696,6 +756,346 @@ def extend_serials(db: Session, asset_id: int, year_start: dt.date, year_end: dt
             if a.serial and a.decision == "extend" and (extended_until(a, year_start) or dt.date.min) >= year_end]
 
 
+# ---------------------------------------------------------------- device kinds (Loại thiết bị)
+_KIND_SEED = (
+    ("LB", "Load Balancer", "NET", "network", "load balance,load balancer,lb,f5"),
+    ("RT", "Router", "NET", "network", "router"),
+    ("SW", "Switch", "NET", "network", "switch,layer 2,layer 3,l2,l3"),
+    ("FW", "Firewall", "SEC", "network", "firewall,fw"),
+    ("SR", "Server", "SYS", "server", "server,may chu"),
+    ("ST", "Storage", "SYS", "storage", "storage,luu tru,san,nas"),
+    ("AP", "Access Point", "NET", "network", "access point,ap,wifi,ap wifi"),
+    ("WC", "Wireless Controller", "NET", "network", "wireless controller,wlc"),
+    ("AC", "Access Control", "SEC", "other", "access control,kiem soat ra vao"),
+)
+DEFAULT_KINDS = [{"code": c, "name": n, "grp": g, "category": cat, "keywords": kw.split(","), "sort": i}
+                 for i, (c, n, g, cat, kw) in enumerate(_KIND_SEED)]
+_CODE_RX = re.compile(r"[A-Z0-9]{1,8}")
+
+
+def kind_dict(k: DcAssetKind) -> Dict[str, Any]:
+    return {"code": k.code, "name": k.name, "grp": k.grp, "category": k.category,
+            "keywords": [x for x in (k.keywords or "").split(",") if x], "sort": k.sort}
+
+
+def kinds(db: Session) -> List[Dict[str, Any]]:
+    rows = db.query(DcAssetKind).order_by(DcAssetKind.sort, DcAssetKind.code).all()
+    return [kind_dict(k) for k in rows] if rows else [dict(k) for k in DEFAULT_KINDS]
+
+
+def ensure_kinds(db: Session) -> None:
+    """Copy the defaults into an empty table (same transaction as the first write, so no pod races a seed)."""
+    if db.query(DcAssetKind.id).first() is None:
+        for k in DEFAULT_KINDS:
+            db.add(DcAssetKind(**{**k, "keywords": ",".join(k["keywords"])}))
+        db.flush()
+
+
+def save_kind(db: Session, code: str, d: Dict[str, Any], username: str, create: bool) -> DcAssetKind:
+    code = _text(code).upper()
+    if not _CODE_RX.fullmatch(code):
+        raise ImportError_("Mã loại gồm 1–8 ký tự A–Z, 0–9.")
+    name, grp = _text(d.get("name")), _text(d.get("grp")).upper()
+    if not 1 <= len(name) <= 64:
+        raise ImportError_("Tên loại dài 1–64 ký tự.")
+    if not _CODE_RX.fullmatch(grp):
+        raise ImportError_("Mã nhóm gồm 1–8 ký tự A–Z, 0–9.")
+    if d.get("category") not in CATEGORIES:
+        raise ImportError_("Chọn nhóm thiết bị.")
+    raw = d.get("keywords") or ""
+    words = raw if isinstance(raw, list) else str(raw).split(",")
+    keywords = ",".join(w for w in (_text(x) for x in words) if w)
+    if len(keywords) > 255:
+        raise ImportError_("Từ khoá quá dài (tối đa 255 ký tự).")
+    ensure_kinds(db)
+    k = db.query(DcAssetKind).filter(DcAssetKind.code == code).first()
+    if create and k is not None:
+        raise ImportError_(f"Loại {code} đã có.")
+    if not create and k is None:
+        raise ImportError_("Không có loại thiết bị này.")
+    if k is None:
+        k = DcAssetKind(code=code)
+        db.add(k)
+    k.name, k.grp, k.category, k.keywords, k.updated_by = name, grp, d["category"], keywords or None, username
+    try:
+        k.sort = max(-9999, min(9999, int(d["sort"])))
+    except (KeyError, TypeError, ValueError):
+        k.sort = k.sort or 0
+    return k
+
+
+def delete_kind(db: Session, code: str) -> None:
+    ensure_kinds(db)
+    k = db.query(DcAssetKind).filter(DcAssetKind.code == _text(code).upper()).first()
+    if k is None:
+        raise ImportError_("Không có loại thiết bị này.")
+    n = db.query(DcAsset).filter(DcAsset.kind == k.code).count()
+    if n:
+        raise KindInUse(f"Loại {k.code} đang dùng cho {n} thiết bị.")
+    db.delete(k)
+    db.flush()
+
+
+def _phrases(k: Dict[str, Any]) -> List[List[str]]:
+    return [p for p in (norm_text(x).split() for x in (k["code"], k["name"], *k["keywords"])) if p]
+
+
+def _prep_kinds(kind_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Copy of the catalogue with each kind's word phrases normalised once (`_phrases`, internal; never sent to the API)."""
+    return [{**k, "_phrases": _phrases(k)} for k in kind_list]
+
+
+def match_kind(text: str, category: str, kind_list: List[Dict[str, Any]]) -> Optional[str]:
+    """Kind whose code / name / keyword occurs in `text` as a run of whole words ("SAP App" has no "ap"). Several
+    kinds: the ones of `category` win; still more than one → None."""
+    toks = norm_text(text).split()
+
+    def has(p: List[str]) -> bool:
+        return any(toks[i:i + len(p)] == p for i in range(len(toks) - len(p) + 1))
+    hits = [k for k in kind_list if any(has(p) for p in (k.get("_phrases") or _phrases(k)))]
+    hits = [k for k in hits if k["category"] == category] or hits
+    return hits[0]["code"] if len(hits) == 1 else None
+
+
+def suggest_kind(a: Any, kind_list: List[Dict[str, Any]]) -> Optional[str]:
+    """Kind for a device without one: business function, then model, then ID by keyword; else the group (server / storage)."""
+    for text in (a.business_function, a.model, a.device_id):
+        k = match_kind(text or "", a.category, kind_list)
+        if k:
+            return k
+    fallback = {"server": "SR", "storage": "ST"}.get(a.category)
+    return fallback if fallback and any(k["code"] == fallback for k in kind_list) else None
+
+
+def kind_suggestions(db: Session) -> List[Tuple[DcAsset, str]]:
+    """(device, suggested kind) for every device in use that has no kind yet."""
+    kind_list = _prep_kinds(kinds(db))
+    rows = db.query(DcAsset).filter(DcAsset.removed.is_(False), (DcAsset.kind.is_(None)) | (DcAsset.kind == "")).order_by(DcAsset.id)
+    return [(a, k) for a in rows if (k := suggest_kind(a, kind_list))]
+
+
+def apply_kind_suggestions(db: Session, hits: List[Tuple[DcAsset, str]], username: str) -> int:
+    """Write the suggested kinds (seeding the catalogue first). Caller commits."""
+    ensure_kinds(db)
+    for a, k in hits:
+        a.kind, a.updated_by = k, username
+    return len(hits)
+
+
+# ---------------------------------------------------------------- asset code template
+DEFAULT_TEMPLATE = "{site}-{group}-{year}-{type}-{sn4}"
+TEMPLATE_KEY = "dc.asset_code.template"
+_TOKEN_RX = re.compile(r"\{([^{}]*)\}")
+_NAMED = ("site", "group", "type", "year", "now")
+
+
+def get_template(db: Session) -> str:
+    row = db.get(AppSetting, TEMPLATE_KEY)
+    try:                                    # a restored / hand-edited setting may be invalid: fall back, never 500
+        return validate_template(row.value) if row and row.value else DEFAULT_TEMPLATE
+    except ImportError_:
+        return DEFAULT_TEMPLATE
+
+
+def set_template(db: Session, tpl: str) -> None:
+    """Store the template; empty = back to DEFAULT_TEMPLATE. Caller commits."""
+    row = db.get(AppSetting, TEMPLATE_KEY)
+    if not tpl:
+        if row:
+            db.delete(row)
+    elif row:
+        row.value = tpl
+    else:
+        db.add(AppSetting(key=TEMPLATE_KEY, value=tpl))
+
+
+def validate_template(t: Any) -> str:
+    t = str(t or "")
+    if not t or len(t) > 255:
+        raise ImportError_("Mẫu mã dài 1–255 ký tự.")
+    tokens = _TOKEN_RX.findall(t)
+    if not tokens:
+        raise ImportError_("Mẫu mã cần ít nhất một thành phần như {site}, {type}, {sn4}.")
+    for x in tokens:
+        if x not in _NAMED and not re.fullmatch(r"sn(10|[1-9])", x):
+            raise ImportError_(f"Thành phần {{{x}}} không hợp lệ (dùng site, group, type, year, now, sn1…sn10).")
+    if re.search(r"[^A-Za-z0-9\-_./ ]", _TOKEN_RX.sub("", t)):
+        raise ImportError_("Ngoài thành phần chỉ dùng chữ, số và - _ . / khoảng trắng.")
+    return t
+
+
+def render(template: str, facts: Dict[str, Any]) -> Tuple[Optional[str], List[str]]:
+    """(code, missing): facts = site, group, type, year (None → now), now, serial. Missing parts → no code."""
+    missing: List[str] = []
+    serial = usable_serial(facts.get("serial"))
+
+    def part(m: "re.Match[str]") -> str:
+        t = m.group(1)
+        if t == "year":
+            v, label = facts.get("year") or facts.get("now"), "năm"
+        elif t == "now":
+            v, label = facts.get("now"), "năm"
+        elif t in ("group", "type"):
+            v, label = facts.get(t), "loại thiết bị"
+        elif t == "site":
+            v, label = facts.get("site"), "địa điểm (Site)"
+        else:
+            n = int(t[2:])
+            v, label = serial[-n:] if len(serial) >= n else None, "SN"
+        if v in (None, ""):
+            if label not in missing:
+                missing.append(label)
+            return ""
+        return str(v)
+    code = _TOKEN_RX.sub(part, template).upper()
+    if missing:
+        return None, missing
+    return (code, []) if len(code) <= 64 else (None, ["độ dài"])
+
+
+def site_name_index(sites: Iterable[DcSite]) -> Dict[str, str]:
+    """norm_text(code | name) → site code, for matching the free-text Location; a key shared by two sites is dropped."""
+    out: Dict[str, Optional[str]] = {}
+    for s in sites:
+        for key in {norm_text(s.code), norm_text(s.name)} - {""}:
+            out[key] = s.code if out.get(key, s.code) == s.code else None
+    return {k: v for k, v in out.items() if v}
+
+
+def _site_ctx(db: Session) -> Tuple[Dict[int, DcSite], Dict[int, Optional[int]], Dict[str, str]]:
+    """(sites by id, rack id → site id, site name index): what `site_code_of` reads."""
+    sites = {s.id: s for s in db.query(DcSite)}
+    return sites, dict(db.query(DcRack.id, DcRack.site_id)), site_name_index(sites.values())
+
+
+def site_code_of(a: DcAsset, sites_by_id: Dict[int, DcSite], rack_site_by_id: Dict[int, Optional[int]],
+                 sites_by_name: Optional[Dict[str, str]] = None) -> Tuple[Optional[str], Optional[str]]:
+    """(site code, source): rack site > the site saved on the device > Location equal to a site code / name."""
+    site = sites_by_id.get(rack_site_by_id.get(a.rack_id)) if a.rack_id else None
+    if site:
+        return site.code, "rack"
+    site = sites_by_id.get(a.site_id) if a.site_id else None
+    if site:
+        return site.code, "device"
+    code = (sites_by_name or {}).get(norm_text(a.location))
+    return (code, "location") if code else (None, None)
+
+
+def _owners(assets: Iterable[DcAsset]) -> Dict[str, List[DcAsset]]:
+    """normalised code → devices that hold it as current tag, previous tag or the tag part of asset_key."""
+    out: Dict[str, List[DcAsset]] = defaultdict(list)
+    for a in assets:
+        names = {_norm_code(a.asset_tag), _norm_code(a.asset_tag_prev), a.asset_key[4:] if a.asset_key.startswith("tag:") else ""}
+        for n in names - {""}:
+            out[n].append(a)
+    return out
+
+
+def code_taken(index: Dict[str, List[DcAsset]], code: str, except_id: Optional[int]) -> Optional[DcAsset]:
+    """The other device (removed ones too) that already holds `code` — current tag, previous tag or identity — else None."""
+    return next((a for a in index.get(_norm_code(code), []) if a.id != except_id), None)
+
+
+def _holders(db: Session, code: str, suffixed: bool = False) -> Dict[str, List[DcAsset]]:
+    """`_owners` of just the devices that may hold `code` — or, with `suffixed`, any `code…` such as `code-2`
+    (one query, not the whole table; LIKE wildcards in a tag only widen the candidate set)."""
+    c = _norm_code(code)
+    # shortcut: SQL strips plain spaces only and upper() is ASCII-only on SQLite; stored tags are single-spaced
+    # (`_text`) and a non-ASCII tag also matches through its asset_key — revisit if tags with tabs / accents clash.
+    flat = lambda col: func.upper(func.replace(col, " ", ""))  # noqa: E731
+    hit = (lambda col, v: col.like(v + "%")) if suffixed else (lambda col, v: col == v)
+    q = db.query(DcAsset).filter(or_(hit(flat(DcAsset.asset_tag), c), hit(flat(DcAsset.asset_tag_prev), c), hit(DcAsset.asset_key, "tag:" + c)))
+    return _owners(q)
+
+
+def next_free_code(owners: Dict[str, List[DcAsset]], code: str, except_id: Optional[int], lot: Iterable[str] = ()) -> Optional[str]:
+    """`code`, else `code-2`, `code-3` … — the first one nobody holds (`lot` = normalised codes already handed out);
+    None when the suffix pushes it past 64 characters."""
+    n = 1
+    while True:
+        cand = code if n == 1 else f"{code}-{n}"
+        if len(cand) > 64:
+            return None
+        if _norm_code(cand) not in lot and not code_taken(owners, cand, except_id):
+            return cand
+        n += 1
+
+
+def _facts(k: Optional[Dict[str, Any]], site: Optional[str], acquired: Optional[dt.date], today: dt.date, serial: Any) -> Dict[str, Any]:
+    return {"site": site, "group": k and k["grp"], "type": k and k["code"], "year": acquired.year if acquired else None,
+            "now": today.year, "serial": serial}
+
+
+def make_code(db: Session, data: Dict[str, Any], today: dt.date) -> Dict[str, Any]:
+    """Asset code for one device from the form (nothing written). Site: rack > the form's `siteCode` (even blank
+    replaces the saved one) > the site saved on the device > Location. Raises ImportError_ for bad input."""
+    tpl = validate_template(data["template"]) if data.get("template") else get_template(db)
+    acquired, ok = parse_date(data.get("acquiredOn"))
+    if not ok:
+        raise ImportError_("Ngày đưa vào dùng không hợp lệ (dd/mm/yyyy).")
+    sites, rack_site, by_name = _site_ctx(db)
+    asset = db.get(DcAsset, int(data["id"])) if str(data.get("id") or "").isascii() and str(data.get("id") or "").isdecimal() else None
+    probe = DcAsset(rack_id=asset.rack_id if asset else None,
+                    site_id=None if "siteCode" in data or not asset else asset.site_id,
+                    location=str(data.get("location") or "") if not asset or "location" in data else asset.location)
+    site, site_from = site_code_of(probe, sites, rack_site, by_name)
+    if site_from != "rack" and data.get("siteCode"):
+        site = str(data["siteCode"]).strip().upper()
+        if site not in {s.code for s in sites.values()}:
+            raise ImportError_("Mã địa điểm (Site) không có trong danh mục.")
+        site_from = "form"
+    k = next((x for x in kinds(db) if x["code"] == str(data.get("kind") or "").upper()), None)
+    code, missing = render(tpl, _facts(k, site, acquired, today, data.get("serial")))
+    suffixed = False
+    if code:
+        base, code = code, next_free_code(_holders(db, code, suffixed=True), code, asset.id if asset else None)
+        if code is None:
+            missing = ["độ dài"]
+        suffixed = code is not None and code != base
+    return {"code": code, "missing": missing, "site": site, "siteFrom": site_from, "suffixed": suffixed}
+
+
+def recode_plan(db: Session, template: str, today: dt.date) -> Dict[str, Any]:
+    """Preview of the bulk re-code: devices still in use whose tag differs from the template result. A suffix
+    already issued (`-2`) counts as the same; a code held by another device gets `-2`, `-3` … in id order."""
+    validate_template(template)
+    by_kind = {k["code"]: k for k in kinds(db)}
+    sites, racks, by_name = _site_ctx(db)
+    assets = db.query(DcAsset).order_by(DcAsset.id).all()
+    owners, lot = _owners(assets), set()
+    changes, skipped, same = [], [], 0
+    for a in assets:
+        if a.removed:
+            continue
+        k = by_kind.get(a.kind)
+        code, missing = render(template, _facts(k, site_code_of(a, sites, racks, by_name)[0], a.acquired_on, today, a.serial_key or a.serial))
+        if code is None:
+            skipped.append({"id": a.id, "deviceId": a.device_id, "reason": "Thiếu " + ", ".join(missing)})
+            continue
+        base, cur = _norm_code(code), _norm_code(a.asset_tag)
+        if cur == base or re.fullmatch(re.escape(base) + r"-\d+", cur):
+            same += 1
+            continue
+        cand = next_free_code(owners, code, a.id, lot)
+        if cand is None:
+            skipped.append({"id": a.id, "deviceId": a.device_id, "reason": "Mã dài quá 64 ký tự"})
+            continue
+        lot.add(_norm_code(cand))
+        changes.append({"id": a.id, "deviceId": a.device_id, "serial": a.serial, "old": a.asset_tag, "new": cand})
+    return {"changes": changes, "skipped": skipped, "same": same}
+
+
+def recode_apply(db: Session, plan_: Dict[str, Any], username: str) -> int:
+    """Write the new tags. asset_key stays (import identity); the first tag is kept once in asset_tag_prev."""
+    by_id = {a.id: a for a in db.query(DcAsset).filter(DcAsset.id.in_([c["id"] for c in plan_["changes"]]))} if plan_["changes"] else {}
+    for c in plan_["changes"]:
+        a = by_id[c["id"]]
+        if a.asset_tag and a.asset_tag_prev is None:
+            a.asset_tag_prev = a.asset_tag
+        a.asset_tag, a.updated_by = c["new"], username
+    return len(by_id)
+
+
 # ---------------------------------------------------------------- manual entry (one device at a time)
 def save_manual(db: Session, a: Optional[DcAsset], d: Dict[str, Any], username: str) -> DcAsset:
     """Create (a is None) or edit one device. Same rules as an imported row; the identity follows the asset
@@ -709,7 +1109,7 @@ def save_manual(db: Session, a: Optional[DcAsset], d: Dict[str, Any], username: 
     cat = str(d.get("category") or "")
     if cat not in CATEGORIES:
         raise ImportError_("Chọn nhóm thiết bị.")
-    acquired, ok = _date(d.get("acquiredOn"))
+    acquired, ok = parse_date(d.get("acquiredOn"))
     if not ok:
         raise ImportError_("Ngày đưa vào dùng không hợp lệ (dd/mm/yyyy).")
     if acquired and acquired > dt.date.today() + dt.timedelta(days=366):
@@ -720,25 +1120,46 @@ def save_manual(db: Session, a: Optional[DcAsset], d: Dict[str, Any], username: 
         raise ImportError_("Nhập SN hoặc asset tag.")
     rec.update(category=cat, acquiredOn=acquired, qty=_qty(d.get("qty") or 1), removed=bool(d.get("removed")),
                serialKey=serial_key(rec["serial"]), sheet=a.sheet if a else None)
-    key = asset_key(cat, rec["serial"], rec["assetTag"], rec["deviceId"])
-    clash = db.query(DcAsset.id).filter(DcAsset.asset_key == key, DcAsset.id != (a.id if a else -1)).first()
-    if clash:
-        raise ImportError_("Đã có thiết bị cùng " + ("asset tag." if rec["assetTag"] else "SN và tên."))
+    if rec["assetTag"]:
+        hit = code_taken(_holders(db, rec["assetTag"]), rec["assetTag"], a.id if a else None)
+        if hit:
+            raise ImportError_("Đã có thiết bị cùng asset tag." if _norm_code(hit.asset_tag) == _norm_code(rec["assetTag"])
+                               else f"Trùng mã cũ của {hit.device_id or hit.asset_tag}.")
     vals = _values(rec)
-    link = {}                                       # parentId / slot: a missing key keeps the stored value
+    link = {}                                       # parentId / slot / kind: a missing key keeps the stored value
     if "parentId" in d:
         link["parent_id"] = _parent_id(db, a, d["parentId"])
     if "slot" in d:
         link["slot"] = _text(d["slot"])[:32] or None
-    if a is None:
+    if "siteId" in d:
+        sid = d["siteId"]
+        if sid in (None, ""):
+            link["site_id"] = None
+        elif isinstance(sid, bool) or not str(sid).strip().isdecimal() or len(str(sid).strip()) > 10 or not db.get(DcSite, int(sid)):
+            raise ImportError_("Địa điểm (Site) không có trong danh mục.")
+        else:
+            link["site_id"] = int(sid)
+    if "kind" in d:
+        k = _text(d["kind"]).upper()
+        if k and k not in {x["code"] for x in kinds(db)}:
+            raise ImportError_("Loại thiết bị không có trong danh mục.")
+        link["kind"] = k or None
+    key = asset_key(cat, rec["serial"], rec["assetTag"], rec["deviceId"])
+    if not rec["assetTag"] and db.query(DcAsset.id).filter(DcAsset.asset_key == key, DcAsset.id != (a.id if a else None)).first():
+        raise ImportError_("Đã có thiết bị cùng SN và tên.")
+    if a is None:                                   # identity: a tag key is set once; an untagged device follows its current SN + name
         a = DcAsset(asset_key=key, imported_at=dt.datetime.utcnow(), updated_by=username, **vals, **link)
         db.add(a)
     else:
         for c, v in link.items():
             setattr(a, c, v)
+        if a.asset_tag and a.asset_tag_prev is None and _norm_code(a.asset_tag) != _norm_code(rec["assetTag"]):
+            a.asset_tag_prev = a.asset_tag
         for c, v in vals.items():
             setattr(a, c, v)
-        a.asset_key, a.imported_at, a.updated_by = key, dt.datetime.utcnow(), username
+        a.imported_at, a.updated_by = dt.datetime.utcnow(), username
+        if not rec["assetTag"]:
+            a.asset_key = key
         if not a.removed:
             a.disposed_on = a.exit_kind = None      # put back into use from the edit form
     return a

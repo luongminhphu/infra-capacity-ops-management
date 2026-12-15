@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## AT — Loại thiết bị + quy tắc mã tài sản cho Thiết bị DC (15/12/2026, PR chờ chủ SP duyệt merge)
+- **M** cột / bộ lọc *Loại thiết bị* (danh mục admin `dc_asset_kind`, 9 loại mặc định LB RT SW FW SR ST AP WC AC, nhóm SYS / NET / SEC), mẫu mã tuỳ biến (`app_settings` `dc.asset_code.template`, mặc định `{site}-{group}-{year}-{type}-{sn4}`), nút *Sinh mã* ở form, *Đổi mã toàn bộ* (xem trước → áp dụng với `expect`), gán loại theo gợi ý.
+- **QĐ** chủ SP: site = danh mục Site của Rack & điện; đổi mã toàn bộ; năm = năm đưa vào dùng (trống → năm hiện tại). D0: `asset_key` thiết bị có tag không tính lại; `asset_tag_prev` giữ mã đầu tiên; nhập Excel khớp key → tag hiện tại → mã cũ (duy nhất, SN không mâu thuẫn); mã của thiết bị khác (hiện tại / cũ / trong key, kể cả đã thanh lý) không cấp cho máy thứ hai (`code_taken`; tag hai máy dùng chung từ trước giữ nguyên). D7b: site hiệu lực = rack > `dc_assets.site_id` > ô Vị trí trùng mã / tên site; form *Sinh mã* gửi `siteCode` (rỗng = bỏ site đã lưu). `dc_assets.kind` String(8) không FK, xoá loại đang dùng → 409; xoá hết loại → về mặc định. Logic sinh mã / đổi lô / gợi ý ở `dc_assets.py` (`make_code`, `recode_plan`, `kind_suggestions`, `_holders` một truy vấn).
+- **Mở** (1) nhập Excel đổi tên thiết bị không tag làm mất site_id / kind gán tay (hệ quả D0); (2) đổi tên loại không vẽ lại danh sách tới khi tải lại; (3) chuẩn hoá tag khác nhau ở racks/importer (`norm_text`) và cmdb (`norm_serial`) so với `_norm_code`; (4) quy tắc loại → nhóm thiết bị chỉ ở form; (5) chưa thử trên 236 thiết bị thật: ô Vị trí có khớp tên Site không (nếu không, gán Site tay trước khi đổi lô); không có Hoàn tác đổi lô ngoài khôi phục bản sao lưu cấu hình.
+
 ## CL — Nhân bản thiết bị Data Center (15/12/2026, PR chờ chủ SP duyệt merge)
 - **M** nút *Nhân bản* (admin) ở khung chi tiết Thiết bị DC → `dcForm(null, dcCloneOf(a), a)`, lưu qua `createAsset` sẵn có; chỉ frontend.
 - **QĐ** chép nhóm / chức năng / môi trường / khối / hãng / model / vị trí / thiết bị cha (khi còn dùng) / **ngày đưa vào dùng (chủ SP chọn)**; trống tên / SN / tag / slot / ghi chú; qty = 1; không chép quyết định, rack, thành phần. Lưu xong chọn bản sao, xoá bộ lọc nếu nó che.
@@ -161,31 +166,16 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - QĐ: dự báo Kế hoạch năm sau theo (vCenter, cluster), lưu (name, vcenterKey), không khớp → mặc định + cờ `clusterUnmatched` (cả PDF / Excel, `annual.unmatched_note`); pill qua map / wrapper đúng 4 chữ MASTER hoặc `uiTag`, test tĩnh bắt cả map.
 - Mở: (1) C-170 PDF Sizing đầy đủ vẫn tô nền dòng recommended khi noFit; (2) C-178 nhãn trạng thái qua biến còn sót (planning.js ưu tiên, dc_assets.js caseLabel, entity.js statusLabel, nhãn backend) cùng spPill / bkPill — chờ chủ sản phẩm.
 
-## 29/11 Mô phỏng sự cố (T-44…T-49, `backend/app/outage/`)
-- M: tắt host / cluster / datastore / mảng / site → VM ngừng, HA, khôi phục về đâu, backup còn không, vượt RTO / RPO / SLA, chi phí hạ tầng ngừng; PDF / Excel.
-- QĐ: `outage/calc.py` thuần (`now` bắt buộc); site = nhiều vCenter (`outage_site` + `outage_site_member`), storage unit `location` site | array | offsite (NULL / `[]` = giả định, vẫn tính là còn + cảnh báo); `backup_image.storage_units` JSON `[[unit, hạn]]`; 5 trạng thái loại trừ nhau; một sổ sức chứa chung cho HA → restore_local → restore_dr, đích cùng `platform`, một bước DR; `restoreMBps` = trung vị FULL ≥ 10 GB kẹp [20, 1000]; tính trên toàn hạ tầng rồi mới lọc owner (khối "phạm vi sự cố" không lọc).
-- Mở: (1) lưu kịch bản (v1 chỉ trên URL); (2) mạng / điện / DC vật lý, DRS / affinity / restart priority — chỉ ghi giả định. (Đủ datastore của VM = G19; vị trí NBU primary / VCSA = G13; Q3 / Q4 phủ owner, MB/s = G4, G5; catalog > 30k = G2.)
-
-## 29–30/11 Báo cáo Capacity / Backup / Sizing viết lại + lấp đầy trang
-- M: PDF Điều hành 2–3 trang + Kỹ thuật, chữ gần gũi, có hình Hiện tại → Sau khi thực hiện; Sizing 3–4 trang; mọi PDF lấp ≥ 85 % trang (trừ trang cuối phụ lục).
-- QĐ: số giữ nguyên nguồn (`capacity.py`, `history`, `build_management_brief`, `backup.brief.backup_brief`, `sizing_brief`), chỉ đổi trình bày; bộ chữ ở `.vibe/tasks/R-01-copy.md` và `.vibe/tasks/B-01-copy.md` (GIỮ — code trỏ tới); đo độ lấp bằng `tests/pdf_fill.py`; Sizing manual ẩn thẻ tối ưu, thiếu giá → xếp theo core + ghi chú.
-- Mở: (1) `cap` thẻ đề xuất mặc định 8, đổi khi có số production; (2) nhãn web Điều hành "Mã đối soát", "Compliance"; (3) đưa điểm sức khoẻ vào brief PDF Điều hành (rủi ro cao, critique-fix 02/12). (Tiền trong báo cáo = G12; độ phủ job vs catalog = G1.)
-- Đóng: `report_renovation` `.replace('<td>')` đã bỏ.
-
-## 30/11 Rà soát owner theo đợt (V-01…V-05)
-- M: chia email rà soát theo hệ thống tick chọn, cả bản nháp .eml lẫn kỳ 6 tháng.
-- QĐ: đợt = kỳ con (`review_campaigns.parent_id`, nhãn `<kỳ>/<n>`); kỳ mẹ `batched` không item / email, không tự đóng theo hạn; `<kỳ>/x` gom VM còn lại khi đóng kỳ mẹ (ẩn khỏi Cổng Owner / Inbox, xếp "Chưa vào đợt"); `REVIEW_BATCHED` chỉ biến môi trường; cấm "/" trong nhãn tay.
-- Mở: (1) rollback bản cũ khi đã có kỳ theo đợt; (2) kiểm `period_label LIKE '%/%'` trên production trước phát hành.
+## 29/11 Mô phỏng sự cố (T-44…T-49) — QĐ: `outage/calc.py` thuần (`now` bắt buộc), site = nhiều vCenter. Mở: lưu kịch bản; mạng / điện / DRS chỉ giả định. Chi tiết `git show 4267875:.vibe/HISTORY.md`.
+## 29–30/11 Báo cáo Capacity / Backup / Sizing viết lại — QĐ: số giữ nguyên nguồn, chỉ đổi trình bày; mọi PDF lấp ≥ 85 % trang. Mở: `cap` thẻ đề xuất 8; điểm sức khoẻ vào brief PDF Điều hành.
+## 30/11 Rà soát owner theo đợt (V-01…V-05) — QĐ: đợt = kỳ con `review_campaigns.parent_id`, nhãn `<kỳ>/<n>`. Mở: rollback khi đã có kỳ theo đợt; kiểm `period_label LIKE '%/%'` trên production.
 ## 30/11 Hồ sơ mua sắm năm sau (M-01…M-07) — QĐ: một bộ cả năm, `procurement/dossier.build` một nguồn số, giá `spend/prices.price_for` (báo giá xác minh ≤ 18 tháng). Mở: khớp "Power Edge"; viền nút primary nền tối.
 ## 30/11 – 03/12 Giả định chuyển backup ra NAS + SLP — QĐ: `backup/offload.simulate` thuần, MSDP khoảng thấp–cao. Mở: Q1–Q3 trên NBU thật; SLP-01 hoãn tới khi NBU ≥ 2 disk pool.
 ## 01/12 Đối soát endpoint ↔ VM (E-00…E-04) — QĐ: điểm MAC 100 · FQDN 60 · tên 40 · IP 30 · IPAM 20; `ep_vm_match` nguồn duy nhất endpoint → CI. Mở: lỗi job `cmdb` trên prod.
 ## 01/12 Hiệu năng chuyển trang + ui-modern (Q-01, Q-03, U-01…U-07) — QĐ: không Redis; `apiCached` 60 s phía trình duyệt, xoá khi 401; giữ classic script + global (CSP chặn import map). Mở: Q-02 tính sẵn ở leader; `apiCached` chưa có test. Chi tiết + số đo `git show 816f8d2:.vibe/HISTORY.md`.
 ## 01/12 Zabbix · Đối soát VM cấp mới · ITSM tự học — QĐ: Zabbix chỉ `READ_METHODS` + API token; `itsm/fulfil.py` một nguồn số, chấm lúc bàn giao = snapshot đầu sau `resolved_at`; luật học bảng phiếu = đề xuất, admin duyệt. Chi tiết `git show a952985:.vibe/HISTORY.md`.
-
 ## 01–05/12 Quản lý dự án (P-01…P-07) — QĐ: mở rộng `renovation_projects` (`kind` renovation | it), `project_milestones` / `project_documents`; full-text PostgreSQL, SQLite LIKE; một Capex chỉ gắn một dự án IT (409). Mở: tiến độ nạp lùi trích chữ (Q2); loại dự án cấu hình được. Chi tiết `git show 2de525f:.vibe/HISTORY.md`.
-
 ## 02/12 Giao diện infra-ops (IS-01…IS-07) — QĐ: `.vibe/PLAN-infraops-style.md` GIỮ (MASTER trỏ tới); tương phản `.vibe/ref/contrast.py` + `contrast-IS01.txt` GIỮ. Chi tiết `git show 669c12c:.vibe/HISTORY.md`.
-
 ## 03/12 Hồ sơ chứng từ (DB-01…DB-06) — QĐ: AI `doc_split` mặc định tắt; pdf_sandbox tiến trình con RLIMIT; tách lại giữ lịch sử. Mở: giữ cách chia khi sửa metadata; N+1 `dbHydrate`.
 ## 01–05/12 Kho file S3 (blobstore pha 1–4) — QĐ: client S3 boto3, RustFS; ghi kép, đọc object trước; app duy nhất quyết định xoá; pha 4 làm rỗng cột sau cờ `BLOB_DB_RELEASE`. Mở: xoá cột `report_archive.content` / `monthly_report_run.pdf`; spike RustFS thật. Chi tiết `git show a952985:.vibe/HISTORY.md`.
 ## 05/12 Rà soát tồn đọng (BL-1, BL-3, BL-4) — Mở: (1) Nhật ký thay đổi `?ci=`: link từ thẻ đối tượng chưa làm.

@@ -7,6 +7,12 @@ POST   /api/assets/dc/import/commit?markMissing — ghi các dòng hợp lệ tr
 POST   /api/assets/dc · PUT /api/assets/dc/{id} — thêm / sửa tay một thiết bị (admin)
 POST   /api/assets/dc/decision                 — quyết định Thay thế / Dùng tiếp (admin hoặc Biên tập Chi phí)
 DELETE /api/assets/dc/{id}                     — xoá một thiết bị (admin)
+GET    /api/assets/dc/kinds                    — loại thiết bị + mẫu mã tài sản (mọi người dùng)
+POST · PUT · DELETE /api/assets/dc/kinds[/{code}] — danh mục loại (admin)
+PUT    /api/assets/dc/asset-code-rule          — lưu mẫu mã tài sản (admin)
+POST   /api/assets/dc/asset-code               — sinh mã cho một thiết bị, không ghi (admin)
+POST   /api/assets/dc/recode                   — đổi mã toàn bộ: xem trước / áp (admin)
+POST   /api/assets/dc/kinds/apply-suggestions  — gán loại theo gợi ý (admin)
 File .xlsx tối đa 10 MB."""
 import json
 
@@ -14,6 +20,7 @@ from typing import Any, Dict
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import dc_assets, inbox
@@ -21,6 +28,7 @@ from ..config import get_settings
 from ..database import get_db
 from ..features import get_features
 from ..models import AuditLog, DcAsset, User
+from ..racks.models import DcSite
 from ..security import get_current_user, require_admin
 from ..shared.xlsx_io import read_upload
 from ..spend.fiscal import today_vn
@@ -68,7 +76,7 @@ async def preview(request: Request, file: UploadFile = File(...), user: User = D
     data = await read_upload(request, file, MAX_BYTES)
 
     def _run():
-        parsed = dc_assets.parse(data)
+        parsed = dc_assets.parse(data, dc_assets.kinds(db))
         return dc_assets.public_plan(parsed, dc_assets.plan(db, parsed, False))
     try:
         return await run_in_threadpool(_run)
@@ -83,18 +91,17 @@ async def commit(request: Request, markMissing: bool = False, file: UploadFile =
     name = (file.filename or "")[:120]
 
     def _run():
-        parsed = dc_assets.parse(data)
+        parsed = dc_assets.parse(data, dc_assets.kinds(db))
         p = dc_assets.plan(db, parsed, markMissing)
         try:
             res = dc_assets.apply(db, p, user.username)
-            db.add(AuditLog(username=user.username, action="dc_assets.import",
-                            client_ip=request.client.host if request.client else None,
-                            detail=json.dumps({"file": name, **res, "errors": len(parsed["errors"])})))
+            res["errors"] = len(parsed["errors"]) + len(p["conflicts"])
+            _audit(request, db, user, "dc_assets.import", {"file": name, **res})
             db.commit()
         except Exception:
             db.rollback()
             raise
-        return {**res, "errors": len(parsed["errors"])}
+        return res
     try:
         res = await run_in_threadpool(_run)
     except dc_assets.ImportError_ as exc:
@@ -110,11 +117,125 @@ def _save(request: Request, db: Session, user: User, a, data: Dict[str, Any], ac
     except dc_assets.ImportError_ as exc:
         db.rollback()
         raise HTTPException(400, str(exc))
-    db.add(AuditLog(username=user.username, action=action, client_ip=request.client.host if request.client else None,
-                    detail=json.dumps({"id": a.id, "deviceId": a.device_id, "assetTag": a.asset_tag})))
+    _audit(request, db, user, action, {"id": a.id, "deviceId": a.device_id, "assetTag": a.asset_tag})
     db.commit()
     inbox.invalidate()
     return {"id": a.id}
+
+
+TOKEN_HELP = [
+    {"token": "{site}", "text": "Mã Site: theo tủ rack, không có thì Site gán cho thiết bị, rồi theo ô Vị trí"},
+    {"token": "{group}", "text": "Mã nhóm của loại thiết bị (vd NET, SYS, SEC)"},
+    {"token": "{type}", "text": "Mã loại thiết bị (vd SW, SR)"},
+    {"token": "{year}", "text": "Năm đưa vào dùng (không có thì năm hiện tại)"},
+    {"token": "{now}", "text": "Năm hiện tại"},
+    {"token": "{sn1}…{sn10}", "text": "N ký tự cuối của SN (sn4 = 4 ký tự cuối)"},
+]
+PREVIEW_ROWS = 500
+
+
+def _audit(request: Request, db: Session, user: User, action: str, detail: Dict[str, Any]) -> None:
+    db.add(AuditLog(username=user.username, action=action, client_ip=request.client.host if request.client else None,
+                    detail=json.dumps(detail)))
+
+
+def _kind_write(request: Request, db: Session, user: User, action: str, code: str, fn):
+    try:
+        out = fn()
+        _audit(request, db, user, action, {"code": code.upper()})
+        db.commit()
+    except dc_assets.KindInUse as exc:
+        db.rollback()
+        raise HTTPException(409, str(exc))
+    except dc_assets.ImportError_ as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc))
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Danh mục vừa được sửa ở phiên khác, tải lại rồi thử lại.")
+    return out
+
+
+@router.get("/kinds", summary="Loại thiết bị và mẫu mã tài sản")
+def list_kinds(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return {"kinds": dc_assets.kinds(db), "template": dc_assets.get_template(db),
+            "sites": [{"id": s.id, "code": s.code, "name": s.name} for s in db.query(DcSite).order_by(DcSite.code)],
+            "defaultTemplate": dc_assets.DEFAULT_TEMPLATE, "tokens": TOKEN_HELP}
+
+
+@router.post("/kinds", summary="Thêm loại thiết bị")
+def create_kind(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                db: Session = Depends(get_db)):
+    code = str(data.get("code") or "")
+    return _kind_write(request, db, user, "dc_assets.kind_create", code,
+                       lambda: dc_assets.kind_dict(dc_assets.save_kind(db, code, data, user.username, True)))
+
+
+@router.put("/kinds/{code}", summary="Sửa loại thiết bị")
+def update_kind(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                db: Session = Depends(get_db)):
+    return _kind_write(request, db, user, "dc_assets.kind_update", code,
+                       lambda: dc_assets.kind_dict(dc_assets.save_kind(db, code, data, user.username, False)))
+
+
+@router.delete("/kinds/{code}", summary="Xoá loại thiết bị")
+def remove_kind(code: str, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return _kind_write(request, db, user, "dc_assets.kind_delete", code,
+                       lambda: dc_assets.delete_kind(db, code) or {"ok": True})
+
+
+@router.put("/asset-code-rule", summary="Lưu mẫu mã tài sản")
+def save_code_rule(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                   db: Session = Depends(get_db)):
+    raw = str(data.get("template") or "").strip()
+    try:
+        tpl = dc_assets.validate_template(raw) if raw else ""
+    except dc_assets.ImportError_ as exc:
+        raise HTTPException(400, str(exc))
+    dc_assets.set_template(db, tpl)
+    _audit(request, db, user, "dc_assets.code_rule", {"template": tpl or None})
+    db.commit()
+    return {"template": dc_assets.get_template(db)}
+
+
+@router.post("/asset-code", summary="Sinh mã tài sản cho một thiết bị (không ghi)")
+def make_asset_code(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    try:
+        return dc_assets.make_code(db, data, today_vn())
+    except dc_assets.ImportError_ as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.post("/recode", summary="Đổi mã tài sản toàn bộ (xem trước / áp dụng)")
+def recode_assets(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                  db: Session = Depends(get_db)):
+    tpl = dc_assets.get_template(db)
+    p = dc_assets.recode_plan(db, tpl, today_vn())
+    if data.get("dryRun", True):
+        return {"template": tpl, "same": p["same"], "total": len(p["changes"]), "totalSkipped": len(p["skipped"]),
+                "changes": p["changes"][:PREVIEW_ROWS], "skipped": p["skipped"][:PREVIEW_ROWS]}
+    expect = data.get("expect")
+    if isinstance(expect, bool) or expect != len(p["changes"]):
+        raise HTTPException(409, "Danh sách đổi mã đã thay đổi từ lúc xem trước, xem lại.")
+    n = dc_assets.recode_apply(db, p, user.username)
+    _audit(request, db, user, "dc_assets.recode",
+           {"template": tpl, "changed": n, "sample": [[c["old"], c["new"]] for c in p["changes"][:50]]})
+    db.commit()
+    inbox.invalidate()
+    return {"changed": n, "skipped": len(p["skipped"])}
+
+
+@router.post("/kinds/apply-suggestions", summary="Gán loại thiết bị theo gợi ý")
+def apply_kind_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                           db: Session = Depends(get_db)):
+    hits = dc_assets.kind_suggestions(db)
+    items = [{"id": a.id, "deviceId": a.device_id, "kind": k} for a, k in hits]
+    if data.get("dryRun", True):
+        return {"total": len(items), "items": items[:PREVIEW_ROWS]}
+    n = dc_assets.apply_kind_suggestions(db, hits, user.username)
+    _audit(request, db, user, "dc_assets.kind_apply", {"count": n, "sample": items[:50]})
+    db.commit()
+    return {"updated": n}
 
 
 @router.post("", summary="Thêm thiết bị Data Center")
@@ -163,9 +284,9 @@ def decide(request: Request, data: Dict[str, Any] = Body(...), user: User = Depe
     except dc_assets.ImportError_ as exc:
         db.rollback()
         raise HTTPException(400, str(exc))
-    db.add(AuditLog(username=user.username, action="dc_assets.decision", client_ip=request.client.host if request.client else None,
-                    detail=json.dumps({"decision": data.get("decision"), "reason": data.get("reason"), "until": data.get("until"),
-                                       "devices": [a.device_id for a in assets][:50], "count": n})))
+    _audit(request, db, user, "dc_assets.decision",
+           {"decision": data.get("decision"), "reason": data.get("reason"), "until": data.get("until"),
+            "devices": [a.device_id for a in assets][:50], "count": n})
     db.commit()
     inbox.invalidate()
     return {"updated": n}
@@ -176,8 +297,7 @@ def delete_asset(asset_id: int, request: Request, user: User = Depends(require_a
     a = db.get(DcAsset, asset_id)
     if not a:
         raise HTTPException(404, "Không có thiết bị này.")
-    db.add(AuditLog(username=user.username, action="dc_assets.delete", client_ip=request.client.host if request.client else None,
-                    detail=json.dumps({"deviceId": a.device_id, "assetTag": a.asset_tag})))
+    _audit(request, db, user, "dc_assets.delete", {"deviceId": a.device_id, "assetTag": a.asset_tag})
     db.query(DcAsset).filter(DcAsset.parent_id == a.id).update({"parent_id": None})   # SQLite does not enforce ON DELETE SET NULL
     db.delete(a)
     db.commit()

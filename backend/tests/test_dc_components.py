@@ -79,7 +79,7 @@ def test_import_update_keeps_and_carry_moves_parent_and_children(app_, admin, cl
     db = SessionLocal()                                                  # both rows come back under new keys
     for i, k in ((parent, "tag:OLD-1"), (kid, "tag:OLD-2")):
         a = db.get(DcAsset, i)
-        a.asset_key, a.sheet = k, "DC-Server"
+        a.asset_key, a.asset_tag, a.sheet = k, k[4:], "DC-Server"   # the device carried another tag before
     db.commit()
     db.close()
     assert _upload(admin, "/api/assets/dc/import/preview", _book()).json()["counts"]["carryPlacement"] == 2
@@ -113,7 +113,7 @@ def test_carry_only_parent_with_mark_missing(app_, admin, clean):  # noqa: F811
     kid = _mk(admin, "ctl-a", "CTLA", parent, "Controller A")          # typed by hand: no sheet
     db = SessionLocal()
     a = db.get(DcAsset, parent)
-    a.asset_key = "tag:OLD-1"
+    a.asset_key, a.asset_tag = "tag:OLD-1", "OLD-1"
     db.commit()
     db.close()
     r = _upload(admin, "/api/assets/dc/import/commit", _book(), markMissing="true").json()

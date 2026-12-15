@@ -150,3 +150,26 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 - C-21 [Minor] sơ đồ theo mặt vs khối trống cả hai mặt: Accepted, tip ở KPI "Khối trống lớn nhất".
 - C-22 [Minor] `place` kiểm face trước nhánh bỏ rack: Accepted, dời xuống.
 - Q1 tấm che đè máy → tủ VƯỢT NGƯỠNG: giữ (chồng U là lỗi vị trí), nêu trong PR.
+
+## AT Gate 2 (backend, 15/12) — PASS WITH CONCERNS, không Blocker
+- F1 [Major] ghép theo tag bỏ qua SN → Accepted (AT-T05: bỏ ứng viên khi SN khác).
+- F2 [Major] ghép theo prev + import-new qua bất biến trùng → Accepted (vòng ghép prev; dòng new trùng mã → lỗi dòng). Ca "mã trung gian bị đổi tay rồi đổi lô" chấp nhận, ghi tài liệu.
+- F3 [Major] tiêu đề mới nuôi category_of → Accepted (chỉ cột category như cũ).
+- F4 [Major] thiết bị không tag: khoá sn: tính lại theo giá trị hiện tại khi vẫn không tag; khoá tag: đóng băng → Accepted.
+- F5 [Minor] make_asset_code dựng owners một lần → Accepted; listing suggest_kind → Rejected (vài trăm thiết bị × 9 loại, không đo được).
+- F6 [Minor] KindInUse + IntegrityError → 409, sort → Accepted; xoá hết loại quay về mặc định → chấp nhận, ghi tài liệu.
+- F7 [Minor] recode áp kèm `expect` → Accepted. F8 test bổ sung → Accepted. D3 "cảnh báo dòng" khi loại không khớp → bỏ (để trống im lặng, gợi ý loại xử lý sau).
+- Q2 kind mồ côi sau restore → chấp nhận (hiện mã). A1 rollback sau đổi mã → ghi tài liệu cùng mục rollout.
+
+## AT Gate 2 (giao diện + AT-T06, 15/12)
+- F1 [Major] test_settings_keys_classified đỏ vì router ghi app_settings → Accepted: `dc_assets.set_template`, router chỉ gọi.
+- F2 [Major] form Sửa xoá ngầm kind / siteId khi danh mục chưa nạp → Accepted: không gửi hai khoá khi `dcState.kinds` null; loại mồ côi có option riêng.
+- F3 [Minor] Xem trước hiện thẻ HTML thô (uiNote escape) → Accepted.
+- F4 [Minor] Sinh mã dùng site đã lưu dù form để trống / rack thắng im lặng → Accepted: form luôn gửi `siteCode` (rỗng = bỏ site đã lưu), ghi chú khi rack thắng; test mới.
+- F5 [Minor] nhập Excel đổi tên thiết bị không tag làm mất site_id / kind gán tay → Deferred (hệ quả D0: đổi tên = thiết bị mới; làm khi có ca thật).
+- F6 [Minor] chữ token {site}, maxlength 128, tài liệu thiếu ý → Accepted. Đổi tên loại không vẽ lại danh sách tới khi tải lại → Deferred (nhỏ).
+- Q1 site tay vs rack: giữ rack thắng (D7b), form báo khi khác.
+
+## AT /simplify + security review (15/12)
+- /simplify (4 góc) → AT-T07: sinh mã một thiết bị + gán loại theo gợi ý chuyển vào `dc_assets.py` (`make_code`, `kind_suggestions`), dùng chung `_facts` / `next_free_code` / `_site_ctx`, `code_taken` chỉ nhận index, `_holders` một truy vấn SQL thay tải cả bảng, `match_kind` tiền xử lý cụm từ, `_audit` dùng chung, bỏ khoá `sites` thừa. Chưa sửa (ghi PR): chuẩn hoá tag ở racks/importer (`norm_text`) và cmdb (`norm_serial`) khác `_norm_code`; quy tắc loại → nhóm chỉ ở form; các `opt` cục bộ có từ trước.
+- Security: không có lỗ khai thác được. Sửa: dòng Excel khớp thiết bị cũ không được nhận tag mới đang thuộc thiết bị khác (tag hai máy đã dùng chung từ trước thì giữ); `sort` kẹp ±9999; id chỉ nhận số ASCII; mẫu mã khôi phục từ backup không hợp lệ → dùng mặc định.

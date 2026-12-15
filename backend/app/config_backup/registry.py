@@ -58,6 +58,7 @@ TABLES: Dict[str, Entry] = {
                             note="chỉ dòng gán tay; gán tự động do bộ quy tắc dựng lại"),
     "std_agent_exemption": Entry("classify", "relink", ci_col="ci_id"),
     "maint_window": Entry("classify", "relink", ci_col="scope_id", note="scope_id là id CI chỉ khi scope = 'ci'"),
+    "dc_asset_kind": Entry("spend", "upsert", ("code",), note="danh mục Loại thiết bị; bảng trống = mặc định trong dc_assets"),
     "users": Entry("users", "upsert", ("username",), note="không xoá, không đụng người đang thao tác (BF1)"),
     **_g("users", "user_prefs spend_saved_filters"),
     **_g("spend", "budget_plans budget_plan_lines capex_projects capex_items contracts contract_payments "
@@ -109,7 +110,7 @@ EXCLUDED: Dict[str, str] = {
 
 # app_settings keys saved (prefix match; a longer excluded prefix wins) and run-state keys never saved.
 SETTINGS_PREFIXES: Tuple[str, ...] = ("feature.", "retention.", "mcp.", "xcheck.rule.", "owners.attr.",
-                                      "agents.appliance_rules.", "alerts.", "spend.", "backup_")
+                                      "agents.appliance_rules.", "alerts.", "spend.", "backup_", "dc.")
 SETTINGS_EXACT_KEYS: Tuple[str, ...] = ("cpu_overcommit_max", "ram_overcommit_max", "ht_factor", "idle_days",
                                         "include_storage")
 SETTINGS_EXCLUDED_PREFIXES: Tuple[str, ...] = ("spend.state.", "blob.check", "itsm.parser_version", "spbm.")

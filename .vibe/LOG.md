@@ -32,3 +32,6 @@
 - 15/12 RD-3→RD-6 (một PR): Gate 1 ×2, Gate 2 backend (F1–F6 sửa, freeW theo nhánh) + Gate 2 cuối (F1–F8 sửa), /simplify 4 góc sửa 9 điểm (bỏ qua ghi HISTORY); gộp HISTORY "RD-3 → RD-6".
 - 15/12 RD-7 đóng: Gate 1 (F1–F6 nhận, Q1 records chỉ storage_array) + Gate 2 (G2-F1…F6 nhận), /simplify (một định nghĩa thành phần, bỏ dead_parents), security review 1 Low (giới hạn parentId) đã sửa; pytest 3147 pass / 7 skip, 1 lỗi giờ chạy `test_reliability::test_hung_vcenter…` không liên quan (chạy lại pass); gộp HISTORY "RD-7".
 - 15/12 CL: Gate 1 (2 Major nhận, ngày: chủ SP chọn chép) + Gate 2 (3 Minor sửa), demo Playwright + ui_audit sạch; gộp HISTORY "CL".
+- 15/12 AT: Gate 1 hai vòng (vòng 1: 1 Blocker F1 định danh + F2–F10; vòng 2 D6 đổi mã toàn bộ: F1–F7), chủ SP chốt 3 thẻ (Site, đổi mã toàn bộ, năm đưa vào dùng). Bắt đầu code @4267875.
+- 15/12 AT: AT-T01…T06 xong; Gate 2 backend + giao diện, sửa F1–F4, F6; ui_audit 1440/390 sạch.
+- 15/12 AT: /simplify (AT-T07) + security review, sửa xong; chờ chạy lại toàn bộ test.

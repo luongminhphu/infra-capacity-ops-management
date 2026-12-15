@@ -97,7 +97,9 @@ def run(db: Session, rows: List[Dict[str, Any]], username: str, allow_move: bool
     by_id = {a.id: a for a in assets}
     idx: Dict[str, Dict[str, List[DcAsset]]] = {k: defaultdict(list) for k in ("tag", "serial", "name")}
     for a in assets:
-        for k, v in (("tag", norm_text(a.asset_tag or "")), ("serial", a.serial_key or ""), ("name", norm_text(a.device_id or ""))):
+        tag, prev = norm_text(a.asset_tag or ""), norm_text(a.asset_tag_prev or "")
+        for k, v in (("tag", tag), ("tag", prev if prev != tag else ""), ("serial", a.serial_key or ""),
+                     ("name", norm_text(a.device_id or ""))):
             if v:
                 idx[k][v].append(a)
     serial_n = Counter(a.serial_key for a in assets if a.serial_key)

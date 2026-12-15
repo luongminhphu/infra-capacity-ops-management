@@ -974,7 +974,27 @@ class DcAsset(Base):
     feed = Column(String(2))                       # RD-4: power branch A | B | AB; NULL = not declared
     # RD-7: one level of parent device (chassis -> controller / shelf); the FK must stay on the model for config restore
     parent_id = Column(Integer, ForeignKey("dc_assets.id", ondelete="SET NULL"), index=True)
+    site_id = Column(Integer, ForeignKey("dc_site.id", ondelete="SET NULL"), index=True)      # site picked on the form (rack site wins)
     slot = Column(String(32))                      # "Controller A": with a parent and no rack = inner component
+    kind = Column(String(8), index=True)           # dc_asset_kind.code (no FK, like dc_device_type); NULL = not classified
+    asset_tag_prev = Column(String(64))            # the tag before the first bulk re-code (kept for lookup and import)
+
+
+class DcAssetKind(Base):
+    """Device kind catalogue (LB, SW, SR …): `grp` is the {group} token of the asset-code template, `keywords` (CSV)
+    drive the match from Excel / suggestions. Empty table = dc_assets.DEFAULT_KINDS."""
+    __tablename__ = "dc_asset_kind"
+    __table_args__ = (CheckConstraint("category IN ('server', 'storage', 'network', 'other')", name="ck_dc_asset_kind_category"),)
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(8), nullable=False, unique=True)
+    name = Column(String(64), nullable=False)
+    grp = Column(String(8), nullable=False)
+    category = Column(String(16), nullable=False)
+    keywords = Column(String(255))
+    sort = Column(Integer, nullable=False, default=0)
+    updated_by = Column(String(255))
+    updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
 
 class SizingScenario(Base):
