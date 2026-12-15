@@ -3106,8 +3106,13 @@ hoạch, Sức khoẻ hạ tầng (Datastore, Cảm biến host) và bộ lọc 
 
 Đọc: `/cluster/status`, `/nodes`, `/nodes/{node}/status`, `/cluster/resources?type=vm` và `?type=storage` (một lần cho
 mọi VM, không gọi từng VM). Container LXC đang chạy được đọc thêm IP bằng `GET /nodes/{node}/lxc/{vmid}/interfaces`
-(chỉ cần `VM.Audit`, đã có trong PVEAuditor). Datastore của từng VM để `UNKNOWN`; dung lượng đã dùng của VM QEMU lấy bằng
-dung lượng cấp phát.
+(chỉ cần `VM.Audit`, đã có trong PVEAuditor). Số VM trên mỗi storage đếm từ cấu hình từng VM
+(`GET /nodes/{node}/{qemu|lxc}/{vmid}/config`, cũng chỉ cần `VM.Audit`): mỗi VM đọc lại tối đa 6 giờ một lần, mỗi lượt
+đồng bộ tối đa 300 VM trong 30 giây, VM chưa tới lượt giữ kết quả lần trước (VM đọc lỗi thử lại sau 15 phút); ISO /
+cloud-init gắn vào VM có tính (như vCenter), bind mount và thiết bị pass-through không tính; template không tính; cấu hình
+đọc là bản đã gộp thay đổi đang chờ (pending). Kết quả giữ trong bộ nhớ của pod: sau khi khởi động lại / đổi leader, vài
+lượt đầu có thể đếm thiếu với cụm trên 300 VM. Datastore của từng VM vẫn để `UNKNOWN` (chủ SP 15/12: chỉ đếm VM trên storage);
+dung lượng đã dùng của VM QEMU lấy bằng dung lượng cấp phát.
 
 **Đọc guest agent (IP / HĐH của VM QEMU)** — tuỳ chọn theo nguồn, **mặc định tắt**; bật bằng ô *Đọc guest agent* trong form
 nguồn. Khi bật, với mỗi VM QEMU đang chạy ICO chỉ gửi ba lệnh `GET …/qemu/{vmid}/agent/network-get-interfaces`,

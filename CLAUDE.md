@@ -102,7 +102,7 @@ VCENTER_1_DEMO=true NETBACKUP_1_DEMO=true ...
 
 1. **vCenter, Proxmox VE, Nutanix, NetBackup, storage (Pure / NetApp), Dell OME, GestióIP, ServiceDesk Plus, Sophos Central và Zabbix chỉ được ĐỌC.** Không bao giờ gọi API làm thay đổi hạ tầng
    (power, reconfigure, snapshot, xoá, POST/PUT/DELETE tới NetBackup / Pure ngoài `/login` `/logout`; ONTAP chỉ GET —
-   Proxmox VE chỉ GET, đọc guest agent chỉ bằng `GET …/qemu/{vmid}/agent/{network-get-interfaces,get-osinfo,get-host-name}` và `GET …/lxc/{vmid}/interfaces` (`hypervisors/proxmox.py::AGENT_PATHS`, whitelist ở `ProxmoxClient.get`); cấm mọi lệnh agent khác (`exec`, `file-read`, `file-write`, `set-user-password`, `shutdown`, `fsfreeze-*`…) và mọi POST / PUT / DELETE;
+   Proxmox VE chỉ GET, đọc guest agent chỉ bằng `GET …/qemu/{vmid}/agent/{network-get-interfaces,get-osinfo,get-host-name}` và `GET …/lxc/{vmid}/interfaces` (`hypervisors/proxmox.py::AGENT_PATHS`, whitelist ở `ProxmoxClient.get`), đĩa VM chỉ bằng `GET /nodes/{node}/{qemu|lxc}/{vmid}/config` không tham số (đếm VM theo storage, `read_disks`; không dùng `/storage/{storage}/content` — PVE ẩn volume khi thiếu `VM.Config.Disk` và còn kích hoạt storage); cấm mọi lệnh agent khác (`exec`, `file-read`, `file-write`, `set-user-password`, `shutdown`, `fsfreeze-*`…) và mọi POST / PUT / DELETE;
    `storage/http.py::JsonClient` chặn sẵn; OME chỉ GET, ngoại lệ duy nhất là phiên `POST /api/SessionService/Sessions` và
    `DELETE /api/SessionService/Sessions('<id>')` — `hardware/ome.py::allow`, cấm acknowledge alert / job / firmware / power,
    công suất máy chủ chỉ đọc bằng `GET /api/DeviceService/Devices(<Id>)/Power` (qua iDRAC), không `*/Actions/*`, không power cap / policy;

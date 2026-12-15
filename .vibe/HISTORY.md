@@ -5,7 +5,12 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## DR R5 — vLCM chỉ đọc vào Kế hoạch nâng cấp (15/12/2026, PR #PRNUM)
+## PX — Proxmox: đếm VM trên storage (15/12/2026, PR #353)
+- **M** Datastore Proxmox có số VM thật (`vmCount`) cho Sức khoẻ hạ tầng, thẻ datastore, Kiểm tra trước thay đổi; VM vẫn `datastore: "UNKNOWN"` (chủ SP 15/12: chỉ đếm, không đụng Capacity / CMDB / X04).
+- **QĐ** Gate 1 BLOCK: không dùng `/nodes/{n}/storage/{s}/content` (PVE ẩn volume guest khi thiếu `VM.Config.Disk`, còn activate storage). Đọc `GET /nodes/{n}/{qemu|lxc}/{vmid}/config` không tham số (quy tắc 1; whitelist mang tham số cho phép theo từng đường dẫn). `parse_disks` thuần: khoá đĩa có số + rootfs / vmstate, `storage:volume` (cả `file=` / `volume=`), ISO / cloud-init có tính, bind mount / pass-through không. `read_disks`: cache tiến trình `_DISKS` (khi tới hạn, storages), đọc lại 6 giờ, lỗi thử lại sau 15 phút giữ kết quả cũ, ≤ 300 VM / 30 s / lượt, 403 hoặc lỗi mạng dừng lượt, bỏ node offline, client timeout ngắn dùng chung với guest agent.
+- **Mở** (1) F2: cache theo pod → sau khởi động lại / đổi leader cụm > 300 VM đếm thiếu vài lượt (lưu bảng khi số nhảy thật); (2) A1 chưa thử config QEMU / LXC thật; (3) /simplify bỏ qua: đọc song song với enrich, gộp vào `_LAST`, dùng `_outcome` cho 403.
+
+## DR R5 — vLCM chỉ đọc vào Kế hoạch nâng cấp (15/12/2026, PR #351)
 - **M** Host lệch image vLCM của cluster (base image / add-on / thành phần; HSP riêng) thành lý do `vlcm` trong Kế hoạch nâng cấp (N2) theo phạm vi; theo dõi đạt / còn lệch / chưa xác nhận theo lần Check compliance gần nhất; ghi chú vLCM một dòng (thiếu quyền, cluster chưa có kết quả, INCOMPATIBLE, host không khớp, kết quả cũ hơn build).
 - **QĐ** Ngoại lệ quy tắc 1: dùng chung phiên `appliance.session`, đúng 2 GET `/api/vcenter/cluster` + `/api/esx/settings/clusters/<domain-c…>/software/compliance` (fullmatch, không query); ICO không chạy Check compliance; quyền `VcIntegrity.lifecycleSoftwareSpecification.Read` trong `READ_RIGHTS`. Bảng `vlcm_source_state` / `vlcm_host_state` thay THEO CLUSTER (200 thay, 404 / cluster mất xoá, 403 / lỗi / cắt giữ; danh sách rỗng không xoá), hạn 48 giờ theo `captured_at`, đọc mỗi 6 giờ ở leader (`_dr_round`), cluster cũ nhất trước, ngân sách 60 s, timeout dừng vòng. Lý do chỉ từ NON_COMPLIANT; INCOMPATIBLE / UNAVAILABLE chỉ ghi chú; bỏ phần image khi build trong base cur ≠ build kiểm kê (đếm vào note). `target.vlcm = {image, hsp, commit}`, khoá `calc.vlcm_keys`, chữ đích `calc.target_text` (web / PDF / Excel). Theo firmware: còn lệch = Đang chờ, đạt nhưng kiểm trước giờ bắt đầu = Chưa xác nhận.
 - **Mở** (1) A1–A4 chưa thử vCenter thật: tên host `host_info` khớp kiểm kê, Map object / [{key,value}], vCenter có tự kiểm lại sau remediation không (Q4), cluster list cần System.Read; (2) image thấp hơn `fixedBuild` VMSA (Q3); (3) /simplify bỏ qua: try chung VCSA + vLCM ở `_dr_round`, nạp vLCM lười trong `Inputs`.
@@ -174,11 +179,7 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 ## 01/12 Hiệu năng chuyển trang + ui-modern (Q-01, Q-03, U-01…U-07) — QĐ: không Redis; `apiCached` 60 s phía trình duyệt, xoá khi 401; giữ classic script + global (CSP chặn import map). Mở: Q-02 tính sẵn ở leader; `apiCached` chưa có test. Chi tiết + số đo `git show 816f8d2:.vibe/HISTORY.md`.
 ## 01/12 Zabbix · Đối soát VM cấp mới · ITSM tự học — QĐ: Zabbix chỉ `READ_METHODS` + API token; `itsm/fulfil.py` một nguồn số, chấm lúc bàn giao = snapshot đầu sau `resolved_at`; luật học bảng phiếu = đề xuất, admin duyệt. Chi tiết `git show a952985:.vibe/HISTORY.md`.
 
-## 01–05/12 Quản lý dự án (P-01…P-07)
-- M: mục lớn "Quản lý dự án" cho dự án IT và cải tạo văn phòng: giai đoạn + mốc, tài liệu, CO / CQ, chi phí, so sánh dự án tương đồng, tìm cả nội dung file.
-- QĐ: mở rộng `renovation_projects` (`kind` renovation | it), bảng `project_milestones` / `project_documents`; full-text PostgreSQL, SQLite LIKE; một Capex chỉ gắn một dự án IT (409); quyền theo vai Chi phí; danh mục dự án chỉ Excel.
-- Mở: (1) tiến độ nạp lùi trích chữ file (Q2); (2) loại dự án cấu hình được; (3) /simplify chưa làm: suy status từ phase / bỏ cột status, helper `set_phase` ghi hai cột, gộp truy vấn mốc Inbox + agenda, bỏ UPDATE nạp lùi thứ hai (cần khi rollout). (D30 = G11, PDF danh mục = G10, lọc so sánh = G18, pg_trgm = G7.)
-- Đóng: thử lại dòng trích chữ lỗi (backlog BL-1); thông báo "PDF" cho docx / xlsx (BL-1); gợi ý nhà cung cấp (BL-3).
+## 01–05/12 Quản lý dự án (P-01…P-07) — QĐ: mở rộng `renovation_projects` (`kind` renovation | it), `project_milestones` / `project_documents`; full-text PostgreSQL, SQLite LIKE; một Capex chỉ gắn một dự án IT (409). Mở: tiến độ nạp lùi trích chữ (Q2); loại dự án cấu hình được. Chi tiết `git show 2de525f:.vibe/HISTORY.md`.
 
 ## 02/12 Giao diện infra-ops (IS-01…IS-07) — QĐ: `.vibe/PLAN-infraops-style.md` GIỮ (MASTER trỏ tới); tương phản `.vibe/ref/contrast.py` + `contrast-IS01.txt` GIỮ. Chi tiết `git show 669c12c:.vibe/HISTORY.md`.
 
