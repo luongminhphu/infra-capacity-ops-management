@@ -745,6 +745,13 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
 - **Nhân bản** (quản trị viên, khung chi tiết): mở form *Thêm thiết bị* chép nhóm, chức năng, môi trường, khối, hãng, model,
   vị trí, thiết bị cha (khi còn dùng) và ngày đưa vào dùng của thiết bị đang xem; tên, SN, asset tag, vị trí trong thiết bị và ghi chú để trống,
   số lượng = 1. Không chép quyết định vòng đời, vị trí rack, thành phần. Lưu xong trang chọn luôn thiết bị mới (xoá bộ lọc nếu nó che).
+- **Loại thiết bị & mã tài sản**: mỗi thiết bị có *Loại thiết bị* (danh mục mặc định: Server, Switch, Firewall, Storage…, mỗi loại có *nhóm mã* SYS / NET / SEC và từ khoá nhận loại). Hiện ở danh sách, bộ lọc, chi tiết, form và Excel xuất. Quản trị viên mở **Loại & mã tài sản** để thêm / sửa / xoá loại, sửa quy tắc mã và gán loại theo gợi ý.
+  - Nút *Sinh mã* cạnh ô Asset tag điền mã theo mẫu. Token: `{site}` (site của rack > ô *Địa điểm (Site)* lưu trên thiết bị > ô *Vị trí* trùng đúng mã hoặc tên site; *Đổi mã toàn bộ* dùng cùng thứ tự này), `{group}`, `{type}`, `{year}`, `{now}`, `{sn1}…{sn10}`. Thiếu dữ kiện thì báo thiếu gì; mã trùng được thêm hậu tố `-2`, `-3`.
+  - *Đổi mã toàn bộ* luôn xem trước (đổi / giữ / bỏ qua kèm lý do) rồi mới áp dụng. Mã cũ được giữ ở cột *Mã cũ*; nhãn đã dán cần in lại. Chỉ chạy sau khi rollout xong (hai pod cũ và mới không cùng ghi).
+  - Nhập Excel không xoá loại đã gán và không ghi đè mã ICO bằng mã cũ trong file.
+  - Không có Hoàn tác cho *Đổi mã toàn bộ*: muốn quay lại thì khôi phục bản sao lưu cấu hình (Cài đặt → Sao lưu & khôi phục) lấy trước khi đổi. *Mã cũ* chỉ giữ mã đầu tiên; mã trung gian (đổi tay rồi đổi lô) không được giữ.
+  - Thiết bị đã thanh lý giữ mã cũ, không bị đổi lô. Xoá hết loại thì danh mục quay về 9 loại mặc định.
+  - Ô *Địa điểm (Site)* không có trong file Excel; xoá một Site thì thiết bị gán Site đó quay về lấy theo rack / ô *Vị trí*.
 - **Mức trạng thái** (ngưỡng `ASSET_AGE_LIMIT_MONTHS` = 60, `ASSET_AGE_WARN_MONTHS` = 48):
   - dùng từ 5 năm → CẢNH BÁO; từ 5 năm mà không còn bảo hành phần cứng (hết hạn hoặc chưa ghép) → VƯỢT NGƯỠNG;
   - từ 4 năm → THEO DÕI (kèm tháng đủ 5 năm); hết bảo hành phần cứng (dưới 5 năm) hoặc hết license / firmware → THEO DÕI.

@@ -514,6 +514,7 @@ def _dc_assets(db: Session, g: Graph) -> None:
                                 {"category": a.category, "brand": a.brand, "model": a.model, "location": a.location, "env": a.env})
         g.key(ident, "serial", usable_serial(a.serial_key or a.serial))
         g.key(ident, "asset_tag", norm_serial(a.asset_tag))
+        g.key(ident, "asset_tag", norm_serial(a.asset_tag_prev))
         target = None
         if a.category == "server":
             target = _physical(g, a.serial_key or a.serial, "dc_asset", a.brand, a.model)

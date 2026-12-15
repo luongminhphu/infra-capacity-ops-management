@@ -116,6 +116,7 @@ def test_reimport_carries_placement_to_renamed_row(app_, admin, clean):
     # the same SN comes back under a new asset tag: a new row, the old one is missing from the list
     db = SessionLocal()
     db.get(DcAsset, oid).asset_key = "tag:OLD-TAG"
+    db.get(DcAsset, oid).asset_tag = "OLD-TAG"
     db.get(DcAsset, oid).sheet = "DC-Server"
     db.commit()
     db.close()
