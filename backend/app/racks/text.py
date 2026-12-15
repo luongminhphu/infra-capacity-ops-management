@@ -1,6 +1,18 @@
 """Plain-text labels of rack data shared by the PDF and the Excel (the web page has its own HTML version)."""
 from typing import Any, Dict
 
+FACES = ("front", "rear", "full")
+FACE_TEXT = {"front": "Trước", "rear": "Sau", "full": "Cả thân"}
+KIND_TEXT = {"patch_panel": "Patch Panel", "odf": "ODF", "cable_mgmt": "Quản lý cáp", "blank": "Tấm che", "shelf": "Khay", "other": "Khác"}
+DEFAULT_FACE = {"patch_panel": "rear", "odf": "rear", "cable_mgmt": "rear", "blank": "front", "shelf": "full", "other": "full"}
+
+
+
+def kind_text(d: Dict[str, Any]) -> str:
+    """Type column of a device row: the passive item's kind, else the DC list category."""
+    return KIND_TEXT.get(d["kind"], d["kind"]) if d.get("passive") else d.get("category") or ""
+
+
 POWER_STATUS_TEXT = {"ok": "Đủ dữ liệu", "insufficient": "Chưa đủ dữ liệu", "none": "Chưa khai kW"}
 
 
@@ -13,6 +25,8 @@ def power_source_text(d: Dict[str, Any]) -> str:
             since = d.get("sinceDate")
             return f"Đo qua OME (đỉnh từ {since})" if since else "Đo qua OME (đỉnh)"
         return "Đo qua OME (trung bình)"
+    if src == "passive":
+        return "Thụ động"
     return "Chưa có"
 
 

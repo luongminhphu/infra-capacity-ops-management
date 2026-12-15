@@ -5,7 +5,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
-from .racks.text import NOT_IN_SITE, POWER_STATUS_TEXT, SITE_NOTE, site_text
+from .racks.text import FACE_TEXT, NOT_IN_SITE, POWER_STATUS_TEXT, SITE_NOTE, kind_text, site_text
 from .shared.levels import LEVEL_TEXT
 
 
@@ -24,11 +24,11 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                   r["ratedSum"], LEVEL_TEXT[r["level"]]] for r in racks])
     _widths(ws, {"A": 18, "B": 22, "C": 8, "D": 8, "E": 8, "F": 14, "G": 12, "H": 14, "I": 11, "J": 26, "K": 16, "L": 14})
     wd = wb.create_sheet("Thiết bị")
-    r2 = _sheet_title(wd, "Thiết bị theo rack", "Nguồn số: Khai tay > Đo qua OME (đỉnh nếu cửa sổ ≤ 35 ngày, ngoài ra trung bình) > Chưa có", 11)
-    _write_rows(wd, r2, ["Rack", "Thiết bị", "Loại", "U", "Cao (U)", "Công suất (W)", "Nguồn số", "Hiện tại (W)", "Trung bình (W)", "Đỉnh (W)", "Ghi chú"],
-                [[r["name"], x["name"], x.get("category"), x["uText"], x.get("uHeight"), x["powerW"], x["powerSourceText"], x.get("currentW"),
+    r2 = _sheet_title(wd, "Thiết bị theo rack", "Nguồn số: Khai tay > Đo qua OME (đỉnh nếu cửa sổ ≤ 35 ngày, ngoài ra trung bình) > Chưa có; thiết bị thụ động 0 W", 12)
+    _write_rows(wd, r2, ["Rack", "Thiết bị", "Loại", "U", "Mặt", "Cao (U)", "Công suất (W)", "Nguồn số", "Hiện tại (W)", "Trung bình (W)", "Đỉnh (W)", "Ghi chú"],
+                [[r["name"], x["name"], kind_text(x), x["uText"], FACE_TEXT[x["face"]], x.get("uHeight"), x["powerW"], x["powerSourceText"], x.get("currentW"),
                   x.get("avgW"), x.get("peakW"), x.get("note")] for r in racks for x in sorted(r["devices"], key=lambda x: x.get("uStart") or 0)])
-    _widths(wd, {"A": 18, "B": 28, "C": 12, "D": 10, "E": 8, "F": 13, "G": 34, "H": 12, "I": 14, "J": 10, "K": 34})
+    _widths(wd, {"A": 18, "B": 28, "C": 14, "D": 10, "E": 9, "F": 8, "G": 13, "H": 34, "I": 12, "J": 14, "K": 10, "L": 34})
     we = wb.create_sheet("Lỗi vị trí")
     r3 = _sheet_title(we, "Lỗi vị trí", "Chồng U, vượt rack, thiết bị chưa có U", 2)
     _write_rows(we, r3, ["Rack", "Lỗi"], [[r["name"], e["text"]] for r in racks for e in r["errors"]])

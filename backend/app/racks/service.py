@@ -13,7 +13,7 @@ from ..models import DcAsset
 from ..shared.identity import is_junk_serial, norm_serial
 from ..shared.levels import worst
 from . import calc, text
-from .models import DcCage, DcRack, DcSite
+from .models import DcCage, DcRack, DcRackItem, DcSite
 
 
 def _name(a: DcAsset) -> str:
@@ -198,19 +198,78 @@ def save_rack(db: Session, r: Optional[DcRack], d: Dict[str, Any], username: str
     return r
 
 
+def _item_name(i: DcRackItem) -> str:
+    return i.label or text.KIND_TEXT.get(i.kind, i.kind)
+
+
 def overflow_warnings(db: Session, r: DcRack) -> List[str]:
-    """Devices whose last U is past the rack's U count (after lowering it): saved anyway, the admin fixes them."""
-    return [f"{_name(a)} vượt rack {r.name} ({r.u_count} U): U cuối là {a.u_start + max(a.u_height, 1) - 1}."
-            for a in db.query(DcAsset).filter(DcAsset.rack_id == r.id, DcAsset.removed.is_(False), DcAsset.u_start.isnot(None),
-                                              DcAsset.u_height.isnot(None))
-            if a.u_start + max(a.u_height, 1) - 1 > r.u_count]
+    """Devices and passive items whose last U is past the rack's U count (after lowering it): saved anyway, the admin fixes them."""
+    rows = [(_name(a), a.u_start, a.u_height) for a in db.query(DcAsset).filter(
+        DcAsset.rack_id == r.id, DcAsset.removed.is_(False), DcAsset.u_start.isnot(None), DcAsset.u_height.isnot(None))]
+    rows += [(_item_name(i), i.u_start, i.u_height) for i in db.query(DcRackItem).filter(DcRackItem.rack_id == r.id)]
+    return [f"{n} vượt rack {r.name} ({r.u_count} U): U cuối là {s + max(h, 1) - 1}." for n, s, h in rows if s + max(h, 1) - 1 > r.u_count]
 
 
 def delete_rack(db: Session, r: DcRack) -> None:
     # do not rely on ON DELETE SET NULL (SQLite): devices lose their position, keep the declared power
     db.query(DcAsset).filter(DcAsset.rack_id == r.id).update(
-        {"rack_id": None, "u_start": None, "u_height": None}, synchronize_session=False)
+        {"rack_id": None, "u_start": None, "u_height": None, "face": None}, synchronize_session=False)
+    db.query(DcRackItem).filter(DcRackItem.rack_id == r.id).delete(synchronize_session=False)   # SQLite: no FK cascade
     db.delete(r)
+
+
+def _face(v: Any, default: str = "full") -> str:
+    """Body value -> face; empty = `default`."""
+    if v in (None, ""):
+        return default
+    if v not in text.FACES:
+        raise RackError("Mặt gắn phải là trước, sau hoặc cả thân.")
+    return v
+
+
+def _overlap_warnings(db: Session, rack: DcRack, s: int, h: int, face: str, skip_uid: str) -> List[str]:
+    """Clashes of U s..s+h-1 on `face` with devices and passive items of the rack (front + rear never clash; blanks count)."""
+    if not h:
+        return []
+    end, out = s + h - 1, []
+    others = [(f"a{o.id}", _name(o), o.u_start, o.u_height, o.face) for o in db.query(DcAsset).filter(
+        DcAsset.rack_id == rack.id, DcAsset.removed.is_(False), DcAsset.u_height > 0, DcAsset.qty == 1)]
+    others += [(f"i{i.id}", _item_name(i), i.u_start, i.u_height, i.face) for i in db.query(DcRackItem).filter(
+        DcRackItem.rack_id == rack.id, DcRackItem.u_height > 0)]
+    for uid, name, os_, oh, of in others:
+        if uid != skip_uid and os_ is not None and os_ <= end and os_ + oh - 1 >= s and calc.faces_clash(face, of):
+            out.append(f"Chồng U với {name} (U{os_}–{os_ + oh - 1}).")
+    return out
+
+
+def save_item(db: Session, i: Optional[DcRackItem], rack: Optional[DcRack], d: Dict[str, Any], username: str):
+    """Create (rack given) or update (rack None = the item's own) a passive item; returns (item, warnings)."""
+    if i is not None:                                  # PUT: a missing key keeps the stored value
+        d = {"kind": i.kind, "label": i.label, "uStart": i.u_start, "uHeight": i.u_height, "face": i.face, "notes": i.notes, **d}
+        rack = db.get(DcRack, i.rack_id)
+    kind = d.get("kind")
+    if not isinstance(kind, str) or kind not in text.KIND_TEXT:
+        raise RackError("Loại thiết bị thụ động không hợp lệ.")
+    face = _face(d.get("face"), text.DEFAULT_FACE[kind])
+    h = _int(d.get("uHeight", 1), "Chiều cao (U)", 0, 10)
+    s = _int(d.get("uStart"), "U bắt đầu", 1, rack.u_count)
+    end = s + max(h, 1) - 1
+    if end > rack.u_count:
+        raise RackError(f"Thiết bị vượt rack {rack.name} ({rack.u_count} U): U cuối là {end}.")
+    vals = dict(kind=kind, label=str(d.get("label") or "").strip()[:64] or None, u_start=s, u_height=h, face=face,
+                notes=str(d.get("notes") or "").strip()[:500] or None, updated_by=username)
+    if i is None:
+        i = DcRackItem(rack_id=rack.id, **vals)
+        db.add(i)
+    else:
+        for k, v in vals.items():
+            setattr(i, k, v)
+    db.flush()
+    return i, _overlap_warnings(db, rack, s, h, face, f"i{i.id}")
+
+
+def delete_item(db: Session, i: DcRackItem) -> None:
+    db.delete(i)
 
 
 def place(db: Session, a: DcAsset, d: Dict[str, Any], username: str) -> List[str]:
@@ -218,7 +277,7 @@ def place(db: Session, a: DcAsset, d: Dict[str, Any], username: str) -> List[str
     has_power = "powerW" in d                    # a body without the key keeps the declared power; null clears it
     power = _int(d.get("powerW"), "Công suất khai (W)", 0, 100000, required=False)
     if d.get("rackId") in (None, ""):
-        a.rack_id = a.u_start = a.u_height = None
+        a.rack_id = a.u_start = a.u_height = a.face = None
         a.updated_by = username
         if has_power:
             a.power_w = power
@@ -228,18 +287,15 @@ def place(db: Session, a: DcAsset, d: Dict[str, Any], username: str) -> List[str
         raise RackError("Không có rack này.")
     if (a.qty or 1) != 1:
         raise RackError("Thiết bị có số lượng > 1: tách thành từng dòng trước khi đặt vào rack.")
+    face = _face(d["face"]) if "face" in d else (a.face if a.rack_id else None) or "full"   # face left by an old pod is not reused
     h = _int(d.get("uHeight"), "Chiều cao (U)", 0, 20)
     s = _int(d.get("uStart"), "U bắt đầu", 1, rack.u_count)
     end = s + max(h, 1) - 1
     if end > rack.u_count:
         raise RackError(f"Thiết bị vượt rack {rack.name} ({rack.u_count} U): U cuối là {end}.")
-    warnings = []
-    if h:
-        for o in db.query(DcAsset).filter(DcAsset.rack_id == rack.id, DcAsset.id != a.id, DcAsset.removed.is_(False),
-                                          DcAsset.u_height > 0, DcAsset.qty == 1):
-            if o.u_start is not None and o.u_start <= end and o.u_start + o.u_height - 1 >= s:
-                warnings.append(f"Chồng U với {_name(o)} (U{o.u_start}–{o.u_start + o.u_height - 1}).")
+    warnings = _overlap_warnings(db, rack, s, h, face, f"a{a.id}")
     a.rack_id, a.u_start, a.u_height, a.updated_by = rack.id, s, h, username
+    a.face = None if face == "full" else face
     if has_power:
         a.power_w = power
     return warnings
@@ -287,7 +343,7 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
     for a in db.query(DcAsset).filter(DcAsset.rack_id.isnot(None)).order_by(DcAsset.id):
         name = _name(a)
         key = a.serial_key or ""
-        row = {"id": a.id, "name": name, "rackId": a.rack_id,
+        row = {"id": a.id, "uid": f"a{a.id}", "name": name, "rackId": a.rack_id, "face": a.face or "full",
                "uStart": a.u_start, "uHeight": a.u_height, "qty": a.qty or 1, "removed": bool(a.removed),
                "category": a.category, "brand": a.brand, "model": a.model, "serial": a.serial,
                "assetTag": a.asset_tag, "declaredW": a.power_w}
@@ -299,6 +355,9 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
             else:
                 measured_on[key] = name
         placed.append({**row, **ome_row})
+    placed += [{"uid": f"i{i.id}", "itemId": i.id, "passive": True, "kind": i.kind, "name": _item_name(i), "category": "passive",
+                "rackId": i.rack_id, "uStart": i.u_start, "uHeight": i.u_height, "face": i.face, "label": i.label, "notes": i.notes}
+               for i in db.query(DcRackItem).order_by(DcRackItem.id)]
     for r in racks:
         r["place"] = text.place_text(r)
     all_racks = calc.analyze(racks, placed, now)
@@ -369,4 +428,7 @@ def seed_demo(db: Session) -> None:
     for rack, name, serial, s, h, w in spec:
         db.add(DcAsset(asset_key=f"demo:{rack.name}:{name}", category="network" if "sw" in name else "server", device_id=name,
                        brand="DEMO", serial=serial, serial_key=norm_serial(serial), qty=1, removed=False, rack_id=rack.id,
-                       u_start=s, u_height=h, power_w=w, updated_by="demo"))
+                       u_start=s, u_height=h, power_w=w, face="front" if name == "demo-sw-core" else None, updated_by="demo"))
+    db.add_all(DcRackItem(rack_id=r1.id, kind=k, label=lb, u_start=u, u_height=1, face=f, updated_by="demo")
+               for k, lb, u, f in (("odf", "ODF-A", 42, "rear"), ("patch_panel", "PP-A", 40, "rear"),
+                                   ("cable_mgmt", None, 39, "rear"), ("blank", None, 20, "front")))

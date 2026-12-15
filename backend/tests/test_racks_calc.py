@@ -82,3 +82,38 @@ def test_overlap_grouped_per_pair_and_fit_fix_first():
     out = calc.fit([r, ok], 2, 100)
     assert [x["name"] for x in out["fit"]] == ["B"]
     assert out["fixFirst"][0]["name"] == "A" and out["fixFirst"][0]["errors"] == ["d1 và d2 chồng U5–8"]
+
+
+def item(i, s, h, face, kind="patch_panel", **kw):
+    return {"uid": f"i{i}", "itemId": i, "passive": True, "kind": kind, "name": f"p{i}", "rackId": 1, "uStart": s, "uHeight": h,
+            "face": face, **kw}
+
+
+def test_face_overlap_rules():
+    front = dev(1, 10, 1, face="front")
+    r = calc.analyze_rack(rack(), [front, item(1, 10, 1, "rear")], NOW)         # front + rear in one U: no clash
+    assert r["errors"] == [] and (r["usedU"], r["usedUFront"], r["usedURear"]) == (1, 1, 1)
+    r = calc.analyze_rack(rack(), [dev(1, 10, 1), item(1, 10, 1, "rear")], NOW)  # a full-depth device clashes with both faces
+    assert [(e["kind"], e["u"], e["device"], e["deviceIds"]) for e in r["errors"]] == [("overlap", "10", "d1 và p1", ["a1", "i1"])]
+    r = calc.analyze_rack(rack(), [item(1, 10, 1, "rear"), item(2, 10, 1, "rear")], NOW)
+    assert [e["kind"] for e in r["errors"]] == ["overlap"] and r["level"] == "crit"
+    r = calc.analyze_rack(rack(), [dev(1, 10, 2, face="rear"), dev(2, 11, 2, face="front"), dev(3, 11, 1, face="full")], NOW)
+    assert [e["u"] for e in r["errors"]] == ["11", "11"]                         # d3 clashes with d1 and d2, d1 / d2 do not clash
+    assert r["usedU"] == 3 and (r["usedUFront"], r["usedURear"]) == (2, 2)
+
+
+def test_blank_panels_are_free_space_but_can_clash():
+    r = calc.analyze_rack(rack(), [dev(1, 1, 20), item(1, 21, 22, "front", kind="blank")], NOW)
+    assert r["errors"] == [] and r["usedU"] == 20 and r["largestFree"] == 22 and r["pctU"] == 47.6
+    r = calc.analyze_rack(rack(), [dev(1, 1, 20), item(1, 20, 3, "front", kind="blank")], NOW)
+    assert [e["u"] for e in r["errors"]] == ["20"] and r["usedU"] == 20
+
+
+def test_passive_items_take_no_power_and_old_rows_are_unchanged():
+    ds = [dev(1, 1, 1, declaredW=900), item(1, 5, 1, "rear")]
+    r = calc.analyze_rack(rack(powerKw=8), ds, NOW)
+    assert r["totalW"] == 900 and r["missingPower"] == 0 and r["powerStatus"] == "ok"
+    p = [d for d in r["devices"] if d.get("passive")][0]
+    assert (p["powerW"], p["powerSource"], p["powerSourceText"]) == (0, "passive", "Thụ động")
+    old = calc.analyze_rack(rack(powerKw=8), [dev(1, 1, 2, declaredW=900)], NOW)
+    assert old["devices"][0]["uid"] == "a1" and old["usedUFront"] == old["usedURear"] == 2

@@ -6,7 +6,7 @@ from typing import Any, Dict
 
 from .pdf_kit import (base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill as _pill, now_str,
                       stat_tiles_html, vn as _vn)
-from .racks.text import NOT_IN_SITE, POWER_STATUS_TEXT, SITE_NOTE, site_text
+from .racks.text import FACE_TEXT, NOT_IN_SITE, POWER_STATUS_TEXT, SITE_NOTE, kind_text, site_text
 from .shared.levels import LEVEL_TEXT
 
 
@@ -38,11 +38,11 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     sec2 = "".join(
         f"<div class='section-sub'><b>{esc(r['name'])}</b> — định mức PSU cộng lại {_vn(r['ratedSum'])} W (chỉ tham khảo, không dùng để chấm mức)"
         + (f"; {_vn(len(r['needsSplit']))} dòng số lượng &gt; 1 cần tách dòng để đặt rack" if r["needsSplit"] else "") + "</div>"
-        + _table(["Thiết bị", "Loại", "U", "Cao (U)", "Công suất (W)", "Nguồn số", "Hiện tại / TB / đỉnh (W)"],
-                 [[esc(x["name"]) + (f"<br><span class='small-note'>{esc(x['note'])}</span>" if x.get("note") else ""), esc(x.get("category") or "—"), esc(x["uText"]), _vn(x["uHeight"]) if x.get("uHeight") is not None else "—",
+        + _table(["Thiết bị", "Loại", "U", "Mặt", "Cao (U)", "Công suất (W)", "Nguồn số", "Hiện tại / TB / đỉnh (W)"],
+                 [[esc(x["name"]) + (f"<br><span class='small-note'>{esc(x['note'])}</span>" if x.get("note") else ""), esc(kind_text(x) or "—"), esc(x["uText"]), FACE_TEXT[x["face"]], _vn(x["uHeight"]) if x.get("uHeight") is not None else "—",
                    _vn(x["powerW"]) if x["powerW"] is not None else "—", esc(x["powerSourceText"]),
                    " / ".join(_vn(x[f]) if x.get(f) is not None else "—" for f in ("currentW", "avgW", "peakW"))]
-                  for x in sorted(r["devices"], key=lambda x: x.get("uStart") or 0)], (3, 4))
+                  for x in sorted(r["devices"], key=lambda x: x.get("uStart") or 0)], (4, 5))
         if r["devices"] else "<div class='small-note'>Chưa đặt thiết bị.</div>" for r in racks)
     errs = [(r["name"], e) for r in racks for e in r["errors"]]
     sec3 = _table(["Rack", "Lỗi"], [[esc(n), esc(e["text"])] for n, e in errs]) if errs else '<div class="small-note">Không có lỗi vị trí.</div>'

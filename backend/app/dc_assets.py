@@ -237,7 +237,7 @@ _COLS = {"category": "category", "business": "business_function", "bizType": "bi
          "acquiredOn": "acquired_on", "location": "location", "qty": "qty", "removed": "removed", "notes": "notes", "sheet": "sheet"}
 
 
-_PLACEMENT = ("rack_id", "u_start", "u_height", "power_w")     # written by routers/racks.py only, never part of _COLS
+_PLACEMENT = ("rack_id", "u_start", "u_height", "power_w", "face")     # written by routers/racks.py only, never part of _COLS
 
 
 def _values(r: Dict[str, Any]) -> Dict[str, Any]:

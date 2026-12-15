@@ -97,7 +97,7 @@ def ensure_schema() -> None:
                     ("grid_col", "INTEGER"), ("site_id", "INTEGER REFERENCES dc_site(id)")],
         "dc_assets": [("disposed_on", "DATE"), ("exit_kind", "VARCHAR(16)"),
                       ("rack_id", "INTEGER REFERENCES dc_rack(id) ON DELETE SET NULL"), ("u_start", "INTEGER"),
-                      ("u_height", "INTEGER"), ("power_w", "INTEGER")],
+                      ("u_height", "INTEGER"), ("power_w", "INTEGER"), ("face", "VARCHAR(8)")],
         "ops_alert_state": [("source", "VARCHAR(16)"), ("sent_channels", "TEXT")],
         "spend_ai_config": [("tasks_json", "TEXT"), ("mask_names", "BOOLEAN DEFAULT TRUE"), ("budget_usd", "INTEGER DEFAULT 100"),
                             ("alert_usd", "INTEGER DEFAULT 50"), ("alert_month", "VARCHAR(7)"), ("rate_per_hour", "INTEGER DEFAULT 30"),

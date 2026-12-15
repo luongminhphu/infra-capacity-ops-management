@@ -24,6 +24,7 @@ def test_reports_carry_racks_devices_and_missing_ome(app_, admin, clean):
     a, b = _asset("svr-a", "SNA"), _asset("svr-b", "SNB")
     assert admin.put(f"/api/racks/placement/{a}", json={"rackId": rid, "uStart": 5, "uHeight": 2, "powerW": 500}).status_code == 200
     assert admin.put(f"/api/racks/placement/{b}", json={"rackId": rid, "uStart": 6, "uHeight": 2, "powerW": 300}).status_code == 200   # overlaps U6
+    assert admin.post(f"/api/racks/{rid}/items", json={"kind": "patch_panel", "label": "PP-01", "uStart": 10}).status_code == 200
     from app.database import SessionLocal
     with SessionLocal() as db:
         db.add(HwDeviceState(source_key="ome-t", device_id=1, name="ome-only", service_tag="OMEONLY1", model="PowerEdge R760", status="ok"))
@@ -35,9 +36,11 @@ def test_reports_carry_racks_devices_and_missing_ome(app_, admin, clean):
     assert r.status_code == 200
     wb = load_workbook(io.BytesIO(r.content))
     rack = {row[0]: row for row in wb["Rack"].iter_rows(min_row=1, values_only=True) if row[0]}
-    assert rack["R-RPT"][3] == 3 and rack["R-RPT"][7] == 800            # U5-7 used (overlap on U6) · 500 + 300 W
+    assert rack["R-RPT"][3] == 4 and rack["R-RPT"][7] == 800            # U5-7 (overlap on U6) + patch panel U10 · 500 + 300 W, passive 0 W
     devs = [row for row in wb["Thiết bị"].iter_rows(values_only=True) if row[0] == "R-RPT"]
-    assert sorted(x[1] for x in devs) == ["svr-a", "svr-b"] and {x[6] for x in devs} == {"Khai tay"}
+    by = {x[1]: x for x in devs}
+    assert sorted(by) == ["PP-01", "svr-a", "svr-b"] and by["svr-a"][7] == "Khai tay" and by["svr-a"][4] == "Cả thân"
+    assert by["PP-01"][2:6] == ("Patch Panel", "U10", "Sau", 1) and by["PP-01"][6] == 0 and by["PP-01"][7] == "Thụ động"
     assert any("chồng" in str(row[1]) for row in wb["Lỗi vị trí"].iter_rows(values_only=True))
     assert any(row[1] == "OMEONLY1" for row in wb["Máy OME chưa có"].iter_rows(values_only=True))
 
