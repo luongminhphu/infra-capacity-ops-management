@@ -932,6 +932,7 @@ class DcAsset(Base):
         CheckConstraint("qty >= 1", name="ck_dc_asset_qty"),
         # v2: "nocover" added; the first version is dropped by database._drop_retired_checks().
         CheckConstraint("decision IS NULL OR decision IN ('replace', 'extend', 'nocover')", name="ck_dc_asset_decision_v2"),
+        CheckConstraint("face IS NULL OR face IN ('front', 'rear', 'full')", name="ck_dc_asset_face"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -968,6 +969,7 @@ class DcAsset(Base):
     u_start = Column(Integer)
     u_height = Column(Integer)                     # 0 = PDU, takes no U
     power_w = Column(Integer)                      # declared power of this device, W
+    face = Column(String(8))                       # RD-2: front | rear | full; NULL = full
 
 
 class SizingScenario(Base):

@@ -6,7 +6,8 @@ GET    ... ?site=<id>|none              — chỉ rack của một site (none = 
 POST   /api/racks · PUT / DELETE /api/racks/{id} — khai rack, kèm khu vực + ô (cageId, gridRow, gridCol) (admin)
 POST   /api/racks/sites · PUT / DELETE /api/racks/sites/{id} — khai site DC / DR / HO (admin)
 POST   /api/racks/cages · PUT / DELETE /api/racks/cages/{id} — khu vực lồng quây hàng × cột (admin)
-PUT    /api/racks/placement/{asset_id}  — đặt / bỏ vị trí và công suất khai của một thiết bị (admin)
+PUT    /api/racks/placement/{asset_id}  — đặt / bỏ vị trí, mặt gắn và công suất khai của một thiết bị (admin)
+POST   /api/racks/{rack_id}/items · PUT / DELETE /api/racks/items/{id} — thiết bị thụ động (patch panel, ODF, tấm che…) (admin)
 GET    /api/racks/report.pdf · report.xlsx — báo cáo Rack & điện"""
 import json
 from typing import Any, Dict, Optional
@@ -19,7 +20,7 @@ from ..database import get_db
 from ..downloads import attachment, stamp
 from ..models import AuditLog, DcAsset, User, utcnow
 from ..racks import service
-from ..racks.models import DcCage, DcRack, DcSite
+from ..racks.models import DcCage, DcRack, DcRackItem, DcSite
 from ..security import get_current_user, require_admin
 
 router = APIRouter(prefix="/api/racks", tags=["racks"])
@@ -169,9 +170,46 @@ def place(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), use
         db.rollback()
         raise HTTPException(422, str(exc))
     _audit(db, request, user, "racks.place", {"id": a.id, "deviceId": a.device_id, "rackId": a.rack_id, "uStart": a.u_start,
-                                              "uHeight": a.u_height, "powerW": a.power_w})
+                                              "uHeight": a.u_height, "face": a.face, "powerW": a.power_w})
     db.commit()
     return {"ok": True, "warnings": warnings}
+
+
+def _item_audit(db: Session, request: Request, user: User, action: str, i: DcRackItem) -> None:
+    _audit(db, request, user, action, {"id": i.id, "rackId": i.rack_id, "kind": i.kind, "label": i.label, "uStart": i.u_start,
+                                       "uHeight": i.u_height, "face": i.face})
+
+
+def _save_item(request: Request, db: Session, user: User, item, rack, data: Dict[str, Any], action: str):
+    try:
+        item, warnings = service.save_item(db, item, rack, data, user.username)
+    except service.RackError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc))
+    _item_audit(db, request, user, action, item)
+    db.commit()
+    return {"id": item.id, "warnings": warnings}
+
+
+@router.post("/{rack_id}/items", summary="Thêm thiết bị thụ động vào rack")
+def create_item(rack_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                db: Session = Depends(get_db)):
+    return _save_item(request, db, user, None, _get(db, DcRack, rack_id, "Không có rack này."), data, "racks.item.create")
+
+
+@router.put("/items/{item_id}", summary="Sửa thiết bị thụ động")
+def update_item(item_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                db: Session = Depends(get_db)):
+    return _save_item(request, db, user, _get(db, DcRackItem, item_id, "Không có thiết bị thụ động này."), None, data, "racks.item.update")
+
+
+@router.delete("/items/{item_id}", summary="Xoá thiết bị thụ động")
+def delete_item(item_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    i = _get(db, DcRackItem, item_id, "Không có thiết bị thụ động này.")
+    _item_audit(db, request, user, "racks.item.delete", i)
+    service.delete_item(db, i)
+    db.commit()
+    return {"ok": True}
 
 
 @router.put("/{rack_id}", summary="Sửa rack")

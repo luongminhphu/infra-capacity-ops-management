@@ -41,6 +41,24 @@ def device_power(d: Dict[str, Any], now: dt.datetime) -> Dict[str, Any]:
     return out
 
 
+_PASSIVE_POWER = {"powerW": 0, "powerSource": "passive", "powerBasis": None, "sinceAt": None, "sinceDate": None}
+
+
+def _face(d: Dict[str, Any]) -> str:
+    return d.get("face") or "full"
+
+
+def faces_clash(a: Optional[str], b: Optional[str]) -> bool:
+    """Two items on the same U clash unless one is front and the other rear (None = full body)."""
+    a, b = a or "full", b or "full"
+    return "full" in (a, b) or a == b
+
+
+def _order(d: Dict[str, Any]) -> tuple:
+    """Pair order in an overlap message: devices by id first, then passive items by item id."""
+    return (bool(d.get("passive")), d["itemId"] if d.get("passive") else d["id"])
+
+
 def _blocks(occupied: set, u_count: int) -> List[Dict[str, int]]:
     out, start = [], None
     for u in range(1, u_count + 2):
@@ -79,26 +97,32 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
     out_devices = []
     for d in counted:
         s, h = d.get("uStart"), d.get("uHeight")
+        uid = d["uid"] = d.get("uid") or f"a{d['id']}"
         if s is None or h is None:
-            errors.append({"kind": "missing", "deviceId": d["id"], "device": d["name"], "u": None})
+            errors.append({"kind": "missing", "deviceId": uid, "device": d["name"], "u": None})
         elif h > 0:
             if s < 1 or s + h - 1 > u_count:
-                errors.append({"kind": "outside", "deviceId": d["id"], "device": d["name"], "u": f"{s}–{s + h - 1}"})
+                errors.append({"kind": "outside", "deviceId": uid, "device": d["name"], "u": f"{s}–{s + h - 1}"})
             for u in range(max(s, 1), min(s + h - 1, u_count) + 1):
                 by_u.setdefault(u, []).append(d)
-        p = device_power(d, now)
+        p = _PASSIVE_POWER if d.get("passive") else device_power(d, now)
         out_devices.append({**d, **p, "uText": u_text(d), "powerSourceText": power_source_text(p)})
     pairs: Dict[tuple, List[int]] = {}
     for u in sorted(by_u):
-        for x, y in itertools.combinations(sorted(by_u[u], key=lambda d: d["id"]), 2):
-            pairs.setdefault((x["id"], y["id"], x["name"], y["name"]), []).append(u)
+        for x, y in itertools.combinations(sorted(by_u[u], key=_order), 2):
+            if faces_clash(x.get("face"), y.get("face")):
+                pairs.setdefault((x["uid"], y["uid"], x["name"], y["name"]), []).append(u)
     for (i, j, nx, ny), us in pairs.items():
         for lo, hi in _runs(us):
             errors.append({"kind": "overlap", "u": f"{lo}–{hi}" if hi > lo else str(lo), "device": f"{nx} và {ny}", "deviceIds": [i, j]})
     for e in errors:
         e["text"] = error_text(e)
-    free = _blocks(set(by_u), u_count)
-    used = len(by_u)
+    # a blank panel is drawn and can clash, but it is free space (nothing is racked there)
+    taken = {u: ds for u, all_ in by_u.items() if (ds := [d for d in all_ if d.get("kind") != "blank"])}
+    front = sum(1 for ds in taken.values() if any(_face(d) != "rear" for d in ds))
+    rear = sum(1 for ds in taken.values() if any(_face(d) != "front" for d in ds))
+    free = _blocks(set(taken), u_count)
+    used = len(taken)
     pct_u = used / u_count * 100
     u_level = "crit" if errors else level(pct_u, warn)
 
@@ -115,7 +139,7 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
         status = "ok"
         pct_p = total_w / (kw * 1000) * 100
         p_level = level(pct_p, warn)
-    return {**rack, "usedU": used, "pctU": round(pct_u, 1), "uLevel": u_level, "freeBlocks": free,
+    return {**rack, "usedU": used, "usedUFront": front, "usedURear": rear, "pctU": round(pct_u, 1), "uLevel": u_level, "freeBlocks": free,
             "largestFree": max((b["size"] for b in free), default=0), "errors": errors, "needsSplit": needs_split,
             "devices": out_devices, "totalW": total_w, "missingPower": missing, "powerStatus": status,
             "pctPower": None if pct_p is None else round(pct_p, 1), "powerLevel": p_level,

@@ -15,7 +15,8 @@ from app.database import Base, SessionLocal
 from app.models import AppSetting, AuditLog, DataSource, User, UserPref
 from app.correlation.models import XcheckFinding
 from app.owners.models import OwnerProposal, OwnerRule, System
-from app.racks.models import DcCage, DcRack, DcSite
+from app.models import DcAsset
+from app.racks.models import DcCage, DcRack, DcRackItem, DcSite
 from app.security import hash_password
 from app.spend.models import (Contract, ContractPayment, OpexItem, SpendCategory, SpendNotifyChannel, SpendSequence,
                               SpendVendor)
@@ -94,7 +95,12 @@ def src(app_):  # noqa: F811
     cage = DcCage(site_id=site.id, name="Cage B3", rows=2, cols=2)
     s.add(cage)
     s.flush()
-    s.add(DcRack(name="B3-R1", site_id=site.id, cage_id=cage.id, grid_row=2, grid_col=1))
+    rack = DcRack(name="B3-R1", site_id=site.id, cage_id=cage.id, grid_row=2, grid_col=1)
+    s.add(rack)
+    s.flush()
+    s.add(DcRackItem(rack_id=rack.id, kind="patch_panel", label="PP-B3", u_start=40, u_height=1, face="rear"))   # RD-2
+    s.add(DcAsset(asset_key="b3:sw", category="network", device_id="b3-sw", qty=1, removed=False, rack_id=rack.id,
+                  u_start=40, u_height=1, face="front"))
     vendor, cat = SpendVendor(name="NCC B3", name_norm="ncc b3"), SpendCategory(code="B3CAT", name="Loại B3", grp="other")
     s.add_all([vendor, cat])
     s.flush()
@@ -182,6 +188,9 @@ def test_round_trip_all_groups(admin, src):  # noqa: F811
     assert s.query(DataSource).filter_by(key="b3-vc").one().password_enc.startswith("f1:")
     rk = s.query(DcRack).filter_by(name="B3-R1").one()
     assert (rk.grid_row, rk.grid_col, s.get(DcCage, rk.cage_id).name, s.get(DcSite, rk.site_id).code) == (2, 1, "Cage B3", "B3")
+    it = s.query(DcRackItem).one()
+    assert (it.rack_id, it.kind, it.label, it.u_start, it.face) == (rk.id, "patch_panel", "PP-B3", 40, "rear")
+    assert s.query(DcAsset).filter_by(asset_key="b3:sw").one().face == "front"
     assert secrets_box.decrypt(s.query(SpendNotifyChannel).one().webhook_enc) == HOOK
     assert s.query(AppSetting).filter_by(key="spend.state.b3keep").one().value == "x"       # run state never touched
     audit = s.query(AuditLog).filter_by(action="config_backup.restore").order_by(AuditLog.id.desc()).first()

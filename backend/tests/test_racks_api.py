@@ -7,7 +7,7 @@ import pytest
 from app.database import SessionLocal
 from app.hardware.models import HwDeviceState, HwPartState, HwPowerState
 from app.models import DcAsset
-from app.racks.models import DcCage, DcRack, DcSite
+from app.racks.models import DcCage, DcRack, DcRackItem, DcSite
 
 from test_dc_assets import _book, _upload
 from test_spend_opex import _login, admin, app_  # noqa: F401,F811  (fixtures)
@@ -18,6 +18,7 @@ def clean():
     def wipe():
         db = SessionLocal()
         db.query(DcAsset).delete()
+        db.query(DcRackItem).delete()
         db.query(DcRack).delete()
         db.query(DcCage).delete()
         db.query(DcSite).delete()
@@ -111,7 +112,7 @@ def test_reimport_carries_placement_to_renamed_row(app_, admin, clean):
     db.close()
     assert admin.put(f"/api/assets/dc/{oid}", json={"category": "server", "deviceId": "svr124", "serial": "4806WY3",
                                                     "assetTag": "HSC-SVR-124-2023"}).status_code == 200
-    assert admin.put(f"/api/racks/placement/{oid}", json={"rackId": rid, "uStart": 3, "uHeight": 2, "powerW": 700}).status_code == 200
+    assert admin.put(f"/api/racks/placement/{oid}", json={"rackId": rid, "uStart": 3, "uHeight": 2, "powerW": 700, "face": "rear"}).status_code == 200
     # the same SN comes back under a new asset tag: a new row, the old one is missing from the list
     db = SessionLocal()
     db.get(DcAsset, oid).asset_key = "tag:OLD-TAG"
@@ -123,9 +124,9 @@ def test_reimport_carries_placement_to_renamed_row(app_, admin, clean):
     _upload(admin, "/api/assets/dc/import/commit", _book())
     db = SessionLocal()
     new = db.query(DcAsset).filter(DcAsset.asset_key == "tag:HSC-SVR-124-2023").one()
-    assert (new.rack_id, new.u_start, new.u_height, new.power_w) == (rid, 3, 2, 700)
+    assert (new.rack_id, new.u_start, new.u_height, new.power_w, new.face) == (rid, 3, 2, 700, "rear")
     old = db.get(DcAsset, oid)
-    assert old.rack_id is None and old.u_start is None and old.power_w is None
+    assert old.rack_id is None and old.u_start is None and old.power_w is None and old.face is None
     db.close()
 
 
@@ -412,3 +413,68 @@ def test_seed_demo_skipped_when_a_site_exists(app_, admin, clean):
     db.commit()
     assert not db.query(DcRack).count()
     db.close()
+
+
+def test_passive_items_crud_faces_and_warnings(app_, admin, clean):
+    rid = admin.post("/api/racks", json={"name": "R1", "uCount": 42}).json()["id"]
+    assert _login(app_, "viewer1").post(f"/api/racks/{rid}/items", json={"kind": "odf", "uStart": 1}).status_code == 403
+    post = lambda **b: admin.post(f"/api/racks/{rid}/items", json=b)  # noqa: E731
+    assert post(kind="router", uStart=1).status_code == 422                       # unknown kind
+    assert post(kind=[], uStart=1).status_code == 422                             # not a string
+    assert post(kind="odf", uStart=1, face="side").status_code == 422            # unknown face
+    assert post(kind="odf", uStart=43).status_code == 422                         # past the rack
+    assert post(kind="odf", uStart=41, uHeight=3).status_code == 422
+    assert post(kind="odf", uStart=1, uHeight=11).status_code == 422
+    sw = _asset("sw1", "SN1")
+    assert admin.put(f"/api/racks/placement/{sw}", json={"rackId": rid, "uStart": 10, "uHeight": 1, "face": "front"}).json()["warnings"] == []
+    r = post(kind="patch_panel", uStart=10, label="PP <b>")                       # default face rear: no clash with a front device
+    assert r.status_code == 200 and r.json()["warnings"] == []
+    iid = r.json()["id"]
+    assert admin.put(f"/api/racks/items/{iid}", json={"face": "full"}).json()["warnings"] == ["Chồng U với sw1 (U10–10)."]
+    assert admin.put(f"/api/racks/items/{iid}", json={"face": "rear"}).json()["warnings"] == []
+    assert admin.put(f"/api/racks/placement/{sw}", json={"rackId": rid, "uStart": 10, "uHeight": 1, "face": "full"}).json()["warnings"] == ["Chồng U với PP <b> (U10–10)."]
+    assert admin.put(f"/api/racks/placement/{sw}", json={"rackId": rid, "uStart": 10, "uHeight": 1}).status_code == 200   # key missing: keeps full
+    db = SessionLocal()
+    assert db.get(DcAsset, sw).face is None and db.get(DcRackItem, iid).u_height == 1       # stored: full = NULL; PUT kept the rest
+    db.close()
+    assert admin.put(f"/api/racks/items/{iid}", json={"uStart": 50}).status_code == 422
+    assert admin.put("/api/racks/items/9999", json={}).status_code == 404
+    devs = {d["uid"]: d for d in admin.get("/api/racks").json()["racks"][0]["devices"]}
+    assert set(devs) == {f"a{sw}", f"i{iid}"} and "id" not in devs[f"i{iid}"] and devs[f"i{iid}"]["powerSource"] == "passive"
+    assert admin.put(f"/api/racks/placement/{sw}", json={"rackId": rid, "uStart": 1, "uHeight": 1, "face": "rear"}).status_code == 200
+    assert admin.put(f"/api/racks/placement/{sw}", json={"rackId": None}).status_code == 200
+    db = SessionLocal()
+    assert db.get(DcAsset, sw).face is None                                      # leaving the rack drops the face
+    db.close()
+    assert admin.delete(f"/api/racks/items/{iid}").status_code == 200
+    assert admin.delete(f"/api/racks/items/{iid}").status_code == 404
+    post(kind="blank", uStart=3)
+    assert admin.delete(f"/api/racks/{rid}").status_code == 200
+    db = SessionLocal()
+    assert db.query(DcRackItem).count() == 0                                     # deleting the rack deletes its items
+    db.close()
+
+
+def test_ids_collide_across_tables_but_uids_do_not(app_, admin, clean):
+    rid = admin.post("/api/racks", json={"name": "R1"}).json()["id"]
+    aid = _asset("x", "SN9")
+    db = SessionLocal()
+    db.add(DcRackItem(id=aid, rack_id=rid, kind="odf", u_start=2, u_height=1, face="rear"))
+    db.commit()
+    db.close()
+    admin.put(f"/api/racks/placement/{aid}", json={"rackId": rid, "uStart": 2, "uHeight": 1})
+    rep = admin.get("/api/racks").json()["racks"][0]
+    assert sorted(d["uid"] for d in rep["devices"]) == sorted([f"a{aid}", f"i{aid}"])
+    assert rep["errors"][0]["deviceIds"] == [f"a{aid}", f"i{aid}"]
+
+
+def test_seed_demo_has_passive_items_without_overlap(app_, admin, clean):
+    from app.racks import service
+    db = SessionLocal()
+    service.seed_demo(db)
+    db.commit()
+    db.close()
+    r1 = {r["name"]: r for r in admin.get("/api/racks").json()["racks"]}["DEMO-R01"]
+    assert r1["errors"] == []
+    assert {d["kind"] for d in r1["devices"] if d.get("passive")} == {"odf", "patch_panel", "cable_mgmt", "blank"}
+    assert [d["face"] for d in r1["devices"] if d["name"] == "demo-sw-core"] == ["front"]
