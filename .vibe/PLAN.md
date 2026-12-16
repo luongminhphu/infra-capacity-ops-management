@@ -23,7 +23,7 @@
 | RD | Thiết kế lại Rack & điện theo chuẩn DCIM (chủ SP 15/12): RD-1 sơ đồ mặt sàn … RD-6 báo cáo, mỗi bước một PR | chủ SP duyệt lộ trình 15/12 10:12; RD-1, RD-2 merge từng PR; **RD-3 → RD-6 gộp một PR, chủ SP uỷ quyền merge một lần khi xong (15/12 14:51)** | RD-1 done (#352) · RD-2 done (#354) · RD-3 → RD-6 done (#355) · RD-7 done (PR, merge chờ chủ SP duyệt) |
 | CL | Nhân bản thiết bị Data Center (chủ SP 15/12): nút *Nhân bản* ở khung chi tiết → form Thêm điền sẵn | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "CL" |
 | AT | Loại thiết bị + quy tắc mã tài sản cho Thiết bị Data Center (chủ SP 15/12): danh mục loại (admin), cột Loại, mẫu mã tuỳ biến, đổi mã toàn bộ | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "AT" |
-| DG | Nhóm thiết bị tự định nghĩa (thêm Văn phòng) + nút xoá mã cũ cho Thiết bị DC (chủ SP 16/12) | chưa có uỷ quyền merge → chờ duyệt | doing |
+| DG | Nhóm thiết bị tự định nghĩa (thêm Văn phòng) + nút xoá mã cũ cho Thiết bị DC (chủ SP 16/12) | chưa có uỷ quyền merge → chờ duyệt | review (PR) |
 
 # PLAN DG — Nhóm thiết bị tự định nghĩa + xoá mã cũ (16/12)
 
@@ -73,8 +73,8 @@ Có sẵn nhóm mới **Văn phòng**. Nhóm mới dùng được ở form thi�
 ## Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| DG-1 | Backend: app_settings + RETIRED_CHECKS + danh mục / CRUD / kiểm hợp lệ + nhãn + nhập Excel + racks nhãn + route nhóm + xoá mã cũ (D10–D12) + test | Cao (schema, endpoint mới) | doing |
-| DG-2 | Frontend: bỏ DC_CAT / RK_CAT, khối Nhóm thiết bị, 2 nút xoá mã cũ, tài liệu `huong-dan-chi-tiet.md` | TB | doing |
+| DG-1 | Backend: app_settings + RETIRED_CHECKS + danh mục / CRUD / kiểm hợp lệ + nhãn + nhập Excel + racks nhãn + route nhóm + xoá mã cũ (D10–D12) + test | Cao (schema, endpoint mới) | done |
+| DG-2 | Frontend: bỏ DC_CAT / RK_CAT, khối Nhóm thiết bị, 2 nút xoá mã cũ, tài liệu `huong-dan-chi-tiet.md` | TB | done |
 
 ## Gate 1 (Fable, 16/12)
 - F1 Blocker nhập lại Excel tạo trùng (key `sn:` chứa nhóm) → Accepted, D7.

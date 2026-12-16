@@ -38,3 +38,4 @@
 
 - 16/12 DG bắt đầu (lượt code sau khi chủ SP tạm dừng FX-2 #359). Gate 1 BLOCK (F1 nhập lại Excel trùng) → sửa plan, F1–F6 nhận; chủ SP: Văn phòng như Khác, thêm nút xoá mã cũ. Plan sửa theo Gate 1 không chạy Gate 1 vòng 2 (chỉ nhận đề xuất của Fable). DG-1 / DG-2 giao Sonnet song song (khác file).
 - 16/12 DG Gate 2 hai vòng (G2-F1…F6, R2-F1…F4 sửa + test). /simplify 4 góc: sửa `category_map` dựng một lần mỗi lần nhập, `usable_serial`, `save_kind` một truy vấn, `db.merge`, `clear_prev_tags` vào service + một helper router, audit mã nhóm giữ chữ thường, `dcInp` dùng chung, bỏ `DC_CAT_FALLBACK`, đếm một vòng. Bỏ qua (ghi PR): D12 dùng "" thay "other" (đổi hành vi ô ghi rõ Khác), gom kiểm nhóm mồ côi về một hàm, helper tách `asset_key`, số thiết bị theo nhóm đếm ở server, bỏ đoạn nhóm khỏi key `sn:` (đổi danh tính).
+- 16/12 DG: /security-review không phát hiện; pytest toàn bộ 3190 pass / 7 skip; PR mở, chờ chủ SP duyệt.
