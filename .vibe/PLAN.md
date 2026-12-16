@@ -23,6 +23,9 @@
 | RD | Thiết kế lại Rack & điện theo chuẩn DCIM (chủ SP 15/12): RD-1 sơ đồ mặt sàn … RD-6 báo cáo, mỗi bước một PR | chủ SP duyệt lộ trình 15/12 10:12; RD-1, RD-2 merge từng PR; **RD-3 → RD-6 gộp một PR, chủ SP uỷ quyền merge một lần khi xong (15/12 14:51)** | RD-1 done (#352) · RD-2 done (#354) · RD-3 → RD-6 done (#355) · RD-7 done (PR, merge chờ chủ SP duyệt) |
 | CL | Nhân bản thiết bị Data Center (chủ SP 15/12): nút *Nhân bản* ở khung chi tiết → form Thêm điền sẵn | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "CL" |
 | AT | Loại thiết bị + quy tắc mã tài sản cho Thiết bị Data Center (chủ SP 15/12): danh mục loại (admin), cột Loại, mẫu mã tuỳ biến, đổi mã toàn bộ | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "AT" |
+| DG | Nhóm thiết bị tự định nghĩa (thêm Văn phòng) + nút xoá mã cũ cho Thiết bị DC (chủ SP 16/12) | chủ SP duyệt merge 16/12 | done (PR #360) — xem HISTORY "DG" |
+
+# PLAN DG — Nhóm thiết bị tự định nghĩa + xoá mã cũ (16/12) — xong, xem HISTORY "DG"
 
 # PLAN AT — Loại thiết bị + quy tắc mã tài sản (15/12) — xong, xem HISTORY "AT"; PR chờ chủ SP duyệt merge
 

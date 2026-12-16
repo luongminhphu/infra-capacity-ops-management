@@ -1,3 +1,19 @@
+# CHALLENGES — DG Nhóm thiết bị + xoá mã cũ (16/12)
+Gate 1: BLOCK → F1 nhập lại Excel trùng (D7), F2 đổi nhóm đổi CI (D8), F3 pod cũ / rollback (D4), F4 bỏ bảng (D1), F5 nhãn thô, F6 nhóm mồ côi — Accepted hết.
+Gate 2 vòng 1: PASS WITH CONCERNS.
+## G2-F1 [Major] D12 làm phình `missing` — Accepted: `cats` lấy từ nhóm của file trước khi ghi đè; test.
+## G2-F2 [Major] xoá mã cũ, thiết bị khoá `sn:` bị đè mã / tạo trùng — Accepted: khớp dự phòng SN + tên (thay cho khớp `sn:` bỏ đoạn nhóm, gộp D7), thiết bị khoá `sn:` đã có mã thì Excel không đè mã ICO; test hai ca.
+## G2-F3 [Major] tên sheet khớp đúng thắng ô — Accepted: ô rồi sheet, mỗi nguồn exact rồi từ khoá; test.
+## G2-F4 [Minor] tên nhóm trùng mã nhóm khác — Accepted: cấm.
+## G2-F5 [Minor] audit xoá mọi mã cũ chỉ 50 mẫu — Accepted: ghi đủ (id, tên, mã cũ).
+## G2-F6 [Minor] loại thuộc nhóm mồ côi không lưu được — Accepted: giữ nhóm hiện tại như `save_manual`.
+Gate 2 vòng 2: PASS WITH CONCERNS.
+## R2-F1 [Major] giữ mã ICO cho thiết bị khoá `sn:` nuốt im lặng tag Excel sửa — Accepted: vẫn giữ mã ICO nhưng báo ở xem trước (`kept` → dòng lỗi "Giữ mã … của ICO, file ghi …"); dấu nguồn gốc mã (cột mới) Deferred.
+## R2-F2 [Minor] save_kind thiếu nhóm → 500 — Accepted.
+## R2-F3 [Minor] mã nhóm mới trùng tên nhóm khác — Accepted.
+## R2-F4 [Minor] khớp SN + tên với serial rác — Accepted: bỏ qua `is_junk_serial`.
+## Q2 ô ghi rõ "Khác" không kéo thiết bị về Khác — Accepted as is (D12, đổi nhóm ở form).
+
 # CHALLENGES — AG Mất liên lạc (14/12)
 Gate 1: PASS WITH CONCERNS.
 ## F1 [Major] Ransomware `patch` (ô PMP) đổi theo — Accepted: hệ quả chủ ý (D-AG5), ghi tài liệu + mô tả PR, thêm test ô PMP offline còn hạn = ok.

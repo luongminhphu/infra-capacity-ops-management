@@ -928,7 +928,6 @@ class DcAsset(Base):
     "tag:<ASSET TAG>" or, without a tag, "sn:<category>:<serial>:<device id>" (dc_assets.py)."""
     __tablename__ = "dc_assets"
     __table_args__ = (
-        CheckConstraint("category IN ('server', 'storage', 'network', 'other')", name="ck_dc_asset_category"),
         CheckConstraint("qty >= 1", name="ck_dc_asset_qty"),
         # v2: "nocover" added; the first version is dropped by database._drop_retired_checks().
         CheckConstraint("decision IS NULL OR decision IN ('replace', 'extend', 'nocover')", name="ck_dc_asset_decision_v2"),
@@ -984,7 +983,6 @@ class DcAssetKind(Base):
     """Device kind catalogue (LB, SW, SR …): `grp` is the {group} token of the asset-code template, `keywords` (CSV)
     drive the match from Excel / suggestions. Empty table = dc_assets.DEFAULT_KINDS."""
     __tablename__ = "dc_asset_kind"
-    __table_args__ = (CheckConstraint("category IN ('server', 'storage', 'network', 'other')", name="ck_dc_asset_kind_category"),)
 
     id = Column(Integer, primary_key=True)
     code = Column(String(8), nullable=False, unique=True)

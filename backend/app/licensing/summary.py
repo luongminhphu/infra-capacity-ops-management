@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
-from .. import vm_ip
+from .. import dc_assets, vm_ip
 from ..cmdb.models import Ci, CiLink
 from ..cmdb.query import parse_attrs
 from ..config import get_settings
@@ -100,13 +100,14 @@ def _hardware(db: Session, hosts: List[Dict[str, Any]]) -> Dict[str, Any]:
     ome_keys = [c.key for c in get_settings().hardware()]
     dc = {c: [int(n), int(q or 0)] for c, n, q in db.query(DcAsset.category, func.count(), func.sum(DcAsset.qty)).filter(
         DcAsset.removed.is_(False)).group_by(DcAsset.category)}
+    dc_labels = dc_assets.category_labels(db)
     return {"physicalServers": {"total": len(phys), "virtualization": virt, "bareMetal": bare, "bareMetalWindows": bare_win,
                                 "byVendor": _top(vendors)},
             "hosts": plat,
             "storageArrays": _storage_q(db).count(),
             "ome": {"configured": bool(ome_keys),
                     "devices": db.query(func.count(HwDeviceState.id)).filter(HwDeviceState.source_key.in_(ome_keys or [""])).scalar() or 0},
-            "dcAssets": {c: {"devices": n, "units": q} for c, (n, q) in sorted(dc.items())}}     # reference only, never summed in
+            "dcAssets": {c: {"label": dc_labels.get(c, c), "devices": n, "units": q} for c, (n, q) in sorted(dc.items())}}     # reference only, never summed in
 
 
 def _entitled(ents: List[Dict[str, Any]], products: tuple, today: dt.date) -> Dict[str, Any]:

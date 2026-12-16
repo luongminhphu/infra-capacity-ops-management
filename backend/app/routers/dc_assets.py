@@ -9,6 +9,8 @@ POST   /api/assets/dc/decision                 — quyết định Thay thế / 
 DELETE /api/assets/dc/{id}                     — xoá một thiết bị (admin)
 GET    /api/assets/dc/kinds                    — loại thiết bị + mẫu mã tài sản (mọi người dùng)
 POST · PUT · DELETE /api/assets/dc/kinds[/{code}] — danh mục loại (admin)
+POST · PUT · DELETE /api/assets/dc/categories[/{code}] — nhóm thiết bị tự thêm; danh sách trả cùng GET /kinds (admin)
+POST   /api/assets/dc/{id}/clear-prev-tag · /clear-prev-tags — xoá mã cũ của một thiết bị / mọi thiết bị (admin)
 PUT    /api/assets/dc/asset-code-rule          — lưu mẫu mã tài sản (admin)
 POST   /api/assets/dc/asset-code               — sinh mã cho một thiết bị, không ghi (admin)
 POST   /api/assets/dc/recode                   — đổi mã toàn bộ: xem trước / áp (admin)
@@ -76,7 +78,7 @@ async def preview(request: Request, file: UploadFile = File(...), user: User = D
     data = await read_upload(request, file, MAX_BYTES)
 
     def _run():
-        parsed = dc_assets.parse(data, dc_assets.kinds(db))
+        parsed = dc_assets.parse(data, dc_assets.kinds(db), dc_assets.categories(db))
         return dc_assets.public_plan(parsed, dc_assets.plan(db, parsed, False))
     try:
         return await run_in_threadpool(_run)
@@ -91,7 +93,7 @@ async def commit(request: Request, markMissing: bool = False, file: UploadFile =
     name = (file.filename or "")[:120]
 
     def _run():
-        parsed = dc_assets.parse(data, dc_assets.kinds(db))
+        parsed = dc_assets.parse(data, dc_assets.kinds(db), dc_assets.categories(db))
         p = dc_assets.plan(db, parsed, markMissing)
         try:
             res = dc_assets.apply(db, p, user.username)
@@ -117,6 +119,9 @@ def _save(request: Request, db: Session, user: User, a, data: Dict[str, Any], ac
     except dc_assets.ImportError_ as exc:
         db.rollback()
         raise HTTPException(400, str(exc))
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Thiết bị trùng định danh (asset tag hoặc SN + tên) hoặc vừa được sửa ở phiên khác, tải lại rồi thử lại.")
     _audit(request, db, user, action, {"id": a.id, "deviceId": a.device_id, "assetTag": a.asset_tag})
     db.commit()
     inbox.invalidate()
@@ -142,7 +147,7 @@ def _audit(request: Request, db: Session, user: User, action: str, detail: Dict[
 def _kind_write(request: Request, db: Session, user: User, action: str, code: str, fn):
     try:
         out = fn()
-        _audit(request, db, user, action, {"code": code.upper()})
+        _audit(request, db, user, action, {"code": code})
         db.commit()
     except dc_assets.KindInUse as exc:
         db.rollback()
@@ -158,7 +163,7 @@ def _kind_write(request: Request, db: Session, user: User, action: str, code: st
 
 @router.get("/kinds", summary="Loại thiết bị và mẫu mã tài sản")
 def list_kinds(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return {"kinds": dc_assets.kinds(db), "template": dc_assets.get_template(db),
+    return {"kinds": dc_assets.kinds(db), "categories": dc_assets.categories(db), "template": dc_assets.get_template(db),
             "sites": [{"id": s.id, "code": s.code, "name": s.name} for s in db.query(DcSite).order_by(DcSite.code)],
             "defaultTemplate": dc_assets.DEFAULT_TEMPLATE, "tokens": TOKEN_HELP}
 
@@ -167,21 +172,65 @@ def list_kinds(user: User = Depends(get_current_user), db: Session = Depends(get
 def create_kind(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
                 db: Session = Depends(get_db)):
     code = str(data.get("code") or "")
-    return _kind_write(request, db, user, "dc_assets.kind_create", code,
+    return _kind_write(request, db, user, "dc_assets.kind_create", code.upper(),
                        lambda: dc_assets.kind_dict(dc_assets.save_kind(db, code, data, user.username, True)))
 
 
 @router.put("/kinds/{code}", summary="Sửa loại thiết bị")
 def update_kind(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
                 db: Session = Depends(get_db)):
-    return _kind_write(request, db, user, "dc_assets.kind_update", code,
+    return _kind_write(request, db, user, "dc_assets.kind_update", code.upper(),
                        lambda: dc_assets.kind_dict(dc_assets.save_kind(db, code, data, user.username, False)))
 
 
 @router.delete("/kinds/{code}", summary="Xoá loại thiết bị")
 def remove_kind(code: str, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    return _kind_write(request, db, user, "dc_assets.kind_delete", code,
+    return _kind_write(request, db, user, "dc_assets.kind_delete", code.upper(),
                        lambda: dc_assets.delete_kind(db, code) or {"ok": True})
+
+
+@router.post("/categories", summary="Thêm nhóm thiết bị")
+def create_category(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                    db: Session = Depends(get_db)):
+    code = str(data.get("code") or "")
+    return _kind_write(request, db, user, "dc_assets.category_create", code,
+                       lambda: dc_assets.save_category(db, code, str(data.get("name") or ""), True))
+
+
+@router.put("/categories/{code}", summary="Đổi tên nhóm thiết bị")
+def update_category(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                    db: Session = Depends(get_db)):
+    return _kind_write(request, db, user, "dc_assets.category_update", code,
+                       lambda: dc_assets.save_category(db, code, str(data.get("name") or ""), False))
+
+
+@router.delete("/categories/{code}", summary="Xoá nhóm thiết bị")
+def remove_category(code: str, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return _kind_write(request, db, user, "dc_assets.category_delete", code,
+                       lambda: dc_assets.delete_category(db, code) or {"ok": True})
+
+
+def _clear_prev(request: Request, db: Session, user: User, action: str, asset_id=None):
+    cleared = dc_assets.clear_prev_tags(db, user.username, asset_id)
+    _audit(request, db, user, action, {"count": len(cleared), "cleared": cleared})   # every code: the audit is the only way back
+    db.commit()
+    inbox.invalidate()
+    return {"cleared": len(cleared)}
+
+
+@router.post("/clear-prev-tags", summary="Xoá mã cũ của mọi thiết bị")
+def clear_prev_tags(request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return _clear_prev(request, db, user, "dc_assets.clear_prev_tags")
+
+
+@router.post("/{asset_id}/clear-prev-tag", summary="Xoá mã cũ của một thiết bị")
+def clear_prev_tag(asset_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    a = db.get(DcAsset, asset_id)
+    if not a:
+        raise HTTPException(404, "Không có thiết bị này.")
+    if not a.asset_tag_prev:
+        raise HTTPException(400, "Thiết bị không có mã cũ.")
+    return _clear_prev(request, db, user, "dc_assets.clear_prev_tag", asset_id)
 
 
 @router.put("/asset-code-rule", summary="Lưu mẫu mã tài sản")

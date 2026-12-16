@@ -278,6 +278,10 @@
     'createAsset': _apiFn('POST', '/assets/dc', [], 'dcAssets.createAsset'),
     'makeAssetCode': _apiFn('POST', '/assets/dc/asset-code', [], 'dcAssets.makeAssetCode'),
     'saveCodeRule': _apiFn('PUT', '/assets/dc/asset-code-rule', [], 'dcAssets.saveCodeRule'),
+    'createCategory': _apiFn('POST', '/assets/dc/categories', [], 'dcAssets.createCategory'),
+    'removeCategory': _apiFn('DELETE', '/assets/dc/categories/{code}', ['code'], 'dcAssets.removeCategory'),
+    'updateCategory': _apiFn('PUT', '/assets/dc/categories/{code}', ['code'], 'dcAssets.updateCategory'),
+    'clearPrevTags': _apiFn('POST', '/assets/dc/clear-prev-tags', [], 'dcAssets.clearPrevTags'),
     'decide': _apiFn('POST', '/assets/dc/decision', [], 'dcAssets.decide'),
     'commit': _apiFn('POST', '/assets/dc/import/commit', [], 'dcAssets.commit'),
     'preview': _apiFn('POST', '/assets/dc/import/preview', [], 'dcAssets.preview'),
@@ -290,6 +294,7 @@
     'warrantyCheck': _apiFn('GET', '/assets/dc/warranty-check', [], 'dcAssets.warrantyCheck'),
     'deleteAsset': _apiFn('DELETE', '/assets/dc/{asset_id}', ['asset_id'], 'dcAssets.deleteAsset'),
     'updateAsset': _apiFn('PUT', '/assets/dc/{asset_id}', ['asset_id'], 'dcAssets.updateAsset'),
+    'clearPrevTag': _apiFn('POST', '/assets/dc/{asset_id}/clear-prev-tag', ['asset_id'], 'dcAssets.clearPrevTag'),
   };
 
   api.dr = {

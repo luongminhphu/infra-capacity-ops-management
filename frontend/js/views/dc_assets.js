@@ -5,8 +5,16 @@
    ========================================================= */
 const DC_F0 = { q: '', cat: '', kind: '', age: '', level: '', onlyIssues: false, showRemoved: false };      // list filters, also what a clone clears
 const dcState = { data: null, kinds: null, warranty: null, wCase: '', error: null, ...DC_F0, file: null, sel: new Set(), cur: null };
-const DC_CAT = { server: 'Máy chủ', storage: 'Lưu trữ', network: 'Mạng', other: 'Khác' };
+/* [code, name] pairs; keep: a device's current code stays selectable even when the catalogue lost it (e.g. after a restore). */
+const dcCats = (keep) => {
+  const c = dcState.kinds && dcState.kinds.categories;
+  const list = c ? c.map(x => [x.code, x.name]) : [];
+  if (keep && !list.some(([k]) => k === keep)) list.push([keep, keep]);
+  return list;
+};
+const dcCatName = (code) => (dcCats().find(([c]) => c === code) || [0, code])[1];
 const dcKinds = () => (dcState.kinds && dcState.kinds.kinds) || [];
+const dcInp = (id, label, val, extra = '') => `<label class="field"><span>${esc(label)}</span><input id="${id}" value="${esc(val ?? '')}" ${extra}></label>`;
 const dcOpt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
 const DC_AGE = { le3: '≤ 3 năm', '3to5': '3 – 5 năm', ge5: '≥ 5 năm', unknown: 'Chưa có ngày' };
 const DC_REASONS = { budget: 'Vượt ngân sách', good: 'Thiết bị còn tốt', support: 'Hãng còn hỗ trợ', project: 'Chờ dự án / chuyển đổi khác', other: 'Lý do khác' };
@@ -140,7 +148,7 @@ function dcRender(openSheet) {
       ${uiSelectField('dcAge', 'Tuổi thiết bị', `${dcOpt('', 'Mọi độ tuổi', dcState.age)}${Object.entries(DC_AGE).map(([k, t]) => dcOpt(k, t, dcState.age)).join('')}`)}
       <label class="infra-check"><input type="checkbox" id="dcRemoved"${dcState.showRemoved ? ' checked' : ''}> Hiện thiết bị đã thanh lý / luân chuyển</label></div></details>`;
   const bar = uiListBar({ qAttr: 'id="dcQ"', q: dcState.q, placeholder: 'Tên, SN, asset tag, model…', issuesAttr: 'id="dcIssues"', issues: dcState.onlyIssues,
-    extra: `${uiSelectField('dcCat', 'Nhóm thiết bị', `${dcOpt('', 'Mọi nhóm', dcState.cat)}${Object.entries(DC_CAT).map(([c, t]) => dcOpt(c, t, dcState.cat)).join('')}`)}
+    extra: `${uiSelectField('dcCat', 'Nhóm thiết bị', `${dcOpt('', 'Mọi nhóm', dcState.cat)}${dcCats(dcState.cat).map(([c, t]) => dcOpt(c, t, dcState.cat)).join('')}`)}
       ${uiSelectField('dcKind', 'Loại thiết bị', `${dcOpt('', 'Mọi loại', dcState.kind)}${dcKinds().map(k => dcOpt(k.code, k.name, dcState.kind)).join('')}${dcOpt('-', 'Chưa phân loại', dcState.kind)}`)}
       ${uiSelectField('dcLevel', 'Trạng thái', `${dcOpt('', 'Mọi trạng thái', dcState.level)}${dcOpt('crit', 'VƯỢT NGƯỠNG', dcState.level)}${dcOpt('bad', 'CẢNH BÁO', dcState.level)}${dcOpt('warn', 'THEO DÕI', dcState.level)}${dcOpt('ok', 'AN TOÀN', dcState.level)}${dcOpt('nodata', 'Chưa đủ dữ liệu', dcState.level)}`)}${more}
       ${uiXlsxButton('data-dc-xlsx', list.length)}` });
@@ -212,7 +220,7 @@ function dcSelect(id, open, focus) {
     ${uiDetailHead(esc(a.deviceId || a.serial || 'Thiết bị'), esc([a.categoryLabel, [a.brand, a.model].filter(Boolean).join(' '), a.serial].filter(Boolean).join(' · ')),
       `${a.removed || a.component ? uiTag(a.levelText) : a.noData ? uiTag('Chưa đủ dữ liệu') : uiPill(a.level, a.levelText)}${a.reasons.length ? ` <span class="muted-sub">${esc(a.reasons.join(' · '))}</span>` : ''}`)}
     ${uiDetailActions(`${dcCanDecide() ? '<button class="btn btn-secondary btn-sm" type="button" id="dcDecide">Quyết định</button>' : ''}
-      ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-secondary btn-sm" type="button" id="dcClone"><i data-lucide="copy"></i>Nhân bản</button><button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
+      ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-secondary btn-sm" type="button" id="dcClone"><i data-lucide="copy"></i>Nhân bản</button>' + (a.assetTagPrev ? '<button class="btn btn-secondary btn-sm" type="button" id="dcClearPrev">Xoá mã cũ</button>' : '') + '<button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
     ${uiDl([['Loại thiết bị', dcKindText(a)], ['Nhóm · chức năng', esc([a.categoryLabel, a.business, a.env, a.bizType].filter(Boolean).join(' · '))], ['Hãng · model', esc([a.brand, a.model].filter(Boolean).join(' '))],
       ['SN · asset tag', esc([a.serial, a.assetTag, a.assetTagPrev ? `mã cũ ${a.assetTagPrev}` : ''].filter(Boolean).join(' · '))], ['Vị trí', esc(a.location)], ['Địa điểm (Site)', a.siteCode ? esc(a.siteCode + ({ rack: ' (theo rack)', location: ' (theo vị trí)' }[a.siteFrom] || '')) : ''],
       ['Đưa vào dùng', esc([a.acquiredOn ? dcDate(a.acquiredOn) : '', a.ageText, a.limitDate ? `đủ ${Math.round(d.limitMonths / 12)} năm ${dcDate(a.limitDate)}` : ''].filter(Boolean).join(' · '))],
@@ -229,6 +237,11 @@ function dcSelect(id, open, focus) {
   if (edit) edit.onclick = () => dcForm(a);
   const clone = $('#dcClone');
   if (clone) clone.onclick = () => dcForm(null, dcCloneOf(a), a);
+  const clr = $('#dcClearPrev');
+  if (clr) clr.onclick = async () => {
+    if (!await uiConfirm(`Xoá mã cũ ${a.assetTagPrev} của ${a.deviceId || a.serial}? Mã cũ sẽ mất và không tìm thiết bị theo mã đó được nữa.`, { danger: true, okLabel: 'Xoá mã cũ' })) return;
+    try { await api.dcAssets.clearPrevTag(a.id); await dcLoad(); dcRender(); dcSelect(a.id); } catch (err) { uiAlert(err.message); }
+  };
   const del = $('#dcDel');
   if (del) del.onclick = async () => {
     if (!await uiConfirm(`Xoá thiết bị ${a.deviceId || a.serial}? Lần nhập Excel sau sẽ thêm lại nếu còn trong file.`, { danger: true })) return;
@@ -332,7 +345,6 @@ const dcCloneOf = (a) => ({ category: a.category, kind: a.kind, business: a.busi
 function dcForm(a, prefill, from) {
   const v = a || prefill || { category: 'server', qty: 1, removed: false };
   const opt = (val, t, cur) => `<option value="${esc(val)}"${String(val) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`;
-  const inp = (id, label, val, extra = '') => `<label class="field"><span>${esc(label)}</span><input id="${id}" value="${esc(val ?? '')}" ${extra}></label>`;
   const items = (dcState.data && dcState.data.items) || [];
   const kindList = dcKinds(), siteList = (dcState.kinds && dcState.kinds.sites) || [];
   const hasKids = !!a && items.some(x => x.parentId === a.id);
@@ -341,24 +353,24 @@ function dcForm(a, prefill, from) {
     ${from ? `<p class="dc-form-help">Đã chép thông tin của <b>${esc(dcName(from))}</b>, kể cả ngày đưa vào dùng — sửa ngày nếu là máy mới mua. Nhập tên, SN / asset tag${from.slot ? ', vị trí trong thiết bị' : ''} rồi bấm Thêm.
       Không chép quyết định vòng đời, vị trí rack và thành phần.</p>` : ''}
     <div class="form-grid-aligned dc-form">
-      <label class="field"><span>Nhóm</span><select id="dcfCat">${Object.entries(DC_CAT).map(([c, t]) => opt(c, t, v.category)).join('')}</select></label>
-      ${inp('dcfId', 'Tên thiết bị (ID)', v.deviceId, 'maxlength="255" required')}
-      ${inp('dcfBiz', 'Chức năng', v.business, 'maxlength="128" placeholder="vd: ONE CLUSTER"')}
-      ${inp('dcfEnv', 'Môi trường', v.env, 'maxlength="16" placeholder="PROD / UAT / DEV" list="dcEnvList"')}
-      ${inp('dcfType', 'Khối', v.bizType, 'maxlength="32" placeholder="TRADING / ENT"')}
-      ${inp('dcfBrand', 'Hãng', v.brand, 'maxlength="64"')}
-      ${inp('dcfModel', 'Model', v.model, 'maxlength="128"')}
-      ${inp('dcfSn', 'Số serial (SN)', v.serial, 'maxlength="128" autocomplete="off"')}
+      <label class="field"><span>Nhóm</span><select id="dcfCat">${dcCats(v.category).map(([c, t]) => opt(c, t, v.category)).join('')}</select></label>
+      ${dcInp('dcfId', 'Tên thiết bị (ID)', v.deviceId, 'maxlength="255" required')}
+      ${dcInp('dcfBiz', 'Chức năng', v.business, 'maxlength="128" placeholder="vd: ONE CLUSTER"')}
+      ${dcInp('dcfEnv', 'Môi trường', v.env, 'maxlength="16" placeholder="PROD / UAT / DEV" list="dcEnvList"')}
+      ${dcInp('dcfType', 'Khối', v.bizType, 'maxlength="32" placeholder="TRADING / ENT"')}
+      ${dcInp('dcfBrand', 'Hãng', v.brand, 'maxlength="64"')}
+      ${dcInp('dcfModel', 'Model', v.model, 'maxlength="128"')}
+      ${dcInp('dcfSn', 'Số serial (SN)', v.serial, 'maxlength="128" autocomplete="off"')}
       <label class="field"><span>Loại thiết bị</span><select id="dcfKind">${opt('', '— Chưa phân loại —', v.kind)}${kindList.map(k => opt(k.code, k.name, v.kind)).join('')}${v.kind && !kindList.some(k => k.code === v.kind) ? opt(v.kind, v.kind, v.kind) : ''}</select></label>
       <label class="field"><span>Asset tag</span><span class="dc-tag-row"><input id="dcfTag" value="${esc(v.assetTag ?? '')}" maxlength="64" autocomplete="off">
         <button class="btn btn-secondary btn-sm" type="button" id="dcfGen">Sinh mã</button></span></label>
       <label class="field"><span>Địa điểm (Site)</span><select id="dcfSite">${opt('', '— Theo rack / vị trí —', v.siteId)}${siteList.map(x => opt(x.id, `${x.code} — ${x.name}`, v.siteId)).join('')}</select></label>
-      ${inp('dcfDate', 'Ngày đưa vào dùng', v.acquiredOn, 'data-date')}
-      ${inp('dcfLoc', 'Vị trí', v.location, 'maxlength="128" placeholder="DC / DR / AB TOWER"')}
-      ${inp('dcfQty', 'Số lượng', v.qty, 'type="number" min="1" step="1"')}
+      ${dcInp('dcfDate', 'Ngày đưa vào dùng', v.acquiredOn, 'data-date')}
+      ${dcInp('dcfLoc', 'Vị trí', v.location, 'maxlength="128" placeholder="DC / DR / AB TOWER"')}
+      ${dcInp('dcfQty', 'Số lượng', v.qty, 'type="number" min="1" step="1"')}
       <label class="field"><span>Tình trạng</span><select id="dcfRemoved">${opt('0', 'Đang dùng', v.removed ? '1' : '0')}${opt('1', 'Đã thanh lý', v.removed ? '1' : '0')}</select></label>
       <label class="field"><span>Thuộc thiết bị</span><select id="dcfParent"${hasKids ? ' disabled' : ''}>${opt('', '— Không —', v.parentId)}${parents.map(x => opt(x.id, [dcName(x), x.model].filter(Boolean).join(' · '), v.parentId)).join('')}</select></label>
-      ${inp('dcfSlot', 'Vị trí trong thiết bị', v.slot, 'maxlength="32" placeholder="vd: Controller A"')}
+      ${dcInp('dcfSlot', 'Vị trí trong thiết bị', v.slot, 'maxlength="32" placeholder="vd: Controller A"')}
       <label class="field sp-span2"><span>Ghi chú</span><input id="dcfNotes" maxlength="500" value="${esc(v.notes || '')}"></label>
     </div>
     <p class="muted-sub dc-form-help hidden" id="dcfGenNote"></p>
@@ -415,9 +427,18 @@ async function dcKindsDialog(data = null) {
   let d = data;
   try { d ||= await api.dcAssets.listKinds(); } catch (err) { uiAlert(err.message); return; }
   dcState.kinds = d;
-  const used = {};
-  ((dcState.data && dcState.data.items) || []).forEach(a => { if (a.kind) used[a.kind] = (used[a.kind] || 0) + 1; });
-  const rows = d.kinds.map(k => `<tr><td class="mono">${esc(k.code)}</td><td><b>${esc(k.name)}</b></td><td class="mono">${esc(k.grp)}</td><td>${esc(DC_CAT[k.category] || k.category)}</td>
+  const used = {}, catUsed = {};
+  let prevN = 0;
+  ((dcState.data && dcState.data.items) || []).forEach(a => {
+    if (a.kind) used[a.kind] = (used[a.kind] || 0) + 1;
+    catUsed[a.category] = (catUsed[a.category] || 0) + 1;
+    if (a.assetTagPrev) prevN++;
+  });
+  const cats = d.categories || [];
+  const catRows = cats.map(c => `<tr><td class="mono">${esc(c.code)}</td><td><b>${esc(c.name)}</b></td><td>${c.builtin ? uiTag('Dựng sẵn') : ''}</td><td class="num">${fmtInt(catUsed[c.code] || 0)}</td>
+      <td>${c.builtin ? '' : `<button class="btn btn-ghost btn-sm" type="button" data-dcg-edit="${esc(c.code)}" aria-label="${esc(`Sửa nhóm ${c.name}`)}"><i data-lucide="pencil"></i></button>
+      <button class="btn btn-ghost btn-sm" type="button" data-dcg-del="${esc(c.code)}" aria-label="${esc(`Xoá nhóm ${c.name}`)}"><i data-lucide="trash-2"></i></button>`}</td></tr>`).join('');
+  const rows = d.kinds.map(k => `<tr><td class="mono">${esc(k.code)}</td><td><b>${esc(k.name)}</b></td><td class="mono">${esc(k.grp)}</td><td>${esc(dcCatName(k.category))}</td>
       <td class="wrap">${esc(k.keywords.join(', ') || '—')}</td><td class="num">${fmtInt(used[k.code] || 0)}</td>
       <td><button class="btn btn-ghost btn-sm" type="button" data-dck-edit="${esc(k.code)}" aria-label="${esc(`Sửa loại ${k.name}`)}"><i data-lucide="pencil"></i></button>
       <button class="btn btn-ghost btn-sm" type="button" data-dck-del="${esc(k.code)}" aria-label="${esc(`Xoá loại ${k.name}`)}"><i data-lucide="trash-2"></i></button></td></tr>`).join('');
@@ -428,13 +449,19 @@ async function dcKindsDialog(data = null) {
       <tbody>${rows || uiEmptyRow(7, 'Chưa có loại.')}</tbody></table></div>
     <p><button class="btn btn-secondary btn-sm" type="button" id="dckNew"><i data-lucide="plus"></i>Thêm loại</button>
       <button class="btn btn-secondary btn-sm" type="button" id="dckSuggest">Gán loại theo gợi ý</button></p>
+    <div class="sp-h" role="heading" aria-level="4">Nhóm thiết bị (${fmtInt(cats.length)})</div>
+    <div class="table-scroll"><table class="data-table"><caption class="sr-only">Danh mục nhóm thiết bị</caption>
+      <thead><tr><th>Mã</th><th>Tên</th><th><span class="sr-only">Loại nhóm</span></th><th class="num">Thiết bị</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
+      <tbody>${catRows || uiEmptyRow(5, 'Chưa có nhóm.')}</tbody></table></div>
+    <p><button class="btn btn-secondary btn-sm" type="button" id="dcgNew"><i data-lucide="plus"></i>Thêm nhóm</button></p>
     <div class="sp-h" role="heading" aria-level="4">Quy tắc mã tài sản</div>
     <div class="form-grid-aligned dc-form"><label class="field sp-span2"><span>Mẫu mã</span><input id="dckTpl" class="mono" maxlength="255" value="${esc(d.template)}" autocomplete="off"></label></div>
     <ul class="dc-tokens">${d.tokens.map(t => `<li><code>${esc(t.token)}</code> ${esc(t.text)}</li>`).join('')}</ul>
     <p><button class="btn btn-secondary btn-sm" type="button" id="dckPrev">Xem trước</button>
       <button class="btn btn-primary btn-sm" type="button" id="dckSave">Lưu mẫu</button>
       <button class="btn btn-ghost btn-sm" type="button" id="dckDefault">Về mặc định</button>
-      <button class="btn btn-secondary btn-sm" type="button" id="dckRecode">Đổi mã toàn bộ</button></p>
+      <button class="btn btn-secondary btn-sm" type="button" id="dckRecode">Đổi mã toàn bộ</button>${prevN ? `
+      <button class="btn btn-ghost btn-sm btn-danger" type="button" id="dckClearPrev">Xoá mọi mã cũ</button>` : ''}</p>
     <div id="dckOut" aria-live="polite"></div>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>`);
   refreshIcons();
@@ -443,6 +470,12 @@ async function dcKindsDialog(data = null) {
   const reload = async () => { await dcLoad(); dcRender(); await dcKindsDialog(dcState.kinds); };
   const table = (head, body) => `<div class="table-scroll dc-preview"><table class="data-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
   $('#dckNew').onclick = () => dcKindForm(null);
+  $('#dcgNew').onclick = () => dcCatForm(null);
+  const clr = $('#dckClearPrev');
+  if (clr) clr.onclick = async () => {
+    if (!await uiConfirm(`Xoá mã cũ của ${fmtInt(prevN)} thiết bị? Mã cũ sẽ mất và không tìm thiết bị theo mã đó được nữa.`, { danger: true, okLabel: 'Xoá mọi mã cũ' })) return;
+    try { const r = await api.dcAssets.clearPrevTags(); await reload(); uiAlert(`Đã xoá mã cũ của ${fmtInt(r.cleared)} thiết bị.`); } catch (err) { fail(err); }
+  };
   $('#dckSave').onclick = () => api.dcAssets.saveCodeRule({ body: { template: tpl() } }).then(() => dcKindsDialog(), fail);
   $('#dckDefault').onclick = () => api.dcAssets.saveCodeRule({ body: { template: '' } }).then(() => dcKindsDialog(), fail);
   $('#dckPrev').onclick = async () => {
@@ -480,6 +513,13 @@ async function dcKindsDialog(data = null) {
     } catch (err) { fail(err); }
   };
   $('#spDialogBody').onclick = async (ev) => {
+    const g = ev.target.closest('[data-dcg-edit],[data-dcg-del]');
+    if (g) {
+      const c = cats.find(x => x.code === (g.dataset.dcgEdit || g.dataset.dcgDel));
+      if (g.dataset.dcgEdit) return dcCatForm(c);
+      if (await uiConfirm(`Xoá nhóm ${c.name}?`, { okLabel: 'Xoá nhóm' })) api.dcAssets.removeCategory(c.code).then(reload, fail);
+      return;
+    }
     const b = ev.target.closest('[data-dck-edit],[data-dck-del]');
     if (!b) return;
     const k = d.kinds.find(x => x.code === (b.dataset.dckEdit || b.dataset.dckDel));
@@ -488,15 +528,28 @@ async function dcKindsDialog(data = null) {
   };
 }
 
+/* c = the category to edit (code is fixed), null = new. */
+function dcCatForm(c) {
+  uiPanelDialog(c ? `Sửa nhóm — ${esc(c.name)}` : 'Thêm nhóm thiết bị', `<div class="form-grid-aligned dc-form">
+      ${dcInp('dcgCode', 'Mã nhóm', c && c.code, `maxlength="16" required autocomplete="off" placeholder="vd: lab"${c ? ' disabled' : ''}`)}
+      ${dcInp('dcgName', 'Tên nhóm', c && c.name, 'maxlength="64" required')}</div>`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" id="dcgBack">Quay lại</button><button class="btn btn-primary btn-sm" type="button" id="dcgOk">${c ? 'Lưu' : 'Thêm'}</button>`);
+  $('#dcgBack').onclick = () => dcKindsDialog();
+  $('#dcgOk').onclick = async () => {
+    const code = $('#dcgCode').value.trim(), name = $('#dcgName').value.trim();
+    try { await (c ? api.dcAssets.updateCategory(c.code, { body: { name } }) : api.dcAssets.createCategory({ body: { code, name } })); await dcLoad(); dcRender(); await dcKindsDialog(dcState.kinds); }
+    catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
+  };
+}
+
 /* k = the kind to edit (code is fixed), null = new. */
 function dcKindForm(k) {
-  const inp = (id, label, val, extra = '') => `<label class="field"><span>${esc(label)}</span><input id="${id}" value="${esc(val ?? '')}" ${extra}></label>`;
   uiPanelDialog(k ? `Sửa loại — ${esc(k.name)}` : 'Thêm loại thiết bị', `<div class="form-grid-aligned dc-form">
-      ${inp('dckCode', 'Mã loại', k && k.code, `maxlength="8" required${k ? ' disabled' : ''}`)}
-      ${inp('dckName', 'Tên loại', k && k.name, 'maxlength="64" required')}
-      ${inp('dckGrp', 'Nhóm mã', k && k.grp, 'maxlength="8" required list="dckGrpList"')}
-      <label class="field"><span>Nhóm thiết bị</span><select id="dckCat">${Object.entries(DC_CAT).map(([c, t]) => dcOpt(c, t, k ? k.category : 'server')).join('')}</select></label>
-      ${inp('dckKw', 'Từ khoá nhận loại', k && k.keywords.join(', '), 'maxlength="255" placeholder="vd: switch, nexus"')}</div>
+      ${dcInp('dckCode', 'Mã loại', k && k.code, `maxlength="8" required${k ? ' disabled' : ''}`)}
+      ${dcInp('dckName', 'Tên loại', k && k.name, 'maxlength="64" required')}
+      ${dcInp('dckGrp', 'Nhóm mã', k && k.grp, 'maxlength="8" required list="dckGrpList"')}
+      <label class="field"><span>Nhóm thiết bị</span><select id="dckCat">${dcCats(k && k.category).map(([c, t]) => dcOpt(c, t, k ? k.category : 'server')).join('')}</select></label>
+      ${dcInp('dckKw', 'Từ khoá nhận loại', k && k.keywords.join(', '), 'maxlength="255" placeholder="vd: switch, nexus"')}</div>
     <datalist id="dckGrpList"><option value="SYS"><option value="NET"><option value="SEC"></datalist>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" id="dckBack">Quay lại</button><button class="btn btn-primary btn-sm" type="button" id="dckOk">${k ? 'Lưu' : 'Thêm'}</button>`);
   $('#dckBack').onclick = () => dcKindsDialog();

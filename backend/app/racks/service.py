@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from ..dc_assets import exclude_components, is_component
+from ..dc_assets import category_labels, exclude_components, is_component
 from ..hardware.models import HwDeviceState, HwPartState, HwPowerState
 from ..models import DcAsset, utcnow
 from ..shared.identity import is_junk_serial, norm_serial
@@ -554,6 +554,7 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
               "cageId": r.cage_id, "cageName": cage_rows[r.cage_id].name if r.cage_id else None, "gridRow": r.grid_row, "gridCol": r.grid_col,
               "feeds": feeds.get(r.id, []), "feedMode": r.feed_mode, "maxKg": r.max_kg}
              for r in db.query(DcRack).order_by(DcRack.name)]
+    labels = category_labels(db)
     placed, measured_on = [], {}                  # one server = one measurement: only the first row of a serial_key gets it
     for a in db.query(DcAsset).filter(DcAsset.rack_id.isnot(None)).order_by(DcAsset.id):
         name = _name(a)
@@ -561,7 +562,7 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
         mkey = norm_text(a.model or "")
         row = {"id": a.id, "uid": f"a{a.id}", "name": name, "rackId": a.rack_id, "face": a.face or "full",
                "uStart": a.u_start, "uHeight": a.u_height, "qty": a.qty or 1, "removed": bool(a.removed),
-               "category": a.category, "brand": a.brand, "model": a.model, "serial": a.serial,
+               "category": a.category, "categoryLabel": labels.get(a.category, a.category), "brand": a.brand, "model": a.model, "serial": a.serial,
                "assetTag": a.asset_tag, "declaredW": a.power_w, "feed": a.feed,
                "weightKg": kg.get(mkey)}
         ome_row = ome["byTag"].get(key, {})

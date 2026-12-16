@@ -27,8 +27,10 @@ from .shared.xlsx_io import XlsxError, read_rows
 
 logger = logging.getLogger(__name__)
 
-CATEGORIES = ("server", "storage", "network", "other")
-CATEGORY_LABELS = {"server": "Máy chủ", "storage": "Lưu trữ", "network": "Mạng", "other": "Khác"}
+BUILTIN_CATEGORIES = (("server", "Máy chủ"), ("storage", "Lưu trữ"), ("network", "Mạng"), ("office", "Văn phòng"), ("other", "Khác"))
+CATEGORY_PREFIX = "dc.asset_category."          # app_settings: one row per admin-defined group, value = its name
+RESERVED_CODES = {c for c, _ in BUILTIN_CATEGORIES} | {"passive"}     # "passive" = the rack's passive items
+_CAT_CODE_RX = re.compile(r"[a-z0-9_]{1,16}")
 LEVEL_TEXT = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "ok": "AN TOÀN"}
 LEVEL_RANK = {"crit": 0, "bad": 1, "warn": 2, "ok": 3}
 MAX_SHEETS = 20
@@ -128,11 +130,19 @@ def _qty(v: Any) -> int:
     return min(max(n, 1), 100000)
 
 
-def category_of(sheet: str, value: str = "") -> str:
-    for text in (value, sheet):
-        n = norm_text(text)
+def category_map(cats: Optional[List[Dict[str, Any]]] = None) -> Dict[str, str]:
+    """norm_text(name / code) → group code, built once per import (default: the built-in groups)."""
+    return {n: c["code"] for c in (cats or _builtin_categories()) for n in (norm_text(c["name"]), norm_text(c["code"]))}
+
+
+def category_of(sheet: str, value: str = "", exact: Optional[Dict[str, str]] = None) -> str:
+    """Group of a row: the cell, then the sheet name; each is tried as a group name / code, then by the old keyword rules."""
+    exact = exact if exact is not None else category_map()
+    for n in (norm_text(value), norm_text(sheet)):
         if not n:
             continue
+        if n in exact:
+            return exact[n]
         if any(w in n for w in ("server", "may chu", "compute", "host")):
             return "server"
         if any(w in n for w in ("storage", "luu tru", "san", "backup", "tape")):
@@ -169,10 +179,12 @@ def _header(rows: List[List[Any]]) -> Tuple[int, Dict[str, int]]:
     return -1, {}
 
 
-def parse(data: bytes, kinds: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+def parse(data: bytes, kinds: Optional[List[Dict[str, Any]]] = None, cats: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     """Rows of every sheet that has an asset table. Raises ImportError_ for an unreadable / empty file.
-    `kinds` = the catalogue the "Loại thiết bị" / "Device type" cell is matched against (default: DEFAULT_KINDS)."""
+    `kinds` = the catalogue the "Loại thiết bị" / "Device type" cell is matched against (default: DEFAULT_KINDS);
+    `cats` = the device groups (default: the built-in ones)."""
     kinds = _prep_kinds(kinds or DEFAULT_KINDS)
+    exact = category_map(cats)
     try:
         sheets = read_rows(data, max_sheets=MAX_SHEETS, max_rows=MAX_ROWS, max_cols=40)
     except XlsxError as exc:
@@ -202,7 +214,7 @@ def parse(data: bytes, kinds: Optional[List[Dict[str, Any]]] = None) -> Dict[str
             rec = {"sheet": title[:64], "row": i + 1, "removed": removed, "acquiredOn": acquired, "qty": _qty(get("qty")) if "qty" in cols else 1}
             for f, lim in _LIMITS.items():
                 rec[f] = (vals.get(f) or "")[:lim]
-            rec["category"] = category_of(title, vals.get("category", ""))
+            rec["category"] = category_of(title, vals.get("category", ""), exact)
             rec["kind"] = next((k for k in (match_kind(vals.get(f, ""), rec["category"], kinds) for f in ("kind", "category")) if k), "")
             rec["serialKey"] = serial_key(rec["serial"])
             problems = []
@@ -216,7 +228,7 @@ def parse(data: bytes, kinds: Optional[List[Dict[str, Any]]] = None) -> Dict[str
             n += 1
             if len(out_rows) >= MAX_TOTAL:
                 break
-        used.append({"name": title, "category": category_of(title), "rows": n})
+        used.append({"name": title, "category": category_of(title, "", exact), "rows": n})
         if len(out_rows) >= MAX_TOTAL:
             break
     if not used:
@@ -277,6 +289,7 @@ def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, A
     """Match each file row to a device: by asset_key (the import identity, never recomputed), else by the current
     asset tag when exactly one unmatched device has it (a tag generated in ICO survives the next import of an old file)."""
     every = db.query(DcAsset).all()
+    cats = {s["category"] for s in parsed["sheets"]} | {r["category"] for r in parsed["rows"]}    # the file's own groups (before D12)
     by_key = {a.asset_key: a for a in every}
     by_tag, by_prev = defaultdict(list), defaultdict(list)
     for a in every:
@@ -300,14 +313,35 @@ def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, A
             if len(free) == 1:
                 matched[id(r)] = free[0]
                 used.add(free[0].id)
-    new, upd, same, conflicts = [], [], [], []
+    # Same SN + name, the device's identity not a tag (or the row has none): the file names another group, or the
+    # row still carries a code that ICO replaced and whose old value was cleared.
+    by_sn_name = defaultdict(list)
+    for a in every:
+        if a.id not in used and a.serial_key:
+            by_sn_name[(a.serial_key, norm_text(a.device_id))].append(a)
+    for r in parsed["rows"]:
+        if id(r) in matched or not usable_serial(r["serialKey"]):
+            continue
+        free = [a for a in by_sn_name.get((r["serialKey"], norm_text(r["deviceId"])), [])
+                if a.id not in used and (not r["assetTag"] or a.asset_key.startswith("sn:"))]
+        if len(free) == 1:
+            matched[id(r)] = free[0]
+            used.add(free[0].id)
+    new, upd, same, conflicts, kept = [], [], [], [], []
     for r in parsed["rows"]:
         a = matched.get(id(r))
         if a is not None:
             if a.disposed_on and not r["removed"]:
                 r["removed"] = True                 # disposed in ICO: an older list still showing it does not revive it
-            if not r["assetTag"] or _norm_code(r["assetTag"]) == _norm_code(a.asset_tag_prev):
-                r["assetTag"] = a.asset_tag or ""   # blank cell / the tag it had before ICO re-coded it: keep the ICO tag
+            if r["category"] == "other":
+                r["category"] = a.category          # a file that does not name the group does not undo the one chosen in ICO
+            first_tag = a.asset_key[4:] if a.asset_key.startswith("tag:") else None
+            if not r["assetTag"] or _norm_code(r["assetTag"]) in (_norm_code(a.asset_tag_prev), first_tag):
+                r["assetTag"] = a.asset_tag or ""   # blank cell / the tag before ICO re-coded it / the import identity: keep the ICO tag
+            elif a.asset_tag and a.asset_key.startswith("sn:") and _norm_code(r["assetTag"]) != _norm_code(a.asset_tag):
+                # no tag identity: the file's code may be one ICO replaced and whose old value was cleared → keep, and say so
+                kept.append({"sheet": r["sheet"], "row": r["row"], "deviceId": r["deviceId"], "fileTag": r["assetTag"], "tag": a.asset_tag})
+                r["assetTag"] = a.asset_tag
         vals = _values(r)
         changed = r["assetTag"] and not (a and _norm_code(r["assetTag"]) == _norm_code(a.asset_tag))
         hit = code_taken(owners, r["assetTag"], a.id if a else None) if changed else None
@@ -322,7 +356,6 @@ def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, A
             upd.append(r)
         else:
             same.append(r)
-    cats = {s["category"] for s in parsed["sheets"]} | {r["category"] for r in parsed["rows"]}
     missing = [a for a in every if a.id not in used and not a.removed and a.category in cats and a.sheet]
     # N5 (F5): a re-import that renames a device (new key, same serial) moves its rack position to the new row
     old_by_serial = defaultdict(list)
@@ -338,13 +371,15 @@ def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, A
                 any(x is not None for x in (o.rack_id, o.power_w, o.parent_id)) or o.id in parents):
             carry.append((r, o))
     return {"new": new, "update": upd, "same": same, "missing": missing, "markMissing": mark_missing, "matched": matched,
-            "carry": carry, "conflicts": conflicts}
+            "carry": carry, "conflicts": conflicts, "kept": kept}
 
 
 def public_plan(parsed: Dict[str, Any], p: Dict[str, Any]) -> Dict[str, Any]:
     action = {id(r): "new" for r in p["new"]} | {id(r): "update" for r in p["update"]}
     errors = parsed["errors"] + [{"sheet": c["sheet"], "row": c["row"], "deviceId": c["deviceId"], "serial": "",
-                                  "errors": [f"Asset tag trùng mã (cũ) của {c['owner']}"]} for c in p["conflicts"]]
+                                  "errors": [f"Asset tag trùng mã (cũ) của {c['owner']}"]} for c in p["conflicts"]] \
+        + [{"sheet": k["sheet"], "row": k["row"], "deviceId": k["deviceId"], "serial": "",
+            "errors": [f"Giữ mã {k['tag']} của ICO, file ghi {k['fileTag']}: nếu file đúng thì sửa ở form thiết bị"]} for k in p["kept"]]
     sample = [{"sheet": r["sheet"], "row": r["row"], "category": r["category"], "deviceId": r["deviceId"], "brand": r["brand"],
                "model": r["model"], "serial": r["serial"], "assetTag": r["assetTag"],
                "acquiredOn": r["acquiredOn"].isoformat() if r["acquiredOn"] else None, "removed": r["removed"],
@@ -520,6 +555,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
     hosts = _host_names(db)
     kind_list = _prep_kinds(kinds(db))
     kind_name = {k["code"]: k for k in kind_list}
+    labels = category_labels(db)
     sites, racks, by_name = _site_ctx(db)
     removed_ids = {a.id for a in assets if a.removed}
     items = []
@@ -548,7 +584,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
         site_code, site_from = site_code_of(a, sites, racks, by_name)
         items.append({
             "siteId": a.site_id, "siteCode": site_code, "siteFrom": site_from,
-            "id": a.id, "category": a.category, "categoryLabel": CATEGORY_LABELS[a.category], "business": a.business_function,
+            "id": a.id, "category": a.category, "categoryLabel": labels.get(a.category, a.category), "business": a.business_function,
             "bizType": a.biz_type, "env": a.env, "deviceId": a.device_id, "brand": a.brand, "model": a.model, "serial": a.serial,
             "assetTag": a.asset_tag, "acquiredOn": a.acquired_on.isoformat() if a.acquired_on else None, "location": a.location,
             "qty": a.qty, "removed": a.removed, "notes": a.notes, "sheet": a.sheet, "manual": not a.sheet,
@@ -697,6 +733,7 @@ def plan_suggestions(db: Session, year_start: dt.date, year_end: dt.date,
     by_code = {c.code: c.id for c in cats}
     fallback = by_code.get("OTHER", cats[0].id)
     today = today_vn()
+    labels = category_labels(db)
     links = opex_links(db, (a.serial_key for a in rows))
     hw_items = lambda a: [o for o in links.get(a.serial_key or "", []) if o["grp"] == "hw_warranty"]  # noqa: E731
     replace: Dict[Tuple[str, str], List[Tuple[DcAsset, dt.date]]] = defaultdict(list)
@@ -724,7 +761,7 @@ def plan_suggestions(db: Session, year_start: dt.date, year_end: dt.date,
             parts.append(f"{a.device_id or a.asset_tag or a.serial} (SN {a.serial or '—'}, {when})")
         models = _models(assets)
         detail = ", ".join(f"{q} × {m}" for m, q in models.items()) + f". Dùng từ {age_text(limit)}: " + "; ".join(parts)
-        what = f"{n} × {next(iter(models))}" if len(models) == 1 else f"{n} thiết bị {CATEGORY_LABELS[cat].lower()}"
+        what = f"{n} × {next(iter(models))}" if len(models) == 1 else f"{n} thiết bị {labels.get(cat, cat).lower()}"
         out.append({"kind": "capex", "source": "replace", "sourceId": min(a.id for a in assets), "sourceCode": f"{n} thiết bị",
                     "categoryId": by_code.get(CATEGORY_CODES.get(cat, ""), fallback), "vendorId": None, "costCenterId": None,
                     "title": (f"Thay thế {what}" + (f" — {business}" if business else ""))[:255],
@@ -741,7 +778,7 @@ def plan_suggestions(db: Session, year_start: dt.date, year_end: dt.date,
                   + (f" ({', '.join(reasons).lower()})" if reasons else "") + ", chưa có Opex bảo hành: " + "; ".join(parts))
         out.append({"kind": "opex", "source": "extend", "sourceId": min(a.id for a in assets), "sourceCode": f"{n} thiết bị",
                     "categoryId": by_code.get(CATEGORY_CODES.get(cat, ""), fallback), "vendorId": None, "costCenterId": None,
-                    "title": (f"Gia hạn bảo hành {n} thiết bị {CATEGORY_LABELS[cat].lower()} dùng tiếp"
+                    "title": (f"Gia hạn bảo hành {n} thiết bị {labels.get(cat, cat).lower()} dùng tiếp"
                               + (f" — {business}" if business else ""))[:255],
                     "startDate": year_start, "terms": 1, "baseNet": 0, "vatPct": Decimal(10), "detail": _clip(detail),
                     "priority": "must",
@@ -754,6 +791,70 @@ def extend_serials(db: Session, asset_id: int, year_start: dt.date, year_end: dt
     """Serials of an "extend" plan line saved before plan_assets existed (recomputed at apply time)."""
     return [a.serial for a in group_of(db, asset_id, year_end)
             if a.serial and a.decision == "extend" and (extended_until(a, year_start) or dt.date.min) >= year_end]
+
+
+# ---------------------------------------------------------------- device groups (Nhóm thiết bị)
+def _builtin_categories() -> List[Dict[str, Any]]:
+    return [{"code": c, "name": n, "builtin": True} for c, n in BUILTIN_CATEGORIES]
+
+
+def categories(db: Session) -> List[Dict[str, Any]]:
+    """Built-in groups in display order, then the admin-defined ones by name."""
+    rows = [r for r in db.query(AppSetting).filter(AppSetting.key.startswith(CATEGORY_PREFIX, autoescape=True))]
+    custom = sorted(({"code": r.key[len(CATEGORY_PREFIX):], "name": r.value or r.key[len(CATEGORY_PREFIX):], "builtin": False} for r in rows),
+                    key=lambda c: (norm_text(c["name"]), c["code"]))
+    return _builtin_categories() + custom
+
+
+def category_labels(db: Session) -> Dict[str, str]:
+    return {c["code"]: c["name"] for c in categories(db)}
+
+
+def save_category(db: Session, code: str, name: str, create: bool) -> Dict[str, Any]:
+    code = _text(code).lower()
+    if not _CAT_CODE_RX.fullmatch(code):
+        raise ImportError_("Mã nhóm gồm 1–16 ký tự a–z, 0–9, _.")
+    if code in RESERVED_CODES:
+        raise ImportError_("Mã này dành cho nhóm dựng sẵn, chọn mã khác." if create else "Không sửa được nhóm dựng sẵn.")
+    name = _text(name)
+    if not 1 <= len(name) <= 64:
+        raise ImportError_("Tên nhóm dài 1–64 ký tự.")
+    taken = {c["code"]: norm_text(c["name"]) for c in categories(db)}
+    if create and code in taken:
+        raise ImportError_(f"Nhóm {code} đã có.")
+    if not create and code not in taken:
+        raise ImportError_("Không có nhóm thiết bị này.")
+    if any(c != code and (norm_text(name) in (n, norm_text(c)) or norm_text(code) == n) for c, n in taken.items()):
+        raise ImportError_("Đã có nhóm trùng tên hoặc mã.")
+    db.merge(AppSetting(key=CATEGORY_PREFIX + code, value=name))
+    db.flush()
+    return {"code": code, "name": name, "builtin": False}
+
+
+def delete_category(db: Session, code: str) -> None:
+    code = _text(code).lower()
+    if code in RESERVED_CODES:
+        raise ImportError_("Không xoá được nhóm dựng sẵn.")
+    row = db.get(AppSetting, CATEGORY_PREFIX + code)
+    if row is None:
+        raise ImportError_("Không có nhóm thiết bị này.")
+    n, k = db.query(DcAsset).filter(DcAsset.category == code).count(), db.query(DcAssetKind).filter(DcAssetKind.category == code).count()
+    if n or k:
+        raise KindInUse(f"Nhóm đang dùng cho {n} thiết bị và {k} loại thiết bị.")
+    db.delete(row)
+    db.flush()
+
+
+def clear_prev_tags(db: Session, username: str, asset_id: Optional[int] = None) -> List[List[Any]]:
+    """Drop the old code (asset_tag_prev) of one device or of all; returns [id, device, old code] for the audit."""
+    q = db.query(DcAsset).filter(DcAsset.asset_tag_prev.isnot(None), DcAsset.asset_tag_prev != "")
+    if asset_id is not None:
+        q = q.filter(DcAsset.id == asset_id)
+    cleared = []
+    for a in q.order_by(DcAsset.id):
+        cleared.append([a.id, a.device_id, a.asset_tag_prev])
+        a.asset_tag_prev, a.updated_by = None, username
+    return cleared
 
 
 # ---------------------------------------------------------------- device kinds (Loại thiết bị)
@@ -800,8 +901,6 @@ def save_kind(db: Session, code: str, d: Dict[str, Any], username: str, create: 
         raise ImportError_("Tên loại dài 1–64 ký tự.")
     if not _CODE_RX.fullmatch(grp):
         raise ImportError_("Mã nhóm gồm 1–8 ký tự A–Z, 0–9.")
-    if d.get("category") not in CATEGORIES:
-        raise ImportError_("Chọn nhóm thiết bị.")
     raw = d.get("keywords") or ""
     words = raw if isinstance(raw, list) else str(raw).split(",")
     keywords = ",".join(w for w in (_text(x) for x in words) if w)
@@ -809,6 +908,8 @@ def save_kind(db: Session, code: str, d: Dict[str, Any], username: str, create: 
         raise ImportError_("Từ khoá quá dài (tối đa 255 ký tự).")
     ensure_kinds(db)
     k = db.query(DcAssetKind).filter(DcAssetKind.code == code).first()
+    if d.get("category") not in category_labels(db) and not (k is not None and d.get("category") == k.category):   # orphan group stays
+        raise ImportError_("Chọn nhóm thiết bị.")
     if create and k is not None:
         raise ImportError_(f"Loại {code} đã có.")
     if not create and k is None:
@@ -1107,7 +1208,7 @@ def save_manual(db: Session, a: Optional[DcAsset], d: Dict[str, Any], username: 
             raise ImportError_(f"Thiếu {_LABELS[f]}.")
         return v
     cat = str(d.get("category") or "")
-    if cat not in CATEGORIES:
+    if cat not in category_labels(db) and cat != (a.category if a else None):   # an orphan group (after a restore) stays editable
         raise ImportError_("Chọn nhóm thiết bị.")
     acquired, ok = parse_date(d.get("acquiredOn"))
     if not ok:
@@ -1144,7 +1245,9 @@ def save_manual(db: Session, a: Optional[DcAsset], d: Dict[str, Any], username: 
         if k and k not in {x["code"] for x in kinds(db)}:
             raise ImportError_("Loại thiết bị không có trong danh mục.")
         link["kind"] = k or None
-    key = asset_key(cat, rec["serial"], rec["assetTag"], rec["deviceId"])
+    # An untagged device keeps the group segment of its key: changing the group in the form must not change the CI.
+    key_cat = a.asset_key.split(":", 2)[1] if a is not None and a.asset_key.startswith("sn:") else cat
+    key = asset_key(key_cat, rec["serial"], rec["assetTag"], rec["deviceId"])
     if not rec["assetTag"] and db.query(DcAsset.id).filter(DcAsset.asset_key == key, DcAsset.id != (a.id if a else None)).first():
         raise ImportError_("Đã có thiết bị cùng SN và tên.")
     if a is None:                                   # identity: a tag key is set once; an untagged device follows its current SN + name
