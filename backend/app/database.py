@@ -295,7 +295,9 @@ RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_a
                   ("doc_links", "ck_doc_link_one"),       # v2 also counts opex_id
                   ("contracts", "ck_contract_final"),     # v2: signed without Final (old contract archived from its scan)
                   ("itsm_label_map", "uq_itsm_label_map"),       # old UNIQUE(label_norm): replaced by index uq_itsm_label_map_tpl
-                  ("dc_rack", "dc_rack_name_key"))               # old UNIQUE(name): replaced by index uq_dc_rack_site_name
+                  ("dc_rack", "dc_rack_name_key"),               # old UNIQUE(name): replaced by index uq_dc_rack_site_name
+                  ("dc_assets", "ck_dc_asset_category"),         # device groups: built-in + app_settings (dc_assets.categories)
+                  ("dc_asset_kind", "ck_dc_asset_kind_category"))
 
 
 RETIRED_GUARDS = {"uq_itsm_label_map": "uq_itsm_label_map_tpl", "dc_rack_name_key": "uq_dc_rack_site_name"}

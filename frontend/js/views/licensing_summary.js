@@ -146,7 +146,7 @@ function asDraw(mount) {
         ...Object.entries(hw.hosts).map(([p, v]) => [`Host ${esc(AS_PLATFORM[p] || p)}`, `${asNum(v.count, `host:${p}`, `host ${AS_PLATFORM[p] || p}`)} · ${fmtInt(v.sockets)} socket · ${fmtInt(v.cores)} core`]),
         ['Mảng lưu trữ', asNum(hw.storageArrays, 'storage', 'mảng lưu trữ')],
         ['Thiết bị Dell OME', hw.ome.configured ? `<a href="${esc(homeLink('hardware'))}">${fmtInt(hw.ome.devices)}</a>` : 'chưa có nguồn'],
-        ...Object.entries(hw.dcAssets).map(([c, v]) => [`Sổ DC · ${esc(c)}`, `<a href="${esc(homeLink('dc-assets', `cat=${encodeURIComponent(c)}`))}">${fmtInt(v.devices)}</a> thiết bị · ${fmtInt(v.units)} đơn vị`])]))}
+        ...Object.entries(hw.dcAssets).map(([c, v]) => [`Sổ DC · ${esc(v.label || c)}`, `<a href="${esc(homeLink('dc-assets', `cat=${encodeURIComponent(c)}`))}">${fmtInt(v.devices)}</a> thiết bị · ${fmtInt(v.units)} đơn vị`])]))}
       ${asPanel('Ảo hoá & HĐH', 'VM theo loại hệ điều hành guest.', asList([
         ...Object.entries(vt.byCategory).map(([c, n]) => [esc(LIC_CATEGORY_LABEL[c] || c), asNum(n.count, `os:${c}`, `VM ${LIC_CATEGORY_LABEL[c] || c}`)]),
         ...Object.entries(vt.windowsVersions).map(([n, c]) => [`Windows · ${esc(n)}`, asNum(c, `winver:${n}`, `VM Windows ${n}`)]),

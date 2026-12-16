@@ -23,6 +23,79 @@
 | RD | Thiết kế lại Rack & điện theo chuẩn DCIM (chủ SP 15/12): RD-1 sơ đồ mặt sàn … RD-6 báo cáo, mỗi bước một PR | chủ SP duyệt lộ trình 15/12 10:12; RD-1, RD-2 merge từng PR; **RD-3 → RD-6 gộp một PR, chủ SP uỷ quyền merge một lần khi xong (15/12 14:51)** | RD-1 done (#352) · RD-2 done (#354) · RD-3 → RD-6 done (#355) · RD-7 done (PR, merge chờ chủ SP duyệt) |
 | CL | Nhân bản thiết bị Data Center (chủ SP 15/12): nút *Nhân bản* ở khung chi tiết → form Thêm điền sẵn | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "CL" |
 | AT | Loại thiết bị + quy tắc mã tài sản cho Thiết bị Data Center (chủ SP 15/12): danh mục loại (admin), cột Loại, mẫu mã tuỳ biến, đổi mã toàn bộ | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "AT" |
+| DG | Nhóm thiết bị tự định nghĩa (thêm Văn phòng) + nút xoá mã cũ cho Thiết bị DC (chủ SP 16/12) | chưa có uỷ quyền merge → chờ duyệt | doing |
+
+# PLAN DG — Nhóm thiết bị tự định nghĩa + xoá mã cũ (16/12)
+
+## Mục tiêu
+Admin thêm / sửa / xoá **Nhóm thiết bị** của Thiết bị Data Center (thay 4 nhóm cố định Máy chủ / Lưu trữ / Mạng / Khác).
+Có sẵn nhóm mới **Văn phòng**. Nhóm mới dùng được ở form thiết bị, form Loại thiết bị, bộ lọc, nhập Excel, Excel / PDF.
+
+## Ngoài phạm vi
+- Không cho nhóm tự định nghĩa "hành xử như Máy chủ / Lưu trữ" (ghép OME, storage array, quy tắc S05, cấu hình chuẩn ITSM).
+  Nhóm mới hành xử như *Khác* ở mọi chỗ có logic riêng.
+- Không đổi Capex category của Kế hoạch năm sau cho nhóm mới (rơi về danh mục dự phòng như *Khác* hôm nay).
+- Không đụng nhóm của BOM / Giải pháp (`bom.CATEGORY_LABELS`, khác module).
+
+## Quyết định (sau Gate 1, xem mục Gate 1 cuối file)
+- D1 (F4): không thêm bảng. Nhóm dựng sẵn = 5 mã cố định `server` / `storage` / `network` / `other` / **`office` "Văn phòng"**
+  (không xoá, không đổi tên). Nhóm admin tự thêm lưu ở `app_settings` mỗi nhóm một dòng khoá `dc.asset_category.<mã>` = tên (
+  tiền tố `dc.` đã nằm trong sao lưu cấu hình). Không có keywords / sort / đổi tên nhóm gốc / tự sinh mã.
+- D2: các chỗ rẽ nhánh theo mã (CMDB, đối soát, cấu hình chuẩn ITSM, hồ sơ mua sắm, Capex `CATEGORY_CODES`, `suggest_kind`)
+  giữ nguyên; nhóm mới rơi vào nhánh *Khác* (Gate 1 F5 đã rà: không chỗ nào vỡ ngoài 3 dòng tra dict).
+- D3: mã nhóm admin nhập `[a-z0-9_]{1,16}`, cấm trùng 5 mã gốc và `passive`; tên 1–64 ký tự, không trùng tên nhóm khác.
+- D4 (F3): gỡ CHECK `ck_dc_asset_category` / `ck_dc_asset_kind_category` qua `RETIRED_CHECKS` (PostgreSQL; SQLite dev/test
+  tạo lại). **Pod cũ không đọc được nhóm lạ** (tra dict cứng → 500) và nếu khởi động lại sẽ gắn lại CHECK: mô tả PR ghi thủ tục
+  rollback (chuyển thiết bị về nhóm gốc trước). `_save` của router bắt IntegrityError → 409 có hướng dẫn. Phát hành một bước.
+- D5: xoá nhóm đang có thiết bị hoặc loại thiết bị dùng → 409 kèm số lượng.
+- D6: nhãn từ `category_labels(db)` (một lần mỗi request, mã lạ → mã thô) thay `CATEGORY_LABELS[...]` ở `listing` /
+  `plan_suggestions`; dòng thiết bị ở `racks/service.py` thêm `categoryLabel` cho `kind_text` (PDF / Excel) và `racks.js`;
+  `licensing_summary.js` cũng dùng nhãn. Frontend `dc_assets.js` đọc `categories` trong `GET /kinds`; select nhóm luôn có giá
+  trị hiện tại của thiết bị (F6, nhóm mồ côi sau khôi phục).
+- D7 (F1): nhập Excel: nhóm (gốc hoặc tự thêm) khớp khi ô / tên sheet **bằng đúng** tên nhóm (`norm_text`), trước quy tắc
+  chuỗi con cũ; ô "Switch văn phòng" vẫn ra `network` theo quy tắc cũ. `plan()` thêm bước khớp dự phòng cho key `sn:` bỏ đoạn
+  nhóm (serial + tên, đúng một ứng viên chưa dùng) để nhập lại file sau khi đổi nhóm không tạo trùng.
+- D8 (F2): `save_manual` đổi nhóm không đổi `asset_key`: key `sn:` giữ đoạn nhóm cũ, chỉ tính lại khi SN / tên đổi.
+- D9: giao diện: khối **Nhóm thiết bị** trong hộp thoại *Loại & mã tài sản* (bảng + Thêm / Sửa tên / Xoá cho nhóm tự thêm).
+  Route `POST · PUT · DELETE /api/assets/dc/categories[/{code}]` (`require_admin`), danh sách trả cùng `GET /kinds`.
+  Chạy `gen_api_client.py`.
+
+## Tiêu chí hoàn thành
+- [ ] Test: thêm nhóm `office`, tạo thiết bị nhóm đó qua `save_manual`, loại thiết bị nhóm đó qua `save_kind`; mã sai / trùng
+      / nhóm lạ → lỗi; xoá nhóm gốc → lỗi; xoá nhóm đang dùng → 409; danh sách thiết bị trả `categoryLabel` đúng tên mới.
+- [ ] Test nhập Excel: sheet "Văn phòng" → `office`; sheet "Server" vẫn → `server`.
+- [ ] Test Kế hoạch năm sau với thiết bị nhóm `office` không lỗi (nhãn từ danh mục).
+- [ ] Test route mới có `require_admin`; `test_api_catalog`, `test_frontend_api_usage` pass.
+- [ ] Test nhập lại cùng file sau khi thiết bị không tag đổi sang nhóm khác: `new == 0`.
+- [ ] Test đổi nhóm ở form giữ `asset_key`; `ensure_schema` trên SQLite mới không còn CHECK nhóm.
+- [ ] `python -m pytest tests -q` pass; pyflakes; `ui_audit` 1440 + 390 cho hộp thoại + form.
+
+## Task
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| DG-1 | Backend: app_settings + RETIRED_CHECKS + danh mục / CRUD / kiểm hợp lệ + nhãn + nhập Excel + racks nhãn + route nhóm + xoá mã cũ (D10–D12) + test | Cao (schema, endpoint mới) | doing |
+| DG-2 | Frontend: bỏ DC_CAT / RK_CAT, khối Nhóm thiết bị, 2 nút xoá mã cũ, tài liệu `huong-dan-chi-tiet.md` | TB | doing |
+
+## Gate 1 (Fable, 16/12)
+- F1 Blocker nhập lại Excel tạo trùng (key `sn:` chứa nhóm) → Accepted, D7.
+- F2 Major đổi nhóm ở form đổi `asset_key` → CI mới → Accepted, D8.
+- F3 Major pod cũ / rollback không đọc nhóm lạ, CHECK gắn lại → Accepted, D4 (một bước + thủ tục rollback trong PR).
+- F4 Major thừa bảng / tính năng → Accepted, D1 (app_settings, Văn phòng dựng sẵn, bỏ keywords / đổi tên / tự sinh mã).
+- F5 Minor nhãn thô ở Rack / Tổng hợp tài sản, cấm mã `passive` → Accepted, D3 + D6.
+- F6 Minor nhóm mồ côi sau khôi phục → Accepted, D6.
+- Q2 → chủ SP chọn 16/12: Văn phòng và nhóm tự thêm tính tuổi 5 năm + Kế hoạch năm sau như nhóm Khác (D2).
+
+## Bổ sung 16/12: bỏ "mã cũ" (asset_tag_prev) — chủ SP: "mã TS ghi đè, không giữ mã cũ"
+- Mã cũ đang dùng: khớp nhập lại Excel + chống đè mã mới về mã cũ (`dc_assets.plan` ~285–309), Ctrl K (~988–1007), khoá CI
+  `asset_tag` (`cmdb/builder.py:517`), nhập vị trí rack (`racks/importer.py:100`).
+- Chủ SP 16/12: **thêm nút xoá mã cũ** (thay cho ẩn / xoá hẳn).
+- D10: nút *Xoá mã cũ* (admin) ở khung chi tiết thiết bị có mã cũ + nút *Xoá mọi mã cũ* trong hộp thoại *Loại & mã tài sản*;
+  hỏi xác nhận, ghi audit; route `POST /api/assets/dc/{id}/clear-prev-tag` và `/clear-prev-tags` (`require_admin`).
+- D11: chống đè sau khi xoá: ở `plan()` dòng Excel mang tag = phần tag trong `asset_key` (`tag:<mã đầu>`) cũng được coi là mã cũ
+  → giữ mã ICO (như dòng 309 hôm nay). Ctrl K vẫn khớp `asset_key` (mã đầu) — ghi chú trong PR.
+- D12: nhập Excel chỉ ghi đè nhóm của thiết bị đã có khi file cho nhóm khác `other` (ô / sheet không rõ nhóm không kéo thiết bị
+  admin đã chuyển sang Văn phòng về Khác) — giống `kind` chỉ ghi khi file có giá trị.
+- Làm trong DG-1 (backend, test xoá xong nhập lại file cũ không đè mã mới) và DG-2 (2 nút).
 
 # PLAN AT — Loại thiết bị + quy tắc mã tài sản (15/12) — xong, xem HISTORY "AT"; PR chờ chủ SP duyệt merge
 

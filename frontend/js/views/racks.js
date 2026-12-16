@@ -12,7 +12,6 @@ const RK_FEED = [['', 'Chưa khai'], ['A', 'A'], ['B', 'B'], ['AB', 'A+B']];
 const RK_FEED_MODE = [['2n', '2N — mỗi nhánh gánh được cả tủ'], ['shared', 'Cộng tải — chia đều các nhánh']];
 const RK_RED = { ok: 'Đủ dự phòng', overload: 'Mất một nhánh sẽ quá tải' };
 const RK_IMPORT = { place: 'Đặt mới', move: 'Dời', same: 'Không đổi', skipped: 'Bỏ qua' };
-const RK_CAT = { server: 'Máy chủ', storage: 'Lưu trữ', network: 'Mạng', other: 'Khác' };
 
 /* rkState.site: '' = every site | 'none' | site id (string). */
 const rkQuery = () => (rkState.site ? { site: rkState.site } : {});
@@ -173,7 +172,7 @@ function rkDetail(open) {
     ? { valueHtml: `${fmtInt(r.totalW)}<small>W</small>`, subHtml: `${rkPct(r.pctPower)} của ${esc(kw)} dùng được`, status: { cls: r.powerLevel, text: UI_LEVELS[r.powerLevel][1] } }
     : { valueHtml: `${fmtInt(r.totalW)}<small>W</small>`, subHtml: r.powerStatus === 'none' ? 'Chưa khai kW dùng được' : `Thiếu số của ${fmtInt(r.missingPower)} thiết bị: chưa chấm mức` };
   const devs = [...r.devices].sort((a, b) => (a.uStart || 0) - (b.uStart || 0));
-  const trs = devs.map(x => `<tr><td><b>${esc(x.name)}</b>${x.note ? `<span class="muted-sub">${esc(x.note)}</span>` : ''}${x.feedNote ? `<span class="muted-sub">${esc(x.feedNote)}</span>` : ''}</td><td>${esc(x.passive ? RK_KIND[x.kind] || x.kind : RK_CAT[x.category] || x.category || '—')}</td>
+  const trs = devs.map(x => `<tr><td><b>${esc(x.name)}</b>${x.note ? `<span class="muted-sub">${esc(x.note)}</span>` : ''}${x.feedNote ? `<span class="muted-sub">${esc(x.feedNote)}</span>` : ''}</td><td>${esc(x.passive ? RK_KIND[x.kind] || x.kind : x.categoryLabel || x.category || '—')}</td>
       <td>${esc(RK_FACE[x.face] || '—')}</td><td class="num">${esc(x.uText)}</td><td class="num">${x.uHeight == null ? '—' : fmtInt(x.uHeight)}</td>
       <td class="num">${x.powerW == null ? '—' : fmtInt(x.powerW)}<span class="muted-sub">${esc(x.powerSourceText)}</span></td>
       <td class="num">${x.passive ? '—' : ['currentW', 'avgW', 'peakW'].map(f => x[f] == null ? '—' : fmtInt(x[f])).join(' / ')}</td>

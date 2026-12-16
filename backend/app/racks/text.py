@@ -24,7 +24,7 @@ def u_hint(model: str) -> Optional[int]:
 
 def kind_text(d: Dict[str, Any]) -> str:
     """Type column of a device row: the passive item's kind, else the DC list category."""
-    return KIND_TEXT.get(d["kind"], d["kind"]) if d.get("passive") else d.get("category") or ""
+    return KIND_TEXT.get(d["kind"], d["kind"]) if d.get("passive") else d.get("categoryLabel") or d.get("category") or ""
 
 
 POWER_STATUS_TEXT = {"ok": "Đủ dữ liệu", "insufficient": "Chưa đủ dữ liệu", "none": "Chưa khai kW"}

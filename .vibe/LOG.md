@@ -35,3 +35,6 @@
 - 15/12 AT: Gate 1 hai vòng (vòng 1: 1 Blocker F1 định danh + F2–F10; vòng 2 D6 đổi mã toàn bộ: F1–F7), chủ SP chốt 3 thẻ (Site, đổi mã toàn bộ, năm đưa vào dùng). Bắt đầu code @4267875.
 - 15/12 AT: AT-T01…T06 xong; Gate 2 backend + giao diện, sửa F1–F4, F6; ui_audit 1440/390 sạch.
 - 15/12 AT: /simplify (AT-T07) + security review, sửa xong; chờ chạy lại toàn bộ test.
+
+- 16/12 DG bắt đầu (lượt code sau khi chủ SP tạm dừng FX-2 #359). Gate 1 BLOCK (F1 nhập lại Excel trùng) → sửa plan, F1–F6 nhận; chủ SP: Văn phòng như Khác, thêm nút xoá mã cũ. Plan sửa theo Gate 1 không chạy Gate 1 vòng 2 (chỉ nhận đề xuất của Fable). DG-1 / DG-2 giao Sonnet song song (khác file).
+- 16/12 DG Gate 2 hai vòng (G2-F1…F6, R2-F1…F4 sửa + test). /simplify 4 góc: sửa `category_map` dựng một lần mỗi lần nhập, `usable_serial`, `save_kind` một truy vấn, `db.merge`, `clear_prev_tags` vào service + một helper router, audit mã nhóm giữ chữ thường, `dcInp` dùng chung, bỏ `DC_CAT_FALLBACK`, đếm một vòng. Bỏ qua (ghi PR): D12 dùng "" thay "other" (đổi hành vi ô ghi rõ Khác), gom kiểm nhóm mồ côi về một hàm, helper tách `asset_key`, số thiết bị theo nhóm đếm ở server, bỏ đoạn nhóm khỏi key `sn:` (đổi danh tính).
