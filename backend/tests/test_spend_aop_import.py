@@ -8,7 +8,7 @@ import pytest
 from openpyxl import Workbook, load_workbook
 
 from app.database import SessionLocal
-from app.spend import aop_import
+from app.spend import aop_import, service
 from app.spend.models import BudgetPlan, BudgetPlanLine
 
 from test_spend_opex import _cat_id, _login, _opex, admin, app_, editor  # noqa: F401  (fixtures)
@@ -54,7 +54,7 @@ ROWS = [("group", "Information Service", None, None), ("row", "L8-001", "Hợp �
 # ---------------------------------------------------------------- parser
 def test_parse_million_unit_groups_codes_total():
     p = aop_import.parse(_book(ROWS), 2027)
-    assert (p["unit"], p["unitLabel"]) == (10 ** 6, "triệu đồng")
+    assert p["unit"] == 10 ** 6
     assert [(g["name"], g["kind"], g["defaultSkip"]) for g in p["groups"]] == [
         ("Information Service", "opex", False), ("Depreciation IT", "opex", True), ("NEW INVESTMENT 2027", "capex", False)]
     assert [(r["row"], r["l8"], r["value"], r["group"]) for r in p["rows"]] == [
@@ -89,8 +89,8 @@ def test_parse_rejects_unusable_files(book, text):
 
 
 def test_net_of_gross_half_up():
-    assert aop_import._net_of(Decimal(110), Decimal(10)) == 100 and aop_import._net_of(Decimal(108), Decimal(8)) == 100
-    assert aop_import._net_of(Decimal(100), Decimal(10)) == 91 and aop_import._net_of(Decimal(55), Decimal(0)) == 55     # 90,9 -> 91
+    assert service.net_of(Decimal(110), Decimal(10)) == 100 and service.net_of(Decimal(108), Decimal(8)) == 100
+    assert service.net_of(Decimal(100), Decimal(10)) == 91 and service.net_of(Decimal(55), Decimal(0)) == 55     # 90,9 -> 91
 
 
 # ---------------------------------------------------------------- API

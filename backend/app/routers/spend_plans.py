@@ -89,7 +89,8 @@ def _plan_out(p: BudgetPlan) -> Dict[str, Any]:
 def _line_out(l: BudgetPlanLine, lk: service.Lookups, plan: BudgetPlan) -> Dict[str, Any]:
     cat, ven, cc = lk.categories.get(l.category_id), lk.vendors.get(l.vendor_id), lk.cost_centers.get(l.cost_center_id)
     eff = l.uplift_pct if l.uplift_pct is not None else (plan.uplift_pct if l.source == "renewal" else 0)
-    return {"id": l.id, "source": l.source, "sourceLabel": bp.SOURCE_LABELS.get(l.source, l.source), "sourceCode": l.source_code, "sourceId": l.source_id,
+    return {"id": l.id, "source": l.source, "sourceLabel": bp.SOURCE_LABELS.get(l.source, l.source),
+            "userLine": l.source in bp.USER_SOURCES, "sourceCode": l.source_code, "sourceId": l.source_id,
             "kind": l.kind, "categoryId": l.category_id, "categoryName": cat.name if cat else None,
             "vendorId": l.vendor_id, "vendorName": ven.name if ven else None,
             "costCenterId": l.cost_center_id, "costCenterName": f"{cc.code} — {cc.name}" if cc else None,
@@ -333,10 +334,7 @@ async def import_fad_preview(plan_id: int, request: Request, file: UploadFile = 
     def work():
         p = _plan(db, plan_id)
         _draft(p)
-        try:
-            return aop_import.preview(db, p, data, spend_settings.load(db), unit)
-        except aop_import.AopError as exc:
-            raise HTTPException(400, str(exc)) from None
+        return aop_import.preview(db, p, data, spend_settings.load(db), unit)
     return await run_in_threadpool(work)
 
 
@@ -355,10 +353,7 @@ async def import_fad_commit(plan_id: int, request: Request, file: UploadFile = F
         p = _plan(db, plan_id)
         _draft(p)
         _touch(db, p, user, ch["rowVersion"])
-        try:
-            stats = aop_import.commit(db, p, data, spend_settings.load(db), user, request, ch)
-        except aop_import.AopError as exc:
-            raise HTTPException(400, str(exc)) from None
+        stats = aop_import.commit(db, p, data, spend_settings.load(db), user, request, ch)
         db.flush()
         return {**_detail(db, p, user), "imported": stats}
     return await _write(db, work, "Dữ liệu vừa bị thay đổi bởi thao tác khác — tải lại và thử lại.")

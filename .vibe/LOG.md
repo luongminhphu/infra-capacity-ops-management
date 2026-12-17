@@ -57,3 +57,4 @@
 - 17/12 NS-4 T1 (18 test) + T2 xong; demo: hộp thoại 1440 / 390 không cuộn ngang, nhập thật 5 dòng FAD trên DB mới (DB SQLite cũ giữ CHECK v6 → 409, đúng thiết kế).
 - 17/12 NS-4 Gate 2 BLOCK (F1 đổi đích nhân đôi số) → sửa F1–F7 + VAT sau thuế theo dòng nhận; 28 test aop pass.
 - 17/12 NS-4 Gate 2 v2 PASS WITH CONCERNS → sửa F1–F4; hết 2 vòng Gate 2; 30 test aop pass.
+- 17/12 NS-4 /simplify (4 góc): sửa service.net_of dùng chung (importer + aop), to_int, AopError = HTTPException 400 (bỏ 2 try ở router), read_rows(only=) chỉ đọc sheet Ngân sách, bỏ trường preview không dùng, userLine từ server cho BP_USER, OTHER_SOURCES ở dossier, chú thích APPLIED_SOURCES, option đích dựng một lần. Chưa sửa (ghi PR): bỏ so tên khi commit, chuyển spend_import._write sang chỗ dùng chung, khoá L8 viết hoa sẵn, BP_SOURCE trùng SOURCE_LABELS (có từ trước).

@@ -4,7 +4,7 @@ Guards: zip-bomb (declared unzipped size of each part and in total, number of en
 streaming mode, and bounded sheets / rows / columns. Callers get plain lists of cell values."""
 import io
 import zipfile
-from typing import Any, List, Tuple
+from typing import Any, Callable, List, Optional, Tuple
 
 MAX_PART = 15 * 1024 * 1024        # one XML part (sharedStrings.xml, sheet1.xml…) once unzipped
 MAX_TOTAL = 60 * 1024 * 1024       # whole package once unzipped
@@ -74,12 +74,13 @@ def _trim(row) -> List[Any]:
 
 
 def read_rows(data: bytes, max_sheets: int = 10, max_rows: int = 5000, max_cols: int = 40,
-              data_only: bool = True) -> List[Tuple[str, List[List[Any]]]]:
-    """[(sheet title, rows)] with every row a list of cell values, bounded. Raises XlsxError."""
+              data_only: bool = True, only: Optional[Callable[[str], bool]] = None) -> List[Tuple[str, List[List[Any]]]]:
+    """[(sheet title, rows)] with every row a list of cell values, bounded; `only(title)` picks the sheets to read.
+    Raises XlsxError."""
     wb = open_workbook(data, data_only=data_only)
     try:
         return [(ws.title, [_trim(r) for r in ws.iter_rows(max_row=max_rows, max_col=max_cols, values_only=True)])
-                for ws in wb.worksheets[:max_sheets]]
+                for ws in wb.worksheets[:max_sheets] if only is None or only(ws.title)]
     except Exception as exc:  # noqa: BLE001
         raise XlsxError(f"Không đọc được file Excel ({type(exc).__name__}).") from None
     finally:

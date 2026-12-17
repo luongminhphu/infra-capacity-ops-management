@@ -33,12 +33,13 @@ from ..spend.models import BudgetPlan, BudgetPlanLine, OpexAsset, OpexItem
 from ..timeutil import to_iso_utc
 
 QUOTE_NEEDED = "Cần báo giá"
+OTHER_SOURCES = ("new", "fad", "capex")
 GROUPS = (("capacity", "Mở rộng host ảo hoá", ("capacity",)),
           ("replace", "Thay thế / dùng tiếp thiết bị cũ", ("replace", "extend")),
           ("warranty", "Gia hạn bảo hành", ("warranty",)),
           ("lifecycle", "Nâng cấp phiên bản hết hỗ trợ", ("lifecycle",)),
           ("license", "License cho host mới", ("license",)),
-          ("other", "Hạng mục khác", ("new", "fad", "capex")))
+          ("other", "Hạng mục khác", OTHER_SOURCES))
 _NO_DEVICES = "Dòng “{}” lập trước khi lưu danh sách thiết bị — làm mới kế hoạch để có danh sách thiết bị và giá."
 _NODES = re.compile(r"^(\d+)\s*host")
 
@@ -291,7 +292,7 @@ def build(db: Session, plan: BudgetPlan, today: Optional[dt.date] = None) -> Dic
         per_line[l.id] = {"price": _warranty_price(sers, paid), "why": why, "warnings": [], "devices": devices}
     for l in by_src["lifecycle"]:
         per_line[l.id] = {"price": None, "why": (_lifecycle_why(db, ye) if draft else []) or ([l.detail] if l.detail else []), "warnings": []}
-    for l in by_src["new"] + by_src["fad"] + by_src["capex"]:
+    for l in (l for s in OTHER_SOURCES for l in by_src[s]):
         per_line[l.id] = {"price": None, "why": [x for x in (l.detail, l.note) if x], "warnings": []}
 
     items = []

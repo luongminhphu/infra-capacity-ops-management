@@ -56,7 +56,9 @@ SOURCE_LABELS = {"renewal": "Gia hạn", "committed": "Đã ghi nhận", "capex"
                  "license": "License host mới",
                  "lifecycle": "Hết hỗ trợ ESXi / vCenter", "fad": "FAD", "new": "Mới đề xuất"}
 USER_SOURCES = ("new", "fad")              # typed / imported in the plan: refresh keeps them, the user may delete them
-APPLIED_SOURCES = ("new", "replace", "extend", "warranty", "capacity", "license", "lifecycle")            # lines that become a real Opex / Capex once the plan is approved
+# lines that become a real Opex / Capex once the plan is approved; `fad` stays out: FAD's AOP numbers are a budget, not
+# an item ICO can name a vendor / asset for (NS-4 D-NS4-5)
+APPLIED_SOURCES = ("new", "replace", "extend", "warranty", "capacity", "license", "lifecycle")
 PRIORITY_LABELS = {"must": "Bắt buộc", "should": "Nên có", "could": "Tuỳ chọn"}
 PRIORITY_RANK = {"must": 0, "should": 1, "could": 2}
 CAPEX_SPENT = ("approved", "in_progress", "closed")

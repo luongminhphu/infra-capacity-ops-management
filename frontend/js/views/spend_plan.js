@@ -12,7 +12,7 @@ const BP_SOURCE = { renewal: 'Gia hạn', committed: 'Đã ghi nhận', capex: '
 const bpStatusTag = (status, fallback) => { const [tone, label] = BP_STATUS[status] || ['na', fallback]; return spStatus(tone, label); };
 const BP_DEVICE = (l) => l.source === 'replace' || l.source === 'extend' || l.source === 'warranty' || l.source === 'lifecycle';   /* priced in the plan */
 const BP_DC_DEVICE = (l) => l.source === 'replace' || l.source === 'extend';                          /* DC asset decision */
-const BP_USER = (l) => l.source === 'new' || l.source === 'fad';                                       /* lines the user (or the FAD file) typed: editable like a new proposal */
+const BP_USER = (l) => l.userLine;                                                      /* lines the user (or the FAD file) typed: editable like a new proposal */
 const BP_PRIORITY = { must: 'Bắt buộc', should: 'Nên có', could: 'Tuỳ chọn' };
 
 async function bpLoad() {
@@ -536,7 +536,7 @@ async function bpFadPreview(body, unit) {
 
 function bpFadRender(body) {
   const pv = bpFad.pv, t = pv.totals;
-  const sk = pv.skipped || {};
+  const sk = pv.skipped;
   const unitSel = `<label class="field"><span>Đơn vị của file</span><select data-fad-unit>${pv.unit ? '' : spOpt('', '— Chọn —', '')}${pv.units.map(u => spOpt(u.value, u.label, pv.unit)).join('')}</select></label>`;
   const sum = `<div class="sp-imp-sum">
       <span>${esc(pv.rows.length)} dòng có mã L8 · ${pv.detectedUnit ? `đơn vị phát hiện: ${esc((pv.units.find(u => u.value === pv.detectedUnit) || {}).label)}` : 'Không thấy dòng Đvt — chọn đơn vị'}</span>
@@ -564,19 +564,20 @@ function bpFadDraw(body) {
   const f = bpFad, pv = f.pv, box = body.querySelector('[data-fad-table]'), top = box.scrollTop;
   const count = (k) => pv.rows.filter(r => k === 'all' || f.rows[r.row].action === k).length;
   body.querySelector('[data-fad-filters]').innerHTML = spViews('data-fad-filter', f.filter,
-    [['all', 'Tất cả'], ['ico', BP_FAD_ACT.ico], ['fad', BP_FAD_ACT.fad], ['skip', BP_FAD_ACT.skip]].map(([k, t]) => [k, `${esc(t)} (${count(k)})`]), 'Lọc dòng FAD');
-  const lineOpts = (sel) => pv.lines.map(l => spOpt(l.id, `${l.title} · ${l.sourceLabel} · ${uiMoney(l.amountNet, 'VND', 3)}`, sel)).join('');
+    [['all', 'Tất cả'], ...Object.entries(BP_FAD_ACT)].map(([k, t]) => [k, `${esc(t)} (${count(k)})`]), 'Lọc dòng FAD');
+  const lineOpts = pv.lines.map(l => spOpt(l.id, `${l.title} · ${l.sourceLabel} · ${uiMoney(l.amountNet, 'VND', 3)}`, '')).join('');   /* once; values set below */
   const rows = pv.rows.filter(r => f.filter === 'all' || f.rows[r.row].action === f.filter).map(r => {
-    const c = f.rows[r.row], noAmount = !r.amountNet, locked = r.locked;
-    const opt = (k) => `<option value="${k}"${k === c.action ? ' selected' : ''}${k !== 'skip' && (noAmount || (k === 'fad' && locked)) ? ' disabled' : ''}>${BP_FAD_ACT[k]}</option>`;
+    const c = f.rows[r.row], noAmount = !r.amountNet;
+    const opt = (k) => `<option value="${k}"${k === c.action ? ' selected' : ''}${k !== 'skip' && (noAmount || (k === 'fad' && r.locked)) ? ' disabled' : ''}>${BP_FAD_ACT[k]}</option>`;
     return `<tr data-fad-row="${esc(r.row)}"><td class="num" data-label="Dòng">${esc(r.row)}</td><td class="wrap" data-label="Mã L8">${esc(r.l8Text)}</td>
       <td class="wrap" data-label="Nội dung">${esc(r.title)}<span class="muted-sub">${esc(r.group)}</span></td>
       <td class="num" data-label="Số tiền">${noAmount ? '—' : spMoney(r.amountNet)}</td>
-      <td data-label="Lựa chọn"><select data-fad-act aria-label="Lựa chọn cho dòng ${esc(r.row)}">${['ico', 'fad', 'skip'].map(opt).join('')}</select></td>
-      <td data-label="Đích">${c.action === 'ico' ? `<select data-fad-target aria-label="Dòng ICO nhận số của dòng ${esc(r.row)}">${spOpt('', '— Chọn —', c.target[0] || '')}${lineOpts(c.target[0])}</select>` : ''}</td></tr>`;
+      <td data-label="Lựa chọn"><select data-fad-act aria-label="Lựa chọn cho dòng ${esc(r.row)}">${Object.keys(BP_FAD_ACT).map(opt).join('')}</select></td>
+      <td data-label="Đích">${c.action === 'ico' ? `<select data-fad-target aria-label="Dòng ICO nhận số của dòng ${esc(r.row)}">${spOpt('', '— Chọn —', '')}${lineOpts}</select>` : ''}</td></tr>`;
   }).join('');
   box.innerHTML = `<table class="data-table table-stack bp-fad-table"><thead><tr><th class="num">Dòng</th><th>Mã L8</th><th>Nội dung</th><th class="num">Số tiền</th><th>Lựa chọn</th><th>Đích</th></tr></thead>
     <tbody>${rows || uiEmptyRow(6, 'Không có dòng nào.')}</tbody></table>`;
+  box.querySelectorAll('[data-fad-target]').forEach(sel => { sel.value = f.rows[sel.closest('[data-fad-row]').dataset.fadRow].target[0] || ''; });
   box.scrollTop = top;
   bpFadSync(body);
 }

@@ -90,6 +90,11 @@ def gross_of(net: int, vat_pct: Decimal) -> int:
     return int((Decimal(net) * (Decimal(100) + Decimal(vat_pct)) / Decimal(100)).quantize(Decimal(1), ROUND_HALF_UP))
 
 
+def net_of(gross: Any, vat_pct: Any) -> int:
+    """Inverse of gross_of: an after-VAT amount back to net whole đồng (HALF_UP)."""
+    return int((Decimal(gross) * 100 / (100 + Decimal(vat_pct))).quantize(Decimal(1), ROUND_HALF_UP))
+
+
 def money_vn(v: Optional[int]) -> str:
     return "—" if v is None else f"{v:,}".replace(",", ".") + " đ"
 

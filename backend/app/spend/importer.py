@@ -294,7 +294,7 @@ def _opex_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today: 
             gross = _money(get(r, "amountGross"), "Số tiền sau VAT")
             if net is None and gross is not None:
                 v = vat if vat is not None else Decimal(10)
-                net = to_int(Decimal(gross) * 100 / (100 + v))
+                net = service.net_of(gross, v)
                 row["warnings"].append("Tính số tiền trước VAT từ sau VAT")
             if net is None:
                 row["errors"].append("Thiếu số tiền")
@@ -476,7 +476,7 @@ def _capex_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today:
             vat = _pct(get(r, "vatPct"), "VAT")
             gross = _money(get(r, "amountGross"), "Số tiền sau VAT")
             if net is None and gross is not None:
-                net = to_int(Decimal(gross) * 100 / (100 + (vat if vat is not None else Decimal(10))))
+                net = service.net_of(gross, vat if vat is not None else Decimal(10))
             if net is None:
                 row["errors"].append("Thiếu số tiền")
             if net is not None and gross is not None and gross < net:          # same checks as the commit (preview = commit)
