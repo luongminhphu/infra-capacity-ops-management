@@ -63,7 +63,7 @@ TABLES: Dict[str, Entry] = {
     **_g("users", "user_prefs spend_saved_filters"),
     **_g("spend", "budget_plans budget_plan_lines capex_projects capex_items contracts contract_payments "
                   "contract_versions doc_bundles doc_items doc_links evaluation_criteria evaluation_scores "
-                  "opex_items opex_assets opex_attachments payment_documents project_milestones proposal_contracts "
+                  "opex_items opex_assets opex_periods spend_vat_rates opex_attachments payment_documents project_milestones proposal_contracts "
                   "proposal_opex proposal_recipients proposal_templates proposals quotation_findings quotation_lines "
                   "quotations quote_requests renovation_cost_groups renovation_costs renovation_projects "
                   "spend_categories spend_cost_centers spend_files spend_payment_doc_defaults spend_quote_layouts "

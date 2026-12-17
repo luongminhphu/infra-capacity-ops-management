@@ -13,6 +13,37 @@ async function initSpendSettings(user) {
   spRenderSettings();
 }
 
+/* Lịch thuế suất VAT (NS-2): rows {fromDate, vatPct, basis}; the admin saves the whole list. */
+async function spRenderVatRates(admin, msg) {
+  const mount = $('#spVatMount');
+  let rates;
+  try { rates = (await api.spend.getVatRates()).rates; } catch (err) { mount.innerHTML = uiError(err.message); return; }
+  const dis = admin ? '' : 'disabled';
+  const row = (r, i) => `<tr data-vi="${i}">
+      <td><input data-date data-vk="fromDate" value="${esc(r.fromDate || '')}" ${dis} aria-label="Áp dụng từ ngày"></td>
+      <td><input type="number" data-vk="vatPct" min="0" max="100" step="0.01" value="${esc(r.vatPct ?? '')}" ${dis} aria-label="Thuế suất (%)"></td>
+      <td><input type="text" data-vk="basis" maxlength="255" value="${esc(r.basis || '')}" ${dis} placeholder="Vd: Nghị quyết giảm thuế GTGT" aria-label="Căn cứ"></td>
+      <td>${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-vat-del="${i}" aria-label="Bỏ dòng"><i data-lucide="x"></i></button>` : ''}</td></tr>`;
+  const read = () => [...mount.querySelectorAll('tr[data-vi]')].map(tr => {
+    const r = {}; tr.querySelectorAll('[data-vk]').forEach(i => { r[i.dataset.vk] = i.value.trim(); });
+    return { fromDate: r.fromDate, vatPct: r.vatPct === '' ? null : Number(r.vatPct), basis: r.basis };
+  });
+  const draw = () => {
+    mount.innerHTML = `<div class="table-scroll table-scroll-flat"><table class="data-table sp-vat-table"><thead><tr><th>Áp dụng từ</th><th>Thuế suất (%)</th><th>Căn cứ</th><th></th></tr></thead>
+      <tbody>${rates.map(row).join('') || '<tr><td colspan="4" class="muted-sub">Chưa khai — tách kỳ dùng thuế suất đang nhập ở khoản.</td></tr>'}</tbody></table></div>
+      ${admin ? '<div class="sim-actions"><button class="btn btn-ghost btn-sm" type="button" id="spVatAdd"><i data-lucide="plus"></i>Thêm mốc</button><button class="btn btn-secondary btn-sm" type="button" id="spVatSave">Lưu lịch thuế suất</button></div>' : ''}`;
+    refreshIcons();
+    if (!admin) return;
+    $('#spVatAdd').onclick = () => { rates = [...read(), { fromDate: '', vatPct: 10, basis: '' }]; draw(); };
+    mount.querySelectorAll('[data-vat-del]').forEach(b => { b.onclick = () => { rates = read().filter((_, i) => i !== Number(b.dataset.vatDel)); draw(); }; });
+    $('#spVatSave').onclick = async () => {
+      try { rates = (await api.spend.putVatRates({ body: { rates: read() } })).rates; draw(); msg('Đã lưu lịch thuế suất.', true); }
+      catch (err) { msg(err.message); }
+    };
+  };
+  draw();
+}
+
 async function spRenderSettings() {
   const mount = $('#spendSettingsMount');
   const m = spState.meta, s = m.settings, admin = spCan('admin'), dis = admin ? '' : 'disabled';
@@ -57,9 +88,15 @@ async function spRenderSettings() {
         <div class="sp-add-row"><input type="text" id="spCatCode" maxlength="32" placeholder="MÃ_MỚI" aria-label="Mã loại"><input type="text" id="spCatName" maxlength="128" placeholder="Tên loại" aria-label="Tên loại mới"><button class="btn btn-secondary btn-sm" type="button" id="spCatAdd">Thêm loại</button></div>` : ''}
       </div>
     </div>
+    <div class="sp-span-all">
+      <h3 class="sp-h">Lịch thuế suất VAT</h3>
+      <p class="panel-sub">Thuế suất áp dụng từ ngày nào, theo căn cứ nào. Chỉ dùng để gợi ý khi tách kỳ VAT của khoản Opex; số trên báo giá vẫn sửa được từng kỳ.</p>
+      <div id="spVatMount">${uiLoading('Đang tải lịch thuế suất…')}</div>
+    </div>
     ${admin ? `<div id="spAdminMount">${uiLoading('Đang tải cấu hình kênh nhắc…')}</div>` : ''}
     <p class="criteria-status" id="spSettingsMsg"></p>`;
   const msg = (t, ok) => { const el = $('#spSettingsMsg'); el.textContent = t || ''; el.className = 'criteria-status' + (t ? (ok ? ' ok' : ' error') : ''); };
+  spRenderVatRates(admin, msg);
   spOnce('#spSetSave', async () => {
     const days = $('#spSetDays').value.split(/[,;\s]+/).filter(Boolean).map(Number);
     try {

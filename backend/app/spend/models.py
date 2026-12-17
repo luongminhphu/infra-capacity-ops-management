@@ -195,6 +195,44 @@ class OpexItem(_Audited, Base):
     import_batch = Column(String(32), nullable=True, index=True)     # Excel import run (undo within 24 h)
 
 
+class OpexPeriod(Base):
+    """One VAT period of an Opex item (NS-2, spend/vat.py). An item without rows is one implicit period."""
+    __tablename__ = "opex_periods"
+    __table_args__ = (
+        UniqueConstraint("opex_id", "seq", name="uq_opex_period_seq"),
+        CheckConstraint("end_date >= start_date", name="ck_opex_period_dates"),
+        CheckConstraint("amount_net >= 0", name="ck_opex_period_net"),
+        CheckConstraint("amount_vat >= 0 AND amount_vat <= amount_net", name="ck_opex_period_vat"),
+        CheckConstraint("amount_gross = amount_net + amount_vat", name="ck_opex_period_gross"),
+        CheckConstraint("vat_pct >= 0 AND vat_pct <= 100", name="ck_opex_period_pct"),
+        CheckConstraint("fiscal_year BETWEEN 2000 AND 2100", name="ck_opex_period_fy"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    opex_id = Column(Integer, ForeignKey("opex_items.id", ondelete="CASCADE"), nullable=False, index=True)
+    seq = Column(Integer, nullable=False)
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=False)
+    fiscal_year = Column(Integer, nullable=False)
+    amount_net = Column(BigInteger, nullable=False)
+    vat_pct = Column(Numeric(5, 2), nullable=False)
+    amount_vat = Column(BigInteger, nullable=False)
+    amount_gross = Column(BigInteger, nullable=False)
+
+
+class SpendVatRate(Base):
+    """VAT rate schedule: the rate in force from `from_date` (admin of the module edits it in the settings)."""
+    __tablename__ = "spend_vat_rates"
+    __table_args__ = (CheckConstraint("vat_pct >= 0 AND vat_pct <= 100", name="ck_vat_rate_pct"),)
+
+    id = Column(Integer, primary_key=True)
+    from_date = Column(Date, nullable=False, unique=True)
+    vat_pct = Column(Numeric(5, 2), nullable=False)
+    basis = Column(String(255), nullable=True)
+    updated_at = Column(DateTime, nullable=True)
+    updated_by = Column(String(255), nullable=True)
+
+
 class OpexAsset(Base):
     """A device covered by the Opex item. vcenter_key + host_name is a soft link to the
     collected inventory (hosts only exist as snapshots, there is no stable host table)."""

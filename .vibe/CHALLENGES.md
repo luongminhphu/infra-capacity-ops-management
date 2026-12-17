@@ -1,3 +1,16 @@
+# CHALLENGES — NS-2 VAT theo kỳ (17/12)
+Gate 1: BLOCK (nhẹ, sửa plan).
+## F1 [Blocker] lịch VAT trong app_settings vượt 255 ký tự — Accepted: bảng `spend_vat_rates` (D-NS2-2).
+## F2 [Major] PUT không `periods` ghi đè tổng / Hoàn tác lệch — Accepted: khoản có kỳ bỏ qua tiền của body, cờ `periodsMismatch`, snapshot có kỳ, spOpexBody mang kỳ.
+## F3 [Major] vat_pct bình quân làm dòng committed lệch 38.444 đ — Accepted: `grossExact` cho committed (D-NS2-8); renewal → NS-3.
+## F4 [Major] gia hạn mang VAT bình quân — Accepted (D-NS2-6).
+## F5 [Minor] biên tin cậy kỳ / route gợi ý / delete children — Accepted (D-NS2-9, D-NS2-1).
+## Q1 năm của kỳ — Opus chọn: theo ngày của kỳ, lưu cột `fiscal_year`; FY sửa tay của khoản chỉ cho kỳ ngầm (NS-3).
+## Q2 khoản cũ không kỳ — NS-3 chia theo ngày lúc đọc; số đổi khi bấm Tách là chủ ý (số tay thắng).
+## Q3 số NCC lệch chia ngày — chấp nhận, gợi ý chỉ là điểm xuất phát.
+## Q4 đổi tháng bắt đầu năm sau khi có kỳ — chỉ ghi tài liệu.
+## A2 khôi phục sao lưu cũ không có bảng kỳ — thêm test ở T2.
+
 # CHALLENGES — NS-1 NCC tuỳ chọn khi Opex Dự kiến (17/12)
 Gate 1: PASS WITH CONCERNS.
 ## F1 [Blocker] `dc_assets.opex_links` INNER JOIN NCC → khoản Dự kiến không NCC biến mất khỏi phủ bảo hành — Accepted: outerjoin + test (NS1-T1).

@@ -4,6 +4,7 @@ Every endpoint states its spend role (roles.require_spend); the whole router ans
 when the module is switched off (Cài đặt → Tính năng).
 """
 import datetime as dt
+from decimal import Decimal
 from typing import Any, Dict, Optional
 from urllib.parse import quote
 
@@ -15,9 +16,9 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, HostSnapshot, SnapshotRun, User
-from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, workflow, workspace
+from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, vat, workflow, workspace
 from ..spend.models import (
-    CATEGORY_GROUPS, CLOSED_STATUSES, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, SpendCategory, SpendCostCenter, SpendFile, SpendVendor,
+    CATEGORY_GROUPS, CLOSED_STATUSES, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, OpexPeriod, SpendCategory, SpendCostCenter, SpendFile, SpendVendor,
 )
 from ..spend.roles import LABELS, effective_role, require_spend
 from ..timeutil import to_iso_utc
@@ -48,7 +49,8 @@ def _detail(db: Session, item: OpexItem) -> Dict[str, Any]:
     linked_ids = [i for i in (item.renewed_from_id,) if i]
     codes_by_id = dict(db.query(OpexItem.id, OpexItem.code).filter(OpexItem.id.in_(linked_ids)).all()) if linked_ids else {}
     succ = db.query(OpexItem.code).filter(OpexItem.renewed_from_id == item.id).scalar()
-    out = service.serialize(item, lk, fiscal.today_vn(), cfg, codes_by_id, succ)
+    periods = db.query(OpexPeriod).filter_by(opex_id=item.id).order_by(OpexPeriod.seq).all()
+    out = service.serialize(item, lk, fiscal.today_vn(), cfg, codes_by_id, succ, periods)
     out["capexProjectCode"] = (db.query(CapexProject.code).filter(CapexProject.id == item.capex_project_id).scalar()
                                if item.capex_project_id else None)
     out["managedByCapex"] = capex.is_managed(item)
@@ -303,6 +305,44 @@ def workflow_summary(fy: Optional[int] = None, user: User = Depends(require_spen
     return workflow.summary(db, fy)
 
 
+@router.post("/opex/periods/suggest", summary="Gợi ý kỳ VAT của khoản Opex")
+def suggest_opex_periods(data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("viewer")),
+                         db: Session = Depends(get_db)):
+    """Periods of [startDate, endDate] cut at fiscal years and rate changes; only a starting point for the form."""
+    cfg = spend_settings.load(db)
+    start, end = service._date(data.get("startDate"), "Ngày bắt đầu", "startDate"), service._date(data.get("endDate"), "Ngày kết thúc", "endDate")
+    if not (2000 <= start.year <= 2100 and 2000 <= end.year <= 2100):
+        raise HTTPException(400, "Ngày phải trong năm 2000–2100.")
+    net = service._money(data.get("amountNet"), "Số tiền trước VAT", "amountNet")
+    try:
+        default = Decimal(str(data.get("vatPct", 10)))
+    except ArithmeticError:
+        raise HTTPException(400, "VAT không hợp lệ.")
+    if not Decimal(0) <= default <= Decimal(100):
+        raise HTTPException(400, "VAT phải từ 0 đến 100%.")
+    try:
+        ps = vat.suggest(start, end, net, cfg.fiscal_start_month, service.vat_calendar(db), default)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"periods": [service.period_view(i, p, cfg.fiscal_start_month) for i, p in enumerate(ps, 1)]}
+
+
+@router.get("/vat-rates", summary="Lịch thuế suất VAT của module Chi phí")
+def get_vat_rates(user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
+    return {"rates": service.vat_rates_out(db)}
+
+
+@router.put("/vat-rates", summary="Lưu lịch thuế suất VAT của module Chi phí")
+def put_vat_rates(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("admin")),
+                  db: Session = Depends(get_db)):
+    before = service.save_vat_rates(db, data.get("rates"), user)
+    db.flush()
+    after = service.vat_rates_out(db)
+    service.audit(db, user, request, "spend.vat_rates.update", before=before, after=after)
+    db.commit()
+    return {"rates": after}
+
+
 @router.post("/opex", summary="Tạo khoản Opex")
 def create_opex(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                 db: Session = Depends(get_db)):
@@ -387,13 +427,15 @@ def update_opex(code: str, request: Request, data: Dict[str, Any] = Body(...),
         raise HTTPException(400, "Thiếu rowVersion.")
     service.bump_version(db, item, version)
     cfg = spend_settings.load(db)
-    before = service.snapshot(item)
-    service.apply_fields(db, item, data, cfg, user, request, creating=False)
+    before = service.snapshot(item, db)
+    periods = service.apply_fields(db, item, data, cfg, user, request, creating=False)
+    service.replace_periods(db, item, periods, cfg)
+    db.flush()
     service.replace_assets(db, item, data.get("assets"))
     item.updated_at, item.updated_by = dt.datetime.utcnow(), user.username
     if item.origin == "capex" and item.status == "planned":
         item.amount_mode = "manual"     # edited by hand: Capex changes no longer overwrite the amount
-    service.audit(db, user, request, "spend.opex.update", code=item.code, changes=service.diff(before, service.snapshot(item)))
+    service.audit(db, user, request, "spend.opex.update", code=item.code, changes=service.diff(before, service.snapshot(item, db)))
     _commit(db)
     return _detail(db, item)
 

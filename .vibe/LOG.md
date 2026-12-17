@@ -43,3 +43,4 @@
 - 17/12 NS-1 /simplify: bỏ kiểm NCC trùng ở apply_fields (dùng resolve_vendor), elif trong transition, gọn test, tách comment DB. Bỏ qua: id #spVendorLbl (rõ hơn), gom khoá chống trùng importer / helper NCC hợp đồng (đổi hành vi, ngoài phạm vi), "—" ở opex_links (truy vấn chỉ lấy tên).
 - 17/12 NS-1 security review: không phát hiện (không route mới, SQL hằng, textContent / esc).
 - 17/12 NS-1: pytest 3200 pass / 7 skip; PR mở, chờ chủ SP duyệt.
+- 17/12 NS-2: Gate 1 BLOCK nhẹ (F1 lịch VAT quá 255 ký tự) → sửa plan, nhận F1–F5; không chạy vòng Gate 1 thứ hai vì mọi điểm là sửa plan rõ ràng, Gate 2 sẽ soi lại. Code trên nhánh cục bộ ns2 (chồng lên NS-1) trong lúc chờ duyệt PR #361.
