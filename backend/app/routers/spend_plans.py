@@ -3,10 +3,12 @@
 Roles: Xem reads; Biên tập creates / edits a draft and submits it; Duyệt approves, returns,
 applies and revises. Every change is written to audit_log in the same transaction."""
 import datetime as dt
+import json
 from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -15,10 +17,12 @@ from .. import downloads
 from ..database import get_db
 from ..features import require_feature
 from ..models import User
-from ..spend import budget_plan as bp, fiscal, service, settings as spend_settings
+from ..shared import xlsx_io
+from ..spend import aop_import, budget_plan as bp, fiscal, service, settings as spend_settings
 from ..spend.models import PLAN_PRIORITIES, BudgetPlan, BudgetPlanLine, SpendCategory, SpendCostCenter, SpendVendor
 from ..spend.roles import has_role, require_spend
 from ..timeutil import to_iso_utc
+from .spend_import import _write
 
 router = APIRouter(prefix="/api/spend/plans", tags=["spend-plans"], dependencies=[Depends(require_feature("spend"))])
 
@@ -85,7 +89,8 @@ def _plan_out(p: BudgetPlan) -> Dict[str, Any]:
 def _line_out(l: BudgetPlanLine, lk: service.Lookups, plan: BudgetPlan) -> Dict[str, Any]:
     cat, ven, cc = lk.categories.get(l.category_id), lk.vendors.get(l.vendor_id), lk.cost_centers.get(l.cost_center_id)
     eff = l.uplift_pct if l.uplift_pct is not None else (plan.uplift_pct if l.source == "renewal" else 0)
-    return {"id": l.id, "source": l.source, "sourceLabel": bp.SOURCE_LABELS.get(l.source, l.source), "sourceCode": l.source_code, "sourceId": l.source_id,
+    return {"id": l.id, "source": l.source, "sourceLabel": bp.SOURCE_LABELS.get(l.source, l.source),
+            "userLine": l.source in bp.USER_SOURCES, "sourceCode": l.source_code, "sourceId": l.source_id,
             "kind": l.kind, "categoryId": l.category_id, "categoryName": cat.name if cat else None,
             "vendorId": l.vendor_id, "vendorName": ven.name if ven else None,
             "costCenterId": l.cost_center_id, "costCenterName": f"{cc.code} — {cc.name}" if cc else None,
@@ -94,7 +99,7 @@ def _line_out(l: BudgetPlanLine, lk: service.Lookups, plan: BudgetPlan) -> Dict[
             "effectiveUpliftPct": float(eff), "amountMode": l.amount_mode, "amountNet": l.amount_net,
             "vatPct": float(l.vat_pct), "amountGross": l.amount_gross, "priority": l.priority,
             "priorityLabel": bp.PRIORITY_LABELS[l.priority], "included": l.included, "note": l.note, "stale": l.stale,
-            "appliedCode": l.applied_code, "detail": l.detail, "updatedAt": to_iso_utc(l.updated_at), "updatedBy": l.updated_by}
+            "appliedCode": l.applied_code, "l8Code": l.l8_code, "detail": l.detail, "updatedAt": to_iso_utc(l.updated_at), "updatedBy": l.updated_by}
 
 
 def _detail(db: Session, p: BudgetPlan, user: User) -> Dict[str, Any]:
@@ -214,7 +219,7 @@ def delete_plan(plan_id: int, request: Request, user: User = Depends(require_spe
 # ---------------------------------------------------------------- lines
 def _apply_line(db: Session, l: BudgetPlanLine, p: BudgetPlan, data: Dict[str, Any], creating: bool) -> None:
     bp.clear_base_changed(l)      # an edit = the user reviewed the line
-    if creating or l.source == "new":
+    if creating or l.source in bp.USER_SOURCES:
         if "kind" in data or creating:
             if data.get("kind") not in ("opex", "capex"):
                 raise HTTPException(400, "Loại dòng phải là Opex hoặc Capex.")
@@ -260,7 +265,7 @@ def _apply_line(db: Session, l: BudgetPlanLine, p: BudgetPlan, data: Dict[str, A
             l.amount_mode = "auto"                      # back to base × (1 + uplift)
         else:
             l.amount_mode, l.amount_net = "manual", service._money(data["amountNet"], "Số tiền kế hoạch")
-    if not l.included and l.source != "new" and not l.note:
+    if not l.included and l.source not in bp.USER_SOURCES and not l.note:
         raise HTTPException(400, "Ghi lý do khi bỏ một dòng khỏi kế hoạch (vd: ngừng dịch vụ, gộp hợp đồng).")
     bp.line_amounts(l, p)
 
@@ -311,13 +316,47 @@ def delete_line(plan_id: int, line_id: int, request: Request, user: User = Depen
     l = db.get(BudgetPlanLine, line_id)
     if not l or l.plan_id != p.id:
         raise HTTPException(404, "Không tìm thấy dòng.")
-    if l.source != "new" and not l.stale:
+    if l.source not in bp.USER_SOURCES and not l.stale:
         raise HTTPException(409, "Dòng gợi ý từ dữ liệu không xoá được — bỏ khỏi kế hoạch (kèm lý do) thay vì xoá.")
     service.audit(db, user, request, "spend.plan.line.delete", plan=bp.plan_label(p), line=l.id, title=l.title, amountGross=l.amount_gross)
     db.delete(l)
     _touch(db, p, user)
     _commit(db)
     return _detail(db, p, user)
+
+
+# ---------------------------------------------------------------- import of the FAD AOP file (NS-4)
+@router.post("/{plan_id}/import-fad/preview", summary="Xem trước nhập file AOP của FAD vào kế hoạch nháp")
+async def import_fad_preview(plan_id: int, request: Request, file: UploadFile = File(...), unit: Optional[int] = Form(None),
+                             user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    data = await xlsx_io.read_upload(request, file)
+
+    def work():
+        p = _plan(db, plan_id)
+        _draft(p)
+        return aop_import.preview(db, p, data, spend_settings.load(db), unit)
+    return await run_in_threadpool(work)
+
+
+@router.post("/{plan_id}/import-fad/commit", summary="Nhập file AOP của FAD vào kế hoạch nháp")
+async def import_fad_commit(plan_id: int, request: Request, file: UploadFile = File(...), choices: str = Form(...),
+                            user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    data = await xlsx_io.read_upload(request, file)
+    try:
+        ch = json.loads(choices)
+    except ValueError:
+        ch = None
+    if not isinstance(ch, dict) or ch.get("rowVersion") is None:
+        raise HTTPException(400, "Lựa chọn nhập không hợp lệ.")
+
+    def work():
+        p = _plan(db, plan_id)
+        _draft(p)
+        _touch(db, p, user, ch["rowVersion"])
+        stats = aop_import.commit(db, p, data, spend_settings.load(db), user, request, ch)
+        db.flush()
+        return {**_detail(db, p, user), "imported": stats}
+    return await _write(db, work, "Dữ liệu vừa bị thay đổi bởi thao tác khác — tải lại và thử lại.")
 
 
 # ---------------------------------------------------------------- procurement dossier
@@ -432,7 +471,7 @@ def move_plan(plan_id: int, command: str, request: Request, data: Dict[str, Any]
         db.flush()
         cols = ("source", "source_id", "source_code", "kind", "category_id", "vendor_id", "cost_center_id", "title", "start_date",
                 "terms", "base_net", "uplift_pct", "amount_mode", "amount_net", "vat_pct", "amount_gross", "priority", "included",
-                "note", "stale", "applied_code", "sort_order", "detail", "plan_assets")
+                "note", "stale", "applied_code", "sort_order", "detail", "plan_assets", "l8_code")
         for l in _lines(db, p):
             db.add(BudgetPlanLine(plan_id=n.id, updated_at=dt.datetime.utcnow(), updated_by=user.username,
                                   **{c: getattr(l, c) for c in cols}))

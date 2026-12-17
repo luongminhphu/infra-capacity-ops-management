@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
+from .spend.budget_plan import SOURCE_LABELS
 from .excel_style import MONEY, _print_setup, _section, _sheet_title, _table, _tile, _widths, _write_rows
 from .timeutil import VN_TZ
 
@@ -54,8 +55,7 @@ def build_plan_xlsx(d: Dict[str, Any]) -> bytes:
     _tile(ws, 4, 7, 2, "Trần ngân sách", _m(cap) if cap is not None else "Không đặt",
           f"vượt {_m(s['overCap'])}" if s["overCap"] else ("trong trần" if cap is not None else ""))
     row = _section(ws, 8, "Theo nguồn và mức ưu tiên", 8)
-    src = [["Gia hạn (đã tính tăng giá)", s["bySource"]["renewal"]], ["Đã ghi nhận trong năm", s["bySource"]["committed"]],
-           ["Dự án Capex", s["bySource"]["capex"]], ["Mới đề xuất", s["bySource"]["new"]],
+    src = [[label, s["bySource"][key]] for key, label in SOURCE_LABELS.items()] + [
            ["Bắt buộc", s["byPriority"]["must"]], ["Nên có", s["byPriority"]["should"]], ["Tuỳ chọn", s["byPriority"]["could"]]]
     row = _write_rows(ws, row, ["Nhóm", "Sau VAT"], src, {2: MONEY}) + 2
     row = _section(ws, row, "Theo quý tài chính (ngày bắt đầu / thanh toán)", 8)
@@ -63,19 +63,19 @@ def build_plan_xlsx(d: Dict[str, Any]) -> bytes:
     _print_setup(ws)
 
     ws = wb.create_sheet("Chi tiết")
-    _sheet_title(ws, "Chi tiết kế hoạch", subtitle, 16)
+    _sheet_title(ws, "Chi tiết kế hoạch", subtitle, 17)
     _widths(ws, {"A": 12, "B": 13, "C": 7, "D": 40, "E": 22, "F": 24, "G": 12, "H": 6, "I": 15, "J": 8, "K": 15, "L": 16,
-                 "M": 11, "N": 9, "O": 40, "P": 13})
+                 "M": 11, "N": 9, "O": 40, "P": 13, "Q": 22})
     cut = set(s.get("cutLineIds") or [])
     rows = [[l["sourceLabel"], l["sourceCode"] or "", l["kind"].upper(), l["title"], l["categoryName"] or "", l["vendorName"] or "",
              dt.date.fromisoformat(l["startDate"]) if l["startDate"] else None, l["terms"], l["baseNet"], l["effectiveUpliftPct"],
              l["amountNet"], l["amountGross"], l["priorityLabel"], "Có" if l["included"] else "Không",
              " · ".join(x for x in (l["note"], l.get("detail") if l["source"] in ("replace", "license") else None) if x)
              + (" · Vượt trần" if l["id"] in cut else "") + (" · Nguồn đã thay đổi" if l["stale"] else ""),
-             l["appliedCode"] or ""] for l in d["lines"]]
+             l["appliedCode"] or "", l.get("l8Code") or ""] for l in d["lines"]]
     _rows_table(ws, 4, "KeHoach", ["Nguồn", "Mã gốc", "Loại", "Nội dung", "Loại chi phí", "Nhà cung cấp", "Bắt đầu", "Kỳ",
                                    "Hiện tại (trước VAT)", "% tăng", "Kế hoạch (trước VAT)", "Kế hoạch (sau VAT)",
-                                   "Ưu tiên", "Đưa vào", "Ghi chú", "Đã tạo"], rows,
+                                   "Ưu tiên", "Đưa vào", "Ghi chú", "Đã tạo", "Mã L8"], rows,
                 {7: "DD/MM/YYYY", 9: MONEY, 10: PCT, 11: MONEY, 12: MONEY})
     _print_setup(ws)
 

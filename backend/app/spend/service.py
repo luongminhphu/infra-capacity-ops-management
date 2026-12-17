@@ -90,6 +90,11 @@ def gross_of(net: int, vat_pct: Decimal) -> int:
     return int((Decimal(net) * (Decimal(100) + Decimal(vat_pct)) / Decimal(100)).quantize(Decimal(1), ROUND_HALF_UP))
 
 
+def net_of(gross: Any, vat_pct: Any) -> int:
+    """Inverse of gross_of: an after-VAT amount back to net whole đồng (HALF_UP)."""
+    return int((Decimal(gross) * 100 / (100 + Decimal(vat_pct))).quantize(Decimal(1), ROUND_HALF_UP))
+
+
 def money_vn(v: Optional[int]) -> str:
     return "—" if v is None else f"{v:,}".replace(",", ".") + " đ"
 
@@ -549,7 +554,7 @@ def bump_version(db: Session, obj: Any, expected: Any = None, message: str = STA
     Callers must not also do `obj.row_version += 1`."""
     try:
         exp = obj.row_version if expected is None else int(expected)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise HTTPException(400, "rowVersion không hợp lệ.")
     model = type(obj)
     res = db.execute(update(model).where(model.id == obj.id, model.row_version == exp)
