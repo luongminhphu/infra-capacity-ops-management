@@ -203,6 +203,8 @@ def create_contract(request: Request, data: Dict[str, Any] = Body(...), user: Us
         c.value_amount, c.value_note = payment_ops.positive_money(data["value"]), service._text(data.get("valueNote"), "nguồn giá trị", 255)
     if data.get("vendorId") or data.get("vendorName"):
         c.vendor_id = service.resolve_vendor(db, data, user, request)
+    if opex_code and c.vendor_id is None:
+        _bad("Chọn nhà cung cấp cho hợp đồng.", "vendorName")
     c.code = codes.next_code(db, "contract", year)
     db.add(c)
     db.flush()

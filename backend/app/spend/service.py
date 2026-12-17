@@ -231,8 +231,12 @@ def find_vendor(db: Session, name: str) -> Optional[SpendVendor]:
     return None
 
 
-def resolve_vendor(db: Session, data: Dict[str, Any], user: User, request: Optional[Request]) -> int:
-    """vendorId, or vendorName (an unknown name creates the vendor — same normalised name reuses it)."""
+def resolve_vendor(db: Session, data: Dict[str, Any], user: User, request: Optional[Request],
+                   required: bool = True) -> Optional[int]:
+    """vendorId, or vendorName (an unknown name creates the vendor — same normalised name reuses it).
+    `required=False`: neither given -> None (a planned item may have no vendor yet)."""
+    if not required and not data.get("vendorId") and not str(data.get("vendorName") or "").strip():
+        return None
     if data.get("vendorId"):
         v = db.get(SpendVendor, int(data["vendorId"]))
         if not v:
@@ -287,7 +291,11 @@ def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSe
     item.category_id = checked_category(db, data.get("categoryId"))
     item.title = _text(data.get("title"), "nội dung dịch vụ", 255, required=True, field="title")
     item.description = _text(data.get("description"), "mô tả", 5000, field="description")
-    item.vendor_id = resolve_vendor(db, data, user, request)
+    status = (data.get("status") or "active") if creating else item.status
+    if creating and status not in ("planned", "active"):
+        _bad("Khoản mới chỉ có thể là Dự kiến hoặc Đang hiệu lực.")
+    if creating or "vendorId" in data or "vendorName" in data:     # editing: a body without the vendor keeps it
+        item.vendor_id = resolve_vendor(db, data, user, request, required=(status == "active"))
     if creating or "contractRef" in data:     # the edit form omits the box once a contract is attached: keep the old value
         item.contract_ref = _text(data.get("contractRef"), "mã hợp đồng", 64, field="contractRef")
     item.po_ref = _text(data.get("poRef"), "mã PO", 64, field="poRef")
@@ -319,9 +327,6 @@ def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSe
     item.owner_name = checked_owner_name(data.get("ownerName"))
     item.owner_email = checked_owner_email(data.get("ownerEmail"))
     if creating:
-        status = data.get("status") or "active"
-        if status not in ("planned", "active"):
-            _bad("Khoản mới chỉ có thể là Dự kiến hoặc Đang hiệu lực.")
         item.status = status
 
 
@@ -405,8 +410,21 @@ def mark_renewed(db: Session, item: OpexItem, new: OpexItem, user: User, request
     audit(db, user, request, "spend.opex.renew", code=item.code, newCode=new.code, status=[before, item.status])
 
 
+def ensure_vendor_for_active(db: Session, item: OpexItem, user: User, request: Optional[Request]) -> None:
+    """An item without a vendor may become active only when exactly one vendor appears on its contracts."""
+    if item.vendor_id is not None:
+        return
+    ids = {v for (v,) in db.query(Contract.vendor_id).filter(Contract.opex_id == item.id, Contract.vendor_id.isnot(None))}
+    if len(ids) != 1:
+        raise HTTPException(409, "Chọn nhà cung cấp cho khoản trước khi chuyển sang Đang hiệu lực.")
+    item.vendor_id = ids.pop()
+    audit(db, user, request, "spend.opex.vendor_from_contract", code=item.code, vendorId=item.vendor_id)
+
+
 def unmark_renewed(db: Session, pred: OpexItem, status: str, user: User, request: Optional[Request], **detail) -> None:
     """Give `pred` back its pre-renewal `status` (undo of `mark_renewed`), audit."""
+    if status == "active":
+        ensure_vendor_for_active(db, pred, user, request)
     bump_version(db, pred)
     pred.status = status
     pred.updated_at, pred.updated_by = dt.datetime.utcnow(), user.username
@@ -447,6 +465,10 @@ def transition(db: Session, item: OpexItem, command: str, user: User, request: O
     if item.status not in allowed:
         raise HTTPException(409, f"Không thể thực hiện thao tác này khi khoản đang ở trạng thái “{STATUS_LABELS[item.status]}”.")
     before = item.status
+    if command == "reactivate" and item.vendor_id is None:
+        target = "planned"                    # only a planned item can lack a vendor: give that state back
+    elif target == "active":
+        ensure_vendor_for_active(db, item, user, request)
     item.status = target
     if command == "confirm":
         item.confirmed_at, item.confirmed_by = dt.datetime.utcnow(), user.username

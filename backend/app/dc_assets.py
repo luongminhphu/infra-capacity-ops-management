@@ -453,11 +453,11 @@ def opex_links(db: Session, keys: Iterable[str]) -> Dict[str, List[Dict[str, Any
     q = (db.query(OpexAsset.serial, OpexItem, SpendCategory.grp, SpendCategory.name, SpendVendor.name)
          .join(OpexItem, OpexItem.id == OpexAsset.opex_id)
          .join(SpendCategory, SpendCategory.id == OpexItem.category_id)
-         .join(SpendVendor, SpendVendor.id == OpexItem.vendor_id))
+         .outerjoin(SpendVendor, SpendVendor.id == OpexItem.vendor_id))
     for serial, o, grp, cat_name, vendor in q:
         k = serial_key(serial)
         if k in wanted and not any(x["id"] == o.id for x in out[k]):
-            out[k].append({"id": o.id, "code": o.code, "title": o.title, "grp": grp, "category": cat_name, "vendor": vendor,
+            out[k].append({"id": o.id, "code": o.code, "title": o.title, "grp": grp, "category": cat_name, "vendor": vendor or "—",
                            "start": o.start_date, "end": o.end_date, "status": o.status, "contractRef": o.contract_ref,
                            "fiscalYear": o.fiscal_year})
     return out

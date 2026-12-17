@@ -403,9 +403,6 @@ def apply(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User, request
     for l in lines:
         start = l.start_date or ys
         if l.kind == "opex":
-            if l.vendor_id is None:
-                out["skipped"].append(f"{l.title}: thiếu nhà cung cấp")
-                continue
             assets = _line_assets(db, l, ys, _ye)
             if len(assets) > service.MAX_ASSETS:
                 out["skipped"].append(f"{l.title}: {len(assets)} thiết bị, vượt {service.MAX_ASSETS} của một khoản — tách dòng")
