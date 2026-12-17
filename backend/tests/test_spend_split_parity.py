@@ -1,4 +1,4 @@
-"""spShare / spSplit / spInstalmentAmount (frontend/js/views/spend.js) give the same amounts as spend/payments.share / split and
+"""spShare / spSplit / spInstalmentAmount (frontend/js/views/spend.js) give the same amounts as shared/money.share / split and
 the instalment API."""
 import json
 import os
@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from app.spend import payments  # noqa: E402
+from app.shared import money  # noqa: E402
 
 from test_spend_opex import _opex, admin, app_, editor  # noqa: E402,F401  (fixtures)
 
@@ -55,7 +55,7 @@ def _js(calls):
 def test_split_parity():
     got = _js([["spSplit", v, [float(w) for w in ws]] for v, ws in CASES])
     for (v, ws), g in zip(CASES, got):
-        want = payments.split(v, [Decimal(w) for w in ws])
+        want = money.split(v, [Decimal(w) for w in ws])
         assert g == want, (v, ws, g, want)
         assert sum(g) == v
 

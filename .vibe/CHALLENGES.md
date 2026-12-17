@@ -1,3 +1,17 @@
+# CHALLENGES — NS-3 phân bổ năm tài chính (17/12)
+Gate 1 vòng 1: BLOCK.
+## F1 [Blocker] committed phần năm + renewal cả kỳ = 1,5 lần; hai dòng xoá nhau khi Làm mới — Accepted: gộp 3a + 3b một PR, renewal chỉ phần năm, bỏ hoán đổi trong refresh, test refresh hai lần (D-NS3-5).
+## F2 [Major] kế hoạch duyệt trước so với thực tế dồn tích — Accepted (ii): ghi chú trên trang; dòng đã Áp dụng so với cả khoản (D-NS3-6).
+## F3 [Major] khoản renewed vắt năm sót committed — Accepted (D-NS3-5).
+## F4 [Major] execution.for_report vỡ khi một khoản có hai dòng — Accepted: gộp theo mã, paid / scheduled theo năm của ngày (D-NS3-4).
+## F5 [Major] quy tắc FY sửa tay bật ngoài ý — Accepted rẻ: form xoá ô FY khi đổi ngày bắt đầu; đổi tháng bắt đầu năm ghi tài liệu; không thêm cột.
+## F6 [Minor] đếm khoản / nhãn phần năm / VAT hiệu dụng — Accepted (D-NS3-3, D-NS3-5, D-NS3-6).
+## F7 [Minor] showback / danh sách / workflow theo fiscal_year — Ngoài phạm vi, ghi PLAN.
+Gate 1 vòng 2: PASS WITH CONCERNS — N1 (renewal chỉ planned / active, bỏ one_time), N2 (manual đổi cơ sở → stale), N3 (renewal cộng phần năm
+khoản nguồn khi không có committed), N4 (paid / scheduled phân theo tỷ lệ phần năm thay vì theo ngày), N5 (committed = cả tập OPEX_SPENT) Accepted
+vào D-NS3-4..6; N6 chấp nhận + tài liệu; Q1 không buộc Làm mới, ghi chú trang đủ.
+## Q1 năm đã đóng sổ đổi số — chủ SP đã chốt chia theo ngày (thẻ 17/12, ghi rõ số năm cũ đổi). Q2 lọc số tiền theo cả khoản. Q3 có kỳ thì kỳ thắng FY (như NS-2).
+
 # CHALLENGES — NS-2 VAT theo kỳ (17/12)
 Gate 1: BLOCK (nhẹ, sửa plan).
 ## F1 [Blocker] lịch VAT trong app_settings vượt 255 ký tự — Accepted: bảng `spend_vat_rates` (D-NS2-2).

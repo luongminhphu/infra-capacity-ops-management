@@ -1,6 +1,5 @@
 """Chi phí & Hợp đồng — shared payment operations (router and Excel importer call the same code)."""
 import datetime as dt
-from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 
 from fastapi import HTTPException, Request
@@ -15,18 +14,6 @@ from .models import Contract, ContractPayment, PaymentDocument, SpendFile
 
 STATUS_LABELS = {"pending": "Chờ hồ sơ", "submitted": "Đã nộp hồ sơ", "paid": "Đã thanh toán"}
 DUE_SOON_DAYS = 30
-
-
-def share(value: int, part: Decimal, whole: Decimal = Decimal(100)) -> int:
-    """value x part / whole in whole đồng, ROUND_HALF_UP (the only rounding rule of instalment amounts)."""
-    return int((Decimal(value) * Decimal(part) / Decimal(whole)).quantize(Decimal(1), ROUND_HALF_UP))
-
-
-def split(value: int, weights: List[Decimal]) -> List[int]:
-    """Amounts proportional to `weights`; the last one takes the rounding remainder so the sum is exactly `value`."""
-    whole = sum(weights)
-    out = [share(value, w, whole) for w in weights[:-1]]
-    return out + [value - sum(out)]
 
 
 def mark_paid_legacy(db: Session, user: User, request: Optional[Request], contract: Contract, payment: ContractPayment,

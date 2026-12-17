@@ -98,8 +98,53 @@ Phân bổ theo năm trong báo cáo / kế hoạch vs thực tế / dòng kế 
 | NS2-T2 | model `opex_periods` + service / route / settings + test API | Cao (schema, tiền) | todo |
 | NS2-T3 | form Opex + chi tiết + Cài đặt Chi phí + tài liệu | TB | todo |
 ## NS-4 (đã có 2 file mẫu AOP của FAD trong uploads của thread — dữ liệu thật: chỉ đọc cấu trúc, không commit, fixture dùng số giả): nhập Excel theo mẫu FAD vào Ngân sách năm sau — yêu cầu chủ SP 17/12, làm sau NS-3.
-## NS-3 (phác, Gate 1 riêng): báo cáo / tổng quan / kế hoạch vs thực tế đọc theo kỳ rơi vào năm (khoản không kỳ chia theo ngày lúc đọc — NS-2 Gate 1 Q2;
-   `fiscal_year` sửa tay của khoản chỉ áp cho kỳ ngầm); dòng gia hạn tách kỳ theo lịch VAT mới, `vat_pct` bình quân không dùng để tính lại tiền (F3).
+## NS-3 — Phân bổ theo năm tài chính (PR 3; gộp 3a + 3b sau Gate 1 F1 để main không có số lệch cơ sở)
+# Mục tiêu
+Báo cáo ngân sách, baseline / dòng committed / dòng gia hạn của Kế hoạch năm sau và Kế hoạch so với thực tế tính Opex theo KỲ DỊCH VỤ:
+phần của khoản rơi vào năm tài chính. Khoản có kỳ = tổng kỳ của năm; khoản chưa có kỳ = chia theo ngày (chủ SP chốt 17/12, thẻ quyết
+định; số năm cũ đổi là chấp nhận), trừ khi năm tài chính sửa tay khác năm của ngày bắt đầu → cả khoản vào năm đó.
+Ví dụ PureStorage: 456.828.120 vào 2026, 938.268.100 vào 2027.
+# Ngoài phạm vi
+Danh sách Opex lọc theo năm + đếm bước quy trình (`routers/spend.py:228`, `workflow.summary`) giữ theo `fiscal_year` của khoản; Showback
+(`showback/service.py:98`) giữ; Capex (một thuế suất, theo năm dự án); NS-4.
+# Quyết định
+- D-NS3-1: `spend/alloc.py` thuần `shares(start, end, fiscal_year, net, gross, periods, fsm) -> {fy: (net, gross)}`; chia theo ngày bằng
+  `payments.split` (dư vào năm cuối), net và gross chia riêng. FY sửa tay = `fiscal_year != fiscal.fiscal_year(start, fsm)`
+  (F5: form xoá ô FY khi đổi ngày bắt đầu mà FY đang bằng FY suy ra của ngày cũ; đổi tháng bắt đầu năm → ghi tài liệu). Chia theo ngày
+  khác số sau khi bấm Tách (chia net rồi tính VAT từng kỳ) — chủ ý, có test (A1).
+- D-NS3-2: `alloc.year_amounts(db, years, statuses, q_filters)`: SQL chồng lấn [ys min, ye max] HOẶC `fiscal_year IN years`; kỳ nạp bằng
+  join / cùng điều kiện; trả list (item, fy, net, gross). Một nguồn cho report / baseline / suggest / actuals.
+- D-NS3-3: báo cáo ngân sách một dòng mỗi (khoản, năm), `amountGross` = phần năm, thêm `itemGross` + `split`; bộ lọc số tiền so với
+  `itemGross` (Q2: "khoản lớn" theo cả khoản); danh sách sắp hết hạn giữ cả khoản (`_rows` chế độ `fiscalYears=None`); đếm "khoản"
+  (fromCapex, planned_next) theo mã khác nhau (F6).
+- D-NS3-4 (F4, Gate 1 v2 N4): `execution.for_report` gộp theo mã một lần (totals cả khoản như cũ); `byYear.scheduled / paid` của khoản
+  chia năm = phân theo tỷ lệ phần năm của khoản (`payments.split`, mọi năm của khoản rồi mới giữ năm trong bộ lọc), khoản một năm / Capex
+  như cũ; chú thích trang / PDF / Excel đổi thành "phân theo phần năm của khoản".
+- D-NS3-5 (F1, F3, v2 N1/N2/N5): Kế hoạch năm Y theo dồn tích: dòng committed = phần năm Y (> 0) của mọi khoản `OPEX_SPENT` (planned /
+  active / renewed) — cùng tập `year_amounts` với baseline / actuals, `grossExact` = phần năm, `baseNet` = net phần năm, VAT hiệu dụng của phần năm cho sửa tay / uplift; dòng renewal
+  CHỈ từ khoản planned / active, bỏ `one_time` = các kỳ dự kiến tiếp sau `end_date` chồng lấn Y, chỉ phần rơi vào Y (net chia theo ngày), thuế suất = lịch tại ngày đầu phần đó (mặc
+  định = thuế suất kỳ cuối / của khoản; shortcut: lịch đổi giữa phần năm không tách). Một khoản có thể có cả hai dòng: bỏ logic hoán đổi
+  renewal ↔ committed trong `refresh`; dòng sửa tay (manual) mà `base_net` đổi → `stale` + detail "cơ sở đổi theo kỳ dịch vụ" (N2);
+  test refresh hai lần ra cùng số dòng / tổng (A2), chuỗi 2 bậc, khoản quarterly. Baseline Y-1 cũng dồn tích. Khoản FY sửa tay: committed
+  cả khoản, renewal chia ngày — chồng nhỏ chấp nhận (N6).
+- D-NS3-6 (F2, v2 N3): actuals: dòng committed / renewal / ngoài kế hoạch = phần năm; dòng renewal cộng thêm phần năm của chính khoản
+  nguồn khi kế hoạch không có dòng committed cùng `source_id` (kế hoạch duyệt trước NS-3); dòng đã Áp dụng (new, …) = cả khoản sinh ra như cũ (dòng
+  mới người nhập là chi phí của khoản). Trang Kế hoạch so với thực tế ghi một dòng: "Thực tế tính theo kỳ dịch vụ (phần rơi vào năm); kế
+  hoạch duyệt trước 17/12/2026 tính cả kỳ." Dòng committed / renewal ở trang Kế hoạch + Excel ghi "phần năm".
+- D-NS3-7 (NS-2 G2-Q1): tờ trình / PDF / Excel Opex in "8 % · 10 %" (các thuế suất của kỳ) thay VAT bình quân.
+- D-NS3-8 (NS-2 G2-F6): test khôi phục bản sao lưu cũ không có `opex_periods` + xuất / khôi phục khoản có kỳ.
+# Tiêu chí hoàn thành
+- [ ] test alloc: PureStorage {2026: 456.828.120, 2027: 938.268.100}; khoản không kỳ 01/07/2026–30/06/2027 chia theo ngày, tổng đúng; FY sửa tay → một năm.
+- [ ] test kế hoạch FY 2027 với khoản yearly 01/07/2026–30/06/2027 = 0,5 committed + 0,5 renewal (không 1,5); refresh hai lần không đổi.
+- [ ] test báo cáo FY 2026 + 2027 (dòng, đếm khoản, execution theo năm), baseline, actuals.
+- [ ] `python -m pytest tests -q` pass; pyflakes; /simplify; /security-review; giao diện 1440 / 390.
+# Task
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| NS3-T1 | `alloc.py` thuần + `year_amounts` + test | Cao (tiền) | todo |
+| NS3-T2 | report `_rows` / build + execution.for_report + test | Cao (tiền) | todo |
+| NS3-T3 | budget_plan suggest (committed / renewal) + refresh + baseline + actuals + test | Cao (tiền) | todo |
+| NS3-T4 | form FY, nhãn "phần năm" trang / PDF / Excel, tờ trình VAT, test sao lưu, tài liệu | TB | todo |
 
 # PLAN DG — Nhóm thiết bị tự định nghĩa + xoá mã cũ (16/12) — xong, xem HISTORY "DG"
 
