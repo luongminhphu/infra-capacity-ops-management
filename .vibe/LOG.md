@@ -50,3 +50,4 @@
 - 17/12 NS-2: pytest 3217 pass / 7 skip (16 phút). Chờ PR #361 merge rồi đưa NS-2 lên nhánh mới từ main.
 - 17/12 NS-3: Gate 1 v1 BLOCK (F1 đếm 1,5) → gộp 3a+3b; v2 PASS WITH CONCERNS, N1–N5 vào plan. Chủ SP chốt khoản không kỳ chia theo ngày.
 - 17/12 NS-3 Gate 2: BLOCK (F1 chia 0) → F1, F2, F4, F5, F6 sửa + 4 test; F3 hoãn.
+- 17/12 NS-3: /simplify 9 sửa, security không phát hiện, UI 1440/390 sạch; pytest 3242 pass / 7 skip (16 phút).
