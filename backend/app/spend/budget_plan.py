@@ -54,7 +54,8 @@ STATUS_LABELS = {"draft": "Nháp", "submitted": "Chờ duyệt", "approved": "Đ
 SOURCE_LABELS = {"renewal": "Gia hạn", "committed": "Đã ghi nhận", "capex": "Dự án Capex", "replace": "Thay thế thiết bị",
                  "extend": "Dùng tiếp thiết bị", "warranty": "Bảo hành Dell", "capacity": "Mở rộng ảo hoá",
                  "license": "License host mới",
-                 "lifecycle": "Hết hỗ trợ ESXi / vCenter", "new": "Mới đề xuất"}
+                 "lifecycle": "Hết hỗ trợ ESXi / vCenter", "fad": "FAD", "new": "Mới đề xuất"}
+USER_SOURCES = ("new", "fad")              # typed / imported in the plan: refresh keeps them, the user may delete them
 APPLIED_SOURCES = ("new", "replace", "extend", "warranty", "capacity", "license", "lifecycle")            # lines that become a real Opex / Capex once the plan is approved
 PRIORITY_LABELS = {"must": "Bắt buộc", "should": "Nên có", "could": "Tuỳ chọn"}
 PRIORITY_RANK = {"must": 0, "should": 1, "could": 2}
@@ -209,7 +210,7 @@ def refresh(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User,
     only = {only} if isinstance(only, str) else (set(only) if only is not None else None)
     sugg = {(s["source"], s["sourceId"]): s for s in suggest(db, plan.fiscal_year, cfg) if only is None or s["source"] in only}
     lines = db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == plan.id).all()
-    by_key = {(l.source, l.source_id): l for l in lines if l.source != "new" and (only is None or l.source in only)}
+    by_key = {(l.source, l.source_id): l for l in lines if l.source not in USER_SOURCES and (only is None or l.source in only)}
     stats = {"added": 0, "updated": 0, "removed": 0, "stale": 0}
     now = dt.datetime.utcnow()
     order = max([l.sort_order for l in lines] or [0])

@@ -51,3 +51,6 @@
 - 17/12 NS-3: Gate 1 v1 BLOCK (F1 đếm 1,5) → gộp 3a+3b; v2 PASS WITH CONCERNS, N1–N5 vào plan. Chủ SP chốt khoản không kỳ chia theo ngày.
 - 17/12 NS-3 Gate 2: BLOCK (F1 chia 0) → F1, F2, F4, F5, F6 sửa + 4 test; F3 hoãn.
 - 17/12 NS-3: /simplify 9 sửa, security không phát hiện, UI 1440/390 sạch; pytest 3242 pass / 7 skip (16 phút).
+- 17/12 NS-3 merged #363 (1453886). NS-4: chủ SP chọn 'nhập thành dòng kế hoạch'; plan viết, gửi Gate 1.
+- 17/12 NS-4 Gate 1 v1 BLOCK (F1 1,5 lần, F2 Áp dụng sinh Opex) → plan sửa: nguồn fad, đích = tập dòng, nhập lại thay dòng fad; hỏi chủ SP VAT.
+- 17/12 NS-4 Gate 1 v2 BLOCK (refresh xoá dòng fad, fad+ICO đếm hai lần) → nhận hết vào D-NS4-10..13; hết 2 vòng, không còn Blocker mở → code.

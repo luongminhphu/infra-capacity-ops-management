@@ -900,7 +900,7 @@ class RenovationCost(Base):
 
 # ---------------------------------------------------------------- Kế hoạch ngân sách năm sau (docs/design/spend-budget-plan.md)
 PLAN_STATUSES = ("draft", "submitted", "approved", "superseded")
-PLAN_LINE_SOURCES = ("renewal", "committed", "capex", "replace", "extend", "warranty", "capacity", "license", "lifecycle", "new")
+PLAN_LINE_SOURCES = ("renewal", "committed", "capex", "replace", "extend", "warranty", "capacity", "license", "lifecycle", "fad", "new")
 PLAN_PRIORITIES = ("must", "should", "could")
 
 
@@ -938,9 +938,9 @@ class BudgetPlanLine(Base):
     amount_mode 'auto' follows base × (1 + uplift); 'manual' keeps the amount typed by the user."""
     __tablename__ = "budget_plan_lines"
     __table_args__ = (
-        # v6: "license" added (license of the new hosts, Nhu cầu hạ tầng → Kế hoạch năm sau); older ck_bpl_source / _v2 .. _v5
+        # v7: "fad" added (lines imported from the FAD AOP file, spend/aop_import.py); older ck_bpl_source / _v2 .. _v6
         # are dropped by database._drop_retired_checks().
-        CheckConstraint(_in("source", PLAN_LINE_SOURCES), name="ck_bpl_source_v6"),
+        CheckConstraint(_in("source", PLAN_LINE_SOURCES), name="ck_bpl_source_v7"),
         CheckConstraint(_in("kind", ("opex", "capex")), name="ck_bpl_kind"),
         CheckConstraint(_in("priority", PLAN_PRIORITIES), name="ck_bpl_priority"),
         CheckConstraint("amount_mode IN ('auto', 'manual')", name="ck_bpl_amount_mode"),
@@ -977,6 +977,7 @@ class BudgetPlanLine(Base):
     applied_code = Column(String(20), nullable=True)    # OPX / CPX created from a `new` line once the plan is approved
     detail = Column(String(1000), nullable=True)        # what the source says (devices to replace, renewal end …)
     plan_assets = Column(Text, nullable=True)           # JSON [{serial, description}] frozen at refresh: devices of the Opex a warranty / extend line creates
+    l8_code = Column(String(255), nullable=True)        # FAD L8 codes (", "-separated) of the AOP rows this line was matched with / created from
     sort_order = Column(Integer, nullable=False, default=0)
     updated_at = Column(DateTime, nullable=False, default=utcnow)
     updated_by = Column(String(255), nullable=True)

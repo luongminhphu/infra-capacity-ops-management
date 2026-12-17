@@ -97,7 +97,72 @@ Phân bổ theo năm trong báo cáo / kế hoạch vs thực tế / dòng kế 
 | NS2-T1 | `vat.py` thuần + test | Cao (tiền) | todo |
 | NS2-T2 | model `opex_periods` + service / route / settings + test API | Cao (schema, tiền) | todo |
 | NS2-T3 | form Opex + chi tiết + Cài đặt Chi phí + tài liệu | TB | todo |
-## NS-4 (đã có 2 file mẫu AOP của FAD trong uploads của thread — dữ liệu thật: chỉ đọc cấu trúc, không commit, fixture dùng số giả): nhập Excel theo mẫu FAD vào Ngân sách năm sau — yêu cầu chủ SP 17/12, làm sau NS-3.
+## NS-4 — Nhập file AOP của FAD vào Ngân sách năm sau (PR 4)
+# Mục tiêu
+Kế hoạch nháp năm Y nhận file AOP của FAD (.xlsx): mỗi dòng có mã L8 thành một dòng kế hoạch giữ mã L8; dòng trùng gợi ý ICO
+được đánh dấu ở bước xem trước để chọn giữ bên nào (chủ SP chọn phương án "Nhập thành dòng kế hoạch", thẻ 17/12).
+# Cấu trúc file (đọc từ 2 mẫu thật, không chép số; fixture dùng số giả)
+- Sheet "Ngân sách"; dòng tiêu đề có "L8 Code" + "Categories" (cột C / D); nhóm = dòng có số La Mã ở cột A + tên ở cột B
+  (Information Service, HW - Maintenance, SW - Maintenance, Network, One-off, Operation services, Office Tool, Depreciation IT,
+  Equipment Replacement (EOL), NEW INVESTMENT …, NEW OPERATION …); dòng TOTAL cuối.
+- Cột năm: tiêu đề đúng "Y<năm>" (có cả "Y2026 (F)" ở khối thực hiện — bỏ). Vị trí cột khác nhau giữa các năm (V vs T).
+- Đơn vị khác nhau: một mẫu "Đvt: triệu đồng" (số ~10^3), mẫu kia đồng (~10^9). Ô số có thể là công thức (đọc giá trị đã tính).
+- Mã L8 có thể là danh sách "A, B, C"; cùng mã lặp ở nhóm khác (175 mã / 187 dòng). Cột "Phụ trách" (AA) có ở một mẫu.
+# Ngoài phạm vi
+Sheet "New" (dự án mới, tỷ đồng) · xuất ngược ra mẫu FAD · cột 2028–2030 · sửa mẫu FAD.
+# Quyết định (sửa sau Gate 1 v1)
+- D-NS4-1: preview → commit hai bước, cùng file gửi lại (như `spend_import`); preview trả `sha256` file + `rowVersion` kế hoạch,
+  commit kiểm cả hai (`_touch(..., expected)`) và mọi id dòng đích thuộc kế hoạch. Chỉ kế hoạch nháp, quyền Chi phí editor.
+  Upload `xlsx_io.read_upload` (10 MB, chặn zip-bomb), tìm sheet "Ngân sách" theo tên (norm_text), `max_cols` ≥ 60, ≤ 2000 dòng,
+  tổng dòng kế hoạch ≤ `MAX_LINES`.
+- D-NS4-2: cột năm = tiêu đề đúng "Y<năm kế hoạch>" (bỏ "Y… (F)"); 0 cột hoặc ≥ 2 cột khớp → 400. Dòng nhóm = số La Mã ở cột A;
+  dòng con không có mã L8 → bỏ, báo số dòng; dòng "TOTAL" bỏ.
+- D-NS4-3: đơn vị: dòng "Đvt" (norm_text) chứa "trieu" → 10^6, "ty" / "ti" → 10^9, "dong" → 1; không thấy → bắt chọn ở preview
+  (không mặc định). Commit nhận đơn vị người dùng chốt. Nhân bằng `Decimal(str(v))`, HALF_UP về đồng, qua `service._money`.
+  Preview hiện tổng FAD sau quy đổi cạnh tổng kế hoạch ICO hiện tại; tỷ lệ ngoài 0,1–10 → commit cần `confirmScale`.
+- D-NS4-4: VAT theo câu trả lời chủ SP (thẻ 17/12, chờ). Loại: nhóm có "depreciation" → mặc định `skip` (khấu hao tài sản đã mua,
+  không phải khoản chi); "investment" → Capex; còn lại Opex. Loại chi phí chọn một lần mỗi nhóm FAD ở preview, mặc định category
+  trùng tên (norm_text), không có thì bắt chọn.
+- D-NS4-5: nguồn dòng mới `fad` (PLAN_LINE_SOURCES, CHECK `ck_bpl_source_v7`, v6 vào RETIRED_CHECKS, nhãn "FAD"); KHÔNG nằm trong
+  `APPLIED_SOURCES` — Áp dụng kế hoạch không sinh Opex / Capex từ dòng FAD (G1-F2). Dòng FAD xoá được như dòng `new`.
+  Cột additive `budget_plan_lines.l8_code` String(255) nullable; `revise` chép theo (`cols`), `_line_out.l8Code`, Excel Chi tiết.
+  Không thêm `opex_items.budget_code` (G1-F3).
+- D-NS4-6: ghép dòng FAD ↔ dòng ICO: đích = TẬP dòng ICO cùng khoản nguồn (committed + renewal của một Opex, G1-F1). Gợi ý:
+  (1) dòng ICO của kế hoạch có `l8_code` giao với tập mã L8 của dòng FAD (tách dấu phẩy); (2) kế hoạch năm trước có dòng
+  cùng `source`/`source_id` mang mã đó; (3) `difflib` ≥ 0,8 trên norm_text tiêu đề. Người dùng chọn tay đích bất kỳ (một khoản
+  nguồn hoặc một dòng không có nguồn) ở preview. Lựa chọn: `ico` (chia số FAD net cho các dòng đích theo `base_net` bằng
+  `money.split`, mỗi dòng `manual` + `l8_code`; tổng = số FAD) · `fad` (thêm dòng nguồn `fad`) · `skip`. Mặc định: có gợi ý → `ico`,
+  không → `fad`; số 0 / trống → `skip`. Một dòng ICO chỉ là đích của một dòng FAD (trùng → lỗi preview).
+- D-NS4-7: nhập lại = thay toàn bộ dòng nguồn `fad` của kế hoạch (preview báo "N dòng FAD hiện có sẽ được thay", sửa tay trên đó mất).
+  Dòng ICO từng nhận số FAD mà lần này không là đích: giữ nguyên, preview liệt kê.
+- D-NS4-8: mọi dòng có mã L8 trống / 0 ở cột năm → 400 "mở bằng Excel rồi lưu lại" (ô công thức không có giá trị cache). Ô chữ ở cột
+  số = lỗi dòng.
+- D-NS4-10 (G1 v2): `USER_SOURCES = ("new", "fad")` thay mọi chỗ `== / != "new"` (refresh `by_key`, `_apply_line` sửa tiêu đề / loại /
+  category / baseNet, lý do bỏ dòng, xoá dòng, JS `isNew`). Dòng `fad`: `base_net` = số FAD, `amount_mode="auto"`, `uplift_pct=0`,
+  `start_date` = ngày đầu năm, `terms=1`. `BP_SOURCE.fad`, Excel "Theo nguồn" lặp theo `SOURCE_LABELS`, dossier xếp `fad` cùng nhóm `new`.
+- D-NS4-11 (G1 v2 F2): `fad` chỉ cho dòng FAD không có đích; dòng có đích chỉ `ico` / `skip`. Commit trả 400 nếu thêm dòng `fad` mà còn
+  dòng ICO `included` mang `l8_code` giao mã của nó. Preview hiện tổng FAD, tổng dòng ICO đã nhận số FAD và tổng dòng ICO Opex chưa là
+  đích (để thấy phần chồng).
+- D-NS4-12 (G1 v2 F3, F4): nhiều dòng FAD được cùng một đích (đích nhận tổng). Chia chỉ cho dòng đích `included` và không stale, thứ tự
+  (sort_order, id); tập rỗng → lỗi preview. Dòng committed chuyển `manual` mất `grossExact` (G2-F3 NS-3, ghi tài liệu).
+- D-NS4-13 (G1 v2 F5): dòng `fad` không có thực tế (actual = 0), khoản tạo tay sau đó vào "ngoài kế hoạch" — ghi tài liệu + nhãn;
+  gắn tay khoản thật vào dòng FAD → Hoãn. `renewalUplift` / `byQuarter` với dòng FAD: ghi tài liệu. Rollback pod cũ thêm lại CHECK v6:
+  ghi bước kiểm `pg_constraint` trong PR.
+- D-NS4-9: audit một dòng `spend.plan.import` (thêm / cập nhật / bỏ, sha256), không ghi số từng dòng. Làm mới sau nhập: số tay giữ,
+  cờ "cơ sở đổi" như NS-3; gross có thể đổi theo VAT của nguồn (tài liệu).
+# Tiêu chí hoàn thành
+- [ ] test parser trên 2 workbook giả (openpyxl dựng trong test, cấu trúc như 2 mẫu: cột năm khác chỗ, đơn vị triệu / đồng,
+      ô số thường (file test không có giá trị cache của công thức); mã lặp; dòng TOTAL bỏ)
+- [ ] test preview: gợi ý theo l8_code / năm trước / tên, mặc định lựa chọn; commit `ico` (chia theo base_net, tổng = số FAD, khoản vắt năm không 1,5) / `fad` / `skip`; nhập lại thay dòng fad; Làm mới sau nhập không xoá / stale dòng fad
+- [ ] test quyền (viewer 403, kế hoạch không nháp 409), file không phải xlsx 415, thiếu cột năm 400
+- [ ] giao diện: nút "Nhập file FAD" ở kế hoạch nháp, hộp thoại xem trước (uiDropzone, bảng nhóm → loại chi phí, bảng dòng
+      với lựa chọn), 1440 / 390 không cuộn ngang; gen_api_client; tài liệu; pytest toàn bộ pass
+# Task
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| NS4-T1 | `spend/aop_import.py` (parse + ghép + preview / commit) + nguồn `fad` + cột `l8_code` + route preview / commit + revise / Excel + test | Cao (tiền, schema) | done |
+| NS4-T2 | giao diện hộp thoại nhập ở `spend_plan.js` (chọn đơn vị, nhóm → loại chi phí, dòng → đích / lựa chọn), gen_api_client, tài liệu | TB | todo |
+| NS4-T3 | đóng chuỗi NS: gộp NS-1..NS-4 vào HISTORY.md, xoá brief NS*, rút gọn PLAN | Thấp | todo |
 ## NS-3 — Phân bổ theo năm tài chính (PR 3; gộp 3a + 3b sau Gate 1 F1 để main không có số lệch cơ sở)
 # Mục tiêu
 Báo cáo ngân sách, baseline / dòng committed / dòng gia hạn của Kế hoạch năm sau và Kế hoạch so với thực tế tính Opex theo KỲ DỊCH VỤ:

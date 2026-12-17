@@ -838,6 +838,8 @@
     'dossierDocx': _apiFn('GET', '/spend/plans/{plan_id}/dossier.docx', ['plan_id'], 'spendPlans.dossierDocx'),
     'dossierPdf': _apiFn('GET', '/spend/plans/{plan_id}/dossier.pdf', ['plan_id'], 'spendPlans.dossierPdf'),
     'exportPlan': _apiFn('GET', '/spend/plans/{plan_id}/export.xlsx', ['plan_id'], 'spendPlans.exportPlan'),
+    'importFadCommit': _apiFn('POST', '/spend/plans/{plan_id}/import-fad/commit', ['plan_id'], 'spendPlans.importFadCommit'),
+    'importFadPreview': _apiFn('POST', '/spend/plans/{plan_id}/import-fad/preview', ['plan_id'], 'spendPlans.importFadPreview'),
     'addLine': _apiFn('POST', '/spend/plans/{plan_id}/lines', ['plan_id'], 'spendPlans.addLine'),
     'deleteLine': _apiFn('DELETE', '/spend/plans/{plan_id}/lines/{line_id}', ['plan_id', 'line_id'], 'spendPlans.deleteLine'),
     'updateLine': _apiFn('PUT', '/spend/plans/{plan_id}/lines/{line_id}', ['plan_id', 'line_id'], 'spendPlans.updateLine'),

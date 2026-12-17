@@ -1,3 +1,17 @@
+# CHALLENGES — NS-4 nhập AOP FAD (17/12)
+Gate 1 vòng 1: BLOCK.
+## F1 [Blocker] `ico` một dòng FAD ↔ committed + renewal đếm 1,5 — Accepted: đích = tập dòng của khoản, chia số FAD theo base_net (D-NS4-6).
+## F2 [Blocker] dòng `new` sinh Opex / Capex khi Áp dụng — Accepted (a): nguồn `fad` ngoài APPLIED_SOURCES; Depreciation mặc định skip.
+## F3 [Major] `opex_items.budget_code` không giúp ghép — Accepted: bỏ cột; gợi ý theo l8_code kế hoạch này / năm trước + chọn tay.
+## F4 [Major] revise mất l8_code — Accepted.
+## F5 [Major] khoá idempotent vỡ — Accepted khác: nhập lại thay toàn bộ dòng `fad` (D-NS4-7).
+## F6 [Major] đơn vị — Accepted cả 3 (D-NS4-3). F7 [Major] công thức không cache — Accepted (D-NS4-8). F8 [Minor] sha + rowVersion — Accepted.
+Gate 1 vòng 2: BLOCK (chữ, không cần vòng 3) — F1 refresh xoá dòng fad → USER_SOURCES (D-NS4-10); F2 fad + ICO đếm hai lần →
+fad chỉ cho dòng không đích + chặn commit (D-NS4-11); F3 mã lặp → nhiều dòng một đích; F4 chia bỏ dòng không included / stale (D-NS4-12);
+F5 thực tế dòng fad = 0 → tài liệu, Hoãn gắn tay; F6 chỗ liệt kê nguồn → D-NS4-10; F7 CHECK pod cũ → ghi PR. Q2 VAT: code commit sau khi chủ SP trả lời.
+Hết 2 vòng Gate 1: Opus chấp nhận mọi finding, không còn Blocker mở → sang code (ghi LOG).
+## F9 [Minor] Làm mới sau nhập — Accepted: tài liệu + test. Q4 VAT → thẻ hỏi chủ SP. Q2 / Q3 (tỷ lệ ghép trên dữ liệu thật) → chọn tay là luồng chính.
+
 # CHALLENGES — NS-3 phân bổ năm tài chính (17/12)
 Gate 1 vòng 1: BLOCK.
 ## F1 [Blocker] committed phần năm + renewal cả kỳ = 1,5 lần; hai dòng xoá nhau khi Làm mới — Accepted: gộp 3a + 3b một PR, renewal chỉ phần năm, bỏ hoán đổi trong refresh, test refresh hai lần (D-NS3-5).
