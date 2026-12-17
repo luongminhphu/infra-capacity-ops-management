@@ -280,3 +280,9 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 - F6 [Minor] câu "trên N dòng" sai — Accepted: bỏ. F7 [Minor] dòng La Mã có mã L8 — Accepted: coi là dòng dữ liệu. Test.
 - Q1 VAT dòng đích — Accepted cùng câu trả lời "sau VAT": quy net theo VAT từng dòng nhận (null → VAT lịch). Test 8 %.
 - Q2 Làm mới sinh renewal mới cho khoản đã nhận FAD → Deferred (chỉ khi khoản đổi trạng thái; ghi PR).
+## NS-4 Gate 2 v2 (17/12): PASS WITH CONCERNS → sửa
+- F1 [Major] dòng stale trong đích vẫn tính tổng — Accepted: dòng "cơ sở đổi" là đích dùng được (ghi số FAD xoá cờ); dòng "không còn nguồn" còn included trong đích / cần reset → 400. Test.
+- F2 [Major] mã lặp ghép tay bị dời khi nhập lại — Accepted: mã lặp đang nằm trên dòng ICO included → mặc định `ico` đích trống, người dùng phải chọn. Test.
+- F3 [Minor] skip một dòng cùng đích làm mất số — Accepted: tài liệu ghi rõ dòng ICO được ghi lại bằng tổng lần này.
+- F4 [Minor] nhánh vat_pct None chết — Accepted: bỏ. Preview hiện net theo VAT lịch, commit theo VAT dòng — chấp nhận, giao diện có ghi.
+- Q1 FAD chỉ lập phần gia hạn? → Deferred: hỏi chủ SP khi có số thật (ghi PR).

@@ -315,8 +315,9 @@ def test_duplicate_code_reimport_is_stable(admin):
     assert [r["defaultAction"] for r in pv["rows"]] == ["ico", "fad"]
     first = _commit(admin, plan, book, pv, categories=cats).json()
     pv = _preview(admin, plan, book).json()
-    assert [(r["defaultAction"], r["suggestRule"]) for r in pv["rows"]] == [("ico", "title"), ("fad", None)]
-    again = _commit(admin, plan, book, pv, categories=cats).json()
+    assert [(r["defaultAction"], r["suggest"] != [], r["suggestRule"]) for r in pv["rows"]] == [("ico", True, "title"), ("ico", False, None)]
+    assert _commit(admin, plan, book, pv, categories=cats).status_code == 400                  # the user has to pick for row 6
+    again = _commit(admin, plan, book, pv, categories=cats, rows={"6": {"action": "fad", "target": []}}).json()
     amounts = lambda o: sorted((l["source"], l["amountNet"]) for l in o["lines"])  # noqa: E731
     assert amounts(again) == amounts(first) and ("fad", 7_000_000) in amounts(again)
 
@@ -361,3 +362,54 @@ def test_gross_turns_net_at_the_vat_of_each_target_line(admin):
     assert (pv["vatPct"], pv["rows"][0]["amountNet"]) == (10.0, 120_000_000)        # shown at the new-line VAT
     got = _lines(_commit(admin, plan, ONE, pv).json())
     assert [got[i]["amountNet"] for i in ids] == [60_692_422, 61_529_800]          # 65.547.816 / 1,08 + 66.452.184 / 1,08 = 132 tr / 1,08
+
+
+def _set(line_id, **cols):
+    db = SessionLocal()
+    try:
+        line = db.get(BudgetPlanLine, line_id)
+        for k, v in cols.items():
+            setattr(line, k, v)
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_base_changed_target_takes_the_fad_amount_and_gone_line_blocks(admin):
+    """Gate 2 v2 F1: a line flagged "base changed" is still a target (flag cleared); a line whose source is gone blocks."""
+    from app.spend import budget_plan as bp
+    _yearly(admin)
+    plan = _plan(admin)
+    pv = _preview(admin, plan, ONE).json()
+    ids = pv["rows"][0]["suggest"]
+    _commit(admin, plan, ONE, pv)
+    for i in ids:
+        _set(i, stale=True, detail=bp.BASE_CHANGED)
+    pv = _preview(admin, plan, ONE).json()
+    assert pv["rows"][0]["suggest"] == ids and pv["rows"][0]["locked"] is True
+    out = _commit(admin, plan, ONE, pv).json()
+    got = _lines(out)
+    assert [got[i]["amountNet"] for i in ids] == [59_588_924, 60_411_076] and not any(got[i]["stale"] for i in ids)
+    assert out["summary"]["total"] == 132_000_000
+    _set(ids[0], stale=True, detail="nguồn không còn")
+    r = _commit(admin, plan, ONE, _preview(admin, plan, ONE).json())
+    assert r.status_code == 400 and "không còn nguồn" in r.json()["detail"]
+
+
+def test_repeated_code_paired_by_hand_is_not_silently_moved(admin):
+    """Gate 2 v2 F2: a repeated code on an ICO line (paired by hand, title unlike) defaults to 'ico' with no target."""
+    cat = _cat_id()
+    _yearly(admin)
+    plan = _plan(admin)
+    book = _book([("group", "Information Service", None, None), ("row", "L8-001", "Tên lạ một", 99),
+                  ("group", "Network", None, None), ("row", "L8-001", "Tên lạ hai", 11)])
+    cats = {"Network": cat, "Information Service": cat}
+    pv = _preview(admin, plan, book).json()
+    assert [r["defaultAction"] for r in pv["rows"]] == ["fad", "fad"]
+    x = pv["lines"][0]["id"]
+    first = _commit(admin, plan, book, pv, categories=cats, rows={"4": {"action": "ico", "target": [x]}}).json()
+    pv = _preview(admin, plan, book).json()
+    assert [(r["defaultAction"], r["suggest"]) for r in pv["rows"]] == [("ico", []), ("ico", [])]
+    assert _commit(admin, plan, book, pv, categories=cats).status_code == 400
+    again = _commit(admin, plan, book, pv, categories=cats, rows={"4": {"action": "ico", "target": [x]}, "6": {"action": "fad", "target": []}}).json()
+    assert again["summary"]["total"] == first["summary"]["total"] and again["imported"]["reset"] == 0

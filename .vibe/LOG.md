@@ -56,3 +56,4 @@
 - 17/12 NS-4 Gate 1 v2 BLOCK (refresh xoá dòng fad, fad+ICO đếm hai lần) → nhận hết vào D-NS4-10..13; hết 2 vòng, không còn Blocker mở → code.
 - 17/12 NS-4 T1 (18 test) + T2 xong; demo: hộp thoại 1440 / 390 không cuộn ngang, nhập thật 5 dòng FAD trên DB mới (DB SQLite cũ giữ CHECK v6 → 409, đúng thiết kế).
 - 17/12 NS-4 Gate 2 BLOCK (F1 đổi đích nhân đôi số) → sửa F1–F7 + VAT sau thuế theo dòng nhận; 28 test aop pass.
+- 17/12 NS-4 Gate 2 v2 PASS WITH CONCERNS → sửa F1–F4; hết 2 vòng Gate 2; 30 test aop pass.

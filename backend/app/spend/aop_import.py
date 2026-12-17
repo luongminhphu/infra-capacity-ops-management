@@ -161,7 +161,13 @@ def parse(data: bytes, year: int) -> Dict[str, Any]:
 
 # ---------------------------------------------------------------- matching FAD rows with the plan
 def _usable(l: BudgetPlanLine) -> bool:
-    return bool(l.included and not l.stale)
+    """Can take FAD money: included, and either current or only flagged "base changed" (the FAD number is the new base)."""
+    return bool(l.included and (not l.stale or bp.base_changed(l)))
+
+
+def _gone(l: BudgetPlanLine) -> bool:
+    """Included but its source is gone: still in the plan total, so FAD money must not land next to it."""
+    return bool(l.included and l.stale and not bp.base_changed(l))
 
 
 def _skey(source: str, source_id: int) -> Tuple[str, int]:
@@ -176,7 +182,7 @@ def _key(l: BudgetPlanLine) -> Tuple[str, int]:
 def _analyse(db, plan: BudgetPlan, parsed: Dict[str, Any], unit: Optional[int], cfg: SpendSettings) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """Per FAD row: amount, suggested target lines + default action. ctx = what commit needs (ORM lines, groups, vat)."""
     ys = fiscal.fiscal_range(plan.fiscal_year, cfg.fiscal_start_month)[0]
-    pct = rate_on(service.vat_calendar(db), ys, Decimal(10))     # VAT of a new fad line; ico lines use their own
+    pct = rate_on(service.vat_calendar(db), ys, Decimal(10))     # VAT of a new fad line; ico lines use their own vat_pct
     all_lines = db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == plan.id).order_by(BudgetPlanLine.sort_order, BudgetPlanLine.id).all()
     lines = [l for l in all_lines if l.source != "fad"]
     targets: Dict[Tuple[str, int], List[BudgetPlanLine]] = defaultdict(list)
@@ -213,6 +219,7 @@ def _analyse(db, plan: BudgetPlan, parsed: Dict[str, Any], unit: Optional[int], 
         suggest, rule = pick(_key(l) for c in ck for l in by_code.get(c, ())), "l8"
         if not suggest:
             suggest, rule = pick(k for c in ck for k in prev.get(c, ())), "previous"
+        held = not suggest and any(l.included for c in r["l8"] for l in by_code.get(c.upper(), ()))
         if not suggest and by_title:
             sm = difflib.SequenceMatcher(autojunk=False)
             sm.set_seq2(norm_text(r["title"]))
@@ -227,7 +234,7 @@ def _analyse(db, plan: BudgetPlan, parsed: Dict[str, Any], unit: Optional[int], 
         if not r["value"] or skip_group.get(r["group"]):
             action = "skip"
         else:
-            action = "ico" if suggest else "fad"
+            action = "ico" if suggest or held else "fad"   # held: an ICO line carries the (repeated) code — the user picks
         rows.append({**r, "value": r["value"], "gross": gross, "net": net, "suggest": [l.id for l in suggest], "suggestRule": rule if suggest else None,
                      "locked": bool(suggest) and rule != "title", "defaultAction": action, "groupSkip": bool(skip_group.get(r["group"])),
                      "categoryId": gcat.get(norm_text(r["group"]))})
@@ -334,11 +341,14 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
         if not target or any(i not in by_id for i in target):
             raise _bad(f"Dòng {r['row']}: chọn dòng ICO thuộc kế hoạch này.")
         group = [l for k in {_key(by_id[i]) for i in target} for l in ctx["targets"][k]]
+        gone = next((l for l in group if _gone(l)), None)
+        if gone:
+            raise _bad(f"Dòng ICO “{gone.title}” không còn nguồn — bỏ khỏi kế hoạch hoặc xoá dòng đó trước khi ghi số FAD vào.")
         use = sorted((l for l in group if _usable(l)), key=lambda l: (l.sort_order, l.id))
         if not use:
             raise _bad(f"Dòng {r['row']}: đích không có dòng nào đưa vào kế hoạch.")
         for l, part in zip(use, split(int(r["gross"]), [Decimal(l.base_net) for l in use])):
-            amount[l.id] += _net_of(part, ctx["vat"] if l.vat_pct is None else l.vat_pct)
+            amount[l.id] += _net_of(part, l.vat_pct)
             codes[l.id] += [x for x in r["l8"] if x.upper() not in (y.upper() for y in codes[l.id])]
     # An ICO line that got these codes from an earlier import but is not written now (target moved): its FAD amount
     # leaves with the code, so it goes back to its own amount — otherwise the money sits on both lines.
@@ -347,6 +357,8 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
         old = _codes(l.l8_code or "")
         if l.id in amount or not {x.upper() for x in old} & in_play:
             continue
+        if _gone(l):
+            raise _bad(f"Dòng ICO “{l.title}” không còn nguồn mà đang giữ số FAD — bỏ khỏi kế hoạch hoặc xoá dòng đó trước.")
         if any(x.upper() not in in_play for x in old):
             raise _bad(f"Dòng ICO “{l.title}” giữ số của nhiều mã L8 và chỉ một phần đổi đích — ghi cả các mã đó vào cùng đích hoặc bỏ qua.")
         reset.append(l)
@@ -365,6 +377,7 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
             raise _bad(f"Dòng ICO “{l.title}” nhận quá nhiều mã L8 (tối đa 255 ký tự).")
         l.amount_mode, l.amount_net = "manual", total
         l.updated_at, l.updated_by = now, user.username
+        bp.clear_base_changed(l)
         bp.line_amounts(l, plan)
     for l in reset:
         l.l8_code, l.amount_mode = None, "auto"
