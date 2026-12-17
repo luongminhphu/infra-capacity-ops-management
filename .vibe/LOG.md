@@ -43,3 +43,4 @@
 - 17/12 chuỗi NS (NS-1…NS-4) gộp vào HISTORY "NS"; CHALLENGES / brief NS xoá (bản đầy đủ `git show 5d2b93f:.vibe/CHALLENGES.md`). NS-4: Gate 1 ×2, Gate 2 ×2, /simplify, security review không phát hiện.- 17/12 NS-4: pytest toàn bộ 3272 pass / 7 skip (16 phút).
 - 17/12 NS-2 sửa giao diện bảng Kỳ VAT (lệch hàng, cột bị cắt; chủ SP báo): table-layout fixed, ô căn trên, thẻ dưới 600 px. Bỏ Gate 1 / 2: chỉ CSS + nhãn, kiểm Playwright 1440 / 390.
 - 17/12 Kế hoạch năm sau: bỏ chọn dòng không cần lý do (chủ SP), thanh chọn kế hoạch thẳng hàng (select aria-label). Bỏ Gate: bỏ một kiểm tra + UI nhỏ.
+- 17/12 FG nhóm Dòng kế hoạch theo đề mục FAD: Gate 1 PASS WITH CONCERNS (F1–F6 Accepted), Gate 2 PASS WITH CONCERNS (5 Minor, 4 sửa). /simplify: gộp quy tắc vào `place()`, tra đề mục theo tên đã lưu, Excel theo thứ tự đề mục; bỏ qua: chuyển thứ tự đề mục lên `budget_plans` (thiết kế đã chốt 2 cột).
