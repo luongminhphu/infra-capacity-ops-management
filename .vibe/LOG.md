@@ -39,22 +39,5 @@
 - 16/12 DG bắt đầu (lượt code sau khi chủ SP tạm dừng FX-2 #359). Gate 1 BLOCK (F1 nhập lại Excel trùng) → sửa plan, F1–F6 nhận; chủ SP: Văn phòng như Khác, thêm nút xoá mã cũ. Plan sửa theo Gate 1 không chạy Gate 1 vòng 2 (chỉ nhận đề xuất của Fable). DG-1 / DG-2 giao Sonnet song song (khác file).
 - 16/12 DG Gate 2 hai vòng (G2-F1…F6, R2-F1…F4 sửa + test). /simplify 4 góc: sửa `category_map` dựng một lần mỗi lần nhập, `usable_serial`, `save_kind` một truy vấn, `db.merge`, `clear_prev_tags` vào service + một helper router, audit mã nhóm giữ chữ thường, `dcInp` dùng chung, bỏ `DC_CAT_FALLBACK`, đếm một vòng. Bỏ qua (ghi PR): D12 dùng "" thay "other" (đổi hành vi ô ghi rõ Khác), gom kiểm nhóm mồ côi về một hàm, helper tách `asset_key`, số thiết bị theo nhóm đếm ở server, bỏ đoạn nhóm khỏi key `sn:` (đổi danh tính).
 - 16/12 DG: /security-review không phát hiện; pytest toàn bộ 3190 pass / 7 skip; PR mở, chờ chủ SP duyệt.
-- 17/12 NS-1: Gate 1 (F1–F6 nhận, F2 chọn hướng a) + Gate 2 (F1–F4, F6 sửa; F5 hoãn; F7 sửa D-NS7); T1 giao sonnet-coder, T2 Opus tự làm.
-- 17/12 NS-1 /simplify: bỏ kiểm NCC trùng ở apply_fields (dùng resolve_vendor), elif trong transition, gọn test, tách comment DB. Bỏ qua: id #spVendorLbl (rõ hơn), gom khoá chống trùng importer / helper NCC hợp đồng (đổi hành vi, ngoài phạm vi), "—" ở opex_links (truy vấn chỉ lấy tên).
-- 17/12 NS-1 security review: không phát hiện (không route mới, SQL hằng, textContent / esc).
-- 17/12 NS-1: pytest 3200 pass / 7 skip; PR mở, chờ chủ SP duyệt.
-- 17/12 NS-2: Gate 1 BLOCK nhẹ (F1 lịch VAT quá 255 ký tự) → sửa plan, nhận F1–F5; không chạy vòng Gate 1 thứ hai vì mọi điểm là sửa plan rõ ràng, Gate 2 sẽ soi lại. Code trên nhánh cục bộ ns2 (chồng lên NS-1) trong lúc chờ duyệt PR #361.
-- 17/12 NS-2 Gate 2: PASS WITH CONCERNS; F1–F5, F8 sửa + 2 test; F6, Q1 hoãn NS-3; F7 từ chối.
-- 17/12 NS-2 /simplify: gom _pct / _day / suggest_periods vào service (router không còn tự kiểm), vat dùng mul_minor, gợi ý tiền ở bảng kỳ. Bỏ qua (ghi PR): đọc kỳ 2–3 lần mỗi lần sửa (ít, bảng nhỏ), service.update() gom apply_fields + replace_periods, kiểm thừa trong vat.check (giữ để soát kỳ đã lưu), cột amount_gross (có CHECK), _pct của spend_capex / spend_plans (ngoài phạm vi).
-- 17/12 NS-2 security review: không phát hiện (quyền require_spend, trường whitelist, esc() ở mọi innerHTML). Giao diện: Tab sau khi sửa kỳ giữ focus, Bỏ tách kỳ về thuế suất kỳ cuối.
-- 17/12 NS-2: pytest 3217 pass / 7 skip (16 phút). Chờ PR #361 merge rồi đưa NS-2 lên nhánh mới từ main.
-- 17/12 NS-3: Gate 1 v1 BLOCK (F1 đếm 1,5) → gộp 3a+3b; v2 PASS WITH CONCERNS, N1–N5 vào plan. Chủ SP chốt khoản không kỳ chia theo ngày.
-- 17/12 NS-3 Gate 2: BLOCK (F1 chia 0) → F1, F2, F4, F5, F6 sửa + 4 test; F3 hoãn.
-- 17/12 NS-3: /simplify 9 sửa, security không phát hiện, UI 1440/390 sạch; pytest 3242 pass / 7 skip (16 phút).
-- 17/12 NS-3 merged #363 (1453886). NS-4: chủ SP chọn 'nhập thành dòng kế hoạch'; plan viết, gửi Gate 1.
-- 17/12 NS-4 Gate 1 v1 BLOCK (F1 1,5 lần, F2 Áp dụng sinh Opex) → plan sửa: nguồn fad, đích = tập dòng, nhập lại thay dòng fad; hỏi chủ SP VAT.
-- 17/12 NS-4 Gate 1 v2 BLOCK (refresh xoá dòng fad, fad+ICO đếm hai lần) → nhận hết vào D-NS4-10..13; hết 2 vòng, không còn Blocker mở → code.
-- 17/12 NS-4 T1 (18 test) + T2 xong; demo: hộp thoại 1440 / 390 không cuộn ngang, nhập thật 5 dòng FAD trên DB mới (DB SQLite cũ giữ CHECK v6 → 409, đúng thiết kế).
-- 17/12 NS-4 Gate 2 BLOCK (F1 đổi đích nhân đôi số) → sửa F1–F7 + VAT sau thuế theo dòng nhận; 28 test aop pass.
-- 17/12 NS-4 Gate 2 v2 PASS WITH CONCERNS → sửa F1–F4; hết 2 vòng Gate 2; 30 test aop pass.
-- 17/12 NS-4 /simplify (4 góc): sửa service.net_of dùng chung (importer + aop), to_int, AopError = HTTPException 400 (bỏ 2 try ở router), read_rows(only=) chỉ đọc sheet Ngân sách, bỏ trường preview không dùng, userLine từ server cho BP_USER, OTHER_SOURCES ở dossier, chú thích APPLIED_SOURCES, option đích dựng một lần. Chưa sửa (ghi PR): bỏ so tên khi commit, chuyển spend_import._write sang chỗ dùng chung, khoá L8 viết hoa sẵn, BP_SOURCE trùng SOURCE_LABELS (có từ trước).
+
+- 17/12 chuỗi NS (NS-1…NS-4) gộp vào HISTORY "NS"; CHALLENGES / brief NS xoá (bản đầy đủ `git show 5d2b93f:.vibe/CHALLENGES.md`). NS-4: Gate 1 ×2, Gate 2 ×2, /simplify, security review không phát hiện.
