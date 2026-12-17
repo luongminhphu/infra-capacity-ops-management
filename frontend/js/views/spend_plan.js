@@ -167,6 +167,7 @@ function bpRender() {
         <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Loại</th><th class="num">FY ${esc(s.baseline.fiscalYear)}</th><th class="num">Kế hoạch</th><th class="num">Thay đổi</th></tr></thead>
         <tbody>${cats || uiEmptyRow(4, 'Chưa có dòng nào.')}</tbody></table></div></section>
     </div>
+    ${act ? uiNote('Thực tế tính theo kỳ dịch vụ — phần của khoản rơi vào năm. Kế hoạch duyệt trước 17/12/2026 tính cả kỳ gia hạn.') : ''}
     ${unplanned}`}`;
   refreshIcons();
   if (bpState.view !== 'dossier' && lines.length) {

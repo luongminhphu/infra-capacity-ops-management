@@ -41,12 +41,14 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 
 from ..models import User
-from . import codes, fiscal, service
+from ..shared.money import split
+from . import alloc, codes, fiscal, service
+from .vat import rate_on
 from .fiscal import add_months
 from .models import (
-    BudgetPlan, BudgetPlanLine, CapexItem, CapexProject, OpexItem, SpendCategory,
+    BudgetPlan, BudgetPlanLine, CapexItem, CapexProject, OpexItem, OpexPeriod, SpendCategory,
 )
-from .settings import SpendSettings
+from .settings import SpendSettings, load as load_settings
 
 STATUS_LABELS = {"draft": "Nháp", "submitted": "Chờ duyệt", "approved": "Đã duyệt", "superseded": "Đã thay thế"}
 SOURCE_LABELS = {"renewal": "Gia hạn", "committed": "Đã ghi nhận", "capex": "Dự án Capex", "replace": "Thay thế thiết bị",
@@ -89,16 +91,16 @@ def _next_term(start: dt.date, end: dt.date, prev_end: dt.date) -> Tuple[dt.date
     return nstart, nstart + (end - start)
 
 
-def renewal_starts(start: dt.date, end: dt.date, year_start: dt.date, year_end: dt.date) -> List[dt.date]:
-    """Start dates of the renewals of a term (`start`..`end`) that fall inside [year_start, year_end]."""
-    out: List[dt.date] = []
+def renewal_terms(start: dt.date, end: dt.date, year_start: dt.date, year_end: dt.date) -> List[Tuple[dt.date, dt.date]]:
+    """Expected renewal terms of a term (`start`..`end`) that overlap [year_start, year_end] (a term may start before the year)."""
+    out: List[Tuple[dt.date, dt.date]] = []
     cur_end = end
     for _ in range(400):                      # a daily term renewed for a year is the worst case
         s, e = _next_term(start, end, cur_end)
         if s > year_end:
             break
-        if s >= year_start:
-            out.append(s)
+        if e >= year_start:
+            out.append((s, e))
         cur_end = e
     return out
 
@@ -120,22 +122,43 @@ def suggest(db: Session, year: int, cfg: SpendSettings) -> List[Dict[str, Any]]:
     """Every line the module can propose for fiscal year `year`, from the current data."""
     ys, ye = fiscal.fiscal_range(year, cfg.fiscal_start_month)
     out: List[Dict[str, Any]] = []
-    opex = (db.query(OpexItem).filter(OpexItem.status.in_(("planned", "active")), OpexItem.fiscal_year <= year)
-            .order_by(OpexItem.end_date, OpexItem.code).all())
-    for o in opex:
-        common = {"kind": "opex", "sourceId": o.id, "sourceCode": o.code, "categoryId": o.category_id, "vendorId": o.vendor_id,
-                  "costCenterId": o.cost_center_id, "title": o.title, "vatPct": Decimal(o.vat_pct)}
-        if o.fiscal_year == year:
-            out.append({**common, "source": "committed", "startDate": o.start_date, "terms": 1, "baseNet": o.amount_net,
-                        "grossExact": o.amount_gross, "detail": service.ORIGIN_LABELS.get(o.origin, "")})
+    fsm = cfg.fiscal_start_month
+
+    def common(o: OpexItem) -> Dict[str, Any]:
+        return {"kind": "opex", "sourceId": o.id, "sourceCode": o.code, "categoryId": o.category_id, "vendorId": o.vendor_id,
+                "costCenterId": o.cost_center_id, "title": o.title}
+
+    # committed: the part of every booked Opex that falls in Y (accrual, same set as baseline / actuals).
+    for o, sh in sorted(alloc.year_amounts(db, [year], OPEX_SPENT, fsm), key=lambda t: (t[0].end_date, t[0].code)):
+        net, gross = sh[year]
+        if not (net or gross) and o.fiscal_year != year:
             continue
-        if o.billing_cycle == "one_time":
+        pct = ((Decimal(gross) - net) * 100 / net).quantize(Decimal("0.01"), ROUND_HALF_UP) if net else Decimal(o.vat_pct)
+        label = " · ".join(x for x in (service.ORIGIN_LABELS.get(o.origin, ""), "phần năm" if len(sh) > 1 else "") if x)
+        out.append({**common(o), "source": "committed", "startDate": max(o.start_date, ys), "terms": 1, "baseNet": net,
+                    "grossExact": gross, "vatPct": pct, "detail": label})
+    # renewal: expected terms after the end of a planned / active item, only the part inside Y.
+    calendar = service.vat_calendar(db)
+    renew = (db.query(OpexItem).filter(OpexItem.status.in_(("planned", "active")), OpexItem.billing_cycle != "one_time",
+                                       OpexItem.end_date < ye).order_by(OpexItem.end_date, OpexItem.code).all())
+    last_vat: Dict[int, Decimal] = {}
+    for r in db.query(OpexPeriod).filter(OpexPeriod.opex_id.in_([o.id for o in renew] or [-1])).order_by(OpexPeriod.opex_id, OpexPeriod.seq):
+        last_vat[r.opex_id] = Decimal(r.vat_pct)
+    for o in renew:
+        terms = renewal_terms(o.start_date, o.end_date, ys, ye)
+        if not terms:
             continue
-        starts = renewal_starts(o.start_date, o.end_date, ys, ye)
-        if starts:
-            out.append({**common, "source": "renewal", "startDate": starts[0], "terms": len(starts),
-                        "baseNet": o.amount_net * len(starts),
-                        "detail": f"Hết hạn {service.date_vn(o.end_date)}" + (f" · {len(starts)} kỳ trong năm" if len(starts) > 1 else "")})
+        net = 0
+        for s_, e_ in terms:
+            inside = (min(e_, ye) - max(s_, ys)).days + 1
+            net += split(o.amount_net, [Decimal(inside), Decimal((e_ - s_).days + 1 - inside)])[0]
+        start = max(terms[0][0], ys)
+        crosses = terms[0][0] < ys or terms[-1][1] > ye
+        # shortcut: one rate for the whole part of the year (the rate on its first day), a calendar change inside it is not split.
+        pct = rate_on(calendar, start, last_vat.get(o.id, Decimal(o.vat_pct)))
+        out.append({**common(o), "source": "renewal", "startDate": start, "terms": len(terms), "baseNet": net, "vatPct": pct,
+                    "detail": f"Hết hạn {service.date_vn(o.end_date)}" + (f" · {len(terms)} kỳ trong năm" if len(terms) > 1 else "")
+                    + (" · phần năm" if crosses else "")})
     projects = db.query(CapexProject).filter(CapexProject.fiscal_year == year, CapexProject.status != "closed").all()
     items = defaultdict(list)
     for it in db.query(CapexItem).filter(CapexItem.project_id.in_([p.id for p in projects] or [-1])).order_by(CapexItem.sort_order, CapexItem.id):
@@ -193,11 +216,6 @@ def refresh(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User,
     for key, s in sugg.items():
         line = by_key.get(key)
         if line is None:
-            # The same Opex may move from "renewal" to "committed" once renewed early: drop the old key.
-            other = by_key.get(("renewal" if key[0] == "committed" else "committed", key[1])) if key[0] in ("renewal", "committed") else None
-            if other is not None and not _touched(other):
-                db.delete(other)
-                stats["removed"] += 1
             order += 1
             line = BudgetPlanLine(plan_id=plan.id, amount_mode="auto", priority=s.get("priority", "must"), included=True,
                                   sort_order=order)
@@ -206,8 +224,11 @@ def refresh(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User,
             db.add(line)
             stats["added"] += 1
         else:
-            before = _followed(line)
+            before, old_base = _followed(line), line.base_net
             _apply_suggestion(line, s, plan)
+            if line.amount_mode == "manual" and line.base_net != old_base:
+                line.stale = True
+                line.detail = ((line.detail or "") + " · cơ sở đổi theo kỳ dịch vụ — xem lại số").lstrip(" ·")[:1000]
             if before != _followed(line):
                 line.updated_at, line.updated_by = now, user.username
                 stats["updated"] += 1
@@ -243,14 +264,14 @@ def _quarter(d: Optional[dt.date], cfg: SpendSettings, year: int) -> int:
     return ((d.month - cfg.fiscal_start_month) % 12) // 3 + 1
 
 
-def baseline(db: Session, year: int) -> Dict[str, Any]:
+def baseline(db: Session, year: int, fiscal_start_month: int) -> Dict[str, Any]:
     """What fiscal year `year` costs today (same statuses as the budget report): Opex planned /
-    active / renewed + Capex approved and later. Gross, by category id."""
+    active / renewed (the part of each item inside the year) + Capex approved and later. Gross, by category id."""
     by_kind_cat: Dict[str, Dict[int, int]] = {"opex": defaultdict(int), "capex": defaultdict(int)}
     opex = capex = 0
-    for o in db.query(OpexItem).filter(OpexItem.fiscal_year == year, OpexItem.status.in_(OPEX_SPENT)):
-        opex += o.amount_gross
-        by_kind_cat["opex"][o.category_id] += o.amount_gross
+    for o, sh in alloc.year_amounts(db, [year], OPEX_SPENT, fiscal_start_month):
+        opex += sh[year][1]
+        by_kind_cat["opex"][o.category_id] += sh[year][1]
     rows = (db.query(CapexItem).join(CapexProject, CapexProject.id == CapexItem.project_id)
             .filter(CapexProject.fiscal_year == year, CapexProject.status.in_(CAPEX_SPENT)).all())
     for i in rows:
@@ -270,7 +291,7 @@ def summary(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine], cfg: Spe
     quarters = [0, 0, 0, 0]
     for l in inc:
         quarters[_quarter(l.start_date, cfg, plan.fiscal_year) - 1] += l.amount_gross
-    base = baseline(db, plan.fiscal_year - 1)
+    base = baseline(db, plan.fiscal_year - 1, cfg.fiscal_start_month)
     # Like for like: Capex baseline counts only in categories where the plan carries Capex > 0.
     capex_cat: Dict[int, int] = defaultdict(int)
     for l in inc:
@@ -328,7 +349,9 @@ def _delta_text(base: Dict[str, Any], by_kind: Dict[str, int]) -> str:
 def actuals(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine]) -> Dict[str, Any]:
     """What fiscal year Y really holds now, line by line, plus what was booked outside the plan."""
     y = plan.fiscal_year
-    opex_y = {o.id: o for o in db.query(OpexItem).filter(OpexItem.fiscal_year == y, OpexItem.status.in_(OPEX_SPENT))}
+    parts = {o.id: (o, sh[y][1]) for o, sh in alloc.year_amounts(db, [y], OPEX_SPENT, load_settings(db).fiscal_start_month)}
+    opex_y = {i: o for i, (o, _g) in parts.items()}
+    committed_ids = {l.source_id for l in lines if l.source == "committed"}
     by_prev = defaultdict(list)
     for o in db.query(OpexItem).filter(OpexItem.renewed_from_id.isnot(None)):
         by_prev[o.renewed_from_id].append(o)
@@ -343,8 +366,13 @@ def actuals(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine]) -> Dict[
     for l in lines:
         actual, refs = 0, []
         if l.source == "renewal" and l.source_id:
-            # Follow the renewal chain from the planned Opex; count the terms that fell into Y.
+            # Follow the renewal chain from the planned Opex; count the part of each term inside Y. The source itself counts
+            # when the plan has no committed line for it (plan approved before NS-3).
             todo, seen = [l.source_id], set()
+            if l.source_id in opex_y and l.source_id not in committed_ids:
+                actual += parts[l.source_id][1]
+                refs.append(opex_y[l.source_id].code)
+                used_opex.add(l.source_id)
             while todo:
                 oid = todo.pop()
                 for n in by_prev.get(oid, []):
@@ -353,12 +381,12 @@ def actuals(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine]) -> Dict[
                     seen.add(n.id)
                     todo.append(n.id)
                     if n.id in opex_y:
-                        actual += n.amount_gross
+                        actual += parts[n.id][1]
                         refs.append(n.code)
                         used_opex.add(n.id)
         elif l.source == "committed" and l.source_id in opex_y:
             o = opex_y[l.source_id]
-            actual, refs = o.amount_gross, [o.code]
+            actual, refs = parts[o.id][1], [o.code]
             used_opex.add(o.id)
         elif l.source == "capex" and l.source_id in capex_y:
             p = capex_y[l.source_id]
@@ -377,7 +405,7 @@ def actuals(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine]) -> Dict[
                     actual, refs = capex_gross[p.id], [p.code]
         planned = l.amount_gross if l.included else 0
         per_line[l.id] = {"actual": actual, "refs": refs, "variance": actual - planned}
-    unplanned = [{"kind": "opex", "code": o.code, "title": o.title, "amountGross": o.amount_gross}
+    unplanned = [{"kind": "opex", "code": o.code, "title": o.title, "amountGross": parts[o.id][1]}
                  for o in opex_y.values() if o.id not in used_opex]
     unplanned += [{"kind": "capex", "code": p.code, "title": p.name, "amountGross": capex_gross[p.id]}
                   for p in capex_y.values() if p.id not in used_capex and p.status in CAPEX_SPENT]

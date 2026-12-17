@@ -97,7 +97,7 @@ def _years(r: Dict[str, Any]) -> str:
                  f"<b>{esc(money_vn(r['totals']['total']))}</b>"] + extra(ex["totals"]))
     note = ("" if done else '<div class="small-note">Đang lọc theo loại / NCC / số tiền: không in lịch thanh toán và đã trả, '
             'vì hai số này tính theo cả khoản, không theo dòng đã lọc.</div>')
-    note += ('<div class="small-note">Lịch thanh toán / đã trả tính theo năm của khoản, không theo ngày trả.</div>' if done else "")
+    note += ('<div class="small-note">Lịch thanh toán / đã trả phân theo phần năm của khoản. Opex kéo dài qua nhiều năm tài chính tính phần rơi vào từng năm.</div>' if done else "")
     legend = (f'<div class="legend"><span><span class="dot" style="background:{COLORS["primary"]}"></span>Opex</span>'
               f'<span><span class="dot" style="background:{COLORS["accent"]}"></span>Capex</span><span>đơn vị: triệu đồng, sau VAT</span></div>')
     return f"""

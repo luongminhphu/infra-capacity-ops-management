@@ -14,6 +14,8 @@ from .excel_style import MONEY, _print_setup, _section, _sheet_title, _table, _t
 from .timeutil import VN_TZ
 
 PCT = '0.0"%"'
+ACTUALS_NOTE = ("Thực tế tính theo kỳ dịch vụ — phần của khoản rơi vào năm. "
+                "Kế hoạch duyệt trước 17/12/2026 tính cả kỳ gia hạn.")
 
 
 def _m(v: int) -> str:
@@ -100,6 +102,7 @@ def build_plan_xlsx(d: Dict[str, Any]) -> bytes:
         row = _section(ws, last + 2, "Phát sinh ngoài kế hoạch", 6)
         _write_rows(ws, row, ["Nội dung", "Mã", "Sau VAT"],
                     [[u["title"], u["code"], u["amountGross"]] for u in a["unplanned"]], {3: MONEY})
+        ws.cell(row=row + len(a["unplanned"]) + 3, column=1, value=ACTUALS_NOTE)
         _print_setup(ws)
 
     for w in wb.worksheets:

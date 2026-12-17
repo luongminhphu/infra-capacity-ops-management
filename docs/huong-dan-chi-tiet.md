@@ -2482,10 +2482,17 @@ Bật / tắt ở **Cài đặt → Tính năng** (khi tắt, API trả 404).
   kỳ giữ nguyên như trước (sửa tay khi gặp). Gia hạn khoản có kỳ: khoản mới tự tách theo lịch thuế suất của kỳ mới.
   **Lịch thuế suất VAT** ở *Cài đặt → Chi phí* (admin Chi phí khai: áp dụng từ ngày, thuế suất, căn cứ) chỉ dùng để gợi ý.
   Đổi tháng bắt đầu năm tài chính sau khi đã có kỳ: kỳ cũ giữ năm cũ, lần sửa sau phải tách lại nếu kỳ vắt năm mới.
+  Tờ trình in các thuế suất của kỳ (vd “8 % · 10 %”, trường `vat_text`) thay cho VAT bình quân; trường `vat_pct` cũ giữ nguyên.
   mã hợp đồng / PO, ngày bắt đầu – kết thúc, chu kỳ, số tiền trước / sau VAT (VND, tự tính sau VAT, sửa tay
   được khi hoá đơn làm tròn khác), năm tài chính (tự tính từ ngày bắt đầu, sửa được), cost center, người phụ
   trách + email, thiết bị liên quan (serial, liên kết host vCenter đang có), file đính kèm (PDF / .docx /
   .xlsx, tối đa `SPEND_MAX_UPLOAD_MB`, kiểm tra nội dung — từ chối macro, file giả đuôi).
+- **Phân bổ theo năm tài chính**: ngân sách năm tính theo kỳ dịch vụ, không theo năm của ngày bắt đầu. Khoản có kỳ = tổng
+  các kỳ rơi vào năm; khoản chưa tách kỳ chia theo số ngày; khoản có năm tài chính nhập tay khác năm của ngày bắt đầu thì
+  cả khoản vào năm đó (form tự xoá ô năm khi đổi ngày bắt đầu nếu ô đang bằng năm suy ra từ ngày cũ). Đổi tháng bắt đầu năm
+  tài chính làm đổi phân bổ. Kế hoạch năm sau: dòng *Đã ghi nhận* = phần năm của khoản hiện có, dòng *Gia hạn* = phần năm
+  của kỳ dự kiến tiếp theo, thuế suất theo lịch. Lịch thanh toán / đã trả trên báo cáo ngân sách phân theo tỷ lệ phần năm
+  của khoản. Kế hoạch so với thực tế cũng tính theo phần năm; kế hoạch đã duyệt trước 17/12/2026 tính cả kỳ gia hạn.
 - **Trạng thái**: Dự kiến → Đang hiệu lực → Đã gia hạn | Ngừng. “Sắp hết hạn” / “Quá hạn” tự tính theo
   ngày hết hạn và mốc nhắc, màu theo 4 mức AN TOÀN / THEO DÕI (≤ mốc lớn nhất) / CẢNH BÁO (≤ mốc nhỏ nhất) /
   VƯỢT NGƯỠNG (quá hạn). Đổi trạng thái chỉ qua nút: **Gia hạn** (tạo khoản kế nhiệm cho kỳ sau, khoản cũ

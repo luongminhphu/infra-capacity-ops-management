@@ -141,7 +141,7 @@ Danh sách Opex lọc theo năm + đếm bước quy trình (`routers/spend.py:2
 # Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| NS3-T1 | `alloc.py` thuần + `year_amounts` + test | Cao (tiền) | todo |
+| NS3-T1 | `alloc.py` thuần + `year_amounts` + test | Cao (tiền) | done (Opus) |
 | NS3-T2 | report `_rows` / build + execution.for_report + test | Cao (tiền) | todo |
 | NS3-T3 | budget_plan suggest (committed / renewal) + refresh + baseline + actuals + test | Cao (tiền) | todo |
 | NS3-T4 | form FY, nhãn "phần năm" trang / PDF / Excel, tờ trình VAT, test sao lưu, tài liệu | TB | todo |

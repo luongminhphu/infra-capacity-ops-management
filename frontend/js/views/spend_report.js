@@ -224,7 +224,7 @@ function srYearsHtml(r) {
   }).join('');
   const hasEx = r.byYear.some(ex);
   return `<div class="sr-legend"><span><i class="sr-dot sr-opex"></i>Ngân sách Opex</span><span><i class="sr-dot sr-capex"></i>Ngân sách Capex</span>${hasEx ? '<span><i class="sr-key sr-key-sched"></i>Lịch thanh toán</span><span><i class="sr-key sr-key-paid"></i>Đã trả</span>' : ''}</div>
-    ${hasEx ? '<p class="panel-sub">Đã trả / lịch: theo năm của khoản, không theo ngày trả.</p>' : ''}
+    ${hasEx ? '<p class="panel-sub">Đã trả / lịch: phân theo phần năm của khoản.</p>' : ''}
     ${r.execution && r.execution.itemScope === false ? '<p class="panel-sub">Đang lọc theo loại / NCC / số tiền: thanh chỉ còn ngân sách, vì đã trả và lịch tính theo cả khoản.</p>' : ''}
     ${rows || '<p class="empty-note">Không có dữ liệu.</p>'}
     ${idle.length && rows ? `<p class="muted-sub">${esc(idle.map(y => `FY ${y.fiscalYear}`).join(', '))}: chưa có khoản nào.</p>` : ''}`;
@@ -331,7 +331,7 @@ function srBodyHtml() {
     g.items.map(i => `<tr data-sp-goto-row="${esc(i.code)}" class="sp-row" tabindex="0"><td><b>${esc(i.code)}</b></td><td class="wrap" data-label="Dịch vụ">${esc(i.title)}<span class="muted-sub">${esc(i.vendor)}</span></td>
       <td data-label="Hết hạn">${spDate(i.endDate)}</td><td data-label="Còn">${spPill(i.tone, i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : `${i.daysLeft} ngày`)}</td>
       <td class="num" data-label="Sau VAT">${spMoney(i.amountGross)}</td></tr>`).join('')).join('');
-  const fromCapex = r.fromCapex.items.map(i => `<tr data-sp-goto-row="${esc(i.code)}" class="sp-row" tabindex="0"><td><b>${esc(i.code)}</b></td><td class="wrap" data-label="Gia hạn">${esc(i.title)}</td><td data-label="FY">FY ${esc(i.fiscalYear)}</td><td data-label="Dự án">${esc(i.capexCode || '—')}</td><td data-label="Trạng thái">${spPill(i.status === 'planned' ? 'na' : 'ok', i.statusLabel)}</td><td class="num" data-label="Sau VAT">${spMoney(i.amountGross)}</td></tr>`).join('');
+  const fromCapex = r.fromCapex.items.map(i => `<tr data-sp-goto-row="${esc(i.code)}" class="sp-row" tabindex="0"><td><b>${esc(i.code)}</b></td><td class="wrap" data-label="Gia hạn">${esc(i.title)}</td><td data-label="FY">FY ${esc(i.fiscalYear)}</td><td data-label="Dự án">${esc(i.capexCode || '—')}</td><td data-label="Trạng thái">${spPill(i.status === 'planned' ? 'na' : 'ok', i.statusLabel)}</td><td class="num" data-label="Sau VAT">${spMoney(i.amountGross)}${i.split ? '<span class="muted-sub">phần năm</span>' : ''}</td></tr>`).join('');
   const vendors = r.topVendors.map((v, i) => `<tr><td>${i + 1}. ${esc(v.vendor)}<span class="muted-sub">${esc(v.count)} dòng</span></td>${ox(v.opex)}${cx(v.capex)}<td class="num" data-label="Tổng"><b>${spMoney(v.total)}</b></td><td data-label="Tỷ trọng">${srBar(v.sharePct)}</td></tr>`).join('');
   const vo = r.vendorsOther, shareOf = (v) => r.totals.total ? v * 100 / r.totals.total : 0;
   const vendorExtra = (label, total) => `<tr class="sr-other"><td>${esc(label)}</td>${hasCapex ? '<td class="num" data-label="Opex">—</td><td class="num" data-label="Capex">—</td>' : ''}<td class="num" data-label="Tổng"><b>${spMoney(total)}</b></td><td data-label="Tỷ trọng">${srBar(shareOf(total))}</td></tr>`;
@@ -349,7 +349,7 @@ function srBodyHtml() {
           tip: 'Tổng các đợt thanh toán đã khai trong hợp đồng (gồm cả hợp đồng chưa ký) của các khoản Opex / dự án Capex thuộc năm tài chính đã lọc.' },
         { label: 'Đã thanh toán', valueHtml: srShort(x.paid), sub: `${x.note && x.level !== 'na' && x.level !== 'warn' ? `${x.note} · ` : ''}trên ngân sách ${srShort(x.budget)} của các khoản này`,
           status: x.level === 'na' ? null : (lv => ({ cls: lv, text: UI_LEVELS[lv][1] }))(x.level === 'warn' ? 'ok' : x.level),   // a schedule over budget belongs to the schedule cell
-          tip: 'Tiền đã trả cho các khoản thuộc năm tài chính đã lọc (theo năm của khoản, không theo ngày trả), so với ngân sách đầy đủ của các khoản đó — hợp đồng gắn cả dự án Capex, không theo từng hạng mục.' },
+          tip: 'Tiền đã trả cho các khoản thuộc năm tài chính đã lọc (phân theo phần năm của khoản), so với ngân sách đầy đủ của các khoản đó — hợp đồng gắn cả dự án Capex, không theo từng hạng mục.' },
       ] : []),
     ])}
     ${srOverHtml(overLines)}

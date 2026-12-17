@@ -1,6 +1,6 @@
 """Payment schedule from a template (POST /contracts/{code}/payments/plan), contract steps list / count / detail."""
 from app.database import SessionLocal
-from app.spend import payments as payment_ops
+from app.shared import money
 from app.spend.models import (
     Contract, ContractPayment, OpexItem, Proposal, Quotation, QuoteRequest, SpendVendor,
 )
@@ -23,9 +23,9 @@ def _plan(editor, c, **body):
 
 def test_pure_split_remainder():
     from decimal import Decimal
-    assert payment_ops.split(100_000_001, [Decimal(30), Decimal(70)]) == [30_000_000, 70_000_001]
-    assert payment_ops.split(10, [Decimal(1)] * 3) == [3, 3, 4]
-    assert payment_ops.share(185, Decimal("0.5"), Decimal(1)) == 93       # half-up
+    assert money.split(100_000_001, [Decimal(30), Decimal(70)]) == [30_000_000, 70_000_001]
+    assert money.split(10, [Decimal(1)] * 3) == [3, 3, 4]
+    assert money.share(185, Decimal("0.5"), Decimal(1)) == 93       # half-up
 
 
 def test_split_and_full(editor, app_):

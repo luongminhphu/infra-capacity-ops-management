@@ -51,19 +51,19 @@ def _report(filters=None):
 def test_totals_by_year_category_vendor(data):
     r = _report()
     assert r["filters"]["fiscalYears"] == [2026, 2027]
-    assert r["totals"] == {"total": 1_868_000_000, "opex": 660_000_000, "capex": 1_208_000_000, "net": 1_700_000_000,
-                           "count": 5, "vendorCount": 3}
-    assert r["byYear"] == [{"fiscalYear": 2026, "opex": 330_000_000, "capex": 0, "total": 330_000_000, "scheduled": 0, "paid": 0},
-                           {"fiscalYear": 2027, "opex": 330_000_000, "capex": 1_208_000_000, "total": 1_538_000_000,
+    assert r["totals"] == {"total": 1_730_950_820, "opex": 522_950_820, "capex": 1_208_000_000, "net": 1_575_409_836,
+                           "count": 6, "vendorCount": 3}     # NS-3: VMware VCF (06/2027–05/2028) counts only its FY 2027 part; FortiGate is two rows
+    assert r["byYear"] == [{"fiscalYear": 2026, "opex": 294_438_356, "capex": 0, "total": 294_438_356, "scheduled": 0, "paid": 0},
+                           {"fiscalYear": 2027, "opex": 228_512_464, "capex": 1_208_000_000, "total": 1_436_512_464,
                             "scheduled": 0, "paid": 0}]
-    assert r["compare"]["deltaPct"] == 366.1 and r["compare"]["inFilter"]
+    assert r["compare"]["deltaPct"] == 387.9 and r["compare"]["inFilter"]
     assert [(c["category"], c["total"]) for c in r["byCategory"]] == [
-        ("Bảo hành máy chủ", 1_210_000_000), ("License VMware", 330_000_000), ("License firewall", 220_000_000), ("Khác", 108_000_000)]
-    assert r["byCategory"][0]["sharePct"] == 64.8
-    assert [(v["vendor"], v["total"]) for v in r["topVendors"]] == [("Dell", 1_210_000_000), ("Broadcom", 330_000_000), ("FPT", 328_000_000)]
-    assert r["headline"] == "Ngân sách FY 2027: 330.000.000 đ Opex (+0,0% so với FY 2026); 1.208.000.000 đ Capex."
+        ("Bảo hành máy chủ", 1_210_000_000), ("License firewall", 220_000_000), ("License VMware", 192_950_820), ("Khác", 108_000_000)]
+    assert r["byCategory"][0]["sharePct"] == 69.9
+    assert [(v["vendor"], v["total"]) for v in r["topVendors"]] == [("Dell", 1_210_000_000), ("FPT", 328_000_000), ("Broadcom", 192_950_820)]
+    assert r["headline"] == "Ngân sách FY 2027: 228.512.464 đ Opex (-22,4% so với FY 2026); 1.208.000.000 đ Capex."
     # next year empty under the filter: no "giảm 100%" conclusion
-    fw = _report({"categoryIds": [_cat_id("LIC_FIREWALL")]})
+    fw = _report({"kind": "opex", "categoryIds": [_cat_id("HW_SERVER")]})   # FortiGate now has a FY 2027 part
     assert fw["headline"].startswith("Chưa có Opex / Capex nào cho FY 2027") and "giảm" not in fw["headline"]
 
 
@@ -72,7 +72,7 @@ def test_expiring_by_fiscal_quarter_and_decisions(data):
     assert [(g["label"], g["count"], g["total"]) for g in r["expiringByQuarter"]] == [
         ("Q4/FY 2026", 1, 110_000_000), ("Q1/FY 2027", 1, 220_000_000)]
     assert r["expiringByQuarter"][0]["items"][0]["daysLeft"] == 47
-    assert [(d["cls"], d["amount"]) for d in r["decisions"]] == [("bad", 110_000_000), ("warn", 330_000_000)]
+    assert [(d["cls"], d["amount"]) for d in r["decisions"]] == [("bad", 110_000_000), ("warn", 192_950_820)]
     # Fiscal year starting in April: 31/12/2026 is Q3 of FY 2026, 28/02/2027 Q4 of FY 2026.
     q = report.fiscal_quarter
     assert q(dt.date(2026, 12, 31), 4)["label"] == "Q3/FY 2026" and q(dt.date(2027, 2, 28), 4)["label"] == "Q4/FY 2026"
@@ -88,20 +88,21 @@ def test_expiring_includes_a_term_that_started_last_fiscal_year(data, editor):
     items = [i for g in r["expiringByQuarter"] for i in g["items"]]
     old = next(i for i in items if i["title"] == "Hỗ trợ SAN")
     assert old["daysLeft"] == 16
-    assert r["decisions"][0]["cls"] == "bad" and r["decisions"][0]["amount"] == 220_000_000      # 110 + 110 triệu
-    assert r["totals"]["opex"] == 660_000_000                                                   # FY 2025 not counted
+    assert r["decisions"][0]["cls"] == "bad" and r["decisions"][0]["amount"] == 220_000_000      # 110 + 110 triệu (whole items)
+    assert r["totals"]["opex"] == 623_608_354         # + 334/365 of 110 triệu: its 31 days of FY 2025 are not counted
 
 
 def test_filters(data):
-    assert _report({"kind": "opex"})["totals"]["total"] == 660_000_000
+    assert _report({"kind": "opex"})["totals"]["total"] == 522_950_820
     assert _report({"kind": "capex", "capexStatuses": ["draft", "approved"]})["totals"]["capex"] == 1_758_000_000
     assert _report({"opexStatuses": ["stopped"], "kind": "opex"})["totals"]["total"] == 55_000_000
     assert _report({"categoryIds": [_cat_id("LIC_FIREWALL")]})["totals"]["total"] == 220_000_000
-    assert _report({"amountMin": 200_000_000, "amountMax": 400_000_000})["totals"]["count"] == 2   # 220M + 330M
+    assert _report({"amountMin": 200_000_000, "amountMax": 400_000_000})["totals"]["count"] == 3   # by the whole item: 220M (two year rows) + 330M (one row)
     r = _report({"expiryFrom": "2026-12-01", "expiryTo": "2027-03-31"})                              # capex left out
     assert r["totals"]["total"] == 330_000_000 and r["totals"]["capex"] == 0
     fc = _report({"fiscalYears": [2026, 2027, 2028]})["fromCapex"]
-    assert fc["count"] == 1 and fc["total"] == 165_000_000 and fc["byYear"] == [{"fiscalYear": 2028, "total": 165_000_000}]
+    assert fc["count"] == 1 and fc["total"] == 158_688_525 and fc["byYear"] == [{"fiscalYear": 2028, "total": 158_688_525}]
+    # 15/01/2028–14/01/2029: 352 of 366 days fall in FY 2028
     with pytest.raises(report.FilterError):
         report.parse_filters({"kind": "x"}, CFG, TODAY)
     with pytest.raises(report.FilterError):

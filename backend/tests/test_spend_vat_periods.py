@@ -94,7 +94,8 @@ def test_delete_removes_periods_and_plan_line_uses_exact_gross(admin, editor):
     o = _pure(editor)
     plan = editor.post("/api/spend/plans", json={"fiscalYear": 2026}).json()
     line = next(l for l in plan["lines"] if l["sourceCode"] == o["code"])
-    assert (line["source"], line["amountGross"]) == ("committed", 1_395_096_220)
+    # NS-3: the plan of 2026 counts the 2026 period only (456.828.120), the exact gross of that period
+    assert (line["source"], line["amountGross"]) == ("committed", 456_828_120)
     db = SessionLocal()
     assert db.query(OpexPeriod).count() == 2
     db.close()

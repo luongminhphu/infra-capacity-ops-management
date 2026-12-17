@@ -7,7 +7,7 @@ from openpyxl import load_workbook
 
 from app.database import SessionLocal
 from app.spend import fiscal
-from app.spend.budget_plan import renewal_starts, uplifted
+from app.spend.budget_plan import renewal_terms, uplifted
 from app.spend.models import OpexItem
 from app.models import AuditLog
 
@@ -17,24 +17,28 @@ D = dt.date
 
 
 # ---------------------------------------------------------------- pure
-def test_renewal_starts_inside_the_year():
+def test_renewal_terms_overlapping_the_year():
+    # NS-3: terms that merely overlap the year count (they used to be only the ones starting inside it)
     y0, y1 = D(2027, 1, 1), D(2027, 12, 31)
-    # yearly term ending mid-year -> one renewal on the anniversary
-    assert renewal_starts(D(2026, 7, 1), D(2027, 6, 30), y0, y1) == [D(2027, 7, 1)]
-    # yearly term ending in the current year: its renewal is this year, the next one falls in 2027
-    assert renewal_starts(D(2025, 7, 1), D(2026, 6, 30), y0, y1) == [D(2027, 7, 1)]
+    # yearly term ending mid-year -> the renewal 01/07/2027 (one term, half in 2027)
+    assert renewal_terms(D(2026, 7, 1), D(2027, 6, 30), y0, y1) == [(D(2027, 7, 1), D(2028, 6, 30))]
+    # yearly term already ended in 2026 and not renewed: its next term started in 2026 and still covers half of 2027
+    assert renewal_terms(D(2025, 7, 1), D(2026, 6, 30), y0, y1) == [(D(2026, 7, 1), D(2027, 6, 30)), (D(2027, 7, 1), D(2028, 6, 30))]
     # quarter-long term -> four renewals in 2027
-    assert renewal_starts(D(2026, 10, 1), D(2026, 12, 31), y0, y1) == [D(2027, 1, 1), D(2027, 4, 1), D(2027, 7, 1), D(2027, 10, 1)]
-    # month term starting on the 31st stays on month ends (31/01 -> 28/02 -> 31/03 is not drift)
-    assert renewal_starts(D(2026, 12, 1), D(2026, 12, 31), y0, D(2027, 3, 31)) == [D(2027, 1, 1), D(2027, 2, 1), D(2027, 3, 1)]
+    assert renewal_terms(D(2026, 10, 1), D(2026, 12, 31), y0, y1) == [
+        (D(2027, 1, 1), D(2027, 3, 31)), (D(2027, 4, 1), D(2027, 6, 30)), (D(2027, 7, 1), D(2027, 9, 30)), (D(2027, 10, 1), D(2027, 12, 31))]
+    # month term starting on the 1st stays on month ends
+    assert renewal_terms(D(2026, 12, 1), D(2026, 12, 31), y0, D(2027, 3, 31)) == [
+        (D(2027, 1, 1), D(2027, 1, 31)), (D(2027, 2, 1), D(2027, 2, 28)), (D(2027, 3, 1), D(2027, 3, 31))]
     # 30-day term (not whole months) keeps its length in days
-    assert renewal_starts(D(2026, 12, 2), D(2026, 12, 31), y0, D(2027, 3, 1)) == [D(2027, 1, 1), D(2027, 1, 31), D(2027, 3, 2)][:2]
+    assert renewal_terms(D(2026, 12, 2), D(2026, 12, 31), y0, D(2027, 3, 1)) == [
+        (D(2027, 1, 1), D(2027, 1, 30)), (D(2027, 1, 31), D(2027, 3, 1))]
     # 3-year term ending after the year: nothing to plan
-    assert renewal_starts(D(2026, 1, 1), D(2028, 12, 31), y0, y1) == []
+    assert renewal_terms(D(2026, 1, 1), D(2028, 12, 31), y0, y1) == []
     # 29/02 term: renewed on 01/03 when the year is not a leap year
-    assert renewal_starts(D(2024, 2, 29), D(2025, 2, 28), D(2025, 1, 1), D(2025, 12, 31)) == [D(2025, 3, 1)]
+    assert renewal_terms(D(2024, 2, 29), D(2025, 2, 28), D(2025, 1, 1), D(2025, 12, 31)) == [(D(2025, 3, 1), D(2026, 2, 28))]
     # fiscal year from April
-    assert renewal_starts(D(2026, 4, 1), D(2027, 3, 31), D(2027, 4, 1), D(2028, 3, 31)) == [D(2027, 4, 1)]
+    assert renewal_terms(D(2026, 4, 1), D(2027, 3, 31), D(2027, 4, 1), D(2028, 3, 31)) == [(D(2027, 4, 1), D(2028, 3, 31))]
 
 
 def test_uplift_rounding():
@@ -75,53 +79,59 @@ def test_plan_lines_totals_cap_and_edits(app_, admin):
     assert viewer.post("/api/spend/plans", json={"fiscalYear": y}).status_code == 403
     plan = ed.post("/api/spend/plans", json={"fiscalYear": y, "upliftPct": 5, "budgetCap": 1_500_000_000}).json()
     assert ed.post("/api/spend/plans", json={"fiscalYear": y}).status_code == 409        # one draft per year
-    lines = {l["title"]: l for l in plan["lines"]}
-    assert set(lines) == {"Bảo hành Dell R750", "Giám sát NOC theo quý", "License firewall năm sau", "Mở rộng storage"}
-    r = lines["Bảo hành Dell R750"]
-    assert (r["source"], r["startDate"], r["terms"], r["baseNet"], r["amountNet"], r["amountGross"]) == \
-        ("renewal", f"{y}-07-01", 1, 120_000_000, 126_000_000, 138_600_000)
-    n = lines["Giám sát NOC theo quý"]
+    # NS-3: accrual — the Dell contract (01/07 b – 30/06 y) is half committed (181 / 365 days) and half renewal
+    # (01/07 y – 30/06 y+1: 184 of 366 days inside y), the firewall license only its 334 days of y.
+    lines = {(l["title"], l["source"]): l for l in plan["lines"]}
+    assert set(lines) == {("Bảo hành Dell R750", "committed"), ("Bảo hành Dell R750", "renewal"), ("Giám sát NOC theo quý", "renewal"),
+                          ("License firewall năm sau", "committed"), ("Mở rộng storage", "capex")}
+    c = lines[("Bảo hành Dell R750", "committed")]
+    assert (c["startDate"], c["baseNet"], c["amountGross"], c["vatPct"]) == (f"{y}-01-01", 59_506_849, 65_457_534, 10.0)
+    r = lines[("Bảo hành Dell R750", "renewal")]
+    assert (r["startDate"], r["terms"], r["baseNet"], r["amountNet"], r["amountGross"]) == \
+        (f"{y}-07-01", 1, 60_327_869, 63_344_262, 69_678_688)
+    n = lines[("Giám sát NOC theo quý", "renewal")]
     assert (n["terms"], n["baseNet"], n["amountNet"], n["startDate"]) == (4, 120_000_000, 126_000_000, f"{y}-01-01")
-    f = lines["License firewall năm sau"]
-    assert (f["source"], f["amountNet"], f["amountGross"]) == ("committed", 50_000_000, 55_000_000)
-    s = lines["Mở rộng storage"]
+    f = lines[("License firewall năm sau", "committed")]
+    assert (f["amountNet"], f["amountGross"]) == (45_753_425, 50_328_767)
+    s = lines[("Mở rộng storage", "capex")]
     assert (s["source"], s["kind"], s["amountGross"], s["sourceCode"]) == ("capex", "capex", 1_100_000_000, cpx["code"])
 
     # A new initiative, priority "Nên có"
     plan = ed.post(f"/api/spend/plans/{plan['id']}/lines", json={"kind": "opex", "title": "Dịch vụ SOC 24/7",
                    "categoryId": _cat_id("OUTSOURCED"), "baseNet": 200_000_000, "startDate": f"{y}-04-01"}).json()
     sm = plan["summary"]
-    assert sm["total"] == 138_600_000 * 2 + 55_000_000 + 1_100_000_000 + 220_000_000 == 1_652_200_000
-    assert sm["baseline"] == {"fiscalYear": y - 1, "opex": 132_000_000 + 33_000_000 + 11_000_000, "capex": 0, "total": 176_000_000}
-    # quarter of the first start: NOC 01/01 + firewall 01/02 + storage (no date -> Q1) | SOC 01/04 | Dell 01/07
-    assert sm["byQuarter"] == [138_600_000 + 55_000_000 + 1_100_000_000, 220_000_000, 138_600_000, 0]
+    assert sm["total"] == 65_457_534 + 69_678_688 + 138_600_000 + 50_328_767 + 1_100_000_000 + 220_000_000 == 1_644_064_989
+    # baseline = the part of each item inside y-1: Dell 184 / 365 days of 132 M, NOC 33 M, one-off 11 M
+    assert sm["baseline"] == {"fiscalYear": y - 1, "opex": 66_542_466 + 33_000_000 + 11_000_000, "capex": 0, "total": 110_542_466}
+    # quarter of the first start: Dell committed + NOC + firewall 01/02 + storage (no date -> Q1) | SOC 01/04 | Dell renewal 01/07
+    assert sm["byQuarter"] == [65_457_534 + 138_600_000 + 50_328_767 + 1_100_000_000, 220_000_000, 69_678_688, 0]
     new_id = next(l["id"] for l in plan["lines"] if l["source"] == "new")
-    assert sm["overCap"] == 152_200_000 and sm["cutLineIds"] == [new_id]          # "Nên có" is above the cut line
-    assert sm["renewalUplift"] == 12_000_000
+    assert sm["overCap"] == 144_064_989 and sm["cutLineIds"] == [new_id]          # "Nên có" is above the cut line
+    assert sm["renewalUplift"] == (63_344_262 - 60_327_869) + 6_000_000
 
     # Edits: line uplift, a typed amount, leaving a line out needs a reason
     rid, nid, fid = r["id"], n["id"], f["id"]
     plan = ed.put(f"/api/spend/plans/{plan['id']}/lines/{rid}", json={"upliftPct": 10}).json()
-    assert next(l for l in plan["lines"] if l["id"] == rid)["amountNet"] == 132_000_000
+    assert next(l for l in plan["lines"] if l["id"] == rid)["amountNet"] == 66_360_656
     plan = ed.put(f"/api/spend/plans/{plan['id']}/lines/{nid}", json={"amountNet": 100_000_000}).json()
     assert next(l for l in plan["lines"] if l["id"] == nid)["amountMode"] == "manual"
     assert ed.put(f"/api/spend/plans/{plan['id']}/lines/{fid}", json={"included": False}).status_code == 400
     plan = ed.put(f"/api/spend/plans/{plan['id']}/lines/{fid}", json={"included": False, "note": "Gộp vào hợp đồng khung"}).json()
-    assert plan["summary"]["excludedTotal"] == 55_000_000
+    assert plan["summary"]["excludedTotal"] == 50_328_768        # gross recomputed from net x VAT on an edit (the exact sum is kept only by refresh)
     # Plan uplift change follows on auto lines only
     plan = ed.put(f"/api/spend/plans/{plan['id']}", json={"upliftPct": 8, "rowVersion": plan["rowVersion"]}).json()
     by = {l["id"]: l for l in plan["lines"]}
-    assert by[rid]["amountNet"] == 132_000_000 and by[nid]["amountNet"] == 100_000_000
+    assert by[rid]["amountNet"] == 66_360_656 and by[nid]["amountNet"] == 100_000_000
     assert ed.put(f"/api/spend/plans/{plan['id']}", json={"upliftPct": 9, "rowVersion": 1}).status_code == 409
     assert ed.delete(f"/api/spend/plans/{plan['id']}/lines/{rid}").status_code == 409    # suggested lines are left out, not deleted
 
-    # Refresh keeps edits; the renewal done early becomes a committed line, the edited one is flagged
+    # Refresh keeps edits; the renewal done early adds a committed line, the renewal line of the old item goes stale
     renewed = admin.post(f"/api/spend/opex/{a['code']}/renew", json={"amountNet": 129_000_000}).json()
     plan = ed.post(f"/api/spend/plans/{plan['id']}/refresh").json()
     by = {l["id"]: l for l in plan["lines"]}
     assert by[rid]["stale"] is True and by[nid]["amountNet"] == 100_000_000 and by[fid]["included"] is False
     com = next(l for l in plan["lines"] if l["sourceCode"] == renewed["code"])
-    assert (com["source"], com["amountNet"]) == ("committed", 129_000_000)
+    assert (com["source"], com["amountNet"]) == ("committed", 64_852_459)       # 184 of 366 days of the 129 M term
     assert ed.delete(f"/api/spend/plans/{plan['id']}/lines/{rid}").status_code == 200     # stale lines can go
 
 
@@ -164,10 +174,13 @@ def test_workflow_apply_actuals_and_revision(app_, admin):
                                         "ownerName": "A"})
     plan = viewer.get(f"/api/spend/plans/{pid}").json()
     act = plan["actuals"]
-    rline = next(l for l in plan["lines"] if l["title"] == "Bảo hành Dell R750")
+    rline = next(l for l in plan["lines"] if l["title"] == "Bảo hành Dell R750" and l["source"] == "renewal")
     got = act["lines"][str(rline["id"])]
-    assert (got["actual"], got["variance"]) == (143_000_000, 143_000_000 - 138_600_000)
-    assert [u["title"] for u in act["unplanned"]] == ["Hỗ trợ khẩn cấp"] and act["unplannedTotal"] == 44_000_000
+    # the renewal counts the part of its successor inside y (143 M gross, 184 / 366 days), the old item stays with its committed line
+    assert (got["actual"], got["variance"]) == (71_890_710, 71_890_710 - 69_678_688)
+    cline = next(l for l in plan["lines"] if l["title"] == "Bảo hành Dell R750" and l["source"] == "committed")
+    assert act["lines"][str(cline["id"])]["actual"] == 65_457_534
+    assert [u["title"] for u in act["unplanned"]] == ["Hỗ trợ khẩn cấp"] and act["unplannedTotal"] == 29_453_552
 
     # Excel
     r = viewer.get(f"/api/spend/plans/{pid}/export.xlsx")
@@ -289,7 +302,7 @@ def _sum(monkeypatch, base_opex, base_capex, lines):
     from app.spend import budget_plan as bp
     from app.spend.settings import SpendSettings
     kc = {"opex": {1: base_opex}, "capex": {1: base_capex}}
-    monkeypatch.setattr(bp, "baseline", lambda db, y: {
+    monkeypatch.setattr(bp, "baseline", lambda db, y, fsm: {
         "fiscalYear": y, "opex": base_opex, "capex": base_capex, "total": base_opex + base_capex,
         "byCategory": {1: base_opex + base_capex}, "byKindCategory": kc})
     ls = [NS(id=i, included=inc, kind=k, amount_gross=a, amount_net=a, base_net=a, source="new", priority="must",
