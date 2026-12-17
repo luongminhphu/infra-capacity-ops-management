@@ -25,7 +25,7 @@
 | AT | Loại thiết bị + quy tắc mã tài sản cho Thiết bị Data Center (chủ SP 15/12): danh mục loại (admin), cột Loại, mẫu mã tuỳ biến, đổi mã toàn bộ | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "AT" |
 | DG | Nhóm thiết bị tự định nghĩa (thêm Văn phòng) + nút xoá mã cũ cho Thiết bị DC (chủ SP 16/12) | chủ SP duyệt merge 16/12 | done (PR #360) — xem HISTORY "DG" |
 | NS | Ngân sách năm theo kỳ dịch vụ (chủ SP 17/12 duyệt thiết kế "Thiết kế luồng Capex / Opex theo kế hoạch năm"): NS-1 NCC tuỳ chọn khi Opex Dự kiến · NS-2 VAT theo kỳ + lịch thuế suất · NS-3 phân bổ theo năm tài chính, kế hoạch vs thực tế, gia hạn — mỗi bước một PR | chưa có uỷ quyền merge → chờ duyệt từng PR | NS-1 merged #361 (60bbda6) · NS-2 review (PR) |
-| FG | Nhóm Dòng kế hoạch theo đề mục file AOP của FAD (chủ SP 17/12 chọn trên thẻ: mỗi đề mục có tổng tiền, dòng ICO nhận số FAD cũng vào đề mục đó) | chưa có uỷ quyền merge → chờ duyệt | doing |
+| FG | Nhóm Dòng kế hoạch theo đề mục file AOP của FAD (chủ SP 17/12 chọn trên thẻ: mỗi đề mục có tổng tiền, dòng ICO nhận số FAD cũng vào đề mục đó) | chủ SP uỷ quyền merge 17/12 15:10 ("Merge PR vào main sau khi xong") | done (PR) — xem HISTORY "FG" |
 
 # PLAN NS — Ngân sách năm theo kỳ dịch vụ (17/12) — NS-1…NS-4 xong, xem HISTORY "NS"
 
@@ -387,24 +387,4 @@ Gói chờ câu trả lời: D3 cần Q1(c); H cần Q2 cho phần ngoài danh s
 - S-6 Loại chi phí đã ngừng vẫn gán được qua API (PUT đơn lẻ và bulk cùng hành vi).
 - S-7 Critique Tài chính chưa chấm lại sau vòng §6 (lần gần nhất 37/40, PR #302).
 
-# PLAN FG — Nhóm Dòng kế hoạch theo đề mục FAD (17/12)
-## Mục tiêu
-Sau khi nhập file AOP của FAD, danh sách *Các dòng kế hoạch* xếp dòng dưới các đề mục của file (Information Service, HW - Maintenance…) theo thứ tự trong file, mỗi đề mục có tổng tiền sau VAT; dòng ICO nhận số FAD nằm dưới đề mục của dòng FAD mà nó nhận.
-## Ngoài phạm vi
-Không đổi cách ghép / chia số khi nhập; không thêm bảng mới; không nhóm khi kế hoạch chưa nhập file FAD (giữ danh sách như cũ); PDF hồ sơ mua sắm giữ nguyên.
-## Quyết định
-- D-FG1: hai cột additive nullable trên `budget_plan_lines`: `fad_group VARCHAR(255)` (tên đề mục, cắt 255, rỗng = NULL) và `fad_order INTEGER` (thứ tự đề mục trong file 1, 2, 3…). Không bảng riêng.
-- D-FG2: `aop_import.commit` ghi hai cột cho dòng FAD mới và dòng ICO nhận số (đề mục có tên cho nó nhiều tiền nhất, hoà lấy đề mục trước); reset xoá cả hai; dòng giữ từ lần nhập trước: đề mục còn trong file → thứ tự mới, không còn → xoá.
-- D-FG3: `_line_out` trả `fadGroup`, `fadOrder`; sửa đổi kế hoạch (revise) chép hai cột.
-- D-FG4: giao diện: có ít nhất một dòng có `fadGroup` thì danh sách nhóm theo đề mục (tiêu đề `hm-group` + tổng sau VAT các dòng *Đưa vào* của đề mục, như Đợt thanh toán), đề mục theo thứ tự file, nhóm cuối "Chưa thuộc đề mục FAD"; trong nhóm giữ thứ tự cũ (cảnh báo trước, đưa vào, số tiền). Lọc theo nguồn vẫn áp dụng. Phím J / K và dòng mở đầu theo đúng thứ tự trên màn hình. Không thêm nút chuyển chế độ.
-- D-FG5: Xuất Excel nhanh của danh sách và sheet Chi tiết của Excel kế hoạch thêm cột "Đề mục FAD".
-## Tiêu chí hoàn thành
-- [x] Test: dòng FAD có `fadGroup` / `fadOrder` đúng; dòng ICO nhận số mang đề mục cho nhiều tiền nhất; giữ / xoá khi nhập file sau; reset xoá; revise chép.
-- [ ] `ensure_schema` thêm 2 cột (test schema SQLite chạy).
-- [ ] Playwright demo 1440 / 390: tiêu đề đề mục + tổng hiện, không cuộn ngang; J/K theo thứ tự.
-- [ ] pytest toàn bộ pass, pyflakes, /simplify, /security-review.
-## Task
-| ID | Mô tả | Rủi ro | Trạng thái |
-|----|-------|--------|------------|
-| FG-T1 | Backend: cột + ghi khi nhập + router + revise + Excel + test | Cao (schema, tiền) | done |
-| FG-T2 | Frontend nhóm danh sách + export nhanh + tài liệu | Thấp | done |
+# PLAN FG — Nhóm Dòng kế hoạch theo đề mục FAD (17/12) — xong, xem HISTORY "FG"
