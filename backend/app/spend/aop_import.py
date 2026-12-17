@@ -368,8 +368,8 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
 
     for lid, total in amount.items():
         l = by_id[lid]
-        # a line fed by rows of several headings sits under the one that gave it the most (ties: the earlier heading)
-        place(l, max(share[lid].items(), key=lambda kv: (kv[1], -heads[kv[0]]))[0])
+        # a line fed by rows of several headings sits under the named one that gave it the most (ties: the earlier heading)
+        place(l, max(share[lid].items(), key=lambda kv: (bool(kv[0]), kv[1], -heads[kv[0]]))[0])
         l.l8_code = ", ".join(codes[lid])
         if len(l.l8_code) > 255:
             raise AopError(f"Dòng ICO “{l.title}” nhận quá nhiều mã L8 (tối đa 255 ký tự).")

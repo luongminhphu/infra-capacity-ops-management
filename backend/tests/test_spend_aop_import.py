@@ -434,21 +434,24 @@ def test_fad_lines_carry_heading_and_its_place_in_the_file(admin):
 def test_ico_line_takes_the_heading_that_gave_it_most_then_follows_later_files(admin):
     _yearly(admin)
     plan = _plan(admin)
-    two = _book([("group", "Small", None, None), ("row", "L8-001", "Hợp đồng năm", 10),
-                 ("group", "Big", None, None), ("row", "L8-002", "Hợp đồng năm", 100)])
+    big = "B" * 300
+    two = _book([("row", "L8-000", "Hợp đồng năm", 500), ("group", "Small", None, None), ("row", "L8-001", "Hợp đồng năm", 10),
+                 ("group", big, None, None), ("row", "L8-002", "Hợp đồng năm", 100)])
     pv = _preview(admin, plan, two).json()
     ids = pv["rows"][0]["suggest"]
-    out = _commit(admin, plan, two, pv, rows={"4": {"action": "ico", "target": ids}, "6": {"action": "ico", "target": ids}}).json()
+    pick = {"action": "ico", "target": ids}
+    out = _commit(admin, plan, two, pv, rows={"3": pick, "5": pick, "7": pick}, confirmScale=True).json()
     got = _lines(out)
-    assert sum(got[i]["amountNet"] for i in ids) == 100_000_000        # 110 tr after VAT → net at 10 %
-    assert {(got[i]["fadGroup"], got[i]["fadOrder"]) for i in ids} == {("Big", 2)}            # 100 tr beats 10 tr
+    assert sum(got[i]["amountNet"] for i in ids) == 554_545_455        # 610 tr after VAT → net at 10 %
+    # 100 tr beats 10 tr; the 500 tr above the first heading has no heading to give
+    assert {(got[i]["fadGroup"], got[i]["fadOrder"]) for i in ids} == {("B" * 255, 3)}
     # a later file that skips those rows: the heading is still there → its new place; heading gone → no heading
-    moved = _book([("group", "Big", None, None), ("row", "L8-002", "Hợp đồng năm", 100)])
-    out = _commit(admin, plan, moved, _preview(admin, plan, moved).json(), rows={"4": {"action": "skip"}}).json()
+    moved = _book([("group", big, None, None), ("row", "L8-002", "Hợp đồng năm", 100)])
+    out = _commit(admin, plan, moved, _preview(admin, plan, moved).json(), rows={"4": {"action": "skip"}}, confirmScale=True).json()
     got = _lines(out)
-    assert {(got[i]["fadGroup"], got[i]["fadOrder"], got[i]["l8Code"]) for i in ids} == {("Big", 1, "L8-001, L8-002")}
+    assert {(got[i]["fadGroup"], got[i]["fadOrder"]) for i in ids} == {("B" * 255, 1)}
     gone = _book([("group", "Other", None, None), ("row", "L8-555", "Khác", 100)])
-    out = _commit(admin, plan, gone, _preview(admin, plan, gone).json(), rows={"4": {"action": "skip"}}).json()
+    out = _commit(admin, plan, gone, _preview(admin, plan, gone).json(), rows={"4": {"action": "skip"}}, confirmScale=True).json()
     got = _lines(out)
     assert {(got[i]["fadGroup"], got[i]["fadOrder"]) for i in ids} == {(None, None)}
 

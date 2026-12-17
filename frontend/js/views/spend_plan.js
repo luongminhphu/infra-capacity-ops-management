@@ -117,9 +117,10 @@ function bpRender() {
       <span class="hm-t">${esc(l.title)}</span>
       <span class="hm-r"><b>${spMoney(l.amountGross)}</b>${esc(l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch')}</span>
       <span class="hm-m">${esc([BP_SOURCE[l.source], l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}${l.l8Code ? ` ${uiTag('L8', `Mã L8: ${l.l8Code}`)}` : ''}</span></li>`;
-  const heads = byFad && flagged.some(x => x.l.fadGroup) ? [...new Set(flagged.map(x => x.l.fadGroup || ''))] : [''];
-  const rows = heads.map(g => {
-    const items = flagged.filter(x => (x.l.fadGroup || '') === g);
+  const heads = byFad && flagged.some(x => x.l.fadGroup) ? [...new Set(flagged.map(x => x.l.fadOrder ?? ''))] : [''];   // by place, not name: same screen order as `flagged`
+  const rows = heads.map(o => {
+    const items = flagged.filter(x => (x.l.fadOrder ?? '') === o);
+    const g = items[0].l.fadGroup;
     if (heads.length === 1 && !g) return items.map(row).join('');      // nothing under a heading here: plain list
     const warn = items.filter(x => x.level !== 'na').length;
     const sum = items.reduce((t, x) => t + (x.l.included ? Number(x.l.amountGross) || 0 : 0), 0);

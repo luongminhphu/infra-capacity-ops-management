@@ -199,3 +199,10 @@ Gate 1: PASS WITH CONCERNS.
 ## F5 [Minor] lọc theo nguồn — Accepted: bật nhóm theo p.lines, tổng theo dòng đang hiện, ẩn tiêu đề khi chỉ còn nhóm "Chưa thuộc".
 ## F6 [Minor] Excel chèn cột vỡ test — Accepted: cột R cuối.
 ## Q1 mã bị FAD bỏ khỏi file v2 — Deferred (hành vi NS-4 có sẵn; hỏi chủ SP khi cần). Q2 kế hoạch nhập trước thay đổi — Accepted: nhập lại file là có đề mục, ghi tài liệu. Q3 dòng renewal mới cạnh dòng committed — Deferred.
+Gate 2: PASS WITH CONCERNS.
+## G2-F1 [Minor] hai đề mục trùng 255 ký tự đầu — Accepted: giao diện nhóm theo `fadOrder`, không theo tên.
+## G2-F2 [Minor] phần trên đề mục đầu tiên thắng `max` — Accepted: chỉ xét đề mục có tên khi còn; test.
+## G2-F3 [Minor] thiếu test đề mục dài ở dòng giữ lại + ca "" — Accepted: gộp vào test "follows_later_files".
+## G2-F4 [Minor] PLAN.md lệch — Accepted: sửa tại chỗ.
+## G2-F5 [Minor] tổng đề mục khi lọc nguồn — Rejected: tài liệu đã ghi "đang hiện", giống Đợt thanh toán.
+## G2-Q1 xoá tay hết dòng FAD vẫn nhóm — Deferred: không sai số; nhập lại file là cập nhật.
