@@ -148,7 +148,7 @@ function payFormState() {
 }
 
 /* Instalment form: % and amount are one value. Typing one empties the other; the amount box then shows what the server will store
-   (payments.share, and the instalment that completes 100 % takes the remainder, routers/spend_payments.py::_apply).
+   (shared/money.share, and the instalment that completes 100 % takes the remainder, routers/spend_payments.py::_apply).
    `fromBox` = the box just typed in. Under the form: the total of all instalments against the contract value. */
 function payFormSync(fromBox) {
   const pct = $('#payPct'), amt = $('#payAmount');

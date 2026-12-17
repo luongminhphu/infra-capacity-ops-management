@@ -235,3 +235,11 @@ def test_api_answers_422_in_vietnamese(app_, admin):
     db = SessionLocal()
     assert db.get(UserPref, "sch10") is None
     db.close()
+
+
+def test_split_with_all_zero_weights_puts_value_in_last_part():
+    from decimal import Decimal
+    from app.shared import money
+    assert money.split(0, [Decimal(0), Decimal(0)]) == [0, 0]
+    assert money.split(7, [Decimal(0), Decimal(0), Decimal(0)]) == [0, 0, 7]
+    assert money.split(10, [Decimal(1), Decimal(3)]) == [3, 7]

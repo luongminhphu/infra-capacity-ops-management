@@ -2,12 +2,12 @@
 PDF and in the Excel workbook (build_budget_report), so the three can never disagree.
 
 Rows are unified across the two sources:
-* Opex item  -> one row (fiscal year of the item);
+* Opex item  -> one row per fiscal year its service period falls in (spend/alloc.py);
 * Capex item -> one row (fiscal year of its project; cost centre / status of the project).
 
 Filters (all optional): fiscalYears, kind (opex|capex|all), categoryIds, vendorIds,
 costCenterIds, opexStatuses, capexStatuses, expiryFrom/expiryTo (Opex end date; Capex rows are
-left out when an expiry range is set), amountMin/amountMax (amount after VAT of the row).
+left out when an expiry range is set), amountMin/amountMax (amount after VAT of the WHOLE item, `itemGross`).
 """
 import datetime as dt
 from collections import defaultdict
@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
-from . import execution, fiscal, service
+from . import alloc, execution, fiscal, service
 from .fiscal import fiscal_quarter
 from .models import (
     CATEGORY_GROUPS, OPEX_STATUSES, CapexItem, CapexProject, OpexItem, SpendCategory, SpendCostCenter, SpendVendor,
@@ -110,7 +110,7 @@ def public_filters(f: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------- rows
-def _rows(db: Session, f: Dict[str, Any], lk: service.Lookups) -> List[Dict[str, Any]]:
+def _rows(db: Session, f: Dict[str, Any], lk: service.Lookups, fsm: int) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
 
     def keep(amount: int) -> bool:
@@ -124,9 +124,7 @@ def _rows(db: Session, f: Dict[str, Any], lk: service.Lookups) -> List[Dict[str,
                 "costCenterId": cc_id, "costCenter": f"{cc.code} — {cc.name}" if cc else "—"}
 
     if f["kind"] in ("all", "opex"):
-        q = db.query(OpexItem).filter(OpexItem.status.in_(f["opexStatuses"]))
-        if f["fiscalYears"] is not None:                    # None: any year (the expiring list)
-            q = q.filter(OpexItem.fiscal_year.in_(f["fiscalYears"]))
+        q = db.query(OpexItem)
         if f["categoryIds"]:
             q = q.filter(OpexItem.category_id.in_(f["categoryIds"]))
         if f["vendorIds"]:
@@ -137,18 +135,27 @@ def _rows(db: Session, f: Dict[str, Any], lk: service.Lookups) -> List[Dict[str,
             q = q.filter(OpexItem.end_date >= f["expiryFrom"])
         if f["expiryTo"]:
             q = q.filter(OpexItem.end_date <= f["expiryTo"])
-        items = q.all()
-        cpx_ids = {o.capex_project_id for o in items if o.capex_project_id}
+        if f["fiscalYears"] is None:                        # any year, whole item (the expiring list)
+            pairs = [(o, None) for o in q.filter(OpexItem.status.in_(f["opexStatuses"])).all()]
+        else:                                               # one row per (item, fiscal year share), NS-3
+            pairs = alloc.year_amounts(db, f["fiscalYears"], f["opexStatuses"], fsm, query=q)
+        wanted = set(f["fiscalYears"] or ())
+        cpx_ids = {o.capex_project_id for o, _ in pairs if o.capex_project_id}
         cpx_codes = dict(db.query(CapexProject.id, CapexProject.code).filter(CapexProject.id.in_(cpx_ids))) if cpx_ids else {}
-        for o in items:
+        for o, sh in pairs:
             if not keep(o.amount_gross):
                 continue
-            rows.append({"kind": "opex", "code": o.code, "title": o.title, "fiscalYear": o.fiscal_year,
-                         **names(o.category_id, o.vendor_id, o.cost_center_id),
-                         "startDate": o.start_date, "endDate": o.end_date, "status": o.status,
-                         "statusLabel": service.STATUS_LABELS[o.status], "origin": o.origin,
-                         "originLabel": service.ORIGIN_LABELS[o.origin], "capexCode": cpx_codes.get(o.capex_project_id),
-                         "owner": o.owner_name, "amountNet": o.amount_net, "amountGross": o.amount_gross})
+            parts = ({o.fiscal_year: (o.amount_net, o.amount_gross)} if sh is None
+                     else {fy: v for fy, v in sh.items() if fy in wanted})
+            for fy, (net, gross) in sorted(parts.items()):
+                rows.append({"kind": "opex", "code": o.code, "title": o.title, "fiscalYear": fy,
+                             **names(o.category_id, o.vendor_id, o.cost_center_id),
+                             "startDate": o.start_date, "endDate": o.end_date, "status": o.status,
+                             "statusLabel": service.STATUS_LABELS[o.status], "origin": o.origin,
+                             "originLabel": service.ORIGIN_LABELS[o.origin], "capexCode": cpx_codes.get(o.capex_project_id),
+                             "owner": o.owner_name, "amountNet": net, "amountGross": gross,
+                             "itemGross": o.amount_gross, "split": sh is not None and len(sh) > 1,
+                             "yearShares": {y: v[1] for y, v in sh.items()} if sh is not None else None})
 
     if f["kind"] in ("all", "capex") and not (f["expiryFrom"] or f["expiryTo"]):
         q = (db.query(CapexItem, CapexProject).join(CapexProject, CapexProject.id == CapexItem.project_id)
@@ -167,7 +174,7 @@ def _rows(db: Session, f: Dict[str, Any], lk: service.Lookups) -> List[Dict[str,
                          "startDate": it.start_date or p.go_live_date, "endDate": None, "status": p.status,
                          "statusLabel": CAPEX_LABELS[p.status], "origin": "capex", "originLabel": "Đầu tư",
                          "capexCode": p.code, "owner": p.owner_name or "", "amountNet": it.amount_net,
-                         "amountGross": it.amount_gross})
+                         "amountGross": it.amount_gross, "itemGross": it.amount_gross, "split": False})
     rows.sort(key=lambda r: (r["fiscalYear"], r["kind"], r["category"], r["code"]))
     return rows
 
@@ -229,7 +236,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     """`cashflow` False (PDF / Excel) skips the monthly instalment series only the web chart reads."""
     today = today or fiscal.today_vn()
     lk = service.Lookups(db)
-    rows = _rows(db, filters, lk)
+    rows = _rows(db, filters, lk, cfg.fiscal_start_month)
     cur = fiscal.fiscal_year(today, cfg.fiscal_start_month)
 
     by_year: Dict[int, Dict[str, int]] = {y: {"opex": 0, "capex": 0} for y in filters["fiscalYears"]}
@@ -270,7 +277,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
     horizon = today + dt.timedelta(days=EXPIRY_HORIZON_DAYS)
     window = {} if filters["expiryFrom"] or filters["expiryTo"] else {"expiryFrom": today - dt.timedelta(days=90), "expiryTo": horizon}
     undecided = [s for s in filters["opexStatuses"] if s in ("planned", "active")]
-    exp_rows = (_rows(db, {**filters, **window, "kind": "opex", "fiscalYears": None, "opexStatuses": undecided}, lk)
+    exp_rows = (_rows(db, {**filters, **window, "kind": "opex", "fiscalYears": None, "opexStatuses": undecided}, lk, cfg.fiscal_start_month)
                 if filters["kind"] in ("all", "opex") else [])
     quarters: Dict[str, Dict[str, Any]] = {}
     cells: Dict[Any, List[int]] = {}
@@ -300,6 +307,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
         capex_by_year[r["fiscalYear"]] += r["amountGross"]
 
     planned_next = [r for r in rows if r["kind"] == "opex" and r["status"] == "planned" and r["fiscalYear"] == cur + 1]
+    n_planned = len({r["code"] for r in planned_next})
     soon = [i for g in expiring for i in g["items"] if 0 <= i["daysLeft"] <= max(cfg.reminder_days)]
     overdue = [i for g in expiring for i in g["items"] if i["daysLeft"] < 0]
     decisions = []
@@ -312,7 +320,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
                           "decision": "Duyệt gia hạn (hoặc ngừng) trước ngày hết hạn", "amount": sum(i["amountGross"] for i in soon),
                           "timeframe": f"Trong {max(cfg.reminder_days)} ngày"})
     if planned_next:
-        decisions.append({"cls": "warn", "title": f"{len(planned_next)} khoản Opex dự kiến của FY {cur + 1}",
+        decisions.append({"cls": "warn", "title": f"{n_planned} khoản Opex dự kiến của FY {cur + 1}",
                           "decision": f"Duyệt đưa vào ngân sách FY {cur + 1}", "amount": sum(r["amountGross"] for r in planned_next),
                           "timeframe": f"Trước FY {cur + 1}"})
 
@@ -342,10 +350,10 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
                    "count": len(rows), "vendorCount": len(vendors)},
         "byYear": years, "byCategory": cats, "compare": compare, "expiringByQuarter": expiring,
         "expiryMatrix": expiry_matrix, "vendorsOther": vendors_other, "top3SharePct": top3,
-        "fromCapex": {"total": sum(r["amountGross"] for r in from_capex), "count": len(from_capex),
+        "fromCapex": {"total": sum(r["amountGross"] for r in from_capex), "count": len({r["code"] for r in from_capex}),
                       "byYear": [{"fiscalYear": y, "total": v} for y, v in sorted(capex_by_year.items())],
                       "items": [{k: r[k] for k in ("code", "title", "fiscalYear", "vendor", "capexCode", "status",
-                                                   "statusLabel", "amountGross")} for r in from_capex]},
+                                                   "statusLabel", "amountGross", "split")} for r in from_capex]},
         "topVendors": top, "decisions": decisions, "rows": rows,
         "execution": ex,
     }

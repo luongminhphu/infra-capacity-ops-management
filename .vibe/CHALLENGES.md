@@ -1,3 +1,26 @@
+# CHALLENGES — NS-3 phân bổ năm tài chính (17/12)
+Gate 1 vòng 1: BLOCK.
+## F1 [Blocker] committed phần năm + renewal cả kỳ = 1,5 lần; hai dòng xoá nhau khi Làm mới — Accepted: gộp 3a + 3b một PR, renewal chỉ phần năm, bỏ hoán đổi trong refresh, test refresh hai lần (D-NS3-5).
+## F2 [Major] kế hoạch duyệt trước so với thực tế dồn tích — Accepted (ii): ghi chú trên trang; dòng đã Áp dụng so với cả khoản (D-NS3-6).
+## F3 [Major] khoản renewed vắt năm sót committed — Accepted (D-NS3-5).
+## F4 [Major] execution.for_report vỡ khi một khoản có hai dòng — Accepted: gộp theo mã, paid / scheduled theo năm của ngày (D-NS3-4).
+## F5 [Major] quy tắc FY sửa tay bật ngoài ý — Accepted rẻ: form xoá ô FY khi đổi ngày bắt đầu; đổi tháng bắt đầu năm ghi tài liệu; không thêm cột.
+## F6 [Minor] đếm khoản / nhãn phần năm / VAT hiệu dụng — Accepted (D-NS3-3, D-NS3-5, D-NS3-6).
+## F7 [Minor] showback / danh sách / workflow theo fiscal_year — Ngoài phạm vi, ghi PLAN.
+Gate 1 vòng 2: PASS WITH CONCERNS — N1 (renewal chỉ planned / active, bỏ one_time), N2 (manual đổi cơ sở → stale), N3 (renewal cộng phần năm
+khoản nguồn khi không có committed), N4 (paid / scheduled phân theo tỷ lệ phần năm thay vì theo ngày), N5 (committed = cả tập OPEX_SPENT) Accepted
+vào D-NS3-4..6; N6 chấp nhận + tài liệu; Q1 không buộc Làm mới, ghi chú trang đủ.
+## Q1 năm đã đóng sổ đổi số — chủ SP đã chốt chia theo ngày (thẻ 17/12, ghi rõ số năm cũ đổi). Q2 lọc số tiền theo cả khoản. Q3 có kỳ thì kỳ thắng FY (như NS-2).
+Gate 2: BLOCK.
+## G2-F1 [Blocker] khoản 0 đ vắt năm → `money.split` chia 0, báo cáo 500 — Accepted: trọng số tổng 0 → phần cuối nhận cả; test báo cáo + money.
+## G2-F2 [Major] cờ "cơ sở đổi" mất ở lần Làm mới thứ hai, áp mọi nguồn, không đếm — Accepted: chỉ committed / renewal, giữ cờ tới khi người sửa dòng (PUT xoá), đếm `stats.stale`; test Làm mới hai lần.
+## G2-F3 [Minor] sửa dòng committed mất `grossExact` — Deferred (lệch vài chục nghìn đồng trên dòng số tay; làm khi có ca thật).
+## G2-F4 [Minor] `vat_pct` bình quân vẫn gửi tờ trình — Accepted: nhiều thuế suất → `vat_pct` null; tài liệu + D-NS3-7 sửa chữ.
+## G2-F5 [Minor] thực tế đếm hai lần khoản kế tiếp có dòng committed riêng — Accepted: bỏ khoản trong `committed_ids` khi đi chuỗi; test.
+## G2-F6 [Minor] spend.js `prevStart` thành rỗng khi xoá ô ngày — Accepted.
+## /simplify (4 góc) — sửa: `money.share` = `mul_minor`; renewal dùng `share`; `vat.avg_pct` dùng chung; `vn_g` thay `_pct_text`; kỳ nạp theo id khoản; `actuals` nhận fsm; execution gọn; cờ "cơ sở đổi" xoá trong `_apply_line` (cả Dùng giá hồ sơ); năm tài chính tự tính lại ở máy chủ thay JS (đủ mọi đường ghi) + test.
+Bỏ qua (ghi PR): lọc số tiền trong SQL (cần đổi `keep`), `suggest` đọc Opex hai lần, `yearShares` đi qua dòng báo cáo, các ô "số khoản" khác nhau (dòng / khoản) ở báo cáo, ghi chú thực tế lặp web + Excel, cờ `BASE_CHANGED` trong `detail` thay vì cột riêng.
+
 # CHALLENGES — NS-2 VAT theo kỳ (17/12)
 Gate 1: BLOCK (nhẹ, sửa plan).
 ## F1 [Blocker] lịch VAT trong app_settings vượt 255 ký tự — Accepted: bảng `spend_vat_rates` (D-NS2-2).

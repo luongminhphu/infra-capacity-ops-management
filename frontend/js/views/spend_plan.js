@@ -117,7 +117,7 @@ function bpRender() {
     `${s.count} dòng · Opex ${spMoney(s.byKind.opex)} · Capex ${spMoney(s.byKind.capex)}`,
     `Kế hoạch FY ${p.fiscalYear}: tổng ${spMoney(s.total)} sau VAT. So với FY ${s.baseline.fiscalYear}: ${s.deltaText}.`,
     [...(s.overCap ? [`Vượt trần ${spMoney(s.overCap)}: ${s.cutLineIds.length} dòng nằm dưới đường cắt (theo ưu tiên).`] : []),
-      ...(s.staleCount ? [`${s.staleCount} dòng có nguồn đã thay đổi (Opex đã gia hạn / ngừng, dự án bị xoá) — kiểm tra rồi bỏ khỏi kế hoạch hoặc xoá.`] : [])], 'Kết luận kế hoạch năm sau');
+      ...(s.staleCount ? [`${s.staleCount} dòng có nguồn đã thay đổi (Opex đã gia hạn / ngừng, dự án bị xoá, số tay mà phần năm của khoản đã đổi) — kiểm tra rồi sửa, bỏ khỏi kế hoạch hoặc xoá.`] : [])], 'Kết luận kế hoạch năm sau');
   const unplanned = act && act.unplanned.length ? `<section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phát sinh ngoài kế hoạch</div>
         <p class="panel-sub">Opex / Capex của FY ${esc(p.fiscalYear)} không thuộc dòng nào của kế hoạch — tổng ${spMoney(act.unplannedTotal)}.</p></div></div>
@@ -167,6 +167,7 @@ function bpRender() {
         <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Loại</th><th class="num">FY ${esc(s.baseline.fiscalYear)}</th><th class="num">Kế hoạch</th><th class="num">Thay đổi</th></tr></thead>
         <tbody>${cats || uiEmptyRow(4, 'Chưa có dòng nào.')}</tbody></table></div></section>
     </div>
+    ${act ? uiNote('Thực tế tính theo kỳ dịch vụ — phần của khoản rơi vào năm. Kế hoạch duyệt trước 17/12/2026 tính cả kỳ gia hạn.') : ''}
     ${unplanned}`}`;
   refreshIcons();
   if (bpState.view !== 'dossier' && lines.length) {

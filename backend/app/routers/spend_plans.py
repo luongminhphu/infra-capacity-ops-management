@@ -110,7 +110,7 @@ def _detail(db: Session, p: BudgetPlan, user: User) -> Dict[str, Any]:
                    "apply": p.status == "approved" and has_role(user, "approver"),
                    "revise": p.status == "approved" and has_role(user, "editor")}}
     if p.status in ("approved", "superseded"):
-        out["actuals"] = bp.actuals(db, p, lines)
+        out["actuals"] = bp.actuals(db, p, lines, cfg.fiscal_start_month)
     return out
 
 
@@ -213,6 +213,7 @@ def delete_plan(plan_id: int, request: Request, user: User = Depends(require_spe
 
 # ---------------------------------------------------------------- lines
 def _apply_line(db: Session, l: BudgetPlanLine, p: BudgetPlan, data: Dict[str, Any], creating: bool) -> None:
+    bp.clear_base_changed(l)      # an edit = the user reviewed the line
     if creating or l.source == "new":
         if "kind" in data or creating:
             if data.get("kind") not in ("opex", "capex"):

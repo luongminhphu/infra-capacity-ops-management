@@ -10,7 +10,7 @@ value once for display — but still writes the Float too, because pods of relea
 side during the rollout. A later release stops writing the Float and drops it.
 """
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any, Optional
+from typing import Any, List, Optional
 
 from .text import vn_num
 
@@ -68,3 +68,17 @@ def money_txt(v: float) -> str:
     if a >= 1e6:
         return f"{vn_num(v / 1e6, 1).rstrip('0').rstrip(',')} triệu"
     return vn_num(v)
+
+
+def share(value: int, part: Decimal, whole: Decimal = Decimal(100)) -> int:
+    """value x part / whole in whole units, ROUND_HALF_UP (instalments, fiscal-year shares)."""
+    return mul_minor(value, part, whole)
+
+
+def split(value: int, weights: List[Decimal]) -> List[int]:
+    """Amounts proportional to `weights`; the last one takes the rounding remainder so the sum is exactly `value`."""
+    whole = sum(weights)
+    if not whole:  # all-zero weights: nothing to proportion, the last part takes it all
+        return [0] * (len(weights) - 1) + [value]
+    out = [share(value, w, whole) for w in weights[:-1]]
+    return out + [value - sum(out)]

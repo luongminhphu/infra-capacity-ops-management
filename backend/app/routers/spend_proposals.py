@@ -12,11 +12,12 @@ from .. import ai_platform, secrets_box
 from ..database import get_db
 from ..features import require_feature
 from ..models import User
+from ..shared.text import vn_g
 from ..spend import ai, capex, codes, contracts, files, fiscal, proposal_doc, service, settings as spend_settings
 from ..spend.errors import bad as _bad
 from ..spend.models import (
     QuoteRequest,
-    PROPOSAL_KINDS, RECIPIENT_ROLES, CapexItem, CapexProject, Contract, OpexAsset, OpexItem, Proposal, ProposalContract,
+    PROPOSAL_KINDS, RECIPIENT_ROLES, CapexItem, CapexProject, Contract, OpexAsset, OpexItem, OpexPeriod, Proposal, ProposalContract,
     ProposalOpex, ProposalRecipient, ProposalTemplate, SpendAiConfig, SpendCategory, SpendFile, SpendVendor,
 )
 from ..spend.roles import has_role, require_spend
@@ -439,10 +440,18 @@ def _payload(db: Session, p: Proposal) -> Dict[str, Any]:
         linked = {}      # contract codes attached to each line; contract_ref is the fallback for old data
         for oid, ccode in db.query(Contract.opex_id, Contract.code).filter(Contract.opex_id.in_([o.id for o in rows])).order_by(Contract.code):
             linked.setdefault(oid, []).append(ccode)
+        oids = [o.id for o in rows]
+        rates: Dict[int, List[Any]] = {}
+        for pr in db.query(OpexPeriod).filter(OpexPeriod.opex_id.in_(oids)).order_by(OpexPeriod.opex_id, OpexPeriod.seq):
+            if float(pr.vat_pct) not in rates.setdefault(pr.opex_id, []):
+                rates[pr.opex_id].append(float(pr.vat_pct))
         out["khoan_opex"] = [{
             "ma": o.code, "noi_dung": o.title, "loai": cats.get(o.category_id), "nha_cung_cap": vendors.get(o.vendor_id),
             "hieu_luc_tu": o.start_date, "hieu_luc_den": o.end_date, "chu_ky": service.CYCLE_LABELS.get(o.billing_cycle),
-            "truoc_vat": o.amount_net, "vat_pct": float(o.vat_pct), "sau_vat": o.amount_gross, "nam_tai_chinh": o.fiscal_year,
+            "truoc_vat": o.amount_net, "sau_vat": o.amount_gross, "nam_tai_chinh": o.fiscal_year,
+            # several VAT periods: no single rate (the stored one is an average), only the list
+            "vat_pct": float(o.vat_pct) if len(rates.get(o.id, ())) <= 1 else None,
+            "vat_text": " · ".join(vn_g(x) + " %" for x in rates.get(o.id) or [float(o.vat_pct)]),
             "trang_thai": service.STATUS_LABELS[o.status], "ma_hop_dong": ", ".join(linked[o.id]) if o.id in linked else o.contract_ref, "mo_ta": o.description,
             "so_thiet_bi": devices.get(o.id, 0),
         } for o in rows]

@@ -20,6 +20,7 @@ from ..features import require_feature
 from ..models import User
 from ..pagination import paginate
 from ..scope import split_csv
+from ..shared import money
 from ..spend import budget_plan, doc_bundles, files, fiscal, payments as payment_ops, service, workflow
 from ..spend.errors import bad as _bad
 from ..spend.models import (
@@ -85,7 +86,7 @@ def _apply(db: Session, c: Contract, p: ContractPayment, data: Dict[str, Any]) -
         value = payment_ops.contract_value(db, c)
         if not value:
             _bad("Hợp đồng chưa có giá trị tham chiếu (Opex / Capex) để tính theo % — nhập số tiền.", "amount")
-        p.amount = payment_ops.share(value, p.percent)
+        p.amount = money.share(value, p.percent)
         others = db.query(ContractPayment.percent, ContractPayment.amount).filter(ContractPayment.contract_id == c.id,
                                                                                   ContractPayment.id != (p.id or -1)).all()
         if others and all(pc is not None for pc, _ in others) and sum(pc for pc, _ in others) + p.percent == 100:
@@ -156,7 +157,7 @@ def plan_payments(code: str, request: Request, data: Dict[str, Any] = Body(...),
         if not isinstance(parts, list) or not 2 <= len(parts) <= 12 or any(isinstance(x, bool) or not isinstance(x, int) or x <= 0 for x in parts) \
                 or sum(parts) != 100:
             _bad("Chia đợt cần 2–12 phần là số nguyên dương, tổng đúng 100%.")
-        rows = [(f"Đợt {k} ({x}%)", Decimal(x), None, a) for k, (x, a) in enumerate(zip(parts, payment_ops.split(value, [Decimal(x) for x in parts])), 1)]
+        rows = [(f"Đợt {k} ({x}%)", Decimal(x), None, a) for k, (x, a) in enumerate(zip(parts, money.split(value, [Decimal(x) for x in parts])), 1)]
     elif template == "cycle":
         o = db.get(OpexItem, c.opex_id) if c.opex_id else None
         months = {"monthly": 1, "quarterly": 3, "yearly": 12}.get(o.billing_cycle) if o else None
@@ -168,7 +169,7 @@ def plan_payments(code: str, request: Request, data: Dict[str, Any] = Body(...),
             if len(starts) > MAX_PAYMENTS:
                 _bad(f"Lịch theo kỳ có hơn {MAX_PAYMENTS} đợt — kiểm tra lại thời hạn khoản Opex.")
         ends = [n - dt.timedelta(days=1) for n in starts[1:]] + [o.end_date]       # periods tile exactly, even for day 29-31
-        amounts = payment_ops.split(value, [Decimal(1)] * len(starts))
+        amounts = money.split(value, [Decimal(1)] * len(starts))
         rows = [(f"Kỳ {s:%d/%m/%Y} – {e:%d/%m/%Y}", None, s, a) for s, e, a in zip(starts, ends, amounts)]
     else:
         _bad("Mẫu lịch phải là full, split hoặc cycle.")

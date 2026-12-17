@@ -83,14 +83,14 @@ def build_budget_xlsx(r: Dict[str, Any], scope_label: str) -> bytes:
     # ---- Chi tiết (every row)
     ws = wb.create_sheet("Chi tiết")
     head = ["Loại", "Mã", "Nội dung", "FY", "Loại chi phí", "Nhà cung cấp", "Trung tâm chi phí", "Bắt đầu", "Kết thúc",
-            "Trạng thái", "Nguồn gốc", "Dự án Capex", "Phụ trách", "Trước VAT", "Sau VAT"]
+            "Trạng thái", "Nguồn gốc", "Dự án Capex", "Phụ trách", "Trước VAT", "Sau VAT", "Cả khoản (đ)"]
     start = _sheet_title(ws, "Chi tiết ngân sách", subtitle, len(head))
-    _widths(ws, dict(zip("ABCDEFGHIJKLMNO", [8, 15, 44, 7, 22, 24, 18, 11, 11, 15, 14, 15, 18, 16, 16])))
+    _widths(ws, dict(zip("ABCDEFGHIJKLMNOP", [8, 15, 44, 7, 22, 24, 18, 11, 11, 15, 14, 15, 18, 16, 16, 16])))
     _rows_table(ws, start, "ChiTiet", head, [
         ["Opex" if x["kind"] == "opex" else "Capex", x["code"], x["title"], x["fiscalYear"], x["category"], x["vendor"],
          x["costCenter"], _d(x["startDate"]), _d(x["endDate"]), x["statusLabel"], x["originLabel"], x["capexCode"] or "",
-         x["owner"], x["amountNet"], x["amountGross"]] for x in r["rows"]],
-        {8: "dd/mm/yyyy", 9: "dd/mm/yyyy", 14: MONEY, 15: MONEY})
+         x["owner"], x["amountNet"], x["amountGross"], x["itemGross"]] for x in r["rows"]],
+        {8: "dd/mm/yyyy", 9: "dd/mm/yyyy", 14: MONEY, 15: MONEY, 16: MONEY})
     ws.freeze_panes = ws.cell(row=start + 1, column=3)
     _print_setup(ws)
 

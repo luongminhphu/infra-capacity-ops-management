@@ -5,11 +5,14 @@ One source of numbers for the Opex and Capex details, the contracts list and the
 - scheduled = Σ amount of every instalment of every contract of the line (the payment schedule, after VAT);
 - paid      = Σ paid_amount (else amount) of the instalments marked paid.
 Contracts carry no value of their own, so "scheduled" is the payment schedule, not a signed price."""
+from collections import defaultdict
+from decimal import Decimal
 from typing import Any, Dict, Iterable, Optional, Tuple
 
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
+from ..shared.money import split as split_money
 from . import fiscal
 from .contracts import STATUS_LABELS
 from .models import CapexItem, CapexProject, Contract, ContractPayment, OpexItem
@@ -145,13 +148,18 @@ def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterab
                item_scope: bool = True, with_cashflow: bool = True) -> Dict[str, Any]:
     """Execution of the Opex items / Capex projects present in the budget overview rows ({kind, code, fiscalYear}).
     Against their FULL budget (contracts are per item / project, not per filtered Capex item line); a project with
-    several rows counts once. `item_scope` False = the filter narrows by category / vendor / amount, so paid / scheduled
+    several rows counts once. An Opex item split over fiscal years (row `split`, `yearShares`) spreads its scheduled / paid
+    over its years by the share of each (`byYear` keeps the years present in the rows). `item_scope` False = the filter narrows by category / vendor / amount, so paid / scheduled
     (whole items) no longer match the filtered budget: consumers must not show them per year. `with_cashflow` False skips
     the instalment series (PDF / Excel do not print it)."""
-    years: Dict[Tuple[str, str], int] = {}
+    shown: Dict[Tuple[str, str], Dict[int, int]] = defaultdict(lambda: defaultdict(int))  # (kind, code) -> {fiscal year in the rows: budget}
+    full: Dict[Tuple[str, str], Dict[int, int]] = {}       # ... -> {every fiscal year of a split Opex item: gross share}
     for r in rows:
-        years[(r["kind"], r["code"])] = r["fiscalYear"]
-    codes = {k: {c for kind, c in years if kind == k} for k in ("opex", "capex")}
+        k = (r["kind"], r["code"])
+        shown[k][r["fiscalYear"]] += r["amountGross"]
+        if r.get("split"):
+            full[k] = r["yearShares"]
+    codes = {k: {c for kind, c in shown if kind == k} for k in ("opex", "capex")}
     ids: Dict[Tuple[str, int], str] = {}
     if codes["opex"]:
         ids.update((("opex", i), c) for i, c in db.query(OpexItem.id, OpexItem.code).filter(OpexItem.code.in_(codes["opex"])))
@@ -160,7 +168,15 @@ def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterab
     lines = by_line(db, [i for k, i in ids if k == "opex"], [i for k, i in ids if k == "capex"])
     by_year: Dict[int, list] = {}
     for key, e in lines.items():
-        by_year.setdefault(years[(key[0], ids[key])], []).append(e)
+        k = (key[0], ids[key])
+        if k in full:       # scheduled / paid follow the share of each year of the item; keep the years of the rows
+            order = sorted(full[k])
+            w = [Decimal(full[k][y]) for y in order]
+            part = dict(zip(order, zip(split_money(e["scheduled"], w), split_money(e["paid"], w))))
+            for y, budget in shown[k].items():
+                by_year.setdefault(y, []).append({**e, "budget": budget, "scheduled": part[y][0], "paid": part[y][1]})
+        else:
+            by_year.setdefault(next(iter(shown[k])), []).append(e)
     t = totals(lines.values())
     out = {"totals": t, "itemScope": item_scope,
            "scheduleOverLines": [{"kind": key[0], "code": ids[key], "over": e["scheduled"] - e["budget"]}
