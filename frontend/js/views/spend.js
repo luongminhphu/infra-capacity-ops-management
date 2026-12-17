@@ -889,7 +889,7 @@ async function spOpenDetail(code, focus) {
       ${dl('Hiệu lực', `${spDate(it.startDate)} – ${spDate(it.endDate)}`)}
       ${dl('Chu kỳ / FY', `${esc(it.billingCycleLabel)} · FY ${esc(it.fiscalYear)}`)}
       ${dl('Trước VAT', spMoney(it.amountNet))}
-      ${dl('Sau VAT', `<b>${spMoney(it.amountGross)}</b> <span class="muted-sub">VAT ${esc(it.vatPct)}%</span>`)}
+      ${dl('Sau VAT', `<b>${spMoney(it.amountGross)}</b> <span class="muted-sub">${(it.periods || []).length ? `${it.periods.length} kỳ VAT` : `VAT ${esc(it.vatPct)}%`}</span>`)}
       ${dl('Hợp đồng', it.contracts.length ? it.contracts.map(c => spRefLink(c.code)).join(' ')
         : it.contractRef ? `${esc(it.contractRef)} ${uiTag('Dữ liệu cũ')}` : '<span class="muted-sub">Chưa có hợp đồng</span>')}
       ${it.poRef ? dl('PO', esc(it.poRef)) : ''}
@@ -907,6 +907,7 @@ async function spOpenDetail(code, focus) {
     ${spLegacyHtml(it)}
     ${dbLinkedBlock('opex', it.id)}
     ${spCan('editor') ? '<div class="sp-inline"><button class="btn btn-ghost btn-sm" type="button" data-sp-upload-docs="1"><i data-lucide="upload"></i>Tải hồ sơ cho mục này</button></div>' : ''}
+    ${(it.periods || []).length ? `<h3 class="sp-h">Kỳ VAT</h3>${spPeriodsTable(it.periods)}${it.periodsMismatch ? uiNote('Tổng khoản khác tổng các kỳ — mở Sửa và lưu lại để tính lại.', 'warn') : ''}` : ''}
     <h3 class="sp-h">Thiết bị liên quan</h3>${assets}
     <h3 class="sp-h">File đính kèm</h3>${filesHtml}
     <details class="sp-history" id="spHistory"><summary>Lịch sử thay đổi</summary><div class="muted-sub">Đang tải…</div></details>`;
@@ -1028,6 +1029,27 @@ function spAssetRow(a = {}) {
     <button class="btn btn-ghost btn-sm" type="button" data-sp-asset-del aria-label="Bỏ thiết bị"><i data-lucide="x"></i></button></div>`;
 }
 
+/* VAT periods (NS-2): read-only table of the detail, editable rows of the form, payload shape of the API. */
+const spPeriodBody = (p) => ({ startDate: p.startDate, endDate: p.endDate, amountNet: Number(p.amountNet), vatPct: Number(p.vatPct), amountVat: Number(p.amountVat) });
+function spPeriodsTable(ps) {
+  const sum = (k) => ps.reduce((a, p) => a + Number(p[k]), 0);
+  return `<div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Kỳ</th><th>FY</th><th class="num">Trước VAT</th><th class="num">VAT</th><th class="num">Sau VAT</th></tr></thead><tbody>
+    ${ps.map(p => `<tr><td>${spDate(p.startDate)} – ${spDate(p.endDate)}</td><td>${esc(p.fiscalYear ?? '')}</td><td class="num">${spMoney(p.amountNet)}</td>
+      <td class="num">${spMoney(p.amountVat)}<span class="muted-sub">${uiNumber(p.vatPct, 2)}%</span></td><td class="num">${spMoney(p.amountGross ?? p.amountNet + p.amountVat)}</td></tr>`).join('')}
+    <tr><th>Tổng</th><td></td><td class="num"><b>${spMoney(sum('amountNet'))}</b></td><td class="num"><b>${spMoney(sum('amountVat'))}</b></td><td class="num"><b>${spMoney(sum('amountNet') + sum('amountVat'))}</b></td></tr>
+  </tbody></table></div>`;
+}
+function spPeriodsEditor(ps) {
+  return `<div class="table-scroll table-scroll-flat"><table class="data-table sp-period-table"><thead><tr><th>Từ ngày</th><th>Đến ngày</th><th>Trước VAT (đ)</th><th>VAT (%)</th><th>Tiền VAT (đ)</th></tr></thead><tbody>
+    ${ps.map((p, i) => `<tr data-pi="${i}">
+      <td><input data-date data-pk="startDate" value="${esc(p.startDate)}" aria-label="Kỳ ${i + 1}: từ ngày"></td>
+      <td><input data-date data-pk="endDate" value="${esc(p.endDate)}" aria-label="Kỳ ${i + 1}: đến ngày"></td>
+      <td><input type="number" data-money data-pk="amountNet" min="0" step="1" value="${esc(p.amountNet)}" aria-label="Kỳ ${i + 1}: trước VAT"></td>
+      <td><input type="number" data-pk="vatPct" min="0" max="100" step="0.01" value="${esc(p.vatPct)}" aria-label="Kỳ ${i + 1}: thuế suất"></td>
+      <td><input type="number" data-money data-pk="amountVat" min="0" step="1" value="${esc(p.amountVat)}" aria-label="Kỳ ${i + 1}: tiền VAT"></td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+
 /* The payload spOpenForm sends, rebuilt from a loaded record: edit undo (PUT, no contractRef once a contract is attached) and
    delete undo (POST, creating = true: no code / files / links, status limited to what create accepts). */
 function spOpexBody(it, creating) {
@@ -1036,6 +1058,7 @@ function spOpexBody(it, creating) {
     vatPct: Number(it.vatPct), amountGross: it.amountGross, poRef: it.poRef || '', ownerName: it.ownerName, ownerEmail: it.ownerEmail || '',
     assets: (it.assets || []).map(a => ({ serial: a.serial, description: a.description || '', hostName: a.hostName || '', vcenterKey: a.vcenterKey || undefined })) };
   if (it.costCenterId) b.costCenterId = it.costCenterId;
+  if (it.periods) b.periods = it.periods.map(spPeriodBody);     // [] on a loaded detail: undo removes periods added since
   if (creating) { b.contractRef = it.contractRef || ''; b.status = it.status === 'planned' ? 'planned' : 'active'; }
   else if (!(it.contracts || []).length) b.contractRef = it.contractRef || '';
   return b;
@@ -1065,6 +1088,11 @@ async function spOpenForm(it) {
       ${it ? '' : `<label class="field"><span>Trạng thái</span><select name="status">${spOpt('active', 'Đang hiệu lực', v.status)}${spOpt('planned', 'Dự kiến (kế hoạch)', v.status)}</select></label>`}
       <label class="field sp-span2"><span>Mô tả</span><textarea name="description" rows="2" maxlength="5000">${esc(v.description || '')}</textarea></label>
     </div>
+    <h3 class="sp-h">Kỳ VAT</h3>
+    <p class="panel-sub">Thuế suất đổi giữa kỳ hoặc khoản vắt qua năm tài chính: tách kỳ rồi sửa theo số trên báo giá. Có kỳ thì tổng khoản = tổng các kỳ.</p>
+    <div id="spPeriods"></div>
+    <div class="sim-actions"><button class="btn btn-ghost btn-sm" type="button" id="spPeriodSplit"><i data-lucide="scissors"></i>Tách theo năm tài chính / thuế suất</button>
+      <button class="btn btn-ghost btn-sm" type="button" id="spPeriodClear">Bỏ tách kỳ</button></div>
     <h3 class="sp-h">Thiết bị liên quan</h3>
     <div id="spAssets">${(v.assets || []).map(spAssetRow).join('')}</div>
     <button class="btn btn-ghost btn-sm" type="button" id="spAssetAdd"><i data-lucide="plus"></i>Thêm thiết bị</button>
@@ -1091,6 +1119,44 @@ async function spOpenForm(it) {
   };
   if (form.status) form.status.addEventListener('change', vendorRule);
   vendorRule();
+  let periods = (v.periods || []).map(spPeriodBody);
+  const sumPeriods = () => {
+    if (periods.length) {
+      const net = periods.reduce((a, p) => a + p.amountNet, 0), tax = periods.reduce((a, p) => a + p.amountVat, 0);
+      form.amountNet.value = net; form.amountGross.value = net + tax;
+    }
+  };
+  const drawPeriods = () => {
+    $('#spPeriods').innerHTML = periods.length ? spPeriodsEditor(periods) : '';
+    $('#spPeriodClear').hidden = !periods.length;
+    [form.amountNet, form.vatPct, form.amountGross].forEach(i => { i.readOnly = periods.length > 0; });
+    sumPeriods();
+  };
+  $('#spPeriods').addEventListener('change', (e) => {
+    const row = e.target.closest('[data-pi]'); if (!row) return;
+    const p = periods[Number(row.dataset.pi)], k = e.target.dataset.pk, val = e.target.value.trim();
+    if (!k) return;                     // the visible text box of a date field: its carrier fires the change
+    if (k === 'amountNet' || k === 'vatPct') {
+      p[k] = Number(val || 0); p.amountVat = Math.round(p.amountNet * p.vatPct / 100);
+      row.querySelector('[data-pk="amountVat"]').value = p.amountVat;
+    } else if (k === 'amountVat') p.amountVat = Number(val || 0);
+    else p[k] = val;
+    sumPeriods();                       // no redraw: Tab keeps moving through the row
+  });
+  $('#spPeriodSplit').onclick = async () => {
+    try {
+      const r = await api.spend.suggestOpexPeriods({ body: { startDate: form.startDate.value, endDate: form.endDate.value,
+        amountNet: Number(form.amountNet.value || 0),
+        vatPct: periods.length ? periods[periods.length - 1].vatPct : Number(form.vatPct.value || 0) } });   // not the average
+      periods = r.periods.map(spPeriodBody); drawPeriods();
+    } catch (err) { spMsg(err, false, null, { form }); }
+  };
+  $('#spPeriodClear').onclick = () => {   // back to one rate: the last period's, after-VAT recomputed
+    const last = periods[periods.length - 1]; periods = []; drawPeriods();
+    if (last) form.vatPct.value = last.vatPct;
+    form.amountGross.value = ''; grossHint();
+  };
+  drawPeriods();
   $('#spAssetAdd').onclick = () => { $('#spAssets').insertAdjacentHTML('beforeend', spAssetRow()); refreshIcons(); };
   $('#spAssets').onclick = (e) => { const b = e.target.closest('[data-sp-asset-del]'); if (b) b.parentElement.remove(); };
   spOnce('#spSave', async () => {
@@ -1106,6 +1172,7 @@ async function spOpenForm(it) {
       return a;
     }).filter(a => a.serial || a.description || a.hostName);
     if (p.assets.some(a => !a.serial)) { spMsg('Mỗi thiết bị cần có serial.'); return; }
+    p.periods = periods;
     if (it) p.rowVersion = it.rowVersion;
     const old = it && spOpexBody(it, false);
     try {
@@ -1133,7 +1200,8 @@ function spOpenRenew(it) {
       <label class="field"><span>Ngày bắt đầu kỳ mới</span><input data-date name="startDate" value="${esc(start)}"></label>
       <label class="field"><span>Ngày kết thúc kỳ mới</span><input data-date name="endDate" value="${esc(end)}"></label>
       <label class="field"><span>Số tiền trước VAT (đ)</span><input type="number" data-money name="amountNet" min="0" step="1" value="${esc(it.amountNet)}"></label>
-      <label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(it.vatPct)}"></label>
+      ${(it.periods || []).length ? `<label class="field"><span>VAT (%)</span><input type="text" value="Theo lịch thuế suất" readonly aria-describedby="spRenewVatH"><span class="field-help" id="spRenewVatH">Kỳ mới tự tách theo lịch; sửa ở khoản mới.</span></label>`
+        : `<label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(it.vatPct)}"></label>`}
       <label class="field"><span>Mã hợp đồng mới</span><input name="contractRef" maxlength="64" value="${esc(it.contractRef || '')}"></label>
       <label class="field"><span data-tip="PO (Purchase Order) là đơn đặt hàng gửi nhà cung cấp; kỳ gia hạn thường có PO mới.">Mã PO mới</span><input name="poRef" maxlength="64" value=""></label>
       <label class="field"><span>Trạng thái khoản mới</span><select name="status">${spOpt('active', 'Đang hiệu lực (đã ký)', 'active')}${spOpt('planned', 'Dự kiến (chưa ký)', '')}</select></label>

@@ -17,11 +17,11 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from ..models import AuditLog, User
 from ..timeutil import to_iso_utc
-from . import codes, fiscal
+from . import codes, fiscal, vat
 from .errors import bad as _bad
 from .models import (
-    BILLING_CYCLES, Contract, DocLink, OpexAsset, OpexAttachment, OpexItem, ProposalOpex, QuoteRequest, SpendCategory,
-    SpendCostCenter, SpendFile, SpendReminderLog, SpendVendor,
+    BILLING_CYCLES, Contract, DocLink, OpexAsset, OpexAttachment, OpexItem, OpexPeriod, ProposalOpex, QuoteRequest,
+    SpendCategory, SpendCostCenter, SpendFile, SpendReminderLog, SpendVatRate, SpendVendor,
 )
 from .settings import SpendSettings
 
@@ -138,8 +138,25 @@ def renewal_end(item: OpexItem, start: Optional[dt.date] = None) -> dt.date:
     return _next_term(item.start_date, item.end_date, start - dt.timedelta(days=1))[1]
 
 
+def period_dict(r: OpexPeriod) -> Dict[str, Any]:
+    return {"start": r.start_date, "end": r.end_date, "net": r.amount_net, "vat_pct": Decimal(r.vat_pct),
+            "vat": r.amount_vat, "gross": r.amount_gross, "fy": r.fiscal_year}
+
+
+def period_view(seq: int, p: Dict[str, Any], fiscal_start_month: int) -> Dict[str, Any]:
+    """`fy` of a stored period wins over the one computed from today's fiscal start month."""
+    return {"seq": seq, "startDate": p["start"].isoformat(), "endDate": p["end"].isoformat(),
+            "fiscalYear": p.get("fy") or fiscal.fiscal_year(p["start"], fiscal_start_month), "amountNet": p["net"],
+            "vatPct": float(p["vat_pct"]), "amountVat": p["vat"], "amountGross": p["gross"]}
+
+
+def vat_calendar(db: Session) -> List[Any]:
+    return [(r.from_date, Decimal(r.vat_pct)) for r in db.query(SpendVatRate).order_by(SpendVatRate.from_date)]
+
+
 def serialize(item: OpexItem, lk: Lookups, today: dt.date, cfg: SpendSettings, codes_by_id: Dict[int, str] = None,
-              successor: Optional[str] = None) -> Dict[str, Any]:
+              successor: Optional[str] = None, periods: Optional[List[OpexPeriod]] = None) -> Dict[str, Any]:
+    """`periods` (detail only — the list does not load them) adds the VAT periods and the `periodsMismatch` flag."""
     cat, ven, cc = lk.categories.get(item.category_id), lk.vendors.get(item.vendor_id), lk.cost_centers.get(item.cost_center_id)
     out = {
         "id": item.id, "code": item.code, "fiscalYear": item.fiscal_year,
@@ -162,6 +179,10 @@ def serialize(item: OpexItem, lk: Lookups, today: dt.date, cfg: SpendSettings, c
         "createdAt": to_iso_utc(item.created_at), "createdBy": item.created_by,
         "updatedAt": to_iso_utc(item.updated_at), "updatedBy": item.updated_by,
     }
+    if periods is not None:
+        ps = [period_dict(r) for r in periods]
+        out["periods"] = [period_view(i, p, cfg.fiscal_start_month) for i, p in enumerate(ps, 1)]
+        out["periodsMismatch"] = bool(ps) and vat.totals(ps)[:2] != (item.amount_net, item.amount_gross)
     out.update(derived_status(item, today, cfg))
     return out
 
@@ -175,6 +196,34 @@ def _date(v: Any, label: str, field: Optional[str] = None) -> dt.date:
         return dt.date.fromisoformat(str(v))
     except (TypeError, ValueError):
         _bad(f"{label} không hợp lệ (định dạng YYYY-MM-DD).", field)
+
+
+def _day(v: Any, label: str, field: Optional[str] = None) -> dt.date:
+    """A date of a VAT period / rate / suggestion: years 2000–2100 (the bounds of a fiscal year)."""
+    d = _date(v, label, field)
+    if not 2000 <= d.year <= 2100:
+        _bad(f"{label} phải trong năm 2000–2100.", field)
+    return d
+
+
+def _pct(v: Any, label: str, field: Optional[str] = None) -> Decimal:
+    """A VAT rate 0–100 with two decimals."""
+    try:
+        d = Decimal(str(v)).quantize(Decimal("0.01"))
+        ok = Decimal(0) <= d <= Decimal(100)
+    except ArithmeticError:         # also NaN, which fails the comparison
+        _bad(f"{label} không hợp lệ.", field)
+    if not ok:
+        _bad(f"{label} phải từ 0 đến 100%.", field)
+    return d
+
+
+def suggest_periods(db: Session, start: dt.date, end: dt.date, net: int, cfg: SpendSettings, default: Decimal) -> List[Dict[str, Any]]:
+    """vat.suggest with the stored rate schedule, its limits as a 400 on `periods`."""
+    try:
+        return vat.suggest(start, end, net, cfg.fiscal_start_month, vat_calendar(db), default)
+    except ValueError as exc:
+        _bad(str(exc), "periods")
 
 
 def past_date(v: Any, label: str, field: Optional[str] = None) -> dt.date:
@@ -286,8 +335,31 @@ def checked_owner_email(v: Any) -> Optional[str]:
     return email
 
 
+def _periods_in(data: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
+    """`periods` of the payload as vat.py dicts; None = key absent (keep the stored periods)."""
+    raw = data.get("periods")
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or len(raw) > vat.MAX_PERIODS:
+        _bad(f"Kỳ VAT phải là danh sách tối đa {vat.MAX_PERIODS} kỳ.", "periods")
+    out = []
+    for i, p in enumerate(raw, 1):
+        if not isinstance(p, dict):
+            _bad(f"Kỳ {i} không hợp lệ.", "periods")
+        net = _money(p.get("amountNet"), f"Kỳ {i}: số tiền trước VAT", "periods")
+        pct = _pct(p.get("vatPct", data.get("vatPct", 10)), f"Kỳ {i}: thuế suất", "periods")
+        given = p.get("amountVat")
+        tax = _money(given, f"Kỳ {i}: tiền VAT", "periods") if given not in (None, "") else vat.vat_of(net, pct)
+        start, end = _day(p.get("startDate"), f"Kỳ {i}: ngày bắt đầu", "periods"), _day(p.get("endDate"), f"Kỳ {i}: ngày kết thúc", "periods")
+        out.append({"start": start, "end": end, "net": net, "vat_pct": pct, "vat": tax, "gross": net + tax})
+    return out
+
+
 def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSettings, user: User,
-                 request: Optional[Request], creating: bool) -> None:
+                 request: Optional[Request], creating: bool) -> Optional[List[Dict[str, Any]]]:
+    """Validate `data` onto `item`. Returns the VAT periods to store (`[]` = delete them) or None to keep the stored
+    ones; the caller passes it to `replace_periods` once the item has an id. An item with periods takes its money
+    from them: amountNet / vatPct / amountGross of the body are ignored."""
     item.category_id = checked_category(db, data.get("categoryId"))
     item.title = _text(data.get("title"), "nội dung dịch vụ", 255, required=True, field="title")
     item.description = _text(data.get("description"), "mô tả", 5000, field="description")
@@ -311,23 +383,37 @@ def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSe
     item.fiscal_year = int(fy) if fy not in (None, "") else fiscal.fiscal_year(item.start_date, cfg.fiscal_start_month)
     if not 2000 <= item.fiscal_year <= 2100:
         _bad("Năm tài chính không hợp lệ.", "fiscalYear")
-    item.amount_net = _money(data.get("amountNet"), "Số tiền trước VAT", "amountNet")
-    try:
-        vat = Decimal(str(data.get("vatPct", 10)))
-    except ArithmeticError:
-        _bad("VAT không hợp lệ.", "vatPct")
-    if not Decimal(0) <= vat <= Decimal(100):
-        _bad("VAT phải từ 0 đến 100%.", "vatPct")
-    item.vat_pct = vat.quantize(Decimal("0.01"))
-    gross = data.get("amountGross")
-    item.amount_gross = _money(gross, "Số tiền sau VAT", "amountGross") if gross not in (None, "") else gross_of(item.amount_net, item.vat_pct)
-    if item.amount_gross < item.amount_net:
-        _bad("Số tiền sau VAT không được nhỏ hơn trước VAT.", "amountGross")
+    periods = _periods_in(data)
+    stored = periods is None and item.id is not None
+    active = [period_dict(r) for r in db.query(OpexPeriod).filter_by(opex_id=item.id).order_by(OpexPeriod.seq)] if stored else periods
+    if active:
+        problem = vat.check(active, item.start_date, item.end_date, cfg.fiscal_start_month)
+        if problem:
+            _bad("Ngày của khoản không còn khớp các kỳ VAT — sửa kỳ." if stored else problem, "periods")
+        item.amount_net, item.amount_gross, item.vat_pct = vat.totals(active)
+    else:
+        item.amount_net = _money(data.get("amountNet"), "Số tiền trước VAT", "amountNet")
+        item.vat_pct = _pct(data.get("vatPct", 10), "VAT", "vatPct")
+        gross = data.get("amountGross")
+        item.amount_gross = _money(gross, "Số tiền sau VAT", "amountGross") if gross not in (None, "") else gross_of(item.amount_net, item.vat_pct)
+        if item.amount_gross < item.amount_net:
+            _bad("Số tiền sau VAT không được nhỏ hơn trước VAT.", "amountGross")
     item.cost_center_id = checked_cost_center(db, data.get("costCenterId"))
     item.owner_name = checked_owner_name(data.get("ownerName"))
     item.owner_email = checked_owner_email(data.get("ownerEmail"))
     if creating:
         item.status = status
+    return periods
+
+
+def replace_periods(db: Session, item: OpexItem, periods: Optional[List[Dict[str, Any]]], cfg: SpendSettings) -> None:
+    if periods is None:
+        return
+    db.query(OpexPeriod).filter(OpexPeriod.opex_id == item.id).delete(synchronize_session=False)
+    db.add_all([OpexPeriod(opex_id=item.id, seq=i, start_date=p["start"], end_date=p["end"],
+                           fiscal_year=fiscal.fiscal_year(p["start"], cfg.fiscal_start_month), amount_net=p["net"],
+                           vat_pct=p["vat_pct"], amount_vat=p["vat"], amount_gross=p["gross"])
+                for i, p in enumerate(sorted(periods, key=lambda p: p["start"]), 1)])
 
 
 def replace_assets(db: Session, item: OpexItem, assets: Optional[Iterable[Dict[str, Any]]]) -> None:
@@ -343,9 +429,12 @@ def replace_assets(db: Session, item: OpexItem, assets: Optional[Iterable[Dict[s
                          vcenter_key=_text(a.get("vcenterKey"), "vCenter", 64), host_name=_text(a.get("hostName"), "host", 255)))
 
 
-def snapshot(item: OpexItem) -> Dict[str, Any]:
-    """Fields compared in the audit trail (money, dates, status, links)."""
-    return {"fiscalYear": item.fiscal_year, "amountNet": item.amount_net, "vatPct": str(item.vat_pct),
+def snapshot(item: OpexItem, db: Optional[Session] = None) -> Dict[str, Any]:
+    """Fields compared in the audit trail (money, dates, status, links); with `db` also the VAT periods
+    (one query — left out in the Capex loops, whose items have none)."""
+    periods = [[r.start_date, r.end_date, r.amount_net, str(r.vat_pct), r.amount_vat] for r in
+               db.query(OpexPeriod).filter_by(opex_id=item.id).order_by(OpexPeriod.seq)] if db and item.id else None
+    return {**({"periods": periods} if db else {}), "fiscalYear": item.fiscal_year, "amountNet": item.amount_net, "vatPct": str(item.vat_pct),
             "amountGross": item.amount_gross, "startDate": item.start_date, "endDate": item.end_date,
             "status": item.status, "vendorId": item.vendor_id, "categoryId": item.category_id,
             "title": item.title, "ownerName": item.owner_name, "ownerEmail": item.owner_email,
@@ -359,12 +448,14 @@ def diff(before: Dict[str, Any], after: Dict[str, Any]) -> Dict[str, List[Any]]:
 def create(db: Session, data: Dict[str, Any], cfg: SpendSettings, user: User, request: Optional[Request],
            origin: str = "manual") -> OpexItem:
     item = OpexItem(origin=origin, created_by=user.username, row_version=1)
-    apply_fields(db, item, data, cfg, user, request, creating=True)
+    periods = apply_fields(db, item, data, cfg, user, request, creating=True)
     item.code = codes.next_code(db, "opex", item.fiscal_year)
     db.add(item)
     db.flush()
     replace_assets(db, item, data.get("assets"))
-    audit(db, user, request, "spend.opex.create", code=item.code, after=snapshot(item))
+    replace_periods(db, item, periods, cfg)
+    db.flush()
+    audit(db, user, request, "spend.opex.create", code=item.code, after=snapshot(item, db))
     return item
 
 
@@ -391,6 +482,12 @@ def renew(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSettings,
                "status": data.get("status") or "active"}
     if ("amountNet" in fields or "vatPct" in fields) and "amountGross" not in fields:
         payload.pop("amountGross", None)
+    prior = db.query(OpexPeriod).filter_by(opex_id=item.id).order_by(OpexPeriod.seq.desc()).first()
+    if prior:       # a VAT-period item renews by the rate schedule of the new term, not by the old average rate
+        net = _money(fields["amountNet"], "Số tiền trước VAT", "amountNet") if "amountNet" in fields else item.amount_net
+        ps = suggest_periods(db, start, end, net, cfg, Decimal(prior.vat_pct))
+        payload.update(amountNet=net, periods=[period_view(i, p, cfg.fiscal_start_month) for i, p in enumerate(ps, 1)])
+        payload.pop("vatPct"), payload.pop("amountGross", None)
     new = create(db, payload, cfg, user, request, origin="renewal")
     db.add_all([OpexAsset(opex_id=new.id, serial=a.serial, description=a.description, vcenter_key=a.vcenter_key,
                           host_name=a.host_name) for a in db.query(OpexAsset).filter_by(opex_id=item.id)])
@@ -493,9 +590,9 @@ def file_out(f: SpendFile) -> Dict[str, Any]:
 
 
 def delete_opex_children(db: Session, ids: List[int]) -> None:
-    """Bulk-delete the attachment links, assets and reminder log of Opex `ids` (explicit: SQLite, used by tests and dev,
+    """Bulk-delete the attachment links, assets, VAT periods and reminder log of Opex `ids` (explicit: SQLite, used by tests and dev,
     does not enforce ON DELETE CASCADE by default)."""
-    for model in (OpexAttachment, OpexAsset, SpendReminderLog):
+    for model in (OpexAttachment, OpexAsset, OpexPeriod, SpendReminderLog):
         db.query(model).filter(model.opex_id.in_(ids)).delete(synchronize_session=False)
 
 
@@ -516,7 +613,7 @@ def delete_opex(db: Session, item: OpexItem, user: User, request: Optional[Reque
         raise HTTPException(409, "Khoản đã có hồ sơ chứng từ liên kết — giữ lại.")
     file_rows = (db.query(SpendFile).join(OpexAttachment, OpexAttachment.file_id == SpendFile.id)
                  .filter(OpexAttachment.opex_id == item.id).all())
-    audit(db, user, request, "spend.opex.delete", code=item.code, before=snapshot(item),
+    audit(db, user, request, "spend.opex.delete", code=item.code, before=snapshot(item, db),
           files=[{"name": f.original_name, "sha256": f.sha256} for f in file_rows])
     doc_links.delete(synchronize_session=False)
     delete_opex_children(db, [item.id])
@@ -525,3 +622,33 @@ def delete_opex(db: Session, item: OpexItem, user: User, request: Optional[Reque
     db.flush()
     db.delete(item)
     return file_rows
+
+
+# ---------------------------------------------------------------- VAT rate schedule
+MAX_VAT_RATES = 50
+
+
+def vat_rates_out(db: Session) -> List[Dict[str, Any]]:
+    return [{"fromDate": r.from_date.isoformat(), "vatPct": float(r.vat_pct), "basis": r.basis}
+            for r in db.query(SpendVatRate).order_by(SpendVatRate.from_date)]
+
+
+def save_vat_rates(db: Session, rows: Any, user: User) -> List[Dict[str, Any]]:
+    """Replace the whole schedule (admin of the module). Returns the previous rows for the audit."""
+    if not isinstance(rows, list) or len(rows) > MAX_VAT_RATES:
+        _bad(f"Lịch thuế suất là danh sách tối đa {MAX_VAT_RATES} dòng.", "rates")
+    parsed, seen = [], set()
+    for i, r in enumerate(rows, 1):
+        if not isinstance(r, dict):
+            _bad(f"Dòng {i} không hợp lệ.", "rates")
+        d = _day(r.get("fromDate"), f"Dòng {i}: ngày áp dụng", "rates")
+        if d in seen:
+            _bad(f"Dòng {i}: ngày áp dụng bị trùng.", "rates")
+        seen.add(d)
+        pct = _pct(r.get("vatPct"), f"Dòng {i}: thuế suất", "rates")
+        parsed.append((d, pct, _text(r.get("basis"), f"dòng {i}: căn cứ", 255, field="rates")))
+    before = vat_rates_out(db)
+    db.query(SpendVatRate).delete(synchronize_session=False)
+    now = dt.datetime.utcnow()
+    db.add_all([SpendVatRate(from_date=d, vat_pct=p, basis=b, updated_at=now, updated_by=user.username) for d, p, b in parsed])
+    return before

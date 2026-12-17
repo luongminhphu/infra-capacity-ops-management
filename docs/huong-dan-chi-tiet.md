@@ -2474,6 +2474,14 @@ Bật / tắt ở **Cài đặt → Tính năng** (khi tắt, API trả 404).
   — kế hoạch ngân sách — để trống được, bắt buộc khi *Đang hiệu lực* và khi tạo hợp đồng; bấm *Xác nhận* khoản chưa có
   nhà cung cấp thì lấy nhà cung cấp của hợp đồng gắn khoản nếu chỉ có một; *Kích hoạt lại* khoản chưa có nhà cung cấp
   đưa khoản về Dự kiến),
+- **Kỳ VAT** (khi thuế suất đổi giữa kỳ dịch vụ, vd 8 % tới 31/12/2026 rồi 10 % từ 01/01/2027, hoặc khoản vắt qua hai năm
+  tài chính): trên form bấm *Tách theo năm tài chính / thuế suất* — ICO cắt kỳ ở ranh giới năm tài chính và ngày đổi thuế
+  suất, chia tiền trước VAT theo số ngày. Đây chỉ là gợi ý: sửa từng kỳ theo đúng số trên báo giá (tiền trước VAT, thuế suất,
+  tiền VAT — số nhà cung cấp in thắng). Có kỳ thì tổng khoản = tổng các kỳ (ô tiền tổng chỉ đọc); một kỳ không được vắt qua
+  hai năm tài chính, các kỳ phải nối liền và phủ đúng ngày của khoản. *Bỏ tách kỳ* trở về một thuế suất. Khoản cũ không có
+  kỳ giữ nguyên như trước (sửa tay khi gặp). Gia hạn khoản có kỳ: khoản mới tự tách theo lịch thuế suất của kỳ mới.
+  **Lịch thuế suất VAT** ở *Cài đặt → Chi phí* (admin Chi phí khai: áp dụng từ ngày, thuế suất, căn cứ) chỉ dùng để gợi ý.
+  Đổi tháng bắt đầu năm tài chính sau khi đã có kỳ: kỳ cũ giữ năm cũ, lần sửa sau phải tách lại nếu kỳ vắt năm mới.
   mã hợp đồng / PO, ngày bắt đầu – kết thúc, chu kỳ, số tiền trước / sau VAT (VND, tự tính sau VAT, sửa tay
   được khi hoá đơn làm tròn khác), năm tài chính (tự tính từ ngày bắt đầu, sửa được), cost center, người phụ
   trách + email, thiết bị liên quan (serial, liên kết host vCenter đang có), file đính kèm (PDF / .docx /

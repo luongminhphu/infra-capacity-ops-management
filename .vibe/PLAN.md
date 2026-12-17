@@ -24,7 +24,7 @@
 | CL | Nhân bản thiết bị Data Center (chủ SP 15/12): nút *Nhân bản* ở khung chi tiết → form Thêm điền sẵn | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "CL" |
 | AT | Loại thiết bị + quy tắc mã tài sản cho Thiết bị Data Center (chủ SP 15/12): danh mục loại (admin), cột Loại, mẫu mã tuỳ biến, đổi mã toàn bộ | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "AT" |
 | DG | Nhóm thiết bị tự định nghĩa (thêm Văn phòng) + nút xoá mã cũ cho Thiết bị DC (chủ SP 16/12) | chủ SP duyệt merge 16/12 | done (PR #360) — xem HISTORY "DG" |
-| NS | Ngân sách năm theo kỳ dịch vụ (chủ SP 17/12 duyệt thiết kế "Thiết kế luồng Capex / Opex theo kế hoạch năm"): NS-1 NCC tuỳ chọn khi Opex Dự kiến · NS-2 VAT theo kỳ + lịch thuế suất · NS-3 phân bổ theo năm tài chính, kế hoạch vs thực tế, gia hạn — mỗi bước một PR | chưa có uỷ quyền merge → chờ duyệt từng PR | NS-1 review (PR) |
+| NS | Ngân sách năm theo kỳ dịch vụ (chủ SP 17/12 duyệt thiết kế "Thiết kế luồng Capex / Opex theo kế hoạch năm"): NS-1 NCC tuỳ chọn khi Opex Dự kiến · NS-2 VAT theo kỳ + lịch thuế suất · NS-3 phân bổ theo năm tài chính, kế hoạch vs thực tế, gia hạn — mỗi bước một PR | chưa có uỷ quyền merge → chờ duyệt từng PR | NS-1 merged #361 (60bbda6) · NS-2 review (PR) |
 
 # PLAN NS — Ngân sách năm theo kỳ dịch vụ (17/12)
 Thiết kế đã duyệt: Claude Doc "Thiết kế luồng Capex / Opex theo kế hoạch năm". Quyết định chủ SP 17/12: ngân sách năm tính theo
@@ -56,10 +56,50 @@ VAT theo kỳ (NS-2), phân bổ năm (NS-3), Capex (giữ như cũ), sửa vend
 |----|-------|--------|------------|
 | NS1-T1 | backend D-NS1…D-NS6 + test | Cao (schema, tiền) | done |
 | NS1-T2 | form Opex D-NS7 + tài liệu hướng dẫn chi tiết | Thấp | done |
-## NS-2 (phác, Gate 1 riêng): bảng `opex_periods` + `vat_rate_calendar` (admin), phép tính thuần tách kỳ theo năm tài chính + lịch VAT, số tay thắng,
-   test PureStorage 422.989.000 × 8 % + 852.971.000 × 10 % = 1.395.096.220 đ; form nhiều kỳ; dòng Ngân sách năm sau cũng tách kỳ.
+## NS-2 — VAT theo kỳ (PR 2, sau khi NS-1 merge)
+# Mục tiêu
+Một khoản Opex có một hoặc nhiều kỳ (ngày, tiền trước VAT, thuế suất, tiền VAT); tổng khoản = tổng các kỳ. Báo giá PureStorage
+03/09/2026–02/09/2027: 422.989.000 × 8 % + 852.971.000 × 10 % → 1.395.096.220 đ (không còn 1.403.556.000).
+# Ngoài phạm vi
+Phân bổ theo năm trong báo cáo / kế hoạch vs thực tế / dòng kế hoạch tách kỳ (NS-3); Capex (một thuế suất); nhập Excel kỳ; sửa khoản cũ hàng loạt.
+# Quyết định
+- D-NS2-1: bảng mới `opex_periods` (opex_id FK CASCADE, seq, start_date, end_date, fiscal_year (tính từ ngày lúc lưu — Gate 1 Q1, NS-3 gom bằng SQL),
+  amount_net, vat_pct, amount_vat, amount_gross; CHECK ngày / tiền / VAT 0–100 / 0 ≤ vat ≤ net / gross = net + vat; UNIQUE opex_id + seq; ≤ 24 kỳ).
+  Khoản không có dòng kỳ = một kỳ ngầm (như hiện nay), không chuyển dữ liệu. `delete_opex_children` xoá kỳ; config_backup nhóm `spend`.
+- D-NS2-2 (Gate 1 F1): lịch thuế suất = bảng nhỏ `spend_vat_rates` (from_date UNIQUE, vat_pct, basis ≤ 255), admin Chi phí sửa ở Cài đặt Chi phí,
+  audit; config_backup nhóm `spend`. Lịch rỗng → gợi ý theo VAT mặc định (khoản mới: ô VAT; gia hạn: thuế suất kỳ cuối của khoản gốc).
+- D-NS2-3: phép tính thuần `spend/vat.py`: `rate_on(calendar, d, default)`; `suggest(start, end, net, fiscal_start_month, calendar, default)` cắt
+  kỳ ở ranh giới năm tài chính và ngày đổi thuế suất, chia tiền theo số ngày (phần dư dồn vào kỳ cuối để tổng đúng), VAT ROUND_HALF_UP tới đồng;
+  `check(periods, start, end, fsm)` phủ kín [start, end], liền nhau, không chồng, không vắt qua ranh giới năm tài chính; `totals`.
+- D-NS2-4: payload Opex có `periods` (tuỳ chọn): có ≥ 1 kỳ → lưu kỳ, `amount_net` / `amount_gross` của khoản = tổng kỳ, `vat_pct` = VAT bình quân
+  (làm tròn 0,01 — chỉ để hiện); `amountVat` của kỳ sửa tay được (số NCC in thắng), bỏ trống thì tự tính. `periods: []` = xoá kỳ (về một kỳ ngầm).
+  Không gửi khoá `periods` khi sửa = giữ kỳ, và khi khoản đang có kỳ thì bỏ qua `amountNet` / `vatPct` / `amountGross` của body (tổng luôn tính
+  từ kỳ — Gate 1 F2, chống Hoàn tác / pod cũ ghi lệch); đổi ngày làm kỳ hở → 400. `serialize` thêm `periods` + cờ `periodsMismatch` (tổng khoản
+  ≠ tổng kỳ, chỉ xảy ra khi pod cũ ghi); `snapshot` audit gồm kỳ; `spOpexBody` mang `periods`.
+- D-NS2-8 (F3): dòng kế hoạch committed của Opex dùng `grossExact` (như Capex) để tiền = `amount_gross` của khoản; renewal để NS-3.
+- D-NS2-9 (F5): route gợi ý giới hạn ngày 2000–2100, ≤ 24 kỳ; `0 ≤ amountVat ≤ amountNet`.
+- Gate 1 Q3: số NCC (422.989.000) ≠ chia theo ngày (419.493.699) → nút gợi ý chỉ là điểm xuất phát, số tay thắng (đúng thiết kế).
+- Gate 1 Q4: đổi tháng bắt đầu năm tài chính sau khi đã có kỳ → kỳ giữ `fiscal_year` cũ; lần lưu sau bị 400 nếu kỳ vắt năm mới — ghi tài liệu.
+- D-NS2-5: route `POST /api/spend/opex/periods/suggest` (viewer) trả kỳ gợi ý cho form; `serialize` khoản thêm `periods`.
+- D-NS2-6 (F4): Gia hạn khoản có kỳ: khoản kế nhiệm nhận kỳ gợi ý theo lịch của kỳ mới (mặc định = thuế suất kỳ cuối của khoản gốc), bỏ
+  `vatPct` / `amountGross` kế thừa; form gia hạn khoá ô VAT khi khoản có kỳ ("theo lịch thuế suất"); khoản không kỳ giữ như cũ.
+- D-NS2-7: form Opex: khối "Kỳ VAT" (nút *Tách theo năm tài chính / thuế suất*, bảng kỳ sửa được, dòng tổng); có kỳ thì ô tiền tổng chỉ đọc.
+  Khung chi tiết hiện bảng kỳ. Cài đặt Chi phí: bảng lịch thuế suất.
+# Tiêu chí hoàn thành
+- [ ] test thuần: PureStorage tay → VAT 33.839.120 + 85.297.100, sau VAT 1.395.096.220; gợi ý 1.275.960.000 (FY tháng 1, lịch 8 % → 10 % từ 01/01/2027)
+      → kỳ 1 = 419.493.699 (120 / 365 ngày), kỳ 2 = 856.466.301; check từ chối hở / chồng / vắt năm; lịch rỗng dùng VAT mặc định.
+- [ ] test API: tạo / sửa khoản có kỳ, tổng khoản = tổng kỳ, xoá kỳ, đổi ngày lệch kỳ → 400, gia hạn sinh kỳ mới; lịch thuế suất chỉ admin ghi.
+- [ ] test: PUT không `periods` trên khoản có kỳ giữ tổng; dòng committed PureStorage = 1.395.096.220; gia hạn lịch rỗng dùng thuế suất kỳ cuối;
+      lịch 6 mốc lưu được; xoá khoản xoá kỳ.
+- [ ] pytest pass; gen_api_client; ui_audit form + cài đặt 1440 / 390.
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| NS2-T1 | `vat.py` thuần + test | Cao (tiền) | todo |
+| NS2-T2 | model `opex_periods` + service / route / settings + test API | Cao (schema, tiền) | todo |
+| NS2-T3 | form Opex + chi tiết + Cài đặt Chi phí + tài liệu | TB | todo |
 ## NS-4 (đã có 2 file mẫu AOP của FAD trong uploads của thread — dữ liệu thật: chỉ đọc cấu trúc, không commit, fixture dùng số giả): nhập Excel theo mẫu FAD vào Ngân sách năm sau — yêu cầu chủ SP 17/12, làm sau NS-3.
-## NS-3 (phác, Gate 1 riêng): báo cáo / tổng quan / kế hoạch vs thực tế đọc theo kỳ rơi vào năm; dòng gia hạn tách kỳ theo lịch VAT mới.
+## NS-3 (phác, Gate 1 riêng): báo cáo / tổng quan / kế hoạch vs thực tế đọc theo kỳ rơi vào năm (khoản không kỳ chia theo ngày lúc đọc — NS-2 Gate 1 Q2;
+   `fiscal_year` sửa tay của khoản chỉ áp cho kỳ ngầm); dòng gia hạn tách kỳ theo lịch VAT mới, `vat_pct` bình quân không dùng để tính lại tiền (F3).
 
 # PLAN DG — Nhóm thiết bị tự định nghĩa + xoá mã cũ (16/12) — xong, xem HISTORY "DG"
 

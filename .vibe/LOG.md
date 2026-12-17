@@ -43,3 +43,8 @@
 - 17/12 NS-1 /simplify: bỏ kiểm NCC trùng ở apply_fields (dùng resolve_vendor), elif trong transition, gọn test, tách comment DB. Bỏ qua: id #spVendorLbl (rõ hơn), gom khoá chống trùng importer / helper NCC hợp đồng (đổi hành vi, ngoài phạm vi), "—" ở opex_links (truy vấn chỉ lấy tên).
 - 17/12 NS-1 security review: không phát hiện (không route mới, SQL hằng, textContent / esc).
 - 17/12 NS-1: pytest 3200 pass / 7 skip; PR mở, chờ chủ SP duyệt.
+- 17/12 NS-2: Gate 1 BLOCK nhẹ (F1 lịch VAT quá 255 ký tự) → sửa plan, nhận F1–F5; không chạy vòng Gate 1 thứ hai vì mọi điểm là sửa plan rõ ràng, Gate 2 sẽ soi lại. Code trên nhánh cục bộ ns2 (chồng lên NS-1) trong lúc chờ duyệt PR #361.
+- 17/12 NS-2 Gate 2: PASS WITH CONCERNS; F1–F5, F8 sửa + 2 test; F6, Q1 hoãn NS-3; F7 từ chối.
+- 17/12 NS-2 /simplify: gom _pct / _day / suggest_periods vào service (router không còn tự kiểm), vat dùng mul_minor, gợi ý tiền ở bảng kỳ. Bỏ qua (ghi PR): đọc kỳ 2–3 lần mỗi lần sửa (ít, bảng nhỏ), service.update() gom apply_fields + replace_periods, kiểm thừa trong vat.check (giữ để soát kỳ đã lưu), cột amount_gross (có CHECK), _pct của spend_capex / spend_plans (ngoài phạm vi).
+- 17/12 NS-2 security review: không phát hiện (quyền require_spend, trường whitelist, esc() ở mọi innerHTML). Giao diện: Tab sau khi sửa kỳ giữ focus, Bỏ tách kỳ về thuế suất kỳ cuối.
+- 17/12 NS-2: pytest 3217 pass / 7 skip (16 phút). Chờ PR #361 merge rồi đưa NS-2 lên nhánh mới từ main.

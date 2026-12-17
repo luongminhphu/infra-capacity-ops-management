@@ -1,3 +1,27 @@
+# CHALLENGES — NS-2 VAT theo kỳ (17/12)
+Gate 1: BLOCK (nhẹ, sửa plan).
+## F1 [Blocker] lịch VAT trong app_settings vượt 255 ký tự — Accepted: bảng `spend_vat_rates` (D-NS2-2).
+## F2 [Major] PUT không `periods` ghi đè tổng / Hoàn tác lệch — Accepted: khoản có kỳ bỏ qua tiền của body, cờ `periodsMismatch`, snapshot có kỳ, spOpexBody mang kỳ.
+## F3 [Major] vat_pct bình quân làm dòng committed lệch 38.444 đ — Accepted: `grossExact` cho committed (D-NS2-8); renewal → NS-3.
+## F4 [Major] gia hạn mang VAT bình quân — Accepted (D-NS2-6).
+## F5 [Minor] biên tin cậy kỳ / route gợi ý / delete children — Accepted (D-NS2-9, D-NS2-1).
+## Q1 năm của kỳ — Opus chọn: theo ngày của kỳ, lưu cột `fiscal_year`; FY sửa tay của khoản chỉ cho kỳ ngầm (NS-3).
+## Q2 khoản cũ không kỳ — NS-3 chia theo ngày lúc đọc; số đổi khi bấm Tách là chủ ý (số tay thắng).
+## Q3 số NCC lệch chia ngày — chấp nhận, gợi ý chỉ là điểm xuất phát.
+## Q4 đổi tháng bắt đầu năm sau khi có kỳ — chỉ ghi tài liệu.
+## A2 khôi phục sao lưu cũ không có bảng kỳ — thêm test ở T2.
+
+Gate 2: PASS WITH CONCERNS.
+## G2-F1 [Major] Hoàn tác sau khi thêm kỳ không trả tiền cũ — Accepted: `spOpexBody` gửi `periods: []` khi chi tiết đã nạp không có kỳ.
+## G2-F2 [Major] Tách lại dùng VAT bình quân — Accepted: mặc định = thuế suất kỳ cuối; Bỏ tách kỳ đặt VAT = kỳ cuối và tính lại tiền sau VAT (trả lời Q2).
+## G2-F3 [Major] fiscalYear tính lại thay vì cột đã lưu — Accepted: `period_view` dùng cột đã lưu; test đổi tháng bắt đầu năm.
+## G2-F4 [Major] lỗi tiếng Anh từ vat.py — Accepted: thông điệp tiếng Việt; test.
+## G2-F5 [Minor] NaN / năm 1999 → 500 — Accepted: so sánh trong try, kỳ ngoài 2000–2100 → 400; test.
+## G2-F6 [Minor] thiếu test khôi phục backup cũ — Deferred NS-3 (đọc code: bảng vắng không bị xoá, CASCADE trên PG).
+## G2-F7 [Minor] lịch thuế suất không khoá lạc quan — Rejected: chỉ admin, ít sửa, audit có before / after; ghi PR.
+## G2-F8 [Minor] vẽ lại bảng kỳ mất focus khi Tab — Accepted: chỉ cập nhật ô VAT + tổng, không vẽ lại.
+## G2-Q1 tờ trình in VAT bình quân 9,34 % cho khoản có kỳ — Deferred NS-3 (rà mẫu tờ trình + báo cáo Opex cùng phân bổ năm).
+
 # CHALLENGES — NS-1 NCC tuỳ chọn khi Opex Dự kiến (17/12)
 Gate 1: PASS WITH CONCERNS.
 ## F1 [Blocker] `dc_assets.opex_links` INNER JOIN NCC → khoản Dự kiến không NCC biến mất khỏi phủ bảo hành — Accepted: outerjoin + test (NS1-T1).

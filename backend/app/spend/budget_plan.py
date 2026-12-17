@@ -127,7 +127,7 @@ def suggest(db: Session, year: int, cfg: SpendSettings) -> List[Dict[str, Any]]:
                   "costCenterId": o.cost_center_id, "title": o.title, "vatPct": Decimal(o.vat_pct)}
         if o.fiscal_year == year:
             out.append({**common, "source": "committed", "startDate": o.start_date, "terms": 1, "baseNet": o.amount_net,
-                        "detail": service.ORIGIN_LABELS.get(o.origin, "")})
+                        "grossExact": o.amount_gross, "detail": service.ORIGIN_LABELS.get(o.origin, "")})
             continue
         if o.billing_cycle == "one_time":
             continue
