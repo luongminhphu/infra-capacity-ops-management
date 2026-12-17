@@ -9,6 +9,7 @@ import datetime as dt
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from ..shared.money import mul_minor
 from . import fiscal
 
 MAX_PERIODS = 24
@@ -17,7 +18,7 @@ DAY = dt.timedelta(days=1)
 
 def vat_of(net: int, vat_pct: Decimal) -> int:
     """VAT amount rounded half-up to the dong (the module's rounding, as `service.gross_of`)."""
-    return int((Decimal(net) * Decimal(vat_pct) / Decimal(100)).quantize(Decimal(1), ROUND_HALF_UP))
+    return mul_minor(net, vat_pct, 100)
 
 
 def rate_on(calendar: Sequence[Tuple[dt.date, Decimal]], d: dt.date, default: Decimal) -> Decimal:
@@ -49,8 +50,7 @@ def suggest(start: dt.date, end: dt.date, net: int, fiscal_start_month: int,
     out, given = [], 0
     for i, (lo, hi) in enumerate(spans):
         days = (hi - lo).days + 1
-        part = net - given if i == len(spans) - 1 else \
-            int((Decimal(net) * days / total_days).quantize(Decimal(1), ROUND_HALF_UP))
+        part = net - given if i == len(spans) - 1 else mul_minor(net, days, total_days)
         given += part
         pct = rate_on(calendar, lo, default)
         vat = vat_of(part, pct)

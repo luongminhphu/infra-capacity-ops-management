@@ -1044,9 +1044,9 @@ function spPeriodsEditor(ps) {
     ${ps.map((p, i) => `<tr data-pi="${i}">
       <td><input data-date data-pk="startDate" value="${esc(p.startDate)}" aria-label="Kỳ ${i + 1}: từ ngày"></td>
       <td><input data-date data-pk="endDate" value="${esc(p.endDate)}" aria-label="Kỳ ${i + 1}: đến ngày"></td>
-      <td><input type="number" data-pk="amountNet" min="0" step="1" value="${esc(p.amountNet)}" aria-label="Kỳ ${i + 1}: trước VAT"></td>
+      <td><input type="number" data-money data-pk="amountNet" min="0" step="1" value="${esc(p.amountNet)}" aria-label="Kỳ ${i + 1}: trước VAT"></td>
       <td><input type="number" data-pk="vatPct" min="0" max="100" step="0.01" value="${esc(p.vatPct)}" aria-label="Kỳ ${i + 1}: thuế suất"></td>
-      <td><input type="number" data-pk="amountVat" min="0" step="1" value="${esc(p.amountVat)}" aria-label="Kỳ ${i + 1}: tiền VAT"></td></tr>`).join('')}
+      <td><input type="number" data-money data-pk="amountVat" min="0" step="1" value="${esc(p.amountVat)}" aria-label="Kỳ ${i + 1}: tiền VAT"></td></tr>`).join('')}
   </tbody></table></div>`;
 }
 

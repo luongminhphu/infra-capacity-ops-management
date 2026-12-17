@@ -198,6 +198,34 @@ def _date(v: Any, label: str, field: Optional[str] = None) -> dt.date:
         _bad(f"{label} không hợp lệ (định dạng YYYY-MM-DD).", field)
 
 
+def _day(v: Any, label: str, field: Optional[str] = None) -> dt.date:
+    """A date of a VAT period / rate / suggestion: years 2000–2100 (the bounds of a fiscal year)."""
+    d = _date(v, label, field)
+    if not 2000 <= d.year <= 2100:
+        _bad(f"{label} phải trong năm 2000–2100.", field)
+    return d
+
+
+def _pct(v: Any, label: str, field: Optional[str] = None) -> Decimal:
+    """A VAT rate 0–100 with two decimals."""
+    try:
+        d = Decimal(str(v)).quantize(Decimal("0.01"))
+        ok = Decimal(0) <= d <= Decimal(100)
+    except ArithmeticError:         # also NaN, which fails the comparison
+        _bad(f"{label} không hợp lệ.", field)
+    if not ok:
+        _bad(f"{label} phải từ 0 đến 100%.", field)
+    return d
+
+
+def suggest_periods(db: Session, start: dt.date, end: dt.date, net: int, cfg: SpendSettings, default: Decimal) -> List[Dict[str, Any]]:
+    """vat.suggest with the stored rate schedule, its limits as a 400 on `periods`."""
+    try:
+        return vat.suggest(start, end, net, cfg.fiscal_start_month, vat_calendar(db), default)
+    except ValueError as exc:
+        _bad(str(exc), "periods")
+
+
 def past_date(v: Any, label: str, field: Optional[str] = None) -> dt.date:
     """Date of a past event typed by hand (legacy entry): from 2000 up to today VN."""
     from .fiscal import today_vn
@@ -319,18 +347,10 @@ def _periods_in(data: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
         if not isinstance(p, dict):
             _bad(f"Kỳ {i} không hợp lệ.", "periods")
         net = _money(p.get("amountNet"), f"Kỳ {i}: số tiền trước VAT", "periods")
-        try:
-            pct = Decimal(str(p.get("vatPct", data.get("vatPct", 10)))).quantize(Decimal("0.01"))
-            in_range = Decimal(0) <= pct <= Decimal(100)
-        except ArithmeticError:
-            _bad(f"Kỳ {i}: VAT không hợp lệ.", "periods")
-        if not in_range:
-            _bad(f"Kỳ {i}: thuế suất phải từ 0 đến 100%.", "periods")
+        pct = _pct(p.get("vatPct", data.get("vatPct", 10)), f"Kỳ {i}: thuế suất", "periods")
         given = p.get("amountVat")
         tax = _money(given, f"Kỳ {i}: tiền VAT", "periods") if given not in (None, "") else vat.vat_of(net, pct)
-        start, end = _date(p.get("startDate"), f"Kỳ {i}: ngày bắt đầu", "periods"), _date(p.get("endDate"), f"Kỳ {i}: ngày kết thúc", "periods")
-        if not (2000 <= start.year <= 2100 and 2000 <= end.year <= 2100):
-            _bad(f"Kỳ {i}: ngày phải trong năm 2000–2100.", "periods")
+        start, end = _day(p.get("startDate"), f"Kỳ {i}: ngày bắt đầu", "periods"), _day(p.get("endDate"), f"Kỳ {i}: ngày kết thúc", "periods")
         out.append({"start": start, "end": end, "net": net, "vat_pct": pct, "vat": tax, "gross": net + tax})
     return out
 
@@ -373,14 +393,7 @@ def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSe
         item.amount_net, item.amount_gross, item.vat_pct = vat.totals(active)
     else:
         item.amount_net = _money(data.get("amountNet"), "Số tiền trước VAT", "amountNet")
-        try:
-            rate = Decimal(str(data.get("vatPct", 10)))
-            in_range = Decimal(0) <= rate <= Decimal(100)
-        except ArithmeticError:
-            _bad("VAT không hợp lệ.", "vatPct")
-        if not in_range:
-            _bad("VAT phải từ 0 đến 100%.", "vatPct")
-        item.vat_pct = rate.quantize(Decimal("0.01"))
+        item.vat_pct = _pct(data.get("vatPct", 10), "VAT", "vatPct")
         gross = data.get("amountGross")
         item.amount_gross = _money(gross, "Số tiền sau VAT", "amountGross") if gross not in (None, "") else gross_of(item.amount_net, item.vat_pct)
         if item.amount_gross < item.amount_net:
@@ -472,12 +485,8 @@ def renew(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSettings,
     prior = db.query(OpexPeriod).filter_by(opex_id=item.id).order_by(OpexPeriod.seq.desc()).first()
     if prior:       # a VAT-period item renews by the rate schedule of the new term, not by the old average rate
         net = _money(fields["amountNet"], "Số tiền trước VAT", "amountNet") if "amountNet" in fields else item.amount_net
-        try:
-            ps = vat.suggest(start, end, net, cfg.fiscal_start_month, vat_calendar(db), Decimal(prior.vat_pct))
-        except ValueError as exc:
-            _bad(str(exc), "periods")
-        payload.update(amountNet=net, periods=[{"startDate": p["start"].isoformat(), "endDate": p["end"].isoformat(),
-                                                "amountNet": p["net"], "vatPct": p["vat_pct"], "amountVat": p["vat"]} for p in ps])
+        ps = suggest_periods(db, start, end, net, cfg, Decimal(prior.vat_pct))
+        payload.update(amountNet=net, periods=[period_view(i, p, cfg.fiscal_start_month) for i, p in enumerate(ps, 1)])
         payload.pop("vatPct"), payload.pop("amountGross", None)
     new = create(db, payload, cfg, user, request, origin="renewal")
     db.add_all([OpexAsset(opex_id=new.id, serial=a.serial, description=a.description, vcenter_key=a.vcenter_key,
@@ -632,16 +641,11 @@ def save_vat_rates(db: Session, rows: Any, user: User) -> List[Dict[str, Any]]:
     for i, r in enumerate(rows, 1):
         if not isinstance(r, dict):
             _bad(f"Dòng {i} không hợp lệ.", "rates")
-        d = _date(r.get("fromDate"), f"Dòng {i}: ngày áp dụng", "rates")
-        if not 2000 <= d.year <= 2100 or d in seen:
-            _bad(f"Dòng {i}: ngày áp dụng phải trong năm 2000–2100 và không trùng.", "rates")
+        d = _day(r.get("fromDate"), f"Dòng {i}: ngày áp dụng", "rates")
+        if d in seen:
+            _bad(f"Dòng {i}: ngày áp dụng bị trùng.", "rates")
         seen.add(d)
-        try:
-            pct = Decimal(str(r.get("vatPct"))).quantize(Decimal("0.01"))
-        except ArithmeticError:
-            _bad(f"Dòng {i}: thuế suất không hợp lệ.", "rates")
-        if not Decimal(0) <= pct <= Decimal(100):
-            _bad(f"Dòng {i}: thuế suất phải từ 0 đến 100%.", "rates")
+        pct = _pct(r.get("vatPct"), f"Dòng {i}: thuế suất", "rates")
         parsed.append((d, pct, _text(r.get("basis"), f"dòng {i}: căn cứ", 255, field="rates")))
     before = vat_rates_out(db)
     db.query(SpendVatRate).delete(synchronize_session=False)

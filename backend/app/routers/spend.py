@@ -4,7 +4,6 @@ Every endpoint states its spend role (roles.require_spend); the whole router ans
 when the module is switched off (Cài đặt → Tính năng).
 """
 import datetime as dt
-from decimal import Decimal
 from typing import Any, Dict, Optional
 from urllib.parse import quote
 
@@ -16,7 +15,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..features import require_feature
 from ..models import AuditLog, HostSnapshot, SnapshotRun, User
-from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, vat, workflow, workspace
+from ..spend import capex, execution, fiscal, files, service, settings as spend_settings, workflow, workspace
 from ..spend.models import (
     CATEGORY_GROUPS, CLOSED_STATUSES, CapexProject, Contract, OpexAsset, OpexAttachment, OpexItem, OpexPeriod, SpendCategory, SpendCostCenter, SpendFile, SpendVendor,
 )
@@ -310,21 +309,10 @@ def suggest_opex_periods(data: Dict[str, Any] = Body(...), user: User = Depends(
                          db: Session = Depends(get_db)):
     """Periods of [startDate, endDate] cut at fiscal years and rate changes; only a starting point for the form."""
     cfg = spend_settings.load(db)
-    start, end = service._date(data.get("startDate"), "Ngày bắt đầu", "startDate"), service._date(data.get("endDate"), "Ngày kết thúc", "endDate")
-    if not (2000 <= start.year <= 2100 and 2000 <= end.year <= 2100):
-        raise HTTPException(400, "Ngày phải trong năm 2000–2100.")
-    net = service._money(data.get("amountNet"), "Số tiền trước VAT", "amountNet")
-    try:
-        default = Decimal(str(data.get("vatPct", 10)))
-        in_range = Decimal(0) <= default <= Decimal(100)
-    except ArithmeticError:
-        raise HTTPException(400, "VAT không hợp lệ.")
-    if not in_range:
-        raise HTTPException(400, "VAT phải từ 0 đến 100%.")
-    try:
-        ps = vat.suggest(start, end, net, cfg.fiscal_start_month, service.vat_calendar(db), default)
-    except ValueError as exc:
-        raise HTTPException(400, str(exc)) from exc
+    ps = service.suggest_periods(db, service._day(data.get("startDate"), "Ngày bắt đầu", "startDate"),
+                                 service._day(data.get("endDate"), "Ngày kết thúc", "endDate"),
+                                 service._money(data.get("amountNet"), "Số tiền trước VAT", "amountNet"),
+                                 cfg, service._pct(data.get("vatPct", 10), "VAT", "vatPct"))
     return {"periods": [service.period_view(i, p, cfg.fiscal_start_month) for i, p in enumerate(ps, 1)]}
 
 
