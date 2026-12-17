@@ -2649,9 +2649,11 @@ khoản Opex hoặc một dự án Capex; các đợt thanh toán thuộc hợp 
 - **Xem trước** (chưa ghi gì): đơn vị (không thấy thì chọn tay), tổng FAD sau quy đổi cạnh kế hoạch ICO hiện tại; tổng lệch quá xa thì phải
   tick xác nhận mới nhập. Mỗi nhóm chọn một *Loại chi phí*. Nhóm *Depreciation* mặc định bỏ qua (khấu hao tài sản đã mua, không phải khoản chi).
 - **Ba lựa chọn cho mỗi dòng**: *Ghi vào dòng ICO* (số FAD thành số kế hoạch của dòng ICO được chọn, kèm mã L8; hệ thống gợi ý theo mã L8,
-  kế hoạch năm trước, rồi tên gần giống) · *Thêm dòng FAD* (dòng mới nguồn *FAD*, chỉ khi chưa có dòng ICO tương ứng) · *Bỏ qua*.
+  kế hoạch năm trước, rồi tên gần giống; mã L8 lặp ở nhiều dòng file thì không dùng để gợi ý) · *Thêm dòng FAD* (dòng mới nguồn *FAD*;
+  không cho khi gợi ý theo mã L8 / năm trước, vì đã có dòng ICO tương ứng — gợi ý theo tên thì vẫn chọn được) · *Bỏ qua*.
 - **Dòng FAD** sửa / xoá được như đề xuất mới nhưng **không sinh Opex / Capex** khi *Áp dụng* kế hoạch và không có số thực tế đối chiếu.
-- **Nhập lại** file thay toàn bộ dòng FAD cũ (sửa tay trên đó mất; preview báo số dòng sẽ thay). Số đã ghi vào dòng ICO được giữ.
+- **Nhập lại** file thay toàn bộ dòng FAD cũ (sửa tay trên đó mất; preview báo số dòng sẽ thay). Số đã ghi vào dòng ICO được giữ;
+  riêng dòng ICO mà mã L8 của nó lần này đi đích khác (dòng ICO khác hoặc dòng FAD) thì trả về số tự tính và bỏ mã, để số không nằm hai chỗ.
   *Làm mới gợi ý* giữ nguyên số đã nhập.
 
 **Hồ sơ mua sắm năm sau** — Ngân sách → *Ngân sách năm sau*, nút **Hồ sơ mua sắm** cạnh *Dòng kế hoạch*. Một nguồn số cho trang,

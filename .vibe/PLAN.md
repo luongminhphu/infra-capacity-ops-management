@@ -120,7 +120,7 @@ Sheet "New" (dự án mới, tỷ đồng) · xuất ngược ra mẫu FAD · c�
 - D-NS4-3: đơn vị: dòng "Đvt" (norm_text) chứa "trieu" → 10^6, "ty" / "ti" → 10^9, "dong" → 1; không thấy → bắt chọn ở preview
   (không mặc định). Commit nhận đơn vị người dùng chốt. Nhân bằng `Decimal(str(v))`, HALF_UP về đồng, qua `service._money`.
   Preview hiện tổng FAD sau quy đổi cạnh tổng kế hoạch ICO hiện tại; tỷ lệ ngoài 0,1–10 → commit cần `confirmScale`.
-- D-NS4-4: VAT theo câu trả lời chủ SP (thẻ 17/12, chờ). Loại: nhóm có "depreciation" → mặc định `skip` (khấu hao tài sản đã mua,
+- D-NS4-4: số FAD là SAU VAT (chủ SP, thẻ 17/12): net = gross × 100 / (100 + VAT của dòng nhận); dòng FAD mới dùng VAT lịch ngày đầu năm. Loại: nhóm có "depreciation" → mặc định `skip` (khấu hao tài sản đã mua,
   không phải khoản chi); "investment" → Capex; còn lại Opex. Loại chi phí chọn một lần mỗi nhóm FAD ở preview, mặc định category
   trùng tên (norm_text), không có thì bắt chọn.
 - D-NS4-5: nguồn dòng mới `fad` (PLAN_LINE_SOURCES, CHECK `ck_bpl_source_v7`, v6 vào RETIRED_CHECKS, nhãn "FAD"); KHÔNG nằm trong

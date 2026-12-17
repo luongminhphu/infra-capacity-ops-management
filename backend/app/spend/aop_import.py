@@ -23,9 +23,6 @@ from .models import BudgetPlan, BudgetPlanLine, SpendCategory
 from .settings import SpendSettings
 from .vat import rate_on
 
-# What the FAD numbers are: "net" (before VAT), "gross" (after VAT: net = gross x 100 / (100 + VAT)), "novat" (no VAT
-# on these lines). Open question to the product owner (NS-4 D-NS4-4) — change here only.
-FAD_AMOUNTS = "net"
 UNITS = {1: "đồng", 10 ** 6: "triệu đồng", 10 ** 9: "tỷ đồng"}
 ACTIONS = ("ico", "fad", "skip")
 SHEET = "ngan sach"
@@ -42,14 +39,9 @@ class AopError(ValueError):
 
 
 # ---------------------------------------------------------------- amounts
-def _net_of(value: Decimal, pct: Decimal) -> int:
-    """FAD amount in đồng -> net (before VAT) whole đồng. The only place a FAD number turns into net."""
-    net = Decimal(value) * 100 / (100 + Decimal(pct)) if FAD_AMOUNTS == "gross" else Decimal(value)
-    return int(net.quantize(Decimal(1), ROUND_HALF_UP))
-
-
-def _line_vat(db, start: dt.date) -> Decimal:
-    return Decimal(0) if FAD_AMOUNTS == "novat" else rate_on(service.vat_calendar(db), start, Decimal(10))
+def _net_of(gross: Any, pct: Any) -> int:
+    """FAD amounts are after VAT (owner, 17/12/2026): gross đồng -> net whole đồng at the VAT of the line that takes it."""
+    return int((Decimal(gross) * 100 / (100 + Decimal(pct))).quantize(Decimal(1), ROUND_HALF_UP))
 
 
 def _dong(value: Decimal, unit: int) -> Decimal:
@@ -137,7 +129,7 @@ def parse(data: bytes, year: int) -> Dict[str, Any]:
         if any(norm_text(_txt(c)) == "total" for c in r[:4]):
             skipped["total"] += 1
             continue
-        if _ROMAN.match(_txt(_cell(r, 0))):
+        if _ROMAN.match(_txt(_cell(r, 0))) and not _codes(_txt(_cell(r, i_code))):
             group = next((_txt(c) for c in r[1:] if _txt(c)), "")
             kind, skip = _group_kind(group)
             groups.setdefault(group, {"name": group, "kind": kind, "defaultSkip": skip})
@@ -184,7 +176,7 @@ def _key(l: BudgetPlanLine) -> Tuple[str, int]:
 def _analyse(db, plan: BudgetPlan, parsed: Dict[str, Any], unit: Optional[int], cfg: SpendSettings) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """Per FAD row: amount, suggested target lines + default action. ctx = what commit needs (ORM lines, groups, vat)."""
     ys = fiscal.fiscal_range(plan.fiscal_year, cfg.fiscal_start_month)[0]
-    pct = _line_vat(db, ys)
+    pct = rate_on(service.vat_calendar(db), ys, Decimal(10))     # VAT of a new fad line; ico lines use their own
     all_lines = db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == plan.id).order_by(BudgetPlanLine.sort_order, BudgetPlanLine.id).all()
     lines = [l for l in all_lines if l.source != "fad"]
     targets: Dict[Tuple[str, int], List[BudgetPlanLine]] = defaultdict(list)
@@ -211,9 +203,13 @@ def _analyse(db, plan: BudgetPlan, parsed: Dict[str, Any], unit: Optional[int], 
                      key=lambda k: min((l.sort_order, l.id) for l in targets[k]))
         return [l for k in got for l in targets[k] if _usable(l)]
 
+    seen = defaultdict(int)
+    for r in parsed["rows"]:
+        for c in r["l8"]:
+            seen[c.upper()] += 1
     rows = []
     for r in parsed["rows"]:
-        ck = [c.upper() for c in r["l8"]]
+        ck = [c.upper() for c in r["l8"] if seen[c.upper()] == 1]   # a code on several FAD rows says nothing about which row it is
         suggest, rule = pick(_key(l) for c in ck for l in by_code.get(c, ())), "l8"
         if not suggest:
             suggest, rule = pick(k for c in ck for k in prev.get(c, ())), "previous"
@@ -226,17 +222,22 @@ def _analyse(db, plan: BudgetPlan, parsed: Dict[str, Any], unit: Optional[int], 
                 if t and sm.real_quick_ratio() >= best[0] and sm.quick_ratio() >= best[0] and sm.ratio() > best[0]:
                     best = (sm.ratio(), l)
             suggest, rule = (pick([_key(best[1])]) if best[1] else []), "title"
-        blocked = [l for c in ck for l in by_code.get(c, ()) if l.included]
-        net = _net_of(_dong(r["value"], unit), pct) if unit and r["value"] is not None else None
+        gross = _dong(r["value"], unit) if unit and r["value"] is not None else None
+        net = _net_of(gross, pct) if gross is not None else None
         if not r["value"] or skip_group.get(r["group"]):
             action = "skip"
         else:
-            action = "ico" if suggest else ("skip" if blocked else "fad")
-        rows.append({**r, "value": r["value"], "net": net, "suggest": [l.id for l in suggest], "suggestRule": rule if suggest else None,
-                     "blockedBy": sorted({l.id for l in blocked}), "defaultAction": action, "groupSkip": bool(skip_group.get(r["group"])),
+            action = "ico" if suggest else "fad"
+        rows.append({**r, "value": r["value"], "gross": gross, "net": net, "suggest": [l.id for l in suggest], "suggestRule": rule if suggest else None,
+                     "locked": bool(suggest) and rule != "title", "defaultAction": action, "groupSkip": bool(skip_group.get(r["group"])),
                      "categoryId": gcat.get(norm_text(r["group"]))})
     return rows, {"lines": lines, "targets": targets, "old_fad": len(all_lines) - len(lines), "vat": pct, "start": ys,
                   "categories": cats}
+
+
+def _file_total(rows: List[Dict[str, Any]]) -> int:
+    """Net total of the file (groups skipped by default left out): the base of the unit check, whatever the user picks."""
+    return sum(r["net"] or 0 for r in rows if not r["groupSkip"])
 
 
 def _unit(v: Any) -> int:
@@ -256,18 +257,17 @@ def preview(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, unit: Any = N
     lines = ctx["lines"]
     hit = {i for r in rows if r["defaultAction"] == "ico" for i in r["suggest"]}
     inc = [l for l in lines if l.included]
-    fad = sum(r["net"] or 0 for r in rows if not r["groupSkip"])
-    ico = sum(l.amount_net for l in inc)
+    fad, ico = _file_total(rows), sum(l.amount_net for l in inc)
     return {
         "sha256": hashlib.sha256(data).hexdigest(), "rowVersion": plan.row_version, "fiscalYear": plan.fiscal_year,
         "unit": chosen, "detectedUnit": parsed["unit"], "units": [{"value": v, "label": k} for v, k in UNITS.items()],
-        "fadAmounts": FAD_AMOUNTS, "vatPct": float(ctx["vat"]),
+        "vatPct": float(ctx["vat"]),
         "groups": [{**g, "rows": sum(r["group"] == g["name"] for r in rows),
                     "categoryId": next((r["categoryId"] for r in rows if r["group"] == g["name"]), None)} for g in parsed["groups"]],
         "categories": [{"id": c.id, "name": c.name} for c in ctx["categories"]],
         "rows": [{"row": r["row"], "group": r["group"], "l8": r["l8"], "l8Text": r["l8Text"], "title": r["title"], "owner": r["owner"],
                   "value": float(r["value"]) if r["value"] is not None else None, "amountNet": r["net"], "suggest": r["suggest"],
-                  "suggestRule": r["suggestRule"], "blockedBy": r["blockedBy"], "defaultAction": r["defaultAction"]} for r in rows],
+                  "suggestRule": r["suggestRule"], "locked": r["locked"], "defaultAction": r["defaultAction"]} for r in rows],
         "lines": [{"id": l.id, "title": l.title, "source": l.source, "sourceLabel": bp.SOURCE_LABELS.get(l.source, l.source), "kind": l.kind,
                    "baseNet": l.base_net, "amountNet": l.amount_net, "included": l.included, "stale": l.stale, "l8Code": l.l8_code}
                   for l in lines],
@@ -284,10 +284,9 @@ def _bad(msg: str) -> HTTPException:
 
 
 def _ids(v: Any, row: int) -> List[int]:
-    try:
-        return [int(x) for x in (v or [])]
-    except (TypeError, ValueError):
-        raise _bad(f"Dòng {row}: đích không hợp lệ.") from None
+    if not isinstance(v, list) or any(isinstance(x, bool) or not isinstance(x, int) for x in v):
+        raise _bad(f"Dòng {row}: đích không hợp lệ.")
+    return v
 
 
 def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, request: Optional[Request],
@@ -307,11 +306,13 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
     by_id = {l.id: l for l in ctx["lines"]}
     amount: Dict[int, int] = defaultdict(int)
     codes: Dict[int, List[str]] = defaultdict(list)
-    touched = set()                                 # every line of the chosen targets (also those not usable)
     adds: List[Tuple[Dict[str, Any], int]] = []
-    skipped = fad_total = 0
+    in_play = set()                                 # L8 codes of the rows written this time (ico or fad)
+    skipped = 0
     for r in rows:
         c = given.get(str(r["row"])) or {}
+        if not isinstance(c, dict):
+            raise _bad(f"Dòng {r['row']}: lựa chọn không hợp lệ.")
         action = c.get("action", r["defaultAction"])
         if action not in ACTIONS:
             raise _bad(f"Dòng {r['row']}: lựa chọn không hợp lệ.")
@@ -320,31 +321,37 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
             continue
         if not r["net"]:
             raise _bad(f"Dòng {r['row']}: không có số tiền — chọn Bỏ qua.")
-        fad_total += r["net"]
+        in_play.update(x.upper() for x in r["l8"])
         target = _ids(c.get("target", r["suggest"] if action == "ico" else []), r["row"])
         if action == "fad":
-            if target or r["suggest"]:
+            if target or r["locked"]:
                 raise _bad(f"Dòng {r['row']}: đã có dòng ICO tương ứng — ghi vào dòng đó hoặc bỏ qua, không thêm dòng FAD (trùng số).")
             cat = cats.get(r["group"], r["categoryId"])
-            if not isinstance(cat, int) or not any(x.id == cat for x in ctx["categories"]):
+            if isinstance(cat, bool) or not isinstance(cat, int) or not any(x.id == cat for x in ctx["categories"]):
                 raise _bad(f"Chọn loại chi phí cho nhóm “{r['group']}”.")
             adds.append((r, cat))
             continue
         if not target or any(i not in by_id for i in target):
             raise _bad(f"Dòng {r['row']}: chọn dòng ICO thuộc kế hoạch này.")
         group = [l for k in {_key(by_id[i]) for i in target} for l in ctx["targets"][k]]
-        touched.update(l.id for l in group)
         use = sorted((l for l in group if _usable(l)), key=lambda l: (l.sort_order, l.id))
         if not use:
             raise _bad(f"Dòng {r['row']}: đích không có dòng nào đưa vào kế hoạch.")
-        for l, part in zip(use, split(r["net"], [Decimal(l.base_net) for l in use])):
-            amount[l.id] += part
+        for l, part in zip(use, split(int(r["gross"]), [Decimal(l.base_net) for l in use])):
+            amount[l.id] += _net_of(part, ctx["vat"] if l.vat_pct is None else l.vat_pct)
             codes[l.id] += [x for x in r["l8"] if x.upper() not in (y.upper() for y in codes[l.id])]
-    for r, _cat in adds:
-        dup = next((l for l in ctx["lines"] if l.included and l.id not in touched and {x.upper() for x in r["l8"]} & {x.upper() for x in _codes(l.l8_code or "")}), None)
-        if dup:
-            raise _bad(f"Dòng {r['row']}: mã L8 đã có trên dòng ICO “{dup.title}” — ghi vào dòng đó hoặc bỏ qua.")
+    # An ICO line that got these codes from an earlier import but is not written now (target moved): its FAD amount
+    # leaves with the code, so it goes back to its own amount — otherwise the money sits on both lines.
+    reset = []
+    for l in ctx["lines"]:
+        old = _codes(l.l8_code or "")
+        if l.id in amount or not {x.upper() for x in old} & in_play:
+            continue
+        if any(x.upper() not in in_play for x in old):
+            raise _bad(f"Dòng ICO “{l.title}” giữ số của nhiều mã L8 và chỉ một phần đổi đích — ghi cả các mã đó vào cùng đích hoặc bỏ qua.")
+        reset.append(l)
     ico = sum(l.amount_net for l in ctx["lines"] if l.included)
+    fad_total = _file_total(rows)
     if _off_scale(fad_total, ico) and not choices.get("confirmScale"):
         raise _bad(f"Tổng số FAD ({service.money_vn(fad_total)}) lệch quá xa kế hoạch hiện tại ({service.money_vn(ico)}) — kiểm tra lại đơn vị rồi xác nhận.")
     if len(ctx["lines"]) + len(adds) > bp.MAX_LINES:
@@ -359,6 +366,10 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
         l.amount_mode, l.amount_net = "manual", total
         l.updated_at, l.updated_by = now, user.username
         bp.line_amounts(l, plan)
+    for l in reset:
+        l.l8_code, l.amount_mode = None, "auto"
+        l.updated_at, l.updated_by = now, user.username
+        bp.line_amounts(l, plan)
     db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == plan.id, BudgetPlanLine.source == "fad").delete(synchronize_session=False)
     order = max([l.sort_order for l in ctx["lines"]] or [0])
     for r, cat in adds:
@@ -370,6 +381,6 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
                            updated_at=now, updated_by=user.username)
         bp.line_amounts(l, plan)
         db.add(l)
-    stats = {"added": len(adds), "updated": len(amount), "skipped": skipped, "replaced": ctx["old_fad"]}
+    stats = {"added": len(adds), "updated": len(amount), "reset": len(reset), "skipped": skipped, "replaced": ctx["old_fad"]}
     service.audit(db, user, request, "spend.plan.import", plan=bp.plan_label(plan), sha256=digest, lines=stats)
     return stats

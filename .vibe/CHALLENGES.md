@@ -270,3 +270,13 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 ## AT /simplify + security review (15/12)
 - /simplify (4 góc) → AT-T07: sinh mã một thiết bị + gán loại theo gợi ý chuyển vào `dc_assets.py` (`make_code`, `kind_suggestions`), dùng chung `_facts` / `next_free_code` / `_site_ctx`, `code_taken` chỉ nhận index, `_holders` một truy vấn SQL thay tải cả bảng, `match_kind` tiền xử lý cụm từ, `_audit` dùng chung, bỏ khoá `sites` thừa. Chưa sửa (ghi PR): chuẩn hoá tag ở racks/importer (`norm_text`) và cmdb (`norm_serial`) khác `_norm_code`; quy tắc loại → nhóm chỉ ở form; các `opt` cục bộ có từ trước.
 - Security: không có lỗ khai thác được. Sửa: dòng Excel khớp thiết bị cũ không được nhận tag mới đang thuộc thiết bị khác (tag hai máy đã dùng chung từ trước thì giữ); `sort` kẹp ±9999; id chỉ nhận số ASCII; mẫu mã khôi phục từ backup không hợp lệ → dùng mặc định.
+
+## NS-4 Gate 2 (17/12): BLOCK → sửa hết
+- F1 [Blocker] nhập lại đổi đích, số FAD nằm hai dòng — Accepted: dòng ICO mang mã của dòng ico/fad lần này mà không được ghi → về `auto`, bỏ mã (`reset` trong kết quả); mã chỉ đổi một phần → 400; dòng `skip` giữ nguyên. Thay luật chặn `fad` cũ. Test.
+- F2 [Major] gợi ý theo tên khoá `fad` — Accepted: chỉ khoá khi gợi ý theo L8 / năm trước (`locked`), bỏ `blockedBy`, mặc định không gợi ý = `fad`.
+- F3 [Major] mã L8 lặp đổi kết quả khi nhập lại — Accepted: mã có ở > 1 dòng file không dùng để gợi ý. Test.
+- F4 [Major] kiểm tỷ lệ commit khác preview — Accepted: cả hai dùng tổng file (`_file_total`). Test.
+- F5 [Minor] kiểu xấu → 500 — Accepted: kiểm dict / list số nguyên / bool, `bump_version` bắt OverflowError. Test.
+- F6 [Minor] câu "trên N dòng" sai — Accepted: bỏ. F7 [Minor] dòng La Mã có mã L8 — Accepted: coi là dòng dữ liệu. Test.
+- Q1 VAT dòng đích — Accepted cùng câu trả lời "sau VAT": quy net theo VAT từng dòng nhận (null → VAT lịch). Test 8 %.
+- Q2 Làm mới sinh renewal mới cho khoản đã nhận FAD → Deferred (chỉ khi khoản đổi trạng thái; ghi PR).

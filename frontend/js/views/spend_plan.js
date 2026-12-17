@@ -488,7 +488,6 @@ function bpBind() {
    re-reads it and checks its hash + the plan's rowVersion, so what is written is what was shown. ---- */
 const bpFad = { file: null, pv: null, rows: {}, cats: {}, filter: 'all', confirm: false };
 const BP_FAD_ACT = { ico: 'Ghi vào dòng ICO', fad: 'Thêm dòng FAD', skip: 'Bỏ qua' };
-const BP_FAD_AMOUNTS = { net: 'trước VAT', gross: 'sau VAT', novat: 'không VAT' };
 
 function bpFadOpen() {
   Object.assign(bpFad, { file: null, pv: null, rows: {}, cats: {}, filter: 'all', confirm: false });
@@ -541,7 +540,7 @@ function bpFadRender(body) {
   const unitSel = `<label class="field"><span>Đơn vị của file</span><select data-fad-unit>${pv.unit ? '' : spOpt('', '— Chọn —', '')}${pv.units.map(u => spOpt(u.value, u.label, pv.unit)).join('')}</select></label>`;
   const sum = `<div class="sp-imp-sum">
       <span>${esc(pv.rows.length)} dòng có mã L8 · ${pv.detectedUnit ? `đơn vị phát hiện: ${esc((pv.units.find(u => u.value === pv.detectedUnit) || {}).label)}` : 'Không thấy dòng Đvt — chọn đơn vị'}</span>
-      <span>Số FAD là ${esc(BP_FAD_AMOUNTS[pv.fadAmounts] || pv.fadAmounts)} · VAT áp cho dòng mới ${esc(uiNumber(pv.vatPct, 1))} %</span></div>
+      <span>Số FAD là sau VAT, quy về trước VAT theo VAT của dòng nhận (dòng FAD mới: ${esc(uiNumber(pv.vatPct, 1))} %)</span></div>
     <div class="form-grid-aligned">${unitSel}</div>
     <div class="sp-imp-sum"><span>FAD sau quy đổi <b>${spMoney(t.fad)}</b></span><span>Kế hoạch ICO hiện tại <b>${spMoney(t.ico)}</b></span>
       <span>ICO đã nhận số FAD <b>${spMoney(t.icoReceived)}</b></span><span>ICO Opex chưa là đích <b>${spMoney(t.icoOpexOpen)}</b></span></div>
@@ -549,7 +548,7 @@ function bpFadRender(body) {
       <label class="finding-filter-item"><input type="checkbox" data-fad-confirm><span>Tôi đã kiểm tra, vẫn nhập</span></label></div>` : ''}
     ${pv.replaceCount ? uiNote(`${pv.replaceCount} dòng FAD hiện có sẽ được thay (sửa tay trên đó sẽ mất).`, 'warn') : ''}
     ${pv.errors.length ? `<div class="insight-box src-warning"><ul class="bp-why">${pv.errors.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-    ${sk.noCode ? `<p class="muted-sub">Bỏ ${esc(sk.noCode)} dòng không có mã L8 (trên ${esc(sk.total)} dòng đọc được).</p>` : ''}`;
+    ${sk.noCode ? `<p class="muted-sub">Bỏ ${esc(sk.noCode)} dòng không có mã L8.</p>` : ''}`;
   const cats = `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack bp-fad-table"><thead><tr><th>Nhóm</th><th class="num">Số dòng</th><th>Loại chi phí</th></tr></thead><tbody>
     ${pv.groups.map(g => `<tr><td class="wrap" data-label="Nhóm">${esc(g.name)}${g.defaultSkip ? ` ${uiTag('Mặc định bỏ qua')}` : ''}</td><td class="num" data-label="Số dòng">${esc(g.rows)}</td>
       <td data-label="Loại chi phí"><select data-fad-cat="${esc(g.name)}" aria-label="Loại chi phí của nhóm ${esc(g.name)}">${spOpt('', '— Chọn —', '')}${pv.categories.map(c => spOpt(c.id, c.name, bpFad.cats[g.name])).join('')}</select></td></tr>`).join('')}</tbody></table></div>`;
@@ -568,7 +567,7 @@ function bpFadDraw(body) {
     [['all', 'Tất cả'], ['ico', BP_FAD_ACT.ico], ['fad', BP_FAD_ACT.fad], ['skip', BP_FAD_ACT.skip]].map(([k, t]) => [k, `${esc(t)} (${count(k)})`]), 'Lọc dòng FAD');
   const lineOpts = (sel) => pv.lines.map(l => spOpt(l.id, `${l.title} · ${l.sourceLabel} · ${uiMoney(l.amountNet, 'VND', 3)}`, sel)).join('');
   const rows = pv.rows.filter(r => f.filter === 'all' || f.rows[r.row].action === f.filter).map(r => {
-    const c = f.rows[r.row], noAmount = !r.amountNet, locked = r.suggest.length || r.blockedBy.length;
+    const c = f.rows[r.row], noAmount = !r.amountNet, locked = r.locked;
     const opt = (k) => `<option value="${k}"${k === c.action ? ' selected' : ''}${k !== 'skip' && (noAmount || (k === 'fad' && locked)) ? ' disabled' : ''}>${BP_FAD_ACT[k]}</option>`;
     return `<tr data-fad-row="${esc(r.row)}"><td class="num" data-label="Dòng">${esc(r.row)}</td><td class="wrap" data-label="Mã L8">${esc(r.l8Text)}</td>
       <td class="wrap" data-label="Nội dung">${esc(r.title)}<span class="muted-sub">${esc(r.group)}</span></td>
@@ -615,7 +614,7 @@ async function bpFadCommit(dlg, body) {
     bpState.plan = r; bpState.list = await api.spendPlans.listPlans();
     dlg.close(); bpRender();
     const s = r.imported;
-    bpMsg(`Đã nhập: thêm ${s.added}, ghi vào ${s.updated} dòng ICO, bỏ qua ${s.skipped}, thay ${s.replaced}.`, true);
+    bpMsg(`Đã nhập: thêm ${s.added}, ghi vào ${s.updated} dòng ICO, bỏ qua ${s.skipped}, thay ${s.replaced}${s.reset ? `, trả ${s.reset} dòng ICO về số tự tính (mã L8 đổi đích)` : ""}.`, true);
   } catch (err) {
     uiSetStatus('#bpFadMsg', err.status === 409 ? `${err.message} Chọn file và xem trước lại.` : err.message, 'error');
     btn.disabled = false;

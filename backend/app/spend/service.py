@@ -549,7 +549,7 @@ def bump_version(db: Session, obj: Any, expected: Any = None, message: str = STA
     Callers must not also do `obj.row_version += 1`."""
     try:
         exp = obj.row_version if expected is None else int(expected)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise HTTPException(400, "rowVersion không hợp lệ.")
     model = type(obj)
     res = db.execute(update(model).where(model.id == obj.id, model.row_version == exp)
