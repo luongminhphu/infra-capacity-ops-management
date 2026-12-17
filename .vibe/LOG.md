@@ -47,3 +47,4 @@
 - 17/12 NS-2 Gate 2: PASS WITH CONCERNS; F1–F5, F8 sửa + 2 test; F6, Q1 hoãn NS-3; F7 từ chối.
 - 17/12 NS-2 /simplify: gom _pct / _day / suggest_periods vào service (router không còn tự kiểm), vat dùng mul_minor, gợi ý tiền ở bảng kỳ. Bỏ qua (ghi PR): đọc kỳ 2–3 lần mỗi lần sửa (ít, bảng nhỏ), service.update() gom apply_fields + replace_periods, kiểm thừa trong vat.check (giữ để soát kỳ đã lưu), cột amount_gross (có CHECK), _pct của spend_capex / spend_plans (ngoài phạm vi).
 - 17/12 NS-2 security review: không phát hiện (quyền require_spend, trường whitelist, esc() ở mọi innerHTML). Giao diện: Tab sau khi sửa kỳ giữ focus, Bỏ tách kỳ về thuế suất kỳ cuối.
+- 17/12 NS-2: pytest 3217 pass / 7 skip (16 phút). Chờ PR #361 merge rồi đưa NS-2 lên nhánh mới từ main.
