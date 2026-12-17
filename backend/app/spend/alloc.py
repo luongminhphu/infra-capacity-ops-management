@@ -68,8 +68,8 @@ def year_amounts(db: Session, years: Iterable[int], statuses: Sequence[str], fis
         return []
     from .service import period_dict
     by_item: Dict[int, List[Dict]] = defaultdict(list)
-    for r in (db.query(OpexPeriod).join(OpexItem, OpexItem.id == OpexPeriod.opex_id)
-              .filter(OpexItem.status.in_(statuses), cond).order_by(OpexPeriod.opex_id, OpexPeriod.seq)):
+    for r in (db.query(OpexPeriod).filter(OpexPeriod.opex_id.in_([it.id for it in items]))
+              .order_by(OpexPeriod.opex_id, OpexPeriod.seq)):
         by_item[r.opex_id].append(period_dict(r))
     wanted = set(years)
     out = []

@@ -72,7 +72,7 @@ def money_txt(v: float) -> str:
 
 def share(value: int, part: Decimal, whole: Decimal = Decimal(100)) -> int:
     """value x part / whole in whole units, ROUND_HALF_UP (instalments, fiscal-year shares)."""
-    return int((Decimal(value) * Decimal(part) / Decimal(whole)).quantize(Decimal(1), ROUND_HALF_UP))
+    return mul_minor(value, part, whole)
 
 
 def split(value: int, weights: List[Decimal]) -> List[int]:

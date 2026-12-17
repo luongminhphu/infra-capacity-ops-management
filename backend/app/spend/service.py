@@ -371,6 +371,7 @@ def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSe
     if creating or "contractRef" in data:     # the edit form omits the box once a contract is attached: keep the old value
         item.contract_ref = _text(data.get("contractRef"), "mã hợp đồng", 64, field="contractRef")
     item.po_ref = _text(data.get("poRef"), "mã PO", 64, field="poRef")
+    old_start = None if creating else item.start_date
     item.start_date = _date(data.get("startDate"), "Ngày bắt đầu", "startDate")
     item.end_date = _date(data.get("endDate"), "Ngày kết thúc", "endDate")
     if item.end_date < item.start_date:
@@ -380,6 +381,8 @@ def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSe
         _bad("Chu kỳ không hợp lệ.", "billingCycle")
     item.billing_cycle = cycle
     fy = data.get("fiscalYear")
+    if old_start and old_start != item.start_date and fy not in (None, "") and str(fy) == str(fiscal.fiscal_year(old_start, cfg.fiscal_start_month)):
+        fy = None   # the year was the one derived from the old start date, not a manual choice: derive it again
     item.fiscal_year = int(fy) if fy not in (None, "") else fiscal.fiscal_year(item.start_date, cfg.fiscal_start_month)
     if not 2000 <= item.fiscal_year <= 2100:
         _bad("Năm tài chính không hợp lệ.", "fiscalYear")

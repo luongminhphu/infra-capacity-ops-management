@@ -18,6 +18,8 @@ Gate 2: BLOCK.
 ## G2-F4 [Minor] `vat_pct` bình quân vẫn gửi tờ trình — Accepted: nhiều thuế suất → `vat_pct` null; tài liệu + D-NS3-7 sửa chữ.
 ## G2-F5 [Minor] thực tế đếm hai lần khoản kế tiếp có dòng committed riêng — Accepted: bỏ khoản trong `committed_ids` khi đi chuỗi; test.
 ## G2-F6 [Minor] spend.js `prevStart` thành rỗng khi xoá ô ngày — Accepted.
+## /simplify (4 góc) — sửa: `money.share` = `mul_minor`; renewal dùng `share`; `vat.avg_pct` dùng chung; `vn_g` thay `_pct_text`; kỳ nạp theo id khoản; `actuals` nhận fsm; execution gọn; cờ "cơ sở đổi" xoá trong `_apply_line` (cả Dùng giá hồ sơ); năm tài chính tự tính lại ở máy chủ thay JS (đủ mọi đường ghi) + test.
+Bỏ qua (ghi PR): lọc số tiền trong SQL (cần đổi `keep`), `suggest` đọc Opex hai lần, `yearShares` đi qua dòng báo cáo, các ô "số khoản" khác nhau (dòng / khoản) ở báo cáo, ghi chú thực tế lặp web + Excel, cờ `BASE_CHANGED` trong `detail` thay vì cột riêng.
 
 # CHALLENGES — NS-2 VAT theo kỳ (17/12)
 Gate 1: BLOCK (nhẹ, sửa plan).

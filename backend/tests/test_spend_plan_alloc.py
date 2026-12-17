@@ -119,7 +119,7 @@ def test_actuals_of_a_renewal_line_without_committed_line_count_source_and_succe
         db.flush()
         lines = db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == p.id).all()
         lid = lines[0].id
-        act = bp.actuals(db, p, lines)
+        act = bp.actuals(db, p, lines, 1)
     finally:
         db.rollback()
         db.close()
@@ -147,7 +147,7 @@ def test_successor_with_its_own_committed_line_is_not_counted_twice(admin):
         db.flush()
         lines = db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == p.id).order_by(BudgetPlanLine.sort_order).all()
         ren, com = lines[0].id, lines[1].id
-        act = bp.actuals(db, p, lines)
+        act = bp.actuals(db, p, lines, 1)
     finally:
         db.rollback()
         db.close()

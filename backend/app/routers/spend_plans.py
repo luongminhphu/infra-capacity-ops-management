@@ -110,7 +110,7 @@ def _detail(db: Session, p: BudgetPlan, user: User) -> Dict[str, Any]:
                    "apply": p.status == "approved" and has_role(user, "approver"),
                    "revise": p.status == "approved" and has_role(user, "editor")}}
     if p.status in ("approved", "superseded"):
-        out["actuals"] = bp.actuals(db, p, lines)
+        out["actuals"] = bp.actuals(db, p, lines, cfg.fiscal_start_month)
     return out
 
 
@@ -213,6 +213,7 @@ def delete_plan(plan_id: int, request: Request, user: User = Depends(require_spe
 
 # ---------------------------------------------------------------- lines
 def _apply_line(db: Session, l: BudgetPlanLine, p: BudgetPlan, data: Dict[str, Any], creating: bool) -> None:
+    bp.clear_base_changed(l)      # an edit = the user reviewed the line
     if creating or l.source == "new":
         if "kind" in data or creating:
             if data.get("kind") not in ("opex", "capex"):
@@ -294,7 +295,6 @@ def update_line(plan_id: int, line_id: int, request: Request, data: Dict[str, An
         raise HTTPException(404, "Không tìm thấy dòng.")
     before = {"amountGross": l.amount_gross, "included": l.included, "priority": l.priority, "note": l.note}
     _apply_line(db, l, p, data, creating=False)
-    bp.clear_base_changed(l)
     l.updated_at, l.updated_by = dt.datetime.utcnow(), user.username
     _touch(db, p, user)
     service.audit(db, user, request, "spend.plan.line.update", plan=bp.plan_label(p), line=l.id, title=l.title,

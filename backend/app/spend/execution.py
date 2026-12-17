@@ -5,6 +5,7 @@ One source of numbers for the Opex and Capex details, the contracts list and the
 - scheduled = Σ amount of every instalment of every contract of the line (the payment schedule, after VAT);
 - paid      = Σ paid_amount (else amount) of the instalments marked paid.
 Contracts carry no value of their own, so "scheduled" is the payment schedule, not a signed price."""
+from collections import defaultdict
 from decimal import Decimal
 from typing import Any, Dict, Iterable, Optional, Tuple
 
@@ -151,11 +152,11 @@ def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterab
     over its years by the share of each (`byYear` keeps the years present in the rows). `item_scope` False = the filter narrows by category / vendor / amount, so paid / scheduled
     (whole items) no longer match the filtered budget: consumers must not show them per year. `with_cashflow` False skips
     the instalment series (PDF / Excel do not print it)."""
-    shown: Dict[Tuple[str, str], Dict[int, int]] = {}      # (kind, code) -> {fiscal year in the rows: budget of that year}
+    shown: Dict[Tuple[str, str], Dict[int, int]] = defaultdict(lambda: defaultdict(int))  # (kind, code) -> {fiscal year in the rows: budget}
     full: Dict[Tuple[str, str], Dict[int, int]] = {}       # ... -> {every fiscal year of a split Opex item: gross share}
     for r in rows:
         k = (r["kind"], r["code"])
-        shown.setdefault(k, {})[r["fiscalYear"]] = shown.get(k, {}).get(r["fiscalYear"], 0) + r["amountGross"]
+        shown[k][r["fiscalYear"]] += r["amountGross"]
         if r.get("split"):
             full[k] = r["yearShares"]
     codes = {k: {c for kind, c in shown if kind == k} for k in ("opex", "capex")}
@@ -170,9 +171,8 @@ def for_report(db: Session, rows: Iterable[Dict[str, Any]], fiscal_years: Iterab
         k = (key[0], ids[key])
         if k in full:       # scheduled / paid follow the share of each year of the item; keep the years of the rows
             order = sorted(full[k])
-            sched = split_money(e["scheduled"], [Decimal(full[k][y]) for y in order])
-            paid = split_money(e["paid"], [Decimal(full[k][y]) for y in order])
-            part = {y: (s, p) for y, s, p in zip(order, sched, paid)}
+            w = [Decimal(full[k][y]) for y in order]
+            part = dict(zip(order, zip(split_money(e["scheduled"], w), split_money(e["paid"], w))))
             for y, budget in shown[k].items():
                 by_year.setdefault(y, []).append({**e, "budget": budget, "scheduled": part[y][0], "paid": part[y][1]})
         else:

@@ -14,10 +14,6 @@ P1 = {"startDate": "2026-09-03", "endDate": "2026-12-31", "amountNet": 422_989_0
 P2 = {"startDate": "2027-01-01", "endDate": "2027-09-02", "amountNet": 852_971_000, "vatPct": 10}
 
 
-def test_pct_text():
-    assert [spend_proposals._pct_text(x) for x in (8.0, 10.0, 8.5, 9.34)] == ["8 %", "10 %", "8,5 %", "9,34 %"]
-
-
 def test_proposal_vat_text_periods_and_plain(app_, editor):
     two = editor.post("/api/spend/opex", json=_opex(title="Hai kỳ", amountNet=1, startDate="2026-09-03", endDate="2027-09-02",
                                                     periods=[P1, P2])).json()
@@ -89,3 +85,13 @@ def test_old_backup_without_period_tables_restores(admin, src):  # noqa: F811
     assert s.query(OpexItem).filter(OpexItem.code.in_(["OPX-B3-1", "OPX-B3-2"])).count() == 2
     s.close()
     assert _periods() == ([], [])
+
+
+def test_fiscal_year_follows_a_moved_start_date_unless_set_by_hand(app_, editor):
+    o = editor.post("/api/spend/opex", json=_opex(title="Dời ngày", startDate="2026-03-01", endDate="2026-12-31")).json()
+    assert o["fiscalYear"] == 2026
+    body = {**_opex(title="Dời ngày", startDate="2027-02-01", endDate="2027-12-31"), "fiscalYear": 2026, "rowVersion": o["rowVersion"]}
+    o = editor.put(f"/api/spend/opex/{o['code']}", json=body).json()
+    assert o["fiscalYear"] == 2027                        # 2026 was the year of the old start date
+    body = {**_opex(title="Dời ngày", startDate="2027-05-01", endDate="2027-12-31"), "fiscalYear": 2029, "rowVersion": o["rowVersion"]}
+    assert editor.put(f"/api/spend/opex/{o['code']}", json=body).json()["fiscalYear"] == 2029   # chosen by hand

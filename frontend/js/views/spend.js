@@ -1111,13 +1111,6 @@ async function spOpenForm(it) {
   };
   form.amountNet.addEventListener('input', grossHint); form.vatPct.addEventListener('input', grossHint); grossHint();
   uiDateAfter(form.startDate, form.endDate);
-  // A year that still equals the one derived from the old start date is not a manual choice: clear it so the server derives it again.
-  const fyOf = (iso) => { const y = Number(iso.slice(0, 4)), mo = Number(iso.slice(5, 7)); return mo >= m.settings.fiscalStartMonth ? y : y - 1; };
-  let prevStart = form.startDate.value;
-  form.startDate.addEventListener('change', () => {
-    if (prevStart && form.fiscalYear.value && Number(form.fiscalYear.value) === fyOf(prevStart)) form.fiscalYear.value = '';
-    if (form.startDate.value) prevStart = form.startDate.value;
-  });
   // vendor is required once the item is active; a planned (budget) item may not know it yet
   const vendorRule = () => {
     const need = (form.status ? form.status.value : v.status) === 'active';

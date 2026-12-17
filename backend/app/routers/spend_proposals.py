@@ -12,6 +12,7 @@ from .. import ai_platform, secrets_box
 from ..database import get_db
 from ..features import require_feature
 from ..models import User
+from ..shared.text import vn_g
 from ..spend import ai, capex, codes, contracts, files, fiscal, proposal_doc, service, settings as spend_settings
 from ..spend.errors import bad as _bad
 from ..spend.models import (
@@ -407,10 +408,6 @@ def change_status(code: str, command: str, request: Request, user: User = Depend
 
 
 # ---------------------------------------------------------------- generation
-def _pct_text(x: float) -> str:
-    return f"{x:g}".replace(".", ",") + " %"
-
-
 def _payload(db: Session, p: Proposal) -> Dict[str, Any]:
     """Only what a proposal needs: no serials, e-mails or device notes."""
     cats = {c.id: c.name for c in db.query(SpendCategory)}
@@ -453,8 +450,8 @@ def _payload(db: Session, p: Proposal) -> Dict[str, Any]:
             "hieu_luc_tu": o.start_date, "hieu_luc_den": o.end_date, "chu_ky": service.CYCLE_LABELS.get(o.billing_cycle),
             "truoc_vat": o.amount_net, "sau_vat": o.amount_gross, "nam_tai_chinh": o.fiscal_year,
             # several VAT periods: no single rate (the stored one is an average), only the list
-            "vat_pct": float(o.vat_pct) if len(rates.get(o.id) or [0]) == 1 else None,
-            "vat_text": " · ".join(_pct_text(x) for x in rates.get(o.id) or [float(o.vat_pct)]),
+            "vat_pct": float(o.vat_pct) if len(rates.get(o.id, ())) <= 1 else None,
+            "vat_text": " · ".join(vn_g(x) + " %" for x in rates.get(o.id) or [float(o.vat_pct)]),
             "trang_thai": service.STATUS_LABELS[o.status], "ma_hop_dong": ", ".join(linked[o.id]) if o.id in linked else o.contract_ref, "mo_ta": o.description,
             "so_thiet_bi": devices.get(o.id, 0),
         } for o in rows]

@@ -7,7 +7,7 @@ so the budget of a year is the sum of the periods of that year (NS-3). Amounts p
 """
 import datetime as dt
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ..shared.money import mul_minor
 from . import fiscal
@@ -81,10 +81,14 @@ def check(periods: Sequence[Dict], start: dt.date, end: dt.date, fiscal_start_mo
     return None
 
 
+def avg_pct(net: int, gross: int, default: Any) -> Decimal:
+    """Average VAT % (2 decimals) of net -> gross, display only; zero net: `default`."""
+    return (Decimal(gross - net) * 100 / net).quantize(Decimal("0.01"), ROUND_HALF_UP) if net else Decimal(default)
+
+
 def totals(periods: Sequence[Dict]) -> Tuple[int, int, Decimal]:
     """(net, gross, average VAT %) of the periods; the average (2 decimals) is display only,
     never used to recompute money. Zero net: the first period's rate."""
     net = sum(p["net"] for p in periods)
     vat = sum(p["vat"] for p in periods)
-    avg = (Decimal(vat) * 100 / net).quantize(Decimal("0.01"), ROUND_HALF_UP) if net else Decimal(periods[0]["vat_pct"])
-    return net, net + vat, avg
+    return net, net + vat, avg_pct(net, net + vat, periods[0]["vat_pct"])

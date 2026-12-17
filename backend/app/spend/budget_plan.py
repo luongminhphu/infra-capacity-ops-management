@@ -41,14 +41,14 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 
 from ..models import User
-from ..shared.money import split
+from ..shared.money import share
 from . import alloc, codes, fiscal, service
-from .vat import rate_on
+from .vat import avg_pct, rate_on
 from .fiscal import add_months
 from .models import (
     BudgetPlan, BudgetPlanLine, CapexItem, CapexProject, OpexItem, OpexPeriod, SpendCategory,
 )
-from .settings import SpendSettings, load as load_settings
+from .settings import SpendSettings
 
 STATUS_LABELS = {"draft": "Nháp", "submitted": "Chờ duyệt", "approved": "Đã duyệt", "superseded": "Đã thay thế"}
 SOURCE_LABELS = {"renewal": "Gia hạn", "committed": "Đã ghi nhận", "capex": "Dự án Capex", "replace": "Thay thế thiết bị",
@@ -133,7 +133,7 @@ def suggest(db: Session, year: int, cfg: SpendSettings) -> List[Dict[str, Any]]:
         net, gross = sh[year]
         if not (net or gross) and o.fiscal_year != year:
             continue
-        pct = ((Decimal(gross) - net) * 100 / net).quantize(Decimal("0.01"), ROUND_HALF_UP) if net else Decimal(o.vat_pct)
+        pct = avg_pct(net, gross, o.vat_pct)
         label = " · ".join(x for x in (service.ORIGIN_LABELS.get(o.origin, ""), "phần năm" if len(sh) > 1 else "") if x)
         out.append({**common(o), "source": "committed", "startDate": max(o.start_date, ys), "terms": 1, "baseNet": net,
                     "grossExact": gross, "vatPct": pct, "detail": label})
@@ -151,7 +151,7 @@ def suggest(db: Session, year: int, cfg: SpendSettings) -> List[Dict[str, Any]]:
         net = 0
         for s_, e_ in terms:
             inside = (min(e_, ye) - max(s_, ys)).days + 1
-            net += split(o.amount_net, [Decimal(inside), Decimal((e_ - s_).days + 1 - inside)])[0]
+            net += share(o.amount_net, inside, (e_ - s_).days + 1)
         start = max(terms[0][0], ys)
         crosses = terms[0][0] < ys or terms[-1][1] > ye
         # shortcut: one rate for the whole part of the year (the rate on its first day), a calendar change inside it is not split.
@@ -362,10 +362,10 @@ def _delta_text(base: Dict[str, Any], by_kind: Dict[str, int]) -> str:
 
 
 # ---------------------------------------------------------------- plan vs actual (approved plans)
-def actuals(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine]) -> Dict[str, Any]:
+def actuals(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine], fsm: int) -> Dict[str, Any]:
     """What fiscal year Y really holds now, line by line, plus what was booked outside the plan."""
     y = plan.fiscal_year
-    parts = {o.id: (o, sh[y][1]) for o, sh in alloc.year_amounts(db, [y], OPEX_SPENT, load_settings(db).fiscal_start_month)}
+    parts = {o.id: (o, sh[y][1]) for o, sh in alloc.year_amounts(db, [y], OPEX_SPENT, fsm)}
     opex_y = {i: o for i, (o, _g) in parts.items()}
     committed_ids = {l.source_id for l in lines if l.source == "committed"}
     by_prev = defaultdict(list)
