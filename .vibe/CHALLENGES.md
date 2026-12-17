@@ -189,3 +189,13 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 ## AT /simplify + security review (15/12)
 - /simplify (4 góc) → AT-T07: sinh mã một thiết bị + gán loại theo gợi ý chuyển vào `dc_assets.py` (`make_code`, `kind_suggestions`), dùng chung `_facts` / `next_free_code` / `_site_ctx`, `code_taken` chỉ nhận index, `_holders` một truy vấn SQL thay tải cả bảng, `match_kind` tiền xử lý cụm từ, `_audit` dùng chung, bỏ khoá `sites` thừa. Chưa sửa (ghi PR): chuẩn hoá tag ở racks/importer (`norm_text`) và cmdb (`norm_serial`) khác `_norm_code`; quy tắc loại → nhóm chỉ ở form; các `opt` cục bộ có từ trước.
 - Security: không có lỗ khai thác được. Sửa: dòng Excel khớp thiết bị cũ không được nhận tag mới đang thuộc thiết bị khác (tag hai máy đã dùng chung từ trước thì giữ); `sort` kẹp ±9999; id chỉ nhận số ASCII; mẫu mã khôi phục từ backup không hợp lệ → dùng mặc định.
+
+# CHALLENGES — FG nhóm Dòng kế hoạch theo đề mục FAD (17/12)
+Gate 1: PASS WITH CONCERNS.
+## F1 [Major] dòng ICO nhận từ nhiều đề mục — Accepted: lấy đề mục có phần gross lớn nhất (hoà: đề mục đứng trước); giới hạn ghi tài liệu.
+## F2 [Major] fad_row của file cũ trộn file mới — Accepted: lưu thứ tự đề mục (`fad_order` 1, 2, 3…) thay số dòng; dòng giữ nguyên: đề mục còn trong file → đóng thứ tự mới, không còn → xoá hai cột; test nhập 2 file.
+## F3 [Major] tên đề mục > 255 → 500 trên PG — Accepted: cắt 255, đề mục rỗng → NULL; test 300 ký tự.
+## F4 [Minor] mất "xấu nhất lên đầu" — Accepted: tiêu đề đề mục ghi số dòng cần xem.
+## F5 [Minor] lọc theo nguồn — Accepted: bật nhóm theo p.lines, tổng theo dòng đang hiện, ẩn tiêu đề khi chỉ còn nhóm "Chưa thuộc".
+## F6 [Minor] Excel chèn cột vỡ test — Accepted: cột R cuối.
+## Q1 mã bị FAD bỏ khỏi file v2 — Deferred (hành vi NS-4 có sẵn; hỏi chủ SP khi cần). Q2 kế hoạch nhập trước thay đổi — Accepted: nhập lại file là có đề mục, ghi tài liệu. Q3 dòng renewal mới cạnh dòng committed — Deferred.

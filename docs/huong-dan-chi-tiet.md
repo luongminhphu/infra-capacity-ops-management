@@ -2654,6 +2654,7 @@ khoản Opex hoặc một dự án Capex; các đợt thanh toán thuộc hợp 
 - **Dòng FAD** sửa / xoá được như đề xuất mới nhưng **không sinh Opex / Capex** khi *Áp dụng* kế hoạch và không có số thực tế đối chiếu.
 - **Nhập lại** file thay toàn bộ dòng FAD cũ (sửa tay trên đó mất; preview báo số dòng sẽ thay). Dòng ICO được ghi lại bằng tổng các dòng FAD chọn ghi vào nó lần này (dòng bỏ qua không cộng); dòng ICO không là đích lần này giữ số cũ,
   riêng dòng ICO mà mã L8 của nó lần này đi đích khác (dòng ICO khác hoặc dòng FAD) thì trả về số tự tính và bỏ mã, để số không nằm hai chỗ.
+- **Nhóm theo đề mục FAD**: sau khi nhập, *Các dòng kế hoạch* xếp dòng dưới các đề mục của file (Information Service, HW - Maintenance…) theo thứ tự trong file; mỗi đề mục ghi tổng sau VAT của các dòng *Đưa vào* đang hiện và số dòng cần xem (vượt trần, nguồn đã thay đổi…). Dòng ICO nhận số FAD nằm dưới đề mục của dòng file mà nó nhận; nhận từ nhiều đề mục thì nằm dưới đề mục cho nó nhiều tiền nhất (tổng đề mục khi đó không khớp từng đề mục của FAD). Dòng ICO giữ số của lần nhập trước: đề mục còn trong file mới thì theo thứ tự mới, không còn thì về nhóm *Chưa thuộc đề mục FAD*. Kế hoạch nhập FAD trước bản này chưa có đề mục: nhập lại file trên bản nháp. Excel kế hoạch và *Xuất Excel* của danh sách có cột *Đề mục FAD*.
   *Làm mới gợi ý* giữ nguyên số đã nhập.
 
 **Hồ sơ mua sắm năm sau** — Ngân sách → *Ngân sách năm sau*, nút **Hồ sơ mua sắm** cạnh *Dòng kế hoạch*. Một nguồn số cho trang,

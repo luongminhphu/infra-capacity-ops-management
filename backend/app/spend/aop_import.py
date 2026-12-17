@@ -301,6 +301,7 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
     by_id = {l.id: l for l in ctx["lines"]}
     amount: Dict[int, int] = defaultdict(int)
     codes: Dict[int, List[str]] = defaultdict(list)
+    share: Dict[int, Dict[str, int]] = defaultdict(lambda: defaultdict(int))     # ICO line -> FAD heading -> gross it took
     adds: List[Tuple[Dict[str, Any], int]] = []
     in_play = set()                                 # L8 codes of the rows written this time (ico or fad)
     skipped = 0
@@ -337,6 +338,7 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
             raise AopError(f"Dòng {r['row']}: đích không có dòng nào đưa vào kế hoạch.")
         for l, part in zip(use, split(int(r["gross"]), [Decimal(l.base_net) for l in use])):
             amount[l.id] += service.net_of(part, l.vat_pct)
+            share[l.id][r["group"]] += part
             codes[l.id] += [x for x in r["l8"] if x.upper() not in (y.upper() for y in codes[l.id])]
     # An ICO line that got these codes from an earlier import but is not written now (target moved): its FAD amount
     # leaves with the code, so it goes back to its own amount — otherwise the money sits on both lines.
@@ -358,8 +360,16 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
         raise AopError(f"Tối đa {bp.MAX_LINES} dòng trong một kế hoạch.")
 
     now = dt.datetime.utcnow()
+    heads = {g["name"]: i for i, g in enumerate(parsed["groups"], 1)}     # FAD heading -> its place in the file
+
+    def place(l: BudgetPlanLine, group: Optional[str]) -> None:
+        """Heading the line is listed under; none (or the unnamed part above the first heading) clears it."""
+        l.fad_group, l.fad_order = (group[:255], heads[group]) if group else (None, None)
+
     for lid, total in amount.items():
         l = by_id[lid]
+        # a line fed by rows of several headings sits under the one that gave it the most (ties: the earlier heading)
+        place(l, max(share[lid].items(), key=lambda kv: (kv[1], -heads[kv[0]]))[0])
         l.l8_code = ", ".join(codes[lid])
         if len(l.l8_code) > 255:
             raise AopError(f"Dòng ICO “{l.title}” nhận quá nhiều mã L8 (tối đa 255 ký tự).")
@@ -367,8 +377,12 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
         l.updated_at, l.updated_by = now, user.username
         bp.clear_base_changed(l)
         bp.line_amounts(l, plan)
+    for l in ctx["lines"]:      # kept from an earlier file: same heading gets this file's place, a heading gone is cleared
+        if l.id not in amount and l not in reset and l.fad_group:
+            place(l, next((g for g in heads if g and g[:255] == l.fad_group), None))
     for l in reset:
         l.l8_code, l.amount_mode = None, "auto"
+        place(l, None)
         l.updated_at, l.updated_by = now, user.username
         bp.line_amounts(l, plan)
     db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == plan.id, BudgetPlanLine.source == "fad").delete(synchronize_session=False)
@@ -379,7 +393,8 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
         l = BudgetPlanLine(plan_id=plan.id, source="fad", kind=kinds[r["group"]],
                            category_id=cat, title=r["title"][:255], start_date=ctx["start"], terms=1, base_net=r["net"],
                            uplift_pct=0, amount_mode="auto", vat_pct=ctx["vat"], priority="should", included=True, sort_order=order,
-                           l8_code=r["l8Text"][:255], detail=f"FAD · {r['group']} · dòng {r['row']}"[:1000],
+                           l8_code=r["l8Text"][:255], fad_group=r["group"][:255] or None, fad_order=heads[r["group"]] if r["group"] else None,
+                           detail=f"FAD · {r['group']} · dòng {r['row']}"[:1000],
                            updated_at=now, updated_by=user.username)
         bp.line_amounts(l, plan)
         db.add(l)
