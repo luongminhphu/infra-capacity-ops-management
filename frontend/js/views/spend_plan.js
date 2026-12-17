@@ -58,8 +58,8 @@ function bpRender() {
   const hasOpenNext = list.items.some(x => x.fiscalYear === nextY && x.status !== 'superseded');   // approved: use “Sửa đổi”
   const newBtn = spCan('editor') && !hasOpenNext
     ? `<button class="btn btn-primary btn-sm" type="button" data-bp-create="${esc(nextY)}"><i data-lucide="plus"></i>Lập kế hoạch FY ${esc(nextY)}</button>` : '';
-  const picker = list.items.length ? `<label class="field"><span>Kế hoạch</span><select data-bp-pick>${list.items.map(x =>
-    spOpt(x.id, `FY ${x.fiscalYear} · v${x.version} · ${x.statusLabel}`, bpState.planId)).join('')}</select></label>` : '';
+  const picker = list.items.length ? `<select data-bp-pick aria-label="Kế hoạch">${list.items.map(x =>
+    spOpt(x.id, `Kế hoạch FY ${x.fiscalYear} · v${x.version} · ${x.statusLabel}`, bpState.planId)).join('')}</select>` : '';
   if (!p) {
     mount.innerHTML = `<section class="panel">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ngân sách năm sau</div>
@@ -469,13 +469,7 @@ function bpBind() {
     const inc = e.target.closest('[data-bp-inc]');
     if (inc) {
       const l = p.lines.find(x => x.id === Number(inc.dataset.bpInc));
-      const body = { included: inc.checked };
-      if (!inc.checked && !BP_USER(l) && !l.note) {
-        const reason = await uiPrompt(`Lý do bỏ “${l.title}” khỏi kế hoạch (vd: ngừng dịch vụ, gộp hợp đồng):`);
-        if (!reason) { inc.checked = true; return; }
-        body.note = reason;
-      }
-      await bpCall(() => api.spendPlans.updateLine(p.id, l.id, { body }));
+      await bpCall(() => api.spendPlans.updateLine(p.id, l.id, { body: { included: inc.checked } }));
     }
   });
   mount.addEventListener('keydown', (e) => {

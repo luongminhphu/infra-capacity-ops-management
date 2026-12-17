@@ -2625,7 +2625,7 @@ khoản Opex hoặc một dự án Capex; các đợt thanh toán thuộc hợp 
 
   Thêm **đề xuất mới** cho dịch vụ / dự án chưa có.
 - **Mỗi dòng** sửa được: % tăng giá riêng, số tiền nhập tay, ưu tiên (Bắt buộc / Nên có / Tuỳ chọn), nhà cung cấp, ngày
-  bắt đầu. Có thể bỏ một dòng khỏi kế hoạch, nhưng phải ghi lý do.
+  bắt đầu. Bỏ tick *Đưa vào* để bỏ một dòng khỏi kế hoạch (không cần lý do; muốn ghi chú thì sửa dòng).
 - **Thanh nút**: một nút chính theo trạng thái (Thêm đề xuất khi rỗng · Gửi duyệt · Duyệt kế hoạch · Tạo Opex / Capex · Sửa đổi);
   thao tác còn lại trong menu *Khác* (Escape hoặc bấm ra ngoài để đóng); *Xoá bản nháp* tách riêng, có xác nhận.
 - **Trần ngân sách**: dòng làm tổng vượt trần (xếp theo ưu tiên) được đánh dấu *Vượt trần*.
