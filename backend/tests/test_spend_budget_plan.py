@@ -115,8 +115,7 @@ def test_plan_lines_totals_cap_and_edits(app_, admin):
     assert next(l for l in plan["lines"] if l["id"] == rid)["amountNet"] == 66_360_656
     plan = ed.put(f"/api/spend/plans/{plan['id']}/lines/{nid}", json={"amountNet": 100_000_000}).json()
     assert next(l for l in plan["lines"] if l["id"] == nid)["amountMode"] == "manual"
-    assert ed.put(f"/api/spend/plans/{plan['id']}/lines/{fid}", json={"included": False}).status_code == 400
-    plan = ed.put(f"/api/spend/plans/{plan['id']}/lines/{fid}", json={"included": False, "note": "Gộp vào hợp đồng khung"}).json()
+    plan = ed.put(f"/api/spend/plans/{plan['id']}/lines/{fid}", json={"included": False}).json()         # no reason needed (owner 17/12)
     assert plan["summary"]["excludedTotal"] == 50_328_768        # gross recomputed from net x VAT on an edit (the exact sum is kept only by refresh)
     # Plan uplift change follows on auto lines only
     plan = ed.put(f"/api/spend/plans/{plan['id']}", json={"upliftPct": 8, "rowVersion": plan["rowVersion"]}).json()

@@ -265,8 +265,6 @@ def _apply_line(db: Session, l: BudgetPlanLine, p: BudgetPlan, data: Dict[str, A
             l.amount_mode = "auto"                      # back to base × (1 + uplift)
         else:
             l.amount_mode, l.amount_net = "manual", service._money(data["amountNet"], "Số tiền kế hoạch")
-    if not l.included and l.source not in bp.USER_SOURCES and not l.note:
-        raise HTTPException(400, "Ghi lý do khi bỏ một dòng khỏi kế hoạch (vd: ngừng dịch vụ, gộp hợp đồng).")
     bp.line_amounts(l, p)
 
 
@@ -317,7 +315,7 @@ def delete_line(plan_id: int, line_id: int, request: Request, user: User = Depen
     if not l or l.plan_id != p.id:
         raise HTTPException(404, "Không tìm thấy dòng.")
     if l.source not in bp.USER_SOURCES and not l.stale:
-        raise HTTPException(409, "Dòng gợi ý từ dữ liệu không xoá được — bỏ khỏi kế hoạch (kèm lý do) thay vì xoá.")
+        raise HTTPException(409, "Dòng gợi ý từ dữ liệu không xoá được — bỏ chọn khỏi kế hoạch thay vì xoá.")
     service.audit(db, user, request, "spend.plan.line.delete", plan=bp.plan_label(p), line=l.id, title=l.title, amountGross=l.amount_gross)
     db.delete(l)
     _touch(db, p, user)
