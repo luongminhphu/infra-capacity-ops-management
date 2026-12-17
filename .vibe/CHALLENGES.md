@@ -11,6 +11,13 @@ Gate 1 vòng 2: PASS WITH CONCERNS — N1 (renewal chỉ planned / active, bỏ 
 khoản nguồn khi không có committed), N4 (paid / scheduled phân theo tỷ lệ phần năm thay vì theo ngày), N5 (committed = cả tập OPEX_SPENT) Accepted
 vào D-NS3-4..6; N6 chấp nhận + tài liệu; Q1 không buộc Làm mới, ghi chú trang đủ.
 ## Q1 năm đã đóng sổ đổi số — chủ SP đã chốt chia theo ngày (thẻ 17/12, ghi rõ số năm cũ đổi). Q2 lọc số tiền theo cả khoản. Q3 có kỳ thì kỳ thắng FY (như NS-2).
+Gate 2: BLOCK.
+## G2-F1 [Blocker] khoản 0 đ vắt năm → `money.split` chia 0, báo cáo 500 — Accepted: trọng số tổng 0 → phần cuối nhận cả; test báo cáo + money.
+## G2-F2 [Major] cờ "cơ sở đổi" mất ở lần Làm mới thứ hai, áp mọi nguồn, không đếm — Accepted: chỉ committed / renewal, giữ cờ tới khi người sửa dòng (PUT xoá), đếm `stats.stale`; test Làm mới hai lần.
+## G2-F3 [Minor] sửa dòng committed mất `grossExact` — Deferred (lệch vài chục nghìn đồng trên dòng số tay; làm khi có ca thật).
+## G2-F4 [Minor] `vat_pct` bình quân vẫn gửi tờ trình — Accepted: nhiều thuế suất → `vat_pct` null; tài liệu + D-NS3-7 sửa chữ.
+## G2-F5 [Minor] thực tế đếm hai lần khoản kế tiếp có dòng committed riêng — Accepted: bỏ khoản trong `committed_ids` khi đi chuỗi; test.
+## G2-F6 [Minor] spend.js `prevStart` thành rỗng khi xoá ô ngày — Accepted.
 
 # CHALLENGES — NS-2 VAT theo kỳ (17/12)
 Gate 1: BLOCK (nhẹ, sửa plan).

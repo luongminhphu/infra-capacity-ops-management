@@ -1116,7 +1116,7 @@ async function spOpenForm(it) {
   let prevStart = form.startDate.value;
   form.startDate.addEventListener('change', () => {
     if (prevStart && form.fiscalYear.value && Number(form.fiscalYear.value) === fyOf(prevStart)) form.fiscalYear.value = '';
-    prevStart = form.startDate.value;
+    if (form.startDate.value) prevStart = form.startDate.value;
   });
   // vendor is required once the item is active; a planned (budget) item may not know it yet
   const vendorRule = () => {

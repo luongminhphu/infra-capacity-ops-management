@@ -294,6 +294,7 @@ def update_line(plan_id: int, line_id: int, request: Request, data: Dict[str, An
         raise HTTPException(404, "Không tìm thấy dòng.")
     before = {"amountGross": l.amount_gross, "included": l.included, "priority": l.priority, "note": l.note}
     _apply_line(db, l, p, data, creating=False)
+    bp.clear_base_changed(l)
     l.updated_at, l.updated_by = dt.datetime.utcnow(), user.username
     _touch(db, p, user)
     service.audit(db, user, request, "spend.plan.line.update", plan=bp.plan_label(p), line=l.id, title=l.title,

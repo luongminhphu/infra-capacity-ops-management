@@ -2482,7 +2482,7 @@ Bật / tắt ở **Cài đặt → Tính năng** (khi tắt, API trả 404).
   kỳ giữ nguyên như trước (sửa tay khi gặp). Gia hạn khoản có kỳ: khoản mới tự tách theo lịch thuế suất của kỳ mới.
   **Lịch thuế suất VAT** ở *Cài đặt → Chi phí* (admin Chi phí khai: áp dụng từ ngày, thuế suất, căn cứ) chỉ dùng để gợi ý.
   Đổi tháng bắt đầu năm tài chính sau khi đã có kỳ: kỳ cũ giữ năm cũ, lần sửa sau phải tách lại nếu kỳ vắt năm mới.
-  Tờ trình in các thuế suất của kỳ (vd “8 % · 10 %”, trường `vat_text`) thay cho VAT bình quân; trường `vat_pct` cũ giữ nguyên.
+  Dữ liệu gửi soạn tờ trình mang các thuế suất của kỳ (vd “8 % · 10 %”, trường `vat_text`); khoản có nhiều thuế suất thì `vat_pct` để trống thay vì VAT bình quân.
   mã hợp đồng / PO, ngày bắt đầu – kết thúc, chu kỳ, số tiền trước / sau VAT (VND, tự tính sau VAT, sửa tay
   được khi hoá đơn làm tròn khác), năm tài chính (tự tính từ ngày bắt đầu, sửa được), cost center, người phụ
   trách + email, thiết bị liên quan (serial, liên kết host vCenter đang có), file đính kèm (PDF / .docx /

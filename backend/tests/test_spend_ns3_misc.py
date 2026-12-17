@@ -36,7 +36,7 @@ def test_proposal_vat_text_periods_and_plain(app_, editor):
     db.commit()
     out = {o["ma"]: o for o in spend_proposals._payload(db, db.get(Proposal, p.id))["khoan_opex"]}
     db.close()
-    assert out[two["code"]]["vat_text"] == "8 % · 10 %"
+    assert out[two["code"]]["vat_text"] == "8 % · 10 %" and out[two["code"]]["vat_pct"] is None
     assert out[one["code"]]["vat_text"] == "10 %" and out[one["code"]]["vat_pct"] == 10.0
 
 

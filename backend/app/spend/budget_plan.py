@@ -224,11 +224,13 @@ def refresh(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User,
             db.add(line)
             stats["added"] += 1
         else:
-            before, old_base = _followed(line), line.base_net
+            before, old_base, flagged = _followed(line), line.base_net, base_changed(line)
             _apply_suggestion(line, s, plan)
-            if line.amount_mode == "manual" and line.base_net != old_base:
+            # a hand-set amount on an Opex line whose year share moved: keep it flagged until someone edits the line
+            if line.amount_mode == "manual" and s["source"] in ("committed", "renewal") and (flagged or line.base_net != old_base):
                 line.stale = True
-                line.detail = ((line.detail or "") + " · cơ sở đổi theo kỳ dịch vụ — xem lại số").lstrip(" ·")[:1000]
+                line.detail = ((line.detail or "") + " · " + BASE_CHANGED)[:1000]
+                stats["stale"] += not flagged
             if before != _followed(line):
                 line.updated_at, line.updated_by = now, user.username
                 stats["updated"] += 1
@@ -242,6 +244,20 @@ def refresh(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User,
             db.delete(line)
             stats["removed"] += 1
     return stats
+
+
+BASE_CHANGED = "cơ sở đổi theo kỳ dịch vụ — xem lại số"
+
+
+def base_changed(line: BudgetPlanLine) -> bool:
+    return bool(line.stale and BASE_CHANGED in (line.detail or ""))
+
+
+def clear_base_changed(line: BudgetPlanLine) -> None:
+    """The user reviewed the line: drop the flag refresh() set."""
+    if base_changed(line):
+        line.stale = False
+        line.detail = (line.detail or "").replace(" · " + BASE_CHANGED, "").replace(BASE_CHANGED, "") or None
 
 
 def _followed(line: BudgetPlanLine) -> tuple:
@@ -380,7 +396,7 @@ def actuals(db: Session, plan: BudgetPlan, lines: List[BudgetPlanLine]) -> Dict[
                         continue
                     seen.add(n.id)
                     todo.append(n.id)
-                    if n.id in opex_y:
+                    if n.id in opex_y and n.id not in committed_ids:  # a successor with its own committed line counts there
                         actual += parts[n.id][1]
                         refs.append(n.code)
                         used_opex.add(n.id)

@@ -101,3 +101,10 @@ def test_execution_spreads_paid_over_the_years_of_the_item(editor):
     assert by[2026]["paid"] == 327_452_769           # 1.000.000.000 x 456.828.120 / 1.395.096.220
     assert rep["execution"]["totals"]["items"] == 1
     assert [(y["fiscalYear"], y["paid"]) for y in rep["byYear"]] == [(2026, by[2026]["paid"]), (2027, by[2027]["paid"])]
+
+
+def test_zero_amount_item_spanning_two_years_does_not_break_the_report(editor):
+    r0 = editor.post("/api/spend/opex", json=_opex(title="Gói 0 đồng", startDate="2026-07-01", endDate="2027-06-30", amountNet=0, vatPct=10))
+    assert r0.status_code == 200, r0.text
+    r = _report({"fiscalYears": [2026, 2027]})
+    assert [x["amountGross"] for x in r["rows"] if x["code"] == r0.json()["code"]] == [0, 0]

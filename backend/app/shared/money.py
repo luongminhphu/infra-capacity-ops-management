@@ -78,5 +78,7 @@ def share(value: int, part: Decimal, whole: Decimal = Decimal(100)) -> int:
 def split(value: int, weights: List[Decimal]) -> List[int]:
     """Amounts proportional to `weights`; the last one takes the rounding remainder so the sum is exactly `value`."""
     whole = sum(weights)
+    if not whole:  # all-zero weights: nothing to proportion, the last part takes it all
+        return [0] * (len(weights) - 1) + [value]
     out = [share(value, w, whole) for w in weights[:-1]]
     return out + [value - sum(out)]

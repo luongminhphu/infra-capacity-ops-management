@@ -95,6 +95,12 @@ def test_manual_line_whose_base_changed_is_marked_stale(admin):
     got = next(l for l in plan["lines"] if l["id"] == line["id"])
     assert got["amountMode"] == "manual" and got["amountNet"] == 70_000_000
     assert got["stale"] is True and "cơ sở đổi theo kỳ dịch vụ" in got["detail"]
+    plan = admin.post(f"/api/spend/plans/{plan['id']}/refresh").json()      # stays flagged, suffix not repeated
+    got = next(l for l in plan["lines"] if l["id"] == line["id"])
+    assert got["stale"] is True and got["detail"].count("cơ sở đổi theo kỳ dịch vụ") == 1
+    plan = admin.put(f"/api/spend/plans/{plan['id']}/lines/{line['id']}", json={"amountNet": 75_000_000}).json()
+    got = next(l for l in plan["lines"] if l["id"] == line["id"])
+    assert got["stale"] is False and "cơ sở đổi" not in (got["detail"] or "")
 
 
 def test_actuals_of_a_renewal_line_without_committed_line_count_source_and_successor(admin):
@@ -120,3 +126,30 @@ def test_actuals_of_a_renewal_line_without_committed_line_count_source_and_succe
     # A: 54 547 945 (181 / 365 days of 110 M); B (01/07/2027–30/06/2028, 110 M): 184 / 366 days = 55 300 546
     assert act["lines"][lid]["actual"] == 54_547_945 + 55_300_546
     assert act["lines"][lid]["refs"] == [a["code"], b["code"]] and act["unplanned"] == []
+
+
+def test_successor_with_its_own_committed_line_is_not_counted_twice(admin):
+    a = _yearly(admin)
+    b = admin.post(f"/api/spend/opex/{a['code']}/renew", json={"amountNet": 100_000_000}).json()
+    plan = admin.post("/api/spend/plans", json={"fiscalYear": 2027}).json()
+    db = SessionLocal()
+    try:
+        p = db.get(BudgetPlan, plan["id"])
+        db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == p.id).delete()
+        src = db.query(OpexItem).filter_by(code=a["code"]).one()
+        nxt = db.query(OpexItem).filter_by(code=b["code"]).one()
+        common = dict(plan_id=p.id, kind="opex", category_id=src.category_id, terms=1, base_net=100_000_000, amount_net=100_000_000,
+                      amount_gross=110_000_000, vat_pct=10, amount_mode="auto", priority="must", included=True)
+        db.add(BudgetPlanLine(source="renewal", source_id=src.id, source_code=src.code, title=src.title, start_date=D(2027, 7, 1),
+                              sort_order=1, **common))
+        db.add(BudgetPlanLine(source="committed", source_id=nxt.id, source_code=nxt.code, title=nxt.title, start_date=D(2027, 7, 1),
+                              sort_order=2, **common))
+        db.flush()
+        lines = db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == p.id).order_by(BudgetPlanLine.sort_order).all()
+        ren, com = lines[0].id, lines[1].id
+        act = bp.actuals(db, p, lines)
+    finally:
+        db.rollback()
+        db.close()
+    assert act["lines"][ren]["actual"] == 54_547_945          # A only
+    assert act["lines"][com]["actual"] == 55_300_546          # B on its own line

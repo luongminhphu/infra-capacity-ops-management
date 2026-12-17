@@ -131,7 +131,7 @@ Danh sách Opex lọc theo năm + đếm bước quy trình (`routers/spend.py:2
   nguồn khi kế hoạch không có dòng committed cùng `source_id` (kế hoạch duyệt trước NS-3); dòng đã Áp dụng (new, …) = cả khoản sinh ra như cũ (dòng
   mới người nhập là chi phí của khoản). Trang Kế hoạch so với thực tế ghi một dòng: "Thực tế tính theo kỳ dịch vụ (phần rơi vào năm); kế
   hoạch duyệt trước 17/12/2026 tính cả kỳ." Dòng committed / renewal ở trang Kế hoạch + Excel ghi "phần năm".
-- D-NS3-7 (NS-2 G2-Q1): tờ trình / PDF / Excel Opex in "8 % · 10 %" (các thuế suất của kỳ) thay VAT bình quân.
+- D-NS3-7 (NS-2 G2-Q1): dữ liệu soạn tờ trình mang `vat_text` "8 % · 10 %" (các thuế suất của kỳ); nhiều thuế suất thì `vat_pct` = null (G2-F4).
 - D-NS3-8 (NS-2 G2-F6): test khôi phục bản sao lưu cũ không có `opex_periods` + xuất / khôi phục khoản có kỳ.
 # Tiêu chí hoàn thành
 - [ ] test alloc: PureStorage {2026: 456.828.120, 2027: 938.268.100}; khoản không kỳ 01/07/2026–30/06/2027 chia theo ngày, tổng đúng; FY sửa tay → một năm.

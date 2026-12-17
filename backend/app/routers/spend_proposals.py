@@ -451,7 +451,9 @@ def _payload(db: Session, p: Proposal) -> Dict[str, Any]:
         out["khoan_opex"] = [{
             "ma": o.code, "noi_dung": o.title, "loai": cats.get(o.category_id), "nha_cung_cap": vendors.get(o.vendor_id),
             "hieu_luc_tu": o.start_date, "hieu_luc_den": o.end_date, "chu_ky": service.CYCLE_LABELS.get(o.billing_cycle),
-            "truoc_vat": o.amount_net, "vat_pct": float(o.vat_pct), "sau_vat": o.amount_gross, "nam_tai_chinh": o.fiscal_year,
+            "truoc_vat": o.amount_net, "sau_vat": o.amount_gross, "nam_tai_chinh": o.fiscal_year,
+            # several VAT periods: no single rate (the stored one is an average), only the list
+            "vat_pct": float(o.vat_pct) if len(rates.get(o.id) or [0]) == 1 else None,
             "vat_text": " · ".join(_pct_text(x) for x in rates.get(o.id) or [float(o.vat_pct)]),
             "trang_thai": service.STATUS_LABELS[o.status], "ma_hop_dong": ", ".join(linked[o.id]) if o.id in linked else o.contract_ref, "mo_ta": o.description,
             "so_thiet_bi": devices.get(o.id, 0),
