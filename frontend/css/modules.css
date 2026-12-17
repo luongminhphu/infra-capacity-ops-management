@@ -1930,3 +1930,13 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .bp-fad-filter{margin:var(--space-3) 0;}
 @media (max-width:599px){.bp-fad-table select,.bp-fad-table select[data-fad-target]{width:100%;max-width:100%;}
   .bp-fad-table td:first-child[data-label]::before{margin-right:var(--space-2);}}
+
+/* Opex form, VAT periods (NS-2): fits the dialog, boxes on one line whatever hint sits under a money box; cards under 600 px. */
+.sp-period-table{table-layout:fixed;width:100%;min-width:0;}
+.sp-period-table col.sp-period-pct{width:12%;}
+.sp-period-table td{vertical-align:top;white-space:normal;}
+.sp-period-table input,.sp-period-table .date-field{width:100%;min-width:0;}
+@media (max-width:599px){
+  .table-stack.sp-period-table td{display:block;text-align:left;}
+  .table-stack.sp-period-table td[data-label]::before{display:block;margin-bottom:var(--space-1);}
+}

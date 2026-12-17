@@ -1040,13 +1040,13 @@ function spPeriodsTable(ps) {
   </tbody></table></div>`;
 }
 function spPeriodsEditor(ps) {
-  return `<div class="table-scroll table-scroll-flat"><table class="data-table sp-period-table"><thead><tr><th>Từ ngày</th><th>Đến ngày</th><th>Trước VAT (đ)</th><th>VAT (%)</th><th>Tiền VAT (đ)</th></tr></thead><tbody>
+  return `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack sp-period-table"><colgroup><col><col><col><col class="sp-period-pct"><col></colgroup><thead><tr><th>Từ ngày</th><th>Đến ngày</th><th>Trước VAT (đ)</th><th>VAT (%)</th><th>Tiền VAT (đ)</th></tr></thead><tbody>
     ${ps.map((p, i) => `<tr data-pi="${i}">
-      <td><input data-date data-pk="startDate" value="${esc(p.startDate)}" aria-label="Kỳ ${i + 1}: từ ngày"></td>
-      <td><input data-date data-pk="endDate" value="${esc(p.endDate)}" aria-label="Kỳ ${i + 1}: đến ngày"></td>
-      <td><input type="number" data-money data-pk="amountNet" min="0" step="1" value="${esc(p.amountNet)}" aria-label="Kỳ ${i + 1}: trước VAT"></td>
-      <td><input type="number" data-pk="vatPct" min="0" max="100" step="0.01" value="${esc(p.vatPct)}" aria-label="Kỳ ${i + 1}: thuế suất"></td>
-      <td><input type="number" data-money data-pk="amountVat" min="0" step="1" value="${esc(p.amountVat)}" aria-label="Kỳ ${i + 1}: tiền VAT"></td></tr>`).join('')}
+      <td data-label="Từ ngày"><input data-date data-pk="startDate" value="${esc(p.startDate)}" aria-label="Kỳ ${i + 1}: từ ngày"></td>
+      <td data-label="Đến ngày"><input data-date data-pk="endDate" value="${esc(p.endDate)}" aria-label="Kỳ ${i + 1}: đến ngày"></td>
+      <td data-label="Trước VAT (đ)"><input type="number" data-money data-pk="amountNet" min="0" step="1" value="${esc(p.amountNet)}" aria-label="Kỳ ${i + 1}: trước VAT"></td>
+      <td data-label="VAT (%)"><input type="number" data-pk="vatPct" min="0" max="100" step="0.01" value="${esc(p.vatPct)}" aria-label="Kỳ ${i + 1}: thuế suất"></td>
+      <td data-label="Tiền VAT (đ)"><input type="number" data-money data-pk="amountVat" min="0" step="1" value="${esc(p.amountVat)}" aria-label="Kỳ ${i + 1}: tiền VAT"></td></tr>`).join('')}
   </tbody></table></div>`;
 }
 
