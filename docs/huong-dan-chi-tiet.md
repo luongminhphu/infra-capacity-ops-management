@@ -2641,6 +2641,19 @@ khoản Opex hoặc một dự án Capex; các đợt thanh toán thuộc hợp 
 - **Theo dõi thực hiện**: kế hoạch đã duyệt hiện số *Thực hiện / Chênh lệch* từng dòng, theo chuỗi gia hạn và mã đã
   tạo, cùng danh sách **phát sinh ngoài kế hoạch**. Xuất Excel gồm 4 sheet.
 
+**Nhập file AOP của FAD** — Ngân sách → *Ngân sách năm sau*, kế hoạch nháp, menu *Khác* → **Nhập file FAD** (Biên tập).
+
+- **File nhận**: .xlsx, sheet *Ngân sách*; dòng tiêu đề có *L8 Code* và *Categories*; mỗi nhóm là dòng có số La Mã ở cột A; cột số tiền có
+  tiêu đề đúng *Y<năm kế hoạch>* (cột *Y… (F)* của khối thực hiện bị bỏ); dòng *Đvt* cho đơn vị (đồng / triệu đồng / tỷ đồng).
+  Dòng không có mã L8 và dòng TOTAL bị bỏ. Ô công thức phải có giá trị đã tính: nếu báo thiếu số thì mở file bằng Excel, lưu lại rồi chọn lại.
+- **Xem trước** (chưa ghi gì): đơn vị (không thấy thì chọn tay), tổng FAD sau quy đổi cạnh kế hoạch ICO hiện tại; tổng lệch quá xa thì phải
+  tick xác nhận mới nhập. Mỗi nhóm chọn một *Loại chi phí*. Nhóm *Depreciation* mặc định bỏ qua (khấu hao tài sản đã mua, không phải khoản chi).
+- **Ba lựa chọn cho mỗi dòng**: *Ghi vào dòng ICO* (số FAD thành số kế hoạch của dòng ICO được chọn, kèm mã L8; hệ thống gợi ý theo mã L8,
+  kế hoạch năm trước, rồi tên gần giống) · *Thêm dòng FAD* (dòng mới nguồn *FAD*, chỉ khi chưa có dòng ICO tương ứng) · *Bỏ qua*.
+- **Dòng FAD** sửa / xoá được như đề xuất mới nhưng **không sinh Opex / Capex** khi *Áp dụng* kế hoạch và không có số thực tế đối chiếu.
+- **Nhập lại** file thay toàn bộ dòng FAD cũ (sửa tay trên đó mất; preview báo số dòng sẽ thay). Số đã ghi vào dòng ICO được giữ.
+  *Làm mới gợi ý* giữ nguyên số đã nhập.
+
 **Hồ sơ mua sắm năm sau** — Ngân sách → *Ngân sách năm sau*, nút **Hồ sơ mua sắm** cạnh *Dòng kế hoạch*. Một nguồn số cho trang,
 tờ trình PDF, Excel BOM và Word.
 

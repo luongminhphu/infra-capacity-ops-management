@@ -161,7 +161,7 @@ Sheet "New" (dự án mới, tỷ đồng) · xuất ngược ra mẫu FAD · c�
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
 | NS4-T1 | `spend/aop_import.py` (parse + ghép + preview / commit) + nguồn `fad` + cột `l8_code` + route preview / commit + revise / Excel + test | Cao (tiền, schema) | done |
-| NS4-T2 | giao diện hộp thoại nhập ở `spend_plan.js` (chọn đơn vị, nhóm → loại chi phí, dòng → đích / lựa chọn), gen_api_client, tài liệu | TB | todo |
+| NS4-T2 | giao diện hộp thoại nhập ở `spend_plan.js` (chọn đơn vị, nhóm → loại chi phí, dòng → đích / lựa chọn), gen_api_client, tài liệu | TB | done |
 | NS4-T3 | đóng chuỗi NS: gộp NS-1..NS-4 vào HISTORY.md, xoá brief NS*, rút gọn PLAN | Thấp | todo |
 ## NS-3 — Phân bổ theo năm tài chính (PR 3; gộp 3a + 3b sau Gate 1 F1 để main không có số lệch cơ sở)
 # Mục tiêu

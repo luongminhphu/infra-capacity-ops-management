@@ -1923,3 +1923,10 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .dc-tag-row{display:flex;gap:var(--space-2);align-items:center;}
 .dc-tag-row input{flex:1;min-width:0;}
 .dc-tokens{margin:var(--space-2) 0;padding-left:var(--space-4);font-size:var(--fs-caption);}
+
+/* Nhập file FAD (spend_plan.js): row table in the import dialog */
+.bp-fad-table select{max-width:100%;min-width:0;}
+.bp-fad-table select[data-fad-target]{max-width:22rem;}
+.bp-fad-filter{margin:var(--space-3) 0;}
+@media (max-width:599px){.bp-fad-table select,.bp-fad-table select[data-fad-target]{width:100%;max-width:100%;}
+  .bp-fad-table td:first-child[data-label]::before{margin-right:var(--space-2);}}

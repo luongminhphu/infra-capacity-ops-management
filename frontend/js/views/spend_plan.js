@@ -7,11 +7,12 @@
 
 const bpState = { list: null, planId: null, plan: null, line: null, error: null, bound: false, group: 'all', view: 'lines', dossier: null, dossierMsg: '', docxKind: 'A', deep: false };
 const BP_STATUS = { draft: ['na', 'Nháp'], submitted: ['warn', 'Chờ duyệt'], approved: ['ok', 'Đã duyệt'], superseded: ['na', 'Đã thay thế'] };
-const BP_SOURCE = { renewal: 'Gia hạn', committed: 'Đã ghi nhận', capex: 'Dự án Capex', replace: 'Thay thế thiết bị', extend: 'Dùng tiếp thiết bị', warranty: 'Bảo hành Dell', capacity: 'Mở rộng ảo hoá', license: 'License host mới', lifecycle: 'Hết hỗ trợ ESXi / vCenter', new: 'Mới đề xuất' };
+const BP_SOURCE = { renewal: 'Gia hạn', committed: 'Đã ghi nhận', capex: 'Dự án Capex', replace: 'Thay thế thiết bị', extend: 'Dùng tiếp thiết bị', warranty: 'Bảo hành Dell', capacity: 'Mở rộng ảo hoá', license: 'License host mới', lifecycle: 'Hết hỗ trợ ESXi / vCenter', new: 'Mới đề xuất', fad: 'FAD' };
 /* Draft / replaced are workflow states, not health levels: a neutral tag (MASTER §3). */
 const bpStatusTag = (status, fallback) => { const [tone, label] = BP_STATUS[status] || ['na', fallback]; return spStatus(tone, label); };
 const BP_DEVICE = (l) => l.source === 'replace' || l.source === 'extend' || l.source === 'warranty' || l.source === 'lifecycle';   /* priced in the plan */
 const BP_DC_DEVICE = (l) => l.source === 'replace' || l.source === 'extend';                          /* DC asset decision */
+const BP_USER = (l) => l.source === 'new' || l.source === 'fad';                                       /* lines the user (or the FAD file) typed: editable like a new proposal */
 const BP_PRIORITY = { must: 'Bắt buộc', should: 'Nên có', could: 'Tuỳ chọn' };
 
 async function bpLoad() {
@@ -83,6 +84,7 @@ function bpRender() {
     ['apply', can.apply, 'data-bp-act="apply"', 'Tạo Opex / Capex từ đề xuất mới', ''],
     ['revise', can.revise, 'data-bp-act="revise"', 'Sửa đổi (bản mới)', ''],
     ['refresh', editable, 'data-bp-act="refresh"', 'Làm mới gợi ý', ''],
+    ['fad', editable, 'data-bp-fad', 'Nhập file FAD', ''],
     ['return', can.return, 'data-bp-act="return"', 'Trả lại', ''],
     ['export', true, 'data-bp-export', 'Xuất Excel', ''],
   ].filter(x => x[1]);
@@ -111,7 +113,7 @@ function bpRender() {
       ${anyLv ? `<span class="hm-lv lv-${level}" aria-hidden="true"></span>` : ''}${editable ? `<input type="checkbox" class="hm-pick" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch: ${esc(l.title)}">` : `<span aria-hidden="true">${l.included ? '✓' : '—'}</span>`}
       <span class="hm-t">${esc(l.title)}</span>
       <span class="hm-r"><b>${spMoney(l.amountGross)}</b>${esc(l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch')}</span>
-      <span class="hm-m">${esc([BP_SOURCE[l.source], l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}</span></li>`).join('');
+      <span class="hm-m">${esc([BP_SOURCE[l.source], l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}${l.l8Code ? ` ${uiTag('L8', `Mã L8: ${l.l8Code}`)}` : ''}</span></li>`).join('');
   const capTone = s.overCap ? 'tone-crit' : 'tone-ok';
   const verdict = uiVerdict(s.overCap ? 'crit' : s.staleCount || flagged.some(x => x.level !== 'na') ? 'warn' : 'ok',
     `${s.count} dòng · Opex ${spMoney(s.byKind.opex)} · Capex ${spMoney(s.byKind.capex)}`,
@@ -271,7 +273,7 @@ async function bpCall(call, okText) {
 }
 
 function bpLineForm(l) {
-  const m = spState.meta, isNew = !l || l.source === 'new';
+  const m = spState.meta, isNew = !l || BP_USER(l);
   const v = l || { kind: 'opex', priority: 'should', vatPct: 10, included: true };
   const fixed = isNew ? '' : l.source === 'extend'
     ? `<div class="insight-box">Thiết bị dùng tiếp, không thay (Kiểm kê → Thiết bị Data Center), chưa có Opex bảo hành để gia hạn. Nhập “Giá dự toán” gia hạn bảo hành; khi kế hoạch được duyệt, dòng này tạo Opex Dự kiến kèm danh sách SN.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
@@ -321,11 +323,12 @@ function bpOpenLine(id, focus) {
     ${dl('Nguồn', `${esc(BP_SOURCE[l.source])} ${l.sourceCode ? spRefLink(l.sourceCode) : esc(l.kind.toUpperCase())}`)}
     ${dl('Loại chi phí · nhà cung cấp', esc([l.categoryName, l.vendorName].filter(Boolean).join(' · ') || '—'))}
     ${dl('Bắt đầu', `${spDate(l.startDate)}${l.terms > 1 ? ` · ${esc(l.terms)} kỳ` : ''}`)}
-    ${l.source === 'new' || BP_DEVICE(l) ? '' : dl('Hiện tại (trước VAT)', spMoney(l.baseNet))}
+    ${BP_USER(l) || BP_DEVICE(l) ? '' : dl('Hiện tại (trước VAT)', spMoney(l.baseNet))}
     ${dl('% tăng', l.amountMode === 'manual' ? 'Nhập tay' : bpPct(l.effectiveUpliftPct))}
     ${dl('Kế hoạch (sau VAT)', `<b>${spMoney(l.amountGross)}</b> · trước VAT ${spMoney(l.amountNet)}`)}
     ${dl('Ưu tiên', esc(BP_PRIORITY[l.priority]))}
     ${act ? dl('Thực hiện', `${spMoney(a ? a.actual : 0)}${a && a.refs.length ? ` ${a.refs.map(spRefLink).join(' ')}` : ''}`) + dl('Chênh lệch', `<span class="${a && a.variance > 0 ? 'tone-bad' : ''}">${a ? spMoney(a.variance) : '—'}</span>`) : ''}
+    ${l.l8Code ? dl('Mã L8', esc(l.l8Code)) : ''}
     ${l.detail ? dl('Chi tiết nguồn', esc(l.detail)) : ''}
     ${dl('Ghi chú', esc(l.note || '—'))}
     ${dl('Cập nhật', `${esc(l.updatedBy || '—')} ${esc(spTimeSafe(l.updatedAt))}`)}</dl>`;
@@ -339,7 +342,7 @@ function bpOpenLine(id, focus) {
 
 function bpEditLine(l) {
   const p = bpState.plan;
-  const isNew = l.source === 'new';
+  const isNew = BP_USER(l);
   const device = BP_DC_DEVICE(l) && l.sourceId && !l.stale && typeof dcDecisionForm === 'function';
   uiPanelDialog(`Sửa dòng — ${esc(l.title)}`, bpLineForm(l), `${isNew || l.stale ? '<button class="btn btn-ghost btn-sm btn-danger" type="button" id="bpDel">Xoá dòng</button>' : ''}
     ${device ? `<button class="btn btn-secondary btn-sm" type="button" id="bpKeep">${l.source === 'replace' ? 'Không thay — dùng tiếp' : 'Chuyển sang thay thế'}</button>` : ''}
@@ -417,6 +420,7 @@ function bpBind() {
         notes: [['Kế hoạch', p.name], ['Nguồn', group]] });
     }
     if (e.target.closest('[data-bp-add]')) { bpOpenNew(); return; }
+    if (e.target.closest('[data-bp-fad]')) { bpFadOpen(); return; }
     if (e.target.closest('[data-bp-export]')) {
       try { await api.spendPlans.exportPlan.download(p.id, undefined, `ke-hoach-ngan-sach-${p.fiscalYear}.xlsx`); } catch (err) { bpMsg(err.message); }
       return;
@@ -466,7 +470,7 @@ function bpBind() {
     if (inc) {
       const l = p.lines.find(x => x.id === Number(inc.dataset.bpInc));
       const body = { included: inc.checked };
-      if (!inc.checked && l.source !== 'new' && !l.note) {
+      if (!inc.checked && !BP_USER(l) && !l.note) {
         const reason = await uiPrompt(`Lý do bỏ “${l.title}” khỏi kế hoạch (vd: ngừng dịch vụ, gộp hợp đồng):`);
         if (!reason) { inc.checked = true; return; }
         body.note = reason;
@@ -478,4 +482,142 @@ function bpBind() {
     if (spState.sub !== 'plan' || !e.target.closest('#bpList')) return;
     uiListKeys(e, 'bpLine', String(bpState.line), (k, focus) => bpOpenLine(Number(k), focus));
   });
+}
+
+/* ---- Nhập file AOP của FAD (spend/aop_import.py): preview → choose → commit. The file is sent again on commit; the server
+   re-reads it and checks its hash + the plan's rowVersion, so what is written is what was shown. ---- */
+const bpFad = { file: null, pv: null, rows: {}, cats: {}, filter: 'all', confirm: false };
+const BP_FAD_ACT = { ico: 'Ghi vào dòng ICO', fad: 'Thêm dòng FAD', skip: 'Bỏ qua' };
+const BP_FAD_AMOUNTS = { net: 'trước VAT', gross: 'sau VAT', novat: 'không VAT' };
+
+function bpFadOpen() {
+  Object.assign(bpFad, { file: null, pv: null, rows: {}, cats: {}, filter: 'all', confirm: false });
+  const dlg = uiDialog('bpFadDlg', { title: `Nhập file FAD — FY ${bpState.plan.fiscalYear}`, className: 'sp-import-dlg' });
+  dlg.body.innerHTML = `<p class="panel-sub">Chọn file AOP của FAD (.xlsx, sheet “Ngân sách”). Bước xem trước chưa ghi gì vào kế hoạch.</p>
+    <div class="sim-actions">${uiDropzone('bpFadFile', 'Chọn file .xlsx', 'Chỉ nhận .xlsx', '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}</div>
+    <p class="criteria-status" id="bpFadMsg" role="status"></p><div data-fad-result></div>`;
+  refreshIcons();
+  const body = dlg.body;
+  body.querySelector('#bpFadFile').onchange = (e) => {
+    bpFad.file = e.target.files[0] || null; bpFad.pv = null;
+    body.querySelector('[data-fad-result]').innerHTML = '';
+    if (bpFad.file) bpFadPreview(body, null);
+  };
+  body.onclick = (e) => {
+    const f = e.target.closest('[data-fad-filter]');
+    if (f) { bpFad.filter = f.dataset.fadFilter; bpFadDraw(body); }
+    if (e.target.closest('[data-fad-commit]')) bpFadCommit(dlg, body);
+  };
+  body.onchange = (e) => {
+    const t = e.target, tr = t.closest('[data-fad-row]');
+    if (t.matches('[data-fad-unit]')) return bpFadPreview(body, t.value);
+    if (t.matches('[data-fad-cat]')) bpFad.cats[t.dataset.fadCat] = t.value ? Number(t.value) : null;
+    else if (t.matches('[data-fad-confirm]')) bpFad.confirm = t.checked;
+    else if (tr && t.matches('[data-fad-act]')) { bpFad.rows[tr.dataset.fadRow].action = t.value; bpFadDraw(body); return; }
+    else if (tr && t.matches('[data-fad-target]')) bpFad.rows[tr.dataset.fadRow].target = t.value ? [Number(t.value)] : [];
+    bpFadSync(body);
+  };
+  dlg.open();
+}
+
+async function bpFadPreview(body, unit) {
+  const f = bpFad;
+  uiSetStatus('#bpFadMsg', 'Đang đọc file…', '');
+  try {
+    const fd = new FormData(); fd.append('file', f.file);
+    if (unit) fd.append('unit', unit);
+    const pv = await api.spendPlans.importFadPreview(bpState.plan.id, { body: fd });
+    f.pv = pv; f.rows = {}; f.filter = 'all'; f.confirm = false;
+    pv.rows.forEach(r => { f.rows[r.row] = { action: r.defaultAction, target: r.suggest.slice(0, 1) }; });
+    pv.groups.forEach(g => { if (!(g.name in f.cats)) f.cats[g.name] = g.categoryId; });
+    uiSetStatus('#bpFadMsg', '', '');
+    bpFadRender(body);
+  } catch (err) { uiSetStatus('#bpFadMsg', err.message, 'error'); }
+}
+
+function bpFadRender(body) {
+  const pv = bpFad.pv, t = pv.totals;
+  const sk = pv.skipped || {};
+  const unitSel = `<label class="field"><span>Đơn vị của file</span><select data-fad-unit>${pv.unit ? '' : spOpt('', '— Chọn —', '')}${pv.units.map(u => spOpt(u.value, u.label, pv.unit)).join('')}</select></label>`;
+  const sum = `<div class="sp-imp-sum">
+      <span>${esc(pv.rows.length)} dòng có mã L8 · ${pv.detectedUnit ? `đơn vị phát hiện: ${esc((pv.units.find(u => u.value === pv.detectedUnit) || {}).label)}` : 'Không thấy dòng Đvt — chọn đơn vị'}</span>
+      <span>Số FAD là ${esc(BP_FAD_AMOUNTS[pv.fadAmounts] || pv.fadAmounts)} · VAT áp cho dòng mới ${esc(uiNumber(pv.vatPct, 1))} %</span></div>
+    <div class="form-grid-aligned">${unitSel}</div>
+    <div class="sp-imp-sum"><span>FAD sau quy đổi <b>${spMoney(t.fad)}</b></span><span>Kế hoạch ICO hiện tại <b>${spMoney(t.ico)}</b></span>
+      <span>ICO đã nhận số FAD <b>${spMoney(t.icoReceived)}</b></span><span>ICO Opex chưa là đích <b>${spMoney(t.icoOpexOpen)}</b></span></div>
+    ${pv.scaleWarning ? `<div class="insight-box src-warning"><strong>Tổng FAD lệch quá xa kế hoạch ICO</strong> — kiểm tra lại đơn vị của file.
+      <label class="finding-filter-item"><input type="checkbox" data-fad-confirm><span>Tôi đã kiểm tra, vẫn nhập</span></label></div>` : ''}
+    ${pv.replaceCount ? uiNote(`${pv.replaceCount} dòng FAD hiện có sẽ được thay (sửa tay trên đó sẽ mất).`, 'warn') : ''}
+    ${pv.errors.length ? `<div class="insight-box src-warning"><ul class="bp-why">${pv.errors.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+    ${sk.noCode ? `<p class="muted-sub">Bỏ ${esc(sk.noCode)} dòng không có mã L8 (trên ${esc(sk.total)} dòng đọc được).</p>` : ''}`;
+  const cats = `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack bp-fad-table"><thead><tr><th>Nhóm</th><th class="num">Số dòng</th><th>Loại chi phí</th></tr></thead><tbody>
+    ${pv.groups.map(g => `<tr><td class="wrap" data-label="Nhóm">${esc(g.name)}${g.defaultSkip ? ` ${uiTag('Mặc định bỏ qua')}` : ''}</td><td class="num" data-label="Số dòng">${esc(g.rows)}</td>
+      <td data-label="Loại chi phí"><select data-fad-cat="${esc(g.name)}" aria-label="Loại chi phí của nhóm ${esc(g.name)}">${spOpt('', '— Chọn —', '')}${pv.categories.map(c => spOpt(c.id, c.name, bpFad.cats[g.name])).join('')}</select></td></tr>`).join('')}</tbody></table></div>`;
+  body.querySelector('[data-fad-result]').innerHTML = `${sum}${cats}
+    <div class="bp-fad-filter" data-fad-filters></div><div class="table-scroll sp-imp-table" data-fad-table></div>
+    <p class="field-help" data-fad-hint></p>
+    <div class="sim-actions"><span class="src-spacer"></span><button class="btn btn-primary btn-sm" type="button" data-fad-commit>Nhập vào kế hoạch</button></div>`;
+  bpFadDraw(body);
+}
+
+/* The row table and its filter; keeps the scroll position while the filter / a choice changes. */
+function bpFadDraw(body) {
+  const f = bpFad, pv = f.pv, box = body.querySelector('[data-fad-table]'), top = box.scrollTop;
+  const count = (k) => pv.rows.filter(r => k === 'all' || f.rows[r.row].action === k).length;
+  body.querySelector('[data-fad-filters]').innerHTML = spViews('data-fad-filter', f.filter,
+    [['all', 'Tất cả'], ['ico', BP_FAD_ACT.ico], ['fad', BP_FAD_ACT.fad], ['skip', BP_FAD_ACT.skip]].map(([k, t]) => [k, `${esc(t)} (${count(k)})`]), 'Lọc dòng FAD');
+  const lineOpts = (sel) => pv.lines.map(l => spOpt(l.id, `${l.title} · ${l.sourceLabel} · ${uiMoney(l.amountNet, 'VND', 3)}`, sel)).join('');
+  const rows = pv.rows.filter(r => f.filter === 'all' || f.rows[r.row].action === f.filter).map(r => {
+    const c = f.rows[r.row], noAmount = !r.amountNet, locked = r.suggest.length || r.blockedBy.length;
+    const opt = (k) => `<option value="${k}"${k === c.action ? ' selected' : ''}${k !== 'skip' && (noAmount || (k === 'fad' && locked)) ? ' disabled' : ''}>${BP_FAD_ACT[k]}</option>`;
+    return `<tr data-fad-row="${esc(r.row)}"><td class="num" data-label="Dòng">${esc(r.row)}</td><td class="wrap" data-label="Mã L8">${esc(r.l8Text)}</td>
+      <td class="wrap" data-label="Nội dung">${esc(r.title)}<span class="muted-sub">${esc(r.group)}</span></td>
+      <td class="num" data-label="Số tiền">${noAmount ? '—' : spMoney(r.amountNet)}</td>
+      <td data-label="Lựa chọn"><select data-fad-act aria-label="Lựa chọn cho dòng ${esc(r.row)}">${['ico', 'fad', 'skip'].map(opt).join('')}</select></td>
+      <td data-label="Đích">${c.action === 'ico' ? `<select data-fad-target aria-label="Dòng ICO nhận số của dòng ${esc(r.row)}">${spOpt('', '— Chọn —', c.target[0] || '')}${lineOpts(c.target[0])}</select>` : ''}</td></tr>`;
+  }).join('');
+  box.innerHTML = `<table class="data-table table-stack bp-fad-table"><thead><tr><th class="num">Dòng</th><th>Mã L8</th><th>Nội dung</th><th class="num">Số tiền</th><th>Lựa chọn</th><th>Đích</th></tr></thead>
+    <tbody>${rows || uiEmptyRow(6, 'Không có dòng nào.')}</tbody></table>`;
+  box.scrollTop = top;
+  bpFadSync(body);
+}
+
+/* Why the import button is off (empty = ready). */
+function bpFadProblem() {
+  const f = bpFad, pv = f.pv;
+  if (pv.errors.length) return 'File có lỗi — sửa file rồi chọn lại.';
+  if (!pv.unit) return 'Chọn đơn vị của file.';
+  const open = pv.rows.filter(r => f.rows[r.row].action === 'ico' && !f.rows[r.row].target.length).length;
+  if (open) return `${open} dòng chọn “${BP_FAD_ACT.ico}” nhưng chưa chọn dòng ICO.`;
+  const g = pv.groups.find(x => !f.cats[x.name] && pv.rows.some(r => r.group === x.name && f.rows[r.row].action === 'fad'));
+  if (g) return `Chọn loại chi phí cho nhóm “${g.name}”.`;
+  if (pv.scaleWarning && !f.confirm) return 'Tick xác nhận tổng FAD lệch kế hoạch.';
+  return '';
+}
+
+function bpFadSync(body) {
+  if (!bpFad.pv) return;
+  const why = bpFadProblem();
+  body.querySelector('[data-fad-commit]').disabled = !!why;
+  body.querySelector('[data-fad-hint]').textContent = why;
+}
+
+async function bpFadCommit(dlg, body) {
+  const f = bpFad, pv = f.pv, p = bpState.plan;
+  const choices = { sha256: pv.sha256, rowVersion: pv.rowVersion, unit: pv.unit, confirmScale: f.confirm,
+    categories: Object.fromEntries(Object.entries(f.cats).filter(([, v]) => v)),
+    rows: Object.fromEntries(pv.rows.map(r => [String(r.row), { action: f.rows[r.row].action, target: f.rows[r.row].action === 'ico' ? f.rows[r.row].target : [] }])) };
+  const btn = body.querySelector('[data-fad-commit]'); btn.disabled = true;
+  uiSetStatus('#bpFadMsg', 'Đang nhập…', '');
+  try {
+    const fd = new FormData(); fd.append('file', f.file); fd.append('choices', JSON.stringify(choices));
+    const r = await api.spendPlans.importFadCommit(p.id, { body: fd });
+    bpState.plan = r; bpState.list = await api.spendPlans.listPlans();
+    dlg.close(); bpRender();
+    const s = r.imported;
+    bpMsg(`Đã nhập: thêm ${s.added}, ghi vào ${s.updated} dòng ICO, bỏ qua ${s.skipped}, thay ${s.replaced}.`, true);
+  } catch (err) {
+    uiSetStatus('#bpFadMsg', err.status === 409 ? `${err.message} Chọn file và xem trước lại.` : err.message, 'error');
+    btn.disabled = false;
+  }
 }
