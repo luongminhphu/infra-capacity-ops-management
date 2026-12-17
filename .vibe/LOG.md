@@ -40,4 +40,4 @@
 - 16/12 DG Gate 2 hai vòng (G2-F1…F6, R2-F1…F4 sửa + test). /simplify 4 góc: sửa `category_map` dựng một lần mỗi lần nhập, `usable_serial`, `save_kind` một truy vấn, `db.merge`, `clear_prev_tags` vào service + một helper router, audit mã nhóm giữ chữ thường, `dcInp` dùng chung, bỏ `DC_CAT_FALLBACK`, đếm một vòng. Bỏ qua (ghi PR): D12 dùng "" thay "other" (đổi hành vi ô ghi rõ Khác), gom kiểm nhóm mồ côi về một hàm, helper tách `asset_key`, số thiết bị theo nhóm đếm ở server, bỏ đoạn nhóm khỏi key `sn:` (đổi danh tính).
 - 16/12 DG: /security-review không phát hiện; pytest toàn bộ 3190 pass / 7 skip; PR mở, chờ chủ SP duyệt.
 
-- 17/12 chuỗi NS (NS-1…NS-4) gộp vào HISTORY "NS"; CHALLENGES / brief NS xoá (bản đầy đủ `git show 5d2b93f:.vibe/CHALLENGES.md`). NS-4: Gate 1 ×2, Gate 2 ×2, /simplify, security review không phát hiện.
+- 17/12 chuỗi NS (NS-1…NS-4) gộp vào HISTORY "NS"; CHALLENGES / brief NS xoá (bản đầy đủ `git show 5d2b93f:.vibe/CHALLENGES.md`). NS-4: Gate 1 ×2, Gate 2 ×2, /simplify, security review không phát hiện.- 17/12 NS-4: pytest toàn bộ 3272 pass / 7 skip (16 phút).
