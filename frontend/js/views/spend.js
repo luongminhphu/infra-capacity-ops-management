@@ -1058,7 +1058,7 @@ function spOpexBody(it, creating) {
     vatPct: Number(it.vatPct), amountGross: it.amountGross, poRef: it.poRef || '', ownerName: it.ownerName, ownerEmail: it.ownerEmail || '',
     assets: (it.assets || []).map(a => ({ serial: a.serial, description: a.description || '', hostName: a.hostName || '', vcenterKey: a.vcenterKey || undefined })) };
   if (it.costCenterId) b.costCenterId = it.costCenterId;
-  if ((it.periods || []).length) b.periods = it.periods.map(spPeriodBody);
+  if (it.periods) b.periods = it.periods.map(spPeriodBody);     // [] on a loaded detail: undo removes periods added since
   if (creating) { b.contractRef = it.contractRef || ''; b.status = it.status === 'planned' ? 'planned' : 'active'; }
   else if (!(it.contracts || []).length) b.contractRef = it.contractRef || '';
   return b;
@@ -1120,32 +1120,42 @@ async function spOpenForm(it) {
   if (form.status) form.status.addEventListener('change', vendorRule);
   vendorRule();
   let periods = (v.periods || []).map(spPeriodBody);
-  const drawPeriods = () => {
-    $('#spPeriods').innerHTML = periods.length ? spPeriodsEditor(periods) : '';
-    $('#spPeriodClear').hidden = !periods.length;
-    [form.amountNet, form.vatPct, form.amountGross].forEach(i => { i.readOnly = periods.length > 0; });
+  const sumPeriods = () => {
     if (periods.length) {
       const net = periods.reduce((a, p) => a + p.amountNet, 0), tax = periods.reduce((a, p) => a + p.amountVat, 0);
       form.amountNet.value = net; form.amountGross.value = net + tax;
     }
   };
+  const drawPeriods = () => {
+    $('#spPeriods').innerHTML = periods.length ? spPeriodsEditor(periods) : '';
+    $('#spPeriodClear').hidden = !periods.length;
+    [form.amountNet, form.vatPct, form.amountGross].forEach(i => { i.readOnly = periods.length > 0; });
+    sumPeriods();
+  };
   $('#spPeriods').addEventListener('change', (e) => {
     const row = e.target.closest('[data-pi]'); if (!row) return;
     const p = periods[Number(row.dataset.pi)], k = e.target.dataset.pk, val = e.target.value.trim();
     if (!k) return;                     // the visible text box of a date field: its carrier fires the change
-    if (k === 'amountNet' || k === 'vatPct') { p[k] = Number(val || 0); p.amountVat = Math.round(p.amountNet * p.vatPct / 100); }
-    else if (k === 'amountVat') p.amountVat = Number(val || 0);
+    if (k === 'amountNet' || k === 'vatPct') {
+      p[k] = Number(val || 0); p.amountVat = Math.round(p.amountNet * p.vatPct / 100);
+      row.querySelector('[data-pk="amountVat"]').value = p.amountVat;
+    } else if (k === 'amountVat') p.amountVat = Number(val || 0);
     else p[k] = val;
-    drawPeriods();
+    sumPeriods();                       // no redraw: Tab keeps moving through the row
   });
   $('#spPeriodSplit').onclick = async () => {
     try {
       const r = await api.spend.suggestOpexPeriods({ body: { startDate: form.startDate.value, endDate: form.endDate.value,
-        amountNet: Number(form.amountNet.value || 0), vatPct: Number(form.vatPct.value || 0) } });
+        amountNet: Number(form.amountNet.value || 0),
+        vatPct: periods.length ? periods[periods.length - 1].vatPct : Number(form.vatPct.value || 0) } });   // not the average
       periods = r.periods.map(spPeriodBody); drawPeriods();
     } catch (err) { spMsg(err, false, null, { form }); }
   };
-  $('#spPeriodClear').onclick = () => { periods = []; drawPeriods(); };
+  $('#spPeriodClear').onclick = () => {   // back to one rate: the last period's, after-VAT recomputed
+    const last = periods[periods.length - 1]; periods = []; drawPeriods();
+    if (last) form.vatPct.value = last.vatPct;
+    form.amountGross.value = ''; grossHint();
+  };
   drawPeriods();
   $('#spAssetAdd').onclick = () => { $('#spAssets').insertAdjacentHTML('beforeend', spAssetRow()); refreshIcons(); };
   $('#spAssets').onclick = (e) => { const b = e.target.closest('[data-sp-asset-del]'); if (b) b.parentElement.remove(); };

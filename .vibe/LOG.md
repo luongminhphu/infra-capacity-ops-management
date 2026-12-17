@@ -44,3 +44,4 @@
 - 17/12 NS-1 security review: không phát hiện (không route mới, SQL hằng, textContent / esc).
 - 17/12 NS-1: pytest 3200 pass / 7 skip; PR mở, chờ chủ SP duyệt.
 - 17/12 NS-2: Gate 1 BLOCK nhẹ (F1 lịch VAT quá 255 ký tự) → sửa plan, nhận F1–F5; không chạy vòng Gate 1 thứ hai vì mọi điểm là sửa plan rõ ràng, Gate 2 sẽ soi lại. Code trên nhánh cục bộ ns2 (chồng lên NS-1) trong lúc chờ duyệt PR #361.
+- 17/12 NS-2 Gate 2: PASS WITH CONCERNS; F1–F5, F8 sửa + 2 test; F6, Q1 hoãn NS-3; F7 từ chối.

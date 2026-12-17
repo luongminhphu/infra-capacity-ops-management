@@ -316,9 +316,10 @@ def suggest_opex_periods(data: Dict[str, Any] = Body(...), user: User = Depends(
     net = service._money(data.get("amountNet"), "Số tiền trước VAT", "amountNet")
     try:
         default = Decimal(str(data.get("vatPct", 10)))
+        in_range = Decimal(0) <= default <= Decimal(100)
     except ArithmeticError:
         raise HTTPException(400, "VAT không hợp lệ.")
-    if not Decimal(0) <= default <= Decimal(100):
+    if not in_range:
         raise HTTPException(400, "VAT phải từ 0 đến 100%.")
     try:
         ps = vat.suggest(start, end, net, cfg.fiscal_start_month, service.vat_calendar(db), default)

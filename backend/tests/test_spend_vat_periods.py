@@ -102,3 +102,23 @@ def test_delete_removes_periods_and_plan_line_uses_exact_gross(admin, editor):
     db = SessionLocal()
     assert db.query(OpexPeriod).count() == 0
     db.close()
+
+
+def test_stored_fiscal_year_survives_a_fiscal_start_change(admin, editor):
+    o = _pure(editor)
+    assert admin.put("/api/spend/settings", json={"fiscalStartMonth": 10}).status_code == 200
+    try:
+        r = editor.get(f"/api/spend/opex/{o['code']}").json()
+        assert [p["fiscalYear"] for p in r["periods"]] == [2026, 2027]       # the stored column, not recomputed
+    finally:
+        admin.put("/api/spend/settings", json={"fiscalStartMonth": 1})
+
+
+def test_bad_input_gives_vietnamese_400_not_500(editor):
+    s = "/api/spend/opex/periods/suggest"
+    r = editor.post(s, json={**DATES, "endDate": "2026-01-01", "amountNet": 1})
+    assert (r.status_code, r.json()["detail"]) == (400, "Ngày kết thúc trước ngày bắt đầu.")
+    assert editor.post(s, json={**DATES, "amountNet": 1, "vatPct": "NaN"}).status_code == 400
+    early = {**P1, "startDate": "1999-12-01", "endDate": "1999-12-31"}
+    r = editor.post("/api/spend/opex", json=_opex(title="x", startDate="1999-12-01", endDate="1999-12-31", fiscalYear=2026, periods=[early]))
+    assert r.status_code == 400

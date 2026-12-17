@@ -35,12 +35,12 @@ def suggest(start: dt.date, end: dt.date, net: int, fiscal_start_month: int,
     """Periods of [start, end] cut at fiscal-year starts and at rate changes, `net` shared by days
     (the remainder of the integer division goes to the last period so the sum is exact)."""
     if end < start:
-        raise ValueError("end before start")
+        raise ValueError("Ngày kết thúc trước ngày bắt đầu.")
     cuts = {fiscal.fiscal_range(y, fiscal_start_month)[0] for y in range(start.year, end.year + 2)}
     cuts |= {since for since, _ in calendar}
     bounds = sorted(c for c in cuts if start < c <= end)
     if len(bounds) >= MAX_PERIODS:
-        raise ValueError(f"more than {MAX_PERIODS} periods")
+        raise ValueError(f"Quá {MAX_PERIODS} kỳ VAT — rút ngắn thời hạn hoặc bớt mốc thuế suất.")
     spans, lo = [], start
     for c in bounds + [end + DAY]:
         spans.append((lo, c - DAY))

@@ -140,12 +140,13 @@ def renewal_end(item: OpexItem, start: Optional[dt.date] = None) -> dt.date:
 
 def period_dict(r: OpexPeriod) -> Dict[str, Any]:
     return {"start": r.start_date, "end": r.end_date, "net": r.amount_net, "vat_pct": Decimal(r.vat_pct),
-            "vat": r.amount_vat, "gross": r.amount_gross}
+            "vat": r.amount_vat, "gross": r.amount_gross, "fy": r.fiscal_year}
 
 
 def period_view(seq: int, p: Dict[str, Any], fiscal_start_month: int) -> Dict[str, Any]:
+    """`fy` of a stored period wins over the one computed from today's fiscal start month."""
     return {"seq": seq, "startDate": p["start"].isoformat(), "endDate": p["end"].isoformat(),
-            "fiscalYear": fiscal.fiscal_year(p["start"], fiscal_start_month), "amountNet": p["net"],
+            "fiscalYear": p.get("fy") or fiscal.fiscal_year(p["start"], fiscal_start_month), "amountNet": p["net"],
             "vatPct": float(p["vat_pct"]), "amountVat": p["vat"], "amountGross": p["gross"]}
 
 
@@ -320,15 +321,17 @@ def _periods_in(data: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
         net = _money(p.get("amountNet"), f"Kỳ {i}: số tiền trước VAT", "periods")
         try:
             pct = Decimal(str(p.get("vatPct", data.get("vatPct", 10)))).quantize(Decimal("0.01"))
+            in_range = Decimal(0) <= pct <= Decimal(100)
         except ArithmeticError:
             _bad(f"Kỳ {i}: VAT không hợp lệ.", "periods")
-        if not Decimal(0) <= pct <= Decimal(100):
+        if not in_range:
             _bad(f"Kỳ {i}: thuế suất phải từ 0 đến 100%.", "periods")
         given = p.get("amountVat")
         tax = _money(given, f"Kỳ {i}: tiền VAT", "periods") if given not in (None, "") else vat.vat_of(net, pct)
-        out.append({"start": _date(p.get("startDate"), f"Kỳ {i}: ngày bắt đầu", "periods"),
-                    "end": _date(p.get("endDate"), f"Kỳ {i}: ngày kết thúc", "periods"),
-                    "net": net, "vat_pct": pct, "vat": tax, "gross": net + tax})
+        start, end = _date(p.get("startDate"), f"Kỳ {i}: ngày bắt đầu", "periods"), _date(p.get("endDate"), f"Kỳ {i}: ngày kết thúc", "periods")
+        if not (2000 <= start.year <= 2100 and 2000 <= end.year <= 2100):
+            _bad(f"Kỳ {i}: ngày phải trong năm 2000–2100.", "periods")
+        out.append({"start": start, "end": end, "net": net, "vat_pct": pct, "vat": tax, "gross": net + tax})
     return out
 
 
@@ -372,9 +375,10 @@ def apply_fields(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSe
         item.amount_net = _money(data.get("amountNet"), "Số tiền trước VAT", "amountNet")
         try:
             rate = Decimal(str(data.get("vatPct", 10)))
+            in_range = Decimal(0) <= rate <= Decimal(100)
         except ArithmeticError:
             _bad("VAT không hợp lệ.", "vatPct")
-        if not Decimal(0) <= rate <= Decimal(100):
+        if not in_range:
             _bad("VAT phải từ 0 đến 100%.", "vatPct")
         item.vat_pct = rate.quantize(Decimal("0.01"))
         gross = data.get("amountGross")
