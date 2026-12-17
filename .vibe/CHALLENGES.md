@@ -189,3 +189,4 @@ Gate 2 K1c (PASS WITH CONCERNS): F1 POST xoá cache SWR, F2 trang đầu phiên 
 ## AT /simplify + security review (15/12)
 - /simplify (4 góc) → AT-T07: sinh mã một thiết bị + gán loại theo gợi ý chuyển vào `dc_assets.py` (`make_code`, `kind_suggestions`), dùng chung `_facts` / `next_free_code` / `_site_ctx`, `code_taken` chỉ nhận index, `_holders` một truy vấn SQL thay tải cả bảng, `match_kind` tiền xử lý cụm từ, `_audit` dùng chung, bỏ khoá `sites` thừa. Chưa sửa (ghi PR): chuẩn hoá tag ở racks/importer (`norm_text`) và cmdb (`norm_serial`) khác `_norm_code`; quy tắc loại → nhóm chỉ ở form; các `opt` cục bộ có từ trước.
 - Security: không có lỗ khai thác được. Sửa: dòng Excel khớp thiết bị cũ không được nhận tag mới đang thuộc thiết bị khác (tag hai máy đã dùng chung từ trước thì giữ); `sort` kẹp ±9999; id chỉ nhận số ASCII; mẫu mã khôi phục từ backup không hợp lệ → dùng mặc định.
+

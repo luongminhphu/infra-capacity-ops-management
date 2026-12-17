@@ -248,6 +248,8 @@ def test_revise_keeps_l8_code_and_excel_shows_it(admin):
     from openpyxl import load_workbook
     ws = load_workbook(io.BytesIO(x.content))["Chi tiết"]
     assert ws.cell(row=4, column=17).value == "Mã L8" and "L8-001" in [c.value for c in ws["Q"]]
+    assert ws.cell(row=4, column=18).value == "Đề mục FAD" and "Information Service" in [c.value for c in ws["R"]]
+    assert [(l["fadGroup"], l["fadOrder"]) for l in new["lines"] if l["source"] == "fad"] == [("Information Service", 1)]
 
 
 def test_permissions_and_states(app_, admin):
@@ -413,3 +415,57 @@ def test_repeated_code_paired_by_hand_is_not_silently_moved(admin):
     assert _commit(admin, plan, book, pv, categories=cats).status_code == 400
     again = _commit(admin, plan, book, pv, categories=cats, rows={"4": {"action": "ico", "target": [x]}, "6": {"action": "fad", "target": []}}).json()
     assert again["summary"]["total"] == first["summary"]["total"] and again["imported"]["reset"] == 0
+
+
+# ---------------------------------------------------------------- FG: plan lines grouped by FAD heading
+def test_fad_lines_carry_heading_and_its_place_in_the_file(admin):
+    cat = _cat_id()
+    plan = _plan(admin)
+    long = "H" * 300
+    book = _book(ROWS + [("group", long, None, None), ("row", "L8-990", "Dòng dưới đề mục dài", 1)])
+    pv = _preview(admin, plan, book).json()
+    out = _commit(admin, plan, book, pv, categories={"Information Service": cat, "NEW INVESTMENT 2027": cat, long: cat},
+                  confirmScale=True).json()
+    fad = [(l["l8Code"], l["fadGroup"], l["fadOrder"]) for l in out["lines"] if l["source"] == "fad"]
+    assert fad == [("L8-001", "Information Service", 1), ("L8-700, L8-701", "NEW INVESTMENT 2027", 3),
+                   ("L8-001", "NEW INVESTMENT 2027", 3), ("L8-990", "H" * 255, 4)]          # heading cut to the column size
+
+
+def test_ico_line_takes_the_heading_that_gave_it_most_then_follows_later_files(admin):
+    _yearly(admin)
+    plan = _plan(admin)
+    big = "B" * 300
+    two = _book([("row", "L8-000", "Hợp đồng năm", 500), ("group", "Small", None, None), ("row", "L8-001", "Hợp đồng năm", 10),
+                 ("group", big, None, None), ("row", "L8-002", "Hợp đồng năm", 100)])
+    pv = _preview(admin, plan, two).json()
+    ids = pv["rows"][0]["suggest"]
+    pick = {"action": "ico", "target": ids}
+    out = _commit(admin, plan, two, pv, rows={"3": pick, "5": pick, "7": pick}, confirmScale=True).json()
+    got = _lines(out)
+    assert sum(got[i]["amountNet"] for i in ids) == 554_545_455        # 610 tr after VAT → net at 10 %
+    # 100 tr beats 10 tr; the 500 tr above the first heading has no heading to give
+    assert {(got[i]["fadGroup"], got[i]["fadOrder"]) for i in ids} == {("B" * 255, 3)}
+    # a later file that skips those rows: the heading is still there → its new place; heading gone → no heading
+    moved = _book([("group", big, None, None), ("row", "L8-002", "Hợp đồng năm", 100)])
+    out = _commit(admin, plan, moved, _preview(admin, plan, moved).json(), rows={"4": {"action": "skip"}}, confirmScale=True).json()
+    got = _lines(out)
+    assert {(got[i]["fadGroup"], got[i]["fadOrder"]) for i in ids} == {("B" * 255, 1)}
+    gone = _book([("group", "Other", None, None), ("row", "L8-555", "Khác", 100)])
+    out = _commit(admin, plan, gone, _preview(admin, plan, gone).json(), rows={"4": {"action": "skip"}}, confirmScale=True).json()
+    got = _lines(out)
+    assert {(got[i]["fadGroup"], got[i]["fadOrder"]) for i in ids} == {(None, None)}
+
+
+def test_reset_line_loses_its_heading(admin):
+    _yearly(admin)
+    admin.post("/api/spend/opex", json=_opex(title="Thuê kênh truyền", startDate="2027-01-01", endDate="2027-12-31",
+                                             amountNet=80_000_000, assets=[]))
+    plan = _plan(admin)
+    pv = _preview(admin, plan, ONE).json()
+    first = _lines(_commit(admin, plan, ONE, pv).json())
+    old_ids = pv["rows"][0]["suggest"]
+    assert all(first[i]["fadGroup"] == "Information Service" for i in old_ids)
+    new_id = next(i for i, l in first.items() if l["title"] == "Thuê kênh truyền")
+    got = _lines(_commit(admin, plan, ONE, _preview(admin, plan, ONE).json(), rows={"4": {"action": "ico", "target": [new_id]}}).json())
+    assert all(got[i]["fadGroup"] is None and got[i]["fadOrder"] is None for i in old_ids)
+    assert (got[new_id]["fadGroup"], got[new_id]["fadOrder"]) == ("Information Service", 1)

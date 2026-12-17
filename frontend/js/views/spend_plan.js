@@ -107,13 +107,25 @@ function bpRender() {
   }), 'Lọc theo nguồn');
   // worst first (over the ceiling, then warned), then in the plan, then the bigger amount: a wide screen opens the first row
   const flagged = lines.map(l => ({ l, ...bpLineFlags(l, cut) })).sort((x, y) => uiLevelCmp(x.level, y.level) || y.l.included - x.l.included || y.l.amountGross - x.l.amountGross);
+  // after a FAD AOP import the rows sit under the file's headings, in file order (sort is stable: worst first within a heading)
+  const byFad = bpState.byFad = p.lines.some(l => l.fadGroup);
+  if (byFad) flagged.sort((x, y) => (x.l.fadOrder ?? Infinity) - (y.l.fadOrder ?? Infinity));
   bpState.shown = flagged;       // the rows the export button takes, in screen order
   const anyLv = flagged.some(x => x.level !== 'na');      // no warning anywhere: no level column at all
-  const rows = flagged.map(({ l, level, first }) => `<li class="hm-row has-pick${l.included ? '' : ' bp-out'}" role="option" id="bp-opt-${esc(l.id)}" data-bp-line="${esc(l.id)}" aria-selected="${l.id === bpState.line}">
+  const row = ({ l, level, first }) => `<li class="hm-row has-pick${l.included ? '' : ' bp-out'}" role="option" id="bp-opt-${esc(l.id)}" data-bp-line="${esc(l.id)}" aria-selected="${l.id === bpState.line}">
       ${anyLv ? `<span class="hm-lv lv-${level}" aria-hidden="true"></span>` : ''}${editable ? `<input type="checkbox" class="hm-pick" data-bp-inc="${esc(l.id)}" ${l.included ? 'checked' : ''} aria-label="Đưa vào kế hoạch: ${esc(l.title)}">` : `<span aria-hidden="true">${l.included ? '✓' : '—'}</span>`}
       <span class="hm-t">${esc(l.title)}</span>
       <span class="hm-r"><b>${spMoney(l.amountGross)}</b>${esc(l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch')}</span>
-      <span class="hm-m">${esc([BP_SOURCE[l.source], l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}${l.l8Code ? ` ${uiTag('L8', `Mã L8: ${l.l8Code}`)}` : ''}</span></li>`).join('');
+      <span class="hm-m">${esc([BP_SOURCE[l.source], l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}${l.l8Code ? ` ${uiTag('L8', `Mã L8: ${l.l8Code}`)}` : ''}</span></li>`;
+  const heads = byFad ? [...new Set(flagged.map(x => x.l.fadOrder ?? ''))] : [''];   // by place, not name: same screen order as `flagged`
+  const rows = heads.map(o => {
+    const items = flagged.filter(x => (x.l.fadOrder ?? '') === o);
+    const g = items[0].l.fadGroup;
+    if (heads.length === 1 && !g) return items.map(row).join('');      // nothing under a heading here: plain list
+    const warn = items.filter(x => x.level !== 'na').length;
+    const sum = items.reduce((t, x) => t + (x.l.included ? Number(x.l.amountGross) || 0 : 0), 0);
+    return `<li class="hm-group" role="presentation"><span>${esc(g || 'Chưa thuộc đề mục FAD')}${warn ? ` · ${esc(warn)} cần xem` : ''}</span><span class="num">${spMoney(sum)}</span></li>${items.map(row).join('')}`;
+  }).join('');
   const capTone = s.overCap ? 'tone-crit' : 'tone-ok';
   const verdict = uiVerdict(s.overCap ? 'crit' : s.staleCount || flagged.some(x => x.level !== 'na') ? 'warn' : 'ok',
     `${s.count} dòng · Opex ${spMoney(s.byKind.opex)} · Capex ${spMoney(s.byKind.capex)}`,
@@ -414,9 +426,9 @@ function bpBind() {
     if (xb) {
       const group = bpState.group === 'all' ? '' : BP_SOURCE[bpState.group];
       return uiExportList({ btn: xb, filename: `ICO_Ke_hoach_FY${p.fiscalYear}`, title: `Kế hoạch FY ${p.fiscalYear}`,
-        cols: [{ key: 'title', label: 'Dòng kế hoạch' }, { key: 'source', label: 'Nguồn' }, { key: 'start', label: 'Ngày bắt đầu' }, { key: 'amount', label: 'Sau VAT (đ)', fmt: 'int' }, { key: 'state', label: 'Ưu tiên / trạng thái' }],
+        cols: [{ key: 'title', label: 'Dòng kế hoạch' }, { key: 'source', label: 'Nguồn' }, { key: 'start', label: 'Ngày bắt đầu' }, { key: 'amount', label: 'Sau VAT (đ)', fmt: 'int' }, { key: 'state', label: 'Ưu tiên / trạng thái' }, ...(bpState.byFad ? [{ key: 'fadGroup', label: 'Đề mục FAD' }] : [])],
         rows: bpState.shown.map(({ l, first }) => ({ title: l.title, source: BP_SOURCE[l.source] || l.source, start: l.startDate ? spDate(l.startDate) : '', amount: Number(l.amountGross) || 0,
-          state: l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch' })),
+          state: l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch', fadGroup: l.fadGroup || '' })),
         notes: [['Kế hoạch', p.name], ['Nguồn', group]] });
     }
     if (e.target.closest('[data-bp-add]')) { bpOpenNew(); return; }

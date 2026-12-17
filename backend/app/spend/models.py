@@ -978,6 +978,8 @@ class BudgetPlanLine(Base):
     detail = Column(String(1000), nullable=True)        # what the source says (devices to replace, renewal end …)
     plan_assets = Column(Text, nullable=True)           # JSON [{serial, description}] frozen at refresh: devices of the Opex a warranty / extend line creates
     l8_code = Column(String(255), nullable=True)        # FAD L8 codes (", "-separated) of the AOP rows this line was matched with / created from
+    fad_group = Column(String(255), nullable=True)      # FAD AOP heading the line is listed under (set by the AOP import)
+    fad_order = Column(Integer, nullable=True)          # that heading's place in the AOP file (1, 2, …): order of the headings
     sort_order = Column(Integer, nullable=False, default=0)
     updated_at = Column(DateTime, nullable=False, default=utcnow)
     updated_by = Column(String(255), nullable=True)

@@ -99,7 +99,7 @@ def _line_out(l: BudgetPlanLine, lk: service.Lookups, plan: BudgetPlan) -> Dict[
             "effectiveUpliftPct": float(eff), "amountMode": l.amount_mode, "amountNet": l.amount_net,
             "vatPct": float(l.vat_pct), "amountGross": l.amount_gross, "priority": l.priority,
             "priorityLabel": bp.PRIORITY_LABELS[l.priority], "included": l.included, "note": l.note, "stale": l.stale,
-            "appliedCode": l.applied_code, "l8Code": l.l8_code, "detail": l.detail, "updatedAt": to_iso_utc(l.updated_at), "updatedBy": l.updated_by}
+            "appliedCode": l.applied_code, "l8Code": l.l8_code, "fadGroup": l.fad_group, "fadOrder": l.fad_order, "detail": l.detail, "updatedAt": to_iso_utc(l.updated_at), "updatedBy": l.updated_by}
 
 
 def _detail(db: Session, p: BudgetPlan, user: User) -> Dict[str, Any]:
@@ -469,7 +469,7 @@ def move_plan(plan_id: int, command: str, request: Request, data: Dict[str, Any]
         db.flush()
         cols = ("source", "source_id", "source_code", "kind", "category_id", "vendor_id", "cost_center_id", "title", "start_date",
                 "terms", "base_net", "uplift_pct", "amount_mode", "amount_net", "vat_pct", "amount_gross", "priority", "included",
-                "note", "stale", "applied_code", "sort_order", "detail", "plan_assets", "l8_code")
+                "note", "stale", "applied_code", "sort_order", "detail", "plan_assets", "l8_code", "fad_group", "fad_order")
         for l in _lines(db, p):
             db.add(BudgetPlanLine(plan_id=n.id, updated_at=dt.datetime.utcnow(), updated_by=user.username,
                                   **{c: getattr(l, c) for c in cols}))

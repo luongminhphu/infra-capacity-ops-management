@@ -63,19 +63,21 @@ def build_plan_xlsx(d: Dict[str, Any]) -> bytes:
     _print_setup(ws)
 
     ws = wb.create_sheet("Chi tiết")
-    _sheet_title(ws, "Chi tiết kế hoạch", subtitle, 17)
+    _sheet_title(ws, "Chi tiết kế hoạch", subtitle, 18)
     _widths(ws, {"A": 12, "B": 13, "C": 7, "D": 40, "E": 22, "F": 24, "G": 12, "H": 6, "I": 15, "J": 8, "K": 15, "L": 16,
-                 "M": 11, "N": 9, "O": 40, "P": 13, "Q": 22})
+                 "M": 11, "N": 9, "O": 40, "P": 13, "Q": 22, "R": 28})
     cut = set(s.get("cutLineIds") or [])
     rows = [[l["sourceLabel"], l["sourceCode"] or "", l["kind"].upper(), l["title"], l["categoryName"] or "", l["vendorName"] or "",
              dt.date.fromisoformat(l["startDate"]) if l["startDate"] else None, l["terms"], l["baseNet"], l["effectiveUpliftPct"],
              l["amountNet"], l["amountGross"], l["priorityLabel"], "Có" if l["included"] else "Không",
              " · ".join(x for x in (l["note"], l.get("detail") if l["source"] in ("replace", "license") else None) if x)
              + (" · Vượt trần" if l["id"] in cut else "") + (" · Nguồn đã thay đổi" if l["stale"] else ""),
-             l["appliedCode"] or "", l.get("l8Code") or ""] for l in d["lines"]]
+             l["appliedCode"] or "", l.get("l8Code") or "", l.get("fadGroup") or ""]
+            # FAD headings in file order, as on screen (stable: plan order within a heading, lines without one last)
+            for l in sorted(d["lines"], key=lambda l: (l.get("fadOrder") is None, l.get("fadOrder") or 0))]
     _rows_table(ws, 4, "KeHoach", ["Nguồn", "Mã gốc", "Loại", "Nội dung", "Loại chi phí", "Nhà cung cấp", "Bắt đầu", "Kỳ",
                                    "Hiện tại (trước VAT)", "% tăng", "Kế hoạch (trước VAT)", "Kế hoạch (sau VAT)",
-                                   "Ưu tiên", "Đưa vào", "Ghi chú", "Đã tạo", "Mã L8"], rows,
+                                   "Ưu tiên", "Đưa vào", "Ghi chú", "Đã tạo", "Mã L8", "Đề mục FAD"], rows,
                 {7: "DD/MM/YYYY", 9: MONEY, 10: PCT, 11: MONEY, 12: MONEY})
     _print_setup(ws)
 

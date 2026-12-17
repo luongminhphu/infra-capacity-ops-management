@@ -25,6 +25,7 @@
 | AT | Loại thiết bị + quy tắc mã tài sản cho Thiết bị Data Center (chủ SP 15/12): danh mục loại (admin), cột Loại, mẫu mã tuỳ biến, đổi mã toàn bộ | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "AT" |
 | DG | Nhóm thiết bị tự định nghĩa (thêm Văn phòng) + nút xoá mã cũ cho Thiết bị DC (chủ SP 16/12) | chủ SP duyệt merge 16/12 | done (PR #360) — xem HISTORY "DG" |
 | NS | Ngân sách năm theo kỳ dịch vụ (chủ SP 17/12 duyệt thiết kế "Thiết kế luồng Capex / Opex theo kế hoạch năm"): NS-1 NCC tuỳ chọn khi Opex Dự kiến · NS-2 VAT theo kỳ + lịch thuế suất · NS-3 phân bổ theo năm tài chính, kế hoạch vs thực tế, gia hạn — mỗi bước một PR | chưa có uỷ quyền merge → chờ duyệt từng PR | NS-1 merged #361 (60bbda6) · NS-2 review (PR) |
+| FG | Nhóm Dòng kế hoạch theo đề mục file AOP của FAD (chủ SP 17/12 chọn trên thẻ: mỗi đề mục có tổng tiền, dòng ICO nhận số FAD cũng vào đề mục đó) | chủ SP uỷ quyền merge 17/12 15:10 ("Merge PR vào main sau khi xong") | done (PR) — xem HISTORY "FG" |
 
 # PLAN NS — Ngân sách năm theo kỳ dịch vụ (17/12) — NS-1…NS-4 xong, xem HISTORY "NS"
 
@@ -385,3 +386,5 @@ Gói chờ câu trả lời: D3 cần Q1(c); H cần Q2 cho phần ngoài danh s
 - S-5 Xoá dự án Capex để lại SpendFile mồ côi của Opex sinh ra (có từ trước; đổi hành vi xoá file).
 - S-6 Loại chi phí đã ngừng vẫn gán được qua API (PUT đơn lẻ và bulk cùng hành vi).
 - S-7 Critique Tài chính chưa chấm lại sau vòng §6 (lần gần nhất 37/40, PR #302).
+
+# PLAN FG — Nhóm Dòng kế hoạch theo đề mục FAD (17/12) — xong, xem HISTORY "FG"

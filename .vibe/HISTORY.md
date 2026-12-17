@@ -5,6 +5,10 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## FG — Nhóm Dòng kế hoạch theo đề mục file AOP của FAD (17/12/2026)
+- **M** sau khi nhập AOP, *Các dòng kế hoạch* xếp dưới đề mục của file theo thứ tự file, mỗi đề mục có tổng sau VAT (dòng *Đưa vào* đang hiện) + số dòng cần xem; Excel kế hoạch / Xuất Excel danh sách có cột *Đề mục FAD*.
+- **QĐ** cột `budget_plan_lines.fad_group` (cắt 255, rỗng = NULL) + `fad_order` (thứ tự đề mục 1, 2…), ghi chỉ ở `aop_import.commit::place`: dòng FAD theo dòng file, dòng ICO theo đề mục có tên cho nhiều tiền nhất (hoà: đề mục trước), dòng giữ từ file trước đóng thứ tự mới hoặc xoá khi đề mục không còn, reset xoá; revise chép; giao diện nhóm theo `fadOrder` (không theo tên). Chủ SP chọn qua thẻ. **Mở** (1) mã L8 bị FAD bỏ khỏi file mới: dòng ICO vẫn giữ số + đề mục cũ (hành vi NS-4); (2) dòng renewal mới cạnh dòng committed đã nhận FAD nằm ở *Chưa thuộc đề mục*; (3) kế hoạch nhập trước bản này: nhập lại file trên bản nháp.
+
 ## NS — Ngân sách năm theo kỳ dịch vụ: NCC tuỳ chọn, VAT theo kỳ, phân bổ năm, nhập AOP FAD (17/12/2026, PR #361 #362 #363 + NS-4)
 - **M** Opex Dự kiến không cần NCC; khoản Opex nhiều kỳ VAT; báo cáo / kế hoạch / thực tế tính theo phần năm tài chính của kỳ dịch vụ; nhập file AOP của FAD (sheet *Ngân sách*, cột `Y<năm>`) vào kế hoạch nháp.
 - **QĐ NS-1** `opex_items.vendor_id` nullable + CHECK `ck_opex_vendor_active`; NCC bắt buộc khi active / tạo hợp đồng (nhập > báo giá > khoản, không ghi ngược); confirm / reactivate lấy NCC hợp đồng nếu đúng một; khoản Ngừng không NCC kích hoạt lại về Dự kiến.
@@ -190,8 +194,7 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 ## 05/12 Rà soát tồn đọng (BL-1, BL-3, BL-4) — Mở: (1) Nhật ký thay đổi `?ci=`: link từ thẻ đối tượng chưa làm.
 ## 06/12 Critique toàn dự án (CF-A…, PR-A / B / C1 / C2) — QĐ: kết luận Điều hành = mức xấu nhất mọi mảng (+ khối `outside` từ `ops_event_open`). Chi tiết `git show 669c12c:.vibe/HISTORY.md`.
 ## 06/12 Excel VM theo hệ thống so kỳ trước (SD-1…SD-4) — QĐ: mốc = kỳ gốc gần nhất khác nhãn (hoặc `compare=`); `owners/inventory.build(compare=True)`. Mở: PDF chưa so sánh; /simplify `_chunks` dùng chung.
-## 06/12 Dọn code chết (DC-1) — QĐ: bỏ import phải grep cả `<alias>.<tên>`; giữ móc test `invalidate_*_cache`, `scheduler.sync_hardware_sources`, `proposal_doc.text_of`.
-## 07/12 Ngân sách ↔ Hợp đồng (SL-1, SL-2) + Wizard (BW-1…6) + Thư viện API (AL-1…6) — QĐ: "Lịch thanh toán" = Σ đợt, giá trị HĐ = `value_amount`; mức tổng = xấu nhất theo khoản. Mở: C-75, C-72. Chi tiết `git show 5d2b93f:.vibe/HISTORY.md`.
+## 06/12 Dọn code chết (DC-1) — QĐ: bỏ import phải grep cả `<alias>.<tên>`; giữ móc test `invalidate_*_cache`, `scheduler.sync_hardware_sources`, `proposal_doc.text_of`. · 07/12 Ngân sách ↔ Hợp đồng (SL-1, SL-2) + Wizard (BW-1…6) + Thư viện API (AL-1…6) — QĐ: "Lịch thanh toán" = Σ đợt, giá trị HĐ = `value_amount`; mức tổng = xấu nhất theo khoản. Mở: C-75, C-72. Chi tiết `git show 5d2b93f:.vibe/HISTORY.md`.
 
 ## Brief rời (không có PLAN riêng, đã làm)
 N-06 hạn API key / mật khẩu nguồn + nhắc trước 14 ngày; BJ-01 job backup lọc + phân trang trong SQL; K-1…K-3 /simplify Mô phỏng sự cố, Backup, helper PDF dùng chung (`pdf_kit`); U-01 critique trang Bảo vệ endpoint; I-01 Nhu cầu hạ tầng đọc thêm IP / Subnet / Backup / Monitoring; B-07 logo + màu xanh HSC; T-49 PDF Mô phỏng sự cố lấp trang.
