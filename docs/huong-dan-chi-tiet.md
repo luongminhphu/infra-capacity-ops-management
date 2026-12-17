@@ -2470,7 +2470,10 @@ Bật / tắt ở **Cài đặt → Tính năng** (khi tắt, API trả 404).
 **Giai đoạn 1 — Opex và nhắc hạn (đã có)**
 
 - **Khoản Opex**: mã tự sinh `OPX-<năm tài chính>-<số>` (không đổi về sau), loại chi phí (cấu hình được),
-  nội dung dịch vụ, nhà cung cấp (gõ tên mới sẽ tự thêm, tên trùng khi bỏ dấu / khoảng trắng được gộp),
+  nội dung dịch vụ, nhà cung cấp (gõ tên mới sẽ tự thêm, tên trùng khi bỏ dấu / khoảng trắng được gộp; khoản *Dự kiến*
+  — kế hoạch ngân sách — để trống được, bắt buộc khi *Đang hiệu lực* và khi tạo hợp đồng; bấm *Xác nhận* khoản chưa có
+  nhà cung cấp thì lấy nhà cung cấp của hợp đồng gắn khoản nếu chỉ có một; *Kích hoạt lại* khoản chưa có nhà cung cấp
+  đưa khoản về Dự kiến),
   mã hợp đồng / PO, ngày bắt đầu – kết thúc, chu kỳ, số tiền trước / sau VAT (VND, tự tính sau VAT, sửa tay
   được khi hoá đơn làm tròn khác), năm tài chính (tự tính từ ngày bắt đầu, sửa được), cost center, người phụ
   trách + email, thiết bị liên quan (serial, liên kết host vCenter đang có), file đính kèm (PDF / .docx /
@@ -2617,7 +2620,8 @@ khoản Opex hoặc một dự án Capex; các đợt thanh toán thuộc hợp 
 - **Duyệt và áp dụng:**
   - Gửi duyệt → Duyệt (quyền Duyệt). Người duyệt thấy việc này trong Inbox.
   - Sau khi duyệt, có thể *Tạo Opex / Capex từ đề xuất mới*: tạo Opex *Dự kiến* / Capex *Nháp* (dòng *Thay thế thiết
-    bị* thành dự án Capex nháp, mô tả gồm danh sách thiết bị).
+    bị* thành dự án Capex nháp, mô tả gồm danh sách thiết bị). Dòng chưa có nhà cung cấp vẫn được tạo (Opex Dự kiến chưa cần
+    nhà cung cấp).
   - Muốn đổi kế hoạch đã duyệt thì dùng *Sửa đổi* để tạo bản v2. Duyệt v2 thì v1 thành "Đã thay thế".
 - **Theo dõi thực hiện**: kế hoạch đã duyệt hiện số *Thực hiện / Chênh lệch* từng dòng, theo chuỗi gia hạn và mã đã
   tạo, cùng danh sách **phát sinh ngoài kế hoạch**. Xuất Excel gồm 4 sheet.

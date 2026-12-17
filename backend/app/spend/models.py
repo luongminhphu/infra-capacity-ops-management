@@ -153,6 +153,7 @@ class OpexItem(_Audited, Base):
         CheckConstraint(_in("billing_cycle", BILLING_CYCLES), name="ck_opex_cycle"),
         CheckConstraint("amount_net >= 0 AND amount_gross >= amount_net", name="ck_opex_amount"),
         CheckConstraint("vat_pct >= 0 AND vat_pct <= 100", name="ck_opex_vat"),
+        CheckConstraint("vendor_id IS NOT NULL OR status <> 'active'", name="ck_opex_vendor_active"),
         CheckConstraint(_in("status", OPEX_STATUSES), name="ck_opex_status"),
         CheckConstraint(_in("origin", OPEX_ORIGINS), name="ck_opex_origin"),
         CheckConstraint("amount_mode IN ('auto', 'manual')", name="ck_opex_amount_mode"),
@@ -167,7 +168,7 @@ class OpexItem(_Audited, Base):
     category_id = Column(Integer, ForeignKey("spend_categories.id", ondelete="RESTRICT"), nullable=False, index=True)
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
-    vendor_id = Column(Integer, ForeignKey("spend_vendors.id", ondelete="RESTRICT"), nullable=False, index=True)
+    vendor_id = Column(Integer, ForeignKey("spend_vendors.id", ondelete="RESTRICT"), nullable=True, index=True)   # NULL only while planned
     contract_ref = Column(String(64), nullable=True)
     po_ref = Column(String(64), nullable=True)
     start_date = Column(Date, nullable=False)

@@ -146,7 +146,7 @@ async function ctOpenCreate(prefill) {
   const body = `<form id="ctForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên hợp đồng *</span><input name="title" maxlength="255" value="${esc(p.title || '')}" placeholder="Vd: Hợp đồng gia hạn bảo hành Dell 2027"></label>
       ${spCodePicker({ id: 'ctCode', name: 'code', field: 'opexCode capexCode', label: 'Khoản Opex / Dự án Capex *', options: [...lists.opex, ...lists.capex], value: p.code })}
-      <label class="field"><span>Nhà cung cấp</span><input name="vendorName" list="spVendorList" maxlength="255" placeholder="Mặc định theo khoản Opex"></label>
+      <label class="field"><span>Nhà cung cấp</span><input name="vendorName" list="spVendorList" maxlength="255" placeholder="Mặc định theo khoản; bắt buộc nếu khoản chưa có"></label>
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="note" rows="2" maxlength="5000"></textarea></label>
     </div>
     ${p.proposalCode ? `<input type="hidden" name="proposalCode" value="${esc(p.proposalCode)}">` : ''}

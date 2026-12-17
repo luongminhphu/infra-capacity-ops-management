@@ -273,8 +273,6 @@ def _opex_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today: 
             if not t:
                 row["errors"].append("Thiếu nội dung dịch vụ")
             vname = _text(get(r, "vendor"), 255)
-            if not vname:
-                row["errors"].append("Thiếu nhà cung cấp")
             start = _date(get(r, "startDate"))
             end = _date(get(r, "endDate"))
             months = to_int(parse_number(get(r, "months"))) if get(r, "months") not in (None, "") else None
@@ -348,17 +346,20 @@ def _opex_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today: 
         key = (norm_text(r["title"]), norm_text(r["vendorName"]), r["startDate"])
         if r["code"] and r["code"] in existing_codes:
             r["action"], r["skipReason"] = "skip", f"Đã có {r['code']}"
-        elif r["vendorId"] and (norm_text(r["title"]), r["vendorId"], r["startDate"]) in existing:
+        elif (r["vendorId"] or not r["vendorName"]) and (norm_text(r["title"]), r["vendorId"], r["startDate"]) in existing:
             r["action"], r["skipReason"] = "skip", f"Trùng {existing[(norm_text(r['title']), r['vendorId'], r['startDate'])]}"
         elif key in seen:
             r["action"], r["skipReason"] = "skip", f"Trùng dòng {seen[key]} trong file"
         else:
             seen[key] = r["row"]
+            nov = existing.get((norm_text(r["title"]), None, r["startDate"]))
+            if r["vendorName"] and nov:
+                r["warnings"].append(f"Trùng nội dung + ngày bắt đầu với {nov} (chưa có nhà cung cấp) — kiểm tra để không tính hai lần")
 
     # Renewal chains inside the file; status of each row.
     chains = defaultdict(list)
     for r in out:
-        if r["action"] == "create":
+        if r["action"] == "create" and r["vendorName"]:      # no vendor = nothing to chain on
             chains[(norm_text(r["title"]), norm_text(r["vendorName"]))].append(r)
     for group in chains.values():
         group.sort(key=lambda r: r["startDate"])
@@ -396,6 +397,10 @@ def _opex_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today: 
                 st = "active"
                 if r["endDate"] < today:
                     r["warnings"].append("Đã hết hạn, không có kỳ tiếp theo trong file — nhập là Đang hiệu lực (hiện Quá hạn để quyết định)")
+        if not r["vendorName"] and st != "planned":
+            r["errors"].append("Thiếu nhà cung cấp (bắt buộc khi khoản đang hiệu lực / đã gia hạn)")
+            r["action"] = "error"
+            continue
         if st == "stopped" and not r["stopReason"]:
             r["stopReason"] = "Nhập từ file: đã ngừng"
         if st == "renewed" and not r.get("successorRow"):
@@ -638,6 +643,8 @@ def _contract_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, tod
             g["vendorId"] = v.id if v else None
         elif o is not None:
             g["vendorId"] = o.vendor_id
+            if o.vendor_id is None:
+                g["errors"].append(f"Khoản {o.code} chưa có nhà cung cấp — ghi nhà cung cấp cho hợp đồng")
         if g["errors"]:
             g["action"], g["reason"] = "error", "; ".join(g["errors"])
         elif norm_text(g["title"]) in have.get(key, {}):

@@ -180,7 +180,8 @@ def ensure_schema() -> None:
             conn.execute(text("UPDATE license_entitlements SET unit_price_minor = "
                               "CASE WHEN upper(currency) IN ('VND', 'JPY', 'KRW') THEN ROUND(unit_price) ELSE ROUND(unit_price * 100) END "
                               "WHERE unit_price IS NOT NULL AND unit_price_minor IS NULL"))
-        for t, c in (("report_archive", "content"), ("monthly_report_run", "pdf")):     # bytes may be released to the object store
+        for t, c in (("report_archive", "content"), ("monthly_report_run", "pdf"), ("opex_items", "vendor_id")):
+            # bytes may live in the object store; a planned Opex may have no vendor yet (NS-1)
             col = _cols(t).get(c)
             if pg and col and not col.get("nullable", True):
                 conn.execute(text(f"ALTER TABLE {t} ALTER COLUMN {c} DROP NOT NULL"))

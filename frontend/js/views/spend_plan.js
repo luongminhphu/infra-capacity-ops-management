@@ -40,9 +40,8 @@ const bpPct = (v) => (v === null || v === undefined) ? '—' : `${v > 0 ? '+' : 
 
 /* Warnings of one line: the pills of the detail and the level glyph of the list row. */
 function bpLineFlags(l, cut) {
-  const noVendor = l.source === 'new' && l.kind === 'opex' && !l.vendorId && !l.appliedCode && l.included;
   const noPrice = BP_DEVICE(l) && !l.amountNet && l.included && !l.appliedCode;
-  const flags = [l.stale && ['warn', 'Nguồn đã thay đổi'], cut.has(l.id) && ['crit', 'Vượt trần'], noVendor && ['warn', 'Thiếu nhà cung cấp'],
+  const flags = [l.stale && ['warn', 'Nguồn đã thay đổi'], cut.has(l.id) && ['crit', 'Vượt trần'],
     noPrice && ['warn', 'Chưa có giá dự toán']].filter(Boolean);
   const pills = [...flags.map(([t, w]) => spPill(t, w)), l.appliedCode ? `${spPill('ok', 'Đã tạo')} ${spRefLink(l.appliedCode)}` : ''].filter(Boolean).join(' ');
   // a line with no warning has no health verdict (na), not AN TOÀN; the first warning's words go on the row

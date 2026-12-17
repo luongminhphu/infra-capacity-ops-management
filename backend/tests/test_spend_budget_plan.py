@@ -144,13 +144,17 @@ def test_workflow_apply_actuals_and_revision(app_, admin):
     plan = ap.post(f"/api/spend/plans/{pid}/approve").json()
     assert plan["status"] == "approved" and plan["approvedBy"] == "approver1"
     assert ed.post(f"/api/spend/plans/{pid}/apply").status_code == 403
+    _db = SessionLocal()
+    mark = _db.query(AuditLog.id).order_by(AuditLog.id.desc()).limit(1).scalar() or 0
+    _db.close()
     out = ap.post(f"/api/spend/plans/{pid}/apply").json()
     assert len(out["applied"]["created"]) == 2 and ap.post(f"/api/spend/plans/{pid}/apply").json()["applied"]["created"] == []
     opx = next(c for c in out["applied"]["created"] if c.startswith("OPX"))
     db = SessionLocal()
     o = db.query(OpexItem).filter_by(code=opx).one()
     assert (o.status, o.fiscal_year, o.amount_net, o.start_date) == ("planned", y, 200_000_000, D(y, 4, 1))
-    assert db.query(AuditLog).filter(AuditLog.action == "spend.plan.apply", AuditLog.detail.contains(opx)).count() == 1
+    # AuditLog survives the per-test wipe and codes restart: count only rows logged by this apply
+    assert db.query(AuditLog).filter(AuditLog.id > mark, AuditLog.action == "spend.plan.apply", AuditLog.detail.contains(opx)).count() == 1
     db.close()
 
     # Actuals: the renewal done later counts against its line; an Opex outside the plan is listed

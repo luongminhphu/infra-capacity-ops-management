@@ -24,6 +24,42 @@
 | CL | Nhân bản thiết bị Data Center (chủ SP 15/12): nút *Nhân bản* ở khung chi tiết → form Thêm điền sẵn | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "CL" |
 | AT | Loại thiết bị + quy tắc mã tài sản cho Thiết bị Data Center (chủ SP 15/12): danh mục loại (admin), cột Loại, mẫu mã tuỳ biến, đổi mã toàn bộ | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "AT" |
 | DG | Nhóm thiết bị tự định nghĩa (thêm Văn phòng) + nút xoá mã cũ cho Thiết bị DC (chủ SP 16/12) | chủ SP duyệt merge 16/12 | done (PR #360) — xem HISTORY "DG" |
+| NS | Ngân sách năm theo kỳ dịch vụ (chủ SP 17/12 duyệt thiết kế "Thiết kế luồng Capex / Opex theo kế hoạch năm"): NS-1 NCC tuỳ chọn khi Opex Dự kiến · NS-2 VAT theo kỳ + lịch thuế suất · NS-3 phân bổ theo năm tài chính, kế hoạch vs thực tế, gia hạn — mỗi bước một PR | chưa có uỷ quyền merge → chờ duyệt từng PR | NS-1 review (PR) |
+
+# PLAN NS — Ngân sách năm theo kỳ dịch vụ (17/12)
+Thiết kế đã duyệt: Claude Doc "Thiết kế luồng Capex / Opex theo kế hoạch năm". Quyết định chủ SP 17/12: ngân sách năm tính theo
+**kỳ dịch vụ** (dồn tích, chia theo kỳ VAT / năm tài chính), dòng tiền xem ở lịch thanh toán; NCC bắt buộc từ Hợp đồng / Hiệu lực;
+Capex giữ một thuế suất; lịch thuế suất admin khai; khoản cũ VAT sai sửa tay, không chuyển hàng loạt.
+## NS-1 — NCC tuỳ chọn khi Dự kiến (PR 1)
+# Mục tiêu
+Khoản Opex Dự kiến (kế hoạch) lưu được khi chưa có NCC; NCC bắt buộc khi Đang hiệu lực hoặc khi tạo hợp đồng; Áp dụng kế hoạch không bỏ dòng thiếu NCC.
+# Ngoài phạm vi
+VAT theo kỳ (NS-2), phân bổ năm (NS-3), Capex (giữ như cũ), sửa vendor của hợp đồng đã có.
+# Quyết định
+- D-NS1: `opex_items.vendor_id` nullable (model + PG `DROP NOT NULL` idempotent trong `ensure_schema`, theo mẫu `report_archive`); CHECK
+  `ck_opex_vendor_active` = `vendor_id IS NOT NULL OR status <> 'active'` (dữ liệu cũ đều có NCC → VALIDATE qua).
+- D-NS2: `service.resolve_vendor(..., required=)`; `apply_fields` bắt buộc NCC khi trạng thái sau lưu = active; khoản Dự kiến gửi NCC rỗng → NULL.
+- D-NS3: `transition` confirm / reactivate (→ active) không có NCC → 409 "Chọn nhà cung cấp trước khi …".
+- D-NS4 (Gate 1 F2): tạo hợp đồng gắn Opex: NCC = nhập tay > báo giá được chọn > NCC của khoản; không có → 400; KHÔNG ghi ngược về khoản.
+  confirm / reactivate khoản thiếu NCC: lấy NCC của các hợp đồng gắn khoản nếu đúng một NCC (audit), ngược lại 409. Helper chung với `unmark_renewed` (F4).
+- D-NS8 (F1): `dc_assets.opex_links` outerjoin NCC.
+- D-NS5: `budget_plan.apply` không bỏ dòng thiếu NCC.
+- D-NS6 (F3): nhập Excel Opex: thiếu NCC là lỗi ở vòng cuối khi trạng thái ≠ Dự kiến; không ghép chuỗi gia hạn khi NCC rỗng; chống trùng "cả hai không NCC" so `not vendorName`.
+- D-NS7: form Opex: nhãn "Nhà cung cấp" có * và `required` chỉ khi trạng thái (chọn / hiện tại) là Đang hiệu lực; ô NCC của form hợp đồng ghi "bắt buộc nếu khoản chưa có" (server 400); pill "Thiếu nhà cung cấp" ở kế hoạch đổi nghĩa (F6).
+- Rollout (quy tắc 4): pod cũ đọc NULL đã an toàn (serialize / report / home / tờ trình đều `.get` → "—"); pod cũ không ghi NULL.
+# Tiêu chí hoàn thành
+- [ ] test: tạo Dự kiến không NCC OK; tạo Hiệu lực không NCC 400; confirm không NCC 409; reactivate không NCC 409; hợp đồng không NCC 400,
+      hợp đồng có vendorName gán NCC cho khoản; apply dòng không NCC sinh Opex Dự kiến; import dòng Dự kiến không NCC OK, Hiệu lực không NCC lỗi;
+      báo cáo / Excel hiện "—"; CHECK DB chặn active + NULL.
+- [ ] `python -m pytest tests -q` pass; pyflakes file sửa; ui_audit form Opex 1440 / 390.
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| NS1-T1 | backend D-NS1…D-NS6 + test | Cao (schema, tiền) | done |
+| NS1-T2 | form Opex D-NS7 + tài liệu hướng dẫn chi tiết | Thấp | done |
+## NS-2 (phác, Gate 1 riêng): bảng `opex_periods` + `vat_rate_calendar` (admin), phép tính thuần tách kỳ theo năm tài chính + lịch VAT, số tay thắng,
+   test PureStorage 422.989.000 × 8 % + 852.971.000 × 10 % = 1.395.096.220 đ; form nhiều kỳ; dòng Ngân sách năm sau cũng tách kỳ.
+## NS-4 (đã có 2 file mẫu AOP của FAD trong uploads của thread — dữ liệu thật: chỉ đọc cấu trúc, không commit, fixture dùng số giả): nhập Excel theo mẫu FAD vào Ngân sách năm sau — yêu cầu chủ SP 17/12, làm sau NS-3.
+## NS-3 (phác, Gate 1 riêng): báo cáo / tổng quan / kế hoạch vs thực tế đọc theo kỳ rơi vào năm; dòng gia hạn tách kỳ theo lịch VAT mới.
 
 # PLAN DG — Nhóm thiết bị tự định nghĩa + xoá mã cũ (16/12) — xong, xem HISTORY "DG"
 

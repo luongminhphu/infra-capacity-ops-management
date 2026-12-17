@@ -1048,7 +1048,7 @@ async function spOpenForm(it) {
   const body = `<form id="spForm" class="sp-form" novalidate>
     <div class="src-grid">
       <label class="field"><span>Loại chi phí *</span><select name="categoryId" required>${spOpt('', '— Chọn —', v.categoryId || '')}${cats.map(c => spOpt(c.id, c.name, v.categoryId)).join('')}</select></label>
-      <label class="field"><span>Nhà cung cấp *</span><input name="vendorName" list="spVendorList" required maxlength="255" value="${esc(v.vendorName || '')}" placeholder="Gõ tên — tên mới sẽ được thêm"></label>
+      <label class="field"><span id="spVendorLbl">Nhà cung cấp</span><input name="vendorName" list="spVendorList" maxlength="255" value="${esc(v.vendorName || '')}" placeholder="Gõ tên — tên mới sẽ được thêm"></label>
       <label class="field sp-span2"><span>Nội dung dịch vụ *</span><input name="title" required maxlength="255" value="${esc(v.title || '')}" placeholder="Vd: Gia hạn bảo hành 4 máy chủ Dell R750 cụm PROD"></label>
       <label class="field"><span>Ngày bắt đầu *</span><input data-date name="startDate" required value="${esc(v.startDate || '')}"></label>
       <label class="field"><span>Ngày kết thúc *</span><input data-date name="endDate" required value="${esc(v.endDate || '')}"></label>
@@ -1083,6 +1083,14 @@ async function spOpenForm(it) {
   };
   form.amountNet.addEventListener('input', grossHint); form.vatPct.addEventListener('input', grossHint); grossHint();
   uiDateAfter(form.startDate, form.endDate);
+  // vendor is required once the item is active; a planned (budget) item may not know it yet
+  const vendorRule = () => {
+    const need = (form.status ? form.status.value : v.status) === 'active';
+    form.vendorName.required = need;
+    $('#spVendorLbl').textContent = need ? 'Nhà cung cấp *' : 'Nhà cung cấp';
+  };
+  if (form.status) form.status.addEventListener('change', vendorRule);
+  vendorRule();
   $('#spAssetAdd').onclick = () => { $('#spAssets').insertAdjacentHTML('beforeend', spAssetRow()); refreshIcons(); };
   $('#spAssets').onclick = (e) => { const b = e.target.closest('[data-sp-asset-del]'); if (b) b.parentElement.remove(); };
   spOnce('#spSave', async () => {

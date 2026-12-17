@@ -1,3 +1,23 @@
+# CHALLENGES — NS-1 NCC tuỳ chọn khi Opex Dự kiến (17/12)
+Gate 1: PASS WITH CONCERNS.
+## F1 [Blocker] `dc_assets.opex_links` INNER JOIN NCC → khoản Dự kiến không NCC biến mất khỏi phủ bảo hành — Accepted: outerjoin + test (NS1-T1).
+## F2 [Major] D-NS4 ghi NCC ngược lúc tạo hợp đồng nháp — Accepted hướng (a): không ghi ngược; tạo hợp đồng gắn Opex bắt buộc NCC (nhập > báo giá > khoản); confirm / reactivate khoản thiếu NCC lấy NCC của hợp đồng gắn nó nếu đúng một NCC, ngược lại 409. Hợp đồng gắn Capex giữ như cũ (NULL được).
+## F3 [Major] importer: thứ tự lỗi + khoá chống trùng — Accepted: không ghép chuỗi khi `vendorName` rỗng; lỗi "thiếu NCC" đặt ở vòng cuối khi trạng thái ≠ planned; chống trùng "cả hai không NCC" so bằng `not vendorName`; test ca NCC mới.
+## F4 [Minor] đường thứ ba tới active (`unmark_renewed`) + CHECK báo sai nghĩa — Accepted: helper chung cho transition / unmark_renewed; pod cũ trong lúc rollout chấp nhận (ghi PR).
+## F5 [Minor] migration — Accepted: ghi bước kiểm `pg_constraint` sau deploy vào mô tả PR; SQLite dev cũ giữ NOT NULL ghi tài liệu.
+## F6 [Minor] giao diện ngoài phạm vi — Accepted: pill "Thiếu nhà cung cấp" ở spend_plan.js đổi nghĩa (không còn bị bỏ), ô NCC hợp đồng `required` khi khoản chưa có NCC, tài liệu.
+## Q2 tờ trình với khoản không NCC — Accepted: test không in "None".
+Gate 2: PASS WITH CONCERNS.
+## G2-F1 [Major] test `opex_links` đòi None, code trả "—" — Accepted: giữ "—" ở service (frontend `esc(o.vendor)` không có fallback), sửa test.
+## G2-F2 [Major] khoản Dự kiến không NCC bị Ngừng thì ngõ cụt — Accepted (a'): Kích hoạt lại khoản không NCC trả về Dự kiến; test.
+## G2-F3 [Minor] nhập hợp đồng Excel gắn Opex không NCC — Accepted: lỗi dòng khi khoản chưa có NCC và file không ghi NCC.
+## G2-F4 [Minor] PUT thiếu khoá vendorName xoá NCC — Accepted: sửa khoản chỉ đụng NCC khi body có `vendorId` / `vendorName`; test.
+## G2-F5 [Minor] dòng lỗi thiếu NCC vẫn chiếm khoá `seen` — Deferred (ca hiếm; người dùng sửa file).
+## G2-F6 [Minor] nới assert audit — Accepted: mốc `max(AuditLog.id)` trước apply, giữ `== 1`.
+## G2-F7 [Minor] form hợp đồng chưa `required` — Rejected một phần: chỉ đổi placeholder (danh sách mã không mang NCC; server trả 400 vào ô `vendorName`), D-NS7 sửa lại.
+## G2-Q1 khoản Dự kiến không NCC rồi nhập Excel cùng nội dung + ngày có NCC → hai khoản — Accepted: cảnh báo ở xem trước, không tự gộp.
+## G2-Q2 kế hoạch đã áp dụng trước bản này: bấm Áp dụng lại sẽ tạo Opex cho dòng từng bị bỏ — ghi mô tả PR (đúng ý D-NS5).
+
 # CHALLENGES — DG Nhóm thiết bị + xoá mã cũ (16/12)
 Gate 1: BLOCK → F1 nhập lại Excel trùng (D7), F2 đổi nhóm đổi CI (D8), F3 pod cũ / rollback (D4), F4 bỏ bảng (D1), F5 nhãn thô, F6 nhóm mồ côi — Accepted hết.
 Gate 2 vòng 1: PASS WITH CONCERNS.

@@ -356,10 +356,10 @@ def test_keep_in_use_moves_devices_from_capex_replacement_to_opex_renewal(app_, 
     a1 = {a["deviceId"]: a for a in admin.get("/api/assets/dc").json()["items"]}["SAN3-A300-01"]["id"]
     assert editor.post("/api/assets/dc/decision", json={"ids": [a1], "decision": "nocover", "reason": "good"}).json() == {"updated": 1}
     out = approver.post(f"/api/spend/plans/{pid}/apply").json()["applied"]
-    opx = next(c for c in out["created"] if c.startswith("OPX-"))
     from app.spend.models import OpexAsset, OpexItem
     db = SessionLocal()
-    oid = db.query(OpexItem.id).filter_by(code=opx).scalar()
+    # lines without a vendor are created now (planned), so pick the Opex of the extend line by its title
+    oid = db.query(OpexItem.id).filter(OpexItem.code.in_(out["created"]), OpexItem.title == ext["title"]).scalar()
     assert db.query(OpexAsset).filter_by(opex_id=oid).count() == 2
     db.close()
     items = {a["deviceId"]: a for a in admin.get("/api/assets/dc").json()["items"]}
