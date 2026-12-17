@@ -361,6 +361,9 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
 
     now = dt.datetime.utcnow()
     heads = {g["name"]: i for i, g in enumerate(parsed["groups"], 1)}     # FAD heading -> its place in the file
+    stored = {}                                                           # heading as the column keeps it -> heading
+    for g in heads:
+        stored.setdefault(g[:255], g)
 
     def place(l: BudgetPlanLine, group: Optional[str]) -> None:
         """Heading the line is listed under; none (or the unnamed part above the first heading) clears it."""
@@ -377,9 +380,10 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
         l.updated_at, l.updated_by = now, user.username
         bp.clear_base_changed(l)
         bp.line_amounts(l, plan)
+    reset_ids = {l.id for l in reset}
     for l in ctx["lines"]:      # kept from an earlier file: same heading gets this file's place, a heading gone is cleared
-        if l.id not in amount and l not in reset and l.fad_group:
-            place(l, next((g for g in heads if g and g[:255] == l.fad_group), None))
+        if l.id not in amount and l.id not in reset_ids and l.fad_group:
+            place(l, stored.get(l.fad_group))
     for l in reset:
         l.l8_code, l.amount_mode = None, "auto"
         place(l, None)
@@ -393,9 +397,9 @@ def commit(db, plan: BudgetPlan, data: bytes, cfg: SpendSettings, user: User, re
         l = BudgetPlanLine(plan_id=plan.id, source="fad", kind=kinds[r["group"]],
                            category_id=cat, title=r["title"][:255], start_date=ctx["start"], terms=1, base_net=r["net"],
                            uplift_pct=0, amount_mode="auto", vat_pct=ctx["vat"], priority="should", included=True, sort_order=order,
-                           l8_code=r["l8Text"][:255], fad_group=r["group"][:255] or None, fad_order=heads[r["group"]] if r["group"] else None,
-                           detail=f"FAD · {r['group']} · dòng {r['row']}"[:1000],
+                           l8_code=r["l8Text"][:255], detail=f"FAD · {r['group']} · dòng {r['row']}"[:1000],
                            updated_at=now, updated_by=user.username)
+        place(l, r["group"])
         bp.line_amounts(l, plan)
         db.add(l)
     stats = {"added": len(adds), "updated": len(amount), "reset": len(reset), "skipped": skipped, "replaced": ctx["old_fad"]}

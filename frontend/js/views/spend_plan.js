@@ -108,7 +108,7 @@ function bpRender() {
   // worst first (over the ceiling, then warned), then in the plan, then the bigger amount: a wide screen opens the first row
   const flagged = lines.map(l => ({ l, ...bpLineFlags(l, cut) })).sort((x, y) => uiLevelCmp(x.level, y.level) || y.l.included - x.l.included || y.l.amountGross - x.l.amountGross);
   // after a FAD AOP import the rows sit under the file's headings, in file order (sort is stable: worst first within a heading)
-  const byFad = p.lines.some(l => l.fadGroup);
+  const byFad = bpState.byFad = p.lines.some(l => l.fadGroup);
   if (byFad) flagged.sort((x, y) => (x.l.fadOrder ?? Infinity) - (y.l.fadOrder ?? Infinity));
   bpState.shown = flagged;       // the rows the export button takes, in screen order
   const anyLv = flagged.some(x => x.level !== 'na');      // no warning anywhere: no level column at all
@@ -117,7 +117,7 @@ function bpRender() {
       <span class="hm-t">${esc(l.title)}</span>
       <span class="hm-r"><b>${spMoney(l.amountGross)}</b>${esc(l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch')}</span>
       <span class="hm-m">${esc([BP_SOURCE[l.source], l.startDate ? spDate(l.startDate) : ''].filter(Boolean).join(' · '))}${l.l8Code ? ` ${uiTag('L8', `Mã L8: ${l.l8Code}`)}` : ''}</span></li>`;
-  const heads = byFad && flagged.some(x => x.l.fadGroup) ? [...new Set(flagged.map(x => x.l.fadOrder ?? ''))] : [''];   // by place, not name: same screen order as `flagged`
+  const heads = byFad ? [...new Set(flagged.map(x => x.l.fadOrder ?? ''))] : [''];   // by place, not name: same screen order as `flagged`
   const rows = heads.map(o => {
     const items = flagged.filter(x => (x.l.fadOrder ?? '') === o);
     const g = items[0].l.fadGroup;
@@ -425,9 +425,8 @@ function bpBind() {
     const xb = e.target.closest('[data-bp-lines-xlsx]');
     if (xb) {
       const group = bpState.group === 'all' ? '' : BP_SOURCE[bpState.group];
-      const fad = bpState.shown.some(x => x.l.fadGroup);
       return uiExportList({ btn: xb, filename: `ICO_Ke_hoach_FY${p.fiscalYear}`, title: `Kế hoạch FY ${p.fiscalYear}`,
-        cols: [{ key: 'title', label: 'Dòng kế hoạch' }, { key: 'source', label: 'Nguồn' }, { key: 'start', label: 'Ngày bắt đầu' }, { key: 'amount', label: 'Sau VAT (đ)', fmt: 'int' }, { key: 'state', label: 'Ưu tiên / trạng thái' }, ...(fad ? [{ key: 'fadGroup', label: 'Đề mục FAD' }] : [])],
+        cols: [{ key: 'title', label: 'Dòng kế hoạch' }, { key: 'source', label: 'Nguồn' }, { key: 'start', label: 'Ngày bắt đầu' }, { key: 'amount', label: 'Sau VAT (đ)', fmt: 'int' }, { key: 'state', label: 'Ưu tiên / trạng thái' }, ...(bpState.byFad ? [{ key: 'fadGroup', label: 'Đề mục FAD' }] : [])],
         rows: bpState.shown.map(({ l, first }) => ({ title: l.title, source: BP_SOURCE[l.source] || l.source, start: l.startDate ? spDate(l.startDate) : '', amount: Number(l.amountGross) || 0,
           state: l.included ? first || BP_PRIORITY[l.priority] : 'Ngoài kế hoạch', fadGroup: l.fadGroup || '' })),
         notes: [['Kế hoạch', p.name], ['Nguồn', group]] });
