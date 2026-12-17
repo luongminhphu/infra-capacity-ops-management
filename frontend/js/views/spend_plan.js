@@ -149,7 +149,7 @@ function bpRender() {
     <div class="bp-views">${spViews('data-bp-view', bpState.view, [['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']], 'Nội dung kế hoạch')}</div>
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
     ${uiListPage({ title: 'Các dòng kế hoạch', actions: groups + uiXlsxButton('data-bp-lines-xlsx'),
-      sub: `${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch (cần lý do).' : 'Bấm một dòng để xem chi tiết.'} Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).`,
+      sub: `${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch.' : 'Bấm một dòng để xem chi tiết.'} Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).`,
       split: `<section class="hm-split cp-split sp-split" aria-label="Các dòng kế hoạch">
       <div class="hm-list">${rows ? `<ul class="hm-rows${anyLv ? '' : ' no-lv'}" id="bpList" role="listbox" tabindex="0" aria-label="Các dòng kế hoạch">${rows}</ul>
         <div class="hm-hint"><span>${lines.length} dòng</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>` : uiEmpty('Không có dòng nào.')}</div>
