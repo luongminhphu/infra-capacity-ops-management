@@ -1,3 +1,23 @@
+# CHALLENGES — DC5 Báo cáo thiết bị dùng từ 5 năm (18/12)
+Gate 1: PASS WITH CONCERNS, không Blocker.
+## F1 [Major] Dùng tiếp còn hạn nhưng HW không active vẫn "theo dõi" — Accepted: extend + HW active → Xem lại khi đến hạn; extend + HW không active → "Dùng tiếp — mua / gia hạn bảo hành HW", Bắt buộc; nocover → "Không mua bảo hành …", Xem lại; không ngày xem lại thì không in "đến".
+## F2 [Major] "không còn bảo hành" gộp expired / none / planned; mâu thuẫn Dell OME — Accepted: ưu tiên giữ Bắt buộc (khớp plan_suggestions must), chữ theo trạng thái (none = ghép hợp đồng hoặc thay; planned = bảo hành mới bắt đầu dd/mm/yyyy); Dell OME còn hạn → thêm ghi chú "Dell còn bảo hành đến …, chưa ghép Opex" (Q1 mặc định an toàn).
+## F3 [Major] seed_demo thêm ngày lan sang Inbox / sự kiện / Kế hoạch; 1 trang khó đầy — Accepted: không sửa seed_demo; test_pdf_fill đặt ngày + quyết định ở cuối `_generate` (như `_batched_review`), render dc-aged sau cùng; PDF có khối tóm tắt + bảng theo nhóm + trạng thái rỗng.
+## F4 [Major] thiết bị thiếu ngày biến mất — Accepted: ghi chú "N thiết bị thiếu ngày đưa vào sử dụng" (summary unknown) ở PDF + Excel.
+## F5 [Major] PDF lưu Kho báo cáo scope general lộ mã hợp đồng — Accepted: PDF luôn opex_detail=False; mã hợp đồng chỉ ở Excel cho người xem được Chi phí. Lỗi sẵn có của hardware-pdf → Hoãn.
+## F6 [Minor] đếm theo qty — Accepted + test qty=3.
+## F7 [Minor] recommend chép extended_until — Accepted: listing() phát `keptUntil`.
+## F8 [Minor] nhãn ưu tiên — Accepted: Bắt buộc / Nên có (như Kế hoạch năm sau) / Xem lại khi đến hạn.
+## Q2 bộ lọc Owner — toàn tổ chức như Tổng hợp tài sản, không lọc owner.
+Gate 2: PASS WITH CONCERNS, không Blocker.
+## G2-F1 [Major] chú giải PDF nói planned = Nên có — Accepted: sửa chú giải (planned = Bắt buộc, replace còn bảo hành = Nên có).
+## G2-F2 [Major] `_dmy` chép `pdf_kit.short_date` — Accepted ở PDF; `_dmy` trong dc_assets giữ (module thuần không import pdf_kit).
+## G2-F3 [Minor] KPI không ai đọc — Accepted: bỏ replace / kept / undecided.
+## G2-F4 [Minor] extend + planned ghi "cần mua bảo hành" — Accepted: ghi "bảo hành mới chưa bắt đầu" + test.
+## G2-F5 [Minor] Excel viết cứng 5 năm — Accepted: theo limitMonths.
+## G2-F6 [Minor] câu tổng kết + tài liệu — Accepted.
+## Opus (xem PDF demo): bỏ cột Vị trí, site vào dòng nhỏ dưới tên thiết bị (tên không bị cắt chữ).
+
 # CHALLENGES — DG Nhóm thiết bị + xoá mã cũ (16/12)
 Gate 1: BLOCK → F1 nhập lại Excel trùng (D7), F2 đổi nhóm đổi CI (D8), F3 pod cũ / rollback (D4), F4 bỏ bảng (D1), F5 nhãn thô, F6 nhóm mồ côi — Accepted hết.
 Gate 2 vòng 1: PASS WITH CONCERNS.

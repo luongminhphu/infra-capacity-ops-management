@@ -26,6 +26,9 @@
 | DG | Nhóm thiết bị tự định nghĩa (thêm Văn phòng) + nút xoá mã cũ cho Thiết bị DC (chủ SP 16/12) | chủ SP duyệt merge 16/12 | done (PR #360) — xem HISTORY "DG" |
 | NS | Ngân sách năm theo kỳ dịch vụ (chủ SP 17/12 duyệt thiết kế "Thiết kế luồng Capex / Opex theo kế hoạch năm"): NS-1 NCC tuỳ chọn khi Opex Dự kiến · NS-2 VAT theo kỳ + lịch thuế suất · NS-3 phân bổ theo năm tài chính, kế hoạch vs thực tế, gia hạn — mỗi bước một PR | chưa có uỷ quyền merge → chờ duyệt từng PR | NS-1 merged #361 (60bbda6) · NS-2 review (PR) |
 | FG | Nhóm Dòng kế hoạch theo đề mục file AOP của FAD (chủ SP 17/12 chọn trên thẻ: mỗi đề mục có tổng tiền, dòng ICO nhận số FAD cũng vào đề mục đó) | chủ SP uỷ quyền merge 17/12 15:10 ("Merge PR vào main sau khi xong") | done (PR) — xem HISTORY "FG" |
+| DC5 | Báo cáo thiết bị Data Center dùng từ 5 năm (chủ SP 18/12): danh sách + đánh giá + đề xuất thay thế, PDF / Excel, nút trên trang + Trung tâm báo cáo | chủ SP duyệt merge 18/12 | done (PR #368) — xem HISTORY "DC5" |
+
+# PLAN DC5 — Báo cáo thiết bị dùng từ 5 năm (18/12) — xong, xem HISTORY "DC5"
 
 # PLAN NS — Ngân sách năm theo kỳ dịch vụ (17/12) — NS-1…NS-4 xong, xem HISTORY "NS"
 

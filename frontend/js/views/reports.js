@@ -335,6 +335,8 @@ const RPT_ACTIONS = {
   'lic-os': { label: 'Hệ điều hành guest (Excel)', run: () => rptLicense(() => licExportOs(), st => st.inv) },
   'as-pdf': { label: 'Tổng hợp tài sản & license (PDF)', run: () => api.licensing.assetSummaryPdf.download({}, 'ICO_Tong_hop_tai_san.pdf') },
   'as-xlsx': { label: 'Tổng hợp tài sản & license (Excel)', run: () => api.licensing.assetSummaryXlsx.download({}, 'ICO_Tong_hop_tai_san.xlsx') },
+  'dc-aged-pdf': { label: 'Thiết bị DC dùng từ 5 năm (PDF)', run: () => api.dcAssets.agedPdf.download({}, 'ICO_Thiet_bi_tren_5_nam.pdf') },
+  'dc-aged-xlsx': { label: 'Thiết bị DC dùng từ 5 năm (Excel)', run: () => api.dcAssets.agedXlsx.download({}, 'ICO_Thiet_bi_tren_5_nam.xlsx') },
   'racks-pdf': { label: 'Rack & điện (PDF)', run: () => api.racks.reportPdf.download({}, 'ICO_Rack_dien.pdf') },
   'racks-xlsx': { label: 'Rack & điện (Excel)', run: () => api.racks.reportXlsx.download({}, 'ICO_Rack_dien.xlsx') },
   'racks-elevation-pdf': { label: 'Bản vẽ mặt tủ (PDF)', run: () => api.racks.elevationPdf.download({}, 'ICO_Ban_ve_mat_tu.pdf') },

@@ -162,6 +162,8 @@ function dcRender(openSheet) {
       actions: `${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-dc-add><i data-lucide="plus"></i>Thêm thiết bị</button>
         <button class="btn btn-primary btn-sm" type="button" data-dc-import><i data-lucide="upload"></i>Nhập Excel</button>
         <button class="btn btn-secondary btn-sm" type="button" data-dc-kinds><i data-lucide="tags"></i>Loại & mã tài sản</button>` : ''}
+        <button class="btn btn-secondary btn-sm" type="button" data-dc-aged="agedPdf" data-tip="Báo cáo thiết bị dùng từ ${limitY} năm: đánh giá và đề xuất thay thế"><i data-lucide="file-text"></i>≥ ${limitY} năm PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-dc-aged="agedXlsx" data-tip="Báo cáo thiết bị dùng từ ${limitY} năm: đánh giá và đề xuất thay thế"><i data-lucide="sheet"></i>≥ ${limitY} năm Excel</button>
         <button class="btn btn-ghost btn-sm" type="button" data-dc-reload><i data-lucide="refresh-cw"></i>Tải lại</button>`, bar, split })}
     ${dcKpis(d.summary, d)}
     ${dcWarrantyHtml(dcState.warranty)}`;
@@ -647,6 +649,8 @@ function dcBind() {
   mount.addEventListener('click', async (e) => {
     const xl = e.target.closest('[data-dc-xlsx], [data-dc-wxlsx]');
     if (xl) { await (xl.hasAttribute('data-dc-xlsx') ? dcExport(xl) : dcWarrantyExport(xl)); return; }
+    const aged = e.target.closest('[data-dc-aged]');
+    if (aged) { api.dcAssets[aged.dataset.dcAged].download(); return; }
     if (e.target.closest('[data-dc-reload]')) { mount.innerHTML = uiLoading(); await dcLoad(); dcRender(); return; }
     if (e.target.closest('[data-dc-import]')) { dcImportDialog(); return; }
     if (e.target.closest('[data-dc-add]')) { dcForm(null); return; }
