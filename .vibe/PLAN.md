@@ -26,6 +26,41 @@
 | DG | Nhóm thiết bị tự định nghĩa (thêm Văn phòng) + nút xoá mã cũ cho Thiết bị DC (chủ SP 16/12) | chủ SP duyệt merge 16/12 | done (PR #360) — xem HISTORY "DG" |
 | NS | Ngân sách năm theo kỳ dịch vụ (chủ SP 17/12 duyệt thiết kế "Thiết kế luồng Capex / Opex theo kế hoạch năm"): NS-1 NCC tuỳ chọn khi Opex Dự kiến · NS-2 VAT theo kỳ + lịch thuế suất · NS-3 phân bổ theo năm tài chính, kế hoạch vs thực tế, gia hạn — mỗi bước một PR | chưa có uỷ quyền merge → chờ duyệt từng PR | NS-1 merged #361 (60bbda6) · NS-2 review (PR) |
 | FG | Nhóm Dòng kế hoạch theo đề mục file AOP của FAD (chủ SP 17/12 chọn trên thẻ: mỗi đề mục có tổng tiền, dòng ICO nhận số FAD cũng vào đề mục đó) | chủ SP uỷ quyền merge 17/12 15:10 ("Merge PR vào main sau khi xong") | done (PR) — xem HISTORY "FG" |
+| DC5 | Báo cáo thiết bị Data Center dùng từ 5 năm (chủ SP 18/12): danh sách + đánh giá + đề xuất thay thế, PDF / Excel, nút trên trang + Trung tâm báo cáo | chưa có uỷ quyền merge → chờ duyệt | doing |
+
+# PLAN DC5 — Báo cáo thiết bị dùng từ 5 năm (18/12)
+## Mục tiêu
+Một báo cáo PDF + Excel liệt kê thiết bị Data Center đang dùng đã đủ ngưỡng tuổi (`asset_age_limit_months`, mặc định 60), mỗi
+thiết bị có đánh giá (mức + lý do như trang) và đề xuất (thay thế / dùng tiếp / quyết định lại) kèm mức ưu tiên. Nút trên trang
+Thiết bị Data Center + thẻ ở Trung tâm báo cáo (nhóm Tài sản).
+## Ngoài phạm vi
+Điểm rủi ro mới, điện năng, đơn giá; bộ lọc theo site / nhóm (báo cáo toàn tổ chức như Tổng hợp tài sản); thiết bị sắp đủ 5 năm.
+## Quyết định
+- D1: một nguồn số `dc_assets.aged_report(db, today, limit, warn, opex_detail)` dựng từ `listing()` (không tính lại tuổi / bảo hành):
+  dòng = thiết bị không thanh lý, không phải thành phần (`component`), `ageMonths ≥ limit`. PDF / Excel / route đều dùng nó.
+- D2: đề xuất = hàm thuần `recommend(item, today)` → `{action, priority, text}`, bám `plan_suggestions` (must khi không có bảo hành
+  HW đang hiệu lực):
+  - quyết định *Thay thế* → "Thay thế (đã quyết định)", ưu tiên Gấp nếu không còn bảo hành, ngược lại Nên làm;
+  - đang *Dùng tiếp* còn hạn (`extended_until`) → "Dùng tiếp đến mm/yyyy — lý do; xem lại khi đến hạn", ưu tiên Theo dõi;
+  - *Dùng tiếp* đã quá ngày xem lại → "Quá hạn xem lại từ … — quyết định lại", ưu tiên theo bảo hành;
+  - chưa quyết định, không còn bảo hành HW → "Thay thế, đưa vào Kế hoạch năm sau", Gấp;
+  - chưa quyết định, còn bảo hành → "Lên kế hoạch thay trước khi hết bảo hành dd/mm/yyyy (hoặc quyết định dùng tiếp)", Nên làm.
+  Sắp xếp: ưu tiên, rồi tuổi giảm dần.
+- D3: cột bảo hành: Opex HW (trạng thái + ngày hết, mã hợp đồng chỉ khi được xem Chi phí như trang), license / firmware, Dell OME (ngày hết
+  từ `hardware.warranty.dell_coverage` theo `norm_serial`, chỉ thông tin).
+- D4: route `GET /api/assets/dc/aged-report.pdf|xlsx`, `get_current_user` (cùng quyền với danh sách); `exports.py` nhóm `inventory`,
+  PDF `archive: True`; gen_api_client.
+- D5 (Gate 1 F3): không sửa `racks.seed_demo`; test_pdf_fill đặt ngày + quyết định ở cuối `_generate`, render dc-aged sau cùng.
+- D6 (Gate 1): xem CHALLENGES DC5 F1–F8 (nhánh đề xuất, PDF không mã hợp đồng, ghi chú thiếu ngày, qty, `keptUntil`, nhãn ưu tiên).
+## Tiêu chí
+- [ ] test `recommend` 5 nhánh + `aged_report` lọc (thanh lý, thành phần, < ngưỡng) với số cụ thể
+- [ ] test route PDF / Excel 200 + nội dung Excel đúng dòng
+- [ ] `pytest tests/test_pdf_fill.py -k dc-aged` pass; `test_report_center.py`, `test_api_catalog.py`, `test_frontend_api_usage.py` pass
+- [ ] pytest toàn bộ pass; pyflakes sạch; ui_audit 1440 / 390 trang dc + báo cáo
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| DC5-1 | backend: aged_report + recommend + report_dc_aged.py + excel_dc_aged.py + route + exports + demo + test | TB | todo |
+| DC5-2 | frontend: nút trang dc + thẻ Trung tâm báo cáo + RPT_ACTIONS + gen_api_client + tài liệu | Thấp | todo |
 
 # PLAN NS — Ngân sách năm theo kỳ dịch vụ (17/12) — NS-1…NS-4 xong, xem HISTORY "NS"
 

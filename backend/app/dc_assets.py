@@ -566,6 +566,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
         ev = evaluate(a, lk, today, limit, warn)
         bucket = age_bucket(ev["months"], limit)
         comp = is_component(a, a.parent_id in removed_ids)
+        kept = extended_until(a, today)
         if comp:                                    # D51: age / warranty follow the parent; not a device of its own in the totals
             ev = {**ev, "level": "ok", "reasons": ["Tuổi, bảo hành theo thiết bị cha"], "noData": False}
         elif a.removed:
@@ -579,7 +580,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             summary["hwActive" if ev["hw"]["state"] == "active" else "hwExpired" if ev["hw"]["state"] == "expired" else "hwNone"] += 1
             summary["licActive"] += ev["lic"]["state"] == "active"
             summary["linked"] += bool(lk)
-            summary["noCover"] += a.decision == "nocover" and extended_until(a, today) is not None
+            summary["noCover"] += a.decision == "nocover" and kept is not None
         hv = hosts.get((a.device_id or "").split(".")[0].lower()) if a.category == "server" else None
         site_code, site_from = site_code_of(a, sites, racks, by_name)
         items.append({
@@ -593,6 +594,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             "kindGroup": kind_name[a.kind]["grp"] if a.kind in kind_name else None, "assetTagPrev": a.asset_tag_prev,
             "suggestedKind": None if a.kind else suggest_kind(a, kind_list),
             "updatedBy": a.updated_by, "decision": decision_public(a),
+            "kept": kept is not None, "keptUntil": kept.isoformat() if kept is not None and kept != dt.date.max else None,
             "disposedOn": a.disposed_on.isoformat() if a.disposed_on else None,
             "ageMonths": ev["months"], "ageText": age_text(ev["months"]), "ageBucket": bucket,
             "limitDate": add_months(a.acquired_on, limit).isoformat() if a.acquired_on else None,
@@ -610,6 +612,78 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
     items.sort(key=lambda x: (x["removed"], LEVEL_RANK[x["level"]], -(x["ageMonths"] or -1)))
     return {"items": items, "summary": summary, "limitMonths": limit, "warnMonths": warn, "opexDetail": opex_detail,
             "today": today.isoformat()}
+
+
+# ---------------------------------------------------------------- devices past the age limit: report + recommendation
+HW_STATE_TEXT = {"active": "Còn hiệu lực", "planned": "Chưa bắt đầu", "expired": "Đã hết hạn", "none": "Chưa ghép hợp đồng"}
+PRIORITY_TEXT = {"must": "Bắt buộc", "should": "Nên có", "review": "Xem lại khi đến hạn"}
+_PRIORITY_RANK = {"must": 0, "should": 1, "review": 2}
+
+
+def _dmy(iso: Optional[str]) -> str:
+    return dt.date.fromisoformat(iso).strftime("%d/%m/%Y") if iso else ""
+
+
+def recommend(item: Dict[str, Any], today: dt.date) -> Dict[str, str]:
+    """Recommendation for one `listing()` item past the age limit → {priority, priorityText, text}.
+    Same rule as `plan_suggestions`: "must" whenever there is no HW warranty in force today (hw state != active, "planned"
+    included — `evaluate` makes it VƯỢT NGƯỠNG too), "should" otherwise. A kept device (extend / nocover) before its review
+    date is "review", unless extend lacks a warranty."""
+    hw, hw_end = item["hw"]["state"], item["hw"]["endDate"]
+    d = item.get("decision") or {}
+    dec = d.get("decision")
+    why = f" — {d['reasonLabel'].lower()}" if d.get("reasonLabel") else ""
+    until = f" đến {item['keptUntil'][5:7]}/{item['keptUntil'][:4]}" if item.get("keptUntil") else ""
+    tail = {"expired": f"hết bảo hành từ {_dmy(hw_end)}", "none": "chưa ghép hợp đồng bảo hành",
+            "planned": "bảo hành mới chưa bắt đầu", "active": f"còn bảo hành đến {_dmy(hw_end)}"}[hw]
+    kept = item.get("kept") and dec in KEEP_DECISIONS
+    prio = "review" if kept and (dec == "nocover" or hw == "active") else "must" if hw != "active" else "should"
+    if kept and dec == "nocover":
+        text = f"Dùng tiếp, không mua bảo hành{until}{why}; xem lại khi đến hạn"
+    elif kept:
+        text = f"Dùng tiếp{until}{why}; xem lại khi đến hạn" if hw == "active" else \
+            f"Dùng tiếp{until} — " + (tail if hw == "planned" else "cần mua / gia hạn bảo hành phần cứng")
+    elif dec == "replace":
+        text = f"Thay thế (đã quyết định); {tail}"
+    elif dec in KEEP_DECISIONS:            # review date passed
+        text = f"Quá hạn xem lại từ {_dmy(d.get('until'))} — quyết định lại; {tail}"
+    else:
+        text = {"active": f"Lên kế hoạch thay thế trước khi hết bảo hành {_dmy(hw_end)}, hoặc quyết định dùng tiếp",
+                "expired": f"Thay thế, đưa vào Kế hoạch năm sau (hết bảo hành từ {_dmy(hw_end)})",
+                "none": "Ghép hợp đồng bảo hành hoặc thay thế", "planned": "Bảo hành mới chưa bắt đầu — lên kế hoạch thay thế"}[hw]
+    dell = item.get("dellEnd")
+    if hw != "active" and dell and dell >= today.isoformat():
+        text += f". Dell còn bảo hành đến {_dmy(dell)}, chưa ghép Opex"
+    return {"priority": prio, "priorityText": PRIORITY_TEXT[prio], "text": text}
+
+
+def aged_report(db: Session, today: dt.date, limit: int, warn: int, opex_detail: bool) -> Dict[str, Any]:
+    """One source of numbers for the "devices in use past the age limit" PDF / Excel: every device that is not
+    disposed, not a component and has age ≥ limit, with the recommendation. Counts are by quantity."""
+    from .hardware.warranty import dell_coverage
+    lst = listing(db, today, limit, warn, opex_detail)
+    rows = [x for x in lst["items"] if not x["removed"] and not x["component"] and x["ageMonths"] is not None and x["ageMonths"] >= limit]
+    keys = [norm_serial(x["serial"]) for x in rows]
+    dell = dell_coverage(db, set(keys) - {""})
+    for x, key in zip(rows, keys):
+        c = dell.get(key)
+        x["dellEnd"] = c["end"].isoformat() if c else None
+        x["recommend"] = recommend(x, today)
+    rows.sort(key=lambda x: (_PRIORITY_RANK[x["recommend"]["priority"]], -x["ageMonths"], x["deviceId"] or ""))
+    q = lambda x: x["qty"] or 1  # noqa: E731
+    kp = {"devices": sum(map(q, rows)), "rows": len(rows), "noHw": sum(q(x) for x in rows if x["hw"]["state"] != "active"),
+          "oldestMonths": max((x["ageMonths"] for x in rows), default=None)}
+    for p in PRIORITY_TEXT:
+        kp[p] = sum(q(x) for x in rows if x["recommend"]["priority"] == p)
+    cats: Dict[str, Dict[str, Any]] = {}
+    for x in rows:
+        c = cats.setdefault(x["category"], {"category": x["category"], "label": x["categoryLabel"], "devices": 0, "must": 0, "should": 0,
+                                            "review": 0, "oldestMonths": 0})
+        c["devices"] += q(x)
+        c[x["recommend"]["priority"]] += q(x)
+        c["oldestMonths"] = max(c["oldestMonths"], x["ageMonths"])
+    return {"today": lst["today"], "limitMonths": limit, "opexDetail": opex_detail, "items": rows, "unknown": lst["summary"]["unknown"],
+            "kpis": kp, "byCategory": sorted(cats.values(), key=lambda c: -c["devices"])}
 
 
 # ---------------------------------------------------------------- lifecycle decision (thay thế / dùng tiếp)

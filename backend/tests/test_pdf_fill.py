@@ -48,6 +48,32 @@ def _batched_review(c):
     return pid
 
 
+def _aged_devices(c):
+    """Demo devices for the "devices past 5 years" report: start dates mixed (>= 5 years / 3-5 / < 3), one replace, one extend,
+    one nocover decision. Done after every other report was measured: the dates would otherwise leak into Inbox / events / plans."""
+    import datetime as dt
+    from app.database import SessionLocal
+    from app.models import DcAsset
+    from app.shared.identity import norm_serial
+    today = dt.date.today()
+    with SessionLocal() as db:
+        for i in range(30):                       # enough rows for a second page; asset_key demo:fill:* only exists for this report
+            sn = f"FILLSN{i:03d}"
+            db.add(DcAsset(asset_key=f"demo:fill:{i}", category=("server", "storage", "network")[i % 3], device_id=f"fill-dev-{i:02d}",
+                           brand=("Dell", "HPE", "NetApp")[i % 3], model=("PowerEdge R640", "DL380 Gen10", "AFF A300")[i % 3], serial=sn,
+                           serial_key=norm_serial(sn), asset_tag=f"HSC-FILL-{i:03d}", location="DC", business_function=f"Hệ thống {i % 4}", qty=1))
+        db.flush()
+        for n, a in enumerate(db.query(DcAsset).filter(DcAsset.parent_id.is_(None)).order_by(DcAsset.id)):
+            a.acquired_on = today - dt.timedelta(days=(2600, 2000, 1500, 900)[n % 4] + n * 7)
+        db.commit()
+    ids = [a["id"] for a in c.get("/api/assets/dc").json()["items"] if a["ageMonths"] is not None and a["ageMonths"] >= 60 and not a["component"]]
+    year = dt.date.today().year + 1
+    for ident, body in ((ids[0], {"decision": "replace"}), (ids[1], {"decision": "extend", "reason": "budget", "until": f"{year}-{today.month:02d}-01"}),
+                        (ids[2], {"decision": "nocover", "reason": "good"})):
+        r = c.post("/api/assets/dc/decision", json={"ids": [ident], **body})
+        assert r.status_code == 200, r.text
+
+
 def _generate(out):
     """Subprocess body: write pdf/<id>[-<variant>].pdf + errors.json under `out`."""
     work = tempfile.mkdtemp(prefix="ico-fill-")
@@ -110,7 +136,7 @@ def _generate(out):
                     "review-pdf": [("", {})], "evidence-pdf": [("", {"period": "2026"})],
                     "sizing-pdf": [("full", {**sz, "detail": "full"}), ("brief", {**sz, "detail": "brief"})]}
         os.makedirs(f"{out}/pdf", exist_ok=True)
-        for e in (x for x in exports.EXPORTS if x["format"] == "pdf"):
+        for e in (x for x in exports.EXPORTS if x["format"] == "pdf" and x["id"] != "dc-aged-pdf"):
             path = e["path"].replace("{code}", str(rec["renovation"]))
             if "{id}" in path:
                 path = path.replace("{id}", str(rec["review" if "/reviews/" in path else "quote" if "/quotes/" in path else "plan" if "/plans/" in path
@@ -140,6 +166,13 @@ def _generate(out):
                 open(f"{out}/pdf/review-pdf-{variant}.pdf", "wb").write(r.content)
             except Exception as ex:  # noqa: BLE001
                 errors[f"review-pdf-{variant}"] = repr(ex)[:300]
+        try:
+            _aged_devices(c)
+            r = c.get("/api/assets/dc/aged-report.pdf")
+            assert r.status_code == 200 and r.content.startswith(b"%PDF"), f"{r.status_code} {r.text[:150]}"
+            open(f"{out}/pdf/dc-aged-pdf.pdf", "wb").write(r.content)
+        except Exception as ex:  # noqa: BLE001
+            errors["dc-aged-pdf"] = repr(ex)[:300]
     json.dump(errors, open(f"{out}/errors.json", "w"), ensure_ascii=False)
 
 

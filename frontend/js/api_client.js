@@ -276,6 +276,8 @@
   api.dcAssets = {
     'listAssets': _apiFn('GET', '/assets/dc', [], 'dcAssets.listAssets'),
     'createAsset': _apiFn('POST', '/assets/dc', [], 'dcAssets.createAsset'),
+    'agedPdf': _apiFn('GET', '/assets/dc/aged-report.pdf', [], 'dcAssets.agedPdf'),
+    'agedXlsx': _apiFn('GET', '/assets/dc/aged-report.xlsx', [], 'dcAssets.agedXlsx'),
     'makeAssetCode': _apiFn('POST', '/assets/dc/asset-code', [], 'dcAssets.makeAssetCode'),
     'saveCodeRule': _apiFn('PUT', '/assets/dc/asset-code-rule', [], 'dcAssets.saveCodeRule'),
     'createCategory': _apiFn('POST', '/assets/dc/categories', [], 'dcAssets.createCategory'),

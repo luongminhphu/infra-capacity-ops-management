@@ -15,6 +15,7 @@ PUT    /api/assets/dc/asset-code-rule          — lưu mẫu mã tài sản (ad
 POST   /api/assets/dc/asset-code               — sinh mã cho một thiết bị, không ghi (admin)
 POST   /api/assets/dc/recode                   — đổi mã toàn bộ: xem trước / áp (admin)
 POST   /api/assets/dc/kinds/apply-suggestions  — gán loại theo gợi ý (admin)
+GET    /api/assets/dc/aged-report.pdf · .xlsx   — báo cáo thiết bị dùng từ 5 năm + đề xuất (mọi người dùng; mã hợp đồng chỉ ở Excel cho người xem Chi phí)
 File .xlsx tối đa 10 MB."""
 import json
 
@@ -28,6 +29,7 @@ from sqlalchemy.orm import Session
 from .. import dc_assets, inbox
 from ..config import get_settings
 from ..database import get_db
+from ..downloads import attachment, stamp
 from ..features import get_features
 from ..models import AuditLog, DcAsset, User
 from ..racks.models import DcSite
@@ -48,6 +50,23 @@ def _opex_detail(db: Session, user: User) -> bool:
 def list_assets(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     s = get_settings()
     return dc_assets.listing(db, today_vn(), s.asset_age_limit_months, s.asset_age_warn_months, _opex_detail(db, user))
+
+
+def _aged(db: Session, detail: bool) -> Dict[str, Any]:
+    s = get_settings()
+    return dc_assets.aged_report(db, today_vn(), s.asset_age_limit_months, s.asset_age_warn_months, detail)
+
+
+@router.get("/aged-report.pdf", summary="Tải PDF thiết bị dùng từ 5 năm")
+def aged_pdf(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..report_dc_aged import build_pdf
+    return attachment(build_pdf(_aged(db, False), user.display_name or user.username), f"ICO_Thiet_bi_tren_5_nam_{stamp()}.pdf")
+
+
+@router.get("/aged-report.xlsx", summary="Tải Excel thiết bị dùng từ 5 năm")
+def aged_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..excel_dc_aged import build_xlsx
+    return attachment(build_xlsx(_aged(db, _opex_detail(db, user))), f"ICO_Thiet_bi_tren_5_nam_{stamp()}.xlsx")
 
 
 @router.get("/warranty-check", summary="Đối chiếu bảo hành Dell (OME) với Opex")
