@@ -44,3 +44,6 @@
 - 17/12 NS-2 sửa giao diện bảng Kỳ VAT (lệch hàng, cột bị cắt; chủ SP báo): table-layout fixed, ô căn trên, thẻ dưới 600 px. Bỏ Gate 1 / 2: chỉ CSS + nhãn, kiểm Playwright 1440 / 390.
 - 17/12 Kế hoạch năm sau: bỏ chọn dòng không cần lý do (chủ SP), thanh chọn kế hoạch thẳng hàng (select aria-label). Bỏ Gate: bỏ một kiểm tra + UI nhỏ.
 - 17/12 FG nhóm Dòng kế hoạch theo đề mục FAD: Gate 1 PASS WITH CONCERNS (F1–F6 Accepted), Gate 2 PASS WITH CONCERNS (5 Minor, 4 sửa). /simplify: gộp quy tắc vào `place()`, tra đề mục theo tên đã lưu, Excel theo thứ tự đề mục; bỏ qua: chuyển thứ tự đề mục lên `budget_plans` (thiết kế đã chốt 2 cột).
+
+- 18/12 DC5: Gate 1 (F1–F8 nhận, Q2 toàn tổ chức) + Gate 2 (G2-F1…F6 sửa); /simplify sửa 6 điểm (recommend gọn, _cover/_note, short_date, age_text, HW_STATE 'Đã hết hạn', norm_serial một lần); bỏ qua: PRIORITY_TEXT dùng chung với budget_plan, Excel cột theo spec một danh sách, listing() chế độ nhẹ, demo seed cho test_pdf_fill (chủ ý, D5).
+- 18/12 DC5: security review không phát hiện; pytest 3279 pass / 7 skip.
