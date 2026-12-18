@@ -1284,11 +1284,7 @@ def save_manual(db: Session, a: Optional[DcAsset], d: Dict[str, Any], username: 
     cat = str(d.get("category") or "")
     if cat not in category_labels(db) and cat != (a.category if a else None):   # an orphan group (after a restore) stays editable
         raise ImportError_("Chọn nhóm thiết bị.")
-    acquired, ok = parse_date(d.get("acquiredOn"))
-    if not ok:
-        raise ImportError_("Ngày đưa vào dùng không hợp lệ (dd/mm/yyyy).")
-    if acquired and acquired > dt.date.today() + dt.timedelta(days=366):
-        raise ImportError_("Ngày đưa vào dùng ở quá xa trong tương lai.")
+    acquired = _acquired(d.get("acquiredOn"))
     rec = {f: txt(f) for f in _LIMITS}
     rec["deviceId"] = txt("deviceId", required=True)
     if not serial_key(rec["serial"]) and not rec["assetTag"]:
@@ -1307,18 +1303,9 @@ def save_manual(db: Session, a: Optional[DcAsset], d: Dict[str, Any], username: 
     if "slot" in d:
         link["slot"] = _text(d["slot"])[:32] or None
     if "siteId" in d:
-        sid = d["siteId"]
-        if sid in (None, ""):
-            link["site_id"] = None
-        elif isinstance(sid, bool) or not str(sid).strip().isdecimal() or len(str(sid).strip()) > 10 or not db.get(DcSite, int(sid)):
-            raise ImportError_("Địa điểm (Site) không có trong danh mục.")
-        else:
-            link["site_id"] = int(sid)
+        link["site_id"] = _site_id(db, d["siteId"])
     if "kind" in d:
-        k = _text(d["kind"]).upper()
-        if k and k not in {x["code"] for x in kinds(db)}:
-            raise ImportError_("Loại thiết bị không có trong danh mục.")
-        link["kind"] = k or None
+        link["kind"] = _kind_code(db, d["kind"])
     # An untagged device keeps the group segment of its key: changing the group in the form must not change the CI.
     key_cat = a.asset_key.split(":", 2)[1] if a is not None and a.asset_key.startswith("sn:") else cat
     key = asset_key(key_cat, rec["serial"], rec["assetTag"], rec["deviceId"])
@@ -1346,10 +1333,9 @@ def _parent_id(db: Session, a: Optional[DcAsset], v: Any) -> Optional[int]:
     """Validated parent id (one level only); None / "" detaches."""
     if v in (None, ""):
         return None
-    if isinstance(v, bool) or not isinstance(v, (int, str)) or not str(v).strip().isdecimal() or len(str(v).strip()) > 10 \
-            or int(v) > 2 ** 31 - 1:                # INTEGER column: a bigger id cannot exist
+    pid = _int_id(v)
+    if pid is None:
         raise ImportError_("Thiết bị cha không hợp lệ.")
-    pid = int(v)
     if a is not None and pid == a.parent_id:
         return pid                                  # unchanged: keep the link even when the parent was decommissioned since
     if a is not None and pid == a.id:
@@ -1367,3 +1353,141 @@ def _parent_id(db: Session, a: Optional[DcAsset], v: Any) -> Optional[int]:
 
 
 _LABELS = {"deviceId": "tên thiết bị (ID)", "serial": "SN", "assetTag": "asset tag"}
+
+
+def _int_id(v: Any) -> Optional[int]:
+    """An int (not bool) or a digit string that fits an INTEGER id column; None when it is not one."""
+    if isinstance(v, bool) or not isinstance(v, (int, str)) or not str(v).strip().isdecimal() or len(str(v).strip()) > 10 \
+            or int(v) > 2 ** 31 - 1:                # INTEGER column: a bigger id cannot exist
+        return None
+    return int(v)
+
+
+def _site_id(db: Session, v: Any) -> Optional[int]:
+    """Validated site id; None / "" = no site (the rack's or the location's)."""
+    if v in (None, ""):
+        return None
+    sid = _int_id(v)
+    if sid is None or not db.get(DcSite, sid):
+        raise ImportError_("Địa điểm (Site) không có trong danh mục.")
+    return sid
+
+
+def _kind_code(db: Session, v: Any) -> Optional[str]:
+    k = _text(v).upper()
+    if k and k not in {x["code"] for x in kinds(db)}:
+        raise ImportError_("Loại thiết bị không có trong danh mục.")
+    return k or None
+
+
+def _acquired(v: Any) -> Optional[dt.date]:
+    d, ok = parse_date(v)
+    if not ok:
+        raise ImportError_("Ngày đưa vào dùng không hợp lệ (dd/mm/yyyy).")
+    if d and d > dt.date.today() + dt.timedelta(days=366):
+        raise ImportError_("Ngày đưa vào dùng ở quá xa trong tương lai.")
+    return d
+
+
+# ---------------------------------------------------------------- bulk edit (one value set applied to many devices)
+BULK_MAX_IDS = 2000
+BULK_COLS = {"category": "category", "business": "business_function", "env": "env", "bizType": "biz_type", "brand": "brand",
+             "kind": "kind", "siteId": "site_id", "acquiredOn": "acquired_on", "location": "location", "notes": "notes"}
+BULK_FIELD = {c: f for f, c in BULK_COLS.items()}
+_BULK_TEXT = ("business", "env", "bizType", "brand", "location")
+
+
+def bulk_ids(raw: Any) -> List[int]:
+    """Validated unique ids (1..2000 entries; an int, not bool, or a digit string). Never truncates silently."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= BULK_MAX_IDS:
+        raise ImportError_(f"Chọn từ 1 đến {BULK_MAX_IDS} thiết bị.")
+    out = [_int_id(v) for v in raw]
+    if None in out:
+        raise ImportError_("Danh sách thiết bị có giá trị không hợp lệ.")
+    return list(dict.fromkeys(out))
+
+
+def bulk_values(db: Session, fields: Any, notes_mode: str = "append") -> Dict[str, Any]:
+    """Validate the enabled fields once and return {column: value}. A notes value is the text to append in
+    "append" mode. Raises ImportError_ (Vietnamese message)."""
+    if not isinstance(fields, dict) or not fields:
+        raise ImportError_("Bật ít nhất một trường cần sửa.")
+    unknown = sorted(set(fields) - set(BULK_COLS))
+    if unknown:
+        raise ImportError_(f"Trường không được sửa hàng loạt: {', '.join(unknown)}.")
+    out: Dict[str, Any] = {}
+    for f, v in fields.items():
+        col = BULK_COLS[f]
+        if f == "category":
+            if str(v or "") not in category_labels(db):
+                raise ImportError_("Chọn nhóm thiết bị.")
+            out[col] = str(v)
+        elif f in _BULK_TEXT:
+            out[col] = _text(v)[:_LIMITS[f]] or None
+        elif f == "kind":
+            out[col] = _kind_code(db, v)
+        elif f == "siteId":
+            out[col] = _site_id(db, v)
+        elif f == "acquiredOn":
+            out[col] = _acquired(v)
+            if out[col] is None:
+                raise ImportError_("Ngày đưa vào dùng không được để trống khi sửa hàng loạt.")
+        else:                                       # notes
+            t = _text(v)
+            if len(t) > _LIMITS["notes"]:
+                raise ImportError_(f"Ghi chú tối đa {_LIMITS['notes']} ký tự.")
+            if notes_mode == "append" and not t:
+                raise ImportError_("Nhập đoạn ghi chú cần thêm.")
+            out[col] = t or None
+    return out
+
+
+def bulk_diff(assets: Iterable[DcAsset], vals: Dict[str, Any], notes_mode: str = "append") -> List[Dict[str, Any]]:
+    """Pure: per device the columns whose new value differs. Devices without a change are left out."""
+    out, too_long = [], []
+    for a in assets:
+        changes: Dict[str, List[Any]] = {}
+        for col, new in vals.items():
+            old = getattr(a, col)
+            if col == "notes" and notes_mode == "append":
+                o = old or ""
+                if o == new or o.endswith("; " + new):
+                    continue                        # pressing Apply twice must not append twice
+                new = f"{o}; {new}" if o else new
+                if len(new) > _LIMITS["notes"]:
+                    too_long.append(a.device_id or a.asset_tag or str(a.id))
+                    continue
+            if (old or None) == (new or None):
+                continue
+            changes[BULK_FIELD[col]] = [old, new]
+        if changes:
+            out.append({"id": a.id, "deviceId": a.device_id, "assetTag": a.asset_tag, "removed": bool(a.removed), "changes": changes})
+    if too_long:
+        more = f" và {len(too_long) - 5} máy khác" if len(too_long) > 5 else ""
+        raise ImportError_(f"Ghi chú vượt {_LIMITS['notes']} ký tự ở: {', '.join(too_long[:5])}{more}.")
+    return out
+
+
+def bulk_warnings(diff: List[Dict[str, Any]], assets_by_id: Dict[int, DcAsset], today: dt.date, limit: int) -> Dict[str, int]:
+    """Number of devices touched by each side effect the preview must name."""
+    w = {"plan": 0, "rackSite": 0, "cmdbGroup": 0, "recode": 0, "component": 0}
+    for d in diff:
+        a, ch = assets_by_id[d["id"]], d["changes"]
+        if not d["removed"] and a.parent_id is None and ch.keys() & {"category", "business", "acquiredOn"}:
+            dates = ch.get("acquiredOn", [a.acquired_on])
+            # estimate: a plan year can end up to ~24 months ahead (plan_suggestions uses the plan's year_end)
+            w["plan"] += any(x and months_between(x, today) >= limit - 24 for x in dates)
+        w["component"] += "acquiredOn" in ch and a.parent_id is not None
+        w["rackSite"] += "siteId" in ch and a.rack_id is not None
+        w["cmdbGroup"] += any(x in ("server", "storage") for x in ch.get("category", ()))
+        w["recode"] += bool(ch.keys() & {"kind", "siteId", "acquiredOn"} and a.asset_tag)
+    return w
+
+
+def bulk_apply(assets_by_id: Dict[int, DcAsset], diff: List[Dict[str, Any]], username: str) -> None:
+    """Write a diff from bulk_diff. Identity (asset_key), imported_at and disposed_on stay as they are."""
+    for d in diff:
+        a = assets_by_id[d["id"]]
+        for f, (_, new) in d["changes"].items():
+            setattr(a, BULK_COLS[f], new)
+        a.updated_by = username

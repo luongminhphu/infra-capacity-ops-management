@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## BE — Sửa hàng loạt Thiết bị Data Center (18/12/2026, PR chờ duyệt)
+**M** Admin chọn nhiều thiết bị → *Sửa hàng loạt* → bật trường → xem trước cũ → mới → áp dụng; `POST /api/assets/dc/bulk-update` (`require_admin`, `dryRun`).
+**QĐ** 10 trường `dc_assets.BULK_COLS` (Nhóm, Chức năng, Môi trường, Khối, Hãng, Loại, Site, Ngày, Vị trí, Ghi chú); không sửa hàng loạt ID / SN / asset tag / số lượng / tình trạng / Model (chủ SP 18/12: khoá mẫu W / kg rack) / thiết bị cha / rack. Trống = None, trừ Nhóm + Ngày. Ghi chú *Thêm vào cuối* không nối đôi, > 500 → 400. Audit một dòng `dc_assets.bulk_update` có giá trị cũ của mọi máy (đường quay lại duy nhất). Cảnh báo xem trước: Kế hoạch năm sau (ước lượng `limit - 24` tháng), site theo rack, CMDB nhóm, đổi mã, thành phần. Validator dùng chung `_int_id` / `_site_id` / `_kind_code` / `_acquired` với `save_manual`.
+**Mở** (1) Hoàn tác một lần sửa (hiện chỉ đọc audit). (2) Thiết bị nhóm "mồ côi" (sau khôi phục) bị bulk từ chối khi bật Nhóm, `save_manual` thì cho giữ. (3) Cảnh báo Kế hoạch là ước lượng, chưa dùng `year_end` thật của `budget_plan`.
+
 ## DC5 — Báo cáo thiết bị Data Center dùng từ 5 năm (18/12/2026, PR #368)
 **M** PDF + Excel thiết bị đang dùng ≥ `asset_age_limit_months`: bảo hành (Opex theo SN, Dell OME tham khảo), mức + lý do, quyết định, đề xuất + ưu tiên; nút trang Thiết bị DC + Trung tâm báo cáo.
 **QĐ** `dc_assets.aged_report` = một nguồn số (gọi `listing()` một lần); `recommend()` thuần: must khi không có bảo hành HW hiệu lực hôm nay (planned cũng must, khớp `plan_suggestions` / `evaluate`), should khi còn bảo hành, review khi Dùng tiếp còn hạn (extend có bảo hành, nocover); `listing()` phát `kept` / `keptUntil`. PDF luôn `opex_detail=False` (Kho báo cáo scope chung); mã hợp đồng chỉ ở Excel cho người xem Chi phí. Không sửa `racks.seed_demo`; `test_pdf_fill` thêm thiết bị cũ ở cuối `_generate` và render dc-aged sau cùng. Toàn tổ chức, không lọc owner.

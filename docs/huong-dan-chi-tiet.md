@@ -742,6 +742,11 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
   - Nhập lại cùng file không tạo trùng (nhận diện theo asset tag). Tuỳ chọn *Đánh dấu đã thanh lý các thiết bị không có trong file*.
 - **Thêm thiết bị / Sửa** (quản trị viên): nhập tay từng thiết bị cùng các trường như file Excel. Cần tên (ID) và SN hoặc
   asset tag. Thiết bị nhập tay không bị lần nhập Excel đánh dấu thanh lý.
+- **Sửa hàng loạt** (quản trị viên): đánh dấu nhiều thiết bị → *Sửa hàng loạt*, bật từng trường muốn đổi rồi *Xem trước* (bảng cũ → mới theo từng thiết bị, kèm cảnh báo về Kế hoạch năm sau, rack, nhóm sổ CI, asset tag) và *Áp dụng*.
+  - Được đổi: Nhóm, Chức năng, Môi trường, Khối, Hãng, Loại thiết bị, Địa điểm (Site), Ngày đưa vào dùng, Vị trí, Ghi chú (thêm vào cuối hoặc thay toàn bộ).
+  - Không được đổi: tên, SN, asset tag, số lượng, tình trạng, model, thiết bị cha.
+  - Trường đã bật mà để trống là xoá giá trị (trừ Nhóm và Ngày). Mỗi lần áp dụng ghi nhật ký kiểm toán kèm giá trị cũ.
+  - Thiết bị đến từ Excel: lần nhập sau ghi đè Nhóm, Chức năng, Môi trường, Khối, Hãng, Ngày, Vị trí, Ghi chú theo file.
 - **Nhân bản** (quản trị viên, khung chi tiết): mở form *Thêm thiết bị* chép nhóm, chức năng, môi trường, khối, hãng, model,
   vị trí, thiết bị cha (khi còn dùng) và ngày đưa vào dùng của thiết bị đang xem; tên, SN, asset tag, vị trí trong thiết bị và ghi chú để trống,
   số lượng = 1. Không chép quyết định vòng đời, vị trí rack, thành phần. Lưu xong trang chọn luôn thiết bị mới (xoá bộ lọc nếu nó che).
