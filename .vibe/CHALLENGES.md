@@ -1,3 +1,23 @@
+# CHALLENGES — BE Sửa hàng loạt Thiết bị DC (18/12)
+Gate 1 (fable-critic): PASS WITH CONCERNS, không Blocker
+- C-01 [Major] Đổi Nhóm / Chức năng / Ngày xáo dòng Kế hoạch năm sau (khoá (category, business), sourceId = min id) → Accepted: xem trước cảnh báo số máy bị ảnh hưởng; không sửa budget_plan.
+- C-02 [Major] Model là khoá mẫu W / kg của Rack & điện → Chủ SP chọn bỏ Model khỏi sửa hàng loạt đợt này (18/12).
+- C-03 [Major] Ghi chú nối > 500 → lỗi PostgreSQL; nối đôi khi bấm lại → Accepted: kiểm độ dài, 400 có tên máy; bỏ qua máy đã có đoạn thêm.
+- C-04 [Major] Audit chỉ 50 giá trị cũ → Accepted: ghi đủ giá trị cũ mọi máy.
+- C-05 [Minor] Ngữ nghĩa trống → Accepted: trống = None, cấm xoá Ngày / Nhóm.
+- C-06 [Minor] Nhóm đổi liên kết CMDB; Site vô hiệu khi ở rack; đổi mã lần sau → Accepted: câu cảnh báo trong xem trước.
+- C-07 [Minor] Đường dẫn /api/assets/dc, 400 thay cắt im lặng, diff thuần không rollback, không chép nhánh disposed_on → Accepted.
+- Q2 thành phần tính tuổi theo máy cha → ghi rõ trong xem trước.
+- A2 rebase sau thread "báo cáo trên 5 năm" trước khi code.
+Gate 2 (fable-critic): PASS WITH CONCERNS, không Blocker / Major.
+- G2-F1 [Minor] cảnh báo Kế hoạch lệch plan_suggestions → Accepted: nới `limit - 24` (ước lượng), bỏ thành phần.
+- G2-F2 [Minor] thành phần tính tuổi theo cha chưa báo → Accepted: warnings.component + uiNote.
+- G2-F3 [Minor] Áp dụng khác bản xem trước → Accepted: báo số khác bản xem trước.
+- G2-F4 [Minor] diff rỗng vẫn ghi audit → Accepted: trả sớm.
+- G2-F5 [Minor] `.dc-bulk{flex:none}` → Rejected: cần để nút bấm được ở 390 px; ui_audit 1440 + 390 sạch.
+- G2-F6 [Minor] test hở → Accepted: test_gate2_edges (ngày xa, dryRun chuỗi, id trùng, không ghi audit khi rỗng, old notes / ngày, thành phần).
+- G2-Q1 bật Nhóm nhận nhóm đầu → Accepted: option "— Chọn nhóm —" (server từ chối trống); Loại / Site trống = xoá, xem trước hiện rõ.
+
 # CHALLENGES — DC5 Báo cáo thiết bị dùng từ 5 năm (18/12)
 Gate 1: PASS WITH CONCERNS, không Blocker.
 ## F1 [Major] Dùng tiếp còn hạn nhưng HW không active vẫn "theo dõi" — Accepted: extend + HW active → Xem lại khi đến hạn; extend + HW không active → "Dùng tiếp — mua / gia hạn bảo hành HW", Bắt buộc; nocover → "Không mua bảo hành …", Xem lại; không ngày xem lại thì không in "đến".

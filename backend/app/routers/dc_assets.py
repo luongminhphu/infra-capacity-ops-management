@@ -5,6 +5,7 @@ GET    /api/assets/dc                          — danh sách + tuổi + bảo h
 POST   /api/assets/dc/import/preview           — đọc file Excel, không ghi (admin)
 POST   /api/assets/dc/import/commit?markMissing — ghi các dòng hợp lệ trong một giao dịch (admin)
 POST   /api/assets/dc · PUT /api/assets/dc/{id} — thêm / sửa tay một thiết bị (admin)
+POST   /api/assets/dc/bulk-update              — sửa hàng loạt 10 trường của tối đa 2000 thiết bị; dryRun = xem trước (admin)
 POST   /api/assets/dc/decision                 — quyết định Thay thế / Dùng tiếp (admin hoặc Biên tập Chi phí)
 DELETE /api/assets/dc/{id}                     — xoá một thiết bị (admin)
 GET    /api/assets/dc/kinds                    — loại thiết bị + mẫu mã tài sản (mọi người dùng)
@@ -92,6 +93,33 @@ def warranty_check(user: User = Depends(get_current_user), db: Session = Depends
             "items": items}
 
 
+@router.post("/bulk-update", summary="Sửa hàng loạt thiết bị Data Center")
+def bulk_update(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                db: Session = Depends(get_db)):
+    mode = data.get("notesMode", "append")
+    if mode not in ("append", "replace") or not isinstance(data.get("dryRun", False), bool):
+        raise HTTPException(400, "Tham số notesMode hoặc dryRun không hợp lệ.")
+    try:
+        ids = dc_assets.bulk_ids(data.get("ids"))
+        vals = dc_assets.bulk_values(db, data.get("fields"), mode)
+        found = {a.id: a for a in db.query(DcAsset).filter(DcAsset.id.in_(ids)).all()}
+        diff = dc_assets.bulk_diff(found.values(), vals, mode)
+    except dc_assets.ImportError_ as exc:
+        raise HTTPException(400, str(exc))
+    out = {"unchanged": len(found) - len(diff), "missing": len(ids) - len(found)}
+    if data.get("dryRun"):
+        return {"changes": diff, **out, "warnings": dc_assets.bulk_warnings(diff, found, today_vn(), get_settings().asset_age_limit_months)}
+    if not diff:
+        return {"updated": 0, **out}
+    dc_assets.bulk_apply(found, diff, user.username)
+    new = {dc_assets.BULK_FIELD[c]: v for c, v in vals.items()}
+    _audit(request, db, user, "dc_assets.bulk_update",
+           {"fields": new, "notesMode": mode, "count": len(diff), "old": {d["id"]: {f: c[0] for f, c in d["changes"].items()} for d in diff}})
+    db.commit()
+    inbox.invalidate()
+    return {"updated": len(diff), **out}
+
+
 @router.post("/import/preview", summary="Xem trước nhập danh sách thiết bị từ Excel")
 async def preview(request: Request, file: UploadFile = File(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     data = await read_upload(request, file, MAX_BYTES)
@@ -160,7 +188,7 @@ PREVIEW_ROWS = 500
 
 def _audit(request: Request, db: Session, user: User, action: str, detail: Dict[str, Any]) -> None:
     db.add(AuditLog(username=user.username, action=action, client_ip=request.client.host if request.client else None,
-                    detail=json.dumps(detail)))
+                    detail=json.dumps(detail, default=str)))
 
 
 def _kind_write(request: Request, db: Session, user: User, action: str, code: str, fn):

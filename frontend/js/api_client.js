@@ -280,6 +280,7 @@
     'agedXlsx': _apiFn('GET', '/assets/dc/aged-report.xlsx', [], 'dcAssets.agedXlsx'),
     'makeAssetCode': _apiFn('POST', '/assets/dc/asset-code', [], 'dcAssets.makeAssetCode'),
     'saveCodeRule': _apiFn('PUT', '/assets/dc/asset-code-rule', [], 'dcAssets.saveCodeRule'),
+    'bulkUpdate': _apiFn('POST', '/assets/dc/bulk-update', [], 'dcAssets.bulkUpdate'),
     'createCategory': _apiFn('POST', '/assets/dc/categories', [], 'dcAssets.createCategory'),
     'removeCategory': _apiFn('DELETE', '/assets/dc/categories/{code}', ['code'], 'dcAssets.removeCategory'),
     'updateCategory': _apiFn('PUT', '/assets/dc/categories/{code}', ['code'], 'dcAssets.updateCategory'),

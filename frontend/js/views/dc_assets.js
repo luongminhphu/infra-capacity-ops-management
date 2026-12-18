@@ -183,6 +183,7 @@ function dcBulkBar() {
   const n = dcState.sel.size;
   bar.innerHTML = n ? `<span><b>${fmtInt(n)}</b> thiết bị đã chọn</span>
       <button class="btn btn-primary btn-sm" type="button" data-dc-bulk>Cập nhật quyết định</button>
+      ${uiIsAdmin() ? '<button class="btn btn-secondary btn-sm" type="button" data-dc-edit>Sửa hàng loạt</button>' : ''}
       <button class="btn btn-ghost btn-sm" type="button" data-dc-clear>Bỏ chọn</button>`
     : '<span class="muted-sub">Đánh dấu ô đầu dòng để quyết định cho nhiều thiết bị cùng lúc.</span>';
   bar.classList.toggle('active', n > 0);
@@ -202,6 +203,110 @@ function dcBulkDecision() {
   const names = items.slice(0, 4).map(a => a.deviceId || a.serial).join(', ') + (items.length > 4 ? ` và ${items.length - 4} thiết bị khác` : '');
   dcDecisionForm({ title: `Quyết định — ${fmtInt(ids.length)} thiết bị`, subtitle: names, base: { ids }, current: null,
     onDone: async () => { dcState.sel.clear(); await dcLoad(); dcRender(); } });
+}
+
+/* Bulk edit (admin): switch on the fields to change, preview old → new per device, then apply. Same rules as the server (dc_assets.BULK_COLS). */
+const DC_BE_LABEL = { category: 'Nhóm', business: 'Chức năng', env: 'Môi trường', bizType: 'Khối', brand: 'Hãng', kind: 'Loại thiết bị',
+  siteId: 'Địa điểm (Site)', acquiredOn: 'Ngày đưa vào dùng', location: 'Vị trí', notes: 'Ghi chú' };
+const DC_BE_ROWS = 300;
+function dcBulkEdit() {
+  const ids = [...dcState.sel];
+  if (!ids.length) return;
+  const all = dcState.data.items, items = all.filter(a => dcState.sel.has(a.id));
+  const visible = new Set(dcFiltered(all).map(a => a.id));
+  const hidden = items.filter(a => !visible.has(a.id)).length;
+  const names = items.slice(0, 4).map(dcName).join(', ') + (items.length > 4 ? ` và ${items.length - 4} thiết bị khác` : '');
+  const kindList = dcKinds(), siteList = (dcState.kinds && dcState.kinds.sites) || [];
+  const on = (k) => `<span><input type="checkbox" data-be-on="${k}" aria-label="Đổi ${esc(DC_BE_LABEL[k])}"> ${esc(DC_BE_LABEL[k])}</span>`;
+  const inp = (k, extra = '') => `<label class="field">${on(k)}<input id="dcb_${k}" disabled ${extra}></label>`;
+  const sel = (k, options) => `<label class="field">${on(k)}<select id="dcb_${k}" disabled>${options}</select></label>`;
+  uiPanelDialog(`Sửa hàng loạt — ${fmtInt(ids.length)} thiết bị`, `
+    <p class="muted-sub">${esc(names)}${hidden ? ` · ${fmtInt(hidden)} thiết bị đang bị bộ lọc ẩn` : ''}</p>
+    <div id="dcbForm">
+      <div class="form-grid-aligned dc-form">
+        ${sel('category', dcOpt('', '— Chọn nhóm —') + dcCats().map(([c, t]) => dcOpt(c, t)).join(''))}
+        ${inp('business', 'maxlength="128"')}
+        ${inp('env', 'maxlength="16" list="dcEnvList"')}
+        ${inp('bizType', 'maxlength="32"')}
+        ${inp('brand', 'maxlength="64"')}
+        ${dcState.kinds ? sel('kind', dcOpt('', '— Chưa phân loại —') + kindList.map(k => dcOpt(k.code, k.name)).join('')) : ''}
+        ${dcState.kinds ? sel('siteId', dcOpt('', '— Theo rack / vị trí —') + siteList.map(x => dcOpt(x.id, `${x.code} — ${x.name}`)).join('')) : ''}
+        ${inp('acquiredOn', 'data-date')}
+        ${inp('location', 'maxlength="128"')}
+        <label class="field sp-span2">${on('notes')}<span class="dc-tag-row"><input id="dcb_notes" maxlength="500" disabled>
+          <select id="dcbMode" disabled aria-label="Cách ghi chú"><option value="append">Thêm vào cuối</option><option value="replace">Thay toàn bộ</option></select></span></label>
+      </div>
+      <datalist id="dcEnvList"><option value="PROD"><option value="BETA"><option value="UAT"><option value="DEV"></datalist>
+      <p class="muted-sub dc-form-help">Chỉ trường đã bật mới đổi; bật mà để trống là xoá giá trị (trừ Nhóm và Ngày). Thiết bị đến từ Excel: lần nhập sau ghi đè Nhóm, Chức năng, Môi trường, Khối, Hãng, Ngày, Vị trí, Ghi chú. Không sửa hàng loạt tên, SN, asset tag, số lượng, tình trạng, model, thiết bị cha.</p>
+    </div>
+    <div id="dcbPrev" class="hidden"></div>`,
+  `<span class="src-spacer"></span><span id="dcbAct1"><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+     <button class="btn btn-primary btn-sm" type="button" id="dcbPreview">Xem trước</button></span>
+   <span id="dcbAct2" class="hidden"><button class="btn btn-ghost btn-sm" type="button" id="dcbBack">Quay lại</button>
+     <button class="btn btn-primary btn-sm" type="button" id="dcbApply">Áp dụng</button></span>`);
+  const msg = $('#spDialogMsg'), form = $('#dcbForm'), prev = $('#dcbPrev');
+  $$('[data-be-on]', form).forEach(c => {
+    c.onchange = () => {
+      const k = c.dataset.beOn;
+      $(`#dcb_${k}`).disabled = !c.checked;
+      if (k === 'notes') $('#dcbMode').disabled = !c.checked;
+    };
+  });
+  const show = (preview) => {
+    form.classList.toggle('hidden', preview); prev.classList.toggle('hidden', !preview);
+    $('#dcbAct1').classList.toggle('hidden', preview); $('#dcbAct2').classList.toggle('hidden', !preview);
+    uiSetStatus(msg, '');
+  };
+  const body = (dryRun) => {
+    const fields = {};
+    $$('[data-be-on]', form).forEach(c => {
+      if (!c.checked) return;
+      const k = c.dataset.beOn, v = $(`#dcb_${k}`).value.trim();
+      fields[k] = k === 'siteId' ? (v ? Number(v) : null) : v;
+    });
+    return { ids, fields, notesMode: $('#dcbMode').value, dryRun };
+  };
+  const view = (f, v) => v === null || v === undefined || v === '' ? '—'
+    : f === 'siteId' ? ((siteList.find(x => x.id === v) || {}).name || v)
+    : f === 'kind' ? ((kindList.find(x => x.code === v) || {}).name || v)
+    : f === 'category' ? dcCatName(v) : f === 'acquiredOn' ? dcDate(v) : v;
+  let expected = 0;
+  $('#dcbPreview').onclick = async () => {
+    const b = body(true);
+    if (!Object.keys(b.fields).length) { uiSetStatus(msg, 'Bật ít nhất một trường cần sửa.', 'error'); return; }
+    if (!uiDatesValid(form)) return;
+    $('#dcbPreview').disabled = true;
+    try {
+      const r = await api.dcAssets.bulkUpdate({ body: b });
+      const w = r.warnings || {}, n = r.changes.length;
+      expected = n;
+      const warn = [[w.plan, 'đang / sắp vào Kế hoạch năm sau đổi Nhóm / Chức năng / Ngày: dòng kế hoạch đã nhập tiền có thể thành “cũ” khi làm mới.'],
+        [w.rackSite, 'đã đặt rack: site hiệu lực vẫn theo rack.'],
+        [w.cmdbGroup, 'đổi nhóm máy chủ / lưu trữ: liên kết sổ CI đổi ở lượt dựng sau.'],
+        [w.recode, 'có asset tag: lần Đổi mã toàn bộ sau có thể đề xuất mã mới.'],
+        [w.component, 'là thành phần: tuổi vẫn tính theo thiết bị cha.']]
+        .filter(([c]) => c > 0).map(([c, t]) => uiNote(`${fmtInt(c)} thiết bị ${t}`, 'warn')).join('');
+      const rows = r.changes.flatMap(d => Object.entries(d.changes).map(([f, [o, nw]]) => ({ d, f, o, nw })));
+      prev.innerHTML = `<p><b>${fmtInt(n)}</b> thiết bị sẽ đổi, ${fmtInt(r.unchanged)} không đổi${r.missing ? `, ${fmtInt(r.missing)} không còn` : ''}.</p>${warn}
+        ${rows.length ? `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Thiết bị</th><th>Trường</th><th>Cũ</th><th>Mới</th></tr></thead><tbody>
+        ${rows.slice(0, DC_BE_ROWS).map(x => `<tr><td>${esc(dcName(x.d))}${x.d.removed ? ` ${uiTag('Đã thanh lý')}` : ''}</td><td data-label="Trường">${esc(DC_BE_LABEL[x.f] || x.f)}</td>
+          <td class="wrap" data-label="Cũ">${esc(view(x.f, x.o))}</td><td class="wrap" data-label="Mới">${esc(view(x.f, x.nw))}</td></tr>`).join('')}</tbody></table></div>
+        ${rows.length > DC_BE_ROWS ? `<p class="muted-sub">… và ${fmtInt(rows.length - DC_BE_ROWS)} dòng nữa</p>` : ''}` : ''}`;
+      $('#dcbApply').disabled = !n;
+      show(true);
+    } catch (err) { uiSetStatus(msg, err.message, 'error'); }
+    $('#dcbPreview').disabled = false;
+  };
+  $('#dcbBack').onclick = () => show(false);
+  $('#dcbApply').onclick = async () => {
+    $('#dcbApply').disabled = true;
+    try {
+      const r = await api.dcAssets.bulkUpdate({ body: body(false) });
+      $('#spDialog').close();
+      dcState.sel.clear(); await dcLoad(); dcRender();
+      uiSetStatus('#dcBulk', `Đã sửa ${fmtInt(r.updated)} thiết bị.${r.updated !== expected ? ` Bản xem trước là ${fmtInt(expected)}: dữ liệu vừa đổi ở nơi khác.` : ''}`);
+    } catch (err) { uiSetStatus(msg, err.message, 'error'); $('#dcbApply').disabled = false; }
+  };
 }
 
 /* Mark the row, keep the deep link, show the device in the pane (phones: a sheet when open). */
@@ -656,6 +761,7 @@ function dcBind() {
     if (e.target.closest('[data-dc-add]')) { dcForm(null); return; }
     if (e.target.closest('[data-dc-kinds]')) { dcKindsDialog(); return; }
     if (e.target.closest('[data-dc-bulk]')) { dcBulkDecision(); return; }
+    if (e.target.closest('[data-dc-edit]')) { dcBulkEdit(); return; }
     if (e.target.closest('[data-dc-clear]')) { dcState.sel.clear(); $$('[data-dc-sel]').forEach(c => { c.checked = false; }); dcBulkBar(); return; }
     if (e.target.closest('[data-dc-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     const row = e.target.closest('[data-dc-id]');
