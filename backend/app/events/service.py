@@ -509,6 +509,8 @@ def ci_timeline(db: Session, ci_id: int, limit: int = 300) -> List[Dict[str, Any
         q = q.filter(OpsEvent.source.notin_(hidden))
     out = [event_out(e) for e in q.order_by(OpsEvent.at.desc(), OpsEvent.id.desc()).limit(limit)]
     out += _ip_points(db, ci_id, limit)              # IP held / released (đợt E6): ip_binding is already the history
+    from ..racks.service import placement_points
+    out += placement_points(db, ci_id, limit)        # DX-13: put in / moved / taken out of a rack (audit_log)
     out.sort(key=lambda e: e["at"] or "", reverse=True)
     return out[:limit]
 

@@ -1803,6 +1803,11 @@ Menu **Vận hành → Sự cố** (`#/incidents`, chi tiết `#/incidents?id=<s
 - **Bộ lọc**: trạng thái, mức, nguồn, thời gian mở; bộ lọc Owner giữ sự cố của VM thuộc hệ thống đã chọn và của host / datastore /
   cluster mà các VM đó chạy trên.
 - **Thẻ đối tượng** có mục *Timeline sự kiện* (`GET /api/ci/{id}/timeline`).
+  - DX-13: thẻ thiết bị Data Center và thẻ máy chủ vật lý / mảng storage mà thiết bị đó ghi nhận có thêm điểm *Đặt vào tủ / Dời tủ / Gỡ khỏi tủ*
+    (làn *Thay đổi*), đọc từ nhật ký thao tác (`audit_log` `racks.place`: mỗi lần đặt vị trí, nhập Excel vị trí, xoá tủ ghi một dòng cho từng thiết bị; nhập Excel / xoá tủ trước DX-13 không có dòng riêng nên không hiện). Chỉ lần đổi tủ / U mới thành điểm;
+    sửa công suất / nhánh / mặt thì không. Lịch sử giữ theo thời hạn của nhật ký thao tác (mặc định 365 ngày, Cài đặt → Lưu trữ dữ liệu).
+    Thiết bị đổi mã khi nhập lại Excel danh sách thiết bị là dòng mới: timeline của nó bắt đầu từ lần đặt / dời sau đó.
+    Điểm cũ nhất còn trong nhật ký luôn đọc là *Đặt vào* (trước đó không rõ); thanh lý thiết bị không tạo điểm *Gỡ khỏi tủ*.
 - Lưu `ops_event` 13 tháng; sự cố giữ lại để làm thống kê.
 - API: `GET /api/incidents`, `/api/incidents/stats`, `/api/incidents/{id}`, `POST /api/incidents/{id}/ack|assign|resolve`.
 

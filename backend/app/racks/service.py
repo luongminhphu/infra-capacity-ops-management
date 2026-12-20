@@ -1,21 +1,22 @@
 """Rack & điện: one source of numbers for the page, the PDF and the Excel (N5-3). Reads dc_rack + the placed
 dc_assets (declared power) and, per server (serial_key), the peak power read through OME (hw_power_state) and the PSU rating (hw_part_state)."""
 import datetime as dt
+import json
 import re
 from collections import Counter
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..dc_assets import category_labels, exclude_components, is_component
 from ..hardware.models import HwDeviceState, HwPartState, HwPowerState
-from ..models import DcAsset, utcnow
+from ..models import AuditLog, DcAsset, User, utcnow
 from ..shared.identity import is_junk_serial, norm_serial
 from ..shared.levels import worst
 from ..shared.text import norm_text, parse_number
-from ..timeutil import to_vn_date
+from ..timeutil import to_iso_utc, to_vn_date
 from . import calc, text
 from .models import DcCage, DcDeviceType, DcRack, DcRackFeed, DcRackItem, DcReservation, DcSite
 
@@ -271,10 +272,11 @@ def overflow_warnings(db: Session, r: DcRack) -> List[str]:
     return [f"{n} vượt rack {r.name} ({r.u_count} U): U cuối là {s + max(h, 1) - 1}." for n, s, h in rows if s + max(h, 1) - 1 > r.u_count]
 
 
-def delete_rack(db: Session, r: DcRack) -> None:
+def delete_rack(db: Session, r: DcRack, username: Optional[str] = None, ip: Optional[str] = None) -> None:
     # do not rely on ON DELETE SET NULL (SQLite): devices lose their position, keep the declared power
-    db.query(DcAsset).filter(DcAsset.rack_id == r.id).update(
-        {"rack_id": None, "u_start": None, "u_height": None, "face": None, "feed": None}, synchronize_session=False)
+    for a in db.query(DcAsset).filter(DcAsset.rack_id == r.id).all():
+        a.rack_id = a.u_start = a.u_height = a.face = a.feed = None
+        _place_audit(db, a, username, ip, via="rack.delete")          # DX-13: "taken out" on each device's timeline
     for m in (DcRackItem, DcRackFeed, DcReservation):            # SQLite: no FK cascade
         db.query(m).filter(m.rack_id == r.id).delete(synchronize_session=False)
     db.delete(r)
@@ -404,8 +406,26 @@ def types(db: Session) -> Dict[str, Any]:
             "suggestions": sugg}
 
 
-def place(db: Session, a: DcAsset, d: Dict[str, Any], username: str) -> List[str]:
-    """Set or clear the position of one device; returns warnings (overlap is allowed so the admin can fix it step by step)."""
+def _place_audit(db: Session, a: DcAsset, username: Optional[str], ip: Optional[str], via: Optional[str] = None) -> None:
+    """The one audit shape of a device position ("racks.place", "id" first): every path that moves a device writes it,
+    the CI timeline (placement_points) reads only this."""
+    d = {"id": a.id, "deviceId": a.device_id, "rackId": a.rack_id, "uStart": a.u_start, "uHeight": a.u_height, "face": a.face,
+         "powerW": a.power_w, "feed": a.feed}
+    if via:
+        d["via"] = via
+    db.add(AuditLog(username=username, action="racks.place", client_ip=ip, detail=json.dumps(d)))
+
+
+def place(db: Session, a: DcAsset, d: Dict[str, Any], username: str, ip: Optional[str] = None,
+          via: Optional[str] = None) -> List[str]:
+    """Set or clear the position of one device and write its audit row; returns warnings (overlap is allowed so the admin
+    can fix it step by step)."""
+    warnings = _place(db, a, d, username)
+    _place_audit(db, a, username, ip, via)
+    return warnings
+
+
+def _place(db: Session, a: DcAsset, d: Dict[str, Any], username: str) -> List[str]:
     has_power = "powerW" in d                    # a body without the key keeps the declared power; null clears it
     power = parse_int(d.get("powerW"), "Công suất khai (W)", 0, 100000, required=False)
     if d.get("rackId") in (None, ""):
@@ -686,3 +706,68 @@ def seed_demo(db: Session) -> None:
     db.add_all(DcRackItem(rack_id=r1.id, kind=k, label=lb, u_start=u, u_height=1, face=f, updated_by="demo")
                for k, lb, u, f in (("odf", "ODF-A", 42, "rear"), ("patch_panel", "PP-A", 40, "rear"),
                                    ("cable_mgmt", None, 39, "rear"), ("blank", None, 20, "front")))
+
+
+# ---------------------------------------------------------------- DX-13: placement history from the audit log
+def placement_points(db: Session, ci_id: int, limit: int) -> List[Dict[str, Any]]:
+    """Put in / moved / taken out of a rack for the DC device(s) behind CI `ci_id` (the dc_asset CI itself, or the physical
+    server / storage array it `records`), newest first, as CI timeline points. Source = the "racks.place" audit rows
+    (_place_audit; kept per retention, no history table). Each device's rows are replayed oldest first and a point is made
+    only when (rack, U) changes, so a save of power / feed alone is not a move. The title is only the place (transition
+    place / move / unplace carries the verb, INC_TRANSITION on the web)."""
+    from ..cmdb.models import Ci, CiLink
+    ci = db.get(Ci, ci_id)
+    if ci is None or ci.type not in ("dc_asset", "physical_server", "storage_array"):    # the only types a DC device records
+        return []
+    if ci.type == "dc_asset":
+        keys = [ci.source_key]
+    else:
+        keys = [k for (k,) in db.query(Ci.source_key).join(CiLink, CiLink.from_ci == Ci.id)
+                .filter(CiLink.to_ci == ci_id, CiLink.relation == "records", Ci.type == "dc_asset").limit(20)]
+    ids = {i for (i,) in db.query(DcAsset.id).filter(DcAsset.asset_key.in_(keys))} if keys else set()
+    if not ids:
+        return []
+    rows = (db.query(AuditLog.at, AuditLog.username, AuditLog.detail)
+            .filter(AuditLog.action == "racks.place", or_(*[AuditLog.detail.like(f'{{"id": {i},%') for i in ids]))
+            .order_by(AuditLog.at.desc(), AuditLog.id.desc()).limit(5000).all()[::-1])      # newest 5000, replayed oldest first
+    events = []
+    for at, who, raw in rows:
+        try:
+            d = json.loads(raw or "{}")
+        except ValueError:
+            continue
+        if d.get("id") in ids:
+            events.append((at, who, d["id"], (d.get("rackId"), d.get("uStart"), d.get("uHeight")), d.get("via")))
+    rack_ids = {e[3][0] for e in events if e[3][0] is not None}
+    names = dict(db.query(DcRack.id, DcRack.name).filter(DcRack.id.in_(rack_ids))) if rack_ids else {}
+    gone = rack_ids - set(names)
+    if gone:                                                  # a deleted rack: its name is in its delete audit
+        for (raw,) in db.query(AuditLog.detail).filter(AuditLog.action == "racks.delete",
+                                                        or_(*[AuditLog.detail.like(f'{{"id": {i},%') for i in gone])):
+            d = json.loads(raw or "{}")
+            names.setdefault(d.get("id"), d.get("name"))
+
+    def where(p) -> Optional[str]:
+        return None if p[0] is None else f"{names.get(p[0]) or f'tủ #{p[0]}'} {text.u_text({'uStart': p[1], 'uHeight': p[2]})}"
+
+    nowhere = (None, None, None)
+    now: Dict[int, Tuple] = {}                                # asset id → (rack id, uStart, uHeight) last seen
+    out = []
+    for at, who, aid, pos, via in events:
+        old = now.get(aid, nowhere)
+        now[aid] = pos
+        if pos == old:
+            continue                                          # same place: power / feed / face edit, or re-import
+        a, b = where(old), where(pos)
+        how = {"import": " · nhập Excel", "rack.delete": " (tủ bị xoá)"}.get(via, "")
+        kind, title = ("unplace", a) if b is None else ("place", b) if a is None else ("move", f"{a} → {b}")
+        out.append((at, who, aid, kind, title + how))
+    out = out[::-1][:limit]
+    if not out:
+        return []
+    who_names = dict(db.query(User.username, User.display_name).filter(User.username.in_({o[1] for o in out})))
+    label = dict(db.query(DcAsset.id, DcAsset.device_id).filter(DcAsset.id.in_(ids))) if len(ids) > 1 else {}
+    return [{"id": None, "at": to_iso_utc(at), "source": "dcim", "sourceLabel": "Vị trí vật lý", "ciId": ci_id,
+             "incidentId": None, "level": "info", "transition": kind,
+             "title": f"{label[aid]}: {title}" if label.get(aid) else title,       # several devices behind one CI: say which
+             "detail": f"bởi {who_names.get(who) or who or 'hệ thống'}"} for at, who, aid, kind, title in out]
