@@ -53,7 +53,7 @@ Một trang cho datastore, snapshot VM, alarm vCenter, mảng lưu trữ, cảm 
 
 - **Datastore sắp đầy**: cột *Dự báo đầy* tính theo tốc độ tăng gần đây.
 - **Snapshot VM**: snapshot cũ hoặc lớn làm chậm VM và tốn chỗ; xoá trên vCenter sau khi xác nhận với owner.
-- **Máy chủ Dell (OME)**: linh kiện lỗi, firmware lệch baseline, bảo hành sắp hết.
+- **Máy chủ**: linh kiện lỗi, firmware lệch baseline, bảo hành sắp hết.
 
 ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 

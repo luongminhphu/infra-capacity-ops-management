@@ -1,3 +1,22 @@
+# CHALLENGES — DX-3 Sức khoẻ OME trên sơ đồ / mặt tủ (20/12)
+Gate 1 (fable-critic): PASS WITH CONCERNS, không Blocker.
+- F1 [Major] glyph phần cứng trùng glyph "Lỗi vị trí" → Accepted: khối máy dùng icon lucide `cpu` + sr-only "Phần cứng: <mức>" (không `hm-lv`), chỉ khi bad / crit; bảng tủ cột "Phần cứng (OME)" bằng `uiPill`; danh sách / ô sơ đồ chỉ chữ đếm; mức tủ (U / điện) giữ nguyên.
+- F2 [Major] firmware lệch làm nhiễu → Accepted: tủ trả `hw.byLevel`; chữ gom chỉ đếm bad + crit ("máy lỗi phần cứng"); warn chỉ ở bảng chi tiết tủ.
+- F3 [Major] demo không chắc có máy lỗi trên tủ → Accepted: `seed_demo` xếp máy OME status != ok lên trước; test DEMO-R01 có máy lỗi.
+- F4 [Minor] đọc hw_device_state / hw_part_state hai lần → Accepted đọc hai lần (bảng nhỏ), sửa D5; `_ome()` không đổi (giữ N5).
+- F5 [Minor] alert → Accepted: GROUP BY trong SQL, ghép (nguồn, device) hoặc tag; nhãn "N cảnh báo OME trong 7 ngày".
+- F6 [Minor] dữ liệu OME cũ → Accepted: `hwAt` = captured_at cũ nhất nguồn đang khai, dòng "Phần cứng theo OME lúc …".
+- F7 [Minor] khoá mở trang máy chủ → Accepted: `hw` mang sourceKey / deviceId bản xấu nhất; lệch với thẻ khi hai nguồn cùng tag: chấp nhận.
+- Q1 → `worst` giữ nghĩa U / điện; thêm `hwWorst`, kết luận thêm câu riêng. Q2 bản vẽ tủ PDF không có glyph → Hoãn (ngoài phạm vi).
+- Dòng trùng serial: chỉ dòng đầu mang `hw` (như số đo).
+Gate 2 (fable-critic): PASS WITH CONCERNS, không Blocker. Refactor `listing` giữ hành vi, XSS sạch.
+- G2-F1 [Major] icon mất khi đổi mặt tủ (thiếu refreshIcons) → Accepted, sửa.
+- G2-F2 [Minor] nhãn nguồn Inbox "Máy chủ" mất nghĩa ở Discord / Cảnh báo → Accepted: nguồn Inbox = "Phần cứng máy chủ"; menu / tiêu đề trang = "Máy chủ" như chủ SP yêu cầu.
+- G2-F3 [Minor] JS mới + pod cũ khi rollout → Accepted: chuẩn hoá `r.hw` khi nạp.
+- G2-F4 [Minor] DB demo cũ không có máy lỗi → Accepted: kiểm trên demo mới (gắn 4 máy OME vào R01), ghi LOG.
+- G2-F5 [Minor] hwAt bỏ nguồn chưa đọc → Accepted: sửa docstring (giữ hành vi).
+- Q1 tương phản icon: dùng token trạng thái (đạt AA theo MASTER) → chấp nhận. Q2 KPI 390 px: ui_audit 1440 + 390 sạch.
+
 # CHALLENGES — BE Sửa hàng loạt Thiết bị DC (18/12)
 Gate 1 (fable-critic): PASS WITH CONCERNS, không Blocker
 - C-01 [Major] Đổi Nhóm / Chức năng / Ngày xáo dòng Kế hoạch năm sau (khoá (category, business), sourceId = min id) → Accepted: xem trước cảnh báo số máy bị ảnh hưởng; không sửa budget_plan.

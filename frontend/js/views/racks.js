@@ -24,6 +24,8 @@ async function rkLoad() {
     let d;
     try { d = await api.racks.listRacks({ query: rkQuery() }); }
     catch (err) { if (err.status !== 422 || !rkState.site || rkState.site === 'none') throw err; rkSetSite(''); d = await api.racks.listRacks(); }      // a deleted site: back to all sites
+    // shortcut: an older pod during a rollout sends no hw (DX-3 Gate 2 F3); drop once every pod runs DX-3
+    d.racks.forEach(r => { r.hw = r.hw || { faults: [] }; });
     rkState.data = d; rkState.error = null;
   } catch (err) { rkState.error = err.message; }
 }
@@ -56,6 +58,10 @@ function rkPowerBadge(r, tip = true) {
 
 const rkBar = (pct, label) => `<span class="rk-bar" role="img" aria-label="${esc(`${label}: ${pct === null ? 'chưa đủ dữ liệu' : rkPct(pct)}`)}"><i style="width:${pct === null ? 0 : Math.min(pct, 100).toFixed(1)}%"></i></span>`;
 
+/* DX-3: Dell OME health, kept apart from the U / power level. Only bad / crit devices are counted (firmware behind the
+   baseline alone is THEO DÕI and shows in the rack table only). */
+const rkHwCount = (r) => (r.hw.faults.length ? `<span class="rk-hw"><i data-lucide="cpu" aria-hidden="true"></i><span>${fmtInt(r.hw.faults.length)} máy lỗi phần cứng</span></span>` : '');
+
 /* A site filter hides the organisation-wide KPIs. */
 const rkCut = (d) => d.site !== null;
 function rkKpis(d) {
@@ -66,6 +72,8 @@ function rkKpis(d) {
     ...(rkCut(d) ? [] : [
       { label: 'Thiết bị chưa đặt rack', valueHtml: `${fmtInt(k.unplaced)}<small>thiết bị</small>`, subHtml: 'Đang dùng, chưa có vị trí' },
       { label: 'Máy OME chưa có trong danh sách DC', valueHtml: `${fmtInt(k.omeMissing)}<small>máy</small>`, subHtml: 'Ghép theo service tag' }]),
+    { label: 'Máy lỗi phần cứng', tip: 'Máy có trên tủ mà Dell OME báo linh kiện hỏng, ổ đĩa dự báo hỏng hoặc trạng thái CẢNH BÁO trở lên. Không tính vào mức U / điện của tủ.',
+      valueHtml: `${fmtInt(k.hwFaults || 0)}<small>máy</small>`, subHtml: d.hwAt ? `Theo OME lúc ${esc(uiDateTime(d.hwAt))}` : 'Chưa đọc được OME', status: k.hwFaults ? { cls: d.hwWorst, text: UI_LEVELS[d.hwWorst][1] } : null },
     { label: 'Điện kẹt', tip: 'Điện còn dùng được nhưng hết U liền (W), và U còn trống nhưng hết điện (U). Đã trừ chỗ giữ còn hạn.', valueHtml: `${fmtInt(k.strandedW)}<small>W</small>`, subHtml: `${fmtInt(k.strandedU)} U kẹt` },
     { label: 'Chỗ giữ', valueHtml: `${fmtInt(k.reservations)}<small>chỗ</small>`, subHtml: k.expiring ? `${fmtInt(k.expiring)} quá hạn hoặc sắp hết hạn` : 'Không có chỗ quá hạn / sắp hết hạn' },
   ]);
@@ -101,10 +109,10 @@ function rkFloorHtml(d, admin) {
       const r = at.get(`${row},${col}`), pos = `Hàng ${row}, Cột ${col}`;
       if (r) {
         const lv = UI_LEVELS[r.level][1], power = r.powerStatus === 'ok' ? `${fmtInt(r.totalW)} W · ${rkPct(r.pctPower)}` : '';
-        cells.push(`<button class="rk-cell" type="button" data-rk-cell="${r.id}" aria-label="${esc(`Tủ ${r.name}, ${pos}, mức ${lv}, U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}, điện ${r.powerStatus === 'ok' ? rkPct(r.pctPower) : 'chưa đủ dữ liệu'}`)}">
+        cells.push(`<button class="rk-cell" type="button" data-rk-cell="${r.id}" aria-label="${esc(`Tủ ${r.name}, ${pos}, mức ${lv}, U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}, điện ${r.powerStatus === 'ok' ? rkPct(r.pctPower) : 'chưa đủ dữ liệu'}${r.hw.faults.length ? `, ${r.hw.faults.length} máy lỗi phần cứng` : ''}`)}">
           <b class="rk-cell-t">${esc(r.name)}</b>${uiPill(r.level, lv)}
           <span class="rk-line"><span>U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}</span>${rkBar(r.pctU, 'U đã dùng')}</span>
-          <span class="rk-line">${power ? `<span>${power}</span>${rkBar(r.pctPower, 'Công suất')}` : rkPowerBadge(r, false)}</span></button>`);
+          <span class="rk-line">${power ? `<span>${power}</span>${rkBar(r.pctPower, 'Công suất')}` : rkPowerBadge(r, false)}</span>${rkHwCount(r)}</button>`);
       } else if (admin) cells.push(`<button class="rk-cell is-empty" type="button" data-rk-slot="${row},${col}" aria-label="${esc(`${pos} trống, gán tủ`)}">+ Gán tủ</button>`);
       else cells.push(`<div class="rk-cell is-empty" role="img" aria-label="${esc(`${pos} trống`)}"></div>`);
     }
@@ -131,10 +139,11 @@ function rkRender(deep) {
       <span class="hm-t">${esc(r.name)}</span><span class="hm-r"><b>${esc(UI_LEVELS[r.level][1])}</b></span>
       <span class="hm-m">${esc(r.place)}
         <span class="rk-line"><span>U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}</span>${rkBar(r.pctU, 'U đã dùng')}</span>
-        <span class="rk-line"><span>Điện ${r.pctPower === null ? '' : rkPct(r.pctPower)}</span>${rkBar(r.pctPower, 'Công suất')}${rkPowerBadge(r)}</span></span></li>`).join('');
+        <span class="rk-line"><span>Điện ${r.pctPower === null ? '' : rkPct(r.pctPower)}</span>${rkBar(r.pctPower, 'Công suất')}${rkPowerBadge(r)}</span>${rkHwCount(r)}</span></li>`).join('');
   const k = d.kpis, verdict = racks.length ? uiVerdict(d.worst, `${fmtInt(k.racks)} rack · ${fmtInt(k.freeU)} U trống`,
     k.high ? `${fmtInt(k.high)} rack ở mức theo dõi trở lên (U hoặc công suất).` : 'Mọi rack còn trong ngưỡng U và công suất.',
-    rkCut(d) ? [] : [...(k.unplaced ? [`${fmtInt(k.unplaced)} thiết bị đang dùng chưa có vị trí rack.`] : []), ...(k.omeMissing ? [`${fmtInt(k.omeMissing)} máy Dell OME chưa có trong danh sách thiết bị DC.`] : [])], 'Kết luận rack và điện') : '';
+    [...(k.hwFaults ? [`${fmtInt(k.hwFaults)} máy trên tủ lỗi phần cứng theo Dell OME: ${racks.flatMap(r => r.hw.faults.map(f => `${f.name} (${r.name} ${f.uText})`)).slice(0, 3).join(', ')}${k.hwFaults > 3 ? '…' : ''}.`] : []),
+      ...(rkCut(d) ? [] : [...(k.unplaced ? [`${fmtInt(k.unplaced)} thiết bị đang dùng chưa có vị trí rack.`] : []), ...(k.omeMissing ? [`${fmtInt(k.omeMissing)} máy Dell OME chưa có trong danh sách thiết bị DC.`] : [])])], 'Kết luận rack và điện') : '';
   mount.innerHTML = `${uiListPage({ verdict, title: 'Rack &amp; điện', sub: 'Vị trí và công suất khai tay do quản trị viên nhập; số đo công suất đọc qua Dell OME. Mức: U dùng, công suất so với kW dùng được.',
       bar: rkSiteBar(d, admin),
       actions: `${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-rk-add><i data-lucide="plus"></i>Thêm rack</button>
@@ -176,6 +185,7 @@ function rkDetail(open) {
       <td>${esc(RK_FACE[x.face] || '—')}</td><td class="num">${esc(x.uText)}</td><td class="num">${x.uHeight == null ? '—' : fmtInt(x.uHeight)}</td>
       <td class="num">${x.powerW == null ? '—' : fmtInt(x.powerW)}<span class="muted-sub">${esc(x.powerSourceText)}</span></td>
       <td class="num">${x.passive ? '—' : ['currentW', 'avgW', 'peakW'].map(f => x[f] == null ? '—' : fmtInt(x[f])).join(' / ')}</td>
+      <td class="rk-hw-cell">${x.hw ? `<a href="${esc(uiHwHref(x.hw))}">${uiLevelPill(x.hw.level)}</a>${x.hw.reasons.length ? `<span class="muted-sub">${esc(x.hw.reasons.join('; '))}</span>` : ''}${x.hw.alerts ? `<span class="muted-sub">${fmtInt(x.hw.alerts)} cảnh báo OME trong 7 ngày</span>` : ''}` : '—'}</td>
       ${admin ? `<td><button class="btn btn-ghost btn-sm" type="button" data-rk-edit="${esc(x.uid)}" aria-label="${esc(`Sửa vị trí ${x.name}`)}"><i data-lucide="pencil"></i></button></td>` : ''}</tr>`).join('');
   box.innerHTML = `${uiSheetBar('data-rk-back', 'Về danh sách rack')}
     <div class="rk-head"><div><h3 class="rk-name">${esc(r.name)}</h3><p class="muted-sub">${esc([where, r.cageId && r.location, r.notes].filter(Boolean).join(' · ') || 'Chưa ghi vị trí')}</p></div>
@@ -199,12 +209,13 @@ function rkDetail(open) {
       { label: 'Tải sàn', valueHtml: `${fmtNum(r.weightKg, 1)}<small>kg</small>`, status: r.kgLevel ? { cls: r.kgLevel, text: UI_LEVELS[r.kgLevel][1] } : null,
         subHtml: !r.maxKg ? 'Chưa khai tải sàn tối đa' : r.missingWeight ? `Thiếu số của ${fmtInt(r.missingWeight)} thiết bị` : `${rkPct(r.pctKg)} của ${fmtInt(r.maxKg)} kg` },
     ])}
+    ${r.hw.faults.length ? uiNote(`Lỗi phần cứng (Dell OME): ${r.hw.faults.map(f => `${f.name} ${f.uText}${f.reasons.length ? ` — ${f.reasons[0]}` : ''}`).join('; ')}.`, 'warn') : ''}
     ${r.errors.length ? `<div class="rk-errors" role="alert"><b>Lỗi vị trí</b><ul>${r.errors.map(e => `<li>${esc(e.text)}</li>`).join('')}</ul></div>` : ''}
     ${r.needsSplit.length ? uiNote(`${fmtInt(r.needsSplit.length)} dòng có số lượng > 1 — tách dòng để đặt rack: ${r.needsSplit.map(x => `${x.name} (${x.qty})`).join(', ')}.`, 'warn') : ''}
     <div class="rk-body"><div id="rkDiagramBox">${rkDiagram(r, admin)}</div>
       <div class="table-scroll"><table class="data-table rk-table"><thead><tr><th>Thiết bị</th><th>Loại</th><th>Mặt</th><th class="num">U</th><th class="num">Cao (U)</th><th class="num">Công suất (W)</th>
-        <th class="num">Hiện tại / TB / đỉnh (W)</th>${admin ? '<th><span class="sr-only">Sửa</span></th>' : ''}</tr></thead>
-        <tbody>${trs || uiEmptyRow(admin ? 8 : 7, 'Chưa đặt thiết bị.')}</tbody></table></div></div>
+        <th class="num">Hiện tại / TB / đỉnh (W)</th><th>Phần cứng (OME)</th>${admin ? '<th><span class="sr-only">Sửa</span></th>' : ''}</tr></thead>
+        <tbody>${trs || uiEmptyRow(admin ? 9 : 8, 'Chưa đặt thiết bị.')}</tbody></table></div></div>
     ${rkResHtml(r, admin)}`;
   refreshIcons();
 }
@@ -239,6 +250,7 @@ function rkResHtml(r, admin) {
    Only the face in rkState.face is drawn (plus "full" bodies); a blank panel is shown but does not take the U (D14). */
 function rkDiagram(r, admin) {
   const n = r.uCount, face = rkState.face, occupied = new Set(), items = [], flat = [];
+  const faulty = new Set(r.hw.faults.map(f => f.uid));
   const bad = new Set(r.errors.flatMap(e => e.deviceIds || (e.deviceId ? [e.deviceId] : [])));
   r.devices.forEach(d => {
     if (d.uStart == null || d.uHeight == null) return;
@@ -262,9 +274,10 @@ function rkDiagram(r, admin) {
   const blocks = items.map(({ d, from, to, col, cl: g }) => {
     const cls = [bad.has(d.uid) && 'is-err', d.passive && 'is-passive', d.kind === 'blank' && 'is-blank', face === 'rear' && d.face === 'full' && 'is-body'].filter(Boolean).join(' ');
     const kind = d.passive && RK_KIND[d.kind] !== d.name ? RK_KIND[d.kind] : '';
+    const hwBad = faulty.has(d.uid);
     const right = d.passive ? '' : d.face === 'full' && face === 'rear' ? 'thân máy' : d.powerW == null ? '' : `${fmtInt(d.powerW)} W`;
-    return `<${tag} class="rk-blk${cls ? ` ${cls}` : ''}" style="grid-row:${n - to + 1} / span ${to - from + 1};grid-column:${col + 1} / ${col === g.ends.length - 1 ? -1 : col + 2}" title="${esc(`${d.name} · ${d.uText}`)}"${admin ? ` data-rk-edit="${esc(d.uid)}"` : ''}>
-      ${bad.has(d.uid) ? '<span class="hm-lv lv-crit" aria-hidden="true"></span><span class="sr-only">Lỗi vị trí: </span>' : ''}<span class="rk-blk-t">${esc(d.name)}${kind ? ` <small>${esc(kind)}</small>` : ''}</span><span class="rk-blk-w">${esc(right)}</span></${admin ? 'button' : 'div'}>`;
+    return `<${tag} class="rk-blk${cls ? ` ${cls}` : ''}" style="grid-row:${n - to + 1} / span ${to - from + 1};grid-column:${col + 1} / ${col === g.ends.length - 1 ? -1 : col + 2}" title="${esc([`${d.name} · ${d.uText}`, hwBad ? `Phần cứng ${UI_LEVELS[d.hw.level][1]}: ${d.hw.reasons[0] || ''}` : ''].filter(Boolean).join('\n'))}"${admin ? ` data-rk-edit="${esc(d.uid)}"` : ''}>
+      ${bad.has(d.uid) ? '<span class="hm-lv lv-crit" aria-hidden="true"></span><span class="sr-only">Lỗi vị trí: </span>' : ''}${hwBad ? `<i class="rk-blk-hw lv-${esc(d.hw.level)}" data-lucide="cpu" aria-hidden="true"></i><span class="sr-only">${esc(`Phần cứng ${UI_LEVELS[d.hw.level][1]}: `)}</span>` : ''}<span class="rk-blk-t">${esc(d.name)}${kind ? ` <small>${esc(kind)}</small>` : ''}</span><span class="rk-blk-w">${esc(right)}</span></${admin ? 'button' : 'div'}>`;
   });
   const cells = [];
   for (let u = 1; u <= n; u++) if (!occupied.has(u)) cells.push(`<div class="rk-free" style="grid-row:${n - u + 1}"></div>`);
@@ -709,7 +722,7 @@ function rkBind(mount) {
     if ((b = t('[data-rk-face]'))) {
       rkState.face = b.dataset.rkFace;
       const r = rkRacks().find(x => x.id === rkState.sel), box = $('#rkDiagramBox');
-      if (r && box) { box.innerHTML = rkDiagram(r, uiIsAdmin()); $(`[data-rk-face="${rkState.face}"]`)?.focus(); }
+      if (r && box) { box.innerHTML = rkDiagram(r, uiIsAdmin()); refreshIcons(); $(`[data-rk-face="${rkState.face}"]`)?.focus(); }
       return;
     }
     if ((b = t('[data-rk-edit]'))) {

@@ -1943,3 +1943,10 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 
 /* Bulk edit: the on/off box sits in the field label */
 .dc-form .field > span:has(> input[type="checkbox"]){display:inline-flex;align-items:center;gap:var(--space-2);}
+
+/* DX-3: Dell OME hardware fault on a rack face / rack row — an icon, never the 4-level position-error glyph */
+.rk-hw{display:flex;align-items:flex-start;gap:var(--space-2);margin-top:2px;}
+.rk-hw svg,.rk-blk-hw{flex:none;width:14px;height:14px;color:var(--status-bad);}
+.rk-blk-hw.lv-crit{color:var(--status-crit);}
+.rk-blk-hw ~ .rk-blk-t{flex:1;}
+.rk-table td.rk-hw-cell{min-width:14rem;}

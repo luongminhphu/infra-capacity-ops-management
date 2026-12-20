@@ -121,15 +121,17 @@ def _warranty(db: Session, devs: List[HwDeviceState], today: dt.date, opex_detai
     return out
 
 
-def listing(db: Session, today: dt.date, osc=None, status: Optional[str] = None, model: Optional[str] = None,
-            warranty_days: Optional[int] = None, opex_detail: bool = False, only: Optional[tuple] = None) -> Dict[str, Any]:
-    """only=(source_key, device_id): that one server (detail page) — the same rules, without reading the fleet."""
+def health(db: Session, only: Optional[tuple] = None, devs: Optional[List[HwDeviceState]] = None) -> Dict[tuple, Dict[str, Any]]:
+    """(source_key, device_id) → {serviceTag, level, reasons, disksPredictive, fwBehind, fwChecked, baselineConfigured} of every
+    server of the configured OME sources: the one level rule (Phần cứng page, PDF / Excel, rack faces). only=(source, device):
+    that server; devs: the caller already read them (same scope)."""
     keys = _keys()
 
     def scoped(q, M):
         q = q.filter(M.source_key.in_(keys or [""]))
         return q.filter(M.source_key == only[0], M.device_id == only[1]) if only else q
-    devs = scoped(db.query(HwDeviceState), HwDeviceState).order_by(HwDeviceState.name, HwDeviceState.device_id).all()
+    if devs is None:
+        devs = scoped(db.query(HwDeviceState), HwDeviceState).all()
     issues: Dict[tuple, List[tuple]] = defaultdict(list)            # (source, device) → [(level, text)]
     for h in scoped(db.query(HwComponentHealth), HwComponentHealth).filter(HwComponentHealth.status != "ok"):
         issues[(h.source_key, h.device_id)].append((h.status, f"{SUBSYSTEM_TEXT.get(h.subsystem, h.subsystem)}: {h.detail or LEVEL_TEXT[h.status].lower()}"))
@@ -147,18 +149,9 @@ def listing(db: Session, today: dt.date, osc=None, status: Optional[str] = None,
             fw_behind[(f[0], f[1])] += 1
     baseline = {k: v for k, v in db.query(HwSourceState.source_key, HwSourceState.baseline_configured)
                 .filter(HwSourceState.source_key.in_(keys or [""]))}
-    tags = sorted({d.service_tag for d in devs if d.service_tag})
-    topo = topology(db, tags)
-    war = _warranty(db, devs, today, opex_detail)
-    resolved = osc.resolve(db) if osc is not None and osc.active else None
-    from ..scope import in_vm_scope
-    items, models = [], defaultdict(int)
+    out = {}
     for d in devs:
         k = (d.source_key, d.device_id)
-        t = topo.get(d.service_tag or "") or {"ciId": None, "hosts": [], "vms": [], "systems": []}
-        if resolved is not None and not any(in_vm_scope(resolved, {"vcenterKey": v["vcenterKey"], "vm": v["name"],
-                                                                    "instanceUuid": v["instanceUuid"]}) for v in t["vms"]):
-            continue
         reasons = []
         level = d.status
         if d.status != "ok":
@@ -172,15 +165,79 @@ def listing(db: Session, today: dt.date, osc=None, status: Optional[str] = None,
         if fw_behind.get(k):
             level = worst(level, "warn")
             reasons.append(f"{fw_behind[k]} firmware lệch baseline")
+        out[k] = {"serviceTag": d.service_tag, "level": level, "reasons": list(dict.fromkeys(reasons)), "disksPredictive": predictive.get(k, 0),
+                  "fwBehind": fw_behind.get(k, 0), "fwChecked": fw_total.get(k, 0), "baselineConfigured": baseline.get(d.source_key)}
+    return out
+
+
+ALERT_DAYS = 7                          # OME alerts shown: this window, these levels (Inbox hardware item, rack faces)
+ALERT_LEVELS = ("warn", "bad", "crit")
+
+
+def by_tag(db: Session, now: dt.datetime, devs: List[HwDeviceState]) -> Dict[str, Any]:
+    """Rack faces (DX-3): norm service tag → the worst server with it {level, reasons (≤ 3), alerts (ALERT_LEVELS OME alerts of
+    the last ALERT_DAYS days), sourceKey, deviceId}; `at` = oldest last read among the configured sources read at least once
+    (None: none read yet). devs: OME devices already read by the caller (any source; only the configured ones count)."""
+    from ..shared.identity import norm_serial
+    from sqlalchemy import func
+    keys = _keys()
+    hw = health(db, devs=[d for d in devs if d.source_key in keys])
+    since = now - dt.timedelta(days=ALERT_DAYS)
+    by_dev: Dict[tuple, int] = defaultdict(int)
+    by_src_tag: Dict[tuple, int] = defaultdict(int)
+    for src, dev, tag, n in (db.query(HwAlert.source_key, HwAlert.device_id, HwAlert.service_tag, func.count())
+                             .filter(HwAlert.source_key.in_(keys or [""]), HwAlert.at >= since, HwAlert.severity.in_(ALERT_LEVELS))
+                             .group_by(HwAlert.source_key, HwAlert.device_id, HwAlert.service_tag)):
+        if dev is not None:
+            by_dev[(src, dev)] += n
+        elif tag:
+            by_src_tag[(src, norm_serial(tag))] += n
+    tags: Dict[str, Dict[str, Any]] = {}
+    for (src, dev), h in hw.items():
+        tag = norm_serial(h["serviceTag"])
+        if not tag:
+            continue
+        row = {"level": h["level"], "reasons": h["reasons"][:3],
+               "alerts": by_dev.get((src, dev), 0) + by_src_tag.get((src, tag), 0), "sourceKey": src, "deviceId": dev}
+        cur = tags.get(tag)
+        if cur is None or LEVEL_RANK[row["level"]] < LEVEL_RANK[cur["level"]]:
+            tags[tag] = row
+    reads = [a for (a,) in db.query(HwSourceState.captured_at).filter(HwSourceState.source_key.in_(keys or [""])) if a]
+    return {"byTag": tags, "at": _iso(min(reads)) if reads else None}
+
+
+def listing(db: Session, today: dt.date, osc=None, status: Optional[str] = None, model: Optional[str] = None,
+            warranty_days: Optional[int] = None, opex_detail: bool = False, only: Optional[tuple] = None) -> Dict[str, Any]:
+    """only=(source_key, device_id): that one server (detail page) — the same rules, without reading the fleet."""
+    keys = _keys()
+
+    def scoped(q, M):
+        q = q.filter(M.source_key.in_(keys or [""]))
+        return q.filter(M.source_key == only[0], M.device_id == only[1]) if only else q
+    devs = scoped(db.query(HwDeviceState), HwDeviceState).order_by(HwDeviceState.name, HwDeviceState.device_id).all()
+    hw = health(db, only, devs)
+    tags = sorted({d.service_tag for d in devs if d.service_tag})
+    topo = topology(db, tags)
+    war = _warranty(db, devs, today, opex_detail)
+    resolved = osc.resolve(db) if osc is not None and osc.active else None
+    from ..scope import in_vm_scope
+    items, models = [], defaultdict(int)
+    for d in devs:
+        k = (d.source_key, d.device_id)
+        t = topo.get(d.service_tag or "") or {"ciId": None, "hosts": [], "vms": [], "systems": []}
+        if resolved is not None and not any(in_vm_scope(resolved, {"vcenterKey": v["vcenterKey"], "vm": v["name"],
+                                                                    "instanceUuid": v["instanceUuid"]}) for v in t["vms"]):
+            continue
+        h = hw[k]
         w = war.get(d.service_tag or "") or {}
         models[d.model or "—"] += 1
         items.append({
             "sourceKey": d.source_key, "deviceId": d.device_id, "serviceTag": d.service_tag, "name": d.name, "model": d.model,
             "idracIp": d.idrac_ip, "idracUrl": idrac_url(d.idrac_ip), "powerState": d.power_state,
             "powerText": POWER_TEXT.get(d.power_state, d.power_state), "omeStatus": d.status, "connection": d.connection,
-            "lastInventoryAt": _iso(d.last_inventory_at), "level": level, "levelText": LEVEL_TEXT[level],
-            "reasons": list(dict.fromkeys(reasons)), "disksPredictive": predictive.get(k, 0),
-            "firmware": {"behind": fw_behind.get(k, 0), "checked": fw_total.get(k, 0), "baselineConfigured": baseline.get(d.source_key)},
+            "lastInventoryAt": _iso(d.last_inventory_at), "level": h["level"], "levelText": LEVEL_TEXT[h["level"]],
+            "reasons": h["reasons"], "disksPredictive": h["disksPredictive"],
+            "firmware": {"behind": h["fwBehind"], "checked": h["fwChecked"], "baselineConfigured": h["baselineConfigured"]},
             "warranty": w, "ciId": t["ciId"], "hosts": t["hosts"], "systems": t["systems"],
             "vmCount": len(t["vms"]), "vmOn": sum(1 for v in t["vms"] if v["powerOn"])})
     total = len(items)
@@ -259,8 +316,8 @@ def card_block(db: Session, service_tag: str, today: dt.date, opex_detail: bool,
     if d is None:
         return None
     if brief:                           # model + level only (VM card): the listing rules for one server, not the detail page
-        it = listing(db, today, opex_detail=opex_detail, only=(d.source_key, d.device_id))["items"]
-        return {"model": d.model, "level": it[0]["level"] if it else None}
+        h = health(db, (d.source_key, d.device_id), [d]).get((d.source_key, d.device_id))
+        return {"model": d.model, "level": h["level"] if h else None}
     full = detail(db, d.source_key, d.device_id, today, opex_detail)
     keep = ("sourceKey", "deviceId", "name", "model", "idracIp", "idracUrl", "powerText", "level", "levelText", "reasons",
             "disksPredictive", "firmware", "warranty", "lastInventoryAt", "os", "osHostname", "subsystems")

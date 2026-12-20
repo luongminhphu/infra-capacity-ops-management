@@ -111,6 +111,7 @@ def kpis(data: Dict[str, Any]) -> Dict[str, Any]:
             "unplaced": None if data["unplaced"] is None else sum(data["unplaced"].values()),
             "omeMissing": None if data["omeMissing"] is None else len(data["omeMissing"]),
             "strandedW": sum(r["strandedW"] or 0 for r in racks), "strandedU": sum(r["strandedU"] or 0 for r in racks),
+            "hwFaults": sum(len(r["hw"]["faults"]) for r in racks),
             "reservations": sum(h["active"] for h in held), "expiring": sum(h["until"] <= soon for h in held)}
 
 
