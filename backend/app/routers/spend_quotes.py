@@ -16,11 +16,12 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import ai_platform, excel_quotes
+from .. import ai_platform, dc_assets, excel_quotes
 from ..database import get_db
 from ..features import require_feature
-from ..models import User
+from ..models import DcAsset, User
 from ..pagination import paginate
+from ..racks.models import DcRack
 from ..spend import ai, codes, files, fiscal, prices, quote_eval, quote_layout as ql, quotes as qm, service, settings as spend_settings
 from ..spend.errors import bad as _bad
 from ..spend.models import (
@@ -59,6 +60,11 @@ def _vendor_out(v: SpendVendor) -> Dict[str, Any]:
             "active": v.active}
 
 
+def _live_devices(q):
+    """DC devices in use that are not inner components (DX-9)."""
+    return dc_assets.exclude_components(q.filter(DcAsset.vendor_id.isnot(None), DcAsset.removed.is_(False)))
+
+
 @router.get("/vendor-profiles", summary="Danh sách hồ sơ nhà cung cấp")
 def list_vendor_profiles(response: Response, offset: int = Query(default=0, ge=0), limit: int = Query(default=2000, ge=1, le=5000),
                          user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
@@ -70,7 +76,8 @@ def list_vendor_profiles(response: Response, offset: int = Query(default=0, ge=0
     quotes = dict(db.query(Quotation.vendor_id, func.count(Quotation.id)).group_by(Quotation.vendor_id).all())
     won = dict(db.query(Quotation.vendor_id, func.count(Quotation.id))
                .join(QuoteRequest, QuoteRequest.selected_quotation_id == Quotation.id).group_by(Quotation.vendor_id).all())
-    return [{**_vendor_out(v), "opexTotal": int(opex.get(v.id) or 0), "capexTotal": int(capex.get(v.id) or 0),
+    devices = dict(_live_devices(db.query(DcAsset.vendor_id, func.count(DcAsset.id))).group_by(DcAsset.vendor_id).all())
+    return [{**_vendor_out(v), "devices": devices.get(v.id, 0), "opexTotal": int(opex.get(v.id) or 0), "capexTotal": int(capex.get(v.id) or 0),
              "contracts": contracts.get(v.id, 0), "quotes": quotes.get(v.id, 0), "won": won.get(v.id, 0)} for v in vendors]
 
 
@@ -86,8 +93,13 @@ def vendor_profile(vendor_id: int, user: User = Depends(require_spend("viewer"))
     qs = (db.query(Quotation, QuoteRequest).join(QuoteRequest, QuoteRequest.id == Quotation.request_id)
           .filter(Quotation.vendor_id == v.id).order_by(QuoteRequest.id.desc()).limit(100).all())
     totals = _eval_totals(db, [r.id for _, r in qs])
+    devs = (_live_devices(db.query(DcAsset, DcRack.name)).filter(DcAsset.vendor_id == v.id)
+            .outerjoin(DcRack, DcRack.id == DcAsset.rack_id).order_by(DcAsset.device_id, DcAsset.id))
     return {
         **_vendor_out(v),
+        "deviceCount": _live_devices(db.query(func.count(DcAsset.id))).filter(DcAsset.vendor_id == v.id).scalar(),
+        "devices": [{"id": a.id, "deviceId": a.device_id, "model": a.model, "serial": a.serial, "assetTag": a.asset_tag, "rackName": rack}
+                    for a, rack in devs.limit(100)],
         "opex": [{"code": o.code, "title": o.title, "fiscalYear": o.fiscal_year, "status": o.status, "amountGross": o.amount_gross,
                   "endDate": _iso(o.end_date)} for o in opex],
         "capexItems": [{"projectCode": p.code, "projectName": p.name, "fiscalYear": p.fiscal_year, "description": i.description,

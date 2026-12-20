@@ -27,6 +27,8 @@ async function dcLoad() {
   try {
     [dcState.data, dcState.warranty, dcState.kinds] = await Promise.all([api.dcAssets.listAssets(), api.dcAssets.warrantyCheck().catch(() => null),
       api.dcAssets.listKinds().catch(() => null)]);
+    // DX-9: supplier picker (form / bulk edit are admin-only); the list comes only with Chi phí access
+    dcState.vendors = uiIsAdmin() && dcState.data.vendors || null;
     dcState.error = null;
   } catch (err) { dcState.error = err.message; }
 }
@@ -90,7 +92,7 @@ function dcFiltered(items) {
     && (!dcState.age || a.ageBucket === dcState.age)
     && (!dcState.level || !a.component && (dcState.level === 'nodata' ? a.noData : a.level === dcState.level && !a.noData))      // no data is its own group, never "AN TOÀN"
     && (!dcState.onlyIssues || a.level !== 'ok')
-    && (!q || [a.deviceId, a.serial, a.assetTag, a.assetTagPrev, a.kind, a.kindName, a.brand, a.model, a.business, a.location, a.env].join(' ').toLowerCase().includes(q)));
+    && (!q || [a.deviceId, a.serial, a.assetTag, a.assetTagPrev, a.kind, a.kindName, a.brand, a.vendorName, a.model, a.business, a.location, a.env].join(' ').toLowerCase().includes(q)));
 }
 
 /* Status word of a device, shared by the list rows and the Excel. */
@@ -101,9 +103,10 @@ const DC_XLSX_COLS = [['deviceId', 'Thiết bị'], ['categoryLabel', 'Nhóm'], 
   ['decision', 'Quyết định vòng đời'], ['reasons', 'Lý do']];
 async function dcExport(btn) {
   const d = dcState.data, sel = (id) => uiSelectText($(id), { skipEmpty: true });
+  const cols = d.opexDetail ? [...DC_XLSX_COLS.slice(0, 6), ['vendorName', 'Nhà cung cấp'], ...DC_XLSX_COLS.slice(6)] : DC_XLSX_COLS;
   const rows = dcFiltered(d.items).map(a => ({ ...a, acquiredOn: a.acquiredOn ? dcDate(a.acquiredOn) : '', status: dcStatusText(a), hw: dcCovText(a.hw), license: dcCovText(a.license),
     decision: a.decision ? [a.decision.label, a.decision.reasonLabel, a.decision.until ? dcDate(a.decision.until) : '', a.decision.note].filter(Boolean).join(' · ') : '', reasons: a.reasons.join('; ') }));
-  await uiExportList({ btn, filename: 'ICO_Thiet_bi_Data_Center', title: 'Thiết bị Data Center', cols: DC_XLSX_COLS, rows,
+  await uiExportList({ btn, filename: 'ICO_Thiet_bi_Data_Center', title: 'Thiết bị Data Center', cols, rows,
     notes: [['Tìm', dcState.q.trim()], ['Nhóm thiết bị', sel('#dcCat')], ['Loại thiết bị', sel('#dcKind')], ['Trạng thái', sel('#dcLevel')], ['Tuổi thiết bị', sel('#dcAge')], ['Chỉ mục cần xử lý', dcState.onlyIssues && 'Có'],
       ['Thiết bị đã thanh lý', dcState.showRemoved && 'Có hiện']] });
 }
@@ -162,7 +165,8 @@ function dcRender(openSheet) {
   mount.innerHTML = `${uiListPage({ verdict: dcVerdict(d.summary, d) + dcKpis(d.summary, d), title: 'Danh sách thiết bị', sub: 'Nhập từ Excel. Tuổi tính từ ngày đưa vào dùng; bảo hành ghép theo serial với Opex.',
       actions: `${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-dc-add><i data-lucide="plus"></i>Thêm thiết bị</button>
         <button class="btn btn-primary btn-sm" type="button" data-dc-import><i data-lucide="upload"></i>Nhập Excel</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-dc-kinds><i data-lucide="tags"></i>Loại & mã tài sản</button>` : ''}
+        <button class="btn btn-secondary btn-sm" type="button" data-dc-kinds><i data-lucide="tags"></i>Loại & mã tài sản</button>
+        ${d.opexDetail ? '<button class="btn btn-secondary btn-sm" type="button" data-dc-vendors><i data-lucide="building-2"></i>Gán NCC theo gợi ý</button>' : ''}` : ''}
         <button class="btn btn-secondary btn-sm" type="button" data-dc-aged="agedPdf" data-tip="Báo cáo thiết bị dùng từ ${limitY} năm: đánh giá và đề xuất thay thế"><i data-lucide="file-text"></i>≥ ${limitY} năm PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-dc-aged="agedXlsx" data-tip="Báo cáo thiết bị dùng từ ${limitY} năm: đánh giá và đề xuất thay thế"><i data-lucide="sheet"></i>≥ ${limitY} năm Excel</button>
         <button class="btn btn-ghost btn-sm" type="button" data-dc-reload><i data-lucide="refresh-cw"></i>Tải lại</button>`, bar, split })}
@@ -206,7 +210,7 @@ function dcBulkDecision() {
 }
 
 /* Bulk edit (admin): switch on the fields to change, preview old → new per device, then apply. Same rules as the server (dc_assets.BULK_COLS). */
-const DC_BE_LABEL = { category: 'Nhóm', business: 'Chức năng', env: 'Môi trường', bizType: 'Khối', brand: 'Hãng', kind: 'Loại thiết bị',
+const DC_BE_LABEL = { category: 'Nhóm', business: 'Chức năng', env: 'Môi trường', bizType: 'Khối', brand: 'Hãng', vendorId: 'Nhà cung cấp', kind: 'Loại thiết bị',
   siteId: 'Địa điểm (Site)', acquiredOn: 'Ngày đưa vào dùng', location: 'Vị trí', notes: 'Ghi chú' };
 const DC_BE_ROWS = 300;
 function dcBulkEdit() {
@@ -229,6 +233,7 @@ function dcBulkEdit() {
         ${inp('env', 'maxlength="16" list="dcEnvList"')}
         ${inp('bizType', 'maxlength="32"')}
         ${inp('brand', 'maxlength="64"')}
+        ${dcState.vendors ? sel('vendorId', dcVendorOpts(null)) : ''}
         ${dcState.kinds ? sel('kind', dcOpt('', '— Chưa phân loại —') + kindList.map(k => dcOpt(k.code, k.name)).join('')) : ''}
         ${dcState.kinds ? sel('siteId', dcOpt('', '— Theo rack / vị trí —') + siteList.map(x => dcOpt(x.id, `${x.code} — ${x.name}`)).join('')) : ''}
         ${inp('acquiredOn', 'data-date')}
@@ -262,12 +267,13 @@ function dcBulkEdit() {
     $$('[data-be-on]', form).forEach(c => {
       if (!c.checked) return;
       const k = c.dataset.beOn, v = $(`#dcb_${k}`).value.trim();
-      fields[k] = k === 'siteId' ? (v ? Number(v) : null) : v;
+      fields[k] = k === 'siteId' || k === 'vendorId' ? (v ? Number(v) : null) : v;
     });
     return { ids, fields, notesMode: $('#dcbMode').value, dryRun };
   };
   const view = (f, v) => v === null || v === undefined || v === '' ? '—'
     : f === 'siteId' ? ((siteList.find(x => x.id === v) || {}).name || v)
+    : f === 'vendorId' ? dcVendorName(v)
     : f === 'kind' ? ((kindList.find(x => x.code === v) || {}).name || v)
     : f === 'category' ? dcCatName(v) : f === 'acquiredOn' ? dcDate(v) : v;
   let expected = 0;
@@ -325,6 +331,7 @@ function dcSelect(id, open, focus) {
     ${uiDl([['Loại thiết bị', dcKindText(a)], ['Nhóm · chức năng', esc([a.categoryLabel, a.business, a.env, a.bizType].filter(Boolean).join(' · '))], ['Hãng · model', esc([a.brand, a.model].filter(Boolean).join(' '))],
       ['SN · asset tag', esc([a.serial, a.assetTag, a.assetTagPrev ? `mã cũ ${a.assetTagPrev}` : ''].filter(Boolean).join(' · '))], ['Vị trí', esc(a.location)], ['Vị trí trong tủ', dcRackText(a)], ['Địa điểm (Site)', a.siteCode ? esc(a.siteCode + ({ rack: ' (theo rack)', location: ' (theo vị trí)' }[a.siteFrom] || '')) : ''],
       ['Đưa vào dùng', esc([a.acquiredOn ? dcDate(a.acquiredOn) : '', a.ageText, a.limitDate ? `đủ ${Math.round(d.limitMonths / 12)} năm ${dcDate(a.limitDate)}` : ''].filter(Boolean).join(' · '))],
+      ...(d.opexDetail ? [['Nhà cung cấp', dcVendorText(a)]] : []),
       ['Quyết định vòng đời', dcDecisionText(a.decision)], ['Bảo hành phần cứng', dcCov(a.hw, d)], ['License / firmware', dcCov(a.license, d)],
       ...dcFamilyRows(a, d.items),
       ['Nguồn', esc(`${a.manual ? 'Nhập tay' : `Excel · sheet ${a.sheet}`}${a.updatedBy ? ` · ${a.updatedBy}` : ''}`)], ['Ghi chú', esc(a.notes)]])}
@@ -497,7 +504,7 @@ function dcPartsTable(a, items) {
 
 /* Fields a clone keeps: never the identity (name / SN / tag), slot, notes, decision, Opex or rack place; one unit, in use. */
 const dcCloneOf = (a) => ({ category: a.category, kind: a.kind, business: a.business, env: a.env, bizType: a.bizType, brand: a.brand, model: a.model,
-  acquiredOn: a.acquiredOn, location: a.location, siteId: a.siteId, qty: 1, removed: false,
+  acquiredOn: a.acquiredOn, location: a.location, siteId: a.siteId, vendorId: a.vendorId, qty: 1, removed: false,
   parentId: dcState.data.items.some(x => x.id === a.parentId && !x.removed) ? a.parentId : null });      // a decommissioned parent is refused on create
 
 /* "Tạo thiết bị" from another page (Sơ đồ & tủ, Liên thông): dcForm reads groups, kinds, sites and parents from this page's
@@ -506,6 +513,41 @@ async function dcCreate(prefill, onClose) {
   if (!dcState.data) await dcLoad();
   dcForm(null, prefill);
   if (onClose) $('#spDialog').addEventListener('close', onClose, { once: true });
+}
+
+/* DX-9 supplier (spend_vendors), not the manufacturer (Hãng). Inactive vendors stay listed only when already assigned. */
+const dcVendorName = (id) => ((dcState.vendors || []).find(x => x.id === id) || {}).name || (id ? `#${id}` : '—');
+function dcVendorOpts(cur) {
+  const list = (dcState.vendors || []).filter(x => x.active || x.id === cur);
+  return `<option value="">— Chưa gán —</option>${list.map(x => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(x.shortName ? `${x.shortName} — ${x.name}` : x.name)}</option>`).join('')}`;
+}
+function dcVendorText(a) {
+  return [a.vendorId ? `<a class="inline-link" href="#/procure?vendor=${esc(a.vendorId)}">${esc(a.vendorName || `#${a.vendorId}`)}</a>`
+    : a.suggestedVendor ? '' : '<span class="muted-sub">Chưa gán</span>',
+  a.suggestedVendor ? `<span class="muted-sub">Gợi ý theo Opex đang hiệu lực: ${esc(a.suggestedVendor.name || '')}</span>` : '',
+  a.vendorMismatch ? `<span class="muted-sub">${uiTag('Lệch Opex')} Hợp đồng Opex đang hiệu lực thuộc ${esc(a.vendorMismatch)}.</span>` : ''].filter(Boolean).join(' ');
+}
+/* Fill the empty supplier of every device from its live Opex contract (never overwrites): preview, then apply. */
+async function dcVendorSuggest() {
+  let p;
+  try { p = await api.dcAssets.applyVendorSuggestions({ body: { dryRun: true } }); } catch (err) { uiAlert(err.message); return; }
+  uiPanelDialog('Gán nhà cung cấp theo gợi ý', p.total
+    ? `<p><b>${fmtInt(p.total)}</b> thiết bị chưa có nhà cung cấp sẽ được gán theo hợp đồng Opex bảo hành / license đang hiệu lực${p.total > p.items.length ? ` (hiện ${fmtInt(p.items.length)} dòng đầu)` : ''}.
+        Thiết bị đã có nhà cung cấp giữ nguyên.</p>
+      <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Thiết bị</th><th>Nhà cung cấp gợi ý</th></tr></thead><tbody>
+      ${p.items.map(i => `<tr><td>${esc(i.deviceId || `#${i.id}`)}</td><td class="wrap" data-label="Nhà cung cấp">${esc(i.vendorName || '')}</td></tr>`).join('')}</tbody></table></div>`
+    : uiNote('Không có thiết bị nào cần gán: thiết bị chưa có nhà cung cấp không có hợp đồng Opex đang hiệu lực, hoặc hợp đồng có nhiều nhà cung cấp.'),
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
+   ${p.total ? '<button class="btn btn-primary btn-sm" type="button" id="dcvOk">Áp dụng</button>' : ''}`);
+  const ok = $('#dcvOk');
+  if (ok) ok.onclick = async () => {
+    ok.disabled = true;
+    try {
+      const r = await api.dcAssets.applyVendorSuggestions({ body: { dryRun: false } });
+      $('#spDialog').close(); await dcLoad(); dcRender();
+      uiAlert(`Đã gán nhà cung cấp cho ${fmtInt(r.updated)} thiết bị.`);
+    } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); ok.disabled = false; }
+  };
 }
 
 /* Add / edit one device by hand (admin). Same fields as a row of the Excel list.
@@ -527,6 +569,7 @@ function dcForm(a, prefill, from) {
       ${dcInp('dcfEnv', 'Môi trường', v.env, 'maxlength="16" placeholder="PROD / UAT / DEV" list="dcEnvList"')}
       ${dcInp('dcfType', 'Khối', v.bizType, 'maxlength="32" placeholder="TRADING / ENT"')}
       ${dcInp('dcfBrand', 'Hãng', v.brand, 'maxlength="64"')}
+      ${dcState.vendors ? `<label class="field"><span>Nhà cung cấp</span><select id="dcfVendor">${dcVendorOpts(v.vendorId)}</select></label>` : ''}
       ${dcInp('dcfModel', 'Model', v.model, 'maxlength="128"')}
       ${dcInp('dcfSn', 'Số serial (SN)', v.serial, 'maxlength="128" autocomplete="off"')}
       <label class="field"><span>Loại thiết bị</span><select id="dcfKind">${opt('', '— Chưa phân loại —', v.kind)}${kindList.map(k => opt(k.code, k.name, v.kind)).join('')}${v.kind && !kindList.some(k => k.code === v.kind) ? opt(v.kind, v.kind, v.kind) : ''}</select></label>
@@ -553,6 +596,7 @@ function dcForm(a, prefill, from) {
       brand: g('#dcfBrand'), model: g('#dcfModel'), serial: g('#dcfSn'), assetTag: g('#dcfTag'), acquiredOn: g('#dcfDate') || null,
       location: g('#dcfLoc'), qty: Number(g('#dcfQty') || 1), removed: g('#dcfRemoved') === '1', notes: g('#dcfNotes'),
       slot: g('#dcfSlot'), ...(dcState.kinds ? { kind: g('#dcfKind'), siteId: g('#dcfSite') ? Number(g('#dcfSite')) : null } : {}),   // catalogue not loaded: leave both as saved
+      ...($('#dcfVendor') ? { vendorId: g('#dcfVendor') ? Number(g('#dcfVendor')) : null } : {}),
       ...(hasKids || !items.length ? {} : { parentId: $('#dcfParent').value ? Number($('#dcfParent').value) : null }) };
     $('#dcfSave').disabled = true;
     try {
@@ -821,6 +865,7 @@ function dcBind() {
     if (e.target.closest('[data-dc-import]')) { dcImportDialog(); return; }
     if (e.target.closest('[data-dc-add]')) { dcForm(null); return; }
     if (e.target.closest('[data-dc-kinds]')) { dcKindsDialog(); return; }
+    if (e.target.closest('[data-dc-vendors]')) { dcVendorSuggest(); return; }
     if (e.target.closest('[data-dc-bulk]')) { dcBulkDecision(); return; }
     if (e.target.closest('[data-dc-edit]')) { dcBulkEdit(); return; }
     if (e.target.closest('[data-dc-clear]')) { dcState.sel.clear(); $$('[data-dc-sel]').forEach(c => { c.checked = false; }); dcBulkBar(); return; }

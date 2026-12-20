@@ -974,6 +974,7 @@ class DcAsset(Base):
     # RD-7: one level of parent device (chassis -> controller / shelf); the FK must stay on the model for config restore
     parent_id = Column(Integer, ForeignKey("dc_assets.id", ondelete="SET NULL"), index=True)
     site_id = Column(Integer, ForeignKey("dc_site.id", ondelete="SET NULL"), index=True)      # site picked on the form (rack site wins)
+    vendor_id = Column(Integer, ForeignKey("spend_vendors.id", ondelete="SET NULL"), index=True)   # DX-9: supplier in charge (not `brand` = manufacturer)
     slot = Column(String(32))                      # "Controller A": with a parent and no rack = inner component
     kind = Column(String(8), index=True)           # dc_asset_kind.code (no FK, like dc_device_type); NULL = not classified
     asset_tag_prev = Column(String(64))            # the tag before the first bulk re-code (kept for lookup and import)

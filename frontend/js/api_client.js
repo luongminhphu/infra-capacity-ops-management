@@ -296,6 +296,7 @@
     'linkage': _apiFn('GET', '/assets/dc/linkage', [], 'dcAssets.linkage'),
     'linkageXlsx': _apiFn('GET', '/assets/dc/linkage.xlsx', [], 'dcAssets.linkageXlsx'),
     'recodeAssets': _apiFn('POST', '/assets/dc/recode', [], 'dcAssets.recodeAssets'),
+    'applyVendorSuggestions': _apiFn('POST', '/assets/dc/vendors/apply-suggestions', [], 'dcAssets.applyVendorSuggestions'),
     'warrantyCheck': _apiFn('GET', '/assets/dc/warranty-check', [], 'dcAssets.warrantyCheck'),
     'deleteAsset': _apiFn('DELETE', '/assets/dc/{asset_id}', ['asset_id'], 'dcAssets.deleteAsset'),
     'updateAsset': _apiFn('PUT', '/assets/dc/{asset_id}', ['asset_id'], 'dcAssets.updateAsset'),

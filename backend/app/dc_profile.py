@@ -14,7 +14,7 @@ from .cmdb.impact import reach
 from .cmdb.models import Ci, CiLink
 from .cmdb.registry import chunks
 from .config import get_settings
-from .dc_assets import opex_links, serial_key
+from .dc_assets import is_live, opex_links, serial_key
 from .events.service import SOURCE_NAMES, _ci_names, open_on
 from .features import get_features
 from .models import DcAsset, User
@@ -28,7 +28,6 @@ from .spend.models import OpexAsset
 MAX_VM_ROWS = 50
 MAX_EVENTS = 20
 MATCHED = ("server", "storage")                      # the groups the CI builder matches to a physical server / array
-COUNTED = ("active", "renewed")                      # Opex statuses whose current term is money spent (not planned / stopped)
 
 
 def _targets(db: Session, a: DcAsset) -> Dict[str, Any]:
@@ -96,7 +95,7 @@ def _money(db: Session, links: List[Dict[str, Any]], today: dt.date) -> Dict[str
         n = max(1, len(serials[o["id"]]))
         per_year = mul_minor(o["amountGross"], 365, days)
         share = mul_minor(per_year, 1, n)
-        counted = o["status"] in COUNTED and o["start"] <= today <= o["end"]     # renewed = old term still running
+        counted = is_live(o, today)
         if counted:
             totals[o["grp"] if o["grp"] in totals else "other"] += share
         items.append({"id": o["id"], "code": o["code"], "title": o["title"], "grp": o["grp"], "grpLabel": GROUP_LABELS.get(o["grp"], o["grp"]), "category": o["category"],
