@@ -28,9 +28,31 @@
 | FG | Nhóm Dòng kế hoạch theo đề mục file AOP của FAD (chủ SP 17/12 chọn trên thẻ: mỗi đề mục có tổng tiền, dòng ICO nhận số FAD cũng vào đề mục đó) | chủ SP uỷ quyền merge 17/12 15:10 ("Merge PR vào main sau khi xong") | done (PR) — xem HISTORY "FG" |
 | DC5 | Báo cáo thiết bị Data Center dùng từ 5 năm (chủ SP 18/12): danh sách + đánh giá + đề xuất thay thế, PDF / Excel, nút trên trang + Trung tâm báo cáo | chủ SP duyệt merge 18/12 | done (PR #368) — xem HISTORY "DC5" |
 | BE | Sửa hàng loạt Thiết bị Data Center (chủ SP 18/12): chọn nhiều thiết bị → bật trường → xem trước → áp dụng; 10 trường, bỏ Model (chủ SP chọn trên thẻ) | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "BE" |
-| DX | Liên thông DCIM đợt 1 (chủ SP 20/12 chọn trong `dcim-redesign/de-xuat.md`): DX-3 sức khoẻ OME trên sơ đồ / mặt tủ → DX-1 gộp DCIM + bố cục mới → DX-2 Hồ sơ thiết bị 360°, mỗi bước một PR, bước sau chờ PR trước merge | chưa có uỷ quyền merge → chờ duyệt từng PR | DX-3 review (PR) |
+| DX | Liên thông DCIM đợt 1 (chủ SP 20/12 chọn trong `dcim-redesign/de-xuat.md`): DX-3 sức khoẻ OME trên sơ đồ / mặt tủ → DX-1 gộp DCIM + bố cục mới → DX-2 Hồ sơ thiết bị 360°, mỗi bước một PR, bước sau chờ PR trước merge | chưa có uỷ quyền merge → chờ duyệt từng PR | DX-3 done (PR #370) · DX-1 doing |
 
-# DX-1 — quyết định chủ SP (20/12, trên thẻ): một mục menu **Trung tâm dữ liệu** (Tài sản & Tuân thủ), tab Tổng quan · Sơ đồ & tủ · Thiết bị · Máy chủ · Giữ chỗ; bỏ mục rời *Thiết bị Data Center*, *Rack & điện*, tab *Máy chủ* ở Sức khoẻ hạ tầng; link cũ qua `PATH_ALIASES`. Tên "Máy chủ Dell (OME)" → "Máy chủ" làm luôn trong DX-3.
+# PLAN DX-1 — Gộp Trung tâm dữ liệu + bố cục mới (20/12)
+## Mục tiêu
+Một mục menu **Trung tâm dữ liệu** (Tài sản & Tuân thủ) cho mọi thứ về thiết bị vật lý; thiết bị ↔ tủ dẫn sang nhau; KPI lên đầu.
+## Ngoài phạm vi
+Hồ sơ 360° (DX-2), lớp phủ sơ đồ (DX-4), tab Điện & tải / Vòng đời & ngân sách / Liên thông dữ liệu của mockup (DX-4/5/6 — chưa có dữ liệu riêng), endpoint mới, schema, báo cáo mới.
+## Quyết định
+- D1 (chủ SP 20/12, thẻ): mục `dcim` "Trung tâm dữ liệu", tab Tổng quan (`dcim-overview`, `#/dcim`) · Sơ đồ & tủ (`assets-racks`, `dcim/racks`) · Thiết bị (`dc-assets`, `dcim/devices`) · Máy chủ (`hardware`, `dcim/servers`) · Giữ chỗ (`dcim-holds`, `dcim/holds`). Bỏ tab *Thiết bị Data Center* / *Rack & điện* ở Kiểm kê và *Máy chủ* ở Sức khoẻ hạ tầng. Giữ id trang (Inbox, link `data-nav-link`, Trung tâm báo cáo dùng id); `PATH_ALIASES` `assets/dc`, `assets/racks`, `health/servers` → tab mới (giữ `?id=`).
+- D2: nhãn trang = tên tab (test một tên mỗi tính năng): "Sơ đồ & tủ", "Thiết bị", "Máy chủ"; tiêu đề "Trung tâm dữ liệu — …". Nguồn Inbox `hardware` vẫn "Máy chủ".
+- D3: Tổng quan = view mới `dcim.js` (module lười `dcim`), chỉ gọi 2 API có sẵn (`api.racks.listRacks`, `api.dcAssets.listAssets`): kết luận + 6 KPI (U dùng / tổng, công suất W, nhiệt BTU/h, thiết bị ≥ 5 năm, bảo hành phần cứng hết / chưa ghép, máy lỗi phần cứng) + "Tủ cần chú ý" (mức xấu trước, link tủ) + "Việc cần làm" (chưa đặt rack, máy OME chưa có, chỗ giữ sắp hết hạn) — không tự tính lại số (dùng `kpis` / `summary` sẵn có).
+- D4: Giữ chỗ = danh sách mọi chỗ giữ từ `listRacks` (tủ, U, W, kg, hạn, trạng thái, link tủ); sửa vẫn ở khung tủ.
+- D5: KPI của Sơ đồ & tủ và Thiết bị chuyển lên ngay dưới kết luận.
+- D7 (Gate 1 F3): nguồn Inbox `hardware` theo menu sang nhóm Trung tâm dữ liệu trên Trang chủ.
+- D6: thiết bị ↔ tủ: `dc_assets.listing` trả `rackId` / `rackName` / `uStart` / `uHeight` / `face` / `powerW`; chi tiết thiết bị có dòng *Vị trí trong tủ* link `#/dcim/racks?id=`; bảng tủ: tên thiết bị (không thụ động) link `#/dcim/devices?id=`.
+## Tiêu chí
+- [ ] `#/assets/racks?id=1`, `#/assets/dc?id=…`, `#/health/servers` mở đúng tab mới; `#/hardware?s=&d=` vẫn chạy.
+- [ ] test_frontend_markup (một tên mỗi tính năng), test_report_center, test_api_catalog, test_frontend_api_usage pass; test listing có `rackName` / `uStart`.
+- [ ] `python -m pytest tests -q` pass; DEMO + ui_audit 1440 + 390 sạch trên 5 tab.
+## Task
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| DX1-1 | routes.js menu + alias + PAGES; index.html section; docs (Opus) | TB | done |
+| DX1-2 | dcim.js Tổng quan + Giữ chỗ; `text.kpis` thêm tổng U / W / BTU (Opus) | TB | done |
+| DX1-3 | KPI lên đầu; link thiết bị ↔ tủ (backend listing + 2 view) + test (Opus) | Thấp | done |
 
 # PLAN DX-3 — Sức khoẻ Dell OME trên sơ đồ và mặt tủ (20/12)
 ## Mục tiêu

@@ -299,7 +299,10 @@ window.addEventListener('popstate', async (e) => {
       if (!ok) { uiRestore(); return; }
       uiMarkClean();
     }
-    uiSheetSet(open, false);
+    // a link in the sheet to another page / item: just drop the sheet; clearing the selection would rewrite the NEW hash
+    // (and the hashchange would then think it is our own restore and never navigate)
+    if (uiSameSans(location.hash, uiHist.url, open.dataset.selParam)) uiSheetSet(open, false);
+    else open.classList.remove('hm-open');
   }
   // phone Finance detail (#spDialog) shares the mechanism; a step that also changes the page is asked by the hashchange handler
   const dlg = $('#spDialog');
@@ -796,6 +799,7 @@ function apiShared(fn, ttlMs) {   // fn = a no-argument library call, e.g. api.c
 const UI_LEVELS = { crit: ['crit', 'VƯỢT NGƯỠNG'], bad: ['bad', 'CẢNH BÁO'], warn: ['warn', 'THEO DÕI'], ok: ['ok', 'AN TOÀN'], info: ['na', 'Thông tin'] };   // MASTER §3 words
 const uiLevelWord = (lv) => String((UI_LEVELS[lv] || [])[1] || '').toLowerCase();   // 'vượt ngưỡng' for running text
 /* Hash link to one server of the Máy chủ page ({sourceKey, deviceId} of an OME device). */
+const uiRackHref = (id) => `#/dcim/racks?id=${Number(id)}`;      // DX-1: a rack on Trung tâm dữ liệu → Sơ đồ & tủ
 const uiHwHref = (o) => `#/hardware?s=${encodeURIComponent(o.sourceKey)}&d=${encodeURIComponent(o.deviceId)}`;
 const uiLevelPill = (level) => uiPill(...(UI_LEVELS[level] || UI_LEVELS.info));
 /* Level word under the figure of a list row (a glyph alone is not a label): visible off ok, screen-reader text on ok, nothing for na. */

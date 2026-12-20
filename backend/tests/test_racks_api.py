@@ -52,6 +52,9 @@ def test_rack_crud_admin_only_and_delete_frees_devices(app_, admin, clean):
     assert admin.put(f"/api/racks/{rid}", json={"name": "R1", "uCount": 40, "warnPct": 70}).status_code == 200
     aid = _asset("svr1", "SN1")
     assert admin.put(f"/api/racks/placement/{aid}", json={"rackId": rid, "uStart": 1, "uHeight": 2, "powerW": 500}).status_code == 200
+    it = next(x for x in viewer.get("/api/assets/dc").json()["items"] if x["id"] == aid)      # DX-1: Thiết bị shows the rack slot
+    assert (it["rackId"], it["rackName"], it["uStart"], it["uHeight"], it["face"], it["powerW"]) == (rid, "R1", 1, 2, None, 500)
+    assert it["rackText"] == "R1 · U1–2 · Cả thân"
     assert admin.delete(f"/api/racks/{rid}").status_code == 200
     db = SessionLocal()
     a = db.get(DcAsset, aid)
@@ -479,3 +482,16 @@ def test_seed_demo_has_passive_items_without_overlap(app_, admin, clean):
     assert r1["errors"] == []
     assert {d["kind"] for d in r1["devices"] if d.get("passive")} == {"odf", "patch_panel", "cable_mgmt", "blank"}
     assert [d["face"] for d in r1["devices"] if d["name"] == "demo-sw-core"] == ["front"]
+
+
+def test_fleet_level_matches_the_thiet_bi_verdict():
+    """DX-1 Gate 2 F2: one level for Thiết bị and Trung tâm dữ liệu → Tổng quan."""
+    from app.dc_assets import fleet_level
+    base = {"crit": 0, "ge5": 0, "warn": 0, "noData": 0, "live": 10}
+    assert fleet_level(base) == "ok"
+    assert fleet_level({**base, "warn": 2}) == "warn"
+    assert fleet_level({**base, "ge5": 1}) == "bad"
+    assert fleet_level({**base, "ge5": 1, "crit": 1}) == "crit"
+    assert fleet_level({**base, "noData": 6}) == "warn"           # most devices without a start date: not "safe"
+    assert fleet_level({**base, "noData": 5}) == "ok"
+    assert fleet_level({**base, "ge5": 1, "noData": 6}) == "bad"

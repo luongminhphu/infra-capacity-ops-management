@@ -23,7 +23,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _widths(ws, {"A": 26, "B": 12, "C": 18, "D": 15, "E": 12, "F": 14, "G": 44, "H": 10, "I": 10, "J": 30, "K": 22, "L": 7, "M": 9, "N": 22})
     ws.freeze_panes = ws.cell(row=row + 1, column=2)
     ww = wb.create_sheet("Bảo hành")
-    r2 = _sheet_title(ww, "Bảo hành Dell ↔ Opex", "Mã đối soát WNOP / WOPE / WDLE / WCRT — xem Tài sản → Thiết bị Data Center", 10)
+    r2 = _sheet_title(ww, "Bảo hành Dell ↔ Opex", "Mã đối soát WNOP / WOPE / WDLE / WCRT — xem Trung tâm dữ liệu → Thiết bị", 10)
     _write_rows(ww, r2, ["Máy chủ", "Service tag", "Gói bảo hành Dell", "Dell đến", "Còn (ngày)", "Opex", "Opex đến", "Tình trạng Opex",
                          "Mã đối soát", "Chênh lệch"],
                 [[i["name"], i["serviceTag"], i["warranty"].get("dellService"), i["warranty"].get("dellEnd"), i["warranty"].get("daysLeft"),

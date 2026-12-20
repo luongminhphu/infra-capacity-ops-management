@@ -132,6 +132,7 @@ def test_reservations_crud_clash_expiry_kpi_and_fit(app_, admin, clean):
     r1 = _get(admin)
     assert r1["reservedU"] == 2 and r1["reservedW"] == 1600 and r1["usedU"] == 1 and r1["errors"] == []
     assert next(x for x in r1["reservations"] if x["id"] == res_id)["overlapsDevice"] is True
+    assert sorted(x["uText"] for x in r1["reservations"]) == ["Chỉ giữ điện", "U10–11 · Cả thân"]
     assert (r1["strandedW"], r1["strandedU"]) == (0, 0)
     # fit: 5 kW rack, 1000 + 1600 held; 90 % = 4500; 1000 W more still fits, 2000 W does not
     fit = lambda **q: admin.get("/api/racks/fit", params={"u": 1, **q}).json()  # noqa: E731
@@ -142,6 +143,7 @@ def test_reservations_crud_clash_expiry_kpi_and_fit(app_, admin, clean):
     assert admin.put(f"/api/racks/reservations/{res_id}", json={"until": _day(5)}).status_code == 200
     k = admin.get("/api/racks").json()["kpis"]
     assert (k["reservations"], k["expiring"]) == (2, 1)
+    assert (k["usedU"], k["totalU"], k["totalW"], k["btuH"], k["powerMissing"]) == (1, r1["uCount"], 1000, r1["btuH"], 0)   # DX-1 Tổng quan
     assert admin.put(f"/api/racks/reservations/{res_id}", json={"until": _day(-1)}).status_code == 200
     r2 = _get(admin)
     assert r2["reservedU"] == 0 and r2["reservedW"] == 800        # the 800 W power-only hold is still valid

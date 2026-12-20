@@ -23,13 +23,14 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 |---|---|---|
 | — | **Trang chủ** | Hôm nay (Inbox chung) · Điều hành (tóm tắt, KPI, xu hướng, quyết định) · Lịch hạn (mọi mốc có ngày) |
 | Vận hành | **Capacity** | Tổng quan · Phát hiện (vi phạm ngưỡng, VM idle / tắt lâu / thừa cấu hình) · Xu hướng & biến động · Nghẽn tài nguyên |
-| | **Sức khoẻ hạ tầng** | Datastore · Snapshot VM · Alarm vCenter · Mảng lưu trữ (Pure / NetApp) · Cảm biến host · Máy chủ |
+| | **Sức khoẻ hạ tầng** | Datastore · Snapshot VM · Alarm vCenter · Mảng lưu trữ (Pure / NetApp) · Cảm biến host |
 | | **Backup & DR** | Tổng quan · Client & RPO · Job backup · Chẩn đoán lỗi · Tuân thủ lịch · Độ phủ VM · Dung lượng · Lưu trữ backup (disk pool & policy) · Giả định (chuyển policy ra NAS) · Khôi phục & DR |
 | | **Sự cố & thay đổi** | Sự cố · Nhật ký thay đổi · Kiểm tra trước thay đổi · Cửa sổ bảo trì · SLA hệ thống · Kế hoạch nâng cấp |
 | Quy hoạch | **Quy hoạch capacity** | Mô phỏng capacity · Dự phóng tăng trưởng · Sizing máy chủ |
 | | **Nhu cầu hạ tầng** | Yêu cầu ServiceDesk · Tổng kết năm · Nhu cầu năm sau · Đối soát cấp mới |
 | | **License** | Đánh giá & quyền sử dụng · Mô phỏng license · Ảnh chụp đánh giá |
-| Tài sản & Tuân thủ | **Kiểm kê** | Host & VM · Tổng hợp tài sản · Thông số host · HĐH guest · Thiết bị Data Center · Rack & điện · Đối soát dữ liệu · Tra IP |
+| Tài sản & Tuân thủ | **Kiểm kê** | Host & VM · Tổng hợp tài sản · Thông số host · HĐH guest · Đối soát dữ liệu · Tra IP |
+| Tài sản & Tuân thủ | **Trung tâm dữ liệu** (DX-1) | Tổng quan · Sơ đồ & tủ · Thiết bị · Máy chủ · Giữ chỗ |
 | | **Hệ thống & Owner** | Hệ thống · VM chưa có owner · Chi phí theo hệ thống (showback) · Dọn rác hệ thống |
 | | **Bảo mật & tuân thủ** | Lệch cấu hình (baseline) · Vòng đời & bản vá (EoGS, VMSA, chứng chỉ TLS) · Quyền quản trị vCenter · Agent tiêu chuẩn (ma trận VM × agent, miễn trừ, agent không khớp VM) · Bảo vệ endpoint (Sophos) · Sẵn sàng ransomware |
 | Tài chính | **Ngân sách** | Tổng quan ngân sách · Opex · Capex · Ngân sách năm sau |
@@ -730,7 +731,7 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
 
 ### Thiết bị Data Center — tuổi thiết bị, bảo hành và license theo số serial
 
-**Kiểm kê → Thiết bị Data Center** (tab đầu tiên của mục Tài sản) quản lý máy chủ, lưu trữ, thiết bị mạng của Data Center:
+**Trung tâm dữ liệu → Thiết bị** (`#/dcim/devices`; link cũ `#/assets/dc` vẫn mở) quản lý máy chủ, lưu trữ, thiết bị mạng của Data Center:
 
 - **Nhập Excel** (quản trị viên): mỗi sheet một nhóm (tên sheet có *Server* / *Storage* / *Network* → Máy chủ / Lưu trữ / Mạng).
   - Dòng tiêu đề cần cột **SN** và vài cột trong số: No., BUSINESS FUNCTION, QTY, Type, Env, ID, BRAND, MODEL, ASSET TAG,
@@ -801,7 +802,7 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
 
 ### Rack & điện — U trống, công suất và chỗ đặt máy mới
 
-**Kiểm kê → Rack & điện** (`#/assets/racks`) cho biết mỗi rack còn bao nhiêu U trống liền nhau, công suất đang dùng so với kW dùng được, và rack nào còn chỗ cho một máy mới.
+**Trung tâm dữ liệu → Sơ đồ & tủ** (`#/dcim/racks`; link cũ `#/assets/racks` vẫn mở) cho biết mỗi rack còn bao nhiêu U trống liền nhau, công suất đang dùng so với kW dùng được, và rack nào còn chỗ cho một máy mới.
 
 - **Khai báo** (quản trị viên): *Thêm rack* (tên, phòng / vị trí, số U, **Công suất dùng được (kW)**, ngưỡng theo dõi %). Rack chưa khai nhánh điện thì nhập kW tay (rack 2N nhập công suất một nhánh); khai nhánh A / B (RD-4) thì kW tính từ nhánh. Vị trí thiết bị (rack, U bắt đầu, chiều cao U) nhập tay ở *Đặt thiết bị* hoặc nút sửa trên dòng thiết bị; chiều cao 0 U dành cho PDU. Vị trí không nằm trong file Excel của Thiết bị Data Center nên nhập lại Excel không xoá vị trí. Thiết bị có số lượng > 1 phải tách dòng trước khi đặt.
 - **Site** (RD-1): quản trị viên tự thêm / sửa / xoá site ở nút *Site* (mã ≤ 16 ký tự như DC, DR, HO + tên; số site không cố định). Ô *Site* đầu trang lọc danh sách tủ, sơ đồ, thẻ số, *Tìm chỗ đặt máy* và PDF / Excel (`?site=<id>|none`, *Chưa gán site* = tủ chưa chọn site; tủ có sẵn trước bản này nằm ở đây). Tên tủ chỉ cần không trùng trong cùng site (DC và DR đều có thể có B1). Xoá site còn khu vực / tủ bị chặn. Khi lọc một site, *Thiết bị chưa đặt rack* và *Máy OME chưa có trong danh sách* không tính theo site (chỉ hiện ở Tất cả site); PDF / Excel ghi rõ điều này và tên file có mã site. Site ở đây là site vật lý, khác danh sách site của Mô phỏng sự cố.
@@ -1725,7 +1726,7 @@ Cùng phiên đăng nhập OME của vòng poll, ICO đọc thêm (vẫn chỉ G
 Mỗi mục mở thẻ Máy chủ vật lý. Nguồn OME ngừng đồng bộ thì lỗi cuối cùng của nó vẫn nằm lại ở đây (không gửi “Đã hết”,
 sự cố vẫn mở), các nguồn OME khác vẫn báo lỗi mới; xem chip trạng thái nguồn trên thanh trên để biết nguồn nào đã ngừng.
 
-**Đối chiếu bảo hành Dell ↔ Opex** (Kiểm kê → Thiết bị Data Center, khối *Bảo hành Dell ↔ Opex*; Inbox nguồn *Thiết bị
+**Đối chiếu bảo hành Dell ↔ Opex** (Trung tâm dữ liệu → Thiết bị, khối *Bảo hành Dell ↔ Opex*; Inbox nguồn *Thiết bị
 Data Center*). Ghép service tag của máy trong OME với danh sách SN của Opex nhóm bảo hành phần cứng. Mỗi dòng có mã đối soát ổn định:
 
 | Mã | Chênh lệch | Mức |
