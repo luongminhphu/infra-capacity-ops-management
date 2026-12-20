@@ -333,7 +333,7 @@ function dcSelect(id, open, focus) {
       ['Đưa vào dùng', esc([a.acquiredOn ? dcDate(a.acquiredOn) : '', a.ageText, a.limitDate ? `đủ ${Math.round(d.limitMonths / 12)} năm ${dcDate(a.limitDate)}` : ''].filter(Boolean).join(' · '))],
       ...(d.opexDetail ? [['Nhà cung cấp', dcVendorText(a)]] : []),
       ['Quyết định vòng đời', dcDecisionText(a.decision)], ['Bảo hành phần cứng', dcCov(a.hw, d)], ['License / firmware', dcCov(a.license, d)],
-      ...dcFamilyRows(a, d.items),
+      ...dcFamilyRows(a, d.items), ...dcSwapRows(a),
       ['Nguồn', esc(`${a.manual ? 'Nhập tay' : `Excel · sheet ${a.sheet}`}${a.updatedBy ? ` · ${a.updatedBy}` : ''}`)], ['Ghi chú', esc(a.notes)]])}
     ${dcPartsTable(a, d.items)}
     <div id="dcProfile" aria-live="polite">${uiLoading('Đang tải hồ sơ 360°…')}</div>`;
@@ -419,7 +419,25 @@ function dcProfileHtml(p) {
         <td class="wrap">${esc(o.title)}<span class="muted-sub">${esc([o.vendor, o.contractRef ? `HĐ ${o.contractRef}` : ''].filter(Boolean).join(' · '))}</span></td><td>${dcDate(o.start)} – ${dcDate(o.end)}${o.counted ? '' : `<span class="muted-sub">Không tính (${o.status === 'planned' ? 'dự kiến' : o.status === 'stopped' ? 'đã ngừng' : 'chưa / hết hiệu lực'})</span>`}</td>
         <td class="num">${uiMoney(o.perYear)}</td><td class="num">${uiMoney(o.share)}<span class="muted-sub">÷ ${fmtInt(o.devices)} thiết bị</span></td></tr>`).join('')}</tbody></table></div>
       ${uiNote('Ước tính: giá trị sau VAT quy về một năm (kỳ dưới một năm giữ nguyên), chia đều cho số SN trên khoản; theo SN của chính thiết bị (chưa gồm thành phần), chưa gồm giá mua (Capex).')}`;
-  return `${h('Hồ sơ 360° — đang gánh')}${carry}${h('Phần cứng')}<p>${hw}</p>${h('Sự kiện & sự cố đang mở')}${events}${h('Chi phí')}${money}`;
+  return `${h('Hồ sơ 360° — đang gánh')}${carry}${h('Phần cứng')}<p>${hw}</p>${h('Sự kiện & sự cố đang mở')}${events}${h('Chi phí')}${money}${dcLifeHtml(p.lifecycle, h)}`;
+}
+
+/* DX-6: replacement chain — plan line → Capex → new device. Codes and money only come with the Chi phí permission. */
+function dcLifeHtml(L, h) {
+  if (!L) return '';
+  const swap = [L.replacedBy.length ? `Đã có máy thay: ${dcDevLinks(L.replacedBy)}.` : '', L.replaces.length ? `Thay cho: ${dcDevLinks(L.replaces)}.` : ''].filter(Boolean).join(' ');
+  if (!L.plans && !L.capex) {
+    const flags = [L.inPlan ? 'có trong kế hoạch thay thế' : '', L.hasCapex ? 'đã có dự án Capex' : ''].filter(Boolean);
+    if (!swap && !flags.length) return '';
+    return `${h('Vòng đời & thay thế')}<p>${swap}${flags.length ? ` <span class="muted-sub">Thiết bị ${esc(flags.join(', '))} — cần quyền xem Chi phí để xem chi tiết.</span>` : ''}</p>`;
+  }
+  if (!swap && !L.plans.length && !L.capex.length) return '';
+  const plans = L.plans.map(x => `<li>${esc(x.code)} ${uiTag(x.statusLabel)} ${esc(x.title)}<span class="muted-sub">${uiMoney(x.amountGross)} cho cả dòng, ${fmtInt(x.deviceCount)} thiết bị${x.appliedCode ? ` · đã tạo ${esc(x.appliedCode)}` : ''}</span></li>`).join('');
+  const capex = L.capex.map(x => `<li><a href="${esc(dcLink('spend-capex', 'code=' + encodeURIComponent(x.code)))}">${esc(x.code)}</a> ${uiTag(x.statusLabel)} ${esc(x.name)}
+      <span class="muted-sub">${uiMoney(x.amountGross)} cả dự án · thay ${fmtInt(x.deviceCount)} thiết bị · ${fmtInt(x.quoteCount)} yêu cầu báo giá · ${fmtInt(x.contractCount)} hợp đồng</span></li>`).join('');
+  return `${h('Vòng đời & thay thế')}${swap ? `<p>${swap}</p>` : ''}
+    ${plans ? `<p class="muted-sub">Kế hoạch năm sau (bản mới nhất mỗi năm)</p><ul class="dc-prof-ev">${plans}</ul>` : ''}
+    ${capex ? `<p class="muted-sub">Dự án Capex</p><ul class="dc-prof-ev">${capex}</ul>` : ''}`;
 }
 
 /* "Switch (SW · NET)"; an unassigned device shows the suggestion when there is one. */
@@ -486,6 +504,13 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
 
 /* RD-7: one-level device family (storage chassis + controllers + disk shelves). */
 const dcName = (x) => x.deviceId || x.assetTag || x.serial || `#${x.id}`;      // same order as racks/service._name
+/* DX-6: old ↔ new devices linked through a Capex project (no project code here). */
+const dcDevLinks = (list) => list.map(uiDeviceLink).join(', ');
+function dcSwapRows(a) {
+  return [...((a.replacedBy || []).length ? [['Đã có máy thay', dcDevLinks(a.replacedBy)]] : []),
+    ...((a.replaces || []).length ? [['Thay cho thiết bị', dcDevLinks(a.replaces)]] : [])];
+}
+
 function dcFamilyRows(a, items) {
   if (!a.parentId) return [];
   const p = items.find(x => x.id === a.parentId);

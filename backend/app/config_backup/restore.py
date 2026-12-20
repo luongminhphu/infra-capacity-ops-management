@@ -478,6 +478,9 @@ def apply(db: Session, data: bytes, passphrase: str, user: User, overwrite: bool
             ctx["table"] = name
             if R.TABLES[name].mode == "replace":
                 _delete_target(db, name, R.TABLES[name])
+        if "capex_asset" not in todo and {"dc_assets", "capex_projects"} & set(todo):
+            # a file from before DX-6: drop the links, or (SQLite without FK) they would point at restored ids
+            db.execute(Base.metadata.tables["capex_asset"].delete())
         for name in todo:
             ctx["table"] = name
             entry, table = R.TABLES[name], Base.metadata.tables[name]

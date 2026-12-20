@@ -151,7 +151,7 @@ async function vdOpen(id, focus, cached) {
     ${hist('Hợp đồng', v.contracts.map(c => `<li>${spRefLink(c.code)} ${esc(c.title)}</li>`), 'Chưa có hợp đồng.')}
     ${hist('Opex', v.opex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} · FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</li>`), 'Chưa có khoản Opex.')}
     ${hist('Hạng mục Capex', v.capexItems.map(i => `<li>${spRefLink(i.projectCode)} ${esc(i.description)} · ${spMoney(i.amountGross)}</li>`), 'Chưa có hạng mục Capex.')}
-    ${hist(`Thiết bị Data Center${v.deviceCount ? ` (${fmtInt(v.deviceCount)})` : ''}`, v.devices.map(x => `<li><a class="inline-link" href="#/dcim/devices?id=${esc(x.id)}">${esc(x.deviceId || x.serial || `#${x.id}`)}</a>
+    ${hist(`Thiết bị Data Center${v.deviceCount ? ` (${fmtInt(v.deviceCount)})` : ''}`, v.devices.map(x => `<li>${uiDeviceLink(x)}
       ${esc([x.model, x.serial, x.assetTag, x.rackName].filter(Boolean).join(' · '))}</li>`), 'Chưa có thiết bị nào gán nhà cung cấp này.')}
     ${v.deviceCount > v.devices.length ? `<p class="muted-sub">Hiện ${fmtInt(v.devices.length)} / ${fmtInt(v.deviceCount)} thiết bị.</p>` : ''}`;
   uiSelHash({ vendor: String(id) }, true);      // before the sheet's history entry: both entries share one URL, so closing the sheet does not reload the page
@@ -359,7 +359,7 @@ function qtRenderDetail() {
       <div class="panel-head">
         <div><button class="btn btn-ghost btn-sm" type="button" data-qt-back><i data-lucide="arrow-left"></i>Danh sách gói</button>
           <div class="panel-title" role="heading" aria-level="2">${esc(d.code)} — ${esc(d.title)}</div>
-          <p class="panel-sub">${esc(d.workstreamLabel)} · dự toán ${spMoney(d.estimateAmount)}${d.capex ? ` · Capex ${esc(d.capex.code)}` : ''}${d.opexCode ? ` · Opex <button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(d.opexCode)}">${esc(d.opexCode)}</button>` : ''}${d.renovation ? ` · cải tạo ${esc(d.renovation.floor)} (${esc(d.renovation.code)})` : ''} · ${uiTag((QT_STATUS[d.status] || ['', d.statusLabel])[1])}</p></div>
+          <p class="panel-sub">${esc(d.workstreamLabel)} · dự toán ${spMoney(d.estimateAmount)}${d.capex ? ` · Capex ${esc(d.capex.code)}` : ''}${d.opexCode ? ` · Opex <button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(d.opexCode)}">${esc(d.opexCode)}</button>` : ''}${d.renovation ? ` · cải tạo ${esc(d.renovation.floor)} (${esc(d.renovation.code)})` : ''} · ${uiTag((QT_STATUS[d.status] || ['', d.statusLabel])[1])}</p>${spCapexAssetsLine(d.capexAssets)}</div>
         <div class="panel-toolbar">
           ${spCan('editor') && !qtLocked() ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="edit"><i data-lucide="pencil"></i>Sửa gói</button>' : ''}
           ${spCan('admin') && !qtLocked() ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="delete"><i data-lucide="trash-2"></i>Xoá</button>' : ''}

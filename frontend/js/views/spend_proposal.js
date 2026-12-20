@@ -203,7 +203,7 @@ async function ppOpenDetail(code, note, focus) {
   const draft = p.status === 'draft';
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;
   const linked = p.capex
-    ? `Capex ${spRefLink(p.capex.code)}<span class="muted-sub">${esc(p.capex.name)}</span>`
+    ? `Capex ${spRefLink(p.capex.code)}<span class="muted-sub">${esc(p.capex.name)}</span>${spCapexAssetsLine(p.capexAssets)}`
     : `<ul class="sp-files">${p.opex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} <span class="muted-sub sr-inline">${esc(spMoney(o.amountGross))}</span></li>`).join('')}</ul>`
   const linkedQuote = p.quote ? `<p>So sánh báo giá <b>${esc(p.quote.code)}</b> — ${esc(p.quote.title)}</p>` : '';
   const contracts = p.contracts.length ? `<ul class="sp-files">${p.contracts.map(c => `<li>${spRefLink(c.code)} ${esc(c.title)}

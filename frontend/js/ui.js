@@ -800,6 +800,8 @@ const UI_LEVELS = { crit: ['crit', 'VƯỢT NGƯỠNG'], bad: ['bad', 'CẢNH B�
 const uiLevelWord = (lv) => String((UI_LEVELS[lv] || [])[1] || '').toLowerCase();   // 'vượt ngưỡng' for running text
 /* Hash link to one server of the Máy chủ page ({sourceKey, deviceId} of an OME device). */
 const uiRackHref = (id) => `#/dcim/racks?id=${Number(id)}`;      // DX-1: a rack on Trung tâm dữ liệu → Sơ đồ & tủ
+/* A device on Trung tâm dữ liệu → Thiết bị, named like racks/service._name. */
+const uiDeviceLink = (x) => `<a class="inline-link" href="#/dcim/devices?id=${Number(x.id)}">${esc(x.deviceId || x.assetTag || x.serial || `#${x.id}`)}</a>`;
 const uiHwHref = (o) => `#/hardware?s=${encodeURIComponent(o.sourceKey)}&d=${encodeURIComponent(o.deviceId)}`;
 const uiLevelPill = (level) => uiPill(...(UI_LEVELS[level] || UI_LEVELS.info));
 /* Level word under the figure of a list row (a glyph alone is not a label): visible off ok, screen-reader text on ok, nothing for na. */

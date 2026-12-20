@@ -22,7 +22,7 @@ from ..features import require_feature
 from ..models import DcAsset, User
 from ..pagination import paginate
 from ..racks.models import DcRack
-from ..spend import ai, codes, files, fiscal, prices, quote_eval, quote_layout as ql, quotes as qm, service, settings as spend_settings
+from ..spend import ai, capex, codes, files, fiscal, prices, quote_eval, quote_layout as ql, quotes as qm, service, settings as spend_settings
 from ..spend.errors import bad as _bad
 from ..spend.models import (
     WORKSTREAMS, CapexItem, CapexProject, Contract, EvaluationCriterion, EvaluationScore, OpexItem, QuoteRequest, Quotation,
@@ -352,7 +352,8 @@ def _detail(db: Session, r: QuoteRequest) -> Dict[str, Any]:
         warnings.append("Chưa có tên viết tắt: " + ", ".join(no_short) + " — nhập ở trang Nhà cung cấp để dùng thống nhất trong tài liệu.")
     return {
         "id": r.id, "code": r.code, "title": r.title, "workstream": r.workstream, "workstreamLabel": qm.WORKSTREAM_LABELS[r.workstream],
-        "description": r.description, "capex": {"code": cpx.code, "name": cpx.name} if cpx else None, "opexCode": opx.code if opx else None,
+        "description": r.description, "capex": {"code": cpx.code, "name": cpx.name} if cpx else None,
+        "capexAssets": capex.assets_brief(db, cpx.id if cpx else None), "opexCode": opx.code if opx else None,
         "renovation": {"code": rp.code, "name": rp.name, "floor": rp.floor} if rp else None,
         "estimateAmount": r.estimate_amount, "minQuotes": r.min_quotes, "status": r.status, "statusLabel": STATUS_LABELS[r.status],
         "selectedQuotationId": r.selected_quotation_id, "selectionReason": r.selection_reason,

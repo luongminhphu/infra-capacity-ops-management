@@ -762,6 +762,7 @@
     'deleteProject': _apiFn('DELETE', '/spend/capex/{code}', ['code'], 'spendCapex.deleteProject'),
     'getProject': _apiFn('GET', '/spend/capex/{code}', ['code'], 'spendCapex.getProject'),
     'updateProject': _apiFn('PUT', '/spend/capex/{code}', ['code'], 'spendCapex.updateProject'),
+    'setAssets': _apiFn('PUT', '/spend/capex/{code}/assets', ['code'], 'spendCapex.setAssets'),
     'confirmOpex': _apiFn('POST', '/spend/capex/{code}/opex/confirm', ['code'], 'spendCapex.confirmOpex'),
     'changeStatus': _apiFn('POST', '/spend/capex/{code}/status', ['code'], 'spendCapex.changeStatus'),
   };

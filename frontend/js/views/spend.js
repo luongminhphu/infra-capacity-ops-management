@@ -1235,3 +1235,14 @@ function spOpenStop(it) {
     } catch (err) { spMsg(err, false, () => spOpenDetail(it.code)); }
   });
 }
+
+
+/* DX-6: "Thay cho N thiết bị · mua mới M thiết bị" of the Capex a quote / proposal belongs to ('' when none). */
+function spCapexAssetsLine(ca) {
+  if (!ca || !(ca.replaced.length || ca.new.length)) return '';
+  const devs = (list) => list.slice(0, 5).map(uiDeviceLink).join(', ')
+    + (list.length > 5 ? ` +${fmtInt(list.length - 5)}` : '');
+  const parts = [ca.replaced.length && `Thay cho ${fmtInt(ca.replaced.length)} thiết bị: ${devs(ca.replaced)}`,
+    ca.new.length && `mua mới ${fmtInt(ca.new.length)} thiết bị: ${devs(ca.new)}`].filter(Boolean);
+  return `<p class="panel-sub">${parts.join(' · ')}</p>`;
+}

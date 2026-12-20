@@ -10,15 +10,17 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..features import require_feature
-from ..models import User
+from ..dc_assets import exclude_components
+from ..models import DcAsset, User
 from ..spend import capex, codes, execution, fiscal, service, settings as spend_settings, workflow
 from ..spend.errors import bad as _bad
-from ..spend.models import CapexItem, CapexProject, Contract, OpexItem, SpendCategory, SpendCostCenter, SpendVendor
+from ..spend.models import CAPEX_ASSET_ROLES, CapexAsset, CapexItem, CapexProject, Contract, OpexItem, SpendCategory, SpendCostCenter, SpendVendor
 from ..spend.roles import has_role, require_spend
 from ..timeutil import to_iso_utc
 
 router = APIRouter(prefix="/api/spend/capex", tags=["spend-capex"], dependencies=[Depends(require_feature("spend"))])
 MAX_ITEMS = 200
+MAX_ASSETS = 200       # devices per role of one project
 
 
 def _project(db: Session, code: str) -> CapexProject:
@@ -175,6 +177,7 @@ def _detail(db: Session, p: CapexProject) -> Dict[str, Any]:
         # Opex of the project no longer tied to an item (item removed after the Opex was confirmed / edited).
         "orphanOpex": [{"code": o.code, "title": o.title, "status": o.status, "fiscalYear": o.fiscal_year,
                         "amountGross": o.amount_gross} for o in opex if o.id not in linked_ids],
+        "assets": capex.capex_assets(db, [p.id])[p.id],
         "execution": execution.by_line(db, capex_ids=[p.id])[("capex", p.id)],
         "workflow": workflow.for_lines(db, capex_ids=[p.id])[("capex", p.id)],
         "refs": workflow.refs(db, "capex", p),
@@ -298,6 +301,50 @@ def update_project(code: str, request: Request, data: Dict[str, Any] = Body(...)
     service.audit(db, user, request, "spend.capex.update", code=p.code, before=before, after=after, opex=result)
     _commit(db)
     return {**_detail(db, p), "reconcile": result}
+
+
+def _asset_ids(v: Any, label: str) -> List[int]:
+    if v is None:
+        return []
+    if not isinstance(v, list) or any(type(i) is not int for i in v):
+        _bad(f"{label} phải là danh sách mã thiết bị.", "assets")
+    if len(v) > MAX_ASSETS:
+        _bad(f"Tối đa {MAX_ASSETS} thiết bị cho mỗi vai.", "assets")
+    return list(dict.fromkeys(v))
+
+
+@router.put("/{code}/assets", summary="Gán thiết bị cho dự án Capex")
+def set_assets(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
+               db: Session = Depends(get_db)):
+    """DX-6: add / remove the devices a project replaces (`role` replaced) or buys (`new`). Only added ids are checked."""
+    p = _project(db, code)
+    if p.status == "closed":
+        raise HTTPException(409, "Dự án đã đóng — mở lại (quyền Duyệt) để sửa.")
+    role = data.get("role")
+    if role not in CAPEX_ASSET_ROLES:
+        _bad("Vai thiết bị không hợp lệ (replaced / new).", "role")
+    add, remove = _asset_ids(data.get("add"), "Thiết bị thêm"), _asset_ids(data.get("remove"), "Thiết bị gỡ")
+    rows = db.query(CapexAsset).filter(CapexAsset.project_id == p.id).all()
+    mine = {r.asset_id for r in rows if r.role == role} - set(remove)
+    other = {r.asset_id for r in rows if r.role != role}
+    add = [i for i in add if i not in mine]
+    if add:
+        found = {i for (i,) in db.query(DcAsset.id).filter(DcAsset.id.in_(add))}
+        if found != set(add):
+            _bad("Có thiết bị không tồn tại.", "assets")
+        if found - {i for (i,) in exclude_components(db.query(DcAsset.id).filter(DcAsset.id.in_(add)))}:
+            _bad("Thành phần bên trong thiết bị không gán riêng được — chọn thiết bị chính.", "assets")
+        if found & other:
+            _bad("Một thiết bị không vừa được thay vừa được mua mới trong cùng dự án.", "assets")
+    if len(mine | set(add)) > MAX_ASSETS:
+        _bad(f"Tối đa {MAX_ASSETS} thiết bị cho mỗi vai.", "assets")
+    if remove:
+        db.query(CapexAsset).filter(CapexAsset.project_id == p.id, CapexAsset.role == role,
+                                    CapexAsset.asset_id.in_(remove)).delete(synchronize_session=False)
+    db.add_all(CapexAsset(project_id=p.id, asset_id=i, role=role, created_by=user.username) for i in add)
+    service.audit(db, user, request, "spend.capex.assets", code=p.code, role=role, add=add, remove=remove)
+    _commit(db)
+    return _detail(db, p)
 
 
 @router.post("/{code}/status", summary="Chuyển trạng thái dự án Capex")

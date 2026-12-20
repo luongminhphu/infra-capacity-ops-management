@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional, Set
 
 from fastapi import HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from . import vm_ip
@@ -23,7 +24,9 @@ from .shared.identity import norm_serial
 from .shared.money import mul_minor
 from .spend.report import GROUP_LABELS
 from .shared.levels import LEVEL_RANK
-from .spend.models import OpexAsset
+from .spend import capex
+from .spend.execution import budgets
+from .spend.models import BudgetPlan, BudgetPlanLine, CapexAsset, CapexProject, Contract, OpexAsset, QuoteRequest
 
 MAX_VM_ROWS = 50
 MAX_EVENTS = 20
@@ -121,6 +124,43 @@ def _events(db: Session, ids: Set[int], dropped: Set[int]) -> Dict[str, Any]:
     return {"incidents": incs[:MAX_EVENTS], "events": evs[:MAX_EVENTS], "incidentTotal": len(incs), "eventTotal": len(evs)}
 
 
+def _lifecycle(db: Session, a: DcAsset, spend: bool) -> Dict[str, Any]:
+    """DX-6: replacement chain through Capex + the plan line. Everyone gets the other devices and two flags; plan / Capex codes,
+    statuses and money only with the Chi phí permission."""
+    from . import dc_assets
+    from .spend.budget_plan import STATUS_LABELS, plan_label
+    ref = capex.replacements(db, [a.id]).get(a.id) or {"replacedBy": [], "replaces": []}
+    latest = (db.query(BudgetPlan.fiscal_year.label("y"), func.max(BudgetPlan.version).label("v"))
+              .group_by(BudgetPlan.fiscal_year).subquery())
+    lines = (db.query(BudgetPlanLine, BudgetPlan).join(BudgetPlan, BudgetPlan.id == BudgetPlanLine.plan_id)
+             .join(latest, (latest.c.y == BudgetPlan.fiscal_year) & (latest.c.v == BudgetPlan.version))
+             .filter(BudgetPlanLine.source == "replace", BudgetPlanLine.included.is_(True), BudgetPlanLine.plan_assets.isnot(None)).all())
+    ids, _skipped = dc_assets.plan_line_asset_ids(db, [l for l, _pl in lines])
+    hit = [(l, pl, len(ids[l.id])) for l, pl in lines if a.id in ids.get(l.id, ())]
+    pids = [pid for (pid,) in db.query(CapexAsset.project_id).filter(CapexAsset.asset_id == a.id).distinct()]
+    out: Dict[str, Any] = {"replacedBy": ref["replacedBy"], "replaces": ref["replaces"], "inPlan": bool(hit), "hasCapex": bool(pids)}
+    if not spend:
+        return out
+    out["plans"] = [{"code": plan_label(pl), "status": pl.status, "statusLabel": STATUS_LABELS.get(pl.status, pl.status), "title": l.title,
+                     "amountGross": l.amount_gross, "deviceCount": n, "appliedCode": l.applied_code}
+                    for l, pl, n in sorted(hit, key=lambda x: (-x[1].fiscal_year, x[1].version))]
+    out["capex"] = []
+    if not pids:
+        return out
+    gross = budgets(db, capex_ids=pids)
+    replaced = dict(db.query(CapexAsset.project_id, func.count(CapexAsset.id)).filter(CapexAsset.project_id.in_(pids), CapexAsset.role == "replaced")
+                    .group_by(CapexAsset.project_id))
+    quotes = dict(db.query(QuoteRequest.capex_project_id, func.count(QuoteRequest.id)).filter(QuoteRequest.capex_project_id.in_(pids))
+                  .group_by(QuoteRequest.capex_project_id))
+    contracts = dict(db.query(Contract.capex_project_id, func.count(Contract.id)).filter(Contract.capex_project_id.in_(pids))
+                     .group_by(Contract.capex_project_id))
+    out["capex"] = [{"code": p.code, "name": p.name, "status": p.status, "statusLabel": capex.PROJECT_LABELS[p.status],
+                     "amountGross": gross[("capex", p.id)], "deviceCount": replaced.get(p.id, 0),
+                     "quoteCount": quotes.get(p.id, 0), "contractCount": contracts.get(p.id, 0)}
+                    for p in db.query(CapexProject).filter(CapexProject.id.in_(pids)).order_by(CapexProject.code)]
+    return out
+
+
 def profile(db: Session, user: User, asset_id: int, osc, today: dt.date) -> Dict[str, Any]:
     from .hardware.service import card_block
     from .services.entities import _spend_ok
@@ -178,4 +218,5 @@ def profile(db: Session, user: User, asset_id: int, osc, today: dt.date) -> Dict
         "hardware": card_block(db, tag, today, spend, brief=True) if tag else None,
         "events": _events(db, set(t["dcIds"]) | set(root_ids) | {c.id for c in cis}, dropped),
         "opexCount": len(links), "money": _money(db, links, today) if spend else None,
+        "lifecycle": _lifecycle(db, a, spend),
     }

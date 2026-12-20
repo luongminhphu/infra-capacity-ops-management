@@ -15,15 +15,17 @@ inflate next year's budget. Drafts still show the preview.
 import datetime as dt
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Dict, List, Optional, Tuple
+from collections import defaultdict
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 
-from ..models import User
+from ..models import DcAsset, User
+from ..racks.models import DcRack
 from . import codes, fiscal, service
 from .models import (
-    CapexItem, CapexProject, Contract, DocLink, OpexItem, Proposal, ProposalOpex, QuoteRequest, RenovationProject, SpendCategory,
+    CapexAsset, CapexItem, CapexProject, Contract, DocLink, OpexItem, Proposal, ProposalOpex, QuoteRequest, RenovationProject, SpendCategory,
 )
 from .settings import SpendSettings
 
@@ -132,6 +134,7 @@ def delete_project(db: Session, p: CapexProject, user: User, request: Optional[R
     if keep_doc_links and links.first():
         raise HTTPException(409, "Dự án đã có hồ sơ chứng từ liên kết — giữ lại.")
     links.delete(synchronize_session=False)
+    db.query(CapexAsset).filter(CapexAsset.project_id == p.id).delete(synchronize_session=False)   # SQLite demo does not cascade
     service.delete_opex_children(db, [o.id for o in opex])
     for o in opex:
         db.delete(o)
@@ -229,3 +232,60 @@ def item_view(item: CapexItem, project: CapexProject, cats: Dict[int, SpendCateg
                         "startDate": opex.start_date.isoformat(), "amountNet": opex.amount_net,
                         "amountGross": opex.amount_gross, "differsFromPlan": bool(differs and state != "managed")}
     return view
+
+
+# ---------------------------------------------------------------- DX-6: devices a project replaces / buys
+def _asset_row(a: DcAsset, rack: Optional[str], today: dt.date) -> Dict[str, Any]:
+    from ..dc_assets import age_text, months_between
+    from ..racks.text import slot_text
+    months = months_between(a.acquired_on, today) if a.acquired_on else None
+    return {"id": a.id, "deviceId": a.device_id, "model": a.model, "serial": a.serial, "removed": bool(a.removed),
+            "rackId": a.rack_id if rack else None,
+            "rackText": f"{rack} · {slot_text({'uStart': a.u_start, 'uHeight': a.u_height, 'face': a.face})}" if rack else None,
+            "ageMonths": months, "ageText": age_text(months) if months is not None else None}
+
+
+def _asset_query(db: Session):
+    return (db.query(CapexAsset.project_id, CapexAsset.role, DcAsset, DcRack.name)
+            .join(DcAsset, DcAsset.id == CapexAsset.asset_id).outerjoin(DcRack, DcRack.id == DcAsset.rack_id)
+            .order_by(CapexAsset.id))
+
+
+def capex_assets(db: Session, project_ids: Iterable[int]) -> Dict[int, Dict[str, List[Dict[str, Any]]]]:
+    """{project id: {"replaced": [...], "new": [...]}} in one query (join the rack name)."""
+    ids = list(project_ids)
+    out: Dict[int, Dict[str, List[Dict[str, Any]]]] = {i: {"replaced": [], "new": []} for i in ids}
+    if not ids:
+        return out
+    today = fiscal.today_vn()
+    for pid, role, a, rack in _asset_query(db).filter(CapexAsset.project_id.in_(ids)):
+        out[pid][role].append(_asset_row(a, rack, today))
+    return out
+
+
+def replacements(db: Session, asset_ids: Optional[Iterable[int]] = None) -> Dict[int, Dict[str, List[Dict[str, Any]]]]:
+    """{device id: {"replacedBy": [new devices], "replaces": [old devices]}} as {id, deviceId}, read through the projects
+    (no project code). `asset_ids` limits the read to the projects of those devices; None = every project (the device list)."""
+    q = (db.query(CapexAsset.project_id, CapexAsset.role, DcAsset.id, DcAsset.device_id)
+         .join(DcAsset, DcAsset.id == CapexAsset.asset_id).order_by(CapexAsset.id))
+    if asset_ids is not None:
+        mine = db.query(CapexAsset.project_id).filter(CapexAsset.asset_id.in_(list(asset_ids) or [-1]))
+        q = q.filter(CapexAsset.project_id.in_(mine))
+    by_project: Dict[int, Dict[str, Dict[int, Dict[str, Any]]]] = defaultdict(lambda: {"replaced": {}, "new": {}})
+    for pid, role, i, name in q:
+        by_project[pid][role][i] = {"id": i, "deviceId": name}
+    pairs: Dict[int, Dict[str, Dict[int, Dict[str, Any]]]] = defaultdict(lambda: {"replacedBy": {}, "replaces": {}})
+    for g in by_project.values():
+        for old in g["replaced"].values():
+            for new in g["new"].values():
+                pairs[old["id"]]["replacedBy"].setdefault(new["id"], new)
+                pairs[new["id"]]["replaces"].setdefault(old["id"], old)
+    return {i: {k: list(v.values()) for k, v in d.items()} for i, d in pairs.items()}
+
+
+def assets_brief(db: Session, project_id: Optional[int]) -> Optional[Dict[str, List[Dict[str, Any]]]]:
+    """Device ids / names / models of a project for quote and proposal screens (no rack, age or serial)."""
+    if project_id is None:
+        return None
+    g = capex_assets(db, [project_id])[project_id]
+    return {r: [{k: a[k] for k in ("id", "deviceId", "model")} for a in g[r]] for r in g}
