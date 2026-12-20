@@ -557,7 +557,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
     kind_list = _prep_kinds(kinds(db))
     kind_name = {k["code"]: k for k in kind_list}
     labels = category_labels(db)
-    sites, racks, by_name = _site_ctx(db)
+    sites, racks, by_name = site_ctx(db)
     rack_names = dict(db.query(DcRack.id, DcRack.name))
     removed_ids = {a.id for a in assets if a.removed}
     items = []
@@ -1149,7 +1149,7 @@ def fleet_level(s: Dict[str, Any]) -> str:
     return "warn" if lv == "ok" and s["noData"] * 2 > s["live"] else lv
 
 
-def _site_ctx(db: Session) -> Tuple[Dict[int, DcSite], Dict[int, Optional[int]], Dict[str, str]]:
+def site_ctx(db: Session) -> Tuple[Dict[int, DcSite], Dict[int, Optional[int]], Dict[str, str]]:
     """(sites by id, rack id → site id, site name index): what `site_code_of` reads."""
     sites = {s.id: s for s in db.query(DcSite)}
     return sites, dict(db.query(DcRack.id, DcRack.site_id)), site_name_index(sites.values())
@@ -1220,7 +1220,7 @@ def make_code(db: Session, data: Dict[str, Any], today: dt.date) -> Dict[str, An
     acquired, ok = parse_date(data.get("acquiredOn"))
     if not ok:
         raise ImportError_("Ngày đưa vào dùng không hợp lệ (dd/mm/yyyy).")
-    sites, rack_site, by_name = _site_ctx(db)
+    sites, rack_site, by_name = site_ctx(db)
     asset = db.get(DcAsset, int(data["id"])) if str(data.get("id") or "").isascii() and str(data.get("id") or "").isdecimal() else None
     probe = DcAsset(rack_id=asset.rack_id if asset else None,
                     site_id=None if "siteCode" in data or not asset else asset.site_id,
@@ -1247,7 +1247,7 @@ def recode_plan(db: Session, template: str, today: dt.date) -> Dict[str, Any]:
     already issued (`-2`) counts as the same; a code held by another device gets `-2`, `-3` … in id order."""
     validate_template(template)
     by_kind = {k["code"]: k for k in kinds(db)}
-    sites, racks, by_name = _site_ctx(db)
+    sites, racks, by_name = site_ctx(db)
     assets = db.query(DcAsset).order_by(DcAsset.id).all()
     owners, lot = _owners(assets), set()
     changes, skipped, same = [], [], 0

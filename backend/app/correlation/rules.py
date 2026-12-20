@@ -21,6 +21,7 @@ from ..timeutil import to_vn_str
 from ..shared.identity import is_noise_ip, norm_mac, short_name, usable_serial
 
 RUNNING = ("host", "ome_device", "storage_controller")        # serial rows proving a device is running
+RUN_FAMILIES = {"server": ("virtualization", "hardware"), "storage": ("storage",)}   # source families that can see a ledger group running (S02, Liên thông)
 TOOLS_OK = ("guestToolsRunning",)
 WARRANTY_RULE = {"no_opex": "S10", "opex_before_dell": "S11", "dell_expired_opex_active": "S12", "expired_critical": "S13"}
 
@@ -125,9 +126,9 @@ def s02(c, p):
     running_now = {r["serial_key"] for r in c.serials if r["ref_type"] in RUNNING}
     out = []
     for r in c.serials:
-        if r["ref_type"] != "dc_asset" or r["attrs"].get("removed") or r["attrs"].get("category") not in ("server", "storage"):
+        fams = RUN_FAMILIES.get(r["attrs"].get("category"))
+        if r["ref_type"] != "dc_asset" or r["attrs"].get("removed") or not fams:
             continue
-        fams = ("storage",) if r["attrs"]["category"] == "storage" else ("virtualization", "hardware")
         if not c.families_ok(fams) or r["serial_key"] in running_now:
             continue
         first = c.db_first.get((r["serial_key"], r["ref_type"], r["ref_id"]), c.now)

@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## DX-4 — Lớp phủ sơ đồ phòng (21/12/2026, PR #374)
+**M** Thanh nút trên sơ đồ khu vực: Tổng / U / Điện / Tuổi / Bảo hành / Sự cố / Owner cho mỗi ô tủ; `GET /api/racks/overlay`.
+**QĐ** `racks/overlay.py::build` một nguồn; tuổi / bảo hành = `dc_assets.evaluate` (mức tuổi chỉ từ máy có kết luận, không có → *Chưa đủ dữ liệu*; máy `nocover` bỏ khỏi bảo hành); sự cố `events.service.open_on` (sự kiện đã thuộc sự cố không đếm lại); owner = `cmdb.impact.reach_grouped` lan tập nhãn từ gốc theo tủ, bỏ `protected_by`, trần `overlay.MAX_NODES` 20.000 → `truncated` → ô *Chưa đủ dữ liệu*; thành phần `rack_id IS NULL` theo tủ cha; frontend đếm lượt `ovGen` bỏ kết quả cũ.
+**Mở** /simplify bỏ qua: `opex_links` lọc serial bằng Python (không alias — K3), gom sự cố + `records` với `dc_profile`, cache lớp phủ theo site, memo cạnh `reach_grouped`, mức tuổi / bảo hành tách trong `evaluate`.
+
 ## DX-13 — Timeline vị trí vật lý (20/12/2026, PR #373)
 **M** Timeline CI thiết bị DC (và máy chủ / mảng storage nó `records`) có điểm Đặt vào tủ / Dời tủ / Gỡ khỏi tủ, lane Thay đổi.
 **QĐ** một dạng audit `racks.place` `{"id", deviceId, rackId, uStart, uHeight, face, powerW, feed, via}` ghi ở `racks/service._place_audit` (place trang / nhập Excel `via=import` / xoá tủ `via=rack.delete`); `placement_points` replay từng thiết bị, điểm chỉ khi (tủ, U) đổi; LIKE neo `{"id": N,`, 5.000 dòng mới nhất; ≤ 20 thiết bị / CI.
@@ -20,15 +25,11 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 **QĐ** DX-3: một luật mức phần cứng `hardware.service.health()` (listing + rack dùng chung); ghép `serial_key` ↔ service tag, nguồn OME đang khai; alert 7 ngày chỉ đếm; mức U / điện của tủ không trộn mức OME. DX-1: giữ id trang, `PATH_ALIASES` `assets/dc`, `assets/racks`, `health/servers`; Tổng quan chỉ gọi `listRacks` + `listAssets` (không tính lại số), `dc_assets.fleet_level` một mức cho Thiết bị và Tổng quan; `racks.text.slot_text` nhãn chỗ dùng chung; nguồn Inbox `hardware` theo menu sang nhóm Trung tâm dữ liệu; `ui.js` popstate không viết lại hash khi link trong sheet điện thoại sang trang khác.
 **Mở** (1) Tổng quan không cache 2 API, `dc_rack` đọc 2 lần; (2) link cùng trang khác id trong sheet; (3) `#/assets/dc` ui detail_audit báo lệch mức dòng *Thành phần* (dữ liệu demo RD-7, có trước).
 
-## BE — Sửa hàng loạt Thiết bị Data Center (18/12/2026, PR chờ duyệt)
-**M** Admin chọn nhiều thiết bị → *Sửa hàng loạt* → bật trường → xem trước cũ → mới → áp dụng; `POST /api/assets/dc/bulk-update` (`require_admin`, `dryRun`).
-**QĐ** 10 trường `dc_assets.BULK_COLS` (Nhóm, Chức năng, Môi trường, Khối, Hãng, Loại, Site, Ngày, Vị trí, Ghi chú); không sửa hàng loạt ID / SN / asset tag / số lượng / tình trạng / Model (chủ SP 18/12: khoá mẫu W / kg rack) / thiết bị cha / rack. Trống = None, trừ Nhóm + Ngày. Ghi chú *Thêm vào cuối* không nối đôi, > 500 → 400. Audit một dòng `dc_assets.bulk_update` có giá trị cũ của mọi máy (đường quay lại duy nhất). Cảnh báo xem trước: Kế hoạch năm sau (ước lượng `limit - 24` tháng), site theo rack, CMDB nhóm, đổi mã, thành phần. Validator dùng chung `_int_id` / `_site_id` / `_kind_code` / `_acquired` với `save_manual`.
-**Mở** (1) Hoàn tác một lần sửa (hiện chỉ đọc audit). (2) Thiết bị nhóm "mồ côi" (sau khôi phục) bị bulk từ chối khi bật Nhóm, `save_manual` thì cho giữ. (3) Cảnh báo Kế hoạch là ước lượng, chưa dùng `year_end` thật của `budget_plan`.
+## BE — Sửa hàng loạt Thiết bị DC (18/12, PR #369): 10 trường `BULK_COLS` (không Model / ID / SN / tag / SL / tình trạng / cha / rack), audit `dc_assets.bulk_update` giữ giá trị cũ, validator chung với `save_manual`. Mở: hoàn tác; nhóm mồ côi; cảnh báo Kế hoạch là ước lượng.
 
-## DC5 — Báo cáo thiết bị Data Center dùng từ 5 năm (18/12/2026, PR #368)
-**M** PDF + Excel thiết bị đang dùng ≥ `asset_age_limit_months`: bảo hành (Opex theo SN, Dell OME tham khảo), mức + lý do, quyết định, đề xuất + ưu tiên; nút trang Thiết bị DC + Trung tâm báo cáo.
-**QĐ** `dc_assets.aged_report` = một nguồn số (gọi `listing()` một lần); `recommend()` thuần: must khi không có bảo hành HW hiệu lực hôm nay (planned cũng must, khớp `plan_suggestions` / `evaluate`), should khi còn bảo hành, review khi Dùng tiếp còn hạn (extend có bảo hành, nocover); `listing()` phát `kept` / `keptUntil`. PDF luôn `opex_detail=False` (Kho báo cáo scope chung); mã hợp đồng chỉ ở Excel cho người xem Chi phí. Không sửa `racks.seed_demo`; `test_pdf_fill` thêm thiết bị cũ ở cuối `_generate` và render dc-aged sau cùng. Toàn tổ chức, không lọc owner.
-**Mở** (1) `hardware-pdf` lưu Kho báo cáo scope chung có thể chứa mã hợp đồng Opex (có sẵn) — sửa như DC5 khi đụng hardware. (2) /simplify bỏ qua: `PRIORITY_TEXT` dùng chung `budget_plan.PRIORITY_LABELS`, Excel cột theo một spec, `listing()` chế độ nhẹ, nhãn "5 năm" tĩnh ở nút / tên file.
+
+## DC5 — Thiết bị DC dùng từ 5 năm (18/12, PR #368): `dc_assets.aged_report` một nguồn (gọi `listing()` một lần), `recommend()` thuần must / should / review; PDF luôn không mã Opex, Excel có cho người xem Chi phí; toàn tổ chức.
+
 
 ## FG — Nhóm Dòng kế hoạch theo đề mục file AOP của FAD (17/12/2026)
 - **M** sau khi nhập AOP, *Các dòng kế hoạch* xếp dưới đề mục của file theo thứ tự file, mỗi đề mục có tổng sau VAT (dòng *Đưa vào* đang hiện) + số dòng cần xem; Excel kế hoạch / Xuất Excel danh sách có cột *Đề mục FAD*.

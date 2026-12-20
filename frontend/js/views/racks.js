@@ -826,8 +826,7 @@ function rkBind(mount) {
     if ((b = t('[data-rk-create]'))) {
       const m = rkState.data.omeMissing[Number(b.dataset.rkCreate)];
       await uiRequire('dcassets');
-      dcForm(null, { category: 'server', brand: 'Dell', model: m.model, serial: m.serviceTag, deviceId: m.name, qty: 1, removed: false });
-      $('#spDialog').addEventListener('close', () => reload(), { once: true });
+      await dcCreate({ category: 'server', brand: 'Dell', model: m.model, serial: m.serviceTag, deviceId: m.name, qty: 1, removed: false }, () => reload());
       return;
     }
     const row = t('[data-rk],[data-rk-cell]');

@@ -150,6 +150,8 @@ EXPORTS: List[Dict[str, Any]] = [
      "method": "GET", "path": "/api/assets/dc/aged-report.pdf", "rx": r"^/api/assets/dc/aged-report\.pdf$", "feature": None, "role": None, "archive": True, "center": ["dc-aged-pdf"]},
     {"id": "dc-aged-xlsx", "group": "inventory", "label": "Thiết bị DC dùng từ 5 năm (Excel)", "format": "xlsx",
      "method": "GET", "path": "/api/assets/dc/aged-report.xlsx", "rx": r"^/api/assets/dc/aged-report\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["dc-aged-xlsx"]},
+    {"id": "dc-linkage-xlsx", "group": "inventory", "label": "Liên thông dữ liệu thiết bị DC (Excel)", "format": "xlsx",
+     "method": "GET", "path": "/api/assets/dc/linkage.xlsx", "rx": r"^/api/assets/dc/linkage\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["dc-linkage-xlsx"]},
     {"id": "racks-pdf", "group": "inventory", "label": "Rack & điện (PDF)", "format": "pdf",
      "method": "GET", "path": "/api/racks/report.pdf", "rx": r"^/api/racks/report\.pdf$", "feature": None, "role": None, "archive": True, "center": ["racks-pdf"]},
     {"id": "racks-xlsx", "group": "inventory", "label": "Rack & điện (Excel)", "format": "xlsx",
