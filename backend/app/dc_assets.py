@@ -9,6 +9,7 @@ function marks the device and the rows under it as removed. Uptime columns are r
 acquisition date, never read.
 """
 import datetime as dt
+import json
 import logging
 import re
 from collections import Counter, defaultdict
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Session, aliased
 
 from .models import AppSetting, DcAsset, DcAssetKind
 from .racks.models import DcRack, DcSite
-from .spend.models import SpendVendor
+from .spend.models import CapexAsset, SpendVendor
 from .racks.text import slot_text
 from .shared.identity import norm_serial, usable_serial
 from .spend.fiscal import add_months
@@ -365,12 +366,13 @@ def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, A
         old_by_serial[a.serial_key].append(a)
     new_serials = Counter(r["serialKey"] for r in new if r["serialKey"])
     parents = {i for (i,) in db.query(DcAsset.parent_id).filter(DcAsset.parent_id.in_([a.id for a in missing])).distinct()} if missing else set()
+    in_capex = {i for (i,) in db.query(CapexAsset.asset_id).filter(CapexAsset.asset_id.in_([a.id for a in missing])).distinct()} if missing else set()
     carry = []
     for r in new:
         olds = old_by_serial[r["serialKey"]] if r["serialKey"] else []
         o = olds[0] if len(olds) == 1 else None
         if o and new_serials[r["serialKey"]] == 1 and (
-                any(x is not None for x in (o.rack_id, o.power_w, o.parent_id, o.vendor_id)) or o.id in parents):
+                any(x is not None for x in (o.rack_id, o.power_w, o.parent_id, o.vendor_id)) or o.id in parents or o.id in in_capex):
             carry.append((r, o))
     return {"new": new, "update": upd, "same": same, "missing": missing, "markMissing": mark_missing, "matched": matched,
             "carry": carry, "conflicts": conflicts, "kept": kept}
@@ -394,6 +396,16 @@ def public_plan(parsed: Dict[str, Any], p: Dict[str, Any]) -> Dict[str, Any]:
             "missing": [{"deviceId": a.device_id, "serial": a.serial, "assetTag": a.asset_tag} for a in p["missing"][:100]]}
 
 
+def _repoint_capex(db: Session, old_id: int, new_id: int) -> None:
+    """DX-6 (D9): the Capex links of a renamed device follow its new row (a link the new row already has is dropped)."""
+    have = {(pid, role) for pid, role in db.query(CapexAsset.project_id, CapexAsset.role).filter(CapexAsset.asset_id == new_id)}
+    for row in db.query(CapexAsset).filter(CapexAsset.asset_id == old_id).all():
+        if (row.project_id, row.role) in have:
+            db.delete(row)
+        else:
+            row.asset_id = new_id
+
+
 def apply(db: Session, p: Dict[str, Any], username: str) -> Dict[str, int]:
     now = dt.datetime.utcnow()
     created = {}
@@ -407,6 +419,7 @@ def apply(db: Session, p: Dict[str, Any], username: str) -> Dict[str, int]:
             setattr(old, c, None)               # also without "mark missing": no phantom overlap from the old row
         db.flush()                              # new_row.id, and a child carried earlier, must be in the table for the repoint
         db.query(DcAsset).filter(DcAsset.parent_id == old.id).update({"parent_id": new_row.id}, synchronize_session="fetch")
+        _repoint_capex(db, old.id, new_row.id)
     for r in p["update"]:
         a = p["matched"][id(r)]
         for c, v in _values(r).items():
@@ -583,6 +596,8 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
     sites, racks, by_name = site_ctx(db)
     rack_names = dict(db.query(DcRack.id, DcRack.name))
     removed_ids = {a.id for a in assets if a.removed}
+    from .spend.capex import replacements
+    swaps = replacements(db)                        # DX-6: other devices only, never a Capex code
     items = []
     vendors = db.query(SpendVendor.id, SpendVendor.name, SpendVendor.active).all() if opex_detail else []
     names = {v.id: v.name for v in vendors}
@@ -637,6 +652,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             "exitKind": (a.exit_kind or "dispose") if a.disposed_on else None,
             "hw": _cov_public(ev["hw"], opex_detail), "license": _cov_public(ev["lic"], opex_detail),
             "host": hv[0] if hv else None, "vcenterKey": hv[1] if hv else None,
+            **swaps.get(a.id, {"replacedBy": [], "replaces": []}),
         })
         if opex_detail:
             vid, act = a.vendor_id, active_vendor_ids(lk, today)
@@ -878,7 +894,7 @@ def plan_suggestions(db: Session, year_start: dt.date, year_end: dt.date,
                     "title": (f"Thay thế {what}" + (f" — {business}" if business else ""))[:255],
                     "startDate": min(max(pairs[0][1], year_start), year_end), "terms": 1, "baseNet": 0,
                     "vatPct": Decimal(10), "detail": _clip(detail), "priority": "must" if must else "should",
-                    "planAssets": [{"serial": a.serial, "description": REPLACE_ASSET} for a in assets if a.serial]})
+                    "planAssets": [{"serial": a.serial, "description": REPLACE_ASSET, "assetId": a.id} for a in assets]})
     for (cat, business), assets in extend.items():
         assets.sort(key=lambda a: (a.acquired_on, a.device_id or ""))
         n = sum(a.qty or 1 for a in assets)
@@ -896,6 +912,39 @@ def plan_suggestions(db: Session, year_start: dt.date, year_end: dt.date,
                     "planAssets": [{"serial": a.serial, "description": EXTEND_ASSET} for a in assets if a.serial]})
     out.sort(key=lambda s: (s["source"], s["priority"] != "must", s["startDate"], s["title"]))
     return out
+
+
+def plan_line_asset_ids(db: Session, lines: Iterable[Any]) -> Tuple[Dict[int, List[int]], Dict[int, int]]:
+    """DX-6 (D2): devices of plan lines from their frozen `plan_assets`, one dc_assets query for all lines.
+    An element's `assetId` wins while the device still exists, unless that row is decommissioned and its usable serial
+    has exactly one live row (re-import rename); otherwise its usable serial, preferring live devices — none or several
+    left = not matched. Returns ({line id: [asset id]}, {line id: elements not matched})."""
+    parsed = {l.id: json.loads(l.plan_assets) for l in lines if l.plan_assets}
+    ids = {e["assetId"] for els in parsed.values() for e in els if isinstance(e.get("assetId"), int)}
+    keys = {k for els in parsed.values() for e in els if (k := usable_serial(e.get("serial")))}
+    found = db.query(DcAsset.id, DcAsset.serial_key, DcAsset.removed).filter(or_(DcAsset.id.in_(ids or [-1]), DcAsset.serial_key.in_(keys or [""]))).all()
+    removed = {i: bool(r) for i, _k, r in found}
+    by_key: Dict[str, List[int]] = defaultdict(list)
+    for i, k, r in found:
+        by_key[k].append(i)
+    out: Dict[int, List[int]] = {}
+    skipped: Dict[int, int] = {}
+    for lid, els in parsed.items():
+        got: List[int] = []
+        for e in els:
+            cands = by_key.get(usable_serial(e.get("serial")), [])
+            live = [i for i in cands if not removed[i]]
+            hit = e.get("assetId") if e.get("assetId") in removed else None
+            if hit is None or (removed[hit] and len(live) == 1):
+                # a re-import rename keeps the old row as removed: follow the one live row with the same serial
+                live = live or cands
+                hit = live[0] if len(live) == 1 else hit
+            if hit is None:
+                skipped[lid] = skipped.get(lid, 0) + 1
+            elif hit not in got:
+                got.append(hit)
+        out[lid] = got
+    return out, skipped
 
 
 def extend_serials(db: Session, asset_id: int, year_start: dt.date, year_end: dt.date) -> List[str]:

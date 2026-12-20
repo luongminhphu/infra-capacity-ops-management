@@ -214,6 +214,7 @@ def _detail(db: Session, p: Proposal, user: User) -> Dict[str, Any]:
         "template": {"id": t.id, "name": t.name, "active": t.active} if t else None,
         "opex": [{"code": o.code, "title": o.title, "amountGross": o.amount_gross, "status": o.status} for o in opex],
         "capex": {"code": cpx.code, "name": cpx.name} if cpx else None,
+        "capexAssets": capex.assets_brief(db, cpx.id if cpx else None),
         "quote": {"code": qr.code, "title": qr.title} if qr else None,
         "file": service.file_out(f) if f else None, "aiProvider": p.ai_provider_used, "aiModel": p.ai_model,
         "generatedAt": to_iso_utc(p.generated_at), "generatedBy": p.generated_by,

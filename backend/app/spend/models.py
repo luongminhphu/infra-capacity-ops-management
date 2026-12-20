@@ -117,6 +117,25 @@ class CapexProject(_Audited, Base):
     import_batch = Column(String(32), nullable=True, index=True)
 
 
+CAPEX_ASSET_ROLES = ("replaced", "new")
+
+
+class CapexAsset(Base):
+    """DX-6: Data Center device a Capex project replaces (`replaced`) or buys (`new`). Old <-> new is read through the project."""
+    __tablename__ = "capex_asset"
+    __table_args__ = (
+        CheckConstraint(_in("role", CAPEX_ASSET_ROLES), name="ck_capex_asset_role"),
+        UniqueConstraint("project_id", "asset_id", "role", name="uq_capex_asset"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("capex_projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    asset_id = Column(Integer, ForeignKey("dc_assets.id", ondelete="CASCADE"), nullable=False, index=True)
+    role = Column(String(8), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+    created_by = Column(String(255), nullable=True)
+
+
 class CapexItem(Base):
     __tablename__ = "capex_items"
     __table_args__ = (

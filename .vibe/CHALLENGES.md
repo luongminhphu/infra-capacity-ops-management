@@ -1,18 +1,21 @@
-# CHALLENGES — DX-9 Nhà cung cấp chuẩn cho thiết bị DC (21/12)
-Gate 1 (Fable): PASS WITH CONCERNS, không Blocker. Schema additive FK, khôi phục cấu hình (sorted_tables), hai pod: không vấn đề.
-- F1 [Major] gợi ý lấy cả khoản Dự kiến / hết hạn / đã ngừng → Accepted: chỉ khoản `status == "active"` phủ hôm nay (start ≤ hôm nay ≤ end) có `vendorId`; xét bảo hành phần cứng trước, không có khoản nào như vậy thì license; các khoản hợp lệ cùng nhóm có > 1 NCC khác nhau → không gợi ý. Test Dự kiến / stopped / hết hạn → không.
-- F2 [Major] nghĩa của `vendor_id`, lệch dần với Opex → Accepted một phần: giữ cột (nghĩa = NCC phụ trách thiết bị do admin chốt; thẻ chủ SP đang mở), áp gợi ý chỉ điền ô trống, không ghi đè; `listing` trả `vendorMismatch` (tên NCC của khoản đang hiệu lực) khi NCC đã gán không nằm trong tập NCC các khoản Opex đang hiệu lực → khung chi tiết hiện "Khác NCC hợp đồng đang hiệu lực: …". Không tốn truy vấn thêm.
-- F3 [Major] nhập lại Excel đổi tên làm mất `vendor_id` → Accepted: `vendor_id` vào `_CARRIED` + điều kiện carry; test.
-- F4 [Minor] Chi phí tắt vẫn ghi / dry-run lộ NCC → Accepted: form, sửa hàng loạt, apply-suggestions có `vendorId` mà không `_opex_detail` → 403 (form: bỏ qua khoá thì giữ nguyên; gửi khoá khi không quyền → 403).
-- F5 [Minor] danh sách NCC trong listing thừa → Accepted: form nạp từ meta Chi phí (`api.spend.meta` hoặc tương đương), ô chọn ẩn NCC `active = False` / `status = blocked` trừ giá trị đang gán; validator chỉ kiểm tồn tại.
-- F6 [Minor] audit chỉ 50 mẫu, thứ tự không ổn định → Accepted: audit `dc_assets.vendor_apply` ghi đủ `{id: vendorId}`; luật F1 không phụ thuộc thứ tự (mơ hồ → không gợi ý).
-- Q2 Nhân bản mang theo NCC: có. Q3 hồ sơ NCC: `devices` = thiết bị chưa thanh lý, không phải thành phần trong (`exclude_components`), ≤ 100 + `deviceCount` cùng điều kiện.
-- A1 demo có Opex active có NCC trùng serial demo? → kiểm khi chạy DEMO. A2 dòng kế hoạch `warranty` đoán "Dell": F1 đã chặn (chỉ khoản active do người tạo / duyệt).
+# CHALLENGES — DX-6 Vòng đời → ngân sách khép vòng (21/12)
+Gate 1 (Fable): PASS WITH CONCERNS, không Blocker.
+- Q1 [hóc búa] `replaces_id` chỉ 1:1, dòng kế hoạch thường "3 cũ → 2 mới" → Accepted: bỏ `replaces_id`, một bảng `capex_asset` vai `replaced` / `new`, cũ ↔ mới suy qua Capex (D1).
+- F1 [Major] luật "chưa thanh lý" chặn vòng đời thật → Accepted: PUT `{role, add, remove}`, chỉ kiểm id thêm mới, máy thanh lý được thêm / gỡ (D4).
+- F2 [Major] nhập lại Excel đổi tên làm liên kết dính dòng cũ → Accepted D9 (carry + repoint + test).
+- F3 [Major] ghép serial mơ hồ / rác → Accepted D2 (helper duy nhất, `usable_serial`, ưu tiên chưa thanh lý, mơ hồ bỏ qua + báo).
+- F4 [Major] dòng đã áp dụng trước bản này không có liên kết → Deferred (không đếm được production; tính năng áp dụng từ 17/12; khối Capex thêm tay; ghi PR + hỏi chủ SP).
+- F5 [Major] lộ mã / tiền, tiền dễ hiểu sai, nhiều phiên bản → Accepted D5 (nhánh backend, cờ cho người không quyền, `deviceCount` + nhãn "cả dòng / cả dự án", phiên bản mới nhất mỗi năm, test JSON thô).
+- F6 [Minor] PUT ghi đè / thiếu audit → Accepted (add / remove + audit `spend.capex.assets`).
+- F7 [Minor] SQLite không CASCADE → Accepted D10.
+- F8 [Minor] refresh đầu đánh dấu updated, dossier bỏ sót máy không serial → Accepted ghi PR; dossier Deferred.
+- Q2 thanh lý trước apply → vẫn ghi (D3). Q3 gỡ tay khỏi Capex khi dòng kế hoạch còn liệt kê → chấp nhận: khối kế hoạch hiện `appliedCode` của dòng, khối Capex theo bảng nối.
+- A3 khôi phục file cũ → test (D11). A4 tờ trình AI → kiểm `proposal_doc` không nhận chi tiết (D6). A1 / A2 dữ liệu production → không kiểm được ở cloud.
 
-Gate 2 (Fable): PASS WITH CONCERNS, không Blocker. Quyền đọc / ghi NCC, nhân bản, XSS, N+1, schema: không vấn đề.
-- G2-F1 [Major] khoản `renewed` còn phủ hôm nay bị bỏ → Accepted: hằng chung `dc_assets.LIVE_OPEX = ("active", "renewed")` (thay `dc_profile.COUNTED`), dùng cho gợi ý + `vendorMismatch`; Q1: NCC của kỳ đang phủ hôm nay (kỳ cũ `renewed`), kỳ mới bắt đầu thì hiện Lệch Opex. Test: renewed → gợi ý, renewed bảo hành thắng license, kỳ cũ hết + kỳ mới bắt đầu → NCC mới.
-- G2-F2 [Minor] D7 chưa có test → Accepted: thiết bị B3 mang `vendor_id` trong `test_config_backup_restore` (round-trip + assert tên NCC).
-- G2-F3 [Minor] `wipe()` xoá bảng dùng chung → Accepted: chỉ xoá Opex `OPX-T-%` + NCC của test.
-- G2-F4 [Minor] xem trước / áp dụng tính hai lần → Rejected: áp dụng chỉ điền ô trống, audit đủ cặp; giữ.
-- G2-F5 [Minor] `api.spend.meta()` nối tiếp → Accepted: vào cùng `Promise.all` (chỉ admin), bỏ kết quả khi không `opexDetail`.
-- G2-A1 JOIN tủ → Accepted: test có thiết bị trong tủ + assert `rackName`.
+Gate 2 (Fable): PASS WITH CONCERNS, không Blocker.
+- F1 [Major] `assetId` đóng băng trỏ dòng cũ đã `removed` sau nhập lại Excel đổi tên → Accepted: helper theo dòng sống khi serial có đúng một dòng sống (test dòng 4).
+- F2 [Minor] `dcSwapRows` thiếu chốt khi pod cũ trả item không có khoá → Accepted (`|| []`).
+- F3 [Minor] `_lifecycle` tính cả dòng đã bỏ tick → Accepted: lọc `included`.
+- F4 [Minor] PUT assets không khoá → Rejected (hậu quả hiển thị, gỡ tay được; ghi PR).
+- F5 [Minor] khôi phục file trước DX-6 trên SQLite giữ dòng nối cũ → Accepted: xoá `capex_asset` khi khôi phục `dc_assets` / `capex_projects` mà file không có bảng nối (test ghi đè).
+- Q1 dọn dữ liệu sai cũ → không cần (tính năng mới, chưa có dữ liệu). Q2 bản nháp mới nhất bỏ dòng → giữ D5 "mới nhất", ghi PR. A2 xác nhận: `replace` không thuộc `USER_SOURCES`.

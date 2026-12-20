@@ -438,7 +438,11 @@ def delete_asset(asset_id: int, request: Request, user: User = Depends(require_a
     a = db.get(DcAsset, asset_id)
     if not a:
         raise HTTPException(404, "Không có thiết bị này.")
-    _audit(request, db, user, "dc_assets.delete", {"deviceId": a.device_id, "assetTag": a.asset_tag})
+    from ..spend.models import CapexAsset, CapexProject
+    links = db.query(CapexAsset).filter(CapexAsset.asset_id == a.id)       # SQLite demo does not cascade
+    codes = sorted({c for (c,) in db.query(CapexProject.code).filter(CapexProject.id.in_(links.with_entities(CapexAsset.project_id)))})
+    _audit(request, db, user, "dc_assets.delete", {"deviceId": a.device_id, "assetTag": a.asset_tag, **({"capex": codes} if codes else {})})
+    links.delete(synchronize_session=False)
     db.query(DcAsset).filter(DcAsset.parent_id == a.id).update({"parent_id": None})   # SQLite does not enforce ON DELETE SET NULL
     db.delete(a)
     db.commit()

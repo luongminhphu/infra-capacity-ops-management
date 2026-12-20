@@ -192,6 +192,7 @@ async function cpxOpenDetail(code, focus) {
       <tbody>${itemRows || uiEmptyRow(5, 'Chưa có hạng mục.')}</tbody></table></div>
     <p class="panel-sub">Cột Opex: “Theo Capex” = khoản tự cập nhật khi sửa dự án. Đã xác nhận hoặc sửa tay thì không bị ghi đè — nếu kế hoạch đổi sẽ hiện “Lệch kế hoạch”.</p>
     ${orphans}
+    ${cpxAssetsHtml(p)}
     ${spRefsHtml(p.refs)}
     ${spExecHtml(p.execution, p.contracts, spCan('approver') ? '<button class="btn btn-ghost btn-sm" type="button" data-pp-import-for="1"><i data-lucide="upload"></i>Nhập tờ trình đã duyệt (PDF)</button>' : '')}
     ${dbLinkedBlock('capex', p.id)}`;
@@ -242,6 +243,16 @@ async function cpxOpenDetail(code, focus) {
     }
   };
   spOnce('#cpxEdit', async () => cpxOpenForm(p));
+  host.querySelectorAll('[data-cpx-asset-add]').forEach(btn => { btn.onclick = () => cpxAssetPick(p, btn.dataset.cpxAssetAdd); });
+  host.querySelectorAll('[data-cpx-asset-rm]').forEach(btn => {
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        await api.spendCapex.setAssets(p.code, { body: { role: btn.dataset.role, add: [], remove: [Number(btn.dataset.cpxAssetRm)] } });
+        await cpxRefresh({ open: p.code });
+      } catch (err) { spMsg(err.message); btn.disabled = false; }
+    };
+  });
   spOnce('#cpxWorkspace', async () => spOpenWorkspace('capex', p.code));
   spOnce('#cpxNext', async () => spRunNext(nx, 'capex', p.code, p.name));
   spOnce('#cpxProposal', async () => { if (typeof ppOpenCreate === 'function') ppOpenCreate({ capexCode: p.code, subject: p.name }); });
@@ -379,4 +390,58 @@ async function cpxOpenForm(p) {
       cpxReconcileMsg(saved.reconcile, head, { undo });
     } catch (err) { spMsg(err, false, null, { form: $('#cpxForm') }); }
   });
+}
+
+
+/* DX-6: devices the project replaces (old) and the devices bought with it (new). */
+const CPX_ROLES = { replaced: ['Thiết bị được thay', 'Chưa gắn thiết bị cũ nào. Áp dụng Kế hoạch năm sau (dòng “Thay thế thiết bị”) tự gắn; ngoài ra thêm tay.'],
+  new: ['Thiết bị mua mới', 'Chưa gắn thiết bị mới. Khi máy mới đã nhập ở Thiết bị Data Center, thêm vào đây để nối máy cũ với máy mới.'] };
+
+function cpxAssetsHtml(p) {
+  const edit = spCan('editor') && p.status !== 'closed';
+  const block = (role) => {
+    const rows = (p.assets || {})[role] || [], [title, empty] = CPX_ROLES[role];
+    const body = rows.map(a => `<tr><td data-label="Thiết bị">${uiDeviceLink(a)}<span class="muted-sub">${esc([a.model, a.serial ? `SN ${a.serial}` : ''].filter(Boolean).join(' · '))}</span></td>
+      <td data-label="Vị trí">${a.rackText ? `<a class="inline-link" href="${uiRackHref(a.rackId)}">${esc(a.rackText)}</a>` : '—'}</td>
+      <td data-label="Tuổi">${esc(a.ageText || '—')}${a.removed ? '<span class="muted-sub">Đã thanh lý</span>' : ''}</td>
+      <td class="stack-actions">${edit ? `<button class="btn btn-ghost btn-sm" type="button" data-cpx-asset-rm="${esc(String(a.id))}" data-role="${role}" aria-label="Gỡ ${esc(a.deviceId || '')}">Gỡ</button>` : ''}</td></tr>`).join('');
+    return `<h3 class="sp-h">${title} (${fmtInt(rows.length)})${edit ? ` <button class="btn btn-ghost btn-sm" type="button" data-cpx-asset-add="${role}"><i data-lucide="plus"></i>Thêm</button>` : ''}</h3>
+      ${rows.length ? `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><caption class="sr-only">${title}</caption>
+        <thead><tr><th>Thiết bị</th><th>Vị trí</th><th>Tuổi</th><th></th></tr></thead><tbody>${body}</tbody></table></div>` : `<p class="panel-sub">${empty}</p>`}`;
+  };
+  return block('replaced') + block('new');
+}
+
+async function cpxAssetPick(p, role) {
+  let items;
+  try { items = (await api.dcAssets.listAssets()).items.filter(a => !a.component); } catch (err) { spMsg(err.message); return; }
+  const taken = new Set(Object.values(p.assets || {}).flat().map(a => a.id));
+  const pool = items.filter(a => !taken.has(a.id));
+  const label = (a) => [a.deviceId, a.model, a.serial ? `SN ${a.serial}` : '', a.removed ? 'đã thanh lý' : ''].filter(Boolean).join(' · ');
+  const chosen = new Set();
+  const list = (q) => {
+    const k = q.trim().toLowerCase();
+    const hit = pool.filter(a => !k || label(a).toLowerCase().includes(k)).slice(0, 200);
+    return hit.map(a => `<li><label class="ms-opt"><input type="checkbox" value="${esc(String(a.id))}" data-cpx-pick-dev${chosen.has(a.id) ? ' checked' : ''}><span class="ms-opt-label">${esc(label(a))}</span></label></li>`).join('')
+      || '<li class="muted-sub">Không có thiết bị khớp.</li>';
+  };
+  uiPanelDialog(esc(`${CPX_ROLES[role][0]} — ${p.code}`), `
+    <label class="field"><span>Tìm thiết bị</span><input type="search" id="cpxPickFind" placeholder="Mã, model hoặc SN"></label>
+    <ul class="ms-list" id="cpxPickList">${list('')}</ul>
+    <p class="panel-sub">Hiện tối đa 200 thiết bị khớp; thiết bị đã gắn với dự án không hiện.</p>`,
+    '<button class="btn btn-primary" type="button" id="cpxPickSave">Thêm thiết bị đã chọn</button>');
+  $('#cpxPickList').onchange = (e) => {
+    const b = e.target.closest('[data-cpx-pick-dev]');
+    if (b) { if (b.checked) chosen.add(Number(b.value)); else chosen.delete(Number(b.value)); }
+  };
+  $('#cpxPickFind').oninput = (e) => { $('#cpxPickList').innerHTML = list(e.target.value); };
+  $('#cpxPickSave').onclick = async () => {
+    if (!chosen.size) { $('#spDialogMsg').textContent = 'Chọn ít nhất một thiết bị.'; return; }
+    try {
+      await api.spendCapex.setAssets(p.code, { body: { role, add: [...chosen], remove: [] } });
+      spCloseDialog();
+      await cpxRefresh({ open: p.code });
+      spMsg(`Đã thêm ${chosen.size} thiết bị.`, true);
+    } catch (err) { $('#spDialogMsg').textContent = err.message; }
+  };
 }

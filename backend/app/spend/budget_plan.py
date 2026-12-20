@@ -46,7 +46,7 @@ from . import alloc, codes, fiscal, service
 from .vat import avg_pct, rate_on
 from .fiscal import add_months
 from .models import (
-    BudgetPlan, BudgetPlanLine, CapexItem, CapexProject, OpexItem, OpexPeriod, SpendCategory,
+    BudgetPlan, BudgetPlanLine, CapexAsset, CapexItem, CapexProject, OpexItem, OpexPeriod, SpendCategory,
 )
 from .settings import SpendSettings
 
@@ -447,6 +447,8 @@ def apply(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User, request
     lines = (db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == plan.id, BudgetPlanLine.source.in_(APPLIED_SOURCES),
                                              BudgetPlanLine.included.is_(True), BudgetPlanLine.applied_code.is_(None))
              .order_by(BudgetPlanLine.sort_order, BudgetPlanLine.id).all())
+    from .. import dc_assets
+    matched, unmatched = dc_assets.plan_line_asset_ids(db, [l for l in lines if l.source == "replace"])
     for l in lines:
         start = l.start_date or ys
         if l.kind == "opex":
@@ -472,6 +474,9 @@ def apply(db: Session, plan: BudgetPlan, cfg: SpendSettings, user: User, request
             db.add(CapexItem(project_id=p.id, category_id=l.category_id, description=l.title[:255], vendor_id=l.vendor_id,
                              quantity=1, amount_net=l.amount_net, vat_pct=l.vat_pct, amount_gross=l.amount_gross,
                              start_date=l.start_date, coverage_years=0))
+            db.add_all(CapexAsset(project_id=p.id, asset_id=i, role="replaced", created_by=user.username) for i in matched.get(l.id, []))
+            if unmatched.get(l.id):
+                out["skipped"].append(f"{l.title}: {unmatched[l.id]} thiết bị không ghép được vào dự án Capex")
             service.audit(db, user, request, "spend.capex.create", code=p.code, plan=plan_label(plan))
             _claim_line(db, l, p.code, user)
         out["created"].append(l.applied_code)
