@@ -6,3 +6,4 @@
 - 21/12 DX-6 Gate 2: PASS WITH CONCERNS; F1/F2/F3/F5 sửa, F4 từ chối. /simplify + pytest toàn bộ.
 - 21/12 /simplify: sửa `replacements` gọn {id, deviceId} + khử trùng theo id, listing dùng thẳng; `_lifecycle` lọc bản mới nhất bằng SQL, `execution.budgets`, bỏ 4 truy vấn khi không có Capex; `_asset_row` trả `rackText` / `ageText` (helper sẵn có); `uiDeviceLink` thay 4 bản link thiết bị; `_asset_ids` báo lỗi > 200 thẳng. Bỏ qua (ghi PR): lọc trước dòng kế hoạch bằng LIKE (serial chuẩn hoá), `_repoint_capex` mỗi dòng đổi tên (ít), picker dùng `uiMultiSelect`, PUT trả chi tiết rồi tải lại, dời helper thiết bị khỏi `spend/capex`, tổng quát hoá dọn bảng con khi khôi phục.
 - 21/12 /security-review: không có phát hiện mức tin cậy ≥ 8 (quyền PUT, che mã / tiền ở hồ sơ, escape, ORM).
+- 21/12 DX-6 PR #377 tạo, gộp HISTORY "DX-6", tự merge theo uỷ quyền.
