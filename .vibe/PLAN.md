@@ -28,7 +28,7 @@
 | FG | Nhóm Dòng kế hoạch theo đề mục file AOP của FAD (chủ SP 17/12 chọn trên thẻ: mỗi đề mục có tổng tiền, dòng ICO nhận số FAD cũng vào đề mục đó) | chủ SP uỷ quyền merge 17/12 15:10 ("Merge PR vào main sau khi xong") | done (PR) — xem HISTORY "FG" |
 | DC5 | Báo cáo thiết bị Data Center dùng từ 5 năm (chủ SP 18/12): danh sách + đánh giá + đề xuất thay thế, PDF / Excel, nút trên trang + Trung tâm báo cáo | chủ SP duyệt merge 18/12 | done (PR #368) — xem HISTORY "DC5" |
 | BE | Sửa hàng loạt Thiết bị Data Center (chủ SP 18/12): chọn nhiều thiết bị → bật trường → xem trước → áp dụng; 10 trường, bỏ Model (chủ SP chọn trên thẻ) | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "BE" |
-| DX | Liên thông DCIM đợt 1 (chủ SP 20/12 chọn trong `dcim-redesign/de-xuat.md`): DX-3 sức khoẻ OME trên sơ đồ / mặt tủ → DX-1 gộp DCIM + bố cục mới → DX-2 Hồ sơ thiết bị 360°, mỗi bước một PR, bước sau chờ PR trước merge | chưa có uỷ quyền merge → chờ duyệt từng PR | DX-3 doing |
+| DX | Liên thông DCIM đợt 1 (chủ SP 20/12 chọn trong `dcim-redesign/de-xuat.md`): DX-3 sức khoẻ OME trên sơ đồ / mặt tủ → DX-1 gộp DCIM + bố cục mới → DX-2 Hồ sơ thiết bị 360°, mỗi bước một PR, bước sau chờ PR trước merge | chưa có uỷ quyền merge → chờ duyệt từng PR | DX-3 review (PR) |
 
 # DX-1 — quyết định chủ SP (20/12, trên thẻ): một mục menu **Trung tâm dữ liệu** (Tài sản & Tuân thủ), tab Tổng quan · Sơ đồ & tủ · Thiết bị · Máy chủ · Giữ chỗ; bỏ mục rời *Thiết bị Data Center*, *Rack & điện*, tab *Máy chủ* ở Sức khoẻ hạ tầng; link cũ qua `PATH_ALIASES`. Tên "Máy chủ Dell (OME)" → "Máy chủ" làm luôn trong DX-3.
 
@@ -50,8 +50,8 @@ Lớp phủ sơ đồ (DX-4), switch / firewall (DX-14, Zabbix), PDF / Excel Rac
 ## Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| DX3-1 | Backend `health()` + `racks.report` gắn `hw` (Opus) | TB | todo |
-| DX3-2 | Frontend racks.js: glyph mặt tủ, cột bảng, gom theo tủ (Opus) | Thấp | todo |
+| DX3-1 | Backend `health()` + `racks.report` gắn `hw` (Opus) | TB | done |
+| DX3-2 | Frontend racks.js: glyph mặt tủ, cột bảng, gom theo tủ (Opus) | Thấp | done |
 
 # PLAN BE — Sửa hàng loạt Thiết bị Data Center (18/12) — xong, xem HISTORY "BE"; PR chờ chủ SP duyệt merge
 

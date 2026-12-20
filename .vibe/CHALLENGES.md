@@ -11,7 +11,7 @@ Gate 1 (fable-critic): PASS WITH CONCERNS, không Blocker.
 - Dòng trùng serial: chỉ dòng đầu mang `hw` (như số đo).
 Gate 2 (fable-critic): PASS WITH CONCERNS, không Blocker. Refactor `listing` giữ hành vi, XSS sạch.
 - G2-F1 [Major] icon mất khi đổi mặt tủ (thiếu refreshIcons) → Accepted, sửa.
-- G2-F2 [Minor] nhãn nguồn Inbox "Máy chủ" mất nghĩa ở Discord / Cảnh báo → Accepted: nguồn Inbox = "Phần cứng máy chủ"; menu / tiêu đề trang = "Máy chủ" như chủ SP yêu cầu.
+- G2-F2 [Minor] nhãn nguồn Inbox "Máy chủ" mất nghĩa ở Discord / Cảnh báo → Rejected: `test_one_name_per_feature_across_menu_pages_and_inbox` bắt nhãn nguồn Inbox = tên tab (một tên mỗi tính năng); giữ "Máy chủ".
 - G2-F3 [Minor] JS mới + pod cũ khi rollout → Accepted: chuẩn hoá `r.hw` khi nạp.
 - G2-F4 [Minor] DB demo cũ không có máy lỗi → Accepted: kiểm trên demo mới (gắn 4 máy OME vào R01), ghi LOG.
 - G2-F5 [Minor] hwAt bỏ nguồn chưa đọc → Accepted: sửa docstring (giữ hành vi).

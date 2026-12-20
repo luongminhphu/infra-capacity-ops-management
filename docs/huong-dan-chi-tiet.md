@@ -1717,7 +1717,7 @@ Cùng phiên đăng nhập OME của vòng poll, ICO đọc thêm (vẫn chỉ G
 - Một phần đọc lỗi (vd bảo hành khi OME không ra được Internet) được ghi chú lại và đọc lại vòng sau. Danh sách máy và
   sức khoẻ vẫn cập nhật bình thường.
 
-**Inbox nguồn Phần cứng máy chủ** (Cài đặt → Cảnh báo có nguồn *Phần cứng máy chủ*, mặc định gửi từ CẢNH BÁO):
+**Inbox nguồn Máy chủ** (Cài đặt → Cảnh báo có nguồn *Máy chủ*, mặc định gửi từ CẢNH BÁO):
 - máy có linh kiện hỏng → VƯỢT NGƯỠNG, linh kiện cảnh báo → CẢNH BÁO;
 - **ổ đĩa dự báo hỏng → VƯỢT NGƯỠNG** (mỗi ổ một mục);
 - máy có firmware lệch baseline → THEO DÕI (gộp một mục).
