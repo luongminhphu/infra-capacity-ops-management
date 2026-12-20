@@ -293,6 +293,8 @@
     'applyKindSuggestions': _apiFn('POST', '/assets/dc/kinds/apply-suggestions', [], 'dcAssets.applyKindSuggestions'),
     'removeKind': _apiFn('DELETE', '/assets/dc/kinds/{code}', ['code'], 'dcAssets.removeKind'),
     'updateKind': _apiFn('PUT', '/assets/dc/kinds/{code}', ['code'], 'dcAssets.updateKind'),
+    'linkage': _apiFn('GET', '/assets/dc/linkage', [], 'dcAssets.linkage'),
+    'linkageXlsx': _apiFn('GET', '/assets/dc/linkage.xlsx', [], 'dcAssets.linkageXlsx'),
     'recodeAssets': _apiFn('POST', '/assets/dc/recode', [], 'dcAssets.recodeAssets'),
     'warrantyCheck': _apiFn('GET', '/assets/dc/warranty-check', [], 'dcAssets.warrantyCheck'),
     'deleteAsset': _apiFn('DELETE', '/assets/dc/{asset_id}', ['asset_id'], 'dcAssets.deleteAsset'),

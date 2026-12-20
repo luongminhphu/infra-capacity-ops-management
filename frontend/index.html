@@ -156,6 +156,7 @@
       <section id="viewDcAssets" class="view-section hidden"><div id="dcAssetsMount"></div></section>
       <section id="viewRacks" class="view-section hidden"><div id="racksMount"></div></section>
       <section id="viewDcim" class="view-section hidden"><div id="dcimMount"></div></section>
+      <section id="viewDcimLinkage" class="view-section hidden"><div id="dcimLinkageMount"></div></section>
       <section id="viewDcimHolds" class="view-section hidden"><div id="dcimHoldsMount"></div></section>
       <section id="viewXcheck" class="view-section hidden"><div id="xcheckMount"></div></section>
       <section id="viewIpLookup" class="view-section hidden"><div id="ipLookupMount"></div></section>
@@ -1099,6 +1100,14 @@
                     <button class="btn btn-secondary btn-sm" type="button" data-report="dc-aged-pdf"><i data-lucide="file-text"></i>PDF</button>
                     <button class="btn btn-secondary btn-sm" type="button" data-report="dc-aged-xlsx"><i data-lucide="sheet"></i>Excel</button>
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="dc-assets">Mở trang</button>
+                  </div>
+                </article>
+                <article class="report-card">
+                  <div class="report-card-body"><div class="report-card-title">Liên thông dữ liệu thiết bị DC</div>
+                    <p class="report-card-desc">Độ phủ từng liên kết (tủ, OME, vCenter / storage, IP, bảo hành, hệ thống), thiết bị còn thiếu kèm gợi ý và máy đang chạy chưa có trong danh mục.</p></div>
+                  <div class="report-card-actions">
+                    <button class="btn btn-secondary btn-sm" type="button" data-report="dc-linkage-xlsx"><i data-lucide="sheet"></i>Excel</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="dcim-linkage">Mở trang</button>
                   </div>
                 </article>
                 <article class="report-card">

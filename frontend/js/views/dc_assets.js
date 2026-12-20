@@ -500,6 +500,14 @@ const dcCloneOf = (a) => ({ category: a.category, kind: a.kind, business: a.busi
   acquiredOn: a.acquiredOn, location: a.location, siteId: a.siteId, qty: 1, removed: false,
   parentId: dcState.data.items.some(x => x.id === a.parentId && !x.removed) ? a.parentId : null });      // a decommissioned parent is refused on create
 
+/* "Tạo thiết bị" from another page (Sơ đồ & tủ, Liên thông): dcForm reads groups, kinds, sites and parents from this page's
+   state, so load it first; onClose runs when the dialog closes (saved or not). */
+async function dcCreate(prefill, onClose) {
+  if (!dcState.data) await dcLoad();
+  dcForm(null, prefill);
+  if (onClose) $('#spDialog').addEventListener('close', onClose, { once: true });
+}
+
 /* Add / edit one device by hand (admin). Same fields as a row of the Excel list.
    prefill: fields for a new device (no id), e.g. an OME server not yet in the list; from: the device being cloned. */
 function dcForm(a, prefill, from) {
