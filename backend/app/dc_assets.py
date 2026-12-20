@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, aliased
 
 from .models import AppSetting, DcAsset, DcAssetKind
 from .racks.models import DcRack, DcSite
+from .racks.text import slot_text
 from .shared.identity import norm_serial, usable_serial
 from .spend.fiscal import add_months
 from .shared.text import norm_text
@@ -557,10 +558,11 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
     kind_name = {k["code"]: k for k in kind_list}
     labels = category_labels(db)
     sites, racks, by_name = _site_ctx(db)
+    rack_names = dict(db.query(DcRack.id, DcRack.name))
     removed_ids = {a.id for a in assets if a.removed}
     items = []
     summary = {"total": 0, "removed": 0, "transferred": 0, "noCover": 0, "ge5": 0, "3to5": 0, "le3": 0, "unknown": 0, "crit": 0, "bad": 0, "warn": 0,
-               "hwActive": 0, "hwNone": 0, "hwExpired": 0, "licActive": 0, "linked": 0}
+               "hwActive": 0, "hwNone": 0, "hwExpired": 0, "licActive": 0, "linked": 0, "live": 0, "noData": 0}
     for a in assets:
         lk = links.get(a.serial_key or "", [])
         ev = evaluate(a, lk, today, limit, warn)
@@ -575,6 +577,8 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
         else:
             summary["total"] += a.qty or 1
             summary[bucket] += a.qty or 1
+            summary["live"] += 1
+            summary["noData"] += ev["noData"]
             if ev["level"] != "ok":
                 summary[ev["level"]] += 1
             summary["hwActive" if ev["hw"]["state"] == "active" else "hwExpired" if ev["hw"]["state"] == "expired" else "hwNone"] += 1
@@ -585,6 +589,10 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
         site_code, site_from = site_code_of(a, sites, racks, by_name)
         items.append({
             "siteId": a.site_id, "siteCode": site_code, "siteFrom": site_from,
+            "rackId": a.rack_id, "rackName": rack_names.get(a.rack_id), "uStart": a.u_start, "uHeight": a.u_height, "face": a.face,
+            "rackText": f"{rack_names.get(a.rack_id)} · {slot_text({'uStart': a.u_start, 'uHeight': a.u_height, 'face': a.face})}"
+            if a.rack_id else None,
+            "powerW": a.power_w,
             "id": a.id, "category": a.category, "categoryLabel": labels.get(a.category, a.category), "business": a.business_function,
             "bizType": a.biz_type, "env": a.env, "deviceId": a.device_id, "brand": a.brand, "model": a.model, "serial": a.serial,
             "assetTag": a.asset_tag, "acquiredOn": a.acquired_on.isoformat() if a.acquired_on else None, "location": a.location,
@@ -610,6 +618,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             "host": hv[0] if hv else None, "vcenterKey": hv[1] if hv else None,
         })
     items.sort(key=lambda x: (x["removed"], LEVEL_RANK[x["level"]], -(x["ageMonths"] or -1)))
+    summary["level"] = fleet_level(summary)
     return {"items": items, "summary": summary, "limitMonths": limit, "warnMonths": warn, "opexDetail": opex_detail,
             "today": today.isoformat()}
 
@@ -1135,6 +1144,13 @@ def site_name_index(sites: Iterable[DcSite]) -> Dict[str, str]:
         for key in {norm_text(s.code), norm_text(s.name)} - {""}:
             out[key] = s.code if out.get(key, s.code) == s.code else None
     return {k: v for k, v in out.items() if v}
+
+
+def fleet_level(s: Dict[str, Any]) -> str:
+    """Level of the whole list (verdict of Thiết bị, Trung tâm dữ liệu → Tổng quan): ≥ limit without hardware warranty = crit,
+    ≥ limit = bad, near the limit / warranty ending = warn; most devices without a start date = at least warn (not "safe")."""
+    lv = "crit" if s["crit"] else "bad" if s["ge5"] else "warn" if s["warn"] else "ok"
+    return "warn" if lv == "ok" and s["noData"] * 2 > s["live"] else lv
 
 
 def _site_ctx(db: Session) -> Tuple[Dict[int, DcSite], Dict[int, Optional[int]], Dict[str, str]]:

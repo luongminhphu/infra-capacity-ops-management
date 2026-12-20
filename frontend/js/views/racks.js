@@ -144,7 +144,7 @@ function rkRender(deep) {
     k.high ? `${fmtInt(k.high)} rack ở mức theo dõi trở lên (U hoặc công suất).` : 'Mọi rack còn trong ngưỡng U và công suất.',
     [...(k.hwFaults ? [`${fmtInt(k.hwFaults)} máy trên tủ lỗi phần cứng theo Dell OME: ${racks.flatMap(r => r.hw.faults.map(f => `${f.name} (${r.name} ${f.uText})`)).slice(0, 3).join(', ')}${k.hwFaults > 3 ? '…' : ''}.`] : []),
       ...(rkCut(d) ? [] : [...(k.unplaced ? [`${fmtInt(k.unplaced)} thiết bị đang dùng chưa có vị trí rack.`] : []), ...(k.omeMissing ? [`${fmtInt(k.omeMissing)} máy Dell OME chưa có trong danh sách thiết bị DC.`] : [])])], 'Kết luận rack và điện') : '';
-  mount.innerHTML = `${uiListPage({ verdict, title: 'Rack &amp; điện', sub: 'Vị trí và công suất khai tay do quản trị viên nhập; số đo công suất đọc qua Dell OME. Mức: U dùng, công suất so với kW dùng được.',
+  mount.innerHTML = `${uiListPage({ verdict: verdict + rkKpis(d), title: 'Sơ đồ &amp; tủ', sub: 'Vị trí và công suất khai tay do quản trị viên nhập; số đo công suất đọc qua Dell OME. Mức: U dùng, công suất so với kW dùng được.',
       bar: rkSiteBar(d, admin),
       actions: `${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-rk-add><i data-lucide="plus"></i>Thêm rack</button>
         <button class="btn btn-secondary btn-sm" type="button" data-rk-types><i data-lucide="package-plus"></i>Mẫu thiết bị</button>
@@ -159,7 +159,7 @@ function rkRender(deep) {
         <p class="hm-hint"><span>${fmtInt(racks.length)} rack</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
       <div class="hm-detail" id="rkDetail" aria-live="polite">${rows ? uiEmpty('Chọn một rack ở danh sách bên trái.') : ''}</div>
     </section>` })}
-    ${rkKpis(d)}${rkFitHtml()}${rkCut(d) ? uiNote('Thiết bị chưa đặt rack và máy OME thiếu không thuộc site nào — chọn Tất cả site để xem.') : rkOmeHtml(d, admin)}`;
+    ${rkFitHtml()}${rkCut(d) ? uiNote('Thiết bị chưa đặt rack và máy OME thiếu không thuộc site nào — chọn Tất cả site để xem.') : rkOmeHtml(d, admin)}`;
   refreshIcons();
   const fs = mount.querySelector('.rk-floor-scroll');
   if (fs) fs.scrollLeft = floorX;
@@ -181,7 +181,7 @@ function rkDetail(open) {
     ? { valueHtml: `${fmtInt(r.totalW)}<small>W</small>`, subHtml: `${rkPct(r.pctPower)} của ${esc(kw)} dùng được`, status: { cls: r.powerLevel, text: UI_LEVELS[r.powerLevel][1] } }
     : { valueHtml: `${fmtInt(r.totalW)}<small>W</small>`, subHtml: r.powerStatus === 'none' ? 'Chưa khai kW dùng được' : `Thiếu số của ${fmtInt(r.missingPower)} thiết bị: chưa chấm mức` };
   const devs = [...r.devices].sort((a, b) => (a.uStart || 0) - (b.uStart || 0));
-  const trs = devs.map(x => `<tr><td><b>${esc(x.name)}</b>${x.note ? `<span class="muted-sub">${esc(x.note)}</span>` : ''}${x.feedNote ? `<span class="muted-sub">${esc(x.feedNote)}</span>` : ''}</td><td>${esc(x.passive ? RK_KIND[x.kind] || x.kind : x.categoryLabel || x.category || '—')}</td>
+  const trs = devs.map(x => `<tr><td><b>${x.passive ? esc(x.name) : `<a class="inline-link" href="#/dcim/devices?id=${Number(x.id)}">${esc(x.name)}</a>`}</b>${x.note ? `<span class="muted-sub">${esc(x.note)}</span>` : ''}${x.feedNote ? `<span class="muted-sub">${esc(x.feedNote)}</span>` : ''}</td><td>${esc(x.passive ? RK_KIND[x.kind] || x.kind : x.categoryLabel || x.category || '—')}</td>
       <td>${esc(RK_FACE[x.face] || '—')}</td><td class="num">${esc(x.uText)}</td><td class="num">${x.uHeight == null ? '—' : fmtInt(x.uHeight)}</td>
       <td class="num">${x.powerW == null ? '—' : fmtInt(x.powerW)}<span class="muted-sub">${esc(x.powerSourceText)}</span></td>
       <td class="num">${x.passive ? '—' : ['currentW', 'avgW', 'peakW'].map(f => x[f] == null ? '—' : fmtInt(x[f])).join(' / ')}</td>
@@ -233,12 +233,11 @@ function rkFeedsHtml(r) {
     ${notes.length ? `<ul class="muted-sub rk-notes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}</section>`;
 }
 
-const rkResU = (h) => (h.uHeight ? `${h.uHeight > 1 ? `U${h.uStart}–${h.uStart + h.uHeight - 1}` : `U${h.uStart}`} · ${RK_FACE[h.face] || '—'}` : 'Chỉ giữ điện');
 
 function rkResHtml(r, admin) {
   if (!r.reservations.length && !admin) return '';
   const trs = r.reservations.map(h => `<tr><td><b>${esc(h.project)}</b>${h.holder ? `<span class="muted-sub">${esc(h.holder)}</span>` : ''}${h.notes ? `<span class="muted-sub">${esc(h.notes)}</span>` : ''}</td>
-      <td>${esc(rkResU(h))}</td><td class="num">${h.powerW == null ? '—' : fmtInt(h.powerW)}</td><td class="num">${h.weightKg == null ? '—' : fmtInt(h.weightKg)}</td><td>${esc(rkDate(h.until))}</td>
+      <td>${esc(h.uText)}</td><td class="num">${h.powerW == null ? '—' : fmtInt(h.powerW)}</td><td class="num">${h.weightKg == null ? '—' : fmtInt(h.weightKg)}</td><td>${esc(rkDate(h.until))}</td>
       <td>${uiTag(h.active ? 'Còn hạn' : 'Hết hạn')}${h.overlapsDevice ? ` ${uiTag('Chồng thiết bị')}` : ''}</td>
       ${admin ? `<td><button class="btn btn-ghost btn-sm" type="button" data-rk-res-edit="${h.id}" aria-label="${esc(`Sửa chỗ giữ ${h.project}`)}"><i data-lucide="pencil"></i></button></td>` : ''}</tr>`).join('');
   return `<section class="rk-res" aria-label="Chỗ giữ"><div class="rk-res-head"><h4 class="rk-sec">Chỗ giữ</h4>${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-rk-res-add="${r.id}"><i data-lucide="plus"></i>Giữ chỗ</button>` : ''}</div>
@@ -314,13 +313,13 @@ function rkFitHtml() {
 function rkOmeHtml(d, admin) {
   const unplaced = Object.values(d.unplaced).reduce((s, n) => s + n, 0);
   const rows = d.omeMissing.map((m, i) => `<tr><td><b>${esc(m.name || '—')}</b></td><td class="mono">${esc(m.serviceTag || '—')}</td><td>${esc(m.model || '—')}</td>
-      <td class="mono">${esc(m.idracIp || '—')}</td>${admin ? `<td>${m.removedAssetId ? `<span class="muted-sub">Đã thanh lý trong danh sách DC</span> ${navLink('dc-assets', 'inline-link', 'Mở Thiết bị Data Center')}` : `<button class="btn btn-secondary btn-sm" type="button" data-rk-create="${i}">Tạo thiết bị</button>`}</td>` : ''}</tr>`).join('');
+      <td class="mono">${esc(m.idracIp || '—')}</td>${admin ? `<td>${m.removedAssetId ? `<span class="muted-sub">Đã thanh lý trong danh sách DC</span> ${navLink('dc-assets', 'inline-link', 'Mở Thiết bị')}` : `<button class="btn btn-secondary btn-sm" type="button" data-rk-create="${i}">Tạo thiết bị</button>`}</td>` : ''}</tr>`).join('');
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Máy OME chưa có trong danh sách thiết bị DC</div>
     <p class="panel-sub">Máy chủ Dell đọc từ OME nhưng service tag chưa có trong danh sách thiết bị Data Center nên chưa đặt được vào rack.</p>
     ${rows ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Máy</th><th>Service tag</th><th>Model</th><th>iDRAC</th>${admin ? '<th><span class="sr-only">Thao tác</span></th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>`
       : uiEmpty('Mọi máy OME đã có trong danh sách thiết bị DC.')}
     ${d.omeNoTag ? `<p class="muted-sub">${fmtInt(d.omeNoTag)} máy OME chưa có service tag hợp lệ nên không ghép được.</p>` : ''}
-    <p class="muted-sub rk-unplaced">${fmtInt(unplaced)} thiết bị đang dùng chưa đặt rack. ${navLink('dc-assets', 'inline-link', 'Mở Thiết bị Data Center')}</p></section>`;
+    <p class="muted-sub rk-unplaced">${fmtInt(unplaced)} thiết bị đang dùng chưa đặt rack. ${navLink('dc-assets', 'inline-link', 'Mở Thiết bị')}</p></section>`;
 }
 
 /* ---------- dialogs (short forms only) ---------- */
@@ -329,7 +328,10 @@ function rkField(id, label, val, extra = '', hint = '') {
 }
 
 const rkSelect = (id, label, opts, val, extra = '', hint = '') => `<label class="field"><span>${esc(label)}</span><select id="${id}" ${extra}>${rkOpts(opts, val)}</select>${hint ? `<span class="muted-sub">${esc(hint)}</span>` : ''}</label>`;
-const rkReload = async () => { await rkLoad(); rkRender(); };
+const rkReload = async () => {
+  if (typeof dcState !== 'undefined') dcState.data = null;      // after a write here: Thiết bị (cached per session) shows the rack slot
+  await rkLoad(); rkRender();
+};
 /* Reload and redraw after a write; the dialog closes first. */
 async function rkDone() { $('#spDialog').close(); await rkReload(); }
 /* A page-level write (no dialog): failure text in an alert. */

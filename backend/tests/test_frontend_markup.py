@@ -139,7 +139,7 @@ def test_menu_groups_follow_master_navigation_rules():
     pages = set(re.findall(r"\{ id: '([a-z0-9-]+)'", routes))
     menu = routes[routes.index("const MENU = ["):routes.index("const PATH_ALIASES")]
     entries = re.findall(r"\{ key: '([a-z]+)', label: '([^']+)'.*?tabs: \[(.*?)\] \}", menu, re.S)
-    assert len(entries) == 17
+    assert len(entries) == 18   # + Trung tâm dữ liệu (DX-1)
     labels = []
     for key, _label, tabs in entries:
         ids = re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '([^']+)'\]", tabs)

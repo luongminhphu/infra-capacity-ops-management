@@ -56,7 +56,7 @@ const PAGES = [
       desc: 'VM đã cài đủ agent tiêu chuẩn (HSOC, Sophos, Patch Manager, SDP) hay còn thiếu, kèm miễn trừ có thời hạn.', scope: ['owner'] },
     { id: 'conform-ransomware', view: 'ransomware', icon: 'shield-alert', label: 'Sẵn sàng ransomware', title: 'Bảo mật & tuân thủ — sẵn sàng ransomware',
       desc: 'Điểm theo hệ thống: backup bất biến, RPO, diễn tập khôi phục, Sophos, agent vá, SSH / Shell trên host; VM và host chưa đạt kèm IP.', scope: ['owner'] },
-    { id: 'hardware', view: 'hardware', icon: 'server-cog', label: 'Máy chủ', title: 'Sức khoẻ hạ tầng — máy chủ',
+    { id: 'hardware', view: 'hardware', icon: 'server-cog', label: 'Máy chủ', title: 'Trung tâm dữ liệu — máy chủ',
       desc: 'Máy chủ Dell trong OpenManage Enterprise: trạng thái, linh kiện, ổ đĩa dự báo hỏng, firmware so baseline, bảo hành Dell ↔ Opex.', scope: ['owner'] },
     { id: 'incidents', view: 'incidents', icon: 'siren', label: 'Sự cố', title: 'Sự cố',
       desc: 'Sự cố mở / đóng theo sự kiện của datastore, snapshot, alarm, host, storage, phần cứng, capacity, backup; MTTA / MTTR theo tháng.', scope: ['owner'] },
@@ -94,9 +94,13 @@ const PAGES = [
       desc: 'Thiết bị × nguồn (vCenter, Dell OME, storage, sổ thiết bị DC, Opex) và các chỗ lệch serial / IP / tài sản, có mã đối soát.', scope: [] },
     { id: 'assets-ip', view: 'iplookup', icon: 'network', label: 'Tra IP', title: 'Kiểm kê — tra IP',
       desc: 'Ai đang giữ một IP hoặc một dải mạng, từ khi nào, trước đó là máy nào.', scope: [] },
-    { id: 'dc-assets', view: 'dcassets', icon: 'warehouse', label: 'Thiết bị Data Center', title: 'Kiểm kê — thiết bị Data Center',
+    { id: 'dcim-overview', view: 'dcim', icon: 'building-2', label: 'Trung tâm dữ liệu', title: 'Trung tâm dữ liệu — tổng quan',
+      desc: 'Một trang cho thiết bị vật lý: chỗ trống, điện, nhiệt, thiết bị cũ, bảo hành, lỗi phần cứng và việc cần làm.', scope: [] },
+    { id: 'dcim-holds', view: 'dcimholds', icon: 'bookmark', label: 'Giữ chỗ', title: 'Trung tâm dữ liệu — giữ chỗ',
+      desc: 'Mọi chỗ giữ U / điện trên các tủ: hạn, trạng thái, mở tủ để sửa.', scope: [] },
+    { id: 'dc-assets', view: 'dcassets', icon: 'warehouse', label: 'Thiết bị', title: 'Trung tâm dữ liệu — thiết bị',
       desc: 'Danh sách thiết bị nhập từ Excel: tuổi theo chính sách 5 năm, bảo hành phần cứng và license / firmware ghép theo số serial với Opex.', scope: [] },
-    { id: 'assets-racks', view: 'racks', icon: 'server-cog', label: 'Rack & điện', title: 'Kiểm kê — rack & điện',
+    { id: 'assets-racks', view: 'racks', icon: 'server-cog', label: 'Sơ đồ & tủ', title: 'Trung tâm dữ liệu — sơ đồ & tủ',
       desc: 'U đã dùng, khối U trống và công suất của từng rack; tìm rack còn chỗ cho một máy mới.', scope: [] },
     { id: 'lic-hardware', view: 'licensing', sub: 'hardware', icon: 'cpu', label: 'Thông số host', title: 'License — thông số host',
       desc: 'Model, phiên bản hypervisor (ESXi, Proxmox VE, AHV), socket, physical core, logical thread, RAM và số VM của từng host.', scope: ['vcenter', 'cluster'] },
@@ -217,7 +221,7 @@ const MENU = [
       ['dashboard', '', 'Tổng quan'], ['compliance', 'compliance', 'Phát hiện'], ['history', 'trends', 'Xu hướng & biến động'], ['cap-contention', 'contention', 'Nghẽn tài nguyên']] },
     { key: 'health', label: 'Sức khoẻ hạ tầng', icon: 'activity', tabs: [
       ['infra-ds', '', 'Datastore'], ['infra-snap', 'snapshots', 'Snapshot VM'], ['infra-alarm', 'alarms', 'Alarm vCenter'], ['infra-storage', 'storage', 'Mảng lưu trữ'],
-      ['infra-health', 'hosts', 'Cảm biến host'], ['hardware', 'servers', 'Máy chủ']] },
+      ['infra-health', 'hosts', 'Cảm biến host']] },
     { key: 'backup', label: 'Backup & DR', icon: 'database-backup', tabs: [
       ['bk-overview', '', 'Tổng quan'], ['bk-clients', 'clients', 'Client & RPO'], ['bk-jobs', 'jobs', 'Job backup'], ['bk-diagnose', 'diagnose', 'Chẩn đoán lỗi'], ['bk-appliance', 'appliance', 'Flex Appliance'], ['bk-schedule', 'schedule', 'Tuân thủ lịch'],
       ['bk-coverage', 'coverage', 'Độ phủ VM'], ['bk-size', 'size', 'Dung lượng'], ['bk-storage', 'storage', 'Lưu trữ backup'], ['bk-whatif', 'whatif', 'Giả định'], ['bk-dr', 'dr', 'Khôi phục & DR']] },
@@ -233,8 +237,10 @@ const MENU = [
   ] },
   { label: 'Tài sản & Tuân thủ', icon: 'server', entries: [
     { key: 'assets', label: 'Kiểm kê', icon: 'server', tabs: [
-      ['inventory', '', 'Host & VM'], ['assets-summary', 'summary', 'Tổng hợp tài sản'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'], ['dc-assets', 'dc', 'Thiết bị Data Center'], ['assets-racks', 'racks', 'Rack & điện'],
+      ['inventory', '', 'Host & VM'], ['assets-summary', 'summary', 'Tổng hợp tài sản'], ['lic-hardware', 'hardware', 'Thông số host'], ['lic-os', 'os', 'HĐH guest'],
       ['assets-xcheck', 'xcheck', 'Đối soát dữ liệu'], ['assets-ip', 'ip', 'Tra IP']] },
+    { key: 'dcim', label: 'Trung tâm dữ liệu', icon: 'building-2', tabs: [['dcim-overview', '', 'Tổng quan'], ['assets-racks', 'racks', 'Sơ đồ & tủ'],
+      ['dc-assets', 'devices', 'Thiết bị'], ['hardware', 'servers', 'Máy chủ'], ['dcim-holds', 'holds', 'Giữ chỗ']] },
     { key: 'owners', label: 'Hệ thống & Owner', icon: 'users', tabs: [['systems', '', 'Hệ thống'], ['systems-unowned', 'unowned', 'VM chưa có owner'], ['systems-showback', 'showback', 'Chi phí theo hệ thống'],
       ['systems-reclaim', 'reclaim', 'Dọn rác hệ thống']] },
     { key: 'security', label: 'Bảo mật & tuân thủ', icon: 'shield-half', tabs: [['infra-config', '', 'Lệch cấu hình'], ['infra-lifecycle', 'lifecycle', 'Vòng đời & bản vá'], ['security-access', 'access', 'Quyền quản trị vCenter'],
@@ -266,6 +272,8 @@ const PATH_ALIASES = {
   // 12/12/2026 menu rebalance (P1b)
   'conform': 'ops-conform', 'conform/ransomware': 'conform-ransomware', 'security/rollout': 'ops-rollout', 'health/endpoint': 'infra-endpoint',
   'docbundles': 'spend-docs',
+  // 20/12/2026 Trung tâm dữ liệu (DX-1)
+  'assets/dc': 'dc-assets', 'assets/racks': 'assets-racks', 'health/servers': 'hardware',
 };
 
 const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]; if (typeof fn === 'function') fn(...args); };
@@ -283,6 +291,7 @@ const MODULES = {
   sla: ['sla'],
   dcassets: ['dc_assets'],
   racks: ['racks'],
+  dcim: ['dcim'],
   lifecycle: ['lifecycle'],
   retention: ['retention'],
   cfgbackup: ['config_backup'],
@@ -332,6 +341,8 @@ const VIEWS = {
   assetsummary: { module: 'assetsummary', section: '#viewAssetSummary', render: () => callIf('renderAssetSummaryView') },
   dcassets: { module: 'dcassets', section: '#viewDcAssets', render: () => callIf('renderDcAssetsView') },
   racks: { module: 'racks', section: '#viewRacks', render: () => callIf('renderRacksView') },
+  dcim: { module: 'dcim', section: '#viewDcim', render: () => callIf('renderDcimView') },
+  dcimholds: { module: 'dcim', section: '#viewDcimHolds', render: () => callIf('renderDcimHoldsView') },
   xcheck: { section: '#viewXcheck', render: () => callIf('renderXcheckView') },
   iplookup: { section: '#viewIpLookup', render: () => callIf('renderIpLookupView') },
   hardware: { section: '#viewHardware', render: () => callIf('renderHardwareView') },

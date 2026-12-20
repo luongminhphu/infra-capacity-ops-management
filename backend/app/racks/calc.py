@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from ..shared.levels import LEVEL_RANK, worst
 from ..timeutil import to_iso_utc, to_vn_str
-from .text import power_source_text, u_text
+from .text import power_source_text, slot_text, u_text
 
 MEASURE_MAX_AGE = dt.timedelta(days=3)
 PEAK_MAX_WINDOW = dt.timedelta(days=35)
@@ -156,7 +156,7 @@ def _reservation_view(res: Sequence[Dict[str, Any]], today: Optional[dt.date], u
         s = r.get("uStart") or 1                            # uHeight 0 = power-only hold, no U
         us = range(max(s, 1), min(s + r["uHeight"] - 1, u_count) + 1)
         clash = any(faces_clash(r.get("face"), d.get("face")) for u in us for d in occupied.get(u, ()) if d.get("kind") != "blank")
-        out.append({**r, "active": active, "overlapsDevice": clash})
+        out.append({**r, "active": active, "overlapsDevice": clash, "uText": slot_text({**r, "hold": True})})
         if active:
             held.update(us)
             w += r.get("powerW") or 0

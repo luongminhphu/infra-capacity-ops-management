@@ -44,6 +44,9 @@ async function renderDcAssetsView() {
   dcRender(!!q.get('id'));
 }
 
+/* DX-1: the rack slot (text from racks.text.slot_text), linked to the rack on Trung tâm dữ liệu → Sơ đồ & tủ. */
+const dcRackText = (a) => (a.rackId ? `<a class="inline-link" href="${uiRackHref(a.rackId)}">${esc(a.rackText)}</a>` : '');
+
 function dcKpis(s, d) {
   const limit = Math.round(d.limitMonths / 12);
   const active = s.total || 0;
@@ -62,11 +65,9 @@ function dcKpis(s, d) {
 /* One sentence: the worst of what the KPI strip counts. */
 function dcVerdict(s, d) {
   const limit = Math.round(d.limitMonths / 12), total = s.total || 0;
-  const live = d.items.filter(a => !a.removed && !a.component), unk = live.filter(a => a.noData).length;
-  let lv = s.crit ? 'crit' : s.ge5 ? 'bad' : s.warn ? 'warn' : 'ok';
-  if (unk * 2 > live.length) lv = uiWorst(lv, 'warn');       // most of the fleet could not be assessed: not "safe"
+  const unk = s.noData || 0, lv = s.level || 'ok';      // level: dc_assets.fleet_level (also Trung tâm dữ liệu → Tổng quan)
   const noDate = unk ? `${fmtInt(unk)} thiết bị chưa có ngày đưa vào dùng — chưa đánh giá được vòng đời.` : '';
-  const text = lv === 'ok' || !(s.ge5 || s.warn) ? (lv === 'ok' ? `Không thiết bị nào dùng từ ${limit} năm hoặc sắp hết bảo hành.` : '')
+  const text = !(s.ge5 || s.warn) ? (lv === 'ok' ? `Không thiết bị nào dùng từ ${limit} năm hoặc sắp hết bảo hành.` : '')
     : `${fmtInt(s.ge5)} thiết bị dùng từ ${limit} năm${s.crit ? `, ${fmtInt(s.crit)} không còn bảo hành phần cứng` : ''}${s.warn ? `; ${fmtInt(s.warn)} sắp đủ ${limit} năm hoặc hết bảo hành` : ''}.`;
   return uiVerdict(lv, `${fmtInt(total)} thiết bị đang dùng`, [text, noDate].filter(Boolean).join(' '), [], 'Kết luận thiết bị Data Center');
 }
@@ -158,14 +159,13 @@ function dcRender(openSheet) {
         ${rows ? `<ul class="hm-rows" id="dcList" role="listbox" tabindex="0" aria-label="Thiết bị Data Center">${rows}</ul>` : uiEmpty('Không có thiết bị khớp bộ lọc.')}
         <p class="hm-hint"><span>${fmtInt(list.length)} / ${fmtInt(d.items.length)} thiết bị${list.length > 1000 ? ' (hiện 1.000 dòng đầu)' : ''} ${uiInfo(rule, 'Ngưỡng tuổi và bảo hành')}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="dcDetail" aria-live="polite">${uiEmpty('Chọn một thiết bị ở danh sách bên trái.')}</div></section>`;
-  mount.innerHTML = `${uiListPage({ verdict: dcVerdict(d.summary, d), title: 'Thiết bị Data Center', sub: 'Nhập từ Excel. Tuổi tính từ ngày đưa vào dùng; bảo hành ghép theo serial với Opex.',
+  mount.innerHTML = `${uiListPage({ verdict: dcVerdict(d.summary, d) + dcKpis(d.summary, d), title: 'Danh sách thiết bị', sub: 'Nhập từ Excel. Tuổi tính từ ngày đưa vào dùng; bảo hành ghép theo serial với Opex.',
       actions: `${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-dc-add><i data-lucide="plus"></i>Thêm thiết bị</button>
         <button class="btn btn-primary btn-sm" type="button" data-dc-import><i data-lucide="upload"></i>Nhập Excel</button>
         <button class="btn btn-secondary btn-sm" type="button" data-dc-kinds><i data-lucide="tags"></i>Loại & mã tài sản</button>` : ''}
         <button class="btn btn-secondary btn-sm" type="button" data-dc-aged="agedPdf" data-tip="Báo cáo thiết bị dùng từ ${limitY} năm: đánh giá và đề xuất thay thế"><i data-lucide="file-text"></i>≥ ${limitY} năm PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-dc-aged="agedXlsx" data-tip="Báo cáo thiết bị dùng từ ${limitY} năm: đánh giá và đề xuất thay thế"><i data-lucide="sheet"></i>≥ ${limitY} năm Excel</button>
         <button class="btn btn-ghost btn-sm" type="button" data-dc-reload><i data-lucide="refresh-cw"></i>Tải lại</button>`, bar, split })}
-    ${dcKpis(d.summary, d)}
     ${dcWarrantyHtml(dcState.warranty)}`;
   dcBulkBar();
   refreshIcons();
@@ -329,7 +329,7 @@ function dcSelect(id, open, focus) {
     ${uiDetailActions(`${dcCanDecide() ? '<button class="btn btn-secondary btn-sm" type="button" id="dcDecide">Quyết định</button>' : ''}
       ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-secondary btn-sm" type="button" id="dcClone"><i data-lucide="copy"></i>Nhân bản</button>' + (a.assetTagPrev ? '<button class="btn btn-secondary btn-sm" type="button" id="dcClearPrev">Xoá mã cũ</button>' : '') + '<button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
     ${uiDl([['Loại thiết bị', dcKindText(a)], ['Nhóm · chức năng', esc([a.categoryLabel, a.business, a.env, a.bizType].filter(Boolean).join(' · '))], ['Hãng · model', esc([a.brand, a.model].filter(Boolean).join(' '))],
-      ['SN · asset tag', esc([a.serial, a.assetTag, a.assetTagPrev ? `mã cũ ${a.assetTagPrev}` : ''].filter(Boolean).join(' · '))], ['Vị trí', esc(a.location)], ['Địa điểm (Site)', a.siteCode ? esc(a.siteCode + ({ rack: ' (theo rack)', location: ' (theo vị trí)' }[a.siteFrom] || '')) : ''],
+      ['SN · asset tag', esc([a.serial, a.assetTag, a.assetTagPrev ? `mã cũ ${a.assetTagPrev}` : ''].filter(Boolean).join(' · '))], ['Vị trí', esc(a.location)], ['Vị trí trong tủ', dcRackText(a)], ['Địa điểm (Site)', a.siteCode ? esc(a.siteCode + ({ rack: ' (theo rack)', location: ' (theo vị trí)' }[a.siteFrom] || '')) : ''],
       ['Đưa vào dùng', esc([a.acquiredOn ? dcDate(a.acquiredOn) : '', a.ageText, a.limitDate ? `đủ ${Math.round(d.limitMonths / 12)} năm ${dcDate(a.limitDate)}` : ''].filter(Boolean).join(' · '))],
       ['Quyết định vòng đời', dcDecisionText(a.decision)], ['Bảo hành phần cứng', dcCov(a.hw, d)], ['License / firmware', dcCov(a.license, d)],
       ...dcFamilyRows(a, d.items),

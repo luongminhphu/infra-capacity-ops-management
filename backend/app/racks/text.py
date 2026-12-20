@@ -74,6 +74,13 @@ def hold_u_text(h: Dict[str, Any]) -> str:
     return u_text(h) if h["uHeight"] else "Chỉ giữ điện"
 
 
+def slot_text(d: Dict[str, Any]) -> str:
+    """U range · face of a placed device or a hold, as the web shows it (Giữ chỗ, Thiết bị); a power-only hold has no U."""
+    if d.get("hold") and not d.get("uHeight"):
+        return hold_u_text(d)
+    return f"{u_text(d)} · {FACE_TEXT.get(d.get('face') or 'full', '—')}"
+
+
 def u_text(d: Dict[str, Any]) -> str:
     s, h = d.get("uStart"), d.get("uHeight")
     if s is None or h is None:
@@ -107,6 +114,9 @@ def kpis(data: Dict[str, Any]) -> Dict[str, Any]:
     soon = data["today"] + dt.timedelta(days=EXPIRING_DAYS)
     # unplaced / omeMissing describe the whole organisation: None when the report is cut to one site
     return {"racks": len(racks), "freeU": sum(r["uCount"] - r["usedU"] for r in racks),
+            "usedU": sum(r["usedU"] for r in racks), "totalU": sum(r["uCount"] for r in racks),
+            "totalW": sum(r["totalW"] for r in racks), "btuH": sum(r["btuH"] for r in racks),
+            "powerMissing": sum(r["missingPower"] for r in racks),
             "high": sum(1 for r in racks if r["level"] != "ok"),
             "unplaced": None if data["unplaced"] is None else sum(data["unplaced"].values()),
             "omeMissing": None if data["omeMissing"] is None else len(data["omeMissing"]),

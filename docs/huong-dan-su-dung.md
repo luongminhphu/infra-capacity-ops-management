@@ -49,11 +49,10 @@ Ngưỡng đổi ở *Cài đặt → Tiêu chí & ngưỡng*: ô sai giới h�
 
 ## Sức khoẻ hạ tầng
 
-Một trang cho datastore, snapshot VM, alarm vCenter, mảng lưu trữ, cảm biến host và máy chủ Dell.
+Một trang cho datastore, snapshot VM, alarm vCenter, mảng lưu trữ và cảm biến host. Máy chủ Dell nằm ở *Trung tâm dữ liệu → Máy chủ*.
 
 - **Datastore sắp đầy**: cột *Dự báo đầy* tính theo tốc độ tăng gần đây.
 - **Snapshot VM**: snapshot cũ hoặc lớn làm chậm VM và tốn chỗ; xoá trên vCenter sau khi xác nhận với owner.
-- **Máy chủ**: linh kiện lỗi, firmware lệch baseline, bảo hành sắp hết.
 
 ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 
@@ -110,7 +109,19 @@ Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk. Yêu cầu đ�
 
 ## Kiểm kê
 
-Danh sách host, VM (kèm IP), tổng hợp tài sản, thông số host, HĐH guest, thiết bị Data Center, rack và đối soát dữ liệu. `Ctrl K` mở thẳng thẻ của một đối tượng: thông tin, sức khoẻ, sự cố, thay đổi, backup. Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
+Danh sách host, VM (kèm IP), tổng hợp tài sản, thông số host, HĐH guest và đối soát dữ liệu. `Ctrl K` mở thẳng thẻ của một đối tượng: thông tin, sức khoẻ, sự cố, thay đổi, backup. Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
+
+## Trung tâm dữ liệu
+
+Một mục cho mọi thứ về thiết bị vật lý. Link cũ *Kiểm kê → Thiết bị Data Center*, *Kiểm kê → Rack & điện*, *Sức khoẻ hạ tầng → Máy chủ* vẫn mở đúng tab mới.
+
+- **Tổng quan**: U đã dùng, công suất, nhiệt, thiết bị dùng từ 5 năm, bảo hành phần cứng, máy lỗi phần cứng trên tủ; tủ cần chú ý và việc cần làm (thiết bị chưa đặt tủ, máy OME chưa có trong danh sách, chỗ giữ sắp hết hạn). Số tính trên mọi site.
+- **Sơ đồ & tủ**: sơ đồ khu vực, mặt tủ, điện theo nhánh, tìm chỗ đặt máy. Bấm tên thiết bị trong bảng tủ để mở thiết bị.
+- **Thiết bị**: danh sách nhập từ Excel, tuổi theo chính sách 5 năm, bảo hành ghép theo serial với Opex; dòng *Vị trí trong tủ* mở thẳng tủ.
+- **Máy chủ**: máy chủ Dell trong OME: linh kiện lỗi, firmware lệch baseline, bảo hành sắp hết.
+- **Giữ chỗ**: mọi chỗ giữ U / điện trên các tủ, hạn và trạng thái; sửa ở khung tủ.
+
+Lỗi phần cứng máy chủ nay hiện ở nhóm *Trung tâm dữ liệu* trên Trang chủ, không còn ở *Sức khoẻ hạ tầng*.
 
 ## Hệ thống & Owner
 

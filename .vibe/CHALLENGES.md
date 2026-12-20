@@ -1,3 +1,20 @@
+# CHALLENGES — DX-1 Trung tâm dữ liệu (20/12)
+Gate 1 (fable-critic): PASS WITH CONCERNS, không Blocker. Alias kèm `?id=` / `#/hardware?s=&d=` / id trang / usage / ui_audit đã kiểm, không cần sửa.
+- F1 [Major] 3/6 KPI Tổng quan chưa có sẵn; máy lỗi chỉ đếm máy trên tủ → Accepted: `text.kpis` thêm `usedU` / `totalU` / `totalW` / `btuH` / `powerMissing` (test); KPI ghi "Máy lỗi phần cứng trên tủ" + link Máy chủ; thiếu công suất ghi "số thật cao hơn".
+- F2 [Major] `test_home` cần mục `## Trung tâm dữ liệu` trong hướng dẫn sử dụng → Accepted: thêm mục, chuyển đoạn Máy chủ / Thiết bị / Rack; sửa CLAUDE.md + hướng dẫn chi tiết.
+- F3 [Major] nguồn Inbox `hardware` đổi nhóm trên Trang chủ → Accepted (D7): theo đúng menu chủ SP chọn; ghi hướng dẫn + mô tả PR, không thêm ngoại lệ ở `homeEntryOf`.
+- F4 [Minor] tên cũ ở Inbox / báo cáo → Accepted: giữ tên báo cáo PDF / Excel và nguồn Inbox `asset`; chỉ đổi chữ nút web ("Mở Thiết bị"), tiêu đề panel "Sơ đồ & tủ".
+- F5 [Minor] cache Thiết bị cũ sau khi đặt máy → Accepted: `rkLoad` xoá `dcState.data`.
+- F6 [Minor] Tổng quan gọi 2 API → Accepted: không endpoint mới, `listRacks` không lọc site, ghi "mọi site".
+- F7 [Minor] Inbox chỗ giữ trỏ `assets-racks` → Rejected: sửa chỗ giữ ở khung tủ, link mở đúng tủ.
+- Q1 hai danh sách Thiết bị / Máy chủ dẫn sang nhau → Hoãn sang DX-2 (Hồ sơ 360° là chỗ hợp nhất); DX-1 có link thiết bị ↔ tủ. Q2 tab Danh mục (nhóm / loại / mã) → ngoài phạm vi, vẫn ở hộp thoại của Thiết bị.
+Gate 2 (fable-critic): PASS WITH CONCERNS, không Blocker. XSS sạch, `listing` không N+1, không lộ thêm dữ liệu.
+- G2-F1 [Major] 390 px: link trong sheet (thiết bị ↔ tủ, alias) không chuyển trang — popstate đóng sheet rồi `uiClearSel` viết lại hash ĐÍCH, hashchange tưởng là "restore" → Accepted, sửa gốc ở `ui.js` popstate: hash sang trang / mục khác thì chỉ gỡ `hm-open`. Có từ trước (alias cũ cũng dính); kiểm Playwright 390 + detail_audit.
+- G2-F2 [Major] mức Tổng quan tự tính, lệch kết luận Thiết bị → Accepted: `dc_assets.fleet_level` (backend, test) → `summary.level` / `noData` / `live`; cả hai view đọc chung; Tổng quan thêm điểm `warn` / thiếu ngày.
+- G2-F3 [Minor] pod cũ khi rollout → Accepted ghi PR: KPI mới hiện 0 trong vài phút rollout (cùng image, chỉ lệch khi hai pod khác bản).
+- G2-F4 [Minor] đọc `dc_rack` hai lần → Rejected: một query / request trên bảng nhỏ; gộp vào `_site_ctx` đổi chữ ký 3 nơi gọi.
+- G2-F5 [Minor] chữ dẫn đường cũ → Accepted: spend_plan.js, excel_hardware.py, tiêu đề panel "Danh sách thiết bị".
+
 # CHALLENGES — DX-3 Sức khoẻ OME trên sơ đồ / mặt tủ (20/12)
 Gate 1 (fable-critic): PASS WITH CONCERNS, không Blocker.
 - F1 [Major] glyph phần cứng trùng glyph "Lỗi vị trí" → Accepted: khối máy dùng icon lucide `cpu` + sr-only "Phần cứng: <mức>" (không `hm-lv`), chỉ khi bad / crit; bảng tủ cột "Phần cứng (OME)" bằng `uiPill`; danh sách / ô sơ đồ chỉ chữ đếm; mức tủ (U / điện) giữ nguyên.
