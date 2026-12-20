@@ -87,10 +87,10 @@ function hwDrawWarranty(list) {
 
 function hwVerdict(s) {
   const lv = s.byLevel.crit || s.disksPredictive ? 'crit' : s.byLevel.bad ? 'bad' : s.byLevel.warn || s.firmwareBehind || s.warrantyExpired ? 'warn' : 'ok';
-  if (lv === 'ok') return uiVerdict('ok', `${fmtInt(s.servers)} máy chủ`, `${fmtInt(s.servers)} máy chủ đều AN TOÀN.`, [], 'Kết luận máy chủ Dell');
+  if (lv === 'ok') return uiVerdict('ok', `${fmtInt(s.servers)} máy chủ`, `${fmtInt(s.servers)} máy chủ đều AN TOÀN.`, [], 'Kết luận máy chủ');
   const parts = [[s.byLevel.crit, 'máy vượt ngưỡng'], [s.byLevel.bad, 'máy cảnh báo'], [s.byLevel.warn, 'máy cần theo dõi'], [s.disksPredictive, 'ổ dự báo hỏng'],
     [s.firmwareBehind, 'máy firmware lệch baseline'], [s.warrantyExpired, 'máy hết bảo hành Dell']].filter(p => p[0]).map(p => `${fmtInt(p[0])} ${p[1]}`);
-  return uiVerdict(lv, `${fmtInt(s.servers)} máy chủ`, `${parts.join(', ')}.`, [], 'Kết luận máy chủ Dell');
+  return uiVerdict(lv, `${fmtInt(s.servers)} máy chủ`, `${parts.join(', ')}.`, [], 'Kết luận máy chủ');
 }
 
 /* how: 'deep' = entered with ?s=&d= naming another server (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
@@ -131,7 +131,7 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
       ${uiSelectField('hwDays', 'Hạn bảo hành Dell', HW_DAYS.map(([v, t]) => opt(v, t, hwState.days)).join(''), 'hw-filter')}` });
   const rule = `Trạng thái tổng = mức xấu nhất của trạng thái OME, linh kiện lỗi, ổ dự báo hỏng (VƯỢT NGƯỠNG) và firmware lệch baseline (THEO DÕI).${d.opexDetail ? '' : ' Mã Opex cần quyền xem Chi phí.'}`;
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${notes}
-    ${uiListPage({ verdict: hwVerdict(s), title: 'Máy chủ vật lý (Dell OME)', sub: esc(src),
+    ${uiListPage({ verdict: hwVerdict(s), title: 'Máy chủ', sub: esc(src),
       actions: `<button class="btn btn-secondary btn-sm" type="button" data-hw-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
         <button class="btn btn-ghost btn-sm" type="button" data-hw-dl="xlsx"><i data-lucide="sheet"></i>Excel</button>`, bar,
       split: `<section class="hm-split hm-sheet cp-split" data-sel-param="s,d" aria-label="Máy chủ vật lý"><div class="hm-list">

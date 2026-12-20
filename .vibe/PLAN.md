@@ -28,6 +28,30 @@
 | FG | Nhóm Dòng kế hoạch theo đề mục file AOP của FAD (chủ SP 17/12 chọn trên thẻ: mỗi đề mục có tổng tiền, dòng ICO nhận số FAD cũng vào đề mục đó) | chủ SP uỷ quyền merge 17/12 15:10 ("Merge PR vào main sau khi xong") | done (PR) — xem HISTORY "FG" |
 | DC5 | Báo cáo thiết bị Data Center dùng từ 5 năm (chủ SP 18/12): danh sách + đánh giá + đề xuất thay thế, PDF / Excel, nút trên trang + Trung tâm báo cáo | chủ SP duyệt merge 18/12 | done (PR #368) — xem HISTORY "DC5" |
 | BE | Sửa hàng loạt Thiết bị Data Center (chủ SP 18/12): chọn nhiều thiết bị → bật trường → xem trước → áp dụng; 10 trường, bỏ Model (chủ SP chọn trên thẻ) | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "BE" |
+| DX | Liên thông DCIM đợt 1 (chủ SP 20/12 chọn trong `dcim-redesign/de-xuat.md`): DX-3 sức khoẻ OME trên sơ đồ / mặt tủ → DX-1 gộp DCIM + bố cục mới → DX-2 Hồ sơ thiết bị 360°, mỗi bước một PR, bước sau chờ PR trước merge | chưa có uỷ quyền merge → chờ duyệt từng PR | DX-3 review (PR) |
+
+# DX-1 — quyết định chủ SP (20/12, trên thẻ): một mục menu **Trung tâm dữ liệu** (Tài sản & Tuân thủ), tab Tổng quan · Sơ đồ & tủ · Thiết bị · Máy chủ · Giữ chỗ; bỏ mục rời *Thiết bị Data Center*, *Rack & điện*, tab *Máy chủ* ở Sức khoẻ hạ tầng; link cũ qua `PATH_ALIASES`. Tên "Máy chủ Dell (OME)" → "Máy chủ" làm luôn trong DX-3.
+
+# PLAN DX-3 — Sức khoẻ Dell OME trên sơ đồ và mặt tủ (20/12)
+## Mục tiêu
+Trên Rack & điện thấy ngay máy nào lỗi phần cứng ("PSU lỗi ở A-02 U18"): glyph 4 mức trên mặt tủ, cột sức khoẻ trong bảng tủ, gom lỗi theo tủ ở danh sách / ô sơ đồ / kết luận.
+## Ngoài phạm vi
+Lớp phủ sơ đồ (DX-4), switch / firewall (DX-14, Zabbix), PDF / Excel Rack & điện (không thêm cột), không đổi mức U / điện của tủ, không lời gọi nguồn mới (quy tắc 1).
+## Quyết định
+- D1: Mức phần cứng = đúng luật của `hardware/service.listing` (OME status + linh kiện + PSU/part lỗi + ổ dự báo hỏng + firmware lệch baseline). Tách thành `hardware.service.health(db, only=None)` dùng chung; `listing` gọi nó, hành vi giữ nguyên (K3: một luật).
+- D2: Ghép theo `dc_assets.serial_key` ↔ `norm_serial(service_tag)`, chỉ nguồn OME đang khai (`_keys()`); nhiều nguồn cùng tag → mức xấu nhất. Thiết bị đã thanh lý / thụ động / không khớp → `hw = None`.
+- D3: Alert OME 7 ngày (warn/bad/crit, cùng cửa sổ Inbox) chỉ đếm và hiện chữ, không đổi mức.
+- D4: Tủ có `hw` = {level xấu nhất, số máy khác ok, số máy ghép được}; `level` của tủ (U / điện) giữ nguyên, không trộn.
+- D5: Không N+1; `report()` gọi `health()` một lần (đọc lại hw_device_state / hw_part_state ngoài `_ome()` — chấp nhận, Gate 1 F4). Gom theo tủ trong `calc.analyze_rack`. Xem CHALLENGES DX-3.
+## Tiêu chí
+- [ ] test: thiết bị khớp OME có `hw.level` = level của `listing` cho cùng máy (PSU bad, ổ dự báo hỏng, firmware lệch); không khớp / thanh lý → None; tủ gom worst + đếm; alert 7 ngày đếm, alert cũ bỏ.
+- [ ] `python -m pytest tests -q` pass; pyflakes file sửa.
+- [ ] DEMO: mặt tủ demo có ít nhất một máy lỗi hiện glyph; ui_audit 1440 + 390 sạch trên `#/assets/racks`.
+## Task
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| DX3-1 | Backend `health()` + `racks.report` gắn `hw` (Opus) | TB | done |
+| DX3-2 | Frontend racks.js: glyph mặt tủ, cột bảng, gom theo tủ (Opus) | Thấp | done |
 
 # PLAN BE — Sửa hàng loạt Thiết bị Data Center (18/12) — xong, xem HISTORY "BE"; PR chờ chủ SP duyệt merge
 

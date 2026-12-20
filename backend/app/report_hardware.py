@@ -71,7 +71,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
 <body>
   <div class="cover-header"><div>
     <div class="eyebrow">Infrastructure Capacity Ops · Phần cứng · {esc(generated.split(' ')[-1])}</div>
-    <div class="cover-title" style="margin-bottom:6px;">Sức khoẻ phần cứng — máy chủ Dell (OME)</div>
+    <div class="cover-title" style="margin-bottom:6px;">Sức khoẻ phần cứng — máy chủ</div>
     <div class="meta-row"><span>Máy chủ: <b>{_vn(s['servers'])}</b></span><span>Phạm vi: <b>{esc(flt or 'toàn bộ')}</b></span>
       <span>Lập bởi: <b>{esc(username)}</b></span></div>
   </div></div>

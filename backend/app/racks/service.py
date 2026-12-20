@@ -537,6 +537,8 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
     """site: None = every rack | "none" = racks without a site | site id. Everything is computed for all racks first
     (serial dedup of OME readings spans sites), then the rack list is cut."""
     ome = _ome(db)
+    from ..hardware import service as hw_service
+    hw = hw_service.by_tag(db, now, ome["devices"])
     type_w, kg = {}, {}
     for key, rated, weight in db.query(DcDeviceType.model_key, DcDeviceType.rated_w, DcDeviceType.weight_kg):
         if rated:
@@ -572,6 +574,7 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
                 ome_row = {"ratedW": ome_row.get("ratedW")}
             else:
                 measured_on[key] = name
+                row["hw"] = hw["byTag"].get(key)      # like the power reading: the first row of a serial only (Gate 1)
         row.update(ome_row)
         tw = type_w.get(mkey)
         row["ratedSource"] = "ome" if row.get("ratedW") else "type" if tw else None
@@ -596,7 +599,7 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
               "cols": c.cols, "notes": c.notes, "placed": in_cage[c.id]}
              for c in cage_rows.values() if site != "none" and (not cut or c.site_id == site)]
     cages.sort(key=lambda c: (c["siteCode"], c["name"]))
-    out = {"racks": shown, "today": today, "generatedAt": now.isoformat(timespec="seconds"),
+    out = {"racks": shown, "today": today, "hwAt": hw["at"], "hwWorst": worst("ok", *(f["level"] for r in shown for f in r["hw"]["faults"])), "generatedAt": now.isoformat(timespec="seconds"),
            "sites": [{"id": s.id, "code": s.code, "name": s.name, "notes": s.notes, "racks": per_site[s.id]} for s in sites.values()],
            "site": None if not cut else {"id": None, "code": None, "name": "Chưa gán site"} if site == "none"
            else {"id": site, "code": sites[site].code, "name": sites[site].name},
@@ -652,7 +655,8 @@ def seed_demo(db: Session) -> None:
     db.add(DcReservation(rack_id=r1.id, u_start=30, u_height=2, face="full", power_w=800, weight_kg=40, project="Mở rộng core banking",
                          holder="Demo", until=to_vn_date(utcnow()) + dt.timedelta(days=30), created_by="demo", updated_by="demo"))
     spec = []                                     # (rack, device, serial, u_start, u_height, declared W)
-    ome = db.query(HwDeviceState).order_by(HwDeviceState.device_id).limit(4).all()
+    # a faulty server first (DX-3 Gate 1 F3): R01 then shows a hardware glyph on its face
+    ome = db.query(HwDeviceState).order_by(HwDeviceState.status == "ok", HwDeviceState.device_id).limit(4).all()
     for i, d in enumerate(ome):
         spec.append((r1, d.name, d.service_tag, 1 + 2 * i, 2, 450))
     spec += [(r1, "demo-sw-core", "DEMOSW01", 40, 1, 300), (r1, "demo-pdu-a", "DEMOPDU1", 41, 0, 0)]

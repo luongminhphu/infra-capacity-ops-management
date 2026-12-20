@@ -9,7 +9,7 @@ import itertools
 import math
 from typing import Any, Dict, List, Optional, Sequence
 
-from ..shared.levels import worst
+from ..shared.levels import LEVEL_RANK, worst
 from ..timeutil import to_iso_utc, to_vn_str
 from .text import power_source_text, u_text
 
@@ -240,7 +240,7 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
         stranded_w = free_w if largest_after == 0 and free_w >= STRANDED_MIN_W else 0
         free_u = sum(b["size"] for b in free_after)
         stranded_u = free_u if free_w < STRANDED_MAX_W_FOR_U and free_u >= 2 else 0
-    return {**rack, "powerKw": kw, "usedU": used, "usedUFront": front, "usedURear": rear, "pctU": round(pct_u, 1), "uLevel": u_level,
+    return {**rack, "hw": hw_summary(out_devices), "powerKw": kw, "usedU": used, "usedUFront": front, "usedURear": rear, "pctU": round(pct_u, 1), "uLevel": u_level,
             "freeBlocks": free, "largestFree": max((b["size"] for b in free), default=0), "errors": errors, "needsSplit": needs_split,
             "devices": out_devices, "totalW": total_w, "missingPower": missing, "powerStatus": status,
             "pctPower": None if pct_p is None else round(pct_p, 1), "powerLevel": p_level,
@@ -254,6 +254,14 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
             "freeBlocksAfter": free_after, "largestFreeAfter": largest_after,
             "freeW": free_w, "strandedW": stranded_w, "strandedU": stranded_u,
             "level": worst(u_level, p_level or "ok", kg_level or "ok")}
+
+
+def hw_summary(devices: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """DX-3: Dell OME faults of the counted devices of one rack, kept apart from the U / power level: the bad / crit ones only
+    (firmware behind the baseline is only THEO DÕI and would drown them), worst first."""
+    faults = sorted(({"uid": d["uid"], "name": d["name"], "uText": d["uText"], "level": d["hw"]["level"], "reasons": d["hw"]["reasons"]}
+                     for d in devices if d.get("hw") and d["hw"]["level"] in ("bad", "crit")), key=lambda f: (LEVEL_RANK[f["level"]], f["name"]))
+    return {"faults": faults}
 
 
 def _free_w(fs: Optional[Dict[str, Any]], mode: str, kw: float, total_w: int, reserved_w: int) -> int:

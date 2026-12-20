@@ -30,7 +30,7 @@ LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO
 SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh mục → Tài chính): home cards follow it
     "capacity": "Capacity", "runway": "Capacity sắp chạm ngưỡng", "contention": "Nghẽn tài nguyên",
     "datastore": "Datastore", "guestdisk": "Ổ đĩa trong HĐH", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint", "agents": "Tuân thủ agent",
-    "hardware": "Máy chủ Dell (OME)", "backup": "Backup", "flex": "Flex Appliance", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
+    "hardware": "Máy chủ", "backup": "Backup", "flex": "Flex Appliance", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
     "spend": "Ngân sách & hợp đồng", "storage_blob": "Kho file"}
 CACHE_SECONDS = 60
@@ -815,8 +815,9 @@ def hardware_items(db: Session) -> List[Dict[str, Any]]:
         evs.setdefault((p.source_key, p.device_id), []).append(
             _event(p.status, f"{p.name}{(' (' + p.model + ')') if p.model else ''}",
                    " · ".join(x for x in (p.detail, f"SN {p.serial}" if p.serial else "") if x)))
-    since = dt.datetime.utcnow() - dt.timedelta(days=7)
-    for al in (db.query(HwAlert).filter(HwAlert.source_key.in_(keys), HwAlert.at >= since, HwAlert.severity.in_(("warn", "bad", "crit")))
+    from .hardware.service import ALERT_DAYS, ALERT_LEVELS
+    since = dt.datetime.utcnow() - dt.timedelta(days=ALERT_DAYS)
+    for al in (db.query(HwAlert).filter(HwAlert.source_key.in_(keys), HwAlert.at >= since, HwAlert.severity.in_(ALERT_LEVELS))
                .order_by(HwAlert.at.desc()).limit(500)):
         evs.setdefault((al.source_key, al.device_id), []).append(
             _event(al.severity, f"{al.message_id or 'Alert'} · {al.category or ''}".strip(" ·"), al.message or "",

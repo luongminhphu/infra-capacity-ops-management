@@ -72,7 +72,7 @@ GROUPS: Dict[str, tuple] = {
     "evidence": ("Bằng chứng ISO 27001", "evidence"),
     "changes": ("Nhật ký thay đổi", "changes"),
     "itsm": ("ServiceDesk Plus", "itsm"),
-    "hardware": ("Máy chủ Dell (OME)", "hardware"),
+    "hardware": ("Máy chủ", "hardware"),
     "correlation": ("Đối soát dữ liệu", "correlation"),
     "endpoint": ("Bảo vệ endpoint", "endpoint"),
     "agent_compliance": ("Tuân thủ agent", "agentCompliance"),

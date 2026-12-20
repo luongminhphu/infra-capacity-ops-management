@@ -13,7 +13,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Máy chủ"
-    row = _sheet_title(ws, "Sức khoẻ phần cứng — máy chủ Dell (OME)",
+    row = _sheet_title(ws, "Sức khoẻ phần cứng — máy chủ",
                        f"{s['servers']} máy chủ · {s['disksPredictive']} ổ dự báo hỏng · {s['warrantyExpired']} hết bảo hành Dell", 14)
     _write_rows(ws, row, ["Máy chủ", "Service tag", "Model", "iDRAC", "Nguồn điện", "Trạng thái", "Lý do", "Ổ dự báo hỏng",
                           "Firmware lệch", "Host", "Hệ thống", "VM", "VM đang chạy", "Kiểm kê cuối"],

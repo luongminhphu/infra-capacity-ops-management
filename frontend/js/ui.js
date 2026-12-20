@@ -795,6 +795,8 @@ function apiShared(fn, ttlMs) {   // fn = a no-argument library call, e.g. api.c
 }
 const UI_LEVELS = { crit: ['crit', 'VƯỢT NGƯỠNG'], bad: ['bad', 'CẢNH BÁO'], warn: ['warn', 'THEO DÕI'], ok: ['ok', 'AN TOÀN'], info: ['na', 'Thông tin'] };   // MASTER §3 words
 const uiLevelWord = (lv) => String((UI_LEVELS[lv] || [])[1] || '').toLowerCase();   // 'vượt ngưỡng' for running text
+/* Hash link to one server of the Máy chủ page ({sourceKey, deviceId} of an OME device). */
+const uiHwHref = (o) => `#/hardware?s=${encodeURIComponent(o.sourceKey)}&d=${encodeURIComponent(o.deviceId)}`;
 const uiLevelPill = (level) => uiPill(...(UI_LEVELS[level] || UI_LEVELS.info));
 /* Level word under the figure of a list row (a glyph alone is not a label): visible off ok, screen-reader text on ok, nothing for na. */
 const uiRowLevel = (level) => (level === 'ok' ? '<span class="sr-only">AN TOÀN</span>' : UI_LEVELS[level] ? esc(UI_LEVELS[level][1]) : '');
