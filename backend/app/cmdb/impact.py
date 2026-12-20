@@ -10,7 +10,7 @@ Dependency direction per relation: for "A hosted_on B" a failure of B hits A (A 
 Breadth-first, one query per level (chunked IN lists), cycle-safe (a node is visited once), at most MAX_NODES nodes.
 """
 import json
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Dict, Hashable, Iterable, List, Optional, Set, Tuple
 
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
@@ -25,8 +25,9 @@ MAX_ITEMS = 300
 CHUNK = 500
 
 
-def _edges(db: Session, frontier: List[int], down: bool) -> List[Tuple[int, int, str]]:
-    """(from node, to node, confidence) one level further, in the walking direction."""
+def _edges(db: Session, frontier: List[int], down: bool, skip: Iterable[str] = ()) -> List[Tuple[int, int, str]]:
+    """(from node, to node, confidence) one level further, in the walking direction; `skip` = relations left out."""
+    skip = list(skip)
     out = []
     for i in range(0, len(frontier), CHUNK):
         part = frontier[i:i + CHUNK]
@@ -36,7 +37,8 @@ def _edges(db: Session, frontier: List[int], down: bool) -> List[Tuple[int, int,
         else:         # what the frontier depends on
             cond = or_(and_(CiLink.from_ci.in_(part), CiLink.relation.in_(DEPENDS_ON_TARGET)),
                        and_(CiLink.to_ci.in_(part), CiLink.relation.in_(DEPENDS_ON_SOURCE)))
-        for f, t, rel, conf in db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation, CiLink.confidence).filter(cond):
+        q = db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation, CiLink.confidence).filter(cond)
+        for f, t, rel, conf in (q.filter(CiLink.relation.notin_(skip)) if skip else q):
             target_side = rel in DEPENDS_ON_TARGET
             src, dst = ((t, f) if target_side else (f, t)) if down else ((f, t) if target_side else (t, f))
             out.append((src, dst, conf))
@@ -65,6 +67,34 @@ def reach(db: Session, ci_ids: Iterable[int], direction: str = "down", depth: in
             nxt.append(dst)
         frontier = [] if truncated else nxt
     return {i: v for i, v in seen.items() if i not in roots}, truncated
+
+
+def reach_grouped(db: Session, roots: Dict[int, Set[Hashable]], depth: int = MAX_DEPTH, skip: Iterable[str] = (),
+                  max_nodes: int = MAX_NODES) -> Tuple[Dict[int, Dict[Hashable, bool]], bool]:
+    """Downstream closure that carries a set of labels from each root: ({ci: {label: weak}} roots included, truncated).
+    A node reached from two labelled roots keeps both (a plain `reach` visits a node once and would drop one); weak = every
+    path for that label has a weak link. One `_edges` query per level, only for the nodes whose labels changed."""
+    depth = max(1, min(int(depth), MAX_DEPTH))
+    labels: Dict[int, Dict[Hashable, bool]] = {ci: {lb: False for lb in lbs} for ci, lbs in roots.items()}
+    frontier, truncated = list(labels), False
+    for _ in range(depth):
+        if not frontier or truncated:
+            break
+        snap = {n: dict(labels[n]) for n in frontier}       # labels as the level started: a node may also be a target in this level
+        changed: Set[int] = set()
+        for src, dst, conf in sorted(_edges(db, frontier, True, skip)):
+            if dst not in labels:
+                if len(labels) >= max_nodes + len(roots):
+                    truncated = True
+                    break
+                labels[dst] = {}
+            for lb, weak in snap[src].items():
+                w = weak or conf == "weak"
+                if lb not in labels[dst] or (labels[dst][lb] and not w):
+                    labels[dst][lb] = w
+                    changed.add(dst)
+        frontier = sorted(changed)
+    return labels, truncated
 
 
 def walk(db: Session, ci_id: int, direction: str = "down", depth: int = MAX_DEPTH,

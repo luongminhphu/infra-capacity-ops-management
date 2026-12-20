@@ -4,13 +4,24 @@
    Data: api.racks.listRacks / fit (one dict also behind the PDF and the Excel); writes are admin only.
    Site filter (D9) + floor plan of one caged area (D2 / D5): rows x cols grid, each cell one rack.
    ========================================================= */
-const rkState = { data: null, sel: null, error: null, warn: [], fit: null, types: null, fitIn: { u: '2', w: '500', kg: '' }, site: null, cage: null, face: 'front' };
+const rkState = { data: null, sel: null, error: null, warn: [], fit: null, types: null, fitIn: { u: '2', w: '500', kg: '' }, site: null, cage: null, face: 'front', lens: null, ov: null, ovErr: null, ovBusy: false, ovGen: 0 };
 const RK_KIND = { patch_panel: 'Patch Panel', odf: 'ODF', cable_mgmt: 'Quản lý cáp', blank: 'Tấm che', shelf: 'Khay', other: 'Khác' };
 const RK_FACE = { front: 'Trước', rear: 'Sau', full: 'Cả thân' };
 const RK_DEFAULT_FACE = { patch_panel: 'rear', odf: 'rear', cable_mgmt: 'rear', blank: 'front', shelf: 'full', other: 'full' };
 const RK_FEED = [['', 'Chưa khai'], ['A', 'A'], ['B', 'B'], ['AB', 'A+B']];
 const RK_FEED_MODE = [['2n', '2N — mỗi nhánh gánh được cả tủ'], ['shared', 'Cộng tải — chia đều các nhánh']];
 const RK_RED = { ok: 'Đủ dự phòng', overload: 'Mất một nhánh sẽ quá tải' };
+/* DX-4 floor-plan overlay: one cell line per lens; age / warranty / incidents / owner come from api.racks.rackOverlay (loaded on demand). */
+const RK_LENS = [['all', 'Tổng'], ['u', 'U'], ['power', 'Điện'], ['age', 'Tuổi'], ['warranty', 'Bảo hành'], ['incidents', 'Sự cố'], ['owner', 'Owner']];
+const RK_LENS_NOTE = {
+  all: 'Mức tủ = tệ nhất của U, công suất và tải trọng.',
+  u: 'Mức theo U đã dùng so với ngưỡng của tủ.',
+  power: 'Mức theo công suất so với kW dùng được của tủ.',
+  age: 'Mức theo luật tuổi của trang Thiết bị (hạn dùng, quyết định dùng tiếp / thay); số là máy già nhất và số máy đã đủ hạn.',
+  warranty: 'Số máy theo bảo hành phần cứng (hợp đồng Opex ghép theo serial); mức = mức xấu nhất của các máy chưa còn bảo hành ở trang Thiết bị. Máy có quyết định không mua bảo hành không tính.',
+  incidents: 'Sự cố và sự kiện đang mở trên thiết bị, máy chủ, mảng storage và host ESXi của tủ (không tính cảnh báo riêng của VM).',
+  owner: 'Hệ thống có VM chạy trên máy chủ (qua máy chủ) hoặc lưu trên mảng storage (qua lưu trữ) của tủ; mức 1 là quan trọng nhất.',
+};
 const RK_IMPORT = { place: 'Đặt mới', move: 'Dời', same: 'Không đổi', skipped: 'Bỏ qua' };
 
 /* rkState.site: '' = every site | 'none' | site id (string). */
@@ -20,6 +31,7 @@ function rkSetSite(v) { rkState.site = v; uiSetPref('rackSite', v); rkState.fit 
 async function rkLoad() {
   rkState.types = null;                            // templates may have changed (dialog closed / saved)
   rkState.fit = null;                              // any reload follows a write (or a page visit): the old fit answer is stale
+  rkState.ov = null; rkState.ovErr = null; rkState.ovGen++;      // the overlay follows the fresh data (rkRender loads it again)
   try {
     let d;
     try { d = await api.racks.listRacks({ query: rkQuery() }); }
@@ -35,6 +47,7 @@ async function renderRacksView() {
   if (!mount) return;
   rkBind(mount);
   if (rkState.site === null) rkState.site = String(uiPref('rackSite', ''));
+  if (rkState.lens === null) { const lens = uiPref('rackLens', 'all'); rkState.lens = RK_LENS.some(([k]) => k === lens) ? lens : 'all'; }
   if (!rkState.data) mount.innerHTML = uiLoading();
   await rkLoad();
   const id = new URLSearchParams(location.hash.split('?')[1] || '').get('id');
@@ -90,6 +103,69 @@ function rkSiteBar(d, admin) {
   return `<div class="ui-listbar">${uiSelectField('rkSite', 'Site', opts)}${admin ? '<button class="btn btn-secondary btn-sm" type="button" data-rk-sites><i data-lucide="building-2"></i>Site</button>' : ''}</div>`;
 }
 
+const rkOverlayLens = (lens) => ['age', 'warranty', 'incidents', 'owner'].includes(lens);
+/* Overlay data of the current site, or null (not loaded yet / failed / a lens that needs none). */
+const rkOverlayOf = (lens) => (rkOverlayLens(lens) ? rkState.ov : null);
+
+/* Called by rkRender: loads the overlay once per rkLoad (which clears it); a reply that crossed a newer rkLoad is dropped. */
+async function rkLoadOverlay() {
+  if (!rkOverlayLens(rkState.lens) || rkState.ov || rkState.ovErr || rkState.ovBusy) return;
+  const gen = rkState.ovGen;
+  rkState.ovBusy = true;
+  let ov = null, err = null;
+  try { ov = await api.racks.rackOverlay({ query: rkQuery() }); } catch (e) { err = e.message; }
+  rkState.ovBusy = false;
+  if (gen !== rkState.ovGen) return rkLoadOverlay();
+  rkState.ov = ov; rkState.ovErr = err;
+  if ($('#racksMount')) rkRender(false);
+}
+
+const rkLvPill = (lv) => (UI_LEVELS[lv] ? uiLevelPill(lv) : uiPill('na', '—'));
+const rkULine = (r) => `<span class="rk-line"><span>U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}</span>${rkBar(r.pctU, 'U đã dùng')}</span>`;
+const rkPowerLine = (r) => `<span class="rk-line">${r.powerStatus === 'ok' ? `<span>${fmtInt(r.totalW)} W · ${rkPct(r.pctPower)}</span>${rkBar(r.pctPower, 'Công suất')}` : rkPowerBadge(r, false)}</span>`;
+
+/* One floor cell for a lens: {html, label} (label = the screen-reader text after the rack name). */
+function rkLensCell(r, lens, ov) {
+  if (lens === 'all') {
+    return { html: `${rkLvPill(r.level)}${rkULine(r)}${rkPowerLine(r)}${rkHwCount(r)}`,
+      label: `mức ${UI_LEVELS[r.level][1]}, U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}, điện ${r.powerStatus === 'ok' ? rkPct(r.pctPower) : 'chưa đủ dữ liệu'}${r.hw.faults.length ? `, ${r.hw.faults.length} máy lỗi phần cứng` : ''}` };
+  }
+  if (lens === 'u') return { html: `${rkLvPill(r.uLevel)}${rkULine(r)}`, label: `U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}` };
+  if (lens === 'power') {
+    if (r.powerStatus !== 'ok') return { html: rkPowerLine(r), label: 'công suất chưa đủ dữ liệu' };
+    return { html: `${rkLvPill(r.powerLevel)}${rkPowerLine(r)}`, label: `công suất ${rkPct(r.pctPower)}` };
+  }
+  const o = ov && ov.racks[String(r.id)];
+  if (!o) return { html: '<span class="muted-sub">—</span>', label: rkState.ovErr ? 'chưa có dữ liệu' : 'đang tải' };
+  const cut = ov.truncated ? { html: uiTag('Chưa đủ dữ liệu'), label: 'chưa đủ dữ liệu, đồ thị quá lớn' } : null;      // a zero after a cut walk is no verdict
+  if (lens === 'age') {
+    const a = o.age;
+    if (!a.n) return { html: '<span class="muted-sub">Chưa có thiết bị</span>', label: 'chưa có thiết bị' };
+    const t = `Già nhất ${a.maxAgeText}`;
+    return { html: `${a.level ? rkLvPill(a.level) : uiTag('Chưa đủ dữ liệu')}<span>${esc(t)}</span><span class="muted-sub">${fmtInt(a.over)}/${fmtInt(a.n)} máy đủ hạn${a.noDate ? ` · ${fmtInt(a.noDate)} thiếu ngày` : ''}</span>`,
+      label: `${t}, ${a.over} máy đủ hạn` };
+  }
+  if (lens === 'warranty') {
+    const w = o.warranty;
+    if (!w.n) return { html: '<span class="muted-sub">Chưa có thiết bị</span>', label: 'chưa có thiết bị' };
+    const t = `Còn ${fmtInt(w.active)}/${fmtInt(w.n)}`;
+    return { html: `${rkLvPill(w.level)}<span>${esc(t)}</span><span class="muted-sub">${[w.expired ? `${fmtInt(w.expired)} hết` : '', w.none ? `${fmtInt(w.none)} chưa ghép` : '', w.planned ? `${fmtInt(w.planned)} chưa bắt đầu` : ''].filter(Boolean).join(' · ') || 'Đủ bảo hành'}</span>`,
+      label: `bảo hành còn ${w.active} trên ${w.n}, ${w.expired} hết, ${w.none} chưa ghép` };
+  }
+  if (lens === 'incidents') {
+    const i = o.incidents;
+    if (!i.count) return cut || { html: `${rkLvPill('ok')}<span class="muted-sub">Không sự cố mở</span>`, label: 'không có sự cố mở' };
+    return { html: `${rkLvPill(i.level)}<span>${fmtInt(i.incidents)} sự cố · ${fmtInt(i.events)} sự kiện</span>`,
+      label: `${i.incidents} sự cố, ${i.events} sự kiện đang mở` };
+  }
+  const w = o.owner;
+  if (!w.top.length) return cut || { html: `<span class="muted-sub">${w.vms ? `${fmtInt(w.vms)} VM chưa gán hệ thống` : 'Không gánh VM'}</span>`, label: w.vms ? `${w.vms} VM chưa gán hệ thống` : 'không gánh VM' };
+  const top = w.top[0];
+  return { html: `${uiTag(top.criticalityLabel || `Mức ${top.criticality}`)}<span class="rk-own">${esc(top.code)} · ${esc(top.name)}</span>
+      <span class="muted-sub">${fmtInt(w.systemsServer)} qua máy chủ · ${fmtInt(w.systemsStorage)} qua lưu trữ${w.weakSystems ? ` · ${fmtInt(w.weakSystems)} chưa chắc` : ''}</span>`,
+    label: `${w.systems} hệ thống, quan trọng nhất ${top.code} ${top.criticalityLabel || top.criticality}` };
+}
+
 /* Floor plan: one cage as a rows x cols grid, axes are plain numbers in the margin (D2). */
 function rkFloorHtml(d, admin) {
   if (!d.cages.length && !admin) return '';
@@ -101,6 +177,7 @@ function rkFloorHtml(d, admin) {
         ${c ? `<button class="btn btn-secondary btn-sm" type="button" data-rk-cage-edit><i data-lucide="pencil"></i>Sửa khu vực</button>
         <button class="btn btn-ghost btn-sm" type="button" data-rk-cage-del><i data-lucide="trash-2"></i>Xoá khu vực</button>` : ''}</span>` : ''}</div>`;
   if (!c) return `<section class="panel rk-floor" aria-label="Sơ đồ khu vực">${head}${uiEmpty('Chưa có khu vực. Thêm khu vực để vẽ lưới hàng × cột và gán tủ vào ô.')}</section>`;
+  const lens = rkState.lens, ov = rkOverlayOf(lens);
   const at = new Map(rkRacks().filter(r => r.cageId === c.id).map(r => [`${r.gridRow},${r.gridCol}`, r]));
   const cells = [`<span class="rk-axis" aria-hidden="true"></span>`, ...Array.from({ length: c.cols }, (_, i) => `<span class="rk-axis" aria-hidden="true">${i + 1}</span>`)];
   for (let row = 1; row <= c.rows; row++) {
@@ -108,18 +185,21 @@ function rkFloorHtml(d, admin) {
     for (let col = 1; col <= c.cols; col++) {
       const r = at.get(`${row},${col}`), pos = `Hàng ${row}, Cột ${col}`;
       if (r) {
-        const lv = UI_LEVELS[r.level][1], power = r.powerStatus === 'ok' ? `${fmtInt(r.totalW)} W · ${rkPct(r.pctPower)}` : '';
-        cells.push(`<button class="rk-cell" type="button" data-rk-cell="${r.id}" aria-label="${esc(`Tủ ${r.name}, ${pos}, mức ${lv}, U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}, điện ${r.powerStatus === 'ok' ? rkPct(r.pctPower) : 'chưa đủ dữ liệu'}${r.hw.faults.length ? `, ${r.hw.faults.length} máy lỗi phần cứng` : ''}`)}">
-          <b class="rk-cell-t">${esc(r.name)}</b>${uiPill(r.level, lv)}
-          <span class="rk-line"><span>U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}</span>${rkBar(r.pctU, 'U đã dùng')}</span>
-          <span class="rk-line">${power ? `<span>${power}</span>${rkBar(r.pctPower, 'Công suất')}` : rkPowerBadge(r, false)}</span>${rkHwCount(r)}</button>`);
+        const cell = rkLensCell(r, lens, ov);
+        cells.push(`<button class="rk-cell" type="button" data-rk-cell="${r.id}" aria-label="${esc(`Tủ ${r.name}, ${pos}, ${cell.label}`)}">
+          <b class="rk-cell-t">${esc(r.name)}</b>${cell.html}</button>`);
       } else if (admin) cells.push(`<button class="rk-cell is-empty" type="button" data-rk-slot="${row},${col}" aria-label="${esc(`${pos} trống, gán tủ`)}">+ Gán tủ</button>`);
       else cells.push(`<div class="rk-cell is-empty" role="img" aria-label="${esc(`${pos} trống`)}"></div>`);
     }
   }
   const loose = rkRacks().filter(r => !r.cageId);
+  const lensBar = `<div class="rk-face rk-lens" role="group" aria-label="Lớp phủ sơ đồ">${RK_LENS.map(([k, t]) => `<button class="btn btn-secondary btn-sm" type="button" data-rk-lens="${k}" aria-pressed="${k === lens}">${t}</button>`).join('')}</div>`;
+  const ovNote = RK_LENS_NOTE[lens] + (rkOverlayLens(lens) && ownerScopeActive() ? ' Số theo toàn tổ chức, không áp bộ lọc Owner.' : '')
+    + (ov && ov.truncated ? ' Đồ thị quá lớn, số có thể thiếu.' : '');
+  const ovState = !rkOverlayLens(lens) || ov ? '' : rkState.ovErr ? uiError(rkState.ovErr, 'data-rk-lens-retry', '', 'Không tải được lớp phủ') : uiLoading();
   return `<section class="panel rk-floor" aria-label="Sơ đồ khu vực">${head}
     <p class="panel-sub">${esc(c.room || 'Chưa ghi phòng')} · ${fmtInt(c.placed)}/${fmtInt(c.rows * c.cols)} vị trí đã gán</p>
+    ${lensBar}<p class="muted-sub rk-lens-note">${esc(ovNote)}</p>${ovState}
     <div class="rk-floor-scroll" role="region" tabindex="0" aria-label="${esc(`Sơ đồ ${c.name}, ${c.rows} hàng × ${c.cols} cột`)}">
       <div class="rk-floor-grid" style="grid-template-columns:2rem repeat(${c.cols},132px)">${cells.join('')}</div></div>
     ${loose.length ? `<p class="muted-sub rk-loose">Chưa gán ô: ${loose.map(r => `<button class="btn btn-ghost btn-sm" type="button" data-rk-cell="${r.id}">${esc(r.name)}</button>`).join(' ')}</p>` : ''}</section>`;
@@ -165,6 +245,7 @@ function rkRender(deep) {
   if (fs) fs.scrollLeft = floorX;
   keep();
   if (rkState.sel !== null) { rkDetail(deep); if (deep && uiSheetMode()) uiSheet(mount.querySelector('.hm-split'), true); }
+  rkLoadOverlay();                                 // no-op unless an overlay lens waits for data
 }
 
 function rkDetail(open) {
@@ -721,6 +802,11 @@ function rkBind(mount) {
     if ((b = t('[data-rk-edit-rack]'))) { rkRackForm(rkRacks().find(r => r.id === Number(b.dataset.rkEditRack))); return; }
     if ((b = t('[data-rk-place-in]'))) { rkPlaceForm(null, Number(b.dataset.rkPlaceIn)); return; }
     if ((b = t('[data-rk-item-add]'))) { rkItemForm(Number(b.dataset.rkItemAdd), null); return; }
+    if ((b = t('[data-rk-lens]'))) {
+      rkState.lens = b.dataset.rkLens; uiSetPref('rackLens', rkState.lens);
+      rkRender(false); $(`[data-rk-lens="${rkState.lens}"]`)?.focus(); return;
+    }
+    if (t('[data-rk-lens-retry]')) { rkState.ovErr = null; rkRender(false); return; }
     if ((b = t('[data-rk-face]'))) {
       rkState.face = b.dataset.rkFace;
       const r = rkRacks().find(x => x.id === rkState.sel), box = $('#rkDiagramBox');

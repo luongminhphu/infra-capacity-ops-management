@@ -571,6 +571,7 @@
     'importTemplate': _apiFn('GET', '/racks/import/template.xlsx', [], 'racks.importTemplate'),
     'deleteItem': _apiFn('DELETE', '/racks/items/{item_id}', ['item_id'], 'racks.deleteItem'),
     'updateItem': _apiFn('PUT', '/racks/items/{item_id}', ['item_id'], 'racks.updateItem'),
+    'rackOverlay': _apiFn('GET', '/racks/overlay', [], 'racks.rackOverlay'),
     'place': _apiFn('PUT', '/racks/placement/{asset_id}', ['asset_id'], 'racks.place'),
     'reportPdf': _apiFn('GET', '/racks/report.pdf', [], 'racks.reportPdf'),
     'reportXlsx': _apiFn('GET', '/racks/report.xlsx', [], 'racks.reportXlsx'),

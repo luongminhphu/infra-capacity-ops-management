@@ -1960,3 +1960,7 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .dc-prof-ev{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-2);}
 .dc-prof-ev li{padding:var(--space-1) 0;border-bottom:1px solid var(--border);}
 .dc-prof-ev li:last-child{border-bottom:0;}
+/* DX-4: floor-plan overlay (Sơ đồ & tủ) — lens buttons wrap on phones, the system name in a cell breaks instead of clipping */
+.rk-lens{flex-wrap:wrap;margin-top:var(--space-2);}
+.rk-lens-note{margin:var(--space-1) 0 var(--space-2);}
+.rk-own{overflow-wrap:anywhere;}

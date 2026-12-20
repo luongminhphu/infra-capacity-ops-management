@@ -2,6 +2,7 @@
 
 GET    /api/racks                       — rack, U, công suất, mức; máy OME chưa có trong danh sách DC
 GET    /api/racks/fit?u=&w=&kg=           — đặt thêm máy n U, w W vào rack nào
+GET    /api/racks/overlay                 — lớp phủ sơ đồ phòng: tuổi, bảo hành, sự cố, owner theo rack
 GET    ... ?site=<id>|none              — chỉ rack của một site (none = chưa gán); gồm /fit, /report.pdf, /report.xlsx
 POST   /api/racks · PUT / DELETE /api/racks/{id} — khai rack, kèm khu vực + ô (cageId, gridRow, gridCol) (admin)
 POST   /api/racks/sites · PUT / DELETE /api/racks/sites/{id} — khai site DC / DR / HO (admin)
@@ -23,11 +24,13 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..downloads import attachment, stamp
+from ..config import get_settings
 from ..models import AuditLog, DcAsset, User, utcnow
-from ..racks import importer, service
+from ..racks import importer, overlay, service
 from ..racks.models import DcCage, DcDeviceType, DcRack, DcRackItem, DcReservation, DcSite
 from ..security import get_current_user, require_admin
 from ..shared.xlsx_io import read_upload
+from ..spend.fiscal import today_vn
 
 router = APIRouter(prefix="/api/racks", tags=["racks"])
 
@@ -52,6 +55,12 @@ def _site_suffix(rep: Dict[str, Any]) -> str:
 @router.get("", summary="Rack: U đã dùng, công suất và mức")
 def list_racks(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return service.report(db, utcnow(), _site(db, site))
+
+
+@router.get("/overlay", summary="Lớp phủ sơ đồ phòng: tuổi, bảo hành, sự cố, owner theo tủ")
+def rack_overlay(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    s = get_settings()
+    return overlay.build(db, today_vn(), _site(db, site), s.asset_age_limit_months, s.asset_age_warn_months)
 
 
 @router.get("/fit", summary="Đặt thêm máy vào rack nào")

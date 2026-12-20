@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## DX-13 — Timeline vị trí vật lý (20/12/2026, PR #373)
+**M** Timeline CI thiết bị DC (và máy chủ / mảng storage nó `records`) có điểm Đặt vào tủ / Dời tủ / Gỡ khỏi tủ, lane Thay đổi.
+**QĐ** một dạng audit `racks.place` `{"id", deviceId, rackId, uStart, uHeight, face, powerW, feed, via}` ghi ở `racks/service._place_audit` (place trang / nhập Excel `via=import` / xoá tủ `via=rack.delete`); `placement_points` replay từng thiết bị, điểm chỉ khi (tủ, U) đổi; LIKE neo `{"id": N,`, 5.000 dòng mới nhất; ≤ 20 thiết bị / CI.
+**Mở** (1) nhập lại Excel đổi mã → lịch sử bắt đầu lại (audit `carriedFrom` khi cần); (2) khôi phục cấu hình tái dùng id; (3) /simplify bỏ qua: gộp builder điểm với `_ip_points`, tra CI → dc_asset ở 3 nơi, lane `dcim` viết cứng ở entity.js.
+
 ## DX-2 — Hồ sơ thiết bị 360° (20/12/2026, chủ SP uỷ quyền merge 22:28)
 **M** Trung tâm dữ liệu → Thiết bị, khung chi tiết: đang gánh gì (host, VM + IP, hệ thống / owner, client backup), phần cứng OME, sự kiện / sự cố đang mở, chi phí Opex đ / năm; `GET /api/assets/dc/{id}/profile`.
 **QĐ** `dc_profile.py` một nguồn; đích = `records` của CI `dc_asset` (thiết bị + thành phần; thành phần không ghép → theo cha) → `cmdb.impact.reach` (BFS tách từ `walk`, không trần 300); `backup` None khi không NetBackup / module tắt; lọc owner chỉ VM + sự kiện của VM (bộ lọc hiển thị); sự kiện = `events.service.open_on`, bỏ sự kiện đã thuộc sự cố hiện; phần cứng `hardware.card_block(brief)`; tiền chỉ khi quyền Chi phí: `mul_minor(gross, 365, max(365, ngày kỳ))` ÷ số SN khác nhau, tổng chỉ khoản `active` / `renewed` phủ hôm nay. `listing` thôi trả `opex` / `opexCount` (bảng Opex chuyển vào hồ sơ).

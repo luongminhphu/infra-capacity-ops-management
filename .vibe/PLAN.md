@@ -1,22 +1,23 @@
 > **Uỷ quyền chủ SP 21/12 00:00 (thẻ quyết định):** DX-13, DX-4, DX-5, DX-9, DX-6 — mỗi PR tự merge khi kiểm chứng đủ (pytest, Gate 2, /simplify, /security-review). DX-7, 8, 10, 11, 12 bỏ; DX-14 chờ dữ liệu Zabbix.
 
-# PLAN DX-13 — Timeline vị trí vật lý (20/12)
+# PLAN DX-4 — Lớp phủ sơ đồ phòng (20/12)
 ## Mục tiêu
-Timeline của CI thiết bị DC (và máy chủ vật lý / mảng storage mà thiết bị đó `records`) có thêm điểm "Đặt vào tủ / Dời tủ / Gỡ khỏi tủ" đọc từ `audit_log` sẵn có, để trả lời "máy này dời tủ khi nào".
+Ở Trung tâm dữ liệu → Sơ đồ & tủ, sơ đồ khu vực có thanh chọn lớp phủ **Tổng · U · Điện · Tuổi · Bảo hành · Sự cố · Owner**; mỗi ô tủ đổi số + mức theo lớp, để nhìn một lần ra tủ nóng, tủ già, tủ hết bảo hành, tủ có sự cố, tủ gánh hệ thống quan trọng.
 ## Ngoài phạm vi
-Không schema, không bảng lịch sử mới, không route mới, không PDF / Excel. Không dựng lại lịch sử trước khi có audit.
+Không schema, không nguồn mới, không PDF / Excel (không báo cáo mới → không vào Trung tâm báo cáo), không đổi `racks/service.report` / PDF / Excel tủ, không đổi sơ đồ ở Tổng quan (dcim.js), không áp bộ lọc Owner (chỉ số đếm theo tủ), không bảo hành Dell OME (bảo hành theo Opex như trang Thiết bị).
 ## Quyết định
-- D1 (sau /simplify altitude): mọi đường đổi vị trí ghi một dạng audit `racks.place` (`{"id": <asset>, rackId, uStart, uHeight, …, via}`) tại `service.place` / `delete_rack` (`_place_audit`); reader chỉ đọc action đó, LIKE neo đầu `{"id": N,`, kiểm lại id trong Python; 5.000 dòng mới nhất.
-- D2 (sau F1): replay audit từng thiết bị theo thời gian, điểm chỉ khi vị trí đổi (suy ra "từ đâu"); `racks.delete` ghi thêm `assets`, bản cũ suy theo tủ hiện tại của thiết bị.
-- D3: CI → thiết bị: CI `dc_asset` theo `source_key` = `asset_key`; CI khác (physical_server / storage_array) → các CI `dc_asset` có liên kết `records` tới nó. Tối đa 20 thiết bị.
-- D4: điểm timeline cùng dạng `_ip_points`: `source` `dcim`, `sourceLabel` "Vị trí vật lý", `transition` place / move / unplace, `level` info (gỡ = None), `detail` "bởi <user>". Tên tủ hiện tại theo `rackId`; tủ đã xoá → tên trong audit xoá, không có thì "tủ #id". Frontend chỉ thêm nhãn vào `INC_TRANSITION`.
+- D1: route mới `GET /api/racks/overlay?site=` (`get_current_user`, summary tiếng Việt, tag racks) → `racks/overlay.py::build(db, today, site)`; gen_api_client. Nạp khi người dùng chọn lớp Tuổi / Bảo hành / Sự cố / Owner (U, Điện, Tổng dùng số sẵn có của `/api/racks`).
+- D2 (Gate 1 F4) Tuổi / Bảo hành: không viết lại luật. Mỗi thiết bị đặt trong tủ chưa thanh lý (thành phần theo cha, không đếm riêng) chạy `dc_assets.evaluate(a, links, today, limit, warn)` với `limit` / `warn` từ settings như `routers/dc_assets.py`. Lớp Tuổi: mức = tệ nhất `ev["level"]`, số = `months` lớn nhất + số máy ≥ hạn + số thiếu ngày. Lớp Bảo hành: chỉ đếm theo `ev["hw"]["state"]` (hết / chưa ghép / chưa bắt đầu / còn), bỏ máy `nocover` còn hiệu lực; mức = tệ nhất `ev["level"]` của các máy có hw khác `active` (không ngưỡng 90 ngày). Chỉ trạng thái + ngày, không tiền (giống `_cov_public(c, False)`).
+- D3 (Gate 1 F1–F3, F5, F6, Q1) Sự cố / Owner: gốc của tủ = đích `records` của thiết bị trong tủ + thành phần chưa thanh lý của chúng (như `dc_profile._targets`, theo lô), nhãn (tủ, qua máy chủ | qua lưu trữ theo loại đích). `cmdb.impact.reach_grouped(db, roots: {ci: set(label)}, depth, skip_relations)` lan **tập** nhãn: frontier = node có tập nhãn vừa đổi, mỗi vòng một lượt `_edges`, tối đa MAX_DEPTH vòng, bỏ `protected_by`, trần MAX_NODES → `truncated` (ghi chú trên trang); nhớ cờ weak theo (node, nhãn). Lọc CI active theo lô. Sự cố = `open_on` trên gốc + CI đến được loại physical_server / storage_array / hypervisor_host / dc_asset (sự cố có root là các CI đó cũng tính); số = sự cố mở + sự kiện chưa thuộc sự cố (như `dc_profile._events`); mức = tệ nhất. Owner = VM active đến được → hệ thống active: số hệ thống qua máy chủ và qua lưu trữ tách riêng, mức quan trọng cao nhất, 3 hệ thống quan trọng nhất (mã, tên, mức) ưu tiên qua máy chủ, số VM, số hệ thống chỉ đến qua liên kết yếu.
+- D4 Frontend: thanh lớp phủ (nhóm nút, nhớ bằng `uiPref` `rackLens`) trên `rkFloorHtml`; ô tủ giữ tên + pill mức của lớp + một dòng số; chú giải một câu dưới sơ đồ (bộ lọc Owner đang bật → thêm "số theo toàn tổ chức", Gate 1 F7; `truncated` → ghi chú); lỗi tải lớp → thông báo, giữ lớp Tổng. Escape mọi chuỗi.
 ## Tiêu chí
-- [ ] test: đặt → dời → gỡ qua API racks → timeline CI dc_asset có 3 điểm đúng thứ tự + tiêu đề; nhập Excel có điểm; xoá tủ có điểm gỡ; CI physical_server qua `records` thấy cùng điểm; thiết bị khác id (12 vs 123) không lẫn.
-- [ ] pytest toàn bộ pass; pyflakes; DEMO + ui_audit thẻ CI 1440 / 390.
+- [ ] test có số: 2 tủ; tủ A có máy 6 năm (bảo hành hết) + máy 2 năm → tuổi crit, maxMonths 72, over 1, cùng mức với `/api/assets/dc`; máy *Dùng tiếp* còn bảo hành → warn như trang Thiết bị; bảo hành expired 1; tủ B trống → rỗng; host của máy chủ tủ A có 1 sự cố gom 3 sự kiện → số 1; sự kiện chỉ trên VM (không root host) không vào lớp; VM của host thuộc SYS-1 (criticality 1) → owner qua máy chủ 1; mảng storage ở tủ B gánh cùng VM → tủ B qua lưu trữ 1 (VM đến từ 2 tủ đếm cả hai); blade thành phần của chassis tủ A → tủ A thấy host của blade; hệ thống retired không đếm; `site=` lọc; owner-scope 403.
+- [ ] test_api_catalog, test_frontend_api_usage, test_owner_access; pytest toàn bộ; pyflakes; DEMO + ui_audit `racks` 1440 / 390 với từng lớp.
 ## Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| DX13-1 | backend + test + nhãn frontend (Opus tự làm, ~4 file) | Thấp | done |
+| DX4-1 | Backend `racks/overlay.py` + `impact.reach_grouped` + route + gen_api_client + test (Sonnet) | TB | done |
+| DX4-2 | Frontend lớp phủ trong `racks.js` + CSS (Opus) | TB | done |
 
 > **Uỷ quyền chủ SP 10/12:** mỗi bước lớn (PLAN 2, N0, N1…N6) xong + kiểm chứng (pytest, /simplify, security review) thì tự tạo PR và merge vào main, không cần hỏi lại.
 
