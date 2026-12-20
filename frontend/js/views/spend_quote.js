@@ -71,9 +71,9 @@ function vdSorted() {
 function vdExport(btn) {
   return uiExportList({ btn, filename: 'ICO_Nha_cung_cap', title: 'Nhà cung cấp',
     cols: [{ key: 'name', label: 'Nhà cung cấp' }, { key: 'short', label: 'Tên viết tắt' }, { key: 'tags', label: 'Lĩnh vực' }, { key: 'status', label: 'Trạng thái' },
-      { key: 'opex', label: 'Opex (đ)', fmt: 'int' }, { key: 'capex', label: 'Capex (đ)', fmt: 'int' }, { key: 'quotes', label: 'Báo giá', fmt: 'int' }, { key: 'contracts', label: 'Hợp đồng', fmt: 'int' }],
+      { key: 'opex', label: 'Opex (đ)', fmt: 'int' }, { key: 'capex', label: 'Capex (đ)', fmt: 'int' }, { key: 'quotes', label: 'Báo giá', fmt: 'int' }, { key: 'contracts', label: 'Hợp đồng', fmt: 'int' }, { key: 'devices', label: 'Thiết bị DC', fmt: 'int' }],
     rows: vdSorted().map(v => ({ name: v.name, short: v.shortName || '', tags: (v.tags || []).join(', '), status: (VD_STATUS[v.status] || ['', v.statusLabel])[1],
-      opex: Number(v.opexTotal) || 0, capex: Number(v.capexTotal) || 0, quotes: v.quotes, contracts: v.contracts })),
+      opex: Number(v.opexTotal) || 0, capex: Number(v.capexTotal) || 0, quotes: v.quotes, contracts: v.contracts, devices: v.devices })),
     notes: [['Tìm', vdState.q.trim()]] });
 }
 
@@ -84,7 +84,7 @@ function vdRender() {
   const rows = list.map(v => `<li class="hm-row" role="option" id="vd-opt-${esc(v.id)}" data-vd-id="${esc(v.id)}" aria-selected="${uiWide() && String(v.id) === String(vdState.sel)}">
       ${anyLv ? `<span class="hm-lv${vdLv(v) === 'ok' ? '' : ` lv-${esc(vdLv(v))}`}" aria-hidden="true"></span>` : ''}
       <span class="hm-t">${esc(v.shortName || v.name)}</span>
-      <span class="hm-r"><b>${spMoney(v.opexTotal + v.capexTotal)}</b>${esc(v.quotes)} báo giá · ${esc(v.contracts)} HĐ</span>
+      <span class="hm-r"><b>${spMoney(v.opexTotal + v.capexTotal)}</b>${esc(v.quotes)} báo giá · ${esc(v.contracts)} HĐ${v.devices ? ` · ${esc(v.devices)} thiết bị` : ''}</span>
       <span class="hm-m">Opex ${spMoney(v.opexTotal)} · Capex ${spMoney(v.capexTotal)}<span class="muted-sub">${esc([v.shortName ? v.name : '', ...v.tags].filter(Boolean).join(' · '))} ${vdLv(v) === 'ok' ? '' : uiTag((VD_STATUS[v.status] || ['', v.statusLabel])[1])}</span></span></li>`).join('');
   const all = vdState.list || [], total = all.reduce((n, v) => n + v.opexTotal + v.capexTotal, 0), top = all.slice().sort((a, b) => (b.opexTotal + b.capexTotal) - (a.opexTotal + a.capexTotal))[0];
   const verdict = all.length ? uiVerdict(anyLv ? 'warn' : 'ok', `${all.length} nhà cung cấp`,
@@ -150,7 +150,10 @@ async function vdOpen(id, focus, cached) {
     ${hist('Báo giá', v.quotes.map(q => `<li>${spRefLink(q.code)} ${esc(q.title)} · ${spMoney(q.total)}${q.won ? ' · ' + uiTag('Được chọn') : ''}${q.evalTotal !== null ? ` · điểm ${esc(qtNum(q.evalTotal, 2))} (${esc(q.evalClass)})` : ''}</li>`), 'Chưa có báo giá.')}
     ${hist('Hợp đồng', v.contracts.map(c => `<li>${spRefLink(c.code)} ${esc(c.title)}</li>`), 'Chưa có hợp đồng.')}
     ${hist('Opex', v.opex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} · FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</li>`), 'Chưa có khoản Opex.')}
-    ${hist('Hạng mục Capex', v.capexItems.map(i => `<li>${spRefLink(i.projectCode)} ${esc(i.description)} · ${spMoney(i.amountGross)}</li>`), 'Chưa có hạng mục Capex.')}`;
+    ${hist('Hạng mục Capex', v.capexItems.map(i => `<li>${spRefLink(i.projectCode)} ${esc(i.description)} · ${spMoney(i.amountGross)}</li>`), 'Chưa có hạng mục Capex.')}
+    ${hist(`Thiết bị Data Center${v.deviceCount ? ` (${fmtInt(v.deviceCount)})` : ''}`, v.devices.map(x => `<li><a class="inline-link" href="#/dcim/devices?id=${esc(x.id)}">${esc(x.deviceId || x.serial || `#${x.id}`)}</a>
+      ${esc([x.model, x.serial, x.assetTag, x.rackName].filter(Boolean).join(' · '))}</li>`), 'Chưa có thiết bị nào gán nhà cung cấp này.')}
+    ${v.deviceCount > v.devices.length ? `<p class="muted-sub">Hiện ${fmtInt(v.devices.length)} / ${fmtInt(v.deviceCount)} thiết bị.</p>` : ''}`;
   uiSelHash({ vendor: String(id) }, true);      // before the sheet's history entry: both entries share one URL, so closing the sheet does not reload the page
   const host = uiPaneOrDialog('#vdDetail', esc(v.label), v.shortName && v.shortName !== v.label ? v.shortName : '', body,
     spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" id="vdEdit"><i data-lucide="pencil"></i>Sửa hồ sơ</button>' : '', '', 'vendor');

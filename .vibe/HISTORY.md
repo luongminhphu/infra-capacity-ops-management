@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## DX-5 — Liên thông dữ liệu thiết bị DC (21/12/2026, PR #375)
+**M** Tab Trung tâm dữ liệu → Liên thông (`#/dcim/linkage`): "x/y dòng thiết bị đủ liên kết", độ phủ từng liên kết (tủ, thấy chạy, OME, IPAM, bảo hành, Opex, owner), bảng thiếu + gợi ý, S01 chưa có trong danh mục; Excel vào Trung tâm báo cáo.
+**QĐ** `dcim_linkage.py::build` một nguồn; khoá = serial + `serial_alias` của thiết bị và thành phần; nguồn ngoài qua `serial_index` theo family; *thấy chạy* chỉ khi có nguồn cùng loại khai (`correlation.rules.RUN_FAMILIES` dùng chung với S02); bảo hành / Opex = `opex_links` + `evaluate` (lô không serial và `nocover` = không áp dụng); Opex không vào "đủ"; owner qua `reach_grouped` (trần `overlay.MAX_NODES`, `truncated` ghi vào kết luận); `dcCreate(prefill, onClose)` ở dc_assets.js.
+**Mở** F5 dùng `serial_index.last_seen`; cache `build`; /simplify bỏ qua: chuỗi owner chung với overlay / dc_profile, `dell_coverage`, `dc_rack` đọc 2 lần, `dcLoad` nặng, `_in` sang `cmdb/registry`, KPI "đủ" chung với `correlation.service.devices`, helper test trùng.
+
 ## DX-4 — Lớp phủ sơ đồ phòng (21/12/2026, PR #374)
 **M** Thanh nút trên sơ đồ khu vực: Tổng / U / Điện / Tuổi / Bảo hành / Sự cố / Owner cho mỗi ô tủ; `GET /api/racks/overlay`.
 **QĐ** `racks/overlay.py::build` một nguồn; tuổi / bảo hành = `dc_assets.evaluate` (mức tuổi chỉ từ máy có kết luận, không có → *Chưa đủ dữ liệu*; máy `nocover` bỏ khỏi bảo hành); sự cố `events.service.open_on` (sự kiện đã thuộc sự cố không đếm lại); owner = `cmdb.impact.reach_grouped` lan tập nhãn từ gốc theo tủ, bỏ `protected_by`, trần `overlay.MAX_NODES` 20.000 → `truncated` → ô *Chưa đủ dữ liệu*; thành phần `rack_id IS NULL` theo tủ cha; frontend đếm lượt `ovGen` bỏ kết quả cũ.
@@ -164,19 +169,16 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 ## 08/12 Ma trận VM × agent tiêu chuẩn (PR #312) — QĐ: HSOC đạt = online; ngưỡng 95 / 85 / 70; `compliance.sophos_missing` dùng chung; mẫu số = VM bật − appliance; cột chưa ghép lần nào = pending, không "Thiếu".
 ## 08/12 Tài chính Hoãn §6 (PR #303) — QĐ: không xoá / đổi tên trường API trong một bản; hoàn tác nhập chỉ Opex + Capex của mình ≤ 24 giờ, `row_version == 1`. Mở: PLAN "Hoãn §6".
 ## 07/12 Tài chính PR2 + PR3 (PR #302) — QĐ: D18 editor nhập giá trị HĐ; D19 editor xoá dòng mình nhập; D20 hoàn tác xoá Opex = tạo lại; mức sắp hết hạn chỉ từ `service.expiry_tone`; Còn lại = giá trị HĐ − đã trả. Mở: chấm lại critique Tài chính (G-40), PLAN "Hoãn §6".
-
 ## Mở chung (tổng hợp từ backlog 05/12, chưa ai xử lý)
 - Cần đo trên DB / NBU / production thật: (G1) độ phủ job vs catalog backup; (G2) catalog > 30k ảnh / 400 ngày; (G3) dedupRatio theo job; (G4) phân bố MB/s restore; (G5) tỷ lệ phủ owner + backup; (G6) cache tính sẵn Q-02 (chờ p95); (G7) pg_trgm cho tìm nội dung file (> ~20k file); (G8) SLP NetBackup.
 - Cần chủ sản phẩm quyết: (G9) license assess bỏ quyền hết hạn — ô "Hết hạn" là hết quyền dùng hay hết SA, đếm production `owned AND valid_to < now()` trước; (G10) PDF danh mục dự án; (G11) truyền bộ lọc so sánh dự án xuống file xuất (D30); (G12) chi phí backup / capacity bằng tiền (showback trong báo cáo); (G13) vị trí NBU primary / VCSA trong Mô phỏng sự cố; (G14) đẩy lại cấu hình mua sắm sau duyệt; (G15) License VMware tách Opex / Capex; (G16) đơn giá trong kịch bản Sizing chia sẻ; (G17) quyền PVE ≤ 8 (VM.Monitor gồm cả guest-exec).
 - Lớn / đổi hành vi: (G18) bật lọc so sánh tải lại cả chi tiết dự án; (G19) collector đủ datastore cho VM nhiều datastore; (G20) dọn blob xếp hàng cho leader; (G21) cài đặt về mặc định khi PUT null.
 - Đã ghi PR, chưa đụng: (G22) chạy song song 2 truy vấn XDR; (G23) CFG- single-flight; (G24) cờ tabs Trang chủ trong MENU; (G25) sheet Thêm dùng chung menu tài khoản.
-
 ## 27–28/11 Tổng hợp tài sản & license — QĐ: `licensing/summary.build` một nguồn số, toàn tổ chức; phần mềm qua Sophos XDR (ngoại lệ POST quy tắc 1), ngày một lần, `ep_software`; Sophos server = khoảng min–max. Mở: `valid_to` trong assess (= G9).
 ## 28/11 Review tổng thể Đ1a / Đ1b / Đ2 / Đ4 (#200–#202) — QĐ: địa chỉ chuẩn = CI id (CI active → thẻ đầy đủ); Ctrl K không áp lọc Owner; lọc trang trên URL (`uiReplaceHash`); cổng quyền tìm kiếm chỉ qua `_hidden_sources` / `correlation.service.visible` / `cmdb.query.hidden_types`.
 ## 28/11 Đ3 hiệu năng (`docs/design/perf-2026-11-28.md`) — QĐ: cache `history.get_vm_changes`, Inbox single-flight liên pod, `latest_runs` theo session, poll ngủ bù. Mở: `changes.listing` 1.000 dòng / 421 KB.
 ## 28/11 Đ5 tính năng nhỏ (#209–#212) — QĐ: `runway` ngoài `events.SOURCES` (bad ≤ 90 ngày, warn ≤ 180, sàn 60 %); X06 chỉ tạo / xoá VM, bỏ vCLS; bản tin tuần chỉ số đếm, outbox UNIQUE (tuần, người nhận); MCP hạ tầng `infraTools` mặc định tắt, qua `Masker`.
 ## 28/11 Capacity + Sizing, Proxmox guest agent, rà UI (#213–#220) — QĐ: cluster = (vcenterKey, cluster) ở cả `capacity.py` và `core.js`; kịch bản Sizing shared khác người 403, private 404, `MAX_PER_OWNER` 200; Proxmox agent opt-in, whitelist path, cache ≤ 24 giờ. Mở: C-129 kịch bản chia sẻ lộ đơn giá (= G16).
-
 ## 29/11 Việc để sau (T-40…T-43) — QĐ: dự báo Kế hoạch năm sau theo (vCenter, cluster), không khớp → cờ `clusterUnmatched`; pill đúng 4 chữ MASTER. Mở: C-170, C-178. Chi tiết `git show 5d2b93f:.vibe/HISTORY.md`.
 ## 29/11 Mô phỏng sự cố (T-44…T-49) — QĐ: `outage/calc.py` thuần (`now` bắt buộc), site = nhiều vCenter. Mở: lưu kịch bản; mạng / điện / DRS chỉ giả định. Chi tiết `git show 4267875:.vibe/HISTORY.md`.
 ## 29–30/11 Báo cáo Capacity / Backup / Sizing viết lại — QĐ: số giữ nguyên nguồn, chỉ đổi trình bày; mọi PDF lấp ≥ 85 % trang. Mở: `cap` thẻ đề xuất 8; điểm sức khoẻ vào brief PDF Điều hành.
@@ -194,6 +196,5 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 ## 06/12 Critique toàn dự án (CF-A…, PR-A / B / C1 / C2) — QĐ: kết luận Điều hành = mức xấu nhất mọi mảng (+ khối `outside` từ `ops_event_open`). Chi tiết `git show 669c12c:.vibe/HISTORY.md`.
 ## 06/12 Excel VM theo hệ thống so kỳ trước (SD-1…SD-4) — QĐ: mốc = kỳ gốc gần nhất khác nhãn (hoặc `compare=`); `owners/inventory.build(compare=True)`. Mở: PDF chưa so sánh; /simplify `_chunks` dùng chung.
 ## 06/12 Dọn code chết (DC-1) — QĐ: bỏ import phải grep cả `<alias>.<tên>`; giữ móc test `invalidate_*_cache`, `scheduler.sync_hardware_sources`, `proposal_doc.text_of`. · 07/12 Ngân sách ↔ Hợp đồng (SL-1, SL-2) + Wizard (BW-1…6) + Thư viện API (AL-1…6) — QĐ: "Lịch thanh toán" = Σ đợt, giá trị HĐ = `value_amount`; mức tổng = xấu nhất theo khoản. Mở: C-75, C-72. Chi tiết `git show 5d2b93f:.vibe/HISTORY.md`.
-
 ## Brief rời (không có PLAN riêng, đã làm)
 N-06 hạn API key / mật khẩu nguồn + nhắc trước 14 ngày; BJ-01 job backup lọc + phân trang trong SQL; K-1…K-3 /simplify Mô phỏng sự cố, Backup, helper PDF dùng chung (`pdf_kit`); U-01 critique trang Bảo vệ endpoint; I-01 Nhu cầu hạ tầng đọc thêm IP / Subnet / Backup / Monitoring; B-07 logo + màu xanh HSC; T-49 PDF Mô phỏng sự cố lấp trang.

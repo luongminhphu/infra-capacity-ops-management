@@ -1,33 +1,27 @@
 > **Uỷ quyền chủ SP 21/12 00:00 (thẻ quyết định):** DX-13, DX-4, DX-5, DX-9, DX-6 — mỗi PR tự merge khi kiểm chứng đủ (pytest, Gate 2, /simplify, /security-review). DX-7, 8, 10, 11, 12 bỏ; DX-14 chờ dữ liệu Zabbix.
 
-# PLAN DX-5 — Liên thông dữ liệu thiết bị DC (21/12)
+# PLAN DX-9 — Nhà cung cấp chuẩn cho thiết bị DC (21/12)
 ## Mục tiêu
-Tab mới **Trung tâm dữ liệu → Liên thông** (`#/dcim/linkage`): một câu kết luận + độ phủ từng liên kết của thiết bị DC (vị trí tủ, Dell OME, host vCenter / storage, IP trong GestióIP, Opex bảo hành, bảo hành còn hạn, hệ thống & owner) + bảng thiết bị thiếu liên kết kèm gợi ý và nút mở đúng form sửa. Excel vào Trung tâm báo cáo. Biến dữ liệu lệch thành danh sách việc dọn, đo được tiến độ.
+Thiết bị DC có ô **Nhà cung cấp (NCC)** trỏ về danh mục `spend_vendors`, tách khỏi *Hãng* (nhà sản xuất). ICO gợi ý NCC từ hợp đồng Opex đã ghép serial, admin duyệt cả loạt. Hồ sơ NCC (Chi phí) liệt kê thiết bị của NCC đó → hợp đồng bảo trì, báo giá, thiết bị cùng một NCC.
 ## Ngoài phạm vi
-Không tự ghép / ghi gì (nút chỉ mở form *Sửa thiết bị* / *Tạo thiết bị* có điền sẵn, hoặc dẫn sang Đối soát / Opex). Không schema. Không Zabbix (DX-14). Không khối Vòng đời → ngân sách / Điện theo nhánh của mockup (DX-6 / đã bỏ). Không làm K3 toàn phần (gom 5 nơi ghép Opex ↔ thiết bị) — xem D2. Không bộ lọc Owner (như Thiết bị DC).
-## Quyết định (sau Gate 1)
-- D1: một nguồn số `dcim_linkage.py::build(db, today, spend_ok)` (module mới cạnh `dc_profile.py`) cho trang + Excel; route `GET /api/assets/dc/linkage` + `/linkage.xlsx` (`get_current_user`, tag dc_assets); gen_api_client; exports.py (`archive: False` — nội dung khác theo quyền) + thẻ Trung tâm báo cáo + `RPT_ACTIONS`.
-- D2 (Gate 1 F2, F3, F6, Q1): **phía sổ thiết bị / Opex đọc trực tiếp DB**, không qua `serial_index` (trễ, dòng cũ 7 ngày). Khoá của một dòng thiết bị = `usable_serial(serial_key or serial)` qua bảng `serial_alias` (một truy vấn) của nó **và của các thành phần còn sống** (như `overlay._devices`). Phía nguồn ngoài (OME `hardware`, vCenter `virtualization`, storage `storage`, IPAM `ipam`) đọc `serial_index` theo khoá đó (bảng đã chuẩn + alias). Opex + bảo hành: **đúng hàm của trang Thiết bị** (`opex_links` + `evaluate`) để Liên thông, Thiết bị, lớp phủ DX-4, báo cáo 5 năm cùng số; K3 toàn phần (alias cho `opex_links`, 5 nơi) hoãn — ghi chú.
-- D3 (F9): đếm theo **dòng** thiết bị chưa thanh lý, không phải thành phần trong (`exclude_components`). Dòng `qty > 1` không serial: các liên kết theo serial = không áp dụng. Dòng `qty == 1` không serial dùng được → *Thiếu serial*.
-- D4 (F1, F4, F5) liên kết + áp dụng:
-  - Vị trí tủ: mọi dòng; `rack_id`.
-  - Thấy chạy: nhóm máy chủ / storage; có ít nhất một dòng `serial_index` family virtualization / hardware / storage (như S02). Finding S02 của serial đang `ignored` → không áp dụng (`service.ignored_codes`).
-  - Dell OME: chỉ khi có nguồn OME khai (`get_settings().hardware()`), hãng chứa "dell" và nhóm máy chủ; family `hardware`.
-  - IP trong GestióIP (theo serial): chỉ khi có ít nhất một `ipam_host.serial` khác rỗng (nguồn có khai cột serial); family `ipam`. Không có thì cột ẩn + ghi chú.
-  - Bảo hành còn hạn: `evaluate(...)["hw"]["state"] == "active"` hoặc `HwWarranty` Dell (khoá `norm_serial` + alias) ≥ hôm nay; máy `nocover` còn hiệu lực → không áp dụng. **Mọi người dùng như nhau**.
-  - Opex bảo hành: cột chỉ khi có quyền Chi phí (mã khoản); không vào "đủ" (để x/y giống nhau với mọi người xem).
-  - Hệ thống & owner: đích = CI `records` của thiết bị + thành phần (như `dc_profile._targets`) ∪ `serial_index.ci_id` của dòng chạy cùng khoá; `reach_grouped(labels = id dòng, skip protected_by, max_nodes = overlay.MAX_NODES)` → VM → `systems_of_vms`; ô "n/m VM có hệ thống", ✓ khi ≥ 1 hệ thống; không gánh VM → không áp dụng; `truncated` → ghi chú, ô rỗng "Chưa đủ dữ liệu".
-- D5 (F7) Gợi ý theo thứ tự: thiếu serial → "Bổ sung serial"; finding mở S03 / S05 / S04 của khoá (qua `service.visible`); thiếu vị trí → "Đặt vào tủ"; không thấy chạy → "Chưa thấy ở vCenter / OME / storage"; thiếu OME → "Chưa thấy trong OME"; hết bảo hành → "Không còn bảo hành". Danh sách **đang chạy chưa có trong danh mục** = S01 mở (qua `visible`) trừ khoá đã có trong sổ theo D2; model / tên lấy từ dòng chạy của `serial_index`; `storage_controller` → gợi ý "thêm làm thành phần của mảng"; S01 tắt / tạm dừng → ghi chú. Nút *Sửa* / *Tạo thiết bị* chỉ admin.
-- D6 (F8, Q3): câu kết luận "x/y dòng thiết bị đủ liên kết" (đủ = mọi liên kết áp dụng, trừ Opex) + 2 liên kết thiếu nhiều nhất, **không pill mức**; thanh độ phủ mỗi liên kết có %; nguồn đang lỗi (`source_status`) → ghi chú "số của nguồn X có thể cũ".
-- D7 Frontend: `dcim_linkage.js` mới (route `dcim-linkage`, tab "Liên thông" sau "Máy chủ"); khối độ phủ (thanh %, số thiếu bấm để lọc), bảng thiếu (lọc *Thiếu bất kỳ* / theo liên kết, ô ✓ / ✗ / —, gợi ý, nút *Sửa* → `uiRequire` + `dcForm`), khối S01. Escape mọi chuỗi.
+Không đổi / xoá cột `brand` (giữ là hãng sản xuất), không chuẩn hoá chữ hãng. Không nhập NCC từ Excel thiết bị (cột chưa có trong mẫu nhập). Không tạo NCC mới từ form thiết bị (chỉ chọn NCC có sẵn). Không K4 toàn phần (vendor của solution, `org_units`, kho báo giá chung). Không đổi Liên thông (DX-5) / Hồ sơ 360°.
+## Quyết định
+- D1 (chờ thẻ chủ SP, đang làm theo phương án đề xuất): cột mới `dc_assets.vendor_id` INTEGER nullable, FK `spend_vendors(id) ON DELETE SET NULL`, index; khai trên model + dict `additive` (`INTEGER REFERENCES spend_vendors(id) ON DELETE SET NULL`). Không có đường xoá NCC (chỉ tạo / sửa), nên SET NULL chỉ để an toàn.
+- D2 (F1, F6) gợi ý thuần `dc_assets.suggest_vendor(links, today)`: chỉ khoản Opex `status in LIVE_OPEX` (active / renewed, G2-F1) phủ hôm nay có `vendorId`; xét nhóm `hw_warranty` trước, nhóm đó không có khoản hợp lệ thì `license`; nhóm được xét có > 1 NCC khác nhau → None. Chỉ thiết bị chưa thanh lý, không phải thành phần trong, `vendor_id` trống. `opex_links` thêm `vendorId`. Áp gợi ý **không ghi đè**.
+- D2b (F2) nghĩa: NCC phụ trách thiết bị (bán / bảo trì), admin chốt. `listing` trả `vendorMismatch` = tên NCC các khoản active phủ hôm nay khi `vendor_id` có giá trị và không thuộc tập đó (None nếu không có khoản active).
+- D3 (F4) quyền: đọc NCC (`vendorId`, `vendorName`, `suggestedVendor` {id, name}, `vendorMismatch`) chỉ khi `opex_detail`. Ghi giữ `require_admin` **và** cần `_opex_detail`: form / bulk có khoá `vendorId` mà không quyền → 403; `vendors/apply-suggestions` không quyền → 403. Validator `_vendor_id`: id NCC tồn tại, "" / None → None.
+- D4 ghi: `save_manual` nhận `vendorId` (thiếu khoá = giữ nguyên); `BULK_COLS` thêm `vendorId` → `vendor_id`; `POST /api/assets/dc/vendors/apply-suggestions` (`dryRun`, trả `total` + `items` ≤ 500 gồm deviceId / vendorName, audit `dc_assets.vendor_apply` đủ `{id: vendorId}`). (F3) `vendor_id` vào `_CARRIED` + điều kiện carry ở `plan`.
+- D5 (Q3) hồ sơ NCC: `GET /api/spend/vendor-profiles/{id}` thêm `devices` (≤ 100, chưa thanh lý, `exclude_components`: id, deviceId, model, serial, assetTag, rackName) + `deviceCount` cùng điều kiện; danh sách hồ sơ NCC thêm `devices` (một truy vấn group by, cùng điều kiện). Quyền giữ `require_spend("viewer")`.
+- D6 (F5, Q2) frontend: cột NCC ở danh sách + khung chi tiết (+ cảnh báo lệch) + form Thiết bị (ẩn khi không `opexDetail`; NCC nạp từ meta Chi phí, ẩn NCC tắt / chặn trừ giá trị đang gán), trường NCC trong Sửa hàng loạt, nút *Gán NCC theo gợi ý* (admin), bảng Thiết bị trong hồ sơ NCC; Nhân bản mang NCC. Escape mọi chuỗi.
+- D7 sao lưu cấu hình: `dc_assets` và `spend_vendors` cùng nhóm `spend` — kiểm test khôi phục giữ `vendor_id`.
 ## Tiêu chí
-- [ ] test có số (`tests/test_dcim_linkage.py`): Dell server đủ hết; server HPE → OME không áp dụng; mảng storage cha + controller thành phần → thấy chạy qua serial con; dòng không serial → Thiếu serial; dòng qty 3 không serial → liên kết serial không áp dụng; thành phần + thiết bị thanh lý không tính; alias serial → OME ✓ **và** owner áp dụng; serial đổi trong sổ dùng ngay khoá mới (không đọc dòng `dc_asset` cũ của `serial_index`); bảo hành khớp `listing.summary.hwActive`; không quyền Chi phí → không cột / mã Opex nhưng x/y như nhau; không nguồn OME → cột OME không áp dụng; IPAM không serial → không áp dụng; S01 trừ thiết bị đã có trong sổ; owner-scope 403; Excel mở được.
-- [ ] test_report_center, test_api_catalog, test_frontend_api_usage, test_owner_access; pytest toàn bộ; pyflakes; DEMO + ui_audit `dcim/linkage` 1440 / 390.
+- [ ] `tests/test_dc_vendor.py`: gợi ý theo Opex bảo hành active phủ hôm nay; 2 khoản active 2 NCC → không; Dự kiến / stopped / hết hạn → không; chỉ license active → NCC license; không Opex → không; thành phần / thanh lý / đã có NCC → không; áp gợi ý dry-run không ghi, apply ghi + audit; `save_manual` vendorId sai → 400, "" → None, thiếu khoá giữ nguyên; sửa hàng loạt vendorId; listing không quyền Chi phí không có `vendorName`; module Chi phí tắt → ghi vendorId 403; `vendorMismatch`; nhập lại Excel đổi tên giữ `vendor_id`; hồ sơ NCC có `devices` (không thành phần / thanh lý); ensure_schema thêm cột trên DB cũ (SQLite).
+- [ ] test_api_catalog, test_frontend_api_usage, test_owner_access, test_config_backup; pytest toàn bộ; pyflakes; gen_api_client; DEMO + ui_audit `dcim/devices` + hồ sơ NCC 1440 / 390.
 ## Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| DX5-1 | Backend `dcim_linkage.py` + route + Excel + exports + gen_api_client + test (Sonnet) | TB | done |
-| DX5-2 | Frontend tab + Trung tâm báo cáo + docs (Opus) | TB | done |
+| DX9-1 | Backend: cột + additive, gợi ý, save / bulk / apply, listing, hồ sơ NCC, test (Sonnet) | Cao (schema) | done |
+| DX9-2 | Frontend + docs + gen_api_client (Opus) | TB | done |
 
 > **Uỷ quyền chủ SP 10/12:** mỗi bước lớn (PLAN 2, N0, N1…N6) xong + kiểm chứng (pytest, /simplify, security review) thì tự tạo PR và merge vào main, không cần hỏi lại.
 

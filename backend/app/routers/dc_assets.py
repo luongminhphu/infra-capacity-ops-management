@@ -38,6 +38,7 @@ from ..racks.models import DcSite
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..shared.xlsx_io import read_upload
+from ..spend.models import SpendVendor
 from ..spend.fiscal import today_vn
 
 router = APIRouter(prefix="/api/assets/dc", tags=["dc-assets"])
@@ -47,6 +48,11 @@ MAX_BYTES = 10 * 1024 * 1024
 def _opex_detail(db: Session, user: User) -> bool:
     from ..services.entities import _spend_ok
     return _spend_ok(user, get_features(db))
+
+
+def _need_spend(db: Session, user: User) -> None:
+    if not _opex_detail(db, user):
+        raise HTTPException(403, "Cần quyền Chi phí để gán nhà cung cấp.")
 
 
 @router.get("", summary="Danh sách thiết bị Data Center")
@@ -115,6 +121,8 @@ def warranty_check(user: User = Depends(get_current_user), db: Session = Depends
 @router.post("/bulk-update", summary="Sửa hàng loạt thiết bị Data Center")
 def bulk_update(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
                 db: Session = Depends(get_db)):
+    if isinstance(data.get("fields"), dict) and "vendorId" in data["fields"]:
+        _need_spend(db, user)
     mode = data.get("notesMode", "append")
     if mode not in ("append", "replace") or not isinstance(data.get("dryRun", False), bool):
         raise HTTPException(400, "Tham số notesMode hoặc dryRun không hợp lệ.")
@@ -179,6 +187,8 @@ async def commit(request: Request, markMissing: bool = False, file: UploadFile =
 
 
 def _save(request: Request, db: Session, user: User, a, data: Dict[str, Any], action: str):
+    if "vendorId" in data:
+        _need_spend(db, user)
     try:
         a = dc_assets.save_manual(db, a, data, user.username)
         db.flush()
@@ -351,6 +361,22 @@ def apply_kind_suggestions(request: Request, data: Dict[str, Any] = Body(...), u
     _audit(request, db, user, "dc_assets.kind_apply", {"count": n, "sample": items[:50]})
     db.commit()
     return {"updated": n}
+
+
+@router.post("/vendors/apply-suggestions", summary="Gán nhà cung cấp theo gợi ý")
+def apply_vendor_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                             db: Session = Depends(get_db)):
+    _need_spend(db, user)
+    hits = dc_assets.vendor_suggestions(db, today_vn())
+    if data.get("dryRun", True):
+        names = dict(db.query(SpendVendor.id, SpendVendor.name).filter(SpendVendor.id.in_({v for _, v in hits[:PREVIEW_ROWS]})))
+        items = [{"id": a.id, "deviceId": a.device_id, "vendorId": v, "vendorName": names.get(v)} for a, v in hits[:PREVIEW_ROWS]]
+        return {"total": len(hits), "items": items}
+    dc_assets.apply_vendor_suggestions(db, hits, user.username)
+    _audit(request, db, user, "dc_assets.vendor_apply", {"count": len(hits), "pairs": {a.id: v for a, v in hits}})
+    db.commit()
+    inbox.invalidate()
+    return {"updated": len(hits)}
 
 
 @router.post("", summary="Thêm thiết bị Data Center")

@@ -102,6 +102,7 @@ def ensure_schema() -> None:
                       ("u_height", "INTEGER"), ("power_w", "INTEGER"), ("face", "VARCHAR(8)"),
                       ("feed", "VARCHAR(2)"), ("parent_id", "INTEGER REFERENCES dc_assets(id) ON DELETE SET NULL"),
                       ("site_id", "INTEGER REFERENCES dc_site(id) ON DELETE SET NULL"),
+                      ("vendor_id", "INTEGER REFERENCES spend_vendors(id) ON DELETE SET NULL"),
                       ("slot", "VARCHAR(32)"), ("kind", "VARCHAR(8)"), ("asset_tag_prev", "VARCHAR(64)")],
         "ops_alert_state": [("source", "VARCHAR(16)"), ("sent_channels", "TEXT")],
         "spend_ai_config": [("tasks_json", "TEXT"), ("mask_names", "BOOLEAN DEFAULT TRUE"), ("budget_usd", "INTEGER DEFAULT 100"),

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, aliased
 
 from .models import AppSetting, DcAsset, DcAssetKind
 from .racks.models import DcRack, DcSite
+from .spend.models import SpendVendor
 from .racks.text import slot_text
 from .shared.identity import norm_serial, usable_serial
 from .spend.fiscal import add_months
@@ -275,7 +276,7 @@ _COLS = {"category": "category", "business": "business_function", "bizType": "bi
 
 
 _PLACEMENT = ("rack_id", "u_start", "u_height", "power_w", "face", "feed")     # written by routers/racks.py only, never part of _COLS
-_CARRIED = _PLACEMENT + ("parent_id", "slot")                                  # moved to the renamed row by a re-import
+_CARRIED = _PLACEMENT + ("parent_id", "slot", "vendor_id")                     # moved to the renamed row by a re-import
 
 
 def _values(r: Dict[str, Any]) -> Dict[str, Any]:
@@ -369,7 +370,7 @@ def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, A
         olds = old_by_serial[r["serialKey"]] if r["serialKey"] else []
         o = olds[0] if len(olds) == 1 else None
         if o and new_serials[r["serialKey"]] == 1 and (
-                any(x is not None for x in (o.rack_id, o.power_w, o.parent_id)) or o.id in parents):
+                any(x is not None for x in (o.rack_id, o.power_w, o.parent_id, o.vendor_id)) or o.id in parents):
             carry.append((r, o))
     return {"new": new, "update": upd, "same": same, "missing": missing, "markMissing": mark_missing, "matched": matched,
             "carry": carry, "conflicts": conflicts, "kept": kept}
@@ -460,8 +461,30 @@ def opex_links(db: Session, keys: Iterable[str]) -> Dict[str, List[Dict[str, Any
         if k in wanted and not any(x["id"] == o.id for x in out[k]):
             out[k].append({"id": o.id, "code": o.code, "title": o.title, "grp": grp, "category": cat_name, "vendor": vendor or "—",
                            "start": o.start_date, "end": o.end_date, "status": o.status, "contractRef": o.contract_ref, "amountGross": o.amount_gross,
-                           "fiscalYear": o.fiscal_year})
+                           "fiscalYear": o.fiscal_year, "vendorId": o.vendor_id})
     return out
+
+
+LIVE_OPEX = ("active", "renewed")   # Opex statuses whose own term is in force (renewed = old term still running until its end)
+
+
+def is_live(o: Dict[str, Any], today: dt.date) -> bool:
+    """An `opex_links` item whose own term is in force today."""
+    return o["status"] in LIVE_OPEX and o["start"] <= today <= o["end"]
+
+
+def active_vendor_ids(links: List[Dict[str, Any]], today: dt.date, grps: Optional[Tuple[str, ...]] = None) -> set:
+    """Vendors of the Opex items in force today (optionally only the given groups)."""
+    return {o["vendorId"] for o in links if o.get("vendorId") and is_live(o, today) and (grps is None or o["grp"] in grps)}
+
+
+def suggest_vendor(links: List[Dict[str, Any]], today: dt.date) -> Optional[int]:
+    """The one vendor of the live hardware-warranty items, else of the live licence items; ambiguous (> 1) = None."""
+    for g in ("hw_warranty", "license"):
+        ids = active_vendor_ids(links, today, (g,))
+        if ids:
+            return next(iter(ids)) if len(ids) == 1 else None
+    return None
 
 
 def coverage(items: List[Dict[str, Any]], today: dt.date) -> Dict[str, Any]:
@@ -561,6 +584,8 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
     rack_names = dict(db.query(DcRack.id, DcRack.name))
     removed_ids = {a.id for a in assets if a.removed}
     items = []
+    vendors = db.query(SpendVendor.id, SpendVendor.name, SpendVendor.active).all() if opex_detail else []
+    names = {v.id: v.name for v in vendors}
     summary = {"total": 0, "removed": 0, "transferred": 0, "noCover": 0, "ge5": 0, "3to5": 0, "le3": 0, "unknown": 0, "crit": 0, "bad": 0, "warn": 0,
                "hwActive": 0, "hwNone": 0, "hwExpired": 0, "licActive": 0, "linked": 0, "live": 0, "noData": 0}
     for a in assets:
@@ -613,10 +638,17 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             "hw": _cov_public(ev["hw"], opex_detail), "license": _cov_public(ev["lic"], opex_detail),
             "host": hv[0] if hv else None, "vcenterKey": hv[1] if hv else None,
         })
+        if opex_detail:
+            vid, act = a.vendor_id, active_vendor_ids(lk, today)
+            sug = None if vid or a.removed or comp else suggest_vendor(lk, today)
+            items[-1].update(vendorId=vid, vendorName=names.get(vid),
+                             suggestedVendor={"id": sug, "name": names.get(sug)} if sug else None,
+                             vendorMismatch=", ".join(sorted(names[i] for i in act if i in names)) if vid and act and vid not in act else None)
     items.sort(key=lambda x: (x["removed"], LEVEL_RANK[x["level"]], -(x["ageMonths"] or -1)))
     summary["level"] = fleet_level(summary)
     return {"items": items, "summary": summary, "limitMonths": limit, "warnMonths": warn, "opexDetail": opex_detail,
-            "today": today.isoformat()}
+            "today": today.isoformat(),
+            "vendors": [{"id": v.id, "name": v.name, "active": v.active} for v in vendors] if opex_detail else None}
 
 
 # ---------------------------------------------------------------- devices past the age limit: report + recommendation
@@ -1054,6 +1086,20 @@ def kind_suggestions(db: Session) -> List[Tuple[DcAsset, str]]:
     return [(a, k) for a in rows if (k := suggest_kind(a, kind_list))]
 
 
+def vendor_suggestions(db: Session, today: dt.date) -> List[Tuple[DcAsset, int]]:
+    """(device, suggested vendor id) for every device in use, not an inner component, that has no vendor yet."""
+    rows = exclude_components(db.query(DcAsset).filter(DcAsset.removed.is_(False), DcAsset.vendor_id.is_(None))).order_by(DcAsset.id).all()
+    links = opex_links(db, (a.serial_key for a in rows))
+    return [(a, v) for a in rows if (v := suggest_vendor(links.get(a.serial_key or "", []), today))]
+
+
+def apply_vendor_suggestions(db: Session, hits: List[Tuple[DcAsset, int]], username: str) -> int:
+    """Write the suggested suppliers (empty cells only, see `vendor_suggestions`). Caller commits."""
+    for a, v in hits:
+        a.vendor_id, a.updated_by = v, username
+    return len(hits)
+
+
 def apply_kind_suggestions(db: Session, hits: List[Tuple[DcAsset, str]], username: str) -> int:
     """Write the suggested kinds (seeding the catalogue first). Caller commits."""
     ensure_kinds(db)
@@ -1315,9 +1361,11 @@ def save_manual(db: Session, a: Optional[DcAsset], d: Dict[str, Any], username: 
     if "slot" in d:
         link["slot"] = _text(d["slot"])[:32] or None
     if "siteId" in d:
-        link["site_id"] = _site_id(db, d["siteId"])
+        link["site_id"] = _ref_id(db, DcSite, d["siteId"])
     if "kind" in d:
         link["kind"] = _kind_code(db, d["kind"])
+    if "vendorId" in d:
+        link["vendor_id"] = _ref_id(db, SpendVendor, d["vendorId"])
     # An untagged device keeps the group segment of its key: changing the group in the form must not change the CI.
     key_cat = a.asset_key.split(":", 2)[1] if a is not None and a.asset_key.startswith("sn:") else cat
     key = asset_key(key_cat, rec["serial"], rec["assetTag"], rec["deviceId"])
@@ -1375,14 +1423,17 @@ def _int_id(v: Any) -> Optional[int]:
     return int(v)
 
 
-def _site_id(db: Session, v: Any) -> Optional[int]:
-    """Validated site id; None / "" = no site (the rack's or the location's)."""
+_REF_MSG = {DcSite: "Địa điểm (Site) không có trong danh mục.", SpendVendor: "Nhà cung cấp không tồn tại."}
+
+
+def _ref_id(db: Session, model, v: Any) -> Optional[int]:
+    """Validated id of a catalogue row (site / supplier); None / "" = none. SQLite tests do not enforce FKs: this is the guard."""
     if v in (None, ""):
         return None
-    sid = _int_id(v)
-    if sid is None or not db.get(DcSite, sid):
-        raise ImportError_("Địa điểm (Site) không có trong danh mục.")
-    return sid
+    rid = _int_id(v)
+    if rid is None or not db.get(model, rid):
+        raise ImportError_(_REF_MSG[model])
+    return rid
 
 
 def _kind_code(db: Session, v: Any) -> Optional[str]:
@@ -1404,7 +1455,7 @@ def _acquired(v: Any) -> Optional[dt.date]:
 # ---------------------------------------------------------------- bulk edit (one value set applied to many devices)
 BULK_MAX_IDS = 2000
 BULK_COLS = {"category": "category", "business": "business_function", "env": "env", "bizType": "biz_type", "brand": "brand",
-             "kind": "kind", "siteId": "site_id", "acquiredOn": "acquired_on", "location": "location", "notes": "notes"}
+             "kind": "kind", "siteId": "site_id", "vendorId": "vendor_id", "acquiredOn": "acquired_on", "location": "location", "notes": "notes"}
 BULK_FIELD = {c: f for f, c in BULK_COLS.items()}
 _BULK_TEXT = ("business", "env", "bizType", "brand", "location")
 
@@ -1439,7 +1490,9 @@ def bulk_values(db: Session, fields: Any, notes_mode: str = "append") -> Dict[st
         elif f == "kind":
             out[col] = _kind_code(db, v)
         elif f == "siteId":
-            out[col] = _site_id(db, v)
+            out[col] = _ref_id(db, DcSite, v)
+        elif f == "vendorId":
+            out[col] = _ref_id(db, SpendVendor, v)
         elif f == "acquiredOn":
             out[col] = _acquired(v)
             if out[col] is None:

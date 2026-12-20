@@ -102,11 +102,11 @@ def src(app_):  # noqa: F811
     s.add(DcReservation(rack_id=rack.id, u_start=10, u_height=2, face="full", power_w=800, project="B3 core", until=dt.date(2027, 1, 31)))
     s.add(DcRackItem(rack_id=rack.id, kind="patch_panel", label="PP-B3", u_start=40, u_height=1, face="rear"))   # RD-2
     s.add(DcDeviceType(brand="Dell", model="PowerEdge B3", model_key="poweredge b3", u_height=2, face="full", rated_w=1400, weight_kg=28.5))   # RD-3
-    s.add(DcAsset(asset_key="b3:sw", category="network", device_id="b3-sw", qty=1, removed=False, rack_id=rack.id,
-                  u_start=40, u_height=1, face="front", feed="AB"))
     vendor, cat = SpendVendor(name="NCC B3", name_norm="ncc b3"), SpendCategory(code="B3CAT", name="Loại B3", grp="other")
     s.add_all([vendor, cat])
     s.flush()
+    s.add(DcAsset(asset_key="b3:sw", category="network", device_id="b3-sw", qty=1, removed=False, rack_id=rack.id,
+                  u_start=40, u_height=1, face="front", feed="AB", vendor_id=vendor.id))      # DX-9: supplier survives restore
     old = OpexItem(code="OPX-B3-1", fiscal_year=2026, category_id=cat.id, title="Cũ", vendor_id=vendor.id,
                    start_date=dt.date(2026, 1, 1), end_date=dt.date(2026, 12, 31), billing_cycle="yearly",
                    amount_net=1000, amount_gross=1100, owner_name="x", status="renewed", created_by="t")
@@ -198,6 +198,7 @@ def test_round_trip_all_groups(admin, src):  # noqa: F811
     assert [(v.rack_id, v.project, v.until) for v in s.query(DcReservation)] == [(rk.id, "B3 core", dt.date(2027, 1, 31))]
     sw = s.query(DcAsset).filter_by(asset_key="b3:sw").one()
     assert (sw.face, sw.feed) == ("front", "AB")
+    assert s.get(SpendVendor, sw.vendor_id).name == "NCC B3"
     dt_ = s.query(DcDeviceType).one()
     assert (dt_.model_key, dt_.u_height, dt_.rated_w, float(dt_.weight_kg)) == ("poweredge b3", 2, 1400, 28.5)
     assert secrets_box.decrypt(s.query(SpendNotifyChannel).one().webhook_enc) == HOOK
