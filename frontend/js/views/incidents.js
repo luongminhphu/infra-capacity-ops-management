@@ -10,7 +10,7 @@ const INC_VIEWS = [['active', 'Chưa đóng'], ...Object.entries(INC_STATUS), ['
 // Age filter: one list for the <select> options and the export note.
 const INC_DAYS = [['1', '24 giờ qua'], ['7', '7 ngày qua'], ['30', '30 ngày qua'], ['90', '90 ngày qua']];
 const incDaysText = (v) => (INC_DAYS.find(([k]) => k === v) || [])[1];
-const INC_TRANSITION = { open: 'Mở', worse: 'Nặng hơn', better: 'Nhẹ hơn', clear: 'Hết', ip_on: 'Nhận IP', ip_off: 'Thôi giữ IP' };
+const INC_TRANSITION = { open: 'Mở', worse: 'Nặng hơn', better: 'Nhẹ hơn', clear: 'Hết', ip_on: 'Nhận IP', ip_off: 'Thôi giữ IP', place: 'Đặt vào tủ', move: 'Dời tủ', unplace: 'Gỡ khỏi tủ' };
 
 /* Minutes → "1 giờ 30 phút" / "45 phút" / "chưa có". */
 const incDuration = (min) => (min === null || min === undefined ? 'chưa có' : uiDuration(min * 6e4));

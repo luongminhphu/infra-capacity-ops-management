@@ -1,3 +1,15 @@
+# CHALLENGES — DX-13 Timeline vị trí vật lý (20/12)
+- Gate 1 PASS WITH CONCERNS.
+- F1 [Major] lưu công suất / nhánh cũng thành điểm → Accepted: replay audit từng thiết bị theo thời gian, chỉ phát điểm khi vị trí đổi; bỏ trường `from*` của D2.
+- F2 [Major] nhập lại Excel thiết bị đổi mã chuyển vị trí sang dòng mới không audit → Deferred: ghi hướng dẫn chi tiết; làm khi có nhu cầu (audit `carriedFrom`).
+- F3 [Minor] khôi phục cấu hình / SQLite tái dùng id → Deferred (hiếm, audit không vào backup).
+- F4 [Minor] audit giữ 365 ngày → ghi hướng dẫn.
+- F5 [Minor] LIKE neo đầu cho place, `[id, ` cho import, delete truy vấn không LIKE → Accepted (một truy vấn OR).
+- F6 [Minor] hiện display_name thay username → Accepted. Q1 delete cũ suy theo tủ hiện tại → Accepted rồi bỏ ở /simplify (một dạng audit). A1 level `info` cho mọi điểm → Accepted.
+- Gate 2 PASS WITH CONCERNS. F1 [Major] chữ tủ của import là ô Excel thô → Accepted: so theo (rackId, uStart, uHeight); audit import ghi thêm 3 số; dòng import cũ tra tên qua `norm_text` (gồm tên tủ đã xoá), không ra đúng một tủ thì so chữ. Test qua endpoint thật với tên viết thường.
+- F2 [Minor] điểm đầu sau retention / seed luôn "Đặt vào" → ghi hướng dẫn. F3 [Minor] thanh lý không sinh điểm gỡ → ghi hướng dẫn. F4 [Minor] nhiều thiết bị một CI → tiêu đề có tên thiết bị. F5 [Minor] tên người thao tác → giữ (Nhật ký thay đổi cùng thẻ đã hiện người dùng).
+- /simplify: altitude → một dạng audit `racks.place` ghi ở `service.place` / `delete_rack` (bỏ đọc `racks.import` 4/7 phần tử, bỏ suy luận xoá tủ cũ — dữ liệu cũ chỉ 5 ngày); efficiency → thoát sớm khi CI không phải dc_asset / physical_server / storage_array, chỉ đọc tên tủ có trong điểm; simplification → bỏ trạng thái 'delete' giả, import lên đầu file. Bỏ qua: gom builder điểm timeline với `_ip_points`, gom tra CI→dc_asset (3 bản) — ngoài phạm vi, ghi PR.
+
 # CHALLENGES — DX-2 Hồ sơ thiết bị 360° (20/12)
 Gate 1 (fable-critic): PASS WITH CONCERNS, không Blocker.
 - F1 [Major] `walk` cắt 300 mọi loại → KPI / bảng VM sai với storage → Accepted (D2, D3): tách `impact.reach` trả đủ tập, KPI trên tập đầy đủ, chỉ cắt lúc hiển thị; test storage > 300 node.

@@ -157,14 +157,14 @@ function enTimeline(mount, d, ciId) {
     enVerdictAdd(mount, d, enEventsPart(t));
     if (head && t.openWorst && d.type !== 'cluster') head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline><span class="muted-sub">Sự kiện</span>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
     mount.insertAdjacentHTML('beforeend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
-      <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở. Mỗi điểm là sự kiện / thay đổi trong cùng giờ; hình theo mức; bấm điểm để mở.</p>
+      <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng, và lần đặt / dời / gỡ thiết bị khỏi tủ. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở. Mỗi điểm là sự kiện / thay đổi trong cùng giờ; hình theo mức; bấm điểm để mở.</p>
       ${uiTimelineHtml({ table: incEventsHtml(t.items, true) })}</section>
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>
         <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('changes', `q=${encodeURIComponent(d.name)}&days=90`))}">Nhật ký thay đổi</a></div></div>${chgListHtml(c.items)}</section>`);
     const tl = mount.querySelector('#enTimeline');
     if (tl) {
       uiTimelineDraw(tl, ['Sự cố', 'Thay đổi', 'Cảnh báo / sự kiện'], [
-        ...t.items.map(e => incEventPoint(e, e.incidentId ? 0 : 2)), ...c.items.filter(x => x.at).map(x => incChangePoint(x, 1))].filter(x => x.t));
+        ...t.items.map(e => incEventPoint(e, e.incidentId ? 0 : e.source === 'dcim' ? 1 : 2)), ...c.items.filter(x => x.at).map(x => incChangePoint(x, 1))].filter(x => x.t));
     }
     const jump = mount.querySelector('[data-en-timeline]');
     if (jump) jump.onclick = () => { enTabs(mount, 'events'); const tl = document.getElementById('enTimeline'); if (tl) tl.scrollIntoView({ block: 'start' }); };

@@ -262,12 +262,10 @@ def place(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), use
     if not a:
         raise HTTPException(404, "Không có thiết bị này.")
     try:
-        warnings = service.place(db, a, data, user.username)
+        warnings = service.place(db, a, data, user.username, request.client.host if request.client else None)
     except service.RackError as exc:
         db.rollback()
         raise HTTPException(422, str(exc))
-    _audit(db, request, user, "racks.place", {"id": a.id, "deviceId": a.device_id, "rackId": a.rack_id, "uStart": a.u_start,
-                                              "uHeight": a.u_height, "face": a.face, "powerW": a.power_w, "feed": a.feed})
     db.commit()
     return {"ok": True, "warnings": warnings}
 
@@ -353,6 +351,6 @@ def update_rack(rack_id: int, request: Request, data: Dict[str, Any] = Body(...)
 def delete_rack(rack_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     r = _get(db, DcRack, rack_id, "Không có rack này.")
     _audit(db, request, user, "racks.delete", {"id": r.id, "name": r.name})
-    service.delete_rack(db, r)
+    service.delete_rack(db, r, user.username, request.client.host if request.client else None)
     db.commit()
     return {"ok": True}

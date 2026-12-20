@@ -201,7 +201,7 @@ def _place_row(db, r, a, item, types, by_site, by_name, serial_n, allow_move, us
         return None
     body = {"rackId": rack.id, "uStart": s, "uHeight": h, "face": f, **({"powerW": w} if w is not None else {}),
             **({"feed": feed} if r["feed"] else {})}
-    item["warnings"] = service.place(db, a, body, username)
+    item["warnings"] = service.place(db, a, body, username, via="import")
     if a.serial_key and serial_n[a.serial_key] > 1:
         item["warnings"].append("Serial trùng với thiết bị khác đang dùng.")
     db.flush()

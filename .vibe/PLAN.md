@@ -1,3 +1,23 @@
+> **Uỷ quyền chủ SP 21/12 00:00 (thẻ quyết định):** DX-13, DX-4, DX-5, DX-9, DX-6 — mỗi PR tự merge khi kiểm chứng đủ (pytest, Gate 2, /simplify, /security-review). DX-7, 8, 10, 11, 12 bỏ; DX-14 chờ dữ liệu Zabbix.
+
+# PLAN DX-13 — Timeline vị trí vật lý (20/12)
+## Mục tiêu
+Timeline của CI thiết bị DC (và máy chủ vật lý / mảng storage mà thiết bị đó `records`) có thêm điểm "Đặt vào tủ / Dời tủ / Gỡ khỏi tủ" đọc từ `audit_log` sẵn có, để trả lời "máy này dời tủ khi nào".
+## Ngoài phạm vi
+Không schema, không bảng lịch sử mới, không route mới, không PDF / Excel. Không dựng lại lịch sử trước khi có audit.
+## Quyết định
+- D1 (sau /simplify altitude): mọi đường đổi vị trí ghi một dạng audit `racks.place` (`{"id": <asset>, rackId, uStart, uHeight, …, via}`) tại `service.place` / `delete_rack` (`_place_audit`); reader chỉ đọc action đó, LIKE neo đầu `{"id": N,`, kiểm lại id trong Python; 5.000 dòng mới nhất.
+- D2 (sau F1): replay audit từng thiết bị theo thời gian, điểm chỉ khi vị trí đổi (suy ra "từ đâu"); `racks.delete` ghi thêm `assets`, bản cũ suy theo tủ hiện tại của thiết bị.
+- D3: CI → thiết bị: CI `dc_asset` theo `source_key` = `asset_key`; CI khác (physical_server / storage_array) → các CI `dc_asset` có liên kết `records` tới nó. Tối đa 20 thiết bị.
+- D4: điểm timeline cùng dạng `_ip_points`: `source` `dcim`, `sourceLabel` "Vị trí vật lý", `transition` place / move / unplace, `level` info (gỡ = None), `detail` "bởi <user>". Tên tủ hiện tại theo `rackId`; tủ đã xoá → tên trong audit xoá, không có thì "tủ #id". Frontend chỉ thêm nhãn vào `INC_TRANSITION`.
+## Tiêu chí
+- [ ] test: đặt → dời → gỡ qua API racks → timeline CI dc_asset có 3 điểm đúng thứ tự + tiêu đề; nhập Excel có điểm; xoá tủ có điểm gỡ; CI physical_server qua `records` thấy cùng điểm; thiết bị khác id (12 vs 123) không lẫn.
+- [ ] pytest toàn bộ pass; pyflakes; DEMO + ui_audit thẻ CI 1440 / 390.
+## Task
+| ID | Mô tả | Rủi ro | Trạng thái |
+|----|-------|--------|------------|
+| DX13-1 | backend + test + nhãn frontend (Opus tự làm, ~4 file) | Thấp | done |
+
 > **Uỷ quyền chủ SP 10/12:** mỗi bước lớn (PLAN 2, N0, N1…N6) xong + kiểm chứng (pytest, /simplify, security review) thì tự tạo PR và merge vào main, không cần hỏi lại.
 
 # LỘ TRÌNH SAU PLAN 2 (chủ SP 10/12: làm tuần tự 1 → 6, mỗi tính năng một PR, xong thì merge)
