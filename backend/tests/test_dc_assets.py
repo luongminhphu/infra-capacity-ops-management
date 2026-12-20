@@ -199,7 +199,7 @@ def test_listing_correlates_serials_with_opex(app_, admin, editor, clean):
     items = {a["deviceId"]: a for a in d["items"]}
     hw = items["svr85"]["hw"]
     assert hw["state"] == "active" and hw["code"].startswith("OPX-") and hw["contractRef"] == "HĐ-01/2026"
-    assert items["svr85"]["opex"][0]["vendor"] == "HPE"
+    assert hw["vendor"] == "HPE"
     assert items["svr124"]["license"]["state"] == "expired"
     assert any(r.startswith("Hết hạn license / firmware từ") for r in items["svr124"]["reasons"])
     assert items["svr56"]["removed"] and items["svr56"]["levelText"] == "Đã thanh lý"
@@ -210,7 +210,7 @@ def test_listing_correlates_serials_with_opex(app_, admin, editor, clean):
     # without a spend role the coverage state is shown but not the Opex details
     nobody = _login(app_, "nobody1")
     it = {a["deviceId"]: a for a in nobody.get("/api/assets/dc").json()["items"]}["svr85"]
-    assert it["hw"]["state"] == "active" and "code" not in it["hw"] and it["opex"] == [] and it["opexCount"] == 1
+    assert it["hw"]["state"] == "active" and "code" not in it["hw"] and "vendor" not in it["hw"]
 
 
 def test_inbox_groups_devices_by_level(app_, admin, clean):
@@ -363,7 +363,7 @@ def test_keep_in_use_moves_devices_from_capex_replacement_to_opex_renewal(app_, 
     assert db.query(OpexAsset).filter_by(opex_id=oid).count() == 2
     db.close()
     items = {a["deviceId"]: a for a in admin.get("/api/assets/dc").json()["items"]}
-    assert items["SAN3-A300-02"]["hw"]["state"] == "planned" and items["SAN3-A300-02"]["opexCount"] == 1
+    assert items["SAN3-A300-02"]["hw"]["state"] == "planned"
 
 
 def test_no_warranty_decision_silences_the_device_and_stays_out_of_the_plan(app_, admin, editor, clean):

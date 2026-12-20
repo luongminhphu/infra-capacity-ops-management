@@ -317,12 +317,6 @@ function dcSelect(id, open, focus) {
   uiListSelect('#dcList', 'dcId', id, focus);
   uiSelHash({ id: String(id) }, open);
   if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
-  const opex = d.opexDetail ? (a.opex.length ? `<div class="table-scroll"><table class="data-table"><caption class="sr-only">Opex ghép theo SN</caption>
-      <thead><tr><th>Opex</th><th>Nội dung</th><th>Nhà cung cấp</th><th>Hết hạn</th></tr></thead>
-      <tbody>${a.opex.map(o => `<tr><td><a href="${esc(dcLink('spend-opex', 'code=' + encodeURIComponent(o.code)))}">${esc(o.code)}</a><span class="muted-sub">${esc(o.category)}</span></td>
-        <td class="wrap">${esc(o.title)}${o.contractRef ? `<span class="muted-sub">HĐ ${esc(o.contractRef)}</span>` : ''}</td><td>${esc(o.vendor)}</td><td>${dcDate(o.endDate)}</td></tr>`).join('')}</tbody></table></div>`
-    : uiNote('Chưa có Opex nào khai báo SN này — thêm SN vào mục “Thiết bị” của Opex bảo hành / license.'))
-    : uiNote(`Có ${fmtInt(a.opexCount)} Opex ghép theo SN — cần quyền xem Chi phí để xem chi tiết.`);
   box.innerHTML = `${uiSheetBar('data-dc-back')}
     ${uiDetailHead(esc(a.deviceId || a.serial || 'Thiết bị'), esc([a.categoryLabel, [a.brand, a.model].filter(Boolean).join(' '), a.serial].filter(Boolean).join(' · ')),
       `${a.removed || a.component ? uiTag(a.levelText) : a.noData ? uiTag('Chưa đủ dữ liệu') : uiPill(a.level, a.levelText)}${a.reasons.length ? ` <span class="muted-sub">${esc(a.reasons.join(' · '))}</span>` : ''}`)}
@@ -335,8 +329,9 @@ function dcSelect(id, open, focus) {
       ...dcFamilyRows(a, d.items),
       ['Nguồn', esc(`${a.manual ? 'Nhập tay' : `Excel · sheet ${a.sheet}`}${a.updatedBy ? ` · ${a.updatedBy}` : ''}`)], ['Ghi chú', esc(a.notes)]])}
     ${dcPartsTable(a, d.items)}
-    <div class="sp-h" role="heading" aria-level="4">Opex ghép theo SN</div>${opex}`;
+    <div id="dcProfile" aria-live="polite">${uiLoading('Đang tải hồ sơ 360°…')}</div>`;
   refreshIcons();
+  dcProfileLoad(a.id);
   const dec = $('#dcDecide');
   if (dec) dec.onclick = () => dcDecisionForm({ title: `Quyết định — ${a.deviceId || a.serial}`, base: { ids: [a.id] }, current: a.decision,
     onDone: async () => { await dcLoad(); dcRender(); } });
@@ -360,6 +355,64 @@ function dcSelect(id, open, focus) {
       await dcLoad(); dcRender();
     } catch (err) { uiAlert(err.message); }
   };
+}
+
+/* Hồ sơ 360° (DX-2): what the device carries, hardware, open events, cost. Dropped when another device was picked meanwhile. */
+async function dcProfileLoad(id) {
+  let p;
+  try { p = await api.dcAssets.deviceProfile(id); } catch (err) { p = { error: err.message }; }
+  const box = $('#dcProfile');
+  if (!box || dcState.cur !== id) return;
+  box.innerHTML = p.error ? uiError(p.error) : dcProfileHtml(p);
+  refreshIcons();
+}
+
+const DC_GRP = { hw_warranty: 'Bảo hành phần cứng', license: 'License', other: 'Khác' };   // money.totals keys
+
+function dcProfileHtml(p) {
+  const h = (t) => `<div class="sp-h" role="heading" aria-level="4">${esc(t)}</div>`;
+  const k = p.kpi;
+  const targets = p.targets.map(t => esc(t.name)).join(', ');
+  const carry = p.reason ? uiNote(p.reason) : `
+    <p class="muted-sub">Ghép trong sổ CI: ${targets}${p.via === 'parent' ? ' (theo thiết bị cha)' : ''}${p.ownerScope ? ` · ${esc(p.ownerScope)}${p.hiddenVms ? `, ẩn ${fmtInt(p.hiddenVms)} VM` : ''}` : ''}</p>
+    ${uiKpiStrip([
+      { label: 'Host', valueHtml: fmtInt(p.hosts.length), subHtml: p.hosts.some(x => x.weak) ? 'Có host ghép theo tên, chưa chắc chắn' : p.hosts.map(x => esc(x.name)).slice(0, 3).join(', ') || '—' },
+      { label: 'VM đang bật', valueHtml: `${fmtInt(k.vmsOn)}<small>/ ${fmtInt(k.vms)}</small>`, subHtml: p.counts.datastore ? `${fmtInt(p.counts.datastore)} datastore` : 'VM chạy trên thiết bị' },
+      { label: 'Hệ thống', valueHtml: fmtInt(k.systems), subHtml: 'Theo VM đã gán hệ thống' },
+      { label: 'VM bật chưa có client backup', valueHtml: k.noBackupOn == null ? '—' : fmtInt(k.noBackupOn),
+        subHtml: p.backupTracked ? 'Theo client NetBackup trong policy' : 'Chưa có nguồn NetBackup',
+        status: k.noBackupOn ? { cls: 'bad', text: 'CẢNH BÁO' } : null },
+    ])}
+    ${p.truncated ? uiNote('Thiết bị gánh quá nhiều đối tượng: số dưới đây chỉ tính phần đã duyệt (tối đa 5.000).', 'warn') : ''}
+    ${!p.hosts.length && !k.vms && !p.counts.datastore ? uiNote('Sổ CI chưa thấy host ảo hoá hay VM nào chạy trên thiết bị này (máy chạy trực tiếp HĐH hoặc chưa đồng bộ).') : ''}
+    ${p.systems.length ? `${h('Hệ thống & owner')}<div class="table-scroll"><table class="data-table"><caption class="sr-only">Hệ thống chạy trên thiết bị</caption>
+      <thead><tr><th>Hệ thống</th><th>Mức quan trọng</th><th>Owner</th><th class="num">VM</th></tr></thead>
+      <tbody>${p.systems.map(s => `<tr><td>${uiSystemLink(s.id, `${s.code} · ${s.name}`)}</td><td>${fmtInt(s.criticality)}</td><td class="wrap">${esc(s.ownerEmail || '—')}</td><td class="num">${fmtInt(s.vms)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${p.vmRows.length ? `${h(`VM (${fmtInt(p.vmTotal)})`)}<div class="table-scroll"><table class="data-table"><caption class="sr-only">VM trên thiết bị</caption>
+      <thead><tr><th>VM</th><th>IP</th><th>Hệ thống</th><th>Client backup</th></tr></thead>
+      <tbody>${p.vmRows.map(v => `<tr><td>${uiEntityLink('vm', v.name, v.vcenterKey, false)}${v.powerOn ? '' : '<span class="muted-sub">Tắt</span>'}</td>
+        <td class="mono">${esc(v.ip || '—')}</td><td>${v.system ? uiSystemLink(v.system.id, v.system.code) : '—'}</td>
+        <td>${v.backup == null ? '—' : v.backup ? 'Có' : (v.powerOn ? `${uiLevelPill('bad')}<span class="muted-sub">Chưa có</span>` : 'Chưa có')}</td></tr>`).join('')}</tbody></table></div>
+      ${p.vmTotal > p.vmRows.length ? uiNote(`Hiện ${fmtInt(p.vmRows.length)} / ${fmtInt(p.vmTotal)} VM (VM bật trước).`) : ''}` : ''}`;
+  const hw = p.hardware ? `${uiLevelPill(p.hardware.level)} <a href="${esc(uiHwHref(p.hardware))}">${esc(p.hardware.name || p.hardware.model || 'Máy chủ')}</a>
+      ${p.hardware.reasons && p.hardware.reasons.length ? `<span class="muted-sub">${esc(p.hardware.reasons.join(' · '))}</span>` : ''}`
+    : uiNote('Không có nguồn Dell OME khớp SN của thiết bị.');
+  const ev = p.events;
+  const evRow = (r, inc) => `<li>${uiLevelPill(r.level)} ${inc ? `<a href="#/incidents?id=${esc(String(r.id))}">Sự cố #${esc(String(r.id))}</a> · ` : ''}${esc(r.title)}<span class="muted-sub">${esc([r.sourceLabel, r.ciName].filter(Boolean).join(' · '))}</span></li>`;
+  const events = ev.incidentTotal + ev.eventTotal ? `<ul class="dc-prof-ev">${ev.incidents.map(r => evRow(r, true)).join('')}${ev.events.map(r => evRow(r, false)).join('')}</ul>
+      ${ev.incidentTotal > ev.incidents.length || ev.eventTotal > ev.events.length ? uiNote(`Còn ${fmtInt(ev.incidentTotal - ev.incidents.length)} sự cố và ${fmtInt(ev.eventTotal - ev.events.length)} sự kiện khác.`) : ''}`
+    : uiNote('Không có sự kiện hay sự cố đang mở.');
+  const m = p.money;
+  const money = !m ? uiNote(p.opexCount ? `Có ${fmtInt(p.opexCount)} Opex ghép theo SN — cần quyền xem Chi phí để xem chi tiết.` : 'Chưa có Opex nào khai báo SN này.')
+    : !m.items.length ? uiNote('Chưa có Opex nào khai báo SN này — thêm SN vào mục “Thiết bị” của Opex bảo hành / license.')
+    : `<p><strong>${uiMoney(m.total)}</strong> / năm <span class="muted-sub">${Object.entries(m.totals).filter(([, v]) => v).map(([g, v]) => `${esc(DC_GRP[g])} ${uiMoney(v)}`).join(' · ') || 'Không có khoản đang hiệu lực hôm nay'}</span></p>
+      <div class="table-scroll"><table class="data-table"><caption class="sr-only">Opex ghép theo SN</caption>
+      <thead><tr><th>Opex</th><th>Nội dung</th><th>Kỳ</th><th class="num">đ / năm</th><th class="num">Phần thiết bị</th></tr></thead>
+      <tbody>${m.items.map(o => `<tr><td><a href="${esc(dcLink('spend-opex', 'code=' + encodeURIComponent(o.code)))}">${esc(o.code)}</a><span class="muted-sub">${esc(o.category || o.grpLabel)}</span></td>
+        <td class="wrap">${esc(o.title)}<span class="muted-sub">${esc([o.vendor, o.contractRef ? `HĐ ${o.contractRef}` : ''].filter(Boolean).join(' · '))}</span></td><td>${dcDate(o.start)} – ${dcDate(o.end)}${o.counted ? '' : `<span class="muted-sub">Không tính (${o.status === 'planned' ? 'dự kiến' : o.status === 'stopped' ? 'đã ngừng' : 'chưa / hết hiệu lực'})</span>`}</td>
+        <td class="num">${uiMoney(o.perYear)}</td><td class="num">${uiMoney(o.share)}<span class="muted-sub">÷ ${fmtInt(o.devices)} thiết bị</span></td></tr>`).join('')}</tbody></table></div>
+      ${uiNote('Ước tính: giá trị sau VAT quy về một năm (kỳ dưới một năm giữ nguyên), chia đều cho số SN trên khoản; theo SN của chính thiết bị (chưa gồm thành phần), chưa gồm giá mua (Capex).')}`;
+  return `${h('Hồ sơ 360° — đang gánh')}${carry}${h('Phần cứng')}<p>${hw}</p>${h('Sự kiện & sự cố đang mở')}${events}${h('Chi phí')}${money}`;
 }
 
 /* "Switch (SW · NET)"; an unassigned device shows the suggestion when there is one. */

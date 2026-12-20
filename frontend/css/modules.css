@@ -1955,3 +1955,8 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .dcim-todo{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-2);}
 .dcim-todo li{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);align-items:baseline;justify-content:space-between;padding:var(--space-2) 0;border-bottom:1px solid var(--border);}
 .dcim-todo li:last-child{border-bottom:0;}
+
+/* Trung tâm dữ liệu → Thiết bị → Hồ sơ 360° (DX-2): open events / incidents, one row each */
+.dc-prof-ev{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-2);}
+.dc-prof-ev li{padding:var(--space-1) 0;border-bottom:1px solid var(--border);}
+.dc-prof-ev li:last-child{border-bottom:0;}

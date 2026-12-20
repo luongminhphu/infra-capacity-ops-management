@@ -67,7 +67,7 @@ def test_aged_report_filters_and_counts_by_quantity(app_, admin, clean):
     assert sum(c["devices"] for c in d["byCategory"]) == d["kpis"]["devices"]
     assert all(r["recommend"]["priority"] == "must" for r in d["items"])                  # nothing covered in this fixture
     assert d["items"][0]["ageMonths"] >= d["items"][-1]["ageMonths"]
-    assert all(not r["opex"] and "code" not in r["hw"] for r in d["items"])
+    assert all("code" not in r["hw"] for r in d["items"])
 
 
 def test_routes_pdf_excel_and_contract_codes(app_, admin, editor, clean):

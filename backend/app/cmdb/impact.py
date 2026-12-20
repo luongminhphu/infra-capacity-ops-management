@@ -10,7 +10,7 @@ Dependency direction per relation: for "A hosted_on B" a failure of B hits A (A 
 Breadth-first, one query per level (chunked IN lists), cycle-safe (a node is visited once), at most MAX_NODES nodes.
 """
 import json
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
@@ -43,15 +43,14 @@ def _edges(db: Session, frontier: List[int], down: bool) -> List[Tuple[int, int,
     return out
 
 
-def walk(db: Session, ci_id: int, direction: str = "down", depth: int = MAX_DEPTH,
-         hidden: Optional[Set[str]] = None) -> Dict[str, Any]:
-    """{"direction", "depth", "total", "counts": {type: n}, "weak": n reached only through a weak link,
-    "items": [{id, type, name, status, level, weak}] (first MAX_ITEMS by level), "truncated"}. Retired CIs and
-    `hidden` types are left out of the result (they are still walked through: a hidden type is never a parent)."""
+def reach(db: Session, ci_ids: Iterable[int], direction: str = "down", depth: int = MAX_DEPTH
+          ) -> Tuple[Dict[int, Tuple[int, bool]], bool]:
+    """Breadth-first closure from one or more roots: ({ci: (level, weak)} without the roots, truncated)."""
     down = direction != "up"
     depth = max(1, min(int(depth), MAX_DEPTH))
-    seen: Dict[int, Tuple[int, bool]] = {ci_id: (0, False)}
-    frontier, truncated = [ci_id], False
+    roots = list(dict.fromkeys(ci_ids))
+    seen: Dict[int, Tuple[int, bool]] = {i: (0, False) for i in roots}
+    frontier, truncated = roots, False
     for level in range(1, depth + 1):
         if not frontier:
             break
@@ -59,13 +58,24 @@ def walk(db: Session, ci_id: int, direction: str = "down", depth: int = MAX_DEPT
         for src, dst, conf in sorted(_edges(db, frontier, down)):
             if dst in seen or src not in seen:
                 continue
-            if len(seen) >= MAX_NODES + 1:
+            if len(seen) >= MAX_NODES + len(roots):
                 truncated = True
                 break
             seen[dst] = (level, seen[src][1] or conf == "weak")
             nxt.append(dst)
         frontier = [] if truncated else nxt
-    ids = [i for i in seen if i != ci_id]
+    return {i: v for i, v in seen.items() if i not in roots}, truncated
+
+
+def walk(db: Session, ci_id: int, direction: str = "down", depth: int = MAX_DEPTH,
+         hidden: Optional[Set[str]] = None) -> Dict[str, Any]:
+    """{"direction", "depth", "total", "counts": {type: n}, "weak": n reached only through a weak link,
+    "items": [{id, type, name, status, level, weak}] (first MAX_ITEMS by level), "truncated"}. Retired CIs and
+    `hidden` types are left out of the result (they are still walked through: a hidden type is never a parent)."""
+    down = direction != "up"
+    depth = max(1, min(int(depth), MAX_DEPTH))
+    seen, truncated = reach(db, [ci_id], direction, depth)
+    ids = list(seen)
     rows: List[Ci] = []
     for i in range(0, len(ids), CHUNK):
         rows += db.query(Ci.id, Ci.type, Ci.name, Ci.status, Ci.attrs).filter(Ci.id.in_(ids[i:i + CHUNK])).all()

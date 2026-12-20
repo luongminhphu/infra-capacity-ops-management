@@ -315,9 +315,10 @@ def card_block(db: Session, service_tag: str, today: dt.date, opex_detail: bool,
          .order_by(HwDeviceState.source_key).first())
     if d is None:
         return None
-    if brief:                           # model + level only (VM card): the listing rules for one server, not the detail page
+    if brief:                           # level + reasons only (VM card, DC device profile): the listing rules, not the detail page
         h = health(db, (d.source_key, d.device_id), [d]).get((d.source_key, d.device_id))
-        return {"model": d.model, "level": h["level"] if h else None}
+        return {"sourceKey": d.source_key, "deviceId": d.device_id, "name": d.name, "model": d.model,
+                "level": h["level"] if h else None, "reasons": h["reasons"] if h else []}
     full = detail(db, d.source_key, d.device_id, today, opex_detail)
     keep = ("sourceKey", "deviceId", "name", "model", "idracIp", "idracUrl", "powerText", "level", "levelText", "reasons",
             "disksPredictive", "firmware", "warranty", "lastInventoryAt", "os", "osHostname", "subsystems")
