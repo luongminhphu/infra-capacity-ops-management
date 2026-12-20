@@ -459,7 +459,7 @@ def opex_links(db: Session, keys: Iterable[str]) -> Dict[str, List[Dict[str, Any
         k = serial_key(serial)
         if k in wanted and not any(x["id"] == o.id for x in out[k]):
             out[k].append({"id": o.id, "code": o.code, "title": o.title, "grp": grp, "category": cat_name, "vendor": vendor or "—",
-                           "start": o.start_date, "end": o.end_date, "status": o.status, "contractRef": o.contract_ref,
+                           "start": o.start_date, "end": o.end_date, "status": o.status, "contractRef": o.contract_ref, "amountGross": o.amount_gross,
                            "fiscalYear": o.fiscal_year})
     return out
 
@@ -611,10 +611,6 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             if a.removed else "Thành phần" if comp else LEVEL_TEXT[ev["level"]],
             "exitKind": (a.exit_kind or "dispose") if a.disposed_on else None,
             "hw": _cov_public(ev["hw"], opex_detail), "license": _cov_public(ev["lic"], opex_detail),
-            "opex": [{"id": o["id"], "code": o["code"], "title": o["title"], "grp": o["grp"], "category": o["category"],
-                      "vendor": o["vendor"], "endDate": o["end"].isoformat(), "status": o["status"], "contractRef": o["contractRef"]}
-                     for o in sorted(lk, key=lambda o: o["end"], reverse=True)] if opex_detail else [],
-            "opexCount": len(lk),
             "host": hv[0] if hv else None, "vcenterKey": hv[1] if hv else None,
         })
     items.sort(key=lambda x: (x["removed"], LEVEL_RANK[x["level"]], -(x["ageMonths"] or -1)))

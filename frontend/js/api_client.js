@@ -298,6 +298,7 @@
     'deleteAsset': _apiFn('DELETE', '/assets/dc/{asset_id}', ['asset_id'], 'dcAssets.deleteAsset'),
     'updateAsset': _apiFn('PUT', '/assets/dc/{asset_id}', ['asset_id'], 'dcAssets.updateAsset'),
     'clearPrevTag': _apiFn('POST', '/assets/dc/{asset_id}/clear-prev-tag', ['asset_id'], 'dcAssets.clearPrevTag'),
+    'deviceProfile': _apiFn('GET', '/assets/dc/{asset_id}/profile', ['asset_id'], 'dcAssets.deviceProfile'),
   };
 
   api.dr = {

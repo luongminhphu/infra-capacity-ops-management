@@ -28,52 +28,36 @@
 | FG | Nhóm Dòng kế hoạch theo đề mục file AOP của FAD (chủ SP 17/12 chọn trên thẻ: mỗi đề mục có tổng tiền, dòng ICO nhận số FAD cũng vào đề mục đó) | chủ SP uỷ quyền merge 17/12 15:10 ("Merge PR vào main sau khi xong") | done (PR) — xem HISTORY "FG" |
 | DC5 | Báo cáo thiết bị Data Center dùng từ 5 năm (chủ SP 18/12): danh sách + đánh giá + đề xuất thay thế, PDF / Excel, nút trên trang + Trung tâm báo cáo | chủ SP duyệt merge 18/12 | done (PR #368) — xem HISTORY "DC5" |
 | BE | Sửa hàng loạt Thiết bị Data Center (chủ SP 18/12): chọn nhiều thiết bị → bật trường → xem trước → áp dụng; 10 trường, bỏ Model (chủ SP chọn trên thẻ) | chưa có uỷ quyền merge → chờ duyệt | review (PR) — xem HISTORY "BE" |
-| DX | Liên thông DCIM đợt 1 (chủ SP 20/12 chọn trong `dcim-redesign/de-xuat.md`): DX-3 sức khoẻ OME trên sơ đồ / mặt tủ → DX-1 gộp DCIM + bố cục mới → DX-2 Hồ sơ thiết bị 360°, mỗi bước một PR, bước sau chờ PR trước merge | chưa có uỷ quyền merge → chờ duyệt từng PR | DX-3 done (PR #370) · DX-1 doing |
+| DX | Liên thông DCIM đợt 1 (chủ SP 20/12 chọn trong `dcim-redesign/de-xuat.md`): DX-3 sức khoẻ OME trên sơ đồ / mặt tủ → DX-1 gộp DCIM + bố cục mới → DX-2 Hồ sơ thiết bị 360°, mỗi bước một PR, bước sau chờ PR trước merge | chưa có uỷ quyền merge → chờ duyệt từng PR | DX-3 done (PR #370) · DX-1 done (PR #371) · DX-2 done (xem HISTORY "DX-2") |
 
-# PLAN DX-1 — Gộp Trung tâm dữ liệu + bố cục mới (20/12)
+# PLAN DX-2 — Hồ sơ thiết bị 360° (20/12)
+> **Uỷ quyền chủ SP 20/12 22:28:** DX-2 xong + kiểm chứng đủ (pytest, Gate 2, /simplify, /security-review) thì tự merge PR vào main.
 ## Mục tiêu
-Một mục menu **Trung tâm dữ liệu** (Tài sản & Tuân thủ) cho mọi thứ về thiết bị vật lý; thiết bị ↔ tủ dẫn sang nhau; KPI lên đầu.
+Ở Trung tâm dữ liệu → Thiết bị, chọn một thiết bị là trả lời trong một khung: máy này đang gánh gì (host, VM kèm IP), có backup không, ai chịu (hệ thống / owner), phần cứng có lỗi không, sự cố đang mở, tốn bao nhiêu (Opex theo SN, chỉ người xem Chi phí).
 ## Ngoài phạm vi
-Hồ sơ 360° (DX-2), lớp phủ sơ đồ (DX-4), tab Điện & tải / Vòng đời & ngân sách / Liên thông dữ liệu của mockup (DX-4/5/6 — chưa có dữ liệu riêng), endpoint mới, schema, báo cáo mới.
-## Quyết định
-- D1 (chủ SP 20/12, thẻ): mục `dcim` "Trung tâm dữ liệu", tab Tổng quan (`dcim-overview`, `#/dcim`) · Sơ đồ & tủ (`assets-racks`, `dcim/racks`) · Thiết bị (`dc-assets`, `dcim/devices`) · Máy chủ (`hardware`, `dcim/servers`) · Giữ chỗ (`dcim-holds`, `dcim/holds`). Bỏ tab *Thiết bị Data Center* / *Rack & điện* ở Kiểm kê và *Máy chủ* ở Sức khoẻ hạ tầng. Giữ id trang (Inbox, link `data-nav-link`, Trung tâm báo cáo dùng id); `PATH_ALIASES` `assets/dc`, `assets/racks`, `health/servers` → tab mới (giữ `?id=`).
-- D2: nhãn trang = tên tab (test một tên mỗi tính năng): "Sơ đồ & tủ", "Thiết bị", "Máy chủ"; tiêu đề "Trung tâm dữ liệu — …". Nguồn Inbox `hardware` vẫn "Máy chủ".
-- D3: Tổng quan = view mới `dcim.js` (module lười `dcim`), chỉ gọi 2 API có sẵn (`api.racks.listRacks`, `api.dcAssets.listAssets`): kết luận + 6 KPI (U dùng / tổng, công suất W, nhiệt BTU/h, thiết bị ≥ 5 năm, bảo hành phần cứng hết / chưa ghép, máy lỗi phần cứng) + "Tủ cần chú ý" (mức xấu trước, link tủ) + "Việc cần làm" (chưa đặt rack, máy OME chưa có, chỗ giữ sắp hết hạn) — không tự tính lại số (dùng `kpis` / `summary` sẵn có).
-- D4: Giữ chỗ = danh sách mọi chỗ giữ từ `listRacks` (tủ, U, W, kg, hạn, trạng thái, link tủ); sửa vẫn ở khung tủ.
-- D5: KPI của Sơ đồ & tủ và Thiết bị chuyển lên ngay dưới kết luận.
-- D7 (Gate 1 F3): nguồn Inbox `hardware` theo menu sang nhóm Trung tâm dữ liệu trên Trang chủ.
-- D6: thiết bị ↔ tủ: `dc_assets.listing` trả `rackId` / `rackName` / `uStart` / `uHeight` / `face` / `powerW`; chi tiết thiết bị có dòng *Vị trí trong tủ* link `#/dcim/racks?id=`; bảng tủ: tên thiết bị (không thụ động) link `#/dcim/devices?id=`.
+Không lời gọi nguồn dữ liệu mới (quy tắc 1), không schema, không PDF / Excel (không vào Trung tâm báo cáo), không showback VM, không sức khoẻ mảng storage riêng (chỉ qua sự kiện), không đổi Ctrl K / thẻ máy chủ. Tuổi / bảo hành / quyết định vẫn ở phần trên của khung (listing), không lặp.
+## Quyết định (sau Gate 1, xem CHALLENGES DX-2)
+- D1 (F9): service một file `backend/app/dc_profile.py::profile(db, user, asset_id, osc, today)`; route `GET /api/assets/dc/{asset_id}/profile` trong `routers/dc_assets.py` (`get_current_user`, `owner_scope_query`) → `api.dcAssets.deviceProfile`; gen_api_client.
+- D2 (K3, F1, F2, F7): đích = liên kết `records` của CI `dc_asset` của thiết bị ∪ của các thành phần (con); không có đích mà có cha → đích của cha ("theo thiết bị cha"). "Đang gánh" = `cmdb.impact.reach(db, ids, "down")` — phần BFS tách ra từ `walk` (walk gọi lại, hành vi giữ nguyên), trả đủ tập {ci: (level, weak)}, không trần 300 (trần MAX_NODES giữ, báo `truncated`). Server và storage cùng một đường; test: số host / VM của server = `hardware.service.topology` cho cùng tag.
+- D3 (quy tắc 9, F4, F6, Q1): VM đọc một lần (chunk) trên tập đầy đủ: tên, IP (`vm_ip.attach`), vCenter, bật / tắt, host, hệ thống (mã, tên, mức quan trọng, owner email), `backup` = có liên kết `protected_by` — **None** khi `backup_client` bị ẩn (`hidden_types`) hoặc chưa khai NetBackup; nhãn "Có client backup". KPI tính trên tập đầy đủ; danh sách hệ thống là khối chính; bảng VM trả tối đa 50 dòng (VM bật trước) + tổng. Host có `weak` (ghép theo tên HĐH) → ghi "ghép theo tên, chưa chắc chắn".
+- D4: lọc owner chỉ lọc VM / hệ thống / sự kiện + sự cố gắn VM (theo `resolved["ciIds"]`), backup client đi theo VM; phần thiết bị giữ nguyên. Trả `ownerScope` + số VM bị ẩn. OwnerScope là bộ lọc hiển thị, ranh giới là `get_current_user`.
+- D5: phần cứng = `services.entities._ome_block(serial)`; None khi không có OME khớp.
+- D6 (F5): sự kiện + sự cố = `events.service.open_on(db, ids)` (gồm `root_ci_id`, ẩn nguồn của tính năng tắt) trên thiết bị + đích + mọi CI đến được (VM ngoài phạm vi bỏ), cắt 20 mỗi loại + tổng.
+- D7 (F3, Q2, Q3): tiền chỉ khi `_spend_ok`; Opex ghép theo SN (`dc_assets.opex_links`); mỗi khoản: mã, nhóm, kỳ, gross, số thiết bị trên khoản = số `serial_key` khác nhau, **đ / năm = gross × 365 / số ngày kỳ**, phần thiết bị ≈ đ / năm ÷ số thiết bị. Tổng chỉ cộng khoản `status == active` và kỳ phủ hôm nay, tách theo nhóm (bảo hành phần cứng / license / khác). Nhãn "ước tính, chia đều, chưa gồm giá mua". Không quyền → `money: None`.
+- D8 (F8): lý do khi rỗng: thiết bị đã thanh lý; nhóm không ghép (không phải server / storage); chưa có trong sổ CI ("cập nhật sau lượt đồng bộ kế tiếp"); chưa ghép được thiết bị nguồn.
+- D9 (frontend): mục "Hồ sơ 360°" trong khung chi tiết `dc_assets.js`, nạp sau khi chọn (bỏ kết quả cũ khi đổi thiết bị): KPI · Hệ thống & owner · bảng VM (Tên + IP, hệ thống, backup) · Phần cứng · Sự kiện & sự cố · Chi phí. Escape mọi chuỗi.
 ## Tiêu chí
-- [ ] `#/assets/racks?id=1`, `#/assets/dc?id=…`, `#/health/servers` mở đúng tab mới; `#/hardware?s=&d=` vẫn chạy.
-- [ ] test_frontend_markup (một tên mỗi tính năng), test_report_center, test_api_catalog, test_frontend_api_usage pass; test listing có `rackName` / `uStart`.
-- [ ] `python -m pytest tests -q` pass; DEMO + ui_audit 1440 + 390 sạch trên 5 tab.
+- [ ] test có số: server 1 host 3 VM (2 bật, 1 có backup, 1 thuộc SYS-A) → counts, IP, system, backup; = topology; không NetBackup → backup None; sự kiện host + sự cố gốc host; Opex 3 năm 2 thiết bị → đ / năm, share; khoản planned không vào tổng; storage > 300 node trước VM vẫn đủ VM; người không có quyền Chi phí → `money` None; lọc owner SYS-A → 1 VM, ẩn 2; storage array → VM qua datastore; thành phần theo cha; thiết bị không có → 404; owner-scope user → 403.
+- [ ] test_api_catalog, test_frontend_api_usage, test_owner_access pass; `python -m pytest tests -q` pass; pyflakes.
+- [ ] DEMO: hồ sơ của một máy chủ demo có VM + IP; ui_audit 1440 + 390 sạch trên `#/dcim/devices?id=`.
 ## Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| DX1-1 | routes.js menu + alias + PAGES; index.html section; docs (Opus) | TB | done |
-| DX1-2 | dcim.js Tổng quan + Giữ chỗ; `text.kpis` thêm tổng U / W / BTU (Opus) | TB | done |
-| DX1-3 | KPI lên đầu; link thiết bị ↔ tủ (backend listing + 2 view) + test (Opus) | Thấp | done |
+| DX2-1 | Backend service + route + gen_api_client + test (Sonnet) | Cao | done |
+| DX2-2 | Frontend khối Hồ sơ 360° + CSS (Opus) | TB | done |
+| DX2-3 | Docs (hướng dẫn chi tiết, CLAUDE.md map), gộp DX-3 / DX-1 vào HISTORY + rút gọn HISTORY ≤ 200 dòng (Opus) | Thấp | done |
 
-# PLAN DX-3 — Sức khoẻ Dell OME trên sơ đồ và mặt tủ (20/12)
-## Mục tiêu
-Trên Rack & điện thấy ngay máy nào lỗi phần cứng ("PSU lỗi ở A-02 U18"): glyph 4 mức trên mặt tủ, cột sức khoẻ trong bảng tủ, gom lỗi theo tủ ở danh sách / ô sơ đồ / kết luận.
-## Ngoài phạm vi
-Lớp phủ sơ đồ (DX-4), switch / firewall (DX-14, Zabbix), PDF / Excel Rack & điện (không thêm cột), không đổi mức U / điện của tủ, không lời gọi nguồn mới (quy tắc 1).
-## Quyết định
-- D1: Mức phần cứng = đúng luật của `hardware/service.listing` (OME status + linh kiện + PSU/part lỗi + ổ dự báo hỏng + firmware lệch baseline). Tách thành `hardware.service.health(db, only=None)` dùng chung; `listing` gọi nó, hành vi giữ nguyên (K3: một luật).
-- D2: Ghép theo `dc_assets.serial_key` ↔ `norm_serial(service_tag)`, chỉ nguồn OME đang khai (`_keys()`); nhiều nguồn cùng tag → mức xấu nhất. Thiết bị đã thanh lý / thụ động / không khớp → `hw = None`.
-- D3: Alert OME 7 ngày (warn/bad/crit, cùng cửa sổ Inbox) chỉ đếm và hiện chữ, không đổi mức.
-- D4: Tủ có `hw` = {level xấu nhất, số máy khác ok, số máy ghép được}; `level` của tủ (U / điện) giữ nguyên, không trộn.
-- D5: Không N+1; `report()` gọi `health()` một lần (đọc lại hw_device_state / hw_part_state ngoài `_ome()` — chấp nhận, Gate 1 F4). Gom theo tủ trong `calc.analyze_rack`. Xem CHALLENGES DX-3.
-## Tiêu chí
-- [ ] test: thiết bị khớp OME có `hw.level` = level của `listing` cho cùng máy (PSU bad, ổ dự báo hỏng, firmware lệch); không khớp / thanh lý → None; tủ gom worst + đếm; alert 7 ngày đếm, alert cũ bỏ.
-- [ ] `python -m pytest tests -q` pass; pyflakes file sửa.
-- [ ] DEMO: mặt tủ demo có ít nhất một máy lỗi hiện glyph; ui_audit 1440 + 390 sạch trên `#/assets/racks`.
-## Task
-| ID | Mô tả | Rủi ro | Trạng thái |
-|----|-------|--------|------------|
-| DX3-1 | Backend `health()` + `racks.report` gắn `hw` (Opus) | TB | done |
-| DX3-2 | Frontend racks.js: glyph mặt tủ, cột bảng, gom theo tủ (Opus) | Thấp | done |
+# PLAN DX-1 / DX-3 — xong, xem HISTORY "DX-3 + DX-1"
 
 # PLAN BE — Sửa hàng loạt Thiết bị Data Center (18/12) — xong, xem HISTORY "BE"; PR chờ chủ SP duyệt merge
 

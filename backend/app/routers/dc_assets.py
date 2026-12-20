@@ -27,13 +27,14 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import dc_assets, inbox
+from .. import dc_assets, dc_profile, inbox
 from ..config import get_settings
 from ..database import get_db
 from ..downloads import attachment, stamp
 from ..features import get_features
 from ..models import AuditLog, DcAsset, User
 from ..racks.models import DcSite
+from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..shared.xlsx_io import read_upload
 from ..spend.fiscal import today_vn
@@ -51,6 +52,12 @@ def _opex_detail(db: Session, user: User) -> bool:
 def list_assets(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     s = get_settings()
     return dc_assets.listing(db, today_vn(), s.asset_age_limit_months, s.asset_age_warn_months, _opex_detail(db, user))
+
+
+@router.get("/{asset_id}/profile", summary="Hồ sơ 360° của một thiết bị Data Center")
+def device_profile(asset_id: int, user: User = Depends(get_current_user), osc: OwnerScope = Depends(owner_scope_query),
+                   db: Session = Depends(get_db)):
+    return dc_profile.profile(db, user, asset_id, osc, today_vn())
 
 
 def _aged(db: Session, detail: bool) -> Dict[str, Any]:
