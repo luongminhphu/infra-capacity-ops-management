@@ -1905,7 +1905,7 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .rk-cell .rk-line>span:first-child{flex:0 0 auto;}
 .rk-cell .rk-bar{max-width:none;flex:1 1 100%;}
 .rk-loose{margin-top:var(--space-2);}
-.rk-face{flex:none;margin-bottom:var(--space-2);}
+.rk-face{margin-bottom:var(--space-2);}
 .rk-blk.is-passive{border-style:dashed;}
 .rk-blk.is-passive small{color:var(--text-secondary);}
 .rk-blk.is-blank{border-style:dashed;background:transparent;opacity:.6;}
@@ -1960,7 +1960,7 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .dc-prof-ev li{padding:var(--space-1) 0;border-bottom:1px solid var(--border);}
 .dc-prof-ev li:last-child{border-bottom:0;}
 /* DX-4: floor-plan overlay (Sơ đồ & tủ) — lens buttons wrap on phones, the system name in a cell breaks instead of clipping */
-.rk-lens{flex-wrap:wrap;margin-top:var(--space-2);}
+.rk-lens{margin-top:var(--space-2);}
 .rk-lens-note{margin:var(--space-1) 0 var(--space-2);}
 .rk-own{overflow-wrap:anywhere;}
 /* Trung tâm dữ liệu → Liên thông (DX-5) */

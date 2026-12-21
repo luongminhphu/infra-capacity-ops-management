@@ -20,5 +20,5 @@ Hết ba kiểu nút chọn đoạn: tab viền `.sim-tab` = đổi trang / khun
 ## Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| SG-1 | D1–D3 | Thấp | review |
+| SG-1 | D1–D3 | Thấp | done |
 ## Hoãn
