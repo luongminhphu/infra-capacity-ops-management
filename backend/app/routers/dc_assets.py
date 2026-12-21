@@ -17,8 +17,10 @@ POST   /api/assets/dc/asset-code               — sinh mã cho một thiết b�
 POST   /api/assets/dc/recode                   — đổi mã toàn bộ: xem trước / áp (admin)
 POST   /api/assets/dc/kinds/apply-suggestions  — gán loại theo gợi ý (admin)
 GET    /api/assets/dc/linkage · /linkage.xlsx    — liên thông dữ liệu thiết bị: độ phủ + thiết bị thiếu liên kết (mọi người dùng; mã Opex chỉ cho người xem Chi phí)
+POST   /api/assets/dc/{id}/apply-measured     — cập nhật SN / model / hãng từ số đo Zabbix, chỉ nhận tên trường (admin)
 GET    /api/assets/dc/aged-report.pdf · .xlsx   — báo cáo thiết bị dùng từ 5 năm + đề xuất (mọi người dùng; mã hợp đồng chỉ ở Excel cho người xem Chi phí)
 File .xlsx tối đa 10 MB."""
+import datetime as dt
 import json
 
 from typing import Any, Dict
@@ -34,6 +36,7 @@ from ..database import get_db
 from ..downloads import attachment, stamp
 from ..features import get_features
 from ..models import AuditLog, DcAsset, User
+from ..monitoring.devices import FIELD_LABELS as MEASURED_FIELDS
 from ..racks.models import DcSite
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
@@ -76,6 +79,33 @@ def linkage_xlsx(user: User = Depends(get_current_user), db: Session = Depends(g
 def device_profile(asset_id: int, user: User = Depends(get_current_user), osc: OwnerScope = Depends(owner_scope_query),
                    db: Session = Depends(get_db)):
     return dc_profile.profile(db, user, asset_id, osc, today_vn())
+
+
+@router.post("/{asset_id}/apply-measured", summary="Cập nhật thiết bị Data Center từ số đo Zabbix")
+def apply_measured(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                   db: Session = Depends(get_db)):
+    """Takes field NAMES; the values are re-derived from the Zabbix rows here (never from the body). `expect` = the values the admin saw,
+    compared only: a different value now → 409. asset_key stays."""
+    a = db.get(DcAsset, asset_id)
+    if a is None:
+        raise HTTPException(404, "Không tìm thấy thiết bị.")
+    names = data.get("fields")
+    want = {f for f in names if isinstance(f, str) and f in MEASURED_FIELDS} if isinstance(names, list) else set()
+    if not want:
+        raise HTTPException(400, "Chọn ít nhất một trường cần cập nhật.")
+    expect = data.get("expect") if isinstance(data.get("expect"), dict) else {}
+    found = {p["field"]: p for p in dc_profile.measured_proposals(db, a)}
+    if any(f not in found or expect.get(f) != found[f]["new"] for f in want):
+        raise HTTPException(409, "Số đo đã đổi, tải lại.")
+    for f in want:
+        setattr(a, f, found[f]["new"])
+    if "serial" in want:
+        a.serial_key = dc_assets.serial_key(a.serial)
+    a.imported_at, a.updated_by = dt.datetime.utcnow(), user.username
+    _audit(request, db, user, "dc_assets.apply_measured", {"id": a.id, "fields": {f: [found[f]["old"], found[f]["new"]] for f in sorted(want)}})
+    db.commit()
+    inbox.invalidate()
+    return {"updated": sorted(want)}
 
 
 def _aged(db: Session, detail: bool) -> Dict[str, Any]:

@@ -29,7 +29,7 @@ async function dlClick(e) {
   if ((b = t('[data-dl-create]'))) {
     const u = dlState.data.unregistered[Number(b.dataset.dlCreate)];
     await uiRequire('dcassets');
-    await dcCreate({ category: u.refType === 'storage_controller' ? 'storage' : 'server', model: u.model || '', serial: u.serial, deviceId: u.name || '', qty: 1, removed: false },
+    await dcCreate({ category: u.refType === 'storage_controller' ? 'storage' : u.refType === 'zbx_device' ? 'network' : 'server', model: u.model || '', serial: u.serial, deviceId: u.name || '', qty: 1, removed: false },
       async () => { await dlLoad(); dlRender(); });
   }
 }

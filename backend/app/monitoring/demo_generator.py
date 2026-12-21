@@ -6,6 +6,7 @@ import time
 from typing import Any, Dict, List
 
 from . import MonitoringConfig
+from .devices import parse_device
 from .zabbix import parse_host, parse_items, summarize_trend
 
 
@@ -46,7 +47,63 @@ def collect(cfg: MonitoringConfig) -> Dict[str, Any]:
     if dropped:
         raw.append({"hostid": "19999", "host": "vip-demo", "name": "vip-demo", "status": "0", "flags": "0", "maintenance_status": "0",
                     "interfaces": [_iface(dropped["ipAddress"])], "hostgroups": [{"name": "VIP"}], "inventory": []})
+    for hostid, name, group, ip in (("19101", "demo-sw-core", "Network switchs", "10.250.0.11"), ("19102", "demo-sw-tor", "Network switchs", "10.250.0.12"),
+                                    ("19103", "demo-fw-01", "Firewall devices", "10.250.0.1")):
+        raw.append({"hostid": hostid, "host": name, "name": name, "status": "0", "flags": "0", "maintenance_status": "0",
+                    "interfaces": [_iface(ip, itype="2")], "hostgroups": [{"name": group}], "inventory": []})
     return {"version": "7.0.5", "hosts": [parse_host(r) for r in raw]}
+
+
+_ENV = {"valuemap": {"name": "CiscoEnvMonState", "mappings": [{"type": "0", "value": "1", "newvalue": "normal"},
+                                                              {"type": "0", "value": "3", "newvalue": "critical"}]}}
+_IF = {"valuemap": {"name": "ifOperStatus", "mappings": [{"type": "0", "value": "1", "newvalue": "up"}, {"type": "0", "value": "2", "newvalue": "down"}]}}
+
+
+def _switch_items(hostid: str, serials: List[str], model: str, ports: int, up: int, psu_fault: bool = False) -> List[Dict[str, Any]]:
+    """Raw item.get rows of a Catalyst-like switch (stack of len(serials) members) in the shape of the real template."""
+    clock = str(int(time.time()) - 60)
+    out: List[Dict[str, Any]] = []
+
+    def add(key: str, name: str, value: Any, extra: Dict[str, Any] = None) -> None:
+        out.append({"itemid": f"{hostid}{len(out):03d}", "hostid": hostid, "key_": key, "name": name, "lastvalue": str(value),
+                    "lastclock": clock, "value_type": "3", "state": "0", **(extra or {"valuemap": []})})
+
+    add("system.hw.model", "Hardware model name", model)
+    add("system.sw.os[sysDescr.0]", "Operating system", "17.9.4")
+    add("system.objectid[sysObjectID.0]", "System object ID", "SNMPv2-SMI::enterprises.9.1.2494")
+    if len(serials) == 1:
+        add("system.hw.serialnumber", "Hardware serial number", serials[0])
+    for n, sn in enumerate(serials, 1):
+        if len(serials) > 1:
+            add(f"system.hw.serialnumber[entPhysicalSerialNum.{n}000]", f"Switch {n}: Hardware serial number", sn)
+        for p, letter in enumerate("AB"):
+            bad = psu_fault and n == len(serials) and letter == "B"
+            add(f"sensor.psu.status[ciscoEnvMonSupplyState.{n}0{p}]", f"Switch {n} - Power Supply {letter}, Normal: Power supply status",
+                3 if bad else 1, _ENV)
+        add(f"sensor.fan.status[ciscoEnvMonFanState.{n}1]", f"Switch {n} - FAN - T1 1, Normal: Fan status", 1, _ENV)
+    for k in range(ports):
+        add(f"net.if.status[ifOperStatus.{k + 1}]", f"Interface Gi1/0/{k + 1}(): Operational status", 1 if k < up else 2, _IF)
+        add(f"net.if.speed[ifHighSpeed.{k + 1}]", f"Interface Gi1/0/{k + 1}(): Speed", 10_000_000_000 if k < 4 else 1_000_000_000)
+        add(f"net.if.type[ifType.{k + 1}]", f"Interface Gi1/0/{k + 1}(): Interface type", 6)
+    return out
+
+
+def _firewall_items(hostid: str) -> List[Dict[str, Any]]:
+    clock = str(int(time.time()) - 60)
+    rows = [("model", "Device Model", "M570"), ("watchguard.system.firmware", "Device Firmware", "12.10.2"),
+            ("system.objectid", "System object ID", ".1.3.6.1.4.1.3097.1.5.68")]
+    rows += [(f"net.if.status[{4100 + k}]", f"Interface eth{k}: Operational status", "up" if k < 3 else "down") for k in range(6)]
+    rows += [(f"net.if.speed[{4100 + k}]", f"Interface eth{k}: Speed", 1_000_000_000) for k in range(6)]
+    return [{"itemid": f"{hostid}{i:03d}", "hostid": hostid, "key_": k, "name": n, "lastvalue": v, "lastclock": clock, "value_type": "4",
+             "state": "0", "valuemap": []} for i, (k, n, v) in enumerate(rows)]
+
+
+def collect_devices(cfg: MonitoringConfig, hosts: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """DEMO item.get of the device hosts: raw rows through the real parser. demo-sw-core = 2-member stack with a failed PSU."""
+    plans = {"demo-sw-core": lambda h: _switch_items(h, ["DEMOSW01", "DEMOSW02"], "C9300-24T", 24, 18, psu_fault=True),
+             "demo-sw-tor": lambda h: _switch_items(h, ["DEMOSW03"], "C9300-48P", 48, 30),
+             "demo-fw-01": _firewall_items}
+    return {h["hostid"]: parse_device(plans[h["host"]](h["hostid"])) for h in hosts if h["host"] in plans}
 
 
 GB = 1024 ** 3

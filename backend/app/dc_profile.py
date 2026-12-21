@@ -2,8 +2,9 @@
 hardware, open events / incidents and its Opex cost. Read-only, from the DB only (CI registry, rule 1): the same numbers as the
 CI impact walk, one query per level, never the 300-item display cut of `impact.walk`."""
 import datetime as dt
+import json
 from collections import Counter, defaultdict
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from fastapi import HTTPException
 from sqlalchemy import func
@@ -15,13 +16,17 @@ from .cmdb.impact import reach
 from .cmdb.models import Ci, CiLink
 from .cmdb.registry import chunks
 from .config import get_settings
-from .dc_assets import is_live, opex_links, serial_key
+from .dc_assets import _LIMITS, is_live, opex_links, serial_key
 from .events.service import SOURCE_NAMES, _ci_names, open_on
 from .features import get_features
 from .models import DcAsset, User
 from .owners.models import System, SystemMember
 from .shared.identity import norm_serial
+from .monitoring import devices as zdev
+from .monitoring.models import ZbxDevice, ZbxHost, ZbxSourceState
+from .security import is_admin
 from .shared.money import mul_minor
+from .timeutil import to_iso_utc
 from .spend.report import GROUP_LABELS
 from .shared.levels import LEVEL_RANK
 from .spend import capex
@@ -161,6 +166,58 @@ def _lifecycle(db: Session, a: DcAsset, spend: bool) -> Dict[str, Any]:
     return out
 
 
+MAX_COMPONENTS = 20
+
+
+def _zabbix_devices(db: Session, a: DcAsset) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """(attrs.zabbix of the device's dc_asset CI, the matching zbx_device rows) — one query per table, [] when nothing matches."""
+    raw = db.query(Ci.attrs).filter(Ci.type == "dc_asset", Ci.source_key == a.asset_key).scalar()
+    matches = [m for m in (cq.parse_attrs(raw).get("zabbix") or []) if isinstance(m, dict)]
+    keys = {(m["source"], m["hostid"]) for m in matches}
+    if not keys:
+        return [], []
+    rows = db.query(ZbxDevice).filter(ZbxDevice.source_key.in_({k[0] for k in keys}), ZbxDevice.hostid.in_({k[1] for k in keys})).all()
+    names = {(h.source_key, h.hostid): h for h in db.query(ZbxHost).filter(ZbxHost.source_key.in_({k[0] for k in keys}), ZbxHost.hostid.in_({k[1] for k in keys}))}
+    return matches, [{"source": r.source_key, "hostid": r.hostid, "host": getattr(names.get((r.source_key, r.hostid)), "host", None), "vendor": r.vendor,
+                      "model": r.model, "firmware": r.firmware, "serials": json.loads(r.serials_json or "[]"), "level": r.level,
+                      "components": json.loads(r.components_json or "[]"), "ports": json.loads(r.ports_json or "{}"), "unknownN": r.unknown_n or 0,
+                      "measuredAt": r.measured_at} for r in rows if (r.source_key, r.hostid) in keys]
+
+
+def _proposals(a: DcAsset, matches, devs, now: dt.datetime) -> List[Dict[str, Any]]:
+    """Nothing for a removed row or an old reading (C-25); values cut to the ledger column sizes."""
+    if a.removed or any(not zdev.is_fresh(d["measuredAt"], now) for d in devs):
+        return []
+    out = zdev.proposals({"serial": a.serial, "model": a.model, "brand": a.brand}, matches, devs)
+    return [{**p, "new": p["new"][:_LIMITS[p["field"]]]} for p in out]
+
+
+def measured_proposals(db: Session, a: DcAsset, now: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
+    """The ledger fields Zabbix numbers would change — also what apply-measured re-derives server-side."""
+    matches, devs = _zabbix_devices(db, a)
+    return _proposals(a, matches, devs, now or dt.datetime.utcnow())
+
+
+def measured(db: Session, user: User, a: DcAsset, now: Optional[dt.datetime] = None) -> Optional[Dict[str, Any]]:
+    """Block "Thông số đo được (Zabbix)": None when no Zabbix device describes the row."""
+    matches, devs = _zabbix_devices(db, a)
+    if not devs:
+        return None
+    now = now or dt.datetime.utcnow()
+    srcs = {k: n for k, n in db.query(ZbxSourceState.source_key, ZbxSourceState.name).filter(ZbxSourceState.source_key.in_({d["source"] for d in devs}))}
+    by = {(m["source"], m["hostid"]): m for m in matches}
+    out = []
+    for d in devs:
+        m = by[(d["source"], d["hostid"])]
+        at, stale = d["measuredAt"], not zdev.is_fresh(d["measuredAt"], now)
+        comps = sorted(d["components"], key=lambda c: LEVEL_RANK.get(c.get("level"), 9))[:MAX_COMPONENTS]
+        out.append({**{k: d[k] for k in ("source", "hostid", "host", "vendor", "model", "firmware", "serials", "ports", "unknownN")},
+                    "sourceName": srcs.get(d["source"]) or d["source"], "member": m.get("member"), "matchedBy": m.get("matchedBy"),
+                    "level": None if stale else d["level"], "stale": stale, "components": comps, "measuredAt": to_iso_utc(at)})
+    return {"devices": sorted(out, key=lambda x: (x["source"], x["hostid"])),
+            "proposals": _proposals(a, matches, devs, now), "canApply": is_admin(user)}
+
+
 def profile(db: Session, user: User, asset_id: int, osc, today: dt.date) -> Dict[str, Any]:
     from .hardware.service import card_block
     from .services.entities import _spend_ok
@@ -219,4 +276,5 @@ def profile(db: Session, user: User, asset_id: int, osc, today: dt.date) -> Dict
         "events": _events(db, set(t["dcIds"]) | set(root_ids) | {c.id for c in cis}, dropped),
         "opexCount": len(links), "money": _money(db, links, today) if spend else None,
         "lifecycle": _lifecycle(db, a, spend),
+        "measured": measured(db, user, a),
     }

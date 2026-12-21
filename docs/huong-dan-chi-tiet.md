@@ -1384,7 +1384,8 @@ Thiết kế: `docs/design/ico-correlation.md` (nghiệp vụ) và `docs/design/
   - theo serial — S01 thiết bị đang chạy chưa có trong sổ, S02 tài sản không thấy chạy > 30 ngày, S03 đã thanh lý nhưng vẫn chạy
     (VƯỢT NGƯỠNG), S04 lệch model, S05 một serial nhiều máy, S06 Opex trả bảo hành cho máy không tồn tại, S07 Opex ghi sai host,
     S08 serial rác, S09 ngày đưa vào dùng lệch ngày giao hàng > 90 ngày, S10–S13 bốn ca bảo hành Dell ↔ Opex (giữ mã `WNOP` /
-    `WOPE` / `WDLE` / `WCRT`), S14 ổ dự báo hỏng còn bảo hành (mở case RMA), S15 linh kiện chuyển máy;
+    `WOPE` / `WDLE` / `WCRT`), S14 ổ dự báo hỏng còn bảo hành (mở case RMA), S15 linh kiện chuyển máy,
+    S16 serial thiết bị mạng khác sổ (Zabbix);
   - theo IP — I01 xung đột IP, I02 IP quản lý trùng IP khách, I03 IP vừa đổi chủ, I04 client backup theo IP trỏ máy khác,
     I05 VM bật không báo IP, I07 client backup khớp nhiều VM, I08–I12 so với GestióIP (chưa khai, khai mà không ai dùng, sai tên,
     sai serial / MAC, ngoài mọi network);
@@ -1682,6 +1683,24 @@ ICO tự giới hạn theo tên phương thức).
     chỉ hiện ở thẻ VM); host Zabbix ghép chỉ theo IP thì mục ghi rõ để kiểm tra đúng máy; gửi cảnh báo ra kênh **mặc định tắt**
     (Cài đặt → Cảnh báo). Lỗi `trend.get` (thiếu quyền, timeout, 5xx) không chặn số đo hiện tại, chỉ ghi vào ghi chú nguồn. Thẻ VM, khối *Giám sát (Zabbix)*: bảng
     phân vùng (đã dùng, dung lượng, đầy sau, mức) và RAM (dùng hiện tại, đỉnh 30 ngày).
+- **Thiết bị mạng (switch / firewall)** (ZX, 21/12/2026): khai ô *Nhóm host thiết bị mạng* ở form nguồn Zabbix (tên nhóm Zabbix, cách
+  nhau dấu phẩy, ≤ 20 nhóm; HSC: `Network switchs`, `Firewall devices`); trống = không đọc. Mỗi lượt đồng bộ ICO đọc `item.get` của host
+  bật trong các nhóm đó (lô 20 host, chỉ các khoá phần cứng, không đọc counter lưu lượng): model, firmware, serial **từng thành viên stack**,
+  PSU / quạt / nhiệt độ / cluster HA (4 mức theo chữ của valuemap, so khớp đúng từ), số cổng vật lý up / tổng theo tốc độ (bỏ Port-channel /
+  LAG, sub-interface có dấu chấm, cổng ảo). Item định danh (serial, model, firmware) thiếu ở một lượt (heartbeat của template) thì giữ giá trị
+  lượt trước. Template tuỳ biến không có item serial (C9500 custom, WatchGuard, Sophos của HSC) thì chỉ ghép theo tên — gắn template chuẩn
+  *Cisco IOS by SNMP* để có serial. Nhóm khai sai tên → ghi chú nguồn báo, giữ dữ liệu cũ.
+  - **Ghép với sổ Thiết bị DC**: theo serial trước (mỗi thành viên stack một dòng sổ); thiết bị không khớp serial nào thì ghép theo tên ngắn
+    của host Zabbix ↔ *Device ID* của dòng sổ loại *Mạng*, chỉ khi **duy nhất cả hai phía** (dòng thành phần không tính).
+  - **Hồ sơ thiết bị → Thông số đo được (Zabbix)**: mức, host, cách ghép, model · firmware, serial theo thành viên, cổng up / tổng, linh kiện
+    chưa ổn, giờ đọc. Số đo cũ hơn 24 giờ ghi *Số đo cũ*, không tô màu theo mức cũ.
+  - **Sổ không bao giờ bị ghi đè tự động** (quyết định chủ sản phẩm). Admin bấm *Cập nhật từ số đo* → hộp thoại liệt kê từng trường
+    cũ → mới (serial khi ghép theo tên hoặc sổ trống; model khi khác; hãng chỉ khi trống), chọn trường rồi *Áp dụng*. Server tính lại giá trị,
+    số đo đổi giữa lúc xem và lúc áp → báo *Số đo đã đổi, tải lại*. Không đề xuất khi số đo cũ, dòng đã thanh lý, hai thiết bị cùng ghép một
+    dòng, hoặc model cho dòng của một thành viên stack. Mã tài sản giữ nguyên; ghi nhật ký `dc_assets.apply_measured`. Đổi serial có thể làm
+    đứt ghép bảo hành Opex theo serial cũ — xem Đối soát S10–S13 sau lượt kế tiếp.
+  - **Đối soát**: serial Zabbix (đọc trong 24 giờ) tính là *đang chạy* cho S01 / S02 / S03; **S16 Serial thiết bị khác sổ** khi dòng sổ ghép
+    theo tên có serial khác mọi serial Zabbix đo (khi đó S01 không báo lại các serial đó).
 
 ### Phần cứng — nguồn Dell OpenManage Enterprise (ICO v2 G4a)
 

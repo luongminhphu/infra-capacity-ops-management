@@ -17,6 +17,8 @@ class ZbxSourceState(Base):
     metrics_at = Column(DateTime)         # last item.get round that finished
     trend_at = Column(DateTime)           # last trend.get round that read every item (not cut)
     metrics_note = Column(Text)
+    devices_at = Column(DateTime)         # last device item.get round that finished
+    devices_note = Column(Text)
 
 
 class ZbxHost(Base):
@@ -58,7 +60,29 @@ class ZbxItemState(Base):
     trend_at = Column(DateTime)
 
 
+class ZbxDevice(Base):
+    """Hardware numbers of one network device host (switch / firewall): parsed from item.get, no raw item values kept."""
+    __tablename__ = "zbx_device"
+    __table_args__ = (UniqueConstraint("source_key", "hostid", name="uq_zbx_device"), Index("ix_zbx_device_source", "source_key"))
+
+    id = Column(Integer, primary_key=True)
+    source_key = Column(String(64), nullable=False)
+    hostid = Column(String(32), nullable=False)
+    vendor = Column(String(64))
+    model = Column(String(255))
+    firmware = Column(String(255))
+    serials_json = Column(Text, nullable=False, default="[]")             # [{serial, member}]
+    components_json = Column(Text, nullable=False, default="[]")          # [{kind psu|fan|temp|cluster, member, name, level, text}]
+    ports_json = Column(Text, nullable=False, default="{}")               # {total, up, down, bySpeed}
+    level = Column(String(8))                                             # worst component level; None = no sensor read
+    unknown_n = Column(Integer, nullable=False, default=0)
+    measured_at = Column(DateTime)
+
+
 from ..shared.stored_text import json_column as _json  # noqa: E402
 
 _json(ZbxHost.groups_json, list, "Nhóm host Zabbix", nullable=False)
 _json(ZbxHost.ips_json, list, "Interface host Zabbix", nullable=False)
+_json(ZbxDevice.serials_json, list, "Serial thiết bị Zabbix", nullable=False)
+_json(ZbxDevice.components_json, list, "Linh kiện thiết bị Zabbix", nullable=False)
+_json(ZbxDevice.ports_json, dict, "Cổng thiết bị Zabbix", nullable=False)

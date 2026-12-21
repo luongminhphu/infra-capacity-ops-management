@@ -18,6 +18,7 @@ from .. import data_access, features, source_status
 from ..cmdb.models import Ci, CiKey, CiLink, vc_key
 from ..config import get_settings
 from ..shared.identity import ip_for_identity, is_junk_serial, norm_serial, usable_serial
+from ..monitoring.devices import is_fresh
 from .models import IpBinding, NetIface, SerialAlias, SerialIndex
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,7 @@ class Ctx:
     ship: Dict[str, dt.date] = field(default_factory=dict)
     arrays: List[Any] = field(default_factory=list)
     dc: List[Any] = field(default_factory=list)
+    zbx: List[Tuple[Any, Optional[str]]] = field(default_factory=list)   # (zbx_device, Zabbix host name) of the declared Zabbix sources
     opex: List[Tuple] = field(default_factory=list)
     ipam_hosts: List[Any] = field(default_factory=list)
     ipam_nets: List[Any] = field(default_factory=list)
@@ -135,6 +137,11 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Ctx:
         c.ship[norm_serial(tag)] = min(ship, c.ship.get(norm_serial(tag), ship))
     c.arrays = db.query(StorageArrayState).filter(StorageArrayState.source_key.in_(c.configured.get("storage") or [""])).all()
     c.dc = db.query(DcAsset).all()
+    if c.configured.get("monitoring"):
+        from ..monitoring.models import ZbxDevice, ZbxHost
+        c.zbx = [(d, host or name) for d, host, name in db.query(ZbxDevice, ZbxHost.host, ZbxHost.name)
+                 .outerjoin(ZbxHost, (ZbxHost.source_key == ZbxDevice.source_key) & (ZbxHost.hostid == ZbxDevice.hostid))
+                 .filter(ZbxDevice.source_key.in_(c.configured["monitoring"]))]
     if features.is_on(features.get_features(db), "spend"):
         from ..spend.models import OpexAsset, OpexItem, SpendCategory
         c.opex = (db.query(OpexItem.id, OpexItem.code, OpexItem.title, OpexItem.status, OpexItem.start_date, OpexItem.end_date,
@@ -234,6 +241,18 @@ def serial_rows(c: Ctx) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
                 out.append(_row(sk, "device", "storage", a.source_key, "storage_controller", f"{a.source_key}:{ctl.get('name')}",
                                 f"{a.name} · {ctl.get('name')}", ctl.get("model") or a.model, c.ci_by.get(("storage_array", a.source_key)),
                                 vendor=a.vendor))
+    with_serial = {c.ci_by.get(("dc_asset", a.asset_key)) for a in c.dc if c.canon(a.serial_key or a.serial)}
+    by_name = {(z["source"], z["hostid"]) for cid in with_serial - {None} for z in c.cis[cid]["attrs"].get("zabbix") or []
+               if z.get("matchedBy") == "name"}    # S16 reports these; a blank ledger serial leaves them to S01
+    for d, host in c.zbx:
+        if not is_fresh(d.measured_at, c.now):
+            continue                                    # a serial Zabbix keeps for a switched-off device is not "running" (S01 / S03)
+        for s in json.loads(d.serials_json or "[]"):
+            sk, member = c.canon(s["serial"]), s.get("member")
+            if sk:
+                out.append(_row(sk, "device", "monitoring", d.source_key, "zbx_device", f"{d.source_key}:{d.hostid}:{member or 0}",
+                                f"{host or d.hostid}" + (f" · thành viên {member}" if member else ""), d.model, None, vendor=d.vendor, hostid=d.hostid,
+                                matchedBy="name" if (d.source_key, d.hostid) in by_name else None))
     for a in c.dc:
         sk = c.canon(a.serial_key or a.serial)
         if sk:

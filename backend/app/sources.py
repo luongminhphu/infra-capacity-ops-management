@@ -110,12 +110,12 @@ def to_config(row: DataSource):
                           verify_tls=bool(row.verify_ssl), ca_pem=row.ca_pem or "", demo=bool(row.demo),
                           timeout=int(_opts(row).get("timeout") or 60))
     if row.kind in MONITORING_KINDS:
-        from .monitoring import DEFAULT_API_PATH as ZBX_PATH, MonitoringConfig
+        from .monitoring import DEFAULT_API_PATH as ZBX_PATH, DEMO_DEVICE_GROUPS, MonitoringConfig
         o = _opts(row)
         return MonitoringConfig(key=row.key, name=row.name, host=row.host, port=row.port, scheme=o.get("scheme") or "https",
                                 api_token=_secret(row, "api_key_enc"), verify_ssl=bool(row.verify_ssl), ca_pem=row.ca_pem or "",
                                 demo=bool(row.demo), timeout=int(o.get("timeout") or 60), api_path=o.get("apiPath") or ZBX_PATH,
-                                kind=row.kind)
+                                kind=row.kind, device_groups=tuple(o.get("deviceGroups") or ()) or (DEMO_DEVICE_GROUPS if row.demo else ()))
     if row.kind in ENDPOINT_KINDS:
         from .endpoint import API_HOST, EndpointConfig
         return EndpointConfig(key=row.key, name=row.name, host=API_HOST, port=443, username=row.username or "",
@@ -440,7 +440,13 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
             timeout = max(10, min(int(data.get("timeout") or o.get("timeout") or 60), 300))
         except (TypeError, ValueError):
             raise SourceError("Timeout không hợp lệ.") from None
-        row.options = json.dumps({"timeout": timeout, "scheme": scheme, "apiPath": api_path})
+        groups = data["deviceGroups"] if "deviceGroups" in data else o.get("deviceGroups")
+        if isinstance(groups, str):
+            groups = groups.split(",")
+        if not isinstance(groups, (list, tuple)):
+            groups = []
+        groups = list(dict.fromkeys(g for g in (str(x).strip()[:255] for x in groups or []) if g))[:20]
+        row.options = json.dumps({"timeout": timeout, "scheme": scheme, "apiPath": api_path, "deviceGroups": groups})
         if not row.demo and not row.api_key_enc:
             raise SourceError("Cần API token của user Zabbix chỉ có quyền đọc (Users → API tokens).")
     elif kind in STD_AGENT_KINDS:
@@ -548,7 +554,7 @@ def public(row: DataSource) -> Dict[str, Any]:
         "hasPassword": bool(row.password_enc), "hasApiKey": bool(row.api_key_enc), "secretsReadable": readable,
         "domainType": o.get("domainType"), "domainName": o.get("domainName"), "apiVersion": o.get("apiVersion"),
         "timeout": o.get("timeout"), "scheme": o.get("scheme"), "basePath": o.get("basePath"), "clientName": o.get("clientName"), "apiPath": o.get("apiPath"),
-        "serialColumn": o.get("serialColumn"), "macColumn": o.get("macColumn"), "updatedBy": row.updated_by,
+        "deviceGroups": o.get("deviceGroups") if row.kind == "zabbix" else None, "serialColumn": o.get("serialColumn"), "macColumn": o.get("macColumn"), "updatedBy": row.updated_by,
         "templates": o.get("templates"), "backfillFrom": o.get("backfillFrom"), "ratePerMin": o.get("ratePerMin"),
         "intervalMinutes": o.get("intervalMinutes"), "guestAgent": bool(o.get("guestAgent")),
         "datastoreScan": row.kind == "vcenter" and bool(o.get("datastoreScan")),

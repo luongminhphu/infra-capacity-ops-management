@@ -529,6 +529,25 @@ def _dc_assets(db: Session, g: Graph) -> None:
         g.link(ci[a.id], parent, "member_of", "dc_asset", "strong", {"slot": a.slot})
         if matched.get(a.id) and not matched.get(a.parent_id):     # D46b: only a storage array is inherited
             g.link(parent, matched[a.id], "records", "dc_asset", "strong", {"matchedBy": "component serial"})
+    _zabbix_devices(db, g, assets, ci)
+
+
+def _zabbix_devices(db: Session, g: Graph, assets: List[Any], ci: Dict[int, Identity]) -> None:
+    """attrs.zabbix on a dc_asset CI = the Zabbix switch / firewall devices that describe it (monitoring/devices.match — the one matcher
+    the card, the "update the ledger" button and the reconciliation S01 / S16 read)."""
+    from ..monitoring import devices
+    from ..monitoring.models import ZbxDevice, ZbxHost
+    keys = [c.key for c in get_settings().monitoring()]
+    if not keys or not assets:
+        return
+    q = (db.query(ZbxDevice.source_key, ZbxDevice.hostid, ZbxDevice.serials_json, ZbxHost.host, ZbxHost.name)
+         .outerjoin(ZbxHost, (ZbxHost.source_key == ZbxDevice.source_key) & (ZbxHost.hostid == ZbxDevice.hostid))
+         .filter(ZbxDevice.source_key.in_(keys)))
+    devs = [{"source": src, "hostid": hid, "host": host, "name": name, "serials": json.loads(sj or "[]")} for src, hid, sj, host, name in q]
+    rows = [{"id": a.id, "category": a.category, "device_id": a.device_id, "serial_key": a.serial_key, "serial": a.serial,
+             "removed": a.removed, "parent_id": a.parent_id} for a in assets]
+    for aid, found in devices.match(rows, devs).items():
+        g.cis[ci[aid]]["attrs"]["zabbix"] = found
 
 
 def _opex(db: Session, g: Graph, host_ci: Dict[Tuple[str, str], Identity]) -> None:

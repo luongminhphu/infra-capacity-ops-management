@@ -128,7 +128,7 @@ def ensure_schema() -> None:
         "backup_storage_snapshots": [("volumes_json", "TEXT")],
         "outage_storage_unit": [("disk_pool", "VARCHAR(255)")],
         "ep_source_state": [("software_at", "TIMESTAMP"), ("software_note", "TEXT")],
-        "zbx_source_state": [("metrics_at", "TIMESTAMP"), ("trend_at", "TIMESTAMP"), ("metrics_note", "TEXT")],
+        "zbx_source_state": [("metrics_at", "TIMESTAMP"), ("trend_at", "TIMESTAMP"), ("metrics_note", "TEXT"), ("devices_at", "TIMESTAMP"), ("devices_note", "TEXT")],
         "itsm_source_state": [("templates", "TEXT")],
         "itsm_request": [("unknown_labels", "TEXT"), ("reviewed_hash", "VARCHAR(64)")],
         "itsm_label_map": [("template", "VARCHAR(255) NOT NULL DEFAULT ''"), ("status", "VARCHAR(16) NOT NULL DEFAULT 'approved'"),
@@ -294,7 +294,8 @@ RETIRED_CHECKS = (("budget_plan_lines", "ck_bpl_source"), ("dc_assets", "ck_dc_a
                   ("budget_plan_lines", "ck_bpl_source_v6"),
                   ("spend_notify_channels", "ck_notify_kind"),
                   ("spend_notify_channels", "ck_notify_target"),
-                  ("xcheck_finding", "ck_xcheck_rule"), ("xcheck_finding", "ck_xcheck_rule_v2"), ("xcheck_finding", "ck_xcheck_rule_v3"),
+                  ("xcheck_finding", "ck_xcheck_rule"), ("xcheck_finding", "ck_xcheck_rule_v2"), ("xcheck_finding", "ck_xcheck_rule_v3"), ("xcheck_finding", "ck_xcheck_rule_v4"),
+                  ("serial_index", "ck_serial_index_family"), ("serial_index", "ck_serial_index_ref"),
                   ("itsm_label_map", "ck_itsm_label_field"),
                   ("doc_links", "ck_doc_link_one"),       # v2 also counts opex_id
                   ("contracts", "ck_contract_final"),     # v2: signed without Final (old contract archived from its scan)
