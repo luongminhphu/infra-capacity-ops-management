@@ -93,11 +93,11 @@ function vdRender() {
       ...(all.some(v => vdLv(v) !== 'ok') ? ['Có nhà cung cấp tạm ngừng hoặc không hợp tác.'] : [])], 'Kết luận nhà cung cấp') : '';
   $('#spendMount').innerHTML = `${vdState.error ? uiError(vdState.error) : ''}${uiListPage({ verdict, title: 'Nhà cung cấp',
     sub: 'Tên viết tắt dùng thống nhất trong bảng so sánh, phiếu đánh giá và tờ trình. Tên gọi khác giúp nhận đúng NCC khi tên trên báo giá viết khác.',
-    bar: uiListBar({ qAttr: 'data-vd-q', q: vdState.q, placeholder: 'Tên, viết tắt, lĩnh vực', extra: uiXlsxButton('data-vd-xlsx') }),
+    bar: uiListBar({ qAttr: 'data-vd-q', q: vdState.q, placeholder: 'Tên, viết tắt, lĩnh vực', extra: `${uiXlsxButton('data-vd-xlsx')}${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-vd-new><i data-lucide="plus"></i>Thêm nhà cung cấp</button>' : ''}` }),
     split: `<section class="hm-split cp-split sp-split" aria-label="Nhà cung cấp">
       <div class="hm-list">${rows ? `<ul class="hm-rows${anyLv ? '' : ' no-lv'}" id="vdList" role="listbox" tabindex="0" aria-label="Nhà cung cấp">${rows}</ul>
         <div class="hm-hint"><span>${list.length} nhà cung cấp</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>`
-        : uiEmpty(vdState.list && vdState.list.length ? 'Không có nhà cung cấp nào khớp.' : 'Chưa có nhà cung cấp. NCC được tạo khi nhập Opex, Capex hoặc tải lên báo giá.',
+        : uiEmpty(vdState.list && vdState.list.length ? 'Không có nhà cung cấp nào khớp.' : 'Chưa có nhà cung cấp. Bấm Thêm nhà cung cấp, hoặc NCC được tạo khi nhập Opex, Capex, tải lên báo giá.',
           vdState.list && vdState.list.length ? '' : '<a class="btn btn-secondary btn-sm" href="#/budget/opex">Mở Opex</a> <a class="btn btn-secondary btn-sm" href="#/procure/quotes">Mở So sánh báo giá</a>')}</div>
       <div class="hm-detail sp-detail" id="vdDetail" aria-live="polite" aria-labelledby="spPaneTitle">${rows ? uiNote('Đang mở…') : uiEmpty('Chọn một nhà cung cấp ở danh sách bên trái.')}</div>
     </section>` })}`;
@@ -124,6 +124,7 @@ function vdBind() {
     if (spState.sub === 'vendors' && spHandleRef(e)) return;
     const xb = spState.sub === 'vendors' && e.target.closest('[data-vd-xlsx]');
     if (xb) return vdExport(xb);
+    if (spState.sub === 'vendors' && e.target.closest('[data-vd-new]')) return vdEdit(null);
     const row = spState.sub === 'vendors' && e.target.closest('[data-vd-id]');
     if (row) vdOpen(row.dataset.vdId, false, false);
   });
@@ -170,7 +171,10 @@ async function vdOpen(id, focus, cached) {
   spOnce('#vdEdit', async () => vdEdit(v));
 }
 
+/* v = null: a new vendor (status starts active; changing it needs the approver role, so it is set later on the profile). */
 function vdEdit(v) {
+  let isNew = !v;
+  if (isNew) v = { name: '', aliases: [], tags: [], status: 'active' };
   const body = `<form id="vdForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field"><span>Tên viết tắt</span><input name="shortName" maxlength="64" value="${esc(v.shortName || '')}" placeholder="Vd: THRAKONE"></label>
       <label class="field"><span>Tên đầy đủ *</span><input name="name" maxlength="255" value="${esc(v.name)}"></label>
@@ -182,19 +186,33 @@ function vdEdit(v) {
       <label class="field"><span>Email</span><input name="contactEmail" type="email" maxlength="255" value="${esc(v.contactEmail || '')}"></label>
       <label class="field"><span>Điện thoại</span><input name="contactPhone" maxlength="64" value="${esc(v.contactPhone || '')}"></label>
       <label class="field"><span>Website</span><input name="website" maxlength="255" value="${esc(v.website || '')}"></label>
-      <label class="field"><span>Trạng thái</span><select name="status">${Object.entries(VD_STATUS).map(([k, [, t]]) => spOpt(k, t, v.status)).join('')}</select></label>
-      <label class="field"><span>Lý do (khi tạm ngừng / không hợp tác)</span><input name="statusReason" maxlength="500" value="${esc(v.statusReason || '')}"></label>
+      ${isNew ? '' : `<label class="field"><span>Trạng thái</span><select name="status">${Object.entries(VD_STATUS).map(([k, [, t]]) => spOpt(k, t, v.status)).join('')}</select></label>
+      <label class="field"><span>Lý do (khi tạm ngừng / không hợp tác)</span><input name="statusReason" maxlength="500" value="${esc(v.statusReason || '')}"></label>`}
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="notes" rows="2" maxlength="5000">${esc(v.notes || '')}</textarea></label>
     </div></form>`;
-  uiPanelDialog(`Nhà cung cấp — ${esc(v.label)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+  uiPanelDialog(isNew ? 'Thêm nhà cung cấp' : `Nhà cung cấp — ${esc(v.label)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="vdSave" data-validate>Lưu</button>`);
   spOnce('#vdSave', async () => {
     const fd = Object.fromEntries(new FormData($('#vdForm')).entries());
     const payload = { ...fd, aliases: fd.aliases.split('\n').map(s => s.trim()).filter(Boolean),
       tags: fd.tags.split(',').map(s => s.trim()).filter(Boolean) };
+    if (!payload.name.trim()) return spMsg('Nhập tên đầy đủ của nhà cung cấp.');
     try {
-      await api.spendQuotes.updateVendorProfile(v.id, { body: payload });
-      spMsg('Đã lưu.', true);
+      let id = v.id;
+      if (isNew) {
+        // the same normalised name reuses the existing vendor: open it instead of overwriting its profile
+        id = (await api.spend.createVendor({ body: { name: payload.name, taxCode: payload.taxCode } })).id;
+        if ((vdState.list || []).some(x => x.id === id)) spMsg('Nhà cung cấp này đã có trong danh sách: mở hồ sơ của nó để sửa.');
+        else {
+          v = { ...v, id }; isNew = false;      // created: a failed profile save below is retried by Lưu as an edit
+          await api.spendQuotes.updateVendorProfile(id, { body: payload });
+          spMsg('Đã thêm nhà cung cấp.', true);
+        }
+        vdState.sel = String(id);
+      } else {
+        await api.spendQuotes.updateVendorProfile(id, { body: payload });
+        spMsg('Đã lưu.', true);
+      }
       vdState.profile = null;
       if (spState.sub === 'vendors') { vdState.list = await api.spendQuotes.listVendorProfiles(); vdRender(); }
     } catch (err) { spMsg(err.message); }
