@@ -1,4 +1,4 @@
 # LOG
-- 21/12 HM plan từ critique P1; đo DEMO: 120 việc mở (38 crit, 34 Backup), 114 có sự cố, 62 sự cố chưa ai nhận, rail Vận hành 77.
-- 21/12 HM-1 tự làm (home.js, home.py, incidents.js, CSS, docs); DEMO: nhận sự cố #3 → Chưa ai nhận 120→116; ui_audit home+incidents 1440/390 sáng+tối sạch.
-- 21/12 Gate 2 PASS WITH CONCERNS: C-09…C-12 sửa, C-13 hoãn. /simplify (4 agent): sửa sort ổn định, chọn Làm trước dễ đọc, homeHandler gọn, `homeInboxInvalidate()` dùng chung 3 chỗ (bỏ qua `ticket`), bỏ scroll thừa, dùng INC_STATUS, một fallback tên. Bỏ qua (ghi PR): tính "người xử lý" ở server (`handler` trên item), service public thay `_assignee_names`, `homeMine` tách khỏi `homeHandler` (cố ý: việc được giao sự cố mà chưa Nhận nằm ở cả Giao cho tôi và Chưa ai nhận).
+- 21/12 SG plan; Gate 1 bỏ qua (đổi kiểu nút / CSS, không logic, không backend), Gate 2 vẫn chạy.
+- 21/12 SG-1 tự làm: 4 nhóm ở racks.js → .hm-views/.hm-view, bỏ luật .rk-face .btn; .sz-finding vạch chỉ khi có mức; MASTER §6 + DESIGN.md + design-full Two Segments Rule. DEMO lớp phủ / mặt tủ đổi đúng; ui_audit racks, sizing, home, incidents 1440/390 sáng+tối sạch.
+- 21/12 Gate 2 SG PASS WITH CONCERNS: C-01…C-03 sửa. /simplify: diff 36 dòng, đọc lại tại chỗ — không còn lặp / code chết sau C-01.

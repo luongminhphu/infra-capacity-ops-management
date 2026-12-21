@@ -213,6 +213,10 @@ kiểm: skill `web-layout`.
 - **Bảng có ô nhập**: cột số rộng cố định, ô nhập lấp cột, số căn phải cùng mép với tiêu đề và dòng tổng (phiếu đánh giá
   NCC bị lệch cột, 17/11/2026). Nguồn: `--domain ux` “Table Handling”; quyết định 17/11/2026.
 - Một trường / hành động giữ **một tên** ở mọi trang có nó (VD Quy hoạch và Tuỳ chọn báo cáo). Nguồn: §10.
+- **Nút chọn đoạn — hai kiểu, mỗi kiểu một việc** (critique 21/12/2026: có 3 kiểu): đổi trang / khung con dùng tab viền
+  `.sim-tabbar` + `.sim-tab` (đang chọn: gạch xanh dưới); chọn chế độ xem / lọc **trong cùng một khối** (Inbox, Sự cố, lớp phủ
+  và mặt tủ, nhóm trong hộp thoại) dùng pill `.hm-views` + `.hm-view` (`role="group"`, `aria-pressed`). Không dùng `.btn` có
+  `aria-pressed` làm nhóm chọn đoạn; `.btn[aria-pressed]` chỉ cho nút bật / tắt đơn (VD *Chọn nhiều*). Nguồn: critique Impeccable 21/12/2026.
 
 ## 7. Thành phần
 

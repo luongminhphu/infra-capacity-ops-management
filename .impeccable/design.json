@@ -254,6 +254,11 @@
         "body": "Ô nhập cùng hàng phải thẳng hàng dù nhãn dài ngắn khác nhau; nhãn một dòng, chỉ tên + đơn vị."
       },
       {
+        "name": "The Two Segments Rule",
+        "section": "layout",
+        "body": "Nút chọn đoạn có hai kiểu: tab viền .sim-tab để đổi trang / khung con, pill .hm-view để chọn chế độ xem / lọc trong cùng một khối; không dùng .btn[aria-pressed] làm nhóm chọn đoạn."
+      },
+      {
         "name": "The Quiet Panel Rule",
         "section": "elevation",
         "body": "Nét kẻ mảnh thay cho hộp; bóng thẻ chỉ ở theme sáng và rất nhẹ; không gradient, không thẻ lồng thẻ. Chỉ lớp nổi (dialog, popover) mới có bóng rõ."

@@ -192,7 +192,7 @@ function rkFloorHtml(d, admin) {
     }
   }
   const loose = rkRacks().filter(r => !r.cageId);
-  const lensBar = `<div class="rk-face rk-lens" role="group" aria-label="Lớp phủ sơ đồ">${RK_LENS.map(([k, t]) => `<button class="btn btn-secondary btn-sm" type="button" data-rk-lens="${k}" aria-pressed="${k === lens}">${t}</button>`).join('')}</div>`;
+  const lensBar = `<div class="hm-views rk-face rk-lens" role="group" aria-label="Lớp phủ sơ đồ">${RK_LENS.map(([k, t]) => `<button class="hm-view" type="button" data-rk-lens="${k}" aria-pressed="${k === lens}">${t}</button>`).join('')}</div>`;
   const ovNote = RK_LENS_NOTE[lens] + (rkOverlayLens(lens) && ownerScopeActive() ? ' Số theo toàn tổ chức, không áp bộ lọc Owner.' : '')
     + (ov && ov.truncated ? ' Đồ thị quá lớn, số có thể thiếu.' : '');
   const ovState = !rkOverlayLens(lens) || ov ? '' : rkState.ovErr ? uiError(rkState.ovErr, 'data-rk-lens-retry', '', 'Không tải được lớp phủ') : uiLoading();
@@ -373,8 +373,8 @@ function rkDiagram(r, admin) {
     if (to >= from) cells.push(`<div class="rk-blk is-hold" style="grid-row:${n - to + 1} / span ${to - from + 1};grid-column:1 / -1" title="${esc(`Giữ chỗ: ${h.project} · đến ${rkDate(h.until)}`)}"><span class="rk-blk-t">${esc(`Giữ chỗ: ${h.project}`)}</span></div>`);
   });
   const ruler = Array.from({ length: n }, (_, i) => `<span class="rk-un" style="grid-row:${i + 1}">${n - i}</span>`).join('');
-  const sw = ['front', 'rear'].map(f => `<button class="btn btn-secondary btn-sm" type="button" data-rk-face="${f}" aria-pressed="${f === face}">Mặt ${f === 'front' ? 'trước' : 'sau'}</button>`).join('');
-  return `<div class="rk-face" role="group" aria-label="Mặt tủ đang xem">${sw}</div>
+  const sw = ['front', 'rear'].map(f => `<button class="hm-view" type="button" data-rk-face="${f}" aria-pressed="${f === face}">Mặt ${f === 'front' ? 'trước' : 'sau'}</button>`).join('');
+  return `<div class="hm-views rk-face" role="group" aria-label="Mặt tủ đang xem">${sw}</div>
     <div class="rk-diagram" role="group" aria-label="${esc(`Sơ đồ rack ${r.name}, mặt ${face === 'front' ? 'trước' : 'sau'}, U1 ở dưới`)}"><div class="rk-ruler" style="grid-template-rows:repeat(${n},var(--rk-u))" aria-hidden="true">${ruler}</div>
     <div class="rk-grid" style="grid-template-rows:repeat(${n},var(--rk-u));grid-template-columns:repeat(${cols},minmax(0,1fr))">${cells.join('')}${blocks.join('')}</div></div>
     ${flat.length ? `<p class="muted-sub rk-flat">Không chiếm U: ${flat.map(d => esc(d.name)).join(', ')}</p>` : ''}`;
@@ -675,8 +675,8 @@ async function rkTypesDialog(tab = 'types', data = null) {
   const head = tab === 'types' ? '<th>Hãng</th><th>Model</th><th class="num">Cao (U)</th><th>Mặt</th><th class="num">W định mức một PSU</th><th class="num">Khối lượng (kg)</th><th class="num">Thiết bị</th><th><span class="sr-only">Thao tác</span></th>'
     : '<th>Model</th><th class="num">Thiết bị</th><th class="num">U gợi ý</th><th class="num">W đọc từ OME</th><th><span class="sr-only">Thao tác</span></th>';
   const tabs = [['types', `Mẫu (${fmtInt(d.types.length)})`], ['sugg', `Model chưa có mẫu (${fmtInt(d.suggestions.length)})`]]
-    .map(([k, t]) => `<button class="btn btn-secondary btn-sm" type="button" data-rk-types-tab="${k}" aria-pressed="${k === tab}">${esc(t)}</button>`).join('');
-  uiPanelDialog('Mẫu thiết bị', `<div class="rk-face" role="group" aria-label="Nhóm mẫu">${tabs}</div>
+    .map(([k, t]) => `<button class="hm-view" type="button" data-rk-types-tab="${k}" aria-pressed="${k === tab}">${esc(t)}</button>`).join('');
+  uiPanelDialog('Mẫu thiết bị', `<div class="hm-views rk-face" role="group" aria-label="Nhóm mẫu">${tabs}</div>
     <div class="table-scroll"><table class="data-table"><thead><tr>${head}</tr></thead><tbody>${rows || uiEmptyRow(tab === 'types' ? 8 : 5, tab === 'types' ? 'Chưa có mẫu.' : 'Mọi model đã có mẫu.')}</tbody></table></div>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>${tab === 'types' ? '<button class="btn btn-primary btn-sm" type="button" id="rkyNew"><i data-lucide="plus"></i>Thêm mẫu</button>' : ''}`);
   if (first) dlg.addEventListener('close', rkReload, { once: true });

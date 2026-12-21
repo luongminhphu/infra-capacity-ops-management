@@ -149,6 +149,7 @@ Rules:
 - The No Shouting Rule. Không viết hoa toàn bộ cho nhãn nhóm hay tiêu đề; chữ hoa chỉ cho nhãn 4 mức trạng thái.
 - The Vietnamese Numbers Rule. Mọi số người đọc theo vi-VN: `1.234.567` · `1.234,5` · `9,6%`; ngày `dd/mm/yyyy`.
 - The Same Row Rule. Ô nhập cùng hàng phải thẳng hàng dù nhãn dài ngắn khác nhau; nhãn một dòng, chỉ tên + đơn vị.
+- The Two Segments Rule. Nút chọn đoạn có hai kiểu: tab viền `.sim-tab` để đổi trang / khung con, pill `.hm-view` để chọn chế độ xem / lọc trong cùng một khối; không dùng `.btn[aria-pressed]` làm nhóm chọn đoạn.
 Don't:
 - Don't thêm mã màu hay px mới ngoài token, và đừng chép màu web vào báo cáo PDF / Excel (giữ HSC).
 - Don't dùng pill 4 mức cho trạng thái quy trình hay ưu tiên, và đừng viết `<span class="pill …">` bằng tay.
