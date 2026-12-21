@@ -1888,7 +1888,7 @@ tr.ro-hit>td{background:var(--selected-bg);}
 .bka-an .data-table td{white-space:normal;}
 .bka-an .data-table td.bka-cause{min-width:16rem;}
 /* Rack & điện — floor plan of one caged area (RD-1): only .rk-floor-scroll scrolls sideways, never the page (390 px). */
-.rk-floor{margin:var(--space-3) 0;}
+.rk-floor{margin:var(--space-3) 0;padding-top:var(--space-3);border-top:1px solid var(--border);}
 .rk-floor-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-2) var(--space-4);}
 .rk-floor-head .field{flex:0 1 260px;min-width:0;}
 .rk-floor-scroll{max-width:100%;overflow-x:auto;padding-bottom:var(--space-2);}

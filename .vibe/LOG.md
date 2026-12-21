@@ -1,9 +1,6 @@
 # LOG
-> **Uỷ quyền chủ SP 10/12:** mỗi bước lớn (N0, N1…N6) xong + kiểm chứng (pytest, /simplify, security review) thì tự tạo PR và merge vào main, không cần hỏi lại.
-- 21/12 DX-9 đóng (#376), gộp HISTORY "DX-9". DX-6 bắt đầu: PLAN D1–D9, Gate 1.
-- 21/12 DX-6 Gate 1: PASS WITH CONCERNS; Q1 đổi mô hình sang `capex_asset` vai replaced / new; F1–F3, F5–F8 nhận, F4 hoãn. DX6-1 giao Sonnet.
-- 21/12 DX6-1 (Sonnet, 220 + 1124 test mục tiêu pass) + DX6-2 (Opus): ui_audit dcim/devices + capex sáng/tối 0 lỗi; demo seed CPX-2027-0901. Gate 2 + pytest toàn bộ.
-- 21/12 DX-6 Gate 2: PASS WITH CONCERNS; F1/F2/F3/F5 sửa, F4 từ chối. /simplify + pytest toàn bộ.
-- 21/12 /simplify: sửa `replacements` gọn {id, deviceId} + khử trùng theo id, listing dùng thẳng; `_lifecycle` lọc bản mới nhất bằng SQL, `execution.budgets`, bỏ 4 truy vấn khi không có Capex; `_asset_row` trả `rackText` / `ageText` (helper sẵn có); `uiDeviceLink` thay 4 bản link thiết bị; `_asset_ids` báo lỗi > 200 thẳng. Bỏ qua (ghi PR): lọc trước dòng kế hoạch bằng LIKE (serial chuẩn hoá), `_repoint_capex` mỗi dòng đổi tên (ít), picker dùng `uiMultiSelect`, PUT trả chi tiết rồi tải lại, dời helper thiết bị khỏi `spend/capex`, tổng quát hoá dọn bảng con khi khôi phục.
-- 21/12 /security-review: không có phát hiện mức tin cậy ≥ 8 (quyền PUT, che mã / tiền ở hồ sơ, escape, ORM).
-- 21/12 DX-6 PR #377 tạo, gộp HISTORY "DX-6", tự merge theo uỷ quyền.
+- 21/12 RK bắt đầu từ /impeccable critique (29/40; P2 trang tủ). Bỏ Gate 1: đổi giao diện một trang, không chạm vùng nhạy cảm, không schema / số liệu; vẫn chạy Gate 2.
+- 21/12 RK-1 code + Gate 2 PASS WITH CONCERNS (F1–F4, F6 sửa; F5 một phần, focus hoãn). DEMO: bản vẽ 870→686 px (1440), 1462→944 px (390); ui_audit toàn app 0 lỗi.
+- 21/12 /simplify (4 lượt): sửa gom lại nhóm KPI toàn tổ chức (`rkCut` một lần). Bỏ qua: nút *Thêm khu vực* viết 2 dạng (khi chưa có khu vực cần nút hiện), số chưa đặt / OME thiếu lặp ở kết luận và ô KPI (quyết định sản phẩm), lý do mức tủ dựng lại ở frontend thay vì backend gửi (rủi ro trôi nhỏ).
+- 21/12 /security-review: không có phát hiện ≥ 8 (câu kết luận / ý phụ qua esc của uiVerdict, nhãn menu qua esc, mục menu là hằng).
+- 21/12 pytest toàn bộ 3340 passed / 7 skipped; gộp HISTORY "RK"; PR chờ chủ SP duyệt.

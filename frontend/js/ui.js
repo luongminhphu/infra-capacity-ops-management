@@ -516,10 +516,10 @@ document.addEventListener('keydown', (e) => {               // Esc in a detail p
 
 /* "⋯" menu for rare / destructive commands. items = [{ attr, label, danger, title }]; `attr` is a ready attribute string
    (id="…" / data-…) so existing handlers keep working. `label` is not escaped: pass fixed text only, never user data. Falsy items are skipped; no items → ''. */
-function uiMoreMenu(items) {
+function uiMoreMenu(items, label = 'Thêm thao tác') {      // label: names the menu when a page has more than one
   const list = (items || []).filter(Boolean);
   if (!list.length) return '';
-  return `<span class="ui-more"><button class="btn btn-secondary btn-sm ui-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Thêm thao tác" title="Thêm thao tác"><i data-lucide="ellipsis"></i></button>
+  return `<span class="ui-more"><button class="btn btn-secondary btn-sm ui-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}"><i data-lucide="ellipsis"></i></button>
     <span class="ui-more-list" role="menu" hidden>${list.map(i => `<button class="ui-more-item${i.danger ? ' btn-danger' : ''}" type="button" role="menuitem" ${i.attr || ''}${i.title ? ` title="${esc(i.title)}"` : ''}>${i.label}</button>`).join('')}</span></span>`;
 }
 (function bindUiMoreMenus() {
