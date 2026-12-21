@@ -77,19 +77,19 @@ const rkHwCount = (r) => (r.hw.faults.length ? `<span class="rk-hw"><i data-luci
 
 /* A site filter hides the organisation-wide KPIs. */
 const rkCut = (d) => d.site !== null;
+/* Problem-only strip (DESIGN.md): "Rack" always, every other cell only when it has something to act on; the rack level is the verdict. */
 function rkKpis(d) {
   const k = d.kpis;
   return uiKpiStrip([
     { label: 'Rack', valueHtml: `${fmtInt(k.racks)}<small>rack</small>`, subHtml: `${fmtInt(k.freeU)} U trống` },
-    { label: 'Rack từ THEO DÕI', valueHtml: `${fmtInt(k.high)}<small>rack</small>`, subHtml: 'Mức U hoặc công suất', status: k.high ? { cls: d.worst, text: UI_LEVELS[d.worst][1] } : null },
     ...(rkCut(d) ? [] : [
-      { label: 'Thiết bị chưa đặt rack', valueHtml: `${fmtInt(k.unplaced)}<small>thiết bị</small>`, subHtml: 'Đang dùng, chưa có vị trí' },
-      { label: 'Máy OME chưa có trong danh sách DC', valueHtml: `${fmtInt(k.omeMissing)}<small>máy</small>`, subHtml: 'Ghép theo service tag' }]),
-    { label: 'Máy lỗi phần cứng', tip: 'Máy có trên tủ mà Dell OME báo linh kiện hỏng, ổ đĩa dự báo hỏng hoặc trạng thái CẢNH BÁO trở lên. Không tính vào mức U / điện của tủ.',
-      valueHtml: `${fmtInt(k.hwFaults || 0)}<small>máy</small>`, subHtml: d.hwAt ? `Theo OME lúc ${esc(uiDateTime(d.hwAt))}` : 'Chưa đọc được OME', status: k.hwFaults ? { cls: d.hwWorst, text: UI_LEVELS[d.hwWorst][1] } : null },
-    { label: 'Điện kẹt', tip: 'Điện còn dùng được nhưng hết U liền (W), và U còn trống nhưng hết điện (U). Đã trừ chỗ giữ còn hạn.', valueHtml: `${fmtInt(k.strandedW)}<small>W</small>`, subHtml: `${fmtInt(k.strandedU)} U kẹt` },
-    { label: 'Chỗ giữ', valueHtml: `${fmtInt(k.reservations)}<small>chỗ</small>`, subHtml: k.expiring ? `${fmtInt(k.expiring)} quá hạn hoặc sắp hết hạn` : 'Không có chỗ quá hạn / sắp hết hạn' },
-  ]);
+      k.unplaced && { label: 'Thiết bị chưa đặt rack', valueHtml: `${fmtInt(k.unplaced)}<small>thiết bị</small>`, subHtml: 'Đang dùng, chưa có vị trí' },
+      k.omeMissing && { label: 'Máy OME chưa có trong danh sách DC', valueHtml: `${fmtInt(k.omeMissing)}<small>máy</small>`, subHtml: 'Ghép theo service tag' }]),
+    k.hwFaults && { label: 'Máy lỗi phần cứng', tip: 'Máy có trên tủ mà Dell OME báo linh kiện hỏng, ổ đĩa dự báo hỏng hoặc trạng thái CẢNH BÁO trở lên. Không tính vào mức U / điện của tủ.',
+      valueHtml: `${fmtInt(k.hwFaults)}<small>máy</small>`, subHtml: d.hwAt ? `Theo OME lúc ${esc(uiDateTime(d.hwAt))}` : 'Chưa đọc được OME', status: { cls: d.hwWorst, text: UI_LEVELS[d.hwWorst][1] } },
+    (k.strandedW || k.strandedU) && { label: 'Điện kẹt', tip: 'Điện còn dùng được nhưng hết U liền (W), và U còn trống nhưng hết điện (U). Đã trừ chỗ giữ còn hạn.', valueHtml: `${fmtInt(k.strandedW)}<small>W</small>`, subHtml: `${fmtInt(k.strandedU)} U kẹt` },
+    k.expiring && { label: 'Chỗ giữ quá / sắp hết hạn', valueHtml: `${fmtInt(k.expiring)}<small>chỗ</small>`, subHtml: `${fmtInt(k.reservations)} chỗ còn hạn` },
+  ].filter(Boolean));
 }
 
 const rkCageName = (c) => (rkState.site ? c.name : `${c.siteCode} · ${c.name}`);
@@ -173,10 +173,9 @@ function rkFloorHtml(d, admin) {
   const c = d.cages.find(x => x.id === rkState.cage);
   const head = `<div class="rk-floor-head"><div class="panel-title" role="heading" aria-level="2">Sơ đồ khu vực</div>
       ${c ? `${uiSelectField('rkCage', 'Khu vực', rkOpts(d.cages.map(x => [x.id, rkCageName(x)]), c.id))}` : ''}
-      ${admin ? `<span class="rk-actions"><button class="btn btn-secondary btn-sm" type="button" data-rk-cage-add><i data-lucide="plus"></i>Thêm khu vực</button>
-        ${c ? `<button class="btn btn-secondary btn-sm" type="button" data-rk-cage-edit><i data-lucide="pencil"></i>Sửa khu vực</button>
-        <button class="btn btn-ghost btn-sm" type="button" data-rk-cage-del><i data-lucide="trash-2"></i>Xoá khu vực</button>` : ''}</span>` : ''}</div>`;
-  if (!c) return `<section class="panel rk-floor" aria-label="Sơ đồ khu vực">${head}${uiEmpty('Chưa có khu vực. Thêm khu vực để vẽ lưới hàng × cột và gán tủ vào ô.')}</section>`;
+      ${admin ? (c ? uiMoreMenu([{ attr: 'data-rk-cage-add', label: 'Thêm khu vực' }, { attr: 'data-rk-cage-edit', label: 'Sửa khu vực' }, { attr: 'data-rk-cage-del', label: 'Xoá khu vực', danger: true }], 'Thao tác khu vực')
+        : '<button class="btn btn-secondary btn-sm" type="button" data-rk-cage-add><i data-lucide="plus"></i>Thêm khu vực</button>') : ''}</div>`;
+  if (!c) return `<section class="rk-floor" aria-label="Sơ đồ khu vực">${head}${uiEmpty('Chưa có khu vực. Thêm khu vực để vẽ lưới hàng × cột và gán tủ vào ô.')}</section>`;
   const lens = rkState.lens, ov = rkOverlayOf(lens);
   const at = new Map(rkRacks().filter(r => r.cageId === c.id).map(r => [`${r.gridRow},${r.gridCol}`, r]));
   const cells = [`<span class="rk-axis" aria-hidden="true"></span>`, ...Array.from({ length: c.cols }, (_, i) => `<span class="rk-axis" aria-hidden="true">${i + 1}</span>`)];
@@ -197,12 +196,21 @@ function rkFloorHtml(d, admin) {
   const ovNote = RK_LENS_NOTE[lens] + (rkOverlayLens(lens) && ownerScopeActive() ? ' Số theo toàn tổ chức, không áp bộ lọc Owner.' : '')
     + (ov && ov.truncated ? ' Đồ thị quá lớn, số có thể thiếu.' : '');
   const ovState = !rkOverlayLens(lens) || ov ? '' : rkState.ovErr ? uiError(rkState.ovErr, 'data-rk-lens-retry', '', 'Không tải được lớp phủ') : uiLoading();
-  return `<section class="panel rk-floor" aria-label="Sơ đồ khu vực">${head}
+  return `<section class="rk-floor" aria-label="Sơ đồ khu vực">${head}
     <p class="panel-sub">${esc(c.room || 'Chưa ghi phòng')} · ${fmtInt(c.placed)}/${fmtInt(c.rows * c.cols)} vị trí đã gán</p>
     ${lensBar}<p class="muted-sub rk-lens-note">${esc(ovNote)}</p>${ovState}
     <div class="rk-floor-scroll" role="region" tabindex="0" aria-label="${esc(`Sơ đồ ${c.name}, ${c.rows} hàng × ${c.cols} cột`)}">
       <div class="rk-floor-grid" style="grid-template-columns:2rem repeat(${c.cols},132px)">${cells.join('')}</div></div>
     ${loose.length ? `<p class="muted-sub rk-loose">Chưa gán ô: ${loose.map(r => `<button class="btn btn-ghost btn-sm" type="button" data-rk-cell="${r.id}">${esc(r.name)}</button>`).join(' ')}</p>` : ''}</section>`;
+}
+
+/* D1: the verdict names the worst rack and why, so the sentence matches the pill (d.worst = that rack's level): layout errors
+   (overlapping U makes the U level VƯỢT NGƯỠNG at any fill) first, else the measure(s) at the rack's level. Details live in the rack pane. */
+function rkWorstSentence(r) {
+  const why = r.errors.length ? `${fmtInt(r.errors.length)} lỗi vị trí U`
+    : [['U', r.uLevel, r.pctU], ['công suất', r.powerLevel, r.pctPower], ['tải trọng', r.kgLevel, r.pctKg]]
+      .filter(([, lv]) => lv === r.level).map(([t, , p]) => `${t} ${rkPct(p)}`).join(', ');
+  return `${r.name} ${uiLevelWord(r.level)}${why ? `: ${why}` : ''}.`;
 }
 
 /* deep: a ?id= link opens the rack (phones: the sheet). */
@@ -221,18 +229,16 @@ function rkRender(deep) {
         <span class="rk-line"><span>U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}</span>${rkBar(r.pctU, 'U đã dùng')}</span>
         <span class="rk-line"><span>Điện ${r.pctPower === null ? '' : rkPct(r.pctPower)}</span>${rkBar(r.pctPower, 'Công suất')}${rkPowerBadge(r)}</span>${rkHwCount(r)}</span></li>`).join('');
   const k = d.kpis, verdict = racks.length ? uiVerdict(d.worst, `${fmtInt(k.racks)} rack · ${fmtInt(k.freeU)} U trống`,
-    k.high ? `${fmtInt(k.high)} rack ở mức theo dõi trở lên (U hoặc công suất).` : 'Mọi rack còn trong ngưỡng U và công suất.',
-    [...(k.hwFaults ? [`${fmtInt(k.hwFaults)} máy trên tủ lỗi phần cứng theo Dell OME: ${racks.flatMap(r => r.hw.faults.map(f => `${f.name} (${r.name} ${f.uText})`)).slice(0, 3).join(', ')}${k.hwFaults > 3 ? '…' : ''}.`] : []),
+    k.high ? rkWorstSentence(racks[0]) : 'Mọi rack còn trong ngưỡng U và công suất.',
+    [...(k.high > 1 ? [`Còn ${fmtInt(k.high - 1)} rack khác ở mức theo dõi trở lên.`] : []),
+      ...(k.hwFaults ? [`${fmtInt(k.hwFaults)} máy trên tủ lỗi phần cứng theo Dell OME: ${racks.flatMap(r => r.hw.faults.map(f => `${f.name} (${r.name} ${f.uText})`)).slice(0, 3).join(', ')}${k.hwFaults > 3 ? '…' : ''}.`] : []),
       ...(rkCut(d) ? [] : [...(k.unplaced ? [`${fmtInt(k.unplaced)} thiết bị đang dùng chưa có vị trí rack.`] : []), ...(k.omeMissing ? [`${fmtInt(k.omeMissing)} máy Dell OME chưa có trong danh sách thiết bị DC.`] : [])])], 'Kết luận rack và điện') : '';
   mount.innerHTML = `${uiListPage({ verdict: verdict + rkKpis(d), title: 'Sơ đồ &amp; tủ', sub: 'Vị trí và công suất khai tay do quản trị viên nhập; số đo công suất đọc qua Dell OME. Mức: U dùng, công suất so với kW dùng được.',
       bar: rkSiteBar(d, admin),
-      actions: `${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-rk-add><i data-lucide="plus"></i>Thêm rack</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-rk-types><i data-lucide="package-plus"></i>Mẫu thiết bị</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-rk-import><i data-lucide="upload"></i>Nhập từ Excel</button>` : ''}
-        <button class="btn btn-secondary btn-sm" type="button" data-rk-dl="reportPdf"><i data-lucide="file-text"></i>PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-rk-dl="reportXlsx"><i data-lucide="sheet"></i>Excel</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-rk-dl="elevationPdf"><i data-lucide="file-text"></i>Bản vẽ mặt tủ (PDF)</button>
-        <button class="btn btn-ghost btn-sm" type="button" data-rk-reload><i data-lucide="refresh-cw"></i>Tải lại</button>`,
+      actions: `${admin ? '<button class="btn btn-secondary btn-sm" type="button" data-rk-add><i data-lucide="plus"></i>Thêm rack</button>' : ''}
+        ${uiMoreMenu([admin && { attr: 'data-rk-types', label: 'Mẫu thiết bị' }, admin && { attr: 'data-rk-import', label: 'Nhập vị trí từ Excel' },
+          { attr: 'data-rk-dl="reportPdf"', label: 'Báo cáo PDF' }, { attr: 'data-rk-dl="reportXlsx"', label: 'Báo cáo Excel' },
+          { attr: 'data-rk-dl="elevationPdf"', label: 'Bản vẽ mặt tủ (PDF)' }, { attr: 'data-rk-reload', label: 'Tải lại' }], 'Thao tác trang: mẫu, nhập, xuất')}`,
       split: `${rkFloorHtml(d, admin)}<section class="hm-split hm-sheet cp-split rk-split" data-sel-param="id" aria-label="Danh sách rack">
       <div class="hm-list">${rows ? `<ul class="hm-rows" id="rkList" role="listbox" tabindex="0" aria-label="Rack">${rows}</ul>`
         : uiEmpty(admin ? 'Chưa có rack. Bấm “Thêm rack” để khai rack đầu tiên.' : 'Chưa có rack. Quản trị viên khai rack trước.')}
