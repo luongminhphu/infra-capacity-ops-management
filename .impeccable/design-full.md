@@ -200,6 +200,8 @@ miền đang mở, có số việc) + topbar 48 px (tìm Ctrl K, chip nguồn, �
 
 **The Same Row Rule.** Ô nhập cùng hàng phải thẳng hàng dù nhãn dài ngắn khác nhau; nhãn một dòng, chỉ tên + đơn vị.
 
+**The Two Segments Rule.** Nút chọn đoạn có hai kiểu: tab viền `.sim-tab` để đổi trang / khung con, pill `.hm-view` để chọn chế độ xem / lọc trong cùng một khối; không dùng `.btn[aria-pressed]` làm nhóm chọn đoạn.
+
 ## Elevation & Depth
 
 Phẳng. Cấu trúc bằng nét kẻ `line`. `shadow-card` (slate 4 %) chỉ ở theme sáng; lớp nổi (dialog, popover, menu) dùng `--z400`;

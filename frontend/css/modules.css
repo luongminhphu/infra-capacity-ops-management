@@ -1905,8 +1905,7 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .rk-cell .rk-line>span:first-child{flex:0 0 auto;}
 .rk-cell .rk-bar{max-width:none;flex:1 1 100%;}
 .rk-loose{margin-top:var(--space-2);}
-.rk-face{display:flex;gap:var(--space-1);margin-bottom:var(--space-2);}
-.rk-face .btn[aria-pressed="true"]{background:var(--selected-bg);border-color:var(--chart-s1);}
+.rk-face{flex:none;margin-bottom:var(--space-2);}
 .rk-blk.is-passive{border-style:dashed;}
 .rk-blk.is-passive small{color:var(--text-secondary);}
 .rk-blk.is-blank{border-style:dashed;background:transparent;opacity:.6;}
