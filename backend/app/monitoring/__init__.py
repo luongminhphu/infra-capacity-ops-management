@@ -4,14 +4,16 @@
 Read-only rule (CLAUDE.md rule 1): every Zabbix API call is an HTTP POST, so the method is no guard — monitoring/zabbix.py
 sends only the JSON-RPC methods in READ_METHODS and nothing else."""
 from dataclasses import dataclass
+from typing import Tuple
 
 from ..storage import StorageError as MonitoringError  # same error family: the scheduler shows its message as is
 
 KINDS = ("zabbix",)
 KIND_LABELS = {"zabbix": "Zabbix"}
 DEFAULT_API_PATH = "/api_jsonrpc.php"
+DEMO_DEVICE_GROUPS = ("Network switchs", "Firewall devices")
 
-__all__ = ["MonitoringConfig", "MonitoringError", "KINDS", "KIND_LABELS", "DEFAULT_API_PATH"]
+__all__ = ["MonitoringConfig", "MonitoringError", "KINDS", "KIND_LABELS", "DEFAULT_API_PATH", "DEMO_DEVICE_GROUPS"]
 
 
 @dataclass
@@ -29,3 +31,4 @@ class MonitoringConfig:
     api_path: str = DEFAULT_API_PATH
     kind: str = "zabbix"
     origin: str = "ui"
+    device_groups: Tuple[str, ...] = ()   # host groups of network devices (switch / firewall): their hardware items are read

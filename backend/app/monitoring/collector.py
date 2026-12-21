@@ -8,7 +8,8 @@ from typing import Any, Dict, List
 from sqlalchemy.orm import Session
 
 from . import MonitoringConfig, MonitoringError
-from .models import ZbxHost, ZbxItemState, ZbxSourceState
+from .devices import is_empty
+from .models import ZbxDevice, ZbxHost, ZbxItemState, ZbxSourceState
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,14 @@ def read_metrics(cfg: MonitoringConfig, version: str, hosts: List[Dict[str, Any]
         return demo_generator.collect_metrics(cfg, hosts, want_trend)
     from . import zabbix
     return zabbix.collect_metrics(cfg, zabbix.parse_version(version), [h["hostid"] for h in hosts], want_trend, need_trend)
+
+
+def read_devices(cfg: MonitoringConfig, version: str, hosts: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    if cfg.demo:
+        from . import demo_generator
+        return demo_generator.collect_devices(cfg, hosts)
+    from . import zabbix
+    return zabbix.collect_devices(cfg, zabbix.parse_version(version), [h["hostid"] for h in hosts])
 
 
 def _utc(epoch):
@@ -97,6 +106,54 @@ def _sync_metrics(db: Session, cfg: MonitoringConfig, data_hosts: Dict[str, Any]
             db.rollback()
 
 
+def _sync_devices(db: Session, cfg: MonitoringConfig, data_hosts: Dict[str, Any], now: dt.datetime) -> None:
+    """Hardware items of the enabled hosts in cfg.device_groups, after the hosts are committed: replaces zbx_device of the source;
+    any failure keeps the old rows and only lands in devices_note."""
+    row = _state(db, cfg)
+    try:
+        wanted = {g.strip().lower() for g in cfg.device_groups if g.strip()}
+        hosts = [h for h in data_hosts["hosts"] if h["enabled"] and wanted & {g.lower() for g in h["groups"]}]
+        if not wanted:
+            db.query(ZbxDevice).filter_by(source_key=cfg.key).delete(synchronize_session=False)
+            row.devices_at = row.devices_note = None
+            db.commit()
+            return
+        if not hosts:                                  # a typo in the group name must not wipe good rows
+            row.devices_note = f"Không host nào thuộc nhóm thiết bị đã khai: {', '.join(cfg.device_groups)[:200]}."
+            db.commit()
+            return
+        parsed = read_devices(cfg, data_hosts.get("version"), hosts)
+        old = {r.hostid: r for r in db.query(ZbxDevice).filter_by(source_key=cfg.key)}
+        out = []
+        for hid, d in parsed.items():
+            o = old.get(hid)
+            # Identity items report on the heartbeat (lastclock 0 in between): keep the last known value when this round lacks it.
+            keep_ports = o is not None and not d["ports"]["total"] and json.loads(o.ports_json or "{}").get("total")
+            out.append({
+                "source_key": cfg.key, "hostid": hid, "vendor": d["vendor"] or (o and o.vendor), "model": d["model"] or (o and o.model),
+                "firmware": d["firmware"] or (o and o.firmware),
+                "serials_json": o.serials_json if o is not None and not d["serials"] else json.dumps(d["serials"], ensure_ascii=False),
+                "components_json": json.dumps(d["components"], ensure_ascii=False),
+                "ports_json": o.ports_json if keep_ports else json.dumps(d["ports"]),
+                "level": d["level"], "unknown_n": d["unknownN"], "measured_at": _utc(d["measuredAt"])})
+        db.query(ZbxDevice).filter_by(source_key=cfg.key).delete(synchronize_session=False)
+        db.bulk_insert_mappings(ZbxDevice, out)
+        empty, unknown = sum(is_empty(d) for d in parsed.values()), sum(d["unknownN"] for d in parsed.values())
+        notes = ([f"{empty} host thiết bị không có item nào khớp khoá chuẩn."] if empty else []) + \
+                ([f"{unknown} trạng thái cảm biến có chữ lạ, chưa tính mức."] if unknown else [])
+        row.devices_at, row.devices_note = now, " ".join(notes) or None
+        db.commit()
+    except Exception as exc:  # noqa: BLE001 — host sync stays ok, old rows stay
+        db.rollback()
+        msg = str(exc) if isinstance(exc, MonitoringError) else f"Lỗi đọc thiết bị Zabbix: {type(exc).__name__}"
+        logger.warning("Zabbix devices failed for %s: %s", cfg.key, msg)
+        try:
+            _state(db, cfg).devices_note = f"Không đọc được thiết bị: {msg}"[:1000]
+            db.commit()
+        except Exception:  # noqa: BLE001 — the hosts are already committed
+            db.rollback()
+
+
 def _state(db: Session, cfg: MonitoringConfig) -> ZbxSourceState:
     row = db.get(ZbxSourceState, cfg.key)
     if row is None:
@@ -140,5 +197,6 @@ def sync(db: Session, cfg: MonitoringConfig) -> Dict[str, Any]:
         store(db, cfg, data, now)
         db.commit()
         _sync_metrics(db, cfg, data, now)
+        _sync_devices(db, cfg, data, now)
         logger.info("Synced Zabbix %s: %d hosts", cfg.key, len(data["hosts"]))
         return {"key": cfg.key, "ok": True, "hosts": len(data["hosts"])}

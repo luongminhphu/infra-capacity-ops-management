@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from ..shared.identity import norm_mac, norm_serial
 from ..storage.http import JsonClient
 from . import MonitoringConfig, MonitoringError
+from .devices import PLAIN_SEARCH, VALUEMAP_SEARCH, parse_device
 
 READ_METHODS = frozenset({"apiinfo.version", "host.get", "item.get", "trend.get"})
 BATCH = 500
@@ -26,6 +27,8 @@ INVENTORY_FIELDS = ["serialno_a", "macaddress_a"]
 ITEM_FIELDS = ["itemid", "hostid", "key_", "lastvalue", "lastclock"]
 TREND_FIELDS = ["itemid", "clock", "num", "value_max"]
 TREND_BATCH = 50
+MAX_DEVICE_ITEMS = 50000
+DEVICE_BATCH = 20
 TREND_DAYS = 30
 ITEM_KEY_SEARCH = ["vfs.fs.size[", "vfs.fs.dependent.size[", "vm.memory.util", "vm.memory.size[total]"]
 _AVAIL = {"1": "ok", "2": "bad"}
@@ -277,3 +280,26 @@ def collect_metrics(cfg: MonitoringConfig, version: Tuple[int, int], hostids: Li
         trends, error = collect_trends(cfg, version, ids, st.zabbix_trend_budget_seconds, st.zabbix_trend_max_items)
         cut = len(ids) - len(trends)
     return {"items": items, "trends": trends, "cut": cut, "trendError": error}
+
+
+def collect_devices(cfg: MonitoringConfig, version: Tuple[int, int], hostids: List[str]) -> Dict[str, Dict[str, Any]]:
+    """Hardware items of the network device hosts → {hostid: parse_device(items)}. Two item.get per batch: sensor / cluster keys
+    with their valuemap, every other key without it (keeps the response small)."""
+    by_host: Dict[str, List[Dict[str, Any]]] = {h: [] for h in hostids}
+    total = 0
+    for i in range(0, len(hostids), DEVICE_BATCH):
+        for keys, valuemap in ((VALUEMAP_SEARCH, True), (PLAIN_SEARCH, False)):
+            params = {"output": ITEM_FIELDS + ["name", "value_type", "state"], "hostids": hostids[i:i + DEVICE_BATCH], "monitored": True,
+                      "filter": {"status": "0"}, "search": {"key_": keys}, "searchByAny": True, "startSearch": True}
+            if valuemap:
+                params["selectValueMap"] = ["mappings"]
+            result = call(cfg, "item.get", params, version)
+            if not isinstance(result, list):
+                raise MonitoringError("Zabbix trả về danh sách item thiết bị không đúng dạng.")
+            total += len(result)
+            if total > MAX_DEVICE_ITEMS:
+                raise MonitoringError(f"Item thiết bị vượt giới hạn {MAX_DEVICE_ITEMS} — thu hẹp nhóm host thiết bị.")
+            for r in result:
+                if isinstance(r, dict) and str(r.get("hostid")) in by_host:
+                    by_host[str(r["hostid"])].append(r)
+    return {h: parse_device(items) for h, items in by_host.items()}

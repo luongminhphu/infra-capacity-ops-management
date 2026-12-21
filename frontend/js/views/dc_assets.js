@@ -371,6 +371,7 @@ async function dcProfileLoad(id) {
   const box = $('#dcProfile');
   if (!box || dcState.cur !== id) return;
   box.innerHTML = p.error ? uiError(p.error) : dcProfileHtml(p);
+  if (!p.error) dcMeasuredBind(p.measured, id);
   refreshIcons();
 }
 
@@ -419,7 +420,55 @@ function dcProfileHtml(p) {
         <td class="wrap">${esc(o.title)}<span class="muted-sub">${esc([o.vendor, o.contractRef ? `HĐ ${o.contractRef}` : ''].filter(Boolean).join(' · '))}</span></td><td>${dcDate(o.start)} – ${dcDate(o.end)}${o.counted ? '' : `<span class="muted-sub">Không tính (${o.status === 'planned' ? 'dự kiến' : o.status === 'stopped' ? 'đã ngừng' : 'chưa / hết hiệu lực'})</span>`}</td>
         <td class="num">${uiMoney(o.perYear)}</td><td class="num">${uiMoney(o.share)}<span class="muted-sub">÷ ${fmtInt(o.devices)} thiết bị</span></td></tr>`).join('')}</tbody></table></div>
       ${uiNote('Ước tính: giá trị sau VAT quy về một năm (kỳ dưới một năm giữ nguyên), chia đều cho số SN trên khoản; theo SN của chính thiết bị (chưa gồm thành phần), chưa gồm giá mua (Capex).')}`;
-  return `${h('Hồ sơ 360° — đang gánh')}${carry}${h('Phần cứng')}<p>${hw}</p>${h('Sự kiện & sự cố đang mở')}${events}${h('Chi phí')}${money}${dcLifeHtml(p.lifecycle, h)}`;
+  return `${h('Hồ sơ 360° — đang gánh')}${carry}${h('Phần cứng')}<p>${hw}</p>${dcMeasuredHtml(p.measured, h)}${h('Sự kiện & sự cố đang mở')}${events}${h('Chi phí')}${money}${dcLifeHtml(p.lifecycle, h)}`;
+}
+
+/* ZX-3: switch / firewall numbers read by Zabbix, next to the ledger; admin may copy chosen fields into the ledger (preview first). */
+const DC_MATCH = { serial: 'ghép theo SN', name: 'ghép theo tên' };
+function dcMeasuredHtml(M, h) {
+  if (!M) return '';
+  const dev = (d) => {
+    const bad = d.components.filter(c => c.level !== 'ok');
+    const pt = d.ports, speeds = Object.entries(pt.bySpeed || {}).map(([k, v]) => `${esc(k)}: ${fmtInt(v)}`).join(' · ');
+    const sn = d.serials.map(x => `${esc(x.serial)}${x.member != null ? ` (thành viên ${fmtInt(x.member)})` : ''}`).join(', ');
+    return `<li>${d.level ? uiLevelPill(d.level) : uiTag(d.stale ? 'Số đo cũ' : 'Không rõ')} <strong>${esc(d.host || d.hostid)}</strong> ${uiTag(DC_MATCH[d.matchedBy] || 'ghép')}
+      <span class="muted-sub">${esc([d.model, d.firmware, d.vendor].filter(Boolean).join(' · ') || 'Chưa đọc model / firmware')}</span>
+      ${sn ? `<span class="muted-sub">SN: ${sn}</span>` : ''}
+      ${pt.total ? `<span class="muted-sub">${fmtInt(pt.up)} / ${fmtInt(pt.total)} cổng up${speeds ? ` · ${speeds}` : ''}</span>` : ''}
+      ${bad.length ? `<span class="muted-sub">Chưa ổn: ${bad.map(c => `${esc(c.name)} (${esc(c.text)})`).join(', ')}</span>` : ''}
+      <span class="muted-sub">${esc(d.sourceName)} · đọc lúc ${uiDateTime(d.measuredAt)}${d.stale ? ' — số đo cũ quá 24 giờ' : ''}</span></li>`;
+  };
+  const props = M.proposals.length ? `<div class="table-scroll table-scroll-flat"><table class="data-table"><caption class="sr-only">Sổ và số đo</caption>
+      <thead><tr><th>Trường</th><th>Sổ</th><th>Đo được</th></tr></thead><tbody>${M.proposals.map(x =>
+      `<tr><td>${esc(x.label)}</td><td class="wrap">${esc(x.old || '—')}</td><td class="wrap">${esc(x.new)}</td></tr>`).join('')}</tbody></table></div>
+      ${M.canApply ? '<button class="btn btn-sm" type="button" id="dcMeasApply">Cập nhật từ số đo</button>' : ''}` : uiNote('Không có trường nào cập nhật tự động được từ số đo.');
+  return `${h('Thông số đo được (Zabbix)')}<ul class="dc-prof-ev">${M.devices.map(dev).join('')}</ul>${props}`;
+}
+
+function dcMeasuredBind(M, id) {
+  const btn = $('#dcMeasApply');
+  if (!btn || !M) return;
+  btn.onclick = () => {
+    const dlg = uiDialog('dcMeasDlg', { title: 'Cập nhật từ số đo', narrow: true });
+    dlg.body.innerHTML = `<p class="muted-sub">Chọn trường cần ghi vào sổ thiết bị.</p>
+      <div class="dc-meas-opts">${M.proposals.map(x => `<label class="infra-check"><input type="checkbox" data-f="${esc(x.field)}" checked> ${esc(x.label)}: ${esc(x.old || '—')} → <strong>${esc(x.new)}</strong></label>`).join('')}</div>
+      <p id="dcMeasMsg" class="muted-sub" role="status"></p>
+      <div class="src-dialog-actions"><span class="src-spacer"></span><button class="btn btn-ghost" type="button" data-ui-close2>Huỷ</button><button class="btn" type="button" id="dcMeasGo">Áp dụng</button></div>`;
+    dlg.body.querySelector('[data-ui-close2]').onclick = () => dlg.close();
+    $('#dcMeasGo', dlg.el).onclick = async () => {
+      const fields = [...dlg.body.querySelectorAll('input[data-f]:checked')].map(i => i.dataset.f);
+      if (!fields.length) { uiSetStatus('#dcMeasMsg', 'Chọn ít nhất một trường.', 'error'); return; }
+      const expect = Object.fromEntries(M.proposals.filter(x => fields.includes(x.field)).map(x => [x.field, x.new]));
+      const go = $('#dcMeasGo', dlg.el);
+      go.disabled = true;
+      try {
+        await api.dcAssets.applyMeasured(id, { body: { fields, expect } });
+        dlg.close();
+        await dcLoad(); dcRender(); dcSelect(id);
+      } catch (err) { uiSetStatus('#dcMeasMsg', err.message, 'error'); go.disabled = false; }
+    };
+    dlg.open();
+  };
 }
 
 /* DX-6: replacement chain — plan line → Capex → new device. Codes and money only come with the Chi phí permission. */

@@ -168,7 +168,7 @@ function srcFormPayload() {
     Object.assign(p, { apiKey: $('#srcApiKey').value, templates: $('#srcSdpTemplates').value, backfillFrom: $('#srcSdpFrom').value,
       ratePerMin: Number($('#srcSdpRate').value) || undefined, intervalMinutes: Number($('#srcSdpEvery').value) || undefined });
   }
-  if (kind === 'zabbix') Object.assign(p, { apiKey: $('#srcApiKey').value, scheme: $('#srcZbxScheme').value, apiPath: $('#srcZbxPath').value.trim() });
+  if (kind === 'zabbix') Object.assign(p, { apiKey: $('#srcApiKey').value, scheme: $('#srcZbxScheme').value, apiPath: $('#srcZbxPath').value.trim(), deviceGroups: $('#srcZbxDevGroups').value });
   if (kind === 'elastic' || kind === 'pmp') Object.assign(p, { apiKey: $('#srcApiKey').value, scheme: $('#srcZbxScheme').value, ...(kind === 'elastic' ? { basePath: $('#srcFleetPath').value.trim() } : {}) });
   if (kind === 'gestioip') {
     Object.assign(p, { scheme: $('#srcZbxScheme').value, clientName: $('#srcIpamClient').value.trim() || 'DEFAULT', apiPath: $('#srcIpamPath').value.trim(),
@@ -244,6 +244,7 @@ function openSourceDialog(kind, item) {
   $('#srcDomainName').value = v.domainName || '';
   $('#srcZbxScheme').value = v.scheme || 'https';
   $('#srcZbxPath').value = kind === 'zabbix' ? v.apiPath || '/api_jsonrpc.php' : '';
+  $('#srcZbxDevGroups').value = kind === 'zabbix' ? (v.deviceGroups || []).join(', ') : '';
   $('#srcFleetPath').value = kind === 'elastic' ? v.basePath || '' : '';
   srcZbxWarn();
   $('#srcIpamClient').value = v.clientName || '';

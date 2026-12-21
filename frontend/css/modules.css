@@ -1975,3 +1975,5 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .dl-cell.dl-yes{color:var(--status-ok);}
 .dl-cell.dl-no{color:var(--status-bad);font-weight:600;}
 .dl-cell.dl-na,.dl-cell.dl-unknown{color:var(--text-secondary);}
+.dc-meas-opts{display:grid;gap:var(--space-2);margin:var(--space-2) 0;}
+.dc-meas-opts .infra-check{font-size:var(--fs-body);color:var(--text-primary);align-items:flex-start;}

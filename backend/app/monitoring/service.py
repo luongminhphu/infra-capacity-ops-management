@@ -11,9 +11,9 @@ from ..cmdb.query import parse_attrs
 from ..models import utcnow
 from ..shared.levels import LEVEL_RANK, worst
 from ..timeutil import to_iso_utc
+from .devices import STALE_HOURS
 from .models import ZbxHost, ZbxItemState
 
-STALE_HOURS = 24        # an older reading never raises a level (the card says "số đo cũ")
 FREE_SKIP_GB = 50       # a partition with this much free space is fine unless a fill forecast says otherwise
 FULL_DAYS = 30          # "full within" horizon of the forecast
 GIB = 1024 ** 3

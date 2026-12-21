@@ -138,12 +138,12 @@ def test_demo_cases(monkeypatch, db):
     monkeypatch.setattr(demo_generator, "_demo_vms", lambda: vms)
     c = MonitoringConfig(key="d", name="d", host="d", demo=True)
     hosts = demo_generator.collect(c)["hosts"]
-    assert len(hosts) == 18 + 1                                    # 2 of 20 VMs unmonitored + VIP
+    assert len(hosts) == 18 + 1 + 3                                # 2 of 20 VMs unmonitored + VIP + 3 network devices
     assert sum(not h["enabled"] for h in hosts) == 1 and sum(h["discovered"] and h["name"] != h["host"] for h in hosts) == 1
     assert {"bad", "unknown", "ok"} <= {h["available"] for h in hosts}
     assert [h for h in hosts if h["host"] == "vip-demo"][0]["interfaces"][0]["ip"] == "10.1.0.9"
     collector.sync(db, c)
-    assert db.query(ZbxHost).filter_by(source_key="d").count() == 19
+    assert db.query(ZbxHost).filter_by(source_key="d").count() == 22
 
 
 # --- Gate 2 fixes (Z-01b) ---

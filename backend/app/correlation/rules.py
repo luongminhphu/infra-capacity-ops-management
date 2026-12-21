@@ -20,7 +20,7 @@ from ..shared.codes import fnv_code
 from ..timeutil import to_vn_str
 from ..shared.identity import is_noise_ip, norm_mac, short_name, usable_serial
 
-RUNNING = ("host", "ome_device", "storage_controller")        # serial rows proving a device is running
+RUNNING = ("host", "ome_device", "storage_controller", "zbx_device")        # serial rows proving a device is running
 RUN_FAMILIES = {"server": ("virtualization", "hardware"), "storage": ("storage",)}   # source families that can see a ledger group running (S02, Liên thông)
 TOOLS_OK = ("guestToolsRunning",)
 WARRANTY_RULE = {"no_opex": "S10", "opex_before_dell": "S11", "dell_expired_opex_active": "S12", "expired_critical": "S13"}
@@ -69,8 +69,8 @@ def ev(source: str, field_: str, value: Any) -> Dict[str, Any]:
 
 
 SOURCE_NAMES = {"virtualization": "Ảo hoá", "hardware": "Dell OME", "storage": "Storage", "asset": "Sổ thiết bị DC",
-                "finance": "Opex", "ipam": "IPAM", "backup": "NetBackup", "endpoint": "Sophos", "itsm": "ServiceDesk"}
-REF_NAMES = {"host": "vCenter", "ome_device": "Dell OME", "dc_asset": "sổ thiết bị DC"}
+                "finance": "Opex", "ipam": "IPAM", "backup": "NetBackup", "endpoint": "Sophos", "itsm": "ServiceDesk", "monitoring": "Zabbix"}
+REF_NAMES = {"host": "vCenter", "ome_device": "Dell OME", "dc_asset": "sổ thiết bị DC", "zbx_device": "Zabbix"}
 _MODEL_NOISE = re.compile(r"\b(dell|inc|emc|poweredge|hpe|hp|proliant|lenovo|thinksystem|cisco|ucs|nutanix|server)\b")
 
 
@@ -112,7 +112,7 @@ def s01(c, p):
         return None                                     # no asset sheet imported: nothing to compare with
     out = []
     for sk, rows in by_serial(c).items():
-        run = [r for r in rows if r["ref_type"] in RUNNING]
+        run = [r for r in rows if r["ref_type"] in RUNNING and r["attrs"].get("matchedBy") != "name"]   # named in the ledger: S16 reports a serial gap
         if run and not any(r["ref_type"] == "dc_asset" for r in rows):
             r0 = run[0]
             out.append(Finding("S01", "serial", sk, "warn", f"{r0['label'] or sk} ({sk}) đang chạy nhưng chưa có trong sổ thiết bị DC",
@@ -280,6 +280,27 @@ def s15(c, p):
             names = ", ".join(sorted(_ci_name(c, x) for x in cis))
             out.append(Finding("S15", "serial", sk, "info", f"Linh kiện SN {sk} xuất hiện ở {len(cis)} máy: {names}",
                                [ev("Dell OME", "máy", _ci_name(c, x)) for x in sorted(cis)]))
+    return out
+
+
+@rule("S16", "Serial thiết bị khác sổ", "warn", ("asset",))
+def s16(c, p):
+    """Ledger row matched to a Zabbix device by name only, ledger has a serial, and none of the serials Zabbix reads equals it."""
+    measured: Dict[Tuple[str, str], set] = defaultdict(set)
+    for r in c.serials:
+        if r["ref_type"] == "zbx_device":
+            measured[(r["source_key"], r["attrs"]["hostid"])].add(r["serial_key"])
+    out = []
+    for a in c.dc:
+        cid = c.ci_by.get(("dc_asset", a.asset_key))
+        sk = c.canon(a.serial_key or a.serial)
+        if a.removed or not sk or cid is None:
+            continue
+        named = [z for z in c.cis[cid]["attrs"].get("zabbix") or [] if z.get("matchedBy") == "name"]
+        got = sorted(set().union(*(measured[(z["source"], z["hostid"])] for z in named))) if named else []
+        if got and sk not in got:
+            out.append(Finding("S16", "ci", str(cid), "warn", f"{a.device_id or sk}: sổ ghi {sk}, Zabbix đo {', '.join(got)}",
+                               [ev("Sổ thiết bị DC", "serial", sk), ev("Zabbix", "serial", ", ".join(got))], cid))
     return out
 
 

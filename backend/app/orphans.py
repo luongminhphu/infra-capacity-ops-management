@@ -23,7 +23,7 @@ from .correlation.models import NetIface
 from .endpoint.models import EpAlert, EpEndpoint, EpSoftware, EpSourceState, EpVmMatch, EpVmPin
 from .ipam.models import IpamHost, IpamNetwork, IpamSourceState, IpamVlan
 from .itsm.models import ItsmRequest, ItsmSourceState
-from .monitoring.models import ZbxHost, ZbxItemState, ZbxSourceState
+from .monitoring.models import ZbxDevice, ZbxHost, ZbxItemState, ZbxSourceState
 from .std_agents.models import StdAgentHost, StdAgentSourceState
 from .dsfiles.models import DsFileFinding, DsScanState
 from .vlcm.models import VlcmHostState, VlcmSourceState
@@ -80,7 +80,7 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
                    ("Trạng thái nguồn", StdAgentSourceState, "source_key", StdAgentSourceState.kind != "sdp")],
     "flex": [("Linh kiện Flex", FlexComponent, "source_key"), ("Node Flex", FlexNode, "source_key"),
              ("Trạng thái nguồn", FlexSourceState, "source_key")],
-    "monitoring": [("Host Zabbix", ZbxHost, "source_key"), ("Số đo HĐH (Zabbix)", ZbxItemState, "source_key"), ("Trạng thái nguồn", ZbxSourceState, "source_key")],
+    "monitoring": [("Host Zabbix", ZbxHost, "source_key"), ("Số đo HĐH (Zabbix)", ZbxItemState, "source_key"), ("Thiết bị mạng (Zabbix)", ZbxDevice, "source_key"), ("Trạng thái nguồn", ZbxSourceState, "source_key")],
     "ipam": [
         ("IP (IPAM)", IpamHost, "source_key"), ("Network (IPAM)", IpamNetwork, "source_key"), ("VLAN (IPAM)", IpamVlan, "source_key"),
         ("Trạng thái nguồn", IpamSourceState, "source_key"),

@@ -33,8 +33,8 @@ class NetIface(Base):
 
 
 SERIAL_SCOPES = ("device", "component")
-SERIAL_FAMILIES = ("virtualization", "hardware", "storage", "asset", "finance", "ipam")
-SERIAL_REFS = ("host", "ome_device", "ome_disk", "ome_part", "storage_controller", "dc_asset", "opex_asset", "ipam_host")
+SERIAL_FAMILIES = ("virtualization", "hardware", "storage", "asset", "finance", "ipam", "monitoring")
+SERIAL_REFS = ("host", "ome_device", "ome_disk", "ome_part", "storage_controller", "dc_asset", "opex_asset", "ipam_host", "zbx_device")
 IP_SOURCES = ("virtualization", "hardware", "storage", "backup", "ipam", "endpoint")
 IP_ROLES = ("guest", "mgmt", "vmotion", "vsan", "other", "idrac", "data", "backup", "declared")
 
@@ -57,8 +57,8 @@ class SerialIndex(Base):
     __tablename__ = "serial_index"
     __table_args__ = (UniqueConstraint("serial_key", "ref_type", "ref_id", name="uq_serial_index"),
                       CheckConstraint(_in("scope", SERIAL_SCOPES), name="ck_serial_index_scope"),
-                      CheckConstraint(_in("family", SERIAL_FAMILIES), name="ck_serial_index_family"),
-                      CheckConstraint(_in("ref_type", SERIAL_REFS), name="ck_serial_index_ref"),
+                      CheckConstraint(_in("family", SERIAL_FAMILIES), name="ck_serial_index_family_v2"),
+                      CheckConstraint(_in("ref_type", SERIAL_REFS), name="ck_serial_index_ref_v2"),
                       CheckConstraint("last_seen >= first_seen", name="ck_serial_index_seen"))
 
     id = Column(Integer, primary_key=True)
@@ -104,7 +104,7 @@ class IpBinding(Base):
 
 FINDING_RULES = ("S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10", "S11", "S12", "S13", "S14", "S15",
                  "I01", "I02", "I03", "I04", "I05", "I07", "I08", "I09", "I10", "I11", "I12", "X01", "X02", "X03", "X04", "X05", "X06", "X07",
-                 "P01", "P02", "P03", "P04", "P05", "P06", "P07")
+                 "P01", "P02", "P03", "P04", "P05", "P06", "P07", "S16")
 FINDING_LEVELS = ("crit", "bad", "warn", "info")
 FINDING_STATES = ("open", "resolved", "ignored")
 SUBJECT_KINDS = ("serial", "ip", "ci")
@@ -114,7 +114,7 @@ class XcheckFinding(Base):
     """One reconciliation finding; `code` is stable across rounds (rule prefix + FNV-1a of rule | subject).
     Gone → resolved; back again → open with the same code; ignored until a date (then open again)."""
     __tablename__ = "xcheck_finding"
-    __table_args__ = (CheckConstraint(_in("rule", FINDING_RULES), name="ck_xcheck_rule_v4"),
+    __table_args__ = (CheckConstraint(_in("rule", FINDING_RULES), name="ck_xcheck_rule_v5"),
                       CheckConstraint(_in("level", FINDING_LEVELS), name="ck_xcheck_level"),
                       CheckConstraint(_in("state", FINDING_STATES), name="ck_xcheck_state"),
                       CheckConstraint(_in("subject_kind", SUBJECT_KINDS), name="ck_xcheck_subject"),
