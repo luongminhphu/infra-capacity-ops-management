@@ -138,7 +138,7 @@ báo lỗi ngay dưới ô sau khi rời ô.
   có sau lần đồng bộ kế tiếp) và host khai báo ở Kết nối nguồn dữ liệu; phần nào không hợp lệ thì không hiện nút
   (`vcenter/links.py`). Xác nhận / xoá alarm vẫn làm trên vSphere Client — ICO chỉ đọc.
 - **Giao việc / Ai xử lý**: bấm **Giao việc** để giao mục cho một người (ghi nhật ký). Người được giao phải có quyền xem
-  module của mục đó. Chế độ xem: *Cần xử lý · Giao cho tôi · Chưa giao · Đã xong*.
+  module của mục đó. Chế độ xem: *Cần xử lý · Giao cho tôi · Chưa ai nhận · Đã xong*. Một việc có người xử lý khi đã giao trong Inbox, hoặc khi sự cố gắn với nó (chưa đóng) đã được bấm *Nhận xử lý* ở trang Sự cố — cùng nghĩa “chưa ai nhận” với trang Sự cố; trong mỗi mức, việc chưa ai nhận đứng trước. Kết luận đầu trang có mục *Làm trước*: tối đa 3 việc ở mức cao nhất chưa ai nhận, mỗi nguồn một việc trước, việc mới trong 24 giờ và hạn gần trước; bấm để chọn việc đó.
   Mục xấu đi (lên mức cao hơn) sẽ hiện lại.
 - Bộ lọc được nhớ phía máy chủ (`/api/me/prefs`).
 

@@ -304,6 +304,7 @@ function incBind(mount) {
       try {
         await api.incidents.incidentAction(id, action, { body });
         if (action === 'ack' || action === 'resolve') incState.stats = incState.tl30 = null;        // MTTA / MTTR move on ack and resolve
+        if (typeof homeInboxShared !== 'undefined') { homeInboxShared = null; homeRefreshBadges(); }   // the inbox reads who picked up an incident
         renderIncidentsView();
       }
       catch (err) { uiAlert(err.message); }

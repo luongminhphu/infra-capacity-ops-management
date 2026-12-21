@@ -117,7 +117,7 @@ def test_mtta_mttr_per_month_and_source(db):
     assert by_src["health"]["mttrMin"] == 90.0 and by_src["datastore"]["mttrMin"] is None
 
 
-def test_items_resolve_to_ci_and_api_flow(db, admin):  # noqa: F811
+def test_items_resolve_to_ci_and_api_flow(db, admin, monkeypatch):  # noqa: F811
     cid = _ci(db)
     items = [{"source": "health", "level": "bad", "alertKey": "hh|vc1|esx-g5", "title": "Host esx-g5", "detail": "",
               "ci": {"type": "hypervisor_host", "key": "g5vc:esx-g5"}},
@@ -129,11 +129,15 @@ def test_items_resolve_to_ci_and_api_flow(db, admin):  # noqa: F811
     inc = db.query(OpsIncident).one()
     assert inc.ci_id == cid and inc.event_count == 2
 
+    from app import inbox
+    monkeypatch.setattr(inbox, "collect", lambda _db, use_cache=True: (
+        [{**i, "key": i["alertKey"], "links": [], "due": None} for i in items if i["source"] != "spend"], []))
     # sidebar badge of "Sự cố & thay đổi": incidents nobody picked up yet, with their worst level
     assert admin.get("/api/inbox").json()["incidents"] == {"count": 1, "worst": inc.peak_level}
     # inbox items of an incident carry it (Sự cố #N · state · assignee): one record, two views
     linked = [i for i in admin.get("/api/inbox").json()["items"] if i.get("incident")]
-    assert all(i["incident"] == {"id": inc.id, "status": "open", "assignee": None} for i in linked)
+    assert len(linked) == 2 and all(i["incident"] == {"id": inc.id, "status": "open", "assignee": None, "assigneeName": None, "ackedBy": None, "count": 1}
+               for i in linked)
     r = admin.get("/api/incidents?status=active").json()
     assert [i["id"] for i in r["items"]] == [inc.id] and r["items"][0]["ci"]["name"] == "esx-g5"
     d = admin.get(f"/api/incidents/{inc.id}").json()
@@ -148,6 +152,9 @@ def test_items_resolve_to_ci_and_api_flow(db, admin):  # noqa: F811
     assert bad.status_code == 400 and "không tồn tại" in bad.json()["detail"]
     assert admin.post(f"/api/incidents/{inc.id}/assign", json={"assignee": who[0]}).json()["assignee"] == who[0]
     assert admin.get(f"/api/incidents/{inc.id}").json()["assignee"] == who[0]
+    # the inbox reads who picked the incident up (Trang chủ "Chưa ai nhận" = the Sự cố page's "chưa ai nhận")
+    got = next(i["incident"] for i in admin.get("/api/inbox").json()["items"] if i.get("incident"))
+    assert (got["status"], got["assignee"], got["assigneeName"], got["count"]) == ("acked", who[0], ppl[0]["displayName"], 1) and got["ackedBy"]
     assert admin.post(f"/api/incidents/{inc.id}/assign", json={"assignee": ""}).json()["assignee"] is None
     assert admin.post(f"/api/incidents/{inc.id}/resolve", json={"note": "Đã thay PSU"}).json()["status"] == "resolved"
     assert admin.post(f"/api/incidents/{inc.id}/delete").status_code == 422
@@ -157,6 +164,23 @@ def test_items_resolve_to_ci_and_api_flow(db, admin):  # noqa: F811
     assert len(tl["items"]) == 2 and (tl["openWorst"], tl["openCount"]) == ("crit", 2)
     assert admin.get("/api/incidents/999999").status_code == 404
     assert admin.get("/api/incidents/stats?months=2").status_code == 200
+
+
+def test_grouped_inbox_row_finds_incident_of_its_members(db, admin, monkeypatch):  # noqa: F811
+    """A grouped row (snapshot / alarm …) has its own key: its incident is looked up through its members, and it
+    counts as picked up only when every member incident is (open beats acked)."""
+    from app import inbox
+    member = lambda k: {"source": "alarm", "level": "crit", "alertKey": k, "title": k, "detail": "", "ci": {"type": "hypervisor_host", "name": k, "vc": "g5vc"}}
+    ev.run(db, [member("alarm|vc1|a"), member("alarm|vc1|b")], errors=[])
+    a, b = sorted(db.query(OpsIncident).all(), key=lambda i: i.id)
+    admin.post(f"/api/incidents/{a.id}/ack")
+    row = {"key": "grp|alarm", "source": "alarm", "level": "crit", "alertKey": "grp|alarm", "title": "2 alarm", "detail": "", "links": [],
+           "members": ["alarm|vc1|a", "alarm|vc1|b"], "objects": 2, "due": None}
+    monkeypatch.setattr(inbox, "collect", lambda _db, use_cache=True: ([row], []))
+    got = admin.get("/api/inbox").json()["items"][0]["incident"]
+    assert (got["id"], got["status"], got["count"]) == (b.id, "open", 2)
+    admin.post(f"/api/incidents/{b.id}/ack")
+    assert admin.get("/api/inbox").json()["items"][0]["incident"]["status"] == "acked"
 
 
 def test_incident_assignees_scope_and_hidden_source(db, admin):  # noqa: F811

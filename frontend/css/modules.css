@@ -1977,3 +1977,8 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .dl-cell.dl-na,.dl-cell.dl-unknown{color:var(--text-secondary);}
 .dc-meas-opts{display:grid;gap:var(--space-2);margin:var(--space-2) 0;}
 .dc-meas-opts .infra-check{font-size:var(--fs-body);color:var(--text-primary);align-items:flex-start;}
+/* Trang chủ: "Làm trước" — up to 3 items in the verdict aside (HM, 21/12) */
+.hm-first{margin-top:var(--space-2);}
+.hm-first-h{margin:0;font-size:var(--fs-caption);font-weight:600;color:var(--text-secondary);}
+.hm-first ol{margin:var(--space-1) 0 0;padding-left:1.25em;display:grid;gap:var(--space-1);}
+.hm-first li{font-size:var(--fs-body);line-height:var(--lh-body);overflow-wrap:anywhere;}
