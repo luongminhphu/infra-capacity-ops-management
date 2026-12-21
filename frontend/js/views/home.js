@@ -258,8 +258,8 @@ function homeRender() {
       esc(v.text),
       `${v.first.length ? `<div class="hm-first"><p class="hm-first-h">Làm trước</p><ol>${v.first.map(i => `<li><button class="link-btn" type="button" data-home-first="${esc(i.key)}">${
         esc(homeCleanTitle(i.title))}</button> <span class="muted-sub">${esc(i.sourceLabel)}</span></li>`).join('')}</ol></div>` : ''}${v.backlog ? `<p class="hm-lead">${esc(v.backlog)}</p>` : ''}${b && b.available ? `<p class="hm-lead hm-lead-exec">${b.overall ? `Overcommit ${esc(String(b.overall.text || '').toLowerCase())}: ` : ''}${esc(b.headline || '')}${
-        nContention ? ` Riêng ${esc(fmtInt(nContention))} việc nghẽn tài nguyên (VM / host): <button class="link-btn" type="button" data-nav-link="cap-contention">xem nghẽn</button>.` : ''}
-        <button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></p>` : ''}`, 'Kết luận hôm nay')}
+        nContention ? ` Riêng ${esc(fmtInt(nContention))} việc nghẽn tài nguyên (VM / host).` : ''}
+        <span class="hm-lead-links">${nContention ? '<button class="link-btn" type="button" data-nav-link="cap-contention">Xem nghẽn</button> · ' : ''}<button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></span></p>` : ''}`, 'Kết luận hôm nay')}
     <div id="homeAiBrief"></div>
     ${domains}
     ${d.error ? uiError(d.error, 'data-home-refresh') : ''}

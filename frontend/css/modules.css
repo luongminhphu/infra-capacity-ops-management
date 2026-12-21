@@ -1982,3 +1982,4 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .hm-first-h{margin:0;font-size:var(--fs-caption);font-weight:600;color:var(--text-secondary);}
 .hm-first ol{margin:var(--space-1) 0 0;padding-left:1.25em;display:grid;gap:var(--space-1);}
 .hm-first li{font-size:var(--fs-body);line-height:var(--lh-body);overflow-wrap:anywhere;}
+.hm-lead-links{display:block;margin-top:var(--space-1);}
