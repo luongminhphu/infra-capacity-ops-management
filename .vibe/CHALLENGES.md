@@ -9,3 +9,10 @@ Gate 1 (Fable 21/12): BLOCK → sửa plan.
 - C-07 [Minor] F7 bản sao 30 s → incidents.js xoá homeInboxShared + homeRefreshBadges. Accepted.
 - C-08 [Minor] F8 chữ sót + trang-chu.md + huong-dan. Accepted.
 - A1 cắt 300 dòng: Deferred (giới hạn có sẵn; "Hiện N / M" đã báo).
+Gate 2 (Fable 21/12): PASS WITH CONCERNS.
+- C-09 [Minor] F1 KeyError khi sự cố bị gộp giữa hai truy vấn → lọc `in inc_rows`. Fixed.
+- C-10 [Minor] F2 thứ tự hiển thị ≠ thứ tự chọn → sắp mức → chưa ai nhận một lần trong `homeVisibleItems`. Fixed.
+- C-11 [Minor] F3 dòng gộp có member resolved bị coi đã nhận → thứ tự open > resolved > acked. Fixed.
+- C-12 [Minor] F4 Làm trước biến mất khi mức cao nhất đã nhận → lấy mức cao nhất còn việc chưa ai nhận. Fixed.
+- C-13 [Minor] F5 Giao cho tôi bỏ sót dòng gộp (chỉ xét sự cố đại diện). Deferred: cần trả assignee mọi member.
+- Q1 bấm Làm trước xoá lọc tạm, không lưu prefs: cố ý.

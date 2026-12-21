@@ -143,9 +143,11 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
     # the incident an item belongs to, in one query: its detail shows "Sự cố #N · state · who" (one record, two views)
     incs = db.query(OpsIncident).filter(OpsIncident.id.in_(set(incident_of.values()))).all() if incident_of else []
     names = _assignee_names(db, incs)
-    inc_rows = {i.id: {"id": i.id, "status": i.status, "assignee": i.assignee, "assigneeName": names.get(i.assignee, i.assignee),
+    inc_rows = {i.id: {"id": i.id, "status": i.status, "assignee": i.assignee, "assigneeName": names.get(i.assignee),
                        "ackedBy": i.acked_by} for i in incs}
-    handled = {"open": 0, "acked": 1, "resolved": 2}   # a grouped row is picked up only when every member incident is
+    # a grouped row is picked up only when every member incident is: an open one, else a closed one (it no longer covers
+    # the item), stands for the row
+    handled = {"open": 0, "resolved": 1, "acked": 2}
     out, counts = [], {k: 0 for k in inbox.LEVELS}
     for it in items:
         if not inbox.visible(it, user, features):
@@ -157,7 +159,7 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
         if not hidden:
             counts[it["level"]] += 1
         keys = [it["alertKey"], *it.get("members", [])]
-        own = sorted({iid for k in keys if (iid := incident_of.get((it["source"], k)))}, key=lambda x: (handled[inc_rows[x]["status"]], x))
+        own = sorted({iid for k in keys if (iid := incident_of.get((it["source"], k))) in inc_rows}, key=lambda x: (handled[inc_rows[x]["status"]], x))
         iid = own[0] if own else None
         links = it["links"] + ([{"label": f"Sự cố #{iid}", "page": "incidents", "query": f"id={iid}"}] if iid else [])
         out.append({**{k: v for k, v in it.items() if k not in ("role", "feature", "push", "ci", "members")}, "links": links,

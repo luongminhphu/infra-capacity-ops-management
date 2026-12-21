@@ -27,5 +27,6 @@ Schema; endpoint mới; đồng bộ hai chiều người giao Inbox ↔ ngườ
 ## Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| HM-1 | D1–D5 ở `home.js`, D1b `routers/home.py`, F7 `incidents.js`, CSS cuối `modules.css`, docs | Thấp | review |
+| HM-1 | D1–D5 ở `home.js`, D1b `routers/home.py`, F7 `incidents.js`, CSS cuối `modules.css`, docs | Thấp | done |
 ## Hoãn
+- "Giao cho tôi" với dòng gộp chỉ xét sự cố đại diện (C-13); làm khi có người dùng phản ánh, cần backend trả assignee mọi member.

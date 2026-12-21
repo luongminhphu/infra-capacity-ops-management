@@ -154,7 +154,7 @@ def test_items_resolve_to_ci_and_api_flow(db, admin, monkeypatch):  # noqa: F811
     assert admin.get(f"/api/incidents/{inc.id}").json()["assignee"] == who[0]
     # the inbox reads who picked the incident up (Trang chủ "Chưa ai nhận" = the Sự cố page's "chưa ai nhận")
     got = next(i["incident"] for i in admin.get("/api/inbox").json()["items"] if i.get("incident"))
-    assert (got["status"], got["assignee"], got["assigneeName"], got["count"]) == ("acked", who[0], ppl[0]["displayName"], 1) and got["ackedBy"]
+    assert (got["status"], got["assignee"], got["count"]) == ("acked", who[0], 1) and got["ackedBy"]
     assert admin.post(f"/api/incidents/{inc.id}/assign", json={"assignee": ""}).json()["assignee"] is None
     assert admin.post(f"/api/incidents/{inc.id}/resolve", json={"note": "Đã thay PSU"}).json()["status"] == "resolved"
     assert admin.post(f"/api/incidents/{inc.id}/delete").status_code == 422

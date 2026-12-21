@@ -13,6 +13,7 @@ const agState = { days: 120, kind: '', data: null, bound: false };
 const HOME_LEVEL_TONE = { crit: 'crit', bad: 'bad', warn: 'warn', task: 'na', info: 'na' };
 const HOME_LEVEL_TEXT = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', task: 'Chờ xử lý', info: 'Thông tin' };
 const HOME_GROUPS = ['crit', 'bad', 'warn', 'task', 'info'].map(l => [l, UI_GROUP_LABEL[l]]);
+const HOME_RANK = Object.fromEntries(HOME_GROUPS.map(([l], n) => [l, n]));
 const HOME_VIEWS = [['open', 'Cần xử lý'], ['mine', 'Giao cho tôi'], ['unassigned', 'Chưa ai nhận'], ['done', 'Đã xong']];
 /* Who handles an item, one rule for the tabs, the rows and the verdict: the inbox assignee, else whoever picked up
    its open incident ("Nhận" = status acked, the same "chưa ai nhận" as the Sự cố page). Assigned-only incidents still
@@ -20,8 +21,7 @@ const HOME_VIEWS = [['open', 'Cần xử lý'], ['mine', 'Giao cho tôi'], ['una
 function homeHandler(i) {
   if (i.assignee) return { name: i.assignee.displayName, user: i.assignee.username };
   const inc = i.incident;
-  if (!inc || inc.status === 'resolved') return null;
-  return inc.status === 'acked' ? { name: inc.assigneeName || inc.ackedBy || 'đã nhận', user: inc.assignee || '' } : null;
+  return inc && inc.status === 'acked' ? { name: inc.assigneeName || inc.assignee || inc.ackedBy || 'đã nhận', user: inc.assignee || '' } : null;
 }
 const homeMine = (i, me) => !!me && ((i.assignee && i.assignee.username === me) || (!i.assignee && i.incident && i.incident.status !== 'resolved' && i.incident.assignee === me));
 const HOME_SOURCE_PAGE = { capacity: 'dashboard', backup: 'bk-overview', license: 'lic-assess', spend: 'spend-overview' };
@@ -148,7 +148,9 @@ function homeSplitDetail(d) {
 
 function homeVisibleItems() {
   const d = homeState.data, me = currentUser ? currentUser.username : '';
-  return d.items.filter(i => (!homeState.level || i.level === homeState.level) && (!homeState.source || i.source === homeState.source)
+  // nobody's items first inside a level: one order for the rows, the default pick and "next" after E
+  const byLevelNobodyFirst = [...d.items].sort((a, b) => (HOME_RANK[a.level] - HOME_RANK[b.level]) || (!!homeHandler(a) - !!homeHandler(b)));
+  return byLevelNobodyFirst.filter(i => (!homeState.level || i.level === homeState.level) && (!homeState.source || i.source === homeState.source)
     && (homeState.view !== 'mine' || homeMine(i, me))
     && (homeState.view !== 'unassigned' || !homeHandler(i)));
 }
@@ -173,9 +175,11 @@ function homeVerdict(d) {
   };
   // "Làm trước": up to 3 of the worst level nobody handles, new first, then nearest due, else server order;
   // one per source first so 34 backup rows do not fill all three
-  const pool = open.filter(i => i.level === worst && !homeHandler(i))
-    .map((i, n) => [i, n]).sort(([a, x], [b, y]) => (b.fresh - a.fresh) || String(a.due || '9').localeCompare(String(b.due || '9')) || x - y).map(([i]) => i);
-  const seen = new Set(), first = [...pool.filter(i => !seen.has(i.source) && seen.add(i.source)), ...pool].filter((i, n, a) => a.indexOf(i) === n).slice(0, 3);
+  const nobody = open.filter(i => !homeHandler(i)), firstLv = worstOf(nobody);   // a handled worst level does not hide the next one
+  const pool = nobody.filter(i => i.level === firstLv)
+    .sort((a, b) => (b.fresh - a.fresh) || String(a.due || '9').localeCompare(String(b.due || '9')));
+  const seen = new Set(), head = pool.filter(i => !seen.has(i.source) && seen.add(i.source));
+  const first = [...head, ...pool.filter(i => !head.includes(i))].slice(0, 3);
   const backlog = !old.length ? '' : `Đang mở: ${fmtInt(open.length)} việc (${fmtInt(fresh.length)} mới trong 24 giờ, ${fmtInt(old.length)} tồn đọng từ trước: ${sentence(old, worstOf(old))}).`;
   if (!fresh.length) return { tone: HOME_LEVEL_TONE[worst], label: HOME_LEVEL_TEXT[worst], text: 'Không có việc mới trong 24 giờ qua.', backlog, first };
   const lv = worstOf(fresh);
@@ -228,7 +232,7 @@ function homeRender() {
   const unassigned = d.items.filter(i => !i.ack && !homeHandler(i)).length;
   const domains = homeDomainStrip(d);
   const groups = HOME_GROUPS.map(([lvl, label]) => {
-    const lv = items.filter(i => i.level === lvl), all = [...lv.filter(i => !homeHandler(i)), ...lv.filter(i => homeHandler(i))];   // nobody's first
+    const all = items.filter(i => i.level === lvl);
     if (!all.length) return '';
     // A group shows HOME_ROWS rows until "Xem thêm": 100 flat rows are not scannable, least of all on a phone.
     const g = homeState.more[lvl] ? all : all.slice(0, homeRows());
@@ -306,7 +310,7 @@ function homeRenderDetail() {
       ${i.assignee ? `<span>Ai xử lý: <b>${esc(i.assignee.displayName)}</b> (giao bởi ${esc(i.assignee.assignedBy)})</span>` : (i.incident && i.incident.status !== 'resolved' ? '' : '<span>Chưa ai nhận</span>')}
       ${i.ack ? `<span>${i.ack.state === 'done' ? 'Đã đánh dấu xong' : `Đang ẩn tới ${esc(spDateSafe(i.ack.until))}`}</span>` : ''}</div>
     ${i.incident ? `<p class="hm-inc"><a href="#/incidents?id=${esc(String(i.incident.id))}">Sự cố #${esc(String(i.incident.id))}</a>
-      · ${esc({ open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' }[i.incident.status] || i.incident.status)}
+      · ${esc(INC_STATUS[i.incident.status] || i.incident.status)}
       · ${[i.incident.status === 'acked' && i.incident.ackedBy ? `${esc(i.incident.ackedBy)} đã nhận` : i.incident.status === 'open' ? 'chưa ai nhận' : '',
         i.incident.assignee ? `giao cho <b>${esc(i.incident.assigneeName || i.incident.assignee)}</b>` : ''].filter(Boolean).join(' · ')}${
         i.incident.count > 1 ? ` · ${esc(fmtInt(i.incident.count))} sự cố trong việc gộp này` : ''}
@@ -351,7 +355,7 @@ async function homeAck(key, action) {
     if (note === null) return;                      // Huỷ: nothing changes
   }
   await api.home.ackItem({ body: { key, action, days: 7 } });
-  homeInboxShared = null;   // the shared copy predates this change
+  homeInboxInvalidate();   // the shared copy predates this change
   if (inc && note !== false) {
     try { await api.incidents.incidentAction(inc.id, 'resolve', { body: { note } }); }
     catch (err) { uiAlert(`Đã đánh dấu xong, nhưng chưa đóng được sự cố #${inc.id}: ${err.message}`); }
@@ -366,7 +370,7 @@ async function homeAck(key, action) {
 const HOME_BULK_MAX = 200;      // same cap as the API
 async function homeAckMany(keys, action) {
   await api.home.ackItem({ body: { keys, action, days: 7 } });
-  homeInboxShared = null;
+  homeInboxInvalidate();
   if (action !== 'undo') { homeState.selected = ''; homeState.picked.clear(); }
   await renderHomeView();
   if (action !== 'undo') homeUndoToast(keys, `${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'} ${fmtInt(keys.length)} việc.`);
@@ -482,6 +486,8 @@ function homeInboxOpen() {
   }
   return homeInboxShared.p;
 }
+/* After a change the inbox reads (ack, assign, an incident picked up or closed): drop the shared copy, redo the badges. */
+function homeInboxInvalidate() { homeInboxShared = null; homeRefreshBadges(); }
 function homeRefreshBadges() {
   const run = () => homeInboxOpen().then(homeNavBadges).catch(() => { /* badges are optional */ });
   run();
@@ -516,8 +522,6 @@ function homeBind() {
       if (!homeVisibleItems().includes(it)) { homeState.level = ''; homeState.source = ''; homeState.view = 'open'; }
       homeState.more[it.level] = true; homeState.selected = it.key;
       homeRender();
-      const row = $(`#homeMount .hm-row[data-key="${CSS.escape(it.key)}"]`);
-      if (row) row.scrollIntoView({ block: 'nearest' });
       return homeSelect(it.key, !uiSheetMode());
     }
     if ((b = t('[data-home-ai]'))) return homeAiBrief(b);
