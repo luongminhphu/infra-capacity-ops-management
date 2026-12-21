@@ -135,13 +135,19 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
     incident_of = {(src, key): iid for src, key, iid in db.query(OpsEventOpen.source, OpsEventOpen.event_key,
                                                                  OpsEventOpen.incident_id).filter(OpsEventOpen.incident_id.isnot(None))}
     from ..events.models import OpsEvent, OpsIncident
+    from ..events.service import _assignee_names
     from ..models import utcnow
     # "new": opened or got worse in the last 24 h (event store) — page verdicts lead with these, the rest is backlog
     fresh = {(src, key) for src, key in db.query(OpsEvent.source, OpsEvent.event_key).filter(
         OpsEvent.at >= utcnow() - dt.timedelta(hours=24), OpsEvent.transition.in_(("open", "worse"))).distinct()}
     # the incident an item belongs to, in one query: its detail shows "Sự cố #N · state · who" (one record, two views)
-    inc_rows = {i.id: {"id": i.id, "status": i.status, "assignee": i.assignee}
-                for i in db.query(OpsIncident).filter(OpsIncident.id.in_(set(incident_of.values())))} if incident_of else {}
+    incs = db.query(OpsIncident).filter(OpsIncident.id.in_(set(incident_of.values()))).all() if incident_of else []
+    names = _assignee_names(db, incs)
+    inc_rows = {i.id: {"id": i.id, "status": i.status, "assignee": i.assignee, "assigneeName": names.get(i.assignee),
+                       "ackedBy": i.acked_by} for i in incs}
+    # a grouped row is picked up only when every member incident is: an open one, else a closed one (it no longer covers
+    # the item), stands for the row
+    handled = {"open": 0, "resolved": 1, "acked": 2}
     out, counts = [], {k: 0 for k in inbox.LEVELS}
     for it in items:
         if not inbox.visible(it, user, features):
@@ -152,12 +158,13 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
             continue
         if not hidden:
             counts[it["level"]] += 1
-        iid = incident_of.get((it["source"], it["alertKey"]))
-        links = it["links"] + ([{"label": f"Sự cố #{iid}", "page": "incidents", "query": f"id={iid}"}] if iid else [])
         keys = [it["alertKey"], *it.get("members", [])]
+        own = sorted({iid for k in keys if (iid := incident_of.get((it["source"], k))) in inc_rows}, key=lambda x: (handled[inc_rows[x]["status"]], x))
+        iid = own[0] if own else None
+        links = it["links"] + ([{"label": f"Sự cố #{iid}", "page": "incidents", "query": f"id={iid}"}] if iid else [])
         out.append({**{k: v for k, v in it.items() if k not in ("role", "feature", "push", "ci", "members")}, "links": links,
                     "fresh": any((it["source"], k) in fresh for k in keys),
-                    "due": _iso(it["due"]), "incident": inc_rows.get(iid),
+                    "due": _iso(it["due"]), "incident": {**inc_rows[iid], "count": len(own)} if iid else None,
                     "levelLabel": inbox.LEVEL_LABELS[it["level"]], "sourceLabel": inbox.SOURCE_LABELS[it["source"]],
                     "ack": {"state": a.state, "until": _iso(a.until)} if a else None,
                     "assignee": assigned.get(it["key"])})

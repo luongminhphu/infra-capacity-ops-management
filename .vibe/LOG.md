@@ -1,11 +1,4 @@
 # LOG
-- 20/12 ZX plan (thread chỉ đọc), Gate 1 BLOCK → sửa; chủ SP: nút cập nhật có xem trước; bỏ Xormon (bản free).
-- 21/12 Mẫu Zabbix thật (4 host): chỉ switch + firewall; fixture đã che ở `backend/tests/fixtures/zabbix_items_*.json`. Bắt đầu code.
-- 21/12 ZX-2 xong (22 test zabbix_devices). Lệch brief được duyệt: mở rộng CHECK serial_index / xcheck_finding (_v2 / _v5) + RETIRED_CHECKS.
-- 21/12 ZX-1b xong (C-11…C-16): sophos 11 cổng, c9500 29; 51 test zabbix pass.
-- 21/12 Gate 2 ZX-2: C-18…C-20 sửa (31 test zabbix_devices pass).
-- 21/12 ZX-3 xong (khối measured + apply-measured, 28 test); gộp ngưỡng 24 giờ vào devices.FRESH_HOURS; sửa test itsm_fulfil v5.
-- 21/12 Gate 2 ZX-3: C-25…C-30 sửa (39 test pass).
-- 21/12 ZX-4: docs + CLAUDE.md + HISTORY (compact 200→193), xoá brief ZX.
-- 21/12 /simplify: sửa ITEM_SEARCH chết, sysName, gộp 2 ngưỡng 24 giờ (devices.STALE_HOURS + is_fresh, service.py dùng chung), ZbxDevice⋈ZbxHost một truy vấn (builder, index), S16 không tách ref_id, src-zbx, nút hộp thoại src-dialog-actions, gọn kiểm body apply. Bỏ qua (ghi PR): lô 20 host (Gate 2 C-13), upsert thay xoá-chèn zbx_device, gộp loader 3 nơi, apply đi qua save_manual, S01 theo ci_id thay matchedBy, category từ backend ở Liên thông, CHECK family/ref không đánh version.
-- 21/12 /security-review (subagent): không có finding.
+- 21/12 HM plan từ critique P1; đo DEMO: 120 việc mở (38 crit, 34 Backup), 114 có sự cố, 62 sự cố chưa ai nhận, rail Vận hành 77.
+- 21/12 HM-1 tự làm (home.js, home.py, incidents.js, CSS, docs); DEMO: nhận sự cố #3 → Chưa ai nhận 120→116; ui_audit home+incidents 1440/390 sáng+tối sạch.
+- 21/12 Gate 2 PASS WITH CONCERNS: C-09…C-12 sửa, C-13 hoãn. /simplify (4 agent): sửa sort ổn định, chọn Làm trước dễ đọc, homeHandler gọn, `homeInboxInvalidate()` dùng chung 3 chỗ (bỏ qua `ticket`), bỏ scroll thừa, dùng INC_STATUS, một fallback tên. Bỏ qua (ghi PR): tính "người xử lý" ở server (`handler` trên item), service public thay `_assignee_names`, `homeMine` tách khỏi `homeHandler` (cố ý: việc được giao sự cố mà chưa Nhận nằm ở cả Giao cho tôi và Chưa ai nhận).
