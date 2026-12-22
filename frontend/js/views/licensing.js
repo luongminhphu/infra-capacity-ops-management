@@ -216,7 +216,7 @@ async function onLicBodyClick(e) {
   const catCard = e.target.closest('[data-lic-cat]');
   if (catCard) { st.filters.category = st.filters.category === catCard.dataset.licCat ? 'all' : catCard.dataset.licCat; renderLicBody(); return; }
   const tog = e.target.closest('[data-hw-toggle]');
-  if (tog) { const k = tog.dataset.hwToggle; st.hwOpen[k] = !st.hwOpen[k]; renderLicBody(); return; }
+  if (tog) { const k = tog.dataset.hwToggle; st.hwOpen[k] = !st.hwOpen[k]; renderLicBody(); $(`[data-hw-toggle="${CSS.escape(k)}"] .lic-toggle`)?.focus(); return; }
   const btn = e.target.closest('[data-lic-action]');
   if (!btn) return;
   const act = btn.dataset.licAction;

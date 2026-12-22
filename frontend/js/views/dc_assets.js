@@ -55,7 +55,7 @@ function dcKpis(s, d) {
   return uiKpiStrip([
     { label: 'Thiết bị đang dùng', valueHtml: `${fmtInt(active)}<small>thiết bị</small>`, subHtml: `${fmtInt(s.removed - (s.transferred || 0))} đã thanh lý${s.transferred ? ` · ${fmtInt(s.transferred)} luân chuyển HN` : ''} · ${fmtInt(s.linked)} có hợp đồng ghép SN` },
     { label: `Dùng từ ${limit} năm`, valueHtml: `${fmtInt(s.ge5)}<small>thiết bị</small>`, subHtml: `${fmtInt(s.crit)} không còn bảo hành phần cứng`,
-      status: s.crit ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : s.ge5 ? { cls: 'bad', text: 'CẢNH BÁO' } : { cls: 'ok', text: 'AN TOÀN' } },
+      status: uiAgedStatus(s) },
     { label: '3 – 5 năm', valueHtml: `${fmtInt(s['3to5'])}<small>thiết bị</small>`, subHtml: `${fmtInt(s.warn)} sắp đủ ${limit} năm hoặc hết bảo hành / license`,
       status: s.warn ? { cls: 'warn', text: 'THEO DÕI' } : null },
     { label: '≤ 3 năm', valueHtml: `${fmtInt(s.le3)}<small>thiết bị</small>`, subHtml: s.unknown ? `${fmtInt(s.unknown)} thiết bị chưa có ngày đưa vào dùng` : 'Trong vòng đời' },

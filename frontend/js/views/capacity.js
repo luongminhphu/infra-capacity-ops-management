@@ -64,11 +64,18 @@ function renderCapacityKpis() {
   // repeats the badge's number, so the page never reads AN TOÀN next to a CẢNH BÁO badge.
   // Same numbers as the Nghẽn tab: api.contention.report summary (VM + host over threshold, whole organisation). Optional: no data /
   // error -> no cell. One request per minute across re-renders; a newer render wins (gen).
+  let hot = 'VM / host';      // names the counts once the contention report is in (either answer may come first)
+  const nghen = () => `Overcommit ${worst.text.toLowerCase()}, nhưng toàn tổ chức có ${hot} đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk).`;
   const gen = (box.dataset.gen = String(Number(box.dataset.gen || 0) + 1));
   apiShared(api.contention.report, 60000).catch(() => null).then(d => {
     const strip = box.querySelector('.kpi-strip');
     if (!d || !(d.summary.vms || d.summary.hosts) || box.dataset.gen !== gen || !strip) return;
     const s = d.summary, lv = s.level;
+    if (s.hotVms || s.hotHosts) {
+      hot = [s.hotVms && `${fmtInt(s.hotVms)} VM`, s.hotHosts && `${fmtInt(s.hotHosts)} host`].filter(Boolean).join(' và ');
+      const h = box.querySelector('.verdict[data-nghen] h2');
+      if (h) h.textContent = nghen();
+    }
     strip.outerHTML = uiKpiStrip(kpis.concat({
       label: 'Nghẽn tài nguyên', value: fmtInt(s.hotVms + s.hotHosts), sub: `${fmtInt(s.hotVms)} VM · ${fmtInt(s.hotHosts)} host · toàn tổ chức`,
       status: { cls: lv, text: String((UI_LEVELS[lv] || [])[1] || '') } }));
@@ -79,7 +86,8 @@ function renderCapacityKpis() {
     if (!worse.length) return;
     const lv = uiWorst(...worse.map(i => i.level));
     box.querySelector('.verdict').outerHTML = uiVerdict(lv, `Nghẽn tài nguyên ${uiLevelWord(lv)} · overcommit ${worst.text.toLowerCase()}`,
-      `Overcommit ${worst.text.toLowerCase()}, nhưng có VM / host đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk).`, [], 'Kết luận capacity');
+      nghen(), [], 'Kết luận capacity');
+    box.querySelector('.verdict').dataset.nghen = '';
     box.querySelector('.verdict-aside').insertAdjacentHTML('beforeend', '<p class="verdict-evidence"><a class="btn btn-ghost btn-sm" href="#/capacity/contention">Xem nghẽn tài nguyên<i data-lucide="arrow-right"></i></a></p>');
   });
 }

@@ -118,7 +118,8 @@ function markNav() {
   const hasSubs = !!$('#mainNav .nav-sub');   // sub-items carry aria-current="page"; their entry link only marks the branch
   $$('#mainNav .nav-item').forEach(b => on(b, tabsMode || b.classList.contains('nav-sub') ? b.dataset.navLink === activeNavId : !!navEntry && b.dataset.entry === navEntry,
     hasSubs && !tabsMode && !b.classList.contains('nav-sub') ? 'true' : 'page'));
-  uiRevealInNav($('#mainNav .nav-sub.active') || $('#mainNav .nav-item.active'));
+  const sub = $('#mainNav .nav-sub.active');
+  uiRevealInNav(sub && sub.offsetParent ? sub : $('#mainNav .nav-item.active:not(.nav-sub)'));      // phones hide the sub-items
 }
 
 function navPlace(group, entry) {

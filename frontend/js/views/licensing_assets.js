@@ -31,7 +31,7 @@ function renderLicHardware() {
     const versions = [...new Set(g.hosts.map(h => h.esxiVersion || '—'))].join(', ');
     const ha = g.hosts.some(h => h.clusterHa), drs = g.hosts.some(h => h.clusterDrs);
     const head = `<tr class="lic-cluster-row" data-hw-toggle="${esc(key)}">
-      <td><span class="lic-caret">${open ? '▾' : '▸'}</span> <b>${esc(g.cluster)}</b><div class="muted-sub">${esc(g.vcenterKey)}</div></td>
+      <td><button type="button" class="lic-toggle" aria-expanded="${open}"><span class="lic-caret" aria-hidden="true">${open ? '▾' : '▸'}</span> ${esc(g.cluster)}</button><div class="muted-sub">${esc(g.vcenterKey)}</div></td>
       <td>${esc(models)}</td><td>${esc(versions)}</td>
       <td class="num">${g.hosts.length}</td><td class="num">${licNum(sum('sockets'))}</td><td class="num"><b>${licNum(sum('cores'))}</b></td>
       <td class="num">${licNum(sum('threads'))}</td><td class="num">${licNum(sum('ramGB'))}</td><td class="num">${licNum(sum('vmCount'))}</td>
@@ -84,10 +84,10 @@ function renderLicOs() {
         <div><div class="panel-title" role="heading" aria-level="2">VM inventory &amp; phân loại guest OS</div>
           <p class="panel-sub">Nguồn bằng chứng theo thứ tự ưu tiên: Override thủ công → VMware Tools (OS thực tế guest báo về) → Cấu hình VM (guestId đặt lúc tạo, có thể lỗi thời) → Tên VM. Edition Windows Server không lấy được từ vCenter, chỉ có khi override. Độ tin cậy: ${Object.entries(s.byConfidence).map(([k, v]) => `${LIC_CONF_LABEL[k]} ${v}`).join(' · ')}.</p></div>
         <div class="panel-toolbar">
-          <select id="licOsCat" data-lic-filter="category">${opt(LIC_CATEGORY_LABEL, st.filters.category, 'Tất cả phân loại')}</select>
-          <select id="licOsConf" data-lic-filter="confidence">${opt(LIC_CONF_LABEL, st.filters.confidence, 'Mọi độ tin cậy')}</select>
-          <select id="licOsSrc" data-lic-filter="source">${opt(LIC_SOURCE_LABEL, st.filters.source, 'Mọi nguồn')}</select>
-          <select id="licOsCluster" data-lic-filter="cluster"><option value="all">Tất cả cluster</option>${clusters.map(c => `<option value="${esc(c)}"${st.filters.cluster === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
+          <select id="licOsCat" aria-label="Phân loại" data-lic-filter="category">${opt(LIC_CATEGORY_LABEL, st.filters.category, 'Tất cả phân loại')}</select>
+          <select id="licOsConf" aria-label="Độ tin cậy" data-lic-filter="confidence">${opt(LIC_CONF_LABEL, st.filters.confidence, 'Mọi độ tin cậy')}</select>
+          <select id="licOsSrc" aria-label="Nguồn bằng chứng" data-lic-filter="source">${opt(LIC_SOURCE_LABEL, st.filters.source, 'Mọi nguồn')}</select>
+          <select id="licOsCluster" aria-label="Cluster" data-lic-filter="cluster"><option value="all">Tất cả cluster</option>${clusters.map(c => `<option value="${esc(c)}"${st.filters.cluster === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
           <input id="licOsSearch" placeholder="Tìm VM / IP / OS / host…" value="${esc(st.filters.q)}">
           <button class="btn btn-secondary btn-sm" data-lic-action="export-os" type="button">Xuất Excel</button>
           <button class="btn btn-secondary btn-sm hidden" data-ai-act="os" data-ai-gate="os_classify" type="button">AI gợi ý VM chưa rõ</button>

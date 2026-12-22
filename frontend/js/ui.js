@@ -529,17 +529,25 @@ function uiMoreMenu(items, label = 'Thêm thao tác') {      // label: names the
   });
   const items = (wrap) => Array.from(wrap.querySelectorAll('[role="menuitem"]'));
   const open = (btn, at) => {
-    closeAll(btn.closest('.ui-more'));
+    const wrap = btn.closest('.ui-more');
+    closeAll(wrap);
     btn.setAttribute('aria-expanded', 'true'); btn.nextElementSibling.hidden = false;
-    // flip to the right edge when the menu would run past the viewport
-    btn.closest('.ui-more').classList.toggle('ui-more-end', btn.nextElementSibling.getBoundingClientRect().right > document.documentElement.clientWidth);
-    const its = items(btn.closest('.ui-more')); if (its.length) its[at < 0 ? its.length - 1 : 0].focus();
+    // flip to the right edge / above the button when the menu would run past the viewport (sticky bar of a phone sheet)
+    wrap.classList.remove('ui-more-end', 'ui-more-up');
+    const r = btn.nextElementSibling.getBoundingClientRect(), de = document.documentElement;
+    wrap.classList.toggle('ui-more-end', r.right > de.clientWidth); wrap.classList.toggle('ui-more-up', r.bottom > de.clientHeight);
+    const its = items(wrap); if (its.length) its[at < 0 ? its.length - 1 : 0].focus();
   };
   document.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('.ui-more-btn');
     if (btn) { if (btn.getAttribute('aria-expanded') === 'true') closeAll(); else open(btn, 0); return; }
     closeAll();
   });
+  // before the item's own handler: a dialog it opens gives the focus back to the menu button, not to an item that is hidden by then
+  document.addEventListener('click', (e) => {
+    const it = e.target.closest && e.target.closest('.ui-more-item');
+    if (it) it.closest('.ui-more').querySelector('.ui-more-btn').focus({ preventScroll: true });
+  }, true);
   document.addEventListener('keydown', (e) => {
     const wrap = e.target.closest && e.target.closest('.ui-more');
     if (!wrap) return;
@@ -1306,18 +1314,21 @@ function uiVerdictPoints(points) {
 /* Verdict band (MASTER §1): main = status + one sentence; aside = the evidence the KPI strip does not show and the next step.
    Two columns from 1360 px — the band used to stop at 44ch and leave up to 940 px empty on the right (critique 25/11/2026);
    stacked below. HTML arguments are already escaped by the caller. The aside stays empty (no whitespace) when there is
-   nothing to put in it, so the band keeps one column. */
-function uiVerdictInner(metaHtml, h2Html, asideHtml) {
-  return `<div class="verdict-main"><div class="verdict-meta">${metaHtml}</div><h2>${h2Html}</h2></div><div class="verdict-aside">${asideHtml || ''}</div>`;
+   nothing to put in it, so the band keeps one column. mainExtraHtml = what to do first, right under the sentence. */
+function uiVerdictInner(metaHtml, h2Html, asideHtml, mainExtraHtml = '') {
+  return `<div class="verdict-main"><div class="verdict-meta">${metaHtml}</div><h2>${h2Html}</h2>${mainExtraHtml}</div><div class="verdict-aside">${asideHtml || ''}</div>`;
 }
-function uiVerdictBand(cls, metaHtml, h2Html, asideHtml, label) {
-  return `<section class="verdict tone-rule-${esc(cls)}" aria-label="${esc(label || 'Kết luận')}">${uiVerdictInner(metaHtml, h2Html, asideHtml)}</section>`;
+function uiVerdictBand(cls, metaHtml, h2Html, asideHtml, label, mainExtraHtml = '') {
+  return `<section class="verdict tone-rule-${esc(cls)}" aria-label="${esc(label || 'Kết luận')}">${uiVerdictInner(metaHtml, h2Html, asideHtml, mainExtraHtml)}</section>`;
 }
 function uiVerdict(level, meta, sentence, points, label, actionsHtml = '') {
   const [cls, word] = UI_LEVELS[level] || UI_LEVELS.info;
   return uiVerdictBand(cls, `${uiPill(cls, word)}${meta ? `<span>${esc(meta)}</span>` : ''}`, esc(sentence),
     uiVerdictPoints(points) + (actionsHtml ? `<div class="verdict-decision">${actionsHtml}</div>` : ''), label);
 }
+
+/* Devices in use past the age limit (dc_assets summary): one level on Trung tâm dữ liệu → Tổng quan and → Thiết bị. */
+const uiAgedStatus = (s) => { const [cls, text] = UI_LEVELS[s.crit ? 'crit' : s.ge5 ? 'bad' : 'ok']; return { cls, text }; };
 
 /* uiKpiStrip: one joined band of KPIs (label, value, small unit, sub, optional bullet + status pill). */
 function uiKpiStrip(items) {
@@ -1603,16 +1614,19 @@ new MutationObserver((list) => list.forEach(r => r.addedNodes.forEach(n => {
   .observe(document.documentElement, { childList: true, subtree: true });
 document.addEventListener('DOMContentLoaded', () => { uiDateUpgrade(document); uiMoneyHints(document); });
 
+const uiMoneyHintOf = (/** @type {HTMLInputElement} */ el) => (el.dataset.moneyHint ? document.getElementById(el.dataset.moneyHint) : null);
 /* Money box (`<input type="number" data-money>`): a live line below it, "= 1.250.000.000 đ · ≈ 1,25 tỷ đ", so a zero is not
    typed too many or too few. Display only: the box value and its listeners are untouched. */
 function uiMoneyHint(/** @type {HTMLInputElement} */ el) {
-  let h = /** @type {HTMLElement|null} */ (el.nextElementSibling);
-  if (!h || !h.classList.contains('money-hint')) {
+  let h = uiMoneyHintOf(el);
+  if (!h) {
     h = document.createElement('small');
     h.className = 'field-help money-hint';
-    h.id = `ui-money-${++uiDateSeq}`;
-    el.setAttribute('aria-describedby', h.id);
-    el.after(h);
+    h.id = el.dataset.moneyHint = `ui-money-${++uiDateSeq}`;
+    el.setAttribute('aria-describedby', `${h.id} ${el.getAttribute('aria-describedby') || ''}`.trim());
+    // a form grid counts three rows per field (label, box, help): a field with its own help line keeps the amount inside it
+    const help = el.parentElement && el.parentElement.querySelector(':scope > .field-help');
+    if (help) help.prepend(h); else el.after(h);
   }
   const n = Number(el.value);
   const bad = el.validity.badInput || (el.value !== '' && (!Number.isInteger(n) || n < 0))   // VND is whole: '1.250000' is a mistyped thousands dot;
@@ -1670,7 +1684,7 @@ function uiFieldMessage(/** @type {HTMLInputElement} */ el) {
   return 'Giá trị không hợp lệ.';
 }
 function uiFieldCheck(/** @type {HTMLInputElement} */ el) {
-  const moneyBad = el.matches('[data-money]') && el.nextElementSibling?.classList.contains('is-bad');   // the money hint already says it
+  const moneyBad = !!uiMoneyHintOf(el)?.classList.contains('is-bad');   // the money hint already says it
   const bad = el.willValidate && !el.checkValidity();
   if (bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
   const own = el.closest('.date-field')?.querySelector('.field-error');      // a date box already owns its message line
@@ -1746,10 +1760,22 @@ function uiInfo(text, label) {
   return `<button type="button" class="info-tip" popovertarget="${id}" aria-label="${esc(name ? `Giải thích: ${name}` : 'Giải thích')}">`
     + `${UI_INFO_SVG}</button><span class="info-tip-pop" id="${id}" popover role="note">${esc(text)}</span>`;
 }
+/* The ⓘ button inside a <label> would become the label's control: tie the label to its box and name the box by the label text. */
+function uiTipKeepLabel(/** @type {Element} */ el) {
+  const label = el.closest('label');
+  if (!label || label.htmlFor) return;
+  const boxes = /** @type {NodeListOf<HTMLInputElement>} */ (label.querySelectorAll('input:not([type=hidden]), select, textarea'));
+  if (boxes.length !== 1) return;
+  const box = boxes[0], name = (el.textContent || '').replace(/\s+/g, ' ').trim();   // before the ⓘ and its popover are inside
+  if (!box.id) box.id = `ui-fld-${++uiTipSeq}`;
+  label.htmlFor = box.id;
+  if (name && !box.hasAttribute('aria-labelledby') && !box.hasAttribute('aria-label')) box.setAttribute('aria-label', name);
+}
 function uiTipUpgrade(root) {
   (root || document).querySelectorAll('[data-tip]:not([data-tip-on])').forEach(el => {
     el.setAttribute('data-tip-on', '');
     el.removeAttribute('title');                       // one explanation, reachable by everyone
+    uiTipKeepLabel(el);
     el.insertAdjacentHTML('beforeend', uiInfo(el.dataset.tip, el.dataset.tipLabel || el.textContent));
   });
 }

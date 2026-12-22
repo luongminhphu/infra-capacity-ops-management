@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..downloads import attachment
-from ..events import service
+from ..events import assist, service
 from ..models import User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user
@@ -19,7 +19,10 @@ def incidents(status: Optional[str] = Query(default=None, pattern="^(active|open
               level: Optional[str] = Query(default=None, pattern="^(warn|bad|crit)$"),
               source: Optional[str] = Query(default=None, max_length=32), days: Optional[int] = Query(default=None, ge=1, le=400),
               osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return service.list_incidents(db, status, level, source, days, osc)
+    out = service.list_incidents(db, status, level, source, days, osc)
+    for i in out["items"]:
+        i["sig"] = assist.list_sig(i["title"], (i["ci"] or {}).get("name"))      # the page folds the rows with the same problem
+    return out
 
 
 @router.get("/stats", summary="Thống kê sự cố, MTTA và MTTR theo tháng")

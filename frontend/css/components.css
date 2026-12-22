@@ -56,7 +56,8 @@
 
 /* Tables — dense, hairline rules, sticky heading row */
 .table-wrap{overflow-x:auto;max-width:100%;}
-.table-scroll{max-width:100%;overflow:auto;border:1px solid var(--border);border-radius:var(--radius-sm);margin-top:var(--space-3);max-height:560px;}
+.table-scroll{position:relative;max-width:100%;overflow:auto;border:1px solid var(--border);border-radius:var(--radius-sm);margin-top:var(--space-3);max-height:560px;}
+.table-full{max-height:none;}      /* a short settings table: every row on the page, no scroll box */
 .table-scroll-flat{margin-top:0;margin-bottom:var(--space-4);}
 /* Scroll shadows (pure CSS): the edge fades only while more columns are hidden on that side. */
 .table-scroll{--ts-edge:color-mix(in srgb,var(--text-primary) 22%,transparent);
@@ -65,8 +66,9 @@
     linear-gradient(to right,var(--ts-edge),transparent) left center/10px 100% no-repeat scroll,
     linear-gradient(to left,var(--ts-edge),transparent) right center/10px 100% no-repeat scroll;}
 .data-table th,.data-table td{border-bottom:1px solid var(--border-subtle);padding:6px var(--space-2);height:36px;text-align:left;font-size:var(--fs-caption);line-height:var(--lh-caption);white-space:nowrap;font-variant-numeric:var(--numeric-features);vertical-align:middle;}
-.data-table th{position:sticky;top:0;background:var(--bg-surface-2);text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-caption);line-height:var(--lh-micro);cursor:pointer;user-select:none;z-index:2;font-variant-numeric:normal;}
-.data-table th:hover{color:var(--text-primary);}
+.data-table th{position:sticky;top:0;background:var(--bg-surface-2);text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-caption);line-height:var(--lh-micro);z-index:2;font-variant-numeric:normal;}
+.data-table th[data-key]{cursor:pointer;user-select:none;}      /* the whole cell sorts */
+.data-table th[data-key]:hover{color:var(--text-primary);}
 /* td.num is tabular already (base). */
 .data-table th.num{font-variant-numeric:tabular-nums;}
 /* Sortable header: a real button (Enter / Space, focus ring); aria-sort sits on the th. */

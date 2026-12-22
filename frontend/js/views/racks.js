@@ -279,17 +279,21 @@ function rkDetail(open) {
   box.innerHTML = `${uiSheetBar('data-rk-back', 'Về danh sách rack')}
     <div class="rk-head"><div><h3 class="rk-name">${esc(r.name)}</h3><p class="muted-sub">${esc([where, r.cageId && r.location, r.notes].filter(Boolean).join(' · ') || 'Chưa ghi vị trí')}</p></div>
       <div class="rk-actions">${uiPill(r.level, UI_LEVELS[r.level][1])}<button class="btn btn-secondary btn-sm" type="button" data-rk-elev="${r.id}"><i data-lucide="file-text"></i>Bản vẽ tủ này (PDF)</button>${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-rk-place-in="${r.id}"><i data-lucide="plus"></i>Đặt thiết bị</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-rk-item-add="${r.id}"><i data-lucide="package-plus"></i>Thêm thiết bị thụ động</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-rk-edit-rack="${r.id}"><i data-lucide="pencil"></i>Sửa rack</button>
-        ${r.cageId ? `<button class="btn btn-ghost btn-sm" type="button" data-rk-unslot="${r.id}"><i data-lucide="log-out"></i>Bỏ khỏi ô</button>` : ''}
-        <button class="btn btn-ghost btn-sm" type="button" data-rk-del="${r.id}"><i data-lucide="trash-2"></i>Xoá rack</button>` : ''}</div></div>
+        ${uiMoreMenu([{ attr: `data-rk-item-add="${r.id}"`, label: 'Thêm thiết bị thụ động' }, { attr: `data-rk-edit-rack="${r.id}"`, label: 'Sửa rack' },
+          r.cageId && { attr: `data-rk-unslot="${r.id}"`, label: 'Bỏ khỏi ô' }, { attr: `data-rk-del="${r.id}"`, label: 'Xoá rack', danger: true }], 'Thao tác rack')}` : ''}</div></div>
     ${rkState.warn.length ? uiNote(rkState.warn.join(' '), 'warn') : ''}
+    ${r.hw.faults.length ? uiNote(`Lỗi phần cứng (Dell OME): ${r.hw.faults.map(f => `${f.name} ${f.uText}${f.reasons.length ? ` — ${f.reasons[0]}` : ''}`).join('; ')}.`, 'warn') : ''}
+    ${r.errors.length ? `<div class="rk-errors" role="alert"><b>Lỗi vị trí</b><ul>${r.errors.map(e => `<li>${esc(e.text)}</li>`).join('')}</ul></div>` : ''}
     ${uiKpiStrip([
-      { label: 'U đã dùng', valueHtml: `${fmtInt(r.usedU)}<small>/ ${fmtInt(r.uCount)} U</small>`, subHtml: `${rkPct(r.pctU)} · còn ${fmtInt(r.uCount - r.usedU)} U · Trước ${fmtInt(r.usedUFront)} U · Sau ${fmtInt(r.usedURear)} U`, status: r.uLevel !== 'ok' ? { cls: r.uLevel, text: UI_LEVELS[r.uLevel][1] } : null },
+      { label: 'U đã dùng', valueHtml: `${fmtInt(r.usedU)}<small>/ ${fmtInt(r.uCount)} U</small>`, subHtml: `${rkPct(r.pctU)} · còn ${fmtInt(r.uCount - r.usedU)} U · Trước ${fmtInt(r.usedUFront)} U · Sau ${fmtInt(r.usedURear)} U${r.errors.length ? ` · <b>${fmtInt(r.errors.length)} lỗi vị trí</b>` : ''}`, status: r.uLevel !== 'ok' ? { cls: r.uLevel, text: UI_LEVELS[r.uLevel][1] } : null },
       { label: 'Khối trống lớn nhất', tip: 'U trống ở cả mặt trước và mặt sau. U chỉ có thiết bị thụ động một mặt không tính là trống. Tấm che không chiếm U.', valueHtml: `${fmtInt(r.largestFree)}<small>U liền</small>`, subHtml: `Khối trống: ${free}` },
       { label: 'Công suất', tip: 'Tổng công suất từng thiết bị: số khai tay nếu có, không thì số đo qua OME (đỉnh nếu cửa sổ đo ≤ 35 ngày, ngoài ra trung bình).', ...power },
       { label: 'Trần định mức PSU', tip: 'Cộng định mức nguồn của các máy. Chỉ để tham khảo: không dùng để chấm mức.', valueHtml: `${fmtInt(r.ratedSum)}<small>W</small>`, subHtml: 'Chỉ tham khảo' },
     ])}
+    <div class="rk-body"><div id="rkDiagramBox">${rkDiagram(r, admin)}</div>
+      <div class="table-scroll"><table class="data-table rk-table"><thead><tr><th>Thiết bị</th><th>Loại</th><th>Mặt</th><th class="num">U</th><th class="num">Cao (U)</th><th class="num">Công suất (W)</th>
+        <th class="num">Hiện tại / TB / đỉnh (W)</th><th>Phần cứng (OME)</th>${admin ? '<th><span class="sr-only">Sửa</span></th>' : ''}</tr></thead>
+        <tbody>${trs || uiEmptyRow(admin ? 9 : 8, 'Chưa đặt thiết bị.')}</tbody></table></div></div>
     ${rkFeedsHtml(r)}
     ${uiKpiStrip([
       { label: 'Điện còn dùng được', tip: 'Công suất một thiết bị A+B nữa còn thêm được dưới 90 %, tính theo nhánh chặt nhất và đã trừ chỗ giữ còn hạn.', valueHtml: r.freeW === null ? '—' : `${fmtInt(r.freeW)}<small>W</small>`,
@@ -298,13 +302,7 @@ function rkDetail(open) {
       { label: 'Tải sàn', valueHtml: `${fmtNum(r.weightKg, 1)}<small>kg</small>`, status: r.kgLevel ? { cls: r.kgLevel, text: UI_LEVELS[r.kgLevel][1] } : null,
         subHtml: !r.maxKg ? 'Chưa khai tải sàn tối đa' : r.missingWeight ? `Thiếu số của ${fmtInt(r.missingWeight)} thiết bị` : `${rkPct(r.pctKg)} của ${fmtInt(r.maxKg)} kg` },
     ])}
-    ${r.hw.faults.length ? uiNote(`Lỗi phần cứng (Dell OME): ${r.hw.faults.map(f => `${f.name} ${f.uText}${f.reasons.length ? ` — ${f.reasons[0]}` : ''}`).join('; ')}.`, 'warn') : ''}
-    ${r.errors.length ? `<div class="rk-errors" role="alert"><b>Lỗi vị trí</b><ul>${r.errors.map(e => `<li>${esc(e.text)}</li>`).join('')}</ul></div>` : ''}
     ${r.needsSplit.length ? uiNote(`${fmtInt(r.needsSplit.length)} dòng có số lượng > 1 — tách dòng để đặt rack: ${r.needsSplit.map(x => `${x.name} (${x.qty})`).join(', ')}.`, 'warn') : ''}
-    <div class="rk-body"><div id="rkDiagramBox">${rkDiagram(r, admin)}</div>
-      <div class="table-scroll"><table class="data-table rk-table"><thead><tr><th>Thiết bị</th><th>Loại</th><th>Mặt</th><th class="num">U</th><th class="num">Cao (U)</th><th class="num">Công suất (W)</th>
-        <th class="num">Hiện tại / TB / đỉnh (W)</th><th>Phần cứng (OME)</th>${admin ? '<th><span class="sr-only">Sửa</span></th>' : ''}</tr></thead>
-        <tbody>${trs || uiEmptyRow(admin ? 9 : 8, 'Chưa đặt thiết bị.')}</tbody></table></div></div>
     ${rkResHtml(r, admin)}`;
   refreshIcons();
 }
@@ -448,7 +446,7 @@ function rkRackForm(r, prefill = {}) {
       <label class="field"><span>Công suất dùng được (kW)</span><input id="rkfKw" type="number" min="0" max="1000" step="0.1" value="${esc((r && r.powerKw) ?? '')}"><span class="muted-sub" id="rkfKwHint"></span></label>
       ${rkField('rkfWarn', 'Ngưỡng theo dõi (%)', r ? r.warnPct : 80, 'type="number" min="50" max="95" step="1"')}
       ${rkField('rkfNotes', 'Ghi chú', r && r.notes, 'maxlength="500"')}</div>
-    <h4 class="rk-sec">Nhánh điện</h4>
+    <h3 class="rk-sec">Nhánh điện</h3>
     <div class="form-grid-aligned">
       <label class="field sp-span2"><span>Kiểu nhánh</span><select id="rkfMode">${rkOpts(RK_FEED_MODE, r ? r.feedMode : '2n')}</select></label>
       ${rkField('rkfKg', 'Tải sàn tối đa (kg)', r && r.maxKg, 'type="number" min="1" max="5000" step="1"')}</div>

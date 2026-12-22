@@ -111,8 +111,15 @@ function measure() {
       if (s) { await s.click(); await p.waitForTimeout(800); await p.click('#btnSizingRun').catch(() => {}); await p.waitForTimeout(2000); }
     }
     for (const pg of pages) {
-      await p.goto(`${BASE}/#/${pg}`); await p.waitForTimeout(2000);
-      await p.evaluate(t => { document.documentElement.dataset.theme = t; }, theme);
+      await p.goto(`${BASE}/#/${pg}`); await p.evaluate(t => { window.__calmAt = 0; document.documentElement.dataset.theme = t; }, theme);      // before the wait: a theme change redraws the view
+      // measure the loaded page, not its placeholder: a slow tab used to pass because its table was not there yet
+      // (no placeholder for one full second: it can also appear late, when the page's module or data is still on its way)
+      await p.waitForFunction(() => {
+        const busy = !document.querySelector('main') || [...document.querySelectorAll('main .ui-loading, main .chart-loading')].some(e => e.offsetParent);
+        window.__calmAt = busy ? 0 : window.__calmAt || Date.now();
+        return !busy && Date.now() - window.__calmAt >= 1000;
+      }, null, { timeout: 15000, polling: 100 })
+        .catch(() => errs.push(`${w}px ${pg}: còn đang tải sau 15 giây`));
       report[`${pg} @${w}`] = await p.evaluate(measure);
       if (out) await p.screenshot({ path: path.join(out, `${pg.replace(/\//g, '_')}-${theme}-${w}.png`), fullPage: true });
     }

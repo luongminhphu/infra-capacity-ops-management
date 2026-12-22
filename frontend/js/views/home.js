@@ -256,10 +256,11 @@ function homeRender() {
         <button class="link-btn" type="button" data-home-jump>Đến danh sách việc</button>
         ${homeState.aiOn ? '<button class="btn btn-ghost btn-sm" type="button" data-home-ai><i data-lucide="sparkles"></i>AI tóm tắt hôm nay</button>' : ''}`,
       esc(v.text),
-      `${v.first.length ? `<div class="hm-first"><p class="hm-first-h">Làm trước</p><ol>${v.first.map(i => `<li><button class="link-btn" type="button" data-home-first="${esc(i.key)}">${
-        esc(homeCleanTitle(i.title))}</button> <span class="muted-sub">${esc(i.sourceLabel)}</span></li>`).join('')}</ol></div>` : ''}${v.backlog ? `<p class="hm-lead">${esc(v.backlog)}</p>` : ''}${b && b.available ? `<p class="hm-lead hm-lead-exec">${b.overall ? `Overcommit ${esc(String(b.overall.text || '').toLowerCase())}: ` : ''}${esc(b.headline || '')}${
-        nContention ? ` Riêng ${esc(fmtInt(nContention))} việc nghẽn tài nguyên (VM / host).` : ''}
-        <span class="hm-lead-links">${nContention ? '<button class="link-btn" type="button" data-nav-link="cap-contention">Xem nghẽn</button> · ' : ''}<button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></span></p>` : ''}`, 'Kết luận hôm nay')}
+      `${v.backlog ? `<p class="hm-lead">${esc(v.backlog)}</p>` : ''}${b && b.available && b.overall ? `<p class="hm-lead hm-lead-exec">Capacity: overcommit ${esc(String(b.overall.text || '').toLowerCase())}${
+        nContention ? `, ${esc(fmtInt(nContention))} việc nghẽn tài nguyên (VM / host)` : ''}.
+        <span class="hm-lead-links">${nContention ? '<button class="link-btn" type="button" data-nav-link="cap-contention">Xem nghẽn</button> · ' : ''}<button class="link-btn" type="button" data-nav-link="executive">Xem điều hành</button></span></p>` : ''}`, 'Kết luận hôm nay',
+      v.first.length ? `<div class="hm-first"><p class="hm-first-h">Làm trước</p><ol>${v.first.map(i => `<li><button class="link-btn" type="button" data-home-first="${esc(i.key)}">${
+        esc(homeCleanTitle(i.title))}</button> <span class="muted-sub">${esc(i.sourceLabel)}</span></li>`).join('')}</ol></div>` : '')}
     <div id="homeAiBrief"></div>
     ${domains}
     ${d.error ? uiError(d.error, 'data-home-refresh') : ''}
@@ -267,11 +268,11 @@ function homeRender() {
     <section class="hm-split hm-sheet panel${groups ? '' : ' hm-empty'}" aria-label="Inbox" data-sel-param="item">
       <div class="hm-list">
         <div class="hm-toolbar"><div class="hm-views" role="group" aria-label="Chế độ xem">${views}</div>
+          <label class="hm-lvsel"><span class="sr-only">Lọc theo mức</span><select data-home-level-sel>
+          <option value="">Mọi mức</option>${HOME_GROUPS.map(([l, t]) => `<option value="${esc(l)}"${homeState.level === l ? ' selected' : ''}>${esc(HOME_LEVEL_TEXT[l])} (${esc(fmtInt(d.items.filter(i => !i.ack && i.level === l).length))})</option>`).join('')}</select></label>
           <button class="btn btn-ghost btn-sm" type="button" data-home-refresh title="Đọc lại từ mọi module"><i data-lucide="refresh-cw"></i><span class="sr-only">Làm mới</span></button></div>
-        <div class="hm-filters"><label class="hm-lvsel"><span class="sr-only">Lọc theo mức</span><select data-home-level-sel>
-          <option value="">Mọi mức</option>${HOME_GROUPS.map(([l, t]) => `<option value="${esc(l)}"${homeState.level === l ? ' selected' : ''}>${esc(HOME_LEVEL_TEXT[l])} (${esc(fmtInt(d.items.filter(i => !i.ack && i.level === l).length))})</option>`).join('')}</select></label>${
-          homeState.level ? `<button class="chip-x" type="button" data-home-level="">Đang lọc: ${esc(HOME_LEVEL_TEXT[homeState.level])} ✕</button>` : ''}${
-          homeState.source ? `<button class="chip-x" type="button" data-home-source="">Đang lọc: ${esc((d.sources[homeState.source] || {}).label || '')} ✕</button>` : ''}</div>
+        ${homeState.level || homeState.source ? `<div class="hm-filters">${homeState.level ? `<button class="chip-x" type="button" data-home-level="">Đang lọc: ${esc(HOME_LEVEL_TEXT[homeState.level])} ✕</button>` : ''}${
+          homeState.source ? `<button class="chip-x" type="button" data-home-source="">Đang lọc: ${esc((d.sources[homeState.source] || {}).label || '')} ✕</button>` : ''}</div>` : ''}
         ${d.truncated ? `<p class="criteria-status hm-trunc">Hiện ${esc(fmtInt(d.items.length))} / ${esc(fmtInt(d.total))} mục — lọc theo miền để xem hết.</p>` : ''}
         ${homeState.view !== 'done' && bulk.length ? `<div class="hm-bulk"><label><input type="checkbox" data-home-pickall${picked.length === bulk.length ? ' checked' : ''}> Chọn tất cả đang hiện (${esc(fmtInt(bulk.length))})</label>
 ${picked.length ? `<button class="btn btn-secondary btn-sm" type="button" data-home-bulk="snooze">Ẩn 7 ngày ${esc(fmtInt(picked.length))} việc đã chọn</button>

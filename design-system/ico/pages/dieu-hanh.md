@@ -1,6 +1,7 @@
 # Điều hành, tổng quan Capacity / Backup (ghi đè MASTER)
 
-- Mở bằng **khối kết luận** (cùng câu với hộp “Tổng kết — vấn đề & quyết định” của PDF Vận hành).
+- Mở bằng **khối kết luận** (cùng câu với hộp “Tổng kết — vấn đề & quyết định” của PDF Vận hành) — trang Điều hành từ 23/12/2026: câu
+  “Capacity <mức>, nhưng <n cluster / hệ thống> và <mảng> <MỨC>”; dưới câu là tên đối tượng và số sự kiện từng mảng, cột phải là chi tiết capacity; điểm trừ chỉ ở bảng Điểm sức khoẻ.
 - Sau đó: danh sách quyết định **xếp hạng** (số thứ tự = mức ưu tiên, chỉ dùng số khi thật sự là thứ hạng) →
   dải 4 KPI có bullet bar → dự phóng (một đường, ghi chú trực tiếp, dải 80–100 / > 100 %) → small multiples theo cluster.
 - KPI “0 việc” không tô màu xanh cỡ lớn; số 0 dùng mực thường.

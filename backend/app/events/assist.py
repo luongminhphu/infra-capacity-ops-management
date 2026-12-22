@@ -99,6 +99,14 @@ def signature(title: str, *names: Optional[str]) -> str:
     return " ".join(_NUM.sub("#", _LEVELS.sub("", re.sub(r"\([^)]*\)", "", s))).split())
 
 
+def list_sig(title: str, ci_name: Optional[str]) -> str:
+    """Signature for the incident list ("N đối tượng cùng lỗi"): also drops a leading host, FQDN or policy name
+    ("arch01.corp.local: …", "WIN-FS-DAILY: …") of an incident that has no CI, or a CI known by another name. Plain words stay ("Storage: …")."""
+    lead = re.match(r"(?=\w*[\d.-])([\w.-]+): ", title or "")
+    rest = title[lead.end():] if lead else title or ""
+    return signature(rest, ci_name if ci_name and ci_name.lower() in rest.lower() else None)      # one pattern per name: only when it is there
+
+
 # ---------------------------------------------------------------- reading
 def main_event(inc: OpsIncident, events: List[OpsEvent]) -> Optional[OpsEvent]:
     """What the incident is about now: the newest open / worse of its worst event still open; when nothing is open any more, the
@@ -356,7 +364,7 @@ def _event_causes(db: Session, ev: OpsEvent, own: Set[int], up: Dict[int, bool],
             .order_by(OpsEvent.at, OpsEvent.id))
     causes, standing = [], []
     for e in active_events(rows, t, lag):
-        if (e["source"], e["key"]) == (ev.source, ev.event_key):
+        if (e["source"], e["key"]) == (ev.source, ev.event_key) or (e["incidentId"] == ev.incident_id and e["title"] == ev.title):
             continue
         weak = up.get(e["ciId"], False)
         conf = event_confidence(e["at"], e["level"], weak, t, lag)

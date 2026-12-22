@@ -50,7 +50,7 @@ function cmpChips(d) {
 }
 
 function cmpCard(s) {
-  const head = `<h3>${esc(s.label)} <span class="muted-sub ag-desc">${esc(s.desc)}</span></h3>`;
+  const head = `<h2>${esc(s.label)} <span class="muted-sub ag-desc">${esc(s.desc)}</span></h2>`;
   if (!s.configured) return `<div class="ag-card">${head}<div class="ag-big">—</div><div class="muted-sub">Chưa có nguồn: không tính %.</div></div>`;
   const w = (n) => (s.den ? (n * 100 / s.den).toFixed(1) : 0);
   const why = !s.sourceOk ? (s.sourceNote ? `${s.sourceNote}.` : 'Nguồn lỗi: chưa xác định.') : !s.den ? 'Chưa có VM trong mẫu số.' : '';
@@ -68,7 +68,7 @@ function cmpCards(d) {
   const sum = (k) => on.reduce((a, s) => a + s[k], 0);
   const out = d.rows.length - d.total.vms;
   return `<div class="ag-cards">${d.stats.map(cmpCard).join('')}
-    <div class="ag-card"><h3>Ngoài mẫu số</h3><div class="ag-big">${uiNumber(out)}<small> VM</small></div>
+    <div class="ag-card"><h2>Ngoài mẫu số</h2><div class="ag-big">${uiNumber(out)}<small> VM</small></div>
       <div class="muted-sub">Appliance, vCLS, VM mới; ${uiNumber(sum('exempt'))} ô miễn trừ, ${uiNumber(sum('unknown'))} ô chưa xác định.</div></div></div>`;
 }
 

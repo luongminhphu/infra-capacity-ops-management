@@ -246,7 +246,7 @@ function enVerdictHtml(d, parts) {
   const meta = (parts.find(p => p.meta) || {}).meta || { server: 'Máy chủ vật lý', datastore: 'Datastore', cluster: 'Cluster' }[d.type] || 'Đối tượng';
   const sub = ['events', 'score'].map(k => (parts.find(p => p.key === k) || {}).sub).filter(Boolean).join(' · ');
   const rest = d.type === 'cluster' ? [] : real.filter(p => p.lv !== level).map(p => p.text);
-  const sentence = level === 'ok' ? `${enCap(real.map(p => p.text).join('; '))}.` : `Kéo xuống: ${pulled.map(p => p.text).join('; ')}.`;
+  const sentence = `${enCap(pulled.map(p => p.text).join('; '))}.`;
   return uiVerdict(level, meta, sentence, [...(level === 'ok' ? [] : rest), ...(d.type === 'cluster' && sub ? [sub] : [])].map(enCap), `Kết luận ${meta.split(' · ')[0].toLowerCase()}`);
 }
 /* Add a late answer (open events, health score) and redraw the band; the band is created after the breadcrumb when the card had none. */
@@ -731,6 +731,10 @@ const PAL_TYPE = { ip: 'IP', page: 'Trang', action: 'Thao tác', host: 'Host', v
   storage_array: 'Mảng', storage_volume: 'Volume', system: 'Hệ thống', endpoint: 'Endpoint', quote: 'Báo giá', renovation: 'Cải tạo', proposal: 'Tờ trình', vendor: 'NCC',
   payment: 'Đợt thanh toán', docbundle: 'Hồ sơ chứng từ', item: 'Hồ sơ khoản chi' };
 const PAL_ACTIONS = [
+  { label: 'Chẩn đoán lỗi backup', page: 'bk-diagnose' },
+  { label: 'Kiểm tra trước thay đổi', page: 'prechange' },
+  { label: 'Khai cửa sổ bảo trì', page: 'maintenance', admin: true },
+  { label: 'Tra IP', page: 'assets-ip' },
   { label: 'Tạo khoản Opex', page: 'spend-opex', run: () => uiRequire('spend').then(() => spOpenForm()), role: 'editor', feature: 'spend' },
   { label: 'Tạo gói báo giá', page: 'spend-quotes', run: () => uiRequire('spend').then(() => qtOpenForm()), role: 'editor', feature: 'spend' },
   { label: 'Tạo dự án Capex', page: 'spend-capex', run: () => uiRequire('spend').then(() => cpxOpenForm()), role: 'editor', feature: 'spend' },
@@ -745,6 +749,12 @@ const PAL_ACTIONS = [
   { label: 'Xem kết quả quy hoạch tài nguyên', page: 'planning', run: () => typeof runPlanningPreview === 'function' && runPlanningPreview() },
   { label: 'Đồng bộ dữ liệu ngay', run: () => { const b = $('#btnSyncNow'); if (b) b.click(); }, admin: true },
 ];
+
+/* Empty box: the actions of the menu group on screen come first (stable sort, so the order above holds inside each part). */
+function palHereFirst(items) {
+  const here = PAGE_ROUTE[activeNavId]?.group, at = (it) => (here && PAGE_ROUTE[it.action.page]?.group === here ? 0 : 1);
+  return items.sort((a, b) => at(a) - at(b));
+}
 
 function palPages(q) {
   const out = [];
@@ -800,7 +810,7 @@ function openPalette() {
   palPrev.cache.clear();
   $('#palInput').placeholder = uiWide() ? 'Tìm VM theo tên, IP, hostname — hoặc host, serial, datastore, mã, trang…' : 'Tìm VM, IP, host, serial, trang…';
   $('#palInput').value = '';
-  palShow(palRecent().concat(palActions('').concat(palPages('')).slice(0, 12)));
+  palShow(palRecent().concat(palHereFirst(palActions('')).concat(palPages('')).slice(0, 12)));
   dlg.showModal();
   $('#palInput').focus();
 }

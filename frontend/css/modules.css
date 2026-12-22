@@ -73,7 +73,7 @@
 .switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1;}
 .switch .slider{position:absolute;inset:0;border-radius:31px;background:var(--border-strong);transition:background-color .2s ease;}
 .switch .slider::before{content:"";position:absolute;width:27px;height:27px;left:2px;top:2px;border-radius:50%;background:var(--white);box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .2s ease;}
-.switch input:checked + .slider{background:var(--status-ok);}
+.switch input:checked + .slider{background:var(--btn-primary-bg);}
 .switch input:checked + .slider::before{transform:translateX(20px);}
 .switch input:focus-visible + .slider{outline:2px solid var(--btn-primary-bg);outline-offset:2px;}
 .switch input:disabled{cursor:not-allowed;}
@@ -558,6 +558,7 @@ details.sp-more>summary::-webkit-details-marker{display:none;}
 .sp-pane-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);padding:var(--space-3) 0;border-block:1px solid var(--border);margin-bottom:var(--space-3);flex-direction:row-reverse;justify-content:flex-end;}
 /* Destructive text on secondary buttons: sr80 on dark (≈5:1), sr40 on light (≈5:1); #FF0011 on grey failed AA */
 .btn-danger{color:var(--danger-fg);}
+.btn-danger:hover{background:var(--btn-secondary-bg);border-color:currentColor;}   /* the hover fill leaves 4,1:1 on dark */
 /* ── BOM & Cài đặt (PR 5/6) ─ */
 /* File drop zone: native file input stays focusable (sr-only) inside the label → keyboard + screen reader work */
 .dropzone{position:relative;display:grid;grid-template-columns:auto 1fr;gap:2px var(--space-3);align-items:center;padding:var(--space-4);min-height:88px;border:1.5px dashed var(--border-strong);border-radius:var(--radius-md);background:var(--bg-surface-2);cursor:pointer;transition:border-color var(--transition),background-color var(--transition);}
@@ -604,8 +605,10 @@ details.sp-more>summary::-webkit-details-marker{display:none;}
 .bk-size-toolbar{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-3);}
 .bk-size-cell{min-width:150px;}
 .bk-size-bar{display:block;height:6px;margin-top:4px;border-radius:var(--radius-xs);background:var(--track-bg);overflow:hidden;}
-.th-sort{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:2px;min-height:24px;font:inherit;color:inherit;}
-.th-sort:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:2px;}
+.th-sort,.lic-toggle{all:unset;cursor:pointer;min-height:24px;}
+.th-sort:focus-visible,.lic-toggle:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:2px;}
+.th-sort{display:inline-flex;align-items:center;gap:2px;font:inherit;color:inherit;}
+.lic-toggle{font-weight:var(--fw-semibold);}
 .th-sort.on{color:var(--text-primary);}
 /* ── Settings forms (review 17/11, ui-ux-pro-max input-labels / input-helper-text / truncation-strategy) ─
    Every field = 3 rows (label · control · helper) shared across the grid row via subgrid, so controls in one
@@ -1024,7 +1027,8 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .hm-row.has-pick .hm-m{grid-column:3;}
 .hm-pick{grid-row:span 2;margin:1px 0 0;cursor:pointer;}
 .hm-bulk label{display:inline-flex;align-items:center;gap:var(--space-2);}
-.hm-lvsel select{min-width:0;max-width:100%;}
+.hm-lvsel{flex:none;}
+.hm-lvsel select{min-width:0;max-width:100%;width:auto;height:var(--control-h-sm);}
 .hm-trunc{margin:0;padding:var(--space-2) var(--space-4);}
 
 .hm-ev-card{display:inline-block;padding:0 var(--space-3) var(--space-2) calc(18px + var(--space-3) * 2);font-size:var(--fs-body-sm);color:var(--text-brand);}
@@ -1037,7 +1041,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .chg-hour { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; min-width: 0; }
 .chg-bar { display: flex; align-items: flex-end; width: 100%; min-height: 2px; background: var(--border-strong); border-radius: 2px 2px 0 0; overflow: hidden; }
 .chg-bar i { display: block; width: 100%; background: var(--status-crit); }
-.chg-hour small { font-size: 10px; line-height: 1.4; color: var(--text-tertiary); }
+.chg-hour small { font-size: var(--fs-caption); line-height: 1.4; color: var(--text-tertiary); }
 
 /* Sizing (T-31): analysis charts fold under the verdict; the summary reads like the section titles above it. */
 .sz-charts-fold{margin:var(--space-4) 0 var(--space-3);}
@@ -1455,8 +1459,9 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 .ui-more-list{position:absolute;inset-inline-start:0;top:calc(100% + var(--space-1));z-index:30;min-width:180px;display:flex;flex-direction:column;padding:var(--space-1);background:var(--bg-surface);border:1px solid var(--border-strong);border-radius:var(--radius-md);box-shadow:var(--z400);}
 .ui-more-end .ui-more-list{inset-inline-start:auto;inset-inline-end:0;}
 .ui-more-list[hidden]{display:none;}
-.src-dialog-actions .ui-more-list{top:auto;bottom:calc(100% + var(--space-1));}
+.src-dialog-actions .ui-more-list,.ui-more-up .ui-more-list{top:auto;bottom:calc(100% + var(--space-1));}
 .ui-more-item{display:block;width:100%;min-height:var(--control-h-sm);padding:var(--space-1) var(--space-3);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-primary);font:inherit;font-size:var(--fs-body-sm);text-align:start;cursor:pointer;white-space:nowrap;}
+@media (max-width:1023px){.ui-more-item{min-height:44px;}}
 .ui-more-item.btn-danger{color:var(--danger-fg);}
 .ui-more-item:hover,.ui-more-item:focus-visible{background:var(--bg-surface-2);}
 .ui-more-item:focus-visible{outline:2px solid var(--text-brand);outline-offset:-2px;}
@@ -1609,7 +1614,7 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .ag-chips{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-3);}
 .ag-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--space-3);margin-bottom:var(--space-4);}
 .ag-card{display:grid;gap:var(--space-1);align-content:start;padding:var(--space-3);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);}
-.ag-card h3{margin:0;font-size:var(--fs-caption);line-height:var(--lh-caption);font-weight:var(--fw-semibold);color:var(--text-secondary);}
+.ag-card h2{margin:0;font-size:var(--fs-caption);line-height:var(--lh-caption);font-weight:var(--fw-semibold);color:var(--text-secondary);}
 .ag-card .ag-desc{display:block;margin:0;}
 .ag-card .pill{justify-self:start;}
 .ag-table .ag-vm .sr-inline{display:block;}
@@ -1671,6 +1676,8 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 /* Backup → Chẩn đoán: 14-day strip of failed jobs per day (bar height is a % of the busiest day). */
 .bkd-days{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(15,minmax(0,1fr));gap:var(--space-1);align-items:end;height:120px;}
 .bkd-day{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:var(--space-1);height:100%;min-width:0;}
+.bkd-day-plot{flex:1 1 0;min-height:0;width:100%;padding-top:var(--lh-micro);box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;}      /* the bar's % is of this box, not of the column with its labels; the padding holds the number over a full bar */
+.bkd-day-plot>*{flex:none;}
 .bkd-day-bar{display:block;width:100%;min-height:2px;background:var(--border-strong);border-radius:var(--radius-sm) var(--radius-sm) 0 0;}
 .bkd-day.is-current .bkd-day-bar{background:var(--brand);}
 .bkd-day-n,.bkd-day-l{font-size:var(--fs-caption);line-height:var(--lh-micro);color:var(--text-secondary);}
@@ -1988,11 +1995,13 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .dl-cell.dl-na,.dl-cell.dl-unknown{color:var(--text-secondary);}
 .dc-meas-opts{display:grid;gap:var(--space-2);margin:var(--space-2) 0;}
 .dc-meas-opts .infra-check{font-size:var(--fs-body);color:var(--text-primary);align-items:flex-start;}
-/* Trang chủ: "Làm trước" — up to 3 items in the verdict aside (HM, 21/12) */
+/* Trang chủ: "Làm trước" — up to 3 items under the verdict sentence, three across from 1024 px */
 .hm-first{margin-top:var(--space-2);}
 .hm-first-h{margin:0;font-size:var(--fs-caption);font-weight:600;color:var(--text-secondary);}
 .hm-first ol{margin:var(--space-1) 0 0;padding-left:1.25em;display:grid;gap:var(--space-1);}
 .hm-first li{font-size:var(--fs-body);line-height:var(--lh-body);overflow-wrap:anywhere;}
+.hm-first .link-btn{text-align:start;vertical-align:top;}   /* top, so the number sits on the first line of a wrapped title */
+@media (min-width:1024px){.hm-first ol{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2) var(--space-5);}}
 .hm-lead-links{display:block;margin-top:var(--space-1);}
 
 /* Lưu trữ dữ liệu: khung Cảnh báo dung lượng CSDL (retention.js) — danh sách cảnh báo + lưới ngưỡng 6 ô. */
@@ -2007,3 +2016,5 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .inc-assist{margin-top:var(--space-4);}
 .inc-assist h5{margin:var(--space-3) 0 0;font-size:var(--fs-caption);font-weight:var(--fw-semibold);color:var(--text-secondary);}
 .inc-assist .home-item-main{overflow-wrap:anywhere;}
+
+#reclaimMount>.insight-box{margin-bottom:var(--space-4);}

@@ -5,9 +5,9 @@
    ========================================================= */
 const HS_LV = (lv) => uiLevelPill(lv);
 
-function hsTop(x) {
+function hsTop(x) {      // plain text: the caller escapes
   const top = x.components.filter(c => c.deduction > 0).sort((a, b) => b.deduction - a.deduction).slice(0, 2);
-  return top.map(c => `${esc(c.label)} −${uiNumber(c.deduction, 1)}`).join(' · ') || 'Không có điểm trừ';
+  return top.map(c => `${c.label} −${uiNumber(c.deduction, 1)}`).join(' · ') || 'Không có điểm trừ';
 }
 
 function hsBreakdownHtml(x) {
@@ -31,7 +31,7 @@ async function renderHealthScores() {
   const table = (rows, kind) => `<div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}</th>
       <th class="num">Điểm</th><th>90 ngày</th><th>Trừ nhiều nhất</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="infra-row" tabindex="0" data-hs-open="${kind}|${i}">
       <td>${HS_LV(x.level)}</td><td>${kind === 'cluster' ? uiEntityLink('cluster', x.name, x.vcenterKey, false) : `<b>${esc(x.code)}</b>`}<span class="muted-sub">${esc(kind === 'cluster' ? x.vcenterKey : x.name)} · ${uiNumber(x.vms)} VM</span></td>
-      <td class="num"><b>${uiNumber(x.score, 1)}</b></td><td>${uiSpark((x.trend || []).map(p => p[1]), { label: 'Xu hướng 90 ngày', min: 0, max: 100 })}</td><td>${hsTop(x)}</td></tr>`).join('') || uiEmptyRow(5, 'Chưa có dữ liệu.')}</tbody></table></div>`;
+      <td class="num"><b>${uiNumber(x.score, 1)}</b></td><td>${uiSpark((x.trend || []).map(p => p[1]), { label: 'Xu hướng 90 ngày', min: 0, max: 100 })}</td><td>${esc(hsTop(x))}</td></tr>`).join('') || uiEmptyRow(5, 'Chưa có dữ liệu.')}</tbody></table></div>`;
   mount.innerHTML = `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Điểm sức khoẻ</div>
       <p class="panel-sub">0–100 từ sự kiện và sự cố đang mở: Capacity & storage 20, Nghẽn 15, Cấu hình 10, Vòng đời 15, Backup & DR 20, Phần cứng 10, Sự cố 10.
         ≥ 85 an toàn · ≥ 70 theo dõi · ≥ 50 cảnh báo. Thấp nhất trước; bấm một dòng để xem từng điểm trừ.</p></div></div>

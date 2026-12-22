@@ -186,6 +186,10 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   - **Hai cột từ 1360 px** (critique 25/11/2026: khối dừng ở 44ch, bỏ trống tới 940 px bên phải): trái = trạng thái + câu;
     phải (vạch mảnh ngăn) = ý bằng chứng + **việc cần làm tiếp** (nút "Xử lý N việc mở", cùng số với badge menu). Hẹp hơn:
     xếp dọc. Mọi trang dựng qua `uiVerdict` / `uiVerdictBand` (`ui.js`); không viết HTML khối kết luận bằng tay.
+  - **Danh sách việc làm ngay nằm ở cột chính** (tham số `mainExtraHtml`, ngay dưới câu: Trang chủ dùng cho *Làm trước*, Điều hành cho nguyên nhân),
+    cột phải chỉ còn bối cảnh. Nguồn: critique 23/12/2026 (việc cần làm bị đẩy xuống dưới màn hình đầu).
+  - **Câu kết luận nói đúng một ý**: điểm nặng nhất, nêu tên đối tượng, tối đa khoảng 90 ký tự; các điểm khác là ý phụ, xếp nặng trước.
+    Mức nhẹ hơn mức của pill chỉ làm vế phụ (“Capacity an toàn, nhưng …”), không làm ý chính. Nguồn: critique 23/12/2026.
   - **Không nói số hai lần**: ý trong khối kết luận chỉ mang thứ dải KPI ngay dưới chưa có (nguyên nhân, xu hướng, việc cần làm);
     con số đã có ô KPI thì để ở ô KPI. Cùng một đối tượng đếm theo hai cách thì ghi rõ danh từ ("17 VM có snapshot · 12 tồn lâu").
 - Co giãn theo **container query** cho khối; breakpoint trang chỉ còn 640 và 1024. Nguồn: `modern-web-guidance` “size-aware-styling”.

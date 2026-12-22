@@ -138,7 +138,7 @@ báo lỗi ngay dưới ô sau khi rời ô.
   có sau lần đồng bộ kế tiếp) và host khai báo ở Kết nối nguồn dữ liệu; phần nào không hợp lệ thì không hiện nút
   (`vcenter/links.py`). Xác nhận / xoá alarm vẫn làm trên vSphere Client — ICO chỉ đọc.
 - **Giao việc / Ai xử lý**: bấm **Giao việc** để giao mục cho một người (ghi nhật ký). Người được giao phải có quyền xem
-  module của mục đó. Chế độ xem: *Cần xử lý · Giao cho tôi · Chưa ai nhận · Đã xong*. Một việc có người xử lý khi đã giao trong Inbox, hoặc khi sự cố gắn với nó (chưa đóng) đã được bấm *Nhận xử lý* ở trang Sự cố — cùng nghĩa “chưa ai nhận” với trang Sự cố; trong mỗi mức, việc chưa ai nhận đứng trước. Kết luận đầu trang có mục *Làm trước*: tối đa 3 việc ở mức cao nhất chưa ai nhận, mỗi nguồn một việc trước, việc mới trong 24 giờ và hạn gần trước; bấm để chọn việc đó.
+  module của mục đó. Chế độ xem: *Cần xử lý · Giao cho tôi · Chưa ai nhận · Đã xong*. Một việc có người xử lý khi đã giao trong Inbox, hoặc khi sự cố gắn với nó (chưa đóng) đã được bấm *Nhận xử lý* ở trang Sự cố — cùng nghĩa “chưa ai nhận” với trang Sự cố; trong mỗi mức, việc chưa ai nhận đứng trước. Ngay dưới câu kết luận đầu trang là mục *Làm trước*: tối đa 3 việc ở mức cao nhất chưa ai nhận, mỗi nguồn một việc trước, việc mới trong 24 giờ và hạn gần trước; bấm để chọn việc đó.
   Mục xấu đi (lên mức cao hơn) sẽ hiện lại.
 - Bộ lọc được nhớ phía máy chủ (`/api/me/prefs`).
 
@@ -169,7 +169,8 @@ và theo cluster (cùng engine với PDF).
 **Tìm kiếm chung (Ctrl + K hoặc nút *Tìm* trên thanh trên cùng)**:
 - Tìm được: host, VM (theo tên, IP, hostname guest), client backup, mọi mã nghiệp vụ (OPX / CPX / HD / BG / CTVP / TT,
   theo mã hoặc tên), nhà cung cấp (tên, tên viết tắt, tên gọi khác), mọi trang.
-- Có sẵn thao tác nhanh: tạo Opex, tạo gói báo giá, tạo dự án cải tạo, xem kết quả quy hoạch, đồng bộ.
+- Có sẵn thao tác nhanh: tạo Opex, tạo gói báo giá, tạo dự án cải tạo, xem kết quả quy hoạch, đồng bộ, chẩn đoán lỗi backup,
+  kiểm tra trước thay đổi, khai cửa sổ bảo trì, tra IP. Chưa gõ gì thì thao tác của khu vực đang mở đứng trước.
 - Kết quả lọc theo quyền: người không có vai trò Chi phí không thấy mã chi phí.
 - Mở mã nào là vào đúng chi tiết của mã đó.
 - **Tra cứu nhanh VM**: gõ tên VM, IP (cả IP phụ của NIC thứ hai, mạng backup…) hoặc hostname trong HĐH (đủ FQDN hay tên
@@ -1235,7 +1236,7 @@ phần kết luận / đề xuất của báo cáo.
 3. **Nguyên nhân lỗi** — mã lỗi NetBackup gom theo đầu mối xử lý: kết nối client / mạng, dữ liệu trên
    client, storage / media, snapshot / ảo hoá, cửa sổ backup / huỷ job, cấu hình policy (kèm hướng xử lý).
 4. **Policy** — đang bật nhưng không chạy trong 48 giờ, tỷ lệ lỗi cao, policy đang tắt.
-5. **Disk pool** — cảnh báo 80 %, nghiêm trọng 90 %, hoặc dự kiến chạm high-water trong 30 ngày
+5. **Disk pool** — cảnh báo 80 %, nghiêm trọng 90 %, hoặc dự kiến chạm ngưỡng high-water trong 30 ngày
    (hồi quy tuyến tính 30 ngày lịch sử); volume DOWN → nghiêm trọng.
 6. **Job chạy / chờ quá lâu** (12 giờ / 4 giờ), **tràn cửa sổ backup** (job đêm kết thúc sau 7:00).
 7. **Bản sao DR** — tỷ lệ thành công job duplication / replication (SLP).
@@ -1448,6 +1449,7 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   **License vSphere chưa dùng** (từ 14/12/2026, khi bật tính năng License): key đã đọc từ vCenter, đã dùng = 0, không host gán, không phải dùng thử (key đã hết hạn còn nằm trong vCenter cũng vào đây) —
   một dòng mỗi key (gộp Linked Mode), ghi đơn vị, tổng và hạn. Chỉ là ứng viên: key dự phòng hoặc mua trước cho đợt mở rộng cũng có thể chưa dùng.
   Không gắn tiền, không vào KPI và bảng theo hệ thống, ẩn khi bật bộ lọc Owner.
+  Năm chưa có đơn giá showback: trang nêu số đề xuất theo loại, ô tiền ghi “—” (không ghi 0 đ), kèm đường dẫn tới chỗ nhập đơn giá.
 - **File mồ côi trên datastore** (từ 14/12/2026, mặc định tắt, bật theo từng vCenter): ba loại ứng viên — *VMDK mồ côi* (đĩa không VM nào dùng),
   *Delta snapshot sót* (`-000001.vmdk` không còn trong chuỗi snapshot) và *Thư mục VM chưa đăng ký* (có `.vmx` không thuộc VM nào). Chỉ liệt kê,
   ICO không xoá / di chuyển / unregister; không gắn tiền, không vào KPI, không vào bảng theo hệ thống, ẩn khi bật bộ lọc Owner. Cỡ là **tối đa**
@@ -1864,6 +1866,8 @@ Menu **Vận hành → Sự cố** (`#/incidents`, chi tiết `#/incidents?id=<s
 - **Inbox**: mục có sự kiện đang mở thêm nút *Sự cố #N* mở thẳng sự cố đó; nội dung và cách hiện của Inbox không đổi.
 - **Thống kê 6 tháng** (theo tháng giờ Việt Nam, theo nguồn, theo hệ thống của VM): số sự cố, số vượt ngưỡng, chưa đóng,
   **MTTA** (mở → nhận) và **MTTR** (mở → đóng); 10 đối tượng nhiều sự cố nhất.
+- **Gộp dòng cùng lỗi**: trong một mức, từ 3 sự cố cùng nguồn, cùng lỗi, cùng trạng thái và cùng người được giao thì danh sách hiện
+  dòng đầu và nút *Xem thêm N đối tượng cùng lỗi*. Sự cố chập chờn luôn đứng riêng; số đếm và file Excel vẫn tính từng sự cố.
 - **Bộ lọc**: trạng thái, mức, nguồn, thời gian mở; bộ lọc Owner giữ sự cố của VM thuộc hệ thống đã chọn và của host / datastore /
   cluster mà các VM đó chạy trên.
 - **Thẻ đối tượng** có mục *Timeline sự kiện* (`GET /api/ci/{id}/timeline`).
@@ -2282,7 +2286,7 @@ API (admin): `GET /api/settings/anomaly`, `PUT /api/settings/anomaly` `{sensitiv
 
 ### Backup → Chẩn đoán lỗi
 
-Trang có heatmap client × ngày (cùng số với cột 14 ngày, 30 client lỗi nhiều nhất; bấm ô để đổi ngày xem).
+Các khối *Chẩn đoán* đứng trước, heatmap ở dưới. Trang có heatmap client × ngày (cùng số với cột 14 ngày, 30 client lỗi nhiều nhất; bấm ô để đổi ngày xem).
 
 Menu **Vận hành → Backup & DR → Chẩn đoán lỗi** (`#/backup/diagnose`, cần module Backup). Trả lời câu "hôm nay vì sao nhiều job backup lỗi". Chọn máy chủ NetBackup (ô ở đầu trang) và ngày (giờ VN, tối đa 30 ngày trước); *PDF* / *Excel* xuất đúng ngày đang xem, cũng có ở Trung tâm báo cáo (ngày = hôm nay).
 

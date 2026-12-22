@@ -207,6 +207,7 @@ def backup_items(db: Session) -> List[Dict[str, Any]]:
         out.append(item("backup", level, _key("bkf", f.get("area"), f.get("entity"), f.get("title")), title,
                         f"{f.get('detail') or ''} {('→ ' + f['action']) if f.get('action') else ''}".strip(),
                         page=page, query=query, page_label=page_label, feature="backup",
+                        alert_key=_key("bkf", area, f["key"]) if f.get("key") else None,      # one incident per object while its title changes
                         facts=_facts(_fact("Nhóm", area), _fact("Đối tượng", ent)), events=events,
                         ci={"type": "backup_client", "name": ent} if area == "Client" and ent else None))
     return out
