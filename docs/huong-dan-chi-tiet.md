@@ -777,6 +777,13 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
   - **Lọc site**: thiết bị trên tủ theo site của tủ, thiết bị chưa đặt tủ theo ô *Địa điểm*; báo cáo ghi rõ số thiết bị chưa xác định site nằm ngoài.
   - **Bảo hành** ghi riêng *hết hạn*, *chưa ghép hợp đồng* và *không mua bảo hành*. Không in mã hợp đồng Opex.
 - **Hình và biểu tượng thiết bị**: sơ đồ tủ (web, PDF) và danh sách vẽ theo loại: máy chủ, lưu trữ, thiết bị mạng, router, load balancer, firewall, khác. Loại lấy từ *Loại thiết bị*; để trống thì suy từ tên / model, rồi tới nhóm. Hình chỉ cho biết loại, **đèn trên hình không phải trạng thái**; trạng thái xem ở nhãn mức cạnh tên.
+- **Soạn email trình** (nút trên trang, hiện khi có thiết bị đủ ngưỡng; `POST /api/assets/dc/aged-mail/preview`, `POST /api/assets/dc/aged-mail`): nháp email gửi cấp trên về các thiết bị trong báo cáo ở trên, gồm hiện trạng, đề xuất và nội dung xin phê duyệt, danh sách (30 dòng đầu, đủ trong Excel) và mục ISO/IEC 27001:2022 liên quan (6.1.3, A.5.9, A.7.13, A.7.14, A.8.8 — chỉ là tham chiếu, không phải kết luận tuân thủ). Điền người nhận (≤ 10), CC (≤ 20), người được kính gửi, hạn xin ý kiến, kinh phí dự kiến, ghi chú; *Xem trước*, rồi *Tải .eml*, mở bằng Outlook, xem lại và tự gửi. **ICO không tự gửi.** PDF và Excel đính kèm không có mã hợp đồng Opex. Email gom thiết bị theo việc cần quyết, khác cách xếp ưu tiên của PDF:
+  - *Thay thế*: đã quyết định thay thế trên ICO, hoặc chưa quyết định và đã hết hợp đồng bảo hành. Chỉ số này đứng cạnh chữ “thay thế” ở tiêu đề email.
+  - *Xác minh bảo hành*: chưa ghép hợp đồng, hoặc hợp đồng đã hết nhưng Dell còn bảo hành (kể cả khi đã quyết định *Dùng tiếp, gia hạn Opex*).
+  - *Mua / gia hạn bảo hành*: quyết định *Dùng tiếp, gia hạn Opex* mà hợp đồng bảo hành đã hết.
+  - *Lên kế hoạch thay thế*: còn bảo hành (hoặc bảo hành mới chưa bắt đầu), chưa quyết định.
+  - *Quyết định lại*: *Dùng tiếp* đã quá ngày xem lại. *Dùng tiếp*: còn trong hạn xem lại.
+  Số thiết bị ở email khác Kế hoạch năm sau vì kế hoạch tính cả thiết bị sẽ đủ 5 năm trong năm tới.
 - **Xoá mã cũ**: cột *Mã cũ* giữ mã tài sản trước khi đổi. Quản trị viên xoá một mã ở chi tiết thiết bị (*Xoá mã cũ*) hoặc mọi mã ở **Loại & mã tài sản → Xoá mọi mã cũ**. Có hỏi xác nhận, nhật ký ghi đủ mã đã xoá; sau khi xoá không tìm thiết bị theo mã cũ được nữa. Nhập lại file Excel cũ còn mã cũ vẫn giữ mã mới của ICO, không tạo thiết bị trùng.
   - Ô *Địa điểm (Site)* không có trong file Excel; xoá một Site thì thiết bị gán Site đó quay về lấy theo rack / ô *Vị trí*.
 - **Mức trạng thái** (ngưỡng `ASSET_AGE_LIMIT_MONTHS` = 60, `ASSET_AGE_WARN_MONTHS` = 48):

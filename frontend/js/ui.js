@@ -624,6 +624,14 @@ function uiCanManageOwners() { return uiIsAdmin() || !!(typeof currentUser !== '
 const uiLocalInput = (iso) => iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16) : '';
 const uiIsoFromLocal = (v) => v ? new Date(v).toISOString() : '';
 
+/* Preview of an e-mail draft {to, cc, subject, html}: headers + body in a sandboxed frame (no script, no same-origin access). */
+function uiMailPreview(box, title, p) {
+  box.innerHTML = `<div class="sp-h">${esc(title)}</div>
+    <dl class="os-mail-head"><dt>Đến</dt><dd>${esc([].concat(p.to).join(', ') || '—')}</dd><dt>CC</dt><dd>${esc(p.cc.join(', ') || '—')}</dd><dt>Tiêu đề</dt><dd>${esc(p.subject)}</dd></dl>
+    <iframe class="os-mail-frame" title="Nội dung email" sandbox=""></iframe>`;
+  box.querySelector('iframe').srcdoc = p.html;
+}
+
 /* Inline status line under a form / toolbar. kind: '' | 'ok' | 'error'. Empty message hides it. */
 function uiSetStatus(target, msg, kind, opts = {}) {
   const el = typeof target === 'string' ? $(target) : target;

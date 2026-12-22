@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## DC6 — Email trình thay thiết bị DC từ 5 năm (23/12/2026)
+**M** Tải nháp .eml gửi cấp trên: hiện trạng, đề xuất, danh sách, tham chiếu ISO/IEC 27001:2022, kèm PDF + Excel DC5.
+**QĐ** `dc_aged_mail.py` đọc `aged_report(opex_detail=False)`; nhóm đề xuất = `recommend()["action"]` (một cây với mức ưu tiên của PDF); số cạnh chữ "thay thế" chỉ là nhóm replace; chưa ghép hợp đồng / Dell còn hạn → xác minh, không xin tiền; ICO không gửi; ISO chỉ là tham chiếu; không vào `exports.py`.
+**Mở** (1) chưa thử .eml không có From trên Outlook thật, nhất là New Outlook; (2) kinh phí gõ tay, chưa lấy từ Kế hoạch năm sau; (3) tên mục ISO đối chiếu qua nguồn thứ cấp.
+
 ## RG — Đồ hoạ tủ rack, biểu tượng thiết bị, báo cáo danh mục (23/12/2026, PR #391)
 **M** Nhìn sơ đồ tủ (web, PDF, Excel) nhận ra ngay loại thiết bị; báo cáo *Danh mục thiết bị và tủ rack* PDF + Excel.
 **QĐ** một nguồn hình `devices.svg` do `gen_device_sprite.py` sinh (có test so khớp); hình chỉ nói loại, không mang trạng thái; `draw_kind` chỉ để vẽ, không ghi sổ; `dc_assets.catalog` một nguồn số, đếm theo `qty`; site: trên tủ theo tủ, chưa đặt theo `siteCode`; hết hạn ≠ chưa ghép ≠ không mua; không mã Opex; > 20 tủ (`draw.MAX_DETAIL`): danh mục chỉ in hình nhỏ, bản vẽ mặt tủ vẽ khối trơn; thụ động nhìn từ sau giữ tấm của nó.

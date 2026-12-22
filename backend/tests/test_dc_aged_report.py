@@ -1,12 +1,14 @@
 """Báo cáo thiết bị dùng từ 5 năm: recommend() mọi nhánh, aged_report lọc + đếm theo qty, PDF / Excel route."""
 import datetime as dt
 import io
+import itertools
+from email import message_from_bytes, policy
 
 from openpyxl import load_workbook
 
-from app import dc_assets
+from app import dc_aged_mail, dc_assets
 from app.database import SessionLocal
-from app.models import DcAsset
+from app.models import AuditLog, DcAsset
 from app.spend import fiscal
 
 from test_dc_assets import _book, _upload, clean  # noqa: F401  (fixture)
@@ -96,3 +98,83 @@ def test_routes_pdf_excel_and_contract_codes(app_, admin, editor, clean):
     head2, rows2 = sheet(nobody.get("/api/assets/dc/aged-report.xlsx"))
     assert len(rows2) == n and "Hợp đồng HW" not in head2
     assert nobody.get("/api/assets/dc/aged-report.pdf").status_code == 200
+
+
+def test_recommend_action_matches_priority_for_every_combination():
+    """The mail (action) and the PDF (priority) come from one tree: only these pairs may exist."""
+    allowed = {("must", "replace"), ("should", "replace"), ("must", "verify"), ("must", "warranty"), ("must", "plan"), ("should", "plan"),
+               ("must", "decide"), ("should", "decide"), ("review", "keep"), ("must", "keep")}
+    seen = set()
+    for hw, dec, kept, dell in itertools.product(dc_assets.HW_STATE_TEXT, (None, *dc_assets.DECISIONS), (False, True), (None, "2026-01-01", "2027-02-01")):
+        kept = kept and dec in dc_assets.KEEP_DECISIONS
+        r = dc_assets.recommend(_item(hw=hw, end=None if hw == "none" else "2027-01-31", dec=dec, kept=kept, dell=dell), TODAY)
+        live = hw != "active" and dell == "2027-02-01"
+        seen.add((r["priority"], r["action"]))
+        assert r["action"] in dc_aged_mail.ACTIONS
+        if r["action"] == "replace":
+            assert dec == "replace" or (hw == "expired" and not live)
+        if r["action"] == "warranty":
+            assert dec == "extend" and kept and hw == "expired" and not live
+    assert seen == allowed
+    assert _rec(hw="expired", end="2026-01-31", dell="2027-02-01")[2] == (
+        "Đối chiếu bảo hành trước khi thay thế (hết bảo hành từ 31/01/2026). Dell còn bảo hành đến 01/02/2027, chưa ghép Opex")
+
+
+def test_aged_mail_draft(app_, admin, editor, clean):
+    due = fiscal.today_vn() + dt.timedelta(days=20)
+    form = {"to": ["Boss@corp.example", "cfo@corp.example"], "cc": ["it@corp.example", "boss@corp.example"], "name": "Anh <b>A</b>",
+            "due": due.isoformat(), "budget": "2 tỷ", "note": "Dòng 1\nDòng 2"}
+    assert admin.post("/api/assets/dc/aged-mail/preview", json=form).status_code == 409           # nothing to propose
+    _upload(admin, "/api/assets/dc/import/commit", _book())
+    today = fiscal.today_vn()
+    db = SessionLocal()
+    try:
+        db.query(DcAsset).filter_by(device_id="svr85").update({"qty": 3, "business_function": "<script>x</script>"})
+        db.query(DcAsset).filter_by(device_id="svr99").update({"decision": "replace"})
+        db.commit()
+        d = dc_assets.aged_report(db, today, 60, 48, False)
+    finally:
+        db.close()
+    assert editor.post("/api/spend/opex", json={
+        "categoryId": _cat_id("HW_SERVER"), "title": "Bảo hành bí mật", "vendorName": "HPE", "billingCycle": "yearly",
+        "startDate": (today - dt.timedelta(days=30)).isoformat(), "endDate": (today + dt.timedelta(days=300)).isoformat(),
+        "amountNet": 50_000_000, "vatPct": 10, "ownerName": "A", "assets": [{"serial": "SGH943XT7P"}]}).status_code == 200
+    p = admin.post("/api/assets/dc/aged-mail/preview", json=form).json()
+    assert p["to"] == ["boss@corp.example", "cfo@corp.example"] and p["cc"] == ["it@corp.example"]
+    assert f"Rà soát {d['kpis']['devices']} thiết bị" in p["subject"] and "đề xuất thay thế 1 —" in p["subject"]    # svr99 only
+    asks = p["text"].split("Nội dung xin ý kiến\n")[1].split("\n\n")[0].splitlines()
+    assert sum(int(x.split(" | ")[1]) for x in asks) == d["kpis"]["devices"]
+    assert "<script>" not in p["html"] and "&lt;script&gt;" in p["html"] and "Anh &lt;b&gt;A&lt;/b&gt;" in p["html"]
+    assert f"trước ngày {due:%d/%m/%Y}" in p["text"] and "Kinh phí dự kiến: 2 tỷ" in p["text"] and "Dòng 1<br>Dòng 2" in p["html"]
+
+    r = admin.post("/api/assets/dc/aged-mail", json=form)
+    assert r.status_code == 200 and ".eml" in r.headers["content-disposition"]
+    m = message_from_bytes(r.content, policy=policy.default)
+    assert m["X-Unsent"] == "1" and m["From"] is None and m["To"] == "boss@corp.example, cfo@corp.example" and m["Subject"] == p["subject"]
+    pdf, xlsx = (a.get_content() for a in m.iter_attachments())
+    ws = load_workbook(io.BytesIO(xlsx))["Thiết bị ≥ 5 năm"]
+    assert pdf.startswith(b"%PDF") and "Hợp đồng HW" not in [c.value for c in ws[4]]
+    everything = p["html"] + p["text"] + " ".join(str(c) for row in ws.iter_rows(values_only=True) for c in row)
+    assert "OPX-" not in everything and "bí mật" not in everything                             # admin sees Opex; the reader may not
+
+    db = SessionLocal()
+    try:
+        log = db.query(AuditLog).filter_by(action="dc_assets.aged_mail.download").one()
+        assert "corp.example" not in log.detail and "Dòng" not in log.detail
+    finally:
+        db.close()
+    for bad in ({"to": []}, {"to": ["a@corp.example\r\nBcc: x@evil.example"]}, {"to": ["a@corp.example,b@corp.example"]}, {"to": "a@corp.example"},
+                {"to": ["a@corp.example"] * 11}, {"due": "15/01/2027"}, {"due": "2020-01-01"}, {"note": "x" * 2001}, {"name": 5}):
+        assert admin.post("/api/assets/dc/aged-mail", json={**form, **bad}).status_code == 400, bad
+    assert _login(app_, "nobody1").post("/api/assets/dc/aged-mail/preview", json={}).status_code == 200
+
+
+def test_aged_mail_long_list_points_to_the_excel():
+    n = dc_aged_mail.MAX_ROWS + 5
+    item = {**_item(hw="expired", end="2026-01-31"), "deviceId": "d", "qty": 1, "category": "server", "categoryLabel": "Máy chủ", "brand": None, "model": None,
+            "serial": None, "business": None, "acquiredOn": "2019-01-01", "ageMonths": 95, "ageText": "7 năm 11 tháng", "license": {"state": "none"}}
+    items = [{**item, "recommend": dc_assets.recommend(item, TODAY)} for _ in range(n)]
+    d = {"today": "2026-12-18", "limitMonths": 60, "items": items, "unknown": 0, "kpis": {"devices": n, "oldestMonths": 95},
+         "byCategory": [{"category": "server", "label": "Máy chủ", "devices": n, "oldestMonths": 95}]}
+    _, text, body = dc_aged_mail.render(d, dc_aged_mail.clean({}, TODAY), "S")
+    assert f"30/{n} dòng" in text and body.count("7 năm 11 tháng") == 32                       # 30 rows + group table + oldest

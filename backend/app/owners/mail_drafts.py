@@ -291,7 +291,7 @@ def build_eml(to: str, cc: Sequence[str], subject: str, text: str, body: str, sm
     msg = EmailMessage(policy=policy.SMTP)          # CRLF line ends: Outlook opens the draft as written
     if smtp and smtp.from_addr:
         msg["From"] = formataddr((mailer.header(smtp.from_name), mailer.header(smtp.from_addr)))
-    msg["To"] = mailer.header(to)
+    msg["To"] = mailer.header(to, 1000)
     if cc:
         msg["Cc"] = mailer.header(", ".join(cc), 1000)
     msg["Subject"] = subject

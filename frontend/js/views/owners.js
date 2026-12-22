@@ -555,10 +555,7 @@ async function osMailDialog() {
     uiSetStatus(msg, 'Đang dựng bản nháp…');
     try {
       const p = await (draft ? api.owners.postMailDraftPreview({ query: q, body: draft }) : api.owners.getMailDraftPreview({ query: q }));
-      $('#osmPreview').innerHTML = `<div class="sp-h">Xem trước — ${esc(email)}${draft ? ' (mẫu chưa lưu)' : ''}</div>
-        <dl class="os-mail-head"><dt>Đến</dt><dd>${esc(p.to)}</dd><dt>CC</dt><dd>${p.cc.length ? p.cc.map(esc).join(', ') : '—'}</dd><dt>Tiêu đề</dt><dd>${esc(p.subject)}</dd></dl>
-        <iframe class="os-mail-frame" title="Nội dung email" sandbox=""></iframe>`;
-      $('#osmPreview .os-mail-frame').srcdoc = p.html;          // sandboxed: no script, no same-origin access
+      uiMailPreview($('#osmPreview'), `Xem trước — ${email}${draft ? ' (mẫu chưa lưu)' : ''}`, p);
       uiSetStatus(msg, '');
     } catch (err) { uiSetStatus(msg, err.message, 'error'); }
   };

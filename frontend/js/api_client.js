@@ -276,6 +276,8 @@
   api.dcAssets = {
     'listAssets': _apiFn('GET', '/assets/dc', [], 'dcAssets.listAssets'),
     'createAsset': _apiFn('POST', '/assets/dc', [], 'dcAssets.createAsset'),
+    'agedMail': _apiFn('POST', '/assets/dc/aged-mail', [], 'dcAssets.agedMail'),
+    'agedMailPreview': _apiFn('POST', '/assets/dc/aged-mail/preview', [], 'dcAssets.agedMailPreview'),
     'agedPdf': _apiFn('GET', '/assets/dc/aged-report.pdf', [], 'dcAssets.agedPdf'),
     'agedXlsx': _apiFn('GET', '/assets/dc/aged-report.xlsx', [], 'dcAssets.agedXlsx'),
     'makeAssetCode': _apiFn('POST', '/assets/dc/asset-code', [], 'dcAssets.makeAssetCode'),

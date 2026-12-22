@@ -679,10 +679,11 @@ def _dmy(iso: Optional[str]) -> str:
 
 
 def recommend(item: Dict[str, Any], today: dt.date) -> Dict[str, str]:
-    """Recommendation for one `listing()` item past the age limit → {priority, priorityText, text}.
+    """Recommendation for one `listing()` item past the age limit → {priority, priorityText, action, text}.
     Same rule as `plan_suggestions`: "must" whenever there is no HW warranty in force today (hw state != active, "planned"
     included — `evaluate` makes it VƯỢT NGƯỠNG too), "should" otherwise. A kept device (extend / nocover) before its review
-    date is "review", unless extend lacks a warranty."""
+    date is "review", unless extend lacks a warranty.
+    action = what has to be decided (dc_aged_mail.ACTIONS): "none" and a live Dell warranty are "verify", not "replace"."""
     hw, hw_end = item["hw"]["state"], item["hw"]["endDate"]
     d = item.get("decision") or {}
     dec = d.get("decision")
@@ -691,24 +692,32 @@ def recommend(item: Dict[str, Any], today: dt.date) -> Dict[str, str]:
     tail = {"expired": f"hết bảo hành từ {_dmy(hw_end)}", "none": "chưa ghép hợp đồng bảo hành",
             "planned": "bảo hành mới chưa bắt đầu", "active": f"còn bảo hành đến {_dmy(hw_end)}"}[hw]
     kept = item.get("kept") and dec in KEEP_DECISIONS
+    dell = item.get("dellEnd")
+    dell = dell if hw != "active" and dell and dell >= today.isoformat() else None
     prio = "review" if kept and (dec == "nocover" or hw == "active") else "must" if hw != "active" else "should"
     if kept and dec == "nocover":
+        action = "keep"
         text = f"Dùng tiếp, không mua bảo hành{until}{why}; xem lại khi đến hạn"
     elif kept:
-        text = f"Dùng tiếp{until}{why}; xem lại khi đến hạn" if hw == "active" else \
-            f"Dùng tiếp{until} — " + (tail if hw == "planned" else "cần mua / gia hạn bảo hành phần cứng")
+        action = "keep" if hw in ("active", "planned") else "verify" if dell or hw == "none" else "warranty"
+        text = f"Dùng tiếp{until}{why}; xem lại khi đến hạn" if hw == "active" else f"Dùng tiếp{until} — " + {
+            "keep": tail, "verify": "đối chiếu bảo hành trước khi mua / gia hạn", "warranty": "cần mua / gia hạn bảo hành phần cứng"}[action]
     elif dec == "replace":
+        action = "replace"
         text = f"Thay thế (đã quyết định); {tail}"
     elif dec in KEEP_DECISIONS:            # review date passed
+        action = "decide"
         text = f"Quá hạn xem lại từ {_dmy(d.get('until'))} — quyết định lại; {tail}"
+    elif hw == "expired" and dell:
+        action, text = "verify", f"Đối chiếu bảo hành trước khi thay thế (hết bảo hành từ {_dmy(hw_end)})"
     else:
+        action = {"active": "plan", "expired": "replace", "none": "verify", "planned": "plan"}[hw]
         text = {"active": f"Lên kế hoạch thay thế trước khi hết bảo hành {_dmy(hw_end)}, hoặc quyết định dùng tiếp",
                 "expired": f"Thay thế, đưa vào Kế hoạch năm sau (hết bảo hành từ {_dmy(hw_end)})",
                 "none": "Ghép hợp đồng bảo hành hoặc thay thế", "planned": "Bảo hành mới chưa bắt đầu — lên kế hoạch thay thế"}[hw]
-    dell = item.get("dellEnd")
-    if hw != "active" and dell and dell >= today.isoformat():
+    if dell:
         text += f". Dell còn bảo hành đến {_dmy(dell)}, chưa ghép Opex"
-    return {"priority": prio, "priorityText": PRIORITY_TEXT[prio], "text": text}
+    return {"priority": prio, "priorityText": PRIORITY_TEXT[prio], "action": action, "text": text}
 
 
 def aged_report(db: Session, today: dt.date, limit: int, warn: int, opex_detail: bool) -> Dict[str, Any]:
