@@ -598,7 +598,7 @@ async function spRefresh({ open } = {}) {
 function spMsg(text, ok, reopen, opts) {
   if (opts && opts.form && uiFieldError(opts.form, text)) return;   // a server error naming a field lands on that field
   const dlg = $('#spDialog');
-  const el = (opts && opts.target && $(opts.target)) || (dlg && dlg.open && $('#spDialogMsg', dlg)) || $('#spDialogMsg');
+  const el = (opts && opts.target && $(opts.target)) || (dlg && dlg.open && $('#spDialogMsg')) || $('#spPaneMsg');      // the pane has its own line: an error of a dialog must not land behind it
   if (!el) return;
   const stale = text instanceof Error && text.status === 409 && /người khác sửa/.test(text.message) && reopen;
   if (stale) text = (opts && opts.stale) || 'Khoản này vừa được người khác sửa. Dữ liệu bạn nhập vẫn còn — chép phần cần giữ rồi mở bản mới.';
