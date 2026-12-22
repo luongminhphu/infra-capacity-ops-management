@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from sqlalchemy import Date, func, text
 from sqlalchemy.orm import Session
 
-from .collectors.retention import delete_chunked, months_ago
+from .collectors.retention import delete_chunked, months_ago, thin_victims
 from .config import get_settings
 from .models import AppSetting
 
@@ -116,6 +116,9 @@ SPECS: Tuple[Spec, ...] = (
     Spec("snapshots", "Lịch sử kiểm kê vCenter / Proxmox / Nutanix", GROUPS[0], "tháng", _s("snapshot_retention_months", 6), 1, 120,
          _snapshots, note="Luôn giữ lần đọc tốt mới nhất của mỗi nguồn.", job="retention", counter="snapshot_runs",
          keep=_keep_newest_runs, will_unit="lần đọc (kèm dòng VM / host)"),
+    Spec("snapshots_full", "Lịch sử kiểm kê giữ đủ mọi lần đọc", GROUPS[0], "ngày", _s("snapshot_full_days", 14), 0, 60,
+         _snapshots, note="Cũ hơn: giữ 1 lần đọc mỗi 6 giờ. 0 = không thưa.", job="retention", counter="thinned_runs",
+         will_unit="lần đọc (kèm dòng VM / host)"),
     Spec("metrics_raw", "Số đo thô (chuỗi thời gian)", GROUPS[0], "ngày", _s("metrics_raw_days", 7), 2, 90, _metric_raw,
          job="metrics", counter="purgedRaw"),
     Spec("metrics_hourly", "Số đo gộp theo giờ", GROUPS[0], "ngày", _s("metrics_hourly_days", 90), 7, 730, _rollup("hour"),
@@ -216,6 +219,9 @@ def scan(db: Session, spec: Spec, value: int, now: Optional[dt.datetime] = None)
         oldest = mn if oldest is None or (mn is not None and mn < oldest) else oldest
         if not disabled:
             bound = cut.date() if isinstance(col.type, Date) else cut       # same day cut as purge_page_flow
+            if spec.key == "snapshots_full":      # same pick as the purge: VN-day cutoff, newest good runs kept
+                will += len(thin_victims(db, value, now))
+                continue
             will += db.query(func.count(model.id)).filter(col < bound, *filters, *(spec.keep(db) if spec.keep else ())).scalar() or 0
     return {"rows": rows, "oldest": oldest, "willDelete": will, "disabled": disabled}
 

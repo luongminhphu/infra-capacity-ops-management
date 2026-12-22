@@ -190,3 +190,22 @@ def test_put_counting_timeout_asks_for_confirm(db, client, monkeypatch):
     assert client.put("/api/admin/retention", json={"values": {"app_logs": 7}, "confirm": True}).status_code == 200
     p = client.get("/api/admin/retention/preview", params={"key": "app_logs", "value": 5}).json()
     assert p["willDelete"] is None and p["note"]
+
+
+def test_snapshots_full_validate_env_and_preview_matches_purge(db, monkeypatch):
+    from app.models import SnapshotRun
+    assert rp.validate({"snapshots_full": 0}) == {"snapshots_full": 0}
+    with pytest.raises(ValueError):
+        rp.validate({"snapshots_full": 61})
+    monkeypatch.setattr(get_settings(), "snapshot_full_days", 0)
+    assert rp.values(db)["snapshots_full"] == 0
+    now = dt.datetime(2026, 11, 15, 3, 0)
+    start = dt.datetime(2026, 10, 1)
+    db.add_all(SnapshotRun(vcenter_key="vc-pol-thin", source="live", status="ok", started_at=start + dt.timedelta(hours=h),
+                           finished_at=start) for h in range(24 * 20))
+    db.commit()
+    spec = rp.BY_KEY["snapshots_full"]
+    assert rp.scan(db, spec, 0, now)["willDelete"] == 0
+    will = rp.scan(db, spec, 14, now)["willDelete"]
+    assert will > 0
+    assert retention.purge_snapshots(db, 120, now, pause_s=0, full_days=14)["thinned_runs"] == will

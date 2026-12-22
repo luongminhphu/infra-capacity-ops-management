@@ -344,6 +344,8 @@ class Settings(BaseSettings):
     # vCenter snapshot history (runs, hosts, VMs, cluster aggregates, findings) older than this
     # many months is purged once a day; the latest successful run per vCenter is always kept. 0 = keep all.
     snapshot_retention_months: int = Field(default=6)
+    # Snapshot runs older than this many days are thinned to one good run per 6-hour VN window. 0 = no thinning.
+    snapshot_full_days: int = Field(default=14)
 
     # Compliance / overcommit default thresholds (mirrors the original client-side policy)
     cpu_overcommit_max: float = 6.0
