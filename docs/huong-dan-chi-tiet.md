@@ -1449,12 +1449,16 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
     tối đa một lần mỗi `DSSCAN_HOURS` (mặc định 168 giờ), cả vòng không quá `DSSCAN_BUDGET_SECONDS` (900 giây). Một Task quá `DSSCAN_TASK_TIMEOUT`
     (300 giây) thì bỏ, vCenter đó nghỉ 24 giờ; thiếu quyền cũng nghỉ 24 giờ; datastore lỗi được thử lại sau 24 giờ.
   - Thư mục bỏ qua: `.sdd.sf`, `.vSphere-HA`, `.dvsData`, `.naa.*`, `.locker`, `.iorm.sf`, `vmkdump`, `contentlib-*`, `fcd`, `catalog`, `kubevols`, `hbr*`,
-    `vCLS*`, `scratch`, `.snapshot`; thư mục có file sửa < 7 ngày, có `.vswp` hoặc khoá `.lck` coi là đang dùng. NFS có thư mục `.snapshot` / `.zfs`
+    `vCLS*`, `scratch`, `.snapshot`; thư mục **không** thuộc VM đang bật mà có file sửa < 7 ngày, có `.vswp` hoặc khoá `.lck` coi là đang dùng (đếm ở cột *Thư mục bỏ qua*). Trong thư mục của VM
+    đang bật thì xét từng đĩa: bỏ đĩa có file sửa < 7 ngày, đĩa có `.vmfd` (First Class Disk); có file đích vSphere Replication (`hbr*`) thì bỏ cả thư mục. NFS có thư mục `.snapshot` / `.zfs`
     của NAS cũng được bỏ.
   - Bỏ cả datastore (ghi lý do, không có ứng viên): datastore thấy ở hơn một vCenter (hoãn), không xác định được LUN / export NFS phía sau,
     hoặc có VM mất kết nối (`orphaned` / `inaccessible`) vì không biết VM đó đang dùng file nào.
     Datastore dùng chung với vCenter đã tắt nguồn cũng bị bỏ (ICO giữ dữ liệu datastore cũ của nó); có vCenter đã khai mà chưa đồng bộ lần nào thì
     chưa quét datastore nào. VM đăng ký ở vCenter / ESXi **không khai trong ICO** mà dùng chung datastore sẽ hiện thành ứng viên — luôn kiểm trước khi xoá.
+  - File đang dùng = danh sách file của VM trên vCenter (`layoutEx`) **cộng** đĩa đang gắn trong cấu hình VM và chuỗi đĩa cha. Đường dẫn còn mang tên
+    datastore cũ (đổi tên) được coi là nằm trên mọi datastore của VM đó. VM chạy trên snapshot mà `layoutEx` thiếu đĩa đang gắn → bỏ cả datastore lượt đó,
+    lý do hiện ở cột *Ghi chú*.
   - Giả định chưa kiểm trên vCenter thật (A1–A7 trong kế hoạch R2): clone liên kết liệt kê đĩa cha, `-flat` trả kèm cỡ thật, datastore ≥ 10.000 file
     xong trong 300 giây, `-ctk` / `-digest` / `-rdm` có trong danh sách file của VM, Task bỏ sau timeout tự kết thúc, VMFS ẩn `.lck`. Chạy thử trên một
     vCenter nhỏ trước khi bật rộng.

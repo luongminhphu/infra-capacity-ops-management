@@ -540,6 +540,8 @@ def _demo_ds_vms(cfg: VCenterConfig) -> Dict[str, Tuple[str, List[Dict[str, Any]
 def _demo_vm_files(ds: str, v: Dict[str, Any], swap: bool) -> List[Tuple[str, str, int]]:
     d, b = f"[{ds}] {v['vm']}/", v["vm"]
     files = [(d, f"{b}.vmx", 3100), (d, f"{b}.vmdk", 640), (d, f"{b}-flat.vmdk", int(v["diskProvGB"] * _GB)), (d, f"{b}.nvram", 8684)]
+    if v["vm"].endswith("1"):                          # running on a snapshot, with change tracking
+        files += [(d, f"{b}-000001.vmdk", 420), (d, f"{b}-000001-sesparse.vmdk", _GB), (d, f"{b}-ctk.vmdk", 4 * 1024 ** 2)]
     if swap:
         files.append((d, f"{b}-{hashlib.sha1(b.encode()).hexdigest()[:8]}.vswp", int(v["ramGB"] * _GB)))
     return files
@@ -553,18 +555,19 @@ def _used(layout: Dict[str, Tuple[str, List[Dict[str, Any]]]], ds_keys: List[str
     all_vms = [(n, v) for n, vms in layout.values() for v in vms]
     vmx = [f"[{n}] {v['vm']}/{v['vm']}.vmx" for n, v in all_vms]
     dirs = sorted({p[:p.rfind("/") + 1] for p in vmx})
+    running = sorted(f"[{n}] {v['vm']}/" for n, v in all_vms if v["isPoweredOn"])
     out = {}
     for k in ds_keys:
         n, vms = layout.get(k, (None, []))
         files = [f"{d}{f}" for v in vms for d, f, _s in _demo_vm_files(n, v, v["isPoweredOn"])]
-        out[k] = {"used": sorted({*vmx, *files}), "vmxDirs": dirs, "blocked": None}
+        out[k] = {"used": sorted({*vmx, *files}), "vmxDirs": dirs, "runningDirs": running, "blocked": None}
     return out
 
 
 def collect_files(cfg: VCenterConfig, ds_key: str) -> Dict[str, Any]:
     """Files of one demo datastore: every VM's own files (all in `used`) plus the orphan story: a leftover disk and a
     snapshot delta inside registered VM folders, an unregistered VM folder, a copy in progress (1 day old), housekeeping
-    folders and a folder with a live .vswp. Dates are today minus 40…200 days, stable per datastore key."""
+    folders and a folder with a live .vswp. The stray files sit in folders of running VMs (swap file, log of today). Dates are today minus 40…200 days, stable per datastore key."""
     import datetime as _dt
     layout = _demo_ds_vms(cfg)
     name, vms = layout.get(ds_key, (None, []))
@@ -574,12 +577,14 @@ def collect_files(cfg: VCenterConfig, ds_key: str) -> Dict[str, Any]:
     now = _dt.datetime.utcnow().replace(microsecond=0)
     rnd = _seeded_random(f"{cfg.key}/files/{ds_key}")
     iso = lambda days: (now - _dt.timedelta(days=days)).isoformat() + "Z"  # noqa: E731
-    ordered = sorted(vms, key=lambda v: (v["isPoweredOn"], v["vm"]))      # powered-off VMs host the stray files
+    ordered = sorted(vms, key=lambda v: (not v["isPoweredOn"], v["vm"]))      # running VMs host the stray files
     v1, v2 = ordered[0], ordered[1 % len(ordered)]
     rows: List[Tuple[str, str, int, str]] = []
     for v in vms:
         age = rnd.randint(10, 60)
-        rows += [(d, f, s, iso(age)) for d, f, s in _demo_vm_files(name, v, v["isPoweredOn"] and v not in (v1, v2))]
+        rows += [(d, f, s, iso(age)) for d, f, s in _demo_vm_files(name, v, v["isPoweredOn"])]
+        if v["isPoweredOn"]:
+            rows.append((f"[{name}] {v['vm']}/", "vmware.log", 200_000, iso(0)))
     d1, d2, old = f"[{name}] {v1['vm']}/", f"[{name}] {v2['vm']}/", lambda: iso(rnd.randint(40, 200))
     rows += [(d1, "old-disk_1.vmdk", 580, old()), (d1, "old-disk_1-flat.vmdk", 80 * _GB, old()),
              (d2, f"{v2['vm']}-000002.vmdk", 420, old()), (d2, f"{v2['vm']}-000002-sesparse.vmdk", 6 * _GB, old())]

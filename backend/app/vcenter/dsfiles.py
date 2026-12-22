@@ -2,15 +2,18 @@
 
 Only call that touches datastore content: HostDatastoreBrowser.SearchDatastoreSubFolders_Task (needs Datastore.Browse),
 waited for with PropertyCollector reads of the Task's own `info` — no task wait helper, no cancel, no second Task.
-The "in use" set comes from the same session: vmPathName + layoutEx.file of the VMs.
+The "in use" set comes from the same session: vmPathName + layoutEx.file + the disk backings (with their parents) of the VMs.
+layoutEx is a cache of vCenter: it can miss a disk just attached or keep the old name of a renamed datastore.
 
 Contract (shared with dsfiles/rules.py; vSphere strings are passed through raw):
   scan(...)      -> {"files": [{"folder": "[ds] a/b/", "name": "x-flat.vmdk", "sizeBytes": int, "modified": "ISO Z" | None}],
-                     "used": ["[ds] a/b/x.vmdk", ...], "vmxDirs": ["[ds] a/", ...], "blocked": str | None}
-  read_used(...) -> {ds_key: {"used": [...], "vmxDirs": [...], "blocked": str | None}}
+                     "used": ["[ds] a/b/x.vmdk", ...], "vmxDirs": ["[ds] a/", ...],
+                     "runningDirs": [the vmxDirs of powered-on VMs], "blocked": str | None}
+  read_used(...) -> {ds_key: {"used": [...], "vmxDirs": [...], "runningDirs": [...], "blocked": str | None}}
 `blocked` (not None) = the in-use set is not trustworthy, so no finding may come out of this datastore this round.
 """
 import logging
+import re
 import time
 from typing import Any, Dict, List, Optional
 
@@ -18,7 +21,8 @@ from pyVmomi import vim, vmodl
 
 from . import demo_generator
 from .client import Disconnect, _connect, _retrieve
-from .extras import _utc, retrieve_refs
+from .config_facts import VM_DEVICE_PATH
+from .extras import _sa, _utc, retrieve_refs
 from ..config import VCenterConfig
 from ..dsfiles.rules import split_path
 
@@ -53,42 +57,95 @@ def _dir_of(path: str) -> str:
     return path[:path.rfind("/") + 1] if "/" in path else path
 
 
+def _disks(devices) -> List[List[str]]:
+    """File chain of every virtual disk: [current file, parent, …]. Other devices (CD-ROM…) never hold a disk file."""
+    out = []
+    for d in devices:
+        if not isinstance(d, vim.vm.device.VirtualDisk):
+            continue
+        chain, b = [], _sa(d, "backing")
+        while _sa(b, "fileName"):
+            chain.append(b.fileName)
+            b = _sa(b, "parent")
+        if chain:
+            out.append(chain)
+    return out
+
+
+def _relative(path: str) -> str:
+    """Path inside the datastore; '[] /vmfs/volumes/<id>/a/b' (host lost the datastore) -> 'a/b'."""
+    sp = split_path(path)
+    return re.sub(r"^/vmfs/volumes/[^/]+/", "", sp[1] if sp else path)
+
+
+def _own_paths(paths: List[str], names: List[str]) -> List[str]:
+    """`paths` of one VM, plus the same file on each of its datastores when the name in the path is none of them
+    (renamed / lost datastore): protecting too much only hides a candidate."""
+    own = {n.lower() for n in names}
+    stale = [p for p in paths if (split_path(p) or ("",))[0].lower() not in own]
+    return [*paths, *(f"[{n}] {_relative(p)}" for p in stale for n in names)]
+
+
+def _vm_block(vm: Dict[str, Any], files: List[str], chains: Optional[List[List[str]]]) -> Optional[str]:
+    """Why the files of one VM cannot be trusted; None = they can."""
+    if str(vm.get("runtime.connectionState")) != "connected" or not files or chains is None:
+        return "Có VM trên datastore này không kết nối hoặc chưa đọc được danh sách file — chưa thể xác định file đang dùng."
+    on_snapshot = [c for c in chains if len(c) > 1]
+    if on_snapshot:
+        # layoutEx misses the current file of a disk on a snapshot: it is stale, and only it knows the other snapshot branches
+        listed = {_relative(f).lower() for f in files}
+        if any(_relative(c[0]).lower() not in listed for c in on_snapshot):
+            return (f"Danh sách file của VM {vm.get('summary.config.vmPathName')} trên vCenter đã cũ (thiếu đĩa snapshot đang gắn) "
+                    "— chưa thể xác định file đang dùng.")
+    return None
+
+
 def _read_vms(content, ds_keys: List[str]) -> Dict[str, Dict[str, Any]]:
-    """In-use set per datastore: one VM read for all of them, layoutEx only for VMs that can touch one of `ds_keys`."""
-    vms = _retrieve(content, vim.VirtualMachine, ["summary.config.vmPathName", "runtime.connectionState", "datastore"])
+    """In-use set per datastore: one VM read for all of them, files + disks only for VMs that can touch one of `ds_keys`."""
+    vms = _retrieve(content, vim.VirtualMachine, ["summary.config.vmPathName", "runtime.connectionState", "runtime.powerState", "datastore"])
     stores = _retrieve(content, vim.Datastore, ["name", "vm"])
-    known = {v.get("name") for _o, v in stores.values()}
-    paths = [str(p.get("summary.config.vmPathName") or "") for _o, p in vms.values()]
-    vmx_dirs = sorted({_dir_of(p) for p in paths if p})
-    all_paths = [p for p in paths if p]
+    ds_names = {k: str(v.get("name") or "") for k, (_o, v) in stores.items()}
+    vmx_paths: List[str] = []
+    running = set()             # raw paths only: a mapped path may protect a file, never relax the rules of another folder
+    names: Dict[str, List[str]] = {}                              # moId → names of the VM's own datastores
     global_block: Optional[str] = None
     rel: Dict[str, List[str]] = {k: [] for k in ds_keys}          # ds_key → moIds of VMs that may sit on it
     for moid, (_obj, p) in vms.items():
         path = str(p.get("summary.config.vmPathName") or "")
         on = [d._moId for d in p.get("datastore") or []]
+        names[moid] = [ds_names[k] for k in on or ds_keys if ds_names.get(k)]
+        if path:
+            vmx_paths += _own_paths([path], names[moid])
+            if str(p.get("runtime.powerState")) == "poweredOn":
+                running.add(_dir_of(path))
         sp = split_path(path)
-        if str(p.get("runtime.connectionState")) != "connected" and not global_block and (not on or sp is None or sp[0] not in known):
+        if str(p.get("runtime.connectionState")) != "connected" and not global_block and (not on or sp is None or sp[0] not in ds_names.values()):
             global_block = "Có VM không kết nối mà ICO không biết nằm trên datastore nào — bỏ qua cả vCenter lượt này."
         for k in ds_keys:
             if not on or k in on:
                 rel[k].append(moid)
     need = sorted({m for ids in rel.values() for m in ids})
-    layout: Dict[str, List[str]] = {}
+    files: Dict[str, List[str]] = {}
+    block: Dict[str, Optional[str]] = {}
     for i in range(0, len(need), LAYOUT_BATCH):
-        got = retrieve_refs(content, [vms[m][0] for m in need[i:i + LAYOUT_BATCH]], vim.VirtualMachine, ["layoutEx.file"])
-        for moid, p in got.items():
-            layout[moid] = [f.name for f in p.get("layoutEx.file") or [] if getattr(f, "name", None)]
+        batch = need[i:i + LAYOUT_BATCH]
+        got = retrieve_refs(content, [vms[m][0] for m in batch], vim.VirtualMachine, ["layoutEx.file", VM_DEVICE_PATH])
+        for m in batch:
+            p = got.get(m) or {}
+            layout = [f.name for f in p.get("layoutEx.file") or [] if getattr(f, "name", None)]
+            chains = None if p.get(VM_DEVICE_PATH) is None else _disks(p[VM_DEVICE_PATH])
+            block[m] = _vm_block(vms[m][1], layout, chains)
+            files[m] = _own_paths([*layout, *(f for c in chains or [] for f in c)], names[m])
+    vmx_dirs = sorted({_dir_of(p) for p in vmx_paths})
     out = {}
     for k in ds_keys:
         blocked = global_block
         # a VM the datastore lists but the VM read did not return (no Read right on its folder): its files would look orphaned
         if not blocked and any(v._moId not in vms for v in (stores.get(k, (None, {}))[1].get("vm") or [])):
             blocked = "Tài khoản ICO không thấy hết VM trên datastore này (thiếu quyền đọc một phần cây VM) — chưa thể xác định file đang dùng."
-        for moid in rel[k]:
-            if not blocked and (str(vms[moid][1].get("runtime.connectionState")) != "connected" or not layout.get(moid)):
-                blocked = "Có VM trên datastore này không kết nối hoặc chưa đọc được danh sách file — chưa thể xác định file đang dùng."
-        out[k] = {"used": sorted({*all_paths, *(n for m in rel[k] for n in layout.get(m, []))}),
-                  "vmxDirs": vmx_dirs, "blocked": blocked}
+        blocked = blocked or next((block[m] for m in rel[k] if block[m]), None)
+        out[k] = {"used": sorted({*vmx_paths, *(f for m in rel[k] for f in files[m])}),
+                  "vmxDirs": vmx_dirs, "runningDirs": sorted(running), "blocked": blocked}
     return out
 
 

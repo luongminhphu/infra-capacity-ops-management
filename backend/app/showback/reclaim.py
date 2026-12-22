@@ -199,7 +199,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
         keys = [c.key for c in cfgs]
         rows += empty_datastores(db.query(DatastoreState).filter(DatastoreState.vcenter_key.in_(keys)).all())
         rows += file_rows(dsfiles.rows(db, [c.key for c in cfgs if c.ds_scan], now))
-        scan = dsfiles.status(db, cfgs)
+        scan = dsfiles.status(db, cfgs, now)
         if license_on:
             from ..vclicense import service as vclicense
             rows += license_rows(vclicense.idle(db, now))

@@ -50,6 +50,7 @@ def ensure_schema() -> None:
                 raise
             time.sleep(2)
     additive = {
+        "ds_scan_state": [("skipped_dirs", "INTEGER")],
         "std_agent_host": [("match_candidates", "TEXT")],
         "data_sources": [("credential_expires", "DATE")],
         "spend_files": [("blob_backend", "VARCHAR(8)")],

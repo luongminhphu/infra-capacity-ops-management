@@ -155,21 +155,26 @@ def test_prune_and_rows(db, monkeypatch):
     assert service.prune(db, _cfg(), later) == 0 and reads == []                      # verified by the scan this hour: no read
     day = later + dt.timedelta(hours=25)
     assert service.prune(db, _cfg(), day) == 0 and reads == [["a"]]                   # blocked: nothing removed, not verified
+    assert service.status(db, [_cfg()], day)[0]["note"].endswith(": x")                    # the page says why
     assert service.prune(db, _cfg(), day + dt.timedelta(minutes=5)) == 0 and len(reads) == 1   # no re-read every round
     assert service.rows(db, ["dv1"], day) == []                                       # in-use set not confirmed for a day: hidden
     day += dt.timedelta(hours=2)
     monkeypatch.setattr(client, "read_used", lambda cfg, keys: {"a": {"used": ["[D1] VM1/old-flat.vmdk"], "vmxDirs": [], "blocked": None}})
     assert service.prune(db, _cfg(), day) == 1 and db.query(DsFileFinding).count() == 0   # any member of the disk group counts
+    assert service.status(db, [_cfg()], day)[0]["note"] is None
     service.store(db, "dv1", "a", SCAN, NOW)
     assert service.rows(db, ["dv1"], NOW) == []                                         # seen once: not shown yet
 
 
 def test_status_counts(db):
     service.store(db, "dv1", "a", SCAN, NOW)
-    db.add(DsScanState(vcenter_key="dv1", ds_key="b", scanned_at=NOW, status="skipped", note="x"))
+    db.query(DsScanState).update({DsScanState.skipped_dirs: 3})
+    db.add(DsScanState(vcenter_key="dv1", ds_key="b", ds_name="B", scanned_at=NOW, status="skipped", note="x"))
     db.commit()
-    got = service.status(db, [_cfg(), _cfg("off", scan=False)])
+    got = service.status(db, [_cfg(), _cfg("off", scan=False)], NOW)
     assert [(g["key"], g["ok"], g["skipped"], g["error"]) for g in got] == [("dv1", 1, 1, 0)]
+    assert (got[0]["skippedDirs"], got[0]["note"]) == (3, "B: x")
+    assert service.status(db, [_cfg()], NOW + dt.timedelta(days=30))[0]["note"] is None      # old reason: not shown
 
 
 def test_demo_round_all_kinds_visible(db, monkeypatch):

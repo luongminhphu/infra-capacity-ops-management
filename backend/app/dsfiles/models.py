@@ -24,6 +24,7 @@ class DsScanState(Base):
     status = Column(String(16), nullable=False)
     note = Column(String(500))
     file_count = Column(Integer, nullable=False, default=0)
+    skipped_dirs = Column(Integer)       # folders with disks left out because something ICO does not know may use them
     verified_at = Column(DateTime)       # last trusted in-use read (scan or prune); findings older than a day are not shown
 
 

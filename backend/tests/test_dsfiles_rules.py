@@ -11,8 +11,8 @@ def f(folder, name, gib=1, mod=OLD):
     return {"folder": folder, "name": name, "sizeBytes": int(gib * G), "modified": mod}
 
 
-def run(files, used=(), vmx=(), blocked=None):
-    return classify({"files": files, "used": list(used), "vmxDirs": list(vmx), "blocked": blocked}, NOW)
+def run(files, used=(), vmx=(), blocked=None, running=()):
+    return classify({"files": files, "used": list(used), "vmxDirs": list(vmx), "runningDirs": list(running), "blocked": blocked}, NOW)
 
 
 def kinds(r):
@@ -94,3 +94,22 @@ def test_gate2_root_vmx_case_folders_and_is_used_by_group():
     # in use when any member of the disk group is used, as in classify
     assert is_used("[ds] a/x.vmdk", "orphan_vmdk", used_index(["[ds] a/x-flat.vmdk"], []))
     assert not is_used("[ds] a/x.vmdk", "orphan_vmdk", used_index(["[ds] a/y-flat.vmdk"], []))
+
+
+def test_running_vm_folder_is_judged_per_disk():
+    d, new = "[ds] vm/", "2026-12-13T00:00:00Z"
+    vm = [f(d, "vm.vmx", 0, new), f(d, "vm.vmdk", 0), f(d, "vm-flat.vmdk", 40), f(d, "vm-1a.vswp", 8, new), f(d, "vmware.log", 0, new),
+          f(d, ".lck-01", 0, new), f(d, "hbr-persistent-state-RDID-1.psf", 0)]
+    used = ["[ds] vm/vm.vmx", "[ds] vm/vm.vmdk"]
+    stray = [f(d, "old_1.vmdk", 0), f(d, "old_1-flat.vmdk", 80), f(d, "vm-000002.vmdk", 0), f(d, "vm-000002-sesparse.vmdk", 6)]
+    fresh = [f(d, "copy.vmdk", 0), f(d, "copy-flat.vmdk", 9, new), f(d, "nodate-flat.vmdk", 9, None)]
+    fcd = [f(d, "pvc.vmdk", 0), f(d, "pvc-flat.vmdk", 9), f(d, "pvc-3c1f.vmfd", 0)]
+    r = run(vm + stray + fresh + fcd, used=used, vmx=[d], running=[d])
+    assert kinds(r) == [("orphan_vmdk", 80.0, "[ds] vm/old_1.vmdk"), ("orphan_snapshot", 6.0, "[ds] vm/vm-000002.vmdk")]
+    assert r["skippedDirs"] == 0
+    r = run(vm + stray + [f(d, "hbrdisk.RDID-1.vmdk")], used=used, vmx=[d], running=[d])         # replication target: left alone, but counted
+    assert r["findings"] == [] and r["skippedDirs"] == 1
+    for vmx in ([], [d]):       # VM unknown to ICO, or registered but off: swap / lock / fresh log = something else runs it
+        r = run(vm + stray, used=used, vmx=vmx)
+        assert r["findings"] == [] and r["skippedDirs"] == 1
+    assert run([f("[ds] logs/", "a.log", 0, new)])["skippedDirs"] == 0              # no disk inside: nothing left out
