@@ -1,2 +1,2 @@
-# LOG
-- 22/12 NCC: bỏ Gate 1 / Gate 2 vì sửa lỗi giao diện nhỏ đã rõ nguyên nhân, không chạm vùng nhạy cảm. Kiểm bằng Playwright trên DEMO 1440 + 390 px.
+# LOG — RG
+- 22/12 Gate 1 (fable-critic): PASS WITH CONCERNS, 0 Blocker, 4 Major, 4 Minor; xem CHALLENGES.md.

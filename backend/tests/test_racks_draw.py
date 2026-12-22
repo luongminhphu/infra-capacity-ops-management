@@ -1,0 +1,80 @@
+"""Rack drawings: sprite file ↔ generator, plates of every type, labels taken from calc.elevation, drawing type of a device."""
+import datetime as dt
+import importlib.util
+import re
+from pathlib import Path
+
+import pytest
+
+from app import dc_assets
+from app.racks import calc, draw
+from app.racks.text import KIND_TEXT
+from app.report_rack_elevation import rack_page
+
+NOW = dt.datetime(2026, 12, 23, 9)
+LONG = "hcm-prod-very-long-hostname-for-core-banking-cluster-node-01.internal.example.vn"
+
+
+def _gen():
+    spec = importlib.util.spec_from_file_location("gen_device_sprite", Path(__file__).resolve().parents[1] / "scripts" / "gen_device_sprite.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _dev(i, name, start, height, kind="server", face="full", **kw):
+    return {"id": i, "uid": f"a{i}", "name": name, "rackId": 1, "face": face, "uStart": start, "uHeight": height, "qty": 1, "removed": False,
+            "category": "server", "brand": None, "model": None, "declaredW": 100, "weightKg": None, "draw": kind, **kw}
+
+
+def _rack(devices, u=42, held=(), name="RK"):
+    return calc.analyze_rack({"id": 1, "name": name, "location": None, "place": "DC", "uCount": u, "powerKw": 5, "warnPct": 80}, devices, NOW, held, NOW.date())
+
+
+def test_sprite_is_the_generator_output_and_only_symbols():
+    text = (draw.IMG / "devices.svg").read_text(encoding="utf-8")
+    assert text == _gen().sprite(), "run python scripts/gen_device_sprite.py"
+    assert re.sub(r"<symbol .*?</symbol>", "", text, flags=re.S).split() == ['<svg', 'xmlns="http://www.w3.org/2000/svg">', '</svg>']
+    assert "class=" not in text and "href" not in text
+    for t in draw.TYPES:
+        assert (draw.IMG / f"ic-{t}.png").read_bytes().startswith(b"\x89PNG")
+
+
+@pytest.mark.parametrize("kind", [*draw.TYPES, *KIND_TEXT, "unknown"])
+def test_plates_cover_every_height_and_exist(kind):
+    for span in (1, 2, 3, 5, 10):
+        for rear in (False, True):
+            t = draw.tiles(kind, span, rear)
+            assert sum(k for _, k in t) == span and all(p in draw.symbols() for p, _ in t)
+    assert "<svg" in draw.icon(kind)
+
+
+def test_draw_kind_defaults_custom_and_empty():
+    by = {k["code"]: k for k in dc_assets.DEFAULT_KINDS}
+    by["IPS"] = {"code": "IPS", "grp": "SEC", "category": "network"}
+    by["TAPE"] = {"code": "TAPE", "grp": "SYS", "category": "storage"}
+    want = {"LB": "lb", "RT": "router", "SW": "network", "FW": "firewall", "SR": "server", "ST": "storage", "AP": "network", "WC": "network",
+            "AC": "other", "IPS": "firewall", "TAPE": "storage"}
+    assert {c: dc_assets.draw_kind(c, "other", by) for c in want} == want
+    assert [dc_assets.draw_kind(None, c, by) for c in ("server", "network", "office", "my_group", None)] == ["server", "network", "other", "other", "other"]
+    assert dc_assets.draw_kind("GONE", "storage", by) == "storage"          # kind deleted from the catalogue
+
+
+def test_labels_follow_the_elevation_and_never_cut_silently():
+    r = _rack([_dev(1, "clash-a", 10, 2), _dev(2, "clash-b", 11, 1, "router"), _dev(3, "outside", 50, 2), _dev(4, LONG, 42, 1, "network", "front"),
+               _dev(5, "rear-" + LONG, 42, 1, "lb", "rear"), _dev(6, "tall", 20, 5, "firewall", declaredW=None), _dev(7, "zero-u", 1, 0)])
+    els = [calc.elevation(r, f) for f in ("front", "rear")]
+    html, cut = draw.rack_faces(r, els, 210)
+    assert html.count("<b>clash-a</b>") == 1 and "clash-b" not in html and "outside" not in html
+    assert len(cut) == 2 and cut[0].endswith(LONG)
+    assert "— W" in html and html.count("100 W") == 3                       # a drawn device always shows its power or "—"
+    page = rack_page(r)
+    assert page.count(LONG) == 2 and "clash-b: chồng U11" in page and "outside: ngoài rack" in page and "zero-u" in page
+
+
+def test_page_escapes_and_draws_holds():
+    held = [{"id": 1, "rackId": 1, "uStart": 5, "uHeight": 2, "face": "full", "powerW": 1, "weightKg": None, "project": "<i>P</i>", "holder": "",
+             "until": dt.date(2027, 1, 31)}]
+    page = rack_page(_rack([_dev(1, "<b>x</b>", 1, 1, model='"><img src=x>')], held=held, name="<script>"))
+    assert "<script>" not in page and "<b>x</b>" not in page and "<img" not in page and "<i>P</i>" not in page
+    assert "đến 31/01/2027" in page and page.count("stroke-dasharray=\"10 7\"") == 2

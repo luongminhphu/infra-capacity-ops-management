@@ -1,3 +1,11 @@
-# CHALLENGES — NCC
-
-Không có: bỏ Gate 1 / Gate 2, lý do ở LOG.md.
+# RG — Gate 1 (22/12/2026): PASS WITH CONCERNS, không có Blocker
+- F1 [Major] luật site hai nguồn khác nhau → Accepted, D8b + test.
+- F2 [Major] màu ghi cứng ngoài sprite → Accepted, D5b, T-05.
+- F3 [Major] nhãn không đi qua `calc.elevation` → Accepted, D6b + test.
+- F4 [Major] số có thể lệch trang Thiết bị / báo cáo 5 năm → Accepted, D8c + test.
+- F5 [Minor] sprite: cache, nguồn sinh, metadata lạ → Accepted, D1b.
+- F6 [Minor] thời gian dựng PDF → Accepted một phần, D7b (trên 30 tủ bỏ bản vẽ lớn); đo khi code. Chưa đo trên pod thật.
+- F7 [Minor] PNG dựng lúc chạy → Accepted, D9b (file tĩnh).
+- F8 [Minor] bẫy trong mã mẫu → Accepted, D3b, D6b, D7b; chép vào brief.
+- Q1 giữ bản vẽ trong danh mục (chủ SP xin "danh mục thiết bị, tủ rack"); Q2 → D7b; Q3 → D3b; Q4 Excel không có mã hợp đồng.
+- A5 `<use>` file ngoài qua App Proxy: chưa thử được ở cloud, thử sau khi deploy.

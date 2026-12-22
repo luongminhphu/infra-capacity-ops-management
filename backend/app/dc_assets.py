@@ -14,7 +14,7 @@ import logging
 import re
 from collections import Counter, defaultdict
 from decimal import Decimal
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, aliased
@@ -605,6 +605,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
                "hwActive": 0, "hwNone": 0, "hwExpired": 0, "licActive": 0, "linked": 0, "live": 0, "noData": 0}
     for a in assets:
         lk = links.get(a.serial_key or "", [])
+        suggested = None if a.kind else suggest_kind(a, kind_list)
         ev = evaluate(a, lk, today, limit, warn)
         bucket = age_bucket(ev["months"], limit)
         comp = is_component(a, a.parent_id in removed_ids)
@@ -640,7 +641,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             "parentId": a.parent_id, "slot": a.slot, "component": comp,
             "kind": a.kind, "kindName": kind_name[a.kind]["name"] if a.kind in kind_name else None,
             "kindGroup": kind_name[a.kind]["grp"] if a.kind in kind_name else None, "assetTagPrev": a.asset_tag_prev,
-            "suggestedKind": None if a.kind else suggest_kind(a, kind_list),
+            "suggestedKind": suggested, "draw": draw_kind(a.kind or suggested, a.category, kind_name),
             "updatedBy": a.updated_by, "decision": decision_public(a),
             "kept": kept is not None, "keptUntil": kept.isoformat() if kept is not None and kept != dt.date.max else None,
             "disposedOn": a.disposed_on.isoformat() if a.disposed_on else None,
@@ -1126,6 +1127,28 @@ def suggest_kind(a: Any, kind_list: List[Dict[str, Any]]) -> Optional[str]:
             return k
     fallback = {"server": "SR", "storage": "ST"}.get(a.category)
     return fallback if fallback and any(k["code"] == fallback for k in kind_list) else None
+
+
+DRAW_OF_KIND = {"SR": "server", "ST": "storage", "SW": "network", "RT": "router", "LB": "lb", "FW": "firewall"}
+
+
+def draw_kind(code: Optional[str], category: Optional[str], by_code: Dict[str, Dict[str, Any]]) -> str:
+    """Drawing / report type of a device (racks.draw.TYPES) from its kind, else the suggested one, else its group. Display only,
+    never stored. A kind the admin added follows its group: security + network = firewall."""
+    if code in DRAW_OF_KIND:
+        return DRAW_OF_KIND[code]
+    k = by_code.get(code or "") or {}
+    category = k.get("category") or category
+    if k.get("grp") == "SEC" and category == "network":
+        return "firewall"
+    return category if category in ("server", "storage", "network") else "other"
+
+
+def draw_kinds(db: Session) -> Callable[[DcAsset], str]:
+    """`draw_kind` of a DcAsset, with the kind catalogue read once."""
+    kind_list = _prep_kinds(kinds(db))
+    by_code = {k["code"]: k for k in kind_list}
+    return lambda a: draw_kind(a.kind or suggest_kind(a, kind_list), a.category, by_code)
 
 
 def kind_suggestions(db: Session) -> List[Tuple[DcAsset, str]]:
