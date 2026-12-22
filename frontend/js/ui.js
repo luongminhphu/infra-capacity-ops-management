@@ -605,6 +605,10 @@ function uiDropzoneFail(/** @type {HTMLInputElement} */ input, /** @type {string
 function uiTag(label, title) {
   return `<span class="tag">${esc(label)}</span>${uiTipFor(label, title)}`;
 }
+/* Device type icon from the sprite; `draw` comes from the backend (dc_assets.draw_kind, or the kind of a passive item). Decorative:
+   the type is always written next to it. */
+const UI_DEVICE_ICONS = ['server', 'network', 'router', 'storage', 'lb', 'firewall', 'other'];
+const uiDeviceIcon = (draw) => `<svg class="ui-dev-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="img/devices.svg#ic-${UI_DEVICE_ICONS.includes(draw) ? draw : 'passive'}"/></svg>`;
 /* Power state of a VM is a fact, not a health level: a neutral tag, never an AN TOÀN / NA pill (MASTER §3). */
 const uiPower = (on) => uiTag(on ? 'Bật' : 'Tắt');
 /* vCenter runtime.connectionState, in the operator's words. */

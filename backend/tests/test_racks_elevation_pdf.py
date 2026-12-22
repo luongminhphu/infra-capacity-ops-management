@@ -46,12 +46,12 @@ def test_elevation_pdf_pages_filters_and_404(app_, admin, clean):
 
 def test_elevation_escapes_names(app_, admin, clean):
     from app.database import SessionLocal
-    from app.report_rack_elevation import _page
+    from app.report_rack_elevation import rack_page
     rid = admin.post("/api/racks", json={"name": "<script>x</script>", "uCount": 4}).json()["id"]
     a = _asset("<b>dev</b>", "SNX")
     admin.put(f"/api/racks/placement/{a}", json={"rackId": rid, "uStart": 1, "uHeight": 1, "powerW": 10})
     with SessionLocal() as db:
-        html = _page(service.report(db, dt.datetime.utcnow())["racks"][0])
+        html = rack_page(service.report(db, dt.datetime.utcnow())["racks"][0])
     assert "<script>" not in html and "<b>dev</b>" not in html and "&lt;script&gt;" in html
 
 

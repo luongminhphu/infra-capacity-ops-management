@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from ..dc_assets import category_labels, exclude_components, is_component
+from ..dc_assets import category_labels, draw_kinds, exclude_components, is_component
 from ..hardware.models import HwDeviceState, HwPartState, HwPowerState
 from ..models import AuditLog, DcAsset, User, utcnow
 from ..shared.identity import is_junk_serial, norm_serial
@@ -577,6 +577,7 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
               "feeds": feeds.get(r.id, []), "feedMode": r.feed_mode, "maxKg": r.max_kg}
              for r in db.query(DcRack).order_by(DcRack.name)]
     labels = category_labels(db)
+    draw = draw_kinds(db)
     placed, measured_on = [], {}                  # one server = one measurement: only the first row of a serial_key gets it
     for a in db.query(DcAsset).filter(DcAsset.rack_id.isnot(None)).order_by(DcAsset.id):
         name = _name(a)
@@ -584,7 +585,7 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
         mkey = norm_text(a.model or "")
         row = {"id": a.id, "uid": f"a{a.id}", "name": name, "rackId": a.rack_id, "face": a.face or "full",
                "uStart": a.u_start, "uHeight": a.u_height, "qty": a.qty or 1, "removed": bool(a.removed),
-               "category": a.category, "categoryLabel": labels.get(a.category, a.category), "brand": a.brand, "model": a.model, "serial": a.serial,
+               "category": a.category, "categoryLabel": labels.get(a.category, a.category), "draw": draw(a), "brand": a.brand, "model": a.model, "serial": a.serial,
                "assetTag": a.asset_tag, "declaredW": a.power_w, "feed": a.feed,
                "weightKg": kg.get(mkey)}
         ome_row = ome["byTag"].get(key, {})
@@ -602,7 +603,7 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
             row["ratedW"] = tw
         placed.append(row)
     _family_notes(db, placed)
-    placed += [{"uid": f"i{i.id}", "itemId": i.id, "passive": True, "kind": i.kind, "name": _item_name(i), "category": "passive",
+    placed += [{"uid": f"i{i.id}", "itemId": i.id, "passive": True, "kind": i.kind, "draw": i.kind, "name": _item_name(i), "category": "passive",
                 "rackId": i.rack_id, "uStart": i.u_start, "uHeight": i.u_height, "face": i.face, "label": i.label, "notes": i.notes}
                for i in db.query(DcRackItem).order_by(DcRackItem.id)]
     for r in racks:

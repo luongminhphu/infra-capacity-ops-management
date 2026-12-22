@@ -1751,7 +1751,7 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .form-grid-aligned>.finding-filter-item{grid-row:span 2;align-self:end;min-height:var(--control-h-md);margin-bottom:-4px;}
 
 /* Kiểm kê → Rack & điện (racks.js) */
-.rk-split{--rk-u:20px;}
+.rk-split{--rk-u:24px;}
 .rk-split .hm-detail>*{flex-shrink:0;}
 @media (min-width:1024px){.hm-split.rk-split{grid-template-columns:minmax(320px,34%) minmax(0,1fr);}}
 .rk-line{display:flex;align-items:center;gap:var(--space-2);margin-top:2px;}
@@ -1764,20 +1764,38 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .rk-errors{margin:var(--space-3) 0;padding:var(--space-2) var(--space-3);border:1px solid var(--status-crit);border-radius:var(--radius-sm);}
 .rk-errors ul{margin:var(--space-1) 0 0;padding-left:var(--space-4);}
 .rk-body{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4);margin-top:var(--space-3);}
-@container (min-width:860px){.rk-body{grid-template-columns:minmax(200px,300px) minmax(0,1fr);align-items:start;}}
-.rk-diagram{max-width:360px;display:grid;grid-template-columns:28px minmax(0,1fr);gap:var(--space-1);}
-.rk-ruler,.rk-grid{display:grid;}
-.rk-grid{gap:1px;}
-.rk-ruler{gap:1px;font-size:var(--fs-caption);color:var(--text-tertiary);text-align:right;font-variant-numeric:var(--numeric-features);}
+@container (min-width:1100px){.rk-body{grid-template-columns:minmax(400px,480px) minmax(0,1fr);align-items:start;}}
+.rk-diagram{--rk-art:min(260px,48%);max-width:540px;display:grid;grid-template-columns:26px minmax(0,1fr);container-type:inline-size;}
+.rk-ruler,.rk-grid{display:grid;padding:var(--space-2) 0;}
+.rk-ruler{background:var(--rk-frame);color:var(--rk-frame-ink);border-radius:var(--radius-sm) 0 0 var(--radius-sm);font-size:var(--fs-caption);text-align:center;font-variant-numeric:var(--numeric-features);}
 .rk-un{line-height:var(--rk-u);}
-.rk-free{border:1px dashed var(--border);border-radius:2px;opacity:.55;grid-column:1 / -1;}
-.rk-blk{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);min-width:0;padding:0 var(--space-2);border:1px solid var(--chart-s1);border-radius:2px;background:var(--selected-bg);color:var(--text-primary);font:inherit;font-size:var(--fs-caption);text-align:left;}
-button.rk-blk{cursor:pointer;}
-button.rk-blk:hover{background:var(--overlay-hover);}
-.rk-blk.is-err{border:2px solid var(--status-crit);}
-.rk-blk .hm-lv{flex:0 0 18px;grid-row:auto;margin:0;}
-.rk-blk-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.rk-blk-w{flex:none;color:var(--text-secondary);}
+.rk-grid{position:relative;column-gap:var(--space-4);}
+/* the frame and the empty U lines, behind the art column (8 px rail on the other three sides) */
+.rk-grid::before{content:"";box-sizing:border-box;position:absolute;inset:0 auto 0 0;width:calc(var(--rk-art) + 8px);border:solid var(--rk-frame);border-width:8px 8px 8px 0;border-radius:0 var(--radius-sm) var(--radius-sm) 0;background:repeating-linear-gradient(to bottom,transparent 0 calc(var(--rk-u) - 1px),var(--border) calc(var(--rk-u) - 1px) var(--rk-u)) var(--bg-surface-2);}
+.rk-dv{position:relative;display:grid;grid-column:1 / -1;grid-template-columns:subgrid;min-width:0;min-height:0;padding:0;border:0;background:none;color:var(--text-primary);font:inherit;font-size:var(--fs-caption);line-height:var(--lh-micro);text-align:left;}
+button.rk-dv{cursor:pointer;}
+button.rk-dv:hover .rk-lb{background-image:linear-gradient(var(--overlay-hover),var(--overlay-hover));}
+button.rk-dv:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px;}
+.rk-dv.is-err{outline:2px solid var(--status-crit);outline-offset:-2px;}
+.rk-art{display:flex;flex-direction:column;min-width:0;}
+.rk-art svg{display:block;width:100%;flex:none;fill:var(--rk-c,var(--rk-type-other));}
+.rk-dv.is-blank .rk-art{opacity:.6;}
+.rk-dv.is-hold{pointer-events:none;}
+.is-hold .rk-art{margin:2px;border:2px dashed var(--chart-s1);border-radius:var(--radius-xs);background:var(--selected-bg);}
+.rk-lb{grid-column:2 / -1;display:flex;align-items:center;gap:6px;min-width:0;margin:1px 0;padding:0 var(--space-1) 0 6px;overflow:hidden;border-left:3px solid var(--rk-c,var(--border-strong));background-color:var(--bg-surface);}
+.is-shared .rk-lb{grid-column:1 / -1;}
+.is-shared .rk-w,.is-shared .ui-dev-ic{display:none;}      /* narrow columns: the name comes first */
+.rk-lb .hm-lv{flex:0 0 14px;grid-row:auto;margin:0;}
+.rk-tx{flex:1;display:flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap;}
+.is-tall .rk-tx{flex-direction:column;align-items:stretch;gap:0;}
+.rk-tx b,.rk-tx small{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs-caption);}
+.rk-tx small{flex:0 100 auto;color:var(--text-secondary);font-weight:var(--fw-regular);}
+.rk-tx b{flex:0 0 auto;max-width:100%;font-weight:var(--fw-semibold);}
+.rk-w{flex:none;color:var(--text-secondary);font-variant-numeric:var(--numeric-features);}
+@container (max-width:420px){.rk-w,.rk-dv:not(.is-tall) .rk-tx small{display:none;}}
+.ui-dev-ic{display:inline-block;flex:none;width:var(--icon-md);height:var(--icon-md);vertical-align:text-bottom;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:var(--text-brand);}
+.rk-t-server{--rk-c:var(--rk-type-server);}.rk-t-storage{--rk-c:var(--rk-type-storage);}.rk-t-network{--rk-c:var(--rk-type-network);}.rk-t-router{--rk-c:var(--rk-type-router);}
+.rk-t-lb{--rk-c:var(--rk-type-lb);}.rk-t-firewall{--rk-c:var(--rk-type-firewall);}.rk-t-other{--rk-c:var(--rk-type-other);}
 .rk-flat{margin-top:var(--space-2);}
 .rk-table td .muted-sub{white-space:normal;}
 .rk-fit{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:flex-end;}
@@ -1906,17 +1924,12 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .rk-cell .rk-bar{max-width:none;flex:1 1 100%;}
 .rk-loose{margin-top:var(--space-2);}
 .rk-face{margin-bottom:var(--space-2);}
-.rk-blk.is-passive{border-style:dashed;}
-.rk-blk.is-passive small{color:var(--text-secondary);}
-.rk-blk.is-blank{border-style:dashed;background:transparent;opacity:.6;}
-.rk-blk.is-body{background:transparent;opacity:.55;}
 
 /* Rack & điện RD-3…5: power branches, holds, templates, import (racks.js). */
 .rk-sec{margin:var(--space-4) 0 var(--space-2);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;}
 .rk-res-head{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);align-items:center;justify-content:space-between;}
 .rk-notes{margin:var(--space-1) 0 0;padding-left:var(--space-4);}
 .rk-feed-row{margin:var(--space-3) 0 var(--space-1);}
-.rk-blk.is-hold{display:flex;border:1px dashed var(--chart-s1);background:repeating-linear-gradient(135deg,transparent 0 6px,var(--border) 6px 8px);color:var(--text-secondary);pointer-events:none;}
 
 /* Thiết bị Data Center: asset tag + "Sinh mã", token list of the code rule */
 .dc-tag-row{display:flex;gap:var(--space-2);align-items:center;}
@@ -1947,7 +1960,6 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .rk-hw{display:flex;align-items:flex-start;gap:var(--space-2);margin-top:2px;}
 .rk-hw svg,.rk-blk-hw{flex:none;width:14px;height:14px;color:var(--status-bad);}
 .rk-blk-hw.lv-crit{color:var(--status-crit);}
-.rk-blk-hw ~ .rk-blk-t{flex:1;}
 .rk-table td.rk-hw-cell{min-width:14rem;}
 
 /* Trung tâm dữ liệu → Tổng quan (DX-1): to-do list, one row per item with its link */

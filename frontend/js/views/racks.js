@@ -238,7 +238,9 @@ function rkRender(deep) {
       actions: `${admin ? '<button class="btn btn-secondary btn-sm" type="button" data-rk-add><i data-lucide="plus"></i>Thêm rack</button>' : ''}
         ${uiMoreMenu([admin && { attr: 'data-rk-types', label: 'Mẫu thiết bị' }, admin && { attr: 'data-rk-import', label: 'Nhập vị trí từ Excel' },
           { attr: 'data-rk-dl="reportPdf"', label: 'Báo cáo PDF' }, { attr: 'data-rk-dl="reportXlsx"', label: 'Báo cáo Excel' },
-          { attr: 'data-rk-dl="elevationPdf"', label: 'Bản vẽ mặt tủ (PDF)' }, { attr: 'data-rk-reload', label: 'Tải lại' }], 'Thao tác trang: mẫu, nhập, xuất')}`,
+          { attr: 'data-rk-dl="elevationPdf"', label: 'Bản vẽ mặt tủ (PDF)' },
+          { attr: 'data-rk-dl="catalogPdf"', label: 'Danh mục thiết bị và tủ (PDF)' }, { attr: 'data-rk-dl="catalogXlsx"', label: 'Danh mục thiết bị và tủ (Excel)' },
+          { attr: 'data-rk-reload', label: 'Tải lại' }], 'Thao tác trang: mẫu, nhập, xuất')}`,
       split: `${rkFloorHtml(d, admin)}<section class="hm-split hm-sheet cp-split rk-split" data-sel-param="id" aria-label="Danh sách rack">
       <div class="hm-list">${rows ? `<ul class="hm-rows" id="rkList" role="listbox" tabindex="0" aria-label="Rack">${rows}</ul>`
         : uiEmpty(admin ? 'Chưa có rack. Bấm “Thêm rack” để khai rack đầu tiên.' : 'Chưa có rack. Quản trị viên khai rack trước.')}
@@ -268,7 +270,7 @@ function rkDetail(open) {
     ? { valueHtml: `${fmtInt(r.totalW)}<small>W</small>`, subHtml: `${rkPct(r.pctPower)} của ${esc(kw)} dùng được`, status: { cls: r.powerLevel, text: UI_LEVELS[r.powerLevel][1] } }
     : { valueHtml: `${fmtInt(r.totalW)}<small>W</small>`, subHtml: r.powerStatus === 'none' ? 'Chưa khai kW dùng được' : `Thiếu số của ${fmtInt(r.missingPower)} thiết bị: chưa chấm mức` };
   const devs = [...r.devices].sort((a, b) => (a.uStart || 0) - (b.uStart || 0));
-  const trs = devs.map(x => `<tr><td><b>${x.passive ? esc(x.name) : `<a class="inline-link" href="#/dcim/devices?id=${Number(x.id)}">${esc(x.name)}</a>`}</b>${x.note ? `<span class="muted-sub">${esc(x.note)}</span>` : ''}${x.feedNote ? `<span class="muted-sub">${esc(x.feedNote)}</span>` : ''}</td><td>${esc(x.passive ? RK_KIND[x.kind] || x.kind : x.categoryLabel || x.category || '—')}</td>
+  const trs = devs.map(x => `<tr><td><b>${x.passive ? esc(x.name) : `<a class="inline-link" href="#/dcim/devices?id=${Number(x.id)}">${esc(x.name)}</a>`}</b>${x.note ? `<span class="muted-sub">${esc(x.note)}</span>` : ''}${x.feedNote ? `<span class="muted-sub">${esc(x.feedNote)}</span>` : ''}</td><td>${uiDeviceIcon(x.draw)} ${esc(x.passive ? RK_KIND[x.kind] || x.kind : x.categoryLabel || x.category || '—')}</td>
       <td>${esc(RK_FACE[x.face] || '—')}</td><td class="num">${esc(x.uText)}</td><td class="num">${x.uHeight == null ? '—' : fmtInt(x.uHeight)}</td>
       <td class="num">${x.powerW == null ? '—' : fmtInt(x.powerW)}<span class="muted-sub">${esc(x.powerSourceText)}</span></td>
       <td class="num">${x.passive ? '—' : ['currentW', 'avgW', 'peakW'].map(f => x[f] == null ? '—' : fmtInt(x[f])).join(' / ')}</td>
@@ -332,10 +334,22 @@ function rkResHtml(r, admin) {
       <tbody>${trs || uiEmptyRow(admin ? 7 : 6, 'Chưa có chỗ giữ.')}</tbody></table></div></section>`;
 }
 
-/* U1 at the bottom: row = uCount - u + 1. Free U are separate cells (number shown, dimmed); a device is one block spanning its U.
+/* Face plates of the sprite, same choice as backend/app/racks/draw.py::tiles: a tall device is 2 U + 1 U plates, a type without a
+   plate is drawn as `other`, a full-depth body seen from the rear gets the rear plates. */
+const RK_PLATE2 = ['server', 'storage', 'network', 'router', 'lb', 'firewall', 'other'];      // the types with a 2 U plate; also the report types
+const RK_PLATE1 = ['blank', 'patch_panel', 'odf', 'cable_mgmt', 'shelf'];
+const RK_NET = ['network', 'router', 'lb', 'firewall'];
+function rkArt(draw, span, rear) {
+  const base = rear ? (RK_NET.includes(draw) ? 'rear_net' : 'rear') : RK_PLATE2.includes(draw) || RK_PLATE1.includes(draw) ? draw : 'other';
+  const big = RK_PLATE2.includes(base) || base === 'rear' ? Math.floor(span / 2) : 0;      // rear_net has a 1 U plate only
+  const plates = [...Array(big).fill(2), ...Array(span - 2 * big).fill(1)].map(k => `<svg viewBox="0 0 480 ${44 * k}" preserveAspectRatio="none" focusable="false" style="height:calc(var(--rk-u)*${k})"><use href="img/devices.svg#f-${base}-${k}"/></svg>`);
+  return `<span class="rk-art rk-t-${RK_PLATE2.includes(draw) ? draw : 'other'}" aria-hidden="true">${plates.join('')}</span>`;
+}
+
+/* U1 at the bottom: row = uCount - u + 1. A device is one row spanning its U: face plates in the frame, name / model / W beside it.
    Only the face in rkState.face is drawn (plus "full" bodies); a blank panel is shown but does not take the U (D14). */
 function rkDiagram(r, admin) {
-  const n = r.uCount, face = rkState.face, occupied = new Set(), items = [], flat = [];
+  const n = r.uCount, face = rkState.face, items = [], flat = [];
   const faulty = new Set(r.hw.faults.map(f => f.uid));
   const bad = new Set(r.errors.flatMap(e => e.deviceIds || (e.deviceId ? [e.deviceId] : [])));
   r.devices.forEach(d => {
@@ -343,11 +357,9 @@ function rkDiagram(r, admin) {
     if (d.uHeight === 0) { flat.push(d); return; }
     if (d.face !== face && d.face !== 'full') return;
     const from = Math.max(d.uStart, 1), to = Math.min(d.uStart + d.uHeight - 1, n);
-    if (to < from) return;
-    if (d.kind !== 'blank') for (let u = from; u <= to; u++) occupied.add(u);
-    items.push({ d, from, to });
+    if (to >= from) items.push({ d, from, to });
   });
-  // overlapping devices (a position error) get side-by-side columns so both stay visible and clickable
+  // overlapping devices (a position error) get side-by-side label columns, no picture, so both stay visible and clickable
   let cl = null, cols = 1;
   items.sort((a, b) => a.from - b.from || a.to - b.to).forEach(it => {
     if (!cl || it.from > cl.end) cl = { end: it.to, ends: [] };
@@ -357,26 +369,25 @@ function rkDiagram(r, admin) {
     it.col = c; it.cl = cl; cols = Math.max(cols, cl.ends.length);
   });
   const tag = admin ? 'button type="button"' : 'div';
+  const rowAt = (from, to) => `grid-row:${n - to + 1} / span ${to - from + 1}`;
   const blocks = items.map(({ d, from, to, col, cl: g }) => {
-    const cls = [bad.has(d.uid) && 'is-err', d.passive && 'is-passive', d.kind === 'blank' && 'is-blank', face === 'rear' && d.face === 'full' && 'is-body'].filter(Boolean).join(' ');
-    const kind = d.passive && RK_KIND[d.kind] !== d.name ? RK_KIND[d.kind] : '';
-    const hwBad = faulty.has(d.uid);
-    const right = d.passive ? '' : d.face === 'full' && face === 'rear' ? 'thân máy' : d.powerW == null ? '' : `${fmtInt(d.powerW)} W`;
-    return `<${tag} class="rk-blk${cls ? ` ${cls}` : ''}" style="grid-row:${n - to + 1} / span ${to - from + 1};grid-column:${col + 1} / ${col === g.ends.length - 1 ? -1 : col + 2}" title="${esc([`${d.name} · ${d.uText}`, hwBad ? `Phần cứng ${UI_LEVELS[d.hw.level][1]}: ${d.hw.reasons[0] || ''}` : ''].filter(Boolean).join('\n'))}"${admin ? ` data-rk-edit="${esc(d.uid)}"` : ''}>
-      ${bad.has(d.uid) ? '<span class="hm-lv lv-crit" aria-hidden="true"></span><span class="sr-only">Lỗi vị trí: </span>' : ''}${hwBad ? `<i class="rk-blk-hw lv-${esc(d.hw.level)}" data-lucide="cpu" aria-hidden="true"></i><span class="sr-only">${esc(`Phần cứng ${UI_LEVELS[d.hw.level][1]}: `)}</span>` : ''}<span class="rk-blk-t">${esc(d.name)}${kind ? ` <small>${esc(kind)}</small>` : ''}</span><span class="rk-blk-w">${esc(right)}</span></${admin ? 'button' : 'div'}>`;
+    const shared = g.ends.length > 1, body = face === 'rear' && d.face === 'full' && !d.passive, hwBad = faulty.has(d.uid);
+    const cls = [bad.has(d.uid) && 'is-err', d.kind === 'blank' && 'is-blank', to > from && 'is-tall', shared && 'is-shared'].filter(Boolean).join(' ');
+    const sub = d.passive ? (RK_KIND[d.kind] !== d.name ? RK_KIND[d.kind] || '' : '') : d.model || '';
+    const right = d.passive ? '' : body ? 'thân máy' : d.powerW == null ? '' : `${fmtInt(d.powerW)} W`;
+    return `<${tag} class="rk-dv${cls ? ` ${cls}` : ''}" style="${rowAt(from, to)}${shared ? `;grid-column:${col + 2} / ${col === g.ends.length - 1 ? -1 : col + 3}` : ''}" title="${esc([`${d.name} · ${d.uText}`, hwBad ? `Phần cứng ${UI_LEVELS[d.hw.level][1]}: ${d.hw.reasons[0] || ''}` : ''].filter(Boolean).join('\n'))}"${admin ? ` data-rk-edit="${esc(d.uid)}"` : ''}>
+      ${shared ? '' : rkArt(d.draw, to - from + 1, body)}<span class="rk-lb rk-t-${RK_PLATE2.includes(d.draw) ? d.draw : 'none'}">${bad.has(d.uid) ? '<span class="hm-lv lv-crit" aria-hidden="true"></span><span class="sr-only">Lỗi vị trí: </span>' : ''}${hwBad ? `<i class="rk-blk-hw lv-${esc(d.hw.level)}" data-lucide="cpu" aria-hidden="true"></i><span class="sr-only">${esc(`Phần cứng ${UI_LEVELS[d.hw.level][1]}: `)}</span>` : ''}${uiDeviceIcon(d.draw)}<span class="rk-tx"><b>${esc(d.name)}</b> <small>${esc(sub)}</small></span> <span class="rk-w">${esc(right)}</span></span></${admin ? 'button' : 'div'}>`;
   });
-  const cells = [];
-  for (let u = 1; u <= n; u++) if (!occupied.has(u)) cells.push(`<div class="rk-free" style="grid-row:${n - u + 1}"></div>`);
-  // a still-valid hold is a hatched block under the devices: it never blocks a click; a 0 U hold (power only) has nothing to draw
-  r.reservations.filter(h => h.active && h.uHeight > 0 && (h.face === face || h.face === 'full')).forEach(h => {
+  // a still-valid hold is a dashed block under the devices: it never blocks a click; a 0 U hold (power only) has nothing to draw
+  const holds = r.reservations.filter(h => h.active && h.uHeight > 0 && (h.face === face || h.face === 'full')).map(h => {
     const from = Math.max(h.uStart, 1), to = Math.min(h.uStart + h.uHeight - 1, n);
-    if (to >= from) cells.push(`<div class="rk-blk is-hold" style="grid-row:${n - to + 1} / span ${to - from + 1};grid-column:1 / -1" title="${esc(`Giữ chỗ: ${h.project} · đến ${rkDate(h.until)}`)}"><span class="rk-blk-t">${esc(`Giữ chỗ: ${h.project}`)}</span></div>`);
+    return to < from ? '' : `<div class="rk-dv is-hold${to > from ? ' is-tall' : ''}" style="${rowAt(from, to)}" title="${esc(`Giữ chỗ: ${h.project} · đến ${rkDate(h.until)}`)}"><span class="rk-art" aria-hidden="true"></span><span class="rk-lb"><span class="rk-tx"><b>${esc(`Giữ chỗ: ${h.project}`)}</b> <small>${esc(`đến ${rkDate(h.until)}`)}</small></span></span></div>`;
   });
   const ruler = Array.from({ length: n }, (_, i) => `<span class="rk-un" style="grid-row:${i + 1}">${n - i}</span>`).join('');
   const sw = ['front', 'rear'].map(f => `<button class="hm-view" type="button" data-rk-face="${f}" aria-pressed="${f === face}">Mặt ${f === 'front' ? 'trước' : 'sau'}</button>`).join('');
   return `<div class="hm-views rk-face" role="group" aria-label="Mặt tủ đang xem">${sw}</div>
     <div class="rk-diagram" role="group" aria-label="${esc(`Sơ đồ rack ${r.name}, mặt ${face === 'front' ? 'trước' : 'sau'}, U1 ở dưới`)}"><div class="rk-ruler" style="grid-template-rows:repeat(${n},var(--rk-u))" aria-hidden="true">${ruler}</div>
-    <div class="rk-grid" style="grid-template-rows:repeat(${n},var(--rk-u));grid-template-columns:repeat(${cols},minmax(0,1fr))">${cells.join('')}${blocks.join('')}</div></div>
+    <div class="rk-grid" style="grid-template-rows:repeat(${n},var(--rk-u));grid-template-columns:var(--rk-art) repeat(${cols},minmax(0,1fr))">${holds.join('')}${blocks.join('')}</div></div>
     ${flat.length ? `<p class="muted-sub rk-flat">Không chiếm U: ${flat.map(d => esc(d.name)).join(', ')}</p>` : ''}`;
 }
 
@@ -780,7 +791,7 @@ function rkBind(mount) {
     let b;
     if (t('[data-rk-reload]')) { rkState.warn = []; return reload(); }
     if ((b = t('[data-rk-elev]'))) { api.racks.elevationPdf.download({ query: { rack: b.dataset.rkElev, ...rkQuery() } }, `ban-ve-${b.dataset.rkElev}.pdf`); return; }
-    if ((b = t('[data-rk-dl]'))) { api.racks[b.dataset.rkDl].download({ query: rkQuery() }); return; }
+    if ((b = t('[data-rk-dl]'))) { (b.dataset.rkDl.startsWith('catalog') ? api.dcAssets : api.racks)[b.dataset.rkDl].download({ query: rkQuery() }); return; }
     if (t('[data-rk-back]')) { uiSheet(t('.hm-split'), false); return; }
     if (t('[data-rk-add]')) { rkRackForm(null, { siteId: rkState.site && rkState.site !== 'none' ? Number(rkState.site) : null }); return; }
     if (t('[data-rk-sites]')) { rkSitesDialog(); return; }

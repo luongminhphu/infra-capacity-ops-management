@@ -14,7 +14,7 @@ import logging
 import re
 from collections import Counter, defaultdict
 from decimal import Decimal
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, aliased
@@ -605,6 +605,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
                "hwActive": 0, "hwNone": 0, "hwExpired": 0, "licActive": 0, "linked": 0, "live": 0, "noData": 0}
     for a in assets:
         lk = links.get(a.serial_key or "", [])
+        suggested = None if a.kind else suggest_kind(a, kind_list)
         ev = evaluate(a, lk, today, limit, warn)
         bucket = age_bucket(ev["months"], limit)
         comp = is_component(a, a.parent_id in removed_ids)
@@ -640,7 +641,7 @@ def listing(db: Session, today: dt.date, limit: int, warn: int, opex_detail: boo
             "parentId": a.parent_id, "slot": a.slot, "component": comp,
             "kind": a.kind, "kindName": kind_name[a.kind]["name"] if a.kind in kind_name else None,
             "kindGroup": kind_name[a.kind]["grp"] if a.kind in kind_name else None, "assetTagPrev": a.asset_tag_prev,
-            "suggestedKind": None if a.kind else suggest_kind(a, kind_list),
+            "suggestedKind": suggested, "draw": draw_kind(a.kind or suggested, a.category, kind_name),
             "updatedBy": a.updated_by, "decision": decision_public(a),
             "kept": kept is not None, "keptUntil": kept.isoformat() if kept is not None and kept != dt.date.max else None,
             "disposedOn": a.disposed_on.isoformat() if a.disposed_on else None,
@@ -737,6 +738,62 @@ def aged_report(db: Session, today: dt.date, limit: int, warn: int, opex_detail:
         c["oldestMonths"] = max(c["oldestMonths"], x["ageMonths"])
     return {"today": lst["today"], "limitMonths": limit, "opexDetail": opex_detail, "items": rows, "unknown": lst["summary"]["unknown"],
             "kpis": kp, "byCategory": sorted(cats.values(), key=lambda c: -c["devices"])}
+
+
+# ---------------------------------------------------------------- catalogue: devices + racks
+COVER_TEXT = {**HW_STATE_TEXT, "nocover": "Không mua bảo hành"}
+
+
+def catalog(db: Session, now: dt.datetime, limit: int, warn: int, site: Any = None) -> Dict[str, Any]:
+    """One source of numbers for "Danh mục thiết bị và tủ rack" (PDF / Excel): `listing` rows in use joined with the racks of
+    `racks.service.report` (`site` as there). A placed device belongs to the site of its rack, the others to their `siteCode`, so
+    the sites and "none" add up to the whole list. Counts are by quantity. Never carries Opex contract codes."""
+    from .racks import draw, service as rack_service
+    from .racks.text import u_text
+    rep = rack_service.report(db, now, site)
+    lst = listing(db, rep["today"], limit, warn, False)
+    rack_code = {rid: code for rid, code in db.query(DcRack.id, DcSite.code).outerjoin(DcSite, DcSite.id == DcRack.site_id)}
+    power = {d["uid"]: d["powerW"] for r in rep["racks"] for d in r["devices"]}
+    by_code = rep["site"] and rep["site"]["code"]
+    rows, no_site = [], 0
+    for x in lst["items"]:
+        if x["removed"] or x["component"]:
+            continue
+        qty = x["qty"] = x["qty"] or 1
+        placed = x["rackId"] is not None
+        if placed:
+            x["siteCode"] = rack_code[x["rackId"]]
+        unknown = x["siteCode"] is None
+        no_site += qty if unknown else 0
+        if site == "none" and not unknown or isinstance(site, int) and x["siteCode"] != by_code:
+            continue
+        dec = (x["decision"] or {}).get("decision")
+        x.update(name=x["deviceId"] or x["assetTag"] or x["serial"] or f"#{x['id']}", placed=placed, uText=u_text(x),
+                 powerW=power.get(f"a{x['id']}", x["powerW"]),
+                 cover="nocover" if x["kept"] and dec == "nocover" and x["hw"]["state"] != "active" else x["hw"]["state"])
+        rows.append(x)
+    order = list(draw.TYPES)
+    rows.sort(key=lambda x: (order.index(x["draw"]), not x["placed"], x["rackName"] or "", -(x["uStart"] or 0), x["name"]))
+    q = lambda xs: sum(x["qty"] for x in xs)  # noqa: E731
+    types = []
+    for t in order:
+        xs = [x for x in rows if x["draw"] == t]
+        if not xs:
+            continue
+        aged = [x for x in xs if x["ageMonths"] is not None]
+        types.append({"type": t, "label": draw.TYPES[t][0], "devices": q(xs), "u": sum(x["uHeight"] or 0 for x in xs if f"a{x['id']}" in power),   # as the racks: a lot is not drawn
+                      
+                      "powerW": sum((x["powerW"] or 0) * x["qty"] for x in xs), "missingPower": q(x for x in xs if x["powerW"] is None),
+                      "avgMonths": sum(x["ageMonths"] * x["qty"] for x in aged) / q(aged) if aged else None,
+                      "ge5": q(x for x in xs if x["ageBucket"] == "ge5"), "unknownAge": q(x for x in xs if x["ageMonths"] is None),
+                      **{c: q(x for x in xs if x["cover"] == c) for c in COVER_TEXT}})
+    live = {"crit": sum(x["level"] == "crit" for x in rows), "ge5": sum(t["ge5"] for t in types), "warn": sum(x["level"] == "warn" for x in rows),
+            "noData": sum(x["noData"] for x in rows), "live": len(rows)}
+    return {"today": rep["today"], "limitMonths": limit, "site": rep["site"], "racks": rep["racks"], "items": rows, "types": types,
+            "level": fleet_level(live), "noSite": no_site if isinstance(site, int) else 0,
+            "kpis": {"devices": q(rows), "racks": rep["kpis"]["racks"], "freeU": rep["kpis"]["freeU"], "ge5": live["ge5"],
+                     "unplaced": q(x for x in rows if not x["placed"]), "unknownAge": sum(t["unknownAge"] for t in types),
+                     **{c: sum(t[c] for t in types) for c in COVER_TEXT}}}
 
 
 # ---------------------------------------------------------------- lifecycle decision (thay thế / dùng tiếp)
@@ -1126,6 +1183,28 @@ def suggest_kind(a: Any, kind_list: List[Dict[str, Any]]) -> Optional[str]:
             return k
     fallback = {"server": "SR", "storage": "ST"}.get(a.category)
     return fallback if fallback and any(k["code"] == fallback for k in kind_list) else None
+
+
+DRAW_OF_KIND = {"SR": "server", "ST": "storage", "SW": "network", "RT": "router", "LB": "lb", "FW": "firewall"}
+
+
+def draw_kind(code: Optional[str], category: Optional[str], by_code: Dict[str, Dict[str, Any]]) -> str:
+    """Drawing / report type of a device (racks.draw.TYPES) from its kind, else the suggested one, else its group. Display only,
+    never stored. A kind the admin added follows its group: security + network = firewall."""
+    if code in DRAW_OF_KIND:
+        return DRAW_OF_KIND[code]
+    k = by_code.get(code or "") or {}
+    category = k.get("category") or category
+    if k.get("grp") == "SEC" and category == "network":
+        return "firewall"
+    return category if category in ("server", "storage", "network") else "other"
+
+
+def draw_kinds(db: Session) -> Callable[[DcAsset], str]:
+    """`draw_kind` of a DcAsset, with the kind catalogue read once."""
+    kind_list = _prep_kinds(kinds(db))
+    by_code = {k["code"]: k for k in kind_list}
+    return lambda a: draw_kind(a.kind or suggest_kind(a, kind_list), a.category, by_code)
 
 
 def kind_suggestions(db: Session) -> List[Tuple[DcAsset, str]]:

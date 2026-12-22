@@ -137,6 +137,11 @@ def to_bytes(wb) -> bytes:
     return buf.getvalue()
 
 
+def iso_date(iso: Optional[str]) -> Optional[_dt.date]:
+    """An ISO date of the API as a real Excel date."""
+    return _dt.date.fromisoformat(iso) if iso else None
+
+
 def _widths(ws, widths: Dict[str, float]) -> None:
     for col, w in widths.items():
         ws.column_dimensions[col].width = w

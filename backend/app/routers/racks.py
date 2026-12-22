@@ -28,6 +28,7 @@ from ..config import get_settings
 from ..models import AuditLog, DcAsset, User, utcnow
 from ..racks import importer, overlay, service
 from ..racks.models import DcCage, DcDeviceType, DcRack, DcRackItem, DcReservation, DcSite
+from ..racks.text import site_suffix, site_text
 from ..security import get_current_user, require_admin
 from ..shared.xlsx_io import read_upload
 from ..spend.fiscal import today_vn
@@ -45,11 +46,6 @@ def _site(db: Session, site: Optional[str]):
         return service.parse_site(db, site)
     except service.RackError as exc:
         raise HTTPException(422, str(exc))
-
-
-def _site_suffix(rep: Dict[str, Any]) -> str:
-    s = rep["site"]
-    return "" if not s else f"_{s['code']}" if s["code"] else "_chua_gan_site"
 
 
 @router.get("", summary="Rack: U đã dùng, công suất và mức")
@@ -73,25 +69,24 @@ def fit(u: int = Query(..., ge=1, le=60), w: int = Query(..., ge=1, le=20000), k
 def report_pdf(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..report_racks import build_pdf
     rep = service.report(db, utcnow(), _site(db, site))
-    return attachment(build_pdf(rep, user.display_name or user.username), f"ICO_Rack_dien{_site_suffix(rep)}_{stamp()}.pdf")
+    return attachment(build_pdf(rep, user.display_name or user.username), f"ICO_Rack_dien{site_suffix(rep)}_{stamp()}.pdf")
 
 
 @router.get("/report.xlsx", summary="Tải Excel báo cáo Rack & điện")
 def report_xlsx(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_racks import build_xlsx
     rep = service.report(db, utcnow(), _site(db, site))
-    return attachment(build_xlsx(rep), f"ICO_Rack_dien{_site_suffix(rep)}_{stamp()}.xlsx")
+    return attachment(build_xlsx(rep), f"ICO_Rack_dien{site_suffix(rep)}_{stamp()}.xlsx")
 
 
 @router.get("/elevation.pdf", summary="Tải PDF bản vẽ mặt tủ")
 def elevation_pdf(site: Optional[str] = Query(None), rack: Optional[int] = Query(None), user: User = Depends(get_current_user),
                   db: Session = Depends(get_db)):
     from ..report_rack_elevation import build
-    from ..racks.text import site_text
     rep = service.report(db, utcnow(), _site(db, site))
     if rack is not None and not any(r["id"] == rack for r in rep["racks"]):
         raise HTTPException(404, "Không có rack này.")
-    return attachment(build(rep, site_text(rep), rack), f"ICO_Ban_ve_mat_tu{_site_suffix(rep)}_{stamp()}.pdf")
+    return attachment(build(rep, site_text(rep), rack), f"ICO_Ban_ve_mat_tu{site_suffix(rep)}_{stamp()}.pdf")
 
 
 def _get(db: Session, model, obj_id: int, msg: str):

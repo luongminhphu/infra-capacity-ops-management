@@ -144,7 +144,7 @@ function dcRender(openSheet) {
       <span class="hm-lv lv-${a.removed || a.noData ? 'na' : esc(a.level)}" aria-hidden="true"></span>${pick ? `<input type="checkbox" class="hm-pick" data-dc-sel="${esc(a.id)}"${dcState.sel.has(a.id) ? ' checked' : ''} aria-label="Chọn ${esc(a.deviceId || a.serial || '')}">` : ''}
       <span class="hm-t">${a.host && typeof uiEntityLink === 'function' ? uiEntityLink('host', a.host, a.vcenterKey) : esc(a.deviceId || '—')}</span>
       <span class="hm-r"><b>${esc(dcStatusText(a))}</b>${esc(a.ageText)}</span>
-      <span class="hm-m">${esc([[a.brand, a.model].filter(Boolean).join(' '), a.serial, a.kindName || a.kind, a.business || a.categoryLabel, a.env, a.location].filter(Boolean).join(' · '))}</span></li>`).join('');
+      <span class="hm-m">${uiDeviceIcon(a.draw)} ${esc([[a.brand, a.model].filter(Boolean).join(' '), a.serial, a.kindName || a.kind, a.business || a.categoryLabel, a.env, a.location].filter(Boolean).join(' · '))}</span></li>`).join('');
   const allOn = shown.length > 0 && shown.every(a => dcState.sel.has(a.id));
   const keep = uiSheetKeep(mount);
   const limitY = Math.round(d.limitMonths / 12), warnY = Math.round(d.warnMonths / 12);
@@ -167,8 +167,10 @@ function dcRender(openSheet) {
         <button class="btn btn-primary btn-sm" type="button" data-dc-import><i data-lucide="upload"></i>Nhập Excel</button>
         <button class="btn btn-secondary btn-sm" type="button" data-dc-kinds><i data-lucide="tags"></i>Loại & mã tài sản</button>
         ${d.opexDetail ? '<button class="btn btn-secondary btn-sm" type="button" data-dc-vendors><i data-lucide="building-2"></i>Gán NCC theo gợi ý</button>' : ''}` : ''}
-        <button class="btn btn-secondary btn-sm" type="button" data-dc-aged="agedPdf" data-tip="Báo cáo thiết bị dùng từ ${limitY} năm: đánh giá và đề xuất thay thế"><i data-lucide="file-text"></i>≥ ${limitY} năm PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-dc-aged="agedXlsx" data-tip="Báo cáo thiết bị dùng từ ${limitY} năm: đánh giá và đề xuất thay thế"><i data-lucide="sheet"></i>≥ ${limitY} năm Excel</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-dc-report="catalogPdf" data-tip="Danh mục thiết bị theo loại và bản vẽ từng tủ rack"><i data-lucide="file-text"></i>Danh mục PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-dc-report="catalogXlsx" data-tip="Danh mục thiết bị theo loại và bản vẽ từng tủ rack"><i data-lucide="sheet"></i>Danh mục Excel</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-dc-report="agedPdf" data-tip="Báo cáo thiết bị dùng từ ${limitY} năm: đánh giá và đề xuất thay thế"><i data-lucide="file-text"></i>≥ ${limitY} năm PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-dc-report="agedXlsx" data-tip="Báo cáo thiết bị dùng từ ${limitY} năm: đánh giá và đề xuất thay thế"><i data-lucide="sheet"></i>≥ ${limitY} năm Excel</button>
         <button class="btn btn-ghost btn-sm" type="button" data-dc-reload><i data-lucide="refresh-cw"></i>Tải lại</button>`, bar, split })}
     ${dcWarrantyHtml(dcState.warranty)}`;
   dcBulkBar();
@@ -933,8 +935,8 @@ function dcBind() {
   mount.addEventListener('click', async (e) => {
     const xl = e.target.closest('[data-dc-xlsx], [data-dc-wxlsx]');
     if (xl) { await (xl.hasAttribute('data-dc-xlsx') ? dcExport(xl) : dcWarrantyExport(xl)); return; }
-    const aged = e.target.closest('[data-dc-aged]');
-    if (aged) { api.dcAssets[aged.dataset.dcAged].download(); return; }
+    const report = e.target.closest('[data-dc-report]');
+    if (report) { api.dcAssets[report.dataset.dcReport].download(); return; }
     if (e.target.closest('[data-dc-reload]')) { mount.innerHTML = uiLoading(); await dcLoad(); dcRender(); return; }
     if (e.target.closest('[data-dc-import]')) { dcImportDialog(); return; }
     if (e.target.closest('[data-dc-add]')) { dcForm(null); return; }
