@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## QP — Ghi chú thiếu quyền quét datastore nêu đúng quyền / đối tượng / datastore (22/12/2026)
+**M** Ghi chú lấy từ `missingPrivileges` / `privilegeId` + `object` của lỗi vCenter, dòng `*` thêm tên datastore; có quyền rồi thì ghi chú cũ tự hết.
+**QĐ** không đoán tên quyền; `NO_PERMISSION` là tiền tố; datastore `no_permission` không nghỉ riêng (dòng `*` nghỉ thay); `NotAuthenticated` = lỗi phiên.
+**Mở** (1) một datastore bị chặn riêng làm cả vCenter nghỉ và *Quét ngay* luôn thử lại nó — chờ dữ liệu thật; (2) `_resting` dùng `status` thay tiền tố — sau một bản phát hành.
+
 ## QN — Nút Quét ngay cho quét datastore (22/12/2026, PR #385)
 **M** Admin bấm *Quét ngay* ở khối *Quét datastore* (Dọn rác): chạy nền 1 datastore đến hạn mỗi vCenter trên pod web, sau khi cấp `Datastore.Browse` không phải chờ 24 giờ.
 **QĐ** bấm tay chỉ vượt nghỉ do thiếu quyền; quá giờ / lỗi 24 giờ, `DSSCAN_HOURS` và luật 2 lượt giữ nguyên; nghỉ "chưa đồng bộ" tự hết khi mọi vCenter đã đồng bộ (cả lịch thường); `uiFollowRun` + `jobruns.run_state` là đường chung cho lượt chạy nền có `runId`.

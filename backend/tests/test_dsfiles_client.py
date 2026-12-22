@@ -108,6 +108,36 @@ def test_task_error_maps_to_exception(fake, fault, exc):
     assert not isinstance(e.value, dsfiles.DsScanTimeout)
 
 
+_DS, _HOST = vim.Datastore("datastore-1"), vim.HostSystem("host-9")
+_MISSING = vim.fault.NoPermission.EntityPrivileges
+
+
+@pytest.mark.parametrize("fault,text", [
+    (vim.fault.NoPermission(privilegeId="Datastore.Browse", object=_DS), "Datastore.Browse tại datastore này"),
+    (vim.fault.NoPermission(privilegeId="System.Read", object=_HOST), "System.Read tại HostSystem host-9"),
+    (vim.fault.NoPermission(privilegeId="x", object=_DS, missingPrivileges=[
+        _MISSING(entity=_HOST, privilegeIds=["A.b", "C.d"]), _MISSING(entity=_DS, privilegeIds=["Datastore.Browse"])]),
+     "A.b, C.d tại HostSystem host-9; Datastore.Browse tại datastore này"),
+    (vim.fault.NoPermission(), "(vCenter không nêu tên quyền)")])
+@pytest.mark.parametrize("at_start", [True, False])
+def test_refusal_names_what_vcenter_named(fake, monkeypatch, fault, text, at_start):
+    if at_start:
+        def refuse(self, datastorePath, searchSpec):
+            raise fault
+        monkeypatch.setattr(Browser, "SearchDatastoreSubFolders_Task", refuse)
+    fake["infos"] = [NS(state="error", error=NS(fault=fault), result=None)]
+    with pytest.raises(dsfiles.DsScanNoPermission) as e:
+        dsfiles.scan(CFG, "datastore-1", 300)
+    assert str(e.value) == text
+
+
+def test_lost_session_is_not_a_missing_right(fake):
+    fake["infos"] = [NS(state="error", error=NS(fault=vim.fault.NotAuthenticated(privilegeId="System.View")), result=None)]
+    with pytest.raises(dsfiles.DsScanError) as e:
+        dsfiles.scan(CFG, "datastore-1", 300)
+    assert type(e.value) is dsfiles.DsScanError and "NotAuthenticated" in str(e.value)
+
+
 def _ok(fake):
     fake["infos"] = [NS(state="success", error=None, result=[])]
 

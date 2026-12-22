@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 REST_HOURS = 24            # a vCenter whose Task timed out (or lacks the right) is left alone this long; failed datastores retry after it
 VERIFY_HOURS = 1           # in-use re-check of datastores with findings, at most this often (prune reads every VM)
 SHOW_HOURS = 24            # findings whose in-use set was not confirmed within this window are not shown
-NO_PERMISSION = "Tài khoản ICO thiếu quyền Datastore.Browse"
+NO_PERMISSION = "Tài khoản ICO thiếu quyền"      # start of the note; the client adds which right, on what
 SHARED = "Datastore dùng chung với vCenter khác — chưa quét (hoãn)"
 NO_BACKING = "Không xác định được LUN / export NFS phía sau — chưa quét"
 NEVER_SCANNED = (SHARED, NO_BACKING)
@@ -51,7 +51,7 @@ def _state(db: Session, vc: str, ds_key: str) -> DsScanState:
 
 def _resting(states: Dict[Any, DsScanState], vc: str, now: dt.datetime, manual: bool = False) -> bool:
     w = states.get((vc, WHOLE))
-    if w is None or (manual and w.note == NO_PERMISSION):      # a timeout still rests: its Task may be running
+    if w is None or (manual and (w.note or "").startswith(NO_PERMISSION)):      # a timeout still rests: its Task may be running
         return False
     return w.scanned_at > now - dt.timedelta(hours=REST_HOURS)
 
@@ -98,11 +98,12 @@ def pick(db: Session, cfgs: List[Any], now: dt.datetime, manual: bool = False) -
             continue
         # skipped by pick (shared / no backing) = never scanned; a blocked scan rests a full cycle like any other
         last = row.scanned_at if row is not None and row.note not in NEVER_SCANNED else None
-        retry = row is not None and row.status in ("error", "no_permission", "running")    # failed / cut short: try again after a day
-        again = manual and row is not None and row.status == "no_permission"      # first, so its old note goes away
-        if not again and last is not None and last > (now - dt.timedelta(hours=REST_HOURS) if retry else due):
+        st = row.status if row is not None else None
+        retry = st in ("error", "running")    # failed / cut short: try again after a day
+        refused = st == "no_permission"       # the vCenter row rests for it; once that ends its note is old
+        if not refused and last is not None and last > (now - dt.timedelta(hours=REST_HOURS) if retry else due):
             continue
-        order = (not again, last or dt.datetime.min, d.name)
+        order = (not (manual and refused), last or dt.datetime.min, d.name)
         if d.vcenter_key not in best or order < best[d.vcenter_key][0]:
             best[d.vcenter_key] = (order, d)
     db.commit()
@@ -220,11 +221,16 @@ def scan_round(now: Optional[dt.datetime] = None, manual: bool = False) -> Optio
                     claim(db, cfg.key, ds, at)
                     try:
                         res = client.scan(cfg, ds.ds_key, config.DSSCAN_TASK_TIMEOUT)
-                    except (client.DsScanTimeout, client.DsScanNoPermission) as exc:
-                        perm = isinstance(exc, client.DsScanNoPermission)
-                        note = NO_PERMISSION if perm else str(exc)
-                        _fail(db, cfg.key, ds.ds_key, "no_permission" if perm else "error", note, at)
-                        _rest(db, cfg.key, note, at)      # the other datastores would fail the same way / a slow vCenter rests
+                    except client.DsScanNoPermission as exc:
+                        logger.warning("Datastore scan refused on %s %s: %s", cfg.key, ds.ds_key, exc)
+                        note = f"{NO_PERMISSION} {exc}"
+                        _fail(db, cfg.key, ds.ds_key, "no_permission", note, at)
+                        _rest(db, cfg.key, f"{note} – datastore {ds.name}", at)      # the other datastores would fail the same way
+                        db.commit()
+                        out["errors"] += 1
+                    except client.DsScanTimeout as exc:
+                        _fail(db, cfg.key, ds.ds_key, "error", str(exc), at)
+                        _rest(db, cfg.key, str(exc), at)      # a slow vCenter rests
                         db.commit()
                         out["errors"] += 1
                     except client.DsScanError as exc:

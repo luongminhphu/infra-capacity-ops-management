@@ -1443,7 +1443,9 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   - Cấp quyền: trong vCenter, dùng role `ICO-ReadOnly` (nhân bản *Read-Only*, thêm `Datastore.Browse` và `StorageProfile.View` — xem *Tạo tài khoản read-only trên vCenter*), gán cho `infra.mon`
     thay Read-Only, **ở gốc vCenter, có lan xuống** — thiếu quyền đọc một thư mục VM thì datastore chứa VM đó bị bỏ lượt quét.
     `Datastore.Browse` cũng cho tải file qua HTTP; ICO không dùng đường này. Trang *Quyền quản trị vCenter* không báo V01 cho role này khi vCenter đã bật quét. Thiếu quyền thì datastore ghi trạng thái
-    *thiếu quyền*, không ảnh hưởng phần còn lại.
+    *thiếu quyền*, không ảnh hưởng phần còn lại. Cột *Ghi chú* nêu đúng quyền, đối tượng và datastore mà vCenter từ chối.
+    Đã gán role mà vẫn bị từ chối: xem tab *Permissions* của chính datastore đó — quyền gán cho `infra.mon` ở cấp thấp hơn (vCenter, datacenter, folder, datastore)
+    đè lên Global Permission; role *Read-only* cũ còn sót lại ở đó thì đổi sang `ICO-ReadOnly`.
   - Bật: ô chọn ở form nguồn vCenter (Cài đặt → Nguồn dữ liệu) hoặc `VCENTER_i_DATASTORE_SCAN=true`.
   - Lịch: job `dsscan` chạy ở pod leader, bước cuối mỗi vòng; mỗi vòng tối đa **1 datastore mỗi vCenter** (datastore quét lâu nhất trước), mỗi datastore
     tối đa một lần mỗi `DSSCAN_HOURS` (mặc định 168 giờ), cả vòng không quá `DSSCAN_BUDGET_SECONDS` (900 giây). Một Task quá `DSSCAN_TASK_TIMEOUT`

@@ -111,12 +111,12 @@ def test_no_permission_and_generic_error(db, monkeypatch):
     db.add(_ds("dv1", "a"))
     db.commit()
     _settings(monkeypatch, _cfg())
-    _fake(monkeypatch, exc=client.DsScanNoPermission("x"))
+    _fake(monkeypatch, exc=client.DsScanNoPermission("Host.Config.Storage tại HostSystem host-1"))
     service.scan_round(NOW)
     db.expire_all()
     s = db.query(DsScanState).filter_by(ds_key="a").one()
-    assert (s.status, s.note) == ("no_permission", "Tài khoản ICO thiếu quyền Datastore.Browse")
-    assert db.query(DsScanState).filter_by(ds_key=WHOLE).one().note == s.note     # whole vCenter rests a day
+    assert (s.status, s.note) == ("no_permission", "Tài khoản ICO thiếu quyền Host.Config.Storage tại HostSystem host-1")
+    assert db.query(DsScanState).filter_by(ds_key=WHOLE).one().note == s.note + " – datastore n-a"     # whole vCenter rests a day
     db.add(_ds("dv1", "b"))
     db.commit()
     calls = _fake(monkeypatch)
@@ -240,6 +240,27 @@ def test_manual_scan_ends_the_no_permission_rest(db, monkeypatch):
     db.expire_all()
     assert {f.seen_count for f in db.query(DsFileFinding)} == {1}         # clicking again never makes files show early
     assert service.rows(db, ["dv1"], later) == []
+
+
+def test_refusals_of_several_days_end_with_the_schedule(db, monkeypatch):
+    """Every refused day marks another datastore; once the right is there the schedule rescans them without a day of rest each."""
+    db.add_all([_ds("dv1", k) for k in "abcd"])
+    db.commit()
+    _settings(monkeypatch, _cfg())
+    _fake(monkeypatch, exc=client.DsScanNoPermission("Datastore.Browse tại datastore này"))
+    for day in range(3):
+        service.scan_round(NOW + dt.timedelta(hours=25 * day))
+    at = NOW + dt.timedelta(hours=52)
+    whole = db.query(DsScanState).filter_by(ds_key=WHOLE).one()
+    whole.note = "Tài khoản ICO thiếu quyền Datastore.Browse"             # as written before the note named the object
+    db.commit()
+    calls = _fake(monkeypatch)
+    assert service.scan_round(at, manual=True)["scanned"] == 1
+    assert [service.scan_round(at)["scanned"] for _ in range(4)] == [1, 1, 1, 0]
+    assert [c[1] for c in calls] == ["a", "d", "b", "c"]                  # clicked: refused first; schedule: never tried first
+    db.expire_all()
+    st = service.status(db, [_cfg()], at)[0]
+    assert (st["ok"], st["noPermission"], st["note"]) == (4, 0, None)
 
 
 def test_manual_scan_keeps_timeout_error_and_unscannable_rests(db, monkeypatch):
