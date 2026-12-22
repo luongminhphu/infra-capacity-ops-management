@@ -57,6 +57,8 @@
   --selected-bg:#132A4D;--brand-tint:rgba(121,174,240,.09);--brand-tint-border:rgba(121,174,240,.26);--selection-bg:rgba(121,174,240,.34);
   --row-hover:rgba(149,161,182,.05);--row-best:rgba(74,222,128,.08);--track-bg:rgba(149,161,182,.10);
   --status-warn-border:rgba(242,193,78,.26);--status-crit-border:rgba(248,113,113,.30);--danger-fg:#F87171;
+  /* rack drawing: frame, U numbers, stripe of each device type (chassis colours live in img/devices.svg) */
+  --rk-frame:#3B475A;--rk-frame-ink:#DCE3EC;--rk-type-server:#3987E5;--rk-type-storage:#2BA6B9;--rk-type-network:#23A4B8;--rk-type-router:#23A4B8;--rk-type-lb:#7FA3D6;--rk-type-firewall:#5B96E0;--rk-type-other:#898C8F;
 }
 
 /* ── Light ── */
@@ -82,4 +84,6 @@
   --selected-bg:#E3ECF8;--brand-tint:rgba(7,75,155,.06);--brand-tint-border:rgba(7,75,155,.20);--selection-bg:rgba(7,75,155,.24);
   --row-hover:rgba(61,71,87,.04);--row-best:rgba(22,101,52,.08);--track-bg:rgba(61,71,87,.08);
   --status-warn-border:rgba(138,97,0,.30);--status-crit-border:rgba(185,28,28,.30);--danger-fg:#B91C1C;
+  /* rack drawing: frame, U numbers, stripe of each device type (chassis colours live in img/devices.svg) */
+  --rk-frame:#3B475A;--rk-frame-ink:#DCE3EC;--rk-type-server:#165AB8;--rk-type-storage:#147E8F;--rk-type-network:#23A4B8;--rk-type-router:#23A4B8;--rk-type-lb:#465F83;--rk-type-firewall:#074B9B;--rk-type-other:#898C8F;
 }

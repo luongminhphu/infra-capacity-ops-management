@@ -268,6 +268,7 @@
       "Do mở trang tổng quan bằng khối kết luận (vạch 4 px + một câu) trước mọi bảng.",
       "Do hiển thị trạng thái bằng uiPill (glyph + nhãn) và nhãn trung tính bằng uiTag.",
       "Do lấy màu từ token (tokens.css); màu biểu đồ qua chartPalette() — tối đa 3 series màu, còn lại xám.",
+      "Do vẽ thiết bị bằng uiDeviceIcon / img/devices.svg (loại qua --rk-type-*); hình chỉ nói loại, trạng thái vẫn là uiPill.",
       "Do giữ mọi cặp chữ ≥ 4,5 : 1 và viền điều khiển ≥ 3 : 1 trên cả hai theme.",
       "Do dùng chuyển màu 150 ms cubic-bezier(.2,0,0,1) chỉ khi người dùng thao tác, tôn trọng prefers-reduced-motion."
     ],

@@ -740,6 +740,59 @@ def aged_report(db: Session, today: dt.date, limit: int, warn: int, opex_detail:
             "kpis": kp, "byCategory": sorted(cats.values(), key=lambda c: -c["devices"])}
 
 
+# ---------------------------------------------------------------- catalogue: devices + racks
+COVER_TEXT = {**HW_STATE_TEXT, "nocover": "Không mua bảo hành"}
+
+
+def catalog(db: Session, now: dt.datetime, limit: int, warn: int, site: Any = None) -> Dict[str, Any]:
+    """One source of numbers for "Danh mục thiết bị và tủ rack" (PDF / Excel): `listing` rows in use joined with the racks of
+    `racks.service.report` (`site` as there). A placed device belongs to the site of its rack, the others to their `siteCode`, so
+    the sites and "none" add up to the whole list. Counts are by quantity. Never carries Opex contract codes."""
+    from .racks import draw, service as rack_service
+    from .racks.text import u_text
+    rep = rack_service.report(db, now, site)
+    lst = listing(db, rep["today"], limit, warn, False)
+    rack_site = {r.id: r.site_id for r in db.query(DcRack.id, DcRack.site_id)}
+    power = {d["uid"]: d["powerW"] for r in rep["racks"] for d in r["devices"]}
+    by_code = rep["site"] and rep["site"]["code"]
+    rows, no_site = [], 0
+    for x in lst["items"]:
+        if x["removed"] or x["component"]:
+            continue
+        qty = x["qty"] = x["qty"] or 1
+        placed = x["rackId"] is not None
+        unknown = rack_site.get(x["rackId"]) is None if placed else x["siteCode"] is None
+        no_site += qty if unknown else 0
+        if site == "none" and not unknown or isinstance(site, int) and (rack_site.get(x["rackId"]) != site if placed else x["siteCode"] != by_code):
+            continue
+        dec = (x["decision"] or {}).get("decision")
+        x.update(name=x["deviceId"] or x["assetTag"] or x["serial"] or f"#{x['id']}", placed=placed, uText=u_text(x),
+                 powerW=power.get(f"a{x['id']}", x["powerW"]),
+                 cover="nocover" if x["kept"] and dec == "nocover" and x["hw"]["state"] != "active" else x["hw"]["state"])
+        rows.append(x)
+    order = list(draw.TYPES)
+    rows.sort(key=lambda x: (order.index(x["draw"]), not x["placed"], x["rackName"] or "", -(x["uStart"] or 0), x["name"]))
+    q = lambda xs: sum(x["qty"] for x in xs)  # noqa: E731
+    types = []
+    for t in order:
+        xs = [x for x in rows if x["draw"] == t]
+        if not xs:
+            continue
+        aged = [x for x in xs if x["ageMonths"] is not None]
+        types.append({"type": t, "label": draw.TYPES[t][0], "devices": q(xs), "u": sum(x["uHeight"] or 0 for x in xs if x["placed"]),
+                      "powerW": sum(x["powerW"] or 0 for x in xs), "missingPower": q(x for x in xs if x["powerW"] is None),
+                      "avgMonths": sum(x["ageMonths"] * x["qty"] for x in aged) / q(aged) if aged else None,
+                      "ge5": q(x for x in xs if x["ageBucket"] == "ge5"), "unknownAge": q(x for x in xs if x["ageMonths"] is None),
+                      **{c: q(x for x in xs if x["cover"] == c) for c in COVER_TEXT}})
+    live = {"crit": sum(x["level"] == "crit" for x in rows), "ge5": sum(t["ge5"] for t in types), "warn": sum(x["level"] == "warn" for x in rows),
+            "noData": sum(x["noData"] for x in rows), "live": len(rows)}
+    return {"today": rep["today"], "limitMonths": limit, "site": rep["site"], "racks": rep["racks"], "items": rows, "types": types,
+            "level": fleet_level(live), "noSite": no_site if isinstance(site, int) else 0,
+            "kpis": {"devices": q(rows), "racks": rep["kpis"]["racks"], "freeU": rep["kpis"]["freeU"], "ge5": live["ge5"],
+                     "unplaced": q(x for x in rows if not x["placed"]), "unknownAge": sum(t["unknownAge"] for t in types),
+                     **{c: sum(t[c] for t in types) for c in COVER_TEXT}}}
+
+
 # ---------------------------------------------------------------- lifecycle decision (thay thế / dùng tiếp)
 DECISIONS = {"replace": "Thay thế", "extend": "Dùng tiếp, gia hạn Opex", "nocover": "Dùng tiếp, không mua bảo hành"}
 KEEP_DECISIONS = ("extend", "nocover")          # kept in use instead of replaced

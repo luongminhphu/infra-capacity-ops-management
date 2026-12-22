@@ -19,13 +19,14 @@ POST   /api/assets/dc/kinds/apply-suggestions  — gán loại theo gợi ý (ad
 GET    /api/assets/dc/linkage · /linkage.xlsx    — liên thông dữ liệu thiết bị: độ phủ + thiết bị thiếu liên kết (mọi người dùng; mã Opex chỉ cho người xem Chi phí)
 POST   /api/assets/dc/{id}/apply-measured     — cập nhật SN / model / hãng từ số đo Zabbix, chỉ nhận tên trường (admin)
 GET    /api/assets/dc/aged-report.pdf · .xlsx   — báo cáo thiết bị dùng từ 5 năm + đề xuất (mọi người dùng; mã hợp đồng chỉ ở Excel cho người xem Chi phí)
+GET    /api/assets/dc/catalog.pdf · .xlsx?site= — danh mục thiết bị và tủ rack, có bản vẽ mặt tủ (mọi người dùng; không có mã hợp đồng)
 File .xlsx tối đa 10 MB."""
 import datetime as dt
 import json
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -35,9 +36,11 @@ from ..config import get_settings
 from ..database import get_db
 from ..downloads import attachment, stamp
 from ..features import get_features
-from ..models import AuditLog, DcAsset, User
+from ..models import AuditLog, DcAsset, User, utcnow
 from ..monitoring.devices import FIELD_LABELS as MEASURED_FIELDS
+from ..racks import service as rack_service
 from ..racks.models import DcSite
+from ..racks.text import site_suffix
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..shared.xlsx_io import read_upload
@@ -123,6 +126,29 @@ def aged_pdf(user: User = Depends(get_current_user), db: Session = Depends(get_d
 def aged_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_dc_aged import build_xlsx
     return attachment(build_xlsx(_aged(db, _opex_detail(db, user))), f"ICO_Thiet_bi_tren_5_nam_{stamp()}.xlsx")
+
+
+def _catalog(db: Session, site: Optional[str]) -> Dict[str, Any]:
+    s = get_settings()
+    try:
+        site_id = rack_service.parse_site(db, site)
+    except rack_service.RackError as exc:
+        raise HTTPException(422, str(exc))
+    return dc_assets.catalog(db, utcnow(), s.asset_age_limit_months, s.asset_age_warn_months, site_id)
+
+
+@router.get("/catalog.pdf", summary="Tải PDF danh mục thiết bị và tủ rack")
+def catalog_pdf(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..report_dc_catalog import build_pdf
+    d = _catalog(db, site)
+    return attachment(build_pdf(d, user.display_name or user.username), f"ICO_Danh_muc_thiet_bi_tu_rack{site_suffix(d)}_{stamp()}.pdf")
+
+
+@router.get("/catalog.xlsx", summary="Tải Excel danh mục thiết bị và tủ rack")
+def catalog_xlsx(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..excel_dc_catalog import build_xlsx
+    d = _catalog(db, site)
+    return attachment(build_xlsx(d), f"ICO_Danh_muc_thiet_bi_tu_rack{site_suffix(d)}_{stamp()}.xlsx")
 
 
 @router.get("/warranty-check", summary="Đối chiếu bảo hành Dell (OME) với Opex")

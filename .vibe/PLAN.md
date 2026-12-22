@@ -44,6 +44,6 @@ Email trình thiết bị trên 5 năm (thread khác, sau thread này); ảnh th
 |---|---|---|---|---|
 | T-01 | Sprite, `draw_kind`, `racks/draw.py` (đọc sprite, vẽ tủ), test | — | TB | done |
 | T-02 | PDF Bản vẽ mặt tủ theo hình mới | T-01 | TB | done |
-| T-03 | Web: `rkDiagram` mới, biểu tượng ở danh sách + thẻ thiết bị, CSS | T-01 | TB | doing |
-| T-04 | `catalog()` + PDF + Excel + route + `exports.py` + Trung tâm báo cáo + `gen_api_client.py` | T-01, T-02 | Cao | doing |
-| T-05 | `tokens.css` đã ở T-03; MASTER, `DESIGN.md`, `.impeccable/design.json`, hướng dẫn chi tiết, CLAUDE.md, HISTORY | tất cả | Thấp | todo |
+| T-03 | Web: `rkDiagram` mới, biểu tượng ở danh sách + thẻ thiết bị, CSS | T-01 | TB | done |
+| T-04 | `catalog()` + PDF + Excel + route + `exports.py` + Trung tâm báo cáo + `gen_api_client.py` | T-01, T-02 | Cao | review |
+| T-05 | `tokens.css` đã ở T-03; MASTER, `DESIGN.md`, `.impeccable/design.json`, hướng dẫn chi tiết, CLAUDE.md, HISTORY | tất cả | Thấp | done |

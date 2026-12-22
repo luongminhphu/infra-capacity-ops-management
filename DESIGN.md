@@ -145,6 +145,7 @@ Rules:
 - The One Accent Rule. Xanh logo `primary` chỉ cho hành động chính, link, mục đang chọn, focus; không nền khối, không chữ trang trí.
 - The Quiet Panel Rule. Nền trắng, cấu trúc bằng nét kẻ mảnh; bóng chỉ ở theme sáng và rất nhẹ; không gradient, không thẻ lồng thẻ.
 - The Problem-Only Colour Rule. Ô KPI chỉ tô (viền nhấn trái 3 px + số màu trạng thái) khi có vấn đề.
+- The Pictures Carry No Status Rule. Hình thiết bị (`img/devices.svg`, vạch `--rk-type-*`) chỉ nói loại; trạng thái vẫn là pill / glyph 4 mức.
 - The Three Themes Rule. Theo hệ thống / Sáng / Tối, mặc định theo hệ điều hành; mọi cặp chữ ≥ 4,5 : 1, glyph / viền ô / focus ≥ 3 : 1 ở cả hai theme.
 - The No Shouting Rule. Không viết hoa toàn bộ cho nhãn nhóm hay tiêu đề; chữ hoa chỉ cho nhãn 4 mức trạng thái.
 - The Vietnamese Numbers Rule. Mọi số người đọc theo vi-VN: `1.234.567` · `1.234,5` · `9,6%`; ngày `dd/mm/yyyy`.

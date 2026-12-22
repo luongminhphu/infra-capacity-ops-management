@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## RG — Đồ hoạ tủ rack, biểu tượng thiết bị, báo cáo danh mục (23/12/2026)
+**M** Nhìn sơ đồ tủ (web, PDF, Excel) nhận ra ngay loại thiết bị; báo cáo *Danh mục thiết bị và tủ rack* PDF + Excel.
+**QĐ** một nguồn hình `devices.svg` do `gen_device_sprite.py` sinh (có test so khớp); hình chỉ nói loại, không mang trạng thái; `draw_kind` chỉ để vẽ, không ghi sổ; `dc_assets.catalog` một nguồn số, đếm theo `qty`; site: trên tủ theo tủ, chưa đặt theo `siteCode`; hết hạn ≠ chưa ghép ≠ không mua; không mã Opex; > 30 tủ chỉ in hình nhỏ.
+**Mở** (1) chưa thử sprite `<use>` qua Entra App Proxy; (2) thời gian PDF trên pod thật (container: 4 tủ ~10 giây, 20 tủ ~35 giây).
+
 ## NCC — Form nhà cung cấp đóng sau khi lưu (22/12/2026, PR #390)
 **M** Lưu xong thì form đóng, hiện hồ sơ vừa lưu; lỗi / trùng tên thì form mở kèm thông báo.
 **QĐ** khung chi tiết dùng `#spPaneMsg`, `#spDialogMsg` chỉ có ở hộp thoại (trước trùng id nên lỗi của hộp thoại chọn thiết bị Capex hiện ở khung phía sau).
@@ -121,11 +126,7 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - **QĐ** chủ SP: site = danh mục Site của Rack & điện; đổi mã toàn bộ; năm = năm đưa vào dùng (trống → năm hiện tại). D0: `asset_key` thiết bị có tag không tính lại; `asset_tag_prev` giữ mã đầu tiên; nhập Excel khớp key → tag hiện tại → mã cũ (duy nhất, SN không mâu thuẫn); mã của thiết bị khác (hiện tại / cũ / trong key, kể cả đã thanh lý) không cấp cho máy thứ hai (`code_taken`; tag hai máy dùng chung từ trước giữ nguyên). D7b: site hiệu lực = rack > `dc_assets.site_id` > ô Vị trí trùng mã / tên site; form *Sinh mã* gửi `siteCode` (rỗng = bỏ site đã lưu). `dc_assets.kind` String(8) không FK, xoá loại đang dùng → 409; xoá hết loại → về mặc định. Logic sinh mã / đổi lô / gợi ý ở `dc_assets.py` (`make_code`, `recode_plan`, `kind_suggestions`, `_holders` một truy vấn).
 - **Mở** (1) nhập Excel đổi tên thiết bị không tag làm mất site_id / kind gán tay (hệ quả D0); (2) đổi tên loại không vẽ lại danh sách tới khi tải lại; (3) chuẩn hoá tag khác nhau ở racks/importer (`norm_text`) và cmdb (`norm_serial`) so với `_norm_code`; (4) quy tắc loại → nhóm thiết bị chỉ ở form; (5) chưa thử trên 236 thiết bị thật: ô Vị trí có khớp tên Site không (nếu không, gán Site tay trước khi đổi lô); không có Hoàn tác đổi lô ngoài khôi phục bản sao lưu cấu hình.
 
-## CL — Nhân bản thiết bị Data Center (15/12/2026, PR chờ chủ SP duyệt merge)
-- **M** nút *Nhân bản* (admin) ở khung chi tiết Thiết bị DC → `dcForm(null, dcCloneOf(a), a)`, lưu qua `createAsset` sẵn có; chỉ frontend.
-- **QĐ** chép nhóm / chức năng / môi trường / khối / hãng / model / vị trí / thiết bị cha (khi còn dùng) / **ngày đưa vào dùng (chủ SP chọn)**; trống tên / SN / tag / slot / ghi chú; qty = 1; không chép quyết định, rack, thành phần. Lưu xong chọn bản sao, xoá bộ lọc nếu nó che.
-- Gate 1: F1 chọn bản sao khi đang lọc, F3 qty, F5 whitelist, F7 racks.js giữ nguyên → nhận. Gate 2: nhắc slot khi nguồn là thành phần, bỏ cha đã thanh lý, hiện thiết bị đã thanh lý → sửa.
-- Không có test tự động (chỉ JS); kiểm bằng Playwright demo 1440 + 390 + `ui_audit`.
+## CL — Nhân bản thiết bị Data Center (15/12/2026, PR #357) — QĐ: chép cả ngày đưa vào dùng (chủ SP chọn); trống tên / SN / tag / slot / ghi chú, qty = 1; không chép quyết định, rack, thành phần. Chi tiết `git show 335aa5e:.vibe/HISTORY.md`.
 
 ## RD-7 — Thiết bị nhiều thành phần: storage chassis + controller + disk shelf (15/12/2026, PR chờ chủ SP duyệt merge)
 - **M** Thiết bị DC thuộc một thiết bị cha (một tầng); controller = thành phần trong (không U / điện / chưa đặt / tuổi / bảo hành / Inbox / kế hoạch riêng), dòng chassis ghi "Thành phần: … SN …"; shelf đặt rack riêng ghi "Thuộc …"; CI con —member_of→ cha.
@@ -147,10 +148,7 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - **QĐ** `dc_site` / `dc_cage` (site_id NOT NULL) + `dc_rack.cage_id / grid_row / grid_col / site_id` (CHECK `ck_dc_rack_slot` cùng NULL / cùng có). Site của tủ = site khu vực, chỉ `service._rack_site` + `save_cage` ghi (đổi site khu vực kéo tủ theo, trùng tên → 422); body gửi `siteId` khác site khu vực → 422. Tên tủ / khu vực UNIQUE theo site (`uq_dc_rack_site_name` + partial `uq_dc_rack_nosite_name`); `dc_rack_name_key` cũ bỏ qua `RETIRED_CHECKS` chỉ khi index thay thế có (`RETIRED_GUARDS`), đã thử PG 16. `report(site=)` tính mọi tủ rồi mới cắt (khử trùng serial OME toàn bộ), lọc thì `omeMissing` / `unplaced` = None và không tính; cờ lọc = `d.site`; chữ vị trí một nguồn `r.place` (`text.place_text`). Gán tủ site khác vào ô: hỏi xác nhận. Pref `rackSite`.
 - **Mở** (1) /simplify bỏ qua: FK ghép (cage_id, site_id) để DB giữ site tủ; `rackSite` → `listFilter`; gộp `RETIRED_GUARDS` vào `RETIRED_CHECKS`; helper `_upsert` / `_call`; đổi khu vực vẽ lại cả trang; link sâu ngoài site tải 2 lần. (2) Ô đặc biệt (lối đi, CRAC), in sơ đồ mặt sàn PDF → RD-6. (3) Thiết bị HO không trong tủ chưa có site → RD-3.
 
-## PX — Proxmox: đếm VM trên storage (15/12/2026, PR #353)
-- **M** Datastore Proxmox có số VM thật (`vmCount`) cho Sức khoẻ hạ tầng, thẻ datastore, Kiểm tra trước thay đổi; VM vẫn `datastore: "UNKNOWN"` (chủ SP 15/12: chỉ đếm, không đụng Capacity / CMDB / X04).
-- **QĐ** Gate 1 BLOCK: không dùng `/nodes/{n}/storage/{s}/content` (PVE ẩn volume guest khi thiếu `VM.Config.Disk`, còn activate storage). Đọc `GET /nodes/{n}/{qemu|lxc}/{vmid}/config` không tham số (quy tắc 1; whitelist mang tham số cho phép theo từng đường dẫn). `parse_disks` thuần: khoá đĩa có số + rootfs / vmstate, `storage:volume` (cả `file=` / `volume=`), ISO / cloud-init có tính, bind mount / pass-through không. `read_disks`: cache tiến trình `_DISKS` (khi tới hạn, storages), đọc lại 6 giờ, lỗi thử lại sau 15 phút giữ kết quả cũ, ≤ 300 VM / 30 s / lượt, 403 hoặc lỗi mạng dừng lượt, bỏ node offline, client timeout ngắn dùng chung với guest agent.
-- **Mở** (1) F2: cache theo pod → sau khởi động lại / đổi leader cụm > 300 VM đếm thiếu vài lượt (lưu bảng khi số nhảy thật); (2) A1 chưa thử config QEMU / LXC thật; (3) /simplify bỏ qua: đọc song song với enrich, gộp vào `_LAST`, dùng `_outcome` cho 403.
+## PX — Proxmox: đếm VM trên storage (15/12/2026, PR #353) — QĐ: chỉ đếm, VM vẫn `datastore: UNKNOWN`; đọc `GET …/{vmid}/config`, không `/storage/{s}/content`; cache 6 giờ, ≤ 300 VM / 30 giây / lượt. Mở: cache theo pod, chưa thử PVE thật. Chi tiết `git show 335aa5e:.vibe/HISTORY.md`.
 
 ## DR R5 — vLCM chỉ đọc vào Kế hoạch nâng cấp (15/12/2026, PR #351) — QĐ: vLCM chỉ 2 GET, ICO không chạy Check compliance. Chi tiết `git show b531455:.vibe/HISTORY.md`.
 ## DR R4 — Storage policy (SPBM) chỉ đọc (15/12/2026, PR #350) — QĐ: SPBM đúng 5 phương thức chỉ đọc, không `PbmCheck*`. Chi tiết `git show b531455:.vibe/HISTORY.md`.

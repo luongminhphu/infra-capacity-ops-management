@@ -98,6 +98,12 @@ def site_text(d: Dict[str, Any]) -> str:
     return f"Site: {s['code']} — {s['name']}" if s and s["code"] else f"Site: {s['name']}" if s else ""
 
 
+def site_suffix(d: Dict[str, Any]) -> str:
+    """File name part of a report cut to one site."""
+    s = d["site"]
+    return "" if not s else f"_{s['code']}" if s["code"] else "_chua_gan_site"
+
+
 def place_text(r: Dict[str, Any]) -> str:
     """Where a rack stands: site · cage · row · column, else the free-text location."""
     if r.get("cageId"):
