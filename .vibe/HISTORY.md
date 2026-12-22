@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## NCC — Form nhà cung cấp đóng sau khi lưu (22/12/2026)
+## NCC — Form nhà cung cấp đóng sau khi lưu (22/12/2026, PR #390)
 **M** Lưu xong thì form đóng, hiện hồ sơ vừa lưu; lỗi / trùng tên thì form mở kèm thông báo.
 **QĐ** khung chi tiết dùng `#spPaneMsg`, `#spDialogMsg` chỉ có ở hộp thoại (trước trùng id nên lỗi của hộp thoại chọn thiết bị Capex hiện ở khung phía sau).
 
