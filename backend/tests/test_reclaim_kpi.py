@@ -135,7 +135,9 @@ def test_reclaim_and_kpi_api(app_, admin, monkeypatch):
         d = reclaim.report(db, osc=OwnerScope.from_query(owners="nobody@x.vn"))
     assert not [x for x in d["items"] if x.get("object")] and d["scan"] is None
     x = admin.get("/api/showback/reclaim.xlsx")
-    assert x.status_code == 200 and x.content[:2] == b"PK"
+    import io
+    from openpyxl import load_workbook
+    assert x.status_code == 200 and load_workbook(io.BytesIO(x.content)).sheetnames == ["Đề xuất", "Theo hệ thống", "Đã dọn"]
     with SessionLocal() as db:
         db.query(MetricPoint).filter(MetricPoint.kind == "kpi").delete()
         db.query(DatastoreState).filter(DatastoreState.vcenter_key == "vc-x").delete()

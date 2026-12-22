@@ -1,2 +1,3 @@
 # LOG
-- 22/12 TL-2: Gate 1 BLOCK → sửa plan; Gate 2 PASS WITH CONCERNS → sửa hết; /simplify 4 góc → đồ thị phụ thuộc dùng chung, SQL nhẹ hơn. Chưa sửa: HISTORY TL-2 mục Mở.
+- 22/12 RL: Gate 1 BLOCK (3 đường ra tiền giả) → tách đã xác nhận / chưa kiểm được, chờ 3 ngày.
+- 22/12 RL: Gate 2 hai vòng, sửa F1–F9; cả bộ 3.478 đạt / 7 bỏ qua, test tốc độ endpoint trượt khi máy tải, chạy riêng đạt. PR #389.

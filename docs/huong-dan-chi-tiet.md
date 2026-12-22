@@ -1468,6 +1468,22 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   - Giả định chưa kiểm trên vCenter thật (A1–A7 trong kế hoạch R2): clone liên kết liệt kê đĩa cha, `-flat` trả kèm cỡ thật, datastore ≥ 10.000 file
     xong trong 300 giây, `-ctk` / `-digest` / `-rdm` có trong danh sách file của VM, Task bỏ sau timeout tự kết thúc, VMFS ẩn `.lck`. Chạy thử trên một
     vCenter nhỏ trước khi bật rộng.
+- **Đã dọn** (từ 23/12/2026, khối trên trang Dọn rác hệ thống, sheet *Đã dọn* trong Excel, mục 7 của Báo cáo vận hành tháng): ICO không dọn thay ai, chỉ
+  so các đề xuất với hạ tầng mỗi ngày một lần (job `reclaim` ở pod leader) để biết việc nào đã làm thật và bớt được bao nhiêu.
+  - **Hai con số luôn tách riêng.** *Đã xác nhận* là phần có căn cứ; *Chưa kiểm được* là phần ICO không chắc. Cả hai là **mức mỗi tháng** theo đơn giá
+    showback lúc đo, không phải tiền mặt, không cộng dồn theo tháng. Số 12 tháng là tổng mức của các việc kết luận trong 12 tháng.
+  - **Xoá VM**: vCenter ghi cùng một nhật ký khi xoá VM và khi chỉ *Remove from Inventory*. Vì vậy có nhật ký thì xác nhận CPU / RAM / license; tiền đĩa chờ
+    tới lượt quét datastore (ít nhất 8 ngày sau khi gỡ) không còn file nào mang tên VM và không có file mồ côi mới. VM có đĩa trên nhiều datastore, hoặc datastore không quét (chưa bật, dùng chung nhiều
+    vCenter) thì tiền đĩa ở mãi *Chưa kiểm được*. Nguồn không có nhật ký (Proxmox, Nutanix), hoặc lúc kết luận còn một nguồn ảo hoá không đọc được: toàn bộ là *Chưa kiểm được*. Tiền backup không tính vì image còn tới hết thời gian giữ.
+  - **VM không dùng → đã tắt**: xác nhận CPU / RAM / license, chưa tính đĩa. **vCPU / RAM**: phần giảm thật × đơn giá. **Snapshot**: phần dung lượng giảm thật ×
+    đơn giá đĩa. **File mồ côi, datastore trống**: chỉ ghi dung lượng, không gắn tiền.
+  - **Chờ 3 ngày** trước khi kết luận để một lần đọc lỗi không thành tiền; có nguồn ảo hoá không đọc được trong 24 giờ thì chờ 7 ngày; vCenter của chính VM không đọc được thì
+    chưa xét. VM còn thấy ở một vCenter khác là di chuyển, không phải xoá. Hai VM trùng tên trong một vCenter và dữ liệu nhập tay không được theo dõi.
+  - **Quay lại**: VM xuất hiện lại, bật lại, hoặc vCPU / RAM về mức cũ trong vòng một năm thì việc chuyển sang *Đã quay lại* và thôi tính tiền; tăng lại một phần thì tiền giảm theo.
+  - Giới hạn: VM đã đổi tên (thư mục còn tên cũ) rồi được gỡ và đăng ký chạy ở nơi ICO không quản lý thì lượt quét có thể tưởng đĩa đã xoá.
+  - Đề xuất tự hết trong 7 ngày (VM được dùng lại…) không tính là đã dọn. Việc đã kết luận giữ 36 tháng. Báo cáo tháng xếp theo ngày kết luận; tiền đĩa được
+    lượt quét xác nhận về sau tính vào tháng xác nhận, nên cộng các tháng ra đúng số 12 tháng. VM rời danh sách mà chưa có gì xác nhận đếm riêng, không gọi là đã dọn.
+  - **Không cộng** số này với tiền trong kết quả rà soát owner: hai nơi có thể nói về cùng một VM.
 - **Rủi ro đơn điểm** (quy tắc đối soát): X04 mọi VM đang bật của một hệ thống nằm trên cùng một datastore (CẢNH BÁO nếu mức 1–2),
   X05 hệ thống mức 1–2 chỉ có một VM đang bật; cùng X02 (≥ 50 % VM dồn một máy chủ).
 - **VM tạo / xoá không có phiếu ServiceDesk** (quy tắc đối soát X06, CẢNH BÁO, 30 ngày, dung sai 14 ngày): sự kiện tạo VM (gồm clone /
@@ -2453,7 +2469,7 @@ Chỉ đọc dữ liệu đã đồng bộ (vCenter, backup, showback), không t
 - **Nội dung** (PDF A4, `GET /api/monthly-report/report.pdf?month=YYYY-MM`, mặc định tháng trước; có ở Trung tâm báo cáo nhóm
   *Sức khoẻ & cấu hình hạ tầng*): điểm sức khoẻ cluster / hệ thống thấp nhất, sự cố + MTTA / MTTR (so với tháng trước), thay đổi vCenter theo
   loại, việc đang mở theo nguồn (capacity, backup, DR, phần cứng, vòng đời, cấu hình, nghẽn, datastore, storage), tóm tắt DR và vòng
-  đời, nhu cầu ServiceDesk của tháng. Số lấy từ hàm của từng module; phần nào lỗi ghi “Không đọc được”, các phần khác vẫn có.
+  đời, nhu cầu ServiceDesk của tháng, việc dọn rác đã kết luận trong tháng (đã xác nhận / chưa kiểm được). Số lấy từ hàm của từng module; phần nào lỗi ghi “Không đọc được”, các phần khác vẫn có.
 - **Gửi tự động**: từ **ngày làm việc đầu tháng** (thứ 2 – thứ 6, giờ Việt Nam, bỏ qua **Ngày nghỉ lễ** khai ở cùng khung — mỗi dòng / dấu phẩy một ngày YYYY-MM-DD, tối đa 60, nhập lại mỗi năm; lưu mà không gửi khoá này thì giữ danh sách cũ) pod leader lập PDF tháng trước
   **một lần** (lưu vào Kho báo cáo với người lập “ICO (báo cáo tháng tự động)”) và gửi email kèm PDF cho danh sách người nhận.
 - **Mỗi người nhận một email mỗi tháng**: hàng đợi UNIQUE (tháng, người nhận); dòng được giành (→ *Đang gửi*) trước khi gọi SMTP,

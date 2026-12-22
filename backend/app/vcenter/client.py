@@ -375,6 +375,7 @@ def build_rows(hosts: Objs, compute: Objs, vms: Objs, datastores: Objs, folders:
             "diskProvGB": float(committed_gb + uncommitted_gb),
             "diskUsedGB": float(committed_gb),
             "datastore": (ds[1].get("name") if ds else None) or "UNKNOWN",
+            "datastoreCount": len(ds_refs),
             "cpuUsagePctRaw": cpu_usage_pct,
             "ramUsagePctRaw": ram_usage_pct,
             # Not derivable from one snapshot — filled from polling history by the scheduler.

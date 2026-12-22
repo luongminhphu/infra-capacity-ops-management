@@ -212,6 +212,25 @@ async function rcScanNow() {
   } catch (err) { show(false, err.message, 'error'); return; }
   if ($('#rcScanNow')) await renderReclaimView();
 }
+// Đã dọn: the last 12 months, two figures never added together (confirmed / could not be checked)
+function rcCleanedHtml(c) {
+  const line = (t) => `${fmtInt(t.count)} việc, đã xác nhận <strong>${sbMoney(t.saving)}</strong> mỗi tháng${t.savingUnsure ? `, chưa kiểm được ${sbMoney(t.savingUnsure)}` : ''}${t.unsureCount ? `, ${fmtInt(t.unsureCount)} VM rời danh sách chưa có gì xác nhận` : ''}${t.fileGb ? `, file mồ côi ${fmtNum(t.fileGb, 1)} GB` : ''}${t.reverted ? `, ${fmtInt(t.reverted)} việc đã quay lại` : ''}`;
+  const rows = c.items.slice(0, 200).map(r => {
+    const back = r.state === 'reverted';
+    return `<tr><td>${uiTag(r.kindLabel)}<span class="muted-sub">${uiDateTime(r.doneAt)}</span></td>
+      <td${r.object === 'file' ? ' class="wrap"' : ''}><span${r.object === 'file' ? ' class="mono rc-path"' : ''}>${esc(r.name)}</span><span class="muted-sub mono">${esc(r.object ? r.vcenterKey : r.ip || '—')}</span></td>
+      <td>${r.system ? uiSystemLink(r.systemId, r.system) : `<span class="muted-sub">${r.object ? 'hạ tầng' : 'chưa gán hệ thống'}</span>`}</td>
+      <td class="wrap">${esc(r.status)}<span class="muted-sub">${esc(r.evidence || '')}${r.doneBy ? ` · ${esc(r.doneBy)}` : ''}</span></td>
+      <td class="num">${r.object ? `${fmtNum(r.sizeGb || 0, 1)} GB` : back ? '—' : sbMoney(r.saving)}</td><td class="num">${r.savingUnsure && !back ? sbMoney(r.savingUnsure) : '—'}</td></tr>`;
+  }).join('');
+  return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đã dọn</div>
+      <p class="panel-sub">Tháng này: ${line(c.month)}.<br>12 tháng: ${line(c.year)}.</p></div></div>
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Đã dọn trong 12 tháng"><table class="data-table">
+        <thead><tr><th>Việc</th><th>Đối tượng</th><th>Hệ thống</th><th>Kết luận</th><th class="num">Đã xác nhận / tháng</th><th class="num">Chưa kiểm được</th></tr></thead>
+        <tbody>${rows || uiEmptyRow(6, 'Chưa ghi nhận việc dọn nào. ICO so đề xuất với hạ tầng mỗi ngày và kết luận sau 3 ngày.')}</tbody></table></div>
+      ${c.items.length > 200 ? uiNote(`Đang hiện 200 / ${fmtInt(c.items.length)} việc mới nhất, tải Excel để xem đủ.`) : ''}
+      <p class="muted-sub">Mức tiền mỗi tháng theo đơn giá showback nội bộ, không phải tiền mặt. vCenter ghi giống nhau khi xoá VM và khi chỉ gỡ đăng ký, nên tiền đĩa chỉ được xác nhận khi lượt quét datastore không còn thấy file của VM.</p></section>`;
+}
 async function renderReclaimView() {
   const mount = $('#reclaimMount');
   if (!mount) return;
@@ -238,6 +257,7 @@ async function renderReclaimView() {
         : { label: k.label, value: sbMoney(k.saving), sub: `${fmtInt(k.count)} đề xuất` }),
       { label: 'File mồ côi', value: fmtInt(files.count), sub: `ứng viên · tối đa ${fmtNum(files.gb, 1)} GB · không gắn tiền` }])}
     ${Array.isArray(d.scan) && !d.scan.length ? uiNote('Chưa bật quét file datastore — bật ở Cài đặt → Nguồn dữ liệu, cần quyền Datastore.Browse.') : ''}
+    ${rcCleanedHtml(d.cleaned)}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div>
       <p class="panel-sub">Gửi owner xác nhận ở kỳ rà soát; VM chưa gán hệ thống cần gán owner trước.</p></div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-rc-dl><i data-lucide="sheet"></i>Excel</button></div></div>

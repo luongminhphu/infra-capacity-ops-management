@@ -5,6 +5,7 @@ from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .shared.text import vn_num
+from .timeutil import parse_iso_to_vn_str
 
 
 def build_xlsx(d: Dict[str, Any]) -> bytes:
@@ -23,4 +24,16 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _write_rows(ws2, r2, ["Hệ thống", "Owner", "Số đề xuất", "Tiết kiệm / tháng (đ)"],
                 [[g["system"], g["owner"], g["count"], g["saving"]] for g in d["bySystem"]])
     _widths(ws2, {"A": 36, "B": 30, "C": 12, "D": 20})
+    c = d["cleaned"]
+    ws3 = wb.create_sheet("Đã dọn")
+    y = c["year"]
+    r3 = _sheet_title(ws3, "Đã dọn trong 12 tháng — mức tiết kiệm mỗi tháng (đ)",
+                      f"{y['count']} việc · đã xác nhận {vn_num(y['saving'])} đ / tháng · chưa kiểm được {vn_num(y['savingUnsure'])} đ / tháng · "
+                      f"{y['unsureCount']} VM rời danh sách chưa có gì xác nhận · {y['reverted']} việc đã quay lại (không tính tiền)", 13)
+    _write_rows(ws3, r3, ["Việc", "Đối tượng", "IP", "vCenter", "Hệ thống", "Ngày dọn", "Ngày kết luận", "Trạng thái", "Đã xác nhận / tháng (đ)",
+                          "Chưa kiểm được / tháng (đ)", "GB", "Người làm", "Căn cứ"],
+                [[r["kindLabel"], r["name"], r["ip"], r["vcenterKey"], r["system"], parse_iso_to_vn_str(r["doneAt"], "%d/%m/%Y"), parse_iso_to_vn_str(r["decidedAt"], "%d/%m/%Y"),
+                  r["status"], r["saving"], r["savingUnsure"], r["sizeGb"], r["doneBy"], r["evidence"]]
+                 for r in c["items"]])
+    _widths(ws3, {"A": 22, "B": 34, "C": 16, "D": 12, "E": 30, "F": 13, "G": 13, "H": 13, "I": 18, "J": 18, "K": 10, "L": 22, "M": 60})
     return to_bytes(wb)

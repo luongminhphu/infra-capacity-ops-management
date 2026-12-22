@@ -173,6 +173,7 @@ def collect_inventory(cfg: VCenterConfig) -> Tuple[List[Dict[str, Any]], List[Di
                 "diskProvGB": prov_gb,
                 "diskUsedGB": round(prov_gb * rnd.uniform(0.3, 0.85), 1),
                 "datastore": f"DS-{cluster}-{rnd.randint(1,3):02d}",
+                "datastoreCount": 1,
                 "cpuUsagePctRaw": round(cpu_usage, 1) if is_on else 0.0,
                 "ramUsagePctRaw": round(min(98.0, max(2, rnd.gauss(35, 15) * growth)), 1) if is_on else 0.0,
                 "lastActivityDays": idle_days,

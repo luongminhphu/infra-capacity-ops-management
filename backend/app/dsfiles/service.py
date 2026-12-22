@@ -150,6 +150,13 @@ def store(db: Session, vc: str, ds_key: str, result: Dict[str, Any], now: dt.dat
             db.delete(row)
     r.status, r.note, r.file_count, r.verified_at = "ok", None, len(result.get("files") or []), now
     r.skipped_dirs = out["skippedDirs"]
+    from ..showback import reclaim_track
+    db.flush()      # an error in the findings themselves is raised, not taken for one of the follow-up
+    try:            # same transaction as the findings it closes, but a failure there must not lose the scan
+        with db.begin_nested():
+            reclaim_track.on_scan(db, vc, ds_key, result.get("files") or [], {f["path"][:1024] for f in out["findings"]}, now)
+    except Exception:  # noqa: BLE001
+        logger.exception("Reclaim follow-up of the scan failed for %s %s", vc, ds_key)
     db.commit()
     return len(out["findings"])
 
@@ -182,7 +189,10 @@ def prune(db: Session, cfg: Any, now: dt.datetime) -> int:
              .update({DsScanState.note: str(u["blocked"])[:500]}, synchronize_session=False))
     trusted = {k: rules.used_index(u.get("used"), u.get("vmxDirs")) for k, u in got.items() if u and not u.get("blocked")}
     gone = [r.id for r in rows if r.ds_key in trusted and rules.is_used(r.path, r.kind, trusted[r.ds_key])]
-    if gone:
+    if gone:      # in use again: not a cleaned file
+        from ..showback import reclaim_track
+        ids = set(gone)
+        reclaim_track.drop_files(db, cfg.key, [(r.ds_key, r.path) for r in rows if r.id in ids])
         db.query(DsFileFinding).filter(DsFileFinding.id.in_(gone)).delete(synchronize_session=False)
     if trusted:
         (db.query(DsScanState).filter(DsScanState.vcenter_key == cfg.key, DsScanState.ds_key.in_(list(trusted)))
