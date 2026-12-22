@@ -371,7 +371,7 @@ function rkDiagram(r, admin) {
   const tag = admin ? 'button type="button"' : 'div';
   const rowAt = (from, to) => `grid-row:${n - to + 1} / span ${to - from + 1}`;
   const blocks = items.map(({ d, from, to, col, cl: g }) => {
-    const shared = g.ends.length > 1, body = face === 'rear' && d.face === 'full', hwBad = faulty.has(d.uid);
+    const shared = g.ends.length > 1, body = face === 'rear' && d.face === 'full' && !d.passive, hwBad = faulty.has(d.uid);
     const cls = [bad.has(d.uid) && 'is-err', d.kind === 'blank' && 'is-blank', to > from && 'is-tall', shared && 'is-shared'].filter(Boolean).join(' ');
     const sub = d.passive ? (RK_KIND[d.kind] !== d.name ? RK_KIND[d.kind] || '' : '') : d.model || '';
     const right = d.passive ? '' : body ? 'thân máy' : d.powerW == null ? '' : `${fmtInt(d.powerW)} W`;

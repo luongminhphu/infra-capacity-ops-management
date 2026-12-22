@@ -7,8 +7,8 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 
 ## RG — Đồ hoạ tủ rack, biểu tượng thiết bị, báo cáo danh mục (23/12/2026)
 **M** Nhìn sơ đồ tủ (web, PDF, Excel) nhận ra ngay loại thiết bị; báo cáo *Danh mục thiết bị và tủ rack* PDF + Excel.
-**QĐ** một nguồn hình `devices.svg` do `gen_device_sprite.py` sinh (có test so khớp); hình chỉ nói loại, không mang trạng thái; `draw_kind` chỉ để vẽ, không ghi sổ; `dc_assets.catalog` một nguồn số, đếm theo `qty`; site: trên tủ theo tủ, chưa đặt theo `siteCode`; hết hạn ≠ chưa ghép ≠ không mua; không mã Opex; > 30 tủ chỉ in hình nhỏ.
-**Mở** (1) chưa thử sprite `<use>` qua Entra App Proxy; (2) thời gian PDF trên pod thật (container: 4 tủ ~10 giây, 20 tủ ~35 giây).
+**QĐ** một nguồn hình `devices.svg` do `gen_device_sprite.py` sinh (có test so khớp); hình chỉ nói loại, không mang trạng thái; `draw_kind` chỉ để vẽ, không ghi sổ; `dc_assets.catalog` một nguồn số, đếm theo `qty`; site: trên tủ theo tủ, chưa đặt theo `siteCode`; hết hạn ≠ chưa ghép ≠ không mua; không mã Opex; > 20 tủ (`draw.MAX_DETAIL`): danh mục chỉ in hình nhỏ, bản vẽ mặt tủ vẽ khối trơn; thụ động nhìn từ sau giữ tấm của nó.
+**Mở** (1) chưa thử sprite `<use>` qua Entra App Proxy; (2) thời gian PDF trên pod thật (container: 20 tủ đầy ~30 giây, 60 tủ bản vẽ ~30 giây); (3) mốc timeout của proxy trước pod chưa biết.
 
 ## NCC — Form nhà cung cấp đóng sau khi lưu (22/12/2026, PR #390)
 **M** Lưu xong thì form đóng, hiện hồ sơ vừa lưu; lỗi / trùng tên thì form mở kèm thông báo.

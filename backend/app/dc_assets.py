@@ -752,7 +752,7 @@ def catalog(db: Session, now: dt.datetime, limit: int, warn: int, site: Any = No
     from .racks.text import u_text
     rep = rack_service.report(db, now, site)
     lst = listing(db, rep["today"], limit, warn, False)
-    rack_site = {r.id: r.site_id for r in db.query(DcRack.id, DcRack.site_id)}
+    rack_code = {rid: code for rid, code in db.query(DcRack.id, DcSite.code).outerjoin(DcSite, DcSite.id == DcRack.site_id)}
     power = {d["uid"]: d["powerW"] for r in rep["racks"] for d in r["devices"]}
     by_code = rep["site"] and rep["site"]["code"]
     rows, no_site = [], 0
@@ -761,9 +761,11 @@ def catalog(db: Session, now: dt.datetime, limit: int, warn: int, site: Any = No
             continue
         qty = x["qty"] = x["qty"] or 1
         placed = x["rackId"] is not None
-        unknown = rack_site.get(x["rackId"]) is None if placed else x["siteCode"] is None
+        if placed:
+            x["siteCode"] = rack_code[x["rackId"]]
+        unknown = x["siteCode"] is None
         no_site += qty if unknown else 0
-        if site == "none" and not unknown or isinstance(site, int) and (rack_site.get(x["rackId"]) != site if placed else x["siteCode"] != by_code):
+        if site == "none" and not unknown or isinstance(site, int) and x["siteCode"] != by_code:
             continue
         dec = (x["decision"] or {}).get("decision")
         x.update(name=x["deviceId"] or x["assetTag"] or x["serial"] or f"#{x['id']}", placed=placed, uText=u_text(x),
@@ -779,8 +781,9 @@ def catalog(db: Session, now: dt.datetime, limit: int, warn: int, site: Any = No
         if not xs:
             continue
         aged = [x for x in xs if x["ageMonths"] is not None]
-        types.append({"type": t, "label": draw.TYPES[t][0], "devices": q(xs), "u": sum(x["uHeight"] or 0 for x in xs if x["placed"]),
-                      "powerW": sum(x["powerW"] or 0 for x in xs), "missingPower": q(x for x in xs if x["powerW"] is None),
+        types.append({"type": t, "label": draw.TYPES[t][0], "devices": q(xs), "u": sum(x["uHeight"] or 0 for x in xs if f"a{x['id']}" in power),   # as the racks: a lot is not drawn
+                      
+                      "powerW": sum((x["powerW"] or 0) * x["qty"] for x in xs), "missingPower": q(x for x in xs if x["powerW"] is None),
                       "avgMonths": sum(x["ageMonths"] * x["qty"] for x in aged) / q(aged) if aged else None,
                       "ge5": q(x for x in xs if x["ageBucket"] == "ge5"), "unknownAge": q(x for x in xs if x["ageMonths"] is None),
                       **{c: q(x for x in xs if x["cover"] == c) for c in COVER_TEXT}})

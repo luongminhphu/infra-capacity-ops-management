@@ -15,7 +15,7 @@ from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
 from .excel_quotes import BOX, HEAD_FILL, _head, _txt
-from .excel_style import MONEY, NAVY, _fill, _font, _print_setup, _sheet_title, _widths, _write_rows, to_bytes
+from .excel_style import MONEY, NAVY, _fill, _font, _print_setup, _sheet_title, _widths, _write_rows, iso_date as _date, to_bytes
 from .spend import renovation as rv
 from .timeutil import VN_TZ
 
@@ -24,10 +24,6 @@ ROMAN = {"cabling": "I", "network": "II", "vc": "III"}
 TITLES = {"cabling": "IT FACILITY", "network": "IT NETWORK", "vc": "VIDEO CONFERENCE SYSTEM"}
 KPI_TEXT = {"cabling": "Chi phí trung bình của 01 node mạng", "network": "Chi phí trung bình của 01 node mạng",
             "vc": "Chi phí trung bình của 01 phòng họp VC"}
-
-
-def _date(iso: Optional[str]) -> Optional[dt.date]:
-    return dt.date.fromisoformat(iso) if iso else None
 
 
 def _count(ws: str, p: Dict[str, Any]) -> Optional[int]:

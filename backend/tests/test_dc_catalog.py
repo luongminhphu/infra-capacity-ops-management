@@ -69,6 +69,7 @@ def test_counts_match_the_list_and_the_aged_report(fleet):
     by = {t["type"]: t for t in d["types"]}
     assert {t: v["devices"] for t, v in by.items()} == {"server": 1, "storage": 4, "lb": 1, "firewall": 1, "other": 1}
     assert by["server"]["u"] == 2 and by["server"]["powerW"] == 300 and by["storage"]["missingPower"] == 4
+    assert by["storage"]["powerW"] == 0 and sum(t["u"] for t in d["types"]) == sum(r["usedU"] for r in d["racks"])      # U as the racks count it
     for t in d["types"]:
         assert sum(t[c] for c in dc_assets.COVER_TEXT) == t["devices"]                # every device has exactly one warranty state
 
@@ -80,6 +81,7 @@ def test_sites_and_none_add_up_to_everything(fleet):
     assert [r["name"] for r in dc["racks"]] == ["RK-DC"] and not dr["racks"] and [r["name"] for r in none["racks"]] == ["RK-NONE"]
     assert sum(x["kpis"]["devices"] for x in (dc, dr, none)) == _cat()["kpis"]["devices"]
     assert dc["noSite"] == dr["noSite"] == 2 and none["noSite"] == 0 and _cat()["noSite"] == 0
+    assert {x["siteCode"] for x in none["items"]} == {None} and {x["siteCode"] for x in dc["items"]} == {"DC"}      # the site of the rack wins
     assert "2 thiết bị chưa xác định site" in render_html(dc, "x")
 
 
@@ -157,7 +159,7 @@ def _big(n_racks, n_devices, u=42):
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("n_racks", [1, 3, 5, 7, 20, MAX_DRAWN + 1])
+@pytest.mark.parametrize("n_racks", [1, 3, 5, 7, MAX_DRAWN, MAX_DRAWN + 1])
 def test_pages_are_full(n_racks):
     d = _big(n_racks, max(9, n_racks * 4))
     fills = page_fill(build_pdf(d, "x"))

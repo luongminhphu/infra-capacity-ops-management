@@ -26,7 +26,7 @@ Email trình thiết bị trên 5 năm (thread khác, sau thread này); ảnh th
 - D3b Mã loại tự thêm: theo `grp` SEC + category network → firewall, còn lại theo nhóm. Loại lạ (`dc_rack_item.kind`) → tấm `other`, không bao giờ KeyError. Router có tấm riêng, không dùng tấm switch.
 - D5b Web không ghi hex: vạch loại, khung tủ, số U là token mới trong `tokens.css`; PDF lấy `COLORS`; bảng màu vỏ máy chỉ ở sprite.
 - D6b Nhãn cột giữa dựng từ block của `calc.elevation` (uid, span); máy trong `extra` chỉ nằm ở "Chưa vẽ được". Nhãn mặt sau dài thì xuống dòng / thu chữ, không cắt im lặng; W luôn có. Chiều cao U = `room / uCount` như bản hiện tại.
-- D7b Trên 30 tủ: danh mục chỉ in hình nhỏ và ghi rõ "bản vẽ từng tủ xem báo cáo Bản vẽ mặt tủ". Tiêu đề đánh số theo thứ tự, không theo id. Pill Tổng kết ghi "Tuổi và bảo hành", pill tủ ghi "U và điện". Mọi route catalog gọi `opex_detail=False`, cả PDF lẫn Excel.
+- D7b (Gate 2: hạ còn 20 tủ, `draw.MAX_DETAIL`) Trên 30 tủ: danh mục chỉ in hình nhỏ và ghi rõ "bản vẽ từng tủ xem báo cáo Bản vẽ mặt tủ". Tiêu đề đánh số theo thứ tự, không theo id. Pill Tổng kết ghi "Tuổi và bảo hành", pill tủ ghi "U và điện". Mọi route catalog gọi `opex_detail=False`, cả PDF lẫn Excel.
 - D8b Site: thiết bị đã đặt tủ theo site của tủ (cùng luật `racks.service.report`); chưa đặt tủ theo `siteCode` của `listing`; `site=none` = tủ chưa gán site + thiết bị không xác định được site. Khi lọc, in "n thiết bị chưa xác định site không nằm trong báo cáo".
 - D8c Đếm theo `qty`, nhãn "thiết bị". Không lọc thì tổng = `listing().summary.total`, số từ 5 năm = `aged_report().kpis.devices` (test so trực tiếp). Bảo hành 4 trạng thái theo `HW_STATE_TEXT`; `nocover` còn hạn = "Không mua bảo hành", không tính là hết. Chữ dùng: "hết hợp đồng bảo hành phần cứng". Dòng `qty` > 1 ghi "cần tách dòng để vẽ".
 - D9b Biểu tượng Excel là 7 file PNG tĩnh do bộ sinh xuất ra, không dựng lúc chạy.
@@ -45,5 +45,8 @@ Email trình thiết bị trên 5 năm (thread khác, sau thread này); ảnh th
 | T-01 | Sprite, `draw_kind`, `racks/draw.py` (đọc sprite, vẽ tủ), test | — | TB | done |
 | T-02 | PDF Bản vẽ mặt tủ theo hình mới | T-01 | TB | done |
 | T-03 | Web: `rkDiagram` mới, biểu tượng ở danh sách + thẻ thiết bị, CSS | T-01 | TB | done |
-| T-04 | `catalog()` + PDF + Excel + route + `exports.py` + Trung tâm báo cáo + `gen_api_client.py` | T-01, T-02 | Cao | review |
+| T-04 | `catalog()` + PDF + Excel + route + `exports.py` + Trung tâm báo cáo + `gen_api_client.py` | T-01, T-02 | Cao | done |
 | T-05 | `tokens.css` đã ở T-03; MASTER, `DESIGN.md`, `.impeccable/design.json`, hướng dẫn chi tiết, CLAUDE.md, HISTORY | tất cả | Thấp | done |
+
+# Uỷ quyền merge
+Chủ SP 23/12/2026 00:21 (giờ VN), trong thread: “Tự động merge PR sau khi done” — PR RG được merge vào main khi Gate 2 và toàn bộ test đạt.

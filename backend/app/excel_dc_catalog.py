@@ -12,7 +12,7 @@ from openpyxl.utils import get_column_letter as col
 
 from .dc_assets import COVER_TEXT, age_text
 from .excel_style import (CRIT, CRIT_BG, INK, LINE, MUTED, NAVY, OK, OK_BG, SERIES, SURFACE, SURFACE2, WARN, WARN_BG, _fill, _font,
-                          _print_setup, _section, _sheet_title, _tile, _widths, _write_rows, ext_cell, to_bytes, xl_text)
+                          _print_setup, _section, _sheet_title, _tile, _widths, _write_rows, ext_cell, iso_date as _d, to_bytes, xl_text)
 from .pdf_kit import vn
 from .racks import calc, draw
 from .racks.text import redundancy_text, site_text
@@ -28,10 +28,6 @@ _EMU = 9525                                        # EMU of one pixel
 def _tint(rgb: str) -> str:
     """The type colour mixed with 80 % white: a cell background that INK text stays readable on."""
     return "".join(f"{round(int(rgb[i:i + 2], 16) * 0.2 + 255 * 0.8):02X}" for i in (0, 2, 4))
-
-
-def _d(iso: Optional[str]) -> Optional[dt.date]:
-    return dt.date.fromisoformat(iso) if iso else None
 
 
 def _pct(v: Optional[float]) -> Optional[float]:

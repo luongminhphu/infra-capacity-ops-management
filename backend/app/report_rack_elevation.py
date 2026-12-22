@@ -40,7 +40,7 @@ def _kpis(r: Dict[str, Any]) -> str:
             + _kpi("Nhiệt", f"{btu_text(r)} BTU/h") + "</tr></table>")
 
 
-def rack_page(r: Dict[str, Any], title: str = "", first: bool = False) -> str:
+def rack_page(r: Dict[str, Any], title: str = "", first: bool = False, detail: bool = True) -> str:
     """One rack on one page; `title` = escaped HTML before the rack name, `first` = the page also carries the cover header."""
     els = [calc.elevation(r, f) for f in ("front", "rear")]
     extra = list(dict.fromkeys(els[0]["extra"] + els[1]["extra"]))
@@ -52,10 +52,10 @@ def rack_page(r: Dict[str, Any], title: str = "", first: bool = False) -> str:
     # mm the drawing gets: a page is filled to >= 85 % and a 60 U rack with its notes still fits one A4 page
     lines = sum(-(-len(x) // _NOTE_CHARS) for x in notes) + bool(notes)
     feeds = "" if not r["feedsOut"] else f" · Dự phòng A/B: {esc(redundancy_text(r))}"
-    body, cut = draw.rack_faces(r, els, (178 if first else 216) - 3.6 * lines)
+    body, cut = draw.rack_faces(r, els, (178 if first else 216) - 3.6 * lines, detail)
     if cut:
         notes.append(f"<b>Tên đầy đủ:</b> {esc('; '.join(cut))}")
-        body, _ = draw.rack_faces(r, els, (178 if first else 216) - 3.6 * (lines + 1 + -(-len(notes[-1]) // _NOTE_CHARS)))
+        body, _ = draw.rack_faces(r, els, (178 if first else 216) - 3.6 * (lines + 1 + -(-len(notes[-1]) // _NOTE_CHARS)), detail)
     return (f'<div class="rack-page"><div class="rack-title">{title}{esc(r["name"])} {_pill(r["level"])}</div>'
             f'<div class="rack-meta">{esc(r["place"])}{feeds}</div>{_kpis(r)}{body}'
             + "".join(f'<div class="extra">{n}</div>' for n in notes) + "</div>")
@@ -70,7 +70,7 @@ def legend() -> str:
 def build(data: Dict[str, Any], site_label: str = "", rack_id: Optional[int] = None) -> bytes:
     generated = now_str()
     racks = [r for r in data["racks"] if rack_id is None or r["id"] == rack_id]
-    body = "".join(rack_page(r, first=i == 0) for i, r in enumerate(racks)) or '<div class="small-note">Không có rack nào để vẽ.</div>'
+    body = "".join(rack_page(r, first=i == 0, detail=len(racks) <= draw.MAX_DETAIL) for i, r in enumerate(racks)) or '<div class="small-note">Không có rack nào để vẽ.</div>'
     html = (f'<!DOCTYPE html><html><head><meta charset="utf-8"/><style>{base_css("Bản vẽ mặt tủ", generated)}{rack_css()}</style></head><body>'
             f'<div class="cover-header"><div><div class="eyebrow">Infrastructure Capacity Ops · Kiểm kê · {esc(generated.split(" ")[-1])}</div>'
             f'<div class="cover-title" style="margin-bottom:6px;">Bản vẽ mặt tủ</div>'

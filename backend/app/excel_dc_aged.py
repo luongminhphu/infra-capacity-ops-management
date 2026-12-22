@@ -1,17 +1,12 @@
 """Excel "Thiết bị DC dùng từ 5 năm": one row per device past the age limit with the assessment and recommendation, plus a
 per-group sheet; same numbers as dc_assets.aged_report (PDF). Contract codes only when the report was built with opex_detail."""
-import datetime as dt
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
 from .dc_assets import HW_STATE_TEXT, age_text
-from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
-
-
-def _d(iso: Optional[str]) -> Optional[dt.date]:
-    return dt.date.fromisoformat(iso) if iso else None
+from .excel_style import _sheet_title, _widths, _write_rows, iso_date as _d, to_bytes
 
 
 def build_xlsx(d: Dict[str, Any]) -> bytes:

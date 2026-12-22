@@ -11,7 +11,7 @@ from .racks import calc, draw
 from .racks.text import miss_text, site_text
 from .report_rack_elevation import rack_css, rack_page
 
-MAX_DRAWN = 30                                     # one page per rack; above it the report points to "Bản vẽ mặt tủ"
+MAX_DRAWN = draw.MAX_DETAIL                             # one page per rack; above it the report points to "Bản vẽ mặt tủ"
 PER_ROW = 4                                        # small rack drawings side by side
 PAGE_MM = 258                                      # printable height of an A4 page, a little under base_css
 CAPTION_MM = 23                                    # name, level and three lines of numbers of a small rack
@@ -44,8 +44,8 @@ def _types(d: Dict[str, Any], limit: str) -> str:
                        "Chưa rõ"], rows, (1, 3, 4, 5, 6, 7, 8, 9))
 
 
-def _mini(r: Dict[str, Any], u_mm: float) -> str:
-    svg, _ = draw.rack_svg(r, calc.elevation(r, "front"), u_mm, numbers=False)
+def _mini(r: Dict[str, Any], u_mm: float, detail: bool) -> str:
+    svg, _ = draw.rack_svg(r, calc.elevation(r, "front"), u_mm, numbers=False, detail=detail)
     name = r["name"] if len(r["name"]) <= 20 else r["name"][:19] + "…"
     kw = f"<b>{vn(r['totalW'] / 1000, 2)}" + (f" / {vn(r['powerKw'], 1)}" if r["powerKw"] else "") + "</b>"
     miss = f" · thiếu số {vn(r['missingPower'])} máy" if r["missingPower"] else ""
@@ -87,7 +87,7 @@ def _minis(racks: List[Dict[str, Any]], n_types: int) -> str:
             row = racks[i:i + per_row]
             i += per_row
             u_mm = min(_u_wide(per_row), _u_mm(h, per_row, max(r["uCount"] for r in row)))
-            cells = "".join(_mini(r, u_mm) for r in row) + "<td></td>" * (per_row - len(row))
+            cells = "".join(_mini(r, u_mm, len(racks) <= 6) for r in row) + "<td></td>" * (per_row - len(row))
             out.append(f'<table class="minis{" brk" if page_no and not j else ""}"><tr style="height:{h - 1:.1f}mm;background:#fff">{cells}</tr></table>')
     return "".join(out)
 

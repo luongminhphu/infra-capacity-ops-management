@@ -78,3 +78,22 @@ def test_page_escapes_and_draws_holds():
     page = rack_page(_rack([_dev(1, "<b>x</b>", 1, 1, model='"><img src=x>')], held=held, name="<script>"))
     assert "<script>" not in page and "<b>x</b>" not in page and "<img" not in page and "<i>P</i>" not in page
     assert "đến 31/01/2027" in page and page.count("stroke-dasharray=\"10 7\"") == 2
+
+
+def test_web_plate_names_exist_in_the_sprite():
+    js = Path(draw.__file__).resolve().parents[3] / "frontend" / "js"
+    src = (js / "views" / "racks.js").read_text(encoding="utf-8") + (js / "ui.js").read_text(encoding="utf-8")
+    names = {k: re.findall(r"'(\w+)'", re.search(rf"const {k} = \[(.*?)\]", src).group(1)) for k in ("RK_PLATE2", "RK_PLATE1", "RK_NET", "UI_DEVICE_ICONS")}
+    ids = draw.symbols()
+    assert all(f"f-{x}-{u}" in ids for x in names["RK_PLATE2"] + ["rear"] for u in (1, 2)) and all(f"f-{x}-1" in ids for x in names["RK_PLATE1"] + ["rear_net"])
+    assert all(f"ic-{x}" in ids for x in names["UI_DEVICE_ICONS"] + ["passive"]) and set(names["RK_NET"]) == set(draw._NET)
+
+
+def test_passive_item_keeps_its_plate_from_behind_and_plain_blocks():
+    r = _rack([{**_dev(1, "Khay", 1, 1), "uid": "i1", "itemId": 1, "passive": True, "kind": "shelf", "draw": "shelf"}])
+    rear = calc.elevation(r, "rear")
+    assert rear["rows"][-1]["block"]["kind"] == "body" and draw.symbols()["f-shelf-1"] in draw.rack_svg(r, rear, 5)[0]
+    r = _rack([_dev(1, "x", 1, 2)])
+    full, plain = (draw.rack_svg(r, calc.elevation(r, "front"), 5, detail=v)[0] for v in (True, False))
+    plate, stripe = draw.symbols()["f-server-2"], f'height="84" fill="{draw.TYPES["server"][1]}"'
+    assert plate in full and plate not in plain and stripe in plain

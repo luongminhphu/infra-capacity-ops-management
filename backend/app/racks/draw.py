@@ -10,6 +10,7 @@ from ..pdf_kit import COLORS as C, esc, vn
 IMG = Path(__file__).resolve().parents[3] / "frontend" / "img"
 W, U = 480, 44                                    # viewBox units of a face plate: 19 inch x 1 U
 RAIL, CAP = 34, 26                                # frame left / right of the plates, above / below them
+MAX_DETAIL = 20                                   # racks: a PDF with more draws plain blocks (a full rack of face plates takes ~1.4 s)
 FRAME_U = (2 * CAP + 10) / U                      # height of the frame itself, in U
 
 # type → (label, stripe colour): the drawing type of dc_assets.draw_kind, in report order
@@ -39,11 +40,11 @@ def icon(draw: str, size: float = 12, color: str = C["primary"]) -> str:
             f'stroke-linejoin="round" style="vertical-align:middle">{body.replace("currentColor", color)}</svg>')
 
 
-def rack_svg(rack: Dict[str, Any], el: Dict[str, Any], u_mm: float, numbers: bool = True) -> Tuple[str, float]:
-    """(SVG of one face, its width in mm); `el` = calc.elevation(rack, face)."""
+def rack_svg(rack: Dict[str, Any], el: Dict[str, Any], u_mm: float, numbers: bool = True, detail: bool = True) -> Tuple[str, float]:
+    """(SVG of one face, its width in mm); `el` = calc.elevation(rack, face); `detail=False` = a plain block with the type stripe."""
     n, w, sym = rack["uCount"], W + 2 * RAIL, symbols()
     h, s = U * n + 2 * CAP, u_mm / U
-    draws = {d["uid"]: d["draw"] for d in rack["devices"]}
+    by = {d["uid"]: d for d in rack["devices"]}
     g = [f'<rect width="{w}" height="{h}" rx="8" fill="{C["ink"]}"/><rect x="{RAIL}" y="{CAP}" width="{W}" height="{U * n}" fill="{C["surface2"]}"/>',
          f'<path fill="none" stroke="{C["border"]}" stroke-width="1.5" d="' + "".join(f"M{RAIL} {CAP + U * i}h{W}" for i in range(1, n)) + '"/>']
     for i, row in enumerate(el["rows"]):
@@ -55,8 +56,13 @@ def rack_svg(rack: Dict[str, Any], el: Dict[str, Any], u_mm: float, numbers: boo
             g.append(f'<rect x="{RAIL + 3}" y="{y + 3}" width="{W - 6}" height="{U * b["span"] - 6}" rx="4" fill="#fff" stroke="{C["primary"]}" '
                      f'stroke-width="3" stroke-dasharray="10 7"/>')
         elif b:
-            draw = draws[b["uid"]]
-            for plate, k in tiles(draw, b["span"], b["kind"] == "body"):
+            d = by[b["uid"]]
+            draw, passive, high = d["draw"], bool(d.get("passive")), U * b["span"]
+            if not detail:
+                g.append(f'<rect x="{RAIL + 2}" y="{y + 2}" width="{W - 4}" height="{high - 4}" rx="4" fill="{C["border"] if passive else C["muted"]}"/>'
+                         + ("" if passive else f'<rect x="{RAIL + 2}" y="{y + 2}" width="22" height="{high - 4}" fill="{TYPES.get(draw, TYPES["other"])[1]}"/>'))
+                continue
+            for plate, k in tiles(draw, b["span"], b["kind"] == "body" and not passive):     # a passive item looks the same from behind
                 g.append(f'<g transform="translate({RAIL} {y})" fill="{TYPES.get(draw, TYPES["other"])[1]}">{sym[plate]}</g>')
                 y += U * k
     g.append(f'<path fill="{C["ink"]}" d="M30 {h}h70v10h-70zM{w - 100} {h}h70v10h-70z"/>')
@@ -119,12 +125,12 @@ def labels(rack: Dict[str, Any], front: Dict[str, Any], rear: Dict[str, Any], u_
     return f'<div style="position:relative;width:{width:.1f}mm;height:{(n + 2 * CAP / U) * u_mm:.1f}mm">{"".join(out)}</div>', cut
 
 
-def rack_faces(rack: Dict[str, Any], els: List[Dict[str, Any]], room_mm: float, width_mm: float = 177.6) -> Tuple[str, List[str]]:
+def rack_faces(rack: Dict[str, Any], els: List[Dict[str, Any]], room_mm: float, detail: bool = True, width_mm: float = 177.6) -> Tuple[str, List[str]]:
     """(front · labels · rear as one HTML row, names cut to fit); `els` = calc.elevation of the front and the rear face. The U height
     fills `room_mm`, capped so the labels keep their width."""
     u_mm = max(2.4, min(5.0, room_mm / (rack["uCount"] + FRAME_U)))
-    front, w = rack_svg(rack, els[0], u_mm)
-    rear, _ = rack_svg(rack, els[1], u_mm)
+    front, w = rack_svg(rack, els[0], u_mm, detail=detail)
+    rear, _ = rack_svg(rack, els[1], u_mm, detail=detail)
     mid, cut = labels(rack, els[0], els[1], u_mm, width_mm - 2 * w - 6)
     cell = "border:0;padding:0;vertical-align:top"
     head = '<div class="face-head">{}</div>'
