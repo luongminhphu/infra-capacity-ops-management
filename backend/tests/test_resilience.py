@@ -3,17 +3,18 @@ import pytest
 
 from app import report_pdf
 from app.config import get_settings
+from app.shared import workers
 
 
 def test_pdf_renders_in_a_worker_process_and_sheds_load(monkeypatch):
     s = get_settings()
     monkeypatch.setattr(s, "pdf_workers", 1)
     monkeypatch.setattr(s, "pdf_queue_seconds", 1)
-    monkeypatch.setitem(report_pdf._pdf, "pool", None)
+    monkeypatch.setitem(workers._state, "pool", None)
     try:
         pdf = report_pdf.html_to_pdf_bytes("<html><body><p>ICO</p></body></html>")
-        assert pdf[:4] == b"%PDF" and report_pdf._pdf["pool"] is not None          # rendered by the process pool
-        pool, slots = report_pdf._pdf_pool()
+        assert pdf[:4] == b"%PDF" and workers._state["pool"] is not None          # rendered by the process pool
+        pool, slots = workers._pool()
         held = 0
         while slots.acquire(blocking=False):                                         # every admission slot busy
             held += 1
@@ -24,9 +25,9 @@ def test_pdf_renders_in_a_worker_process_and_sheds_load(monkeypatch):
         for _ in range(held):
             slots.release()
     finally:
-        if report_pdf._pdf["pool"] is not None:
-            report_pdf._pdf["pool"].shutdown(wait=True)
-        report_pdf._pdf["pool"] = None
+        if workers._state["pool"] is not None:
+            workers._state["pool"].shutdown(wait=True)
+        workers._state["pool"] = None
 
 
 def test_pool_exhaustion_is_a_503_with_retry_after(app_, admin, monkeypatch):  # noqa: F811
@@ -54,15 +55,50 @@ def test_leader_step_is_skipped_when_leadership_was_lost(monkeypatch):
 
 
 def test_static_files_cache_headers(app_):  # noqa: F811
+    """A page names every JS / CSS file by its own content: a release makes browsers fetch only what changed."""
+    import html
+    import json
+    import re
     from fastapi.testclient import TestClient
-    from app.main import app, _asset_version
-    c = TestClient(app)
-    v = _asset_version()
-    assert c.get(f"/js/app.js?v={v}").headers["cache-control"] == "public, max-age=31536000, immutable"
-    assert "immutable" in c.get("/vendor/LICENSE-lucide.txt").headers["cache-control"]
-    assert c.get("/js/app.js").headers["cache-control"] == "no-cache"                 # not fingerprinted: revalidate
+    from app.main import FRONTEND_DIR, _asset_hashes, app
+    c, forever, hashes = TestClient(app), "public, max-age=31536000, immutable", _asset_hashes()
+    cache = lambda url: c.get(url).headers["cache-control"]  # noqa: E731
+    assert cache(f"/js/app.js?h={hashes['js/app.js']}") == forever
+    assert "immutable" in cache("/vendor/LICENSE-lucide.txt")
+    for stale in ("/js/app.js", "/js/app.js?h=0123456789", "/js/app.js?v=0123456789", f"/js/core.js?h={hashes['js/app.js']}"):
+        assert cache(stale) == "no-cache"                   # no fingerprint, or one of another release / file: revalidate
     page = c.get("/")
-    assert page.headers["cache-control"] == "no-cache" and f"?v={v}" in page.text
+    assert page.headers["cache-control"] == "no-cache" and "__ASSET_V__" not in page.text
+    named = dict(re.findall(r'(?:src|href)="([^"?]+)\?h=(\w+)"', page.text))
+    later = json.loads(html.unescape(re.search(r'data-hashes="([^"]*)" src="js/routes\.js', page.text)[1]))
+    assert named["css/tokens.css"] == hashes["css/tokens.css"] and not named.keys() & later.keys()
+    assert {**named, **later} == hashes
+    modules = re.search(r"const MODULES = \{(.*?)\n\};", (FRONTEND_DIR / "js/routes.js").read_text(encoding="utf-8"), re.S)[1]
+    files = [f if "/" in f else f"js/views/{f}.js" for block in re.findall(r"\[(.*?)\]", modules) for f in re.findall(r"'([^']+)'", block)]
+    assert len(files) > 20 and set(files) <= later.keys()    # every module of uiRequire has its fingerprint
+
+
+def test_backup_excel_is_built_in_a_worker_process(app_, admin, monkeypatch):  # noqa: F811
+    import io
+    import openpyxl
+    from app import excel_backup
+    cells = lambda data: [[[c.value for c in row] for row in w] for w in openpyxl.load_workbook(io.BytesIO(data))]  # noqa: E731
+    sent = []
+    monkeypatch.setattr(get_settings(), "pdf_workers", 1)
+    monkeypatch.setitem(workers._state, "pool", None)
+    real = workers.run
+    monkeypatch.setattr(workers, "run", lambda fn, *a, **k: sent.append((fn, a, k)) or real(fn, *a, **k))
+    try:
+        assert admin.post("/api/backup/sync-all").status_code == 200
+        r = admin.get("/api/backup/report/xlsx?days=3")
+        (fn, a, k), = sent
+        assert r.status_code == 200 and fn is excel_backup.build_backup_xlsx and workers._state["pool"] is not None
+        inline = cells(fn(*a, **k))
+        got = cells(r.content)
+        assert len(got) == len(inline) and got[-1] == inline[-1] and len(got[-1]) > 10       # the job list, cell by cell
+    finally:
+        workers._state["pool"].shutdown(wait=True)
+        workers._state["pool"] = None
 
 
 def test_latest_rows_cached_per_run_and_etag(app_, admin):  # noqa: F811

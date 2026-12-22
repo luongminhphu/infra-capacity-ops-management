@@ -1188,7 +1188,7 @@ bộ lọc và thời điểm xuất. Backend tạo file bằng `openpyxl` tại
 (yêu cầu đăng nhập; header cố định, autofilter, tối đa 100 000 dòng).
 
 > Cache trình duyệt: `index.html` được backend render với tham số phiên bản
-> (`js/core.js?v=<fingerprint>` tính từ nội dung JS/CSS) và mọi file tĩnh trả `Cache-Control:
+> (`js/core.js?h=<mã>` tính từ nội dung từng file JS/CSS) và mọi file tĩnh trả `Cache-Control:
 > no-cache`, nên sau mỗi lần deploy image mới trình duyệt tự tải JS/CSS mới — không còn tình
 > trạng giao diện mới nhưng logic cũ (ví dụ dropdown cluster trống).
 
@@ -3480,9 +3480,9 @@ Thiết kế và số đo: `docs/design/architecture-review-2026-11.md`.
   dở sau `DB_IDLE_IN_TRANSACTION_TIMEOUT_S` (900 s). Có keepalive TCP để node chết không giữ khoá.
 - **Hết kết nối** → API trả `503` kèm `Retry-After: 2` thay vì lỗi 500. Giao diện tự gọi lại một lần cho request GET
   khi gặp 502 / 503 / 504 hoặc lỗi mạng.
-- **PDF** dựng trong tiến trình con (`PDF_WORKERS`, mặc định 2; `0` = dựng ngay trong request). Quá
+- **PDF và Excel backup** dựng trong tiến trình con (`PDF_WORKERS`, mặc định 2; `0` = dựng ngay trong request). Quá
   `PDF_WORKERS × 2` báo cáo cùng lúc thì báo cáo sau chờ tối đa `PDF_QUEUE_SECONDS` (60 s), hết thời gian thì
-  nhận `503` “Đang tạo nhiều báo cáo PDF cùng lúc”.
+  nhận `503` “Đang tạo nhiều báo cáo cùng lúc”.
 - **Cache**:
   - Dòng host / VM của mỗi lần đồng bộ được dựng một lần rồi dùng chung trong pod; khoá là id lần đồng bộ, nên có lần
     đồng bộ mới là đổi ngay.
@@ -3491,7 +3491,9 @@ Thiết kế và số đo: `docs/design/architecture-review-2026-11.md`.
   - Job backup dùng cho báo cáo được giữ 5 phút hoặc tới lần đồng bộ NetBackup sau.
   - Inbox ghi vào bảng `cache_entry`, dùng chung mọi pod trong 5 phút. Worker ghi lại sau mỗi vòng poll; thao tác
     làm đổi Inbox thì xoá dòng.
-  - File JS / CSS có `?v=` và `vendor/` được cache một năm (`immutable`).
+  - Mỗi file JS / CSS mang mã theo nội dung của chính nó (`?h=`) và được cache một năm (`immutable`), nên sau một bản
+    phát hành trình duyệt chỉ tải lại file đã đổi. File trong `vendor/` cũng cache một năm. Mã không khớp file đang
+    phục vụ (hai pod khác bản lúc rollout) thì trả `no-cache`.
 - **Nguồn dữ liệu**: lời gọi GET tới NetBackup, Pure, NetApp, OME, GestióIP, Proxmox, Nutanix được thử lại một lần
   sau 2 giây khi kết nối bị ngắt hoặc nhận 502 / 503 / 504. Không thử lại khi hết thời gian chờ hay lỗi 401 / 403 / 404.
 - **PostgreSQL**: PDB `maxUnavailable: 0`, nên `kubectl drain` không tự đẩy pod DB đi; dời nó theo kế hoạch.
