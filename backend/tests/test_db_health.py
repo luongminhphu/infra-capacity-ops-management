@@ -157,7 +157,7 @@ def test_stale_measurement_and_measured_at_after_rollup(db):
     assert ("bad", "db|stale") in keys and not any(k.startswith("db|total") for _l, k in keys)
     r = dbh.report(db, NOW)
     want = (NOW - dt.timedelta(days=3)).replace(hour=17, minute=5, second=0, microsecond=0)
-    assert r["measuredAt"] == want.isoformat() + "Z"          # raw reading time, not the day bucket
+    assert r["measuredAt"] == want.isoformat() + "+00:00"          # raw reading time, not the day bucket
     metrics.record(db, "db", [("total", "bytes", 60 * GIB)], NOW - dt.timedelta(hours=1))
     db.commit()
     assert ("bad", "db|stale") not in _keys(db)

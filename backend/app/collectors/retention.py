@@ -76,7 +76,7 @@ def thin_keep(runs, cutoff: dt.datetime, full: Optional[set] = None) -> set:
 
 
 def thin_victims(db: Session, full_days: int, now: Optional[dt.datetime] = None,
-                 floor: Optional[dt.datetime] = None) -> List[int]:
+                 floor: Optional[dt.datetime] = None, protected: Optional[List[int]] = None) -> List[int]:
     """Run ids the thinning deletes (cutoff = start of the VN day `full_days` ago; newest good runs stay); shared with the
     preview, which passes `floor` (the month cutoff) to leave out runs the month purge deletes anyway."""
     if full_days <= 0:
@@ -87,7 +87,7 @@ def thin_victims(db: Session, full_days: int, now: Optional[dt.datetime] = None,
                     SnapshotRun.started_at).filter(*conds).all()
     full = {rid for (rid,) in db.query(ClusterAggregate.run_id).join(SnapshotRun, SnapshotRun.id == ClusterAggregate.run_id)
             .filter(*conds).distinct()}
-    keep = thin_keep(runs, cutoff, full) | set(_protected_run_ids(db))
+    keep = thin_keep(runs, cutoff, full) | set(_protected_run_ids(db) if protected is None else protected)
     return sorted(r[0] for r in runs if r[0] not in keep)
 
 
@@ -134,14 +134,10 @@ def purge_snapshots(db: Session, months: int, now: Optional[dt.datetime] = None,
     more = _delete_runs(db, _next_old, counts, started, budget_s, pause_s)
     counts["aged_runs"] = counts[SnapshotRun.__tablename__]
     if not more and full_days > 0:
-        victims = thin_victims(db, full_days, now)
+        victims = thin_victims(db, full_days, now, protected=keep)
         before = counts[SnapshotRun.__tablename__]
-
-        def _next_thin() -> List[int]:
-            ids, victims[:chunk] = victims[:chunk], []
-            return ids
-
-        more = _delete_runs(db, _next_thin, counts, started, budget_s, pause_s)
+        chunks = iter([victims[i:i + chunk] for i in range(0, len(victims), chunk)])
+        more = _delete_runs(db, lambda: next(chunks, []), counts, started, budget_s, pause_s)
         counts["thinned_runs"] = counts[SnapshotRun.__tablename__] - before
     counts["more"] = int(more)
     if counts[SnapshotRun.__tablename__]:

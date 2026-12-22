@@ -113,11 +113,12 @@ def update_alerts(payload: AlertUpdate, request: Request, user: User = Depends(r
         new = db_health.validate(sent, cur)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
-    changed: Dict[str, Any] = {k: v for k, v in new.items() if v != (cur["volume_override"] if k == "volume_gb" else cur[k])}
+    saved = {**cur, "volume_gb": cur["volume_override"]}       # compare with what is stored, not the env fallback
+    changed: Dict[str, Any] = {k: v for k, v in new.items() if v != saved[k]}
     db_health.save(db, changed)
     if changed:
         _audit(db, user, request, "retention.alert.update",
-               changes={k: {"from": cur["volume_override"] if k == "volume_gb" else cur[k], "to": v} for k, v in changed.items()})
+               changes={k: {"from": saved[k], "to": v} for k, v in changed.items()})
     db.commit()
     return {"changed": sorted(changed)}
 

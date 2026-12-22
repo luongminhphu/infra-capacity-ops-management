@@ -6,8 +6,10 @@ async function renderRetentionSettings() {
   if (!mount) return;
   if (!uiIsAdmin()) { mount.innerHTML = uiNote('Chỉ quản trị viên xem và sửa thời gian lưu trữ dữ liệu.'); return; }
   mount.innerHTML = uiLoading();
-  try { retState.data = await api.retention.getRetention(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
-  try { retState.alerts = await api.retention.getAlerts(); } catch (err) { retState.alerts = { error: err.message }; }
+  const [ret, alerts] = await Promise.allSettled([api.retention.getRetention(), api.retention.getAlerts()]);
+  if (ret.status === 'rejected') { mount.innerHTML = uiError(ret.reason.message); return; }
+  retState.data = ret.value;
+  retState.alerts = alerts.status === 'fulfilled' ? alerts.value : { error: alerts.reason.message };
   retRender();
 }
 
@@ -59,7 +61,7 @@ const RET_ALERT_FIELDS = [
 function retAlertsHtml(a) {
   if (!a || a.error) return `<div class="sp-h">Cảnh báo dung lượng CSDL</div>${uiError(a ? a.error : 'Không đọc được.')}`;
   const st = a.settings;
-  const level = a.pct === null || a.pct === undefined ? null : a.pct >= st.critPct ? 'crit' : a.pct >= st.badPct ? 'bad' : a.pct >= st.warnPct ? 'warn' : 'ok';
+  const level = a.level;   // same ladder as the Inbox item (db_health._level)
   const volSrc = st.volumeGb !== null ? 'đặt ở đây' : 'theo DB_VOLUME_GB';
   const kpis = a.measuredAt ? uiKpiStrip([
     { label: 'Đang dùng', value: uiBytes(a.totalBytes), sub: `Đo ${uiDateTime(a.measuredAt, 'short')}` },
@@ -109,7 +111,8 @@ async function retAlertSave() {
   retAlertDirty().forEach(i => { body[i.dataset.al] = i.value === '' ? null : Number(i.value); });
   try {
     await api.retention.updateAlerts({ body });
-    await renderRetentionSettings();
+    retState.alerts = await api.retention.getAlerts();   // only the alerts block changed: skip the retention scans
+    retRender();
     uiSetStatus('#retAlertMsg', 'Đã lưu ngưỡng.', 'ok');
   } catch (err) { uiSetStatus('#retAlertMsg', err.message, 'error'); }
 }

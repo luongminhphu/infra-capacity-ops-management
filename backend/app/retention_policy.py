@@ -356,9 +356,7 @@ def run_now() -> Optional[Dict[str, Any]]:
             return None
         counts: Dict[str, Any] = dict(retention.purge_all(db))
         counts.update(purge_ai_runs(db))
-        m = metrics.purge_metrics(db, budget_s=None)
-        m.pop("more")                       # unlimited budget: keep the snapshot "more"
-        counts.update(m)
+        counts.update(metrics.purge_metrics(db, budget_s=None))
         db.commit()
         if counts.get("more"):              # the 60 s budget ran out: the next poll goes on instead of tomorrow
             retention._last_purge = None

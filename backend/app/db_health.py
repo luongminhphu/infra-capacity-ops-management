@@ -14,7 +14,7 @@ from . import metrics
 from .config import get_settings
 from .inbox import _fact, _facts, _num, item
 from .models import AppSetting, JobRun, MetricPoint
-from .timeutil import to_vn_date
+from .timeutil import to_iso_utc, to_vn_date
 
 logger = logging.getLogger("vco.retention")
 
@@ -185,6 +185,10 @@ def _near(pts: Points, target: dt.datetime, within: dt.timedelta) -> Optional[Tu
     return best if best and abs(best[0] - target) <= within else None
 
 
+def _level(pct: float, st: Dict[str, Any]) -> Optional[str]:
+    return next((lv for lv in ("crit", "bad", "warn") if pct >= st[f"{lv}_pct"]), None)
+
+
 def evaluate(data: Dict[str, Any], st: Dict[str, Any], now: dt.datetime) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     kw = dict(role="admin", page=PAGE, page_label="Mở Lưu trữ dữ liệu")
@@ -204,7 +208,7 @@ def evaluate(data: Dict[str, Any], st: Dict[str, Any], now: dt.datetime) -> List
         else:
             cap = vol * GIB
             pct = used / cap * 100
-            level = "crit" if pct >= st["crit_pct"] else "bad" if pct >= st["bad_pct"] else "warn" if pct >= st["warn_pct"] else None
+            level = _level(pct, st)
             if level:
                 out.append(item("database", level, f"db|total|{level}", f"Cơ sở dữ liệu dùng {_num(pct)} % dung lượng volume",
                                 f"Đang dùng {_num(used_gb)} / {_num(vol)} GB. Giảm thời gian lưu ở trang này. " + VACUUM_NOTE,
@@ -262,6 +266,7 @@ def report(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     total = data["total"]
     used = total[-1][1] if total else None
     vol = st["volume_gb"]
+    pct = round(used / (vol * GIB) * 100, 1) if used is not None and vol else None
     tables = []
     for name, pts in data["bytes"].items():
         dead, live = (data["dead"].get(name) or [(None, 0)])[-1][1], (data["live"].get(name) or [(None, 0)])[-1][1]
@@ -270,10 +275,11 @@ def report(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     return {"settings": {"volumeGb": st["volume_override"], "warnPct": st["warn_pct"], "badPct": st["bad_pct"], "critPct": st["crit_pct"],
                          "tableGrowthPct": st["table_growth_pct"], "tableMinMb": st["table_min_mb"]},
             "envVolumeGb": env_volume_gb(),
-            "measuredAt": data["measured_at"].replace(microsecond=0).isoformat() + "Z" if data["measured_at"] else None,
+            "measuredAt": to_iso_utc(data["measured_at"]),
             "totalBytes": int(used) if used is not None else None,
             "volumeBytes": int(vol * GIB) if vol else None,
-            "pct": round(used / (vol * GIB) * 100, 1) if used is not None and vol else None,
+            "pct": pct,
+            "level": None if pct is None else _level(pct, st) or "ok",
             "tables": tables,
-            "history": [{"at": at.replace(microsecond=0).isoformat() + "Z", "bytes": int(v)} for at, v in total],
+            "history": [{"at": to_iso_utc(at), "bytes": int(v)} for at, v in total],
             "items": evaluate(data, st, now)}

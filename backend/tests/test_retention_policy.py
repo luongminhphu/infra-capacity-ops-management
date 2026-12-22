@@ -240,7 +240,7 @@ def test_purge_metrics_hourly_45_days_and_budget(db):
     out = metrics.purge_metrics(db, NOW, budget_s=0)                      # budget spent: nothing deleted, rows left
     assert out["purgedHour"] == 0 and out["more"] == 1 and db.query(MetricRollup).count() == 2
     out = metrics.purge_metrics(db, NOW, budget_s=None)                   # unlimited: deletes the 46-day point only
-    assert out["purgedHour"] == 1 and out["more"] == 0
+    assert out["purgedHour"] == 1 and "more" not in out
     assert [r.start for r in db.query(MetricRollup)] == [NOW - dt.timedelta(days=44)]
 
 
