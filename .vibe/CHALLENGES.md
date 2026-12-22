@@ -1,15 +1,12 @@
-# CHALLENGES — OV
+# CHALLENGES — QN
 ## Gate 1 (Fable 22/12): PASS WITH CONCERNS
-- F1 [Major] `[] /vmfs/volumes/…` không được bảo vệ → Accepted: D2 bỏ tiền tố, bảo vệ trên mọi datastore của VM.
-- F2 [Major] hợp tập giấu `layoutEx` cũ, delta nhánh snapshot khác lọt → Accepted: D2b `blocked`.
-- F3 [Minor] extent `-s001` → Rejected: ESXi không chạy VM từ 2gbsparse; thêm hậu tố lại làm đĩa tên `x-s001` + `-flat` tách nhóm.
-- F4 [Major] `blocked` theo tên khoá datastore vô thời hạn → Accepted (a): không `blocked`, ánh xạ đường dẫn.
-- F5 [Minor] chỉ `VirtualDisk` → Accepted. F6 [Minor] prune blocked im lặng → Accepted: ghi `note`, hiện ở *Ghi chú*.
-- F7 [Minor] demo tự khớp → Accepted: snapshot + ctk trong demo, ca thật ở test client. Q2 FCD → bỏ đĩa có `.vmfd`. Q1, Q3, A1–A4 → chưa kiểm, ghi PR.
+- F1 [Major] D3 nới quá mục tiêu, yếu luật 2 lượt, dồn Task → Accepted: chỉ vượt nghỉ do thiếu quyền / chưa đồng bộ; bỏ D4.
+- F2 [Major] pod web chết, giao diện hỏi mãi → Accepted: `deadlineSeconds`, `skipped` = xong có lý do.
+- F3 [Minor] đua chỉ hở trên SQLite → Rejected: chỉ dev / test. F4 [Minor] so note → Accepted: hằng `FIXABLE` + test.
+- F5 [Minor] kết nối DB pod web → chấp nhận, ghi PLAN. A1 (pod web tới vCenter) đúng vì `sync-all` chạy ở đó. A3 → Accepted.
 
-## Gate 2 (Fable 22/12): PASS WITH CONCERNS
-- F1 [Major] VM đăng ký nhưng tắt mà có swap / khoá / log mới = nơi khác đang chạy → Accepted: chỉ nới cho VM đang bật (`runningDirs`).
-- F2 [Minor] đường dẫn ánh xạ nới luật ở datastore khác → Accepted: `runningDirs` chỉ lấy `vmPathName` gốc.
-- F3 [Minor] `blocked` nghỉ đủ 7 ngày → Rejected đổi: thử lại mỗi ngày = Task mỗi ngày trên datastore bị chặn lâu; đếm *Ghi chú* tuần đầu sau deploy (ghi PR).
-- F4 [Minor] note cũ → Accepted: chỉ trong 1,5 chu kỳ. F5 [Minor] UPDATE từng datastore → Accepted: gom.
-- Q1, Q2, A1, A2 → chưa kiểm được trong cloud, ghi PR.
+## Gate 2 (Fable 22/12): PASS WITH CONCERNS (6 Minor)
+- F1 bấm tay kéo dài nghỉ `UNSYNCED` → Accepted: dòng này bị xoá khi mọi vCenter đã đồng bộ (cả lịch thường).
+- F2 lỗi ngoài `_timed` không ghi `job_runs` → Rejected: cạn pool thì cũng không ghi được, giao diện có hạn chờ. F4 kiểm dạng `runId` → Rejected: truy vấn có tham số, chỉ admin.
+- F3 một lần hỏi lỗi là dừng → Accepted: `uiFollowRun` chịu 4 lần liên tiếp. F5 thông báo sống mãi → Accepted: hiện một lần. F6 → Accepted: test khoá + audit.
+- Q1 bấm liên tục quét nối tiếp → chấp nhận: mỗi lần 1 Task / vCenter, tuần tự, chỉ admin; nêu trong PR.

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from .. import db_health, jobruns, observability, retention_policy as rp
 from ..database import get_db
-from ..models import AuditLog, JobRun, User
+from ..models import AuditLog, User
 from ..security import require_admin
 
 router = APIRouter(prefix="/api/admin/retention", tags=["retention"])
@@ -156,5 +156,4 @@ def run_now(request: Request, response: Response, user: User = Depends(require_a
 def run_status(run_id: str, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     if not _RUN_ID.match(run_id):
         raise HTTPException(400, "Mã lần chạy không hợp lệ.")
-    r = db.query(JobRun).filter(JobRun.run_id == run_id, JobRun.job == "retention-manual").order_by(JobRun.id.desc()).first()
-    return {"done": True, "run": jobruns.out(r)} if r else {"done": False}
+    return jobruns.run_state(db, "retention-manual", run_id)

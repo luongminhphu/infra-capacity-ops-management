@@ -1875,3 +1875,18 @@ document.addEventListener('keydown', (e) => {               // Esc closes an ope
 const uiFold = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 /* Every word of q appears somewhere in text (any order), accents ignored. */
 const uiMatchWords = (text, q) => { const t = uiFold(text); return uiFold(q).split(/\s+/).every(w => !w || t.includes(w)); };
+
+/* Follow a background run (202 + runId) every 2 s until its status says done; gives up after `seconds` (the pod may be gone).
+   A few failed polls in a row are tolerated: another web pod may be restarting. */
+async function uiFollowRun(poll, seconds, lateMessage) {
+  const until = Date.now() + seconds * 1000;
+  for (let misses = 0; ;) {
+    await new Promise(ok => setTimeout(ok, 2000));
+    try {
+      const r = await poll();
+      if (r.done) return r;
+      misses = 0;
+    } catch (err) { if (++misses >= 5) throw err; }
+    if (Date.now() > until) throw new Error(lateMessage);
+  }
+}

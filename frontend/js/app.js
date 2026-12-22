@@ -616,14 +616,8 @@ function openSourceStatusDialog(family) {
    a long sync no longer holds one HTTP request open past the App Proxy timeout. */
 async function syncAllSources() {
   const start = await api.sources.syncAllSources({ query: { background: 1 } });
-  const until = Date.now() + (start.deadlineSeconds * 2 + 60) * 1000;
-  let r;
-  for (;;) {
-    await new Promise(ok => setTimeout(ok, 2000));
-    r = await api.sources.syncRunStatus(start.runId);
-    if (r.done) break;
-    if (Date.now() > until) throw new Error('Đồng bộ chưa xong sau thời gian chờ — xem trạng thái nguồn sau ít phút.');
-  }
+  const r = await uiFollowRun(() => api.sources.syncRunStatus(start.runId), start.deadlineSeconds * 2 + 60,
+    'Đồng bộ chưa xong sau thời gian chờ — xem trạng thái nguồn sau ít phút.');
   apiCacheClear();
   sourceStatusCache = { ...(sourceStatusCache || {}), summary: r.summary, items: r.items };
   renderSourceStatusChips();

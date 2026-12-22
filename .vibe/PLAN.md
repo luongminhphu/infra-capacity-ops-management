@@ -1,44 +1,41 @@
-# PLAN OV — Sửa logic quét VMDK mồ côi (22/12/2026)
+# PLAN QN — Nút "Quét ngay" ở khối Quét datastore, trang Dọn rác (22/12/2026)
 
-> Bước OV **chưa** có uỷ quyền merge: PR chờ chủ SP duyệt. Chủ SP chọn trên thẻ 22/12: "Sửa cả báo nhầm và bỏ sót".
+> Bước QN **chưa** có uỷ quyền merge: PR chờ chủ SP duyệt.
 
 ## Mục tiêu
-Trang Dọn rác thấy được đĩa / delta sót trong thư mục của VM đang bật, và không báo nhầm đĩa đang gắn khi `layoutEx` cũ / thiếu.
+Admin sửa quyền `Datastore.Browse` xong thì quét lại được ngay trên giao diện, không phải chờ 24 giờ hoặc xoá `ds_scan_state` bằng tay.
 
-## Lỗi đã tái hiện
-- L1 (bỏ sót) `rules._in_use_elsewhere` bỏ cả thư mục khi có `.vswp` / file < 7 ngày; VM đang bật luôn có → demo: 18/91 đĩa mồ côi được thấy.
-- L2 (báo nhầm) tập đang dùng chỉ từ `layoutEx.file`: (a) `layoutEx` giữ tên datastore cũ sau đổi tên → đĩa VM tắt thành mồ côi; (b) `layoutEx` thiếu đĩa đang gắn.
-  L1 đang che L2 cho VM bật → phải sửa L2 trước / cùng lúc.
+## Hiện trạng
+- Thiếu quyền / quá giờ → dòng `ds_key="*"` cho cả vCenter nghỉ 24 giờ, `pick` không chọn gì; ghi chú cũ vẫn hiện.
+- `scan_round` chỉ chạy ở pod leader (`ico-worker`) cuối vòng đọc; request web vào `ico-app` (2–6 pod, không bao giờ là leader).
 
 ## Quyết định
-- D1 `_read_vms` đọc thêm `config.hardware.device` (thuộc tính, cùng `retrieve_refs`, không quyền / lời gọi mới → quy tắc 1 không đổi):
-  `backing.fileName` + chuỗi `backing.parent` vào tập đang dùng. Thiếu thuộc tính ở một VM → `blocked` như thiếu `layoutEx`.
-- D2 (sau Gate 1, F1 + F4a) Đường dẫn có tên datastore không thuộc datastore của chính VM (đổi tên, `[] /vmfs/volumes/…`) → bảo vệ cùng đường dẫn
-  tương đối trên MỌI datastore của VM; không `blocked`. Chỉ gây bỏ sót.
-- D2b (F2) VM chạy trên snapshot (chuỗi có `parent`) mà file hiện hành không có trong `layoutEx.file` → `blocked` (delta nhánh khác chỉ `layoutEx` biết).
-  Chỉ lấy `VirtualDisk`, không CD-ROM (F5).
-- D3 Thư mục của VM **đang bật** (`runningDirs`, đường dẫn gốc — Gate 2 F1, F2; VM tắt giữ luật cũ): không bỏ cả thư mục; xét từng nhóm đĩa — nhóm có file sửa < 7 ngày / không rõ ngày thì bỏ nhóm.
-  Vẫn bỏ cả thư mục khi có file `hbr*` trừ `hbr-persistent-state*` (VM nguồn của vSphere Replication). Thư mục khác giữ luật cũ. Đĩa có sidecar `.vmfd` (FCD) bỏ qua (Q2).
-- D4 `classify` trả `skippedDirs` = số thư mục có `.vmdk` bị bỏ vì có dấu hiệu đang dùng; cột `ds_scan_state.skipped_dirs` (additive, nullable);
-  bảng *Quét datastore* thêm cột "Thư mục bỏ qua". Ghi chú vCenter hiện lý do datastore bị `blocked` gần nhất khi không có ghi chú nghỉ.
-- D5 Demo: file mồ côi nằm trong thư mục VM **đang bật** có `.vswp` + `vmware.log` hôm nay.
+- D1 `POST /api/showback/reclaim/scan` (`require_admin`, audit) → 202 + `runId`; chạy trong thread của pod nhận request như `sources/sync-all`,
+  qua `jobruns.timed("dsscan", …, anywhere=True)`: khoá liên pod `leader-step:dsscan` + `source_lock` từng vCenter + `maintenance_shared`.
+  `GET /api/showback/reclaim/scan-runs/{runId}` (`require_admin`) đọc `job_runs` nên pod nào cũng trả được. Không thêm bảng / cột.
+- D2 `scan_round(manual=True)` bỏ kiểm `is_leader`; vẫn 1 datastore mỗi vCenter, vẫn `DSSCAN_BUDGET_SECONDS` / `DSSCAN_TASK_TIMEOUT`.
+- D3 (sau Gate 1, F1) `pick(manual=True)` chỉ vượt khoảng nghỉ `*` có note đúng `NO_PERMISSION` và dòng datastore `no_permission` (quét trước để ghi chú cũ mất).
+  Giữ nguyên: đã quét = `DSSCAN_HOURS`, lỗi / quá giờ / `running` = 24 giờ, LUN dùng chung / không rõ LUN không quét → luật 2 lượt không đổi.
+  Nghỉ `UNSYNCED` tự hết ngay khi mọi vCenter đã đồng bộ, cả với lịch thường (Gate 2 F1).
+- D4 bỏ (không cần khi D3 thu hẹp; `timed` khoá cả lượt gồm `pick` giữa các pod).
+- D5 Quét được một datastore → xoá dòng `*` để ghi chú thiếu quyền biến mất và lịch thường chạy lại.
+- D6 Giao diện: nút *Quét ngay* (chỉ admin) ở đầu khối *Quét datastore*; hỏi trạng thái mỗi 2 giây tới `deadlineSeconds` (`uiFollowRun`, dùng chung với *Đồng bộ ngay*); 0 datastore / lượt khác đang chạy thì nêu lý do.
 
 ## Ngoài phạm vi
-Xoá / di chuyển file; ghép tập đang dùng giữa vCenter; `.vswp` / ISO sót; extent `-s001`; thư mục gốc datastore (giữ luật cũ).
+Chọn riêng datastore / vCenter; quét hết mọi datastore một lần bấm; thanh tiến độ theo datastore; đổi lịch thường.
 
 ## Tiêu chí hoàn thành
-- [x] Test rules: VM bật có `.vswp` + log mới → thấy đĩa sót 80 GB; nhóm mới < 7 ngày không ra; hbr; `skippedDirs`.
-- [x] Test client: đĩa chỉ có ở device backing + parent → trong `used`; tên datastore lạ → bảo vệ mọi datastore của VM; thiếu device → `blocked`.
-- [x] Test demo: 1 đĩa thả vào mọi thư mục VM → thấy đủ; đĩa của VM không bao giờ ra. Service: `skipped_dirs` lưu + trả.
-- [x] `pytest tests -q` pass, pyflakes, ui_audit 1440 + 390.
+- [x] Test service: thiếu quyền → manual quét được ngay, dòng `*` mất; quá giờ → vẫn nghỉ; đã quét thì không quét lại, `seen_count` vẫn 1; không phải leader vẫn chạy.
+- [x] Test API: user thường 403; 202 + runId; scan-runs trả kết quả; không vCenter nào bật quét → 409.
+- [x] `pytest tests -q` pass, pyflakes, `gen_api_client.py` không còn chênh, ui_audit 1440 + 390.
 
 ## Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| T-01 | D1–D5 + test + tài liệu (Opus tự làm: ~6 file, sửa nhỏ) | **Cao** (client nguồn, schema) | done 22/12 |
+| T-01 | D1–D6 + test + tài liệu (Opus tự làm: 4 file, sửa nhỏ) | **Cao** (endpoint mới, tải vCenter) | done 22/12 |
 
-## Chưa kiểm được (không có vCenter thật)
-`layoutEx` / device backing có cùng cũ sau đổi tên không; dạng `fileName` của parent trên linked clone; thời gian đọc `config.hardware.device` cho ~1 350 VM.
+## Rủi ro đã biết
+Pod web dừng giữa lượt: datastore kẹt `running`, thử lại sau 24 giờ. Một lượt giữ 3 kết nối DB của pod web tới 15 phút (như `sync-all`).
 
 ## Hoãn
-- (chuyển từ DB, xem HISTORY "DB" mục Mở.)
+- Rút khoảng cách 2 lượt quét xuống dưới 7 ngày khi bấm tay — chỉ khi chủ SP chọn (Gate 1 Q1).

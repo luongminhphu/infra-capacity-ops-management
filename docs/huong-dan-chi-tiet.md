@@ -1448,6 +1448,10 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   - Lịch: job `dsscan` chạy ở pod leader, bước cuối mỗi vòng; mỗi vòng tối đa **1 datastore mỗi vCenter** (datastore quét lâu nhất trước), mỗi datastore
     tối đa một lần mỗi `DSSCAN_HOURS` (mặc định 168 giờ), cả vòng không quá `DSSCAN_BUDGET_SECONDS` (900 giây). Một Task quá `DSSCAN_TASK_TIMEOUT`
     (300 giây) thì bỏ, vCenter đó nghỉ 24 giờ; thiếu quyền cũng nghỉ 24 giờ; datastore lỗi được thử lại sau 24 giờ.
+  - **Quét ngay** (admin, đầu khối *Quét datastore*): chạy một lượt như lịch — 1 datastore đến hạn mỗi vCenter — không chờ vòng đọc. Dùng sau khi cấp
+    quyền `Datastore.Browse` cho tài khoản ICO: không phải chờ hết 24 giờ, datastore từng thiếu quyền được quét trước. Bấm tiếp để quét
+    datastore kế tiếp. Các khoảng chờ khác giữ nguyên (đã quét: `DSSCAN_HOURS`; lỗi / quá giờ: 24 giờ), nên bấm nhiều lần không làm file hiện sớm hơn 2 lượt
+    quét cách nhau một chu kỳ. Chạy nền ở pod nhận yêu cầu; pod dừng giữa chừng thì datastore đó được thử lại sau 24 giờ.
   - Thư mục bỏ qua: `.sdd.sf`, `.vSphere-HA`, `.dvsData`, `.naa.*`, `.locker`, `.iorm.sf`, `vmkdump`, `contentlib-*`, `fcd`, `catalog`, `kubevols`, `hbr*`,
     `vCLS*`, `scratch`, `.snapshot`; thư mục **không** thuộc VM đang bật mà có file sửa < 7 ngày, có `.vswp` hoặc khoá `.lck` coi là đang dùng (đếm ở cột *Thư mục bỏ qua*). Trong thư mục của VM
     đang bật thì xét từng đĩa: bỏ đĩa có file sửa < 7 ngày, đĩa có `.vmfd` (First Class Disk); có file đích vSphere Replication (`hbr*`) thì bỏ cả thư mục. NFS có thư mục `.snapshot` / `.zfs`

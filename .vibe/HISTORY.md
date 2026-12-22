@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## OV — Sửa logic quét VMDK mồ côi (22/12/2026, PR này)
+## OV — Sửa logic quét VMDK mồ côi (22/12/2026, PR #384)
 **M** Dọn rác thấy đĩa / delta sót trong thư mục của VM đang bật (trước: có `.vswp` / log mới là bỏ cả thư mục, demo thấy 18/91), không báo nhầm khi `layoutEx` cũ / thiếu; cột *Thư mục bỏ qua*, *Ghi chú* nêu lý do datastore bị chặn.
 **QĐ** tập đang dùng = `vmPathName` + `layoutEx.file` + `VirtualDisk.backing` và chuỗi `parent`; đường dẫn mang tên datastore không thuộc VM → bảo vệ trên mọi datastore của VM (không chặn); VM trên snapshot mà `layoutEx` thiếu đĩa hiện hành → `blocked`; chỉ thư mục VM **đang bật** (`runningDirs`, đường dẫn gốc) xét tuổi theo từng đĩa, VM tắt / lạ giữ luật cũ; `hbr*` bỏ cả thư mục trừ `hbr-persistent-state*`; đĩa có `.vmfd` bỏ.
 **Mở** (1) chưa thử vCenter thật: `backing.fileName` sau đổi tên datastore, mtime `-flat` trên VMFS, D2b có kích hoạt trong cửa sổ backup không (đếm *Ghi chú* tuần đầu), thời gian đọc device ~1 350 VM mỗi giờ; (2) `blocked` nghỉ đủ 7 ngày; (3) trạng thái `blocked` riêng thay so chuỗi note (đổi CHECK); (4) `test_mcp_infra::test_masking…` phụ thuộc thứ tự test (có từ trước).

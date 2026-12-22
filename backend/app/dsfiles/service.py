@@ -49,14 +49,17 @@ def _state(db: Session, vc: str, ds_key: str) -> DsScanState:
     return row
 
 
-def _resting(states: Dict[Any, DsScanState], vc: str, now: dt.datetime) -> bool:
+def _resting(states: Dict[Any, DsScanState], vc: str, now: dt.datetime, manual: bool = False) -> bool:
     w = states.get((vc, WHOLE))
-    return w is not None and w.scanned_at > now - dt.timedelta(hours=REST_HOURS)
+    if w is None or (manual and w.note == NO_PERMISSION):      # a timeout still rests: its Task may be running
+        return False
+    return w.scanned_at > now - dt.timedelta(hours=REST_HOURS)
 
 
-def pick(db: Session, cfgs: List[Any], now: dt.datetime) -> Dict[str, DatastoreState]:
+def pick(db: Session, cfgs: List[Any], now: dt.datetime, manual: bool = False) -> Dict[str, DatastoreState]:
     """vCenter key → the one datastore to scan now. `cfgs` = every declared VMware vCenter (the backing must be unique among them);
-    only those with `ds_scan` get a pick. Datastores that cannot be scanned get a `skipped` row (written on change only)."""
+    only those with `ds_scan` get a pick. Datastores that cannot be scanned get a `skipped` row (written on change only).
+    manual ("Quét ngay") skips only the day of rest after a missing right; every other interval stays."""
     scanning = [c.key for c in cfgs if c.ds_scan]
     if not scanning:
         return {}
@@ -70,6 +73,10 @@ def pick(db: Session, cfgs: List[Any], now: dt.datetime) -> Dict[str, DatastoreS
                 _rest(db, vc, UNSYNCED, now)
         db.commit()
         return {}
+    for vc in scanning:      # every vCenter is synced: this reason is over, no need to wait out the day
+        w = states.get((vc, WHOLE))
+        if w is not None and w.note == UNSYNCED:
+            db.delete(states.pop((vc, WHOLE)))
     keys = {id(d): datastore_backing_key(d) for d in ds}
     seen: Dict[Any, set] = {}
     for d in ds:
@@ -92,13 +99,14 @@ def pick(db: Session, cfgs: List[Any], now: dt.datetime) -> Dict[str, DatastoreS
         # skipped by pick (shared / no backing) = never scanned; a blocked scan rests a full cycle like any other
         last = row.scanned_at if row is not None and row.note not in NEVER_SCANNED else None
         retry = row is not None and row.status in ("error", "no_permission", "running")    # failed / cut short: try again after a day
-        if last is not None and last > (now - dt.timedelta(hours=REST_HOURS) if retry else due):
+        again = manual and row is not None and row.status == "no_permission"      # first, so its old note goes away
+        if not again and last is not None and last > (now - dt.timedelta(hours=REST_HOURS) if retry else due):
             continue
-        order = (last or dt.datetime.min, d.name)
+        order = (not again, last or dt.datetime.min, d.name)
         if d.vcenter_key not in best or order < best[d.vcenter_key][0]:
             best[d.vcenter_key] = (order, d)
     db.commit()
-    return {vc: d for vc, (_o, d) in best.items() if not _resting(states, vc, now)}
+    return {vc: d for vc, (_o, d) in best.items() if not _resting(states, vc, now, manual)}
 
 
 def _rest(db: Session, vc: str, note: str, now: dt.datetime) -> None:
@@ -188,7 +196,8 @@ def _fail(db: Session, vc: str, ds_key: str, status: str, note: str, now: dt.dat
     db.commit()
 
 
-def scan_round(now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:
+def scan_round(now: Optional[dt.datetime] = None, manual: bool = False) -> Optional[Dict[str, int]]:
+    """One datastore per opted-in vCenter. manual = the "Quét ngay" button: any pod, see pick()."""
     cfgs = get_settings().vmware_vcenters()
     enabled = [c for c in cfgs if c.ds_scan]
     if not enabled:
@@ -196,9 +205,9 @@ def scan_round(now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:
     out = {"scanned": 0, "findings": 0, "errors": 0}
     deadline = time.monotonic() + config.DSSCAN_BUDGET_SECONDS
     with SessionLocal() as db:
-        picks = pick(db, cfgs, now or dt.datetime.utcnow())
+        picks = pick(db, cfgs, now or dt.datetime.utcnow(), manual)
         for cfg in enabled:
-            if not leader.is_leader():      # runs beside the poll loop: stop if this pod lost leadership meanwhile
+            if not manual and not leader.is_leader():      # runs beside the poll loop: stop if this pod lost leadership meanwhile
                 break
             try:
                 with source_lock("dsscan", cfg.key):
@@ -228,6 +237,9 @@ def scan_round(now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:
                     else:
                         out["findings"] += store(db, cfg.key, ds.ds_key, res, at, cfg.demo)
                         out["scanned"] += 1
+                        # the right is there: drop the old reason, the schedule goes on
+                        db.query(DsScanState).filter_by(vcenter_key=cfg.key, ds_key=WHOLE).delete()
+                        db.commit()
             except SourceBusy:
                 continue
     return out
