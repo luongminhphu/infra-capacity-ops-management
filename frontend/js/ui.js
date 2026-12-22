@@ -113,7 +113,7 @@ function uiPaneOrDialog(paneSel, title, code, body, actions, pill, selParam = ''
     if (!$('#spDialog').open) $('#spDialogBody').innerHTML = '';
     const render = () => {
       pane.innerHTML = `${uiDetailHead(title, esc(code), pill, 'spPaneTitle')}${uiDetailActions(actions)}
-        <p class="src-result" id="spDialogMsg" role="status"></p>
+        <p class="src-result" id="spPaneMsg" role="status"></p>
         <div class="sp-dialog-body">${body}</div>`;
       refreshIcons();
     };

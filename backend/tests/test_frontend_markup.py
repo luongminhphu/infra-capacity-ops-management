@@ -2,6 +2,7 @@
 result out of its column (the result rendered inside the 280px parameter column)."""
 import os
 from html.parser import HTMLParser
+from pathlib import Path
 
 INDEX = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "index.html")
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
@@ -293,3 +294,9 @@ def test_echarts_is_only_initialised_through_the_lazy_helper():
            if not f.endswith(os.path.join("js", "ui.js")) and re.search(r"echarts\.init\(|typeof echarts\b", open(f, encoding="utf-8").read())]
     assert bad == []
     assert glob.glob(os.path.join(root, "vendor", "echarts-5.5.1.min.js")) and os.path.exists(os.path.join(root, "vendor", "LICENSE-echarts.txt"))
+
+
+def test_dialog_message_line_id_is_unique():
+    """The detail pane once reused the dialog's message id: dialog errors landed in the pane behind it."""
+    js = "".join(f.read_text(encoding="utf-8") for f in (Path(INDEX).parent / "js").rglob("*.js"))
+    assert js.count('id="spDialogMsg"') == 1 and js.count('id="spPaneMsg"') == 1

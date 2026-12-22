@@ -197,25 +197,31 @@ function vdEdit(v) {
     const payload = { ...fd, aliases: fd.aliases.split('\n').map(s => s.trim()).filter(Boolean),
       tags: fd.tags.split(',').map(s => s.trim()).filter(Boolean) };
     if (!payload.name.trim()) return spMsg('Nhập tên đầy đủ của nhà cung cấp.');
+    const wasNew = isNew;
     try {
-      let id = v.id;
       if (isNew) {
-        // the same normalised name reuses the existing vendor: open it instead of overwriting its profile
-        id = (await api.spend.createVendor({ body: { name: payload.name, taxCode: payload.taxCode } })).id;
-        if ((vdState.list || []).some(x => x.id === id)) spMsg('Nhà cung cấp này đã có trong danh sách: mở hồ sơ của nó để sửa.');
-        else {
-          v = { ...v, id }; isNew = false;      // created: a failed profile save below is retried by Lưu as an edit
-          await api.spendQuotes.updateVendorProfile(id, { body: payload });
-          spMsg('Đã thêm nhà cung cấp.', true);
+        // the same normalised name reuses the existing vendor: open it behind the form instead of overwriting its profile
+        const { id } = await api.spend.createVendor({ body: { name: payload.name, taxCode: payload.taxCode } });
+        if ((vdState.list || []).some(x => x.id === id)) {
+          spMsg('Nhà cung cấp này đã có trong danh sách: mở hồ sơ của nó để sửa.');
+          vdState.sel = String(id); vdRender();
+          return;
         }
-        vdState.sel = String(id);
-      } else {
-        await api.spendQuotes.updateVendorProfile(id, { body: payload });
-        spMsg('Đã lưu.', true);
+        v = { ...v, id }; isNew = false;      // created: a failed profile save below is retried by Lưu as an edit
       }
-      vdState.profile = null;
-      if (spState.sub === 'vendors') { vdState.list = await api.spendQuotes.listVendorProfiles(); vdRender(); }
-    } catch (err) { spMsg(err.message); }
+      await api.spendQuotes.updateVendorProfile(v.id, { body: payload });
+    } catch (err) { spMsg(err.message); return; }
+    spCloseDialog();
+    vdState.profile = null;      // read before the save
+    if (spState.sub !== 'vendors') return;
+    try {
+      [vdState.list, vdState.profile] = await Promise.all([api.spendQuotes.listVendorProfiles(), api.spendQuotes.vendorProfile(v.id)]);
+    } catch (err) { uiAlert(`Đã lưu, nhưng chưa tải lại được trang: ${err.message}`); return; }
+    if (spState.sub !== 'vendors') return;      // left the page while it reloaded
+    vdState.sel = String(v.id); vdState.deep = true;      // show the saved profile (phones: its sheet), from the copy just read
+    if (!vdSorted().some(x => x.id === v.id)) vdState.q = '';      // the search would hide it
+    vdRender();
+    spMsg(wasNew ? 'Đã thêm nhà cung cấp.' : 'Đã lưu.', true);
   });
 }
 

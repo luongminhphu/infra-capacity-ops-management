@@ -5,6 +5,10 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## NCC — Form nhà cung cấp đóng sau khi lưu (22/12/2026, PR #390)
+**M** Lưu xong thì form đóng, hiện hồ sơ vừa lưu; lỗi / trùng tên thì form mở kèm thông báo.
+**QĐ** khung chi tiết dùng `#spPaneMsg`, `#spDialogMsg` chỉ có ở hộp thoại (trước trùng id nên lỗi của hộp thoại chọn thiết bị Capex hiện ở khung phía sau).
+
 ## RL — Dọn rác khép vòng (22/12/2026, PR #389)
 **M** ICO tự nhận ra đề xuất dọn rác nào đã làm thật và bớt bao nhiêu tiền mỗi tháng: khối *Đã dọn* (trang, Excel), mục 7 báo cáo tháng.
 **QĐ** hai số không cộng chung: *đã xác nhận* / *chưa kiểm được*; `VmRemovedEvent` có cả khi chỉ gỡ đăng ký nên đĩa chỉ xác nhận bằng lượt quét datastore ≥ 8 ngày sau, VM đúng một datastore (`vm_snapshots.ds_count`); không event hoặc còn nguồn không đọc được → không xác nhận gì; chờ 3 / 7 ngày; quay lại thì thôi tính; đĩa xác nhận muộn tính vào tháng xác nhận; không tính backup, license; không cộng với tiền kỳ rà soát owner.
