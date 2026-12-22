@@ -2,3 +2,4 @@
 - 20/12 DB plan (thread chỉ đọc, đo demo), Gate 1 vòng 1 BLOCK (C-01) → sửa D1 khung 6 giờ, D5 hoãn. Chủ SP chọn: bật thưa 4 lần/ngày, giờ 45 ngày.
 - 22/12 T-00 số thật HSC (2,2 GB, 1 350 VM) → D8, D9, `snapshots_full=0` tắt được. Tới lượt code (coordinator).
 - 22/12 Gate 1 vòng 2 PASS WITH CONCERNS: C-11…C-15 accepted, Q1 rejected.
+- 22/12 T-01 commit 5fe4839, Gate 2 PASS WITH CONCERNS → C-16…C-21 + Q1 sửa cùng T-02. T-02 (Sonnet) xong, 38 test retention pass; full baseline 3372 pass.

@@ -152,6 +152,7 @@ def test_thin_keep_windows_and_edge_cases():
     sample = [(1, "x", "live", "ok", d + dt.timedelta(hours=22, minutes=59)), (2, "x", "live", "ok", d + dt.timedelta(hours=23)),
               (3, "x", "live", "ok", d + dt.timedelta(hours=23, minutes=30))]
     assert retention.thin_keep(sample, cutoff) == {1, 2}    # 1 = 00-06 window, 2 + 3 share 06-12 (2 is earlier)
+    assert retention.thin_keep(sample, cutoff, full={1, 3}) == {1, 3}     # 2 stored no cluster rows: 3 stands for 06-12
     # import kept, error run at window start dropped and the next ok run kept, run >= cutoff not in the set
     s = dt.datetime(2026, 10, 10, 0)
     mixed = [(1, "x", "import", "ok", s), (2, "x", "import", "error", s), (3, "x", "live", "error", s),

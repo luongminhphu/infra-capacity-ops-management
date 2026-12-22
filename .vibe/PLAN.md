@@ -106,8 +106,8 @@ Manifest `k8s/03-postgres.yaml`: PVC riêng `pgdata-ico-postgres-0`, Longhorn **
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
 | T-00 | Đo kích thước thật trên PG của HSC (chỉ đọc) | — | Thấp | done 22/12 |
-| T-01 | D1 thưa lịch sử kiểm kê theo khung 6 giờ + loại `snapshots_full` (0 = tắt) + test | — | **Cao** | todo |
-| T-02 | D2 + D3 + D4 + test | — | **Cao** | todo |
+| T-01 | D1 thưa lịch sử kiểm kê theo khung 6 giờ + loại `snapshots_full` (0 = tắt) + test | — | **Cao** | done 22/12 |
+| T-02 | D2 + D3 + D4 + test | — | **Cao** | done 22/12 |
 | T-03 | D6 + D9 backend: bước `dbsize`, metrics `db`, nguồn Inbox `database`, `alert_rules`, API ngưỡng (admin) + gen_api_client + test | — | **Cao** | todo |
 | T-04 | D6 frontend (+ C-15: `snapshots_full` = 0 hiện "Không thưa"): khung "Cảnh báo dung lượng" + biểu đồ trên Lưu trữ dữ liệu; `docs/huong-dan-chi-tiet.md` (gồm VACUUM FULL tay) | T-03 | TB | todo |
 

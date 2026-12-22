@@ -72,17 +72,25 @@ def raw_days(values: Dict[str, int]) -> int:
     return max(RAW_MIN_DAYS, values["metrics_raw"])
 
 
-def purge_metrics(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
-    """Delete raw points / hourly / daily buckets past retention, in chunks (each chunk commits)."""
+def purge_metrics(db: Session, now: Optional[dt.datetime] = None, budget_s: Optional[float] = None,
+                  pause_s: float = 0.0) -> Dict[str, int]:
+    """Delete raw points / hourly / daily buckets past retention, in chunks (each chunk commits). `budget_s` = one time
+    budget for the three tiers (None = unlimited); `more` = 1 when it ran out with rows left (next rollup continues)."""
+    import time
     from . import retention_policy as rp
     from .collectors.retention import delete_chunked
     v = rp.values(db)
     now = now or dt.datetime.utcnow()
-    return {"purgedRaw": delete_chunked(db, MetricPoint, MetricPoint.at < now - dt.timedelta(days=raw_days(v))),
-            "purgedHour": delete_chunked(db, MetricRollup, and_(MetricRollup.period == "hour",
-                                         MetricRollup.start < now - dt.timedelta(days=v["metrics_hourly"]))),
-            "purgedDay": delete_chunked(db, MetricRollup, and_(MetricRollup.period == "day",
-                                        MetricRollup.start < now - dt.timedelta(days=v["metrics_daily"])))}
+    deadline = None if budget_s is None else time.monotonic() + budget_s
+    jobs = {"purgedRaw": (MetricPoint, MetricPoint.at < now - dt.timedelta(days=raw_days(v))),
+            "purgedHour": (MetricRollup, and_(MetricRollup.period == "hour",
+                                              MetricRollup.start < now - dt.timedelta(days=v["metrics_hourly"]))),
+            "purgedDay": (MetricRollup, and_(MetricRollup.period == "day",
+                                             MetricRollup.start < now - dt.timedelta(days=v["metrics_daily"])))}
+    out: Dict[str, int] = {k: delete_chunked(db, m, c, deadline=deadline, pause_s=pause_s) for k, (m, c) in jobs.items()}
+    out["more"] = int(deadline is not None and time.monotonic() >= deadline
+                      and any(db.query(m.id).filter(c).first() for m, c in jobs.values()))
+    return out
 
 
 def rollup(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
@@ -99,7 +107,8 @@ def rollup(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
             hourly[(kind, entity, metric, _floor(at, "hour"))].append((at, value))
         daily[(kind, entity, metric, _floor(at, "day"))].append((at, value))
     out = {"hour": _upsert(db, "hour", hourly), "day": _upsert(db, "day", daily)}
-    out.update(purge_metrics(db, now))
+    from .collectors.retention import PAUSE_S, TIME_BUDGET_S
+    out.update(purge_metrics(db, now, TIME_BUDGET_S, PAUSE_S))
     return out
 
 

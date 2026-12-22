@@ -55,11 +55,12 @@ def _protected_run_ids(db: Session) -> List[int]:
             .group_by(SnapshotRun.vcenter_key, SnapshotRun.source).all() if rid is not None]
 
 
-def thin_keep(runs, cutoff: dt.datetime) -> set:
+def thin_keep(runs, cutoff: dt.datetime, full: Optional[set] = None) -> set:
     """Ids kept among the runs older than `cutoff`: imports, and per (vcenter_key, source, VN day, 6-hour window) the
-    earliest good run. `runs` = (id, vcenter_key, source, status, started_at). started_at is used (SnapshotRun has no
+    earliest good run, preferring runs in `full` (runs that stored cluster rows: an empty "ok" read must not stand for
+    the window). `runs` = (id, vcenter_key, source, status, started_at). started_at is used (SnapshotRun has no
     captured_at; child rows are written in the same pass, so they differ by seconds only)."""
-    keep, best = set(), {}
+    keep, best, full = set(), {}, full or set()
     for rid, vc, source, status, started in runs:
         if started >= cutoff:
             continue
@@ -68,19 +69,25 @@ def thin_keep(runs, cutoff: dt.datetime) -> set:
         elif status == "ok":
             vn = started.replace(tzinfo=dt.timezone.utc).astimezone(VN_TZ)
             k = (vc, source, vn.date(), vn.hour // 6)
-            if k not in best or (started, rid) < best[k][0]:
-                best[k] = ((started, rid), rid)
+            rank = (rid not in full, started, rid)
+            if k not in best or rank < best[k][0]:
+                best[k] = (rank, rid)
     return keep | {rid for _t, rid in best.values()}
 
 
-def thin_victims(db: Session, full_days: int, now: Optional[dt.datetime] = None) -> List[int]:
-    """Run ids the thinning deletes (cutoff = start of the VN day `full_days` ago; newest good runs stay); shared with the preview."""
+def thin_victims(db: Session, full_days: int, now: Optional[dt.datetime] = None,
+                 floor: Optional[dt.datetime] = None) -> List[int]:
+    """Run ids the thinning deletes (cutoff = start of the VN day `full_days` ago; newest good runs stay); shared with the
+    preview, which passes `floor` (the month cutoff) to leave out runs the month purge deletes anyway."""
     if full_days <= 0:
         return []
     cutoff = vn_to_utc(to_vn_date(now or dt.datetime.utcnow()) - dt.timedelta(days=full_days))
+    conds = [SnapshotRun.started_at < cutoff] + ([SnapshotRun.started_at >= floor] if floor else [])
     runs = db.query(SnapshotRun.id, SnapshotRun.vcenter_key, SnapshotRun.source, SnapshotRun.status,
-                    SnapshotRun.started_at).filter(SnapshotRun.started_at < cutoff).all()
-    keep = thin_keep(runs, cutoff) | set(_protected_run_ids(db))
+                    SnapshotRun.started_at).filter(*conds).all()
+    full = {rid for (rid,) in db.query(ClusterAggregate.run_id).join(SnapshotRun, SnapshotRun.id == ClusterAggregate.run_id)
+            .filter(*conds).distinct()}
+    keep = thin_keep(runs, cutoff, full) | set(_protected_run_ids(db))
     return sorted(r[0] for r in runs if r[0] not in keep)
 
 
@@ -110,7 +117,7 @@ def purge_snapshots(db: Session, months: int, now: Optional[dt.datetime] = None,
     the rest is deleted on the next pass and `counts["more"]` = 1."""
     counts = {m.__tablename__: 0 for m in CHILD_MODELS}
     counts[SnapshotRun.__tablename__] = 0
-    counts["thinned_runs"] = 0
+    counts["thinned_runs"] = counts["aged_runs"] = 0
     if months <= 0:
         return counts
     now = now or dt.datetime.utcnow()
@@ -125,6 +132,7 @@ def purge_snapshots(db: Session, months: int, now: Optional[dt.datetime] = None,
         return [rid for (rid,) in q.order_by(SnapshotRun.id).limit(chunk).all()]
 
     more = _delete_runs(db, _next_old, counts, started, budget_s, pause_s)
+    counts["aged_runs"] = counts[SnapshotRun.__tablename__]
     if not more and full_days > 0:
         victims = thin_victims(db, full_days, now)
         before = counts[SnapshotRun.__tablename__]
@@ -142,28 +150,38 @@ def purge_snapshots(db: Session, months: int, now: Optional[dt.datetime] = None,
     return counts
 
 
-def delete_chunked(db: Session, model, cond, chunk: int = 5000) -> int:
+def delete_chunked(db: Session, model, cond, chunk: int = 5000, deadline: Optional[float] = None,
+                   pause_s: float = 0.0) -> int:
     """Delete the rows of `model` matching `cond` by id chunks, one commit per chunk: short transactions and locks on
-    PostgreSQL even when a first purge removes millions of rows."""
+    PostgreSQL even when a first purge removes millions of rows. `deadline` (time.monotonic()) stops between chunks;
+    the caller finds out whether rows remain."""
     total = 0
-    while True:
+    while deadline is None or time.monotonic() < deadline:
         ids = [i for (i,) in db.query(model.id).filter(cond).order_by(model.id).limit(chunk)]
         if not ids:
-            return total
+            break
         total += db.execute(delete(model).where(model.id.in_(ids)).execution_options(synchronize_session=False)).rowcount or 0
         db.commit()
+        if pause_s:
+            time.sleep(pause_s)
+    return total
+
+
+def purge_older_than(db: Session, model, col, months: int, now: Optional[dt.datetime] = None, chunk: int = 5000) -> int:
+    """Delete rows of `model` whose `col` is older than `months` calendar months, in chunks; 0 disables."""
+    if months <= 0:
+        return 0
+    cutoff = months_ago(now or dt.datetime.utcnow(), months)
+    total = delete_chunked(db, model, col < cutoff, chunk)
+    if total:
+        logger.info("%s retention (%d months, cutoff %s): deleted %d", model.__tablename__, months, cutoff.date().isoformat(), total)
+    return total
 
 
 def purge_hw_alerts(db: Session, months: int, now: Optional[dt.datetime] = None, chunk: int = 5000) -> int:
     """Delete OME hardware alerts (hw_alert) older than `months` calendar months, in chunks; 0 disables."""
     from ..hardware.models import HwAlert
-    if months <= 0:
-        return 0
-    cutoff = months_ago(now or dt.datetime.utcnow(), months)
-    total = delete_chunked(db, HwAlert, HwAlert.at < cutoff, chunk)
-    if total:
-        logger.info("Hardware alert retention (%d months, cutoff %s): deleted %d", months, cutoff.date().isoformat(), total)
-    return total
+    return purge_older_than(db, HwAlert, HwAlert.at, months, now, chunk)
 
 
 def purge_all(db: Session, now: Optional[dt.datetime] = None, months: Optional[int] = None) -> Dict[str, int]:
@@ -176,6 +194,9 @@ def purge_all(db: Session, now: Optional[dt.datetime] = None, months: Optional[i
     m = v["snapshots"] if months is None else months
     counts = purge_snapshots(db, m, now, full_days=v["snapshots_full"]) if m > 0 else {}
     counts["hw_alert"] = purge_hw_alerts(db, v["hw_alert"], now)
+    from ..endpoint.models import EpAlert
+    counts["ep_alert"] = purge_older_than(db, EpAlert, EpAlert.raised_at, v["ep_alert"], now)
+    counts["report_archive"] = retention_policy.purge_report_archive(db, v["report_archive"], now)
     counts["page_flow"] = retention_policy.purge_page_flow(db, v["page_flow"], now)
     counts.update(purge_events(db, now))                   # ops_event + change_log (incidents stay)
     counts["ip_binding"] = purge_correlation(db, now)      # IP history, resolved findings, unseen serial rows

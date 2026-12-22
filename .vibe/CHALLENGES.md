@@ -31,3 +31,13 @@
 - C-14 [Minor] env số rỗng / "20Gi" làm crash; 20 GiB cao hơn chỗ dùng thật (WAL) → Accepted: DB_VOLUME_GB str parse khoan dung, mẫu 19, Inbox in GB đang dùng.
 - C-15 [Minor] 0 hiện "Không dọn" dễ hiểu ngược; counter chung → Accepted: counter `thinned_runs`, nhãn "Không thưa" (T-04).
 - Q1 lượt đầu "xem trước rồi mới xoá" → Rejected: thêm cơ chế; thay bằng D8 (số dòng + cách tắt trong PR, chủ SP quyết lúc duyệt).
+
+## Gate 2 T-01 (Fable 22/12): PASS WITH CONCERNS — không có ca xoá nhầm
+- C-16 [Minor] F1 xem trước `snapshots_full` đếm cả run phần tháng xoá, báo số khi `months=0` → Accepted: `thin_victims(floor=)` + `scan` trả 0 khi tháng tắt; test backlog > 6 tháng.
+- C-17 [Minor] F2 counter dòng 6 tháng gộp cả run bị thưa → Accepted: counter `aged_runs`.
+- C-18 [Minor] F3 override hỏng quay về 14 = bật thưa → Accepted: riêng `snapshots_full` override không đọc được / ngoài khoảng = 0 + warning; test 5 giá trị.
+- C-19 [Minor] F4 "Dọn ngay" hết ngân sách chờ tới mai; `more` của metrics đè `more` snapshot → Accepted: `run_now` bỏ `more` của metrics, đặt `_last_purge=None` khi còn; T-04 hiện "còn dữ liệu, lượt sau dọn tiếp".
+- C-20 [Minor] F5 rows / oldest / dung lượng của dòng thưa trùng dòng tháng → Accepted: None (UI "—").
+- C-21 [Minor] F6 test `>=` → Deferred: DB test dùng chung, đếm theo nguồn đã `==` (406); thêm test backlog + ngân sách ở C-16.
+- Q1 run "ok" rỗng làm đại diện khung → Accepted: ưu tiên run có dòng `cluster_aggregates` trong khung (`thin_keep(full=)`), test.
+- A1 (poll 5 phút × 20 nguồn → xem trước timeout) / A2 (`max(id)`, có từ trước) / A3 (số vòng lượt đầu) → ghi PR; HSC poll 60 phút, ~25 run/ngày/nguồn.

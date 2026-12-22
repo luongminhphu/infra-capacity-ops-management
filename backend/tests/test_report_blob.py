@@ -81,7 +81,7 @@ def test_delete_trim_and_purge_remove_objects(arch, mem, monkeypatch):
     assert len(left) == 2 and len(mem.objects) == 2 and ids[0] not in [r.id for r in left]
     old = dt.datetime.utcnow() - dt.timedelta(days=3000)
     _save(arch, user="u2", body=PDF + b"old", now=old)
-    assert retention_policy.purge_simple(arch)["report_archive"] == 1
+    assert retention_policy.purge_report_archive(arch, 400) == 1
     assert arch.query(ReportArchive).count() == 2 and len(mem.objects) == 2
 
 

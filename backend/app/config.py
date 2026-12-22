@@ -244,7 +244,7 @@ class Settings(BaseSettings):
 
     # ---- Time series (app/metrics.py): raw points → hourly → daily ----
     metrics_raw_days: int = Field(default=7)
-    metrics_hourly_days: int = Field(default=90)
+    metrics_hourly_days: int = Field(default=45)    # min 35 in retention_policy: an older stored override < 35 is ignored (default used)
     metrics_daily_days: int = Field(default=1095)
 
     # ---- Observability (app logs + request / SQL timing kept by the app itself) ----
