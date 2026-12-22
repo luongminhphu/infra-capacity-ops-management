@@ -1,41 +1,35 @@
-# PLAN QN — Nút "Quét ngay" ở khối Quét datastore, trang Dọn rác (22/12/2026)
+# PLAN QP — Ghi chú thiếu quyền nêu đúng quyền, đối tượng, datastore bị từ chối (22/12/2026)
 
-> Bước QN **chưa** có uỷ quyền merge: PR chờ chủ SP duyệt.
+> Bước QP **chưa** có uỷ quyền merge: PR chờ chủ SP duyệt.
 
 ## Mục tiêu
-Admin sửa quyền `Datastore.Browse` xong thì quét lại được ngay trên giao diện, không phải chờ 24 giờ hoặc xoá `ds_scan_state` bằng tay.
+Quét datastore bị vCenter từ chối thì cột *Ghi chú* nói đúng điều vCenter trả về (quyền, đối tượng, datastore), để admin biết sửa ở đâu.
 
 ## Hiện trạng
-- Thiếu quyền / quá giờ → dòng `ds_key="*"` cho cả vCenter nghỉ 24 giờ, `pick` không chọn gì; ghi chú cũ vẫn hiện.
-- `scan_round` chỉ chạy ở pod leader (`ico-worker`) cuối vòng đọc; request web vào `ico-app` (2–6 pod, không bao giờ là leader).
+- `vcenter/dsfiles._fault_error` đổi mọi `vim.fault.NoPermission` thành một câu cố định, bỏ `privilegeId` / `object` / `missingPrivileges`;
+  `dsfiles/service.scan_round` lại thay bằng hằng "Tài khoản ICO thiếu quyền Datastore.Browse". Dòng `*` không nêu datastore nào.
+- 4 vCenter thật vẫn báo thiếu quyền dù role ICO-ReadOnly có Datastore.Browse; nguyên nhân **chưa rõ**, đã gửi chủ SP lệnh chỉ đọc để lấy dữ liệu.
 
 ## Quyết định
-- D1 `POST /api/showback/reclaim/scan` (`require_admin`, audit) → 202 + `runId`; chạy trong thread của pod nhận request như `sources/sync-all`,
-  qua `jobruns.timed("dsscan", …, anywhere=True)`: khoá liên pod `leader-step:dsscan` + `source_lock` từng vCenter + `maintenance_shared`.
-  `GET /api/showback/reclaim/scan-runs/{runId}` (`require_admin`) đọc `job_runs` nên pod nào cũng trả được. Không thêm bảng / cột.
-- D2 `scan_round(manual=True)` bỏ kiểm `is_leader`; vẫn 1 datastore mỗi vCenter, vẫn `DSSCAN_BUDGET_SECONDS` / `DSSCAN_TASK_TIMEOUT`.
-- D3 (sau Gate 1, F1) `pick(manual=True)` chỉ vượt khoảng nghỉ `*` có note đúng `NO_PERMISSION` và dòng datastore `no_permission` (quét trước để ghi chú cũ mất).
-  Giữ nguyên: đã quét = `DSSCAN_HOURS`, lỗi / quá giờ / `running` = 24 giờ, LUN dùng chung / không rõ LUN không quét → luật 2 lượt không đổi.
-  Nghỉ `UNSYNCED` tự hết ngay khi mọi vCenter đã đồng bộ, cả với lịch thường (Gate 2 F1).
-- D4 bỏ (không cần khi D3 thu hẹp; `timed` khoá cả lượt gồm `pick` giữa các pod).
-- D5 Quét được một datastore → xoá dòng `*` để ghi chú thiếu quyền biến mất và lịch thường chạy lại.
-- D6 Giao diện: nút *Quét ngay* (chỉ admin) ở đầu khối *Quét datastore*; hỏi trạng thái mỗi 2 giây tới `deadlineSeconds` (`uiFollowRun`, dùng chung với *Đồng bộ ngay*); 0 datastore / lượt khác đang chạy thì nêu lý do.
+- D1 `_fault_error` ghép chữ từ `missingPrivileges`, không có thì từ `privilegeId` + `object`; không nêu tên quyền thì nói "vCenter không nêu tên quyền", không đoán.
+  Đối tượng = chính datastore → "datastore này"; khác → kiểu + moId (không đọc thêm tên: chính lượt đọc đó có thể bị từ chối).
+- D2 `NO_PERMISSION` thành tiền tố "Tài khoản ICO thiếu quyền"; `_resting(manual)` so `startswith` → ghi chú cũ và mới đều được *Quét ngay* bỏ qua.
+- D3 Dòng `*` thêm tên datastore bị từ chối.
+- D4 Không gọi thêm API nào của vCenter; không thêm cột (note đã là String(500), cắt ở `_fail` / `_rest`).
+- D6 (Gate 1 F1) Datastore từng bị từ chối không chờ 24 giờ riêng: dòng `*` đã nghỉ thay; có quyền rồi thì lịch thường quét lại, ghi chú cũ tự hết.
+- D7 (Gate 1 F2) `NotAuthenticated` là lỗi phiên, không phải thiếu quyền → lỗi thường.
+- D5 Hướng dẫn: quyền gán ở cấp thấp hơn (hoặc Read-only cũ ở gốc vCenter) đè Global Permission; cách kiểm tra.
 
-## Ngoài phạm vi
-Chọn riêng datastore / vCenter; quét hết mọi datastore một lần bấm; thanh tiến độ theo datastore; đổi lịch thường.
+## Hoãn
+- Một datastore bị từ chối làm cả vCenter nghỉ, *Quét ngay* luôn thử lại đúng datastore đó: chỉ sửa khi dữ liệu thật cho thấy bị chặn theo từng datastore.
+  Lịch thường không kẹt (datastore lâu chưa quét đi trước); chỉ *Quét ngay* kẹt.
 
 ## Tiêu chí hoàn thành
-- [x] Test service: thiếu quyền → manual quét được ngay, dòng `*` mất; quá giờ → vẫn nghỉ; đã quét thì không quét lại, `seen_count` vẫn 1; không phải leader vẫn chạy.
-- [x] Test API: user thường 403; 202 + runId; scan-runs trả kết quả; không vCenter nào bật quét → 409.
-- [x] `pytest tests -q` pass, pyflakes, `gen_api_client.py` không còn chênh, ui_audit 1440 + 390.
+- [ ] Test client: `privilegeId` + `object`, `missingPrivileges`, fault trống, NoPermission ngay khi gọi và trong Task.
+- [ ] Test service: ghi chú mới có quyền + datastore; *Quét ngay* bỏ nghỉ với cả ghi chú cũ và mới; quá giờ vẫn nghỉ.
+- [ ] `pytest tests -q` pass, pyflakes.
 
 ## Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| T-01 | D1–D6 + test + tài liệu (Opus tự làm: 4 file, sửa nhỏ) | **Cao** (endpoint mới, tải vCenter) | done 22/12 |
-
-## Rủi ro đã biết
-Pod web dừng giữa lượt: datastore kẹt `running`, thử lại sau 24 giờ. Một lượt giữ 3 kết nối DB của pod web tới 15 phút (như `sync-all`).
-
-## Hoãn
-- Rút khoảng cách 2 lượt quét xuống dưới 7 ngày khi bấm tay — chỉ khi chủ SP chọn (Gate 1 Q1).
+| T-01 | D1–D5 + test (Opus tự làm: 2 file, sửa nhỏ) | **Cao** (client nguồn) | review |

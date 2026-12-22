@@ -23,6 +23,7 @@ from . import demo_generator
 from .client import Disconnect, _connect, _retrieve
 from .config_facts import VM_DEVICE_PATH
 from .extras import _sa, _utc, retrieve_refs
+from .permissions import _type
 from ..config import VCenterConfig
 from ..dsfiles.rules import split_path
 
@@ -44,10 +45,22 @@ class DsScanNoPermission(DsScanError):
     pass
 
 
-def _fault_error(fault) -> DsScanError:
+def _refused(fault, ds_key: str) -> str:
+    """'<right> tại <object>' as vCenter names them (missingPrivileges from vSphere 7, else privilegeId / object); never a guess."""
+    pairs = [(m.entity, m.privilegeIds) for m in _sa(fault, "missingPrivileges") or []] or [(_sa(fault, "object"), [_sa(fault, "privilegeId")])]
+    out = []
+    for obj, privs in pairs[:3]:        # the note is short; the first ones are enough to act on
+        moid = _sa(obj, "_moId")
+        where = "" if not moid else " tại datastore này" if moid == ds_key else f" tại {_type(obj)} {moid}"
+        out.append((", ".join(p for p in privs or [] if p) or "(vCenter không nêu tên quyền)") + where)
+    return "; ".join(out)
+
+
+def _fault_error(fault, ds_key: str) -> DsScanError:
     fault = getattr(fault, "fault", fault)       # LocalizedMethodFault → the fault itself
-    if isinstance(fault, vim.fault.NoPermission):
-        return DsScanNoPermission("Thiếu quyền Datastore.Browse trên datastore này.")
+    # NotAuthenticated subclasses NoPermission but is a session problem: no role change would fix it
+    if isinstance(fault, vim.fault.NoPermission) and not isinstance(fault, vim.fault.NotAuthenticated):
+        return DsScanNoPermission(_refused(fault, ds_key))
     if isinstance(fault, vmodl.fault.ManagedObjectNotFound):
         return DsScanError("Datastore không còn tồn tại trên vCenter.")
     return DsScanError(f"vCenter báo lỗi khi duyệt datastore ({type(fault).__name__}).")
@@ -162,7 +175,7 @@ def read_used(cfg: VCenterConfig, ds_keys: List[str]) -> Dict[str, Dict[str, Any
             pass
 
 
-def _wait(content, task, timeout: int) -> Any:
+def _wait(content, task, timeout: int, ds_key: str) -> Any:
     """Poll the Task's `info` until it ends; on timeout just stop waiting (the Task is never cancelled; it finishes on its own)."""
     deadline, delay = time.monotonic() + timeout, POLL_START
     while True:
@@ -173,7 +186,7 @@ def _wait(content, task, timeout: int) -> Any:
         if state == "success":
             return info.result
         if state == "error":
-            raise _fault_error(info.error)
+            raise _fault_error(info.error, ds_key)
         if time.monotonic() + delay > deadline:
             raise DsScanTimeout(f"Duyệt datastore quá {timeout} giây — dừng chờ, datastore nghỉ đến chu kỳ sau.")
         time.sleep(delay)
@@ -195,8 +208,8 @@ def scan(cfg: VCenterConfig, ds_key: str, timeout: int) -> Dict[str, Any]:
         try:
             task = got["browser"].SearchDatastoreSubFolders_Task(datastorePath=f"[{got['name']}]", searchSpec=spec)
         except (vim.fault.NoPermission, vmodl.fault.ManagedObjectNotFound) as exc:
-            raise _fault_error(exc) from exc
-        result = _wait(content, task, timeout)
+            raise _fault_error(exc, ds_key) from exc
+        result = _wait(content, task, timeout, ds_key)
         files = [{"folder": r.folderPath, "name": f.path, "sizeBytes": int(f.fileSize or 0), "modified": _utc(f.modification)}
                  for r in result or [] for f in r.file or [] if not isinstance(f, vim.host.DatastoreBrowser.FolderInfo)]
         logger.info("Datastore scan %s: %d files", cfg.key, len(files))
