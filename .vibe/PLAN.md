@@ -25,11 +25,11 @@ Quét datastore bị vCenter từ chối thì cột *Ghi chú* nói đúng đi�
   Lịch thường không kẹt (datastore lâu chưa quét đi trước), trừ khi admin bấm *Quét ngay* mỗi ngày: mỗi lần bị từ chối đặt lại 24 giờ nghỉ của cả vCenter.
 
 ## Tiêu chí hoàn thành
-- [ ] Test client: `privilegeId` + `object`, `missingPrivileges`, fault trống, NoPermission ngay khi gọi và trong Task.
-- [ ] Test service: ghi chú mới có quyền + datastore; *Quét ngay* bỏ nghỉ với cả ghi chú cũ và mới; quá giờ vẫn nghỉ.
-- [ ] `pytest tests -q` pass, pyflakes.
+- [x] Test client: `privilegeId` + `object`, `missingPrivileges`, fault trống, NoPermission ngay khi gọi và trong Task.
+- [x] Test service: ghi chú mới có quyền + datastore; *Quét ngay* bỏ nghỉ với cả ghi chú cũ và mới; quá giờ vẫn nghỉ.
+- [x] `pytest tests -q` pass, pyflakes.
 
 ## Task
 | ID | Mô tả | Rủi ro | Trạng thái |
 |----|-------|--------|------------|
-| T-01 | D1–D5 + test (Opus tự làm: 2 file, sửa nhỏ) | **Cao** (client nguồn) | review |
+| T-01 | D1–D5 + test (Opus tự làm: 2 file, sửa nhỏ) | **Cao** (client nguồn) | done 22/12 |

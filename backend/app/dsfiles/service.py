@@ -98,8 +98,9 @@ def pick(db: Session, cfgs: List[Any], now: dt.datetime, manual: bool = False) -
             continue
         # skipped by pick (shared / no backing) = never scanned; a blocked scan rests a full cycle like any other
         last = row.scanned_at if row is not None and row.note not in NEVER_SCANNED else None
-        retry = row is not None and row.status in ("error", "running")    # failed / cut short: try again after a day
-        refused = row is not None and row.status == "no_permission"       # the vCenter row rests for it; once that ends its note is old
+        st = row.status if row is not None else None
+        retry = st in ("error", "running")    # failed / cut short: try again after a day
+        refused = st == "no_permission"       # the vCenter row rests for it; once that ends its note is old
         if not refused and last is not None and last > (now - dt.timedelta(hours=REST_HOURS) if retry else due):
             continue
         order = (not (manual and refused), last or dt.datetime.min, d.name)
@@ -220,14 +221,16 @@ def scan_round(now: Optional[dt.datetime] = None, manual: bool = False) -> Optio
                     claim(db, cfg.key, ds, at)
                     try:
                         res = client.scan(cfg, ds.ds_key, config.DSSCAN_TASK_TIMEOUT)
-                    except (client.DsScanTimeout, client.DsScanNoPermission) as exc:
-                        perm = isinstance(exc, client.DsScanNoPermission)
-                        note = f"{NO_PERMISSION} {exc}" if perm else str(exc)
-                        if perm:
-                            logger.warning("Datastore scan refused on %s %s: %s", cfg.key, ds.ds_key, exc)
-                        _fail(db, cfg.key, ds.ds_key, "no_permission" if perm else "error", note, at)
-                        # the other datastores would fail the same way / a slow vCenter rests
-                        _rest(db, cfg.key, f"{note} – datastore {ds.name}" if perm else note, at)
+                    except client.DsScanNoPermission as exc:
+                        logger.warning("Datastore scan refused on %s %s: %s", cfg.key, ds.ds_key, exc)
+                        note = f"{NO_PERMISSION} {exc}"
+                        _fail(db, cfg.key, ds.ds_key, "no_permission", note, at)
+                        _rest(db, cfg.key, f"{note} – datastore {ds.name}", at)      # the other datastores would fail the same way
+                        db.commit()
+                        out["errors"] += 1
+                    except client.DsScanTimeout as exc:
+                        _fail(db, cfg.key, ds.ds_key, "error", str(exc), at)
+                        _rest(db, cfg.key, str(exc), at)      # a slow vCenter rests
                         db.commit()
                         out["errors"] += 1
                     except client.DsScanError as exc:

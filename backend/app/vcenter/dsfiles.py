@@ -22,7 +22,7 @@ from pyVmomi import vim, vmodl
 from . import demo_generator
 from .client import Disconnect, _connect, _retrieve
 from .config_facts import VM_DEVICE_PATH
-from .extras import _sa, _utc, retrieve_refs
+from .extras import _moid, _sa, _utc, retrieve_refs
 from .permissions import _type
 from ..config import VCenterConfig
 from ..dsfiles.rules import split_path
@@ -47,12 +47,16 @@ class DsScanNoPermission(DsScanError):
 
 def _refused(fault, ds_key: str) -> str:
     """'<right> tại <object>' as vCenter names them (missingPrivileges from vSphere 7, else privilegeId / object); never a guess."""
-    pairs = [(m.entity, m.privilegeIds) for m in _sa(fault, "missingPrivileges") or []] or [(_sa(fault, "object"), [_sa(fault, "privilegeId")])]
+    pairs = [(m.entity, m.privilegeIds) for m in _sa(fault, "missingPrivileges") or []]
+    if not pairs:
+        pairs = [(_sa(fault, "object"), [_sa(fault, "privilegeId")])]
     out = []
     for obj, privs in pairs[:3]:        # the note is short; the first ones are enough to act on
-        moid = _sa(obj, "_moId")
-        where = "" if not moid else " tại datastore này" if moid == ds_key else f" tại {_type(obj)} {moid}"
-        out.append((", ".join([p for p in privs or [] if p][:3]) or "(vCenter không nêu tên quyền)") + where)
+        text = ", ".join([p for p in privs or [] if p][:3]) or "(vCenter không nêu tên quyền)"
+        moid = _moid(obj)
+        if moid:
+            text += " tại datastore này" if moid == ds_key else f" tại {_type(obj)} {moid}"
+        out.append(text)
     return "; ".join(out)
 
 
