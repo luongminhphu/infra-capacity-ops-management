@@ -5,7 +5,7 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## UX — Sửa giao diện theo /impeccable critique 25/40 (23/12/2026)
+## UX — Sửa giao diện theo /impeccable critique 25/40 (23/12/2026, PR #396)
 **M** Việc cần làm thấy ngay ở màn hình đầu, câu kết luận đúng và ngắn, mọi ô nhập có tên. Báo cáo: thư viện project `critique/2026-12-23-giao-dien-ico.md`.
 **QĐ** *Làm trước* nằm trong cột chính, ngay dưới câu kết luận (`uiVerdictBand(…, mainExtraHtml)`); câu kết luận = điểm nặng nhất, phần còn lại là ý phụ; số ngày của disk pool đếm tới **ngưỡng high-water**, không phải tới đầy, khoá sự cố của pool = `bkf|Storage|<NetBackup>|<pool>`; danh sách Sự cố gộp dòng "cùng lỗi" theo `sig` do server tính (`assist.list_sig`), số đếm và Excel không đổi; `uiAgedStatus` một mức cho ô *Dùng từ 5 năm*; thiếu đơn giá thì nói số đề xuất, không nói "0 đ"; `ui_audit.js` chờ trang nạp xong.
 **Mở** (1) ô `datetime-local` (5 chỗ) hiện theo ngôn ngữ trình duyệt — làm khi có người nhập nhầm; (2) nhận xử lý hàng loạt ở trang Sự cố; (3) focus ban đầu của hộp thoại form, bảng Agent lặp một lý do khi chưa ghép, KPI 12 tháng chưa có tháng này, gom nút trang Thiết bị.
