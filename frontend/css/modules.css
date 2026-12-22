@@ -1982,3 +1982,8 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .hm-first ol{margin:var(--space-1) 0 0;padding-left:1.25em;display:grid;gap:var(--space-1);}
 .hm-first li{font-size:var(--fs-body);line-height:var(--lh-body);overflow-wrap:anywhere;}
 .hm-lead-links{display:block;margin-top:var(--space-1);}
+
+/* Lưu trữ dữ liệu: khung Cảnh báo dung lượng CSDL (retention.js) — danh sách cảnh báo + lưới ngưỡng 6 ô. */
+.ret-alert-list{list-style:none;margin:var(--space-2) 0;padding:0;display:grid;gap:var(--space-2);}
+.ret-alert-list li{min-width:0;overflow-wrap:anywhere;}
+.ret-alert-form{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));}

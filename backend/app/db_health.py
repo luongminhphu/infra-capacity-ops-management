@@ -199,7 +199,7 @@ def evaluate(data: Dict[str, Any], st: Dict[str, Any], now: dt.datetime) -> List
             level = "crit" if pct >= st["crit_pct"] else "bad" if pct >= st["bad_pct"] else "warn" if pct >= st["warn_pct"] else None
             if level:
                 out.append(item("database", level, f"db|total|{level}", f"Cơ sở dữ liệu dùng {_num(pct)} % dung lượng volume",
-                                f"Đang dùng {_num(used_gb)} / {_num(vol)} GB. Giảm thời gian lưu ở trang này, rồi chạy VACUUM FULL / pg_repack bằng tay. " + VACUUM_NOTE,
+                                f"Đang dùng {_num(used_gb)} / {_num(vol)} GB. Giảm thời gian lưu ở trang này. " + VACUUM_NOTE,
                                 alert_key="db|total|crit" if level == "crit" else "db|total",
                                 facts=_facts(_fact("Đang dùng", f"{_num(used_gb)} GB"), _fact("Dung lượng khai", f"{_num(vol)} GB"),
                                              _fact("Mức dùng", f"{_num(pct)} %")), **kw))

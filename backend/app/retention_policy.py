@@ -304,8 +304,9 @@ def report(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
             at, counters = runs.get(s.job, (None, {}))
             item["lastPurgeAt"] = at.replace(microsecond=0).isoformat() + "Z" if at else None
             item["lastPurgeCount"] = counters.get(s.counter) if at else None
+            item["lastPurgeMore"] = bool(at and counters.get("more"))
         else:
-            item["lastPurgeAt"], item["lastPurgeCount"] = None, None
+            item["lastPurgeAt"], item["lastPurgeCount"], item["lastPurgeMore"] = None, None, False
         items.append(item)
     return {"items": items, "groups": list(GROUPS), "databaseBytes": total}
 

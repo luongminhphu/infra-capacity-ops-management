@@ -293,3 +293,15 @@ def test_put_months_from_off_counts_thinning(db, client, monkeypatch):
     assert r.json()["willDelete"]["snapshots_full"] >= 5 * 24 - 6 * 4      # 5 days of hourly runs, ≤ 6 windows kept
     db.query(SnapshotRun).filter(SnapshotRun.vcenter_key == "vc-put-thin").delete()
     db.commit()
+
+
+def test_report_item_flags_last_purge_that_left_data(db):
+    from app.models import JobRun
+    db.query(JobRun).filter(JobRun.job == "retention").delete()
+    db.add(JobRun(job="retention", status="ok", started_at=NOW, counters=json.dumps({"ep_alert": 3, "more": 1})))
+    db.commit()
+    items = {i["key"]: i for i in rp.report(db)["items"]}
+    assert items["ep_alert"]["lastPurgeCount"] == 3 and items["ep_alert"]["lastPurgeMore"] is True
+    db.query(JobRun).filter(JobRun.job == "retention").delete()
+    db.commit()
+    assert {i["key"]: i for i in rp.report(db)["items"]}["ep_alert"]["lastPurgeMore"] is False
