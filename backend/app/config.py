@@ -288,6 +288,10 @@ class Settings(BaseSettings):
     entra_spend_editor_roles: str = Field(default="ICO.Spend.Editor")
     entra_spend_approver_roles: str = Field(default="ICO.Spend.Approver")
 
+    @property
+    def poll_minutes(self) -> int:
+        return max(5, int(self.poll_interval_minutes))
+
     def admin_user_list(self) -> List[str]:
         names = [u.strip().lower() for u in self.admin_users.split(",") if u.strip()]
         return names or [self.admin_username.strip().lower()]
@@ -325,7 +329,7 @@ class Settings(BaseSettings):
     def breakglass(self) -> List[str]:
         return [u.strip().lower() for u in self.auth_breakglass_users.split(",") if u.strip()]
 
-    poll_interval_minutes: int = Field(default=60)
+    poll_interval_minutes: int = Field(default=60)      # the scheduler never polls faster than poll_minutes
     # vCenters and backup servers polled at the same time (each in its own thread / DB session).
     sync_concurrency: int = Field(default=4)
     enable_scheduler: bool = Field(default=True)

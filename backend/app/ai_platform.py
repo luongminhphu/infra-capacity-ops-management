@@ -40,6 +40,8 @@ TASKS: Dict[str, Tuple[str, str, bool]] = {
     "backup_analysis": ("Phân tích lỗi backup", "Gom job lỗi theo nguyên nhân gốc, giải thích mã lỗi lạ, đề xuất thứ tự xử lý (mức độ vẫn theo luật).", True),
     "backup_diagnose": ("Chẩn đoán sâu lỗi backup", "Phân tích sâu một chẩn đoán lỗi backup theo yêu cầu: gửi kết quả luật và dòng try-log đã cắt "
                         "(tên máy chủ media / storage unit / policy được che). Mặc định tắt.", False),
+    "incident_assist": ("Tóm tắt nguyên nhân sự cố", "Viết tóm tắt và bước kiểm tra từ các nguyên nhân khả dĩ luật đã xếp hạng (không gửi ghi chú, "
+                        "tên người). Mặc định tắt.", False),
     "column_mapping": ("Ánh xạ cột file nhập", "Đề xuất cột nào là tên / CPU / RAM… cho file host / VM bố cục lạ (chỉ gửi tiêu đề cột và dạng dữ liệu mẫu).", True),
     "os_classify": ("Phân loại hệ điều hành", "Đề xuất họ / phiên bản HĐH cho VM “Other / Unknown”; người xác nhận mới ghi đè.", True),
     "vm_changes": ("Tóm tắt biến động VM", "Tóm tắt VM thêm / bỏ / đổi cấu hình trong kỳ và tác động tới capacity.", True),

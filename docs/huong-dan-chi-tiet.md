@@ -1828,6 +1828,7 @@ Menu **Vận hành → Sự cố** (`#/incidents`, chi tiết `#/incidents?id=<s
   - Mục không gắn được đối tượng (vd. “184 VM chưa có backup”) là một sự cố riêng.
   - Mọi sự kiện đã hết → sự cố tự đóng (*tự động*).
   - Người dùng có thể **Nhận xử lý**, **Giao cho…**, **Đóng sự cố** (kèm ghi chú); mỗi thao tác ghi `audit_log`.
+  - **Ghi cách xử lý** dùng được cả khi sự cố đã đóng (đa số tự đóng). Ghi chú bị thay được giữ trong nhật ký thao tác.
   - Đóng tay khi còn sự kiện mở: sự kiện mới trên đối tượng đó mở sự cố mới.
 - **Chập chờn**: một sự kiện mở ≥ 4 lần trong 6 giờ → sự cố đánh dấu *chập chờn*, báo **một lần cho mỗi kênh** Discord nhận cảnh báo
   vận hành (kênh lỗi được gửi lại ở vòng sau, kênh đã nhận không bị gửi trùng). Sự cố đã đóng quá 6 giờ không được báo nữa.
@@ -1843,7 +1844,36 @@ Menu **Vận hành → Sự cố** (`#/incidents`, chi tiết `#/incidents?id=<s
     Thiết bị đổi mã khi nhập lại Excel danh sách thiết bị là dòng mới: timeline của nó bắt đầu từ lần đặt / dời sau đó.
     Điểm cũ nhất còn trong nhật ký luôn đọc là *Đặt vào* (trước đó không rõ); thanh lý thiết bị không tạo điểm *Gỡ khỏi tủ*.
 - Lưu `ops_event` 13 tháng; sự cố giữ lại để làm thống kê.
-- API: `GET /api/incidents`, `/api/incidents/stats`, `/api/incidents/{id}`, `POST /api/incidents/{id}/ack|assign|resolve`.
+- API: `GET /api/incidents`, `/api/incidents/stats`, `/api/incidents/{id}`, `/api/incidents/{id}/assist`, `POST /api/incidents/{id}/ack|assign|ticket|note|resolve`.
+
+#### Trợ lý sự cố: nguyên nhân khả dĩ và sự cố tương tự
+
+Mở một sự cố là thấy hai khối, tính bằng luật từ dữ liệu ICO đã có (không gọi nguồn nào, không cần AI).
+
+- **Mốc tính** là sự kiện nặng nhất còn mở của sự cố (đã hết thì lấy sự kiện mới nhất ở mức cao nhất), không phải lúc sự cố mở: một sự cố có thể sống nhiều tháng trên cùng đối tượng.
+  ICO đọc nguồn theo chu kỳ, nên lỗi có thể bắt đầu ở bất kỳ lúc nào từ lần đọc thành công trước đó; trang ghi rõ khoảng này (dài hơn khi nguồn đọc lỗi nhiều lượt).
+- **Nguyên nhân khả dĩ**, tối đa 5 dòng. Đây là việc trùng thời điểm và có liên kết, chưa phải kết luận.
+
+| Dấu hiệu | Khả năng |
+|---|---|
+| Đang trong cửa sổ bảo trì của đối tượng | cao |
+| Nơi nó phụ thuộc (host, datastore, mảng, máy chủ vật lý, cluster) hoặc chính nó có sự kiện CẢNH BÁO trở lên, mở từ 2 giờ trước khoảng bắt đầu lỗi | cao; trong 24 giờ: trung bình; mức THEO DÕI hoặc liên kết suy từ tên / IP: thấp |
+| Có người thay đổi đối tượng, hoặc đưa host bên dưới nó vào / ra bảo trì, trong 24 giờ trước | cao nếu trong 2 giờ trước khoảng bắt đầu lỗi; còn lại trung bình; tự động (DRS, tài khoản backup / dịch vụ): thấp |
+| Cluster (sự cố capacity, nghẽn) có host lỗi, mất kết nối hoặc vào bảo trì | cao |
+| VM tạo mới, bật, đổi cấu hình bên dưới cluster / host / datastore | trung bình khi từ 3 % số VM, ít hơn: thấp |
+| Datastore: VM tăng dung lượng nhiều nhất trong 7 ngày trước, tổng từ 10 GB | trung bình |
+| Từ 3 đối tượng cùng loại lỗi trong cùng lượt đọc, chiếm từ 30 % số đối tượng dưới một nơi chung | trung bình |
+
+  - Thay đổi nằm trong khoảng bắt đầu lỗi được ghi “cũng có thể là thao tác xử lý” và không xếp cao.
+  - Sự kiện đã mở hơn 24 giờ trước đó (vd datastore đầy 90 % nhiều tuần) xuống mục *Đang có sẵn từ trước*, không tính là nguyên nhân.
+  - VM đã chuyển host (HA, vMotion): host và datastore lấy theo lần đọc quanh lúc lỗi. Các liên kết khác theo sổ CI hiện tại.
+  - Lệch cấu hình, vòng đời, đối soát, DR, endpoint là kết quả rà soát: chỉ xét bảo trì và thay đổi trên chính đối tượng.
+  - Không thấy gì thì trang nói thẳng, kèm phần dữ liệu còn thiếu (chưa đọc event vCenter, sự cố không gắn đối tượng).
+- **Sự cố tương tự** trong 400 ngày (theo thời gian giữ sự kiện): cùng lỗi trên cùng đối tượng, rồi cùng loại lỗi trên đối tượng khác nếu có ghi chú.
+  Mỗi dòng cho biết lần đó xử lý thế nào: ghi chú, hoặc thao tác của người trên đối tượng trong lúc sự cố mở. Các lần không rõ chỉ được đếm.
+  Khối này có ích dần khi mọi người ghi cách xử lý.
+- **Tóm tắt bằng AI**: tác vụ `incident_assist`, **mặc định tắt** (bật ở Cài đặt → AI & MCP). Chỉ gửi kết quả luật với tên đã che;
+  không gửi ghi chú, nội dung cửa sổ bảo trì và tên người thao tác.
 
 ### Nhật ký thay đổi và gom sự cố theo đồ thị CI (ICO v2 G6)
 

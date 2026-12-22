@@ -10,6 +10,7 @@ Dependency direction per relation: for "A hosted_on B" a failure of B hits A (A 
 Breadth-first, one query per level (chunked IN lists), cycle-safe (a node is visited once), at most MAX_NODES nodes.
 """
 import json
+from collections import defaultdict
 from typing import Any, Dict, Hashable, Iterable, List, Optional, Set, Tuple
 
 from sqlalchemy import and_, or_
@@ -43,6 +44,35 @@ def _edges(db: Session, frontier: List[int], down: bool, skip: Iterable[str] = (
             src, dst = ((t, f) if target_side else (f, t)) if down else ((f, t) if target_side else (t, f))
             out.append((src, dst, conf))
     return out
+
+
+class DependencyGraph:
+    """Every dependency link in memory (one query), for callers that walk from many nodes: up[ci] = what it depends on, down[ci] =
+    what depends on it, each {neighbour: weak}. A strong and a weak link between the same two CIs count as strong."""
+
+    def __init__(self, db: Session):
+        self.up: Dict[int, Dict[int, bool]] = defaultdict(dict)
+        self.down: Dict[int, Dict[int, bool]] = defaultdict(dict)
+        for f, t, rel, conf in (db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation, CiLink.confidence)
+                                .filter(CiLink.relation.in_(DEPENDS_ON_TARGET + DEPENDS_ON_SOURCE))):
+            dep, on = (f, t) if rel in DEPENDS_ON_TARGET else (t, f)
+            self.up[dep][on] = self.down[on][dep] = conf == "weak" and self.up[dep].get(on, True)
+
+    @staticmethod
+    def reach(ci_id: int, side: Dict[int, Dict[int, bool]], strong: bool = False) -> Dict[int, bool]:
+        """{ci: reached through a weak link}, at most MAX_DEPTH levels, without the start; `strong` walks strong links only."""
+        seen: Dict[int, bool] = {ci_id: False}
+        frontier = [ci_id]
+        for _ in range(MAX_DEPTH):
+            nxt = []
+            for c in frontier:
+                for n, weak in side.get(c, {}).items():
+                    if n not in seen and not (strong and weak):
+                        seen[n] = seen[c] or weak
+                        nxt.append(n)
+            frontier = nxt
+        seen.pop(ci_id)
+        return seen
 
 
 def reach(db: Session, ci_ids: Iterable[int], direction: str = "down", depth: int = MAX_DEPTH

@@ -1990,3 +1990,8 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 
 /* Anomaly settings: air between the notes and the tables they introduce */
 #anomalyMount p.muted-sub { margin-block: 8px; }
+
+/* Sự cố → Nguyên nhân khả dĩ / Sự cố tương tự (events/assist.py) */
+.inc-assist{margin-top:var(--space-4);}
+.inc-assist h5{margin:var(--space-3) 0 0;font-size:var(--fs-caption);font-weight:var(--fw-semibold);color:var(--text-secondary);}
+.inc-assist .home-item-main{overflow-wrap:anywhere;}

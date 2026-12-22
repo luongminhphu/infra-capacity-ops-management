@@ -157,6 +157,8 @@ async function incSelect(id, focus, open) {
     box.innerHTML = incDetailHtml(i, imp);
     requestAnimationFrame(() => { if (incState.sel === String(id)) incDrawDetail(i); });   // after the pane has a width
     refreshIcons();
+    incState.detail = i;
+    incAssistLoad(id);
     if (sheet) uiSheet(box.closest('.hm-split'), true);
   } catch (err) {
     if (incState.sel !== String(id)) return;
@@ -245,7 +247,8 @@ function incDrawDetail(i) {
 }
 
 function incDetailHtml(i, imp) {
-  const tk = '<button class="btn btn-secondary btn-sm" type="button" data-inc-act="ticket">Số phiếu SDP</button>';
+  const tk = `<button class="btn btn-secondary btn-sm" type="button" data-inc-act="note">${i.note ? 'Sửa ghi chú' : 'Ghi cách xử lý'}</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-inc-act="ticket">Số phiếu SDP</button>`;
   const act = i.status === 'resolved' ? `<div class="hm-d-actions">${tk}</div>` : `<div class="hm-d-actions">
       ${i.status === 'open' ? '<button class="btn btn-primary btn-sm" type="button" data-inc-act="ack">Nhận xử lý <kbd>N</kbd></button>' : ''}
       <button class="btn ${i.status === 'open' ? 'btn-secondary' : 'btn-primary'} btn-sm" type="button" data-inc-act="resolve"><i data-lucide="check"></i>Đóng sự cố <kbd>E</kbd></button>
@@ -254,16 +257,70 @@ function incDetailHtml(i, imp) {
     ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : 'chưa ai nhận'], ...(i.assignee ? [['Người xử lý', esc(i.assigneeName || i.assignee)]] : []),
     ...(i.resolvedAt ? [['Đóng', `${esc(uiDateTime(i.resolvedAt, 'short'))} · ${esc(i.resolvedBy === 'system' ? 'tự động (mọi sự kiện đã hết)' : i.resolvedBy || '')}`]] : []),
     ...(i.ticketRef ? [['Phiếu SDP', i.ticketUrl ? `<a href="${esc(i.ticketUrl)}" target="_blank" rel="noopener noreferrer">${esc(i.ticketRef)}</a>` : esc(i.ticketRef)]] : []),
-    ...(i.flapping ? [['Chập chờn', 'Có: mở / đóng nhiều lần trong 6 giờ']] : []), ...(i.note ? [['Ghi chú', esc(i.note)]] : [])];
+    ...(i.flapping ? [['Chập chờn', 'Có: mở / đóng nhiều lần trong 6 giờ']] : []), ...(i.note ? [['Cách xử lý', esc(i.note)]] : [])];
   return `${uiSheetBar('data-inc-back', 'Về danh sách sự cố')}
     <div class="hm-d-top">${uiLevelPill(i.level)}<h3>${esc(i.title)}</h3></div>
     <div class="hm-d-meta"><span>Sự cố #${esc(String(i.id))}</span><span>${esc(i.sourceLabel)}</span><span>Mở ${esc(uiDateTime(i.openedAt, 'short'))}</span></div>
     ${act}
     <dl class="sp-dl">${facts.map(([k, v]) => `<div class="sp-dl-item"><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>
     ${imp ? `<div class="hm-d-sec"><h4>Tác động</h4><p>${esc(enImpactText(imp))}</p></div>` : ''}
+    <div id="incAssist" class="inc-assist">${uiLoading()}</div>
     ${incTimelineHtml(i)}
     <div class="hm-d-sec"><h4>Diễn biến</h4><div id="incEvList">${incEventsHtml(i.events)}</div></div>
     <div class="hm-d-sec"><h4>Thay đổi trong 24 giờ trước sự cố</h4><p class="muted-sub">Event vCenter trên các đối tượng của sự cố: ai đổi gì ngay trước khi lỗi.</p><div id="incChgList">${chgListHtml(i.changesBefore || [])}</div></div>`;
+}
+
+/* Probable causes + similar incidents (events/assist.py): loaded after the detail, which never waits for them. */
+const INC_CONF = { high: 'Khả năng cao', medium: 'Khả năng trung bình', low: 'Khả năng thấp' };
+
+async function incAssistLoad(id) {
+  let html;
+  try { html = incAssistHtml(await api.incidents.incidentAssist(id)); }
+  catch (err) { html = uiError(err.message, '', '', 'Không tính được nguyên nhân khả dĩ'); }
+  const box = $('#incAssist');
+  if (!box || incState.sel !== String(id)) return;      // another incident was picked meanwhile
+  box.innerHTML = html;
+  refreshIcons();
+  aiGate(box);
+}
+
+function incCauseHtml(c) {
+  const vms = (c.vms || []).map(v => `${uiEntityLink('vm', v.vm, v.vcenterKey, false)} ${uiVmIp(v.ip)}${v.gb ? ` +${fmtInt(v.gb)} GB, ${esc(v.how)}` : ''}`).join(' · ');
+  const other = c.incidentId && !c.sameIncident ? ` · ${chgIncLink(String(c.incidentId))}` : '';
+  const facts = [c.at ? esc(uiDateTime(c.at, 'short')) : '', c.sourceLabel ? esc(c.sourceLabel) : '', c.ci ? incCi(c.ci) : '', c.user ? esc(c.user) : '', c.sameIncident ? 'trong sự cố này' : ''].filter(Boolean).join(' · ');
+  return `<li class="home-item"><div class="home-item-main">${c.level ? uiLevelPill(c.level) : ''} <b>${esc(c.title)}</b>${other}
+      <p class="home-item-detail">${facts}${c.message ? `: ${esc(c.message)}` : ''}</p>
+      ${c.detail || vms ? `<p class="home-item-detail">${esc(c.detail || '')}${vms ? ` ${vms}` : ''}</p>` : ''}</div></li>`;
+}
+
+function incSimilarHtml(s) {
+  const done = (x) => x.note ? esc(x.note) : `Không ghi chú. Thao tác lúc đó: ${x.actions.map(a => `${esc(a.label)} (${esc(a.user)}, ${esc(uiDateTime(a.at, 'short'))})`).join(', ')}`;
+  const sum = s.total ? `Đối tượng này đã gặp ${fmtInt(s.total)} lần, gần nhất ${uiDateTime(s.lastAt, 'short')}${s.medianMinutes != null ? `, sự cố thường đóng sau ${incDuration(s.medianMinutes)}` : ''}.${s.unexplained ? ` ${fmtInt(s.unexplained)} lần không rõ đã xử lý thế nào.` : ''}` : 'Đối tượng này chưa gặp lỗi này.';
+  return `<div class="hm-d-sec"><h4>Sự cố tương tự</h4><p>${esc(sum)}</p>${s.items.length ? `<ul class="home-list">${s.items.map(x => `<li class="home-item"><div class="home-item-main">
+      ${chgIncLink(String(x.id), 'Sự cố')} · ${esc(x.title)}
+      <p class="home-item-detail">${esc(uiDateTime(x.openedAt, 'short'))} · ${x.minutes == null ? 'chưa đóng' : `đóng sau ${esc(incDuration(x.minutes))}`}${x.why === 'kind' ? ' · đối tượng khác, cùng loại lỗi' : ''}${x.ci ? ` · ${incCi(x.ci)}` : ''}</p>
+      <p class="home-item-detail">${done(x)}</p></div></li>`).join('')}</ul>` : ''}</div>`;
+}
+
+function incAssistHtml(a) {
+  const group = (conf) => { const xs = a.causes.filter(c => c.confidence === conf); return xs.length ? `<h5>${INC_CONF[conf]}</h5><ul class="home-list">${xs.map(incCauseHtml).join('')}</ul>` : ''; };
+  const when = a.event ? `Tính theo sự kiện “${a.event.title}”, ICO ghi nhận ${uiDateTime(a.event.at, 'short')}${a.lagMinutes ? ` (lần đọc trước cách đó ${incDuration(a.lagMinutes)} nên lỗi có thể bắt đầu sớm hơn)` : ''}.` : '';
+  return `<div class="hm-d-sec"><h4>Nguyên nhân khả dĩ</h4>
+      <p>${esc(when)} ${a.causes.length ? 'Đây là những việc trùng thời điểm và có liên kết, chưa phải kết luận.' : `Không thấy dấu hiệu trong dữ liệu ICO: đã xét đối tượng này và ${fmtInt(a.checked)} nơi nó phụ thuộc, 24 giờ trước đó.`}</p>
+      ${['high', 'medium', 'low'].map(group).join('')}
+      ${a.standing.length ? `<h5>Đang có sẵn từ trước</h5><ul class="home-list">${a.standing.map(incCauseHtml).join('')}</ul>` : ''}
+      ${a.gaps.map(g => `<p class="muted-sub">${esc(g)}</p>`).join('')}
+      ${a.event && a.event.source === 'backup' ? '<p><a href="#/backup/diagnose">Mở Chẩn đoán lỗi backup</a></p>' : ''}
+      ${a.causes.length ? '<button class="btn btn-secondary btn-sm hidden" type="button" data-inc-ai data-ai-gate="incident_assist"><i data-lucide="sparkles"></i>Tóm tắt bằng AI</button><div id="incAiOut"></div>' : ''}</div>
+    ${incSimilarHtml(a.similar)}`;
+}
+
+function incAi(btn) {
+  return aiRunInto(btn, $('#incAiOut'), async () => {
+    const r = await api.incidents.incidentAssistAi(incState.sel);
+    return `<div class="home-ai"><div class="home-brief-head"><span class="eyebrow">AI đề xuất, kiểm chứng trước khi làm</span>${aiNote(r.cached)}</div>
+      <p class="home-brief-text">${esc(r.summary)}</p>${aiListHtml('Cần kiểm tra', r.checks)}${aiListHtml('Chưa rõ', r.unknowns)}</div>`;
+  });
 }
 
 function incBind(mount) {
@@ -284,9 +341,11 @@ function incBind(mount) {
     if ((b = e.target.closest('[data-inc-dl]'))) { ({ pdf: api.incidents.reportPdf, xlsx: api.incidents.reportXlsx })[b.dataset.incDl].download(undefined, `ICO_Su_co_SLA.${b.dataset.incDl}`); return; }
     if (e.target.closest('[data-inc-reset]')) { Object.assign(incState, INC_DEFAULT); reload(); return; }
     if (e.target.closest('[data-inc-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
+    if ((b = e.target.closest('[data-inc-ai]'))) { incAi(b); return; }
     const a = e.target.closest('[data-inc-act]');
     if (a) {
       const id = incState.sel, action = a.dataset.incAct;
+      const was = (incState.detail && String(incState.detail.id) === String(id) && incState.detail.note) || '';
       let body = {};
       if (action === 'assign') {
         const who = await (() => { const r = incState.rows.get(String(id)) || {}; return incPickAssignee(id, r.assignee, r.assigneeName); })();
@@ -296,15 +355,19 @@ function incBind(mount) {
         const ref = await uiPrompt(`Số phiếu ServiceDesk của sự cố #${id} (chữ, số, # . _ - ; để trống = xoá).`, (incState.rows.get(String(id)) || {}).ticketRef || '', { okLabel: 'Lưu' });
         if (ref === null) return;
         body = { note: ref };
+      } else if (action === 'note') {
+        const note = await uiPrompt(`Nguyên nhân / cách xử lý sự cố #${id} (để trống = xoá).`, was, { okLabel: 'Lưu', maxLength: 2000 });
+        if (note === null) return;
+        body = { note };
       } else if (action === 'resolve') {
-        const note = await uiPrompt(`Đóng sự cố #${id} cho mọi người? Ghi nguyên nhân / cách xử lý (có thể để trống).`, '', { okLabel: 'Đóng sự cố' });
+        const note = await uiPrompt(`Đóng sự cố #${id} cho mọi người? Ghi nguyên nhân / cách xử lý: lần sau gặp lại sẽ hiện ở Sự cố tương tự.`, was, { okLabel: 'Đóng sự cố', maxLength: 2000 });
         if (note === null) return;
         body = { note };
       }
       try {
         await api.incidents.incidentAction(id, action, { body });
         if (action === 'ack' || action === 'resolve') incState.stats = incState.tl30 = null;        // MTTA / MTTR move on ack and resolve
-        if (action !== 'ticket') homeInboxInvalidate();   // the inbox reads who picked up an incident
+        if (action !== 'ticket' && action !== 'note') homeInboxInvalidate();   // the inbox reads who picked up an incident
         renderIncidentsView();
       }
       catch (err) { uiAlert(err.message); }
@@ -460,7 +523,7 @@ const chgNarrowed = () => !!(chgState.kind || chgState.user || chgState.q || chg
 
 /* The vCenter event fields worth showing (vcenter/events.py); eventType and empty values are left out. */
 const CHG_DETAIL_LABEL = { host: 'Host', alarm: 'Cảnh báo', from: 'Từ mức', to: 'Sang mức', fromHost: 'Từ host', toHost: 'Sang host' };
-const chgIncLink = (n) => `<a href="#/incidents?id=${encodeURIComponent(n)}">sự cố #${esc(n)}</a>`;
+const chgIncLink = (n, word = 'sự cố') => `<a href="#/incidents?id=${encodeURIComponent(n)}">${word} #${esc(n)}</a>`;
 const chgPickBtn = (id, text) => `<button class="btn btn-ghost btn-sm" type="button" data-chg-open="${esc(id)}">${esc(text)}</button>`;
 
 /* Does the change lead to an incident? One sentence per case (F2); the 24-hour window is the one of the failure panel. */

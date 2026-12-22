@@ -31,6 +31,9 @@ logger = logging.getLogger(__name__)
 SOURCES = ("capacity", "backup", "datastore", "guestdisk", "snapshot", "alarm", "health", "storage", "hardware", "flex", "config", "lifecycle", "contention", "dr",
            "xcheck", "endpoint")
 SOURCE_FEATURE = {"backup": "backup", "flex": "backup"}
+# family in source_status.FAMILIES whose sync reads the source: tells when the problem was last not there (assist._lag)
+SYNC_FAMILY = {**dict.fromkeys(("capacity", "contention", "datastore", "snapshot", "alarm", "health"), "virtualization"), "backup": "backup",
+               "storage": "storage", "hardware": "hardware", "flex": "flex", "guestdisk": "monitoring"}
 # "vcenter" = one-off vCenter events from the change log (G6); not an inbox source
 SOURCE_NAMES = {**SOURCE_LABELS, "vcenter": "Event vCenter"}
 FLAP_OPENS = 4
@@ -204,36 +207,24 @@ class _Correlator:
 
     def __init__(self, db: Session, now: dt.datetime, incidents: Dict[str, OpsIncident], by_id: Dict[int, OpsIncident],
                  ci_ids: Iterable[Optional[int]]):
-        from ..cmdb.impact import DEPENDS_ON_SOURCE, DEPENDS_ON_TARGET
-        from ..cmdb.models import Ci, CiLink
+        from ..cmdb.impact import DependencyGraph
+        from ..cmdb.models import Ci
         self.db, self.incidents, self.by_id = db, incidents, by_id
         self.window = dt.timedelta(minutes=_correlate_minutes())
-        self.up: Dict[int, Set[int]] = defaultdict(set)      # ci → what it depends on
-        self.down: Dict[int, Set[int]] = defaultdict(set)
-        for f, t, rel in (db.query(CiLink.from_ci, CiLink.to_ci, CiLink.relation)
-                          .filter(CiLink.confidence == "strong", CiLink.relation.in_(DEPENDS_ON_TARGET + DEPENDS_ON_SOURCE))):
-            dep, on = (f, t) if rel in DEPENDS_ON_TARGET else (t, f)
-            self.up[dep].add(on)
-            self.down[on].add(dep)
+        self.graph = DependencyGraph(db)
         ids = {i for i in ci_ids if i} | {x for i in by_id.values() for x in (i.ci_id, i.root_ci_id) if x}
         self.types = dict(db.query(Ci.id, Ci.type).filter(Ci.id.in_(list(ids) or [-1]))) if ids else {}
 
     def rank(self, ci_id: Optional[int]) -> int:
         return TYPE_RANK.get(self.types.get(ci_id), 5)
 
-    def _reach(self, ci_id: int, graph: Dict[int, Set[int]], depth: int = 4) -> Set[int]:
-        seen, frontier = set(), {ci_id}
-        for _ in range(depth):
-            frontier = {n for c in frontier for n in graph.get(c, ())} - seen - {ci_id}
-            if not frontier:
-                break
-            seen |= frontier
-        return seen
+    def _reach(self, ci_id: int, side: Dict[int, Dict[int, bool]]) -> Set[int]:
+        return set(self.graph.reach(ci_id, side, strong=True))
 
     def join(self, ci_id: int, at: dt.datetime) -> Optional[OpsIncident]:
         """`at` = time of the event (a vCenter event read late keeps its own time): incidents opened within the window
         around it count."""
-        related = self._reach(ci_id, self.up) | self._reach(ci_id, self.down)
+        related = self._reach(ci_id, self.graph.up) | self._reach(ci_id, self.graph.down)
         hits = sorted({i.id: i for i in self.by_id.values()
                        if i.status != "resolved" and abs(i.opened_at - at) <= self.window and ({i.ci_id, i.root_ci_id} & related)}.values(),
                       key=lambda i: (i.opened_at, i.id))
@@ -246,7 +237,7 @@ class _Correlator:
             self._merge(other, target)
         roots.discard(None)
         # the most upstream CI with an event: none of the other roots is above it
-        top = [r for r in roots if not (self._reach(r, self.up) & (roots - {r}))]
+        top = [r for r in roots if not (self._reach(r, self.graph.up) & (roots - {r}))]
         target.root_ci_id = min(top, key=lambda r: (self.rank(r), r)) if top else target.root_ci_id
         return target
 
@@ -262,6 +253,7 @@ class _Correlator:
             target.acked_at, target.acked_by = other.acked_at, other.acked_by
         target.assignee = target.assignee or other.assignee
         target.ticket_ref = target.ticket_ref or other.ticket_ref
+        target.note = " · ".join(dict.fromkeys(n for n in (target.note, other.note) if n))[:2000] or None
         for k in [k for k, v in self.incidents.items() if v is other]:
             self.incidents[k] = target
         self.by_id.pop(other.id, None)
@@ -549,7 +541,7 @@ def assignees(db: Session, iid: int) -> List[Dict[str, str]]:
 
 def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None, note: Optional[str] = None,
         ip: Optional[str] = None) -> Dict[str, Any]:
-    """ack / assign / ticket (note = SDP number, empty clears) / resolve by a person (audit_log). Resolving with events still open is allowed: a new event opens a new incident."""
+    """ack / assign / ticket (note = SDP number, empty clears) / note (how it was handled, also on a closed incident) / resolve by a person (audit_log). Resolving with events still open is allowed: a new event opens a new incident."""
     from ..owners.service import audit
     inc = get_incident(db, iid)
     now = dt.datetime.utcnow()
@@ -573,11 +565,13 @@ def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None
             raise HTTPException(409, "Sự cố đã đóng.")
         inc.status, inc.resolved_at, inc.resolved_by = "resolved", now, who
         inc.acked_at, inc.acked_by = inc.acked_at or now, inc.acked_by or who
-    else:
+    elif action != "note":
         raise HTTPException(400, "Thao tác không hợp lệ.")
+    old = inc.note
     if note is not None:
         inc.note = note.strip()[:2000] or None
-    audit(db, user, f"incident.{action}", ip, id=iid, assignee=inc.assignee, ticket=inc.ticket_ref)
+    audit(db, user, f"incident.{action}", ip, id=iid, assignee=inc.assignee, ticket=inc.ticket_ref,
+          **({"oldNote": old} if old and old != inc.note else {}))
     db.commit()
     return incident_out(inc, _ci_names(db, [inc.ci_id]), _assignee_names(db, [inc]), sdp_base())
 

@@ -353,7 +353,7 @@ def ip_rows(c: Ctx) -> List[Dict[str, Any]]:
 
 
 def grace_minutes() -> int:
-    return 2 * max(5, int(get_settings().poll_interval_minutes))
+    return 2 * get_settings().poll_minutes
 
 
 def _write_bindings(db: Session, c: Ctx, rows: List[Dict[str, Any]]) -> Dict[str, int]:

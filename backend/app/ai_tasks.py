@@ -4,7 +4,7 @@ Both receive FACTS computed by code (inbox items, capacity brief, backup KPIs, b
 before sending, and return {headline, points[{level, text}], decisions[]} written in Vietnamese. The
 answer never replaces numbers: it is a summary shown with the label "AI soạn", next to the rule-based
 text which stays the reference."""
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -51,6 +51,11 @@ def _clean(raw: Dict[str, Any]) -> Dict[str, Any]:
             pts.append({"level": p.get("level") if p.get("level") in LEVELS else "info", "text": str(p["text"]).strip()[:600]})
     return {"headline": str(raw.get("headline") or "").strip()[:400], "points": pts,
             "decisions": [str(d).strip()[:400] for d in (raw.get("decisions") or [])[:6] if str(d).strip()]}
+
+
+def str_list(v: Any, n: int, width: int) -> List[str]:
+    """At most n non-empty strings of an AI answer, each cut to width."""
+    return [str(x).strip()[:width] for x in (v or [])[:n] if str(x).strip()]
 
 
 def run_json(db: Session, user: Optional[User], task: str, system: str, facts: Any, schema: Dict[str, Any],
