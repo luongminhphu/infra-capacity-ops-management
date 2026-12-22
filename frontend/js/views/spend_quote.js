@@ -212,6 +212,7 @@ function vdEdit(v) {
       await api.spendQuotes.updateVendorProfile(v.id, { body: payload });
     } catch (err) { spMsg(err.message); return; }
     spCloseDialog();
+    vdState.profile = null;      // read before the save
     if (spState.sub !== 'vendors') return;
     try {
       [vdState.list, vdState.profile] = await Promise.all([api.spendQuotes.listVendorProfiles(), api.spendQuotes.vendorProfile(v.id)]);
