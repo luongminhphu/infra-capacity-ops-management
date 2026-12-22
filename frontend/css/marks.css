@@ -276,9 +276,19 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 /* Phones (P1c-2h): the "Mục" select and the scope buttons share one row instead of two stacked bars,
    so the first list row moves up; the scope wraps to its own row when both do not fit or it is open. */
 @media (max-width:640px){
-  .page-chrome{display:flex;flex-wrap:wrap;align-items:center;}
-  .page-chrome>*{min-width:0;}
+  .page-chrome{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--space-3);padding-inline:var(--space-4);}      /* the gutter is the bar's: a button that wraps keeps it */
+  .page-chrome>*{min-width:0;margin-inline:0;}
   .page-chrome>.topbar-scope{flex:1 1 100%;}
   #pageTabs:is(.page-tabs-many,.page-tabs-grouped){flex:1 1 245px;max-width:none;padding:0;border:0;background:none;}
-  #pageTabs:is(.page-tabs-many,.page-tabs-grouped):not(.hidden)+.topbar-scope:not(.is-open){flex:0 1 auto;margin-left:0;}
+  #pageTabs:is(.page-tabs-many,.page-tabs-grouped):not(.hidden)+.topbar-scope:not(.is-open){flex:0 1 auto;}
+}
+/* Trang chủ (critique 23/12/2026): one gap between verdict, domain strip and inbox, so the first work row is on the first screen;
+   phones: the views on one scrolling row, level + refresh under it. */
+#homeMount>.verdict{margin-bottom:0;}
+#homeAiBrief:empty{display:none;}
+@media (max-width:640px){
+  #homeMount{gap:var(--space-2);}
+  #homeMount .hm-toolbar{flex-wrap:wrap;}
+  #homeMount .hm-views{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
+  #homeMount .hm-view{flex:none;}
 }

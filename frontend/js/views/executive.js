@@ -146,21 +146,31 @@ function execScoreVerdict(capCls) {
   const items = cl.map(x => ({ x, kind: 'cluster' })).concat(d && vc === 'all' ? (d.systems || []).map(x => ({ x, kind: 'hệ thống' })) : []);
   const others = [];
   if (vc === 'all') {
-    if (d) (d.outside || []).forEach(o => others.push({ lv: o.level, text: `${o.label}${o.count > 1 ? ` (${uiNumber(o.count)} sự kiện)` : ''}: ${UI_LEVELS[o.level][1]}` }));
+    if (d) (d.outside || []).forEach(o => others.push({ lv: o.level, name: o.label, text: `${o.label}${o.count > 1 ? ` (${uiNumber(o.count)} sự kiện)` : ''}` }));
     // an owner-scoped report has no infrastructure-wide parts
     // same families as the top-bar chips (summary.families); items only when the summary is missing
     const sc = d && d.ownerScope ? null : (typeof sourceStatusCache !== 'undefined' ? sourceStatusCache : null);
     const lost = (x) => x.state === 'error' || x.state === 'stale';
     const src = !sc ? [] : sc.summary && sc.summary.families ? sc.summary.families.filter(lost) : (sc.items || []).filter(lost);
-    if (src.length) others.push({ lv: uiWorst(...src.map(i => i.level)), text: `${uiNumber(src.length)} nguồn mất kết nối` });
+    if (src.length) others.push({ lv: uiWorst(...src.map(i => i.level)), name: 'nguồn dữ liệu', text: `${uiNumber(src.length)} nguồn mất kết nối` });
   }
   if (!cl.length && !others.length) return null;
   const lv = uiWorst(...items.map(i => i.x.level), ...others.map(o => o.lv));
   const at = items.filter(i => i.x.level === lv).sort((a, b) => a.x.score - b.x.score);
   const cap = capCls || 'na';
   const worse = ['warn', 'bad', 'crit'].includes(lv) && lv !== cap && uiWorst(lv, cap) === lv;
-  return { lv, n: at.length, worst: at.length ? at[0].x : null, kind: at.length ? at[0].kind : '', worse, parts: others.filter(o => o.lv === lv).map(o => o.text), hasOthers: others.length > 0,
+  return { lv, at, worse, parts: others.filter(o => o.lv === lv), hasOthers: others.length > 0,
     scored: !!(d && ((d.clusters || []).length || (d.systems || []).length)) };
+}
+
+/* The conclusion when something other than capacity is worse: how many clusters / systems and which area, one short sentence;
+   the names and event counts stand under it. */
+function execHeadline(sv, brief, word) {
+  const count = (kind) => { const n = sv.at.filter(i => i.kind === kind).length; return n ? `${uiNumber(n)} ${kind}` : ''; };
+  const names = [count('cluster'), count('hệ thống'), sv.parts.length ? sv.parts[0].name : '', sv.parts.length > 1 ? `${uiNumber(sv.parts.length - 1)} mảng khác` : ''].filter(Boolean);
+  const where = names.length > 1 ? `${names.slice(0, -1).join(', ')} và ${names[names.length - 1]}` : names[0];
+  const cap = brief.health_cls;
+  return UI_LEVELS[cap] && cap !== 'na' ? `Capacity ${uiLevelWord(cap)}, nhưng ${where} ${word}.` : `${enCap(where)} ${word}; chưa đủ dữ liệu capacity.`;
 }
 
 function renderExecutiveBriefCard(brief) {
@@ -179,17 +189,18 @@ function renderExecutiveBriefCard(brief) {
   const label = !sv ? 'Kết luận capacity' : sv.scored ? `Kết luận chung (capacity + điểm sức khoẻ${sv.hasOthers ? ' + hạ tầng khác' : ''})` : 'Kết luận chung (capacity + hạ tầng khác)';
   const storageNote = brief.include_storage ? '' : '<span>Storage không đánh giá (SAN dùng chung)</span>';
   const headline = !bad ? esc(brief.headline || '')
-    : (sv.worst ? `${uiNumber(sv.n)} ${sv.kind} điểm sức khoẻ ${esc(word)}: ${esc(sv.worst.name)} ${uiNumber(sv.worst.score, 1)}/100 — ${hsTop(sv.worst)}`
-      : '') + (sv.worst && sv.parts.length ? '. ' : '') + esc(sv.parts.join(' · '));
-  const points = (bad ? [`Capacity: ${brief.headline || ''}`] : []).concat(brief.points || []);
+    : esc(execHeadline(sv, brief, word));
+  const named = bad ? sv.at.slice(0, 3).map(({ x }) => `${x.name}${x.vcenterKey ? ` (${x.vcenterKey})` : ''}`) : [];   // scores and deductions: the table right below
+  const why = [named.length ? `${named.join(', ')}${sv.at.length > 3 ? ` và ${uiNumber(sv.at.length - 3)} đối tượng khác` : ''}: xem bảng Điểm sức khoẻ.` : '',
+    bad && sv.parts.length ? `${sv.parts.map(p => p.text).join(', ')}.` : ''].filter(Boolean);
   const note = (bad ? 'Báo cáo PDF Điều hành chỉ xét capacity. ' : '') + (hsState.error ? 'Chưa tải được điểm sức khoẻ. ' : '');
   const toScores = bad ? '<button class="link-btn" type="button" data-scroll-to="execScoreMount">xem bảng điểm</button>' : '';
   card.className = `verdict tone-rule-${cls}`;
   card.innerHTML = uiVerdictInner(`${uiPill(cls, word)}<span>${label} · ${esc(brief.scope || '')}</span>${storageNote}`,
     headline,
-    `<ul class="verdict-points">${points.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
+    `${uiVerdictPoints(brief.points || [])}
     <p class="verdict-decision">${esc(brief.decision_line || '')}</p>
-    <p class="verdict-score">${note}${toScores}</p>`);
+    <p class="verdict-score">${note}${toScores}</p>`, uiVerdictPoints(why));      // the reason under the sentence, capacity detail beside it
 }
 
 function renderExecutiveRecommendations(brief) {

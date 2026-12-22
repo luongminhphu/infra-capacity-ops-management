@@ -332,3 +332,10 @@ def test_strong_link_wins_over_weak_between_the_same_cis(w):
     w.db.flush()
     g = DependencyGraph(w.db)
     assert g.reach(a, g.up) == {b: False} and set(g.reach(b, g.down, strong=True)) == {a}
+
+
+def test_list_sig_groups_the_same_problem_on_other_objects():
+    assert A.list_sig("arch01.corp.local: chưa backup được", None) == A.list_sig("arch16.corp.local: chưa backup được", "arch16")
+    assert A.list_sig("WIN-FS-DAILY: 3 đêm backup thiếu / lỗi", None) == A.list_sig("SQL-DB-DAILY: 2 đêm backup thiếu / lỗi", None)
+    assert A.list_sig("arch01.corp.local: chưa backup được", None) != A.list_sig("arch01.corp.local: lỗi liên tiếp", None)
+    assert A.list_sig("Storage: lỗi", None) != A.list_sig("Backup: lỗi", None)          # a plain word is not an object name

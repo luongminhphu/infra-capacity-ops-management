@@ -25,7 +25,7 @@ STATUS_TXT = {**{k: LEVEL_TEXT[k] for k in ("ok", "warn", "crit")}, "na": "Khôn
 
 
 def _lv(status, reason=None) -> str:
-    """Level word + the reason of the level ("VƯỢT NGƯỠNG — đầy sau 5 ngày theo catalog")."""
+    """Level word + the reason of the level ("VƯỢT NGƯỠNG — chạm ngưỡng high-water sau 5 ngày theo catalog")."""
     return STATUS_TXT.get(status, status) + (f" — {reason}" if reason else "")
 
 

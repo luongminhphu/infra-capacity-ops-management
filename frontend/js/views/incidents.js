@@ -3,7 +3,7 @@
    monthly MTTA / MTTR, top CIs. Owner filter added by apiRequest. Data: incidents*, ci/<id>/timeline.
    ========================================================= */
 const INC_DEFAULT = { status: 'active', level: '', source: '', days: '' };
-const incState = { ...INC_DEFAULT, sel: '', stats: null, rows: new Map(), tl30: null };   // stats: 6 months; tl30: 30-day timeline data {at, inc, chg} — both independent of the list filters
+const incState = { ...INC_DEFAULT, sel: '', stats: null, rows: new Map(), open: new Set(), tl30: null };   // open: unfolded "same problem" groups; stats: 6 months; tl30: 30-day timeline data {at, inc, chg} — both independent of the list filters
 // Workflow state of an incident (not a health level: the level glyph carries that) → plain text / neutral tag.
 const INC_STATUS = { open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' };
 const INC_VIEWS = [['active', 'Chưa đóng'], ...Object.entries(INC_STATUS), ['', 'Tất cả']];
@@ -74,6 +74,34 @@ function incVerdictPoints(stats, ranked) {
     top ? `Nhiều sự cố nhất: ${top.ci.name} (${fmtInt(top.incidents)})` : ''].filter(Boolean);
 }
 
+/* Rows of the list, like the inbox: grouped by level, one line of facts, the object only when the incident has one. Inside a level,
+   3 rows or more with the same problem (sig, from events/assist.signature), source, status and assignee show as the first row +
+   "Xem thêm N đối tượng cùng lỗi"; a flapping one always has its own row. Display only: counts and Excel keep every incident. */
+const INC_SAME = 3;
+const incSameKey = (i) => (i.flapping || !i.sig ? `#${i.id}` : [i.level, i.source, i.status, i.assignee || '', i.sig].join('|'));
+
+function incRowHtml(i) {
+  return `<li class="hm-row" role="option" id="inc-${esc(String(i.id))}" data-inc="${esc(String(i.id))}" aria-selected="${String(i.id) === String(incState.sel)}">
+        <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
+        <span class="hm-t">${esc(i.title)}</span>
+        <span class="hm-r">${i.status !== 'open' ? `<b>${esc(INC_STATUS[i.status] || i.status)}</b>` : ''}${esc(uiDateTime(i.openedAt, 'short'))}</span>
+        <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assigneeName || i.assignee)}` : ''}${i.ticketRef ? ` · phiếu ${esc(i.ticketRef)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}${i.ci.ip ? ` (${esc(i.ci.ip)})` : ''}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
+        <span class="sr-only">Mức ${esc(uiLevelText(i.level))}</span></li>`;
+}
+
+function incRowsHtml(ordered) {
+  return ['crit', 'bad', 'warn'].map(lvl => {
+    const g = ordered.filter(i => i.level === lvl), same = new Map();
+    if (!g.length) return '';
+    g.forEach(i => { const k = incSameKey(i); if (same.has(k)) same.get(k).push(i); else same.set(k, [i]); });
+    return `<li class="hm-group" role="presentation"><span>${esc(UI_GROUP_LABEL[lvl] || lvl)}</span><span>${g.length}</span></li>` + [...same].map(([k, xs]) => {
+      const fold = xs.length >= INC_SAME && !incState.open.has(k) && !xs.slice(1).some(i => String(i.id) === String(incState.sel));
+      return fold ? `${incRowHtml(xs[0])}<li class="hm-more" role="presentation"><button class="link-btn" type="button" data-inc-more="${esc(String(xs[0].id))}">Xem thêm ${esc(fmtInt(xs.length - 1))} đối tượng cùng lỗi</button></li>`
+        : xs.map(incRowHtml).join('');
+    }).join('');
+  }).join('');
+}
+
 function incListHtml(list, ordered, stats) {
   const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const sel = (key, label, opts) => `<label class="field"><span>${esc(label)}</span><select data-inc-filter="${key}">${opts.map(([v, t]) => opt(v, t, incState[key])).join('')}</select></label>`;
@@ -92,18 +120,7 @@ function incListHtml(list, ordered, stats) {
       <div class="form-grid-aligned">
       ${sel('source', 'Nguồn', [['', 'Mọi nguồn'], ...list.sources.map(s => [s.key, s.label])])}
       ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ...INC_DAYS])}</div></details></div>`;
-  // Same list as the inbox: grouped by level, one line of facts, the object only when the incident has one.
-  const groups = ['crit', 'bad', 'warn'].map(lvl => {
-    const g = ordered.filter(i => i.level === lvl);
-    if (!g.length) return '';
-    return `<li class="hm-group" role="presentation"><span>${esc(UI_GROUP_LABEL[lvl] || lvl)}</span><span>${g.length}</span></li>` + g.map(i => `
-      <li class="hm-row" role="option" id="inc-${esc(String(i.id))}" data-inc="${esc(String(i.id))}" aria-selected="${String(i.id) === String(incState.sel)}">
-        <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
-        <span class="hm-t">${esc(i.title)}</span>
-        <span class="hm-r">${i.status !== 'open' ? `<b>${esc(INC_STATUS[i.status] || i.status)}</b>` : ''}${esc(uiDateTime(i.openedAt, 'short'))}</span>
-        <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assigneeName || i.assignee)}` : ''}${i.ticketRef ? ` · phiếu ${esc(i.ticketRef)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}${i.ci.ip ? ` (${esc(i.ci.ip)})` : ''}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
-        <span class="sr-only">Mức ${esc(uiLevelText(i.level))}</span></li>`).join('');
-  }).join('');
+  const groups = incRowsHtml(ordered);
   const month = stats.byMonth.map(m => `<tr><td>${esc(m.key.split('-').reverse().join('/'))}</td><td class="num">${uiNumber(m.incidents)}</td>
       <td class="num">${uiNumber(m.crit)}</td><td class="num">${uiNumber(m.open)}</td><td class="num">${esc(incDuration(m.mttaMin))}</td>
       <td class="num">${esc(incDuration(m.mttrMin))}</td></tr>`).join('');
@@ -247,12 +264,11 @@ function incDrawDetail(i) {
 }
 
 function incDetailHtml(i, imp) {
-  const tk = `<button class="btn btn-secondary btn-sm" type="button" data-inc-act="note">${i.note ? 'Sửa ghi chú' : 'Ghi cách xử lý'}</button>
-      <button class="btn btn-secondary btn-sm" type="button" data-inc-act="ticket">Số phiếu SDP</button>`;
-  const act = i.status === 'resolved' ? `<div class="hm-d-actions">${tk}</div>` : `<div class="hm-d-actions">
+  const note = `<button class="btn btn-secondary btn-sm" type="button" data-inc-act="note">${i.note ? 'Sửa ghi chú' : 'Ghi cách xử lý'}</button>`;
+  const act = i.status === 'resolved' ? `<div class="hm-d-actions">${note}<button class="btn btn-secondary btn-sm" type="button" data-inc-act="ticket">Số phiếu SDP</button></div>` : `<div class="hm-d-actions">
       ${i.status === 'open' ? '<button class="btn btn-primary btn-sm" type="button" data-inc-act="ack">Nhận xử lý <kbd>N</kbd></button>' : ''}
       <button class="btn ${i.status === 'open' ? 'btn-secondary' : 'btn-primary'} btn-sm" type="button" data-inc-act="resolve"><i data-lucide="check"></i>Đóng sự cố <kbd>E</kbd></button>
-      <button class="btn btn-secondary btn-sm" type="button" data-inc-act="assign">Giao việc</button>${tk}</div>`;
+      ${note}${uiMoreMenu([{ attr: 'data-inc-act="assign"', label: 'Giao việc' }, { attr: 'data-inc-act="ticket"', label: 'Số phiếu SDP' }], 'Thao tác khác của sự cố')}</div>`;
   const facts = [['Trạng thái', uiTag(INC_STATUS[i.status] || i.status)], ...(i.ci ? [['Đối tượng', incCi(i.ci)]] : []), ...(i.root ? [['Gốc sự cố', incCi(i.root)]] : []),
     ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : 'chưa ai nhận'], ...(i.assignee ? [['Người xử lý', esc(i.assigneeName || i.assignee)]] : []),
     ...(i.resolvedAt ? [['Đóng', `${esc(uiDateTime(i.resolvedAt, 'short'))} · ${esc(i.resolvedBy === 'system' ? 'tự động (mọi sự kiện đã hết)' : i.resolvedBy || '')}`]] : []),
@@ -303,15 +319,16 @@ function incSimilarHtml(s) {
 }
 
 function incAssistHtml(a) {
-  const group = (conf) => { const xs = a.causes.filter(c => c.confidence === conf); return xs.length ? `<h5>${INC_CONF[conf]}</h5><ul class="home-list">${xs.map(incCauseHtml).join('')}</ul>` : ''; };
-  const when = a.event ? `Tính theo sự kiện “${a.event.title}”, ICO ghi nhận ${uiDateTime(a.event.at, 'short')}${a.lagMinutes ? ` (lần đọc trước cách đó ${incDuration(a.lagMinutes)} nên lỗi có thể bắt đầu sớm hơn)` : ''}.` : '';
-  return `<div class="hm-d-sec"><h4>Nguyên nhân khả dĩ</h4>
-      <p>${esc(when)} ${a.causes.length ? 'Đây là những việc trùng thời điểm và có liên kết, chưa phải kết luận.' : `Không thấy dấu hiệu trong dữ liệu ICO: đã xét đối tượng này và ${fmtInt(a.checked)} nơi nó phụ thuộc, 24 giờ trước đó.`}</p>
+  const causes = a.causes;
+  const group = (conf) => { const xs = causes.filter(c => c.confidence === conf); return xs.length ? `<h5>${INC_CONF[conf]}</h5><ul class="home-list">${xs.map(incCauseHtml).join('')}</ul>` : ''; };
+  const how = a.event ? `Tính theo sự kiện “${a.event.title}”, ICO ghi nhận ${uiDateTime(a.event.at, 'short')}${a.lagMinutes ? ` (lần đọc trước cách đó ${incDuration(a.lagMinutes)} nên lỗi có thể bắt đầu sớm hơn)` : ''}. Đã xét đối tượng này và ${fmtInt(a.checked)} nơi nó phụ thuộc, 24 giờ trước đó.` : '';
+  return `<div class="hm-d-sec"><h4>Nguyên nhân khả dĩ${how ? uiInfo(how, 'Cách tìm nguyên nhân') : ''}</h4>
+      <p>${causes.length ? 'Việc trùng thời điểm và có liên kết, chưa phải kết luận.' : 'Không thấy dấu hiệu nào trong dữ liệu ICO.'}</p>
       ${['high', 'medium', 'low'].map(group).join('')}
       ${a.standing.length ? `<h5>Đang có sẵn từ trước</h5><ul class="home-list">${a.standing.map(incCauseHtml).join('')}</ul>` : ''}
       ${a.gaps.map(g => `<p class="muted-sub">${esc(g)}</p>`).join('')}
       ${a.event && a.event.source === 'backup' ? '<p><a href="#/backup/diagnose">Mở Chẩn đoán lỗi backup</a></p>' : ''}
-      ${a.causes.length ? '<button class="btn btn-secondary btn-sm hidden" type="button" data-inc-ai data-ai-gate="incident_assist"><i data-lucide="sparkles"></i>Tóm tắt bằng AI</button><div id="incAiOut"></div>' : ''}</div>
+      ${causes.length ? '<button class="btn btn-secondary btn-sm hidden" type="button" data-inc-ai data-ai-gate="incident_assist"><i data-lucide="sparkles"></i>Tóm tắt bằng AI</button><div id="incAiOut"></div>' : ''}</div>
     ${incSimilarHtml(a.similar)}`;
 }
 
@@ -342,6 +359,13 @@ function incBind(mount) {
     if (e.target.closest('[data-inc-reset]')) { Object.assign(incState, INC_DEFAULT); reload(); return; }
     if (e.target.closest('[data-inc-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     if ((b = e.target.closest('[data-inc-ai]'))) { incAi(b); return; }
+    if ((b = e.target.closest('[data-inc-more]'))) {      // unfold one group in place, go to its first new row
+      const id = b.dataset.incMore, k = incSameKey(incState.rows.get(id));
+      incState.open.add(k);
+      $('#incList').innerHTML = incRowsHtml(incState.list.ordered);
+      incSelect($(`#inc-${id}`).nextElementSibling.id.slice(4), true);      // focus and selection together: N / E act on the selected row
+      return;
+    }
     const a = e.target.closest('[data-inc-act]');
     if (a) {
       const id = incState.sel, action = a.dataset.incAct;

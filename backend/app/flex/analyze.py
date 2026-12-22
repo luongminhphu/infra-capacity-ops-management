@@ -126,7 +126,7 @@ def _recommendations(n: Dict[str, Any], groups: List[Dict[str, Any]], trend: Dic
         what = "DOWN" if p["down"] else "đã vượt ngưỡng high-water" if p["overHwm"] else "sắp chạm ngưỡng high-water"
         why = p.get("levelReason") or _pool_text(p)
         add(p["status"], f"Disk pool {p['name']} {what}", DOWN_ACTION if p["down"] else FULL_ACTION if p["overHwm"] else PLAN_ACTION,
-            f"{why[:1].upper()}{why[1:]}. Dự báo chạm ngưỡng: {fill_label(p.get('fill'))}.")
+            f"{why[:1].upper()}{why[1:]}." + ("" if "chạm ngưỡng" in why else f" Dự báo chạm ngưỡng: {fill_label(p.get('fill'))}."))
     for c in n["components"]:
         if c["level"] in ("bad", "crit"):
             since = f" từ {to_vn_str(c['since'])}" if c.get("since") else ""

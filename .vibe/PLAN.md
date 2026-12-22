@@ -1,50 +1,44 @@
-# OPT — Tối ưu xử lý dữ liệu và kiến trúc (23/12/2026)
+# UX — Sửa theo /impeccable critique 23/12/2026 (25/40)
 
 # Mục tiêu
-Trang Điều hành và job nền nhanh hơn ở quy mô HSC, xuất Excel lớn không làm chậm người khác, bản phát hành mới không bắt tải lại cả giao diện, vòng phụ thuộc giữa các module nhỏ đi. Mọi số liệu hiển thị giữ nguyên từng con số.
+Kỹ sư trực thấy việc cần làm ngay ở màn hình đầu, câu kết luận mỗi trang nói đúng và ngắn, biểu đồ đúng tỷ lệ, mọi ô nhập có tên. Báo cáo đầy đủ: thư viện project `critique/2026-12-23-giao-dien-ico.md`.
 
-# Đo trước khi làm (PostgreSQL 16, 4 vCenter demo, 1.278 VM, 168 host, 6 tháng lịch sử, DB 2,7 GB; HSC thật 2,2 GB, ~1.350 VM)
-| Điểm | Trước | Bản thử |
-|---|---|---|
-| `/api/dashboard/executive` 1 / 2 / 4 yêu cầu cùng lúc | 619 / 1.799 / 5.308 ms | 295 / 508 / 971 ms |
-| `/api/changes` lần đầu sau mỗi lần đồng bộ | 1.393 ms, 2 GROUP BY toàn lịch sử mỗi vCenter (~245 ms) | truy vấn chỉ tên chưa ghép: < 1 ms |
-| Ghi snapshot VM mỗi vòng đồng bộ | 976 lệnh INSERT (cả vòng 1.400 lệnh SQL) | 4 lệnh (cả vòng ~400) |
-| Dọn số đo theo giờ khi không có gì để xoá | duyệt 5,1 triệu dòng, 1,7 giây mỗi giờ | 0,1 ms (theo index sẵn có) |
-| Excel backup 7 ngày (286 nghìn ô, ~6 giây) | chạy trong tiến trình web: `/api/infra/summary` 164 → 391 ms, cao nhất 813 | tiến trình riêng: không đổi thời gian tải, web không bị chậm |
-| Tải trang lần đầu sau mỗi bản phát hành (20 Mbps) | 2,6 giây, tải lại cả 560 KB JS vì mọi file chung một mã | chỉ file đổi |
-| Vòng phụ thuộc import lớn nhất | 171 / 483 module | 67 |
-
-# Ngoài phạm vi (đã cân nhắc, không làm)
-- Redis, Rust, bước build frontend, đổi thư viện Excel, phân mảnh bảng: chưa có số đo nào cần.
-- Tổng hợp metric bằng SQL thay Python (~2 giây CPU mỗi giờ ở leader, không chạm người dùng), `jsonable_encoder` (15–60 ms), bộ dựng CI / đối soát (~0,9 giây mỗi vòng), 10 người mở cùng lúc các trang 60–170 ms: lợi ích nhỏ hơn rủi ro.
-- Đổi tên ~850 lời gọi `_sheet_title` / `_write_rows`… thành tên công khai; tách các hàm 250–300 dòng của capacity / backup: thay đổi lớn, không đổi tốc độ.
-- 18 import router → router: gom sau, khi chạm tới từng router.
-- Không bảng, cột, index mới; không route mới; không đổi API.
+# Ngoài phạm vi
+- Không route, bảng mới; số liệu giữ nguyên. Backend chỉ đổi câu lý do + khoá sự cố của disk pool (D3) và thêm `sig` ở danh sách sự cố (D7).
+- Không đổi token màu, font; không gộp hai danh sách Inbox / Sự cố.
 
 # Quyết định
-- D1 (OPT-1) `history.daily_latest()`: `row_number()` theo (vCenter, cluster, ngày VN = UTC+7), sắp `captured_at desc, run_id desc`; vòng Python cũ vẫn giữ nên cluster đổi tên trong ngày vẫn chỉ tính một lần. Dùng cho `get_resource_history` và `trend_history`. Biểu thức ngày: PostgreSQL `date(col + interval)`, SQLite `date(col, '+7 hours')`.
-- D2 nhãn vCenter tính một lần mỗi vCenter, không mỗi dòng. Bí danh cluster nhớ theo (run đầu, run cuối, `finished_at`), `LruCache(256)`; run đã xong không đổi nội dung nên không cần hạn; chỉ giữ dict tên cũ → tên mới.
-- D3 `_vm_changes`: min / max `captured_at` chỉ hỏi cho VM chưa ghép được, lô 500 tên / uuid.
-- D4 `_bulk` (host / VM / cluster snapshot) và INSERT `backup_jobs`: `render_nulls=True`. Bẫy: cột có `default` / `server_default` (vd `datastore` = "UNKNOWN") mà giá trị None thì ghi đúng mặc định đó (mặc định dạng hàm / phía máy chủ: bỏ khoá như cũ). Một helper dùng chung `shared/bulk.py::insert_rows`. Các bảng khác mỗi vòng chỉ 1–12 lệnh: để nguyên.
-- D5 `delete_chunked(order=)`: bảng số đo sắp theo cột của khoảng (`start`, `at`) để dùng index; mặc định vẫn `id`.
-- D6 (OPT-2) `shared/workers.py::run(fn, *args)`: tách pool tiến trình của PDF ra dùng chung (cùng số worker, cùng hàng chờ, 503 khi quá tải, dự phòng chạy tại chỗ khi worker chết). Excel backup chạy qua đó. Excel sổ CI đọc DB bên trong, 1,1 giây: để nguyên.
-- D7 mã `?h=` theo nội dung từng file (tham số mới: pod cũ không biết nên trả `no-cache`, không ghim nhầm); `routes.js` nhận bảng mã của các module nạp sau qua thuộc tính `data-` trên thẻ script. `Cache-Control: immutable` chỉ khi `h` đúng mã của file đang phục vụ.
-- D8 (OPT-3) `shared/redact.py` giữ danh sách bí mật + `redact` (`sources` không còn import `observability`); `scheduler` gắn `heartbeat_status` vào `leader.heartbeat` (`leader` không còn import `scheduler`); `_apply_items` của Capex từ router về `spend/capex.py`.
-- D9 `scheduler_loop`: các bước phụ khai một danh sách (tên, hàm); một bước lỗi không dừng vòng, thứ tự giữ nguyên.
-- D10 `tests/test_architecture.py`: không module nào ngoài `main` / `routers` import router; hai cạnh đã cắt không quay lại.
+- D1 Trang chủ: *Làm trước* chuyển vào cột chính ngay dưới câu kết luận, 3 cột ngang từ 1024 px (tham số `mainExtra` của `uiVerdictBand`); cột phải còn dòng tồn đọng + một dòng capacity (mức, số việc nghẽn, link) thay đoạn overcommit. Ô *Mọi mức* lên cùng hàng tab.
+- D2 Điều hành: câu chính "Capacity <mức>, nhưng <n cluster / hệ thống> và <mảng> <MỨC>" ≤ ~90 ký tự; dưới câu là tên đối tượng (kèm vCenter) và mảng kèm số sự kiện; điểm trừ chỉ ở bảng Điểm sức khoẻ. Luật tính mức (`execScoreVerdict.lv`) không đổi.
+- D3 `storage_level`: ngày đếm là tới mức high-water, không phải tới đầy: ≤ 0 ngày → "đã chạm ngưỡng high-water", còn lại "chạm ngưỡng high-water sau N ngày". Mức, ngưỡng không đổi. Khoá sự cố của pool ổn định theo tên pool (Gate 1 F1).
+- D4 Tổng quan DC: ô *Dùng từ 5 năm* dùng chung hàm mức với trang Thiết bị (`dcAgedStatus`); câu kết luận = điểm nặng nhất trong danh sách, phần còn lại là ý phụ.
+- D5 Tủ: thứ tự tên + mức → lỗi vị trí / phần cứng → 4 số chính → bản vẽ + bảng → nhánh điện → 3 số phụ → giữ chỗ; Sửa / Thiết bị thụ động / Bỏ khỏi ô / Xoá vào `uiMoreMenu`. Ô U ghi thêm "N lỗi vị trí" cạnh pill 4 mức khi mức do lỗi.
+- D6 Thẻ đối tượng: bỏ tiền tố "Kéo xuống:". Capacity: câu kết luận nêu số VM / host nghẽn lấy từ báo cáo nghẽn đã tải sẵn.
+- D7 Sự cố: trong một mức, các dòng cùng nguồn + trạng thái + người được giao + `sig` (`assist.signature`), không chập chờn, từ 3 dòng trở lên: hiện dòng đầu + nút "Xem thêm N đối tượng cùng lỗi" (kiểu "Xem thêm" của Inbox). Dòng đang chọn nằm trong nhóm thì nhóm mở. Số đếm và file Excel không đổi. Trợ lý: không có nguyên nhân thì một câu, cách tính vào ⓘ; nguyên nhân cùng sự cố và trùng tiêu đề sự cố bị bỏ (đã có ở Diễn biến). *Giao việc*, *Số phiếu* vào menu khi sự cố chưa đóng.
+- D8 Chẩn đoán backup: chiều cao cột = % của vùng cột riêng (không tính nhãn); khối *Chẩn đoán* lên trước bản đồ nhiệt.
+- D9 ⓘ trong `<label>`: `uiTipUpgrade` gán `for` của nhãn vào ô nhập + `aria-label` = chữ nhãn. Các ô lọc thiếu nhãn: `aria-label`.
+- D10 `.table-scroll{position:relative}` để `.sr-only` trong bảng không đẩy trang trượt ngang. Chỉ cột sắp xếp được mới có con trỏ tay.
+- D11 Ctrl K rỗng: thao tác của miền đang mở đứng trước; thêm thao tác vận hành (Chẩn đoán lỗi backup, Kiểm tra trước thay đổi, Khai cửa sổ bảo trì, Tra IP).
+- D12 Dọn rác: thiếu đơn giá thì ô số nói số đề xuất, không nói "0 đ"; ẩn loại không có đề xuất; bảng đề xuất lên trước *Theo hệ thống* và *Quét datastore*.
+- D13 Lỗi nhỏ: gợi ý tiền nằm trong dòng trợ giúp; menu điện thoại cuộn tới mục đang mở; lề nút Phạm vi; bảng quy tắc cảnh báo hiện đủ 19 dòng + nút mở Kênh thông báo; hàng cluster ở Kiểm kê phần cứng mở bằng bàn phím; tương phản nút Xoá khi rê (tối); công tắc bật dùng màu nhấn, không dùng màu AN TOÀN; bậc tiêu đề; focus sau lỗi tạo tài khoản; chữ 10–11 px ngoài rail.
+- D14 `ui_audit.js` chờ trang nạp xong thay vì 2 giây cố định (lần này đo sót trang Liên thông).
+
+# Hoãn
+- Ô `datetime-local` (5 chỗ) hiện theo ngôn ngữ trình duyệt: cần ô ngày + giờ riêng, chạm 4 form đang chạy đúng → làm khi có người nhập nhầm.
+- Nhận xử lý hàng loạt ở trang Sự cố: Inbox đã có thao tác hàng loạt trên việc gộp.
+- Focus ban đầu của hộp thoại form vào ô đầu; bảng Agent tiêu chuẩn lặp một lý do khi chưa ghép; KPI 12 tháng chưa có giá trị tháng này; gom nút trang Thiết bị.
 
 # Tiêu chí hoàn thành
-- [x] OPT-1: JSON history (3 / 6 / 12 tháng × vCenter / cluster × phạm vi), vm-changes, trend, planning giống hệt trước trên PostgreSQL; test SQLite có cluster đổi tên trong ngày, nhiều lần đồng bộ quanh 00:00 giờ VN, cột mặc định khi None; `/executive` 4 yêu cầu cùng lúc ≤ 1,5 giây; INSERT `vm_snapshots` ≤ ceil(n / 1000) mỗi vCenter
-- [x] OPT-2: file Excel backup mở được, nội dung ô giống trước; `/api/infra/summary` khi đang xuất ≤ 1,3 × lúc rảnh; đổi một file JS thì chỉ URL file đó đổi; `h` sai hoặc `v` cũ → `no-cache`
-- [x] OPT-3: `test_architecture.py` đạt; vòng đo được giảm từ 171; một bước lỗi thì các bước sau vẫn chạy
-- [x] mỗi PR: `pytest tests -q`, pyflakes, Gate 2, /simplify, /security-review
+- [x] Trang chủ: đỉnh dòng việc đầu ≤ 600 px ở 1440 × 900, ≤ 740 px ở 390 × 844
+- [x] `dcim/linkage` không trượt ngang ở 390 / 768 / 1024 / 1280; cột 19 lỗi cao hơn cột 13 lỗi đúng tỷ lệ
+- [x] 0 ô nhập thiếu tên trên mọi tab + hộp thoại Opex / Capex; `#planTarget.labels.length` = 1
+- [x] `ui_audit.js` 96 trang × 1440 / 390: 0 cuộn ngang, 0 lệch hàng, 0 chữ bị cắt, 0 lỗi JS; sáng + tối
+- [x] `pytest tests -q`, pyflakes; Gate 2, /simplify, /security-review
 
-# Task (mỗi bước một PR)
-| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
-|---|---|---|---|---|
-| OPT-1 | D1–D5 | Gate 1 | Cao (số liệu capacity) | done (PR #393) |
-| OPT-2 | D6–D7 | OPT-1 | TB | done (PR #394) |
-| OPT-3 | D8–D10 | OPT-2 | TB | done (PR #395) |
-
-# Uỷ quyền merge
-- Chủ sản phẩm, 23/12/2026, trong thread này: "Tự động merge PR vào main mà không cần tôi xác nhận". Áp dụng cho các PR OPT, sau khi pytest đạt và Gate 2 không còn Blocker / Major mở.
+# Task (một PR; Opus tự làm: nhiều sửa nhỏ, nối chéo cùng vài file dùng chung)
+| ID | Mô tả | Rủi ro | Trạng thái |
+|---|---|---|---|
+| T-01 | Dùng chung: D9, D10, D13, D14 | TB | done |
+| T-02 | Kết luận: D1, D2, D3, D4, D6 | TB | done |
+| T-03 | Sự cố D7, tủ D5, backup D8, Ctrl K D11, Dọn rác D12 | TB | done |
+| T-04 | Ảnh trước / sau, tài liệu, HISTORY gọn < 200 dòng | Thấp | done |

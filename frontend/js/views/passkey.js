@@ -248,7 +248,7 @@ async function renderUsersSettings(force) {
     try {
       const r = await api.adminUsers.createLocalUser({ body: { username: $('#auNewUser').value, displayName: $('#auNewName').value } });
       await renderUsersSettings(true); showInvite(r, r.user.username); msg('Đã tạo tài khoản (không mật khẩu).');
-    } catch (err) { msg(err.message, 'error'); b.disabled = false; }
+    } catch (err) { msg(err.message, 'error'); b.disabled = false; b.focus(); }
   };
   mount.querySelectorAll('[data-au-invite]').forEach(b => { b.onclick = async () => {
     try { const r = await api.adminUsers.newInvite(b.dataset.auInvite);

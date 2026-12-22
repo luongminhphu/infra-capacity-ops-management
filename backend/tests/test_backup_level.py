@@ -22,10 +22,10 @@ def _pool_row(used=84.0, written=100.0):
 def test_pool_level_is_the_worse_of_percent_and_days_to_full():
     r = _pool_row()
     assert r["usedPct"] == 84.0 and r["fill"]["daysToHwm"] == 5 and r["fill"]["source"] == "catalog"
-    assert (r["status"], r["levelReason"]) == ("crit", "đầy sau 5 ngày theo catalog")       # 84 % alone would be THEO DÕI
+    assert (r["status"], r["levelReason"]) == ("crit", "chạm ngưỡng high-water sau 5 ngày theo catalog")       # 84 % alone would be THEO DÕI
     slow = _pool_row(written=1.0)                                                           # 0,028 TB / day: 500 days -> only the 84 % counts
     assert (slow["status"], slow["levelReason"]) == ("warn", "đã dùng 84%")
-    assert analysis.storage_level(95.0, 5.0, "UP", TH) == ("crit", "đã dùng 95%; đầy sau 5 ngày")
+    assert analysis.storage_level(95.0, 5.0, "UP", TH) == ("crit", "đã dùng 95%; chạm ngưỡng high-water sau 5 ngày")
     assert analysis.storage_level(10.0, 90.0, "UP", TH) == ("ok", None)
     assert analysis.storage_level(10.0, 90.0, "DOWN", TH) == ("crit", "pool DOWN")
 
@@ -40,14 +40,34 @@ def test_brief_pdf_and_excel_use_the_pool_level_and_no_old_label():
     brief = B.backup_brief(rep, _dr(), no_system=0)
     assert brief["details"]["storage"][0]["level"] == "crit"
     html = _tech(rep, _dr())[1]
-    assert "VƯỢT NGƯỠNG" in html and "đầy sau 5 ngày theo catalog" in html
+    assert "VƯỢT NGƯỠNG" in html and "chạm ngưỡng high-water sau 5 ngày theo catalog" in html
     assert not any(f"</svg>{t}</span>" in html for t in OLD_LABELS + ("Đạt",))     # a pill is a level; the old word survives only as the reason line
     ws = load_workbook(io.BytesIO(excel_backup.build_backup_xlsx(rep, [], [], "Tất cả")))["Storage"]
     cells = {c.value for row in ws.iter_rows() for c in row if c.value is not None}
-    assert "VƯỢT NGƯỠNG — đầy sau 5 ngày theo catalog" in cells
+    assert "VƯỢT NGƯỠNG — chạm ngưỡng high-water sau 5 ngày theo catalog" in cells
 
 
 def test_headline_names_the_pool_by_its_level():
     rep = _demo_rep(30)
-    k = {**rep["kpis"], "storageMaxPct": 84.0, "storageMaxName": "msdp-pool-01", "storageMaxLevel": "crit", "storageMaxReason": "đầy sau 5 ngày theo catalog"}
-    assert "disk pool msdp-pool-01 đã dùng 84% (đầy sau 5 ngày theo catalog)" in analysis._headline(k, TH, rep["coverage"], 7)
+    k = {**rep["kpis"], "storageMaxPct": 84.0, "storageMaxName": "msdp-pool-01", "storageMaxLevel": "crit", "storageMaxReason": "chạm ngưỡng high-water sau 5 ngày theo catalog"}
+    assert "disk pool msdp-pool-01 đã dùng 84% (chạm ngưỡng high-water sau 5 ngày theo catalog)" in analysis._headline(k, TH, rep["coverage"], 7)
+
+
+def test_pool_reason_counts_to_high_water_and_says_when_it_is_reached():
+    assert analysis.storage_level(44.0, 0, "UP", TH, "theo catalog") == ("crit", "đã chạm ngưỡng high-water")      # not "đầy sau 0 ngày" at 44 %
+    assert analysis.storage_level(10.0, 0.2, "UP", TH) == ("crit", "chạm ngưỡng high-water sau 1 ngày")
+
+
+def test_pool_incident_key_does_not_change_with_days_or_percent(monkeypatch):
+    from app import inbox
+    from app.database import SessionLocal
+    from app.backup import service
+
+    def key(title, pool="nbu1|msdp-pool-01"):
+        rep = {"kpis": {}, "findings": [{"severity": "critical", "area": "Storage", "entity": "msdp-pool-01", "key": pool, "title": title, "detail": "", "action": ""}]}
+        monkeypatch.setattr(service, "build_summary", lambda *a, **k: rep)
+        with SessionLocal() as db:
+            return [i["alertKey"] for i in inbox.backup_items(db) if "msdp-pool-01" in i["title"]]
+    assert key("Disk pool msdp-pool-01 đã dùng 84%") == key("Disk pool msdp-pool-01 đã dùng 86% — chạm sau 4 ngày") != []
+    assert key("Disk pool msdp-pool-01 đã dùng 84%", "nbu2|msdp-pool-01") != key("Disk pool msdp-pool-01 đã dùng 84%")      # same pool name on another NetBackup
+    assert all(f["key"].endswith(f"|{f['entity']}") for f in _demo_rep(30)["findings"] if f["area"] == "Storage")

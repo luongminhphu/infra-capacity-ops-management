@@ -125,6 +125,7 @@ def _pct(a: float, b: float) -> Optional[float]:
 
 
 def _finding(sev: str, area: str, entity: str, title: str, detail: str, action: str) -> Dict[str, Any]:
+    """An optional "key" added by the caller = the object's stable identity, when the title carries a number that changes (days, %)."""
     return {"severity": sev, "area": area, "entity": entity, "title": title, "detail": detail, "action": action}
 
 
@@ -142,7 +143,8 @@ def storage_level(pct: Optional[float], days_to_full: Optional[float], state: Op
     the days were estimated, e.g. "theo catalog"); shared with the NAS offload what-if. reason None = AN TOÀN."""
     if state == "DOWN":
         return "crit", "pool DOWN"
-    days = f"đầy sau {round(days_to_full)} ngày{' ' + basis if basis else ''}" if days_to_full is not None else ""
+    days = ("" if days_to_full is None else "đã chạm ngưỡng high-water" if days_to_full <= 0
+            else f"chạm ngưỡng high-water sau {max(1, round(days_to_full))} ngày{' ' + basis if basis else ''}")
     for lv, pct_lim, day_lim in (("crit", th.storage_crit_pct, th.storage_days_warn / 2), ("warn", th.storage_warn_pct, th.storage_days_warn)):
         hit = [t for t in ((f"đã dùng {_fmt(pct, 0)}%" if pct is not None and pct >= pct_lim else ""),
                            (days if days_to_full is not None and days_to_full < day_lim else "")) if t]
@@ -478,10 +480,10 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
             dtf = (f"; dự kiến chạm ngưỡng high-water sau ~{fl['daysToHwm']} ngày ({'/'.join(reversed(fl['dateHwm'].split('-')))}"
                    f"{', ước tính từ catalog' if fl['source'] == 'catalog' else ''})") if fl["daysToHwm"] is not None else ""
             what = "đang DOWN" if s["state"] == "DOWN" else f"đã dùng {_fmt(s['usedPct'], 0)}% — {s['levelReason']}"
-            findings.append(_finding("critical" if s["status"] == "crit" else "warning", "Storage", s["name"],
+            findings.append({"key": f"{s['nbuKey']}|{s['name']}", **_finding("critical" if s["status"] == "crit" else "warning", "Storage", s["name"],
                                      f"Disk pool {s['name']} {what}",
                                      f"Còn trống {s['freeTB']} TB{dtf}.",
-                                     "Rà soát retention, image hết hạn chưa dọn, chạy dọn dẹp (image cleanup) hoặc lập kế hoạch mở rộng dung lượng."))
+                                     "Rà soát retention, image hết hạn chưa dọn, chạy dọn dẹp (image cleanup) hoặc lập kế hoạch mở rộng dung lượng.")})
     for j in long_jobs[:10]:
         findings.append(_finding("warning", "Job", j["client"] or j["policy"], f"Job {j['jobId']} {j['kind'].lower()} ({j['ageHours']:.0f} giờ)",
                                  f"Policy {j['policy']}, trạng thái {j['state']}.", "Kiểm tra tài nguyên media server / storage unit và job đang giữ tài nguyên."))

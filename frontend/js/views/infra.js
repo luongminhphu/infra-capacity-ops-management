@@ -634,8 +634,9 @@ async function renderAlertSettings() {
        <span class="field-help">Không chọn kênh nào = gửi tới mọi kênh nhận cảnh báo vận hành.</span>`
     : '';
   mount.innerHTML = `
-    ${chans.length ? '' : uiNote('Chưa có kênh nào (Discord / Teams / Slack / Telegram / email) bật “Nhận cảnh báo vận hành” — thêm ở Cài đặt → Chi phí & nhắc hạn → Kênh thông báo.', 'warn')}
-    <div class="table-scroll" role="region" tabindex="0" aria-label="Quy tắc cảnh báo"><table class="data-table alert-rules">
+    ${chans.length ? '' : uiNote('Chưa có kênh nào (Discord / Teams / Slack / Telegram / email) bật “Nhận cảnh báo vận hành”, nên chưa có cảnh báo nào được gửi.', 'warn')
+      + '<p><button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-spend">Mở Kênh thông báo</button></p>'}
+    <div class="table-scroll table-full"><table class="data-table alert-rules">
       <caption class="sr-only">Quy tắc gửi cảnh báo vận hành theo nguồn</caption>
       <thead><tr><th>Nguồn</th><th>Gửi cảnh báo</th><th>Gửi từ mức</th><th>Kênh</th></tr></thead>
       <tbody>${cfg.rules.map(r => `<tr data-al-row="${esc(r.source)}">

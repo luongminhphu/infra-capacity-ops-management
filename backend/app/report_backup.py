@@ -642,7 +642,7 @@ def _storage_block(b: Dict[str, Any], limit: int = 6) -> Optional[Block]:
     for p in shown:
         cls = p["level"] if p["level"] in STATUS_COLOR else "ok"
         dd, fl = p["daysToFull"], p.get("fill")
-        text = f'{vn(p["usedPct"], 0)}% đã dùng' + (f' · chạm ngưỡng đầy sau {fill_label(fl)}' if fl and fl["daysToHwm"] is not None else
+        text = f'{vn(p["usedPct"], 0)}% đã dùng' + (f' · chạm ngưỡng high-water sau {fill_label(fl)}' if fl and fl["daysToHwm"] is not None else
                                                     "" if fl or dd is None else f' · còn {"hơn 1 năm" if dd > 365 else "khoảng " + vn(dd, 0) + " ngày"} tới ngưỡng đầy')
         rows.append({"name": p["name"], "pct": p["usedPct"], "cls": cls, "text": text})
     marks = tuple(m for m in (shown[0]["warnPct"], shown[0]["critPct"]) if m)
