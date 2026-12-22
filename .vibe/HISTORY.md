@@ -5,7 +5,12 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## DC6 — Email trình thay thiết bị DC từ 5 năm (23/12/2026)
+## OPT — Tối ưu xử lý dữ liệu và kiến trúc (23/12/2026, PR #393, #394, #395)
+**M** Trang Điều hành, job nền, tải trang nhanh hơn mà số liệu không đổi; module bớt dính nhau. Đo trên PostgreSQL 16, 4 vCenter demo, 1.278 VM, 6 tháng lịch sử.
+**QĐ** lịch sử lấy qua `history.daily_latest` (một dòng mỗi ngày VN, chọn trong SQL); snapshot / job backup ghi qua `shared/bulk.insert_rows` (None → mặc định của cột); xoá bảng lớn thì truyền `order=` cột có index; việc nặng CPU (PDF, Excel lớn) qua `shared/workers.run`; mã `?h=` theo từng file; bước job nền khai trong `scheduler._round_steps`, bước lỗi không dừng vòng; chỉ `main` / `routers` được import router (`tests/test_architecture.py`).
+**Mở** (1) chưa đo trên DB thật của HSC; (2) đã cân nhắc, không làm vì lợi ích nhỏ: metric gom bằng SQL (~2 giây CPU / giờ ở worker), `jsonable_encoder`, Excel sổ CI 1,1 giây, đọc metric 30 ngày ở trang Sức khoẻ hạ tầng (~170 ms); (3) 18 import router → router, tên riêng `_sheet_title` / `_write_rows` dùng chéo: sửa khi chạm tới; (4) vCenter demo đầu tiên trên DB trống: `lifecycle.seed_demo` chạy đua (chỉ demo, lần sau tự hết).
+
+## DC6 — Email trình thay thiết bị DC từ 5 năm (23/12/2026, PR #392)
 **M** Tải nháp .eml gửi cấp trên: hiện trạng, đề xuất, danh sách, tham chiếu ISO/IEC 27001:2022, kèm PDF + Excel DC5.
 **QĐ** `dc_aged_mail.py` đọc `aged_report(opex_detail=False)`; nhóm đề xuất = `recommend()["action"]` (một cây với mức ưu tiên của PDF); số cạnh chữ "thay thế" chỉ là nhóm replace; chưa ghép hợp đồng / Dell còn hạn → xác minh, không xin tiền; ICO không gửi; ISO chỉ là tham chiếu; không vào `exports.py`.
 **Mở** (1) chưa thử .eml không có From trên Outlook thật, nhất là New Outlook; (2) kinh phí gõ tay, chưa lấy từ Kế hoạch năm sau; (3) tên mục ISO đối chiếu qua nguồn thứ cấp.
@@ -157,12 +162,7 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 
 ## DR R5 — vLCM chỉ đọc vào Kế hoạch nâng cấp (15/12/2026, PR #351) — QĐ: vLCM chỉ 2 GET, ICO không chạy Check compliance. Chi tiết `git show b531455:.vibe/HISTORY.md`.
 ## DR R4 — Storage policy (SPBM) chỉ đọc (15/12/2026, PR #350) — QĐ: SPBM đúng 5 phương thức chỉ đọc, không `PbmCheck*`. Chi tiết `git show b531455:.vibe/HISTORY.md`.
-## FX-1 — Phân tích & đề xuất Flex Appliance (15/12/2026, PR #349)
-- **M** Trang Backup → Flex Appliance (+ PDF / Excel Flex) có khối *Phân tích & đề xuất* theo node: nhóm lỗi job 14 ngày VN, bằng chứng (pool, linh kiện Flex, hwError), xu hướng 7 vs 7 ngày, disk pool của node + ngày tới HWM, việc nên làm xếp ưu tiên; Ngày đỉnh mở `#/backup/diagnose?day=` (ngày lưu trên hash).
-- **QĐ** Một nguồn số `flex/analyze.py` thuần + `flex/service._analysis` (lỗi → `analysis = None` + log, trang không sập). NB-F1 giữ: phần cứng Flex chỉ là bằng chứng, không đổi nguyên nhân / tin cậy. Job lỗi = leaf backup trên media server của node, `start_time ≥ start − 2 ngày`; nhóm `group_of` × phạm vi như `diagnose`; nguyên nhân `diagnose._cause` với pool HIỆN TẠI → tối đa `current_only`. Xu hướng None khi có ngày thiếu `BackupSyncRun` ok; đề xuất 196 chỉ khi có xu hướng. Pool qua STU → `disk_pool`; cờ `overHwm` / `down` một chỗ, mức theo ngưỡng admin; DOWN ≠ đầy (`DOWN_ACTION` / `FULL_ACTION`). Chỉ số đếm → không cần IP / lọc owner.
-- **FX-2** (chủ SP duyệt 14/12) thêm GET chỉ đọc: Flex `/api/v1/nodes/{n}/health/services` (không `live=`), Flex `/api/v1/tasks`, NBU `/config/hosts` + `/admin/hosts/{uuid}/services` — ghi vào quy tắc 1 cùng PR; chờ mẫu JSON thật (health/hardware 200, health/services), thiếu mẫu thì parser khoan dung, thiếu = "không có tín hiệu".
-- **Mở** (1) index `backup_jobs(nbu_key, parent_job_id)` + gộp hai truy vấn job + `sync_days` distinct (/simplify hoãn); (2) link Ngày đỉnh chưa mang `server`; (3) `storage_table` không fallback catalog; (4) ngưỡng mức nhóm tuyệt đối — chỉnh theo số thật; (5) chập chờn linh kiện (cần lịch sử mức, schema); (6) test biên ngày VN / tiền tố media server; (7) chưa trừ job chạy lại; job lỗi trước khi có media server không vào.
-
+## FX-1 — Phân tích & đề xuất Flex Appliance (15/12/2026, PR #349) — QĐ: một nguồn số `flex/analyze.py`; phần cứng Flex chỉ là bằng chứng (NB-F1). FX-2 chủ sản phẩm đã bỏ. Mở: index `backup_jobs(nbu_key, parent_job_id)`, ngưỡng nhóm tuyệt đối. Chi tiết `git show 8f6bc44:.vibe/HISTORY.md`.
 ## VL — Tra cứu nhanh VM qua Ctrl K (14/12/2026, PR #348) — QĐ: hạng tìm VM: IP chính đúng > tên / IP phụ / hostname đúng > đầu chuỗi > chứa; không route / schema mới. Chi tiết `git show b531455:.vibe/HISTORY.md`.
 ## DR R3 — License vSphere đọc từ vCenter (14/12/2026, PR #347) — QĐ: không cấp `Global.Licenses` (quyền ghi); key không rời `vcenter/licenses.py`, chỉ 5 ký tự cuối. Mở: chưa kiểm vCenter thật; Inbox cho hạn license. Chi tiết `git show a9aa2d9:.vibe/HISTORY.md`.
 ## DR R1–R2 — Dọn rác hệ thống (14/12/2026, PR #345 R1, #346 R2) — Chi tiết `git show d80d58d:.vibe/HISTORY.md`. · GD — Ổ đĩa trong HĐH + giảm RAM thừa (14/12/2026, PR #344) — Chi tiết `git show d80d58d:.vibe/HISTORY.md`.

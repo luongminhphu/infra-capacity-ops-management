@@ -1145,8 +1145,8 @@ def create_capex_from_quote(code: str, request: Request, data: Dict[str, Any] = 
             "coverageYears": data.get("coverageYears") or 0, "startDate": data.get("startDate")}
     if mode == "lines":
         lines = [l for l in _lines(db, q) if l.line_type == "item"]
-        if len(lines) > spend_capex.MAX_ITEMS:
-            _bad(f"Báo giá có {len(lines)} dòng (tối đa {spend_capex.MAX_ITEMS}) — chọn tạo 1 hạng mục tổng.")
+        if len(lines) > capex.MAX_ITEMS:
+            _bad(f"Báo giá có {len(lines)} dòng (tối đa {capex.MAX_ITEMS}) — chọn tạo 1 hạng mục tổng.")
         items = []
         for l in lines:
             amt = _line_vnd(l, q)["amountVnd"]
@@ -1171,7 +1171,7 @@ def create_capex_from_quote(code: str, request: Request, data: Dict[str, Any] = 
     p.code = codes.next_code(db, "capex", p.fiscal_year)
     db.add(p)
     db.flush()
-    spend_capex._apply_items(db, p, items, user, request)
+    capex.apply_items(db, p, items, user, request)
     r.capex_project_id = p.id
     service.audit(db, user, request, "spend.quote.to_capex", code=r.code, capex=p.code, mode=mode, items=len(items))
     spend_capex._commit(db, "Không tạo được mã Capex (trùng do thao tác đồng thời) — thử lại.")

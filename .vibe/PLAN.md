@@ -34,17 +34,17 @@ Trang Điều hành và job nền nhanh hơn ở quy mô HSC, xuất Excel lớn
 - D10 `tests/test_architecture.py`: không module nào ngoài `main` / `routers` import router; hai cạnh đã cắt không quay lại.
 
 # Tiêu chí hoàn thành
-- [ ] OPT-1: JSON history (3 / 6 / 12 tháng × vCenter / cluster × phạm vi), vm-changes, trend, planning giống hệt trước trên PostgreSQL; test SQLite có cluster đổi tên trong ngày, nhiều lần đồng bộ quanh 00:00 giờ VN, cột mặc định khi None; `/executive` 4 yêu cầu cùng lúc ≤ 1,5 giây; INSERT `vm_snapshots` ≤ ceil(n / 1000) mỗi vCenter
-- [ ] OPT-2: file Excel backup mở được, nội dung ô giống trước; `/api/infra/summary` khi đang xuất ≤ 1,3 × lúc rảnh; đổi một file JS thì chỉ URL file đó đổi; `h` sai hoặc `v` cũ → `no-cache`
-- [ ] OPT-3: `test_architecture.py` đạt; vòng đo được giảm từ 171; một bước lỗi thì các bước sau vẫn chạy
-- [ ] mỗi PR: `pytest tests -q`, pyflakes, Gate 2, /simplify, /security-review
+- [x] OPT-1: JSON history (3 / 6 / 12 tháng × vCenter / cluster × phạm vi), vm-changes, trend, planning giống hệt trước trên PostgreSQL; test SQLite có cluster đổi tên trong ngày, nhiều lần đồng bộ quanh 00:00 giờ VN, cột mặc định khi None; `/executive` 4 yêu cầu cùng lúc ≤ 1,5 giây; INSERT `vm_snapshots` ≤ ceil(n / 1000) mỗi vCenter
+- [x] OPT-2: file Excel backup mở được, nội dung ô giống trước; `/api/infra/summary` khi đang xuất ≤ 1,3 × lúc rảnh; đổi một file JS thì chỉ URL file đó đổi; `h` sai hoặc `v` cũ → `no-cache`
+- [x] OPT-3: `test_architecture.py` đạt; vòng đo được giảm từ 171; một bước lỗi thì các bước sau vẫn chạy
+- [x] mỗi PR: `pytest tests -q`, pyflakes, Gate 2, /simplify, /security-review
 
 # Task (mỗi bước một PR)
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |---|---|---|---|---|
 | OPT-1 | D1–D5 | Gate 1 | Cao (số liệu capacity) | done (PR #393) |
-| OPT-2 | D6–D7 | OPT-1 | TB | done |
-| OPT-3 | D8–D10 | OPT-2 | TB | todo |
+| OPT-2 | D6–D7 | OPT-1 | TB | done (PR #394) |
+| OPT-3 | D8–D10 | OPT-2 | TB | done (PR #395) |
 
 # Uỷ quyền merge
 - Chủ sản phẩm, 23/12/2026, trong thread này: "Tự động merge PR vào main mà không cần tôi xác nhận". Áp dụng cho các PR OPT, sau khi pytest đạt và Gate 2 không còn Blocker / Major mở.

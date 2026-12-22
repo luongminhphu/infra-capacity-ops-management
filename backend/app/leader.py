@@ -16,7 +16,7 @@ import logging
 import threading
 import zlib
 from contextlib import contextmanager
-from typing import Iterator, Optional
+from typing import Any, Callable, Dict, Iterator, Optional
 
 from sqlalchemy import text
 
@@ -85,9 +85,13 @@ def _still_held() -> bool:
         return False
 
 
+heartbeat: Optional[Callable[[], Dict[str, Any]]] = None      # set by collectors/scheduler.py; None = no job loop in this process
+
+
 def _jobs_alive() -> bool:
-    from .collectors.scheduler import heartbeat_status
-    hb = heartbeat_status()
+    if heartbeat is None:
+        return True
+    hb = heartbeat()
     return hb.get("reason") == "scheduler_not_started" or bool(hb.get("ok"))
 
 
