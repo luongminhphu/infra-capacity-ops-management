@@ -1,16 +1,20 @@
 """Chi phí hạ tầng theo hệ thống (showback, ICO v2 G9e): report (every signed-in user), unit prices (Chi phí admin), PDF / Excel."""
 import json
+import os
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
+from .. import config, jobruns, observability
+from ..collectors import scheduler
+from ..config import get_settings
 from ..database import get_db
 from ..downloads import attachment
 from ..features import require_feature
 from ..models import AuditLog, User
 from ..scope import OwnerScope, owner_scope_query
-from ..security import get_current_user
+from ..security import get_current_user, require_admin
 from ..showback import service
 from ..spend.roles import require_spend
 
@@ -64,3 +68,22 @@ def reclaim_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depe
     from ..excel_reclaim import build_xlsx
     from ..showback import reclaim as rc
     return attachment(build_xlsx(rc.report(db, osc)), "ICO_Don_rac_he_thong.xlsx")
+
+
+@router.post("/reclaim/scan", status_code=202, summary="Quét ngay file mồ côi trên datastore")
+def scan_datastores(request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """One datastore per opted-in vCenter, in the background (read-only, same limits as the scheduled scan)."""
+    if not any(c.ds_scan for c in get_settings().vmware_vcenters()):
+        raise HTTPException(409, "Chưa vCenter nào bật quét file datastore.")
+    rid = observability.current_request_id() or os.urandom(8).hex()
+    db.add(AuditLog(username=user.username, action="dsfiles.scan", client_ip=request.client.host if request.client else None,
+                    detail=json.dumps({"runId": rid})))
+    db.commit()
+    scheduler.start_dsscan()
+    return {"runId": rid, "deadlineSeconds": config.DSSCAN_BUDGET_SECONDS + 120}
+
+
+@router.get("/reclaim/scan-runs/{run_id}", summary="Tiến độ lượt quét ngay datastore")
+def scan_run(run_id: str, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """run.status `skipped` = another scan holds the lock."""
+    return jobruns.run_state(db, "dsscan", run_id)

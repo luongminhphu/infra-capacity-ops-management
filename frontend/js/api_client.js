@@ -649,6 +649,8 @@
     'savePrices': _apiFn('PUT', '/showback/prices/{year}', ['year'], 'showback.savePrices'),
     'reclaim': _apiFn('GET', '/showback/reclaim', [], 'showback.reclaim'),
     'reclaimXlsx': _apiFn('GET', '/showback/reclaim.xlsx', [], 'showback.reclaimXlsx'),
+    'scanDatastores': _apiFn('POST', '/showback/reclaim/scan', [], 'showback.scanDatastores'),
+    'scanRun': _apiFn('GET', '/showback/reclaim/scan-runs/{run_id}', ['run_id'], 'showback.scanRun'),
     'reportPdf': _apiFn('GET', '/showback/report.pdf', [], 'showback.reportPdf'),
     'reportXlsx': _apiFn('GET', '/showback/report.xlsx', [], 'showback.reportXlsx'),
   };

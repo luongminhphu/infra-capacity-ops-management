@@ -162,16 +162,11 @@ async function retRun() {
   try {
     const { runId } = await api.retention.runNow();
     uiSetStatus(msg, 'Đang dọn…', '');
-    for (let i = 0; i < 300; i++) {
-      await new Promise(r => setTimeout(r, 2000));
-      const st = await api.retention.runStatus(runId);
-      if (!st.done) continue;
-      const ok = st.run.status === 'ok';
-      await renderRetentionSettings();
-      uiSetStatus(msg, ok ? 'Đã dọn xong.' : (st.run.error || 'Không dọn được: đang chạy ở nơi khác hoặc lỗi, xem Nhật ký.'), ok ? 'ok' : 'error');
-      return;
-    }
-    uiSetStatus(msg, 'Vẫn đang dọn; xem lại sau ít phút.', '');
+    const st = await uiFollowRun(() => api.retention.runStatus(runId), 600, 'Vẫn đang dọn; xem lại sau ít phút.');
+    const ok = st.run.status === 'ok';
+    await renderRetentionSettings();
+    uiSetStatus(msg, ok ? 'Đã dọn xong.' : (st.run.error || 'Không dọn được: đang chạy ở nơi khác hoặc lỗi, xem Nhật ký.'), ok ? 'ok' : 'error');
+    return;
   } catch (err) { uiSetStatus(msg, err.message, 'error'); }
   btn.disabled = false;
 }

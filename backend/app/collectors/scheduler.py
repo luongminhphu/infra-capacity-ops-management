@@ -798,16 +798,29 @@ def sleep_seconds(interval: float, ran: float) -> float:
 _dsscan_task: Optional["asyncio.Task[None]"] = None
 
 
-def _dsscan_round(scan_round) -> None:
+def _dsscan_round(manual: bool = False) -> None:
     from .. import leader
+    from ..dsfiles import service as dsfiles_service
     with leader.maintenance_shared():      # a config restore waits for the scan, as for the poll round
-        jobruns.timed("dsscan", scan_round, none_is="skipped")
+        jobruns.timed("dsscan", dsfiles_service.scan_round, None, manual, none_is="skipped", anywhere=manual)
+
+
+def _dsscan_manual() -> None:
+    try:
+        _dsscan_round(manual=True)
+    except Exception:  # noqa: BLE001 — recorded in job_runs by timed()
+        logger.exception("Manual datastore file scan failed")
+
+
+def start_dsscan() -> None:
+    """"Quét ngay" on any pod, in a daemon thread; the "leader-step" lock of timed() keeps it off a scheduled scan.
+    The copied context gives its job_runs row the request id as run_id."""
+    threading.Thread(target=contextvars.copy_context().run, args=(_dsscan_manual,), name="dsscan-manual", daemon=True).start()
 
 
 async def _run_dsscan() -> None:
-    from ..dsfiles import service as dsfiles_service
     try:       # orphaned datastore files (R2): one datastore per opted-in vCenter; recorded in job_runs
-        await asyncio.to_thread(_dsscan_round, dsfiles_service.scan_round)
+        await asyncio.to_thread(_dsscan_round)
     except Exception:  # noqa: BLE001
         logger.exception("Datastore file scan failed")
 

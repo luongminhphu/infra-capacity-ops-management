@@ -1,4 +1,5 @@
 """R2-2b: datastore file scan service — pick / claim / store / prune / rows / scan_round (SQLite, fake client)."""
+import contextlib
 import datetime as dt
 import json
 from types import SimpleNamespace as NS
@@ -9,9 +10,9 @@ from app.config import VCenterConfig
 from app.database import SessionLocal
 from app.dsfiles import service
 from app.dsfiles.models import WHOLE, DsFileFinding, DsScanState
-from app.models import DatastoreState
+from app.models import AuditLog, DatastoreState
 from app.vcenter import dsfiles as client
-from test_spend_opex import app_  # noqa: F401  (fixture: schema)
+from test_spend_opex import _login, admin, app_  # noqa: F401  (fixtures)
 
 NOW = dt.datetime(2026, 12, 14, 8, 0)
 FILE = {"folder": "[d1] vm1/", "name": "old-flat.vmdk", "sizeBytes": 2 * 1024 ** 3, "modified": "2026-01-01T00:00:00Z"}
@@ -216,3 +217,83 @@ def test_shared_lun_of_a_switched_off_vcenter_and_unsynced_vcenter(db, monkeypat
     db.commit()
     service.scan_round(NOW)
     assert calls == [] and db.query(DsScanState).filter_by(ds_key=WHOLE).one().note == service.UNSYNCED
+
+
+def test_manual_scan_ends_the_no_permission_rest(db, monkeypatch):
+    db.add_all([_ds("dv1", "a"), _ds("dv1", "b")])
+    db.commit()
+    _settings(monkeypatch, _cfg())
+    monkeypatch.setattr(service.leader, "is_leader", lambda: False)       # a web pod is never the leader
+    _fake(monkeypatch, exc=client.DsScanNoPermission("x"))
+    assert service.scan_round(NOW, manual=True)["errors"] == 1
+    later = NOW + dt.timedelta(minutes=5)
+    calls = _fake(monkeypatch)
+    monkeypatch.setattr(service.leader, "is_leader", lambda: True)
+    assert service.scan_round(later)["scanned"] == 0                      # the schedule still rests a day
+    monkeypatch.setattr(service.leader, "is_leader", lambda: False)
+    assert service.scan_round(later, manual=True) == {"scanned": 1, "findings": 1, "errors": 0}
+    assert calls == [("dv1", "a", "running")]                             # the refused datastore first, before "b"
+    db.expire_all()
+    assert db.query(DsScanState).filter_by(ds_key=WHOLE).count() == 0
+    assert service.status(db, [_cfg()], later)[0]["note"] is None         # the old reason is gone
+    assert [service.scan_round(later, manual=True)["scanned"] for _ in range(3)] == [1, 0, 0]     # "b", then nothing is due
+    db.expire_all()
+    assert {f.seen_count for f in db.query(DsFileFinding)} == {1}         # clicking again never makes files show early
+    assert service.rows(db, ["dv1"], later) == []
+
+
+def test_manual_scan_keeps_timeout_error_and_unscannable_rests(db, monkeypatch):
+    db.add_all([_ds("dv1", "a"), _ds("dv1", "b")])
+    db.commit()
+    _settings(monkeypatch, _cfg())
+    _fake(monkeypatch, exc=client.DsScanTimeout("quá giờ"))
+    service.scan_round(NOW, manual=True)
+    calls = _fake(monkeypatch)
+    service.scan_round(NOW + dt.timedelta(hours=2), manual=True)
+    assert calls == []                                                    # the abandoned Task may still run
+    db.query(DsScanState).delete()
+    db.query(DatastoreState).delete()
+    db.add_all([_ds("dv1", "s", naa="naa.shared"), _ds("dv2", "s2", naa="naa.shared")])
+    db.commit()
+    _settings(monkeypatch, _cfg("dv1"), _cfg("dv2"), _cfg("dv9", scan=False))
+    service.scan_round(NOW, manual=True)
+    assert calls == [] and {s.note for s in db.query(DsScanState)} == {service.UNSYNCED}
+    db.add(_ds("dv9", "z"))
+    db.add(_ds("dv1", "b"))
+    db.commit()
+    service.scan_round(NOW)                                               # synced now: no day of rest, shared LUN still left out
+    assert [c[:2] for c in calls] == [("dv1", "b")]
+    db.expire_all()
+    assert db.query(DsScanState).filter_by(ds_key=WHOLE).count() == 0
+
+
+def test_scan_now_api(app_, admin, db, monkeypatch):  # noqa: F811
+    import time
+
+    from app.routers import showback
+    db.add(_ds("dv1", "a"))
+    db.commit()
+    url = "/api/showback/reclaim/scan"
+    monkeypatch.setattr(showback, "get_settings", lambda: NS(vmware_vcenters=lambda: [_cfg(scan=False)]))
+    assert admin.post(url).status_code == 409
+    monkeypatch.setattr(showback, "get_settings", lambda: NS(vmware_vcenters=lambda: [_cfg()]))
+    _settings(monkeypatch, _cfg())
+    _fake(monkeypatch)
+
+    def click():
+        start = admin.post(url)
+        assert start.status_code == 202 and start.json()["deadlineSeconds"] > 900
+        for _ in range(100):
+            st = admin.get(f"{url}-runs/{start.json()['runId']}").json()
+            if st["done"]:
+                break
+            time.sleep(0.05)
+        assert db.query(AuditLog).filter(AuditLog.action == "dsfiles.scan", AuditLog.detail.contains(start.json()["runId"])).count() == 1
+        return st["run"]
+    run = click()
+    assert (run["status"], run["trigger"], run["counters"]) == ("ok", "manual", {"scanned": 1, "findings": 1, "errors": 0})
+    monkeypatch.setattr(service.leader, "db_source_lock", lambda kind, key: contextlib.nullcontext(False))   # another pod scans
+    assert click()["status"] == "skipped"
+    assert admin.get(f"{url}-runs/unknown").json() == {"done": False}
+    viewer = _login(app_, "viewer1")
+    assert viewer.post(url).status_code == 403 and viewer.get(f"{url}-runs/x").status_code == 403

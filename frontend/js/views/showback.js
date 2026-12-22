@@ -188,7 +188,30 @@ function sbSystemHtml(d, id) {
 }
 
 /* ---------- Hệ thống & Owner → Dọn rác hệ thống (#/owners/reclaim): showback/reclaim.py ---------- */
-const rcState = { kind: '' };
+const rcState = { kind: '', scanning: false, scanMsg: '', scanKind: '' };
+function rcPaintScan() {
+  const b = $('#rcScanNow');
+  if (!b) return;
+  b.disabled = rcState.scanning;
+  uiSetStatus($('#rcScanMsg'), rcState.scanMsg, rcState.scanKind);
+}
+/* "Quét ngay": one datastore per vCenter in the background; the state lives here because the page redraws meanwhile. */
+async function rcScanNow() {
+  const show = (scanning, scanMsg, scanKind = '') => { Object.assign(rcState, { scanning, scanMsg, scanKind }); rcPaintScan(); };
+  show(true, 'Đang quét một datastore mỗi vCenter, có thể mất vài phút. Có thể rời trang.');
+  try {
+    const run = await api.showback.scanDatastores();
+    const { run: r } = await uiFollowRun(() => api.showback.scanRun(run.runId), run.deadlineSeconds,
+      'Lượt quét chưa báo xong sau thời gian chờ. Tải lại trang sau ít phút để xem kết quả.');
+    const n = r.counters || {};
+    if (r.status === 'skipped') { show(false, 'Đang có lượt quét khác chạy. Chờ vài phút rồi bấm lại.'); return; }
+    if (r.status !== 'ok') show(false, 'Lượt quét bị lỗi. Xem log của ICO.', 'error');
+    else if (n.errors) show(false, `Đã quét ${fmtInt(n.scanned)} datastore, ${fmtInt(n.errors)} vCenter lỗi. Lý do ở cột Ghi chú.`, 'error');
+    else if (n.scanned) show(false, `Đã quét ${fmtInt(n.scanned)} datastore, thấy ${fmtInt(n.findings)} nhóm file nghi mồ côi (hiện ở danh sách sau 2 lượt quét).`, 'ok');
+    else show(false, 'Chưa có datastore nào đến hạn quét. Lý do (nếu có) ở cột Ghi chú.');
+  } catch (err) { show(false, err.message, 'error'); return; }
+  if ($('#rcScanNow')) await renderReclaimView();
+}
 async function renderReclaimView() {
   const mount = $('#reclaimMount');
   if (!mount) return;
@@ -222,7 +245,9 @@ async function renderReclaimView() {
         <thead><tr><th>Hệ thống</th><th class="num">Đề xuất</th><th class="num">Tiết kiệm / tháng</th></tr></thead>
         <tbody>${sys || uiEmptyRow(3, 'Không có đề xuất thu hồi.')}</tbody></table></div></section>
     ${scan ? `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Quét datastore</div>
-      <p class="panel-sub">Mỗi vòng quét một datastore mỗi vCenter; file chỉ hiện sau 2 lượt quét liên tiếp. Thư mục bỏ qua: có đĩa nhưng có dấu hiệu máy khác đang dùng (file mới, swap, khoá).</p></div></div>
+      <p class="panel-sub">Mỗi vòng quét một datastore mỗi vCenter; file chỉ hiện sau 2 lượt quét liên tiếp. Thư mục bỏ qua: có đĩa nhưng có dấu hiệu máy khác đang dùng (file mới, swap, khoá).</p>
+      <p class="muted-sub" id="rcScanMsg" role="status"></p></div>
+      ${uiIsAdmin() ? `<div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" id="rcScanNow"><i data-lucide="scan-search"></i>Quét ngay</button></div>` : ''}</div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Quét datastore"><table class="data-table">
         <thead><tr><th>vCenter</th><th class="num">Đã quét</th><th class="num">Lỗi</th><th class="num">Bỏ qua</th><th class="num">Thiếu quyền</th><th class="num">Thư mục bỏ qua</th><th>Lần quét gần nhất</th><th>Ghi chú</th></tr></thead>
         <tbody>${scan}</tbody></table></div></section>` : ''}
@@ -234,6 +259,9 @@ async function renderReclaimView() {
         <tbody>${rows || uiEmptyRow(5, 'Không có đề xuất.')}</tbody></table></div>
       ${list.length > 1000 ? uiNote(`Đang hiện 1.000 / ${fmtInt(list.length)} dòng lớn nhất — tải Excel để xem đủ.`) : ''}
       <p class="muted-sub">VM tắt lâu / không dùng: toàn bộ chi phí VM; vCPU thừa: phần vCPU vượt mức đủ dùng (tối thiểu 2); snapshot cũ hơn 7 ngày: dung lượng × đơn giá disk; datastore không còn VM: chỉ là ứng viên, không gắn tiền — kiểm replica, content library, ISO trước khi gỡ; file mồ côi (VMDK, delta snapshot, thư mục VM chưa đăng ký): ICO chỉ liệt kê, không xoá; cỡ là tối đa với đĩa thin; chỉ hiện sau 2 lượt quét liên tiếp.</p></section>`;
+  if ($('#rcScanNow')) $('#rcScanNow').onclick = rcScanNow;
+  rcPaintScan();
+  if (!rcState.scanning) rcState.scanMsg = '';      // a result is shown once, not again hours later
   $('#rcKind').onchange = (e) => { rcState.kind = e.target.value; renderReclaimView(); };
   mount.querySelector('[data-rc-dl]').onclick = () => api.showback.reclaimXlsx.download(undefined, 'ICO_Don_rac_he_thong.xlsx');
   const xl = mount.querySelector('[data-rc-xlsx]');

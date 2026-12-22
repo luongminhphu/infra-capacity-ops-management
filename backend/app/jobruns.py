@@ -157,3 +157,10 @@ def out(r) -> Dict[str, Any]:
             "startedAt": r.started_at.replace(microsecond=0).isoformat() + "Z", "durationMs": r.duration_ms,
             "status": r.status, "counters": json.loads(r.counters) if r.counters else None,
             "error": observability.mask_infra(r.error) if r.error else None}
+
+
+def run_state(db, job: str, run_id: str) -> Dict[str, Any]:
+    """Progress of one background run started by a request: done when its row is written (readable from any pod)."""
+    from .models import JobRun
+    r = db.query(JobRun).filter(JobRun.run_id == run_id, JobRun.job == job).order_by(JobRun.id.desc()).first()
+    return {"done": True, "run": out(r)} if r else {"done": False}
