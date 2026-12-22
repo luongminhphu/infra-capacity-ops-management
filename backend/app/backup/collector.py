@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from .. import data_access
 from ..config import NetBackupConfig, Settings, get_settings
 from ..models import BackupJob, BackupPolicySnapshot, BackupStorageSnapshot, BackupSyncRun, BackupTryLog
+from ..shared.bulk import insert_rows
 from . import analysis
 from . import client as nbu_client
 from . import status_codes as nbu_status
@@ -110,7 +111,7 @@ def _insert_new_jobs(db: Session, key: str, new_rows: List[Dict[str, Any]]) -> N
     only the savepoint and write the batch again as insert-or-update, so the sync goes on."""
     try:
         with db.begin_nested():
-            db.execute(insert(BackupJob), new_rows)
+            insert_rows(db, BackupJob, new_rows)
         return
     except IntegrityError:
         logger.warning("NetBackup %s: %d new jobs collided with rows written by another sync; retrying as updates",
@@ -132,7 +133,7 @@ def _insert_new_jobs(db: Session, key: str, new_rows: List[Dict[str, Any]]) -> N
     for r in missing:                     # one savepoint per row: a second collision is just skipped
         try:
             with db.begin_nested():
-                db.execute(insert(BackupJob), [r])
+                insert_rows(db, BackupJob, [r])
         except IntegrityError:
             logger.warning("NetBackup %s: job %s written concurrently; kept the other writer's row", key, r["job_id"])
 
