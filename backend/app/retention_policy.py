@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from sqlalchemy import Date, func, text
 from sqlalchemy.orm import Session
 
-from .collectors.retention import delete_chunked, months_ago
+from .collectors.retention import delete_chunked, months_ago, thin_victims
 from .config import get_settings
 from .models import AppSetting
 
@@ -78,6 +78,11 @@ def _hw(_db=None):
     return [(HwAlert, HwAlert.at, ())]
 
 
+def _ep_alert(_db=None):
+    from .endpoint.models import EpAlert
+    return [(EpAlert, EpAlert.raised_at, ())]
+
+
 def _backup(_db=None):
     from .models import BackupJob
     return [(BackupJob, BackupJob.start_time, ())]
@@ -114,11 +119,14 @@ def _s(attr: str, fallback: int) -> Callable[[], int]:
 
 SPECS: Tuple[Spec, ...] = (
     Spec("snapshots", "Lịch sử kiểm kê vCenter / Proxmox / Nutanix", GROUPS[0], "tháng", _s("snapshot_retention_months", 6), 1, 120,
-         _snapshots, note="Luôn giữ lần đọc tốt mới nhất của mỗi nguồn.", job="retention", counter="snapshot_runs",
+         _snapshots, note="Luôn giữ lần đọc tốt mới nhất của mỗi nguồn.", job="retention", counter="aged_runs",
          keep=_keep_newest_runs, will_unit="lần đọc (kèm dòng VM / host)"),
+    Spec("snapshots_full", "Lịch sử kiểm kê giữ đủ mọi lần đọc", GROUPS[0], "ngày", _s("snapshot_full_days", 14), 0, 60,
+         _snapshots, note="Cũ hơn: giữ 1 lần đọc mỗi 6 giờ. 0 = không thưa.", job="retention", counter="thinned_runs",
+         will_unit="lần đọc (kèm dòng VM / host)"),
     Spec("metrics_raw", "Số đo thô (chuỗi thời gian)", GROUPS[0], "ngày", _s("metrics_raw_days", 7), 2, 90, _metric_raw,
          job="metrics", counter="purgedRaw"),
-    Spec("metrics_hourly", "Số đo gộp theo giờ", GROUPS[0], "ngày", _s("metrics_hourly_days", 90), 7, 730, _rollup("hour"),
+    Spec("metrics_hourly", "Số đo gộp theo giờ", GROUPS[0], "ngày", lambda: max(35, _s("metrics_hourly_days", 45)()), 35, 730, _rollup("hour"),
          job="metrics", counter="purgedHour"),
     Spec("metrics_daily", "Số đo gộp theo ngày", GROUPS[0], "ngày", _s("metrics_daily_days", 1095), 90, 3650, _rollup("day"),
          note="Dùng cho dự báo đầy và xu hướng nhiều năm.", job="metrics", counter="purgedDay"),
@@ -130,6 +138,8 @@ SPECS: Tuple[Spec, ...] = (
          note="Sự cố (incident) giữ mãi, không bị xoá.", job="retention", counter="ops_event"),
     Spec("change_log", "Nhật ký thay đổi", GROUPS[2], "tháng", lambda: 13, 12, 120, _changes, iso=True,
          job="retention", counter="change_log"),
+    Spec("ep_alert", "Cảnh báo Sophos Central", GROUPS[2], "tháng", lambda: 13, 1, 120, _ep_alert,
+         job="retention", counter="ep_alert"),
     Spec("correlation", "Lịch sử IP và finding đối soát", GROUPS[2], "tháng", lambda: 13, 12, 120, _correlation, iso=True,
          job="retention", counter="ip_binding"),
     Spec("app_logs", "Nhật ký ứng dụng và hiệu năng request", GROUPS[3], "ngày", _s("obs_retention_days", 30), 1, 365, _simple("AppLog", "at")),
@@ -149,6 +159,9 @@ def cutoff(spec: Spec, value: int, now: Optional[dt.datetime] = None) -> dt.date
     return months_ago(now, value) if spec.unit == "tháng" else now - dt.timedelta(days=value)
 
 
+_warned: set = set()
+
+
 def overrides(db: Session) -> Dict[str, int]:
     """Admin-set values within [min, max] — one query for every kind."""
     out: Dict[str, int] = {}
@@ -157,9 +170,14 @@ def overrides(db: Session) -> Dict[str, int]:
         try:
             n = int(v)
         except (TypeError, ValueError):
-            continue
-        if spec and spec.min <= n <= spec.max:
+            n = None
+        if spec and n is not None and spec.min <= n <= spec.max:
             out[spec.key] = n
+        elif spec and spec.key == "snapshots_full":   # thinning cannot be undone: a broken override turns it off, not on
+            if v not in _warned:
+                _warned.add(v)
+                logger.warning("Retention: unreadable %s%s = %r, thinning off", PREFIX, spec.key, v)
+            out[spec.key] = 0
     return out
 
 
@@ -200,11 +218,17 @@ def _estimate(db: Session, model) -> Optional[int]:
     return int(n) if n is not None and n >= 0 else None
 
 
-def scan(db: Session, spec: Spec, value: int, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+def scan(db: Session, spec: Spec, value: int, now: Optional[dt.datetime] = None,
+         months: Optional[int] = None) -> Dict[str, Any]:
     """rows / oldest / willDelete for one kind with `value`. willDelete counts only `col < cutoff` (index range);
     value ≤ 0 (purge turned off by the environment) deletes nothing. Raises on statement timeout."""
     _limit_time(db)
     disabled = value <= 0
+    if spec.key == "snapshots_full":   # same pick as the purge; rows / oldest belong to the "snapshots" line
+        months = values(db)["snapshots"] if months is None else months    # caller passes the month value being saved
+        floor = months_ago(now or dt.datetime.utcnow(), months) if months > 0 else None
+        will = 0 if disabled or floor is None else len(thin_victims(db, value, now, floor))
+        return {"rows": None, "oldest": None, "willDelete": will, "disabled": disabled}
     cut = None if disabled else cutoff(spec, value, now)
     rows, will, oldest = 0, 0, None
     for model, col, filters in spec.targets(db):
@@ -268,7 +292,7 @@ def report(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
         item = {"key": s.key, "label": s.label, "group": s.group, "unit": s.unit, "value": vals[s.key], "default": s.default(),
                 "min": s.min, "max": s.max, "custom": s.key in ov, "isoNote": ISO_NOTE if s.iso else None, "note": s.note or None,
                 "rows": None, "oldest": None, "willDelete": None, "disabled": vals[s.key] <= 0, "willUnit": s.will_unit,
-                "sizeBytes": sum(sizes.get(t, 0) for t in _tables(s, db)) if sizes else None}
+                "sizeBytes": sum(sizes.get(t, 0) for t in _tables(s, db)) if sizes and s.key != "snapshots_full" else None}
         try:
             st = scan(db, s, vals[s.key], now)
             item.update(rows=st["rows"], oldest=st["oldest"].replace(microsecond=0).isoformat() + "Z" if st["oldest"] else None,
@@ -280,8 +304,9 @@ def report(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
             at, counters = runs.get(s.job, (None, {}))
             item["lastPurgeAt"] = at.replace(microsecond=0).isoformat() + "Z" if at else None
             item["lastPurgeCount"] = counters.get(s.counter) if at else None
+            item["lastPurgeMore"] = bool(at and counters.get("more"))
         else:
-            item["lastPurgeAt"], item["lastPurgeCount"] = None, None
+            item["lastPurgeAt"], item["lastPurgeCount"], item["lastPurgeMore"] = None, None, False
         items.append(item)
     return {"items": items, "groups": list(GROUPS), "databaseBytes": total}
 
@@ -308,15 +333,16 @@ def purge_page_flow(db: Session, value: int, now: Optional[dt.datetime] = None) 
     return delete_chunked(db, PageFlow, PageFlow.day < cutoff(BY_KEY["page_flow"], value, now).date()) if value > 0 else 0
 
 
-def purge_simple(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
-    """Kinds that have no purge of their own at poll time: AI runs and the report archive (chunked)."""
-    from .models import AiRun, ReportArchive
-    vals = values(db)
-    now = now or dt.datetime.utcnow()
+def purge_report_archive(db: Session, value: int, now: Optional[dt.datetime] = None) -> int:
     from . import report_archive
-    return {"ai_runs": delete_chunked(db, AiRun, AiRun.created_at < cutoff(BY_KEY["ai_runs"], vals["ai_runs"], now)),
-            "report_archive": report_archive.delete_where(
-                db, ReportArchive.created_at < cutoff(BY_KEY["report_archive"], vals["report_archive"], now))}
+    from .models import ReportArchive
+    return report_archive.delete_where(db, ReportArchive.created_at < cutoff(BY_KEY["report_archive"], value, now))
+
+
+def purge_ai_runs(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, int]:
+    """AI runs only for the admin button: the daily pass leaves them to ai_platform.alert_if_needed."""
+    from .models import AiRun
+    return {"ai_runs": delete_chunked(db, AiRun, AiRun.created_at < cutoff(BY_KEY["ai_runs"], get(db, "ai_runs"), now))}
 
 
 def run_now() -> Optional[Dict[str, Any]]:
@@ -329,8 +355,10 @@ def run_now() -> Optional[Dict[str, Any]]:
         if not mine:
             return None
         counts: Dict[str, Any] = dict(retention.purge_all(db))
-        counts.update(purge_simple(db))
-        counts.update(metrics.purge_metrics(db))
+        counts.update(purge_ai_runs(db))
+        counts.update(metrics.purge_metrics(db, budget_s=None))
         db.commit()
+        if counts.get("more"):              # the 60 s budget ran out: the next poll goes on instead of tomorrow
+            retention._last_purge = None
         observability.purge_old()
     return counts

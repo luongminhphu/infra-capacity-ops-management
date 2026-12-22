@@ -244,7 +244,7 @@ class Settings(BaseSettings):
 
     # ---- Time series (app/metrics.py): raw points → hourly → daily ----
     metrics_raw_days: int = Field(default=7)
-    metrics_hourly_days: int = Field(default=90)
+    metrics_hourly_days: int = Field(default=45)    # min 35 in retention_policy: an older stored override < 35 is ignored (default used)
     metrics_daily_days: int = Field(default=1095)
 
     # ---- Observability (app logs + request / SQL timing kept by the app itself) ----
@@ -344,6 +344,10 @@ class Settings(BaseSettings):
     # vCenter snapshot history (runs, hosts, VMs, cluster aggregates, findings) older than this
     # many months is purged once a day; the latest successful run per vCenter is always kept. 0 = keep all.
     snapshot_retention_months: int = Field(default=6)
+    # Snapshot runs older than this many days are thinned to one good run per 6-hour VN window. 0 = no thinning.
+    snapshot_full_days: int = Field(default=14)
+    # Usable GiB of the PostgreSQL volume (WAL already subtracted), a plain number; empty / wrong form = not declared.
+    db_volume_gb: str = ""
 
     # Compliance / overcommit default thresholds (mirrors the original client-side policy)
     cpu_overcommit_max: float = 6.0

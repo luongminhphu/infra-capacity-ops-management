@@ -1283,7 +1283,7 @@ Menu **Vận hành → Sức khoẻ hạ tầng**. Đọc trong cùng phiên vCe
 `Datastore.summary` / `host`, `VirtualMachine.snapshot` (+ `layoutEx` chỉ cho VM đang có snapshot), `rootFolder.triggeredAlarmState`
 (+ tên alarm), `HostSystem.runtime.healthSystemRuntime`. Role **Read-Only** mặc định của vCenter là đủ. Lưu *trạng thái hiện tại*
 theo từng vCenter (thay mới mỗi lần đồng bộ; đọc lỗi thì giữ trạng thái cũ, không coi là "hết alarm"); dung lượng datastore còn
-được ghi vào chuỗi thời gian (thô 7 ngày → theo giờ 90 ngày → theo ngày 3 năm) để vẽ xu hướng và dự báo.
+được ghi vào chuỗi thời gian (thô 7 ngày → theo giờ 45 ngày → theo ngày 3 năm) để vẽ xu hướng và dự báo; biểu đồ 46 – 90 ngày dùng trung bình ngày nên đỉnh bị làm phẳng.
 
 | Tab | Nội dung | Mức (4 mức chuẩn) |
 |---|---|---|
@@ -3960,15 +3960,17 @@ App đếm đường đi giữa các trang (từ trang nào, đến trang nào, 
 
 **Biến môi trường chỉ là giá trị mặc định** (ví dụ `SNAPSHOT_RETENTION_MONTHS`, `METRICS_RAW_DAYS`); giá trị đặt trên giao diện (bảng
 `app_settings`, khoá `retention.<loại>`) thắng. Xoá giá trị đặt tay không có nút riêng: đặt lại đúng giá trị mặc định. Đổi thời gian lưu trữ sau khi rollout xong (khi pod cũ và mới còn chạy song song, pod cũ vẫn dọn theo giá trị cũ).
-Giá trị ≤ 0 đặt bằng biến môi trường nghĩa là tắt dọn (trang hiện “Không dọn”). Số đo thô tối thiểu 2 ngày; biểu đồ tự chọn tầng số đo mịn nhất mà dữ liệu thật phủ được cửa sổ.
+Giá trị ≤ 0 đặt bằng biến môi trường nghĩa là tắt dọn (trang hiện “Không dọn”; riêng *Lịch sử kiểm kê giữ đủ mọi lần đọc* hiện “Không thưa”). Số đo thô tối thiểu 2 ngày; biểu đồ tự chọn tầng số đo mịn nhất mà dữ liệu thật phủ được cửa sổ.
 
 | Nhóm | Loại dữ liệu | Mặc định | Tối thiểu – tối đa |
 |---|---|---|---|
 | Kiểm kê & hiệu năng | Lịch sử kiểm kê vCenter / Proxmox / Nutanix (luôn giữ lần đọc tốt mới nhất mỗi nguồn) | 6 tháng | 1 – 120 tháng |
 | | Số đo thô | 7 ngày | 2 – 90 ngày |
-| | Số đo gộp theo giờ | 90 ngày | 7 – 730 ngày |
+| | Lịch sử kiểm kê giữ đủ mọi lần đọc (xem *Thưa lịch sử kiểm kê*) | 14 ngày | 0 – 60 ngày (0 = không thưa) |
+| | Số đo gộp theo giờ | 45 ngày | 35 – 730 ngày |
 | | Số đo gộp theo ngày | 1.095 ngày | 90 – 3.650 ngày |
 | | Cảnh báo phần cứng Dell OME | 13 tháng | 1 – 120 tháng |
+| | Cảnh báo Sophos Central | 13 tháng | 1 – 120 tháng |
 | Backup | Job / lần đồng bộ NetBackup | 183 ngày | 30 – 1.095 ngày |
 | Sự kiện & đối soát (bằng chứng ISO 27001) | Sự kiện hạ tầng (sự cố giữ mãi) | 13 tháng | **12** – 120 tháng |
 | | Nhật ký thay đổi | 13 tháng | **12** – 120 tháng |
@@ -3980,6 +3982,33 @@ Giá trị ≤ 0 đặt bằng biến môi trường nghĩa là tắt dọn (tra
 | | Kho báo cáo PDF (mỗi người tối đa 100 bản) | 400 ngày | 30 – 1.825 ngày |
 
 Loại bằng chứng ISO bị chặn dưới mức tối thiểu (API trả 422). Nhật ký ứng dụng và bảng hiệu năng request dùng chung một thời hạn.
+
+**Thưa lịch sử kiểm kê.** Lần đọc kiểm kê cũ hơn mốc đầu ngày (giờ VN) của *N ngày trước* (mặc định 14) chỉ giữ **một lần đọc mỗi khung
+6 giờ giờ VN** (00–06, 06–12, 12–18, 18–24) cho mỗi nguồn, ưu tiên lần đọc có dữ liệu cluster; luôn giữ lần đọc tốt mới nhất và lần nhập tay.
+Hệ quả: sau 14 ngày, biểu đồ lịch sử, hệ số *dùng thật* của Kế hoạch năm sau và việc chấm phiếu cấp VM (X07) chỉ còn độ mịn 6 giờ;
+phần đã xoá **không lấy lại được**. Hai cách tắt: đặt 0 ở dòng này trên trang, hoặc `SNAPSHOT_FULL_DAYS=0` trong ConfigMap *trước khi*
+cập nhật image. Giá trị đặt tay hỏng (không đọc được, ngoài 0 – 60) được coi là tắt. `SNAPSHOT_RETENTION_MONTHS=0` tắt luôn thưa.
+
+**Cảnh báo dung lượng CSDL.** Mỗi ngày một lần (bước `dbsize`, ở pod leader, trước lượt dọn) ICO đo tổng dung lượng CSDL và 15 bảng lớn nhất
+trên PostgreSQL; trang hiện số đo gần nhất, biểu đồ 90 ngày, bảng lớn nhất kèm % dòng chết, các cảnh báo đang mở và ngưỡng chỉnh được.
+Năm điều kiện (nguồn Inbox *Cơ sở dữ liệu*, chỉ admin thấy; kênh gửi và mức tối thiểu — mặc định từ THEO DÕI — chỉnh ở Cài đặt → Cảnh báo):
+1. Tổng CSDL / dung lượng volume: THEO DÕI ≥ 70 %, CẢNH BÁO ≥ 80 %, VƯỢT NGƯỠNG ≥ 90 % (ngưỡng chỉnh được). Chưa khai volume thì chỉ nhắc khai.
+2. Dự báo chạm ngưỡng vượt trong < 30 ngày (CẢNH BÁO) hoặc < 90 ngày (THEO DÕI), cần ≥ 7 điểm ngày.
+3. Một bảng tăng quá *Bảng tăng nhanh* % trong 7 ngày và lớn hơn *Bảng tối thiểu* MB (kèm loại lưu trữ liên quan).
+4. Autovacuum chậm: bảng có > 20 % và > 1 triệu dòng chết qua 3 lần đo liên tiếp.
+5. Job `retention` / `metrics` không có lần chạy thành công trong 48 giờ, hoặc lượt dọn nào trong 72 giờ qua cũng còn dữ liệu quá hạn.
+
+Lần đo gần nhất cũ hơn 48 giờ (đo lỗi, thiếu quyền đọc `pg_stat_user_tables`) thì có thêm mục CẢNH BÁO *Không đo được dung lượng cơ sở dữ liệu*.
+Bảng mới lọt vào top 15 chỉ được xét *tăng nhanh* sau khoảng 7 ngày (cần điểm gốc). Lên VƯỢT NGƯỠNG thì kênh nhận cảnh báo mới kèm “Đã hết” của mức cũ.
+
+Dung lượng volume là số GiB dùng được mà admin khai (ô *Dung lượng volume*; để trống thì lấy biến `DB_VOLUME_GB` trong ConfigMap (Docker Compose: `.env`) — chỉ số, đã trừ
+chỗ cho WAL, mẫu `19` cho PVC 20Gi). ICO không đọc được đĩa của máy chủ PostgreSQL.
+
+**Thu nhỏ file sau khi dọn.** Xoá dòng không làm file nhỏ lại: PostgreSQL chỉ tái dùng chỗ trống. Muốn trả chỗ cho hệ điều hành, chạy tay
+trong giờ thấp điểm: `kubectl -n <namespace> exec -it ico-postgres-0 -- psql -U <user> <database>` (tên user / database lấy từ ConfigMap, không dán mật khẩu vào lệnh), rồi
+`VACUUM (FULL, ANALYZE) vm_snapshots;` cho từng bảng lớn. `VACUUM FULL` **khoá bảng** (ICO ghi / đọc bảng đó bị chờ) và cần chỗ trống ≈ kích thước
+bảng; nếu đã cài `pg_repack` thì dùng nó (không khoá lâu). Kiểm tra dung lượng trước / sau bằng khung *Cảnh báo dung lượng CSDL*
+(số đo cập nhật sau lần đo hằng ngày kế tiếp).
 
 ## Cài đặt: bật / tắt tính năng và logo màn hình đăng nhập
 

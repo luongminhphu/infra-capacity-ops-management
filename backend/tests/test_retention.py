@@ -80,7 +80,7 @@ def test_purge_deletes_older_than_36_months_keeps_newer_and_latest():
 def test_maybe_purge_runs_once_a_day(monkeypatch):
     calls = []
     monkeypatch.setattr(retention, "_last_purge", None)
-    monkeypatch.setattr(retention, "purge_snapshots", lambda db, months, now: calls.append(now) or {"snapshot_runs": 0})
+    monkeypatch.setattr(retention, "purge_snapshots", lambda db, months, now, **kw: calls.append(now) or {"snapshot_runs": 0})
     assert retention.maybe_purge(36, NOW) is not None
     assert retention.maybe_purge(36, NOW + dt.timedelta(hours=23)) is None
     assert retention.maybe_purge(36, NOW + dt.timedelta(hours=25)) is not None
@@ -123,3 +123,66 @@ def test_ensure_schema_restores_model_indexes_on_old_tables():
     assert "ix_contracts_status" in {i["name"] for i in insp.get_indexes("contracts")}
     assert "ix_contract_payment_status_due" in {i["name"] for i in insp.get_indexes("contract_payments")}
     assert "ix_snapshot_runs_started_at" in {i["name"] for i in insp.get_indexes("snapshot_runs")}
+
+
+# ---- thinning to one good run per 6-hour VN window -------------------------------------------------
+def _bulk_runs(db, key, starts, source="live", status="ok"):
+    runs = [SnapshotRun(vcenter_key=key, source=source, status=status, started_at=s, finished_at=s) for s in starts]
+    db.add_all(runs)
+    db.flush()
+    for r in runs:
+        db.add(VmSnapshot(run_id=r.id, vcenter_key=key, captured_at=r.started_at, cluster="C1", vm="vm0"))
+    db.commit()
+    return [r.id for r in runs]
+
+
+def test_thin_keep_windows_and_edge_cases():
+    cutoff = dt.datetime(2026, 10, 31, 17, 0)               # 00:00 VN of 1 Nov
+    hours = [dt.datetime(2026, 10, 1) + dt.timedelta(hours=h) for h in range(24 * 30)]      # 1..30 Oct UTC
+    runs, i = [], 0
+    for src in ("a", "b"):
+        for h in hours:
+            i += 1
+            runs.append((i, src, "live", "ok", h))
+    keep = retention.thin_keep(runs, cutoff)
+    # per source: 1 Oct 07:00 VN (3 windows) + 29 full VN days (2-30 Oct) x 4 + 31 Oct 00-06 and 06-12 (last run 06:00 VN)
+    assert len(keep) == 2 * (3 + 29 * 4 + 2)
+    # 22:59 UTC = 05:59 VN (window 00-06 of the next VN day); 23:00 UTC = 06:00 VN (window 06-12)
+    d = dt.datetime(2026, 10, 10)
+    sample = [(1, "x", "live", "ok", d + dt.timedelta(hours=22, minutes=59)), (2, "x", "live", "ok", d + dt.timedelta(hours=23)),
+              (3, "x", "live", "ok", d + dt.timedelta(hours=23, minutes=30))]
+    assert retention.thin_keep(sample, cutoff) == {1, 2}    # 1 = 00-06 window, 2 + 3 share 06-12 (2 is earlier)
+    assert retention.thin_keep(sample, cutoff, full={1, 3}) == {1, 3}     # 2 stored no cluster rows: 3 stands for 06-12
+    # import kept, error run at window start dropped and the next ok run kept, run >= cutoff not in the set
+    s = dt.datetime(2026, 10, 10, 0)
+    mixed = [(1, "x", "import", "ok", s), (2, "x", "import", "error", s), (3, "x", "live", "error", s),
+             (4, "x", "live", "ok", s + dt.timedelta(minutes=30)), (5, "x", "live", "ok", s + dt.timedelta(minutes=40)),
+             (6, "x", "live", "ok", cutoff)]
+    assert retention.thin_keep(mixed, cutoff) == {1, 2, 4}
+
+
+def test_purge_thins_to_four_runs_a_day():
+    db = SessionLocal()
+    try:
+        start = dt.datetime(2026, 10, 16)                   # 07:00 VN
+        hours = [start + dt.timedelta(hours=h) for h in range(24 * 30)]                    # to 14 Nov 23:00 UTC
+        ids = {k: _bulk_runs(db, k, hours) for k in ("vc-thin-a", "vc-thin-b")}
+        imp = _bulk_runs(db, "vc-thin-a", [dt.datetime(2026, 10, 20, 5)], source="import")[0]
+        dead = _bulk_runs(db, "vc-thin-dead", [dt.datetime(2026, 9, 1, h) for h in (0, 1, 2)])
+        # cutoff = 00:00 VN of 1 Nov = 31 Oct 17:00 UTC: 343 recent runs + (3 + 15 x 4) thinned = 406 per source
+        counts = retention.purge_snapshots(db, 6, now=NOW, chunk=50, pause_s=0, full_days=14)
+        db.expire_all()
+        for k, rids in ids.items():
+            assert db.query(SnapshotRun).filter(SnapshotRun.id.in_(rids)).count() == 406
+        assert counts["thinned_runs"] >= 2 * (720 - 406) and counts["more"] == 0
+        assert db.get(SnapshotRun, imp) is not None
+        assert [r for r in dead if _exists(db, r)] == [dead[0], dead[2]]      # earliest of the window + newest good run
+        gone = [r for r in ids["vc-thin-a"] if not _exists(db, r)]
+        assert db.query(VmSnapshot).filter(VmSnapshot.run_id.in_(gone)).count() == 0
+        assert db.query(VmSnapshot).filter(VmSnapshot.run_id.in_(ids["vc-thin-a"])).count() == 406
+        # idempotent; full_days=0 deletes nothing; zero budget reports more
+        assert retention.purge_snapshots(db, 6, now=NOW, pause_s=0, full_days=14)["thinned_runs"] == 0
+        assert retention.purge_snapshots(db, 6, now=NOW + dt.timedelta(days=30), pause_s=0, full_days=0)["thinned_runs"] == 0   # shared test DB: other tests may own old runs
+        assert retention.purge_snapshots(db, 6, now=NOW + dt.timedelta(days=30), budget_s=-1, pause_s=0, full_days=14)["more"] == 1
+    finally:
+        db.close()

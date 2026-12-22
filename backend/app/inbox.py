@@ -32,7 +32,7 @@ SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh m�
     "datastore": "Datastore", "guestdisk": "Ổ đĩa trong HĐH", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint", "agents": "Tuân thủ agent",
     "hardware": "Máy chủ", "backup": "Backup", "flex": "Flex Appliance", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
-    "spend": "Ngân sách & hợp đồng", "storage_blob": "Kho file"}
+    "spend": "Ngân sách & hợp đồng", "storage_blob": "Kho file", "database": "Cơ sở dữ liệu"}
 CACHE_SECONDS = 60
 MAX_PER_SOURCE = 60
 PUSH_LEVEL_PCT = 90.0
@@ -576,6 +576,11 @@ def blob_items(db: Session) -> List[Dict[str, Any]]:
     return out
 
 
+def database_items(db: Session) -> List[Dict[str, Any]]:
+    from . import db_health
+    return db_health.items(db)
+
+
 def contention_items(db: Session) -> List[Dict[str, Any]]:
     """G9c: clusters where ≥ 20 % of the VMs are contended (one item each, the VMs as events), then each VM / host at CẢNH BÁO
     that is not already inside a cluster item."""
@@ -1019,7 +1024,7 @@ PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),
     ("review", review_items, True), ("hardware", hardware_items, False), ("flex", flex_items, False), ("config", config_items, False),
     ("lifecycle", lifecycle_items, False), ("lifecycle", credential_items, True), ("contention", contention_items, False),
-    ("storage_blob", blob_items, False),
+    ("storage_blob", blob_items, False), ("database", database_items, False),
     ("dr", dr_items, False), ("xcheck", xcheck_items, False), ("endpoint", endpoint_items, False),
     ("agents", agent_items, False),
 ]

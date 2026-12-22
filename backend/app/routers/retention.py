@@ -6,13 +6,13 @@ import logging
 import os
 import re
 import threading
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .. import jobruns, observability, retention_policy as rp
+from .. import db_health, jobruns, observability, retention_policy as rp
 from ..database import get_db
 from ..models import AuditLog, JobRun, User
 from ..security import require_admin
@@ -25,6 +25,19 @@ _RUN_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 class RetentionUpdate(BaseModel):
     values: Dict[str, int]
     confirm: bool = False
+
+
+class AlertUpdate(BaseModel):
+    volumeGb: Optional[float] = None     # sent as null = clear the admin value (the environment applies)
+    warnPct: Optional[int] = None
+    badPct: Optional[int] = None
+    critPct: Optional[int] = None
+    tableGrowthPct: Optional[int] = None
+    tableMinMb: Optional[int] = None
+
+
+_ALERT_KEYS = {"volumeGb": "volume_gb", "warnPct": "warn_pct", "badPct": "bad_pct", "critPct": "crit_pct",
+               "tableGrowthPct": "table_growth_pct", "tableMinMb": "table_min_mb"}
 
 
 def _audit(db: Session, user: User, request: Request, action: str, **detail) -> None:
@@ -60,10 +73,13 @@ def update_retention(payload: RetentionUpdate, request: Request, user: User = De
         raise HTTPException(422, str(exc))
     cur = rp.values(db)
     changed = {k: v for k, v in new.items() if v != cur[k]}
+    after = {**cur, **changed}
     will: Dict[str, Optional[int]] = {}      # None = could not count (timeout) → treated as "deletes rows"
-    for k, v in changed.items():
+    # a new month value moves (or switches on) the thinning too: count it with the values being saved
+    counted = dict(changed, snapshots_full=after["snapshots_full"]) if "snapshots" in changed else changed
+    for k, v in counted.items():
         try:
-            n = rp.scan(db, rp.BY_KEY[k], v)["willDelete"]
+            n = rp.scan(db, rp.BY_KEY[k], v, months=after["snapshots"])["willDelete"]
         except Exception:  # noqa: BLE001 — statement timeout on a huge table
             db.rollback()
             logger.warning("Retention: counting %s timed out", k, exc_info=True)
@@ -81,6 +97,30 @@ def update_retention(payload: RetentionUpdate, request: Request, user: User = De
                willDelete=will)
     db.commit()
     return {"changed": sorted(changed), "willDelete": will}
+
+
+@router.get("/alerts", summary="Cảnh báo dung lượng cơ sở dữ liệu")
+def get_alerts(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return db_health.report(db)
+
+
+@router.put("/alerts", summary="Cập nhật ngưỡng cảnh báo dung lượng cơ sở dữ liệu")
+def update_alerts(payload: AlertUpdate, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    sent = {_ALERT_KEYS[k]: getattr(payload, k) for k in payload.model_fields_set if k in _ALERT_KEYS
+            and (k == "volumeGb" or getattr(payload, k) is not None)}
+    cur = db_health.settings(db)
+    try:
+        new = db_health.validate(sent, cur)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    saved = {**cur, "volume_gb": cur["volume_override"]}       # compare with what is stored, not the env fallback
+    changed: Dict[str, Any] = {k: v for k, v in new.items() if v != saved[k]}
+    db_health.save(db, changed)
+    if changed:
+        _audit(db, user, request, "retention.alert.update",
+               changes={k: {"from": saved[k], "to": v} for k, v in changed.items()})
+    db.commit()
+    return {"changed": sorted(changed)}
 
 
 _bg = threading.Lock()

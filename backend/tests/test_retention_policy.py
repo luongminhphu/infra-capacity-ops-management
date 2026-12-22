@@ -190,3 +190,118 @@ def test_put_counting_timeout_asks_for_confirm(db, client, monkeypatch):
     assert client.put("/api/admin/retention", json={"values": {"app_logs": 7}, "confirm": True}).status_code == 200
     p = client.get("/api/admin/retention/preview", params={"key": "app_logs", "value": 5}).json()
     assert p["willDelete"] is None and p["note"]
+
+
+def test_snapshots_full_validate_env_and_preview_matches_purge(db, monkeypatch):
+    from app.models import SnapshotRun
+    assert rp.validate({"snapshots_full": 0}) == {"snapshots_full": 0}
+    with pytest.raises(ValueError):
+        rp.validate({"snapshots_full": 61})
+    monkeypatch.setattr(get_settings(), "snapshot_full_days", 0)
+    assert rp.values(db)["snapshots_full"] == 0
+    now = dt.datetime(2026, 11, 15, 3, 0)
+    start = dt.datetime(2026, 10, 1)
+    old = dt.datetime(2026, 4, 1)                     # past the 6-month cut (15 May): the month purge's, not the thinning's
+    db.add_all(SnapshotRun(vcenter_key="vc-pol-thin", source="live", status="ok", started_at=old + dt.timedelta(hours=h),
+                           finished_at=old) for h in range(24))
+    db.commit()
+    db.add_all(SnapshotRun(vcenter_key="vc-pol-thin", source="live", status="ok", started_at=start + dt.timedelta(hours=h),
+                           finished_at=start) for h in range(24 * 20))
+    db.commit()
+    spec = rp.BY_KEY["snapshots_full"]
+    assert rp.scan(db, spec, 0, now)["willDelete"] == 0
+    st = rp.scan(db, spec, 14, now)
+    assert st["rows"] is None and st["oldest"] is None
+    will = st["willDelete"]
+    # 1 Oct 07:00 VN .. 21 Oct 06:00 VN, all before the 1 Nov VN cutoff: 3 + 19 x 4 + 2 windows kept
+    assert will == 20 * 24 - (3 + 19 * 4 + 2)
+    counts = retention.purge_snapshots(db, 6, now, pause_s=0, full_days=14)
+    assert counts["thinned_runs"] == will and counts["aged_runs"] == 24
+    # snapshot retention off by the environment (0 months): no thinning either, so the preview says 0
+    monkeypatch.setattr(get_settings(), "snapshot_retention_months", 0)
+    assert rp.scan(db, spec, 14, now)["willDelete"] == 0
+
+
+@pytest.mark.parametrize("raw", ["0.0", "off", "", "99", "-1"])
+def test_snapshots_full_broken_override_turns_thinning_off(db, raw):
+    db.add(AppSetting(key="retention.snapshots_full", value=raw))
+    db.commit()
+    assert rp.values(db)["snapshots_full"] == 0
+
+
+def _hour(ts):
+    return MetricRollup(kind="datastore", entity="e", metric="usedGB", period="hour", start=ts, count=1, sum=1, min=1, max=1, last=1)
+
+
+def test_purge_metrics_hourly_45_days_and_budget(db):
+    assert get_settings().metrics_hourly_days == 45
+    db.add_all([_hour(NOW - dt.timedelta(days=44)), _hour(NOW - dt.timedelta(days=46))])
+    db.commit()
+    out = metrics.purge_metrics(db, NOW, budget_s=0)                      # budget spent: nothing deleted, rows left
+    assert out["purgedHour"] == 0 and out["more"] == 1 and db.query(MetricRollup).count() == 2
+    out = metrics.purge_metrics(db, NOW, budget_s=None)                   # unlimited: deletes the 46-day point only
+    assert out["purgedHour"] == 1 and "more" not in out
+    assert [r.start for r in db.query(MetricRollup)] == [NOW - dt.timedelta(days=44)]
+
+
+def test_tier_hourly_45_holds_30_day_window_with_gap(db, monkeypatch):
+    hours = [NOW.replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=h) for h in range(0, 40 * 24 + 1)]
+    hole = NOW.replace(minute=0, second=0, microsecond=0) - dt.timedelta(days=30)
+    db.add_all([_hour(h) for h in hours if h not in (hole + dt.timedelta(hours=i) for i in (0, 1, 2))])   # 3-hour gap 30 days back
+    db.commit()
+    metrics.purge_metrics(db, NOW)                      # default 45 days keeps the 40 days
+    assert metrics._tier(db, "datastore", ["e"], "usedGB", NOW - dt.timedelta(days=31), NOW) == "hour"
+    monkeypatch.setattr(get_settings(), "metrics_hourly_days", 30)   # an env below the floor is lifted to 35
+    assert rp.values(db)["metrics_hourly"] == 35
+
+
+def test_purge_all_keeps_default_report_archive_and_ep_alert(db):
+    from app.endpoint.models import EpAlert
+    from app.models import ReportArchive
+    db.query(EpAlert).delete()
+    db.query(ReportArchive).delete()
+    for i, months_days in enumerate((14 * 31, 12 * 30)):
+        db.add(EpAlert(source_key="s", alert_id=f"x{i}", raised_at=NOW - dt.timedelta(days=months_days), severity="low"))
+    for i, days in enumerate((401, 399)):
+        db.add(ReportArchive(kind="other", title="r", filename="r.pdf", size_bytes=1, sha256="0" * 64, content=b"x",
+                             created_by=f"u{i}", created_at=NOW - dt.timedelta(days=days)))
+    db.commit()
+    out = retention.purge_all(db, NOW, months=0)
+    assert out["ep_alert"] == 1 and out["report_archive"] == 1
+    assert db.query(EpAlert).count() == 1 and db.query(ReportArchive).count() == 1
+    db.query(EpAlert).delete()
+    db.query(ReportArchive).delete()
+    db.commit()
+
+
+def test_metrics_hourly_min_35():
+    with pytest.raises(ValueError):
+        rp.validate({"metrics_hourly": 34})
+    assert rp.validate({"metrics_hourly": 35}) == {"metrics_hourly": 35}
+
+
+def test_put_months_from_off_counts_thinning(db, client, monkeypatch):
+    from app.models import SnapshotRun
+    monkeypatch.setattr(get_settings(), "snapshot_retention_months", 0)
+    start = dt.datetime.utcnow().replace(minute=0, second=0, microsecond=0) - dt.timedelta(days=40)
+    db.add_all(SnapshotRun(vcenter_key="vc-put-thin", source="live", status="ok", started_at=start + dt.timedelta(hours=h),
+                           finished_at=start) for h in range(24 * 5))
+    db.commit()
+    r = client.put("/api/admin/retention", json={"values": {"snapshots": 6}})
+    assert r.status_code == 409 and rp.BY_KEY["snapshots_full"].label in r.json()["detail"]
+    r = client.put("/api/admin/retention", json={"values": {"snapshots": 6}, "confirm": True})
+    assert r.json()["willDelete"]["snapshots_full"] >= 5 * 24 - 6 * 4      # 5 days of hourly runs, ≤ 6 windows kept
+    db.query(SnapshotRun).filter(SnapshotRun.vcenter_key == "vc-put-thin").delete()
+    db.commit()
+
+
+def test_report_item_flags_last_purge_that_left_data(db):
+    from app.models import JobRun
+    db.query(JobRun).filter(JobRun.job == "retention").delete()
+    db.add(JobRun(job="retention", status="ok", started_at=NOW, counters=json.dumps({"ep_alert": 3, "more": 1})))
+    db.commit()
+    items = {i["key"]: i for i in rp.report(db)["items"]}
+    assert items["ep_alert"]["lastPurgeCount"] == 3 and items["ep_alert"]["lastPurgeMore"] is True
+    db.query(JobRun).filter(JobRun.job == "retention").delete()
+    db.commit()
+    assert {i["key"]: i for i in rp.report(db)["items"]}["ep_alert"]["lastPurgeMore"] is False
