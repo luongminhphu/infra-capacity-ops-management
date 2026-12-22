@@ -182,7 +182,7 @@ def test_purge_thins_to_four_runs_a_day():
         assert db.query(VmSnapshot).filter(VmSnapshot.run_id.in_(ids["vc-thin-a"])).count() == 406
         # idempotent; full_days=0 deletes nothing; zero budget reports more
         assert retention.purge_snapshots(db, 6, now=NOW, pause_s=0, full_days=14)["thinned_runs"] == 0
-        assert retention.purge_snapshots(db, 6, now=NOW + dt.timedelta(days=30), pause_s=0, full_days=0)["snapshot_runs"] == 0
+        assert retention.purge_snapshots(db, 6, now=NOW + dt.timedelta(days=30), pause_s=0, full_days=0)["thinned_runs"] == 0   # shared test DB: other tests may own old runs
         assert retention.purge_snapshots(db, 6, now=NOW + dt.timedelta(days=30), budget_s=-1, pause_s=0, full_days=14)["more"] == 1
     finally:
         db.close()
