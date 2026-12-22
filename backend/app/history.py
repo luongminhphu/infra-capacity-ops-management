@@ -56,13 +56,14 @@ def vcenter_label(key: Optional[str]) -> str:
 
 
 def _group_key(row: ClusterAggregate, group_by: str, single_vcenter: bool = False,
-               cluster: Optional[str] = None) -> Tuple[str, str]:
-    """Group key/label. Cluster labels carry the vCenter name only when more
+               cluster: Optional[str] = None, vc_label: Optional[str] = None) -> Tuple[str, str]:
+    """Group key/label. Loops pass ``vc_label`` (vcenter_label() once per
+    vCenter, not per row). Cluster labels carry the vCenter name only when more
     than one vCenter is in scope (each cluster = one project team, so the
     cluster name alone is what management recognises). ``cluster`` lets the
     caller pass the alias-resolved (current) cluster name."""
     vc = row.vcenter_key or "import"
-    vc_label = vcenter_label(row.vcenter_key)
+    vc_label = vc_label or vcenter_label(row.vcenter_key)
     name = cluster if cluster is not None else row.cluster
     if group_by == "cluster":
         return f"{vc}::{name}", (name if single_vcenter else f"{name} ({vc_label})")
@@ -88,6 +89,19 @@ TREND_COLUMNS = (
 )
 
 
+def daily_latest(db: Session, since: dt.datetime, *conds) -> List[Any]:
+    """TREND_COLUMNS of the last good run of each VN day per (vCenter, cluster), oldest first. Picked in SQL: with ~25 polls a
+    day only 1 aggregate in 25 leaves the database. A cluster renamed during a day still gives one row per name."""
+    at = ClusterAggregate.captured_at
+    day = func.date(at, "+7 hours") if db.get_bind().dialect.name == "sqlite" else func.date(at + dt.timedelta(hours=7))   # UTC+7, no DST
+    newest = func.row_number().over(partition_by=(ClusterAggregate.vcenter_key, ClusterAggregate.cluster, day),
+                                    order_by=(at.desc(), ClusterAggregate.run_id.desc(), ClusterAggregate.id.desc())).label("n")
+    ranked = (db.query(ClusterAggregate.id.label("id"), newest).join(SnapshotRun, SnapshotRun.id == ClusterAggregate.run_id)
+              .filter(at >= since, SnapshotRun.status == "ok", *conds).subquery())
+    return (db.query(*TREND_COLUMNS).join(ranked, ranked.c.id == ClusterAggregate.id).filter(ranked.c.n == 1)
+            .order_by(at.asc(), ClusterAggregate.run_id.asc(), ClusterAggregate.id.asc()).all())
+
+
 def get_resource_history(db: Session, vcenter_keys: Optional[List[str]], months: int,
                          group_by: str, policy: capacity.Policy,
                          include_import: bool = True,
@@ -100,16 +114,13 @@ def get_resource_history(db: Session, vcenter_keys: Optional[List[str]], months:
     months = normalize_months(months)
     group_by = "cluster" if group_by == "cluster" else "vcenter"
     since = window_start(months)
-    # Only the columns the series need, as plain rows (audit BEQ-07): no ORM identity map for
-    # tens of thousands of aggregates over a 12-month window.
-    q = db.query(*TREND_COLUMNS).join(SnapshotRun, SnapshotRun.id == ClusterAggregate.run_id) \
-        .filter(ClusterAggregate.captured_at >= since, SnapshotRun.status == "ok")
+    conds = []
     if vcenter_keys is not None:
-        q = q.filter(ClusterAggregate.vcenter_key.in_(vcenter_keys))
+        conds.append(ClusterAggregate.vcenter_key.in_(vcenter_keys))
     elif not include_import:
-        q = q.filter(ClusterAggregate.vcenter_key.isnot(None))
+        conds.append(ClusterAggregate.vcenter_key.isnot(None))
     clusters = _norm_clusters(clusters)
-    rows = q.order_by(ClusterAggregate.captured_at.asc(), ClusterAggregate.run_id.asc()).all()
+    rows = daily_latest(db, since, *conds)
     # A renamed cluster keeps one continuous series under its current name.
     aliases = cluster_aliases_for_window(db, vcenter_keys, since, include_import)
     renamed = [{"vcenterKey": vc, "from": old, "to": new} for (vc, old), new in sorted(aliases.items())]
@@ -122,14 +133,15 @@ def get_resource_history(db: Session, vcenter_keys: Optional[List[str]], months:
         # per-group series and the "total" series (matched on current names).
         wanted = set(clusters)
         rows = [r for r in rows if _cluster_name(r) in wanted]
-    single_vcenter = len({r.vcenter_key for r in rows}) <= 1
+    vc_labels = {k: vcenter_label(k) for k in {r.vcenter_key for r in rows}}
+    single_vcenter = len(vc_labels) <= 1
 
     # (group_key, day, vcenter, cluster) -> latest row that day
     latest: Dict[Tuple[str, str, str, str], ClusterAggregate] = {}
     labels: Dict[str, str] = {}
     for r in rows:
         cl = _cluster_name(r)
-        gkey, glabel = _group_key(r, group_by, single_vcenter, cl)
+        gkey, glabel = _group_key(r, group_by, single_vcenter, cl, vc_labels[r.vcenter_key])
         labels[gkey] = glabel
         day = to_vn_date(r.captured_at).isoformat()
         latest[(gkey, day, r.vcenter_key or "import", cl)] = r
@@ -337,6 +349,10 @@ def _window_runs_many(db: Session, scopes: List[Optional[str]], since: dt.dateti
     return out
 
 
+# (first run, last run) → its renames: a finished run never changes, so no TTL; only the few renamed names are kept.
+_alias_cache = LruCache(256)
+
+
 def cluster_aliases_for_window(db: Session, vcenter_keys: Optional[List[str]], since: dt.datetime,
                                include_import: bool = True) -> Dict[Tuple[str, str], str]:
     """(vcenter_key or 'import', old cluster) -> current cluster name for every
@@ -353,8 +369,23 @@ def cluster_aliases_for_window(db: Session, vcenter_keys: Optional[List[str]], s
         first_run, last_run = _window_runs(db, key, since)
         if not first_run or not last_run or first_run.id == last_run.id:
             continue
-        for old, new in detect_renames(first_run, last_run)["clusterAlias"].items():
+        pair = (first_run.id, first_run.finished_at, last_run.id, last_run.finished_at)
+        renamed = _alias_cache.get(pair)
+        if renamed is None:
+            renamed = detect_renames(first_run, last_run)["clusterAlias"]
+            _alias_cache.put(pair, renamed)
+        for old, new in renamed.items():
             out[(key or "import", old)] = new
+    return out
+
+
+def _seen_span(db: Session, col, vcenter_key: Optional[str], since: dt.datetime, values) -> Dict[str, Tuple[Any, Any]]:
+    """{value: (first, last captured_at)} since `since` for these VM names / uuids only (not a scan of the whole history)."""
+    scope = VmSnapshot.vcenter_key.is_(None) if vcenter_key is None else VmSnapshot.vcenter_key == vcenter_key
+    names, out = sorted(values), {}
+    for i in range(0, len(names), 500):
+        out.update((v, (mn, mx)) for v, mn, mx in db.query(col, func.min(VmSnapshot.captured_at), func.max(VmSnapshot.captured_at))
+                   .filter(VmSnapshot.captured_at >= since, scope, col.in_(names[i:i + 500])).group_by(col))
     return out
 
 
@@ -604,14 +635,9 @@ def _vm_changes(db: Session, scopes: List[Optional[str]],
                 _cluster_bucket(key, r["cluster"] or "—")["renamed"] += 1
 
         # 6) Truly added / removed (identity absent from the whole vCenter on the other side).
-        seen_name_q = db.query(VmSnapshot.vm, func.min(VmSnapshot.captured_at), func.max(VmSnapshot.captured_at)) \
-            .filter(VmSnapshot.captured_at >= since)
-        seen_name_q = seen_name_q.filter(VmSnapshot.vcenter_key.is_(None)) if key is None else seen_name_q.filter(VmSnapshot.vcenter_key == key)
-        seen_by_name = {n: (mn, mx) for n, mn, mx in seen_name_q.group_by(VmSnapshot.vm).all()}
-        seen_uuid_q = db.query(VmSnapshot.instance_uuid, func.min(VmSnapshot.captured_at), func.max(VmSnapshot.captured_at)) \
-            .filter(VmSnapshot.captured_at >= since, VmSnapshot.instance_uuid.isnot(None))
-        seen_uuid_q = seen_uuid_q.filter(VmSnapshot.vcenter_key.is_(None)) if key is None else seen_uuid_q.filter(VmSnapshot.vcenter_key == key)
-        seen_by_uuid = {u: (mn, mx) for u, mn, mx in seen_uuid_q.group_by(VmSnapshot.instance_uuid).all()}
+        seen_by_name = _seen_span(db, VmSnapshot.vm, key, since, {v.vm for v in unmatched_b + unmatched_c})
+        seen_by_uuid = _seen_span(db, VmSnapshot.instance_uuid, key, since,
+                                  {v.instance_uuid for v in unmatched_b + unmatched_c if v.instance_uuid})
 
         def _seen(v: VmSnapshot) -> Tuple[Any, Any]:
             if v.instance_uuid and v.instance_uuid in seen_by_uuid:

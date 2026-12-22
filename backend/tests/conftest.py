@@ -68,4 +68,5 @@ def _fresh_run_cache():
     analysis.invalidate_jobs_cache()
     from app import history
     history._changes_cache.clear()
+    history._alias_cache.clear()
     yield

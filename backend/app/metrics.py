@@ -87,7 +87,8 @@ def purge_metrics(db: Session, now: Optional[dt.datetime] = None, budget_s: Opti
                                               MetricRollup.start < now - dt.timedelta(days=v["metrics_hourly"]))),
             "purgedDay": (MetricRollup, and_(MetricRollup.period == "day",
                                              MetricRollup.start < now - dt.timedelta(days=v["metrics_daily"])))}
-    out: Dict[str, int] = {k: delete_chunked(db, m, c, deadline=deadline, pause_s=pause_s) for k, (m, c) in jobs.items()}
+    out: Dict[str, int] = {k: delete_chunked(db, m, c, deadline=deadline, pause_s=pause_s, order=m.at if m is MetricPoint else m.start)
+                           for k, (m, c) in jobs.items()}
     if deadline is not None:      # unlimited runs (admin button) add no "more": it would hide the snapshot one
         out["more"] = int(time.monotonic() >= deadline and any(db.query(m.id).filter(c).first() for m, c in jobs.values()))
     return out

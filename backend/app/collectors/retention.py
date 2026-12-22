@@ -148,13 +148,14 @@ def purge_snapshots(db: Session, months: int, now: Optional[dt.datetime] = None,
 
 
 def delete_chunked(db: Session, model, cond, chunk: int = 5000, deadline: Optional[float] = None,
-                   pause_s: float = 0.0) -> int:
-    """Delete the rows of `model` matching `cond` by id chunks, one commit per chunk: short transactions and locks on
+                   pause_s: float = 0.0, order=None) -> int:
+    """Delete the rows of `model` matching `cond` by id chunks (picked in `order`: pass the indexed range column of a big
+    table, or finding nothing to delete walks the whole table by id), one commit per chunk: short transactions and locks on
     PostgreSQL even when a first purge removes millions of rows. `deadline` (time.monotonic()) stops between chunks;
     the caller finds out whether rows remain."""
     total = 0
     while deadline is None or time.monotonic() < deadline:
-        ids = [i for (i,) in db.query(model.id).filter(cond).order_by(model.id).limit(chunk)]
+        ids = [i for (i,) in db.query(model.id).filter(cond).order_by(model.id if order is None else order).limit(chunk)]
         if not ids:
             break
         total += db.execute(delete(model).where(model.id.in_(ids)).execution_options(synchronize_session=False)).rowcount or 0

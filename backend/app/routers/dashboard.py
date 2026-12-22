@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from .. import data_access, history
 from ..config import get_settings
 from ..database import get_db
-from ..models import ClusterAggregate, SnapshotRun, User
+from ..models import User
 from ..security import get_current_user
 from ..timeutil import to_vn_date
 
@@ -32,19 +32,9 @@ def trend_history(
     # Same rule as history.get_resource_history (audit DAT-03): only successful runs, and for each
     # (VN day, vCenter, cluster) only the LAST snapshot of that day — several polls a day (schedule,
     # manual sync, import) must not be summed, or the totals scale with the number of polls.
-    history_rows = (
-        db.query(*history.TREND_COLUMNS)   # plain rows, needed columns only (audit BEQ-07)
-        .join(SnapshotRun, SnapshotRun.id == ClusterAggregate.run_id)
-        .filter(ClusterAggregate.captured_at >= since, SnapshotRun.status == "ok")
-        .order_by(ClusterAggregate.captured_at.asc(), ClusterAggregate.run_id.asc())
-        .all()
-    )
-    latest = {}
-    for row in history_rows:
-        day_key = to_vn_date(row.captured_at).isoformat()  # bucket by VN calendar day, not UTC
-        latest[(day_key, row.vcenter_key or "import", row.cluster)] = row
     daily = {}
-    for (day_key, _vc, _cl), row in latest.items():
+    for row in history.daily_latest(db, since):
+        day_key = to_vn_date(row.captured_at).isoformat()  # bucket by VN calendar day, not UTC
         d = daily.setdefault(day_key, {"date": day_key, "usedVcpu": 0.0, "usedRamGB": 0.0, "totalLogicalCores": 0.0, "totalRamGB": 0.0})
         d["usedVcpu"] += row.used_vcpu or 0
         d["usedRamGB"] += row.used_ram_gb or 0

@@ -1,36 +1,50 @@
-# DC6 — Soạn email trình thay thiết bị DC từ 5 năm (23/12/2026, đã qua Gate 1)
+# OPT — Tối ưu xử lý dữ liệu và kiến trúc (23/12/2026)
 
 # Mục tiêu
-Từ trang Thiết bị Data Center, người dùng soạn được email trình cấp trên: danh sách thiết bị đủ ngưỡng 5 năm, đánh giá hiện trạng, đề xuất, nội dung xin phê duyệt, căn cứ ISO/IEC 27001:2022. Tải file .eml, mở bằng Outlook, xem lại rồi tự gửi.
+Trang Điều hành và job nền nhanh hơn ở quy mô HSC, xuất Excel lớn không làm chậm người khác, bản phát hành mới không bắt tải lại cả giao diện, vòng phụ thuộc giữa các module nhỏ đi. Mọi số liệu hiển thị giữ nguyên từng con số.
 
-# Ngoài phạm vi
-- ICO tự gửi email; lưu mẫu email trong DB; cột / bảng mới; AI viết nội dung; tự lấy số tiền từ Kế hoạch năm sau (người soạn gõ vào ô Kinh phí dự kiến); sửa PDF / Excel DC5 (thread đồ hoạ tủ rack có thể chạm).
+# Đo trước khi làm (PostgreSQL 16, 4 vCenter demo, 1.278 VM, 168 host, 6 tháng lịch sử, DB 2,7 GB; HSC thật 2,2 GB, ~1.350 VM)
+| Điểm | Trước | Bản thử |
+|---|---|---|
+| `/api/dashboard/executive` 1 / 2 / 4 yêu cầu cùng lúc | 619 / 1.799 / 5.308 ms | 295 / 508 / 971 ms |
+| `/api/changes` lần đầu sau mỗi lần đồng bộ | 1.393 ms, 2 GROUP BY toàn lịch sử mỗi vCenter (~245 ms) | truy vấn chỉ tên chưa ghép: < 1 ms |
+| Ghi snapshot VM mỗi vòng đồng bộ | 976 lệnh INSERT (cả vòng 1.400 lệnh SQL) | 4 lệnh (cả vòng ~400) |
+| Dọn số đo theo giờ khi không có gì để xoá | duyệt 5,1 triệu dòng, 1,7 giây mỗi giờ | 0,1 ms (theo index sẵn có) |
+| Excel backup 7 ngày (286 nghìn ô, ~6 giây) | chạy trong tiến trình web: `/api/infra/summary` 164 → 391 ms, cao nhất 813 | tiến trình riêng: không đổi thời gian tải, web không bị chậm |
+| Tải trang lần đầu sau mỗi bản phát hành (20 Mbps) | 2,6 giây, tải lại cả 560 KB JS vì mọi file chung một mã | chỉ file đổi |
+| Vòng phụ thuộc import lớn nhất | 171 / 483 module | 67 |
+
+# Ngoài phạm vi (đã cân nhắc, không làm)
+- Redis, Rust, bước build frontend, đổi thư viện Excel, phân mảnh bảng: chưa có số đo nào cần.
+- Tổng hợp metric bằng SQL thay Python (~2 giây CPU mỗi giờ ở leader, không chạm người dùng), `jsonable_encoder` (15–60 ms), bộ dựng CI / đối soát (~0,9 giây mỗi vòng), 10 người mở cùng lúc các trang 60–170 ms: lợi ích nhỏ hơn rủi ro.
+- Đổi tên ~850 lời gọi `_sheet_title` / `_write_rows`… thành tên công khai; tách các hàm 250–300 dòng của capacity / backup: thay đổi lớn, không đổi tốc độ.
+- 18 import router → router: gom sau, khi chạm tới từng router.
+- Không bảng, cột, index mới; không route mới; không đổi API.
 
 # Quyết định
-- D1: một nguồn số = `dc_assets.aged_report(opex_detail=False)`: email, PDF, Excel đính kèm dựng từ CÙNG một dict trong một request. Không bao giờ có mã hợp đồng (người nhận có thể không có quyền Chi phí).
-- D2: ngưỡng giữ như DC5 (≥ `ASSET_AGE_LIMIT_MONTHS`, 60 tháng), "trên 05 năm" không tạo ngưỡng thứ hai.
-- D3: bản nháp là file .eml `X-Unsent: 1` qua `owners/mail_drafts.build_eml` (dùng lại), smtp=None: không có From, Outlook điền tài khoản người mở.
-- D4: `dc_aged_mail.py` mới, thuần: chỉ `render(report, opts, sender)` → (subject, text, html). Cách xếp 6 đề xuất (replace / decide / verify / warranty / plan / keep) nằm trong CHÍNH `dc_assets.recommend()` (trả thêm khoá `action`, một cây duy nhất); mức ưu tiên must / should / review giữ nguyên.
-  - Dell còn bảo hành (`dellEnd` ≥ hôm nay, hw không active) mà recommend đang nói thay thế / mua bảo hành → `verify`, câu đề xuất đổi thành đối chiếu bảo hành Dell trước (PDF, Excel, email cùng câu).
-  - kept: nocover hoặc hw active / planned → keep; extend + hw expired → warranty, none → verify (Dell còn hạn: verify). KEEP_DECISIONS quá ngày xem lại → decide. decision replace → replace. Chưa quyết định: none → verify, expired → replace, active / planned → plan.
-  - Số đứng cạnh chữ "thay thế" ở tiêu đề và mở đầu chỉ là nhóm replace. Email có một câu nói PDF xếp theo ưu tiên, email gom theo nội dung xin ý kiến.
-  - Hiện trạng tách: hết bảo hành theo hợp đồng / chưa ghép hợp đồng / chưa bắt đầu / Dell còn hạn. Câu hậu quả chỉ gắn với số hết hạn.
-- D5: body có bảng danh sách tối đa 30 dòng (theo thứ tự đề xuất, rồi tuổi giảm dần), còn lại ghi rõ "x/y dòng, đầy đủ trong Excel". Đếm theo số lượng (`qty`) như DC5.
-- D6: API `POST /api/assets/dc/aged-mail/preview` ({to, cc, subject, html}) và `POST /api/assets/dc/aged-mail` (.eml, đính kèm PDF + Excel). POST vì có email / ghi chú, không đưa vào URL. `get_current_user` (cùng dữ liệu với báo cáo mọi người dùng tải được; chỉ là file, không gửi). Body: to[] (1–10), cc[] (≤ 20), name ≤ 120, due (ISO, sai → 400), budget ≤ 200, note ≤ 2.000. Kiểm email bằng `owners.service.norm_email` (không dùng `spend.service.EMAIL_RE`: nhận non-ASCII, làm hỏng địa chỉ); subject / địa chỉ qua `mailer.header`; mọi giá trị escape. Không có thiết bị nào → 409 "Không có thiết bị đủ ngưỡng". Ghi audit qua `_audit` của router: `dc_assets.aged_mail.download` (số thiết bị, KHÔNG ghi địa chỉ / ghi chú).
-- D7: giao diện: nút *Soạn email trình* cạnh hai nút ≥ 5 năm PDF / Excel; hộp thoại `uiPanelDialog` + `form-grid-aligned`: Người nhận, CC, Kính gửi, Hạn xin ý kiến, Kinh phí dự kiến, Ghi chú; *Xem trước* trong iframe `sandbox=""` (như `osMailDialog`), *Tải .eml*. Không thêm vào `exports.py` (nháp email không phải báo cáo, như nháp email owner / bảo trì).
-- D8: ISO: chỉ dẫn 5 mục 6.1.3, A.5.9, A.7.13, A.7.14, A.8.8 của ISO/IEC 27001:2022 với chữ "tham chiếu". Tên mục đã đối chiếu qua nguồn thứ cấp (không đọc được bản gốc ISO có phí). Không viết "đạt / tuân thủ / được chứng nhận". Không trích nguyên văn.
+- D1 (OPT-1) `history.daily_latest()`: `row_number()` theo (vCenter, cluster, ngày VN = UTC+7), sắp `captured_at desc, run_id desc`; vòng Python cũ vẫn giữ nên cluster đổi tên trong ngày vẫn chỉ tính một lần. Dùng cho `get_resource_history` và `trend_history`. Biểu thức ngày: PostgreSQL `date(col + interval)`, SQLite `date(col, '+7 hours')`.
+- D2 nhãn vCenter tính một lần mỗi vCenter, không mỗi dòng. Bí danh cluster nhớ theo (run đầu, run cuối, `finished_at`), `LruCache(256)`; run đã xong không đổi nội dung nên không cần hạn; chỉ giữ dict tên cũ → tên mới.
+- D3 `_vm_changes`: min / max `captured_at` chỉ hỏi cho VM chưa ghép được, lô 500 tên / uuid.
+- D4 `_bulk` (host / VM / cluster snapshot) và INSERT `backup_jobs`: `render_nulls=True`. Bẫy: cột có `default` / `server_default` (vd `datastore` = "UNKNOWN") mà giá trị None thì ghi đúng mặc định đó (mặc định dạng hàm / phía máy chủ: bỏ khoá như cũ). Một helper dùng chung `shared/bulk.py::insert_rows`. Các bảng khác mỗi vòng chỉ 1–12 lệnh: để nguyên.
+- D5 `delete_chunked(order=)`: bảng số đo sắp theo cột của khoảng (`start`, `at`) để dùng index; mặc định vẫn `id`.
+- D6 (OPT-2) `shared/workers.py::run(fn, *args)`: tách pool tiến trình của PDF ra dùng chung (cùng số worker, cùng hàng chờ, 503 khi quá tải, dự phòng chạy tại chỗ khi worker chết). Excel backup chạy qua đó. Excel sổ CI đọc DB bên trong, 1,1 giây: để nguyên.
+- D7 mã `?h=` theo nội dung từng file (tham số mới: pod cũ không biết nên trả `no-cache`, không ghim nhầm); `routes.js` nhận bảng mã của các module nạp sau qua thuộc tính `data-` trên thẻ script. `Cache-Control: immutable` chỉ khi `h` đúng mã của file đang phục vụ.
+- D8 (OPT-3) `shared/redact.py` giữ danh sách bí mật + `redact` (`sources` không còn import `observability`); `scheduler` gắn `heartbeat_status` vào `leader.heartbeat` (`leader` không còn import `scheduler`); `_apply_items` của Capex từ router về `spend/capex.py`.
+- D9 `scheduler_loop`: các bước phụ khai một danh sách (tên, hàm); một bước lỗi không dừng vòng, thứ tự giữ nguyên.
+- D10 `tests/test_architecture.py`: không module nào ngoài `main` / `routers` import router; hai cạnh đã cắt không quay lại.
 
 # Tiêu chí hoàn thành
-- [ ] test bảng chéo decision × kept × hw × Dell trên `recommend()`: chỉ các cặp (priority, action) cho phép; số ở tiêu đề = nhóm replace
-- [ ] test .eml: X-Unsent 1, không From, 2 file đính kèm mở được, không có mã Opex kể cả khi người soạn xem được Chi phí, tên thiết bị `<script>` được escape, `to` có CR/LF hoặc dấu phẩy → 400, > 30 dòng báo đúng x/y
-- [ ] test 401 / 403 owner scope, 400 email sai, 409 rỗng
-- [ ] thử tay: mở .eml không có From trên Outlook thật (nhờ anh Phú)
-- [ ] `pytest tests -q`, pyflakes, gen_api_client, ui_audit 1440 + 390
-# Task
+- [ ] OPT-1: JSON history (3 / 6 / 12 tháng × vCenter / cluster × phạm vi), vm-changes, trend, planning giống hệt trước trên PostgreSQL; test SQLite có cluster đổi tên trong ngày, nhiều lần đồng bộ quanh 00:00 giờ VN, cột mặc định khi None; `/executive` 4 yêu cầu cùng lúc ≤ 1,5 giây; INSERT `vm_snapshots` ≤ ceil(n / 1000) mỗi vCenter
+- [ ] OPT-2: file Excel backup mở được, nội dung ô giống trước; `/api/infra/summary` khi đang xuất ≤ 1,3 × lúc rảnh; đổi một file JS thì chỉ URL file đó đổi; `h` sai hoặc `v` cũ → `no-cache`
+- [ ] OPT-3: `test_architecture.py` đạt; vòng đo được giảm từ 171; một bước lỗi thì các bước sau vẫn chạy
+- [ ] mỗi PR: `pytest tests -q`, pyflakes, Gate 2, /simplify, /security-review
+
+# Task (mỗi bước một PR)
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |---|---|---|---|---|
-| T-01 | `dc_aged_mail.py` + 2 route + test + api_client | lượt code | TB | done |
-| T-02 | Nút + hộp thoại + docs | T-01 | Thấp | done |
+| OPT-1 | D1–D5 | Gate 1 | Cao (số liệu capacity) | done |
+| OPT-2 | D6–D7 | OPT-1 | TB | todo |
+| OPT-3 | D8–D10 | OPT-2 | TB | todo |
 
 # Uỷ quyền merge
-- Chủ sản phẩm, 23/12/2026 00:22 (giờ VN), trong thread này: "Tự động merge PR sau khi done". Áp dụng cho đúng PR của DC6, sau khi đủ: pytest pass, Gate 2 không còn Blocker / Major mở, /simplify, /security-review, CI xanh.
+- Chủ sản phẩm, 23/12/2026, trong thread này: "Tự động merge PR vào main mà không cần tôi xác nhận". Áp dụng cho các PR OPT, sau khi pytest đạt và Gate 2 không còn Blocker / Major mở.

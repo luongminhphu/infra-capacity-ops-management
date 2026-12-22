@@ -26,13 +26,13 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from sqlalchemy import insert
 from sqlalchemy.orm import Session
 
 from .. import capacity, data_access, jobruns, observability
 from ..config import Settings, VCenterConfig, get_settings
 from ..database import SessionLocal
 from ..models import ClusterAggregate, HostSnapshot, SnapshotRun, VmSnapshot
+from ..shared.bulk import insert_rows
 from ..vcenter import client as vcenter_client
 from ..vcenter import demo_generator
 from .locks import SourceBusy, source_lock
@@ -144,11 +144,6 @@ def _vm_inventory_cols(v: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _bulk(db: Session, model, rows: List[Dict[str, Any]]) -> None:
-    if rows:
-        db.execute(insert(model), rows)
-
-
 def sync_vcenter(db: Session, cfg: VCenterConfig, settings: Optional[Settings] = None) -> SnapshotRun:
     """Query one vCenter (or generate demo data), persist a full SnapshotRun and return it,
     with `host_count`, `vm_count`, `finding_count` set on the instance. Raises
@@ -194,12 +189,12 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
         policy = data_access.get_effective_policy(db, settings)
         common = {"run_id": run.id, "vcenter_key": cfg.key, "captured_at": now}
 
-        _bulk(db, HostSnapshot, [{
+        insert_rows(db, HostSnapshot, [{
             **common, "cluster": h["cluster"], "host": h["host"], "cores": h["cores"], "cpu_mhz": h.get("cpuMhz", 0),
             "ram_gb": h["ramGB"], "cpu_usage_pct_raw": h.get("cpuUsagePctRaw"), "ram_usage_pct_raw": h.get("ramUsagePctRaw"),
             "status": h.get("status", "connected"), **_host_inventory_cols(h),
         } for h in host_rows])
-        _bulk(db, VmSnapshot, [{
+        insert_rows(db, VmSnapshot, [{
             **common, "cluster": v["cluster"], "host": v.get("host"), "vm": v["vm"], "instance_uuid": v.get("instanceUuid"),
             "power_state": v["powerState"], "is_powered_on": v["isPoweredOn"], "ip_address": v.get("ipAddress"),
             "vcpu": v["vcpu"], "ram_gb": v["ramGB"], "disk_prov_gb": v["diskProvGB"], "disk_used_gb": v["diskUsedGB"],
@@ -209,7 +204,7 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
         } for v in vm_rows])
 
         cluster_rows = capacity.build_cluster_rows(host_rows, vm_rows, policy)
-        _bulk(db, ClusterAggregate, [{
+        insert_rows(db, ClusterAggregate, [{
             **common, "cluster": c["name"], "host_count": c["hosts"], "vm_count": c["vms"],
             "total_cores": c["model"]["totalCores"], "total_logical_cores": c["model"]["totalLogicalCores"],
             "total_ram_gb": c["model"]["totalRamGB"], "used_vcpu": c["model"]["usedVcpu"],

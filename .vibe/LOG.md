@@ -1,4 +1,3 @@
-# LOG — DC6
-- 22/12 Gate 1 (fable-critic): PASS WITH CONCERNS, 0 Blocker, 5 Major, 2 Minor, đều nhận.
-- 23/12 T-01, T-02 do Opus tự làm (đã có bản thử, một module + một hộp thoại), không giao sonnet-coder.
-- 23/12 Gate 2 PASS WITH CONCERNS (1 Major, 4 Minor), sửa hết trừ G3. /simplify: gộp khung xem trước email thành `uiMailPreview`; /security-review: không có lỗ hổng HIGH / MEDIUM (hai bước này Opus tự rà, không mở thêm subagent).
+# LOG — OPT
+- 23/12 đo trên PostgreSQL + bản thử ngoài repo, rồi Gate 1.
+- 23/12 OPT-1: Opus tự làm từ bản thử đã đo (không giao sonnet-coder). JSON lịch sử giống hệt trên PostgreSQL. Gate 2 PASS WITH CONCERNS, sửa hết trừ F2. /simplify, /security-review: Opus tự rà, không còn điểm mở.
