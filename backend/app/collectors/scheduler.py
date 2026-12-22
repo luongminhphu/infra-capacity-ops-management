@@ -28,7 +28,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
-from .. import capacity, data_access, jobruns, observability
+from .. import capacity, data_access, jobruns, leader, observability
 from ..config import Settings, VCenterConfig, get_settings
 from ..database import SessionLocal
 from ..models import ClusterAggregate, HostSnapshot, SnapshotRun, VmSnapshot
@@ -304,7 +304,6 @@ def deadline_seconds(settings: Optional[Settings] = None) -> float:
 def run_syncs(tasks: List[Callable[[], Dict[str, Any]]], keys: List[Dict[str, Any]], workers: int,
               deadline: Optional[float] = None) -> List[Dict[str, Any]]:
     """Shared maintenance lock around _run_syncs: a configuration restore never overlaps a sync (manual ones included)."""
-    from .. import leader
     with leader.maintenance_shared():
         return _run_syncs(tasks, keys, workers, deadline)
 
@@ -778,12 +777,14 @@ def heartbeat_status(settings: Optional[Settings] = None) -> Dict[str, Any]:
         return {"ok": False, "reason": "scheduler_not_started"}
     age = time.monotonic() - at
     max_age = 3 * interval + 2 * deadline_seconds(settings) + 120
-    from .. import leader
     out = {"ok": age <= max_age, "ageSeconds": round(age), "maxAgeSeconds": round(max_age),
            "rounds": _heartbeat["rounds"], "leader": leader.status()}
     if not out["ok"]:
         out["reason"] = "scheduler_stale"
     return out
+
+
+leader.heartbeat = heartbeat_status
 
 
 def sleep_seconds(interval: float, ran: float) -> float:
@@ -795,7 +796,6 @@ _dsscan_task: Optional["asyncio.Task[None]"] = None
 
 
 def _dsscan_round(manual: bool = False) -> None:
-    from .. import leader
     from ..dsfiles import service as dsfiles_service
     with leader.maintenance_shared():      # a config restore waits for the scan, as for the poll round
         jobruns.timed("dsscan", dsfiles_service.scan_round, None, manual, none_is="skipped", anywhere=manual)
@@ -828,9 +828,46 @@ def _start_dsscan() -> None:
         _dsscan_task = asyncio.create_task(_run_dsscan())
 
 
+def _round_steps() -> List[Tuple[str, Callable[[], Any], str]]:
+    """Leader work after the syncs, in order: (job_runs name, function, what a None result means)."""
+    from .. import anomaly, blob_jobs, db_health, kpi, metrics
+    from ..lifecycle import tls
+    from ..showback import reclaim_track
+    from ..spend import filetext
+    return [
+        ("dr", _dr_round, "error"),
+        ("reviews", _owner_reviews, "error"),
+        ("anomaly", anomaly.maybe_scan, "skipped"),          # before the alerts, so a new sign goes out in this round
+        ("alerts", _ops_alerts, "error"),
+        ("dbsize", db_health.maybe_measure, "skipped"),      # before the purge
+        ("retention", retention.maybe_purge, "skipped"),
+        ("metrics", metrics.maybe_rollup, "skipped"),
+        ("score", _health_scores, "skipped"),
+        ("kpi", kpi.maybe_record, "skipped"),
+        ("reclaim", reclaim_track.maybe_track, "skipped"),   # before the monthly report, which quotes it
+        ("monthly", _monthly_report, "skipped"),
+        ("weekly-digest", _weekly_digest, "skipped"),
+        ("tls", tls.maybe_scan, "skipped"),
+        ("blob", blob_jobs.tick, "skipped"),
+        ("filetext", filetext.tick, "skipped"),
+    ]
+
+
+async def _run_steps(steps, beat: Callable[[], None]) -> Dict[str, Any]:
+    """{job: result}. A failing step is recorded in job_runs by timed(), logged, and never stops the ones after it."""
+    out: Dict[str, Any] = {}
+    for job, fn, none_is in steps:
+        try:
+            out[job] = await asyncio.to_thread(jobruns.timed, job, fn, none_is=none_is)
+        except Exception:  # noqa: BLE001
+            logger.exception("Background step %s failed; the round goes on", job)
+            out[job] = None
+        beat()
+    return out
+
+
 async def scheduler_loop(app_settings: Settings):
     """Poll every source each interval, off the API event loop."""
-    from .. import leader
     interval = app_settings.poll_minutes * 60
     while True:
         # Several replicas: only the leader pod polls; standby pods wait here (and keep beating).
@@ -846,52 +883,9 @@ async def scheduler_loop(app_settings: Settings):
             _beat(interval)
             cmdb, owners, busy = await asyncio.to_thread(_derived_round)
             _beat(interval)
-            await asyncio.to_thread(jobruns.timed, "dr", _dr_round)
-            reviews = await asyncio.to_thread(jobruns.timed, "reviews", _owner_reviews)
-            _beat(interval)
-            from .. import anomaly
-            try:       # off by default; once an hour; before the alerts so a new sign goes out in this round
-                await asyncio.to_thread(jobruns.timed, "anomaly", anomaly.maybe_scan, none_is="skipped")
-            except Exception:  # noqa: BLE001 — recorded in job_runs; the round goes on
-                logger.exception("Anomaly scan failed")
-            alerts = await asyncio.to_thread(jobruns.timed, "alerts", _ops_alerts)
-            from .. import db_health
-            await asyncio.to_thread(jobruns.timed, "dbsize", db_health.maybe_measure, none_is="skipped")   # before the purge; once a day
-            purge = await asyncio.to_thread(jobruns.timed, "retention", retention.maybe_purge, none_is="skipped")
-            from .. import metrics
-            rolled = await asyncio.to_thread(jobruns.timed, "metrics", metrics.maybe_rollup, none_is="skipped")
-            await asyncio.to_thread(jobruns.timed, "score", _health_scores, none_is="skipped")   # one point per day (G10a)
-            from .. import kpi
-            await asyncio.to_thread(jobruns.timed, "kpi", kpi.maybe_record, none_is="skipped")  # one point per KPI and day
-            from ..showback import reclaim_track
-            try:       # what was really cleaned up: one look per Vietnam day, before the monthly report
-                await asyncio.to_thread(jobruns.timed, "reclaim", reclaim_track.maybe_track, none_is="skipped")
-            except Exception:  # noqa: BLE001
-                logger.exception("Reclaim follow-up failed")
-            try:       # monthly report e-mail (G10b): recorded in job_runs, never stops the round
-                await asyncio.to_thread(jobruns.timed, "monthly", _monthly_report, none_is="skipped")
-            except Exception:  # noqa: BLE001
-                logger.exception("Monthly report failed")
-            try:       # weekly digest e-mail (Đ5-F5): its own step, a failure never stops the monthly one or the round
-                await asyncio.to_thread(jobruns.timed, "weekly-digest", _weekly_digest, none_is="skipped")
-            except Exception:  # noqa: BLE001
-                logger.exception("Weekly digest failed")
-            from ..lifecycle import tls
-            try:       # TLS certificates of every source, once a day (G9b); recorded in job_runs, never stops the round
-                await asyncio.to_thread(jobruns.timed, "tls", tls.maybe_scan, none_is="skipped")
-            except Exception:  # noqa: BLE001
-                logger.exception("TLS certificate scan failed")
-            from .. import blob_jobs
-            try:       # copy old files into the object store + daily integrity check (B-03); never stops the round
-                await asyncio.to_thread(jobruns.timed, "blob", blob_jobs.tick, none_is="skipped")
-            except Exception:  # noqa: BLE001
-                logger.exception("Blob store job failed")
-            from ..spend import filetext
-            try:       # extract text of new Chi phí files in a sandbox (P-04a); never stops the round
-                await asyncio.to_thread(jobruns.timed, "filetext", filetext.tick, none_is="skipped")
-            except Exception:  # noqa: BLE001
-                logger.exception("File text job failed")
-            line = round_summary(results, time.monotonic() - started, alerts, purge)
+            done = await _run_steps(_round_steps(), lambda: _beat(interval))
+            reviews, rolled = done["reviews"], done["metrics"]
+            line = round_summary(results, time.monotonic() - started, done["alerts"], done["retention"])
             if rolled:
                 line += " " + " ".join(f"metrics_{k}={v}" for k, v in sorted(rolled.items()))
             line += (f" cmdb_ms={int(cmdb['seconds'] * 1000)} cmdb_cis={cmdb['cis']} cmdb_links={cmdb['links']}"

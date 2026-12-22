@@ -555,7 +555,6 @@ def _capex_rows(db: Session, data: bytes, cfg: SpendSettings, user: User, today:
 
 def _capex_commit(db: Session, projects: List[Dict[str, Any]], cfg: SpendSettings, user: User,
                   request: Optional[Request], batch: str) -> List[str]:
-    from ..routers.spend_capex import _apply_items     # same validation as the Capex screen
     from . import capex, codes
     created = []
     for p in projects:
@@ -565,7 +564,7 @@ def _capex_commit(db: Session, projects: List[Dict[str, Any]], cfg: SpendSetting
         proj.code = codes.next_code(db, "capex", proj.fiscal_year)
         db.add(proj)
         db.flush()
-        _apply_items(db, proj, [{
+        capex.apply_items(db, proj, [{
             "categoryId": r["categoryId"], "description": r["description"], "vendorName": r["vendorName"],
             "quantity": r["quantity"], "amountNet": r["amountNet"], "vatPct": r["vatPct"], "amountGross": r["amountGross"],
             "startDate": r["startDate"].isoformat() if r["startDate"] else None, "coverageYears": r["coverageYears"],

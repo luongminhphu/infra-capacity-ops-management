@@ -69,7 +69,7 @@ def _secret(row: DataSource, field: str) -> str:
         logger.warning("Saved secret of source %s/%s cannot be decrypted (SECRETS_KEY changed?) — enter it again",
                        row.kind, row.key)
         return ""
-    from .observability import register_secret
+    from .shared.redact import register_secret
     register_secret(value)
     return value
 
