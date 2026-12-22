@@ -387,6 +387,8 @@
     'incidentStats': _apiFn('GET', '/incidents/stats', [], 'incidents.incidentStats'),
     'incident': _apiFn('GET', '/incidents/{iid}', ['iid'], 'incidents.incident'),
     'incidentAssignees': _apiFn('GET', '/incidents/{iid}/assignees', ['iid'], 'incidents.incidentAssignees'),
+    'incidentAssist': _apiFn('GET', '/incidents/{iid}/assist', ['iid'], 'incidents.incidentAssist'),
+    'incidentAssistAi': _apiFn('POST', '/incidents/{iid}/assist/ai', ['iid'], 'incidents.incidentAssistAi'),
     'incidentAction': _apiFn('POST', '/incidents/{iid}/{action}', ['iid', 'action'], 'incidents.incidentAction'),
   };
 

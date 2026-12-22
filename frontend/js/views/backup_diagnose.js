@@ -184,11 +184,10 @@ async function bkdAi(btn) {
     let r;
     try { r = await api.backup.diagnoseAi(id, { query: { server: st.server || 'all', day: g.day } }); }
     catch (e) { if (e.status === 409) return `${uiNote('Tác vụ đang tắt — bật ở Cài đặt → AI & MCP')}<a href="#/settings/ai" data-nav-link="set-ai">Mở Cài đặt → AI &amp; MCP</a>`; throw e; }
-    const list = (title, xs) => xs.length ? `<div class="sp-h">${title}</div><ul class="bkd-list">${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
     return `<div class="home-ai"><div class="home-brief-head"><span class="eyebrow">AI đề xuất — kiểm chứng trước khi làm</span>${aiNote(r.cached)}</div>
       <p class="home-brief-text">${esc(r.summary)}</p>
       ${r.likelyCauses.length ? `<div class="sp-h">Nguyên nhân khả dĩ</div><ul class="bkd-list">${r.likelyCauses.map(c => `<li><b>${esc(c.cause)}</b> ${uiTag('Tin cậy ' + (AI_CONF[c.confidence] || c.confidence))}<span class="muted-sub bk-wrap">${esc(c.why)}</span></li>`).join('')}</ul>` : ''}
-      ${list('Cần kiểm tra', r.checks)}${list('Cách xử lý', r.fix)}${list('Chưa rõ', r.unknowns)}</div>`;
+      ${aiListHtml('Cần kiểm tra', r.checks)}${aiListHtml('Cách xử lý', r.fix)}${aiListHtml('Chưa rõ', r.unknowns)}</div>`;
   });
 }
 

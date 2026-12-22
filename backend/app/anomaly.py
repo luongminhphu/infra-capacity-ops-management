@@ -215,9 +215,10 @@ def _largest(hits: Iterable[Hit]) -> Optional[Hit]:
 
 
 # ------------------------------------------------------------------ evidence + items
-def _vm_growth(db: Session, vc: str, names: Set[str], since: dt.datetime) -> Dict[str, List[Dict[str, Any]]]:
-    """{datastore name: top VMs by disk growth, new or moved in} between the last run before `since` and the latest run."""
-    new = latest_run_for_key(db, vc, source="live")
+def vm_growth(db: Session, vc: str, names: Set[str], since: dt.datetime, until: Optional[dt.datetime] = None) -> Dict[str, List[Dict[str, Any]]]:
+    """{datastore name: top VMs by disk growth, new or moved in} between the last run before `since` and the last run before `until`
+    (default: the latest run)."""
+    new = latest_run_for_key(db, vc, source="live", before=until)
     old = latest_run_for_key(db, vc, source="live", before=since)
     if not new or not old or old.id == new.id:
         return {}
@@ -292,7 +293,7 @@ def scan(db: Session, level: str, now: Optional[dt.datetime] = None) -> List[Dic
     for o, h in stores:
         if o["kind"] == "datastore":
             groups[(o["vc"], h["day"])].add(o["name"])
-    vms = {k: _vm_growth(db, k[0], names, day_start(k[1])) for k, names in groups.items()}
+    vms = {k: vm_growth(db, k[0], names, day_start(k[1])) for k, names in groups.items()}
     out = [_volume_item(o, h, vms.get((o["vc"], h["day"]), {}).get(o["name"], [])) for o, h in stores]
     out += [_backup_item(o, h) for o in _backups(db, LOOK_DAYS, now) if (h := _largest(_hits(o, days, s)))]
     return sorted(out, key=lambda i: (LEVEL_RANK[i["level"]], i["title"]))

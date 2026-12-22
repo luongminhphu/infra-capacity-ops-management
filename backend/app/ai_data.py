@@ -381,16 +381,12 @@ def diagnose_facts(d: Dict[str, Any]) -> Dict[str, Any]:
             "sampleJobs": [{"client": s.get("client"), "policy": s.get("policy"), "status": s.get("status")} for s in (d.get("sampleJobs") or [])[:10]]}
 
 
-def _strs(v: Any, n: int, width: int) -> List[str]:
-    return [str(x).strip()[:width] for x in (v or [])[:n] if str(x).strip()]
-
-
 def clean_diagnose(raw: Dict[str, Any]) -> Dict[str, Any]:
     causes = [{"cause": str(c["cause"]).strip()[:200], "why": str(c.get("why") or "").strip()[:500],
                "confidence": c.get("confidence") if c.get("confidence") in _CONF else "low"}
               for c in (raw.get("likelyCauses") or [])[:6] if isinstance(c, dict) and str(c.get("cause") or "").strip()]
-    return {"summary": str(raw.get("summary") or "").strip()[:600], "likelyCauses": causes, "checks": _strs(raw.get("checks"), 8, 300),
-            "fix": _strs(raw.get("fix"), 6, 400), "unknowns": _strs(raw.get("unknowns"), 6, 300)}
+    return {"summary": str(raw.get("summary") or "").strip()[:600], "likelyCauses": causes, "checks": ai_tasks.str_list(raw.get("checks"), 8, 300),
+            "fix": ai_tasks.str_list(raw.get("fix"), 6, 400), "unknowns": ai_tasks.str_list(raw.get("unknowns"), 6, 300)}
 
 
 def analyze_diagnosis(db: Session, user: Optional[User], d: Dict[str, Any], generated_at: Optional[str]) -> Dict[str, Any]:

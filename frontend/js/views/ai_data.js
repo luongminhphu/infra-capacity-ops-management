@@ -15,6 +15,9 @@ async function aiGate(root) {
   els.forEach(el => el.classList.toggle('hidden', !(s.enabled && s.tasks[el.dataset.aiGate])));
 }
 
+/* One titled list of an AI answer; nothing when the list is empty. */
+const aiListHtml = (title, xs) => xs.length ? `<div class="sp-h">${title}</div><ul class="bkd-list">${xs.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+
 function aiNote(cached) {
   return `<span class="muted-sub sr-inline">AI soạn${cached ? ' · dùng lại' : ''} — đối chiếu với số liệu trước khi quyết định</span>`;
 }

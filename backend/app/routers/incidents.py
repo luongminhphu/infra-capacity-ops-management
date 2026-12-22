@@ -64,16 +64,36 @@ def incident(iid: int, user: User = Depends(get_current_user), db: Session = Dep
     return service.incident_detail(db, iid)
 
 
+@router.get("/{iid}/assist", summary="Nguyên nhân khả dĩ và sự cố tương tự của một sự cố")
+def incident_assist(iid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Probable causes ranked by rules, with their evidence, and how similar incidents were handled (events/assist.py)."""
+    from ..events import assist
+    return assist.assist(db, iid)
+
+
+@router.post("/{iid}/assist/ai", summary="AI tóm tắt nguyên nhân khả dĩ của sự cố (mặc định tắt)")
+def incident_assist_ai(iid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from .. import ai_platform
+    from ..events import assist
+    from ..shared import ai_transport
+    try:
+        return assist.ai_summary(db, user, iid)
+    except ai_platform.AiBlocked as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ai_transport.AiError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.get("/{iid}/assignees", summary="Danh sách người có thể nhận xử lý sự cố")
 def incident_assignees(iid: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """People this incident can be given to (name only — no email, role or login details). Not a user directory."""
     return service.assignees(db, iid)
 
 
-@router.post("/{iid}/{action}", summary="Xác nhận, giao, ghi ticket hoặc đóng sự cố")
-def incident_action(iid: int, request: Request, action: str = Path(pattern="^(ack|assign|ticket|resolve)$"),
+@router.post("/{iid}/{action}", summary="Xác nhận, giao, ghi ticket, ghi cách xử lý hoặc đóng sự cố")
+def incident_action(iid: int, request: Request, action: str = Path(pattern="^(ack|assign|ticket|note|resolve)$"),
                     data: Dict[str, Any] = Body(default={}), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """ack / assign {assignee} / ticket {note} / resolve {note?} — audit_log records who did it."""
+    """ack / assign {assignee} / ticket {note} / note {note} / resolve {note?} — audit_log records who did it."""
     text = lambda k: str(data[k]) if isinstance(data.get(k), (str, int)) else None      # noqa: E731
     return service.act(db, user, iid, action, assignee=text("assignee"), note=text("note"),
                        ip=request.client.host if request.client else None)

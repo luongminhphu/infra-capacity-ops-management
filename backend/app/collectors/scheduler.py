@@ -835,7 +835,7 @@ def _start_dsscan() -> None:
 async def scheduler_loop(app_settings: Settings):
     """Poll every source each interval, off the API event loop."""
     from .. import leader
-    interval = max(5, app_settings.poll_interval_minutes) * 60
+    interval = app_settings.poll_minutes * 60
     while True:
         # Several replicas: only the leader pod polls; standby pods wait here (and keep beating).
         await leader.wait_until_leader(lambda: _beat(interval))
