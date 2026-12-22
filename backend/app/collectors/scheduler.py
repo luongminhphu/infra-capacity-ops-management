@@ -853,6 +853,11 @@ async def scheduler_loop(app_settings: Settings):
             await asyncio.to_thread(jobruns.timed, "dr", _dr_round)
             reviews = await asyncio.to_thread(jobruns.timed, "reviews", _owner_reviews)
             _beat(interval)
+            from .. import anomaly
+            try:       # off by default; once an hour; before the alerts so a new sign goes out in this round
+                await asyncio.to_thread(jobruns.timed, "anomaly", anomaly.maybe_scan, none_is="skipped")
+            except Exception:  # noqa: BLE001 — recorded in job_runs; the round goes on
+                logger.exception("Anomaly scan failed")
             alerts = await asyncio.to_thread(jobruns.timed, "alerts", _ops_alerts)
             from .. import db_health
             await asyncio.to_thread(jobruns.timed, "dbsize", db_health.maybe_measure, none_is="skipped")   # before the purge; once a day

@@ -5,7 +5,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from .. import alert_rules, infra
+from .. import alert_rules, anomaly, inbox, infra
 from ..database import get_db
 from ..downloads import attachment, stamp
 from ..models import AuditLog, User
@@ -144,3 +144,24 @@ def put_alert_rules(request: Request, body: Dict[str, Any] = Body(...), user: Us
                                        "after": {"rules": after["rules"], "quiet": after["quiet"]}}, ensure_ascii=False)))
     db.commit()
     return alert_rules.out(db, _ops_channels(db))
+
+
+@router.get("/settings/anomaly", summary="Đọc độ nhạy phát hiện bất thường và số cảnh báo thử")
+def get_anomaly_settings(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    return anomaly.report(db)
+
+
+@router.put("/settings/anomaly", summary="Lưu độ nhạy phát hiện bất thường và quét lại")
+def put_anomaly_settings(request: Request, sensitivity: str = Body(..., embed=True), user: User = Depends(require_admin),
+                         db: Session = Depends(get_db)):
+    before = anomaly.sensitivity(db)
+    try:
+        anomaly.save(db, sensitivity)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    db.add(AuditLog(username=user.username, action="settings.anomaly", client_ip=(request.client.host if request.client else None),
+                    detail=json.dumps({"before": before, "after": sensitivity})))
+    db.commit()
+    anomaly.rescan()
+    inbox.invalidate()
+    return anomaly.report(db)

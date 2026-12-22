@@ -1,13 +1,15 @@
 """Backup report as a service: the one entry point every module uses (page, Trang chủ / Inbox,
 thẻ VM, AI phân tích lỗi, Hỏi ICO) instead of importing the router."""
+import datetime as dt
 import logging
 from collections import defaultdict
 from typing import Any, Dict, List, NamedTuple, Optional
 
-from sqlalchemy.orm import Session
+from sqlalchemy import exists
+from sqlalchemy.orm import Session, aliased
 
 from .. import data_access
-from ..models import AppSetting, BackupScheduleRule, BackupScopeRule
+from ..models import AppSetting, BackupJob, BackupScheduleRule, BackupScopeRule
 from . import analysis, status_codes
 
 logger = logging.getLogger(__name__)
@@ -28,6 +30,14 @@ def _owner_client_keys(db: Session, osc) -> Optional[set]:
         return None
     from .client import vm_client_keys
     return {k for v in osc.filter_vms(db, _vms(db)) for k in vm_client_keys(v)}
+
+
+def is_leaf(since: Optional[dt.datetime] = None):
+    """SQL condition: no other job names this BackupJob row as its parent (same rule as analysis._leaf_jobs), so a parent's kilobytes
+    and status are not counted next to its children's. `since` = look only for children started from then (cheaper on a long table)."""
+    child = aliased(BackupJob)
+    cond = [child.nbu_key == BackupJob.nbu_key, child.parent_job_id == BackupJob.job_id]
+    return ~exists().where(*cond, *([child.start_time >= since] if since else []))
 
 
 def thresholds(db: Session) -> analysis.BackupThresholds:
@@ -200,7 +210,6 @@ def _units_from_jobs(db: Session, keys: List[str], images: List[tuple]) -> List[
     import datetime as dt
     import json
     from sqlalchemy import func
-    from ..models import BackupJob
     missing = {(k, p) for k, p, _kb, units, *_ in images if p and json.loads(units or "[]") == []}
     if not missing:
         return images

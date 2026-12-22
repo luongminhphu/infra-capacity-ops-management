@@ -1,10 +1,18 @@
-# CHALLENGES — QP
-## Gate 1 (Fable 22/12): PASS WITH CONCERNS
-- F1 [Major] ghi chú thiếu quyền cũ còn tới 10 ngày sau khi có quyền → Accepted (D6 + test nhiều ngày bị từ chối).
-- F2 [Major] `NotAuthenticated` bị coi là thiếu quyền → Accepted (D7 + test). F3 [Minor] log → Accepted.
-- F4 [Minor] tiền tố là hợp đồng ngầm → Accepted: chỉ service ghép tiền tố, client trả chi tiết. Không thêm assert cho chuỗi `blocked`: chuỗi đó không bao giờ vào dòng `*`.
+# CHALLENGES — AD
 
-## Gate 2 (Fable 22/12): PASS WITH CONCERNS
-- F1 [Major, có từ trước] bấm *Quét ngay* mỗi ngày khi một datastore bị chặn riêng thì lịch thường không chạy → Deferred: chờ dữ liệu thật; PLAN mục Hoãn đã sửa cho đúng.
-- F2 [Minor] thử lại sớm đúng một Task sau khi có quyền → chấp nhận (D6). F3 [Minor] tên datastore có thể bị cắt → Accepted: tối đa 3 quyền mỗi đối tượng.
-- F4 [Minor] pod cũ lúc rollout không vượt nghỉ với ghi chú mới → tự hết, nêu trong PR. Q1 `NotAuthenticated` lặp lại → chấp nhận: ghi chú datastore vẫn nêu lỗi.
+## Gate 1 (22/12): PASS WITH CONCERNS, nhận hết
+- F1 job restore / copy lẫn vào → chỉ `category = backup`, FULL / còn lại qua `backup_kind()`.
+- F2 việc lớn hằng tháng → nền 125 ngày, lớn thứ hai cả nền, trung vị 28 đêm cuối.
+- F3 bản Incremental sau vài đêm lỗi → chia cho số đêm từ bản thành công trước, tính cả bản Full (≤ 7).
+- F4 một ngày tăng không phải tốc độ → `bad` chỉ khi ngày kế tiếp còn tăng ≥ nửa; hướng dẫn ghi rõ tin “Đã hết”.
+- F5 đổi dung lượng datastore → bỏ ngày đó. F6 khoá có ngày + mức, alertKey có ngày.
+- F7 khoá giữa các pod qua `jobruns.timed(anywhere=True)`; kết quả ghi độ nhạy, lệch thì không hiện; preview giữ 6 giờ; cộng job trong SQL.
+- F8 đọc thẳng `metric_rollups.last`. F9 xét 4 ngày. F10 bật mà chưa quét → rỗng; quá 6 giờ → raise.
+- Q1 ngưỡng phải nhìn trên số thật qua bảng thử trước khi bật.
+
+## Gate 2 (22/12): PASS WITH CONCERNS, nhận hết
+- F1 kết quả lệch độ nhạy = rỗng → tin "Đã hết" giả → đang bật mà không có kết quả đúng độ nhạy, còn mới thì raise (thay F10 Gate 1). Tắt = hết mọi mục, có chủ ý.
+- F2 tăng nhiều ngày liền thành nếp → các ngày bất thường liền kề không vào nền (≤ 7 ngày), chung một `since` làm khoá.
+- F3 ngày chạy dở làm tốc độ thấp → lấy ít nhất tốc độ ngày trước. F4 tiêu đề ghi tổng thật + số đêm. F5 đêm 0 KB là đêm có chạy.
+- F6 điểm thô đọc 3 cửa sổ 6 giờ; đo truy vấn metrics trên PostgreSQL. F7 đã sửa.
+- Q2 sàn % ở datastore rất lớn (50 TB → 1,5 TB ở mức Cao): để chủ SP nhìn bảng thử trên số thật rồi quyết.

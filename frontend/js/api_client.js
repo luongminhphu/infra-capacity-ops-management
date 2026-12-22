@@ -404,6 +404,8 @@
     'summary': _apiFn('GET', '/infra/summary', [], 'infra.summary'),
     'getAlertRules': _apiFn('GET', '/settings/alerts', [], 'infra.getAlertRules'),
     'putAlertRules': _apiFn('PUT', '/settings/alerts', [], 'infra.putAlertRules'),
+    'getAnomalySettings': _apiFn('GET', '/settings/anomaly', [], 'infra.getAnomalySettings'),
+    'putAnomalySettings': _apiFn('PUT', '/settings/anomaly', [], 'infra.putAnomalySettings'),
   };
 
   api.itsm = {

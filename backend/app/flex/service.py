@@ -9,11 +9,11 @@ from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import exists, func, or_
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
 from .. import metrics, source_status, vm_ip
 from ..backup import analysis, status_codes as sc
-from ..backup.service import _owner_client_keys, thresholds
+from ..backup.service import _owner_client_keys, is_leaf, thresholds
 from ..config import get_settings
 from ..events.models import OpsEvent
 from ..models import BackupJob, BackupStorageSnapshot, BackupSyncRun
@@ -263,12 +263,12 @@ def _insights(src: Dict[str, Any], now: dt.datetime) -> List[Dict[str, str]]:
 def _failed_leaf_jobs(db: Session, key: str, hosts: set, since: dt.datetime, start_from: Optional[dt.datetime] = None) -> List[Any]:
     """Failed backup leaf jobs (nobody has them as parent) that ended from `since` on media servers whose short name is in `hosts`; rows
     (end_time, status, storage_unit, media_server, client_key, client_name, policy_name). `start_from` = earliest start (default `since` − 2 days)."""
-    J, child = BackupJob, aliased(BackupJob)
+    J = BackupJob
     q = (db.query(J.end_time, J.status, J.storage_unit, J.media_server, J.client_key, J.client_name, J.policy_name)
          .filter(J.nbu_key == key, J.start_time >= (start_from or since - dt.timedelta(days=2)), J.end_time >= since, J.category == "backup",
                  J.status.isnot(None), J.status.notin_((0, 1)),                                              # failed (status_codes.outcome)
                  or_(*[func.lower(J.media_server).like(h + "%") for h in hosts]),                           # prefix prefilter, exact short name below
-                 ~exists().where(child.nbu_key == J.nbu_key, child.parent_job_id == J.job_id)))
+                 is_leaf()))
     return [r for r in q if short_name(r.media_server) in hosts]
 
 
