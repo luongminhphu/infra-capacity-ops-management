@@ -223,6 +223,7 @@ class VmSnapshot(Base):
     # Owner sources (ICO v2 G2b): vCenter folder path, resource pool, custom attributes (JSON {name: value}).
     folder_path = Column(String(512), nullable=True)
     resource_pool = Column(String(255), nullable=True)
+    ds_count = Column(Integer, nullable=True)              # datastores the VM uses (`datastore` is only the first); NULL = unknown
     custom_attrs = Column(Text, nullable=True)
     captured_at = Column(DateTime, default=utcnow, index=True)
 

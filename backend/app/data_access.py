@@ -78,7 +78,7 @@ def _vm_to_row(v: VmSnapshot) -> Dict[str, Any]:
         "vcenterKey": v.vcenter_key,
         "guestId": v.guest_id, "guestFullName": v.guest_full_name, "toolsGuestFullName": v.tools_guest_full_name,
         "toolsGuestFamily": v.tools_guest_family, "toolsStatus": v.tools_status, "guestHostname": v.guest_hostname,
-        "folderPath": v.folder_path, "resourcePool": v.resource_pool, "customAttrs": _attrs(v.custom_attrs),
+        "datastoreCount": v.ds_count, "folderPath": v.folder_path, "resourcePool": v.resource_pool, "customAttrs": _attrs(v.custom_attrs),
     }
 
 

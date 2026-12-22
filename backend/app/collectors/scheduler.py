@@ -136,6 +136,7 @@ def _vm_inventory_cols(v: Dict[str, Any]) -> Dict[str, Any]:
         "tools_guest_full_name": v.get("toolsGuestFullName"), "tools_guest_family": v.get("toolsGuestFamily"),
         "tools_status": v.get("toolsStatus"), "guest_hostname": v.get("guestHostname"),
         "folder_path": (str(v["folderPath"])[:512] if v.get("folderPath") else None),
+        "ds_count": v.get("datastoreCount"),
         "resource_pool": (str(v["resourcePool"])[:255] if v.get("resourcePool") else None),
         # Bulk INSERT bypasses the stored_text listener: built with json.dumps on a dict of strings.
         "custom_attrs": json.dumps({str(k)[:64]: str(x)[:255] for k, x in list(v["customAttrs"].items())[:30]}, ensure_ascii=False)
@@ -867,6 +868,11 @@ async def scheduler_loop(app_settings: Settings):
             await asyncio.to_thread(jobruns.timed, "score", _health_scores, none_is="skipped")   # one point per day (G10a)
             from .. import kpi
             await asyncio.to_thread(jobruns.timed, "kpi", kpi.maybe_record, none_is="skipped")  # one point per KPI and day
+            from ..showback import reclaim_track
+            try:       # what was really cleaned up: one look per Vietnam day, before the monthly report
+                await asyncio.to_thread(jobruns.timed, "reclaim", reclaim_track.maybe_track, none_is="skipped")
+            except Exception:  # noqa: BLE001
+                logger.exception("Reclaim follow-up failed")
             try:       # monthly report e-mail (G10b): recorded in job_runs, never stops the round
                 await asyncio.to_thread(jobruns.timed, "monthly", _monthly_report, none_is="skipped")
             except Exception:  # noqa: BLE001

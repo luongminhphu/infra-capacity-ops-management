@@ -157,9 +157,13 @@ def build(db: Session, month: str, today: Optional[dt.date] = None) -> Dict[str,
         st = process.stats(db, months=1, now=last)
         return next((r for r in st["byMonth"] if r["month"] == month), None) or {}
 
+    def cleaned():
+        from ..showback import reclaim_track
+        return reclaim_track.month(db, start, end)
+
     d = {"month": month, "label": label(month), "health": _section(health), "incidents": _section(incidents),
          "changes": _section(changes), "items": _section(items), "dr": _section(dr), "lifecycle": _section(lifecycle),
-         "demand": _section(demand)}
+         "demand": _section(demand), "cleaned": _section(cleaned)}
     d["headline"] = headline(d)
     return d
 
@@ -174,6 +178,9 @@ def headline(d: Dict[str, Any]) -> str:
     parts.append(f"{vn(inc['incidents'])} sự cố ({vn(inc['crit'])} VƯỢT NGƯỠNG)" if inc else "không có sự cố")
     if d.get("changes"):
         parts.append(f"{vn(d['changes']['total'])} thay đổi vCenter")
+    cl = d.get("cleaned") or {}
+    if cl.get("count") or cl.get("saving"):
+        parts.append(f"đã dọn {vn(cl['count'])} mục, tiết kiệm xác nhận {vn(cl['saving'])} đ / tháng")
     crit = sum(s["counts"]["crit"] + s["counts"]["bad"] for s in (d.get("items") or {}).values())
     parts.append(f"{vn(crit)} mục CẢNH BÁO / VƯỢT NGƯỠNG đang mở")
     return f"Tháng {d['label']}: " + ", ".join(parts) + "."

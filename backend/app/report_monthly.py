@@ -1,6 +1,7 @@
 """PDF "Báo cáo vận hành tháng" (A4, HSC) — ICO v2 G10b. Numbers from monthly.service.build (each module's own function).
 
-  Tổng kết → 1 Sức khoẻ → 2 Sự cố → 3 Thay đổi → 4 Việc đang mở theo nguồn → 5 Khôi phục & DR, vòng đời → 6 Nhu cầu"""
+  Tổng kết → 1 Sức khoẻ → 2 Sự cố → 3 Thay đổi → 4 Việc đang mở theo nguồn → 5 Khôi phục & DR, vòng đời → 6 Nhu cầu
+  → 7 Đã dọn trong tháng"""
 from typing import Any, Dict
 
 from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, stat_tiles_html, vn as _vn
@@ -73,6 +74,22 @@ def _demand(dm) -> str:
     return _table(["Loại yêu cầu", "Yêu cầu", "VM", "vCPU", "RAM (GB)", "Disk (GB)"], rows, (1, 2, 3, 4, 5)) if rows else _EMPTY
 
 
+def _cleaned(c) -> str:
+    if c is None:
+        return _NA
+    if not (c["byKind"] or c["reverted"]):
+        return _EMPTY
+    rows = [[esc(k["label"]), _vn(k["count"]), _vn(k["saving"]), _vn(k["savingUnsure"]), _vn(k["fileGb"], 1) if k["fileGb"] else "—"] for k in c["byKind"]]
+    if rows:
+        rows.append(["<b>Tổng</b>", _vn(c["count"]), f"<b>{_vn(c['saving'])}</b>", _vn(c["savingUnsure"]), _vn(c["fileGb"], 1) if c["fileGb"] else "—"])
+    late = (f"<p>Trong số đã xác nhận có {_vn(c['lateSaving'])} đ / tháng là đĩa của VM gỡ từ các tháng trước, tháng này mới quét thấy đã xoá.</p>"
+            if c["lateSaving"] else "")
+    gone = f"<p>{_vn(c['unsureCount'])} VM rời danh sách nhưng chưa có gì xác nhận, không tính vào cột Số.</p>" if c["unsureCount"] else ""
+    back = f"<p>{_vn(c['reverted'])} mục dọn trước đây đã quay lại, bớt {_vn(c['revertedSaving'])} đ / tháng.</p>" if c["reverted"] else ""
+    return ((_table(["Việc đã dọn", "Số", "Đã xác nhận (đ / tháng)", "Chưa kiểm được (đ / tháng)", "File (GB)"], rows, (1, 2, 3, 4)) if rows else "") + late + gone + back
+            + "<div class='small-note'>Mức mỗi tháng theo đơn giá showback nội bộ, không phải tiền mặt. Chưa kiểm được: VM đã rời vCenter nhưng chưa có căn cứ là đĩa đã xoá.</div>")
+
+
 def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
     items = d.get("items") or {}
@@ -103,6 +120,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">4. Việc đang mở theo nguồn (capacity, backup, phần cứng…)</div>{_items(d.get('items'))}</div>
   <div class="section"><div class="section-title">5. Khôi phục &amp; DR, vòng đời &amp; bảo mật</div>{_dr_lifecycle(d.get('dr'), d.get('lifecycle'))}</div>
   <div class="section"><div class="section-title">6. Nhu cầu hạ tầng (ServiceDesk)</div>{_demand(d.get('demand'))}</div>
+  <div class="section"><div class="section-title">7. Đã dọn trong tháng</div>{_cleaned(d.get('cleaned'))}</div>
 </body></html>"""
 
 

@@ -30,6 +30,7 @@ logger = logging.getLogger("vco.retention")
 # ~3 000 VMs per run → about 60 000 child rows per chunk: short transactions on PostgreSQL.
 RUN_CHUNK = 20
 PURGE_EVERY = dt.timedelta(days=1)
+RECLAIM_KEEP_MONTHS = 36                # closed rows of "Đã dọn" (reclaim_item)
 # One purge pass works at most this long, pausing between chunks (WAL / autovacuum get air, the
 # next poll is not held back); the remainder goes in the next pass (SCH-06).
 TIME_BUDGET_S = 60.0
@@ -196,6 +197,8 @@ def purge_all(db: Session, now: Optional[dt.datetime] = None, months: Optional[i
     counts["page_flow"] = retention_policy.purge_page_flow(db, v["page_flow"], now)
     counts.update(purge_events(db, now))                   # ops_event + change_log (incidents stay)
     counts["ip_binding"] = purge_correlation(db, now)      # IP history, resolved findings, unseen serial rows
+    from ..showback.models import ReclaimItem
+    counts["reclaim_item"] = purge_older_than(db, ReclaimItem, ReclaimItem.decided_at, RECLAIM_KEEP_MONTHS, now)      # open rows: NULL, kept
     return counts
 
 

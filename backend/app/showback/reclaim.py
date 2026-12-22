@@ -100,7 +100,7 @@ def empty_datastores(states: List[Any]) -> List[Dict[str, Any]]:
         n_vc = len({x.vcenter_key for x in g})
         where = f" (thấy ở {n_vc} vCenter)" if n_vc > 1 else ""
         out.append({"kind": "empty_datastore", "kindLabel": KIND_LABELS["empty_datastore"], "object": OBJECTS["empty_datastore"], "code": None,
-                    "vm": d.name, "ip": None, "vcenterKey": d.vcenter_key, "system": None,
+                    "vm": d.name, "ip": None, "vcenterKey": d.vcenter_key, "dsKey": d.ds_key, "system": None,
                     "reason": f"{d.ds_type}, 0 VM, {d.host_count} host mount{where}; đã dùng {vn_num(used, 1)} / {vn_num(d.capacity_gb or 0, 1)} GB "
                               "— ứng viên: có thể là đích replica, content library, ISO; kiểm trước khi gỡ",
                     "vcpu": None, "vcpuAfter": None, "saving": 0})
@@ -111,7 +111,7 @@ def file_rows(found: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Reclaim rows for dsfiles.service.rows(): no money, no VM, so no IP and no system."""
     from ..timeutil import parse_iso_to_vn_str as day
     return [{"kind": f["kind"], "kindLabel": KIND_LABELS[f["kind"]], "object": OBJECTS[f["kind"]], "code": None, "vm": f["path"], "ip": None,
-             "vcenterKey": f["vcenterKey"], "system": None, "sizeGb": f["sizeGb"],
+             "vcenterKey": f["vcenterKey"], "dsKey": f["dsKey"], "system": None, "sizeGb": f["sizeGb"],
              "reason": f"{vn_num(f['sizeGb'], 1)} GB tối đa, {vn_num(f['files'], 0)} file, sửa lần cuối {day(f['modifiedAt'], '%d/%m/%Y')}, "
                        f"thấy {f['seenCount']} lượt quét (gần nhất {day(f['lastSeen'], '%d/%m/%Y')}) — ứng viên, kiểm trước khi xoá",
              "vcpu": None, "vcpuAfter": None, "saving": 0} for f in found if f["kind"] in FILE_KINDS]
@@ -156,7 +156,8 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
                 continue
         rows.append({"kind": kind, "kindLabel": KIND_LABELS[kind], "code": f["code"], "vm": v["vm"], "ip": v.get("ip"),
                      "vcenterKey": v.get("vcenterKey"), "system": v.get("system"), "reason": f.get("metric"),
-                     "vcpu": v.get("vcpu"), "vcpuAfter": after, "saving": saving})
+                     "vcpu": v.get("vcpu"), "vcpuAfter": after, "saving": saving,
+                     **({"savingDisk": v["cost"]["disk"], "savingBackup": v["cost"]["backup"]} if kind != "rightsize" else {})})
     from ..monitoring.service import vm_metrics
     whole = {(r["vcenterKey"] or "", r["vm"]) for r in rows if r["kind"] in ("decommission", "idle")}
     for key, m in vm_metrics(db).items():
