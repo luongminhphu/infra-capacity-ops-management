@@ -4,3 +4,4 @@
 - 22/12 Gate 1 vòng 2 PASS WITH CONCERNS: C-11…C-15 accepted, Q1 rejected.
 - 22/12 T-01 commit 5fe4839, Gate 2 PASS WITH CONCERNS → C-16…C-21 + Q1 sửa cùng T-02. T-02 (Sonnet) xong, 38 test retention pass; full baseline 3372 pass.
 - 22/12 T-02 Gate 2 PASS WITH CONCERNS → C-22…C-26 sửa. T-03 (Sonnet) xong; Opus đổi VN_OFFSET → timeutil.to_vn_date; 215 test liên quan pass.
+- 22/12 T-03 Gate 2 PASS WITH CONCERNS → C-27…C-32 sửa; T-04 (Sonnet) xong, ui_audit 1440/390 sạch, commit 010f993.

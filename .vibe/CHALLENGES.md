@@ -48,3 +48,13 @@
 - C-24 [Minor] F3 test `_tier` không phụ thuộc 45 → Accepted: 40 ngày giờ + purge + `_tier`; env < 35 kẹp lên 35.
 - C-25 [Minor] F4 `_last_purge=None` chỉ ở pod nhận request → Accepted ghi PR (HSC 1 replica); T-04 hiện "còn dữ liệu".
 - C-26 [Minor] F5 env hourly < 35 không chặn / log lặp / chữ 90 ngày → Accepted: kẹp 35, warning một lần mỗi giá trị, docstring; docs ở T-04.
+
+## Gate 2 T-03 (Fable 22/12): PASS WITH CONCERNS
+- C-27 [Major] F1 đo hỏng → im lặng trên số cũ → Accepted: mục `db|stale` (bad) khi lần đo thô gần nhất > 48 giờ; test.
+- C-28 [Minor] F2 `measuredAt` = đầu bucket ngày → Accepted: lấy `max(MetricPoint.at)` thô; test qua `rollup`.
+- C-29 [Minor] F3 điều kiện 5 báo thoáng qua sau khi dừng / một lượt `more` → Accepted: bỏ qua khi job không chạy gì 48 giờ; nhánh `more` cần lượt ok cũ ≥ 48 giờ; test.
+- C-30 [Minor] F4 lên crit kèm "Đã hết" mức cũ → Accepted ghi tài liệu (hệ quả C-06).
+- C-31 [Minor] F5 Compose không truyền DB_VOLUME_GB / SNAPSHOT_* → Accepted: thêm 3 biến vào docker-compose.yml.
+- C-32 [Minor] F6 test không qua rollup; bảng mới top 15 báo trễ ~7 ngày → Accepted (test C-28) + ghi tài liệu.
+- Q1 `db|novolume` warn đi ra kênh ngày đầu → Rejected đổi: một lần nhắc khai, tự hết khi khai; ghi PR (ConfigMap HSC cần thêm `DB_VOLUME_GB`).
+- A1 `measure()` chưa chạy trên PG thật → ghi PR: kiểm `job_runs` dbsize + khung trên trang sau deploy.

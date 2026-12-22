@@ -108,8 +108,8 @@ Manifest `k8s/03-postgres.yaml`: PVC riêng `pgdata-ico-postgres-0`, Longhorn **
 | T-00 | Đo kích thước thật trên PG của HSC (chỉ đọc) | — | Thấp | done 22/12 |
 | T-01 | D1 thưa lịch sử kiểm kê theo khung 6 giờ + loại `snapshots_full` (0 = tắt) + test | — | **Cao** | done 22/12 |
 | T-02 | D2 + D3 + D4 + test | — | **Cao** | done 22/12 |
-| T-03 | D6 + D9 backend: bước `dbsize`, metrics `db`, nguồn Inbox `database`, `alert_rules`, API ngưỡng (admin) + gen_api_client + test | — | **Cao** | review |
-| T-04 | D6 frontend (+ C-15: `snapshots_full` = 0 hiện "Không thưa"): khung "Cảnh báo dung lượng" + biểu đồ trên Lưu trữ dữ liệu; `docs/huong-dan-chi-tiet.md` (gồm VACUUM FULL tay) | T-03 | TB | todo |
+| T-03 | D6 + D9 backend: bước `dbsize`, metrics `db`, nguồn Inbox `database`, `alert_rules`, API ngưỡng (admin) + gen_api_client + test | — | **Cao** | done 22/12 |
+| T-04 | D6 frontend (+ C-15: `snapshots_full` = 0 hiện "Không thưa"): khung "Cảnh báo dung lượng" + biểu đồ trên Lưu trữ dữ liệu; `docs/huong-dan-chi-tiet.md` (gồm VACUUM FULL tay) | T-03 | TB | done 22/12 |
 
 Một PR "DB: Retention CSDL và cảnh báo dung lượng". Gate 2 sau T-01, T-02, T-03.
 

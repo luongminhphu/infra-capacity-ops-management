@@ -26,6 +26,7 @@ MIB = 1024 ** 2
 DEFAULTS: Dict[str, Any] = {"volume_gb": None, "warn_pct": 70, "bad_pct": 80, "crit_pct": 90, "table_growth_pct": 50, "table_min_mb": 500}
 VACUUM_DEAD_PCT, VACUUM_MIN_DEAD, VACUUM_RUNS = 20.0, 1_000_000, 3
 FORECAST_MIN_POINTS = 7
+STALE = dt.timedelta(hours=48)
 PAGE = "set-retention"
 VACUUM_NOTE = "Dung lượng file chỉ giảm sau VACUUM FULL / pg_repack chạy tay."
 _warned_env = False
@@ -173,7 +174,9 @@ def load(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
                 oks.append((at, json.loads(counters) if counters else {}))
             except ValueError:
                 oks.append((at, {}))
-        data["jobs"][job] = {"seen": db.query(JobRun.id).filter(JobRun.job == job).first() is not None, "oks": oks}
+        data["jobs"][job] = {"last": db.query(func.max(JobRun.started_at)).filter(JobRun.job == job).scalar(), "oks": oks}
+    # raw time of the newest measurement: the 90-day series is daily buckets (start of the UTC day), not the reading time
+    data["measured_at"] = db.query(func.max(MetricPoint.at)).filter(MetricPoint.kind == KIND).scalar()
     return data
 
 
@@ -186,6 +189,11 @@ def evaluate(data: Dict[str, Any], st: Dict[str, Any], now: dt.datetime) -> List
     out: List[Dict[str, Any]] = []
     kw = dict(role="admin", page=PAGE, page_label="Mở Lưu trữ dữ liệu")
     total, vol = data["total"], st["volume_gb"]
+    measured = data.get("measured_at")
+    if measured and now - measured > STALE:     # a failing measurement must not leave the old numbers looking fine
+        out.append(item("database", "bad", "db|stale", "Không đo được dung lượng cơ sở dữ liệu",
+                        f"Lần đo gần nhất {_num((now - measured).total_seconds() / 3600, 0)} giờ trước; xem Nhật ký job nền (dbsize) "
+                        "và nhật ký ứng dụng. Các cảnh báo dung lượng bên dưới dựa trên số cũ.", **kw))
     if total:
         used = total[-1][1]
         used_gb = used / GIB
@@ -227,12 +235,14 @@ def evaluate(data: Dict[str, Any], st: Dict[str, Any], now: dt.datetime) -> List
             out.append(item("database", "warn", f"db|vacuum|{name}", f"Autovacuum chậm ở bảng {name}",
                             f"{_num(last[-1][0], 0)} dòng chết ({_num(last[-1][0] / (last[-1][0] + last[-1][1]) * 100)} %) qua {VACUUM_RUNS} lần đo liên tiếp.", **kw))
     for job, j in data["jobs"].items():
-        if not j["seen"]:
+        # never run (new install) or nothing at all for 48 h (scheduler / leader down: the heartbeat covers it) → no item
+        if not j["last"] or j["last"] < now - STALE:
             continue
-        recent = [o for o in j["oks"] if o[0] >= now - dt.timedelta(hours=48)]
+        recent = [o for o in j["oks"] if o[0] >= now - STALE]
         if not recent:
             msg = f"Job {job} không có lần chạy thành công trong 48 giờ."
-        elif job == "retention" and all(c.get("more") == 1 for _a, c in j["oks"]):
+        elif (job == "retention" and min(a for a, _c in j["oks"]) <= now - STALE
+              and all(c.get("more") == 1 for _a, c in j["oks"])):
             msg = "Job retention chưa dọn hết trong 72 giờ qua (còn dữ liệu quá hạn ở mỗi lượt)."
         else:
             continue
@@ -260,7 +270,7 @@ def report(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     return {"settings": {"volumeGb": st["volume_override"], "warnPct": st["warn_pct"], "badPct": st["bad_pct"], "critPct": st["crit_pct"],
                          "tableGrowthPct": st["table_growth_pct"], "tableMinMb": st["table_min_mb"]},
             "envVolumeGb": env_volume_gb(),
-            "measuredAt": total[-1][0].replace(microsecond=0).isoformat() + "Z" if total else None,
+            "measuredAt": data["measured_at"].replace(microsecond=0).isoformat() + "Z" if data["measured_at"] else None,
             "totalBytes": int(used) if used is not None else None,
             "volumeBytes": int(vol * GIB) if vol else None,
             "pct": round(used / (vol * GIB) * 100, 1) if used is not None and vol else None,

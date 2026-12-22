@@ -3998,7 +3998,10 @@ Năm điều kiện (nguồn Inbox *Cơ sở dữ liệu*, chỉ admin thấy; k
 4. Autovacuum chậm: bảng có > 20 % và > 1 triệu dòng chết qua 3 lần đo liên tiếp.
 5. Job `retention` / `metrics` không có lần chạy thành công trong 48 giờ, hoặc lượt dọn nào trong 72 giờ qua cũng còn dữ liệu quá hạn.
 
-Dung lượng volume là số GiB dùng được mà admin khai (ô *Dung lượng volume*; để trống thì lấy biến `DB_VOLUME_GB` trong ConfigMap — chỉ số, đã trừ
+Lần đo gần nhất cũ hơn 48 giờ (đo lỗi, thiếu quyền đọc `pg_stat_user_tables`) thì có thêm mục CẢNH BÁO *Không đo được dung lượng cơ sở dữ liệu*.
+Bảng mới lọt vào top 15 chỉ được xét *tăng nhanh* sau khoảng 7 ngày (cần điểm gốc). Lên VƯỢT NGƯỠNG thì kênh nhận cảnh báo mới kèm “Đã hết” của mức cũ.
+
+Dung lượng volume là số GiB dùng được mà admin khai (ô *Dung lượng volume*; để trống thì lấy biến `DB_VOLUME_GB` trong ConfigMap (Docker Compose: `.env`) — chỉ số, đã trừ
 chỗ cho WAL, mẫu `19` cho PVC 20Gi). ICO không đọc được đĩa của máy chủ PostgreSQL.
 
 **Thu nhỏ file sau khi dọn.** Xoá dòng không làm file nhỏ lại: PostgreSQL chỉ tái dùng chỗ trống. Muốn trả chỗ cho hệ điều hành, chạy tay

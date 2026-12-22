@@ -121,8 +121,8 @@ def test_vacuum_three_runs(db):
     assert all("db|vacuum" not in k for _l, k in _keys(db))
 
 
-def _job(db, job, hours_ago, counters=None):
-    db.add(JobRun(job=job, trigger="schedule", started_at=NOW - dt.timedelta(hours=hours_ago), status="ok",
+def _job(db, job, hours_ago, counters=None, status="ok"):
+    db.add(JobRun(job=job, trigger="schedule", started_at=NOW - dt.timedelta(hours=hours_ago), status=status,
                   counters=json.dumps(counters) if counters else None))
     db.commit()
 
@@ -130,15 +130,37 @@ def _job(db, job, hours_ago, counters=None):
 def test_job_conditions(db):
     assert dbh.items(db, NOW) == []                           # fresh install: no job_runs → silent
     _job(db, "retention", 50)
-    assert ("bad", "db|job|retention") in _keys(db)
+    assert _keys(db) == set()                                 # nothing at all for 48 h: scheduler down, heartbeat's job
+    _job(db, "retention", 1, status="error")
+    assert ("bad", "db|job|retention") in _keys(db)           # running, but no ok in 48 h
     _job(db, "retention", 1, {"more": 0})
     assert all("db|job|retention" != k for _l, k in _keys(db))
     db.query(JobRun).delete()
     _job(db, "retention", 1, {"more": 1})
     _job(db, "retention", 25, {"more": 1})
-    assert ("bad", "db|job|retention") in _keys(db)
+    assert _keys(db) == set()                                 # left data for one day only: not yet
+    _job(db, "retention", 49, {"more": 1})
+    assert ("bad", "db|job|retention") in _keys(db)           # every pass for 48 h+ left data
     _job(db, "metrics", 60)
+    _job(db, "metrics", 2, status="error")
     assert ("bad", "db|job|metrics") in _keys(db)
+
+
+def test_stale_measurement_and_measured_at_after_rollup(db):
+    _vol(db)
+    for d in range(10, 2, -1):                                # daily readings at 17:05 UTC (00:05 VN), last 3 days ago
+        at = (NOW - dt.timedelta(days=d)).replace(hour=17, minute=5, second=0, microsecond=0)
+        metrics.record(db, "db", [("total", "bytes", 60 * GIB)], at)
+    db.commit()
+    metrics.rollup(db, NOW)
+    keys = _keys(db)
+    assert ("bad", "db|stale") in keys and not any(k.startswith("db|total") for _l, k in keys)
+    r = dbh.report(db, NOW)
+    want = (NOW - dt.timedelta(days=3)).replace(hour=17, minute=5, second=0, microsecond=0)
+    assert r["measuredAt"] == want.isoformat() + "Z"          # raw reading time, not the day bucket
+    metrics.record(db, "db", [("total", "bytes", 60 * GIB)], NOW - dt.timedelta(hours=1))
+    db.commit()
+    assert ("bad", "db|stale") not in _keys(db)
 
 
 def test_measure_skips_sqlite(db):
