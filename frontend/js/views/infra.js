@@ -663,3 +663,45 @@ async function renderAlertSettings() {
     catch (err) { uiSetStatus($('#alertMsg'), err.message, 'error'); }
   };
 }
+
+/* ---------- Cài đặt → Cảnh báo → Phát hiện bất thường (admin, anomaly.py) ---------- */
+async function renderAnomalySettings() {
+  const mount = $('#anomalyMount');
+  if (!mount) return;
+  if (!uiIsAdmin()) { mount.innerHTML = uiNote('Chỉ quản trị viên xem và sửa độ nhạy.'); return; }
+  mount.innerHTML = uiLoading();
+  const draw = (c) => {
+    const p = c.preview;
+    const rows = c.options.filter(o => p.counts[o.key]).map(o => `<tr><td><b>${esc(o.label)}</b></td>
+      <td class="num">${uiNumber(p.counts[o.key].total)}</td><td class="num">${uiNumber(p.counts[o.key].bad)}</td>
+      <td class="wrap">${uiNumber(o.floorGb)} GB và ${uiNumber(o.floorPct)} % dung lượng; backup gấp ${uiNumber(o.ratio)} lần</td></tr>`).join('');
+    const ex = p.examples.map(e => `<tr><td class="wrap"><b>${esc(e.name)}</b><span class="muted-sub">${esc(e.kind)}</span></td><td>${esc(e.day)}</td>
+      <td class="num">${uiNumber(e.gb)}</td><td class="num">${uiNumber(e.usualGb)}</td><td>${uiLevelPill(e.level)}</td></tr>`).join('');
+    const state = c.sensitivity === 'off' ? 'Đang tắt: không quét, không có mục ở Inbox.'
+      : c.scannedAt ? `Quét lúc ${uiDateTime(c.scannedAt)}: ${uiNumber(c.active)} mục đang mở.` : 'Chưa quét; chạy ở lượt đồng bộ tới.';
+    mount.innerHTML = `
+      <div class="form-grid-aligned">
+        ${uiSelectField('anSens', 'Độ nhạy', c.options.map(o => `<option value="${esc(o.key)}"${o.key === c.sensitivity ? ' selected' : ''}>${esc(o.label)}</option>`).join(''))}
+      </div>
+      <div class="sp-inline"><span class="muted-sub">${esc(state)}</span><span class="src-spacer"></span>
+        <button class="btn btn-primary btn-sm" type="button" id="anSave">Lưu và quét</button></div>
+      <p class="src-result" id="anMsg" role="status"></p>
+      <p class="muted-sub">Thử trên ${uiNumber(p.days)} ngày qua: ${uiNumber(p.ready)} / ${uiNumber(p.objects)} đối tượng đủ dữ liệu để so. Tính lúc ${uiDateTime(p.at)}.</p>
+      <div class="table-scroll table-scroll-flat"><table class="data-table"><caption class="sr-only">Số cảnh báo thử theo độ nhạy</caption>
+        <thead><tr><th>Độ nhạy</th><th class="num">Số cảnh báo</th><th class="num">Mức CẢNH BÁO</th><th>Tăng ít nhất</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${ex ? `<div class="table-scroll table-scroll-flat"><table class="data-table"><caption class="sr-only">Ví dụ ở độ nhạy Vừa</caption>
+        <thead><tr><th>Ví dụ ở độ nhạy Vừa</th><th>Ngày</th><th class="num">Tăng / ghi (GB)</th><th class="num">Thường lệ (GB)</th><th>Mức</th></tr></thead><tbody>${ex}</tbody></table></div>`
+    : uiEmpty(p.ready ? 'Độ nhạy Vừa không có cảnh báo nào trong thời gian này.' : 'Chưa đủ lịch sử: cần ít nhất 14 ngày dung lượng hoặc 10 đêm backup.')}
+      <p class="muted-sub">Mỗi ngày tính từ 12:00 trưa đến 12:00 trưa hôm sau. Gửi ra kênh: bật dòng “Bất thường” ở bảng trên.</p>`;
+    $('#anSave').onclick = async () => {
+      const btn = $('#anSave');
+      btn.disabled = true;
+      uiSetStatus($('#anMsg'), 'Đang lưu…');
+      try {
+        draw(await api.infra.putAnomalySettings({ body: { sensitivity: $('#anSens').value } }));
+        uiSetStatus($('#anMsg'), 'Đã lưu.', 'ok');
+      } catch (err) { btn.disabled = false; uiSetStatus($('#anMsg'), err.message, 'error'); }
+    };
+  };
+  try { draw(await api.infra.getAnomalySettings()); } catch (err) { mount.innerHTML = uiError(err.message); }
+}

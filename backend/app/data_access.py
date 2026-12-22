@@ -4,6 +4,7 @@ row dicts the frontend/capacity engine expects, and figure out "latest data
 per source" (each live vCenter's most recent successful run, plus the most
 recent manual import, combined).
 """
+import datetime as dt
 import json
 import math
 from typing import Any, Dict, List, Optional, Tuple
@@ -81,7 +82,9 @@ def _vm_to_row(v: VmSnapshot) -> Dict[str, Any]:
     }
 
 
-def latest_run_for_key(db: Session, vcenter_key: Optional[str], source: Optional[str] = None) -> Optional[SnapshotRun]:
+def latest_run_for_key(db: Session, vcenter_key: Optional[str], source: Optional[str] = None,
+                       before: Optional[dt.datetime] = None) -> Optional[SnapshotRun]:
+    """Newest successful run (`before` = finished at or before that time)."""
     q = db.query(SnapshotRun).filter(SnapshotRun.status == "ok")
     if vcenter_key is None:
         q = q.filter(SnapshotRun.vcenter_key.is_(None))
@@ -89,6 +92,8 @@ def latest_run_for_key(db: Session, vcenter_key: Optional[str], source: Optional
         q = q.filter(SnapshotRun.vcenter_key == vcenter_key)
     if source:
         q = q.filter(SnapshotRun.source == source)
+    if before:
+        q = q.filter(SnapshotRun.finished_at <= before)
     return q.order_by(SnapshotRun.finished_at.desc().nullslast(), SnapshotRun.id.desc()).first()
 
 

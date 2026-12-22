@@ -28,7 +28,7 @@ LEVELS = ("crit", "bad", "warn", "task", "info")
 LEVEL_RANK = {k: i for i, k in enumerate(LEVELS)}
 LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "task": "Chờ xử lý", "info": "Thông tin"}
 SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh mục → Tài chính): home cards follow it
-    "capacity": "Capacity", "runway": "Capacity sắp chạm ngưỡng", "contention": "Nghẽn tài nguyên",
+    "capacity": "Capacity", "runway": "Capacity sắp chạm ngưỡng", "contention": "Nghẽn tài nguyên", "anomaly": "Bất thường",
     "datastore": "Datastore", "guestdisk": "Ổ đĩa trong HĐH", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint", "agents": "Tuân thủ agent",
     "hardware": "Máy chủ", "backup": "Backup", "flex": "Flex Appliance", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
@@ -576,6 +576,11 @@ def blob_items(db: Session) -> List[Dict[str, Any]]:
     return out
 
 
+def anomaly_items(db: Session) -> List[Dict[str, Any]]:
+    from . import anomaly
+    return anomaly.items(db)
+
+
 def database_items(db: Session) -> List[Dict[str, Any]]:
     from . import db_health
     return db_health.items(db)
@@ -1023,7 +1028,7 @@ PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("alarm", alarm_items, False), ("health", health_items, False), ("storage", storage_items, False), ("asset", asset_items, True),
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),
     ("review", review_items, True), ("hardware", hardware_items, False), ("flex", flex_items, False), ("config", config_items, False),
-    ("lifecycle", lifecycle_items, False), ("lifecycle", credential_items, True), ("contention", contention_items, False),
+    ("lifecycle", lifecycle_items, False), ("lifecycle", credential_items, True), ("contention", contention_items, False), ("anomaly", anomaly_items, False),
     ("storage_blob", blob_items, False), ("database", database_items, False),
     ("dr", dr_items, False), ("xcheck", xcheck_items, False), ("endpoint", endpoint_items, False),
     ("agents", agent_items, False),

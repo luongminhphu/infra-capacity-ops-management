@@ -5,7 +5,12 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## QP — Ghi chú thiếu quyền quét datastore nêu đúng quyền / đối tượng / datastore (22/12/2026)
+## AD — Phát hiện bất thường (22/12/2026, PR này)
+**M** ICO học nhịp tăng dung lượng của từng datastore, mảng, client backup và đưa ngày tăng lệch hẳn vào Inbox; admin xem bảng thử 14 ngày × 3 độ nhạy trước khi bật (Cài đặt → Cảnh báo).
+**QĐ** mặc định tắt; ngày vận hành 12:00 → 12:00 VN cố định; nền 28 ngày / 125 đêm, so cả lần lớn thứ hai; ngày bất thường liền kề không vào nền (≤ 7 ngày) và chung khoá `since`; cao nhất CẢNH BÁO; dấu hiệu ≠ sự cố (không vào `events.SOURCES`); đang bật mà không có lượt quét đúng độ nhạy ≤ 6 giờ → provider raise, không báo "Đã hết" giả; không bảng mới. `metrics.values_at`, `backup.service.is_leaf` là helper chung.
+**Mở** (1) chỉnh ngưỡng theo bảng thử trên số thật (sàn % ở datastore 50 TB là 1,5–5 TB); (2) giờ cắt đêm của trang Backup là cài đặt, AD cố định 12:00 — chỉ làm khi có người đổi; (3) datastore dùng chung hai vCenter ra hai mục.
+
+## QP — Ghi chú thiếu quyền quét datastore nêu đúng quyền / đối tượng / datastore (22/12/2026, PR #386)
 **M** Ghi chú lấy từ `missingPrivileges` / `privilegeId` + `object` của lỗi vCenter, dòng `*` thêm tên datastore; có quyền rồi thì ghi chú cũ tự hết.
 **QĐ** không đoán tên quyền; `NO_PERMISSION` là tiền tố; datastore `no_permission` không nghỉ riêng (dòng `*` nghỉ thay); `NotAuthenticated` = lỗi phiên.
 **Mở** (1) một datastore bị chặn riêng làm cả vCenter nghỉ và *Quét ngay* luôn thử lại nó — chờ dữ liệu thật; (2) `_resting` dùng `status` thay tiền tố — sau một bản phát hành.
@@ -159,11 +164,8 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 - **QĐ** Không quyền mới: `licenseManager.licenses` + `QueryAssignedLicenses` chỉ cần System.View; `Global.Licenses` là quyền GHI → không cấp (đính chính đề xuất cũ). Key không rời `vcenter/licenses.py`: `keyId` = editionKey:5 ký tự cuối (không trộn vCenter; `:eval` dùng thử, `:masked` key che hết — cộng dồn). Bảng `vc_license_state` / `vc_license_assign` thay theo vCenter trong savepoint. Gộp Linked Mode theo cặp (total, used) khác nhau; hết hạn không dùng = THEO DÕI + Dọn rác; host chỉ xét khi lần đọc ≤ 48 giờ và vCenter có dòng gán host; host gán key không có trong danh sách = chưa có license; đối chiếu chỉ khi xem toàn bộ + mọi vCenter đã đọc, core / cpuCore ↔ quyền core, `cpuPackage*` ↔ per-CPU (`assess.vmware_entitled`).
 - **Mở** (1) chưa kiểm trên vCenter thật: dạng key với Read-Only (che?), `expirationDate`, entityId = moId, `scope` = instanceUuid, `used` Linked Mode, assignedLicense của host dùng thử, VCF 9 (không dòng gán host); (2) Inbox / sự kiện cho hạn license vSphere; (3) `report` vẫn nạp VM qua `get_latest_combined` (cache sẵn) chỉ để lấy host; log số dòng gán bị loại theo scope.
 
-## DR R1–R2 — Dọn rác hệ thống (14/12/2026, PR #345 R1, #346 R2) — Chi tiết `git show d80d58d:.vibe/HISTORY.md`.
-## GD — Ổ đĩa trong HĐH + giảm RAM thừa (14/12/2026, PR #344) — Chi tiết `git show d80d58d:.vibe/HISTORY.md`.
-## X — Việc tồn đọng (14/12/2026, PR #339 X1, #340 X2, #341 X3, #342 X4) — Chi tiết `git show d80d58d:.vibe/HISTORY.md`.
-## TL — Đồ thị timeline (13/12/2026, PR #336) — Chi tiết `git show d80d58d:.vibe/HISTORY.md`.
-## UG1 — Bố trí lại đồ thị tác động (13/12/2026, PR #335) — Chi tiết `git show d80d58d:.vibe/HISTORY.md`.
+## DR R1–R2 — Dọn rác hệ thống (14/12/2026, PR #345 R1, #346 R2) — Chi tiết `git show d80d58d:.vibe/HISTORY.md`. · GD — Ổ đĩa trong HĐH + giảm RAM thừa (14/12/2026, PR #344) — Chi tiết `git show d80d58d:.vibe/HISTORY.md`.
+## X — Việc tồn đọng (14/12/2026, PR #339 X1, #340 X2, #341 X3, #342 X4) — Chi tiết `git show d80d58d:.vibe/HISTORY.md`. · TL — Đồ thị timeline (13/12/2026, PR #336) — Chi tiết `git show d80d58d:.vibe/HISTORY.md`. · UG1 — Bố trí lại đồ thị tác động (13/12/2026, PR #335) — Chi tiết `git show d80d58d:.vibe/HISTORY.md`.
 ## P1e — Xuất Excel mọi danh sách lọc (13/12/2026, PR #334) — QĐ: xuất Excel theo bộ lọc đang xem, một nguồn với trang. Chi tiết `git show 256cdb7:.vibe/HISTORY.md`.
 ## P1 — Hiệu năng · menu · chi tiết thống nhất · biểu đồ (12–13/12/2026, PR #327–#330 P1a–P1c-2, #332 P1d, P1c-3 PR này) — QĐ: menu / chi tiết thống nhất, biểu đồ qua helper chung. Chi tiết `git show 256cdb7:.vibe/HISTORY.md`.
 ## N5 — Điện & chỗ trong rack (12/12/2026, PR #326) — QĐ: Công suất = khai tay > đo OME (≤ 3 ngày; đỉnh khi cửa sổ ≤ 35 ngày, ngoài ra trung bình) > không rõ. Chi tiết `git show 4aa5a90:.vibe/HISTORY.md`.

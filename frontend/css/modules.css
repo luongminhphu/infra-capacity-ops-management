@@ -1987,3 +1987,6 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .ret-alert-list{list-style:none;margin:var(--space-2) 0;padding:0;display:grid;gap:var(--space-2);}
 .ret-alert-list li{min-width:0;overflow-wrap:anywhere;}
 .ret-alert-form{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));}
+
+/* Anomaly settings: air between the notes and the tables they introduce */
+#anomalyMount p.muted-sub { margin-block: 8px; }

@@ -14,7 +14,7 @@ import threading
 from collections import defaultdict
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
-from sqlalchemy import and_, func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from .models import MetricPoint, MetricRollup
@@ -132,6 +132,34 @@ def maybe_rollup(now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:
         return None
     finally:
         _run_lock.release()
+
+
+def values_at(db: Session, kind: str, names: Sequence[str], times: Sequence[dt.datetime], max_age_h: int) -> Dict[str, Dict[str, Dict[dt.datetime, float]]]:
+    """{entity: {metric: {time: last value at or before it, at most max_age_h old}}} for whole-hour `times` (any time in the last two
+    days, where raw points are read too). Hourly buckets are looked up by start, so months of boundaries cost one IN query."""
+    lag, tail = dt.timedelta(hours=max_age_h), [t for t in times if t > max(times) - dt.timedelta(days=2)]
+    slots = {_floor(t, "hour") - dt.timedelta(hours=h): t for t in times if t == _floor(t, "hour") for h in range(1, max_age_h + 1)}
+    best: Dict[Tuple[str, str, dt.datetime], Tuple[dt.datetime, float]] = {}
+
+    def offer(entity: str, metric: str, t: dt.datetime, at: dt.datetime, value: float) -> None:
+        k = (entity, metric, t)
+        if k not in best or at > best[k][0]:
+            best[k] = (at, value)
+
+    q = db.query(MetricRollup.entity, MetricRollup.metric, MetricRollup.start, MetricRollup.last).filter(
+        MetricRollup.kind == kind, MetricRollup.metric.in_(names), MetricRollup.period == "hour", MetricRollup.start.in_(list(slots)))
+    for entity, metric, start, last in q.yield_per(5000):
+        offer(entity, metric, slots[start], start, last)
+    q = db.query(MetricPoint.entity, MetricPoint.metric, MetricPoint.at, MetricPoint.value).filter(
+        MetricPoint.kind == kind, MetricPoint.metric.in_(names), or_(*(MetricPoint.at.between(t - lag, t) for t in tail)))
+    for entity, metric, at, value in q.yield_per(5000):
+        for t in tail:
+            if t - lag <= at <= t:
+                offer(entity, metric, t, at, value)
+    out: Dict[str, Dict[str, Dict[dt.datetime, float]]] = defaultdict(lambda: defaultdict(dict))
+    for (entity, metric, t), (_at, value) in best.items():
+        out[entity][metric][t] = value
+    return out
 
 
 def _tier(db: Session, kind: str, entities: Sequence[str], metric: str, since: dt.datetime, now: dt.datetime) -> str:

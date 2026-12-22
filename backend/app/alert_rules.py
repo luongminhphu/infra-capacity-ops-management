@@ -34,6 +34,7 @@ _RULES: Dict[str, Tuple[str, bool, str]] = {
     "config": (" (baseline)", False, "bad"),
     "lifecycle": (" (EoGS, VMSA, chứng chỉ TLS, key nguồn dữ liệu nhắc trước 14 ngày)", True, "crit"),
     "contention": (" (CPU ready, swap, độ trễ)", False, "bad"),
+    "anomaly": (" (dung lượng tăng lệch nếp thường)", False, "bad"),
     "dr": (" (VCSA, immutable, diễn tập)", True, "bad"),
     "xcheck": (" (serial, IP, tài sản)", False, "crit"),
     "endpoint": (" (Sophos)", True, "crit"),

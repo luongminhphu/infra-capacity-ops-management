@@ -2191,6 +2191,36 @@ Menu **Vận hành → Capacity & Compliance → Nghẽn tài nguyên** (`#/capa
 
 API: `GET /api/contention`, `GET /api/contention/history?kind=vm|host&name=&vc=&days=`.
 
+### Phát hiện bất thường (AD)
+
+ICO học mức tăng dung lượng thường ngày của **từng** datastore, mảng storage và client backup, rồi báo khi có ngày tăng lệch hẳn, kể cả
+khi còn xa ngưỡng %. Chỉ dùng số ICO đã lưu, không gọi thêm tới vCenter / NetBackup / mảng.
+
+- **Bật**: Cài đặt → Cảnh báo → *Phát hiện bất thường* (admin), chọn độ nhạy rồi *Lưu và quét*. Mặc định **tắt**. Bảng thử cho biết 14 ngày qua
+  mỗi độ nhạy sẽ báo bao nhiêu mục, kèm tối đa 10 ví dụ ở độ nhạy Vừa; số thử giữ 6 giờ. Nếu thời gian lưu số theo giờ chỉ còn 35 ngày
+  thì các ngày đầu của bảng thử có nền ngắn hơn, số là gần đúng.
+- **Một ngày** tính từ 12:00 trưa đến 12:00 trưa hôm sau (giờ Việt Nam), nên một đêm không bị cắt đôi. ICO xét 4 ngày gần nhất.
+- **Datastore / mảng**: so với 28 ngày trước đó, cần ít nhất 14 ngày có số. Báo khi mức tăng vượt đồng thời: trung vị + k lần độ lệch, 1,2 lần
+  ngày tăng lớn thứ hai (việc lặp lại hằng tuần không bị báo), và mức tối thiểu của độ nhạy. Ngày đổi dung lượng datastore thì bỏ qua.
+  Tăng bất thường nhiều ngày liền là một mục, giữ tới 7 ngày; lâu hơn thì coi là nếp mới và dự báo đầy ở trang Datastore tiếp nhận.
+- **Backup**: tổng dung lượng job thành công mỗi đêm, tách bản Full và bản Incremental. Cần 4 đêm Full hoặc 10 đêm Incremental. Bản Incremental
+  sau vài đêm không chạy (lỗi hoặc cuối tuần) được chia đều cho số đêm nó gộp. Việc lớn hằng tháng đã thấy ít nhất hai lần trong 125 ngày thì không báo.
+
+| Độ nhạy | Datastore tăng ít nhất | Mảng | Backup |
+|---|---|---|---|
+| Thấp | 200 GB và 10 % dung lượng | 200 GB và 5 % | gấp 5 lần và hơn 200 GB |
+| Vừa | 100 GB và 5 % | 100 GB và 2,5 % | gấp 3 lần và hơn 100 GB |
+| Cao | 50 GB và 3 % | 50 GB và 1,5 % | gấp 2 lần và hơn 50 GB |
+
+- **Mức**: THEO DÕI; lên CẢNH BÁO khi ngày kế tiếp vẫn tăng ít nhất một nửa và cứ thế thì đầy trong 3 ngày, hoặc bản Incremental gấp từ 10 lần
+  thường lệ (kiểm tra mã hoá hàng loạt trước). Không có mức VƯỢT NGƯỠNG: đây là dấu hiệu cần xem, không vào Sự cố, SLA hay Điểm sức khoẻ.
+- **Bằng chứng**: mục datastore liệt kê tối đa 5 VM (kèm IP) tăng nhiều nhất, mới tạo hoặc vừa chuyển đến datastore đó.
+- **Tự hết**: khi datastore / mảng trả lại ít nhất nửa phần đã tăng, hoặc khi ngày đó ra khỏi 4 ngày đang xét. Vì vậy tin “Đã hết” ở kênh không có
+  nghĩa là đã có người xử lý. Tắt tính năng thì mọi mục đang mở đều hết.
+- Gửi ra kênh: nguồn *Bất thường* ở Cài đặt → Cảnh báo, mặc định tắt. Leader quét mỗi giờ; quá 6 giờ không quét được thì Inbox báo nguồn lỗi.
+
+API (admin): `GET /api/settings/anomaly`, `PUT /api/settings/anomaly` `{sensitivity: off|low|medium|high}`.
+
 ### Backup → Chẩn đoán lỗi
 
 Trang có heatmap client × ngày (cùng số với cột 14 ngày, 30 client lỗi nhiều nhất; bấm ô để đổi ngày xem).
