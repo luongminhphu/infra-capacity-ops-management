@@ -30,13 +30,13 @@ Admin xem trước "14 ngày qua sẽ có bao nhiêu cảnh báo" theo từng đ
 - D10 API `GET /api/settings/anomaly` (độ nhạy + đếm 14 ngày theo 3 mức + tối đa 10 ví dụ mức vừa), `PUT` (admin, audit log) quét lại ngay + `inbox.invalidate()`. Giao diện: khung ở Cài đặt → Cảnh báo.
 
 ## Tiêu chí hoàn thành
-- [ ] Test số cụ thể: tăng đều 10 GB / ngày rồi 2.000 GB → một mục; nhảy hằng tuần → không; tăng qua nửa đêm → một ngày; thiếu nền → không; dọn xong → hết; mảng.
-- [ ] Test backup: INCR 20 GB → 200 GB có mục `bad`; FULL so với FULL; job cha không cộng đôi; job lỗi không tính.
-- [ ] Test tắt = không mục, không quét; kết quả cũ > 6 giờ → raise; API admin / 403; đếm preview; bằng chứng VM có IP.
-- [ ] `pytest tests -q`, pyflakes, `gen_api_client.py`, `ui_audit.js` 1440 + 390.
+- [x] Test số cụ thể: tăng đều 10 GB / ngày rồi 2.000 GB → một mục; nhảy hằng tuần → không; tăng qua nửa đêm → một ngày; thiếu nền → không; dọn xong → hết; mảng.
+- [x] Test backup: INCR 20 GB → 200 GB có mục `bad`; FULL so với FULL; job cha không cộng đôi; job lỗi không tính.
+- [x] Test tắt = không mục, không quét; kết quả cũ > 6 giờ → raise; API admin / 403; đếm preview; bằng chứng VM có IP.
+- [x] `pytest tests -q`, pyflakes, `gen_api_client.py`, `ui_audit.js` 1440 + 390.
 
 ## Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| T-01 | `anomaly.py` + Inbox + leader + alert_rules + API + test (Opus tự làm: một module) | — | TB (endpoint mới) | review |
-| T-02 | Khung cài đặt + hướng dẫn + CLAUDE.md | T-01 | Thấp | review |
+| T-01 | `anomaly.py` + Inbox + leader + alert_rules + API + test (Opus tự làm: một module) | — | TB (endpoint mới) | done |
+| T-02 | Khung cài đặt + hướng dẫn + CLAUDE.md | T-01 | Thấp | done |
