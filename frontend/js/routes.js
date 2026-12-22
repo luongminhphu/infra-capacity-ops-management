@@ -282,8 +282,9 @@ const PATH_ALIASES = {
 const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]; if (typeof fn === 'function') fn(...args); };
 
 /* Lazy modules: scripts fetched the first time a page of the module is opened (or a function of it is
-   needed — uiRequire('spend').then(...)). Same ?v= fingerprint as index.html, same origin only. */
-const ASSET_V = (() => { try { return new URL(/** @type {HTMLScriptElement} */ (document.currentScript).src).searchParams.get('v') || ''; } catch (e) { return ''; } })();
+   needed — uiRequire('spend').then(...)). Their fingerprints (?h=) come with this script's tag (main.py _index_page);
+   a file without one is simply revalidated. Same origin only. */
+const ASSET_H = (() => { try { return JSON.parse(/** @type {HTMLScriptElement} */ (document.currentScript).dataset.hashes || '{}'); } catch (e) { return {}; } })();
 const MODULES = {
   spend: ['spend', 'spend_admin', 'spend_capex', 'spend_report', 'spend_contract', 'spend_proposal', 'spend_payment', 'spend_quote', 'spend_renovation', 'spend_docs', 'spend_workspace', 'spend_plan', 'spend_import', 'payments'],
   bom: ['bom', 'solution'],
@@ -313,7 +314,8 @@ function uiRequire(name) {
   // Sequential: later files of a module use top-level consts of the first one.
   moduleLoads[name] = files.reduce((p, f) => p.then(() => new Promise((resolve, reject) => {
     const el = document.createElement('script');
-    el.src = `${f.includes('/') ? f : `js/views/${f}.js`}?v=${encodeURIComponent(ASSET_V)}`;
+    const path = f.includes('/') ? f : `js/views/${f}.js`;
+    el.src = ASSET_H[path] ? `${path}?h=${ASSET_H[path]}` : path;
     el.onload = resolve;
     el.onerror = () => reject(new Error('Không tải được giao diện, hãy tải lại trang.'));
     document.body.appendChild(el);

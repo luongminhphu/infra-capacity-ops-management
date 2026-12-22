@@ -11,3 +11,5 @@
 - Q2 uỷ quyền merge: có câu nguyên văn của chủ sản phẩm trong thread (PLAN)
 # Gate 2 OPT-1 (23/12): PASS WITH CONCERNS, 0 Blocker / Major
 - [Minor] `_alias_cache` không xoá giữa các test → xoá trong conftest. [Minor] thiếu test ClusterAggregate, `_seen_span` → thêm. [Minor] cột mặc định dạng hàm mà None vẫn tách lệnh → giữ, dữ liệu đúng, hiện không gặp.
+# Gate 2 OPT-2, OPT-3 (23/12): PASS WITH CONCERNS, 0 Blocker / Major
+- [Minor] DB mất kết nối: mỗi vòng thử đủ 15 bước rồi mới dừng → giữ (nhịp tim vẫn đập, bước sau tự hồi khi DB trở lại). [Minor] Excel dùng chung hàng chờ với PDF → giữ ở quy mô này. [Minor] race khởi tạo danh sách bí mật (có từ trước) → sửa trong OPT-3.

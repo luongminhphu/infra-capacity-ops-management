@@ -42,8 +42,8 @@ Trang Điều hành và job nền nhanh hơn ở quy mô HSC, xuất Excel lớn
 # Task (mỗi bước một PR)
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |---|---|---|---|---|
-| OPT-1 | D1–D5 | Gate 1 | Cao (số liệu capacity) | done |
-| OPT-2 | D6–D7 | OPT-1 | TB | todo |
+| OPT-1 | D1–D5 | Gate 1 | Cao (số liệu capacity) | done (PR #393) |
+| OPT-2 | D6–D7 | OPT-1 | TB | done |
 | OPT-3 | D8–D10 | OPT-2 | TB | todo |
 
 # Uỷ quyền merge

@@ -21,6 +21,7 @@ from ..pagination import set_page_headers
 from ..models import AppSetting, BackupPolicySnapshot, BackupScheduleRule, BackupScopeRule, BackupSyncRun, ReportLogo, User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
+from ..shared import workers
 from ..timeutil import iso_tree, to_iso_utc, to_vn_date
 
 from ..backup.service import _keys, build_summary, schedule_rules, scope_rules, thresholds  # noqa: E402
@@ -449,8 +450,8 @@ def report_xlsx(server: Optional[str] = Query(default="all"), days: int = Query(
     since = dt.datetime.utcnow() - dt.timedelta(days=days)
     jobs_rows = list(analysis.iter_jobs(db, _keys(server), since))
     servers = [_server_public(c, db) for c in get_settings().netbackups() if not _keys(server) or c.key in _keys(server)]
-    data = excel_backup.build_backup_xlsx(res, jobs_rows, servers, " · ".join(x for x in (_scope_label(server), res.get("ownerScope")) if x),
-                                         offload=_offload_for_report(db, server, policy, res["thresholds"], sc))
+    data = workers.run(excel_backup.build_backup_xlsx, res, jobs_rows, servers, " · ".join(x for x in (_scope_label(server), res.get("ownerScope")) if x),
+                       offload=_offload_for_report(db, server, policy, res["thresholds"], sc))
     return StreamingResponse(iter([data]), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Thong_ke_backup", days, "xlsx")}"'})
 

@@ -14,6 +14,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 import functools
 import hashlib
+import json
+from html import escape
+from typing import Dict
 
 from .collectors.scheduler import scheduler_loop
 from .config import get_settings, jwt_secret_problem
@@ -367,15 +370,11 @@ def health_ready():
 
 
 @functools.lru_cache(maxsize=1)
-def _asset_version() -> str:
-    """Short fingerprint of the frontend JS/CSS. index.html references assets
-    as `js/core.js?v=<fingerprint>` so browsers fetch new files after every
-    deploy instead of reusing a heuristically cached copy. The files only change
-    with a new image, so it is computed once per process (not per page view)."""
-    h = hashlib.sha1()
-    for f in sorted(list(FRONTEND_DIR.glob("js/**/*.js")) + list(FRONTEND_DIR.glob("css/*.css"))):
-        h.update(f.read_bytes())
-    return h.hexdigest()[:10]
+def _asset_hashes() -> Dict[str, str]:
+    """{"js/core.js": content fingerprint} of the frontend's JS / CSS. Pages load `js/core.js?h=<fingerprint>`, so after a
+    release the browser fetches only the files that changed. The files only change with a new image: read once per process."""
+    files = [f for pat in ("js/**/*.js", "css/*.css", "vendor/*.js") for f in FRONTEND_DIR.glob(pat)]
+    return {f.relative_to(FRONTEND_DIR).as_posix(): hashlib.sha1(f.read_bytes()).hexdigest()[:10] for f in sorted(files)}
 
 
 @app.middleware("http")
@@ -383,10 +382,13 @@ async def _static_no_cache(request: Request, call_next):
     response = await call_next(request)
     path = request.url.path
     if not path.startswith("/api/"):
-        # A fingerprinted URL (?v=<asset version>) or a vendored file (version in its path) never changes: the browser
-        # keeps it a year without asking again (~60 revalidations less per page load). The rest (index.html…) is
-        # revalidated every time (ETag keeps that cheap), so a deploy shows at once.
-        immutable = response.status_code == 200 and ("v" in request.query_params or path.startswith("/vendor/"))
+        # A URL carrying the fingerprint of the file served here (?h=) or a vendored file (version in its path) never
+        # changes: the browser keeps it a year without asking again (~60 revalidations less per page load). The rest
+        # (index.html, a fingerprint of another release while two pods run side by side…) is revalidated every time
+        # (ETag keeps that cheap), so a deploy shows at once.
+        mark = request.query_params.get("h")
+        immutable = response.status_code == 200 and (path.startswith("/vendor/") or
+                                                     (mark is not None and mark == _asset_hashes().get(path[1:])))
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if immutable else "no-cache"
     return response
 
@@ -394,10 +396,18 @@ async def _static_no_cache(request: Request, call_next):
 if FRONTEND_DIR.exists():
     _INDEX_FILE = FRONTEND_DIR / "index.html"
 
+    @functools.lru_cache(maxsize=1)
+    def _index_page() -> str:
+        """index.html with each `?v=__ASSET_V__` replaced by the fingerprint of that file; modules loaded later
+        (routes.js uiRequire) read theirs from the data-hashes of the routes.js tag."""
+        hashes = _asset_hashes()
+        html = re.sub(r'([\w./-]+)\?v=__ASSET_V__', lambda m: f"{m[1]}?h={hashes[m[1]]}", _INDEX_FILE.read_text(encoding="utf-8"))
+        later = json.dumps({f: h for f, h in hashes.items() if f"{f}?h=" not in html}, separators=(",", ":"))
+        return html.replace('<script src="js/routes.js?', f'<script data-hashes="{escape(later)}" src="js/routes.js?', 1)
+
     @app.get("/", include_in_schema=False)
     @app.get("/index.html", include_in_schema=False)
     def index_html():
-        html = _INDEX_FILE.read_text(encoding="utf-8").replace("__ASSET_V__", _asset_version())
-        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+        return HTMLResponse(_index_page(), headers={"Cache-Control": "no-cache"})
 
     app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
