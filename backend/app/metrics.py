@@ -1,4 +1,4 @@
-"""Time series in tiers: raw points (METRICS_RAW_DAYS, default 7) → hourly (90 days) → daily (3 years).
+"""Time series in tiers: raw points (METRICS_RAW_DAYS, default 7) → hourly (45 days, min 35) → daily (3 years).
 
 Collectors call `record()` once per poll; the leader's scheduler round calls `maybe_rollup()`, which at
 most once per ROLLUP_EVERY recomputes the hourly buckets of the last few hours and the daily buckets of

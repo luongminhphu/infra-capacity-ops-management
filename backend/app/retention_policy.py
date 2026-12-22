@@ -126,7 +126,7 @@ SPECS: Tuple[Spec, ...] = (
          will_unit="lần đọc (kèm dòng VM / host)"),
     Spec("metrics_raw", "Số đo thô (chuỗi thời gian)", GROUPS[0], "ngày", _s("metrics_raw_days", 7), 2, 90, _metric_raw,
          job="metrics", counter="purgedRaw"),
-    Spec("metrics_hourly", "Số đo gộp theo giờ", GROUPS[0], "ngày", _s("metrics_hourly_days", 45), 35, 730, _rollup("hour"),
+    Spec("metrics_hourly", "Số đo gộp theo giờ", GROUPS[0], "ngày", lambda: max(35, _s("metrics_hourly_days", 45)()), 35, 730, _rollup("hour"),
          job="metrics", counter="purgedHour"),
     Spec("metrics_daily", "Số đo gộp theo ngày", GROUPS[0], "ngày", _s("metrics_daily_days", 1095), 90, 3650, _rollup("day"),
          note="Dùng cho dự báo đầy và xu hướng nhiều năm.", job="metrics", counter="purgedDay"),
@@ -159,6 +159,9 @@ def cutoff(spec: Spec, value: int, now: Optional[dt.datetime] = None) -> dt.date
     return months_ago(now, value) if spec.unit == "tháng" else now - dt.timedelta(days=value)
 
 
+_warned: set = set()
+
+
 def overrides(db: Session) -> Dict[str, int]:
     """Admin-set values within [min, max] — one query for every kind."""
     out: Dict[str, int] = {}
@@ -171,7 +174,9 @@ def overrides(db: Session) -> Dict[str, int]:
         if spec and n is not None and spec.min <= n <= spec.max:
             out[spec.key] = n
         elif spec and spec.key == "snapshots_full":   # thinning cannot be undone: a broken override turns it off, not on
-            logger.warning("Retention: unreadable %s%s = %r, thinning off", PREFIX, spec.key, v)
+            if v not in _warned:
+                _warned.add(v)
+                logger.warning("Retention: unreadable %s%s = %r, thinning off", PREFIX, spec.key, v)
             out[spec.key] = 0
     return out
 
@@ -213,13 +218,14 @@ def _estimate(db: Session, model) -> Optional[int]:
     return int(n) if n is not None and n >= 0 else None
 
 
-def scan(db: Session, spec: Spec, value: int, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+def scan(db: Session, spec: Spec, value: int, now: Optional[dt.datetime] = None,
+         months: Optional[int] = None) -> Dict[str, Any]:
     """rows / oldest / willDelete for one kind with `value`. willDelete counts only `col < cutoff` (index range);
     value ≤ 0 (purge turned off by the environment) deletes nothing. Raises on statement timeout."""
     _limit_time(db)
     disabled = value <= 0
     if spec.key == "snapshots_full":   # same pick as the purge; rows / oldest belong to the "snapshots" line
-        months = values(db)["snapshots"]
+        months = values(db)["snapshots"] if months is None else months    # caller passes the month value being saved
         floor = months_ago(now or dt.datetime.utcnow(), months) if months > 0 else None
         will = 0 if disabled or floor is None else len(thin_victims(db, value, now, floor))
         return {"rows": None, "oldest": None, "willDelete": will, "disabled": disabled}

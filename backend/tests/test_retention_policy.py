@@ -244,12 +244,15 @@ def test_purge_metrics_hourly_45_days_and_budget(db):
     assert [r.start for r in db.query(MetricRollup)] == [NOW - dt.timedelta(days=44)]
 
 
-def test_tier_hourly_45_holds_30_day_window_with_gap(db):
-    hours = [NOW.replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=h) for h in range(0, 30 * 24 + 1)]
-    hole = hours[-1]
-    db.add_all([_hour(h) for h in hours if h not in (hole + dt.timedelta(hours=i) for i in (0, 1, 2))])   # 3-hour gap exactly 30 days back
+def test_tier_hourly_45_holds_30_day_window_with_gap(db, monkeypatch):
+    hours = [NOW.replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=h) for h in range(0, 40 * 24 + 1)]
+    hole = NOW.replace(minute=0, second=0, microsecond=0) - dt.timedelta(days=30)
+    db.add_all([_hour(h) for h in hours if h not in (hole + dt.timedelta(hours=i) for i in (0, 1, 2))])   # 3-hour gap 30 days back
     db.commit()
-    assert metrics._tier(db, "datastore", ["e"], "usedGB", NOW - dt.timedelta(days=30), NOW) == "hour"
+    metrics.purge_metrics(db, NOW)                      # default 45 days keeps the 40 days
+    assert metrics._tier(db, "datastore", ["e"], "usedGB", NOW - dt.timedelta(days=31), NOW) == "hour"
+    monkeypatch.setattr(get_settings(), "metrics_hourly_days", 30)   # an env below the floor is lifted to 35
+    assert rp.values(db)["metrics_hourly"] == 35
 
 
 def test_purge_all_keeps_default_report_archive_and_ep_alert(db):
@@ -275,3 +278,18 @@ def test_metrics_hourly_min_35():
     with pytest.raises(ValueError):
         rp.validate({"metrics_hourly": 34})
     assert rp.validate({"metrics_hourly": 35}) == {"metrics_hourly": 35}
+
+
+def test_put_months_from_off_counts_thinning(db, client, monkeypatch):
+    from app.models import SnapshotRun
+    monkeypatch.setattr(get_settings(), "snapshot_retention_months", 0)
+    start = dt.datetime.utcnow().replace(minute=0, second=0, microsecond=0) - dt.timedelta(days=40)
+    db.add_all(SnapshotRun(vcenter_key="vc-put-thin", source="live", status="ok", started_at=start + dt.timedelta(hours=h),
+                           finished_at=start) for h in range(24 * 5))
+    db.commit()
+    r = client.put("/api/admin/retention", json={"values": {"snapshots": 6}})
+    assert r.status_code == 409 and rp.BY_KEY["snapshots_full"].label in r.json()["detail"]
+    r = client.put("/api/admin/retention", json={"values": {"snapshots": 6}, "confirm": True})
+    assert r.json()["willDelete"]["snapshots_full"] >= 5 * 24 - 6 * 4      # 5 days of hourly runs, ≤ 6 windows kept
+    db.query(SnapshotRun).filter(SnapshotRun.vcenter_key == "vc-put-thin").delete()
+    db.commit()

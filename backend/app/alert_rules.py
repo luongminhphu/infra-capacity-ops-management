@@ -37,6 +37,7 @@ _RULES: Dict[str, Tuple[str, bool, str]] = {
     "dr": (" (VCSA, immutable, diễn tập)", True, "bad"),
     "xcheck": (" (serial, IP, tài sản)", False, "crit"),
     "endpoint": (" (Sophos)", True, "crit"),
+    "database": (" (dung lượng, dọn dữ liệu)", True, "warn"),
 }
 SOURCES: Dict[str, Tuple[str, bool, str]] = {s: (SOURCE_LABELS[s] + detail, on, level) for s, (detail, on, level) in _RULES.items()}
 VN_OFFSET = dt.timedelta(hours=7)                   # Asia/Ho_Chi_Minh, no DST

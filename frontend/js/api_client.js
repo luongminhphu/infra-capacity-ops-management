@@ -616,6 +616,8 @@
   api.retention = {
     'getRetention': _apiFn('GET', '/admin/retention', [], 'retention.getRetention'),
     'updateRetention': _apiFn('PUT', '/admin/retention', [], 'retention.updateRetention'),
+    'getAlerts': _apiFn('GET', '/admin/retention/alerts', [], 'retention.getAlerts'),
+    'updateAlerts': _apiFn('PUT', '/admin/retention/alerts', [], 'retention.updateAlerts'),
     'preview': _apiFn('GET', '/admin/retention/preview', [], 'retention.preview'),
     'runNow': _apiFn('POST', '/admin/retention/run', [], 'retention.runNow'),
     'runStatus': _apiFn('GET', '/admin/retention/runs/{run_id}', ['run_id'], 'retention.runStatus'),

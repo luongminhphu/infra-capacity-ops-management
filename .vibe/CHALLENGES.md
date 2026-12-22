@@ -41,3 +41,10 @@
 - C-21 [Minor] F6 test `>=` → Deferred: DB test dùng chung, đếm theo nguồn đã `==` (406); thêm test backlog + ngân sách ở C-16.
 - Q1 run "ok" rỗng làm đại diện khung → Accepted: ưu tiên run có dòng `cluster_aggregates` trong khung (`thin_keep(full=)`), test.
 - A1 (poll 5 phút × 20 nguồn → xem trước timeout) / A2 (`max(id)`, có từ trước) / A3 (số vòng lượt đầu) → ghi PR; HSC poll 60 phút, ~25 run/ngày/nguồn.
+
+## Gate 2 T-02 (Fable 22/12): PASS WITH CONCERNS
+- C-22 [Minor] F1 đổi `snapshots` 0 → N bật thưa mà 409 không đếm → Accepted: PUT đếm thêm `snapshots_full` theo tháng sắp lưu (`scan(months=)`), test.
+- C-23 [Minor] F2 `report_archive` còn dọn trong `save()` → Rejected sửa: giữ cả hai (trùng thì rowcount 0); ghi PR.
+- C-24 [Minor] F3 test `_tier` không phụ thuộc 45 → Accepted: 40 ngày giờ + purge + `_tier`; env < 35 kẹp lên 35.
+- C-25 [Minor] F4 `_last_purge=None` chỉ ở pod nhận request → Accepted ghi PR (HSC 1 replica); T-04 hiện "còn dữ liệu".
+- C-26 [Minor] F5 env hourly < 35 không chặn / log lặp / chữ 90 ngày → Accepted: kẹp 35, warning một lần mỗi giá trị, docstring; docs ở T-04.

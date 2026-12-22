@@ -841,6 +841,8 @@ async def scheduler_loop(app_settings: Settings):
             reviews = await asyncio.to_thread(jobruns.timed, "reviews", _owner_reviews)
             _beat(interval)
             alerts = await asyncio.to_thread(jobruns.timed, "alerts", _ops_alerts)
+            from .. import db_health
+            await asyncio.to_thread(jobruns.timed, "dbsize", db_health.maybe_measure, none_is="skipped")   # before the purge; once a day
             purge = await asyncio.to_thread(jobruns.timed, "retention", retention.maybe_purge, none_is="skipped")
             from .. import metrics
             rolled = await asyncio.to_thread(jobruns.timed, "metrics", metrics.maybe_rollup, none_is="skipped")
