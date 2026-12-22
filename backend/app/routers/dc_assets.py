@@ -18,6 +18,7 @@ POST   /api/assets/dc/recode                   — đổi mã toàn bộ: xem tr
 POST   /api/assets/dc/kinds/apply-suggestions  — gán loại theo gợi ý (admin)
 GET    /api/assets/dc/linkage · /linkage.xlsx    — liên thông dữ liệu thiết bị: độ phủ + thiết bị thiếu liên kết (mọi người dùng; mã Opex chỉ cho người xem Chi phí)
 POST   /api/assets/dc/{id}/apply-measured     — cập nhật SN / model / hãng từ số đo Zabbix, chỉ nhận tên trường (admin)
+POST   /api/assets/dc/aged-mail/preview · /aged-mail — nháp email trình cấp trên về các thiết bị đó (.eml, không gửi; mọi người dùng)
 GET    /api/assets/dc/aged-report.pdf · .xlsx   — báo cáo thiết bị dùng từ 5 năm + đề xuất (mọi người dùng; mã hợp đồng chỉ ở Excel cho người xem Chi phí)
 GET    /api/assets/dc/catalog.pdf · .xlsx?site= — danh mục thiết bị và tủ rack, có bản vẽ mặt tủ (mọi người dùng; không có mã hợp đồng)
 File .xlsx tối đa 10 MB."""
@@ -126,6 +127,39 @@ def aged_pdf(user: User = Depends(get_current_user), db: Session = Depends(get_d
 def aged_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_dc_aged import build_xlsx
     return attachment(build_xlsx(_aged(db, _opex_detail(db, user))), f"ICO_Thiet_bi_tren_5_nam_{stamp()}.xlsx")
+
+
+def _aged_mail(db: Session, data: Dict[str, Any]):
+    """(report without contract codes, checked form) of the proposal e-mail."""
+    from .. import dc_aged_mail
+    try:
+        opts = dc_aged_mail.clean(data, today_vn())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    d = _aged(db, False)
+    if not d["items"]:
+        raise HTTPException(409, "Chưa có thiết bị nào đủ ngưỡng tuổi để trình.")
+    return d, opts
+
+
+@router.post("/aged-mail/preview", summary="Xem trước email trình thay thiết bị dùng từ 5 năm")
+def aged_mail_preview(data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..dc_aged_mail import render
+    d, opts = _aged_mail(db, data)
+    subject, text, body = render(d, opts, user.display_name or user.username)
+    return {"to": opts["to"], "cc": opts["cc"], "subject": subject, "text": text, "html": body}
+
+
+@router.post("/aged-mail", summary="Tải nháp email trình thay thiết bị (.eml)")
+def aged_mail(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..dc_aged_mail import eml
+    d, opts = _aged_mail(db, data)
+    if not opts["to"]:
+        raise HTTPException(400, "Nhập ít nhất một người nhận.")
+    out = eml(d, opts, user.display_name or user.username)
+    _audit(request, db, user, "dc_assets.aged_mail.download", {"devices": d["kpis"]["devices"]})      # no address, no note
+    db.commit()
+    return attachment(out, f"Trinh_thay_thiet_bi_{stamp()}.eml")
 
 
 def _catalog(db: Session, site: Optional[str]) -> Dict[str, Any]:

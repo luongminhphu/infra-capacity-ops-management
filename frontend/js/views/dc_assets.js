@@ -171,6 +171,7 @@ function dcRender(openSheet) {
         <button class="btn btn-secondary btn-sm" type="button" data-dc-report="catalogXlsx" data-tip="Danh mục thiết bị theo loại và bản vẽ từng tủ rack"><i data-lucide="sheet"></i>Danh mục Excel</button>
         <button class="btn btn-secondary btn-sm" type="button" data-dc-report="agedPdf" data-tip="Báo cáo thiết bị dùng từ ${limitY} năm: đánh giá và đề xuất thay thế"><i data-lucide="file-text"></i>≥ ${limitY} năm PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-dc-report="agedXlsx" data-tip="Báo cáo thiết bị dùng từ ${limitY} năm: đánh giá và đề xuất thay thế"><i data-lucide="sheet"></i>≥ ${limitY} năm Excel</button>
+        ${d.summary.ge5 ? `<button class="btn btn-secondary btn-sm" type="button" data-dc-mail data-tip="Nháp email trình cấp trên: hiện trạng, đề xuất và danh sách thiết bị dùng từ ${limitY} năm"><i data-lucide="mail"></i>Soạn email trình</button>` : ''}
         <button class="btn btn-ghost btn-sm" type="button" data-dc-reload><i data-lucide="refresh-cw"></i>Tải lại</button>`, bar, split })}
     ${dcWarrantyHtml(dcState.warranty)}`;
   dcBulkBar();
@@ -583,6 +584,44 @@ const dcCloneOf = (a) => ({ category: a.category, kind: a.kind, business: a.busi
   acquiredOn: a.acquiredOn, location: a.location, siteId: a.siteId, vendorId: a.vendorId, qty: 1, removed: false,
   parentId: dcState.data.items.some(x => x.id === a.parentId && !x.removed) ? a.parentId : null });      // a decommissioned parent is refused on create
 
+/* Draft e-mail to management about the devices past the age limit: preview, then an .eml to open in Outlook. ICO sends nothing. */
+function dcMailDialog() {
+  uiPanelDialog('Email trình thay thiết bị', `
+    <p class="muted-sub os-mail-intro">ICO không tự gửi: tải file .eml, mở bằng Outlook, xem lại rồi gửi. Báo cáo PDF và danh sách Excel được đính kèm sẵn, không có mã hợp đồng Opex.</p>
+    <div class="form-grid-aligned sp-form-2 dc-form" data-nodirty>
+      <label class="field"><span>Người nhận</span><input id="dcmTo" autocomplete="off" placeholder="email, cách nhau bằng dấu phẩy"></label>
+      <label class="field"><span>CC</span><input id="dcmCc" autocomplete="off" placeholder="email, cách nhau bằng dấu phẩy"></label>
+      <label class="field"><span>Kính gửi</span><input id="dcmName" maxlength="120" placeholder="Ban lãnh đạo"></label>
+      <label class="field"><span>Hạn xin ý kiến</span><input id="dcmDue" data-date></label>
+      <label class="field sp-span2"><span>Kinh phí dự kiến</span><input id="dcmBudget" maxlength="200" placeholder="Bỏ trống thì email không nhắc tới"></label>
+      <label class="field sp-span2"><span>Ghi chú</span><textarea id="dcmNote" rows="3" maxlength="2000"></textarea></label>
+    </div>
+    <div id="dcmPreview"></div>`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
+   <button class="btn btn-secondary btn-sm" type="button" id="dcmShow"><i data-lucide="eye"></i>Xem trước</button>
+   <button class="btn btn-primary btn-sm" type="button" id="dcmGet"><i data-lucide="download"></i>Tải .eml</button>`);
+  const msg = $('#spDialogMsg');
+  const emails = id => $(id).value.split(/[\s,;]+/).filter(Boolean);
+  const run = (btn, busy, fn) => async () => {
+    btn.disabled = true;
+    uiSetStatus(msg, busy);
+    try { uiSetStatus(msg, ...await fn({ body: { to: emails('#dcmTo'), cc: emails('#dcmCc'), name: $('#dcmName').value, due: $('#dcmDue').value,
+      budget: $('#dcmBudget').value, note: $('#dcmNote').value } })); }
+    catch (err) { uiSetStatus(msg, err.message, 'error'); }
+    btn.disabled = false;
+  };
+  $('#dcmShow').onclick = run($('#dcmShow'), 'Đang dựng bản nháp…', async (o) => {
+    const p = await api.dcAssets.agedMailPreview(o);
+    uiMailPreview($('#dcmPreview'), 'Xem trước', p);
+    $('#dcmPreview').scrollIntoView({ block: 'nearest' });
+    return [''];
+  });
+  $('#dcmGet').onclick = run($('#dcmGet'), 'Đang tạo file…', async (o) => {
+    const n = await api.dcAssets.agedMail.download(o, 'trinh-thay-thiet-bi.eml');
+    return [`Đã tải ${n}. Mở bằng Outlook, xem lại rồi gửi.`, 'ok'];
+  });
+}
+
 /* "Tạo thiết bị" from another page (Sơ đồ & tủ, Liên thông): dcForm reads groups, kinds, sites and parents from this page's
    state, so load it first; onClose runs when the dialog closes (saved or not). */
 async function dcCreate(prefill, onClose) {
@@ -940,6 +979,7 @@ function dcBind() {
     if (e.target.closest('[data-dc-reload]')) { mount.innerHTML = uiLoading(); await dcLoad(); dcRender(); return; }
     if (e.target.closest('[data-dc-import]')) { dcImportDialog(); return; }
     if (e.target.closest('[data-dc-add]')) { dcForm(null); return; }
+    if (e.target.closest('[data-dc-mail]')) { dcMailDialog(); return; }
     if (e.target.closest('[data-dc-kinds]')) { dcKindsDialog(); return; }
     if (e.target.closest('[data-dc-vendors]')) { dcVendorSuggest(); return; }
     if (e.target.closest('[data-dc-bulk]')) { dcBulkDecision(); return; }
