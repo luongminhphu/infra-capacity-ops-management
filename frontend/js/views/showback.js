@@ -208,7 +208,7 @@ async function renderReclaimView() {
   const fileKinds = Object.values(d.byKind).filter(k => k.object === 'file');
   const files = { count: fileKinds.reduce((n, k) => n + k.count, 0), gb: fileKinds.reduce((n, k) => n + k.sizeGb, 0) };
   const scan = (d.scan || []).map(c => `<tr><td>${esc(c.name || c.key)}</td><td class="num">${fmtInt(c.ok)}</td><td class="num">${fmtInt(c.error)}</td>
-      <td class="num">${fmtInt(c.skipped)}</td><td class="num">${fmtInt(c.noPermission)}</td><td>${uiDateTime(c.lastScanAt)}</td><td class="wrap">${esc(c.note || '')}</td></tr>`).join('');
+      <td class="num">${fmtInt(c.skipped)}</td><td class="num">${fmtInt(c.noPermission)}</td><td class="num">${fmtInt(c.skippedDirs)}</td><td>${uiDateTime(c.lastScanAt)}</td><td class="wrap">${esc(c.note || '')}</td></tr>`).join('');
   mount.innerHTML = `${d.pricesMissing ? `<div class="insight-box" role="note"><strong>Chưa có đơn giá showback năm ${esc(d.year)}</strong>, nên tiền tiết kiệm đang là 0 đ. Nhập đơn giá ở <a href="#/owners/showback" data-nav-link="systems-showback">Chi phí theo hệ thống</a> (quyền Chi phí admin).</div>` : ''}
     ${uiKpiStrip([{ label: 'Tiết kiệm được / tháng', value: sbMoney(d.total.saving), sub: `${fmtInt(d.total.count)} đề xuất · đơn giá năm ${d.year}` },
       ...Object.values(d.byKind).filter(k => k.object !== 'file').map(k => k.object ? { label: k.label, value: fmtInt(k.count), sub: 'ứng viên · không gắn tiền' }
@@ -222,9 +222,9 @@ async function renderReclaimView() {
         <thead><tr><th>Hệ thống</th><th class="num">Đề xuất</th><th class="num">Tiết kiệm / tháng</th></tr></thead>
         <tbody>${sys || uiEmptyRow(3, 'Không có đề xuất thu hồi.')}</tbody></table></div></section>
     ${scan ? `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Quét datastore</div>
-      <p class="panel-sub">Mỗi vòng quét một datastore mỗi vCenter; file chỉ hiện sau 2 lượt quét liên tiếp.</p></div></div>
+      <p class="panel-sub">Mỗi vòng quét một datastore mỗi vCenter; file chỉ hiện sau 2 lượt quét liên tiếp. Thư mục bỏ qua: có đĩa nhưng có dấu hiệu máy khác đang dùng (file mới, swap, khoá).</p></div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Quét datastore"><table class="data-table">
-        <thead><tr><th>vCenter</th><th class="num">Đã quét</th><th class="num">Lỗi</th><th class="num">Bỏ qua</th><th class="num">Thiếu quyền</th><th>Lần quét gần nhất</th><th>Ghi chú</th></tr></thead>
+        <thead><tr><th>vCenter</th><th class="num">Đã quét</th><th class="num">Lỗi</th><th class="num">Bỏ qua</th><th class="num">Thiếu quyền</th><th class="num">Thư mục bỏ qua</th><th>Lần quét gần nhất</th><th>Ghi chú</th></tr></thead>
         <tbody>${scan}</tbody></table></div></section>` : ''}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đề xuất dọn rác</div></div>
       <div class="panel-toolbar"><select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>

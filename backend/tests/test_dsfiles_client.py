@@ -33,8 +33,8 @@ def _file(path, size=1, mod=None):
     return vim.host.DatastoreBrowser.FileInfo(path=path, fileSize=size, modification=mod)
 
 
-def _vm(path, state="connected", ds=("datastore-1",)):
-    return (Ref("vm-" + path), {"summary.config.vmPathName": path, "runtime.connectionState": state,
+def _vm(path, state="connected", ds=("datastore-1",), power="poweredOn"):
+    return (Ref("vm-" + path), {"summary.config.vmPathName": path, "runtime.connectionState": state, "runtime.powerState": power,
                                 "datastore": [Ref(d) for d in ds]})
 
 
@@ -66,7 +66,8 @@ def fake(monkeypatch):
         if vim_type is vim.Datastore:
             return {"datastore-1": {"name": "ds1", "browser": Browser(st["calls"])}}
         st.setdefault("layout_reads", []).extend(o._moId for o in objs)
-        return {o._moId: {"layoutEx.file": [NS(name=n) for n in st["layout"].get(o._moId, [])]} for o in objs}
+        return {o._moId: {"layoutEx.file": [NS(name=n) for n in st["layout"].get(o._moId, [])],
+                          "config.hardware.device": st.get("devices", {}).get(o._moId, [])} for o in objs}
     monkeypatch.setattr(dsfiles, "retrieve_refs", refs)
     return st
 
@@ -133,6 +134,9 @@ def test_vm_on_other_datastore_is_not_layout_read(fake):
     r = dsfiles.scan(CFG, "datastore-1", 300)
     assert r["blocked"] is None and fake["layout_reads"] == [mine[0]._moId]
     assert "[ds2] b/b.vmx" in r["used"] and "[ds2] b/" in r["vmxDirs"]
+    assert r["runningDirs"] == ["[ds1] a/", "[ds2] b/"]
+    fake["vms"] = {m: (ref, {**p, "runtime.powerState": "poweredOff"}) for m, (ref, p) in fake["vms"].items()}
+    assert dsfiles.scan(CFG, "datastore-1", 300)["runningDirs"] == []
 
 
 def test_demo_scan_has_orphan_story_and_read_used_matches():
@@ -202,3 +206,55 @@ def test_blocked_when_datastore_lists_a_vm_the_session_cannot_read(fake):
     assert dsfiles.scan(CFG, "datastore-1", 300)["blocked"] is None
     fake["ds_vms"] = [vm[0]._moId, "vm-hidden"]        # e.g. a VM folder without Read for the ICO account
     assert "không thấy hết VM" in dsfiles.scan(CFG, "datastore-1", 300)["blocked"]
+
+
+def _disk(*chain):
+    backing = None
+    for name in reversed(chain):
+        backing = vim.vm.device.VirtualDisk.FlatVer2BackingInfo(fileName=name, parent=backing)
+    return vim.vm.device.VirtualDisk(backing=backing)
+
+
+def _one_vm(fake, layout, devices, path="[ds1] a/a.vmx"):
+    _ok(fake)
+    vm = _vm(path)
+    fake.update(vms={vm[0]._moId: vm}, layout={vm[0]._moId: layout}, devices={vm[0]._moId: devices})
+    return dsfiles.scan(CFG, "datastore-1", 300)
+
+
+def test_attached_disk_missing_in_layout_is_in_use(fake):
+    iso = vim.vm.device.VirtualCdrom(backing=vim.vm.device.VirtualCdrom.IsoBackingInfo(fileName="[gone] x.iso"))
+    r = _one_vm(fake, ["[ds1] a/a.vmx"], [_disk("[ds1] data/d.vmdk"), iso])
+    assert r["blocked"] is None and "[ds1] data/d.vmdk" in r["used"] and not any("x.iso" in u for u in r["used"])
+
+
+def test_renamed_or_lost_datastore_protects_the_same_path(fake):
+    r = _one_vm(fake, ["[old] a/a.vmx", "[old] a/a.vmdk", "[] /vmfs/volumes/5f-uuid/a/b.vmdk"], [_disk("[old] a/a.vmdk")], "[old] a/a.vmx")
+    assert r["blocked"] is None and {"[ds1] a/a.vmx", "[ds1] a/a.vmdk", "[ds1] a/b.vmdk"} <= set(r["used"])
+    assert "[ds1] a/" in r["vmxDirs"] and r["runningDirs"] == ["[old] a/"]        # mapped path protects, never relaxes the rules
+
+
+def test_stale_layout_of_a_vm_on_a_snapshot_blocks(fake):
+    chain = _disk("[ds1] a/a-000002.vmdk", "[ds1] a/a.vmdk")
+    assert "[ds1] a/a.vmx" in _one_vm(fake, ["[ds1] a/a.vmx", "[ds1] a/a.vmdk"], [chain])["blocked"]    # a-000001 of another branch may exist
+    r = _one_vm(fake, ["[ds1] a/a.vmx", "[ds1] a/a.vmdk", "[ds1] a/a-000001.vmdk", "[ds1] a/a-000002.vmdk"], [chain])
+    assert r["blocked"] is None
+    assert _one_vm(fake, ["[ds1] a/a.vmx"], None)["blocked"]             # devices not readable
+
+
+def test_demo_stray_disk_found_in_every_registered_folder():
+    from app.dsfiles.rules import classify
+    from app.vcenter import demo_generator as dg
+    cfg = VCenterConfig("vc1", "vc", "h", 443, "u", "", False, demo=True)
+    now = dt.datetime.now(dt.timezone.utc)
+    old = (now - dt.timedelta(days=90)).isoformat()
+    total = 0
+    for key, (name, vms) in dg._demo_ds_vms(cfg).items():
+        s = dsfiles.scan(cfg, key, 10)
+        own = {f["folder"] + f["name"] for f in s["files"]} & set(s["used"])
+        s["files"] += [{"folder": f"[{name}] {v['vm']}/", "name": n, "sizeBytes": b, "modified": old}
+                       for v in vms for n, b in (("zz.vmdk", 600), ("zz-flat.vmdk", 50 * 1024 ** 3))]
+        paths = {f["path"] for f in classify(s, now)["findings"]}
+        assert {f"[{name}] {v['vm']}/zz.vmdk" for v in vms} <= paths and not paths & own
+        total += len(vms)
+    assert total > 50

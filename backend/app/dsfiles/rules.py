@@ -50,14 +50,18 @@ def _excluded(dkey):
     return any(fnmatchcase(seg, pat) for seg in dkey[1].split("/") for pat in EXCLUDED_DIRS)
 
 
-def _in_use_elsewhere(items, now):
+def _recent(items, now):
     cutoff = now - timedelta(days=RECENT_DAYS)
-    for f in items:
-        n = f["name"].lower()
-        if (f["mod"] is None or f["mod"] >= cutoff or n.endswith((".vswp", ".lck"))
-                or n.startswith((".lck-", "hbr"))):
-            return True
-    return False
+    return any(f["mod"] is None or f["mod"] >= cutoff for f in items)
+
+
+def _in_use_elsewhere(items, now, running):
+    """Signs of a user ICO does not know. The folder of a VM ICO sees running always has a swap file, locks and
+    a fresh log: there only replication files count, and age is judged per disk."""
+    names = [f["name"].lower() for f in items]
+    if running:
+        return any(n.startswith("hbr") and not n.startswith("hbr-persistent-state") for n in names)
+    return _recent(items, now) or any(n.endswith((".vswp", ".lck")) or n.startswith((".lck-", "hbr")) for n in names)
 
 
 def _size(items):
@@ -77,6 +81,7 @@ def classify(scan, now):
         now = now.replace(tzinfo=timezone.utc)
     used = {k for k in map(_key, scan.get("used") or []) if k}
     vmx_dirs = {k for k in map(_key, scan.get("vmxDirs") or []) if k}
+    running = {k for k in map(_key, scan.get("runningDirs") or []) if k}
     dirs = {}
     for f in scan.get("files") or []:
         k = _key(f["folder"])
@@ -84,9 +89,12 @@ def classify(scan, now):
             dirs.setdefault(k, []).append(
                 {"name": f["name"], "size": int(f.get("sizeBytes") or 0), "mod": _when(f.get("modified")),
                  "folder": f["folder"]})
-    out = []
+    out, skipped = [], 0
     for dkey, items in dirs.items():
-        if _excluded(dkey) or _in_use_elsewhere(items, now):
+        if _excluded(dkey):
+            continue
+        if _in_use_elsewhere(items, now, dkey in running):
+            skipped += any(_GROUP.match(f["name"]) for f in items)
             continue
         # a stray .vmx at the datastore root is not a VM folder: only its disks are judged
         if dkey[1] and any(f["name"].lower().endswith((".vmx", ".vmtx")) for f in items):
@@ -98,8 +106,11 @@ def classify(scan, now):
             m = _GROUP.match(f["name"])
             if m:
                 groups.setdefault(m["base"].lower(), []).append((m["suf"] or "", f))
-        for members in groups.values():
-            if any(_file_key(dkey, f["name"]) in used for _, f in members):
+        fcd = [n for n in (f["name"].lower() for f in items) if n.endswith(".vmfd")]     # sidecar of a First Class Disk
+        for gbase, members in groups.items():
+            group = [f for _, f in members]
+            if (any(_file_key(dkey, f["name"]) in used for f in group) or _recent(group, now)
+                    or any(n.startswith(gbase) for n in fcd)):
                 continue
             sufs = {s.lower(): f for s, f in members}
             if "" in sufs:
@@ -112,9 +123,9 @@ def classify(scan, now):
             else:
                 continue
             # path from the file's own folder: VM/ and vm/ are one key here but two folders on a case-sensitive datastore
-            out.append(_finding(_prefix(main["folder"]) + main["name"], kind, [f for _, f in members]))
+            out.append(_finding(_prefix(main["folder"]) + main["name"], kind, group))
     out.sort(key=lambda x: -x["sizeGb"])
-    return {"findings": out, "note": None}
+    return {"findings": out, "note": None, "skippedDirs": skipped}
 
 
 def used_index(used, vmx_dirs):

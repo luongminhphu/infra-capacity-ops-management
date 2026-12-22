@@ -28,7 +28,13 @@ SHOW_HOURS = 24            # findings whose in-use set was not confirmed within 
 NO_PERMISSION = "Tài khoản ICO thiếu quyền Datastore.Browse"
 SHARED = "Datastore dùng chung với vCenter khác — chưa quét (hoãn)"
 NO_BACKING = "Không xác định được LUN / export NFS phía sau — chưa quét"
+NEVER_SCANNED = (SHARED, NO_BACKING)
 UNSYNCED = "Có vCenter đã khai chưa đồng bộ datastore — chưa biết datastore nào dùng chung, chưa quét"
+
+
+def _fresh_since(now: dt.datetime) -> dt.datetime:
+    """A datastore not scanned for 1,5 cycles is no longer reported on."""
+    return now - dt.timedelta(hours=1.5 * config.DSSCAN_HOURS)
 
 
 def _pkey(path: str) -> str:
@@ -84,7 +90,7 @@ def pick(db: Session, cfgs: List[Any], now: dt.datetime) -> Dict[str, DatastoreS
                 r.ds_name, r.status, r.note, r.scanned_at, r.finished_at = d.name, "skipped", why, now, now
             continue
         # skipped by pick (shared / no backing) = never scanned; a blocked scan rests a full cycle like any other
-        last = row.scanned_at if row is not None and row.note not in (SHARED, NO_BACKING) else None
+        last = row.scanned_at if row is not None and row.note not in NEVER_SCANNED else None
         retry = row is not None and row.status in ("error", "no_permission", "running")    # failed / cut short: try again after a day
         if last is not None and last > (now - dt.timedelta(hours=REST_HOURS) if retry else due):
             continue
@@ -134,6 +140,7 @@ def store(db: Session, vc: str, ds_key: str, result: Dict[str, Any], now: dt.dat
         if k not in keep:
             db.delete(row)
     r.status, r.note, r.file_count, r.verified_at = "ok", None, len(result.get("files") or []), now
+    r.skipped_dirs = out["skippedDirs"]
     db.commit()
     return len(out["findings"])
 
@@ -160,13 +167,17 @@ def prune(db: Session, cfg: Any, now: dt.datetime) -> int:
     except Exception:  # noqa: BLE001
         logger.exception("Datastore in-use read failed for %s", cfg.key)
         return 0
+    for k, u in got.items():
+        if u and u.get("blocked"):      # say why the findings are about to leave the page; cleared by the next trusted read
+            (db.query(DsScanState).filter_by(vcenter_key=cfg.key, ds_key=k, status="ok")
+             .update({DsScanState.note: str(u["blocked"])[:500]}, synchronize_session=False))
     trusted = {k: rules.used_index(u.get("used"), u.get("vmxDirs")) for k, u in got.items() if u and not u.get("blocked")}
     gone = [r.id for r in rows if r.ds_key in trusted and rules.is_used(r.path, r.kind, trusted[r.ds_key])]
     if gone:
         db.query(DsFileFinding).filter(DsFileFinding.id.in_(gone)).delete(synchronize_session=False)
     if trusted:
         (db.query(DsScanState).filter(DsScanState.vcenter_key == cfg.key, DsScanState.ds_key.in_(list(trusted)))
-         .update({DsScanState.verified_at: now}, synchronize_session=False))
+         .update({DsScanState.verified_at: now, DsScanState.note: None}, synchronize_session=False))
     db.commit()
     return len(gone)
 
@@ -227,7 +238,7 @@ def rows(db: Session, keys: List[str], now: Optional[dt.datetime] = None) -> Lis
     now = now or dt.datetime.utcnow()
     if not keys:
         return []
-    fresh = now - dt.timedelta(hours=1.5 * config.DSSCAN_HOURS)
+    fresh = _fresh_since(now)
     # the last scan must be ok and the in-use set confirmed lately (VM disconnected, vCenter unreachable: not shown)
     q = (db.query(DsFileFinding, DsScanState)
          .join(DsScanState, (DsScanState.vcenter_key == DsFileFinding.vcenter_key) & (DsScanState.ds_key == DsFileFinding.ds_key))
@@ -241,24 +252,30 @@ def rows(db: Session, keys: List[str], now: Optional[dt.datetime] = None) -> Lis
     return out
 
 
-def status(db: Session, cfgs: List[Any]) -> List[Dict[str, Any]]:
-    """Per vCenter with the scan on: datastores scanned / failed / skipped / without permission, last scan, rest note."""
+def status(db: Session, cfgs: List[Any], now: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
+    """Per vCenter with the scan on: datastores scanned / failed / skipped / without permission, folders left out, last scan,
+    note = why the vCenter rests, else the latest reason a datastore gave no result."""
     on = [c for c in cfgs if c.ds_scan]
-    now = dt.datetime.utcnow()
+    now = now or dt.datetime.utcnow()
+    recent = _fresh_since(now)
     st: Dict[str, List[DsScanState]] = {}
     for s in db.query(DsScanState).filter(DsScanState.vcenter_key.in_([c.key for c in on])).all():
         st.setdefault(s.vcenter_key, []).append(s)
     out = []
     for c in on:
         n: Dict[str, int] = {}
-        last, note = None, None
+        last, note, why, dirs = None, None, None, 0
         for s in st.get(c.key, []):
             if s.ds_key == WHOLE:
                 note = s.note if s.scanned_at > now - dt.timedelta(hours=REST_HOURS) else None
                 continue
             n[s.status] = n.get(s.status, 0) + 1
+            dirs += (s.skipped_dirs or 0) if s.status == "ok" else 0
+            if s.note and s.scanned_at > recent and s.note not in NEVER_SCANNED and (why is None or s.scanned_at > why.scanned_at):
+                why = s
             if s.status != "skipped" and (last is None or s.scanned_at > last):
                 last = s.scanned_at
         out.append({"key": c.key, "name": c.name, "ok": n.get("ok", 0), "error": n.get("error", 0), "skipped": n.get("skipped", 0),
-                    "noPermission": n.get("no_permission", 0), "lastScanAt": to_iso_utc(last), "note": note})
+                    "noPermission": n.get("no_permission", 0), "skippedDirs": dirs, "lastScanAt": to_iso_utc(last),
+                    "note": note or (f"{why.ds_name}: {why.note}" if why else None)})
     return out
