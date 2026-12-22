@@ -22,7 +22,7 @@ Quét datastore bị vCenter từ chối thì cột *Ghi chú* nói đúng đi�
 
 ## Hoãn
 - Một datastore bị từ chối làm cả vCenter nghỉ, *Quét ngay* luôn thử lại đúng datastore đó: chỉ sửa khi dữ liệu thật cho thấy bị chặn theo từng datastore.
-  Lịch thường không kẹt (datastore lâu chưa quét đi trước); chỉ *Quét ngay* kẹt.
+  Lịch thường không kẹt (datastore lâu chưa quét đi trước), trừ khi admin bấm *Quét ngay* mỗi ngày: mỗi lần bị từ chối đặt lại 24 giờ nghỉ của cả vCenter.
 
 ## Tiêu chí hoàn thành
 - [ ] Test client: `privilegeId` + `object`, `missingPrivileges`, fault trống, NoPermission ngay khi gọi và trong Task.

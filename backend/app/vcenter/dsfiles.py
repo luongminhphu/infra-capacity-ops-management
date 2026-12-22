@@ -52,7 +52,7 @@ def _refused(fault, ds_key: str) -> str:
     for obj, privs in pairs[:3]:        # the note is short; the first ones are enough to act on
         moid = _sa(obj, "_moId")
         where = "" if not moid else " tại datastore này" if moid == ds_key else f" tại {_type(obj)} {moid}"
-        out.append((", ".join(p for p in privs or [] if p) or "(vCenter không nêu tên quyền)") + where)
+        out.append((", ".join([p for p in privs or [] if p][:3]) or "(vCenter không nêu tên quyền)") + where)
     return "; ".join(out)
 
 
