@@ -29,10 +29,10 @@ def symbols() -> Dict[str, str]:
 
 
 def tiles(draw: str, span: int, rear: bool = False) -> List[Tuple[str, int]]:
-    """[(plate, U)] from the top down, tallest plate first (4 U, 2 U, 1 U: those the sprite has); a type without a plate is drawn as `other`."""
+    """[(plate, U)] from the top down, one plate of exactly that height if the sprite has it (4 to 6 U), else stacked 4 U, 2 U, 1 U; a type without a plate is drawn as `other`."""
     base = ("rear_net" if draw in _NET else "rear") if rear else draw if f"f-{draw}-1" in symbols() else "other"
     out = []
-    for k in (4, 2, 1):
+    for k in (span, 4, 2, 1):
         if f"f-{base}-{k}" in symbols():
             out += [(f"f-{base}-{k}", k)] * (span // k)
             span %= k

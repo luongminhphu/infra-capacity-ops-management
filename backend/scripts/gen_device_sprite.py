@@ -3,7 +3,7 @@
     cd backend && python scripts/gen_device_sprite.py
 
 One drawing source: the web page uses the sprite through <use>, app/racks/draw.py puts the same symbols inline in the PDF.
-Symbols: `ic-<type>` 24 x 24 (stroke / currentColor of the caller) and `f-<type>-<1|2>` 480 x 44 per U (the type stripe takes the
+Symbols: `ic-<type>` 24 x 24 (stroke / currentColor of the caller) and `f-<type>-<U>` 480 x 44 per U (the type stripe takes the
 inherited `fill`). Everything else is a presentation attribute, because WeasyPrint does not apply page CSS inside an SVG.
 Drawings never carry a status: every light on a plate has the same pale blue. tests/test_racks_draw.py compares the file with
 the output of this script, so run it again after changing a drawing."""
@@ -102,22 +102,35 @@ def shield(x, y, s):
             'c-4.7-1.6-8-4.8-8-9.8V4.8C7 4.6 9.4 3.8 12 2zM4.3 9h15.4M4.6 14.5h14.8M12 2.5v6.5M8.5 9v5.5M15.5 9v5.5M12 14.5v7"/>')
 
 
+def tall_faces(n):
+    """Plates of n U (4 to 6) for the types that come as one tall chassis."""
+    h, rows, fans, cards = n * U, {4: 6, 5: 8, 6: 9}[n], 1 if n == 4 else 2, (n * U - 8) / n
+    bay, step, half = round((h - 14 - 4.3 * (rows - 1)) / rows, 1), round((h - 62) / (n - 1), 1), (h - 52) / fans / 2
+    return {
+        f"server-{n}": body(h) + bays_v(32, 9, 24, 13.2, 70) + mesh(34, 90, 370, h - 100) + rect(415, 9, 42, h - 18, "grip") + circle("knob", 436, 26, 7)
+        + path("port", "".join(box(424, y, 24, 8) for y in (48, 64, 80))),
+        f"storage-{n}": body(h) + bays_h(32, 7, 4, rows, 102, bay, 4, 4.3),
+        # chassis switch: one line card per U
+        f"network-{n}": body(h) + "".join(rect(28, y, 432, 38, "port") + ports(40, y + 5, 3, 8) + ports(448, y + 5, 1, 1, 8)
+                                          for y in (round(6 + j * cards, 1) for j in range(n))),
+        f"rear-{n}": body(h, False) + psu(30, h - 48, 100, 40) + psu(350, h - 48, 100, 40) + ports(150, h - 42, 2, 4)
+        + path("port", "".join(box(30, y, 206, 32) + box(244, y, 206, 32) for y in (round(8 + j * step, 1) for j in range(n - 1))))
+        + "".join(vents(x, round(13 + j * step, 1), 194, 22, 6) for x in (36, 250) for j in range(n - 1)),
+        f"rear_net-{n}": body(h, False) + "".join(psu(30 + i * 107, h - 46, 99, 38) for i in range(4))
+        + "".join(fan(90 + i * 100, 4 + half * (2 * j + 1), min(44, half - 4)) for j in range(fans) for i in range(4)),
+    }
+
+
 def faces():
     f = {
         # 1U = 10 carriers, 2U = 24 vertical carriers + control panel
         "server-1": body(44) + bays_h(32, 6, 5, 2, 66, 14) + mesh(385, 6, 42, 32) + circle("knob", 447, 14, 4) + path("port", box(437, 25, 20, 7)),
         "server-2": body(88) + bays_v(32, 9, 24, 13.2, 70) + rect(415, 9, 42, 70, "grip") + circle("knob", 436, 24, 6)
         + path("port", box(424, 42, 24, 8) + box(424, 56, 24, 8)),
-        "server-4": body(176) + bays_v(32, 9, 24, 13.2, 70) + mesh(34, 90, 370, 76) + rect(415, 9, 42, 158, "grip") + circle("knob", 436, 26, 7)
-        + path("port", "".join(box(424, y, 24, 8) for y in (48, 64, 80))),
         "storage-1": body(44) + bays_h(32, 6, 4, 2, 102, 14),
         "storage-2": body(88) + bays_h(32, 6, 4, 4, 102, 16, 4, 3.6),
-        "storage-4": body(176) + bays_h(32, 7, 4, 6, 102, 23.4, 4, 4.3),
         "network-1": body(44) + ports(34, 8, 3, 8) + ports(446, 8, 1, 1, 10),
         "network-2": body(88) + ports(34, 8, 3, 8) + ports(34, 52, 3, 8) + ports(445, 8, 1, 1) + ports(445, 52, 1, 1) + path("vent", "M34 44h424"),
-        # chassis switch: 4 line cards
-        "network-4": body(176) + "".join(rect(28, 6 + j * 42, 432, 38, "port") + ports(40, 11 + j * 42, 3, 8) + ports(448, 11 + j * 42, 1, 1, 8)
-                                         for j in range(4)),
         # router: few wide interface slots, so it is not mistaken for a switch
         "router-1": body(44) + "".join(rect(34 + i * 96, 7, 90, 30, "port") + ports(44 + i * 96, 9, 1, 2, 16, 10) for i in range(3))
         + mesh(326, 6, 78, 32) + circle("knob", 420, 22, 4) + path("port", box(434, 10, 22, 9) + box(434, 25, 22, 9)),
@@ -150,12 +163,10 @@ def faces():
         + vents(376, 11, 76, 22, 6) + vents(296, 11, 62, 22, 6),
         "rear-2": body(88, False) + psu(30, 46, 84, 34) + psu(372, 46, 84, 34) + path("port", box(30, 8, 130, 32) + box(168, 8, 130, 32) + box(306, 8, 150, 32))
         + vents(36, 13, 118, 22, 6) + vents(174, 13, 118, 22, 6) + vents(312, 13, 138, 22, 6) + ports(130, 50, 2, 4) + ports(290, 50, 1, 3, 20),
-        "rear-4": body(176, False) + psu(30, 128, 100, 40) + psu(350, 128, 100, 40) + ports(150, 134, 2, 4)
-        + path("port", "".join(box(30, y, 206, 32) + box(244, y, 206, 32) for y in (8, 46, 84)))
-        + "".join(vents(x, y + 5, 194, 22, 6) for x in (36, 250) for y in (8, 46, 84)),
-        "rear_net-4": body(176, False) + "".join(psu(30 + i * 107, 130, 99, 38) for i in range(4)) + "".join(fan(90 + i * 100, 66, 44) for i in range(4)),
         "rear_net-1": body(44, False) + psu(30, 6, 84, 32) + psu(372, 6, 84, 32) + "".join(fan(148 + i * 48, 22, 16) for i in range(5)),
     }
+    for n in (4, 5, 6):
+        f.update(tall_faces(n))
     return f
 
 
@@ -180,6 +191,7 @@ def sprite() -> str:
     out = [f'<symbol id="ic-{k}" viewBox="0 0 24 24">{v}</symbol>' for k, v in ICONS.items()]
     out += [f'<symbol id="f-{k}" viewBox="0 0 {W} {U * int(k[-1])}" preserveAspectRatio="none">{v}</symbol>' for k, v in faces().items()]
     text = '<svg xmlns="http://www.w3.org/2000/svg">\n' + "\n".join(out) + "\n</svg>\n"
+    text = re.sub(r"\d+\.\d{3,}", lambda m: f"{float(m[0]):.2f}", text)          # float noise (52.300000000000004)
     return re.sub(r"(\.\d*?)0+(?=[^\d.])", lambda m: "" if m[1] == "." else m[1], text).replace(" >", ">")
 
 
