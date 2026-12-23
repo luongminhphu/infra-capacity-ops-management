@@ -112,7 +112,7 @@ function drRender(mount, deep, keep) {
       <p class="panel-sub">Hệ thống mức 1–2 có hạn diễn tập trong 60 ngày tới hoặc đã quá hạn.</p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức QT</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
         <tbody>${dueRows || uiEmptyRow(5, 'Không có hệ thống nào sắp đến hạn diễn tập.')}</tbody></table></div></section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">VCSA — sức khoẻ và backup</div>
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">VCSA — sức khoẻ và backup${uiInfo('VCSA (vCenter Server Appliance) là máy ảo chạy vCenter. Mất VCSA thì không quản trị được cluster, nên cần bản backup file-based mới.', 'VCSA')}</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>vCenter</th><th>Sức khoẻ</th><th>Backup gần nhất</th><th>Lý do</th></tr></thead>
         <tbody>${vcsa || uiEmptyRow(5, 'Chưa đọc VCSA nào (mỗi 6 giờ một lần).')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Sổ diễn tập khôi phục</div>

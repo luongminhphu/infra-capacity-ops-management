@@ -414,7 +414,7 @@ def _ci_names(db: Session, ids: Iterable[int]) -> Dict[int, Dict[str, Any]]:
     for i in range(0, len(ids), 500):
         for cid, typ, name, attrs in db.query(Ci.id, Ci.type, Ci.name, Ci.attrs).filter(Ci.id.in_(ids[i:i + 500])):
             out[cid] = {"id": cid, "type": typ, "name": name}
-            if typ == "vm":
+            if typ in ("vm", "hypervisor_host", "cluster", "datastore"):       # two vCenters can use the same name
                 out[cid]["vcenterKey"] = json.loads(attrs or "{}").get("vcenterKey")
     vms = [c for c in out.values() if c["type"] == "vm"]
     vm_ip.attach(db, vms, vm_key="name")                                        # rule 9: a VM never without its IP

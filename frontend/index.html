@@ -112,8 +112,8 @@
         <span class="eyebrow" id="pageGroup"></span>
         <div class="topbar-h1"><h1 id="pageTitle">Capacity</h1><span id="pageInfo"></span>
           <span class="page-tools" id="pageTools" hidden>
-            <button class="btn icon-btn" id="btnPin" type="button" aria-pressed="false" aria-label="Ghim trang này" title="Ghim trang này lên đầu menu"><i data-lucide="pin"></i></button>
-            <button class="btn icon-btn" id="btnPageGuide" type="button" data-open-guide aria-label="Hướng dẫn trang này" title="Hướng dẫn trang này"><i data-lucide="book-open"></i></button>
+            <button class="btn icon-btn" id="btnPin" type="button" aria-pressed="false" aria-label="Ghim trang này" title="Ghim trang này lên đầu menu"><i data-lucide="pin"></i><span class="tb-l">Ghim</span></button>
+            <button class="btn icon-btn" id="btnPageGuide" type="button" data-open-guide aria-label="Hướng dẫn trang này" title="Hướng dẫn trang này"><i data-lucide="book-open"></i><span class="tb-l">Hướng dẫn</span></button>
           </span></div>
       </div>
       <div class="topbar-actions">
@@ -121,8 +121,8 @@
         <button class="btn btn-secondary btn-sm hidden" id="btnAsk" type="button" data-ai-gate="ask_ico" title="Hỏi ICO bằng tiếng Việt"><i data-lucide="message-circle-question"></i><span>Hỏi ICO</span></button>
         <span class="vcenter-status-row" id="vcenterStatusRow"></span>
         <button class="btn btn-secondary btn-sm" id="btnSyncNow" type="button"><i data-lucide="refresh-cw"></i><span>Đồng bộ ngay</span></button>
-        <button class="btn icon-btn" id="themeToggle" type="button" aria-label="Chuyển giao diện sáng/tối" title="Giao diện sáng/tối"><i data-lucide="sun-moon"></i></button>
-        <button class="btn icon-btn" id="btnAccount" type="button" popovertarget="acctMenu" aria-label="Tài khoản" title="Tài khoản"><i data-lucide="user-round"></i></button>
+        <button class="btn icon-btn" id="themeToggle" type="button" aria-label="Chuyển giao diện sáng/tối" title="Giao diện sáng/tối"><i data-lucide="sun-moon"></i><span class="tb-l">Giao diện</span></button>
+        <button class="btn icon-btn" id="btnAccount" type="button" popovertarget="acctMenu" aria-label="Tài khoản" title="Tài khoản"><i data-lucide="user-round"></i><span class="tb-l">Tài khoản</span></button>
         <div class="acct-menu" id="acctMenu" popover aria-label="Tài khoản">
           <div class="acct-name"><i data-lucide="user-round"></i><span id="currentUserLabel"></span></div>
           <button class="acct-item" id="btnMyPasskeys" type="button"><i data-lucide="key-round"></i>Passkey của tôi</button>
@@ -196,31 +196,21 @@
 
       <!-- ================= TỔNG QUAN · ĐIỀU HÀNH ================= -->
       <section id="viewExecutive" class="view-section hidden">
-        <!-- pages/dieu-hanh.md: verdict → ranked decisions → KPI strip → projection → small multiples -->
+        <!-- pages/dieu-hanh.md: verdict → ranked recommendations (decisions first) → KPI strip → projection → small multiples -->
         <section class="verdict" id="execBrief" aria-live="polite">
           <div class="empty-state">Đang tổng hợp nhận định...</div>
         </section>
 
-        <section class="panel" id="execDecisionPanel">
+        <section class="panel" id="execRecommendationsPanel">
           <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Đề xuất cần cho ý kiến</div><p class="panel-sub">Chỉ đề xuất cần phê duyệt hoặc ghi nhận chủ trương (mục thông tin nằm ở Nhận định &amp; đề xuất bên dưới), xếp theo ưu tiên.</p></div>
+            <div><div class="panel-title" role="heading" aria-level="2">Nhận định &amp; đề xuất</div><p class="panel-sub">Đề xuất cần cho ý kiến đứng trước. Mỗi đề xuất gồm ý nghĩa, việc cần làm, rủi ro nếu chưa hành động và nội dung cần phê duyệt; System Owner của từng cluster chịu trách nhiệm xử lý.</p></div>
           </div>
-          <div class="table-wrap" role="region" tabindex="0" aria-label="Bảng quyết định"><table class="data-table table-stack table-stack-prose" id="execDecisionTable">
-            <thead><tr><th>#</th><th>Đề xuất</th><th>Ưu tiên</th><th>Thời điểm</th><th>Rủi ro tránh được / lợi ích</th></tr></thead>
-            <tbody></tbody>
-          </table></div>
+          <div id="execRecommendations"></div>
         </section>
-
         <section class="panel" id="execScoreMount"></section>
 
         <section id="execKpis"></section>
 
-        <section class="panel" id="execRecommendationsPanel">
-          <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Nhận định &amp; đề xuất</div><p class="panel-sub">Mỗi đề xuất gồm ý nghĩa, việc cần làm, rủi ro nếu chưa hành động và nội dung cần phê duyệt; System Owner của từng cluster chịu trách nhiệm xử lý.</p></div>
-          </div>
-          <div id="execRecommendations"></div>
-        </section>
         <!-- History and comparisons: closed until there is a trend to read (executive.js opens it) -->
         <details class="exec-more" id="execMore">
         <summary>Xu hướng, so sánh cluster và lịch sử</summary>
@@ -250,9 +240,25 @@
       <section id="viewDashboard" class="view-section">
         <section class="kpi-grid" id="capacityKpis"></section>
 
-        <section class="card panel-flush">
-          <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Theo cluster</div><p class="panel-sub" id="clusterUtilSub">CPU / RAM / Storage % sử dụng theo từng cluster.</p></div></div>
-          <div id="clusterUtilSm"></div>
+        <section class="panel">
+          <div class="panel-head">
+            <div><div class="panel-title" role="heading" aria-level="2">Phân bổ theo cluster</div><p class="panel-sub" id="clusterTableSub">Chi tiết capacity, usage và overcommit từng cluster.</p></div>
+            <div class="panel-toolbar">
+              <button class="btn btn-secondary btn-sm" type="button" data-nav-link="history"><i data-lucide="trending-up"></i>Xem xu hướng</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table table-stack" id="clusterTable">
+              <thead><tr>
+                <th data-key="name">Cluster</th><th data-key="hosts">Host</th><th data-key="vms">VM</th>
+                <th data-key="cpuPct" data-tip="% ngưỡng overcommit CPU đã dùng = overcommit CPU thực tế ÷ ngưỡng overcommit CPU × 100. Overcommit CPU = vCPU dùng / pCPU logic (pCPU logic = CPU Cores vật lý × hệ số Hyperthreading)">CPU % (theo overcommit)</th><th data-key="ramPct" data-tip="% ngưỡng overcommit RAM đã dùng = overcommit RAM thực tế ÷ ngưỡng overcommit RAM × 100">RAM % (theo overcommit)</th><th data-key="storagePct" class="col-storage">Storage %</th>
+                <th data-key="cpuOvercommit">CPU overcommit</th><th data-key="ramOvercommit">RAM overcommit</th>
+                <th data-key="n1" data-tip="% ngưỡng overcommit còn lại khi cluster mất 1 host: CPU tính khi mất host nhiều core nhất, RAM tính khi mất host nhiều RAM nhất. Cần từ 2 host.">Mất 1 host (N+1)</th>
+                <th data-key="reclaim" data-tip="Tổng vCPU / RAM của VM tắt lâu, VM idle và vCPU cấp dư — chi tiết và tiền ở trang Dọn rác hệ thống. VM tắt không tính vào % overcommit nên thu hồi chúng không làm giảm CPU % / RAM %.">Thu hồi được</th><th data-key="status">Trạng thái</th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </section>
 
         <section class="chart-grid chart-grid-host">
@@ -271,27 +277,6 @@
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phân bổ tài nguyên theo datastore</div><p class="panel-sub">Provisioned vs Used theo datastore.</p></div></div>
             <div class="chart-wrap"><canvas id="chartDatastore"></canvas></div>
           </article>
-        </section>
-
-        <section class="panel">
-          <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Phân bổ theo cluster</div><p class="panel-sub">Chi tiết capacity, usage và overcommit từng cluster.</p></div>
-            <div class="panel-toolbar">
-              <button class="btn btn-secondary btn-sm" type="button" data-nav-link="history"><i data-lucide="trending-up"></i>Xem xu hướng</button>
-            </div>
-          </div>
-          <div class="table-scroll">
-            <table class="data-table" id="clusterTable">
-              <thead><tr>
-                <th data-key="name">Cluster</th><th data-key="hosts">Host</th><th data-key="vms">VM</th>
-                <th data-key="cpuPct" data-tip="% ngưỡng overcommit CPU đã dùng = overcommit CPU thực tế ÷ ngưỡng overcommit CPU × 100. Overcommit CPU = vCPU dùng / pCPU logic (pCPU logic = CPU Cores vật lý × hệ số Hyperthreading)">CPU % (theo overcommit)</th><th data-key="ramPct" data-tip="% ngưỡng overcommit RAM đã dùng = overcommit RAM thực tế ÷ ngưỡng overcommit RAM × 100">RAM % (theo overcommit)</th><th data-key="storagePct" class="col-storage">Storage %</th>
-                <th data-key="cpuOvercommit">CPU overcommit</th><th data-key="ramOvercommit">RAM overcommit</th>
-                <th data-key="n1" data-tip="% ngưỡng overcommit còn lại khi cluster mất 1 host: CPU tính khi mất host nhiều core nhất, RAM tính khi mất host nhiều RAM nhất. Cần từ 2 host.">Mất 1 host (N+1)</th>
-                <th data-key="reclaim" data-tip="Tổng vCPU / RAM của VM tắt lâu, VM idle và vCPU cấp dư — chi tiết và tiền ở trang Dọn rác hệ thống. VM tắt không tính vào % overcommit nên thu hồi chúng không làm giảm CPU % / RAM %.">Thu hồi được</th><th data-key="status">Trạng thái</th>
-              </tr></thead>
-              <tbody></tbody>
-            </table>
-          </div>
         </section>
       </section>
 

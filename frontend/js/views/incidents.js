@@ -3,7 +3,7 @@
    monthly MTTA / MTTR, top CIs. Owner filter added by apiRequest. Data: incidents*, ci/<id>/timeline.
    ========================================================= */
 const INC_DEFAULT = { status: 'active', level: '', source: '', days: '' };
-const incState = { ...INC_DEFAULT, sel: '', stats: null, rows: new Map(), open: new Set(), tl30: null };   // open: unfolded "same problem" groups; stats: 6 months; tl30: 30-day timeline data {at, inc, chg} — both independent of the list filters
+const incState = { ...INC_DEFAULT, sel: '', stats: null, rows: new Map(), open: new Set(), tl30: null, picked: new Set() };   // open: unfolded "same problem" groups; stats: 6 months; tl30: 30-day timeline data {at, inc, chg} — both independent of the list filters
 // Workflow state of an incident (not a health level: the level glyph carries that) → plain text / neutral tag.
 const INC_STATUS = { open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' };
 const INC_VIEWS = [['active', 'Chưa đóng'], ...Object.entries(INC_STATUS), ['', 'Tất cả']];
@@ -52,6 +52,7 @@ async function renderIncidentsView() {
     incState.stats = stats;
     incState.tl30 = tl30;
     const ordered = [...list.items].sort((a, b) => uiLevelCmp(a.level, b.level));   // stable: newest first inside a level
+    incState.picked = new Set(incFree(ordered).filter(x => incState.picked.has(x)));      // a filter or someone else's "Nhận" takes a row off the selection
     incState.rows = new Map(ordered.map(i => [String(i.id), i]));
     incState.list = { ordered, sources: list.sources, truncated: list.truncated };
     if (!id && !ordered.some(i => String(i.id) === String(incState.sel))) incState.sel = ordered.length ? String(ordered[0].id) : '';
@@ -84,11 +85,12 @@ const INC_BULK_MAX = 200;      // same cap as the API
 const incSameKey = (i) => (i.flapping || !i.sig ? `#${i.id}` : [i.level, i.source, i.status, i.assignee || '', i.sig].join('|'));
 
 function incRowHtml(i) {
-  return `<li class="hm-row" role="option" id="inc-${esc(String(i.id))}" data-inc="${esc(String(i.id))}" aria-selected="${String(i.id) === String(incState.sel)}">
-        <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
+  const id = String(i.id), pick = i.status === 'open';      // only an incident nobody took can be picked up
+  return `<li class="hm-row${pick ? ' has-pick' : ''}" role="option" id="inc-${esc(String(i.id))}" data-inc="${esc(String(i.id))}" aria-selected="${String(i.id) === String(incState.sel)}">
+        <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>${pick ? `<input type="checkbox" class="hm-pick" data-inc-pick="${esc(id)}" aria-label="Chọn sự cố #${esc(id)}: ${esc(homeCleanTitle(i.title))}"${incState.picked.has(id) ? ' checked' : ''}>` : ''}
         <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
         <span class="hm-r">${i.status !== 'open' ? `<b>${esc(INC_STATUS[i.status] || i.status)}</b>` : ''}${esc(uiDateTime(i.openedAt, 'short'))}</span>
-        <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assigneeName || i.assignee)}` : ''}${i.ticketRef ? ` · phiếu ${esc(i.ticketRef)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}${i.ci.ip ? ` (${esc(i.ci.ip)})` : ''}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
+        <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assigneeName || i.assignee)}` : ''}${i.ticketRef ? ` · phiếu ${esc(i.ticketRef)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}${i.ci.ip ? ` (${esc(i.ci.ip)})` : ''}${i.ci.vcenterKey ? ` · ${esc(uiVcName(i.ci.vcenterKey))}` : ''}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
         <span class="sr-only">Mức ${esc(uiLevelText(i.level))}</span></li>`;
 }
 
@@ -100,11 +102,19 @@ function incRowsHtml(ordered) {
     return `<li class="hm-group" role="presentation"><span>${esc(UI_GROUP_LABEL[lvl] || lvl)}</span><span>${g.length}</span></li>` + [...same].map(([k, xs]) => {
       const fold = xs.length >= INC_SAME && !incState.open.has(k) && !xs.slice(1).some(i => String(i.id) === String(incState.sel));
       const first = esc(String(xs[0].id));
-      const take = xs.length >= INC_SAME && xs[0].status === 'open' ? `<button class="link-btn" type="button" data-inc-bulk="${first}">Nhận cả nhóm (${esc(fmtInt(Math.min(xs.length, INC_BULK_MAX)))})</button>` : '';
+      const take = xs.length >= INC_SAME && xs[0].status === 'open' ? `<button class="link-btn" type="button" data-inc-bulk="${first}">Nhận cả nhóm (${esc(fmtInt(xs.length))})</button>` : '';
       const more = fold ? `<button class="link-btn" type="button" data-inc-more="${first}">Xem thêm ${esc(fmtInt(xs.length - 1))} đối tượng cùng lỗi</button>` : '';
       return (fold ? incRowHtml(xs[0]) : xs.map(incRowHtml).join('')) + (more || take ? `<li class="hm-more" role="presentation">${more}${take}</li>` : '');
     }).join('');
   }).join('');
+}
+
+/* "Chọn tất cả" + the bulk button, like the inbox. A row folded behind "Xem thêm" is included: the count says so. */
+const incFree = (rows) => rows.filter(i => i.status === 'open').map(i => String(i.id));      // incidents nobody took: the ones that can be ticked
+function incBulkHtml(ordered) {
+  const n = incFree(ordered).length, k = incState.picked.size;
+  return `<label><input type="checkbox" data-inc-pickall${k && k === n ? ' checked' : ''}> Chọn tất cả ${esc(fmtInt(n))} sự cố chưa ai nhận</label>
+    ${k ? `<button class="btn btn-secondary btn-sm" type="button" data-inc-take>Nhận ${esc(fmtInt(k))} sự cố đã chọn</button>` : ''}`;
 }
 
 function incListHtml(list, ordered, stats, total) {
@@ -126,6 +136,7 @@ function incListHtml(list, ordered, stats, total) {
       ${sel('source', 'Nguồn', [['', 'Mọi nguồn'], ...list.sources.map(s => [s.key, s.label])])}
       ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ...INC_DAYS])}</div></details></div>`;
   const groups = incRowsHtml(ordered);
+  const pickable = ordered.some(i => i.status === 'open');
   const month = stats.byMonth.map(m => `<tr><td>${esc(m.key.split('-').reverse().join('/'))}</td><td class="num">${uiNumber(m.incidents)}</td>
       <td class="num">${uiNumber(m.crit)}</td><td class="num">${uiNumber(m.open)}</td><td class="num">${esc(incDuration(m.mttaMin))}</td>
       <td class="num">${esc(incDuration(m.mttrMin))}</td></tr>`).join('');
@@ -142,7 +153,7 @@ function incListHtml(list, ordered, stats, total) {
       <p class="panel-sub inc-sub">Sự cố mở khi một đối tượng chuyển sang THEO DÕI trở lên và tự đóng khi mọi sự kiện của nó hết.</p>
       ${filters}
       <div class="hm-split hm-sheet cp-split" data-sel-param="id">
-        <div class="hm-list">${groups ? `<ul class="hm-rows" id="incList" role="listbox" tabindex="0" aria-label="Sự cố, sắp theo mức">${groups}</ul>` : total ? uiNoMatch(total, 'data-inc-reset', 'sự cố') : uiEmpty(changed ? 'Chưa có sự cố nào.' : 'Không có sự cố nào đang mở.')}
+        <div class="hm-list">${pickable ? `<div class="hm-bulk" id="incBulk">${incBulkHtml(ordered)}</div>` : ''}${groups ? `<ul class="hm-rows" id="incList" role="listbox" tabindex="0" aria-label="Sự cố, sắp theo mức">${groups}</ul>` : total ? uiNoMatch(total, 'data-inc-reset', 'sự cố') : uiEmpty(changed ? 'Chưa có sự cố nào.' : 'Không có sự cố nào đang mở.')}
           <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span><kbd>N</kbd> nhận</span><span><kbd>E</kbd> đóng</span><span>${esc(fmtInt(ordered.length))} sự cố${list.truncated ? ' (500 mới nhất)' : ''}</span></p></div>
         <div class="hm-detail" id="incDetail" aria-live="polite">${uiEmpty('Chọn một sự cố ở danh sách bên trái.')}</div>
       </div></section>
@@ -357,23 +368,30 @@ function incChanged() {
 /* "Hoàn tác" of the toast: unack / reopen, one by one; the first refusal is shown by uiToast. */
 async function incUndo(ids, action) {
   let failed = null;
-  for (const id of ids) {
-    try { await api.incidents.incidentAction(id, action); } catch (err) { failed = failed || err; }
+  for (let i = 0; i < ids.length; i += 6) {
+    const done = await Promise.allSettled(ids.slice(i, i + 6).map(id => api.incidents.incidentAction(id, action)));
+    failed = failed || done.find(d => d.status === 'rejected')?.reason;
   }
   incChanged();
   if (failed) throw failed;
 }
 
-async function incBulkAck(btn) {
-  const k = incSameKey(incState.rows.get(btn.dataset.incBulk));
-  const ids = incState.list.ordered.filter(i => incSameKey(i) === k).map(i => i.id).slice(0, INC_BULK_MAX);
+const incGroupIds = (id) => { const k = incSameKey(incState.rows.get(id)); return incState.list.ordered.filter(i => incSameKey(i) === k).map(i => i.id); };
+/* Pick up a group or the ticked rows, INC_BULK_MAX per request; what already went through is reported even when a later request fails. */
+async function incBulkAck(btn, ids) {
   btn.disabled = true;
+  const acked = [];
+  let skipped = 0, failed = null;
   try {
-    const r = await api.incidents.bulkAck({ body: { ids } });
-    uiToast(`Đã nhận ${fmtInt(r.acked.length)} sự cố.${r.skipped ? ` Bỏ qua ${fmtInt(r.skipped)} sự cố không còn mở.` : ''}`,
-      r.acked.length ? { undo: () => incUndo(r.acked, 'unack') } : {});
-    incChanged();
-  } catch (err) { btn.disabled = false; uiToast(err.message); }
+    for (let n = 0; n < ids.length; n += INC_BULK_MAX) {
+      const r = await api.incidents.bulkAck({ body: { ids: ids.slice(n, n + INC_BULK_MAX) } });
+      acked.push(...r.acked); skipped += r.skipped;
+    }
+  } catch (err) { failed = err; }
+  if (failed && !acked.length) { btn.disabled = false; uiToast(failed.message); return; }
+  uiToast(`Đã nhận ${fmtInt(acked.length)} sự cố.${skipped ? ` Bỏ qua ${fmtInt(skipped)} sự cố không còn mở.` : ''}${failed ? ` Phần còn lại chưa nhận được: ${failed.message}` : ''}`,
+    acked.length ? { undo: () => incUndo(acked, 'unack') } : {});
+  incChanged();
 }
 
 function incBind(mount) {
@@ -384,18 +402,35 @@ function incBind(mount) {
     renderIncidentsView();
   };
   mount.addEventListener('change', (e) => {
+    const pk = e.target.closest('[data-inc-pick]'), all = e.target.closest('[data-inc-pickall]');
+    if (pk || all) {      // only the bar changes: rows, focus and the open detail stay
+      if (pk) incState.picked[pk.checked ? 'add' : 'delete'](pk.dataset.incPick);
+      else {
+        incState.picked = new Set(all.checked ? incFree(incState.list.ordered) : []);
+        mount.querySelectorAll('[data-inc-pick]').forEach(x => { x.checked = all.checked; });
+      }
+      $('#incBulk').innerHTML = incBulkHtml(incState.list.ordered);
+      if (all) $('[data-inc-pickall]').focus();
+      return;
+    }
     const f = e.target.closest('[data-inc-filter]');
     if (f) { incState[f.dataset.incFilter] = f.value; reload(); }
   });
   mount.addEventListener('click', async (e) => {
     let b;
+    if (e.target.closest('[data-inc-pick], .hm-bulk label')) return;      // handled on change; do not open the row
     if ((b = e.target.closest('[data-inc-set]'))) { incState[b.dataset.incSet] = b.dataset.v; reload(); return; }
     if ((b = e.target.closest('[data-inc-xlsx]'))) { incExport(b); return; }
     if ((b = e.target.closest('[data-inc-dl]'))) { ({ pdf: api.incidents.reportPdf, xlsx: api.incidents.reportXlsx })[b.dataset.incDl].download(undefined, `ICO_Su_co_SLA.${b.dataset.incDl}`); return; }
     if (e.target.closest('[data-inc-reset]')) { Object.assign(incState, INC_DEFAULT); reload(); return; }
     if (e.target.closest('[data-inc-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     if ((b = e.target.closest('[data-inc-ai]'))) { incAi(b); return; }
-    if ((b = e.target.closest('[data-inc-bulk]'))) { incBulkAck(b); return; }
+    if ((b = e.target.closest('[data-inc-bulk]'))) { incBulkAck(b, incGroupIds(b.dataset.incBulk)); return; }
+    if ((b = e.target.closest('[data-inc-take]'))) {
+      const ids = [...incState.picked].map(Number);
+      if (await uiConfirm(`Bạn muốn nhận ${fmtInt(ids.length)} sự cố đã chọn? Có thể hoàn tác ngay sau đó.`, { danger: false, okLabel: `Nhận ${fmtInt(ids.length)} sự cố` })) incBulkAck(b, ids);
+      return;
+    }
     if ((b = e.target.closest('[data-inc-more]'))) {      // unfold one group in place, go to its first new row
       const id = b.dataset.incMore, k = incSameKey(incState.rows.get(id));
       incState.open.add(k);
@@ -438,7 +473,7 @@ function incBind(mount) {
     if (row && !e.target.closest('a')) incSelect(row.dataset.inc, false, true);
   });
   mount.addEventListener('keydown', (e) => {
-    if (!e.target.closest('#incList')) return;
+    if (!e.target.closest('#incList') || (/^[ en]$/i.test(e.key) && e.target.matches('[data-inc-pick]'))) return;      // on a tick box Space ticks; E / N would act on another row
     // E closes, N picks up the selected incident: the same keys and order as the inbox (E = xong)
     const act = !e.ctrlKey && !e.metaKey && !e.altKey && { e: 'resolve', n: 'ack' }[e.key.toLowerCase()];
     const btn = act && $(`#incDetail [data-inc-act="${act}"]`);

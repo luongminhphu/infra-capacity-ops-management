@@ -18,3 +18,11 @@
 - F1–F4 [Minor] Accepted: dòng "chỉ hiện các việc nặng nhất" không hiện ở *Đã xong*; mở lại cùng link `?tab=` vẫn cuộn; VM tắt = "không áp dụng" ở Nghẽn; điểm sức khoẻ so `mount.enD`.
 - Q1 mức 60 mỗi nguồn cắt trước khi lọc việc đã ẩn (có từ trước) Deferred → LY-5.
 - /simplify chưa sửa (lớn, để PR sau): tách nội dung khỏi khung của `enContentionHtml` / `enConfigHtml` / `enItsmHtml` thay cho CSS ẩn; `enTimeline` hai chế độ; thanh công cụ một hàng cuộn có 3 bản CSS; giữ focus chung trong `homeRender`; bỏ `events` khỏi dòng Inbox.
+
+## Gate 2 PR 2 (LY-4, LY-5) — PASS WITH CONCERNS, 23/12
+- F1 [Major] tên vCenter chỉ gắn khi tiêu đề trùng từng chữ → Accepted: so theo đối tượng (nguồn, loại, tên), test hai % khác nhau.
+- F2 phím khi focus ở ô chọn → Accepted: `uiListKeys` cho J / K, bỏ N / E trên ô chọn. F3 `?open=` dính trong hash → Accepted: dùng một lần rồi xoá.
+- F4 chip mất kết nối → Accepted: có mạng lại thì tải lại trạng thái nguồn, nút thử lại có trạng thái bận. F5 nguồn tự cắt 60 → Accepted: cắt theo `MAX_KEPT`.
+- F6 nhãn thanh trên → Accepted: ẩn nhãn khi có chip nguồn lỗi. F7 → Accepted hết (hoàn tác 6 lời gọi song song, mở khối gập khi máy chủ báo lỗi ô, CSS chết, thu hẹp phạm vi).
+- Q1 → nhãn “Khu vực trên sơ đồ”. Q2 → Deferred: Discord / báo cáo tháng / tuần chưa kèm tên vCenter (sự kiện thô giữ nguyên khoá). A2 → số thẻ đề xuất đánh lại theo thứ tự hiện.
+- A1 → chưa đo trên dữ liệu thật (demo 445 KB). A3 → giới hạn có từ trước.

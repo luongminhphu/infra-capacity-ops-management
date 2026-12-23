@@ -529,10 +529,7 @@
 .chart-wrap-split{min-height:220px;}
 .chart-wrap-mini{min-height:120px;margin-top:var(--space-2);}
 details:is(.lic-scope,.qt-info){border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);}
-details:is(.lic-scope,.qt-info)>summary{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);cursor:pointer;list-style:none;min-height:40px;}
-details:is(.lic-scope,.qt-info)>summary::-webkit-details-marker{display:none;}
-details:is(.lic-scope,.qt-info)>summary::after{content:"";width:8px;height:8px;margin-left:auto;border-right:2px solid var(--text-secondary);border-bottom:2px solid var(--text-secondary);transform:rotate(45deg);transition:transform var(--transition);}
-details:is(.lic-scope,.qt-info)[open]>summary::after{transform:rotate(-135deg);}
+details:is(.lic-scope,.qt-info)>summary{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);cursor:pointer;min-height:40px;}
 .lic-scope-hint{color:var(--text-brand);font-size:var(--fs-caption);}
 .lic-scope-body{display:flex;flex-wrap:wrap;gap:var(--space-2);padding:0 var(--space-3) var(--space-3);}
 .lic-scope-body .lic-scope-note{flex-basis:100%;margin:var(--space-1) 0 0;}
@@ -549,8 +546,7 @@ details:is(.lic-scope,.qt-info)[open]>summary::after{transform:rotate(-135deg);}
 .sp-search-row input[type="search"]{flex:1 1 200px;}
 details.sp-more{flex:0 0 auto;}
 details.sp-more[open]{flex-basis:100%;order:3;}
-details.sp-more>summary{display:inline-flex;align-items:center;gap:6px;height:var(--control-h-md);padding:0 var(--space-3);border:1px solid var(--border-strong);border-radius:var(--radius-sm);cursor:pointer;list-style:none;font-weight:var(--fw-medium);}
-details.sp-more>summary::-webkit-details-marker{display:none;}
+details.sp-more>summary{display:inline-flex;align-items:center;gap:6px;height:var(--control-h-md);padding:0 var(--space-3);border:1px solid var(--border-strong);border-radius:var(--radius-sm);cursor:pointer;font-weight:var(--fw-medium);}
 .sp-filters-pop{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin-top:var(--space-2);}
 .sp-pager{align-items:center;}
 .sp-detail{padding:var(--space-5) var(--space-5);}
@@ -940,10 +936,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .sc-compare-wrap{margin-top:var(--space-4);}
 .sc-chart-title{font-weight:var(--fw-semibold);margin-bottom:var(--space-2);}
 .sc-option{margin-top:var(--space-3);padding:0;}
-.sc-opt-sum{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3);padding:var(--space-3) var(--space-4);cursor:pointer;list-style:none;min-height:44px;}
-.sc-opt-sum::-webkit-details-marker{display:none;}
-.sc-opt-sum::after{content:"";width:8px;height:8px;margin-left:auto;border-right:2px solid var(--text-secondary);border-bottom:2px solid var(--text-secondary);transform:rotate(45deg);transition:transform var(--transition);}
-.sc-option[open]>.sc-opt-sum::after{transform:rotate(-135deg);}
+.sc-opt-sum{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3);padding:var(--space-3) var(--space-4);cursor:pointer;min-height:44px;}
 .sc-opt-label{font-weight:var(--fw-semibold);}
 .sc-opt-name{color:var(--text-secondary);}
 .sc-opt-fig{font-variant-numeric:tabular-nums;white-space:nowrap;}
@@ -1004,7 +997,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 
 /* Sizing (T-31): analysis charts fold under the verdict; the summary reads like the section titles above it. */
 .sz-charts-fold{margin:var(--space-4) 0 var(--space-3);}
-.sz-charts-fold>summary{cursor:pointer;list-style:revert;font-weight:var(--fw-semibold);color:var(--text-primary);padding:var(--space-2) 0;}
+.sz-charts-fold>summary{cursor:pointer;font-weight:var(--fw-semibold);color:var(--text-primary);padding:var(--space-2) 0;}
 .sz-charts-fold[open]>summary{margin-bottom:var(--space-2);}
 
 /* Capacity (T-31): unit suffix in KPI values (was inline style); host list that stands in for the bar chart at <= 480 px. */
@@ -1022,7 +1015,12 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 /* Capacity cluster table: N+1 cell stacks its pill under the numbers so the status column stays on screen at 1440 px */
 .cl-n1 .nowrap{white-space:nowrap;}
 .cl-n1{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);white-space:normal;max-width:130px;}
-#clusterTable .link-btn{white-space:normal;text-align:left;max-width:110px;}
+#clusterTable .link-btn{white-space:normal;text-align:left;min-width:7.5rem;}
+@media (min-width:600px){
+  #clusterTable th,#clusterTable td{padding-inline:var(--space-2);}
+  #clusterTable .mini-bar-cell{min-width:80px;}
+  #clusterTable td .muted-sub{display:block;white-space:normal;max-width:96px;}
+}
 #clusterTable th{white-space:normal;vertical-align:bottom;}
 
 /* Sizing: kịch bản đã lưu */
@@ -1193,6 +1191,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
   .table-stack tr{display:block;padding:var(--space-3) 0;border-bottom:1px solid var(--border);}
   .table-stack td{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-3);height:auto;padding:var(--space-1) 0;border:0;white-space:normal;max-width:none;text-align:right;overflow-wrap:anywhere;}
   .table-stack td:first-child{text-align:left;display:block;}
+  .table-stack th[scope="row"]{display:block;text-align:left;padding:var(--space-1) 0;border:0;background:none;}
   .table-stack td[data-label]::before{content:attr(data-label);flex:none;color:var(--text-secondary);font-size:var(--fs-caption);text-align:left;}
   .data-table.table-stack td.wrap{max-width:none;}
   .table-stack td .muted-sub{display:block;}
@@ -1204,7 +1203,6 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
   /* Long-text cells: label above, text below, left-aligned; the row number is dropped. */
   .table-stack-prose td{display:block;text-align:left;}
   .table-stack-prose td::before{display:block;margin-bottom:var(--space-1);}
-  .table-stack-prose td.stack-index{display:none;}
 }
 .ret-table{table-layout:fixed;width:100%;}
 .ret-table .ret-c-name{width:26%;}
@@ -1763,6 +1761,8 @@ button.rk-dv:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1p
 .rk-fit .field{width:160px;}
 .rk-fit-out{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:var(--space-4);margin-top:var(--space-3);}
 .rk-fit-g h4{margin:0 0 var(--space-1);}
+.rk-fold>summary{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--space-2);min-height:var(--control-h-md);}
+.rk-feed-box>summary{min-height:var(--control-h-md);}
 .rk-fit-g ul{margin:0;padding-left:var(--space-4);}
 .rk-unplaced{margin-top:var(--space-3);}
 /* Detail sheet of Finance lists on phones: #spDialog fills the screen like .hm-open (MASTER §6): same padding, back button, head and sticky action bar. */
@@ -1869,7 +1869,6 @@ tr.ro-hit>td{background:var(--selected-bg);}
 /* Rack & điện — floor plan of one caged area (RD-1): only .rk-floor-scroll scrolls sideways, never the page (390 px). */
 .rk-floor{margin:var(--space-3) 0;padding-top:var(--space-3);border-top:1px solid var(--border);}
 .rk-floor-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-2) var(--space-4);}
-.rk-floor-head .field{flex:0 1 260px;min-width:0;}
 .rk-floor-scroll{max-width:100%;overflow-x:auto;padding-bottom:var(--space-2);}
 .rk-floor-grid{display:grid;gap:var(--space-1);width:max-content;}
 .rk-axis{display:flex;align-items:center;justify-content:center;font-size:var(--fs-caption);color:var(--text-tertiary);font-variant-numeric:var(--numeric-features);}
@@ -2086,3 +2085,21 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 .en-area[data-en-key="itsm"] .en-area-body .panel-toolbar:has([data-nav-link="itsm-requests"]){display:none;}
 .en-area-body .panel-head:not(:has(.panel-title~*)){margin-bottom:var(--space-2);}
 @media (max-width:1023px){.en-back,.en-area-acts .btn,.en-info .btn{min-height:44px;}.en-back{min-width:44px;}}
+
+/* Thiết bị Data Center: the four filters share one row at desktop width, the check box follows them; warranty line in its panel. */
+#dcAssetsMount .ui-listbar>.field{flex-basis:170px;}
+#dcAssetsMount .ui-listbar>.infra-check{order:1;}
+#dcAssetsMount .ui-listbar>.ui-listbar-more{order:2;}
+.dc-wline{margin:var(--space-2) 0;}
+/* Liên thông on a phone: stacked cards; the link cells spell out the word next to the glyph. */
+@media (max-width:599px){
+  .table-stack .dl-word{position:static !important;width:auto;height:auto;margin:0;overflow:visible;clip-path:none;white-space:normal;}
+  .table-stack td.dl-bar{min-width:0;}
+  .table-stack.dl-table td.wrap{min-width:0;}
+  .table-stack.dl-table td.wrap[data-label]{display:block;text-align:left;}
+  .table-stack [data-dl-filter]{padding-inline:0;}
+  #clusterTable .cl-n1{align-items:flex-end;text-align:right;max-width:none;}
+  #clusterTable .link-btn{text-align:right;max-width:none;}
+  .dc-wtable td[data-label]{flex-wrap:wrap;gap:0 var(--space-3);}
+  .dc-wtable td[data-label] .muted-sub:not(:only-child){flex-basis:100%;text-align:right;}
+}

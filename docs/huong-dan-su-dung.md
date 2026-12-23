@@ -52,7 +52,7 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 **Còn đủ tài nguyên không?** Câu kết luận nói CPU / RAM đang ở mức nào so với ngưỡng overcommit (số vCPU / RAM cấp cho VM chia cho tài nguyên vật lý).
 
 - Thanh ngang: phần tô là mức dùng; vạch mảnh là 80 % ngưỡng (bắt đầu THEO DÕI), vạch đậm là ngưỡng.
-- *Theo cluster*: cluster nào sắp đầy. *10 host dùng nhiều nhất*: host nào nóng nhất.
+- *Phân bổ theo cluster* (bảng ngay dưới các chỉ số): cluster nào sắp đầy, còn chịu được mất một host không, thu hồi được bao nhiêu VM. *10 host dùng nhiều nhất*: host nào nóng nhất.
 - Tab *Phát hiện*: danh sách host / cluster vượt ngưỡng, VM nhàn rỗi, VM tắt lâu, VM cấp dư; mỗi dòng có khuyến nghị.
 - Tab *Nghẽn tài nguyên*: VM chờ CPU (ready, co-stop), độ trễ disk, balloon / swap RAM.
 - Tab *Xu hướng & biến động*: thay đổi theo thời gian, VM mới / bị xoá / đổi cấu hình.
@@ -94,7 +94,7 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 **Sự cố** gom các cảnh báo liên quan đến cùng một đối tượng thành một mục, tự đóng khi mọi cảnh báo hết.
 
 1. Chọn sự cố (`J` / `K`). Khung chi tiết có diễn biến, đối tượng bị ảnh hưởng, thay đổi trong 24 giờ trước đó.
-2. *Nhận xử lý* (`N`) để mọi người biết đã có người làm.
+2. *Nhận xử lý* (`N`) để mọi người biết đã có người làm. Nhiều sự cố một lần: đánh dấu ô đầu dòng (hoặc phím `Space`) rồi *Nhận N sự cố đã chọn*.
 3. Xử lý xong: *Đóng sự cố* (`E`), ghi ngắn nguyên nhân.
 4. Bấm nhầm: thông báo dưới màn hình có *Hoàn tác*. Muộn hơn thì *Bỏ nhận*, hoặc *Mở lại* trong 7 ngày sau khi đóng (ghi chú đã lưu giữ nguyên trong diễn biến).
 

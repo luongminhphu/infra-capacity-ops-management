@@ -14,7 +14,8 @@ const HOME_LEVEL_TONE = { crit: 'crit', bad: 'bad', warn: 'warn', task: 'na', in
 const HOME_LEVEL_TEXT = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', task: 'Chờ xử lý', info: 'Thông tin' };
 const HOME_GROUPS = ['crit', 'bad', 'warn', 'task', 'info'].map(l => [l, UI_GROUP_LABEL[l]]);
 const HOME_RANK = Object.fromEntries(HOME_GROUPS.map(([l], n) => [l, n]));
-const HOME_VIEWS = [['open', 'Cần xử lý'], ['mine', 'Giao cho tôi'], ['unassigned', 'Chưa ai nhận'], ['done', 'Đã xong']];
+const HOME_VIEWS = [['open', 'Cần xử lý'], ['mine', 'Giao cho tôi'], ['unassigned', 'Chưa ai nhận'], ['done', 'Xong / ẩn']];
+const HOME_PUT_AWAY = [['snooze', 'Đang ẩn, tự hiện lại đúng ngày'], ['done', 'Đã đánh dấu xong']];      // groups of the last view: a hidden item is not a finished one
 /* Who handles an item, one rule for the tabs, the rows and the verdict: the inbox assignee, else whoever picked up
    its open incident ("Nhận" = status acked, the same "chưa ai nhận" as the Sự cố page). Assigned-only incidents still
    count as nobody's, their name is shown; a closed incident no longer covers the item. */
@@ -157,7 +158,8 @@ function homeVisibleItems(v = homeVerdict(homeState.open)) {
   const d = homeState.data, me = currentUser ? currentUser.username : '';
   // nobody's items first inside a level: one order for the rows, the default pick and "next" after E
   const lead = homeState.view === 'done' ? [] : v.first.map(i => i.key), at = (i) => (lead.indexOf(i.key) + 1) || 9;      // the "Làm trước" three open the list, in the same order
-  const byLevelNobodyFirst = [...d.items].sort((a, b) => (HOME_RANK[a.level] - HOME_RANK[b.level]) || (at(a) - at(b)) || (!!homeHandler(a) - !!homeHandler(b)));
+  const away = (i) => (homeState.view === 'done' && i.ack ? HOME_PUT_AWAY.findIndex(([k]) => k === i.ack.state) : 0);
+  const byLevelNobodyFirst = [...d.items].sort((a, b) => (away(a) - away(b)) || (HOME_RANK[a.level] - HOME_RANK[b.level]) || (at(a) - at(b)) || (!!homeHandler(a) - !!homeHandler(b)));
   return byLevelNobodyFirst.filter(i => (!homeState.level || i.level === homeState.level) && (!homeState.source || i.source === homeState.source) && (!homeState.entry || homeEntryOf(i) === homeState.entry)
     && (homeState.view !== 'mine' || homeMine(i, me))
     && (homeState.view !== 'unassigned' || !homeHandler(i)));
@@ -234,8 +236,8 @@ function homeRender() {
   const nContention = o.items.filter(i => !i.ack && i.source === 'contention').length;   // same items as the Capacity verdict
   const mine = currentUser ? o.items.filter(i => !i.ack && homeMine(i, currentUser.username)).length : 0;
   const unassigned = o.items.filter(i => !i.ack && !homeHandler(i)).length;
-  const groups = HOME_GROUPS.map(([lvl, label]) => {
-    const all = items.filter(i => i.level === lvl);
+  const groups = (homeState.view === 'done' ? HOME_PUT_AWAY : HOME_GROUPS).map(([lvl, label]) => {
+    const all = items.filter(i => (homeState.view === 'done' ? i.ack.state : i.level) === lvl);
     if (!all.length) return '';
     // A group shows HOME_ROWS rows until "Xem thêm": 100 flat rows are not scannable, least of all on a phone.
     const g = homeState.more[lvl] ? all : all.slice(0, homeRows());
@@ -246,7 +248,7 @@ function homeRender() {
       return `<li class="hm-row${i.ack ? ' is-done' : ' has-pick'}" role="option" id="hm-${esc(btoa(unescape(encodeURIComponent(i.key))).replace(/[^a-zA-Z0-9]/g, ''))}" data-key="${esc(i.key)}" aria-selected="${i.key === homeState.selected}">
         <span class="hm-lv lv-${esc(HOME_LEVEL_TONE[i.level])}" aria-hidden="true"></span>${i.ack ? '' : `<input type="checkbox" class="hm-pick" data-home-pick="${esc(i.key)}" aria-label="Chọn việc: ${esc(homeCleanTitle(i.title))}"${homeState.picked.has(i.key) ? ' checked' : ''}>`}
         <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
-        <span class="hm-r">${(h => h ? `<b>${esc(h.name)}</b>` : '')(homeHandler(i))}${esc(i.sourceLabel)}</span>
+        <span class="hm-r">${(h => h ? `<b>${esc(h.name)}</b>` : '')(homeHandler(i))}${i.ack && i.ack.until ? `<b>tới ${esc(spDateSafe(i.ack.until))}</b>` : ''}${esc(i.sourceLabel)}</span>
         <span class="hm-m">${esc(i.due ? `Hạn ${spDateSafe(i.due)} · ` : '')}${esc(homeRowBrief(i, sd.context))}</span>
         <span class="sr-only">Mức ${esc(i.levelLabel)}</span></li>`;
     }).join('') + (rest > 0 ? `<li class="hm-more" role="presentation"><button class="link-btn" type="button" data-home-more="${esc(lvl)}">Xem thêm ${esc(fmtInt(rest))} việc ${esc(label.toLowerCase())}</button></li>` : '');
@@ -256,9 +258,10 @@ function homeRender() {
     k in n ? ` <span class="n">${esc(fmtInt(n[k]))}</span>` : ''}</button>`).join('');
   const keep = uiSheetKeep($('#homeMount'));      // a redraw (assign, tick, filter) must not drop an open phone sheet
   $('#homeMount').innerHTML = `
-    <section class="hm-now" aria-label="Kết luận hôm nay">${uiPill(v.tone, v.label)}<h2>${esc(v.text)}</h2>
+    <section class="hm-now" aria-label="Kết luận hôm nay">${uiPill(v.tone, v.label)}<h2>${esc(v.text)}${o.error ? '' : uiInfo('Mới: mở ra hoặc nặng thêm trong 24 giờ qua. Danh sách này là việc của riêng bạn: đánh dấu xong hay ẩn chỉ đổi ở đây. Trang Sự cố là hồ sơ chung của cả nhóm: ai nhận, đóng lúc nào.', 'Việc mới, Inbox và Sự cố')}</h2>
       <p class="hm-now-sub">${[esc(v.sub), b && b.available && b.overall ? `<button class="link-btn" type="button" data-nav-link="executive">Capacity: overcommit ${esc(String(b.overall.text || '').toLowerCase())}</button>` : '',
-        nContention ? `<button class="link-btn" type="button" data-nav-link="cap-contention">${esc(fmtInt(nContention))} việc nghẽn tài nguyên</button>` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</p>
+        nContention ? `<button class="link-btn" type="button" data-nav-link="cap-contention">${esc(fmtInt(nContention))} việc nghẽn tài nguyên</button>` : '',
+        o.hidden && o.hidden.snooze ? `<button class="link-btn" type="button" data-home-view="done">${esc(fmtInt(o.hidden.snooze))} việc đang ẩn</button>` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</p>
       ${homeState.aiOn ? '<button class="btn btn-ghost btn-sm" type="button" data-home-ai><i data-lucide="sparkles"></i>AI tóm tắt hôm nay</button>' : ''}</section>
     ${v.first.length ? `<section class="hm-first" aria-labelledby="hmFirstH"><h3 id="hmFirstH">Làm trước</h3><ol>${v.first.map(i => `<li><button class="link-btn" type="button" data-home-first="${esc(i.key)}">${
         esc(homeCleanTitle(i.title))}</button> <span class="muted-sub">${esc(homeFirstWhy(i))}</span></li>`).join('')}</ol></section>` : ''}
@@ -278,7 +281,7 @@ ${picked.length ? `<button class="btn btn-secondary btn-sm" type="button" data-h
           <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="done">Đánh dấu xong ${esc(fmtInt(picked.length))} việc đã chọn</button>` : ''}</div>` : ''}
         ${groups ? `<ul class="hm-rows" role="listbox" tabindex="0" aria-label="Việc, sắp theo mức">${groups}</ul>`
           : d.error ? uiError(`Chưa tải được danh sách việc, đừng hiểu là không có việc. ${d.error}`, 'data-home-refresh')
-          : `${uiEmpty(homeState.view === 'done' ? 'Chưa có việc nào được đánh dấu xong hay tạm ẩn.' : homeState.view === 'mine' ? 'Chưa có việc nào giao cho bạn.' : 'Không có việc cần xử lý theo bộ lọc này.')}
+          : `${uiEmpty(homeState.view === 'done' ? 'Chưa có việc nào được đánh dấu xong hay đang ẩn.' : homeState.view === 'mine' ? 'Chưa có việc nào giao cho bạn.' : 'Không có việc cần xử lý theo bộ lọc này.')}
             ${homeState.view !== 'open' ? `<p class="hm-empty-next"><button class="btn btn-secondary btn-sm" type="button" data-home-view="${homeState.view === 'mine' && unassigned ? 'unassigned' : 'open'}">Xem ${
               homeState.view === 'mine' && unassigned ? `${esc(fmtInt(unassigned))} việc chưa ai nhận` : 'việc cần xử lý'}</button></p>` : ''}`}
         ${homeState.view !== 'done' && o.capped.length ? `<p class="criteria-status hm-cap">${esc(o.capped.map(k => o.sources[k].label).join(', '))}: chỉ hiện các việc nặng nhất, xem đủ ở trang của mục.</p>` : ''}
@@ -512,8 +515,6 @@ function homeBind() {
       return;
     }
     if (t('[data-home-pick]') || t('[data-home-pickall]')) return;   // handled on change; do not select the row
-    const near = e.target.closest('.hm-row.has-pick'), box = near && near.querySelector('[data-home-pick]');      // phone: the whole left edge of a row is the checkbox, not its 24 px
-    if (box && matchMedia('(max-width:639px)').matches && e.clientX - near.getBoundingClientRect().left < 48) { box.click(); return; }
     if ((b = t('[data-home-more]'))) { homeState.more[b.dataset.homeMore] = true; return homeRender(); }
     if (t('[data-home-back]')) return homeOpenDetail(false);
     if ((b = t('[data-home-first]'))) {      // the row may be filtered out or folded under "Xem thêm": show it, then select it

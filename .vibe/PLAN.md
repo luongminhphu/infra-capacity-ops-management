@@ -46,8 +46,8 @@ Chủ sản phẩm chọn phương án A cho Trang chủ, thẻ VM, điều hư�
 | LY-1 | D1 điều hướng (routes.js, app.js, CSS, test) | — | Cao | done |
 | LY-2 | D2 Trang chủ (home.js, pages/trang-chu.md) | LY-1 | TB | done |
 | LY-3 | D3 + D4 thẻ VM (entity.js) | LY-1 | Cao | done |
-| LY-4 | D5 phần DC + Capacity + Điều hành | LY-1 | TB | todo |
-| LY-5 | D5 phần Sự cố, Inbox Đã xong, chip mất mạng, lỗi, thuật ngữ | LY-2 | TB | todo |
+| LY-4 | D5 phần DC + Capacity + Điều hành | LY-1 | TB | review |
+| LY-5 | D5 phần Sự cố, Inbox Đã xong, chip mất mạng, lỗi, thuật ngữ | LY-2 | TB | review |
 | LY-6 | MASTER, DESIGN, hướng dẫn, chấm lại | tất cả | Thấp | todo |
 
 # Tiêu chí hoàn thành

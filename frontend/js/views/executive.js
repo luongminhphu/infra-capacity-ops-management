@@ -128,8 +128,7 @@ function renderExecutiveByVcenterChart(byVcenter) {
   }), { legend: false });
 }
 
-/* ---- Management brief (headline, key points, recommendations, decision
-   register). Fetched from the backend so the capacity wording matches the Executive PDF; the web verdict can be
+/* ---- Management brief (headline, key points, recommendations). Fetched from the backend so the capacity wording matches the Executive PDF; the web verdict can be
    worse than the PDF because it also folds in the cluster health scores (health_score.js). Degrades gracefully. ---- */
 const PRIORITY_PILL_CLS = { cao: 'prio-cao', tb: 'prio-tb', thap: 'prio-thap', info: 'prio-info' };
 
@@ -211,12 +210,13 @@ function renderExecutiveRecommendations(brief) {
   const box = $('#execRecommendations');
   const panel = $('#execRecommendationsPanel');
   if (!box) return;
-  const recs = (brief && brief.available && brief.recommendations) || [];
+  const recs = [...((brief && brief.available && brief.recommendations) || [])].sort((a, b) => !!b.needsDecision - !!a.needsDecision);      // stable: decisions first
   panel.classList.toggle('hidden', !recs.length);
-  box.innerHTML = `<div class="rec-grid-web">${recs.map(r => `
+  box.innerHTML = `<div class="rec-grid-web">${recs.map((r, i) => `
     <article class="rec-card-web prio-${esc(r.priority)} tone-${esc(r.tone || 'neutral')}">
-      <div class="rec-head"><span class="rec-num">${r.index}</span><div class="rec-title">${esc(r.title)}</div></div>
+      <div class="rec-head"><span class="rec-num">${i + 1}</span><div class="rec-title">${esc(r.title)}</div></div>
       <div class="rec-meta">${briefPriorityPill(r)}${uiTag(r.timeframe || '')}</div>
+      ${r.needsDecision ? `<div class="rec-block"><span class="rec-label">Cần quyết định</span><strong>${esc(r.decision)}</strong></div>` : ''}
       <div class="rec-block"><span class="rec-label">Tình hình</span>${esc(r.meaning)}</div>
       <div class="rec-block"><span class="rec-label">Đề xuất thực hiện</span>${esc(r.action)}</div>
       <div class="rec-block"><span class="rec-label">Ảnh hưởng nếu chưa xử lý</span>${esc(r.impact)}</div>
@@ -246,26 +246,9 @@ document.addEventListener('click', async (e) => {
   if (search) { search.value = btn.dataset.code; search.dispatchEvent(new Event('input', { bubbles: true })); search.scrollIntoView({ block: 'center' }); }
 });
 
-function renderExecutiveDecisionRegister(brief) {
-  const panel = $('#execDecisionPanel');
-  const tbody = document.querySelector('#execDecisionTable tbody');
-  if (!tbody) return;
-  const recs = ((brief && brief.available && brief.recommendations) || []).filter(r => r.needsDecision);
-  panel.classList.toggle('hidden', !recs.length);
-  tbody.innerHTML = recs.map((r, i) => `
-    <tr>
-      <td class="stack-index">${i + 1}</td>
-      <td class="decision-cell" data-label="Đề xuất"><strong>${esc(r.decision)}</strong><span class="sub">${esc(r.title)}</span>${((r.refs || {}).items || []).length ? `<span class="sub mono">Mã đối soát: ${esc(((r.refs || {}).items || []).slice(0, 5).map(it => it.code).join(', '))}${((r.refs || {}).total || 0) > 5 ? ` (+${(r.refs.total) - 5})` : ''}</span>` : ''}</td>
-      <td data-label="Ưu tiên">${briefPriorityPill(r)}</td>
-      <td data-label="Thời điểm">${esc(r.timeframe || '')}</td>
-      <td class="decision-cell" data-label="Rủi ro tránh được / lợi ích">${esc(r.impact)}</td>
-    </tr>`).join('');
-}
-
 function renderExecutiveBrief(brief) {
   renderExecutiveBriefCard(brief);
   renderExecutiveRecommendations(brief);
-  renderExecutiveDecisionRegister(brief);
 }
 
 /* One request for the whole page (audit API-02): /dashboard/executive returns trend, byVcenter,

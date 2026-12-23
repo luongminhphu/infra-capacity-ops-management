@@ -152,7 +152,7 @@ báo lỗi ngay dưới ô sau khi rời ô.
   có sau lần đồng bộ kế tiếp) và host khai báo ở Kết nối nguồn dữ liệu; phần nào không hợp lệ thì không hiện nút
   (`vcenter/links.py`). Xác nhận / xoá alarm vẫn làm trên vSphere Client — ICO chỉ đọc.
 - **Giao việc / Ai xử lý**: bấm **Giao việc** để giao mục cho một người (ghi nhật ký). Người được giao phải có quyền xem
-  module của mục đó. Chế độ xem: *Cần xử lý · Giao cho tôi · Chưa ai nhận · Đã xong*. Một việc có người xử lý khi đã giao trong Inbox, hoặc khi sự cố gắn với nó (chưa đóng) đã được bấm *Nhận xử lý* ở trang Sự cố — cùng nghĩa “chưa ai nhận” với trang Sự cố; trong mỗi mức, việc chưa ai nhận đứng trước. Ngay dưới dòng kết luận là hộp *Làm trước*: tối đa 3 việc ở mức cao nhất chưa ai nhận, mỗi nguồn một việc trước, việc mới trong 24 giờ và hạn gần trước; bấm để chọn việc đó.
+  module của mục đó. Chế độ xem: *Cần xử lý · Giao cho tôi · Chưa ai nhận · Xong / ẩn*. Chế độ cuối tách hai nhóm *Đang ẩn* (ghi “tới” ngày hiện lại) và *Đã đánh dấu xong*; dòng dưới kết luận có liên kết *N việc đang ẩn*. Cluster, host, datastore, VM trùng tên ở nhiều vCenter ghi kèm tên vCenter. Một việc có người xử lý khi đã giao trong Inbox, hoặc khi sự cố gắn với nó (chưa đóng) đã được bấm *Nhận xử lý* ở trang Sự cố — cùng nghĩa “chưa ai nhận” với trang Sự cố; trong mỗi mức, việc chưa ai nhận đứng trước. Ngay dưới dòng kết luận là hộp *Làm trước*: tối đa 3 việc ở mức cao nhất chưa ai nhận, mỗi nguồn một việc trước, việc mới trong 24 giờ và hạn gần trước; bấm để chọn việc đó.
   Mục xấu đi (lên mức cao hơn) sẽ hiện lại.
 - Bộ lọc được nhớ phía máy chủ (`/api/me/prefs`).
 
@@ -478,7 +478,7 @@ Ngoài CPU / RAM / overcommit, bảng có hai cột tham khảo:
 
 - **Khi mất 1 host (N+1)**: “CPU x % · RAM y %” của ngưỡng overcommit sau khi cluster mất 1 host (CPU tính khi mất host nhiều core nhất,
   RAM tính khi mất host nhiều RAM nhất — cùng `capacity.evaluate_ha_headroom`, JS `evaluateHaHeadroom`), kèm mức theo 4 mức như cột trạng thái.
-  Cluster chỉ có 1 host ghi “chưa đủ host”. Thẻ “Theo cluster” ghi thêm “giữ N+1” / “mất N+1”.
+  Cluster chỉ có 1 host ghi “chưa đủ host”. Bảng *Phân bổ theo cluster* có cột *Mất 1 host (N+1)*.
 - **Có thể thu hồi**: số VM · vCPU · GB RAM gom từ phát hiện VM tắt lâu, VM idle (cả VM) và VM cấp dư vCPU (phần vượt
   `ceil(vCPU × usage ÷ ngưỡng)`, tối thiểu 2 vCPU; VM đã tính cả VM thì không tính lại). Bấm vào để sang trang Dọn rác hệ thống (không có tiền ở đây).
 
@@ -862,7 +862,7 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
 - **Mức rack**: công suất % = tổng W ÷ (kW × 1000); U % = U dùng ÷ số U. AN TOÀN dưới ngưỡng (mặc định 80 %), THEO DÕI từ ngưỡng, CẢNH BÁO từ 90 %, VƯỢT NGƯỠNG từ 100 % hoặc có thiết bị chồng U / vượt rack. Rack còn thiết bị chưa rõ công suất hoặc chưa khai kW: **chưa đủ dữ liệu** (nhãn “Thiếu n thiết bị” / “Chưa khai kW”), không tính là an toàn.
 - **Tìm chỗ đặt máy**: nhập số U, W và kg (máy mới giả định cắm A+B), kết quả bốn nhóm — *Phù hợp* (đủ U liền sau chỗ giữ, sắp theo W còn dư dưới 90 %), *Không đạt* (Vượt điện — theo nhánh chật nhất — hoặc Quá tải sàn), *Thiếu dữ liệu công suất*, *Sửa vị trí trước* (rack có lỗi vị trí).
 - **Sức khoẻ phần cứng trên tủ** (DX-3): thiết bị có service tag khớp máy trong Dell OME mang mức phần cứng theo đúng luật của trang *Máy chủ* (trạng thái OME, linh kiện / bộ nguồn lỗi, ổ đĩa dự báo hỏng, firmware lệch baseline). Bảng chi tiết tủ có cột *Phần cứng (OME)* (mức, tối đa 3 lý do, số cảnh báo OME mức theo dõi trở lên trong 7 ngày; bấm mức để mở trang máy chủ). Chỉ máy **CẢNH BÁO / VƯỢT NGƯỠNG** được đếm là *máy lỗi phần cứng* (firmware lệch baseline thôi chỉ là THEO DÕI, chỉ hiện trong bảng): mặt tủ có icon chip riêng (khác dấu *Lỗi vị trí*), danh sách tủ và ô sơ đồ ghi "n máy lỗi phần cứng", khung chi tiết có dòng *Lỗi phần cứng (Dell OME)*, kết luận trang nêu tên máy, thêm thẻ số *Máy lỗi phần cứng* kèm giờ đọc OME cũ nhất. Mức phần cứng **không** đổi mức U / điện của tủ. Serial trùng: chỉ dòng đầu mang mức (như số đo). Chỉ tính nguồn OME đang khai.
-- **Máy OME chưa có trong danh sách thiết bị DC**: máy Dell đọc từ OME mà service tag chưa có ở Thiết bị Data Center; nút *Tạo thiết bị* mở form điền sẵn hãng, model, service tag, tên.
+- **Máy OME chưa có trong danh sách thiết bị DC**: máy Dell đọc từ OME mà service tag chưa có ở Thiết bị Data Center; nút *Tạo thiết bị* mở form điền sẵn hãng, model, service tag, tên. Khung này và *Tìm chỗ đặt máy* gập sẵn cuối trang; `?open=ome` / `?open=fit` mở thẳng.
 - **Xuất**: PDF + Excel (rack kèm nhánh / dự phòng / BTU / kg, thiết bị kèm nguồn số, lỗi vị trí, máy OME chưa có, sơ đồ mặt sàn theo khu vực — khu vực rộng cắt dải ≤ 15 cột, tổng hợp theo khu vực, Excel thêm sheet *Chỗ giữ*) và **Bản vẽ mặt tủ** (PDF, RD-6: mỗi tủ một trang, mặt trước · tên, model, công suất · mặt sau, 1 dòng = 1 U, thanh U / kW / kg; phần không vẽ được liệt kê dưới tủ; lọc site như trang) ở trang và ở Trung tâm báo cáo → License & kiểm kê; `GET /api/racks/report.pdf|xlsx`, `GET /api/racks/elevation.pdf?site=&rack=`. Bản vẽ dựng ~1 giây mỗi tủ đầy máy; trên 20 tủ trong một file thì thiết bị vẽ dạng khối trơn có vạch màu loại (60 tủ ~30 giây); kho lớn nên lọc site hoặc dùng nút *Bản vẽ tủ này (PDF)* ở chi tiết tủ. BTU / kg ghi "(thiếu n)" khi còn thiết bị chưa rõ số; *Tìm chỗ đặt máy* ghi "Chưa kiểm tải sàn" khi tủ thiếu kg. Quyền xem như các trang Kiểm kê; sửa cần quản trị viên; `dc_site`, `dc_cage`, `dc_rack`, `dc_rack_item`, `dc_device_type`, `dc_rack_feed`, `dc_reservation` nằm trong sao lưu cấu hình (file sao lưu cũ chưa có site / khu vực: tủ khôi phục về *Chưa gán site*).
 
 ### Định danh phần cứng host (Service Tag) và khoá chuẩn — ICO v2 G1a
@@ -1882,7 +1882,7 @@ Menu **Vận hành → Sự cố** (`#/incidents`, chi tiết `#/incidents?id=<s
 - **Thống kê 6 tháng** (theo tháng giờ Việt Nam, theo nguồn, theo hệ thống của VM): số sự cố, số vượt ngưỡng, chưa đóng,
   **MTTA** (mở → nhận) và **MTTR** (mở → đóng); 10 đối tượng nhiều sự cố nhất.
 - **Gộp dòng cùng lỗi**: trong một mức, từ 3 sự cố cùng nguồn, cùng lỗi, cùng trạng thái và cùng người được giao thì danh sách hiện
-  dòng đầu và nút *Xem thêm N đối tượng cùng lỗi*; nhóm chưa ai nhận có *Nhận cả nhóm (N)* (tối đa 200 sự cố một lần). Sự cố chập chờn luôn đứng riêng; số đếm và file Excel vẫn tính từng sự cố.
+  dòng đầu và nút *Xem thêm N đối tượng cùng lỗi*. **Nhận nhiều sự cố một lần**: ô chọn ở mỗi sự cố chưa đóng (phím `Space`), *Chọn tất cả N sự cố chưa ai nhận*, rồi *Nhận N sự cố đã chọn* (hỏi lại trước, có *Hoàn tác*). Trong danh sách, nhóm chưa ai nhận có *Nhận cả nhóm (N)* (tối đa 200 sự cố một lần). Sự cố chập chờn luôn đứng riêng; số đếm và file Excel vẫn tính từng sự cố.
 - **Bộ lọc**: trạng thái, mức, nguồn, thời gian mở; bộ lọc Owner giữ sự cố của VM thuộc hệ thống đã chọn và của host / datastore /
   cluster mà các VM đó chạy trên.
 - **Thẻ đối tượng** có mục *Timeline sự kiện* (`GET /api/ci/{id}/timeline`).

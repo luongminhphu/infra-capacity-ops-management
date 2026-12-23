@@ -34,7 +34,8 @@ SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh m�
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
     "spend": "Ngân sách & hợp đồng", "storage_blob": "Kho file", "database": "Cơ sở dữ liệu"}
 CACHE_SECONDS = 60
-MAX_PER_SOURCE = 60
+MAX_PER_SOURCE = 60           # shown per source to one person, after the items they marked done or hid (routers/home)
+MAX_KEPT = 5 * MAX_PER_SOURCE # kept per source in the shared list, so hiding a full page brings up the next items
 PUSH_LEVEL_PCT = 90.0
 MAX_EVENTS = 20                # drill-down rows per inbox item          # decision 5: Discord alert at the 90 % level
 
@@ -243,7 +244,7 @@ def spend_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     out = []
     horizon = today + dt.timedelta(days=max(cfg.reminder_days))
     for o in (db.query(OpexItem).filter(OpexItem.status == "active", OpexItem.end_date <= horizon)
-              .order_by(OpexItem.end_date).limit(MAX_PER_SOURCE)):
+              .order_by(OpexItem.end_date).limit(MAX_KEPT)):
         st = service.derived_status(o, today, cfg)
         level = {"crit": "crit", "bad": "bad", "warn": "warn"}.get(st["tone"])
         if not level:
@@ -256,7 +257,7 @@ def spend_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
     pays = (db.query(ContractPayment, Contract).join(Contract, Contract.id == ContractPayment.contract_id)
             .filter(ContractPayment.status.in_(("pending", "submitted")), ContractPayment.due_date.isnot(None),
                     ContractPayment.due_date <= today + dt.timedelta(days=30))
-            .order_by(ContractPayment.due_date).limit(MAX_PER_SOURCE).all())
+            .order_by(ContractPayment.due_date).limit(MAX_KEPT).all())
     for p, c in pays:
         d = (p.due_date - today).days
         level = _due_level(d, 7)
@@ -264,7 +265,7 @@ def spend_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
                         f"{_due_text(d)} ({service.date_vn(p.due_date)}) · "
                         f"{service.money_vn(p.amount)} · {'đã nộp hồ sơ' if p.status == 'submitted' else 'chờ hồ sơ'}.",
                         page="spend-contracts", due=p.due_date, feature="spend", role="spend:viewer"))
-    comparing = db.query(QuoteRequest).filter(QuoteRequest.status == "comparing").limit(MAX_PER_SOURCE).all()
+    comparing = db.query(QuoteRequest).filter(QuoteRequest.status == "comparing").limit(MAX_KEPT).all()
     # Quotation counts per (request, state) in one grouped query (not one query per request).
     q_counts: Dict[Tuple[int, str], int] = {}
     if comparing:
@@ -283,18 +284,18 @@ def spend_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
         if verified >= r.min_quotes:
             out.append(item("spend", "task", _key("qts", r.code), f"{r.code} — đủ {verified} báo giá, chờ chọn nhà cung cấp",
                             r.title, page="spend-quotes", feature="spend", role="spend:approver"))
-    for p in db.query(Proposal).filter(Proposal.status == "submitted").limit(MAX_PER_SOURCE):
+    for p in db.query(Proposal).filter(Proposal.status == "submitted").limit(MAX_KEPT):
         out.append(item("spend", "task", _key("tt", p.code), f"{p.code} — tờ trình chờ duyệt", p.subject,
                         page="spend-proposals", feature="spend", role="spend:approver"))
     from .spend import renovation as rv
-    for m in rv.open_milestones(db, today + dt.timedelta(days=rv.MILESTONE_SOON_DAYS), limit=MAX_PER_SOURCE):
+    for m in rv.open_milestones(db, today + dt.timedelta(days=rv.MILESTONE_SOON_DAYS), limit=MAX_KEPT):
         d = (m.due_date - today).days
         level = _due_level(d, 3)
         out.append(item("spend", level, _key("ms", m.id, level), f"{m.code} — mốc {m.name}",
                         f"{_due_text(d)} ({service.date_vn(m.due_date)}) · giai đoạn {rv.PHASE_LABELS[m.phase]} · {m.project}.",
                         page="spend-renovations", query=f"code={quote(m.code)}", due=m.due_date, feature="spend", role="spend:viewer"))
     from .spend.models import BudgetPlan
-    for bp in db.query(BudgetPlan).filter(BudgetPlan.status == "submitted").limit(MAX_PER_SOURCE):
+    for bp in db.query(BudgetPlan).filter(BudgetPlan.status == "submitted").limit(MAX_KEPT):
         out.append(item("spend", "task", _key("kh", bp.id, bp.row_version), f"Kế hoạch ngân sách FY {bp.fiscal_year} (v{bp.version}) chờ duyệt",
                         bp.name, page="spend-plan", feature="spend", role="spend:approver"))
     return out
@@ -1158,7 +1159,30 @@ def _build(db: Session, today: dt.date) -> Tuple[List[Dict[str, Any]], List[Dict
 
 def _listed(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """What people see: grouped, each item / grouped event given its `ciId` (one lookup per rebuild), capped per source."""
-    return _capped(_attach_ci(db, _attach_vm_ip(db, _grouped(items))))
+    return _capped(_attach_ci(db, _attach_vm_ip(db, _named_apart(_grouped(items)))))
+
+
+def _named_apart(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Clusters, datastores, hosts and VMs of two vCenters can share a name: their titles get the vCenter's name. Matched by the
+    object, not the title (it carries the reading). Key, alert key and the raw items (events, Discord) stay as they are."""
+    from .config import get_settings
+
+    def obj(it):
+        ci = it.get("ci") or {}
+        vc, name = ci.get("vc"), ci.get("name")
+        if not vc and ci.get("type") in ("cluster", "datastore", "hypervisor_host"):
+            vc, _, name = str(ci.get("key") or "").partition(":")
+        return (it["source"], ci.get("type"), name), vc
+    objs = [obj(it) for it in items]
+    vcs: Dict[Any, set] = {}
+    for o, vc in objs:
+        if vc:
+            vcs.setdefault(o, set()).add(vc)
+    if all(len(v) < 2 for v in vcs.values()):
+        return items
+    names = {c.key: c.name for c in get_settings().vcenters()}
+    return [{**it, "title": f"{it['title']} · {names.get(vc, vc)}"[:300]} if vc and len(vcs[o]) > 1 and o[0] != "capacity" else it
+            for it, (o, vc) in zip(items, objs)]      # capacity names them itself (capacity._labels)
 
 
 def _attach_vm_ip(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1277,13 +1301,13 @@ def _grouped(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def _capped(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """What people see (collect): the worst MAX_PER_SOURCE items per source. _compute returns every item, so the Discord
+    """What people see (collect): the worst MAX_KEPT items per source. _compute returns every item, so the Discord
     alerts and the event store never take an item cut from the list for a cleared one."""
     seen: Dict[str, int] = {}
     out = []
     for it in items:
         seen[it["source"]] = seen.get(it["source"], 0) + 1
-        if seen[it["source"]] <= MAX_PER_SOURCE:
+        if seen[it["source"]] <= MAX_KEPT:
             out.append(it)
     return out
 

@@ -475,12 +475,24 @@ def test_inbox_reports_capped_sources_and_expired_snooze(app_, admin, monkeypatc
     assert (d["total"], d["capped"], len(d["items"])) == (3, ["capacity"], 3)
     key = d["items"][0]["key"]
     assert admin.post("/api/inbox/ack", json={"key": key, "action": "snooze", "days": 7}).status_code == 200
-    assert key not in {i["key"] for i in admin.get("/api/inbox").json()["items"]}
+    d = admin.get("/api/inbox").json()      # hiding one of a capped source brings up the next, not a shorter list
+    assert key not in {i["key"] for i in d["items"]}
+    assert (d["total"], d["capped"], d["hidden"]) == (3, ["capacity"], {"done": 0, "snooze": 1})
     db = SessionLocal()
     db.query(InboxAck).filter_by(item_key=key).update({"until": dt.date.today() - dt.timedelta(days=2)})
     db.commit(); db.close()
     back = next(i for i in admin.get("/api/inbox").json()["items"] if i["key"] == key)
     assert back["ack"] is None      # counted, badged and listed as open again
+    inbox.invalidate()
+
+
+def test_inbox_titles_shared_by_two_vcenters_name_the_vcenter(app_, admin, monkeypatch):
+    def ds(vc, name, pct):
+        return inbox.item("datastore", "bad", f"ds|{vc}|{name}", f"Datastore {name}: dùng {pct}%", ci={"type": "datastore", "key": f"{vc}:{name}"})
+    monkeypatch.setattr(inbox, "PROVIDERS", [("datastore", lambda db: [ds("vcA", "DS1", 94), ds("vcB", "DS1", 91), ds("vcA", "DS2", 94)], False)])
+    inbox.invalidate()
+    titles = {i["title"] for i in admin.get("/api/inbox").json()["items"]}
+    assert titles == {"Datastore DS1: dùng 94% · vcA", "Datastore DS1: dùng 91% · vcB", "Datastore DS2: dùng 94%"}
     inbox.invalidate()
 
 

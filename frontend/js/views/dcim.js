@@ -35,7 +35,7 @@ function dcimOverview(mount) {
     .sort((a, b) => uiLevelCmp(a.level, b.level) || b.hw.faults.length - a.hw.faults.length || (b.pctU ?? 0) - (a.pctU ?? 0));
   const todo = [
     k.unplaced && [`${fmtInt(k.unplaced)} thiết bị đang dùng chưa đặt vào tủ`, navLink('assets-racks', 'inline-link', 'Đặt ở Sơ đồ & tủ')],
-    k.omeMissing && [`${fmtInt(k.omeMissing)} máy Dell OME chưa có trong danh sách thiết bị`, navLink('assets-racks', 'inline-link', 'Tạo thiết bị')],
+    k.omeMissing && [`${fmtInt(k.omeMissing)} máy Dell OME chưa có trong danh sách thiết bị`, '<a class="inline-link" href="#/dcim/racks?open=ome">Tạo thiết bị</a>'],
     k.expiring && [`${fmtInt(k.expiring)} chỗ giữ quá hạn hoặc sắp hết hạn`, navLink('dcim-holds', 'inline-link', 'Xem Giữ chỗ')],
     k.powerMissing && [`${fmtInt(k.powerMissing)} thiết bị trên tủ chưa rõ công suất`, navLink('assets-racks', 'inline-link', 'Khai công suất')],
     s.hwNone && [`${fmtInt(s.hwNone)} thiết bị chưa ghép bảo hành phần cứng với Opex`, navLink('dc-assets', 'inline-link', 'Mở Thiết bị')],
