@@ -2146,3 +2146,25 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 .dc-paste-out :is(p,ul){margin:0 0 var(--space-1);white-space:normal;overflow-wrap:anywhere;}
 .dc-paste-out ul{padding-left:var(--space-4);}
 @media (max-width:480px){.dc-paste{grid-template-columns:minmax(0,1fr);}}
+
+/* KT: rack stock-take dialog (rack_check.js) — camera, three ways in on one line, result lists */
+.rc-cam{position:relative;margin-bottom:var(--space-3);}
+.rc-cam video{display:block;width:100%;max-height:38vh;object-fit:cover;border-radius:var(--radius-sm);background:var(--bg-surface-2);}
+.rc-cam .btn{position:absolute;right:var(--space-2);bottom:var(--space-2);}
+.rc-in{display:flex;flex-wrap:wrap;gap:var(--space-2);}
+.rc-in>.btn{flex:0 0 auto;}
+.rc-in>label:has(+input:focus-visible){outline:2px solid var(--focus-ring);outline-offset:2px;}
+.rc-type{display:flex;flex:1 1 260px;gap:var(--space-2);margin:0;}
+.rc .rc-type input{flex:1 1 0;width:0;min-width:0;}
+.rc-last{min-height:1.5em;margin:var(--space-2) 0;overflow-wrap:anywhere;}
+.rc-sum{margin:0 0 var(--space-2);}
+.rc-sec{margin:var(--space-3) 0 0;font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);}
+.rc details{margin-top:var(--space-3);}
+.rc-list{margin:0;padding:0;list-style:none;}
+.rc-list li{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);padding:var(--space-2) 0;border-bottom:1px solid var(--border);}
+.rc-list li>div{min-width:0;overflow-wrap:anywhere;}
+.rc-list .muted-sub{display:block;white-space:normal;}
+.rc-btns{display:flex;flex:none;align-items:center;gap:var(--space-1);}
+.rc-tick{display:flex;flex:none;align-items:center;gap:var(--space-2);min-height:32px;font-size:var(--fs-body-sm);}
+.rc-tick input{width:20px;height:20px;margin:0;}
+@media (max-width:480px){.rc-in>.btn{flex:1 1 0;justify-content:center;}.rc-type{flex-basis:100%;}}

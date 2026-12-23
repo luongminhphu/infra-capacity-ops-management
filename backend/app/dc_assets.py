@@ -1376,15 +1376,15 @@ def code_taken(index: Dict[str, List[DcAsset]], code: str, except_id: Optional[i
     return next((a for a in index.get(_norm_code(code), []) if a.id != except_id), None)
 
 
-def _holders(db: Session, code: str, suffixed: bool = False) -> Dict[str, List[DcAsset]]:
-    """`_owners` of just the devices that may hold `code` — or, with `suffixed`, any `code…` such as `code-2`
+def _holders(db: Session, *codes: str, suffixed: bool = False) -> Dict[str, List[DcAsset]]:
+    """`_owners` of just the devices that may hold one of `codes` — or, with `suffixed`, any `code…` of the one code, such as `code-2`
     (one query, not the whole table; LIKE wildcards in a tag only widen the candidate set)."""
-    c = _norm_code(code)
+    cs = [_norm_code(c) for c in codes]
     # shortcut: SQL strips plain spaces only and upper() is ASCII-only on SQLite; stored tags are single-spaced
     # (`_text`) and a non-ASCII tag also matches through its asset_key — revisit if tags with tabs / accents clash.
     flat = lambda col: func.upper(func.replace(col, " ", ""))  # noqa: E731
-    hit = (lambda col, v: col.like(v + "%")) if suffixed else (lambda col, v: col == v)
-    q = db.query(DcAsset).filter(or_(hit(flat(DcAsset.asset_tag), c), hit(flat(DcAsset.asset_tag_prev), c), hit(DcAsset.asset_key, "tag:" + c)))
+    hit = (lambda col, pre="": col.like(f"{pre}{cs[0]}%")) if suffixed else (lambda col, pre="": col.in_([pre + c for c in cs]))
+    q = db.query(DcAsset).filter(or_(hit(flat(DcAsset.asset_tag)), hit(flat(DcAsset.asset_tag_prev)), hit(DcAsset.asset_key, "tag:")))
     return _owners(q)
 
 
