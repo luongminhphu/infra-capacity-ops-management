@@ -128,15 +128,15 @@ function asDraw(mount) {
       { label: 'Host ảo hoá', value: fmtInt(hostN), sub: Object.entries(hw.hosts).map(([p, v]) => `${AS_PLATFORM[p] || p} ${v.count}`).join(' · ') || '—' },
       { label: 'VM (bật / tổng)', valueHtml: `${asNum(vt.poweredOn, 'vm:on', 'VM đang bật')} / ${asNum(vt.total, 'vm:all', 'mọi VM')}`,
         subHtml: `${asNum(vt.poweredOff, 'vm:off', 'VM đang tắt')} đang tắt` },
-      { label: 'Độ phủ Sophos', value: ep.coveragePct == null ? '—' : `${uiNumber(ep.coveragePct, 1)} %`, ...(ep.configured ? { sub: ep.pendingLabel || ep.coverageSub }
+      { label: 'Độ phủ Sophos', value: ep.coveragePct == null ? '—' : `${uiNumber(ep.coveragePct, 1)}\u00a0%`, ...(ep.configured ? { sub: ep.pendingLabel || ep.coverageSub }
           : { subHtml: `${uiTag('Chưa có nguồn')} <button class="link-btn" type="button" data-nav-link="set-sources">Nguồn dữ liệu</button>` }),
         status: ep.configured && !ep.pending && ep.missing.length ? { cls: 'bad', text: UI_LEVELS.bad[1] } : undefined },
     ])}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nhu cầu license</div>
       <p class="panel-sub">Suy ra từ dữ liệu đã thu thập, toàn tổ chức.${d.licenseOn ? '' : ' Module License đang tắt nên không so với quyền sử dụng.'}</p></div>
       <div class="panel-toolbar infra-toolbar">
-        <button class="btn btn-secondary btn-sm" type="button" data-as-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
-        <button class="btn btn-ghost btn-sm" type="button" data-as-dl="xlsx"><i data-lucide="sheet"></i>Excel</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-as-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-as-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button>
         ${featureOn('license') ? '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-assess">Khai quyền sử dụng</button>' : ''}</div></div>
       ${asLicenseTable(d.licenses, showEnt)}</section>
     <div class="as-grid">

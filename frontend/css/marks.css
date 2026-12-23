@@ -21,14 +21,14 @@
 .kpi-v small{margin-left:6px;font-size:var(--fs-caption);font-weight:var(--fw-regular);color:var(--text-secondary);letter-spacing:0;}
 .kpi-cell.muted .kpi-v{font-size:var(--fs-body);font-weight:var(--fw-medium);}
 .kpi-s{color:var(--text-secondary);font-size:var(--fs-caption);line-height:var(--lh-caption);}
-.kpi-b{display:grid;grid-template-columns:1fr auto;gap:var(--space-3);align-items:center;margin-top:2px;}
+.kpi-b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-3);align-items:center;margin-top:2px;}
 .panel-flush{padding:0;overflow:hidden;margin-bottom:var(--space-4);}
 .panel-flush>.panel-head{padding:var(--space-4) var(--space-4) var(--space-3);margin:0;}
 .sm-grid{display:grid;border-top:1px solid var(--border);}
 .chart-card .sm-grid{border-top:0;}
-.sm-cell{display:grid;gap:var(--space-2);align-content:start;padding:var(--space-3) var(--space-4);border-right:1px solid var(--border-subtle);border-bottom:1px solid var(--border-subtle);}
-.sm-cell h4,.sm-cell .sm-h{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);}
-.sm-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.sm-cell{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2);align-content:start;padding:var(--space-3) var(--space-4);border-right:1px solid var(--border-subtle);border-bottom:1px solid var(--border-subtle);}
+.sm-cell h4,.sm-cell .sm-h{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);}
+.sm-name{min-width:0;overflow-wrap:anywhere;}
 .sm-row{display:grid;gap:var(--space-2);align-items:center;font-size:var(--fs-caption);color:var(--text-secondary);}
 .sm-row b{text-align:right;color:var(--text-primary);font-weight:var(--fw-medium);}
 .sm-sub{color:var(--text-tertiary);font-size:var(--fs-caption);}
@@ -90,7 +90,7 @@ details.sp-more>summary .n{min-width:18px;height:18px;padding:0 5px;border-radiu
 /* Disabled buttons: readable label (was 50 % opacity → white on half-transparent blue) */
 .btn:disabled,.btn-primary:disabled{opacity:1;background:var(--bg-elevated);color:var(--text-tertiary);box-shadow:none;}
 /* Give data cells room so numbers never overlap */
-.sm-grid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));}
+.sm-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));}      /* auto-fit: no empty bordered cell at the end of a row */
 .sm-row{grid-template-columns:40px minmax(0,1fr) 62px;}
 code,.code,.ref-code,td.code-cell{font-family:var(--font-mono);font-size:max(12px,.92em);}   /* never under 12 px (MASTER §4) */
 /* UI 11 (ui-ux-pro-max review): disclosure targets ≥ 24 px, file input kept inside its dropzone */

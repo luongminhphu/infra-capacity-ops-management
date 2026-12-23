@@ -27,8 +27,8 @@ async function renderPrechangeView() {
         Chỉ đọc dữ liệu đã đồng bộ, không tác động hạ tầng.</p></div></div>
       <div class="pc-bar form-grid-aligned">
         <label class="field"><span>Mục tiêu</span><select id="pcTarget"><option value="">Chọn mục tiêu</option>${options}</select></label>
-        <label class="field"><span>Từ</span><input id="pcFrom" type="datetime-local" value="${esc(uiLocalInput(p.from))}"></label>
-        <label class="field"><span>Đến</span><input id="pcTo" type="datetime-local" value="${esc(uiLocalInput(p.to))}"></label>
+        <label class="field"><span>Từ</span><input id="pcFrom" data-datetime value="${esc(uiLocalInput(p.from))}"></label>
+        <label class="field"><span>Đến</span><input id="pcTo" data-datetime value="${esc(uiLocalInput(p.to))}"></label>
         <button class="btn btn-primary" type="button" data-pc-run><i data-lucide="list-checks"></i>Kiểm tra</button></div>
       <p class="panel-sub">Để trống khung giờ: 22:00 ngày mai đến 02:00 hôm sau (giờ Việt Nam).</p></section>
     <div id="pcResult">${p.t ? uiLoading('Đang kiểm tra…') : uiEmpty('Chọn một mục tiêu ở trên rồi bấm “Kiểm tra”.')}</div>`;
@@ -131,6 +131,8 @@ document.addEventListener('click', async (e) => {
   const mount = $('#prechangeMount');
   if (!mount || !mount.contains(e.target)) return;
   if (e.target.closest('[data-pc-run]')) {
+    const bar = mount.querySelector('.pc-bar');
+    if (!uiFormValid(bar)) return;
     const t = $('#pcTarget').value;
     if (!t) { $('#pcResult').innerHTML = uiEmpty('Chọn một mục tiêu ở trên rồi bấm “Kiểm tra”.'); return; }
     const q = new URLSearchParams({ t });

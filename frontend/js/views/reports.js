@@ -96,12 +96,13 @@ function rptRenderState() {
   }
   const sel = $('#rptBkServer');
   if (sel && typeof bkState === 'function') {
-    const servers = bkState().servers || [];
+    const servers = bkState().servers || [], failed = bkState().serversError;     // "could not ask" is not "none configured"
     const cur = rptOpt('bk.server', 'all');
-    sel.innerHTML = `<option value="all">Tất cả máy chủ backup (${servers.length})</option>`
+    sel.innerHTML = `<option value="all">${failed ? 'Không tải được danh sách máy chủ backup' : `Tất cả máy chủ backup (${servers.length})`}</option>`
       + servers.map(s => `<option value="${esc(s.key)}">${esc(s.name)}${s.demo ? ' · demo' : ''}</option>`).join('');
     sel.value = servers.some(s => s.key === cur) ? cur : 'all';
-    $$('#viewReports [data-report^="bk-"]').forEach(b => { b.disabled = !servers.length; b.title = servers.length ? '' : 'Chưa cấu hình máy chủ backup'; });
+    const why = servers.length ? '' : failed ? 'Không tải được danh sách máy chủ backup, mở lại trang để thử lại' : 'Chưa cấu hình máy chủ backup';
+    $$('#viewReports [data-report^="bk-"]').forEach(b => { b.disabled = !servers.length; b.title = why; });
   }
   rptRenderBatch();
 }
@@ -247,6 +248,9 @@ function rptIncidents(ext) {
 function rptPrechange(fmt) {
   const t = String(rptOpt('prechange.target', '')).trim();
   if (!t) throw new Error('Nhập mục tiêu (host / cluster / datastore:vCenter:tên) ở tuỳ chọn của thẻ Biên bản kiểm tra trước thay đổi.');
+  const card = document.querySelector('#viewReports [data-opt="prechange.from"]').closest('.report-card');
+  if (![...card.querySelectorAll('input')].every(i => i.checkValidity())) card.querySelector('details').open = true;      // a bad time is '' in the value
+  if (!uiFormValid(card)) throw new Error('Sửa khung giờ ở tuỳ chọn của thẻ Biên bản kiểm tra trước thay đổi.');
   const q = { t };
   [['from', 'prechange.from'], ['to', 'prechange.to']].forEach(([k, o]) => { const v = rptOpt(o, ''); if (v) q[k] = uiIsoFromLocal(v); });
   return rptFmt(fmt, api.prechange.reportPdf, api.prechange.reportXlsx).download({ query: q }, `ICO_Kiem_tra_truoc_thay_doi.${fmt}`);

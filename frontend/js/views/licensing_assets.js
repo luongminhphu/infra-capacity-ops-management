@@ -11,7 +11,7 @@ function renderLicHardware() {
     ['Host', licNum(t.hosts), `${Object.keys(inv.distribution.model).length} model · ${Object.keys(inv.distribution.esxiVersion).length} phiên bản hypervisor`],
     ['CPU socket', licNum(t.sockets), 'Số CPU vật lý — cơ sở mức sàn 16 core/CPU (VMware) và 8 core/CPU (Windows Server)'],
     ['Core vật lý', licNum(t.physicalCores), 'Core vật lý — đơn vị tính license, KHÔNG phải vCPU'],
-    ['Logical thread', licNum(t.logicalThreads), 'Hyper-thread — không dùng để tính license'],
+    ['Luồng logic', licNum(t.logicalThreads), 'Hyper-thread — không dùng để tính license'],
     ['vCPU đã cấp', licNum(t.vcpuAllocated), `Tỷ lệ vCPU : core vật lý = ${isFinite(ratio) ? licNum(ratio, 2) : '—'}`],
     ['VM', licNum(t.vms), 'Trong phạm vi lọc'],
   ];
@@ -61,7 +61,7 @@ function renderLicHardware() {
       </div>
       ${distChips(inv.distribution.model, 'Model')}${distChips(inv.distribution.esxiVersion, 'Hypervisor')}
       <div class="table-scroll"><table class="data-table lic-table">
-        <thead><tr><th>Cluster / Host</th><th>Model</th><th>Hypervisor</th><th class="num">Host</th><th class="num">Socket</th><th class="num">Core vật lý</th><th class="num">Logical thread</th><th class="num">RAM GB</th><th class="num">VM</th><th>HA / DRS · license core</th></tr></thead>
+        <thead><tr><th>Cluster / Host</th><th>Model</th><th>Hypervisor</th><th class="num">Host</th><th class="num">Socket</th><th class="num">Core vật lý</th><th class="num">Luồng logic</th><th class="num">RAM GB</th><th class="num">VM</th><th>HA / DRS · license core</th></tr></thead>
         <tbody>${rows || uiEmptyRow(10, 'Không có host trong phạm vi.')}</tbody>
       </table></div>
       <div class="row-count">${inv.hosts.length} host · ${Object.keys(groups).length} cluster</div>
@@ -96,7 +96,7 @@ function renderLicOs() {
       <div id="licAiOs" class="ai-out" aria-live="polite"></div>
       <div id="licOverrideEditor"></div>
       <div class="table-scroll"><table class="data-table lic-table" id="licOsTable">
-        <thead><tr><th>VM</th><th>IP address</th><th>Cluster / Host</th><th>Bật / tắt</th><th class="num">vCPU</th><th class="num">RAM GB</th><th>Phân loại</th><th>OS version</th><th>Edition</th><th>Nguồn</th><th>Độ tin cậy</th><th>Ghi chú</th><th></th></tr></thead>
+        <thead><tr><th>VM</th><th>IP</th><th>Cluster / Host</th><th>Bật / tắt</th><th class="num">vCPU</th><th class="num">RAM GB</th><th>Phân loại</th><th>Phiên bản HĐH</th><th>Ấn bản</th><th>Nguồn</th><th>Độ tin cậy</th><th>Ghi chú</th><th></th></tr></thead>
         <tbody></tbody></table></div>
       <div class="row-count" id="licOsFoot"></div>
     </section>`;
@@ -158,8 +158,8 @@ function renderLicOverrideEditor(vm) {
     <div class="muted-sub">Bằng chứng từ vCenter: guestId <b>${esc(ev.guestId || '—')}</b> · cấu hình <b>${esc(ev.guestFullName || '—')}</b> · VMware Tools <b>${esc(ev.toolsGuestFullName || '—')}</b> (${esc(UI_TOOLS_LABEL[ev.toolsStatus] || ev.toolsStatus || '—')}) · hostname <b>${esc(ev.guestHostname || '—')}</b>. Hệ thống suy ra: ${esc(o.categoryLabel)} / ${esc(o.osVersion || '—')} (${esc(LIC_SOURCE_LABEL[o.source])}, ${esc(LIC_CONF_LABEL[o.confidence])}).</div>
     <div class="sim-form-grid">
       <div class="field"><label>Phân loại</label><select id="licOvCat">${Object.entries(LIC_CATEGORY_LABEL).map(([k, l]) => `<option value="${k}"${(existing?.category || o.category) === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="field"><label>OS version</label><input id="licOvVer" value="${esc(existing?.osVersion || o.osVersion || '')}" placeholder="VD: Windows Server 2019"></div>
-      <div class="field"><label>Edition (nếu đã kiểm tra)</label><input id="licOvEd" value="${esc(existing?.osEdition || '')}" placeholder="Standard / Datacenter" list="licEdList"><datalist id="licEdList"><option value="Standard"><option value="Datacenter"><option value="Essentials"></datalist></div>
+      <div class="field"><label>Phiên bản HĐH</label><input id="licOvVer" value="${esc(existing?.osVersion || o.osVersion || '')}" placeholder="VD: Windows Server 2019"></div>
+      <div class="field"><label>Ấn bản (nếu đã kiểm tra)</label><input id="licOvEd" value="${esc(existing?.osEdition || '')}" placeholder="Standard / Datacenter" list="licEdList"><datalist id="licEdList"><option value="Standard"><option value="Datacenter"><option value="Essentials"></datalist></div>
       <div class="field"><label>Ghi chú / bằng chứng</label><input id="licOvNote" value="${esc(existing?.note || '')}" placeholder="VD: kiểm tra winver qua RDP ngày …"></div>
     </div>
     <div class="sim-actions">

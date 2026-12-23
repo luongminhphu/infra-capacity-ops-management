@@ -26,7 +26,7 @@ const pages = arg('pages', '') ? arg('pages').split(',') : ALL;
 
 // Runs in the page. Thresholds: control tops in one row differ > 3 px; button / pill / tab > 1 text line; label / header > 2 lines.
 function measure() {
-  const main = document.querySelector('main');
+  const main = document.querySelector('#mainContent');
   const vis = (e) => e.offsetParent !== null && e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden';
   const name = (e) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : ''}`;
   const txt = (e) => (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 70);
@@ -115,7 +115,7 @@ function measure() {
       // measure the loaded page, not its placeholder: a slow tab used to pass because its table was not there yet
       // (no placeholder for one full second: it can also appear late, when the page's module or data is still on its way)
       await p.waitForFunction(() => {
-        const busy = !document.querySelector('main') || [...document.querySelectorAll('main .ui-loading, main .chart-loading')].some(e => e.offsetParent);
+        const busy = !document.querySelector('#mainContent') || [...document.querySelectorAll('#mainContent .ui-loading, #mainContent .chart-loading')].some(e => e.offsetParent);
         window.__calmAt = busy ? 0 : window.__calmAt || Date.now();
         return !busy && Date.now() - window.__calmAt >= 1000;
       }, null, { timeout: 15000, polling: 100 })

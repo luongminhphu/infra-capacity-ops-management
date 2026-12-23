@@ -57,8 +57,8 @@ function cmpCard(s) {
   const rev = s.agentsTotal == null ? '' : `<div class="muted-sub">${uiNumber(s.agentsTotal)} agent · ${uiNumber(s.agentsMatched)} khớp VM · ${uiNumber(s.agentsUnmatched)} không khớp</div>
     <div class="muted-sub">${uiNumber(s.agentsWorkstation)} máy trạm (không liệt kê) · ${uiNumber(s.agentsPending)} chờ ghép</div>`;
   return `<div class="ag-card">${head}
-    <div class="ag-big">${s.pct == null ? '—' : `${uiNumber(s.pct, 1)}<small>%</small>`}</div>
-    <div class="ag-bar" role="img" aria-label="${esc(`${s.label}: ${uiNumber(s.ok)} đạt, ${uiNumber(s.stale)} mất liên lạc trên ${uiNumber(s.den)} VM`)}"><i class="ok" style="width:${w(s.ok)}%"></i><i class="warn" style="width:${w(s.stale)}%"></i></div>
+    <div class="ag-big">${s.pct == null ? '—' : `${uiNumber(s.pct, 1)}<small>\u00a0%</small>`}</div>
+    <div class="ag-bar" role="img" aria-label="${esc(`${s.label}: ${uiNumber(s.ok)} đạt, ${uiNumber(s.stale)} mất liên lạc trên ${uiNumber(s.den)} VM`)}"><i class="tone-${why ? 'na' : esc(s.level)}" style="width:${w(s.ok)}%"></i><i class="tone-${why ? 'na' : esc(s.level)} stale" style="width:${w(s.stale)}%"></i></div>
     <div class="muted-sub">${uiNumber(s.ok)} / ${uiNumber(s.den)} đạt · <b>${uiNumber(s.missing)} thiếu</b> · ${uiNumber(s.stale)} mất liên lạc</div>
     ${why ? `<div class="muted-sub">${esc(why)}</div>` : uiLevelPill(s.level)}${rev}</div>`;
 }
@@ -117,7 +117,7 @@ function cmpTable(rows) {
   const sortTh = (key, label, cls = '', extra = '') => `<th class="${cls}" data-key="${key}">${esc(label)}${extra}</th>`;
   const head = `<tr>${admin ? `<th class="ag-pick"><input type="checkbox" data-cmp-all aria-label="Chọn mọi VM đang hiện"${shown.length && shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}></th>` : ''}
     ${sortTh('name', 'VM · IP', 'ag-vm')}${sortTh('system', 'Hệ thống')}${sortTh('owner', 'Owner')}
-    ${on.map(a => sortTh(a.code, a.label, 'ag-c', `<span class="muted-sub ag-sub">${a.pct == null ? 'chưa xác định' : `${uiNumber(a.pct, 1)}% đạt`}</span>`)).join('')}${sortTh('ok', 'Đạt', 'ag-c')}</tr>`;
+    ${on.map(a => sortTh(a.code, a.label, 'ag-c', `<span class="muted-sub ag-sub">${a.pct == null ? 'chưa xác định' : `${uiNumber(a.pct, 1)}\u00a0% đạt`}</span>`)).join('')}${sortTh('ok', 'Đạt', 'ag-c')}</tr>`;
   const body = shown.map(r => `<tr${cmpState.sel.has(r.ciId) ? ' class="is-picked"' : ''}>
     ${admin ? `<td class="ag-pick"><input type="checkbox" data-cmp-pick="${r.ciId}" aria-label="Chọn ${esc(r.name)}"${cmpState.sel.has(r.ciId) ? ' checked' : ''}></td>` : ''}
     <td class="ag-vm"><a class="entity-link" href="${esc(uiEntityHref('ci', r.name, '', r.ciId))}"><strong>${esc(r.name)}</strong></a>${uiVmIp(r.ip)}</td>
@@ -129,7 +129,7 @@ function cmpTable(rows) {
   return `<div class="ag-legend">${Object.values(CMP_CELL).map(([g, l, t]) => `<span class="ag-cell is-${t}">${g} ${esc(l)}</span>`).join('')}<span class="muted-sub">* ghép theo tên</span></div>
     <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Ma trận VM theo agent"><table class="data-table ag-table" id="cmpMatrix">
       <caption class="sr-only">VM theo agent tiêu chuẩn: đạt, mất liên lạc, thiếu, không áp dụng, chưa xác định, miễn trừ</caption>
-      <thead>${head}</thead><tbody>${body || uiEmptyRow(cols, 'Không có VM khớp bộ lọc.')}</tbody></table></div>
+      <thead>${head}</thead><tbody>${body || uiNoMatchRow(cols, cmpState.data.rows.length, 'data-cmp-clear', 'VM', 'Chưa có VM nào.')}</tbody></table></div>
     <p class="muted-sub">${uiNumber(shown.length)} / ${uiNumber(rows.length)} VM${rows.length > shown.length ? ` · <button class="btn btn-ghost btn-sm" type="button" data-cmp-more>Xem thêm ${uiNumber(CMP_PAGE)}</button>` : ''}</p>`;
 }
 
@@ -173,9 +173,9 @@ function cmpFilters(d) {
     <select id="cmpOwn" aria-label="Owner">${ownOpts.map(([v, t]) => `<option value="${esc(v)}"${v === cmpState.own ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
     ${uiXlsxButton('data-cmp-list="matrix"')}
     <span class="src-spacer"></span>
-    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="xlsx"><i data-lucide="sheet"></i>Excel nhanh</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="technical"><i data-lucide="file-text"></i>PDF kỹ thuật</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="executive"><i data-lucide="file-text"></i>PDF điều hành</button></div>`;
+    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="technical"><i data-lucide="file-text"></i>Báo cáo PDF kỹ thuật</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="executive"><i data-lucide="file-text"></i>Báo cáo PDF điều hành</button></div>`;
 }
 
 /* ---------- Exemptions tab ---------- */
@@ -189,7 +189,7 @@ function cmpExemptTab() {
     ${admin ? `<td><button class="btn btn-ghost btn-sm" type="button" data-cmp-del="${e.id}">Xoá</button></td>` : ''}</tr>`).join('');
   const d = rules.defaults, den = rules.vmTotal;       // the matches count the same VMs: active, powered-on, non-template
   const wide = rules.rules.map((r, i) => [r, i]).filter(([r]) => den && (r.matched * 5 > den || (r.action === 'include' && r.matched >= CMP_INCLUDE_WARN)))
-    .map(([r, i]) => uiNote(`Quy tắc ${i + 1} ${r.action === 'include' ? 'đưa vào phạm vi' : 'khớp'} ${uiNumber(r.matched)} / ${uiNumber(den)} VM (${uiNumber(r.matched * 100 / den, 1)} %) — kiểm lại có quá rộng không`, 'warn')).join('');
+    .map(([r, i]) => uiNote(`Quy tắc ${i + 1} ${r.action === 'include' ? 'đưa vào phạm vi' : 'khớp'} ${uiNumber(r.matched)} / ${uiNumber(den)} VM (${uiNumber(r.matched * 100 / den, 1)}\u00a0%) — kiểm lại có quá rộng không`, 'warn')).join('');
   const saved = (r) => rules.rules.find(x => x.action === r.action && x.match === r.match && x.value === r.value && x.reason === r.reason);      // edited / new rows have no count yet
   const ruleRows = draft.map((r, i) => `<tr><td><select data-cmp-rule="${i}" data-f="action" aria-label="Hành động"${admin ? '' : ' disabled'}>${Object.entries(CMP_ACTION).map(([v, t]) => `<option value="${v}"${v === r.action ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
     <td><select data-cmp-rule="${i}" data-f="match" aria-label="Loại khớp"${admin ? '' : ' disabled'}>${Object.entries(CMP_MATCH).map(([v, t]) => `<option value="${v}"${v === r.match ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
@@ -231,7 +231,7 @@ function cmpUnmatchedTable(d) {
     <thead><tr><th>Agent</th><th>Nguồn</th><th>Hostname</th><th>IP</th><th>HĐH</th><th>Liên lạc cuối</th><th>Lý do</th><th>Ứng viên</th></tr></thead>
     <tbody>${shown.map(u => `<tr><td>${esc(label(u.agent))}</td><td>${esc(u.source || '—')}</td><td><strong>${esc(u.hostname || '—')}</strong></td>
       <td class="mono">${esc((u.ips || []).join(', ') || '—')}</td><td>${esc(u.os || '—')}</td><td>${uiDateTime(u.lastCheckin, 'date')}</td><td>${esc(u.reason)}</td>
-      <td>${esc((u.candidates || []).join(', ') || '—')}</td></tr>`).join('') || uiEmptyRow(8, d.unmatched.length ? 'Không có agent khớp từ khoá.' : 'Mọi agent đều ghép được với VM.')}</tbody></table></div>
+      <td>${esc((u.candidates || []).join(', ') || '—')}</td></tr>`).join('') || uiNoMatchRow(8, d.unmatched.length, 'data-cmp-uclear', 'agent', 'Mọi agent đều ghép được với VM.')}</tbody></table></div>
     <p class="muted-sub">${uiNumber(shown.length)} / ${uiNumber(rows.length)} agent không khớp VM${rows.length > shown.length ? ` · <button class="btn btn-ghost btn-sm" type="button" data-cmp-umore>Xem thêm ${uiNumber(CMP_PAGE)}</button>` : ''}.</p>`;
 }
 
@@ -344,6 +344,8 @@ function cmpBind(mount) {
     const tab = t.closest('[data-cmp-tab]');
     if (tab) { cmpState.tab = tab.dataset.cmpTab; uiSetHashParams({ tab: cmpState.tab === 'matrix' ? '' : cmpState.tab }); try { await cmpLoadTab(); } catch (err) { cmpState.err = err.message; } return full(); }
     if (t.closest('[data-cmp-more]')) { cmpState.limit += CMP_PAGE; return cmpDrawTable(); }
+    if (t.closest('[data-cmp-clear]')) { Object.assign(cmpState, { q: '', miss: [], st: '', vc: '', cl: '', sys: '', own: '' }); return cmpRender(mount); }
+    if (t.closest('[data-cmp-uclear]')) { cmpState.uq = ''; return cmpRender(mount); }
     if (t.closest('[data-cmp-umore]')) { cmpState.ulimit += CMP_PAGE; $('#cmpUTable').innerHTML = cmpUnmatchedTable(cmpState.data); return; }
     const lst = t.closest('[data-cmp-list]');
     if (lst) return cmpExport(lst);

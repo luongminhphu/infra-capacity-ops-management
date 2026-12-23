@@ -237,10 +237,21 @@ def report(db: Session, month: Optional[str] = None, system_ids: Optional[List[i
            related: Optional[Dict[int, Set[int]]] = None) -> Dict[str, Any]:
     """Availability of every active system (or `system_ids`) over a month. related: owners/profile.related_cis already read."""
     label, start, end = month_range(month)
-    rows = _rows(_load(db, start, end, system_ids, related), start, end)
+    d = _load(db, start, end, system_ids, related)
+    rows = _rows(d, start, end)
     breach = [r for r in rows if r["availability"] < r["target"]]
     return {"month": label, "start": to_iso_utc(start), "end": to_iso_utc(end), "targets": TARGETS, "items": rows,
-            "summary": {"systems": len(rows), "breach": len(breach), "worst": rows[0] if rows else None}}
+            "summary": {"systems": len(rows), "breach": len(breach), "worst": rows[0] if rows else None,
+                        "outside": _open_outside(db, d["rel"]) if system_ids is None else None}}
+
+
+def _open_outside(db: Session, rel: Dict[int, Set[int]]) -> int:
+    """VƯỢT NGƯỠNG incidents open now on no system: they lower nobody's SLA, so the page says how many there are."""
+    from .service import _hidden_sources
+    known = set().union(*rel.values())
+    q = db.query(OpsIncident.ci_id, OpsIncident.root_ci_id).filter(OpsIncident.peak_level == "crit", OpsIncident.status != "resolved",
+                                                                   OpsIncident.source.notin_(_hidden_sources(db)))
+    return sum(1 for ci, root in q if not {ci, root} & known)
 
 
 def scope_system_ids(db: Session, osc) -> Optional[List[int]]:

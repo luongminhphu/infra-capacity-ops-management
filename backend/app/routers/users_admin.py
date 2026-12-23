@@ -120,12 +120,13 @@ def auth_status(request: Request, admin: User = Depends(require_admin)):
             "forwardedHost": request.headers.get("x-forwarded-host"), "forwardedProto": request.headers.get("x-forwarded-proto")}
     checks = []
 
-    def check(ok: bool, text: str, fix: str) -> None:
-        checks.append({"ok": ok, "text": text, "fix": "" if ok else fix})
+    def check(ok: bool, text: str, fix: str, na: bool = False) -> None:      # na: cannot be judged before PUBLIC_URL is set
+        checks.append({"ok": ok or na, "na": na, "text": text, "fix": "" if ok or na else fix})
+    no_url = not s.public_base()
     check(bool(s.public_base()), f"PUBLIC_URL = {s.public_base() or '(trống)'}",
           "Đặt PUBLIC_URL = URL ngoài (vd https://ico-contoso.msappproxy.net hoặc tên miền riêng). App Proxy đổi Host header thành tên nội bộ.")
-    check(s.public_base().startswith("https://") or not s.public_base(), "URL ngoài dùng HTTPS", "App Proxy luôn phục vụ HTTPS: PUBLIC_URL phải bắt đầu bằng https://")
-    check(s.secure_cookies() or not s.public_base(), "Cookie phiên có cờ Secure", "Đặt COOKIE_SECURE=true hoặc PUBLIC_URL https://…")
+    check(s.public_base().startswith("https://"), "URL ngoài dùng HTTPS", "App Proxy luôn phục vụ HTTPS: PUBLIC_URL phải bắt đầu bằng https://", na=no_url)
+    check(s.secure_cookies(), "Cookie phiên có cờ Secure", "Đặt COOKIE_SECURE=true hoặc PUBLIC_URL https://…", na=no_url and not s.secure_cookies())
     if s.auth_mode in ("entra", "both"):
         check(bool(s.entra_tenant_id and s.entra_client_id), "Đã khai báo ENTRA_TENANT_ID / ENTRA_CLIENT_ID", "Khai báo app registration trong Entra ID.")
         check(bool(s.oidc_redirect_uri()), f"Redirect URI = {s.oidc_redirect_uri() or '(trống)'}",

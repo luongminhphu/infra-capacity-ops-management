@@ -30,9 +30,10 @@ function lcMatch(r) {
   return !q || [r.name, r.host, r.vmsa, r.vcenterKey, r.cluster, r.version, r.build, r.kindLabel].some(v => String(v || '').toLowerCase().includes(q));
 }
 
-function lcTable(head, rows, empty, id) {
+/* total = rows before the search box; > 0 and nothing shown = the search emptied the table. */
+function lcTable(head, rows, empty, id, total = 0) {
   return `<div class="table-scroll"><table class="data-table"${id ? ` id="${id}"` : ''}><thead><tr>${head.map(h => `<th${h.startsWith('#') ? ' class="num"' : ''}>${esc(h.replace(/^#/, ''))}</th>`).join('')}</tr></thead>
-    <tbody>${rows.join('') || uiEmptyRow(head.length, empty)}</tbody></table></div>`;
+    <tbody>${rows.join('') || uiNoMatchRow(head.length, lcState.q ? total : 0, 'data-lc-clear', undefined, empty)}</tbody></table></div>`;
 }
 
 function lcObj(r) {
@@ -105,8 +106,8 @@ function lcRender(mount) {
   mount.innerHTML = `${lcVerdict(d)}${tl.html}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Vòng đời &amp; bản vá</div>
       <p class="panel-sub">Phiên bản ESXi / vCenter so với bảng hết hỗ trợ (EoGS), bản tin bảo mật VMSA chưa vá theo build, và chứng chỉ TLS của mọi nguồn (đọc bằng TLS handshake, mỗi ngày một lần). Hai bảng EoGS / VMSA do admin nhập — ICO không tải gì từ Internet.</p></div>
       <div class="panel-toolbar">${admin ? '<button class="btn btn-ghost btn-sm" type="button" data-lc-scan><i data-lucide="refresh-cw"></i>Đọc lại chứng chỉ</button>' : ''}
-        <button class="btn btn-secondary btn-sm" type="button" data-lc-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-lc-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div></div>
+        <button class="btn btn-secondary btn-sm" type="button" data-lc-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-lc-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button></div></div>
       ${uiKpiStrip([{ label: 'Hết / sắp hết hỗ trợ', tip: 'ESXi / vCenter có ngày hết hỗ trợ chung (EoGS) trong 180 ngày tới hoặc đã qua; trong 1 năm là THEO DÕI. Ngày EoGS lấy từ bảng admin nhập theo dòng phiên bản.', value: uiNumber(bad('lifecycle')), sub: `${uiNumber(s.lifecycle.warn)} trong 1 năm · ${uiNumber(s.noLine)} chưa có trong bảng`, status: uiLevelStatus(s.lifecycle) },
         { label: 'VMSA chưa vá', tip: 'Số bản tin bảo mật VMware (VMSA) mà build hiện tại của host / vCenter còn thấp hơn build đã vá. Lượt = cặp đối tượng × VMSA.', value: uiNumber(s.vmsaDistinct), sub: `${uiNumber(s.vmsaHosts)} đối tượng · ${uiNumber(d.vmsa.length)} lượt`, status: uiLevelStatus(s.vmsa) },
         { label: 'Lượt thiếu vá quá hạn', tip: 'VMSA chưa vá mà số ngày kể từ ngày công bố đã vượt hạn theo CVSS: ≥ 9 trong 14 ngày, ≥ 7 trong 30 ngày, còn lại 90 ngày.', value: uiNumber(s.vmsaOverdue), status: s.vmsaOverdue ? uiLevelStatus({ crit: 1 }) : undefined, sub: s.oldestExposedDays === null ? '' : `cũ nhất ${uiNumber(s.oldestExposedDays)} ngày` },
@@ -114,12 +115,12 @@ function lcRender(mount) {
         { label: 'Chứng chỉ chưa đọc được', value: uiNumber(s.certs.na), sub: s.certsCheckedAt ? `đọc lúc ${uiDateTime(s.certsCheckedAt, 'short')}` : 'chưa đọc lần nào' }])}
       <div class="form-grid-aligned"><label class="field"><span>Tìm</span><input type="search" data-lc-q value="${esc(lcState.q)}" maxlength="120" placeholder="host, vCenter, VMSA, build"></label></div></section>
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Vòng đời ESXi / vCenter</div><div class="panel-toolbar">${lcXlsx('life')}</div></div>
-      ${lcTable(['Mức', 'Đối tượng', 'Phiên bản', 'Hết hỗ trợ (EoGS)', '#Còn (ngày)'], life, 'Không có host / vCenter khớp.', 'lcLifeTable')}</section>
+      ${lcTable(['Mức', 'Đối tượng', 'Phiên bản', 'Hết hỗ trợ (EoGS)', '#Còn (ngày)'], life, 'Không có host / vCenter khớp.', 'lcLifeTable', d.lifecycle.length)}</section>
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">VMSA chưa vá</div><div class="panel-toolbar">${lcXlsx('vmsa')}</div></div>
       <p class="panel-sub">Hạn vá theo CVSS: ≥ 9 trong 14 ngày, ≥ 7 trong 30 ngày, còn lại 90 ngày kể từ ngày công bố. Số ngày phơi nhiễm tính từ ngày công bố VMSA (ICO không biết ngày host bắt đầu thiếu bản vá).</p>
-      ${lcTable(['Mức', 'VMSA', '#CVSS', 'Đối tượng', '#Build hiện tại → đã vá', '#Phơi nhiễm (ngày)', 'Hạn vá'], vmsa, d.vmsaTable.length ? 'Không có VMSA chưa vá.' : 'Chưa nhập bảng VMSA.')}</section>
+      ${lcTable(['Mức', 'VMSA', '#CVSS', 'Đối tượng', '#Build hiện tại → đã vá', '#Phơi nhiễm (ngày)', 'Hạn vá'], vmsa, d.vmsaTable.length ? 'Không có VMSA chưa vá.' : 'Chưa nhập bảng VMSA.', undefined, d.vmsa.length)}</section>
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Chứng chỉ TLS</div><div class="panel-toolbar">${lcXlsx('certs')}</div></div>
-      ${lcTable(['Mức', 'Nguồn', 'Máy chủ', 'Hết hạn', 'Bên cấp'], certs, 'Chưa có chứng chỉ nào được đọc.', 'lcCertTable')}</section>
+      ${lcTable(['Mức', 'Nguồn', 'Máy chủ', 'Hết hạn', 'Bên cấp'], certs, 'Chưa có chứng chỉ nào được đọc.', 'lcCertTable', d.certs.length)}</section>
     <div class="sr-two">
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Bảng EoGS</div>${tools('eogs', 'EoGS')}</div>
         ${lcTable(['Dòng phiên bản', 'EoGS', 'EoTG', 'Ghi chú', ''], eogsRows, 'Chưa có dòng nào.')}
@@ -175,11 +176,12 @@ function lcBind(mount) {
     fd.append('file', f.files[0], f.files[0].name);
     try {
       const kind = f.dataset.lcImport;
-      if (!await uiConfirm(`Thay toàn bộ bảng ${kind === 'eogs' ? 'EoGS' : 'VMSA'} bằng nội dung file ${f.files[0].name}?`, { danger: false })) return;
+      if (!await uiConfirm(`Thay toàn bộ bảng ${kind === 'eogs' ? 'EoGS' : 'VMSA'} bằng nội dung file ${f.files[0].name}?`, { danger: false, okLabel: 'Thay bảng' })) return;
       redraw(await api.lifecycle.importTable(kind, { body: fd }));
     } catch (err) { uiAlert(err.message); } finally { f.value = ''; }
   });
   mount.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-lc-clear]')) { lcState.q = ''; lcRender(mount); return null; }
     const lst = e.target.closest('[data-lc-list]');
     if (lst) { lcExport(lst); return null; }
     const dl = e.target.closest('[data-lc-dl]');
@@ -197,7 +199,7 @@ function lcBind(mount) {
           product: $('#lcProd').value, version: $('#lcVer').value.trim(), eogs: $('#lcEogs').value, eotg: $('#lcEotg').value } }));
       }
       const del = e.target.closest('[data-lc-del]');
-      if (del && await uiConfirm('Xoá dòng này khỏi bảng?')) {
+      if (del && await uiConfirm('Xoá dòng này khỏi bảng?', { okLabel: 'Xoá dòng' })) {
         const [kind, id] = del.dataset.lcDel.split('|');
         return redraw(await api.lifecycle.deleteRow(kind, id));
       }

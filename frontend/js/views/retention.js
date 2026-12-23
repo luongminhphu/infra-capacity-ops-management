@@ -33,7 +33,7 @@ function retRender() {
   const groups = d.groups.map(g => `<div class="sp-h">${esc(g)}</div>
       <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="${esc(g)}"><table class="data-table ret-table table-stack">
         <colgroup><col class="ret-c-name"><col><col><col><col class="ret-c-keep"><col><col></colgroup>
-        <thead><tr><th>Loại dữ liệu</th><th class="num">Số dòng</th><th class="num">Dung lượng</th><th>Cũ nhất</th><th class="num">Giữ</th><th class="num">Sẽ xoá ở lần dọn tới</th><th>Dọn gần nhất</th></tr></thead>
+        <thead><tr><th>Loại dữ liệu</th><th class="num">Số dòng</th><th class="num">Dung lượng</th><th>Cũ nhất</th><th class="num ret-h-keep">Giữ</th><th class="num">Sẽ xoá ở lần dọn tới</th><th>Dọn gần nhất</th></tr></thead>
         <tbody>${d.items.filter(i => i.group === g).map(retRowHtml).join('')}</tbody></table></div>`).join('');
   if (retState.chart) { retState.chart.destroy(); retState.chart = null; }
   mount.innerHTML = `<p class="muted-sub">Quá hạn thì ICO tự xoá, mỗi ngày một lần. Biến môi trường (SNAPSHOT_RETENTION_MONTHS …) chỉ là giá trị mặc định; giá trị đặt ở đây thắng.
@@ -66,10 +66,10 @@ function retAlertsHtml(a) {
   const kpis = a.measuredAt ? uiKpiStrip([
     { label: 'Đang dùng', value: uiBytes(a.totalBytes), sub: `Đo ${uiDateTime(a.measuredAt, 'short')}` },
     { label: 'Dung lượng volume', value: a.volumeBytes ? uiBytes(a.volumeBytes) : UI_DASH, sub: a.volumeBytes ? volSrc : 'Chưa khai' },
-    { label: 'Mức dùng', valueHtml: a.pct === null ? UI_DASH : `${uiNumber(a.pct, 1)} %`, subHtml: level ? uiLevelPill(level) : 'Cần khai dung lượng volume' }]) : '';
+    { label: 'Mức dùng', valueHtml: a.pct === null ? UI_DASH : `${uiNumber(a.pct, 1)}\u00a0%`, subHtml: level ? uiLevelPill(level) : 'Cần khai dung lượng volume' }]) : '';
   const tables = a.tables.length ? `<div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Bảng lớn nhất"><table class="data-table table-stack">
       <thead><tr><th>Bảng lớn nhất</th><th class="num">Dung lượng</th><th class="num">Dòng chết</th></tr></thead>
-      <tbody>${a.tables.map(t => `<tr><td>${esc(t.name)}</td><td class="num" data-label="Dung lượng">${uiBytes(t.bytes)}</td><td class="num" data-label="Dòng chết">${uiNumber(t.deadPct, 1)} %</td></tr>`).join('')}</tbody></table></div>` : '';
+      <tbody>${a.tables.map(t => `<tr><td>${esc(t.name)}</td><td class="num" data-label="Dung lượng">${uiBytes(t.bytes)}</td><td class="num" data-label="Dòng chết">${uiNumber(t.deadPct, 1)}\u00a0%</td></tr>`).join('')}</tbody></table></div>` : '';
   const items = a.items.length ? `<ul class="ret-alert-list">${a.items.map(i => `<li>${uiLevelPill(i.level)} <b>${esc(i.title)}</b>${i.detail ? `<span class="muted-sub">${esc(i.detail)}</span>` : ''}</li>`).join('')}</ul>` : uiNote('Không có cảnh báo.');
   const fields = RET_ALERT_FIELDS.map(([k, label]) => `<label class="field"><span>${esc(label)}</span>
       <input id="retAl-${k}" type="number" inputmode="decimal" min="0" step="any" data-al="${k}" value="${st[k] === null ? '' : st[k]}"
@@ -94,7 +94,7 @@ function retDrawChart(a) {
     const pal = chartPalette();
     const data = a.history.map(p => gb(p.bytes));
     const sets = [{ label: 'Đã dùng (GB)', data, borderColor: pal.series[0], backgroundColor: pal.series[0], pointRadius: 0, tension: 0.2 }];
-    if (limit) sets.push({ label: `Ngưỡng vượt ${uiNumber(a.settings.critPct)} % (GB)`, data: data.map(() => limit), borderColor: pal.crit, backgroundColor: pal.crit, pointRadius: 0, borderDash: [6, 4] });
+    if (limit) sets.push({ label: `Ngưỡng vượt ${uiNumber(a.settings.critPct)}\u00a0% (GB)`, data: data.map(() => limit), borderColor: pal.crit, backgroundColor: pal.crit, pointRadius: 0, borderDash: [6, 4] });
     return { type: 'line', data: { labels: a.history.map(p => uiDateTime(p.at, 'short')), datasets: sets },
       options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
         scales: { y: { beginAtZero: true, ticks: { color: pal.axis, callback: (v) => uiNumber(v, 1) }, grid: { color: pal.grid } },

@@ -16,8 +16,8 @@ function szStaleMark() {
 function szSummarize(p) {
   const plat = $('#szPlatform option:checked');
   const text = $('#szSumText');
-  text.textContent = [plat && plat.textContent, `CPU ${uiNumber(p.cpu_ratio, 1)}x · RAM ${uiNumber(p.ram_ratio, 1)}x`, `dùng tối đa ${uiNumber(p.max_util_pct)}%`,
-    `tăng trưởng ${uiNumber(p.growth_pct)}%`, `N+${p.redundancy}`, p.storage_mode === 'local' ? 'HCI' : 'SAN'].filter(Boolean).join(' · ');
+  text.textContent = [plat && plat.textContent, `CPU ${uiNumber(p.cpu_ratio, 1)}x · RAM ${uiNumber(p.ram_ratio, 1)}x`, `dùng tối đa ${uiNumber(p.max_util_pct)}\u00a0%`,
+    `tăng trưởng ${uiNumber(p.growth_pct)}\u00a0%`, `N+${p.redundancy}`, p.storage_mode === 'local' ? 'HCI' : 'SAN'].filter(Boolean).join(' · ');
   szSumBase = text.textContent; szSumSig = szFormSig();
 }
 let szChartsOpen = false;   // the chart fold survives a recalculation (the result is re-rendered each time)
@@ -33,14 +33,14 @@ function renderSizingResult(result, payload, scroll = true) {
   const tiles = `
     <div class="kpi-strip sz-kpis">
       <div class="kpi-cell"><div class="kpi-l">Số VM yêu cầu</div><div class="kpi-v">${szNum(d.vmCount)}</div><div class="kpi-s">${payload.vms.length} dòng · TB ${szNum(d.avgVcpu, 1)} vCPU / ${szGB(d.avgRamGB)} / VM</div></div>
-      <div class="kpi-cell"><div class="kpi-l">vCPU</div><div class="kpi-v">${szNum(d.vcpu)} <span class="sz-arrow">→</span> ${szNum(d.vcpuPlanned)}</div><div class="kpi-s">sau +${szNum(p.growth_pct)}% tăng trưởng · cần ${szNum(d.logicalCpuNeeded)} pCPU logic @ ${p.cpu_ratio}x</div></div>
+      <div class="kpi-cell"><div class="kpi-l">vCPU</div><div class="kpi-v">${szNum(d.vcpu)} <span class="sz-arrow">→</span> ${szNum(d.vcpuPlanned)}</div><div class="kpi-s">sau +${szNum(p.growth_pct)}\u00a0% tăng trưởng · cần ${szNum(d.logicalCpuNeeded)} pCPU logic @ ${p.cpu_ratio}x</div></div>
       <div class="kpi-cell"><div class="kpi-l">RAM</div><div class="kpi-v">${szGB(d.ramGB)} <span class="sz-arrow">→</span> ${szGB(d.ramPlannedGB)}</div><div class="kpi-s">sau tăng trưởng · RAM vật lý cần ${szGB(d.physRamNeededGB)} @ ${p.ram_ratio}x</div></div>
-      <div class="kpi-cell"><div class="kpi-l">${local ? 'Lưu trữ cục bộ cần' : 'Dung lượng SAN cần cấp'}</div><div class="kpi-v">${szGB(d.storageNeededGB)}</div><div class="kpi-s">từ ${szGB(d.diskGB)} yêu cầu · +${szNum(p.growth_pct)}% tăng trưởng · +${szNum(p.storage_overhead_pct)}% overhead${local ? ` · ×${p.storage_protection_factor} bảo vệ` : ''}</div></div>
+      <div class="kpi-cell"><div class="kpi-l">${local ? 'Lưu trữ cục bộ cần' : 'Dung lượng SAN cần cấp'}</div><div class="kpi-v">${szGB(d.storageNeededGB)}</div><div class="kpi-s">từ ${szGB(d.diskGB)} yêu cầu · +${szNum(p.growth_pct)}\u00a0% tăng trưởng · +${szNum(p.storage_overhead_pct)}\u00a0% overhead${local ? ` · ×${p.storage_protection_factor} bảo vệ` : ''}</div></div>
     </div>`;
 
   const cmpRows = rows.map(r => {
     const pr = r.profile;
-    const failTxt = r.failure.hostsLeft ? `${szNum(r.failure.cpuPct)}% / ${szNum(r.failure.ramPct)}%` : '—';
+    const failTxt = r.failure.hostsLeft ? `${szNum(r.failure.cpuPct)}\u00a0% / ${szNum(r.failure.ramPct)}\u00a0%` : '—';
     const failPill = r.redundancy === 0 ? uiPill('na', 'N')
       : (!r.failure.ok ? uiPill('bad', 'CẢNH BÁO', `Chưa đạt N+${r.redundancy}`) : (r.failure.atLimit ? uiPill('warn', 'THEO DÕI', `Sát ngưỡng N+${r.redundancy}`) : uiPill('ok', 'AN TOÀN', `Đạt N+${r.redundancy}`)));
     const status = r.suggested ? uiPill('na', 'Tham khảo', 'Phương án tham khảo do hệ thống gợi ý')
@@ -192,7 +192,7 @@ function sizingCapacitySegments(best, d, p) {
   const ph = best.perHost, prof = best.profile;
   const mk = (total, usableHost, req, planned) => [
     ['Yêu cầu dự án', req], ['Dự phòng tăng trưởng', planned - req], ['Còn trống', Math.max(0, usableHost * nFail * util - planned)],
-    [`Vùng an toàn ${100 - p.max_util_pct}%`, usableHost * nFail * (1 - util)], [`Dự phòng N+${red}`, usableHost * red], ['Hypervisor', Math.max(0, total - usableHost * n)],
+    [`Vùng an toàn ${100 - p.max_util_pct}\u00a0%`, usableHost * nFail * (1 - util)], [`Dự phòng N+${red}`, usableHost * red], ['Hypervisor', Math.max(0, total - usableHost * n)],
   ];
   return {
     cpu: mk(prof.cores * Math.max(1, p.ht_factor) * p.cpu_ratio * n, ph.logicalCpu * p.cpu_ratio, d.vcpu, d.vcpuPlanned),
@@ -214,9 +214,9 @@ function sizingAdvisoryHtml(result) {
   const insightTiles = best ? `
     <div class="kpi-strip sz-kpis">
       <div class="kpi-cell"><div class="kpi-l">Đặc tính workload</div><div class="kpi-v">${szNum(wl.ramPerVcpu, 1)} GB/vCPU</div><div class="kpi-s">${esc(wl.characterLabel)}</div></div>
-      <div class="kpi-cell"><div class="kpi-l">Dư địa tăng trưởng thêm</div><div class="kpi-v">${best.advisory.runway.extraGrowthPct == null ? '—' : '+' + szNum(Math.max(0, best.advisory.runway.extraGrowthPct)) + '%'}</div><div class="kpi-s">ngoài +${szNum(result.params.growth_pct)}% đã dự phòng, vẫn giữ N+${best.redundancy}</div></div>
+      <div class="kpi-cell"><div class="kpi-l">Dư địa tăng trưởng thêm</div><div class="kpi-v">${best.advisory.runway.extraGrowthPct == null ? '—' : '+' + szNum(Math.max(0, best.advisory.runway.extraGrowthPct)) + '\u00a0%'}</div><div class="kpi-s">ngoài +${szNum(result.params.growth_pct)}\u00a0% đã dự phòng, vẫn giữ N+${best.redundancy}</div></div>
       <div class="kpi-cell"><div class="kpi-l">License theo core</div><div class="kpi-v">${szNum(best.advisory.license.coresTotal)} core</div><div class="kpi-s">${szNum(best.advisory.license.coresPerHost)}/host${best.advisory.license.paddedCores ? ` · ${szNum(best.advisory.license.paddedCores)} core trả thừa` : ''}</div></div>
-      <div class="kpi-cell"><div class="kpi-l">Cần mở rộng</div><div class="kpi-v">${a.projection && a.projection.expandYear != null ? 'Năm ' + a.projection.expandYear : 'Không'}</div><div class="kpi-s">trong ${a.projection ? a.projection.years : '—'} năm · tăng ${szNum(result.params.annual_growth_pct)}%/năm</div></div>
+      <div class="kpi-cell"><div class="kpi-l">Cần mở rộng</div><div class="kpi-v">${a.projection && a.projection.expandYear != null ? 'Năm ' + a.projection.expandYear : 'Không'}</div><div class="kpi-s">trong ${a.projection ? a.projection.years : '—'} năm · tăng ${szNum(result.params.annual_growth_pct)}\u00a0%/năm</div></div>
       ${costTiles}
     </div>` : '';
 
@@ -245,7 +245,7 @@ function sizingAdvisoryHtml(result) {
     </div>
     ${best ? `<div class="sz-chart-grid">
       <div class="sz-chart"><div class="sz-chart-title">Phân bổ năng lực cluster đề xuất</div><div class="sz-chart-sub">${esc(best.profile.name)} × ${best.hostsTotal}: năng lực ở overcommit mục tiêu được dùng vào đâu.</div><div class="chart-wrap"><canvas id="szChartAlloc"></canvas></div></div>
-      <div class="sz-chart"><div class="sz-chart-title">Dự báo nhu cầu host theo năm</div><div class="sz-chart-sub">Tăng trưởng ${szNum(result.params.annual_growth_pct)}%/năm; đường xanh = số host đề xuất lắp đặt.</div><div class="chart-wrap"><canvas id="szChartProjection"></canvas></div></div>
+      <div class="sz-chart"><div class="sz-chart-title">Dự báo nhu cầu host theo năm</div><div class="sz-chart-sub">Tăng trưởng ${szNum(result.params.annual_growth_pct)}\u00a0%/năm; đường xanh = số host đề xuất lắp đặt.</div><div class="chart-wrap"><canvas id="szChartProjection"></canvas></div></div>
     </div>
     <div class="sz-chart-grid">
       <div class="sz-chart"><div class="panel-head panel-head-tight"><div><div class="sz-chart-title">Phân tích độ nhạy</div><div class="sz-chart-sub">Số host của từng cấu hình khi một giả định thay đổi.</div></div>
@@ -311,7 +311,7 @@ function renderSizingCharts(result) {
     data: { labels: top.map(g => g.name), datasets: [
       { label: '% vCPU', data: top.map(g => +g.vcpuShare.toFixed(1)), backgroundColor: c.series[0], borderRadius: 3 },
       { label: '% RAM', data: top.map(g => +g.ramShare.toFixed(1)), backgroundColor: c.series[1], borderRadius: 3 }] },
-    options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend }, scales: scales({ x: { ticks: { color: c.muted, callback: v => v + '%' } } }) } });
+    options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend }, scales: scales({ x: { ticks: { color: c.muted, callback: v => v + '\u00a0%' } } }) } });
 
   // Floating-bar waterfall (RAM)
   const steps = a.waterfall.ram;
@@ -347,8 +347,8 @@ function renderSizingCharts(result) {
     const cpuPct = pct(seg.cpu), ramPct = pct(seg.ram);
     mk('szAlloc', 'szChartAlloc', { type: 'bar',
       data: { labels: ['CPU', 'RAM'], datasets: seg.cpu.map((s, i) => ({ label: s[0], data: [cpuPct[i], ramPct[i]], backgroundColor: segColors[i] })) },
-      options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { ...legend, position: 'bottom' }, tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.raw}%` } } },
-        scales: { x: { stacked: true, max: 100, ticks: { color: c.muted, callback: v => v + '%' }, grid: { color: c.divider } }, y: { stacked: true, ticks: { color: c.text }, grid: { display: false } } } } });
+      options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { ...legend, position: 'bottom' }, tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.raw}\u00a0%` } } },
+        scales: { x: { stacked: true, max: 100, ticks: { color: c.muted, callback: v => v + '\u00a0%' }, grid: { color: c.divider } }, y: { stacked: true, ticks: { color: c.text }, grid: { display: false } } } } });
 
     const pr = a.projection;
     if (pr) {
@@ -357,7 +357,7 @@ function renderSizingCharts(result) {
           { type: 'line', label: `Đã lắp (${pr.installed})`, data: pr.points.map(() => pr.installed), borderColor: c.other, borderDash: [6, 4], pointRadius: 0, borderWidth: 2 },
           // red only where the data IS a status: the year needs more hosts than installed
           { label: 'Host cần', data: pr.points.map(pt => pt.hosts), backgroundColor: pr.points.map(pt => pt.hosts > pr.installed ? c.crit : c.series[0]), borderRadius: 4 }] },
-        options: { maintainAspectRatio: false, plugins: { legend, tooltip: { callbacks: { afterLabel: ctx => ctx.datasetIndex === 1 ? `Tải +${szNum(pr.points[ctx.dataIndex].growthPct)}% so với hiện tại` : '' } } },
+        options: { maintainAspectRatio: false, plugins: { legend, tooltip: { callbacks: { afterLabel: ctx => ctx.datasetIndex === 1 ? `Tải +${szNum(pr.points[ctx.dataIndex].growthPct)}\u00a0% so với hiện tại` : '' } } },
           scales: scales({ y: { ticks: { color: c.muted, precision: 0 } } }) } });
     }
 
@@ -366,7 +366,7 @@ function renderSizingCharts(result) {
       const key = sizingState().sensKey || 'growth';
       const sw = a.sensitivity && a.sensitivity[key];
       if (!sw) return;
-      const fmt = key === 'cpuRatio' ? (x => `${x}x`) : (x => `${x}%`);
+      const fmt = key === 'cpuRatio' ? (x => `${x}x`) : (x => `${x}\u00a0%`);
       mk('szSens', 'szChartSens', { type: 'line',
         data: { labels: sw.x.map(fmt), datasets: sw.series.map((s, i) => ({ label: s.name, data: s.hosts, borderColor: chartSeriesColor(i, c), backgroundColor: chartSeriesColor(i, c), borderWidth: i < c.series.length ? 2 : 1.25, stepped: false, tension: 0, pointRadius: sw.x.map(x => x === sw.current ? 5 : 2.5) })) },
         options: { maintainAspectRatio: false, plugins: { legend, tooltip: { callbacks: { title: items => `${items[0].label}${sw.x[items[0].dataIndex] === sw.current ? ' (hiện tại)' : ''}` } } },

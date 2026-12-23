@@ -139,7 +139,7 @@ async function cpxRefresh({ open } = {}) {
 
 function cpxPlanCell(it) {
   if (!it.plan) return `<span class="muted-sub bk-wrap">${esc(it.noPlanReason || '—')}</span>`;
-  return `${spDate(it.plan.startDate)} · FY ${esc(it.plan.fiscalYear)}<span class="muted-sub">${spMoney(it.plan.amountGross)}${it.effectivePct !== null ? ` (${esc(it.effectivePct)}% giá trị)` : ' (nhập tay)'}</span>`;
+  return `${spDate(it.plan.startDate)} · FY ${esc(it.plan.fiscalYear)}<span class="muted-sub">${spMoney(it.plan.amountGross)}${it.effectivePct !== null ? ` (${esc(it.effectivePct)}\u00a0% giá trị)` : ' (nhập tay)'}</span>`;
 }
 
 /* ---------- Detail ---------- */
@@ -226,7 +226,7 @@ async function cpxOpenDetail(code, focus) {
     if (e.target.closest('[data-pp-import-for]') && typeof ppOpenImport === 'function') return ppOpenImport({ capexCode: p.code, subject: p.name });
     const mv = e.target.closest('[data-cpx-move]');
     if (mv) {
-      if (mv.dataset.cpxMove === 'draft' && !await uiConfirm('Trả về nháp sẽ xoá các Opex dự kiến chưa xác nhận của dự án. Tiếp tục?')) return;
+      if (mv.dataset.cpxMove === 'draft' && !await uiConfirm('Trả về nháp sẽ xoá các Opex dự kiến chưa xác nhận của dự án. Tiếp tục?', { okLabel: 'Trả về nháp' })) return;
       mv.disabled = true;
       try {
         const r = await api.spendCapex.changeStatus(p.code, { body: { status: mv.dataset.cpxMove } });
@@ -265,7 +265,7 @@ async function cpxOpenDetail(code, focus) {
     } catch (err) { spMsg(err.message); }
   });
   spOnce('#cpxDelete', async () => {
-    if (!await uiConfirm(`Xoá vĩnh viễn ${p.code}? Các Opex dự kiến chưa xác nhận của dự án cũng bị xoá.`)) return;
+    if (!await uiConfirm(`Xoá vĩnh viễn ${p.code}? Các Opex dự kiến chưa xác nhận của dự án cũng bị xoá.`, { okLabel: 'Xoá vĩnh viễn' })) return;
     try {
       await api.spendCapex.deleteProject(p.code);
       spCloseDialog();
@@ -291,7 +291,7 @@ function cpxItemRow(m, it = {}) {
   const cats = m.categories.filter(c => c.active || c.id === it.categoryId);
   return `<div class="cpx-item" data-item-id="${esc(it.id || '')}">
     <div class="cpx-item-grid">
-      <label class="field"><span>Loại *</span><select data-i="categoryId">${spOpt('', '— Chọn —', it.categoryId || '')}${cats.map(c => spOpt(c.id, `${c.name}${c.renewalPct !== null ? ` (${c.renewalPct}%)` : ''}`, it.categoryId)).join('')}</select></label>
+      <label class="field"><span>Loại *</span><select data-i="categoryId">${spOpt('', '— Chọn —', it.categoryId || '')}${cats.map(c => spOpt(c.id, `${c.name}${c.renewalPct !== null ? ` (${c.renewalPct}\u00a0%)` : ''}`, it.categoryId)).join('')}</select></label>
       <label class="field cpx-span2"><span>Mô tả hạng mục *</span><input type="text" data-i="description" maxlength="255" value="${esc(it.description || '')}" placeholder="Vd: 4 máy chủ Dell R760"></label>
       <label class="field"><span>Nhà cung cấp</span><input type="text" data-i="vendorName" list="spVendorList" maxlength="255" value="${esc(it.vendorName || '')}"></label>
       <label class="field"><span>Trước VAT (đ) *</span><input type="number" data-money data-i="amountNet" min="0" step="1" value="${esc(it.amountNet ?? '')}"></label>
@@ -366,7 +366,7 @@ async function cpxOpenForm(p) {
         const el = rows[x.index] && rows[x.index].querySelector('[data-i-preview]');
         if (!el) return;
         el.textContent = x.plan
-          ? `→ Opex gia hạn từ ${spDate(x.plan.startDate)} đến ${spDate(x.plan.endDate)}, FY ${x.plan.fiscalYear}: ${spMoney(x.plan.amountNet)} trước VAT, ${spMoney(x.plan.amountGross)} sau VAT${x.effectivePct !== null ? ` (${x.effectivePct}%)` : ''}`
+          ? `→ Opex gia hạn từ ${spDate(x.plan.startDate)} đến ${spDate(x.plan.endDate)}, FY ${x.plan.fiscalYear}: ${spMoney(x.plan.amountNet)} trước VAT, ${spMoney(x.plan.amountGross)} sau VAT${x.effectivePct !== null ? ` (${x.effectivePct}\u00a0%)` : ''}`
           : `→ Không sinh Opex: ${x.noPlanReason}`;
       });
       spMsg('');

@@ -255,7 +255,7 @@ function renderSizingVmTable() {
   if (typeof szCaseBtnSync === 'function') szCaseBtnSync();      // "Tạo hồ sơ giải pháp" follows the VM list
   const tbody = $('#sizingVmTable tbody');
   if (!st.vms.length) {
-    tbody.innerHTML = `<tr><td colspan="11"><div class="empty-note">Chưa có VM nào. Bấm <b>+ Thêm dòng</b> để nhập tay, <b>Import Excel/CSV</b> để đọc file từ team Dev, hoặc <b>Nạp ví dụ</b> để xem thử.</div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11"><div class="empty-note">Chưa có VM nào. Bấm <b>+ Thêm dòng</b> để nhập tay, <b>Nhập Excel/CSV</b> để đọc file từ team Dev, hoặc <b>Nạp ví dụ</b> để xem thử.</div></td></tr>`;
   } else {
     tbody.innerHTML = st.vms.map((v, i) => {
       const q = Math.max(0, Math.round(cleanNum(v.qty)));
@@ -428,7 +428,7 @@ function bindSizingView() {
   $('#szPdfCluster').addEventListener('change', e => setSizingTargetCluster(e.target.value));
   $('#btnSizingAddRow').addEventListener('click', () => addSizingVmRow());
   $('#btnSizingClear').addEventListener('click', async () => {
-    if (!st.vms.length || await uiConfirm('Xoá toàn bộ danh sách VM yêu cầu?')) { st.vms = []; persistSizing(); renderSizingVmTable(); szShowResult(false); $('#sizingAdjust').classList.add('hidden'); }
+    if (!st.vms.length || await uiConfirm('Xoá toàn bộ danh sách VM yêu cầu?', { okLabel: 'Xoá danh sách' })) { st.vms = []; persistSizing(); renderSizingVmTable(); szShowResult(false); $('#sizingAdjust').classList.add('hidden'); }
   });
   $('#btnSizingImport').addEventListener('click', () => $('#sizingFile').click());
   $('#sizingFile').addEventListener('change', e => { importSizingFile(e.target.files && e.target.files[0]); e.target.value = ''; });

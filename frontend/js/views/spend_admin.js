@@ -229,7 +229,7 @@ async function spRenderAdmin() {
         const r = await api.spendAdmin.testChannel(b.dataset.chTest);
         msg(r.message, r.ok); return spRenderAdmin();
       }
-      if ((b = t('[data-ch-del]')) && await uiConfirm('Xoá kênh nhắc này? Nhật ký gửi của kênh cũng bị xoá.')) {
+      if ((b = t('[data-ch-del]')) && await uiConfirm('Xoá kênh nhắc này? Nhật ký gửi của kênh cũng bị xoá.', { okLabel: 'Xoá kênh' })) {
         await api.spendAdmin.deleteChannel(b.dataset.chDel); return spRenderAdmin();
       }
       if ((b = t('[data-log-retry]'))) {

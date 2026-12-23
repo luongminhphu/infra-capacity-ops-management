@@ -1,4 +1,4 @@
-"""Vận hành → Sự cố (ICO v2 G5): incidents from the event store, their timeline, ack / assign / resolve, MTTA / MTTR."""
+"""Vận hành → Sự cố (ICO v2 G5): incidents from the event store, their timeline, ack / assign / resolve (and their undo), MTTA / MTTR."""
 from typing import Any, Dict, Optional, Tuple
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request
@@ -93,10 +93,16 @@ def incident_assignees(iid: int, user: User = Depends(get_current_user), db: Ses
     return service.assignees(db, iid)
 
 
-@router.post("/{iid}/{action}", summary="Xác nhận, giao, ghi ticket, ghi cách xử lý hoặc đóng sự cố")
-def incident_action(iid: int, request: Request, action: str = Path(pattern="^(ack|assign|ticket|note|resolve)$"),
+@router.post("/bulk/ack", summary="Nhận nhiều sự cố đang mở trong một lần")
+def bulk_ack(request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """{ids: [1–200]} → {acked: [ids picked up by this call], skipped: n (not open any more, hidden or unknown)}."""
+    return service.bulk_ack(db, user, data.get("ids"), request.client.host if request.client else None)
+
+
+@router.post("/{iid}/{action}", summary="Nhận, giao, ghi phiếu, ghi chú, đóng hoặc hoàn tác sự cố")
+def incident_action(iid: int, request: Request, action: str = Path(pattern="^(ack|unack|assign|ticket|note|resolve|reopen)$"),
                     data: Dict[str, Any] = Body(default={}), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """ack / assign {assignee} / ticket {note} / note {note} / resolve {note?} — audit_log records who did it."""
+    """ack / unack / reopen / assign {assignee} / ticket {note} / note {note} / resolve {note?} — audit_log records who did it."""
     text = lambda k: str(data[k]) if isinstance(data.get(k), (str, int)) else None      # noqa: E731
     return service.act(db, user, iid, action, assignee=text("assignee"), note=text("note"),
                        ip=request.client.host if request.client else None)

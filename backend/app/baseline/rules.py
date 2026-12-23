@@ -16,12 +16,15 @@ TOOLS_TEXT = {"guestToolsNotInstalled": "chưa cài", "guestToolsNeedUpgrade": "
               "guestToolsSupportedOld": "cũ (còn hỗ trợ)", "guestToolsBlacklisted": "bản bị chặn", "guestToolsTooNew": "mới hơn host"}
 
 
+BOOT_TEXT = {"on": "tự bật", "off": "không tự bật", "automatic": "tự động"}
+
+
 def _service(name: str) -> Check:
     def check(f: Dict[str, Any], _p: Any) -> Tuple[Optional[bool], str]:
         running, policy = f.get(f"{name}Running"), f.get(f"{name}Policy")
         if running is None:
             return None, ""
-        return (not running and policy != "on"), f"đang {'chạy' if running else 'tắt'}, khởi động: {policy or '—'}"
+        return (not running and policy != "on"), f"đang {'chạy' if running else 'tắt'}, khởi động: {BOOT_TEXT.get(policy, policy or '—')}"
     return check
 
 

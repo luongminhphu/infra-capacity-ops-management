@@ -35,14 +35,14 @@ function renderExecutiveKpis() {
   const box = $('#execKpis');
   box.className = 'kpi-strip-wrap';
   box.innerHTML = uiKpiStrip([
-    { label: 'CPU so với ngưỡng overcommit', value: isFinite(model.cpuPct) ? `${fmtNum(model.cpuPct, 0)}%` : 'NA',
+    { label: 'CPU so với ngưỡng overcommit', value: isFinite(model.cpuPct) ? `${fmtNum(model.cpuPct, 0)}\u00a0%` : 'NA',
       sub: `${fmtInt(model.usedVcpu)} / ${fmtInt(model.totalLogicalCores)} pCPU logic · ${fmtInt(model.totalCores)} core × HT ${model.htFactor}x`,
       pct: model.cpuPct, status: getStatusForPct(model.cpuPct, 80, 100) },
-    { label: 'RAM so với ngưỡng overcommit', value: isFinite(model.ramPct) ? `${fmtNum(model.ramPct, 0)}%` : 'NA',
+    { label: 'RAM so với ngưỡng overcommit', value: isFinite(model.ramPct) ? `${fmtNum(model.ramPct, 0)}\u00a0%` : 'NA',
       sub: `${fmtNum(model.usedRamGB, 0)} / ${fmtNum(model.totalRamGB, 0)} GB`, pct: model.ramPct, status: getStatusForPct(model.ramPct, 80, 100) },
     { label: 'Cluster cần đầu tư / mở rộng', value: String(overCount), unit: `/ ${clusters.length} cluster`,
       sub: overCount ? 'CẢNH BÁO hoặc VƯỢT NGƯỠNG' : 'Không cluster nào cần mở rộng' },
-    { label: 'Phát hiện vượt ngưỡng (compliance)', value: String(critCount), unit: `/ ${findings.length} phát hiện`,
+    { label: 'Phát hiện vượt ngưỡng (tuân thủ)', value: String(critCount), unit: `/ ${findings.length} phát hiện`,
       sub: critCount ? 'Xem tab Compliance' : 'Không có mục vượt ngưỡng' },
   ]);
 }
@@ -68,7 +68,7 @@ function renderExecutiveForecastCard(elId, label, forecast, unavailableReason) {
   const isRisk = forecast.daysTo100Pct && forecast.daysTo100Pct <= 180;
   el.classList.toggle('risk', !!isRisk);
   el.innerHTML = `
-    <h3 class="exec-fc-h">${esc(label)} — hiện tại ${fmtNum(forecast.currentPct, 0)}% công suất vật lý</h3>
+    <h3 class="exec-fc-h">${esc(label)} — hiện tại ${fmtNum(forecast.currentPct, 0)}\u00a0% công suất vật lý</h3>
     <p>${esc(forecast.insight)}</p>`;
 }
 
@@ -228,8 +228,8 @@ function recRefsHtml(r) {
   const note = r.refNote || '';
   if (!items.length && !note) return '';
   const more = (refs.total || 0) - items.length;
-  const chips = items.map(it => `<span class="ref-item"><button type="button" class="ref-code" data-code="${esc(it.code)}" title="Mở trang Compliance và lọc theo mã này">${esc(it.code)}</button> ${esc(it.entity)}${it.vcenterKey ? ` (${esc(it.vcenterKey)})` : ''}${refs.compact ? '' : `<span class="ref-metric"> — ${esc(it.metric || it.typeLabel || '')}</span>`}</span>`).join('');
-  const moreHtml = more > 0 ? `<span class="ref-item muted">+${more} mã khác — xem trang Compliance</span>` : '';
+  const chips = items.map(it => `<span class="ref-item"><button type="button" class="ref-code" data-code="${esc(it.code)}" title="Mở trang Phát hiện và lọc theo mã này">${esc(it.code)}</button> ${esc(it.entity)}${it.vcenterKey ? ` (${esc(it.vcenterKey)})` : ''}${refs.compact ? '' : `<span class="ref-metric"> — ${esc(it.metric || it.typeLabel || '')}</span>`}</span>`).join('');
+  const moreHtml = more > 0 ? `<span class="ref-item muted">+${more} mã khác — xem trang Phát hiện</span>` : '';
   return `<div class="rec-refs"><strong>Đối soát:</strong> ${chips}${moreHtml}${note ? `<div class="ref-note">${esc(note)}</div>` : ''}</div>`;
 }
 

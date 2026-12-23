@@ -4,7 +4,7 @@
    says whether one is saved.
    ========================================================= */
 
-const srcState = { items: [], domainTypes: [], editing: null, kind: 'vcenter' };
+const srcState = { items: [], domainTypes: [], editing: null, kind: 'vcenter', keyTyped: false };
 const SRC_DEFAULTS = {
   vcenter: { port: 443, user: 'infra.mon@vsphere.local', title: 'vCenter', label: 'vCenter', hostHint: 'vcenter01.corp.local', nameHint: 'vCenter HCM DC1', keyHint: 'vc-hcm-01' },
   proxmox: { port: 8006, user: '', title: 'cụm Proxmox VE', label: 'Proxmox VE', userLabel: 'Token ID (user@realm!token)',
@@ -203,6 +203,10 @@ function srcZbxWarn(fromUser) {
   if (fromUser && ['zabbix', 'gestioip'].includes(srcState.kind) && ['80', '443'].includes(port.value)) port.value = http ? '80' : '443';
 }
 
+const srcSlug = (name) => uiFold(name).replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 41).replace(/-+$/, '');
+/* The server fills a demo source's host itself. */
+function srcHostRequired() { $('#srcHost').required = !$('#srcDemo').checked; }
+
 function openSourceDialog(kind, item) {
   srcState.kind = kind;
   srcState.editing = item || null;
@@ -261,6 +265,10 @@ function openSourceDialog(kind, item) {
   $('#srcCaPem').value = v.caPem || '';
   $('.src-ca').classList.toggle('hidden', !v.verifySsl);
   $('#srcDemo').checked = !!v.demo;
+  srcState.keyTyped = false;
+  srcHostRequired();
+  $$('#srcForm [aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+  $$('#srcForm .field-error').forEach(el => { if (el.closest('.date-field')) el.hidden = true; else el.remove(); });
   $('#srcExpires').value = v.credentialExpires || '';
   srcState.expiresShown = $('#srcExpires').value;
   srcExpiresNote();
@@ -305,7 +313,7 @@ function bindSourcesPanel() {
     const del = e.target.closest('[data-src-del]');
     if (del) {
       const it = srcState.items.find(i => i.id === Number(del.dataset.srcDel));
-      if (!it || !await uiConfirm(`Xoá kết nối "${it.name}"? Dữ liệu lịch sử đã thu thập vẫn được giữ.`)) return;
+      if (!it || !await uiConfirm(`Xoá kết nối "${it.name}"? Dữ liệu lịch sử đã thu thập vẫn được giữ.`, { okLabel: 'Xoá kết nối' })) return;
       try { await api.sources.deleteSource(it.id); srcSetStatus(`Đã xoá ${it.name}.`); afterSourcesChanged(); }
       catch (err) { srcSetStatus(err.message, true); }
     }
@@ -323,7 +331,7 @@ function bindSourcesPanel() {
     finally { t.disabled = false; }
   });
   $('#btnSrcImportEnv').addEventListener('click', async () => {
-    if (!await uiConfirm('Sao chép mọi vCenter / NetBackup đang khai báo bằng biến môi trường (kèm mật khẩu, API key) vào giao diện? Sau đó có thể xoá các biến VCENTER_i_* / NETBACKUP_i_* khỏi ConfigMap / Secret.')) return;
+    if (!await uiConfirm('Sao chép mọi vCenter / NetBackup đang khai báo bằng biến môi trường (kèm mật khẩu, API key) vào giao diện? Sau đó có thể xoá các biến VCENTER_i_* / NETBACKUP_i_* khỏi ConfigMap / Secret.', { okLabel: 'Sao chép nguồn', danger: false })) return;
     try {
       const r = await api.sources.importEnv();
       srcSetStatus(r.added.length ? `Đã chuyển ${r.added.length} nguồn: ${r.added.join(', ')}.` : 'Không có nguồn mới để chuyển.');
@@ -338,6 +346,7 @@ function bindSourcesPanel() {
   $('#srcVerify').addEventListener('change', e => $('.src-ca').classList.toggle('hidden', !e.target.checked));
   $('#btnSrcTest').addEventListener('click', async () => {
     const btn = $('#btnSrcTest');
+    if (!uiFormValid($('#srcForm'))) return;
     btn.disabled = true;
     srcSetResult('Đang kiểm tra kết nối…', true);
     $('#srcResult').className = 'src-result';
@@ -345,12 +354,20 @@ function bindSourcesPanel() {
       const r = await api.sources.testSource({ body: srcFormPayload() });
       srcSetResult(r.message, r.ok);
       if (srcState.editing) loadSources();
-    } catch (err) { srcSetResult(err.message, false); }
+    } catch (err) { if (!uiFieldError($('#srcForm'), err)) srcSetResult(err.message, false); }
     finally { btn.disabled = false; }
   });
+  $('#srcName').addEventListener('input', () => {          // suggest the code from the name until the user types one
+    if (srcState.editing || srcState.keyTyped) return;
+    const key = $('#srcKey');
+    key.value = srcSlug($('#srcName').value);
+    if (key.getAttribute('aria-invalid')) uiFieldCheck(key);
+  });
+  $('#srcKey').addEventListener('input', () => { srcState.keyTyped = true; });
+  $('#srcDemo').addEventListener('change', srcHostRequired);
   $('#srcForm').addEventListener('submit', async e => {
     e.preventDefault();
-    if (!uiDatesValid($('#srcForm'))) return;
+    if (!uiFormValid($('#srcForm'))) return;
     const btn = $('#btnSrcSave');
     btn.disabled = true;
     try {
@@ -367,7 +384,7 @@ function bindSourcesPanel() {
       } else {
         srcSetStatus(`Đã lưu ${r.name}.`);
       }
-    } catch (err) { srcSetResult(err.message, false); }
+    } catch (err) { if (!uiFieldError($('#srcForm'), err)) srcSetResult(err.message, false); }
     finally { btn.disabled = false; }
   });
 }

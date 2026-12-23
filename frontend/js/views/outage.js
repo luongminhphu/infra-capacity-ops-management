@@ -49,8 +49,8 @@ async function renderOutageView() {
       <div class="out-bar">${outTargetSelect()}
         <button class="btn btn-primary" type="button" data-out-run${p.targets.length ? '' : ' disabled'}><i data-lucide="play"></i>Chạy mô phỏng</button>
         <span class="src-spacer"></span>
-        <button class="btn btn-secondary btn-sm" type="button" data-out-dl="pdf" disabled><i data-lucide="file-text"></i>PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-out-dl="xlsx" disabled><i data-lucide="sheet"></i>Excel</button></div>
+        <button class="btn btn-secondary btn-sm" type="button" data-out-dl="pdf" disabled><i data-lucide="file-text"></i>Báo cáo PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-out-dl="xlsx" disabled><i data-lucide="sheet"></i>Báo cáo Excel</button></div>
       <details class="out-assume" id="outAssume"><summary><i data-lucide="sliders-horizontal"></i>Giả định</summary>
         <div class="form-grid-aligned out-grid">${OUT_NUMS.map(([k, label, min, max, step]) => `<label class="field"><span>${esc(label)}</span>
           <input type="number" min="${min}" max="${max}" step="${step}" data-out-opt="${k}" value="${esc(p.opts[k] || '')}" placeholder="${k === 'restoreMBps' ? 'tự suy' : ''}"></label>`).join('')}
@@ -205,7 +205,7 @@ function outDrawChart(d) {
   const rto = String(d.params.rto).split(',').map(x => parseFloat(x));
   const repair = d.kpi.vmStates.wait_repair || d.kpi.vmStates.lost ? d.params.repairHours : 0;
   const pts = d.timeline.map(t => ({ x: t.minute / 60, y: 100 * t.running / total }));
-  $('#outChartRows').innerHTML = pts.slice(0, 400).map(p => `<tr><th scope="row">${uiNumber(p.x, 1)} giờ</th><td class="num">${uiNumber(p.y, 0)}%</td></tr>`).join('');
+  $('#outChartRows').innerHTML = pts.slice(0, 400).map(p => `<tr><th scope="row">${uiNumber(p.x, 1)} giờ</th><td class="num">${uiNumber(p.y, 0)}\u00a0%</td></tr>`).join('');
   const xmax = Math.max(pts[pts.length - 1].x, rto[0] || 0, rto[1] || 0, repair) * 1.05 || 1;
   pts.push({ x: xmax, y: pts[pts.length - 1].y });
   const mark = (label, x, color) => ({ label, data: [{ x, y: 0 }, { x, y: 100 }], borderColor: color, borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0 });
@@ -215,9 +215,9 @@ function outDrawChart(d) {
   outState.chart = uiChart(canvas, { type: 'line', data: { datasets: sets }, options: {
     responsive: true, maintainAspectRatio: false, parsing: false, interaction: { mode: 'nearest', intersect: false },
     scales: { x: { type: 'linear', min: 0, max: xmax, title: { display: true, text: 'Giờ sau sự cố', color: pal.axis }, ticks: { color: pal.axis }, grid: { color: pal.grid } },
-              y: { min: 0, max: 100, ticks: { color: pal.axis, callback: (v) => `${v}%` }, grid: { color: pal.grid } } },
+              y: { min: 0, max: 100, ticks: { color: pal.axis, callback: (v) => `${v}\u00a0%` }, grid: { color: pal.grid } } },
     plugins: { icoDataTable: false, legend: { labels: { color: pal.text } },
-      tooltip: { callbacks: { label: (c) => c.datasetIndex === 0 ? `${uiNumber(c.parsed.y, 0)}% sau ${uiNumber(c.parsed.x, 1)} giờ` : c.dataset.label } } } } });
+      tooltip: { callbacks: { label: (c) => c.datasetIndex === 0 ? `${uiNumber(c.parsed.y, 0)}\u00a0% sau ${uiNumber(c.parsed.x, 1)} giờ` : c.dataset.label } } } } });
 }
 
 /* ---- events: one delegated handler on the mount (bound once) ---- */

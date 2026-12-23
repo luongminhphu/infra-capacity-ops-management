@@ -49,7 +49,7 @@ function renderLicWhatifResult(r) {
   };
   const capRows = r.capacityAfter.map((a, i) => {
     const b = r.capacityBefore[i];
-    const pct = (v) => isFinite(v) ? `${Math.round(v)}%` : '—';
+    const pct = (v) => isFinite(v) ? `${Math.round(v)}\u00a0%` : '—';
     const ha = (c) => !c.haEligible ? uiTag('1 host') : c.haSurvives ? uiPill('ok', 'AN TOÀN', 'N+1 đạt') : uiPill('crit', 'VƯỢT NGƯỠNG', 'N+1 không đạt');
     return `<tr><td>${uiEntityLink('cluster', a.cluster, a.vcenterKey)}</td><td class="num">${b.hosts} → ${a.hosts}</td><td class="num">${b.vms} → ${a.vms}</td><td class="num">${pct(b.cpuPct)} → <b>${pct(a.cpuPct)}</b></td><td class="num">${pct(b.ramPct)} → <b>${pct(a.ramPct)}</b></td><td class="wrap">${ha(b)} → ${ha(a)}</td></tr>`;
   }).join('');
@@ -66,7 +66,7 @@ function renderLicWhatifResult(r) {
         ${dRow('Chi phí VMware (toàn bộ nhu cầu)', d.vmwareCost, '', true)}${dRow('Chi phí WS Standard', d.wsStandardCost, '', true)}${dRow('Chi phí WS Datacenter', d.wsDatacenterCost, '', true)}
       </tbody></table></div>
       <div><h3 class="lic-h4">Capacity cluster bị ảnh hưởng</h3><div class="table-scroll"><table class="data-table lic-table"><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">VM</th><th class="num">CPU % ngưỡng</th><th class="num">RAM % ngưỡng</th><th>HA N+1</th></tr></thead><tbody>${capRows}</tbody></table></div>
-      <p class="muted-sub">% ngưỡng = overcommit sau kịch bản / overcommit tối đa theo chính sách. &gt;80% cảnh báo, &gt;100% vi phạm.</p></div>
+      <p class="muted-sub">% ngưỡng = overcommit sau kịch bản / overcommit tối đa theo chính sách. &gt;80\u00a0% cảnh báo, &gt;100\u00a0% vi phạm.</p></div>
     </div>
   </section>`;
 }
@@ -92,7 +92,7 @@ function renderLicSnapshots() {
     </tr>`;
   }).join('');
   return `<section class="table-card">
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ảnh chụp đánh giá</div><p class="panel-sub">Mỗi ảnh chụp lưu toàn bộ đầu vào (inventory, override, version rule và tham số, entitlement) cùng kết quả và hash. "Tái lập" chạy lại engine trên đầu vào đã lưu và so hash để chứng minh kết quả tái lập được, độc lập với inventory hiện tại.</p></div>
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ảnh chụp đánh giá</div><p class="panel-sub">Mỗi ảnh chụp lưu toàn bộ đầu vào (inventory, override, version rule và tham số, quyền sử dụng) cùng kết quả và hash. "Tái lập" chạy lại engine trên đầu vào đã lưu và so hash để chứng minh kết quả tái lập được, độc lập với inventory hiện tại.</p></div>
       ${uiIsAdmin() ? '<div class="panel-toolbar"><input id="licSnapTitle" placeholder="Tiêu đề ảnh chụp"><button class="btn btn-primary btn-sm" data-lic-action="snap-save" type="button">Lưu ảnh chụp phạm vi hiện tại</button></div>' : `<span class="muted-sub">${ADMIN_ONLY_NOTE}</span>`}</div>
     <div class="table-scroll"><table class="data-table lic-table"><thead><tr><th class="num">#</th><th>Thời điểm</th><th>Tiêu đề</th><th>Phạm vi</th><th>Kết luận</th><th class="num">VMware core</th><th class="num">Windows Server core</th><th>Hash</th><th></th></tr></thead>
     <tbody>${rows || uiEmptyRow(9, 'Chưa có ảnh chụp nào. Lưu một ảnh chụp trước mỗi đợt mua để đối chiếu sau.')}</tbody></table></div>

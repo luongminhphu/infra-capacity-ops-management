@@ -73,7 +73,7 @@ function bkScheduleEditor() {
   const st = bkState();
   const ed = st.sched;
   if (!ed) {
-    return `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch thủ công / import Excel</div>
+    return `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch thủ công / nhập Excel</div>
       <p class="panel-sub">Mặc định lịch được đọc tự động từ schedule của từng policy NetBackup. Khai báo thủ công khi muốn gom nhiều policy thành một hệ thống, hoặc áp lịch đã duyệt khác với cấu hình NetBackup — lịch thủ công được ưu tiên cho các policy nó bao gồm.</p></div>
       ${uiIsAdmin() ? `<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-bk-action="sched-open"><i data-lucide="calendar-cog"></i>Quản lý lịch thủ công</button></div>` : `<span class="muted-sub">${ADMIN_ONLY_NOTE}</span>`}</div></section>`;
   }
@@ -89,10 +89,10 @@ function bkScheduleEditor() {
     <td><input type="checkbox" data-sched="${i}" data-field="enabled" ${r.enabled ? 'checked' : ''}/></td>
     <td><button class="btn btn-ghost btn-sm" type="button" data-bk-action="sched-del" data-i="${i}">Xoá</button></td></tr>`).join('');
   return `<section class="table-card">
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch thủ công / import Excel</div>
-      <p class="panel-sub">Cột “Policy”: tên policy NetBackup thuộc hệ thống, phân cách bằng dấu phẩy, dùng * cho mẫu tên. Import file theo mẫu HSC-Backup-Management (tên hệ thống, Monday…Sunday, Full Backup, Start time / End Time, Retention): hệ thống đã có giữ nguyên phần gán policy.</p></div>
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch thủ công / nhập Excel</div>
+      <p class="panel-sub">Cột “Policy”: tên policy NetBackup thuộc hệ thống, phân cách bằng dấu phẩy, dùng * cho mẫu tên. Nhập file theo mẫu HSC-Backup-Management (tên hệ thống, Monday…Sunday, Full Backup, Start time / End Time, Retention): hệ thống đã có giữ nguyên phần gán policy.</p></div>
       <div class="panel-toolbar">
-        <label class="btn btn-secondary btn-sm"><i data-lucide="upload"></i>Import Excel<input type="file" accept=".xlsx" data-bk-action="sched-import" hidden/></label>
+        <label class="btn btn-secondary btn-sm"><i data-lucide="upload"></i>Nhập Excel<input type="file" accept=".xlsx" data-bk-action="sched-import" hidden/></label>
         <button class="btn btn-secondary btn-sm" type="button" data-bk-action="sched-add">Thêm hệ thống</button>
         <button class="btn btn-ghost btn-sm" type="button" data-bk-action="sched-close">Đóng</button>
         <button class="btn btn-primary btn-sm" type="button" data-bk-action="sched-save">Lưu lịch</button>

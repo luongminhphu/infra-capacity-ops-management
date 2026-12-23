@@ -17,10 +17,10 @@ async function importSizingFile(file) {
     persistSizing();
     renderSizingVmTable();
     const t = sizingTotals(rows);
-    showValidationBanner(parsed.warnings || [], [`Đã import ${rows.length} dòng (${szNum(t.count)} VM · ${szNum(t.vcpu)} vCPU · ${szGB(t.ram)} RAM · ${szGB(t.disk)} disk) từ "${file.name}"${parsed.sheet ? `, sheet "${parsed.sheet}"` : ''}.`]);
+    showValidationBanner(parsed.warnings || [], [`Đã nhập ${rows.length} dòng (${szNum(t.count)} VM · ${szNum(t.vcpu)} vCPU · ${szGB(t.ram)} RAM · ${szGB(t.disk)} disk) từ "${file.name}"${parsed.sheet ? `, sheet "${parsed.sheet}"` : ''}.`]);
     szShowResult(false); $('#sizingAdjust').classList.add('hidden');
   } catch (err) {
-    showValidationBanner([`Import thất bại: ${err.message}`], []);
+    showValidationBanner([`Nhập thất bại: ${err.message}`], []);
   }
 }
 

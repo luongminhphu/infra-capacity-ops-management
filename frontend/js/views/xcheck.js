@@ -97,7 +97,7 @@ function xcBindActions(root, onDone) {
       if (action === 'ignore') {
         reason = await uiPrompt(`Lý do bỏ qua ${code} (ẩn 90 ngày, tự mở lại khi hết hạn)`, '', { title: 'Bỏ qua phát hiện', okLabel: 'Bỏ qua' });
         if (reason === null) return;
-      } else if (action === 'resolve' && !(await uiConfirm(`Đánh dấu ${code} đã xử lý? Nếu vòng đồng bộ sau vẫn thấy, phát hiện tự mở lại cùng mã.`, { danger: false }))) {
+      } else if (action === 'resolve' && !(await uiConfirm(`Đánh dấu ${code} đã xử lý? Nếu vòng đồng bộ sau vẫn thấy, phát hiện tự mở lại cùng mã.`, { danger: false, okLabel: 'Đánh dấu đã xử lý' }))) {
         return;
       }
       try {
@@ -273,6 +273,12 @@ function xcDraw(mount, dev, fnd) {
 }
 
 /* ---------- Kiểm kê → Tra IP (#/assets/ip) ---------- */
+/* IPv4, optionally /22–/32; anything with ':' is IPv6 and judged by the server. */
+function ipInputOk(v) {
+  if (v.includes(':')) return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(v);
+  return !!m && m.slice(1, 5).every(o => +o <= 255) && (m[5] === undefined || (+m[5] >= 22 && +m[5] <= 32));
+}
 async function renderIpLookupView() {
   const mount = $('#ipLookupMount');
   if (!mount) return;
@@ -281,12 +287,13 @@ async function renderIpLookupView() {
   mount.innerHTML = `<section class="panel">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tra IP</div>
         <p class="panel-sub">Ai đang giữ IP (hoặc cả dải /22 trở xuống), giữ từ khi nào, trước đó là máy nào. Chỉ đọc từ nguồn đã khai, ICO không dò mạng.</p></div></div>
-      <form class="xc-ip-form" id="ipForm">
-        <label class="field"><span>IP hoặc dải mạng</span><input id="ipIn" value="${esc(ip)}" placeholder="10.1.2.3 hoặc 10.1.2.0/24" required maxlength="64"></label>
-        <label class="field"><span>Tại thời điểm</span><input id="ipAt" type="datetime-local"></label>
+      <form class="xc-ip-form" id="ipForm" novalidate>
+        <label class="field"><span>IP hoặc dải mạng</span><input id="ipIn" data-field="ip" value="${esc(ip)}" placeholder="10.1.2.3 hoặc 10.1.2.0/24" required maxlength="64"></label>
+        <label class="field"><span>Tại thời điểm</span><input id="ipAt" data-datetime></label>
         <button class="btn btn-primary btn-sm" type="submit"><i data-lucide="search"></i>Tra</button>
       </form>
       <div id="ipOut"></div></section>`;
+  $('#ipIn').addEventListener('input', (e) => e.target.setCustomValidity(''));
   $('#ipForm').onsubmit = (e) => { e.preventDefault(); ipLookup(); };
   refreshIcons();
   if (ip) ipLookup();
@@ -294,8 +301,9 @@ async function renderIpLookupView() {
 
 async function ipLookup() {
   const out = $('#ipOut');
-  const v = $('#ipIn').value.trim();
-  if (!v) return;
+  const form = $('#ipForm'), v = $('#ipIn').value.trim();
+  $('#ipIn').setCustomValidity(!v || ipInputOk(v) ? '' : 'Nhập IPv4 như 10.1.2.3 hoặc dải từ /22 đến /32.');
+  if (!uiFormValid(form)) return;
   out.innerHTML = uiLoading();
   try {
     if (v.includes('/')) {
@@ -309,5 +317,5 @@ async function ipLookup() {
       <div class="panel-title" role="heading" aria-level="3">${at ? 'Đang giữ tại thời điểm đã chọn' : 'Đang giữ'}</div>
       ${xcIpRowsHtml(r.holders, { empty: at ? 'Không ai giữ IP này tại thời điểm đó.' : 'Không nguồn nào đang báo IP này.' })}
       <div class="panel-title" role="heading" aria-level="3">Lịch sử 13 tháng</div>${xcIpRowsHtml(r.history, { empty: 'Chưa có lịch sử.' })}`;
-  } catch (err) { out.innerHTML = uiError(err.message); }
+  } catch (err) { if (uiFieldError(form, err)) out.innerHTML = ''; else out.innerHTML = uiError(err.message); }
 }

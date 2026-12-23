@@ -18,7 +18,7 @@ function entityFetch(p) {
   return api.entities[`${p.type}Card`]({ query: { name: p.name, vcenter: p.vc } });
 }
 
-const enPct = (v) => (v === null || v === undefined) ? '—' : `${fmtNum(v, 1)}%`;   // one decimal, as on Capacity (MASTER §1.5)
+const enPct = (v) => (v === null || v === undefined) ? '—' : `${fmtNum(v, 1)} %`;   // one decimal, as on Capacity (MASTER §1.5)
 const enVal = (v, suffix = '') => (v === null || v === undefined || v === '') ? '—' : `${typeof v === 'number' ? uiNumber(v, 2) : esc(v)}${suffix}`;   // numbers vi-VN, ≤ 2 decimals
 const enOsName = (os) => { const l = os.label || '', v = os.version || ''; return [v.toLowerCase().startsWith(l.toLowerCase()) ? '' : l, v, os.edition || ''].filter(Boolean).map(esc).join(' ') || '—'; };
 /* Thẻ VM: host Zabbix khớp (d.zabbix, đọc đúng các host đã ghép). Trạng thái interface "không rõ" (chỉ agent chủ động) không tô đỏ. */
@@ -100,6 +100,7 @@ async function renderEntityView() {
   const back = mount.querySelector('[data-en-back]');
   if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = from.href; };
   refreshIcons();
+  enRecent(p, d);
   xcBindActions(mount, () => renderEntityView());   // Đối soát: Bỏ qua… / Đã xử lý
   enTabs(mount, p.tab || 'overview');
   enGraphBind(mount);
@@ -114,6 +115,18 @@ async function renderEntityView() {
     });
   }
   if (ciId && typeof incEventsHtml === 'function') enTimeline(mount, d, ciId);
+}
+
+/* The card just opened goes first in "Vừa mở" of Ctrl K (pref recentEntity, routers/home.py checks its shape). */
+const RECENT_ENTITY_MAX = 8;
+function enRecent(p, d) {
+  if (!d.name) return;
+  const vc = d.vcenterKey || p.vc || '', id = Number(d.id || p.id) || null;
+  const x = { type: p.type, name: String(d.name).slice(0, 120), vc, id: ['ci', 'datastore'].includes(p.type) ? id : null, kind: d.type || p.type,
+    sub: [p.type === 'vm' && (d.ips || [])[0], vc].filter(Boolean).join(' · ').slice(0, 80) };
+  const same = (y) => y.type === x.type && y.name === x.name && y.vc === x.vc && y.id === x.id;
+  const old = uiPrefList('recentEntity');
+  if (!old.length || !same(old[0])) uiSetPref('recentEntity', JSON.stringify([x, ...old.filter(y => !same(y))].slice(0, RECENT_ENTITY_MAX)));
 }
 
 /* L1: the full card of an active CI (retired CI or a failed load keep the registry card). */
@@ -176,7 +189,7 @@ function enTimeline(mount, d, ciId) {
 /* A long card in 4 tabs (Tổng quan · Sự kiện & thay đổi · Cấu hình & tuân thủ · Kiểm kê), by panel heading in one table.
    Sections added later (timeline, health score) take their tab through the same call; an unknown heading stays in Tổng quan. */
 const EN_TABS = [['overview', 'Tổng quan'], ['events', 'Sự kiện & thay đổi'], ['config', 'Cấu hình & tuân thủ'], ['inventory', 'Tài sản & liên kết']];
-const EN_TAB_OF = [[/^(Timeline|Thay đổi|Yêu cầu ServiceDesk)/, 'events'], [/^(Cấu hình|Phát hiện compliance|Dell OME)/, 'config'],
+const EN_TAB_OF = [[/^(Timeline|Thay đổi|Yêu cầu ServiceDesk)/, 'events'], [/^(Cấu hình|Phát hiện tuân thủ|Dell OME)/, 'config'],
   [/^(VM trên|Liên kết|Bảo hành|Thiết bị|Host ảo hoá|Host trong|Volume)/, 'inventory']];
 function enTabs(mount, tab) {
   if (tab && !EN_TABS.some(([k]) => k === tab)) tab = undefined;
@@ -229,10 +242,36 @@ function enSyncParts(d) {
   }
   if (d.type === 'datastore' && d.level) out.push({ lv: d.level, text: `Datastore ${uiLevelWord(d.level)}: ${(d.levelReasons || [])[0] || `đã dùng ${fmtNum(d.capacity.usedPct || 0, 1)} %`}`, meta: `Datastore · ${vc}` });
   if (d.type === 'server' && d.ome && d.ome.level) out.push({ lv: d.ome.level, text: `Dell OME ${uiLevelWord(d.ome.level)}${(d.ome.reasons || [])[0] ? `: ${d.ome.reasons[0]}` : ''}`, meta: 'Máy chủ vật lý' });
-  if (d.type === 'vm') out.push({ meta: `VM · ${vc}` });
+  if (d.type === 'vm') out.push({ meta: `VM · ${vc}` }, ...enVmParts(d));
   if (d.contention && d.contention.level) out.push({ lv: d.contention.level, text: `Nghẽn tài nguyên ${uiLevelWord(d.contention.level)}${(d.contention.reasons || [])[0] ? `: ${d.contention.reasons[0]}` : ''}` });
   const cfg = (d.cfgFindings || []).filter(f => !f.exception);
   if (cfg.length) out.push({ lv: uiWorst(...cfg.map(f => f.level)), text: `${fmtInt(cfg.length)} quy tắc cấu hình chưa đạt` });
+  return out;
+}
+/* Every level the VM card shows in its other blocks, so the conclusion is never better than a mark below it. "Not applicable" marks add nothing. */
+function enVmParts(d) {
+  const out = [], add = (lv, text) => { if (lv && lv !== 'na') out.push({ lv, text }); };
+  const b = d.backup, cv = b && EN_COVER[b.coverage], cl = b && b.client;
+  if (cv || cl) {
+    const st = cl && ['ok', 'warn', 'crit'].includes(cl.status) ? cl.status : '', worse = st && (!cv || uiWorst(cv[0], st) !== cv[0]);
+    add(worse ? st : cv && cv[0], worse ? `Backup ${uiLevelWord(st)}: ${cl.statusLabel || ''}` : cv ? `Backup: ${cv[2].toLowerCase()}` : '');
+  }
+  const ag = d.agents && d.agents.cells ? d.agents : null, inState = (s) => ag.cols.filter(c => (ag.cells[c.code] || {}).state === s).map(c => c.label);
+  if (ag) {
+    [['missing', 'Thiếu agent'], ['stale', 'Agent mất liên lạc:']].forEach(([s, t]) => { if (inState(s).length) add(CMP_CELL[s][2], `${t} ${inState(s).join(', ')}`); });
+    if (inState('ok').length && !inState('missing').length && !inState('stale').length) add('ok', 'Agent tiêu chuẩn đạt');
+  }
+  const s = d.ci && d.ci.sophos;
+  if (s) add(epLevel(s), `Sophos ${uiLevelWord(epLevel(s))}${s.tamper === false ? ': chống gỡ agent tắt' : ''}`);
+  const z = d.zabbix;
+  if (z) {
+    if (z.hosts.some(h => h.available === 'bad')) add('bad', 'Zabbix: interface lỗi');
+    else if (z.monitored) add('ok', 'Zabbix đang giám sát');
+    const disks = (z.disks || []).filter(x => x.level && !x.stale), lv = disks.length ? uiWorst(...disks.map(x => x.level)) : '';
+    if (lv && lv !== 'ok') { const x = disks.find(y => y.level === lv); add(lv, `Phân vùng ${x.fs} đã dùng ${enPct(x.usedPct)}`); }
+  }
+  const sev = (d.findings || []).map(f => (EN_SEV[f.severity] || ['na'])[0]).filter(x => x !== 'na');
+  if (sev.length) add(uiWorst(...sev), `${fmtInt(sev.length)} phát hiện tuân thủ`);
   return out;
 }
 function enVerdict(mount, d) {
@@ -245,7 +284,7 @@ function enVerdictHtml(d, parts) {
   const level = uiWorst(...real.map(p => p.lv)), pulled = real.filter(p => p.lv === level);
   const meta = (parts.find(p => p.meta) || {}).meta || { server: 'Máy chủ vật lý', datastore: 'Datastore', cluster: 'Cluster' }[d.type] || 'Đối tượng';
   const sub = ['events', 'score'].map(k => (parts.find(p => p.key === k) || {}).sub).filter(Boolean).join(' · ');
-  const rest = d.type === 'cluster' ? [] : real.filter(p => p.lv !== level).map(p => p.text);
+  const rest = d.type === 'cluster' ? [] : real.filter(p => p.lv !== level && (d.type !== 'vm' || p.lv !== 'ok')).map(p => p.text);
   const sentence = `${enCap(pulled.map(p => p.text).join('; '))}.`;
   return uiVerdict(level, meta, sentence, [...(level === 'ok' ? [] : rest), ...(d.type === 'cluster' && sub ? [sub] : [])].map(enCap), `Kết luận ${meta.split(' · ')[0].toLowerCase()}`);
 }
@@ -269,7 +308,7 @@ function enEventsPart(t) {
 }
 
 function enFindings(fs) {
-  if (!fs.length) return '<p class="qt-ok">Không có phát hiện compliance.</p>';
+  if (!fs.length) return '<p class="qt-ok">Không có phát hiện tuân thủ.</p>';
   return `<ul class="home-list">${fs.map(f => `<li class="home-item"><div class="home-item-main">${uiPill(...(EN_SEV[f.severity] || ['na', f.severity]))}
     <b>${esc(f.typeLabel)}</b> <span class="muted-sub sr-inline mono">${esc(f.code || '')}</span>
     <p class="home-item-detail">${esc(f.metric || '')} — ${esc(f.recommendation || '')}</p></div></li>`).join('')}</ul>`;
@@ -302,7 +341,7 @@ function entityHostHtml(d) {
     ${enOmeHtml(d.ome)}
     ${enContentionHtml(d.contention)}
     ${enConfigHtml(d.cfgFindings)}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Phát hiện compliance</div>${enFindings(d.findings)}</section>
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Phát hiện tuân thủ</div>${enFindings(d.findings)}</section>
     ${dev}
     <section class="table-card"><div class="panel-title" role="heading" aria-level="2">VM trên host (${esc(d.vms.length)})</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Bật / tắt</th><th class="num">vCPU</th><th class="num">RAM (GB)</th><th>IP</th></tr></thead>
@@ -388,7 +427,7 @@ function entityVmHtml(d) {
     ${enProvisionHtml(d.provision)}
     ${enContentionHtml(d.contention)}
     ${enConfigHtml(d.cfgFindings)}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Phát hiện compliance</div>${enFindings(d.findings)}</section>`;
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Phát hiện tuân thủ</div>${enFindings(d.findings)}</section>`;
 }
 
 /* New-VM requests (đối soát cấp mới) that built this VM: status per line and the points that differ. */
@@ -758,10 +797,9 @@ function palHereFirst(items) {
 
 function palPages(q) {
   const out = [];
-  MENU.forEach(g => g.entries.forEach(en => en.tabs.forEach(([id, , tab]) => {
+  MENU.forEach(g => g.entries.forEach(en => en.tabs.forEach(([id]) => {
     if (!navItemVisible(id)) return;
-    const label = en.tabs.length > 1 ? `${en.label} › ${tab}` : en.label;
-    const it = NAV_ITEMS[id];
+    const label = pageName(id), it = NAV_ITEMS[id];
     if (!q || uiMatchWords(`${label} ${it.label} ${it.title} ${it.desc || ''}`, q)) out.push({ type: 'page', label, sub: g.label || 'ICO', page: id });
   })));
   return out;
@@ -775,13 +813,15 @@ function palActions(q) {
 /* Recently opened spend records (spRecent in spend.js) → palette rows linking to the record; empty box only. */
 const PAL_RECENT_PAGE = { opex: 'spend-opex', capex: 'spend-capex', contract: 'spend-contracts', proposal: 'spend-proposals', payment: 'spend-contracts', docbundle: 'spend-docs' };
 const RECENT_SPEND_MAX = 8;       // = routers/home.py RECENT_SPEND_MAX
-function recentSpendList() {
-  try { const l = JSON.parse(uiPref('recentSpend', '') || '[]'); return Array.isArray(l) ? l.slice(0, RECENT_SPEND_MAX) : []; } catch (err) { return []; }
-}
+const recentSpendList = () => uiPrefList('recentSpend').slice(0, RECENT_SPEND_MAX);
+/* Empty box: pinned pages, then the last objects and spend records opened. */
+const palPinned = () => pinnedPages().map(id => ({ type: 'page', sec: 'Đã ghim', label: pageName(id), sub: '', page: id }));
+const palRecentEntities = () => uiPrefList('recentEntity').slice(0, 6).filter(x => x && x.name)
+  .map(x => ({ type: x.kind, sec: 'Vừa mở', label: x.name, sub: x.sub, entity: { type: x.type, name: x.name, vcenterKey: x.vc, id: x.id } }));
 function palRecent() {
   if (!featureOn('spend') || !spendRoleOk('viewer')) return [];
-  return recentSpendList().map(x => {
-    const it = { type: x.type, label: `${x.code} — ${x.title}`, sub: 'Gần đây' };
+  return recentSpendList().slice(0, 4).map(x => {
+    const it = { type: x.type, sec: 'Vừa mở', label: `${x.code} — ${x.title}`, sub: '' };
     if (x.type === 'item') return { ...it, page: 'spend-item', query: new URLSearchParams({ k: /^CPX-/.test(x.code) ? 'capex' : 'opex', c: x.code }).toString() };
     return PAL_RECENT_PAGE[x.type] ? { ...it, page: PAL_RECENT_PAGE[x.type], query: `code=${encodeURIComponent(x.code)}` } : null;
   }).filter(Boolean);
@@ -796,7 +836,7 @@ function openPalette() {
     dlg.setAttribute('aria-label', 'Tìm kiếm');
     dlg.innerHTML = `<input type="text" id="palInput" autocomplete="off" aria-controls="palList">
       <div class="pal-body"><ul class="pal-list" id="palList" role="listbox"></ul><aside class="pal-preview" id="palPreview"></aside></div>
-      <p class="pal-hint">↑ ↓ chọn · Enter mở · Esc đóng</p>`;
+      <p class="pal-hint">↑ ↓ chọn · Enter mở · Esc đóng · bấm ? ngoài hộp này để xem mọi phím tắt</p>`;
     document.body.appendChild(dlg);
     $('#palPreview').addEventListener('click', palPreviewClick);
     $('#palInput').addEventListener('input', () => { palState.typed = true; palQuery(); });
@@ -810,7 +850,7 @@ function openPalette() {
   palPrev.cache.clear();
   $('#palInput').placeholder = uiWide() ? 'Tìm VM theo tên, IP, hostname — hoặc host, serial, datastore, mã, trang…' : 'Tìm VM, IP, host, serial, trang…';
   $('#palInput').value = '';
-  palShow(palRecent().concat(palHereFirst(palActions('')).concat(palPages('')).slice(0, 12)));
+  palShow(palPinned().concat(palRecentEntities(), palRecent(), palHereFirst(palActions('')).concat(palPages('')).slice(0, 12)));
   dlg.showModal();
   $('#palInput').focus();
 }
@@ -819,14 +859,19 @@ function openPalette() {
 const PAL_MATCH = { ip2: 'IP phụ', hostname: 'hostname' };
 function palSub(it) { return it.type === 'vm' && PAL_MATCH[it.matched] && it.matchedValue ? `${PAL_MATCH[it.matched]} ${it.matchedValue}` : (it.sub || ''); }
 
-function palShow(items, emptyText = 'Không tìm thấy.') {
+const palSection = (it) => it.sec || { page: 'Trang', action: 'Thao tác' }[it.type] || 'Đối tượng và hồ sơ';
+const PAL_NONE = 'Không tìm thấy. Thử một phần tên VM, IP, hostname, serial, mã Opex / hợp đồng, hoặc tên trang.';
+function palShow(items, emptyText = PAL_NONE) {
   palState.items = items; palState.active = 0;
-  $('#palList').innerHTML = items.map((it, i) => `<li class="pal-item${i === 0 ? ' active' : ''}" role="option" data-pal="${i}" aria-selected="${i === 0}">
-      <span class="pal-type">${esc(PAL_TYPE[it.type] || it.type)}</span><span class="pal-label">${esc(it.label)}</span><span class="pal-sub">${esc(palSub(it))}</span></li>`).join('')
+  const plain = (it) => it.type === 'page' || it.type === 'action';      // the group label already says what the row is
+  $('#palList').innerHTML = items.map((it, i) => `${i && palSection(items[i - 1]) === palSection(it) ? '' : `<li class="pal-sec" role="presentation">${esc(palSection(it))}</li>`}
+      <li class="pal-item${i === 0 ? ' active' : ''}${plain(it) ? ' pal-plain' : ''}" role="option" data-pal="${i}" aria-selected="${i === 0}">
+      <span class="pal-type">${plain(it) ? '' : esc(PAL_TYPE[it.type] || EN_CI_TYPE[it.type] || it.type)}</span><span class="pal-label">${esc(it.label)}</span><span class="pal-sub">${esc(palSub(it))}</span></li>`).join('')
     || `<li class="pal-empty">${esc(emptyText)}</li>`;
   palPreview();
 }
 
+const plainSub = (it) => (it.type === 'action' ? '' : palSub(it));
 /* Ctrl K preview (>= 1024 px): the hit's own fields at once, the full VM card after 200 ms on the same row. */
 const palPrev = { timer: null, seq: 0, cache: new Map() };
 function palPreview() {
@@ -835,7 +880,13 @@ function palPreview() {
   clearTimeout(palPrev.timer);
   const seq = ++palPrev.seq;
   const hit = palState.items[palState.active];
-  if (!hit || hit.type !== 'vm' || !hit.entity) { box.innerHTML = '<p class="muted-sub">Chọn một VM để xem nhanh.</p>'; return; }
+  if (!hit) { box.innerHTML = ''; return; }
+  if (hit.type !== 'vm' || !hit.entity) {
+    const page = hit.page || (hit.action && hit.action.page), what = !hit.query && page && NAV_ITEMS[page] ? NAV_ITEMS[page].desc : '';
+    box.innerHTML = `<p class="pal-prev-h">${esc(hit.label)}</p><p class="muted-sub">${esc([plainSub(hit), what].filter(Boolean).join('. ') || PAL_TYPE[hit.type] || '')}</p>
+      <div class="pal-actions"><button class="btn btn-primary btn-sm" type="button" data-pal-open>${hit.type === 'action' ? 'Thực hiện' : 'Mở'}</button></div>`;
+    return;
+  }
   const key = `${hit.entity.vcenterKey}|${hit.entity.name}`;
   const draw = (d, note) => { box.innerHTML = palActionsHtml(hit, d) + (note ? `<p class="muted-sub">${esc(note)}</p>` : '') + vmQuickHtml(d, hit); refreshIcons(); };
   if (palPrev.cache.has(key)) { draw(palPrev.cache.get(key)); return; }
@@ -878,8 +929,8 @@ function palQuery() {
   const raw = $('#palInput').value.trim();
   const q = raw.toLowerCase();
   const local = palActions(q).concat(palPages(q));
-  palShow(local.slice(0, 20));
   clearTimeout(palState.timer);
+  palShow(local.slice(0, 20), q.length < 2 ? undefined : 'Đang tìm…');
   if (q.length < 2) return;
   const seq = ++palState.seq;
   palState.timer = setTimeout(async () => {

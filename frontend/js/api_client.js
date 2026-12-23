@@ -386,6 +386,7 @@
 
   api.incidents = {
     'incidents': _apiFn('GET', '/incidents', [], 'incidents.incidents'),
+    'bulkAck': _apiFn('POST', '/incidents/bulk/ack', [], 'incidents.bulkAck'),
     'reportPdf': _apiFn('GET', '/incidents/report.pdf', [], 'incidents.reportPdf'),
     'reportXlsx': _apiFn('GET', '/incidents/report.xlsx', [], 'incidents.reportXlsx'),
     'incidentStats': _apiFn('GET', '/incidents/stats', [], 'incidents.incidentStats'),

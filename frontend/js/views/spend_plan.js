@@ -37,7 +37,7 @@ async function renderPlanPage() {
   bpBind();
 }
 
-const bpPct = (v) => (v === null || v === undefined) ? '—' : `${v > 0 ? '+' : ''}${uiNumber(v, 1)}%`;
+const bpPct = (v) => (v === null || v === undefined) ? '—' : `${v > 0 ? '+' : ''}${uiNumber(v, 1)}\u00a0%`;
 
 /* Warnings of one line: the pills of the detail and the level glyph of the list row. */
 function bpLineFlags(l, cut) {
@@ -226,7 +226,7 @@ function bpBomHtml(b) {
 }
 
 function bpItemHtml(it, can) {
-  const clusters = (it.clusters || []).map(c => `${c.name}: CPU ${uiNumber(c.cpuPct, 1)} % → ${uiNumber(c.cpuPctAfter, 1)} %, RAM ${uiNumber(c.ramPct, 1)} % → ${uiNumber(c.ramPctAfter, 1)} %, thêm ${c.hostsAdded} host.`);
+  const clusters = (it.clusters || []).map(c => `${c.name}: CPU ${uiNumber(c.cpuPct, 1)}\u00a0% → ${uiNumber(c.cpuPctAfter, 1)}\u00a0%, RAM ${uiNumber(c.ramPct, 1)}\u00a0% → ${uiNumber(c.ramPctAfter, 1)}\u00a0%, thêm ${c.hostsAdded} host.`);
   const why = [...clusters, ...it.why];
   const rows = it.lines.map(l => `<tr><td class="wrap">${esc(l.title)}${l.note ? `<span class="muted-sub bp-detail">${esc(l.note)}</span>` : ''}</td>
     <td>${esc(BP_PRIORITY[l.priority] || '')}</td><td class="num">${spMoney(l.amountNet)}</td><td class="wrap bp-price">${bpPriceCell(l, can)}</td></tr>`).join('');
@@ -376,7 +376,7 @@ function bpEditLine(l) {
       bpRender(); bpMsg('Đã lưu quyết định và làm mới gợi ý.', true);
     } }));
   spOnce('#bpDel', async () => {
-    if (!(await uiConfirm(`Xoá dòng “${l.title}” khỏi kế hoạch?`))) return;
+    if (!(await uiConfirm(`Xoá dòng “${l.title}” khỏi kế hoạch?`, { okLabel: 'Xoá dòng' }))) return;
     try { bpState.plan = await api.spendPlans.deleteLine(p.id, l.id); $('#spDialog').close(); bpRender(); }
     catch (err) { spMsg(err.message); }
   });
@@ -403,7 +403,7 @@ function bpBind() {
     const create = e.target.closest('[data-bp-create]');
     if (create) {
       const y = create.dataset.bpCreate;
-      if (!await uiConfirm(`Tạo bản nháp kế hoạch FY ${y} từ Opex / Capex hiện có? Bản nháp xoá được, chưa gửi đi đâu.`, { danger: false })) return;
+      if (!await uiConfirm(`Tạo bản nháp kế hoạch FY ${y} từ Opex / Capex hiện có? Bản nháp xoá được, chưa gửi đi đâu.`, { danger: false, okLabel: 'Tạo bản nháp' })) return;
       await bpCall(() => api.spendPlans.createPlan({ body: { fiscalYear: Number(y) } }),
         (r) => `Đã lập kế hoạch FY ${y}: ${r.lines.length} dòng gợi ý từ Opex / Capex hiện có.`);
       return;
@@ -441,13 +441,13 @@ function bpBind() {
     if (act) {
       const cmd = act.dataset.bpAct;
       if (cmd === 'delete') {
-        if (!(await uiConfirm('Xoá bản nháp kế hoạch này?'))) return;
+        if (!(await uiConfirm('Xoá bản nháp kế hoạch này?', { okLabel: 'Xoá bản nháp' }))) return;
         try { await api.spendPlans.deletePlan(p.id); bpState.planId = null; await renderPlanPage(); } catch (err) { bpMsg(err.message); }
         return;
       }
       const confirmText = { approve: 'Duyệt kế hoạch này? Bản đã duyệt trước đó của cùng năm (nếu có) sẽ được thay thế.',
         apply: 'Tạo Opex “Dự kiến” / Capex “Nháp” cho các đề xuất mới đang được đưa vào? Đề xuất Opex cần có nhà cung cấp.' }[cmd];
-      if (confirmText && !(await uiConfirm(confirmText))) return;
+      if (confirmText && !(await uiConfirm(confirmText, { okLabel: 'Tiếp tục' }))) return;
       let body = { rowVersion: p.rowVersion };
       if (cmd === 'return') {
         const reason = await uiPrompt('Lý do trả lại (người lập sẽ thấy trong nhật ký):');
@@ -546,7 +546,7 @@ function bpFadRender(body) {
   const unitSel = `<label class="field"><span>Đơn vị của file</span><select data-fad-unit>${pv.unit ? '' : spOpt('', '— Chọn —', '')}${pv.units.map(u => spOpt(u.value, u.label, pv.unit)).join('')}</select></label>`;
   const sum = `<div class="sp-imp-sum">
       <span>${esc(pv.rows.length)} dòng có mã L8 · ${pv.detectedUnit ? `đơn vị phát hiện: ${esc((pv.units.find(u => u.value === pv.detectedUnit) || {}).label)}` : 'Không thấy dòng Đvt — chọn đơn vị'}</span>
-      <span>Số FAD là sau VAT, quy về trước VAT theo VAT của dòng nhận (dòng FAD mới: ${esc(uiNumber(pv.vatPct, 1))} %)</span></div>
+      <span>Số FAD là sau VAT, quy về trước VAT theo VAT của dòng nhận (dòng FAD mới: ${esc(uiNumber(pv.vatPct, 1))}\u00a0%)</span></div>
     <div class="form-grid-aligned">${unitSel}</div>
     <div class="sp-imp-sum"><span>FAD sau quy đổi <b>${spMoney(t.fad)}</b></span><span>Kế hoạch ICO hiện tại <b>${spMoney(t.ico)}</b></span>
       <span>ICO đã nhận số FAD <b>${spMoney(t.icoReceived)}</b></span><span>ICO Opex chưa là đích <b>${spMoney(t.icoOpexOpen)}</b></span></div>

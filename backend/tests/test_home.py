@@ -146,6 +146,19 @@ def test_recent_spend_pref_shape(editor):
     assert put("not json") == "" and put('{"a": 1}') == ""
 
 
+def test_recent_entity_and_pinned_pages_pref_shape(editor):
+    put = lambda k, v: editor.put("/api/me/prefs", json={k: v}).json().get(k)  # noqa: E731
+    rows = [{"type": "vm", "name": f"vm{i}", "vc": "vc1", "kind": "vm", "sub": "10.0.0.1 " + "x" * 90} for i in range(10)]
+    got = json.loads(put("recentEntity", json.dumps(rows)))
+    assert len(got) == 8 and got[0] == {"type": "vm", "name": "vm0", "vc": "vc1", "id": None, "kind": "vm", "sub": "10.0.0.1 " + "x" * 71}
+    odd = [{"type": "evil", "name": "a"}, {"type": "vm"}, {"type": "ci", "name": "C1", "id": "7", "kind": "<b>"}, {"type": "ci", "name": "C2", "id": 7, "kind": "cluster"}, 5]
+    assert [(x["name"], x["id"], x["kind"]) for x in json.loads(put("recentEntity", json.dumps(odd)))] == [("C1", None, "ci"), ("C2", 7, "cluster")]
+    assert put("recentEntity", "not json") == "" and put("recentEntity", '{"a": 1}') == ""
+    pages = ["dashboard", "dashboard", "<x>", 3] + [f"p-{i}" for i in range(20)]
+    assert json.loads(put("pinnedPages", json.dumps(pages))) == ["dashboard"] + [f"p-{i}" for i in range(11)]
+    assert put("pinnedPages", "[]") == ""
+
+
 def test_ops_alerts_sent_once_and_rearmed(monkeypatch):
     monkeypatch.setattr(inbox, "PROVIDERS", [("capacity", inbox.capacity_items, False)])
     db = SessionLocal()

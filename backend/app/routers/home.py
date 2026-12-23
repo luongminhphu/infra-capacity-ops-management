@@ -52,6 +52,10 @@ def _clean_prefs(data: Dict[str, Any]) -> Dict[str, Any]:
         out["listFilter"] = _clean_list_filter(data["listFilter"])
     if isinstance(data.get("recentSpend"), str):                # recently opened spend records (palette "Gần đây"): JSON list
         out["recentSpend"] = _clean_recent_spend(data["recentSpend"])
+    if isinstance(data.get("recentEntity"), str):               # recently opened object cards (Ctrl K "Vừa mở"): JSON list
+        out["recentEntity"] = _clean_recent_entity(data["recentEntity"])
+    if isinstance(data.get("pinnedPages"), str):                # pages pinned to the top of the menu: JSON list of page ids
+        out["pinnedPages"] = _clean_pinned_pages(data["pinnedPages"])
     return out
 
 
@@ -79,14 +83,44 @@ RECENT_SPEND_MAX = 8
 _RECENT_CODE = re.compile(r"[A-Za-z0-9-]{1,30}")
 
 
-def _clean_recent_spend(raw: str) -> str:
+def _json_list(raw: str, cap: int) -> List[Any]:
+    """The JSON list in the first `cap` characters of `raw`, else an empty list."""
     try:
-        d = json.loads(raw[:3000]) if raw else []
+        d = json.loads(raw[:cap]) if raw else []
     except ValueError:
-        return ""
-    clean = [{"type": x["type"], "code": x["code"], "title": str(x.get("title") or "")[:120]} for x in (d if isinstance(d, list) else [])
+        return []
+    return d if isinstance(d, list) else []
+
+
+def _clean_recent_spend(raw: str) -> str:
+    clean = [{"type": x["type"], "code": x["code"], "title": str(x.get("title") or "")[:120]} for x in _json_list(raw, 3000)
              if isinstance(x, dict) and x.get("type") in RECENT_SPEND_TYPES and isinstance(x.get("code"), str) and _RECENT_CODE.fullmatch(x["code"])]
     return json.dumps(clean[:RECENT_SPEND_MAX], ensure_ascii=False) if clean else ""
+
+
+RECENT_ENTITY_TYPES = ("host", "vm", "server", "datastore", "ci")
+RECENT_ENTITY_MAX = 8
+PINNED_PAGES_MAX = 12
+_CI_KIND = re.compile(r"[a-z_]{1,30}")
+_PAGE_ID = re.compile(r"[a-z0-9-]{1,40}")
+
+
+def _clean_recent_entity(raw: str) -> str:
+    """name / vc / id address the card; kind and sub are the words shown beside it."""
+    clean = []
+    for x in _json_list(raw, 3500):
+        if not isinstance(x, dict) or x.get("type") not in RECENT_ENTITY_TYPES or not isinstance(x.get("name"), str) or not x["name"]:
+            continue
+        kind = x.get("kind")
+        clean.append({"type": x["type"], "name": x["name"][:120], "vc": str(x.get("vc") or "")[:64],
+                      "id": x["id"] if type(x.get("id")) is int and x["id"] > 0 else None,
+                      "kind": kind if isinstance(kind, str) and _CI_KIND.fullmatch(kind) else x["type"], "sub": str(x.get("sub") or "")[:80]})
+    return json.dumps(clean[:RECENT_ENTITY_MAX], ensure_ascii=False) if clean else ""
+
+
+def _clean_pinned_pages(raw: str) -> str:
+    clean = list(dict.fromkeys(x for x in _json_list(raw, 1000) if isinstance(x, str) and _PAGE_ID.fullmatch(x)))
+    return json.dumps(clean[:PINNED_PAGES_MAX]) if clean else ""
 
 
 OWNER_SCOPE_KEYS = ("systems", "owners", "departments", "projects", "criticality")

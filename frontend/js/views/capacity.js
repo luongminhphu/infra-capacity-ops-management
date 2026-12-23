@@ -39,7 +39,7 @@ function renderCapacityKpis() {
       label: 'Storage — Đã dùng / Cấp phát', value: `${fmtNum(model.usedStorageGB,0)} / ${fmtNum(model.provStorageGB,0)} <span class="mono kpi-unit">GB</span>`,
       sub: `Còn trống: ${fmtNum(model.freeStorageGB,0)} GB`,
       pct: model.storagePct, status: dsStatus,
-      tip: `Đã dùng ÷ dung lượng đã cấp phát. THEO DÕI từ ${fmtNum(appState.policy.dsWarn, 0)} %, CẢNH BÁO từ ${fmtNum(appState.policy.dsHigh, 0)} %, VƯỢT NGƯỠNG khi quá 100 %.`
+      tip: `Đã dùng ÷ dung lượng đã cấp phát. THEO DÕI từ ${fmtNum(appState.policy.dsWarn, 0)}\u00a0%, CẢNH BÁO từ ${fmtNum(appState.policy.dsHigh, 0)}\u00a0%, VƯỢT NGƯỠNG khi quá 100 %.`
     } : {
       label: 'Storage — không đánh giá', value: 'Quản lý ở tầng SAN dùng chung',
       sub: 'Cấp phát thick làm % đã dùng không phản ánh dung lượng thực. Bật lại trong "Tiêu chí đánh giá".',
@@ -57,7 +57,7 @@ function renderCapacityKpis() {
   const kpis = cards.map(c => ({ label: c.label, valueHtml: c.value, sub: c.sub, pct: c.pct, status: c.status, muted: c.muted, tip: c.tip }));
   const worst = combineStatus(cpuStatus, ramStatus, ...(appState.policy.includeStorage ? [dsStatus] : []));
   const sentence = worst.cls === 'ok' ? 'Capacity an toàn: CPU và RAM còn dưới 80 % ngưỡng overcommit.'
-    : `Capacity ${worst.text.toLowerCase()}: CPU ${fmtNum(model.cpuPct, 0)} %, RAM ${fmtNum(model.ramPct, 0)} % của ngưỡng overcommit.`;
+    : `Capacity ${worst.text.toLowerCase()}: CPU ${fmtNum(model.cpuPct, 0)}\u00a0%, RAM ${fmtNum(model.ramPct, 0)}\u00a0% của ngưỡng overcommit.`;
   box.innerHTML = uiVerdict(worst.cls, 'Overcommit CPU / RAM trong phạm vi', sentence, [], 'Kết luận capacity')   // host / VM counts: KPI strip
     + uiKpiStrip(kpis);
   // The sidebar "Capacity N" counts open inbox items (resource contention): they raise the verdict, and the line under it
@@ -213,8 +213,8 @@ function renderDashboardCharts() {
   const onPct = vms.length ? onCount / vms.length * 100 : 0;
   $('#powerStateBox').innerHTML = vms.length ? `
     <div class="split-bar" role="img" aria-label="${esc(`${onCount} VM bật, ${offCount} VM tắt`)}"><i style="width:${onPct.toFixed(2)}%"></i></div>
-    <dl class="split-legend"><div><dt><span class="sw s1"></span>Đang bật</dt><dd class="num">${fmtInt(onCount)} <small>${fmtNum(onPct, 0)}%</small></dd></div>
-      <div><dt><span class="sw s4"></span>Đang tắt</dt><dd class="num">${fmtInt(offCount)} <small>${fmtNum(100 - onPct, 0)}%</small></dd></div></dl>
+    <dl class="split-legend"><div><dt><span class="sw s1"></span>Đang bật</dt><dd class="num">${fmtInt(onCount)} <small>${fmtNum(onPct, 0)}\u00a0%</small></dd></div>
+      <div><dt><span class="sw s4"></span>Đang tắt</dt><dd class="num">${fmtInt(offCount)} <small>${fmtNum(100 - onPct, 0)}\u00a0%</small></dd></div></dl>
     <p class="sm-legend">${fmtInt(vms.length)} VM trong phạm vi. VM tắt không tính vào CPU / RAM.</p>` : uiEmpty('Chưa có VM trong phạm vi.');
 
   if (showStorage) appState.charts.datastore = uiChart($('#chartDatastore'), {
@@ -297,7 +297,8 @@ function renderComplianceTable() {
         <span class="hm-r"><b>${esc(SEVERITY_LABEL[f.severity])}</b></span>
         <span class="hm-m"><code>${esc(f.code)}</code> · ${esc(f.typeLabel)}${f.ip ? ' · IP ' + esc(f.ip) : ''} · ${esc(f.cluster || '—')}${f.vcenterKey ? ' · ' + esc(f.vcenterKey) : ''}</span></li>`).join('');
   }).join('');
-  list.innerHTML = groups || `<li role="presentation">${uiEmpty('Không có phát hiện nào khớp bộ lọc.')}</li>`;
+  const total = groups ? 0 : buildComplianceFindings().length;
+  list.innerHTML = groups || `<li role="presentation">${total ? uiNoMatch(total, 'data-cap-clear="finding"', 'phát hiện') : uiEmpty('Không có phát hiện nào.')}</li>`;
   // deep link: that finding even when the filters hide it (D7, its sheet stays); else keep the open one while listed, else the first on a wide screen
   cpState.selected = uiListSettle('#complianceList', 'cp', deep || cpState.selected, !deep, keep);
   cpOpen(cpState.selected, !!deep);
@@ -360,7 +361,7 @@ const CP_XLSX_COLS = [['code', 'Mã đối soát'], ['severity', 'Mức'], ['typ
   ['vcenterKey', 'vCenter'], ['metric', 'Chỉ số'], ['recommendation', 'Nên làm gì']];
 function cpExport(btn) {
   const sel = (id) => uiSelectText($(id), { skipEmpty: true });
-  return uiExportList({ btn, filename: 'ICO_Phat_hien_compliance', title: 'Phát hiện compliance', cols: CP_XLSX_COLS,
+  return uiExportList({ btn, filename: 'ICO_Phat_hien_compliance', title: 'Phát hiện tuân thủ', cols: CP_XLSX_COLS,
     rows: cpState.rows.map(f => ({ ...f, severity: SEVERITY_LABEL[f.severity] })),
     notes: [['Tìm', $('#complianceSearch').value.trim()], ['Mức độ', sel('#complianceSeverityFilter')], ['Loại kiểm tra', sel('#complianceTypeFilter')]] });
 }
@@ -395,6 +396,18 @@ function renderComplianceView() {
   if (deep) uiRevealSplit($('#viewCompliance'));
 }
 
+/* "Xoá bộ lọc" of an emptied list (data-cap-clear = finding | host | vm): that list's own filters and the top-bar cluster (it narrows the same rows). */
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-cap-clear]');
+  if (!btn) return;
+  const reset = (...ids) => ids.forEach(id => { const el = $(id); if (el) el.value = el.tagName === 'SELECT' ? 'all' : ''; });
+  if (btn.dataset.capClear === 'host') { appState.hostTableSearch = ''; reset('#hostSearch'); }
+  else if (btn.dataset.capClear === 'vm') { Object.assign(appState, { vmTableSearch: '', vmClusterFilter: 'all', vmStatusFilter: 'all' }); reset('#vmSearch', '#vmClusterFilter', '#vmStatusFilter'); }
+  else { Object.assign(appState.compliance, { search: '', severity: 'all', type: 'all' }); reset('#complianceSearch', '#complianceSeverityFilter', '#complianceTypeFilter'); }
+  reset('#filterCluster');
+  $('#filterCluster').dispatchEvent(new Event('change', { bubbles: true }));   // core.js resets the host and redraws every view
+});
+
 /* ---------- Inventory: Host table ---------- */
 // Rows exactly as the Host table shows them (global filter + search + sort);
 // shared by the renderer and the Excel export so "what you see is what you get".
@@ -415,7 +428,7 @@ function renderHostTable() {
   const rows = getHostTableRows();
   const tbody = $('#hostTable tbody');
   $('#hostRowCount').textContent = `${fmtInt(rows.length)} host`;
-  if (!rows.length) { tbody.innerHTML = `<tr><td colspan="10"><div class="empty-note">Không có host phù hợp.</div></td></tr>`; return; }
+  if (!rows.length) { tbody.innerHTML = uiNoMatchRow(10, appState.hosts.length, 'data-cap-clear="host"', 'host', 'Chưa có host nào.'); return; }
 
   tbody.innerHTML = rows.map(h => `
     <tr>
@@ -464,7 +477,7 @@ function renderVmTable() {
   const rows = getVmTableRows();
   const tbody = $('#vmTable tbody');
   $('#vmRowCount').textContent = `${fmtInt(rows.length)} VM`;
-  if (!rows.length) { tbody.innerHTML = `<tr><td colspan="12"><div class="empty-note">Không có VM phù hợp.</div></td></tr>`; return; }
+  if (!rows.length) { tbody.innerHTML = uiNoMatchRow(12, appState.vms.length, 'data-cap-clear="vm"', 'VM', 'Chưa có VM nào.'); return; }
 
   tbody.innerHTML = rows.map(v => `
     <tr>

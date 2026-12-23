@@ -9,10 +9,10 @@
    ========================================================= */
 
 const SCENARIO_TEMPLATES = [
-  { id:'peakSeason', title:'Mùa cao điểm', desc:'Tăng tải VM 30% (vCPU & RAM) để mô phỏng cao điểm kinh doanh.' },
+  { id:'peakSeason', title:'Mùa cao điểm', desc:'Tăng tải VM 30\u00a0% (vCPU & RAM) để mô phỏng cao điểm kinh doanh.' },
   { id:'drDrill', title:'Diễn tập DR', desc:'Bật toàn bộ VM đang tắt để mô phỏng kích hoạt DR site.' },
   { id:'lostHost', title:'Mất 1 host', desc:'Loại bỏ host lớn nhất khỏi cluster để kiểm tra khả năng chịu lỗi N+1.' },
-  { id:'migration', title:'Di chuyển VM', desc:'Di chuyển 30% VM từ cluster tải cao nhất sang cluster tải thấp nhất.' },
+  { id:'migration', title:'Di chuyển VM', desc:'Di chuyển 30\u00a0% VM từ cluster tải cao nhất sang cluster tải thấp nhất.' },
   { id:'costOpt', title:'Tối ưu chi phí', desc:'Decommission toàn bộ VM idle/tắt lâu để giải phóng tài nguyên.' },
   { id:'expansion', title:'Kế hoạch mở rộng', desc:'Thêm 1 host mới (trung bình cấu hình hiện có) vào cluster mục tiêu.' },
   { id:'hostUpgrade', title:'Nâng cấp host', desc:'Nâng cấp tại chỗ toàn bộ host hiện hữu: RAM ×2, CPU cores giữ nguyên (so sánh với phương án mua host mới).' },
@@ -509,7 +509,7 @@ function runScenarioTemplate(id) {
     const vms = appState.vms.filter(v => inCluster(v, cluster) && v.isPoweredOn);
     const addVms = vms.map(v => ({ ...v, vm: 'PEAK-' + v.vm, vcpu: Math.round(v.vcpu * 0.3), ramGB: v.ramGB * 0.3, diskProvGB: 0, diskUsedGB: 0 }));
     after = modelWithOverrides(cluster, { addVms });
-    title = 'Kịch bản: Mùa cao điểm (+30% tải)';
+    title = 'Kịch bản: Mùa cao điểm (+30\u00a0% tải)';
   } else if (id === 'drDrill') {
     const offVms = appState.vms.filter(v => inCluster(v, cluster) && !v.isPoweredOn);
     const eff = getEffectiveData({});

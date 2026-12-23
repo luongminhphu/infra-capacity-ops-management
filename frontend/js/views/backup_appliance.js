@@ -4,7 +4,9 @@
 
 const BKA_KIND = { appliance: 'Appliance', rbods: 'RBOD', ebods: 'EBOD', jbods: 'JBOD' };
 const BKA_STATE = { ok: 'Đọc bình thường', error: 'Lần đọc gần nhất lỗi', never: 'Chưa đọc lần nào', stale: 'Dữ liệu cũ' };
-const BKA_PROP = { State: 'Trạng thái', Status: 'Chi tiết', Slot: 'Khe', Present: 'Có mặt' };      // what Flex calls a field; the value stays word for word
+const BKA_PROP = { State: 'Trạng thái', Status: 'Chi tiết', Slot: 'Khe', Present: 'Có mặt' };      // what Flex calls a field
+const BKA_WORD = { Failed: 'Lỗi', 'Not Present': 'Không có mặt', Power: 'Nguồn', Network: 'Mạng', Temperature: 'Nhiệt độ' };   // display only; other Flex words stay as sent
+const bkaWord = (s) => BKA_WORD[s] || s;
 const BKA_ISO = /^\d{4}-\d\d-\d\dT/;
 
 function bkaState() {
@@ -18,7 +20,7 @@ const bkaVal = (v) => typeof v === 'string' && BKA_ISO.test(v) ? bkDate(v) : esc
 
 function bkaCell(c, type, idx) {
   const lv = c.level || 'na', word = c.level ? (UI_LEVELS[c.level] || UI_LEVELS.info)[1] : 'Chưa biết';
-  return `<button type="button" class="bka-cell is-${lv}" data-bka-comp="${idx}" aria-label="${esc(`${type} ${c.id}: ${c.state || '—'} (${word})`)}" title="${esc(`${type} ${c.id}: ${c.state || '—'}`)}">
+  return `<button type="button" class="bka-cell is-${lv}" data-bka-comp="${idx}" aria-label="${esc(`${bkaWord(type)} ${c.id}: ${bkaWord(c.state) || '—'} (${word})`)}" title="${esc(`${bkaWord(type)} ${c.id}: ${bkaWord(c.state) || '—'}`)}">
     <span class="hm-lv lv-${lv}" aria-hidden="true"></span><span class="bka-cell-id">${esc(c.id)}</span></button>`;
 }
 
@@ -27,7 +29,7 @@ function bkaCell(c, type, idx) {
 function bkaGrid(n, g) {
   if (!n.enclosures.length) return n.hwError ? '' : uiNote('Chưa có dữ liệu linh kiện của node này — không phải là phần cứng ổn.', 'warn');
   return `<div class="bka-encl-list">${n.enclosures.map(e => `<div class="bka-encl"><div class="bka-encl-h">${esc(BKA_KIND[e.kind] || e.kind)}${e.id && e.id !== e.kind ? ` ${esc(e.id)}` : ''}</div>
-    ${e.types.map(t => `<div class="bka-type"><div class="bka-type-h">${esc(t.type)} <span class="muted-sub">${uiNumber(t.components.length)}</span></div>
+    ${e.types.map(t => `<div class="bka-type"><div class="bka-type-h">${esc(bkaWord(t.type))} <span class="muted-sub">${uiNumber(t.components.length)}</span></div>
       <div class="bka-cells">${t.components.map(c => { g.comps.push({ c, type: t.type, node: n.name }); return bkaCell(c, t.type, g.comps.length - 1); }).join('')}</div></div>`).join('')}</div>`).join('')}</div>`;
 }
 
@@ -45,7 +47,7 @@ function bkaNode(n, g) {
 
 function bkaCapBar(c) {
   const scale = Math.max(100, c.allocatedPct), left = 100 / scale * 100, over = c.allocatedPct > 100;
-  const label = over ? `${uiNumber(c.allocatedPct, 1, 1)} % — vượt dung lượng vật lý ${uiNumber(c.allocatedPct - 100, 1, 1)} điểm %` : `${uiNumber(c.allocatedPct, 1, 1)} %`;
+  const label = over ? `${uiNumber(c.allocatedPct, 1, 1)}\u00a0% — vượt dung lượng vật lý ${uiNumber(c.allocatedPct - 100, 1, 1)} điểm %` : `${uiNumber(c.allocatedPct, 1, 1)}\u00a0%`;
   return `<div class="bka-bar" role="img" aria-label="${esc(`Đã cấp phát ${label}`)}"><span class="bka-bar-fill is-${c.level}" style="width:${Math.min(left, c.allocatedPct / scale * 100)}%"></span>
     ${over ? `<span class="bka-bar-over" style="left:${left}%;width:${(c.allocatedPct - 100) / scale * 100}%"></span>` : ''}<span class="bka-bar-limit" style="left:${left}%" title="Dung lượng vật lý"></span></div>
     <p class="bka-bar-t">${uiLevelPill(c.level)} <b>${esc(label)}</b></p>`;
@@ -83,9 +85,9 @@ function bkaCapacity(s) {
     { label: 'Còn trống', valueHtml: `<span class="${c.availableBytes < 0 ? 'tone-crit' : ''}">${bkaBytes(c.availableBytes)}</span>` }, { label: 'Dự trữ', value: bkaBytes(c.reservedBytes) }]);
   const vols = c.volumes.map(v => `<tr><td>${esc(v.instance || '—')}</td><td>${esc(v.type || '—')}</td><td>${esc(v.name || '—')}</td><td class="mono">${esc(v.mount || '—')}</td>
     <td class="num">${bkaBytes(v.sizeBytes)}</td><td>${v.immutable ? uiTag('Immutable') : '—'}</td></tr>`);
-  const pools = s.nbuPools ? bkaTable(['Disk pool', 'Loại', 'Đã dùng / tổng', 'Đã dùng', 'HWM', 'Trạng thái'], s.nbuPools.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.type || '—')}</td>
-    <td class="num">${bkaBytes(p.usedBytes)} / ${bkaBytes(p.totalBytes)}</td><td class="num">${p.usedPct === null ? '—' : `${uiNumber(p.usedPct, 1, 1)} %`}</td>
-    <td class="num">${p.highWaterPct === null ? '—' : `${uiNumber(p.highWaterPct, 0)} %`}</td><td>${esc(p.state || '—')}</td></tr>`), 'NetBackup chưa có disk pool.') : uiNote(s.nbuNote);
+  const pools = s.nbuPools ? bkaTable(['Disk pool', 'Loại', 'Đã dùng / tổng', 'Đã dùng', 'Ngưỡng dừng ghi', 'Trạng thái'], s.nbuPools.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.type || '—')}</td>
+    <td class="num">${bkaBytes(p.usedBytes)} / ${bkaBytes(p.totalBytes)}</td><td class="num">${p.usedPct === null ? '—' : `${uiNumber(p.usedPct, 1, 1)}\u00a0%`}</td>
+    <td class="num">${p.highWaterPct === null ? '—' : `${uiNumber(p.highWaterPct, 0)}\u00a0%`}</td><td>${esc(p.state || '—')}</td></tr>`), 'NetBackup chưa có disk pool.') : uiNote(s.nbuNote);
   return `<div class="kpi-strip-wrap">${kpis}</div>${bkaCapBar(c)}${bkaTrend(c)}
     <div class="sp-h">Volume theo instance</div><p class="muted-sub">${esc(c.note)}</p>${bkaTable(['Instance', 'Loại', 'Tên', 'Mount', 'Dung lượng cấp phát', 'Bảo vệ'], vols, 'Chưa có volume.')}
     <div class="sp-h">Disk pool NetBackup cùng domain</div>${pools}`;
@@ -130,9 +132,9 @@ function bkaGroups(groups) {
 }
 
 function bkaPoolRows(pools) {
-  return bkaTable(['Disk pool', 'Đã dùng', 'HWM', 'Trạng thái', 'Tới HWM'], pools.map(p => {
+  return bkaTable(['Disk pool', 'Đã dùng', 'Ngưỡng dừng ghi', 'Trạng thái', 'Tới ngưỡng dừng ghi'], pools.map(p => {
     const f = p.fill || {};
-    return `<tr><td>${esc(p.name)}</td><td class="num">${p.usedPct == null ? '—' : `${uiNumber(p.usedPct, 1, 1)} %`}</td><td class="num">${p.highWaterPct == null ? '—' : `${uiNumber(p.highWaterPct, 0)} %`}</td>
+    return `<tr><td>${esc(p.name)}</td><td class="num">${p.usedPct == null ? '—' : `${uiNumber(p.usedPct, 1, 1)}\u00a0%`}</td><td class="num">${p.highWaterPct == null ? '—' : `${uiNumber(p.highWaterPct, 0)}\u00a0%`}</td>
       <td>${esc(p.state || '—')}</td><td>${p.overHwm ? 'Đã vượt' : f.daysToHwm == null ? '—' : `${uiNumber(f.daysToHwm, 0)} ngày${f.dateHwm ? ` (${uiDateTime(f.dateHwm, 'date')})` : ''}`}</td></tr>`;
   }), 'Node chưa dùng disk pool nào trong 7 ngày.');
 }
@@ -152,7 +154,7 @@ function bkaAnalysis(s) {
 
 function bkaBody(d, g) {
   if (!d.sources.length) {
-    return `<div class="empty-state">Chưa có nguồn Flex Appliance. Thêm ở <a href="#/settings/sources" data-nav-link="set-sources">Cài đặt → Kết nối nguồn dữ liệu</a> (bật DEMO để chạy thử).</div>`;
+    return `<div class="empty-state">Chưa có nguồn Flex Appliance. Thêm ở <a href="#/settings/sources" data-nav-link="set-sources">Cài đặt → Nguồn dữ liệu</a> (bật DEMO để chạy thử).</div>`;
   }
   const s = d.sources.find(x => x.key === g.source) || d.sources[0];
   g.source = s.key;
@@ -160,8 +162,8 @@ function bkaBody(d, g) {
   const pick = d.sources.length > 1 ? `<label class="field"><span>Nguồn</span><select id="bkaSource">${d.sources.map(x => `<option value="${esc(x.key)}"${x.key === s.key ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : `<b>${esc(s.name)}</b>`;
   const bar = `<div class="bka-bar-top">${pick}${uiLevelPill(s.level)}<span class="muted-sub">${esc(BKA_STATE[s.state] || s.state)}${s.lastOkAt ? ` · đọc lúc ${bkDate(s.lastOkAt)}` : ''}</span></div>
     ${s.state === 'error' ? uiNote(`Lỗi đọc: ${s.lastError || ''}`, 'crit') : ''}${s.note ? uiNote(s.note) : ''}`;
-  const dl = `<span class="bka-dl"><button class="btn btn-secondary btn-sm" type="button" data-bka-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-bka-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></span>`;
+  const dl = `<span class="bka-dl"><button class="btn btn-secondary btn-sm" type="button" data-bka-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-bka-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button></span>`;
   return `${uiListPage({ verdict: bkaVerdict(s), title: 'Vấn đề', sub: 'Mỗi dòng là một lý do mức không phải AN TOÀN. Bấm một dòng để xem việc cần làm và dòng thời gian.', actions: dl, bar, split: bkaIssues(s, g) })}
     ${bkaAnalysis(s)}
     ${bkaSection('Sơ đồ phần cứng', 'Mỗi ô là một linh kiện Flex báo về; vị trí ô không phải vị trí khe vật lý. Bấm một ô để xem chi tiết.', s.nodes.map(n => bkaNode(n, g)).join('') || uiNote('Chưa đọc được node nào.', 'warn'))}
@@ -229,7 +231,7 @@ function bkaOpenComp(i) {
   const c = x.c, props = Object.entries(c.props || {});
   const dlg = uiDialog('bkaCompDlg', { title: `${x.node} · ${x.type} ${c.id}`, narrow: true });
   const raw = (v) => `<span class="mono">${esc(v || '—')}</span>`;      // what Flex answered, word for word
-  dlg.body.innerHTML = `<p>${c.level ? uiLevelPill(c.level) : uiPill('na', 'Chưa biết')}</p>${bkaKv([['Node', esc(x.node)], ['Trạng thái do Flex báo', raw(c.state)], ['Chi tiết do Flex báo', raw(c.status)],
+  dlg.body.innerHTML = `<p>${c.level ? uiLevelPill(c.level) : uiPill('na', 'Chưa biết')}</p>${bkaKv([['Node', esc(x.node)], ['Trạng thái do Flex báo', raw(bkaWord(c.state))], ['Chi tiết do Flex báo', raw(bkaWord(c.status))],
     ['Từ khi', c.since ? bkDate(c.since) : '—'], ...props.map(p => [BKA_PROP[p[0]] || p[0], raw(p[1])])])}
     ${c.level === 'ok' || c.level === null ? '' : '<p class="muted-sub">Lỗi đã hết sẽ không còn dấu ở mức linh kiện; lịch sử mức của node nằm ở Vận hành → Sự cố.</p>'}`;
   dlg.open();

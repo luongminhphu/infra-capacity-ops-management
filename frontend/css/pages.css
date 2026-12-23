@@ -280,7 +280,7 @@
 #loginScreen.hidden{display:none !important;}
 .login-card{width:min(380px,92vw);padding:var(--space-6) var(--space-5);background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-lg);}
 .login-card .brand-mark{width:40px;height:40px;margin-bottom:var(--space-4);}
-.login-card h2{font-size:20px;line-height:28px;margin-bottom:var(--space-1);}
+.login-card h1{font-size:20px;line-height:28px;margin-bottom:var(--space-1);}
 .login-card p.lead{color:var(--text-secondary);font-size:var(--fs-caption);line-height:var(--lh-caption);margin-bottom:var(--space-5);}
 .login-field{margin-bottom:var(--space-3);}
 .login-field label{display:block;font-size:var(--fs-caption);color:var(--text-secondary);font-weight:var(--fw-medium);margin-bottom:var(--space-1);}

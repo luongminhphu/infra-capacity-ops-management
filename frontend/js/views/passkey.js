@@ -153,12 +153,16 @@ async function pkMyDialog() {
     } catch (err) { uiSetStatus('#pkMsg', pkError(err), 'error'); add.disabled = false; }
   };
   dlg.querySelectorAll('[data-pk-del]').forEach(b => { b.onclick = async () => {
-    if (!(await uiConfirm('Xoá passkey này? Thiết bị đó sẽ không đăng nhập được nữa.'))) return;
+    if (!(await uiConfirm('Xoá passkey này? Thiết bị đó sẽ không đăng nhập được nữa.', { okLabel: 'Xoá passkey' }))) return;
     try { await pkWithReauth(() => api.auth.deleteMyPasskey(b.dataset.pkDel), true); pkMyDialog(); }
     catch (err) { uiSetStatus('#pkMsg', err.message, 'error'); }
   }; });
   ui.open();
 }
+
+const AUTH_MODE_TEXT = { local: 'Chỉ tài khoản cục bộ', entra: 'Chỉ Microsoft Entra ID', both: 'Cục bộ và Microsoft Entra ID' };
+const AUTH_METHOD_TEXT = { passkey: 'Chỉ passkey', password: 'Chỉ mật khẩu', both: 'Passkey hoặc mật khẩu' };
+const authText = (map, v) => esc(map[v] ? `${map[v]} (${v})` : v);
 
 /* ---------- Cài đặt → Đăng nhập & bảo mật (admin) ---------- */
 let authSettingsAt = 0;
@@ -175,7 +179,7 @@ async function renderAuthSettings(force) {
   const kv = (k, v) => `<div class="sp-dl-item"><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
   mount.innerHTML = `
     <dl class="sp-dl">
-      ${kv('Chế độ đăng nhập (AUTH_MODE)', esc(st.authMode))}${kv('Tài khoản cục bộ (AUTH_LOCAL_METHOD)', esc(st.localMethod))}
+      ${kv('Chế độ đăng nhập (AUTH_MODE)', authText(AUTH_MODE_TEXT, st.authMode))}${kv('Tài khoản cục bộ (AUTH_LOCAL_METHOD)', authText(AUTH_METHOD_TEXT, st.localMethod))}
       ${kv('Entra ID', uiTag(st.entraEnabled ? 'Đang bật' : 'Tắt'))}
       ${kv('URL ngoài (PUBLIC_URL)', esc(st.publicUrl || '—'))}${kv('Redirect URI', esc(st.redirectUri || '—'))}
       ${kv('Tên miền passkey (RP ID)', esc(st.rpId || '—'))}${kv('Tài khoản break-glass', esc((st.breakglass || []).join(', ') || '—'))}
@@ -183,7 +187,7 @@ async function renderAuthSettings(force) {
       ${kv('Request vừa rồi', esc(`${st.request.scheme}://${st.request.host || ''} · IP ${st.request.clientIp || '—'}${st.request.forwardedHost ? ' · X-Forwarded-Host ' + st.request.forwardedHost : ''}`))}
     </dl>
     <div class="sp-h">Kiểm tra cấu hình</div>
-    <ul class="home-list">${st.checks.map(c => `<li class="home-item"><div class="home-item-main">${uiLevelPill(c.ok ? 'ok' : 'warn')} ${esc(c.text)}${c.fix ? `<span class="muted-sub">${esc(c.fix)}</span>` : ''}</div></li>`).join('')}</ul>
+    <ul class="home-list">${st.checks.map(c => `<li class="home-item"><div class="home-item-main">${c.na ? uiTag('Chưa khai URL ngoài') : uiLevelPill(c.ok ? 'ok' : 'warn')} ${esc(c.text)}${c.fix ? `<span class="muted-sub">${esc(c.fix)}</span>` : ''}</div></li>`).join('')}</ul>
     <details class="sp-history"><summary>Cấu hình Microsoft Entra Application Proxy</summary><div class="ap-guide">
       <ol>
         <li>Entra admin center → <b>Enterprise applications → New application → On-premises application</b>. Internal URL: địa chỉ nội bộ của ICO (vd <code>http://ico.internal:8000/</code>); External URL: <code>https://ico-&lt;tenant&gt;.msappproxy.net/</code> hoặc tên miền riêng + chứng chỉ.</li>
@@ -262,7 +266,7 @@ async function renderUsersSettings(force) {
         <ul class="home-list">${r.items.map(p => `<li class="home-item"><div class="home-item-main">${esc(p.name)} · tạo ${esc(spTimeSafe(p.createdAt))} · dùng ${esc(p.lastUsedAt ? spTimeSafe(p.lastUsedAt) : '—')}
           <button class="btn btn-ghost btn-sm btn-danger" type="button" data-au-revoke="${esc(p.id)}">Thu hồi</button></div></li>`).join('')}</ul></div>`;
       $('#auInvite').querySelectorAll('[data-au-revoke]').forEach(x => { x.onclick = async () => {
-        if (!(await uiConfirm('Thu hồi passkey này? Thiết bị đó không đăng nhập được nữa.'))) return;
+        if (!(await uiConfirm('Thu hồi passkey này? Thiết bị đó không đăng nhập được nữa.', { okLabel: 'Thu hồi passkey' }))) return;
         try { await api.adminUsers.revokePasskey(id, x.dataset.auRevoke);
           await renderUsersSettings(true); msg('Đã thu hồi passkey.'); } catch (err) { msg(err.message, 'error'); }
       }; });

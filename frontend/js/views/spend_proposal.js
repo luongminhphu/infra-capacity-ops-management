@@ -283,7 +283,7 @@ async function ppOpenDetail(code, note, focus) {
     catch (err) { spMsg(err.message); }
   });
   spOnce('#ppDelete', async () => {
-    if (!await uiConfirm(`Xoá ${p.code} và file tờ trình? Thao tác được ghi nhật ký.`)) return;
+    if (!await uiConfirm(`Xoá ${p.code} và file tờ trình? Thao tác được ghi nhật ký.`, { okLabel: 'Xoá tờ trình' })) return;
     try {
       await api.spendProposals.deleteProposal(p.code);
       spCloseDialog();
@@ -352,7 +352,7 @@ async function ppRenderAdmin(mount) {
     const t = (s) => e.target.closest(s);
     let b;
     try {
-      if ((b = t('[data-tpl-del]')) && await uiConfirm('Xoá mẫu này?')) { await api.spendProposals.deleteTemplate(b.dataset.tplDel); return rerender(); }
+      if ((b = t('[data-tpl-del]')) && await uiConfirm('Xoá mẫu này?', { okLabel: 'Xoá mẫu' })) { await api.spendProposals.deleteTemplate(b.dataset.tplDel); return rerender(); }
       if ((b = t('[data-rec-add]'))) { mount.querySelector(`[data-rec-kind="${b.dataset.recAdd}"] .pp-rec-rows`).insertAdjacentHTML('beforeend', ppRecRow(recipients.roles, {})); return refreshIcons(); }
       if ((b = t('[data-rec-del]'))) { b.closest('.pp-rec-row').remove(); return; }
       if ((b = t('[data-rec-save]'))) {

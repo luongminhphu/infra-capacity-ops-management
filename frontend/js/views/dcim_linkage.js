@@ -51,7 +51,7 @@ function dlRender() {
   const cover = d.coverage.map(c => {
     const miss = c.applicable - c.yes;
     return `<tr><th scope="row">${esc(c.label)}</th><td class="num">${fmtInt(c.yes)} / ${fmtInt(c.applicable)}</td>
-      <td class="dl-bar">${c.pct == null ? '—' : `<span class="bar dl-meter" aria-hidden="true"><span style="width:${Math.min(100, Math.max(0, c.pct))}%"></span></span><span class="num">${fmtNum(c.pct, 1)} %</span>`}</td>
+      <td class="dl-bar">${c.pct == null ? '—' : `<span class="bar dl-meter" aria-hidden="true"><span style="width:${Math.min(100, Math.max(0, c.pct))}%"></span></span><span class="num">${fmtNum(c.pct, 1)}\u00a0%</span>`}</td>
       <td class="num">${miss ? `<button class="btn btn-ghost btn-sm" type="button" data-dl-filter="${esc(c.key)}">Thiếu ${fmtInt(miss)}</button>` : '—'}</td></tr>`;
   }).join('');
   mount.innerHTML = `${verdict}

@@ -30,8 +30,8 @@
         <rect x="3" y="14" width="7" height="7" rx="1.4"></rect><rect x="14" y="14" width="7" height="7" rx="1.4"></rect>
       </svg>
     </div>
-    <h2>Infra Capacity Ops Management</h2>
-    <p class="lead">Đăng nhập để theo dõi capacity, backup, compliance và license của hạ tầng.</p>
+    <h1>Infra Capacity Ops Management</h1>
+    <p class="lead">Đăng nhập để theo dõi capacity, backup, tuân thủ và license của hạ tầng.</p>
     <div id="loginError" role="alert"></div>
     <p class="login-hint hidden" id="loginEntraHint">Tài khoản công ty (Microsoft Entra ID) — đăng nhập một lần, theo chính sách MFA của công ty.</p>
     <a class="btn btn-primary btn-sso hidden" id="btnLoginEntra" href="/api/auth/oidc/login">
@@ -110,7 +110,11 @@
     <header class="topbar">
       <div class="topbar-title">
         <span class="eyebrow" id="pageGroup"></span>
-        <div class="topbar-h1"><h1 id="pageTitle">Capacity</h1><span id="pageInfo"></span></div>
+        <div class="topbar-h1"><h1 id="pageTitle">Capacity</h1><span id="pageInfo"></span>
+          <span class="page-tools" id="pageTools" hidden>
+            <button class="btn icon-btn" id="btnPin" type="button" aria-pressed="false" aria-label="Ghim trang này" title="Ghim trang này lên đầu menu"><i data-lucide="pin"></i></button>
+            <button class="btn icon-btn" id="btnPageGuide" type="button" data-open-guide aria-label="Hướng dẫn trang này" title="Hướng dẫn trang này"><i data-lucide="book-open"></i></button>
+          </span></div>
       </div>
       <div class="topbar-actions">
         <button class="btn btn-secondary btn-sm topbar-search" id="btnSearch" type="button" title="Tìm kiếm (Ctrl + K)"><i data-lucide="search"></i><span>Tìm</span><kbd>Ctrl K</kbd></button>
@@ -134,7 +138,7 @@
     <div class="topbar-scope" id="topbarScope" aria-label="Phạm vi dữ liệu">
       <span class="scope-label"><i data-lucide="filter"></i>Phạm vi</span>
       <button class="btn btn-secondary btn-sm scope-toggle" id="scopeToggle" type="button" aria-expanded="false" aria-controls="topbarScope"><i data-lucide="filter"></i><span id="scopeToggleText">Phạm vi</span></button>
-      <select id="vcenterSelect" title="Chọn vCenter" data-scope="vcenter"></select>
+      <select id="vcenterSelect" title="Chọn vCenter" aria-label="vCenter" data-scope="vcenter"></select>
       <select id="filterCluster" data-scope="cluster" aria-label="Phạm vi: cluster"><option value="all">Tất cả cluster</option></select>
       <select id="filterHost" data-scope="host" aria-label="Phạm vi: host"><option value="all">Tất cả host</option></select>
       <button class="btn btn-secondary btn-sm owner-scope-btn" id="ownerScopeBtn" type="button" data-scope="owner" title="Lọc theo hệ thống / owner / phòng ban / dự án"><i data-lucide="users"></i><span id="ownerScopeBtnText">Owner</span></button>
@@ -298,11 +302,11 @@
 
         <section class="panel">
           <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Phát hiện compliance</div><p class="panel-sub">Host CPU / RAM vượt ngưỡng, overcommit cluster, VM idle / tắt lâu / cấp dư vCPU. Mỗi phát hiện có mã đối soát dùng chung với báo cáo PDF.</p></div>
+            <div><div class="panel-title" role="heading" aria-level="2">Phát hiện tuân thủ</div><p class="panel-sub">Host CPU / RAM vượt ngưỡng, overcommit cluster, VM idle / tắt lâu / cấp dư vCPU. Mỗi phát hiện có mã đối soát dùng chung với báo cáo PDF.</p></div>
             <div class="panel-toolbar">
               <div class="search-box">
                 <i data-lucide="search"></i>
-                <input type="text" id="complianceSearch" aria-label="Tìm phát hiện compliance" placeholder="Tìm theo mã đối soát, tên, cluster, host...">
+                <input type="text" id="complianceSearch" aria-label="Tìm phát hiện tuân thủ" placeholder="Tìm theo mã đối soát, tên, cluster, host...">
               </div>
               <select id="complianceSeverityFilter" aria-label="Lọc theo mức độ">
                 <option value="all">Mọi mức độ</option>
@@ -326,7 +330,7 @@
           </div>
           <!-- pages/danh-sach.md: findings list → detail (was a 7-column table) -->
           <div class="hm-split hm-sheet cp-split" id="complianceSplit" data-sel-param="code">
-            <div class="hm-list"><ul class="hm-rows" id="complianceList" role="listbox" tabindex="0" aria-label="Phát hiện compliance, nhóm theo mức độ"></ul>
+            <div class="hm-list"><ul class="hm-rows" id="complianceList" role="listbox" tabindex="0" aria-label="Phát hiện tuân thủ, nhóm theo mức độ"></ul>
               <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span id="complianceRowCount"></span></p></div>
             <div class="hm-detail" id="complianceDetail" aria-live="polite"></div>
           </div>
@@ -338,7 +342,7 @@
       <section id="viewInventory" class="view-section hidden">
         <section class="table-card">
           <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Host</div><p class="panel-sub">Toàn bộ ESXi host đã import hoặc đồng bộ, kèm mức sử dụng.</p></div>
+            <div><div class="panel-title" role="heading" aria-level="2">Host</div><p class="panel-sub">Toàn bộ ESXi host đã nhập hoặc đồng bộ, kèm mức sử dụng.</p></div>
             <div class="panel-toolbar">
               <div class="search-box">
                 <i data-lucide="search"></i>
@@ -362,13 +366,13 @@
 
         <section class="table-card">
           <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">VM</div><p class="panel-sub">Toàn bộ VM đã import hoặc đồng bộ, kèm trạng thái và mức sử dụng disk.</p></div>
+            <div><div class="panel-title" role="heading" aria-level="2">VM</div><p class="panel-sub">Toàn bộ VM đã nhập hoặc đồng bộ, kèm trạng thái và mức sử dụng disk.</p></div>
             <div class="panel-toolbar">
               <div class="search-box">
                 <i data-lucide="search"></i>
                 <input type="text" id="vmSearch" aria-label="Tìm VM hoặc IP" placeholder="Tìm VM, IP...">
               </div>
-              <select id="vmClusterFilter" title="Lọc VM theo cluster">
+              <select id="vmClusterFilter" title="Lọc VM theo cluster" aria-label="Lọc VM theo cluster">
                 <option value="all">Mọi cluster</option>
               </select>
               <select id="vmStatusFilter" aria-label="Lọc VM theo trạng thái">
@@ -450,10 +454,10 @@
         </section>
         <section class="table-card">
           <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Danh sách VM yêu cầu</div><p class="panel-sub">Team Dev cung cấp danh sách máy chủ ảo cho dự án mới (số lượng, vCPU, RAM, Disk). Nhập trực tiếp vào bảng hoặc import file Excel/CSV theo mẫu; từ tổng nhu cầu này hệ thống tính số host vật lý cần mua.</p></div>
+            <div><div class="panel-title" role="heading" aria-level="2">Danh sách VM yêu cầu</div><p class="panel-sub">Team Dev cung cấp danh sách máy chủ ảo cho dự án mới (số lượng, vCPU, RAM, Disk). Nhập trực tiếp vào bảng hoặc nhập file Excel/CSV theo mẫu; từ tổng nhu cầu này hệ thống tính số host vật lý cần mua.</p></div>
             <div class="panel-toolbar">
               <input type="file" id="sizingFile" accept=".xlsx,.xlsm,.csv,.txt" hidden>
-              <button class="btn btn-secondary btn-sm" id="btnSizingImport" type="button" title="Đọc file .xlsx hoặc .csv: cột Tên VM, Số lượng, vCPU, RAM (GB), Disk (GB), Ghi chú"><i data-lucide="upload"></i>Import Excel/CSV</button>
+              <button class="btn btn-secondary btn-sm" id="btnSizingImport" type="button" title="Đọc file .xlsx hoặc .csv: cột Tên VM, Số lượng, vCPU, RAM (GB), Disk (GB), Ghi chú"><i data-lucide="upload"></i>Nhập Excel/CSV</button>
               <button class="btn btn-secondary btn-sm" id="btnSizingTemplate" type="button">Tải file mẫu</button>
               <button class="btn btn-secondary btn-sm" id="btnSizingSample" type="button">Nạp ví dụ</button>
               <button class="btn btn-secondary btn-sm" id="btnSizingAddRow" type="button"><i data-lucide="plus"></i>Thêm dòng</button>
@@ -537,7 +541,7 @@
               <div class="sim-actions">
                 <button class="btn btn-primary" id="btnSizingRun" type="button">Tính sizing</button>
                 <details class="finding-filter-dropdown" id="sizingPdfDropdown">
-                  <summary class="btn btn-secondary" title="PDF báo cáo tư vấn sizing (đầy đủ, có biểu đồ) hoặc tờ trình tóm tắt để đính kèm">Xuất PDF đề xuất <i data-lucide="chevron-down"></i></summary>
+                  <summary class="btn btn-secondary" title="PDF báo cáo tư vấn sizing (đầy đủ, có biểu đồ) hoặc tờ trình tóm tắt để đính kèm">Báo cáo PDF đề xuất <i data-lucide="chevron-down"></i></summary>
                   <div class="finding-filter-panel planning-panel sz-pdf-panel">
                     <div class="planning-panel-title">Mức chi tiết</div>
                     <label class="sz-radio"><input type="radio" name="szPdfDetail" value="full" checked> <span><b>Báo cáo tư vấn đầy đủ</b> <span class="muted-sub">(mặc định)</span><br><span class="muted-sub">Trang bìa, mục lục, phân tích workload, so sánh đa tiêu chí, thiết kế chi tiết, độ nhạy, dự báo, TCO, rủi ro &amp; lộ trình — kèm biểu đồ.</span></span></label>
@@ -590,7 +594,7 @@
                     <p class="logo-upload-hint hidden" id="szPdfStatus" role="status" aria-live="polite"></p>
                   </div>
                 </details>
-                <button class="btn btn-secondary" id="btnSizingExport" type="button" title="Xuất Excel dạng dashboard: KPI, biểu đồ, so sánh phương án, rủi ro & khuyến nghị, độ nhạy, dự báo, danh sách VM (dùng thông tin tài liệu &amp; logo trong mục Xuất PDF)"><i data-lucide="download"></i>Xuất Excel</button>
+                <button class="btn btn-secondary" id="btnSizingExport" type="button" title="Xuất Excel dạng dashboard: KPI, biểu đồ, so sánh phương án, rủi ro & khuyến nghị, độ nhạy, dự báo, danh sách VM (dùng thông tin tài liệu &amp; logo trong mục Báo cáo PDF đề xuất)"><i data-lucide="download"></i>Báo cáo Excel</button>
                 <button class="btn btn-secondary hidden" id="btnSizingAi" type="button" data-ai-act="sizing" data-ai-gate="sizing_narrative" title="AI diễn giải phương án, rủi ro và câu hỏi cho khách hàng (số liệu giữ nguyên)">AI nhận định</button>
               </div>
               <div id="sizingAiOut" class="ai-out" aria-live="polite"></div>
@@ -623,7 +627,7 @@
               <p class="logo-upload-hint">Để trống cores/RAM: node mới lấy theo host lớn nhất của từng cluster. Điều kiện đủ năng lực: ≤ mục tiêu % ngưỡng overcommit và vẫn ≤ 100% khi mất 1 host (N+1). Phạm vi vCenter / Owner lấy theo thanh phạm vi phía trên.</p>
               <div class="sim-actions">
                 <button class="btn btn-primary" id="btnPlanPreview" type="button"><i data-lucide="play"></i>Xem kết quả</button>
-                <button class="btn btn-secondary" id="btnExportPdfPlan" type="button"><i data-lucide="file-text"></i>Tạo báo cáo PDF</button>
+                <button class="btn btn-secondary" id="btnExportPdfPlan" type="button"><i data-lucide="file-text"></i>Báo cáo PDF</button>
               </div>
               <div id="planningResult" class="planning-result" aria-live="polite"></div>
             </div>
@@ -751,7 +755,7 @@
                 </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Báo cáo Kỹ thuật</div>
-                    <p class="report-card-desc">Chi tiết host, cluster, phát hiện compliance, xu hướng và phụ lục biến động VM để đội vận hành đối soát.</p></div>
+                    <p class="report-card-desc">Chi tiết host, cluster, phát hiện tuân thủ, xu hướng và phụ lục biến động VM để đội vận hành đối soát.</p></div>
 
                   <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                     <label class="field"><span>Tiêu chí Storage</span><select data-opt="tech.storage"><option value="setting">Theo cài đặt hiện tại</option><option value="1">Có đánh giá Storage</option><option value="0">Không đánh giá Storage</option></select></label>
@@ -770,7 +774,7 @@
                 </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Dữ liệu tổng hợp &amp; phát hiện</div>
-                    <p class="report-card-desc">Một file CSV gồm host, VM và phát hiện compliance (kèm mã đối soát) để xử lý tiếp bằng công cụ khác.</p></div>
+                    <p class="report-card-desc">Một file CSV gồm host, VM và phát hiện tuân thủ (kèm mã đối soát) để xử lý tiếp bằng công cụ khác.</p></div>
                   <div class="report-card-actions"><button class="btn btn-secondary btn-sm" type="button" data-report="cap-csv"><i data-lucide="download"></i>CSV</button></div>
                 </article>
               </div>
@@ -813,8 +817,8 @@
                     <p class="report-card-desc">Trước khi bảo trì host, cluster hoặc datastore: VM bị ảnh hưởng (kèm IP), sức chứa còn lại, backup, sự cố đang mở, cửa sổ trùng, người nhận và ô ký duyệt cho CAB.</p>
                     <details class="rpt-opts"><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                       <label class="field"><span>Mục tiêu</span><input type="text" data-opt="prechange.target" placeholder="host:vCenter:tên"></label>
-                      <label class="field"><span>Từ</span><input type="datetime-local" data-opt="prechange.from"></label>
-                      <label class="field"><span>Đến</span><input type="datetime-local" data-opt="prechange.to"></label>
+                      <label class="field"><span>Từ</span><input data-datetime data-opt="prechange.from"></label>
+                      <label class="field"><span>Đến</span><input data-datetime data-opt="prechange.to"></label>
                       <p class="rpt-opt-note">Mục tiêu: host, cluster hoặc datastore (loại:vCenter:tên). Để trống khung giờ: 22:00 ngày mai đến 02:00 hôm sau (giờ Việt Nam).</p>
                     </details></div>
                   <div class="report-card-actions">
@@ -1058,7 +1062,7 @@
                 </article>
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Mẫu nhập liệu Sizing</div>
-                    <p class="report-card-desc">File Excel mẫu để khách hàng / dự án điền danh sách VM, sau đó import ở trang Sizing.</p></div>
+                    <p class="report-card-desc">File Excel mẫu để khách hàng / dự án điền danh sách VM, sau đó nhập ở trang Sizing.</p></div>
                   <div class="report-card-actions"><button class="btn btn-secondary btn-sm" type="button" data-report="sizing-template"><i data-lucide="download"></i>Excel mẫu</button></div>
                 </article>
               </div>
@@ -1073,7 +1077,7 @@
               <div class="report-grid">
                 <article class="report-card">
                   <div class="report-card-body"><div class="report-card-title">Tổng quan license theo cluster</div>
-                    <p class="report-card-desc">Tóm tắt nhu cầu license VMware per-core và Windows Server, so với entitlement và rule đang áp dụng.</p></div>
+                    <p class="report-card-desc">Tóm tắt nhu cầu license VMware per-core và Windows Server, so với quyền sử dụng và rule đang áp dụng.</p></div>
                   <details class="rpt-opts" data-rpt-lic-opts><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
                     <label class="field"><span>Dữ liệu (PDF)</span><select data-opt="lic.snapshot" id="rptLicSnapshot"><option value="">Hiện tại (theo phạm vi đang chọn)</option></select></label>
                     <p class="rpt-opt-note">Snapshot: kết quả đã lưu tại một thời điểm, xuất đúng như lúc lưu để đối chiếu.</p>
@@ -1447,7 +1451,7 @@
             <p class="panel-sub">Dùng khi chưa có kết nối nguồn: chỉ nằm trên màn hình này, không ghi vào lịch sử.</p>
             <div class="settings-form settings-form-2">
               <div class="field">
-                <span class="field-label" id="hostFileL">Import host thủ công</span>
+                <span class="field-label" id="hostFileL">Nhập host thủ công</span>
                 <label class="dropzone dropzone-sm" data-ui-drop="Chọn file host" aria-labelledby="hostFileL">
                   <input type="file" id="hostFile" accept=".csv,.json,.txt" class="sr-only">
                   <i data-lucide="upload" aria-hidden="true"></i>
@@ -1456,7 +1460,7 @@
                 </label>
               </div>
               <div class="field">
-                <span class="field-label" id="vmFileL">Import VM thủ công</span>
+                <span class="field-label" id="vmFileL">Nhập VM thủ công</span>
                 <label class="dropzone dropzone-sm" data-ui-drop="Chọn file VM" aria-labelledby="vmFileL">
                   <input type="file" id="vmFile" accept=".csv,.json,.txt" class="sr-only">
                   <i data-lucide="upload" aria-hidden="true"></i>
@@ -1477,7 +1481,7 @@
                 <button class="btn btn-ghost btn-sm" type="button" data-src-close aria-label="Đóng"><i data-lucide="x"></i></button></div>
               <div class="src-grid">
                 <div class="field"><label for="srcName">Tên hiển thị</label><input id="srcName" required maxlength="128" placeholder="Tên dễ nhận biết, vd vCenter HCM DC1"></div>
-                <div class="field"><label for="srcKey">Mã nguồn (không đổi được)</label><input id="srcKey" required maxlength="41" placeholder="chữ thường, số, gạch ngang, vd vc-hcm-01" pattern="[a-z0-9][a-z0-9-]+"></div>
+                <div class="field"><label for="srcKey">Mã nguồn</label><input id="srcKey" required maxlength="41" placeholder="chữ thường, số, gạch ngang, vd vc-hcm-01" pattern="[a-z0-9][a-z0-9\-]+"><span class="field-help">Chữ thường, số, gạch ngang. Không đổi được sau khi lưu.</span></div>
                 <div class="field"><label for="srcHost">Máy chủ (FQDN hoặc IP)</label><input id="srcHost" placeholder="vcenter01.corp.local" autocomplete="off"></div>
                 <div class="field"><label for="srcPort">Cổng</label><input id="srcPort" type="number" min="1" max="65535"></div>
                 <div class="field src-up"><label for="srcUser">Tài khoản chỉ đọc</label><input id="srcUser" autocomplete="off" placeholder="infra.mon@vsphere.local"></div>

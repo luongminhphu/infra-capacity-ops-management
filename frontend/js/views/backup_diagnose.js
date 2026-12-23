@@ -126,7 +126,7 @@ function bkdHeatDraw() {
 
 function bkdBody(d) {
   const t = d.totals, sc = d.scattered;
-  const kpis = uiKpiStrip([{ label: 'Job (leaf)', value: uiNumber(t.leafJobs) }, { label: 'Job lỗi', valueHtml: `<span class="${t.failed ? 'tone-crit' : ''}">${uiNumber(t.failed)}</span>` },
+  const kpis = uiKpiStrip([{ label: 'Job thật (không tính job cha)', value: uiNumber(t.leafJobs) }, { label: 'Job lỗi', valueHtml: `<span class="${t.failed ? 'tone-crit' : ''}">${uiNumber(t.failed)}</span>` },
     { label: 'Client lỗi', value: uiNumber(t.failedClients) }]);
   const diag = d.diagnoses.length ? d.diagnoses.map(x => bkdItem(x)).join('')
     : (t.failed ? uiNote('Không có cụm lỗi bất thường — xem mục lỗi rải rác bên dưới.') : uiEmpty('Không có job lỗi trong ngày'));
@@ -144,8 +144,8 @@ function bkdBody(d) {
 
 function bkdToolbar(g) {
   return `<div class="bkd-bar"><label class="field"><span>Ngày</span><input id="bkdDay" data-date value="${esc(g.day)}" min="${uiTodayVn(-BKD_MAX_DAYS)}" max="${uiTodayVn()}"></label>
-    <button class="btn btn-secondary btn-sm" type="button" data-bkd-dl="xlsx"><i data-lucide="sheet"></i>Excel</button>
-    <button class="btn btn-primary btn-sm" type="button" data-bkd-dl="pdf"><i data-lucide="file-text"></i>PDF</button></div>`;
+    <button class="btn btn-secondary btn-sm" type="button" data-bkd-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-bkd-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button></div>`;
 }
 
 function bkDiagnose() {

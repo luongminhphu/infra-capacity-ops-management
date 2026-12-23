@@ -50,36 +50,44 @@ async function renderMaintenanceView() {
   const local = (offsetH) => uiLocalInput(new Date(Date.now() + offsetH * 3600e3).toISOString());
   mount.innerHTML = `${d.canManage ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Khai cửa sổ bảo trì</div>
       <p class="panel-sub">Trong khung giờ này, cảnh báo của đối tượng trong phạm vi được giữ nguyên (không gửi mới, không báo “Đã hết”); sự cố vẫn ghi lại nhưng không tính vào SLA.</p>
-      <form class="mw-form" id="mwForm">
+      <form class="mw-form" id="mwForm" novalidate>
         <label class="field"><span>Tên</span><input id="mwTitle" maxlength="255" required placeholder="Nâng firmware cụm PROD-A"></label>
         <label class="field"><span>Phạm vi</span><select id="mwScope">${Object.entries(MW_SCOPE).map(([k, t]) => `<option value="${k}"${k === 'system' ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
-        <label class="field" id="mwSysF"><span>Hệ thống</span><select id="mwSys">${systems.map(s => `<option value="${esc(s.id)}">${esc(s.code)} — ${esc(s.name)}</option>`).join('')}</select></label>
+        <label class="field" id="mwSysF"><span>Hệ thống</span><select id="mwSys" required>${systems.map(s => `<option value="${esc(s.id)}">${esc(s.code)} — ${esc(s.name)}</option>`).join('')}</select></label>
         <label class="field hidden" id="mwCiF"><span>Mã CI</span><input id="mwCi" type="number" min="1" placeholder="số ở địa chỉ thẻ đối tượng"></label>
-        <label class="field"><span>Bắt đầu</span><input id="mwStart" type="datetime-local" required value="${local(1)}"></label>
-        <label class="field"><span>Kết thúc</span><input id="mwEnd" type="datetime-local" required value="${local(3)}"></label>
+        <label class="field"><span>Bắt đầu</span><input id="mwStart" data-datetime required value="${local(1)}"></label>
+        <label class="field"><span>Kết thúc</span><input id="mwEnd" data-datetime required value="${local(3)}"></label>
         <label class="field mw-note"><span>Ghi chú</span><input id="mwNote" maxlength="500"></label>
         <button class="btn btn-primary btn-sm" type="submit">Lưu</button>
       </form><p class="src-result" id="mwMsg" role="status"></p></section>` : ''}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Lịch bảo trì</div>${mwCalendarHtml(d.items)}</section>
+    ${d.items.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lịch bảo trì</div>${mwCalendarHtml(d.items)}</section>` : ''}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Cửa sổ bảo trì (60 ngày qua và sắp tới)</div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Cửa sổ bảo trì"><table class="data-table">
+      ${rows ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Cửa sổ bảo trì"><table class="data-table">
         <thead><tr><th>Tên</th><th>Phạm vi</th><th>Thời gian</th><th>Trạng thái</th><th>Người khai</th>${d.canManage ? '<th></th>' : ''}</tr></thead>
-        <tbody>${rows || uiEmptyRow(d.canManage ? 6 : 5, 'Chưa có cửa sổ bảo trì nào.')}</tbody></table></div></section>`;
+        <tbody>${rows}</tbody></table></div>` : uiEmpty('Chưa có cửa sổ bảo trì nào.')}</section>`;
   const scope = $('#mwScope');
   if (scope) {
-    scope.onchange = () => { $('#mwSysF').classList.toggle('hidden', scope.value !== 'system'); $('#mwCiF').classList.toggle('hidden', scope.value !== 'ci'); };
+    scope.onchange = () => {
+      $('#mwSysF').classList.toggle('hidden', scope.value !== 'system'); $('#mwCiF').classList.toggle('hidden', scope.value !== 'ci');
+      $('#mwSys').required = scope.value === 'system'; $('#mwCi').required = scope.value === 'ci';
+    };
+    uiDateAfter($('#mwStart'), $('#mwEnd'));
+    $('#mwEnd').setAttribute('data-min-msg', 'Kết thúc phải sau Bắt đầu: chọn giờ muộn hơn.');
     $('#mwForm').onsubmit = async (e) => {
       e.preventDefault();
+      const form = e.target, end = $('#mwEnd-txt');
+      if (!uiFormValid(form)) return;
+      if ($('#mwEnd').value <= $('#mwStart').value) { end.setCustomValidity('Kết thúc phải sau Bắt đầu: chọn giờ muộn hơn.'); end.focus(); end.reportValidity(); return; }
       const body = { title: $('#mwTitle').value.trim(), scope: scope.value, note: $('#mwNote').value.trim(),
         startsAt: uiIsoFromLocal($('#mwStart').value), endsAt: uiIsoFromLocal($('#mwEnd').value),
         scopeId: scope.value === 'system' ? Number($('#mwSys').value) : scope.value === 'ci' ? Number($('#mwCi').value) : null };
-      try { await api.sla.createWindow({ body }); renderMaintenanceView(); }
-      catch (err) { uiSetStatus($('#mwMsg'), err.message, 'error'); }
+      try { await api.sla.createWindow({ body }); uiToast(`Đã lưu cửa sổ bảo trì ${body.title}.`); renderMaintenanceView(); }
+      catch (err) { if (!uiFieldError(form, err)) uiSetStatus($('#mwMsg'), err.message, 'error'); }
     };
   }
   mount.querySelectorAll('[data-mw-del]').forEach(b => {
     b.onclick = async () => {
-      if (!(await uiConfirm('Xoá cửa sổ bảo trì này? Cảnh báo trong khung giờ đó sẽ được xử lý như bình thường ở vòng sau.'))) return;
+      if (!(await uiConfirm('Xoá cửa sổ bảo trì này? Cảnh báo trong khung giờ đó sẽ được xử lý như bình thường ở vòng sau.', { okLabel: 'Xoá cửa sổ' }))) return;
       try { await api.sla.deleteWindow(b.dataset.mwDel); renderMaintenanceView(); }
       catch (err) { uiAlert(err.message); }
     };
@@ -95,22 +103,25 @@ async function renderSlaView() {
   let d;
   try { d = await api.sla.slaReport({ query: { month: slaState.month || undefined } }); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const rows = d.items.map(r => `<tr><td><b>${esc(r.code)}</b> ${esc(r.name)}</td><td>${esc(r.criticality ?? '—')}</td>
-      <td class="num">${esc(uiNumber(r.availability))} %</td><td class="num">${esc(uiNumber(r.target))} %</td><td>${uiLevelPill(r.level)}</td>
+      <td class="num">${esc(uiNumber(r.availability, 3))}\u00a0%</td><td class="num">${esc(uiNumber(r.target, 2))}\u00a0%</td><td>${uiLevelPill(r.level)}</td>
       <td class="num">${esc(uiNumber(r.downtimeMinutes))}</td><td class="num">${esc(uiNumber(r.maintenanceMinutes))}</td></tr>`).join('');
   const now = new Date(Date.now() + 7 * 3600e3);
   const months = Array.from({ length: 12 }, (_, i) => { const t = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)); return t.toISOString().slice(0, 7); });
-  mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}
+  const loose = d.summary.outside, breach = d.summary.breach;
+  const verdict = uiVerdict(!d.summary.systems ? 'info' : breach ? 'bad' : 'ok', `tháng ${d.month}`,
+    !d.summary.systems ? 'Chưa có hệ thống nào để tính SLA.' : breach ? `${uiNumber(breach)} / ${uiNumber(d.summary.systems)} hệ thống dưới mục tiêu khả dụng.` : `Cả ${uiNumber(d.summary.systems)} hệ thống đạt mục tiêu khả dụng.`,
+    loose ? [`${uiNumber(loose)} sự cố VƯỢT NGƯỠNG đang mở không thuộc hệ thống nào, nên không tính vào SLA.`] : [], 'Kết luận SLA',
+    loose ? '<a class="inline-link" href="#/incidents?level=crit">Xem mọi sự cố VƯỢT NGƯỠNG đang mở</a>' : '');
+  mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${verdict}
     ${uiKpiStrip([{ label: 'Hệ thống', value: uiNumber(d.summary.systems), sub: `tháng ${d.month}` },
       { label: 'Dưới mục tiêu', value: uiNumber(d.summary.breach), sub: 'độ khả dụng < mục tiêu', status: d.summary.breach ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined }])}
-    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">SLA hệ thống — tháng ${esc(d.month)}</div>
-      <p class="panel-sub">Gián đoạn = sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới, trừ cửa sổ bảo trì.
-        SLA chỉ trừ thời gian sự cố VƯỢT NGƯỠNG ngoài cửa sổ bảo trì; sự cố mức thấp hơn không trừ, nên một hệ thống có thể còn 100 % dù có sự cố khác.
-        Mục tiêu theo mức quan trọng: ${Object.entries(d.targets).map(([k, v]) => `mức ${k} ${uiNumber(v)} %`).join(' · ')}.</p></div>
+    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">SLA hệ thống — tháng ${esc(d.month)} ${uiInfo(`Gián đoạn = sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới, trừ cửa sổ bảo trì. Sự cố mức thấp hơn không trừ, nên một hệ thống có thể còn 100 % dù có sự cố khác. Mục tiêu theo mức quan trọng: ${Object.entries(d.targets).map(([k, v]) => `mức ${k} ${uiNumber(v)} %`).join(' · ')}.`, 'Cách tính SLA')}</div></div>
       <div class="panel-toolbar"><select id="slaMonth" aria-label="Tháng">${months.map(m => `<option value="${m}"${m === (slaState.month || months[0]) ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select>
         ${uiXlsxButton('data-sla-xlsx', d.items.length)}</div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="SLA hệ thống"><table class="data-table">
         <thead><tr><th>Hệ thống</th><th>Mức</th><th class="num">Khả dụng</th><th class="num">Mục tiêu</th><th>Trạng thái</th><th class="num">Gián đoạn (phút)</th><th class="num">Bảo trì (phút)</th></tr></thead>
         <tbody>${rows || uiEmptyRow(7, 'Chưa có hệ thống nào.')}</tbody></table></div></section>`;
+  refreshIcons();
   const xl = mount.querySelector('[data-sla-xlsx]');
   xl.onclick = () => uiExportList({ btn: xl, filename: `ICO_SLA_he_thong_${d.month}`, title: 'SLA hệ thống',
     cols: [{ key: 'system', label: 'Hệ thống' }, { key: 'criticality', label: 'Mức' }, { key: 'availability', label: 'Khả dụng (%)' }, { key: 'target', label: 'Mục tiêu (%)' },

@@ -15,7 +15,19 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 
 **Phạm vi.** Dải *Phạm vi* ngay dưới tab chọn vCenter, cluster, host (Backup: máy chủ backup và kỳ thống kê). Số liệu, báo cáo PDF / Excel đều theo phạm vi đang chọn. Trên điện thoại, bấm nút *Phạm vi* để mở.
 
-**Phím tắt.** `Ctrl K` tìm host, VM, IP, serial hoặc trang. `J` / `K` chuyển dòng trong danh sách, `Enter` mở, `Esc` đóng. Bấm `?` để xem đủ phím.
+**Phím tắt.** `Ctrl K` tìm host, VM, IP, serial hoặc trang; ô còn trống thì liệt kê trang đã ghim và những thẻ vừa mở. `J` / `K` chuyển dòng trong danh sách, `Enter` mở, `Esc` đóng. `G` rồi một chữ mở thẳng một trang (`G` `B` là Backup). Bấm `?` để xem đủ phím.
+
+**Ghim trang.** Nút ghim cạnh tên trang đưa trang đang xem lên đầu menu và đầu hộp `Ctrl K`. Bấm lần nữa để bỏ ghim. Tối đa 12 trang, lưu theo tài khoản.
+
+**Việc hay làm**
+
+- Tìm một VM khi chỉ biết IP hoặc hostname: `Ctrl K`, gõ IP; hoặc [Tra IP](#/assets/ip).
+- Biết vì sao backup lỗi đêm qua: [Chẩn đoán lỗi](#/backup/diagnose).
+- Kiểm tra trước khi bảo trì một host: [Kiểm tra trước thay đổi](#/incidents/prechange), rồi khai [Cửa sổ bảo trì](#/incidents/maintenance).
+- Tìm tủ còn chỗ cho máy mới: [Sơ đồ & tủ](#/dcim/racks), khung *Tìm chỗ đặt máy*.
+- Lấy lại dung lượng: [Dọn rác hệ thống](#/owners/reclaim).
+- Gán owner cho VM chưa có: [VM chưa có owner](#/owners/unowned).
+- Xuất báo cáo cho lãnh đạo: [Trung tâm báo cáo](#/docs).
 
 **Khi gặp lỗi.** Hộp lỗi nói nguyên nhân và có nút đi tiếp (*Thử lại*, *Tải lại trang*, về danh sách). Lỗi máy chủ kèm *Mã yêu cầu*: gửi mã này cho quản trị viên để tra nhật ký.
 
@@ -27,7 +39,7 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 2. Inbox gom mọi việc cần làm của các trang (capacity, sức khoẻ, backup, cấu hình, chi phí…), nhóm theo mức.
 3. Chọn một việc (`J` / `K`): khung bên phải nói chuyện gì xảy ra, nên làm gì, và nút sang trang chi tiết.
 4. Xong thì bấm *Đánh dấu xong* (`E`). Chưa xử lý được ngay thì *Ẩn 7 ngày* (`H`). Thông báo dưới màn hình có nút *Hoàn tác*.
-5. Việc có *Sự cố #N* đang mở: đánh dấu xong sẽ hỏi trước, với 3 lựa chọn: *Đóng cả sự cố* (Enter, kèm ghi chú nguyên nhân), *Chỉ đánh dấu xong* (sự cố vẫn mở cho người khác) hoặc *Huỷ* (không đổi gì).
+5. Việc có *Sự cố #N* đang mở: đánh dấu xong sẽ hỏi trước, với 3 lựa chọn: *Chỉ đánh dấu xong* (Enter, sự cố vẫn mở cho người khác), *Đóng cả sự cố* (kèm ghi chú nguyên nhân) hoặc *Huỷ* (không đổi gì).
 
 **Giao việc.** Bấm *Giao việc* rồi chọn người; người đó thấy việc ở chế độ xem *Giao cho tôi*.
 
@@ -77,6 +89,7 @@ Các tab chia 3 nhóm: *Theo dõi*, *Lưu trữ & thiết bị*, *Khôi phục*.
 1. Chọn sự cố (`J` / `K`). Khung chi tiết có diễn biến, đối tượng bị ảnh hưởng, thay đổi trong 24 giờ trước đó.
 2. *Nhận xử lý* (`N`) để mọi người biết đã có người làm.
 3. Xử lý xong: *Đóng sự cố* (`E`), ghi ngắn nguyên nhân.
+4. Bấm nhầm: thông báo dưới màn hình có *Hoàn tác*. Muộn hơn thì *Bỏ nhận*, hoặc *Mở lại* trong 7 ngày sau khi đóng (ghi chú đã lưu giữ nguyên trong diễn biến).
 
 **Nhật ký thay đổi**: ai làm gì trên vCenter, khi nào (tạo / xoá VM, đổi cấu hình, HA restart…). Dùng để tìm nguyên nhân khi có sự cố.
 

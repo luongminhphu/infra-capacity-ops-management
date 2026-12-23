@@ -349,23 +349,31 @@ async function homeAck(key, action) {
   const it = homeState.data.items.find(i => i.key === key);
   // one model: a done item with an open incident asks first — close the incident for everyone too, only mark done, or cancel
   const inc = action === 'done' && it && it.incident && it.incident.status !== 'resolved' ? it.incident : null;
-  let note = null;
+  let note = null, closed = false;
   if (inc) {
-    note = await uiPrompt(`Việc này có sự cố #${inc.id} đang mở. Đóng cả sự cố cho mọi người? Ghi nguyên nhân / cách xử lý (có thể để trống).`, '',
-      { okLabel: 'Đóng cả sự cố', altLabel: 'Chỉ đánh dấu xong' });
-    if (note === null) return;                      // Huỷ: nothing changes
+    // primary (and Enter) = only mark done; uiPrompt returns false for the other button, so read the note from its input
+    const r = await uiPrompt(`Việc này có sự cố #${inc.id} đang mở. Chỉ đánh dấu xong, hay đóng cả sự cố cho mọi người? Nguyên nhân / cách xử lý (có thể để trống) chỉ lưu khi đóng sự cố.`, '',
+      { okLabel: 'Chỉ đánh dấu xong', altLabel: 'Đóng cả sự cố' });
+    if (r === null) return;                         // Huỷ: nothing changes
+    if (r === false) note = $('#uiPromptInput').value;
   }
   await api.home.ackItem({ body: { key, action, days: 7 } });
   homeInboxInvalidate();   // the shared copy predates this change
-  if (inc && note !== false) {
-    try { await api.incidents.incidentAction(inc.id, 'resolve', { body: { note } }); }
+  if (note !== null) {
+    try { await api.incidents.incidentAction(inc.id, 'resolve', { body: { note } }); closed = true; }
     catch (err) { uiAlert(`Đã đánh dấu xong, nhưng chưa đóng được sự cố #${inc.id}: ${err.message}`); }
   }
   const items = homeVisibleItems(), idx = items.findIndex(i => i.key === key);
   const next = items[idx + 1] || items[idx - 1];
   homeState.selected = action === 'undo' ? key : next ? next.key : '';
   await renderHomeView();
-  if (action !== 'undo' && it) homeUndoToast([key], `${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'}: ${homeCleanTitle(it.title)}`);
+  if (action !== 'undo' && it) {
+    const after = !inc ? '' : closed ? ` Đã đóng sự cố #${inc.id}.` : ` Sự cố #${inc.id} vẫn mở.`;
+    uiToast(`${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'}: ${homeCleanTitle(it.title)}.${after}`, { undo: async () => {
+      try { if (closed) await api.incidents.incidentAction(inc.id, 'reopen'); }
+      finally { await homeAck(key, 'undo'); }       // the mark comes off even when the incident cannot be reopened
+    } });
+  }
 }
 
 const HOME_BULK_MAX = 200;      // same cap as the API
@@ -374,22 +382,7 @@ async function homeAckMany(keys, action) {
   homeInboxInvalidate();
   if (action !== 'undo') { homeState.selected = ''; homeState.picked.clear(); }
   await renderHomeView();
-  if (action !== 'undo') homeUndoToast(keys, `${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'} ${fmtInt(keys.length)} việc.`);
-}
-
-/* One key marks an item done: offer "Hoàn tác" for a few seconds (same ack API, action undo). */
-let homeToastTimer = null;
-function homeUndoToast(keys, text) {
-  let t = document.getElementById('homeToast');
-  if (!t) { t = document.createElement('div'); t.id = 'homeToast'; t.className = 'hm-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
-  t.innerHTML = `<span>${esc(text)}</span><button class="btn btn-secondary btn-sm" type="button">Hoàn tác</button>`;
-  t.hidden = false;
-  t.querySelector('button').onclick = async () => {
-    t.hidden = true;
-    try { if (keys.length === 1) await homeAck(keys[0], 'undo'); else await homeAckMany(keys, 'undo'); } catch (err) { uiAlert(err.message); }
-  };
-  clearTimeout(homeToastTimer);
-  homeToastTimer = setTimeout(() => { t.hidden = true; }, 8000);
+  if (action !== 'undo') uiToast(`${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'} ${fmtInt(keys.length)} việc.`, { undo: () => homeAckMany(keys, 'undo') });
 }
 
 /* The one count of open items, shared by the menu badges, the "Cần xử lý" tab and the domain strip: per menu
