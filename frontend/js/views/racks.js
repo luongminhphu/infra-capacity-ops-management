@@ -55,7 +55,7 @@ async function renderRacksView() {
   if (rkState.site && (add || id && rkState.data && !rkRacks().some(r => r.id === rkState.sel))) { rkState.site = ''; await rkLoad(); }      // a link to a rack outside the saved site: show all sites, keep the pref
   rkRender(!!id);
   if (open) { rkOpenFold(open); uiSetHashParams({ open: '' }); }      // once: a redraw must not scroll back to it
-  if (add && !rkState.error) {                     // from the Đối tác tab: the form also asks for the rack
+  if (add && !rkState.error && location.hash.startsWith('#/dcim/racks')) {                     // from the Đối tác tab: the form also asks for the rack
     uiSetHashParams({ add: '' });
     if (rkRacks().length) rkItemForm(null, null, 'partner'); else uiAlert('Chưa có tủ rack nào. Thêm tủ trước.');
   }
@@ -381,7 +381,7 @@ function rkDiagram(r, admin) {
   const blocks = items.map(({ d, from, to, col, cl: g }) => {
     const shared = g.ends.length > 1, body = face === 'rear' && d.face === 'full' && !(d.passive && d.draw === d.kind), hwBad = faulty.has(d.uid);
     const cls = [bad.has(d.uid) && 'is-err', d.kind === 'blank' && 'is-blank', to > from && 'is-tall', shared && 'is-shared'].filter(Boolean).join(' ');
-    const sub = d.kind === 'partner' ? `Đối tác: ${d.partner}` : d.passive ? (RK_KIND[d.kind] !== d.name ? RK_KIND[d.kind] || '' : '') : d.model || '';
+    const sub = d.passive ? (RK_KIND[d.kind] !== d.name ? RK_KIND[d.kind] || '' : '') : d.model || '';
     const right = d.powerSource === 'passive' ? '' : body ? 'thân máy' : d.powerW == null ? '' : `${fmtInt(d.powerW)} W`;
     return `<${tag} class="rk-dv${cls ? ` ${cls}` : ''}" style="${rowAt(from, to)}${shared ? `;grid-column:${col + 2} / ${col === g.ends.length - 1 ? -1 : col + 3}` : ''}" title="${esc([`${d.name} · ${d.uText}`, hwBad ? `Phần cứng ${UI_LEVELS[d.hw.level][1]}: ${d.hw.reasons[0] || ''}` : ''].filter(Boolean).join('\n'))}" data-rk-uid="${esc(d.uid)}"${admin ? ` data-rk-edit="${esc(d.uid)}"` : ' tabindex="-1"'}>
       ${shared ? '' : rkArt(d.draw, to - from + 1, body)}<span class="rk-lb rk-t-${RK_PLATE2.includes(d.draw) ? d.draw : 'none'}">${bad.has(d.uid) ? '<span class="hm-lv lv-crit" aria-hidden="true"></span><span class="sr-only">Lỗi vị trí: </span>' : ''}${hwBad ? `<i class="rk-blk-hw lv-${esc(d.hw.level)}" data-lucide="cpu" aria-hidden="true"></i><span class="sr-only">${esc(`Phần cứng ${UI_LEVELS[d.hw.level][1]}: `)}</span>` : ''}${uiDeviceIcon(d.draw)}<span class="rk-tx"><b>${esc(d.name)}</b> <small>${esc(sub)}</small></span> <span class="rk-w">${esc(right)}</span></span></${admin ? 'button' : 'div'}>`;
@@ -675,7 +675,7 @@ function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel') {
       rkState.sel = rack;
       rkState.warn = res.warnings || [];
     });
-    if (!rackId && !$('#spDialog').open) rkRender(true);      // phone: open the rack sheet, the overlap warning is there
+    if (!rackId && uiSheetMode() && !$('#spDialog').open) rkRender(true);      // phone: open the rack sheet, the overlap warning is there
   };
   if (it) $('#rkiDel').onclick = async () => {
     if (!await uiConfirm(`Xoá ${what} ${it.name}?`, { okLabel: 'Xoá thiết bị' })) return;

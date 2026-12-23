@@ -325,7 +325,9 @@ def save_item(db: Session, i: Optional[DcRackItem], rack: Optional[DcRack], d: D
     if not isinstance(kind, str) or kind not in text.KIND_TEXT:
         raise RackError("Loại thiết bị thụ động không hợp lệ.")
     partner = str(d.get("partner") or "").strip()[:128] or None
-    if kind == "partner" and not partner:
+    if kind != "partner":                              # never taken from another kind's form; a stored name survives a kind change
+        partner = i.partner if i is not None else None
+    elif not partner:
         raise RackError("Thiếu tên đối tác.")
     face = _face(d.get("face"), text.DEFAULT_FACE[kind])
     h = parse_int(d.get("uHeight", 1), "Chiều cao (U)", 0, 10)
@@ -723,7 +725,7 @@ def seed_demo(db: Session) -> None:
                                    ("cable_mgmt", None, 39, "rear"), ("blank", None, 20, "front"), ("pdu", "PDU-NGANG-A", 38, "rear")))
     db.add(DcRackItem(rack_id=r1.id, kind="disk_shelf", label="demo-diskshelf-01", u_start=12, u_height=4, face="full", power_w=450, feed="AB",
                       weight_kg=45, updated_by="demo"))
-    db.add(DcRackItem(rack_id=r3.id, kind="partner", label="demo-router-wan", partner="Đối tác DEMO", u_start=20, u_height=1, face="full",
+    db.add(DcRackItem(rack_id=r3.id, kind="partner", label="demo-router-wan", partner="Đối tác DEMO", u_start=30, u_height=1, face="full",
                       power_w=150, updated_by="demo"))
 
 

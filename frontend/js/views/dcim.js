@@ -51,9 +51,9 @@ function dcimOverview(mount) {
   const verdict = uiVerdict(empty ? 'na' : level, `${fmtInt(k.racks)} tủ · ${fmtInt(s.total)} thiết bị đang dùng · mọi site`,
     empty ? 'Chưa có tủ hay thiết bị nào.' : lead || 'Tủ, phần cứng và vòng đời thiết bị đều trong ngưỡng.', points, 'Kết luận trung tâm dữ liệu');
   const kpis = uiKpiStrip([
-    { label: 'U đã dùng', valueHtml: `${fmtInt(k.usedU)}<small>/ ${fmtInt(k.totalU)} U</small>`, subHtml: `${fmtInt(k.freeU)} U trống · ${fmtInt(k.strandedU)} U còn nhưng hết điện${k.partners ? ` · gồm ${fmtInt(k.partnerU)} U của đối tác` : ''}` },
+    { label: 'U đã dùng', valueHtml: `${fmtInt(k.usedU)}<small>/ ${fmtInt(k.totalU)} U</small>`, subHtml: `${k.partners ? `Đối tác dùng ${fmtInt(k.partnerU)} U · ` : ''}${fmtInt(k.freeU)} U trống · ${fmtInt(k.strandedU)} U còn nhưng hết điện` },
     { label: 'Công suất', tip: 'Tổng công suất thiết bị trên mọi tủ: khai tay, không thì số đo qua Dell OME.', valueHtml: `${fmtInt(k.totalW)}<small>W</small>`,
-      subHtml: k.powerMissing ? `Thiếu số của ${fmtInt(k.powerMissing)} thiết bị: số thật cao hơn` : 'Đủ số mọi thiết bị' },
+      subHtml: `${k.partners ? `Đối tác ${fmtInt(k.partnerW)} W · ` : ''}${k.powerMissing ? `Thiếu số của ${fmtInt(k.powerMissing)} thiết bị: số thật cao hơn` : 'Đủ số mọi thiết bị'}` },
     { label: 'Nhiệt toả ra', valueHtml: `${fmtInt(k.btuH)}<small>BTU/h</small>`, subHtml: k.powerMissing ? 'Thiếu số như công suất' : 'Từ tổng công suất' },
     uiAgedCell(s, limit),
     { label: 'Bảo hành phần cứng', valueHtml: `${fmtInt(s.hwExpired)}<small>hết hạn</small>`, subHtml: `${fmtInt(s.hwNone)} chưa ghép Opex · ${fmtInt(s.hwActive)} còn hạn` },
@@ -81,7 +81,7 @@ function dcimPartners(mount) {
   if (dcimState.error) { mount.innerHTML = uiError(dcimState.error, 'data-dcim-reload'); return; }
   const k = dcimState.racks.kpis;
   const rows = dcimState.racks.racks.flatMap(r => r.devices.filter(x => x.kind === 'partner').map(x => ({ ...x, rack: r })))
-    .sort((a, b) => a.partner.localeCompare(b.partner, 'vi') || a.rack.name.localeCompare(b.rack.name, 'vi') || a.uStart - b.uStart)
+    .sort((a, b) => (a.partner || '').localeCompare(b.partner || '', 'vi') || a.rack.name.localeCompare(b.rack.name, 'vi') || a.uStart - b.uStart)
     .map(x => `<tr><td><b>${esc(x.partner)}</b></td><td data-label="Thiết bị">${esc(x.label || '—')}${x.notes ? `<span class="muted-sub">${esc(x.notes)}</span>` : ''}</td>
       <td data-label="Tủ"><a class="inline-link" href="${uiRackHref(x.rack.id)}">${esc(x.rack.name)}</a><span class="muted-sub">${esc(x.rack.place)}</span></td>
       <td data-label="U">${esc(x.uText)}</td><td class="num" data-label="Công suất (W)">${x.declaredW == null ? uiTag('Chưa ghi') : fmtInt(x.powerW)}</td>
