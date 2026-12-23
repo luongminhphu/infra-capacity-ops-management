@@ -511,7 +511,8 @@ def test_disk_shelf_from_an_existing_other_item(app_, admin, clean):
     assert [(x["itemId"], x["name"], x["uStart"], x["uHeight"], x["notes"], x["powerW"], x["feed"], x["weightKg"], x["draw"]) for x in d] == [
         (iid, "SHELF-01", 27, 2, "n", 450, "A", 45, "storage")]
     assert put(label="S2").status_code == 200 and rack()["totalW"] == 450            # missing keys keep W
-    assert put(kind="patch_panel").status_code == 200                               # an old tab: W is kept but not counted
+    r = put(kind="patch_panel")                                                    # an old tab: W is kept, not counted, and said
+    assert r.json()["warnings"] == ["Đã đổi từ Diskshelf sang Patch Panel: 450 W không còn tính vào tủ."]
     x = rack()
     assert x["totalW"] == 0 and "declaredW" not in x["devices"][0] and x["devices"][0]["powerSourceText"] == "Thụ động"
     assert put(kind="disk_shelf").status_code == 200 and rack()["totalW"] == 450

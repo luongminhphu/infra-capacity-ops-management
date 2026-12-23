@@ -5,7 +5,7 @@ from sqlalchemy import CheckConstraint, Column, Date, DateTime, Float, ForeignKe
 from ..database import Base
 from ..models import utcnow
 from ..shared.schema import in_check
-from .text import FACES, FEED_MODES, FEED_NAMES
+from .text import FACES, FEED_CHOICES, FEED_MODES, FEED_NAMES
 
 
 class DcSite(Base):
@@ -79,7 +79,7 @@ class DcRackItem(Base):
         CheckConstraint("u_start >= 1", name="ck_dc_rack_item_start"),
         CheckConstraint("u_height BETWEEN 0 AND 10", name="ck_dc_rack_item_height"),
         CheckConstraint(in_check("face", FACES), name="ck_dc_rack_item_face"),
-        CheckConstraint("feed IS NULL OR feed IN ('A', 'B', 'AB')", name="ck_dc_rack_item_feed"),
+        CheckConstraint(in_check("feed", FEED_CHOICES), name="ck_dc_rack_item_feed"),
     )
 
     id = Column(Integer, primary_key=True)

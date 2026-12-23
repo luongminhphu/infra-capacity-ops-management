@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## RP — Loại Nguồn, Diskshelf và mặt máy 4U (23/12/2026)
+**M** Khai được thanh nguồn ngang và diskshelf có công suất ở form thiết bị thụ động; máy 4U có hình riêng.
+**QĐ** chỉ `text.POWERED_KINDS` (Diskshelf) có W / nhánh / kg, chặn khi đọc (`calc.powered`), W bắt buộc khi lưu; đổi sang loại khác thì giữ W trong DB, không tính, có cảnh báo; Nguồn 0 W, chỉ ghi chỗ, thanh nguồn cần serial / công suất vẫn ở Thiết bị Data Center; Diskshelf vẽ bằng mặt Lưu trữ (`DRAW_AS`); mặt 4U chỉ có ở server / storage / network, web và PDF cùng luật 4 → 2 → 1.
+**Mở** (1) `KIND_TEXT` / `DEFAULT_FACE` / `POWERED_KINDS` / `DRAW_AS` gộp một bảng khi có loại có điện thứ hai; (2) bảng Loại thiết bị của Danh mục không gồm thiết bị thụ động; (3) lúc rollout pod cũ tính Diskshelf 0 W tới khi thay xong.
+
 ## LZ — Một khung thẻ, một cách đặt tên và đếm, mục tiêu 35/40 (23/12/2026, PR #401)
 **M** Sửa các chỗ bị trừ ở LY. Hai người chấm mới: 33 và 33, trung bình **33/40, chưa đạt 35**. Bốn chỗ sửa sau lần chấm chưa được chấm lại.
 **QĐ** mọi thẻ đối tượng (VM, host, cluster, máy chủ, datastore, CI) chung một khung *Cần xử lý / Thông tin / Các phần khác*, luôn sáng *Kiểm kê* (đảo L10); mức thẻ host tính cả phát hiện theo ngưỡng và Dell OME; mức cluster = Điểm sức khoẻ, sự kiện (`rest`) không tính lần hai; `#pageTitle` = tên tab; số menu "vượt ngưỡng / tổng", `incidents` trả `crit` / `bad`; bộ lọc Inbox chỉ nhớ trong phiên; web viết "9,6 %" (U+00A0), PDF / Excel / câu máy chủ sinh giữ "9,6%"; Nhu cầu năm sau chưa cluster nào đủ 30 ngày lịch sử → "Chưa đủ dữ liệu" ở cả trang và PDF (`forecast.organicMeasured`); điện thoại hiện 20 dòng đầu + Xem thêm (`uiPhoneRows`); trang quản trị tải lại không còn "Không có trang này".

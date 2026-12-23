@@ -353,7 +353,7 @@ def elevation(rack: Dict[str, Any], face: str) -> Dict[str, Any]:
             else:
                 taken |= us
                 kind = ("reservation" if d.get("reservation") else "body" if _face(d) == "full" and face == "rear"
-                        else ("blank" if d["kind"] == "blank" else "passive") if not powered(d) else "device")
+                        else ("blank" if d["kind"] == "blank" else "passive") if d.get("powerSource") == "passive" else "device")
                 rows[hi]["block"] = {"uid": d["uid"], "name": d["name"], "kind": kind, "span": hi - lo + 1}
                 for u in range(lo, hi):
                     rows[u]["covered"] = True

@@ -343,7 +343,10 @@ const RK_NET = ['network', 'router', 'lb', 'firewall'];
 function rkArt(draw, span, rear) {
   const base = rear ? (RK_NET.includes(draw) ? 'rear_net' : 'rear') : RK_PLATE2.includes(draw) || RK_PLATE1.includes(draw) ? draw : 'other';
   const sizes = [];
-  [RK_PLATE4.includes(base) && 4, (RK_PLATE2.includes(base) || base === 'rear') && 2, 1].filter(Boolean).forEach(k => { while (span >= k) { sizes.push(k); span -= k; } });
+  for (const k of [4, 2, 1]) {
+    if (k === 4 && !RK_PLATE4.includes(base) || k === 2 && !RK_PLATE2.includes(base) && base !== 'rear') continue;
+    for (; span >= k; span -= k) sizes.push(k);
+  }
   const plates = sizes.map(k => `<svg viewBox="0 0 480 ${44 * k}" preserveAspectRatio="none" focusable="false" style="height:calc(var(--rk-u)*${k})"><use href="img/devices.svg#f-${base}-${k}"/></svg>`);
   return `<span class="rk-art rk-t-${RK_PLATE2.includes(draw) ? draw : 'other'}" aria-hidden="true">${plates.join('')}</span>`;
 }
@@ -373,7 +376,7 @@ function rkDiagram(r, admin) {
   const tag = admin ? 'button type="button"' : 'div';
   const rowAt = (from, to) => `grid-row:${n - to + 1} / span ${to - from + 1}`;
   const blocks = items.map(({ d, from, to, col, cl: g }) => {
-    const shared = g.ends.length > 1, still = d.passive && !RK_POWERED.includes(d.kind), body = face === 'rear' && d.face === 'full' && !still, hwBad = faulty.has(d.uid);
+    const shared = g.ends.length > 1, still = d.powerSource === 'passive', body = face === 'rear' && d.face === 'full' && !still, hwBad = faulty.has(d.uid);
     const cls = [bad.has(d.uid) && 'is-err', d.kind === 'blank' && 'is-blank', to > from && 'is-tall', shared && 'is-shared'].filter(Boolean).join(' ');
     const sub = d.passive ? (RK_KIND[d.kind] !== d.name ? RK_KIND[d.kind] || '' : '') : d.model || '';
     const right = still ? '' : body ? 'thân máy' : d.powerW == null ? '' : `${fmtInt(d.powerW)} W`;
@@ -648,6 +651,7 @@ function rkItemForm(rackId, it) {
     const kind = $('#rkiKind').value, on = RK_POWERED.includes(kind);
     ['#rkiW', '#rkiFeed', '#rkiKg'].forEach(id => { $(id).closest('.field').hidden = !on; });
     $('#rkiW').required = on;
+    if (!on) { ['#rkiW', '#rkiKg'].forEach(id => $(id).removeAttribute('aria-invalid')); uiFormSum($('#spDialogBody')); }
     $('#rkiHint').textContent = { shelf: 'Thiết bị đặt trên khay khai ở U phía trên khay.',
       pdu: 'Tính 0 W. Thanh nguồn cần theo dõi serial, bảo hành hoặc công suất thì khai ở Thiết bị Data Center, không khai cả hai nơi.',
       disk_shelf: 'Công suất cộng vào điện của tủ. Diskshelf đã đặt vào tủ ở Thiết bị Data Center thì không khai lại ở đây.' }[kind] || '';

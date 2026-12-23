@@ -131,5 +131,7 @@ def test_disk_shelf_power_branch_and_weight_count_other_passive_kinds_do_not():
     by = {d["uid"]: d for d in r["devices"]}
     assert (by["i1"]["powerW"], by["i1"]["powerSourceText"], by["i2"]["powerW"], by["i2"]["powerSourceText"]) == (450, "Khai tay", 0, "Thụ động")
     assert calc.fit([r], 1, 600)["fit"] and calc.fit([r], 1, 700)["rejected"][0]["reason"] == "Vượt điện"
+    r = calc.analyze_rack({**rk, "feedMode": "shared"}, [{**shelf, "feed": "AB"}, stray], NOW)            # shared: half on each branch
+    assert {f["name"]: f["loadW"] for f in r["feedsOut"]} == {"A": 225, "B": 225} and r["totalW"] == 450
     r = calc.analyze_rack(rk, [item(1, 5, 4, "full", kind="disk_shelf"), stray], NOW)                    # nothing declared: never 0 W
     assert (r["powerStatus"], r["missingPower"], r["feedUnknown"], r["missingWeight"], r["pctKg"]) == ("insufficient", 1, 1, 1, None)

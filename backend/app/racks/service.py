@@ -334,6 +334,9 @@ def save_item(db: Session, i: Optional[DcRackItem], rack: Optional[DcRack], d: D
     if kind in text.POWERED_KINDS:                      # another kind leaves the stored values alone: an old tab must not wipe them
         vals.update(power_w=parse_int(d.get("powerW"), "Công suất (W)", 0, 100000), feed=_feed(d.get("feed")),
                     weight_kg=parse_int(d.get("weightKg"), "Khối lượng (kg)", 0, 2000, required=False))
+    # a tab opened before this kind existed sends the first kind of its list: say that the W stopped counting
+    lost = [f"Đã đổi từ {text.KIND_TEXT[i.kind]} sang {text.KIND_TEXT[kind]}: {i.power_w} W không còn tính vào tủ."] \
+        if i is not None and i.kind in text.POWERED_KINDS and kind not in text.POWERED_KINDS and i.power_w else []
     if i is None:
         i = DcRackItem(rack_id=rack.id, **vals)
         db.add(i)
@@ -341,7 +344,7 @@ def save_item(db: Session, i: Optional[DcRackItem], rack: Optional[DcRack], d: D
         for k, v in vals.items():
             setattr(i, k, v)
     db.flush()
-    return i, _overlap_warnings(db, rack, s, h, face, f"i{i.id}")
+    return i, lost + _overlap_warnings(db, rack, s, h, face, f"i{i.id}")
 
 
 def delete_item(db: Session, i: DcRackItem) -> None:
