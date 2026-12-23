@@ -604,6 +604,7 @@
     'updateType': _apiFn('PUT', '/racks/types/{type_id}', ['type_id'], 'racks.updateType'),
     'deleteRack': _apiFn('DELETE', '/racks/{rack_id}', ['rack_id'], 'racks.deleteRack'),
     'updateRack': _apiFn('PUT', '/racks/{rack_id}', ['rack_id'], 'racks.updateRack'),
+    'checkRack': _apiFn('POST', '/racks/{rack_id}/check', ['rack_id'], 'racks.checkRack'),
     'createItem': _apiFn('POST', '/racks/{rack_id}/items', ['rack_id'], 'racks.createItem'),
     'createReservation': _apiFn('POST', '/racks/{rack_id}/reservations', ['rack_id'], 'racks.createReservation'),
   };

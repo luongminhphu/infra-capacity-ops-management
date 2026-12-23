@@ -282,8 +282,8 @@ function rkDetail(open) {
       <td class="rk-hw-cell">${x.hw ? `<a href="${esc(uiHwHref(x.hw))}">${uiLevelPill(x.hw.level)}</a>${x.hw.reasons.length ? `<span class="muted-sub">${esc(x.hw.reasons.join('; '))}</span>` : ''}${x.hw.alerts ? `<span class="muted-sub">${fmtInt(x.hw.alerts)} cảnh báo OME trong 7 ngày</span>` : ''}` : '—'}</td>
       ${admin ? `<td><button class="btn btn-ghost btn-sm" type="button" data-rk-edit="${esc(x.uid)}" aria-label="${esc(`Sửa vị trí ${x.name}`)}"><i data-lucide="pencil"></i></button></td>` : ''}</tr>`).join('');
   box.innerHTML = `${uiSheetBar('data-rk-back', 'Về danh sách tủ')}
-    <div class="rk-head"><div><h3 class="rk-name">${esc(r.name)}</h3><p class="muted-sub">${esc([where, r.cageId && r.location, r.notes].filter(Boolean).join(' · ') || 'Chưa ghi vị trí')}</p></div>
-      <div class="rk-actions">${uiPill(r.level, UI_LEVELS[r.level][1])}<button class="btn btn-secondary btn-sm" type="button" data-rk-elev="${r.id}"><i data-lucide="file-text"></i>Bản vẽ tủ này (PDF)</button>${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-rk-place-in="${r.id}"${rkState.data.unplaced && !Object.values(rkState.data.unplaced).some(Boolean) ? ' disabled title="Mọi thiết bị đã có tủ. Thêm thiết bị ở trang Thiết bị."' : ''}><i data-lucide="plus"></i>Đặt thiết bị</button>
+    <div class="rk-head"><div><h3 class="rk-name">${esc(r.name)}</h3><p class="muted-sub">${esc([where, r.cageId && r.location, r.notes].filter(Boolean).join(' · ') || 'Chưa ghi vị trí')}</p>${r.check ? `<p class="muted-sub">Kiểm kê ${esc(uiDateTime(r.check.at))}: thấy ${fmtInt(r.check.found)}/${fmtInt(r.check.total)}${r.check.extra ? `, ${fmtInt(r.check.extra)} lạ` : ''}</p>` : ''}</div>
+      <div class="rk-actions">${uiPill(r.level, UI_LEVELS[r.level][1])}<button class="btn btn-secondary btn-sm" type="button" data-rk-elev="${r.id}"><i data-lucide="file-text"></i>Bản vẽ tủ này (PDF)</button>${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-rk-check="${r.id}"><i data-lucide="scan-barcode"></i>Kiểm kê</button><button class="btn btn-secondary btn-sm" type="button" data-rk-place-in="${r.id}"${rkState.data.unplaced && !Object.values(rkState.data.unplaced).some(Boolean) ? ' disabled title="Mọi thiết bị đã có tủ. Thêm thiết bị ở trang Thiết bị."' : ''}><i data-lucide="plus"></i>Đặt thiết bị</button>
         ${uiMoreMenu([{ attr: `data-rk-item-add="${r.id}"`, label: 'Thêm thiết bị thụ động' }, { attr: `data-rk-partner-add="${r.id}"`, label: 'Thêm thiết bị đối tác' }, { attr: `data-rk-edit-rack="${r.id}"`, label: 'Sửa tủ rack' }, { attr: `data-rk-clone="${r.id}"`, label: 'Nhân bản tủ rack' },
           r.cageId && { attr: `data-rk-unslot="${r.id}"`, label: 'Bỏ khỏi ô' }, { attr: `data-rk-del="${r.id}"`, label: 'Xoá tủ rack', danger: true }], 'Thao tác tủ rack')}` : ''}</div></div>
     ${rkState.warn.length ? uiNote(rkState.warn.join(' '), 'warn') : ''}
@@ -876,6 +876,7 @@ function rkBind(mount) {
       return rkAct(() => api.racks.updateRack(Number(b.dataset.rkUnslot), { body: { cageId: null } }));
     }
     if ((b = t('[data-rk-edit-rack]'))) { rkRackForm(rkRacks().find(r => r.id === Number(b.dataset.rkEditRack))); return; }
+    if ((b = t('[data-rk-check]'))) { rcOpen(rkRacks().find(r => r.id === Number(b.dataset.rkCheck))); return; }
     if ((b = t('[data-rk-clone]'))) { const src = rkRacks().find(r => r.id === Number(b.dataset.rkClone)); rkRackForm(null, rkCloneOf(src), src); return; }
     if ((b = t('[data-rk-place-in]'))) { rkPlaceForm(null, Number(b.dataset.rkPlaceIn)); return; }
     if ((b = t('[data-rk-partner-add]'))) { rkItemForm(Number(b.dataset.rkPartnerAdd), null, 'partner'); return; }

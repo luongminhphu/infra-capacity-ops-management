@@ -602,7 +602,8 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
     racks = [{"id": r.id, "name": r.name, "location": r.location, "uCount": r.u_count, "powerKw": r.power_kw,
               "warnPct": r.warn_pct, "notes": r.notes, "siteId": r.site_id, "siteCode": sites[r.site_id].code if r.site_id in sites else None,
               "cageId": r.cage_id, "cageName": cage_rows[r.cage_id].name if r.cage_id else None, "gridRow": r.grid_row, "gridCol": r.grid_col,
-              "feeds": feeds.get(r.id, []), "feedMode": r.feed_mode, "maxKg": r.max_kg}
+              "feeds": feeds.get(r.id, []), "feedMode": r.feed_mode, "maxKg": r.max_kg,
+              "check": r.checked_at and {"at": to_iso_utc(r.checked_at), "by": r.checked_by, "total": r.check_total, "found": r.check_found, "extra": r.check_extra}}
              for r in db.query(DcRack).order_by(DcRack.name)]
     labels = category_labels(db)
     draw = draw_kinds(db)

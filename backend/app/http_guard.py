@@ -18,6 +18,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 CSP_STEP1 = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
              "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; "
              "frame-ancestors 'none'")
+# The barcode decoder is WebAssembly. A worker runs under the CSP of its own response, so only this file may compile it, not the page.
+_WASM_WORKER = "/js/scan_worker.js"
+CSP_WASM = CSP_STEP1.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'")
 
 
 class SecurityHeadersMiddleware:
@@ -37,11 +40,11 @@ class SecurityHeadersMiddleware:
                 def add(name: str, value: str) -> None:
                     if name.encode() not in have:                # a route may set its own (downloads, PDFs)
                         headers.append((name.encode(), value.encode()))
-                add("content-security-policy", CSP_STEP1)
+                add("content-security-policy", CSP_WASM if scope["path"] == _WASM_WORKER else CSP_STEP1)
                 add("x-content-type-options", "nosniff")
                 add("x-frame-options", "DENY")
                 add("referrer-policy", "same-origin")
-                add("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=()")
+                add("permissions-policy", "camera=(self), microphone=(), geolocation=(), payment=()")
                 if self.https():
                     add("strict-transport-security", "max-age=31536000")
                 message["headers"] = headers

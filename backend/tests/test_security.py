@@ -415,6 +415,16 @@ def test_security_headers_on_api_and_static(client):
         assert "frame-ancestors 'none'" in h["content-security-policy"] and "script-src 'self'" in h["content-security-policy"]
         assert h["x-content-type-options"] == "nosniff" and h["x-frame-options"] == "DENY"
         assert h["referrer-policy"] == "same-origin"
+        assert "wasm" not in h["content-security-policy"] and "camera=(self)" in h["permissions-policy"]
+
+
+def test_only_the_scan_worker_may_compile_wasm(client):
+    r = client.get("/js/scan_worker.js?h=x")
+    assert r.status_code == 200 and "script-src 'self' 'wasm-unsafe-eval';" in r.headers["content-security-policy"]
+    again = client.get("/js/scan_worker.js", headers={"if-none-match": r.headers["etag"]})
+    assert again.status_code == 304 and "wasm-unsafe-eval" in again.headers["content-security-policy"]
+    assert client.get("/vendor/zxing-reader-3.1.9.wasm").headers["content-type"] == "application/wasm"
+    assert "wasm" not in client.get("/js/app.js").headers["content-security-policy"]
 
 
 def test_oversized_body_is_refused(client, monkeypatch):

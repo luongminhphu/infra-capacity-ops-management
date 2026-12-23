@@ -66,6 +66,11 @@ class DcRack(Base):
     site_id = Column(Integer, ForeignKey("dc_site.id"))   # NULL = not assigned to a site; equals the cage's site when in a cage
     feed_mode = Column(String(8), nullable=False, default="2n", server_default="2n")   # RD-4: 2n (each branch carries all) | shared
     max_kg = Column(Integer)                          # RD-4: max static floor load, kg
+    checked_at = Column(DateTime)                     # KT: last stock-take saved (check.save); every run is in audit_log "racks.check"
+    checked_by = Column(String(255))
+    check_total = Column(Integer)                     # devices the ledger put in the rack then / seen / seen but belonging elsewhere
+    check_found = Column(Integer)
+    check_extra = Column(Integer)
     updated_by = Column(String(255))
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 

@@ -304,7 +304,7 @@ const MODULES = {
   assetsummary: ['licensing_summary'],
   sla: ['sla'],
   dcassets: ['dc_assets', 'dcim_suggest'],
-  racks: ['racks'],
+  racks: ['racks', 'rack_check'],
   dcim: ['dcim'],
   dcimlink: ['dcim_linkage'],
   lifecycle: ['lifecycle'],

@@ -10,6 +10,7 @@ POST   /api/racks/sites · PUT / DELETE /api/racks/sites/{id} — khai site DC /
 POST   /api/racks/cages · PUT / DELETE /api/racks/cages/{id} — khu vực lồng quây hàng × cột (admin)
 PUT    /api/racks/placement/{asset_id}  — đặt / bỏ vị trí, mặt gắn, nhánh điện và công suất khai của một thiết bị (admin)
 POST   /api/racks/{rack_id}/reservations · PUT / DELETE /api/racks/reservations/{id} — giữ chỗ U / điện / kg cho dự án (admin)
+POST   /api/racks/{rack_id}/check         — kiểm kê tủ: so mã đã quét với sơ đồ; save = ghi kết quả lần kiểm kê (admin)
 GET    /api/racks/types · POST / PUT / DELETE /api/racks/types/{id} — thư viện mẫu thiết bị + model chưa có mẫu (ghi: admin)
 POST   /api/racks/{rack_id}/items · PUT / DELETE /api/racks/items/{id} — thiết bị thụ động (patch panel, ODF, tấm che…) (admin)
 GET    /api/racks/import/template.xlsx · POST /import/preview|commit — nhập vị trí thiết bị từ Excel, xem trước rồi ghi (admin)
@@ -27,7 +28,7 @@ from ..database import get_db
 from ..downloads import attachment, stamp
 from ..config import get_settings
 from ..models import AuditLog, DcAsset, User, utcnow
-from ..racks import importer, overlay, service
+from ..racks import check, importer, overlay, service
 from ..racks.models import DcCage, DcDeviceType, DcRack, DcRackItem, DcReservation, DcSite
 from ..racks.text import site_suffix, site_text
 from ..security import get_current_user, require_admin
@@ -358,6 +359,21 @@ def delete_reservation(res_id: int, request: Request, user: User = Depends(requi
     service.delete_reservation(db, res)
     db.commit()
     return {"ok": True}
+
+
+@router.post("/{rack_id}/check", summary="Kiểm kê tủ: so mã đã quét với sơ đồ")
+def check_rack(rack_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+               db: Session = Depends(get_db)):
+    r = _get(db, DcRack, rack_id, "Không có rack này.")
+    args = (db, r, data.get("codes", []), data.get("ticked", []))
+    try:
+        if not data.get("save"):
+            return check.compare(*args)
+        out = check.save(*args, user.username, request.client.host if request.client else None)
+    except service.RackError as exc:
+        raise HTTPException(422, str(exc))
+    db.commit()
+    return out
 
 
 @router.put("/{rack_id}", summary="Sửa rack")
