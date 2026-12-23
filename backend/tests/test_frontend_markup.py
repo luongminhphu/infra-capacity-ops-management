@@ -131,7 +131,7 @@ def test_form_labels_and_file_pickers_follow_master_layout_rules():
 
 def test_menu_groups_follow_master_navigation_rules():
     """MASTER §6 (21/11/2026): every menu entry has ≥ 2 tabs, no two tabs share a label, PATH_ALIASES point at real pages,
-    every Cài đặt tab sits in a labelled group (the Cảnh báo tab once went missing), and help text is a ⓘ (data-tip),
+    and help text is a ⓘ (data-tip),
     never a `title` on an element that cannot take focus (MASTER §7)."""
     import re
     front = os.path.join(os.path.dirname(__file__), "..", "..", "frontend")
@@ -140,7 +140,7 @@ def test_menu_groups_follow_master_navigation_rules():
     pages = set(re.findall(r"\{ id: '([a-z0-9-]+)'", routes))
     menu = routes[routes.index("const MENU = ["):routes.index("const PATH_ALIASES")]
     entries = re.findall(r"\{ key: '([a-z]+)', label: '([^']+)'.*?tabs: \[(.*?)\] \}", menu, re.S)
-    assert len(entries) == 18   # + Trung tâm dữ liệu (DX-1)
+    assert len(entries) == 22   # Backup in two, Cài đặt in four (LY)
     labels = []
     for key, _label, tabs in entries:
         ids = re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '([^']+)'\]", tabs)
@@ -150,13 +150,6 @@ def test_menu_groups_follow_master_navigation_rules():
     assert {t for t in labels if labels.count(t) > 1} <= {'Tổng quan'}   # the entry name already says which overview
     aliases = routes[routes.index("const PATH_ALIASES"):routes.index("};", routes.index("const PATH_ALIASES"))]
     assert all(t in pages for t in re.findall(r": '([a-z0-9-]+)'", aliases))
-    block = app[app.index("const PAGE_TAB_GROUPS"):app.index("};", app.index("const PAGE_TAB_GROUPS"))]
-    parts = re.split(r"^  ([a-z]+): ", block, flags=re.M)[1:]
-    grouped = {k: set(re.findall(r"'([a-z0-9-]+)'", body)) for k, body in zip(parts[::2], parts[1::2])}
-    assert {"settings", "backup"} <= set(grouped)
-    for key, ids in grouped.items():
-        tabs = next(t for k, _l, t in entries if k == key)
-        assert set(re.findall(r"\['([a-z0-9-]+)', '[a-z]*', '", tabs)) == ids, key
     html = open(INDEX, encoding="utf-8").read()
     assert not re.findall(r"<(?:th|span|label)\b[^>]*\stitle=", html)
 

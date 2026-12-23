@@ -11,9 +11,10 @@ MENU_SRC = ROUTES[ROUTES.index("const MENU = ["):ROUTES.index("const PATH_ALIASE
 ALIAS_SRC = ROUTES[ROUTES.index("const PATH_ALIASES"):ROUTES.index("const callIf")]
 
 PAGE_IDS = set(re.findall(r"^\s{4}\{ id: '([a-z0-9-]+)'", PAGES_SRC, re.M))
-PATHS = set()
-for key, tabs in re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S):
-    PATHS |= {f"{key}/{slug}" if slug else key for slug in re.findall(r"\['[a-z0-9-]+', '([a-z0-9-]*)', '", tabs)}
+# menu entries: (key, address base, tabs source)
+ENTRIES = [(k, base or k, tabs) for k, base, tabs in re.findall(
+    r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*',(?: base: '([a-z]+)',)?(?: parent: '[^']*',)? tabs: \[(.*?)\] \}", MENU_SRC, re.S)]
+PATHS = {f"{base}/{slug}" if slug else base for _k, base, tabs in ENTRIES for slug in re.findall(r"\['[a-z0-9-]+', '([a-z0-9-]*)', '", tabs)}
 ALIASES = set(re.findall(r"'([a-z0-9/-]+)': '", ALIAS_SRC))
 VALID = PAGE_IDS | PATHS | ALIASES
 OUTSIDE_MENU = {"owner/review", "login"}                  # owner portal routes handled by owner_portal.js
@@ -154,10 +155,12 @@ OLD_PATHS = {
 
 def _menu_paths():
     paths = {}
-    assert len(re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S)) == MENU_SRC.count("{ key: '")
-    for key, tabs in re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S):
+    assert len(ENTRIES) == MENU_SRC.count("{ key: '")
+    for _key, base, tabs in ENTRIES:
         for page_id, slug in re.findall(r"\['([a-z0-9-]+)', '([a-z0-9-]*)', '", tabs):
-            paths[f"{key}/{slug}" if slug else key] = page_id
+            path = f"{base}/{slug}" if slug else base
+            assert path not in paths, path
+            paths[path] = page_id
     return paths
 
 
@@ -173,22 +176,31 @@ def test_aliases_do_not_shadow_menu_paths():
     assert not sorted(set(_menu_paths()) & ALIASES)
 
 
-def test_every_menu_entry_has_2_to_8_tabs_or_groups():
-    app = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
-    start = app.index("const PAGE_TAB_GROUPS")
-    grouped = set(re.findall(r"^  ([a-z]+): \[\['", app[start:app.index("};", start)], re.M))
-    entries = re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S)
-    assert len(entries) == MENU_SRC.count("{ key: '")
-    for key, tabs in re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S):
-        n = len(re.findall(r"\['[a-z0-9-]+', '[a-z0-9-]*', '", tabs))
-        assert n >= 2, f"{key}: a menu entry with one tab"
-        assert n <= 8 or key in grouped, f"{key}: {n} tabs and no PAGE_TAB_GROUPS"
+def test_every_menu_entry_has_2_to_8_tabs():
+    for key, _base, tabs in ENTRIES:
+        assert 2 <= len(re.findall(r"\['[a-z0-9-]+', '[a-z0-9-]*', '", tabs)) <= 8, key
+
+
+# Addresses before the 23/12/2026 split (LY): Backup & DR → Backup + Kho backup & DR, Cài đặt → four entries. None may change.
+BEFORE_SPLIT = {
+    "backup": "bk-overview", "backup/clients": "bk-clients", "backup/jobs": "bk-jobs", "backup/diagnose": "bk-diagnose", "backup/appliance": "bk-appliance",
+    "backup/schedule": "bk-schedule", "backup/coverage": "bk-coverage", "backup/size": "bk-size", "backup/storage": "bk-storage", "backup/whatif": "bk-whatif",
+    "backup/dr": "bk-dr", "settings": "settings", "settings/backup": "bk-config", "settings/alerts": "set-alerts", "settings/spend": "set-spend",
+    "settings/sources": "set-sources", "settings/xcheck": "set-xcheck", "settings/features": "set-features", "settings/ai": "set-ai",
+    "settings/retention": "set-retention", "settings/cfgbackup": "set-backup", "settings/owners": "set-owners", "settings/reviews": "set-reviews",
+    "settings/users": "set-users", "settings/auth": "set-auth", "settings/brand": "set-brand", "settings/api": "sys-api",
+}
+
+
+def test_split_entries_keep_their_addresses():
+    now = {p: i for p, i in _menu_paths().items() if p.split("/")[0] in {"backup", "settings"}}
+    assert now == BEFORE_SPLIT
 
 
 def test_feature_gated_tabs_do_not_leave_an_entry_of_other_features():
     """Turning a feature off hides its tabs; an entry must not be left holding tabs of an unrelated purpose (P1b F1).
     Tabs of one entry share one feature (or none), except these two historical mixes."""
     feat = {m.group(1): m.group(2) for m in re.finditer(r"\{ id: '([a-z0-9-]+)'(?:, feature: '(\w+)')?", PAGES_SRC)}
-    for key, tabs in re.findall(r"key: '([a-z0-9-]+)', label: '[^']*', icon: '[^']*', tabs: \[(.*?)\] \}", MENU_SRC, re.S):
+    for key, _base, tabs in ENTRIES:
         ids = re.findall(r"\['([a-z0-9-]+)', '[a-z0-9-]*', '", tabs)
         assert len({feat.get(i) for i in ids}) == 1 or key in {"simulate", "settings"}, key

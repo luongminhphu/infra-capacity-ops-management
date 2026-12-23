@@ -68,7 +68,7 @@ Một trang cho datastore, snapshot VM, alarm vCenter, mảng lưu trữ và c�
 
 ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 
-## Backup & DR
+## Backup
 
 **Backup đêm qua có ổn không?** Câu kết luận đếm các nhóm vấn đề; 4 ô số: tỷ lệ thành công, client đạt RPO, độ phủ VM, disk pool đầy nhất.
 
@@ -76,11 +76,18 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 - *Job backup*: lọc job lỗi theo mã, xem gợi ý xử lý.
 - *Tuân thủ lịch*: đêm nào thiếu backup theo lịch đã khai.
 - *Độ phủ VM*: VM đang chạy chưa có bản backup thành công.
-- *Khôi phục & DR*: bản khôi phục mới nhất, bản bất biến (WORM), diễn tập khôi phục.
-
-Các tab chia 3 nhóm: *Theo dõi*, *Lưu trữ & thiết bị*, *Khôi phục*.
 
 Đổi máy chủ backup và kỳ thống kê ở dải *Phạm vi*; xuất Excel / PDF ở cùng chỗ.
+
+## Kho backup & DR
+
+**Còn chỗ để backup không, và khôi phục được không?**
+
+- *Lưu trữ backup*: disk pool và storage unit nào sắp đầy, policy nào ghi vào đâu.
+- *Dung lượng*: dung lượng backup theo client và theo thời gian.
+- *Flex Appliance*: tình trạng phần cứng thiết bị backup.
+- *Giả định*: thử chuyển policy ra NAS thì giảm được bao nhiêu.
+- *Khôi phục & DR*: bản khôi phục mới nhất, bản bất biến (WORM), diễn tập khôi phục.
 
 ## Sự cố & thay đổi
 
@@ -198,10 +205,26 @@ trước nằm ở mục *Các lần tách trước*. Chi tiết trong hướng 
 
 PDF đã xuất được lưu ở *Kho báo cáo* để tải lại sau.
 
-## Cài đặt
+## Ngưỡng & thông báo
 
-Chỉ quản trị viên đổi được: ngưỡng capacity / backup, kênh cảnh báo (email, Teams, Slack, Telegram, Discord), nguồn dữ liệu, tính năng bật / tắt, người dùng và quyền, đăng nhập (SSO, passkey), logo trên báo cáo.
+Mục đầu tiên của nhóm *Cài đặt* (miền Hệ thống). Chỉ quản trị viên đổi được cài đặt.
+
+- *Tiêu chí & ngưỡng*, *Ngưỡng backup*: từ bao nhiêu thì ICO báo THEO DÕI, CẢNH BÁO, VƯỢT NGƯỠNG.
+- *Cảnh báo*: gửi tới đâu (email, Teams, Slack, Telegram, Discord) và từ mức nào.
+- *Chi phí & nhắc hạn*: nhắc hạn hợp đồng, license, thanh toán.
 
 Sửa ở Cảnh báo, Lưu trữ dữ liệu, Ngưỡng backup, AI, Quy tắc đối soát, Site mà chưa lưu: cạnh nút Lưu hiện *Có thay đổi chưa lưu*, rời trang thì ICO hỏi lại.
 
 Cần quyền mà không có: hỏi quản trị viên ICO.
+
+## Dữ liệu & tích hợp
+
+Khai nguồn dữ liệu (vCenter, NetBackup, storage, OME, ServiceDesk Plus…), quy tắc đối soát, bật / tắt tính năng, AI và MCP, thời gian lưu dữ liệu, sao lưu và khôi phục cấu hình ICO.
+
+## Quy tắc owner
+
+Quy tắc gán VM vào hệ thống tự động, và kỳ rà soát owner 6 tháng một lần.
+
+## Truy cập
+
+Người dùng và quyền, đăng nhập (SSO, passkey), logo trên báo cáo, thư viện API.

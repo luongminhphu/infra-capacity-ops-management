@@ -133,7 +133,9 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   cùng một mục; hai tab không trùng tên (trừ “Tổng quan” — tên mục đã nói là tổng quan của gì); tên tiếng Việt, thuật ngữ ngành (Capacity, Backup, License, Opex) giữ nguyên.
   Đổi vị trí tab thì đường dẫn cũ vào `PATH_ALIASES` (`routes.js`).
   Tab trong trang là **link trong `<nav aria-label="Trang con">`** (nút có `aria-current="page"`), không phải ARIA tab: chúng đổi
-  trang. Tab nhiều nhóm (Cài đặt) có nhãn nhóm qua `role="group"` + `aria-labelledby`; dưới 640 px thay bằng một ô chọn *Mục*.
+  trang; từ 3 tab, dưới 640 px thay bằng một ô chọn *Mục*. **Mọi mục đi bằng tab**, không có cây con ở menu trái; mục quá 8 tab thì
+  tách thành mục mới, giữ đường dẫn cũ bằng `base`, và `parent` ghi tên họ chung ở menu (*Cài đặt*) để câu “Cài đặt → Cảnh báo” vẫn đúng
+  (chủ sản phẩm chọn 23/12/2026).
   Tên tab là tên duy nhất của tính năng: nhãn trang, tiêu đề, thẻ trang chủ (`inbox.SOURCE_LABELS`) dùng đúng tên đó
   (`test_frontend_markup.py`). Nguồn: critique Impeccable 22/11/2026 (khối tab Cài đặt cao 446 px ở 390 px; tab ARIA không có
   phím mũi tên; tên lệch giữa trang chủ / menu / Trung tâm báo cáo).

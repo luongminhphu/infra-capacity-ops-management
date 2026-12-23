@@ -564,31 +564,14 @@ details.sp-more>summary::-webkit-details-marker{display:none;}
 .dropzone{position:relative;display:grid;grid-template-columns:auto 1fr;gap:2px var(--space-3);align-items:center;padding:var(--space-4);min-height:88px;border:1.5px dashed var(--border-strong);border-radius:var(--radius-md);background:var(--bg-surface-2);cursor:pointer;transition:border-color var(--transition),background-color var(--transition);}
 .dropzone>svg{grid-row:span 2;width:var(--icon-lg);height:var(--icon-lg);color:var(--text-brand);}
 .dropzone .dz-main{font-size:var(--fs-body);}
-/* Grouped in-page tabs (Cài đặt) */
-.page-tabs.page-tabs-grouped{display:flex;padding:var(--space-2);width:auto;max-width:none;margin-right:var(--space-5);background:var(--bg-surface);}
-.tab-group{flex-wrap:wrap;align-items:center;gap:2px;border-right:1px solid var(--border);}
-.tab-group:last-child{border-right:0;padding-right:0;}
-.tab-group-label{padding:0 var(--space-2) 2px;font-size:var(--fs-caption);color:var(--text-tertiary);font-weight:var(--fw-medium);}
-/* Phone: tabs wrap inside their group, no sideways scroll that hides group labels. */
-@media (max-width:760px){
-  .page-tabs.page-tabs-grouped{overflow-x:visible;-webkit-mask-image:none;mask-image:none;}
-  .page-tabs-grouped .tab-group{display:flex;flex:1 1 100%;flex-wrap:wrap;min-width:0;border-right:0;padding-right:0;}
-  .page-tabs-grouped .tab-group-label{flex-basis:100%;}
-  .page-tabs-grouped .sim-tab{flex:0 1 auto;}
-}
-/* Grouped tabs < 640 px: one "Mục" select replaces the tall block of groups (critique 22/11/2026: 446 px at 390). */
+/* Tabs < 640 px: one "Mục" select (critique 22/11/2026). */
 .page-tabs-pick{display:none;}
 @media (max-width:640px){
-  .page-tabs-grouped .tab-group{display:none;}
-  .page-tabs-grouped .page-tabs-pick,.page-tabs-many .page-tabs-pick{display:flex;align-items:center;gap:var(--space-2);flex:1 1 100%;min-width:0;}
+  .page-tabs-many .page-tabs-pick{display:flex;align-items:center;gap:var(--space-2);flex:1 1 100%;min-width:0;}
   .page-tabs.page-tabs-many > .sim-tab{display:none;}
   .page-tabs-pick span{font-size:var(--fs-caption);color:var(--text-secondary);font-weight:var(--fw-medium);}
   .page-tabs-pick select{flex:1 1 auto;min-width:0;min-height:var(--control-h-lg);}
 }
-.tab-group-label{grid-column:1 / span 9;width:auto;}
-.page-tabs.page-tabs-grouped{flex-wrap:wrap;gap:var(--space-2) var(--space-3);}
-.tab-group{flex:0 0 auto;display:grid;grid-auto-flow:column;grid-template-rows:auto auto;justify-content:start;padding-right:var(--space-3);}
-.page-tabs-grouped .sim-tab{padding:0 var(--space-2);}
 /* VM change cards: grid items may shrink; their inner tables scroll inside the card, not the page (375 px) */
 .history-vm-grid > *{min-width:0;}
 .history-vm-card{overflow-x:auto;}
@@ -869,7 +852,7 @@ body[data-domain="finance"] :is(.validation-banner.info,.footer-note){display:no
 /* Phones: the back arrow without its word; up to 4 page tabs wrap (more → the "Mục" select). */
 @media (max-width:760px){
   .en-back-t{display:none;}
-  .page-tabs:not(.page-tabs-grouped){flex-wrap:wrap;overflow:visible;}
+  .page-tabs{flex-wrap:wrap;overflow:visible;}
 }
 .rpt-group-pick{display:none;}
 /* Phones: the conclusion is its sentence; the executive lead waits on the Điều hành tab, so the work list is on the first screen. */
@@ -1369,12 +1352,8 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 /* Kế hoạch năm sau: one primary action, "Khác" menu for the rest, Xoá apart. */
 .sim-actions .bp-delete{margin-left:auto;}
 
-/* Cài đặt: the tab groups live in the sub-menu from 1024 px up; below it the "Mục" select of #pageTabs stays. */
-.nav-sub-group{display:flex;flex-direction:column;gap:2px;}
 .nav-sub-label{padding:var(--space-3) var(--space-3) var(--space-1);font-size:var(--fs-caption);font-weight:var(--fw-medium);color:var(--text-tertiary);}
-.nav-sub{padding-left:var(--space-5);}
-@media (min-width:1024px){.page-tabs.page-tabs-in-menu{display:none;}}
-@media (max-width:1023px){.nav-sub-group{display:none;}}
+@media (max-width:1023px){#mainNav>.nav-sub-label{display:none;}}
 .ai-tasks>summary{cursor:pointer;font-weight:var(--fw-medium);padding:var(--space-1) 0;}
 .src-manual>summary{cursor:pointer;font-weight:var(--fw-semibold);}
 

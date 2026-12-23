@@ -279,8 +279,8 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   .page-chrome{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--space-3);padding-inline:var(--space-4);}      /* the gutter is the bar's: a button that wraps keeps it */
   .page-chrome>*{min-width:0;margin-inline:0;}
   .page-chrome>.topbar-scope{flex:1 1 100%;}
-  #pageTabs:is(.page-tabs-many,.page-tabs-grouped){flex:1 1 245px;max-width:none;padding:0;border:0;background:none;}
-  #pageTabs:is(.page-tabs-many,.page-tabs-grouped):not(.hidden)+.topbar-scope:not(.is-open){flex:0 1 auto;}
+  #pageTabs.page-tabs-many{flex:1 1 245px;max-width:none;padding:0;border:0;background:none;}
+  #pageTabs.page-tabs-many:not(.hidden)+.topbar-scope:not(.is-open){flex:0 1 auto;}
 }
 /* Trang chủ (critique 23/12/2026): one gap between verdict, domain strip and inbox, so the first work row is on the first screen;
    phones: the views on one scrolling row, level + refresh under it. */

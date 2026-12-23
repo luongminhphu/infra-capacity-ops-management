@@ -24,7 +24,8 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | — | **Trang chủ** | Hôm nay (Inbox chung) · Điều hành (tóm tắt, KPI, xu hướng, quyết định) · Lịch hạn (mọi mốc có ngày) |
 | Vận hành | **Capacity** | Tổng quan · Phát hiện (vi phạm ngưỡng, VM idle / tắt lâu / thừa cấu hình) · Xu hướng & biến động · Nghẽn tài nguyên |
 | | **Sức khoẻ hạ tầng** | Datastore · Snapshot VM · Alarm vCenter · Mảng lưu trữ (Pure / NetApp) · Cảm biến host |
-| | **Backup & DR** | Tổng quan · Client & RPO · Job backup · Chẩn đoán lỗi · Tuân thủ lịch · Độ phủ VM · Dung lượng · Lưu trữ backup (disk pool & policy) · Giả định (chuyển policy ra NAS) · Khôi phục & DR |
+| | **Backup** | Tổng quan · Client & RPO · Job backup · Chẩn đoán lỗi · Tuân thủ lịch · Độ phủ VM |
+| | **Kho backup & DR** | Lưu trữ backup (disk pool & policy) · Dung lượng · Flex Appliance · Giả định (chuyển policy ra NAS) · Khôi phục & DR |
 | | **Sự cố & thay đổi** | Sự cố · Nhật ký thay đổi · Kiểm tra trước thay đổi · Cửa sổ bảo trì · SLA hệ thống · Kế hoạch nâng cấp |
 | Quy hoạch | **Quy hoạch capacity** | Mô phỏng capacity · Dự phóng tăng trưởng · Sizing máy chủ |
 | | **Nhu cầu hạ tầng** | Yêu cầu ServiceDesk · Tổng kết năm · Nhu cầu năm sau · Đối soát cấp mới |
@@ -38,7 +39,10 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | | **Giải pháp & báo giá** | Chuẩn hoá BOM · Báo giá hãng · Phương án giải pháp (pre-sale: quote của hãng ở dạng chuẩn, phương án A / B / C kiểm đủ / thiếu host) |
 | | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán · Hồ sơ chứng từ |
 | Hệ thống | **Báo cáo** | Trung tâm báo cáo · Kho báo cáo |
-| | **Cài đặt** | *Ngưỡng & thông báo*: Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo · Chi phí & nhắc hạn — *Dữ liệu*: Nguồn dữ liệu · Tính năng · AI & MCP — *Owner*: Gán owner tự động · Rà soát owner — *Truy cập*: Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |
+| | *Cài đặt* → **Ngưỡng & thông báo** | Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo · Chi phí & nhắc hạn |
+| | *Cài đặt* → **Dữ liệu & tích hợp** | Nguồn dữ liệu · Đối soát & mô phỏng · Tính năng · AI & MCP · Lưu trữ dữ liệu · Sao lưu & khôi phục |
+| | *Cài đặt* → **Quy tắc owner** | Gán owner tự động · Rà soát owner |
+| | *Cài đặt* → **Truy cập** | Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu · Thư viện API |
 
 Nút **ⓘ** cạnh chỉ số, tiêu đề cột hoặc nhãn: bấm / chạm / Enter để xem công thức và ngưỡng, Esc hoặc bấm ra ngoài để đóng.
 
@@ -2294,7 +2298,7 @@ API (admin): `GET /api/settings/anomaly`, `PUT /api/settings/anomaly` `{sensitiv
 
 Các khối *Chẩn đoán* đứng trước, heatmap ở dưới. Trang có heatmap client × ngày (cùng số với cột 14 ngày, 30 client lỗi nhiều nhất; bấm ô để đổi ngày xem).
 
-Menu **Vận hành → Backup & DR → Chẩn đoán lỗi** (`#/backup/diagnose`, cần module Backup). Trả lời câu "hôm nay vì sao nhiều job backup lỗi". Chọn máy chủ NetBackup (ô ở đầu trang) và ngày (giờ VN, tối đa 30 ngày trước); *PDF* / *Excel* xuất đúng ngày đang xem, cũng có ở Trung tâm báo cáo (ngày = hôm nay).
+Menu **Vận hành → Backup → Chẩn đoán lỗi** (`#/backup/diagnose`, cần module Backup). Trả lời câu "hôm nay vì sao nhiều job backup lỗi". Chọn máy chủ NetBackup (ô ở đầu trang) và ngày (giờ VN, tối đa 30 ngày trước); *PDF* / *Excel* xuất đúng ngày đang xem, cũng có ở Trung tâm báo cáo (ngày = hôm nay).
 
 - **Cách đọc**: dòng kết luận, ba số (job leaf, job lỗi, client lỗi), rồi mỗi *chẩn đoán* một dòng: mức (4 bậc), nguyên nhân, độ tin cậy, nhóm · phạm vi (media server hoặc storage unit), số job / client, giờ lỗi đầu – cuối. Bấm dòng để xem bằng chứng, dòng thời gian, mã lỗi, việc cần làm và job mẫu (có cột IP). Lỗi không thành cụm nằm ở mục *Lỗi rải rác*.
 - **Chẩn đoán là gì**: cụm lỗi cùng nhóm nguyên nhân và cùng phạm vi, vượt **mức nền 14 ngày trước** (≥ 2 lần trung bình ngày và ≥ 5 job), hoặc ≥ 3 client cùng phạm vi lỗi trong 2 giờ. Job đếm ở cấp thực thi, retry thành công không tính là lỗi.
@@ -2306,7 +2310,7 @@ Menu **Vận hành → Backup & DR → Chẩn đoán lỗi** (`#/backup/diagnose
 
 ### Backup → Flex Appliance
 
-Menu **Vận hành → Backup & DR → Flex Appliance** (`#/backup/appliance`, cần module Backup). Đọc từ nguồn Veritas Flex Appliance (Cài đặt → Kết nối nguồn dữ liệu, chỉ đọc). Mỗi nguồn gồm:
+Menu **Vận hành → Kho backup & DR → Flex Appliance** (`#/backup/appliance`, cần module Backup). Đọc từ nguồn Veritas Flex Appliance (Cài đặt → Kết nối nguồn dữ liệu, chỉ đọc). Mỗi nguồn gồm:
 
 - **Nhận định**: vài câu ngắn theo mức (4 bậc): không đọc được phần cứng (mã + từ ngày), số linh kiện lỗi theo loại, cấp phát vượt ngưỡng (kèm phần còn trống, có thể âm), dự báo đầy, dữ liệu phần cứng cũ > 2 giờ, token API sắp hết hạn (≤ 14 ngày), instance không ONLINE.
 - **Sơ đồ phần cứng**: mỗi node một khung, mỗi enclosure một khối, mỗi linh kiện một ô tô theo mức (kèm ký hiệu + nhãn). Thứ tự ô là thứ tự Flex trả về, **không** phải vị trí khe vật lý. Bấm ô để xem State / Status / từ khi nào / thuộc tính. Node Flex báo lỗi phần cứng (vd `V-476-0-30002`: appliance đang thu thập dữ liệu) hiện khung cảnh báo thay cho lưới, vì trong thời gian đó lỗi quạt / nguồn / ổ đĩa không được báo.
