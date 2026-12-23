@@ -253,6 +253,9 @@ async function cpxOpenDetail(code, focus) {
       } catch (err) { spMsg(err.message); btn.disabled = false; }
     };
   });
+  spOnce('#cpxReceive', async () => {
+    try { await uiRequire('dcassets'); await dcReceive(p, () => cpxRefresh({ open: p.code })); } catch (err) { spMsg(err.message); }
+  });
   spOnce('#cpxWorkspace', async () => spOpenWorkspace('capex', p.code));
   spOnce('#cpxNext', async () => spRunNext(nx, 'capex', p.code, p.name));
   spOnce('#cpxProposal', async () => { if (typeof ppOpenCreate === 'function') ppOpenCreate({ capexCode: p.code, subject: p.name }); });
@@ -395,7 +398,7 @@ async function cpxOpenForm(p) {
 
 /* DX-6: devices the project replaces (old) and the devices bought with it (new). */
 const CPX_ROLES = { replaced: ['Thiết bị được thay', 'Chưa gắn thiết bị cũ nào. Áp dụng Kế hoạch năm sau (dòng “Thay thế thiết bị”) tự gắn; ngoài ra thêm tay.'],
-  new: ['Thiết bị mua mới', 'Chưa gắn thiết bị mới. Khi máy mới đã nhập ở Thiết bị Data Center, thêm vào đây để nối máy cũ với máy mới.'] };
+  new: ['Thiết bị mua mới', 'Chưa gắn thiết bị mới. Máy đã có trong Thiết bị Data Center thì bấm Thêm; máy vừa giao thì quản trị viên bấm Nhận theo lô.'] };
 
 function cpxAssetsHtml(p) {
   const edit = spCan('editor') && p.status !== 'closed';
@@ -405,7 +408,7 @@ function cpxAssetsHtml(p) {
       <td data-label="Vị trí">${a.rackText ? `<a class="inline-link" href="${uiRackHref(a.rackId)}">${esc(a.rackText)}</a>` : '—'}</td>
       <td data-label="Tuổi">${esc(a.ageText || '—')}${a.removed ? '<span class="muted-sub">Đã thanh lý</span>' : ''}</td>
       <td class="stack-actions">${edit ? `<button class="btn btn-ghost btn-sm" type="button" data-cpx-asset-rm="${esc(String(a.id))}" data-role="${role}" aria-label="Gỡ ${esc(a.deviceId || '')}">Gỡ</button>` : ''}</td></tr>`).join('');
-    return `<h3 class="sp-h">${title} (${fmtInt(rows.length)})${edit ? ` <button class="btn btn-ghost btn-sm" type="button" data-cpx-asset-add="${role}"><i data-lucide="plus"></i>Thêm</button>` : ''}</h3>
+    return `<h3 class="sp-h">${title} (${fmtInt(rows.length)})${edit ? ` <button class="btn btn-ghost btn-sm" type="button" data-cpx-asset-add="${role}"><i data-lucide="plus"></i>Thêm</button>${role === 'new' && uiIsAdmin() ? '<button class="btn btn-ghost btn-sm" type="button" id="cpxReceive"><i data-lucide="package-plus"></i>Nhận theo lô</button>' : ''}` : ''}</h3>
       ${rows.length ? `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><caption class="sr-only">${title}</caption>
         <thead><tr><th>Thiết bị</th><th>Vị trí</th><th>Tuổi</th><th></th></tr></thead><tbody>${body}</tbody></table></div>` : `<p class="panel-sub">${empty}</p>`}`;
   };

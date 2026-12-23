@@ -5,6 +5,7 @@ GET    /api/assets/dc                          — danh sách + tuổi + bảo h
 POST   /api/assets/dc/import/preview           — đọc file Excel, không ghi (admin)
 POST   /api/assets/dc/import/commit?markMissing — ghi các dòng hợp lệ trong một giao dịch (admin)
 POST   /api/assets/dc · PUT /api/assets/dc/{id} — thêm / sửa tay một thiết bị (admin)
+POST   /api/assets/dc/receive                  — nhận một lô cùng model theo danh sách serial, gắn dự án Capex nếu có; dryRun = xem trước (admin)
 POST   /api/assets/dc/bulk-update              — sửa hàng loạt 10 trường của tối đa 2000 thiết bị; dryRun = xem trước (admin)
 POST   /api/assets/dc/decision                 — quyết định Thay thế / Dùng tiếp (admin hoặc Biên tập Chi phí)
 DELETE /api/assets/dc/{id}                     — xoá một thiết bị (admin)
@@ -37,7 +38,7 @@ from .. import dc_assets, dc_profile, dcim_linkage, inbox
 from ..config import get_settings
 from ..database import get_db
 from ..downloads import attachment, stamp
-from ..features import get_features
+from ..features import get_features, is_on
 from ..models import AuditLog, DcAsset, User, utcnow
 from ..monitoring.devices import FIELD_LABELS as MEASURED_FIELDS
 from ..racks import service as rack_service
@@ -47,6 +48,7 @@ from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..shared import workers
 from ..shared.xlsx_io import read_upload
+from ..spend import capex, service as spend_service
 from ..spend.models import SpendVendor
 from ..spend.fiscal import today_vn
 
@@ -80,6 +82,50 @@ def linkage(user: User = Depends(get_current_user), db: Session = Depends(get_db
 def linkage_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_dcim_linkage import build_xlsx
     return attachment(build_xlsx(dcim_linkage.build(db, today_vn(), _opex_detail(db, user))), f"ICO_Lien_thong_thiet_bi_DC_{stamp()}.xlsx")
+
+
+@router.post("/receive", summary="Nhận thiết bị theo lô (xem trước / tạo)")
+def receive(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """All rows or none. `capexCode` = the devices are bought by that Capex project (role new)."""
+    common, dry, gen = data.get("common"), data.get("dryRun", True), data.get("genTag", False)
+    if not isinstance(dry, bool) or not isinstance(gen, bool):
+        raise HTTPException(400, "Tham số dryRun hoặc genTag không hợp lệ.")
+    code = str(data.get("capexCode") or "").strip()
+    if code and not is_on(get_features(db), "spend"):
+        raise HTTPException(403, "Module Chi phí đang tắt, không gắn được dự án Capex.")
+    if isinstance(common, dict) and common.get("vendorId") not in (None, ""):
+        _need_spend(db, user)
+    project = None
+    if code:
+        project = capex.find_project(db, code, lock=not dry)
+        if project is None:
+            raise HTTPException(404, f"Không tìm thấy dự án Capex {code}.")
+    try:
+        p = dc_assets.receive_plan(db, common, data.get("rows"), gen, today_vn())
+        if project:
+            capex.check_assets(db, project, "new", len(p["rows"]))
+        if dry:
+            return {**p, "capex": {"code": project.code, "name": project.name} if project else None}
+        if p["errors"]:
+            i, r = next((i, r) for i, r in enumerate(p["rows"], 1) if r["status"] == "error")
+            raise HTTPException(400, f"Dòng {i} ({r['serial'] or 'trống'}): {r['messages'][0]}")
+        ids = [a.id for a in dc_assets.receive_apply(db, common, p, user.username)]
+        if project:
+            capex.add_assets(db, project, "new", ids, user.username)
+            spend_service.audit(db, user, request, "spend.capex.assets", code=project.code, role="new", add=ids, remove=[])
+        _audit(request, db, user, "dc_assets.receive", {"count": len(ids), "ids": ids, "capexCode": code or None})
+        db.commit()
+    except dc_assets.ImportError_ as exc:
+        db.rollback()
+        raise HTTPException(400, str(exc))
+    except capex.AssetError as exc:
+        db.rollback()
+        raise HTTPException(409 if exc.closed else 400, str(exc))
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Thiết bị trùng định danh hoặc vừa được sửa ở phiên khác, xem trước lại.")
+    inbox.invalidate()
+    return {"created": len(ids), "ids": ids, "capexCode": code or None}
 
 
 @router.get("/{asset_id}/profile", summary="Hồ sơ 360° của một thiết bị Data Center")

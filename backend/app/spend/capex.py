@@ -331,6 +331,37 @@ def item_view(item: CapexItem, project: CapexProject, cats: Dict[int, SpendCateg
 
 
 # ---------------------------------------------------------------- DX-6: devices a project replaces / buys
+MAX_ASSETS = 200       # devices per role of one project
+
+
+class AssetError(ValueError):
+    """A device link the project cannot take; `closed` = because the project is closed."""
+
+    def __init__(self, msg: str, closed: bool = False):
+        super().__init__(msg)
+        self.closed = closed
+
+
+def find_project(db: Session, code: str, lock: bool = False) -> Optional[CapexProject]:
+    """`lock` = hold the project row until commit, so two writers cannot both pass the device limit."""
+    q = db.query(CapexProject).filter(CapexProject.code == code)
+    return (q.with_for_update() if lock else q).first()
+
+
+def check_assets(db: Session, p: CapexProject, role: str, adding: int) -> None:
+    """The project is open and has room for `adding` more devices of that role."""
+    if p.status == "closed":
+        raise AssetError("Dự án đã đóng — mở lại (quyền Duyệt) để sửa.", closed=True)
+    if db.query(CapexAsset).filter(CapexAsset.project_id == p.id, CapexAsset.role == role).count() + adding > MAX_ASSETS:
+        raise AssetError(f"Tối đa {MAX_ASSETS} thiết bị cho mỗi vai.")
+
+
+def add_assets(db: Session, p: CapexProject, role: str, ids: List[int], username: str) -> None:
+    """Link devices not yet linked to the project."""
+    check_assets(db, p, role, len(ids))
+    db.add_all(CapexAsset(project_id=p.id, asset_id=i, role=role, created_by=username) for i in ids)
+
+
 def _asset_row(a: DcAsset, rack: Optional[str], today: dt.date) -> Dict[str, Any]:
     from ..dc_assets import age_text, months_between
     from ..racks.text import slot_text

@@ -23,7 +23,7 @@ from .models import AppSetting, DcAsset, DcAssetKind
 from .racks.models import DcRack, DcSite
 from .spend.models import CapexAsset, SpendVendor
 from .racks.text import slot_text
-from .shared.identity import norm_serial, usable_serial
+from .shared.identity import is_junk_serial, norm_serial, usable_serial
 from .spend.fiscal import add_months
 from .shared.text import norm_text
 from .shared.xlsx_io import XlsxError, read_rows
@@ -1591,6 +1591,102 @@ def _acquired(v: Any) -> Optional[dt.date]:
     if d and d > dt.date.today() + dt.timedelta(days=366):
         raise ImportError_("Ngày đưa vào dùng ở quá xa trong tương lai.")
     return d
+
+
+# ---------------------------------------------------------------- NB: receive a lot of one model (serial list)
+RECEIVE_MAX = 200
+_RECEIVE_COMMON = ("category", "kind", "brand", "model", "siteId", "location", "vendorId", "acquiredOn", "env", "business",
+                   "bizType", "notes")
+
+
+def receive_plan(db: Session, common: Any, rows: Any, gen_tag: bool, today: dt.date) -> Dict[str, Any]:
+    """Preview of receiving a lot, nothing written: a status per row. The register is read once whatever the number of rows.
+    Raises ImportError_ when the lot itself is wrong (shared fields, row shape)."""
+    if not isinstance(common, dict):
+        raise ImportError_("Thiếu thông tin chung của lô.")
+    if not isinstance(rows, list) or not 1 <= len(rows) <= RECEIVE_MAX or not all(
+            isinstance(r, dict) and all(r.get(f) is None or isinstance(r[f], str) for f in ("serial", "deviceId", "assetTag")) for r in rows):
+        raise ImportError_(f"Danh sách phải có từ 1 đến {RECEIVE_MAX} dòng, mỗi dòng gồm serial (và tên, asset tag nếu có).")
+    cat = str(common.get("category") or "")
+    if cat not in category_labels(db):
+        raise ImportError_("Chọn nhóm thiết bị.")
+    kind = _kind_code(db, common.get("kind"))
+    site_id = _ref_id(db, DcSite, common.get("siteId"))
+    _ref_id(db, SpendVendor, common.get("vendorId"))
+    acquired = _acquired(common.get("acquiredOn"))
+    for f in _RECEIVE_COMMON:
+        if f in _LIMITS and len(_text(common.get(f))) > _LIMITS[f]:
+            raise ImportError_(f"Trường chung “{f}” dài quá {_LIMITS[f]} ký tự.")
+
+    given = [{f: _text(r.get(f)) for f in ("serial", "deviceId", "assetTag")} for r in rows]
+    serials = Counter(serial_key(r["serial"]) for r in given)
+    tags = Counter(_norm_code(r["assetTag"]) for r in given if r["assetTag"])
+    names = Counter(norm_text(r["deviceId"] or r["serial"]) for r in given)
+    every = db.query(DcAsset).all()
+    owners = _owners(every)
+    by_serial: Dict[str, DcAsset] = {}
+    for a in sorted(every, key=lambda x: not x.removed):        # a device in use wins over a decommissioned one
+        by_serial[serial_key(a.serial_key or a.serial)] = a
+    live_names = {norm_text(a.device_id) for a in every if not a.removed} - {""}
+    if gen_tag:
+        template = get_template(db)
+        k = next((x for x in kinds(db) if x["code"] == kind), None)
+        sites, rack_site, by_name = site_ctx(db)
+        site = site_code_of(DcAsset(site_id=site_id, location=_text(common.get("location"))), sites, rack_site, by_name)[0]
+    lot = set(tags)
+
+    out = []
+    for r in given:
+        serial, tag, sk = r["serial"], r["assetTag"], serial_key(r["serial"])
+        name = r["deviceId"] or serial
+        errs: List[str] = []
+        warns: List[str] = []
+        for f, v in (("serial", serial), ("deviceId", name), ("assetTag", tag)):
+            if len(v) > _LIMITS[f]:
+                errs.append(f"{_LABELS[f]} dài quá {_LIMITS[f]} ký tự.")
+        if is_junk_serial(sk):
+            errs.append("SN trống hoặc không hợp lệ.")
+        elif serials[sk] > 1:
+            errs.append("SN bị trùng trong lô.")
+        elif sk in by_serial:
+            a = by_serial[sk]
+            holder = a.device_id or a.asset_tag or a.serial
+            errs.append(f"SN thuộc thiết bị đã thanh lý {holder}: mở thiết bị cũ để đưa về dùng, không nhập lại." if a.removed
+                        else f"SN đã có trong sổ: {holder}.")
+        if tag:
+            hit = code_taken(owners, tag, None)
+            if tags[_norm_code(tag)] > 1:
+                errs.append("Asset tag bị trùng trong lô.")
+            elif hit:
+                errs.append(f"Asset tag đã thuộc {hit.device_id or hit.asset_tag}.")
+        if names[norm_text(name)] > 1:
+            warns.append("Tên thiết bị trùng trong lô.")
+        if norm_text(name) in live_names:
+            warns.append("Tên trùng một thiết bị đang dùng.")
+        if gen_tag and not tag and not errs:
+            code, missing = render(template, _facts(k, site, acquired, today, sk))
+            if code:
+                code, missing = next_free_code(owners, code, None, lot), ["độ dài"]
+            if code:
+                tag = code
+                lot.add(_norm_code(code))
+            else:
+                warns.append("Chưa sinh được mã tài sản: thiếu " + ", ".join(missing) + ".")
+        out.append({"serial": serial, "deviceId": name, "assetTag": tag, "status": "error" if errs else "ok",
+                    "messages": errs, "warnings": warns})
+    return {"rows": out, "errors": sum(r["status"] == "error" for r in out)}
+
+
+def receive_apply(db: Session, common: Dict[str, Any], plan_: Dict[str, Any], username: str) -> List[DcAsset]:
+    """Create the devices of a clean plan (flushed, not committed)."""
+    shared = {f: common[f] for f in _RECEIVE_COMMON if f in common}
+    out = []
+    for r in plan_["rows"]:
+        # shortcut: save_manual stays the one rule set, at a few queries per row (≤ RECEIVE_MAX); batch it if lots grow
+        out.append(save_manual(db, None, {**shared, "serial": r["serial"], "deviceId": r["deviceId"], "assetTag": r["assetTag"],
+                                          "qty": 1, "removed": False}, username))
+        db.flush()
+    return out
 
 
 # ---------------------------------------------------------------- bulk edit (one value set applied to many devices)

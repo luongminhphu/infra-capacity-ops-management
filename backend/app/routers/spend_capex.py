@@ -13,16 +13,18 @@ from ..dc_assets import exclude_components
 from ..models import DcAsset, User
 from ..spend import capex, codes, execution, fiscal, service, settings as spend_settings, workflow
 from ..spend.errors import bad as _bad
-from ..spend.models import CAPEX_ASSET_ROLES, CapexAsset, CapexItem, CapexProject, Contract, OpexItem, SpendCategory, SpendCostCenter, SpendVendor
+from ..spend.models import (
+    CAPEX_ASSET_ROLES, CapexAsset, CapexItem, CapexProject, Contract, OpexItem, QuotationLine, QuoteRequest, SpendCategory, SpendCostCenter,
+    SpendVendor,
+)
 from ..spend.roles import has_role, require_spend
 from ..timeutil import to_iso_utc
 
 router = APIRouter(prefix="/api/spend/capex", tags=["spend-capex"], dependencies=[Depends(require_feature("spend"))])
-MAX_ASSETS = 200       # devices per role of one project
 
 
-def _project(db: Session, code: str) -> CapexProject:
-    p = db.query(CapexProject).filter(CapexProject.code == code).first()
+def _project(db: Session, code: str, lock: bool = False) -> CapexProject:
+    p = capex.find_project(db, code, lock)
     if not p:
         raise HTTPException(404, f"Không tìm thấy dự án Capex {code}.")
     return p
@@ -214,8 +216,8 @@ def _asset_ids(v: Any, label: str) -> List[int]:
         return []
     if not isinstance(v, list) or any(type(i) is not int for i in v):
         _bad(f"{label} phải là danh sách mã thiết bị.", "assets")
-    if len(v) > MAX_ASSETS:
-        _bad(f"Tối đa {MAX_ASSETS} thiết bị cho mỗi vai.", "assets")
+    if len(v) > capex.MAX_ASSETS:
+        _bad(f"Tối đa {capex.MAX_ASSETS} thiết bị cho mỗi vai.", "assets")
     return list(dict.fromkeys(v))
 
 
@@ -223,7 +225,7 @@ def _asset_ids(v: Any, label: str) -> List[int]:
 def set_assets(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                db: Session = Depends(get_db)):
     """DX-6: add / remove the devices a project replaces (`role` replaced) or buys (`new`). Only added ids are checked."""
-    p = _project(db, code)
+    p = _project(db, code, lock=True)
     if p.status == "closed":
         raise HTTPException(409, "Dự án đã đóng — mở lại (quyền Duyệt) để sửa.")
     role = data.get("role")
@@ -242,15 +244,36 @@ def set_assets(code: str, request: Request, data: Dict[str, Any] = Body(...), us
             _bad("Thành phần bên trong thiết bị không gán riêng được — chọn thiết bị chính.", "assets")
         if found & other:
             _bad("Một thiết bị không vừa được thay vừa được mua mới trong cùng dự án.", "assets")
-    if len(mine | set(add)) > MAX_ASSETS:
-        _bad(f"Tối đa {MAX_ASSETS} thiết bị cho mỗi vai.", "assets")
     if remove:
         db.query(CapexAsset).filter(CapexAsset.project_id == p.id, CapexAsset.role == role,
                                     CapexAsset.asset_id.in_(remove)).delete(synchronize_session=False)
-    db.add_all(CapexAsset(project_id=p.id, asset_id=i, role=role, created_by=user.username) for i in add)
+    try:
+        capex.add_assets(db, p, role, add, user.username)
+    except capex.AssetError as exc:
+        db.rollback()
+        _bad(str(exc), "assets")
     service.audit(db, user, request, "spend.capex.assets", code=p.code, role=role, add=add, remove=remove)
     _commit(db)
     return _detail(db, p)
+
+
+@router.get("/{code}/receive-defaults", summary="Gợi ý điền sẵn khi nhận thiết bị của dự án")
+def receive_defaults(code: str, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
+    """NB: hints for the receive form, no prices. Vendor only when every item names the same one; lines of every chosen quotation."""
+    p = _project(db, code)
+    vendors = {v for (v,) in db.query(CapexItem.vendor_id).filter(CapexItem.project_id == p.id)}
+    vid = vendors.pop() if len(vendors) == 1 else None
+    brief = capex.assets_brief(db, p.id)
+    lines = (db.query(QuotationLine.model, QuotationLine.description, QuotationLine.qty)
+             .join(QuoteRequest, QuoteRequest.selected_quotation_id == QuotationLine.quotation_id)
+             .filter(QuoteRequest.capex_project_id == p.id, QuoteRequest.status.in_(("selected", "closed")),
+                     QuotationLine.line_type == "item")
+             .order_by(QuoteRequest.id, QuotationLine.seq))
+    return {"code": p.code, "name": p.name, "vendorId": vid,
+            "vendorName": db.get(SpendVendor, vid).name if vid else None,
+            "goLiveDate": p.go_live_date.isoformat() if p.go_live_date else None,
+            "newCount": len(brief["new"]), "replaced": brief["replaced"],
+            "lines": [{"model": m, "description": d, "qty": None if q is None else float(q)} for m, d, q in lines]}
 
 
 @router.post("/{code}/status", summary="Chuyển trạng thái dự án Capex")
