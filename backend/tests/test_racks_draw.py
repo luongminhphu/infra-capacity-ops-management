@@ -116,10 +116,10 @@ def test_web_plate_names_exist_in_the_sprite():
     js = Path(draw.__file__).resolve().parents[3] / "frontend" / "js"
     src = (js / "views" / "racks.js").read_text(encoding="utf-8") + (js / "ui.js").read_text(encoding="utf-8")
     names = {k: re.findall(r"'(\w+)'", re.search(rf"const {k} = \[(.*?)\]", src).group(1)) for k in ("RK_PLATE2", "RK_PLATE1", "RK_PLATE_TALL", "RK_NET", "UI_DEVICE_ICONS")}
-    ids = draw.symbols()
+    ids, tall = draw.symbols(), re.search(r"RK_TALL_U = \[(.*?)\]", src).group(1).split(", ")
     assert all(f"f-{x}-{u}" in ids for x in names["RK_PLATE2"] + ["rear"] for u in (1, 2)) and all(f"f-{x}-1" in ids for x in names["RK_PLATE1"] + ["rear_net"])
     # both sides pick by the same list of tall / 2 U plates, so web and PDF draw the same rack
-    assert {f"f-{x}-{u}" for x in names["RK_PLATE_TALL"] for u in (4, 5, 6)} == {i for i in ids if re.search(r"-([3-9]|\d\d)$", i)}
+    assert {f"f-{x}-{u}" for x in names["RK_PLATE_TALL"] for u in tall} == {i for i in ids if re.search(r"-([3-9]|\d\d)$", i)}
     assert {f"f-{x}-2" for x in names["RK_PLATE2"] + ["rear"]} == {i for i in ids if i.endswith("-2")}
     for const, want in (("RK_KIND", KIND_TEXT), ("RK_DEFAULT_FACE", DEFAULT_FACE)):
         assert dict(re.findall(r"(\w+): '([^']+)'", re.search(rf"const {const} = \{{(.*?)\}}", src).group(1))) == want

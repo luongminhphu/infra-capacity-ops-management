@@ -341,13 +341,13 @@ function rkResHtml(r, admin) {
    4 U, 2 U, then 1 U plates, a type without a plate is drawn as `other`, a full-depth body seen from the rear gets the rear plates. */
 const RK_PLATE2 = ['server', 'storage', 'network', 'router', 'lb', 'firewall', 'other'];      // the types with a 2 U plate; also the report types
 const RK_PLATE1 = ['blank', 'patch_panel', 'odf', 'cable_mgmt', 'shelf', 'pdu'];
-const RK_PLATE_TALL = ['server', 'storage', 'network', 'rear', 'rear_net'];      // these have 4, 5 and 6 U plates
+const RK_PLATE_TALL = ['server', 'storage', 'network', 'rear', 'rear_net'], RK_TALL_U = [4, 5, 6];
 const RK_NET = ['network', 'router', 'lb', 'firewall'];
 function rkArt(draw, span, rear) {
   const base = rear ? (RK_NET.includes(draw) ? 'rear_net' : 'rear') : RK_PLATE2.includes(draw) || RK_PLATE1.includes(draw) ? draw : 'other';
   const sizes = [];
   for (const k of [span, 4, 2, 1]) {
-    if (k > 2 && !(k > 3 && k < 7 && RK_PLATE_TALL.includes(base)) || k === 2 && !RK_PLATE2.includes(base) && base !== 'rear') continue;
+    if (k > 2 && !(RK_TALL_U.includes(k) && RK_PLATE_TALL.includes(base)) || k === 2 && !RK_PLATE2.includes(base) && base !== 'rear') continue;
     for (; span >= k; span -= k) sizes.push(k);
   }
   const plates = sizes.map(k => `<svg viewBox="0 0 480 ${44 * k}" preserveAspectRatio="none" focusable="false" style="height:calc(var(--rk-u)*${k})"><use href="img/devices.svg#f-${base}-${k}"/></svg>`);
