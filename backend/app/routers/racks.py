@@ -246,10 +246,13 @@ async def import_commit(request: Request, allowMove: bool = False, file: UploadF
     return await _import(request, file, allowMove, user, db, True)
 
 
-def _save(request: Request, db: Session, user: User, r, data: Dict[str, Any], action: str, save=service.save_rack,
-          audit_more=dict):
-    r = _write(request, db, user, save, r, data, action, "Tên tủ hoặc ô vừa bị người khác dùng. Tải lại trang.",
-               lambda o: {"cageId": o.cage_id, "gridRow": o.grid_row, "gridCol": o.grid_col, **audit_more()})
+def _save(request: Request, db: Session, user: User, r, data: Dict[str, Any], action: str, clone=None):
+    """`clone` = (source rack id, items to copy), written in the same transaction."""
+    more = {"clonedFrom": clone[0], "copiedItems": len(clone[1])} if clone else {}
+    r = _write(request, db, user, service.save_rack, r, data, action, "Tên tủ hoặc ô vừa bị người khác dùng. Tải lại trang.",
+               lambda o: {"cageId": o.cage_id, "gridRow": o.grid_row, "gridCol": o.grid_col, **more})
+    if clone:
+        service.copy_items(db, clone[1], r.id, user.username)
     warnings = service.overflow_warnings(db, r)
     db.commit()
     return {"id": r.id, "warnings": warnings}
@@ -266,18 +269,9 @@ def create_rack(request: Request, data: Dict[str, Any] = Body(...), user: User =
         raise HTTPException(422, "cloneItems phải là true hoặc false.")
     if src is not None:
         _get(db, DcRack, src, "Không có rack gốc để nhân bản.")
-    copied = 0
-
-    def save(db_, obj, d, username):
-        nonlocal copied
-        r = service.save_rack(db_, obj, d, username)
-        if src is not None and with_items:
-            db_.flush()                                   # the new rack needs its id
-            copied = service.copy_items(db_, src, r.id, username)
-        return r
-    out = _save(request, db, user, None, data, "racks.create", save,
-                lambda: {} if src is None else {"clonedFrom": src, "copiedItems": copied})
-    return {**out, "copiedItems": copied}
+    items = service.passive_items(db, src) if src is not None and with_items else []
+    out = _save(request, db, user, None, data, "racks.create", None if src is None else (src, items))
+    return {**out, "copiedItems": len(items)}
 
 
 @router.put("/placement/{asset_id}", summary="Đặt thiết bị vào rack")

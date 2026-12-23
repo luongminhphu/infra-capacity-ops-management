@@ -126,7 +126,7 @@ async function szOpenDialog() {
       if (b.dataset.szOpen) { if (await szSavedApply(b.dataset.szOpen)) d.close(); }
       else if (b.dataset.szDup) {
         const r = await api.sizing.getScenario(b.dataset.szDup);
-        await api.sizing.createScenario({ body: { name: `${r.name} (bản sao)`.slice(0, 120), shared: false, data: r.data } });
+        await api.sizing.createScenario({ body: { name: uiCloneName(r.name, 120), shared: false, data: r.data } });
         await paint();
       } else if (await uiConfirm(`Xoá kịch bản “${b.dataset.name}”?`, { okLabel: 'Xoá kịch bản' })) {
         await api.sizing.deleteScenario(b.dataset.szDel);

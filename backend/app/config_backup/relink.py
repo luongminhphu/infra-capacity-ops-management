@@ -112,6 +112,7 @@ def apply(db: Session, data: bytes, passphrase: str) -> Dict[str, Any]:
             key = (r["title"], cid, r["starts_at"], r["ends_at"])
             if key not in seen:
                 seen.add(key)
-                db.add(MaintWindow(title=r["title"], series_id=r.get("series_id"), scope="ci", scope_id=cid, starts_at=r["starts_at"], ends_at=r["ends_at"],
-                                   note=r.get("note"), created_by=r.get("created_by"), created_at=r.get("created_at") or dt.datetime.utcnow()))
+                db.add(MaintWindow(title=r["title"], scope="ci", scope_id=cid, series_id=r.get("series_id"), starts_at=r["starts_at"],
+                                   ends_at=r["ends_at"], note=r.get("note"), created_by=r.get("created_by"),
+                                   created_at=r.get("created_at") or dt.datetime.utcnow()))
     return {"matched": matched, "kept": kept, "unmatched": n_un, "samples": unmatched, "ciCount": ci_count}

@@ -234,20 +234,29 @@ def save_series(db: Session, user, data: Dict[str, Any]) -> Dict[str, Any]:
     return {"id": rows[0].id, "seriesId": sid, "count": len(occ)}
 
 
-def delete_window(db: Session, user, wid: int, series: bool = False) -> Optional[int]:
-    """One window, or with `series` every not-yet-started occurrence of its series (returns how many)."""
-    from ..owners.service import audit
+def _window(db: Session, wid: int) -> MaintWindow:
     w = db.get(MaintWindow, wid)
     if w is None:
         raise HTTPException(404, "Không có cửa sổ bảo trì này.")
-    if series:
-        if not w.series_id:
-            raise HTTPException(422, "Cửa sổ này không thuộc chuỗi lặp.")
-        n = db.query(MaintWindow).filter(MaintWindow.series_id == w.series_id, MaintWindow.starts_at > dt.datetime.utcnow()) \
-            .delete(synchronize_session=False)
-        audit(db, user, "maintenance.delete", title=w.title, scope=w.scope, scopeId=w.scope_id, seriesId=w.series_id, count=n)
-        db.commit()
-        return n
+    return w
+
+
+def delete_series(db: Session, user, wid: int) -> int:
+    """Every not-yet-started occurrence of the series window `wid` belongs to; returns how many."""
+    from ..owners.service import audit
+    w = _window(db, wid)
+    if not w.series_id:
+        raise HTTPException(422, "Cửa sổ này không thuộc chuỗi lặp.")
+    n = db.query(MaintWindow).filter(MaintWindow.series_id == w.series_id, MaintWindow.starts_at > dt.datetime.utcnow()) \
+        .delete(synchronize_session=False)
+    audit(db, user, "maintenance.delete", title=w.title, scope=w.scope, scopeId=w.scope_id, seriesId=w.series_id, count=n)
+    db.commit()
+    return n
+
+
+def delete_window(db: Session, user, wid: int) -> None:
+    from ..owners.service import audit
+    w = _window(db, wid)
     audit(db, user, "maintenance.delete", title=w.title, scope=w.scope, scopeId=w.scope_id)
     db.delete(w)
     db.commit()

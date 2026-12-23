@@ -5,7 +5,12 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## HD — Hộp đề xuất điền dữ liệu (23/12/2026)
+## ND — Bộ nhân bản (24/12/2026)
+**M** Tạo tủ rack, khoản Opex, dự án Capex, gói báo giá từ bản có sẵn bằng form điền sẵn; tạo một lần nhiều cửa sổ bảo trì hàng tuần / hàng tháng. Mục 3 của chuỗi "bớt nhập tay".
+**QĐ** nhân bản = form tạo mới nhận `prefill` từ hàm `…CloneOf` thuần, không có cờ clone trong các nhánh sửa; tên qua `uiCloneName`; tủ: máy chủ chép thiết bị thụ động (`cloneFrom` / `cloneItems`) cùng transaction, không chép đối tác / thiết bị / giữ chỗ / ô; Opex không chép serial (làm đổi trạng thái bảo hành); chuỗi bảo trì sinh sẵn từng dòng cùng `series_id`, không tính lúc đọc nên SLA cũ cố định; mỗi lần ≤ 24 giờ, ≤ 364 ngày tới, ≥ 2 lần; phạm vi *Toàn bộ* + lặp chỉ admin; xoá chuỗi giữ lần đang / đã diễn ra; Capex: form giữ `quantity`, không nhân vào tiền.
+**Mở** (1) lúc rollout, xem trước (`dryRun`) trúng pod cũ sẽ ghi một cửa sổ lẻ thật; (2) Capex: form không gửi `amountGross` hạng mục nên số nhập từ Excel lệch công thức bị tính lại khi sửa; (3) quản trị Hệ thống & Owner vẫn khai được cửa sổ lẻ phạm vi *Toàn bộ*; (4) không sửa cả chuỗi, phải xoá rồi tạo lại; (5) xoá một lần tải lại cả trang.
+
+## HD — Hộp đề xuất điền dữ liệu (#406, 23/12/2026)
 **M** Admin mở Trung tâm dữ liệu → Đề xuất, thấy mọi ô sổ thiết bị mà ICO tự suy ra được (loại, NCC, SN, model, hãng, ngày), duyệt hàng loạt, bỏ qua, hoàn tác trong 24 giờ. Mục 2 của chuỗi "bớt nhập tay".
 **QĐ** không lưu đề xuất, `dc_suggest.build` dựng lại cả lúc xem và lúc ghi; ghi khi (cũ, mới) còn đúng, không thì 409, tất cả hoặc không; một hàm `write` cho ghi, hoàn tác, apply-measured, chặn trùng SN; ô cần xem riêng (nguồn lệch, ghi đè, SN đang có chủ) không nằm trong chọn tất cả; đã bỏ qua lưu ở cột `suggest_dismissed`; lần ghi lưu trong `audit_log`, ô thuộc lần ghi mới hơn không bị hoàn tác; nhập lại Excel, ô trống ở SN / model / hãng / ngày giữ giá trị ICO; xoá hai endpoint `*/apply-suggestions`.
 **Mở** (1) khoá dòng chưa thử trên PostgreSQL có hai phiên; (2) /simplify: chuyển apply / undo / dismiss từ router vào `dc_suggest.py`, gộp hàm ghi ô với `bulk_apply`, `build` bỏ qua nguồn không cần, khối "giữ khi ô trống" lúc nhập khai thành một danh sách trường; (3) hai cách viết cùng một model bị coi là lệch nguồn.

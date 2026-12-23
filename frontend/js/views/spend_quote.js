@@ -360,7 +360,7 @@ async function qtOpenForm(r, prefill, from) {
     ${r ? '' : '<p class="muted-sub">Phiếu đánh giá được tạo sẵn: khung tiêu chuẩn 70\u00a0% (6 tiêu chí) và khung mở rộng 30\u00a0% theo khối — sửa được ở tab Đánh giá.</p>'}`;
   uiPanelDialog(r ? `Sửa gói ${esc(r.code)}` : from ? `Nhân bản từ ${esc(from.code)}` : 'Tạo gói báo giá', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="qtSave" data-validate>${r ? 'Lưu' : 'Tạo'}</button>`);
-  if (from) { const n = $('#qtForm [name="title"]'); n.focus(); n.select(); }
+  if (from) uiSelectName($('#qtForm [name="title"]'));
   spOnce('#qtSave', async () => {
     const fd = Object.fromEntries(new FormData($('#qtForm')).entries());
     try {

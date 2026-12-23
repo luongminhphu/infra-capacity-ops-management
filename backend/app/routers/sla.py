@@ -30,8 +30,10 @@ def create_window(data: Dict[str, Any] = Body(...), user: User = Depends(require
 
 @router.delete("/maintenance/{wid}", summary="Xoá cửa sổ bảo trì")
 def delete_window(wid: int, series: bool = False, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
-    n = sla.delete_window(db, user, wid, series)
-    return {"ok": True, "count": n} if series else {"ok": True}
+    if series:
+        return {"ok": True, "count": sla.delete_series(db, user, wid)}
+    sla.delete_window(db, user, wid)
+    return {"ok": True}
 
 
 @router.get("/sla", summary="SLA các hệ thống theo tháng")

@@ -1066,15 +1066,19 @@ function spOpexBody(it, creating) {
   return b;
 }
 
+/* A clone never points at a category / cost center that is no longer in use. */
+function spActiveId(list, id) {
+  return list.some(x => x.id === id && x.active) ? id : null;
+}
+
 /* Prefill of "Nhân bản": a new planned line. Dates, fiscal year, VAT periods, gross, references, devices, contracts and files stay behind. */
 function spCloneOf(it, meta) {
-  const keep = (list, id) => (list.some(x => x.id === id && x.active) ? id : null);
   const periods = it.periods || [];
-  return { categoryId: keep(meta.categories, it.categoryId), title: uiCloneName(it.title, 255), description: it.description || '',
+  return { categoryId: spActiveId(meta.categories, it.categoryId), title: uiCloneName(it.title, 255), description: it.description || '',
     vendorName: it.vendorName || '', billingCycle: it.billingCycle,
     amountNet: periods.length ? periods.reduce((a, p) => a + Number(p.amountNet), 0) : it.amountNet,
     vatPct: Number(periods.length ? periods[periods.length - 1].vatPct : it.vatPct),
-    costCenterId: keep(meta.costCenters, it.costCenterId), ownerName: it.ownerName || '', ownerEmail: it.ownerEmail || '', status: 'planned' };
+    costCenterId: spActiveId(meta.costCenters, it.costCenterId), ownerName: it.ownerName || '', ownerEmail: it.ownerEmail || '', status: 'planned' };
 }
 
 async function spOpenForm(it, prefill, from) {
@@ -1117,7 +1121,7 @@ async function spOpenForm(it, prefill, from) {
     `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
      <button class="btn btn-primary btn-sm" type="button" id="spSave" data-validate>Lưu</button>`);
   const form = $('#spForm');
-  if (from) { const n = form.querySelector('[name="title"]'); n.focus(); n.select(); }
+  if (from) uiSelectName(form.querySelector('[name="title"]'));
   const grossHint = () => {         // one figure: the hint under the box (a bad net leaves no old figure behind)
     const net = Number(form.amountNet.value), vat = Number(form.vatPct.value || 0);
     const ok = form.amountNet.value !== '' && net >= 0;

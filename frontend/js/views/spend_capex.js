@@ -342,11 +342,9 @@ function cpxBodyOf(p, withItems) {
 
 /* Prefill of "Nhân bản": items without id or cover start date; go-live, fiscal year, status and devices stay behind. */
 function cpxCloneOf(p, meta) {
-  const keep = (list, id) => (list.some(x => x.id === id && x.active) ? id : null);
-  return { name: uiCloneName(p.name, 255), description: p.description || '', costCenterId: keep(meta.costCenters, p.costCenterId), ownerName: p.ownerName || '',
-    items: p.items.map(i => ({ categoryId: keep(meta.categories, i.categoryId), description: i.description, vendorName: i.vendorName || '',
-      quantity: i.quantity, amountNet: i.amountNet, vatPct: i.vatPct, coverageYears: i.coverageYears || 0,
-      renewalPct: i.renewalPct ?? null, renewalAmount: i.renewalAmount ?? null })) };
+  const { items, ...body } = cpxBodyOf(p, true);
+  return { ...body, name: uiCloneName(p.name, 255), fiscalYear: null, goLiveDate: null, costCenterId: spActiveId(meta.costCenters, p.costCenterId),
+    items: items.map(({ id, startDate, ...i }) => ({ ...i, categoryId: spActiveId(meta.categories, i.categoryId) })) };
 }
 
 async function cpxOpenForm(p, prefill, from) {
@@ -371,7 +369,7 @@ async function cpxOpenForm(p, prefill, from) {
   uiPanelDialog(p ? `Sửa ${esc(p.code)}` : from ? `Nhân bản từ ${esc(from.code)}` : 'Thêm dự án Capex', body,
     `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
      <button class="btn btn-primary btn-sm" type="button" id="cpxSave" data-validate>Lưu</button>`);
-  if (from) { const n = $('#cpxForm [name="name"]'); n.focus(); n.select(); }
+  if (from) uiSelectName($('#cpxForm [name="name"]'));
   $('#cpxItemAdd').onclick = () => { $('#cpxItems').insertAdjacentHTML('beforeend', cpxItemRow(m)); refreshIcons(); };
   $('#cpxItems').onclick = (e) => { const b = e.target.closest('[data-cpx-item-del]'); if (b) b.closest('.cpx-item').remove(); };
   spOnce('#cpxPreview', async () => {

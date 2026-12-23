@@ -450,6 +450,9 @@ function uiCloneName(name, max) {
   return String(name || '').slice(0, max - suffix.length).trimEnd() + suffix;
 }
 
+/* Name box of a clone form: ready to be typed over. */
+function uiSelectName(el) { if (el) { el.focus(); el.select(); } }
+
 /* The shared panel dialog (#spDialog in index.html): title is trusted HTML built by the caller (escape data!). */
 function uiPanelDialog(title, body, actions) {
   const dlg = $('#spDialog');

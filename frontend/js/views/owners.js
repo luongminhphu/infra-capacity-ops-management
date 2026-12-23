@@ -237,7 +237,7 @@ async function osAssignDialog(ciIds, label, onDone, opts = {}) {
    with the metadata of `s` (name "… (bản sao)", no VM). */
 function osForm(s, opts = {}) {
   const clone = !!opts.clone;
-  const v = s ? { ...s, ...(clone ? { name: `${s.name} (bản sao)` } : {}) } : { criticality: 3, env: 'prod' }, fc = osState.facets;
+  const v = s ? { ...s, ...(clone ? { name: uiCloneName(s.name, 255) } : {}) } : { criticality: 3, env: 'prod' }, fc = osState.facets;
   const editing = s && !clone;
   const inp = (id, label, val, extra = '', cls = '') => `<label class="field${cls ? ' ' + cls : ''}"><span>${esc(label)}</span><input id="${id}" value="${esc(val ?? '')}" ${extra}></label>`;
   const opt = (val, t, cur) => `<option value="${esc(val)}"${String(val) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
@@ -277,7 +277,7 @@ function osForm(s, opts = {}) {
   `${editing && osCan() ? '<button class="btn btn-ghost btn-sm btn-danger" type="button" id="osfDel">Xoá hệ thống</button>' : ''}
    <span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="osfSave">${editing ? 'Lưu' : 'Thêm'}</button>`);
-  if (clone) { const n = $('#osfName'); if (n) { n.focus(); n.select(); } }
+  if (clone) uiSelectName($('#osfName'));
   $('#osfSave').onclick = async () => {
     if (!uiFormValid($('#spDialogBody'))) return;
     const g = (id) => $(id).value.trim();

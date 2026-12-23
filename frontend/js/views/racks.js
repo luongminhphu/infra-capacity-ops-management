@@ -486,7 +486,7 @@ function rkRackForm(r, prefill = {}, from = null) {
     $('#rkfKwHint').textContent = on ? 'kW tính từ nhánh' : 'Để trống nếu chưa biết, hoặc khai nhánh điện bên dưới.';
   };
   sync();
-  if (from) { $('#rkfName').focus(); $('#rkfName').select(); }
+  if (from) uiSelectName($('#rkfName'));
   ['A', 'B'].forEach(n => {
     $(`#rkfCb${n}`).addEventListener('input', sync);
     $(`#rkfP${n}`).addEventListener('change', () => {  // 3 phase takes the line voltage (400 V), not 230 V
@@ -510,15 +510,12 @@ function rkRackForm(r, prefill = {}, from = null) {
     if (prefill.cageId) Object.assign(body, { siteId: prefill.siteId, cageId: prefill.cageId, gridRow: prefill.gridRow, gridCol: prefill.gridCol });
     else if (!inCage) body.siteId = $('#rkfSite').value || null;           // in a cage the site follows the area: not sent
     if (from) Object.assign(body, { cloneFrom: from.id, cloneItems: !!$('#rkfItems')?.checked });
-    const save = $('#rkfSave');
-    save.disabled = true;                              // a second click while the first is in flight would add twice
-    await rkTry(async () => {
+    rkTry(async () => {
       const res = await (r ? api.racks.updateRack(r.id, { body }) : api.racks.createRack({ body }));
       rkState.warn = res.warnings || [];
       if (!r) rkState.sel = res.id;
       uiToast(`Đã lưu tủ rack ${body.name}.${from ? ` Đã chép ${fmtInt(res.copiedItems)} thiết bị thụ động.` : ''}`);
     }, r || from ? '#rkDetail .ui-more-btn' : '[data-rk-add]');
-    save.disabled = false;
   };
 }
 
@@ -534,7 +531,10 @@ function rkFeedRow(n, f) {
 
 /* Run one save / delete inside a dialog: failure text goes to the dialog message line. */
 async function rkTry(fn, opener) {
+  const btns = $$('#spDialog .btn-primary');
+  btns.forEach(b => { b.disabled = true; });           // a second click while the first is in flight would add twice
   try { await fn(); await rkDone(); if (opener) uiReturnFocus(opener); } catch (err) { if (!uiFieldError($('#spDialogBody'), err)) uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
+  finally { btns.forEach(b => { b.disabled = false; }); }
 }
 
 /* Site manager (admin): code / name / racks, edit, delete, add. */

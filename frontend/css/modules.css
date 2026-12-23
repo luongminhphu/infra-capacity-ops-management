@@ -1516,7 +1516,8 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .pay-total b{color:var(--text-primary);}
 
 /* One layer only: the dialog body is already the card, so its callout and the upload block drop their own frame. */
-.sp-dialog-body .insight-box{padding:0;border:0;background:none;}
+.sp-dialog-body .insight-box{padding:0;border:0;background:none;margin-bottom:var(--space-4);}
+.sp-dialog-body .insight-box + .infra-check{margin-bottom:var(--space-4);}
 .ct-upload{border:0;padding:0;}
 .pay-doc-del{color:var(--text-secondary);}
 .pay-doc-del:hover,.pay-doc-del:focus-visible{color:var(--danger-fg);}
@@ -2136,7 +2137,5 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 .dcs-name{display:flex;align-items:flex-start;gap:var(--space-2);}
 .dcs-name input{flex:none;margin:2px 0 0;}
 
-/* Form "Nhân bản": dòng đã chép / không chép tách khỏi hàng ô đầu; hạng mục Capex một cột ở khổ hẹp để nhãn dài không làm lệch ô */
-#spDialogBody .insight-box{margin-bottom:var(--space-4);}
-#spDialogBody .insight-box + .infra-check{margin-bottom:var(--space-4);}
+/* Hạng mục Capex một cột ở khổ hẹp để nhãn dài không làm lệch ô */
 @media (max-width:480px){.cpx-item-grid{grid-template-columns:minmax(0,1fr);}.cpx-item-grid .cpx-span2{grid-column:auto;}}

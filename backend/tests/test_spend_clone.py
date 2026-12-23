@@ -22,7 +22,7 @@ def _run(code: str, *args):
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not on PATH")
-    call = _fn("ui.js", "uiCloneName") + code + f"console.log(JSON.stringify(run(...{json.dumps(args)})))"
+    call = _fn("ui.js", "uiCloneName") + _fn("views/spend.js", "spActiveId") + code + f"console.log(JSON.stringify(run(...{json.dumps(args)})))"
     return json.loads(subprocess.run([node, "-e", call], capture_output=True, text=True, check=True).stdout)
 
 
@@ -59,8 +59,9 @@ def test_capex_clone_keeps_quantity(editor):
         {"categoryId": _cat_id(), "description": "Máy chủ", "vendorName": "NCC A", "quantity": 3, "amountNet": 900,
          "coverageYears": 3, "startDate": "2026-06-01", "renewalPct": 10}]}))
     before = _ok(editor.get(f"/api/spend/capex/{src['code']}"))
-    clone = _run(_fn("views/spend_capex.js", "cpxCloneOf") + "const run = cpxCloneOf;", before, meta)
-    assert set(clone) == {"name", "description", "costCenterId", "ownerName", "items"}
+    clone = _run(_fn("views/spend_capex.js", "cpxBodyOf") + _fn("views/spend_capex.js", "cpxCloneOf") + "const run = cpxCloneOf;", before, meta)
+    assert set(clone) == {"name", "description", "costCenterId", "ownerName", "items", "fiscalYear", "goLiveDate"}
+    assert clone["fiscalYear"] is None and clone["goLiveDate"] is None
     assert set(clone["items"][0]) == {"categoryId", "description", "vendorName", "quantity", "amountNet", "vatPct",
                                       "coverageYears", "renewalPct", "renewalAmount"}
     new = _ok(editor.post("/api/spend/capex", json={**clone, "goLiveDate": "2027-01-15"}))     # the user fills the go-live date
