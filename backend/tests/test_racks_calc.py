@@ -125,9 +125,9 @@ def test_passive_items_with_watts_count_like_devices_without_are_zero():
     rk = rack(feeds=feeds, feedMode="2n", maxKg=900)
     server = dev(1, 1, 2, declaredW=300, feed="AB", weightKg=20)
     shelf = item(1, 5, 4, "full", kind="disk_shelf", declaredW=450, feed="A", weightKg=45)
-    plain = [item(2, 20, 1, "rear"), item(3, 21, 2, "full", kind="disk_shelf"), item(4, 23, 1, "rear", kind="pdu", declaredW=0)]
+    plain = [item(2, 20, 1, "rear", feed="B", weightKg=30), item(3, 21, 2, "full", kind="disk_shelf"), item(4, 23, 1, "rear", kind="pdu", declaredW=0)]
     r = calc.analyze_rack(rk, [server, shelf, *plain], NOW)
-    assert (r["totalW"], r["missingPower"], r["feedUnknown"], r["weightKg"], r["missingWeight"]) == (750, 0, 0, 65, 0)
+    assert (r["totalW"], r["missingPower"], r["feedUnknown"], r["weightKg"], r["missingWeight"]) == (750, 0, 0, 95, 0)
     assert {f["name"]: f["loadW"] for f in r["feedsOut"]} == {"A": 750, "B": 300}
     assert r["redundancy"]["singleFeed"] == ["p1"] and r["freeW"] == 1600 * 0.9 - 750
     by = {d["uid"]: (d["powerW"], d["powerSourceText"]) for d in r["devices"]}

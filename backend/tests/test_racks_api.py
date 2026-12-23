@@ -504,7 +504,7 @@ def test_passive_item_power_is_optional_for_every_kind(app_, admin, clean):
     iid = post(kind="other", uStart=27, uHeight=2, label="SHELF-01", notes="n").json()["id"]
     put = lambda **b: admin.put(f"/api/racks/items/{iid}", json=b)  # noqa: E731
     assert (rack()["totalW"], rack()["powerStatus"], rack()["missingPower"]) == (0, "ok", 0)
-    for bad in ({"powerW": -1}, {"powerW": "x"}, {"powerW": 1, "feed": "C"}, {"powerW": 1, "feed": ["A"]}, {"weightKg": -2}):
+    for bad in ({"powerW": -1}, {"powerW": "x"}, {"feed": "C"}, {"powerW": 1, "feed": ["A"]}, {"weightKg": -2}):
         assert put(**bad).status_code == 422
     assert put(kind="disk_shelf").status_code == 200 and rack()["totalW"] == 0         # W may stay empty
     assert put(powerW="450", feed="A", weightKg="45").status_code == 200
@@ -512,9 +512,9 @@ def test_passive_item_power_is_optional_for_every_kind(app_, admin, clean):
     assert [(x["itemId"], x["name"], x["uStart"], x["uHeight"], x["notes"], x["powerW"], x["feed"], x["weightKg"], x["draw"]) for x in d] == [
         (iid, "SHELF-01", 27, 2, "n", 450, "A", 45, "storage")]
     assert put(label="S2", kind="patch_panel").status_code == 200 and rack()["totalW"] == 450     # missing keys (an old tab) keep W
-    assert put(powerW="").status_code == 200                                         # cleared: no power, so no branch either
+    assert put(powerW="").status_code == 200                                         # cleared: 0 W, the branch stays as information
     x = rack()
-    assert (x["totalW"], x["devices"][0]["feed"], x["devices"][0]["powerSourceText"]) == (0, None, "Thụ động")
+    assert (x["totalW"], x["devices"][0]["feed"], x["devices"][0]["powerSourceText"]) == (0, "A", "Thụ động")
     assert post(kind="pdu", uStart=1).status_code == 200
     p = next(x for x in rack()["devices"] if x["kind"] == "pdu")
     assert (p["name"], p["face"], p["uHeight"], p["powerW"]) == ("Nguồn", "rear", 1, 0)

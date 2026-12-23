@@ -648,7 +648,7 @@ function rkItemForm(rackId, it) {
   refreshIcons();
   const hint = () => {
     $('#rkiHint').textContent = { shelf: 'Thiết bị đặt trên khay khai ở U phía trên khay.',
-      pdu: 'Điện của máy cắm vào thanh nguồn đã tính ở từng máy: chỉ ghi công suất nếu là phần chưa khai ở đâu. Thanh nguồn đã có ở Thiết bị Data Center thì không khai lại ở đây.',
+      pdu: 'Điện của máy cắm vào thanh nguồn đã tính ở từng máy: chỉ ghi phần tiêu thụ chưa khai ở đâu, không ghi công suất định mức của thanh. Thanh nguồn đã có ở Thiết bị Data Center thì không khai lại ở đây.',
       disk_shelf: 'Diskshelf đã đặt vào tủ ở Thiết bị Data Center thì không khai lại ở đây.' }[$('#rkiKind').value] || '';
   };
   hint();

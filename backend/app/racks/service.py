@@ -329,8 +329,7 @@ def save_item(db: Session, i: Optional[DcRackItem], rack: Optional[DcRack], d: D
     end = s + max(h, 1) - 1
     if end > rack.u_count:
         raise RackError(f"Thiết bị vượt rack {rack.name} ({rack.u_count} U): U cuối là {end}.")
-    watts = parse_int(d.get("powerW"), "Công suất (W)", 0, 100000, required=False)
-    vals = dict(kind=kind, power_w=watts, feed=_feed(d.get("feed")) if watts else None,
+    vals = dict(kind=kind, power_w=parse_int(d.get("powerW"), "Công suất (W)", 0, 100000, required=False), feed=_feed(d.get("feed")),
                 weight_kg=parse_int(d.get("weightKg"), "Khối lượng (kg)", 0, 2000, required=False),
                 label=str(d.get("label") or "").strip()[:64] or None, u_start=s, u_height=h, face=face,
                 notes=str(d.get("notes") or "").strip()[:500] or None, updated_by=username)
