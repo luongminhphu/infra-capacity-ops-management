@@ -16,7 +16,8 @@ POST   /api/assets/dc/{id}/clear-prev-tag · /clear-prev-tags — xoá mã cũ c
 PUT    /api/assets/dc/asset-code-rule          — lưu mẫu mã tài sản (admin)
 POST   /api/assets/dc/asset-code               — sinh mã cho một thiết bị, không ghi (admin)
 POST   /api/assets/dc/recode                   — đổi mã toàn bộ: xem trước / áp (admin)
-POST   /api/assets/dc/kinds/apply-suggestions  — gán loại theo gợi ý (admin)
+GET    /api/assets/dc/suggestions              — đề xuất điền ô của sổ thiết bị (admin)
+POST   /api/assets/dc/suggestions/apply · /undo · /dismiss — ghi theo lô (dryRun), hoàn tác trong 24 giờ, bỏ qua (admin)
 GET    /api/assets/dc/linkage · /linkage.xlsx    — liên thông dữ liệu thiết bị: độ phủ + thiết bị thiếu liên kết (mọi người dùng; mã Opex chỉ cho người xem Chi phí)
 POST   /api/assets/dc/{id}/apply-measured     — cập nhật SN / model / hãng từ số đo Zabbix, chỉ nhận tên trường (admin)
 POST   /api/assets/dc/aged-mail/preview · /aged-mail — nháp email trình cấp trên về các thiết bị đó (.eml, không gửi; mọi người dùng)
@@ -34,12 +35,13 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import dc_assets, dc_profile, dcim_linkage, inbox
+from .. import dc_assets, dc_profile, dc_suggest, dcim_linkage, inbox
 from ..config import get_settings
 from ..database import get_db
 from ..downloads import attachment, stamp
 from ..features import get_features, is_on
 from ..models import AuditLog, DcAsset, User, utcnow
+from ..owners.models import OwnerProposal
 from ..monitoring.devices import FIELD_LABELS as MEASURED_FIELDS
 from ..racks import service as rack_service
 from ..racks.models import DcSite
@@ -49,12 +51,15 @@ from ..security import get_current_user, require_admin
 from ..shared import workers
 from ..shared.xlsx_io import read_upload
 from ..spend import capex, service as spend_service
-from ..spend.models import SpendVendor
 from ..spend.fiscal import today_vn
+from ..timeutil import to_iso_utc
 
 router = APIRouter(prefix="/api/assets/dc", tags=["dc-assets"])
 MAX_BYTES = 10 * 1024 * 1024
 MAX_LIST_ROWS = 5000
+SUGGEST_MAX = 500
+UNDO_WINDOW = dt.timedelta(hours=24)
+APPLY_ACTION, UNDO_ACTION = "dc_assets.suggest_apply", "dc_assets.suggest_undo"
 
 
 def _opex_detail(db: Session, user: User) -> bool:
@@ -82,6 +87,166 @@ def linkage(user: User = Depends(get_current_user), db: Session = Depends(get_db
 def linkage_xlsx(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from ..excel_dcim_linkage import build_xlsx
     return attachment(build_xlsx(dcim_linkage.build(db, today_vn(), _opex_detail(db, user))), f"ICO_Lien_thong_thiet_bi_DC_{stamp()}.xlsx")
+
+
+def _suggestions(db: Session, user: User):
+    return dc_suggest.build(db, today_vn(), _opex_detail(db, user))
+
+
+def _suggest_items(data: Dict[str, Any], keys, one_per_cell: bool = True) -> list:
+    """[(id, field, *values)] of the body: 1..500 entries, strict types."""
+    raw = data.get("items")
+    if not isinstance(raw, list) or not 1 <= len(raw) <= SUGGEST_MAX:
+        raise HTTPException(400, f"Chọn từ 1 đến {SUGGEST_MAX} đề xuất.")
+    out = []
+    for x in raw:
+        if (not isinstance(x, dict) or type(x.get("id")) is not int or x.get("field") not in dc_suggest.FIELDS
+                or any(k not in x or not (x[k] is None or type(x[k]) in (str, int)) for k in keys)):
+            raise HTTPException(400, "Danh sách đề xuất có giá trị không hợp lệ.")
+        out.append((x["id"], x["field"], *(x[k] for k in keys)))
+    if one_per_cell and len({i[:2] for i in out}) != len(out):
+        raise HTTPException(400, "Mỗi ô chỉ chọn một giá trị.")
+    return out
+
+
+def _changed(db: Session, cells) -> HTTPException:
+    """409 naming the first cells whose value or suggestion is no longer the one sent: [(id, field)]."""
+    names = dict(db.query(DcAsset.id, DcAsset.device_id).filter(DcAsset.id.in_({i for i, _ in cells})))
+    first = "; ".join(f"{names.get(i) or f'#{i}'} ({dc_suggest.FIELDS[f]})" for i, f in cells[:5])
+    return HTTPException(409, f"Dữ liệu đã đổi từ lúc tải: {first}{f' và {len(cells) - 5} ô khác' if len(cells) > 5 else ''}.")
+
+
+def _locked(db: Session, ids) -> Dict[int, DcAsset]:
+    q = db.query(DcAsset).filter(DcAsset.id.in_(set(ids))).order_by(DcAsset.id).with_for_update().populate_existing()
+    return {a.id: a for a in q}
+
+
+def _commit_cells(db: Session, request: Request, user: User, changes, action: str, detail: Dict[str, Any]) -> int:
+    """dc_suggest.write + one audit row in the same transaction; returns the audit id."""
+    try:
+        dc_suggest.write(db, changes, user.username)
+        row = _audit(request, db, user, action, detail)
+        db.flush()
+        run_id = row.id
+        db.commit()
+    except dc_assets.ImportError_ as exc:
+        db.rollback()
+        raise HTTPException(409, str(exc))
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Dữ liệu vừa được sửa ở phiên khác, tải lại rồi thử lại.")
+    inbox.invalidate()
+    return run_id
+
+
+@router.get("/suggestions", summary="Đề xuất điền dữ liệu thiết bị Data Center")
+def list_suggestions(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    since = utcnow() - UNDO_WINDOW
+    logs = db.query(AuditLog).filter(AuditLog.action.in_((APPLY_ACTION, UNDO_ACTION)), AuditLog.at >= since).order_by(AuditLog.id.desc()).all()
+    undone = {json.loads(r.detail)["runId"] for r in logs if r.action == UNDO_ACTION}
+    runs = [{"id": r.id, "at": to_iso_utc(r.at), "user": r.username, "count": len(json.loads(r.detail)["items"]), "undone": r.id in undone}
+            for r in [r for r in logs if r.action == APPLY_ACTION][:10]]
+    return {"items": _suggestions(db, user), "runs": runs,
+            "ownerProposals": db.query(OwnerProposal).filter(OwnerProposal.status == "open").count()}
+
+
+@router.post("/suggestions/apply", summary="Ghi các đề xuất đã chọn vào sổ thiết bị (xem trước / ghi)")
+def apply_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                      db: Session = Depends(get_db)):
+    """All cells or none: every (id, field, old, new) must still be what the server derives now."""
+    dry = data.get("dryRun", True)
+    if not isinstance(dry, bool):
+        raise HTTPException(400, "Tham số dryRun không hợp lệ.")
+    items = _suggest_items(data, ("old", "new"))
+    if any(f == "vendorId" for _, f, _, _ in items):
+        _need_spend(db, user)
+    now = {(r["id"], r["field"], r["old"], r["new"]) for r in _suggestions(db, user) if not r["dismissed"]}
+    stale = [i[:2] for i in items if i not in now]
+    if stale:
+        raise _changed(db, stale)
+    q = db.query(DcAsset).filter(DcAsset.id.in_({i[0] for i in items}))
+    found = {a.id: a for a in q} if dry else _locked(db, (i[0] for i in items))
+    moved = [(i, f) for i, f, old, _ in items if i not in found or dc_suggest.current(found[i], f) != old]
+    if moved:
+        raise _changed(db, moved)
+    if dry:
+        diff: Dict[int, Dict[str, Any]] = {}
+        for i, f, old, new in items:
+            a = found[i]
+            if f == "acquiredOn":
+                old, new = (dt.date.fromisoformat(v) if v else None for v in (old, new))
+            d = diff.setdefault(i, {"id": i, "deviceId": a.device_id, "removed": bool(a.removed), "changes": {}})
+            d["changes"][f] = [old, new]
+        warnings = dc_assets.bulk_warnings(list(diff.values()), found, today_vn(), get_settings().asset_age_limit_months)
+        try:                                            # same checks as the write (duplicate SN), nothing kept
+            dc_suggest.write(db, [(found[i], f, new) for i, f, _, new in items], user.username)
+        except dc_assets.ImportError_ as exc:
+            raise HTTPException(409, str(exc))
+        finally:
+            db.rollback()
+        return {"count": len(items), "devices": len(diff), "warnings": warnings}
+    run_id = _commit_cells(db, request, user, [(found[i], f, new) for i, f, _, new in items], APPLY_ACTION,
+                           {"items": [list(i) for i in items]})
+    return {"updated": len(items), "runId": run_id}
+
+
+@router.post("/suggestions/undo", summary="Hoàn tác một lần ghi đề xuất trong 24 giờ")
+def undo_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                     db: Session = Depends(get_db)):
+    """Restores only the cells that still hold the written value. The run's audit row is locked, so a run is undone once."""
+    run_id = data.get("runId")
+    if type(run_id) is not int:
+        raise HTTPException(400, "Tham số runId không hợp lệ.")
+    run = db.query(AuditLog).filter(AuditLog.id == run_id, AuditLog.action == APPLY_ACTION).with_for_update().first()
+    if run is None:
+        raise HTTPException(404, "Không có lần ghi này.")
+    if run.at < utcnow() - UNDO_WINDOW:
+        raise HTTPException(409, "Đã quá 24 giờ, không hoàn tác được.")
+    logs = [(i, act, json.loads(d)) for i, act, d in db.query(AuditLog.id, AuditLog.action, AuditLog.detail).filter(
+        AuditLog.action.in_((APPLY_ACTION, UNDO_ACTION)), AuditLog.id > run_id)]
+    undone = {d["runId"] for _, act, d in logs if act == UNDO_ACTION}
+    if run_id in undone:
+        raise HTTPException(409, "Lần ghi này đã hoàn tác.")
+    items = json.loads(run.detail)["items"]
+    if any(f == "vendorId" for _, f, _, _ in items):
+        _need_spend(db, user)
+    later = {tuple(c[:2]) for i, act, d in logs if act == APPLY_ACTION and i not in undone for c in d["items"]}    # those cells belong to a newer run
+    found = _locked(db, (i[0] for i in items))
+    back = [(i, f, old) for i, f, old, new in items
+            if (i, f) not in later and i in found and not found[i].removed and dc_suggest.current(found[i], f) == new]
+    _commit_cells(db, request, user, [(found[i], f, old) for i, f, old in back], UNDO_ACTION,
+                  {"runId": run_id, "items": [list(x) for x in back]})
+    return {"restored": len(back), "kept": len(items) - len(back)}
+
+
+@router.post("/suggestions/dismiss", summary="Bỏ qua hoặc đưa lại đề xuất")
+def dismiss_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
+                        db: Session = Depends(get_db)):
+    restore = data.get("restore", False)
+    if not isinstance(restore, bool):
+        raise HTTPException(400, "Tham số restore không hợp lệ.")
+    items = _suggest_items(data, ("new",), one_per_cell=False)          # both values of a conflict may be dismissed at once
+    proposed: Dict[tuple, list] = {}
+    for r in _suggestions(db, user):
+        proposed.setdefault((r["id"], r["field"]), []).append(r["new"])
+    stale = [(i, f) for i, f, new in items if new not in proposed.get((i, f), [])]
+    if stale:
+        raise _changed(db, stale)
+    spend = _opex_detail(db, user)
+    chosen: Dict[int, list] = {}
+    for i, f, new in items:
+        chosen.setdefault(i, []).append((f, new))
+    for aid, a in _locked(db, chosen).items():
+        kept = dc_suggest.dismissed_of(a)
+        for f, new in chosen[aid]:
+            kept[f] = [v for v in kept.get(f, []) if v != new] + ([] if restore else [new])
+        # keep only values still proposed (supplier values cannot be judged without the Chi phí role)
+        kept = {f: [v for v in vs if (f == "vendorId" and not spend) or v in proposed.get((aid, f), [])] for f, vs in kept.items()}
+        kept = {f: vs for f, vs in kept.items() if vs}
+        a.suggest_dismissed = json.dumps(kept, ensure_ascii=False) if kept else None
+    _audit(request, db, user, "dc_assets.suggest_dismiss", {"restore": restore, "items": [list(i) for i in items]})
+    db.commit()
+    return {"updated": len(items)}
 
 
 @router.post("/receive", summary="Nhận thiết bị theo lô (xem trước / tạo)")
@@ -150,14 +315,8 @@ def apply_measured(asset_id: int, request: Request, data: Dict[str, Any] = Body(
     found = {p["field"]: p for p in dc_profile.measured_proposals(db, a)}
     if any(f not in found or expect.get(f) != found[f]["new"] for f in want):
         raise HTTPException(409, "Số đo đã đổi, tải lại.")
-    for f in want:
-        setattr(a, f, found[f]["new"])
-    if "serial" in want:
-        a.serial_key = dc_assets.serial_key(a.serial)
-    a.imported_at, a.updated_by = dt.datetime.utcnow(), user.username
-    _audit(request, db, user, "dc_assets.apply_measured", {"id": a.id, "fields": {f: [found[f]["old"], found[f]["new"]] for f in sorted(want)}})
-    db.commit()
-    inbox.invalidate()
+    _commit_cells(db, request, user, [(a, f, found[f]["new"]) for f in sorted(want)], "dc_assets.apply_measured",
+                  {"id": a.id, "fields": {f: [found[f]["old"], found[f]["new"]] for f in sorted(want)}})
     return {"updated": sorted(want)}
 
 
@@ -374,9 +533,11 @@ TOKEN_HELP = [
 PREVIEW_ROWS = 500
 
 
-def _audit(request: Request, db: Session, user: User, action: str, detail: Dict[str, Any]) -> None:
-    db.add(AuditLog(username=user.username, action=action, client_ip=request.client.host if request.client else None,
-                    detail=json.dumps(detail, default=str)))
+def _audit(request: Request, db: Session, user: User, action: str, detail: Dict[str, Any]) -> AuditLog:
+    row = AuditLog(username=user.username, action=action, client_ip=request.client.host if request.client else None,
+                   detail=json.dumps(detail, default=str))
+    db.add(row)
+    return row
 
 
 def _kind_write(request: Request, db: Session, user: User, action: str, code: str, fn):
@@ -507,35 +668,6 @@ def recode_assets(request: Request, data: Dict[str, Any] = Body(...), user: User
     db.commit()
     inbox.invalidate()
     return {"changed": n, "skipped": len(p["skipped"])}
-
-
-@router.post("/kinds/apply-suggestions", summary="Gán loại thiết bị theo gợi ý")
-def apply_kind_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
-                           db: Session = Depends(get_db)):
-    hits = dc_assets.kind_suggestions(db)
-    items = [{"id": a.id, "deviceId": a.device_id, "kind": k} for a, k in hits]
-    if data.get("dryRun", True):
-        return {"total": len(items), "items": items[:PREVIEW_ROWS]}
-    n = dc_assets.apply_kind_suggestions(db, hits, user.username)
-    _audit(request, db, user, "dc_assets.kind_apply", {"count": n, "sample": items[:50]})
-    db.commit()
-    return {"updated": n}
-
-
-@router.post("/vendors/apply-suggestions", summary="Gán nhà cung cấp theo gợi ý")
-def apply_vendor_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
-                             db: Session = Depends(get_db)):
-    _need_spend(db, user)
-    hits = dc_assets.vendor_suggestions(db, today_vn())
-    if data.get("dryRun", True):
-        names = dict(db.query(SpendVendor.id, SpendVendor.name).filter(SpendVendor.id.in_({v for _, v in hits[:PREVIEW_ROWS]})))
-        items = [{"id": a.id, "deviceId": a.device_id, "vendorId": v, "vendorName": names.get(v)} for a, v in hits[:PREVIEW_ROWS]]
-        return {"total": len(hits), "items": items}
-    dc_assets.apply_vendor_suggestions(db, hits, user.username)
-    _audit(request, db, user, "dc_assets.vendor_apply", {"count": len(hits), "pairs": {a.id: v for a, v in hits}})
-    db.commit()
-    inbox.invalidate()
-    return {"updated": len(hits)}
 
 
 @router.post("", summary="Thêm thiết bị Data Center")

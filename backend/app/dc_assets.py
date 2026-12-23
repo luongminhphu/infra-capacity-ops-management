@@ -331,6 +331,7 @@ def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, A
             matched[id(r)] = free[0]
             used.add(free[0].id)
     new, upd, same, conflicts, kept = [], [], [], [], []
+    in_file = {r["serialKey"] for r in parsed["rows"] if r["serialKey"]}
     for r in parsed["rows"]:
         a = matched.get(id(r))
         if a is not None:
@@ -345,6 +346,10 @@ def plan(db: Session, parsed: Dict[str, Any], mark_missing: bool) -> Dict[str, A
                 # no tag identity: the file's code may be one ICO replaced and whose old value was cleared → keep, and say so
                 kept.append({"sheet": r["sheet"], "row": r["row"], "deviceId": r["deviceId"], "fileTag": r["assetTag"], "tag": a.asset_tag})
                 r["assetTag"] = a.asset_tag
+            if not r["serial"] and a.serial_key not in in_file:     # a blank cell keeps what ICO holds, unless another row now has that SN
+                r["serial"], r["serialKey"] = a.serial or "", a.serial_key or ""
+            r["brand"], r["model"] = r["brand"] or a.brand or "", r["model"] or a.model or ""
+            r["acquiredOn"] = r["acquiredOn"] or a.acquired_on
         vals = _values(r)
         changed = r["assetTag"] and not (a and _norm_code(r["assetTag"]) == _norm_code(a.asset_tag))
         hit = code_taken(owners, r["assetTag"], a.id if a else None) if changed else None
@@ -1232,21 +1237,6 @@ def vendor_suggestions(db: Session, today: dt.date) -> List[Tuple[DcAsset, int]]
     rows = exclude_components(db.query(DcAsset).filter(DcAsset.removed.is_(False), DcAsset.vendor_id.is_(None))).order_by(DcAsset.id).all()
     links = opex_links(db, (a.serial_key for a in rows))
     return [(a, v) for a in rows if (v := suggest_vendor(links.get(a.serial_key or "", []), today))]
-
-
-def apply_vendor_suggestions(db: Session, hits: List[Tuple[DcAsset, int]], username: str) -> int:
-    """Write the suggested suppliers (empty cells only, see `vendor_suggestions`). Caller commits."""
-    for a, v in hits:
-        a.vendor_id, a.updated_by = v, username
-    return len(hits)
-
-
-def apply_kind_suggestions(db: Session, hits: List[Tuple[DcAsset, str]], username: str) -> int:
-    """Write the suggested kinds (seeding the catalogue first). Caller commits."""
-    ensure_kinds(db)
-    for a, k in hits:
-        a.kind, a.updated_by = k, username
-    return len(hits)
 
 
 # ---------------------------------------------------------------- asset code template

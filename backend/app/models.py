@@ -979,6 +979,7 @@ class DcAsset(Base):
     slot = Column(String(32))                      # "Controller A": with a parent and no rack = inner component
     kind = Column(String(8), index=True)           # dc_asset_kind.code (no FK, like dc_device_type); NULL = not classified
     asset_tag_prev = Column(String(64))            # the tag before the first bulk re-code (kept for lookup and import)
+    suggest_dismissed = Column(Text)               # JSON {field: [value]}: fill suggestions the admin dismissed (dc_suggest.py)
 
 
 class DcAssetKind(Base):
@@ -1045,6 +1046,7 @@ _json(HostHealthState.issues, list, "Cảm biến bất thường", nullable=Fal
 _json(JobRun.counters, dict, "Bộ đếm lần chạy job")
 _json(CacheEntry.value, dict, "Bộ nhớ đệm dùng chung", nullable=False)
 _json(SizingScenario.data, dict, "Dữ liệu kịch bản Sizing", nullable=False)
+_json(DcAsset.suggest_dismissed, dict, "Đề xuất đã bỏ qua")
 
 
 # Tables of the Chi phí & Hợp đồng module register on the same metadata (create_all).

@@ -178,7 +178,7 @@ function dcRender(openSheet) {
           { attr: 'data-dc-report="agedPdf"', label: `Thiết bị từ ${limitY} năm PDF`, title: 'Đánh giá và đề xuất thay thế' },
           { attr: 'data-dc-report="agedXlsx"', label: `Thiết bị từ ${limitY} năm Excel`, title: 'Đánh giá và đề xuất thay thế' },
           { attr: 'data-dc-xlsx', label: `Danh sách đang lọc (Excel)` }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}
-        ${uiMoreMenu([admin && { attr: 'data-dc-kinds', label: 'Loại & mã tài sản' }, admin && d.opexDetail && { attr: 'data-dc-vendors', label: 'Gán NCC theo gợi ý' },
+        ${uiMoreMenu([admin && { attr: 'data-dc-kinds', label: 'Loại & mã tài sản' }, admin && { attr: 'data-dc-suggest', label: 'Đề xuất điền dữ liệu' },
           d.summary.ge5 && { attr: 'data-dc-mail', label: 'Soạn email trình', title: `Hiện trạng, đề xuất và thiết bị dùng từ ${limitY} năm` }, { attr: 'data-dc-reload', label: 'Tải lại' }])}`, bar, split })}
     ${dcWarrantyHtml(dcState.warranty)}`;
   dcBulkBar();
@@ -223,6 +223,16 @@ function dcBulkDecision() {
 const DC_BE_LABEL = { category: 'Nhóm', business: 'Chức năng', env: 'Môi trường', bizType: 'Khối', brand: 'Hãng', vendorId: 'Nhà cung cấp', kind: 'Loại thiết bị',
   siteId: 'Địa điểm (Site)', acquiredOn: 'Ngày đưa vào dùng', location: 'Ghi chú vị trí', notes: 'Ghi chú' };
 const DC_BE_ROWS = 300;
+/* Side effects of writing ledger cells (server `bulk_warnings`); also the confirm box of Đề xuất (dcim_suggest.js). */
+function dcBulkWarnings(w) {
+  return [[w.plan, 'đang / sắp vào Kế hoạch năm sau đổi Nhóm / Chức năng / Ngày: dòng kế hoạch đã nhập tiền có thể thành “cũ” khi làm mới.'],
+    [w.rackSite, 'đã đặt vào tủ rack: site hiệu lực vẫn theo tủ.'],
+    [w.cmdbGroup, 'đổi nhóm máy chủ / lưu trữ: liên kết sổ CI đổi ở lượt dựng sau.'],
+    [w.recode, 'có asset tag: lần Đổi mã toàn bộ sau có thể đề xuất mã mới.'],
+    [w.component, 'là thành phần: tuổi vẫn tính theo thiết bị cha.']]
+    .filter(([c]) => c > 0).map(([c, t]) => uiNote(`${fmtInt(c)} thiết bị ${t}`, 'warn')).join('');
+}
+
 function dcBulkEdit() {
   const ids = [...dcState.sel];
   if (!ids.length) return;
@@ -296,12 +306,7 @@ function dcBulkEdit() {
       const r = await api.dcAssets.bulkUpdate({ body: b });
       const w = r.warnings || {}, n = r.changes.length;
       expected = n;
-      const warn = [[w.plan, 'đang / sắp vào Kế hoạch năm sau đổi Nhóm / Chức năng / Ngày: dòng kế hoạch đã nhập tiền có thể thành “cũ” khi làm mới.'],
-        [w.rackSite, 'đã đặt vào tủ rack: site hiệu lực vẫn theo tủ.'],
-        [w.cmdbGroup, 'đổi nhóm máy chủ / lưu trữ: liên kết sổ CI đổi ở lượt dựng sau.'],
-        [w.recode, 'có asset tag: lần Đổi mã toàn bộ sau có thể đề xuất mã mới.'],
-        [w.component, 'là thành phần: tuổi vẫn tính theo thiết bị cha.']]
-        .filter(([c]) => c > 0).map(([c, t]) => uiNote(`${fmtInt(c)} thiết bị ${t}`, 'warn')).join('');
+      const warn = dcBulkWarnings(w);
       const rows = r.changes.flatMap(d => Object.entries(d.changes).map(([f, [o, nw]]) => ({ d, f, o, nw })));
       prev.innerHTML = `<p><b>${fmtInt(n)}</b> thiết bị sẽ đổi, ${fmtInt(r.unchanged)} không đổi${r.missing ? `, ${fmtInt(r.missing)} không còn` : ''}.</p>${warn}
         ${rows.length ? `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Thiết bị</th><th>Trường</th><th>Cũ</th><th>Mới</th></tr></thead><tbody>
@@ -783,29 +788,6 @@ function dcVendorText(a) {
   a.suggestedVendor ? `<span class="muted-sub">Gợi ý theo Opex đang hiệu lực: ${esc(a.suggestedVendor.name || '')}</span>` : '',
   a.vendorMismatch ? `<span class="muted-sub">${uiTag('Lệch Opex')} Hợp đồng Opex đang hiệu lực thuộc ${esc(a.vendorMismatch)}.</span>` : ''].filter(Boolean).join(' ');
 }
-/* Fill the empty supplier of every device from its live Opex contract (never overwrites): preview, then apply. */
-async function dcVendorSuggest() {
-  let p;
-  try { p = await api.dcAssets.applyVendorSuggestions({ body: { dryRun: true } }); } catch (err) { uiAlert(err.message); return; }
-  uiPanelDialog('Gán nhà cung cấp theo gợi ý', p.total
-    ? `<p><b>${fmtInt(p.total)}</b> thiết bị chưa có nhà cung cấp sẽ được gán theo hợp đồng Opex bảo hành / license đang hiệu lực${p.total > p.items.length ? ` (hiện ${fmtInt(p.items.length)} dòng đầu)` : ''}.
-        Thiết bị đã có nhà cung cấp giữ nguyên.</p>
-      <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Thiết bị</th><th>Nhà cung cấp gợi ý</th></tr></thead><tbody>
-      ${p.items.map(i => `<tr><td>${esc(i.deviceId || `#${i.id}`)}</td><td class="wrap" data-label="Nhà cung cấp">${esc(i.vendorName || '')}</td></tr>`).join('')}</tbody></table></div>`
-    : uiNote('Không có thiết bị nào cần gán: thiết bị chưa có nhà cung cấp không có hợp đồng Opex đang hiệu lực, hoặc hợp đồng có nhiều nhà cung cấp.'),
-  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>
-   ${p.total ? '<button class="btn btn-primary btn-sm" type="button" id="dcvOk">Áp dụng</button>' : ''}`);
-  const ok = $('#dcvOk');
-  if (ok) ok.onclick = async () => {
-    ok.disabled = true;
-    try {
-      const r = await api.dcAssets.applyVendorSuggestions({ body: { dryRun: false } });
-      $('#spDialog').close(); await dcLoad(); dcRender();
-      uiAlert(`Đã gán nhà cung cấp cho ${fmtInt(r.updated)} thiết bị.`);
-    } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); ok.disabled = false; }
-  };
-}
-
 /* Add / edit one device by hand (admin). Same fields as a row of the Excel list.
    prefill: fields for a new device (no id), e.g. an OME server not yet in the list; from: the device being cloned. */
 function dcForm(a, prefill, from) {
@@ -917,7 +899,7 @@ async function dcKindsDialog(data = null) {
       <thead><tr><th>Mã</th><th>Tên</th><th>Nhóm mã</th><th>Nhóm thiết bị</th><th>Từ khoá</th><th class="num">Thiết bị</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
       <tbody>${rows || uiEmptyRow(7, 'Chưa có loại.')}</tbody></table></div>
     <p><button class="btn btn-secondary btn-sm" type="button" id="dckNew"><i data-lucide="plus"></i>Thêm loại</button>
-      <button class="btn btn-secondary btn-sm" type="button" id="dckSuggest">Gán loại theo gợi ý</button></p>
+      <a class="btn btn-secondary btn-sm" href="#/dcim/suggestions?field=kind" data-sp-close>Xem đề xuất</a></p>
     <div class="sp-h" role="heading" aria-level="4">Nhóm thiết bị (${fmtInt(cats.length)})</div>
     <div class="table-scroll"><table class="data-table"><caption class="sr-only">Danh mục nhóm thiết bị</caption>
       <thead><tr><th>Mã</th><th>Tên</th><th><span class="sr-only">Loại nhóm</span></th><th class="num">Thiết bị</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
@@ -954,17 +936,6 @@ async function dcKindsDialog(data = null) {
       const r = await api.dcAssets.makeAssetCode({ body: { id: a.id, kind: a.kind, serial: a.serial, acquiredOn: a.acquiredOn, template: tpl() } });
       out.innerHTML = `<div class="empty-note">${r.code ? `${esc(dcName(a))} → <b class="mono">${esc(r.code)}</b>` : `${esc(dcName(a))}: thiếu ${esc(r.missing.join(', '))}.`}</div>`;
       uiSetStatus(msg, '');
-    } catch (err) { fail(err); }
-  };
-  $('#dckSuggest').onclick = async () => {
-    try {
-      const p = await api.dcAssets.applyKindSuggestions({ body: { dryRun: true } });
-      if (!p.total) { out.innerHTML = uiNote('Không có thiết bị nào cần gán loại theo gợi ý.'); return; }
-      const name = (c) => (d.kinds.find(k => k.code === c) || {}).name || c;
-      out.innerHTML = `<p><b>${fmtInt(p.total)}</b> thiết bị sẽ được gán loại${p.total > p.items.length ? ` (hiện ${fmtInt(p.items.length)} dòng đầu)` : ''}.</p>
-        ${table('<th>Thiết bị</th><th>Loại gợi ý</th>', p.items.map(i => `<tr><td>${esc(i.deviceId || `#${i.id}`)}</td><td>${esc(name(i.kind))}</td></tr>`).join(''))}
-        <p><button class="btn btn-primary btn-sm" type="button" id="dckSugOk">Áp dụng</button></p>`;
-      $('#dckSugOk').onclick = () => api.dcAssets.applyKindSuggestions({ body: { dryRun: false } }).then(reload, fail);
     } catch (err) { fail(err); }
   };
   $('#dckRecode').onclick = async () => {
@@ -1127,7 +1098,7 @@ function dcBind() {
     if (e.target.closest('[data-dc-receive]')) { dcReceive(); return; }
     if (e.target.closest('[data-dc-mail]')) { dcMailDialog(); return; }
     if (e.target.closest('[data-dc-kinds]')) { dcKindsDialog(); return; }
-    if (e.target.closest('[data-dc-vendors]')) { dcVendorSuggest(); return; }
+    if (e.target.closest('[data-dc-suggest]')) { location.hash = '#/dcim/suggestions'; return; }
     if (e.target.closest('[data-dc-bulk]')) { dcBulkDecision(); return; }
     if (e.target.closest('[data-dc-edit]')) { dcBulkEdit(); return; }
     if (e.target.closest('[data-dc-clear]')) { dcState.sel.clear(); $$('[data-dc-sel]').forEach(c => { c.checked = false; }); dcBulkBar(); return; }

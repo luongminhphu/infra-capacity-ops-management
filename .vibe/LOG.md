@@ -1,3 +1,2 @@
 # LOG
-
-Trống. Vòng gần nhất đã gộp vào `.vibe/HISTORY.md`.
+- 23/12: HD đóng, gộp vào HISTORY.md. Tiếp theo: mục 3 của PLAN.

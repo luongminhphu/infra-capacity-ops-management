@@ -169,19 +169,33 @@ def _lifecycle(db: Session, a: DcAsset, spend: bool) -> Dict[str, Any]:
 MAX_COMPONENTS = 20
 
 
-def _zabbix_devices(db: Session, a: DcAsset) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """(attrs.zabbix of the device's dc_asset CI, the matching zbx_device rows) — one query per table, [] when nothing matches."""
-    raw = db.query(Ci.attrs).filter(Ci.type == "dc_asset", Ci.source_key == a.asset_key).scalar()
-    matches = [m for m in (cq.parse_attrs(raw).get("zabbix") or []) if isinstance(m, dict)]
-    keys = {(m["source"], m["hostid"]) for m in matches}
-    if not keys:
-        return [], []
-    rows = db.query(ZbxDevice).filter(ZbxDevice.source_key.in_({k[0] for k in keys}), ZbxDevice.hostid.in_({k[1] for k in keys})).all()
-    names = {(h.source_key, h.hostid): h for h in db.query(ZbxHost).filter(ZbxHost.source_key.in_({k[0] for k in keys}), ZbxHost.hostid.in_({k[1] for k in keys}))}
-    return matches, [{"source": r.source_key, "hostid": r.hostid, "host": getattr(names.get((r.source_key, r.hostid)), "host", None), "vendor": r.vendor,
-                      "model": r.model, "firmware": r.firmware, "serials": json.loads(r.serials_json or "[]"), "level": r.level,
-                      "components": json.loads(r.components_json or "[]"), "ports": json.loads(r.ports_json or "{}"), "unknownN": r.unknown_n or 0,
-                      "measuredAt": r.measured_at} for r in rows if (r.source_key, r.hostid) in keys]
+def _zabbix_devices(db: Session, assets: List[DcAsset]) -> Dict[int, Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]]:
+    """device id → (attrs.zabbix of its dc_asset CI, the matching zbx_device rows), only devices with a match — one query
+    per table however many devices are asked."""
+    by_key = {a.asset_key: a.id for a in assets}
+    ci = db.query(Ci.source_key, Ci.attrs).filter(Ci.type == "dc_asset", Ci.attrs.like('%"zabbix"%'))
+    if len(by_key) == 1:
+        ci = ci.filter(Ci.source_key.in_(by_key))
+    found: Dict[int, List[Dict[str, Any]]] = {}
+    for key, raw in ci:
+        matches = [m for m in (cq.parse_attrs(raw).get("zabbix") or []) if isinstance(m, dict)] if key in by_key else []
+        if matches:
+            found[by_key[key]] = matches
+    wanted = {(m["source"], m["hostid"]) for ms in found.values() for m in ms}
+    if not wanted:
+        return {}
+    srcs, hosts = {k[0] for k in wanted}, {k[1] for k in wanted}
+    names = {(h.source_key, h.hostid): h.host for h in db.query(ZbxHost).filter(ZbxHost.source_key.in_(srcs), ZbxHost.hostid.in_(hosts))}
+    devs = {(r.source_key, r.hostid): {
+        "source": r.source_key, "hostid": r.hostid, "host": names.get((r.source_key, r.hostid)), "vendor": r.vendor,
+        "model": r.model, "firmware": r.firmware, "serials": json.loads(r.serials_json or "[]"), "level": r.level,
+        "components": json.loads(r.components_json or "[]"), "ports": json.loads(r.ports_json or "{}"), "unknownN": r.unknown_n or 0,
+        "measuredAt": r.measured_at} for r in db.query(ZbxDevice).filter(ZbxDevice.source_key.in_(srcs), ZbxDevice.hostid.in_(hosts))}
+    out = {}
+    for aid, matches in found.items():
+        keys = dict.fromkeys((m["source"], m["hostid"]) for m in matches)
+        out[aid] = (matches, [devs[k] for k in keys if k in devs])
+    return out
 
 
 def _proposals(a: DcAsset, matches, devs, now: dt.datetime) -> List[Dict[str, Any]]:
@@ -194,13 +208,13 @@ def _proposals(a: DcAsset, matches, devs, now: dt.datetime) -> List[Dict[str, An
 
 def measured_proposals(db: Session, a: DcAsset, now: Optional[dt.datetime] = None) -> List[Dict[str, Any]]:
     """The ledger fields Zabbix numbers would change — also what apply-measured re-derives server-side."""
-    matches, devs = _zabbix_devices(db, a)
+    matches, devs = _zabbix_devices(db, [a]).get(a.id, ([], []))
     return _proposals(a, matches, devs, now or dt.datetime.utcnow())
 
 
 def measured(db: Session, user: User, a: DcAsset, now: Optional[dt.datetime] = None) -> Optional[Dict[str, Any]]:
     """Block "Thông số đo được (Zabbix)": None when no Zabbix device describes the row."""
-    matches, devs = _zabbix_devices(db, a)
+    matches, devs = _zabbix_devices(db, [a]).get(a.id, ([], []))
     if not devs:
         return None
     now = now or dt.datetime.utcnow()
