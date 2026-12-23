@@ -121,7 +121,7 @@ def _face(ws, c: int, el: Dict[str, Any], by: Dict[str, Dict[str, Any]], top: in
         x, last = by.get(b["uid"]), y + b["span"] - 1
         device = b["kind"] == "device"
         bg, fg = ((_tint(_COLOR[x["draw"]]), INK) if device else ("FFFFFF", NAVY) if x is None else (SURFACE2, MUTED) if b["kind"] == "body" else (SURFACE, MUTED))
-        text = b["name"] + ((("\n" if b["span"] > 1 else "  ·  ") + x["model"]) if device and x["model"] else "")
+        text = b["name"] + ((("\n" if b["span"] > 1 else "  ·  ") + x["model"]) if device and x.get("model") else "")
         for q in range(y, last + 1):
             z = ws.cell(q, c)
             z.fill = _fill(bg)

@@ -8,7 +8,7 @@ import pytest
 
 from app import dc_assets
 from app.racks import calc, draw
-from app.racks.text import KIND_TEXT
+from app.racks.text import DEFAULT_FACE, KIND_TEXT, POWERED_KINDS
 from app.report_rack_elevation import rack_page
 
 NOW = dt.datetime(2026, 12, 23, 9)
@@ -42,11 +42,27 @@ def test_sprite_is_the_generator_output_and_only_symbols():
 
 @pytest.mark.parametrize("kind", [*draw.TYPES, *KIND_TEXT, "unknown"])
 def test_plates_cover_every_height_and_exist(kind):
-    for span in (1, 2, 3, 5, 10):
+    for span in (1, 2, 3, 4, 5, 10):
         for rear in (False, True):
             t = draw.tiles(kind, span, rear)
             assert sum(k for _, k in t) == span and all(p in draw.symbols() for p, _ in t)
     assert "<svg" in draw.icon(kind)
+
+
+def test_tall_devices_use_the_4u_plate():
+    assert draw.tiles("server", 4) == [("f-server-4", 4)] and draw.tiles("storage", 5) == [("f-storage-4", 4), ("f-storage-1", 1)]
+    assert draw.tiles("router", 4) == [("f-router-2", 2)] * 2                # no 4 U plate: stacked 2 U
+    assert draw.tiles("server", 4, True) == [("f-rear-4", 4)] and draw.tiles("firewall", 4, True) == [("f-rear_net-4", 4)]
+    assert draw.tiles("network", 2, True) == [("f-rear_net-1", 1)] * 2
+
+
+def test_disk_shelf_is_drawn_like_a_storage_device_with_its_power():
+    r = _rack([{**_dev(1, "SHELF", 1, 4), "uid": "i1", "itemId": 1, "passive": True, "kind": "disk_shelf", "draw": "storage", "declaredW": 450}])
+    els = [calc.elevation(r, f) for f in ("front", "rear")]
+    top = els[0]["rows"][-4]["block"]
+    assert (top["kind"], top["span"]) == ("device", 4)                         # Excel colours and merges by this
+    html, _ = draw.rack_faces(r, els, 210)
+    assert draw.symbols()["f-storage-4"] in html and draw.symbols()["f-rear-4"] in html and "450 W" in html
 
 
 def test_draw_kind_defaults_custom_and_empty():
@@ -83,9 +99,15 @@ def test_page_escapes_and_draws_holds():
 def test_web_plate_names_exist_in_the_sprite():
     js = Path(draw.__file__).resolve().parents[3] / "frontend" / "js"
     src = (js / "views" / "racks.js").read_text(encoding="utf-8") + (js / "ui.js").read_text(encoding="utf-8")
-    names = {k: re.findall(r"'(\w+)'", re.search(rf"const {k} = \[(.*?)\]", src).group(1)) for k in ("RK_PLATE2", "RK_PLATE1", "RK_NET", "UI_DEVICE_ICONS")}
+    names = {k: re.findall(r"'(\w+)'", re.search(rf"const {k} = \[(.*?)\]", src).group(1)) for k in ("RK_PLATE2", "RK_PLATE1", "RK_PLATE4", "RK_NET", "UI_DEVICE_ICONS")}
     ids = draw.symbols()
     assert all(f"f-{x}-{u}" in ids for x in names["RK_PLATE2"] + ["rear"] for u in (1, 2)) and all(f"f-{x}-1" in ids for x in names["RK_PLATE1"] + ["rear_net"])
+    # both sides pick by the same list of tall / 2 U plates, so web and PDF draw the same rack
+    assert {f"f-{x}-4" for x in names["RK_PLATE4"]} == {i for i in ids if i.endswith("-4")}
+    assert {f"f-{x}-2" for x in names["RK_PLATE2"] + ["rear"]} == {i for i in ids if i.endswith("-2")}
+    for const, want in (("RK_KIND", KIND_TEXT), ("RK_DEFAULT_FACE", DEFAULT_FACE)):
+        assert dict(re.findall(r"(\w+): '([^']+)'", re.search(rf"const {const} = \{{(.*?)\}}", src).group(1))) == want
+    assert re.findall(r"'(\w+)'", re.search(r"const RK_POWERED = \[(.*?)\]", src).group(1)) == list(POWERED_KINDS)
     assert all(f"ic-{x}" in ids for x in names["UI_DEVICE_ICONS"] + ["passive"]) and set(names["RK_NET"]) == set(draw._NET)
 
 

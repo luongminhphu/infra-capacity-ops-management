@@ -5,9 +5,10 @@
    Site filter (D9) + floor plan of one caged area (D2 / D5): rows x cols grid, each cell one rack.
    ========================================================= */
 const rkState = { data: null, sel: null, error: null, warn: [], fit: null, types: null, fitIn: { u: '2', w: '500', kg: '' }, site: null, cage: null, face: 'front', lens: null, ov: null, ovErr: null, ovBusy: false, ovGen: 0, open: {} };      // open: folded blocks the user opened
-const RK_KIND = { patch_panel: 'Patch Panel', odf: 'ODF', cable_mgmt: 'Quản lý cáp', blank: 'Tấm che', shelf: 'Khay', other: 'Khác' };
+const RK_KIND = { patch_panel: 'Patch Panel', odf: 'ODF', cable_mgmt: 'Quản lý cáp', blank: 'Tấm che', shelf: 'Khay', pdu: 'Nguồn', disk_shelf: 'Diskshelf', other: 'Khác' };
 const RK_FACE = { front: 'Trước', rear: 'Sau', full: 'Cả thân' };
-const RK_DEFAULT_FACE = { patch_panel: 'rear', odf: 'rear', cable_mgmt: 'rear', blank: 'front', shelf: 'full', other: 'full' };
+const RK_DEFAULT_FACE = { patch_panel: 'rear', odf: 'rear', cable_mgmt: 'rear', blank: 'front', shelf: 'full', pdu: 'rear', disk_shelf: 'full', other: 'full' };
+const RK_POWERED = ['disk_shelf'];      // passive kinds with W / branch / kg (backend racks/text.py::POWERED_KINDS)
 const RK_FEED = [['', 'Chưa khai'], ['A', 'A'], ['B', 'B'], ['AB', 'A+B']];
 const RK_FEED_MODE = [['2n', '2N — mỗi nhánh gánh được cả tủ'], ['shared', 'Cộng tải — chia đều các nhánh']];
 const RK_RED = { ok: 'Đủ dự phòng', overload: 'Mất một nhánh sẽ quá tải' };
@@ -333,15 +334,17 @@ function rkResHtml(r, admin) {
       <tbody>${trs || uiEmptyRow(admin ? 7 : 6, 'Chưa có chỗ giữ.')}</tbody></table></div></section>`;
 }
 
-/* Face plates of the sprite, same choice as backend/app/racks/draw.py::tiles: a tall device is 2 U + 1 U plates, a type without a
+/* Face plates of the sprite, same choice as backend/app/racks/draw.py::tiles: a tall device is 4 U, 2 U, then 1 U plates, a type without a
    plate is drawn as `other`, a full-depth body seen from the rear gets the rear plates. */
 const RK_PLATE2 = ['server', 'storage', 'network', 'router', 'lb', 'firewall', 'other'];      // the types with a 2 U plate; also the report types
-const RK_PLATE1 = ['blank', 'patch_panel', 'odf', 'cable_mgmt', 'shelf'];
+const RK_PLATE1 = ['blank', 'patch_panel', 'odf', 'cable_mgmt', 'shelf', 'pdu'];
+const RK_PLATE4 = ['server', 'storage', 'network', 'rear', 'rear_net'];
 const RK_NET = ['network', 'router', 'lb', 'firewall'];
 function rkArt(draw, span, rear) {
   const base = rear ? (RK_NET.includes(draw) ? 'rear_net' : 'rear') : RK_PLATE2.includes(draw) || RK_PLATE1.includes(draw) ? draw : 'other';
-  const big = RK_PLATE2.includes(base) || base === 'rear' ? Math.floor(span / 2) : 0;      // rear_net has a 1 U plate only
-  const plates = [...Array(big).fill(2), ...Array(span - 2 * big).fill(1)].map(k => `<svg viewBox="0 0 480 ${44 * k}" preserveAspectRatio="none" focusable="false" style="height:calc(var(--rk-u)*${k})"><use href="img/devices.svg#f-${base}-${k}"/></svg>`);
+  const sizes = [];
+  [RK_PLATE4.includes(base) && 4, (RK_PLATE2.includes(base) || base === 'rear') && 2, 1].filter(Boolean).forEach(k => { while (span >= k) { sizes.push(k); span -= k; } });
+  const plates = sizes.map(k => `<svg viewBox="0 0 480 ${44 * k}" preserveAspectRatio="none" focusable="false" style="height:calc(var(--rk-u)*${k})"><use href="img/devices.svg#f-${base}-${k}"/></svg>`);
   return `<span class="rk-art rk-t-${RK_PLATE2.includes(draw) ? draw : 'other'}" aria-hidden="true">${plates.join('')}</span>`;
 }
 
@@ -370,10 +373,10 @@ function rkDiagram(r, admin) {
   const tag = admin ? 'button type="button"' : 'div';
   const rowAt = (from, to) => `grid-row:${n - to + 1} / span ${to - from + 1}`;
   const blocks = items.map(({ d, from, to, col, cl: g }) => {
-    const shared = g.ends.length > 1, body = face === 'rear' && d.face === 'full' && !d.passive, hwBad = faulty.has(d.uid);
+    const shared = g.ends.length > 1, still = d.passive && !RK_POWERED.includes(d.kind), body = face === 'rear' && d.face === 'full' && !still, hwBad = faulty.has(d.uid);
     const cls = [bad.has(d.uid) && 'is-err', d.kind === 'blank' && 'is-blank', to > from && 'is-tall', shared && 'is-shared'].filter(Boolean).join(' ');
     const sub = d.passive ? (RK_KIND[d.kind] !== d.name ? RK_KIND[d.kind] || '' : '') : d.model || '';
-    const right = d.passive ? '' : body ? 'thân máy' : d.powerW == null ? '' : `${fmtInt(d.powerW)} W`;
+    const right = still ? '' : body ? 'thân máy' : d.powerW == null ? '' : `${fmtInt(d.powerW)} W`;
     return `<${tag} class="rk-dv${cls ? ` ${cls}` : ''}" style="${rowAt(from, to)}${shared ? `;grid-column:${col + 2} / ${col === g.ends.length - 1 ? -1 : col + 3}` : ''}" title="${esc([`${d.name} · ${d.uText}`, hwBad ? `Phần cứng ${UI_LEVELS[d.hw.level][1]}: ${d.hw.reasons[0] || ''}` : ''].filter(Boolean).join('\n'))}" data-rk-uid="${esc(d.uid)}"${admin ? ` data-rk-edit="${esc(d.uid)}"` : ' tabindex="-1"'}>
       ${shared ? '' : rkArt(d.draw, to - from + 1, body)}<span class="rk-lb rk-t-${RK_PLATE2.includes(d.draw) ? d.draw : 'none'}">${bad.has(d.uid) ? '<span class="hm-lv lv-crit" aria-hidden="true"></span><span class="sr-only">Lỗi vị trí: </span>' : ''}${hwBad ? `<i class="rk-blk-hw lv-${esc(d.hw.level)}" data-lucide="cpu" aria-hidden="true"></i><span class="sr-only">${esc(`Phần cứng ${UI_LEVELS[d.hw.level][1]}: `)}</span>` : ''}${uiDeviceIcon(d.draw)}<span class="rk-tx"><b>${esc(d.name)}</b> <small>${esc(sub)}</small></span> <span class="rk-w">${esc(right)}</span></span></${admin ? 'button' : 'div'}>`;
   });
@@ -633,17 +636,29 @@ function rkItemForm(rackId, it) {
       ${rkField('rkiStart', 'U bắt đầu', it && it.uStart, 'type="number" min="1" step="1"')}
       ${rkField('rkiH', 'Cao (U)', it ? it.uHeight : 1, 'type="number" min="0" max="10" step="1"', '0 U: gắn hông, không chiếm U.')}
       ${rkSelect('rkiFace', 'Mặt', Object.entries(RK_FACE), it ? it.face : RK_DEFAULT_FACE.patch_panel)}
+      ${rkField('rkiW', 'Công suất (W)', it && it.declaredW, 'type="number" min="0" max="100000" step="1"')}
+      ${rkSelect('rkiFeed', 'Nhánh', RK_FEED, (it && it.feed) || '')}
+      ${rkField('rkiKg', 'Khối lượng (kg)', it && it.weightKg, 'type="number" min="0" max="2000" step="1"')}
       ${rkField('rkiNotes', 'Ghi chú', it && it.notes, 'maxlength="500"')}</div>
     <p class="muted-sub" id="rkiHint"></p>`,
   `${it ? '<button class="btn btn-ghost btn-sm" type="button" id="rkiDel"><i data-lucide="trash-2"></i>Xoá</button>' : ''}<span class="src-spacer"></span>
    <button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="rkiSave">Lưu</button>`);
   refreshIcons();
-  const hint = () => { $('#rkiHint').textContent = $('#rkiKind').value === 'shelf' ? 'Thiết bị đặt trên khay khai ở U phía trên khay.' : ''; };
+  const hint = () => {
+    const kind = $('#rkiKind').value, on = RK_POWERED.includes(kind);
+    ['#rkiW', '#rkiFeed', '#rkiKg'].forEach(id => { $(id).closest('.field').hidden = !on; });
+    $('#rkiW').required = on;
+    $('#rkiHint').textContent = { shelf: 'Thiết bị đặt trên khay khai ở U phía trên khay.',
+      pdu: 'Tính 0 W. Thanh nguồn cần theo dõi serial, bảo hành hoặc công suất thì khai ở Thiết bị Data Center, không khai cả hai nơi.',
+      disk_shelf: 'Công suất cộng vào điện của tủ. Diskshelf đã đặt vào tủ ở Thiết bị Data Center thì không khai lại ở đây.' }[kind] || '';
+  };
   hint();
   $('#rkiKind').onchange = () => { if (!it) $('#rkiFace').value = RK_DEFAULT_FACE[$('#rkiKind').value]; hint(); };
   $('#rkiSave').onclick = () => {
+    if (!uiFormValid($('#spDialogBody'))) return;
     const g = (id) => $(id).value.trim();
     const body = { kind: $('#rkiKind').value, label: g('#rkiLabel'), uStart: g('#rkiStart'), uHeight: g('#rkiH'), face: $('#rkiFace').value, notes: g('#rkiNotes') };
+    if (RK_POWERED.includes(body.kind)) Object.assign(body, { powerW: g('#rkiW'), feed: $('#rkiFeed').value || null, weightKg: g('#rkiKg') });
     rkTry(async () => {
       const res = await (it ? api.racks.updateItem(it.itemId, { body }) : api.racks.createItem(rackId, { body }));
       rkState.warn = res.warnings || [];

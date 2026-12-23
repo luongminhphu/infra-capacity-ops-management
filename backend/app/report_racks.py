@@ -97,7 +97,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
   <div class="section"><div class="section-title">1. Rack</div>
     <div class="section-sub">Công suất = tổng số của từng thiết bị ÷ kW dùng được. Rack có thiết bị chưa rõ công suất thì chưa đủ dữ liệu để chấm mức công suất.</div>{sec1}</div>
   <div class="section"><div class="section-title">2. Thiết bị theo rack</div>
-    <div class="section-sub">Nguồn số công suất: Khai tay (admin nhập, ưu tiên cao nhất) &gt; Đo qua OME (iDRAC; đỉnh nếu cửa sổ đo ≤ 35 ngày, ngoài ra trung bình; số đo quá 3 ngày bị bỏ) &gt; Chưa có.</div>{sec2}</div>
+    <div class="section-sub">Nguồn số công suất: Khai tay (admin nhập, ưu tiên cao nhất) &gt; Đo qua OME (iDRAC; đỉnh nếu cửa sổ đo ≤ 35 ngày, ngoài ra trung bình; số đo quá 3 ngày bị bỏ) &gt; Chưa có. Thiết bị thụ động tính 0 W, trừ Diskshelf (khai tay).</div>{sec2}</div>
   <div class="section"><div class="section-title">3. Lỗi vị trí</div>{sec3}</div>
   <div class="section"><div class="section-title">4. Máy OME chưa có trong danh sách thiết bị DC</div>{sec4}</div>
   <div class="section"><div class="section-title">5. Sơ đồ mặt sàn</div>{_floor(d)}</div>

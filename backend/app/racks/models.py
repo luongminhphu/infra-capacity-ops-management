@@ -71,13 +71,15 @@ class DcRack(Base):
 
 
 class DcRackItem(Base):
-    """Passive item in a rack (patch panel, ODF, cable management, blank, shelf): takes U on one face, no power, no serial.
+    """Passive item in a rack (patch panel, ODF, cable management, blank, shelf, power strip, disk shelf): takes U on one face, no serial.
+    power_w / feed / weight_kg count only for text.POWERED_KINDS (a row changed to another kind keeps them unread).
     `kind` is validated in service.save_item (KIND_TEXT) so new kinds need no CHECK change."""
     __tablename__ = "dc_rack_item"
     __table_args__ = (
         CheckConstraint("u_start >= 1", name="ck_dc_rack_item_start"),
         CheckConstraint("u_height BETWEEN 0 AND 10", name="ck_dc_rack_item_height"),
         CheckConstraint(in_check("face", FACES), name="ck_dc_rack_item_face"),
+        CheckConstraint("feed IS NULL OR feed IN ('A', 'B', 'AB')", name="ck_dc_rack_item_feed"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -87,6 +89,9 @@ class DcRackItem(Base):
     u_start = Column(Integer, nullable=False)
     u_height = Column(Integer, nullable=False, default=1)
     face = Column(String(8), nullable=False, default="full")
+    power_w = Column(Integer)
+    feed = Column(String(2))                          # A | B | AB; NULL = not declared
+    weight_kg = Column(Integer)
     notes = Column(String(500))
     updated_by = Column(String(255))
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)

@@ -10,8 +10,11 @@ FEED_NAMES = ("A", "B")
 FEED_MODES = ("2n", "shared")
 FEED_CHOICES = ("A", "B", "AB")
 FACE_TEXT = {"front": "Trước", "rear": "Sau", "full": "Cả thân"}
-KIND_TEXT = {"patch_panel": "Patch Panel", "odf": "ODF", "cable_mgmt": "Quản lý cáp", "blank": "Tấm che", "shelf": "Khay", "other": "Khác"}
-DEFAULT_FACE = {"patch_panel": "rear", "odf": "rear", "cable_mgmt": "rear", "blank": "front", "shelf": "full", "other": "full"}
+KIND_TEXT = {"patch_panel": "Patch Panel", "odf": "ODF", "cable_mgmt": "Quản lý cáp", "blank": "Tấm che", "shelf": "Khay", "pdu": "Nguồn",
+             "disk_shelf": "Diskshelf", "other": "Khác"}
+DEFAULT_FACE = {"patch_panel": "rear", "odf": "rear", "cable_mgmt": "rear", "blank": "front", "shelf": "full", "pdu": "rear", "disk_shelf": "full", "other": "full"}
+POWERED_KINDS = ("disk_shelf",)                      # items with declared W, branch and kg; every other kind is 0 W whatever its row holds
+DRAW_AS = {"disk_shelf": "storage"}                 # kinds drawn with the face plate of a device type
 
 
 _U_HINT = ((re.compile(r"\bR6\d{2,3}", re.I), 1), (re.compile(r"\bR7\d{2,3}", re.I), 2))
