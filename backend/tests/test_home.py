@@ -203,8 +203,9 @@ def test_hardening_inputs_and_retry(app_, admin, editor, monkeypatch):
     assert r.status_code == 400
     assert admin.get("/api/reports/planning?growth=inf").status_code == 400
     assert admin.get("/api/reports/planning?growth=5,600").status_code == 400
-    assert editor.put("/api/me/prefs", json={"agendaDays": 7, "inboxFilter": {"level": "<x>", "source": "spend"}, "theme": "x"}).json() == \
-        {"inboxFilter": {"level": "", "source": "spend"}}
+    assert editor.put("/api/me/prefs", json={"agendaDays": 7, "inboxFilter": {"level": "<x>", "entry": "Backup|<b>", "source": "spend"}, "theme": "x"}).json() == \
+        {"inboxFilter": {"level": "", "entry": "", "source": "spend"}}
+    assert editor.put("/api/me/prefs", json={"inboxFilter": {"entry": "backupstore"}}).json()["inboxFilter"]["entry"] == "backupstore"
     monkeypatch.setattr(home, "MAX_ACKS", 3)
     for i in range(5):
         assert editor.post("/api/inbox/ack", json={"key": f"k{i}", "action": "done"}).status_code == 200
@@ -462,16 +463,24 @@ def test_search_backup_client_hit_carries_the_client_query(app_, admin, monkeypa
     assert hit["query"] == "client=web%2001.corp"
 
 
-def test_inbox_reports_truncation(app_, admin, monkeypatch):
-    from app.routers import home
+def test_inbox_reports_capped_sources_and_expired_snooze(app_, admin, monkeypatch):
     monkeypatch.setattr(inbox, "PROVIDERS", [("capacity", lambda db: [inbox.item("capacity", "warn", f"cap|{i}", f"Cụm {i}")
                                                                       for i in range(5)], False)])
     inbox.invalidate()
     d = admin.get("/api/inbox").json()
-    assert (d["total"], d["truncated"], len(d["items"])) == (5, False, 5)
-    monkeypatch.setattr(home, "INBOX_LIMIT", 3)
+    assert (d["total"], d["capped"], len(d["items"])) == (5, [], 5)
+    monkeypatch.setattr(inbox, "MAX_PER_SOURCE", 3)
+    inbox.invalidate()
     d = admin.get("/api/inbox").json()
-    assert (d["total"], d["truncated"], len(d["items"])) == (5, True, 3)
+    assert (d["total"], d["capped"], len(d["items"])) == (3, ["capacity"], 3)
+    key = d["items"][0]["key"]
+    assert admin.post("/api/inbox/ack", json={"key": key, "action": "snooze", "days": 7}).status_code == 200
+    assert key not in {i["key"] for i in admin.get("/api/inbox").json()["items"]}
+    db = SessionLocal()
+    db.query(InboxAck).filter_by(item_key=key).update({"until": dt.date.today() - dt.timedelta(days=2)})
+    db.commit(); db.close()
+    back = next(i for i in admin.get("/api/inbox").json()["items"] if i["key"] == key)
+    assert back["ack"] is None      # counted, badged and listed as open again
     inbox.invalidate()
 
 

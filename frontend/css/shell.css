@@ -16,9 +16,8 @@
 .link-btn{color:var(--text-brand);text-decoration:underline;text-underline-offset:2px;font-weight:var(--fw-medium);padding:0;}
 kbd{font:inherit;font-size:var(--fs-caption);padding:0 5px;border:1px solid var(--border-strong);border-bottom-width:2px;border-radius:var(--radius-sm);color:var(--text-secondary);}
 
-/* ── Trang chủ: verdict + domains + inbox list → detail (pages/trang-chu.md) ─ */
+/* ── Trang chủ: verdict line + inbox list → detail (pages/trang-chu.md) ─ */
 #homeMount{display:flex;flex-direction:column;gap:var(--space-4);}
-.hm-lead{margin-top:var(--space-2);color:var(--text-secondary);font-size:var(--fs-body);line-height:var(--lh-body);max-width:80ch;}
 .hm-split.panel,.hm-split.cp-split{display:grid;grid-template-columns:minmax(340px,44%) minmax(0,1fr);padding:0;overflow:hidden;min-height:520px;}
 .hm-split.cp-split{border:1px solid var(--border);border-radius:var(--radius-md);margin-top:var(--space-3);min-height:420px;}
 .hm-list{display:flex;flex-direction:column;border-right:1px solid var(--border);min-width:0;max-height:calc(100dvh - 180px);}

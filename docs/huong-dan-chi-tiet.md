@@ -24,7 +24,8 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | — | **Trang chủ** | Hôm nay (Inbox chung) · Điều hành (tóm tắt, KPI, xu hướng, quyết định) · Lịch hạn (mọi mốc có ngày) |
 | Vận hành | **Capacity** | Tổng quan · Phát hiện (vi phạm ngưỡng, VM idle / tắt lâu / thừa cấu hình) · Xu hướng & biến động · Nghẽn tài nguyên |
 | | **Sức khoẻ hạ tầng** | Datastore · Snapshot VM · Alarm vCenter · Mảng lưu trữ (Pure / NetApp) · Cảm biến host |
-| | **Backup & DR** | Tổng quan · Client & RPO · Job backup · Chẩn đoán lỗi · Tuân thủ lịch · Độ phủ VM · Dung lượng · Lưu trữ backup (disk pool & policy) · Giả định (chuyển policy ra NAS) · Khôi phục & DR |
+| | **Backup** | Tổng quan · Client & RPO · Job backup · Chẩn đoán lỗi · Tuân thủ lịch · Độ phủ VM |
+| | **Kho backup & DR** | Lưu trữ backup (disk pool & policy) · Dung lượng · Flex Appliance · Giả định (chuyển policy ra NAS) · Khôi phục & DR |
 | | **Sự cố & thay đổi** | Sự cố · Nhật ký thay đổi · Kiểm tra trước thay đổi · Cửa sổ bảo trì · SLA hệ thống · Kế hoạch nâng cấp |
 | Quy hoạch | **Quy hoạch capacity** | Mô phỏng capacity · Dự phóng tăng trưởng · Sizing máy chủ |
 | | **Nhu cầu hạ tầng** | Yêu cầu ServiceDesk · Tổng kết năm · Nhu cầu năm sau · Đối soát cấp mới |
@@ -38,7 +39,10 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | | **Giải pháp & báo giá** | Chuẩn hoá BOM · Báo giá hãng · Phương án giải pháp (pre-sale: quote của hãng ở dạng chuẩn, phương án A / B / C kiểm đủ / thiếu host) |
 | | **Hợp đồng & thanh toán** | Hợp đồng · Đợt thanh toán · Hồ sơ chứng từ |
 | Hệ thống | **Báo cáo** | Trung tâm báo cáo · Kho báo cáo |
-| | **Cài đặt** | *Ngưỡng & thông báo*: Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo · Chi phí & nhắc hạn — *Dữ liệu*: Nguồn dữ liệu · Tính năng · AI & MCP — *Owner*: Gán owner tự động · Rà soát owner — *Truy cập*: Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu |
+| | *Cài đặt* → **Ngưỡng & thông báo** | Tiêu chí & ngưỡng · Ngưỡng backup · Cảnh báo · Chi phí & nhắc hạn |
+| | *Cài đặt* → **Dữ liệu & tích hợp** | Nguồn dữ liệu · Đối soát & mô phỏng · Tính năng · AI & MCP · Lưu trữ dữ liệu · Sao lưu & khôi phục |
+| | *Cài đặt* → **Quy tắc owner** | Gán owner tự động · Rà soát owner |
+| | *Cài đặt* → **Truy cập** | Người dùng & quyền · Đăng nhập & bảo mật · Thương hiệu · Thư viện API |
 
 Nút **ⓘ** cạnh chỉ số, tiêu đề cột hoặc nhãn: bấm / chạm / Enter để xem công thức và ngưỡng, Esc hoặc bấm ra ngoài để đóng.
 
@@ -46,7 +50,7 @@ Nút **ⓘ** cạnh chỉ số, tiêu đề cột hoặc nhãn: bấm / chạm /
 
 Mọi trang theo cùng ba quy ước (chi tiết thiết kế: `design-system/ico/MASTER.md`, bối cảnh `docs/design/redesign/`).
 
-**1. Kết luận trước, bằng chứng sau.** Trang chủ và Điều hành mở bằng **khối kết luận**: vạch màu trạng thái, nhãn
+**1. Kết luận trước, bằng chứng sau.** Trang chủ mở bằng **một dòng kết luận**; Điều hành và các trang khác mở bằng **khối kết luận**: vạch màu trạng thái, nhãn
 trạng thái, một câu kết luận và câu dẫn. Mức của khối Điều hành trên web = mức xấu nhất giữa capacity và Điểm sức khoẻ
 (cluster theo vCenter đang chọn; thêm hệ thống khi xem mọi vCenter) và **hạ tầng khác**: khi xem mọi vCenter còn tính sự kiện
 đang mở không điểm nào đếm (VCSA, pool NetBackup, chứng chỉ TLS, Sophos, đối soát… — không gắn CI hoặc CI ngoài mọi cluster / hệ
@@ -58,7 +62,7 @@ Các trang vận hành cũng mở bằng khối kết luận: Lệch cấu hình
 dữ liệu và cổng Owner (chế độ "Mọi hệ thống"). Mức của khối là mức của chính trang; trang **chưa có dữ liệu** để kết luận
 (chưa đồng bộ, chưa nhập bảng EoGS / VMSA, chưa có số đo, chưa có nguồn) không vẽ khối mà hiện một dòng nói thiếu gì.
 
-![Trang chủ — khối kết luận, tóm tắt 5 miền, Inbox dạng danh sách → chi tiết](images/ui/trang-chu.png)
+![Trang chủ — dòng kết luận, việc làm trước, Inbox dạng danh sách → chi tiết](images/ui/trang-chu.png)
 
 ![Điều hành (giao diện sáng) — kết luận, danh mục quyết định, dải KPI](images/ui/dieu-hanh.png)
 
@@ -81,6 +85,10 @@ một khung: danh sách bên trái (nhóm theo mức hoặc theo hạn, mỗi nh
   `Ctrl + K` tìm host / VM / mã ở mọi trang. `G` rồi một chữ mở thẳng một trang (danh sách ở bảng `?`).
 - **Ghim trang**: nút ghim cạnh tên trang, tối đa 12 trang mỗi tài khoản; trang đã ghim đứng đầu menu con và đầu hộp `Ctrl + K` khi chưa gõ gì.
   Hộp này cũng liệt kê 6 thẻ đối tượng và 4 hồ sơ chi phí vừa mở.
+- **Thẻ VM một trang**: tên + mức + một câu → *Cần xử lý* (mảng xấu hơn AN TOÀN, nặng trước) → *Thông tin* → *Các phần khác*. Mỗi mảng một
+  dòng (mức, câu tóm tắt, nút chính), bấm *Chi tiết* để mở tại chỗ. *Sự kiện & thay đổi* chỉ lên *Cần xử lý* khi nặng hơn mọi mảng khác,
+  để một chuyện không nằm hai chỗ. Đang đọc hoặc không đọc được sự kiện thì không kết luận AN TOÀN. Link cũ `?tab=events|config|inventory`
+  mở đúng mảng. Thẻ host, cluster, máy chủ, datastore vẫn chia tab.
 - **Kết luận trên thẻ VM** là mức xấu nhất của mọi khối trên thẻ: backup, agent, Sophos, Zabbix (cả phân vùng đầy), nghẽn, cấu hình, phát hiện tuân thủ, sự kiện.
 - **Trợ giúp ngay trong app**: nút ⓘ cạnh tên trang nói trang dùng để làm gì; nút *Hướng dẫn sử dụng* (sách, chân thanh bên
   hoặc trong bảng `?` phím tắt) mở `docs/huong-dan-su-dung.md` (viết cho người dùng, mỗi mục `##` = một mục menu, kiểm
@@ -114,7 +122,10 @@ báo lỗi ngay dưới ô sau khi rời ô.
 <img src="images/ui/trang-chu-dien-thoai.png" alt="Trang chủ trên điện thoại (390 px)" width="260">
 
 **Trang chủ "Hôm nay cần làm"** (chung cho mọi người, lọc theo quyền):
-- **Bản tin capacity** và **thẻ trạng thái từng miền** (Capacity, Backup, License, Chi phí & hợp đồng).
+- **Một dòng kết luận**: mức cao nhất trong việc mới 24 giờ + câu + số việc đang mở (kèm việc tồn từ trước) + capacity. Không đọc được
+  Inbox hoặc một nguồn thì nói rõ chưa kết luận được, không hiện số 0 hay AN TOÀN.
+- **Lọc theo miền** (ô *Mọi miền*): nhóm theo mục menu, mục nặng nhất trước, mỗi lựa chọn kèm số việc và mức; nhóm cuối là nguồn không có việc.
+  Nút "Xử lý N việc của mục này trong Inbox" ở các trang mở Inbox với đúng N việc đó (`#/home?entry=<mục>` hoặc `?source=<nguồn>`).
 - **Inbox** gom từ mọi module:
   - cluster vượt ngưỡng / ≥ 90%;
   - phát hiện backup, tỷ lệ thành công / độ phủ / RPO dưới 90%;
@@ -141,7 +152,7 @@ báo lỗi ngay dưới ô sau khi rời ô.
   có sau lần đồng bộ kế tiếp) và host khai báo ở Kết nối nguồn dữ liệu; phần nào không hợp lệ thì không hiện nút
   (`vcenter/links.py`). Xác nhận / xoá alarm vẫn làm trên vSphere Client — ICO chỉ đọc.
 - **Giao việc / Ai xử lý**: bấm **Giao việc** để giao mục cho một người (ghi nhật ký). Người được giao phải có quyền xem
-  module của mục đó. Chế độ xem: *Cần xử lý · Giao cho tôi · Chưa ai nhận · Đã xong*. Một việc có người xử lý khi đã giao trong Inbox, hoặc khi sự cố gắn với nó (chưa đóng) đã được bấm *Nhận xử lý* ở trang Sự cố — cùng nghĩa “chưa ai nhận” với trang Sự cố; trong mỗi mức, việc chưa ai nhận đứng trước. Ngay dưới câu kết luận đầu trang là mục *Làm trước*: tối đa 3 việc ở mức cao nhất chưa ai nhận, mỗi nguồn một việc trước, việc mới trong 24 giờ và hạn gần trước; bấm để chọn việc đó.
+  module của mục đó. Chế độ xem: *Cần xử lý · Giao cho tôi · Chưa ai nhận · Đã xong*. Một việc có người xử lý khi đã giao trong Inbox, hoặc khi sự cố gắn với nó (chưa đóng) đã được bấm *Nhận xử lý* ở trang Sự cố — cùng nghĩa “chưa ai nhận” với trang Sự cố; trong mỗi mức, việc chưa ai nhận đứng trước. Ngay dưới dòng kết luận là hộp *Làm trước*: tối đa 3 việc ở mức cao nhất chưa ai nhận, mỗi nguồn một việc trước, việc mới trong 24 giờ và hạn gần trước; bấm để chọn việc đó.
   Mục xấu đi (lên mức cao hơn) sẽ hiện lại.
 - Bộ lọc được nhớ phía máy chủ (`/api/me/prefs`).
 
@@ -188,13 +199,11 @@ và theo cluster (cùng engine với PDF).
 **Trang đối tượng (một đối tượng — một trang)**, mở từ bảng Host & VM, Compliance, Độ phủ backup và từ tìm kiếm:
 - **Host**: capacity, phần cứng & ESXi, trạng thái cluster (HA / DRS), phát hiện compliance, VM trên host, và
   bảo hành / hợp đồng Opex có khai báo thiết bị này (nếu có vai trò Chi phí).
-- **VM**: khối **Hồ sơ nhanh** ở đầu tab Tổng quan (cùng nội dung khung xem trước Ctrl + K), gom theo 4 câu hỏi:
-  *Định danh* (tên, mọi IP, hostname, HĐH, bật / tắt, vCPU · RAM · Disk), *Trách nhiệm* (hệ thống, owner / deputy),
-  *Chạy ở đâu* (vCenter › cluster › host › máy chủ vật lý theo service tag + mức Dell OME; datastore › volume › mảng storage —
-  chỉ *datastore chính*, VM có đĩa trên nhiều datastore ghi "+N"), *Bảo vệ* (độ phủ backup + lần thành công cuối, agent tiêu
-  chuẩn HSOC / Sophos / Patch Mgmt / SDP đúng như ma trận Agent tiêu chuẩn, Zabbix). Khối này không có mức chung; mức của thẻ
-  giữ như cũ. Bên dưới: cấu hình (vCPU, RAM, disk, Tools, ngày không hoạt động / tắt), backup chi tiết, hệ thống & owner (gán),
-  phiếu ServiceDesk, nghẽn, lệch cấu hình, phát hiện compliance.
+- **VM**: một trang, không tab. Đầu trang có tên, IP, mức chung và một câu kết luận; mức chung chỉ là AN TOÀN khi có phần đã đo được, nếu không
+  ghi "chưa đủ dữ liệu". *Cần xử lý* gồm các phần nặng hơn AN TOÀN; *Thông tin* gồm định danh, nơi chạy (vCenter › cluster › host › máy chủ
+  vật lý; chỉ *datastore chính*, VM có đĩa trên nhiều datastore ghi "+N"), hệ thống & owner (gán); *Các phần khác* là phần còn lại. Bấm
+  *Chi tiết* để mở từng phần: sự kiện, backup, agent tiêu chuẩn, Sophos, nghẽn, Zabbix, cấu hình & tuân thủ, phiếu ServiceDesk, tác động.
+  Khung xem trước Ctrl + K dùng cùng dữ kiện.
 
 **Quy hoạch → Capex nháp**: ở bảng kết quả theo cluster, nút **Tạo Capex nháp** tạo dự án Capex gồm n node theo kịch bản
 cơ sở (năm tài chính = năm đặt hàng, đơn giá tuỳ chọn), rồi mở dự án vừa tạo.
@@ -1313,7 +1322,7 @@ theo từng vCenter (thay mới mỗi lần đồng bộ; đọc lỗi thì gi�
 Ngưỡng đổi được bằng biến môi trường (`DS_WATCH_PCT`, `DS_WARN_PCT`, `DS_CRIT_PCT`, `DS_FULL_WARN_DAYS`, `DS_FULL_CRIT_DAYS`,
 `DS_OVERPROV_PCT`, `SNAPSHOT_WATCH_HOURS`, `SNAPSHOT_WARN_DAYS`, `SNAPSHOT_CRIT_DAYS`, `SNAPSHOT_CRIT_GB`, `SNAPSHOT_CHAIN_WARN`).
 Mỗi tab mở bằng câu kết luận **của riêng tab đó** (mức + tối đa 3 số); nút *Xử lý N việc* mở Inbox đã lọc theo đúng mục.
-Bức tranh chung của cả 5 mục nằm ở **Trang chủ** (dải lọc theo miền + badge menu), không lặp lại trên từng tab.
+Bức tranh chung của cả 5 mục nằm ở **Trang chủ** (lọc theo miền + badge menu), không lặp lại trên từng tab.
 Mục cần xử lý vào **Inbox Trang chủ** (alarm đã xác nhận, host đang bảo trì, snapshot mức THEO DÕI thì không). ICO không xoá
 snapshot hay xác nhận alarm — thao tác trên vCenter.
 
@@ -2294,7 +2303,7 @@ API (admin): `GET /api/settings/anomaly`, `PUT /api/settings/anomaly` `{sensitiv
 
 Các khối *Chẩn đoán* đứng trước, heatmap ở dưới. Trang có heatmap client × ngày (cùng số với cột 14 ngày, 30 client lỗi nhiều nhất; bấm ô để đổi ngày xem).
 
-Menu **Vận hành → Backup & DR → Chẩn đoán lỗi** (`#/backup/diagnose`, cần module Backup). Trả lời câu "hôm nay vì sao nhiều job backup lỗi". Chọn máy chủ NetBackup (ô ở đầu trang) và ngày (giờ VN, tối đa 30 ngày trước); *PDF* / *Excel* xuất đúng ngày đang xem, cũng có ở Trung tâm báo cáo (ngày = hôm nay).
+Menu **Vận hành → Backup → Chẩn đoán lỗi** (`#/backup/diagnose`, cần module Backup). Trả lời câu "hôm nay vì sao nhiều job backup lỗi". Chọn máy chủ NetBackup (ô ở đầu trang) và ngày (giờ VN, tối đa 30 ngày trước); *PDF* / *Excel* xuất đúng ngày đang xem, cũng có ở Trung tâm báo cáo (ngày = hôm nay).
 
 - **Cách đọc**: dòng kết luận, ba số (job leaf, job lỗi, client lỗi), rồi mỗi *chẩn đoán* một dòng: mức (4 bậc), nguyên nhân, độ tin cậy, nhóm · phạm vi (media server hoặc storage unit), số job / client, giờ lỗi đầu – cuối. Bấm dòng để xem bằng chứng, dòng thời gian, mã lỗi, việc cần làm và job mẫu (có cột IP). Lỗi không thành cụm nằm ở mục *Lỗi rải rác*.
 - **Chẩn đoán là gì**: cụm lỗi cùng nhóm nguyên nhân và cùng phạm vi, vượt **mức nền 14 ngày trước** (≥ 2 lần trung bình ngày và ≥ 5 job), hoặc ≥ 3 client cùng phạm vi lỗi trong 2 giờ. Job đếm ở cấp thực thi, retry thành công không tính là lỗi.
@@ -2306,7 +2315,7 @@ Menu **Vận hành → Backup & DR → Chẩn đoán lỗi** (`#/backup/diagnose
 
 ### Backup → Flex Appliance
 
-Menu **Vận hành → Backup & DR → Flex Appliance** (`#/backup/appliance`, cần module Backup). Đọc từ nguồn Veritas Flex Appliance (Cài đặt → Kết nối nguồn dữ liệu, chỉ đọc). Mỗi nguồn gồm:
+Menu **Vận hành → Kho backup & DR → Flex Appliance** (`#/backup/appliance`, cần module Backup). Đọc từ nguồn Veritas Flex Appliance (Cài đặt → Kết nối nguồn dữ liệu, chỉ đọc). Mỗi nguồn gồm:
 
 - **Nhận định**: vài câu ngắn theo mức (4 bậc): không đọc được phần cứng (mã + từ ngày), số linh kiện lỗi theo loại, cấp phát vượt ngưỡng (kèm phần còn trống, có thể âm), dự báo đầy, dữ liệu phần cứng cũ > 2 giờ, token API sắp hết hạn (≤ 14 ngày), instance không ONLINE.
 - **Sơ đồ phần cứng**: mỗi node một khung, mỗi enclosure một khối, mỗi linh kiện một ô tô theo mức (kèm ký hiệu + nhãn). Thứ tự ô là thứ tự Flex trả về, **không** phải vị trí khe vật lý. Bấm ô để xem State / Status / từ khi nào / thuộc tính. Node Flex báo lỗi phần cứng (vd `V-476-0-30002`: appliance đang thu thập dữ liệu) hiện khung cảnh báo thay cho lưới, vì trong thời gian đó lỗi quạt / nguồn / ổ đĩa không được báo.

@@ -35,8 +35,8 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 
 **Xử lý việc buổi sáng.**
 
-1. Mở *Trang chủ → Hôm nay*. Câu kết luận nói có bao nhiêu việc mới hoặc nặng hơn trong 24 giờ.
-2. Inbox gom mọi việc cần làm của các trang (capacity, sức khoẻ, backup, cấu hình, chi phí…), nhóm theo mức.
+1. Mở *Trang chủ → Hôm nay*. Dòng đầu nói mức cao nhất và số việc mới (hoặc nặng hơn) trong 24 giờ; hộp *Làm trước* nêu tối đa 3 việc nên làm ngay.
+2. Inbox gom mọi việc cần làm của các trang (capacity, sức khoẻ, backup, cấu hình, chi phí…), nhóm theo mức. Ô *Mọi miền* và *Mọi mức* lọc danh sách theo mục menu, nguồn hoặc mức.
 3. Chọn một việc (`J` / `K`): khung bên phải nói chuyện gì xảy ra, nên làm gì, và nút sang trang chi tiết.
 4. Xong thì bấm *Đánh dấu xong* (`E`). Chưa xử lý được ngay thì *Ẩn 7 ngày* (`H`). Thông báo dưới màn hình có nút *Hoàn tác*. Việc gộp nhiều sự cố còn mở thì hộp thoại nêu số sự cố; *Đóng cả N sự cố* đóng hết, *Hoàn tác* mở lại hết.
 5. Việc có *Sự cố #N* đang mở: đánh dấu xong sẽ hỏi trước, với 3 lựa chọn: *Chỉ đánh dấu xong* (Enter, sự cố vẫn mở cho người khác), *Đóng cả sự cố* (kèm ghi chú nguyên nhân) hoặc *Huỷ* (không đổi gì).
@@ -68,7 +68,7 @@ Một trang cho datastore, snapshot VM, alarm vCenter, mảng lưu trữ và c�
 
 ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 
-## Backup & DR
+## Backup
 
 **Backup đêm qua có ổn không?** Câu kết luận đếm các nhóm vấn đề; 4 ô số: tỷ lệ thành công, client đạt RPO, độ phủ VM, disk pool đầy nhất.
 
@@ -76,11 +76,18 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 - *Job backup*: lọc job lỗi theo mã, xem gợi ý xử lý.
 - *Tuân thủ lịch*: đêm nào thiếu backup theo lịch đã khai.
 - *Độ phủ VM*: VM đang chạy chưa có bản backup thành công.
-- *Khôi phục & DR*: bản khôi phục mới nhất, bản bất biến (WORM), diễn tập khôi phục.
-
-Các tab chia 3 nhóm: *Theo dõi*, *Lưu trữ & thiết bị*, *Khôi phục*.
 
 Đổi máy chủ backup và kỳ thống kê ở dải *Phạm vi*; xuất Excel / PDF ở cùng chỗ.
+
+## Kho backup & DR
+
+**Còn chỗ để backup không, và khôi phục được không?**
+
+- *Lưu trữ backup*: disk pool và storage unit nào sắp đầy, policy nào ghi vào đâu.
+- *Dung lượng*: dung lượng backup theo client và theo thời gian.
+- *Flex Appliance*: tình trạng phần cứng thiết bị backup.
+- *Giả định*: thử chuyển policy ra NAS thì giảm được bao nhiêu.
+- *Khôi phục & DR*: bản khôi phục mới nhất, bản bất biến (WORM), diễn tập khôi phục.
 
 ## Sự cố & thay đổi
 
@@ -122,7 +129,7 @@ Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk. Yêu cầu đ�
 
 ## Kiểm kê
 
-Danh sách host, VM (kèm IP), tổng hợp tài sản, thông số host, HĐH guest và đối soát dữ liệu. `Ctrl K` mở thẳng thẻ của một đối tượng: thông tin, sức khoẻ, sự cố, thay đổi, backup. Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
+Danh sách host, VM (kèm IP), tổng hợp tài sản, thông số host, HĐH guest và đối soát dữ liệu. `Ctrl K` mở thẳng thẻ của một đối tượng: thông tin, sức khoẻ, sự cố, thay đổi, backup. Thẻ VM xếp phần *Cần xử lý* lên đầu, bấm *Chi tiết* ở từng dòng để xem kỹ. Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
 
 ## Trung tâm dữ liệu
 
@@ -198,10 +205,26 @@ trước nằm ở mục *Các lần tách trước*. Chi tiết trong hướng 
 
 PDF đã xuất được lưu ở *Kho báo cáo* để tải lại sau.
 
-## Cài đặt
+## Ngưỡng & thông báo
 
-Chỉ quản trị viên đổi được: ngưỡng capacity / backup, kênh cảnh báo (email, Teams, Slack, Telegram, Discord), nguồn dữ liệu, tính năng bật / tắt, người dùng và quyền, đăng nhập (SSO, passkey), logo trên báo cáo.
+Mục đầu tiên của nhóm *Cài đặt* (miền Hệ thống). Chỉ quản trị viên đổi được cài đặt.
+
+- *Tiêu chí & ngưỡng*, *Ngưỡng backup*: từ bao nhiêu thì ICO báo THEO DÕI, CẢNH BÁO, VƯỢT NGƯỠNG.
+- *Cảnh báo*: gửi tới đâu (email, Teams, Slack, Telegram, Discord) và từ mức nào.
+- *Chi phí & nhắc hạn*: nhắc hạn hợp đồng, license, thanh toán.
 
 Sửa ở Cảnh báo, Lưu trữ dữ liệu, Ngưỡng backup, AI, Quy tắc đối soát, Site mà chưa lưu: cạnh nút Lưu hiện *Có thay đổi chưa lưu*, rời trang thì ICO hỏi lại.
 
 Cần quyền mà không có: hỏi quản trị viên ICO.
+
+## Dữ liệu & tích hợp
+
+Khai nguồn dữ liệu (vCenter, NetBackup, storage, OME, ServiceDesk Plus…), quy tắc đối soát, bật / tắt tính năng, AI và MCP, thời gian lưu dữ liệu, sao lưu và khôi phục cấu hình ICO.
+
+## Quy tắc owner
+
+Quy tắc gán VM vào hệ thống tự động, và kỳ rà soát owner 6 tháng một lần.
+
+## Truy cập
+
+Người dùng và quyền, đăng nhập (SSO, passkey), logo trên báo cáo, thư viện API.

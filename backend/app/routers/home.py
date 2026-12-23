@@ -2,6 +2,7 @@
 import datetime as dt
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
@@ -32,7 +33,9 @@ def _clean_prefs(data: Dict[str, Any]) -> Dict[str, Any]:
         out["theme"] = data["theme"]
     f = data.get("inboxFilter")
     if isinstance(f, dict):
+        entry = f.get("entry")
         out["inboxFilter"] = {"level": f.get("level") if f.get("level") in ("", *inbox.LEVELS) else "",
+                              "entry": entry if isinstance(entry, str) and re.fullmatch(r"[a-z-]{0,30}", entry) else "",      # menu entry key (routes.js)
                               "source": f.get("source") if f.get("source") in ("", *inbox.SOURCE_LABELS) else ""}
     if data.get("agendaDays") in (30, 60, 120, 180, 365):
         out["agendaDays"] = data["agendaDays"]
@@ -153,9 +156,6 @@ def help_guide(user: User = Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Bản cài này chưa kèm tài liệu hướng dẫn.") from None
 
 
-INBOX_LIMIT = 300
-
-
 @router.get("/inbox", summary="Hộp việc cần xử lý từ mọi module")
 def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fresh: bool = False,
               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -201,7 +201,7 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
                     "due": _iso(it["due"]), "incident": {**inc_rows[iid], "count": len(own),
                                                     "openIds": [x for x in own if inc_rows[x]["status"] != "resolved"]} if iid else None,
                     "levelLabel": inbox.LEVEL_LABELS[it["level"]], "sourceLabel": inbox.SOURCE_LABELS[it["source"]],
-                    "ack": {"state": a.state, "until": _iso(a.until)} if a else None,
+                    "ack": {"state": a.state, "until": _iso(a.until)} if hidden else None,      # a snooze that ran out is an open item again
                     "assignee": assigned.get(it["key"])})
     sources = {s: {"label": inbox.SOURCE_LABELS[s], "worst": None, "count": 0} for s in inbox.SOURCE_LABELS}
     for it in out:
@@ -219,7 +219,10 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
         sources.pop("spend")
     if not is_admin(user):
         sources.pop("system")
-    return {"items": out[:INBOX_LIMIT], "total": len(out), "truncated": len(out) > INBOX_LIMIT, "counts": counts, "sources": sources, "unavailable": errors, "incidents": _open_incidents(db)}
+    listed = Counter(it["source"] for it in items)
+    # capped: sources at the per-source cap (inbox._capped), so the page can say "at least"; no cut here, every count is of this list
+    return {"items": out, "total": len(out), "capped": [s for s in sources if listed[s] >= inbox.MAX_PER_SOURCE], "counts": counts, "sources": sources,
+            "unavailable": [s for s in sources if s in errors], "incidents": _open_incidents(db)}
 
 
 def _open_incidents(db: Session) -> Dict[str, Any]:

@@ -13,7 +13,7 @@ let vcentersCache = [];
 const PAGE_ROUTE = {};      // page id -> { entry, group, path, tab }
 const PATH_PAGE = {};       // 'backup/jobs' -> 'bk-jobs'
 MENU.forEach(g => g.entries.forEach(en => en.tabs.forEach(([id, slug, tab]) => {
-  const path = slug ? `${en.key}/${slug}` : en.key;
+  const base = en.base || en.key, path = slug ? `${base}/${slug}` : base;
   PAGE_ROUTE[id] = { entry: en, group: g, path, tab };
   PATH_PAGE[path] = id;
 })));
@@ -80,22 +80,17 @@ function renderRail() {
   $('#railList').innerHTML = groups.filter(g => !sys.includes(g)).map(g => item(g, '')).join('') + '<span class="rail-gap"></span>'
     + sys.map(g => item(g, 'rail-sys')).join('')
     + '<button type="button" class="rail-item rail-more" id="btnMore" aria-haspopup="dialog"><i data-lucide="ellipsis"></i><span class="rail-label">Thêm</span></button>';
-  $('#moreNav').innerHTML = sys.flatMap(groupEntries).map(en => entryLink(en)).join('');
+  $('#moreNav').innerHTML = entryLinks(sys.flatMap(groupEntries));
 }
 
-/* Settings: the open entry lists its tab groups under its link (phones keep the "Mục" select of #pageTabs instead, CSS). */
-function subNavGroups(en) {
-  const groups = PAGE_TAB_GROUPS[en.key];
-  if (!groups) return '';
-  return tabGroups(groups, en.tabs.filter(([id]) => navItemVisible(id))).map(([label, inGroup]) => `<div class="nav-sub-group" role="group"${label ? ` aria-label="${esc(label)}"` : ''}>${
-    label ? `<span class="nav-sub-label" aria-hidden="true">${esc(label)}</span>` : ''}${inGroup.map(([id, , t]) => navLink(id, 'nav-item nav-sub', `<span>${esc(t)}</span>`)).join('')}</div>`).join('');
-}
+/* Entry links in menu order; the entries of one family (`parent`: Cài đặt) sit under its name. */
+const entryLinks = (es, extra = () => '') => es.map((en, i) => `${en.parent && (es[i - 1] || {}).parent !== en.parent ? `<span class="nav-sub-label">${esc(en.parent)}</span>` : ''}${entryLink(en, extra(en))}`).join('');
 
 /* Pages the user pinned (pref pinnedPages = JSON list of page ids): first in the sub-menu and in the empty Ctrl K box. */
 const PINNED_PAGES_MAX = 12;      // = routers/home.py PINNED_PAGES_MAX
 const pinnedPages = () => uiPrefList('pinnedPages').filter(id => Object.hasOwn(PAGE_ROUTE, id) && navItemVisible(id));
-const pinName = (id) => { const r = PAGE_ROUTE[id]; return r.path === r.entry.key ? r.entry.label : r.tab; };   // "Tổng quan" alone says nothing
-const pageName = (id) => { const r = PAGE_ROUTE[id]; return r.entry.tabs.length > 1 ? `${r.entry.label} › ${r.tab}` : r.entry.label; };
+const pinName = (id) => { const r = PAGE_ROUTE[id]; return r.path === (r.entry.base || r.entry.key) && !r.entry.parent ? r.entry.label : r.tab; };   // "Tổng quan" alone says nothing
+const pageName = (id) => { const r = PAGE_ROUTE[id]; return r.entry.tabs.length > 1 ? `${r.entry.parent || r.entry.label} › ${r.tab}` : r.entry.label; };
 function renderPin() {
   const b = $('#btnPin'), on = pinnedPages().includes(activeNavId);
   $('#pageTools').hidden = !PAGE_ROUTE[activeNavId];
@@ -122,7 +117,7 @@ function renderSubNav() {
   $('#subNav').setAttribute('aria-label', groupName(g));
   $('#mainNav').innerHTML = pinnedHtml() + (tabsMode
     ? entryTabs(es[0]).map((id, i) => navLink(id, 'nav-item', `<i data-lucide="${NAV_ITEMS[id].icon}"></i><span>${esc(PAGE_ROUTE[id].tab)}</span>`, i ? '' : ` data-entry="${es[0].key}"`)).join('')
-    : es.map(en => entryLink(en, ` title="${esc(en.tabs.map(t => t[2]).join(' · '))}"`) + (en.key === navEntry ? subNavGroups(en) : '')).join(''));
+    : entryLinks(es, en => ` title="${esc(en.tabs.map(t => t[2]).join(' · '))}"`));
   if (typeof homeApplyBadges === 'function') homeApplyBadges();
   refreshIcons();
 }
@@ -140,15 +135,12 @@ function markNav() {
   const on = (el, yes, cur = 'page') => { el.classList.toggle('active', yes); if (yes) el.setAttribute('aria-current', cur); else el.removeAttribute('aria-current'); };
   $$('#rail .rail-item[data-group]').forEach(b => on(b, !!navEntry && +b.dataset.group === MENU.indexOf(navGroup), 'true'));
   const more = $('#btnMore'); if (more) on(more, !!navEntry && navGroup.domain === 'system', 'true');
-  const hasSubs = !!$('#mainNav .nav-sub');   // sub-items carry aria-current="page"; their entry link only marks the branch
-  $$('#mainNav .nav-item:not(.nav-pin)').forEach(b => on(b, tabsMode || b.classList.contains('nav-sub') ? b.dataset.navLink === activeNavId : !!navEntry && b.dataset.entry === navEntry,
-    hasSubs && !tabsMode && !b.classList.contains('nav-sub') ? 'true' : 'page'));
-  const sub = $('#mainNav .nav-sub.active');
-  uiRevealInNav(sub && sub.offsetParent ? sub : $('#mainNav .nav-item.active:not(.nav-sub)'));      // phones hide the sub-items
+  $$('#mainNav .nav-item:not(.nav-pin)').forEach(b => on(b, tabsMode ? b.dataset.navLink === activeNavId : !!navEntry && b.dataset.entry === navEntry));
+  uiRevealInNav($('#mainNav .nav-item.active'));
 }
 
 function navPlace(group, entry) {
-  const changed = group !== navGroup || (entry !== navEntry && [entry, navEntry].some(k => PAGE_TAB_GROUPS[k]));
+  const changed = group !== navGroup;
   navGroup = group; navEntry = entry;
   if (changed) renderSubNav();
   markNav();
@@ -179,11 +171,11 @@ function syncNavState() {
   const route = PAGE_ROUTE[activeNavId];
   document.body.dataset.domain = route ? (route.group.domain || '') : '';   // CSS: finance / system pages drop the ops freshness line
   navPlace(route ? route.group : navGroup, route ? route.entry.key : '');   // object cards keep the group they were opened from
-  const groupEl = $('#pageGroup'); if (groupEl) { groupEl.textContent = route ? route.group.label : ''; groupEl.hidden = !groupEl.textContent; }
+  const groupEl = $('#pageGroup'); if (groupEl) { groupEl.textContent = route ? route.entry.parent || route.group.label : ''; groupEl.hidden = !groupEl.textContent; }
   const title = route ? route.entry.label : item.title;
   const titleEl = $('#pageTitle'); if (titleEl) titleEl.textContent = title;
   const info = $('#pageInfo'); if (info) info.innerHTML = item.desc ? uiInfo(item.desc, title) : '';   // the page sentence, on demand
-  document.title = `${route && route.entry.tabs.length > 1 ? `${route.tab} — ${title}` : title} — Infra Capacity Ops Management`;
+  document.title = `${route && route.entry.tabs.length > 1 ? `${route.tab} — ${title}` : title}${route && route.entry.parent ? ` — ${route.entry.parent}` : ''} — Infra Capacity Ops Management`;
   renderPageTabs(route);
   renderPin();
   updateScopeControls(item);
@@ -191,16 +183,6 @@ function syncNavState() {
   const keep = (location.hash.match(/\?.*$/) || [''])[0];     // ?code=… links of reminders stay usable
   if (location.hash.replace(/\?.*$/, '') !== want) uiReplaceHash(want + keep);
 }
-
-const PAGE_TAB_GROUPS = {
-  backup: [['Theo dõi', ['bk-overview', 'bk-clients', 'bk-jobs', 'bk-diagnose', 'bk-schedule', 'bk-coverage']],
-    ['Lưu trữ & thiết bị', ['bk-appliance', 'bk-size', 'bk-storage', 'bk-whatif']], ['Khôi phục', ['bk-dr']]],
-  settings: [['Ngưỡng & thông báo', ['settings', 'bk-config', 'set-alerts', 'set-spend']], ['Dữ liệu', ['set-sources', 'set-xcheck', 'set-features', 'set-ai', 'set-retention', 'set-backup']],
-    ['Owner', ['set-owners', 'set-reviews']], ['Truy cập', ['set-users', 'set-auth', 'set-brand', 'sys-api']]],
-};
-
-const tabGroups = (groups, tabs) => [...groups, ['', tabs.map(([id]) => id).filter(id => !groups.some(([, ids]) => ids.includes(id)))]]
-  .map(([label, ids]) => [label, tabs.filter(([id]) => ids.includes(id))]).filter(([, inGroup]) => inGroup.length);
 
 /* In-page tabs of the current menu entry (hidden when the entry has a single page): links in a <nav>, the open one
    aria-current="page" (they change the page, so they are not ARIA tabs). */
@@ -211,21 +193,10 @@ function renderPageTabs(route) {
   bar.classList.toggle('hidden', tabs.length < 2 || isTabsMode(route.group));   // Trang chủ: the sub-menu already lists these pages
   const tab = ([id, , label]) => { const on = id === activeNavId;
     return `<button class="sim-tab${on ? ' active' : ''}" type="button"${on ? ' aria-current="page"' : ''} data-nav-link="${id}">${esc(label)}</button>`; };
-  const groups = route && PAGE_TAB_GROUPS[route.entry.key];
-  bar.classList.toggle('page-tabs-grouped', !!groups && tabs.length >= 2);
-  bar.classList.toggle('page-tabs-in-menu', !!groups && tabs.length >= 2);   // wide screens: the sub-menu lists them
-  bar.classList.toggle('page-tabs-many', !groups && tabs.length > 2);     // phones: one form — a select from 3 tabs up
-  // Many tabs (Cài đặt: 12) read as labelled groups instead of one overflowing row.
-  // A tab missing from every group still shows, in a last unlabelled group (the Cảnh báo tab once went missing).
-  const all = groups && tabGroups(groups, tabs);
-  // Phone: one "Mục" select instead of the tall block of groups (CSS shows one or the other).
-  const sections = all || (tabs.length > 2 ? [['', tabs]] : null);
-  const pick = sections ? `<label class="page-tabs-pick"><span>Mục</span><select data-page-pick>${sections.map(([label, inGroup]) => {
-    const opts = inGroup.map(([id, , t]) => `<option value="${esc(id)}"${id === activeNavId ? ' selected' : ''}>${esc(t)}</option>`).join('');
-    return label ? `<optgroup label="${esc(label)}">${opts}</optgroup>` : opts;
-  }).join('')}</select></label>` : '';
-  bar.innerHTML = pick + (all ? all.map(([label, inGroup], i) => `<div class="tab-group" role="group"${label ? ` aria-labelledby="ptg-${i}"` : ''}>${
-    label ? `<span class="tab-group-label" id="ptg-${i}">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>`).join('') : tabs.map(tab).join(''));
+  // phones, from 3 tabs up: one "Mục" select instead of the row of tabs (CSS shows one or the other)
+  bar.classList.toggle('page-tabs-many', tabs.length > 2);
+  bar.innerHTML = (tabs.length > 2 ? `<label class="page-tabs-pick"><span>Mục</span><select data-page-pick>${
+    tabs.map(([id, , t]) => `<option value="${esc(id)}"${id === activeNavId ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : '') + tabs.map(tab).join('');
 }
 document.addEventListener('change', (e) => { if (e.target.matches('[data-page-pick]')) goPage(e.target.value); });
 /* G then a letter opens a page (within 1.5 s). Only pages the user can see are listed and answer. */
@@ -250,7 +221,7 @@ function showShortcuts() {
     ['← →', 'Chuyển tab trên thẻ đối tượng'],
     ['Esc', 'Đóng hộp thoại / chi tiết'], ['?', 'Mở bảng này']].map(row).join('')}</dl>
     <h3 class="kb-h">Mở nhanh một trang: bấm G rồi bấm chữ</h3>
-    <dl class="sp-dl kb-sheet">${Object.entries(GO_KEYS).filter(([, id]) => navItemVisible(id)).map(([k, id]) => row([`G ${k.toUpperCase()}`, PAGE_ROUTE[id].entry.label])).join('')}</dl>`,
+    <dl class="sp-dl kb-sheet">${Object.entries(GO_KEYS).filter(([, id]) => navItemVisible(id)).map(([k, id]) => row([`G ${k.toUpperCase()}`, PAGE_ROUTE[id].entry.parent || PAGE_ROUTE[id].entry.label])).join('')}</dl>`,
     '<button class="btn btn-secondary btn-sm" type="button" data-open-guide><i data-lucide="book-open"></i>Hướng dẫn sử dụng</button><span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
 }
 document.addEventListener('keydown', (e) => {

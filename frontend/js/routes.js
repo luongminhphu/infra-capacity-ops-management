@@ -212,8 +212,9 @@ const PAGES = [
 
 /* ---------- Super-app menu (docs/design/super-app.md §2.1, regrouped 21/11/2026) ----------
    Four domains (Vận hành / Quy hoạch / Tài sản & Tuân thủ / Tài chính) + Hệ thống. Each menu entry groups
-   existing pages (NAV_ITEMS ids) as in-page tabs; `path` is the hash route of a tab
-   (#/backup/jobs). Old ids (#/bk-jobs) and paths of moved tabs (PATH_ALIASES) still work. */
+   existing pages (NAV_ITEMS ids) as in-page tabs; the hash route of a tab is `<base or key>/<slug>`
+   (#/backup/jobs; `base` keeps the addresses of an entry split off another one), `parent` names the family of an entry
+   ("Cài đặt": the menu label above it and the first word of its page names). Old ids (#/bk-jobs) and paths of moved tabs (PATH_ALIASES) still work. */
 const MENU = [
   { label: '', icon: 'house', entries: [
     { key: 'home', label: 'Trang chủ', icon: 'house', tabs: [['home', '', 'Hôm nay'], ['executive', 'leader', 'Điều hành'], ['kpi', 'kpi', 'KPI 12 tháng'], ['agenda', 'agenda', 'Lịch hạn']] },
@@ -224,9 +225,11 @@ const MENU = [
     { key: 'health', label: 'Sức khoẻ hạ tầng', icon: 'activity', tabs: [
       ['infra-ds', '', 'Datastore'], ['infra-snap', 'snapshots', 'Snapshot VM'], ['infra-alarm', 'alarms', 'Alarm vCenter'], ['infra-storage', 'storage', 'Mảng lưu trữ'],
       ['infra-health', 'hosts', 'Cảm biến host']] },
-    { key: 'backup', label: 'Backup & DR', icon: 'database-backup', tabs: [
-      ['bk-overview', '', 'Tổng quan'], ['bk-clients', 'clients', 'Client & RPO'], ['bk-jobs', 'jobs', 'Job backup'], ['bk-diagnose', 'diagnose', 'Chẩn đoán lỗi'], ['bk-appliance', 'appliance', 'Flex Appliance'], ['bk-schedule', 'schedule', 'Tuân thủ lịch'],
-      ['bk-coverage', 'coverage', 'Độ phủ VM'], ['bk-size', 'size', 'Dung lượng'], ['bk-storage', 'storage', 'Lưu trữ backup'], ['bk-whatif', 'whatif', 'Giả định'], ['bk-dr', 'dr', 'Khôi phục & DR']] },
+    { key: 'backup', label: 'Backup', icon: 'database-backup', tabs: [
+      ['bk-overview', '', 'Tổng quan'], ['bk-clients', 'clients', 'Client & RPO'], ['bk-jobs', 'jobs', 'Job backup'], ['bk-diagnose', 'diagnose', 'Chẩn đoán lỗi'], ['bk-schedule', 'schedule', 'Tuân thủ lịch'],
+      ['bk-coverage', 'coverage', 'Độ phủ VM']] },
+    { key: 'backupstore', label: 'Kho backup & DR', icon: 'hard-drive', base: 'backup', tabs: [
+      ['bk-storage', 'storage', 'Lưu trữ backup'], ['bk-size', 'size', 'Dung lượng'], ['bk-appliance', 'appliance', 'Flex Appliance'], ['bk-whatif', 'whatif', 'Giả định'], ['bk-dr', 'dr', 'Khôi phục & DR']] },
     { key: 'incidents', label: 'Sự cố & thay đổi', icon: 'siren', tabs: [['incidents', '', 'Sự cố'], ['changes', 'changes', 'Nhật ký thay đổi'],
       ['prechange', 'prechange', 'Kiểm tra trước thay đổi'], ['maintenance', 'maintenance', 'Cửa sổ bảo trì'], ['sla', 'sla', 'SLA hệ thống'], ['ops-rollout', 'rollout', 'Kế hoạch nâng cấp']] },
   ] },
@@ -260,10 +263,13 @@ const MENU = [
   ] },
   { label: 'Hệ thống', icon: 'settings', domain: 'system', entries: [
     { key: 'docs', label: 'Báo cáo', icon: 'file-text', tabs: [['reports', '', 'Trung tâm báo cáo'], ['report-archive', 'archive', 'Kho báo cáo']] },
-    { key: 'settings', label: 'Cài đặt', icon: 'settings', tabs: [
-      ['settings', '', 'Tiêu chí & ngưỡng'], ['bk-config', 'backup', 'Ngưỡng backup'], ['set-alerts', 'alerts', 'Cảnh báo'], ['set-spend', 'spend', 'Chi phí & nhắc hạn'],
-      ['set-sources', 'sources', 'Nguồn dữ liệu'], ['set-xcheck', 'xcheck', 'Đối soát & mô phỏng'], ['set-features', 'features', 'Tính năng'], ['set-ai', 'ai', 'AI & MCP'], ['set-retention', 'retention', 'Lưu trữ dữ liệu'], ['set-backup', 'cfgbackup', 'Sao lưu & khôi phục'],
-      ['set-owners', 'owners', 'Gán owner tự động'], ['set-reviews', 'reviews', 'Rà soát owner'],
+    { key: 'settings', label: 'Ngưỡng & thông báo', icon: 'sliders-horizontal', parent: 'Cài đặt', tabs: [
+      ['settings', '', 'Tiêu chí & ngưỡng'], ['bk-config', 'backup', 'Ngưỡng backup'], ['set-alerts', 'alerts', 'Cảnh báo'], ['set-spend', 'spend', 'Chi phí & nhắc hạn']] },
+    { key: 'setdata', label: 'Dữ liệu & tích hợp', icon: 'plug', base: 'settings', parent: 'Cài đặt', tabs: [
+      ['set-sources', 'sources', 'Nguồn dữ liệu'], ['set-xcheck', 'xcheck', 'Đối soát & mô phỏng'], ['set-features', 'features', 'Tính năng'], ['set-ai', 'ai', 'AI & MCP'], ['set-retention', 'retention', 'Lưu trữ dữ liệu'], ['set-backup', 'cfgbackup', 'Sao lưu & khôi phục']] },
+    { key: 'setowner', label: 'Quy tắc owner', icon: 'user-cog', base: 'settings', parent: 'Cài đặt', tabs: [
+      ['set-owners', 'owners', 'Gán owner tự động'], ['set-reviews', 'reviews', 'Rà soát owner']] },
+    { key: 'setaccess', label: 'Truy cập', icon: 'shield-check', base: 'settings', parent: 'Cài đặt', tabs: [
       ['set-users', 'users', 'Người dùng & quyền'], ['set-auth', 'auth', 'Đăng nhập & bảo mật'], ['set-brand', 'brand', 'Thương hiệu'], ['sys-api', 'api', 'Thư viện API']] },
   ] },
 ];

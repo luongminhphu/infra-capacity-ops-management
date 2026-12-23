@@ -63,8 +63,10 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.
 
 /* Cluster card (CI card): the breakdown of that entity. */
 async function hsIntoEntity(mount, params) {
+  const d = mount.enD;
   try {
     const x = await api.healthScore.one({ query: params });
+    if (mount.enD !== d) return null;      // another card, or a redraw of this one, is on screen now
     mount.insertAdjacentHTML('beforeend', `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Điểm sức khoẻ</div>${hsBreakdownHtml(x)}</section>`);
     if (typeof enTabs === 'function') enTabs(mount);
     refreshIcons();
