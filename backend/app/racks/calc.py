@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from ..shared.levels import LEVEL_RANK, worst
 from ..timeutil import to_iso_utc, to_vn_str
-from .text import power_source_text, slot_text, u_text
+from .text import DRAW_AS, power_source_text, slot_text, u_text
 
 MEASURE_MAX_AGE = dt.timedelta(days=3)
 PEAK_MAX_WINDOW = dt.timedelta(days=35)
@@ -46,6 +46,11 @@ def device_power(d: Dict[str, Any], now: dt.datetime) -> Dict[str, Any]:
 
 
 _PASSIVE_POWER = {"powerW": 0, "powerSource": "passive", "powerBasis": None, "sinceAt": None, "sinceDate": None}
+
+
+def powered(d: Dict[str, Any]) -> bool:
+    """A device, or a passive item with declared W. A passive item without W uses no power: 0 W, never a missing number."""
+    return not d.get("passive") or bool(d.get("declaredW"))
 
 
 def _face(d: Dict[str, Any]) -> str:
@@ -185,7 +190,7 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
                 errors.append({"kind": "outside", "deviceId": uid, "device": d["name"], "u": f"{s}–{s + h - 1}"})
             for u in range(max(s, 1), min(s + h - 1, u_count) + 1):
                 by_u.setdefault(u, []).append(d)
-        p = _PASSIVE_POWER if d.get("passive") else device_power(d, now)
+        p = device_power(d, now) if powered(d) else _PASSIVE_POWER
         out_devices.append({**d, **p, "uText": u_text(d), "powerSourceText": power_source_text(p)})
     pairs: Dict[tuple, List[int]] = {}
     for u in sorted(by_u):
@@ -208,7 +213,7 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
     res = _reservation_view(reservations, today, u_count, by_u)
     free_after = _blocks(set(taken) | res["held"], u_count)
 
-    active = [d for d in out_devices if not d.get("passive")]
+    active = [d for d in out_devices if powered(d)]
     known = [d["powerW"] for d in out_devices if d["powerW"] is not None]
     missing = len(out_devices) - len(known)
     total_w = sum(known)
@@ -227,7 +232,7 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
         if fs:
             pct_p = max(fs["raw"])
             p_level = worst(*(f["level"] for f in fs["out"]))
-    weights = [d.get("weightKg") for d in active]
+    weights = [d.get("weightKg") for d in out_devices if not d.get("passive") or d.get("weightKg") is not None]
     kg = sum(w for w in weights if w is not None)
     missing_kg = weights.count(None)
     max_kg = rack.get("maxKg")
@@ -348,7 +353,7 @@ def elevation(rack: Dict[str, Any], face: str) -> Dict[str, Any]:
             else:
                 taken |= us
                 kind = ("reservation" if d.get("reservation") else "body" if _face(d) == "full" and face == "rear"
-                        else ("blank" if d["kind"] == "blank" else "passive") if d.get("passive") else "device")
+                        else ("blank" if d["kind"] == "blank" else "passive") if d.get("passive") and d["kind"] not in DRAW_AS else "device")
                 rows[hi]["block"] = {"uid": d["uid"], "name": d["name"], "kind": kind, "span": hi - lo + 1}
                 for u in range(lo, hi):
                     rows[u]["covered"] = True

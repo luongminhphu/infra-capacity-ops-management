@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from ..pdf_kit import COLORS as C, esc, vn
+from .text import DRAW_AS
 
 IMG = Path(__file__).resolve().parents[3] / "frontend" / "img"
 W, U = 480, 44                                    # viewBox units of a face plate: 19 inch x 1 U
@@ -28,10 +29,14 @@ def symbols() -> Dict[str, str]:
 
 
 def tiles(draw: str, span: int, rear: bool = False) -> List[Tuple[str, int]]:
-    """[(plate, U)] from the top down: a tall device is made of 2 U and 1 U plates; a type without a plate is drawn as `other`."""
+    """[(plate, U)] from the top down, tallest plate first (4 U, 2 U, 1 U: those the sprite has); a type without a plate is drawn as `other`."""
     base = ("rear_net" if draw in _NET else "rear") if rear else draw if f"f-{draw}-1" in symbols() else "other"
-    big = span // 2 if f"f-{base}-2" in symbols() else 0
-    return [(f"f-{base}-2", 2)] * big + [(f"f-{base}-1", 1)] * (span - 2 * big)
+    out = []
+    for k in (4, 2, 1):
+        if f"f-{base}-{k}" in symbols():
+            out += [(f"f-{base}-{k}", k)] * (span // k)
+            span %= k
+    return out
 
 
 def icon(draw: str, size: float = 12, color: str = C["primary"]) -> str:
@@ -57,7 +62,7 @@ def rack_svg(rack: Dict[str, Any], el: Dict[str, Any], u_mm: float, numbers: boo
                      f'stroke-width="3" stroke-dasharray="10 7"/>')
         elif b:
             d = by[b["uid"]]
-            draw, passive, high = d["draw"], bool(d.get("passive")), U * b["span"]
+            draw, passive, high = d["draw"], bool(d.get("passive")) and d["kind"] not in DRAW_AS, U * b["span"]
             if not detail:
                 g.append(f'<rect x="{RAIL + 2}" y="{y + 2}" width="{W - 4}" height="{high - 4}" rx="4" fill="{C["border"] if passive else C["muted"]}"/>'
                          + ("" if passive else f'<rect x="{RAIL + 2}" y="{y + 2}" width="22" height="{high - 4}" fill="{TYPES.get(draw, TYPES["other"])[1]}"/>'))
@@ -101,7 +106,7 @@ def labels(rack: Dict[str, Any], front: Dict[str, Any], rear: Dict[str, Any], u_
         draw = d.get("draw", "passive")
         shared = any(len(busy[k]) > 1 for k in range(i, i + b["span"]))
         w = width * (0.36 if side == "right" else 0.64) if shared else width
-        watt = "" if hold or d.get("passive") else f'{vn(d["powerW"])} W' if d["powerW"] is not None else "— W"
+        watt = "" if hold or d.get("powerSource") == "passive" else f'{vn(d["powerW"])} W' if d["powerW"] is not None else "— W"
         sub = f'đến {hold["until"]:%d/%m/%Y}' if hold else "" if d.get("passive") else d.get("model") or ""
         h = b["span"] * u_mm - 0.5
         room = w - 7 - (len(watt) * 6.4 * _CHAR + 1 if watt else 0)

@@ -231,12 +231,14 @@ def test_additive_columns_added_to_old_tables(tmp_path, monkeypatch):
     with eng.begin() as c:
         c.execute(text("CREATE TABLE dc_rack (id INTEGER PRIMARY KEY, name VARCHAR(64) NOT NULL)"))
         c.execute(text("CREATE TABLE dc_assets (id INTEGER PRIMARY KEY, asset_key VARCHAR(255) NOT NULL)"))
+        c.execute(text("CREATE TABLE dc_rack_item (id INTEGER PRIMARY KEY, kind VARCHAR(16) NOT NULL)"))
         c.execute(text("INSERT INTO dc_rack (id, name) VALUES (1, 'old')"))
     monkeypatch.setattr(database, "engine", eng)
     database.ensure_schema()
     insp = inspect(eng)
     assert {"feed_mode", "max_kg"} <= {c["name"] for c in insp.get_columns("dc_rack")}
     assert "feed" in {c["name"] for c in insp.get_columns("dc_assets")}
+    assert {"power_w", "feed", "weight_kg"} <= {c["name"] for c in insp.get_columns("dc_rack_item")}
     with eng.begin() as c:
         assert c.execute(text("SELECT feed_mode FROM dc_rack")).scalar() == "2n"
     assert {"dc_rack_feed", "dc_reservation"} <= set(insp.get_table_names())

@@ -5,7 +5,7 @@ from sqlalchemy import CheckConstraint, Column, Date, DateTime, Float, ForeignKe
 from ..database import Base
 from ..models import utcnow
 from ..shared.schema import in_check
-from .text import FACES, FEED_MODES, FEED_NAMES
+from .text import FACES, FEED_CHOICES, FEED_MODES, FEED_NAMES
 
 
 class DcSite(Base):
@@ -71,13 +71,15 @@ class DcRack(Base):
 
 
 class DcRackItem(Base):
-    """Passive item in a rack (patch panel, ODF, cable management, blank, shelf): takes U on one face, no power, no serial.
+    """Passive item in a rack (patch panel, ODF, cable management, blank, shelf, power strip, disk shelf): takes U on one face, no serial.
+    power_w / weight_kg are optional: NULL = uses no power / weight not counted, never "unknown" (owner decision 23/12/2026).
     `kind` is validated in service.save_item (KIND_TEXT) so new kinds need no CHECK change."""
     __tablename__ = "dc_rack_item"
     __table_args__ = (
         CheckConstraint("u_start >= 1", name="ck_dc_rack_item_start"),
         CheckConstraint("u_height BETWEEN 0 AND 10", name="ck_dc_rack_item_height"),
         CheckConstraint(in_check("face", FACES), name="ck_dc_rack_item_face"),
+        CheckConstraint(in_check("feed", FEED_CHOICES), name="ck_dc_rack_item_feed"),
     )
 
     id = Column(Integer, primary_key=True)
@@ -87,6 +89,9 @@ class DcRackItem(Base):
     u_start = Column(Integer, nullable=False)
     u_height = Column(Integer, nullable=False, default=1)
     face = Column(String(8), nullable=False, default="full")
+    power_w = Column(Integer)
+    feed = Column(String(2))                          # A | B | AB; NULL = not declared
+    weight_kg = Column(Integer)
     notes = Column(String(500))
     updated_by = Column(String(255))
     updated_at = Column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)

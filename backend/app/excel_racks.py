@@ -26,7 +26,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                   r["ratedSum"], LEVEL_TEXT[r["level"]], feeds_text(r) or None, redundancy_text(r), btu_text(r), kg_text(r)] for r in racks])
     _widths(ws, {"A": 18, "B": 22, "C": 8, "D": 8, "E": 8, "F": 14, "G": 12, "H": 14, "I": 11, "J": 26, "K": 16, "L": 14, "M": 24, "N": 22, "O": 10, "P": 10})
     wd = wb.create_sheet("Thiết bị")
-    r2 = _sheet_title(wd, "Thiết bị theo rack", "Nguồn số: Khai tay > Đo qua OME (đỉnh nếu cửa sổ ≤ 35 ngày, ngoài ra trung bình) > Chưa có; thiết bị thụ động 0 W", 13)
+    r2 = _sheet_title(wd, "Thiết bị theo rack", "Nguồn số: Khai tay > Đo qua OME (đỉnh nếu cửa sổ ≤ 35 ngày, ngoài ra trung bình) > Chưa có; thiết bị thụ động không khai công suất tính 0 W", 13)
     _write_rows(wd, r2, ["Rack", "Thiết bị", "Loại", "U", "Mặt", "Cao (U)", "Nhánh", "Công suất (W)", "Nguồn số", "Hiện tại (W)", "Trung bình (W)", "Đỉnh (W)", "Ghi chú"],
                 [[r["name"], x["name"], kind_text(x), x["uText"], FACE_TEXT[x["face"]], x.get("uHeight"), feed_text(x), x["powerW"], x["powerSourceText"], x.get("currentW"),
                   x.get("avgW"), x.get("peakW"), "; ".join(filter(None, [x.get("note"), x.get("feedNote")])) or None] for r in racks for x in sorted(r["devices"], key=lambda x: x.get("uStart") or 0)])

@@ -108,10 +108,16 @@ def faces():
         "server-1": body(44) + bays_h(32, 6, 5, 2, 66, 14) + mesh(385, 6, 42, 32) + circle("knob", 447, 14, 4) + path("port", box(437, 25, 20, 7)),
         "server-2": body(88) + bays_v(32, 9, 24, 13.2, 70) + rect(415, 9, 42, 70, "grip") + circle("knob", 436, 24, 6)
         + path("port", box(424, 42, 24, 8) + box(424, 56, 24, 8)),
+        "server-4": body(176) + bays_v(32, 9, 24, 13.2, 70) + mesh(34, 90, 370, 76) + rect(415, 9, 42, 158, "grip") + circle("knob", 436, 26, 7)
+        + path("port", "".join(box(424, y, 24, 8) for y in (48, 64, 80))),
         "storage-1": body(44) + bays_h(32, 6, 4, 2, 102, 14),
         "storage-2": body(88) + bays_h(32, 6, 4, 4, 102, 16, 4, 3.6),
+        "storage-4": body(176) + bays_h(32, 7, 4, 6, 102, 23.4, 4, 4.3),
         "network-1": body(44) + ports(34, 8, 3, 8) + ports(446, 8, 1, 1, 10),
         "network-2": body(88) + ports(34, 8, 3, 8) + ports(34, 52, 3, 8) + ports(445, 8, 1, 1) + ports(445, 52, 1, 1) + path("vent", "M34 44h424"),
+        # chassis switch: 4 line cards
+        "network-4": body(176) + "".join(rect(28, 6 + j * 42, 432, 38, "port") + ports(40, 11 + j * 42, 3, 8) + ports(448, 11 + j * 42, 1, 1, 8)
+                                         for j in range(4)),
         # router: few wide interface slots, so it is not mistaken for a switch
         "router-1": body(44) + "".join(rect(34 + i * 96, 7, 90, 30, "port") + ports(44 + i * 96, 9, 1, 2, 16, 10) for i in range(3))
         + mesh(326, 6, 78, 32) + circle("knob", 420, 22, 4) + path("port", box(434, 10, 22, 9) + box(434, 25, 22, 9)),
@@ -136,11 +142,18 @@ def faces():
         + path("hole", "".join(box(37 + i * 36 + k * 13, 12 + j * 15, 9, 7) for i in range(12) for k in (0, 1) for j in (0, 1))),
         "cable_mgmt-1": body(44, False) + rect(30, 13, 420, 18, "port", 9) + "".join(rect(52 + i * 76, 6, 34, 32, "loop", 8) for i in range(5)),
         "shelf-1": body(44, False) + path("grip", box(24, 32, 432, 6)) + path("vent", "M30 12h420"),
+        # horizontal power strip: breaker + 8 outlets
+        "pdu-1": body(44, False) + rect(30, 9, 34, 26, "port") + rect(36, 13, 22, 9, "grip") + path("light", box(72, 19, 6, 6))
+        + "".join(rect(92 + i * 46, 8, 38, 28, "port", 4) + path("grip", box(100 + i * 46, 14, 5, 9) + box(117 + i * 46, 14, 5, 9) + box(108.5 + i * 46, 24, 5, 7)) for i in range(8)),
         # rear faces, shared by every type
         "rear-1": body(44, False) + psu(30, 6, 84, 32) + psu(118, 6, 84, 32) + ports(214, 8, 1, 4) + path("port", box(290, 6, 74, 32) + box(370, 6, 86, 32))
         + vents(376, 11, 76, 22, 6) + vents(296, 11, 62, 22, 6),
         "rear-2": body(88, False) + psu(30, 46, 84, 34) + psu(372, 46, 84, 34) + path("port", box(30, 8, 130, 32) + box(168, 8, 130, 32) + box(306, 8, 150, 32))
         + vents(36, 13, 118, 22, 6) + vents(174, 13, 118, 22, 6) + vents(312, 13, 138, 22, 6) + ports(130, 50, 2, 4) + ports(290, 50, 1, 3, 20),
+        "rear-4": body(176, False) + psu(30, 128, 100, 40) + psu(350, 128, 100, 40) + ports(150, 134, 2, 4)
+        + path("port", "".join(box(30, y, 206, 32) + box(244, y, 206, 32) for y in (8, 46, 84)))
+        + "".join(vents(x, y + 5, 194, 22, 6) for x in (36, 250) for y in (8, 46, 84)),
+        "rear_net-4": body(176, False) + "".join(psu(30 + i * 107, 130, 99, 38) for i in range(4)) + "".join(fan(90 + i * 100, 66, 44) for i in range(4)),
         "rear_net-1": body(44, False) + psu(30, 6, 84, 32) + psu(372, 6, 84, 32) + "".join(fan(148 + i * 48, 22, 16) for i in range(5)),
     }
     return f

@@ -306,10 +306,19 @@ def _overlap_warnings(db: Session, rack: DcRack, s: int, h: int, face: str, skip
     return out
 
 
+def _feed(v: Any) -> Optional[str]:
+    if v in ("", None):
+        return None
+    if v not in text.FEED_CHOICES:
+        raise RackError("Nhánh điện của thiết bị phải là A, B hoặc AB.")
+    return v
+
+
 def save_item(db: Session, i: Optional[DcRackItem], rack: Optional[DcRack], d: Dict[str, Any], username: str):
     """Create (rack given) or update (rack None = the item's own) a passive item; returns (item, warnings)."""
     if i is not None:                                  # PUT: a missing key keeps the stored value
-        d = {"kind": i.kind, "label": i.label, "uStart": i.u_start, "uHeight": i.u_height, "face": i.face, "notes": i.notes, **d}
+        d = {"kind": i.kind, "label": i.label, "uStart": i.u_start, "uHeight": i.u_height, "face": i.face, "notes": i.notes,
+             "powerW": i.power_w, "feed": i.feed, "weightKg": i.weight_kg, **d}
         rack = db.get(DcRack, i.rack_id)
     kind = d.get("kind")
     if not isinstance(kind, str) or kind not in text.KIND_TEXT:
@@ -320,7 +329,9 @@ def save_item(db: Session, i: Optional[DcRackItem], rack: Optional[DcRack], d: D
     end = s + max(h, 1) - 1
     if end > rack.u_count:
         raise RackError(f"Thiết bị vượt rack {rack.name} ({rack.u_count} U): U cuối là {end}.")
-    vals = dict(kind=kind, label=str(d.get("label") or "").strip()[:64] or None, u_start=s, u_height=h, face=face,
+    vals = dict(kind=kind, power_w=parse_int(d.get("powerW"), "Công suất (W)", 0, 100000, required=False), feed=_feed(d.get("feed")),
+                weight_kg=parse_int(d.get("weightKg"), "Khối lượng (kg)", 0, 2000, required=False),
+                label=str(d.get("label") or "").strip()[:64] or None, u_start=s, u_height=h, face=face,
                 notes=str(d.get("notes") or "").strip()[:500] or None, updated_by=username)
     if i is None:
         i = DcRackItem(rack_id=rack.id, **vals)
@@ -440,11 +451,7 @@ def _place(db: Session, a: DcAsset, d: Dict[str, Any], username: str) -> List[st
     if (a.qty or 1) != 1:
         raise RackError("Thiết bị có số lượng > 1: tách thành từng dòng trước khi đặt vào rack.")
     face = _face(d["face"]) if "face" in d else (a.face if a.rack_id else None) or "full"   # face left by an old pod is not reused
-    feed = d["feed"] if "feed" in d else a.feed if a.rack_id else None      # like face: reused only while the device stays in a rack
-    if feed in ("", None):
-        feed = None
-    elif feed not in text.FEED_CHOICES:
-        raise RackError("Nhánh điện của thiết bị phải là A, B hoặc AB.")
+    feed = _feed(d["feed"] if "feed" in d else a.feed if a.rack_id else None)     # like face: reused only while the device stays in a rack
     h = parse_int(d.get("uHeight"), "Chiều cao (U)", 0, 20)
     s = parse_int(d.get("uStart"), "U bắt đầu", 1, rack.u_count)
     end = s + max(h, 1) - 1
@@ -603,8 +610,9 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
             row["ratedW"] = tw
         placed.append(row)
     _family_notes(db, placed)
-    placed += [{"uid": f"i{i.id}", "itemId": i.id, "passive": True, "kind": i.kind, "draw": i.kind, "name": _item_name(i), "category": "passive",
-                "rackId": i.rack_id, "uStart": i.u_start, "uHeight": i.u_height, "face": i.face, "label": i.label, "notes": i.notes}
+    placed += [{"uid": f"i{i.id}", "itemId": i.id, "passive": True, "kind": i.kind, "draw": text.DRAW_AS.get(i.kind, i.kind), "name": _item_name(i), "category": "passive",
+                "rackId": i.rack_id, "uStart": i.u_start, "uHeight": i.u_height, "face": i.face, "label": i.label, "notes": i.notes,
+                "declaredW": i.power_w, "feed": i.feed, "weightKg": i.weight_kg}
                for i in db.query(DcRackItem).order_by(DcRackItem.id)]
     for r in racks:
         r["place"] = text.place_text(r)
@@ -706,7 +714,9 @@ def seed_demo(db: Session) -> None:
                                          ("APC", "AP8853", 0, "rear", 0, Decimal("5"))) if norm_text(m) not in have)
     db.add_all(DcRackItem(rack_id=r1.id, kind=k, label=lb, u_start=u, u_height=1, face=f, updated_by="demo")
                for k, lb, u, f in (("odf", "ODF-A", 42, "rear"), ("patch_panel", "PP-A", 40, "rear"),
-                                   ("cable_mgmt", None, 39, "rear"), ("blank", None, 20, "front")))
+                                   ("cable_mgmt", None, 39, "rear"), ("blank", None, 20, "front"), ("pdu", "PDU-NGANG-A", 38, "rear")))
+    db.add(DcRackItem(rack_id=r1.id, kind="disk_shelf", label="demo-diskshelf-01", u_start=12, u_height=4, face="full", power_w=450, feed="AB",
+                      weight_kg=45, updated_by="demo"))
 
 
 # ---------------------------------------------------------------- DX-13: placement history from the audit log
