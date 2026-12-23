@@ -681,13 +681,13 @@ async function dcReceive(project = null, onDone = null) {
   uiPanelDialog('Nhận thiết bị theo lô', `
     <p class="dc-form-help">Một lô gồm các máy cùng model. Nhập thông tin chung một lần, dán danh sách serial, xem trước rồi tạo.</p>
     <div class="form-grid-aligned dc-form" id="dcrForm">
-      ${projects.length ? `<label class="field sp-span2"><span>Dự án Capex</span><select id="dcrCapex">${project ? '' : dcOpt('', '— Không gắn —', '')}${projects.map(p => dcOpt(p.code, `${p.code} — ${p.name}`, '')).join('')}</select></label>
-      <div class="sp-span2 dc-recv-hint hidden" id="dcrHint"></div>` : ''}
+      ${projects.length ? `<label class="field dc-recv-wide"><span>Dự án Capex</span><select id="dcrCapex">${project ? '' : dcOpt('', '— Không gắn —', '')}${projects.map(p => dcOpt(p.code, `${p.code} — ${p.name}`, '')).join('')}</select></label>
+      <div class="dc-recv-wide dc-recv-hint hidden" id="dcrHint"></div>` : ''}
       ${f.kind}${f.cat}${f.brand}
       ${dcInp('dcrModel', 'Model', '', 'maxlength="128" required list="dcrModels"')}
       ${f.vendor}${f.date}${f.site}${f.loc}${f.env}${f.biz}${f.type}
       ${dcInp('dcrNotes', 'Ghi chú', '', 'maxlength="500"')}
-      <label class="field sp-span2"><span>Danh sách serial</span><textarea id="dcrRows" rows="7" class="mono" required spellcheck="false" autocomplete="off" placeholder="ABC1234&#10;ABC1235; esx-prod-05&#10;ABC1236; esx-prod-06; HSC-SVR-0106"></textarea>
+      <label class="field dc-recv-wide"><span>Danh sách serial</span><textarea id="dcrRows" rows="7" class="mono" required spellcheck="false" autocomplete="off" placeholder="ABC1234&#10;ABC1235; esx-prod-05&#10;ABC1236; esx-prod-06; HSC-SVR-0106"></textarea>
         <span class="field-help">Mỗi dòng một máy: SN, tên, asset tag, cách nhau bằng Tab (dán từ Excel) hoặc dấu chấm phẩy. Tên trống thì lấy SN. Tối đa 200 dòng.</span></label>
     </div>
     <datalist id="dcrModels"></datalist>
