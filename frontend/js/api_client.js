@@ -300,6 +300,7 @@
     'linkage': _apiFn('GET', '/assets/dc/linkage', [], 'dcAssets.linkage'),
     'linkageXlsx': _apiFn('GET', '/assets/dc/linkage.xlsx', [], 'dcAssets.linkageXlsx'),
     'listXlsx': _apiFn('POST', '/assets/dc/list.xlsx', [], 'dcAssets.listXlsx'),
+    'receive': _apiFn('POST', '/assets/dc/receive', [], 'dcAssets.receive'),
     'recodeAssets': _apiFn('POST', '/assets/dc/recode', [], 'dcAssets.recodeAssets'),
     'applyVendorSuggestions': _apiFn('POST', '/assets/dc/vendors/apply-suggestions', [], 'dcAssets.applyVendorSuggestions'),
     'warrantyCheck': _apiFn('GET', '/assets/dc/warranty-check', [], 'dcAssets.warrantyCheck'),
@@ -779,6 +780,7 @@
     'updateProject': _apiFn('PUT', '/spend/capex/{code}', ['code'], 'spendCapex.updateProject'),
     'setAssets': _apiFn('PUT', '/spend/capex/{code}/assets', ['code'], 'spendCapex.setAssets'),
     'confirmOpex': _apiFn('POST', '/spend/capex/{code}/opex/confirm', ['code'], 'spendCapex.confirmOpex'),
+    'receiveDefaults': _apiFn('GET', '/spend/capex/{code}/receive-defaults', ['code'], 'spendCapex.receiveDefaults'),
     'changeStatus': _apiFn('POST', '/spend/capex/{code}/status', ['code'], 'spendCapex.changeStatus'),
   };
 

@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## NB — Nhận thiết bị theo lô (23/12/2026)
+**M** Dán danh sách serial của một lô máy cùng model, chọn dự án Capex; ICO điền sẵn NCC / ngày / model, sinh mã, xem trước rồi tạo N thiết bị gắn vào Capex. Mục 1 của chuỗi "bớt nhập tay" (tiếp: Hộp đề xuất → Bộ nhân bản → Dán là điền → Kiểm kê tủ bằng điện thoại).
+**QĐ** ghi qua `save_manual` từng dòng, một luật; tất cả hoặc không; SN đã có trong sổ, kể cả máy đã thanh lý, là lỗi; form gửi lại đúng mã đã xem trước (`genTag=false`); giới hạn 200 máy mỗi vai nằm ở `spend/capex.check_assets`, khoá dòng dự án khi ghi; ngày lấy theo go-live có ghi rõ trên form, go-live xa hơn 365 ngày thì để trống; dự án nháp vẫn nhận được như `set_assets`.
+**Mở** (1) khoá dòng dự án chưa thử trên PostgreSQL có hai người ghi cùng lúc; (2) /simplify: gộp phần sinh mã của `make_code` / `recode_plan` / `receive_plan`, chuyển truy vấn của `receive_defaults` về `spend/capex.py`; (3) một lô chỉ một model.
+
 ## RP2 — Mặt máy 5U và 6U (23/12/2026)
 **M** Máy chủ, lưu trữ (gồm Diskshelf), thiết bị mạng cao 5U / 6U có hình riêng, cả mặt trước và sau.
 **QĐ** một hàm `tall_faces(n)` sinh mặt 4 / 5 / 6 U; chỉ dùng khi máy cao đúng bằng mặt đó, chiều cao khác vẫn xếp 4 → 2 → 1 (8U = 4 + 4); thiết bị đối tác, router, load balancer, firewall vẫn xếp 2U. Thiết bị thụ động không ghi nhãn thì sơ đồ không lặp tên loại.

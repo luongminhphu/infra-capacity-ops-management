@@ -121,6 +121,7 @@ async function dcExport() {
 }
 
 const dcAddButtons = (admin) => (admin ? `<button class="btn btn-secondary btn-sm" type="button" data-dc-add><i data-lucide="plus"></i>Thêm thiết bị</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-dc-receive><i data-lucide="package-plus"></i>Nhận theo lô</button>
         <button class="btn btn-secondary btn-sm" type="button" data-dc-import><i data-lucide="upload"></i>Nhập Excel</button>` : '');
 
 /* openSheet: a deep link (?id=) opens the detail as a sheet on phones. */
@@ -636,6 +637,140 @@ async function dcCreate(prefill, onClose) {
   if (onClose) $('#spDialog').addEventListener('close', onClose, { once: true });
 }
 
+/* The fields that a single device (dcForm) and a lot (dcReceive) both ask: field HTML by name, ids = prefix + name; dcFieldValues reads them. */
+function dcFields(px, v, blankSite) {
+  const opt = (val, t, cur) => `<option value="${esc(val)}"${String(val) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`;
+  const kinds = dcKinds(), sites = (dcState.kinds && dcState.kinds.sites) || [];
+  return {
+    cat: uiSelectField(`${px}Cat`, 'Nhóm', dcCats(v.category).map(([c, t]) => opt(c, t, v.category)).join('')),
+    kind: uiSelectField(`${px}Kind`, 'Loại thiết bị', `${opt('', '— Chưa phân loại —', v.kind)}${kinds.map(k => opt(k.code, k.name, v.kind)).join('')}${v.kind && !kinds.some(k => k.code === v.kind) ? opt(v.kind, v.kind, v.kind) : ''}`),
+    brand: dcInp(`${px}Brand`, 'Hãng', v.brand, 'maxlength="64"'),
+    vendor: dcState.vendors ? uiSelectField(`${px}Vendor`, 'Nhà cung cấp', dcVendorOpts(v.vendorId)) : '',
+    site: uiSelectField(`${px}Site`, 'Địa điểm (Site)', `${opt('', blankSite, v.siteId)}${sites.map(x => opt(x.id, `${x.code} — ${x.name}`, v.siteId)).join('')}`),
+    loc: dcInp(`${px}Loc`, 'Ghi chú vị trí', v.location, 'maxlength="128" placeholder="DC / DR / AB TOWER"'),
+    date: dcInp(`${px}Date`, 'Ngày đưa vào dùng', v.acquiredOn, 'data-date'),
+    biz: dcInp(`${px}Biz`, 'Chức năng', v.business, 'maxlength="128" placeholder="vd: ONE CLUSTER"'),
+    env: `${dcInp(`${px}Env`, 'Môi trường', v.env, 'maxlength="16" placeholder="PROD / UAT / DEV" list="dcEnvList"')}<datalist id="dcEnvList"><option value="PROD"><option value="BETA"><option value="UAT"><option value="DEV"></datalist>`,
+    type: dcInp(`${px}Type`, 'Khối', v.bizType, 'maxlength="32" placeholder="TRADING / ENT"'),
+  };
+}
+function dcFieldValues(px) {
+  const g = (n) => $(`#${px}${n}`).value.trim();
+  return { category: g('Cat'), brand: g('Brand'), model: g('Model'), acquiredOn: g('Date') || null, location: g('Loc'), business: g('Biz'), env: g('Env'), bizType: g('Type'), notes: g('Notes'),
+    ...(dcState.kinds ? { kind: g('Kind'), siteId: g('Site') ? Number(g('Site')) : null } : {}),      // catalogue not loaded: leave both as saved
+    ...($(`#${px}Vendor`) ? { vendorId: g('Vendor') ? Number(g('Vendor')) : null } : {}) };
+}
+
+/* NB: receive a lot of one model (admin): shared fields once + pasted serials → preview → create all or none.
+   project ({code, name}): opened from that Capex project, the only choice then; onDone: that page reloads itself. */
+const DC_RECV_HEAD = /^(sn|s\/n|serial.*|số serial.*)$/i;
+function dcReceiveRows(text) {
+  const rows = text.split(/\r?\n/).map(l => l.split(/[\t;]/).map(c => c.trim())).filter(c => c.some(Boolean));
+  if (rows.length && DC_RECV_HEAD.test(rows[0][0])) rows.shift();       // header row copied along from Excel
+  return rows.map(([serial, deviceId = '', assetTag = '']) => ({ serial, deviceId, assetTag }));
+}
+
+async function dcReceive(project = null, onDone = null) {
+  if (!dcState.data) await dcLoad();
+  if (dcState.error) { uiAlert(dcState.error); return; }
+  let projects = project ? [project] : [];
+  if (!project && dcState.vendors) {       // supplier list present = this admin sees Chi phí
+    try { projects = (await api.spendCapex.listProjects()).filter(p => p.status !== 'closed'); } catch (err) { uiAlert(err.message); return; }
+  }
+  const kindList = dcKinds(), f = dcFields('dcr', { category: 'server' }, '— Theo ghi chú vị trí —');
+  uiPanelDialog('Nhận thiết bị theo lô', `
+    <p class="dc-form-help">Một lô gồm các máy cùng model. Nhập thông tin chung một lần, dán danh sách serial, xem trước rồi tạo.</p>
+    <div class="form-grid-aligned dc-form" id="dcrForm">
+      ${projects.length ? `<label class="field sp-span2"><span>Dự án Capex</span><select id="dcrCapex">${project ? '' : dcOpt('', '— Không gắn —', '')}${projects.map(p => dcOpt(p.code, `${p.code} — ${p.name}`, '')).join('')}</select></label>
+      <div class="sp-span2 dc-recv-hint hidden" id="dcrHint"></div>` : ''}
+      ${f.kind}${f.cat}${f.brand}
+      ${dcInp('dcrModel', 'Model', '', 'maxlength="128" required list="dcrModels"')}
+      ${f.vendor}${f.date}${f.site}${f.loc}${f.env}${f.biz}${f.type}
+      ${dcInp('dcrNotes', 'Ghi chú', '', 'maxlength="500"')}
+      <label class="field sp-span2"><span>Danh sách serial</span><textarea id="dcrRows" rows="7" class="mono" required spellcheck="false" autocomplete="off" placeholder="ABC1234&#10;ABC1235; esx-prod-05&#10;ABC1236; esx-prod-06; HSC-SVR-0106"></textarea>
+        <span class="field-help">Mỗi dòng một máy: SN, tên, asset tag, cách nhau bằng Tab (dán từ Excel) hoặc dấu chấm phẩy. Tên trống thì lấy SN. Tối đa 200 dòng.</span></label>
+    </div>
+    <datalist id="dcrModels"></datalist>
+    <label class="infra-check"><input type="checkbox" id="dcrGen" checked> Sinh mã tài sản cho dòng chưa có asset tag</label>
+    <div id="dcrPreview"></div>`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+   <button class="btn btn-secondary btn-sm" type="button" id="dcrPrev">Xem trước</button>
+   <button class="btn btn-primary btn-sm" type="button" id="dcrSave" disabled>Tạo thiết bị</button>`);
+  const body = $('#spDialogBody'), msg = $('#spDialogMsg'), save = $('#dcrSave');
+  const g = (id) => ($(id) ? $(id).value.trim() : '');
+  let plan = null, seq = 0;       // plan = the previewed request, sent back unchanged; seq drops answers that arrive after an edit
+  const stale = () => { seq++; plan = null; save.disabled = true; save.textContent = 'Tạo thiết bị'; $('#dcrPreview').innerHTML = ''; uiSetStatus(msg, ''); };
+  $('#dcrForm').addEventListener('input', stale);
+  $('#dcrForm').addEventListener('change', stale);
+  $('#dcrGen').onchange = stale;
+  $('#dcrKind').onchange = () => { const k = kindList.find(x => x.code === $('#dcrKind').value); if (k && k.category) $('#dcrCat').value = k.category; };
+
+  const auto = {};               // value this form filled in by itself: replaced by the next project, never what the user typed
+  const fill = (id, v) => { const el = $(id); if (el && (!el.value || el.value === auto[id]) && el.value !== (v || '')) { el.value = v || ''; auto[id] = el.value; stale(); } };
+  const prefill = async () => {
+    const code = g('#dcrCapex'), hint = $('#dcrHint');
+    let d = { lines: [], replaced: [] };
+    if (code) try { d = await api.spendCapex.receiveDefaults(code); } catch (err) { uiSetStatus(msg, err.message, 'error'); return; }
+    if (code !== g('#dcrCapex')) return;                    // another project was picked meanwhile
+    const models = [...new Set(d.lines.map(l => l.model).filter(Boolean))];
+    fill('#dcrVendor', d.vendorId ? String(d.vendorId) : '');
+    const day = d.goLiveDate && d.goLiveDate <= uiTodayVn(365) ? d.goLiveDate : '';      // the server refuses a date further ahead
+    fill('#dcrDate', day);
+    fill('#dcrModel', models.length === 1 ? models[0] : '');
+    $('#dcrModels').innerHTML = models.map(m => `<option value="${esc(m)}"></option>`).join('');
+    const facts = [day && `Ngày đưa vào dùng lấy theo go-live của dự án (${dcDate(day)}); sửa nếu máy vào dùng ngày khác.`,
+      d.lines.length && `Báo giá đã chốt: ${d.lines.slice(0, 6).map(l => `${l.qty == null ? '' : `${fmtInt(l.qty)} × `}${l.model || l.description || '—'}`).join('; ')}${d.lines.length > 6 ? `; và ${fmtInt(d.lines.length - 6)} dòng khác` : ''}.`,
+      d.replaced.length && `Thay cho ${fmtInt(d.replaced.length)} máy: ${d.replaced.slice(0, 6).map(r => r.deviceId || r.model || `#${r.id}`).join(', ')}${d.replaced.length > 6 ? '…' : ''}.`,
+      d.newCount && `Đã nhận ${fmtInt(d.newCount)} máy cho dự án này.`].filter(Boolean);
+    hint.innerHTML = facts.map(t => `<p class="muted-sub">${esc(t)}</p>`).join('');
+    hint.classList.toggle('hidden', !facts.length);
+  };
+  if ($('#dcrCapex')) { $('#dcrCapex').onchange = prefill; if (project) await prefill(); }
+
+  $('#dcrPrev').onclick = async () => {
+    if (!uiFormValid(body)) return;
+    const rows = dcReceiveRows($('#dcrRows').value);
+    stale();
+    const mine = seq, code = g('#dcrCapex');
+    const req = { common: dcFieldValues('dcr'), ...(code ? { capexCode: code } : {}) };
+    uiSetStatus(msg, 'Đang kiểm tra…');
+    try {
+      const p = await api.dcAssets.receive({ body: { ...req, rows, genTag: $('#dcrGen').checked, dryRun: true } });
+      if (mine !== seq) return;
+      $('#dcrPreview').innerHTML = dcReceiveHtml(p);
+      $('#dcrPreview').scrollIntoView({ block: 'nearest' });
+      const n = p.rows.length;
+      uiSetStatus(msg, p.errors ? `${fmtInt(p.errors)} / ${fmtInt(n)} dòng lỗi. Sửa danh sách rồi xem trước lại.` : `Sẵn sàng tạo ${fmtInt(n)} thiết bị${p.capex ? `, gắn vào ${p.capex.code}` : ''}.`, p.errors ? 'error' : 'ok', { saved: false });
+      if (p.errors) return;
+      // the codes shown are the codes saved: one taken meanwhile is an error, not a silent other code
+      plan = { ...req, rows: p.rows.map(r => ({ serial: r.serial, deviceId: r.deviceId, assetTag: r.assetTag })), genTag: false, dryRun: false };
+      save.textContent = `Tạo ${fmtInt(n)} thiết bị`;
+      save.disabled = false;
+    } catch (err) { if (mine === seq) uiSetStatus(msg, err.message, 'error'); }
+  };
+  save.onclick = async () => {
+    if (!plan) return;
+    save.disabled = true;
+    let r;
+    try { r = await api.dcAssets.receive({ body: plan }); }
+    catch (err) { stale(); uiSetStatus(msg, `${err.message} Bấm Xem trước để kiểm tra lại.`, 'error'); return; }
+    $('#spDialog').close();
+    uiToast(`Đã tạo ${fmtInt(r.created)} thiết bị${r.capexCode ? `, gắn vào ${r.capexCode}` : ''}.`);
+    try {
+      if (onDone) { dcState.data = null; await onDone(); return; }      // Thiết bị reloads when it is opened
+      await dcLoad(); dcRender(); uiReturnFocus('[data-dc-receive]');
+    } catch (err) { uiAlert(err.message); }
+  };
+}
+
+function dcReceiveHtml(p) {
+  return `<div class="table-scroll table-scroll-flat dc-preview" role="region" tabindex="0" aria-label="Xem trước lô"><table class="data-table table-stack">
+      <caption class="sr-only">Xem trước thiết bị sẽ tạo</caption>
+      <thead><tr><th>Dòng</th><th>SN</th><th>Tên thiết bị</th><th>Asset tag</th><th>Kết quả</th></tr></thead>
+      <tbody>${p.rows.map((r, i) => `<tr><td>${fmtInt(i + 1)}</td><td class="mono" data-label="SN">${esc(r.serial || '—')}</td><td class="wrap" data-label="Tên thiết bị">${esc(r.deviceId || '—')}</td>
+        <td class="mono" data-label="Asset tag">${esc(r.assetTag || '—')}</td><td class="wrap" data-label="Kết quả">${r.status === 'error' ? `<b>Lỗi:</b> ${esc(r.messages.join(' '))}` : 'Sẽ tạo'}${r.warnings.length ? `<span class="muted-sub">${esc(r.warnings.join(' '))}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
 /* DX-9 supplier (spend_vendors), not the manufacturer (Hãng). Inactive vendors stay listed only when already assigned. */
 const dcVendorName = (id) => ((dcState.vendors || []).find(x => x.id === id) || {}).name || (id ? `#${id}` : '—');
 function dcVendorOpts(cur) {
@@ -677,7 +812,7 @@ function dcForm(a, prefill, from) {
   const v = a || prefill || { category: 'server', qty: 1, removed: false };
   const opt = (val, t, cur) => `<option value="${esc(val)}"${String(val) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`;
   const items = (dcState.data && dcState.data.items) || [];
-  const kindList = dcKinds(), siteList = (dcState.kinds && dcState.kinds.sites) || [];
+  const kindList = dcKinds(), siteList = (dcState.kinds && dcState.kinds.sites) || [], f = dcFields('dcf', v, '— Theo tủ rack / vị trí —');
   const hasKids = !!a && items.some(x => x.parentId === a.id);
   const parents = items.filter(x => (!x.removed && !x.parentId && (!a || x.id !== a.id)) || x.id === v.parentId).sort((x, y) => dcName(x).localeCompare(dcName(y)));
   uiPanelDialog(a ? `Sửa thiết bị — ${esc(a.deviceId || a.serial || '')}` : from ? `Nhân bản từ ${esc(dcName(from))}` : 'Thêm thiết bị Data Center', `
@@ -686,31 +821,25 @@ function dcForm(a, prefill, from) {
     <div class="form-grid-aligned dc-form">
       <div class="form-sec" role="heading" aria-level="3">Thiết bị</div>
       ${dcInp('dcfId', 'Tên thiết bị (ID)', v.deviceId, 'maxlength="255" required')}
-      <label class="field"><span>Nhóm</span><select id="dcfCat">${dcCats(v.category).map(([c, t]) => opt(c, t, v.category)).join('')}</select></label>
-      <label class="field"><span>Loại thiết bị</span><select id="dcfKind">${opt('', '— Chưa phân loại —', v.kind)}${kindList.map(k => opt(k.code, k.name, v.kind)).join('')}${v.kind && !kindList.some(k => k.code === v.kind) ? opt(v.kind, v.kind, v.kind) : ''}</select></label>
-      ${dcInp('dcfBrand', 'Hãng', v.brand, 'maxlength="64"')}
+      ${f.cat}${f.kind}${f.brand}
       ${dcInp('dcfModel', 'Model', v.model, 'maxlength="128"')}
-      ${dcState.vendors ? `<label class="field"><span>Nhà cung cấp</span><select id="dcfVendor">${dcVendorOpts(v.vendorId)}</select></label>` : ''}
+      ${f.vendor}
       <div class="form-sec" role="heading" aria-level="3">Mã nhận diện <span class="muted-sub">Cần ít nhất một: SN hoặc asset tag</span></div>
       ${dcInp('dcfSn', 'Số serial (SN)', v.serial, 'maxlength="128" autocomplete="off"')}
       <label class="field"><span>Asset tag</span><span class="dc-tag-row"><input id="dcfTag" value="${esc(v.assetTag ?? '')}" maxlength="64" autocomplete="off">
         <button class="btn btn-secondary btn-sm" type="button" id="dcfGen">Sinh mã</button></span></label>
       <div class="form-sec" role="heading" aria-level="3">Nơi đặt</div>
-      <label class="field"><span>Địa điểm (Site)</span><select id="dcfSite">${opt('', '— Theo tủ rack / vị trí —', v.siteId)}${siteList.map(x => opt(x.id, `${x.code} — ${x.name}`, v.siteId)).join('')}</select></label>
-      ${dcInp('dcfLoc', 'Ghi chú vị trí', v.location, 'maxlength="128" placeholder="DC / DR / AB TOWER"')}
+      ${f.site}${f.loc}
       <label class="field"><span>Thuộc thiết bị</span><select id="dcfParent"${hasKids ? ' disabled' : ''}>${opt('', '— Không —', v.parentId)}${parents.map(x => opt(x.id, [dcName(x), x.model].filter(Boolean).join(' · '), v.parentId)).join('')}</select></label>
       ${dcInp('dcfSlot', 'Vị trí trong thiết bị', v.slot, 'maxlength="32" placeholder="vd: Controller A"')}
       <div class="form-sec" role="heading" aria-level="3">Sử dụng</div>
-      ${dcInp('dcfDate', 'Ngày đưa vào dùng', v.acquiredOn, 'data-date')}
+      ${f.date}
       <label class="field"><span>Tình trạng</span><select id="dcfRemoved">${opt('0', 'Đang dùng', v.removed ? '1' : '0')}${opt('1', 'Đã thanh lý', v.removed ? '1' : '0')}</select></label>
       ${dcInp('dcfQty', 'Số lượng', v.qty, 'type="number" min="1" step="1"')}
-      ${dcInp('dcfBiz', 'Chức năng', v.business, 'maxlength="128" placeholder="vd: ONE CLUSTER"')}
-      ${dcInp('dcfEnv', 'Môi trường', v.env, 'maxlength="16" placeholder="PROD / UAT / DEV" list="dcEnvList"')}
-      ${dcInp('dcfType', 'Khối', v.bizType, 'maxlength="32" placeholder="TRADING / ENT"')}
+      ${f.biz}${f.env}${f.type}
       <label class="field sp-span2"><span>Ghi chú</span><input id="dcfNotes" maxlength="500" value="${esc(v.notes || '')}"></label>
     </div>
     <p class="muted-sub dc-form-help hidden" id="dcfGenNote"></p>
-    <datalist id="dcEnvList"><option value="PROD"><option value="BETA"><option value="UAT"><option value="DEV"></datalist>
     <p class="muted-sub dc-form-help">${hasKids ? 'Thiết bị đang có thành phần nên không thuộc thiết bị khác. ' : ''}Controller: chọn thiết bị cha + ghi vị trí trong thiết bị, không đặt vào tủ rack. Disk shelf: chọn thiết bị cha, đặt vào tủ như thiết bị thường. Bảo hành / license tự ghép khi SN này có trong mục “Thiết bị” của một Opex.</p>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="dcfSave">${a ? 'Lưu' : 'Thêm'}</button>`);
@@ -720,11 +849,8 @@ function dcForm(a, prefill, from) {
     [sn, tag].forEach(x => x.setCustomValidity(sn.value.trim() || tag.value.trim() ? '' : 'Nhập SN hoặc asset tag (cần ít nhất một).'));
     if (!uiFormValid($('#spDialogBody'))) return;
     const g = (id) => $(id).value.trim();
-    const body = { category: g('#dcfCat'), deviceId: g('#dcfId'), business: g('#dcfBiz'), env: g('#dcfEnv'), bizType: g('#dcfType'),
-      brand: g('#dcfBrand'), model: g('#dcfModel'), serial: g('#dcfSn'), assetTag: g('#dcfTag'), acquiredOn: g('#dcfDate') || null,
-      location: g('#dcfLoc'), qty: Number(g('#dcfQty') || 1), removed: g('#dcfRemoved') === '1', notes: g('#dcfNotes'),
-      slot: g('#dcfSlot'), ...(dcState.kinds ? { kind: g('#dcfKind'), siteId: g('#dcfSite') ? Number(g('#dcfSite')) : null } : {}),   // catalogue not loaded: leave both as saved
-      ...($('#dcfVendor') ? { vendorId: g('#dcfVendor') ? Number(g('#dcfVendor')) : null } : {}),
+    const body = { ...dcFieldValues('dcf'), deviceId: g('#dcfId'), serial: g('#dcfSn'), assetTag: g('#dcfTag'),
+      qty: Number(g('#dcfQty') || 1), removed: g('#dcfRemoved') === '1', slot: g('#dcfSlot'),
       ...(hasKids || !items.length ? {} : { parentId: $('#dcfParent').value ? Number($('#dcfParent').value) : null }) };
     $('#dcfSave').disabled = true;
     try {
@@ -998,6 +1124,7 @@ function dcBind() {
     if (e.target.closest('[data-dc-reload]')) { mount.innerHTML = uiLoading(); await dcLoad(); dcRender(); return; }
     if (e.target.closest('[data-dc-import]')) { dcImportDialog(); return; }
     if (e.target.closest('[data-dc-add]')) { dcForm(null); return; }
+    if (e.target.closest('[data-dc-receive]')) { dcReceive(); return; }
     if (e.target.closest('[data-dc-mail]')) { dcMailDialog(); return; }
     if (e.target.closest('[data-dc-kinds]')) { dcKindsDialog(); return; }
     if (e.target.closest('[data-dc-vendors]')) { dcVendorSuggest(); return; }

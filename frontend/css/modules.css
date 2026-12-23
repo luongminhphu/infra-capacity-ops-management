@@ -2120,3 +2120,8 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
   .alert-rules tr{padding-inline:var(--space-3);grid-template-columns:minmax(0,1fr) auto;}
   .alert-rules td{min-width:0;white-space:normal;}
 }
+
+/* NB: receive a lot — hints of the chosen Capex project, serial box */
+.form-grid-aligned>.dc-recv-hint{align-self:start;margin-bottom:var(--space-3);}
+.dc-recv-hint p{margin:0;white-space:normal;}
+.dc-form textarea{width:100%;resize:vertical;}

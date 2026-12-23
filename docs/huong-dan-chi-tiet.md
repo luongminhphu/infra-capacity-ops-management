@@ -768,6 +768,13 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
 - **Nhân bản** (quản trị viên, khung chi tiết): mở form *Thêm thiết bị* chép nhóm, chức năng, môi trường, khối, hãng, model,
   vị trí, thiết bị cha (khi còn dùng) và ngày đưa vào dùng của thiết bị đang xem; tên, SN, asset tag, vị trí trong thiết bị và ghi chú để trống,
   số lượng = 1. Không chép quyết định vòng đời, vị trí rack, thành phần. Lưu xong trang chọn luôn thiết bị mới (xoá bộ lọc nếu nó che).
+- **Nhận theo lô** (NB, quản trị viên; nút cạnh *Thêm thiết bị*, hoặc ở khối *Thiết bị mua mới* của dự án Capex chưa đóng): nhập
+  thông tin chung của một lô máy cùng model, dán danh sách serial (mỗi dòng một máy: SN, tên, asset tag, cách nhau bằng Tab hoặc dấu
+  chấm phẩy; tối đa 200 dòng), bấm *Xem trước* rồi *Tạo*. Chọn dự án Capex thì form điền sẵn nhà cung cấp (khi mọi hạng mục cùng một
+  nhà cung cấp), ngày go-live và model từ báo giá đã chốt, cho xem các máy được thay; ô đã gõ tay giữ nguyên, và máy tạo xong tự vào
+  *Thiết bị mua mới*. Tên trống thì lấy SN. Dòng chưa có asset tag được sinh mã theo quy tắc mã tài sản; thiếu dữ kiện thì để trống và
+  báo cảnh báo. SN đã có trong sổ (kể cả máy đã thanh lý), SN hoặc asset tag trùng là dòng lỗi: còn một dòng lỗi thì không tạo dòng nào.
+  Bản ghi dùng đúng mã đã xem trước. Lô nhiều model thì nhận từng model; vị trí trong tủ đặt sau ở *Sơ đồ & tủ*.
 - **Hồ sơ 360°** (khung chi tiết, mọi người dùng; `GET /api/assets/dc/{id}/profile`): trả lời trong một khung *máy này đang gánh gì, có backup không, ai chịu, phần cứng có lỗi không, tốn bao nhiêu*.
   - Đi theo sổ CI: thiết bị → máy chủ vật lý / mảng lưu trữ ghép theo SN (của chính thiết bị hoặc thành phần; thành phần không ghép thì theo thiết bị cha) → host → VM (mảng: volume → datastore → VM). Không ghép mới, không gọi nguồn dữ liệu. Thiết bị vừa sửa SN hiện sau lượt dựng sổ CI kế tiếp.
   - Số host / VM / hệ thống tính trên toàn bộ; bảng VM hiện tối đa 50 dòng (VM bật trước), mỗi dòng kèm IP, hệ thống và *Có client backup* (có client NetBackup trong policy, không phải đã backup thành công; để trống khi chưa khai NetBackup hoặc module Backup tắt). Host ghép theo tên HĐH (không khớp serial) ghi "chưa chắc chắn".
