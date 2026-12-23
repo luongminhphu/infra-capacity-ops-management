@@ -1005,7 +1005,7 @@ function uiPref(key, fallback) {
   const v = key in uiPrefs.data ? uiPrefs.data[key] : uiPrefLocal(key);
   return v === undefined || v === null || Number.isNaN(v) ? fallback : v;
 }
-/* A preference kept as JSON text holding a list (recentSpend, recentEntity, pinnedPages). */
+/* A preference kept as JSON text holding a list (recentSpend, recentEntity, pinnedPages, dcPasteCols). */
 function uiPrefList(key) {
   try { const l = JSON.parse(uiPref(key, '') || '[]'); return Array.isArray(l) ? l : []; } catch (err) { return []; }
 }

@@ -50,15 +50,15 @@ ALIASES: Dict[str, Tuple[str, ...]] = {
     "qty": ("qty", "so luong", "quantity"),
     "bizType": ("type", "loai", "phan loai"),
     "env": ("env", "environment", "moi truong"),
-    "deviceId": ("id", "hostname", "host name", "device", "device name", "ten thiet bi", "ten may", "name"),
+    "deviceId": ("id", "hostname", "host name", "device", "device name", "ten thiet bi", "ten may", "name", "thiet bi"),
     "brand": ("brand", "hang", "hang san xuat", "vendor", "manufacturer"),
     "model": ("model", "model name", "dong may"),
     "serial": ("sn", "s n", "serial", "serial number", "serial no", "so serial", "service tag"),
     "assetTag": ("asset tag", "ma tai san", "asset code", "asset", "tag"),
-    "acquired": ("acquisition date", "purchase date", "ngay mua", "ngay dua vao su dung", "install date", "ngay lap dat", "ngay nhap"),
+    "acquired": ("acquisition date", "purchase date", "ngay mua", "ngay dua vao su dung", "ngay dua vao dung", "dua vao dung", "install date", "ngay lap dat", "ngay nhap"),
     "location": ("location", "vi tri", "dia diem", "site"),
     "notes": ("note", "notes", "ghi chu", "remark", "remarks"),
-    "category": ("category", "nhom thiet bi", "loai thiet bi"),
+    "category": ("category", "nhom thiet bi", "nhom", "loai thiet bi"),
     "kind": ("device type", "kind", "ma loai"),
 }
 _FIELD_OF = {a: f for f, aliases in ALIASES.items() for a in aliases}
@@ -166,7 +166,7 @@ def _header(rows: List[List[Any]]) -> Tuple[int, Dict[str, int]]:
     """(row index, field → column) of the first row within HEADER_SCAN that names SN and two more fields."""
     for i, row in enumerate(rows[:HEADER_SCAN]):
         cols: Dict[str, int] = {}
-        gap = False
+        gap, site = False, -1
         for j, cell in enumerate(row):
             n = norm_text(_text(cell))
             if not n:
@@ -175,11 +175,44 @@ def _header(rows: List[List[Any]]) -> Tuple[int, Dict[str, int]]:
             if gap:
                 break
             f = _FIELD_OF.get(n)
-            if f and f not in cols:
+            if f == "category" and f in cols:
+                f = "kind"                            # ICO's own list has both "Nhóm" and "Loại thiết bị"
+            if f and (f not in cols or cols[f] == site):
                 cols[f] = j
+                site = j if n == "site" else site     # a site code gives way to the "Vị trí" / LOCATION column after it
         if "serial" in cols and len(cols) >= 3:
             return i, cols
     return -1, {}
+
+
+def _record(row: List[Any], cols: Dict[str, int], sheet: str, exact: Dict[str, str], kinds: List[Dict[str, Any]],
+            carry: Dict[str, str]) -> Optional[Dict[str, Any]]:
+    """One device row read by its header (`cols`), its problems in `errors`; None = a blank / total line. `carry` = the merged
+    cells of the rows above, updated here."""
+    get = lambda f: row[cols[f]] if f in cols and cols[f] < len(row) else None  # noqa: E731
+    vals = {f: _text(get(f)) for f in cols if f not in ("acquired", "qty")}
+    if not any(vals.get(f) for f in ("serial", "assetTag", "deviceId", "model")):
+        return None
+    for k in _CARRY:
+        if vals.get(k):
+            carry[k] = vals[k]
+        else:
+            vals[k] = carry.get(k, "")
+    acquired, ok = parse_date(get("acquired"))
+    rec = {"sheet": sheet[:64], "removed": norm_text(vals.get("business", "")) in _REMOVED, "acquiredOn": acquired,
+           "qty": _qty(get("qty")) if "qty" in cols else 1}
+    for f, lim in _LIMITS.items():
+        rec[f] = (vals.get(f) or "")[:lim]
+    rec["category"] = category_of(sheet, vals.get("category", ""), exact)
+    rec["kind"] = next((k for k in (match_kind(vals.get(f, ""), rec["category"], kinds) for f in ("kind", "category")) if k), "")
+    rec["serialKey"] = serial_key(rec["serial"])
+    rec["errors"] = []
+    if not ok:
+        rec["errors"].append(f"Ngày “{_text(get('acquired'))[:40]}” không đọc được (dd/mm/yyyy)")
+    if not rec["serialKey"] and not rec["assetTag"]:
+        rec["errors"].append("Thiếu SN và asset tag")
+    rec["key"] = asset_key(rec["category"], rec["serial"], rec["assetTag"], rec["deviceId"])
+    return rec
 
 
 def parse(data: bytes, kinds: Optional[List[Dict[str, Any]]] = None, cats: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
@@ -203,30 +236,10 @@ def parse(data: bytes, kinds: Optional[List[Dict[str, Any]]] = None, cats: Optio
         n = 0
         for i in range(h + 1, len(rows)):
             row = rows[i]
-            get = lambda f: row[cols[f]] if f in cols and cols[f] < len(row) else None  # noqa: E731
-            vals = {f: _text(get(f)) for f in cols if f not in ("acquired", "qty")}
-            if not any(vals.get(f) for f in ("serial", "assetTag", "deviceId", "model")):
+            rec = _record(row, cols, title, exact, kinds, carry)
+            if rec is None:
                 continue                              # blank / total line
-            for k in _CARRY:
-                if vals.get(k):
-                    carry[k] = vals[k]
-                else:
-                    vals[k] = carry[k]
-            removed = norm_text(vals.get("business", "")) in _REMOVED
-            acquired, ok = parse_date(get("acquired"))
-            rec = {"sheet": title[:64], "row": i + 1, "removed": removed, "acquiredOn": acquired, "qty": _qty(get("qty")) if "qty" in cols else 1}
-            for f, lim in _LIMITS.items():
-                rec[f] = (vals.get(f) or "")[:lim]
-            rec["category"] = category_of(title, vals.get("category", ""), exact)
-            rec["kind"] = next((k for k in (match_kind(vals.get(f, ""), rec["category"], kinds) for f in ("kind", "category")) if k), "")
-            rec["serialKey"] = serial_key(rec["serial"])
-            problems = []
-            if not ok:
-                problems.append(f"Ngày “{_text(get('acquired'))[:40]}” không đọc được (dd/mm/yyyy)")
-            if not rec["serialKey"] and not rec["assetTag"]:
-                problems.append("Thiếu SN và asset tag")
-            rec["key"] = asset_key(rec["category"], rec["serial"], rec["assetTag"], rec["deviceId"])
-            rec["errors"] = problems
+            rec["row"] = i + 1
             out_rows.append(rec)
             n += 1
             if len(out_rows) >= MAX_TOTAL:

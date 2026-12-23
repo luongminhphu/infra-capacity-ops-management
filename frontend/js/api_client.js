@@ -299,6 +299,7 @@
     'linkage': _apiFn('GET', '/assets/dc/linkage', [], 'dcAssets.linkage'),
     'linkageXlsx': _apiFn('GET', '/assets/dc/linkage.xlsx', [], 'dcAssets.linkageXlsx'),
     'listXlsx': _apiFn('POST', '/assets/dc/list.xlsx', [], 'dcAssets.listXlsx'),
+    'lookupPaste': _apiFn('POST', '/assets/dc/lookup', [], 'dcAssets.lookupPaste'),
     'receive': _apiFn('POST', '/assets/dc/receive', [], 'dcAssets.receive'),
     'recodeAssets': _apiFn('POST', '/assets/dc/recode', [], 'dcAssets.recodeAssets'),
     'listSuggestions': _apiFn('GET', '/assets/dc/suggestions', [], 'dcAssets.listSuggestions'),
