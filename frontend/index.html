@@ -22,7 +22,7 @@
 
 <!-- ================= LOGIN SCREEN ================= -->
 <div id="loginScreen">
-  <form class="login-card" id="loginForm">
+  <form class="login-card" id="loginForm" novalidate>
     <img id="loginBrandLogo" class="login-logo hidden" alt="Logo">
     <div class="brand-mark" id="loginBrandMark" aria-label="Infra Capacity Ops">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -201,11 +201,9 @@
           <div class="empty-state">Đang tổng hợp nhận định...</div>
         </section>
 
-        <section class="panel" id="execScoreMount"></section>
-
         <section class="panel" id="execDecisionPanel">
           <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Đề xuất cần cho ý kiến</div><p class="panel-sub">Chỉ đề xuất cần phê duyệt hoặc ghi nhận chủ trương (mục thông tin nằm ở Khuyến nghị bên dưới), xếp theo ưu tiên.</p></div>
+            <div><div class="panel-title" role="heading" aria-level="2">Đề xuất cần cho ý kiến</div><p class="panel-sub">Chỉ đề xuất cần phê duyệt hoặc ghi nhận chủ trương (mục thông tin nằm ở Nhận định &amp; đề xuất bên dưới), xếp theo ưu tiên.</p></div>
           </div>
           <div class="table-wrap" role="region" tabindex="0" aria-label="Bảng quyết định"><table class="data-table table-stack table-stack-prose" id="execDecisionTable">
             <thead><tr><th>#</th><th>Đề xuất</th><th>Ưu tiên</th><th>Thời điểm</th><th>Rủi ro tránh được / lợi ích</th></tr></thead>
@@ -213,8 +211,19 @@
           </table></div>
         </section>
 
+        <section class="panel" id="execScoreMount"></section>
+
         <section id="execKpis"></section>
 
+        <section class="panel" id="execRecommendationsPanel">
+          <div class="panel-head">
+            <div><div class="panel-title" role="heading" aria-level="2">Nhận định &amp; đề xuất</div><p class="panel-sub">Mỗi đề xuất gồm ý nghĩa, việc cần làm, rủi ro nếu chưa hành động và nội dung cần phê duyệt; System Owner của từng cluster chịu trách nhiệm xử lý.</p></div>
+          </div>
+          <div id="execRecommendations"></div>
+        </section>
+        <!-- History and comparisons: closed until there is a trend to read (executive.js opens it) -->
+        <details class="exec-more" id="execMore">
+        <summary>Xu hướng, so sánh cluster và lịch sử</summary>
         <section class="chart-grid chart-grid-2">
           <article class="card chart-card">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Xu hướng sử dụng tài nguyên</div><p class="panel-sub">Tổng vCPU / RAM đã dùng so với tổng năng lực vật lý, một snapshot mỗi ngày.</p></div></div>
@@ -228,18 +237,13 @@
         </section>
 
         <section class="card panel-flush">
-          <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Cluster rủi ro cao nhất</div><p class="panel-sub">Xếp theo % ngưỡng overcommit CPU / RAM, cao nhất trước — ưu tiên đầu tư / mở rộng.</p></div></div>
+          <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Cluster gần ngưỡng overcommit nhất</div><p class="panel-sub">Xếp theo % ngưỡng overcommit CPU / RAM, cao nhất trước. Chỉ xét capacity; mức chung của cluster ở bảng Điểm sức khoẻ.</p></div></div>
           <div id="execTopRisk"></div>
         </section>
 
         <div id="execHistoryMount"></div>
+        </details>
 
-        <section class="panel" id="execRecommendationsPanel">
-          <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Nhận định &amp; đề xuất</div><p class="panel-sub">Mỗi đề xuất gồm ý nghĩa, việc cần làm, rủi ro nếu chưa hành động và nội dung cần phê duyệt; System Owner của từng cluster chịu trách nhiệm xử lý.</p></div>
-          </div>
-          <div id="execRecommendations"></div>
-        </section>
       </section>
 
       <!-- ================= TỔNG QUAN · CAPACITY ================= -->
@@ -310,8 +314,9 @@
               </div>
               <select id="complianceSeverityFilter" aria-label="Lọc theo mức độ">
                 <option value="all">Mọi mức độ</option>
-                <option value="critical">Vượt ngưỡng</option>
-                <option value="warning">Theo dõi</option>
+                <option value="crit">Vượt ngưỡng</option>
+                <option value="bad">Cảnh báo</option>
+                <option value="warn">Theo dõi</option>
                 <option value="info">Thông tin</option>
               </select>
               <select id="complianceTypeFilter" aria-label="Lọc theo loại kiểm tra">
@@ -594,7 +599,7 @@
                     <p class="logo-upload-hint hidden" id="szPdfStatus" role="status" aria-live="polite"></p>
                   </div>
                 </details>
-                <button class="btn btn-secondary" id="btnSizingExport" type="button" title="Xuất Excel dạng dashboard: KPI, biểu đồ, so sánh phương án, rủi ro & khuyến nghị, độ nhạy, dự báo, danh sách VM (dùng thông tin tài liệu &amp; logo trong mục Báo cáo PDF đề xuất)"><i data-lucide="download"></i>Báo cáo Excel</button>
+                <button class="btn btn-secondary" id="btnSizingExport" type="button" title="Xuất Excel dạng dashboard: KPI, biểu đồ, so sánh phương án, rủi ro & khuyến nghị, độ nhạy, dự báo, danh sách VM (dùng thông tin tài liệu &amp; logo trong mục Báo cáo PDF đề xuất)"><i data-lucide="download"></i>Xuất Excel</button>
                 <button class="btn btn-secondary hidden" id="btnSizingAi" type="button" data-ai-act="sizing" data-ai-gate="sizing_narrative" title="AI diễn giải phương án, rủi ro và câu hỏi cho khách hàng (số liệu giữ nguyên)">AI nhận định</button>
               </div>
               <div id="sizingAiOut" class="ai-out" aria-live="polite"></div>
@@ -627,7 +632,7 @@
               <p class="logo-upload-hint">Để trống cores/RAM: node mới lấy theo host lớn nhất của từng cluster. Điều kiện đủ năng lực: ≤ mục tiêu % ngưỡng overcommit và vẫn ≤ 100% khi mất 1 host (N+1). Phạm vi vCenter / Owner lấy theo thanh phạm vi phía trên.</p>
               <div class="sim-actions">
                 <button class="btn btn-primary" id="btnPlanPreview" type="button"><i data-lucide="play"></i>Xem kết quả</button>
-                <button class="btn btn-secondary" id="btnExportPdfPlan" type="button"><i data-lucide="file-text"></i>Báo cáo PDF</button>
+                <button class="btn btn-secondary" id="btnExportPdfPlan" type="button"><i data-lucide="file-text"></i>Xuất PDF</button>
               </div>
               <div id="planningResult" class="planning-result" aria-live="polite"></div>
             </div>
@@ -1286,7 +1291,7 @@
                   <div class="report-card-body"><div class="report-card-title">Báo cáo theo hồ sơ</div>
                     <p class="report-card-desc">Xuất từ trang của từng hồ sơ: Kế hoạch ngân sách năm sau (Excel), Hồ sơ dự án (PDF / Excel), So sánh &amp; đánh giá báo giá (Excel), Chuẩn hoá BOM (Excel), Báo giá hãng (Excel chuẩn / PDF tóm tắt), So sánh phương án &amp; TCO (PDF / Excel).</p></div>
                   <div class="report-card-actions">
-                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="spend-plan">Kế hoạch năm sau</button>
+                    <button class="btn btn-ghost btn-sm" type="button" data-nav-link="spend-plan">Ngân sách năm sau</button>
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="spend-renovations">Hồ sơ dự án</button>
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="spend-quotes">Báo giá</button>
                     <button class="btn btn-ghost btn-sm" type="button" data-nav-link="bom">BOM</button>
@@ -1334,7 +1339,7 @@
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">Ngưỡng đánh giá</div><p class="panel-sub">Thay đổi áp dụng ngay trên màn hình; bấm Lưu để báo cáo PDF và các phiên làm việc khác dùng cùng ngưỡng.</p></div>
             </div>
-            <div class="settings-form">
+            <div class="settings-form" id="thresholdFields">
               <div class="field">
                 <label for="idleThresholdInput">Ngưỡng VM idle (ngày)</label>
                 <input type="text" inputmode="numeric" id="idleThresholdInput" aria-describedby="thresholdStatus" value="30">
@@ -1354,6 +1359,7 @@
             </div>
             <div class="sim-actions">
               <button class="btn btn-primary btn-sm" id="btnSaveThresholds" type="button">Lưu ngưỡng</button>
+              <button class="btn btn-ghost btn-sm" id="btnResetThresholds" type="button">Hoàn về ngưỡng đã lưu</button>
               <span class="criteria-status" id="thresholdStatus"></span>
             </div>
           </section>
@@ -1411,24 +1417,29 @@
           <section class="panel hidden" id="sourcesPanel" data-set-tab="sources">
             <div class="panel-head">
               <div><div class="panel-title" role="heading" aria-level="2">Kết nối nguồn dữ liệu <span class="badge-admin">Admin</span></div>
-              <p class="panel-sub">Thêm vCenter, Proxmox VE, Nutanix, NetBackup, storage, Dell OME, GestióIP, Zabbix, Elastic Fleet, Patch Manager Plus, Sophos Central, Flex Appliance và ServiceDesk Plus ngay trên giao diện: địa chỉ, tài khoản chỉ đọc, mật khẩu / API key (lưu mã hoá, không hiển thị lại). Thay đổi có hiệu lực ở lần đồng bộ kế tiếp, không cần khởi động lại.</p></div>
+              <p class="panel-sub">Khai địa chỉ, tài khoản chỉ đọc và mật khẩu / API key (lưu mã hoá, không hiển thị lại). Thay đổi có hiệu lực ở lần đồng bộ kế tiếp, không cần khởi động lại.</p></div>
               <div class="panel-toolbar">
                 <button class="btn btn-secondary btn-sm hidden" type="button" id="btnSrcImportEnv" title="Chép các nguồn khai báo bằng biến môi trường vào giao diện để sửa tại đây">Chuyển từ biến môi trường</button>
                 <details class="finding-filter-dropdown src-add-menu">
                   <summary class="btn btn-primary btn-sm"><i data-lucide="plus"></i>Thêm nguồn <i data-lucide="chevron-down"></i></summary>
                   <div class="finding-filter-panel src-add-panel">
+                    <span class="src-add-h">Ảo hoá</span>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="vcenter">vCenter</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="proxmox">Proxmox VE</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="nutanix">Nutanix</button>
+                    <span class="src-add-h">Storage và phần cứng</span>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="pure">Pure FlashArray</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="netapp">NetApp ONTAP</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="ome">Dell OME</button>
+                    <span class="src-add-h">Mạng và giám sát</span>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="gestioip">GestióIP</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="zabbix">Zabbix</button>
+                    <span class="src-add-h">Agent và ticket</span>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="elastic">Elastic Fleet (HSOC)</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="pmp">Patch Manager Plus</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="sophos">Sophos Central</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="sdp">ServiceDesk Plus</button>
+                    <span class="src-add-h">Backup</span>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="netbackup">Máy chủ backup</button>
                     <button class="btn btn-ghost btn-sm src-add-item" type="button" data-src-add="flex">Flex Appliance</button>
                   </div>
@@ -1437,7 +1448,7 @@
             </div>
             <div class="insight-box src-warning hidden" id="srcKeyWarning"></div>
             <div class="table-scroll table-scroll-flat">
-              <table class="data-table" id="srcTable">
+              <table class="data-table table-stack" id="srcTable">
                 <thead><tr><th>Nguồn</th><th>Địa chỉ</th><th>Xác thực</th><th>Cấu hình từ</th><th>Trạng thái kết nối</th><th>Bật</th><th></th></tr></thead>
                 <tbody></tbody>
               </table>
@@ -1546,7 +1557,7 @@
             <div id="reviewSettingsMount"></div>
           </section>
 
-          <section class="panel panel-wide" id="retentionPanel" data-set-tab="retention">
+          <section class="panel panel-wide" id="retentionPanel" data-guard data-set-tab="retention">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lưu trữ dữ liệu <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">Đặt thời gian giữ cho từng loại dữ liệu; xem số dòng, dung lượng và số dòng sẽ bị xoá trước khi lưu.</p></div></div>
             <div id="retentionMount"></div>
@@ -1564,22 +1575,22 @@
             <div id="authSettingsMount"></div>
           </section>
 
-          <section class="panel" id="alertRulesPanel" data-set-tab="alerts">
+          <section class="panel" id="alertRulesPanel" data-guard data-set-tab="alerts">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Cảnh báo vận hành <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">Chọn nguồn nào gửi cảnh báo, từ mức nào và tới kênh nào (Discord / Teams / Slack / Telegram / email). Mục cần xử lý luôn hiện ở Inbox Trang chủ, kể cả khi không gửi.</p></div></div>
             <div id="alertRulesMount"></div>
           </section>
-          <section class="panel" id="anomalyPanel" data-set-tab="alerts">
+          <section class="panel" id="anomalyPanel" data-guard data-set-tab="alerts">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phát hiện bất thường <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">So mức tăng dung lượng của từng datastore, mảng và client backup với nếp thường của chính nó. Mục mới hiện ở Inbox, không tính là sự cố.</p></div></div>
             <div id="anomalyMount"></div>
           </section>
-          <details class="panel scenario-panel" id="monthlyReportPanel" data-set-tab="alerts">
+          <details class="panel scenario-panel" id="monthlyReportPanel" data-guard data-set-tab="alerts">
             <summary class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Báo cáo tháng <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">Ngày làm việc đầu mỗi tháng gửi email kèm PDF báo cáo vận hành tháng trước, mỗi người nhận một lần. Chạy thử chỉ lập danh sách, không gửi.</p></div></summary>
             <div id="monthlyReportMount"></div>
           </details>
-          <section class="panel" id="xcheckRulesPanel" data-set-tab="xcheck">
+          <section class="panel" id="xcheckRulesPanel" data-guard data-set-tab="xcheck">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Quy tắc đối soát <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">Bật / tắt từng quy tắc đối soát serial, IP và tài sản, chỉnh ngưỡng ngày. Thay đổi áp dụng ở lần đồng bộ tới.</p></div></div>
             <div id="xcheckRulesMount"></div>
@@ -1594,7 +1605,7 @@
               <label class="finding-filter-item"><input type="checkbox" id="rptAi"><span>Thêm hộp “Tổng kết (AI soạn)” vào PDF Vận hành / Kỹ thuật, Backup và Kế hoạch ngân sách</span></label>
               <p class="side-hint">AI chỉ viết từ số liệu đã tính, tên host / IP / VM được che. Cần bật tác vụ “Tổng kết báo cáo PDF” ở Cài đặt → AI &amp; MCP; nếu AI tắt hoặc hết hạn mức, PDF vẫn xuất với phần tổng kết theo luật.</p>
             </section>
-          <section class="panel hidden" id="aiPanel" data-set-tab="ai">
+          <section class="panel hidden" id="aiPanel" data-guard data-set-tab="ai">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">AI dùng chung <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">Một cấu hình cho mọi tính năng AI: soạn tờ trình, đọc báo giá PDF, tóm tắt khác biệt báo giá, bản tin trang chủ, tổng kết báo cáo PDF. Số liệu luôn do hệ thống tính; AI chỉ viết / tóm tắt và mọi lượt gọi được ghi lại.</p></div></div>
             <div id="aiSettingsMount"></div>

@@ -563,6 +563,7 @@ async function renderMonthlySettings() {
     $('#mrRun').onclick = async () => {
       const n = c.recipients.split(',').filter(x => x.trim()).length;   // the run uses the saved settings, not unsaved edits
       if (!await uiConfirm(c.dryRun ? 'Chạy thử báo cáo tháng: chỉ lập danh sách người nhận, không gửi email.' : `Chạy ngay báo cáo tháng: gửi email thật tới ${n} người nhận. Không hoàn tác được.`, { danger: false, okLabel: c.dryRun ? 'Chạy thử' : 'Gửi email' })) return;
+      if (!await uiMayLeave()) return;      // the block is drawn again after the run
       try {
         const out = await api.monthlyReport.runNow();
         const r = out.result;
@@ -571,6 +572,7 @@ async function renderMonthlySettings() {
       } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
     };
     $('#mrWkRun').onclick = async () => {
+      if (!await uiMayLeave()) return;
       try {
         const out = await api.monthlyReport.runWeeklyNow();
         const r = out.result;
@@ -633,10 +635,10 @@ async function renderAlertSettings() {
   const chanBox = (r) => chans.length
     ? `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>
        <span class="field-help">Không chọn kênh nào = gửi tới mọi kênh nhận cảnh báo vận hành.</span>`
-    : '';
+    : '<span class="muted-sub">Chưa có kênh</span>';
   mount.innerHTML = `
-    ${chans.length ? '' : uiNote('Chưa có kênh nào (Discord / Teams / Slack / Telegram / email) bật “Nhận cảnh báo vận hành”, nên chưa có cảnh báo nào được gửi.', 'warn')
-      + '<p><button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-spend">Mở Kênh thông báo</button></p>'}
+    ${chans.length ? '' : uiVerdict('bad', '', 'Chưa có cảnh báo nào được gửi: các quy tắc dưới đây chưa có kênh nhận.', ['Bật “Nhận cảnh báo vận hành” cho ít nhất một kênh Discord, Teams, Slack, Telegram hoặc email.'], 'Trạng thái gửi cảnh báo',
+      '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-spend">Mở Kênh thông báo</button>')}
     <div class="table-scroll table-full"><table class="data-table alert-rules">
       <caption class="sr-only">Quy tắc gửi cảnh báo vận hành theo nguồn</caption>
       <thead><tr><th>Nguồn</th><th>Gửi cảnh báo</th><th>Gửi từ mức</th><th>Kênh</th></tr></thead>

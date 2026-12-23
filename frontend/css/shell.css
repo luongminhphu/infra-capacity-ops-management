@@ -7,7 +7,7 @@
 
 /* ── App shell v2 (MASTER.md §6): sentence-case nav, counts, scope row ─ */
 .topbar-title .eyebrow{text-transform:none;letter-spacing:0;font-size:var(--fs-caption);font-weight:var(--fw-medium);}
-.nav-item>span:not(.nav-count){min-width:0;white-space:normal;line-height:1.25;}
+.nav-item>span:not(.nav-count){min-width:0;padding-right:var(--space-1);white-space:normal;line-height:1.25;}
 .nav-count{flex:none;margin-left:auto;min-width:22px;height:20px;padding:0 6px;border-radius:var(--radius-pill);background:var(--bg-elevated);color:var(--text-primary);font-size:var(--fs-caption);font-weight:var(--fw-semibold);line-height:20px;text-align:center;font-variant-numeric:var(--numeric-features);}
 /* scope filters get their own row under the title instead of wrapping the bar into 2–3 lines */
 .topbar-scope:empty{display:none;}

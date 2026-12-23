@@ -66,8 +66,8 @@ function cfgRender(mount) {
       <td class="num">${uiNumber(r.checked)}</td><td class="num">${uiNumber(r.findings)}</td><td class="num">${uiNumber(r.excepted)}</td></tr>`).join('');
   mount.innerHTML = `${cfgVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lệch cấu hình</div>
       <p class="panel-sub">So cấu hình đọc từ vCenter (chỉ đọc) với baseline: SSH / ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO đang gắn, storage policy. Mục không đọc được không tính là lệch.</p>${d.spbmNote ? `<p class="panel-sub">${esc(d.spbmNote)}</p>` : ''}</div>
-      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button></div></div>
+      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div></div>
       ${uiKpiStrip([{ label: 'Lệch', value: uiNumber(s.findings), tip: 'Số mục cấu hình khác baseline (SSH / Shell, lockdown, NTP, syslog, HA / DRS, build, VMware Tools, phiên bản phần cứng VM, ISO). Mục không đọc được không tính là lệch.', status: uiLevelStatus(s.byLevel) || { cls: 'ok', text: UI_LEVELS.ok[1] } },
         { label: 'Cảnh báo', value: uiNumber(s.byLevel.bad + s.byLevel.crit) }, { label: 'Theo dõi', value: uiNumber(s.byLevel.warn) },
         { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }, { label: 'Host · VM đã đọc', value: `${uiNumber(s.hosts)} · ${uiNumber(s.vms)}` }])}

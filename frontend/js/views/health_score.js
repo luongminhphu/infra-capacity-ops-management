@@ -7,7 +7,7 @@ const HS_LV = (lv) => uiLevelPill(lv);
 
 function hsTop(x) {      // plain text: the caller escapes
   const top = x.components.filter(c => c.deduction > 0).sort((a, b) => b.deduction - a.deduction).slice(0, 2);
-  return top.map(c => `${c.label} −${uiNumber(c.deduction, 1)}`).join(' · ') || 'Không có điểm trừ';
+  return top.map(c => `${c.label} −${uiNumber(c.deduction, 1)}${c.issues.length ? ` (${uiNumber(c.issues.length)} sự kiện)` : ''}`).join(' · ') || 'Không có điểm trừ';
 }
 
 function hsBreakdownHtml(x) {
@@ -28,22 +28,26 @@ async function renderHealthScores() {
   let d;
   try { d = await api.healthScore.report({ cache: { onFresh: apiFreshRedraw(mount, renderHealthScores) } }); } catch (err) { mount.innerHTML = uiError(err.message); hsState.error = true; hsVerdictNote(); return; }
   hsState.data = d; hsState.error = false;
-  const table = (rows, kind) => `<div class="table-scroll"><table class="data-table"><thead><tr><th>Mức</th><th>${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}</th>
-      <th class="num">Điểm</th><th>90 ngày</th><th>Trừ nhiều nhất</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="infra-row" tabindex="0" data-hs-open="${kind}|${i}">
-      <td>${HS_LV(x.level)}</td><td>${kind === 'cluster' ? uiEntityLink('cluster', x.name, x.vcenterKey, false) : `<b>${esc(x.code)}</b>`}<span class="muted-sub">${esc(kind === 'cluster' ? x.vcenterKey : x.name)} · ${uiNumber(x.vms)} VM</span></td>
-      <td class="num"><b>${uiNumber(x.score, 1)}</b></td><td>${uiSpark((x.trend || []).map(p => p[1]), { label: 'Xu hướng 90 ngày', min: 0, max: 100 })}</td><td>${esc(hsTop(x))}</td></tr>`).join('') || uiEmptyRow(5, 'Chưa có dữ liệu.')}</tbody></table></div>`;
+  const HS_ROWS = 5;      // lowest scores first; the rest on demand
+  const table = (all, kind) => { const rows = hsState.all ? all : all.slice(0, HS_ROWS), trend = all.some(x => (x.trend || []).length > 1);      // no trend yet: no column of dashes
+    return `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Mức</th><th>${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}</th>
+      <th class="num">Điểm</th>${trend ? '<th>90 ngày</th>' : ''}<th>Trừ nhiều nhất</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="infra-row" tabindex="0" data-hs-open="${kind}|${i}">
+      <td>${HS_LV(x.level)}</td><td data-label="${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}"><span>${kind === 'cluster' ? uiEntityLink('cluster', x.name, x.vcenterKey, false) : `<b>${esc(x.code)}</b>`}<span class="muted-sub">${esc(kind === 'cluster' ? x.vcenterKey : x.name)} · ${uiNumber(x.vms)} VM</span></span></td>
+      <td class="num" data-label="Điểm"><b>${uiNumber(x.score, 1)}</b></td>${trend ? `<td data-label="90 ngày">${uiSpark((x.trend || []).map(p => p[1]), { label: 'Xu hướng 90 ngày', min: 0, max: 100 })}</td>` : ''}<td class="wrap" data-label="Trừ nhiều nhất"><span>${esc(hsTop(x))}</span></td></tr>`).join('') || uiEmptyRow(trend ? 5 : 4, 'Chưa có dữ liệu.')}</tbody></table></div>
+    ${all.length > rows.length ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-hs-all>Xem thêm ${uiNumber(all.length - rows.length)} ${kind === 'cluster' ? 'cluster' : 'hệ thống'}</button></div>` : ''}`; };
   mount.innerHTML = `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Điểm sức khoẻ</div>
       <p class="panel-sub">0–100 từ sự kiện và sự cố đang mở: Capacity & storage 20, Nghẽn 15, Cấu hình 10, Vòng đời 15, Backup & DR 20, Phần cứng 10, Sự cố 10.
         ≥ 85 an toàn · ≥ 70 theo dõi · ≥ 50 cảnh báo. Thấp nhất trước; bấm một dòng để xem từng điểm trừ.</p></div></div>
     ${table(d.clusters, 'cluster')}<div class="sp-h">Theo hệ thống</div>${table(d.systems, 'system')}`;
   hsVerdictNote();
 }
-const hsState = { data: null, error: false };
+const hsState = { data: null, error: false, all: false };
 
 /* The Điều hành verdict folds in cluster scores: redraw it from the stored brief. */
 function hsVerdictNote() { if (execBriefLast) renderExecutiveBriefCard(execBriefLast); }
 
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-hs-all]')) { hsState.all = true; renderHealthScores(); return; }
   const row = e.target.closest('[data-hs-open]');
   if (!row || e.target.closest('a,button')) return;
   const [kind, i] = row.dataset.hsOpen.split('|');

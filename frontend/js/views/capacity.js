@@ -24,14 +24,14 @@ function renderCapacityKpis() {
 
   const cards = [
     {
-      label: 'CPU — Đã dùng / Tổng', value: `${fmtInt(model.usedVcpu)} / ${fmtInt(model.totalLogicalCores)} <span class="mono kpi-unit">pCPU logic</span>`,
-      sub: `Còn trống: ${fmtInt(model.freeLogicalCores)} pCPU (${fmtInt(model.totalCores)} core vật lý × HT${fmtNum(model.htFactor,0)}) · Overcommit ${fmtX(model.cpuOvercommit)}`,
+      label: 'CPU so với ngưỡng overcommit', value: `${isFinite(model.cpuPct) ? fmtNum(model.cpuPct, 0) : 'NA'} <span class="mono kpi-unit">%</span>`,
+      sub: `Đã cấp ${fmtInt(model.usedVcpu)} vCPU trên ${fmtInt(model.totalLogicalCores)} pCPU logic (${fmtInt(model.totalCores)} core vật lý × HT${fmtNum(model.htFactor,0)}) · Overcommit ${fmtX(model.cpuOvercommit)}`,
       pct: model.cpuPct, status: cpuStatus,
       tip: `pCPU logic = core vật lý × hệ số Hyperthreading (HT${fmtNum(model.htFactor, 0)}). Overcommit = vCPU đã cấp ÷ pCPU logic. Thanh đo % của ngưỡng ${fmtX(appState.policy.cpuOvercommitMax)}: vạch mảnh 80 % bắt đầu THEO DÕI, vạch đậm 100 % là ngưỡng.`
     },
     {
-      label: 'RAM — Đã dùng / Tổng', value: `${fmtNum(model.usedRamGB,0)} / ${fmtNum(model.totalRamGB,0)} <span class="mono kpi-unit">GB</span>`,
-      sub: `Còn trống: ${fmtNum(model.freeRamGB,0)} GB · Overcommit ${fmtX(model.ramOvercommit)}`,
+      label: 'RAM so với ngưỡng overcommit', value: `${isFinite(model.ramPct) ? fmtNum(model.ramPct, 0) : 'NA'} <span class="mono kpi-unit">%</span>`,
+      sub: `Đã cấp ${fmtNum(model.usedRamGB,0)} trên ${fmtNum(model.totalRamGB,0)} GB · còn ${fmtNum(model.freeRamGB,0)} GB · Overcommit ${fmtX(model.ramOvercommit)}`,
       pct: model.ramPct, status: ramStatus,
       tip: `Overcommit RAM = RAM đã cấp cho VM ÷ RAM vật lý của host. Thanh đo % của ngưỡng ${fmtX(appState.policy.ramOvercommitMax)} (1,0 = không cấp vượt RAM).`
     },
@@ -67,8 +67,13 @@ function renderCapacityKpis() {
   let hot = 'VM / host';      // names the counts once the contention report is in (either answer may come first)
   const nghen = () => `Overcommit ${worst.text.toLowerCase()}, nhưng toàn tổ chức có ${hot} đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk).`;
   const gen = (box.dataset.gen = String(Number(box.dataset.gen || 0) + 1));
-  apiShared(api.contention.report, 60000).catch(() => null).then(d => {
+  apiShared(api.contention.report, 60000).catch(err => ({ failed: ![403, 404].includes(err.status) })).then(d => {
     const strip = box.querySelector('.kpi-strip');
+    if (d.failed && box.dataset.gen === gen && strip) {      // a missing tile would read as "no contention"
+      strip.outerHTML = uiKpiStrip(kpis.concat({ label: 'Nghẽn tài nguyên', value: 'Chưa rõ', subHtml: `Chưa đọc được số đo · <a href="#/capacity/contention">mở trang Nghẽn</a>` }));
+      return;
+    }
+    if (d.failed === false) return;      // not for this account
     if (!d || !(d.summary.vms || d.summary.hosts) || box.dataset.gen !== gen || !strip) return;
     const s = d.summary, lv = s.level;
     if (s.hotVms || s.hotHosts) {
@@ -133,7 +138,7 @@ function renderClusterTable() {
       <td class="mono">${fmtX(r.model.ramOvercommit)}</td>
       <td>${clusterN1Html(haOf(r))}</td>
       <td>${clusterReclaimHtml(reclaimOf(r), showReclaimLink)}</td>
-      <td>${uiPill(r.overall.cls, r.overall.text)}</td>
+      <td>${uiPill(r.overall.cls, r.overall.text)}${(h => h && h.eligible && !h.survives && uiWorst('crit', r.overall.cls) !== r.overall.cls ? '<span class="muted-sub">chưa tính mất 1 host</span>' : '')(haOf(r))}</td>
     </tr>
   `).join('');
 }
@@ -235,7 +240,7 @@ function renderDashboardCharts() {
    ========================================================= */
 
 /* ---------- Compliance ---------- */
-const SEVERITY_LABEL = { critical:'VƯỢT NGƯỠNG', warning:'THEO DÕI', info:'Thông tin' };   // web uses the 4-level words; info is a neutral tag
+const FINDING_LABEL = Object.fromEntries(Object.keys(FINDING_ORDER).map(k => [k, UI_LEVELS[k][1]]));   // web uses the 4-level words; info is a neutral tag
 
 /* Info rows are hidden unless asked for; the list and the KPI strip share this rule. */
 function cpVisibleRows(all) {
@@ -246,7 +251,7 @@ function cpVisibleRows(all) {
 function renderComplianceKpis() {
   const findings = buildComplianceFindings();
   const crit = findings.filter(f => f.severity === 'critical').length;
-  const warn = findings.filter(f => f.severity === 'warning').length;
+  const bad = findings.filter(f => findingLevel(f) === 'bad').length, warn = findings.filter(f => findingLevel(f) === 'warn').length;
   const info = findings.filter(f => f.severity === 'info').length;
   const byType = {};
   findings.forEach(f => byType[f.type] = (byType[f.type]||0) + 1);
@@ -258,10 +263,10 @@ function renderComplianceKpis() {
 
   const box = $('#complianceKpis');
   box.className = 'kpi-strip-wrap';
-  const lv = crit ? 'crit' : warn ? 'warn' : 'ok';
-  $('#complianceVerdict').innerHTML = uiVerdict(lv, `${fmtInt(findings.length)} phát hiện`, crit || warn ? `${crit} phát hiện vượt ngưỡng, ${warn} cần theo dõi.` : 'Không có phát hiện vượt ngưỡng hay cần theo dõi.', [], 'Kết luận phát hiện capacity');
+  const lv = crit ? 'crit' : bad ? 'bad' : warn ? 'warn' : 'ok';
+  $('#complianceVerdict').innerHTML = uiVerdict(lv, `${fmtInt(findings.length)} phát hiện`, crit || bad || warn ? `${crit} phát hiện vượt ngưỡng, ${bad ? `${bad} cảnh báo, ` : ''}${warn} cần theo dõi.` : 'Không có phát hiện vượt ngưỡng hay cần theo dõi.', [], 'Kết luận phát hiện capacity');
   box.innerHTML = uiKpiStrip([
-    { label: 'Tổng phát hiện', value: fmtInt(findings.length), sub: `Vượt ngưỡng ${crit} · Theo dõi ${warn} · Thông tin ${info}` },
+    { label: 'Tổng phát hiện', value: fmtInt(findings.length), sub: `Vượt ngưỡng ${crit} · ${bad ? `Cảnh báo ${bad} · ` : ''}Theo dõi ${warn} · Thông tin ${info}` },
     { label: 'Host CPU / RAM vượt ngưỡng', value: String((byType.host_cpu || 0) + (byType.host_ram || 0)), sub: 'Mức dùng của host vượt ngưỡng cấu hình' },
     { label: 'Cluster vượt ngưỡng overcommit', value: String((byType.overcommit_cpu || 0) + (byType.overcommit_ram || 0)), sub: 'vCPU:pCPU hoặc vRAM:pRAM vượt ngưỡng' },
     { label: 'VM cần rà soát', value: String(review), sub: infoHidden ? `${fmtInt(review - infoHidden)} hiển thị · ${fmtInt(infoHidden)} mức thông tin ẩn (bật ở danh sách)` : 'Idle lâu, tắt lâu hoặc cấp dư vCPU' },
@@ -269,8 +274,7 @@ function renderComplianceKpis() {
 }
 
 const cpState = { selected: '', deep: '', bound: false, rows: [], showInfo: false };
-const CP_TONE = { critical: 'crit', warning: 'warn', info: 'na' };
-const cpPill = (f) => f.severity === 'info' ? uiTag(SEVERITY_LABEL.info) : uiPill(CP_TONE[f.severity], SEVERITY_LABEL[f.severity]);
+const cpPill = (f) => f.severity === 'info' ? uiTag(FINDING_LABEL.info) : uiLevelPill(findingLevel(f));
 
 /* Findings as a list grouped by severity → detail pane / phone sheet (pages/danh-sach.md). Same rows / filters as before
    (getFilteredCompliance); the detail shows the recommendation and links to the host / VM card. A redraw (data, filters) never writes
@@ -281,20 +285,20 @@ function renderComplianceTable() {
   const keep = uiSheetKeep(root);
   const all = getFilteredCompliance();
   cpInfoToggle(all.filter(r => r.severity === 'info').length);
-  const rows = cpVisibleRows(all).sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || String(a.cluster).localeCompare(String(b.cluster)) || String(a.entity).localeCompare(String(b.entity)));
+  const rows = cpVisibleRows(all).sort((a, b) => FINDING_ORDER[findingLevel(a)] - FINDING_ORDER[findingLevel(b)] || String(a.cluster).localeCompare(String(b.cluster)) || String(a.entity).localeCompare(String(b.entity)));
   $('#complianceRowCount').textContent = `${rows.length} phát hiện`;
   cpState.rows = rows;
   $('#btnExportComplianceXlsx').disabled = !rows.length;
   const deep = cpState.deep;
   cpState.deep = '';
-  const groups = ['critical', 'warning', 'info'].map(sev => {
-    const g = rows.filter(r => r.severity === sev);
+  const groups = Object.keys(FINDING_ORDER).map(sev => {
+    const g = rows.filter(r => findingLevel(r) === sev);
     if (!g.length) return '';
-    return `<li class="hm-group" role="presentation"><span>${esc(SEVERITY_LABEL[sev])}</span><span>${g.length}</span></li>` + g.map(f => `
+    return `<li class="hm-group" role="presentation"><span>${esc(FINDING_LABEL[sev])}</span><span>${g.length}</span></li>` + g.map(f => `
       <li class="hm-row" role="option" id="cp-${esc(f.code)}" data-cp="${esc(f.code)}" aria-selected="false">
-        <span class="hm-lv lv-${CP_TONE[f.severity]}" aria-hidden="true"></span>
+        <span class="hm-lv lv-${UI_LEVELS[findingLevel(f)][0]}" aria-hidden="true"></span>
         <span class="hm-t">${esc(f.entity)}</span>
-        <span class="hm-r"><b>${esc(SEVERITY_LABEL[f.severity])}</b></span>
+        <span class="hm-r"><b>${esc(FINDING_LABEL[findingLevel(f)])}</b></span>
         <span class="hm-m"><code>${esc(f.code)}</code> · ${esc(f.typeLabel)}${f.ip ? ' · IP ' + esc(f.ip) : ''} · ${esc(f.cluster || '—')}${f.vcenterKey ? ' · ' + esc(f.vcenterKey) : ''}</span></li>`).join('');
   }).join('');
   const total = groups ? 0 : buildComplianceFindings().length;
@@ -322,7 +326,7 @@ function cpInfoToggle(n) {
 /* Does the page's own filter (search / severity / type / hidden info rows) exclude this finding? Else the shared cluster / host filter does: no "Xoá lọc" button. */
 function cpPageOut(f) {
   const P = appState.compliance, q = P.search.trim().toLowerCase();
-  return (P.severity !== 'all' && f.severity !== P.severity) || (P.type !== 'all' && f.type !== P.type)
+  return (P.severity !== 'all' && findingLevel(f) !== P.severity) || (P.type !== 'all' && f.type !== P.type)
     || (!!q && !(`${f.code} ${f.entity} ${f.cluster} ${f.typeLabel} ${f.ip || ''}`).toLowerCase().includes(q))
     || (f.severity === 'info' && !cpState.showInfo && P.severity !== 'info');
 }
@@ -362,7 +366,7 @@ const CP_XLSX_COLS = [['code', 'Mã đối soát'], ['severity', 'Mức'], ['typ
 function cpExport(btn) {
   const sel = (id) => uiSelectText($(id), { skipEmpty: true });
   return uiExportList({ btn, filename: 'ICO_Phat_hien_compliance', title: 'Phát hiện tuân thủ', cols: CP_XLSX_COLS,
-    rows: cpState.rows.map(f => ({ ...f, severity: SEVERITY_LABEL[f.severity] })),
+    rows: cpState.rows.map(f => ({ ...f, severity: FINDING_LABEL[findingLevel(f)] })),
     notes: [['Tìm', $('#complianceSearch').value.trim()], ['Mức độ', sel('#complianceSeverityFilter')], ['Loại kiểm tra', sel('#complianceTypeFilter')]] });
 }
 

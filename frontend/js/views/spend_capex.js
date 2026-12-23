@@ -291,10 +291,10 @@ function cpxItemRow(m, it = {}) {
   const cats = m.categories.filter(c => c.active || c.id === it.categoryId);
   return `<div class="cpx-item" data-item-id="${esc(it.id || '')}">
     <div class="cpx-item-grid">
-      <label class="field"><span>Loại *</span><select data-i="categoryId">${spOpt('', '— Chọn —', it.categoryId || '')}${cats.map(c => spOpt(c.id, `${c.name}${c.renewalPct !== null ? ` (${c.renewalPct}\u00a0%)` : ''}`, it.categoryId)).join('')}</select></label>
-      <label class="field cpx-span2"><span>Mô tả hạng mục *</span><input type="text" data-i="description" maxlength="255" value="${esc(it.description || '')}" placeholder="Vd: 4 máy chủ Dell R760"></label>
+      <label class="field"><span>Loại</span><select required data-i="categoryId">${spOpt('', '— Chọn —', it.categoryId || '')}${cats.map(c => spOpt(c.id, `${c.name}${c.renewalPct !== null ? ` (${c.renewalPct}\u00a0%)` : ''}`, it.categoryId)).join('')}</select></label>
+      <label class="field cpx-span2"><span>Mô tả hạng mục</span><input required type="text" data-i="description" maxlength="255" value="${esc(it.description || '')}" placeholder="Vd: 4 máy chủ Dell R760"></label>
       <label class="field"><span>Nhà cung cấp</span><input type="text" data-i="vendorName" list="spVendorList" maxlength="255" value="${esc(it.vendorName || '')}"></label>
-      <label class="field"><span>Trước VAT (đ) *</span><input type="number" data-money data-i="amountNet" min="0" step="1" value="${esc(it.amountNet ?? '')}"></label>
+      <label class="field"><span>Số tiền trước VAT (đ)</span><input required type="number" data-money data-i="amountNet" min="0" step="1" value="${esc(it.amountNet ?? '')}"></label>
       <label class="field"><span>VAT (%)</span><input type="number" data-i="vatPct" min="0" max="100" step="0.01" value="${esc(it.vatPct ?? 10)}"></label>
       <label class="field"><span>Bảo hành / license (năm)</span><input type="number" data-i="coverageYears" min="0" max="10" step="1" value="${esc(it.coverageYears ?? 0)}"></label>
       <label class="field"><span data-tip="Để trống = ngày đưa vào dùng (go-live) của dự án.">Bắt đầu bảo hành</span><input data-date data-i="startDate" value="${esc(it.startDate || '')}"></label>
@@ -339,7 +339,7 @@ async function cpxOpenForm(p) {
   const m = spState.meta, v = p || { items: [] };
   const body = `<form id="cpxForm" class="sp-form" novalidate>
     <div class="src-grid">
-      <label class="field sp-span2"><span>Tên dự án *</span><input name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Mở rộng cụm PROD 2026"></label>
+      <label class="field sp-span2"><span>Tên dự án</span><input required name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Mở rộng cụm PROD 2026"></label>
       <label class="field"><span data-tip="Ngày đưa vào dùng. Năm tài chính và kỳ bảo hành tính từ ngày này.">Ngày go-live</span><input data-date name="goLiveDate" value="${esc(v.goLiveDate || '')}"></label>
       <label class="field"><span data-tip="FY: kỳ ngân sách 12 tháng. Để trống = tự tính từ ngày go-live.">Năm tài chính</span><input type="number" name="fiscalYear" min="2000" max="2100" value="${esc(v.fiscalYear || '')}" placeholder="Tự tính từ go-live"></label>
       <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>

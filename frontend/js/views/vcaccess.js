@@ -6,7 +6,7 @@
 const vaState = { data: null, vc: '', need: false, q: '', sel: new Set() };
 const VA_TIER = { A: 'Bậc A', B: 'Bậc B' };
 const VA_TIER_TIP = { A: 'Quản trị nền tảng: sửa phân quyền, extension, chứng chỉ, cài đặt chung…', B: 'Tác động VM / dữ liệu' };
-const VA_FILES = '<button class="btn btn-secondary btn-sm" type="button" data-va-report="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button><button class="btn btn-secondary btn-sm" type="button" data-va-report="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button>';
+const VA_FILES = '<button class="btn btn-secondary btn-sm" type="button" data-va-report="pdf"><i data-lucide="file-text"></i>Xuất PDF</button><button class="btn btn-secondary btn-sm" type="button" data-va-report="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>';
 const VA_REVIEW_RANK = { pending: 0, expired: 1, confirmed: 2 };
 
 async function renderVcaccessView() {

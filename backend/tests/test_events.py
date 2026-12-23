@@ -136,7 +136,8 @@ def test_items_resolve_to_ci_and_api_flow(db, admin, monkeypatch):  # noqa: F811
     assert admin.get("/api/inbox").json()["incidents"] == {"count": 1, "worst": inc.peak_level}
     # inbox items of an incident carry it (Sự cố #N · state · assignee): one record, two views
     linked = [i for i in admin.get("/api/inbox").json()["items"] if i.get("incident")]
-    assert len(linked) == 2 and all(i["incident"] == {"id": inc.id, "status": "open", "assignee": None, "assigneeName": None, "ackedBy": None, "count": 1}
+    assert len(linked) == 2 and all(i["incident"] == {"id": inc.id, "status": "open", "assignee": None, "assigneeName": None, "ackedBy": None, "count": 1,
+                                                              "openIds": [inc.id]}
                for i in linked)
     r = admin.get("/api/incidents?status=active").json()
     assert [i["id"] for i in r["items"]] == [inc.id] and r["items"][0]["ci"]["name"] == "esx-g5"
@@ -161,7 +162,7 @@ def test_items_resolve_to_ci_and_api_flow(db, admin, monkeypatch):  # noqa: F811
     assert db.query(AuditLog).filter(AuditLog.action.like("incident.%")).count() >= 3
     tl = admin.get(f"/api/ci/{cid}/timeline").json()
     # the card shows the worst still-open event of the CI (bad + crit open → crit), not only the capacity status
-    assert len(tl["items"]) == 2 and (tl["openWorst"], tl["openCount"]) == ("crit", 2)
+    assert len(tl["items"]) == 2 and (tl["openWorst"], tl["openCount"]) == ("crit", 2) and tl["openTitle"]
     assert admin.get("/api/incidents/999999").status_code == 404
     assert admin.get("/api/incidents/stats?months=2").status_code == 200
 

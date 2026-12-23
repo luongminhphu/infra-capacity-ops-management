@@ -292,3 +292,26 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   #homeMount .hm-views{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
   #homeMount .hm-view{flex:none;}
 }
+
+/* Every fold shows that it opens: summaries laid out with flex lose the browser's marker, so they get the same chevron. */
+:is(.hm-safe,.hm-strip-m,.hm-objs,.hm-ev-more,.hm-grp,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)>summary{list-style:none;}
+:is(.hm-safe,.hm-strip-m,.hm-objs,.hm-ev-more,.hm-grp,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)>summary::-webkit-details-marker{display:none;}
+:is(.hm-safe,.hm-strip-m,.hm-objs,.hm-ev-more,.hm-grp,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)>summary::after{content:"";flex:none;width:7px;height:7px;margin:0 3px 3px var(--space-2);border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);}
+:is(.hm-safe,.hm-strip-m,.hm-objs,.hm-ev-more,.hm-grp,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)[open]>summary::after{transform:rotate(-135deg);margin-bottom:-3px;}
+.bkd-item>summary{position:relative;padding-right:var(--space-6);}
+.bkd-item>summary::after{position:absolute;right:var(--space-2);top:var(--space-3);}
+.exec-more>summary{display:flex;align-items:center;min-height:var(--control-h-md);cursor:pointer;font-weight:var(--fw-semibold);}
+.exec-more[open]>summary{margin-bottom:var(--space-3);}
+.exec-more>*+*{margin-bottom:var(--space-4);}
+.validation-banner .vb-close{float:right;margin:-4px -6px 0 var(--space-2);font-size:var(--fs-title);color:inherit;}
+.form-errors{color:var(--danger-fg);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);margin-bottom:var(--space-3);}
+[data-guard] .ui-dirty{font-size:var(--fs-body-sm);margin-right:var(--space-2);}
+.rail-item .rail-count{width:8px;height:8px;min-width:0;padding:0;border-radius:50%;background:var(--text-tertiary);}
+.rail-item .rail-count.is-crit{background:var(--danger-fg);}
+.src-add-h{padding:var(--space-2) var(--space-3) 0;font-size:var(--fs-caption);color:var(--text-secondary);}
+.bar-label{gap:var(--space-2);}
+.kpi-cell .pill{max-width:100%;white-space:normal;}
+.kpi-l .nowrap{white-space:nowrap;}
+[data-guard].is-dirty .sp-inline:has(.ui-dirty){position:sticky;bottom:0;z-index:2;padding-block:var(--space-2);background:var(--bg-surface);border-top:1px solid var(--border-subtle);}   /* the mark and the save button stay in view under a long table */
+.en-pair{display:inline-block;white-space:nowrap;margin-right:var(--space-2);}
+.rc-table .muted-sub.mono{white-space:nowrap;}

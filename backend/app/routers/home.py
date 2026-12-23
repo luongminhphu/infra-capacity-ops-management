@@ -198,7 +198,8 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
         links = it["links"] + ([{"label": f"Sự cố #{iid}", "page": "incidents", "query": f"id={iid}"}] if iid else [])
         out.append({**{k: v for k, v in it.items() if k not in ("role", "feature", "push", "ci", "members")}, "links": links,
                     "fresh": any((it["source"], k) in fresh for k in keys),
-                    "due": _iso(it["due"]), "incident": {**inc_rows[iid], "count": len(own)} if iid else None,
+                    "due": _iso(it["due"]), "incident": {**inc_rows[iid], "count": len(own),
+                                                    "openIds": [x for x in own if inc_rows[x]["status"] != "resolved"]} if iid else None,
                     "levelLabel": inbox.LEVEL_LABELS[it["level"]], "sourceLabel": inbox.SOURCE_LABELS[it["source"]],
                     "ack": {"state": a.state, "until": _iso(a.until)} if a else None,
                     "assignee": assigned.get(it["key"])})

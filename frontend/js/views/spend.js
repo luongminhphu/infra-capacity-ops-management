@@ -653,12 +653,12 @@ function spCodeOptionsHtml(id, options) {
   return (options.map((o, i) => spCodeOptionHtml(id, o, i)).join('') || '<li class="muted-sub">Không có lựa chọn.</li>')
     + '<li class="cp-empty muted-sub" data-cp-empty hidden>Không tìm thấy</li><li class="cp-empty muted-sub" data-cp-status hidden></li>';
 }
-function spCodePicker({ id, name, field, label, options, multiple = false, value = [], span2 = false }) {
+function spCodePicker({ id, name, field, label, options, multiple = false, value = [], span2 = false, required = false }) {
   const vals = [].concat(value || []).filter(Boolean);
   return `<div class="field cp-field${span2 ? ' sp-span2' : ''}"><span class="field-label" id="${esc(id)}-l">${esc(label)}</span>
     <div class="cp" data-cp${multiple ? ' data-multiple' : ''}>
       ${multiple ? '<div class="cp-chips" data-cp-chips></div>' : ''}
-      <input type="text" class="cp-input" data-cp-input data-nodirty role="combobox" aria-expanded="false" aria-controls="${esc(id)}-lb" aria-autocomplete="list" aria-labelledby="${esc(id)}-l"
+      <input type="text" class="cp-input" data-cp-input data-nodirty role="combobox" aria-expanded="false" aria-controls="${esc(id)}-lb" aria-autocomplete="list" aria-labelledby="${esc(id)}-l"${required ? ' required' : ''}
         autocomplete="off" placeholder="Gõ mã hoặc tên để tìm" data-field="${esc(field || name)}">
       <input type="hidden" id="${esc(id)}" name="${esc(name)}" value="${esc(vals.join(','))}">
       <ul class="cp-list" role="listbox" id="${esc(id)}-lb" aria-labelledby="${esc(id)}-l" ${multiple ? 'aria-multiselectable="true" ' : ''}hidden>${spCodeOptionsHtml(id, options)}</ul>
@@ -1115,7 +1115,7 @@ async function spOpenForm(it) {
   const vendorRule = () => {
     const need = (form.status ? form.status.value : v.status) === 'active';
     form.vendorName.required = need;
-    $('#spVendorLbl').textContent = need ? 'Nhà cung cấp *' : 'Nhà cung cấp';
+    $('#spVendorLbl').textContent = 'Nhà cung cấp';
   };
   if (form.status) form.status.addEventListener('change', vendorRule);
   vendorRule();
@@ -1223,7 +1223,7 @@ function spOpenRenew(it) {
 
 function spOpenStop(it) {
   uiPanelDialog(`Ngừng ${esc(it.code)}`, `<p class="panel-sub">Khoản bị ngừng sẽ không còn được nhắc hạn. Người có quyền Duyệt có thể kích hoạt lại.</p>
-    <label class="field"><span>Lý do ngừng *</span><textarea id="spStopReason" rows="3" maxlength="500" placeholder="Vd: thiết bị đã thanh lý, chuyển sang nhà cung cấp khác…"></textarea></label>`,
+    <label class="field"><span>Lý do ngừng</span><textarea required id="spStopReason" rows="3" maxlength="500" placeholder="Vd: thiết bị đã thanh lý, chuyển sang nhà cung cấp khác…"></textarea></label>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm btn-danger" type="button" id="spStopSave" data-validate>Ngừng</button>`);
   spOnce('#spStopSave', async () => {

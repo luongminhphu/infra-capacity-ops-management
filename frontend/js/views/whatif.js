@@ -68,9 +68,11 @@ function renderSingleBlock(label, value, unit) {
 
 function buildInsight(clusterName, before, after) {
   // CPU%/RAM% đã tính theo overcommit ratio / ngưỡng overcommit nên dùng ngưỡng cố định 80%/100%.
-  const worstAfter = cpuRamStatus(after.cpuPct, after.ramPct);
+  const worstAfter = cpuRamStatus(after.cpuPct, after.ramPct), was = cpuRamStatus(before.cpuPct, before.ramPct);
+  const better = was.cls !== worstAfter.cls && uiWorst(was.cls, worstAfter.cls) === was.cls;
   let msg = `Cluster <strong>${esc(clusterName)}</strong>: `;
-  if (worstAfter.cls === 'crit') msg += 'sau thay đổi sẽ VƯỢT NGƯỠNG năng lực — cần bổ sung tài nguyên trước khi triển khai.';
+  if (better) msg += `sau thay đổi từ ${uiLevelWord(was.cls)} về ${uiLevelWord(worstAfter.cls)}${worstAfter.cls === 'ok' ? ', còn dư năng lực.' : '; vẫn cần theo dõi tiếp.'}`;
+  else if (worstAfter.cls === 'crit') msg += 'sau thay đổi sẽ VƯỢT NGƯỠNG năng lực — cần bổ sung tài nguyên trước khi triển khai.';
   else if (worstAfter.cls === 'bad') msg += 'sau thay đổi bước vào vùng CẢNH BÁO — nên có kế hoạch mở rộng trong ngắn hạn.';
   else if (worstAfter.cls === 'warn') msg += 'sau thay đổi ở mức THEO DÕI — vẫn an toàn nhưng cần giám sát sát sao.';
   else msg += 'sau thay đổi vẫn AN TOÀN với biên năng lực còn dư.';
@@ -85,10 +87,10 @@ function renderSimResult(clusterName, before, after, extraRows, title) {
     if (i >= 0) clusterName = clusterLabels(g)[i];
   }
   const html = `
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div><p class="panel-sub">So sánh before/after cho cluster ${esc(clusterName)}.</p></div></div>
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div><p class="panel-sub">So sánh trước và sau thay đổi của cluster ${esc(clusterName)}.</p></div></div>
     <div class="compare-grid">
       <div class="compare-col">
-        <h5>Before</h5>
+        <h5>Trước</h5>
         ${renderSingleBlock('CPU %', before.cpuPct, '%')}
         ${renderSingleBlock('RAM %', before.ramPct, '%')}
         ${appState.policy.includeStorage ? renderSingleBlock('Storage %', before.storagePct, '%') : ''}
@@ -97,7 +99,7 @@ function renderSimResult(clusterName, before, after, extraRows, title) {
       </div>
       <div class="compare-arrow">→</div>
       <div class="compare-col">
-        <h5>After</h5>
+        <h5>Sau</h5>
         ${renderCompareBlock('CPU %', before.cpuPct, after.cpuPct, '%')}
         ${renderCompareBlock('RAM %', before.ramPct, after.ramPct, '%')}
         ${appState.policy.includeStorage ? renderCompareBlock('Storage %', before.storagePct, after.storagePct, '%') : ''}

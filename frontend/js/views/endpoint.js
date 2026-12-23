@@ -82,8 +82,8 @@ async function renderEndpointView() {
   const kpiBtn = (key, text) => `<button type="button" class="link-btn" data-ep-kpi="${key}">${esc(text)}</button>`;
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${errs ? `<div class="insight-box"><ul class="hw-src-issues">${errs}</ul></div>` : ''}
     <div class="panel-toolbar infra-toolbar ep-bar">
-      <button class="btn btn-secondary btn-sm" type="button" data-ep-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
-      <button class="btn btn-secondary btn-sm" type="button" data-ep-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button></div>
+      <button class="btn btn-secondary btn-sm" type="button" data-ep-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-ep-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div>
     ${verdict}
     ${uiKpiStrip([
       { label: 'Độ phủ VM máy chủ', value: k.coveragePct == null ? '—' : `${uiNumber(k.coveragePct)}\u00a0%`, subHtml: k.coveragePct == null ? (d.note ? 'chưa tính được — xem ghi chú phía trên' : 'chưa có VM máy chủ') : kpiBtn('missing', `${uiNumber(k.vmsProtected)} / ${uiNumber(k.vmsServers)} VM có agent`),
@@ -101,12 +101,12 @@ async function renderEndpointView() {
         status: unmatched ? { cls: 'warn', text: 'THEO DÕI' } : undefined },
     ])}${orphans}
     <section class="panel" id="epAlerts"><div class="panel-title" role="heading" aria-level="2">Cảnh báo 30 ngày (${fmtInt(k.alerts30d)})</div>
-      ${d.alerts.length ? `<ul class="home-list">${d.alerts.slice(0, EP_ALERT_SHOWN).map(a => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${uiLevelPill(a.level)}${a.blocked ? ' ' + uiTag('đã chặn') : ''} ${esc(a.description || a.type || '')}</p>
-        <p class="home-item-detail">${esc(uiDateTime(a.at))} · ${a.vm ? epVm(a.vm) : esc(a.hostname || '—')}</p></div></li>`).join('')}</ul>${k.alerts30d > EP_ALERT_SHOWN ? `<p class="muted-sub">Hiện ${uiNumber(EP_ALERT_SHOWN)} / ${uiNumber(k.alerts30d)} cảnh báo (mức nặng nhất, mới nhất trước). Báo cáo PDF / Excel có tối đa 500 dòng.</p>` : ''}` : uiEmpty('Không có cảnh báo trong 30 ngày.')}</section>
+      ${d.alerts.length ? `${uiListFold(d.alerts.slice(0, EP_ALERT_SHOWN).map(a => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${uiLevelPill(a.level)}${a.blocked ? ' ' + uiTag('đã chặn') : ''} ${esc(a.description || a.type || '')}</p>
+        <p class="home-item-detail">${esc(uiDateTime(a.at))} · ${a.vm ? epVm(a.vm) : esc(a.hostname || '—')}</p></div></li>`), 'cảnh báo')}${k.alerts30d > EP_ALERT_SHOWN ? `<p class="muted-sub">Hiện ${uiNumber(EP_ALERT_SHOWN)} / ${uiNumber(k.alerts30d)} cảnh báo (mức nặng nhất, mới nhất trước). Báo cáo PDF / Excel có tối đa 500 dòng.</p>` : ''}` : uiEmpty('Không có cảnh báo trong 30 ngày.')}</section>
     ${d.missing.length ? `<section class="panel" id="epMissing"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VM máy chủ chưa có agent (${fmtInt(k.vmsMissing ?? d.missing.length)})</div>
       <p class="panel-sub">VM Windows / Linux đang chạy quá ${uiNumber(d.newDays)} ngày, không phải appliance, không khớp agent Sophos nào (quy tắc P01).</p></div></div>
-      <ul class="home-list">${d.missing.map(m => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${uiLevelPill(m.level)}
-        ${m.code ? `<span class="mono">${esc(m.code)}</span> ` : ''}${m.vm ? xcCiLink(m.vm) : esc(m.title)}</p></div></li>`).join('')}</ul></section>`
+      ${uiListFold(d.missing.map(m => `<li class="home-item"><div class="home-item-main"><p class="home-item-title">${uiLevelPill(m.level)}
+        ${m.code ? `<span class="mono">${esc(m.code)}</span> ` : ''}${m.vm ? xcCiLink(m.vm) : esc(m.title)}</p></div></li>`), 'VM')}</section>`
       : `<div id="epMissing">${uiNote(noServers ? 'Chưa có VM máy chủ nào ghép được agent — độ phủ chưa tính được.' : `Mọi VM máy chủ đang chạy đều có agent (${uiNumber(k.vmsProtected)} / ${uiNumber(k.vmsServers)} VM).`)}</div>`}
     <section class="panel" id="epTable"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Agent Sophos</div></div></div>
       <div class="panel-toolbar infra-toolbar dc-filters"><input type="search" id="epQ" placeholder="Tìm máy, VM, IP…" value="${esc(epState.q)}" aria-label="Tìm agent">

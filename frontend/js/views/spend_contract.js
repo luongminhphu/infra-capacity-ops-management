@@ -144,8 +144,8 @@ async function ctOpenCreate(prefill) {
   const lists = await spCodeLists();
   const p = prefill || {};
   const body = `<form id="ctForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field sp-span2"><span>Tên hợp đồng *</span><input name="title" maxlength="255" value="${esc(p.title || '')}" placeholder="Vd: Hợp đồng gia hạn bảo hành Dell 2027"></label>
-      ${spCodePicker({ id: 'ctCode', name: 'code', field: 'opexCode capexCode', label: 'Khoản Opex / Dự án Capex *', options: [...lists.opex, ...lists.capex], value: p.code })}
+      <label class="field sp-span2"><span>Tên hợp đồng</span><input required name="title" maxlength="255" value="${esc(p.title || '')}" placeholder="Vd: Hợp đồng gia hạn bảo hành Dell 2027"></label>
+      ${spCodePicker({ id: 'ctCode', name: 'code', field: 'opexCode capexCode', label: 'Khoản Opex / Dự án Capex', required: true, options: [...lists.opex, ...lists.capex], value: p.code })}
       <label class="field"><span>Nhà cung cấp</span><input name="vendorName" list="spVendorList" maxlength="255" placeholder="Mặc định theo khoản; bắt buộc nếu khoản chưa có"></label>
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="note" rows="2" maxlength="5000"></textarea></label>
     </div>
@@ -198,7 +198,7 @@ async function ctOpenDetail(code, focus) {
       <p class="panel-sub">Phải dựa trên bản mới nhất (v${c.currentVersion || 0}). Nếu ai đó đã tải lên bản mới hơn, hệ thống sẽ từ chối và yêu cầu tải bản mới về sửa tiếp.</p>
       <div class="src-grid">
         <div class="sp-span2">${uiDropzone('ctFile', 'Chọn file .docx', 'Bắt buộc · bản Word của phiên bản mới', '.docx')}</div>
-        <label class="field"><span>Bên chỉnh sửa *</span><select id="ctParty">${Object.entries(CT_PARTY).map(([k, t]) => spOpt(k, t, 'legal')).join('')}</select></label>
+        <label class="field"><span>Bên chỉnh sửa</span><select required id="ctParty">${Object.entries(CT_PARTY).map(([k, t]) => spOpt(k, t, 'legal')).join('')}</select></label>
         <label class="field"><span>Ghi chú</span><input type="text" id="ctNote" maxlength="1000" placeholder="Vd: giảm giá còn 95 triệu"></label>
       </div>
       <button class="btn btn-primary btn-sm" type="button" id="ctUpload" data-validate data-base="${esc(c.currentVersion)}">Tải lên v${c.currentVersion + 1}</button></div>` : '';

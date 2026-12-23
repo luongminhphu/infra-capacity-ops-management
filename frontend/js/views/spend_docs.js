@@ -243,7 +243,7 @@ const dbBlank = (pageFrom, pageTo) => ({ category: 'other', pageFrom, pageTo, ti
 
 async function dbOpen(code, focus) {
   clearTimeout(dbState.timer);
-  if (dbIsDirty() && !await uiConfirm('Bỏ thay đổi chưa lưu?', { okLabel: 'Bỏ thay đổi' })) return;
+  if (dbIsDirty() && !await uiConfirm('Bỏ thay đổi chưa lưu?', { okLabel: 'Bỏ thay đổi', cancelLabel: 'Tiếp tục sửa' })) return;
   let b;
   try { await spLoadMeta(); b = await api.spendDocs.bundleDetail(code); }
   catch (err) { uiAlert(err.message); return; }

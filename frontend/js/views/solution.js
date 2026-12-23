@@ -34,7 +34,7 @@ function solTrackDirty(state, mount, barSel, onChange) {
 }
 async function solMayLeave(state) {
   if (!state.dirty) return true;
-  return uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true });
+  return uiConfirmDiscard();
 }
 uiRegisterUnsaved(() => solState.dirty || scState.dirty, () => { solState.dirty = false; scState.dirty = false; });
 // Back to a list address (no "?"): the router keeps the page, so the page itself drops the open record.
@@ -358,7 +358,7 @@ function scRenderDetail() {
         <p class="panel-sub">${esc([c.customer, `${uiNumber(c.demand.vmCount)} VM`, `${years} năm`].filter(Boolean).join(' · '))}</p></div>
         <div class="panel-toolbar">
           <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.pdf"><i data-lucide="file-text"></i>PDF so sánh &amp; TCO</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-sc-dl="report.xlsx"><i data-lucide="file-spreadsheet"></i>Báo cáo Excel</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-sc-dl="report.xlsx"><i data-lucide="file-spreadsheet"></i>Xuất Excel</button>
         </div></div>
       ${uiVerdictBand(tone, `${uiPill(tone, SC_LEVEL[tone])}<span>${uiNumber(cmp.able)} / ${uiNumber(cmp.total)} phương án đủ cả ${uiNumber(years)} năm</span>`, esc(headline),
         `${cmp.detail ? `<p class="verdict-decision">${esc(cmp.detail)}</p>` : ''}${c.options.length ? `<ul class="verdict-points">${c.options.map(o => `<li><b>${esc(o.label)}${o.name ? ` · ${esc(o.name)}` : ''}</b>: ${esc(o.verdict)}</li>`).join('')}</ul>` : ''}`,

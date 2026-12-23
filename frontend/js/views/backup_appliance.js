@@ -162,8 +162,8 @@ function bkaBody(d, g) {
   const pick = d.sources.length > 1 ? `<label class="field"><span>Nguồn</span><select id="bkaSource">${d.sources.map(x => `<option value="${esc(x.key)}"${x.key === s.key ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : `<b>${esc(s.name)}</b>`;
   const bar = `<div class="bka-bar-top">${pick}${uiLevelPill(s.level)}<span class="muted-sub">${esc(BKA_STATE[s.state] || s.state)}${s.lastOkAt ? ` · đọc lúc ${bkDate(s.lastOkAt)}` : ''}</span></div>
     ${s.state === 'error' ? uiNote(`Lỗi đọc: ${s.lastError || ''}`, 'crit') : ''}${s.note ? uiNote(s.note) : ''}`;
-  const dl = `<span class="bka-dl"><button class="btn btn-secondary btn-sm" type="button" data-bka-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-bka-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button></span>`;
+  const dl = `<span class="bka-dl"><button class="btn btn-secondary btn-sm" type="button" data-bka-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-bka-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></span>`;
   return `${uiListPage({ verdict: bkaVerdict(s), title: 'Vấn đề', sub: 'Mỗi dòng là một lý do mức không phải AN TOÀN. Bấm một dòng để xem việc cần làm và dòng thời gian.', actions: dl, bar, split: bkaIssues(s, g) })}
     ${bkaAnalysis(s)}
     ${bkaSection('Sơ đồ phần cứng', 'Mỗi ô là một linh kiện Flex báo về; vị trí ô không phải vị trí khe vật lý. Bấm một ô để xem chi tiết.', s.nodes.map(n => bkaNode(n, g)).join('') || uiNote('Chưa đọc được node nào.', 'warn'))}

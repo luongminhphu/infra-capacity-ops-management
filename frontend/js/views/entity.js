@@ -22,7 +22,7 @@ const enPct = (v) => (v === null || v === undefined) ? '—' : `${fmtNum(v, 1)} 
 const enVal = (v, suffix = '') => (v === null || v === undefined || v === '') ? '—' : `${typeof v === 'number' ? uiNumber(v, 2) : esc(v)}${suffix}`;   // numbers vi-VN, ≤ 2 decimals
 const enOsName = (os) => { const l = os.label || '', v = os.version || ''; return [v.toLowerCase().startsWith(l.toLowerCase()) ? '' : l, v, os.edition || ''].filter(Boolean).map(esc).join(' ') || '—'; };
 /* Thẻ VM: host Zabbix khớp (d.zabbix, đọc đúng các host đã ghép). Trạng thái interface "không rõ" (chỉ agent chủ động) không tô đỏ. */
-const ZBX_AVAIL = { ok: () => uiLevelPill('ok'), bad: () => uiLevelPill('bad'), unknown: () => uiTag('không rõ') };
+const ZBX_AVAIL = { ok: () => `${uiPill('ok', 'AN TOÀN')} kết nối tốt`, bad: () => `${uiPill('bad', 'CẢNH BÁO')} mất kết nối`, unknown: () => uiTag('không rõ') };
 /* Partitions of the guest OS (Zabbix pused): a reading older than a day carries no level. */
 function zbxDisksHtml(z) {
   const rows = (z.disks || []).map(d => `<tr><td>${esc(d.fs)}</td><td class="num">${enPct(d.usedPct)}</td>
@@ -167,7 +167,7 @@ function enTimeline(mount, d, ciId) {
   Promise.all([api.cmdb.ciTimeline(ciId), api.cmdb.ciChanges(ciId)]).then(([t, c]) => {
     if (mount.dataset.enCi !== String(ciId)) return;   // the user moved to another card meanwhile
     const head = mount.querySelector('.panel .panel-title');
-    enVerdictAdd(mount, d, enEventsPart(t));
+    enVerdictAdd(mount, d, enEventsPart(t, d.name));
     if (head && t.openWorst && d.type !== 'cluster') head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline><span class="muted-sub">Sự kiện</span>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
     mount.insertAdjacentHTML('beforeend', `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
       <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng, và lần đặt / dời / gỡ thiết bị khỏi tủ. Số "đang mở" ở tiêu đề thẻ chỉ đếm sự kiện còn mở. Mỗi điểm là sự kiện / thay đổi trong cùng giờ; hình theo mức; bấm điểm để mở.</p>
@@ -270,7 +270,7 @@ function enVmParts(d) {
     const disks = (z.disks || []).filter(x => x.level && !x.stale), lv = disks.length ? uiWorst(...disks.map(x => x.level)) : '';
     if (lv && lv !== 'ok') { const x = disks.find(y => y.level === lv); add(lv, `Phân vùng ${x.fs} đã dùng ${enPct(x.usedPct)}`); }
   }
-  const sev = (d.findings || []).map(f => (EN_SEV[f.severity] || ['na'])[0]).filter(x => x !== 'na');
+  const sev = (d.findings || []).map(f => f.level || (EN_SEV[f.severity] || ['na'])[0]).filter(x => x !== 'na');
   if (sev.length) add(uiWorst(...sev), `${fmtInt(sev.length)} phát hiện tuân thủ`);
   return out;
 }
@@ -302,14 +302,16 @@ function enVerdictAdd(mount, d, part) {
   }
   box.innerHTML = enVerdictHtml(d, parts);
 }
-function enEventsPart(t) {
-  return { key: 'events', lv: t.openWorst || 'ok', text: t.openWorst ? `${fmtInt(t.openCount)} sự kiện đang mở, mức cao nhất ${uiLevelWord(t.openWorst)}` : 'không có sự kiện đang mở',
+function enEventsPart(t, name) {
+  let top = homeCleanTitle(t.openTitle);
+  if (top.toLowerCase().startsWith(`${String(name).toLowerCase()}: `)) top = top.slice(String(name).length + 2);      // the card title already says whose event it is
+  return { key: 'events', lv: t.openWorst || 'ok', text: t.openWorst ? `${fmtInt(t.openCount)} sự kiện đang mở, mức cao nhất ${uiLevelWord(t.openWorst)}: ${top} (tab Sự kiện)` : 'không có sự kiện đang mở',
     sub: `Sự kiện: ${t.openWorst ? uiLevelWord(t.openWorst) : 'không có sự kiện đang mở'}` };
 }
 
 function enFindings(fs) {
   if (!fs.length) return '<p class="qt-ok">Không có phát hiện tuân thủ.</p>';
-  return `<ul class="home-list">${fs.map(f => `<li class="home-item"><div class="home-item-main">${uiPill(...(EN_SEV[f.severity] || ['na', f.severity]))}
+  return `<ul class="home-list">${fs.map(f => `<li class="home-item"><div class="home-item-main">${f.level ? uiLevelPill(f.level) : uiPill(...(EN_SEV[f.severity] || ['na', f.severity]))}
     <b>${esc(f.typeLabel)}</b> <span class="muted-sub sr-inline mono">${esc(f.code || '')}</span>
     <p class="home-item-detail">${esc(f.metric || '')} — ${esc(f.recommendation || '')}</p></div></li>`).join('')}</ul>`;
 }
@@ -389,7 +391,8 @@ function vmQuickHtml(d, hit) {
   }
   if (d && d.agents) {
     const a = d.agents;
-    rows.push(['Agent', a.cells ? a.cols.map(col => { const [, label, tone] = CMP_CELL[(a.cells[col.code] || {}).state] || CMP_CELL.unknown; return `${esc(col.label)} ${uiPill(tone, label)}`; }).join(' ') : `<span class="muted-sub">${esc(a.note || 'Không áp dụng')}</span>`]);
+    // "Đạt" here = installed and reporting; the Sophos health level is its own word in the verdict above, so say what this one means
+    rows.push(['Agent tiêu chuẩn', a.cells ? a.cols.map(col => { const [, label, tone] = CMP_CELL[(a.cells[col.code] || {}).state] || CMP_CELL.unknown; return `<span class="en-pair">${esc(col.label)} ${uiPill(tone, label)}</span>`; }).join(' ') : `<span class="muted-sub">${esc(a.note || 'Không áp dụng')}</span>`]);
   }
   const z = d && d.zabbix;
   if (z) {
@@ -789,10 +792,12 @@ const PAL_ACTIONS = [
   { label: 'Đồng bộ dữ liệu ngay', run: () => { const b = $('#btnSyncNow'); if (b) b.click(); }, admin: true },
 ];
 
-/* Empty box: the actions of the menu group on screen come first (stable sort, so the order above holds inside each part). */
+/* Empty box: the actions of the menu group on screen come first (stable sort, so the order above holds inside each part); away from Tài chính only two of its actions show. */
 function palHereFirst(items) {
-  const here = PAGE_ROUTE[activeNavId]?.group, at = (it) => (here && PAGE_ROUTE[it.action.page]?.group === here ? 0 : 1);
-  return items.sort((a, b) => at(a) - at(b));
+  const here = PAGE_ROUTE[activeNavId]?.group, onScreen = (it) => here && PAGE_ROUTE[it.action.page]?.group === here;
+  const at = (it) => (onScreen(it) ? 0 : it.action.feature === 'spend' ? 2 : 1);      // operations before finance elsewhere
+  let money = 0;
+  return items.sort((a, b) => at(a) - at(b)).filter(it => at(it) < 2 || ++money <= 2);
 }
 
 function palPages(q) {

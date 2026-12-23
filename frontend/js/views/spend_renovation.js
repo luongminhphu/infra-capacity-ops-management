@@ -202,7 +202,7 @@ function rnToolbar(d, ed, xlsxLabel) {
     ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="proposal">Soạn tờ trình</button>'
     : '<button class="btn btn-ghost btn-sm" type="button" disabled data-tip="Gắn Capex để soạn tờ trình" aria-label="Soạn tờ trình — gắn Capex để soạn tờ trình">Soạn tờ trình</button>';
   return `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="xlsx"><i data-lucide="file-spreadsheet"></i>${xlsxLabel}</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-rn-act="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-rn-act="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
           ${spCan('editor') ? proposal : ''}
           ${ed ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="edit"><i data-lucide="pencil"></i>Sửa</button>' : ''}
           ${spCan('approver') && d.status !== 'closed' ? `<button class="btn ${closePrimary ? 'btn-primary' : 'btn-secondary'} btn-sm" type="button" data-rn-act="close"><i data-lucide="lock"></i>Chốt thực chi</button>` : ''}
@@ -429,9 +429,9 @@ function rnOpenMilestone(d, m) {
   const v = m || { phase: d.phase === 'closed' ? 'init' : d.phase };
   const opts = d.phases.filter(x => x.key !== 'closed').map(x => spOpt(x.key, x.label, v.phase)).join('');
   uiPanelDialog(m ? 'Sửa mốc' : 'Thêm mốc', `<form id="msForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field sp-span2"><span>Tên mốc *</span><input id="msName" maxlength="255" value="${esc(v.name || '')}"></label>
+      <label class="field sp-span2"><span>Tên mốc</span><input required id="msName" maxlength="255" value="${esc(v.name || '')}"></label>
       <label class="field"><span>Giai đoạn</span><select id="msPhase">${opts}</select></label>
-      <label class="field"><span>Hạn *</span><input data-date id="msDue" value="${esc(v.dueDate || '')}"></label>
+      <label class="field"><span>Hạn</span><input required data-date id="msDue" value="${esc(v.dueDate || '')}"></label>
       <label class="field sp-span2"><span>Ghi chú</span><textarea id="msNote" rows="2" maxlength="2000">${esc(v.note || '')}</textarea></label>
     </div></form>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="msSave" data-validate>${m ? 'Lưu' : 'Thêm'}</button>`);
@@ -572,9 +572,9 @@ async function rnOpenForm(p) {
   const lists = await spCodeLists(['capex']);
   const n = (name, label, val) => `<label class="field"><span>${label}</span><input name="${name}" type="number" min="0" value="${esc(val ?? '')}"></label>`;
   const body = `<form id="rnForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field sp-span2"><span>Tên dự án *</span><input name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Cải tạo văn phòng tầng 9"></label>
-      <label class="field"><span>Tầng *</span><input name="floor" maxlength="32" value="${esc(v.floor || '')}" placeholder="FL9"></label>
-      <label class="field"><span>Năm *</span><input name="year" type="number" min="2000" max="2100" value="${esc(v.year || '')}"></label>
+      <label class="field sp-span2"><span>Tên dự án</span><input required name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Cải tạo văn phòng tầng 9"></label>
+      <label class="field"><span>Tầng</span><input required name="floor" maxlength="32" value="${esc(v.floor || '')}" placeholder="FL9"></label>
+      <label class="field"><span>Năm</span><input required name="year" type="number" min="2000" max="2100" value="${esc(v.year || '')}"></label>
       ${n('nodes', 'Số node mạng', v.nodes)}${n('headcount', 'Số nhân sự (NS)', v.headcount)}
       ${n('meetingRooms', 'Số phòng họp', v.meetingRooms)}${n('vcRooms', 'Phòng họp có VC', v.vcRooms)}
       ${n('hubRooms', 'Số phòng hub', v.hubRooms)}${n('accessPoints', 'Số access point', v.accessPoints)}
@@ -606,8 +606,8 @@ async function rnOpenItForm(p) {
     <button class="btn btn-ghost btn-sm" type="button" data-rn-sdel aria-label="Xoá chỉ số"><i data-lucide="x"></i></button></div>`;
   const amt = (k, label, val) => `<label class="field"><span>${label}</span><input class="rn-amt" name="${k}" inputmode="numeric" value="${val === null || val === undefined ? '' : esc(rnAmtText(val))}"></label>`;
   const body = `<form id="rnForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field sp-span2"><span>Tên dự án *</span><input name="name" maxlength="255" value="${esc(v.name || '')}"></label>
-      <label class="field"><span>Năm *</span><input name="year" type="number" min="2000" max="2100" value="${esc(v.year || '')}"></label>
+      <label class="field sp-span2"><span>Tên dự án</span><input required name="name" maxlength="255" value="${esc(v.name || '')}"></label>
+      <label class="field"><span>Năm</span><input required name="year" type="number" min="2000" max="2100" value="${esc(v.year || '')}"></label>
       <label class="field sp-span2"><span>Dự án Capex</span><select name="capexCode" id="rnCapex"><option value="">— Không gắn (nhập tay) —</option>${capex.map(c => spOpt(c.code, `${c.code} — ${c.name}`, cur)).join('')}</select></label>
       <div class="rn-manual sp-span2" id="rnManual"><div class="src-grid">${amt('manualEstimate', 'Dự toán (đ)', v.manualEstimate)}${amt('manualAwarded', 'Báo giá trúng (đ)', v.manualAwarded)}${amt('manualActual', 'Thực chi (đ)', v.manualActual)}</div></div>
       <label class="field sp-span2"><span>Thẻ cấu hình (cách nhau dấu phẩy)</span><input name="configTags" maxlength="255" value="${esc(v.configTags || '')}" placeholder="10G, Wifi7"></label>

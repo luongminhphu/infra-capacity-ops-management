@@ -468,8 +468,8 @@ function itsmYearBar(d) {
       <p class="panel-sub">${itsmState.sub === 'annual' ? 'Yêu cầu đọc tự động hoặc đã duyệt: VM cấp mới và phần thay đổi của nâng cấp.'
         : `Từ dữ liệu đến hôm nay: tăng tự nhiên 12 tháng + nhu cầu đã biết − thu hồi đã cam kết, theo host chuẩn với N+1.`}</p></div>
       <div class="panel-toolbar"><label class="field"><span>Năm dữ liệu</span><select data-itsm-year>${years.map(y => `<option value="${y}"${y === d.year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
-        <button class="btn btn-secondary btn-sm" type="button" data-itsm-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-itsm-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button></div></div></section>`;
+        <button class="btn btn-secondary btn-sm" type="button" data-itsm-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-itsm-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div></div></section>`;
 }
 
 function itsmGroupTable(title, rows) {
@@ -699,8 +699,8 @@ function itsmPvHtml(d) {
   return itsmPvVerdict(d) + `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đối soát VM cấp mới</div>
       <p class="panel-sub">Phiếu cấp VM đã đóng so với VM thực tế: cấu hình, IP, subnet, HĐH, backup, giám sát, hệ thống. Chấm theo lần đồng bộ đầu tiên sau khi đóng phiếu (bàn giao); chưa có thì lấy mới nhất.
         Lệch có chủ ý: bấm Bỏ qua ở Kiểm kê → Đối soát dữ liệu (X07).</p></div>
-      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-pv-dl="pdf" data-q="${esc(q)}"><i data-lucide="file-text"></i>Báo cáo PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-pv-dl="xlsx" data-q="${esc(q)}"><i data-lucide="sheet"></i>Báo cáo Excel</button></div></div>
+      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-pv-dl="pdf" data-q="${esc(q)}"><i data-lucide="file-text"></i>Xuất PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-pv-dl="xlsx" data-q="${esc(q)}"><i data-lucide="sheet"></i>Xuất Excel</button></div></div>
       <div class="kpi-strip">${cards}</div>
       <div class="form-grid-aligned"><label class="field"><span>Tháng đóng phiếu</span><select data-pv-month>${itsmPvMonths(pv.month)}</select></label></div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Phiếu ServiceDesk</th><th>Dự án · hệ thống</th><th>Đóng lúc</th><th>Trạng thái</th></tr></thead>

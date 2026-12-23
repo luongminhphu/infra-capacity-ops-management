@@ -127,7 +127,7 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
 
 - **Vỏ app** (theo infra-ops `AppShell`, quyết định 02/12/2026): **icon rail 76 px** = các miền *Vận hành* · *Quy hoạch* · *Tài sản & Tuân thủ* ·
   *Tài chính* (+ *Hệ thống* ở đáy rail), nhãn 11 px dưới icon; **menu con 220 px luôn hiện** = các mục của miền đang mở, có **số việc**
-  từng mục (badge Inbox); **< 1024 px** menu con thành dải cuộn ngang dưới topbar; **< 640 px** rail thành **thanh tab đáy 56 px**.
+  từng mục (badge Inbox); trên rail chỉ là **chấm** (đỏ khi có mức VƯỢT NGƯỠNG), số đọc ở menu con (critique 23/12/2026); **< 1024 px** menu con thành dải cuộn ngang dưới topbar; **< 640 px** rail thành **thanh tab đáy 56 px**.
   Skip link, `nav` / `main`, chuyển trang thì focus về `h1`, `scroll-padding` chừa topbar và thanh tab đáy. Bảng route duy nhất
   `routes.js` (`MENU`, `PAGES`, `VIEWS`, icon từng miền). Mỗi mục ≥ 2 tab (mục một tab gộp vào mục gần nhất; ngoại lệ duy nhất: “Hồ sơ chứng từ” là mục riêng của miền Tài chính, chủ sản phẩm quyết 03/12/2026 — thanh tab ẩn khi chỉ có một tab); tính năng giống nhau ở
   cùng một mục; hai tab không trùng tên (trừ “Tổng quan” — tên mục đã nói là tổng quan của gì); tên tiếng Việt, thuật ngữ ngành (Capacity, Backup, License, Opex) giữ nguyên.

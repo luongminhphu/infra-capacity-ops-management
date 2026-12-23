@@ -135,11 +135,11 @@ async function ppOpenCreate(prefill) {
   const tplOpts = (kind) => ppState.templates.filter(t => t.active && t.kind === kind).map(t => spOpt(t.id, t.name, '')).join('');
   const linkKind = pre.capexCode ? 'capex' : 'opex';
   const body = `<form id="ppForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field"><span>Loại mẫu *</span><select name="kind">${spOpt('A', PP_KIND.A, pre.kind || 'A')}${spOpt('B', PP_KIND.B, pre.kind)}</select></label>
-      <label class="field"><span>Mẫu *</span><select name="templateId" id="ppTpl">${tplOpts(pre.kind || 'A')}</select></label>
-      <label class="field sp-span2"><span>Về việc *</span><input name="subject" maxlength="255" value="${esc(pre.subject || '')}" placeholder="Vd: Gia hạn bảo hành 04 máy chủ Dell R750 cụm PROD năm 2027"></label>
+      <label class="field"><span>Loại mẫu</span><select required name="kind">${spOpt('A', PP_KIND.A, pre.kind || 'A')}${spOpt('B', PP_KIND.B, pre.kind)}</select></label>
+      <label class="field"><span>Mẫu</span><select required name="templateId" id="ppTpl">${tplOpts(pre.kind || 'A')}</select></label>
+      <label class="field sp-span2"><span>Về việc</span><input required name="subject" maxlength="255" value="${esc(pre.subject || '')}" placeholder="Vd: Gia hạn bảo hành 04 máy chủ Dell R750 cụm PROD năm 2027"></label>
       <label class="field"><span>Đề xuất bởi</span><input name="department" maxlength="128" value="${esc(spState.meta.settings.proposalDepartment || '')}"></label>
-      <label class="field"><span>Gắn với *</span><select name="linkKind" id="ppLinkKind">${spOpt('opex', 'Khoản Opex', linkKind)}${spOpt('capex', 'Dự án Capex', linkKind)}</select></label>
+      <label class="field"><span>Gắn với</span><select required name="linkKind" id="ppLinkKind">${spOpt('opex', 'Khoản Opex', linkKind)}${spOpt('capex', 'Dự án Capex', linkKind)}</select></label>
       <label class="field sp-span2 pp-opex"><span>Khoản Opex (giữ Ctrl / ⌘ để chọn nhiều)</span><select name="opexCodes" multiple size="6">${opex.map(o => `<option value="${esc(o.code)}"${(pre.opexCodes || []).includes(o.code) ? ' selected' : ''}>${esc(o.code)} — ${esc(o.title)} (${esc(spMoney(o.amountGross))})</option>`).join('')}</select></label>
       <label class="field sp-span2 pp-capex"><span>Dự án Capex</span><select name="capexCode">${spOpt('', '— Chọn —', pre.capexCode || '')}${capexList.map(c => spOpt(c.code, `${c.code} — ${c.name}`, pre.capexCode)).join('')}</select></label>
       <label class="field sp-span2"><span>Bối cảnh, lý do, phương án đã cân nhắc (AI dùng để viết)</span><textarea name="contextNote" rows="5" maxlength="8000" placeholder="Vd: thiết bị hết bảo hành 31/12/2026, đang chạy hệ thống giao dịch; đã hỏi giá 2 nhà cung cấp…"></textarea></label>
@@ -172,9 +172,9 @@ async function ppOpenImport(prefill) {
   const pre = prefill || {};
   const body = `<form id="ppImpForm" class="sp-form" novalidate><div class="src-grid">
       <div class="field sp-span2"><span class="field-label">File PDF đã ký *</span>${uiDropzone('ppImpFile', 'Chọn file .pdf', 'Bản quét tờ trình đã duyệt', '.pdf')}</div>
-      <label class="field"><span>Loại mẫu *</span><select name="kind">${spOpt('A', PP_KIND.A, pre.kind || 'A')}${spOpt('B', PP_KIND.B, pre.kind)}</select></label>
-      <label class="field"><span>Ngày duyệt *</span><input data-date name="approvedAt" id="ppImpAt"></label>
-      <label class="field sp-span2"><span>Về việc *</span><input name="subject" maxlength="255" value="${esc(pre.subject || '')}"></label>
+      <label class="field"><span>Loại mẫu</span><select required name="kind">${spOpt('A', PP_KIND.A, pre.kind || 'A')}${spOpt('B', PP_KIND.B, pre.kind)}</select></label>
+      <label class="field"><span>Ngày duyệt</span><input required data-date name="approvedAt" id="ppImpAt"></label>
+      <label class="field sp-span2"><span>Về việc</span><input required name="subject" maxlength="255" value="${esc(pre.subject || '')}"></label>
       ${spCodePicker({ id: 'ppImpOpex', name: 'opexCodes', label: 'Khoản Opex', options: lists.opex, multiple: true, value: pre.opexCodes })}
       ${spCodePicker({ id: 'ppImpCapex', name: 'capexCode', label: 'Dự án Capex', options: lists.capex, value: pre.capexCode })}
     </div>
@@ -216,7 +216,7 @@ async function ppOpenDetail(code, note, focus) {
   const canCreate = p.canCreateContract && line;
   const edit = draft && spCan('editor') ? `<details class="sp-history"><summary>Sửa nội dung yêu cầu</summary>
       <div class="src-grid">
-        <label class="field sp-span2"><span>Về việc *</span><input type="text" id="ppSubject" maxlength="255" value="${esc(p.subject)}"></label>
+        <label class="field sp-span2"><span>Về việc</span><input required type="text" id="ppSubject" maxlength="255" value="${esc(p.subject)}"></label>
         <label class="field"><span>Đề xuất bởi</span><input type="text" id="ppDept" maxlength="128" value="${esc(p.department || '')}"></label>
         <label class="field sp-span2"><span>Bối cảnh (AI dùng để viết)</span><textarea id="ppNote" rows="4" maxlength="8000">${esc(p.contextNote || '')}</textarea></label>
       </div><button class="btn btn-secondary btn-sm" type="button" id="ppSaveEdit" data-validate>Lưu</button></details>` : '';

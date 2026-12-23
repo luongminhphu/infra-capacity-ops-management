@@ -86,7 +86,7 @@ const incSameKey = (i) => (i.flapping || !i.sig ? `#${i.id}` : [i.level, i.sourc
 function incRowHtml(i) {
   return `<li class="hm-row" role="option" id="inc-${esc(String(i.id))}" data-inc="${esc(String(i.id))}" aria-selected="${String(i.id) === String(incState.sel)}">
         <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>
-        <span class="hm-t">${esc(i.title)}</span>
+        <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
         <span class="hm-r">${i.status !== 'open' ? `<b>${esc(INC_STATUS[i.status] || i.status)}</b>` : ''}${esc(uiDateTime(i.openedAt, 'short'))}</span>
         <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assigneeName || i.assignee)}` : ''}${i.ticketRef ? ` · phiếu ${esc(i.ticketRef)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}${i.ci.ip ? ` (${esc(i.ci.ip)})` : ''}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
         <span class="sr-only">Mức ${esc(uiLevelText(i.level))}</span></li>`;
@@ -113,14 +113,14 @@ function incListHtml(list, ordered, stats, total) {
   const view = (v, t) => `<button class="hm-view" type="button" data-inc-set="status" data-v="${esc(v)}" aria-pressed="${incState.status === v}">${esc(t)}</button>`;
   const chip = (key, v, t) => `<button class="hm-chip${incState[key] === v ? ' active' : ''}" type="button" data-inc-set="${key}" data-v="${esc(v)}" aria-pressed="${incState[key] === v}">${
     UI_LEVEL_RANK[v] !== undefined && v !== 'ok' ? `<span class="hm-lv lv-${esc(v)}" aria-hidden="true"></span>` : ''}${esc(t)}</button>`;
-  // Status as chips (one tap, state visible); level, source and age fold into "Thêm bộ lọc", open when one is set.
+  // Status as chips (one tap, state visible); level, source and age fold into "Lọc thêm", open when one is set.
   const extra = (incState.level ? 1 : 0) + (incState.source ? 1 : 0) + (incState.days ? 1 : 0);
   const changed = Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]);
   const filters = `<div class="inc-filters">
       <div class="hm-views" role="group" aria-label="Trạng thái">${INC_VIEWS.map(([v, t]) => view(v, t)).join('')}</div>
       ${changed ? '<button class="link-btn" type="button" data-inc-reset>Xoá bộ lọc</button>' : ''}
       ${uiXlsxButton('data-inc-xlsx', ordered.length > 0)}
-    <details class="rpt-opts inc-more"${extra ? ' open' : ''}><summary><i data-lucide="sliders-horizontal"></i>Thêm bộ lọc${extra ? ` (${extra})` : ''}</summary>
+    <details class="rpt-opts inc-more"${extra ? ' open' : ''}><summary><i data-lucide="sliders-horizontal"></i>Lọc thêm${extra ? ` (${extra})` : ''}</summary>
       <div class="hm-chips inc-level" role="group" aria-label="Mức">${[['', 'Mọi mức'], ['crit', 'VƯỢT NGƯỠNG'], ['bad', 'CẢNH BÁO'], ['warn', 'THEO DÕI']].map(([v, t]) => chip('level', v, t)).join('')}</div>
       <div class="form-grid-aligned">
       ${sel('source', 'Nguồn', [['', 'Mọi nguồn'], ...list.sources.map(s => [s.key, s.label])])}
@@ -135,7 +135,7 @@ function incListHtml(list, ordered, stats, total) {
   const top = !ranked ? '' : stats.topCis.map(t => `<li>${incCi(t.ci)} <span class="muted-sub sr-inline">${uiNumber(t.incidents)} sự cố</span></li>`).join('');
   const open = list.items.filter(i => i.status !== 'resolved');
   const worstLv = uiWorst('ok', ...open.map(i => i.level));
-  const verdict = uiVerdict(worstLv, 'Sự cố chưa đóng', open.length
+  const verdict = uiVerdict(worstLv, Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]) ? 'Theo bộ lọc đang chọn' : 'Sự cố chưa đóng', open.length
     ? `${fmtInt(open.length)} sự cố chưa đóng, ${fmtInt(open.filter(i => i.level === worstLv).length)} ở mức ${uiLevelWord(worstLv)}; ${fmtInt(open.filter(i => i.status === 'open').length)} chưa ai nhận.`
     : 'Không có sự cố nào đang mở.', incVerdictPoints(stats, ranked), 'Kết luận sự cố');
   return `${verdict}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Danh sách sự cố</div>
@@ -146,17 +146,16 @@ function incListHtml(list, ordered, stats, total) {
           <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span><kbd>N</kbd> nhận</span><span><kbd>E</kbd> đóng</span><span>${esc(fmtInt(ordered.length))} sự cố${list.truncated ? ' (500 mới nhất)' : ''}</span></p></div>
         <div class="hm-detail" id="incDetail" aria-live="polite">${uiEmpty('Chọn một sự cố ở danh sách bên trái.')}</div>
       </div></section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thống kê 6 tháng</div>
+    <details class="panel"><summary class="panel-title">Thống kê 6 tháng</summary>
       <p class="panel-sub">MTTA: từ lúc mở đến lúc có người nhận. MTTR: từ lúc mở đến lúc đóng. Báo cáo tháng trước (sự cố, thay đổi, SLA):
         <button class="link-btn" type="button" data-inc-dl="pdf">PDF</button> · <button class="link-btn" type="button" data-inc-dl="xlsx">Excel</button></p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Tháng</th><th class="num">Sự cố</th><th class="num">Vượt ngưỡng</th>
       <th class="num">Chưa đóng</th><th class="num">MTTA</th><th class="num">MTTR</th></tr></thead>
-      <tbody>${month || uiEmptyRow(6, 'Chưa có sự cố trong 6 tháng.')}</tbody></table></div></section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo nguồn</div>
+      <tbody>${month || uiEmptyRow(6, 'Chưa có sự cố trong 6 tháng.')}</tbody></table></div>
+      <div class="sp-h">Theo nguồn</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Nguồn</th><th class="num">Sự cố</th><th class="num">MTTA</th><th class="num">MTTR</th></tr></thead>
-      <tbody>${bySource || uiEmptyRow(4, 'Chưa có dữ liệu.')}</tbody></table></div></section>
-    ${top ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">10 đối tượng nhiều sự cố nhất</div>
-      <ol class="en-links">${top}</ol></section>` : ''}`;
+      <tbody>${bySource || uiEmptyRow(4, 'Chưa có dữ liệu.')}</tbody></table></div>
+      ${top ? `<div class="sp-h">10 đối tượng nhiều sự cố nhất</div><ol class="en-links">${top}</ol>` : ''}</details>`;
 }
 
 /* Select an incident: mark the row, keep the deep link, load its detail (timeline, changes before it, impact) into the pane. */
@@ -282,7 +281,7 @@ function incDetailHtml(i, imp) {
     ...(i.ticketRef ? [['Phiếu SDP', i.ticketUrl ? `<a href="${esc(i.ticketUrl)}" target="_blank" rel="noopener noreferrer">${esc(i.ticketRef)}</a>` : esc(i.ticketRef)]] : []),
     ...(i.flapping ? [['Chập chờn', 'Có: mở / đóng nhiều lần trong 6 giờ']] : []), ...(i.note ? [['Cách xử lý', esc(i.note)]] : [])];
   return `${uiSheetBar('data-inc-back', 'Về danh sách sự cố')}
-    <div class="hm-d-top">${uiLevelPill(i.level)}<h3>${esc(i.title)}</h3></div>
+    <div class="hm-d-top">${uiLevelPill(i.level)}<h3>${esc(homeCleanTitle(i.title))}</h3></div>
     <div class="hm-d-meta"><span>Sự cố #${esc(String(i.id))}</span><span>${esc(i.sourceLabel)}</span><span>Mở ${esc(uiDateTime(i.openedAt, 'short'))}</span></div>
     ${act}
     <dl class="sp-dl">${facts.map(([k, v]) => `<div class="sp-dl-item"><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -414,15 +413,15 @@ function incBind(mount) {
         if (who === null) return;
         body = { assignee: who };
       } else if (action === 'ticket') {
-        const ref = await uiPrompt(`Số phiếu ServiceDesk của sự cố #${id} (chữ, số, # . _ - ; để trống = xoá).`, (incState.rows.get(String(id)) || {}).ticketRef || '', { okLabel: 'Lưu' });
+        const ref = await uiPrompt(`Số phiếu ServiceDesk của sự cố #${id} (chữ, số, # . _ -). Xoá hết nội dung rồi Lưu để gỡ số phiếu.`, (incState.rows.get(String(id)) || {}).ticketRef || '', { okLabel: 'Lưu' });
         if (ref === null) return;
         body = { note: ref };
       } else if (action === 'note') {
-        const note = await uiPrompt(`Nguyên nhân / cách xử lý sự cố #${id} (để trống = xoá).`, was, { okLabel: 'Lưu', maxLength: 2000 });
+        const note = await uiPrompt('Nguyên nhân / cách xử lý', was, { title: `Ghi cách xử lý sự cố #${id}`, okLabel: 'Lưu', maxLength: 2000, multiline: true });
         if (note === null) return;
         body = { note };
       } else if (action === 'resolve') {
-        const note = await uiPrompt(`Đóng sự cố #${id} cho mọi người? Ghi nguyên nhân / cách xử lý: lần sau gặp lại sẽ hiện ở Sự cố tương tự.`, was, { okLabel: 'Đóng sự cố', maxLength: 2000 });
+        const note = await uiPrompt('Nguyên nhân / cách xử lý', was, { title: `Đóng sự cố #${id}`, note: 'Sự cố đóng cho mọi người. Ghi chú này hiện lại ở Sự cố tương tự khi gặp lần sau.', okLabel: 'Đóng sự cố', maxLength: 2000, multiline: true });
         if (note === null) return;
         body = { note };
       }

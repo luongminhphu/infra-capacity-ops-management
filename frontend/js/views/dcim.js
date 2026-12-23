@@ -24,7 +24,7 @@ async function dcimMount(sel, withAssets, render) {
 }
 
 /* ---------- Tổng quan ---------- */
-const renderDcimView = () => dcimMount('#dcimMount', true, dcimOverview);
+function renderDcimView() { return dcimMount('#dcimMount', true, dcimOverview); }
 
 function dcimOverview(mount) {
   if (dcimState.error) { mount.innerHTML = uiError(dcimState.error, 'data-dcim-reload'); return; }
@@ -41,7 +41,7 @@ function dcimOverview(mount) {
     s.hwNone && [`${fmtInt(s.hwNone)} thiết bị chưa ghép bảo hành phần cứng với Opex`, navLink('dc-assets', 'inline-link', 'Mở Thiết bị')],
   ].filter(Boolean);
   const points = [
-    k.high && [d.worst, `${fmtInt(k.high)} tủ cần chú ý vì U hoặc công suất, nặng nhất ${uiLevelText(d.worst)}.`],
+    k.high && [d.worst, `${fmtInt(k.high)} tủ từ mức THEO DÕI trở lên về U hoặc công suất, nặng nhất ${uiLevelText(d.worst)}.`],
     k.hwFaults && [d.hwWorst, `${fmtInt(k.hwFaults)} máy trên tủ lỗi phần cứng theo Dell OME.`],
     s.ge5 && [uiAgedStatus(s).cls, `${fmtInt(s.ge5)} thiết bị dùng từ ${limit} năm, ${fmtInt(s.crit)} không còn bảo hành phần cứng.`],
     s.warn && ['warn', `${fmtInt(s.warn)} thiết bị sắp đủ ${limit} năm hoặc sắp hết bảo hành / license.`],

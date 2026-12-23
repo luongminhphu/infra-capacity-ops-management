@@ -173,9 +173,9 @@ function cmpFilters(d) {
     <select id="cmpOwn" aria-label="Owner">${ownOpts.map(([v, t]) => `<option value="${esc(v)}"${v === cmpState.own ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
     ${uiXlsxButton('data-cmp-list="matrix"')}
     <span class="src-spacer"></span>
-    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="technical"><i data-lucide="file-text"></i>Báo cáo PDF kỹ thuật</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="executive"><i data-lucide="file-text"></i>Báo cáo PDF điều hành</button></div>`;
+    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="technical"><i data-lucide="file-text"></i>Xuất PDF kỹ thuật</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="executive"><i data-lucide="file-text"></i>Xuất PDF điều hành</button></div>`;
 }
 
 /* ---------- Exemptions tab ---------- */

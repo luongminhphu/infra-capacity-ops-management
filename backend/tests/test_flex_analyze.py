@@ -35,9 +35,9 @@ def test_129_with_full_pool_is_current_only_cause_and_84_without_pool_is_code_on
     n = _run(failed=_jobs(12, 129, clients=3), pools=[POOL], unitPool={"stu-1": "dp-1"})
     g = n["groups"][0]
     assert (g["group"], g["scope"], g["jobs7"], g["jobsPrev7"], g["clients7"], g["level"]) == ("storage", "stu-1", 12, 0, 3, "bad")
-    assert g["cause"].startswith("Disk pool dp-1 đầy") and g["confidence"] == "current_only"
+    assert g["cause"].startswith("Disk pool dp-1 chạm ngưỡng") and g["confidence"] == "current_only"
     assert g["evidence"][0]["kind"] == "pool" and "99,0%" in g["evidence"][0]["text"] and g["topCodes"][0]["code"] == 129
-    assert any(r["title"].startswith("Disk pool dp-1 đầy") and r["level"] == "bad" for r in n["recommendations"])
+    assert any(r["title"].startswith("Disk pool dp-1 chạm ngưỡng") and r["level"] == "bad" for r in n["recommendations"])
     g2 = _run(failed=_jobs(3, 84))["groups"][0]
     assert g2["confidence"] == "code_only" and "chưa có bằng chứng" in g2["cause"] and g2["evidence"] == [] and g2["level"] == "warn"
 

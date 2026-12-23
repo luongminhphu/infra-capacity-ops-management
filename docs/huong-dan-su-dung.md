@@ -38,7 +38,7 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 1. Mở *Trang chủ → Hôm nay*. Câu kết luận nói có bao nhiêu việc mới hoặc nặng hơn trong 24 giờ.
 2. Inbox gom mọi việc cần làm của các trang (capacity, sức khoẻ, backup, cấu hình, chi phí…), nhóm theo mức.
 3. Chọn một việc (`J` / `K`): khung bên phải nói chuyện gì xảy ra, nên làm gì, và nút sang trang chi tiết.
-4. Xong thì bấm *Đánh dấu xong* (`E`). Chưa xử lý được ngay thì *Ẩn 7 ngày* (`H`). Thông báo dưới màn hình có nút *Hoàn tác*.
+4. Xong thì bấm *Đánh dấu xong* (`E`). Chưa xử lý được ngay thì *Ẩn 7 ngày* (`H`). Thông báo dưới màn hình có nút *Hoàn tác*. Việc gộp nhiều sự cố còn mở thì hộp thoại nêu số sự cố; *Đóng cả N sự cố* đóng hết, *Hoàn tác* mở lại hết.
 5. Việc có *Sự cố #N* đang mở: đánh dấu xong sẽ hỏi trước, với 3 lựa chọn: *Chỉ đánh dấu xong* (Enter, sự cố vẫn mở cho người khác), *Đóng cả sự cố* (kèm ghi chú nguyên nhân) hoặc *Huỷ* (không đổi gì).
 
 **Giao việc.** Bấm *Giao việc* rồi chọn người; người đó thấy việc ở chế độ xem *Giao cho tôi*.
@@ -126,7 +126,7 @@ Danh sách host, VM (kèm IP), tổng hợp tài sản, thông số host, HĐH g
 
 ## Trung tâm dữ liệu
 
-Một mục cho mọi thứ về thiết bị vật lý. Link cũ *Kiểm kê → Thiết bị Data Center*, *Kiểm kê → Rack & điện*, *Sức khoẻ hạ tầng → Máy chủ* vẫn mở đúng tab mới.
+Một mục cho mọi thứ về thiết bị vật lý.
 
 - **Tổng quan**: U đã dùng, công suất, nhiệt, thiết bị dùng từ 5 năm, bảo hành phần cứng, máy lỗi phần cứng trên tủ; tủ cần chú ý và việc cần làm (thiết bị chưa đặt tủ, máy OME chưa có trong danh sách, chỗ giữ sắp hết hạn). Số tính trên mọi site.
 - **Sơ đồ & tủ**: sơ đồ khu vực, mặt tủ, điện theo nhánh, tìm chỗ đặt máy. Bấm tên thiết bị trong bảng tủ để mở thiết bị.
@@ -201,5 +201,7 @@ PDF đã xuất được lưu ở *Kho báo cáo* để tải lại sau.
 ## Cài đặt
 
 Chỉ quản trị viên đổi được: ngưỡng capacity / backup, kênh cảnh báo (email, Teams, Slack, Telegram, Discord), nguồn dữ liệu, tính năng bật / tắt, người dùng và quyền, đăng nhập (SSO, passkey), logo trên báo cáo.
+
+Sửa ở Cảnh báo, Lưu trữ dữ liệu, Ngưỡng backup, AI, Quy tắc đối soát, Site mà chưa lưu: cạnh nút Lưu hiện *Có thay đổi chưa lưu*, rời trang thì ICO hỏi lại.
 
 Cần quyền mà không có: hỏi quản trị viên ICO.

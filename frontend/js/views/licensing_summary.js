@@ -135,8 +135,8 @@ function asDraw(mount) {
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nhu cầu license</div>
       <p class="panel-sub">Suy ra từ dữ liệu đã thu thập, toàn tổ chức.${d.licenseOn ? '' : ' Module License đang tắt nên không so với quyền sử dụng.'}</p></div>
       <div class="panel-toolbar infra-toolbar">
-        <button class="btn btn-secondary btn-sm" type="button" data-as-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-as-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-as-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-as-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
         ${featureOn('license') ? '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-assess">Khai quyền sử dụng</button>' : ''}</div></div>
       ${asLicenseTable(d.licenses, showEnt)}</section>
     <div class="as-grid">

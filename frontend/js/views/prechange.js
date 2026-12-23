@@ -26,7 +26,7 @@ async function renderPrechangeView() {
       <p class="panel-sub">Trước khi bảo trì host, cluster hoặc datastore: VM nào bị ảnh hưởng, ai là owner, backup còn trong RPO không, có sự cố hoặc cửa sổ bảo trì trùng không.
         Chỉ đọc dữ liệu đã đồng bộ, không tác động hạ tầng.</p></div></div>
       <div class="pc-bar form-grid-aligned">
-        <label class="field"><span>Mục tiêu</span><select id="pcTarget"><option value="">Chọn mục tiêu</option>${options}</select></label>
+        <label class="field"><span>Mục tiêu</span><select id="pcTarget" required><option value="">Chọn mục tiêu</option>${options}</select></label>
         <label class="field"><span>Từ</span><input id="pcFrom" data-datetime value="${esc(uiLocalInput(p.from))}"></label>
         <label class="field"><span>Đến</span><input id="pcTo" data-datetime value="${esc(uiLocalInput(p.to))}"></label>
         <button class="btn btn-primary" type="button" data-pc-run><i data-lucide="list-checks"></i>Kiểm tra</button></div>
@@ -113,7 +113,7 @@ function pcResultHtml(d) {
   const evRow = (e) => `<li class="pc-reason">${uiLevelPill(e.level)}<span>${esc(e.title)}<span class="muted-sub">${esc(uiDateTime(e.openedAt, 'short'))}</span></span></li>`;
   const winRow = (w) => `<li class="pc-reason">${uiTag('Cửa sổ khác')}<span>${esc(w.title)}<span class="muted-sub">${esc(uiDateTime(w.startsAt, 'short'))} → ${esc(uiDateTime(w.endsAt, 'short'))}</span></span></li>`;
   const attn = d.reasons.filter(r => r.level !== 'ok' && r.level !== 'info').length;
-  const files = '<button class="btn btn-secondary btn-sm" type="button" data-pc-report="pdf"><i data-lucide="file-text"></i>PDF</button><button class="btn btn-secondary btn-sm" type="button" data-pc-report="xlsx"><i data-lucide="sheet"></i>Excel</button>';
+  const files = '<button class="btn btn-secondary btn-sm" type="button" data-pc-report="pdf"><i data-lucide="file-text"></i>Xuất PDF</button><button class="btn btn-secondary btn-sm" type="button" data-pc-report="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>';
   return `${uiVerdictBand(tone, meta, esc(`${uiNumber(d.vms.length)} VM bị ảnh hưởng, ${uiNumber(attn)} điểm cần chú ý`), files, 'Kết luận kiểm tra')}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Lý do</div>
       <ul class="pc-reasons">${d.reasons.map(uiReasonItem).join('') || '<li class="muted-sub">Không có lưu ý nào.</li>'}</ul></section>
@@ -134,7 +134,6 @@ document.addEventListener('click', async (e) => {
     const bar = mount.querySelector('.pc-bar');
     if (!uiFormValid(bar)) return;
     const t = $('#pcTarget').value;
-    if (!t) { $('#pcResult').innerHTML = uiEmpty('Chọn một mục tiêu ở trên rồi bấm “Kiểm tra”.'); return; }
     const q = new URLSearchParams({ t });
     [['from', '#pcFrom'], ['to', '#pcTo']].forEach(([k, sel]) => { const v = uiIsoFromLocal($(sel).value); if (v) q.set(k, v); });
     const hash = `#/incidents/prechange?${q}`;

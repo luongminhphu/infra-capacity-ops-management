@@ -230,19 +230,19 @@ def build_compliance_findings(hosts, vms, policy: Policy) -> List[Dict[str, Any]
     for h in host_rows:
         if _finite(h["cpuPct"]) and h["cpuPct"] >= 80:
             findings.append({
-                "severity": "critical" if h["cpuPct"] > 100 else "warning",
+                "severity": "critical" if h["cpuPct"] > 100 else "warning", "level": h["cpuStatus"]["cls"],     # level: the same word as the host card (100 % = CẢNH BÁO)
                 "type": "host_cpu", "typeLabel": "Host CPU sát / vượt ngưỡng",
                 "entity": h.get("host"), "cluster": h.get("cluster"), "vcenterKey": h.get("vcenterKey") or "",
                 "metric": f"CPU overcommit {vn_num(h['cpuOvercommit'], 2)}x (ngưỡng {vn_num(policy.cpu_overcommit_max, 1)}x)",
-                "recommendation": "Overcommit CPU đã vượt ngưỡng cấu hình — cần di dời VM hoặc bổ sung host ngay." if h["cpuPct"] > 100 else "Overcommit CPU đang tiến gần ngưỡng — cân nhắc vMotion VM sang host khác hoặc lên kế hoạch bổ sung năng lực CPU.",
+                "recommendation": "Overcommit CPU đã vượt ngưỡng cấu hình — cần di dời VM hoặc bổ sung host ngay." if h["cpuPct"] > 100 else "Overcommit CPU đã sát ngưỡng — cân nhắc vMotion VM sang host khác hoặc lên kế hoạch bổ sung năng lực CPU.",
             })
         if _finite(h["ramPct"]) and h["ramPct"] >= 80:
             findings.append({
-                "severity": "critical" if h["ramPct"] > 100 else "warning",
+                "severity": "critical" if h["ramPct"] > 100 else "warning", "level": h["ramStatus"]["cls"],     # level: the same word as the host card (100 % = CẢNH BÁO)
                 "type": "host_ram", "typeLabel": "Host RAM sát / vượt ngưỡng",
                 "entity": h.get("host"), "cluster": h.get("cluster"), "vcenterKey": h.get("vcenterKey") or "",
                 "metric": f"RAM overcommit {vn_num(h['ramOvercommit'], 2)}x (ngưỡng {vn_num(policy.ram_overcommit_max, 1)}x)",
-                "recommendation": "Overcommit RAM đã vượt ngưỡng cấu hình — rủi ro cao, cần hành động ngay." if h["ramPct"] > 100 else "Overcommit RAM đang tiến gần ngưỡng — theo dõi sát, cân nhắc bổ sung RAM hoặc cân bằng lại workload.",
+                "recommendation": "Overcommit RAM đã vượt ngưỡng cấu hình — rủi ro cao, cần hành động ngay." if h["ramPct"] > 100 else "Overcommit RAM đã sát ngưỡng — theo dõi sát, cân nhắc bổ sung RAM hoặc cân bằng lại workload.",
             })
 
     for c in cluster_rows:

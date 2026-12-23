@@ -70,7 +70,7 @@
 .feature-row .feature-name{font-weight:var(--fw-medium);}
 .feature-row .feature-desc{color:var(--text-secondary);font-size:var(--fs-caption);line-height:var(--lh-caption);}
 .switch{position:relative;display:inline-block;width:51px;height:31px;flex:0 0 auto;}
-.switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1;}
+.switch input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1;}
 .switch .slider{position:absolute;inset:0;border-radius:31px;background:var(--border-strong);transition:background-color .2s ease;}
 .switch .slider::before{content:"";position:absolute;width:27px;height:27px;left:2px;top:2px;border-radius:50%;background:var(--white);box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .2s ease;}
 .switch input:checked + .slider{background:var(--btn-primary-bg);}
@@ -749,7 +749,7 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* Entity card header: status scoped by a label (Capacity / open events), pill + caption on one line. */
 .en-open{display:inline-flex;align-items:center;gap:var(--space-1);margin-left:var(--space-2);font-size:var(--fs-caption);font-weight:var(--fw-regular);vertical-align:middle;}
 /* Home: domain filter strip (groups of modules with open work + folded "N mục AN TOÀN"); after the inbox on narrow screens. */
-.hm-strip{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-3) var(--space-5);}
+.hm-strip{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-2);}
 .hm-grp{display:flex;flex-direction:column;gap:var(--space-1);min-width:0;}
 .hm-grp-h{white-space:nowrap;font-size:var(--fs-caption);font-weight:var(--fw-medium);color:var(--text-secondary);}
 .hm-chips{display:flex;flex-wrap:wrap;gap:var(--space-1);}
@@ -816,7 +816,7 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 /* Descriptions and hints: no lone word on the last line. */
 .page-desc,.panel-sub,.side-hint,.report-card-desc,.sm-legend,.logo-upload-hint,.hm-lead{text-wrap:pretty;}
 /* Verdict: points past the third fold away. */
-.verdict-more summary{cursor:pointer;color:var(--text-brand);font-size:var(--fs-body-sm);margin-top:var(--space-1);}
+.verdict-more summary{display:inline-flex;align-items:center;cursor:pointer;color:var(--text-brand);font-size:var(--fs-body-sm);margin-top:var(--space-1);}
 /* Sự cố: status views + "Thêm bộ lọc" over the list → detail split; the split meets the panel edge (no frame in a frame). */
 .inc-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4);margin:var(--space-3) 0;}
 .inc-filters .hm-views{flex:0 1 auto;}
@@ -1132,7 +1132,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 
 /* ── Backup (U-02): job cards, schedule at 390 px, night detail, size line ── */
 .bk-job-cards,.bk-sched-det{display:none;}
-.bk-job-cards{list-style:none;margin:0;padding:0;}
+.bk-job-cards ul{list-style:none;margin:0;padding:0;}
 .bk-job-card{padding:var(--space-3) 0;border-top:1px solid var(--border-subtle);}
 .bk-job-card p{margin:var(--space-1) 0 0;overflow-wrap:anywhere;}
 .bk-job-top{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
@@ -1235,6 +1235,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
   .table-stack td{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-3);height:auto;padding:var(--space-1) 0;border:0;white-space:normal;max-width:none;text-align:right;overflow-wrap:anywhere;}
   .table-stack td:first-child{text-align:left;display:block;}
   .table-stack td[data-label]::before{content:attr(data-label);flex:none;color:var(--text-secondary);font-size:var(--fs-caption);text-align:left;}
+  .data-table.table-stack td.wrap{max-width:none;}
   .table-stack td .muted-sub{display:block;}
   .table-stack td .bar{min-width:100px;}
   .table-stack td .bar-label{gap:var(--space-2);white-space:nowrap;}
@@ -1660,7 +1661,6 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 /* Backup → Chẩn đoán lỗi */
 .bkd-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-3);margin-bottom:var(--space-3);}
 .bkd-bar .field{min-width:0;}
-.bkd-headline{margin:var(--space-3) 0;overflow-wrap:anywhere;}
 .bkd-item{border-top:1px solid var(--border);padding:var(--space-2) 0;min-width:0;}
 .bkd-item>summary{cursor:pointer;display:flex;flex-direction:column;gap:var(--space-1);}
 .bkd-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
@@ -1767,6 +1767,7 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .rk-name{margin:0;font-size:var(--fs-h6);}
 .rk-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;}
 .rk-errors{margin:var(--space-3) 0;padding:var(--space-2) var(--space-3);border:1px solid var(--status-crit);border-radius:var(--radius-sm);}
+.rk-errors .link-btn{text-align:start;}
 .rk-errors ul{margin:var(--space-1) 0 0;padding-left:var(--space-4);}
 .rk-body{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4);margin-top:var(--space-3);}
 @container (min-width:1100px){.rk-body{grid-template-columns:minmax(400px,480px) minmax(0,1fr);align-items:start;}}
@@ -2017,7 +2018,7 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 
 
 /* Required fields: the mark comes from the `required` attribute, one place for every form */
-label.field:has(:required)>span:first-of-type::after,.field:has(:required)>label::after{content:" *";color:var(--status-crit);}
+label.field:has(:required)>span:first-of-type::after,.field:has(:required)>label::after,.field:has(:required)>.field-label::after{content:" *";color:var(--status-crit);}
 
 .empty-act{margin-top:var(--space-3);}
 
@@ -2032,7 +2033,7 @@ label.field:has(:required)>span:first-of-type::after,.field:has(:required)>label
 .nav-pins .nav-sub-label{padding-top:var(--space-1);}
 .nav-pin span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 @media (max-width:1023px){.nav-pins{display:none;}}
-@media (max-width:640px){.page-tools{display:none;}}
+@media (max-width:640px){#btnPin{display:none;}}
 
 /* Ctrl K: groups with a label; pages and actions need no type column */
 .pal-sec{padding:var(--space-3) var(--space-2) var(--space-1);font-size:var(--fs-caption);font-weight:600;color:var(--text-secondary);}
@@ -2079,5 +2080,11 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 /* "Giữ" inputs carry a unit after them: the header lines up with the digits, not with the unit. */
 @media (min-width:600px){.ret-table th.ret-h-keep{padding-right:calc(var(--space-3) + 3.95rem);}}
 .ag-table th.ag-c{white-space:nowrap;}
-@media (min-width:600px){#lwCluster,#lwTarget{min-width:15rem;}}
+@media (min-width:600px){.lic-form-5:has(#lwCluster){grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));}}
 @media (max-width:599px){.bkd-wrap .data-table th,.chart-table .data-table th{min-width:6.5rem;}}
+
+/* Guide: the tabs of a menu entry under its heading; the page the reader came from is marked */
+.guide .guide-tabs{list-style:none;padding-left:var(--space-3);border-left:1px solid var(--border);}
+.guide .guide-tabs [aria-current]{font-weight:var(--fw-semibold);}
+@media (max-width:639px){.hm-pick{width:24px;height:24px;margin:0;}.hm-row.has-pick{grid-template-columns:20px 28px minmax(0,1fr) auto;}}
+@media (min-width:1024px){#homeMount .hm-toolbar{flex-wrap:wrap;}#homeMount .hm-toolbar .hm-views{flex:1 1 100%;flex-wrap:nowrap;}#homeMount .hm-split.hm-empty{grid-template-columns:minmax(0,1fr);}}

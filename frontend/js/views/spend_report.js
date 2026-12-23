@@ -125,11 +125,11 @@ function srFiltersHtml() {
       <div class="hm-views" role="group" aria-label="Phạm vi">${[['all', 'Opex + Capex'], ['opex', 'Chỉ Opex'], ['capex', 'Chỉ Capex']].map(([v, t]) =>
         `<button class="hm-view" type="button" data-sr-kind="${v}" aria-pressed="${f.kind === v}">${esc(t)}</button>`).join('')}</div>
       <span class="src-spacer"></span>
-      <button class="btn btn-secondary btn-sm" type="button" data-spend-export="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button>
-      <button class="btn btn-secondary btn-sm" type="button" data-spend-export="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-spend-export="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-spend-export="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
     </div>
     ${spFilterChip(srFilterLabels(f))}
-    <details class="sp-more sr-more"${n ? ' open' : ''}><summary>Bộ lọc${n ? ` <span class="n">${n}</span>` : ''}</summary>
+    <details class="sp-more sr-more"${n ? ' open' : ''}><summary>Lọc thêm${n ? ` <span class="n">${n}</span>` : ''}</summary>
       <p class="panel-sub">Bộ lọc áp dụng ngay khi đổi. Khoảng ngày hết hạn chỉ áp dụng cho Opex (Capex bị loại khi có khoảng ngày).</p>
       <div class="sr-grid">
         ${m.categories.length ? srMs('srCat', 'Loại chi phí', m.categories.map(c => [c.id, c.name]), f.categoryIds) : none('loại chi phí')}

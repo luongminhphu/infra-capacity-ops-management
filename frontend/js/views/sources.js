@@ -66,8 +66,8 @@ function srcRow(it) {
     : '';
   return `<tr class="${it.origin === 'env' && it.replacedByUi ? 'muted-row' : ''}">
     <td><b>${esc(it.name)}</b><span class="muted-sub">${kind} · ${esc(it.key)}</span></td>
-    <td>${esc(it.host)}:${esc(String(it.port))}${it.verifySsl ? '<span class="muted-sub">Kiểm tra TLS</span>' : ''}</td>
-    <td>${srcAuthLabel(it)}${srcExpiryHtml(it)}</td><td>${origin}</td><td class="wrap">${test}</td><td>${toggle}</td><td class="src-actions">${actions}</td></tr>`;
+    <td data-label="Địa chỉ">${esc(it.host)}:${esc(String(it.port))}${it.verifySsl ? '<span class="muted-sub">Kiểm tra TLS</span>' : ''}</td>
+    <td data-label="Xác thực"><span>${srcAuthLabel(it)}${srcExpiryHtml(it)}</span></td><td data-label="Cấu hình từ"><span>${origin}</span></td><td class="wrap" data-label="Trạng thái"><span>${test}</span></td><td data-label="Bật">${toggle}</td><td class="src-actions stack-actions">${actions}</td></tr>`;
 }
 
 async function loadSources() {
@@ -261,9 +261,10 @@ function openSourceDialog(kind, item) {
   $('#srcSdpEvery').value = v.intervalMinutes || '';
   $('#srcGuestAgent').checked = !!v.guestAgent;
   $('#srcDsScan').checked = !!v.datastoreScan;
-  $('#srcVerify').checked = !!v.verifySsl;
+  const verify = item ? !!v.verifySsl : true;      // a new source checks the certificate unless the admin turns it off
+  $('#srcVerify').checked = verify;
   $('#srcCaPem').value = v.caPem || '';
-  $('.src-ca').classList.toggle('hidden', !v.verifySsl);
+  $('.src-ca').classList.toggle('hidden', !verify);
   $('#srcDemo').checked = !!v.demo;
   srcState.keyTyped = false;
   srcHostRequired();
@@ -297,6 +298,14 @@ function bindSourcesPanel() {
   if (!panel || panel.dataset.bound) return;
   panel.dataset.bound = '1';
   ['#srcPassword', '#srcApiKey', '#srcExpires'].forEach(id => $(id).addEventListener('input', srcExpiresNote));
+  panel.addEventListener('keydown', e => {      // "Thêm nguồn": arrow keys, like the other menus
+    const menu = e.target.closest('.src-add-menu');
+    if (!menu || !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    menu.open = true;
+    const its = [...menu.querySelectorAll('[data-src-add]')], i = its.indexOf(document.activeElement);
+    its[e.key === 'ArrowDown' ? (i + 1) % its.length : (i <= 0 ? its.length : i) - 1].focus();
+  });
   panel.addEventListener('click', async e => {
     const orphan = e.target.closest('[data-orphan]');
     if (orphan) { const [family, ...k] = orphan.dataset.orphan.split('|'); purgeOrphanDialog(family, k.join('|')); return; }
@@ -313,7 +322,7 @@ function bindSourcesPanel() {
     const del = e.target.closest('[data-src-del]');
     if (del) {
       const it = srcState.items.find(i => i.id === Number(del.dataset.srcDel));
-      if (!it || !await uiConfirm(`Xoá kết nối "${it.name}"? Dữ liệu lịch sử đã thu thập vẫn được giữ.`, { okLabel: 'Xoá kết nối' })) return;
+      if (!it || !await uiConfirm(`Xoá kết nối "${it.name}"? Dữ liệu lịch sử vẫn giữ, nhưng mật khẩu / API key mất: muốn đồng bộ lại phải khai từ đầu. Chỉ dừng tạm thì tắt công tắc Bật.`, { okLabel: 'Xoá kết nối' })) return;
       try { await api.sources.deleteSource(it.id); srcSetStatus(`Đã xoá ${it.name}.`); afterSourcesChanged(); }
       catch (err) { srcSetStatus(err.message, true); }
     }

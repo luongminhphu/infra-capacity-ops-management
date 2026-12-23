@@ -279,7 +279,7 @@ const PATH_ALIASES = {
   'assets/dc': 'dc-assets', 'assets/racks': 'assets-racks', 'health/servers': 'hardware',
 };
 
-const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]; if (typeof fn === 'function') fn(...args); };
+const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]; if (typeof fn === 'function') return fn(...args); console.error(`No page renderer window.${name}`); };
 
 /* Lazy modules: scripts fetched the first time a page of the module is opened (or a function of it is
    needed — uiRequire('spend').then(...)). Their fingerprints (?h=) come with this script's tag (main.py _index_page);

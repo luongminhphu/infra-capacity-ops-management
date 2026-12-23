@@ -107,6 +107,7 @@ function retDrawChart(a) {
 const retAlertDirty = () => $$('[data-al]').filter(i => (i.value === '' ? null : Number(i.value)) !== retState.alerts.settings[i.dataset.al]);
 
 async function retAlertSave() {
+  if (retDirty().length && !await uiConfirmDiscard()) return;      // the table above is drawn again too
   const body = {};
   retAlertDirty().forEach(i => { body[i.dataset.al] = i.value === '' ? null : Number(i.value); });
   try {
@@ -156,6 +157,7 @@ async function retSave() {
 }
 
 async function retRun() {
+  if (!await uiMayLeave()) return;
   if (!await uiConfirm('Dọn ngay mọi loại dữ liệu quá hạn? Dữ liệu đã xoá không khôi phục được.', { okLabel: 'Dọn ngay' })) return;
   const btn = $('#retRun'), msg = '#retMsg';
   btn.disabled = true;

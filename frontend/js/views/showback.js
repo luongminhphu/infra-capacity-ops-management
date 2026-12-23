@@ -121,8 +121,8 @@ function sbRender(mount) {
       <p class="panel-sub">Showback: tài nguyên đang cấp × đơn giá nội bộ của năm tài chính, đồng / tháng, chưa VAT — để owner thấy chi phí, không thu tiền.
         VM tắt chỉ tính disk và backup; license Windows tính cho VM đang bật.</p></div>
       <div class="panel-toolbar"><label class="field"><span>Năm tài chính</span><select data-sb-year>${years.map(y => `<option${y === d.year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
-        <button class="btn btn-secondary btn-sm" type="button" data-sb-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-sb-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button></div></div>
+        <button class="btn btn-secondary btn-sm" type="button" data-sb-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-sb-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div></div>
       ${verdict}${priced}</section>
     ${pricedAfter}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Đơn giá nội bộ năm ${esc(d.year)}</div>
@@ -194,11 +194,15 @@ const RC_NEXT = { decommission: 'Xác nhận với owner rồi thu hồi VM tắ
   empty_datastore: 'Kiểm replica, content library, ISO rồi mới gỡ datastore.', orphan_vmdk: 'Đối chiếu đường dẫn file trên vCenter trước khi xoá VMDK.',
   orphan_snapshot: 'Đối chiếu đường dẫn file trên vCenter trước khi xoá file delta.', unregistered_vm: 'Hỏi chủ cũ trước khi xoá thư mục VM chưa đăng ký.',
   idle_license: 'Rà soát license chưa dùng trước kỳ gia hạn.' };
+/* Groups in the order to work through them: most money first, without prices the most items. The verdict and the table share it. */
+function rcKindOrder(d, noPrice) {
+  const size = (k) => (noPrice ? k.count : k.saving || 0);
+  return Object.entries(d.byKind).filter(([, k]) => k.count).sort((a, b) => size(b[1]) - size(a[1]) || b[1].count - a[1].count);
+}
 function rcVerdict(d, noPrice) {
   const priceLink = '<a href="#/owners/showback" data-nav-link="systems-showback">Nhập đơn giá ở Chi phí theo hệ thống</a> (quyền Chi phí admin)';
   if (!d.total.count) return uiVerdict('ok', `Đơn giá năm ${d.year}`, 'Không có đề xuất dọn rác.', [], 'Kết luận dọn rác', d.pricesMissing ? priceLink : '');
-  const size = (k) => (noPrice ? k.count : k.saving || 0);
-  const [top, g] = Object.entries(d.byKind).filter(([, k]) => k.count).sort((a, b) => size(b[1]) - size(a[1]) || b[1].count - a[1].count)[0];
+  const [top, g] = rcKindOrder(d, noPrice)[0];
   const money = noPrice ? `chưa có đơn giá showback năm ${d.year} nên chưa tính được tiền` : `tiết kiệm được ${sbMoney(d.total.saving)} mỗi tháng`;
   return uiVerdict('warn', `Đơn giá năm ${d.year}`, `${fmtInt(d.total.count)} đề xuất dọn rác, ${money}.`,
     [`Nhóm lớn nhất: ${g.label} (${fmtInt(g.count)} đề xuất${noPrice || !g.saving ? '' : `, ${sbMoney(g.saving)} mỗi tháng`}).`, `Làm trước: ${RC_NEXT[top] || 'xác nhận với owner.'}`],
@@ -253,25 +257,26 @@ async function renderReclaimView() {
   mount.innerHTML = uiLoading();
   let d;
   try { d = await api.showback.reclaim(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
-  const list = rcState.kind ? d.items.filter(r => r.kind === rcState.kind) : d.items;
   const noPrice = d.pricesMissing && !d.total.saving;      // a year with only backup / Windows prices still has money to show
-  const money = (v) => (noPrice ? '—' : sbMoney(v));
+  const order = rcKindOrder(d, noPrice).map(([k]) => k);
+  const list = rcState.kind ? d.items.filter(r => r.kind === rcState.kind) : noPrice ? [...d.items].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)) : d.items;
   const rcSystem = (r) => (r.system ? `${r.system.code} ${r.system.name}` : r.object ? 'hạ tầng' : 'chưa gán hệ thống');
   const rows = list.slice(0, 1000).map(r => { const ds = r.object === 'datastore'; return `<tr><td class="rc-kind">${uiTag(r.kindLabel)}${r.code ? `<span class="muted-sub mono">${esc(r.code)}</span>` : ''}</td>
       <td data-label="Đối tượng">${ds ? `${uiDsLink(r.vm)}<span class="muted-sub">datastore · ${esc(r.vcenterKey || '')}</span>`
         : r.object ? `<span${r.object === 'file' ? ' class="mono rc-path"' : ''}>${esc(r.vm)}</span><span class="muted-sub">${r.object === 'license' ? 'license vSphere' : esc(r.object)} · ${esc(r.vcenterKey || '')}</span>`
         : `${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span>`}</td>
       <td data-label="Hệ thống · owner">${r.system ? `${uiSystemLink(r.system.id, `${r.system.code} ${r.system.name}`)}<span class="muted-sub">${esc(r.system.ownerEmail || 'chưa có owner')}</span>` : `<span class="muted-sub">${rcSystem(r)}</span>`}</td>
-      <td class="wrap rc-why" data-label="Lý do">${esc(r.reason || '')}${r.vcpuAfter ? ` → ${esc(r.vcpuAfter)} vCPU` : ''}</td><td class="num" data-label="Tiết kiệm / tháng">${r.object ? '—' : money(r.saving)}</td></tr>`; }).join('');
+      <td class="wrap rc-why" data-label="Lý do">${esc(r.reason || '')}${r.vcpuAfter ? ` → ${esc(r.vcpuAfter)} vCPU` : ''}</td>${noPrice ? '' : `<td class="num" data-label="Tiết kiệm / tháng">${r.object ? '—' : sbMoney(r.saving)}</td>`}</tr>`; }).join('');
   const sys = d.bySystem.slice(0, 10).map(g => `<tr><td>${uiSystemLink(g.systemId, g.system)}<span class="muted-sub">${esc(g.owner || '')}</span></td>
-      <td class="num">${fmtInt(g.count)}</td><td class="num">${money(g.saving)}</td></tr>`).join('');
+      <td class="num">${fmtInt(g.count)}</td>${noPrice ? '' : `<td class="num">${sbMoney(g.saving)}</td>`}</tr>`).join('');
+  const infraOnly = d.items.filter(r => r.object).length;
   const fileKinds = Object.values(d.byKind).filter(k => k.object === 'file');
   const files = { count: fileKinds.reduce((n, k) => n + k.count, 0), gb: fileKinds.reduce((n, k) => n + k.sizeGb, 0) };
   const scan = (d.scan || []).map(c => `<tr><td>${esc(c.name || c.key)}</td><td class="num">${fmtInt(c.ok)}</td><td class="num">${fmtInt(c.error)}</td>
       <td class="num">${fmtInt(c.skipped)}</td><td class="num">${fmtInt(c.noPermission)}</td><td class="num">${fmtInt(c.skippedDirs)}</td><td>${uiDateTime(c.lastScanAt)}</td><td class="wrap">${esc(c.note || '')}</td></tr>`).join('');
   const denied = (d.scan || []).filter(c => c.noPermission);
   const calc = 'VM tắt lâu / không dùng: toàn bộ chi phí VM; vCPU thừa: phần vCPU vượt mức đủ dùng (tối thiểu 2); snapshot cũ hơn 7 ngày: dung lượng × đơn giá disk; datastore không còn VM: chỉ là ứng viên, không gắn tiền — kiểm replica, content library, ISO trước khi gỡ; file mồ côi (VMDK, delta snapshot, thư mục VM chưa đăng ký): ICO chỉ liệt kê, không xoá; cỡ là tối đa với đĩa thin; chỉ hiện sau 2 lượt quét liên tiếp.';
-  const filtered = uiNoMatchRow(5, d.items.length, 'data-rc-clear', 'đề xuất', 'Không có đề xuất.');
+  const filtered = uiNoMatchRow(noPrice ? 4 : 5, d.items.length, 'data-rc-clear', 'đề xuất', 'Không có đề xuất.');
   const scanOpen = denied.length > 0 || (d.scan || []).some(c => c.error);
   mount.innerHTML = `${rcVerdict(d, noPrice)}
     ${uiKpiStrip([noPrice ? { label: 'Đề xuất', value: fmtInt(d.total.count), sub: 'chưa có đơn giá để tính tiền' }
@@ -285,16 +290,16 @@ async function renderReclaimView() {
       <div class="panel-toolbar"><select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
         ${uiXlsxButton('data-rc-xlsx', list.length)}</div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Đề xuất dọn rác"><table class="data-table table-stack rc-table">
-        <thead><tr><th>Đề xuất</th><th>Đối tượng</th><th>Hệ thống · owner</th><th>Lý do</th><th class="num">Tiết kiệm / tháng</th></tr></thead>
+        <thead><tr><th>Đề xuất</th><th>Đối tượng</th><th>Hệ thống · owner</th><th>Lý do</th>${noPrice ? '' : '<th class="num">Tiết kiệm / tháng</th>'}</tr></thead>
         <tbody>${rows || filtered}</tbody></table></div>
       ${list.length > 1000 ? uiNote(`Đang hiện 1.000 / ${fmtInt(list.length)} dòng lớn nhất — tải Excel để xem đủ.`) : ''}</section>
     ${rcCleanedHtml(d.cleaned)}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div>
-      <p class="panel-sub">Gửi owner xác nhận ở kỳ rà soát; VM chưa gán hệ thống cần gán owner trước.</p></div>
-      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-rc-dl><i data-lucide="sheet"></i>Báo cáo Excel</button></div></div>
+      <p class="panel-sub">Gửi owner xác nhận ở kỳ rà soát; VM chưa gán hệ thống cần gán owner trước.${infraOnly ? ` ${fmtInt(infraOnly)} đề xuất về datastore, file hoặc license không thuộc hệ thống nào nên không nằm ở bảng này.` : ''}</p></div>
+      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-rc-dl><i data-lucide="sheet"></i>Xuất Excel</button></div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Tiết kiệm theo hệ thống"><table class="data-table">
-        <thead><tr><th>Hệ thống</th><th class="num">Đề xuất</th><th class="num">Tiết kiệm / tháng</th></tr></thead>
-        <tbody>${sys || uiEmptyRow(3, 'Không có đề xuất thu hồi.')}</tbody></table></div></section>
+        <thead><tr><th>Hệ thống</th><th class="num">Đề xuất</th>${noPrice ? '' : '<th class="num">Tiết kiệm / tháng</th>'}</tr></thead>
+        <tbody>${sys || uiEmptyRow(noPrice ? 2 : 3, 'Không có đề xuất thu hồi.')}</tbody></table></div></section>
     ${scan ? `<details class="panel"${scanOpen || rcState.scanning || rcState.scanMsg ? ' open' : ''}><summary class="panel-title">Quét datastore</summary><div class="panel-head"><div>
       <p class="panel-sub">Mỗi vòng quét một datastore mỗi vCenter; file chỉ hiện sau 2 lượt quét liên tiếp. Thư mục bỏ qua: có đĩa nhưng có dấu hiệu máy khác đang dùng (file mới, swap, khoá).</p>
       <p class="muted-sub" id="rcScanMsg" role="status"></p></div>

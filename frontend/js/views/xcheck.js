@@ -183,9 +183,9 @@ function xcVerdict(k, ownerScope) {
   const infoPt = info ? [`${fmtInt(info)} mục thông tin.`] : [], ownPt = ownerScope ? ['Số trong khối này là toàn tổ chức, không theo bộ lọc Owner.'] : [];
   if (lv === 'ok') return uiVerdict('ok', meta, 'Các nguồn khớp nhau, không có phát hiện đối soát nào ở mức theo dõi trở lên.', [...infoPt, ...ownPt], 'Kết luận đối soát');
   const points = [...(k.topRule ? [`Nhiều nhất: ${k.topRule.label} (${fmtInt(k.topRule.count)} mục) — lọc ở tab Phát hiện.`] : []),
-    ...(k.ipConflicts ? [`${fmtInt(k.ipConflicts)} IP đang trùng giữa các máy (quy tắc I01).`] : []), ...infoPt, ...ownPt];
+    ...(k.ipConflicts ? [`${fmtInt(k.ipConflicts)} IP đang trùng giữa các máy (quy tắc I01).`] : []), ...ownPt];
   const hi = k.findingsCrit + k.findingsBad;
-  return uiVerdict(lv, meta, `${fmtInt(k.findingsOpen - info)} phát hiện đối soát đang mở${hi ? `, ${fmtInt(hi)} ở mức cảnh báo trở lên` : ''}.`, points, 'Kết luận đối soát');
+  return uiVerdict(lv, meta, `${fmtInt(k.findingsOpen)} phát hiện đối soát đang mở: ${[hi ? `${fmtInt(hi)} cảnh báo trở lên` : '', k.findingsWarn ? `${fmtInt(k.findingsWarn)} theo dõi` : '', info ? `${fmtInt(info)} thông tin` : ''].filter(Boolean).join(', ')}.`, points, 'Kết luận đối soát');
 }
 
 /* Findings tab as filtered on screen. The server Excel (matrix + open findings) follows q / level / rule / missing but not the state select or "chỉ mục cần xử lý". */
@@ -231,8 +231,8 @@ function xcDraw(mount, dev, fnd) {
   // verdict → the list card → KPI (a phone shows the list right under the sentence)
   mount.innerHTML = `${dev.ownerScope ? uiNote(dev.ownerScope) : ''}
     ${uiListPage({ verdict: xcVerdict(k, dev.ownerScope), title: 'Đối soát dữ liệu', sub: 'Các nguồn có khớp nhau theo serial, IP và sổ tài sản không. Mã đối soát giữ nguyên giữa các vòng đồng bộ.',
-      actions: `<button class="btn btn-secondary btn-sm" type="button" data-xc-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
-          <button class="btn btn-ghost btn-sm" type="button" data-xc-dl="xlsx"><i data-lucide="sheet"></i>Excel</button>`, bar, split })}
+      actions: `<button class="btn btn-secondary btn-sm" type="button" data-xc-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-xc-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>`, bar, split })}
     ${uiKpiStrip([
       { label: 'Thiết bị', value: uiNumber(k.devices), sub: `${uiNumber(k.running)} đang chạy` },
       { label: 'Đủ 3 mảnh', value: k.completePct == null ? '—' : `${uiNumber(k.completePct)} %`,

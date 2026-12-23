@@ -87,7 +87,7 @@ function renderLicAssess() {
         <div class="panel-toolbar">
           ${st.viewingSnapshot || !uiIsAdmin() ? '' : '<button class="btn btn-primary btn-sm" data-lic-action="snap-save" type="button">Lưu ảnh chụp</button>'}
           <button class="btn btn-secondary btn-sm" data-lic-action="export-pdf" type="button" title="Tóm tắt: kết luận, quyết định đề nghị, tổng quan license theo cluster">Báo cáo PDF tóm tắt</button>
-          <button class="btn btn-secondary btn-sm" data-lic-action="export-assess" type="button">Báo cáo Excel</button>
+          <button class="btn btn-secondary btn-sm" data-lic-action="export-assess" type="button">Xuất Excel</button>
         </div>
       </div>
       <div class="table-scroll"><table class="data-table lic-table">

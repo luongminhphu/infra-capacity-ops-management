@@ -1193,7 +1193,7 @@ function rvResultsHtml(s) {
       <div class="sp-dl-item"><dt>Đã leo thang</dt><dd>${fmtInt(t.escalated)} VM</dd></div>
       <div class="sp-dl-item"><dt>Thu hồi đã xác minh</dt><dd>${fmtInt(t.verified)} VM</dd></div></dl>
     <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-rv-dl="pdf"><i data-lucide="file-text"></i>PDF VM theo hệ thống</button>
-      <button class="btn btn-ghost btn-sm" type="button" data-rv-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div>
+      <button class="btn btn-ghost btn-sm" type="button" data-rv-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div>
     ${undecided.length ? `<div class="sp-h">${closed ? 'Chờ team hạ tầng xác nhận' : 'VM chưa có quyết định'} (${fmtInt(undecided.length)})</div>
       <div class="form-grid-aligned dc-form">
         <label class="field"><span>Quyết định thay owner</span><select id="rvInfraDec">${opt('', '— Chọn —')}${opt('keep', 'Còn dùng')}${opt('not_mine', 'Không xác định được owner')}</select></label>

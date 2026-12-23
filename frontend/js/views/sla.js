@@ -51,7 +51,7 @@ async function renderMaintenanceView() {
   mount.innerHTML = `${d.canManage ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Khai cửa sổ bảo trì</div>
       <p class="panel-sub">Trong khung giờ này, cảnh báo của đối tượng trong phạm vi được giữ nguyên (không gửi mới, không báo “Đã hết”); sự cố vẫn ghi lại nhưng không tính vào SLA.</p>
       <form class="mw-form" id="mwForm" novalidate>
-        <label class="field"><span>Tên</span><input id="mwTitle" maxlength="255" required placeholder="Nâng firmware cụm PROD-A"></label>
+        <label class="field"><span>Tên</span><input id="mwTitle" maxlength="255" required placeholder="Vd: nâng firmware"></label>
         <label class="field"><span>Phạm vi</span><select id="mwScope">${Object.entries(MW_SCOPE).map(([k, t]) => `<option value="${k}"${k === 'system' ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
         <label class="field" id="mwSysF"><span>Hệ thống</span><select id="mwSys" required>${systems.map(s => `<option value="${esc(s.id)}">${esc(s.code)} — ${esc(s.name)}</option>`).join('')}</select></label>
         <label class="field hidden" id="mwCiF"><span>Mã CI</span><input id="mwCi" type="number" min="1" placeholder="số ở địa chỉ thẻ đối tượng"></label>

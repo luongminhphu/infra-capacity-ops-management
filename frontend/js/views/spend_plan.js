@@ -300,9 +300,9 @@ function bpLineForm(l) {
     : `<div class="insight-box">${esc(BP_SOURCE[l.source])} ${esc(l.sourceCode || '')}: hiện tại ${spMoney(l.baseNet)} trước VAT${l.terms > 1 ? ` (${esc(l.terms)} kỳ)` : ''}. Để trống “Số tiền kế hoạch” để tính theo % tăng.</div>`;
   return `${fixed}<div class="src-grid">
     ${isNew ? `<label class="field"><span>Loại</span><select id="bpKind">${spOpt('opex', 'Opex (chi phí vận hành)', v.kind)}${spOpt('capex', 'Capex (đầu tư)', v.kind)}</select></label>
-      <label class="field"><span>Nội dung *</span><input id="bpTitle" maxlength="255" value="${esc(v.title || '')}" placeholder="vd: Dịch vụ SOC 24/7"></label>
-      <label class="field"><span>Loại chi phí *</span><select id="bpCat">${spOpt('', '— Chọn —', '')}${m.categories.map(c => spOpt(c.id, c.name, v.categoryId)).join('')}</select></label>
-      <label class="field"><span>Số tiền ước tính (trước VAT) *</span><input id="bpBase" type="number" data-money min="0" step="1000" value="${esc(v.baseNet ?? '')}"></label>` : ''}
+      <label class="field"><span>Nội dung</span><input required id="bpTitle" maxlength="255" value="${esc(v.title || '')}" placeholder="vd: Dịch vụ SOC 24/7"></label>
+      <label class="field"><span>Loại chi phí</span><select required id="bpCat">${spOpt('', '— Chọn —', '')}${m.categories.map(c => spOpt(c.id, c.name, v.categoryId)).join('')}</select></label>
+      <label class="field"><span>Số tiền ước tính (trước VAT)</span><input required id="bpBase" type="number" data-money min="0" step="1000" value="${esc(v.baseNet ?? '')}"></label>` : ''}
     <label class="field"><span>Nhà cung cấp</span><select id="bpVendor">${spOpt('', '— Chưa xác định —', '')}${m.vendors.map(x => spOpt(x.id, x.name, v.vendorId)).join('')}</select></label>
     <label class="field"><span>Trung tâm chi phí</span><select id="bpCc">${spOpt('', '—', '')}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, v.costCenterId)).join('')}</select></label>
     <label class="field"><span>Ngày bắt đầu / thanh toán</span><input id="bpStart" data-date value="${esc(v.startDate || '')}" min="${esc(bpState.plan.fiscalRange[0])}" max="${esc(bpState.plan.fiscalRange[1])}"></label>
@@ -320,7 +320,7 @@ function bpFormData(isNew) {
   const d = { vendorId: g('#bpVendor') || null, costCenterId: g('#bpCc') || null, startDate: g('#bpStart') || null, vatPct: g('#bpVat'),
     upliftPct: g('#bpUplift') === '' ? null : g('#bpUplift'), amountNet: g('#bpAmount') === '' ? null : g('#bpAmount'),
     priority: g('#bpPrio'), included: g('#bpInc') === '1', note: g('#bpNote') };
-  if (isNew) Object.assign(d, { kind: g('#bpKind'), title: g('#bpTitle'), categoryId: g('#bpCat'), baseNet: g('#bpBase') || 0 });
+  if (isNew) Object.assign(d, { kind: g('#bpKind'), title: g('#bpTitle'), categoryId: g('#bpCat'), baseNet: g('#bpBase') });
   return d;
 }
 

@@ -38,7 +38,7 @@ def test_brief_healthy_uses_new_wording():
     assert b["headline"] == "Hạ tầng ổn định, còn chỗ. Kỳ này chưa cần mua thêm máy chủ."
     assert b["recommendations"][0]["title"] == "Còn chỗ, chưa cần mua thêm máy chủ"
     assert b["decision_line"] == "Kỳ này không có đề xuất cần cho ý kiến. Việc còn lại do chủ hệ thống từng cụm xử lý."
-    assert b["points"][0].startswith("Trạng thái: AN TOÀN. CPU dùng ") and b["points"][0].endswith("giới hạn cho phép.")
+    assert b["points"][0].startswith("Capacity: AN TOÀN. CPU dùng ") and b["points"][0].endswith("giới hạn cho phép.")
     assert "{" not in "".join(_texts(b))
 
 

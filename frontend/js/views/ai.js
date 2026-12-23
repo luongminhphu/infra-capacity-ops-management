@@ -72,7 +72,7 @@ async function renderAiSettings(force) {
         <td class="num">${esc(r.inputTokens ?? '—')} / ${esc(r.outputTokens ?? '—')}</td><td class="num">${esc(aiUsd(r.costUsd))}</td><td class="wrap">${esc(r.message || '')}</td></tr>`).join('') || `<tr><td colspan="8">${uiEmpty('Chưa có lượt gọi AI.')}</td></tr>`}
       </tbody></table></div></details>`;
   $('#aiProv').onchange = (e) => $$('[data-ai-task]').forEach(c => { c.disabled = e.target.value === 'none'; });
-  const msg = (t, ok) => uiSetStatus('#aiMsg', t, ok ? 'ok' : 'error');
+  const msg = (t, ok) => uiSetStatus('#aiMsg', t, ok ? 'ok' : 'error', { saved: false });
   $('#aiSave2').onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true;
     const tasks = {};

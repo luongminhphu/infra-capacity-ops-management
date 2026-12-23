@@ -126,9 +126,9 @@ function renderBackupHead() {
       </div>
       ${st.sub === 'diagnose' ? '' : `<div class="panel-toolbar">
         ${uiIsAdmin() && st.server !== 'all' ? `<button class="btn btn-secondary btn-sm" id="bkSync" type="button"><i data-lucide="refresh-cw"></i>Đồng bộ ${esc(st.server)}</button>` : ''}
-        <button class="btn btn-secondary btn-sm" id="bkXlsx" type="button"><i data-lucide="sheet"></i>Báo cáo Excel</button>
-        <button class="btn btn-secondary btn-sm" id="bkPdfTech" type="button"><i data-lucide="file-text"></i>Báo cáo PDF kỹ thuật</button>
-        <button class="btn btn-secondary btn-sm" id="bkPdf" type="button"><i data-lucide="file-text"></i>Báo cáo PDF điều hành</button>
+        <button class="btn btn-secondary btn-sm" id="bkXlsx" type="button"><i data-lucide="sheet"></i>Xuất Excel</button>
+        <button class="btn btn-secondary btn-sm" id="bkPdfTech" type="button"><i data-lucide="file-text"></i>Xuất PDF kỹ thuật</button>
+        <button class="btn btn-secondary btn-sm" id="bkPdf" type="button"><i data-lucide="file-text"></i>Xuất PDF điều hành</button>
       </div>`}
     </div>
     <p class="logo-upload-hint hidden" id="bkStatus" role="status" aria-live="polite"></p>`;
@@ -443,11 +443,12 @@ function bkJobsList() {
       <div class="bk-job-top">${bkPill(BK_OUTCOME[r.outcome].cls, BK_OUTCOME[r.outcome].label)}<span>${bkClientLink(r.clientName)}</span><span class="mono">${esc(r.ip || '—')}</span></div>
       <p class="bk-job-err">${code(r)}${r.group ? `<span class="muted-sub">${esc(r.group)}</span>` : ''}</p>
       <p class="muted-sub">${esc(r.policyName || '—')}${r.jobType ? ` · ${esc(r.jobType)}` : ''}${r.scheduleLabel ? ` · ${esc(r.scheduleLabel)}` : ''}</p>
-      <p class="muted-sub">${bkDate(r.startTime)} · ${r.elapsedSec ? bkNum(r.elapsedSec / 60, 0) + ' ph' : '—'} · ${bkNum((r.kbytes || 0) / 1048576, 2)} GB · job ${esc(String(r.jobId))}</p></li>`).join('');
+      <p class="muted-sub">${bkDate(r.startTime)} · ${r.elapsedSec ? bkNum(r.elapsedSec / 60, 0) + ' ph' : '—'} · ${bkNum((r.kbytes || 0) / 1048576, 2)} GB · job ${esc(String(r.jobId))}</p></li>`), first = 20;      // phone: the rest on demand, 100 cards are 19 screens
   return `<div class="table-scroll bk-job-table"><table class="data-table"><thead><tr><th>Job ID</th><th>Loại</th><th>Client</th><th>IP</th><th>Policy / lịch</th><th>Bắt đầu</th><th class="num">Thời lượng</th><th class="num">GB</th><th>Kết quả</th><th>Mã · mô tả</th></tr></thead>
       <tbody>${rows || `<tr><td colspan="10">${none}</td></tr>`}</tbody></table></div>
-    <ul class="bk-job-cards" aria-label="Job backup">${cards || `<li>${none}</li>`}</ul>
-    <div class="row-count">${j.rows.length < j.total ? `Hiển thị ${j.rows.length} / ` : ''}${bkNum(j.total)} job. Nút Xuất Excel ở thanh lọc tải đủ các job đang lọc.</div>
+    <div class="bk-job-cards"><ul aria-label="Job backup">${cards.slice(0, first).join('') || `<li>${none}</li>`}</ul>${cards.length > first
+      ? `<details class="hm-ev-more"><summary>Xem thêm ${uiNumber(cards.length - first)} job</summary><ul>${cards.slice(first).join('')}</ul></details>` : ''}</div>
+    <div class="row-count">${j.rows.length < j.total ? `Hiển thị ${j.rows.length} / ` : ''}${bkNum(j.total)} job. Nút Xuất danh sách ở thanh lọc tải đủ các job đang lọc.</div>
     ${bkProbeBox()}`;
 }
 
@@ -552,19 +553,19 @@ function bkCoverage(s) {
 }
 
 function bkStorage(s) {
-  const pools = (s.storage || []).map(p => `<tr><td><b>${esc(p.name)}</b><span class="muted-sub">${esc(p.nbuKey)}</span></td><td data-label="Loại">${esc(p.type || '—')}</td><td data-label="Trạng thái">${esc(p.state || '—')}</td>
+  const pools = (s.storage || []).map(p => `<tr><td><b>${esc(p.name)}</b><span class="muted-sub">${esc(p.nbuKey)}</span></td><td data-label="Đánh giá">${bkLevel(p.status, p.levelReason)}</td><td data-label="Loại">${esc(p.type || '—')}</td><td data-label="Trạng thái">${esc(p.state || '—')}</td>
     <td class="num" data-label="Tổng (TB)">${bkNum(p.totalTB, 1)}</td><td class="num" data-label="Đã dùng">${bkNum(p.usedTB, 1)}</td><td class="num" data-label="Còn trống">${bkNum(p.freeTB, 1)}</td>
     <td style="min-width:120px;" data-label="% dùng"><div class="bar"><span style="width:${Math.min(100, p.usedPct || 0)}%;background:var(--chart-s1)"></span></div><div class="bar-label"><span>${bkPct(p.usedPct)}</span><span>Ngưỡng dừng ghi ${bkNum(p.highWaterPct)}\u00a0%</span></div></td>
     <td class="num" data-label="TB/ngày">${p.growthTBPerDay !== null && p.growthTBPerDay !== undefined ? (p.growthTBPerDay >= 0 ? '+' : '') + bkNum(p.growthTBPerDay, 2) : '—'}</td>
-    <td class="num wrap" data-label="Ngày tới ngưỡng dừng ghi">${bkFillTwo(p.fill, 'Hwm', bkFillSource(p.fill) && 'catalog')}</td><td class="num wrap" data-label="Đầy (100 %) sau">${bkFillTwo(p.fill, 'Full')}</td><td data-label="Đánh giá">${bkLevel(p.status, p.levelReason)}</td></tr>`).join('');
+    <td class="num wrap" data-label="Ngày tới ngưỡng dừng ghi">${bkFillTwo(p.fill, 'Hwm', bkFillSource(p.fill) && 'catalog')}</td><td class="num wrap" data-label="Đầy (100 %) sau">${bkFillTwo(p.fill, 'Full')}</td></tr>`).join('');
   const pols = (s.policies || []).map(p => `<tr><td><b>${esc(p.name)}</b><span class="muted-sub">${esc(p.nbuKey)}</span></td><td data-label="Loại">${esc(p.policyType || '—')}</td>
     <td data-label="Hoạt động">${p.active === true ? 'Bật' : p.active === false ? 'Tắt' : '—'}</td><td class="num" data-label="Client">${bkNum(p.clients)}</td><td data-label="Storage">${esc(p.storage || '—')}</td>
     <td class="wrap" data-label="Lịch (retention)">${esc(p.schedules || '—')}</td><td data-label="Chạy gần nhất">${bkDate(p.lastRunAt)}</td><td class="num" data-label="Job">${bkNum(p.jobs)}</td><td class="num" data-label="Lỗi">${p.failed ? `<b class="tone-crit">${p.failed}</b>` : 0}</td>
     <td class="num" data-label="Tỷ lệ">${bkPct(p.successRate)}</td><td data-label="Đánh giá">${bkLevel(p.status, p.statusLabel)}</td></tr>`).join('');
   return `
     <section class="table-card">
-      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Disk pool</div><p class="panel-sub">Cảnh báo từ ${bkNum(s.thresholds.storage_warn_pct)}\u00a0%, nghiêm trọng từ ${bkNum(s.thresholds.storage_crit_pct)}\u00a0% hoặc khi dự kiến chạm ngưỡng dừng ghi (high-water) trong ${s.thresholds.storage_days_warn} ngày theo xu hướng 30 ngày.</p></div></div>
-      <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Disk pool</th><th>Loại</th><th>Trạng thái</th><th class="num">Tổng (TB)</th><th class="num">Đã dùng</th><th class="num">Còn trống</th><th>% dùng</th><th class="num">TB/ngày</th><th class="num">Ngày tới ngưỡng dừng ghi</th><th class="num">Đầy (100 %) sau</th><th>Đánh giá</th></tr></thead>
+      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Disk pool</div><p class="panel-sub">Cảnh báo từ ${bkNum(s.thresholds.storage_warn_pct)}\u00a0%, vượt ngưỡng từ ${bkNum(s.thresholds.storage_crit_pct)}\u00a0% hoặc khi dự kiến chạm ngưỡng dừng ghi (high-water) trong ${s.thresholds.storage_days_warn} ngày theo xu hướng 30 ngày.</p></div></div>
+      <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Disk pool</th><th>Đánh giá</th><th>Loại</th><th>Trạng thái</th><th class="num">Tổng (TB)</th><th class="num">Đã dùng</th><th class="num">Còn trống</th><th>% dùng</th><th class="num">TB/ngày</th><th class="num">Ngày tới ngưỡng dừng ghi</th><th class="num">Đầy (100 %) sau</th></tr></thead>
       <tbody>${pools || uiEmptyRow(11, 'Chưa có dữ liệu disk pool (cần quyền xem Storage).')}</tbody></table></div>
       <div class="chart-wrap" style="margin-top:var(--space-4);min-height:240px;"><canvas id="bkChartStorage" role="img" aria-label="Dung lượng đã dùng của từng disk pool"></canvas></div>
     </section>
@@ -634,8 +635,8 @@ function bkOffForm(d) {
     ${num('bkOffGrowth', 'Tăng trưởng dữ liệu (%/năm)', o.growth, 'min="-50" max="200" placeholder="Theo xu hướng"', 'Để trống thì theo xu hướng của kho.')}
   </div>
   <div class="panel-toolbar"><button class="btn btn-primary btn-sm" type="button" data-bk-off-run><i data-lucide="calculator"></i>Tính</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="pdf"><i data-lucide="file-text"></i>Báo cáo PDF kỹ thuật</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button></div>`;
+    <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="pdf"><i data-lucide="file-text"></i>Xuất PDF kỹ thuật</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-bk-off-export="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div>`;
 }
 
 /* Why the policy list is empty or weak: said in numbers of the catalog instead of a bare "Không có lựa chọn". */
@@ -732,9 +733,9 @@ function bkConfig() {
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Máy chủ backup</div><p class="panel-sub">Thêm / sửa máy chủ, thông tin đăng nhập và API key ở <a href="#/settings/sources" data-nav-link="set-sources">Cài đặt → Nguồn dữ liệu</a> (cấu hình bằng biến <code>NETBACKUP_i_*</code> vẫn được hỗ trợ). Tự động đồng bộ cùng chu kỳ vCenter.</p></div></div>
       <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Server</th><th>Địa chỉ</th><th>Xác thực</th><th>API</th><th>Đồng bộ gần nhất</th><th>Trạng thái</th><th></th></tr></thead>
       <tbody>${servers || uiEmptyRow(7, 'Chưa có máy chủ backup. Thêm ở Cài đặt → Nguồn dữ liệu (bật DEMO để chạy thử).')}</tbody></table></div>
-      <div class="insight-box"><strong>Tài khoản chỉ đọc:</strong> tạo user dịch vụ trên NetBackup (ví dụ <code>svc_nbu_ro</code>), gán RBAC role tuỳ chỉnh chỉ có quyền <b>View</b> cho Jobs, Policies (NetBackup policies), Storage (disk pools / storage units) — không cấp quyền thao tác. Ưu tiên cấp <b>API key</b> cho user này (NetBackup 9.x trở lên) và khai báo ở <code>NETBACKUP_i_API_KEY</code>; app chỉ gọi các API GET. Chi tiết trong README.</div>
+      <div class="insight-box"><strong>Tài khoản chỉ đọc:</strong> tạo user dịch vụ trên NetBackup (ví dụ <code>svc_nbu_ro</code>), gán RBAC role tuỳ chỉnh chỉ có quyền <b>View</b> cho Jobs, Policies (NetBackup policies), Storage (disk pools / storage units) — không cấp quyền thao tác. Ưu tiên cấp <b>API key</b> cho user này (NetBackup 9.x trở lên) và khai báo ở <code>NETBACKUP_i_API_KEY</code>; app chỉ gọi các API GET. Chi tiết ở Tài liệu → Hướng dẫn sử dụng.</div>
     </section>
-    <section class="table-card">
+    <section class="table-card" data-guard>
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ngưỡng giám sát backup</div><p class="panel-sub">Áp dụng cho trang Backup, báo cáo PDF và Excel. Lưu trên server, dùng chung cho mọi người dùng.</p></div>
         ${admin ? `<div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-bk-action="th-reset">Về mặc định</button><button class="btn btn-primary btn-sm" type="button" data-bk-action="th-save">Lưu ngưỡng</button></div>` : `<span class="muted-sub">${ADMIN_ONLY_NOTE}</span>`}</div>
       <div class="bk-th-grid form-grid-aligned">${form}</div>
@@ -816,7 +817,7 @@ function bkChartStorage(s) {
   bkState().charts.storage = uiChart(el, {
     type: 'line',
     data: { labels: tr.dates.map(d => `${d.slice(8, 10)}/${d.slice(5, 7)}`), datasets: tr.series.map((x, i) => ({ label: x.name, data: x.values, borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length], pointRadius: 0, tension: .2, spanGaps: true }))
-      .concat([{ label: `Nghiêm trọng ${s.thresholds.storage_crit_pct}\u00a0%`, data: tr.dates.map(() => s.thresholds.storage_crit_pct), borderColor: c.text, borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5 }]) },
+      .concat([{ label: `Vượt ngưỡng ${s.thresholds.storage_crit_pct}\u00a0%`, data: tr.dates.map(() => s.thresholds.storage_crit_pct), borderColor: c.text, borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5 }]) },
     options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { labels: { color: c.muted, boxWidth: 10 } }, title: { display: true, text: 'Mức dùng disk pool 30 ngày (%)', color: c.muted } },
       scales: { x: { ticks: { color: c.muted, maxTicksLimit: 10 }, grid: { display: false } }, y: { min: 0, max: 100, ticks: { color: c.muted }, grid: { color: c.divider } } } },
   });

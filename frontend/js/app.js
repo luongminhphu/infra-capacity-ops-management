@@ -320,6 +320,16 @@ function guideSections(box) {
     guide.scrollTop = 0;
   };
 }
+/* Under each menu entry's heading: its tabs with what they answer (the menu's own descriptions), so every page can be found here. */
+function guideTabs(guide) {
+  const heads = [...guide.querySelectorAll('h3')];
+  MENU.forEach(g => g.entries.forEach(en => {
+    const head = heads.find(h => h.textContent === en.label), tabs = en.tabs.filter(([id]) => navItemVisible(id));
+    if (!head || tabs.length < 2) return;
+    head.insertAdjacentHTML('afterend', `<ul class="guide-tabs">${tabs.map(([id, , label]) => `<li><a href="#/${esc(PAGE_ROUTE[id].path)}" data-sp-close${
+      id === activeNavId ? ' aria-current="page"' : ''}>${esc(label)}</a>: ${esc(NAV_ITEMS[id].desc || NAV_ITEMS[id].title)}</li>`).join('')}</ul>`);
+  }));
+}
 async function showGuide() {
   uiPanelDialog('Hướng dẫn sử dụng', uiLoading(), '<button class="btn btn-secondary btn-sm" type="button" data-sp-close>Đóng</button>');
   const box = $('#spDialogBody .sp-dialog-body');
@@ -327,11 +337,14 @@ async function showGuide() {
     guideMarkdown = guideMarkdown || (await api.home.helpGuide()).markdown;
     box.innerHTML = `<div class="guide-wrap"><div class="guide-side"><label class="field"><span>Tìm trong hướng dẫn</span><input type="search" id="guideQ" autocomplete="off" placeholder="vd: thu hồi, RPO, ghim"></label>
         <p class="muted-sub" id="guideCount" role="status"></p><nav class="guide-toc" aria-label="Mục lục"></nav></div><div class="guide">${guideHtml(guideMarkdown)}</div></div>`;
+    guideTabs(box.querySelector('.guide'));
     guideSections(box);
     // each "##" section is titled like a menu entry (test_home.py keeps them in step): open the current page's one
     const route = PAGE_ROUTE[activeNavId], want = route ? route.entry.label : (NAV_ITEMS[activeNavId] || {}).label;   // pages outside MENU (Hồ sơ khoản chi) use their own label
     const hit = want && [...box.querySelectorAll('.guide-h')].find(h => h.textContent === want);
+    const tab = box.querySelector('.guide-tabs [aria-current]');
     if (hit) hit.scrollIntoView({ block: 'start' });
+    if (tab && tab.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom) tab.scrollIntoView({ block: 'center' });
   } catch (err) { box.innerHTML = uiError(err.message); }
 }
 
@@ -464,6 +477,14 @@ function bindNavigation() {
     }
   });
   // Back / Forward / link / `location.hash =`: popstate (ui.js) has already noted the step; here the page change is decided
+  document.addEventListener('click', (e) => {
+    const t = /** @type {Element} */ (e.target), again = /** @type {HTMLElement|null} */ (t.closest('[data-banner-retry]'));
+    if (again) $(again.dataset.bannerRetry).click();
+    else if (t.closest('[data-banner-close]')) showValidationBanner([], []);
+  });
+  window.addEventListener('ico:navigated', (/** @type {any} */ e) => {      // a result banner belongs to the page it appeared on
+    if (e.detail.from.split('?')[0] !== location.hash.split('?')[0]) showValidationBanner([], []);
+  });
   window.addEventListener('hashchange', async () => {
     const pending = takePendingVia();
     if (location.hash === uiHist.url) return;                       // our own "stay" restore
@@ -538,13 +559,18 @@ async function handleLoginSubmit(e) {
   const btn = $('#btnLogin');
   const username = $('#loginUsername').value.trim();
   const password = $('#loginPassword').value;
+  const say = (text, box) => { $('#loginError').textContent = text; btn.before($('#loginError')); box.setAttribute('aria-invalid', 'true'); box.focus(); };      // next to the fields, not above the other ways to sign in
   $('#loginError').textContent = '';
+  [$('#loginUsername'), $('#loginPassword')].forEach(x => x.removeAttribute('aria-invalid'));
+  if (!username) { say('Nhập tên đăng nhập.', $('#loginUsername')); return; }
+  if (!password) { say('Nhập mật khẩu.', $('#loginPassword')); return; }
   btn.disabled = true;
   btn.textContent = 'Đang đăng nhập...';
   try {
     await finishLogin(await api.auth.login({ body: { username, password } }));
   } catch (err) {
-    $('#loginError').textContent = err.message || 'Đăng nhập thất bại.';
+    btn.disabled = false;
+    say(`${String(err.message || 'Đăng nhập thất bại').replace(/\.$/, '')}.${err.status === 401 ? ' Kiểm tra Caps Lock và bộ gõ tiếng Việt; quên mật khẩu thì nhờ quản trị viên ICO đặt lại.' : ''}`, $('#loginPassword'));
   } finally {
     btn.disabled = false;
     btn.textContent = 'Đăng nhập';
@@ -762,6 +788,21 @@ async function persistImportIfReady() {
 }
 
 /* ---------- Bootstrap ---------- */
+/* Saved thresholds (API) → the policy in use and the boxes of Cài đặt → Tiêu chí & ngưỡng. */
+function applyPolicy(policy) {
+  appState.policy.idleDays = policy.idle_days ?? policy.idleDays ?? appState.policy.idleDays;
+  appState.policy.cpuOvercommitMax = policy.cpu_overcommit_max ?? policy.cpuOvercommitMax ?? appState.policy.cpuOvercommitMax;
+  appState.policy.ramOvercommitMax = policy.ram_overcommit_max ?? policy.ramOvercommitMax ?? appState.policy.ramOvercommitMax;
+  appState.policy.htFactor = policy.ht_factor ?? policy.htFactor ?? appState.policy.htFactor;
+  if (policy.include_storage !== undefined || policy.includeStorage !== undefined) {
+    appState.policy.includeStorage = !!(policy.include_storage ?? policy.includeStorage);
+  }
+  $('#idleThresholdInput').value = appState.policy.idleDays;
+  $('#cpuOvercommitInput').value = appState.policy.cpuOvercommitMax;
+  $('#ramOvercommitInput').value = appState.policy.ramOvercommitMax;
+  $('#htFactorInput').value = appState.policy.htFactor;
+}
+
 async function initAppData() {
   applyInitialRoute();
   lastCountedPage = '';                                  // a new session (also after logging in again) counts its first page
@@ -773,19 +814,7 @@ async function initAppData() {
   if (typeof homeRefreshBadges === 'function') homeRefreshBadges();   // menu counts (MASTER.md §6)
   try {
     const policy = await api.settings.getCurrentThresholds();
-    if (policy) {
-      appState.policy.idleDays = policy.idle_days ?? policy.idleDays ?? appState.policy.idleDays;
-      appState.policy.cpuOvercommitMax = policy.cpu_overcommit_max ?? policy.cpuOvercommitMax ?? appState.policy.cpuOvercommitMax;
-      appState.policy.ramOvercommitMax = policy.ram_overcommit_max ?? policy.ramOvercommitMax ?? appState.policy.ramOvercommitMax;
-      appState.policy.htFactor = policy.ht_factor ?? policy.htFactor ?? appState.policy.htFactor;
-      if (policy.include_storage !== undefined || policy.includeStorage !== undefined) {
-        appState.policy.includeStorage = !!(policy.include_storage ?? policy.includeStorage);
-      }
-      $('#idleThresholdInput').value = appState.policy.idleDays;
-      $('#cpuOvercommitInput').value = appState.policy.cpuOvercommitMax;
-      $('#ramOvercommitInput').value = appState.policy.ramOvercommitMax;
-      $('#htFactorInput').value = appState.policy.htFactor;
-    }
+    if (policy) applyPolicy(policy);
   } catch (err) {
     // Server unreachable — fall back to the last locally chosen criteria.
     try { const v = localStorage.getItem('vco.includeStorage'); if (v !== null) appState.policy.includeStorage = v === '1'; } catch (e) { /* ignore */ }
@@ -811,6 +840,7 @@ function bindTopBarInteractions() {
   if (planQuick) planQuick.addEventListener('click', e => handleExportPdf('planning', e.currentTarget));
   const licSummary = $('#btnExportPdfLicSummary');
   if (licSummary) licSummary.addEventListener('click', e => handleExportLicSummaryPdf(e.currentTarget));
+  $('#btnResetThresholds').addEventListener('click', handleResetThresholds);
   const saveThr = $('#btnSaveThresholds');
   if (saveThr) saveThr.addEventListener('click', handleSaveThresholds);
   Object.keys(THRESHOLD_LIMITS).forEach(id => $(`#${id}`).addEventListener('change', handleThresholdInput));
@@ -858,7 +888,7 @@ function renderSourceMeta(runMeta) {
   const oldest = times.length ? new Date(Math.min(...times)) : null;      // the stalest source is the one that matters
   const short = d => uiDateTime(d, 'short');
   const summary = oldest
-    ? `Dữ liệu cập nhật ${short(oldest)}${runMeta.length > 1 ? ` · ${runMeta.length} nguồn` : ` · ${name(runMeta[0])}`}`
+    ? `Dữ liệu cập nhật ${short(oldest)}${runMeta.length > 1 ? ` · ${runMeta.length} nguồn kiểm kê` : ` · ${name(runMeta[0])}`}`
     : 'Dữ liệu: chưa rõ giờ cập nhật';
   const detail = runMeta.map(r => `${name(r)} (${when(r) ? uiDateTime(when(r)) : 'chưa rõ giờ'})`).join(', ');
   banner.classList.add('show', 'info');

@@ -381,7 +381,7 @@ def plan_recommendations(plan: Dict[str, Any]) -> Dict[str, Any]:
         status_cls = "crit" if (base_total["firstNeedMonth"] is not None and base_total["firstNeedMonth"] <= 12) else "warn"
         status_label = "CẦN MỞ RỘNG" if status_cls == "crit" else "LẬP KẾ HOẠCH"
         if base_total["firstNeedMonth"] == 0:
-            when = "đã thiếu năng lực ngay hiện tại (vượt mục tiêu hoặc mất N+1) — cần đặt hàng ngay."
+            when = "có cluster đã thiếu ngay tháng này theo tiêu chí quy hoạch (vượt mục tiêu dùng hoặc mất N+1): đặt hàng ngay."
         else:
             when = (f"node đầu tiên cần vận hành từ {base_total['firstNeedLabel']}, "
                     f"đặt hàng trước {base_total['orderByLabel']}.")

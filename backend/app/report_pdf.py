@@ -1508,7 +1508,7 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
 
     # --- 30-second summary bullets ---
     storage_part = f", Storage {fmt_pct(storage_pct, 0)}" if include_storage and _finite(storage_pct) else ""
-    points = [f"Trạng thái: {health_word}. CPU dùng {fmt_pct(cpu_pct, 0)}, RAM dùng {fmt_pct(ram_pct, 0)}{storage_part} giới hạn cho phép."]
+    points = [f"Capacity: {health_word}. CPU dùng {fmt_pct(cpu_pct, 0)}, RAM dùng {fmt_pct(ram_pct, 0)}{storage_part} giới hạn cho phép."]
     if binding_fit is not None:
         points.append(f"Còn chứa thêm khoảng {fmt_int(binding_fit)} VM cỡ trung bình. {binding} sẽ hết trước.")
     points.append(f"Nếu nhu cầu tăng 10% mỗi quý, {binding} chạm giới hạn sau {_runway_phrase(binding_months)}.")
@@ -2549,7 +2549,7 @@ def _tech_appendix_html(host_rows: List[Dict[str, Any]], findings: List[Dict[str
     rest = len(shown) - FINDINGS_MAX
     shown = shown[:FINDINGS_MAX]
     f_rows = [f'<tr><td class="code-cell n">{esc(f.get("code"))}</td>'
-              f'<td>{status_pill({"text": SEVERITY_LABEL_VI.get(f.get("severity"), ""), "cls": SEVERITY_COLOR.get(f.get("severity"), ("na", "na_bg"))[0]})}</td>'
+              f'<td>{status_pill({"text": "Cảnh báo", "cls": "bad"} if f.get("level") == "bad" else {"text": SEVERITY_LABEL_VI.get(f.get("severity"), ""), "cls": SEVERITY_COLOR.get(f.get("severity"), ("na", "na_bg"))[0]})}</td>'
               f'<td>{esc(f.get("typeLabel"))}</td>'
               f'<td><b>{esc(f.get("entity"))}</b>' + (f'<div class="small-note">{esc(f.get("vcenterKey"))}</div>' if f.get("vcenterKey") else "") + '</td>'
               f'<td class="n">{esc(f.get("ip") or ("—" if str(f.get("type") or "").startswith("vm_") else ""))}</td>'

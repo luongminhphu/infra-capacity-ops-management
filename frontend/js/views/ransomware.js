@@ -8,7 +8,7 @@ const rwState = { dseq: 0, data: null, error: null, key: '', at: 0, q: '', sel: 
 const RW_REUSE_MS = 60000;      // the list is reused for the detail and for the way back, for this long and the same owner filter
 const RW_SOURCES = { backup: 'NetBackup', sophos: 'Sophos Central', pmp: 'Patch Manager Plus', baseline: 'Cấu hình host (vCenter)' };
 const RW_NO_DATA = 'Chưa đủ dữ liệu';
-const RW_FILES = '<button class="btn btn-secondary btn-sm" type="button" data-rw-report="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button><button class="btn btn-secondary btn-sm" type="button" data-rw-report="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button>';
+const RW_FILES = '<button class="btn btn-secondary btn-sm" type="button" data-rw-report="pdf"><i data-lucide="file-text"></i>Xuất PDF</button><button class="btn btn-secondary btn-sm" type="button" data-rw-report="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>';
 
 const rwScore = (x) => (x == null ? '' : uiNumber(x, 1));
 const rwGroup = (s, key) => s.groups.find(g => g.key === key) || {};

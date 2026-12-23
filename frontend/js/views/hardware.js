@@ -132,8 +132,8 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
   const rule = `Trạng thái tổng = mức xấu nhất của trạng thái OME, linh kiện lỗi, ổ dự báo hỏng (VƯỢT NGƯỠNG) và firmware lệch baseline (THEO DÕI).${d.opexDetail ? '' : ' Mã Opex cần quyền xem Chi phí.'}`;
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${notes}
     ${uiListPage({ verdict: hwVerdict(s), title: 'Máy chủ', sub: esc(src),
-      actions: `<button class="btn btn-secondary btn-sm" type="button" data-hw-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-hw-dl="xlsx"><i data-lucide="sheet"></i>Báo cáo Excel</button>`, bar,
+      actions: `<button class="btn btn-secondary btn-sm" type="button" data-hw-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-hw-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>`, bar,
       split: `<section class="hm-split hm-sheet cp-split" data-sel-param="s,d" aria-label="Máy chủ vật lý"><div class="hm-list">
         ${rows ? `<ul class="hm-rows" id="hwList" role="listbox" tabindex="0" aria-label="Máy chủ vật lý">${rows}</ul>` : s.inScope ? uiNoMatch(s.inScope, 'data-hw-none', 'máy chủ') : uiEmpty('Không có máy chủ khớp bộ lọc.')}
         <p class="hm-hint"><span>${fmtInt(list.length)} / ${fmtInt(s.inScope)} máy chủ${list.length > 1000 ? ' (hiện 1.000 dòng đầu)' : ''} ${uiInfo(rule, 'Cách tính trạng thái tổng')}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>

@@ -970,7 +970,7 @@ Thẻ đối tượng (Ctrl + K → chọn một kết quả) đọc từ sổ C
 
 ### Báo cáo VM theo hệ thống và email rà soát định kỳ (ISO 27001)
 
-- **Báo cáo PDF / Excel** (nút *Báo cáo PDF*, *Báo cáo Excel* trên trang Hệ thống & Owner; mọi người dùng đã đăng nhập):
+- **Báo cáo PDF / Excel** (nút *Xuất PDF*, *Xuất Excel* trên trang Hệ thống & Owner; mọi người dùng đã đăng nhập):
   - PDF:
     - tổng kết: số hệ thống, VM bật / tắt, vCPU, RAM, disk; hệ thống chưa có owner; VM chưa thuộc hệ thống; VM chưa backup;
     - 1 Tổng hợp theo hệ thống;
