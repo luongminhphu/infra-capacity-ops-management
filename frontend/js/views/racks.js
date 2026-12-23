@@ -337,17 +337,17 @@ function rkResHtml(r, admin) {
       <tbody>${trs || uiEmptyRow(admin ? 7 : 6, 'Chưa có chỗ giữ.')}</tbody></table></div></section>`;
 }
 
-/* Face plates of the sprite, same choice as backend/app/racks/draw.py::tiles: a tall device is 4 U, 2 U, then 1 U plates, a type without a
-   plate is drawn as `other`, a full-depth body seen from the rear gets the rear plates. */
+/* Face plates of the sprite, same choice as backend/app/racks/draw.py::tiles: one plate of exactly its height (4 to 6 U), else stacked
+   4 U, 2 U, then 1 U plates, a type without a plate is drawn as `other`, a full-depth body seen from the rear gets the rear plates. */
 const RK_PLATE2 = ['server', 'storage', 'network', 'router', 'lb', 'firewall', 'other'];      // the types with a 2 U plate; also the report types
 const RK_PLATE1 = ['blank', 'patch_panel', 'odf', 'cable_mgmt', 'shelf', 'pdu'];
-const RK_PLATE4 = ['server', 'storage', 'network', 'rear', 'rear_net'];
+const RK_PLATE_TALL = ['server', 'storage', 'network', 'rear', 'rear_net'], RK_TALL_U = [4, 5, 6];
 const RK_NET = ['network', 'router', 'lb', 'firewall'];
 function rkArt(draw, span, rear) {
   const base = rear ? (RK_NET.includes(draw) ? 'rear_net' : 'rear') : RK_PLATE2.includes(draw) || RK_PLATE1.includes(draw) ? draw : 'other';
   const sizes = [];
-  for (const k of [4, 2, 1]) {
-    if (k === 4 && !RK_PLATE4.includes(base) || k === 2 && !RK_PLATE2.includes(base) && base !== 'rear') continue;
+  for (const k of [span, 4, 2, 1]) {
+    if (k > 2 && !(RK_TALL_U.includes(k) && RK_PLATE_TALL.includes(base)) || k === 2 && !RK_PLATE2.includes(base) && base !== 'rear') continue;
     for (; span >= k; span -= k) sizes.push(k);
   }
   const plates = sizes.map(k => `<svg viewBox="0 0 480 ${44 * k}" preserveAspectRatio="none" focusable="false" style="height:calc(var(--rk-u)*${k})"><use href="img/devices.svg#f-${base}-${k}"/></svg>`);
@@ -381,7 +381,7 @@ function rkDiagram(r, admin) {
   const blocks = items.map(({ d, from, to, col, cl: g }) => {
     const shared = g.ends.length > 1, body = face === 'rear' && d.face === 'full' && !(d.passive && d.draw === d.kind), hwBad = faulty.has(d.uid);
     const cls = [bad.has(d.uid) && 'is-err', d.kind === 'blank' && 'is-blank', to > from && 'is-tall', shared && 'is-shared'].filter(Boolean).join(' ');
-    const sub = d.passive ? (RK_KIND[d.kind] !== d.name ? RK_KIND[d.kind] || '' : '') : d.model || '';
+    const sub = d.passive ? (d.label && d.label !== RK_KIND[d.kind] ? RK_KIND[d.kind] || '' : '') : d.model || '';
     const right = d.powerSource === 'passive' ? '' : body ? 'thân máy' : d.powerW == null ? '' : `${fmtInt(d.powerW)} W`;
     return `<${tag} class="rk-dv${cls ? ` ${cls}` : ''}" style="${rowAt(from, to)}${shared ? `;grid-column:${col + 2} / ${col === g.ends.length - 1 ? -1 : col + 3}` : ''}" title="${esc([`${d.name} · ${d.uText}`, hwBad ? `Phần cứng ${UI_LEVELS[d.hw.level][1]}: ${d.hw.reasons[0] || ''}` : ''].filter(Boolean).join('\n'))}" data-rk-uid="${esc(d.uid)}"${admin ? ` data-rk-edit="${esc(d.uid)}"` : ' tabindex="-1"'}>
       ${shared ? '' : rkArt(d.draw, to - from + 1, body)}<span class="rk-lb rk-t-${RK_PLATE2.includes(d.draw) ? d.draw : 'none'}">${bad.has(d.uid) ? '<span class="hm-lv lv-crit" aria-hidden="true"></span><span class="sr-only">Lỗi vị trí: </span>' : ''}${hwBad ? `<i class="rk-blk-hw lv-${esc(d.hw.level)}" data-lucide="cpu" aria-hidden="true"></i><span class="sr-only">${esc(`Phần cứng ${UI_LEVELS[d.hw.level][1]}: `)}</span>` : ''}${uiDeviceIcon(d.draw)}<span class="rk-tx"><b>${esc(d.name)}</b> <small>${esc(sub)}</small></span> <span class="rk-w">${esc(right)}</span></span></${admin ? 'button' : 'div'}>`;

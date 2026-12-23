@@ -5,6 +5,10 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## RP2 — Mặt máy 5U và 6U (23/12/2026)
+**M** Máy chủ, lưu trữ (gồm Diskshelf), thiết bị mạng cao 5U / 6U có hình riêng, cả mặt trước và sau.
+**QĐ** một hàm `tall_faces(n)` sinh mặt 4 / 5 / 6 U; chỉ dùng khi máy cao đúng bằng mặt đó, chiều cao khác vẫn xếp 4 → 2 → 1 (8U = 4 + 4); thiết bị đối tác, router, load balancer, firewall vẫn xếp 2U. Thiết bị thụ động không ghi nhãn thì sơ đồ không lặp tên loại.
+
 ## PD — Thiết bị đối tác trong tủ rack (#403, 23/12/2026)
 **M** Khai máy của bên thứ ba đặt trong tủ HSC (tên đối tác, U, công suất), có tab Đối tác riêng; số tài sản HSC không đổi.
 **QĐ** là loại `partner` của `dc_rack_item`, không phải cột sở hữu trên `dc_assets` (nếu không, mọi nơi đọc `DcAsset` phải lọc); công suất theo luật thiết bị thụ động (trống = 0 W), tab Đối tác đếm máy chưa ghi W (coordinator chọn, chủ sản phẩm chưa trả lời: đổi thành bắt buộc nhập là một dòng ở `save_item`); tên hiển thị = "nhãn · đối tác" ở `_item_name`; Danh mục gửi Audit: bảng thiết bị không có đối tác, số theo tủ có, kèm câu `text.partner_text`; form luôn mở ở Sơ đồ & tủ (`?add=partner`).
