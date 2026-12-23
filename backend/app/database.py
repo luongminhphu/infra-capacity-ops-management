@@ -98,7 +98,7 @@ def ensure_schema() -> None:
         "dc_rack": [("cage_id", "INTEGER REFERENCES dc_cage(id) ON DELETE SET NULL"), ("grid_row", "INTEGER"),
                     ("grid_col", "INTEGER"), ("site_id", "INTEGER REFERENCES dc_site(id)"),
                     ("feed_mode", "VARCHAR(8) NOT NULL DEFAULT '2n'"), ("max_kg", "INTEGER")],
-        "dc_rack_item": [("power_w", "INTEGER"), ("feed", "VARCHAR(2)"), ("weight_kg", "INTEGER")],
+        "dc_rack_item": [("power_w", "INTEGER"), ("feed", "VARCHAR(2)"), ("weight_kg", "INTEGER"), ("partner", "VARCHAR(128)")],
         "dc_assets": [("disposed_on", "DATE"), ("exit_kind", "VARCHAR(16)"),
                       ("rack_id", "INTEGER REFERENCES dc_rack(id) ON DELETE SET NULL"), ("u_start", "INTEGER"),
                       ("u_height", "INTEGER"), ("power_w", "INTEGER"), ("face", "VARCHAR(8)"),

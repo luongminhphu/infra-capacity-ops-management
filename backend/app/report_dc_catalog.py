@@ -122,6 +122,8 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     drawn = bool(racks) and len(racks) <= MAX_DRAWN
     note = "" if drawn or not racks else (f'<div class="small-note">Báo cáo có trên {MAX_DRAWN} tủ nên chỉ in hình nhỏ; bản vẽ từng tủ xem báo cáo '
                                           '“Bản vẽ mặt tủ”.</div>')
+    if k["partnerText"]:
+        note += f'<div class="small-note">{esc(k["partnerText"])}</div>'
     pages = "".join(rack_page(r, title=f"3.{i}. ") for i, r in enumerate(racks, 1)) if drawn else ""
     missing = (f'<div class="small-note">{vn(d["noSite"])} thiết bị chưa xác định site không nằm trong báo cáo này.</div>' if d["noSite"] else "")
     level_note = ("Đánh giá ở mục này theo tuổi và bảo hành phần cứng, như trang Thiết bị. Hết bảo hành là hết hợp đồng bảo hành phần cứng ghi trong Opex; "

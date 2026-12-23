@@ -86,6 +86,7 @@ class DcRackItem(Base):
     rack_id = Column(Integer, ForeignKey("dc_rack.id", ondelete="CASCADE"), nullable=False, index=True)
     kind = Column(String(16), nullable=False)
     label = Column(String(64))
+    partner = Column(String(128))                     # owner of a third-party device; read only when kind = "partner"
     u_start = Column(Integer, nullable=False)
     u_height = Column(Integer, nullable=False, default=1)
     face = Column(String(8), nullable=False, default="full")

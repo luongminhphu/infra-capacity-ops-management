@@ -763,7 +763,7 @@ def catalog(db: Session, now: dt.datetime, limit: int, warn: int, site: Any = No
     `racks.service.report` (`site` as there). A placed device belongs to the site of its rack, the others to their `siteCode`, so
     the sites and "none" add up to the whole list. Counts are by quantity. Never carries Opex contract codes."""
     from .racks import draw, service as rack_service
-    from .racks.text import u_text
+    from .racks.text import partner_text, u_text
     rep = rack_service.report(db, now, site)
     lst = listing(db, rep["today"], limit, warn, False)
     rack_code = {rid: code for rid, code in db.query(DcRack.id, DcSite.code).outerjoin(DcSite, DcSite.id == DcRack.site_id)}
@@ -804,7 +804,7 @@ def catalog(db: Session, now: dt.datetime, limit: int, warn: int, site: Any = No
             "noData": sum(x["noData"] for x in rows), "live": len(rows)}
     return {"today": rep["today"], "limitMonths": limit, "site": rep["site"], "racks": rep["racks"], "items": rows, "types": types,
             "level": fleet_level(live), "noSite": no_site if isinstance(site, int) else 0,
-            "kpis": {"devices": q(rows), "racks": rep["kpis"]["racks"], "freeU": rep["kpis"]["freeU"], "ge5": live["ge5"],
+            "kpis": {"devices": q(rows), "racks": rep["kpis"]["racks"], "freeU": rep["kpis"]["freeU"], "ge5": live["ge5"], "partnerText": partner_text(rep["kpis"]),
                      "unplaced": q(x for x in rows if not x["placed"]), "unknownAge": sum(t["unknownAge"] for t in types),
                      **{c: sum(t[c] for t in types) for c in COVER_TEXT}}}
 

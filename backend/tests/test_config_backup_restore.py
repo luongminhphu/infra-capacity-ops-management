@@ -100,7 +100,7 @@ def src(app_):  # noqa: F811
     s.flush()
     s.add(DcRackFeed(rack_id=rack.id, name="A", breaker_a=32, volts=230, phases=1, derate_pct=80))      # RD-4 / RD-5
     s.add(DcReservation(rack_id=rack.id, u_start=10, u_height=2, face="full", power_w=800, project="B3 core", until=dt.date(2027, 1, 31)))
-    s.add(DcRackItem(rack_id=rack.id, kind="disk_shelf", label="DS-B3", u_start=40, u_height=1, face="rear", power_w=450, feed="A", weight_kg=45))   # RD-2
+    s.add(DcRackItem(rack_id=rack.id, kind="partner", partner="VNPT", label="DS-B3", u_start=40, u_height=1, face="rear", power_w=450, feed="A", weight_kg=45))   # RD-2
     s.add(DcDeviceType(brand="Dell", model="PowerEdge B3", model_key="poweredge b3", u_height=2, face="full", rated_w=1400, weight_kg=28.5))   # RD-3
     vendor, cat = SpendVendor(name="NCC B3", name_norm="ncc b3"), SpendCategory(code="B3CAT", name="Loại B3", grp="other")
     s.add_all([vendor, cat])
@@ -192,7 +192,7 @@ def test_round_trip_all_groups(admin, src):  # noqa: F811
     rk = s.query(DcRack).filter_by(name="B3-R1").one()
     assert (rk.grid_row, rk.grid_col, s.get(DcCage, rk.cage_id).name, s.get(DcSite, rk.site_id).code) == (2, 1, "Cage B3", "B3")
     it = s.query(DcRackItem).one()
-    assert (it.rack_id, it.kind, it.label, it.u_start, it.face, it.power_w, it.feed, it.weight_kg) == (rk.id, "disk_shelf", "DS-B3", 40, "rear", 450, "A", 45)
+    assert (it.rack_id, it.kind, it.partner, it.label, it.u_start, it.face, it.power_w, it.feed, it.weight_kg) == (rk.id, "partner", "VNPT", "DS-B3", 40, "rear", 450, "A", 45)
     assert (rk.feed_mode, rk.max_kg) == ("shared", 900)
     assert [(f.rack_id, f.name, f.breaker_a) for f in s.query(DcRackFeed)] == [(rk.id, "A", 32)]
     assert [(v.rack_id, v.project, v.until) for v in s.query(DcReservation)] == [(rk.id, "B3 core", dt.date(2027, 1, 31))]

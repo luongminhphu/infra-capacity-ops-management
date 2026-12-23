@@ -275,7 +275,7 @@ def place(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), use
 
 
 def _item_audit(db: Session, request: Request, user: User, action: str, i: DcRackItem) -> None:
-    _audit(db, request, user, action, {"id": i.id, "rackId": i.rack_id, "kind": i.kind, "label": i.label, "uStart": i.u_start,
+    _audit(db, request, user, action, {"id": i.id, "rackId": i.rack_id, "kind": i.kind, "label": i.label, "partner": i.partner, "uStart": i.u_start,
                                        "uHeight": i.u_height, "face": i.face, "powerW": i.power_w, "feed": i.feed})
 
 

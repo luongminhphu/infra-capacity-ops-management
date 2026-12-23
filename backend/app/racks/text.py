@@ -11,9 +11,9 @@ FEED_MODES = ("2n", "shared")
 FEED_CHOICES = ("A", "B", "AB")
 FACE_TEXT = {"front": "Trước", "rear": "Sau", "full": "Cả thân"}
 KIND_TEXT = {"patch_panel": "Patch Panel", "odf": "ODF", "cable_mgmt": "Quản lý cáp", "blank": "Tấm che", "shelf": "Khay", "pdu": "Nguồn",
-             "disk_shelf": "Diskshelf", "other": "Khác"}
-DEFAULT_FACE = {"patch_panel": "rear", "odf": "rear", "cable_mgmt": "rear", "blank": "front", "shelf": "full", "pdu": "rear", "disk_shelf": "full", "other": "full"}
-DRAW_AS = {"disk_shelf": "storage"}                 # passive kinds drawn as a device type
+             "disk_shelf": "Diskshelf", "partner": "Thiết bị đối tác", "other": "Khác"}
+DEFAULT_FACE = {"patch_panel": "rear", "odf": "rear", "cable_mgmt": "rear", "blank": "front", "shelf": "full", "pdu": "rear", "disk_shelf": "full", "partner": "full", "other": "full"}
+DRAW_AS = {"disk_shelf": "storage", "partner": "other"}                 # passive kinds drawn as a device type
 
 
 _U_HINT = ((re.compile(r"\bR6\d{2,3}", re.I), 1), (re.compile(r"\bR7\d{2,3}", re.I), 2))
@@ -120,6 +120,7 @@ def kpis(data: Dict[str, Any]) -> Dict[str, Any]:
     racks = data["racks"]
     held = [h for r in racks for h in r["reservations"]]
     soon = data["today"] + dt.timedelta(days=EXPIRING_DAYS)
+    partners = [x for r in racks for x in r["devices"] if x.get("kind") == "partner"]
     # unplaced / omeMissing describe the whole organisation: None when the report is cut to one site
     return {"racks": len(racks), "freeU": sum(r["uCount"] - r["usedU"] for r in racks),
             "usedU": sum(r["usedU"] for r in racks), "totalU": sum(r["uCount"] for r in racks),
@@ -130,7 +131,16 @@ def kpis(data: Dict[str, Any]) -> Dict[str, Any]:
             "omeMissing": None if data["omeMissing"] is None else len(data["omeMissing"]),
             "strandedW": sum(r["strandedW"] or 0 for r in racks), "strandedU": sum(r["strandedU"] or 0 for r in racks),
             "hwFaults": sum(len(r["hw"]["faults"]) for r in racks),
+            "partners": len(partners), "partnerU": sum(x["uHeight"] for x in partners), "partnerW": sum(x["powerW"] for x in partners),
+            "partnerNoPower": sum(x["declaredW"] is None for x in partners),
             "reservations": sum(h["active"] for h in held), "expiring": sum(h["until"] <= soon for h in held)}
+
+
+def partner_text(k: Dict[str, Any]) -> str:
+    """Third-party share of the rack numbers (empty when there is none): these devices are not in the HSC device list."""
+    from .. import pdf_kit
+    vn = pdf_kit.vn
+    return f"Số theo tủ gồm {vn(k['partners'])} thiết bị đối tác ({vn(k['partnerU'])} U, {vn(k['partnerW'])} W), không có trong danh mục thiết bị." if k["partners"] else ""
 
 
 UNASSIGNED_AREA = "Chưa xếp khu vực"

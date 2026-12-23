@@ -1,5 +1,5 @@
 'use strict';
-/* Trung tâm dữ liệu → Tổng quan and Giữ chỗ (DX-1). Read-only views over the two existing reports: api.racks.listRacks
+/* Trung tâm dữ liệu → Tổng quan, Giữ chỗ (DX-1) and Đối tác. Read-only views over the two existing reports: api.racks.listRacks
    (every site, so unplaced / omeMissing are filled) and api.dcAssets.listAssets. Every number comes from the backend's
    kpis / summary — nothing is recomputed here. Edits stay on Sơ đồ & tủ / Thiết bị. */
 
@@ -51,7 +51,7 @@ function dcimOverview(mount) {
   const verdict = uiVerdict(empty ? 'na' : level, `${fmtInt(k.racks)} tủ · ${fmtInt(s.total)} thiết bị đang dùng · mọi site`,
     empty ? 'Chưa có tủ hay thiết bị nào.' : lead || 'Tủ, phần cứng và vòng đời thiết bị đều trong ngưỡng.', points, 'Kết luận trung tâm dữ liệu');
   const kpis = uiKpiStrip([
-    { label: 'U đã dùng', valueHtml: `${fmtInt(k.usedU)}<small>/ ${fmtInt(k.totalU)} U</small>`, subHtml: `${fmtInt(k.freeU)} U trống · ${fmtInt(k.strandedU)} U còn nhưng hết điện` },
+    { label: 'U đã dùng', valueHtml: `${fmtInt(k.usedU)}<small>/ ${fmtInt(k.totalU)} U</small>`, subHtml: `${fmtInt(k.freeU)} U trống · ${fmtInt(k.strandedU)} U còn nhưng hết điện${k.partners ? ` · gồm ${fmtInt(k.partnerU)} U của đối tác` : ''}` },
     { label: 'Công suất', tip: 'Tổng công suất thiết bị trên mọi tủ: khai tay, không thì số đo qua Dell OME.', valueHtml: `${fmtInt(k.totalW)}<small>W</small>`,
       subHtml: k.powerMissing ? `Thiếu số của ${fmtInt(k.powerMissing)} thiết bị: số thật cao hơn` : 'Đủ số mọi thiết bị' },
     { label: 'Nhiệt toả ra', valueHtml: `${fmtInt(k.btuH)}<small>BTU/h</small>`, subHtml: k.powerMissing ? 'Thiếu số như công suất' : 'Từ tổng công suất' },
@@ -71,6 +71,30 @@ function dcimOverview(mount) {
         : uiEmpty('Không có tủ nào cần chú ý.')}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Việc cần làm</div>
       ${todo.length ? `<ul class="dcim-todo">${todo.map(([t, a]) => `<li><span>${esc(t)}</span>${a}</li>`).join('')}</ul>` : uiEmpty('Không có việc tồn đọng.')}</section>`;
+  refreshIcons();
+}
+
+/* ---------- Đối tác ---------- */
+async function renderDcimPartnersView() { await dcimMount('#dcimPartnersMount', false, dcimPartners); }
+
+function dcimPartners(mount) {
+  if (dcimState.error) { mount.innerHTML = uiError(dcimState.error, 'data-dcim-reload'); return; }
+  const k = dcimState.racks.kpis;
+  const rows = dcimState.racks.racks.flatMap(r => r.devices.filter(x => x.kind === 'partner').map(x => ({ ...x, rack: r })))
+    .sort((a, b) => a.partner.localeCompare(b.partner, 'vi') || a.rack.name.localeCompare(b.rack.name, 'vi') || a.uStart - b.uStart)
+    .map(x => `<tr><td><b>${esc(x.partner)}</b></td><td data-label="Thiết bị">${esc(x.label || '—')}${x.notes ? `<span class="muted-sub">${esc(x.notes)}</span>` : ''}</td>
+      <td data-label="Tủ"><a class="inline-link" href="${uiRackHref(x.rack.id)}">${esc(x.rack.name)}</a><span class="muted-sub">${esc(x.rack.place)}</span></td>
+      <td data-label="U">${esc(x.uText)}</td><td class="num" data-label="Công suất (W)">${x.declaredW == null ? uiTag('Chưa ghi') : fmtInt(x.powerW)}</td>
+      <td data-label="Nhánh">${esc({ AB: 'A+B' }[x.feed] || x.feed || '—')}</td><td class="num" data-label="Khối lượng (kg)">${x.weightKg == null ? '—' : fmtInt(x.weightKg)}</td></tr>`).join('');
+  mount.innerHTML = `${uiVerdict(!k.partners ? 'na' : k.partnerNoPower ? 'warn' : 'ok', `${fmtInt(k.partners)} thiết bị đối tác · mọi site`,
+      !k.partners ? 'Chưa có thiết bị đối tác nào trong tủ.' : k.partnerNoPower ? `${fmtInt(k.partnerNoPower)} thiết bị chưa ghi công suất, đang tính 0 W.` : 'Mọi thiết bị đối tác đã ghi công suất.',
+      k.partners ? [`Chiếm ${fmtInt(k.partnerU)} U, ${fmtInt(k.partnerW)} W trong tủ HSC.`] : [], 'Kết luận thiết bị đối tác')}
+    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Thiết bị đối tác trên các tủ</div>
+      <p class="panel-sub">Máy của bên thứ ba, không tính vào danh mục tài sản HSC. Sửa hoặc xoá ở khung tủ (bấm tên tủ).</p></div>
+      <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-dcim-reload><i data-lucide="refresh-cw"></i>Tải lại</button>
+        ${uiIsAdmin() ? '<a class="btn btn-primary btn-sm" href="#/dcim/racks?add=partner"><i data-lucide="plus"></i>Thêm thiết bị đối tác</a>' : ''}</div></div>
+      ${rows ? `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Đối tác</th><th>Thiết bị</th><th>Tủ</th><th>U</th><th class="num">Công suất (W)</th><th>Nhánh</th><th class="num">Khối lượng (kg)</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>` : uiEmpty('Chưa có thiết bị đối tác.')}</section>`;
   refreshIcons();
 }
 
