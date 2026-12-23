@@ -61,12 +61,12 @@ function dcimOverview(mount) {
       valueHtml: `${fmtInt(k.hwFaults)}<small>máy</small>`, subHtml: navLink('hardware', 'inline-link', 'Mở Máy chủ'), status: k.hwFaults ? { cls: d.hwWorst, text: UI_LEVELS[d.hwWorst][1] } : null },
   ]);
   const rackRows = watch.slice(0, 12).map(r => `<tr><td><a class="inline-link" href="${uiRackHref(r.id)}">${esc(r.name)}</a><span class="muted-sub">${esc(r.place)}</span></td>
-      <td>${uiLevelPill(r.level)}</td><td class="num">${fmtInt(r.usedU)} / ${fmtInt(r.uCount)}</td><td class="num">${r.pctPower == null ? '—' : `${fmtNum(r.pctPower, 1)} %`}</td>
-      <td>${r.hw.faults.length ? esc(r.hw.faults.map(f => `${f.name} ${f.uText}`).join(', ')) : '—'}</td></tr>`).join('');
+      <td data-label="Mức U / điện">${uiLevelPill(r.level)}</td><td class="num" data-label="U dùng">${fmtInt(r.usedU)} / ${fmtInt(r.uCount)}</td><td class="num" data-label="Công suất">${r.pctPower == null ? '—' : `${fmtNum(r.pctPower, 1)} %`}</td>
+      <td data-label="Máy lỗi phần cứng">${r.hw.faults.length ? `<div>${uiLevelPill(uiWorst('ok', ...r.hw.faults.map(f => f.level)))}<span class="muted-sub">${esc(r.hw.faults.map(f => `${f.name} ${f.uText}`).join(', '))}</span></div>` : '—'}</td></tr>`).join('');
   mount.innerHTML = `${verdict}${kpis}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Tủ cần chú ý</div>
       <p class="panel-sub">Tủ ở mức theo dõi trở lên (U, công suất) hoặc có máy lỗi phần cứng; tủ xấu nhất trước.</p>
-      ${rackRows ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Tủ</th><th>Mức U / điện</th><th class="num">U dùng</th><th class="num">Công suất</th><th>Máy lỗi phần cứng</th></tr></thead>
+      ${rackRows ? `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Tủ</th><th>Mức U / điện</th><th class="num">U dùng</th><th class="num">Công suất</th><th>Máy lỗi phần cứng</th></tr></thead>
         <tbody>${rackRows}</tbody></table></div>${watch.length > 12 ? `<p class="muted-sub">Còn ${fmtInt(watch.length - 12)} tủ — ${navLink('assets-racks', 'inline-link', 'xem Sơ đồ & tủ')}.</p>` : ''}`
         : uiEmpty('Không có tủ nào cần chú ý.')}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Việc cần làm</div>

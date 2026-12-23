@@ -64,7 +64,7 @@ def test_demo_node_is_crit_with_part_events(db):
     assert len(its) == 1 and its[0]["level"] == "crit" and its[0]["feature"] == "backup"
     assert its[0]["alertKey"] == f"flex|{KEY}|flex-demo-n1" and its[0]["title"] == "Flex flex-demo-n1: linh kiện hỏng"
     titles = {e["title"] for e in its[0]["events"]}
-    assert titles == {"Power Power Supply 2", "Disk Disk 7"}
+    assert titles == {"Power Supply 2", "Disk 7"}
     assert _cap_items(db) == []                                   # demo: 62 % allocated
 
 

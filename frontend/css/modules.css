@@ -2025,8 +2025,9 @@ label.field:has(:required)>span:first-of-type::after,.field:has(:required)>label
 /* Maintenance, IP lookup, pre-change forms: boxes stay level when one of them shows an error: rows align on top, the button sits under the label line. */
 .mw-form>.btn,.xc-ip-form>.btn{margin-top:calc(var(--lh-caption) + var(--space-1) + 3px);min-height:var(--control-h-md);}
 .pc-bar>.btn{grid-column:4;grid-row:2;}
+.pc-bar>.form-errors~.btn{grid-row:3;}
 #mwSysF{grid-column:span 2;}
-@media (max-width:640px){#mwSysF{grid-column:auto;}.mw-form>.btn,.xc-ip-form>.btn{margin-top:0;}.pc-bar>.btn{grid-column:auto;grid-row:auto;}}
+@media (max-width:640px){#mwSysF{grid-column:auto;}.mw-form>.btn,.xc-ip-form>.btn{margin-top:0;}.pc-bar>.btn,.pc-bar>.form-errors~.btn{grid-column:auto;grid-row:auto;}}
 
 /* Dọn rác: the reason is the widest column; kind tag + code stay compact. */
 @media (min-width:600px){

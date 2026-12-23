@@ -180,8 +180,8 @@ async function itsmOpen(key, open, focus) {
 function itsmListVerdict(s, st) {
   const t = st.total, n = (k) => t[k].requests;
   const pts = [`12 tháng gần nhất: ${uiNumber(n('new_vm'))} yêu cầu cấp mới, ${uiNumber(n('resize'))} nâng cấp, ${uiNumber(n('decommission'))} xoá VM.`];
-  return uiVerdict(s.pending ? 'warn' : 'ok', `${uiNumber(s.total)} yêu cầu mọi thời gian`,
-    s.pending ? `${uiNumber(s.pending)} yêu cầu đang chờ duyệt, chưa vào thống kê.` : 'Không có yêu cầu nào chờ duyệt.', pts, 'Kết luận yêu cầu ServiceDesk');
+  return uiVerdict(s.pending ? 'warn' : s.total ? 'ok' : 'na', `${uiNumber(s.total)} yêu cầu mọi thời gian`,
+    !s.total ? 'Chưa có yêu cầu nào từ ServiceDesk Plus.' : s.pending ? `${uiNumber(s.pending)} yêu cầu đang chờ duyệt, chưa vào thống kê.` : 'Không có yêu cầu nào chờ duyệt.', pts, 'Kết luận yêu cầu ServiceDesk');
 }
 
 const ITSM_KINDS = [['new_vm', 'Cấp phát mới (VM provisioning)'], ['resize', 'Nâng cấp / tinh chỉnh (VM reconfiguration)'],
@@ -671,8 +671,8 @@ function itsmPvLines(r) {
 
 function itsmPvVerdict(d) {
   const s = d.summary, bad = (s.diff || 0) + (s.missing || 0), soft = (s.unlinked || 0) + (s.nodata || 0) + (s.processing || 0);
-  return uiVerdict(bad ? 'bad' : soft ? 'warn' : 'ok', `${uiNumber(d.requests.length)} phiếu cấp VM đã đóng`,
-    bad ? `${uiNumber(bad)} phiếu cấp VM đã đóng lệch cấu hình hoặc chưa thấy VM thật.` : soft ? `${uiNumber(soft)} phiếu chưa đủ dữ liệu để đối soát; không có phiếu lệch.` : 'Mọi phiếu cấp VM đã đóng khớp VM thật.',
+  return uiVerdict(bad ? 'bad' : soft ? 'warn' : d.requests.length ? 'ok' : 'na', `${uiNumber(d.requests.length)} phiếu cấp VM đã đóng`,
+    bad ? `${uiNumber(bad)} phiếu cấp VM đã đóng lệch cấu hình hoặc chưa thấy VM thật.` : soft ? `${uiNumber(soft)} phiếu chưa đủ dữ liệu để đối soát; không có phiếu lệch.` : d.requests.length ? 'Mọi phiếu cấp VM đã đóng khớp VM thật.' : 'Chưa có phiếu cấp VM nào đã đóng để đối soát.',
     [], 'Kết luận đối soát cấp mới');
 }
 

@@ -455,7 +455,11 @@ function uiPanelDialog(title, body, actions) {
     <div class="sp-dialog-body">${body}</div>
     <p class="src-result" id="spDialogMsg" role="status"></p>
     <div class="src-dialog-actions"><span class="ui-dirty">Có thay đổi chưa lưu</span>${actions || ''}</div>`;
-  if (!dlg.open) dlg.showModal();
+  if (!dlg.open) {
+    dlg.showModal();
+    // a form starts in its first box, not on ×; on touch that would open the keyboard over it
+    if (matchMedia('(pointer:fine)').matches) /** @type {HTMLElement | null} */ (dlg.querySelector('.sp-dialog-body :is(input:not([type="hidden"],[type="file"]), select, textarea):not(:disabled)'))?.focus({ preventScroll: true });
+  }
   refreshIcons();
   uiDirty = false; dlg.classList.remove('is-dirty');
   if (!dlg.dataset.bound) {
@@ -492,7 +496,7 @@ function uiIsEdit(e) {
 }
 function uiTrackDirty(root) {
   const mark = (e) => { if (uiIsEdit(e)) { uiDirty = true; root.classList.add('is-dirty'); } };
-  root.addEventListener('input', mark); root.addEventListener('change', mark);
+  root.addEventListener('input', mark, true); root.addEventListener('change', mark, true);      // capture: a date's text box keeps its typing to itself
 }
 /* A click edit (cut a page, drop a link) raises no input event: mark the phone detail dialog dirty by hand. */
 function uiMarkDirty(root) {

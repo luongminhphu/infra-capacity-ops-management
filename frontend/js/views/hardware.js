@@ -101,7 +101,7 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
   const d = hwState.data, s = d.summary;
   if (!d.configured) {
     mount.innerHTML = `<section class="panel">${uiIsAdmin()
-      ? uiEmpty('Chưa có nguồn Dell OpenManage Enterprise — thêm ở Nguồn dữ liệu → “+ Dell OME”.', '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-sources">Mở Nguồn dữ liệu</button>')
+      ? uiEmpty('Chưa có nguồn Dell OpenManage Enterprise — thêm ở Nguồn dữ liệu → “Thêm nguồn”.', '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-sources">Mở Nguồn dữ liệu</button>')
       : uiEmpty('Chưa có nguồn Dell OpenManage Enterprise — quản trị viên thêm ở Cài đặt → Nguồn dữ liệu.')}</section>`;
     return;
   }

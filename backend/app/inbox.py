@@ -331,21 +331,21 @@ def datastore_items(db: Session) -> List[Dict[str, Any]]:
             continue
         out.append(item("datastore", d["level"], _key("ds", d["vcenterKey"], d["key"], d["level"]),
                         f"Datastore {d['name']}: dùng {_pct(d['usedPct'])}"
-                        + (f" · đầy sau ~{d['daysToFull']:.0f} ngày" if d.get("daysToFull") is not None else ""),
+                        + _full(d),
                         "; ".join(d["reasons"]) + f". Cluster: {', '.join(d['clusters']) or '—'}.",
                         page="infra-ds", query=f"ds={quote(d['vcenterKey'] + '|' + d['key'])}",
                         page_label="Xem datastore này", alert_key=_key("ds", d["vcenterKey"], d["key"]),
                         ci={"type": "datastore", "key": vc_key(d["vcenterKey"], d["key"])},
                         facts=_facts(_fact("vCenter", d["vcenterKey"]), _fact("Cluster", ", ".join(d["clusters"])),
                                      _fact("Đã dùng", _pct(d["usedPct"])),
-                                     _fact("Đầy sau", f"~{d['daysToFull']:.0f} ngày" if d.get("daysToFull") is not None else None),
+                                     _fact("Đầy sau", f"~{max(1, round(d['daysToFull']))} ngày" if d.get("daysToFull") is not None else None),
                                      _fact("Storage", f"{d['storage']['array']} · {d['storage']['volume']}" if d.get("storage") else None)),
                         events=[_event(d["level"], r) for r in d["reasons"]]))
     return out
 
 
 def _full(d: Dict[str, Any]) -> str:
-    return f" · đầy sau ~{d['daysToFull']:.0f} ngày" if d["daysToFull"] is not None else ""
+    return f" · đầy sau ~{max(1, round(d['daysToFull']))} ngày" if d.get("daysToFull") is not None else ""
 
 
 def guestdisk_items(db: Session) -> List[Dict[str, Any]]:
@@ -893,7 +893,7 @@ def flex_items(db: Session) -> List[Dict[str, Any]]:
         level = min((g[0] for g in groups), key=LEVEL_RANK.get)
         tail = next(g[1] for g in groups if g[0] == level)
         texts = [g[2] for g in groups] + ([f"Lần đọc gần nhất lỗi: {n.error[:200]}"] if n.error else [])
-        evs = [_event(r["level"], f"{r['comp'].type} {r['comp'].comp_id}",
+        evs = [_event(r["level"], r["comp"].comp_id if r["comp"].comp_id.startswith(r["comp"].type) else f"{r['comp'].type} {r['comp'].comp_id}",
                       fx.state_text(r["comp"]) + (f" · từ {to_vn_str(r['since'])}" if r["since"] else "")) for r in parts]
         out.append(item("flex", level, _key("flex", n.source_key, n.name, level), f"Flex {n.name}: {tail}",
                         " ".join(texts), query=f"s={quote(n.source_key)}&n={quote(n.name)}",

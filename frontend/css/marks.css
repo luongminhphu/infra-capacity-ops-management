@@ -304,7 +304,7 @@ details:not(.finding-filter-dropdown,.ms)[open]>summary::after{transform:rotate(
 .exec-more[open]>summary{margin-bottom:var(--space-3);}
 .exec-more>*+*{margin-bottom:var(--space-4);}
 .validation-banner .vb-close{float:right;margin:-4px -6px 0 var(--space-2);font-size:var(--fs-title);color:inherit;}
-.form-errors{color:var(--danger-fg);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);margin-bottom:var(--space-3);}
+.form-errors{grid-column:1/-1;flex-basis:100%;color:var(--danger-fg);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);margin-bottom:var(--space-3);}
 [data-guard] .ui-dirty{font-size:var(--fs-body-sm);margin-right:var(--space-2);}
 .rail-item .rail-count{width:8px;height:8px;min-width:0;padding:0;border-radius:50%;background:var(--text-tertiary);}
 .rail-item .rail-count.is-crit{background:var(--danger-fg);}
