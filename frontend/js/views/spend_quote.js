@@ -331,14 +331,21 @@ function qtBind() {
   });
 }
 
-async function qtOpenForm(r) {
+/* Prefill of "Nhân bản": the request only; budget links, vendors, quotations, scores and result stay behind. */
+function qtCloneOf(r) {
+  return { title: uiCloneName(r.title, 255), workstream: r.workstream, description: r.description || '', estimateAmount: r.estimateAmount, minQuotes: r.minQuotes };
+}
+
+async function qtOpenForm(r, prefill, from) {
   let capex = [], renov = [], opex = [];
   try {
     [capex, renov, opex] = await Promise.all([api.spendCapex.listProjects(), api.spendRenovations.listProjects(), api.spend.listOpex({ query: { status: 'all', size: 200 } })]);
     opex = opex.items;
   } catch (err) { /* suggestions only */ }
-  const p = r || { workstream: 'cabling', minQuotes: 3 };
-  const body = `<form id="qtForm" class="sp-form" novalidate><div class="src-grid">
+  const p = r || prefill || { workstream: 'cabling', minQuotes: 3 };
+  const body = `<form id="qtForm" class="sp-form" novalidate>
+    ${from ? `<p class="insight-box">Đã chép tên gói, khối, mô tả, dự toán và số báo giá tối thiểu của <b>${esc(from.code)}</b>. Không chép ngân sách gắn kèm, nhà cung cấp, báo giá, điểm đánh giá và kết luận.</p>` : ''}
+    <div class="src-grid">
       <label class="field sp-span2"><span>Tên gói</span><input required name="title" maxlength="255" value="${esc(p.title || '')}" placeholder="Vd: Thi công hạ tầng cáp FL9"></label>
       <label class="field"><span>Khối</span><select name="workstream">${Object.entries(QT_WS).map(([k, t]) => spOpt(k, t, p.workstream)).join('')}</select></label>
       <label class="field"><span>Số báo giá tối thiểu</span><input name="minQuotes" type="number" min="1" max="10" value="${esc(p.minQuotes || 3)}"></label>
@@ -351,8 +358,9 @@ async function qtOpenForm(r) {
     <datalist id="qtOpexList">${opex.map(o => `<option value="${esc(o.code)}">${esc(o.title)}</option>`).join('')}</datalist>
     <p class="panel-sub">Chỉ gắn một trong hai: dự án Capex hoặc khoản Opex.</p></form>
     ${r ? '' : '<p class="muted-sub">Phiếu đánh giá được tạo sẵn: khung tiêu chuẩn 70\u00a0% (6 tiêu chí) và khung mở rộng 30\u00a0% theo khối — sửa được ở tab Đánh giá.</p>'}`;
-  uiPanelDialog(r ? `Sửa gói ${esc(r.code)}` : 'Tạo gói báo giá', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+  uiPanelDialog(r ? `Sửa gói ${esc(r.code)}` : from ? `Nhân bản từ ${esc(from.code)}` : 'Tạo gói báo giá', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="qtSave" data-validate>${r ? 'Lưu' : 'Tạo'}</button>`);
+  if (from) { const n = $('#qtForm [name="title"]'); n.focus(); n.select(); }
   spOnce('#qtSave', async () => {
     const fd = Object.fromEntries(new FormData($('#qtForm')).entries());
     try {
@@ -386,6 +394,7 @@ function qtRenderDetail() {
           <p class="panel-sub">${esc(d.workstreamLabel)} · dự toán ${spMoney(d.estimateAmount)}${d.capex ? ` · Capex ${esc(d.capex.code)}` : ''}${d.opexCode ? ` · Opex <button class="btn btn-ghost btn-sm sp-link" type="button" data-sp-ref="${esc(d.opexCode)}">${esc(d.opexCode)}</button>` : ''}${d.renovation ? ` · cải tạo ${esc(d.renovation.floor)} (${esc(d.renovation.code)})` : ''} · ${uiTag((QT_STATUS[d.status] || ['', d.statusLabel])[1])}</p>${spCapexAssetsLine(d.capexAssets)}</div>
         <div class="panel-toolbar">
           ${spCan('editor') && !qtLocked() ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="edit"><i data-lucide="pencil"></i>Sửa gói</button>' : ''}
+          ${spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="clone"><i data-lucide="copy"></i>Nhân bản</button>' : ''}
           ${spCan('admin') && !qtLocked() ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="delete"><i data-lucide="trash-2"></i>Xoá</button>' : ''}
         </div>
       </div>
@@ -594,6 +603,7 @@ async function qtAction(act, qid, btn) {
     catch (err) { qtMsg(err.message); } finally { btn.disabled = false; }
   };
   if (act === 'edit') return qtOpenForm(d);
+  if (act === 'clone') return qtOpenForm(null, qtCloneOf(d), d);
   if (act === 'delete') {
     if (!await uiConfirm(`Xoá gói ${code} và mọi báo giá, file đính kèm?`, { okLabel: 'Xoá gói' })) return;
     try { await api.spendQuotes.deleteRequest(code); qtState.current = null; qtReplaceWithList(); renderQuotesPage(); } catch (err) { uiAlert(err.message); }

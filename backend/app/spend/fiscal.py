@@ -7,7 +7,7 @@ import calendar
 import datetime as dt
 from typing import Any, Dict, List, Optional, Tuple
 
-from ..timeutil import VN_TZ
+from ..timeutil import VN_TZ, add_months
 
 
 def fiscal_year(d: dt.date, start_month: int = 1) -> int:
@@ -20,13 +20,6 @@ def fiscal_range(year: int, start_month: int = 1) -> Tuple[dt.date, dt.date]:
     """First and last day of fiscal year `year`."""
     start = dt.date(year, start_month, 1)
     return start, add_years(start, 1) - dt.timedelta(days=1)
-
-
-def add_months(d: dt.date, months: int) -> dt.date:
-    """Same day `months` later, clamped to the end of a shorter month (31/01 + 1 -> 28/02)."""
-    m = d.month - 1 + months
-    y, m = d.year + m // 12, m % 12 + 1
-    return dt.date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
 
 
 def fiscal_quarter(d: dt.date, start_month: int) -> Dict[str, Any]:

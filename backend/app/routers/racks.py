@@ -4,7 +4,8 @@ GET    /api/racks                       — rack, U, công suất, mức; máy O
 GET    /api/racks/fit?u=&w=&kg=           — đặt thêm máy n U, w W vào rack nào
 GET    /api/racks/overlay                 — lớp phủ sơ đồ phòng: tuổi, bảo hành, sự cố, owner theo rack
 GET    ... ?site=<id>|none              — chỉ rack của một site (none = chưa gán); gồm /fit, /report.pdf, /report.xlsx
-POST   /api/racks · PUT / DELETE /api/racks/{id} — khai rack, kèm khu vực + ô (cageId, gridRow, gridCol) (admin)
+POST   /api/racks · PUT / DELETE /api/racks/{id} — khai rack, kèm khu vực + ô (cageId, gridRow, gridCol) (admin);
+                                          POST nhận cloneFrom / cloneItems = nhân bản tủ (nhánh điện + thiết bị thụ động)
 POST   /api/racks/sites · PUT / DELETE /api/racks/sites/{id} — khai site DC / DR / HO (admin)
 POST   /api/racks/cages · PUT / DELETE /api/racks/cages/{id} — khu vực lồng quây hàng × cột (admin)
 PUT    /api/racks/placement/{asset_id}  — đặt / bỏ vị trí, mặt gắn, nhánh điện và công suất khai của một thiết bị (admin)
@@ -245,9 +246,10 @@ async def import_commit(request: Request, allowMove: bool = False, file: UploadF
     return await _import(request, file, allowMove, user, db, True)
 
 
-def _save(request: Request, db: Session, user: User, r, data: Dict[str, Any], action: str):
-    r = _write(request, db, user, service.save_rack, r, data, action, "Tên tủ hoặc ô vừa bị người khác dùng. Tải lại trang.",
-               lambda o: {"cageId": o.cage_id, "gridRow": o.grid_row, "gridCol": o.grid_col})
+def _save(request: Request, db: Session, user: User, r, data: Dict[str, Any], action: str, save=service.save_rack,
+          audit_more=dict):
+    r = _write(request, db, user, save, r, data, action, "Tên tủ hoặc ô vừa bị người khác dùng. Tải lại trang.",
+               lambda o: {"cageId": o.cage_id, "gridRow": o.grid_row, "gridCol": o.grid_col, **audit_more()})
     warnings = service.overflow_warnings(db, r)
     db.commit()
     return {"id": r.id, "warnings": warnings}
@@ -256,7 +258,26 @@ def _save(request: Request, db: Session, user: User, r, data: Dict[str, Any], ac
 @router.post("", summary="Thêm rack")
 def create_rack(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin),
                 db: Session = Depends(get_db)):
-    return _save(request, db, user, None, data, "racks.create")
+    """`cloneFrom` (rack id) + `cloneItems` (default true): also copy that rack's passive items, in the same transaction."""
+    src, with_items = data.get("cloneFrom"), data.get("cloneItems", True)
+    if src is not None and type(src) is not int:           # bool is an int subclass: not an id
+        raise HTTPException(422, "cloneFrom phải là số nguyên.")
+    if type(with_items) is not bool:
+        raise HTTPException(422, "cloneItems phải là true hoặc false.")
+    if src is not None:
+        _get(db, DcRack, src, "Không có rack gốc để nhân bản.")
+    copied = 0
+
+    def save(db_, obj, d, username):
+        nonlocal copied
+        r = service.save_rack(db_, obj, d, username)
+        if src is not None and with_items:
+            db_.flush()                                   # the new rack needs its id
+            copied = service.copy_items(db_, src, r.id, username)
+        return r
+    out = _save(request, db, user, None, data, "racks.create", save,
+                lambda: {} if src is None else {"clonedFrom": src, "copiedItems": copied})
+    return {**out, "copiedItems": copied}
 
 
 @router.put("/placement/{asset_id}", summary="Đặt thiết bị vào rack")

@@ -24,6 +24,7 @@ that. Vietnam does not observe DST, so a fixed UTC+7 offset is used
 instead of a zoneinfo/tzdata dependency (python:3.12-slim does not ship
 the IANA tz database by default).
 """
+import calendar
 import datetime as dt
 from typing import Any, Optional
 
@@ -111,3 +112,10 @@ def vn_to_utc(d: dt.date, hour: int = 0, minute: int = 0) -> dt.datetime:
 def vn_day_start(value: dt.datetime) -> dt.datetime:
     """Midnight of the Việt Nam day of `value`, as naive UTC (17:00 UTC of the day before) — the bucket for per-day rows."""
     return vn_to_utc(to_vn_date(value))
+
+
+def add_months(d: dt.date, months: int) -> dt.date:
+    """Same day `months` later, clamped to the end of a shorter month (31/01 + 1 -> 28/02)."""
+    m = d.month - 1 + months
+    y, m = d.year + m // 12, m % 12 + 1
+    return dt.date(y, m, min(d.day, calendar.monthrange(y, m)[1]))

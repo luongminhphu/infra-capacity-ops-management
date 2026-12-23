@@ -444,6 +444,12 @@ function uiListSelect(listSel, keyAttr, key, focus) {
 }
 
 
+/* Name pre-filled in a "Nhân bản" form: the source name cut so that, with the suffix, it still fits the box's maxlength. */
+function uiCloneName(name, max) {
+  const suffix = ' (bản sao)';
+  return String(name || '').slice(0, max - suffix.length).trimEnd() + suffix;
+}
+
 /* The shared panel dialog (#spDialog in index.html): title is trusted HTML built by the caller (escape data!). */
 function uiPanelDialog(title, body, actions) {
   const dlg = $('#spDialog');

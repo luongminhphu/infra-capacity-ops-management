@@ -4,6 +4,32 @@
    ========================================================= */
 const MW_SCOPE = { all: 'Toàn bộ hạ tầng', system: 'Một hệ thống', ci: 'Một đối tượng (host, máy chủ, datastore…)' };
 const MW_STATE = { active: 'Đang bảo trì', planned: 'Sắp tới', done: 'Đã xong' };
+const MW_REPEAT = { '': 'Không lặp', weekly: 'Hàng tuần', monthly: 'Hàng tháng' };
+
+const mwSpan = (w) => `${uiDateTime(w.startsAt, 'short')} → ${uiDateTime(w.endsAt, 'short')}`;
+
+/* One table row per window; the occurrences of a repeated window share one row showing the running / next one. */
+function mwRowsHtml(items, canManage) {
+  const groups = new Map();
+  items.forEach(w => { const k = w.seriesId || w.id; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(w); });
+  const del = (w, label) => `<button class="btn btn-ghost btn-sm" type="button" data-mw-del="${esc(w.id)}">${label}</button>`;
+  const at = (w) => new Date(w.startsAt).getTime();
+  return [...groups.values()].map(list => {
+    const occ = [...list].sort((a, b) => at(a) - at(b)), left = occ.filter(w => w.state !== 'done');
+    return { occ, left, w: left[0] || occ[occ.length - 1] };
+  }).sort((a, b) => at(b.w) - at(a.w)).map(({ occ, left, w }) => {
+    const series = !!w.seriesId;
+    const more = series ? `<details class="mw-series"><summary>${left.length ? `Còn ${uiNumber(left.length)} lần, đến ${esc(uiDateTime(left[left.length - 1].startsAt, 'date'))}` : `Đã xong ${uiNumber(occ.length)} lần`}</summary>
+        <ul>${occ.map(o => `<li><span>${esc(mwSpan(o))}</span>${uiTag(MW_STATE[o.state])}${canManage ? del(o, 'Xoá') : ''}</li>`).join('')}</ul></details>` : '';
+    const action = !series ? del(w, 'Xoá')
+      : occ.some(o => o.state === 'planned') ? `<button class="btn btn-ghost btn-sm" type="button" data-mw-series="${esc(w.id)}">Xoá các lần sắp tới</button>` : '';
+    return `<tr><td><b>${esc(w.title)}</b>${w.note ? `<span class="muted-sub">${esc(w.note)}</span>` : ''}</td>
+      <td>${esc(MW_SCOPE[w.scope])}${w.scopeName ? `<span class="muted-sub">${esc(w.scopeName)}</span>` : ''}</td>
+      <td>${esc(mwSpan(w))}${more}</td>
+      <td>${uiTag(MW_STATE[w.state])}</td><td>${esc(w.createdBy || '')}</td>
+      ${canManage ? `<td>${action}</td>` : ''}</tr>`;
+  }).join('');
+}
 
 /* Calendar of maintenance windows: weeks from the Monday of (today − 30 d) to the Sunday of (today + 30 d); a window touches a day when it overlaps [00:00, 24:00) local. */
 const MW_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'], MW_SCOPE_WORD = { all: 'Toàn bộ', system: 'Hệ thống', ci: 'CI' };
@@ -42,11 +68,7 @@ async function renderMaintenanceView() {
     d = await api.sla.listWindows();
     if (d.canManage) systems = (await api.owners.listSystems({ query: { limit: 500 } })).items;
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
-  const rows = d.items.map(w => `<tr><td><b>${esc(w.title)}</b>${w.note ? `<span class="muted-sub">${esc(w.note)}</span>` : ''}</td>
-      <td>${esc(MW_SCOPE[w.scope])}${w.scopeName ? `<span class="muted-sub">${esc(w.scopeName)}</span>` : ''}</td>
-      <td>${esc(uiDateTime(w.startsAt, 'short'))} → ${esc(uiDateTime(w.endsAt, 'short'))}</td>
-      <td>${uiTag(MW_STATE[w.state])}</td><td>${esc(w.createdBy || '')}</td>
-      ${d.canManage ? `<td><button class="btn btn-ghost btn-sm" type="button" data-mw-del="${esc(w.id)}">Xoá</button></td>` : ''}</tr>`).join('');
+  const rows = mwRowsHtml(d.items, d.canManage);
   const local = (offsetH) => uiLocalInput(new Date(Date.now() + offsetH * 3600e3).toISOString());
   mount.innerHTML = `${d.canManage ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Khai cửa sổ bảo trì</div>
       <p class="panel-sub">Trong khung giờ này, cảnh báo của đối tượng trong phạm vi được giữ nguyên (không gửi mới, không báo “Đã hết”); sự cố vẫn ghi lại nhưng không tính vào SLA.</p>
@@ -57,6 +79,8 @@ async function renderMaintenanceView() {
         <label class="field hidden" id="mwCiF"><span>Mã CI</span><input id="mwCi" type="number" min="1" placeholder="số ở địa chỉ thẻ đối tượng"></label>
         <label class="field"><span>Bắt đầu</span><input id="mwStart" data-datetime required value="${local(1)}"></label>
         <label class="field"><span>Kết thúc</span><input id="mwEnd" data-datetime required value="${local(3)}"></label>
+        <label class="field"><span>Lặp lại</span><select id="mwRepeat">${Object.entries(MW_REPEAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+        <label class="field hidden" id="mwUntilF"><span>Đến ngày</span><input id="mwUntil" data-date></label>
         <label class="field mw-note"><span>Ghi chú</span><input id="mwNote" maxlength="500"></label>
         <button class="btn btn-primary btn-sm" type="submit">Lưu</button>
       </form><p class="src-result" id="mwMsg" role="status"></p></section>` : ''}
@@ -71,6 +95,9 @@ async function renderMaintenanceView() {
       $('#mwSysF').classList.toggle('hidden', scope.value !== 'system'); $('#mwCiF').classList.toggle('hidden', scope.value !== 'ci');
       $('#mwSys').required = scope.value === 'system'; $('#mwCi').required = scope.value === 'ci';
     };
+    $('#mwRepeat').onchange = (e) => {
+      $('#mwUntilF').classList.toggle('hidden', !e.target.value); $('#mwUntil').required = !!e.target.value;
+    };
     uiDateAfter($('#mwStart'), $('#mwEnd'));
     $('#mwEnd').setAttribute('data-min-msg', 'Kết thúc phải sau Bắt đầu: chọn giờ muộn hơn.');
     $('#mwForm').onsubmit = async (e) => {
@@ -81,15 +108,37 @@ async function renderMaintenanceView() {
       const body = { title: $('#mwTitle').value.trim(), scope: scope.value, note: $('#mwNote').value.trim(),
         startsAt: uiIsoFromLocal($('#mwStart').value), endsAt: uiIsoFromLocal($('#mwEnd').value),
         scopeId: scope.value === 'system' ? Number($('#mwSys').value) : scope.value === 'ci' ? Number($('#mwCi').value) : null };
-      try { await api.sla.createWindow({ body }); uiToast(`Đã lưu cửa sổ bảo trì ${body.title}.`); renderMaintenanceView(); }
-      catch (err) { if (!uiFieldError(form, err)) uiSetStatus($('#mwMsg'), err.message, 'error'); }
+      const repeat = $('#mwRepeat').value, btn = form.querySelector('[type="submit"]');
+      if (repeat) Object.assign(body, { repeat, until: $('#mwUntil').value });
+      btn.disabled = true;
+      try {
+        if (repeat) {
+          const plan = await api.sla.createWindow({ body: { ...body, dryRun: true } }), all = body.scope === 'all';
+          const ok = await uiConfirm(`Tạo ${uiNumber(plan.count)} cửa sổ bảo trì "${body.title}".\nLần đầu: ${mwSpan(plan.occurrences[0])}\nLần cuối: ${mwSpan(plan.occurrences[plan.count - 1])}${all ? '\nPhạm vi Toàn bộ hạ tầng: mỗi lần sẽ tắt mọi cảnh báo trong khung giờ đó.' : ''}`,
+            { okLabel: `Tạo ${uiNumber(plan.count)} cửa sổ`, danger: all });
+          if (!ok) return;
+        }
+        const r = await api.sla.createWindow({ body });
+        uiToast(repeat ? `Đã tạo ${uiNumber(r.count)} cửa sổ bảo trì ${body.title}.` : `Đã lưu cửa sổ bảo trì ${body.title}.`);
+        renderMaintenanceView();
+      } catch (err) { if (!uiFieldError(form, err)) uiSetStatus($('#mwMsg'), err.message, 'error'); }
+      finally { btn.disabled = false; }
     };
   }
   mount.querySelectorAll('[data-mw-del]').forEach(b => {
     b.onclick = async () => {
       if (!(await uiConfirm('Xoá cửa sổ bảo trì này? Cảnh báo trong khung giờ đó sẽ được xử lý như bình thường ở vòng sau.', { okLabel: 'Xoá cửa sổ' }))) return;
+      b.disabled = true;
       try { await api.sla.deleteWindow(b.dataset.mwDel); renderMaintenanceView(); }
-      catch (err) { uiAlert(err.message); }
+      catch (err) { b.disabled = false; uiAlert(err.message); }
+    };
+  });
+  mount.querySelectorAll('[data-mw-series]').forEach(b => {
+    b.onclick = async () => {
+      if (!(await uiConfirm('Xoá mọi lần chưa bắt đầu của chuỗi này? Lần đang diễn ra và đã qua được giữ lại.', { okLabel: 'Xoá các lần sắp tới' }))) return;
+      b.disabled = true;
+      try { const r = await api.sla.deleteWindow(b.dataset.mwSeries, { query: { series: 1 } }); uiToast(`Đã xoá ${uiNumber(r.count)} lần sắp tới.`); renderMaintenanceView(); }
+      catch (err) { b.disabled = false; uiAlert(err.message); }
     };
   });
   refreshIcons();

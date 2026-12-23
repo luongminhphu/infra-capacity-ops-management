@@ -106,7 +106,7 @@ def relink_src(app_):  # noqa: F811
     s.add_all([SystemMember(ci_id=cis[0].id, system_id=sysm.id, source="manual"),
                SystemMember(ci_id=cis[1].id, system_id=sysm.id, source="manual"),      # this CI is absent at the target
                StdAgentExemption(ci_id=cis[0].id, agent="sophos", reason="lab"),
-               MaintWindow(title="ci", scope="ci", scope_id=cis[0].id, starts_at=t0, ends_at=t0 + dt.timedelta(hours=2)),
+               MaintWindow(title="ci", series_id="s-b4", scope="ci", scope_id=cis[0].id, starts_at=t0, ends_at=t0 + dt.timedelta(hours=2)),
                MaintWindow(title="sys", scope="system", scope_id=sysm.id, starts_at=t0, ends_at=t0 + dt.timedelta(hours=2))])
     s.commit()
     data = export.build(s, PASS)
@@ -143,7 +143,7 @@ def test_relink(admin, relink_src):  # noqa: F811
         m = s.query(SystemMember).filter(SystemMember.ci_id == new1).all()
         assert [(x.source, x.confidence) for x in m] == [("manual", "strong")]       # manual replaced the automatic row
         assert s.query(StdAgentExemption).filter_by(ci_id=new1, agent="sophos").count() == 1
-        assert [w.scope_id for w in s.query(MaintWindow).filter_by(scope="ci")] == [new1]
+        assert [(w.scope_id, w.series_id) for w in s.query(MaintWindow).filter_by(scope="ci")] == [(new1, "s-b4")]
         assert s.query(MaintWindow).count() == 1                       # the system window comes with the restore, not here
         s.close()
     assert _upload(admin, "restore/relink", data, passphrase="wrong password!!").status_code == 400

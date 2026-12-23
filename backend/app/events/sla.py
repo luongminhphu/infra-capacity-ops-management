@@ -5,17 +5,20 @@ servers / datastores under them, owners/profile.related_cis), minus the maintena
 period. Availability = 1 − downtime / period. Target by criticality (TARGETS). Pure interval maths in `availability`.
 """
 import datetime as dt
+import uuid
 from collections import defaultdict
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from ..timeutil import to_iso_utc, to_vn_date
+from ..timeutil import VN_TZ, add_months, to_iso_utc, to_vn_date
 from .models import MaintWindow, OpsIncident
 
 TARGETS = {1: 99.9, 2: 99.5, 3: 99.0, 4: 98.0}        # % per month by system criticality
 Interval = Tuple[dt.datetime, dt.datetime]
+SERIES_MAX = 60                                       # occurrences of one repeated window
+SERIES_DAYS = 364                                     # how far ahead the last one may start
 
 
 # ---------------------------------------------------------------- interval maths (pure)
@@ -122,7 +125,7 @@ def window_out(w: MaintWindow, names: Dict[Tuple[str, int], str], now: dt.dateti
     state = "active" if w.starts_at <= now < w.ends_at else "planned" if w.starts_at > now else "done"
     return {"id": w.id, "title": w.title, "scope": w.scope, "scopeId": w.scope_id, "scopeName": names.get((w.scope, w.scope_id or 0)),
             "startsAt": to_iso_utc(w.starts_at), "endsAt": to_iso_utc(w.ends_at), "note": w.note, "createdBy": w.created_by,
-            "state": state}
+            "state": state, "seriesId": w.series_id}
 
 
 def list_windows(db: Session, days: int = 60) -> List[Dict[str, Any]]:
@@ -140,10 +143,10 @@ def list_windows(db: Session, days: int = 60) -> List[Dict[str, Any]]:
     return [window_out(w, names, now) for w in sorted(rows, key=lambda w: w.starts_at, reverse=True)]
 
 
-def save_window(db: Session, user, data: Dict[str, Any]) -> MaintWindow:
+def _fields(db: Session, data: Dict[str, Any]) -> Dict[str, Any]:
+    """Validated columns of one window (the first occurrence of a series)."""
     from ..cmdb.models import Ci
     from ..owners.models import System
-    from ..owners.service import audit
     title = str(data.get("title") or "").strip()[:255]
     scope = data.get("scope")
     if not title:
@@ -165,19 +168,86 @@ def save_window(db: Session, user, data: Dict[str, Any]) -> MaintWindow:
         raise HTTPException(422, "Kết thúc phải sau bắt đầu, tối đa 14 ngày.")
     if end < dt.datetime.utcnow() - dt.timedelta(days=31):
         raise HTTPException(422, "Không khai cửa sổ đã kết thúc quá 31 ngày (SLA tháng đó đã chốt).")
-    w = MaintWindow(title=title, scope=scope, scope_id=sid if scope != "all" else None, starts_at=start, ends_at=end,
-                    note=str(data.get("note") or "").strip()[:500] or None, created_by=user.username)
+    return {"title": title, "scope": scope, "scope_id": sid if scope != "all" else None, "starts_at": start, "ends_at": end,
+            "note": str(data.get("note") or "").strip()[:500] or None}
+
+
+def save_window(db: Session, user, data: Dict[str, Any]) -> MaintWindow:
+    from ..owners.service import audit
+    f = _fields(db, data)
+    w = MaintWindow(**f, created_by=user.username)
     db.add(w)
-    audit(db, user, "maintenance.create", title=title, scope=scope, scopeId=w.scope_id, startsAt=start, endsAt=end)
+    audit(db, user, "maintenance.create", title=w.title, scope=w.scope, scopeId=w.scope_id, startsAt=w.starts_at, endsAt=w.ends_at)
     db.commit()
     return w
 
 
-def delete_window(db: Session, user, wid: int) -> None:
+def occurrences(start: dt.datetime, end: dt.datetime, repeat: str, until: dt.date, now: dt.datetime) -> List[Interval]:
+    """Every occurrence of a repeated window (naive UTC), counted from the first one on the Vietnam calendar so that a
+    month-end day does not drift (31/01, 28/02, 31/03). `until` is a Vietnam date, inclusive."""
+    offset = VN_TZ.utcoffset(None)
+    first, out = start + offset, []
+    while True:
+        i = len(out)
+        day = first.date() + dt.timedelta(weeks=i) if repeat == "weekly" else add_months(first.date(), i)
+        if day > until:
+            break
+        a = dt.datetime.combine(day, first.time()) - offset
+        if a > now + dt.timedelta(days=SERIES_DAYS):
+            raise HTTPException(422, f"Lần cuối phải trong {SERIES_DAYS} ngày kể từ bây giờ: chọn Đến ngày sớm hơn.")
+        if i >= SERIES_MAX:
+            raise HTTPException(422, f"Tối đa {SERIES_MAX} lần trong một chuỗi.")
+        out.append((a, a + (end - start)))
+    if len(out) < 2:
+        raise HTTPException(422, "Chuỗi lặp cần ít nhất 2 lần: chọn Đến ngày muộn hơn.")
+    return out
+
+
+def save_series(db: Session, user, data: Dict[str, Any]) -> Dict[str, Any]:
+    """Repeated window: one row per occurrence, all checked before any is written. dryRun only returns the list."""
+    from ..owners.service import audit
+    from ..security import is_admin
+    repeat = data.get("repeat")
+    if repeat not in ("weekly", "monthly"):
+        raise HTTPException(422, "Lặp lại: hàng tuần hoặc hàng tháng.")
+    f = _fields(db, data)
+    if f["scope"] == "all" and not is_admin(user):
+        raise HTTPException(403, "Chỉ quản trị viên được lặp lại cửa sổ cho toàn bộ hạ tầng.")
+    try:
+        until = dt.date.fromisoformat(str(data.get("until")))
+    except ValueError:
+        raise HTTPException(422, "Chọn Đến ngày của chuỗi lặp.")
+    now = dt.datetime.utcnow()
+    if f["ends_at"] - f["starts_at"] > dt.timedelta(hours=24):
+        raise HTTPException(422, "Cửa sổ lặp lại dài tối đa 24 giờ mỗi lần.")
+    if f["starts_at"] < now:
+        raise HTTPException(422, "Lần đầu của chuỗi lặp không được ở quá khứ.")
+    occ = occurrences(f["starts_at"], f["ends_at"], repeat, until, now)
+    if data.get("dryRun"):
+        return {"count": len(occ), "occurrences": [{"startsAt": to_iso_utc(a), "endsAt": to_iso_utc(b)} for a, b in occ]}
+    sid = str(uuid.uuid4())
+    rows = [MaintWindow(**{**f, "starts_at": a, "ends_at": b}, series_id=sid, created_by=user.username) for a, b in occ]
+    db.add_all(rows)
+    audit(db, user, "maintenance.create", title=f["title"], scope=f["scope"], scopeId=f["scope_id"], startsAt=occ[0][0],
+          endsAt=occ[-1][1], repeat=repeat, seriesId=sid, count=len(occ))
+    db.commit()
+    return {"id": rows[0].id, "seriesId": sid, "count": len(occ)}
+
+
+def delete_window(db: Session, user, wid: int, series: bool = False) -> Optional[int]:
+    """One window, or with `series` every not-yet-started occurrence of its series (returns how many)."""
     from ..owners.service import audit
     w = db.get(MaintWindow, wid)
     if w is None:
         raise HTTPException(404, "Không có cửa sổ bảo trì này.")
+    if series:
+        if not w.series_id:
+            raise HTTPException(422, "Cửa sổ này không thuộc chuỗi lặp.")
+        n = db.query(MaintWindow).filter(MaintWindow.series_id == w.series_id, MaintWindow.starts_at > dt.datetime.utcnow()) \
+            .delete(synchronize_session=False)
+        audit(db, user, "maintenance.delete", title=w.title, scope=w.scope, scopeId=w.scope_id, seriesId=w.series_id, count=n)
+        db.commit()
+        return n
     audit(db, user, "maintenance.delete", title=w.title, scope=w.scope, scopeId=w.scope_id)
     db.delete(w)
     db.commit()
