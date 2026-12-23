@@ -6,6 +6,7 @@ POST   /api/assets/dc/import/preview           — đọc file Excel, không ghi
 POST   /api/assets/dc/import/commit?markMissing — ghi các dòng hợp lệ trong một giao dịch (admin)
 POST   /api/assets/dc · PUT /api/assets/dc/{id} — thêm / sửa tay một thiết bị (admin)
 POST   /api/assets/dc/receive                  — nhận một lô cùng model theo danh sách serial, gắn dự án Capex nếu có; dryRun = xem trước (admin)
+POST   /api/assets/dc/lookup                   — dán một serial / một dòng Excel → ô điền sẵn cho form Thêm thiết bị, không ghi (admin)
 POST   /api/assets/dc/bulk-update              — sửa hàng loạt 10 trường của tối đa 2000 thiết bị; dryRun = xem trước (admin)
 POST   /api/assets/dc/decision                 — quyết định Thay thế / Dùng tiếp (admin hoặc Biên tập Chi phí)
 DELETE /api/assets/dc/{id}                     — xoá một thiết bị (admin)
@@ -35,7 +36,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import dc_assets, dc_profile, dc_suggest, dcim_linkage, inbox
+from .. import dc_assets, dc_lookup, dc_profile, dc_suggest, dcim_linkage, inbox
 from ..config import get_settings
 from ..database import get_db
 from ..downloads import attachment, stamp
@@ -647,6 +648,14 @@ def save_code_rule(request: Request, data: Dict[str, Any] = Body(...), user: Use
 def make_asset_code(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
     try:
         return dc_assets.make_code(db, data, today_vn())
+    except dc_assets.ImportError_ as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.post("/lookup", summary="Tra serial hoặc dòng Excel để điền form thiết bị (không ghi)")
+def lookup_paste(data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    try:
+        return dc_lookup.lookup(db, data.get("text"), data.get("columns"), _opex_detail(db, user), today_vn())
     except dc_assets.ImportError_ as exc:
         raise HTTPException(400, str(exc))
 

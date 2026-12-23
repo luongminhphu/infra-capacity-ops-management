@@ -223,6 +223,11 @@ function dcBulkDecision() {
 const DC_BE_LABEL = { category: 'Nhóm', business: 'Chức năng', env: 'Môi trường', bizType: 'Khối', brand: 'Hãng', vendorId: 'Nhà cung cấp', kind: 'Loại thiết bị',
   siteId: 'Địa điểm (Site)', acquiredOn: 'Ngày đưa vào dùng', location: 'Ghi chú vị trí', notes: 'Ghi chú' };
 const DC_BE_ROWS = 300;
+const dcFieldText = (f, v) => v === null || v === undefined || v === '' ? '—'
+  : f === 'siteId' ? ((((dcState.kinds || {}).sites || []).find(x => x.id === v) || {}).name || v)
+  : f === 'vendorId' ? dcVendorName(v)
+  : f === 'kind' ? ((dcKinds().find(x => x.code === v) || {}).name || v)
+  : f === 'category' ? dcCatName(v) : f === 'acquiredOn' ? dcDate(v) : f === 'removed' ? 'Đã thanh lý' : v;
 /* Side effects of writing ledger cells (server `bulk_warnings`); also the confirm box of Đề xuất (dcim_suggest.js). */
 function dcBulkWarnings(w) {
   return [[w.plan, 'đang / sắp vào Kế hoạch năm sau đổi Nhóm / Chức năng / Ngày: dòng kế hoạch đã nhập tiền có thể thành “cũ” khi làm mới.'],
@@ -291,11 +296,6 @@ function dcBulkEdit() {
     });
     return { ids, fields, notesMode: $('#dcbMode').value, dryRun };
   };
-  const view = (f, v) => v === null || v === undefined || v === '' ? '—'
-    : f === 'siteId' ? ((siteList.find(x => x.id === v) || {}).name || v)
-    : f === 'vendorId' ? dcVendorName(v)
-    : f === 'kind' ? ((kindList.find(x => x.code === v) || {}).name || v)
-    : f === 'category' ? dcCatName(v) : f === 'acquiredOn' ? dcDate(v) : v;
   let expected = 0;
   $('#dcbPreview').onclick = async () => {
     const b = body(true);
@@ -311,7 +311,7 @@ function dcBulkEdit() {
       prev.innerHTML = `<p><b>${fmtInt(n)}</b> thiết bị sẽ đổi, ${fmtInt(r.unchanged)} không đổi${r.missing ? `, ${fmtInt(r.missing)} không còn` : ''}.</p>${warn}
         ${rows.length ? `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Thiết bị</th><th>Trường</th><th>Cũ</th><th>Mới</th></tr></thead><tbody>
         ${rows.slice(0, DC_BE_ROWS).map(x => `<tr><td>${esc(dcName(x.d))}${x.d.removed ? ` ${uiTag('Đã thanh lý')}` : ''}</td><td data-label="Trường">${esc(DC_BE_LABEL[x.f] || x.f)}</td>
-          <td class="wrap" data-label="Cũ">${esc(view(x.f, x.o))}</td><td class="wrap" data-label="Mới">${esc(view(x.f, x.nw))}</td></tr>`).join('')}</tbody></table></div>
+          <td class="wrap" data-label="Cũ">${esc(dcFieldText(x.f, x.o))}</td><td class="wrap" data-label="Mới">${esc(dcFieldText(x.f, x.nw))}</td></tr>`).join('')}</tbody></table></div>
         ${rows.length > DC_BE_ROWS ? `<p class="muted-sub">… và ${fmtInt(rows.length - DC_BE_ROWS)} dòng nữa</p>` : ''}` : ''}`;
       $('#dcbApply').disabled = !n;
       show(true);
@@ -791,7 +791,7 @@ function dcVendorText(a) {
 /* Add / edit one device by hand (admin). Same fields as a row of the Excel list.
    prefill: fields for a new device (no id), e.g. an OME server not yet in the list; from: the device being cloned. */
 function dcForm(a, prefill, from) {
-  const v = a || prefill || { category: 'server', qty: 1, removed: false };
+  const blank = !a && !prefill, v = a || prefill || { category: 'server', qty: 1, removed: false };
   const opt = (val, t, cur) => `<option value="${esc(val)}"${String(val) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`;
   const items = (dcState.data && dcState.data.items) || [];
   const kindList = dcKinds(), siteList = (dcState.kinds && dcState.kinds.sites) || [], f = dcFields('dcf', v, '— Theo tủ rack / vị trí —');
@@ -800,6 +800,10 @@ function dcForm(a, prefill, from) {
   uiPanelDialog(a ? `Sửa thiết bị — ${esc(a.deviceId || a.serial || '')}` : from ? `Nhân bản từ ${esc(dcName(from))}` : 'Thêm thiết bị Data Center', `
     ${from ? `<p class="dc-form-help">Đã chép thông tin của <b>${esc(dcName(from))}</b>, kể cả ngày đưa vào dùng — sửa ngày nếu là máy mới mua. Nhập tên, SN / asset tag${from.slot ? ', vị trí trong thiết bị' : ''} rồi bấm Thêm.
       Không chép quyết định vòng đời, vị trí trong tủ rack và thành phần.</p>` : ''}
+    ${a ? '' : `<div class="dc-form dc-paste">
+      <label class="field"><span>Dán serial hoặc dòng Excel</span><textarea id="dcfPaste" rows="2" class="mono" spellcheck="false" autocomplete="off" maxlength="20000"></textarea></label>
+      <button class="btn btn-secondary" type="button" id="dcfLookup">Tra cứu</button>
+      <div class="dc-paste-out" id="dcfFound" aria-live="polite"><p class="muted-sub">ICO điền ô còn trống từ dòng dán và các nguồn đã đồng bộ. Dán kèm dòng tiêu đề để ICO biết thứ tự cột.</p></div></div>`}
     <div class="form-grid-aligned dc-form">
       <div class="form-sec" role="heading" aria-level="3">Thiết bị</div>
       ${dcInp('dcfId', 'Tên thiết bị (ID)', v.deviceId, 'maxlength="255" required')}
@@ -849,6 +853,7 @@ function dcForm(a, prefill, from) {
       uiReturnFocus(opener);
     } catch (err) { if (!uiFieldError($('#spDialogBody'), err)) uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#dcfSave').disabled = false; }
   };
+  if (!a) dcPasteWire(blank);
   if (from) $('#dcfId').focus();
   $('#dcfKind').onchange = () => {      // a new device takes the group of its kind; an edited one keeps what the admin set
     const k = kindList.find(x => x.code === $('#dcfKind').value);
@@ -871,6 +876,60 @@ function dcForm(a, prefill, from) {
       uiSetStatus($('#spDialogMsg'), `Thiếu: ${r.missing.join(', ')}${r.missing.includes('địa điểm (Site)') ? ' — chọn Địa điểm (Site) rồi sinh lại' : ''}`, 'error');
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
   };
+}
+
+/* DD: paste one serial / one Excel row → fill the cells that are empty or that the previous paste filled; a cell the admin typed
+   (or the clone copied) stays and the difference is listed. blank = the form opened empty, so its defaults may be replaced. */
+const DC_PASTE = { deviceId: 'Id', category: 'Cat', kind: 'Kind', brand: 'Brand', model: 'Model', vendorId: 'Vendor', serial: 'Sn', assetTag: 'Tag', location: 'Loc',
+  acquiredOn: 'Date', removed: 'Removed', qty: 'Qty', business: 'Biz', env: 'Env', bizType: 'Type', notes: 'Notes' };      // field → #dcf… id
+const DC_PASTE_LABEL = { ...DC_BE_LABEL, deviceId: 'Tên thiết bị', model: 'Model', serial: 'Số serial', assetTag: 'Asset tag', removed: 'Tình trạng', qty: 'Số lượng' };
+function dcPasteWire(blank) {
+  const box = $('#dcfPaste'), out = $('#dcfFound'), auto = blank ? { category: 'server', qty: '1', removed: '0' } : {}, base = { ...auto };
+  const el = (f) => $(`#dcf${DC_PASTE[f]}`), form = $('#spDialogBody');
+  let seq = 0;
+  const run = async () => {
+    const text = box.value, mine = ++seq;
+    if (!text.trim()) { box.focus(); return; }
+    out.innerHTML = '<p class="muted-sub">Đang tra…</p>';
+    let r, bad = '';                                          // refused: the cells of the previous paste are cleared all the same
+    try { r = await api.dcAssets.lookupPaste({ body: { text, columns: uiPrefList('dcPasteCols') } }); }
+    catch (err) { r = { values: {}, from: {}, others: [] }; bad = err.message; }
+    if (mine !== seq || !form.contains(box)) return;           // pasted again, or the dialog now shows something else
+    const sn = $('#dcfSn').value.trim(), pasted = String(r.values.serial || '');
+    if (sn && pasted && sn !== auto.serial && sn.toUpperCase() !== pasted.toUpperCase()) {      // never mix two machines in one form
+      r = { values: {}, from: {}, others: [] }; bad = `Ô Số serial đang là ${sn}, khác SN vừa dán (${pasted}). Xoá ô đó rồi bấm Tra cứu.`;
+    }
+    if (r.columns) uiSetPref('dcPasteCols', JSON.stringify(r.columns));
+    const by = {}, kept = r.others.map(o => ({ ...o }));
+    Object.keys(DC_PASTE).forEach(f => {
+      const e = el(f), v = f === 'removed' ? (r.values.removed ? '1' : '') : String(r.values[f] ?? '');
+      if (!e) return;
+      if (e.value && e.value !== auto[f]) {
+        if (v && v !== e.value) kept.push({ field: f, value: r.values[f], source: r.from[f] });
+        return;
+      }
+      e.value = v || base[f] || '';
+      auto[f] = e.value;
+      if (v && e.value === v) (by[r.from[f]] ||= []).push(DC_PASTE_LABEL[f]);
+    });
+    ['#dcfSn', '#dcfTag', '#dcfId'].forEach(id => { $(id).setCustomValidity(''); if ($(id).getAttribute('aria-invalid')) uiFieldCheck($(id)); });
+    out.innerHTML = bad ? `<p role="alert"><b>${esc(bad)}</b></p>` : dcPasteHtml(r, by, kept);
+    const forget = $('#dcfForget');
+    if (forget) forget.onclick = () => { uiSetPref('dcPasteCols', ''); forget.closest('p').textContent = 'Đã quên thứ tự cột. Lần sau dán kèm dòng tiêu đề.'; };
+  };
+  box.addEventListener('paste', (ev) => { ev.preventDefault(); box.value = ev.clipboardData.getData('text/plain'); run(); });      // replaces the last paste
+  $('#dcfLookup').onclick = run;
+}
+function dcPasteHtml(r, by, kept) {
+  if (r.holder) return `<p role="alert"><b>SN đã có trong sổ: ${esc(r.holder.name)}${r.holder.removed ? ' (đã thanh lý)' : ''}.</b> Không điền gì để tránh tạo hai dòng cho một máy. Mở thiết bị đó để sửa.</p>`;
+  const line = (s) => `<li>${esc(s.source)}: ${esc([s.label, s.model, s.ip].filter(Boolean).join(' · '))}${s.fresh ? '' : ` <span class="muted-sub">(thấy lần cuối ${esc(uiDateTime(s.lastSeen))}, không dùng để điền)</span>`}</li>`;
+  const filled = Object.entries(by).map(([src, fs]) => `<li><b>${esc(src)}</b>: ${esc(fs.join(', '))}</li>`).join('');
+  return [filled ? `<p>Đã điền, kiểm tra lại trước khi bấm Thêm:</p><ul>${filled}</ul>` : '<p>Không có ô nào được điền thêm.</p>',
+    r.readBy === 'remembered' ? '<p>Đọc theo thứ tự cột của lần dán trước. Nếu sai ô, <button class="btn btn-ghost btn-sm" type="button" id="dcfForget">quên thứ tự cột</button> rồi dán kèm dòng tiêu đề.</p>' : '',
+    kept.length ? `<p>Giá trị khác, chưa dùng:</p><ul>${kept.map(o => `<li>${esc(DC_PASTE_LABEL[o.field])}: ${esc(o.source)} ghi <b>${esc(dcFieldText(o.field, o.value))}</b></li>`).join('')}</ul>` : '',
+    r.seen.length ? `<details><summary>SN này có ở ${fmtInt(r.seen.length)} nơi</summary><ul>${r.seen.map(line).join('')}</ul></details>`
+      : r.values.serial ? '<p class="muted-sub">Chưa nguồn nào biết SN này. Máy mới lắp có thể cần chờ lần đồng bộ kế tiếp.</p>' : '',
+    ...r.notes.map(n => `<p class="muted-sub">${esc(n)}</p>`)].join('');
 }
 
 /* Device-type catalogue + asset-code rule (admin). Closing the dialog is enough: every action that changes devices reloads the page itself. */

@@ -784,6 +784,14 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
 - **Nhân bản** (quản trị viên, khung chi tiết): mở form *Thêm thiết bị* chép nhóm, chức năng, môi trường, khối, hãng, model,
   vị trí, thiết bị cha (khi còn dùng) và ngày đưa vào dùng của thiết bị đang xem; tên, SN, asset tag, vị trí trong thiết bị và ghi chú để trống,
   số lượng = 1. Không chép quyết định vòng đời, vị trí rack, thành phần. Lưu xong trang chọn luôn thiết bị mới (xoá bộ lọc nếu nó che).
+- **Dán là điền** (DD, quản trị viên; ô đầu form *Thêm thiết bị* và *Nhân bản*): dán một serial hoặc một dòng Excel, ICO điền các ô còn
+  trống và ghi rõ ô nào lấy từ đâu. Chưa ghi gì cho tới khi bấm *Thêm*. `POST /api/assets/dc/lookup`.
+  - **Nguồn**: chỉ mục serial của phần đối soát (Dell OME, ảo hoá, storage, Zabbix, IPAM) và Opex đang hiệu lực (người có quyền Chi phí).
+    Chỉ dùng số liệu trong 24 giờ; cũ hơn thì chỉ liệt kê kèm lần thấy cuối. Ngày đưa vào dùng lấy theo ngày giao hàng Dell.
+  - **Dòng Excel**: dán kèm dòng tiêu đề (có cột SN và ít nhất hai cột khác, cùng tên cột như file nhập; đọc được cả file Excel ICO xuất).
+    ICO nhớ thứ tự cột cho lần sau; khi đọc theo cột đã nhớ thì giá trị từ nguồn được ưu tiên, bấm *quên thứ tự cột* nếu sai ô. Nhiều dòng thì dùng *Nhận theo lô*.
+  - Ô đã gõ tay hoặc bản nhân bản đã chép được giữ nguyên, chỗ khác nhau liệt kê ở *Giá trị khác, chưa dùng*. Ô *Số serial* đang có SN khác SN vừa dán thì ICO không điền gì.
+  - SN đã có trong sổ (kể cả máy đã thanh lý) thì báo tên thiết bị và không điền gì. SN của linh kiện thì chỉ báo.
 - **Nhận theo lô** (NB, quản trị viên; nút cạnh *Thêm thiết bị*, hoặc ở khối *Thiết bị mua mới* của dự án Capex chưa đóng): nhập
   thông tin chung của một lô máy cùng model, dán danh sách serial (mỗi dòng một máy: SN, tên, asset tag, cách nhau bằng Tab hoặc dấu
   chấm phẩy; tối đa 200 dòng), bấm *Xem trước* rồi *Tạo*. Chọn dự án Capex thì form điền sẵn nhà cung cấp (khi mọi hạng mục cùng một

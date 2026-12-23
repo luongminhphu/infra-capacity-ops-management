@@ -62,6 +62,10 @@ ALIASES: Dict[str, Tuple[str, ...]] = {
     "kind": ("device type", "kind", "ma loai"),
 }
 _FIELD_OF = {a: f for f, aliases in ALIASES.items() for a in aliases}
+# Headers of ICO's own list (excel_dc_list.py). Only for a pasted row, never for a file: there they would rename, regroup or move
+# the devices of a customer's sheet at the next import.
+_PASTED_FIELD_OF = {**_FIELD_OF, "thiet bi": "deviceId", "nhom": "category", "loai thiet bi": "kind", "site": "site",
+                    "ngay dua vao dung": "acquired", "dua vao dung": "acquired"}
 _REMOVED = {"removed", "da thanh ly", "thanh ly", "decommissioned", "retired", "da go"}
 _CARRY = ("business", "bizType", "env")          # merged cells: empty below the first row of the group
 _LIMITS = {"business": 128, "bizType": 32, "env": 16, "deviceId": 255, "brand": 64, "model": 128, "serial": 128,
@@ -162,7 +166,7 @@ def asset_key(category: str, serial: str, tag: str, device: str) -> str:
 
 
 # ---------------------------------------------------------------- Excel
-def _header(rows: List[List[Any]]) -> Tuple[int, Dict[str, int]]:
+def _header(rows: List[List[Any]], fields: Dict[str, str] = _FIELD_OF) -> Tuple[int, Dict[str, int]]:
     """(row index, field → column) of the first row within HEADER_SCAN that names SN and two more fields."""
     for i, row in enumerate(rows[:HEADER_SCAN]):
         cols: Dict[str, int] = {}
@@ -174,12 +178,42 @@ def _header(rows: List[List[Any]]) -> Tuple[int, Dict[str, int]]:
                 continue
             if gap:
                 break
-            f = _FIELD_OF.get(n)
+            f = fields.get(n)
             if f and f not in cols:
                 cols[f] = j
+        if "site" in cols:
+            cols.setdefault("location", cols.pop("site"))
         if "serial" in cols and len(cols) >= 3:
             return i, cols
     return -1, {}
+
+
+def _record(row: List[Any], cols: Dict[str, int], sheet: str, exact: Dict[str, str], kinds: List[Dict[str, Any]],
+            carry: Dict[str, str]) -> Optional[Dict[str, Any]]:
+    """One device row read by its header (`cols`), its problems in `errors`; None = a blank / total line. `carry` = the merged
+    cells of the rows above, updated here."""
+    get = lambda f: row[cols[f]] if f in cols and cols[f] < len(row) else None  # noqa: E731
+    vals = {f: _text(get(f)) for f in cols if f not in ("acquired", "qty")}
+    if not any(vals.get(f) for f in ("serial", "assetTag", "deviceId", "model")):
+        return None
+    for k in _CARRY:
+        if vals.get(k):
+            carry[k] = vals[k]
+        else:
+            vals[k] = carry.get(k, "")
+    acquired, ok = parse_date(get("acquired"))
+    rec = {"sheet": sheet[:64], "removed": norm_text(vals.get("business", "")) in _REMOVED, "acquiredOn": acquired,
+           "qty": _qty(get("qty")) if "qty" in cols else 1}
+    for f, lim in _LIMITS.items():
+        rec[f] = (vals.get(f) or "")[:lim]
+    rec["category"] = category_of(sheet, vals.get("category", ""), exact)
+    rec["kind"] = next((k for k in (match_kind(vals.get(f, ""), rec["category"], kinds) for f in ("kind", "category")) if k), "")
+    rec["serialKey"] = serial_key(rec["serial"])
+    rec["errors"] = []
+    if not ok:
+        rec["errors"].append(f"Ngày “{_text(get('acquired'))[:40]}” không đọc được (dd/mm/yyyy)")
+    rec["key"] = asset_key(rec["category"], rec["serial"], rec["assetTag"], rec["deviceId"])
+    return rec
 
 
 def parse(data: bytes, kinds: Optional[List[Dict[str, Any]]] = None, cats: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
@@ -203,30 +237,12 @@ def parse(data: bytes, kinds: Optional[List[Dict[str, Any]]] = None, cats: Optio
         n = 0
         for i in range(h + 1, len(rows)):
             row = rows[i]
-            get = lambda f: row[cols[f]] if f in cols and cols[f] < len(row) else None  # noqa: E731
-            vals = {f: _text(get(f)) for f in cols if f not in ("acquired", "qty")}
-            if not any(vals.get(f) for f in ("serial", "assetTag", "deviceId", "model")):
+            rec = _record(row, cols, title, exact, kinds, carry)
+            if rec is None:
                 continue                              # blank / total line
-            for k in _CARRY:
-                if vals.get(k):
-                    carry[k] = vals[k]
-                else:
-                    vals[k] = carry[k]
-            removed = norm_text(vals.get("business", "")) in _REMOVED
-            acquired, ok = parse_date(get("acquired"))
-            rec = {"sheet": title[:64], "row": i + 1, "removed": removed, "acquiredOn": acquired, "qty": _qty(get("qty")) if "qty" in cols else 1}
-            for f, lim in _LIMITS.items():
-                rec[f] = (vals.get(f) or "")[:lim]
-            rec["category"] = category_of(title, vals.get("category", ""), exact)
-            rec["kind"] = next((k for k in (match_kind(vals.get(f, ""), rec["category"], kinds) for f in ("kind", "category")) if k), "")
-            rec["serialKey"] = serial_key(rec["serial"])
-            problems = []
-            if not ok:
-                problems.append(f"Ngày “{_text(get('acquired'))[:40]}” không đọc được (dd/mm/yyyy)")
+            rec["row"] = i + 1
             if not rec["serialKey"] and not rec["assetTag"]:
-                problems.append("Thiếu SN và asset tag")
-            rec["key"] = asset_key(rec["category"], rec["serial"], rec["assetTag"], rec["deviceId"])
-            rec["errors"] = problems
+                rec["errors"].append("Thiếu SN và asset tag")
             out_rows.append(rec)
             n += 1
             if len(out_rows) >= MAX_TOTAL:

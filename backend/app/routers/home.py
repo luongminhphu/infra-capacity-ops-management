@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import inbox, ops_alerts
 from ..database import get_db
+from ..dc_assets import ALIASES as DC_COLUMNS
 from ..features import get_features, is_on
 from ..models import AuditLog, InboxAck, InboxAssignment, User, UserPref
 from ..security import can_use_app, get_current_user, is_admin, require_admin
@@ -53,6 +54,9 @@ def _clean_prefs(data: Dict[str, Any]) -> Dict[str, Any]:
         out["recentEntity"] = _clean_recent_entity(data["recentEntity"])
     if isinstance(data.get("pinnedPages"), str):                # pages pinned to the top of the menu: JSON list of page ids
         out["pinnedPages"] = _clean_pinned_pages(data["pinnedPages"])
+    if isinstance(data.get("dcPasteCols"), str):                # column order of the last pasted device row (DD): JSON list of field names
+        cols = _json_list(data["dcPasteCols"], 1500)[:60]
+        out["dcPasteCols"] = json.dumps([c if isinstance(c, str) and c in DC_COLUMNS else "" for c in cols]) if cols else ""
     return out
 
 

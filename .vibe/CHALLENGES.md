@@ -1,2 +1,2 @@
 # CHALLENGES
-Chưa có mục nào (ND đã gộp vào HISTORY.md).
+Chưa có mục nào (DD đã gộp vào HISTORY.md).

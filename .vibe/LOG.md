@@ -1,2 +1,2 @@
 # LOG
-Chưa có vòng nào (ND đã gộp vào HISTORY.md).
+Chưa có vòng nào (DD đã gộp vào HISTORY.md).

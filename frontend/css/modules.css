@@ -2139,3 +2139,10 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 
 /* Hạng mục Capex một cột ở khổ hẹp để nhãn dài không làm lệch ô */
 @media (max-width:480px){.cpx-item-grid{grid-template-columns:minmax(0,1fr);}.cpx-item-grid .cpx-span2{grid-column:auto;}}
+
+/* DD: paste box above the device form — box + button on one line, result under both */
+.dc-paste{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-2) var(--space-3);align-items:end;margin-bottom:var(--space-3);}
+.dc-paste-out{grid-column:1/-1;}
+.dc-paste-out :is(p,ul){margin:0 0 var(--space-1);white-space:normal;overflow-wrap:anywhere;}
+.dc-paste-out ul{padding-left:var(--space-4);}
+@media (max-width:480px){.dc-paste{grid-template-columns:minmax(0,1fr);}}
