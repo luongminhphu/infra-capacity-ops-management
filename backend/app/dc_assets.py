@@ -753,6 +753,11 @@ def aged_report(db: Session, today: dt.date, limit: int, warn: int, opex_detail:
 COVER_TEXT = {**HW_STATE_TEXT, "nocover": "Không mua bảo hành"}
 
 
+def cover_of(x: Dict[str, Any]) -> str:
+    """Hardware warranty state of a `listing` row (key of COVER_TEXT): kept on purpose without a warranty ≠ expired."""
+    return "nocover" if x["kept"] and (x["decision"] or {}).get("decision") == "nocover" and x["hw"]["state"] != "active" else x["hw"]["state"]
+
+
 def catalog(db: Session, now: dt.datetime, limit: int, warn: int, site: Any = None) -> Dict[str, Any]:
     """One source of numbers for "Danh mục thiết bị và tủ rack" (PDF / Excel): `listing` rows in use joined with the racks of
     `racks.service.report` (`site` as there). A placed device belongs to the site of its rack, the others to their `siteCode`, so
@@ -776,10 +781,9 @@ def catalog(db: Session, now: dt.datetime, limit: int, warn: int, site: Any = No
         no_site += qty if unknown else 0
         if site == "none" and not unknown or isinstance(site, int) and x["siteCode"] != by_code:
             continue
-        dec = (x["decision"] or {}).get("decision")
         x.update(name=x["deviceId"] or x["assetTag"] or x["serial"] or f"#{x['id']}", placed=placed, uText=u_text(x),
                  powerW=power.get(f"a{x['id']}", x["powerW"]),
-                 cover="nocover" if x["kept"] and dec == "nocover" and x["hw"]["state"] != "active" else x["hw"]["state"])
+                 cover=cover_of(x))
         rows.append(x)
     order = list(draw.TYPES)
     rows.sort(key=lambda x: (order.index(x["draw"]), not x["placed"], x["rackName"] or "", -(x["uStart"] or 0), x["name"]))
@@ -1597,10 +1601,10 @@ BULK_FIELD = {c: f for f, c in BULK_COLS.items()}
 _BULK_TEXT = ("business", "env", "bizType", "brand", "location")
 
 
-def bulk_ids(raw: Any) -> List[int]:
-    """Validated unique ids (1..2000 entries; an int, not bool, or a digit string). Never truncates silently."""
-    if not isinstance(raw, list) or not 1 <= len(raw) <= BULK_MAX_IDS:
-        raise ImportError_(f"Chọn từ 1 đến {BULK_MAX_IDS} thiết bị.")
+def bulk_ids(raw: Any, most: int = BULK_MAX_IDS) -> List[int]:
+    """Validated unique ids (1..`most` entries; an int, not bool, or a digit string). Never truncates silently."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= most:
+        raise ImportError_(f"Chọn từ 1 đến {most} thiết bị.")
     out = [_int_id(v) for v in raw]
     if None in out:
         raise ImportError_("Danh sách thiết bị có giá trị không hợp lệ.")

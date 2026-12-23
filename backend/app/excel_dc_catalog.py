@@ -1,6 +1,5 @@
 """Excel "Danh mục thiết bị và tủ rack": Tổng quan · Danh mục thiết bị · Tủ rack · Mặt tủ. Same dict as the PDF (dc_assets.catalog), no Opex
 contract code. Rack faces are drawn with merged cells from racks.calc.elevation, one block of columns per rack."""
-import datetime as dt
 from typing import Any, Dict, List, Optional
 
 from openpyxl import Workbook
@@ -11,15 +10,13 @@ from openpyxl.styles import Alignment, Border, Side
 from openpyxl.utils import get_column_letter as col
 
 from .dc_assets import COVER_TEXT, age_text
-from .excel_style import (CRIT, CRIT_BG, INK, LINE, MUTED, NAVY, OK, OK_BG, SERIES, SURFACE, SURFACE2, WARN, WARN_BG, _fill, _font,
+from .excel_style import (CRIT, HAIR, INK, LINE, MUTED, NAVY, OK, SERIES, SURFACE, SURFACE2, WARN, _fill, _font, _grid,
                           _print_setup, _section, _sheet_title, _tile, _widths, _write_rows, ext_cell, iso_date as _d, to_bytes, xl_text)
 from .pdf_kit import vn
 from .racks import calc, draw
 from .racks.text import redundancy_text, site_text
 from .shared.levels import LEVEL_TEXT
 
-_LEVEL = {LEVEL_TEXT["ok"]: (OK, OK_BG), LEVEL_TEXT["warn"]: (WARN, WARN_BG), LEVEL_TEXT["bad"]: (CRIT, CRIT_BG), LEVEL_TEXT["crit"]: (CRIT, CRIT_BG)}
-_HAIR = Side(style="hair", color=LINE)
 _FRAME = Side(style="medium", color=INK)
 _COLOR = {t: c.lstrip("#") for t, (_, c) in draw.TYPES.items()}
 _EMU = 9525                                        # EMU of one pixel
@@ -32,20 +29,6 @@ def _tint(rgb: str) -> str:
 
 def _pct(v: Optional[float]) -> Optional[float]:
     return None if v is None else v / 100
-
-
-def _grid(ws, first: int, last: int, n: int, height: float = 19) -> None:
-    """Row look of the tables: hairline under each row, numbers and dates centred, level words coloured."""
-    for r in range(first, last + 1):
-        ws.row_dimensions[r].height = height
-        for c in range(1, n + 1):
-            x = ws.cell(r, c)
-            num = isinstance(x.value, (int, float, dt.date))
-            x.border = Border(bottom=_HAIR)
-            x.alignment = Alignment(vertical="center", horizontal="center" if num else "left", indent=0 if num else 1)
-            if x.value in _LEVEL:
-                fg, bg = _LEVEL[x.value]
-                x.font, x.fill = _font(10, True, fg), _fill(bg)
 
 
 def _bar(ws, c: int, first: int, last: int, top: float) -> None:
@@ -133,7 +116,7 @@ def _face(ws, c: int, el: Dict[str, Any], by: Dict[str, Dict[str, Any]], top: in
         y, b = top + i, row["block"]
         if not b:
             if not row["covered"]:
-                ws.cell(y, c).border = Border(bottom=_HAIR, right=_FRAME)
+                ws.cell(y, c).border = Border(bottom=HAIR, right=_FRAME)
             continue
         x, last = by.get(b["uid"]), y + b["span"] - 1
         device = b["kind"] == "device"

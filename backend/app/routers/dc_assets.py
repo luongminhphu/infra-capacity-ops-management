@@ -20,6 +20,7 @@ GET    /api/assets/dc/linkage · /linkage.xlsx    — liên thông dữ liệu t
 POST   /api/assets/dc/{id}/apply-measured     — cập nhật SN / model / hãng từ số đo Zabbix, chỉ nhận tên trường (admin)
 POST   /api/assets/dc/aged-mail/preview · /aged-mail — nháp email trình cấp trên về các thiết bị đó (.eml, không gửi; mọi người dùng)
 GET    /api/assets/dc/aged-report.pdf · .xlsx   — báo cáo thiết bị dùng từ 5 năm + đề xuất (mọi người dùng; mã hợp đồng chỉ ở Excel cho người xem Chi phí)
+POST   /api/assets/dc/list.xlsx               — Excel các thiết bị đang lọc trên trang, gửi Audit (mọi người dùng; NCC chỉ cho người xem Chi phí)
 GET    /api/assets/dc/catalog.pdf · .xlsx?site= — danh mục thiết bị và tủ rack, có bản vẽ mặt tủ (mọi người dùng; không có mã hợp đồng)
 File .xlsx tối đa 10 MB."""
 import datetime as dt
@@ -44,12 +45,14 @@ from ..racks.models import DcSite
 from ..racks.text import site_suffix
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
+from ..shared import workers
 from ..shared.xlsx_io import read_upload
 from ..spend.models import SpendVendor
 from ..spend.fiscal import today_vn
 
 router = APIRouter(prefix="/api/assets/dc", tags=["dc-assets"])
 MAX_BYTES = 10 * 1024 * 1024
+MAX_LIST_ROWS = 5000
 
 
 def _opex_detail(db: Session, user: User) -> bool:
@@ -183,6 +186,26 @@ def catalog_xlsx(site: Optional[str] = Query(None), user: User = Depends(get_cur
     from ..excel_dc_catalog import build_xlsx
     d = _catalog(db, site)
     return attachment(build_xlsx(d), f"ICO_Danh_muc_thiet_bi_tu_rack{site_suffix(d)}_{stamp()}.xlsx")
+
+
+@router.post("/list.xlsx", summary="Tải Excel danh sách thiết bị đang lọc")
+def list_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """`ids` = the devices shown on the page, `filters` = its filter in words. Every value is read again here, never taken from the body."""
+    from ..excel_dc_list import build_xlsx
+    try:
+        ids = set(dc_assets.bulk_ids(data.get("ids"), MAX_LIST_ROWS))
+    except dc_assets.ImportError_ as exc:
+        raise HTTPException(400, str(exc))
+    d = list_assets(user, db)
+    d["total"] = len(d["items"])
+    d["items"] = [x for x in d["items"] if x["id"] in ids]
+    if not d["items"]:
+        raise HTTPException(404, "Các thiết bị này không còn trong sổ, tải lại trang.")
+    d.update(filters=str(data.get("filters") or "").strip()[:500], by=user.display_name or user.username)
+    out = workers.run(build_xlsx, d)
+    _audit(request, db, user, "dc_assets.list.download", {"rows": len(d["items"]), "vendor": d["opexDetail"], "filters": d["filters"]})
+    db.commit()
+    return attachment(out, f"ICO_Danh_sach_thiet_bi_{stamp()}.xlsx")
 
 
 @router.get("/warranty-check", summary="Đối chiếu bảo hành Dell (OME) với Opex")

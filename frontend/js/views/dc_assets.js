@@ -94,20 +94,25 @@ function dcFiltered(items) {
     && (!q || [a.deviceId, a.serial, a.assetTag, a.assetTagPrev, a.kind, a.kindName, a.brand, a.vendorName, a.model, a.business, a.location, a.env].join(' ').toLowerCase().includes(q)));
 }
 
-/* Status word of a device, shared by the list rows and the Excel. */
+/* Status word of a device in the list. */
 const dcStatusText = (a) => (a.removed ? (a.disposedOn ? `${a.exitKind === 'transfer' ? 'Luân chuyển HN' : 'Thanh lý'} ${dcDate(a.disposedOn)}` : 'Đã thanh lý') : a.noData ? 'Chưa đủ dữ liệu' : a.levelText);
-const dcCovText = (c) => `${(DC_COV[c.state] || DC_COV.none)[2]}${c.endDate ? ` đến ${dcDate(c.endDate)}` : ''}`;
-const DC_XLSX_COLS = [['deviceId', 'Thiết bị'], ['categoryLabel', 'Nhóm'], ['kindName', 'Loại thiết bị'], ['business', 'Chức năng'], ['env', 'Môi trường'], ['brand', 'Hãng'], ['model', 'Model'], ['serial', 'SN'],
-  ['assetTag', 'Asset tag'], ['assetTagPrev', 'Mã cũ'], ['location', 'Vị trí'], ['acquiredOn', 'Đưa vào dùng'], ['ageText', 'Tuổi'], ['status', 'Trạng thái'], ['hw', 'Bảo hành phần cứng'], ['license', 'License / firmware'],
-  ['decision', 'Quyết định vòng đời'], ['reasons', 'Lý do']];
-async function dcExport(btn) {
-  const d = dcState.data, sel = (id) => uiSelectText($(id), { skipEmpty: true });
-  const cols = d.opexDetail ? [...DC_XLSX_COLS.slice(0, 6), ['vendorName', 'Nhà cung cấp'], ...DC_XLSX_COLS.slice(6)] : DC_XLSX_COLS;
-  const rows = dcFiltered(d.items).map(a => ({ ...a, acquiredOn: a.acquiredOn ? dcDate(a.acquiredOn) : '', status: dcStatusText(a), hw: dcCovText(a.hw), license: dcCovText(a.license),
-    decision: a.decision ? [a.decision.label, a.decision.reasonLabel, a.decision.until ? dcDate(a.decision.until) : '', a.decision.note].filter(Boolean).join(' · ') : '', reasons: a.reasons.join('; ') }));
-  await uiExportList({ btn, filename: 'ICO_Thiet_bi_Data_Center', title: 'Thiết bị Data Center', cols, rows,
-    notes: [['Tìm', dcState.q.trim()], ['Nhóm thiết bị', sel('#dcCat')], ['Loại thiết bị', sel('#dcKind')], ['Trạng thái', sel('#dcLevel')], ['Tuổi thiết bị', sel('#dcAge')], ['Chỉ mục cần xử lý', dcState.onlyIssues && 'Có'],
-      ['Thiết bị đã thanh lý', dcState.showRemoved && 'Có hiện']] });
+/* The devices on screen as a file for Audit: ids + the filter in words, every value comes from the server. The list is read again first,
+   so the filter and the file see the same data; a failed read leaves the page as it was. */
+async function dcExport() {
+  if (dcState.exporting) return;
+  dcState.exporting = true;
+  try {
+    dcState.data = await api.dcAssets.listAssets();
+    const sel = (id) => uiSelectText($(id), { skipEmpty: true });
+    const filters = [['Tìm', dcState.q.trim()], ['Nhóm', sel('#dcCat')], ['Loại', sel('#dcKind')], ['Trạng thái', sel('#dcLevel')], ['Tuổi', sel('#dcAge')],
+      ['Chỉ mục cần xử lý', dcState.onlyIssues && 'có'], ['Thiết bị đã thanh lý, luân chuyển', dcState.showRemoved ? 'có hiện' : 'không gồm']]
+      .filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(' · ');
+    const ids = dcFiltered(dcState.data.items).map(a => a.id);
+    dcRender();
+    if (!ids.length) { uiAlert('Không còn thiết bị khớp bộ lọc.'); return; }
+    await api.dcAssets.listXlsx.download({ body: { ids, filters } }, 'ICO_Danh_sach_thiet_bi.xlsx');
+  } catch (err) { uiAlert(`Không xuất được Excel: ${err.message}`); }
+  finally { dcState.exporting = false; }
 }
 
 const dcAddButtons = (admin) => (admin ? `<button class="btn btn-secondary btn-sm" type="button" data-dc-add><i data-lucide="plus"></i>Thêm thiết bị</button>
@@ -978,7 +983,7 @@ function dcBind() {
   });
   mount.addEventListener('click', async (e) => {
     const xl = e.target.closest('[data-dc-xlsx], [data-dc-wxlsx]');
-    if (xl) { await (xl.hasAttribute('data-dc-xlsx') ? dcExport(xl) : dcWarrantyExport(xl)); return; }
+    if (xl) { await (xl.hasAttribute('data-dc-xlsx') ? dcExport() : dcWarrantyExport(xl)); return; }
     const report = e.target.closest('[data-dc-report]');
     if (report) { api.dcAssets[report.dataset.dcReport].download(); return; }
     if (e.target.closest('[data-dc-reload]')) { mount.innerHTML = uiLoading(); await dcLoad(); dcRender(); return; }

@@ -1,4 +1,5 @@
-# LOG — CQ
-- 23/12 Chấm nền trên `39f3fb2`: A1 28/40, A2 28/40. Lập PLAN, gọi Gate 1.
-- 23/12 Gate 1 PASS WITH CONCERNS (F1–F12 nhận) → chạy song song CQ-02, 03, 04 (không chung file), Opus làm T-01.
-- 23/12 Bốn vòng sửa / chấm: 32+29, 33+31, 31+32, 31+33 (32/40). Gate 2 hai lần PASS WITH CONCERNS, không Blocker; hết giới hạn 2 vòng nên các sửa cuối (F1–F6, `openIds`) do Opus kiểm bằng test + trình duyệt.
+# LOG — DL1
+- 23/12 Khảo sát, file mẫu, chủ sản phẩm chọn bỏ ghi chú tự do. Lập PLAN, gọi Gate 1.
+- 23/12 Gate 1 PASS WITH CONCERNS (F1–F7 nhận) → Opus làm T-01, T-02 (mã mẫu có sẵn). Demo: 3 bộ lọc, số dòng file = số dòng trang (14 / 5 / 1).
+- 23/12 Gate 2 PASS WITH CONCERNS (F1–F6 sửa). /simplify: `_grid` nhận cột bắt đầu / cột xuống dòng, nhớ style (5.000 dòng 7 → 2 giây); chưa sửa: chữ "Thiếu ngày dùng" (Danh mục) khác "Chưa đủ dữ liệu", hai kiểu chân trang Excel. /security-review: không có phát hiện.
+- 23/12 pytest 4 phần: 3.554 pass, 7 skip, 1 fail `test_pdf_fill[backup-pdf]`, chạy trên `origin/main` cũng fail y hệt.

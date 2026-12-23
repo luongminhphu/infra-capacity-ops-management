@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## DL1 — Excel Danh sách thiết bị gửi Audit (23/12/2026)
+**M** *Xuất báo cáo → Danh sách đang lọc (Excel)* ở trang Thiết bị ra file 3 sheet gửi được cho Audit, đúng các dòng đang lọc.
+**QĐ** trang chỉ gửi id + câu bộ lọc, số liệu đọc lại ở máy chủ; không ghi chú tự do của quyết định vòng đời (chủ sản phẩm chọn), không hợp đồng Opex, NCC theo quyền Chi phí của người xuất; đếm theo Số lượng và `dc_assets.cover_of` như Danh mục; câu ở sheet Giải thích phải khớp `evaluate` (có test); trần 5.000 dòng, dựng qua `workers.run`.
+**Mở** (1) Danh mục ghi "Thiếu ngày dùng", trang và file này ghi "Chưa đủ dữ liệu": thống nhất khi chạm tới; (2) `test_pdf_fill[backup-pdf]` fail sẵn trên main (trang 5 đầy 83 %, cần 85 %).
+
 ## CQ — /impeccable critique, mục tiêu 35/40 (23/12/2026, PR #397)
 **M** Sửa điểm bị trừ rồi chấm lại bằng người chấm mới không biết mục tiêu: 28 → 30,5 → 32 → 31,5 → **32/40, chưa đạt 35**. Báo cáo: thư viện project `critique/2026-12-23-giao-dien-ico-35.md`.
 **QĐ** `uiDateTime` luôn giờ VN, chuỗi không múi giờ = UTC; khung cài đặt có nút Lưu riêng gắn `[data-guard]` (dấu chưa lưu + hỏi khi rời; thông báo ok không phải do lưu thì `uiSetStatus(…, {saved: false})`; sửa bằng click thì `uiPanelTouched`); xác nhận xoá focus ở Huỷ; form dùng `uiFormValid`; thao tác Inbox / sự cố có Hoàn tác (`unack`, `reopen` ≤ 7 ngày), đóng việc gộp là đóng mọi sự cố còn mở của việc (`incident.openIds`); sự cố nhận hàng loạt `POST /api/incidents/bulk/ack`; pill mức chỉ mang 4 chữ MASTER; mức của phát hiện = `level` ở cả `capacity.py` và `core.js`; Điều hành: đề xuất → điểm sức khoẻ → KPI → nhận định → phần gập; rail chỉ có chấm; phím `G` + chữ, ghim trang.

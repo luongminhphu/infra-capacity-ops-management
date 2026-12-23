@@ -299,6 +299,7 @@
     'updateKind': _apiFn('PUT', '/assets/dc/kinds/{code}', ['code'], 'dcAssets.updateKind'),
     'linkage': _apiFn('GET', '/assets/dc/linkage', [], 'dcAssets.linkage'),
     'linkageXlsx': _apiFn('GET', '/assets/dc/linkage.xlsx', [], 'dcAssets.linkageXlsx'),
+    'listXlsx': _apiFn('POST', '/assets/dc/list.xlsx', [], 'dcAssets.listXlsx'),
     'recodeAssets': _apiFn('POST', '/assets/dc/recode', [], 'dcAssets.recodeAssets'),
     'applyVendorSuggestions': _apiFn('POST', '/assets/dc/vendors/apply-suggestions', [], 'dcAssets.applyVendorSuggestions'),
     'warrantyCheck': _apiFn('GET', '/assets/dc/warranty-check', [], 'dcAssets.warrantyCheck'),
