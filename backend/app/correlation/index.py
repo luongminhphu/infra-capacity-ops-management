@@ -247,11 +247,12 @@ def serial_rows(c: Ctx) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     for d, host in c.zbx:
         if not is_fresh(d.measured_at, c.now):
             continue                                    # a serial Zabbix keeps for a switched-off device is not "running" (S01 / S03)
-        for s in json.loads(d.serials_json or "[]"):
+        serials = json.loads(d.serials_json or "[]")
+        for s in serials:
             sk, member = c.canon(s["serial"]), s.get("member")
             if sk:
                 out.append(_row(sk, "device", "monitoring", d.source_key, "zbx_device", f"{d.source_key}:{d.hostid}:{member or 0}",
-                                f"{host or d.hostid}" + (f" · thành viên {member}" if member else ""), d.model, None, vendor=d.vendor, hostid=d.hostid,
+                                f"{host or d.hostid}" + (f" · thành viên {member}" if member else ""), d.model, None, vendor=d.vendor, hostid=d.hostid, stack=len(serials) > 1 or None,
                                 matchedBy="name" if (d.source_key, d.hostid) in by_name else None))
     for a in c.dc:
         sk = c.canon(a.serial_key or a.serial)

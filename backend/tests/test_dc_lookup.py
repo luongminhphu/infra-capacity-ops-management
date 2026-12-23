@@ -96,8 +96,7 @@ def test_old_reading_is_listed_not_used(db):
 
 
 def test_conflict_stack_component_and_alias(db):
-    seen(db, "FOC111", "monitoring", "zbx_device", "z1:7:1", "C9300", vendor="Cisco")
-    seen(db, "FOC222", "monitoring", "zbx_device", "z1:7:2", "C9300", vendor="Cisco")
+    seen(db, "FOC111", "monitoring", "zbx_device", "z1:7:1", "C9300", vendor="Cisco", stack=True)
     r = look(db, "FOC111")
     assert r["values"]["brand"] == "Cisco" and "model" not in r["values"] and "deviceId" not in r["values"]
     seen(db, "DISK99", "hardware", "ome_disk", "Ổ 1", "SSD", scope="component")
@@ -137,6 +136,19 @@ def test_header_of_icos_own_list(db):
     v = look(db, "\t".join(head) + "\n" + "\t".join(row))["values"]
     assert v == {"assetTag": "HSC-1", "deviceId": "sw-01", "category": "network", "kind": "SW", "brand": "Cisco", "model": "C9300", "serial": "FOC333", "qty": 1,
                  "env": "PROD", "location": "Tầng 5", "acquiredOn": "2022-02-01"}
+
+
+def test_one_type_column_gives_the_group(db):
+    for cell, want in (("Switch", ("network", "SW")), ("Lưu trữ", ("storage", "ST"))):
+        v = look(db, f"Thiết bị\tLoại thiết bị\tSN\nx\t{cell}\tSNNEW01")["values"]
+        assert (v["category"], v["kind"]) == want, cell
+
+
+def test_file_import_headers_are_unchanged():
+    """The extra headers are for a pasted row only: in a file they would rename / regroup / move known devices."""
+    for head in (["Thiết bị", "Hostname", "SN", "Model"], ["Nhóm", "Hostname", "SN", "Model"]):
+        assert dc_assets._header([head])[1] == {"deviceId": 1, "serial": 2, "model": 3}
+    assert dc_assets._header([["Site", "Hostname", "SN", "Location"]])[1]["location"] == 0
 
 
 def test_remembered_columns(db):

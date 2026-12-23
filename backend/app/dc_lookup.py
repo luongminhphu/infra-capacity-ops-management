@@ -69,10 +69,12 @@ def _remembered(columns: Any, cells: List[str], known: List[int]) -> Dict[str, i
     return cols if day >= len(cells) or dc_assets.parse_date(cells[day])[1] else {}
 
 
-def _read_row(db: Session, cells: List[str], cols: Dict[str, int]) -> Tuple[Dict[str, Any], List[str]]:
+def _read_row(db: Session, cells: List[str], cols: Dict[str, int], kinds: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], List[str]]:
     """({form field: value} of the cells that hold something, notes)."""
+    if "kind" in cols and "category" not in cols:
+        cols = {**cols, "category": cols["kind"]}   # one type column: "Switch" names the kind, "Lưu trữ" only the group
     exact = dc_assets.category_map(dc_assets.categories(db))
-    rec = dc_assets._record(cells, cols, "", exact, dc_assets._prep_kinds(dc_assets.kinds(db)), {})
+    rec = dc_assets._record(cells, cols, "", exact, kinds, {})
     if rec is None:
         raise dc_assets.ImportError_("Dòng dán không có SN, asset tag, tên hay model.")
     given = {f for f, i in cols.items() if i < len(cells) and cells[i]}
@@ -83,10 +85,12 @@ def _read_row(db: Session, cells: List[str], cols: Dict[str, int]) -> Tuple[Dict
         out["category"] = rec["category"]
     if rec["kind"]:
         out["kind"] = rec["kind"]
+        if cols.get("category") == cols.get("kind") or "category" not in out:      # the group of the kind, not the form's default
+            out["category"] = next(k["category"] for k in kinds if k["code"] == rec["kind"])
     if rec["removed"]:                              # "REMOVED" in the business column is a status, not a function
         out["removed"] = True
         out.pop("business", None)
-    return {f: v for f, v in out.items() if v not in ("", None)}, [e for e in rec["errors"] if e.startswith("Ngày")]
+    return {f: v for f, v in out.items() if v not in ("", None)}, rec["errors"]
 
 
 def _host(label: Optional[str], sn: str) -> str:
@@ -107,18 +111,19 @@ def lookup(db: Session, text: Any, columns: Any, spend_ok: bool, today: dt.date,
     device that already has it, notes, columns: field per position when a header was pasted, readBy}."""
     now = now or dt.datetime.utcnow()
     rows = _rows(text)
-    h, cols = dc_assets._header(rows)
+    h, cols = dc_assets._header(rows, dc_assets._PASTED_FIELD_OF)
     data = rows[h + 1:]
     if not data:
         raise dc_assets.ImportError_("Có dòng tiêu đề nhưng thiếu dòng thiết bị. Chọn cả hai dòng rồi dán lại.")
     if len(data) > 1:
         raise dc_assets.ImportError_(f"Có {len(data)} dòng, form này nhận một thiết bị. Dùng Nhận theo lô cho nhiều máy.")
     cells, notes = data[0], []
+    kinds = dc_assets._prep_kinds(dc_assets.kinds(db))
     filled = [c for c in cells if c]
     row: Dict[str, Any] = {}
     read_by = "header" if h >= 0 else "serial"
     if h >= 0:
-        row, notes = _read_row(db, cells, cols)
+        row, notes = _read_row(db, cells, cols, kinds)
     elif len(filled) == 1:
         row = {"serial": filled[0]}
     else:
@@ -126,7 +131,7 @@ def lookup(db: Session, text: Any, columns: Any, spend_ok: bool, today: dt.date,
         cols = _remembered(columns, cells, known)
         if cols:
             read_by = "remembered"
-            row, notes = _read_row(db, cells, cols)
+            row, notes = _read_row(db, cells, cols, kinds)
         elif len({usable_serial(cells[i]) for i in known}) == 1:
             row = {"serial": cells[known[0]]}
             notes = ["Chưa biết thứ tự cột nên chỉ dùng SN. Dán kèm dòng tiêu đề một lần để ICO đọc cả dòng."]
@@ -160,7 +165,7 @@ def lookup(db: Session, text: Any, columns: Any, spend_ok: bool, today: dt.date,
         devices = [s for s in seen if s.scope == "device" and is_fresh(s.last_seen, now)]
         if any(s.scope == "component" for s in seen) and not any(s.scope == "device" for s in seen):
             notes.append("SN này là của một linh kiện, không phải của máy.")
-        found = _from_sources(db, devices, canon)
+        found = _from_sources(devices, canon)
         links = [x for ls in dc_assets.opex_links(db, keys).values() for x in ls] if spend_ok else []
         out["seen"] += [{"source": SOURCE_NAMES["finance"], "label": f"{o['code']} · {o['title']}", "model": "", "ip": "", "fresh": True, "lastSeen": None}
                         for o in links]
@@ -183,32 +188,33 @@ def lookup(db: Session, text: Any, columns: Any, spend_ok: bool, today: dt.date,
     v = out["values"]
     if "category" in v and "kind" not in v:
         guess = dc_assets.suggest_kind(DcAsset(category=v["category"], business_function=v.get("business"), model=v.get("model"),
-                                               device_id=v.get("deviceId")), dc_assets._prep_kinds(dc_assets.kinds(db)))
+                                               device_id=v.get("deviceId")), kinds)
         if guess:
             v["kind"], out["from"]["kind"] = guess, "Từ khoá loại thiết bị"
     return out
 
 
-def _from_sources(db: Session, seen: List[SerialIndex], sn: str) -> List[Tuple[str, Any, str]]:
+def _from_sources(seen: List[SerialIndex], sn: str) -> List[Tuple[str, Any, str]]:
     out, names = [], {}
-    for fam in _EXTERNAL:
-        mine = [s for s in seen if s.family == fam]
-        if fam == "hardware" and len(mine) != 1:
+    one_ome = sum(s.family == "hardware" for s in seen) == 1
+    for s in seen:
+        fam, attrs = s.family, parse_attrs(s.attrs)
+        if fam == "hardware" and not one_ome:
             continue                                # one tag on two OME devices: not known which one is the machine
-        for s in mine:
-            attrs, src = parse_attrs(s.attrs), SOURCE_NAMES[fam]
-            stack = False
-            if s.ref_type == "zbx_device":          # a stack has one model and one name, the master's
-                stack = db.query(SerialIndex.id).filter(SerialIndex.ref_type == "zbx_device", SerialIndex.ref_id.startswith(
-                    s.ref_id.rsplit(":", 1)[0] + ":", autoescape=True)).count() > 1
-            brand = "Dell" if fam == "hardware" else _ARRAY_BRAND.get(attrs.get("vendor")) if fam == "storage" else _COMPANY.sub("", attrs.get("vendor") or "")
-            model = "" if stack else (s.model or "").strip()
-            name = "" if stack or fam == "storage" else _host(s.label, sn)      # an array's label names the array and a controller
-            for f, v in (("category", _CATEGORY.get(fam)), ("brand", brand), ("model", model), ("acquiredOn", attrs.get("shipDate"))):
-                if v:
-                    out.append((f, v[:dc_assets._LIMITS.get(f, 255)], src))
-            if name:
-                names.setdefault(fam, name)
+        if fam == "hardware":
+            brand = "Dell"
+        elif fam == "storage":
+            brand = _ARRAY_BRAND.get(attrs.get("vendor"))
+        else:
+            brand = _COMPANY.sub("", attrs.get("vendor") or "")
+        stack = attrs.get("stack")                  # a stack has one model and one name, the master's
+        for f, v in (("category", _CATEGORY.get(fam)), ("brand", brand), ("model", "" if stack else (s.model or "").strip()),
+                     ("acquiredOn", attrs.get("shipDate"))):
+            if v:
+                out.append((f, v[:dc_assets._LIMITS.get(f, 255)], SOURCE_NAMES[fam]))
+        name = "" if stack or fam == "storage" else _host(s.label, sn)      # an array's label names the array and a controller
+        if name:
+            names.setdefault(fam, name)
     # one name only: a host, its iDRAC and its management address are named differently on purpose
     best = next((f for f in ("virtualization", "ipam", "monitoring", "hardware") if f in names), None)
     return out + ([("deviceId", names[best], SOURCE_NAMES[best])] if best else [])

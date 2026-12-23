@@ -50,18 +50,22 @@ ALIASES: Dict[str, Tuple[str, ...]] = {
     "qty": ("qty", "so luong", "quantity"),
     "bizType": ("type", "loai", "phan loai"),
     "env": ("env", "environment", "moi truong"),
-    "deviceId": ("id", "hostname", "host name", "device", "device name", "ten thiet bi", "ten may", "name", "thiet bi"),
+    "deviceId": ("id", "hostname", "host name", "device", "device name", "ten thiet bi", "ten may", "name"),
     "brand": ("brand", "hang", "hang san xuat", "vendor", "manufacturer"),
     "model": ("model", "model name", "dong may"),
     "serial": ("sn", "s n", "serial", "serial number", "serial no", "so serial", "service tag"),
     "assetTag": ("asset tag", "ma tai san", "asset code", "asset", "tag"),
-    "acquired": ("acquisition date", "purchase date", "ngay mua", "ngay dua vao su dung", "ngay dua vao dung", "dua vao dung", "install date", "ngay lap dat", "ngay nhap"),
+    "acquired": ("acquisition date", "purchase date", "ngay mua", "ngay dua vao su dung", "install date", "ngay lap dat", "ngay nhap"),
     "location": ("location", "vi tri", "dia diem", "site"),
     "notes": ("note", "notes", "ghi chu", "remark", "remarks"),
-    "category": ("category", "nhom thiet bi", "nhom", "loai thiet bi"),
+    "category": ("category", "nhom thiet bi", "loai thiet bi"),
     "kind": ("device type", "kind", "ma loai"),
 }
 _FIELD_OF = {a: f for f, aliases in ALIASES.items() for a in aliases}
+# Headers of ICO's own list (excel_dc_list.py). Only for a pasted row, never for a file: there they would rename, regroup or move
+# the devices of a customer's sheet at the next import.
+_PASTED_FIELD_OF = {**_FIELD_OF, "thiet bi": "deviceId", "nhom": "category", "loai thiet bi": "kind", "site": "site",
+                    "ngay dua vao dung": "acquired", "dua vao dung": "acquired"}
 _REMOVED = {"removed", "da thanh ly", "thanh ly", "decommissioned", "retired", "da go"}
 _CARRY = ("business", "bizType", "env")          # merged cells: empty below the first row of the group
 _LIMITS = {"business": 128, "bizType": 32, "env": 16, "deviceId": 255, "brand": 64, "model": 128, "serial": 128,
@@ -162,11 +166,11 @@ def asset_key(category: str, serial: str, tag: str, device: str) -> str:
 
 
 # ---------------------------------------------------------------- Excel
-def _header(rows: List[List[Any]]) -> Tuple[int, Dict[str, int]]:
+def _header(rows: List[List[Any]], fields: Dict[str, str] = _FIELD_OF) -> Tuple[int, Dict[str, int]]:
     """(row index, field → column) of the first row within HEADER_SCAN that names SN and two more fields."""
     for i, row in enumerate(rows[:HEADER_SCAN]):
         cols: Dict[str, int] = {}
-        gap, site = False, -1
+        gap = False
         for j, cell in enumerate(row):
             n = norm_text(_text(cell))
             if not n:
@@ -174,12 +178,11 @@ def _header(rows: List[List[Any]]) -> Tuple[int, Dict[str, int]]:
                 continue
             if gap:
                 break
-            f = _FIELD_OF.get(n)
-            if f == "category" and f in cols:
-                f = "kind"                            # ICO's own list has both "Nhóm" and "Loại thiết bị"
-            if f and (f not in cols or cols[f] == site):
+            f = fields.get(n)
+            if f and f not in cols:
                 cols[f] = j
-                site = j if n == "site" else site     # a site code gives way to the "Vị trí" / LOCATION column after it
+        if "site" in cols:
+            cols.setdefault("location", cols.pop("site"))
         if "serial" in cols and len(cols) >= 3:
             return i, cols
     return -1, {}
@@ -209,8 +212,6 @@ def _record(row: List[Any], cols: Dict[str, int], sheet: str, exact: Dict[str, s
     rec["errors"] = []
     if not ok:
         rec["errors"].append(f"Ngày “{_text(get('acquired'))[:40]}” không đọc được (dd/mm/yyyy)")
-    if not rec["serialKey"] and not rec["assetTag"]:
-        rec["errors"].append("Thiếu SN và asset tag")
     rec["key"] = asset_key(rec["category"], rec["serial"], rec["assetTag"], rec["deviceId"])
     return rec
 
@@ -240,6 +241,8 @@ def parse(data: bytes, kinds: Optional[List[Dict[str, Any]]] = None, cats: Optio
             if rec is None:
                 continue                              # blank / total line
             rec["row"] = i + 1
+            if not rec["serialKey"] and not rec["assetTag"]:
+                rec["errors"].append("Thiếu SN và asset tag")
             out_rows.append(rec)
             n += 1
             if len(out_rows) >= MAX_TOTAL:
