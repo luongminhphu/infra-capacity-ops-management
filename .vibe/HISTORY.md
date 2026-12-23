@@ -5,7 +5,12 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## ND — Bộ nhân bản (24/12/2026)
+## DD — Dán là điền (24/12/2026)
+**M** Ở form Thêm thiết bị / Nhân bản, dán một serial hoặc một dòng Excel; ICO điền ô còn trống từ dòng đó và từ Dell OME, ảo hoá, storage, Zabbix, IPAM, Opex, ghi rõ nguồn từng ô. Mục 4 của chuỗi "bớt nhập tay".
+**QĐ** `dc_lookup.lookup` chỉ đọc, nguồn = `serial_index` (≤ 24 giờ mới dùng để điền) + `opex_links` khi có quyền Chi phí; "SN đã có trong sổ" đọc thẳng `dc_assets`, có thì không điền gì; tiêu đề thêm cho đường dán ở `_PASTED_FIELD_OF`, không đưa vào `ALIASES` vì đổi tên / nhóm / vị trí thiết bị khi nhập lại file Excel; có tiêu đề thì dòng dán thắng, đọc theo cột nhớ thì nguồn thắng; ô gõ tay giữ nguyên; SN trong form khác SN dán thì không điền; stack Zabbix không cho tên / model (`serial_index.attrs.stack`).
+**Mở** (1) ngày kiểu Mỹ mơ hồ (03/04) đọc theo dd/mm; (2) `opex_links` đọc mọi serial Opex mỗi lần tra, cần khoá serial chuẩn hoá trong DB khi Opex nhiều; (3) chưa thử với OME / Zabbix / IPAM thật, bản demo chỉ có nguồn ảo hoá.
+
+## ND — Bộ nhân bản (#407, 24/12/2026)
 **M** Tạo tủ rack, khoản Opex, dự án Capex, gói báo giá từ bản có sẵn bằng form điền sẵn; tạo một lần nhiều cửa sổ bảo trì hàng tuần / hàng tháng. Mục 3 của chuỗi "bớt nhập tay".
 **QĐ** nhân bản = form tạo mới nhận `prefill` từ hàm `…CloneOf` thuần, không có cờ clone trong các nhánh sửa; tên qua `uiCloneName`; tủ: máy chủ chép thiết bị thụ động (`cloneFrom` / `cloneItems`) cùng transaction, không chép đối tác / thiết bị / giữ chỗ / ô; Opex không chép serial (làm đổi trạng thái bảo hành); chuỗi bảo trì sinh sẵn từng dòng cùng `series_id`, không tính lúc đọc nên SLA cũ cố định; mỗi lần ≤ 24 giờ, ≤ 364 ngày tới, ≥ 2 lần; phạm vi *Toàn bộ* + lặp chỉ admin; xoá chuỗi giữ lần đang / đã diễn ra; Capex: form giữ `quantity`, không nhân vào tiền.
 **Mở** (1) lúc rollout, xem trước (`dryRun`) trúng pod cũ sẽ ghi một cửa sổ lẻ thật; (2) Capex: form không gửi `amountGross` hạng mục nên số nhập từ Excel lệch công thức bị tính lại khi sửa; (3) quản trị Hệ thống & Owner vẫn khai được cửa sổ lẻ phạm vi *Toàn bộ*; (4) không sửa cả chuỗi, phải xoá rồi tạo lại; (5) xoá một lần tải lại cả trang.

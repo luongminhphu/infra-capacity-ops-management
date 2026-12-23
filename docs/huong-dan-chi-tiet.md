@@ -790,7 +790,7 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
     Chỉ dùng số liệu trong 24 giờ; cũ hơn thì chỉ liệt kê kèm lần thấy cuối. Ngày đưa vào dùng lấy theo ngày giao hàng Dell.
   - **Dòng Excel**: dán kèm dòng tiêu đề (có cột SN và ít nhất hai cột khác, cùng tên cột như file nhập; đọc được cả file Excel ICO xuất).
     ICO nhớ thứ tự cột cho lần sau; khi đọc theo cột đã nhớ thì giá trị từ nguồn được ưu tiên, bấm *quên thứ tự cột* nếu sai ô. Nhiều dòng thì dùng *Nhận theo lô*.
-  - Ô đã gõ tay hoặc bản nhân bản đã chép được giữ nguyên, chỗ khác nhau liệt kê ở *Giá trị khác, chưa dùng*.
+  - Ô đã gõ tay hoặc bản nhân bản đã chép được giữ nguyên, chỗ khác nhau liệt kê ở *Giá trị khác, chưa dùng*. Ô *Số serial* đang có SN khác SN vừa dán thì ICO không điền gì.
   - SN đã có trong sổ (kể cả máy đã thanh lý) thì báo tên thiết bị và không điền gì. SN của linh kiện thì chỉ báo.
 - **Nhận theo lô** (NB, quản trị viên; nút cạnh *Thêm thiết bị*, hoặc ở khối *Thiết bị mua mới* của dự án Capex chưa đóng): nhập
   thông tin chung của một lô máy cùng model, dán danh sách serial (mỗi dòng một máy: SN, tên, asset tag, cách nhau bằng Tab hoặc dấu
