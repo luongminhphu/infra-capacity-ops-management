@@ -54,7 +54,7 @@ def test_each_way_a_label_names_a_device(db):
     r = rack(db)
     for i, (n, s) in enumerate((("dell", "7XK2P13"), ("hpe", "CZJ2340ABC"), ("alias", "NEWSN01"), ("s-real", "S1234567"), ("gone", "GONE001"))):
         dev(db, n, s, r, i + 1)
-    dev(db, "tag", None, r, 9, asset_tag="HSC-DC 001")
+    dev(db, "tag", None, r, 9, asset_tag="NEW-1", asset_tag_prev="HSC-DC 001")         # the label on the machine is still the old one
     db.add(SerialAlias(alias_key="OLDSN01", canonical_key="NEWSN01", reason="x"))
     db.flush()
     out = check.compare(db, r, ["https://qrl.dell.com/x?svctag=7xk2p13&y=2024", "SCZJ2340ABC", "oldsn01", "S1234567", "hsc-dc001", "7XK2P13", " "], [])
@@ -67,8 +67,10 @@ def test_part_of_a_code_is_read_only_when_the_whole_is_nobodys_and_never_as_a_ta
     dev(db, "a", "1234567", r, 1)
     dev(db, "b", "S1234567", r, 2)
     dev(db, "short-tag", None, r, 3, asset_tag="2024")
-    out = check.compare(db, r, ["S1234567", "https://x.vn/?y=2024"], [])
-    assert names(out["expected"], "found") == ["b"] and [u["code"] for u in out["unknown"]] == ["https://x.vn/?y=2024"]
+    dev(db, "model-as-sn", "R740", r, 4)
+    out = check.compare(db, r, ["S1234567", "https://x.vn/?y=2024&m=R740"], [])
+    assert names(out["expected"], "found") == ["b"] and [u["code"] for u in out["unknown"]] == ["https://x.vn/?y=2024&m=R740"]
+    assert names(check.compare(db, r, ["r740"], [])["expected"], "found") == ["model-as-sn"]          # the whole code may be short
 
 
 def test_component_shows_its_chassis_and_devices_from_elsewhere(db):
@@ -110,7 +112,7 @@ def test_tick_by_hand_only_for_devices_of_the_rack(db):
     r = rack(db)
     a, b, other = dev(db, "a", None, r, 1), dev(db, "b", "SNB0001", r, 2), dev(db, "x", "SNX0001")
     out = check.compare(db, r, ["SNB0001"], [a.id, b.id, other.id])
-    assert (out["found"], out["ticked"]) == (2, 1) and [e["ticked"] for e in out["expected"]] == [True, False]
+    assert out["found"] == 2 and [e["ticked"] for e in out["expected"]] == [True, False]
 
 
 @pytest.mark.parametrize("codes,ticked", [("x", []), ([1], []), (["x" * 257], []), (["x"] * 501, []), ([], ["1"]), ([], None)])

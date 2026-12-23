@@ -5,7 +5,12 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## DD — Dán là điền (24/12/2026)
+## KT — Kiểm kê tủ bằng điện thoại (24/12/2026)
+**M** Đứng trước tủ, admin quét nhãn serial bằng điện thoại; ICO so với sơ đồ: chưa thấy, lạ, đã thấy; lưu ngày kiểm kê và số lệch lên tủ. Mục 7, mục cuối của chuỗi "bớt nhập tay" (NB, HD, ND, DD, KT).
+**QĐ** giải mã trên máy bằng `zxing-wasm` 3.1.9 tự host (iOS không có BarcodeDetector); chỉ `/js/scan_worker.js` có CSP `'wasm-unsafe-eval'`, trang giữ nguyên; so ở máy chủ `racks/check.py` — cả chuỗi trước (SN, SN thay thế, mã tài sản hiện tại / cũ), từng phần sau và chỉ với SN ≥ 6 ký tự; trùng SN trên hai máy đang dùng thì không tự chọn; mã không nguồn nào biết không tính là lạ; không tự dời thiết bị; lượt quét giữ ở localStorage tới khi lưu.
+**Mở** (1) chưa thử trên iPhone thật (đã thử Chromium camera giả + WebKitGTK cho worker); camera trực tiếp cần ICO chạy HTTPS; (2) nhãn Lenovo `1S<MTM><SN>` viết liền chưa tách, làm khi sổ có máy Lenovo.
+
+## DD — Dán là điền (#408, 24/12/2026)
 **M** Ở form Thêm thiết bị / Nhân bản, dán một serial hoặc một dòng Excel; ICO điền ô còn trống từ dòng đó và từ Dell OME, ảo hoá, storage, Zabbix, IPAM, Opex, ghi rõ nguồn từng ô. Mục 4 của chuỗi "bớt nhập tay".
 **QĐ** `dc_lookup.lookup` chỉ đọc, nguồn = `serial_index` (≤ 24 giờ mới dùng để điền) + `opex_links` khi có quyền Chi phí; "SN đã có trong sổ" đọc thẳng `dc_assets`, có thì không điền gì; tiêu đề thêm cho đường dán ở `_PASTED_FIELD_OF`, không đưa vào `ALIASES` vì đổi tên / nhóm / vị trí thiết bị khi nhập lại file Excel; có tiêu đề thì dòng dán thắng, đọc theo cột nhớ thì nguồn thắng; ô gõ tay giữ nguyên; SN trong form khác SN dán thì không điền; stack Zabbix không cho tên / model (`serial_index.attrs.stack`).
 **Mở** (1) ngày kiểu Mỹ mơ hồ (03/04) đọc theo dd/mm; (2) `opex_links` đọc mọi serial Opex mỗi lần tra, cần khoá serial chuẩn hoá trong DB khi Opex nhiều; (3) chưa thử với OME / Zabbix / IPAM thật, bản demo chỉ có nguồn ảo hoá.
@@ -172,7 +177,6 @@ Trạng thái "todo" trong bảng task của file cũ thường không được 
 ## N1 — Kiểm tra trước thay đổi (11/12/2026, PR #320) — QĐ: Câu hỏi là *bảo trì*, không phải *host chết* (không dùng `outage.run`). Chi tiết `git show 4aa5a90:.vibe/HISTORY.md`.
 ## N0 — Chẩn đoán lỗi backup + Flex Appliance (09–11/12/2026, PR #318 + PR N0b) — QĐ: NB-F1: bằng chứng phần cứng Flex chỉ là bằng chứng — loại linh kiện theo token (fan / power / psu / temperature không gắn), `matched` chỉ khi khởi phát ± slack, linh kiện lỗi ngay lần đầu thấy → `state_since=None`. Chi tiết `git show 4aa5a90:.vibe/HISTORY.md`.
 ## PLAN 2 — Sao lưu & khôi phục cấu hình (10/12/2026, PR #317) — QĐ: Registry `config_backup/registry.py` phân loại mọi bảng + tiền tố `app_settings` (test chặn bảng / FK / khoá chưa khai). Chi tiết `git show 4aa5a90:.vibe/HISTORY.md`.
-
 ## 09/12 Tổng hợp tài sản bấm được + 2 việc còn để lại của Tuân thủ (chưa có PR) — QĐ: `items` dùng chung helper với `build`, ≤ 5.000 dòng. Chi tiết `git show 256cdb7:.vibe/HISTORY.md`.
 ## 09/12 Tuân thủ agent đợt 2 (PR #312) — QĐ: Inbox nguồn `agents` không vào events / Discord, Sophos bỏ khỏi Inbox agents; key (agents, code, level); quy tắc appliance cũ không `action` = exclude. Chi tiết `git show 2de525f:.vibe/HISTORY.md`.
 ## 08/12 Ma trận VM × agent tiêu chuẩn (PR #312) — QĐ: HSOC đạt = online; ngưỡng 95 / 85 / 70; `compliance.sophos_missing` dùng chung; mẫu số = VM bật − appliance; cột chưa ghép lần nào = pending, không "Thiếu".

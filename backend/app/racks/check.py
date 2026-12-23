@@ -5,12 +5,13 @@ import re
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from sqlalchemy import func, or_
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from ..correlation.models import SerialAlias, SerialIndex
 from ..correlation.rules import SOURCE_NAMES
-from ..dc_assets import _norm_code, is_component
+from ..dc_assets import _holders, _norm_code, is_component
+from ..dc_lookup import EXTERNAL
 from ..models import AuditLog, DcAsset, utcnow
 from ..shared.identity import usable_serial
 from .models import DcRack
@@ -20,20 +21,16 @@ from .text import u_text
 MAX_CODES = 500
 MAX_CODE = 256
 MAX_PARTS = 20
+MIN_PART = 6                                      # a model or a year typed in an SN box ("R740") must not match a field of a QR
 _SPLIT = re.compile(r"[^A-Za-z0-9-]+")
-_LEDGER = ("asset", "finance")                    # families of serial_index that are not a machine some source sees
 
 
 def _parts(code: str) -> List[str]:
-    """Serials a longer code may carry: the fields of a QR text / URL, and the code without the "S" data identifier (HPE, Cisco labels).
-    Only read when the whole code is nobody's."""
-    out = []
-    for t in [code, *_SPLIT.split(code)[:MAX_PARTS]]:
-        k = usable_serial(t)
-        out += [k] if t != code else []
-        if k[:1] == "S":
-            out.append(usable_serial(k[1:]))
-    return [k for k in dict.fromkeys(out) if k]
+    """Serials a code may carry: itself, then the fields of a QR text / URL, each also without the "S" data identifier (HPE, Cisco labels)."""
+    whole, out = usable_serial(code), []
+    for k in map(usable_serial, [code, *_SPLIT.split(code)[:MAX_PARTS]]):
+        out += [k, usable_serial(k[1:]) if k[:1] == "S" else ""]
+    return [k for k in dict.fromkeys(out) if k and (k == whole or len(k) >= MIN_PART)]
 
 
 def _clean(codes: Any, ticked: Any) -> Tuple[List[str], Set[int]]:
@@ -44,17 +41,14 @@ def _clean(codes: Any, ticked: Any) -> Tuple[List[str], Set[int]]:
     return list(dict.fromkeys(c for c in (c.replace("\x00", "").strip() for c in codes) if c)), set(ticked)
 
 
-def _ledger(db: Session, serials: Set[str], tags: Set[str]) -> Tuple[Dict[str, List[DcAsset]], Dict[str, List[DcAsset]]]:
-    """(devices by any serial key of theirs, aliases included; devices by asset tag)."""
+def _by_serial(db: Session, serials: Set[str]) -> Dict[str, List[DcAsset]]:
+    """Devices by any serial key of theirs, aliases included."""
     alias = {a: c for a, c in db.query(SerialAlias.alias_key, SerialAlias.canonical_key)
              .filter(or_(SerialAlias.alias_key.in_(serials), SerialAlias.canonical_key.in_(serials)))}
-    tag = func.upper(func.replace(DcAsset.asset_tag, " ", ""))
-    by_serial, by_tag = defaultdict(list), defaultdict(list)
-    for a in db.query(DcAsset).filter(or_(DcAsset.serial_key.in_(serials | set(alias) | set(alias.values())), tag.in_(tags))).order_by(DcAsset.id):
-        if a.serial_key:
-            by_serial[alias.get(a.serial_key, a.serial_key)].append(a)
-        by_tag[_norm_code(a.asset_tag)].append(a)
-    return {s: by_serial[alias.get(s, s)] for s in serials if by_serial.get(alias.get(s, s))}, by_tag
+    out = defaultdict(list)
+    for a in db.query(DcAsset).filter(DcAsset.serial_key.in_(serials | set(alias) | set(alias.values()))).order_by(DcAsset.id):
+        out[alias.get(a.serial_key, a.serial_key)].append(a)
+    return {s: out[alias.get(s, s)] for s in serials if alias.get(s, s) in out}
 
 
 def compare(db: Session, rack: DcRack, codes: Any, ticked: Any) -> Dict[str, Any]:
@@ -63,8 +57,7 @@ def compare(db: Session, rack: DcRack, codes: Any, ticked: Any) -> Dict[str, Any
     of a label (part number, MAC), so it is listed but never counted."""
     codes, ticked = _clean(codes, ticked)
     parts = {c: _parts(c) for c in codes}
-    serials = {k for c in codes for k in (usable_serial(c), *parts[c]) if k}
-    by_serial, by_tag = _ledger(db, serials, {_norm_code(c) for c in codes})
+    by_serial, by_tag = _by_serial(db, {k for ks in parts.values() for k in ks}), _holders(db, *codes)
     here = db.query(DcAsset).filter(DcAsset.rack_id == rack.id, DcAsset.removed.is_(False)).order_by(DcAsset.u_start, DcAsset.id).all()
     ids = {a.id for a in here}
     hits = {}                                      # code → its devices, live ones first
@@ -95,24 +88,24 @@ def compare(db: Session, rack: DcRack, codes: Any, ticked: Any) -> Dict[str, Any
                                     "canPlace": not a.removed and (a.qty or 1) == 1,
                                     "uHeight": a.u_height, "face": a.face or "full", "feed": a.feed, "declaredW": a.power_w})
     _sources(db, [u for u in unknown if not u["seen"]], parts)
-    expected = [{"id": a.id, "name": _name(a), "model": a.model, "serial": a.serial, "assetTag": a.asset_tag, "uText": u_text({"uStart": a.u_start, "uHeight": a.u_height}),
+    expected = [{"id": a.id, "name": _name(a), "model": a.model, "serial": a.serial, "uText": u_text({"uStart": a.u_start, "uHeight": a.u_height}),
                  "code": seen_by.get(a.id), "ticked": a.id in ticked and a.id not in seen_by,
                  "state": "found" if a.id in seen_by or a.id in ticked else "missing"} for a in here]
-    return {"rack": {"id": rack.id, "name": rack.name}, "expected": expected, "extra": list(extra.values()), "unknown": unknown,
-            "total": len(expected), "found": sum(e["state"] == "found" for e in expected), "ticked": sum(e["ticked"] for e in expected),
+    return {"expected": expected, "extra": list(extra.values()), "unknown": unknown,
+            "total": len(expected), "found": sum(e["state"] == "found" for e in expected),
             "extraCount": len(extra) + sum(bool(u["seen"]) for u in unknown)}
 
 
 def _sources(db: Session, unknown: List[Dict[str, Any]], parts: Dict[str, List[str]]) -> None:
     """Say which synced source knows the serial of a code the ledger does not."""
-    keys = {k for u in unknown for k in (usable_serial(u["code"]), *parts[u["code"]]) if k}
+    keys = {k for u in unknown for k in parts[u["code"]]}
     if not keys:
         return
     label = {}
-    for s in db.query(SerialIndex).filter(SerialIndex.serial_key.in_(keys), SerialIndex.family.notin_(_LEDGER), SerialIndex.scope == "device").order_by(SerialIndex.id):
+    for s in db.query(SerialIndex).filter(SerialIndex.serial_key.in_(keys), SerialIndex.family.in_(EXTERNAL), SerialIndex.scope == "device").order_by(SerialIndex.id):
         label.setdefault(s.serial_key, f"{SOURCE_NAMES.get(s.family, s.family)}: {s.label or s.model or s.serial_key}")
     for u in unknown:
-        hit = next((k for k in (usable_serial(u["code"]), *parts[u["code"]]) if k in label), None)
+        hit = next((k for k in parts[u["code"]] if k in label), None)
         if hit:
             u.update(seen=label[hit], serial=hit)
 

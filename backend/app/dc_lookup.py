@@ -23,7 +23,7 @@ from .timeutil import to_iso_utc
 MAX_TEXT = 20000
 MAX_COLS = 60
 ROW = "Nội dung dán"
-_EXTERNAL = ("hardware", "virtualization", "storage", "monitoring", "ipam")      # order = which source is believed first
+EXTERNAL = ("hardware", "virtualization", "storage", "monitoring", "ipam")      # order = which source is believed first
 _CATEGORY = {"hardware": "server", "virtualization": "server", "storage": "storage", "monitoring": "network"}
 _ARRAY_BRAND = {"pure": "Pure Storage", "netapp": "NetApp"}                       # storage rows carry the source kind
 _COMPANY = re.compile(r",?\s+(inc|corp|corporation|ltd)\.?$", re.I)
@@ -51,7 +51,7 @@ def _known_serials(db: Session, cells: List[str]) -> List[int]:
     if not keys:
         return []
     wanted = set(keys.values())
-    hit = {k for (k,) in db.query(SerialIndex.serial_key).filter(SerialIndex.serial_key.in_(wanted), SerialIndex.family.in_(_EXTERNAL))}
+    hit = {k for (k,) in db.query(SerialIndex.serial_key).filter(SerialIndex.serial_key.in_(wanted), SerialIndex.family.in_(EXTERNAL))}
     hit |= {k for (k,) in db.query(SerialAlias.alias_key).filter(SerialAlias.alias_key.in_(wanted))}
     hit |= {k for (k,) in db.query(DcAsset.serial_key).filter(DcAsset.serial_key.in_(wanted))}
     return [i for i, k in keys.items() if k in hit]
@@ -158,8 +158,8 @@ def lookup(db: Session, text: Any, columns: Any, spend_ok: bool, today: dt.date,
         if a:
             out["holder"] = {"id": a.id, "name": a.device_id or a.asset_tag or a.serial, "removed": bool(a.removed)}
             return out                              # nothing filled: saving would make a second row of one machine
-        seen = db.query(SerialIndex).filter(SerialIndex.serial_key == canon, SerialIndex.family.in_(_EXTERNAL)).all()
-        seen.sort(key=lambda s: (_EXTERNAL.index(s.family), s.ref_id))
+        seen = db.query(SerialIndex).filter(SerialIndex.serial_key == canon, SerialIndex.family.in_(EXTERNAL)).all()
+        seen.sort(key=lambda s: (EXTERNAL.index(s.family), s.ref_id))
         out["seen"] = [{"source": SOURCE_NAMES[s.family], "label": s.label or "", "model": s.model or "", "ip": parse_attrs(s.attrs).get("ip") or "",
                         "fresh": is_fresh(s.last_seen, now), "lastSeen": to_iso_utc(s.last_seen)} for s in seen]
         devices = [s for s in seen if s.scope == "device" and is_fresh(s.last_seen, now)]

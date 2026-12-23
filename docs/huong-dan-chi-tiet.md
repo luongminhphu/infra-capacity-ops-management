@@ -883,7 +883,7 @@ vCenter cùng lần đồng bộ kiểm kê, chỉ đọc, và đối chiếu v�
 - **Kiểm kê tủ bằng điện thoại** (KT, quản trị viên; nút **Kiểm kê** ở chi tiết tủ): đứng trước tủ, đọc serial trên nhãn và so với sơ đồ.
   - Ba cách đưa mã vào: **Bật camera** (quét liên tục, cần mở ICO qua HTTPS), **Chụp nhãn** (chụp từng nhãn, chạy cả qua HTTP), nhập tay hoặc
     máy quét cầm tay. Đọc được Code 128, Code 39, QR, Data Matrix ngay trên điện thoại; ảnh không gửi lên máy chủ.
-  - Mã khớp theo SN, SN thay thế (*Đối soát dữ liệu*), mã tài sản; QR chứa đường link hoặc nhãn có chữ `S` đứng trước SN cũng nhận ra. Quét SN của
+  - Mã khớp theo SN, SN thay thế (*Đối soát dữ liệu*), mã tài sản hiện tại và mã cũ; QR chứa đường link hoặc nhãn có chữ `S` đứng trước SN cũng nhận ra. Quét SN của
     controller / blade thì tính là đã thấy khung máy. Một SN nằm trên nhiều thiết bị đang dùng thì báo *Trùng trong sổ*, không tự chọn.
   - Kết quả: **Chưa thấy** (tích *Thấy tận mắt* cho máy không có nhãn), **Lạ trong tủ** (sổ ghi ở nơi khác → *Đặt vào tủ này*; nguồn đồng bộ biết mà sổ
     chưa có → *Tạo thiết bị*), **Đã thấy**, và *Mã không có trong sổ* (P/N, MAC trên nhãn; không tính vào kết quả).

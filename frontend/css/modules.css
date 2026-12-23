@@ -2153,7 +2153,7 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 .rc-cam .btn{position:absolute;right:var(--space-2);bottom:var(--space-2);}
 .rc-in{display:flex;flex-wrap:wrap;gap:var(--space-2);}
 .rc-in>.btn{flex:0 0 auto;}
-.rc-in>input:focus-visible+*,.rc-in>label:has(+input:focus-visible){outline:2px solid var(--focus-ring,currentColor);outline-offset:2px;}
+.rc-in>label:has(+input:focus-visible){outline:2px solid var(--focus-ring);outline-offset:2px;}
 .rc-type{display:flex;flex:1 1 260px;gap:var(--space-2);margin:0;}
 .rc .rc-type input{flex:1 1 0;width:0;min-width:0;}
 .rc-last{min-height:1.5em;margin:var(--space-2) 0;overflow-wrap:anywhere;}
