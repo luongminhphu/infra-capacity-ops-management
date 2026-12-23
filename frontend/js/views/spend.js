@@ -924,6 +924,7 @@ async function spOpenDetail(code, focus) {
     ],
     more: [
       spCan('editor') && ['planned', 'active'].includes(it.status) && { attr: 'id="spStop"', label: 'Ngừng' },
+      spCan('editor') && { attr: 'id="spClone"', label: 'Nhân bản' },
       spCan('admin') && { attr: 'id="spDelete"', label: 'Xoá', danger: true },
     ] });
   // beside the list (wide screens) the dialog of another object is closed first; its stale copy is cleared by uiPaneOrDialog
@@ -974,6 +975,7 @@ async function spOpenDetail(code, focus) {
   spOnce('#spReactivate', command(api.spend.reactivateOpex, 'Đã kích hoạt lại'));
   spOnce('#spStop', async () => spOpenStop(it));
   spOnce('#spEdit', async () => spOpenForm(it));
+  spOnce('#spClone', async () => spOpenForm(null, spCloneOf(it, spState.meta), it));
   spOnce('#spRenew', async () => spOpenRenew(it));
   spOnce('#spWorkspace', async () => spOpenWorkspace('opex', it.code));
   spOnce('#spNext', async () => spRunNext(nx, 'opex', it.code, it.title));
@@ -1064,11 +1066,27 @@ function spOpexBody(it, creating) {
   return b;
 }
 
-async function spOpenForm(it) {
-  const m = spState.meta, v = it || { billingCycle: 'yearly', vatPct: 10, status: 'active', assets: [] };
+/* A clone never points at a category / cost center that is no longer in use. */
+function spActiveId(list, id) {
+  return list.some(x => x.id === id && x.active) ? id : null;
+}
+
+/* Prefill of "Nhân bản": a new planned line. Dates, fiscal year, VAT periods, gross, references, devices, contracts and files stay behind. */
+function spCloneOf(it, meta) {
+  const periods = it.periods || [];
+  return { categoryId: spActiveId(meta.categories, it.categoryId), title: uiCloneName(it.title, 255), description: it.description || '',
+    vendorName: it.vendorName || '', billingCycle: it.billingCycle,
+    amountNet: periods.length ? periods.reduce((a, p) => a + Number(p.amountNet), 0) : it.amountNet,
+    vatPct: Number(periods.length ? periods[periods.length - 1].vatPct : it.vatPct),
+    costCenterId: spActiveId(meta.costCenters, it.costCenterId), ownerName: it.ownerName || '', ownerEmail: it.ownerEmail || '', status: 'planned' };
+}
+
+async function spOpenForm(it, prefill, from) {
+  const m = spState.meta, v = it || prefill || { billingCycle: 'yearly', vatPct: 10, status: 'active', assets: [] };
   const hosts = await spLoadHosts();
   const cats = m.categories.filter(c => c.active || c.id === v.categoryId);
   const body = `<form id="spForm" class="sp-form" novalidate>
+    ${from ? `<p class="insight-box">Đã chép loại chi phí, nội dung, mô tả, nhà cung cấp, chu kỳ, số tiền trước VAT, VAT, trung tâm chi phí và người phụ trách của <b>${esc(from.code)}</b>. Không chép ngày, năm tài chính, kỳ VAT, số hợp đồng ngoài, PO, thiết bị, hợp đồng và file. Cùng hợp đồng, kỳ tiếp theo thì dùng Gia hạn.${(from.periods || []).length ? ' Khoản gốc có nhiều kỳ VAT: số tiền là tổng các kỳ, VAT lấy của kỳ cuối — tách kỳ lại nếu cần.' : ''}</p>` : ''}
     <div class="src-grid">
       <label class="field"><span>Loại chi phí</span><select name="categoryId" required>${spOpt('', '— Chọn —', v.categoryId || '')}${cats.map(c => spOpt(c.id, c.name, v.categoryId)).join('')}</select></label>
       <label class="field"><span id="spVendorLbl">Nhà cung cấp</span><input name="vendorName" list="spVendorList" maxlength="255" value="${esc(v.vendorName || '')}" placeholder="Gõ tên — tên mới sẽ được thêm"></label>
@@ -1099,10 +1117,11 @@ async function spOpenForm(it) {
     <datalist id="spVendorList">${m.vendors.filter(x => x.active).map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>
     <datalist id="spHostList">${hosts.map(h => `<option value="${esc(h.hostName)}">${esc([h.vcenterKey, h.cluster, h.vendor, h.model].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
   </form>`;
-  uiPanelDialog(it ? `Sửa ${esc(it.code)}` : 'Thêm khoản Opex', body,
+  uiPanelDialog(it ? `Sửa ${esc(it.code)}` : from ? `Nhân bản từ ${esc(from.code)}` : 'Thêm khoản Opex', body,
     `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
      <button class="btn btn-primary btn-sm" type="button" id="spSave" data-validate>Lưu</button>`);
   const form = $('#spForm');
+  if (from) uiSelectName(form.querySelector('[name="title"]'));
   const grossHint = () => {         // one figure: the hint under the box (a bad net leaves no old figure behind)
     const net = Number(form.amountNet.value), vat = Number(form.vatPct.value || 0);
     const ok = form.amountNet.value !== '' && net >= 0;

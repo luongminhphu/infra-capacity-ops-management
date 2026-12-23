@@ -284,7 +284,7 @@ function rkDetail(open) {
   box.innerHTML = `${uiSheetBar('data-rk-back', 'Về danh sách tủ')}
     <div class="rk-head"><div><h3 class="rk-name">${esc(r.name)}</h3><p class="muted-sub">${esc([where, r.cageId && r.location, r.notes].filter(Boolean).join(' · ') || 'Chưa ghi vị trí')}</p></div>
       <div class="rk-actions">${uiPill(r.level, UI_LEVELS[r.level][1])}<button class="btn btn-secondary btn-sm" type="button" data-rk-elev="${r.id}"><i data-lucide="file-text"></i>Bản vẽ tủ này (PDF)</button>${admin ? `<button class="btn btn-secondary btn-sm" type="button" data-rk-place-in="${r.id}"${rkState.data.unplaced && !Object.values(rkState.data.unplaced).some(Boolean) ? ' disabled title="Mọi thiết bị đã có tủ. Thêm thiết bị ở trang Thiết bị."' : ''}><i data-lucide="plus"></i>Đặt thiết bị</button>
-        ${uiMoreMenu([{ attr: `data-rk-item-add="${r.id}"`, label: 'Thêm thiết bị thụ động' }, { attr: `data-rk-partner-add="${r.id}"`, label: 'Thêm thiết bị đối tác' }, { attr: `data-rk-edit-rack="${r.id}"`, label: 'Sửa tủ rack' },
+        ${uiMoreMenu([{ attr: `data-rk-item-add="${r.id}"`, label: 'Thêm thiết bị thụ động' }, { attr: `data-rk-partner-add="${r.id}"`, label: 'Thêm thiết bị đối tác' }, { attr: `data-rk-edit-rack="${r.id}"`, label: 'Sửa tủ rack' }, { attr: `data-rk-clone="${r.id}"`, label: 'Nhân bản tủ rack' },
           r.cageId && { attr: `data-rk-unslot="${r.id}"`, label: 'Bỏ khỏi ô' }, { attr: `data-rk-del="${r.id}"`, label: 'Xoá tủ rack', danger: true }], 'Thao tác tủ rack')}` : ''}</div></div>
     ${rkState.warn.length ? uiNote(rkState.warn.join(' '), 'warn') : ''}
     ${r.hw.faults.length ? uiNote(`Lỗi phần cứng (Dell OME): ${r.hw.faults.map(f => `${f.name} ${f.uText}${f.reasons.length ? ` — ${f.reasons[0]}` : ''}`).join('; ')}.`, 'warn') : ''}
@@ -452,24 +452,31 @@ async function rkDone() { $('#spDialog').close(); await rkReload(); }
 /* A page-level write (no dialog): failure text in an alert. */
 async function rkAct(fn) { try { await fn(); await rkReload(); } catch (err) { uiAlert(err.message); } }
 
-/* prefill: a new rack from an empty floor cell {siteId, cageId, gridRow, gridCol}. */
-function rkRackForm(r, prefill = {}) {
+/* What "Nhân bản" carries into the add form: no cage slot, no devices; passive items are copied by the server (cloneFrom). */
+const rkCloneOf = (r) => ({ name: uiCloneName(r.name, 64), siteId: r.siteId, location: r.location, uCount: r.uCount, powerKw: r.powerKw,
+  warnPct: r.warnPct, maxKg: r.maxKg, notes: r.notes, feedMode: r.feedMode, feeds: r.feeds });
+
+/* r = the rack being edited, or null to add: `prefill` then holds the start values (empty floor cell {siteId, cageId, gridRow, gridCol}, or rkCloneOf(from)). */
+function rkRackForm(r, prefill = {}, from = null) {
   const inCage = !!(r && r.cageId);
-  const site = r ? r.siteId : prefill.siteId;
-  uiPanelDialog(r ? `Sửa tủ rack — ${esc(r.name)}` : 'Thêm tủ rack', `<div class="form-grid-aligned">
-      ${rkField('rkfName', 'Tên tủ rack', r && r.name, 'maxlength="64" required')}
-      ${rkSelect('rkfSite', 'Site', [['', 'Chưa gán site'], ...rkSiteOpts()], site, inCage || prefill.cageId ? 'disabled' : '',
+  const v = r || prefill, feedOf = (n) => (v.feeds || []).find(f => f.name === n);
+  const items = from ? from.devices.filter(x => x.passive && x.kind !== 'partner') : [];
+  const note = from ? `<p class="insight-box">Đã chép khai báo và nhánh điện của <b>${esc(from.name)}</b>. Không chép: thiết bị, thiết bị đối tác, giữ chỗ, ô trên sơ đồ.</p>${items.length
+    ? `<label class="infra-check"><input type="checkbox" id="rkfItems" checked> Chép ${fmtInt(items.length)} thiết bị thụ động (${esc([...new Set(items.map(x => RK_KIND[x.kind] || x.kind))].join(', '))})</label>` : ''}` : '';
+  uiPanelDialog(r ? `Sửa tủ rack — ${esc(r.name)}` : from ? `Nhân bản từ ${esc(from.name)}` : 'Thêm tủ rack', `${note}<div class="form-grid-aligned">
+      ${rkField('rkfName', 'Tên tủ rack', v.name, 'maxlength="64" required')}
+      ${rkSelect('rkfSite', 'Site', [['', 'Chưa gán site'], ...rkSiteOpts()], v.siteId, inCage || prefill.cageId ? 'disabled' : '',
         inCage ? `Theo khu vực ${r.cageName} — bỏ khỏi ô để đổi site.` : prefill.cageId ? 'Theo site của khu vực.' : '')}
-      ${rkField('rkfLoc', 'Phòng / vị trí', r && r.location, 'maxlength="128" placeholder="vd: DC · Phòng 2 · Hàng A"')}
-      ${rkField('rkfU', 'Số U', r ? r.uCount : 42, 'type="number" min="1" max="60" step="1" required')}
-      <label class="field"><span>Công suất dùng được (kW)</span><input id="rkfKw" type="number" min="0.1" max="1000" step="any" value="${esc((r && r.powerKw) ?? '')}"><span class="muted-sub" id="rkfKwHint"></span></label>
-      ${rkField('rkfWarn', 'Ngưỡng theo dõi (%)', r ? r.warnPct : 80, 'type="number" min="50" max="95" step="1" required')}
-      ${rkField('rkfKg', 'Tải sàn tối đa (kg)', r && r.maxKg, 'type="number" min="1" max="5000" step="1"')}
-      ${rkField('rkfNotes', 'Ghi chú', r && r.notes, 'maxlength="500"')}</div>
-    <details class="rk-feed-box"${r && r.feeds.length ? ' open' : ''}><summary class="rk-sec">Nhánh điện</summary>
+      ${rkField('rkfLoc', 'Phòng / vị trí', v.location, 'maxlength="128" placeholder="vd: DC · Phòng 2 · Hàng A"')}
+      ${rkField('rkfU', 'Số U', v.uCount ?? 42, 'type="number" min="1" max="60" step="1" required')}
+      <label class="field"><span>Công suất dùng được (kW)</span><input id="rkfKw" type="number" min="0.1" max="1000" step="any" value="${esc(v.powerKw ?? '')}"><span class="muted-sub" id="rkfKwHint"></span></label>
+      ${rkField('rkfWarn', 'Ngưỡng theo dõi (%)', v.warnPct ?? 80, 'type="number" min="50" max="95" step="1" required')}
+      ${rkField('rkfKg', 'Tải sàn tối đa (kg)', v.maxKg, 'type="number" min="1" max="5000" step="1"')}
+      ${rkField('rkfNotes', 'Ghi chú', v.notes, 'maxlength="500"')}</div>
+    <details class="rk-feed-box"${v.feeds && v.feeds.length ? ' open' : ''}><summary class="rk-sec">Nhánh điện</summary>
     <div class="form-grid-aligned">
-      <label class="field sp-span2"><span>Kiểu nhánh</span><select id="rkfMode">${rkOpts(RK_FEED_MODE, r ? r.feedMode : '2n')}</select></label></div>
-    ${['A', 'B'].map(n => rkFeedRow(n, r && r.feeds.find(f => f.name === n))).join('')}</details>`,
+      <label class="field sp-span2"><span>Kiểu nhánh</span><select id="rkfMode">${rkOpts(RK_FEED_MODE, v.feedMode || '2n')}</select></label></div>
+    ${['A', 'B'].map(n => rkFeedRow(n, feedOf(n))).join('')}</details>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="rkfSave">${r ? 'Lưu' : 'Thêm'}</button>`);
   const feedOn = () => ['A', 'B'].some(n => $(`#rkfCb${n}`).value.trim());
@@ -479,6 +486,7 @@ function rkRackForm(r, prefill = {}) {
     $('#rkfKwHint').textContent = on ? 'kW tính từ nhánh' : 'Để trống nếu chưa biết, hoặc khai nhánh điện bên dưới.';
   };
   sync();
+  if (from) uiSelectName($('#rkfName'));
   ['A', 'B'].forEach(n => {
     $(`#rkfCb${n}`).addEventListener('input', sync);
     $(`#rkfP${n}`).addEventListener('change', () => {  // 3 phase takes the line voltage (400 V), not 230 V
@@ -496,17 +504,18 @@ function rkRackForm(r, prefill = {}) {
       $(`#rkfV${n}`).setCustomValidity(on && three && Number(g(`#rkfV${n}`) || 400) < 300 ? 'Nhánh 3 pha nhập điện áp dây, ví dụ 400.' : '');
     });
     if (!uiFormValid($('#spDialogBody'))) return;
-    const feeds = ['A', 'B'].filter(n => g(`#rkfCb${n}`)).map(n => ({ name: n, breakerA: g(`#rkfCb${n}`), volts: g(`#rkfV${n}`), phases: Number($(`#rkfP${n}`).value), deratePct: g(`#rkfD${n}`) }));
+    const feeds = ['A', 'B'].filter(n => g(`#rkfCb${n}`)).map(n => ({ name: n, breakerA: g(`#rkfCb${n}`), volts: g(`#rkfV${n}`), phases: Number($(`#rkfP${n}`).value), deratePct: g(`#rkfD${n}`), notes: feedOf(n)?.notes }));
     const body = { name: g('#rkfName'), location: g('#rkfLoc'), uCount: g('#rkfU'), powerKw: feeds.length ? '' : g('#rkfKw'), warnPct: g('#rkfWarn'), notes: g('#rkfNotes'),
       feedMode: $('#rkfMode').value, maxKg: g('#rkfKg'), feeds };
     if (prefill.cageId) Object.assign(body, { siteId: prefill.siteId, cageId: prefill.cageId, gridRow: prefill.gridRow, gridCol: prefill.gridCol });
     else if (!inCage) body.siteId = $('#rkfSite').value || null;           // in a cage the site follows the area: not sent
+    if (from) Object.assign(body, { cloneFrom: from.id, cloneItems: !!$('#rkfItems')?.checked });
     rkTry(async () => {
       const res = await (r ? api.racks.updateRack(r.id, { body }) : api.racks.createRack({ body }));
       rkState.warn = res.warnings || [];
       if (!r) rkState.sel = res.id;
-      uiToast(`Đã lưu tủ rack ${body.name}.`);
-    }, r ? '#rkDetail .ui-more-btn' : '[data-rk-add]');
+      uiToast(`Đã lưu tủ rack ${body.name}.${from ? ` Đã chép ${fmtInt(res.copiedItems)} thiết bị thụ động.` : ''}`);
+    }, r || from ? '#rkDetail .ui-more-btn' : '[data-rk-add]');
   };
 }
 
@@ -522,7 +531,10 @@ function rkFeedRow(n, f) {
 
 /* Run one save / delete inside a dialog: failure text goes to the dialog message line. */
 async function rkTry(fn, opener) {
+  const btns = $$('#spDialog .btn-primary');
+  btns.forEach(b => { b.disabled = true; });           // a second click while the first is in flight would add twice
   try { await fn(); await rkDone(); if (opener) uiReturnFocus(opener); } catch (err) { if (!uiFieldError($('#spDialogBody'), err)) uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
+  finally { btns.forEach(b => { b.disabled = false; }); }
 }
 
 /* Site manager (admin): code / name / racks, edit, delete, add. */
@@ -864,6 +876,7 @@ function rkBind(mount) {
       return rkAct(() => api.racks.updateRack(Number(b.dataset.rkUnslot), { body: { cageId: null } }));
     }
     if ((b = t('[data-rk-edit-rack]'))) { rkRackForm(rkRacks().find(r => r.id === Number(b.dataset.rkEditRack))); return; }
+    if ((b = t('[data-rk-clone]'))) { const src = rkRacks().find(r => r.id === Number(b.dataset.rkClone)); rkRackForm(null, rkCloneOf(src), src); return; }
     if ((b = t('[data-rk-place-in]'))) { rkPlaceForm(null, Number(b.dataset.rkPlaceIn)); return; }
     if ((b = t('[data-rk-partner-add]'))) { rkItemForm(Number(b.dataset.rkPartnerAdd), null, 'partner'); return; }
     if ((b = t('[data-rk-item-add]'))) { rkItemForm(Number(b.dataset.rkItemAdd), null); return; }

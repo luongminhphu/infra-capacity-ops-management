@@ -215,7 +215,7 @@ async function cpxOpenDetail(code, focus) {
       spCan('editor') && p.status !== 'closed' ? spBtn('id="cpxEdit"', 'Sửa') : '',
       spBtn('id="cpxWorkspace"', 'Mở hồ sơ khoản chi'),
     ],
-    more: [...rare, spCan('admin') && { attr: 'id="cpxDelete"', label: 'Xoá', danger: true }] });
+    more: [...rare, spCan('editor') && { attr: 'id="cpxClone"', label: 'Nhân bản' }, spCan('admin') && { attr: 'id="cpxDelete"', label: 'Xoá', danger: true }] });
   cpxState.selected = p.code;
   const host = uiPaneOrDialog('#cpxDetail', esc(p.name), p.code, body, actions);
   uiListSelect('#cpxList', 'cpxCode', p.code, focus);
@@ -243,6 +243,7 @@ async function cpxOpenDetail(code, focus) {
     }
   };
   spOnce('#cpxEdit', async () => cpxOpenForm(p));
+  spOnce('#cpxClone', async () => cpxOpenForm(null, cpxCloneOf(p, spState.meta), p));
   host.querySelectorAll('[data-cpx-asset-add]').forEach(btn => { btn.onclick = () => cpxAssetPick(p, btn.dataset.cpxAssetAdd); });
   host.querySelectorAll('[data-cpx-asset-rm]').forEach(btn => {
     btn.onclick = async () => {
@@ -297,7 +298,8 @@ function cpxItemRow(m, it = {}) {
       <label class="field"><span>Loại</span><select required data-i="categoryId">${spOpt('', '— Chọn —', it.categoryId || '')}${cats.map(c => spOpt(c.id, `${c.name}${c.renewalPct !== null ? ` (${c.renewalPct}\u00a0%)` : ''}`, it.categoryId)).join('')}</select></label>
       <label class="field cpx-span2"><span>Mô tả hạng mục</span><input required type="text" data-i="description" maxlength="255" value="${esc(it.description || '')}" placeholder="Vd: 4 máy chủ Dell R760"></label>
       <label class="field"><span>Nhà cung cấp</span><input type="text" data-i="vendorName" list="spVendorList" maxlength="255" value="${esc(it.vendorName || '')}"></label>
-      <label class="field"><span>Số tiền trước VAT (đ)</span><input required type="number" data-money data-i="amountNet" min="0" step="1" value="${esc(it.amountNet ?? '')}"></label>
+      <label class="field"><span data-tip="Chỉ để ghi nhận: số tiền là thành tiền của cả hạng mục, không nhân với số lượng.">Số lượng</span><input type="number" data-i="quantity" min="1" step="1" value="${esc(it.quantity ?? 1)}"></label>
+      <label class="field"><span>Thành tiền trước VAT (đ)</span><input required type="number" data-money data-i="amountNet" min="0" step="1" value="${esc(it.amountNet ?? '')}"></label>
       <label class="field"><span>VAT (%)</span><input type="number" data-i="vatPct" min="0" max="100" step="0.01" value="${esc(it.vatPct ?? 10)}"></label>
       <label class="field"><span>Bảo hành / license (năm)</span><input type="number" data-i="coverageYears" min="0" max="10" step="1" value="${esc(it.coverageYears ?? 0)}"></label>
       <label class="field"><span data-tip="Để trống = ngày đưa vào dùng (go-live) của dự án.">Bắt đầu bảo hành</span><input data-date data-i="startDate" value="${esc(it.startDate || '')}"></label>
@@ -317,7 +319,7 @@ function cpxCollect(p) {
   out.items = $$('#cpxItems .cpx-item').map(row => {
     const g = (k) => row.querySelector(`[data-i="${k}"]`).value.trim();
     const num = (k) => (g(k) === '' ? null : Number(g(k)));
-    const item = { categoryId: num('categoryId'), description: g('description'), vendorName: g('vendorName'), amountNet: num('amountNet'),
+    const item = { categoryId: num('categoryId'), description: g('description'), vendorName: g('vendorName'), quantity: num('quantity'), amountNet: num('amountNet'),
       vatPct: num('vatPct'), coverageYears: num('coverageYears') || 0, startDate: g('startDate') || null,
       renewalPct: num('renewalPct'), renewalAmount: num('renewalAmount') };
     if (row.dataset.itemId) item.id = Number(row.dataset.itemId);
@@ -333,14 +335,22 @@ function cpxBodyOf(p, withItems) {
   const out = { name: p.name, fiscalYear: p.fiscalYear || null, goLiveDate: p.goLiveDate || null, costCenterId: p.costCenterId || null,
     ownerName: p.ownerName || '', description: p.description || '' };
   if (withItems) out.items = p.items.map(i => ({ id: i.id, categoryId: i.categoryId, description: i.description, vendorName: i.vendorName || '',
-    amountNet: i.amountNet, vatPct: i.vatPct, coverageYears: i.coverageYears || 0, startDate: i.startDate || null,
+    quantity: i.quantity, amountNet: i.amountNet, vatPct: i.vatPct, coverageYears: i.coverageYears || 0, startDate: i.startDate || null,
     renewalPct: i.renewalPct ?? null, renewalAmount: i.renewalAmount ?? null }));
   return out;
 }
 
-async function cpxOpenForm(p) {
-  const m = spState.meta, v = p || { items: [] };
+/* Prefill of "Nhân bản": items without id or cover start date; go-live, fiscal year, status and devices stay behind. */
+function cpxCloneOf(p, meta) {
+  const { items, ...body } = cpxBodyOf(p, true);
+  return { ...body, name: uiCloneName(p.name, 255), fiscalYear: null, goLiveDate: null, costCenterId: spActiveId(meta.costCenters, p.costCenterId),
+    items: items.map(({ id, startDate, ...i }) => ({ ...i, categoryId: spActiveId(meta.categories, i.categoryId) })) };
+}
+
+async function cpxOpenForm(p, prefill, from) {
+  const m = spState.meta, v = p || prefill || { items: [] };
   const body = `<form id="cpxForm" class="sp-form" novalidate>
+    ${from ? `<p class="insight-box">Đã chép tên, mô tả, trung tâm chi phí, người phụ trách và các hạng mục của <b>${esc(from.code)}</b>. Không chép ngày go-live, năm tài chính, ngày bắt đầu bảo hành và thiết bị — nhập ngày go-live hoặc năm tài chính trước khi lưu.</p>` : ''}
     <div class="src-grid">
       <label class="field sp-span2"><span>Tên dự án</span><input required name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Mở rộng cụm PROD 2026"></label>
       <label class="field"><span data-tip="Ngày đưa vào dùng. Năm tài chính và kỳ bảo hành tính từ ngày này.">Ngày go-live</span><input data-date name="goLiveDate" value="${esc(v.goLiveDate || '')}"></label>
@@ -356,9 +366,10 @@ async function cpxOpenForm(p) {
       <button class="btn btn-secondary btn-sm" type="button" id="cpxPreview">Xem trước Opex</button></div>
     <datalist id="spVendorList">${m.vendors.filter(x => x.active).map(x => `<option value="${esc(x.name)}"></option>`).join('')}</datalist>
   </form>`;
-  uiPanelDialog(p ? `Sửa ${esc(p.code)}` : 'Thêm dự án Capex', body,
+  uiPanelDialog(p ? `Sửa ${esc(p.code)}` : from ? `Nhân bản từ ${esc(from.code)}` : 'Thêm dự án Capex', body,
     `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
      <button class="btn btn-primary btn-sm" type="button" id="cpxSave" data-validate>Lưu</button>`);
+  if (from) uiSelectName($('#cpxForm [name="name"]'));
   $('#cpxItemAdd').onclick = () => { $('#cpxItems').insertAdjacentHTML('beforeend', cpxItemRow(m)); refreshIcons(); };
   $('#cpxItems').onclick = (e) => { const b = e.target.closest('[data-cpx-item-del]'); if (b) b.closest('.cpx-item').remove(); };
   spOnce('#cpxPreview', async () => {

@@ -23,12 +23,15 @@ def list_windows(user: User = Depends(get_current_user), db: Session = Depends(g
 
 @router.post("/maintenance", summary="Tạo cửa sổ bảo trì")
 def create_window(data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
-    w = sla.save_window(db, user, data)
-    return {"id": w.id}
+    if data.get("repeat") or data.get("dryRun"):                 # dryRun must never fall through to a write
+        return sla.save_series(db, user, data)
+    return {"id": sla.save_window(db, user, data).id}
 
 
 @router.delete("/maintenance/{wid}", summary="Xoá cửa sổ bảo trì")
-def delete_window(wid: int, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+def delete_window(wid: int, series: bool = False, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+    if series:
+        return {"ok": True, "count": sla.delete_series(db, user, wid)}
     sla.delete_window(db, user, wid)
     return {"ok": True}
 

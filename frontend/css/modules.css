@@ -965,6 +965,9 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .mw-form{margin-top:var(--space-4);display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;align-items:start;}
 .mw-form .mw-note{grid-column:span 2;}
 @media (max-width:640px){.mw-form .mw-note{grid-column:auto;}}
+.mw-series summary{cursor:pointer;min-height:28px;color:var(--text-secondary);}
+.mw-series ul{list-style:none;margin:0;padding:0;}
+.mw-series li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);padding:var(--space-1) 0;}
 .kpi-table td:first-child{min-width:220px;}
 
 /* Tổng hợp tài sản (#/assets/summary): lưới 2 cột các khối số, dòng ghi chú gaps dưới dòng license */
@@ -1513,7 +1516,8 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .pay-total b{color:var(--text-primary);}
 
 /* One layer only: the dialog body is already the card, so its callout and the upload block drop their own frame. */
-.sp-dialog-body .insight-box{padding:0;border:0;background:none;}
+.sp-dialog-body .insight-box{padding:0;border:0;background:none;margin-bottom:var(--space-4);}
+.sp-dialog-body .insight-box + .infra-check{margin-bottom:var(--space-4);}
 .ct-upload{border:0;padding:0;}
 .pay-doc-del{color:var(--text-secondary);}
 .pay-doc-del:hover,.pay-doc-del:focus-visible{color:var(--danger-fg);}
@@ -2132,3 +2136,6 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 #dcimSuggestMount>p{margin:0 0 var(--space-3);}
 .dcs-name{display:flex;align-items:flex-start;gap:var(--space-2);}
 .dcs-name input{flex:none;margin:2px 0 0;}
+
+/* Hạng mục Capex một cột ở khổ hẹp để nhãn dài không làm lệch ô */
+@media (max-width:480px){.cpx-item-grid{grid-template-columns:minmax(0,1fr);}.cpx-item-grid .cpx-span2{grid-column:auto;}}

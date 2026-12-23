@@ -128,6 +128,7 @@ class MaintWindow(Base):
     title = Column(String(255), nullable=False)
     scope = Column(String(8), nullable=False)
     scope_id = Column(Integer)                      # system id / CI id; NULL for "all"
+    series_id = Column(String(36))                  # shared by the occurrences of a repeated window
     starts_at = Column(DateTime, nullable=False)    # UTC
     ends_at = Column(DateTime, nullable=False)
     note = Column(String(500))

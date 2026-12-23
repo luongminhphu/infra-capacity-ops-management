@@ -273,6 +273,19 @@ def overflow_warnings(db: Session, r: DcRack) -> List[str]:
     return [f"{n} vượt rack {r.name} ({r.u_count} U): U cuối là {s + max(h, 1) - 1}." for n, s, h in rows if s + max(h, 1) - 1 > r.u_count]
 
 
+def passive_items(db: Session, rack_id: int) -> List[DcRackItem]:
+    """What a cloned rack takes over. Partner devices are someone else's machine: left out."""
+    return db.query(DcRackItem).filter(DcRackItem.rack_id == rack_id, DcRackItem.kind != "partner").order_by(DcRackItem.id).all()
+
+
+def copy_items(db: Session, items: List[DcRackItem], rack_id: int, username: str) -> None:
+    """Copied by column, not via save_item: one past the new U count must not block the save, overflow_warnings reports it."""
+    skip = {"id", "rack_id", "updated_by", "updated_at"}
+    db.add_all(DcRackItem(rack_id=rack_id, updated_by=username,
+                          **{c.key: getattr(i, c.key) for c in DcRackItem.__table__.columns if c.key not in skip}) for i in items)
+    db.flush()
+
+
 def delete_rack(db: Session, r: DcRack, username: Optional[str] = None, ip: Optional[str] = None) -> None:
     # do not rely on ON DELETE SET NULL (SQLite): devices lose their position, keep the declared power
     for a in db.query(DcAsset).filter(DcAsset.rack_id == r.id).all():
