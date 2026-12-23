@@ -261,7 +261,8 @@ def _store_feeds(db: Session, r: DcRack, feeds: Optional[List[Dict[str, Any]]]) 
 
 
 def _item_name(i: DcRackItem) -> str:
-    return i.label or text.KIND_TEXT.get(i.kind, i.kind)
+    name = i.label or text.KIND_TEXT.get(i.kind, i.kind)
+    return f"{name} · {i.partner}" if i.kind == "partner" else name
 
 
 def overflow_warnings(db: Session, r: DcRack) -> List[str]:
@@ -318,21 +319,28 @@ def save_item(db: Session, i: Optional[DcRackItem], rack: Optional[DcRack], d: D
     """Create (rack given) or update (rack None = the item's own) a passive item; returns (item, warnings)."""
     if i is not None:                                  # PUT: a missing key keeps the stored value
         d = {"kind": i.kind, "label": i.label, "uStart": i.u_start, "uHeight": i.u_height, "face": i.face, "notes": i.notes,
-             "powerW": i.power_w, "feed": i.feed, "weightKg": i.weight_kg, **d}
+             "powerW": i.power_w, "feed": i.feed, "weightKg": i.weight_kg, "partner": i.partner, **d}
         rack = db.get(DcRack, i.rack_id)
     kind = d.get("kind")
     if not isinstance(kind, str) or kind not in text.KIND_TEXT:
         raise RackError("Loại thiết bị thụ động không hợp lệ.")
+    partner = str(d.get("partner") or "").strip()[:128] or None
+    if kind != "partner":                              # never taken from another kind's form; a stored name survives a kind change
+        partner = i.partner if i is not None else None
+    elif not partner:
+        raise RackError("Thiếu tên đối tác.")
     face = _face(d.get("face"), text.DEFAULT_FACE[kind])
     h = parse_int(d.get("uHeight", 1), "Chiều cao (U)", 0, 10)
     s = parse_int(d.get("uStart"), "U bắt đầu", 1, rack.u_count)
     end = s + max(h, 1) - 1
     if end > rack.u_count:
         raise RackError(f"Thiết bị vượt rack {rack.name} ({rack.u_count} U): U cuối là {end}.")
-    vals = dict(kind=kind, power_w=parse_int(d.get("powerW"), "Công suất (W)", 0, 100000, required=False), feed=_feed(d.get("feed")),
+    vals = dict(kind=kind, partner=partner, power_w=parse_int(d.get("powerW"), "Công suất (W)", 0, 100000, required=False), feed=_feed(d.get("feed")),
                 weight_kg=parse_int(d.get("weightKg"), "Khối lượng (kg)", 0, 2000, required=False),
                 label=str(d.get("label") or "").strip()[:64] or None, u_start=s, u_height=h, face=face,
                 notes=str(d.get("notes") or "").strip()[:500] or None, updated_by=username)
+    # a tab opened before this kind existed sends the first kind of its list
+    lost = [f"Đã đổi từ Thiết bị đối tác sang {text.KIND_TEXT[kind]}: không còn ở tab Đối tác."] if i is not None and i.kind == "partner" != kind else []
     if i is None:
         i = DcRackItem(rack_id=rack.id, **vals)
         db.add(i)
@@ -340,7 +348,7 @@ def save_item(db: Session, i: Optional[DcRackItem], rack: Optional[DcRack], d: D
         for k, v in vals.items():
             setattr(i, k, v)
     db.flush()
-    return i, _overlap_warnings(db, rack, s, h, face, f"i{i.id}")
+    return i, lost + _overlap_warnings(db, rack, s, h, face, f"i{i.id}")
 
 
 def delete_item(db: Session, i: DcRackItem) -> None:
@@ -612,7 +620,7 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
     _family_notes(db, placed)
     placed += [{"uid": f"i{i.id}", "itemId": i.id, "passive": True, "kind": i.kind, "draw": text.DRAW_AS.get(i.kind, i.kind), "name": _item_name(i), "category": "passive",
                 "rackId": i.rack_id, "uStart": i.u_start, "uHeight": i.u_height, "face": i.face, "label": i.label, "notes": i.notes,
-                "declaredW": i.power_w, "feed": i.feed, "weightKg": i.weight_kg}
+                "partner": i.partner, "declaredW": i.power_w, "feed": i.feed, "weightKg": i.weight_kg}
                for i in db.query(DcRackItem).order_by(DcRackItem.id)]
     for r in racks:
         r["place"] = text.place_text(r)
@@ -717,6 +725,8 @@ def seed_demo(db: Session) -> None:
                                    ("cable_mgmt", None, 39, "rear"), ("blank", None, 20, "front"), ("pdu", "PDU-NGANG-A", 38, "rear")))
     db.add(DcRackItem(rack_id=r1.id, kind="disk_shelf", label="demo-diskshelf-01", u_start=12, u_height=4, face="full", power_w=450, feed="AB",
                       weight_kg=45, updated_by="demo"))
+    db.add(DcRackItem(rack_id=r3.id, kind="partner", label="demo-router-wan", partner="Đối tác DEMO", u_start=30, u_height=1, face="full",
+                      power_w=150, updated_by="demo"))
 
 
 # ---------------------------------------------------------------- DX-13: placement history from the audit log

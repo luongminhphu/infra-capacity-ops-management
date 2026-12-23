@@ -1,8 +1,10 @@
 """/api/racks: CRUD (admin), placement checks, report with OME servers missing from the DC list, Excel carry-over."""
 
 import datetime as dt
+import io
 
 import pytest
+from openpyxl import load_workbook
 
 from app.database import SessionLocal
 from app.hardware.models import HwDeviceState, HwPartState, HwPowerState
@@ -144,6 +146,7 @@ def test_seed_demo_has_overlap_and_hot_rack(app_, admin, clean):
     by = {r["name"]: r for r in admin.get("/api/racks").json()["racks"]}
     assert set(by) == {"DEMO-R01", "DEMO-R02", "DEMO-R03"}
     assert by["DEMO-R03"]["level"] == "crit" and by["DEMO-R02"]["pctPower"] == 97.7 and by["DEMO-R02"]["level"] == "bad"   # one 32 A branch = 5,888 kW
+    assert [e["text"] for e in by["DEMO-R03"]["errors"]] == ["demo-app-a và demo-app-b chồng U11"]               # the one fault seeded on purpose
 
 
 def test_place_keeps_declared_power_without_key_and_clears_on_null(app_, admin, clean):
@@ -518,3 +521,46 @@ def test_passive_item_power_is_optional_for_every_kind(app_, admin, clean):
     assert post(kind="pdu", uStart=1).status_code == 200
     p = next(x for x in rack()["devices"] if x["kind"] == "pdu")
     assert (p["name"], p["face"], p["uHeight"], p["powerW"]) == ("Nguồn", "rear", 1, 0)
+
+
+def test_partner_device_counts_in_the_rack_but_not_in_the_hsc_list(app_, admin, clean):
+    from app import excel_dc_catalog, report_dc_catalog
+    from app.dc_assets import catalog
+    from app.models import utcnow
+    from app.racks.service import report
+    from app.report_racks import render_html
+    rid = admin.post("/api/racks", json={"name": "R1", "uCount": 42, "feeds": [{"name": "A", "breakerA": 32}]}).json()["id"]
+    aid = _asset("svr1", "SN1")
+    admin.put(f"/api/racks/placement/{aid}", json={"rackId": rid, "uStart": 1, "uHeight": 1, "powerW": 100})
+    db = SessionLocal()
+    cat = lambda: catalog(db, utcnow(), 60, 54)  # noqa: E731
+    before = cat()
+    post = lambda **b: admin.post(f"/api/racks/{rid}/items", json={"kind": "partner", "uStart": 10, "uHeight": 2, **b})  # noqa: E731
+    assert post().status_code == 422 and post(partner="  ").status_code == 422
+    iid = post(partner="VNPT <b>", label="router-01", powerW="600", feed="A").json()["id"]
+    rep = admin.get("/api/racks").json()
+    r, k = rep["racks"][0], rep["kpis"]
+    assert (r["usedU"], r["totalW"], r["feedsOut"][0]["loadW"], r["btuH"], r["missingPower"]) == (3, 700, 700, 2388, 0)
+    assert (k["partners"], k["partnerU"], k["partnerW"], k["partnerNoPower"]) == (1, 2, 600, 0)
+    d = next(x for x in r["devices"] if x.get("passive"))
+    assert (d["name"], d["partner"], d["face"], d["draw"]) == ("router-01 · VNPT <b>", "VNPT <b>", "full", "other")
+    after = cat()
+    assert (after["items"], after["types"], after["kpis"]["devices"]) == (before["items"], before["types"], 1)
+    assert before["kpis"]["freeU"] - after["kpis"]["freeU"] == 2 and not before["kpis"]["partnerText"]
+    note = "Số theo tủ gồm 1 thiết bị đối tác (2 U, 600 W), không có trong danh mục thiết bị."
+    html = report_dc_catalog.render_html(after, "t")
+    assert note in html and "VNPT &lt;b&gt;" in html and "VNPT <b>" not in html
+    wb = load_workbook(io.BytesIO(excel_dc_catalog.build_xlsx(after)))
+    assert any(note in str(c.value) for row in wb["Tủ rack"].iter_rows(max_row=4) for c in row)
+    html = render_html(report(db, utcnow()), "t")
+    assert "Thiết bị đối tác" in html and "VNPT &lt;b&gt;" in html and "VNPT <b>" not in html
+    db.close()
+    put = lambda **b: admin.put(f"/api/racks/items/{iid}", json=b)  # noqa: E731
+    assert put(powerW="").status_code == 200                                          # not written: 0 W, counted as such
+    k = admin.get("/api/racks").json()["kpis"]
+    assert (k["partnerW"], k["partnerNoPower"], k["powerMissing"]) == (0, 1, 0)
+    assert put(powerW="0").status_code == 200 and admin.get("/api/racks").json()["kpis"]["partnerNoPower"] == 0
+    assert "Thiết bị đối tác" in put(kind="patch_panel").json()["warnings"][0]        # an old tab without this kind
+    assert put(partner="FPT").status_code == 200 and put(kind="partner").status_code == 200      # not taken for another kind, the stored one stays
+    d = next(x for x in admin.get("/api/racks").json()["racks"][0]["devices"] if x.get("passive"))
+    assert d["partner"] == "VNPT <b>"

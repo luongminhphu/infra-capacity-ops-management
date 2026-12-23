@@ -154,7 +154,7 @@ def _big(n_racks, n_devices, u=42):
               "level": "ok"} for d in devs]
     types = [{"type": t, "label": t, "devices": sum(d["draw"] == t for d in devs), "u": 1, "powerW": 1, "missingPower": 0, "avgMonths": 40, "ge5": 0,
               "active": 1, "expired": 0, "none": 0, "planned": 0, "nocover": 0} for t in kinds]
-    kpis = {"devices": n_devices, "racks": n_racks, "freeU": 1, "ge5": 0, "unplaced": 0, "unknownAge": 0, "expired": 0, "none": 0}
+    kpis = {"devices": n_devices, "racks": n_racks, "freeU": 1, "partnerText": "", "ge5": 0, "unplaced": 0, "unknownAge": 0, "expired": 0, "none": 0}
     return {"today": now.date(), "limitMonths": 60, "site": None, "racks": racks, "items": items, "types": types, "level": "ok", "noSite": 0, "kpis": kpis}
 
 

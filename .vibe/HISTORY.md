@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## PD — Thiết bị đối tác trong tủ rack (#403, 23/12/2026)
+**M** Khai máy của bên thứ ba đặt trong tủ HSC (tên đối tác, U, công suất), có tab Đối tác riêng; số tài sản HSC không đổi.
+**QĐ** là loại `partner` của `dc_rack_item`, không phải cột sở hữu trên `dc_assets` (nếu không, mọi nơi đọc `DcAsset` phải lọc); công suất theo luật thiết bị thụ động (trống = 0 W), tab Đối tác đếm máy chưa ghi W (coordinator chọn, chủ sản phẩm chưa trả lời: đổi thành bắt buộc nhập là một dòng ở `save_item`); tên hiển thị = "nhãn · đối tác" ở `_item_name`; Danh mục gửi Audit: bảng thiết bị không có đối tác, số theo tủ có, kèm câu `text.partner_text`; form luôn mở ở Sơ đồ & tủ (`?add=partner`).
+**Mở** (1) cao tối đa 10 U (CHECK có sẵn); (2) đổi tủ = xoá rồi thêm lại; (3) ghi chú chưa ra PDF / Excel Rack & điện; (4) lúc rollout pod cũ ghi loại là "partner" và không cho sửa mục này. (5) đổi loại trong form đang mở thì tiêu đề hộp thoại giữ chữ cũ (Gate 2, F6).
+
 ## RP — Loại Nguồn, Diskshelf và mặt máy 4U (23/12/2026)
 **M** Khai được thanh nguồn ngang và diskshelf có công suất ở form thiết bị thụ động; máy 4U có hình riêng.
 **QĐ** mọi thiết bị thụ động có ô W / nhánh / kg không bắt buộc: có ghi thì cộng, để trống = không dùng nguồn, 0 W, không phải "thiếu số" (chủ sản phẩm chốt, thay "Diskshelf bắt buộc W"); một luật ở `calc.powered`; W không phụ thuộc loại nên đổi loại vẫn giữ; Diskshelf vẽ bằng mặt Lưu trữ (`DRAW_AS`); mặt 4U chỉ có ở server / storage / network, web và PDF cùng luật 4 → 2 → 1.
