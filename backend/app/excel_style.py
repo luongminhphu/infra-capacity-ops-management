@@ -17,6 +17,7 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
+from .shared.levels import LEVEL_TEXT
 from .shared.text import vn_num
 
 _DATES = (_dt.date, _dt.time, _dt.timedelta)
@@ -93,6 +94,8 @@ READY = {"ok": ("SẴN SÀNG TRIỂN KHAI", OK, OK_BG), "warn": ("TRIỂN KHAI �
          "crit": ("CẦN XỬ LÝ RỦI RO", CRIT, CRIT_BG)}
 
 thin = Side(style="thin", color=LINE)
+HAIR = Side(style="hair", color=LINE)
+_LEVEL = {LEVEL_TEXT["ok"]: (OK, OK_BG), LEVEL_TEXT["warn"]: (WARN, WARN_BG), LEVEL_TEXT["bad"]: (CRIT, CRIT_BG), LEVEL_TEXT["crit"]: (CRIT, CRIT_BG)}
 NUM = "#,##0"
 NUM1 = "#,##0.0"
 MONEY = "#,##0"
@@ -220,6 +223,24 @@ def _write_rows(ws, row: int, header: List[str], rows: List[List[Any]], fmts: Op
                     c.number_format = fmts[j]
                 protos[j] = c._style
     return row + len(rows)
+
+
+def _grid(ws, first: int, last: int, n: int, height: float = 19, start: int = 1, wrap: tuple = ()) -> None:
+    """Row look of the tables (columns start..n): hairline under each row, numbers and dates centred, level words coloured; text wraps in `wrap`."""
+    looks: Dict[tuple, Any] = {}    # (style before, number?, wraps?, level) → style; copying it is ~10× faster than setting it per cell
+    for r in range(first, last + 1):
+        ws.row_dimensions[r].height = height
+        for c in range(start, n + 1):
+            x = ws.cell(r, c)
+            num, level = isinstance(x.value, (int, float, _dt.date)), x.value if x.value in _LEVEL else None
+            key = (x._style and x._style.tobytes(), num, c in wrap, level)
+            if key not in looks:
+                x.border = Border(bottom=HAIR)
+                x.alignment = Alignment(vertical="center", horizontal="center" if num else "left", indent=0 if num else 1, wrap_text=c in wrap or None)
+                if level:
+                    x.font, x.fill = _font(10, True, _LEVEL[level][0]), _fill(_LEVEL[level][1])
+                looks[key] = x._style
+            x._style = copy(looks[key])
 
 
 def _fit_heights(ws, first: int, last: int, widths: Dict[int, float], line_h: float = 13.5) -> None:

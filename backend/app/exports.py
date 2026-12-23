@@ -156,6 +156,8 @@ EXPORTS: List[Dict[str, Any]] = [
      "method": "GET", "path": "/api/assets/dc/catalog.pdf", "rx": r"^/api/assets/dc/catalog\.pdf$", "feature": None, "role": None, "archive": True, "center": ["dc-catalog-pdf"]},
     {"id": "dc-catalog-xlsx", "group": "inventory", "label": "Danh mục thiết bị và tủ rack (Excel)", "format": "xlsx",
      "method": "GET", "path": "/api/assets/dc/catalog.xlsx", "rx": r"^/api/assets/dc/catalog\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["dc-catalog-xlsx"]},
+    {"id": "dc-list-xlsx", "group": "inventory", "label": "Danh sách thiết bị DC đang lọc (Excel)", "format": "xlsx",
+     "method": "POST", "path": "/api/assets/dc/list.xlsx", "rx": r"^/api/assets/dc/list\.xlsx$", "feature": None, "role": None, "archive": False, "center": ["record:dc-assets"]},
     {"id": "racks-pdf", "group": "inventory", "label": "Rack & điện (PDF)", "format": "pdf",
      "method": "GET", "path": "/api/racks/report.pdf", "rx": r"^/api/racks/report\.pdf$", "feature": None, "role": None, "archive": True, "center": ["racks-pdf"]},
     {"id": "racks-xlsx", "group": "inventory", "label": "Rack & điện (Excel)", "format": "xlsx",
