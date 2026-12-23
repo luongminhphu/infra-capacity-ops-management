@@ -220,7 +220,7 @@ function dcBulkDecision() {
 
 /* Bulk edit (admin): switch on the fields to change, preview old → new per device, then apply. Same rules as the server (dc_assets.BULK_COLS). */
 const DC_BE_LABEL = { category: 'Nhóm', business: 'Chức năng', env: 'Môi trường', bizType: 'Khối', brand: 'Hãng', vendorId: 'Nhà cung cấp', kind: 'Loại thiết bị',
-  siteId: 'Địa điểm (Site)', acquiredOn: 'Ngày đưa vào dùng', location: 'Vị trí', notes: 'Ghi chú' };
+  siteId: 'Địa điểm (Site)', acquiredOn: 'Ngày đưa vào dùng', location: 'Ghi chú vị trí', notes: 'Ghi chú' };
 const DC_BE_ROWS = 300;
 function dcBulkEdit() {
   const ids = [...dcState.sel];
@@ -338,7 +338,7 @@ function dcSelect(id, open, focus) {
     ${uiDetailActions(`${dcCanDecide() ? '<button class="btn btn-secondary btn-sm" type="button" id="dcDecide">Quyết định</button>' : ''}
       ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" id="dcEdit"><i data-lucide="pencil"></i>Sửa</button><button class="btn btn-secondary btn-sm" type="button" id="dcClone"><i data-lucide="copy"></i>Nhân bản</button>' + (a.assetTagPrev ? '<button class="btn btn-secondary btn-sm" type="button" id="dcClearPrev">Xoá mã cũ</button>' : '') + '<button class="btn btn-ghost btn-sm btn-danger" type="button" id="dcDel">Xoá thiết bị</button>' : ''}`)}
     ${uiDl([['Loại thiết bị', dcKindText(a)], ['Nhóm · chức năng', esc([a.categoryLabel, a.business, a.env, a.bizType].filter(Boolean).join(' · '))], ['Hãng · model', esc([a.brand, a.model].filter(Boolean).join(' '))],
-      ['SN · asset tag', esc([a.serial, a.assetTag, a.assetTagPrev ? `mã cũ ${a.assetTagPrev}` : ''].filter(Boolean).join(' · '))], ['Vị trí', esc(a.location)], ['Vị trí trong tủ', dcRackText(a)], ['Địa điểm (Site)', a.siteCode ? esc(a.siteCode + ({ rack: ' (theo tủ rack)', location: ' (theo vị trí)' }[a.siteFrom] || '')) : ''],
+      ['SN · asset tag', esc([a.serial, a.assetTag, a.assetTagPrev ? `mã cũ ${a.assetTagPrev}` : ''].filter(Boolean).join(' · '))], ['Ghi chú vị trí', esc(a.location)], ['Vị trí trong tủ', dcRackText(a)], ['Địa điểm (Site)', a.siteCode ? esc(a.siteCode + ({ rack: ' (theo tủ rack)', location: ' (theo vị trí)' }[a.siteFrom] || '')) : ''],
       ['Đưa vào dùng', esc([a.acquiredOn ? dcDate(a.acquiredOn) : '', a.ageText, a.limitDate ? `đủ ${Math.round(d.limitMonths / 12)} năm ${dcDate(a.limitDate)}` : ''].filter(Boolean).join(' · '))],
       ...(d.opexDetail ? [['Nhà cung cấp', dcVendorText(a)]] : []),
       ['Quyết định vòng đời', dcDecisionText(a.decision)], ['Bảo hành phần cứng', dcCov(a.hw, d)], ['License / firmware', dcCov(a.license, d)],
@@ -684,30 +684,34 @@ function dcForm(a, prefill, from) {
     ${from ? `<p class="dc-form-help">Đã chép thông tin của <b>${esc(dcName(from))}</b>, kể cả ngày đưa vào dùng — sửa ngày nếu là máy mới mua. Nhập tên, SN / asset tag${from.slot ? ', vị trí trong thiết bị' : ''} rồi bấm Thêm.
       Không chép quyết định vòng đời, vị trí trong tủ rack và thành phần.</p>` : ''}
     <div class="form-grid-aligned dc-form">
-      <label class="field"><span>Nhóm</span><select id="dcfCat">${dcCats(v.category).map(([c, t]) => opt(c, t, v.category)).join('')}</select></label>
+      <div class="form-sec" role="heading" aria-level="3">Thiết bị</div>
       ${dcInp('dcfId', 'Tên thiết bị (ID)', v.deviceId, 'maxlength="255" required')}
+      <label class="field"><span>Nhóm</span><select id="dcfCat">${dcCats(v.category).map(([c, t]) => opt(c, t, v.category)).join('')}</select></label>
+      <label class="field"><span>Loại thiết bị</span><select id="dcfKind">${opt('', '— Chưa phân loại —', v.kind)}${kindList.map(k => opt(k.code, k.name, v.kind)).join('')}${v.kind && !kindList.some(k => k.code === v.kind) ? opt(v.kind, v.kind, v.kind) : ''}</select></label>
+      ${dcInp('dcfBrand', 'Hãng', v.brand, 'maxlength="64"')}
+      ${dcInp('dcfModel', 'Model', v.model, 'maxlength="128"')}
+      ${dcState.vendors ? `<label class="field"><span>Nhà cung cấp</span><select id="dcfVendor">${dcVendorOpts(v.vendorId)}</select></label>` : ''}
+      <div class="form-sec" role="heading" aria-level="3">Mã nhận diện <span class="muted-sub">Cần ít nhất một: SN hoặc asset tag</span></div>
+      ${dcInp('dcfSn', 'Số serial (SN)', v.serial, 'maxlength="128" autocomplete="off"')}
+      <label class="field"><span>Asset tag</span><span class="dc-tag-row"><input id="dcfTag" value="${esc(v.assetTag ?? '')}" maxlength="64" autocomplete="off">
+        <button class="btn btn-secondary btn-sm" type="button" id="dcfGen">Sinh mã</button></span></label>
+      <div class="form-sec" role="heading" aria-level="3">Nơi đặt</div>
+      <label class="field"><span>Địa điểm (Site)</span><select id="dcfSite">${opt('', '— Theo tủ rack / vị trí —', v.siteId)}${siteList.map(x => opt(x.id, `${x.code} — ${x.name}`, v.siteId)).join('')}</select></label>
+      ${dcInp('dcfLoc', 'Ghi chú vị trí', v.location, 'maxlength="128" placeholder="DC / DR / AB TOWER"')}
+      <label class="field"><span>Thuộc thiết bị</span><select id="dcfParent"${hasKids ? ' disabled' : ''}>${opt('', '— Không —', v.parentId)}${parents.map(x => opt(x.id, [dcName(x), x.model].filter(Boolean).join(' · '), v.parentId)).join('')}</select></label>
+      ${dcInp('dcfSlot', 'Vị trí trong thiết bị', v.slot, 'maxlength="32" placeholder="vd: Controller A"')}
+      <div class="form-sec" role="heading" aria-level="3">Sử dụng</div>
+      ${dcInp('dcfDate', 'Ngày đưa vào dùng', v.acquiredOn, 'data-date')}
+      <label class="field"><span>Tình trạng</span><select id="dcfRemoved">${opt('0', 'Đang dùng', v.removed ? '1' : '0')}${opt('1', 'Đã thanh lý', v.removed ? '1' : '0')}</select></label>
+      ${dcInp('dcfQty', 'Số lượng', v.qty, 'type="number" min="1" step="1"')}
       ${dcInp('dcfBiz', 'Chức năng', v.business, 'maxlength="128" placeholder="vd: ONE CLUSTER"')}
       ${dcInp('dcfEnv', 'Môi trường', v.env, 'maxlength="16" placeholder="PROD / UAT / DEV" list="dcEnvList"')}
       ${dcInp('dcfType', 'Khối', v.bizType, 'maxlength="32" placeholder="TRADING / ENT"')}
-      ${dcInp('dcfBrand', 'Hãng', v.brand, 'maxlength="64"')}
-      ${dcState.vendors ? `<label class="field"><span>Nhà cung cấp</span><select id="dcfVendor">${dcVendorOpts(v.vendorId)}</select></label>` : ''}
-      ${dcInp('dcfModel', 'Model', v.model, 'maxlength="128"')}
-      ${dcInp('dcfSn', 'Số serial (SN)', v.serial, 'maxlength="128" autocomplete="off"')}
-      <label class="field"><span>Loại thiết bị</span><select id="dcfKind">${opt('', '— Chưa phân loại —', v.kind)}${kindList.map(k => opt(k.code, k.name, v.kind)).join('')}${v.kind && !kindList.some(k => k.code === v.kind) ? opt(v.kind, v.kind, v.kind) : ''}</select></label>
-      <label class="field"><span>Asset tag</span><span class="dc-tag-row"><input id="dcfTag" value="${esc(v.assetTag ?? '')}" maxlength="64" autocomplete="off">
-        <button class="btn btn-secondary btn-sm" type="button" id="dcfGen">Sinh mã</button></span></label>
-      <label class="field"><span>Địa điểm (Site)</span><select id="dcfSite">${opt('', '— Theo tủ rack / vị trí —', v.siteId)}${siteList.map(x => opt(x.id, `${x.code} — ${x.name}`, v.siteId)).join('')}</select></label>
-      ${dcInp('dcfDate', 'Ngày đưa vào dùng', v.acquiredOn, 'data-date')}
-      ${dcInp('dcfLoc', 'Vị trí', v.location, 'maxlength="128" placeholder="DC / DR / AB TOWER"')}
-      ${dcInp('dcfQty', 'Số lượng', v.qty, 'type="number" min="1" step="1"')}
-      <label class="field"><span>Tình trạng</span><select id="dcfRemoved">${opt('0', 'Đang dùng', v.removed ? '1' : '0')}${opt('1', 'Đã thanh lý', v.removed ? '1' : '0')}</select></label>
-      <label class="field"><span>Thuộc thiết bị</span><select id="dcfParent"${hasKids ? ' disabled' : ''}>${opt('', '— Không —', v.parentId)}${parents.map(x => opt(x.id, [dcName(x), x.model].filter(Boolean).join(' · '), v.parentId)).join('')}</select></label>
-      ${dcInp('dcfSlot', 'Vị trí trong thiết bị', v.slot, 'maxlength="32" placeholder="vd: Controller A"')}
       <label class="field sp-span2"><span>Ghi chú</span><input id="dcfNotes" maxlength="500" value="${esc(v.notes || '')}"></label>
     </div>
     <p class="muted-sub dc-form-help hidden" id="dcfGenNote"></p>
     <datalist id="dcEnvList"><option value="PROD"><option value="BETA"><option value="UAT"><option value="DEV"></datalist>
-    <p class="muted-sub dc-form-help">${hasKids ? 'Thiết bị đang có thành phần nên không thuộc thiết bị khác. ' : ''}Controller: chọn thiết bị cha + ghi vị trí trong thiết bị, không đặt vào tủ rack. Disk shelf: chọn thiết bị cha, đặt vào tủ như thiết bị thường. Cần SN hoặc asset tag. Bảo hành / license tự ghép khi SN này có trong mục “Thiết bị” của một Opex.</p>`,
+    <p class="muted-sub dc-form-help">${hasKids ? 'Thiết bị đang có thành phần nên không thuộc thiết bị khác. ' : ''}Controller: chọn thiết bị cha + ghi vị trí trong thiết bị, không đặt vào tủ rack. Disk shelf: chọn thiết bị cha, đặt vào tủ như thiết bị thường. Bảo hành / license tự ghép khi SN này có trong mục “Thiết bị” của một Opex.</p>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="dcfSave">${a ? 'Lưu' : 'Thêm'}</button>`);
   const sn = $('#dcfSn'), tag = $('#dcfTag');

@@ -108,7 +108,7 @@ async function payRender(code) {
   const editP = payState.editing && payState.editing.startsWith('edit:') ? d.items.find(x => `edit:${x.id}` === payState.editing) : null;
   const form = spCan('editor') && (payState.editing === 'new' || editP) ? `<div class="pay-form">
       <div class="src-grid">
-        <label class="field sp-span2"><span>Nội dung đợt *</span><input type="text" id="payTitle" data-field="title" maxlength="255" value="${esc(editP ? editP.title : '')}" placeholder="Vd: Tạm ứng 30% khi ký hợp đồng"></label>
+        <label class="field sp-span2"><span>Nội dung đợt *</span><input type="text" id="payTitle" data-field="title" maxlength="255" value="${esc(editP ? editP.title : '')}" placeholder="Vd: Tạm ứng 30 % khi ký hợp đồng"></label>
         <label class="field"><span>% giá trị hợp đồng</span><input type="number" id="payPct" data-field="percent" min="0" max="100" step="0.01" value="${esc(editP && editP.percent !== null ? editP.percent : '')}"><small class="muted-sub" id="payPctHint" hidden></small></label>
         <label class="field"><span>Hoặc số tiền (đ, sau VAT)</span><input type="number" data-money id="payAmount" data-field="amount" min="0" max="${CT_MAX_MONEY}" step="1" value="${esc(editP ? editP.amount : '')}" placeholder="Tự tính theo %"></label>
         <label class="field"><span>Hạn thanh toán</span><input data-date id="payDue" data-field="dueDate" value="${esc(editP && editP.dueDate ? editP.dueDate : '')}"></label>

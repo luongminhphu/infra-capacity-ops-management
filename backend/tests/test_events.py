@@ -133,7 +133,7 @@ def test_items_resolve_to_ci_and_api_flow(db, admin, monkeypatch):  # noqa: F811
     monkeypatch.setattr(inbox, "collect", lambda _db, use_cache=True: (
         [{**i, "key": i["alertKey"], "links": [], "due": None} for i in items if i["source"] != "spend"], []))
     # sidebar badge of "Sự cố & thay đổi": incidents nobody picked up yet, with their worst level
-    assert admin.get("/api/inbox").json()["incidents"] == {"count": 1, "worst": inc.peak_level}
+    assert admin.get("/api/inbox").json()["incidents"] == {"count": 1, "worst": inc.peak_level, "crit": int(inc.peak_level == "crit"), "bad": int(inc.peak_level == "bad")}
     # inbox items of an incident carry it (Sự cố #N · state · assignee): one record, two views
     linked = [i for i in admin.get("/api/inbox").json()["items"] if i.get("incident")]
     assert len(linked) == 2 and all(i["incident"] == {"id": inc.id, "status": "open", "assignee": None, "assigneeName": None, "ackedBy": None, "count": 1,

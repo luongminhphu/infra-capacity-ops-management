@@ -182,46 +182,47 @@ function bkFill(f, which = 'Hwm') {
   if (!f) return '—';
   const d = f['daysTo' + which];
   if (d === null || d === undefined) return esc(f.note || '—');
+  if (d === 0) return which === 'Hwm' ? 'Đã chạm' : 'Đã đầy';      // "0 ngày" says nothing next to "Không đầy trong 3 năm"
   return `${bkNum(d)} ngày · ${esc(f['date' + which].split('-').reverse().join('/'))}`;
 }
 /* Days on the first line, the date (or the source) under it: keeps the pool table inside the card. */
 function bkFillTwo(f, which, extra) {
   const d = f && f['daysTo' + which];
-  if (!f || d === null || d === undefined) return bkFill(f, which);
+  if (!f || !d) return bkFill(f, which);
   return bkTwo(`${bkNum(d)} ngày`, [esc(f['date' + which].split('-').reverse().join('/')), extra].filter(Boolean).join(' · '));
 }
-const bkFillDays = (f, which = 'Hwm') => f && f['daysTo' + which] !== null && f['daysTo' + which] !== undefined ? `${bkNum(f['daysTo' + which])} ngày` : bkFill(f, which);
+const bkFillDays = (f, which = 'Hwm') => f && f['daysTo' + which] ? `${bkNum(f['daysTo' + which])} ngày` : bkFill(f, which);
 /* "Reaches the stop-writing threshold (N %) after X" for one pool; 0 days = already there. */
 const bkHwmText = (p) => p.fill.daysToHwm === 0 ? 'Đã chạm ngưỡng dừng ghi'
   : `Chạm ngưỡng dừng ghi${p.highWaterPct === null || p.highWaterPct === undefined ? '' : ` (${bkNum(p.highWaterPct)}\u00a0%)`} sau ${bkFill(p.fill)}`;
 const bkFillSource = (f) => f && f.source === 'catalog' ? 'theo catalog, độ tin cậy thấp' : '';
 
+/* The level of a percentage where higher is better: AN TOÀN / THEO DÕI / VƯỢT NGƯỠNG (null = no data, no pill). */
+const bkPctLevel = (v, warn, crit) => (v === null || v === undefined) ? null : v < crit ? 'crit' : v < warn ? 'warn' : 'ok';
+
 function bkKpis(s) {
   const k = s.kpis, th = s.thresholds, cov = s.coverage;
-  // the level of a value: AN TOÀN / THEO DÕI / VƯỢT NGƯỠNG (null = no data, no pill)
-  const level = (v, warn, crit, higherBetter = true) => (v === null || v === undefined) ? null
-    : (higherBetter ? (v < crit ? 'crit' : v < warn ? 'warn' : 'ok') : (v >= crit ? 'crit' : v >= warn ? 'warn' : 'ok'));
   // Disk pool that reaches its high-water mark first (the pools without a rate have no date).
   const soon = (s.storage || []).filter(p => p.fill && p.fill.daysToHwm !== null && p.fill.daysToHwm !== undefined)
     .sort((a, b) => a.fill.daysToHwm - b.fill.daysToHwm)[0];
   // Five cells, the number in plain ink and its level as the pill, as on every other page (Capacity, Cấu hình, Nghẽn).
   const cards = [
-    ['Tỷ lệ thành công', bkPct(k.successRate), level(k.successRate, th.success_target_pct, th.success_crit_pct),
+    ['Tỷ lệ thành công', bkPct(k.successRate), bkPctLevel(k.successRate, th.success_target_pct, th.success_crit_pct),
       `24 giờ qua ${bkPct(k.successRate24h)} · ${bkNum(k.jobs)} job · ${bkNum(k.failed)} lỗi · ${bkNum(k.dataTB, 2)} TB · mục tiêu ${bkNum(th.success_target_pct)}\u00a0%`,
       `Job backup thành công hoặc thành công một phần (mã 0, 1) ÷ mọi job backup đã chạy xong trong ${s.period.days} ngày. Đạt từ ${bkPct(th.success_target_pct, 0)}, VƯỢT NGƯỠNG dưới ${bkPct(th.success_crit_pct, 0)}. Bản sao DR ${bkPct(k.copyRate)} thành công; ${bkNum(k.running)} job đang chạy.`],
-    ['Client đạt RPO', bkPct(k.rpoCompliancePct), level(k.rpoCompliancePct, 95, 85),
+    ['Client đạt RPO', bkPct(k.rpoCompliancePct), bkPctLevel(k.rpoCompliancePct, 95, 85),
       `${bkNum(k.clientsCrit)} cần xử lý · ${bkNum(k.clientsWarn)} theo dõi / ${bkNum(k.clients)} client · RPO mục tiêu`,
       'RPO: thời gian tối đa được phép mất dữ liệu. Client đạt khi bản backup thành công gần nhất còn trong RPO theo mức quan trọng của hệ thống (Cài đặt → Ngưỡng backup).'],
-    ['Độ phủ backup VM', cov.available ? bkPct(cov.pct) : '—', cov.available ? level(cov.pct, 95, 90) : null,
+    ['Độ phủ backup VM', cov.available ? bkPct(cov.pct) : '—', cov.available ? bkPctLevel(cov.pct, 95, 90) : null,
       cov.available ? `${bkNum(cov.unprotected)} VM chưa backup · ${bkNum(cov.failing)} lỗi / ${bkNum(cov.total)} VM đang chạy` : 'Chưa có inventory vCenter để đối chiếu',
       `VM đang bật (trong phạm vi backup, trừ tên loại trừ) có bản backup thành công trong ${bkNum(th.coverage_days)} ngày gần nhất ÷ tổng VM đó. Ghép theo tên VM, hostname hoặc IP.`],
     ['Disk pool cao nhất', bkPct(k.storageMaxPct, 0), k.storageMaxLevel,
       [esc(k.storageMaxName || 'Chưa có dữ liệu storage'), k.storageMaxReason && k.storageMaxLevel !== 'ok' ? esc(k.storageMaxReason) : ''].filter(Boolean).join(' · '),
       `% đã dùng của disk pool đầy nhất. Chạm mức high-water, NetBackup coi pool là đầy và không ghi job mới vào. Mức lấy theo điều tệ hơn: % dùng (THEO DÕI từ ${bkPct(th.storage_warn_pct, 0)}, VƯỢT NGƯỠNG từ ${bkPct(th.storage_crit_pct, 0)}) hoặc ngày đầy dự báo (dưới ${bkNum(th.storage_days_warn)} ngày / ${bkNum(th.storage_days_warn / 2)} ngày).`],
-    ['Kho backup đầy sớm nhất', soon ? `${bkNum(soon.fill.daysToHwm)} ngày` : '—',
+    ['Kho backup đầy sớm nhất', !soon ? '—' : soon.fill.daysToHwm === 0 ? 'Đã chạm' : `${bkNum(soon.fill.daysToHwm)} ngày`,
       soon ? soon.status : null,
       soon ? `${esc(soon.name)}${soon.status !== 'ok' && soon.levelReason ? ` · ${esc(soon.levelReason)}` : ''} · ${bkHwmText(soon)}; đầy hẳn: ${bkFill(soon.fill, 'Full')}${bkFillSource(soon.fill) ? ' · ' + bkFillSource(soon.fill) : ''}` : 'Chưa đủ dữ liệu để ước tính',
-      'Disk pool chạm mức high-water sớm nhất theo tốc độ tăng 30 ngày gần nhất (xu hướng dùng của pool; pool chưa có xu hướng thì ước tính từ dữ liệu mới ghi vào catalog, độ tin cậy thấp). Cạnh là ngày dự kiến đầy 100%.'],
+      'Disk pool chạm mức high-water sớm nhất theo tốc độ tăng 30 ngày gần nhất (xu hướng dùng của pool; pool chưa có xu hướng thì ước tính từ dữ liệu mới ghi vào catalog, độ tin cậy thấp). Cạnh là ngày dự kiến đầy 100\u00a0%.'],
   ];
   // valueHtml / subHtml: the values above already went through bkPct / bkNum / esc.
   return `<div class="kpi-strip-wrap">${uiKpiStrip(cards.map(([label, valueHtml, lv, subHtml, tip]) => ({ label, valueHtml, subHtml, tip,
@@ -529,7 +530,11 @@ function bkCoverage(s) {
              ['Chưa có backup', `<span class="${cov.unprotected ? 'tone-crit' : 'tone-ok'}">${bkNum(cov.unprotected)}</span>`, 'Không khớp client backup nào']];
   const filt = `<select data-bk-filter="covVc" aria-label="vCenter"><option value="all">Mọi vCenter</option>${vcOpts.map(x => `<option value="${esc(x)}" ${f.vc === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
           <select data-bk-filter="covCl" aria-label="Cluster"><option value="all">Mọi cluster</option>${clOpts.map(x => `<option value="${esc(x)}" ${f.cl === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
+  const covVerdict = uiVerdict(bkPctLevel(cov.pct, 95, 90) || 'info', `${s.thresholds.coverage_days} ngày qua`,
+    cov.pct === null || cov.pct === undefined ? 'Chưa đủ dữ liệu: không có VM đang chạy nào để đối chiếu.'
+      : `Độ phủ VM ${bkPct(cov.pct)}: ${bkNum(cov.unprotected)} VM chưa backup, ${bkNum(cov.failing)} VM có job nhưng lỗi, trên ${bkNum(cov.total)} VM đang chạy.`, [], 'Kết luận độ phủ VM');
   return `
+    ${covVerdict}
     ${bkScopePanel(cov)}
     <div class="kpi-strip-wrap">${uiKpiStrip(k.map(([label, valueHtml, sub]) => ({ label, valueHtml, sub })))}</div>
     <section class="table-card">
@@ -562,7 +567,13 @@ function bkStorage(s) {
     <td data-label="Hoạt động">${p.active === true ? 'Bật' : p.active === false ? 'Tắt' : '—'}</td><td class="num" data-label="Client">${bkNum(p.clients)}</td><td data-label="Storage">${esc(p.storage || '—')}</td>
     <td class="wrap" data-label="Lịch (retention)">${esc(p.schedules || '—')}</td><td data-label="Chạy gần nhất">${bkDate(p.lastRunAt)}</td><td class="num" data-label="Job">${bkNum(p.jobs)}</td><td class="num" data-label="Lỗi">${p.failed ? `<b class="tone-crit">${p.failed}</b>` : 0}</td>
     <td class="num" data-label="Tỷ lệ">${bkPct(p.successRate)}</td><td data-label="Đánh giá">${bkLevel(p.status, p.statusLabel)}</td></tr>`).join('');
+  // the pool levels the backend computed; no threshold of its own
+  const all = s.storage || [], worstLv = all.length ? uiWorst(...all.map(p => p.status)) : 'info', at = all.filter(p => p.status === worstLv);
+  const verdict = uiVerdict(worstLv, 'Disk pool', !all.length ? 'Chưa đủ dữ liệu: chưa đọc được disk pool nào.'
+    : worstLv === 'ok' ? `${bkNum(all.length)} disk pool đều an toàn.`
+      : `${bkNum(at.length)} / ${bkNum(all.length)} disk pool ${uiLevelWord(worstLv) || 'cần xem'}: ${at.slice(0, 3).map(p => `${p.name}${p.levelReason ? ` (${p.levelReason})` : ''}`).join(', ')}.`, [], 'Kết luận lưu trữ backup');
   return `
+    ${verdict}
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Disk pool</div><p class="panel-sub">Cảnh báo từ ${bkNum(s.thresholds.storage_warn_pct)}\u00a0%, vượt ngưỡng từ ${bkNum(s.thresholds.storage_crit_pct)}\u00a0% hoặc khi dự kiến chạm ngưỡng dừng ghi (high-water)${uiInfo('Mức % đặt trên disk pool: chạm mức này, NetBackup coi pool là đầy và không ghi job mới vào.', 'Ngưỡng dừng ghi')} trong ${s.thresholds.storage_days_warn} ngày theo xu hướng 30 ngày.</p></div></div>
       <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Disk pool</th><th>Đánh giá</th><th>Loại</th><th>Trạng thái</th><th class="num">Tổng (TB)</th><th class="num">Đã dùng</th><th class="num">Còn trống</th><th>% dùng</th><th class="num">TB/ngày</th><th class="num">Ngày tới ngưỡng dừng ghi</th><th class="num">Đầy (100 %) sau</th></tr></thead>
@@ -773,6 +784,7 @@ function renderBackupBody() {
   body.querySelectorAll('input[data-tri="some"]').forEach(i => { i.indeterminate = true; });
   refreshIcons();
   if (st.sub === 'overview') { bkChartDaily(s); if (typeof aiGate === 'function') aiGate(body); if (typeof homeVerdictInbox === 'function') homeVerdictInbox(body); }
+  if (st.sub === 'clients') uiPhoneRows($('#bkClientList'));
   if (st.sub === 'storage') bkChartStorage(s);
   if (st.sub === 'whatif') bkOffLoad();
   if (st.sub === 'size') bkSizeBind(s);

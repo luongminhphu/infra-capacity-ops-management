@@ -181,6 +181,9 @@ def test_build_push_once_and_update_on_rerun(db, monkeypatch):  # noqa: F811
     t = d["forecast"]["totals"]
     assert t["nodes"] >= 1 and t["amount"] == t["nodes"] * 400_000_000
     html = render_html(d, "tester")                               # the PDF says the same numbers as the page
+    said = "Chưa đủ dữ liệu: chưa cluster nào có 30 ngày lịch sử"   # one sync of history: growth is not measured, the page and the PDF say so
+    assert d["forecast"]["organicMeasured"] is False and said in html
+    assert said not in render_html({**d, "forecast": {**d["forecast"], "organicMeasured": True}}, "tester")
     assert f"cần thêm {t['nodes']} host" in html
     assert build_xlsx(d)[:2] == b"PK"
     # push: kept without a draft plan, then one line in the draft plan, updated (not duplicated) on re-run

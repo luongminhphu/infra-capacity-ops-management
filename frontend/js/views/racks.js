@@ -229,7 +229,7 @@ function rkRender(deep) {
       <span class="hm-lv lv-${esc(r.level)}" aria-hidden="true"></span>
       <span class="hm-t">${esc(r.name)}</span><span class="hm-r"><b>${esc(UI_LEVELS[r.level][1])}</b></span>
       <span class="hm-m">${esc(r.place)}
-        <span class="rk-line"><span>U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}</span>${rkBar(r.pctU, 'U đã dùng')}</span>
+        <span class="rk-line"><span>U ${fmtInt(r.usedU)}/${fmtInt(r.uCount)}</span>${rkBar(r.pctU, 'U đã dùng')}</span>${r.errors.length ? uiTag('Lỗi vị trí U') : ''}
         <span class="rk-line"><span>Điện ${r.pctPower === null ? '' : rkPct(r.pctPower)}</span>${rkBar(r.pctPower, 'Công suất')}${rkPowerBadge(r)}</span>${rkHwCount(r)}</span></li>`).join('');
   const k = d.kpis, verdict = racks.length ? uiVerdict(d.worst, `${fmtInt(k.racks)} tủ rack · ${fmtInt(k.freeU)} U trống`,
     k.high ? rkWorstSentence(racks[0]) : 'Mọi tủ rack còn trong ngưỡng U và công suất.',
@@ -286,7 +286,7 @@ function rkDetail(open) {
     ${r.hw.faults.length ? uiNote(`Lỗi phần cứng (Dell OME): ${r.hw.faults.map(f => `${f.name} ${f.uText}${f.reasons.length ? ` — ${f.reasons[0]}` : ''}`).join('; ')}.`, 'warn') : ''}
     ${r.errors.length ? `<div class="rk-errors" role="alert"><b>Lỗi vị trí</b><ul>${r.errors.map(e => { const id = (e.deviceIds || [e.deviceId])[0], onPic = r.devices.some(x => x.uid === id && x.uStart && x.uHeight > 0); return `<li>${onPic ? `<button class="link-btn" type="button" data-rk-find="${esc(id)}">${esc(e.text)}</button>` : esc(e.text)}</li>`; }).join('')}</ul></div>` : ''}
     ${uiKpiStrip([
-      { label: 'U đã dùng', valueHtml: `${fmtInt(r.usedU)}<small>/ ${fmtInt(r.uCount)} U</small>`, subHtml: `${rkPct(r.pctU)} · còn ${fmtInt(r.uCount - r.usedU)} U · Trước ${fmtInt(r.usedUFront)} U · Sau ${fmtInt(r.usedURear)} U${r.errors.length ? ` · <b>${fmtInt(r.errors.length)} lỗi vị trí</b>` : ''}`, status: r.uLevel !== 'ok' ? { cls: r.uLevel, text: UI_LEVELS[r.uLevel][1] } : null },
+      { label: 'U đã dùng', valueHtml: `${fmtInt(r.usedU)}<small>/ ${fmtInt(r.uCount)} U</small>`, subHtml: `${rkPct(r.pctU)} · còn ${fmtInt(r.uCount - r.usedU)} U · Trước ${fmtInt(r.usedUFront)} U · Sau ${fmtInt(r.usedURear)} U${r.errors.length ? ` · <b>${fmtInt(r.errors.length)} lỗi vị trí</b>` : ''}`, status: r.uLevel !== 'ok' && !r.errors.length ? { cls: r.uLevel, text: UI_LEVELS[r.uLevel][1] } : null },
       { label: 'Khối trống lớn nhất', tip: 'U trống ở cả mặt trước và mặt sau. U chỉ có thiết bị thụ động một mặt không tính là trống. Tấm che không chiếm U.', valueHtml: `${fmtInt(r.largestFree)}<small>U liền</small>`, subHtml: `Khối trống: ${free}` },
       { label: 'Công suất', tip: 'Tổng công suất từng thiết bị: số khai tay nếu có, không thì số đo qua OME (đỉnh nếu cửa sổ đo ≤ 35 ngày, ngoài ra trung bình).', ...power },
       { label: 'Trần định mức PSU', tip: 'Cộng định mức nguồn của các máy. Chỉ để tham khảo: không dùng để chấm mức.', valueHtml: `${fmtInt(r.ratedSum)}<small>W</small>`, subHtml: 'Chỉ tham khảo' },
@@ -566,14 +566,15 @@ function rkCageForm(c) {
 /* Empty cell (admin): put a rack without a cell there, or create one. */
 function rkSlotDialog(cage, row, col) {
   const free = rkRacks().filter(r => !r.cageId).sort((a, b) => (a.siteId === cage.siteId ? 0 : 1) - (b.siteId === cage.siteId ? 0 : 1) || a.name.localeCompare(b.name));
-  const opts = free.map(r => `<option value="${r.id}">${esc(r.name + (r.siteId !== cage.siteId ? ' (site khác)' : ''))}</option>`).join('');
-  uiPanelDialog(`Gán tủ vào Hàng ${row} · Cột ${col}`, free.length ? `<div class="form-grid-aligned"><label class="field sp-span2"><span>Tủ</span><select id="rksRack">${opts}</select></label></div>`
+  const opts = (free.length && free[0].siteId !== cage.siteId ? '<option value="">Chọn tủ (đang ở site khác)</option>' : '') + free.map(r => `<option value="${r.id}">${esc(r.name + (r.siteId !== cage.siteId ? ' (site khác)' : ''))}</option>`).join('');
+  uiPanelDialog(`Gán tủ vào Hàng ${row} · Cột ${col}`, free.length ? `<div class="form-grid-aligned"><label class="field sp-span2"><span>Tủ</span><select id="rksRack" required>${opts}</select></label></div>`
       : uiEmpty('Mọi tủ đã có ô. Thêm tủ rack mới vào ô này.'),
   `<button class="btn btn-secondary btn-sm" type="button" id="rksNew"><i data-lucide="plus"></i>Thêm tủ rack mới</button><span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    ${free.length ? '<button class="btn btn-primary btn-sm" type="button" id="rksSave">Gán</button>' : ''}`);
   refreshIcons();
   $('#rksNew').onclick = () => rkRackForm(null, { siteId: cage.siteId, cageId: cage.id, gridRow: row, gridCol: col });
   if (free.length) $('#rksSave').onclick = async () => {
+    if (!uiFormValid($('#spDialogBody'))) return;
     const id = Number($('#rksRack').value), r = free.find(x => x.id === id);
     if (r.siteId !== cage.siteId && !await uiConfirm(`Tủ ${r.name} sẽ chuyển sang site ${cage.siteCode} theo khu vực ${cage.name}. Tiếp tục?`, { okLabel: 'Gán và đổi site' })) return;
     rkTry(async () => { await api.racks.updateRack(id, { body: { cageId: cage.id, gridRow: row, gridCol: col } }); rkState.sel = id; });

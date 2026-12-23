@@ -344,6 +344,8 @@ def build(db: Session, year: int, now: Optional[dt.datetime] = None) -> Dict[str
     fc["defaultClusterUnmatched"] = bool(default) and not _matched(default, labels)
     for c, src in zip(fc["clusters"], clusters):
         c["organic"], c["cluster"], c["vcenterKey"] = src["organic"], src["cluster"], src["vcenterKey"]
+    # organic_growth measures nothing under 30 days of history: no cluster measured = no "enough capacity" conclusion
+    fc["organicMeasured"] = any(c["organic"]["observedVcpu"] is not None for c in fc["clusters"])
     fc["license"] = _license(fc["totals"]["nodes"], prm)
     vm_rows = [{k: v for k, v in it.items() if k != "appearedAt"} | {"appearedAt": it["appearedAt"].isoformat() + "Z"} for it in year_items]
     vm_ip.attach(db, vm_rows, vm_key="vm")

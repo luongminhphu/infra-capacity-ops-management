@@ -345,8 +345,8 @@
             <table class="data-table" id="hostTable">
               <thead><tr>
                 <th data-key="cluster">Cluster</th><th data-key="host">Host</th><th data-key="status">Trạng thái</th><th data-key="cores">CPU cores</th>
-                <th data-key="ramGB">RAM GB</th><th data-key="vcpuUsed">vCPU dùng</th><th data-key="cpuPct" data-tip="% ngưỡng overcommit CPU đã dùng = (vCPU dùng / pCPU logic) ÷ ngưỡng overcommit CPU × 100, pCPU logic = CPU Cores vật lý × hệ số Hyperthreading. Vượt 100% nghĩa là overcommit thực tế của host đã vượt ngưỡng cấu hình">CPU % (theo overcommit)</th>
-                <th data-key="ramUsedGB">RAM dùng</th><th data-key="ramPct" data-tip="% ngưỡng overcommit RAM đã dùng = (RAM dùng / RAM vật lý) ÷ ngưỡng overcommit RAM × 100. Vượt 100% nghĩa là overcommit thực tế của host đã vượt ngưỡng cấu hình">RAM % (theo overcommit)</th><th data-key="vmCount">Số VM</th>
+                <th data-key="ramGB">RAM GB</th><th data-key="vcpuUsed">vCPU dùng</th><th data-key="cpuPct" data-tip="% ngưỡng overcommit CPU đã dùng = (vCPU dùng / pCPU logic) ÷ ngưỡng overcommit CPU × 100, pCPU logic = CPU Cores vật lý × hệ số Hyperthreading. Vượt 100&nbsp;% nghĩa là overcommit thực tế của host đã vượt ngưỡng cấu hình">CPU % (theo overcommit)</th>
+                <th data-key="ramUsedGB">RAM dùng</th><th data-key="ramPct" data-tip="% ngưỡng overcommit RAM đã dùng = (RAM dùng / RAM vật lý) ÷ ngưỡng overcommit RAM × 100. Vượt 100&nbsp;% nghĩa là overcommit thực tế của host đã vượt ngưỡng cấu hình">RAM % (theo overcommit)</th><th data-key="vmCount">Số VM</th>
               </tr></thead>
               <tbody></tbody>
             </table>
@@ -614,7 +614,7 @@
                 <label class="planning-field"><span data-tip="Thời gian từ lúc đề xuất mua tới khi node mới chạy được">Mua sắm + triển khai</span><input type="number" id="planLead" min="0" max="12" value="3" placeholder="tháng"></label>
                 <label class="planning-field"><span data-tip="% ngưỡng overcommit tối đa sau khi bổ sung">Mục tiêu % ngưỡng</span><input type="number" id="planTarget" min="50" max="100" value="80"></label>
               </div>
-              <p class="logo-upload-hint">Để trống cores/RAM: node mới lấy theo host lớn nhất của từng cluster. Điều kiện đủ năng lực: ≤ mục tiêu % ngưỡng overcommit và vẫn ≤ 100% khi mất 1 host (N+1). Phạm vi vCenter / Owner lấy theo thanh phạm vi phía trên.</p>
+              <p class="logo-upload-hint">Để trống cores/RAM: node mới lấy theo host lớn nhất của từng cluster. Điều kiện đủ năng lực: ≤ mục tiêu % ngưỡng overcommit và vẫn ≤ 100&nbsp;% khi mất 1 host (N+1). Phạm vi vCenter / Owner lấy theo thanh phạm vi phía trên.</p>
               <div class="sim-actions">
                 <button class="btn btn-primary" id="btnPlanPreview" type="button"><i data-lucide="play"></i>Xem kết quả</button>
                 <button class="btn btn-secondary" id="btnExportPdfPlan" type="button"><i data-lucide="file-text"></i>Xuất PDF</button>
@@ -1323,7 +1323,7 @@
             <label class="finding-filter-item criteria-locked" data-tip="CPU luôn được đánh giá"><input type="checkbox" checked disabled><span>CPU (overcommit vCPU:pCPU)</span></label>
             <label class="finding-filter-item criteria-locked" data-tip="RAM luôn được đánh giá"><input type="checkbox" checked disabled><span>RAM (overcommit vRAM:pRAM)</span></label>
             <label class="finding-filter-item"><input type="checkbox" id="criteriaStorageToggle"><span>Storage (Used / Provisioned theo datastore)</span></label>
-            <p class="criteria-hint">Tắt khi dùng SAN dùng chung: VM thick provisioning làm % storage luôn tiệm cận 100% và không phản ánh dung lượng SAN thực còn trống. Khi tắt, mọi KPI, biểu đồ, bảng và nội dung PDF về storage sẽ được loại khỏi đánh giá và báo cáo ghi rõ "Storage: không đánh giá".</p>
+            <p class="criteria-hint">Tắt khi dùng SAN dùng chung: VM thick provisioning làm % storage luôn tiệm cận 100&nbsp;% và không phản ánh dung lượng SAN thực còn trống. Khi tắt, mọi KPI, biểu đồ, bảng và nội dung PDF về storage sẽ được loại khỏi đánh giá và báo cáo ghi rõ "Storage: không đánh giá".</p>
             <p class="criteria-status" id="criteriaStatus"></p>
           </section>
 
@@ -1567,6 +1567,7 @@
             <div id="authSettingsMount"></div>
           </section>
 
+          <div id="alertVerdict" data-set-tab="alerts"></div>
           <section class="panel" id="alertRulesPanel" data-guard data-set-tab="alerts">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Cảnh báo vận hành <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">Chọn nguồn nào gửi cảnh báo, từ mức nào và tới kênh nào (Discord / Teams / Slack / Telegram / email). Mục cần xử lý luôn hiện ở Inbox Trang chủ, kể cả khi không gửi.</p></div></div>

@@ -302,7 +302,8 @@
 .ui-confirm{width:min(460px,94vw);}
 .ui-confirm-text{margin:0 0 var(--space-4);font-size:var(--fs-body);line-height:var(--lh-body);white-space:pre-wrap;}
 #szPdfStatus.error{color:var(--status-crit);font-weight:var(--fw-semibold);}
-#viewSettings .settings-grid .panel:not(.set-off){grid-column:1 / -1;}
+#viewSettings .settings-grid>:not(.set-off){grid-column:1 / -1;}
+#alertVerdict:empty{display:none;}
 @media (max-width:760px){.page-tabs{margin:var(--space-2) var(--space-4) 0;max-width:calc(100% - 2 * var(--space-4));overflow-x:auto;flex-wrap:nowrap;}}
 
 /* ---------- Trang chủ, lịch việc (SA2) ---------- */
@@ -726,7 +727,6 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
   .bk-rp-sched input[type=number],.bk-rp-sched input[type=text]{width:100%;min-width:0;}
 }
 /* Entity card header: status scoped by a label (Capacity / open events), pill + caption on one line. */
-.en-open{display:inline-flex;align-items:center;gap:var(--space-1);margin-left:var(--space-2);font-size:var(--fs-caption);font-weight:var(--fw-regular);vertical-align:middle;}
 .hm-chips{display:flex;flex-wrap:wrap;gap:var(--space-1);}
 .hm-chip{display:inline-flex;align-items:center;gap:6px;height:var(--control-h-sm);padding:0 var(--space-2);border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-surface);color:var(--text-primary);font-size:var(--fs-body-sm);white-space:nowrap;}
 .hm-chip:hover{background:var(--overlay-hover);}
@@ -756,10 +756,9 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
   .hm-chip,.hm-objs summary,.hm-ev-more summary{min-height:44px;}
   .hm-more .link-btn,.verdict-meta .link-btn{min-height:44px;display:inline-flex;align-items:center;}
 }
-/* Path line of a spend record (spend_workspace.js); on entity cards the open-events pill jumps to the timeline. */
+/* Path line of a spend record (spend_workspace.js); entity cards reuse the links. */
 .en-crumbs{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-3);font-size:var(--fs-body-sm);color:var(--text-secondary);}
 .en-crumbs a{color:var(--text-brand);}
-.link-plain{background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;}
 /* Inbox bulk bar: shown only while a domain / level filter is on. */
 .hm-bulk{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;padding:var(--space-2) var(--space-4);border-bottom:1px solid var(--border-subtle);font-size:var(--fs-body-sm);color:var(--text-secondary);}
 /* Inbox detail: the incident of this item; "Xem thêm" folds look like buttons, not headings. */
@@ -787,8 +786,6 @@ th .info-tip,.kpi-cell .info-tip{margin-left:var(--space-1);}
 .hm-d-jump{margin:var(--space-2) 0 0;font-size:var(--fs-body-sm);}
 .hm-d-jump a{display:inline-flex;align-items:center;gap:6px;color:var(--text-brand);font-weight:var(--fw-medium);}
 .hm-d-jump svg{width:var(--icon-sm);height:var(--icon-sm);}
-/* Entity card tabs (enTabs hides the other tabs' sections). */
-.en-tabs{margin:0 0 var(--space-3);}
 /* Reports: checkboxes line up with the first line of a two-line label. */
 #viewReports label:has(> input[type="checkbox"]){align-items:flex-start;}
 #viewReports label > input[type="checkbox"]{margin-top:3px;}
@@ -818,7 +815,7 @@ body[data-domain="finance"] :is(.validation-banner.info,.footer-note){display:no
    under the verdict. */
 @media (max-width:1023px){
   .hm-inc a,.en-crumbs a,.rpt-chip,.inc-more summary,.rpt-opts summary,.bk-more summary,
-  .verdict-more summary,.vcenter-status-row > *,.scope-quick-btn,.en-dl a,.infra-check,.en-open{display:inline-flex;align-items:center;min-height:44px;}
+  .verdict-more summary,.vcenter-status-row > *,.scope-quick-btn,.en-dl a,.infra-check{display:inline-flex;align-items:center;min-height:44px;}
   .hm-sheet .hm-list,.hm-sheet .hm-rows{max-height:none;overflow:visible;}   /* one scroll: the page's, not a list inside it */
   .finding-filter-item{min-height:44px;}
   .verdict-inbox .btn{min-height:44px;}
@@ -1013,11 +1010,11 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .sz-compare tr.sz-target td{background:var(--row-best);}
 
 /* Capacity cluster table: N+1 cell stacks its pill under the numbers so the status column stays on screen at 1440 px */
-.cl-n1 .nowrap{white-space:nowrap;}
+.nowrap{white-space:nowrap;}
 .cl-n1{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);white-space:normal;max-width:130px;}
 #clusterTable .link-btn{white-space:normal;text-align:left;min-width:7.5rem;}
 @media (min-width:600px){
-  #clusterTable th,#clusterTable td{padding-inline:var(--space-2);}
+  #clusterTable th,#clusterTable td{padding-inline:var(--space-1);}
   #clusterTable .mini-bar-cell{min-width:80px;}
   #clusterTable td .muted-sub{display:block;white-space:normal;max-width:96px;}
 }
@@ -1939,7 +1936,7 @@ button.rk-cell:hover{background:var(--overlay-hover);}
 .dl-toolbar{display:flex;flex-wrap:wrap;gap:var(--space-3);align-items:flex-end;justify-content:space-between;margin-bottom:var(--space-3);}
 .dl-bar{min-width:200px;white-space:nowrap;}
 .dl-meter{display:inline-block;width:140px;height:8px;margin-right:var(--space-2);vertical-align:middle;}
-.dl-meter>span{background:var(--accent);}
+.dl-meter>span{background:var(--brand);}
 .dl-table td.wrap{min-width:200px;}
 .dl-tips{margin:0;padding-left:1.1em;}
 .dl-cell{text-align:center;white-space:nowrap;}
@@ -2053,7 +2050,6 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 @media (min-width:1024px){#homeMount .hm-split.hm-empty{grid-template-columns:minmax(0,1fr);}}
 
 /* Entity cards: the back arrow. VM card: one page — name, Cần xử lý, Thông tin, Các phần khác; one row per area. */
-.en-back-row{margin-bottom:var(--space-2);}
 .en-back{justify-content:center;min-width:var(--control-h-sm);}
 .en-head{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3);margin-bottom:var(--space-2);}
 .en-head h2{margin:0;min-width:0;overflow-wrap:anywhere;}
@@ -2079,7 +2075,7 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 .en-area-body{margin-top:var(--space-3);}
 .en-area-body>.panel{margin:0 0 var(--space-4);padding:0;border:0;border-radius:0;background:none;box-shadow:none;}
 .en-area-body>.panel:last-child{margin-bottom:0;}
-.en-area[data-en-key="contention"] .en-area-body .panel-title,
+.en-area:is([data-en-key="contention"],[data-en-key="ome"]) .en-area-body .panel-title,
 .en-area-body.en-solo .panel-title,
 .en-area[data-en-key="impact"] .en-area-body>.panel:first-child>p:not(.muted-sub),
 .en-area:is([data-en-key="contention"],[data-en-key="config"]) .en-area-body .panel-toolbar:has([data-nav-link]),
@@ -2103,4 +2099,24 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
   #clusterTable .link-btn{text-align:right;max-width:none;}
   .dc-wtable td[data-label]{flex-wrap:wrap;gap:0 var(--space-3);}
   .dc-wtable td[data-label] .muted-sub:not(:only-child){flex-basis:100%;text-align:right;}
+}
+/* LZ: section heads inside a form grid; the error summary's jump links. */
+.form-grid-aligned>.form-sec{grid-column:1/-1;margin-top:var(--space-2);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);color:var(--text-primary);}
+.form-errors .link-btn{color:inherit;text-decoration:underline;}
+
+/* LZ-3: Điều hành "Đang vượt ngưỡng" list */
+.exec-over-h{font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);margin-top:var(--space-4);}
+.exec-over{list-style:none;margin:0;padding:0;max-width:120ch;}
+.exec-over li{display:grid;grid-template-columns:minmax(0,22rem) minmax(0,1fr);gap:var(--space-1) var(--space-4);padding:var(--space-2) 0;border-bottom:1px solid var(--border-subtle);}
+.exec-over-why{color:var(--text-secondary);overflow-wrap:anywhere;}
+.exec-cap{margin-top:var(--space-2);}
+.ph-more{margin-top:var(--space-3);min-height:44px;}
+/* LZ-3: phones. One scroll for the incident list; table links and tick boxes at least 24 px */
+@media (max-width:640px){
+  .exec-over li{grid-template-columns:minmax(0,1fr);}
+  .hm-sheet.cp-split .hm-list{max-height:none;}
+  .data-table td a,.data-table th a{display:inline-block;min-width:24px;min-height:24px;}
+  .data-table input[type="checkbox"]{width:24px;height:24px;}
+  .alert-rules tr{padding-inline:var(--space-3);grid-template-columns:minmax(0,1fr) auto;}
+  .alert-rules td{min-width:0;white-space:normal;}
 }

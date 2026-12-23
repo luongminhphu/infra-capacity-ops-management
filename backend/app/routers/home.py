@@ -31,12 +31,6 @@ def _clean_prefs(data: Dict[str, Any]) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     if data.get("theme") in ("dark", "light", "system"):
         out["theme"] = data["theme"]
-    f = data.get("inboxFilter")
-    if isinstance(f, dict):
-        entry = f.get("entry")
-        out["inboxFilter"] = {"level": f.get("level") if f.get("level") in ("", *inbox.LEVELS) else "",
-                              "entry": entry if isinstance(entry, str) and re.fullmatch(r"[a-z-]{0,30}", entry) else "",      # menu entry key (routes.js)
-                              "source": f.get("source") if f.get("source") in ("", *inbox.SOURCE_LABELS) else ""}
     if data.get("agendaDays") in (30, 60, 120, 180, 365):
         out["agendaDays"] = data["agendaDays"]
     # Per-user view options that used to live in one browser's localStorage (ui.js uiPref).
@@ -230,7 +224,7 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
 
 
 def _open_incidents(db: Session) -> Dict[str, Any]:
-    """Badge of "Sự cố & thay đổi": incidents nobody has picked up yet (status open), worst peak level first."""
+    """Badge of "Sự cố & thay đổi": incidents nobody has picked up yet (status open), worst peak level first; then how many of them are crit / bad."""
     from ..events import service as events
     from ..events.models import OpsIncident
     from ..shared.levels import worst
@@ -239,7 +233,8 @@ def _open_incidents(db: Session) -> Dict[str, Any]:
     if hidden:
         q = q.filter(OpsIncident.source.notin_(hidden))
     levels = [lv for (lv,) in q]
-    return {"count": len(levels), "worst": worst(*levels) if levels else None}
+    return {"count": len(levels), "worst": worst(*levels) if levels else None,
+            "crit": levels.count("crit"), "bad": levels.count("bad")}
 
 
 MAX_BULK_ACKS = 200

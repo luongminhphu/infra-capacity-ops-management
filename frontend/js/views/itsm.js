@@ -504,7 +504,7 @@ function itsmAnnualHtml(d) {
       <div class="sr-two"><div>${itsmGroupTable('Quý', d.summary.byQuarter)}</div><div>${itsmGroupTable('Phòng ban', d.summary.byDepartment)}</div></div>
       <div class="sr-two"><div>${itsmGroupTable('Dự án', d.summary.byProject)}</div><div>${itsmGroupTable('Môi trường', d.summary.byEnv)}</div></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Xin → cấp → dùng thật</div>
-      <p class="panel-sub">VM tạo theo yêu cầu (khớp chắc). Dùng = cấu hình × % sử dụng trung bình 7 ngày từ ngày 90 / 180. Tỷ lệ dùng / xin tính ở mốc dài nhất đã đo; hệ số áp vào nhu cầu năm sau tối đa 100%.</p>
+      <p class="panel-sub">VM tạo theo yêu cầu (khớp chắc). Dùng = cấu hình × % sử dụng trung bình 7 ngày từ ngày 90 / 180. Tỷ lệ dùng / xin tính ở mốc dài nhất đã đo; hệ số áp vào nhu cầu năm sau tối đa 100\u00a0%.</p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Phòng ban</th><th class="num">VM</th><th class="num">Xin vCPU / RAM</th>
         <th class="num">Cấp vCPU / RAM</th><th class="num">Dùng 90 ngày</th><th class="num">Dùng 180 ngày</th><th class="num">Dùng / xin vCPU · RAM</th></tr></thead>
       <tbody>${f.departments.map(x => frow(x, x.department)).join('') || uiEmptyRow(7, 'Chưa có VM tạo theo yêu cầu trong năm.')}
@@ -514,6 +514,8 @@ function itsmAnnualHtml(d) {
 function itsmPlanVerdict(d) {
   const fc = d.forecast, t = fc.totals, n = fc.node;
   const top = fc.clusters.filter(c => c.nodes > 0).sort((a, b) => b.nodes - a.nodes)[0];
+  if (fc.organicMeasured === false) return uiVerdictBand('na', `${uiPill('na', 'Chưa đủ dữ liệu')}<span>Kế hoạch năm ${esc(d.planYear)}</span>`,
+    esc(`Chưa đủ dữ liệu: chưa cluster nào có 30 ngày lịch sử nên chưa đo được tăng tự nhiên. Chỉ tính hiện trạng và nhu cầu đã biết: ${t.nodes ? `cần thêm ${uiNumber(t.nodes)} host ${n.name}` : 'chưa cần thêm host'}.`), '', 'Kết luận kế hoạch năm sau');
   return uiVerdict(t.nodes ? 'warn' : 'ok', `Kế hoạch năm ${d.planYear}`,
     t.nodes ? `Năm ${d.planYear} cần thêm ${uiNumber(t.nodes)} host ${n.name}${top ? `, nhiều nhất cho ${top.name} (CPU ${itsmPct(top.cpuPct)}, RAM ${itsmPct(top.ramPct)} ngưỡng)` : ''}; ${t.amount === null ? 'chưa có đơn giá host nên chưa tính ngân sách' : `ngân sách ${uiMoney(t.amount)} (chưa VAT)`}.`
       : `Năm ${d.planYear} không cần thêm host với các giả định hiện tại.`, [], 'Kết luận kế hoạch năm sau');

@@ -129,14 +129,14 @@ function xcDeviceHtml(x) {
   const parts = x.components.length ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Linh kiện</th><th>Serial</th><th>Model</th><th>Ghi chú</th></tr></thead>
       <tbody>${x.components.map(c => `<tr><td>${esc(c.label || '—')}</td><td class="mono">${esc(c.serial)}</td><td>${esc(c.model || '—')}</td>
       <td>${c.predictive ? uiLevelPill('crit') + ' dự báo hỏng' : ''}</td></tr>`).join('')}</tbody></table></div>` : '';
-  return `<section class="panel" id="enXcheck"><div class="panel-title" role="heading" aria-level="2">Đối soát (${esc(fmtInt(x.findings.length))})</div>
+  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Đối soát (${esc(fmtInt(x.findings.length))})</div>
       ${xcFindingsHtml(x.findings, { actions: true, ciLink: false, empty: 'Các nguồn khớp nhau: không có phát hiện đối soát.' })}</section>
-    <section class="panel" data-en-tab="inventory"><div class="panel-title" role="heading" aria-level="2">Định danh &amp; khoá</div>
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Định danh &amp; khoá</div>
       <p class="panel-sub">Nguồn nào báo serial này, lần thấy cuối; khoá yếu chỉ dùng để liên kết.</p>${seen}${keys}</section>
-    <section class="panel" data-en-tab="inventory"><div class="panel-title" role="heading" aria-level="2">Mạng / IP</div>
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Mạng / IP</div>
       ${xcIpRowsHtml(cur, { empty: 'Không nguồn nào đang báo IP của máy này.' })}
       ${old.length ? `<details class="rpt-opts"><summary>Lịch sử 13 tháng (${esc(fmtInt(old.length))})</summary>${xcIpRowsHtml(old)}</details>` : ''}</section>
-    ${parts ? `<section class="panel" data-en-tab="inventory"><div class="panel-title" role="heading" aria-level="2">Linh kiện (${esc(fmtInt(x.components.length))})</div>${parts}</section>` : ''}`;
+    ${parts ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Linh kiện (${esc(fmtInt(x.components.length))})</div>${parts}</section>` : ''}`;
 }
 
 /* ---------- Kiểm kê → Đối soát (#/assets/xcheck) ---------- */

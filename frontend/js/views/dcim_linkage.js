@@ -68,6 +68,7 @@ function dlRender() {
   if (dlState.filter !== 'any' && !d.columns.includes(dlState.filter)) dlState.filter = 'any';
   $('#dlFilter').value = dlState.filter;
   dlTable();
+  uiPhoneRows(mount.querySelector('[data-dl-new]'));
   refreshIcons();
 }
 
@@ -86,15 +87,19 @@ function dlTable() {
       <td class="wrap" data-label="Gợi ý">${r.suggestions.length ? `<ul class="dl-tips">${r.suggestions.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '—'}</td>
       ${cols.map(k => dlCell(r.links[k], label[k])).join('')}</tr>`; }).join('')}</tbody></table></div>
     <p class="muted-sub">${fmtInt(rows.length)} dòng. Bấm tên thiết bị để mở và sửa ở trang Thiết bị.</p>`;
+  uiPhoneRows(box.querySelector('table'));
 }
 
 function dlUnregistered(d) {
   const admin = uiIsAdmin();
+  // the "Tạo thiết bị" button already says "add it to the register": keep only the other hints
+  const tip = (u) => (admin && u.refType !== 'storage_controller' ? '' : u.hint);
+  const tips = d.unregistered.some(tip);
   const body = !d.s01Enabled ? uiNote('Quy tắc đối soát S01 đang tắt — bật ở Cài đặt → Đối soát & mô phỏng để thấy danh sách này.')
     : !d.unregistered.length ? uiEmpty('Mọi thiết bị đang chạy đã có trong danh mục.')
-    : `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Serial</th><th>Tên / model</th><th>Gợi ý</th>${admin ? '<th></th>' : ''}</tr></thead>
+    : `<div class="table-scroll"><table class="data-table table-stack" data-dl-new><thead><tr><th>Serial</th><th>Tên / model</th>${tips ? '<th>Gợi ý</th>' : ''}${admin ? '<th></th>' : ''}</tr></thead>
       <tbody>${d.unregistered.map((u, i) => `<tr><td class="mono">${esc(u.serial)}</td><td data-label="Tên / model">${esc([u.name, u.model].filter(Boolean).join(' · ') || '—')}</td>
-        <td data-label="Gợi ý">${esc(u.hint)}</td>${admin ? `<td class="stack-actions"><button class="btn btn-secondary btn-sm" type="button" data-dl-create="${i}">Tạo thiết bị</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+        ${tips ? `<td${tip(u) ? ' data-label="Gợi ý"' : ''}>${esc(tip(u))}</td>` : ''}${admin ? `<td class="stack-actions"><button class="btn btn-secondary btn-sm" type="button" data-dl-create="${i}">Tạo thiết bị</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Đang chạy nhưng chưa có trong danh mục</div>
     <p class="panel-sub">Serial thấy ở vCenter / OME / storage mà danh mục thiết bị chưa có (đối soát S01).</p>${body}</section>`;
 }

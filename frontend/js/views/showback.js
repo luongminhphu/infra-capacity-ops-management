@@ -117,13 +117,13 @@ function sbRender(mount) {
       <div class="panel-toolbar"><label class="field"><span>Gom theo</span><select data-sb-by>${[['system', 'Hệ thống'], ['department', 'Phòng ban'], ['cluster', 'Cluster']]
         .map(([v, l]) => `<option value="${v}"${v === sbState.by ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div></div>
       ${sbGroupTable(d[by[0]], by[1], sbState.by === 'system')}</section>`;
-  mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chi phí hạ tầng theo hệ thống</div>
+  mount.innerHTML = `${verdict}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chi phí hạ tầng theo hệ thống</div>
       <p class="panel-sub">Showback: tài nguyên đang cấp × đơn giá nội bộ của năm tài chính, đồng / tháng, chưa VAT — để owner thấy chi phí, không thu tiền.
         VM tắt chỉ tính disk và backup; license Windows tính cho VM đang bật.</p></div>
       <div class="panel-toolbar"><label class="field"><span>Năm tài chính</span><select data-sb-year>${years.map(y => `<option${y === d.year ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
         <button class="btn btn-secondary btn-sm" type="button" data-sb-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-sb-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div></div>
-      ${verdict}${priced}</section>
+      ${priced}</section>
     ${pricedAfter}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Đơn giá nội bộ năm ${esc(d.year)}</div>
       <p class="panel-sub">Đồng / đơn vị / tháng. ${edit ? 'Lưu là thay toàn bộ đơn giá của năm.' : 'Chỉ quản trị Chi phí được nhập đơn giá.'} ${b.monthly > 0 ? `Gợi ý từ chi phí:
@@ -307,6 +307,7 @@ async function renderReclaimView() {
       <div class="table-scroll" role="region" tabindex="0" aria-label="Quét datastore"><table class="data-table">
         <thead><tr><th>vCenter</th><th class="num">Đã quét</th><th class="num">Lỗi</th><th class="num">Bỏ qua</th><th class="num">Thiếu quyền</th><th class="num">Thư mục bỏ qua</th><th>Lần quét gần nhất</th><th>Ghi chú</th></tr></thead>
         <tbody>${scan}</tbody></table></div></details>` : ''}`;
+  mount.querySelectorAll('.rc-table, [aria-label="Đã dọn trong 12 tháng"] table').forEach(t => uiPhoneRows(t));
   if ($('#rcScanNow')) $('#rcScanNow').onclick = rcScanNow;
   if (mount.querySelector('[data-rc-clear]')) mount.querySelector('[data-rc-clear]').onclick = () => { rcState.kind = ''; renderReclaimView(); };
   rcPaintScan();

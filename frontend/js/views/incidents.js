@@ -257,7 +257,7 @@ function incSummary(i) {
   const open = Date.parse(i.openedAt), now = Date.now(), min = (t) => (t - open) / 6e4, n = (i.changesBefore || []).length;
   const ack = i.ackedAt ? `nhận sau ${incDuration(min(Date.parse(i.ackedAt)))}` : i.status === 'resolved' ? 'không ai nhận' : `chưa ai nhận (đã ${incDuration(min(now))})`;
   const end = i.resolvedAt ? `đóng sau ${incDuration(min(Date.parse(i.resolvedAt)))}` : `đang mở ${incDuration(min(now))}`;
-  return `Mở ${uiDateTime(i.openedAt, 'short')}; ${ack}; ${end}. ${n ? `${fmtInt(n)} thay đổi` : 'Không có thay đổi'} trên các đối tượng trong 24 giờ trước.`;
+  return `Mở ${uiDateTime(i.openedAt, 'short')}; ${ack}; ${end}.${n ? ` ${fmtInt(n)} thay đổi trên các đối tượng trong 24 giờ trước.` : ''}`;
 }
 
 function incTimelineHtml(i) {
@@ -300,7 +300,7 @@ function incDetailHtml(i, imp) {
     <div id="incAssist" class="inc-assist">${uiLoading()}</div>
     ${incTimelineHtml(i)}
     <div class="hm-d-sec"><h4>Diễn biến</h4><div id="incEvList">${incEventsHtml(i.events)}</div></div>
-    <div class="hm-d-sec"><h4>Thay đổi trong 24 giờ trước sự cố</h4><p class="muted-sub">Event vCenter trên các đối tượng của sự cố: ai đổi gì ngay trước khi lỗi.</p><div id="incChgList">${chgListHtml(i.changesBefore || [])}</div></div>`;
+    ${(i.changesBefore || []).length ? `<div class="hm-d-sec"><h4>Thay đổi trong 24 giờ trước sự cố</h4><p class="muted-sub">Event vCenter trên các đối tượng của sự cố: ai đổi gì ngay trước khi lỗi.</p><div id="incChgList">${chgListHtml(i.changesBefore)}</div></div>` : ''}`;
 }
 
 /* Probable causes + similar incidents (events/assist.py): loaded after the detail, which never waits for them. */
@@ -335,12 +335,19 @@ function incSimilarHtml(s) {
       <p class="home-item-detail">${done(x)}</p></div></li>`).join('')}</ul>` : ''}</div>`;
 }
 
+/* Nothing found: say it once, with where to look next. `inc` = the incident on screen. */
+function incNoCauseHtml(inc) {
+  const ci = inc && inc.ci;
+  return `<p>Không thấy dấu hiệu nào trong dữ liệu ICO${inc && (inc.changesBefore || []).length ? '' : ', kể cả thay đổi trong 24 giờ trước'}.</p>
+      <p>Bước tiếp theo: ${ci ? `<a href="#/entity?type=ci&id=${encodeURIComponent(ci.id)}">mở thẻ ${esc(ci.name)}</a> hoặc ` : ''}<a href="#/incidents/changes">xem nhật ký thay đổi</a>.</p>`;
+}
+
 function incAssistHtml(a) {
   const causes = a.causes;
   const group = (conf) => { const xs = causes.filter(c => c.confidence === conf); return xs.length ? `<h5>${INC_CONF[conf]}</h5><ul class="home-list">${xs.map(incCauseHtml).join('')}</ul>` : ''; };
   const how = a.event ? `Tính theo sự kiện “${a.event.title}”, ICO ghi nhận ${uiDateTime(a.event.at, 'short')}${a.lagMinutes ? ` (lần đọc trước cách đó ${incDuration(a.lagMinutes)} nên lỗi có thể bắt đầu sớm hơn)` : ''}. Đã xét đối tượng này và ${fmtInt(a.checked)} nơi nó phụ thuộc, 24 giờ trước đó.` : '';
   return `<div class="hm-d-sec"><h4>Nguyên nhân khả dĩ${how ? uiInfo(how, 'Cách tìm nguyên nhân') : ''}</h4>
-      <p>${causes.length ? 'Việc trùng thời điểm và có liên kết, chưa phải kết luận.' : 'Không thấy dấu hiệu nào trong dữ liệu ICO.'}</p>
+      ${causes.length ? '<p>Việc trùng thời điểm và có liên kết, chưa phải kết luận.</p>' : incNoCauseHtml(incState.detail)}
       ${['high', 'medium', 'low'].map(group).join('')}
       ${a.standing.length ? `<h5>Đang có sẵn từ trước</h5><ul class="home-list">${a.standing.map(incCauseHtml).join('')}</ul>` : ''}
       ${a.gaps.map(g => `<p class="muted-sub">${esc(g)}</p>`).join('')}
@@ -358,11 +365,11 @@ function incAi(btn) {
 }
 
 /* After a change of who holds an incident / whether it is open: MTTA / MTTR, the timeline and the inbox move with it. */
-function incChanged() {
+async function incChanged() {
   incState.stats = incState.tl30 = null;
   homeInboxInvalidate();
   const mount = $('#incidentsMount');
-  if (mount && mount.offsetParent) renderIncidentsView();     // an undo may be clicked after leaving the page
+  if (mount && mount.offsetParent) { await renderIncidentsView(); uiFocusList('#incList'); }     // an undo may be clicked after leaving the page
 }
 
 /* "Hoàn tác" of the toast: unack / reopen, one by one; the first refusal is shown by uiToast. */
@@ -611,6 +618,7 @@ async function renderChangesView() {
     chgSt.sel = uiListSettle('#chgList', 'chgOpen', chgSt.sel, how === 'pick', keep);      // D7: a change outside the list keeps its pane (and sheet)
     if (chgSt.sel) { chgOpen(chgSt.sel, how === 'deep'); if (how === 'deep') uiRevealSplit(mount); }
     else if (hp.get('sel')) uiSetHashParams({ sel: '' });
+    uiPhoneRows($('#chgList'));
   } catch (err) { mount.innerHTML = uiError(err.message); keep(); }
 }
 

@@ -604,7 +604,7 @@ function exportCsv() {
   sections.push('');
   sections.push('=== COMPLIANCE FINDINGS ===');
   sections.push(['Code','Severity','Type','Entity','IP','Cluster','Metric','Recommendation'].join(','));
-  compliance.forEach(f => sections.push([f.code,f.severity,f.typeLabel,f.entity,f.ip || '',f.cluster,f.metric,f.recommendation].map(csvEscape).join(',')));
+  compliance.forEach(f => sections.push([f.code,f.severity,f.typeLabel,f.entity,f.ip || '',f.cluster,f.metric.replaceAll('\u00a0', ''),f.recommendation].map(csvEscape).join(',')));
 
   downloadBlob(`ico-capacity-export-${Date.now()}.csv`, sections.join('\n'), 'text/csv;charset=utf-8');
 }

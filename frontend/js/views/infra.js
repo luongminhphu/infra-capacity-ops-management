@@ -632,22 +632,21 @@ async function renderAlertSettings() {
   let cfg;
   try { cfg = await api.infra.getAlertRules(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const chans = cfg.channels;
-  const chanBox = (r) => chans.length
-    ? `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>
-       <span class="field-help">Không chọn kênh nào = gửi tới mọi kênh nhận cảnh báo vận hành.</span>`
-    : '<span class="muted-sub">Chưa có kênh</span>';
+  const chanBox = (r) => `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>`;
+  // the conclusion stands above the panel; no channel = said once here, not on every row
+  $('#alertVerdict').innerHTML = chans.length ? '' : uiVerdict('bad', '', 'Chưa có cảnh báo nào được gửi: chưa có kênh nhận.', ['Bật “Nhận cảnh báo vận hành” cho ít nhất một kênh Discord, Teams, Slack, Telegram hoặc email.'], 'Trạng thái gửi cảnh báo',
+    '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-spend">Khai kênh nhận</button>');
   mount.innerHTML = `
-    ${chans.length ? '' : uiVerdict('bad', '', 'Chưa có cảnh báo nào được gửi: các quy tắc dưới đây chưa có kênh nhận.', ['Bật “Nhận cảnh báo vận hành” cho ít nhất một kênh Discord, Teams, Slack, Telegram hoặc email.'], 'Trạng thái gửi cảnh báo',
-      '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-spend">Mở Kênh thông báo</button>')}
     <div class="table-scroll table-full"><table class="data-table alert-rules">
       <caption class="sr-only">Quy tắc gửi cảnh báo vận hành theo nguồn</caption>
-      <thead><tr><th>Nguồn</th><th>Gửi cảnh báo</th><th>Gửi từ mức</th><th>Kênh</th></tr></thead>
+      <thead><tr><th>Nguồn</th><th>Gửi cảnh báo</th><th>Gửi từ mức</th>${chans.length ? '<th>Kênh</th>' : ''}</tr></thead>
       <tbody>${cfg.rules.map(r => `<tr data-al-row="${esc(r.source)}">
         <td><b>${esc(r.label)}</b></td>
         <td><label class="switch"><input type="checkbox" role="switch" data-al-on aria-label="Gửi cảnh báo ${esc(r.label)}"${r.enabled ? ' checked' : ''}><span class="slider"></span></label></td>
         <td><select data-al-level aria-label="Mức tối thiểu ${esc(r.label)}">${cfg.levels.map(l => `<option value="${esc(l.key)}"${l.key === r.minLevel ? ' selected' : ''}>${esc(l.label)}</option>`).join('')}</select></td>
-        <td>${chanBox(r)}</td></tr>`).join('')}</tbody></table></div>
-    <p class="muted-sub">Capacity / Backup luôn gửi khi chạm mốc 90% (quyết định chung), cộng thêm theo mức chọn ở đây. Mỗi cảnh báo gửi một lần cho đến khi hết, kèm tin “Đã hết”.</p>
+        ${chans.length ? `<td>${chanBox(r)}</td>` : ''}</tr>`).join('')}</tbody></table></div>
+    ${chans.length ? '<p class="muted-sub">Không chọn kênh nào = gửi tới mọi kênh nhận cảnh báo vận hành.</p>' : ''}
+    <p class="muted-sub">Capacity / Backup luôn gửi khi chạm mốc 90\u00a0% (quyết định chung), cộng thêm theo mức chọn ở đây. Mỗi cảnh báo gửi một lần cho đến khi hết, kèm tin “Đã hết”.</p>
     <div class="feature-row">
       <div><div class="feature-name" id="alQuietLbl">Giờ im lặng</div><div class="feature-desc">Trong khung giờ này (giờ Việt Nam) chỉ gửi VƯỢT NGƯỠNG; các tin khác gửi khi hết giờ im lặng.</div></div>
       <label class="switch"><input type="checkbox" role="switch" id="alQuietOn" aria-labelledby="alQuietLbl"${cfg.quiet.enabled ? ' checked' : ''}><span class="slider"></span></label>
