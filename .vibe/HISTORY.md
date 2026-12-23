@@ -5,10 +5,15 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## CQ — /impeccable critique, mục tiêu 35/40 (23/12/2026, PR #397)
+**M** Sửa điểm bị trừ rồi chấm lại bằng người chấm mới không biết mục tiêu: 28 → 30,5 → 32 → 31,5 → **32/40, chưa đạt 35**. Báo cáo: thư viện project `critique/2026-12-23-giao-dien-ico-35.md`.
+**QĐ** `uiDateTime` luôn giờ VN, chuỗi không múi giờ = UTC; khung cài đặt có nút Lưu riêng gắn `[data-guard]` (dấu chưa lưu + hỏi khi rời; thông báo ok không phải do lưu thì `uiSetStatus(…, {saved: false})`; sửa bằng click thì `uiPanelTouched`); xác nhận xoá focus ở Huỷ; form dùng `uiFormValid`; thao tác Inbox / sự cố có Hoàn tác (`unack`, `reopen` ≤ 7 ngày), đóng việc gộp là đóng mọi sự cố còn mở của việc (`incident.openIds`); sự cố nhận hàng loạt `POST /api/incidents/bulk/ack`; pill mức chỉ mang 4 chữ MASTER; mức của phát hiện = `level` ở cả `capacity.py` và `core.js`; Điều hành: đề xuất → điểm sức khoẻ → KPI → nhận định → phần gập; rail chỉ có chấm; phím `G` + chữ, ghim trang.
+**Mở** (1) phát hiện đúng 100 %: PDF, Excel, CSV còn đếm theo `severity`, web theo `level`; (2) giờ gõ vào ô và mốc nửa đêm vẫn theo đồng hồ máy: làm khi có người dùng ngoài UTC+7; (3) chọn nhiều dòng ở trang Sự cố, tạo nhiều thiết bị một lần; (4) bảng rộng (Liên thông, Phân bổ cluster) còn cuộn ngang ở điện thoại; (5) thẻ VM và trang Capacity lặp số liệu, Trang chủ nhiều chip trước danh sách; (6) Backup / Cài đặt điều hướng bằng menu con, trang khác bằng tab; (7) "Mới 24 giờ" và Inbox / Sự cố hai nơi: cần chủ sản phẩm chọn; (8) hoàn tác việc gộp gửi một request mỗi sự cố.
+
 ## UX — Sửa giao diện theo /impeccable critique 25/40 (23/12/2026, PR #396)
 **M** Việc cần làm thấy ngay ở màn hình đầu, câu kết luận đúng và ngắn, mọi ô nhập có tên. Báo cáo: thư viện project `critique/2026-12-23-giao-dien-ico.md`.
 **QĐ** *Làm trước* nằm trong cột chính, ngay dưới câu kết luận (`uiVerdictBand(…, mainExtraHtml)`); câu kết luận = điểm nặng nhất, phần còn lại là ý phụ; số ngày của disk pool đếm tới **ngưỡng high-water**, không phải tới đầy, khoá sự cố của pool = `bkf|Storage|<NetBackup>|<pool>`; danh sách Sự cố gộp dòng "cùng lỗi" theo `sig` do server tính (`assist.list_sig`), số đếm và Excel không đổi; `uiAgedStatus` một mức cho ô *Dùng từ 5 năm*; thiếu đơn giá thì nói số đề xuất, không nói "0 đ"; `ui_audit.js` chờ trang nạp xong.
-**Mở** (1) ô `datetime-local` (5 chỗ) hiện theo ngôn ngữ trình duyệt — làm khi có người nhập nhầm; (2) nhận xử lý hàng loạt ở trang Sự cố; (3) focus ban đầu của hộp thoại form, bảng Agent lặp một lý do khi chưa ghép, KPI 12 tháng chưa có tháng này, gom nút trang Thiết bị.
+**Đóng** ô `datetime-local`, nhận hàng loạt ở trang Sự cố (CQ). **Mở** (1) focus ban đầu của hộp thoại form, bảng Agent lặp một lý do khi chưa ghép, KPI 12 tháng chưa có tháng này, gom nút trang Thiết bị.
 
 ## OPT — Tối ưu xử lý dữ liệu và kiến trúc (23/12/2026, PR #393, #394, #395)
 **M** Trang Điều hành, job nền, tải trang nhanh hơn mà số liệu không đổi; module bớt dính nhau. Đo trên PostgreSQL 16, 4 vCenter demo, 1.278 VM, 6 tháng lịch sử.

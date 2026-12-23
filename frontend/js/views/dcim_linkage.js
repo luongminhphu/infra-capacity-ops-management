@@ -51,7 +51,7 @@ function dlRender() {
   const cover = d.coverage.map(c => {
     const miss = c.applicable - c.yes;
     return `<tr><th scope="row">${esc(c.label)}</th><td class="num">${fmtInt(c.yes)} / ${fmtInt(c.applicable)}</td>
-      <td class="dl-bar">${c.pct == null ? '—' : `<span class="bar dl-meter" aria-hidden="true"><span style="width:${Math.min(100, Math.max(0, c.pct))}%"></span></span><span class="num">${fmtNum(c.pct, 1)} %</span>`}</td>
+      <td class="dl-bar">${c.pct == null ? '—' : `<span class="bar dl-meter" aria-hidden="true"><span style="width:${Math.min(100, Math.max(0, c.pct))}%"></span></span><span class="num">${fmtNum(c.pct, 1)}\u00a0%</span>`}</td>
       <td class="num">${miss ? `<button class="btn btn-ghost btn-sm" type="button" data-dl-filter="${esc(c.key)}">Thiếu ${fmtInt(miss)}</button>` : '—'}</td></tr>`;
   }).join('');
   mount.innerHTML = `${verdict}
@@ -79,7 +79,7 @@ function dlTable() {
   if (!rows.length) { box.innerHTML = uiEmpty(f === 'any' ? 'Mọi dòng thiết bị đã đủ liên kết.' : 'Không có thiết bị thiếu liên kết này.'); return; }
   const label = Object.fromEntries(d.coverage.map(c => [c.key, c.label]));
   const owner = (o) => o.state === 'unknown' ? 'Chưa đủ dữ liệu' : o.vms ? `${fmtInt(o.vmsWithSystem)}/${fmtInt(o.vms)} VM có hệ thống${o.systems.length ? ` · ${o.systems.join(', ')}${o.systemsTotal > o.systems.length ? '…' : ''}` : ''}` : '';
-  box.innerHTML = `<div class="table-scroll"><table class="data-table dl-table"><thead><tr><th>Thiết bị</th><th>Gợi ý</th>${cols.map(k => `<th class="dl-cell">${esc(label[k] || k)}</th>`).join('')}</tr></thead>
+  box.innerHTML = `<p class="muted-sub">${Object.values(DL_CELL).map(([g, w]) => `${g} ${esc(w.toLowerCase())}`).join(' · ')}</p><div class="table-scroll"><table class="data-table dl-table"><thead><tr><th>Thiết bị</th><th>Gợi ý</th>${cols.map(k => `<th class="dl-cell">${esc(label[k] || k)}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(r => { const own = owner(r.owner); return `<tr><td class="wrap"><a class="inline-link" href="#/dcim/devices?id=${Number(r.id)}">${esc(r.name || r.serial || `#${r.id}`)}</a>
         <span class="muted-sub">${esc([r.categoryLabel, r.brand, r.model, r.serial ? `SN ${r.serial}` : '', r.qty > 1 ? `SL ${r.qty}` : '', r.site, r.rack].filter(Boolean).join(' · '))}</span>
         ${own ? `<span class="muted-sub">${esc(own)}</span>` : ''}${r.opexCode ? `<span class="muted-sub">Opex ${esc(r.opexCode)}</span>` : ''}</td>

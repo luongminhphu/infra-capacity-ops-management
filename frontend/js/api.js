@@ -30,7 +30,8 @@ function apiError(status, detail, res, field) {
     413: 'File quá lớn. Chọn file nhỏ hơn rồi tải lên lại.',
     429: 'Gửi quá nhiều yêu cầu. Đợi một phút rồi thử lại.',
   }[status] || (status >= 500 ? 'Máy chủ ICO gặp lỗi khi xử lý. Thử lại sau ít phút; lặp lại thì báo quản trị viên.' : `Yêu cầu không hợp lệ (${status}).`);
-  const text = typeof detail === 'string' && detail.trim() ? detail.trim() : why;
+  const said = typeof detail === 'string' && !/^internal server error$/i.test(detail.trim()) ? detail.trim() : '';
+  const text = !said ? why : status === 500 ? `${said.replace(/[.\s]+$/, '')}. Thử lại sau ít phút; lặp lại thì báo quản trị viên.` : said;
   return new ApiError(status, status >= 500 && rid ? `${text} Mã yêu cầu: ${rid}.` : text, typeof field === 'string' ? field : undefined);
 }
 

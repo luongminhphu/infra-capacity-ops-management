@@ -393,22 +393,22 @@ function _buildComplianceFindings() {
   buildHostRows().forEach(h => {
     if (isFinite(h.cpuPct) && h.cpuPct >= 80) {
       findings.push({
-        severity: h.cpuPct > 100 ? 'critical' : 'warning',
+        severity: h.cpuPct > 100 ? 'critical' : 'warning', level: h.cpuStatus.cls,     // level: the same word as the host card (100 % = CẢNH BÁO)
         type: 'host_cpu',
         typeLabel: 'Host CPU sát / vượt ngưỡng',
         entity: h.host, cluster: h.cluster, vcenterKey: h.vcenterKey || '',
         metric: `CPU overcommit ${fmtNum(h.cpuOvercommit,2)}x (ngưỡng ${fmtNum(P.cpuOvercommitMax,1)}x) — ${fmtInt(h.vcpuUsed)}/${fmtInt(h.cores * (P.htFactor||2))} pCPU logic (${fmtInt(h.cores)} core vật lý × HT${fmtNum(P.htFactor||2,0)}), ${fmtPct(h.cpuPct)} ngưỡng`,
-        recommendation: h.cpuPct > 100 ? 'Overcommit CPU đã vượt ngưỡng cấu hình — cần di dời VM hoặc bổ sung host ngay.' : 'Overcommit CPU đang tiến gần ngưỡng — cân nhắc vMotion VM sang host khác hoặc lên kế hoạch bổ sung năng lực CPU.'
+        recommendation: h.cpuPct > 100 ? 'Overcommit CPU đã vượt ngưỡng cấu hình — cần di dời VM hoặc bổ sung host ngay.' : 'Overcommit CPU đã sát ngưỡng — cân nhắc vMotion VM sang host khác hoặc lên kế hoạch bổ sung năng lực CPU.'
       });
     }
     if (isFinite(h.ramPct) && h.ramPct >= 80) {
       findings.push({
-        severity: h.ramPct > 100 ? 'critical' : 'warning',
+        severity: h.ramPct > 100 ? 'critical' : 'warning', level: h.ramStatus.cls,     // level: the same word as the host card (100 % = CẢNH BÁO)
         type: 'host_ram',
         typeLabel: 'Host RAM sát / vượt ngưỡng',
         entity: h.host, cluster: h.cluster, vcenterKey: h.vcenterKey || '',
         metric: `RAM overcommit ${fmtNum(h.ramOvercommit,2)}x (ngưỡng ${fmtNum(P.ramOvercommitMax,1)}x) — ${fmtNum(h.ramUsedGB)}/${fmtNum(h.ramGB)} GB, ${fmtPct(h.ramPct)} ngưỡng`,
-        recommendation: h.ramPct > 100 ? 'Overcommit RAM đã vượt ngưỡng cấu hình — rủi ro cao, cần hành động ngay.' : 'Overcommit RAM đang tiến gần ngưỡng — theo dõi sát, cân nhắc bổ sung RAM hoặc cân bằng lại workload.'
+        recommendation: h.ramPct > 100 ? 'Overcommit RAM đã vượt ngưỡng cấu hình — rủi ro cao, cần hành động ngay.' : 'Overcommit RAM đã sát ngưỡng — theo dõi sát, cân nhắc bổ sung RAM hoặc cân bằng lại workload.'
       });
     }
   });
@@ -481,7 +481,8 @@ function _buildComplianceFindings() {
   return findings;
 }
 
-const SEVERITY_ORDER = { critical: 0, warning: 1, info: 2 };
+const findingLevel = (f) => f.level || { critical: 'crit', warning: 'warn', info: 'info' }[f.severity];
+const FINDING_ORDER = { crit: 0, bad: 1, warn: 2, info: 3 };
 
 function getFilteredCompliance() {
   const P = appState.compliance;
@@ -499,14 +500,14 @@ function getFilteredCompliance() {
     return true;
   });
 
-  if (P.severity !== 'all') findings = findings.filter(f => f.severity === P.severity);
+  if (P.severity !== 'all') findings = findings.filter(f => findingLevel(f) === P.severity);
   if (P.type !== 'all') findings = findings.filter(f => f.type === P.type);
   if (P.search.trim()) {
     const q = P.search.trim().toLowerCase();
     findings = findings.filter(f => (f.code + ' ' + f.entity + ' ' + f.cluster + ' ' + f.typeLabel + ' ' + (f.ip || '')).toLowerCase().includes(q));
   }
 
-  findings.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
+  findings.sort((a, b) => FINDING_ORDER[findingLevel(a)] - FINDING_ORDER[findingLevel(b)]);
   return findings;
 }
 /* =========================================================
@@ -544,7 +545,9 @@ function loadSampleData() {
   refreshAll();
 }
 
-function showValidationBanner(errors, warnings, info = []) {
+const VB_CLOSE = '<button class="btn icon-btn vb-close" type="button" data-banner-close aria-label="Đóng thông báo" title="Đóng">×</button>';
+/* opts.title names what failed; opts.retry = selector of the button that starts it again. The banner leaves with the page (app.js). */
+function showValidationBanner(errors, warnings, info = [], opts = {}) {
   const banner = $('#validationBanner');
   banner.classList.remove('ok');
   if (!errors.length && !warnings.length && !info.length) { banner.classList.remove('show', 'error', 'warn', 'info'); banner.innerHTML = ''; return; }
@@ -554,9 +557,11 @@ function showValidationBanner(errors, warnings, info = []) {
   banner.classList.toggle('info', !errors.length && !warnings.length);
   if (!errors.length && !warnings.length) { banner.innerHTML = info.map(i => `<span>${esc(i)}</span>`).join(' '); return; }
   let html = '';
-  if (errors.length) html += `<strong>${errors.length} lỗi dữ liệu:</strong><ul>${errors.slice(0,8).map(e => `<li>${esc(e)}</li>`).join('')}</ul>`;
+  if (errors.length === 1) html += `<strong>${esc(opts.title || 'Chưa thực hiện được')}:</strong> ${esc(errors[0])}`;
+  else if (errors.length) html += `<strong>${errors.length} lỗi dữ liệu:</strong><ul>${errors.slice(0,8).map(e => `<li>${esc(e)}</li>`).join('')}</ul>`;
   if (warnings.length) html += `<strong>${warnings.length} cảnh báo:</strong><ul>${warnings.slice(0,8).map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
-  banner.innerHTML = html;
+  if (opts.retry) html += ` <button class="btn btn-secondary btn-sm" type="button" data-banner-retry="${esc(opts.retry)}">Thử lại</button>`;
+  banner.innerHTML = VB_CLOSE + html;
 }
 
 /* Success state of the same banner (e.g. "Đồng bộ ngay" finished): glyph + sentence, no "cảnh báo" heading. */
@@ -565,7 +570,7 @@ function showSuccessBanner(message) {
   if (!banner) return;
   banner.classList.remove('error', 'warn', 'info');
   banner.classList.add('show', 'ok');
-  banner.innerHTML = `<span class="vb-ok" role="status">${esc(message)}</span>`;
+  banner.innerHTML = `${VB_CLOSE}<span class="vb-ok" role="status">${esc(message)}</span>`;
 }
 
 function rebuildFromRaw() {

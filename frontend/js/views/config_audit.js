@@ -66,8 +66,8 @@ function cfgRender(mount) {
       <td class="num">${uiNumber(r.checked)}</td><td class="num">${uiNumber(r.findings)}</td><td class="num">${uiNumber(r.excepted)}</td></tr>`).join('');
   mount.innerHTML = `${cfgVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lệch cấu hình</div>
       <p class="panel-sub">So cấu hình đọc từ vCenter (chỉ đọc) với baseline: SSH / ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO đang gắn, storage policy. Mục không đọc được không tính là lệch.</p>${d.spbmNote ? `<p class="panel-sub">${esc(d.spbmNote)}</p>` : ''}</div>
-      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="pdf"><i data-lucide="file-text"></i>PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div></div>
+      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div></div>
       ${uiKpiStrip([{ label: 'Lệch', value: uiNumber(s.findings), tip: 'Số mục cấu hình khác baseline (SSH / Shell, lockdown, NTP, syslog, HA / DRS, build, VMware Tools, phiên bản phần cứng VM, ISO). Mục không đọc được không tính là lệch.', status: uiLevelStatus(s.byLevel) || { cls: 'ok', text: UI_LEVELS.ok[1] } },
         { label: 'Cảnh báo', value: uiNumber(s.byLevel.bad + s.byLevel.crit) }, { label: 'Theo dõi', value: uiNumber(s.byLevel.warn) },
         { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }, { label: 'Host · VM đã đọc', value: `${uiNumber(s.hosts)} · ${uiNumber(s.vms)}` }])}
@@ -76,7 +76,7 @@ function cfgRender(mount) {
 </div>
       <div class="panel-toolbar">${uiXlsxButton('data-cfg-list', rows.length)}</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức · mã</th><th>Quy tắc (yêu cầu)</th><th>Đối tượng</th><th>Hiện tại</th><th><span class="sr-only">Hành động</span></th></tr></thead>
-        <tbody>${findRows || uiEmptyRow(5, 'Không có lệch cấu hình khớp bộ lọc.')}</tbody></table></div>
+        <tbody>${findRows || uiNoMatchRow(5, d.findings.length, 'data-cfg-clear', 'lệch cấu hình', 'Không có lệch cấu hình.')}</tbody></table></div>
       ${rows.length > 500 ? `<p class="muted-sub">Hiện 500 / ${uiNumber(rows.length)} dòng — lọc thêm hoặc xuất Excel.</p>` : ''}</section>
     ${excRows ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lệch đã chấp nhận</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Mã</th><th>Quy tắc</th><th>Đối tượng</th><th>Lý do</th><th><span class="sr-only">Hành động</span></th></tr></thead><tbody>${excRows}</tbody></table></div></section>` : ''}
@@ -140,6 +140,7 @@ function cfgBind(mount) {
     if (r) { try { await cfgSaveRule(r.dataset.cfgRule); } catch (err) { uiAlert(err.message); } }
   });
   mount.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-cfg-clear]')) { cfgState.q = cfgState.rule = ''; uiSetHashParams({ q: '', rule: '' }); cfgRender(mount); return; }
     const lst = e.target.closest('[data-cfg-list]');
     if (lst) { cfgExport(lst); return; }
     const dl = e.target.closest('[data-cfg-dl]');
@@ -148,7 +149,7 @@ function cfgBind(mount) {
     const u = e.target.closest('[data-cfg-unexc]');
     try {
       if (x) cfgException(x.dataset.cfgExc);
-      if (u && await uiConfirm('Bỏ ngoại lệ này? Lệch sẽ hiện lại trong danh sách và Inbox.')) {
+      if (u && await uiConfirm('Bỏ ngoại lệ này? Lệch sẽ hiện lại trong danh sách và Inbox.', { okLabel: 'Bỏ ngoại lệ' })) {
         cfgState.data = await api.baseline.deleteException(u.dataset.cfgUnexc);
         cfgRender(mount);
       }

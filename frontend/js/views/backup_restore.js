@@ -80,7 +80,7 @@ function bkRpLongTerm(rows) {
 function bkRpFacts(d) {
   const s = d.summary, b = d.baseline, vm = d.vm;
   const base = !b ? 'Chưa có bản Full nào để làm baseline.'
-    : `${b.sizeSource === 'full' ? `Full ${uiNumber(b.sizeGB, 1)} GB ngày ${uiDateTime(b.fullAt, 'date')}` : `dung lượng đã dùng của VM ${uiNumber(b.sizeGB, 1)} GB`} · thay đổi ${b.changePct != null ? `${uiNumber(b.changePct, 2)} %/ngày (trung vị ${b.samples} Incr)` : 'chưa rõ'} · nguồn ${b.from === 'jobs' ? 'job backup' : 'catalog'}`;
+    : `${b.sizeSource === 'full' ? `Full ${uiNumber(b.sizeGB, 1)} GB ngày ${uiDateTime(b.fullAt, 'date')}` : `dung lượng đã dùng của VM ${uiNumber(b.sizeGB, 1)} GB`} · thay đổi ${b.changePct != null ? `${uiNumber(b.changePct, 2)}\u00a0%/ngày (trung vị ${b.samples} Incr)` : 'chưa rõ'} · nguồn ${b.from === 'jobs' ? 'job backup' : 'catalog'}`;
   return uiKpiStrip([
     { label: 'VM', value: vm ? vm.name : 'Không khớp VM', subHtml: vm ? `<span class="mono">IP ${esc(vm.ip || '—')}</span>` : esc('Client không khớp VM nào trong vCenter') },
     { label: 'Dung lượng VM', value: vm ? uiNumber(vm.usedGB, 1) : '—', unit: 'GB', sub: vm && vm.provGB != null ? `cấp phát ${uiNumber(vm.provGB, 1)} GB` : '' },

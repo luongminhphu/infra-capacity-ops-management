@@ -125,11 +125,11 @@ function srFiltersHtml() {
       <div class="hm-views" role="group" aria-label="Phạm vi">${[['all', 'Opex + Capex'], ['opex', 'Chỉ Opex'], ['capex', 'Chỉ Capex']].map(([v, t]) =>
         `<button class="hm-view" type="button" data-sr-kind="${v}" aria-pressed="${f.kind === v}">${esc(t)}</button>`).join('')}</div>
       <span class="src-spacer"></span>
-      <button class="btn btn-secondary btn-sm" type="button" data-spend-export="xlsx"><i data-lucide="sheet"></i>Excel</button>
-      <button class="btn btn-primary btn-sm" type="button" data-spend-export="pdf"><i data-lucide="file-text"></i>PDF</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-spend-export="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-spend-export="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
     </div>
     ${spFilterChip(srFilterLabels(f))}
-    <details class="sp-more sr-more"${n ? ' open' : ''}><summary>Bộ lọc${n ? ` <span class="n">${n}</span>` : ''}</summary>
+    <details class="sp-more sr-more"${n ? ' open' : ''}><summary>Lọc thêm${n ? ` <span class="n">${n}</span>` : ''}</summary>
       <p class="panel-sub">Bộ lọc áp dụng ngay khi đổi. Khoảng ngày hết hạn chỉ áp dụng cho Opex (Capex bị loại khi có khoảng ngày).</p>
       <div class="sr-grid">
         ${m.categories.length ? srMs('srCat', 'Loại chi phí', m.categories.map(c => [c.id, c.name]), f.categoryIds) : none('loại chi phí')}
@@ -178,7 +178,7 @@ function srReadFilters() {
 
 /* ---------- Report body ---------- */
 function srBar(pct) {
-  return `<span class="sr-bar" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, Number(pct) || 0))}%"></span></span> ${esc((pct ?? 0).toLocaleString('vi-VN'))}%`;
+  return `<span class="sr-bar" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, Number(pct) || 0))}%"></span></span> ${esc((pct ?? 0).toLocaleString('vi-VN'))}\u00a0%`;
 }
 
 /* Opex expiring within 12 months: total and count. */
@@ -272,11 +272,11 @@ function srCashHtml(cf, noContract) {
   const cov = cf.coverage, pct = Math.min(100, cov.pct || 0);   // pct can exceed 100 when the schedule is above the budget
   const head = `<div class="panel-title" role="heading" aria-level="2">Dòng tiền theo tháng</div>`;
   if (pct < SR_CASH_MIN_PCT || !cf.columns.some(c => c.paid || c.dueSigned || c.dueUnsigned)) {
-    return `<section class="panel">${head}${uiEmpty(`Mới ${uiNumber(cov.itemsWithSchedule)} / ${uiNumber(cov.items)} khoản / dự án có lịch thanh toán (phủ ${uiNumber(pct, 1)} % ngân sách), chưa đủ để vẽ dòng tiền. `
+    return `<section class="panel">${head}${uiEmpty(`Mới ${uiNumber(cov.itemsWithSchedule)} / ${uiNumber(cov.items)} khoản / dự án có lịch thanh toán (phủ ${uiNumber(pct, 1)}\u00a0% ngân sách), chưa đủ để vẽ dòng tiền. `
       + `Khai đợt thanh toán trong hợp đồng của từng khoản${noContract ? `; ${uiNumber(noContract)} khoản chưa có hợp đồng` : ''}.`)}</section>`;
   }
   return `<section class="panel">${head}
-    <p class="panel-sub">Theo lịch thanh toán đã khai: ${uiNumber(cov.itemsWithSchedule)} / ${uiNumber(cov.items)} khoản / dự án, phủ ${uiNumber(pct, 1)} % ngân sách · theo ngày trả / ngày hạn của từng đợt.${cf.granularity === 'quarter' ? '' : ' Dải nền nhạt: tháng đã qua, phần còn lịch là đã quá hạn chưa trả.'}</p>
+    <p class="panel-sub">Theo lịch thanh toán đã khai: ${uiNumber(cov.itemsWithSchedule)} / ${uiNumber(cov.items)} khoản / dự án, phủ ${uiNumber(pct, 1)}\u00a0% ngân sách · theo ngày trả / ngày hạn của từng đợt.${cf.granularity === 'quarter' ? '' : ' Dải nền nhạt: tháng đã qua, phần còn lịch là đã quá hạn chưa trả.'}</p>
     <div class="sr-cash"><canvas id="srCash" role="img" aria-label="Dòng tiền theo tháng: đã trả, còn lịch của hợp đồng đã ký và chưa ký"></canvas></div></section>`;
 }
 
@@ -358,7 +358,7 @@ function srBodyHtml() {
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo năm tài chính</div>
         ${srYearsHtml(r)}</section>
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhà cung cấp lớn nhất</div>
-        ${r.top3SharePct !== undefined && r.topVendors.length ? `<p class="panel-sub">3 nhà cung cấp lớn nhất chiếm ${uiNumber(r.top3SharePct, 1)} % tổng.</p>` : ''}
+        ${r.top3SharePct !== undefined && r.topVendors.length ? `<p class="panel-sub">3 nhà cung cấp lớn nhất chiếm ${uiNumber(r.top3SharePct, 1)}\u00a0% tổng.</p>` : ''}
         <div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-inline"><thead><tr><th>Nhà cung cấp</th>${cxHead}<th class="num">Tổng</th><th>Tỷ trọng</th></tr></thead><tbody>${vendors || vendorMore ? vendors + vendorMore : empty(3 + 2 * hasCapex)}</tbody></table></div></section>
     </div>
     ${srCashHtml(r.execution && r.execution.cashflow, x && x.noContract)}

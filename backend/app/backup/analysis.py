@@ -138,12 +138,12 @@ def _leaf_jobs(jobs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 # analysis
 # ---------------------------------------------------------------------------
 def storage_level(pct: Optional[float], days_to_full: Optional[float], state: Optional[str], th: BackupThresholds,
-                  basis: str = "") -> Tuple[str, Optional[str]]:
+                  basis: str = "", hwm: Optional[float] = None) -> Tuple[str, Optional[str]]:
     """(level, reason) of a disk pool: the worse of the level by % used and the level by days to the high-water mark (`basis` = how
-    the days were estimated, e.g. "theo catalog"); shared with the NAS offload what-if. reason None = AN TOÀN."""
+    the days were estimated, e.g. "theo catalog"; `hwm` = the pool's high-water mark, named once it is reached); shared with the NAS offload what-if. reason None = AN TOÀN."""
     if state == "DOWN":
         return "crit", "pool DOWN"
-    days = ("" if days_to_full is None else "đã chạm ngưỡng high-water" if days_to_full <= 0
+    days = ("" if days_to_full is None else f"đã chạm ngưỡng high-water{f' {_fmt(hwm, 0)}%' if hwm else ''}" if days_to_full <= 0
             else f"chạm ngưỡng high-water sau {max(1, round(days_to_full))} ngày{' ' + basis if basis else ''}")
     for lv, pct_lim, day_lim in (("crit", th.storage_crit_pct, th.storage_days_warn / 2), ("warn", th.storage_warn_pct, th.storage_days_warn)):
         hit = [t for t in ((f"đã dùng {_fmt(pct, 0)}%" if pct is not None and pct >= pct_lim else ""),
@@ -223,7 +223,7 @@ def storage_table(storage: List[Dict[str, Any]], storage_history: List[Dict[str,
         # one level per pool: the worse of % used and the days to the high-water mark by the rate `fill` uses (trend or catalog)
         fd = fill["daysToHwm"]
         st, why = storage_level(pct, dtf if fd is None else fd if dtf is None else min(dtf, fd), s.get("state"), th,
-                                "theo catalog" if fd is not None and (dtf is None or fd <= dtf) and source == "catalog" else "")
+                                "theo catalog" if fd is not None and (dtf is None or fd <= dtf) and source == "catalog" else "", s.get("highWaterPct"))
         storage_rows.append({
             "nbuKey": s["nbuKey"], "name": s["name"], "type": s.get("storageType"), "state": s.get("state"),
             "totalTB": round(tot / 1024 ** 4, 2) if tot else None, "usedTB": round(used / 1024 ** 4, 2) if used is not None else None,

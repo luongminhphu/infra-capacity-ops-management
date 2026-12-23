@@ -8,7 +8,7 @@ from app.database import SessionLocal
 from app.events import service as ev
 from app.events.models import OpsEvent, OpsEventOpen, OpsIncident
 from app.models import AuditLog
-from test_spend_opex import admin, app_  # noqa: F401  (fixtures)
+from test_spend_opex import _login, admin, app_  # noqa: F401  (fixtures)
 
 T0 = dt.datetime(2026, 11, 2, 1, 0)
 
@@ -136,7 +136,8 @@ def test_items_resolve_to_ci_and_api_flow(db, admin, monkeypatch):  # noqa: F811
     assert admin.get("/api/inbox").json()["incidents"] == {"count": 1, "worst": inc.peak_level}
     # inbox items of an incident carry it (Sự cố #N · state · assignee): one record, two views
     linked = [i for i in admin.get("/api/inbox").json()["items"] if i.get("incident")]
-    assert len(linked) == 2 and all(i["incident"] == {"id": inc.id, "status": "open", "assignee": None, "assigneeName": None, "ackedBy": None, "count": 1}
+    assert len(linked) == 2 and all(i["incident"] == {"id": inc.id, "status": "open", "assignee": None, "assigneeName": None, "ackedBy": None, "count": 1,
+                                                              "openIds": [inc.id]}
                for i in linked)
     r = admin.get("/api/incidents?status=active").json()
     assert [i["id"] for i in r["items"]] == [inc.id] and r["items"][0]["ci"]["name"] == "esx-g5"
@@ -161,7 +162,7 @@ def test_items_resolve_to_ci_and_api_flow(db, admin, monkeypatch):  # noqa: F811
     assert db.query(AuditLog).filter(AuditLog.action.like("incident.%")).count() >= 3
     tl = admin.get(f"/api/ci/{cid}/timeline").json()
     # the card shows the worst still-open event of the CI (bad + crit open → crit), not only the capacity status
-    assert len(tl["items"]) == 2 and (tl["openWorst"], tl["openCount"]) == ("crit", 2)
+    assert len(tl["items"]) == 2 and (tl["openWorst"], tl["openCount"]) == ("crit", 2) and tl["openTitle"]
     assert admin.get("/api/incidents/999999").status_code == 404
     assert admin.get("/api/incidents/stats?months=2").status_code == 200
 
@@ -407,3 +408,84 @@ def test_merge_takes_title_of_worse_incident(db):
     c.db, c.incidents, c.by_id = db, {}, {}
     c._merge(b, a)
     assert (a.title, a.peak_level) == ("b-crit", "crit")
+
+
+def _incident(db, minutes=0, level="bad", **kw):
+    _round(db, level, minutes=minutes, **kw)
+    return db.query(OpsIncident).one().id
+
+
+def test_unack_only_by_owner_or_admin_and_keeps_assignee(db, admin, app_):  # noqa: F811
+    iid = _incident(db)
+    post = lambda c, a: c.post(f"/api/incidents/{iid}/{a}")                        # noqa: E731
+    assert post(admin, "unack").status_code == 409                                 # not picked up yet
+    admin.post(f"/api/incidents/{iid}/assign", json={"assignee": "editor1"})
+    post(admin, "ack")
+    r = post(_login(app_, "editor1"), "unack")
+    assert r.status_code == 403 and "quản trị viên" in r.json()["detail"]
+    got = post(admin, "unack").json()
+    assert (got["status"], got["ackedAt"], got["ackedBy"], got["assignee"]) == ("open", None, None, "editor1")
+    post(_login(app_, "editor1"), "ack")
+    assert post(admin, "unack").json()["status"] == "open"                         # admin may release someone else's
+    assert db.query(AuditLog).filter(AuditLog.action == "incident.unack").count() >= 2
+
+
+def test_reopen_restores_state_and_next_round_keeps_it(db, admin):  # noqa: F811
+    iid = _incident(db)
+    post = lambda a: admin.post(f"/api/incidents/{iid}/{a}")                       # noqa: E731
+    assert post("reopen").status_code == 409                                       # not closed
+    post("resolve")                                                                # closed before anyone picked it up
+    _round(db, "crit", minutes=5)                                                  # the open event worsens after the close
+    got = post("reopen").json()
+    assert (got["status"], got["ackedAt"], got["ackedBy"], got["resolvedAt"], got["level"]) == ("open", None, None, None, "crit")
+    post("ack")
+    post("resolve")
+    got = post("reopen").json()
+    assert got["status"] == "acked" and got["ackedAt"]
+    _round(db, "crit", minutes=10)
+    db.expire_all()
+    assert [(i.id, i.status) for i in db.query(OpsIncident)] == [(iid, "acked")]
+
+
+def test_reopen_409_without_open_events_with_successor_or_too_old(db, admin):  # noqa: F811
+    iid = _incident(db)
+    admin.post(f"/api/incidents/{iid}/resolve")
+    reopen = lambda: admin.post(f"/api/incidents/{iid}/reopen")                    # noqa: E731
+    inc = db.get(OpsIncident, iid)
+    db.add(OpsIncident(group_key=inc.group_key, source="health", title="Mới", status="open", peak_level="bad", opened_at=T0))
+    db.commit()
+    r = reopen()
+    assert r.status_code == 409 and "đang mở cho đối tượng này" in r.json()["detail"]
+    inc.resolved_at = dt.datetime.utcnow() - dt.timedelta(days=8)
+    db.commit()
+    r = reopen()
+    assert r.status_code == 409 and "quá 7 ngày" in r.json()["detail"]
+    inc.resolved_at = dt.datetime.utcnow()
+    db.query(OpsEventOpen).delete()
+    db.commit()
+    assert reopen().json()["detail"] == "Không còn sự kiện nào đang mở nên không cần mở lại."
+
+
+def test_bulk_ack_skips_closed_and_validates(db, admin):  # noqa: F811
+    ev.record_transitions(db, {"health": {f"hh|vc1|h{n}": ("bad", None, f"Host {n}", "") for n in range(4)}}, now=T0)
+    ids = sorted(i for (i,) in db.query(OpsIncident.id))
+    admin.post(f"/api/incidents/{ids[0]}/resolve")
+    bulk = lambda v: admin.post("/api/incidents/bulk/ack", json={"ids": v})        # noqa: E731
+    assert bulk(ids + [999999]).json() == {"acked": ids[1:], "skipped": 2}
+    assert bulk(ids).json() == {"acked": [], "skipped": len(ids)}
+    for bad in (None, [], "1", [1, 1], [True], ["1"], [1.5], list(range(1, 202))):
+        assert bulk(bad).status_code == 400, bad
+    assert db.query(AuditLog).filter(AuditLog.action == "incident.ack").count() >= len(ids) - 1
+
+
+def test_two_open_incidents_of_one_group_both_close(db):
+    """A reopen committed while a round runs can leave two open incidents of one group_key: neither may stay open for ever."""
+    cid = _ci(db)
+    for n in (1, 2):
+        db.add(OpsIncident(ci_id=cid, root_ci_id=cid, group_key=f"ci:{cid}", source="health", title=f"#{n}", status="open",
+                           peak_level="bad", opened_at=T0, event_count=1))
+        db.flush()
+        db.add(OpsEventOpen(source="health", event_key=f"k{n}", ci_id=cid, incident_id=n, level="bad", title="x", opened_at=T0, last_seen=T0))
+    db.commit()
+    ev.record_transitions(db, {"health": {}}, now=T0 + dt.timedelta(hours=1))
+    assert [i.status for i in db.query(OpsIncident)] == ["resolved", "resolved"]

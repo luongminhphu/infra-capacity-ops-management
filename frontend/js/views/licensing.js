@@ -12,7 +12,7 @@ const LIC_CONF_LABEL = { confirmed: 'Đã xác nhận', high: 'Cao', medium: 'Tr
 const LIC_SOURCE_LABEL = { manual: 'Override thủ công', tools: 'VMware Tools', config: 'Cấu hình VM', name: 'Tên VM', none: '—' };
 const LIC_STATUS = {
   ok: { cls: 'ok', word: 'AN TOÀN', label: 'Đủ license' }, shortfall: { cls: 'crit', word: 'VƯỢT NGƯỠNG', label: 'Thiếu hụt' },
-  insufficient_data: { cls: 'warn', word: 'THEO DÕI', label: 'Chưa đủ dữ liệu' }, no_entitlement: { cls: 'na', label: 'Chưa nhập entitlement' },
+  insufficient_data: { cls: 'warn', word: 'THEO DÕI', label: 'Chưa đủ dữ liệu' }, no_entitlement: { cls: 'na', label: 'Chưa nhập quyền sử dụng' },
 };
 const LIC_KIND_LABEL = { owned: 'Đang sở hữu', none: 'Chưa có (chưa mua)' };
 const LIC_RULE_STATUS = { needs_verification: 'Chưa xác minh', verified: 'Đã xác minh', retired: 'Ngừng dùng' };
@@ -187,6 +187,7 @@ function renderLicBody() {
   else if (st.sub === 'assess') body.innerHTML = renderLicAssess();
   else if (st.sub === 'whatif') body.innerHTML = renderLicWhatif();
   else if (st.sub === 'snapshots') body.innerHTML = renderLicSnapshots();
+  refreshIcons();
 }
 
 /* =========================================================
@@ -251,11 +252,11 @@ async function onLicBodyClick(e) {
       if (!uiDatesValid(btn.closest('dialog, form, section, .panel'))) return;
       const kind = $('#licEntKind')?.value || 'owned';
       const payload = { product: $('#licEntProduct').value, kind, metric: $('#licEntMetric').value, quantity: kind === 'none' ? 0 : Number($('#licEntQty').value || 0), unitPrice: $('#licEntPrice').value === '' ? null : Number($('#licEntPrice').value), currency: $('#licEntCur').value.trim() || 'VND', hasSa: $('#licEntSa').value === '1', scopeVcenter: $('#licEntVc').value || null, scopeCluster: $('#licEntCl').value || null, validTo: $('#licEntValid').value || null, note: $('#licEntNote').value.trim() || null };
-      if (kind === 'owned' && !(payload.quantity > 0)) { licSetStatus('Số lượng entitlement phải lớn hơn 0 — hoặc chọn tình trạng "Chưa có" nếu chưa mua license.', true); return; }
+      if (kind === 'owned' && !(payload.quantity > 0)) { licSetStatus('Số lượng quyền sử dụng phải lớn hơn 0 — hoặc chọn tình trạng "Chưa có" nếu chưa mua license.', true); return; }
       if (st.entEditing?.id) await api.licensing.updateEntitlement(st.entEditing.id, {body: payload}); else await api.licensing.createEntitlement({body: payload});
-      st.entEditing = null; st.entKindDraft = null; await licLoad(true); renderLicBody(); licSetStatus(kind === 'none' ? 'Đã ghi nhận "Chưa có license" và tính lại assessment.' : 'Đã lưu entitlement và tính lại assessment.');
+      st.entEditing = null; st.entKindDraft = null; await licLoad(true); renderLicBody(); licSetStatus(kind === 'none' ? 'Đã ghi nhận "Chưa có license" và tính lại assessment.' : 'Đã lưu quyền sử dụng và tính lại assessment.');
     }
-    else if (act === 'ent-delete') { if (!await uiConfirm('Xoá entitlement này?')) return; await api.licensing.deleteEntitlement(id); await licLoad(true); renderLicBody(); }
+    else if (act === 'ent-delete') { if (!await uiConfirm('Xoá quyền sử dụng này?', { okLabel: 'Xoá' })) return; await api.licensing.deleteEntitlement(id); await licLoad(true); renderLicBody(); }
     else if (act === 'rule-edit') { st.ruleEditing = st.rules.find(r => r.id === id); renderLicBody(); $('#licRuleParams')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (act === 'rule-cancel') { st.ruleEditing = null; renderLicBody(); }
     else if (act === 'rule-save') {
@@ -265,7 +266,7 @@ async function onLicBodyClick(e) {
       st.ruleEditing = null; await licLoad(true); renderLicBody(); licSetStatus('Đã tạo version rule mới.');
     }
     else if (act === 'rule-activate') { await api.licensing.activateRule(id); await licLoad(true); renderLicBody(); }
-    else if (act === 'rule-deactivate') { if (!await uiConfirm('Tắt rule này? Assessment sẽ báo thiếu rule cho tới khi kích hoạt version khác.')) return; await api.licensing.deactivateRule(id); await licLoad(true); renderLicBody(); }
+    else if (act === 'rule-deactivate') { if (!await uiConfirm('Tắt rule này? Assessment sẽ báo thiếu rule cho tới khi kích hoạt version khác.', { okLabel: 'Tắt rule' })) return; await api.licensing.deactivateRule(id); await licLoad(true); renderLicBody(); }
     else if (act === 'rule-verify') {
       const note = await uiPrompt('Ghi chú xác minh (tài liệu đã đối chiếu, ngày, người):', `Đối chiếu tài liệu nguồn ngày ${uiDateTime(new Date(), 'date')}`, { okLabel: 'Xác minh' });
       if (note === null) return;
@@ -282,7 +283,7 @@ async function onLicBodyClick(e) {
     else if (act === 'snap-view') { const full = await api.licensing.getSnapshot(id); st.viewingSnapshot = full; st.sub = 'assess'; if (typeof syncNavState === 'function') syncNavState(); renderLicBody(); }
     else if (act === 'snap-close') { st.viewingSnapshot = null; renderLicBody(); }
     else if (act === 'snap-recompute') { const r = await api.licensing.recomputeSnapshot(id); const el = $(`#licRecomp${id}`); if (el) el.innerHTML = r.reproducible ? ' ' + uiPill('ok', 'AN TOÀN', 'Tái lập đúng') : ` ${uiPill('crit', 'VƯỢT NGƯỠNG', `Khác: ${r.recomputedHash}`)}`; }
-    else if (act === 'snap-delete') { if (!await uiConfirm(`Xoá snapshot #${id}?`)) return; await api.licensing.deleteSnapshot(id); st.snaps = await api.licensing.listSnapshots(); renderLicBody(); }
+    else if (act === 'snap-delete') { if (!await uiConfirm(`Xoá snapshot #${id}?`, { okLabel: 'Xoá snapshot' })) return; await api.licensing.deleteSnapshot(id); st.snaps = await api.licensing.listSnapshots(); renderLicBody(); }
   } catch (err) {
     licSetStatus(`Thao tác thất bại: ${err.message}`, true);
   }
@@ -327,14 +328,14 @@ function licScopeSlug() { const sc = licScope(); return `${sc.vcenter}${sc.clust
 
 async function licExportHardware() {
   const st = licState();
-  const cols = [['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['host', 'Host'], ['vendor', 'Vendor'], ['model', 'Model'], ['esxiVersion', 'Hypervisor'], ['esxiBuild', 'Build'], ['cpuModel', 'CPU model'], ['sockets', 'CPU socket'], ['cores', 'Core vật lý'], ['threads', 'Logical thread'], ['ramGB', 'RAM GB'], ['vmCount', 'Số VM'], ['clusterHa', 'HA'], ['clusterDrs', 'DRS'], ['wsLicensableCores', 'WS licensable core'], ['vmwareCores', 'VMware core'], ['flags', 'Giả định']].map(([key, label]) => ({ key, label }));
+  const cols = [['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['host', 'Host'], ['vendor', 'Vendor'], ['model', 'Model'], ['esxiVersion', 'Hypervisor'], ['esxiBuild', 'Build'], ['cpuModel', 'CPU model'], ['sockets', 'CPU socket'], ['cores', 'Core vật lý'], ['threads', 'Luồng logic'], ['ramGB', 'RAM GB'], ['vmCount', 'Số VM'], ['clusterHa', 'HA'], ['clusterDrs', 'DRS'], ['wsLicensableCores', 'WS licensable core'], ['vmwareCores', 'VMware core'], ['flags', 'Giả định']].map(([key, label]) => ({ key, label }));
   const rows = st.inv.hosts.map(h => ({ ...h, clusterHa: licBool(h.clusterHa), clusterDrs: licBool(h.clusterDrs), flags: (h.flags || []).join(', ') }));
   await licDownloadXlsx({ filename: `ICO_ESXi_inventory_${licScopeSlug()}`, sheets: [{ name: 'ESXi hosts', columns: cols, rows }] });
 }
 
 async function licExportOs() {
   const rows = licFilteredVms().map(v => ({ vcenterKey: v.vcenterKey, cluster: v.cluster, host: v.host, vm: v.vm, ipAddress: v.ipAddress || '', hostname: v.os.evidence?.guestHostname || '', power: v.isPoweredOn ? 'Bật' : 'Tắt', vcpu: v.vcpu, ramGB: v.ramGB, category: v.os.categoryLabel, osVersion: v.os.osVersion || '', osEdition: v.os.osEdition || '', source: LIC_SOURCE_LABEL[v.os.source] || v.os.source, confidence: LIC_CONF_LABEL[v.os.confidence] || v.os.confidence, guestId: v.os.evidence?.guestId || '', guestFullName: v.os.evidence?.guestFullName || '', toolsGuestFullName: v.os.evidence?.toolsGuestFullName || '', toolsStatus: UI_TOOLS_LABEL[v.os.evidence?.toolsStatus] || v.os.evidence?.toolsStatus || '', note: v.os.note || '' }));
-  const cols = [['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['host', 'Host'], ['vm', 'VM'], ['ipAddress', 'IP address'], ['hostname', 'Hostname (guest)'], ['power', 'Trạng thái'], ['vcpu', 'vCPU'], ['ramGB', 'RAM GB'], ['category', 'Phân loại'], ['osVersion', 'OS version'], ['osEdition', 'Edition'], ['source', 'Nguồn'], ['confidence', 'Độ tin cậy'], ['guestId', 'guestId'], ['guestFullName', 'Cấu hình VM'], ['toolsGuestFullName', 'VMware Tools'], ['toolsStatus', 'Tools status'], ['note', 'Ghi chú']].map(([key, label]) => ({ key, label }));
+  const cols = [['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['host', 'Host'], ['vm', 'VM'], ['ipAddress', 'IP'], ['hostname', 'Hostname (guest)'], ['power', 'Trạng thái'], ['vcpu', 'vCPU'], ['ramGB', 'RAM GB'], ['category', 'Phân loại'], ['osVersion', 'Phiên bản HĐH'], ['osEdition', 'Ấn bản'], ['source', 'Nguồn'], ['confidence', 'Độ tin cậy'], ['guestId', 'guestId'], ['guestFullName', 'Cấu hình VM'], ['toolsGuestFullName', 'VMware Tools'], ['toolsStatus', 'Trạng thái Tools'], ['note', 'Ghi chú']].map(([key, label]) => ({ key, label }));
   await licDownloadXlsx({ filename: `ICO_VM_OS_inventory_${licScopeSlug()}`, sheets: [{ name: 'VM OS', columns: cols, rows }] });
 }
 
@@ -349,9 +350,9 @@ async function licExportAssess() {
     { k: 'Thời điểm tính', v: a.generatedAt || '' }, { k: 'Hash kết quả', v: a.resultHash || '' },
     { k: 'Rule Windows Server', v: a.rules.windows_server ? `${a.rules.windows_server.name} v${a.rules.windows_server.version} (${a.rules.windows_server.status})` : '—' },
     { k: 'Rule VMware', v: a.rules.vmware ? `${a.rules.vmware.name} v${a.rules.vmware.version} (${a.rules.vmware.status})` : '—' },
-    { k: 'VMware core nhu cầu', v: vm.demandCores }, { k: 'VMware core entitlement', v: vm.entitledCores }, { k: 'VMware core thiếu', v: vm.shortfallCores },
-    { k: 'WS Standard core nhu cầu', v: `${ws.standard.demandCores}${ws.standard.demandCoresMax !== ws.standard.demandCores ? ' – ' + ws.standard.demandCoresMax : ''}` }, { k: 'WS Standard entitlement', v: ws.standard.entitledCores }, { k: 'WS Standard thiếu', v: ws.standard.shortfallCores },
-    { k: 'WS Datacenter core nhu cầu', v: ws.datacenter.demandCores }, { k: 'WS Datacenter entitlement', v: ws.datacenter.entitledCores }, { k: 'WS Datacenter thiếu', v: ws.datacenter.shortfallCores },
+    { k: 'VMware core nhu cầu', v: vm.demandCores }, { k: 'VMware core quyền sử dụng', v: vm.entitledCores }, { k: 'VMware core thiếu', v: vm.shortfallCores },
+    { k: 'WS Standard core nhu cầu', v: `${ws.standard.demandCores}${ws.standard.demandCoresMax !== ws.standard.demandCores ? ' – ' + ws.standard.demandCoresMax : ''}` }, { k: 'WS Standard quyền sử dụng', v: ws.standard.entitledCores }, { k: 'WS Standard thiếu', v: ws.standard.shortfallCores },
+    { k: 'WS Datacenter core nhu cầu', v: ws.datacenter.demandCores }, { k: 'WS Datacenter quyền sử dụng', v: ws.datacenter.entitledCores }, { k: 'WS Datacenter thiếu', v: ws.datacenter.shortfallCores },
     ...(ws.standard.cost ? [{ k: 'Chi phí bù thiếu Standard', v: ws.standard.cost.shortfallCost }] : []), ...(ws.datacenter.cost ? [{ k: 'Chi phí bù thiếu Datacenter', v: ws.datacenter.cost.shortfallCost }] : []), ...(vm.cost ? [{ k: 'Chi phí bù thiếu VMware', v: vm.cost.shortfallCost }] : []),
     ...ws.formula.map((x, i) => ({ k: `Công thức WS ${i + 1}`, v: x })), ...vm.formula.map((x, i) => ({ k: `Công thức VMware ${i + 1}`, v: x })),
     ...ws.assumptions.map((x, i) => ({ k: `Giả định WS ${i + 1}`, v: licVi(x) })), ...vm.assumptions.map((x, i) => ({ k: `Giả định VMware ${i + 1}`, v: licVi(x) })),
@@ -359,12 +360,12 @@ async function licExportAssess() {
   ];
   const clusters = a.clusters.map(c => ({ vcenterKey: c.vcenterKey, cluster: c.cluster, hostCount: c.hostCount, sockets: c.sockets, physicalCores: c.physicalCores, wsLicensableCores: c.wsLicensableCores, ha: licBool(c.ha), drs: licBool(c.drs), wsVms: c.wsVms, wsVmsLowConfidence: c.wsVmsLowConfidence, unknownVms: c.unknownVms, stdSets: c.standard.sets, stdCores: c.standard.cores, stdCoresMax: c.standard.coresMax, dcCores: c.datacenter.cores, vmwareCores: c.vmwareCores, recommended: c.recommendedEdition || '' }));
   const ccols = [['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['hostCount', 'Host'], ['sockets', 'Socket'], ['physicalCores', 'Core vật lý'], ['wsLicensableCores', 'WS licensable core'], ['ha', 'HA'], ['drs', 'DRS'], ['wsVms', 'VM Windows Server'], ['wsVmsLowConfidence', 'WS confidence thấp'], ['unknownVms', 'VM chưa rõ'], ['stdSets', 'Bộ Standard/host'], ['stdCores', 'WS Standard core'], ['stdCoresMax', 'WS Standard core tối đa'], ['dcCores', 'WS Datacenter core'], ['vmwareCores', 'VMware core'], ['recommended', 'Edition ít core hơn']].map(([key, label]) => ({ key, label }));
-  const hcols = [['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['host', 'Host'], ['model', 'Model'], ['esxiVersion', 'Hypervisor'], ['sockets', 'Socket'], ['cores', 'Core vật lý'], ['threads', 'Logical thread'], ['wsLicensableCores', 'WS licensable core'], ['vmwareCores', 'VMware core'], ['wsVmsOnHost', 'WS VM trên host'], ['vmCount', 'VM']].map(([key, label]) => ({ key, label }));
+  const hcols = [['vcenterKey', 'vCenter'], ['cluster', 'Cluster'], ['host', 'Host'], ['model', 'Model'], ['esxiVersion', 'Hypervisor'], ['sockets', 'Socket'], ['cores', 'Core vật lý'], ['threads', 'Luồng logic'], ['wsLicensableCores', 'WS licensable core'], ['vmwareCores', 'VMware core'], ['wsVmsOnHost', 'WS VM trên host'], ['vmCount', 'VM']].map(([key, label]) => ({ key, label }));
   const ents = (a.entitlementsUsed || []).map(e => ({ product: e.label || e.product, kind: LIC_KIND_LABEL[e.kind || 'owned'], metric: e.metric, quantity: e.quantity, unitPrice: e.unitPrice, currency: e.currency, hasSa: licBool(e.hasSa), scope: `${e.scopeVcenter || 'Tất cả'} / ${e.scopeCluster || 'Tất cả'}`, note: e.note || '' }));
   const ecols = [['product', 'Sản phẩm'], ['kind', 'Tình trạng'], ['metric', 'Đơn vị'], ['quantity', 'Số lượng'], ['unitPrice', 'Đơn giá'], ['currency', 'Tiền tệ'], ['hasSa', 'SA'], ['scope', 'Phạm vi'], ['note', 'Ghi chú']].map(([key, label]) => ({ key, label }));
   await licDownloadXlsx({ filename: `ICO_License_assessment_${licScopeSlug()}${st.viewingSnapshot ? '_snapshot' + st.viewingSnapshot.id : ''}`, sheets: [
     { name: 'Tóm tắt', columns: [{ key: 'k', label: 'Chỉ tiêu' }, { key: 'v', label: 'Giá trị' }], rows: summary },
-    { name: 'Theo cluster', columns: ccols, rows: clusters }, { name: 'Theo host', columns: hcols, rows: a.hosts }, { name: 'Entitlement', columns: ecols, rows: ents },
+    { name: 'Theo cluster', columns: ccols, rows: clusters }, { name: 'Theo host', columns: hcols, rows: a.hosts }, { name: 'Quyền sử dụng', columns: ecols, rows: ents },
   ] });
 }
 

@@ -1,19 +1,22 @@
-# CHALLENGES — UX
+# CHALLENGES — CQ (critique vòng 3)
 # Gate 1 (23/12): PASS WITH CONCERNS, 0 Blocker
-- F1 [Major] đổi câu lý do = đổi khoá sự cố của disk pool (khoá chứa nguyên tiêu đề; hiện mỗi ngày đổi "N ngày" đã mở sự cố mới): Accepted → `alert_key` ổn định `bkf|Storage|<pool>`; lúc phát hành mỗi pool đang xấu đóng / mở lại một lần
-- F2 [Major] D1 / D2 lệch MASTER: Accepted → sửa MASTER, `pages/trang-chu.md`, `pages/dieu-hanh.md` cùng PR
-- F3 [Major] hai luật "cùng lỗi": Accepted → danh sách sự cố trả `sig` từ `assist.signature`, JS không tự tính
-- F4 [Major] gom dòng: Accepted → khoá thêm người được giao; dòng chập chờn không bị gom; nhớ nhóm đã mở; nút chỉ dựng lại danh sách và đưa focus vào dòng vừa hiện
-- F5 [Minor] nhãn ⓘ: Accepted (ô không ẩn, sinh id, lấy chữ trước khi chèn, không đè tên có sẵn, bỏ qua nhãn nhiều ô)
-- F6 [Minor] Accepted: con trỏ tay cho `th[data-key]`; thử CSS trên trình duyệt trước
-- F7 [Minor] Accepted: "ngưỡng high-water", `<= 0` mới là "đã chạm", sửa test, câu Flex không lặp
-- F8 [Minor] Accepted: đếm riêng cluster / hệ thống, cắt "và N mảng khác", câu riêng khi chưa có capacity
-- F9 [Minor] Accepted: `uiMoreMenu` trả focus sau hộp thoại; *Ghi cách xử lý* vẫn là nút (giữ TL-2), chỉ *Số phiếu* và *Giao việc* vào menu
-- F10 [Minor] Accepted: thao tác có `page` + `admin`; thiếu quyền quét thì còn dòng trạng thái phía trên; ui_audit chờ hết khung tải, có trần
-# Gate 2 (23/12): PASS WITH CONCERNS, 0 Blocker
-- F1 [Major] khoá pool thiếu NetBackup: Accepted → finding mang `key` = `<nbuKey>|<pool>`, test hai server trùng tên
-- F2 [Major] pill ô U không theo 4 mức: Accepted → pill giữ nhãn mức, "N lỗi vị trí" ở dòng phụ
-- F3–F6, F8 [Minor] Accepted: chỉ ẩn tiền khi thật sự bằng 0; câu Capacity ghi "toàn tổ chức"; câu chữ MASTER; *Xem thêm* chọn luôn dòng vừa hiện; Tổng quan DC khi chưa có dữ liệu
-- F7 [Minor] nhóm gập lại khi rời dòng chọn: Rejected (đúng ý: chỉ nhóm người dùng tự mở mới giữ mở); regex mỗi tên: Accepted
-- F9 [Minor] Accepted chữ cũ còn sót; Flex bỏ ngày lịch: Rejected (bảng pool cùng trang có ngày). F10 [Minor] Rejected: không có chỗ nào ghi đè dòng trợ giúp của ô tiền
-- /simplify chưa sửa: `alert_key` ổn định cho mọi nhóm backup khác; CSS "chip một hàng cuộn" lặp 3 nơi; tên đối tượng của sự cố không gắn CI suy từ tiêu đề; câu vòng đời thiết bị viết ở 2 trang
+- F1 [Major] route `bulk/ack` khai trước `/{iid}/{action}`: Accepted (đã có trong brief)
+- F2 [Major] Hoàn tác gỡ nhầm dấu nhận của người khác: Accepted → bulk trả id thật sự đã nhận, Hoàn tác chỉ các id đó; `unack` chỉ chính người nhận hoặc admin (403)
+- F3 [Major] ngày giờ gõ sai thành rỗng: Accepted → mọi nơi đọc gọi `uiFormValid` / `uiDatesValid` trước; gõ sai thì không gọi API
+- F4 [Major] 7 ô, không phải 5; `uiDateUpgrade` cứng theo ngày: Accepted → tham số hoá trong ui.js, giữ dấu `data-date-on`
+- F5 [Major] phím: Accepted → chỉ nhận từ body / html / `#pageTitle` và `isTrusted`; `G` nuốt phím thứ hai, hạn 1,5 giây, không chạy khi có dialog
+- F6 [Major] hai pill Backup: Accepted → câu kết luận gồm mọi pill đang hiện (độ phủ, đánh giá RPO, agent, Zabbix, Sophos, phát hiện), bỏ mức `na`; VM tắt mà khối vẫn hiện pill thì vẫn tính (không để câu nhẹ hơn pill)
+- F7 [Major] bỏ `*` gõ tay: Accepted → giữ `*` gõ tay ở ô không có `required`; CSS không sinh thêm khi nhãn đã có dấu (class `req-manual`)
+- F8 [Minor] Accepted: `reopen` đặt lại `peak_level` theo sự kiện đang mở
+- F9 [Minor] Accepted một phần: bulk là một UPDATE có điều kiện `status='open'`; `unack` / `reopen` đọc rồi ghi như `ack` (tự lành sau một vòng)
+- F10 [Minor] Accepted: `recentEntity`, `pinnedPages` qua `_clean_prefs`, cắt độ dài
+- F11 [Minor] Accepted: 409 của Hoàn tác hiện đúng câu lý do; Hoàn tác không trả lại ghi chú (ghi vào hướng dẫn)
+- F12 [Minor] Accepted: nhận 12 chữ số liền
+- Q1 `reopen` trong 7 ngày kể từ lúc đóng (sau đó 409), để số kỳ cũ không đổi. Q2 `unack` giữ người được giao. Q3 toast ghi rõ sự cố vẫn mở
+
+# Gate 2 lần 1 (23/12): PASS WITH CONCERNS, 0 Blocker
+- F1–F4, F7, F5 (Capacity) sửa; F6 trả lại như cũ; F8 ghi vào tài liệu; vòng 2: F1, F3–F8 sửa, F2 (đúng 100 % ở PDF / Excel) Deferred → HISTORY CQ (1)
+# Gate 2 lần 2 (23/12): PASS WITH CONCERNS, 0 Blocker
+- F1 [Major] "Kiểm tra kết nối" xoá dấu chưa lưu của khung AI: Accepted → `saved: false`
+- F2, F3, F5, F6 [Minor] Accepted, đã sửa (chạy ngay thì hỏi trước, thêm / xoá site tính là sửa, chỉ lỗi 500 thêm câu "thử lại", số đếm đầu tiêu đề). Giới hạn 3 kịch bản ở web là chủ ý
+- F4 [Minor] giờ gõ theo đồng hồ máy: Deferred → HISTORY CQ (2)

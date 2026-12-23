@@ -97,7 +97,7 @@ function xcBindActions(root, onDone) {
       if (action === 'ignore') {
         reason = await uiPrompt(`Lý do bỏ qua ${code} (ẩn 90 ngày, tự mở lại khi hết hạn)`, '', { title: 'Bỏ qua phát hiện', okLabel: 'Bỏ qua' });
         if (reason === null) return;
-      } else if (action === 'resolve' && !(await uiConfirm(`Đánh dấu ${code} đã xử lý? Nếu vòng đồng bộ sau vẫn thấy, phát hiện tự mở lại cùng mã.`, { danger: false }))) {
+      } else if (action === 'resolve' && !(await uiConfirm(`Đánh dấu ${code} đã xử lý? Nếu vòng đồng bộ sau vẫn thấy, phát hiện tự mở lại cùng mã.`, { danger: false, okLabel: 'Đánh dấu đã xử lý' }))) {
         return;
       }
       try {
@@ -183,9 +183,9 @@ function xcVerdict(k, ownerScope) {
   const infoPt = info ? [`${fmtInt(info)} mục thông tin.`] : [], ownPt = ownerScope ? ['Số trong khối này là toàn tổ chức, không theo bộ lọc Owner.'] : [];
   if (lv === 'ok') return uiVerdict('ok', meta, 'Các nguồn khớp nhau, không có phát hiện đối soát nào ở mức theo dõi trở lên.', [...infoPt, ...ownPt], 'Kết luận đối soát');
   const points = [...(k.topRule ? [`Nhiều nhất: ${k.topRule.label} (${fmtInt(k.topRule.count)} mục) — lọc ở tab Phát hiện.`] : []),
-    ...(k.ipConflicts ? [`${fmtInt(k.ipConflicts)} IP đang trùng giữa các máy (quy tắc I01).`] : []), ...infoPt, ...ownPt];
+    ...(k.ipConflicts ? [`${fmtInt(k.ipConflicts)} IP đang trùng giữa các máy (quy tắc I01).`] : []), ...ownPt];
   const hi = k.findingsCrit + k.findingsBad;
-  return uiVerdict(lv, meta, `${fmtInt(k.findingsOpen - info)} phát hiện đối soát đang mở${hi ? `, ${fmtInt(hi)} ở mức cảnh báo trở lên` : ''}.`, points, 'Kết luận đối soát');
+  return uiVerdict(lv, meta, `${fmtInt(k.findingsOpen)} phát hiện đối soát đang mở: ${[hi ? `${fmtInt(hi)} cảnh báo trở lên` : '', k.findingsWarn ? `${fmtInt(k.findingsWarn)} theo dõi` : '', info ? `${fmtInt(info)} thông tin` : ''].filter(Boolean).join(', ')}.`, points, 'Kết luận đối soát');
 }
 
 /* Findings tab as filtered on screen. The server Excel (matrix + open findings) follows q / level / rule / missing but not the state select or "chỉ mục cần xử lý". */
@@ -231,8 +231,8 @@ function xcDraw(mount, dev, fnd) {
   // verdict → the list card → KPI (a phone shows the list right under the sentence)
   mount.innerHTML = `${dev.ownerScope ? uiNote(dev.ownerScope) : ''}
     ${uiListPage({ verdict: xcVerdict(k, dev.ownerScope), title: 'Đối soát dữ liệu', sub: 'Các nguồn có khớp nhau theo serial, IP và sổ tài sản không. Mã đối soát giữ nguyên giữa các vòng đồng bộ.',
-      actions: `<button class="btn btn-secondary btn-sm" type="button" data-xc-dl="pdf"><i data-lucide="file-text"></i>Báo cáo PDF</button>
-          <button class="btn btn-ghost btn-sm" type="button" data-xc-dl="xlsx"><i data-lucide="sheet"></i>Excel</button>`, bar, split })}
+      actions: `<button class="btn btn-secondary btn-sm" type="button" data-xc-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-xc-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>`, bar, split })}
     ${uiKpiStrip([
       { label: 'Thiết bị', value: uiNumber(k.devices), sub: `${uiNumber(k.running)} đang chạy` },
       { label: 'Đủ 3 mảnh', value: k.completePct == null ? '—' : `${uiNumber(k.completePct)} %`,
@@ -273,6 +273,12 @@ function xcDraw(mount, dev, fnd) {
 }
 
 /* ---------- Kiểm kê → Tra IP (#/assets/ip) ---------- */
+/* IPv4, optionally /22–/32; anything with ':' is IPv6 and judged by the server. */
+function ipInputOk(v) {
+  if (v.includes(':')) return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/.exec(v);
+  return !!m && m.slice(1, 5).every(o => +o <= 255) && (m[5] === undefined || (+m[5] >= 22 && +m[5] <= 32));
+}
 async function renderIpLookupView() {
   const mount = $('#ipLookupMount');
   if (!mount) return;
@@ -281,12 +287,13 @@ async function renderIpLookupView() {
   mount.innerHTML = `<section class="panel">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tra IP</div>
         <p class="panel-sub">Ai đang giữ IP (hoặc cả dải /22 trở xuống), giữ từ khi nào, trước đó là máy nào. Chỉ đọc từ nguồn đã khai, ICO không dò mạng.</p></div></div>
-      <form class="xc-ip-form" id="ipForm">
-        <label class="field"><span>IP hoặc dải mạng</span><input id="ipIn" value="${esc(ip)}" placeholder="10.1.2.3 hoặc 10.1.2.0/24" required maxlength="64"></label>
-        <label class="field"><span>Tại thời điểm</span><input id="ipAt" type="datetime-local"></label>
+      <form class="xc-ip-form" id="ipForm" novalidate>
+        <label class="field"><span>IP hoặc dải mạng</span><input id="ipIn" data-field="ip" value="${esc(ip)}" placeholder="10.1.2.3 hoặc 10.1.2.0/24" required maxlength="64"></label>
+        <label class="field"><span>Tại thời điểm</span><input id="ipAt" data-datetime></label>
         <button class="btn btn-primary btn-sm" type="submit"><i data-lucide="search"></i>Tra</button>
       </form>
       <div id="ipOut"></div></section>`;
+  $('#ipIn').addEventListener('input', (e) => e.target.setCustomValidity(''));
   $('#ipForm').onsubmit = (e) => { e.preventDefault(); ipLookup(); };
   refreshIcons();
   if (ip) ipLookup();
@@ -294,8 +301,9 @@ async function renderIpLookupView() {
 
 async function ipLookup() {
   const out = $('#ipOut');
-  const v = $('#ipIn').value.trim();
-  if (!v) return;
+  const form = $('#ipForm'), v = $('#ipIn').value.trim();
+  $('#ipIn').setCustomValidity(!v || ipInputOk(v) ? '' : 'Nhập IPv4 như 10.1.2.3 hoặc dải từ /22 đến /32.');
+  if (!uiFormValid(form)) return;
   out.innerHTML = uiLoading();
   try {
     if (v.includes('/')) {
@@ -309,5 +317,5 @@ async function ipLookup() {
       <div class="panel-title" role="heading" aria-level="3">${at ? 'Đang giữ tại thời điểm đã chọn' : 'Đang giữ'}</div>
       ${xcIpRowsHtml(r.holders, { empty: at ? 'Không ai giữ IP này tại thời điểm đó.' : 'Không nguồn nào đang báo IP này.' })}
       <div class="panel-title" role="heading" aria-level="3">Lịch sử 13 tháng</div>${xcIpRowsHtml(r.history, { empty: 'Chưa có lịch sử.' })}`;
-  } catch (err) { out.innerHTML = uiError(err.message); }
+  } catch (err) { if (uiFieldError(form, err)) out.innerHTML = ''; else out.innerHTML = uiError(err.message); }
 }

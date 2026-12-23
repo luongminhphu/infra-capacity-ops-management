@@ -91,13 +91,38 @@ function subNavGroups(en) {
     label ? `<span class="nav-sub-label" aria-hidden="true">${esc(label)}</span>` : ''}${inGroup.map(([id, , t]) => navLink(id, 'nav-item nav-sub', `<span>${esc(t)}</span>`)).join('')}</div>`).join('');
 }
 
+/* Pages the user pinned (pref pinnedPages = JSON list of page ids): first in the sub-menu and in the empty Ctrl K box. */
+const PINNED_PAGES_MAX = 12;      // = routers/home.py PINNED_PAGES_MAX
+const pinnedPages = () => uiPrefList('pinnedPages').filter(id => Object.hasOwn(PAGE_ROUTE, id) && navItemVisible(id));
+const pinName = (id) => { const r = PAGE_ROUTE[id]; return r.path === r.entry.key ? r.entry.label : r.tab; };   // "Tổng quan" alone says nothing
+const pageName = (id) => { const r = PAGE_ROUTE[id]; return r.entry.tabs.length > 1 ? `${r.entry.label} › ${r.tab}` : r.entry.label; };
+function renderPin() {
+  const b = $('#btnPin'), on = pinnedPages().includes(activeNavId);
+  $('#pageTools').hidden = !PAGE_ROUTE[activeNavId];
+  b.setAttribute('aria-pressed', String(on));
+  b.title = on ? 'Bỏ ghim trang này' : 'Ghim trang này lên đầu menu';
+}
+function redrawPins() { renderSubNav(); markNav(); renderPin(); }
+function togglePin() {
+  const id = activeNavId, on = pinnedPages().includes(id), all = uiPrefList('pinnedPages');      // all: keeps pins of modules switched off for now
+  if (!on && all.length >= PINNED_PAGES_MAX) { uiToast(`Chỉ ghim được ${PINNED_PAGES_MAX} trang. Bỏ ghim một trang trước.`); return; }
+  const save = (list) => { uiSetPref('pinnedPages', JSON.stringify(list)); redrawPins(); };
+  save(on ? all.filter(x => x !== id) : [...all, id]);
+  uiToast(on ? 'Đã bỏ ghim trang.' : 'Đã ghim trang lên đầu menu.', { undo: () => save(all) });
+}
+const pinnedHtml = () => {
+  const ids = pinnedPages();
+  return ids.length ? `<div class="nav-pins" role="group" aria-label="Trang đã ghim"><span class="nav-sub-label" aria-hidden="true">Đã ghim</span>${
+    ids.map(id => navLink(id, 'nav-item nav-pin', `<i data-lucide="pin"></i><span>${esc(pinName(id))}</span>`, ` title="${esc(pageName(id))}"`)).join('')}</div>` : '';
+};
+
 function renderSubNav() {
   const g = navGroup, es = groupEntries(g), tabsMode = isTabsMode(g);
   $('#subNavTitle').textContent = groupName(g);
   $('#subNav').setAttribute('aria-label', groupName(g));
-  $('#mainNav').innerHTML = tabsMode
+  $('#mainNav').innerHTML = pinnedHtml() + (tabsMode
     ? entryTabs(es[0]).map((id, i) => navLink(id, 'nav-item', `<i data-lucide="${NAV_ITEMS[id].icon}"></i><span>${esc(PAGE_ROUTE[id].tab)}</span>`, i ? '' : ` data-entry="${es[0].key}"`)).join('')
-    : es.map(en => entryLink(en, ` title="${esc(en.tabs.map(t => t[2]).join(' · '))}"`) + (en.key === navEntry ? subNavGroups(en) : '')).join('');
+    : es.map(en => entryLink(en, ` title="${esc(en.tabs.map(t => t[2]).join(' · '))}"`) + (en.key === navEntry ? subNavGroups(en) : '')).join(''));
   if (typeof homeApplyBadges === 'function') homeApplyBadges();
   refreshIcons();
 }
@@ -116,7 +141,7 @@ function markNav() {
   $$('#rail .rail-item[data-group]').forEach(b => on(b, !!navEntry && +b.dataset.group === MENU.indexOf(navGroup), 'true'));
   const more = $('#btnMore'); if (more) on(more, !!navEntry && navGroup.domain === 'system', 'true');
   const hasSubs = !!$('#mainNav .nav-sub');   // sub-items carry aria-current="page"; their entry link only marks the branch
-  $$('#mainNav .nav-item').forEach(b => on(b, tabsMode || b.classList.contains('nav-sub') ? b.dataset.navLink === activeNavId : !!navEntry && b.dataset.entry === navEntry,
+  $$('#mainNav .nav-item:not(.nav-pin)').forEach(b => on(b, tabsMode || b.classList.contains('nav-sub') ? b.dataset.navLink === activeNavId : !!navEntry && b.dataset.entry === navEntry,
     hasSubs && !tabsMode && !b.classList.contains('nav-sub') ? 'true' : 'page'));
   const sub = $('#mainNav .nav-sub.active');
   uiRevealInNav(sub && sub.offsetParent ? sub : $('#mainNav .nav-item.active:not(.nav-sub)'));      // phones hide the sub-items
@@ -160,6 +185,7 @@ function syncNavState() {
   const info = $('#pageInfo'); if (info) info.innerHTML = item.desc ? uiInfo(item.desc, title) : '';   // the page sentence, on demand
   document.title = `${route && route.entry.tabs.length > 1 ? `${route.tab} — ${title}` : title} — Infra Capacity Ops Management`;
   renderPageTabs(route);
+  renderPin();
   updateScopeControls(item);
   const want = `#/${route ? route.path : activeNavId}`;
   const keep = (location.hash.match(/\?.*$/) || [''])[0];     // ?code=… links of reminders stay usable
@@ -202,12 +228,29 @@ function renderPageTabs(route) {
     label ? `<span class="tab-group-label" id="ptg-${i}">${esc(label)}</span>` : ''}${inGroup.map(tab).join('')}</div>`).join('') : tabs.map(tab).join(''));
 }
 document.addEventListener('change', (e) => { if (e.target.matches('[data-page-pick]')) goPage(e.target.value); });
+/* G then a letter opens a page (within 1.5 s). Only pages the user can see are listed and answer. */
+const GO_KEYS = { h: 'home', c: 'dashboard', k: 'infra-ds', b: 'bk-overview', i: 'incidents', q: 'whatif', a: 'inventory', d: 'dcim-overview', o: 'systems', t: 'infra-config',
+  f: 'spend-overview', r: 'reports', s: 'settings' };
+let goKeyAt = 0;
+window.addEventListener('keydown', (e) => {       // capture: before the list keys (J / K / E / H / N), which must not see the second letter
+  if (!e.isTrusted || e.ctrlKey || e.metaKey || e.altKey || !currentUser || document.querySelector('dialog[open]')) return;
+  const at = /** @type {HTMLElement} */ (e.target);
+  if (![document.body, document.documentElement, $('#pageTitle')].includes(at) && !(at.closest && at.closest('[role="listbox"]'))) return;
+  const k = e.key.toLowerCase(), armed = Date.now() - goKeyAt < 1500;
+  goKeyAt = 0;
+  if (armed && /^[a-z]$/.test(k)) {       // an unknown letter is swallowed too: G E must not close the selected row
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (GO_KEYS[k] && navItemVisible(GO_KEYS[k])) goPage(GO_KEYS[k]);
+  } else if (k === 'g' && !e.repeat && !e.shiftKey) goKeyAt = Date.now();
+}, true);
 function showShortcuts() {
   const row = ([k, t]) => `<div class="sp-dl-item"><dt>${k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd></div>`;
   uiPanelDialog('Phím tắt', `<dl class="sp-dl kb-sheet">${[['Ctrl K', 'Tìm host, VM, datastore, serial'], ['J K', 'Chuyển dòng trong danh sách (cũng ↑ ↓, Home, End)'],
-    ['Enter', 'Vào khung chi tiết'], ['E', 'Inbox: đánh dấu xong · Sự cố: đóng'], ['H', 'Inbox: ẩn 7 ngày'], ['N', 'Sự cố: nhận xử lý'],
+    ['Enter', 'Vào khung chi tiết'], ['E', 'Inbox: đánh dấu xong · Sự cố: đóng (có Hoàn tác)'], ['H', 'Inbox: ẩn 7 ngày'], ['N', 'Sự cố: nhận xử lý'],
     ['← →', 'Chuyển tab trên thẻ đối tượng'],
-    ['Esc', 'Đóng hộp thoại / chi tiết'], ['?', 'Mở bảng này']].map(row).join('')}</dl>`,
+    ['Esc', 'Đóng hộp thoại / chi tiết'], ['?', 'Mở bảng này']].map(row).join('')}</dl>
+    <h3 class="kb-h">Mở nhanh một trang: bấm G rồi bấm chữ</h3>
+    <dl class="sp-dl kb-sheet">${Object.entries(GO_KEYS).filter(([, id]) => navItemVisible(id)).map(([k, id]) => row([`G ${k.toUpperCase()}`, PAGE_ROUTE[id].entry.label])).join('')}</dl>`,
     '<button class="btn btn-secondary btn-sm" type="button" data-open-guide><i data-lucide="book-open"></i>Hướng dẫn sử dụng</button><span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Đóng</button>');
 }
 document.addEventListener('keydown', (e) => {
@@ -218,14 +261,16 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('click', (e) => {
   if (e.target.closest('#btnShortcuts')) showShortcuts();
+  else if (e.target.closest('#btnPin')) togglePin();
   else if (e.target.closest('#btnGuide, [data-open-guide]')) showGuide();
 });
 
 /* In-app guide (docs/huong-dan-su-dung.md, written for users): Markdown → escaped HTML. Blocks: # headings, paragraphs
-   (lines joined), - / 1. lists (indented lines continue the item); inline **bold**, *italic*, `code`; links keep their text. */
+   (lines joined), - / 1. lists (indented lines continue the item); inline **bold**, *italic*, `code`; a link whose target starts with "#/" opens a page
+   of the app, any other link keeps its text only. */
 let guideMarkdown = null;
 function guideHtml(md) {
-  const inline = (t) => esc(t).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+  const inline = (t) => esc(t).replace(/\[([^\]]+)\]\((#\/[a-z0-9\/-]+)\)/g, '<a class="inline-link" href="$2">$1</a>').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/\*([^*\s][^*]*)\*/g, '<i>$1</i>').replace(/`([^`]+)`/g, '<code>$1</code>');
   const out = [];
   let para = [], list = null, item = null;      // list: 'ul' | 'ol'; item: lines of the open list item
@@ -252,16 +297,54 @@ function guideHtml(md) {
   flush();
   return out.join('');
 }
+/* Table of contents and search: each "##" heading with its blocks is one section; a query keeps the blocks that contain
+   every word (a list keeps only its matching items) and drops the sections without any. */
+function guideSections(box) {
+  const guide = box.querySelector('.guide'), toc = box.querySelector('.guide-toc'), secs = [];
+  [...guide.children].forEach(el => {
+    if (el.matches('h3')) secs.push({ head: el, blocks: [] });
+    else if (secs.length) secs[secs.length - 1].blocks.push(...(el.matches('ul, ol') ? el.children : [el]));
+  });
+  toc.innerHTML = secs.map((s, i) => `<button type="button" class="link-btn" data-guide-to="${i}">${esc(s.head.textContent)}</button>`).join('');
+  toc.onclick = (e) => { const b = e.target.closest('[data-guide-to]'); if (b) secs[+b.dataset.guideTo].head.scrollIntoView({ block: 'start' }); };
+  box.querySelector('#guideQ').oninput = (e) => {
+    const q = e.target.value.trim();
+    let n = 0;
+    secs.forEach((s, i) => {
+      const title = q && uiMatchWords(s.head.textContent, q), hits = s.blocks.filter(b => !b.matches('.guide-h') && uiMatchWords(b.textContent, q));
+      s.blocks.forEach(b => { b.hidden = !!q && !title && !hits.includes(b); });
+      s.head.hidden = toc.children[i].hidden = !!q && !title && !hits.length;
+      n += hits.length;
+    });
+    box.querySelector('#guideCount').textContent = !q ? '' : n ? `${fmtInt(n)} đoạn khớp` : `Không có đoạn nào chứa “${q}”. Thử từ ngắn hơn.`;
+    guide.scrollTop = 0;
+  };
+}
+/* Under each menu entry's heading: its tabs with what they answer (the menu's own descriptions), so every page can be found here. */
+function guideTabs(guide) {
+  const heads = [...guide.querySelectorAll('h3')];
+  MENU.forEach(g => g.entries.forEach(en => {
+    const head = heads.find(h => h.textContent === en.label), tabs = en.tabs.filter(([id]) => navItemVisible(id));
+    if (!head || tabs.length < 2) return;
+    head.insertAdjacentHTML('afterend', `<ul class="guide-tabs">${tabs.map(([id, , label]) => `<li><a href="#/${esc(PAGE_ROUTE[id].path)}" data-sp-close${
+      id === activeNavId ? ' aria-current="page"' : ''}>${esc(label)}</a>: ${esc(NAV_ITEMS[id].desc || NAV_ITEMS[id].title)}</li>`).join('')}</ul>`);
+  }));
+}
 async function showGuide() {
   uiPanelDialog('Hướng dẫn sử dụng', uiLoading(), '<button class="btn btn-secondary btn-sm" type="button" data-sp-close>Đóng</button>');
   const box = $('#spDialogBody .sp-dialog-body');
   try {
     guideMarkdown = guideMarkdown || (await api.home.helpGuide()).markdown;
-    box.innerHTML = `<div class="guide">${guideHtml(guideMarkdown)}</div>`;
+    box.innerHTML = `<div class="guide-wrap"><div class="guide-side"><label class="field"><span>Tìm trong hướng dẫn</span><input type="search" id="guideQ" autocomplete="off" placeholder="vd: thu hồi, RPO, ghim"></label>
+        <p class="muted-sub" id="guideCount" role="status"></p><nav class="guide-toc" aria-label="Mục lục"></nav></div><div class="guide">${guideHtml(guideMarkdown)}</div></div>`;
+    guideTabs(box.querySelector('.guide'));
+    guideSections(box);
     // each "##" section is titled like a menu entry (test_home.py keeps them in step): open the current page's one
     const route = PAGE_ROUTE[activeNavId], want = route ? route.entry.label : (NAV_ITEMS[activeNavId] || {}).label;   // pages outside MENU (Hồ sơ khoản chi) use their own label
     const hit = want && [...box.querySelectorAll('.guide-h')].find(h => h.textContent === want);
+    const tab = box.querySelector('.guide-tabs [aria-current]');
     if (hit) hit.scrollIntoView({ block: 'start' });
+    if (tab && tab.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom) tab.scrollIntoView({ block: 'center' });
   } catch (err) { box.innerHTML = uiError(err.message); }
 }
 
@@ -355,6 +438,7 @@ function routeUnknown(asked) {
   $('#pageTitle').textContent = 'Không có trang này';
   $('#pageGroup').hidden = true;
   $('#pageInfo').innerHTML = '';
+  $('#pageTools').hidden = true;
   navPlace(MENU[0], '');
   document.title = 'Không có trang này — Infra Capacity Ops Management';
   activeNavId = '';                       // any menu entry, the previous page included, navigates again
@@ -393,6 +477,14 @@ function bindNavigation() {
     }
   });
   // Back / Forward / link / `location.hash =`: popstate (ui.js) has already noted the step; here the page change is decided
+  document.addEventListener('click', (e) => {
+    const t = /** @type {Element} */ (e.target), again = /** @type {HTMLElement|null} */ (t.closest('[data-banner-retry]'));
+    if (again) $(again.dataset.bannerRetry).click();
+    else if (t.closest('[data-banner-close]')) showValidationBanner([], []);
+  });
+  window.addEventListener('ico:navigated', (/** @type {any} */ e) => {      // a result banner belongs to the page it appeared on
+    if (e.detail.from.split('?')[0] !== location.hash.split('?')[0]) showValidationBanner([], []);
+  });
   window.addEventListener('hashchange', async () => {
     const pending = takePendingVia();
     if (location.hash === uiHist.url) return;                       // our own "stay" restore
@@ -435,6 +527,7 @@ async function applyUserPrefs() {
   const theme = uiPref('theme');
   if (theme) icoTheme.set(theme);   // ui.js refreshes the toggle on its 'ico-theme' event
   if (typeof historyApplyPrefs === 'function') historyApplyPrefs();
+  redrawPins();
   ['rptAi', 'rptArchive'].forEach((id) => { const cb = document.getElementById(id); if (cb) cb.checked = uiPref(id === 'rptAi' ? 'reportAi' : 'reportArchive', false) === true; });
 }
 
@@ -466,13 +559,18 @@ async function handleLoginSubmit(e) {
   const btn = $('#btnLogin');
   const username = $('#loginUsername').value.trim();
   const password = $('#loginPassword').value;
+  const say = (text, box) => { $('#loginError').textContent = text; btn.before($('#loginError')); box.setAttribute('aria-invalid', 'true'); box.focus(); };      // next to the fields, not above the other ways to sign in
   $('#loginError').textContent = '';
+  [$('#loginUsername'), $('#loginPassword')].forEach(x => x.removeAttribute('aria-invalid'));
+  if (!username) { say('Nhập tên đăng nhập.', $('#loginUsername')); return; }
+  if (!password) { say('Nhập mật khẩu.', $('#loginPassword')); return; }
   btn.disabled = true;
   btn.textContent = 'Đang đăng nhập...';
   try {
     await finishLogin(await api.auth.login({ body: { username, password } }));
   } catch (err) {
-    $('#loginError').textContent = err.message || 'Đăng nhập thất bại.';
+    btn.disabled = false;
+    say(`${String(err.message || 'Đăng nhập thất bại').replace(/\.$/, '')}.${err.status === 401 ? ' Kiểm tra Caps Lock và bộ gõ tiếng Việt; quên mật khẩu thì nhờ quản trị viên ICO đặt lại.' : ''}`, $('#loginPassword'));
   } finally {
     btn.disabled = false;
     btn.textContent = 'Đăng nhập';
@@ -690,6 +788,21 @@ async function persistImportIfReady() {
 }
 
 /* ---------- Bootstrap ---------- */
+/* Saved thresholds (API) → the policy in use and the boxes of Cài đặt → Tiêu chí & ngưỡng. */
+function applyPolicy(policy) {
+  appState.policy.idleDays = policy.idle_days ?? policy.idleDays ?? appState.policy.idleDays;
+  appState.policy.cpuOvercommitMax = policy.cpu_overcommit_max ?? policy.cpuOvercommitMax ?? appState.policy.cpuOvercommitMax;
+  appState.policy.ramOvercommitMax = policy.ram_overcommit_max ?? policy.ramOvercommitMax ?? appState.policy.ramOvercommitMax;
+  appState.policy.htFactor = policy.ht_factor ?? policy.htFactor ?? appState.policy.htFactor;
+  if (policy.include_storage !== undefined || policy.includeStorage !== undefined) {
+    appState.policy.includeStorage = !!(policy.include_storage ?? policy.includeStorage);
+  }
+  $('#idleThresholdInput').value = appState.policy.idleDays;
+  $('#cpuOvercommitInput').value = appState.policy.cpuOvercommitMax;
+  $('#ramOvercommitInput').value = appState.policy.ramOvercommitMax;
+  $('#htFactorInput').value = appState.policy.htFactor;
+}
+
 async function initAppData() {
   applyInitialRoute();
   lastCountedPage = '';                                  // a new session (also after logging in again) counts its first page
@@ -701,19 +814,7 @@ async function initAppData() {
   if (typeof homeRefreshBadges === 'function') homeRefreshBadges();   // menu counts (MASTER.md §6)
   try {
     const policy = await api.settings.getCurrentThresholds();
-    if (policy) {
-      appState.policy.idleDays = policy.idle_days ?? policy.idleDays ?? appState.policy.idleDays;
-      appState.policy.cpuOvercommitMax = policy.cpu_overcommit_max ?? policy.cpuOvercommitMax ?? appState.policy.cpuOvercommitMax;
-      appState.policy.ramOvercommitMax = policy.ram_overcommit_max ?? policy.ramOvercommitMax ?? appState.policy.ramOvercommitMax;
-      appState.policy.htFactor = policy.ht_factor ?? policy.htFactor ?? appState.policy.htFactor;
-      if (policy.include_storage !== undefined || policy.includeStorage !== undefined) {
-        appState.policy.includeStorage = !!(policy.include_storage ?? policy.includeStorage);
-      }
-      $('#idleThresholdInput').value = appState.policy.idleDays;
-      $('#cpuOvercommitInput').value = appState.policy.cpuOvercommitMax;
-      $('#ramOvercommitInput').value = appState.policy.ramOvercommitMax;
-      $('#htFactorInput').value = appState.policy.htFactor;
-    }
+    if (policy) applyPolicy(policy);
   } catch (err) {
     // Server unreachable — fall back to the last locally chosen criteria.
     try { const v = localStorage.getItem('vco.includeStorage'); if (v !== null) appState.policy.includeStorage = v === '1'; } catch (e) { /* ignore */ }
@@ -739,6 +840,7 @@ function bindTopBarInteractions() {
   if (planQuick) planQuick.addEventListener('click', e => handleExportPdf('planning', e.currentTarget));
   const licSummary = $('#btnExportPdfLicSummary');
   if (licSummary) licSummary.addEventListener('click', e => handleExportLicSummaryPdf(e.currentTarget));
+  $('#btnResetThresholds').addEventListener('click', handleResetThresholds);
   const saveThr = $('#btnSaveThresholds');
   if (saveThr) saveThr.addEventListener('click', handleSaveThresholds);
   Object.keys(THRESHOLD_LIMITS).forEach(id => $(`#${id}`).addEventListener('change', handleThresholdInput));
@@ -786,7 +888,7 @@ function renderSourceMeta(runMeta) {
   const oldest = times.length ? new Date(Math.min(...times)) : null;      // the stalest source is the one that matters
   const short = d => uiDateTime(d, 'short');
   const summary = oldest
-    ? `Dữ liệu cập nhật ${short(oldest)}${runMeta.length > 1 ? ` · ${runMeta.length} nguồn` : ` · ${name(runMeta[0])}`}`
+    ? `Dữ liệu cập nhật ${short(oldest)}${runMeta.length > 1 ? ` · ${runMeta.length} nguồn kiểm kê` : ` · ${name(runMeta[0])}`}`
     : 'Dữ liệu: chưa rõ giờ cập nhật';
   const detail = runMeta.map(r => `${name(r)} (${when(r) ? uiDateTime(when(r)) : 'chưa rõ giờ'})`).join(', ');
   banner.classList.add('show', 'info');

@@ -360,7 +360,7 @@ def _findings_for(hosts, vms, policy, entity: str) -> List[Dict[str, Any]]:
     if hit is None or hit[0] is not hosts or hit[1] != pkey:
         idx: Dict[str, List[Dict[str, Any]]] = {}
         for f in capacity.assign_finding_codes(capacity.build_compliance_findings(hosts, vms, policy)):
-            idx.setdefault(f.get("entity"), []).append({"code": f.get("code"), "severity": f["severity"], "typeLabel": f["typeLabel"],
+            idx.setdefault(f.get("entity"), []).append({"code": f.get("code"), "severity": f["severity"], "level": f.get("level"), "typeLabel": f["typeLabel"],
                                                         "metric": f.get("metric"), "recommendation": f.get("recommendation")})
         hit = (hosts, pkey, idx)
         with _lock:

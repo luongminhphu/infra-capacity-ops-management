@@ -176,7 +176,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
                 return round(d) if d <= metrics.MAX_FORECAST_DAYS else None
             d_lo, d_hi = days(used_hi), days(used_lo)
             pct_hi = used_hi / tot * 100 if tot else None
-            st, why = analysis.storage_level(pct_hi, d_lo, row.get("state"), th)
+            st, why = analysis.storage_level(pct_hi, d_lo, row.get("state"), th, hwm=hwm * 100)
             item["selected"] = {"logicTB": _r(sel), "logicSharePct": _r(share * 100, 1), "physicalLowTB": _r(low), "physicalHighTB": _r(high),
                                 "usedReductionPctLow": _r(low / used * 100, 1) if used else None, "usedReductionPctHigh": _r(high / used * 100, 1) if used else None}
             item["toBe"] = {"logicTB": _r(logic_all - sel), "usedLowTB": _r(used_lo), "usedHighTB": _r(used_hi),

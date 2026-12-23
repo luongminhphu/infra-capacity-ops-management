@@ -277,8 +277,8 @@ function roDetailHtml(d) {
     { label: 'Chưa xác nhận', value: uiNumber(pr.unconfirmed), status: pr.unconfirmed ? { cls: 'warn', text: UI_LEVELS.warn[1] } : undefined },
     { label: 'Bỏ qua', value: uiNumber(pr.skipped) }, { label: 'Lỗi', value: uiNumber(pr.failed), status: pr.failed ? { cls: 'bad', text: UI_LEVELS.bad[1] } : undefined }]);
   return `${uiDetailHead(esc(p.title), esc(`${RO_SCOPES[p.scope] || p.scope} · tạo ${uiDateTime(p.createdAt, 'short')}${p.createdBy ? ` bởi ${p.createdBy}` : ''}`), uiTag(RO_STATUS[p.status] || p.status))}
-    ${uiDetailActions(`<button class="btn btn-secondary btn-sm" type="button" data-ro-export="pdf"><i data-lucide="file-text"></i>PDF</button>
-      <button class="btn btn-secondary btn-sm" type="button" data-ro-export="xlsx"><i data-lucide="sheet"></i>Excel</button>
+    ${uiDetailActions(`<button class="btn btn-secondary btn-sm" type="button" data-ro-export="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-ro-export="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
       ${admin && !closed ? '<button class="btn btn-secondary btn-sm" type="button" data-ro-close>Đóng kế hoạch</button>' : ''}
       ${admin ? '<button class="btn btn-danger btn-sm" type="button" data-ro-delete>Xoá</button>' : ''}`)}
     ${roNote(d.vlcmNote)}${kpi}${d.items.length ? roGridHtml(d.items, byWave) : ''}

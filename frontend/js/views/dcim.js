@@ -24,7 +24,7 @@ async function dcimMount(sel, withAssets, render) {
 }
 
 /* ---------- Tổng quan ---------- */
-async function renderDcimView() { await dcimMount('#dcimMount', true, dcimOverview); }
+function renderDcimView() { return dcimMount('#dcimMount', true, dcimOverview); }
 
 function dcimOverview(mount) {
   if (dcimState.error) { mount.innerHTML = uiError(dcimState.error, 'data-dcim-reload'); return; }
@@ -41,22 +41,21 @@ function dcimOverview(mount) {
     s.hwNone && [`${fmtInt(s.hwNone)} thiết bị chưa ghép bảo hành phần cứng với Opex`, navLink('dc-assets', 'inline-link', 'Mở Thiết bị')],
   ].filter(Boolean);
   const points = [
-    k.high && [d.worst, `${fmtInt(k.high)} tủ cần chú ý vì U hoặc công suất, nặng nhất ${uiLevelText(d.worst)}.`],
+    k.high && [d.worst, `${fmtInt(k.high)} tủ từ mức THEO DÕI trở lên về U hoặc công suất, nặng nhất ${uiLevelText(d.worst)}.`],
     k.hwFaults && [d.hwWorst, `${fmtInt(k.hwFaults)} máy trên tủ lỗi phần cứng theo Dell OME.`],
     s.ge5 && [uiAgedStatus(s).cls, `${fmtInt(s.ge5)} thiết bị dùng từ ${limit} năm, ${fmtInt(s.crit)} không còn bảo hành phần cứng.`],
     s.warn && ['warn', `${fmtInt(s.warn)} thiết bị sắp đủ ${limit} năm hoặc sắp hết bảo hành / license.`],
-    s.noData && ['warn', `${fmtInt(s.noData)} thiết bị chưa có ngày đưa vào dùng — chưa đánh giá được vòng đời.`],      // same note as the Thiết bị verdict
+    s.noData && ['warn', `${fmtInt(s.noData)} thiết bị chưa có ngày đưa vào dùng, nên chưa đánh giá được vòng đời.`],      // same note as the Thiết bị verdict
   ].filter(Boolean).sort((a, b) => uiLevelCmp(a[0], b[0])).map(p => p[1]);      // worst first: it is the sentence, the rest are points
   const empty = !k.racks && !s.total, lead = level === 'ok' ? null : points.shift();
   const verdict = uiVerdict(empty ? 'na' : level, `${fmtInt(k.racks)} tủ · ${fmtInt(s.total)} thiết bị đang dùng · mọi site`,
     empty ? 'Chưa có tủ hay thiết bị nào.' : lead || 'Tủ, phần cứng và vòng đời thiết bị đều trong ngưỡng.', points, 'Kết luận trung tâm dữ liệu');
   const kpis = uiKpiStrip([
-    { label: 'U đã dùng', valueHtml: `${fmtInt(k.usedU)}<small>/ ${fmtInt(k.totalU)} U</small>`, subHtml: `${fmtInt(k.freeU)} U trống · ${fmtInt(k.strandedU)} U kẹt điện` },
+    { label: 'U đã dùng', valueHtml: `${fmtInt(k.usedU)}<small>/ ${fmtInt(k.totalU)} U</small>`, subHtml: `${fmtInt(k.freeU)} U trống · ${fmtInt(k.strandedU)} U còn nhưng hết điện` },
     { label: 'Công suất', tip: 'Tổng công suất thiết bị trên mọi tủ: khai tay, không thì số đo qua Dell OME.', valueHtml: `${fmtInt(k.totalW)}<small>W</small>`,
       subHtml: k.powerMissing ? `Thiếu số của ${fmtInt(k.powerMissing)} thiết bị: số thật cao hơn` : 'Đủ số mọi thiết bị' },
     { label: 'Nhiệt toả ra', valueHtml: `${fmtInt(k.btuH)}<small>BTU/h</small>`, subHtml: k.powerMissing ? 'Thiếu số như công suất' : 'Từ tổng công suất' },
-    { label: `Dùng từ ${limit} năm`, valueHtml: `${fmtInt(s.ge5)}<small>thiết bị</small>`, subHtml: `${fmtInt(s.crit)} không còn bảo hành phần cứng`,
-      status: uiAgedStatus(s) },
+    uiAgedCell(s, limit),
     { label: 'Bảo hành phần cứng', valueHtml: `${fmtInt(s.hwExpired)}<small>hết hạn</small>`, subHtml: `${fmtInt(s.hwNone)} chưa ghép Opex · ${fmtInt(s.hwActive)} còn hạn` },
     { label: 'Máy lỗi phần cứng trên tủ', tip: 'Máy đã đặt vào tủ mà Dell OME báo linh kiện hỏng, ổ đĩa dự báo hỏng hoặc trạng thái CẢNH BÁO trở lên. Mọi máy OME xem ở tab Máy chủ.',
       valueHtml: `${fmtInt(k.hwFaults)}<small>máy</small>`, subHtml: navLink('hardware', 'inline-link', 'Mở Máy chủ'), status: k.hwFaults ? { cls: d.hwWorst, text: UI_LEVELS[d.hwWorst][1] } : null },

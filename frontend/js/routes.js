@@ -51,7 +51,7 @@ const PAGES = [
     { id: 'security-access', admin: true, view: 'vcaccess', icon: 'key-round', label: 'Quyền quản trị vCenter', title: 'Bảo mật & tuân thủ — quyền quản trị vCenter',
       desc: 'Ai có quyền quản trị trên từng vCenter (role, phạm vi, lan xuống), tài khoản ICO có thừa quyền không, xác nhận định kỳ từng quyền (admin).', scope: [] },
     { id: 'infra-endpoint', view: 'endpoint', icon: 'shield-check', label: 'Bảo vệ endpoint', title: 'Bảo mật & tuân thủ — bảo vệ endpoint',
-      desc: 'Sophos Central: VM máy chủ có / thiếu agent, sức khoẻ agent, tamper protection, cảnh báo mã độc 30 ngày.', scope: ['owner'] },
+      desc: 'Sophos Central: VM máy chủ có / thiếu agent, sức khoẻ agent, chống gỡ agent, cảnh báo mã độc 30 ngày.', scope: ['owner'] },
     { id: 'ops-conform', view: 'conform', icon: 'shield-check', label: 'Agent tiêu chuẩn', title: 'Bảo mật & tuân thủ — agent tiêu chuẩn',
       desc: 'VM đã cài đủ agent tiêu chuẩn (HSOC, Sophos, Patch Manager, SDP) hay còn thiếu, kèm miễn trừ có thời hạn.', scope: ['owner'] },
     { id: 'conform-ransomware', view: 'ransomware', icon: 'shield-alert', label: 'Sẵn sàng ransomware', title: 'Bảo mật & tuân thủ — sẵn sàng ransomware',
@@ -279,7 +279,7 @@ const PATH_ALIASES = {
   'assets/dc': 'dc-assets', 'assets/racks': 'assets-racks', 'health/servers': 'hardware',
 };
 
-const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]; if (typeof fn === 'function') fn(...args); };
+const callIf = (name, ...args) => { const fn = /** @type {any} */ (window)[name]; if (typeof fn === 'function') return fn(...args); console.error(`No page renderer window.${name}`); };
 
 /* Lazy modules: scripts fetched the first time a page of the module is opened (or a function of it is
    needed — uiRequire('spend').then(...)). Their fingerprints (?h=) come with this script's tag (main.py _index_page);

@@ -34,7 +34,7 @@ function solTrackDirty(state, mount, barSel, onChange) {
 }
 async function solMayLeave(state) {
   if (!state.dirty) return true;
-  return uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true });
+  return uiConfirmDiscard();
 }
 uiRegisterUnsaved(() => solState.dirty || scState.dirty, () => { solState.dirty = false; scState.dirty = false; });
 // Back to a list address (no "?"): the router keeps the page, so the page itself drops the open record.
@@ -159,7 +159,7 @@ function solRenderDetail() {
         <div class="panel-title" role="heading" aria-level="2">${esc(q.title)}</div>
         <p class="panel-sub">${esc([q.layoutLabel, q.fileName].filter(Boolean).join(' · '))}</p></div>
         <div class="panel-toolbar">
-          <button class="btn btn-ghost btn-sm" type="button" data-sol-dl="export.xlsx"><i data-lucide="file-spreadsheet"></i>Excel chuẩn</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-sol-dl="export.xlsx"><i data-lucide="file-spreadsheet"></i>Excel chuẩn</button>
           <button class="btn btn-ghost btn-sm" type="button" data-sol-dl="report.pdf"><i data-lucide="file-text"></i>PDF tóm tắt</button>
         </div></div>
       ${uiVerdictBand(tone, meta, esc(headline),
@@ -167,7 +167,7 @@ function solRenderDetail() {
       <div class="kpi-strip-wrap">${uiKpiStrip([
         { label: 'Tổng báo giá', value: uiMoney(q.total, cur), sub: q.statedTotal === null ? 'chưa VAT · file không ghi tổng' : `chưa VAT · hãng ghi ${uiMoney(q.statedTotal, cur)}` },
         { label: 'Cấu hình', value: uiNumber(q.configs.length), sub: `${uiNumber(q.configs.reduce((s, c) => s + c.qty, 0))} thiết bị / gói` },
-        ...q.byClass.slice(0, 3).map(x => ({ label: x.label, value: uiMoney(x.amount, cur), sub: `${uiNumber(q.total ? x.amount / q.total * 100 : 0, 1)}% tổng` })),
+        ...q.byClass.slice(0, 3).map(x => ({ label: x.label, value: uiMoney(x.amount, cur), sub: `${uiNumber(q.total ? x.amount / q.total * 100 : 0, 1)}\u00a0% tổng` })),
       ])}</div>
       <form id="solHead" class="settings-form sol-head" novalidate>
         ${f('title', 'Tên báo giá', q.title, ' maxlength="200" required')}${f('vendor', 'Hãng', q.vendor, ' maxlength="60"')}
@@ -204,7 +204,7 @@ function solConfigCard(c, q, ro) {
       <th>Loại chi phí</th><th class="num">Số tháng</th></tr></thead><tbody>
       ${shown.map(it => `<tr data-sol-line="${it.id}"${it.isModel ? ' class="bom-model"' : ''}>
         <td>${esc(it.pn)}</td><td class="wrap">${esc(it.desc)}</td><td class="num">${uiNumber(it.qty, 3)}</td>
-        ${list ? `<td class="num">${solAmount(it.listPrice, cur)}</td><td class="num">${it.discountPct === null ? '—' : `${uiNumber(it.discountPct, 1)}%`}</td>` : ''}
+        ${list ? `<td class="num">${solAmount(it.listPrice, cur)}</td><td class="num">${it.discountPct === null ? '—' : `${uiNumber(it.discountPct, 1)}\u00a0%`}</td>` : ''}
         <td class="num">${solAmount(it.price, cur)}</td><td class="num">${solAmount(it.total, cur)}</td>
         <td><select name="costClass" aria-label="Loại chi phí — ${esc(it.pn || it.desc.slice(0, 40))}"${ro}>${opt(q.costClasses, it.costClass)}</select></td>
         <td class="num"><input name="termMonths" type="number" min="1" max="120" inputmode="numeric" value="${esc(it.termMonths ?? '')}" aria-label="Số tháng — ${esc(it.pn || it.desc.slice(0, 40))}"${ro}></td></tr>`).join('')}
@@ -336,7 +336,7 @@ async function renderSolCasesView() {
   solListRows(mount, 'data-sc-open', SOL_CASES);
 }
 
-function scPct(v) { return v === null || v === undefined ? '—' : `${uiNumber(v, 1)}%`; }
+function scPct(v) { return v === null || v === undefined ? '—' : `${uiNumber(v, 1)}\u00a0%`; }
 const scVnd = (v) => (v === null || v === undefined ? '—' : uiMoney(v, 'VND'));
 const scTy = (v) => (Math.abs(v) >= 1e9 ? `${uiNumber(Math.abs(v) / 1e9, 2)} tỷ` : `${uiNumber(Math.abs(v) / 1e6, 1)} tr`);
 /* Year the option needs more hosts; 0 = already short today. */
@@ -358,7 +358,7 @@ function scRenderDetail() {
         <p class="panel-sub">${esc([c.customer, `${uiNumber(c.demand.vmCount)} VM`, `${years} năm`].filter(Boolean).join(' · '))}</p></div>
         <div class="panel-toolbar">
           <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.pdf"><i data-lucide="file-text"></i>PDF so sánh &amp; TCO</button>
-          <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.xlsx"><i data-lucide="file-spreadsheet"></i>Excel</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-sc-dl="report.xlsx"><i data-lucide="file-spreadsheet"></i>Xuất Excel</button>
         </div></div>
       ${uiVerdictBand(tone, `${uiPill(tone, SC_LEVEL[tone])}<span>${uiNumber(cmp.able)} / ${uiNumber(cmp.total)} phương án đủ cả ${uiNumber(years)} năm</span>`, esc(headline),
         `${cmp.detail ? `<p class="verdict-decision">${esc(cmp.detail)}</p>` : ''}${c.options.length ? `<ul class="verdict-points">${c.options.map(o => `<li><b>${esc(o.label)}${o.name ? ` · ${esc(o.name)}` : ''}</b>: ${esc(o.verdict)}</li>`).join('')}</ul>` : ''}`,
@@ -402,7 +402,7 @@ function scDemand(c, ro) {
         <th>Ghi chú</th>${ro ? '' : '<th></th>'}</tr></thead><tbody id="scVms">${c.vms.map(v => scVmRow(v, ro)).join('')}</tbody></table></div>
       ${ro ? '' : `<div class="qt-table-tools"><button class="btn btn-ghost btn-sm" type="button" id="scVmAdd"><i data-lucide="plus"></i>Thêm dòng</button></div>
         ${uiDropzone('scVmFile', 'Tải danh sách VM (.xlsx / .csv)', 'Thay toàn bộ danh sách ở trên sau khi đọc.', '.xlsx,.csv')}`}
-      <details class="lic-scope sc-params"><summary><span>Giả định sizing</span><span class="muted-sub">${esc(`Overcommit vCPU ${uiNumber(c.params.cpu_ratio, 1)}:1 · HT ×${uiNumber(c.params.ht_factor, 1)} · dùng tối đa ${uiNumber(c.params.max_util_pct)}% · N+${uiNumber(c.params.redundancy)} · tăng ${uiNumber(c.params.annual_growth_pct)}% / năm`)}</span></summary>
+      <details class="lic-scope sc-params"><summary><span>Giả định sizing</span><span class="muted-sub">${esc(`Overcommit vCPU ${uiNumber(c.params.cpu_ratio, 1)}:1 · HT ×${uiNumber(c.params.ht_factor, 1)} · dùng tối đa ${uiNumber(c.params.max_util_pct)}\u00a0% · N+${uiNumber(c.params.redundancy)} · tăng ${uiNumber(c.params.annual_growth_pct)}\u00a0% / năm`)}</span></summary>
         <form id="scParams" class="settings-form sc-param-grid" novalidate>
           ${SC_PARAMS.map(([k, l, , , int]) => `<label class="field"><span>${esc(l)}</span><input name="${k}" type="number" step="${int ? 1 : 'any'}" value="${esc(c.params[k])}"${ro}></label>`).join('')}
           <label class="field"><span>Kỳ đánh giá (năm)</span><select name="tco_years"${ro}>${[3, 5].map(y => `<option value="${y}"${y === c.params.tco_years ? ' selected' : ''}>${y} năm</option>`).join('')}</select></label>
@@ -455,7 +455,7 @@ function scOptionCard(o, c, ro) {
       <tr><th scope="row">Số host</th><td>${scHosts(k, o)} · cần ${uiNumber(k.hostsNeeded)} (N+${o.redundancy}, giới hạn bởi ${esc(k.binding)})</td></tr>
       <tr><th scope="row">Mức dùng</th><td>CPU ${scPct(k.cpuPct)} · RAM ${scPct(k.ramPct)}</td></tr>
       <tr><th scope="row">Mất ${uiNumber(o.redundancy)} host</th><td>${k.failure.ok ? 'Gánh được' : 'Không gánh được'}: CPU ${scPct(k.failure.cpuPct)} · RAM ${scPct(k.failure.ramPct)} trên ${uiNumber(k.failure.hostsLeft)} host còn lại</td></tr>
-      <tr><th scope="row">Tăng trưởng ${uiNumber(o.growth, 1)}% / năm</th><td>${k.expandYear === null ? `Đủ tới hết năm thứ ${uiNumber(k.projection ? k.projection.years : 0)}` : k.expandYear === 0 ? 'Thiếu ngay hiện tại' : `Cần thêm host từ năm thứ ${uiNumber(k.expandYear)}`}
+      <tr><th scope="row">Tăng trưởng ${uiNumber(o.growth, 1)}\u00a0% / năm</th><td>${k.expandYear === null ? `Đủ tới hết năm thứ ${uiNumber(k.projection ? k.projection.years : 0)}` : k.expandYear === 0 ? 'Thiếu ngay hiện tại' : `Cần thêm host từ năm thứ ${uiNumber(k.expandYear)}`}
         ${k.projection ? `<span class="muted-sub"> · host cần theo năm: ${k.projection.points.map(p => uiNumber(p.hosts)).join(' → ')}</span>` : ''}</td></tr>
       ${st ? `<tr><th scope="row">Storage</th><td>cần ${uiNumber(st.neededGB / 1000, 1)} TB · ${st.haveGB ? `có ${uiNumber(st.haveGB / 1000, 1)} TB${st.ok === false ? ' — thiếu' : ''}`
         : st.mode === 'local' ? 'báo giá không ghi ổ đĩa host' : `chưa nhập dung lượng dùng được${st.rawGB ? ` (báo giá: thô ${uiNumber(st.rawGB / 1000, 1)} TB)` : ''}`}</td></tr>` : ''}

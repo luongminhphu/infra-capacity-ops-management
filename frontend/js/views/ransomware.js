@@ -8,7 +8,7 @@ const rwState = { dseq: 0, data: null, error: null, key: '', at: 0, q: '', sel: 
 const RW_REUSE_MS = 60000;      // the list is reused for the detail and for the way back, for this long and the same owner filter
 const RW_SOURCES = { backup: 'NetBackup', sophos: 'Sophos Central', pmp: 'Patch Manager Plus', baseline: 'Cấu hình host (vCenter)' };
 const RW_NO_DATA = 'Chưa đủ dữ liệu';
-const RW_FILES = '<button class="btn btn-secondary btn-sm" type="button" data-rw-report="pdf"><i data-lucide="file-text"></i>PDF</button><button class="btn btn-secondary btn-sm" type="button" data-rw-report="xlsx"><i data-lucide="sheet"></i>Excel</button>';
+const RW_FILES = '<button class="btn btn-secondary btn-sm" type="button" data-rw-report="pdf"><i data-lucide="file-text"></i>Xuất PDF</button><button class="btn btn-secondary btn-sm" type="button" data-rw-report="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>';
 
 const rwScore = (x) => (x == null ? '' : uiNumber(x, 1));
 const rwGroup = (s, key) => s.groups.find(g => g.key === key) || {};
@@ -19,7 +19,7 @@ const rwCover = (s) => `Đo được ${uiNumber(s.coverage.measured)} / ${uiNumb
 function rwTopReason(s) {
   if (s.unmeasured.length) return `${s.unmeasured[0].label}: ${s.unmeasured[0].reason || 'chưa đo được'}`;
   const weak = s.components.filter(c => c.state === 'measured' && c.p < 1).sort((a, b) => a.p - b.p)[0];
-  return weak ? `${weak.label}: ${uiNumber(weak.p * 100, 0)} % đạt` : UI_DASH;
+  return weak ? `${weak.label}: ${uiNumber(weak.p * 100, 0)}\u00a0% đạt` : UI_DASH;
 }
 
 
@@ -123,7 +123,7 @@ async function rwOpen(key, open, focus) {
 
 /* ---------------- detail ---------------- */
 function rwStateHtml(c) {
-  if (c.state === 'measured') return `${uiNumber(c.p * 100, 0)} % đạt`;
+  if (c.state === 'measured') return `${uiNumber(c.p * 100, 0)}\u00a0% đạt`;
   return `${uiTag(c.state === 'na' ? 'Không áp dụng' : 'Chưa đo được')} <span class="muted-sub">${esc(c.reason || '')}</span>`;
 }
 

@@ -9,9 +9,9 @@ function sizingDefaultReport() {
 const SZ_QUICK = [
   ['cpu_ratio', 'Tỷ lệ chia sẻ CPU (vCPU / thread)', 1, 8, 0.5, v => `${v}`],
   ['ram_ratio', 'Tỷ lệ chia sẻ RAM', 1, 2, 0.1, v => `${v} : 1`],
-  ['max_util_pct', 'Mức dùng tối đa mỗi host', 50, 95, 5, v => `${v}%`],
-  ['growth_pct', 'Dự phòng tăng trưởng', 0, 100, 5, v => `+${v}%`],
-  ['annual_growth_pct', 'Tăng trưởng hằng năm (dự báo)', 0, 50, 5, v => `${v}%/năm`],
+  ['max_util_pct', 'Mức dùng tối đa mỗi host', 50, 95, 5, v => `${v}\u00a0%`],
+  ['growth_pct', 'Dự phòng tăng trưởng', 0, 100, 5, v => `+${v}\u00a0%`],
+  ['annual_growth_pct', 'Tăng trưởng hằng năm (dự báo)', 0, 50, 5, v => `${v}\u00a0%/năm`],
 ];
 const SZ_SECTIONS = [
   ['scope', 'Phạm vi & dữ liệu đầu vào'], ['demand', 'Nhu cầu tài nguyên'], ['options', 'So sánh phương án'],

@@ -324,7 +324,7 @@ def test_cluster_groups_match_js():
     assert [(r["name"], r["vcenterKey"], r["label"], r["hosts"], r["vms"]) for r in js_rows] == \
         [(r["name"], r["vcenterKey"], r["label"], r["hosts"], r["vms"]) for r in py_rows]
     assert [(g["name"], g["vcenterKey"]) for g in js_groups] == [(n, vc) for vc, n, _h, _v in capacity.cluster_groups(hosts, vms)]
-    shape = lambda f: (f["type"], f["severity"], f["entity"], f["cluster"], f.get("vcenterKey") or "", f.get("ip") or "")  # noqa: E731
+    shape = lambda f: (f["type"], f["severity"], f.get("level"), f["entity"], f["cluster"], f.get("vcenterKey") or "", f.get("ip") or "")  # noqa: E731
     assert [shape(f) for f in js_findings] == [shape(f) for f in py_findings]
     assert js_codes == [f["code"] for f in py_findings]
     assert any(f["type"] == "overcommit_cpu" and f["vcenterKey"] == "vc1" for f in js_findings)

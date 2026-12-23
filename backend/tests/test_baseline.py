@@ -28,9 +28,9 @@ def _codes(res):
 
 
 @pytest.mark.parametrize("rule,bad,detail", [
-    ("esxi_ssh", {"sshRunning": True, "sshPolicy": "on"}, "đang chạy, khởi động: on"),
-    ("esxi_ssh", {"sshRunning": False, "sshPolicy": "on"}, "đang tắt, khởi động: on"),      # starts with the host
-    ("esxi_shell", {"shellRunning": True}, "đang chạy, khởi động: off"),
+    ("esxi_ssh", {"sshRunning": True, "sshPolicy": "on"}, "đang chạy, khởi động: tự bật"),
+    ("esxi_ssh", {"sshRunning": False, "sshPolicy": "on"}, "đang tắt, khởi động: tự bật"),      # starts with the host
+    ("esxi_shell", {"shellRunning": True}, "đang chạy, khởi động: không tự bật"),
     ("lockdown", {"lockdown": "lockdownDisabled"}, "tắt"),
     ("ntp", {"ntpServers": []}, "0 server, ntpd chạy"),
     ("ntp", {"ntpRunning": False}, "1 server, ntpd không chạy"),

@@ -65,11 +65,12 @@ def ci_timeline(ci_id: int, user: User = Depends(get_current_user), db: Session 
     from ..shared.levels import worst
     svc.get_ci(db, user, ci_id)
     hidden = events._hidden_sources(db)
-    open_levels = [lv for lv, src in db.query(OpsEventOpen.level, OpsEventOpen.source).filter(OpsEventOpen.ci_id == ci_id)
-                   if src not in hidden]
-    # openWorst: the card's own status must not read AN TOÀN while one of its events is still open
-    return {"items": events.ci_timeline(db, ci_id), "openWorst": worst(*open_levels) if open_levels else None,
-            "openCount": len(open_levels)}
+    rows = [r for r in db.query(OpsEventOpen.level, OpsEventOpen.source, OpsEventOpen.title).filter(OpsEventOpen.ci_id == ci_id)
+            .order_by(OpsEventOpen.opened_at.desc()) if r.source not in hidden]
+    top = worst(*(r.level for r in rows)) if rows else None
+    # openWorst / openTitle: the card's own status must not read AN TOÀN while one of its events is still open, and names the worst one
+    return {"items": events.ci_timeline(db, ci_id), "openWorst": top,
+            "openTitle": next((r.title for r in rows if r.level == top), None), "openCount": len(rows)}
 
 
 @router.get("/{ci_id}/changes", summary="Nhật ký thay đổi của một CI, mới nhất trước")

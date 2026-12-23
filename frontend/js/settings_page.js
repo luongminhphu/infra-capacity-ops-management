@@ -48,8 +48,13 @@ const THRESHOLD_LIMITS = {
 };
 /* Checks every threshold field ("1,5" reads as 1.5), marks the bad ones and returns their messages. */
 function checkThresholds() {
-  return Object.entries(THRESHOLD_LIMITS).map(([id, [min, max, int, label]]) => uiRangeError($(`#${id}`), min, max, label, int))
-    .filter(Boolean);
+  return Object.entries(THRESHOLD_LIMITS).map(([id, [min, max, int, label]]) => {
+    const el = $(`#${id}`), msg = uiRangeError(el, min, max, label, int);
+    el.parentElement.querySelector('.field-error')?.remove();
+    if (msg) el.insertAdjacentHTML('afterend', `<small class="field-error" id="${id}Err">${esc(msg)}.</small>`);
+    el.setAttribute('aria-describedby', msg ? `${id}Err thresholdStatus` : 'thresholdStatus');
+    return msg;
+  }).filter(Boolean);
 }
 const thresholdSummary = () => `CPU ${uiNumber(appState.policy.cpuOvercommitMax, 2)} · HT ${uiNumber(appState.policy.htFactor, 2)} · RAM ${
   uiNumber(appState.policy.ramOvercommitMax, 2)} · VM idle ${uiNumber(appState.policy.idleDays)} ngày`;
@@ -57,17 +62,30 @@ const thresholdSummary = () => `CPU ${uiNumber(appState.policy.cpuOvercommitMax,
 /* A field changed: apply on screen only when every value is valid, and say it is not saved yet. */
 function handleThresholdInput() {
   const bad = checkThresholds();
-  if (bad.length) { setThresholdStatus(`Chưa áp dụng: ${bad.join('; ')}.`, 'error'); return; }
+  if (bad.length) { setThresholdStatus('Chưa áp dụng: sửa ô báo đỏ ở trên.', 'error'); return; }
   rebuildFromRaw();
   refreshAll();
   setThresholdStatus(uiIsAdmin() ? `Chưa lưu: ${thresholdSummary()} đang áp dụng trên màn hình của bạn. Bấm Lưu ngưỡng để dùng cho toàn hệ thống.`
     : `${ADMIN_ONLY_NOTE} Ngưỡng nhập ở đây chỉ áp dụng trên màn hình của bạn.`, null);
 }
 
+/* A valid trial value stays on this screen by design; a refused one would vanish without a word: ask before leaving. */
+uiRegisterUnsaved(() => !!$('#thresholdFields .field-error'), () => { if ($('#thresholdFields .field-error')) handleResetThresholds(); });
+
+/* Back to the system-wide values: drops what was only tried on this screen. */
+async function handleResetThresholds() {
+  try { const saved = await api.settings.getCurrentThresholds(); if (saved) applyPolicy(saved); }
+  catch (err) { setThresholdStatus(`Chưa đọc được ngưỡng đã lưu: ${err.message}`, 'error'); return; }
+  checkThresholds();
+  rebuildFromRaw();
+  refreshAll();
+  setThresholdStatus(`Đang dùng ngưỡng đã lưu: ${thresholdSummary()}.`, 'ok');
+}
+
 async function handleSaveThresholds(e) {
   const btn = e.currentTarget;
   const bad = checkThresholds();
-  if (bad.length) { setThresholdStatus(`Chưa lưu: ${bad.join('; ')}.`, 'error'); return; }
+  if (bad.length) { setThresholdStatus('Chưa lưu: sửa ô báo đỏ ở trên.', 'error'); return; }
   rebuildFromRaw(); // normalises the inputs into appState.policy
   refreshAll();
   // system-wide: every dashboard, alert and PDF moves with it
@@ -204,8 +222,10 @@ function exportPdfReport(view, vcenter, types, clusters, hosts, includeStorage, 
 }
 
 function getPlanningParams() {
-  const growthRaw = ($('#planGrowth').value || '').split(',').map(s => parseFloat(s.trim())).filter(n => isFinite(n) && n >= 0);
-  if (!growthRaw.length) throw new Error('Tăng trưởng %/quý không hợp lệ (ví dụ: 5,10,20).');
+  const box = $('#planGrowth'), growthRaw = box.value.split(',').map(s => s.trim() === '' ? NaN : Number(s));
+  const badGrowth = growthRaw.length > 3 || growthRaw.some(n => !isFinite(n) || n < 0 || n > 100);      // every part must be a number: "5,abc" is not read as 5
+  box.setAttribute('aria-invalid', String(badGrowth));
+  if (badGrowth) { box.focus(); throw new Error('Tăng trưởng %/quý: nhập 1–3 số từ 0 đến 100, cách nhau bằng dấu phẩy (ví dụ 5,10,20).'); }
   const num = (sel) => { const v = parseFloat($(sel).value); return isFinite(v) ? v : null; };
   return {
     horizon: $('#planHorizon').value,
@@ -258,22 +278,23 @@ async function handleSyncNow() {
   const btn = $('#btnSyncNow');
   const originalLabel = btn.innerHTML;
   btn.disabled = true;
-  btn.textContent = 'Đang đồng bộ...';
+  const all = currentVcenterFilter === 'all' || currentVcenterFilter === 'import', n = ((sourceStatusCache || {}).items || []).length;
+  btn.textContent = all && n ? `Đang đồng bộ ${fmtInt(n)} nguồn…` : 'Đang đồng bộ…';
   try {
     let res = null;
-    if (currentVcenterFilter === 'all' || currentVcenterFilter === 'import') {
+    if (all) {
       res = await syncAllSources();             // every source: vCenter, backup, storage, Dell OME
     } else {
       await api.vcenters.syncOne(currentVcenterFilter);
     }
     await refreshVcenterList();
     await loadLiveData();
-    if (res && res.failed) showValidationBanner([res.message], []);
+    if (res && res.failed) showValidationBanner([res.message], [], [], { title: 'Đồng bộ chưa xong', retry: '#btnSyncNow' });
     else showSuccessBanner(res ? res.message : `Đã đồng bộ vCenter ${currentVcenterFilter} lúc ${new Date().toLocaleString('vi-VN')}.`);
     if (typeof bkInvalidate === 'function') bkInvalidate();
     if (typeof renderHardwareView === 'function' && /^#\/hardware/.test(location.hash)) renderHardwareView();
   } catch (err) {
-    showValidationBanner([`Đồng bộ thất bại: ${err.message}`], []);
+    showValidationBanner([err.message], [], [], { title: 'Đồng bộ thất bại', retry: '#btnSyncNow' });
   } finally {
     btn.disabled = false;
     btn.innerHTML = originalLabel;

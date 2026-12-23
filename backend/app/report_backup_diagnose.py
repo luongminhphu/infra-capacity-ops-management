@@ -6,8 +6,8 @@ from .pdf_kit import base_css, data_table as _table, esc, html_to_pdf_bytes, lev
 from .report_pdf import COLORS, svg_bar_chart
 from .timeutil import parse_iso_to_vn_str as vn_time
 
-CONF_LABEL = {"matched": "Khớp phạm vi + thời gian", "code_only": "Chỉ khớp mã lỗi", "current_only": "Trạng thái hiện tại, không chắc lúc lỗi"}
-KIND_LABEL = {"pool": "Disk pool", "volume": "Volume", "trylog": "Try-log", "code": "Mã lỗi", "flex": "Phần cứng Flex"}
+CONF_LABEL = {"matched": "Bằng chứng đúng chỗ, đúng lúc lỗi", "code_only": "Chỉ khớp mã lỗi", "current_only": "Trạng thái hiện tại, không chắc lúc lỗi"}
+KIND_LABEL = {"pool": "Disk pool", "volume": "Volume", "trylog": "Nhật ký job", "code": "Mã lỗi", "flex": "Phần cứng Flex"}
 SAMPLE_ROWS = 20
 
 
@@ -35,9 +35,9 @@ def kind_label(d: Dict[str, Any]) -> str:
 
 READING = ("<ul><li><b>Cụm lỗi</b>: ít nhất 5 job lỗi cùng nhóm và phạm vi (storage unit hoặc media server) và gấp đôi mức nền, "
            "hoặc 3 client lỗi trong 2 giờ. Cụm không vượt mức nền là lỗi <i>kéo dài</i> (số ngày có lỗi cùng phạm vi trong 14 ngày trước). Mức nền = số lỗi trung bình mỗi ngày trong 14 ngày trước.</li>"
-           "<li><b>Độ tin cậy</b>: <i>Khớp phạm vi + thời gian</i> — bằng chứng đo gần giờ lỗi; <i>Chỉ khớp mã lỗi</i> — chỉ có mã; "
+           "<li><b>Độ tin cậy</b>: <i>Bằng chứng đúng chỗ, đúng lúc lỗi</i> — số đo gần giờ lỗi; <i>Chỉ khớp mã lỗi</i> — chỉ có mã; "
            "<i>Trạng thái hiện tại</i> — số đo lúc khác, chưa chắc là nguyên nhân.</li>"
-           "<li><b>Giới hạn</b>: một job thử lại thành công không tính là lỗi; giờ theo giờ Việt Nam; try-log chỉ có cho một phần job lỗi.</li></ul>")
+           "<li><b>Giới hạn</b>: một job thử lại thành công không tính là lỗi; giờ theo giờ Việt Nam; nhật ký job (try-log) chỉ có cho một phần job lỗi.</li></ul>")
 
 
 def _block(d: Dict[str, Any]) -> str:

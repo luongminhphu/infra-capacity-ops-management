@@ -16,7 +16,7 @@ from collections import Counter, defaultdict
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, update
 from sqlalchemy.orm import Session
 
 from .. import vm_ip
@@ -38,6 +38,8 @@ SYNC_FAMILY = {**dict.fromkeys(("capacity", "contention", "datastore", "snapshot
 SOURCE_NAMES = {**SOURCE_LABELS, "vcenter": "Event vCenter"}
 FLAP_OPENS = 4
 FLAP_HOURS = 6
+REOPEN_DAYS = 7
+BULK_MAX = 200
 FLAP_PER_MESSAGE = 10                 # 10 × ≤ 190 characters: one Discord message
 CI_TYPES = ("vm", "hypervisor_host", "cluster", "datastore", "storage_array", "physical_server", "backup_client")
 Current = Dict[str, Tuple[str, Optional[int], str, str]]      # event_key → (level, ci_id, title, detail)
@@ -87,8 +89,8 @@ def record_transitions(db: Session, current: Dict[str, Current], unknown: Iterab
     now = now or dt.datetime.utcnow()
     skip = set(unknown)
     open_rows = {(r.source, r.event_key): r for r in db.query(OpsEventOpen)}
-    incidents = {i.group_key: i for i in db.query(OpsIncident).filter(OpsIncident.status != "resolved")}
-    by_id = {i.id: i for i in incidents.values()}
+    by_id = {i.id: i for i in db.query(OpsIncident).filter(OpsIncident.status != "resolved").order_by(OpsIncident.id)}
+    incidents = {i.group_key: i for i in by_id.values()}      # a reopen racing this round can leave two of one group: by_id closes both
     earlier = set(by_id)                       # incidents open before this round (a late-read event must not open + close at once)
     counts = Counter()
     touched: Set[int] = set()
@@ -541,7 +543,7 @@ def assignees(db: Session, iid: int) -> List[Dict[str, str]]:
 
 def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None, note: Optional[str] = None,
         ip: Optional[str] = None) -> Dict[str, Any]:
-    """ack / assign / ticket (note = SDP number, empty clears) / note (how it was handled, also on a closed incident) / resolve by a person (audit_log). Resolving with events still open is allowed: a new event opens a new incident."""
+    """ack / unack (by who picked it up, or an admin) / assign / ticket (note = SDP number, empty clears) / note (how it was handled, also on a closed incident) / resolve / reopen by a person (audit_log). Resolving with events still open is allowed: a new event opens a new incident."""
     from ..owners.service import audit
     inc = get_incident(db, iid)
     now = dt.datetime.utcnow()
@@ -550,6 +552,15 @@ def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None
         if inc.status != "open":
             raise HTTPException(409, "Chỉ nhận được sự cố đang mở.")
         inc.status, inc.acked_at, inc.acked_by = "acked", now, who
+    elif action == "unack":
+        from ..security import is_admin
+        if inc.status != "acked":
+            raise HTTPException(409, "Chỉ bỏ nhận được sự cố đã nhận.")
+        if inc.acked_by != who and not is_admin(user):
+            raise HTTPException(403, f"Chỉ {inc.acked_by} (người đã nhận) hoặc quản trị viên mới bỏ nhận được.")
+        inc.status, inc.acked_at, inc.acked_by = "open", None, None
+    elif action == "reopen":
+        _reopen(db, inc, now)
     elif action == "assign":
         who_to = (assignee or "").strip()
         if who_to and not app_users(db, who_to):
@@ -574,6 +585,45 @@ def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None
           **({"oldNote": old} if old and old != inc.note else {}))
     db.commit()
     return incident_out(inc, _ci_names(db, [inc.ci_id]), _assignee_names(db, [inc]), sdp_base())
+
+
+def _reopen(db: Session, inc: OpsIncident, now: dt.datetime) -> None:
+    """Undo a close. Only while something is still wrong and no other incident took over the object — otherwise the next
+    round would close it again, or two open incidents would share a group_key."""
+    if inc.status != "resolved":
+        raise HTTPException(409, "Chỉ mở lại được sự cố đã đóng.")
+    if now - inc.resolved_at > dt.timedelta(days=REOPEN_DAYS):
+        raise HTTPException(409, f"Sự cố đã đóng quá {REOPEN_DAYS} ngày nên không mở lại được.")
+    events = db.query(OpsEventOpen).filter(OpsEventOpen.incident_id == inc.id).all()
+    if not events:
+        raise HTTPException(409, "Không còn sự kiện nào đang mở nên không cần mở lại.")
+    other = db.query(OpsIncident.id).filter(OpsIncident.group_key == inc.group_key, OpsIncident.status != "resolved").first()
+    if other:
+        raise HTTPException(409, f"Đã có sự cố #{other.id} đang mở cho đối tượng này.")
+    for e in events:
+        _raise_peak(inc, e.level, e.title)
+    if inc.acked_at == inc.resolved_at:              # resolve filled it in: nobody had picked the incident up
+        inc.acked_at = inc.acked_by = None
+    inc.status = "acked" if inc.acked_at else "open"
+    inc.resolved_at = inc.resolved_by = None
+
+
+def bulk_ack(db: Session, user, ids: Any, ip: Optional[str] = None) -> Dict[str, Any]:
+    """Pick up many open incidents in one conditional UPDATE; `acked` = the ids this call really took (RETURNING)."""
+    from ..owners.service import audit
+    if (not isinstance(ids, list) or not 1 <= len(ids) <= BULK_MAX
+            or any(type(i) is not int or not 0 < i < 2 ** 31 for i in ids) or len(set(ids)) != len(ids)):
+        raise HTTPException(400, f"Chọn từ 1 đến {BULK_MAX} sự cố, mã là số nguyên không trùng.")
+    stmt = update(OpsIncident).where(OpsIncident.id.in_(ids), OpsIncident.status == "open")
+    hidden = _hidden_sources(db)
+    if hidden:
+        stmt = stmt.where(OpsIncident.source.notin_(hidden))
+    acked = sorted(db.scalars(stmt.values(status="acked", acked_at=dt.datetime.utcnow(), acked_by=user.display_name or user.username)
+                              .returning(OpsIncident.id)))
+    for iid in acked:
+        audit(db, user, "incident.ack", ip, id=iid)
+    db.commit()
+    return {"acked": acked, "skipped": len(ids) - len(acked)}
 
 
 # ---------------------------------------------------------------- statistics

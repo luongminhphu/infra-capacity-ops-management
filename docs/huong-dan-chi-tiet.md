@@ -78,7 +78,10 @@ dữ liệu và cổng Owner (chế độ "Mọi hệ thống"). Mức của kh�
 một khung: danh sách bên trái (nhóm theo mức hoặc theo hạn, mỗi nhóm có tổng), chi tiết bên phải.
 - **Chế độ xem** (nút tròn trên đầu danh sách) thay cho ô chọn trạng thái, vd Opex: *Cần theo dõi · Sắp hết hạn · Quá hạn · Tất cả*.
 - **Bàn phím**: `J` / `K` (hoặc ↓ / ↑) chuyển dòng, `Enter` mở; Trang chủ có thêm `E` (Đánh dấu xong), `H` (Ẩn 7 ngày).
-  `Ctrl + K` tìm host / VM / mã ở mọi trang.
+  `Ctrl + K` tìm host / VM / mã ở mọi trang. `G` rồi một chữ mở thẳng một trang (danh sách ở bảng `?`).
+- **Ghim trang**: nút ghim cạnh tên trang, tối đa 12 trang mỗi tài khoản; trang đã ghim đứng đầu menu con và đầu hộp `Ctrl + K` khi chưa gõ gì.
+  Hộp này cũng liệt kê 6 thẻ đối tượng và 4 hồ sơ chi phí vừa mở.
+- **Kết luận trên thẻ VM** là mức xấu nhất của mọi khối trên thẻ: backup, agent, Sophos, Zabbix (cả phân vùng đầy), nghẽn, cấu hình, phát hiện tuân thủ, sự kiện.
 - **Trợ giúp ngay trong app**: nút ⓘ cạnh tên trang nói trang dùng để làm gì; nút *Hướng dẫn sử dụng* (sách, chân thanh bên
   hoặc trong bảng `?` phím tắt) mở `docs/huong-dan-su-dung.md` (viết cho người dùng, mỗi mục `##` = một mục menu, kiểm
   bằng `test_home.py`) ở đúng mục của trang đang xem (`GET /api/help/guide`).
@@ -967,7 +970,7 @@ Thẻ đối tượng (Ctrl + K → chọn một kết quả) đọc từ sổ C
 
 ### Báo cáo VM theo hệ thống và email rà soát định kỳ (ISO 27001)
 
-- **Báo cáo PDF / Excel** (nút *Báo cáo PDF*, *Báo cáo Excel* trên trang Hệ thống & Owner; mọi người dùng đã đăng nhập):
+- **Báo cáo PDF / Excel** (nút *Xuất PDF*, *Xuất Excel* trên trang Hệ thống & Owner; mọi người dùng đã đăng nhập):
   - PDF:
     - tổng kết: số hệ thống, VM bật / tắt, vCPU, RAM, disk; hệ thống chưa có owner; VM chưa thuộc hệ thống; VM chưa backup;
     - 1 Tổng hợp theo hệ thống;
@@ -1861,13 +1864,15 @@ Menu **Vận hành → Sự cố** (`#/incidents`, chi tiết `#/incidents?id=<s
   - Người dùng có thể **Nhận xử lý**, **Giao cho…**, **Đóng sự cố** (kèm ghi chú); mỗi thao tác ghi `audit_log`.
   - **Ghi cách xử lý** dùng được cả khi sự cố đã đóng (đa số tự đóng). Ghi chú bị thay được giữ trong nhật ký thao tác.
   - Đóng tay khi còn sự kiện mở: sự kiện mới trên đối tượng đó mở sự cố mới.
+  - **Hoàn tác**: sau khi nhận hoặc đóng có thông báo 8 giây kèm nút *Hoàn tác*. Muộn hơn: **Bỏ nhận** (người đã nhận hoặc admin),
+    **Mở lại** (sự cố do người đóng, trong 7 ngày, còn sự kiện đang mở và đối tượng chưa có sự cố mở khác). Ghi chú nhập lúc đóng vẫn được giữ.
 - **Chập chờn**: một sự kiện mở ≥ 4 lần trong 6 giờ → sự cố đánh dấu *chập chờn*, báo **một lần cho mỗi kênh** Discord nhận cảnh báo
   vận hành (kênh lỗi được gửi lại ở vòng sau, kênh đã nhận không bị gửi trùng). Sự cố đã đóng quá 6 giờ không được báo nữa.
 - **Inbox**: mục có sự kiện đang mở thêm nút *Sự cố #N* mở thẳng sự cố đó; nội dung và cách hiện của Inbox không đổi.
 - **Thống kê 6 tháng** (theo tháng giờ Việt Nam, theo nguồn, theo hệ thống của VM): số sự cố, số vượt ngưỡng, chưa đóng,
   **MTTA** (mở → nhận) và **MTTR** (mở → đóng); 10 đối tượng nhiều sự cố nhất.
 - **Gộp dòng cùng lỗi**: trong một mức, từ 3 sự cố cùng nguồn, cùng lỗi, cùng trạng thái và cùng người được giao thì danh sách hiện
-  dòng đầu và nút *Xem thêm N đối tượng cùng lỗi*. Sự cố chập chờn luôn đứng riêng; số đếm và file Excel vẫn tính từng sự cố.
+  dòng đầu và nút *Xem thêm N đối tượng cùng lỗi*; nhóm chưa ai nhận có *Nhận cả nhóm (N)* (tối đa 200 sự cố một lần). Sự cố chập chờn luôn đứng riêng; số đếm và file Excel vẫn tính từng sự cố.
 - **Bộ lọc**: trạng thái, mức, nguồn, thời gian mở; bộ lọc Owner giữ sự cố của VM thuộc hệ thống đã chọn và của host / datastore /
   cluster mà các VM đó chạy trên.
 - **Thẻ đối tượng** có mục *Timeline sự kiện* (`GET /api/ci/{id}/timeline`).

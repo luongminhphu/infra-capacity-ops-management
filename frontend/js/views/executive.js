@@ -30,20 +30,22 @@ function renderExecutiveKpis() {
   const model = buildCapacityModel(appState.hosts, appState.vms);
   const findings = buildComplianceFindings();
   const critCount = findings.filter(f => f.severity === 'critical').length;
-  const overCount = clusters.filter(c => c.overall.cls === 'crit' || c.overall.cls === 'bad').length;
+  const noHa = new Set(evaluateHaHeadroom().filter(h => h.eligible && !h.survives).map(h => `${h.vcenterKey}|${h.cluster}`));      // same test as the decision "Bổ sung host dự phòng"
+  const over = clusters.filter(c => c.overall.cls === 'crit' || c.overall.cls === 'bad'), lost = clusters.filter(c => noHa.has(`${c.vcenterKey}|${c.name}`));
+  const overCount = new Set([...over, ...lost]).size;
 
   const box = $('#execKpis');
   box.className = 'kpi-strip-wrap';
   box.innerHTML = uiKpiStrip([
-    { label: 'CPU so với ngưỡng overcommit', value: isFinite(model.cpuPct) ? `${fmtNum(model.cpuPct, 0)}%` : 'NA',
+    { label: 'CPU so với ngưỡng overcommit', value: isFinite(model.cpuPct) ? `${fmtNum(model.cpuPct, 0)}\u00a0%` : 'NA',
       sub: `${fmtInt(model.usedVcpu)} / ${fmtInt(model.totalLogicalCores)} pCPU logic · ${fmtInt(model.totalCores)} core × HT ${model.htFactor}x`,
       pct: model.cpuPct, status: getStatusForPct(model.cpuPct, 80, 100) },
-    { label: 'RAM so với ngưỡng overcommit', value: isFinite(model.ramPct) ? `${fmtNum(model.ramPct, 0)}%` : 'NA',
+    { label: 'RAM so với ngưỡng overcommit', value: isFinite(model.ramPct) ? `${fmtNum(model.ramPct, 0)}\u00a0%` : 'NA',
       sub: `${fmtNum(model.usedRamGB, 0)} / ${fmtNum(model.totalRamGB, 0)} GB`, pct: model.ramPct, status: getStatusForPct(model.ramPct, 80, 100) },
     { label: 'Cluster cần đầu tư / mở rộng', value: String(overCount), unit: `/ ${clusters.length} cluster`,
-      sub: overCount ? 'CẢNH BÁO hoặc VƯỢT NGƯỠNG' : 'Không cluster nào cần mở rộng' },
-    { label: 'Phát hiện vượt ngưỡng (compliance)', value: String(critCount), unit: `/ ${findings.length} phát hiện`,
-      sub: critCount ? 'Xem tab Compliance' : 'Không có mục vượt ngưỡng' },
+      sub: overCount ? [over.length ? `${fmtInt(over.length)} quá tải` : '', lost.length ? `${fmtInt(lost.length)} không chịu được mất 1 host` : ''].filter(Boolean).join(' · ') : 'Đủ tải và chịu được mất 1 host' },
+    { label: 'Phát hiện vượt ngưỡng (tuân thủ)', value: String(critCount), unit: `/ ${findings.length} phát hiện`,
+      sub: critCount ? 'Xem trang Phát hiện' : 'Không có mục vượt ngưỡng' },
   ]);
 }
 
@@ -68,7 +70,7 @@ function renderExecutiveForecastCard(elId, label, forecast, unavailableReason) {
   const isRisk = forecast.daysTo100Pct && forecast.daysTo100Pct <= 180;
   el.classList.toggle('risk', !!isRisk);
   el.innerHTML = `
-    <h3 class="exec-fc-h">${esc(label)} — hiện tại ${fmtNum(forecast.currentPct, 0)}% công suất vật lý</h3>
+    <h3 class="exec-fc-h">${esc(label)} — hiện tại ${fmtNum(forecast.currentPct, 0)}\u00a0% công suất vật lý</h3>
     <p>${esc(forecast.insight)}</p>`;
 }
 
@@ -83,6 +85,8 @@ function renderExecutiveTrendChart(trendData) {
   const cpuUsedPct = trend.map(t => t.totalLogicalCores ? (t.usedVcpu / t.totalLogicalCores) * 100 : null);
   const ramUsedPct = trend.map(t => t.totalRamGB ? (t.usedRamGB / t.totalRamGB) * 100 : null);
 
+  const more = $('#execMore');      // nothing to read yet on day one: the section stays folded, the page ends at the decisions
+  if (more && !more.dataset.seen && labels.length > 1) { more.dataset.seen = '1'; more.open = true; }
   toggleChartEmptyState('chartExecTrend', labels.length > 1, `Cần ít nhất 2 ngày dữ liệu để vẽ xu hướng; hiện có ${labels.length}. Dữ liệu tích luỹ sau mỗi lần đồng bộ vCenter hoặc import.`);
   if (labels.length > 1) {
     appState.charts.execTrend = uiChart($('#chartExecTrend'), {
@@ -167,7 +171,7 @@ function execScoreVerdict(capCls) {
    the names and event counts stand under it. */
 function execHeadline(sv, brief, word) {
   const count = (kind) => { const n = sv.at.filter(i => i.kind === kind).length; return n ? `${uiNumber(n)} ${kind}` : ''; };
-  const names = [count('cluster'), count('hệ thống'), sv.parts.length ? sv.parts[0].name : '', sv.parts.length > 1 ? `${uiNumber(sv.parts.length - 1)} mảng khác` : ''].filter(Boolean);
+  const names = [count('cluster'), count('hệ thống'), ...(sv.parts.length > 2 ? [`${uiNumber(sv.parts.length)} mảng vận hành`] : sv.parts.map(p => p.name))].filter(Boolean);
   const where = names.length > 1 ? `${names.slice(0, -1).join(', ')} và ${names[names.length - 1]}` : names[0];
   const cap = brief.health_cls;
   return UI_LEVELS[cap] && cap !== 'na' ? `Capacity ${uiLevelWord(cap)}, nhưng ${where} ${word}.` : `${enCap(where)} ${word}; chưa đủ dữ liệu capacity.`;
@@ -194,13 +198,13 @@ function renderExecutiveBriefCard(brief) {
   const why = [named.length ? `${named.join(', ')}${sv.at.length > 3 ? ` và ${uiNumber(sv.at.length - 3)} đối tượng khác` : ''}: xem bảng Điểm sức khoẻ.` : '',
     bad && sv.parts.length ? `${sv.parts.map(p => p.text).join(', ')}.` : ''].filter(Boolean);
   const note = (bad ? 'Báo cáo PDF Điều hành chỉ xét capacity. ' : '') + (hsState.error ? 'Chưa tải được điểm sức khoẻ. ' : '');
-  const toScores = bad ? '<button class="link-btn" type="button" data-scroll-to="execScoreMount">xem bảng điểm</button>' : '';
+  const toScores = bad ? '<button class="link-btn" type="button" data-scroll-to="execScoreMount">Xem bảng điểm</button>' : '';
   card.className = `verdict tone-rule-${cls}`;
   card.innerHTML = uiVerdictInner(`${uiPill(cls, word)}<span>${label} · ${esc(brief.scope || '')}</span>${storageNote}`,
     headline,
     `${uiVerdictPoints(brief.points || [])}
     <p class="verdict-decision">${esc(brief.decision_line || '')}</p>
-    <p class="verdict-score">${note}${toScores}</p>`, uiVerdictPoints(why));      // the reason under the sentence, capacity detail beside it
+    <p class="verdict-score">${note}Nhu cầu mua thêm từng cluster: ${navLink('planning', 'link-btn', 'Dự phóng tăng trưởng')}. ${toScores}</p>`, uiVerdictPoints(why));      // the reason under the sentence, capacity detail beside it
 }
 
 function renderExecutiveRecommendations(brief) {
@@ -228,8 +232,8 @@ function recRefsHtml(r) {
   const note = r.refNote || '';
   if (!items.length && !note) return '';
   const more = (refs.total || 0) - items.length;
-  const chips = items.map(it => `<span class="ref-item"><button type="button" class="ref-code" data-code="${esc(it.code)}" title="Mở trang Compliance và lọc theo mã này">${esc(it.code)}</button> ${esc(it.entity)}${it.vcenterKey ? ` (${esc(it.vcenterKey)})` : ''}${refs.compact ? '' : `<span class="ref-metric"> — ${esc(it.metric || it.typeLabel || '')}</span>`}</span>`).join('');
-  const moreHtml = more > 0 ? `<span class="ref-item muted">+${more} mã khác — xem trang Compliance</span>` : '';
+  const chips = items.map(it => `<span class="ref-item"><button type="button" class="ref-code" data-code="${esc(it.code)}" title="Mở trang Phát hiện và lọc theo mã này">${esc(it.code)}</button> ${esc(it.entity)}${it.vcenterKey ? ` (${esc(it.vcenterKey)})` : ''}${refs.compact ? '' : `<span class="ref-metric"> — ${esc(it.metric || it.typeLabel || '')}</span>`}</span>`).join('');
+  const moreHtml = more > 0 ? `<span class="ref-item muted">+${more} mã khác — xem trang Phát hiện</span>` : '';
   return `<div class="rec-refs"><strong>Đối soát:</strong> ${chips}${moreHtml}${note ? `<div class="ref-note">${esc(note)}</div>` : ''}</div>`;
 }
 

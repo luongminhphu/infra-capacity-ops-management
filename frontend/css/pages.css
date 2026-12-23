@@ -16,6 +16,7 @@
 .scenario-btn:hover{border-color:var(--brand);background:var(--overlay-hover);}
 .scenario-btn .t{font-weight:var(--fw-semibold);font-size:var(--fs-body-sm);margin-bottom:2px;}
 .scenario-btn .d{font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--text-secondary);}
+.sim-form-grid>.field>select{width:100%;min-width:0;}
 .sim-form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-3);}
 .sim-actions{display:flex;gap:var(--space-2);flex-wrap:wrap;align-items:center;margin-top:var(--space-3);}
 .multi-row-list{display:flex;flex-direction:column;gap:var(--space-2);}
@@ -220,6 +221,8 @@
 .lic-indent{padding-left:28px !important;}
 .lic-editor{margin:var(--space-3) 0;display:flex;flex-direction:column;gap:var(--space-3);position:static;width:auto;background:var(--bg-surface-2);border:1px solid var(--border);border-radius:var(--radius-md);padding:var(--space-3);box-shadow:none;max-height:none;}
 .lic-form-6{grid-template-columns:repeat(5,minmax(0,1fr));}
+.lic-form-5>*{min-width:0;}
+.lic-form-5 :is(select,input){width:100%;min-width:0;}
 .lic-form-5{grid-template-columns:repeat(5,minmax(0,1fr));}
 .lic-form-2{grid-template-columns:repeat(2,minmax(0,1fr));}
 .lic-json{width:100%;font-family:var(--font-mono);font-size:var(--fs-caption);resize:vertical;}
@@ -280,7 +283,7 @@
 #loginScreen.hidden{display:none !important;}
 .login-card{width:min(380px,92vw);padding:var(--space-6) var(--space-5);background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-lg);}
 .login-card .brand-mark{width:40px;height:40px;margin-bottom:var(--space-4);}
-.login-card h2{font-size:20px;line-height:28px;margin-bottom:var(--space-1);}
+.login-card h1{font-size:20px;line-height:28px;margin-bottom:var(--space-1);}
 .login-card p.lead{color:var(--text-secondary);font-size:var(--fs-caption);line-height:var(--lh-caption);margin-bottom:var(--space-5);}
 .login-field{margin-bottom:var(--space-3);}
 .login-field label{display:block;font-size:var(--fs-caption);color:var(--text-secondary);font-weight:var(--fw-medium);margin-bottom:var(--space-1);}

@@ -144,8 +144,8 @@ async function ctOpenCreate(prefill) {
   const lists = await spCodeLists();
   const p = prefill || {};
   const body = `<form id="ctForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field sp-span2"><span>Tên hợp đồng *</span><input name="title" maxlength="255" value="${esc(p.title || '')}" placeholder="Vd: Hợp đồng gia hạn bảo hành Dell 2027"></label>
-      ${spCodePicker({ id: 'ctCode', name: 'code', field: 'opexCode capexCode', label: 'Khoản Opex / Dự án Capex *', options: [...lists.opex, ...lists.capex], value: p.code })}
+      <label class="field sp-span2"><span>Tên hợp đồng</span><input required name="title" maxlength="255" value="${esc(p.title || '')}" placeholder="Vd: Hợp đồng gia hạn bảo hành Dell 2027"></label>
+      ${spCodePicker({ id: 'ctCode', name: 'code', field: 'opexCode capexCode', label: 'Khoản Opex / Dự án Capex', required: true, options: [...lists.opex, ...lists.capex], value: p.code })}
       <label class="field"><span>Nhà cung cấp</span><input name="vendorName" list="spVendorList" maxlength="255" placeholder="Mặc định theo khoản; bắt buộc nếu khoản chưa có"></label>
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="note" rows="2" maxlength="5000"></textarea></label>
     </div>
@@ -198,7 +198,7 @@ async function ctOpenDetail(code, focus) {
       <p class="panel-sub">Phải dựa trên bản mới nhất (v${c.currentVersion || 0}). Nếu ai đó đã tải lên bản mới hơn, hệ thống sẽ từ chối và yêu cầu tải bản mới về sửa tiếp.</p>
       <div class="src-grid">
         <div class="sp-span2">${uiDropzone('ctFile', 'Chọn file .docx', 'Bắt buộc · bản Word của phiên bản mới', '.docx')}</div>
-        <label class="field"><span>Bên chỉnh sửa *</span><select id="ctParty">${Object.entries(CT_PARTY).map(([k, t]) => spOpt(k, t, 'legal')).join('')}</select></label>
+        <label class="field"><span>Bên chỉnh sửa</span><select required id="ctParty">${Object.entries(CT_PARTY).map(([k, t]) => spOpt(k, t, 'legal')).join('')}</select></label>
         <label class="field"><span>Ghi chú</span><input type="text" id="ctNote" maxlength="1000" placeholder="Vd: giảm giá còn 95 triệu"></label>
       </div>
       <button class="btn btn-primary btn-sm" type="button" id="ctUpload" data-validate data-base="${esc(c.currentVersion)}">Tải lên v${c.currentVersion + 1}</button></div>` : '';
@@ -294,14 +294,14 @@ async function ctOpenDetail(code, focus) {
     } catch (err) { spMsg(err.message); }
   });
   spOnce('#ctFinalize', async () => {
-    if (!await uiConfirm('Chốt bản? Sau khi chốt không nhận phiên bản mới; file các phiên bản khác sẽ bị xoá sau thời gian chờ.')) return;
+    if (!await uiConfirm('Chốt bản? Sau khi chốt không nhận phiên bản mới; file các phiên bản khác sẽ bị xoá sau thời gian chờ.', { okLabel: 'Chốt bản' })) return;
     try { const v = Number($('#ctFinalV').value); await post(api.spendContracts.finalize, { versionNo: v }); await reopen(); spMsg(`Đã chốt bản v${v} ${c.code}`, true); } catch (err) { spMsg(err.message); }
   });
   spOnce('#ctNegotiate', async () => { try { await post(api.spendContracts.startNegotiation); await reopen(); spMsg(`Đã chuyển ${c.code} sang đàm phán`, true); } catch (err) { spMsg(err.message); } });
   spOnce('#ctPurgeCancel', async () => { try { await post(api.spendContracts.cancelPurge); await reopen(); } catch (err) { spMsg(err.message); } });
   spOnce('#ctPurgeResume', async () => { try { await post(api.spendContracts.resumePurge); await reopen(); } catch (err) { spMsg(err.message); } });
   spOnce('#ctDelete', async () => {
-    if (!await uiConfirm(`Xoá vĩnh viễn ${c.code} và toàn bộ file phiên bản? Thao tác được ghi nhật ký.`)) return;
+    if (!await uiConfirm(`Xoá vĩnh viễn ${c.code} và toàn bộ file phiên bản? Thao tác được ghi nhật ký.`, { okLabel: 'Xoá vĩnh viễn' })) return;
     try {
       await api.spendContracts.deleteContract(c.code);
       spCloseDialog();
@@ -362,7 +362,7 @@ function ctValueDialog(c, reopen) {
 /* "Lập lịch theo mẫu": one click to a payment schedule; amounts shown here are a preview, the backend computes the real ones. */
 function ctPlanDialog(c, reopen) {
   const ref = c.value, canCycle = c.linkKind === 'opex';
-  const tpl = [['full', 'Một đợt (100%)'], ['split', 'Chia theo tỷ lệ'], ...(canCycle ? [['cycle', 'Theo kỳ thanh toán của Opex']] : [])];
+  const tpl = [['full', 'Một đợt (100\u00a0%)'], ['split', 'Chia theo tỷ lệ'], ...(canCycle ? [['cycle', 'Theo kỳ thanh toán của Opex']] : [])];
   uiPanelDialog(`Lập lịch theo mẫu · ${esc(c.code)}`, `<form class="sp-form" novalidate><div class="src-grid">
       <label class="field"><span>Mẫu</span><select id="ctPlanTpl">${tpl.map(([k, t]) => spOpt(k, t, 'full')).join('')}</select></label>
       <label class="field hidden" id="ctPlanPartsF"><span>Tỷ lệ các đợt (tổng 100)</span><input type="text" id="ctPlanParts" value="30/70" placeholder="30/70"></label>
@@ -379,7 +379,7 @@ function ctPlanDialog(c, reopen) {
     const amounts = Number.isInteger(v) && v > 0 && partsOk() ? spSplit(v, parts()) : [];
     let txt = v ? `Giá trị chia: ${uiMoney(v)}.` : 'Nhập giá trị hợp đồng để chia đợt.';
     if (t === 'full') txt += ' 1 đợt.';
-    else if (t === 'split') txt += partsOk() ? ` ${parts().length} đợt: ${parts().map((x, i) => `${x}%${amounts.length ? ` = ${uiMoney(amounts[i])}` : ''}`).join(' · ')}.` : ' Tỷ lệ phải là 2–12 số nguyên dương, tổng 100.';
+    else if (t === 'split') txt += partsOk() ? ` ${parts().length} đợt: ${parts().map((x, i) => `${x}\u00a0%${amounts.length ? ` = ${uiMoney(amounts[i])}` : ''}`).join(' · ')}.` : ' Tỷ lệ phải là 2–12 số nguyên dương, tổng 100.';
     else txt += ' Số đợt theo số kỳ của khoản Opex.';
     $('#ctPlanPreview').textContent = txt;
   };

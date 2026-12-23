@@ -69,12 +69,16 @@ def test_sla_report_of_a_system(db, monkeypatch):
                             opened_at=M0 + 10 * H, resolved_at=M0 + 14 * H, event_count=1),
                 OpsIncident(ci_id=vm, root_ci_id=vm, group_key="b", source="capacity", title="RAM", status="resolved", peak_level="bad",
                             opened_at=M0 + 20 * H, resolved_at=M0 + 30 * H, event_count=1),
+                # nobody's object: counted beside the SLA, not in it
+                OpsIncident(ci_id=None, root_ci_id=None, group_key="c", source="backup", title="NBU", status="open", peak_level="crit",
+                            opened_at=M0 + 40 * H, event_count=1),
                 MaintWindow(title="FW", scope="ci", scope_id=srv, starts_at=M0 + 13 * H, ends_at=M0 + 15 * H)])
     db.commit()
     r = {x["code"]: x for x in sla.report(db)["items"]}
     assert (r["SYS-0001"]["availability"], r["SYS-0001"]["downtimeMinutes"], r["SYS-0001"]["target"]) == (99.583, 180.0, 99.9)
     assert r["SYS-0001"]["level"] == "warn" and r["SYS-0001"]["maintenanceMinutes"] == 120.0
     assert (r["SYS-0002"]["availability"], r["SYS-0002"]["level"]) == (100.0, "ok")
+    assert sla.report(db)["summary"]["outside"] == 1 and sla.report(db, system_ids=[s1.id])["summary"]["outside"] is None
 
 
 def test_alerts_are_held_during_maintenance(db):

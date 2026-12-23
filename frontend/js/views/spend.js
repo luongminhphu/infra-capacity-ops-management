@@ -558,7 +558,7 @@ function spPickAct(act) {
   const isOwner = act === 'owner';
   const body = `<p class="panel-sub">Áp dụng cho ${esc(n)} khoản đã chọn. Số tiền, ngày và trạng thái giữ nguyên.</p>
     <form id="spBulkForm" class="sp-form" novalidate>${isOwner ? `
-      <label class="field"><span>Người phụ trách *</span><input name="ownerName" required maxlength="128"></label>
+      <label class="field"><span>Người phụ trách</span><input name="ownerName" required maxlength="128"></label>
       <label class="field"><span>Email người phụ trách</span><input type="email" name="ownerEmail" maxlength="255"></label>` : `
       <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '— Không —', '')}${m.costCenters.filter(c => c.active).map(c => spOpt(c.id, `${c.code} — ${c.name}`, '')).join('')}</select></label>`}
     </form>`;
@@ -653,12 +653,12 @@ function spCodeOptionsHtml(id, options) {
   return (options.map((o, i) => spCodeOptionHtml(id, o, i)).join('') || '<li class="muted-sub">Không có lựa chọn.</li>')
     + '<li class="cp-empty muted-sub" data-cp-empty hidden>Không tìm thấy</li><li class="cp-empty muted-sub" data-cp-status hidden></li>';
 }
-function spCodePicker({ id, name, field, label, options, multiple = false, value = [], span2 = false }) {
+function spCodePicker({ id, name, field, label, options, multiple = false, value = [], span2 = false, required = false }) {
   const vals = [].concat(value || []).filter(Boolean);
   return `<div class="field cp-field${span2 ? ' sp-span2' : ''}"><span class="field-label" id="${esc(id)}-l">${esc(label)}</span>
     <div class="cp" data-cp${multiple ? ' data-multiple' : ''}>
       ${multiple ? '<div class="cp-chips" data-cp-chips></div>' : ''}
-      <input type="text" class="cp-input" data-cp-input data-nodirty role="combobox" aria-expanded="false" aria-controls="${esc(id)}-lb" aria-autocomplete="list" aria-labelledby="${esc(id)}-l"
+      <input type="text" class="cp-input" data-cp-input data-nodirty role="combobox" aria-expanded="false" aria-controls="${esc(id)}-lb" aria-autocomplete="list" aria-labelledby="${esc(id)}-l"${required ? ' required' : ''}
         autocomplete="off" placeholder="Gõ mã hoặc tên để tìm" data-field="${esc(field || name)}">
       <input type="hidden" id="${esc(id)}" name="${esc(name)}" value="${esc(vals.join(','))}">
       <ul class="cp-list" role="listbox" id="${esc(id)}-lb" aria-labelledby="${esc(id)}-l" ${multiple ? 'aria-multiselectable="true" ' : ''}hidden>${spCodeOptionsHtml(id, options)}</ul>
@@ -849,7 +849,7 @@ function spOnce(selector, handler) {
     e.preventDefault();
     // a form button (data-validate) stops on a bad field / mistyped date before any request; a typed-wrong date reads as '' in the carrier
     const scope = el.closest('dialog, form, section, .panel');
-    if (el.hasAttribute('data-validate') && !(uiFormValid(scope) && uiDatesValid(scope))) return;
+    if (el.hasAttribute('data-validate') && !uiFormValid(scope)) return;
     el.disabled = true; try { await handler(e); } finally { el.disabled = false; }
   };
 }
@@ -889,7 +889,7 @@ async function spOpenDetail(code, focus) {
       ${dl('Hiệu lực', `${spDate(it.startDate)} – ${spDate(it.endDate)}`)}
       ${dl('Chu kỳ / FY', `${esc(it.billingCycleLabel)} · FY ${esc(it.fiscalYear)}`)}
       ${dl('Trước VAT', spMoney(it.amountNet))}
-      ${dl('Sau VAT', `<b>${spMoney(it.amountGross)}</b> <span class="muted-sub">${(it.periods || []).length ? `${it.periods.length} kỳ VAT` : `VAT ${esc(it.vatPct)}%`}</span>`)}
+      ${dl('Sau VAT', `<b>${spMoney(it.amountGross)}</b> <span class="muted-sub">${(it.periods || []).length ? `${it.periods.length} kỳ VAT` : `VAT ${esc(it.vatPct)}\u00a0%`}</span>`)}
       ${dl('Hợp đồng', it.contracts.length ? it.contracts.map(c => spRefLink(c.code)).join(' ')
         : it.contractRef ? `${esc(it.contractRef)} ${uiTag('Dữ liệu cũ')}` : '<span class="muted-sub">Chưa có hợp đồng</span>')}
       ${it.poRef ? dl('PO', esc(it.poRef)) : ''}
@@ -943,7 +943,7 @@ async function spOpenDetail(code, focus) {
     if (e.target.closest('[data-pp-new-for]') && typeof ppOpenCreate === 'function') return ppOpenCreate({ opexCodes: [it.code], subject: it.title });
     if (e.target.closest('[data-ct-new-for]')) return ctOpenCreate({ kind: 'opex', code: it.code, title: `Hợp đồng ${it.title}` });
     const del = e.target.closest('[data-sp-detach]');
-    if (del && await uiConfirm('Xoá file đính kèm này?')) {
+    if (del && await uiConfirm('Xoá file đính kèm này?', { okLabel: 'Xoá file' })) {
       try { await api.spend.deleteAttachment(it.code, del.dataset.spDetach); spOpenDetail(it.code); }
       catch (err) { spMsg(err.message); }
     }
@@ -978,7 +978,7 @@ async function spOpenDetail(code, focus) {
   spOnce('#spWorkspace', async () => spOpenWorkspace('opex', it.code));
   spOnce('#spNext', async () => spRunNext(nx, 'opex', it.code, it.title));
   spOnce('#spDelete', async () => {
-    if (!await uiConfirm(`Xoá vĩnh viễn ${it.code}? Thao tác được ghi nhật ký kiểm toán. Nếu chỉ không dùng nữa, hãy chọn “Ngừng”.`)) return;
+    if (!await uiConfirm(`Xoá vĩnh viễn ${it.code}? Thao tác được ghi nhật ký kiểm toán. Nếu chỉ không dùng nữa, hãy chọn “Ngừng”.`, { okLabel: 'Xoá vĩnh viễn' })) return;
     try { await api.spend.deleteOpex(it.code); }
     catch (err) { spMsg(err.message); return; }
     const dlg = $('#spDialog');
@@ -1035,7 +1035,7 @@ function spPeriodsTable(ps) {
   const sum = (k) => ps.reduce((a, p) => a + Number(p[k]), 0);
   return `<div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Kỳ</th><th>FY</th><th class="num">Trước VAT</th><th class="num">VAT</th><th class="num">Sau VAT</th></tr></thead><tbody>
     ${ps.map(p => `<tr><td>${spDate(p.startDate)} – ${spDate(p.endDate)}</td><td>${esc(p.fiscalYear ?? '')}</td><td class="num">${spMoney(p.amountNet)}</td>
-      <td class="num">${spMoney(p.amountVat)}<span class="muted-sub">${uiNumber(p.vatPct, 2)}%</span></td><td class="num">${spMoney(p.amountGross ?? p.amountNet + p.amountVat)}</td></tr>`).join('')}
+      <td class="num">${spMoney(p.amountVat)}<span class="muted-sub">${uiNumber(p.vatPct, 2)}\u00a0%</span></td><td class="num">${spMoney(p.amountGross ?? p.amountNet + p.amountVat)}</td></tr>`).join('')}
     <tr><th>Tổng</th><td></td><td class="num"><b>${spMoney(sum('amountNet'))}</b></td><td class="num"><b>${spMoney(sum('amountVat'))}</b></td><td class="num"><b>${spMoney(sum('amountNet') + sum('amountVat'))}</b></td></tr>
   </tbody></table></div>`;
 }
@@ -1070,20 +1070,20 @@ async function spOpenForm(it) {
   const cats = m.categories.filter(c => c.active || c.id === v.categoryId);
   const body = `<form id="spForm" class="sp-form" novalidate>
     <div class="src-grid">
-      <label class="field"><span>Loại chi phí *</span><select name="categoryId" required>${spOpt('', '— Chọn —', v.categoryId || '')}${cats.map(c => spOpt(c.id, c.name, v.categoryId)).join('')}</select></label>
+      <label class="field"><span>Loại chi phí</span><select name="categoryId" required>${spOpt('', '— Chọn —', v.categoryId || '')}${cats.map(c => spOpt(c.id, c.name, v.categoryId)).join('')}</select></label>
       <label class="field"><span id="spVendorLbl">Nhà cung cấp</span><input name="vendorName" list="spVendorList" maxlength="255" value="${esc(v.vendorName || '')}" placeholder="Gõ tên — tên mới sẽ được thêm"></label>
-      <label class="field sp-span2"><span>Nội dung dịch vụ *</span><input name="title" required maxlength="255" value="${esc(v.title || '')}" placeholder="Vd: Gia hạn bảo hành 4 máy chủ Dell R750 cụm PROD"></label>
-      <label class="field"><span>Ngày bắt đầu *</span><input data-date name="startDate" required value="${esc(v.startDate || '')}"></label>
-      <label class="field"><span>Ngày kết thúc *</span><input data-date name="endDate" required value="${esc(v.endDate || '')}"></label>
+      <label class="field sp-span2"><span>Nội dung dịch vụ</span><input name="title" required maxlength="255" value="${esc(v.title || '')}" placeholder="Vd: Gia hạn bảo hành 4 máy chủ Dell R750 cụm PROD"></label>
+      <label class="field"><span>Ngày bắt đầu</span><input data-date name="startDate" required value="${esc(v.startDate || '')}"></label>
+      <label class="field"><span>Ngày kết thúc</span><input data-date name="endDate" required value="${esc(v.endDate || '')}"></label>
       <label class="field"><span>Chu kỳ</span><select name="billingCycle">${SP_CYCLES.map(([a, b]) => spOpt(a, b, v.billingCycle)).join('')}</select></label>
       <label class="field"><span>Năm tài chính</span><input type="number" name="fiscalYear" min="2000" max="2100" value="${esc(v.fiscalYear || '')}" placeholder="Tự tính từ ngày bắt đầu"></label>
-      <label class="field"><span>Số tiền trước VAT (đ) *</span><input type="number" data-money name="amountNet" min="0" step="1" required value="${esc(v.amountNet ?? '')}"></label>
+      <label class="field"><span>Số tiền trước VAT (đ)</span><input type="number" data-money name="amountNet" min="0" step="1" required value="${esc(v.amountNet ?? '')}"></label>
       <label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(v.vatPct ?? 10)}"></label>
       <label class="field"><span>Số tiền sau VAT (đ)</span><input type="number" data-money name="amountGross" min="0" step="1" value="${it ? esc(v.amountGross) : ''}" placeholder="Tự tính"></label>
       <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
       ${(v.contracts || []).length ? '' : `<label class="field"><span data-tip="Số hợp đồng ghi tay khi hợp đồng chưa được tạo trong hệ thống.">Số hợp đồng ngoài</span><input name="contractRef" maxlength="64" value="${esc(v.contractRef || '')}"></label>`}
       <label class="field"><span data-tip="PO (Purchase Order) là đơn đặt hàng gửi nhà cung cấp; dùng mã này để đối chiếu hoá đơn.">Mã PO</span><input name="poRef" maxlength="64" value="${esc(v.poRef || '')}"></label>
-      <label class="field"><span>Người phụ trách *</span><input name="ownerName" required maxlength="128" value="${esc(v.ownerName || '')}"></label>
+      <label class="field"><span>Người phụ trách</span><input name="ownerName" required maxlength="128" value="${esc(v.ownerName || '')}"></label>
       <label class="field"><span>Email người phụ trách</span><input type="email" name="ownerEmail" maxlength="255" value="${esc(v.ownerEmail || '')}" placeholder="Nhận email nhắc nếu kênh email bật tuỳ chọn này"></label>
       ${it ? '' : `<label class="field"><span>Trạng thái</span><select name="status">${spOpt('active', 'Đang hiệu lực', v.status)}${spOpt('planned', 'Dự kiến (kế hoạch)', v.status)}</select></label>`}
       <label class="field sp-span2"><span>Mô tả</span><textarea name="description" rows="2" maxlength="5000">${esc(v.description || '')}</textarea></label>
@@ -1115,7 +1115,7 @@ async function spOpenForm(it) {
   const vendorRule = () => {
     const need = (form.status ? form.status.value : v.status) === 'active';
     form.vendorName.required = need;
-    $('#spVendorLbl').textContent = need ? 'Nhà cung cấp *' : 'Nhà cung cấp';
+    $('#spVendorLbl').textContent = 'Nhà cung cấp';
   };
   if (form.status) form.status.addEventListener('change', vendorRule);
   vendorRule();
@@ -1223,7 +1223,7 @@ function spOpenRenew(it) {
 
 function spOpenStop(it) {
   uiPanelDialog(`Ngừng ${esc(it.code)}`, `<p class="panel-sub">Khoản bị ngừng sẽ không còn được nhắc hạn. Người có quyền Duyệt có thể kích hoạt lại.</p>
-    <label class="field"><span>Lý do ngừng *</span><textarea id="spStopReason" rows="3" maxlength="500" placeholder="Vd: thiết bị đã thanh lý, chuyển sang nhà cung cấp khác…"></textarea></label>`,
+    <label class="field"><span>Lý do ngừng</span><textarea required id="spStopReason" rows="3" maxlength="500" placeholder="Vd: thiết bị đã thanh lý, chuyển sang nhà cung cấp khác…"></textarea></label>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm btn-danger" type="button" id="spStopSave" data-validate>Ngừng</button>`);
   spOnce('#spStopSave', async () => {

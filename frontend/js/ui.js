@@ -263,7 +263,8 @@ function uiSearchRedraw(holder, input, redraw) {
 }
 document.addEventListener('keydown', (e) => {     // list keys typed on the page go to the visible list (the hint row promises it)
   if (e.ctrlKey || e.metaKey || e.altKey || !/^[jkehn]$/i.test(e.key)) return;
-  if (e.target !== document.body && e.target !== document.documentElement) return;
+  // the page title holds the focus after a menu click; isTrusted: never react to the event sent on below
+  if (!e.isTrusted || ![document.body, document.documentElement, $('#pageTitle')].includes(/** @type {HTMLElement} */ (e.target))) return;
   const lb = [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#mainContent [role="listbox"]'))].find(x => x.offsetParent);
   if (!lb || document.querySelector('dialog[open]')) return;
   e.preventDefault();
@@ -333,7 +334,7 @@ const UI_POWER_LABEL = { 'Powered On': 'Bật', 'Powered Off': 'Tắt', Suspende
 const UI_TOOLS_LABEL = { guestToolsRunning: 'Đang chạy', guestToolsNotRunning: 'Không chạy', guestToolsExecutingScripts: 'Đang chạy script', guestToolsNotInstalled: 'Chưa cài' };
 /* IP next to a VM name (rule 9): muted mono, dash when empty. */
 const uiVmIp = (/** @type {string | null | undefined} */ ip) => `<span class="muted-sub mono sr-inline">${esc(ip || '—')}</span>`;
-const UI_GROUP_LABEL = { crit: 'Vượt ngưỡng', bad: 'Cảnh báo', warn: 'Theo dõi', task: 'Chờ xử lý', info: 'Thông tin' };
+const UI_GROUP_LABEL = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', task: 'Chờ xử lý', info: 'Thông tin' };
 /* Level order (worst first) and the worst of several levels — the frontend twin of backend shared/levels.py. */
 const UI_LEVEL_RANK = { crit: 0, bad: 1, warn: 2, ok: 3, na: 4 };
 const uiLevelCmp = (a, b) => (UI_LEVEL_RANK[a] ?? 9) - (UI_LEVEL_RANK[b] ?? 9);      // Array.sort comparator: worst first
@@ -471,14 +472,14 @@ function uiPanelDialog(title, body, actions) {
    form never counts; search boxes do not count) inside `root` sets the flag and `.is-dirty` on root, which shows ".ui-dirty". */
 let uiDirty = false;
 const UI_NON_FIELD = '[type="search"], [data-ms-find]';      // boxes that are not form data: no dirty flag, no validation
+/* A real edit of a form box by the user? Code filling a form never counts, except the events our own widgets raise for a user action (date carrier, dropzone). */
+function uiIsEdit(e) {
+  const t = /** @type {Element} */ (e.target);
+  return !!t.matches && t.matches('input, select, textarea') && !t.matches(UI_NON_FIELD) && !t.closest('[data-nodirty]') && t.isConnected
+    && (e.isTrusted || t.matches('input[data-date-on], input[type="file"]'));
+}
 function uiTrackDirty(root) {
-  const mark = (e) => {
-    const t = /** @type {Element} */ (e.target);
-    if (!t.matches('input, select, textarea') || t.matches(UI_NON_FIELD) || t.closest('[data-nodirty]') || !t.isConnected) return;
-    // code filling a form never counts, except the events our own widgets raise for a user action (date carrier, dropzone)
-    if (!e.isTrusted && !t.matches('input[data-date-on], input[type="file"]')) return;
-    uiDirty = true; root.classList.add('is-dirty');
-  };
+  const mark = (e) => { if (uiIsEdit(e)) { uiDirty = true; root.classList.add('is-dirty'); } };
   root.addEventListener('input', mark); root.addEventListener('change', mark);
 }
 /* A click edit (cut a page, drop a link) raises no input event: mark the phone detail dialog dirty by hand. */
@@ -496,7 +497,48 @@ const uiUnsaved = [];
 const uiRegisterUnsaved = (isDirty, clear) => uiUnsaved.push({ isDirty, clear });
 const uiHasUnsaved = () => uiDirty || uiUnsaved.some(u => u.isDirty());
 function uiClearUnsaved() { uiMarkClean(); uiUnsaved.forEach(u => u.clear && u.clear()); }
-const uiConfirmDiscard = () => uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', danger: true, focusCancel: true });
+const uiConfirmDiscard = () => uiConfirm('Có thay đổi chưa lưu. Bỏ các thay đổi này?', { okLabel: 'Bỏ thay đổi', cancelLabel: 'Tiếp tục sửa' });
+/* Settings blocks with their own "Lưu" on the page ([data-guard]): an edit not saved yet shows a mark beside the button and asks before
+   leaving. Forgotten when the block is drawn again, when its status line says saved (uiPanelSaved), or when the user discards. */
+const uiPanelEdits = new Set();
+function uiBoxChanged(/** @type {any} */ el) {
+  if (el.matches('[type="checkbox"], [type="radio"]')) return el.checked !== el.defaultChecked;
+  if (el.matches('select')) return el.selectedIndex !== Math.max(0, [...el.options].findIndex(o => o.defaultSelected));
+  return el.value !== el.defaultValue;
+}
+function uiPanelMark(panel) {
+  const on = [...uiPanelEdits].some(el => panel.contains(el)), btn = panel.querySelector('.btn-primary:not([data-nav-link])');
+  if (on && btn && !panel.querySelector('.ui-dirty')) btn.insertAdjacentHTML('beforebegin', '<span class="ui-dirty" role="status">Có thay đổi chưa lưu</span>');
+  panel.classList.toggle('is-dirty', on);
+}
+/* An edit made by a click (a row added or removed) raises no input event. */
+function uiPanelTouched(el) { uiPanelEdits.add(el); uiPanelMark(el.closest('[data-guard]')); }
+function uiPanelSaved(el) {      // the values on screen are the saved ones now
+  const panel = el.closest('[data-guard]');
+  if (!panel) return;
+  [...uiPanelEdits].filter(x => panel.contains(x)).forEach((/** @type {any} */ x) => {
+    if (x.matches('[type="checkbox"], [type="radio"]')) x.defaultChecked = x.checked;
+    else if (x.matches('select')) [...x.options].forEach(o => { o.defaultSelected = o.selected; });
+    else x.defaultValue = x.value;
+    uiPanelEdits.delete(x);
+  });
+  uiPanelMark(panel);
+}
+['input', 'change'].forEach(type => document.addEventListener(type, (e) => {
+  const el = /** @type {Element} */ (e.target), panel = el.closest && el.closest('[data-guard]');
+  if (!panel || !uiIsEdit(e)) return;
+  uiPanelEdits[uiBoxChanged(el) ? 'add' : 'delete'](el);
+  uiPanelMark(panel);
+}));
+uiRegisterUnsaved(() => [...uiPanelEdits].some(el => el.isConnected), () => {
+  uiPanelEdits.forEach((/** @type {any} */ el) => {      // discarded: the boxes go back to the saved values
+    if (el.matches('[type="checkbox"], [type="radio"]')) el.checked = el.defaultChecked;
+    else if (el.matches('select')) el.selectedIndex = Math.max(0, [...el.options].findIndex(o => o.defaultSelected));
+    else el.value = el.defaultValue;
+  });
+  uiPanelEdits.clear();
+  document.querySelectorAll('[data-guard].is-dirty').forEach(uiPanelMark);
+});
 const uiMayCloseDialog = async () => !uiDirty || uiConfirmDiscard();
 async function uiMayLeave() { return !uiHasUnsaved() || uiConfirmDiscard(); }
 function uiCloseDialogs() {
@@ -516,10 +558,10 @@ document.addEventListener('keydown', (e) => {               // Esc in a detail p
 
 /* "⋯" menu for rare / destructive commands. items = [{ attr, label, danger, title }]; `attr` is a ready attribute string
    (id="…" / data-…) so existing handlers keep working. `label` is not escaped: pass fixed text only, never user data. Falsy items are skipped; no items → ''. */
-function uiMoreMenu(items, label = 'Thêm thao tác') {      // label: names the menu when a page has more than one
+function uiMoreMenu(items, label = 'Thêm thao tác', { text = '', icon = 'ellipsis' } = {}) {      // label: names the menu when a page has more than one; text: shown on the button
   const list = (items || []).filter(Boolean);
   if (!list.length) return '';
-  return `<span class="ui-more"><button class="btn btn-secondary btn-sm ui-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}"><i data-lucide="ellipsis"></i></button>
+  return `<span class="ui-more"><button class="btn btn-secondary btn-sm ui-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" ${text ? '' : `aria-label="${esc(label)}" title="${esc(label)}"`}><i data-lucide="${icon}"></i>${esc(text)}${text ? '<i data-lucide="chevron-down"></i>' : ''}</button>
     <span class="ui-more-list" role="menu" hidden>${list.map(i => `<button class="ui-more-item${i.danger ? ' btn-danger' : ''}" type="button" role="menuitem" ${i.attr || ''}${i.title ? ` title="${esc(i.title)}"` : ''}>${i.label}</button>`).join('')}</span></span>`;
 }
 (function bindUiMoreMenus() {
@@ -628,7 +670,7 @@ const ADMIN_ONLY_NOTE = 'Chỉ quản trị viên được sửa.';
 function uiIsAdmin() { return !!(typeof currentUser !== 'undefined' && currentUser && currentUser.isAdmin); }
 /* Who may write systems / owners / maintenance windows: admin or the "owner admin" flag. */
 function uiCanManageOwners() { return uiIsAdmin() || !!(typeof currentUser !== 'undefined' && currentUser && currentUser.ownerAdmin); }
-/* <input type="datetime-local"> value (browser time) <-> ISO instant. */
+/* `input[data-datetime]` value (browser time) <-> ISO instant. */
 const uiLocalInput = (iso) => iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16) : '';
 const uiIsoFromLocal = (v) => v ? new Date(v).toISOString() : '';
 
@@ -649,7 +691,26 @@ function uiSetStatus(target, msg, kind, opts = {}) {
   el.classList.toggle('tone-crit', kind === 'error');
   el.classList.toggle('error', kind === 'error');
   el.classList.toggle('ok', kind === 'ok');
+  if (kind === 'ok' && opts.saved !== false) uiPanelSaved(el);      // saved: false = the message is not about a save
   if (msg && opts.scroll) el.scrollIntoView({ block: 'nearest' });
+}
+
+/* Short confirmation of something just done, 8 s (longer while the pointer or the focus is on it), with an optional "Hoàn tác". One at a time.
+   It lives in <body>: close a modal dialog before calling, the backdrop covers it and makes the button inert. */
+let uiToastTimer = null;
+function uiToast(text, { undo, undoLabel = 'Hoàn tác' } = {}) {
+  let t = document.getElementById('uiToast');
+  if (!t) { t = document.createElement('div'); t.id = 'uiToast'; t.className = 'hm-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t);
+    ['pointerenter', 'focusin'].forEach(k => t.addEventListener(k, () => clearTimeout(uiToastTimer)));
+    ['pointerleave', 'focusout'].forEach(k => t.addEventListener(k, uiToastHide)); }
+  t.innerHTML = `<span>${esc(text)}</span>${undo ? `<button class="btn btn-secondary btn-sm" type="button">${esc(undoLabel)}</button>` : ''}`;
+  t.hidden = false;
+  if (undo) t.querySelector('button').onclick = async () => { t.hidden = true; try { await undo(); } catch (err) { uiToast(err.message); } };
+  uiToastHide();
+}
+function uiToastHide() {
+  clearTimeout(uiToastTimer);
+  uiToastTimer = setTimeout(() => { document.getElementById('uiToast').hidden = true; }, 8000);
 }
 
 /* Confirm dialog (replaces window.confirm). Resolves true / false. Works on top of another open dialog. */
@@ -662,11 +723,12 @@ function uiConfirm(message, opts = {}) {
     dlg.setAttribute('aria-labelledby', 'uiConfirmText');
     document.body.appendChild(dlg);
   }
+  const safe = !opts.single && opts.danger !== false;      // a destructive question starts on Huỷ: Enter twice must not delete
   dlg.innerHTML = `<form method="dialog">
       <p class="ui-confirm-text" id="uiConfirmText"></p>
       <div class="src-dialog-actions"><span class="src-spacer"></span>
-        ${opts.single ? '' : `<button class="btn btn-ghost btn-sm" value="no" type="submit"${opts.focusCancel ? ' autofocus' : ''}>${esc(opts.cancelLabel || 'Huỷ')}</button>`}
-        <button class="btn ${opts.danger === false ? 'btn-primary' : 'btn-secondary btn-danger'} btn-sm" value="yes" type="submit"${opts.focusCancel ? '' : ' autofocus'}>${esc(opts.okLabel || 'Đồng ý')}</button>
+        ${opts.single ? '' : `<button class="btn btn-ghost btn-sm" value="no" type="submit"${safe ? ' autofocus' : ''}>${esc(opts.cancelLabel || 'Huỷ')}</button>`}
+        <button class="btn ${opts.danger === false ? 'btn-primary' : 'btn-secondary btn-danger'} btn-sm" value="yes" type="submit"${safe ? '' : ' autofocus'}>${esc(opts.okLabel || 'Đồng ý')}</button>
       </div></form>`;
   $('#uiConfirmText', dlg).textContent = message;
   return new Promise(resolve => {
@@ -686,8 +748,8 @@ function uiAlert(message, opts = {}) {
 function uiPrompt(message, defaultValue = '', opts = {}) {
   const dlg = uiDialog('uiPrompt', { title: opts.title || '', narrow: true });
   dlg.el.setAttribute('aria-labelledby', 'uiPromptLabel');      // the question is the name, with or without a title
-  dlg.body.innerHTML = `<form method="dialog" class="ui-prompt-form"><label class="field"><span id="uiPromptLabel"></span>
-      <input id="uiPromptInput" maxlength="${Number(opts.maxLength) || 500}"></label>
+  dlg.body.innerHTML = `<form method="dialog" class="ui-prompt-form">${opts.note ? `<p class="panel-sub">${esc(opts.note)}</p>` : ''}<label class="field"><span id="uiPromptLabel"></span>
+      ${opts.multiline ? `<textarea id="uiPromptInput" rows="4" maxlength="${Number(opts.maxLength) || 500}"></textarea>` : `<input id="uiPromptInput" maxlength="${Number(opts.maxLength) || 500}">`}</label>
       <div class="src-dialog-actions">
         <button class="btn btn-ghost btn-sm" value="no" type="button" data-prompt="no">Huỷ</button><span class="src-spacer"></span>
         ${opts.altLabel ? `<button class="btn btn-secondary btn-sm" value="alt" type="button" data-prompt="alt">${esc(opts.altLabel)}</button>` : ''}
@@ -785,16 +847,18 @@ function uiMoney(v, currency = 'VND', digits) {
   return cur && cur !== 'mixed' ? `${n} ${esc(cur)}` : n;
 }
 
-/* The one web date format: "15/11/2026 09:30" (full), "15/11 09:30" (short) or "15/11/2026" (date), viewer's local time.
+/* The one web date format: "15/11/2026 09:30" (full), "15/11 09:30" (short) or "15/11/2026" (date), always Vietnam time (UTC+7, no DST):
+   labels, reports and the server say "giờ Việt Nam", whatever the clock of the browser.
    Built by hand: vi-VN toLocaleString differs by browser ("09:30 15-11", "09:30:00 15/11/2026"). Accepts a Date.
    Unparsable input is returned as escaped text. */
 function uiDateTime(iso, style = 'full') {
   if (!iso) return UI_DASH;
-  const s = String(iso), d = new Date(iso);
+  const s = String(iso), bare = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(s);      // no zone = UTC as the database stores it, not the browser's own time
+  const d = new Date(+new Date(bare ? `${s.replace(' ', 'T')}Z` : iso) + 7 * 36e5);
   if (isNaN(+d)) return esc(s);                    // never hand raw input back into HTML (FE-41)
-  const p = (n) => String(n).padStart(2, '0'), dm = `${p(d.getDate())}/${p(d.getMonth() + 1)}`, hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
-  if (style === 'date') return `${dm}/${d.getFullYear()}`;
-  return style === 'short' ? `${dm} ${hm}` : `${dm}/${d.getFullYear()} ${hm}`;
+  const p = (n) => String(n).padStart(2, '0'), dm = `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}`, hm = `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+  if (style === 'date') return `${dm}/${d.getUTCFullYear()}`;
+  return style === 'short' ? `${dm} ${hm}` : `${dm}/${d.getUTCFullYear()} ${hm}`;
 }
 /* A length of time in ms as "2 ngày 3 giờ" / "5 giờ 10 phút" / "7 phút"; null or negative gives ''. */
 function uiDuration(ms) {
@@ -889,6 +953,10 @@ function uiPref(key, fallback) {
   const v = key in uiPrefs.data ? uiPrefs.data[key] : uiPrefLocal(key);
   return v === undefined || v === null || Number.isNaN(v) ? fallback : v;
 }
+/* A preference kept as JSON text holding a list (recentSpend, recentEntity, pinnedPages). */
+function uiPrefList(key) {
+  try { const l = JSON.parse(uiPref(key, '') || '[]'); return Array.isArray(l) ? l : []; } catch (err) { return []; }
+}
 function uiSetPref(key, value) {
   uiPrefs.data[key] = value;
   if (UI_PREF_KEYS[key]) { try { localStorage.setItem(UI_PREF_KEYS[key], typeof value === 'boolean' ? (value ? '1' : '0') : String(value)); } catch (err) { /* private mode */ } }
@@ -930,7 +998,7 @@ function uiResetPrefs() { uiPrefs.data = {}; uiPrefs.loaded = false; uiPrefs.loa
    filter, notes [[label, value]…] (filters, cut-off; empty / false entries dropped) and export time.
    cols = [{key, label, fmt?}] or [key, label, fmt?]; rows may be an async function (a list that must fetch more first) returning the
    rows, or {rows, notes}. Always pass btn: it is locked while this runs; a failure is shown with uiAlert. */
-const uiXlsxButton = (attr, hasRows = true) => `<button class="btn btn-secondary btn-sm" type="button" title="Tải các dòng đang lọc" ${attr}${hasRows ? '' : ' disabled'}><i data-lucide="sheet"></i>Xuất Excel</button>`;
+const uiXlsxButton = (attr, hasRows = true) => `<button class="btn btn-secondary btn-sm" type="button" title="Tải các dòng đang lọc (Excel)" ${attr}${hasRows ? '' : ' disabled'}><i data-lucide="sheet"></i>Xuất danh sách</button>`;
 /* Text of a level ('ok' / 'warn' / 'bad' / 'crit') as on screen, '' when unknown. */
 const uiLevelText = (lv) => (UI_LEVELS[lv] || [])[1] || '';
 /* Shown text of the chosen option of a <select> ('' when none) — for the "Ghi chú" sheet of an export. */
@@ -984,8 +1052,11 @@ async function uiDownload(url, options = {}, fallbackName = 'download') {
 
 /* Empty / loading states — one look everywhere (text is escaped; `action` is trusted HTML). */
 function uiEmpty(text, action) {
-  return `<div class="empty-state">${esc(text)}${action ? ` ${action}` : ''}</div>`;
+  return `<div class="empty-state">${esc(text)}${action ? `<div class="empty-act">${action}</div>` : ''}</div>`;
 }
+/* A list its own filters emptied: how many rows there are and the way back (attr = the caller's handler attribute). */
+const uiNoMatch = (total, attr, noun = 'dòng') => uiEmpty(`Không có ${noun} khớp bộ lọc (0 / ${uiNumber(total)}).`,
+  `<button class="btn btn-secondary btn-sm" type="button" ${attr}>Xoá bộ lọc</button>`);
 /* One-line note inside a panel (đang tải, chưa có dữ liệu…); tone = crit / warn for errors. */
 function uiNote(text, tone) {
   return `<div class="empty-note${tone ? ` tone-${tone}` : ''}">${esc(text)}</div>`;
@@ -999,14 +1070,32 @@ function uiLoading(text = 'Đang tải…') {
    links built by the caller); without retry / actions it offers a reload, so an error is never a dead end. */
 function uiError(text, retryAttr, actions, title = 'Không hiển thị được nội dung này', kind = 'error') {   // kind 'missing': not found
   const retry = retryAttr ? `<button class="btn btn-secondary btn-sm" type="button" ${retryAttr}>Thử lại</button>`
-    : actions ? '' : '<button class="btn btn-secondary btn-sm" type="button" data-ui-reload>Tải lại trang</button>';
+    : actions ? '' : '<button class="btn btn-secondary btn-sm" type="button" data-ui-reload>Thử lại</button>';
   return `<div class="ui-error${kind === 'missing' ? ' ui-missing' : ''}" role="alert"><p class="ui-error-t">${esc(title)}</p><p class="ui-error-why">${esc(text)}</p>
     <p class="ui-error-act">${retry}${actions || ''}</p></div>`;
 }
 document.addEventListener('click', (e) => { if (/** @type {Element} */ (e.target).closest('[data-ui-reload]')) location.reload(); });
+/* A long read-only list (`rows` = <li> strings): the first `n`, the rest behind one line. */
+function uiListFold(rows, noun, n = 10) {
+  const list = (r) => `<ul class="home-list">${r.join('')}</ul>`;
+  return list(rows.slice(0, n)) + (rows.length > n ? `<details class="hm-ev-more"><summary>Xem thêm ${uiNumber(rows.length - n)} ${esc(noun)}</summary>${list(rows.slice(n))}</details>` : '');
+}
 /* Empty table body: one full-width row. */
 function uiEmptyRow(colspan, text) {
   return `<tr><td colspan="${Number(colspan) || 1}" class="empty-note">${esc(text)}</td></tr>`;
+}
+
+/* Table body whose filters hide every one of `total` rows; no rows at all → uiEmptyRow(text). */
+function uiNoMatchRow(colspan, total, attr, noun, text) {
+  return total ? `<tr><td colspan="${Number(colspan) || 1}">${uiNoMatch(total, attr, noun)}</td></tr>` : uiEmptyRow(colspan, text);
+}
+/* After a dialog's opener was redrawn the focus is on <body>: give it to the new opener, else the page title. */
+function uiReturnFocus(sel) {
+  const at = document.activeElement;
+  if (at && at !== document.body && at.offsetParent) return;
+  const to = $(sel), el = to && to.offsetParent ? to : $('#pageTitle');
+  if (el !== to) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
 }
 
 /* Link to the page of one object (thẻ Host / VM). */
@@ -1328,12 +1417,22 @@ function uiVerdict(level, meta, sentence, points, label, actionsHtml = '') {
 }
 
 /* Devices in use past the age limit (dc_assets summary): one level on Trung tâm dữ liệu → Tổng quan and → Thiết bị. */
-const uiAgedStatus = (s) => { const [cls, text] = UI_LEVELS[s.crit ? 'crit' : s.ge5 ? 'bad' : 'ok']; return { cls, text }; };
+/* No device with an in-service date = no conclusion (never AN TOÀN): a neutral pill. */
+const uiAgedStatus = (s) => {
+  if (!s.ge5 && !s.crit && s.total && s.unknown >= s.total) return { cls: 'na', text: 'Chưa đủ dữ liệu' };
+  const [cls, text] = UI_LEVELS[s.crit ? 'crit' : s.ge5 ? 'bad' : 'ok']; return { cls, text };
+};
+/* "Dùng từ N năm" cell (Thiết bị, Tổng quan DC): no date at all = no number and no AN TOÀN pill. */
+function uiAgedCell(s, limit) {
+  const status = uiAgedStatus(s), none = status.cls === 'na';
+  return { label: `Dùng từ ${limit} năm`, valueHtml: none ? '—' : `${fmtInt(s.ge5)}<small>thiết bị</small>`, status,
+    subHtml: none ? `${fmtInt(s.unknown)} thiết bị chưa có ngày` : `${fmtInt(s.crit)} không còn bảo hành phần cứng${s.unknown ? ` · ${fmtInt(s.unknown)} thiết bị chưa có ngày` : ''}` };
+}
 
 /* uiKpiStrip: one joined band of KPIs (label, value, small unit, sub, optional bullet + status pill). */
 function uiKpiStrip(items) {
   return `<div class="kpi-strip" data-n="${items.length}">${items.map(k => `<div class="kpi-cell${k.muted ? ' muted' : ''}${k.status && /^(warn|bad|crit)$/.test(k.status.cls) ? ` is-${k.status.cls}` : ''}">
-      <div class="kpi-l">${esc(k.label)}${k.tip ? uiInfo(k.tip, k.label) : ''}</div>
+      <div class="kpi-l">${k.tip ? k.label.split(' ').map((w, i, a) => i < a.length - 1 ? esc(w) : `<span class="nowrap">${esc(w)}${uiInfo(k.tip, k.label)}</span>`).join(' ') : esc(k.label)}</div>
       <div class="kpi-v">${k.valueHtml !== undefined ? k.valueHtml : esc(k.value)}${k.unit ? `<small>${esc(k.unit)}</small>` : ''}</div>
       ${k.subHtml !== undefined ? `<div class="kpi-s">${k.subHtml}</div>` : k.sub ? `<div class="kpi-s">${esc(k.sub)}</div>` : ''}
       ${k.pct !== undefined && k.pct !== null ? `<div class="kpi-b">${uiBullet(k.pct, k.label)}${k.status ? uiPill(k.status.cls, k.status.text) : ''}</div>`
@@ -1346,7 +1445,7 @@ function uiSmallMultiples(rows, opts = {}) {
   if (!rows.length) return uiEmpty(opts.empty || 'Chưa có dữ liệu.');
   return `<div class="sm-grid">${rows.map(r => `<article class="sm-cell">
       <h3 class="sm-h"><span class="sm-name">${r.nameHtml || esc(r.name)}</span>${r.status ? uiPill(r.status.cls, r.status.text) : ''}</h3>
-      ${r.metrics.map(m => `<div class="sm-row"><span>${esc(m.label)}</span>${uiBullet(m.pct, `${r.name} ${m.label}`)}<b class="num">${isFinite(m.pct) ? `${fmtNum(m.pct, 1)}%` : 'NA'}</b></div>`).join('')}
+      ${r.metrics.map(m => `<div class="sm-row"><span>${esc(m.label)}</span>${uiBullet(m.pct, `${r.name} ${m.label}`)}<b class="num">${isFinite(m.pct) ? `${fmtNum(m.pct, 1)} %` : 'NA'}</b></div>`).join('')}
       ${r.sub ? `<p class="sm-sub">${esc(r.sub)}</p>` : ''}</article>`).join('')}</div>
     ${opts.legend === false ? '' : '<p class="sm-legend">% của ngưỡng overcommit. Vạch mảnh = 80 % (bắt đầu THEO DÕI), vạch đậm = 100 % (ngưỡng).</p>'}`;
 }
@@ -1458,7 +1557,9 @@ function uiScrollRegions(root) {
    and FormData keeps working — and puts a text box (dd/mm/yyyy, also d/m/yyyy, - or . ) + a calendar popover before it.
    Why not the native date input: it follows the browser locale (mm/dd/yyyy on English systems) and `showPicker()` on a
    hidden native input cannot be keyboard-driven or positioned. The calendar is a native popover inside the field, so it
-   works inside a modal <dialog> (a body-level popover would be inert there). */
+   works inside a modal <dialog> (a body-level popover would be inert there).
+   `data-datetime` = the same box with a 24 h time: dd/mm/yyyy hh:mm on screen, "yyyy-mm-ddThh:mm" (browser time) in `.value`. */
+const UI_DATE_SEL = 'input[data-date], input[data-datetime]';
 const UI_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const uiVnDate = (iso) => { const m = UI_DAY.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
 const uiIsoDay = (y, m, d) => { const t = new Date(Date.UTC(y, m, d)); return t.toISOString().slice(0, 10); };
@@ -1471,13 +1572,21 @@ function uiParseVnDate(text) {
   const t = new Date(Date.UTC(y, mo - 1, d));
   return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? uiIsoDay(y, mo - 1, d) : null;
 }
+/* "05/12/2026 22:00", "051220262200" → "2026-12-05T22:00"; undefined / null as above. */
+function uiParseVnDateTime(text) {
+  const m = /^(\S+?)[\sT]+(\d{1,2})[:.hg]?(\d{2})$/.exec(String(text).trim().replace(/^(\d{8})(\d{2})(\d{2})$/, '$1 $2:$3'));
+  const day = m && uiParseVnDate(m[1]);
+  if (!day) return m ? day : undefined;
+  return +m[2] < 24 && +m[3] < 60 ? `${day}T${m[2].padStart(2, '0')}:${m[3]}` : undefined;
+}
 /* Message for a typed value ('' = fine); `iso` is the parse result. */
-function uiDateProblem(text, iso, min, max, required, minMsg) {
-  if (!text.trim()) return required ? 'Cần nhập ngày.' : '';
-  if (iso === undefined) return 'Nhập ngày dạng dd/mm/yyyy.';
+function uiDateProblem(text, iso, min, max, required, minMsg, withTime) {
+  if (!text.trim()) return required ? (withTime ? 'Cần nhập ngày giờ.' : 'Cần nhập ngày.') : '';
+  if (iso === undefined) return withTime ? 'Nhập ngày giờ dạng dd/mm/yyyy hh:mm, ví dụ 05/12/2026 22:00.' : 'Nhập ngày dạng dd/mm/yyyy.';
   if (iso === null) return 'Ngày này không có trong lịch.';
-  if (min && iso < min) return minMsg || `Không sớm hơn ${uiVnDate(min)}.`;
-  if (max && iso > max) return `Không muộn hơn ${uiVnDate(max)}.`;
+  const at = (v) => [uiVnDate(v.slice(0, 10)), v.slice(11, 16)].filter(Boolean).join(' ');
+  if (min && iso < min) return minMsg || `Không sớm hơn ${at(min)}.`;
+  if (max && iso > max) return `Không muộn hơn ${at(max)}.`;
   return '';
 }
 const UI_CAL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
@@ -1496,18 +1605,20 @@ const uiValueDesc = /** @type {{get: () => string, set: (v: string) => void}} */
 
 function uiDateUpgrade(root) {
   const top = root || document;
-  [...(top.matches?.('input[data-date]') ? [top] : []), ...top.querySelectorAll('input[data-date]')].filter(e => !e.hasAttribute('data-date-on')).forEach(el => {
+  [...(top.matches?.(UI_DATE_SEL) ? [top] : []), ...top.querySelectorAll(UI_DATE_SEL)].filter(e => !e.hasAttribute('data-date-on')).forEach(el => {
     el.setAttribute('data-date-on', '');
+    const dt = el.hasAttribute('data-datetime'), len = dt ? 16 : 10;
+    const text = (v) => (v ? uiVnDate(v.slice(0, 10)) + (dt ? ` ${v.slice(11, 16)}` : '') : '');
     const n = ++uiDateSeq, popId = `ui-cal-${n}`, errId = `ui-date-err-${n}`;
     const raw = () => uiValueDesc.get.call(el);
     const attr = (k) => el.getAttribute(k) || '';
-    const day = (v) => (UI_DAY.test(String(v).slice(0, 10)) ? String(v).slice(0, 10) : '');   // anything else is dropped
+    const day = (v) => (UI_DAY.test(String(v).slice(0, 10)) && (!dt || /T\d\d:\d\d/.test(String(v).slice(10, 16))) ? String(v).slice(0, len) : '');   // anything else is dropped
     if (raw() !== day(raw())) uiValueDesc.set.call(el, day(raw()));
     let sent = raw();                                    // last value the old handlers were told about
     const labels = el.labels ? [...el.labels] : [];     // hidden inputs have none, so read them first
     el.type = 'hidden';
     const txt = document.createElement('input');
-    txt.type = 'text'; txt.className = el.className; txt.placeholder = 'dd/mm/yyyy'; txt.maxLength = 10;
+    txt.type = 'text'; txt.className = el.className; txt.placeholder = dt ? 'dd/mm/yyyy hh:mm' : 'dd/mm/yyyy'; txt.maxLength = len;
     txt.inputMode = 'numeric'; txt.autocomplete = 'off';
     txt.setAttribute('aria-describedby', errId);
     ['aria-label', 'title'].forEach(k => { if (el.hasAttribute(k)) txt.setAttribute(k, el.getAttribute(k)); });
@@ -1533,8 +1644,8 @@ function uiDateUpgrade(root) {
        announced as a clear. Default: fire. */
     const commit = (mode = 'fire') => {
       const keep = mode === 'keep';
-      const iso = uiParseVnDate(txt.value);
-      const msg = uiDateProblem(txt.value, iso, attr('min'), attr('max'), el.required, attr('data-min-msg'));
+      const iso = (dt ? uiParseVnDateTime : uiParseVnDate)(txt.value);
+      const msg = (el.required && !txt.value.trim() && uiFieldNeed(txt)) || uiDateProblem(txt.value, iso, attr('min'), attr('max'), el.required, attr('data-min-msg'), dt);
       const next = !msg && iso ? iso : '';
       txt.setCustomValidity(msg);
       show(msg);
@@ -1550,23 +1661,27 @@ function uiDateUpgrade(root) {
       commit('keep');
     };
     new MutationObserver(sync).observe(el, { attributes: true, attributeFilter: ['disabled', 'readonly', 'required', 'min', 'max'] });
-    txt.value = uiVnDate(raw());
+    txt.value = text(raw());
     Object.defineProperty(el, 'value', {      // code that sets `.value` (defaults, clears) moves the text box too
       configurable: true, get: () => raw(),
-      set: (v) => { uiValueDesc.set.call(el, day(v)); sent = raw(); txt.value = uiVnDate(raw()); commit('keep'); },
+      set: (v) => { uiValueDesc.set.call(el, day(v)); sent = raw(); txt.value = text(raw()); commit('keep'); },
     });
     txt.addEventListener('input', (e) => { e.stopPropagation(); commit('type'); });
-    txt.addEventListener('change', (e) => { e.stopPropagation(); touched = true; if (raw()) txt.value = uiVnDate(raw()); commit(); });
+    txt.addEventListener('change', (e) => { e.stopPropagation(); touched = true; if (raw()) txt.value = text(raw()); commit(); });
     txt.addEventListener('blur', () => { touched = true; commit(); });
     txt.addEventListener('invalid', () => { touched = true; show(txt.validationMessage); });
     sync();
 
     /* Calendar: arrows ±1 / ±7 days, PageUp / PageDown ±1 month, Enter / click picks, Esc closes (native popover). */
     let focus = '';
-    const pick = (iso) => { uiValueDesc.set.call(el, iso); txt.value = uiVnDate(iso); touched = true; commit(); pop.hidePopover(); };
+    const pick = (d) => {
+      const iso = d && dt ? `${d}T${raw().slice(11, 16) || '00:00'}` : d;      // a new day keeps the time already typed
+      uiValueDesc.set.call(el, iso); txt.value = text(iso); touched = true; commit(); pop.hidePopover();
+      if (iso && dt) { txt.focus(); txt.setSelectionRange(11, 16); }           // next thing to type: the time
+    };
     const draw = (keepGo) => {
       const [y, m] = focus.split('-').map(Number);
-      const min = attr('min'), max = attr('max'), today = uiTodayVn(), cur = raw();
+      const min = attr('min').slice(0, 10), max = attr('max').slice(0, 10), today = uiTodayVn(), cur = raw().slice(0, 10);
       const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;      // Monday first
       const days = Array.from({ length: 42 }, (_, i) => uiIsoDay(y, m - 1, 1 - lead + i));
       pop.innerHTML = `<div class="date-cal-h"><button type="button" data-go="-1" aria-label="Tháng trước">‹</button>
@@ -1584,10 +1699,10 @@ function uiDateUpgrade(root) {
       if (!months) return uiIsoDay(y, m - 1, dd + days);
       return uiIsoDay(y, m - 1 + months, Math.min(dd, new Date(Date.UTC(y, m + months, 0)).getUTCDate()));
     };
-    const clampDay = (d) => { const lo = attr('min'), hi = attr('max'); return lo && d < lo ? lo : hi && d > hi ? hi : d; };
+    const clampDay = (d) => { const lo = attr('min').slice(0, 10), hi = attr('max').slice(0, 10); return lo && d < lo ? lo : hi && d > hi ? hi : d; };
     pop.addEventListener('beforetoggle', (e) => {
       if (/** @type {ToggleEvent} */ (e).newState !== 'open') return;
-      focus = raw() || uiTodayVn();
+      focus = raw().slice(0, 10) || uiTodayVn();
     });
     pop.addEventListener('toggle', (e) => { if (/** @type {ToggleEvent} */ (e).newState === 'open') draw(); });
     pop.addEventListener('click', (e) => {
@@ -1609,7 +1724,7 @@ function uiDateUpgrade(root) {
 new MutationObserver((list) => list.forEach(r => r.addedNodes.forEach(n => {
   if (n.nodeType !== 1) return;
   const el = /** @type {Element} */ (n);
-  if (el.firstElementChild || el.matches('input[data-date]')) { uiDateUpgrade(el); uiMoneyHints(el); }
+  if (el.firstElementChild || el.matches(UI_DATE_SEL)) { uiDateUpgrade(el); uiMoneyHints(el); }
 })))
   .observe(document.documentElement, { childList: true, subtree: true });
 document.addEventListener('DOMContentLoaded', () => { uiDateUpgrade(document); uiMoneyHints(document); });
@@ -1670,12 +1785,20 @@ function uiDatesValid(root) {
    `uiFormValid(root)` for a save handler: marks every bad box (aria-invalid + .field-error under it), focuses the first, false = stop.
    After the first call the same root re-checks a box on focusout (and on input while it shows an error). */
 let uiFieldSeq = 0;
+/* "Nhập ngày bắt đầu." from the field's own label ('' = no label). */
+function uiFieldNeed(/** @type {HTMLInputElement} */ el) {
+  const lb = (el.labels && el.labels[0]) || document.getElementById(el.getAttribute('aria-labelledby') || ''), src = lb && (lb.querySelector(':scope > span') || lb);
+  const name = src ? [...src.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').replace(/\s*(\*|\(.*\))\s*$/, '').trim() : '';
+  return name ? `${el.matches('select, [role=combobox]') ? 'Chọn' : 'Nhập'} ${/^\p{Lu}\p{Ll}/u.test(name) ? name[0].toLowerCase() + name.slice(1) : name}.` : '';
+}
 function uiFieldMessage(/** @type {HTMLInputElement} */ el) {
   const v = el.validity;
   if (v.customError) return el.validationMessage;
-  if (v.valueMissing) return el.matches('select') ? 'Cần chọn một mục.' : 'Bắt buộc nhập.';
+  if (v.valueMissing) {
+    return uiFieldNeed(el) || (el.matches('select') ? 'Cần chọn một mục.' : 'Bắt buộc nhập.');
+  }
   if (v.typeMismatch) return el.type === 'email' ? 'Email không hợp lệ.' : 'Giá trị không đúng định dạng.';
-  if (v.patternMismatch) return 'Giá trị không đúng định dạng.';
+  if (v.patternMismatch) return el.dataset.patternMsg || 'Giá trị không đúng định dạng.';
   if (v.rangeUnderflow) return `Tối thiểu ${el.min}.`;
   if (v.rangeOverflow) return `Tối đa ${el.max}.`;
   if (v.stepMismatch) return el.step === '1' ? 'Chỉ nhập số nguyên.' : 'Giá trị không hợp lệ.';
@@ -1736,14 +1859,20 @@ function uiFormValid(/** @type {Element} */ root) {
   root.querySelectorAll('[data-srv-err]').forEach(b => { /** @type {HTMLInputElement} */ (b).setCustomValidity(''); b.removeAttribute('data-srv-err'); });   // the server judges again
   const NON_BOX = `${UI_NON_FIELD}, [type="hidden"], [data-date-on]`;
   const boxes = () => /** @type {HTMLInputElement[]} */ ([...root.querySelectorAll('input, select, textarea')]
-    .filter(e => !e.matches(NON_BOX)));
+    .filter(e => !e.matches(NON_BOX) && !e.closest('.hidden, [hidden]')));      // a box out of view cannot be fixed by the user: the server judges it
   if (!root.hasAttribute('data-fv')) {
     root.setAttribute('data-fv', '');
     root.addEventListener('focusout', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.matches('input, select, textarea') && !t.matches(NON_BOX)) uiFieldCheck(t); });
     root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true') uiFieldCheck(t); });
   }
   const bad = boxes().filter(uiFieldCheck);
-  if (bad[0]) bad[0].focus();
+  if (bad[0]) { bad[0].closest('details:not([open])')?.setAttribute('open', ''); bad[0].focus(); }
+  let sum = root.querySelector('.form-errors');      // how many are left: some can be below the fold
+  if (bad.length > 1) {
+    // inside the scrolling body of a dialog: above it, the extra line would push the footer with "Lưu" out of the window
+    if (!sum) { (root.querySelector('.sp-dialog-body') || root).insertAdjacentHTML('afterbegin', '<p class="form-errors" role="alert"></p>'); sum = root.querySelector('.form-errors'); }
+    sum.textContent = `Còn ${uiNumber(bad.length)} ô cần sửa, đánh dấu đỏ trong form.`;
+  } else sum?.remove();
   return !bad.length;
 }
 

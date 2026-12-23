@@ -42,8 +42,8 @@ function qtMoneyFix(input) {
   if (v !== null) input.value = qtMoneyIn(v);
 }
 const qtVatLabel = (q) => (q.vatRates && q.vatRates.length > 1)
-  ? `VAT ${q.vatRates.map(r => r === 0 ? 'KCT' : `${qtNum(r, 2)}%`).join(' / ')}`
-  : (q.vatPct !== null ? `VAT ${qtNum(q.vatPct, 2)}%` : '');
+  ? `VAT ${q.vatRates.map(r => r === 0 ? 'KCT' : `${qtNum(r, 2)}\u00a0%`).join(' / ')}`
+  : (q.vatPct !== null ? `VAT ${qtNum(q.vatPct, 2)}\u00a0%` : '');
 
 async function qtDownload(download, btn) {
   if (btn) btn.disabled = true;
@@ -177,7 +177,7 @@ function vdEdit(v) {
   if (isNew) v = { name: '', aliases: [], tags: [], status: 'active' };
   const body = `<form id="vdForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field"><span>Tên viết tắt</span><input name="shortName" maxlength="64" value="${esc(v.shortName || '')}" placeholder="Vd: THRAKONE"></label>
-      <label class="field"><span>Tên đầy đủ *</span><input name="name" maxlength="255" value="${esc(v.name)}"></label>
+      <label class="field"><span>Tên đầy đủ</span><input required name="name" maxlength="255" value="${esc(v.name)}"></label>
       <label class="field sp-span2"><span>Tên gọi khác (mỗi dòng một tên)</span><textarea name="aliases" rows="2">${esc(v.aliases.join('\n'))}</textarea></label>
       <label class="field"><span>Mã số thuế</span><input name="taxCode" maxlength="32" value="${esc(v.taxCode || '')}"></label>
       <label class="field"><span>Lĩnh vực (cách nhau dấu phẩy)</span><input name="tags" maxlength="500" value="${esc(v.tags.join(', '))}" placeholder="Cabling, Network, Video Conference"></label>
@@ -339,7 +339,7 @@ async function qtOpenForm(r) {
   } catch (err) { /* suggestions only */ }
   const p = r || { workstream: 'cabling', minQuotes: 3 };
   const body = `<form id="qtForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field sp-span2"><span>Tên gói *</span><input name="title" maxlength="255" value="${esc(p.title || '')}" placeholder="Vd: Thi công hạ tầng cáp FL9"></label>
+      <label class="field sp-span2"><span>Tên gói</span><input required name="title" maxlength="255" value="${esc(p.title || '')}" placeholder="Vd: Thi công hạ tầng cáp FL9"></label>
       <label class="field"><span>Khối</span><select name="workstream">${Object.entries(QT_WS).map(([k, t]) => spOpt(k, t, p.workstream)).join('')}</select></label>
       <label class="field"><span>Số báo giá tối thiểu</span><input name="minQuotes" type="number" min="1" max="10" value="${esc(p.minQuotes || 3)}"></label>
       <label class="field"><span>Dự toán trước VAT (đ)</span><input name="estimateAmount" inputmode="numeric" value="${esc(qtRaw(p.estimateAmount))}"></label>
@@ -350,7 +350,7 @@ async function qtOpenForm(r) {
     </div><datalist id="qtCapexList">${capex.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</datalist>
     <datalist id="qtOpexList">${opex.map(o => `<option value="${esc(o.code)}">${esc(o.title)}</option>`).join('')}</datalist>
     <p class="panel-sub">Chỉ gắn một trong hai: dự án Capex hoặc khoản Opex.</p></form>
-    ${r ? '' : '<p class="muted-sub">Phiếu đánh giá được tạo sẵn: khung tiêu chuẩn 70% (6 tiêu chí) và khung mở rộng 30% theo khối — sửa được ở tab Đánh giá.</p>'}`;
+    ${r ? '' : '<p class="muted-sub">Phiếu đánh giá được tạo sẵn: khung tiêu chuẩn 70\u00a0% (6 tiêu chí) và khung mở rộng 30\u00a0% theo khối — sửa được ở tab Đánh giá.</p>'}`;
   uiPanelDialog(r ? `Sửa gói ${esc(r.code)}` : 'Tạo gói báo giá', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="qtSave" data-validate>${r ? 'Lưu' : 'Tạo'}</button>`);
   spOnce('#qtSave', async () => {
@@ -438,19 +438,19 @@ function qtTabCompare(d) {
   const cols = c.columns;
   const head = cols.map(x => `<th class="num" colspan="2">${esc(x.label)}<span class="muted-sub">${uiTag(QT_STATE[x.state] || x.state)}</span></th>`).join('');
   const sub = cols.map(() => '<th class="num">Đơn giá</th><th class="num">Thành tiền</th>').join('');
-  const rows = c.rows.map((r, i) => `<tr><td>${i + 1}</td><td class="wrap">${esc(r.description)}${r.spreadPct ? `<span class="muted-sub">chênh ${esc(qtNum(r.spreadPct, 1))}%</span>` : ''}</td><td>${esc(r.unit || '')}</td>
+  const rows = c.rows.map((r, i) => `<tr><td>${i + 1}</td><td class="wrap">${esc(r.description)}${r.spreadPct ? `<span class="muted-sub">chênh ${esc(qtNum(r.spreadPct, 1))}\u00a0%</span>` : ''}</td><td>${esc(r.unit || '')}</td>
       ${cols.map(x => { const cell = r.cells[String(x.quotationId)]; const lo = r.minQuotation === String(x.quotationId) && cols.length > 1 && r.spreadPct;
         return cell ? `<td class="num">${qtNum(cell.unitPriceVnd)}<span class="muted-sub">SL ${esc(qtNum(cell.qty, 3))}</span></td><td class="num${lo ? ' qt-min' : ''}">${qtNum(cell.amountVnd)}</td>` : '<td class="num">—</td><td class="num qt-missing">không có</td>'; }).join('')}</tr>`).join('');
   const foot = (label, key, fmt) => `<tr class="qt-foot"><td></td><td><b>${label}</b></td><td></td>${cols.map(x => `<td></td><td class="num"><b>${fmt(x[key], x)}</b></td>`).join('')}</tr>`;
   return `${qtAiBlock(d)}<div class="sp-inline qt-bar"><span class="muted-sub">${esc(c.commonRows)}/${esc(c.rows.length)} hạng mục có ở mọi báo giá. Ô xanh: thấp nhất trong hàng.</span>
-      <span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-qt-act="xlsx-compare"><i data-lucide="file-spreadsheet"></i>Xuất Excel so sánh</button></div>
+      <span class="src-spacer"></span><button class="btn btn-secondary btn-sm" type="button" data-qt-act="xlsx-compare"><i data-lucide="file-spreadsheet"></i>Xuất Excel so sánh</button></div>
     <div class="table-scroll"><table class="data-table qt-matrix">
       <thead><tr><th rowspan="2">#</th><th rowspan="2">Hạng mục</th><th rowspan="2">ĐVT</th>${head}</tr><tr>${sub}</tr></thead>
       <tbody>${rows}</tbody>
       <tfoot>${foot('Trước VAT', 'subtotalVnd', v => qtNum(v))}
         ${foot('Hạng mục chung', 'commonTotalVnd', v => qtNum(v))}
         ${foot('Tổng NCC ghi', 'totalVnd', v => qtNum(v))}
-        ${foot('Xếp hạng', 'rank', (v, x) => v ? `#${v}${x.diffPct ? ` (+${qtNum(x.diffPct, 1)}%)` : ''}` : '—')}
+        ${foot('Xếp hạng', 'rank', (v, x) => v ? `#${v}${x.diffPct ? ` (+${qtNum(x.diffPct, 1)}\u00a0%)` : ''}` : '—')}
         ${foot('Lỗi công thức', 'critFindings', v => v ? `${v} lỗi` : '0')}</tfoot>
     </table></div>
     <div class="sp-h">Điều kiện thương mại</div>
@@ -475,7 +475,7 @@ function qtTabEval(d) {
         return `<td class="num in"><input type="number" class="qt-score${useSug ? ' qt-sugg' : ''}" aria-label="${esc(x.label)} — ${esc(c.name)}" min="1" max="10" step="0.05" data-q="${esc(q)}" data-cid="${esc(c.id)}" value="${esc(qtRaw(useSug ? sug : saved))}"${useSug ? ' title="Điểm gợi ý — sửa được, lưu khi bấm Lưu đánh giá"' : ''}${ro}></td>`; }).join('')}
       ${ro ? '' : '<td class="act"><button class="btn btn-ghost btn-sm icon-btn" type="button" data-qt-act="crit-del" aria-label="Bỏ tiêu chí"><i data-lucide="x"></i></button></td>'}</tr>`).join('');
   const sec = (s, label) => `<tr class="qt-sec"><td colspan="${2 + cols.length + (ro ? 0 : 1)}"><b>${label}</b>${ro || s === 'A' ? '' : ' <button class="btn btn-ghost btn-sm" type="button" data-qt-act="crit-add">+ tiêu chí</button>'}</td></tr>`;
-  const hint = Object.keys(ev.priceScoreHint).length ? `Gợi ý điểm Giá thành (rẻ nhất 10, mỗi 5% cao hơn trừ 1): ${cols.map(x => `${esc(x.label)} ${esc(qtNum(ev.priceScoreHint[String(x.quotationId)], 1))}`).join(' · ')}` : '';
+  const hint = Object.keys(ev.priceScoreHint).length ? `Gợi ý điểm Giá thành (rẻ nhất 10, mỗi 5\u00a0% cao hơn trừ 1): ${cols.map(x => `${esc(x.label)} ${esc(qtNum(ev.priceScoreHint[String(x.quotationId)], 1))}`).join(' · ')}` : '';
   return `<form id="qtEval" class="sp-form" novalidate><div class="src-grid">
       <label class="field"><span>Bộ phận đánh giá</span><input name="department" maxlength="64" value="${esc(ev.department || '')}"${ro}></label>
       <label class="field"><span>Ngày đánh giá</span><input name="date" data-date value="${esc(ev.date || '')}"${ro}></label>
@@ -487,15 +487,15 @@ function qtTabEval(d) {
     <div class="table-scroll"><table class="data-table qt-eval tbl-inputs" style="--tbl-first:280px;--tbl-col:112px;--tbl-n:${cols.length + 1};--tbl-act:${ro ? 0 : 48}px">
       <colgroup><col><col class="c-num">${cols.map(() => '<col class="c-num">').join('')}${ro ? '' : '<col class="c-act">'}</colgroup>
       <thead><tr><th>Tiêu chí đánh giá</th><th class="num">Tỷ trọng (%)</th>${cols.map(x => `<th class="num" title="${esc(x.label)}">${esc(x.label)}</th>`).join('')}${ro ? '' : '<th></th>'}</tr></thead>
-      <tbody id="qtCrit">${sec('A', 'A. Khung đánh giá tiêu chuẩn — 70%')}${crit('A')}${sec('B', 'B. Khung đánh giá mở rộng — 30% (2–4 tiêu chí)')}${crit('B')}</tbody>
+      <tbody id="qtCrit">${sec('A', 'A. Khung đánh giá tiêu chuẩn — 70\u00a0%')}${crit('A')}${sec('B', 'B. Khung đánh giá mở rộng — 30\u00a0% (2–4 tiêu chí)')}${crit('B')}</tbody>
       <tfoot><tr class="qt-foot"><td><b>Tổng điểm</b></td><td></td>${cols.map(x => `<td class="num"><b data-qt-total="${esc(x.quotationId)}">${esc(qtNum(ev.totals[String(x.quotationId)], 2))}</b></td>`).join('')}${ro ? '' : '<td></td>'}</tr>
         <tr class="qt-foot"><td><b>Loại đánh giá</b></td><td></td>${cols.map(x => `<td class="num"><b data-qt-class="${esc(x.quotationId)}">${esc(ev.classes[String(x.quotationId)] || '—')}</b></td>`).join('')}${ro ? '' : '<td></td>'}</tr></tfoot>
     </table></div>
-    ${anySug ? `<p class="note-line qt-sugg-note">${uiTag('Gợi ý')}<span>Ô in nghiêng là điểm gợi ý: <b>Giá thành</b> theo giá (rẻ nhất 10, mỗi 5% cao hơn trừ 1), tiêu chí khác 10${pickLabel ? ` — <b>${esc(pickLabel)}</b> giá tốt nhất` : ''}. Sửa nếu cần rồi bấm <b>Lưu đánh giá</b>.</span></p>` : ''}
+    ${anySug ? `<p class="note-line qt-sugg-note">${uiTag('Gợi ý')}<span>Ô in nghiêng là điểm gợi ý: <b>Giá thành</b> theo giá (rẻ nhất 10, mỗi 5\u00a0% cao hơn trừ 1), tiêu chí khác 10${pickLabel ? ` — <b>${esc(pickLabel)}</b> giá tốt nhất` : ''}. Sửa nếu cần rồi bấm <b>Lưu đánh giá</b>.</span></p>` : ''}
     <p class="muted-sub">Thang điểm 1–10. Xếp loại: ≥ 8 A · ≥ 7 B · ≥ 6 C · dưới 6 Không đạt. ${anySug ? '' : hint}</p>
     <div class="sp-inline"><span class="src-spacer"></span>
       ${ro || !sgAll.pick ? '' : '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="eval-suggest" title="Điền lại điểm Giá thành theo giá và câu kết luận đề xuất NCC giá tốt nhất"><i data-lucide="sparkles"></i>Gợi ý lại theo giá</button>'}
-      <button class="btn btn-ghost btn-sm" type="button" data-qt-act="xlsx-eval"><i data-lucide="file-spreadsheet"></i>Xuất phiếu đánh giá (Excel)</button>
+      <button class="btn btn-secondary btn-sm" type="button" data-qt-act="xlsx-eval"><i data-lucide="file-spreadsheet"></i>Xuất phiếu đánh giá (Excel)</button>
       ${ro ? '' : '<button class="btn btn-primary btn-sm" type="button" data-qt-act="eval-save">Lưu đánh giá</button>'}</div>
     <p class="src-result" id="qtMsg" role="status"></p>`;
 }
@@ -595,7 +595,7 @@ async function qtAction(act, qid, btn) {
   };
   if (act === 'edit') return qtOpenForm(d);
   if (act === 'delete') {
-    if (!await uiConfirm(`Xoá gói ${code} và mọi báo giá, file đính kèm?`)) return;
+    if (!await uiConfirm(`Xoá gói ${code} và mọi báo giá, file đính kèm?`, { okLabel: 'Xoá gói' })) return;
     try { await api.spendQuotes.deleteRequest(code); qtState.current = null; qtReplaceWithList(); renderQuotesPage(); } catch (err) { uiAlert(err.message); }
     return;
   }
@@ -611,7 +611,7 @@ async function qtAction(act, qid, btn) {
     return run(() => api.spendQuotes.verifyQuotation(code, qid, { body: { rowVersion: q && q.rowVersion } }), 'Đã đánh dấu kiểm tra.');
   }
   if (act === 'remove') {
-    if (!await uiConfirm('Xoá báo giá này và file đính kèm?')) return;
+    if (!await uiConfirm('Xoá báo giá này và file đính kèm?', { okLabel: 'Xoá báo giá' })) return;
     return run(() => api.spendQuotes.deleteQuotation(code, qid));
   }
   if (act === 'lines') return qtOpenLines(qid);
@@ -644,7 +644,7 @@ async function qtAction(act, qid, btn) {
   if (act === 'to-contract') return run(async () => { const r = await api.spendQuotes.createContractFromQuote(code); qtMsg(`Đã tạo hợp đồng ${r.contractCode}.`, true); }, 'Đã tạo hợp đồng.');
   if (act === 'to-proposal') return qtOpenToProposal(d);
   if (act === 'reopen') {
-    if (!await uiConfirm('Mở lại gói để sửa? Lựa chọn NCC hiện tại sẽ bị huỷ.')) return;
+    if (!await uiConfirm('Mở lại gói để sửa? Lựa chọn NCC hiện tại sẽ bị huỷ.', { okLabel: 'Mở lại gói' })) return;
     return run(() => api.spendQuotes.reopenRequest(code));
   }
 }
@@ -776,7 +776,7 @@ async function renderQuoteLayoutsPage() {
   let d;
   try { d = await api.spendQuotes.listQuoteLayouts(); } catch (err) { mount.innerHTML = `<div class="panel">${uiError(err.message)}</div>`; return; }
   const s = d.stats, canEdit = spCan('editor');
-  const rate = s.total ? `${uiNumber(s.auto)} / ${uiNumber(s.total)} (${uiNumber(s.rate * 100)}%)` : '—';
+  const rate = s.total ? `${uiNumber(s.auto)} / ${uiNumber(s.total)} (${uiNumber(s.rate * 100)}\u00a0%)` : '—';
   const methods = Object.entries(s.byMethod).map(([m, t]) => `${esc(QT_METHOD[m] || m)} ${uiNumber(t.auto)} / ${uiNumber(t.total)}`).join(' · ');
   const rows = d.items.map(x => `<tr><td><b>${esc(x.vendorLabel)}</b></td><td class="wrap">${esc(x.shape)}</td><td class="wrap">${esc(x.label)}</td>
       <td>${esc(uiDateTime(x.updatedAt, 'date'))}<span class="muted-sub">${esc(x.updatedBy || '')}</span></td>
@@ -793,7 +793,7 @@ async function renderQuoteLayoutsPage() {
   refreshIcons();
   mount.onclick = async (e) => {
     const b = e.target.closest('[data-ql-forget]');
-    if (!b || !(await uiConfirm('Quên mẫu này? Báo giá sau của NCC sẽ được đọc lại từ đầu.'))) return;
+    if (!b || !(await uiConfirm('Quên mẫu này? Báo giá sau của NCC sẽ được đọc lại từ đầu.', { okLabel: 'Quên mẫu' }))) return;
     try { await api.spendQuotes.forgetQuoteLayout(b.dataset.qlForget); await renderQuoteLayoutsPage(); }
     catch (err) { uiAlert(err.message); }
   };
@@ -853,7 +853,7 @@ function qtOpenToCapex(d) {
   const sel = d.quotations.find(q => q.id === d.selectedQuotationId);
   const body = `<form id="qcForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên dự án</span><input name="name" maxlength="255" value="${esc(d.title)}"></label>
-      <label class="field"><span>Loại chi phí *</span><select name="categoryId">${spOpt('', '— Chọn —', '')}${cats.map(c => spOpt(c.id, c.name, '')).join('')}</select></label>
+      <label class="field"><span>Loại chi phí</span><select required name="categoryId">${spOpt('', '— Chọn —', '')}${cats.map(c => spOpt(c.id, c.name, '')).join('')}</select></label>
       <label class="field"><span>Hạng mục</span><select name="mode">${spOpt('total', `1 hạng mục tổng (${sel ? spMoney(sel.subtotalVnd) : ''})`, 'total')}${spOpt('lines', `Mỗi dòng báo giá một hạng mục (${sel ? sel.itemCount : 0} dòng)`, '')}</select></label>
       <label class="field"><span>Bảo hành / license (năm)</span><input name="coverageYears" type="number" min="0" max="10" value="0"></label>
       <label class="field"><span>Bắt đầu bảo hành</span><input name="startDate" data-date></label>
@@ -875,7 +875,7 @@ async function qtOpenToProposal(d) {
   if (!tpls.length) { qtMsg('Chưa có mẫu tờ trình Mẫu B đang dùng — admin tải mẫu ở Cài đặt → Tờ trình & AI.'); return; }
   const sel = d.quotations.find(q => q.id === d.selectedQuotationId);
   uiPanelDialog('Soạn tờ trình Mẫu B từ gói báo giá', `<form id="qpForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field sp-span2"><span>Về việc *</span><input name="subject" maxlength="255" value="${esc(`Đề xuất lựa chọn nhà cung cấp — ${d.title}`)}"></label>
+      <label class="field sp-span2"><span>Về việc</span><input required name="subject" maxlength="255" value="${esc(`Đề xuất lựa chọn nhà cung cấp — ${d.title}`)}"></label>
       <label class="field"><span>Mẫu</span><select name="templateId">${tpls.map(t => spOpt(t.id, t.name, tpls[0].id)).join('')}</select></label>
       <label class="field sp-span2"><span>Bối cảnh cho AI</span><textarea name="contextNote" rows="3" placeholder="Tuỳ chọn" maxlength="8000">${esc(sel ? `Đề xuất chọn ${sel.vendorLabel}. ${d.selectionReason || ''}` : '')}</textarea></label>
     </div></form>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>

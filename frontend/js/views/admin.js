@@ -186,8 +186,8 @@ async function mcpSaveConfig() {
     try { await send(); }
     catch (err) {
       if (!/xác nhận/.test(err.message)) throw err;
-      if (body.maskHosts === false && !await uiConfirm('Tắt che host / IP: tên máy chủ và IP nội bộ trong log sẽ được gửi cho AI client.' + (was.infraTools || body.infraTools === true ? ' Tool dữ liệu hạ tầng đang bật: tên VM, tên owner và email cũng lộ nguyên văn.' : '') + ' Tiếp tục?')) return;
-      if (body.infraTools === true && !await uiConfirm('Bật tool dữ liệu hạ tầng: AI client đọc được VM, host, sự cố, hệ thống và owner (tên máy / IP / email được che nếu bật “Che host / IP”; tên cluster, hệ thống, vCenter không che). Tiếp tục?')) return;
+      if (body.maskHosts === false && !await uiConfirm('Tắt che host / IP: tên máy chủ và IP nội bộ trong log sẽ được gửi cho AI client.' + (was.infraTools || body.infraTools === true ? ' Tool dữ liệu hạ tầng đang bật: tên VM, tên owner và email cũng lộ nguyên văn.' : '') + ' Tiếp tục?', { okLabel: 'Tắt che host / IP' })) return;
+      if (body.infraTools === true && !await uiConfirm('Bật tool dữ liệu hạ tầng: AI client đọc được VM, host, sự cố, hệ thống và owner (tên máy / IP / email được che nếu bật “Che host / IP”; tên cluster, hệ thống, vCenter không che). Tiếp tục?', { okLabel: 'Bật tool hạ tầng' })) return;
       Object.assign(body, body.maskHosts === false ? { confirmMaskOff: true } : {}, body.infraTools === true ? { confirmInfraTools: true } : {});
       await send();
     }
@@ -202,7 +202,7 @@ function bindMcpPanel() {
   panel.dataset.bound = '1';
   $('#btnMcpCfgSave').addEventListener('click', mcpSaveConfig);
   $('#btnMcpCfgReset').addEventListener('click', async () => {
-    if (!await uiConfirm('Bỏ các giá trị đã lưu và dùng lại cấu hình trong ConfigMap ico-config?')) return;
+    if (!await uiConfirm('Bỏ các giá trị đã lưu và dùng lại cấu hình trong ConfigMap ico-config?', { okLabel: 'Dùng lại ConfigMap' })) return;
     try { await api.admin.resetConfig(); uiSetStatus($('#mcpCfgMsg'), 'Đã về mặc định ConfigMap.', 'ok'); loadMcpPanel(); }
     catch (err) { uiSetStatus($('#mcpCfgMsg'), err.message, 'error'); }
   });
@@ -223,7 +223,7 @@ function bindMcpPanel() {
   });
   panel.addEventListener('click', async e => {
     const b = e.target.closest('[data-revoke]');
-    if (!b || !await uiConfirm('Thu hồi token này? AI client đang dùng token sẽ mất quyền truy cập ngay.')) return;
+    if (!b || !await uiConfirm('Thu hồi token này? AI client đang dùng token sẽ mất quyền truy cập ngay.', { okLabel: 'Thu hồi token' })) return;
     try { await api.admin.revokeToken(b.dataset.revoke); loadMcpPanel(); }
     catch (err) { $('#mcpState').textContent = err.message; }
   });

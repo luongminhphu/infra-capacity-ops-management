@@ -98,7 +98,7 @@ async function payRender(code) {
     return `<div class="pay-item ${open ? 'open' : ''}">
       <div class="pay-row" data-pay-toggle="${esc(p.id)}" tabindex="0" role="button" aria-expanded="${open}">
         <div><b>Đợt ${esc(p.seq)}</b>${payRest(p) ? ` · ${esc(payRest(p))}` : ''}<span class="muted-sub">${p.condition ? esc(p.condition) : ''}${p.note ? ` · ${esc(p.note)}` : ''}</span></div>
-        <div class="num">${spMoney(p.amount)}${p.percent !== null ? `<span class="muted-sub">${esc(p.percent)}% giá trị</span>` : ''}</div>
+        <div class="num">${spMoney(p.amount)}${p.percent !== null ? `<span class="muted-sub">${esc(p.percent)}\u00a0% giá trị</span>` : ''}</div>
         <div>${p.status === 'paid' ? '' : spPill(p.tone, p.dueLabel)}${p.dueDate ? `<span class="muted-sub">Hạn ${spDate(p.dueDate)}</span>` : ''}</div>
         <div><span class="sr-bar" aria-hidden="true"><span style="width:${progress}%"></span></span> ${esc(p.docsDone)}/${esc(p.docsTotal)} hồ sơ</div>
         <div>${spStatus(...(PAY_STATUS[p.status] || ['na', p.statusLabel]))}${p.status === 'paid' && !p.submittedAt ? ` ${uiTag('Nhập dữ liệu cũ')}` : ''}${p.status === 'paid' ? `<span class="muted-sub">${spDate(p.paidAt)} · ${spMoney(p.paidAmount)}${p.paymentRef ? ` · ${esc(p.paymentRef)}` : ''}</span>` : ''}</div>
@@ -159,7 +159,7 @@ function payFormSync(fromBox) {
   uiMoneyAuto(amt, amt.value === '' ? amount : null);
   const hint = $('#payPctHint');
   hint.hidden = !(amt.value !== '' && value && Number.isInteger(Number(amt.value)));
-  if (!hint.hidden) hint.textContent = `≈ ${uiNumber(Number(amt.value) * 100 / value, 2)} % giá trị hợp đồng`;
+  if (!hint.hidden) hint.textContent = `≈ ${uiNumber(Number(amt.value) * 100 / value, 2)}\u00a0% giá trị hợp đồng`;
   if (fromBox) uiFieldCheck(fromBox);
   const left = value ? value - total : null;
   $('#payTotal').innerHTML = `Tổng các đợt sau khi lưu: <b>${spMoney(total)}</b>${value ? ` · Giá trị HĐ: <b>${spMoney(value)}</b> · Còn lại: <b>${spMoney(left)}</b>` : ''}${over ? ` ${uiPill('bad', 'CẢNH BÁO')} các đợt khác đã vượt giá trị HĐ — nhập số tiền hoặc giảm %` : left < 0 ? ` ${spOverHtml({ scheduleOver: -left })}` : ''}`;
@@ -183,7 +183,7 @@ function payBind(code, mount, reload) {
         condition: $('#payCond').value, note: $('#payNote').value };
       const edit = b.dataset.edit;
       const { value, total } = payFormState();
-      if (value && total > value && !await uiConfirm(`Tổng các đợt sau khi lưu vượt giá trị HĐ ${spMoney(total - value)}. Vẫn lưu?`)) return;
+      if (value && total > value && !await uiConfirm(`Tổng các đợt sau khi lưu vượt giá trị HĐ ${spMoney(total - value)}. Vẫn lưu?`, { okLabel: 'Vẫn lưu' })) return;
       if (edit) body.rowVersion = payState.data.items.find(x => String(x.id) === edit).rowVersion;
       return run(async () => {
         await (edit ? api.spendPayments.updatePayment(code, edit, { body }) : api.spendPayments.createPayment(code, { body }));
@@ -191,14 +191,14 @@ function payBind(code, mount, reload) {
       });
     }
     if ((b = t('[data-pay-edit]'))) { payState.editing = `edit:${b.dataset.payEdit}`; return reload(); }
-    if ((b = t('[data-pay-del]')) && await uiConfirm('Xoá đợt thanh toán này cùng checklist hồ sơ?')) return run(() => api.spendPayments.deletePayment(code, b.dataset.payDel));
+    if ((b = t('[data-pay-del]')) && await uiConfirm('Xoá đợt thanh toán này cùng checklist hồ sơ?', { okLabel: 'Xoá đợt thanh toán' })) return run(() => api.spendPayments.deletePayment(code, b.dataset.payDel));
     if ((b = t('[data-pay-submit]'))) {
       const id = b.dataset.paySubmit, n = seq(id);
       return run(() => api.spendPayments.submitPayment(code, id), `Đã nộp hồ sơ đợt ${n}`,
         spCan('approver') && { run: async () => { await api.spendPayments.reopenPayment(code, id); await reload(); } });
     }
     if ((b = t('[data-pay-reopen]'))) return run(() => api.spendPayments.reopenPayment(code, b.dataset.payReopen));
-    if ((b = t('[data-pay-unpay]')) && await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?')) return run(() => api.spendPayments.undoPaid(code, b.dataset.payUnpay));
+    if ((b = t('[data-pay-unpay]')) && await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?', { okLabel: 'Huỷ ghi nhận' })) return run(() => api.spendPayments.undoPaid(code, b.dataset.payUnpay));
     if ((b = t('[data-pay-legacy]'))) { payState.editing = `legacy:${b.dataset.payLegacy}`; payState.open.add(Number(b.dataset.payLegacy)); return reload(); }
     if ((b = t('[data-pay-paid]'))) { payState.editing = `paid:${b.dataset.payPaid}`; payState.open.add(Number(b.dataset.payPaid)); return reload(); }
     if ((b = t('[data-pay-paid-save]'))) {
@@ -211,7 +211,7 @@ function payBind(code, mount, reload) {
           ...(legacy ? { legacy: true } : {}), paidAt: $('#payPaidAt').value, paidAmount: $('#payPaidAmount').value === '' ? null : Number($('#payPaidAmount').value), paymentRef: $('#payRef').value } });
         payState.editing = null;
       }, `Đã ghi nhận thanh toán đợt ${n}`, spCan('admin') && { run: async () => {
-        if (!await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?')) return false;
+        if (!await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?', { okLabel: 'Huỷ ghi nhận' })) return false;
         await api.spendPayments.undoPaid(code, id); await reload();
       } });
     }

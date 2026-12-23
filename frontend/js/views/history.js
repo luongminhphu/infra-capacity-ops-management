@@ -139,9 +139,9 @@ function renderHistoryKpis(mountId, data, vmChanges) {
     ? `<span class="delta ${deltaTone(vmChanges.addedTotals.count)}">${fmtDeltaInt(vmChanges.addedTotals.count)} thêm mới</span> · <span class="delta ${deltaTone(-vmChanges.removedTotals.count)}">${fmtDeltaInt(-vmChanges.removedTotals.count)} loại bỏ</span>`
     : `${fmtInt(s.first.vmCount)} → ${fmtInt(s.last.vmCount)} VM`;
   box.innerHTML = [
-    card('CPU % ngưỡng overcommit', `${fmtNum(s.first.cpuPct, 1)}% → <strong>${fmtNum(s.last.cpuPct, 1)}%</strong>`,
+    card('CPU % ngưỡng overcommit', `${fmtNum(s.first.cpuPct, 1)}\u00a0% → <strong>${fmtNum(s.last.cpuPct, 1)}\u00a0%</strong>`,
       `<span class="delta ${cpuTone}">${fmtDeltaPts(d.cpuPct)}</span> · ${fmtDeltaInt(d.usedVcpu)} vCPU đang dùng`, cpuTone),
-    card('RAM % ngưỡng overcommit', `${fmtNum(s.first.ramPct, 1)}% → <strong>${fmtNum(s.last.ramPct, 1)}%</strong>`,
+    card('RAM % ngưỡng overcommit', `${fmtNum(s.first.ramPct, 1)}\u00a0% → <strong>${fmtNum(s.last.ramPct, 1)}\u00a0%</strong>`,
       `<span class="delta ${ramTone}">${fmtDeltaPts(d.ramPct)}</span> · ${fmtDeltaInt(d.usedRamGB)} GB đang dùng`, ramTone),
     card('Số VM', `${fmtInt(s.first.vmCount)} → <strong>${fmtInt(s.last.vmCount)}</strong>`,
       `<span class="delta ${vmTone}">${fmtDeltaInt(d.vmCount)}</span> · ${vmSub}`, vmTone),
@@ -195,7 +195,7 @@ function renderHistoryCharts(mountId, data) {
               label: item => `${item.dataset.label}: ${item.parsed.y === null ? '—' : fmtPct(item.parsed.y)}`,
             },
           },
-          annotationThreshold: { value: 100, color: colors.crit, label: 'Ngưỡng 100%' },
+          annotationThreshold: { value: 100, color: colors.crit, label: 'Ngưỡng 100\u00a0%' },
         },
         scales: {
           x: {
@@ -204,7 +204,7 @@ function renderHistoryCharts(mountId, data) {
           },
           y: {
             min: 0, suggestedMax: Math.min(120, Math.ceil(maxVal / 10) * 10 + 5),
-            ticks: { color: colors.muted, callback: v => `${v}%` }, grid: { color: colors.divider },
+            ticks: { color: colors.muted, callback: v => `${v}\u00a0%` }, grid: { color: colors.divider },
           },
         },
       },
@@ -223,11 +223,11 @@ function renderHistoryTable(mountId, data) {
     const d = s.delta || {};
     return `<tr class="${s.isTotal ? 'history-total-row' : ''}">
       <td><strong>${esc(s.label)}</strong></td>
-      <td>${fmtNum(s.first.cpuPct, 1)}% → <strong>${fmtNum(s.last.cpuPct, 1)}%</strong></td>
+      <td>${fmtNum(s.first.cpuPct, 1)}\u00a0% → <strong>${fmtNum(s.last.cpuPct, 1)}\u00a0%</strong></td>
       <td><span class="delta ${deltaTone(d.cpuPct)}">${fmtDeltaPts(d.cpuPct)}</span></td>
-      <td>${fmtNum(s.first.ramPct, 1)}% → <strong>${fmtNum(s.last.ramPct, 1)}%</strong></td>
+      <td>${fmtNum(s.first.ramPct, 1)}\u00a0% → <strong>${fmtNum(s.last.ramPct, 1)}\u00a0%</strong></td>
       <td><span class="delta ${deltaTone(d.ramPct)}">${fmtDeltaPts(d.ramPct)}</span></td>
-      <td>${fmtNum(s.peakCpuPct, 0)}% / ${fmtNum(s.peakRamPct, 0)}%</td>
+      <td>${fmtNum(s.peakCpuPct, 0)}\u00a0% / ${fmtNum(s.peakRamPct, 0)}\u00a0%</td>
       <td>${fmtInt(s.first.hostCount)} → ${fmtInt(s.last.hostCount)} <span class="delta ${deltaTone(d.hostCount)}">(${fmtDeltaInt(d.hostCount)})</span></td>
       <td>${fmtInt(s.first.vmCount)} → ${fmtInt(s.last.vmCount)} <span class="delta ${deltaTone(d.vmCount)}">(${fmtDeltaInt(d.vmCount)})</span></td>
     </tr>`;
@@ -314,8 +314,8 @@ function renderHistoryVmChanges(mountId, changes) {
   const resizedNote = rs.count
     ? ` ${fmtInt(rs.count)} VM đổi cấu hình vCPU/RAM (${fmtInt(rs.up)} tăng · ${fmtInt(rs.down)} giảm · tổng ${signed(rs.deltaVcpu, 'vCPU')} · ${signed(rs.deltaRamGB, 'GB RAM')}) được tách riêng.`
     : '';
-  const renamedList = [...(changes.renamedClusters || []).map(x => `Cluster ${esc(x.from)} → ${esc(x.to)} (${esc(x.vcenterLabel)}; trùng ${fmtNum((x.overlap || 0) * 100, 0)}% ${x.matchedBy === 'host' ? 'host' : 'VM'})`),
-    ...(changes.renamedHosts || []).map(x => `Host ${esc(x.from)} → ${esc(x.to)} (${esc(x.vcenterLabel)}${x.cluster ? ` · ${esc(x.cluster)}` : ''}; trùng ${fmtNum((x.overlap || 0) * 100, 0)}% VM)`)];
+  const renamedList = [...(changes.renamedClusters || []).map(x => `Cluster ${esc(x.from)} → ${esc(x.to)} (${esc(x.vcenterLabel)}; trùng ${fmtNum((x.overlap || 0) * 100, 0)}\u00a0% ${x.matchedBy === 'host' ? 'host' : 'VM'})`),
+    ...(changes.renamedHosts || []).map(x => `Host ${esc(x.from)} → ${esc(x.to)} (${esc(x.vcenterLabel)}${x.cluster ? ` · ${esc(x.cluster)}` : ''}; trùng ${fmtNum((x.overlap || 0) * 100, 0)}\u00a0% VM)`)];
   const renamedBox = renamedList.length
     ? `<div class="history-vm-note muted"><strong>Đổi tên cluster/host trong kỳ</strong> — số liệu đầu kỳ đã gộp về tên hiện tại, không tính là loại bỏ/thêm mới: ${renamedList.join('; ')}.</div>`
     : '';

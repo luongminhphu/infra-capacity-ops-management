@@ -274,8 +274,8 @@ function infraDatastores(rows) {
   if (!rows.length) return uiEmpty('Chưa có dữ liệu datastore — dữ liệu có sau lần đồng bộ vCenter kế tiếp.');
   return `${infraTmHtml(list)}${list.length ? infraSplitHtml('Datastore', 'datastore', list.length, list.map((d, i) => infraRow(i, `${d.vcenterKey}|${d.key}`, d.level, esc(d.name), esc(d.levelText || INFRA_LEVEL[d.level]),
     `${infraPct(d.usedPct)} đã dùng · ${fmtNum(d.freeGB, 0)} GB trống${d.daysToFull === null || d.daysToFull === undefined ? '' : ` · đầy sau ${fmtInt(d.daysToFull)} ngày`}
-      <span class="muted-sub">${esc(d.clusters.join(', ') || '—')} · ${esc(d.vcenterKey)}</span>`)).join('')) : uiEmpty('Không có datastore khớp bộ lọc.')}
-    <p class="muted-sub">Ngưỡng: ≥ 80% THEO DÕI · ≥ 90% CẢNH BÁO · ≥ 95% VƯỢT NGƯỠNG; dự báo đầy ≤ 30 ngày CẢNH BÁO, ≤ 7 ngày VƯỢT NGƯỠNG
+      <span class="muted-sub">${esc(d.clusters.join(', ') || '—')} · ${esc(d.vcenterKey)}</span>`)).join('')) : uiNoMatch(rows.length, 'data-infra-clear', 'datastore')}
+    <p class="muted-sub">Ngưỡng: ≥ 80\u00a0% THEO DÕI · ≥ 90\u00a0% CẢNH BÁO · ≥ 95\u00a0% VƯỢT NGƯỠNG; dự báo đầy ≤ 30 ngày CẢNH BÁO, ≤ 7 ngày VƯỢT NGƯỠNG
       (xu hướng tuyến tính 30 ngày, cần ≥ 3 ngày lịch sử). Bấm một dòng để xem biểu đồ.</p>`;
 }
 
@@ -295,7 +295,7 @@ function infraSnapshots(rows) {
       <td class="num">${s.sizeGB === null ? '—' : fmtNum(s.sizeGB, 1)}</td>
       <td class="wrap">${s.items.slice(0, 3).map(i => esc(i.name)).join('<br>')}${s.items.length > 3 ? `<span class="muted-sub">+${s.items.length - 3} snapshot</span>` : ''}
         ${s.backupLike ? uiTag('Snapshot của phần mềm backup') : ''}</td></tr>`).join('')
-      || uiEmptyRow(8, 'Không có VM khớp bộ lọc.')}</tbody></table></div>
+      || uiNoMatchRow(8, rows.length, 'data-infra-clear', 'VM')}</tbody></table></div>
     <p class="muted-sub">“Snapshot của phần mềm backup”: tạo tạm khi backup, thường tự xoá sau job. Ngưỡng: tồn ≥ 24 giờ THEO DÕI · ≥ 3 ngày CẢNH BÁO · ≥ 7 ngày hoặc ≥ 200 GB VƯỢT NGƯỠNG · chuỗi ≥ 3 snapshot CẢNH BÁO.
       Dung lượng ước tính từ file delta / bộ nhớ của snapshot. ICO chỉ đọc — xoá / hợp nhất snapshot trên vCenter sau khi xác nhận với chủ VM.</p>`;
 }
@@ -305,7 +305,7 @@ function infraAlarms(rows) {
   if (!rows.length) return uiEmpty('Không có alarm đỏ / vàng nào đang kích hoạt.');
   return `${list.length ? infraSplitHtml('Alarm vCenter', 'alarm', list.length, list.map((a, i) => infraRow(i, `${a.vcenterKey}|${a.key}`, a.level, `${esc(a.alarm)} · ${esc(a.entity)}${a.entityType === 'vm' ? ` ${uiVmIp(a.ip)}` : ''}`, esc(a.levelText || INFRA_LEVEL[a.level]),
     `${esc(INFRA_ENTITY[a.entityType] || a.entityType)} · ${uiDateTime(a.at, 'short')}${a.acknowledged ? ' · đã xác nhận' : ''}
-      <span class="muted-sub">${esc(a.cluster || '—')} · ${esc(a.vcenterKey)}</span>`)).join('')) : uiEmpty('Không có alarm khớp bộ lọc.')}
+      <span class="muted-sub">${esc(a.cluster || '—')} · ${esc(a.vcenterKey)}</span>`)).join('')) : uiNoMatch(rows.length, 'data-infra-clear', 'alarm')}
     <p class="muted-sub">Đỏ = VƯỢT NGƯỠNG, vàng = CẢNH BÁO. Alarm đã xác nhận trên vCenter không vào Inbox Trang chủ. Bấm một dòng để xem alarm cùng đối tượng và cảm biến.</p>`;
 }
 
@@ -319,7 +319,7 @@ function infraHosts(rows) {
       <td>${infraPill(h)}</td>
       <td>${typeof uiEntityLink === 'function' ? uiEntityLink('host', h.host, h.vcenterKey) : esc(h.host)}${h.maintenance ? ` ${uiTag('Bảo trì')}` : ''}<span class="muted-sub">${esc(h.vcenterKey)}</span></td>
       <td>${uiEntityLink('cluster', h.cluster, h.vcenterKey, false)}</td><td>${esc(UI_HOST_STATE[h.connection] || h.connection)}</td>
-      <td class="wrap">${h.issues.length ? h.issues.slice(0, 6).map(i => `${uiPill(i.state === 'red' ? 'crit' : 'bad', i.state === 'red' ? 'VƯỢT NGƯỠNG' : 'CẢNH BÁO', i.state === 'red' ? 'Đỏ' : 'Vàng')} ${esc(i.name)}`).join('<br>') : '<span class="muted-sub">Không</span>'}</td></tr>`).join('') || uiEmptyRow(5, 'Không có host khớp bộ lọc.')}</tbody></table></div>
+      <td class="wrap">${h.issues.length ? h.issues.slice(0, 6).map(i => `${uiPill(i.state === 'red' ? 'crit' : 'bad', i.state === 'red' ? 'VƯỢT NGƯỠNG' : 'CẢNH BÁO', i.state === 'red' ? 'Đỏ' : 'Vàng')} ${esc(i.name)}`).join('<br>') : '<span class="muted-sub">Không</span>'}</td></tr>`).join('') || `<tr><td colspan="5">${uiNoMatch(rows.length, 'data-infra-clear', 'host')}</td></tr>`}</tbody></table></div>
     <p class="muted-sub">Đọc từ cảm biến phần cứng qua vCenter (nguồn, quạt, nhiệt độ, bộ nhớ, bộ điều khiển đĩa). Host đang bảo trì không vào Inbox.</p>`;
 }
 
@@ -331,7 +331,7 @@ function infraStorage(data) {
     uiIsAdmin() ? '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-sources">Mở Nguồn dữ liệu</button>' : '');
   const cards = arrays.filter(a => !infraState.onlyIssues || a.level !== 'ok').map(a => `<article class="infra-array" data-infra-array="${esc(a.sourceKey)}">
       <header><div><b>${esc(a.name)}</b><span class="muted-sub">${esc(a.model || (a.vendor === 'pure' ? 'Pure FlashArray' : 'NetApp ONTAP'))} · ${esc(a.version || '—')}</span></div>${infraPill(a)}</header>
-      <div class="infra-use">${uiBullet(a.usedPct, a.name)}<b class="num">${a.usedPct === null ? '—' : fmtNum(a.usedPct, 1) + '%'}</b><span data-infra-spark="${esc(a.sourceKey)}"><span class="muted-sub">—</span></span></div>
+      <div class="infra-use">${uiBullet(a.usedPct, a.name)}<b class="num">${a.usedPct === null ? '—' : fmtNum(a.usedPct, 1) + '\u00a0%'}</b><span data-infra-spark="${esc(a.sourceKey)}"><span class="muted-sub">—</span></span></div>
       <dl class="sp-dl">
         <div class="sp-dl-item"><dt>Vật lý đã dùng</dt><dd>${a.usedGB === null ? '—' : fmtNum(a.usedGB / 1024, 1)} / ${a.capacityGB === null ? '—' : fmtNum(a.capacityGB / 1024, 1)} TB</dd></div>
         <div class="sp-dl-item"><dt>Giảm dữ liệu</dt><dd>${a.dataReduction === null ? '—' : fmtNum(a.dataReduction, 1) + ' : 1'}</dd></div>
@@ -351,9 +351,9 @@ function infraStorage(data) {
     <tbody>${list.slice(0, 500).map(v => `<tr>
       <td><b>${esc(v.name)}</b><span class="muted-sub">${esc(v.kind === 'lun' ? 'LUN' : 'Volume')}${v.container ? ' · ' + esc(v.container) : ''}${v.nfsPath ? ' · NFS ' + esc(v.nfsPath) : ''}</span></td>
       <td>${esc(v.array)}</td><td class="num">${v.sizeGB === null ? '—' : fmtNum(v.sizeGB, 0)}</td>
-      <td><span class="infra-use">${uiBullet(v.usedPct, v.name)}<b class="num">${v.usedPct === null ? '—' : fmtNum(v.usedPct, 1) + '%'}</b></span></td>
+      <td><span class="infra-use">${uiBullet(v.usedPct, v.name)}<b class="num">${v.usedPct === null ? '—' : fmtNum(v.usedPct, 1) + '\u00a0%'}</b></span></td>
       <td>${v.datastores.length ? v.datastores.map(d => `${uiDsLink(d.datastore)}<span class="muted-sub">${esc(d.vcenterKey)} · ${esc(d.clusters.join(', ') || '—')}</span>`).join('') : '<span class="muted-sub">Không gắn VMware</span>'}</td>
-      <td class="num">${v.datastores.length ? fmtInt(v.vmCount) : '—'}</td></tr>`).join('') || uiEmptyRow(6, 'Không có volume khớp bộ lọc.')}</tbody></table></div>
+      <td class="num">${v.datastores.length ? fmtInt(v.vmCount) : '—'}</td></tr>`).join('') || uiNoMatchRow(6, (data.volumes || []).length, 'data-infra-clear', 'volume', 'Chưa có volume / LUN.')}</tbody></table></div>
     <p class="muted-sub">Ghép volume / LUN với datastore theo mã NAA của extent VMFS (Pure: naa.624a9370 + serial; ONTAP: naa.600a0980 + serial)
       và theo IP LIF + đường dẫn export của datastore NFS. "Chỉ mục cần xử lý" ở bảng này = chỉ volume đang chứa datastore VMware.</p>`;
   return `<div class="infra-arrays">${cards || uiNote('Không có mảng cần xử lý.')}</div><div class="sp-h" role="heading" aria-level="3">Volume / LUN ↔ datastore ↔ VM</div>${table}`;
@@ -422,6 +422,7 @@ function infraBind() {
   mount.addEventListener('click', async (e) => {
     const xl = e.target.closest('[data-infra-xlsx]');
     if (xl) { await infraExport(xl); return; }
+    if (e.target.closest('[data-infra-clear]')) { infraState.q = ''; infraState.onlyIssues = false; infraSyncUrl(); infraRender(); return; }
     if (e.target.closest('[data-infra-reload], [data-infra-retry]')) { await infraLoad(true); infraRender(); return; }
     const sync = e.target.closest('[data-infra-storage-sync]');
     if (sync) {
@@ -457,9 +458,9 @@ async function infraDsPane(d) {
   return { h: err ? null : h, html: `${uiSheetBar('data-infra-back')}${uiDetailHead(`Datastore ${esc(d.name)}`, esc(d.vcenterKey),
       `${infraPill(d)}${d.reasons.length ? ` <span class="muted-sub">${esc(d.reasons.join(' · '))}</span>` : ''}`)}${uiDetailActions(actions)}
     <dl class="sp-dl">
-      <div class="sp-dl-item"><dt>Đã dùng</dt><dd>${fmtNum(d.usedGB, 0)} / ${fmtNum(d.capacityGB, 0)} GB (${d.usedPct === null ? '—' : fmtNum(d.usedPct, 1) + '%'})</dd></div>
+      <div class="sp-dl-item"><dt>Đã dùng</dt><dd>${fmtNum(d.usedGB, 0)} / ${fmtNum(d.capacityGB, 0)} GB (${d.usedPct === null ? '—' : fmtNum(d.usedPct, 1) + '\u00a0%'})</dd></div>
       <div class="sp-dl-item"><dt>Trống</dt><dd>${fmtNum(d.freeGB, 0)} GB</dd></div>
-      <div class="sp-dl-item"><dt>Loại · cấp phát thin</dt><dd>${esc(d.type || '—')} · ${d.provisionedPct === null ? '—' : fmtNum(d.provisionedPct, 0) + '%'}</dd></div>
+      <div class="sp-dl-item"><dt>Loại · cấp phát thin</dt><dd>${esc(d.type || '—')} · ${d.provisionedPct === null ? '—' : fmtNum(d.provisionedPct, 0) + '\u00a0%'}</dd></div>
       <div class="sp-dl-item"><dt>Tăng trung bình</dt><dd>${d.growthGBPerDay === null ? '—' : fmtNum(d.growthGBPerDay, 1) + ' GB / ngày'}</dd></div>
       <div class="sp-dl-item"><dt>Dự báo đầy</dt><dd>${d.daysToFull === null ? 'Chưa dự báo được' : `sau ${fmtInt(d.daysToFull)} ngày (${esc(d.fullDate.split('-').reverse().join('/'))})`}</dd></div>
       <div class="sp-dl-item"><dt>Cluster · host · VM</dt><dd>${esc(d.clusters.join(', ') || '—')} · ${fmtInt(d.hostCount)} host · ${fmtInt(d.vmCount)} VM</dd></div>
@@ -561,7 +562,8 @@ async function renderMonthlySettings() {
     };
     $('#mrRun').onclick = async () => {
       const n = c.recipients.split(',').filter(x => x.trim()).length;   // the run uses the saved settings, not unsaved edits
-      if (!await uiConfirm(c.dryRun ? 'Chạy thử báo cáo tháng: chỉ lập danh sách người nhận, không gửi email.' : `Chạy ngay báo cáo tháng: gửi email thật tới ${n} người nhận. Không hoàn tác được.`, { danger: false })) return;
+      if (!await uiConfirm(c.dryRun ? 'Chạy thử báo cáo tháng: chỉ lập danh sách người nhận, không gửi email.' : `Chạy ngay báo cáo tháng: gửi email thật tới ${n} người nhận. Không hoàn tác được.`, { danger: false, okLabel: c.dryRun ? 'Chạy thử' : 'Gửi email' })) return;
+      if (!await uiMayLeave()) return;      // the block is drawn again after the run
       try {
         const out = await api.monthlyReport.runNow();
         const r = out.result;
@@ -570,6 +572,7 @@ async function renderMonthlySettings() {
       } catch (err) { uiSetStatus($('#mrMsg'), err.message, 'error'); }
     };
     $('#mrWkRun').onclick = async () => {
+      if (!await uiMayLeave()) return;
       try {
         const out = await api.monthlyReport.runWeeklyNow();
         const r = out.result;
@@ -632,10 +635,10 @@ async function renderAlertSettings() {
   const chanBox = (r) => chans.length
     ? `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>
        <span class="field-help">Không chọn kênh nào = gửi tới mọi kênh nhận cảnh báo vận hành.</span>`
-    : '';
+    : '<span class="muted-sub">Chưa có kênh</span>';
   mount.innerHTML = `
-    ${chans.length ? '' : uiNote('Chưa có kênh nào (Discord / Teams / Slack / Telegram / email) bật “Nhận cảnh báo vận hành”, nên chưa có cảnh báo nào được gửi.', 'warn')
-      + '<p><button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-spend">Mở Kênh thông báo</button></p>'}
+    ${chans.length ? '' : uiVerdict('bad', '', 'Chưa có cảnh báo nào được gửi: các quy tắc dưới đây chưa có kênh nhận.', ['Bật “Nhận cảnh báo vận hành” cho ít nhất một kênh Discord, Teams, Slack, Telegram hoặc email.'], 'Trạng thái gửi cảnh báo',
+      '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-spend">Mở Kênh thông báo</button>')}
     <div class="table-scroll table-full"><table class="data-table alert-rules">
       <caption class="sr-only">Quy tắc gửi cảnh báo vận hành theo nguồn</caption>
       <thead><tr><th>Nguồn</th><th>Gửi cảnh báo</th><th>Gửi từ mức</th><th>Kênh</th></tr></thead>
@@ -675,7 +678,7 @@ async function renderAnomalySettings() {
     const p = c.preview;
     const rows = c.options.filter(o => p.counts[o.key]).map(o => `<tr><td><b>${esc(o.label)}</b></td>
       <td class="num">${uiNumber(p.counts[o.key].total)}</td><td class="num">${uiNumber(p.counts[o.key].bad)}</td>
-      <td class="wrap">${uiNumber(o.floorGb)} GB và ${uiNumber(o.floorPct)} % dung lượng; backup gấp ${uiNumber(o.ratio)} lần</td></tr>`).join('');
+      <td class="wrap">${uiNumber(o.floorGb)} GB và ${uiNumber(o.floorPct)}\u00a0% dung lượng; backup gấp ${uiNumber(o.ratio)} lần</td></tr>`).join('');
     const ex = p.examples.map(e => `<tr><td class="wrap"><b>${esc(e.name)}</b><span class="muted-sub">${esc(e.kind)}</span></td><td>${esc(e.day)}</td>
       <td class="num">${uiNumber(e.gb)}</td><td class="num">${uiNumber(e.usualGb)}</td><td>${uiLevelPill(e.level)}</td></tr>`).join('');
     const state = c.sensitivity === 'off' ? 'Đang tắt: không quét, không có mục ở Inbox.'

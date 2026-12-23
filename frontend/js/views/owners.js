@@ -279,6 +279,7 @@ function osForm(s, opts = {}) {
    <button class="btn btn-primary btn-sm" type="button" id="osfSave">${editing ? 'Lưu' : 'Thêm'}</button>`);
   if (clone) { const n = $('#osfName'); if (n) { n.focus(); n.select(); } }
   $('#osfSave').onclick = async () => {
+    if (!uiFormValid($('#spDialogBody'))) return;
     const g = (id) => $(id).value.trim();
     const body = { name: g('#osfName'), project: g('#osfProject'), department: g('#osfDept'), ownerEmail: g('#osfOwner'), ownerName: g('#osfOwnerName'),
       deputyEmail: g('#osfDeputy'), deputyName: g('#osfDeputyName'), managerEmail: g('#osfManager'),
@@ -288,9 +289,11 @@ function osForm(s, opts = {}) {
     try {
       const saved = await (editing ? api.owners.updateSystem(s.id, { body }) : api.owners.createSystem({ body }));
       $('#spDialog').close();
+      uiToast(`Đã lưu hệ thống ${body.name}.`);
       if (!editing) osState.key = String(saved.id);        // a new / cloned system becomes the open one
       osState.facets = null; await osAfter();
-    } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#osfSave').disabled = false; }
+      uiReturnFocus(editing ? '[data-os-edit]' : clone ? '[data-os-clone-sys]' : '[data-os-add]');
+    } catch (err) { if (!uiFieldError($('#spDialogBody'), err)) uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#osfSave').disabled = false; }
   };
   const del = $('#osfDel');
   if (del) del.onclick = () => osDelete(s);
@@ -458,7 +461,7 @@ async function osPaneClick(e) {
     else osDelete({ ...s, vmCount: 0 });
   } else if (e.target.closest('[data-os-move]')) osAssignDialog(ids, `${fmtInt(ids.length)} VM của ${s.code}`, osAfter, { move: true, exclude: s.id });
   else if (e.target.closest('[data-os-unall]')) {
-    if (!await uiConfirm(`Bỏ gán ${fmtInt(ids.length)} VM khỏi ${s.code}? Các VM sẽ thành chưa có owner (tab “VM chưa có owner”).`, { danger: true })) return true;
+    if (!await uiConfirm(`Bỏ gán ${fmtInt(ids.length)} VM khỏi ${s.code}? Các VM sẽ thành chưa có owner (tab “VM chưa có owner”).`, { danger: true, okLabel: 'Bỏ gán' })) return true;
     try { await api.owners.removeMembers(s.id, { body: { ciIds: ids } }); await osAfter(); } catch (err) { fail(err); }
   } else {
     const b = e.target.closest('[data-os-unassign]');
@@ -606,7 +609,7 @@ async function osMailDialog() {
     } catch (err) { uiSetStatus(msg, err.message, 'error'); }
   };
   $('#osmReset').onclick = async () => {
-    if (!await uiConfirm('Khôi phục mẫu email mặc định? Nội dung đã sửa sẽ mất.', { danger: true })) return;
+    if (!await uiConfirm('Khôi phục mẫu email mặc định? Nội dung đã sửa sẽ mất.', { danger: true, okLabel: 'Khôi phục mẫu' })) return;
     try { await api.owners.resetMailTemplate(); osMailDialog(); }
     catch (err) { uiSetStatus(msg, err.message, 'error'); }
   };
@@ -1061,7 +1064,7 @@ function rvBind() {
     if (b.dataset.rvGoto) { rvState.sel = Number(b.dataset.rvGoto); renderReviewSettings(); return; }
     if ('rvBatch' in b.dataset) { rvCreateBatch(b); return; }
     if ('rvClose' in b.dataset) {
-      if (!await uiConfirm(`Đóng kỳ ${rvState.detail.periodLabel}? Hệ thống chưa vào đợt được ghi nhận là chưa rà soát; không mở lại được.`)) return;
+      if (!await uiConfirm(`Đóng kỳ ${rvState.detail.periodLabel}? Hệ thống chưa vào đợt được ghi nhận là chưa rà soát; không mở lại được.`, { okLabel: 'Đóng kỳ' })) return;
       b.disabled = true;
       try { await api.ownerReviews.close(rvState.sel); await renderReviewSettings(); }
       catch (err) { $('#rvbErr').innerHTML = rvErr(err.message, 'Không đóng được kỳ'); b.disabled = false; }
@@ -1090,7 +1093,7 @@ function rvBind() {
     if ('rvSend' in b.dataset) {
       const id = Number(b.dataset.rvSend) || rvState.sel;      // a batch's own button carries its id; the page button sends the open campaign
       const what = b.dataset.rvLabel ? `email rà soát đợt ${b.dataset.rvLabel}` : `${fmtInt(rvState.detail.notices.length)} email rà soát kỳ ${rvState.detail.periodLabel}`;
-      if (!await uiConfirm(`Gửi ${what} cho owner? Không thu hồi được sau khi gửi.`)) return;
+      if (!await uiConfirm(`Gửi ${what} cho owner? Không thu hồi được sau khi gửi.`, { okLabel: 'Gửi email' })) return;
       b.disabled = true;
       try {
         const r = await api.ownerReviews.send(id);
@@ -1190,7 +1193,7 @@ function rvResultsHtml(s) {
       <div class="sp-dl-item"><dt>Đã leo thang</dt><dd>${fmtInt(t.escalated)} VM</dd></div>
       <div class="sp-dl-item"><dt>Thu hồi đã xác minh</dt><dd>${fmtInt(t.verified)} VM</dd></div></dl>
     <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-rv-dl="pdf"><i data-lucide="file-text"></i>PDF VM theo hệ thống</button>
-      <button class="btn btn-ghost btn-sm" type="button" data-rv-dl="xlsx"><i data-lucide="sheet"></i>Excel</button></div>
+      <button class="btn btn-ghost btn-sm" type="button" data-rv-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div>
     ${undecided.length ? `<div class="sp-h">${closed ? 'Chờ team hạ tầng xác nhận' : 'VM chưa có quyết định'} (${fmtInt(undecided.length)})</div>
       <div class="form-grid-aligned dc-form">
         <label class="field"><span>Quyết định thay owner</span><select id="rvInfraDec">${opt('', '— Chọn —')}${opt('keep', 'Còn dùng')}${opt('not_mine', 'Không xác định được owner')}</select></label>

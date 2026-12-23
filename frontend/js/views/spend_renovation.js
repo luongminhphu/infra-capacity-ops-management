@@ -14,7 +14,7 @@ const RN_KPI = { perNode: 'đ / node', perHead: 'đ / nhân sự', perAp: 'đ / 
 const rnMoney = (v) => (v === null || v === undefined) ? '<span class="muted-sub sr-inline">không có số liệu</span>' : esc(uiNumber(v, 3));
 /* Money in an input: grouped like the read-only cells (412.000.000); the backend parses 412.000.000 / 412000000. */
 const rnAmtText = (v) => { const t = String(v ?? '').trim(); if (!/^[\d.\s]+$/.test(t)) return t; return Number(t.replace(/[.\s]/g, '')).toLocaleString('vi-VN'); };
-const rnPct = (v) => (v === null || v === undefined) ? '—' : `${v > 0 ? '+' : ''}${Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%`;
+const rnPct = (v) => (v === null || v === undefined) ? '—' : `${v > 0 ? '+' : ''}${Number(v).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}\u00a0%`;
 
 /* The URL is the only source of the open project (`?code=`, also Inbox / agenda deep links); an unknown code falls back to the list.
    Workbench helpers (qtGoWorkbench, qtShow, qtBackToList) live in spend_quote.js. */
@@ -202,7 +202,7 @@ function rnToolbar(d, ed, xlsxLabel) {
     ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="proposal">Soạn tờ trình</button>'
     : '<button class="btn btn-ghost btn-sm" type="button" disabled data-tip="Gắn Capex để soạn tờ trình" aria-label="Soạn tờ trình — gắn Capex để soạn tờ trình">Soạn tờ trình</button>';
   return `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="xlsx"><i data-lucide="file-spreadsheet"></i>${xlsxLabel}</button>
-          <button class="btn btn-ghost btn-sm" type="button" data-rn-act="pdf"><i data-lucide="file-text"></i>PDF</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-rn-act="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
           ${spCan('editor') ? proposal : ''}
           ${ed ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="edit"><i data-lucide="pencil"></i>Sửa</button>' : ''}
           ${spCan('approver') && d.status !== 'closed' ? `<button class="btn ${closePrimary ? 'btn-primary' : 'btn-secondary'} btn-sm" type="button" data-rn-act="close"><i data-lucide="lock"></i>Chốt thực chi</button>` : ''}
@@ -274,8 +274,8 @@ function rnRenderItDetail() {
       ${m.awardedPartial ? uiNote(`Báo giá trúng chưa đủ: chưa tính được gói ${esc((m.awardedMissing || []).join(', '))} (thiếu dòng hàng hoặc tỷ giá).`, 'warn') : ''}
       <div class="sp-h">So sánh với dự án IT tương đồng</div>
       <div class="rn-hist"><label class="rn-chip"><input type="checkbox" data-rn-same${rnState.sameTags ? ' checked' : ''}>Chỉ dự án cùng thẻ cấu hình</label>
-        <label class="rn-chip"><input type="checkbox" data-rn-similar${rnState.similar ? ' checked' : ''}>Chỉ dự án quy mô tương đồng (±${esc(Math.round(cmp.band * 100))} %)</label>
-        <span class="muted-sub sr-inline">${cmp.compared} dự án để so${cmp.kind ? ` (theo ${esc(RN_KIND[cmp.kind] || cmp.kind)})` : ''} · ngưỡng ±${esc(Math.round(cmp.threshold * 100))}%${cmp.excludedByTags > 0 ? ` · loại ${esc(cmp.excludedByTags)} dự án khác thẻ` : ''}${cmp.excludedBySizeTotal > 0 ? ` · loại ${esc(cmp.excludedBySizeTotal)} dự án khác quy mô` : ''}</span></div>
+        <label class="rn-chip"><input type="checkbox" data-rn-similar${rnState.similar ? ' checked' : ''}>Chỉ dự án quy mô tương đồng (±${esc(Math.round(cmp.band * 100))}\u00a0%)</label>
+        <span class="muted-sub sr-inline">${cmp.compared} dự án để so${cmp.kind ? ` (theo ${esc(RN_KIND[cmp.kind] || cmp.kind)})` : ''} · ngưỡng ±${esc(Math.round(cmp.threshold * 100))}\u00a0%${cmp.excludedByTags > 0 ? ` · loại ${esc(cmp.excludedByTags)} dự án khác thẻ` : ''}${cmp.excludedBySizeTotal > 0 ? ` · loại ${esc(cmp.excludedBySizeTotal)} dự án khác quy mô` : ''}</span></div>
       ${metrics ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Chỉ số</th><th class="num">Giá trị</th><th class="num">Đơn giá hiện tại</th><th class="num">Trung vị</th><th class="num">Chênh</th><th class="num">Số dự án so</th></tr></thead><tbody>${metrics}</tbody></table></div>`
         : uiNote(cmp.excludedBySizeTotal > 0 || cmp.excludedByTags > 0 ? 'Bộ lọc đã loại hết dự án để so. Bỏ bớt bộ lọc để xem.' : 'Chưa đủ dự án IT cùng chỉ số quy mô để so sánh (cần ≥ 2 dự án có giá trị cho cùng chỉ số).')}
       ${metrics ? `<label class="field rn-metric"><span>Chỉ số</span><select data-rn-metric>${cmp.metrics.map(x => `<option value="${esc(x.name)}"${x.name === rnState.metric ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
@@ -429,9 +429,9 @@ function rnOpenMilestone(d, m) {
   const v = m || { phase: d.phase === 'closed' ? 'init' : d.phase };
   const opts = d.phases.filter(x => x.key !== 'closed').map(x => spOpt(x.key, x.label, v.phase)).join('');
   uiPanelDialog(m ? 'Sửa mốc' : 'Thêm mốc', `<form id="msForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field sp-span2"><span>Tên mốc *</span><input id="msName" maxlength="255" value="${esc(v.name || '')}"></label>
+      <label class="field sp-span2"><span>Tên mốc</span><input required id="msName" maxlength="255" value="${esc(v.name || '')}"></label>
       <label class="field"><span>Giai đoạn</span><select id="msPhase">${opts}</select></label>
-      <label class="field"><span>Hạn *</span><input data-date id="msDue" value="${esc(v.dueDate || '')}"></label>
+      <label class="field"><span>Hạn</span><input required data-date id="msDue" value="${esc(v.dueDate || '')}"></label>
       <label class="field sp-span2"><span>Ghi chú</span><textarea id="msNote" rows="2" maxlength="2000">${esc(v.note || '')}</textarea></label>
     </div></form>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="msSave" data-validate>${m ? 'Lưu' : 'Thêm'}</button>`);
@@ -526,14 +526,14 @@ async function rnAction(act, btn) {
     return ppOpenCreate({ capexCode: d.capex.code, subject: d.name });
   }
   if (act === 'phase') {
-    if (!await uiConfirm(`Đổi giai đoạn từ “${rnPhaseLabel(d, d.phase)}” sang “${rnPhaseLabel(d, arg)}”?`)) return;
+    if (!await uiConfirm(`Đổi giai đoạn từ “${rnPhaseLabel(d, d.phase)}” sang “${rnPhaseLabel(d, arg)}”?`, { okLabel: 'Đổi giai đoạn' })) return;
     return run(() => api.spendRenovations.setPhase(d.code, { body: { phase: arg } }), 'Đã đổi giai đoạn.', true);
   }
   if (act === 'ms-add') return rnOpenMilestone(d);
   if (act === 'ms-edit') return ms && rnOpenMilestone(d, ms);
   if (act === 'ms-done' && ms) return run(() => api.spendRenovations.updateMilestone(d.code, ms.id, { body: { done: !ms.doneAt } }), '', true);
   if (act === 'ms-del' && ms) {
-    if (!await uiConfirm(`Xoá mốc “${ms.name}”?`)) return;
+    if (!await uiConfirm(`Xoá mốc “${ms.name}”?`, { okLabel: 'Xoá mốc' })) return;
     return run(() => api.spendRenovations.deleteMilestone(d.code, ms.id), '', true);
   }
   const doc = d.documents && d.documents.find(x => String(x.id) === arg && x.source === 'upload');
@@ -541,19 +541,19 @@ async function rnAction(act, btn) {
   if (act === 'doc-edit') return doc && rnOpenDoc(d, doc);
   if (act === 'doc-dl' && doc) return qtDownload(() => api.spendRenovations.downloadDocument.download(d.code, doc.id, {}, doc.fileName || 'tai-lieu'), btn);
   if (act === 'doc-del' && doc) {
-    if (!await uiConfirm(`Xoá tài liệu “${doc.title || doc.fileName}”? File cũng bị xoá.`)) return;
+    if (!await uiConfirm(`Xoá tài liệu “${doc.title || doc.fileName}”? File cũng bị xoá.`, { okLabel: 'Xoá tài liệu' })) return;
     return run(() => api.spendRenovations.deleteDocument(d.code, doc.id), 'Đã xoá tài liệu.', true);
   }
   if (act === 'xlsx') return qtDownload(() => api.spendRenovations.exportXlsx.download(d.code, {}, `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.xlsx`), btn);
   if (act === 'pdf') return qtDownload(() => api.spendRenovations.exportPdf.download(d.code, {}, `${d.kind === 'it' ? d.code : 'cai-tao-' + d.floor}.pdf`), btn);
   if (act === 'pull') return run(() => api.spendRenovations.pullQuotes(d.code), 'Đã lấy báo giá trúng theo nhóm chi phí.');
   if (act === 'close') {
-    if (!await uiConfirm('Chốt thực chi? Nhóm chưa có thực chi sẽ lấy theo báo giá trúng; dự án trở thành dữ liệu lịch sử cho các tầng sau.')) return;
+    if (!await uiConfirm('Chốt thực chi? Nhóm chưa có thực chi sẽ lấy theo báo giá trúng; dự án trở thành dữ liệu lịch sử cho các tầng sau.', { okLabel: 'Chốt thực chi' })) return;
     return run(() => api.spendRenovations.closeProject(d.code), 'Đã chốt.');
   }
   if (act === 'reopen') return run(() => api.spendRenovations.reopenProject(d.code));
   if (act === 'delete') {
-    if (!await uiConfirm(`Xoá dự án ${d.code} và toàn bộ số liệu? Không hoàn tác được.`)) return;
+    if (!await uiConfirm(`Xoá dự án ${d.code} và toàn bộ số liệu? Không hoàn tác được.`, { okLabel: 'Xoá dự án' })) return;
     try { await api.spendRenovations.deleteProject(d.code); rnState.current = null; qtReplaceWithList(); renderRenovationsPage(); } catch (err) { rnMsg(err.message); }
     return;
   }
@@ -572,9 +572,9 @@ async function rnOpenForm(p) {
   const lists = await spCodeLists(['capex']);
   const n = (name, label, val) => `<label class="field"><span>${label}</span><input name="${name}" type="number" min="0" value="${esc(val ?? '')}"></label>`;
   const body = `<form id="rnForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field sp-span2"><span>Tên dự án *</span><input name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Cải tạo văn phòng tầng 9"></label>
-      <label class="field"><span>Tầng *</span><input name="floor" maxlength="32" value="${esc(v.floor || '')}" placeholder="FL9"></label>
-      <label class="field"><span>Năm *</span><input name="year" type="number" min="2000" max="2100" value="${esc(v.year || '')}"></label>
+      <label class="field sp-span2"><span>Tên dự án</span><input required name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Cải tạo văn phòng tầng 9"></label>
+      <label class="field"><span>Tầng</span><input required name="floor" maxlength="32" value="${esc(v.floor || '')}" placeholder="FL9"></label>
+      <label class="field"><span>Năm</span><input required name="year" type="number" min="2000" max="2100" value="${esc(v.year || '')}"></label>
       ${n('nodes', 'Số node mạng', v.nodes)}${n('headcount', 'Số nhân sự (NS)', v.headcount)}
       ${n('meetingRooms', 'Số phòng họp', v.meetingRooms)}${n('vcRooms', 'Phòng họp có VC', v.vcRooms)}
       ${n('hubRooms', 'Số phòng hub', v.hubRooms)}${n('accessPoints', 'Số access point', v.accessPoints)}
@@ -606,8 +606,8 @@ async function rnOpenItForm(p) {
     <button class="btn btn-ghost btn-sm" type="button" data-rn-sdel aria-label="Xoá chỉ số"><i data-lucide="x"></i></button></div>`;
   const amt = (k, label, val) => `<label class="field"><span>${label}</span><input class="rn-amt" name="${k}" inputmode="numeric" value="${val === null || val === undefined ? '' : esc(rnAmtText(val))}"></label>`;
   const body = `<form id="rnForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field sp-span2"><span>Tên dự án *</span><input name="name" maxlength="255" value="${esc(v.name || '')}"></label>
-      <label class="field"><span>Năm *</span><input name="year" type="number" min="2000" max="2100" value="${esc(v.year || '')}"></label>
+      <label class="field sp-span2"><span>Tên dự án</span><input required name="name" maxlength="255" value="${esc(v.name || '')}"></label>
+      <label class="field"><span>Năm</span><input required name="year" type="number" min="2000" max="2100" value="${esc(v.year || '')}"></label>
       <label class="field sp-span2"><span>Dự án Capex</span><select name="capexCode" id="rnCapex"><option value="">— Không gắn (nhập tay) —</option>${capex.map(c => spOpt(c.code, `${c.code} — ${c.name}`, cur)).join('')}</select></label>
       <div class="rn-manual sp-span2" id="rnManual"><div class="src-grid">${amt('manualEstimate', 'Dự toán (đ)', v.manualEstimate)}${amt('manualAwarded', 'Báo giá trúng (đ)', v.manualAwarded)}${amt('manualActual', 'Thực chi (đ)', v.manualActual)}</div></div>
       <label class="field sp-span2"><span>Thẻ cấu hình (cách nhau dấu phẩy)</span><input name="configTags" maxlength="255" value="${esc(v.configTags || '')}" placeholder="10G, Wifi7"></label>

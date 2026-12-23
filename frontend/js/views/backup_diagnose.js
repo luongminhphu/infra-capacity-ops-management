@@ -1,8 +1,8 @@
 /* Backup → Chẩn đoán lỗi (N0a): why jobs failed on one Vietnam day. Numbers come from backend/app/backup/diagnose.py via
    api.backup.diagnose; this file only renders them (server = the page header's select, day = the box below). */
 
-const BKD_CONF = { matched: 'Khớp phạm vi + thời gian', code_only: 'Chỉ khớp mã lỗi', current_only: 'Trạng thái hiện tại, không chắc lúc lỗi' };   // = report_backup_diagnose.CONF_LABEL
-const BKD_KIND = { pool: 'Disk pool', volume: 'Volume', trylog: 'Try-log', code: 'Mã lỗi', flex: 'Phần cứng Flex' };
+const BKD_CONF = { matched: 'Bằng chứng đúng chỗ, đúng lúc lỗi', code_only: 'Chỉ khớp mã lỗi', current_only: 'Trạng thái hiện tại, không chắc lúc lỗi' };   // = report_backup_diagnose.CONF_LABEL
+const BKD_KIND = { pool: 'Disk pool', volume: 'Volume', trylog: 'Nhật ký job', code: 'Mã lỗi', flex: 'Phần cứng Flex' };
 const BKD_MAX_DAYS = 30;
 
 function bkdState() {
@@ -56,7 +56,7 @@ function bkdItem(d) {
   return `<details class="bkd-item" data-id="${esc(d.id)}"><summary>
     <span class="bkd-head">${uiLevelPill(d.level)}<b class="bkd-cause">${esc(d.cause)}</b>${uiTag(BKD_CONF[d.confidence] || d.confidence)}${d.kind === 'persistent' ? uiTag(`Kéo dài ${uiNumber(d.persistDays)} ngày`) : ''}</span>
     <span class="muted-sub bkd-meta">${esc(d.groupLabel)} · ${esc(d.scope)}</span>
-    <span class="muted-sub bkd-meta">${uiNumber(d.jobs)} job · ${uiNumber(d.clients)} client · nền ${uiNumber(d.baseline, 1, 1)}/ngày · ${bkDate(d.firstAt)} – ${bkDate(d.lastAt)}</span></summary>${bkdDeep(d)}</details>`;
+    <span class="muted-sub bkd-meta">${uiNumber(d.jobs)} job · ${uiNumber(d.clients)} client · ${d.baseline ? `thường ngày ${uiNumber(d.baseline, 1, 1)} lỗi` : 'thường ngày không lỗi'} · ${bkDate(d.firstAt)} – ${bkDate(d.lastAt)}</span></summary>${bkdDeep(d)}</details>`;
 }
 
 /* Failed jobs per Vietnam day, the baseline window + the viewed day (highlighted). */
@@ -114,7 +114,7 @@ function bkdHeatDraw() {
     tipText: (x) => `${lbl(h.rows[x.value[1]])}\nIP: ${h.rows[x.value[1]].ip || '—'}\n${dm(h.days[x.value[0]])}: ${uiNumber(x.value[2])} lỗi`,
     xAxis: { type: 'category', data: h.days.map(dm), splitArea: { show: false }, axisLine: { lineStyle: { color: p.axis } },
       axisLabel: { color: p.muted, formatter: (v, i) => i === last ? `{b|${v}}` : v, rich: { b: { fontWeight: 700, color: p.text } } } },
-    yAxis: { type: 'category', data: h.rows.map(lbl), inverse: true, axisLabel: { color: p.muted, interval: 0, width: 220, overflow: 'truncate' }, axisLine: { lineStyle: { color: p.axis } } },
+    yAxis: { type: 'category', data: h.rows.map(lbl), inverse: true, axisLabel: { color: p.muted, interval: 0, formatter: (v) => v.length > 32 ? `${v.slice(0, 15)}…${v.slice(-16)}` : v }, axisLine: { lineStyle: { color: p.axis } } },
     visualMap: { show: false, min: 0, max, dimension: 2, inRange: { color: p.seq } },
     series: [{ type: 'heatmap', cursor: 'pointer', itemStyle: { borderColor: p.bg, borderWidth: 1 },
       data: h.values.map(([i, j, n]) => ({ value: [j, i, n], ...(j === last ? { itemStyle: { borderColor: p.text, borderWidth: 2 } } : {}) })) }],
@@ -126,17 +126,19 @@ function bkdHeatDraw() {
 
 function bkdBody(d) {
   const t = d.totals, sc = d.scattered;
-  const kpis = uiKpiStrip([{ label: 'Job (leaf)', value: uiNumber(t.leafJobs) }, { label: 'Job lỗi', valueHtml: `<span class="${t.failed ? 'tone-crit' : ''}">${uiNumber(t.failed)}</span>` },
+  const kpis = uiKpiStrip([{ label: 'Job thật (không tính job cha)', value: uiNumber(t.leafJobs) }, { label: 'Job lỗi', valueHtml: `<span class="${t.failed ? 'tone-crit' : ''}">${uiNumber(t.failed)}</span>` },
     { label: 'Client lỗi', value: uiNumber(t.failedClients) }]);
   const diag = d.diagnoses.length ? d.diagnoses.map(x => bkdItem(x)).join('')
     : (t.failed ? uiNote('Không có cụm lỗi bất thường — xem mục lỗi rải rác bên dưới.') : uiEmpty('Không có job lỗi trong ngày'));
   const scat = sc.jobs ? `<p class="muted-sub">${uiNumber(sc.jobs)} job · ${uiNumber(sc.clients)} client — ${sc.byGroup.map(g => `${esc(g.label)} ${uiNumber(g.jobs)}`).join(' · ')}</p>
     <details class="bkd-item"><summary><span class="bkd-head"><b>Job mẫu lỗi rải rác</b></span></summary><div class="bkd-deep">${bkdJobsTable(sc.sampleJobs, false)}</div></details>` : uiNote('Không có lỗi rải rác.');
-  return `${d.ownerScope ? uiNote(`${d.ownerScope}${d.scopeNote ? ` · ${d.scopeNote}` : ''}`) : ''}<p class="bkd-headline"><b>${esc(d.headline)}</b></p>
+  return `${d.ownerScope ? uiNote(`${d.ownerScope}${d.scopeNote ? ` · ${d.scopeNote}` : ''}`) : ''}${uiVerdict(!t.leafJobs ? 'info' : !t.failed ? 'ok' : uiWorst(d.diagnoses.length || sc.jobs ? 'warn' : 'ok', ...d.diagnoses.map(x => x.level)), '', `${d.headline.split(': ')[0]}.`,
+    d.diagnoses.map(x => `${x.cause}: ${uiNumber(x.jobs)} job${x.kind === 'persistent' ? `, kéo dài ${uiNumber(x.persistDays)} ngày` : ''}`), 'Kết luận chẩn đoán')}
+    ${bkdToolbar(bkdState())}
     <div class="kpi-strip-wrap">${kpis}</div>
-    ${bkdHistory(d)}
     <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chẩn đoán</div>
-      <p class="panel-sub">Cụm lỗi vượt mức nền ${uiNumber(14)} ngày hoặc nhiều client lỗi cùng lúc. Bấm một dòng để xem bằng chứng và job mẫu.</p></div></div>${diag}</section>
+      <p class="panel-sub">Cụm lỗi nhiều hơn hẳn mức thường ngày (trung bình ${uiNumber(14)} ngày trước) hoặc nhiều client lỗi cùng lúc. Bấm một dòng để xem bằng chứng và job mẫu.</p></div></div>${diag}</section>
+    ${bkdHistory(d)}
     ${bkdHeatmap(d)}
     <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lỗi rải rác</div>
       <p class="panel-sub">Lỗi không thành cụm: có thể là sự cố riêng của từng client.</p></div></div>${scat}</section>`;
@@ -144,8 +146,8 @@ function bkdBody(d) {
 
 function bkdToolbar(g) {
   return `<div class="bkd-bar"><label class="field"><span>Ngày</span><input id="bkdDay" data-date value="${esc(g.day)}" min="${uiTodayVn(-BKD_MAX_DAYS)}" max="${uiTodayVn()}"></label>
-    <button class="btn btn-secondary btn-sm" type="button" data-bkd-dl="xlsx"><i data-lucide="sheet"></i>Excel</button>
-    <button class="btn btn-primary btn-sm" type="button" data-bkd-dl="pdf"><i data-lucide="file-text"></i>PDF</button></div>`;
+    <button class="btn btn-secondary btn-sm" type="button" data-bkd-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-bkd-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button></div>`;
 }
 
 function bkDiagnose() {
@@ -156,7 +158,7 @@ function bkDiagnose() {
     if (/^\d{4}-\d\d-\d\d$/.test(q || '') && q !== g.day && q >= uiTodayVn(-BKD_MAX_DAYS) && q <= uiTodayVn()) { bkdReset(); g.day = q; }
   }
   if (!g.data && !g.error && !g.loading) bkdLoad(); else if (g.data) queueMicrotask(bkdHeatDraw);   // cached data: the chart is drawn once the HTML is in
-  return `<section class="table-card bkd-wrap">${bkdToolbar(g)}<div id="bkdOut">${g.error ? uiError(g.error, 'data-bkd-retry') : g.data ? bkdBody(g.data) : uiLoading('Đang chẩn đoán…')}</div></section>`;
+  return `<section class="table-card bkd-wrap"><div id="bkdOut">${g.error ? bkdToolbar(g) + uiError(g.error, 'data-bkd-retry') : g.data ? bkdBody(g.data) : uiLoading('Đang chẩn đoán…')}</div></section>`;
 }
 
 /* Forget the loaded diagnosis (server or day changed, retry); the next render fetches again. */

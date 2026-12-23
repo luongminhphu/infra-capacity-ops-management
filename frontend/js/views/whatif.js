@@ -9,10 +9,10 @@
    ========================================================= */
 
 const SCENARIO_TEMPLATES = [
-  { id:'peakSeason', title:'Mùa cao điểm', desc:'Tăng tải VM 30% (vCPU & RAM) để mô phỏng cao điểm kinh doanh.' },
+  { id:'peakSeason', title:'Mùa cao điểm', desc:'Tăng tải VM 30\u00a0% (vCPU & RAM) để mô phỏng cao điểm kinh doanh.' },
   { id:'drDrill', title:'Diễn tập DR', desc:'Bật toàn bộ VM đang tắt để mô phỏng kích hoạt DR site.' },
   { id:'lostHost', title:'Mất 1 host', desc:'Loại bỏ host lớn nhất khỏi cluster để kiểm tra khả năng chịu lỗi N+1.' },
-  { id:'migration', title:'Di chuyển VM', desc:'Di chuyển 30% VM từ cluster tải cao nhất sang cluster tải thấp nhất.' },
+  { id:'migration', title:'Di chuyển VM', desc:'Di chuyển 30\u00a0% VM từ cluster tải cao nhất sang cluster tải thấp nhất.' },
   { id:'costOpt', title:'Tối ưu chi phí', desc:'Decommission toàn bộ VM idle/tắt lâu để giải phóng tài nguyên.' },
   { id:'expansion', title:'Kế hoạch mở rộng', desc:'Thêm 1 host mới (trung bình cấu hình hiện có) vào cluster mục tiêu.' },
   { id:'hostUpgrade', title:'Nâng cấp host', desc:'Nâng cấp tại chỗ toàn bộ host hiện hữu: RAM ×2, CPU cores giữ nguyên (so sánh với phương án mua host mới).' },
@@ -68,9 +68,11 @@ function renderSingleBlock(label, value, unit) {
 
 function buildInsight(clusterName, before, after) {
   // CPU%/RAM% đã tính theo overcommit ratio / ngưỡng overcommit nên dùng ngưỡng cố định 80%/100%.
-  const worstAfter = cpuRamStatus(after.cpuPct, after.ramPct);
+  const worstAfter = cpuRamStatus(after.cpuPct, after.ramPct), was = cpuRamStatus(before.cpuPct, before.ramPct);
+  const better = was.cls !== worstAfter.cls && uiWorst(was.cls, worstAfter.cls) === was.cls;
   let msg = `Cluster <strong>${esc(clusterName)}</strong>: `;
-  if (worstAfter.cls === 'crit') msg += 'sau thay đổi sẽ VƯỢT NGƯỠNG năng lực — cần bổ sung tài nguyên trước khi triển khai.';
+  if (better) msg += `sau thay đổi từ ${uiLevelWord(was.cls)} về ${uiLevelWord(worstAfter.cls)}${worstAfter.cls === 'ok' ? ', còn dư năng lực.' : '; vẫn cần theo dõi tiếp.'}`;
+  else if (worstAfter.cls === 'crit') msg += 'sau thay đổi sẽ VƯỢT NGƯỠNG năng lực — cần bổ sung tài nguyên trước khi triển khai.';
   else if (worstAfter.cls === 'bad') msg += 'sau thay đổi bước vào vùng CẢNH BÁO — nên có kế hoạch mở rộng trong ngắn hạn.';
   else if (worstAfter.cls === 'warn') msg += 'sau thay đổi ở mức THEO DÕI — vẫn an toàn nhưng cần giám sát sát sao.';
   else msg += 'sau thay đổi vẫn AN TOÀN với biên năng lực còn dư.';
@@ -85,10 +87,10 @@ function renderSimResult(clusterName, before, after, extraRows, title) {
     if (i >= 0) clusterName = clusterLabels(g)[i];
   }
   const html = `
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div><p class="panel-sub">So sánh before/after cho cluster ${esc(clusterName)}.</p></div></div>
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div><p class="panel-sub">So sánh trước và sau thay đổi của cluster ${esc(clusterName)}.</p></div></div>
     <div class="compare-grid">
       <div class="compare-col">
-        <h5>Before</h5>
+        <h5>Trước</h5>
         ${renderSingleBlock('CPU %', before.cpuPct, '%')}
         ${renderSingleBlock('RAM %', before.ramPct, '%')}
         ${appState.policy.includeStorage ? renderSingleBlock('Storage %', before.storagePct, '%') : ''}
@@ -97,7 +99,7 @@ function renderSimResult(clusterName, before, after, extraRows, title) {
       </div>
       <div class="compare-arrow">→</div>
       <div class="compare-col">
-        <h5>After</h5>
+        <h5>Sau</h5>
         ${renderCompareBlock('CPU %', before.cpuPct, after.cpuPct, '%')}
         ${renderCompareBlock('RAM %', before.ramPct, after.ramPct, '%')}
         ${appState.policy.includeStorage ? renderCompareBlock('Storage %', before.storagePct, after.storagePct, '%') : ''}
@@ -509,7 +511,7 @@ function runScenarioTemplate(id) {
     const vms = appState.vms.filter(v => inCluster(v, cluster) && v.isPoweredOn);
     const addVms = vms.map(v => ({ ...v, vm: 'PEAK-' + v.vm, vcpu: Math.round(v.vcpu * 0.3), ramGB: v.ramGB * 0.3, diskProvGB: 0, diskUsedGB: 0 }));
     after = modelWithOverrides(cluster, { addVms });
-    title = 'Kịch bản: Mùa cao điểm (+30% tải)';
+    title = 'Kịch bản: Mùa cao điểm (+30\u00a0% tải)';
   } else if (id === 'drDrill') {
     const offVms = appState.vms.filter(v => inCluster(v, cluster) && !v.isPoweredOn);
     const eff = getEffectiveData({});

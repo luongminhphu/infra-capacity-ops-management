@@ -21,14 +21,14 @@
 .kpi-v small{margin-left:6px;font-size:var(--fs-caption);font-weight:var(--fw-regular);color:var(--text-secondary);letter-spacing:0;}
 .kpi-cell.muted .kpi-v{font-size:var(--fs-body);font-weight:var(--fw-medium);}
 .kpi-s{color:var(--text-secondary);font-size:var(--fs-caption);line-height:var(--lh-caption);}
-.kpi-b{display:grid;grid-template-columns:1fr auto;gap:var(--space-3);align-items:center;margin-top:2px;}
+.kpi-b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-3);align-items:center;margin-top:2px;}
 .panel-flush{padding:0;overflow:hidden;margin-bottom:var(--space-4);}
 .panel-flush>.panel-head{padding:var(--space-4) var(--space-4) var(--space-3);margin:0;}
 .sm-grid{display:grid;border-top:1px solid var(--border);}
 .chart-card .sm-grid{border-top:0;}
-.sm-cell{display:grid;gap:var(--space-2);align-content:start;padding:var(--space-3) var(--space-4);border-right:1px solid var(--border-subtle);border-bottom:1px solid var(--border-subtle);}
-.sm-cell h4,.sm-cell .sm-h{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);}
-.sm-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.sm-cell{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2);align-content:start;padding:var(--space-3) var(--space-4);border-right:1px solid var(--border-subtle);border-bottom:1px solid var(--border-subtle);}
+.sm-cell h4,.sm-cell .sm-h{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);}
+.sm-name{min-width:0;overflow-wrap:anywhere;}
 .sm-row{display:grid;gap:var(--space-2);align-items:center;font-size:var(--fs-caption);color:var(--text-secondary);}
 .sm-row b{text-align:right;color:var(--text-primary);font-weight:var(--fw-medium);}
 .sm-sub{color:var(--text-tertiary);font-size:var(--fs-caption);}
@@ -90,7 +90,7 @@ details.sp-more>summary .n{min-width:18px;height:18px;padding:0 5px;border-radiu
 /* Disabled buttons: readable label (was 50 % opacity → white on half-transparent blue) */
 .btn:disabled,.btn-primary:disabled{opacity:1;background:var(--bg-elevated);color:var(--text-tertiary);box-shadow:none;}
 /* Give data cells room so numbers never overlap */
-.sm-grid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));}
+.sm-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));}      /* auto-fit: no empty bordered cell at the end of a row */
 .sm-row{grid-template-columns:40px minmax(0,1fr) 62px;}
 code,.code,.ref-code,td.code-cell{font-family:var(--font-mono);font-size:max(12px,.92em);}   /* never under 12 px (MASTER §4) */
 /* UI 11 (ui-ux-pro-max review): disclosure targets ≥ 24 px, file input kept inside its dropzone */
@@ -292,3 +292,26 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   #homeMount .hm-views{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
   #homeMount .hm-view{flex:none;}
 }
+
+/* Every fold shows that it opens: summaries laid out with flex lose the browser's marker, so they get the same chevron. */
+:is(.hm-safe,.hm-strip-m,.hm-objs,.hm-ev-more,.hm-grp,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)>summary{list-style:none;}
+:is(.hm-safe,.hm-strip-m,.hm-objs,.hm-ev-more,.hm-grp,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)>summary::-webkit-details-marker{display:none;}
+:is(.hm-safe,.hm-strip-m,.hm-objs,.hm-ev-more,.hm-grp,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)>summary::after{content:"";flex:none;width:7px;height:7px;margin:0 3px 3px var(--space-2);border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);}
+:is(.hm-safe,.hm-strip-m,.hm-objs,.hm-ev-more,.hm-grp,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)[open]>summary::after{transform:rotate(-135deg);margin-bottom:-3px;}
+.bkd-item>summary{position:relative;padding-right:var(--space-6);}
+.bkd-item>summary::after{position:absolute;right:var(--space-2);top:var(--space-3);}
+.exec-more>summary{display:flex;align-items:center;min-height:var(--control-h-md);cursor:pointer;font-weight:var(--fw-semibold);}
+.exec-more[open]>summary{margin-bottom:var(--space-3);}
+.exec-more>*+*{margin-bottom:var(--space-4);}
+.validation-banner .vb-close{float:right;margin:-4px -6px 0 var(--space-2);font-size:var(--fs-title);color:inherit;}
+.form-errors{color:var(--danger-fg);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);margin-bottom:var(--space-3);}
+[data-guard] .ui-dirty{font-size:var(--fs-body-sm);margin-right:var(--space-2);}
+.rail-item .rail-count{width:8px;height:8px;min-width:0;padding:0;border-radius:50%;background:var(--text-tertiary);}
+.rail-item .rail-count.is-crit{background:var(--danger-fg);}
+.src-add-h{padding:var(--space-2) var(--space-3) 0;font-size:var(--fs-caption);color:var(--text-secondary);}
+.bar-label{gap:var(--space-2);}
+.kpi-cell .pill{max-width:100%;white-space:normal;}
+.kpi-l .nowrap{white-space:nowrap;}
+[data-guard].is-dirty .sp-inline:has(.ui-dirty){position:sticky;bottom:0;z-index:2;padding-block:var(--space-2);background:var(--bg-surface);border-top:1px solid var(--border-subtle);}   /* the mark and the save button stay in view under a long table */
+.en-pair{display:inline-block;white-space:nowrap;margin-right:var(--space-2);}
+.rc-table .muted-sub.mono{white-space:nowrap;}

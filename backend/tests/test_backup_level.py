@@ -55,6 +55,7 @@ def test_headline_names_the_pool_by_its_level():
 
 def test_pool_reason_counts_to_high_water_and_says_when_it_is_reached():
     assert analysis.storage_level(44.0, 0, "UP", TH, "theo catalog") == ("crit", "đã chạm ngưỡng high-water")      # not "đầy sau 0 ngày" at 44 %
+    assert analysis.storage_level(44.0, 0, "UP", TH, hwm=40.0) == ("crit", "đã chạm ngưỡng high-water 40%")       # names the mark: 44 % alone looks low
     assert analysis.storage_level(10.0, 0.2, "UP", TH) == ("crit", "chạm ngưỡng high-water sau 1 ngày")
 
 

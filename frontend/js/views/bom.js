@@ -64,7 +64,7 @@ function renderBomView() {
         <label class="field sp-span2"><span>Ghi chú đầu file</span><input id="bomNote" maxlength="1000" value="${esc(p.note)}" placeholder="Vd: Giá list, chưa gồm chiết khấu; hiệu lực 30 ngày"></label>
       </div>
       <label class="finding-filter-item"><input type="checkbox" id="bomHide" ${p.hideEmpty ? 'checked' : ''}><span>Ẩn dòng giá 0 của hãng${uiInfo('Trong file xuất, ẩn các dòng “No …”, “NONE”, “Factory Integrated” có giá 0.', 'Ẩn dòng giá 0')}</span></label>
-      <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="bomExport" ${d ? '' : 'disabled'}><i data-lucide="download"></i>Xuất Excel</button>${d ? '' : '<span class="field-help">Chọn file BOM để bật xuất Excel.</span>'}</div>
+      <div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" id="bomExport" ${d ? '' : 'disabled'}><i data-lucide="download"></i>Xuất Excel</button>${d ? '' : '<span class="field-help">Chọn file BOM để bật xuất Excel.</span>'}</div>
       <p class="criteria-status" id="bomMsg" role="status"></p>
     </section>
     ${body}`;

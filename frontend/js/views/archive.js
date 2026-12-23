@@ -26,7 +26,7 @@ async function renderArchiveView() {
   $('#archKind').onchange = (e) => { archState.kind = e.target.value; renderArchiveView(); };
   $('#archMine').onchange = (e) => { archState.mine = e.target.checked; renderArchiveView(); };
   mount.querySelectorAll('[data-arch-del]').forEach(b => { b.onclick = async () => {
-    if (!(await uiConfirm('Xoá bản báo cáo này khỏi kho?'))) return;
+    if (!(await uiConfirm('Xoá bản báo cáo này khỏi kho?', { okLabel: 'Xoá bản báo cáo' }))) return;
     try { await api.reportArchive.delete(b.dataset.archDel); renderArchiveView(); }
     catch (err) { uiSetStatus('#archiveMount .panel-sub', err.message, 'error'); }
   }; });

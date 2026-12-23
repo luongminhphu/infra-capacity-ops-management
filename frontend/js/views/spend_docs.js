@@ -243,7 +243,7 @@ const dbBlank = (pageFrom, pageTo) => ({ category: 'other', pageFrom, pageTo, ti
 
 async function dbOpen(code, focus) {
   clearTimeout(dbState.timer);
-  if (dbIsDirty() && !await uiConfirm('Bỏ thay đổi chưa lưu?')) return;
+  if (dbIsDirty() && !await uiConfirm('Bỏ thay đổi chưa lưu?', { okLabel: 'Bỏ thay đổi', cancelLabel: 'Tiếp tục sửa' })) return;
   let b;
   try { await spLoadMeta(); b = await api.spendDocs.bundleDetail(code); }
   catch (err) { uiAlert(err.message); return; }
@@ -329,7 +329,7 @@ function dbShow(b, focus) {
   spOnce('#dbSplit', () => dbSplit(b));
   spOnce('#dbNextLink', () => { const k = host.querySelector('#dbLinks [data-db-kind]'); k?.scrollIntoView({ block: 'center' }); k?.focus(); });
   spOnce('#dbDelete', async () => {
-    if (!await uiConfirm(`Xoá bộ hồ sơ ${b.code}, các tài liệu đã tách và ảnh thu nhỏ? Bản sao đã gắn vào hồ sơ đợt thanh toán được giữ.`)) return;
+    if (!await uiConfirm(`Xoá bộ hồ sơ ${b.code}, các tài liệu đã tách và ảnh thu nhỏ? Bản sao đã gắn vào hồ sơ đợt thanh toán được giữ.`, { okLabel: 'Xoá bộ hồ sơ' })) return;
     try {
       await api.spendDocs.deleteBundle(b.code);
       spCloseDialog();
@@ -464,7 +464,7 @@ async function dbSave(b) {
 }
 
 async function dbSplit(b) {
-  if (b.status === 'split' && !await uiConfirm('Tách lại? File con cũ được giữ trong lịch sử; bản sao đã gắn vào hồ sơ đợt thanh toán không đổi.')) return;
+  if (b.status === 'split' && !await uiConfirm('Tách lại? File con cũ được giữ trong lịch sử; bản sao đã gắn vào hồ sơ đợt thanh toán không đổi.', { okLabel: 'Tách lại' })) return;
   if (!await dbSave(b)) return;
   try {
     const r = await api.spendDocs.split(b.code, { body: { rowVersion: dbState.cur.rowVersion } });
@@ -473,7 +473,7 @@ async function dbSplit(b) {
 }
 
 async function dbAnalyze(b) {
-  if (b.status === 'review' && dbState.items.some(it => it.source === 'ai') && !await uiConfirm('Phân tích lại sẽ thay các tài liệu AI đã đề xuất; tài liệu bạn tự thêm được giữ. Tiếp tục?')) return;
+  if (b.status === 'review' && dbState.items.some(it => it.source === 'ai') && !await uiConfirm('Phân tích lại sẽ thay các tài liệu AI đã đề xuất; tài liệu bạn tự thêm được giữ. Tiếp tục?', { okLabel: 'Phân tích lại' })) return;
   if (dbState.dirty && !await dbSave(b)) return;
   try { await api.spendDocs.analyze(b.code); await dbOpen(b.code); } catch (err) { spMsg(err.message); }
 }

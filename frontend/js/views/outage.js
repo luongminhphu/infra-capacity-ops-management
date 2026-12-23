@@ -49,8 +49,8 @@ async function renderOutageView() {
       <div class="out-bar">${outTargetSelect()}
         <button class="btn btn-primary" type="button" data-out-run${p.targets.length ? '' : ' disabled'}><i data-lucide="play"></i>Chạy mô phỏng</button>
         <span class="src-spacer"></span>
-        <button class="btn btn-secondary btn-sm" type="button" data-out-dl="pdf" disabled><i data-lucide="file-text"></i>PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-out-dl="xlsx" disabled><i data-lucide="sheet"></i>Excel</button></div>
+        <button class="btn btn-secondary btn-sm" type="button" data-out-dl="pdf" disabled><i data-lucide="file-text"></i>Xuất PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-out-dl="xlsx" disabled><i data-lucide="sheet"></i>Xuất Excel</button></div>
       <details class="out-assume" id="outAssume"><summary><i data-lucide="sliders-horizontal"></i>Giả định</summary>
         <div class="form-grid-aligned out-grid">${OUT_NUMS.map(([k, label, min, max, step]) => `<label class="field"><span>${esc(label)}</span>
           <input type="number" min="${min}" max="${max}" step="${step}" data-out-opt="${k}" value="${esc(p.opts[k] || '')}" placeholder="${k === 'restoreMBps' ? 'tự suy' : ''}"></label>`).join('')}
@@ -205,7 +205,7 @@ function outDrawChart(d) {
   const rto = String(d.params.rto).split(',').map(x => parseFloat(x));
   const repair = d.kpi.vmStates.wait_repair || d.kpi.vmStates.lost ? d.params.repairHours : 0;
   const pts = d.timeline.map(t => ({ x: t.minute / 60, y: 100 * t.running / total }));
-  $('#outChartRows').innerHTML = pts.slice(0, 400).map(p => `<tr><th scope="row">${uiNumber(p.x, 1)} giờ</th><td class="num">${uiNumber(p.y, 0)}%</td></tr>`).join('');
+  $('#outChartRows').innerHTML = pts.slice(0, 400).map(p => `<tr><th scope="row">${uiNumber(p.x, 1)} giờ</th><td class="num">${uiNumber(p.y, 0)}\u00a0%</td></tr>`).join('');
   const xmax = Math.max(pts[pts.length - 1].x, rto[0] || 0, rto[1] || 0, repair) * 1.05 || 1;
   pts.push({ x: xmax, y: pts[pts.length - 1].y });
   const mark = (label, x, color) => ({ label, data: [{ x, y: 0 }, { x, y: 100 }], borderColor: color, borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0 });
@@ -215,9 +215,9 @@ function outDrawChart(d) {
   outState.chart = uiChart(canvas, { type: 'line', data: { datasets: sets }, options: {
     responsive: true, maintainAspectRatio: false, parsing: false, interaction: { mode: 'nearest', intersect: false },
     scales: { x: { type: 'linear', min: 0, max: xmax, title: { display: true, text: 'Giờ sau sự cố', color: pal.axis }, ticks: { color: pal.axis }, grid: { color: pal.grid } },
-              y: { min: 0, max: 100, ticks: { color: pal.axis, callback: (v) => `${v}%` }, grid: { color: pal.grid } } },
+              y: { min: 0, max: 100, ticks: { color: pal.axis, callback: (v) => `${v}\u00a0%` }, grid: { color: pal.grid } } },
     plugins: { icoDataTable: false, legend: { labels: { color: pal.text } },
-      tooltip: { callbacks: { label: (c) => c.datasetIndex === 0 ? `${uiNumber(c.parsed.y, 0)}% sau ${uiNumber(c.parsed.x, 1)} giờ` : c.dataset.label } } } } });
+      tooltip: { callbacks: { label: (c) => c.datasetIndex === 0 ? `${uiNumber(c.parsed.y, 0)}\u00a0% sau ${uiNumber(c.parsed.x, 1)} giờ` : c.dataset.label } } } } });
 }
 
 /* ---- events: one delegated handler on the mount (bound once) ---- */
@@ -263,12 +263,12 @@ async function renderOutageSettings() {
       <td><select data-oc-loc aria-label="Vị trí ${esc(u.name)}">${OUT_LOC.map(([v, t]) => `<option value="${v}"${(u.location || '') === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
       <td><select data-oc-where aria-label="Site hoặc mảng ${esc(u.name)}"></select></td>
       <td><button class="btn btn-secondary btn-sm" type="button" data-oc-unit-save>Lưu</button></td></tr>`;
-  mount.innerHTML = `<h3 class="out-h">Site</h3>
+  mount.innerHTML = `<div data-guard><h3 class="out-h">Site</h3>
     <p class="panel-sub">Gom vCenter thành site (một vCenter không khai là một site riêng) và chọn site dự phòng để mô phỏng khôi phục sang site khác.</p>
     <div class="table-scroll"><table class="data-table"><thead><tr><th>Tên site</th><th>vCenter thành viên</th><th>Site dự phòng</th><th></th></tr></thead>
       <tbody id="ocSites">${cfg.sites.map(siteRow).join('')}</tbody></table></div>
     <div class="sp-inline"><button class="btn btn-ghost btn-sm" type="button" id="ocAddSite">Thêm site</button><span class="src-spacer"></span>
-      <button class="btn btn-primary btn-sm" type="button" id="ocSaveSites">Lưu site</button></div><p class="src-result" id="ocSiteMsg" role="status"></p>
+      <button class="btn btn-primary btn-sm" type="button" id="ocSaveSites">Lưu site</button></div><p class="src-result" id="ocSiteMsg" role="status"></p></div>
     <h3 class="out-h">Vị trí storage unit NetBackup</h3>
     <p class="panel-sub">Cho biết bản sao lưu nằm ở đâu để biết khôi phục tại site, sang site dự phòng hay mất cùng mảng.</p>
     <div class="table-scroll"><table class="data-table"><thead><tr><th>NetBackup</th><th>Storage unit</th><th>Vị trí</th><th>Site / mảng</th><th></th></tr></thead>
@@ -295,8 +295,8 @@ async function renderOutageSettings() {
   mount.onclick = async (e) => {
     if (e.target.closest('#ocAddSite')) {
       $('#ocSites').insertAdjacentHTML('beforeend', siteRow({ name: '', vcenters: [], drSite: '' }, Date.now()));
-      fillDr();
-    } else if (e.target.closest('[data-oc-del]')) { e.target.closest('tr').remove(); fillDr(); }
+      fillDr(); uiPanelTouched($('#ocSites'));
+    } else if (e.target.closest('[data-oc-del]')) { e.target.closest('tr').remove(); fillDr(); uiPanelTouched($('#ocSites')); }
     else if (e.target.closest('#ocSaveSites')) {
       const body = { sites: $$('#ocSites [data-oc-site]').map(tr => ({ name: tr.querySelector('[data-oc-name]').value.trim(),
         vcenters: uiMultiValues(tr.querySelector('[data-ms]').id), drSite: tr.querySelector('[data-oc-dr]').value || null })) };
@@ -304,6 +304,7 @@ async function renderOutageSettings() {
         const r = await api.outage.putSites({ body });
         outState.options = null;
         uiSetStatus($('#ocSiteMsg'), r.warnings.length ? `Đã lưu. ${r.warnings.join(' ')}` : 'Đã lưu.', r.warnings.length ? '' : 'ok');
+        uiPanelSaved($('#ocSiteMsg'));      // saved, with or without warnings
       } catch (err) { uiSetStatus($('#ocSiteMsg'), err.message, 'error'); }
     } else if (e.target.closest('[data-oc-unit-save]')) {
       const tr = e.target.closest('[data-oc-unit]'), loc = tr.querySelector('[data-oc-loc]').value, w = tr.querySelector('[data-oc-where]').value;
