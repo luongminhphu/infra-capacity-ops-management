@@ -12,7 +12,7 @@ Chủ sản phẩm chọn phương án A cho Trang chủ, thẻ VM, điều hư�
 # Quyết định
 - D1 Điều hướng: mọi mục dùng tab trên đầu trang; bỏ cây con ở menu trái. Tách `MENU`:
   - Backup & DR → **Backup** (Tổng quan, Client & RPO, Job backup, Chẩn đoán lỗi, Tuân thủ lịch, Độ phủ VM) và **Kho backup & DR** (Flex Appliance, Dung lượng, Lưu trữ backup, Giả định, Khôi phục & DR).
-  - Cài đặt → **Ngưỡng & thông báo** (4), **Dữ liệu & tích hợp** (6), **Owner** (2), **Truy cập** (4). 18 → 22 mục. Key: `backup`, `backupstore`, `settings`, `setdata`, `setowner`, `setaccess` (chỉ `[a-z]+`, test regex đọc được).
+  - Cài đặt → **Ngưỡng & thông báo** (4), **Dữ liệu & tích hợp** (6), **Quy tắc owner** (2), **Truy cập** (4). 18 → 22 mục. Key: `backup`, `backupstore`, `settings`, `setdata`, `setowner`, `setaccess` (chỉ `[a-z]+`, test regex đọc được).
   - Tên cha vẫn nhìn thấy: menu con có nhãn nhóm "Cài đặt" phía trên bốn mục (thuộc tính `parent: 'Cài đặt'`), thanh trên ghi "Cài đặt / Dữ liệu & tích hợp", phím `G S` hiện "Cài đặt". Nhờ đó hơn 120 câu "Cài đặt → …" vẫn dẫn đúng chỗ (F1). Chữ "Backup & DR" còn 6 chỗ: sửa tay.
   - Trang chủ giữ nguyên bốn mục ở menu trái như hình A (F13). `pinName` xét slug rỗng, không so đường dẫn với key.
   - Đường dẫn KHÔNG đổi: mục mới có `base: 'backup'` / `base: 'settings'`, `PAGE_ROUTE.path` dựng từ `base || key`. Link cũ, email, `inbox`, trang đã ghim, phím G, `#/settings/...` chạy như cũ, không cần alias.
@@ -46,13 +46,13 @@ Chủ sản phẩm chọn phương án A cho Trang chủ, thẻ VM, điều hư�
 | LY-1 | D1 điều hướng (routes.js, app.js, CSS, test) | — | Cao | done |
 | LY-2 | D2 Trang chủ (home.js, pages/trang-chu.md) | LY-1 | TB | done |
 | LY-3 | D3 + D4 thẻ VM (entity.js) | LY-1 | Cao | done |
-| LY-4 | D5 phần DC + Capacity + Điều hành | LY-1 | TB | done |
+| LY-4 | D5 phần DC + Capacity + Điều hành | LY-1 | TB | todo |
 | LY-5 | D5 phần Sự cố, Inbox Đã xong, chip mất mạng, lỗi, thuật ngữ | LY-2 | TB | todo |
 | LY-6 | MASTER, DESIGN, hướng dẫn, chấm lại | tất cả | Thấp | todo |
 
 # Tiêu chí hoàn thành
 - [ ] Test: mọi đường dẫn trước thay đổi (danh sách chụp từ `MENU` cũ) vẫn mở đúng trang; 22 mục, mỗi mục 2–8 tab
-- [ ] `git grep PAGE_TAB_GROUPS|nav-sub-group|hm-strip|hm-chip` không còn trong `frontend/`
+- [ ] `git grep PAGE_TAB_GROUPS|nav-sub-group|hm-strip` không còn trong `frontend/`
 - [ ] Playwright: mốc đo D2; thẻ VM: mỗi nhãn dữ kiện một lần, không mảng nào ở hai chỗ, `?tab=events` mở mảng Sự kiện, mức chung = nặng nhất; VM tắt, VM không có client backup, VM không gán hệ thống đều hiện đúng
 - [ ] Thẻ VM: thêm ca VM không có trong sổ CI, timeline trả 500, đủ bảng kiểm dữ kiện / nút; nút quay lại có ở 390 và 1024 px
 - [ ] Thẻ host / cluster / máy chủ / datastore: còn bốn tab, `?tab=events` và phím ← → chạy

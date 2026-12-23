@@ -239,7 +239,6 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 /* Phones: the conclusion in one short block, so the first list row is on the first screen (Trang chủ, Sự cố). */
 @media (max-width:640px){
   .verdict h2{font-size:20px;line-height:1.3;}
-  .verdict-meta [data-home-jump]{display:none;}    /* the list now starts on the first screen */
   .inc-sub{display:none;}
 }
 /* The page title takes focus after navigation (tabindex -1): a landing point, not a control, so no ring. */
@@ -282,22 +281,27 @@ p.muted-sub,div.muted-sub{white-space:normal;}
   #pageTabs.page-tabs-many{flex:1 1 245px;max-width:none;padding:0;border:0;background:none;}
   #pageTabs.page-tabs-many:not(.hidden)+.topbar-scope:not(.is-open){flex:0 1 auto;}
 }
-/* Trang chủ (critique 23/12/2026): one gap between verdict, domain strip and inbox, so the first work row is on the first screen;
-   phones: the views on one scrolling row, level + refresh under it. */
-#homeMount>.verdict{margin-bottom:0;}
+/* Trang chủ (critique 23/12/2026): one gap between the blocks, so the first work row is on the first screen;
+   the views on one scrolling row, the two filters + refresh under it. */
 #homeAiBrief:empty{display:none;}
+#homeMount .hm-toolbar{flex-wrap:wrap;}
+#homeMount .hm-views{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
+#homeMount .hm-view{flex:none;}
+#homeMount .hm-lvsel{flex:1 1 0;min-width:0;}
+#homeMount .hm-lvsel select{width:100%;}
 @media (max-width:640px){
   #homeMount{gap:var(--space-2);}
-  #homeMount .hm-toolbar{flex-wrap:wrap;}
-  #homeMount .hm-views{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;}
-  #homeMount .hm-view{flex:none;}
+  .hm-now h2{font-size:18px;}
+  .hm-first{padding:var(--space-2) var(--space-3);row-gap:0;}
+  .hm-first ol{gap:0;}
+  .hm-now-sub .link-btn{display:none;}      /* Điều hành and Nghẽn tài nguyên are one tap away; the first work row is not */
 }
 
 /* Every fold shows that it opens: summaries laid out with flex lose the browser's marker, so they get the same chevron. */
-:is(.hm-safe,.hm-strip-m,.hm-objs,.hm-ev-more,.hm-grp,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)>summary{list-style:none;}
-:is(.hm-safe,.hm-strip-m,.hm-objs,.hm-ev-more,.hm-grp,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)>summary::-webkit-details-marker{display:none;}
-:is(.hm-safe,.hm-strip-m,.hm-objs,.hm-ev-more,.hm-grp,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)>summary::after{content:"";flex:none;width:7px;height:7px;margin:0 3px 3px var(--space-2);border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);}
-:is(.hm-safe,.hm-strip-m,.hm-objs,.hm-ev-more,.hm-grp,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)[open]>summary::after{transform:rotate(-135deg);margin-bottom:-3px;}
+:is(.hm-objs,.hm-ev-more,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)>summary{list-style:none;}
+:is(.hm-objs,.hm-ev-more,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)>summary::-webkit-details-marker{display:none;}
+:is(.hm-objs,.hm-ev-more,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)>summary::after{content:"";flex:none;width:7px;height:7px;margin:0 3px 3px var(--space-2);border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);}
+:is(.hm-objs,.hm-ev-more,.ui-listbar-more,.ds-tm,.chart-table,.src-meta,.rpt-opts,.out-assume,.sp-more,.exec-more,.verdict-more,.bkd-item)[open]>summary::after{transform:rotate(-135deg);margin-bottom:-3px;}
 .bkd-item>summary{position:relative;padding-right:var(--space-6);}
 .bkd-item>summary::after{position:absolute;right:var(--space-2);top:var(--space-3);}
 .exec-more>summary{display:flex;align-items:center;min-height:var(--control-h-md);cursor:pointer;font-weight:var(--fw-semibold);}

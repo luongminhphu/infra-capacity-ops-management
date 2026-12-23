@@ -89,7 +89,7 @@ const entryLinks = (es, extra = () => '') => es.map((en, i) => `${en.parent && (
 /* Pages the user pinned (pref pinnedPages = JSON list of page ids): first in the sub-menu and in the empty Ctrl K box. */
 const PINNED_PAGES_MAX = 12;      // = routers/home.py PINNED_PAGES_MAX
 const pinnedPages = () => uiPrefList('pinnedPages').filter(id => Object.hasOwn(PAGE_ROUTE, id) && navItemVisible(id));
-const pinName = (id) => { const r = PAGE_ROUTE[id]; return r.path === r.entry.key ? r.entry.label : r.tab; };   // "Tổng quan" alone says nothing
+const pinName = (id) => { const r = PAGE_ROUTE[id]; return r.path === (r.entry.base || r.entry.key) && !r.entry.parent ? r.entry.label : r.tab; };   // "Tổng quan" alone says nothing
 const pageName = (id) => { const r = PAGE_ROUTE[id]; return r.entry.tabs.length > 1 ? `${r.entry.parent || r.entry.label} › ${r.tab}` : r.entry.label; };
 function renderPin() {
   const b = $('#btnPin'), on = pinnedPages().includes(activeNavId);
@@ -175,7 +175,7 @@ function syncNavState() {
   const title = route ? route.entry.label : item.title;
   const titleEl = $('#pageTitle'); if (titleEl) titleEl.textContent = title;
   const info = $('#pageInfo'); if (info) info.innerHTML = item.desc ? uiInfo(item.desc, title) : '';   // the page sentence, on demand
-  document.title = `${route && route.entry.tabs.length > 1 ? `${route.tab} — ${title}` : title} — Infra Capacity Ops Management`;
+  document.title = `${route && route.entry.tabs.length > 1 ? `${route.tab} — ${title}` : title}${route && route.entry.parent ? ` — ${route.entry.parent}` : ''} — Infra Capacity Ops Management`;
   renderPageTabs(route);
   renderPin();
   updateScopeControls(item);

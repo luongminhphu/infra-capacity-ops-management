@@ -262,10 +262,7 @@ function epList() {
 
 /* Thẻ VM: agent Sophos (attrs.sophos của CI, do bộ dựng sổ CI ghép). */
 const epLevel = (s) => (s.health === 'good' && s.tamper !== false ? 'ok' : s.health === 'bad' || s.tamper === false ? 'bad' : 'warn');
-function epVmHtml(s, vmName) {
-  if (!s) return '';
-  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Bảo vệ endpoint (Sophos) ${uiLevelPill(epLevel(s))}</div>
-    ${enDl([['Sức khoẻ', esc(EP_HEALTH[s.health] || s.health || '—')], ['Chống gỡ agent', s.tamper === false ? 'Tắt' : 'Bật'],
-            ['Liên lạc cuối', esc(uiDateTime(s.lastSeen, 'short'))], ['Ghép theo', `${esc(epBy(s.matchedBy) || '—')}${s.confidence === 'medium' ? ' ' + uiTag('tin cậy vừa') : ''}`]])}
-    <a class="btn btn-ghost btn-sm" href="${esc(homeLink('infra-endpoint', `q=${encodeURIComponent(vmName || '')}`))}">Bảo vệ endpoint</a></section>`;
+function epVmHtml(s) {
+  return `<section class="panel">${enDl([['Sức khoẻ', esc(EP_HEALTH[s.health] || s.health || '—')], ['Chống gỡ agent', s.tamper === false ? 'Tắt' : 'Bật'],
+            ['Liên lạc cuối', esc(uiDateTime(s.lastSeen, 'short'))], ['Ghép theo', `${esc(epBy(s.matchedBy) || '—')}${s.confidence === 'medium' ? ' ' + uiTag('tin cậy vừa') : ''}`]])}</section>`;
 }

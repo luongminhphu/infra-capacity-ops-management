@@ -35,8 +35,8 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 
 **Xử lý việc buổi sáng.**
 
-1. Mở *Trang chủ → Hôm nay*. Câu kết luận nói có bao nhiêu việc mới hoặc nặng hơn trong 24 giờ.
-2. Inbox gom mọi việc cần làm của các trang (capacity, sức khoẻ, backup, cấu hình, chi phí…), nhóm theo mức.
+1. Mở *Trang chủ → Hôm nay*. Dòng đầu nói mức cao nhất và số việc mới (hoặc nặng hơn) trong 24 giờ; hộp *Làm trước* nêu tối đa 3 việc nên làm ngay.
+2. Inbox gom mọi việc cần làm của các trang (capacity, sức khoẻ, backup, cấu hình, chi phí…), nhóm theo mức. Ô *Mọi miền* và *Mọi mức* lọc danh sách theo mục menu, nguồn hoặc mức.
 3. Chọn một việc (`J` / `K`): khung bên phải nói chuyện gì xảy ra, nên làm gì, và nút sang trang chi tiết.
 4. Xong thì bấm *Đánh dấu xong* (`E`). Chưa xử lý được ngay thì *Ẩn 7 ngày* (`H`). Thông báo dưới màn hình có nút *Hoàn tác*. Việc gộp nhiều sự cố còn mở thì hộp thoại nêu số sự cố; *Đóng cả N sự cố* đóng hết, *Hoàn tác* mở lại hết.
 5. Việc có *Sự cố #N* đang mở: đánh dấu xong sẽ hỏi trước, với 3 lựa chọn: *Chỉ đánh dấu xong* (Enter, sự cố vẫn mở cho người khác), *Đóng cả sự cố* (kèm ghi chú nguyên nhân) hoặc *Huỷ* (không đổi gì).
@@ -129,7 +129,7 @@ Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk. Yêu cầu đ�
 
 ## Kiểm kê
 
-Danh sách host, VM (kèm IP), tổng hợp tài sản, thông số host, HĐH guest và đối soát dữ liệu. `Ctrl K` mở thẳng thẻ của một đối tượng: thông tin, sức khoẻ, sự cố, thay đổi, backup. Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
+Danh sách host, VM (kèm IP), tổng hợp tài sản, thông số host, HĐH guest và đối soát dữ liệu. `Ctrl K` mở thẳng thẻ của một đối tượng: thông tin, sức khoẻ, sự cố, thay đổi, backup. Thẻ VM xếp phần *Cần xử lý* lên đầu, bấm *Chi tiết* ở từng dòng để xem kỹ. Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
 
 ## Trung tâm dữ liệu
 

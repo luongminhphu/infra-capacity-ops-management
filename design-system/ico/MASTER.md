@@ -136,6 +136,8 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   trang; từ 3 tab, dưới 640 px thay bằng một ô chọn *Mục*. **Mọi mục đi bằng tab**, không có cây con ở menu trái; mục quá 8 tab thì
   tách thành mục mới, giữ đường dẫn cũ bằng `base`, và `parent` ghi tên họ chung ở menu (*Cài đặt*) để câu “Cài đặt → Cảnh báo” vẫn đúng
   (chủ sản phẩm chọn 23/12/2026).
+  Thẻ VM là một trang, mỗi mảng một dòng (mức, tên, câu, nút chính, *Chi tiết* mở tại chỗ), mảng cần xử lý đứng đầu; không dữ kiện
+  nào ở hai chỗ. Nguồn: chủ sản phẩm chọn 23/12/2026 (phương án A).
   Tên tab là tên duy nhất của tính năng: nhãn trang, tiêu đề, thẻ trang chủ (`inbox.SOURCE_LABELS`) dùng đúng tên đó
   (`test_frontend_markup.py`). Nguồn: critique Impeccable 22/11/2026 (khối tab Cài đặt cao 446 px ở 390 px; tab ARIA không có
   phím mũi tên; tên lệch giữa trang chủ / menu / Trung tâm báo cáo).
@@ -188,7 +190,7 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   - **Hai cột từ 1360 px** (critique 25/11/2026: khối dừng ở 44ch, bỏ trống tới 940 px bên phải): trái = trạng thái + câu;
     phải (vạch mảnh ngăn) = ý bằng chứng + **việc cần làm tiếp** (nút "Xử lý N việc mở", cùng số với badge menu). Hẹp hơn:
     xếp dọc. Mọi trang dựng qua `uiVerdict` / `uiVerdictBand` (`ui.js`); không viết HTML khối kết luận bằng tay.
-  - **Danh sách việc làm ngay nằm ở cột chính** (tham số `mainExtraHtml`, ngay dưới câu: Trang chủ dùng cho *Làm trước*, Điều hành cho nguyên nhân),
+  - **Danh sách việc làm ngay nằm ở cột chính** (tham số `mainExtraHtml`, ngay dưới câu: Điều hành dùng cho nguyên nhân; Trang chủ không dùng khối này, xem `pages/trang-chu.md`),
     cột phải chỉ còn bối cảnh. Nguồn: critique 23/12/2026 (việc cần làm bị đẩy xuống dưới màn hình đầu).
   - **Câu kết luận nói đúng một ý**: điểm nặng nhất, nêu tên đối tượng, tối đa khoảng 90 ký tự; các điểm khác là ý phụ, xếp nặng trước.
     Mức nhẹ hơn mức của pill chỉ làm vế phụ (“Capacity an toàn, nhưng …”), không làm ý chính. Nguồn: critique 23/12/2026.

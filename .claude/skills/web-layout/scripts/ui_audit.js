@@ -11,7 +11,7 @@ const path = require('path');
 const ALL = (() => {
   const src = fs.readFileSync(path.join(__dirname, '../../../../frontend/js/routes.js'), 'utf8');
   const menu = new Function(`${src.slice(src.indexOf('const MENU = ['), src.indexOf('/* Paths of tabs that moved'))}; return MENU;`)();
-  return menu.flatMap(g => g.entries.flatMap(e => e.tabs.map(([, sub]) => (sub ? `${e.key}/${sub}` : e.key))));
+  return menu.flatMap(g => g.entries.flatMap(e => e.tabs.map(([, sub]) => [e.base || e.key, sub].filter(Boolean).join('/'))));
 })();
 
 if (process.argv.includes('--help')) { console.log(require('fs').readFileSync(__filename, 'utf8').split('\n').slice(0, 3).join('\n')); process.exit(0); }
