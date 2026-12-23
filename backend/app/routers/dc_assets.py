@@ -145,8 +145,8 @@ def list_suggestions(user: User = Depends(require_admin), db: Session = Depends(
     logs = db.query(AuditLog).filter(AuditLog.action.in_((APPLY_ACTION, UNDO_ACTION)), AuditLog.at >= since).order_by(AuditLog.id.desc()).all()
     undone = {json.loads(r.detail)["runId"] for r in logs if r.action == UNDO_ACTION}
     runs = [{"id": r.id, "at": to_iso_utc(r.at), "user": r.username, "count": len(json.loads(r.detail)["items"]), "undone": r.id in undone}
-            for r in logs if r.action == APPLY_ACTION][:10]
-    return {"items": _suggestions(db, user), "spend": _opex_detail(db, user), "runs": runs,
+            for r in [r for r in logs if r.action == APPLY_ACTION][:10]]
+    return {"items": _suggestions(db, user), "runs": runs,
             "ownerProposals": db.query(OwnerProposal).filter(OwnerProposal.status == "open").count()}
 
 
@@ -160,7 +160,7 @@ def apply_suggestions(request: Request, data: Dict[str, Any] = Body(...), user: 
     items = _suggest_items(data, ("old", "new"))
     if any(f == "vendorId" for _, f, _, _ in items):
         _need_spend(db, user)
-    now = {(r["id"], r["field"], r["old"], r["new"]) for r in _suggestions(db, user)}
+    now = {(r["id"], r["field"], r["old"], r["new"]) for r in _suggestions(db, user) if not r["dismissed"]}
     stale = [i[:2] for i in items if i not in now]
     if stale:
         raise _changed(db, stale)
@@ -226,19 +226,20 @@ def dismiss_suggestions(request: Request, data: Dict[str, Any] = Body(...), user
     if not isinstance(restore, bool):
         raise HTTPException(400, "Tham số restore không hợp lệ.")
     items = _suggest_items(data, ("new",), one_per_cell=False)          # both values of a conflict may be dismissed at once
-    rows = _suggestions(db, user)
     proposed: Dict[tuple, list] = {}
-    for r in rows:
+    for r in _suggestions(db, user):
         proposed.setdefault((r["id"], r["field"]), []).append(r["new"])
     stale = [(i, f) for i, f, new in items if new not in proposed.get((i, f), [])]
     if stale:
         raise _changed(db, stale)
     spend = _opex_detail(db, user)
-    for aid, a in _locked(db, (i[0] for i in items)).items():
+    chosen: Dict[int, list] = {}
+    for i, f, new in items:
+        chosen.setdefault(i, []).append((f, new))
+    for aid, a in _locked(db, chosen).items():
         kept = dc_suggest.dismissed_of(a)
-        for i, f, new in items:
-            if i == aid:
-                kept[f] = [v for v in kept.get(f, []) if v != new] + ([] if restore else [new])
+        for f, new in chosen[aid]:
+            kept[f] = [v for v in kept.get(f, []) if v != new] + ([] if restore else [new])
         # keep only values still proposed (supplier values cannot be judged without the Chi phí role)
         kept = {f: [v for v in vs if (f == "vendorId" and not spend) or v in proposed.get((aid, f), [])] for f, vs in kept.items()}
         kept = {f: vs for f, vs in kept.items() if vs}
@@ -314,14 +315,8 @@ def apply_measured(asset_id: int, request: Request, data: Dict[str, Any] = Body(
     found = {p["field"]: p for p in dc_profile.measured_proposals(db, a)}
     if any(f not in found or expect.get(f) != found[f]["new"] for f in want):
         raise HTTPException(409, "Số đo đã đổi, tải lại.")
-    try:
-        dc_suggest.write(db, [(a, f, found[f]["new"]) for f in sorted(want)], user.username)
-    except dc_assets.ImportError_ as exc:
-        db.rollback()
-        raise HTTPException(409, str(exc))
-    _audit(request, db, user, "dc_assets.apply_measured", {"id": a.id, "fields": {f: [found[f]["old"], found[f]["new"]] for f in sorted(want)}})
-    db.commit()
-    inbox.invalidate()
+    _commit_cells(db, request, user, [(a, f, found[f]["new"]) for f in sorted(want)], "dc_assets.apply_measured",
+                  {"id": a.id, "fields": {f: [found[f]["old"], found[f]["new"]] for f in sorted(want)}})
     return {"updated": sorted(want)}
 
 

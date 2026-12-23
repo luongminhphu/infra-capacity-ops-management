@@ -8,6 +8,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from sqlalchemy.orm import Session
 
 from . import dc_assets, dc_profile
+from .correlation.rules import norm_model
 from .hardware.models import HwDeviceState, HwSourceState, HwWarranty
 from .models import DcAsset
 from .monitoring import devices as zdev
@@ -38,10 +39,6 @@ def _name(a: Any) -> str:
     return a.device_id or a.asset_tag or f"#{a.id}"
 
 
-def _model_key(s: Any) -> str:
-    return norm_text(s).replace(" ", "").removeprefix("poweredge")
-
-
 def _ome(db: Session, assets: List[DcAsset], now: dt.datetime) -> Iterable[Tuple[DcAsset, str, str]]:
     """(device, field, new) from Dell OME: exactly one live ledger row and exactly one OME device carry the service tag,
     and the OME source synced successfully within the freshness window."""
@@ -49,10 +46,10 @@ def _ome(db: Session, assets: List[DcAsset], now: dt.datetime) -> Iterable[Tuple
     live = [(a, usable_serial(a.serial_key or a.serial)) for a in assets if not a.removed]
     rows_per_tag = Counter(sn for _, sn in live if sn)
     fresh = [s.source_key for s in db.query(HwSourceState) if zdev.is_fresh(s.last_ok_at, now)]
-    ome: Dict[str, List[HwDeviceState]] = {}
-    for d in db.query(HwDeviceState):
+    ome: Dict[str, List[Any]] = {}
+    for d in db.query(HwDeviceState.service_tag, HwDeviceState.source_key, HwDeviceState.model):
         if d.service_tag:
-            ome.setdefault(d.service_tag, []).append(d)
+            ome.setdefault(norm_serial(d.service_tag), []).append(d)
     ship: Dict[str, dt.date] = {}
     for tag, day in db.query(HwWarranty.service_tag, HwWarranty.ship_date).filter(
             HwWarranty.source_key.in_(fresh), HwWarranty.ship_date.isnot(None)):
@@ -65,7 +62,7 @@ def _ome(db: Session, assets: List[DcAsset], now: dt.datetime) -> Iterable[Tuple
         if len(hits) != 1 or hits[0].source_key not in fresh:
             continue
         model = (hits[0].model or "").strip()[:dc_assets._LIMITS["model"]]
-        if model and _model_key(model) != _model_key(a.model):
+        if model and norm_model(model) != norm_model(a.model):
             yield a, "model", model
         if not (a.brand or "").strip():
             yield a, "brand", "Dell"
@@ -111,7 +108,7 @@ def build(db: Session, today: dt.date, spend_ok: bool, now: Optional[dt.datetime
         if field == "vendorId":
             return vendor_names.get(v, f"#{v}")
         if field == "acquiredOn":
-            return dt.date.fromisoformat(v).strftime("%d/%m/%Y")
+            return dc_assets._dmy(v)
         return str(v)
 
     gone = {k for k in found if k[2] in dismissed_of(by_id[k[0]]).get(k[1], [])}
@@ -138,7 +135,7 @@ def build(db: Session, today: dt.date, spend_ok: bool, now: Optional[dt.datetime
                     "label": FIELDS[field], "old": old, "new": new, "oldText": text(field, old), "newText": text(field, new),
                     "sources": srcs,
                     "sourceText": "Ngày giao hàng Dell" if field == "acquiredOn" else ", ".join(_SOURCE_TEXT[s] for s in srcs),
-                    "conflict": conflict, "selectable": not note, "note": note,
+                    "selectable": not note, "note": note,
                     "dismissed": dismissed})
     return out
 

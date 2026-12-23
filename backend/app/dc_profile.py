@@ -173,7 +173,7 @@ def _zabbix_devices(db: Session, assets: List[DcAsset]) -> Dict[int, Tuple[List[
     """device id → (attrs.zabbix of its dc_asset CI, the matching zbx_device rows), only devices with a match — one query
     per table however many devices are asked."""
     by_key = {a.asset_key: a.id for a in assets}
-    ci = db.query(Ci.source_key, Ci.attrs).filter(Ci.type == "dc_asset")
+    ci = db.query(Ci.source_key, Ci.attrs).filter(Ci.type == "dc_asset", Ci.attrs.like('%"zabbix"%'))
     if len(by_key) == 1:
         ci = ci.filter(Ci.source_key.in_(by_key))
     found: Dict[int, List[Dict[str, Any]]] = {}

@@ -116,7 +116,7 @@ def test_each_source(db, admin):
     db.add(HwWarranty(source_key="o1", service_tag="SVC0001", ship_date=dt.date(2023, 1, 1)))          # earliest wins
     db.commit()
     d = admin.get(S).json()
-    assert d["spend"] is True and d["runs"] == [] and d["ownerProposals"] == 0
+    assert d["runs"] == [] and d["ownerProposals"] == 0
     got = {(r["deviceId"], r["field"]): r for r in d["items"]}
     assert set(got) == {("kw0001", "kind"), ("opx0001", "vendorId"), ("zold001", "serial"), ("zold001", "model"), ("zold001", "brand"),
                         ("svc0001", "model"), ("svc0001", "brand"), ("svc0001", "acquiredOn")}
@@ -145,7 +145,7 @@ def test_two_sources_merge_or_conflict(db, admin):
     s = [r for r in rows if r["id"] == same.id]
     assert len(s) == 1 and s[0]["sources"] == ["zabbix", "ome"] and s[0]["sourceText"] == "Zabbix, Dell OME" and s[0]["selectable"]
     d = [r for r in rows if r["id"] == diff.id]
-    assert {(r["new"], r["conflict"], r["selectable"]) for r in d} == {("C9300", True, False), ("R750", True, False)}
+    assert {(r["new"], r["note"], r["selectable"]) for r in d} == {("C9300", "Các nguồn cho giá trị khác nhau", False), ("R750", "Các nguồn cho giá trị khác nhau", False)}
     assert apply(admin, d).status_code == 400                            # one value per cell
 
 
@@ -315,6 +315,8 @@ def test_dismiss_and_restore(db, admin):
     assert admin.post(f"{S}/dismiss", json=body).json() == {"updated": 2}
     assert json.loads(fresh(db, a).suggest_dismissed) == {"model": ["C9300", "R750"]}
     assert [r["dismissed"] for r in admin.get(S).json()["items"]] == [True, True]
+    r = rows[0]                             # a dismissed value is refused even when an old tab sends it
+    assert admin.post(f"{S}/apply", json={"items": [{k: r[k] for k in ("id", "field", "old", "new")}], "dryRun": False}).status_code == 409
     assert admin.post(f"{S}/dismiss", json={"items": body["items"][:1], "restore": True}).json() == {"updated": 1}
     assert {r["new"]: r["dismissed"] for r in admin.get(S).json()["items"]} == {"C9300": False, "R750": True}
     assert admin.post(f"{S}/dismiss", json={"items": [{"id": a.id, "field": "model", "new": "nope"}]}).status_code == 409
@@ -340,7 +342,7 @@ def test_permissions(db, app_, admin):  # noqa: F811
     assert admin.put("/api/settings/features", json={"features": {"spend": False}}).status_code == 200
     try:
         d = admin.get(S).json()
-        assert d["spend"] is False and d["items"] == []
+        assert d["items"] == []
         assert admin.post(f"{S}/apply", json={"items": [{"id": rows[0]["id"], "field": "vendorId", "old": None, "new": vid}]}).status_code == 403
         assert admin.post(f"{S}/undo", json={"runId": run}).status_code == 403
     finally:

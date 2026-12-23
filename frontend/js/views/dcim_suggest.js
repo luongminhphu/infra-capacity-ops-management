@@ -1,6 +1,6 @@
 'use strict';
 /* Trung tâm dữ liệu → Đề xuất (HD, admin): cells of the device ledger ICO can fill (kind, supplier, Zabbix, Dell OME).
-   Loaded with dc_assets.js (module dcassets): shares dcState and dcBulkWarnings. Every value comes from the server. */
+   Loaded with dc_assets.js (module dcassets): shares dcState, DC_BE_LABEL and dcBulkWarnings. Every value comes from the server. */
 
 const DCS_MAX = 500, DCS_ROWS = 1000;      // server limit per write · rows drawn
 const DCS_SOURCES = { keyword: 'Từ khoá loại', opex: 'Opex', zabbix: 'Zabbix', ome: 'Dell OME' };
@@ -12,8 +12,10 @@ const dcsCount = (items) => new Set(items.map(dcsCell)).size;
 const dcsName = (x) => x.deviceId || x.assetTag || x.serial || `#${x.id}`;
 const dcsShown = () => dcsState.data.items.filter(x => (dcsState.dismissed || !x.dismissed)
   && (!dcsState.field || x.field === dcsState.field) && (!dcsState.source || x.sources.includes(dcsState.source))
-  && (!dcsState.q.trim() || [x.deviceId, x.assetTag, x.serial].join(' ').toLowerCase().includes(dcsState.q.trim().toLowerCase())));
-const dcsPicked = () => dcsState.data.items.filter(x => dcsState.sel.has(dcsKey(x)));
+  && uiMatchWords([x.deviceId, x.assetTag, x.serial].join(' '), dcsState.q));
+const dcsDrawn = () => dcsShown().slice(0, DCS_ROWS);
+const dcsBulk = () => dcsDrawn().filter(x => x.selectable && !x.dismissed);      // what "Chọn tất cả" may tick
+const dcsPicked = () => dcsState.data.items.filter(x => dcsState.sel.has(dcsKey(x)) && !x.dismissed);
 
 async function dcsLoad() {
   try { dcsState.data = await api.dcAssets.listSuggestions(); dcsState.error = null; } catch (err) { dcsState.error = err.message; }
@@ -26,7 +28,7 @@ async function renderDcimSuggestView() {
     mount.innerHTML = uiError('Đề xuất điền dữ liệu chỉ dành cho quản trị viên ICO.', null, navLink('dc-assets', 'btn btn-secondary btn-sm', 'Mở Thiết bị'), 'Cần quyền quản trị');
     return;
   }
-  Object.assign(dcsState, { field: new URLSearchParams(location.hash.split('?')[1] || '').get('field') || '', source: '', q: '', dismissed: false });
+  Object.assign(dcsState, { field: uiHashParams().get('field') || '', source: '', q: '', dismissed: false });
   dcsState.sel.clear();
   dcsBind(mount);
   mount.innerHTML = uiLoading();
@@ -35,9 +37,9 @@ async function renderDcimSuggestView() {
 }
 
 /* Reload after a write: the ledger page reads again the next time it is opened. */
-async function dcsReload() {
+async function dcsReload(keepTicks = false) {
   dcState.data = null;
-  dcsState.sel.clear();
+  if (!keepTicks) dcsState.sel.clear();
   await dcsLoad();
   dcsRender();
 }
@@ -48,7 +50,7 @@ function dcsRender() {
   const d = dcsState.data, open = d.items.filter(x => !x.dismissed), cells = dcsCount(open);
   const review = dcsCount(open.filter(x => !x.selectable)), devices = new Set(open.map(x => x.id)).size;
   const fields = [...new Map(d.items.map(x => [x.field, x.label]))];
-  if (dcsState.field && !fields.some(([f]) => f === dcsState.field)) fields.push([dcsState.field, dcsState.field === 'kind' ? 'Loại thiết bị' : dcsState.field]);
+  if (dcsState.field && !fields.some(([f]) => f === dcsState.field)) fields.push([dcsState.field, DC_BE_LABEL[dcsState.field] || dcsState.field]);
   const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
   const runs = d.runs.map(r => `<li><span>${esc(uiDateTime(r.at))} · ${esc(r.user)} · ${fmtInt(r.count)} ô</span>${r.undone ? uiTag('Đã hoàn tác')
     : `<button class="btn btn-secondary btn-sm" type="button" data-dcs-undo="${esc(r.id)}">Hoàn tác</button>`}</li>`).join('');
@@ -72,15 +74,17 @@ function dcsRender() {
 
 /* The list under the filters: redrawn alone so the search box keeps its focus. */
 function dcsDraw() {
-  const box = $('#dcsList'), shown = dcsShown(), visible = new Set(shown.map(dcsKey));
+  const box = $('#dcsList'), shown = dcsShown(), drawn = shown.slice(0, DCS_ROWS), visible = new Set(drawn.filter(x => !x.dismissed).map(dcsKey));
   [...dcsState.sel].forEach(k => { if (!visible.has(k)) dcsState.sel.delete(k); });      // a hidden row is never written
   if (!shown.length) {
-    box.innerHTML = dcsState.data.items.length ? uiNoMatch(dcsState.data.items.length, 'data-dcs-clear', 'đề xuất')
-      : uiEmpty('Không có ô nào để đề xuất: sổ thiết bị đã khớp với các nguồn đang đọc được.');
+    const total = dcsState.data.items.length, reachable = dcsState.dismissed ? total : dcsState.data.items.filter(x => !x.dismissed).length;
+    box.innerHTML = reachable ? uiNoMatch(reachable, 'data-dcs-clear', 'đề xuất')
+      : uiEmpty(total ? `Không còn ô nào chờ duyệt. ${fmtInt(total)} đề xuất đã bỏ qua, tích "Hiện mục đã bỏ qua" để xem lại.`
+        : 'Không có ô nào để đề xuất: sổ thiết bị đã khớp với các nguồn đang đọc được.');
     return;
   }
-  const rows = shown.slice(0, DCS_ROWS).map(x => `<tr><td class="wrap">
-        <div class="dcs-name">${x.dismissed ? '' : `<input type="checkbox" data-dcs-sel="${esc(dcsKey(x))}" aria-label="${esc(`Chọn ${dcsName(x)}: ${x.label} → ${x.newText}`)}">`}<div><a class="inline-link" href="#/dcim/devices?id=${Number(x.id)}">${esc(dcsName(x))}</a>${x.serial && x.serial !== dcsName(x) ? `<span class="muted-sub">${esc(x.serial)}</span>` : ''}</div></div></td>
+  const rows = drawn.map(x => `<tr><td class="wrap">
+        <div class="dcs-name">${x.dismissed ? '' : `<input type="checkbox" data-dcs-sel="${esc(dcsKey(x))}" aria-label="${esc(`Chọn ${dcsName(x)}: ${x.label} → ${x.newText}`)}">`}<div>${uiDeviceLink(x)}${x.serial && x.serial !== dcsName(x) ? `<span class="muted-sub">${esc(x.serial)}</span>` : ''}</div></div></td>
       <td data-label="Trường">${esc(x.label)}</td><td class="wrap" data-label="Đang có">${esc(x.oldText || '—')}</td><td class="wrap" data-label="Đề xuất"><b>${esc(x.newText)}</b></td>
       <td class="wrap" data-label="Nguồn"><div>${esc(x.sourceText)}${x.note ? `<span class="muted-sub">${esc(x.note)}</span>` : ''}${x.dismissed
         ? `<div>${uiTag('Đã bỏ qua')} <button class="btn btn-secondary btn-sm" type="button" data-dcs-restore="${esc(dcsKey(x))}">Đưa lại</button></div>` : ''}</div></td></tr>`).join('');
@@ -94,7 +98,7 @@ function dcsDraw() {
 /* Ticks, "Chọn tất cả" and the action buttons follow dcsState.sel. */
 function dcsSync(note = '') {
   $$('[data-dcs-sel]').forEach(c => { c.checked = dcsState.sel.has(c.dataset.dcsSel); });
-  const all = dcsShown().filter(x => x.selectable && !x.dismissed).slice(0, DCS_MAX), head = $('#dcsAll');
+  const all = dcsBulk().slice(0, DCS_MAX), head = $('#dcsAll');
   head.disabled = !all.length;
   head.checked = all.length > 0 && all.every(x => dcsState.sel.has(dcsKey(x)));
   const n = dcsState.sel.size;
@@ -110,10 +114,11 @@ function dcsBind(mount) {
     else if (t.id === 'dcsSource') { dcsState.source = t.value; dcsDraw(); }
     else if (t.id === 'dcsDismissed') { dcsState.dismissed = t.checked; dcsDraw(); }
     else if (t.id === 'dcsAll') {
-      const all = dcsShown().filter(x => x.selectable && !x.dismissed);
-      dcsState.sel.clear();
-      if (t.checked) all.slice(0, DCS_MAX).forEach(x => dcsState.sel.add(dcsKey(x)));
-      dcsSync(t.checked && all.length > DCS_MAX ? `Mỗi lần tối đa ${DCS_MAX} ô: đã chọn ${DCS_MAX} / ${fmtInt(all.length)} ô đầu.` : '');
+      const all = dcsBulk();
+      all.forEach(x => dcsState.sel.delete(dcsKey(x)));                 // rows ticked by hand stay
+      const room = DCS_MAX - dcsState.sel.size;
+      if (t.checked) all.slice(0, room).forEach(x => dcsState.sel.add(dcsKey(x)));
+      dcsSync(t.checked && all.length > room ? `Mỗi lần tối đa ${DCS_MAX} ô: đã chọn ${fmtInt(room)} / ${fmtInt(all.length)} ô đầu.` : '');
     } else if (t.dataset.dcsSel) {
       const key = t.dataset.dcsSel;
       let note = '';
@@ -139,10 +144,10 @@ function dcsBind(mount) {
   };
 }
 
-/* A refused write (409 = the data changed under us) writes nothing: say why and read the list again. */
+/* A refused write (409 = the data changed under us) writes nothing: say why, read the list again, keep the ticks that still exist. */
 async function dcsFailed(err) {
   if (err.status !== 409) { uiAlert(err.message); return; }
-  await dcsReload();
+  await dcsReload(true);
   uiAlert(`Chưa ghi gì. ${err.message} Danh sách đề xuất đã được tải lại.`);
 }
 
@@ -153,10 +158,10 @@ async function dcsApply(btn) {
   try { r = await api.dcAssets.applySuggestions({ body: { items, dryRun: true } }); }
   catch (err) { btn.disabled = false; await dcsFailed(err); return; }
   btn.disabled = false;
-  const over = picked.filter(x => x.old !== null);
+  const over = picked.filter(x => x.old !== null || !x.selectable);
   uiPanelDialog(`Áp dụng ${fmtInt(r.count)} ô`, `<p><b>${fmtInt(r.count)}</b> ô của <b>${fmtInt(r.devices)}</b> thiết bị sẽ được ghi.</p>${dcBulkWarnings(r.warnings)}
-    ${over.length ? `<p>${fmtInt(over.length)} ô ghi đè giá trị đang có:</p><div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Thiết bị</th><th>Trường</th><th>Cũ</th><th>Mới</th></tr></thead><tbody>
-      ${over.map(x => `<tr><td>${esc(dcsName(x))}</td><td data-label="Trường">${esc(x.label)}</td><td class="wrap" data-label="Cũ">${esc(x.oldText)}</td><td class="wrap" data-label="Mới">${esc(x.newText)}</td></tr>`).join('')}</tbody></table></div>`
+    ${over.length ? `<p>${fmtInt(over.length)} ô ghi đè hoặc cần xem riêng:</p><div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Thiết bị</th><th>Trường</th><th>Cũ</th><th>Mới</th></tr></thead><tbody>
+      ${over.map(x => `<tr><td>${esc(dcsName(x))}</td><td data-label="Trường">${esc(x.label)}</td><td class="wrap" data-label="Cũ">${esc(x.oldText || '—')}</td><td class="wrap" data-label="Mới"><div>${esc(x.newText)}${x.note ? `<span class="muted-sub">${esc(x.note)}</span>` : ''}</div></td></tr>`).join('')}</tbody></table></div>`
       : '<p class="muted-sub">Không ô nào ghi đè giá trị đang có.</p>'}`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="dcsGo">Áp dụng</button>`);
   $('#dcsGo').onclick = async () => {
