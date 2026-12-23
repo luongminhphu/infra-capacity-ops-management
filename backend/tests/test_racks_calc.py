@@ -119,19 +119,21 @@ def test_passive_items_take_no_power_and_old_rows_are_unchanged():
     assert old["devices"][0]["uid"] == "a1" and old["usedUFront"] == old["usedURear"] == 2
 
 
-def test_disk_shelf_power_branch_and_weight_count_other_passive_kinds_do_not():
+def test_passive_items_with_watts_count_like_devices_without_are_zero():
+    """Owner rule 23/12/2026: W written = counted, not written = uses no power (never "missing"); the kind does not matter."""
     feeds = [{"name": n, "breakerA": 10, "volts": 200, "phases": 1, "deratePct": 80} for n in "AB"]      # 1.6 kW each
     rk = rack(feeds=feeds, feedMode="2n", maxKg=900)
+    server = dev(1, 1, 2, declaredW=300, feed="AB", weightKg=20)
     shelf = item(1, 5, 4, "full", kind="disk_shelf", declaredW=450, feed="A", weightKg=45)
-    stray = item(2, 20, 1, "rear", declaredW=999, feed="B", weightKg=99)                               # a patch panel row holding W
-    r = calc.analyze_rack(rk, [dev(1, 1, 2, declaredW=300, feed="AB", weightKg=20), shelf, stray], NOW)
+    plain = [item(2, 20, 1, "rear"), item(3, 21, 2, "full", kind="disk_shelf"), item(4, 23, 1, "rear", kind="pdu", declaredW=0)]
+    r = calc.analyze_rack(rk, [server, shelf, *plain], NOW)
     assert (r["totalW"], r["missingPower"], r["feedUnknown"], r["weightKg"], r["missingWeight"]) == (750, 0, 0, 65, 0)
     assert {f["name"]: f["loadW"] for f in r["feedsOut"]} == {"A": 750, "B": 300}
     assert r["redundancy"]["singleFeed"] == ["p1"] and r["freeW"] == 1600 * 0.9 - 750
-    by = {d["uid"]: d for d in r["devices"]}
-    assert (by["i1"]["powerW"], by["i1"]["powerSourceText"], by["i2"]["powerW"], by["i2"]["powerSourceText"]) == (450, "Khai tay", 0, "Thụ động")
+    by = {d["uid"]: (d["powerW"], d["powerSourceText"]) for d in r["devices"]}
+    assert by["i1"] == (450, "Khai tay") and by["i2"] == by["i3"] == by["i4"] == (0, "Thụ động")
     assert calc.fit([r], 1, 600)["fit"] and calc.fit([r], 1, 700)["rejected"][0]["reason"] == "Vượt điện"
-    r = calc.analyze_rack({**rk, "feedMode": "shared"}, [{**shelf, "feed": "AB"}, stray], NOW)            # shared: half on each branch
+    r = calc.analyze_rack({**rk, "feedMode": "shared"}, [{**shelf, "feed": "AB"}, *plain], NOW)           # shared: half on each branch
     assert {f["name"]: f["loadW"] for f in r["feedsOut"]} == {"A": 225, "B": 225} and r["totalW"] == 450
-    r = calc.analyze_rack(rk, [item(1, 5, 4, "full", kind="disk_shelf"), stray], NOW)                    # nothing declared: never 0 W
-    assert (r["powerStatus"], r["missingPower"], r["feedUnknown"], r["missingWeight"], r["pctKg"]) == ("insufficient", 1, 1, 1, None)
+    r = calc.analyze_rack(rk, [server, item(5, 30, 1, "rear", kind="other", declaredW=60)], NOW)          # any kind; no branch = both
+    assert (r["totalW"], r["feedUnknown"], r["powerStatus"]) == (360, 1, "ok") and {f["loadW"] for f in r["feedsOut"]} == {360}

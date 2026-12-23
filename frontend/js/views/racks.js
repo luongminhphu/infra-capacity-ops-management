@@ -8,7 +8,6 @@ const rkState = { data: null, sel: null, error: null, warn: [], fit: null, types
 const RK_KIND = { patch_panel: 'Patch Panel', odf: 'ODF', cable_mgmt: 'Quản lý cáp', blank: 'Tấm che', shelf: 'Khay', pdu: 'Nguồn', disk_shelf: 'Diskshelf', other: 'Khác' };
 const RK_FACE = { front: 'Trước', rear: 'Sau', full: 'Cả thân' };
 const RK_DEFAULT_FACE = { patch_panel: 'rear', odf: 'rear', cable_mgmt: 'rear', blank: 'front', shelf: 'full', pdu: 'rear', disk_shelf: 'full', other: 'full' };
-const RK_POWERED = ['disk_shelf'];      // passive kinds with W / branch / kg (backend racks/text.py::POWERED_KINDS)
 const RK_FEED = [['', 'Chưa khai'], ['A', 'A'], ['B', 'B'], ['AB', 'A+B']];
 const RK_FEED_MODE = [['2n', '2N — mỗi nhánh gánh được cả tủ'], ['shared', 'Cộng tải — chia đều các nhánh']];
 const RK_RED = { ok: 'Đủ dự phòng', overload: 'Mất một nhánh sẽ quá tải' };
@@ -376,10 +375,10 @@ function rkDiagram(r, admin) {
   const tag = admin ? 'button type="button"' : 'div';
   const rowAt = (from, to) => `grid-row:${n - to + 1} / span ${to - from + 1}`;
   const blocks = items.map(({ d, from, to, col, cl: g }) => {
-    const shared = g.ends.length > 1, still = d.powerSource === 'passive', body = face === 'rear' && d.face === 'full' && !still, hwBad = faulty.has(d.uid);
+    const shared = g.ends.length > 1, body = face === 'rear' && d.face === 'full' && !(d.passive && d.draw === d.kind), hwBad = faulty.has(d.uid);
     const cls = [bad.has(d.uid) && 'is-err', d.kind === 'blank' && 'is-blank', to > from && 'is-tall', shared && 'is-shared'].filter(Boolean).join(' ');
     const sub = d.passive ? (RK_KIND[d.kind] !== d.name ? RK_KIND[d.kind] || '' : '') : d.model || '';
-    const right = still ? '' : body ? 'thân máy' : d.powerW == null ? '' : `${fmtInt(d.powerW)} W`;
+    const right = d.powerSource === 'passive' ? '' : body ? 'thân máy' : d.powerW == null ? '' : `${fmtInt(d.powerW)} W`;
     return `<${tag} class="rk-dv${cls ? ` ${cls}` : ''}" style="${rowAt(from, to)}${shared ? `;grid-column:${col + 2} / ${col === g.ends.length - 1 ? -1 : col + 3}` : ''}" title="${esc([`${d.name} · ${d.uText}`, hwBad ? `Phần cứng ${UI_LEVELS[d.hw.level][1]}: ${d.hw.reasons[0] || ''}` : ''].filter(Boolean).join('\n'))}" data-rk-uid="${esc(d.uid)}"${admin ? ` data-rk-edit="${esc(d.uid)}"` : ' tabindex="-1"'}>
       ${shared ? '' : rkArt(d.draw, to - from + 1, body)}<span class="rk-lb rk-t-${RK_PLATE2.includes(d.draw) ? d.draw : 'none'}">${bad.has(d.uid) ? '<span class="hm-lv lv-crit" aria-hidden="true"></span><span class="sr-only">Lỗi vị trí: </span>' : ''}${hwBad ? `<i class="rk-blk-hw lv-${esc(d.hw.level)}" data-lucide="cpu" aria-hidden="true"></i><span class="sr-only">${esc(`Phần cứng ${UI_LEVELS[d.hw.level][1]}: `)}</span>` : ''}${uiDeviceIcon(d.draw)}<span class="rk-tx"><b>${esc(d.name)}</b> <small>${esc(sub)}</small></span> <span class="rk-w">${esc(right)}</span></span></${admin ? 'button' : 'div'}>`;
   });
@@ -639,30 +638,26 @@ function rkItemForm(rackId, it) {
       ${rkField('rkiStart', 'U bắt đầu', it && it.uStart, 'type="number" min="1" step="1"')}
       ${rkField('rkiH', 'Cao (U)', it ? it.uHeight : 1, 'type="number" min="0" max="10" step="1"', '0 U: gắn hông, không chiếm U.')}
       ${rkSelect('rkiFace', 'Mặt', Object.entries(RK_FACE), it ? it.face : RK_DEFAULT_FACE.patch_panel)}
-      ${rkField('rkiW', 'Công suất (W)', it && it.declaredW, 'type="number" min="0" max="100000" step="1"')}
+      ${rkField('rkiW', 'Công suất (W)', it && it.declaredW, 'type="number" min="0" max="100000" step="1"', 'Để trống: không dùng nguồn, tính 0 W.')}
       ${rkSelect('rkiFeed', 'Nhánh', RK_FEED, (it && it.feed) || '')}
-      ${rkField('rkiKg', 'Khối lượng (kg)', it && it.weightKg, 'type="number" min="0" max="2000" step="1"')}
+      ${rkField('rkiKg', 'Khối lượng (kg)', it && it.weightKg, 'type="number" min="0" max="2000" step="1"', 'Để trống: không tính vào tải sàn.')}
       ${rkField('rkiNotes', 'Ghi chú', it && it.notes, 'maxlength="500"')}</div>
     <p class="muted-sub" id="rkiHint"></p>`,
   `${it ? '<button class="btn btn-ghost btn-sm" type="button" id="rkiDel"><i data-lucide="trash-2"></i>Xoá</button>' : ''}<span class="src-spacer"></span>
    <button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="rkiSave">Lưu</button>`);
   refreshIcons();
   const hint = () => {
-    const kind = $('#rkiKind').value, on = RK_POWERED.includes(kind);
-    ['#rkiW', '#rkiFeed', '#rkiKg'].forEach(id => { $(id).closest('.field').hidden = !on; });
-    $('#rkiW').required = on;
-    if (!on) { ['#rkiW', '#rkiKg'].forEach(id => $(id).removeAttribute('aria-invalid')); uiFormSum($('#spDialogBody')); }
     $('#rkiHint').textContent = { shelf: 'Thiết bị đặt trên khay khai ở U phía trên khay.',
-      pdu: 'Tính 0 W. Thanh nguồn cần theo dõi serial, bảo hành hoặc công suất thì khai ở Thiết bị Data Center, không khai cả hai nơi.',
-      disk_shelf: 'Công suất cộng vào điện của tủ. Diskshelf đã đặt vào tủ ở Thiết bị Data Center thì không khai lại ở đây.' }[kind] || '';
+      pdu: 'Điện của máy cắm vào thanh nguồn đã tính ở từng máy: chỉ ghi công suất nếu là phần chưa khai ở đâu. Thanh nguồn đã có ở Thiết bị Data Center thì không khai lại ở đây.',
+      disk_shelf: 'Diskshelf đã đặt vào tủ ở Thiết bị Data Center thì không khai lại ở đây.' }[$('#rkiKind').value] || '';
   };
   hint();
   $('#rkiKind').onchange = () => { if (!it) $('#rkiFace').value = RK_DEFAULT_FACE[$('#rkiKind').value]; hint(); };
   $('#rkiSave').onclick = () => {
     if (!uiFormValid($('#spDialogBody'))) return;
     const g = (id) => $(id).value.trim();
-    const body = { kind: $('#rkiKind').value, label: g('#rkiLabel'), uStart: g('#rkiStart'), uHeight: g('#rkiH'), face: $('#rkiFace').value, notes: g('#rkiNotes') };
-    if (RK_POWERED.includes(body.kind)) Object.assign(body, { powerW: g('#rkiW'), feed: $('#rkiFeed').value || null, weightKg: g('#rkiKg') });
+    const body = { kind: $('#rkiKind').value, label: g('#rkiLabel'), uStart: g('#rkiStart'), uHeight: g('#rkiH'), face: $('#rkiFace').value, notes: g('#rkiNotes'),
+      powerW: g('#rkiW'), feed: $('#rkiFeed').value || null, weightKg: g('#rkiKg') };
     rkTry(async () => {
       const res = await (it ? api.racks.updateItem(it.itemId, { body }) : api.racks.createItem(rackId, { body }));
       rkState.warn = res.warnings || [];

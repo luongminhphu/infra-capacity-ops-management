@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from ..pdf_kit import COLORS as C, esc, vn
+from .text import DRAW_AS
 
 IMG = Path(__file__).resolve().parents[3] / "frontend" / "img"
 W, U = 480, 44                                    # viewBox units of a face plate: 19 inch x 1 U
@@ -61,7 +62,7 @@ def rack_svg(rack: Dict[str, Any], el: Dict[str, Any], u_mm: float, numbers: boo
                      f'stroke-width="3" stroke-dasharray="10 7"/>')
         elif b:
             d = by[b["uid"]]
-            draw, passive, high = d["draw"], d.get("powerSource") == "passive", U * b["span"]
+            draw, passive, high = d["draw"], bool(d.get("passive")) and d["kind"] not in DRAW_AS, U * b["span"]
             if not detail:
                 g.append(f'<rect x="{RAIL + 2}" y="{y + 2}" width="{W - 4}" height="{high - 4}" rx="4" fill="{C["border"] if passive else C["muted"]}"/>'
                          + ("" if passive else f'<rect x="{RAIL + 2}" y="{y + 2}" width="22" height="{high - 4}" fill="{TYPES.get(draw, TYPES["other"])[1]}"/>'))

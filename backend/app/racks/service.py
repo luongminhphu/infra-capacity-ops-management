@@ -329,14 +329,11 @@ def save_item(db: Session, i: Optional[DcRackItem], rack: Optional[DcRack], d: D
     end = s + max(h, 1) - 1
     if end > rack.u_count:
         raise RackError(f"Thiết bị vượt rack {rack.name} ({rack.u_count} U): U cuối là {end}.")
-    vals = dict(kind=kind, label=str(d.get("label") or "").strip()[:64] or None, u_start=s, u_height=h, face=face,
+    watts = parse_int(d.get("powerW"), "Công suất (W)", 0, 100000, required=False)
+    vals = dict(kind=kind, power_w=watts, feed=_feed(d.get("feed")) if watts else None,
+                weight_kg=parse_int(d.get("weightKg"), "Khối lượng (kg)", 0, 2000, required=False),
+                label=str(d.get("label") or "").strip()[:64] or None, u_start=s, u_height=h, face=face,
                 notes=str(d.get("notes") or "").strip()[:500] or None, updated_by=username)
-    if kind in text.POWERED_KINDS:                      # another kind leaves the stored values alone: an old tab must not wipe them
-        vals.update(power_w=parse_int(d.get("powerW"), "Công suất (W)", 0, 100000), feed=_feed(d.get("feed")),
-                    weight_kg=parse_int(d.get("weightKg"), "Khối lượng (kg)", 0, 2000, required=False))
-    # a tab opened before this kind existed sends the first kind of its list: say that the W stopped counting
-    lost = [f"Đã đổi từ {text.KIND_TEXT[i.kind]} sang {text.KIND_TEXT[kind]}: {i.power_w} W không còn tính vào tủ."] \
-        if i is not None and i.kind in text.POWERED_KINDS and kind not in text.POWERED_KINDS and i.power_w else []
     if i is None:
         i = DcRackItem(rack_id=rack.id, **vals)
         db.add(i)
@@ -344,7 +341,7 @@ def save_item(db: Session, i: Optional[DcRackItem], rack: Optional[DcRack], d: D
         for k, v in vals.items():
             setattr(i, k, v)
     db.flush()
-    return i, lost + _overlap_warnings(db, rack, s, h, face, f"i{i.id}")
+    return i, _overlap_warnings(db, rack, s, h, face, f"i{i.id}")
 
 
 def delete_item(db: Session, i: DcRackItem) -> None:
@@ -616,7 +613,7 @@ def report(db: Session, now: dt.datetime, site: Any = None) -> Dict[str, Any]:
     _family_notes(db, placed)
     placed += [{"uid": f"i{i.id}", "itemId": i.id, "passive": True, "kind": i.kind, "draw": text.DRAW_AS.get(i.kind, i.kind), "name": _item_name(i), "category": "passive",
                 "rackId": i.rack_id, "uStart": i.u_start, "uHeight": i.u_height, "face": i.face, "label": i.label, "notes": i.notes,
-                **({"declaredW": i.power_w, "feed": i.feed, "weightKg": i.weight_kg} if i.kind in text.POWERED_KINDS else {})}
+                "declaredW": i.power_w, "feed": i.feed, "weightKg": i.weight_kg}
                for i in db.query(DcRackItem).order_by(DcRackItem.id)]
     for r in racks:
         r["place"] = text.place_text(r)

@@ -497,25 +497,24 @@ def test_fleet_level_matches_the_thiet_bi_verdict():
     assert fleet_level({**base, "ge5": 1, "noData": 6}) == "bad"
 
 
-def test_disk_shelf_from_an_existing_other_item(app_, admin, clean):
+def test_passive_item_power_is_optional_for_every_kind(app_, admin, clean):
     rid = admin.post("/api/racks", json={"name": "R1", "uCount": 42, "powerKw": 5}).json()["id"]
     post = lambda **b: admin.post(f"/api/racks/{rid}/items", json=b)  # noqa: E731
     rack = lambda: admin.get("/api/racks").json()["racks"][0]  # noqa: E731
     iid = post(kind="other", uStart=27, uHeight=2, label="SHELF-01", notes="n").json()["id"]
     put = lambda **b: admin.put(f"/api/racks/items/{iid}", json=b)  # noqa: E731
-    assert put(kind="disk_shelf").status_code == 422                               # W is required
-    for bad in ({"powerW": -1}, {"powerW": "x"}, {"powerW": 1, "feed": "C"}, {"powerW": 1, "feed": ["A"]}, {"powerW": 1, "weightKg": -2}):
-        assert put(kind="disk_shelf", **bad).status_code == 422
-    assert put(kind="disk_shelf", powerW="450", feed="A", weightKg="45").status_code == 200
+    assert (rack()["totalW"], rack()["powerStatus"], rack()["missingPower"]) == (0, "ok", 0)
+    for bad in ({"powerW": -1}, {"powerW": "x"}, {"powerW": 1, "feed": "C"}, {"powerW": 1, "feed": ["A"]}, {"weightKg": -2}):
+        assert put(**bad).status_code == 422
+    assert put(kind="disk_shelf").status_code == 200 and rack()["totalW"] == 0         # W may stay empty
+    assert put(powerW="450", feed="A", weightKg="45").status_code == 200
     d = rack()["devices"]
     assert [(x["itemId"], x["name"], x["uStart"], x["uHeight"], x["notes"], x["powerW"], x["feed"], x["weightKg"], x["draw"]) for x in d] == [
         (iid, "SHELF-01", 27, 2, "n", 450, "A", 45, "storage")]
-    assert put(label="S2").status_code == 200 and rack()["totalW"] == 450            # missing keys keep W
-    r = put(kind="patch_panel")                                                    # an old tab: W is kept, not counted, and said
-    assert r.json()["warnings"] == ["Đã đổi từ Diskshelf sang Patch Panel: 450 W không còn tính vào tủ."]
+    assert put(label="S2", kind="patch_panel").status_code == 200 and rack()["totalW"] == 450     # missing keys (an old tab) keep W
+    assert put(powerW="").status_code == 200                                         # cleared: no power, so no branch either
     x = rack()
-    assert x["totalW"] == 0 and "declaredW" not in x["devices"][0] and x["devices"][0]["powerSourceText"] == "Thụ động"
-    assert put(kind="disk_shelf").status_code == 200 and rack()["totalW"] == 450
-    assert post(kind="pdu", uStart=1, powerW=99).status_code == 200                  # power strip: rear, 1 U, 0 W
+    assert (x["totalW"], x["devices"][0]["feed"], x["devices"][0]["powerSourceText"]) == (0, None, "Thụ động")
+    assert post(kind="pdu", uStart=1).status_code == 200
     p = next(x for x in rack()["devices"] if x["kind"] == "pdu")
-    assert (p["name"], p["face"], p["uHeight"], p["powerW"]) == ("Nguồn", "rear", 1, 0) and rack()["totalW"] == 450
+    assert (p["name"], p["face"], p["uHeight"], p["powerW"]) == ("Nguồn", "rear", 1, 0)

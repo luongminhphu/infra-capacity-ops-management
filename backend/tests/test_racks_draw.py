@@ -8,7 +8,7 @@ import pytest
 
 from app import dc_assets
 from app.racks import calc, draw
-from app.racks.text import DEFAULT_FACE, KIND_TEXT, POWERED_KINDS
+from app.racks.text import DEFAULT_FACE, DRAW_AS, KIND_TEXT
 from app.report_rack_elevation import rack_page
 
 NOW = dt.datetime(2026, 12, 23, 9)
@@ -65,6 +65,20 @@ def test_disk_shelf_is_drawn_like_a_storage_device_with_its_power():
     assert draw.symbols()["f-storage-4"] in html and draw.symbols()["f-rear-4"] in html and "450 W" in html
 
 
+def test_a_passive_item_with_watts_keeps_its_own_look():
+    from openpyxl import Workbook
+    from app import excel_dc_catalog
+    r = _rack([{**_dev(k, f"item-{kind}", k, 1), "uid": f"i{k}", "itemId": k, "passive": True, "kind": kind, "draw": DRAW_AS.get(kind, kind), "declaredW": 60,
+                 "face": "front" if kind == "blank" else "full"}
+               for k, kind in enumerate(KIND_TEXT, 1)])
+    els = [calc.elevation(r, f) for f in ("front", "rear")]
+    kinds = {b["name"]: b["kind"] for row in els[0]["rows"] if (b := row["block"])}
+    assert kinds["item-patch_panel"] == "passive" and kinds["item-blank"] == "blank" and kinds["item-disk_shelf"] == "device"
+    html, _ = draw.rack_faces(r, els, 210)
+    assert html.count(draw.symbols()["f-patch_panel-1"]) == 2 and html.count("60 W") == len(KIND_TEXT) - 1      # blank panels have no label
+    excel_dc_catalog._elevations(Workbook().active, [r])                          # every kind has a colour
+
+
 def test_draw_kind_defaults_custom_and_empty():
     by = {k["code"]: k for k in dc_assets.DEFAULT_KINDS}
     by["IPS"] = {"code": "IPS", "grp": "SEC", "category": "network"}
@@ -107,7 +121,6 @@ def test_web_plate_names_exist_in_the_sprite():
     assert {f"f-{x}-2" for x in names["RK_PLATE2"] + ["rear"]} == {i for i in ids if i.endswith("-2")}
     for const, want in (("RK_KIND", KIND_TEXT), ("RK_DEFAULT_FACE", DEFAULT_FACE)):
         assert dict(re.findall(r"(\w+): '([^']+)'", re.search(rf"const {const} = \{{(.*?)\}}", src).group(1))) == want
-    assert re.findall(r"'(\w+)'", re.search(r"const RK_POWERED = \[(.*?)\]", src).group(1)) == list(POWERED_KINDS)
     assert all(f"ic-{x}" in ids for x in names["UI_DEVICE_ICONS"] + ["passive"]) and set(names["RK_NET"]) == set(draw._NET)
 
 

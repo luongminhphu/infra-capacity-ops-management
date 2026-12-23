@@ -72,7 +72,7 @@ class DcRack(Base):
 
 class DcRackItem(Base):
     """Passive item in a rack (patch panel, ODF, cable management, blank, shelf, power strip, disk shelf): takes U on one face, no serial.
-    power_w / feed / weight_kg count only for text.POWERED_KINDS (a row changed to another kind keeps them unread).
+    power_w / weight_kg are optional: NULL = uses no power / weight not counted, never "unknown" (owner decision 23/12/2026).
     `kind` is validated in service.save_item (KIND_TEXT) so new kinds need no CHECK change."""
     __tablename__ = "dc_rack_item"
     __table_args__ = (

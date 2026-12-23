@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from ..shared.levels import LEVEL_RANK, worst
 from ..timeutil import to_iso_utc, to_vn_str
-from .text import POWERED_KINDS, power_source_text, slot_text, u_text
+from .text import DRAW_AS, power_source_text, slot_text, u_text
 
 MEASURE_MAX_AGE = dt.timedelta(days=3)
 PEAK_MAX_WINDOW = dt.timedelta(days=35)
@@ -49,8 +49,8 @@ _PASSIVE_POWER = {"powerW": 0, "powerSource": "passive", "powerBasis": None, "si
 
 
 def powered(d: Dict[str, Any]) -> bool:
-    """A device, or a passive item of a kind that declares its power (disk shelf)."""
-    return not d.get("passive") or d["kind"] in POWERED_KINDS
+    """A device, or a passive item with declared W. A passive item without W uses no power: 0 W, never a missing number."""
+    return not d.get("passive") or bool(d.get("declaredW"))
 
 
 def _face(d: Dict[str, Any]) -> str:
@@ -232,7 +232,7 @@ def analyze_rack(rack: Dict[str, Any], devices: List[Dict[str, Any]], now: dt.da
         if fs:
             pct_p = max(fs["raw"])
             p_level = worst(*(f["level"] for f in fs["out"]))
-    weights = [d.get("weightKg") for d in active]
+    weights = [d.get("weightKg") for d in out_devices if not d.get("passive") or d.get("weightKg") is not None]
     kg = sum(w for w in weights if w is not None)
     missing_kg = weights.count(None)
     max_kg = rack.get("maxKg")
@@ -353,7 +353,7 @@ def elevation(rack: Dict[str, Any], face: str) -> Dict[str, Any]:
             else:
                 taken |= us
                 kind = ("reservation" if d.get("reservation") else "body" if _face(d) == "full" and face == "rear"
-                        else ("blank" if d["kind"] == "blank" else "passive") if d.get("powerSource") == "passive" else "device")
+                        else ("blank" if d["kind"] == "blank" else "passive") if d.get("passive") and d["kind"] not in DRAW_AS else "device")
                 rows[hi]["block"] = {"uid": d["uid"], "name": d["name"], "kind": kind, "span": hi - lo + 1}
                 for u in range(lo, hi):
                     rows[u]["covered"] = True
