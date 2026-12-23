@@ -29,7 +29,7 @@ const featureOn = (f) => !f || appFeatures[f] !== false;
 /* Pages of the Chi phí & Hợp đồng module also need a spend role (the API checks it again). */
 const SPEND_RANK = { none: 0, viewer: 1, editor: 2, approver: 3, admin: 4 };
 const spendRoleOk = (min) => !min || !currentUser || (SPEND_RANK[(currentUser && currentUser.spendRole) || 'none'] || 0) >= SPEND_RANK[min];
-const navItemVisible = (id) => !!NAV_ITEMS[id] && featureOn(NAV_ITEMS[id].feature) && spendRoleOk(NAV_ITEMS[id].spendRole) && (!NAV_ITEMS[id].admin || uiIsAdmin());
+const navItemVisible = (id) => !!NAV_ITEMS[id] && featureOn(NAV_ITEMS[id].feature) && spendRoleOk(NAV_ITEMS[id].spendRole) && (!NAV_ITEMS[id].admin || !currentUser || uiIsAdmin());
 
 function applyFeatures(features) {
   appFeatures = features || {};
@@ -93,7 +93,8 @@ const pinName = (id) => { const r = PAGE_ROUTE[id]; return r.path === (r.entry.b
 const pageName = (id) => { const r = PAGE_ROUTE[id]; return r.entry.tabs.length > 1 ? `${r.entry.parent || r.entry.label} › ${r.tab}` : r.entry.label; };
 function renderPin() {
   const b = $('#btnPin'), on = pinnedPages().includes(activeNavId);
-  $('#pageTools').hidden = !PAGE_ROUTE[activeNavId];
+  $('#pageTools').hidden = !PAGE_ROUTE[activeNavId] && activeNavId !== 'entity';
+  b.hidden = !PAGE_ROUTE[activeNavId];      // an object card has its guide, but cannot be pinned
   b.setAttribute('aria-pressed', String(on));
   b.title = on ? 'Bỏ ghim trang này' : 'Ghim trang này lên đầu menu';
 }
@@ -129,7 +130,7 @@ function renderNav() {
   markNav();
 }
 
-/* Light the rail group + sub-menu entry of the current place (cards of objects name their source page: navMarkEntry). */
+/* Light the rail group + sub-menu entry of the current place (object cards light Kiểm kê: navMarkEntry). */
 function markNav() {
   const tabsMode = isTabsMode(navGroup);
   const on = (el, yes, cur = 'page') => { el.classList.toggle('active', yes); if (yes) el.setAttribute('aria-current', cur); else el.removeAttribute('aria-current'); };
@@ -145,10 +146,18 @@ function navPlace(group, entry) {
   if (changed) renderSubNav();
   markNav();
 }
-/* entity.js: a card has no menu entry of its own, it lights the one of the page it was opened from. */
+/* entity.js: a card has no menu entry of its own, it lights Kiểm kê. */
 function navMarkEntry(entryKey) {
   const g = MENU.find(x => x.entries.some(en => en.key === entryKey));
   if (g) navPlace(g, entryKey);
+}
+
+/* entity.js: top bar of an object card, "Kiểm kê / <kind>" + the object's name. */
+function navEntityTitle(kindLabel, name) {
+  const g = $('#pageGroup');
+  g.textContent = `Kiểm kê / ${kindLabel}`; g.hidden = false;
+  $('#pageTitle').textContent = name;
+  document.title = `${name} — ${kindLabel} — Infra Capacity Ops Management`;
 }
 
 /* Which nav entry is current — derived from state so views that change
@@ -170,12 +179,16 @@ function syncNavState() {
   const item = NAV_ITEMS[activeNavId];
   const route = PAGE_ROUTE[activeNavId];
   document.body.dataset.domain = route ? (route.group.domain || '') : '';   // CSS: finance / system pages drop the ops freshness line
-  navPlace(route ? route.group : navGroup, route ? route.entry.key : '');   // object cards keep the group they were opened from
-  const groupEl = $('#pageGroup'); if (groupEl) { groupEl.textContent = route ? route.entry.parent || route.group.label : ''; groupEl.hidden = !groupEl.textContent; }
-  const title = route ? route.entry.label : item.title;
+  navPlace(route ? route.group : navGroup, route ? route.entry.key : '');   // a page outside the menu keeps the group it was opened from
+  // the heading names the open tab; "Tổng quan" and one-tab entries are named by their entry, under its domain
+  const whole = !!route && (route.entry.tabs.length < 2 || route.tab === 'Tổng quan');
+  const groupEl = $('#pageGroup');
+  if (groupEl) { groupEl.textContent = route ? route.entry.parent || (whole ? route.group.label : route.entry.label) : ''; groupEl.hidden = !groupEl.textContent; }
+  const title = route ? (whole ? route.entry.label : route.tab) : item.title;
   const titleEl = $('#pageTitle'); if (titleEl) titleEl.textContent = title;
   const info = $('#pageInfo'); if (info) info.innerHTML = item.desc ? uiInfo(item.desc, title) : '';   // the page sentence, on demand
-  document.title = `${route && route.entry.tabs.length > 1 ? `${route.tab} — ${title}` : title}${route && route.entry.parent ? ` — ${route.entry.parent}` : ''} — Infra Capacity Ops Management`;
+  const name = route ? route.entry.label : item.title;
+  document.title = `${route && route.entry.tabs.length > 1 ? `${route.tab} — ${name}` : name}${route && route.entry.parent ? ` — ${route.entry.parent}` : ''} — Infra Capacity Ops Management`;
   renderPageTabs(route);
   renderPin();
   updateScopeControls(item);
@@ -218,7 +231,6 @@ function showShortcuts() {
   const row = ([k, t]) => `<div class="sp-dl-item"><dt>${k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd></div>`;
   uiPanelDialog('Phím tắt', `<dl class="sp-dl kb-sheet">${[['Ctrl K', 'Tìm host, VM, datastore, serial'], ['J K', 'Chuyển dòng trong danh sách (cũng ↑ ↓, Home, End)'],
     ['Enter', 'Vào khung chi tiết'], ['E', 'Inbox: đánh dấu xong · Sự cố: đóng (có Hoàn tác)'], ['H', 'Inbox: ẩn 7 ngày'], ['N', 'Sự cố: nhận xử lý'],
-    ['← →', 'Chuyển tab trên thẻ đối tượng'],
     ['Esc', 'Đóng hộp thoại / chi tiết'], ['?', 'Mở bảng này']].map(row).join('')}</dl>
     <h3 class="kb-h">Mở nhanh một trang: bấm G rồi bấm chữ</h3>
     <dl class="sp-dl kb-sheet">${Object.entries(GO_KEYS).filter(([, id]) => navItemVisible(id)).map(([k, id]) => row([`G ${k.toUpperCase()}`, PAGE_ROUTE[id].entry.parent || PAGE_ROUTE[id].entry.label])).join('')}</dl>`,

@@ -106,6 +106,7 @@ function ctRender(mount, deep, keep) {
     if (keep) keep();
     if (ctnState.sel) ctSelect(ctnState.sel, !!deep);
     if (deep) uiRevealSplit(mount);
+    uiPhoneRows($('#ctList'));
   }
 }
 

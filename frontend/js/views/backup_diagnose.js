@@ -76,13 +76,22 @@ function bkdHeatmap(d) {
   const h = d.heatmap, head = (sub) => `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Client lỗi theo ngày</div>
     <p class="panel-sub">Client nào lỗi lặp lại trong 14 ngày, và ngày đang xem có client mới lỗi không?</p></div></div>${sub}</section>`;
   if (!h || !h.values.length) return head(uiNote('Không có job lỗi trong 14 ngày.'));
+  const shown = bkdHmTop(h), rest = h.rows.length - shown.rows.length;
   const { multi } = bkdHmFmt(h), narrow = matchMedia('(max-width: 480px)').matches;
-  const rows = h.rows.map(r => `<tr><td>${bkClientLink(r.client)}${multi ? `<span class="muted-sub">${esc(r.nbuKey)}</span>` : ''}</td><td class="mono">${esc(r.ip || '—')}</td>
+  const rows = shown.rows.map(r => `<tr><td>${bkClientLink(r.client)}${multi ? `<span class="muted-sub">${esc(r.nbuKey)}</span>` : ''}</td><td class="mono">${esc(r.ip || '—')}</td>
     <td class="num">${uiNumber(r.today)}</td><td class="num">${uiNumber(r.total)}</td></tr>`).join('');
   return head(`${h.scopeNote ? uiNote(h.scopeNote) : ''}${narrow ? '' : '<div class="chart-box" data-bkd-hm role="group" aria-label="Bản đồ nhiệt lỗi backup theo client và ngày"></div>'}
     <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table"><thead><tr><th>Client</th><th>IP</th>
       <th class="num">Lỗi ngày đang xem</th><th class="num">Tổng 14 ngày</th></tr></thead><tbody>${rows}</tbody></table></div></details>
+    ${rest ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-bkd-hm-all>Xem thêm ${uiNumber(rest)} client</button></div>` : ''}
     ${h.otherFailed ? `<p class="muted-sub">Còn ${uiNumber(h.clientsTotal - h.rows.length)} client khác với ${uiNumber(h.otherFailed)} lần lỗi không hiện.</p>` : ''}`);
+}
+
+/* The 10 clients with the most failures (all after "Xem thêm"), row indexes of the values renumbered to match. */
+function bkdHmTop(h) {
+  const order = h.rows.map((_, i) => i).sort((a, b) => h.rows[b].total - h.rows[a].total);
+  const keep = bkdState().hmAll ? order : order.slice(0, 10), at = new Map(keep.map((i, k) => [i, k]));
+  return { ...h, rows: keep.map(i => h.rows[i]), values: h.values.filter(v => at.has(v[0])).map(([i, j, n]) => [at.get(i), j, n]) };
 }
 
 /* Shared by the table and the chart: several NetBackup servers → label carries the server; dd/mm day label. */
@@ -106,7 +115,7 @@ function bkdHeatDraw() {
   const g = bkdState(), d = g.data, el = document.querySelector('[data-bkd-hm]'), charts = bkState().charts;
   if (charts.hm) { charts.hm.destroy(); charts.hm = null; }      // bkDestroyCharts() destroys it when the page is left
   if (!d || !d.heatmap || !el) return;
-  const h = d.heatmap, { dm, lbl } = bkdHmFmt(h), last = h.days.length - 1, max = Math.max(1, ...h.values.map(v => v[2]));
+  const h = bkdHmTop(d.heatmap), { dm, lbl } = bkdHmFmt(d.heatmap), last = h.days.length - 1, max = Math.max(1, ...h.values.map(v => v[2]));
   el.style.height = `${90 + h.rows.length * 22}px`;      // ≤ 30 rows: every client keeps a readable label
   charts.hm = uiEChart(el, (p) => ({
     grid: { left: 236, right: 16, top: 8, bottom: 32 },      // fixed label column: containLabel + truncate clips long names on the left
@@ -132,8 +141,7 @@ function bkdBody(d) {
     : (t.failed ? uiNote('Không có cụm lỗi bất thường — xem mục lỗi rải rác bên dưới.') : uiEmpty('Không có job lỗi trong ngày'));
   const scat = sc.jobs ? `<p class="muted-sub">${uiNumber(sc.jobs)} job · ${uiNumber(sc.clients)} client — ${sc.byGroup.map(g => `${esc(g.label)} ${uiNumber(g.jobs)}`).join(' · ')}</p>
     <details class="bkd-item"><summary><span class="bkd-head"><b>Job mẫu lỗi rải rác</b></span></summary><div class="bkd-deep">${bkdJobsTable(sc.sampleJobs, false)}</div></details>` : uiNote('Không có lỗi rải rác.');
-  return `${d.ownerScope ? uiNote(`${d.ownerScope}${d.scopeNote ? ` · ${d.scopeNote}` : ''}`) : ''}${uiVerdict(!t.leafJobs ? 'info' : !t.failed ? 'ok' : uiWorst(d.diagnoses.length || sc.jobs ? 'warn' : 'ok', ...d.diagnoses.map(x => x.level)), '', `${d.headline.split(': ')[0]}.`,
-    d.diagnoses.map(x => `${x.cause}: ${uiNumber(x.jobs)} job${x.kind === 'persistent' ? `, kéo dài ${uiNumber(x.persistDays)} ngày` : ''}`), 'Kết luận chẩn đoán')}
+  return `${d.ownerScope ? uiNote(`${d.ownerScope}${d.scopeNote ? ` · ${d.scopeNote}` : ''}`) : ''}
     ${bkdToolbar(bkdState())}
     <div class="kpi-strip-wrap">${kpis}</div>
     <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chẩn đoán</div>
@@ -142,6 +150,14 @@ function bkdBody(d) {
     ${bkdHeatmap(d)}
     <section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lỗi rải rác</div>
       <p class="panel-sub">Lỗi không thành cụm: có thể là sự cố riêng của từng client.</p></div></div>${scat}</section>`;
+}
+
+/* The conclusion of the day, above the card (not inside it). */
+function bkdVerdict(d) {
+  if (!d) return '';
+  const t = d.totals;
+  return uiVerdict(!t.leafJobs ? 'info' : !t.failed ? 'ok' : uiWorst(d.diagnoses.length || d.scattered.jobs ? 'warn' : 'ok', ...d.diagnoses.map(x => x.level)), '', `${d.headline.split(': ')[0]}.`,
+    d.diagnoses.map(x => `${x.cause}: ${uiNumber(x.jobs)} job${x.kind === 'persistent' ? `, kéo dài ${uiNumber(x.persistDays)} ngày` : ''}`), 'Kết luận chẩn đoán');
 }
 
 function bkdToolbar(g) {
@@ -158,7 +174,7 @@ function bkDiagnose() {
     if (/^\d{4}-\d\d-\d\d$/.test(q || '') && q !== g.day && q >= uiTodayVn(-BKD_MAX_DAYS) && q <= uiTodayVn()) { bkdReset(); g.day = q; }
   }
   if (!g.data && !g.error && !g.loading) bkdLoad(); else if (g.data) queueMicrotask(bkdHeatDraw);   // cached data: the chart is drawn once the HTML is in
-  return `<section class="table-card bkd-wrap"><div id="bkdOut">${g.error ? bkdToolbar(g) + uiError(g.error, 'data-bkd-retry') : g.data ? bkdBody(g.data) : uiLoading('Đang chẩn đoán…')}</div></section>`;
+  return `<div id="bkdVerdict">${bkdVerdict(g.data)}</div><section class="table-card bkd-wrap"><div id="bkdOut">${g.error ? bkdToolbar(g) + uiError(g.error, 'data-bkd-retry') : g.data ? bkdBody(g.data) : uiLoading('Đang chẩn đoán…')}</div></section>`;
 }
 
 /* Forget the loaded diagnosis (server or day changed, retry); the next render fetches again. */
@@ -167,7 +183,7 @@ function bkdReset() { const g = bkdState(); g.seq++; g.data = null; g.error = nu
 async function bkdLoad() {
   const g = bkdState(), st = bkState(), seq = ++g.seq;
   g.data = null; g.error = null; g.loading = true;
-  const out = $('#bkdOut'); if (out) out.innerHTML = uiLoading('Đang chẩn đoán…');
+  const out = $('#bkdOut'); if (out) { out.innerHTML = uiLoading('Đang chẩn đoán…'); $('#bkdVerdict').innerHTML = ''; }
   let res = null, err = null;
   try { res = await api.backup.diagnose({ query: { server: st.server || 'all', day: g.day } }); } catch (e) { err = e.message; }
   if (seq !== g.seq) return;
@@ -175,6 +191,7 @@ async function bkdLoad() {
   const el = $('#bkdOut');
   if (!el) return;
   el.innerHTML = err ? uiError(err, 'data-bkd-retry') : bkdBody(res);
+  $('#bkdVerdict').innerHTML = err ? '' : bkdVerdict(res);
   refreshIcons();
   bkdHeatDraw();
   aiGate(el);
@@ -209,6 +226,13 @@ function bindBackupDiagnose() {
   body.addEventListener('click', async e => {
     const ai = e.target.closest('[data-bkd-ai]'), dl = e.target.closest('[data-bkd-dl]');
     if (ai) return bkdAi(ai);
+    if (e.target.closest('[data-bkd-hm-all]')) {
+      bkdState().hmAll = true;
+      $('#bkdOut').innerHTML = bkdBody(bkdState().data);
+      bkdHeatDraw(); refreshIcons(); aiGate($('#bkdOut'));
+      $('#bkdOut .chart-table > summary')?.focus();
+      return null;
+    }
     if (e.target.closest('[data-bkd-retry]')) { bkdReset(); return renderBackupBody(); }
     if (!dl) return;
     const g = bkdState(), st = bkState(), pdf = dl.dataset.bkdDl === 'pdf', fn = pdf ? api.backup.diagnosePdf : api.backup.diagnoseXlsx;

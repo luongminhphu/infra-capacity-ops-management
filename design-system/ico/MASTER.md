@@ -103,7 +103,8 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   Nguồn: infra-ops §Typography; quyết định 02/12/2026 (thân 14 px, không 15–16 px); `--domain ux` “Line Height” (14 / 22 = 1,57).
 - **Ô nhập trên điện thoại (< 640 px): 16 px** để iOS không tự phóng to (quick-reference `readable-font-size`; Q8).
 - Không viết hoa toàn bộ cho nhãn nhóm / tiêu đề bảng (ALL CAPS chỉ cho nhãn trạng thái).
-- **Định dạng số vi-VN ở mọi nơi người đọc**: `1.234.567` · `1.234,5` · `9,6%` · `0,64x` (web, PDF, chữ trong Excel).
+- **Định dạng số vi-VN ở mọi nơi người đọc**: `1.234.567` · `1.234,5` · `0,64x` (web, PDF, chữ trong Excel). Phần trăm: **web `9,6 %`**
+  (dấu cách không ngắt U+00A0; vòng chấm 23/12/2026), PDF / Excel và câu chữ máy chủ sinh (dùng chung với PDF, Discord) giữ `9,6%`.
   Web: `fmtInt` / `fmtNum` / `fmtPct` / `fmtX` (core.js), `uiNumber` / `uiMoney` (ui.js), Chart.js `locale = 'vi-VN'`.
   Python: `vn_num` / `vn_g` (`shared/text.py`), qua `fmt_num` / `fmt_int` / `fmt_pct` của `report_pdf.py`.
   Giữ số thuần (dấu chấm, không nhóm) cho dữ liệu máy đọc: CSV, dữ liệu biểu đồ, toạ độ SVG, độ rộng CSS, công thức Excel;
@@ -126,8 +127,8 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
 ## 6. Bố cục & điều hướng
 
 - **Vỏ app** (theo infra-ops `AppShell`, quyết định 02/12/2026): **icon rail 76 px** = các miền *Vận hành* · *Quy hoạch* · *Tài sản & Tuân thủ* ·
-  *Tài chính* (+ *Hệ thống* ở đáy rail), nhãn 11 px dưới icon; **menu con 220 px luôn hiện** = các mục của miền đang mở, có **số việc**
-  từng mục (badge Inbox); trên rail chỉ là **chấm** (đỏ khi có mức VƯỢT NGƯỠNG), số đọc ở menu con (critique 23/12/2026); **< 1024 px** menu con thành dải cuộn ngang dưới topbar; **< 640 px** rail thành **thanh tab đáy 56 px**.
+  *Tài chính* (+ *Hệ thống* ở đáy rail), nhãn 11 px dưới icon; **menu con 248 px luôn hiện** = các mục của miền đang mở, có **số việc**
+  từng mục (badge Inbox: `✖ 40 / 114` = việc ở mức nặng nhất / tổng); trên rail chỉ là **chấm** (đỏ khi có mức VƯỢT NGƯỠNG), số đọc ở menu con (critique 23/12/2026); **< 1024 px** menu con thành dải cuộn ngang dưới topbar; **< 640 px** rail thành **thanh tab đáy 56 px**.
   Skip link, `nav` / `main`, chuyển trang thì focus về `h1`, `scroll-padding` chừa topbar và thanh tab đáy. Bảng route duy nhất
   `routes.js` (`MENU`, `PAGES`, `VIEWS`, icon từng miền). Mỗi mục ≥ 2 tab (mục một tab gộp vào mục gần nhất; ngoại lệ duy nhất: “Hồ sơ chứng từ” là mục riêng của miền Tài chính, chủ sản phẩm quyết 03/12/2026 — thanh tab ẩn khi chỉ có một tab); tính năng giống nhau ở
   cùng một mục; hai tab không trùng tên (trừ “Tổng quan” — tên mục đã nói là tổng quan của gì); tên tiếng Việt, thuật ngữ ngành (Capacity, Backup, License, Opex) giữ nguyên.
@@ -136,8 +137,9 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   trang; từ 3 tab, dưới 640 px thay bằng một ô chọn *Mục*. **Mọi mục đi bằng tab**, không có cây con ở menu trái; mục quá 8 tab thì
   tách thành mục mới, giữ đường dẫn cũ bằng `base`, và `parent` ghi tên họ chung ở menu (*Cài đặt*) để câu “Cài đặt → Cảnh báo” vẫn đúng
   (chủ sản phẩm chọn 23/12/2026).
-  Thẻ VM là một trang, mỗi mảng một dòng (mức, tên, câu, nút chính, *Chi tiết* mở tại chỗ), mảng cần xử lý đứng đầu; không dữ kiện
-  nào ở hai chỗ. Nguồn: chủ sản phẩm chọn 23/12/2026 (phương án A).
+  Tiêu đề trang (`h1`) là tên tab đang mở, dòng nhỏ là tên mục; tab “Tổng quan” hoặc mục một tab thì tiêu đề là tên mục, dòng nhỏ là miền.
+  Thẻ của mọi loại đối tượng dùng một khung, luôn nằm ở *Kiểm kê*: một trang, mỗi mảng một dòng (mức, tên, câu, nút chính, *Chi tiết* mở tại chỗ), mảng cần xử lý đứng đầu; không dữ kiện
+  nào ở hai chỗ. Nguồn: chủ sản phẩm chọn 23/12/2026 (phương án A cho thẻ VM), mở rộng cho mọi thẻ ở vòng chấm sau.
   Tên tab là tên duy nhất của tính năng: nhãn trang, tiêu đề, thẻ trang chủ (`inbox.SOURCE_LABELS`) dùng đúng tên đó
   (`test_frontend_markup.py`). Nguồn: critique Impeccable 22/11/2026 (khối tab Cài đặt cao 446 px ở 390 px; tab ARIA không có
   phím mũi tên; tên lệch giữa trang chủ / menu / Trung tâm báo cáo).

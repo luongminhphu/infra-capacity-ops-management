@@ -44,16 +44,22 @@ function bkSchedule(s) {
     return `<tr><td><b>${esc(r.system)}</b> ${src}${pols}
         <details class="bk-sched-det"><summary>Lịch${r.rpoHours ? ` · RPO ${bkNum(r.rpoHours)} giờ` : ''}</summary>${sched}${extra}</details></td>
       <td class="wrap bk-col-sched">${sched}</td>
-      ${cells}<td class="num"><b class="${r.compliancePct === null ? '' : r.compliancePct >= 95 ? 'tone-ok' : r.compliancePct >= 80 ? 'tone-warn' : 'tone-crit'}">${bkPct(r.compliancePct)}</b>
+      ${cells}<td class="num"><b class="tone-${bkPctLevel(r.compliancePct, 95, 80) || 'na'}">${bkPct(r.compliancePct)}</b>
       <span class="muted-sub">${r.counts.ok || 0}/${r.evaluated} đêm</span></td><td class="num bk-col-sched">${r.rpoHours ? bkNum(r.rpoHours) + ' giờ' : '—'}</td><td class="bk-col-sched">${extra}</td></tr>`;
   }).join('');
   const legend = Object.entries(BK_NIGHT).map(([k, m]) => `<span class="bk-legend-item"><span class="bk-cell ${m.cls}">${m.sym}</span>${m.label}${counts[k] ? ` (${counts[k]})` : ''}</span>`).join('')
     + '<span class="bk-legend-item"><span class="bk-cell ok is-full">✓</span>Đêm Full (viền đậm)</span>';
   const unm = (sc.unmappedPolicies || []);
+  const pct = sc.compliancePct, lv = bkPctLevel(pct, 95, 80), tone = lv && lv !== 'ok' ? `tone-${lv}` : '';
+  const bad = (counts.failed || 0) + (counts.missing || 0);
+  const verdict = uiVerdict(lv || 'info', `${nights.length} đêm gần nhất`,
+    !lv ? 'Chưa đủ dữ liệu: chưa có đêm nào để đánh giá lịch.'
+      : `Tuân thủ lịch ${bkPct(pct)}: ${bkNum(counts.ok || 0)} / ${bkNum(sc.evaluated || 0)} đêm đạt, ${bkNum(bad)} đêm lỗi hoặc không chạy.`, [], 'Kết luận tuân thủ lịch');
   return `
+    ${verdict}
     <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: 'Tuân thủ lịch', valueHtml: `<span class="${sc.compliancePct === null ? '' : sc.compliancePct >= 95 ? '' : sc.compliancePct >= 80 ? 'tone-warn' : 'tone-crit'}">${bkPct(sc.compliancePct)}</span>`, sub: `${counts.ok || 0} / ${sc.evaluated || 0} đêm đạt trong ${nights.length} đêm gần nhất` },
-      { label: 'Lỗi / thiếu', valueHtml: `<span class="${(counts.failed || 0) + (counts.missing || 0) ? 'tone-crit' : ''}">${bkNum((counts.failed || 0) + (counts.missing || 0))}</span>`, sub: `${counts.failed || 0} đêm có client lỗi · ${counts.missing || 0} đêm không chạy` },
+      { label: 'Tuân thủ lịch', valueHtml: `<span class="${tone}">${bkPct(pct)}</span>`, sub: `${counts.ok || 0} / ${sc.evaluated || 0} đêm đạt trong ${nights.length} đêm gần nhất` },
+      { label: 'Lỗi / thiếu', valueHtml: `<span class="${bad ? 'tone-crit' : ''}">${bkNum(bad)}</span>`, sub: `${counts.failed || 0} đêm có client lỗi · ${counts.missing || 0} đêm không chạy` },
       { label: 'Trễ / sai loại', valueHtml: `<span class="${(counts.late || 0) + (counts.wrongtype || 0) ? 'tone-warn' : ''}">${bkNum((counts.late || 0) + (counts.wrongtype || 0))}</span>`, sub: `Kết thúc sau giờ kết thúc + ${sc.graceMinutes} phút · đêm Full không chạy Full` },
       { label: 'Nguồn lịch', value: bkNum((sc.rules || []).length), sub: `${sc.mode === 'fixed' ? 'Chế độ khung cố định' : 'Chế độ đọc từ NetBackup'} · ${nbN} theo NetBackup · ${fxN} theo khung ${sc.fixedWindow || ''} · ${manN} thủ công / Excel` },
     ])}</div>

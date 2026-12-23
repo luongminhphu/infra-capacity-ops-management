@@ -32,6 +32,7 @@ async function renderPrechangeView() {
         <button class="btn btn-primary" type="button" data-pc-run><i data-lucide="list-checks"></i>Kiểm tra</button></div>
       <p class="panel-sub">Để trống khung giờ: 22:00 ngày mai đến 02:00 hôm sau (giờ Việt Nam).</p></section>
     <div id="pcResult">${p.t ? uiLoading('Đang kiểm tra…') : uiEmpty('Chọn một mục tiêu ở trên rồi bấm “Kiểm tra”.')}</div>`;
+  uiDateAfter($('#pcFrom'), $('#pcTo'));
   refreshIcons();
   if (p.t) pcRun(seq, p);
 }

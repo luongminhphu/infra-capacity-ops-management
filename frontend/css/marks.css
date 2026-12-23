@@ -65,8 +65,6 @@
 /* MASTER.md §4: no ALL-CAPS 10 px labels (status pills keep their uppercase words); min 12 px. */
 .data-table th,.side-card h2,.side-card h4,.side-card h3,.compare-col h5,.rec-card-web .rec-label,.sz-section-title,.lic-dist-label,.lic-kv td.lic-sep,.lic-h4,.lic-scope-label,.ct-who{text-transform:none;letter-spacing:0;font-size:var(--fs-caption);line-height:var(--lh-caption);}
 .data-table th{color:var(--text-secondary);font-weight:var(--fw-semibold);}
-/* tone-* on a card colors its border only; text stays ink */
-.rec-card-web.tone-ok,.rec-card-web.tone-opportunity,.rec-card-web.prio-cao,.rec-card-web.prio-tb{color:var(--text-primary);}
 
 
 /* ── Refinements that override shell / mark rules above (keep last: cascade order matters) ─ */
@@ -311,7 +309,6 @@ details:not(.finding-filter-dropdown,.ms)[open]>summary::after{transform:rotate(
 .src-add-h{padding:var(--space-2) var(--space-3) 0;font-size:var(--fs-caption);color:var(--text-secondary);}
 .bar-label{gap:var(--space-2);}
 .kpi-cell .pill{max-width:100%;white-space:normal;}
-.kpi-l .nowrap{white-space:nowrap;}
 [data-guard].is-dirty .sp-inline:has(.ui-dirty){position:sticky;bottom:0;z-index:2;padding-block:var(--space-2);background:var(--bg-surface);border-top:1px solid var(--border-subtle);}   /* the mark and the save button stay in view under a long table */
 .en-pair{display:inline-block;white-space:nowrap;margin-right:var(--space-2);}
 .rc-table .muted-sub.mono{white-space:nowrap;}
@@ -321,4 +318,16 @@ details:not(.finding-filter-dropdown,.ms)[open]>summary::after{transform:rotate(
 @media (min-width:1440px){
   .topbar:not(:has(.src-chip:not(.src-chip-all))) .icon-btn:has(>.tb-l){width:auto;padding:0 var(--space-2);gap:var(--space-1);font-size:var(--fs-caption);}
   .topbar:not(:has(.src-chip:not(.src-chip-all))) .tb-l{display:inline;}      /* chips of failing sources need the room more */
+}
+
+/* Top bar: when room runs out the small line (domain / entry) is cut first, the page name last. */
+.app-main .topbar-title .eyebrow{flex:0 1000 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;}
+/* Menu count "✖ 40 / 114": one piece, never wrapped. */
+.nav-count-v{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;}
+/* Below 1600 px the theme and account buttons are icons only (still named): the page title needs the room. */
+@media (max-width:1599px){.app-main .topbar-actions .icon-btn>.tb-l{display:none;}}
+/* Side menu: a count that does not fit beside its name ("✖ 81 / 333") drops under it; the name stays on one line. */
+@media (min-width:1024px){
+  #mainNav .nav-item{flex-wrap:wrap;row-gap:0;}
+  #mainNav .nav-item>span:not(.nav-count){flex:0 1 auto;}
 }

@@ -34,7 +34,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'
 // Display formatting is vi-VN everywhere: 1.234,5 (decision Q7, audit FE-24). Numbers handed to charts,
 // CSS widths and CSV keep plain JS numbers / toFixed — only text shown to people goes through these.
 const fmtNum = (v, d = 1) => Number(isFinite(v) ? v : 0).toLocaleString('vi-VN', { minimumFractionDigits: d, maximumFractionDigits: d });
-const fmtPct = (v) => isFinite(v) ? fmtNum(v, 1) + '%' : 'NA';
+const fmtPct = (v) => isFinite(v) ? fmtNum(v, 1) + '\u00a0%' : 'NA';
 const fmtInt = (v) => Math.round(isFinite(v) ? v : 0).toLocaleString('vi-VN');
 const fmtX = (v, d = 2) => isFinite(v) ? fmtNum(v, d) + 'x' : 'NA';   // overcommit ratio
 

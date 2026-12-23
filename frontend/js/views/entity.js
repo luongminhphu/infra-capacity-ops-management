@@ -39,7 +39,9 @@ function zbxVmHtml(z) {
   return `<section class="panel">${hosts}${zbxDisksHtml(z)}<p class="muted-sub">Ghép theo ${esc(epBy(z.matchedBy) || '—')}${z.confidence === 'medium' ? ' ' + uiTag('tin cậy vừa') : ''}</p></section>`;
 }
 
-const enDl = (pairs) => `<dl class="sp-dl en-dl">${pairs.map(([l, v]) => `<div class="sp-dl-item"><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+const EN_TIPS = { 'RPO (giờ)': 'Khoảng dữ liệu tối đa được phép mất: phải có bản backup thành công trong số giờ này.', NAA: 'Mã định danh chuẩn của LUN trên mảng lưu trữ.',
+  instanceUuid: 'Mã định danh VM do vCenter cấp.', 'UUID phần cứng': 'Mã định danh máy do phần cứng báo (BIOS UUID).', 'Discovery vCenter': 'Host Zabbix được tạo tự động từ vCenter.' };
+const enDl = (pairs) => `<dl class="sp-dl en-dl">${pairs.map(([l, v]) => `<div class="sp-dl-item"><dt>${esc(l)}${EN_TIPS[l] ? uiInfo(EN_TIPS[l], l) : ''}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 const EN_SEV = { critical: ['crit', 'VƯỢT NGƯỠNG', 'Nghiêm trọng'], warning: ['warn', 'THEO DÕI'], info: ['na', 'Thông tin'] };
 
 async function renderEntityView() {
@@ -49,7 +51,7 @@ async function renderEntityView() {
   let hash0 = location.hash;                   // the user may leave while we await: never write into / re-route another page
   if (['datastore', 'ci'].includes(p.type) ? !/^\d+$/.test(p.id) : !p.name) { mount.innerHTML = uiEmpty('Chưa chọn đối tượng — tìm bằng Ctrl + K.'); return; }
   mount.innerHTML = uiNote('Đang tải…');
-  mount.dataset.enCi = '';                       // enTimeline of the previous card must not draw into this one
+  mount.enD = null;                       // late answers of the previous card must not draw into this one
   let d;
   try {
     if (p.type === 'cluster') {                    // name + vCenter → the registry card of that cluster (with its health score)
@@ -81,39 +83,25 @@ async function renderEntityView() {
     refreshIcons();
     return;
   }
-  // the card title and breadcrumb already name the object: the top bar names its kind (no name 3× above the fold)
-  $('#pageTitle').textContent = d.name;
-  const eb = $('#pageGroup');
-  const from = enFrom || { href: '#/assets', label: 'Kiểm kê', entry: 'assets' };
-  if (eb) { eb.textContent = from.label; eb.hidden = false; }
-  document.title = `${d.name} — Infra Capacity Ops Management`;
-  // The card has no menu entry of its own: an arrow goes back to where the user came from; the menu marks that entry.
-  const backBtn = `<button class="btn btn-ghost btn-sm en-back" type="button" data-en-back aria-label="${esc(`Quay lại ${from.label}`)}"><i data-lucide="arrow-left"></i></button>`;
-  mount.enAreas = null;
-  mount.innerHTML = p.type === 'vm' ? enVmCardHtml(mount, d, p.tab, backBtn)
-    : `<div class="en-back-row">${backBtn}</div>` + enVerdict(mount, d)
-      + { host: entityHostHtml, server: entityServerHtml, datastore: entityDatastoreHtml, ci: entityCiHtml }[p.type](d)
-      + enCiHtml(d.ci, { host: 'hosted_on:in', datastore: 'stored_on:in' }[p.type], enOutageTarget(p, d));   // the card already lists these VMs in a table
-  navMarkEntry(from.entry);
+  const kind = p.type === 'ci' ? (EN_CI_TYPE[d.type] || d.type).replace(/^./, c => c.toUpperCase()) : EN_KIND[p.type];
+  // D2: every card sits under Kiểm kê (not lit when the user cannot see that entry)
+  const assets = MENU.flatMap(g => g.entries).find(e => e.key === 'assets');
+  if (assets && assets.tabs.some(([id]) => navItemVisible(id))) navMarkEntry('assets');
+  navEntityTitle(kind, d.name);
+  mount.enD = d;                                   // late answers (events, health score) only apply to the card still shown
+  mount.innerHTML = enCardHtml(mount, p, d);
   const back = mount.querySelector('[data-en-back]');
-  if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = from.href; };
+  if (back) back.onclick = () => { if (history.length > 1) history.back(); else location.hash = '#/assets'; };
   refreshIcons();
   enRecent(p, d);
   xcBindActions(mount, () => renderEntityView());   // Đối soát: Bỏ qua… / Đã xử lý
-  if (!mount.enAreas) enTabs(mount, p.tab || 'overview');
   enGraphBind(mount);
-  mount.enD = d;                                   // late answers (enVerdictAdd) only apply to the card still shown
-  const ciId = d.ci && d.ci.id;
-  if (p.type === 'ci' && d.type === 'cluster') {
-    // one level for the cluster: the worse of its events and its health score, both named on the sub-line
-    hsIntoEntity(mount, { ci: d.id }).then(x => {
-      if (!x) return;
-      enVerdictAdd(mount, d, { key: 'score', lv: x.level, text: `Điểm sức khoẻ ${uiNumber(x.score, 1)}/100 ${uiLevelWord(x.level)}`,
-        sub: `Điểm sức khoẻ: ${uiNumber(x.score, 1)}/100 ${uiLevelWord(x.level)}` });
-    });
-  }
-  if (ciId && typeof incEventsHtml === 'function') enTimeline(mount, d, ciId);
-  if (mount.enAreas && mount.enJump && mount.enJump !== 'events') enJumpTo(mount);      // Sự kiện: once its late row is in
+  if (mount.enAreas.some(a => a.key === 'events')) enTimeline(mount, d, d.ci.id);
+  if (mount.enAreas.some(a => a.key === 'score')) enScore(mount, d);
+  const jump = mount.enAreas.find(a => a.key === mount.enJump);
+  if (jump && !jump.state) enJumpTo(mount);         // a late area scrolls once its answer is in
+  const focus = mount.enOpen.focus && mount.querySelector(`.en-area[data-en-key="${mount.enOpen.focus}"]`);
+  if (focus) focus.focus();                         // a redraw of the same card (gán hệ thống, đối soát)
 }
 
 /* The card just opened goes first in "Vừa mở" of Ctrl K (pref recentEntity, routers/home.py checks its shape). */
@@ -137,137 +125,49 @@ async function enFullCard(ci) {
   try { return { p: q, d: await entityFetch(q) }; } catch (err) { return null; }
 }
 
-/* L10: the page the user came from names the card's breadcrumb and lights its menu entry. */
-let enFrom = null;
-window.addEventListener('ico:navigated', (e) => {
+window.addEventListener('ico:navigated', () => {
   const mount = $('#entityMount');
-  if (mount) mount.enOpen = null;                // a new visit, also to the same VM (enVmCardHtml)
-  const old = /** @type {CustomEvent} */ (e).detail.from || '';
-  const m = /^#\/([a-z0-9/-]+)/.exec(old);
-  if (!m) return;
-  const raw = m[1].replace(/\/+$/, ''), id = PATH_PAGE[raw] || PATH_ALIASES[raw] || (NAV_ITEMS[raw] ? raw : null);
-  const route = id && id !== 'entity' && PAGE_ROUTE[id];
-  if (route) enFrom = { href: old, label: route.entry.label, entry: route.entry.key };
+  if (mount) mount.enOpen = null;                // a new visit, also to the same object (enCardHtml)
+});
+document.addEventListener('focusin', (e) => {
+  const area = e.target.closest && e.target.closest('#entityMount .en-area');
+  if (area && $('#entityMount').enOpen) $('#entityMount').enOpen.focus = area.dataset.enKey;
 });
 
-/* Event timeline (G5) + change log (G6) of this CI; a failed load shows an error with a retry. On the VM card both go
-   into the "Sự kiện & thay đổi" area; the other cards get two panels. */
+/* Event timeline (G5) + change log (G6) of this CI, in the "Sự kiện & thay đổi" area; a failed load shows an error with a retry. */
 function enTimeline(mount, d, ciId) {
-  mount.dataset.enCi = String(ciId);
-  const vm = !!mount.enAreas;
-  const gone = () => mount.dataset.enCi !== String(ciId) || (vm && mount.enD !== d);   // the user moved on, or the card was redrawn
-  const fail = (err) => {
-    if (gone()) return;
-    if (vm) {
-      enAreaUpdate(mount, { key: 'events', state: 'error', tag: 'chưa tải được', text: esc(`Chưa tải được${err.message ? `: ${err.message}` : ''}`),
-        action: '<button class="btn btn-secondary btn-sm" type="button" data-en-retry>Thử lại</button>' });
-      mount.querySelector('.en-area[data-en-key="events"] [data-en-retry]').onclick = () => {
-        enAreaUpdate(mount, enEventsLoading());
-        enTimeline(mount, d, ciId);
-      };
-      return;
-    }
-    const sec = document.createElement('section');
-    sec.className = 'panel'; sec.id = 'enTimelineErr';
-    sec.innerHTML = `<div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>${uiError(err.message || '', 'data-en-retry', '', 'Không tải được timeline và thay đổi')}`;
-    const old = mount.querySelector('#enTimelineErr');
-    if (old) old.remove();
-    mount.appendChild(sec);
-    sec.querySelector('[data-en-retry]').onclick = () => { sec.remove(); enTimeline(mount, d, ciId); };
-    delete mount.dataset.wantTab;
-    enTabs(mount);
-  };
+  const gone = () => mount.enD !== d;   // the user moved on, or the card was redrawn
+  const fail = (err) => { if (!gone()) enAreaFailed(mount, 'events', err, () => enTimeline(mount, d, ciId)); };
   Promise.all([api.cmdb.ciTimeline(ciId), api.cmdb.ciChanges(ciId)]).then(([t, c]) => {
     if (gone()) return;
-    const part = enEventsPart(t, d.name);
+    const top = homeCleanTitle(t.openTitle)      // the card title already says whose event it is
+      .replace(new RegExp(`^((VM|Host|Cluster|Datastore|Máy chủ) )?${String(d.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: `, 'i'), '');
     const panels = `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
-      <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng, và lần đặt / dời / gỡ thiết bị khỏi tủ. Số "đang mở" ở ${vm ? 'hàng này' : 'tiêu đề thẻ'} chỉ đếm sự kiện còn mở. Mỗi điểm là sự kiện / thay đổi trong cùng giờ; hình theo mức; bấm điểm để mở.</p>
+      <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng, và lần đặt / dời / gỡ thiết bị khỏi tủ. Số "đang mở" ở hàng này chỉ đếm sự kiện còn mở. Mỗi điểm là sự kiện / thay đổi trong cùng giờ; hình theo mức; bấm điểm để mở.</p>
       ${uiTimelineHtml({ table: incEventsHtml(t.items, true) })}</section>
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>
         <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('changes', `q=${encodeURIComponent(d.name)}&days=90`))}">Nhật ký thay đổi</a></div></div>${chgListHtml(c.items)}</section>`;
-    if (vm) {
-      enAreaUpdate(mount, { key: 'events', lv: part.lv, open: t.openCount, body: panels,
-        text: t.openWorst ? esc(`${fmtInt(t.openCount)} sự kiện đang mở, nặng nhất: ${part.top}`) : 'Không có sự kiện đang mở' });
-    } else {
-      const head = mount.querySelector('.panel .panel-title');
-      enVerdictAdd(mount, d, part);
-      if (head && t.openWorst && d.type !== 'cluster') head.insertAdjacentHTML('beforeend', ` <button class="en-open link-plain" type="button" data-en-timeline><span class="muted-sub">Sự kiện</span>${uiLevelPill(t.openWorst)}<span class="muted-sub">${esc(fmtInt(t.openCount))} sự kiện đang mở</span></button>`);
-      mount.insertAdjacentHTML('beforeend', panels);
-    }
+    enAreaUpdate(mount, { key: 'events', lv: t.openWorst || 'ok', open: t.openCount, rest: d.type === 'cluster', body: panels,
+      text: t.openWorst ? esc(`${fmtInt(t.openCount)} sự kiện đang mở, nặng nhất: ${top}`) : 'Không có sự kiện đang mở' });
     const tl = mount.querySelector('#enTimeline');
-    if (tl) {
-      uiTimelineDraw(tl, ['Sự cố', 'Thay đổi', 'Cảnh báo / sự kiện'], [
-        ...t.items.map(e => incEventPoint(e, e.incidentId ? 0 : e.source === 'dcim' ? 1 : 2)), ...c.items.filter(x => x.at).map(x => incChangePoint(x, 1))].filter(x => x.t));
-    }
-    const jump = mount.querySelector('[data-en-timeline]');
-    if (jump) jump.onclick = () => { enTabs(mount, 'events'); const el = document.getElementById('enTimeline'); if (el) el.scrollIntoView({ block: 'start' }); };
-    if (!vm) enTabs(mount);
+    uiTimelineDraw(tl, ['Sự cố', 'Thay đổi', 'Cảnh báo / sự kiện'], [
+      ...t.items.map(e => incEventPoint(e, e.incidentId ? 0 : e.source === 'dcim' ? 1 : 2)), ...c.items.filter(x => x.at).map(x => incChangePoint(x, 1))].filter(x => x.t));
     refreshIcons();
-  }, fail).catch(err => { if (vm) fail(err); throw err; });   // a render error is a bug: still reported; only the VM row says so (Thử lại on the other cards would add the header button twice)
+  }, fail).catch(err => { fail(err); throw err; });   // a render error is a bug: still reported, and the row says so
 }
 
-/* A long card in 4 tabs (Tổng quan · Sự kiện & thay đổi · Cấu hình & tuân thủ · Kiểm kê), by panel heading in one table.
-   Sections added later (timeline, health score) take their tab through the same call; an unknown heading stays in Tổng quan. */
-const EN_TABS = [['overview', 'Tổng quan'], ['events', 'Sự kiện & thay đổi'], ['config', 'Cấu hình & tuân thủ'], ['inventory', 'Tài sản & liên kết']];
-const EN_TAB_OF = [[/^(Timeline|Thay đổi)/, 'events'], [/^(Cấu hình|Phát hiện tuân thủ|Dell OME)/, 'config'],
-  [/^(VM trên|Liên kết|Bảo hành|Thiết bị|Host ảo hoá|Host trong|Volume)/, 'inventory']];
-function enTabs(mount, tab) {
-  if (tab && !EN_TABS.some(([k]) => k === tab)) tab = undefined;
-  const secs = [...mount.querySelectorAll(':scope > section')];
-  secs.forEach(sec => {
-    const h = sec.querySelector('.panel-title');
-    const t = h ? (EN_TAB_OF.find(([re]) => re.test(h.textContent.trim())) || [])[1] : '';
-    sec.dataset.enTab = sec.dataset.enTab || t || 'overview';      // a section may declare its tab (data-en-tab)
-  });
-  const used = EN_TABS.filter(([k]) => secs.some(s2 => s2.dataset.enTab === k));
-  const old = mount.querySelector('.en-tabs');
-  if (old) old.remove();
-  if (used.length < 2) { if (tab === 'overview') delete mount.dataset.wantTab; else if (tab) mount.dataset.wantTab = tab; delete mount.dataset.tab; secs.forEach(sec => { sec.hidden = false; }); return; }
-  // a tab asked for before its sections load (shared link to Sự kiện: the timeline comes later) waits in wantTab
-  const has = (k) => used.some(([x]) => x === k), want = tab || mount.dataset.wantTab || mount.dataset.tab;
-  const cur = has(want) ? want : 'overview';
-  if (has(want)) delete mount.dataset.wantTab; else if (tab) mount.dataset.wantTab = tab;
-  mount.dataset.tab = cur;
-  secs.forEach(sec => { sec.hidden = sec.dataset.enTab !== cur; });
-  const n = (k) => secs.filter(s2 => s2.dataset.enTab === k).length;
-  const bar = `<div class="sim-tabbar en-tabs" role="tablist" aria-label="Phần của thẻ">${used.map(([k, t]) => `<button class="sim-tab${k === cur ? ' active' : ''}" type="button" role="tab"
-      aria-selected="${k === cur}" tabindex="${k === cur ? 0 : -1}" data-en-tab-btn="${k}">${esc(t)}<span class="sr-only">, ${n(k)} mục</span></button>`).join('')}</div>`;
-  (mount.querySelector('#enVerdict') || mount.querySelector('.en-back-row')).insertAdjacentHTML('afterend', bar);
-  const tl = mount.querySelector('.en-tabs');
-  tl.onclick = (e) => { const b = e.target.closest('[data-en-tab-btn]'); if (b) enTabs(mount, b.dataset.enTabBtn); };
-  // the open tab lives in the URL: a reload or a shared link lands on the same tab (replaceState: no re-render)
-  const q = new URLSearchParams((location.hash.split('?')[1]) || '');
-  if (cur !== 'overview') q.set('tab', cur); else if (!mount.dataset.wantTab) q.delete('tab');
-  uiReplaceHash(`${location.hash.split('?')[0]}?${q}`);
-  tl.onkeydown = (e) => {        // ARIA tabs: ← → Home End move and select, focus follows
-    const keys = used.map(([k]) => k), i = keys.indexOf(mount.dataset.tab);
-    const next = { ArrowRight: keys[(i + 1) % keys.length], ArrowLeft: keys[(i - 1 + keys.length) % keys.length], Home: keys[0], End: keys[keys.length - 1] }[e.key];
-    if (!next) return;
-    e.preventDefault();
-    enTabs(mount, next);
-    const b = mount.querySelector(`[data-en-tab-btn="${next}"]`);
-    if (b) b.focus();
-  };
+/* Health score of a cluster card: a second late answer. */
+async function enScore(mount, d) {
+  const gone = () => mount.enD !== d;
+  let x;
+  try { x = await hsIntoEntity({ ci: d.id }); } catch (err) { if (!gone()) enAreaFailed(mount, 'score', err, () => enScore(mount, d)); return; }
+  if (gone()) return;
+  enAreaUpdate(mount, x ? { key: 'score', lv: x.level, text: esc(`${uiNumber(x.score, 1)}/100 · ${hsTop(x)}`), body: `<section class="panel">${hsBreakdownHtml(x)}</section>` }
+    : { key: 'score', tag: 'chưa có dữ liệu', text: 'Cluster này chưa có điểm sức khoẻ' });
+  refreshIcons();
 }
 
-/* Conclusion of every card (MASTER §1.2): one level = the worst of the parts the card already shows (capacity, datastore, Dell OME,
-   contention, config, health score, open events), one sentence naming what pulls it down. No part → no band (DC4).
-   Parts come from the backend's own levels; the timeline / health score answer later and call enVerdictAdd. */
 const enCap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-function enSyncParts(d) {
-  const out = [], vc = d.vcenterKey || 'import';
-  if (d.type === 'host' && d.capacity && d.capacity.overall) {
-    const c = d.capacity.overall;
-    out.push({ lv: c.cls, text: `Capacity ${String(c.text || '').toLowerCase()}: CPU ${fmtNum(d.capacity.cpuPct || 0, 0)} %, RAM ${fmtNum(d.capacity.ramPct || 0, 0)} % của ngưỡng`, meta: `Host · ${vc}` });
-  }
-  if (d.type === 'datastore' && d.level) out.push({ lv: d.level, text: `Datastore ${uiLevelWord(d.level)}: ${(d.levelReasons || [])[0] || `đã dùng ${fmtNum(d.capacity.usedPct || 0, 1)} %`}`, meta: `Datastore · ${vc}` });
-  if (d.type === 'server' && d.ome && d.ome.level) out.push({ lv: d.ome.level, text: `Dell OME ${uiLevelWord(d.ome.level)}${(d.ome.reasons || [])[0] ? `: ${d.ome.reasons[0]}` : ''}`, meta: 'Máy chủ vật lý' });
-  if (d.type === 'vm') out.push(...enVmParts(d));
-  if (d.contention && d.contention.level) out.push({ key: 'contention', lv: d.contention.level, text: `Nghẽn tài nguyên ${uiLevelWord(d.contention.level)}${(d.contention.reasons || [])[0] ? `: ${d.contention.reasons[0]}` : ''}` });
-  const cfg = (d.cfgFindings || []).filter(f => !f.exception);
-  if (cfg.length) out.push({ key: 'config', lv: uiWorst(...cfg.map(f => f.level)), text: `${fmtInt(cfg.length)} quy tắc cấu hình chưa đạt` });
-  return out;
-}
 const enAgentsIn = (a, state) => (a && a.cells ? a.cols.filter(c => (a.cells[c.code] || {}).state === state).map(c => c.label) : []);
 const enFindingLv = (f) => f.level || (EN_SEV[f.severity] || ['na'])[0];
 /* Levels of the VM areas (enVmAreas), worst of each key wins; why = the reason shown when that level is not AN TOÀN. "Not applicable" marks add nothing. */
@@ -288,44 +188,8 @@ function enVmParts(d) {
     const disks = (z.disks || []).filter(x => x.level && !x.stale), lv = disks.length ? uiWorst(...disks.map(x => x.level)) : '';
     if (lv && lv !== 'ok') { const x = disks.find(y => y.level === lv); add('zabbix', lv, `phân vùng ${x.fs} đã dùng ${enPct(x.usedPct)}`); }
   }
-  (d.findings || []).forEach(f => add('config', enFindingLv(f)));
   return out;
 }
-function enVerdict(mount, d) {
-  const parts = mount.enParts = enSyncParts(d);
-  return `<div id="enVerdict">${enVerdictHtml(d, parts)}</div>`;
-}
-function enVerdictHtml(d, parts) {
-  const real = parts.filter(p => p.lv);
-  if (!real.length || real.every(p => p.key === 'events' && p.lv === 'ok')) return '';   // "no open events" alone is not a conclusion
-  const level = uiWorst(...real.map(p => p.lv)), pulled = real.filter(p => p.lv === level);
-  const meta = (parts.find(p => p.meta) || {}).meta || { server: 'Máy chủ vật lý', datastore: 'Datastore', cluster: 'Cluster' }[d.type] || 'Đối tượng';
-  const sub = ['events', 'score'].map(k => (parts.find(p => p.key === k) || {}).sub).filter(Boolean).join(' · ');
-  const rest = d.type === 'cluster' ? [] : real.filter(p => p.lv !== level).map(p => p.text);
-  const sentence = `${enCap(pulled.map(p => p.text).join('; '))}.`;
-  return uiVerdict(level, meta, sentence, [...(level === 'ok' ? [] : rest), ...(d.type === 'cluster' && sub ? [sub] : [])].map(enCap), `Kết luận ${meta.split(' · ')[0].toLowerCase()}`);
-}
-/* Add a late answer (open events, health score) and redraw the band; the band is created under the back arrow when the card had none. */
-function enVerdictAdd(mount, d, part) {
-  if (mount.enD !== d) return;
-  const parts = (mount.enParts || []).filter(p => p.key !== part.key).concat(part);
-  mount.enParts = parts;
-  let box = mount.querySelector('#enVerdict');
-  if (!box) {
-    const cr = mount.querySelector('.en-back-row');
-    if (!cr) return;
-    cr.insertAdjacentHTML('afterend', '<div id="enVerdict"></div>');
-    box = mount.querySelector('#enVerdict');
-  }
-  box.innerHTML = enVerdictHtml(d, parts);
-}
-function enEventsPart(t, name) {
-  let top = homeCleanTitle(t.openTitle);
-  top = top.replace(new RegExp(`^(VM )?${String(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: `, 'i'), '');      // the card title already says whose event it is
-  return { key: 'events', lv: t.openWorst || 'ok', top, text: t.openWorst ? `${fmtInt(t.openCount)} sự kiện đang mở, mức cao nhất ${uiLevelWord(t.openWorst)}: ${top} (tab Sự kiện)` : 'không có sự kiện đang mở',
-    sub: `Sự kiện: ${t.openWorst ? uiLevelWord(t.openWorst) : 'không có sự kiện đang mở'}` };
-}
-
 function enFindings(fs) {
   if (!fs.length) return '<p class="qt-ok">Không có phát hiện tuân thủ.</p>';
   return `<ul class="home-list">${fs.map(f => `<li class="home-item"><div class="home-item-main">${f.level ? uiLevelPill(f.level) : uiPill(...(EN_SEV[f.severity] || ['na', f.severity]))}
@@ -333,38 +197,109 @@ function enFindings(fs) {
     <p class="home-item-detail">${esc(f.metric || '')} — ${esc(f.recommendation || '')}</p></div></li>`).join('')}</ul>`;
 }
 
-function entityHostHtml(d) {
-  const hw = d.hardware, c = d.capacity, cl = d.clusterStatus;
-  const vms = d.vms.map(v => `<tr><td>${uiEntityLink('vm', v.name, d.vcenterKey, false)}</td><td>${uiPower(v.powerOn)}</td>
-      <td class="num">${enVal(v.vcpu)}</td><td class="num">${enVal(v.ramGB)}</td><td>${enVal(v.ip)}</td></tr>`).join('');
-  const dev = d.devices === null ? '' : `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Bảo hành / hợp đồng (Opex)</div>
-      ${d.devices.length ? `<ul class="home-list">${d.devices.map(x => `<li class="home-item"><div class="home-item-main">
-        <a class="home-item-title" href="${esc(homeLink('spend-opex', `code=${encodeURIComponent(x.code)}`))}">${esc(x.code)} — ${esc(x.title)}</a>
-        <p class="home-item-detail">Serial ${esc(x.serial)} · hết hạn ${esc(spDateSafe(x.endDate))} · ${esc(x.statusLabel)}${x.matchedBy === 'name' ? ' ' + uiTag('ghép theo tên', 'Host không báo serial: ghép theo tên host khai trong Opex') : ''}</p></div></li>`).join('')}</ul>`
-        : '<p class="muted-sub">Chưa có khoản Opex nào khai báo thiết bị này (Opex → Thiết bị liên quan → tên host).</p>'}</section>`;
-  return `
-    <section class="panel"><div class="panel-head"><div>
-      <div class="panel-title" role="heading" aria-level="2">Thông tin host ${c.overall ? `<span class="en-open"><span class="muted-sub">Capacity</span>${uiPill(c.overall.cls, c.overall.text)}</span>` : ''}</div>
-      <p class="panel-sub">Cluster ${uiEntityLink('cluster', d.cluster, d.vcenterKey)} · ${esc(c.vmCount ?? 0)} VM đang chạy</p></div>
-      <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="#/health/hosts?host=${esc(encodeURIComponent(d.name))}">Cảm biến host</a>
-        <button class="btn btn-secondary btn-sm" type="button" data-nav-link="dashboard">Capacity</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-hardware">ESXi & phần cứng</button></div></div>
-      ${enDl([['CPU dùng (theo ngưỡng)', enPct(c.cpuPct)], ['RAM dùng (theo ngưỡng)', enPct(c.ramPct)], ['vCPU cấp', enVal(c.vcpuUsed)],
-              ['RAM cấp (GB)', enVal(c.ramUsedGB)], ['Hãng / model', `${enVal(hw.vendor)} ${hw.model ? esc(hw.model) : ''}`],
-              ['CPU', `${enVal(hw.cpuModel)}`], ['Socket × core', `${enVal(hw.cpuSockets)} × ${enVal(hw.cores)}`], ['RAM (GB)', enVal(hw.ramGB)],
-              ['ESXi', `${enVal(hw.esxiVersion)} ${hw.esxiBuild ? `(build ${esc(hw.esxiBuild)})` : ''}`], ['Service Tag', d.server ? enServerLink(d.server.serial) : enVal(hw.serial)], ['Kết nối vCenter', enVal(UI_HOST_STATE[hw.status] || hw.status)]])}
-    </section>
-    ${cl ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Cluster ${esc(cl.name)} ${uiPill(cl.overall.cls, cl.overall.text)}</div>
-      ${enDl([['Host', enVal(cl.hosts)], ['VM', enVal(cl.vms)], ['CPU', enPct(cl.cpuPct)], ['RAM', enPct(cl.ramPct)],
-              ['HA', cl.ha === true ? 'Bật' : cl.ha === false ? 'Tắt' : '—'], ['DRS', cl.drs === true ? 'Bật' : cl.drs === false ? 'Tắt' : '—']])}</section>` : ''}
-    ${enOmeHtml(d.ome)}
-    ${enContentionHtml(d.contention)}
-    ${enConfigHtml(d.cfgFindings)}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Phát hiện tuân thủ</div>${enFindings(d.findings)}</section>
-    ${dev}
-    <section class="table-card"><div class="panel-title" role="heading" aria-level="2">VM trên host (${esc(d.vms.length)})</div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Bật / tắt</th><th class="num">vCPU</th><th class="num">RAM (GB)</th><th>IP</th></tr></thead>
-      <tbody>${vms || `<tr><td colspan="5">${uiEmpty('Không có VM.')}</td></tr>`}</tbody></table></div></section>`;
+/* ---------- areas of the other cards: the backend's own levels, nothing recomputed (PLAN D1) ---------- */
+const enLv = (lv) => (lv && lv !== 'na' && lv in UI_LEVEL_RANK ? lv : '');
+const enWorstLv = (levels) => { const real = levels.map(enLv).filter(Boolean); return real.length ? uiWorst(...real) : ''; };
+const enPanel = (title, html) => `<section class="panel">${title ? `<div class="panel-title" role="heading" aria-level="2">${title}</div>` : ''}${html}</section>`;
+
+function enImpactArea(d, kind, skip, target) {
+  return d.ci ? { key: 'impact', tag: 'tác động', text: esc(enImpactText(d.ci.impact, kind)), body: enCiHtml(d.ci, skip, target) }
+    : { key: 'impact', tag: 'chưa có dữ liệu', text: esc(`${enCap(kind)} chưa có trong sổ CI`) };
+}
+
+function enContentionArea(ct, off, offText) {
+  const figures = ct && ct.readyPct !== undefined ? [['CPU ready', ct.readyPct, 2], ['co-stop', ct.costopPct, 2]] : [];
+  const text = ct ? [...figures.filter(f => f[1] !== null && f[1] !== undefined).map(([l, v, n]) => `${l} ${ctN(v, n)}\u00a0%`), `độ trễ disk ${ctN(ct.latencyMs)} ms`].join(' · ') : '';
+  const lv = enLv(ct && ct.level);
+  return { key: 'contention', lv, tag: off ? 'không áp dụng' : 'chưa có dữ liệu',
+    text: ct ? (lv && lv !== 'ok' && (ct.reasons || []).length ? esc(ct.reasons.join('; ')) : esc(text))
+      + uiInfo('CPU ready: thời gian vCPU chờ được cấp CPU thật. Co-stop: chờ giữa các vCPU của cùng máy. Balloon và swap: host lấy lại RAM của VM.', 'Số đo nghẽn')
+      : esc(off ? offText : 'Chưa có số đo'),
+    action: enNavBtn('cap-contention', 'Nghẽn tài nguyên'), body: enContentionHtml(ct) };
+}
+
+/* "Cấu hình" of a VM / host: compliance findings (VM only; a host shows them under Capacity) and the baseline rules. */
+function enConfigArea(d, findings) {
+  const cfg = d.cfgFindings || [], open = cfg.filter(f => !f.exception), excepted = cfg.length - open.length;
+  const sev = findings.filter(f => enFindingLv(f) !== 'na').length, info = findings.length - sev;
+  return { key: 'config', lv: enWorstLv([...findings.map(enFindingLv), ...open.map(f => f.level)]) || 'ok',
+    text: esc([sev ? `${fmtInt(sev)} phát hiện tuân thủ` : '', open.length ? `${fmtInt(open.length)} cấu hình chưa đạt` : '', info ? `${fmtInt(info)} phát hiện mức thông tin` : '',
+      excepted ? `${fmtInt(excepted)} ngoại lệ được chấp nhận` : ''].filter(Boolean).join(' · ') || 'Không có phát hiện'),
+    action: cfg.length ? enNavBtn('infra-config', 'Lệch cấu hình') : '' };
+}
+
+function enOmeArea(o) {
+  return o ? { key: 'ome', lv: enLv(o.level), tag: 'chưa rõ', text: esc((o.reasons || [])[0] || [o.model, o.powerText].filter(Boolean).join(' · ') || 'Có trong Dell OME'), body: enOmeHtml(o) }
+    : { key: 'ome', tag: 'chưa có dữ liệu', text: 'Không có dữ liệu Dell OME cho máy này' };
+}
+
+/* VM table of a host / datastore card: one summary sentence, the table inside; IP next to the name (rule 9). */
+function enVmsArea(name, vms, head, row) {
+  return { key: 'vms', name, tag: `${fmtInt(vms.length)} VM`, text: vms.length ? `${fmtInt(vms.length)} VM, ${fmtInt(vms.filter(v => v.powerOn).length)} đang bật` : 'Không có VM',
+    body: vms.length ? enPanel('', `<div class="table-scroll"><table class="data-table"><thead><tr>${head}</tr></thead><tbody>${vms.map(row).join('')}</tbody></table></div>`) : '' };
+}
+
+/* Warranty / Opex rows; the caller adds the area only when the backend sent a list (Chi phí permission). */
+function enWarrantyArea(list, empty) {
+  const items = list.map(x => `<li class="home-item"><div class="home-item-main">
+    <a class="home-item-title" href="${esc(homeLink('spend-opex', `code=${encodeURIComponent(x.code)}`))}">${esc(x.code)} — ${esc(x.title)}</a>
+    <p class="home-item-detail">Serial ${esc(x.serial)} · hết hạn ${esc(spDateSafe(x.endDate))} · ${esc(x.statusLabel)}${x.matchedBy === 'name' ? ' ' + uiTag('ghép theo tên', 'Host không báo serial: ghép theo tên host khai trong Opex') : ''}</p></div></li>`).join('');
+  return { key: 'devices', tag: list.length ? `${fmtInt(list.length)} khoản` : 'chưa khai', text: list.length ? esc(list.map(x => `${x.code} hết hạn ${spDateSafe(x.endDate)}`).join(' · ')) : empty,
+    body: list.length ? enPanel('', `<ul class="home-list">${items}</ul>`) : '' };
+}
+
+function enHostAreas(d, p) {
+  const c = d.capacity || {}, o = c.overall, cl = d.clusterStatus, fs = d.findings || [];
+  const sev = fs.filter(f => enFindingLv(f) !== 'na').length;
+  const out = [{ key: 'capacity', lv: enWorstLv([o && o.cls, ...fs.map(enFindingLv)]), tag: 'chưa có dữ liệu',
+    text: esc([o ? `CPU ${fmtNum(c.cpuPct || 0, 0)}\u00a0%, RAM ${fmtNum(c.ramPct || 0, 0)}\u00a0% của ngưỡng` : 'Chưa có số đo',
+      sev ? `${fmtInt(sev)} phát hiện theo ngưỡng` : ''].filter(Boolean).join(' · ')),
+    action: enNavBtn('dashboard', 'Capacity'), body: enPanel('Phát hiện tuân thủ', enFindings(fs)) },
+    { ...enConfigArea(d, []), body: enConfigHtml(d.cfgFindings) }];
+  if (d.ome) out.push(enOmeArea(d.ome));
+  out.push(enContentionArea(d.contention, false, ''));
+  if (cl) out.push({ key: 'cluster', tag: `${fmtInt(cl.hosts)} host`, text: esc(`${cl.name}: ${fmtInt(cl.hosts)} host, ${fmtInt(cl.vms)} VM, capacity ${String(cl.overall.text).toLowerCase()}`),
+    body: enPanel(`Cluster ${esc(cl.name)} ${uiPill(cl.overall.cls, cl.overall.text)}`, enDl([['Host', enVal(cl.hosts)], ['VM', enVal(cl.vms)], ['CPU', enPct(cl.cpuPct)], ['RAM', enPct(cl.ramPct)],
+      ['HA', cl.ha === true ? 'Bật' : cl.ha === false ? 'Tắt' : '—'], ['DRS', cl.drs === true ? 'Bật' : cl.drs === false ? 'Tắt' : '—']])) });
+  out.push(enVmsArea('VM trên host', d.vms, '<th>VM</th><th>Bật / tắt</th><th class="num">vCPU</th><th class="num">RAM (GB)</th><th>IP</th>',
+    v => `<tr><td>${uiEntityLink('vm', v.name, d.vcenterKey, false)}</td><td>${uiPower(v.powerOn)}</td><td class="num">${enVal(v.vcpu)}</td><td class="num">${enVal(v.ramGB)}</td><td>${enVal(v.ip)}</td></tr>`));
+  if (d.devices) out.push(enWarrantyArea(d.devices, 'Chưa có khoản Opex nào khai báo thiết bị này (Opex → Thiết bị liên quan → tên host).'));
+  out.push(enImpactArea(d, 'host', 'hosted_on:in', enOutageTarget(p, d)));
+  return out;
+}
+
+function enServerAreas(d) {
+  const x = d.xcheck, out = [enOmeArea(d.ome)];
+  if (x) out.push({ key: 'xcheck', lv: enWorstLv(x.findings.map(f => f.level)), tag: x.findings.length ? 'thông tin' : 'không có phát hiện',
+    text: x.findings.length ? `${fmtInt(x.findings.length)} phát hiện đối soát` : 'Các nguồn khớp nhau', body: xcDeviceHtml(x) });
+  out.push({ key: 'hosts', tag: `${fmtInt(d.hosts.length)} host`, text: d.hosts.length ? esc(d.hosts.map(h => h.name).slice(0, 3).join(', ')) : 'Không có host ảo hoá nào báo serial này',
+    body: d.hosts.length ? enPanel('', `<ul class="en-links">${d.hosts.map(h => `<li>${uiEntityLink('host', h.name, h.vcenterKey, false)}
+      <span class="muted-sub">${esc(h.vcenterKey)} · cluster ${esc(h.cluster || '—')}</span></li>`).join('')}</ul>`) : '' });
+  const assets = d.dcAssets;
+  out.push({ key: 'dcassets', tag: `${fmtInt(assets.length)} thiết bị`, text: assets.length ? esc(assets.map(a => a.deviceId || a.model || '—').join(', ')) : 'Không có trong danh sách Thiết bị Data Center',
+    action: assets.length ? enNavBtn('dc-assets', 'Thiết bị Data Center') : '',
+    body: assets.length ? enPanel('', `<div class="table-scroll"><table class="data-table"><thead><tr><th>Thiết bị</th><th>Model</th><th>Asset tag</th>
+      <th>Vị trí</th><th>Đưa vào dùng</th></tr></thead><tbody>${assets.map(a => `<tr><td>${esc(a.deviceId || '—')}</td>
+      <td>${esc([a.brand, a.model].filter(Boolean).join(' ') || '—')}</td><td>${esc(a.assetTag || '—')}</td><td>${esc(a.location || '—')}</td>
+      <td>${esc(spDateSafe(a.acquiredOn))}</td></tr>`).join('')}</tbody></table></div>`) : '' });
+  if (d.opex) out.push(enWarrantyArea(d.opex, 'Chưa có khoản Opex nào khai serial này.'));
+  out.push(enImpactArea(d, 'máy chủ'));
+  return out;
+}
+
+function enDatastoreAreas(d, p) {
+  const c = d.capacity, used = c.usedPct === null ? '' : `Đã dùng ${fmtNum(c.usedPct, 1)}\u00a0%`;
+  return [{ key: 'capacity', lv: enLv(d.level), tag: 'chưa có dữ liệu', text: esc((d.levelReasons || []).join('; ') || used || 'Chưa có số đo'),
+    action: `<a class="btn btn-secondary btn-sm" href="${esc(homeLink('infra-ds', `q=${encodeURIComponent(d.name)}`))}">Datastore</a>` },
+    enVmsArea('VM trên datastore', d.vms, '<th>VM</th><th>IP</th><th>Bật / tắt</th>',
+      v => `<tr><td>${uiEntityLink('vm', v.name, v.vcenterKey, false)}</td><td class="mono">${esc(v.ip || '—')}</td><td>${uiPower(v.powerOn)}</td></tr>`),
+    enImpactArea(d, 'datastore', 'stored_on:in', enOutageTarget(p, d))];
+}
+
+/* Registry card (cluster, DC asset, storage array / volume, retired objects). The cluster's level comes from its health score. */
+function enCiAreas(d, p) {
+  const score = d.type === 'cluster' ? [enLoading('score')] : [];
+  return [...score, enImpactArea(d, 'đối tượng', undefined, enOutageTarget(p, d))];
 }
 
 const EN_COVER = { protected: ['ok', 'AN TOÀN', 'Có backup'], failing: ['warn', 'THEO DÕI', 'Có job nhưng lỗi'], unprotected: ['crit', 'VƯỢT NGƯỠNG', 'Chưa backup'] };
@@ -423,27 +358,34 @@ function vmQuickHtml(d, hit) {
   }
   const prot = !d ? load : rows.length ? enDl(rows) : '<span class="muted-sub">—</span>';
   const grp = (t, h) => `<div class="vq-grp"><div class="vq-h">${t}</div>${h}</div>`;
-  return `<div class="vq">${grp('Định danh', enDl([['VM', `<strong>${esc(name)}</strong> ${on === undefined || on === null ? '' : uiPower(on)}`], ...r.ident,
+  // the card's own rules, without the events (they load on the card only): no overall level here
+  const need = d ? enBlock(enVmAreas(d), true).map(enAreaName) : null;
+  const todo = need ? `<p>${need.length ? `${fmtInt(need.length)} phần cần xử lý: ${esc(need.join(', '))}` : 'Chưa thấy phần nào cần xử lý'} <span class="muted-sub">(chưa tính sự kiện)</span></p>` : '';
+  return `<div class="vq">${todo}${grp('Định danh', enDl([['VM', `<strong>${esc(name)}</strong> ${on === undefined || on === null ? '' : uiPower(on)}`], ...r.ident,
     ['vCPU · RAM · Disk', `${num(c ? c.vcpu : hv.vcpu, 'vCPU')} · ${num(c ? c.ramGB : hv.ramGB, 'GB')} · ${num(c ? c.diskProvGB : hv.diskProvGB, 'GB')}`]]))}${
     grp('Trách nhiệm', d ? enDl(r.resp) : load)}${grp('Chạy ở đâu', enDl(r.where))}${grp('Bảo vệ', prot)}</div>`;
 }
 
-/* ---------- VM card: one page (Cần xử lý · Thông tin · Các phần khác), each area exactly once ---------- */
+/* ---------- The one card frame (Cần xử lý · Thông tin · Các phần khác), each area exactly once ---------- */
 const EN_AREAS = { events: 'Sự kiện & thay đổi', backup: 'Backup', agents: 'Agent tiêu chuẩn', sophos: 'Sophos', contention: 'Nghẽn tài nguyên',
-  zabbix: 'Giám sát Zabbix', config: 'Cấu hình & tuân thủ', itsm: 'Yêu cầu ServiceDesk', impact: 'Tác động & liên kết' };
-const EN_TAB_AREA = { events: 'events', config: 'config', inventory: 'impact' };      // ?tab= links of the old tabbed card
+  zabbix: 'Giám sát Zabbix', config: 'Cấu hình & tuân thủ', itsm: 'Yêu cầu ServiceDesk', impact: 'Tác động & liên kết', capacity: 'Capacity', ome: 'Dell OME',
+  xcheck: 'Đối soát dữ liệu', score: 'Điểm sức khoẻ', cluster: 'Cluster', hosts: 'Host ảo hoá trên máy', dcassets: 'Thiết bị Data Center', devices: 'Bảo hành / hợp đồng' };
+const EN_KIND = { vm: 'VM', host: 'Host', server: 'Máy chủ vật lý', datastore: 'Datastore' };
+const enAreaName = (a) => a.name || EN_AREAS[a.key];
+// ?tab= links of the old tabbed card: the first area the card has
+const EN_TAB_AREAS = { events: ['events'], config: ['config', 'ome', 'xcheck', 'capacity', 'score'], inventory: ['vms', 'hosts', 'impact'] };
 
 const enNavBtn = (page, label) => `<button class="btn btn-secondary btn-sm" type="button" data-nav-link="${page}">${esc(label)}</button>`;
 const enNavA = (page, query, label) => `<a class="btn btn-secondary btn-sm" href="${esc(homeLink(page, query))}">${esc(label)}</a>`;
-const enEventsLoading = () => ({ key: 'events', state: 'loading', tag: 'đang đọc', text: 'Đang đọc…' });
+const enLoading = (key, rest) => ({ key, rest, state: 'loading', tag: 'đang đọc', text: 'Đang đọc…' });
 
-/* The areas of one VM, in the fixed order. lv = worst of the parts of that key (enSyncParts); no lv → a neutral tag. text / body are HTML. */
+/* The areas of one VM, in the fixed order. lv = worst of the parts of that key (enVmParts); no lv → a neutral tag. text / body are HTML. */
 function enVmAreas(d) {
-  const parts = enSyncParts(d), of = (k) => parts.filter(p => p.key === k);
+  const parts = enVmParts(d), of = (k) => parts.filter(p => p.key === k);
   const lvOf = (k) => (of(k).length ? uiWorst(...of(k).map(p => p.lv)) : '');
   const bad = (lv) => !!lv && lv !== 'ok';
   const out = [], add = (key, a) => out.push({ key, lv: lvOf(key), ...a });
-  if (d.ci && d.ci.id && typeof incEventsHtml === 'function') out.push(enEventsLoading());
+  if (d.ci && d.ci.id && typeof incEventsHtml === 'function') out.push(enLoading('events'));
 
   const b = d.backup;
   if (featureOn('backup') && b) {
@@ -451,7 +393,8 @@ function enVmAreas(d) {
     const last = cl && cl.lastSuccessAt ? `thành công ${spTimeSafe(cl.lastSuccessAt)}` : 'chưa có lần thành công';
     const why = of('backup').map(p => p.why).join('; ');
     const text = !cl ? 'Chưa khớp client backup nào'
-      : bad(lv) ? [enCap(why), last].join(' · ')
+      : bad(lv) ? (cl.consecutiveFail > 0 ? `Lỗi ${fmtInt(cl.consecutiveFail)} lần liên tiếp, ` : `${enCap(why)}, `)
+        + (cl.lastSuccessAt ? `thành công gần nhất ${spTimeSafe(cl.lastSuccessAt)}` : last)
         : [enCap(last), cl.rpoHours === null || cl.rpoHours === undefined ? '' : `RPO ${uiNumber(cl.rpoHours)} giờ`, (cl.policies || [])[0]].filter(Boolean).join(' · ');
     const cover = `<a class="btn btn-secondary btn-sm" href="${esc(enCoverageHref(d.name, d.vcenterKey))}">Độ phủ backup VM</a>`;
     add('backup', { tag: 'chưa có dữ liệu', text: esc(text),
@@ -484,11 +427,7 @@ function enVmAreas(d) {
     action: enNavA('infra-endpoint', `q=${encodeURIComponent(d.name)}`, 'Bảo vệ endpoint'), body: epVmHtml(s) });
   }
 
-  const ct = d.contention;
-  const figures = ct ? `CPU ready ${ctN(ct.readyPct, 2)} % · co-stop ${ctN(ct.costopPct, 2)} % · độ trễ disk ${ctN(ct.latencyMs)} ms` : '';
-  const off = !ct && !d.config.isPoweredOn;
-  add('contention', { tag: off ? 'không áp dụng' : 'chưa có dữ liệu', text: ct ? esc(bad(ct.level) && (ct.reasons || []).length ? ct.reasons.join('; ') : figures) : off ? 'VM đang tắt' : 'Chưa có số đo',
-    action: enNavBtn('cap-contention', 'Nghẽn tài nguyên'), body: enContentionHtml(ct) });
+  out.push(enContentionArea(d.contention, !d.contention && !d.config.isPoweredOn, 'VM đang tắt'));
 
   if ('zabbix' in d) {           // the key is there only when Zabbix is configured and the VM is in the CI registry; null = no matching host
     const z = d.zabbix, ram = z && z.memory && z.memory.usedPct !== null && z.memory.usedPct !== undefined ? ` · RAM dùng ${uiNumber(z.memory.usedPct, 1)} %` : '';
@@ -498,13 +437,8 @@ function enVmAreas(d) {
       body: zbxVmHtml(z) });
   }
 
-  const open = (d.cfgFindings || []).filter(f => !f.exception).length, excepted = (d.cfgFindings || []).length - open;
-  const sev = (d.findings || []).filter(f => enFindingLv(f) !== 'na').length, info = (d.findings || []).length - sev;
-  add('config', { lv: lvOf('config') || 'ok',
-    text: esc([sev ? `${fmtInt(sev)} phát hiện tuân thủ` : '', open ? `${fmtInt(open)} cấu hình chưa đạt` : '', info ? `${fmtInt(info)} phát hiện mức thông tin` : '',
-      excepted ? `${fmtInt(excepted)} ngoại lệ được chấp nhận` : ''].filter(Boolean).join(' · ') || 'Không có phát hiện'),
-    action: (d.cfgFindings || []).length ? enNavBtn('infra-config', 'Lệch cấu hình') : '',
-    body: `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Phát hiện tuân thủ</div>${enFindings(d.findings)}</section>${enConfigHtml(d.cfgFindings)}` });
+  out.push({ ...enConfigArea(d, d.findings || []),
+    body: `${enPanel('Phát hiện tuân thủ', enFindings(d.findings || []))}${enConfigHtml(d.cfgFindings)}` });
 
   const reqs = new Map([...(d.itsm || []), ...(d.provision || [])].map(r => [String(r.reqId), r]));
   if (reqs.size) {
@@ -513,38 +447,47 @@ function enVmAreas(d) {
       solo: !(d.provision || []).length, action: enNavBtn('itsm-requests', 'Nhu cầu hạ tầng'), body: enItsmHtml(d.itsm) + enProvisionHtml(d.provision) });
   }
 
-  add('impact', d.ci ? { tag: 'tác động', text: esc(enImpactText(d.ci.impact, 'VM')), body: enCiHtml(d.ci) }
-    : { tag: 'chưa có dữ liệu', text: 'VM chưa có trong sổ CI' });
+  out.push(enImpactArea(d, 'VM'));
   return out;
 }
 
-/* Worse than AN TOÀN → Cần xử lý. Events only when heavier than every other area, so one matter is not listed twice. */
+/* Worse than AN TOÀN → Cần xử lý. Events only when heavier than every other area (never on a cluster, `rest`: its score
+   already counts them, so they do not weigh on the level either), so one matter is not listed twice. */
 function enAreaNeeds(a, all) {
-  if (!a.lv || a.lv === 'ok') return false;
+  if (!a.lv || a.lv === 'ok' || a.rest) return false;
   return a.key !== 'events' || all.every(x => x === a || !x.lv || UI_LEVEL_RANK[a.lv] < UI_LEVEL_RANK[x.lv]);
 }
 /* The rows of one block: worst first, then the fixed order of enVmAreas (stable sort). */
 const enBlock = (areas, need) => areas.filter(a => enAreaNeeds(a, areas) === need).sort((a, b) => uiLevelCmp(a.lv, b.lv));
 
 function enAreaInner(a, isOpen) {
-  const more = a.body ? `<button class="btn btn-ghost btn-sm" type="button" data-en-more aria-expanded="${isOpen}" aria-controls="enArea-${a.key}" aria-label="${esc(`Chi tiết: ${EN_AREAS[a.key]}`)}">Chi tiết<i data-lucide="chevron-down"></i></button>` : '';
-  return `<div class="en-area-row"><span class="en-area-lv">${a.lv ? uiLevelPill(a.lv) : uiTag(a.tag)}</span><h3 class="en-area-name">${esc(EN_AREAS[a.key])}</h3>
+  const more = a.body ? `<button class="btn btn-ghost btn-sm" type="button" data-en-more aria-expanded="${isOpen}" aria-controls="enArea-${a.key}" aria-label="${esc(`Chi tiết: ${enAreaName(a)}`)}">Chi tiết<i data-lucide="chevron-down"></i></button>` : '';
+  return `<div class="en-area-row"><span class="en-area-lv">${a.lv ? uiLevelPill(a.lv) : uiTag(a.tag)}</span><h3 class="en-area-name">${esc(enAreaName(a))}</h3>
       <p class="en-area-text">${a.text}</p><span class="en-area-acts">${a.action || ''}${more}</span></div>
     ${a.body ? `<div class="en-area-body${a.solo ? ' en-solo' : ''}" id="enArea-${a.key}"${isOpen ? '' : ' hidden'}>${a.body.replaceAll('aria-level="2"', 'aria-level="4"')}</div>` : ''}`;      // under the h3 of the area
 }
 
-/* Level + power next to the name, one sentence under it. */
-function enVmSummary(d, areas) {
+const EN_LEVEL_HELP = 'Mức chung là mức nặng nhất trong các phần bên dưới. AN TOÀN: trong ngưỡng; THEO DÕI: cần để mắt; CẢNH BÁO: cần xử lý sớm; VƯỢT NGƯỠNG: xử lý ngay.';
+const EN_LATE = { events: 'sự kiện', score: 'điểm sức khoẻ' };
+
+/* Level next to the name (+ power of a VM), one sentence under it. */
+function enSummary(d, areas) {
   const need = enBlock(areas, true);
-  const levels = areas.map(a => a.lv).filter(Boolean), level = levels.length ? uiWorst(...levels) : '';
-  const ev = areas.find(a => a.key === 'events'), waiting = ev && ev.state;      // events still loading / failed
+  const levels = areas.filter(a => !a.rest).map(a => a.lv).filter(Boolean), level = levels.length ? uiWorst(...levels) : '';
+  const late = areas.filter(a => a.state), loading = late.filter(a => a.state === 'loading'), failed = late.filter(a => a.state === 'error');
+  const names = (list) => list.map(a => EN_LATE[a.key]).join(', ');
   const measured = areas.some(a => a.lv && a.key !== 'config' && a.key !== 'events');      // "no finding" alone is not a conclusion (DC4)
-  const mark = waiting && (!level || level === 'ok') ? uiTag(waiting === 'loading' ? 'đang đọc sự kiện' : 'chưa đủ dữ liệu') : level && (level !== 'ok' || measured) ? uiLevelPill(level) : uiTag('chưa đủ dữ liệu');
-  const blind = areas.filter(a => !a.lv && a.tag === 'chưa có dữ liệu').length;
-  const lead = need.length ? `${fmtInt(need.length)} phần cần xử lý: ${need.map(a => EN_AREAS[a.key]).join(', ')}.` : waiting || blind || !measured ? `Chưa thấy phần nào cần xử lý${blind ? `, ${fmtInt(blind)} phần chưa có dữ liệu` : ''}.` : 'Không có phần nào cần xử lý.';
-  const note = waiting === 'loading' ? ' Đang đọc sự kiện.' : waiting ? ' Chưa tải được sự kiện.' : !d.ci ? ' VM chưa có trong sổ CI nên chưa có sự kiện.'
-    : ev && ev.open && !need.includes(ev) ? ` Có ${fmtInt(ev.open)} sự kiện đang mở, xem Các phần khác.` : '';
-  return { mark: `${mark} ${uiPower(d.config.isPoweredOn)}`, lead: lead + note };
+  const known = level && (level !== 'ok' || (measured && !late.length));
+  const mark = known ? `${uiLevelPill(level)}${uiInfo(EN_LEVEL_HELP, 'Mức chung')}` : uiTag(loading.length ? `đang đọc ${names(loading)}` : 'chưa đủ dữ liệu');
+  const blind = areas.filter(a => !a.lv && a.tag === 'chưa có dữ liệu').map(enAreaName);
+  const gap = blind.length ? `, chưa có dữ liệu: ${blind.join(', ')}` : measured || late.length ? '' : ', chưa có số đo cho đối tượng này';
+  const lead = need.length ? `${fmtInt(need.length)} phần cần xử lý: ${need.map(enAreaName).join(', ')}.`
+    : gap || late.length ? `Chưa thấy phần nào cần xử lý${gap}.` : 'Không có phần nào cần xử lý.';
+  const ev = areas.find(a => a.key === 'events');
+  const note = [loading.length ? `Đang đọc ${names(loading)}.` : '', failed.length ? `Chưa tải được ${names(failed)}.` : '',
+    !d.ci ? 'Đối tượng chưa có trong sổ CI nên chưa có sự kiện.' : '',
+    ev && ev.open && !need.includes(ev) ? `Có ${fmtInt(ev.open)} sự kiện đang mở, xem Các phần khác.` : ''].filter(Boolean).join(' ');
+  return { mark: `${mark}${d.config ? ` ${uiPower(d.config.isPoweredOn)}` : ''}`, lead: note ? `${lead} ${note}` : lead };
 }
 
 function enVmInfoHtml(d) {
@@ -561,26 +504,69 @@ function enVmInfoHtml(d) {
         ${s ? `${btn}<a class="btn btn-secondary btn-sm" href="#/systems?id=${encodeURIComponent(s.id)}">Mở hệ thống</a>` : enNavBtn('systems', 'Hệ thống & Owner')}</div></div>
     ${enDl([...r.ident, ['vCPU · RAM', `${enVal(c.vcpu, ' vCPU')} · ${enVal(c.ramGB, ' GB')}`], ['Disk cấp / dùng', `${enVal(c.diskProvGB)} / ${enVal(c.diskUsedGB, ' GB')}`],
       ...r.where, ['VMware Tools', enVal(UI_TOOLS_LABEL[c.toolsStatus] || c.toolsStatus)],
-      ...(has(c.lastActivityDays) ? [['Không hoạt động (ngày)', enVal(c.lastActivityDays)]] : []),
+      ...(has(c.lastActivityDays) ? [['Hoạt động gần nhất', c.lastActivityDays < 1 ? 'hôm nay' : `${fmtInt(c.lastActivityDays)} ngày trước`]] : []),
       ...(!c.isPoweredOn ? [['Tắt (ngày)', enVal(c.powerOffDays)]] : []), ...resp])}</section>`;
 }
 
-/* The whole VM card. Open areas are kept on the mount, so a redraw of the same VM (gán hệ thống) keeps them open. */
-function enVmCardHtml(mount, d, tab, backBtn) {
-  const id = `${d.vcenterKey}|${d.name}|${tab}`;
+/* "Thông tin" of the other cards: facts and the links out. */
+function enInfoHtml(p, d) {
+  const panel = (tools, pairs) => `<section class="panel en-info"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Thông tin</div>
+    ${tools ? `<div class="panel-toolbar">${tools}</div>` : ''}</div>${enDl(pairs)}</section>`;
+  if (p.type === 'vm') return enVmInfoHtml(d);
+  if (p.type === 'host') {
+    const hw = d.hardware, c = d.capacity;
+    return panel(`<a class="btn btn-secondary btn-sm" href="#/health/hosts?host=${esc(encodeURIComponent(d.name))}">Cảm biến host</a>${enNavBtn('lic-hardware', 'ESXi & phần cứng')}`,
+      [['Cluster', uiEntityLink('cluster', d.cluster, d.vcenterKey)], ['VM đang chạy', esc(c.vmCount ?? 0)], ['CPU dùng (theo ngưỡng)', enPct(c.cpuPct)], ['RAM dùng (theo ngưỡng)', enPct(c.ramPct)],
+        ['vCPU cấp', enVal(c.vcpuUsed)], ['RAM cấp (GB)', enVal(c.ramUsedGB)], ['Hãng / model', `${enVal(hw.vendor)} ${hw.model ? esc(hw.model) : ''}`], ['CPU', enVal(hw.cpuModel)],
+        ['Socket × core', `${enVal(hw.cpuSockets)} × ${enVal(hw.cores)}`], ['RAM (GB)', enVal(hw.ramGB)], ['ESXi', `${enVal(hw.esxiVersion)} ${hw.esxiBuild ? `(build ${esc(hw.esxiBuild)})` : ''}`],
+        ['Service Tag', d.server ? enServerLink(d.server.serial) : enVal(hw.serial)], ['Kết nối vCenter', enVal(UI_HOST_STATE[hw.status] || hw.status)]]);
+  }
+  if (p.type === 'server') {
+    const src = { host: 'vCenter / hypervisor', dc_asset: 'Thiết bị DC', opex: 'Opex', ome: 'Dell OME' };
+    return panel('', [['Serial / Service Tag', esc(d.serial)], ['Hãng', enVal(d.vendor)], ['Model', enVal(d.model)], ['Nguồn ghi nhận', esc(d.origins.map(o => src[o] || o).join(', ') || '—')]]);
+  }
+  if (p.type === 'datastore') {
+    const c = d.capacity, st = d.storage, noMatch = d.storageConfigured ? 'không ghép được volume' : 'chưa khai nguồn storage';
+    return panel('', [['Loại', enVal(d.dsType)], ['Dung lượng (GB)', esc(uiNumber(c.capacityGB, 1))], ['Còn trống (GB)', esc(uiNumber(c.freeGB, 1))],
+      ['Đã dùng', c.usedPct === null ? '—' : `${esc(uiNumber(c.usedPct, 1))}\u00a0%`],
+      ['Truy cập được', c.accessible === null ? '—' : c.accessible ? 'Có' : 'Không'], ['Cluster', esc((c.clusters || []).join(', ') || '—')],
+      ['Mảng lưu trữ', st && st.array ? `${enCiLink(st.arrayId, st.array)}${st.vendor ? ` <span class="muted-sub">${esc(st.vendor)}</span>` : ''}` : `<span class="muted-sub">${st ? 'chưa ghép được mảng' : noMatch}</span>`],
+      ['Volume / LUN', st ? `${enCiLink(st.volumeId, st.volume)}${st.confidence === 'weak' ? ' ' + uiTag('ghép theo tên', EN_MATCH[st.matchedBy] || '') : ''}` : `<span class="muted-sub">${noMatch}</span>`]]);
+  }
+  const attrs = Object.entries(d.attrs || {}).filter(([k, v]) => EN_ATTR[k] && v !== null && typeof v !== 'object')
+    .map(([k, v]) => [EN_ATTR[k], k === 'endDate' ? esc(spDateSafe(v)) : enVal(v)]);
+  const keys = (d.keys || []).map(k => [EN_KEY[k.kind] || k.kind, `<span class="mono">${esc(k.value)}</span>`]);
+  return panel('', [...attrs, ...keys, ['Thấy lần cuối', esc(spTimeSafe(d.lastSeen))]]);
+}
+
+/* The sub-line of the header: IP / serial, vCenter, kind. */
+function enHeadSub(p, d) {
+  if (p.type === 'vm') return d.ips && d.ips.length ? `${d.ips[0]}${d.ips.length > 1 ? ` +${d.ips.length - 1}` : ''}` : '';
+  if (p.type === 'server') return [d.name === d.serial ? '' : d.serial, [d.vendor, d.model].filter(Boolean).join(' ') || 'Chưa rõ model', EN_KIND.server].filter(Boolean).join(' · ');
+  return [d.vcenterKey || (d.attrs || {}).vcenterKey, p.type === 'ci' ? EN_CI_TYPE[d.type] || d.type : EN_KIND[p.type]].filter(Boolean).join(' · ');
+}
+
+/* The whole card. Open areas are kept on the mount, so a redraw of the same object (gán hệ thống, đối soát) keeps them open. */
+function enCardHtml(mount, p, d) {
+  const build = { vm: enVmAreas, host: enHostAreas, server: enServerAreas, datastore: enDatastoreAreas, ci: enCiAreas }[p.type];
+  let areas = build(d, p);
+  if (p.type !== 'vm' && d.ci && d.ci.id && typeof incEventsHtml === 'function') areas = [enLoading('events', d.type === 'cluster'), ...areas];
+  mount.enAreas = areas;
+  const id = [p.type, p.id || d.id || '', d.vcenterKey || p.vc, d.name, p.tab].join('|');
   if (!mount.enOpen || mount.enOpen.id !== id) {      // a new visit, not a redraw: open the area of ?tab= and scroll there once
-    mount.enJump = EN_TAB_AREA[tab] || null;
+    mount.enJump = (EN_TAB_AREAS[p.tab] || []).find(k => areas.some(a => a.key === k)) || null;
     mount.enOpen = { id, keys: new Set(mount.enJump ? [mount.enJump] : []) };
   }
-  const areas = mount.enAreas = enVmAreas(d), sum = enVmSummary(d, areas);
+  const sum = enSummary(d, areas), sub = enHeadSub(p, d);
   const block = (boxId, title, need) => {
     const rows = enBlock(areas, need);
     return `<section class="panel en-areas" id="${boxId}"${rows.length ? '' : ' hidden'}><div class="panel-title" role="heading" aria-level="2">${title}</div>
       ${rows.map(a => `<div class="en-area" tabindex="-1" data-en-key="${a.key}">${enAreaInner(a, mount.enOpen.keys.has(a.key))}</div>`).join('')}</section>`;
   };
-  return `<div class="en-head">${backBtn}<h2>${esc(d.name)}</h2>${d.ips && d.ips.length ? `<span class="mono muted-sub">${esc(d.ips[0])}${d.ips.length > 1 ? ` +${d.ips.length - 1}` : ''}</span>` : ''}<span class="en-head-mark">${sum.mark}</span></div>
+  return `<div class="en-head"><button class="btn btn-ghost btn-sm en-back" type="button" data-en-back aria-label="Quay lại" title="Quay lại"><i data-lucide="arrow-left"></i></button>
+      <h2>${esc(d.name)}</h2>${sub ? `<span class="mono muted-sub">${esc(sub)}</span>` : ''}${d.status === 'retired' ? uiTag('không còn thấy') : ''}<span class="en-head-mark">${sum.mark}</span></div>
     <p class="en-lead" role="status">${esc(sum.lead)}</p>`
-    + block('enAct', 'Cần xử lý', true) + enVmInfoHtml(d) + block('enRest', 'Các phần khác', false);
+    + block('enAct', 'Cần xử lý', true) + enInfoHtml(p, d) + block('enRest', 'Các phần khác', false);
 }
 
 function enJumpTo(mount) {
@@ -599,12 +585,23 @@ function enAreaUpdate(mount, area) {
   const after = order[order.indexOf(area) + 1];
   box.insertBefore(row, after ? box.querySelector(`[data-en-key="${after.key}"]`) : null);
   ['#enAct', '#enRest'].forEach(q => { const b = mount.querySelector(q); b.hidden = !b.querySelector('.en-area'); });
-  const sum = enVmSummary(mount.enD, areas);
+  const sum = enSummary(mount.enD, areas);
   mount.querySelector('.en-head-mark').innerHTML = sum.mark;
   mount.querySelector('.en-lead').textContent = sum.lead;
   if (hadFocus) (row.querySelector('button, a') || row).focus();      // no button while loading: the row holds the focus
   refreshIcons();
   if (mount.enJump === area.key && !area.state) enJumpTo(mount);
+}
+
+/* A late answer that failed: the row says so, with a retry. */
+function enAreaFailed(mount, key, err, retry) {
+  const old = mount.enAreas.find(a => a.key === key);
+  enAreaUpdate(mount, { key, rest: old.rest, state: 'error', tag: 'chưa tải được', text: esc(`Chưa tải được${err.message ? `: ${err.message}` : ''}`),
+    action: '<button class="btn btn-secondary btn-sm" type="button" data-en-retry>Thử lại</button>' });
+  mount.querySelector(`.en-area[data-en-key="${key}"] [data-en-retry]`).onclick = () => {
+    enAreaUpdate(mount, enLoading(key, old.rest));
+    retry();
+  };
 }
 
 /* New-VM requests (đối soát cấp mới) that built this VM: status per line and the points that differ. */
@@ -867,74 +864,11 @@ function enCiHtml(ci, skip, outageTarget) {
       ${ci.linksTruncated ? '<p class="muted-sub">Danh sách liên kết đã rút gọn.</p>' : ''}</section>`;
 }
 
-function entityServerHtml(d) {
-  const hosts = d.hosts.length ? `<ul class="en-links">${d.hosts.map(h => `<li>${uiEntityLink('host', h.name, h.vcenterKey, false)}
-      <span class="muted-sub">${esc(h.vcenterKey)} · cluster ${esc(h.cluster || '—')}</span></li>`).join('')}</ul>`
-    : '<p class="muted-sub">Không có host ảo hoá nào báo serial này.</p>';
-  const assets = d.dcAssets.length ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Thiết bị</th><th>Model</th><th>Asset tag</th>
-      <th>Vị trí</th><th>Đưa vào dùng</th></tr></thead><tbody>${d.dcAssets.map(a => `<tr><td>${esc(a.deviceId || '—')}</td>
-      <td>${esc([a.brand, a.model].filter(Boolean).join(' ') || '—')}</td><td>${esc(a.assetTag || '—')}</td><td>${esc(a.location || '—')}</td>
-      <td>${esc(spDateSafe(a.acquiredOn))}</td></tr>`).join('')}</tbody></table></div>
-      <button class="btn btn-secondary btn-sm" type="button" data-nav-link="dc-assets">Thiết bị Data Center</button>`
-    : '<p class="muted-sub">Không có trong danh sách Thiết bị Data Center.</p>';
-  const opex = d.opex === null ? '' : `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Bảo hành / hợp đồng (Opex)</div>
-      ${d.opex.length ? `<ul class="home-list">${d.opex.map(x => `<li class="home-item"><div class="home-item-main">
-        <a class="home-item-title" href="${esc(homeLink('spend-opex', `code=${encodeURIComponent(x.code)}`))}">${esc(x.code)} — ${esc(x.title)}</a>
-        <p class="home-item-detail">Serial ${esc(x.serial)} · hết hạn ${esc(spDateSafe(x.endDate))} · ${esc(x.statusLabel)}</p></div></li>`).join('')}</ul>`
-        : '<p class="muted-sub">Chưa có khoản Opex nào khai serial này.</p>'}</section>`;
-  const src = { host: 'vCenter / hypervisor', dc_asset: 'Thiết bị DC', opex: 'Opex', ome: 'Dell OME' };
-  return `
-    <section class="panel"><div class="panel-head"><div><div class="eyebrow">Máy chủ vật lý</div>
-      <div class="panel-title" role="heading" aria-level="2">${esc(d.serial)} ${d.status === 'retired' ? uiTag('không còn thấy') : ''}</div>
-      <p class="panel-sub">${esc([d.vendor, d.model].filter(Boolean).join(' ') || 'Chưa rõ model')}</p></div></div>
-      ${enDl([['Serial / Service Tag', esc(d.serial)], ['Hãng', enVal(d.vendor)], ['Model', enVal(d.model)],
-              ['Nguồn ghi nhận', esc(d.origins.map(o => src[o] || o).join(', ') || '—')]])}
-    </section>
-    ${xcDeviceHtml(d.xcheck)}
-    ${enOmeHtml(d.ome)}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Host ảo hoá chạy trên máy (${esc(d.hosts.length)})</div>${hosts}</section>
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thiết bị Data Center</div>${assets}</section>
-    ${opex}`;
-}
-
-function entityDatastoreHtml(d) {
-  const c = d.capacity, st = d.storage, noMatch = d.storageConfigured ? 'không ghép được volume' : 'chưa khai nguồn storage';
-  const vms = d.vms.map(v => `<tr><td>${uiEntityLink('vm', v.name, v.vcenterKey, false)}</td><td class="mono">${esc(v.ip || '—')}</td>
-      <td>${uiPower(v.powerOn)}</td></tr>`).join('');
-  return `
-    <section class="panel"><div class="panel-head"><div><div class="eyebrow">Datastore · ${esc(d.vcenterKey || '—')}</div>
-      <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${d.status === 'retired' ? uiTag('không còn thấy') : ''}</div>
-      <p class="panel-sub">${esc(d.dsType || '—')} · ${esc(uiNumber(d.vms.length))} VM</p></div>
-      <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('infra-ds', `q=${encodeURIComponent(d.name)}`))}">Datastore</a></div></div>
-      ${enDl([['Dung lượng (GB)', esc(uiNumber(c.capacityGB, 1))], ['Còn trống (GB)', esc(uiNumber(c.freeGB, 1))],
-              ['Đã dùng', c.usedPct === null ? '—' : `${esc(uiNumber(c.usedPct, 1))}% ${d.level ? uiLevelPill(d.level) : ''}`],
-              ['Truy cập được', c.accessible === null ? '—' : c.accessible ? 'Có' : 'Không'], ['Cluster', esc((c.clusters || []).join(', ') || '—')],
-              ['Mảng lưu trữ', st && st.array ? `${enCiLink(st.arrayId, st.array)}${st.vendor ? ` <span class="muted-sub">${esc(st.vendor)}</span>` : ''}` : `<span class="muted-sub">${st ? 'chưa ghép được mảng' : noMatch}</span>`],
-              ['Volume / LUN', st ? `${enCiLink(st.volumeId, st.volume)}${st.confidence === 'weak' ? ' ' + uiTag('ghép theo tên', EN_MATCH[st.matchedBy] || '') : ''}` : `<span class="muted-sub">${noMatch}</span>`]])}
-    </section>
-    <section class="table-card"><div class="panel-title" role="heading" aria-level="2">VM trên datastore (${esc(d.vms.length)})</div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>IP</th><th>Bật / tắt</th></tr></thead>
-      <tbody>${vms || `<tr><td colspan="3">${uiEmpty('Không có VM.')}</td></tr>`}</tbody></table></div></section>`;
-}
-
 const EN_ATTR = { vcenterKey: 'vCenter', cluster: 'Cluster', host: 'Host', platform: 'Nền tảng', vendor: 'Hãng', model: 'Model',
   dsType: 'Loại', kind: 'Kiểu', container: 'SVM / pod', array: 'Mảng', nbuKey: 'NetBackup', category: 'Nhóm', brand: 'Hãng',
   location: 'Vị trí', env: 'Môi trường', code: 'Mã', status: 'Trạng thái', endDate: 'Hết hạn', group: 'Nhóm chi phí' };
 const EN_KEY = { serial: 'Serial', hw_uuid: 'UUID phần cứng', instance_uuid: 'instanceUuid', fqdn: 'FQDN', short_name: 'Tên ngắn', ip: 'IP',
   mac: 'MAC', naa: 'NAA', nbu_client: 'Client NetBackup', asset_tag: 'Asset tag', opex_code: 'Mã Opex', idrac_ip: 'iDRAC IP' };
-
-function entityCiHtml(d) {
-  const attrs = Object.entries(d.attrs || {}).filter(([k, v]) => EN_ATTR[k] && v !== null && typeof v !== 'object')
-    .map(([k, v]) => [EN_ATTR[k], k === 'endDate' ? esc(spDateSafe(v)) : enVal(v)]);
-  const keys = (d.keys || []).map(k => [EN_KEY[k.kind] || k.kind, `<span class="mono">${esc(k.value)}</span>`]);
-  return `
-    <section class="panel"><div class="panel-head"><div><div class="eyebrow">${esc((EN_CI_TYPE[d.type] || d.type).replace(/^./, c => c.toUpperCase()))} · sổ CI</div>
-      <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} ${d.status === 'retired' ? uiTag('không còn thấy') : ''}</div>
-      <p class="panel-sub">Thấy lần cuối ${esc(spTimeSafe(d.lastSeen))}</p></div></div>
-      ${enDl([...attrs, ...keys]) }
-    </section>`;
-}
-
 
 /* ---------------------------------------------------------------- command palette (Ctrl + K) */
 const palState = { timer: null, seq: 0, items: [], active: 0, typed: false, picked: false };

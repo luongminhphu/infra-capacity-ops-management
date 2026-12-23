@@ -1128,6 +1128,7 @@ async function spOpenForm(it) {
   };
   const drawPeriods = () => {
     $('#spPeriods').innerHTML = periods.length ? spPeriodsEditor(periods) : '';
+    $('#spPeriods').querySelectorAll('[data-pi]').forEach(row => uiDateAfter(row.querySelector('[data-pk="startDate"]'), row.querySelector('[data-pk="endDate"]')));
     $('#spPeriodClear').hidden = !periods.length;
     [form.amountNet, form.vatPct, form.amountGross].forEach(i => { i.readOnly = periods.length > 0; });
     sumPeriods();

@@ -1,3 +1,3 @@
 # PLAN
 
-Không có tính năng đang làm. Việc đã xong và việc để sau: `.vibe/HISTORY.md` (mục mới nhất: LY).
+Không có tính năng đang làm. Việc đã xong và việc để sau: `.vibe/HISTORY.md` (mục mới nhất: LZ).

@@ -115,21 +115,49 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 
 ## Quy hoạch capacity
 
-- **Mô phỏng capacity**: thử thêm VM hoặc bớt host và xem mức mới trước khi làm thật.
-- **Dự phóng tăng trưởng**: khi nào cluster chạm ngưỡng theo tốc độ tăng hiện tại.
-- **Sizing máy chủ**: số host cần mua cho một nhu cầu, có tính dự phòng N+1.
+**Thêm VM mới thì cluster còn chịu được không?** Mở *Mô phỏng capacity*, nhập số VM thêm hoặc host bớt, bấm *Chạy mô phỏng*. Kết quả nói mức mới của cluster; không đổi gì trên vCenter.
+
+**Khi nào phải mua thêm host?** Mở *Dự phóng tăng trưởng*: cluster nào chạm ngưỡng trước, ở quý nào, theo tốc độ tăng hiện tại.
+
+**Mua bao nhiêu host cho một dự án?** Mở *Sizing máy chủ*, nhập nhu cầu và cấu hình host. Số host đã tính dự phòng N+1 (mất một host vẫn đủ).
 
 ## Nhu cầu hạ tầng
 
-Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk. Yêu cầu đọc chưa chắc chắn cần người xác nhận. *Tổng kết năm* và *Nhu cầu năm sau* dùng số này để lập kế hoạch mua sắm.
+Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk Plus. ICO không sửa phiếu.
+
+**Xác nhận yêu cầu đọc chưa chắc chắn.** Tab *Yêu cầu ServiceDesk*: mở yêu cầu chờ duyệt, so bảng bên phải với phiếu gốc, sửa nếu sai rồi xác nhận. Chỉ yêu cầu đã chắc chắn mới được cộng vào nhu cầu.
+
+**Lập nhu cầu cho năm sau.**
+
+1. Tab *Tổng kết năm*: năm nay các phòng ban đã xin bao nhiêu, dùng thật bao nhiêu.
+2. Tab *Nhu cầu năm sau*: thêm dự án đã biết, bấm *Lưu và tính lại* để ra số host cần mua.
+3. Bấm *Đưa vào Kế hoạch ngân sách*: dòng mua sắm hiện ở *Ngân sách năm sau*.
 
 ## License
 
-Đánh giá số license cần theo số core thật, mô phỏng khi thay đổi phần cứng, lưu ảnh chụp kết quả để đối chiếu sau.
+**Đang thiếu hay thừa license?**
+
+1. Tab *Đánh giá & quyền sử dụng*: bấm *Nhập quyền sử dụng* để khai số license đang có.
+2. Câu kết luận cho biết từng sản phẩm đủ hay thiếu bao nhiêu, tính theo số core thật của host.
+
+**Đổi host thì license đổi thế nào?** Tab *Mô phỏng license*.
+
+**Giữ lại kết quả để đối chiếu khi kiểm toán.** Bấm *Lưu ảnh chụp*; xem lại ở tab *Ảnh chụp đánh giá*.
 
 ## Kiểm kê
 
-Danh sách host, VM (kèm IP), tổng hợp tài sản, thông số host, HĐH guest và đối soát dữ liệu. `Ctrl K` mở thẳng thẻ của một đối tượng: thông tin, sức khoẻ, sự cố, thay đổi, backup. Thẻ VM xếp phần *Cần xử lý* lên đầu, bấm *Chi tiết* ở từng dòng để xem kỹ. Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
+Danh sách host, VM (kèm IP), tổng hợp tài sản, thông số host, HĐH guest và đối soát dữ liệu. Bấm tên một đối tượng để mở thẻ của nó (xem mục *Thẻ đối tượng*). Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
+
+## Thẻ đối tượng
+
+Mỗi host, VM, cluster, máy chủ, datastore có một thẻ. Mở bằng `Ctrl K` hoặc bấm tên ở bất kỳ danh sách nào. Mọi thẻ xếp giống nhau:
+
+1. **Đầu thẻ**: tên, mức nặng nhất của đối tượng, và một câu nói vì sao.
+2. **Cần xử lý**: chỉ những phần đang có vấn đề, nặng nhất trước. Bấm *Chi tiết* để xem số liệu và khuyến nghị. Không có phần nào thì không cần làm gì.
+3. **Thông tin**: cấu hình, vị trí, IP, hệ thống và owner.
+4. **Các phần khác**: phần đang ổn hoặc chưa có dữ liệu, và lịch sử *Sự kiện & thay đổi*; bấm *Chi tiết* để mở.
+
+**Vì sao thẻ báo VƯỢT NGƯỠNG?** Mức ở đầu thẻ là mức của phần nặng nhất trong *Cần xử lý*. Chưa có dữ liệu thì thẻ ghi *Chưa đủ dữ liệu*, không báo AN TOÀN.
 
 ## Trung tâm dữ liệu
 
@@ -153,7 +181,15 @@ Lỗi phần cứng máy chủ nay hiện ở nhóm *Trung tâm dữ liệu* tr�
 
 ## Ngân sách
 
-Theo dõi Opex (chi phí định kỳ), Capex (dự án đầu tư) và lập ngân sách năm sau. Hạn thanh toán và gia hạn tự hiện ở Inbox và *Lịch hạn*.
+**Năm nay đã chi bao nhiêu so với kế hoạch?** Mở *Tổng quan ngân sách*. *Opex* là chi phí định kỳ (bảo trì, license), *Capex* là dự án đầu tư.
+
+**Khoản nào sắp hết hạn?** Hạn gia hạn và thanh toán tự hiện ở Inbox và *Lịch hạn* trên Trang chủ. Mở khoản đó rồi bấm nút *Bước tiếp:*.
+
+**Lập ngân sách năm sau.**
+
+1. Mở *Ngân sách năm sau*, bấm *Lập kế hoạch FY…*. ICO tự lấy các khoản Opex phải gia hạn, thiết bị cần thay và nhu cầu capacity.
+2. Bỏ chọn khoản không làm, sửa số tiền, bấm *Thêm khoản* cho việc chưa có.
+3. Xuất tờ trình ngay trên trang.
 
 ## Hồ sơ khoản chi
 
@@ -163,7 +199,7 @@ Trang một khoản Opex / Capex gom mọi việc của khoản đó, theo thứ
 - Mỗi khối là một phần hồ sơ, theo chuỗi: tờ trình, báo giá, hợp đồng, đợt thanh toán, chứng từ.
 - Nhãn trạng thái của khối: *Xong*, *Bước hiện tại*, *Chưa tới* hoặc *Tuỳ chọn*.
 - Nút bị mờ có chữ hoặc gợi ý nói rõ vì sao chưa dùng được.
-- Thao tác ít dùng nằm trong menu ⋯ *Thêm thao tác*.
+- Thao tác ít dùng nằm trong menu *Khác*.
 
 ## Mua sắm
 
@@ -219,12 +255,25 @@ Cần quyền mà không có: hỏi quản trị viên ICO.
 
 ## Dữ liệu & tích hợp
 
-Khai nguồn dữ liệu (vCenter, NetBackup, storage, OME, ServiceDesk Plus…), quy tắc đối soát, bật / tắt tính năng, AI và MCP, thời gian lưu dữ liệu, sao lưu và khôi phục cấu hình ICO.
+Dành cho quản trị viên ICO.
+
+- Thêm vCenter, NetBackup, storage hoặc nguồn khác: tab *Nguồn dữ liệu*. Mật khẩu được mã hoá; ICO chỉ đọc, không đổi gì trên nguồn.
+- Một nguồn báo lỗi: bấm *Nguồn dữ liệu* trên thanh trên cùng để xem nguồn nào, lỗi gì, lần đọc tốt gần nhất.
+- Tắt một phần không dùng: tab *Tính năng*.
+- Giảm dung lượng cơ sở dữ liệu: tab *Lưu trữ dữ liệu*.
+- Chuyển sang máy chủ khác hoặc phòng mất cấu hình: tab *Sao lưu & khôi phục*. File có mật khẩu riêng; mất mật khẩu thì không đọc lại được phần bí mật.
 
 ## Quy tắc owner
 
-Quy tắc gán VM vào hệ thống tự động, và kỳ rà soát owner 6 tháng một lần.
+- VM mới tự vào đúng hệ thống: tab *Gán owner tự động*, thêm quy tắc theo tên, tag hoặc thư mục. Bấm *Chạy thử* để xem VM nào sẽ được gán trước khi áp dụng.
+- Hỏi owner xem VM còn dùng không: tab *Rà soát owner*, mở kỳ. Owner nhận email và trả lời trong ICO; ICO nhắc khi gần hạn.
+
+VM đã gán bằng tay luôn thắng quy tắc.
 
 ## Truy cập
 
-Người dùng và quyền, đăng nhập (SSO, passkey), logo trên báo cáo, thư viện API.
+Dành cho quản trị viên ICO.
+
+- Thêm người dùng, đổi quyền: tab *Người dùng & quyền*.
+- Đăng nhập bằng tài khoản công ty (SSO) hoặc passkey: tab *Đăng nhập & bảo mật*.
+- Đổi logo trên báo cáo PDF: tab *Thương hiệu*.

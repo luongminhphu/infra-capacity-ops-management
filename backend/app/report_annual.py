@@ -41,6 +41,9 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     money = f"{_vn(t['amount'])} đ (chưa VAT)" if t["amount"] is not None else "chưa nhập đơn giá host"
     headline = (f"Năm {d['planYear']} cần thêm {_vn(nodes)} host {n['name']} — {money}." if nodes
                 else f"Năm {d['planYear']} chưa cần thêm host: nhu cầu ròng vẫn dưới mục tiêu {_vn(fc['targetPct'])}% ngưỡng và đạt N+1.")
+    if not fc["organicMeasured"]:
+        headline = "Chưa đủ dữ liệu: chưa cluster nào có 30 ngày lịch sử nên chưa đo được tăng tự nhiên. " + headline
+        level, word = "na", "CHƯA ĐỦ DỮ LIỆU"
     ov = f["overall"]
     points = [
         f"Năm {d['year']}: {_vn(st['requests'])} yêu cầu, {_vn(st['vms'])} VM mới, xin {_vn(st['vcpu'])} vCPU · {_vn(st['ramGB'])} GB RAM · "

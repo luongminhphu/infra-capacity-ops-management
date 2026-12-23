@@ -75,9 +75,9 @@ function osActions() {
   return `${can ? `<button class="btn btn-primary btn-sm" type="button" data-os-add><i data-lucide="plus"></i>Thêm hệ thống</button>
       <button class="btn btn-secondary btn-sm" type="button" data-os-import><i data-lucide="upload"></i>Nhập Excel</button>
       <button class="btn btn-secondary btn-sm" type="button" data-os-mail title="Bản nháp email rà soát tài nguyên định kỳ gửi owner (ISO 27001)"><i data-lucide="mail"></i>Email rà soát</button>` : ''}
-      <button class="btn btn-ghost btn-sm" type="button" data-os-report="pdf" title="Danh sách VM theo hệ thống — PDF"><i data-lucide="file-text"></i>PDF VM theo hệ thống</button>
-      <button class="btn btn-ghost btn-sm" type="button" data-os-report="xlsx" title="Danh sách VM theo hệ thống — Excel"><i data-lucide="sheet"></i>Excel VM theo hệ thống</button>
-      <button class="btn btn-ghost btn-sm" type="button" data-os-export title="Danh sách hệ thống và VM, nhập lại được"><i data-lucide="download"></i>Excel để nhập lại</button>`;
+      <button class="btn btn-ghost btn-sm" type="button" data-os-report="pdf" title="Danh sách VM theo hệ thống — PDF"><i data-lucide="file-text"></i>Xuất PDF</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-os-report="xlsx" title="Danh sách VM theo hệ thống — Excel"><i data-lucide="sheet"></i>Xuất Excel</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-os-export title="Danh sách hệ thống và VM, nhập lại được"><i data-lucide="download"></i>Xuất file nhập lại</button>`;
 }
 
 /* how: 'deep' = entered with ?id= naming another system (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
@@ -947,7 +947,7 @@ async function renderReviewSettings() {
 }
 
 /* Response cell: owned / decided come with the list (a batch not e-mailed yet has no rate). */
-const rvPct = c => c.sent === false ? 'Chưa gửi' : c.owned ? `${uiNumber(c.decided * 100 / c.owned, 1)}%` : '—';
+const rvPct = c => c.sent === false ? 'Chưa gửi' : c.owned ? `${uiNumber(c.decided * 100 / c.owned, 1)}\u00a0%` : '—';
 
 function rvRender() {
   const mount = $('#reviewSettingsMount');
@@ -1192,7 +1192,7 @@ function rvResultsHtml(s) {
       ${s.notBatched ? `<div class="sp-dl-item"><dt>Chưa vào đợt</dt><dd>${fmtInt(s.notBatched.systems)} hệ thống, ${fmtInt(s.notBatched.vms)} VM${s.notBatched.newVms ? ` · ${fmtInt(s.notBatched.newVms)} VM mới của hệ thống đã có đợt` : ''}</dd></div>` : ''}
       <div class="sp-dl-item"><dt>Đã leo thang</dt><dd>${fmtInt(t.escalated)} VM</dd></div>
       <div class="sp-dl-item"><dt>Thu hồi đã xác minh</dt><dd>${fmtInt(t.verified)} VM</dd></div></dl>
-    <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-rv-dl="pdf"><i data-lucide="file-text"></i>PDF VM theo hệ thống</button>
+    <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-rv-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
       <button class="btn btn-ghost btn-sm" type="button" data-rv-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div>
     ${undecided.length ? `<div class="sp-h">${closed ? 'Chờ team hạ tầng xác nhận' : 'VM chưa có quyết định'} (${fmtInt(undecided.length)})</div>
       <div class="form-grid-aligned dc-form">

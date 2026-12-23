@@ -159,8 +159,8 @@ function solRenderDetail() {
         <div class="panel-title" role="heading" aria-level="2">${esc(q.title)}</div>
         <p class="panel-sub">${esc([q.layoutLabel, q.fileName].filter(Boolean).join(' · '))}</p></div>
         <div class="panel-toolbar">
-          <button class="btn btn-secondary btn-sm" type="button" data-sol-dl="export.xlsx"><i data-lucide="file-spreadsheet"></i>Excel chuẩn</button>
-          <button class="btn btn-ghost btn-sm" type="button" data-sol-dl="report.pdf"><i data-lucide="file-text"></i>PDF tóm tắt</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-sol-dl="export.xlsx"><i data-lucide="file-spreadsheet"></i>Xuất Excel chuẩn</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-sol-dl="report.pdf"><i data-lucide="file-text"></i>Xuất PDF tóm tắt</button>
         </div></div>
       ${uiVerdictBand(tone, meta, esc(headline),
         q.findings.length ? `<ul class="qt-findings sol-findings">${q.findings.map(x => `<li class="warn"><b>${esc(x.label)}</b> <span>${esc(x.message)}</span></li>`).join('')}</ul>` : '', 'Kết luận báo giá')}
@@ -357,7 +357,7 @@ function scRenderDetail() {
         <div class="panel-title" role="heading" aria-level="2">${esc(c.name)}</div>
         <p class="panel-sub">${esc([c.customer, `${uiNumber(c.demand.vmCount)} VM`, `${years} năm`].filter(Boolean).join(' · '))}</p></div>
         <div class="panel-toolbar">
-          <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.pdf"><i data-lucide="file-text"></i>PDF so sánh &amp; TCO</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.pdf"><i data-lucide="file-text"></i>Xuất PDF so sánh &amp; TCO</button>
           <button class="btn btn-secondary btn-sm" type="button" data-sc-dl="report.xlsx"><i data-lucide="file-spreadsheet"></i>Xuất Excel</button>
         </div></div>
       ${uiVerdictBand(tone, `${uiPill(tone, SC_LEVEL[tone])}<span>${uiNumber(cmp.able)} / ${uiNumber(cmp.total)} phương án đủ cả ${uiNumber(years)} năm</span>`, esc(headline),

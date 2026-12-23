@@ -85,10 +85,14 @@ một khung: danh sách bên trái (nhóm theo mức hoặc theo hạn, mỗi nh
   `Ctrl + K` tìm host / VM / mã ở mọi trang. `G` rồi một chữ mở thẳng một trang (danh sách ở bảng `?`).
 - **Ghim trang**: nút ghim cạnh tên trang, tối đa 12 trang mỗi tài khoản; trang đã ghim đứng đầu menu con và đầu hộp `Ctrl + K` khi chưa gõ gì.
   Hộp này cũng liệt kê 6 thẻ đối tượng và 4 hồ sơ chi phí vừa mở.
-- **Thẻ VM một trang**: tên + mức + một câu → *Cần xử lý* (mảng xấu hơn AN TOÀN, nặng trước) → *Thông tin* → *Các phần khác*. Mỗi mảng một
+- **Mọi thẻ đối tượng (VM, host, cluster, máy chủ, datastore, CI khác) là một trang**: tên + mức + một câu → *Cần xử lý* (mảng xấu hơn AN TOÀN, nặng trước) → *Thông tin* → *Các phần khác*. Mỗi mảng một
   dòng (mức, câu tóm tắt, nút chính), bấm *Chi tiết* để mở tại chỗ. *Sự kiện & thay đổi* chỉ lên *Cần xử lý* khi nặng hơn mọi mảng khác,
   để một chuyện không nằm hai chỗ. Đang đọc hoặc không đọc được sự kiện thì không kết luận AN TOÀN. Link cũ `?tab=events|config|inventory`
-  mở đúng mảng. Thẻ host, cluster, máy chủ, datastore vẫn chia tab.
+  mở đúng mảng. Mở thẻ từ đâu thì menu cũng sáng *Kiểm kê*, đường dẫn ghi “Kiểm kê / Host / <tên>”.
+- **Mức của thẻ host** gồm cả phát hiện theo ngưỡng capacity và Dell OME, không chỉ cấu hình và sự kiện. Máy chủ: Dell OME, đối soát, sự kiện.
+  Datastore: mức của datastore và sự kiện. Cluster: điểm sức khoẻ và sự kiện; sự kiện luôn ở *Các phần khác* vì điểm đã tính.
+- **Số trên menu** `✖ 40 / 114` = 40 việc vượt ngưỡng trong 114 việc đang mở. Bộ lọc Inbox chỉ giữ trong phiên; mở lại Trang chủ là thấy đủ,
+  khi đang lọc thì danh sách ghi “Đang hiện 5 / 288” và có nút *Bỏ lọc*.
 - **Kết luận trên thẻ VM** là mức xấu nhất của mọi khối trên thẻ: backup, agent, Sophos, Zabbix (cả phân vùng đầy), nghẽn, cấu hình, phát hiện tuân thủ, sự kiện.
 - **Trợ giúp ngay trong app**: nút ⓘ cạnh tên trang nói trang dùng để làm gì; nút *Hướng dẫn sử dụng* (sách, chân thanh bên
   hoặc trong bảng `?` phím tắt) mở `docs/huong-dan-su-dung.md` (viết cho người dùng, mỗi mục `##` = một mục menu, kiểm

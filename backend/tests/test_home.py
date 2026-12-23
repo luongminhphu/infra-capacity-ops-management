@@ -116,7 +116,7 @@ def test_prefs_are_per_user_and_bounded(app_, editor):
     viewer = _login(app_, "viewer1")
     assert editor.put("/api/me/prefs", json={"theme": "light", "evil": "x"}).json() == {"theme": "light"}
     assert editor.get("/api/me/prefs").json() == {"theme": "light"} and viewer.get("/api/me/prefs").json() == {}
-    assert editor.put("/api/me/prefs", json={"inboxFilter": "x" * 5000}).status_code == 413
+    assert editor.put("/api/me/prefs", json={"ownerScope": "x" * 5000}).status_code == 413
     # Merge, not replace: each screen sends only its own keys; booleans / enums are validated.
     got = editor.put("/api/me/prefs", json={"historyMonths": 6, "historyGroup": "vcenter", "reportAi": True,
                                             "reportArchive": "yes", "agendaDays": 60}).json()
@@ -203,9 +203,9 @@ def test_hardening_inputs_and_retry(app_, admin, editor, monkeypatch):
     assert r.status_code == 400
     assert admin.get("/api/reports/planning?growth=inf").status_code == 400
     assert admin.get("/api/reports/planning?growth=5,600").status_code == 400
-    assert editor.put("/api/me/prefs", json={"agendaDays": 7, "inboxFilter": {"level": "<x>", "entry": "Backup|<b>", "source": "spend"}, "theme": "x"}).json() == \
-        {"inboxFilter": {"level": "", "entry": "", "source": "spend"}}
-    assert editor.put("/api/me/prefs", json={"inboxFilter": {"entry": "backupstore"}}).json()["inboxFilter"]["entry"] == "backupstore"
+    # inbox filters are no longer saved: an older page that still sends them is ignored, not refused
+    r = editor.put("/api/me/prefs", json={"agendaDays": 7, "inboxFilter": {"level": "crit", "source": "spend"}, "theme": "x"})
+    assert r.status_code == 200 and r.json() == {}
     monkeypatch.setattr(home, "MAX_ACKS", 3)
     for i in range(5):
         assert editor.post("/api/inbox/ack", json={"key": f"k{i}", "action": "done"}).status_code == 200
@@ -549,3 +549,21 @@ def test_attach_ci_failure_keeps_the_items(app_, monkeypatch):
         db.close()
         inbox._cache["at"] = 0.0
         inbox.invalidate()
+
+
+def test_open_incident_badge_counts_by_level(admin):
+    from app.events.models import OpsIncident
+    from app.models import utcnow
+    db = SessionLocal()
+    before = admin.get("/api/inbox").json()
+    rows = [OpsIncident(group_key=f"lz1-{i}", source="capacity", title="t", peak_level=lv, status=st, opened_at=utcnow())
+            for i, (lv, st) in enumerate((("crit", "open"), ("crit", "open"), ("bad", "open"), ("warn", "open"), ("crit", "acked")))]
+    db.add_all(rows)
+    db.commit()
+    got = admin.get("/api/inbox").json()
+    for r in rows:
+        db.delete(r)
+    db.commit()
+    db.close()
+    assert got["incidents"]["count"] - before["incidents"]["count"] == 4 and got["incidents"]["worst"] == "crit"
+    assert [got["incidents"][k] - before["incidents"][k] for k in ("crit", "bad")] == [2, 1]

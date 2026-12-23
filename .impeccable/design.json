@@ -199,7 +199,7 @@
       "name": "Menu con Item",
       "kind": "nav",
       "refersTo": "nav-item-active",
-      "description": "Mục menu con 220 px, đang chọn nền xanh nhạt + vạch xanh logo 2 px.",
+      "description": "Mục menu con 248 px, đang chọn nền xanh nhạt + vạch xanh logo 2 px.",
       "html": "<a class=\"ds-nav\">Capacity</a><a class=\"ds-nav ds-active\">Sức khoẻ hạ tầng</a>",
       "css": ".ds-nav{position:relative;display:flex;align-items:center;min-height:36px;padding:0 12px;border-radius:6px;color:#3D4757;font:500 14px 'Inter Variable',Inter,system-ui,sans-serif;text-decoration:none;cursor:pointer}.ds-nav:hover{background:rgba(7,75,155,.06);color:#111827}.ds-active{background:#E3ECF8;color:#111827;font-weight:600}.ds-active::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:2px;border-radius:2px;background:#074B9B}"
     },
@@ -214,7 +214,7 @@
   ],
   "narrative": {
     "northStar": "Bàn xử lý, sáng và tĩnh (infra-ops)",
-    "overview": "Trang trắng, cấu trúc vẽ bằng nét kẻ mảnh, một màu nhấn xanh logo; màu trạng thái chỉ xuất hiện khi có việc cần chú ý. Mỗi màn là một bàn làm việc — câu kết luận trước, danh sách bên trái, chi tiết bên phải, không rời trang. Vỏ app là icon rail 76 px + menu con 220 px luôn hiện + topbar 48 px; theme theo hệ điều hành (Theo hệ thống / Sáng / Tối).\n\nThân chữ 14 px (Inter, số vi-VN 1.234,5, ngày dd/mm/yyyy), lưới 4 px. Bốn sắc trạng thái chỉ cho dữ liệu là trạng thái; xanh logo chỉ cho hành động, link, mục đang chọn. Nguồn: infra-ops docs/design-system.md + quyết định chủ sản phẩm 02/12/2026. Nguồn sự thật là design-system/ico/MASTER.md và frontend/css/tokens.css; chỉ áp dụng cho app web, báo cáo PDF / Excel giữ HSC.",
+    "overview": "Trang trắng, cấu trúc vẽ bằng nét kẻ mảnh, một màu nhấn xanh logo; màu trạng thái chỉ xuất hiện khi có việc cần chú ý. Mỗi màn là một bàn làm việc — câu kết luận trước, danh sách bên trái, chi tiết bên phải, không rời trang. Vỏ app là icon rail 76 px + menu con 248 px luôn hiện + topbar 48 px; theme theo hệ điều hành (Theo hệ thống / Sáng / Tối).\n\nThân chữ 14 px (Inter, số vi-VN 1.234,5, ngày dd/mm/yyyy), lưới 4 px. Bốn sắc trạng thái chỉ cho dữ liệu là trạng thái; xanh logo chỉ cho hành động, link, mục đang chọn. Nguồn: infra-ops docs/design-system.md + quyết định chủ sản phẩm 02/12/2026. Nguồn sự thật là design-system/ico/MASTER.md và frontend/css/tokens.css; chỉ áp dụng cho app web, báo cáo PDF / Excel giữ HSC.",
     "keyCharacteristics": [
       "Kết luận trước, bằng chứng sau (khối kết luận có vạch trạng thái 4 px).",
       "Danh sách → chi tiết trong cùng trang; < 1024 px chi tiết chiếm toàn màn.",

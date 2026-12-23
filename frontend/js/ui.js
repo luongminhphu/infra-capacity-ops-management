@@ -572,12 +572,39 @@ document.addEventListener('keydown', (e) => {               // Esc in a detail p
   if (row) { e.preventDefault(); /** @type {HTMLElement} */ (row.closest('[role="listbox"]')).focus(); }
 });
 
+/* The control in use went away with a redraw: the keyboard goes on from the list, not from the top of the page (a sheet keeps its own focus). */
+function uiFocusList(sel) {
+  if (document.activeElement === document.body && !uiSheetMode()) $(sel)?.focus();
+}
+
+/* Phones (≤ 640 px): a long table or list shows its first 20 rows (more when the selected one is further down); "Xem thêm 20" reveals the next ones and moves focus to the first
+   of them. Desktop is unchanged. */
+function uiPhoneRows(table, step = 20) {
+  if (!table || !matchMedia('(max-width: 640px)').matches) return;
+  const rows = [...(table.tBodies ? table.tBodies[0].rows : table.children)];
+  const shown = Math.max(step, rows.findIndex(r => r.getAttribute('aria-selected') === 'true') + 1);
+  if (rows.length <= shown) return;
+  rows.slice(shown).forEach(r => { r.hidden = true; });
+  const btn = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-secondary btn-sm ph-more' });
+  const label = (n) => { btn.textContent = `Xem thêm ${Math.min(step, n)}`; };
+  label(rows.length - shown);
+  btn.onclick = () => {
+    const hidden = rows.filter(r => r.hidden), next = hidden.slice(0, step);
+    next.forEach(r => { r.hidden = false; });
+    let to = next[0].querySelector('a, button, input');
+    if (!to) { to = next[0]; to.tabIndex = -1; }
+    to.focus();
+    if (hidden.length > next.length) label(hidden.length - next.length); else btn.remove();
+  };
+  (table.closest('.table-scroll') || table).after(btn);
+}
+
 /* "⋯" menu for rare / destructive commands. items = [{ attr, label, danger, title }]; `attr` is a ready attribute string
    (id="…" / data-…) so existing handlers keep working. `label` is not escaped: pass fixed text only, never user data. Falsy items are skipped; no items → ''. */
-function uiMoreMenu(items, label = 'Thêm thao tác', { text = '', icon = 'ellipsis' } = {}) {      // label: names the menu when a page has more than one; text: shown on the button
+function uiMoreMenu(items, label = 'Thêm thao tác', { text = 'Khác', icon = 'ellipsis' } = {}) {      // text: shown on the button; label: what the menu holds, for screen readers and the tooltip
   const list = (items || []).filter(Boolean);
   if (!list.length) return '';
-  return `<span class="ui-more"><button class="btn btn-secondary btn-sm ui-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" ${text ? '' : `aria-label="${esc(label)}" title="${esc(label)}"`}><i data-lucide="${icon}"></i>${esc(text)}${text ? '<i data-lucide="chevron-down"></i>' : ''}</button>
+  return `<span class="ui-more"><button class="btn btn-secondary btn-sm ui-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(`${text}: ${label}`)}" title="${esc(label)}"><i data-lucide="${icon}"></i>${esc(text)}<i data-lucide="chevron-down"></i></button>
     <span class="ui-more-list" role="menu" hidden>${list.map(i => `<button class="ui-more-item${i.danger ? ' btn-danger' : ''}" type="button" role="menuitem" ${i.attr || ''}${i.title ? ` title="${esc(i.title)}"` : ''}>${i.label}</button>`).join('')}</span></span>`;
 }
 (function bindUiMoreMenus() {
@@ -1342,9 +1369,10 @@ function uiTimelineDraw(root, lanes, pts, opts = {}) {
 
 /* The chart as a real table: one row per item, newest first. */
 function uiTimelineTable(pts) {
+  const ip = pts.some(x => x.ip);      // no row has one (incidents only): no empty column
   const link = (x, text) => x.href ? `<a href="${esc(x.href)}">${esc(text)}</a>` : esc(text);
-  return `<div class="table-scroll" role="region" tabindex="0" aria-label="Timeline dạng bảng"><table class="data-table ui-tl-table"><thead><tr><th>Thời điểm</th><th>Mức</th><th>Đối tượng</th><th>IP</th><th>Tiêu đề</th></tr></thead>
-    <tbody>${pts.slice(0, UI_TL_MAX).map(x => `<tr><td>${esc(uiDateTime(x.t, 'short'))}</td><td>${x.level ? uiLevelPill(x.level) : uiTag('Thay đổi')}</td><td>${esc(x.obj || UI_DASH)}</td><td class="mono">${esc(x.ip || UI_DASH)}</td><td>${link(x, x.title)}</td></tr>`).join('')}${pts.length > UI_TL_MAX ? `<tr><td colspan="5" class="muted-sub">… và ${fmtInt(pts.length - UI_TL_MAX)} mục khác</td></tr>` : ''}</tbody></table></div>`;
+  return `<div class="table-scroll" role="region" tabindex="0" aria-label="Timeline dạng bảng"><table class="data-table ui-tl-table"><thead><tr><th>Thời điểm</th><th>Mức</th><th>Đối tượng</th>${ip ? '<th>IP</th>' : ''}<th>Tiêu đề</th></tr></thead>
+    <tbody>${pts.slice(0, UI_TL_MAX).map(x => `<tr><td>${esc(uiDateTime(x.t, 'short'))}</td><td>${x.level ? uiLevelPill(x.level) : uiTag('Thay đổi')}</td><td>${esc(x.obj || UI_DASH)}</td>${ip ? `<td class="mono">${esc(x.ip || UI_DASH)}</td>` : ''}<td>${link(x, x.title)}</td></tr>`).join('')}${pts.length > UI_TL_MAX ? `<tr><td colspan="${ip ? 5 : 4}" class="muted-sub">… và ${fmtInt(pts.length - UI_TL_MAX)} mục khác</td></tr>` : ''}</tbody></table></div>`;
 }
 
 function destroyChart(key) {
@@ -1403,7 +1431,7 @@ function highlightSortHeaders(tableId, tableKey) {
 function uiBullet(pct, label) {
   const ok = isFinite(pct);
   const w = ok ? Math.max(0, Math.min(pct, 120)) / 1.2 : 0;
-  const text = ok ? `${fmtNum(pct, 1)}%` : 'NA';
+  const text = ok ? `${fmtNum(pct, 1)}\u00a0%` : 'NA';
   return `<span class="bullet${ok && pct > 100 ? ' over' : ''}" role="img" aria-label="${esc(`${label ? `${label}: ` : ''}${text} ngưỡng`)}"><i style="width:${w.toFixed(2)}%"></i></span>`;
 }
 
@@ -1682,6 +1710,7 @@ function uiDateUpgrade(root) {
       configurable: true, get: () => raw(),
       set: (v) => { uiValueDesc.set.call(el, day(v)); sent = raw(); txt.value = text(raw()); commit('keep'); },
     });
+    txt.addEventListener('beforeinput', (e) => { if (e.inputType === 'insertText' && /[^\d\s/:.-]/.test(e.data || '')) e.preventDefault(); });      // a paste is kept and judged
     txt.addEventListener('input', (e) => { e.stopPropagation(); commit('type'); });
     txt.addEventListener('change', (e) => { e.stopPropagation(); touched = true; if (raw()) txt.value = text(raw()); commit(); });
     txt.addEventListener('blur', () => { touched = true; commit(); });
@@ -1785,7 +1814,8 @@ document.addEventListener('input', (e) => {
 function uiDateAfter(/** @type {HTMLInputElement} */ start, /** @type {HTMLInputElement} */ end) {
   end.setAttribute('data-min-msg', 'Ngày kết thúc phải sau ngày bắt đầu.');
   const sync = () => { if (start.value) end.setAttribute('min', start.value); else end.removeAttribute('min'); };
-  start.addEventListener('input', sync); start.addEventListener('change', sync); sync();
+  start.addEventListener('input', sync); sync();
+  start.addEventListener('change', () => { sync(); if (end.value) queueMicrotask(() => end.previousElementSibling?.querySelector('input')?.checkValidity()); });      // after the end box has read the new `min`: its message shows now, not on save
 }
 /* Save handlers call this first: a date typed wrong is '' in the carrier, so without it the form would save a blank.
    Focuses and reports the first bad box; true = every date box in `root` is fine. */
@@ -1801,10 +1831,14 @@ function uiDatesValid(root) {
    `uiFormValid(root)` for a save handler: marks every bad box (aria-invalid + .field-error under it), focuses the first, false = stop.
    After the first call the same root re-checks a box on focusout (and on input while it shows an error). */
 let uiFieldSeq = 0;
-/* "Nhập ngày bắt đầu." from the field's own label ('' = no label). */
-function uiFieldNeed(/** @type {HTMLInputElement} */ el) {
+/* The field's own label, without its star or unit. */
+function uiFieldName(/** @type {HTMLInputElement} */ el) {
   const lb = (el.labels && el.labels[0]) || document.getElementById(el.getAttribute('aria-labelledby') || ''), src = lb && (lb.querySelector(':scope > span') || lb);
-  const name = src ? [...src.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').replace(/\s*(\*|\(.*\))\s*$/, '').trim() : '';
+  return src ? [...src.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').replace(/\s*(\*|\(.*\))\s*$/, '').trim() : '';
+}
+/* "Nhập ngày bắt đầu." from that name ('' = no label). */
+function uiFieldNeed(/** @type {HTMLInputElement} */ el) {
+  const name = uiFieldName(el);
   return name ? `${el.matches('select, [role=combobox]') ? 'Chọn' : 'Nhập'} ${/^\p{Lu}\p{Ll}/u.test(name) ? name[0].toLowerCase() + name.slice(1) : name}.` : '';
 }
 function uiFieldMessage(/** @type {HTMLInputElement} */ el) {
@@ -1889,14 +1923,23 @@ function uiFormValid(/** @type {Element} */ root) {
   uiFormSum(root);
   return !bad.length;
 }
-/* "Còn N ô cần sửa" at the top of the form, always the same place, for one box or many, found here or by the server; goes with the last one. */
+/* "Còn N ô cần sửa" at the top of the form, always the same place, for one box or many, found here or by the server; goes with the last one.
+   Each name jumps to its box; past FORM_SUM_MAX the red marks speak for themselves. */
+const FORM_SUM_MAX = 5;
 function uiFormSum(/** @type {Element} */ root) {
-  const n = root.querySelectorAll('[aria-invalid="true"]').length;
+  const bad = /** @type {HTMLInputElement[]} */ ([...root.querySelectorAll('[aria-invalid="true"]')]), n = bad.length;
   let sum = root.querySelector('.form-errors');
   if (!n) { sum?.remove(); return; }
   // inside the scrolling body of a dialog: above it, the extra line would push the footer with "Lưu" out of the window
   if (!sum) { (root.querySelector('.sp-dialog-body') || root).insertAdjacentHTML('afterbegin', '<p class="form-errors" role="alert"></p>'); sum = root.querySelector('.form-errors'); }
-  sum.textContent = `Còn ${uiNumber(n)} ô cần sửa, đánh dấu đỏ trong form.`;
+  const text = `Còn ${uiNumber(n)} ô cần sửa: `, names = bad.slice(0, FORM_SUM_MAX).map(b => uiFieldName(b) || b.getAttribute('aria-label') || 'ô đánh dấu đỏ');
+  if (sum.getAttribute('data-sum') === `${text}${names.join()}`) return;      // same boxes: a rewrite would be read out again
+  sum.setAttribute('data-sum', `${text}${names.join()}`);
+  sum.innerHTML = `${esc(text)}${names.map((t, i) => `<span class="nowrap"><button class="link-btn" type="button" data-bad="${i}">${esc(t)}</button>${i < names.length - 1 ? ',' : ''}</span>`).join(' ')}${n > FORM_SUM_MAX ? ` và ${uiNumber(n - FORM_SUM_MAX)} ô khác` : ''}.`;
+  /** @type {HTMLElement} */ (sum).onclick = (e) => {
+    const b = /** @type {Element} */ (e.target).closest('[data-bad]'), box = b && /** @type {HTMLInputElement[]} */ ([...root.querySelectorAll('[aria-invalid="true"]')])[+b.getAttribute('data-bad')];      // read now: a list form may have redrawn its rows
+    if (box) { box.closest('details:not([open])')?.setAttribute('open', ''); box.focus(); box.scrollIntoView({ block: 'center' }); }
+  };
 }
 
 /* ---------- Contextual help: toggletip ⓘ (MASTER §7 “Trợ giúp ngữ cảnh”) ----------
