@@ -36,7 +36,7 @@ async function dlClick(e) {
 
 function dlCell(state, title) {
   const [g, word] = DL_CELL[state] || DL_CELL.unknown;
-  return `<td class="dl-cell dl-${esc(state)}" title="${esc(title ? `${title}: ${word}` : word)}"><span aria-hidden="true">${g}</span><span class="sr-only">${esc(word)}</span></td>`;
+  return `<td class="dl-cell dl-${esc(state)}" data-label="${esc(title || '')}" title="${esc(title ? `${title}: ${word}` : word)}"><span><span aria-hidden="true">${g}</span> <span class="sr-only dl-word">${esc(word)}</span></span></td>`;
 }
 
 function dlRender() {
@@ -50,14 +50,14 @@ function dlRender() {
     uiVerdictPoints(top.length ? [`Thiếu nhiều nhất — ${top.join(' · ')}.`, ...d.notes] : d.notes), 'Kết luận liên thông');
   const cover = d.coverage.map(c => {
     const miss = c.applicable - c.yes;
-    return `<tr><th scope="row">${esc(c.label)}</th><td class="num">${fmtInt(c.yes)} / ${fmtInt(c.applicable)}</td>
-      <td class="dl-bar">${c.pct == null ? '—' : `<span class="bar dl-meter" aria-hidden="true"><span style="width:${Math.min(100, Math.max(0, c.pct))}%"></span></span><span class="num">${fmtNum(c.pct, 1)}\u00a0%</span>`}</td>
-      <td class="num">${miss ? `<button class="btn btn-ghost btn-sm" type="button" data-dl-filter="${esc(c.key)}">Thiếu ${fmtInt(miss)}</button>` : '—'}</td></tr>`;
+    return `<tr><th scope="row">${esc(c.label)}</th><td class="num" data-label="Có / áp dụng">${fmtInt(c.yes)} / ${fmtInt(c.applicable)}</td>
+      <td class="dl-bar" data-label="Độ phủ">${c.pct == null ? '—' : `<span><span class="bar dl-meter" aria-hidden="true"><span style="width:${Math.min(100, Math.max(0, c.pct))}%"></span></span><span class="num">${fmtNum(c.pct, 1)}\u00a0%</span></span>`}</td>
+      <td class="num" data-label="Thiếu">${miss ? `<button class="btn btn-ghost btn-sm" type="button" data-dl-filter="${esc(c.key)}">Thiếu ${fmtInt(miss)}</button>` : '—'}</td></tr>`;
   }).join('');
   mount.innerHTML = `${verdict}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Độ phủ từng liên kết</div>
       <p class="panel-sub">Chỉ đếm dòng mà liên kết áp dụng (vd Dell OME chỉ cho máy chủ Dell). Opex bảo hành chỉ người xem Chi phí thấy và không tính vào “đủ”.</p>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Liên kết</th><th class="num">Có / áp dụng</th><th>Độ phủ</th><th class="num">Thiếu</th></tr></thead>
+      <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Liên kết</th><th class="num">Có / áp dụng</th><th>Độ phủ</th><th class="num">Thiếu</th></tr></thead>
         <tbody>${cover}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thiết bị thiếu liên kết</div>
       <div class="toolbar dl-toolbar"><label class="field"><span>Lọc</span><select id="dlFilter">
@@ -79,11 +79,11 @@ function dlTable() {
   if (!rows.length) { box.innerHTML = uiEmpty(f === 'any' ? 'Mọi dòng thiết bị đã đủ liên kết.' : 'Không có thiết bị thiếu liên kết này.'); return; }
   const label = Object.fromEntries(d.coverage.map(c => [c.key, c.label]));
   const owner = (o) => o.state === 'unknown' ? 'Chưa đủ dữ liệu' : o.vms ? `${fmtInt(o.vmsWithSystem)}/${fmtInt(o.vms)} VM có hệ thống${o.systems.length ? ` · ${o.systems.join(', ')}${o.systemsTotal > o.systems.length ? '…' : ''}` : ''}` : '';
-  box.innerHTML = `<p class="muted-sub">${Object.values(DL_CELL).map(([g, w]) => `${g} ${esc(w.toLowerCase())}`).join(' · ')}</p><div class="table-scroll"><table class="data-table dl-table"><thead><tr><th>Thiết bị</th><th>Gợi ý</th>${cols.map(k => `<th class="dl-cell">${esc(label[k] || k)}</th>`).join('')}</tr></thead>
+  box.innerHTML = `<p class="muted-sub">${Object.values(DL_CELL).map(([g, w]) => `${g} ${esc(w.toLowerCase())}`).join(' · ')}</p><div class="table-scroll"><table class="data-table dl-table table-stack"><thead><tr><th>Thiết bị</th><th>Gợi ý</th>${cols.map(k => `<th class="dl-cell">${esc(label[k] || k)}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(r => { const own = owner(r.owner); return `<tr><td class="wrap"><a class="inline-link" href="#/dcim/devices?id=${Number(r.id)}">${esc(r.name || r.serial || `#${r.id}`)}</a>
         <span class="muted-sub">${esc([r.categoryLabel, r.brand, r.model, r.serial ? `SN ${r.serial}` : '', r.qty > 1 ? `SL ${r.qty}` : '', r.site, r.rack].filter(Boolean).join(' · '))}</span>
         ${own ? `<span class="muted-sub">${esc(own)}</span>` : ''}${r.opexCode ? `<span class="muted-sub">Opex ${esc(r.opexCode)}</span>` : ''}</td>
-      <td class="wrap">${r.suggestions.length ? `<ul class="dl-tips">${r.suggestions.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '—'}</td>
+      <td class="wrap" data-label="Gợi ý">${r.suggestions.length ? `<ul class="dl-tips">${r.suggestions.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '—'}</td>
       ${cols.map(k => dlCell(r.links[k], label[k])).join('')}</tr>`; }).join('')}</tbody></table></div>
     <p class="muted-sub">${fmtInt(rows.length)} dòng. Bấm tên thiết bị để mở và sửa ở trang Thiết bị.</p>`;
 }
@@ -92,9 +92,9 @@ function dlUnregistered(d) {
   const admin = uiIsAdmin();
   const body = !d.s01Enabled ? uiNote('Quy tắc đối soát S01 đang tắt — bật ở Cài đặt → Đối soát & mô phỏng để thấy danh sách này.')
     : !d.unregistered.length ? uiEmpty('Mọi thiết bị đang chạy đã có trong danh mục.')
-    : `<div class="table-scroll"><table class="data-table"><thead><tr><th>Serial</th><th>Tên / model</th><th>Gợi ý</th>${admin ? '<th></th>' : ''}</tr></thead>
-      <tbody>${d.unregistered.map((u, i) => `<tr><td class="mono">${esc(u.serial)}</td><td>${esc([u.name, u.model].filter(Boolean).join(' · ') || '—')}</td>
-        <td>${esc(u.hint)}</td>${admin ? `<td><button class="btn btn-secondary btn-sm" type="button" data-dl-create="${i}">Tạo thiết bị</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+    : `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Serial</th><th>Tên / model</th><th>Gợi ý</th>${admin ? '<th></th>' : ''}</tr></thead>
+      <tbody>${d.unregistered.map((u, i) => `<tr><td class="mono">${esc(u.serial)}</td><td data-label="Tên / model">${esc([u.name, u.model].filter(Boolean).join(' · ') || '—')}</td>
+        <td data-label="Gợi ý">${esc(u.hint)}</td>${admin ? `<td class="stack-actions"><button class="btn btn-secondary btn-sm" type="button" data-dl-create="${i}">Tạo thiết bị</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Đang chạy nhưng chưa có trong danh mục</div>
     <p class="panel-sub">Serial thấy ở vCenter / OME / storage mà danh mục thiết bị chưa có (đối soát S01).</p>${body}</section>`;
 }

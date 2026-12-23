@@ -380,11 +380,23 @@ new MutationObserver(() => {
   if (typeof renderActiveView === 'function' && typeof currentUser !== 'undefined' && currentUser) renderActiveView();
 }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
+/* Phones: the whole left edge of a row is its checkbox, not the 24 px box. One capture listener for every list (`.hm-row.has-pick`). */
+function uiPickEdge(e) {
+  const row = e.target.closest('.hm-row.has-pick'), box = row && row.querySelector('.hm-pick');
+  if (!box || e.target === box || !matchMedia('(max-width:639px)').matches || e.clientX - row.getBoundingClientRect().left >= 48) return;
+  e.preventDefault(); e.stopPropagation();
+  box.click();
+}
+document.addEventListener('click', uiPickEdge, true);
+/* The vCenter's name for its key (objects of two vCenters can share a name). */
+const uiVcName = (key) => (vcentersCache.find(v => v.key === key) || {}).name || key;
+
 /* Keyboard for a list → detail listbox (one model for every page, MASTER §6): J / K / ↑ ↓ / Home / End move,
    Enter / Space open the current item. `open(key, focus)` renders the detail; `onEnter(key)` (optional) replaces
    what Enter does — e.g. move focus into the detail pane with uiFocusDetail. */
 function uiListKeys(e, keyAttr, current, open, onEnter) {
-  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(e.target.tagName)) return;     // a field / link inside a row keeps its own keys
+  const box = e.target.matches('[role="option"] input[type="checkbox"]');
+  if (e.ctrlKey || e.metaKey || e.altKey || (box ? /^( |Enter)$/.test(e.key) : /^(INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(e.target.tagName))) return;     // a field / link inside a row keeps its own keys; J / K still move from a row's tick box
   const lb = e.currentTarget === e.target ? e.target : e.target.closest('[role="listbox"]');
   if (!lb) return;
   const keys = [...lb.querySelectorAll('[role="option"]')].map(o => o.dataset[keyAttr]);
@@ -443,7 +455,11 @@ function uiPanelDialog(title, body, actions) {
     <div class="sp-dialog-body">${body}</div>
     <p class="src-result" id="spDialogMsg" role="status"></p>
     <div class="src-dialog-actions"><span class="ui-dirty">Có thay đổi chưa lưu</span>${actions || ''}</div>`;
-  if (!dlg.open) dlg.showModal();
+  if (!dlg.open) {
+    dlg.showModal();
+    // a form starts in its first box, not on ×; on touch that would open the keyboard over it
+    if (matchMedia('(pointer:fine)').matches) /** @type {HTMLElement | null} */ (dlg.querySelector('.sp-dialog-body :is(input:not([type="hidden"],[type="file"]), select, textarea):not(:disabled)'))?.focus({ preventScroll: true });
+  }
   refreshIcons();
   uiDirty = false; dlg.classList.remove('is-dirty');
   if (!dlg.dataset.bound) {
@@ -480,7 +496,7 @@ function uiIsEdit(e) {
 }
 function uiTrackDirty(root) {
   const mark = (e) => { if (uiIsEdit(e)) { uiDirty = true; root.classList.add('is-dirty'); } };
-  root.addEventListener('input', mark); root.addEventListener('change', mark);
+  root.addEventListener('input', mark, true); root.addEventListener('change', mark, true);      // capture: a date's text box keeps its typing to itself
 }
 /* A click edit (cut a page, drop a link) raises no input event: mark the phone detail dialog dirty by hand. */
 function uiMarkDirty(root) {
@@ -1851,7 +1867,10 @@ function uiFieldError(/** @type {Element} */ form, /** @type {{ field?: string, 
     box.setCustomValidity(''); box.removeAttribute('data-srv-err');
     if (line) { if (line.textContent === err.message) { line.textContent = ''; line.setAttribute('hidden', ''); box.removeAttribute('aria-invalid'); } }
     else uiFieldCheck(box);
+    uiFormSum(form);
   }, { once: true });
+  uiFormSum(form);
+  el.closest('details:not([open])')?.setAttribute('open', '');
   el.focus();
   return true;
 }
@@ -1862,18 +1881,22 @@ function uiFormValid(/** @type {Element} */ root) {
     .filter(e => !e.matches(NON_BOX) && !e.closest('.hidden, [hidden]')));      // a box out of view cannot be fixed by the user: the server judges it
   if (!root.hasAttribute('data-fv')) {
     root.setAttribute('data-fv', '');
-    root.addEventListener('focusout', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.matches('input, select, textarea') && !t.matches(NON_BOX)) uiFieldCheck(t); });
-    root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true') uiFieldCheck(t); });
+    root.addEventListener('focusout', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.matches('input, select, textarea') && !t.matches(NON_BOX)) { uiFieldCheck(t); if (root.querySelector('.form-errors')) uiFormSum(root); } });
+    root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true') { uiFieldCheck(t); uiFormSum(root); } });
   }
   const bad = boxes().filter(uiFieldCheck);
   if (bad[0]) { bad[0].closest('details:not([open])')?.setAttribute('open', ''); bad[0].focus(); }
-  let sum = root.querySelector('.form-errors');      // how many are left: some can be below the fold
-  if (bad.length > 1) {
-    // inside the scrolling body of a dialog: above it, the extra line would push the footer with "Lưu" out of the window
-    if (!sum) { (root.querySelector('.sp-dialog-body') || root).insertAdjacentHTML('afterbegin', '<p class="form-errors" role="alert"></p>'); sum = root.querySelector('.form-errors'); }
-    sum.textContent = `Còn ${uiNumber(bad.length)} ô cần sửa, đánh dấu đỏ trong form.`;
-  } else sum?.remove();
+  uiFormSum(root);
   return !bad.length;
+}
+/* "Còn N ô cần sửa" at the top of the form, always the same place, for one box or many, found here or by the server; goes with the last one. */
+function uiFormSum(/** @type {Element} */ root) {
+  const n = root.querySelectorAll('[aria-invalid="true"]').length;
+  let sum = root.querySelector('.form-errors');
+  if (!n) { sum?.remove(); return; }
+  // inside the scrolling body of a dialog: above it, the extra line would push the footer with "Lưu" out of the window
+  if (!sum) { (root.querySelector('.sp-dialog-body') || root).insertAdjacentHTML('afterbegin', '<p class="form-errors" role="alert"></p>'); sum = root.querySelector('.form-errors'); }
+  sum.textContent = `Còn ${uiNumber(n)} ô cần sửa, đánh dấu đỏ trong form.`;
 }
 
 /* ---------- Contextual help: toggletip ⓘ (MASTER §7 “Trợ giúp ngữ cảnh”) ----------

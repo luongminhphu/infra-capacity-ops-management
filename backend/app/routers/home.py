@@ -159,7 +159,7 @@ def help_guide(user: User = Depends(get_current_user)):
 @router.get("/inbox", summary="Hộp việc cần xử lý từ mọi module")
 def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fresh: bool = False,
               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Items of every module the user may see; `open` hides items marked done or snoozed."""
+    """Items of every module the user may see; `open` hides items marked done or snoozed (`hidden` counts them)."""
     today = today_vn()
     items, errors = inbox.collect(db, use_cache=not fresh)
     features = get_features(db)
@@ -182,15 +182,20 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
     # a grouped row is picked up only when every member incident is: an open one, else a closed one (it no longer covers
     # the item), stands for the row
     handled = {"open": 0, "resolved": 1, "acked": 2}
-    out, counts = [], {k: 0 for k in inbox.LEVELS}
+    out, counts, shown, hidden_n = [], {k: 0 for k in inbox.LEVELS}, Counter(), {"done": 0, "snooze": 0}
     for it in items:
         if not inbox.visible(it, user, features):
             continue
         a = acks.get(it["key"])
         hidden = bool(a and (a.state == "done" or (a.state == "snooze" and a.until and a.until >= today)))
+        if hidden:
+            hidden_n[a.state] += 1
         if (show == "open" and hidden) or (show == "done" and not hidden):
             continue
         if not hidden:
+            shown[it["source"]] += 1
+            if shown[it["source"]] > inbox.MAX_PER_SOURCE:      # the worst ones are listed; hiding some brings up the next
+                continue
             counts[it["level"]] += 1
         keys = [it["alertKey"], *it.get("members", [])]
         own = sorted({iid for k in keys if (iid := incident_of.get((it["source"], k))) in inc_rows}, key=lambda x: (handled[inc_rows[x]["status"]], x))
@@ -219,9 +224,8 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
         sources.pop("spend")
     if not is_admin(user):
         sources.pop("system")
-    listed = Counter(it["source"] for it in items)
-    # capped: sources at the per-source cap (inbox._capped), so the page can say "at least"; no cut here, every count is of this list
-    return {"items": out, "total": len(out), "capped": [s for s in sources if listed[s] >= inbox.MAX_PER_SOURCE], "counts": counts, "sources": sources,
+    # capped: sources with more open items than listed, so the page can say "at least"; every count is of this list
+    return {"items": out, "total": len(out), "capped": [s for s in sources if shown[s] > inbox.MAX_PER_SOURCE], "hidden": hidden_n, "counts": counts, "sources": sources,
             "unavailable": [s for s in sources if s in errors], "incidents": _open_incidents(db)}
 
 

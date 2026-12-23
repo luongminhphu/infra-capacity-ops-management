@@ -620,16 +620,36 @@ async function setupLoginOptions() {
 let sourceStatusCache = null;
 const SRC_STATE_CLS = { ok: 'ok', error: 'error', stale: 'stale', never: '' };
 
+let sourceStatusLoading = false;
 async function refreshSourceStatus() {
+  sourceStatusLoading = true;
   try { sourceStatusCache = await api.sources.sourcesStatus(); }
   catch (err) { console.error('Không tải được trạng thái nguồn', err); return; }
+  finally { sourceStatusLoading = false; }
   renderSourceStatusChips();
   if (typeof hsVerdictNote === 'function') hsVerdictNote();   // Điều hành verdict folds in lost sources
 }
 
+window.addEventListener('ico:net', () => { if (apiOnline && sourceStatusCache && !sourceStatusLoading) refreshSourceStatus(); else renderSourceStatusChips(); });
+window.addEventListener('offline', () => apiNet(false));
+window.addEventListener('online', () => { if (sourceStatusCache) refreshSourceStatus(); });      // its answer sets apiNet(true)
+
 function renderSourceStatusChips() {
   const row = $('#vcenterStatusRow');
-  if (!row || !sourceStatusCache) return;
+  if (!row) return;
+  if (!row.dataset.bound) {
+    row.dataset.bound = '1';
+    row.addEventListener('click', async e => {
+      const retry = e.target.closest('[data-src-retry]'), b = e.target.closest('[data-src-family]');
+      if (retry) { retry.disabled = true; retry.lastChild.textContent = 'Đang thử lại…'; await refreshSourceStatus(); renderSourceStatusChips(); }
+      else if (b) openSourceStatusDialog(b.dataset.srcFamily);
+    });
+  }
+  if (!apiOnline) {      // the counts are from before the connection was lost: no green chip
+    row.innerHTML = '<button type="button" class="vcenter-chip error" data-src-retry title="Số liệu trên trang là của lần tải trước. Bấm để thử lại."><span class="dot"></span>Mất kết nối máy chủ, thử lại</button>';
+    return;
+  }
+  if (!sourceStatusCache) { row.innerHTML = ''; return; }
   const s = sourceStatusCache.summary;
   if (!s.total) { row.innerHTML = '<span class="vcenter-chip"><span class="dot"></span>Chưa có nguồn dữ liệu</span>'; return; }
   const chip = (f) => {
@@ -645,10 +665,6 @@ function renderSourceStatusChips() {
     (more > 0 ? `<button type="button" class="vcenter-chip src-chip src-chip-more error" data-src-family="" title="${esc(`Còn ${more} nhóm nguồn cần xem`)}" aria-label="${esc(`Còn ${more} nhóm nguồn cần xem`)}">+${fmtInt(more)}</button>` : '') +
     `<button type="button" class="vcenter-chip src-chip src-chip-all ${SRC_STATE_CLS[s.state]}" data-src-family="" title="${esc(allText)}" aria-label="${esc(allText)}">
       <span class="dot"></span><span class="vc-name">Nguồn dữ liệu</span><span class="src-count">${fmtInt(s.ok)}/${fmtInt(s.total)}</span></button>`;
-  if (!row.dataset.bound) {
-    row.dataset.bound = '1';
-    row.addEventListener('click', e => { const b = e.target.closest('[data-src-family]'); if (b) openSourceStatusDialog(b.dataset.srcFamily); });
-  }
 }
 
 function sourceStatusRowsHtml(items) {

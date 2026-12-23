@@ -35,7 +35,7 @@ function dcimOverview(mount) {
     .sort((a, b) => uiLevelCmp(a.level, b.level) || b.hw.faults.length - a.hw.faults.length || (b.pctU ?? 0) - (a.pctU ?? 0));
   const todo = [
     k.unplaced && [`${fmtInt(k.unplaced)} thiết bị đang dùng chưa đặt vào tủ`, navLink('assets-racks', 'inline-link', 'Đặt ở Sơ đồ & tủ')],
-    k.omeMissing && [`${fmtInt(k.omeMissing)} máy Dell OME chưa có trong danh sách thiết bị`, navLink('assets-racks', 'inline-link', 'Tạo thiết bị')],
+    k.omeMissing && [`${fmtInt(k.omeMissing)} máy Dell OME chưa có trong danh sách thiết bị`, '<a class="inline-link" href="#/dcim/racks?open=ome">Tạo thiết bị</a>'],
     k.expiring && [`${fmtInt(k.expiring)} chỗ giữ quá hạn hoặc sắp hết hạn`, navLink('dcim-holds', 'inline-link', 'Xem Giữ chỗ')],
     k.powerMissing && [`${fmtInt(k.powerMissing)} thiết bị trên tủ chưa rõ công suất`, navLink('assets-racks', 'inline-link', 'Khai công suất')],
     s.hwNone && [`${fmtInt(s.hwNone)} thiết bị chưa ghép bảo hành phần cứng với Opex`, navLink('dc-assets', 'inline-link', 'Mở Thiết bị')],
@@ -61,12 +61,12 @@ function dcimOverview(mount) {
       valueHtml: `${fmtInt(k.hwFaults)}<small>máy</small>`, subHtml: navLink('hardware', 'inline-link', 'Mở Máy chủ'), status: k.hwFaults ? { cls: d.hwWorst, text: UI_LEVELS[d.hwWorst][1] } : null },
   ]);
   const rackRows = watch.slice(0, 12).map(r => `<tr><td><a class="inline-link" href="${uiRackHref(r.id)}">${esc(r.name)}</a><span class="muted-sub">${esc(r.place)}</span></td>
-      <td>${uiLevelPill(r.level)}</td><td class="num">${fmtInt(r.usedU)} / ${fmtInt(r.uCount)}</td><td class="num">${r.pctPower == null ? '—' : `${fmtNum(r.pctPower, 1)} %`}</td>
-      <td>${r.hw.faults.length ? esc(r.hw.faults.map(f => `${f.name} ${f.uText}`).join(', ')) : '—'}</td></tr>`).join('');
+      <td data-label="Mức U / điện">${uiLevelPill(r.level)}</td><td class="num" data-label="U dùng">${fmtInt(r.usedU)} / ${fmtInt(r.uCount)}</td><td class="num" data-label="Công suất">${r.pctPower == null ? '—' : `${fmtNum(r.pctPower, 1)} %`}</td>
+      <td data-label="Máy lỗi phần cứng">${r.hw.faults.length ? `<div>${uiLevelPill(uiWorst('ok', ...r.hw.faults.map(f => f.level)))}<span class="muted-sub">${esc(r.hw.faults.map(f => `${f.name} ${f.uText}`).join(', '))}</span></div>` : '—'}</td></tr>`).join('');
   mount.innerHTML = `${verdict}${kpis}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Tủ cần chú ý</div>
       <p class="panel-sub">Tủ ở mức theo dõi trở lên (U, công suất) hoặc có máy lỗi phần cứng; tủ xấu nhất trước.</p>
-      ${rackRows ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Tủ</th><th>Mức U / điện</th><th class="num">U dùng</th><th class="num">Công suất</th><th>Máy lỗi phần cứng</th></tr></thead>
+      ${rackRows ? `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Tủ</th><th>Mức U / điện</th><th class="num">U dùng</th><th class="num">Công suất</th><th>Máy lỗi phần cứng</th></tr></thead>
         <tbody>${rackRows}</tbody></table></div>${watch.length > 12 ? `<p class="muted-sub">Còn ${fmtInt(watch.length - 12)} tủ — ${navLink('assets-racks', 'inline-link', 'xem Sơ đồ & tủ')}.</p>` : ''}`
         : uiEmpty('Không có tủ nào cần chú ý.')}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Việc cần làm</div>

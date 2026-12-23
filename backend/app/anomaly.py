@@ -23,7 +23,7 @@ from .backup.schedule import backup_day, night_label
 from .backup.service import is_leaf
 from .cmdb.models import vc_key
 from .data_access import latest_run_for_key
-from .inbox import MAX_PER_SOURCE, _entity_link, _event, _fact, _facts, _key, _num, item
+from .inbox import MAX_KEPT, _entity_link, _event, _fact, _facts, _key, _num, item
 from .models import AppSetting, BackupJob, CacheEntry, DatastoreState, StorageArrayState, VmSnapshot
 from .shared.levels import LEVEL_RANK
 from .timeutil import to_iso_utc, vn_to_utc
@@ -316,7 +316,7 @@ def maybe_scan(force: bool = False, now: Optional[dt.datetime] = None) -> Option
         if at and not force and now - at < RESCAN:
             return None
         found = scan(db, level, now)
-        _put(db, RESULT_KEY, {"sensitivity": level, "total": len(found), "items": found[:MAX_PER_SOURCE]}, now)
+        _put(db, RESULT_KEY, {"sensitivity": level, "total": len(found), "items": found[:MAX_KEPT]}, now)
         db.commit()
         return {"items": len(found), "bad": sum(i["level"] == "bad" for i in found)}
 

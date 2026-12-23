@@ -477,12 +477,12 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
     for s in storage_rows:
         if s["status"] in ("crit", "warn"):
             fl = s["fill"]
-            dtf = (f"; dự kiến chạm ngưỡng high-water sau ~{fl['daysToHwm']} ngày ({'/'.join(reversed(fl['dateHwm'].split('-')))}"
+            dtf = (f"; dự kiến chạm ngưỡng high-water sau ~{max(1, fl['daysToHwm'])} ngày ({'/'.join(reversed(fl['dateHwm'].split('-')))}"
                    f"{', ước tính từ catalog' if fl['source'] == 'catalog' else ''})") if fl["daysToHwm"] is not None else ""
             what = "đang DOWN" if s["state"] == "DOWN" else f"đã dùng {_fmt(s['usedPct'], 0)}% — {s['levelReason']}"
             findings.append({"key": f"{s['nbuKey']}|{s['name']}", **_finding("critical" if s["status"] == "crit" else "warning", "Storage", s["name"],
                                      f"Disk pool {s['name']} {what}",
-                                     f"Còn trống {s['freeTB']} TB{dtf}.",
+                                     f"Còn trống {_fmt(s['freeTB'], 2)} TB{dtf}.",
                                      "Rà soát retention, image hết hạn chưa dọn, chạy dọn dẹp (image cleanup) hoặc lập kế hoạch mở rộng dung lượng.")})
     for j in long_jobs[:10]:
         findings.append(_finding("warning", "Job", j["client"] or j["policy"], f"Job {j['jobId']} {j['kind'].lower()} ({j['ageHours']:.0f} giờ)",

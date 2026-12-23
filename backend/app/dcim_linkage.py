@@ -164,7 +164,7 @@ def build(db: Session, today: dt.date, spend_ok: bool) -> Dict[str, Any]:
         for rule in FINDING_ORDER:
             tips += [f"{f.code}: {f.title}" for k in sorted(keys) for f in open_f[k] if f.rule == rule]
         tips += ["Đặt vào tủ"] * (lk["rack"] == "no") + ["Chưa thấy ở vCenter / OME / storage"] * (lk["running"] == "no")
-        tips += ["Chưa thấy trong OME"] * (lk["ome"] == "no") + ["Không còn bảo hành"] * (lk["warranty"] == "no")
+        tips += ["Chưa thấy trong OME"] * (lk["ome"] == "no") + [{"expired": "Không còn bảo hành", "planned": "Bảo hành chưa bắt đầu"}.get(ev["hw"]["state"], "Chưa ghép bảo hành")] * (lk["warranty"] == "no")
         out_rows.append({"id": a.id, "name": a.device_id, "model": a.model, "brand": a.brand, "serial": a.serial, "qty": qty, "category": a.category,
                          "categoryLabel": labels.get(a.category, a.category), "site": site_code_of(a, sites, rack_site, by_name)[0],
                          "rack": rack_names.get(a.rack_id), "missingSerial": missing_serial, "links": lk, "owner": owners[a.id],

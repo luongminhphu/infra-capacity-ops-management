@@ -31,15 +31,29 @@ function apiError(status, detail, res, field) {
     429: 'Gửi quá nhiều yêu cầu. Đợi một phút rồi thử lại.',
   }[status] || (status >= 500 ? 'Máy chủ ICO gặp lỗi khi xử lý. Thử lại sau ít phút; lặp lại thì báo quản trị viên.' : `Yêu cầu không hợp lệ (${status}).`);
   const said = typeof detail === 'string' && !/^internal server error$/i.test(detail.trim()) ? detail.trim() : '';
+  const code = status < 500 ? '' : rid ? ` Mã yêu cầu: ${rid}.` : ` Mã lỗi: HTTP ${status} lúc ${new Date().toLocaleTimeString('vi-VN')}.`;      // answered by the proxy: no request id
   const text = !said ? why : status === 500 ? `${said.replace(/[.\s]+$/, '')}. Thử lại sau ít phút; lặp lại thì báo quản trị viên.` : said;
-  return new ApiError(status, status >= 500 && rid ? `${text} Mã yêu cầu: ${rid}.` : text, typeof field === 'string' ? field : undefined);
+  return new ApiError(status, text + code, typeof field === 'string' ? field : undefined);
 }
 
 /* One retry for a read (GET) that met a pod restarting during a deploy (network error, 502 / 504) or a busy pod (503 +
    Retry-After): it is safe to repeat, and the user sees the page instead of an error. Writes are never retried. */
 const API_RETRY_STATUS = new Set([502, 503, 504]);
 
+/* Whether the last call reached the server; a change is announced ("ico:net") so the top bar never shows old source counts as live. */
+let apiOnline = true;
+function apiNet(on) {
+  if (on === apiOnline) return;
+  apiOnline = on;
+  window.dispatchEvent(new Event('ico:net'));
+}
+
 async function apiFetch(url, init) {
+  try { const res = await apiFetchRetry(url, init); apiNet(true); return res; }
+  catch (err) { if (err.name !== 'AbortError') apiNet(false); throw err; }
+}
+
+async function apiFetchRetry(url, init) {
   const read = !init.method || init.method === 'GET';
   try {
     const res = await fetch(url, init);

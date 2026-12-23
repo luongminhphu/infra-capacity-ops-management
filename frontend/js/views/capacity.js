@@ -102,6 +102,9 @@ function renderClusterTable() {
   const tbody = $('#clusterTable tbody');
   const showStorage = !!appState.policy.includeStorage;
   $$('#clusterTable th.col-storage').forEach(th => th.classList.toggle('hidden', !showStorage));
+  $('#clusterTableSub').textContent = (showStorage ? 'Chi tiết capacity, usage và overcommit từng cluster; CPU / RAM / Storage theo % ngưỡng.'
+    : 'Chi tiết capacity, usage và overcommit từng cluster; CPU / RAM theo % ngưỡng overcommit. Storage không đánh giá (SAN dùng chung).')
+    + ' Vạch mảnh = 80 % (bắt đầu THEO DÕI), vạch đậm = 100 % (ngưỡng).';
   if (!rows.length) { tbody.innerHTML = `<tr><td colspan="11"><div class="empty-note">Chưa có dữ liệu cluster.</div></td></tr>`; return; }
 
   const ha = new Map(evaluateHaHeadroom().map(h => [clusterKey(h.vcenterKey, h.cluster), h]));
@@ -129,16 +132,16 @@ function renderClusterTable() {
   tbody.innerHTML = sorted.map(r => `
     <tr>
       <td><strong>${uiEntityLink('cluster', r.name, r.vcenterKey, false)}</strong>${r.label === r.name ? '' : `<span class="muted">${esc(r.label.slice(r.name.length))}</span>`}</td>
-      <td>${r.hosts}</td>
-      <td>${r.vms}</td>
-      <td>${barCellHtml(r.model.cpuPct)}</td>
-      <td>${barCellHtml(r.model.ramPct)}</td>
-      ${showStorage ? `<td>${barCellHtml(r.model.storagePct)}</td>` : ''}
-      <td class="mono">${fmtX(r.model.cpuOvercommit)}</td>
-      <td class="mono">${fmtX(r.model.ramOvercommit)}</td>
-      <td>${clusterN1Html(haOf(r))}</td>
-      <td>${clusterReclaimHtml(reclaimOf(r), showReclaimLink)}</td>
-      <td>${uiPill(r.overall.cls, r.overall.text)}${(h => h && h.eligible && !h.survives && uiWorst('crit', r.overall.cls) !== r.overall.cls ? '<span class="muted-sub">chưa tính mất 1 host</span>' : '')(haOf(r))}</td>
+      <td data-label="Host">${r.hosts}</td>
+      <td data-label="VM">${r.vms}</td>
+      <td data-label="CPU %">${barCellHtml(r.model.cpuPct)}</td>
+      <td data-label="RAM %">${barCellHtml(r.model.ramPct)}</td>
+      ${showStorage ? `<td data-label="Storage %">${barCellHtml(r.model.storagePct)}</td>` : ''}
+      <td class="mono" data-label="CPU overcommit">${fmtX(r.model.cpuOvercommit)}</td>
+      <td class="mono" data-label="RAM overcommit">${fmtX(r.model.ramOvercommit)}</td>
+      <td data-label="Mất 1 host (N+1)">${clusterN1Html(haOf(r))}</td>
+      <td data-label="Thu hồi được">${clusterReclaimHtml(reclaimOf(r), showReclaimLink)}</td>
+      <td data-label="Trạng thái"><span>${uiPill(r.overall.cls, r.overall.text)}${(h => h && h.eligible && !h.survives && uiWorst('crit', r.overall.cls) !== r.overall.cls ? '<span class="muted-sub">chưa tính mất 1 host</span>' : '')(haOf(r))}</span></td>
     </tr>
   `).join('');
 }
@@ -155,14 +158,14 @@ function clusterN1Html(h) {
 function clusterReclaimHtml(x, link) {
   const text = x && [[x.vms, 'VM'], [x.vcpu, 'vCPU'], [Math.round(x.ramGB), 'GB']].filter(([n]) => n > 0).map(([n, u]) => `${fmtInt(n)} ${u}`).join(' · ');
   if (!text) return '—';
-  return link ? `<button class="link-btn" type="button" data-nav-link="systems-reclaim">${esc(text)}</button>` : esc(text);
+  const html = text.split(' · ').map(p => `<span class="nowrap">${esc(p)}</span>`).join(' · ');      // wraps between figures only
+  return link ? `<button class="link-btn" type="button" data-nav-link="systems-reclaim">${html}</button>` : `<span>${html}</span>`;
 }
 
 function SEVERITY_RANK(cls) { return { crit:0, bad:1, warn:2, ok:3, na:4 }[cls] ?? 5; }
 
 function renderDashboardCharts() {
   const colors = chartPalette();
-  const clusterRows = buildClusterRows();
   const hostRows = buildHostRows().sort((a,b) => Math.max(b.cpuPct||0,b.ramPct||0) - Math.max(a.cpuPct||0,a.ramPct||0)).slice(0, 10);
   const dsRows = buildDatastoreRows().slice(0, 10);
 
@@ -172,17 +175,6 @@ function renderDashboardCharts() {
   const dsGrid = $('#datastoreChartGrid');
   if (dsCard) dsCard.classList.toggle('hidden', !showStorage);
   if (dsGrid) dsGrid.classList.toggle('storage-off', !showStorage);
-  const utilSub = $('#clusterUtilSub');
-  if (utilSub) utilSub.textContent = showStorage ? 'CPU / RAM / Storage theo % ngưỡng của từng cluster.' : 'CPU / RAM theo % ngưỡng overcommit của từng cluster. Storage không đánh giá (SAN dùng chung).';
-
-  // Cluster utilization as small multiples (one cell per cluster, CPU / RAM / Storage bullets) —
-  // same numbers as the cluster table; replaces a grouped bar chart that hid the 80 / 100 % limits.
-  const haRows = evaluateHaHeadroom();
-  $('#clusterUtilSm').innerHTML = uiSmallMultiples(clusterRows.map((c, i) => ({
-    name: c.label, status: c.overall, sub: `${c.hosts} host · ${c.vms} VM${haRows[i].eligible ? (haRows[i].survives ? ' · giữ N+1' : ' · mất N+1') : ''}`,
-    metrics: [{ label: 'CPU', pct: c.model.cpuPct }, { label: 'RAM', pct: c.model.ramPct },
-      ...(showStorage ? [{ label: 'Storage', pct: c.model.storagePct }] : [])] })), { empty: 'Chưa có dữ liệu cluster.' });
-
   const series = colors.series;
   // ≤ 480 px: the list below replaces the canvas (long host names do not fit a bar chart that narrow)
   const wrap = $('#chartHostUtil').parentElement;

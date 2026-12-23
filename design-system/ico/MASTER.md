@@ -182,6 +182,9 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
      `.hm-open` và `#spDialog.ui-sheet-dlg`; thanh hành động sát mép, không viền thừa bên dưới.
   6. Khung chi tiết: đầu → mô tả / số liệu → hành động / liên kết đi tiếp → **việc cần làm** → bằng chứng / lịch sử; mục không áp dụng thì ẩn. Mọi đối tượng nhắc tới
      (VM, host, datastore, mã Opex / Capex / hợp đồng) là liên kết, VM kèm IP (quy tắc 9).
+- **Một kiểu gập / mở** (critique 23/12/2026, H4): mọi `details > summary` dùng chung mũi tên chữ V ở `marks.css` (xuống = đóng, lên = mở); không thêm dấu riêng (▸, +, marker mặc định) ở từng trang.
+  Mỗi trang một khối kết luận; cùng một số liệu không xuất hiện hai dạng (thẻ + bảng) trên một trang. Lỗi form luôn có câu tóm tắt ở đầu form (`uiFormSum`).
+  Mất kết nối máy chủ thì chip nguồn dữ liệu đổi thành “Mất kết nối máy chủ, thử lại”; thẻ lỗi 5xx luôn có mã để báo.
 - **Thanh phạm vi chỉ hiện ở tab dùng nó** (`routes.js` `scope`; Sizing giữ phạm vi vCenter vì kiểm hấp thụ vào cluster hiện có), không thêm nút “Phạm vi báo cáo” thứ hai trong form: mọi tab của một trang dùng chung một thanh. Form giả định dài là lưới nhiều cột (`auto-fill minmax(220px,1fr)`, 1 cột ở 390 px), nhóm nâng cao là `details` thu gọn. Nguồn: critique Impeccable 11 (Quy hoạch capacity, H4 / H8).
 - Phạm vi (vCenter / cluster / host) trên điện thoại (< 640 px) gom sau nút “Phạm vi: …” (`aria-expanded`). Nguồn: §7 “không
   quá 3 select hiện cùng lúc”; vòng 2 PR8.

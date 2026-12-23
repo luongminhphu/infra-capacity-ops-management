@@ -222,7 +222,7 @@ def test_ensure_schema_adds_ai_runs_cost_column(app_):  # noqa: F811
 def test_inbox_cap_only_limits_what_people_see(monkeypatch):
     """Audit: the 60-per-source cap of the Inbox made items past #60 look cleared to Discord and the event store."""
     from app import inbox
-    many = [inbox.item("datastore", "bad", f"ds|{i}", f"Datastore {i:03d}") for i in range(75)]
+    many = [inbox.item("datastore", "bad", f"ds|{i}", f"Datastore {i:03d}") for i in range(inbox.MAX_KEPT + 15)]
     monkeypatch.setattr(inbox, "PROVIDERS", [("datastore", lambda db: many, False)])
     db = SessionLocal()
     try:
@@ -231,7 +231,7 @@ def test_inbox_cap_only_limits_what_people_see(monkeypatch):
     finally:
         db.close()
         inbox.invalidate()
-    assert len(full) == 75 and len(shown) == inbox.MAX_PER_SOURCE
+    assert len(full) == inbox.MAX_KEPT + 15 and len(shown) == inbox.MAX_KEPT
 
 
 def test_flapping_alert_per_channel_and_not_for_old_incidents(db, monkeypatch):

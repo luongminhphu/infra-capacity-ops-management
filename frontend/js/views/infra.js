@@ -282,18 +282,18 @@ function infraDatastores(rows) {
 function infraSnapshots(rows) {
   const list = INFRA_LISTS.snapshots(rows);
   if (!rows.length) return uiEmpty('Không VM nào đang có snapshot.');
-  return `<div class="table-scroll" role="region" tabindex="0" aria-label="Snapshot VM"><table class="data-table infra-table">
+  return `<div class="table-scroll" role="region" tabindex="0" aria-label="Snapshot VM"><table class="data-table infra-table table-stack">
     <caption class="sr-only">VM đang có snapshot</caption>
     <thead><tr><th>Trạng thái</th><th>VM</th><th>IP</th><th>Cluster · host</th><th class="num">Số snapshot</th><th class="num">Cũ nhất (ngày)</th><th class="num">Dữ liệu (GB)</th><th>Snapshot</th></tr></thead>
     <tbody>${list.map(s => `<tr>
       <td class="infra-st">${infraPill(s)}${s.reasons.length ? `<span class="muted-sub">${esc(s.reasons.join(' · '))}</span>` : ''}</td>
       <td>${typeof uiEntityLink === 'function' ? uiEntityLink('vm', s.vm, s.vcenterKey) : esc(s.vm)}<span class="muted-sub">${esc(s.vcenterKey)}</span></td>
-      <td class="mono">${esc(s.ip || '—')}</td>
-      <td>${uiEntityLink('cluster', s.cluster, s.vcenterKey, false)}<span class="muted-sub">${esc(s.host || '—')}</span></td>
-      <td class="num">${fmtInt(s.count)}</td>
-      <td class="num">${s.ageDays === null ? '—' : fmtNum(s.ageDays, 1)}<span class="muted-sub">${uiDateTime(s.oldestAt, 'short')}</span></td>
-      <td class="num">${s.sizeGB === null ? '—' : fmtNum(s.sizeGB, 1)}</td>
-      <td class="wrap">${s.items.slice(0, 3).map(i => esc(i.name)).join('<br>')}${s.items.length > 3 ? `<span class="muted-sub">+${s.items.length - 3} snapshot</span>` : ''}
+      <td class="mono" data-label="IP">${esc(s.ip || '—')}</td>
+      <td data-label="Cluster · host">${uiEntityLink('cluster', s.cluster, s.vcenterKey, false)}<span class="muted-sub">${esc(s.host || '—')}</span></td>
+      <td class="num" data-label="Số snapshot">${fmtInt(s.count)}</td>
+      <td class="num" data-label="Cũ nhất (ngày)">${s.ageDays === null ? '—' : fmtNum(s.ageDays, 1)}<span class="muted-sub">${uiDateTime(s.oldestAt, 'short')}</span></td>
+      <td class="num" data-label="Dữ liệu (GB)">${s.sizeGB === null ? '—' : fmtNum(s.sizeGB, 1)}</td>
+      <td class="wrap" data-label="Snapshot">${s.items.slice(0, 3).map(i => esc(i.name)).join('<br>')}${s.items.length > 3 ? `<span class="muted-sub">+${s.items.length - 3} snapshot</span>` : ''}
         ${s.backupLike ? uiTag('Snapshot của phần mềm backup') : ''}</td></tr>`).join('')
       || uiNoMatchRow(8, rows.length, 'data-infra-clear', 'VM')}</tbody></table></div>
     <p class="muted-sub">“Snapshot của phần mềm backup”: tạo tạm khi backup, thường tự xoá sau job. Ngưỡng: tồn ≥ 24 giờ THEO DÕI · ≥ 3 ngày CẢNH BÁO · ≥ 7 ngày hoặc ≥ 200 GB VƯỢT NGƯỠNG · chuỗi ≥ 3 snapshot CẢNH BÁO.

@@ -124,9 +124,9 @@ def test_world_numbers(db):  # noqa: F811
     rows = _by_name(d)
     assert set(rows) == {"arr", "nosn", "lot"}                                       # decommissioned + component never count
     arr, nosn, lot = rows["arr"], rows["nosn"], rows["lot"]
-    assert arr["links"]["running"] == "yes" and arr["suggestions"] == ["Đặt vào tủ", "Không còn bảo hành"]       # controller serial of the child
+    assert arr["links"]["running"] == "yes" and arr["suggestions"] == ["Đặt vào tủ", "Chưa ghép bảo hành"]       # controller serial of the child
     assert nosn["missingSerial"] and nosn["suggestions"][0] == "Bổ sung serial" and nosn["links"]["running"] == "no"
-    assert nosn["links"]["ome"] == "no" and nosn["suggestions"][-2:] == ["Chưa thấy trong OME", "Không còn bảo hành"]   # Dell server, one unit, no serial
+    assert nosn["links"]["ome"] == "no" and nosn["suggestions"][-2:] == ["Chưa thấy trong OME", "Chưa ghép bảo hành"]   # Dell server, one unit, no serial
     assert not lot["missingSerial"] and lot["links"]["warranty"] == "na" and lot["links"]["rack"] == "no"
 
 
@@ -240,7 +240,7 @@ def test_findings_suggestions_s02_ignored_and_s01(db):  # noqa: F811
     _si(db, "CTLX1", "storage_controller", "storage", label="ct1", model="FA-C")
     db.commit()
     d = dcim_linkage.build(db, TODAY, False)
-    assert _by_name(d)["arr"]["suggestions"] == ["S03-AAA: Đã thanh lý", "S04-AAA: Lệch model", "Đặt vào tủ", "Không còn bảo hành"]
+    assert _by_name(d)["arr"]["suggestions"] == ["S03-AAA: Đã thanh lý", "S04-AAA: Lệch model", "Đặt vào tủ", "Chưa ghép bảo hành"]
     assert [(u["serial"], u["name"], u["model"], u["hint"]) for u in d["unregistered"]] == [
         ("CTLX1", "ct1", "FA-C", "Thêm làm thành phần của mảng"), ("NEWX1", "esx-x", "PowerEdge R650", "Thêm vào danh mục thiết bị")]
     assert d["s01Enabled"]
