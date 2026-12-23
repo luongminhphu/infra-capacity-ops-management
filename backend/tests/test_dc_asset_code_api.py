@@ -94,9 +94,12 @@ def test_apply_suggestions(app_, admin, clean):  # noqa: F811
     db.add(DcAsset(asset_key="tag:S", device_id="s", category="server", qty=1))
     db.commit()
     db.close()
-    assert admin.post(f"{B}/kinds/apply-suggestions", json={"dryRun": True}).json()["items"][0]["kind"] == "SR"
+    row = admin.get(f"{B}/suggestions").json()["items"][0]
+    assert (row["field"], row["new"]) == ("kind", "SR")
+    body = {"items": [{k: row[k] for k in ("id", "field", "old", "new")}]}
+    assert admin.post(f"{B}/suggestions/apply", json={**body, "dryRun": True}).json()["count"] == 1
     assert SessionLocal().query(DcAsset).one().kind is None
-    assert admin.post(f"{B}/kinds/apply-suggestions", json={"dryRun": False}).json() == {"updated": 1}
+    assert admin.post(f"{B}/suggestions/apply", json={**body, "dryRun": False}).json()["updated"] == 1
     assert SessionLocal().query(DcAsset).one().kind == "SR"
 
 

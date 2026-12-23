@@ -13,6 +13,7 @@ from app.spend.models import OpexAsset, OpexItem, SpendCategory, SpendVendor
 from test_spend_opex import _login, admin, app_  # noqa: F401  (fixtures)
 
 TODAY = dt.date(2026, 6, 15)
+S = "/api/assets/dc/suggestions"
 NAMES = ("Dell VN", "Cisco VN", "Lic Co")
 
 
@@ -85,6 +86,10 @@ def world(app_):  # noqa: F811
     db.close()
 
 
+def _vendor_rows(client):
+    return [i for i in client.get(S).json()["items"] if i["field"] == "vendorId"]
+
+
 def _ids(db):
     return {a.device_id: a.id for a in db.query(DcAsset)}
 
@@ -106,19 +111,21 @@ def test_suggestions_and_apply(world, admin):
     got = {a.device_id: vid for a, vid in dc_assets.vendor_suggestions(db, TODAY)}
     assert got == {"a1": v["Dell VN"].id, "a6": v["Lic Co"].id}          # not a8 (removed), c1 (component), h1 (has vendor)
     ids = _ids(db)
-    r = admin.post("/api/assets/dc/vendors/apply-suggestions", json={}).json()
-    assert r["total"] == 2 and {i["deviceId"] for i in r["items"]} == {"a1", "a6"}
-    assert {i["vendorName"] for i in r["items"]} == {"Dell VN", "Lic Co"}
+    items = _vendor_rows(admin)
+    assert {i["deviceId"] for i in items} == {"a1", "a6"} and {i["newText"] for i in items} == {"Dell VN", "Lic Co"}
+    body = {"items": [{k: i[k] for k in ("id", "field", "old", "new")} for i in items]}
+    assert admin.post(f"{S}/apply", json=body).json()["count"] == 2        # dry run by default
     db.expire_all()
     assert db.get(DcAsset, ids["a1"]).vendor_id is None                  # dry run wrote nothing
-    assert admin.post("/api/assets/dc/vendors/apply-suggestions", json={"dryRun": False}).json() == {"updated": 2}
+    assert admin.post(f"{S}/apply", json={**body, "dryRun": False}).json()["updated"] == 2
     db.expire_all()
     assert db.get(DcAsset, ids["a1"]).vendor_id == v["Dell VN"].id and db.get(DcAsset, ids["a1"]).updated_by == "admin"
     assert db.get(DcAsset, ids["a6"]).vendor_id == v["Lic Co"].id and db.get(DcAsset, ids["h1"]).vendor_id == v["Lic Co"].id
     assert db.get(DcAsset, rem.id).vendor_id is None and db.get(DcAsset, comp.id).vendor_id is None
-    d = json.loads(db.query(AuditLog).filter_by(action="dc_assets.vendor_apply").one().detail)
-    assert d["count"] == 2 and d["pairs"] == {str(ids["a1"]): v["Dell VN"].id, str(ids["a6"]): v["Lic Co"].id}
-    assert admin.post("/api/assets/dc/vendors/apply-suggestions", json={"dryRun": False}).json() == {"updated": 0}   # never overwrites
+    d = json.loads(db.query(AuditLog).filter_by(action="dc_assets.suggest_apply").one().detail)
+    assert sorted(d["items"]) == sorted([[ids["a1"], "vendorId", None, v["Dell VN"].id], [ids["a6"], "vendorId", None, v["Lic Co"].id]])
+    assert _vendor_rows(admin) == []                                     # never overwrites
+    assert admin.post(f"{S}/apply", json={**body, "dryRun": False}).status_code == 409
 
 
 def test_save_validation_and_keep(world, admin):
@@ -172,7 +179,8 @@ def test_spend_off_blocks_writes(world, admin):
         assert admin.put(f"/api/assets/dc/{a.id}", json={**body, "vendorId": v["Dell VN"].id}).status_code == 403
         assert admin.put(f"/api/assets/dc/{a.id}", json={**body, "env": "UAT"}).status_code == 200      # no key: fine
         assert admin.post("/api/assets/dc/bulk-update", json={"ids": [a.id], "fields": {"vendorId": 1}}).status_code == 403
-        assert admin.post("/api/assets/dc/vendors/apply-suggestions", json={}).status_code == 403
+        item = {"id": a.id, "field": "vendorId", "old": None, "new": v["Dell VN"].id}
+        assert admin.post(f"{S}/apply", json={"items": [item]}).status_code == 403
         it = admin.get("/api/assets/dc").json()["items"][0]
         assert "vendorName" not in it and "suggestedVendor" not in it
     finally:
