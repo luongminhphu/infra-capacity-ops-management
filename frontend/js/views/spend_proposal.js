@@ -42,7 +42,8 @@ function ppRender() {
       <span class="hm-lv lv-${esc(tone)}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(p.subject)}</span>
       <span class="sp-li-r"><b>${esc(label)}</b>${esc(spTime(p.updatedAt))}</span>
-      <span class="sp-li-m">${esc(p.code)} · Mẫu ${esc(p.kind)}${link ? ` · ${esc(link)}` : ''}${p.quoteCode ? ` · So sánh ${esc(p.quoteCode)}` : ''} · ${p.hasFile ? (p.aiProvider === 'anthropic' ? 'AI soạn' : 'Điền theo mẫu') : 'Chưa soạn file'}</span>
+      <span class="sp-li-m">${esc(p.code)} · Mẫu ${esc(p.kind)}${link ? ` · ${esc(link)}` : ''}</span>
+      <span class="sp-li-s">${p.hasFile ? (p.aiProvider === 'anthropic' ? 'AI soạn' : 'Điền theo mẫu') : 'Chưa soạn file'}${p.quoteCode ? ` · So sánh ${esc(p.quoteCode)}` : ''}</span>
       <span class="sr-only">${esc(label)}</span></li>`;
   };
   const groups = Object.keys(PP_STATUS).map(k => {
@@ -140,7 +141,7 @@ async function ppOpenCreate(prefill) {
       <label class="field sp-span2"><span>Về việc</span><input required name="subject" maxlength="255" value="${esc(pre.subject || '')}" placeholder="Vd: Gia hạn bảo hành 04 máy chủ Dell R750 cụm PROD năm 2027"></label>
       <label class="field"><span>Đề xuất bởi</span><input name="department" maxlength="128" value="${esc(spState.meta.settings.proposalDepartment || '')}"></label>
       <label class="field"><span>Gắn với</span><select required name="linkKind" id="ppLinkKind">${uiOption('opex', 'Khoản Opex', linkKind)}${uiOption('capex', 'Dự án Capex', linkKind)}</select></label>
-      <label class="field sp-span2 pp-opex"><span>Khoản Opex (giữ Ctrl / ⌘ để chọn nhiều)</span><select name="opexCodes" multiple size="6">${opex.map(o => `<option value="${esc(o.code)}"${(pre.opexCodes || []).includes(o.code) ? ' selected' : ''}>${esc(o.code)} — ${esc(o.title)} (${esc(spMoney(o.amountGross))})</option>`).join('')}</select></label>
+      <div class="sp-span2 pp-opex">${spCheckList('opexCodes', 'Khoản Opex', opex.map(o => ({ value: o.code, label: `${o.code} — ${o.title}`, amount: o.amountGross })), pre.opexCodes || [])}</div>
       <label class="field sp-span2 pp-capex"><span>Dự án Capex</span><select name="capexCode">${uiOption('', '— Chọn —', pre.capexCode || '')}${capexList.map(c => uiOption(c.code, `${c.code} — ${c.name}`, pre.capexCode)).join('')}</select></label>
       <label class="field sp-span2"><span>Bối cảnh, lý do, phương án đã cân nhắc (AI dùng để viết)</span><textarea name="contextNote" rows="5" maxlength="8000" placeholder="Vd: thiết bị hết bảo hành 31/12/2026, đang chạy hệ thống giao dịch; đã hỏi giá 2 nhà cung cấp…"></textarea></label>
     </div>
@@ -148,6 +149,7 @@ async function ppOpenCreate(prefill) {
   uiPanelDialog('Soạn tờ trình', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="ppCreate" data-validate>Tạo</button>`);
   const form = $('#ppForm');
+  spCheckBind(form);
   const sync = () => {
     const k = form.linkKind.value;
     form.querySelector('.pp-opex').classList.toggle('hidden', k !== 'opex');
@@ -159,7 +161,7 @@ async function ppOpenCreate(prefill) {
     const payload = { kind: form.kind.value, templateId: Number(form.templateId.value) || null, subject: form.subject.value.trim(),
       department: form.department.value.trim(), contextNote: form.contextNote.value };
     if (form.linkKind.value === 'capex') payload.capexCode = form.capexCode.value;
-    else payload.opexCodes = Array.from(form.opexCodes.selectedOptions).map(o => o.value);
+    else payload.opexCodes = spCheckValues(form, 'opexCodes');
     try { const p = await api.spendProposals.createProposal({ body: payload }); $('#spDialog').close(); ppState.selected = p.code; await ppRefresh(); ppOpenDetail(p.code); }
     catch (err) { spMsg(err.message); }
   });
@@ -190,7 +192,10 @@ async function ppOpenImport(prefill) {
     fd.set('file', f);
     ['opexCodes', 'capexCode'].forEach(k => { if (!String(fd.get(k) || '').trim()) fd.delete(k); });
     try { const p = await api.spendProposals.importApproved({ body: fd }); $('#spDialog').close(); ppState.selected = p.code; await ppRefresh(); ppOpenDetail(p.code, 'Đã nhập tờ trình đã duyệt.'); }
-    catch (err) { spMsg(err.message); }
+    catch (err) {      // the server names the unknown code, not the field: put it on its box
+      if (/dự án Capex/i.test(err.message)) err.field = 'capexCode';
+      spMsg(err, false, null, { form });
+    }
   });
 }
 

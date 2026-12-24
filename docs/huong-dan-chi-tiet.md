@@ -2917,6 +2917,8 @@ khoản Opex hoặc một dự án Capex; các đợt thanh toán thuộc hợp 
   xem lại.
 - **Duyệt và áp dụng:**
   - Gửi duyệt → Duyệt (quyền Duyệt). Người duyệt thấy việc này trong Inbox.
+  - Bấm **Gửi duyệt** hiện trước: tổng sau VAT, số dòng, số dòng bị loại, các dòng thiết bị chưa có giá (vẫn gửi được). Bỏ tích
+    một dòng không cần lý do; dòng giữ nguyên chỗ tới khi mở lại trang, thông báo nêu tổng mới và có **Hoàn tác**.
   - Sau khi duyệt, có thể *Tạo Opex / Capex từ đề xuất mới*: tạo Opex *Dự kiến* / Capex *Nháp* (dòng *Thay thế thiết
     bị* thành dự án Capex nháp, mô tả gồm danh sách thiết bị). Dòng chưa có nhà cung cấp vẫn được tạo (Opex Dự kiến chưa cần
     nhà cung cấp).
@@ -3055,11 +3057,10 @@ tờ trình PDF, Excel BOM và Word.
   - **Phiếu đánh giá NCC** theo mẫu EVALUATION FORM: khung tiêu chuẩn 70% (6 tiêu chí cố định tỷ trọng), khung mở rộng
     30% (2–4 tiêu chí, mặc định theo khối), điểm 1–10, Total và xếp loại ≥ 8 A / ≥ 7 B / ≥ 6 C / Không đạt; gợi ý điểm
     *Giá thành* từ báo giá. Xuất Excel cùng bố cục, Total và Loại đánh giá là công thức.
-  - **Gợi ý điểm, ưu tiên giá**: ô chưa chấm được điền sẵn (in nghiêng) — tiêu chí *Giá thành* theo giá (Tổng NCC ghi:
-    rẻ nhất 10, mỗi 5% cao hơn trừ 1), mọi tiêu chí khác **10**; tiêu chí mới thêm cũng mặc định 10. *Kết luận* trống thì
-    điền sẵn “Đề xuất chọn <NCC giá thấp nhất> — giá thấp nhất … đ (NCC khác +x%)”. Tổng điểm / Loại đánh giá tính lại
-    ngay khi sửa. Mọi ô sửa được; chỉ lưu khi bấm **Lưu đánh giá**. **Gợi ý lại theo giá** điền lại hàng Giá thành và câu
-    kết luận theo giá hiện tại (vd sau khi đọc lại báo giá), giữ nguyên điểm các tiêu chí khác.
+  - **Gợi ý điểm theo giá**: chỉ hàng *Giá thành* được điền sẵn (in nghiêng, theo Tổng NCC ghi: rẻ nhất 10, mỗi 5% cao
+    hơn trừ 1). Tiêu chí khác để trống cho người chấm; chấm đủ mọi ô của một NCC mới có Tổng điểm / Loại đánh giá. *Kết
+    luận* để trống; **Gợi ý lại theo giá** điền lại hàng Giá thành và câu “Đề xuất chọn …” theo giá hiện tại. Mọi ô sửa
+    được; chỉ lưu khi bấm **Lưu đánh giá**.
   - **Chọn NCC** (quyền Duyệt): chỉ báo giá đã kiểm tra; ít hơn số báo giá tối thiểu thì phải ghi lý do; kết luận mặc
     định “Đề xuất chọn <tên viết tắt>”. Mở lại được để sửa. Mọi thao tác ghi nhật ký kiểm toán.
 
@@ -3154,6 +3155,12 @@ tờ trình PDF, Excel BOM và Word.
     - bảng so sánh NCC (trước / sau VAT, chênh giá, điểm, xếp loại), tiêu chí đánh giá, lý do lựa chọn;
     - tóm tắt khác biệt (nếu đã chạy);
     - so sánh lịch sử cải tạo (nếu gói gắn dự án cải tạo).
+
+**Thao tác chung các trang Tài chính**: trạng thái dùng từ tài chính (Quá hạn, Sắp đến hạn…), không dùng 4 mức hạ tầng; ô tìm
+kiếm không được nhớ giữa các phiên (các bộ lọc khác vẫn nhớ); lưu khoản mới mà bộ lọc đang ẩn thì có thông báo kèm **Xoá lọc**;
+chọn khoản Opex cho tờ trình bằng danh sách tích có ô tìm và tổng đang chọn. Trang Đợt thanh toán: ghi nhận xong vẫn đứng ở đợt
+vừa ghi; từ hai đợt đã nộp chứng từ, quyền Duyệt có **Ghi nhận nhiều đợt** (một ngày chung, mỗi đợt vẫn kiểm chứng từ riêng).
+Tổng quan nêu số khoản cần quyết định (hết hạn trong 90 ngày, gồm Dự kiến) và số tiền.
 
 ### Wizard theo dòng ngân sách và nhập dữ liệu cũ (Ngân sách → Opex / Capex)
 
