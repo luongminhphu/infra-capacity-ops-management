@@ -1214,8 +1214,6 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .chart-table .ui-tl-table thead th:not(:first-child) { text-align: left; }
 
 /* Cấu hình: object repeated under the rule on phones, where the Đối tượng column is scrolled away */
-.cfg-obj-m{display:none;}
-@media (max-width:639px){.cfg-obj-m{display:block;font-size:var(--fs-body-sm);color:var(--text-secondary);}}
 
 /* Nhu cầu hạ tầng: bảng dự án năm sau vừa khung 1440 px (không cuộn ngang), tiêu đề mục con cách bảng trên */
 .itsm-proj{table-layout:fixed;min-width:760px;}
@@ -2173,3 +2171,45 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 .as-fold>summary{cursor:pointer;min-height:32px;display:list-item;}
 .as-fold:not([open]){align-self:start;}
 .as-grid .link-btn,#assetSummaryMount .kpi-strip .link-btn{display:inline-block;min-width:24px;min-height:24px;line-height:24px;}
+
+/* UI9-4 Sự cố & thay đổi */
+#mwCiF{grid-column:span 2;}
+@media (max-width:640px){#mwCiF{grid-column:auto;}}
+/* Rollout: the plan detail takes the full width (five columns per wave do not fit beside the list) and scrolls with the page. */
+@media (min-width:1024px){
+  #rolloutMount .hm-split.cp-split{grid-template-columns:minmax(0,1fr);min-height:0;}
+  #rolloutMount .hm-split .hm-list{max-height:240px;border-right:0;border-bottom:1px solid var(--border);}
+  #rolloutMount .hm-split .hm-detail{max-height:none;overflow:visible;}
+}
+#rolloutMount .ro-grid tbody th{width:150px;max-width:180px;overflow-wrap:break-word;}
+.ro-stats{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-4);margin:var(--space-3) 0;}
+.ro-wave-d{margin-top:var(--space-2);border-top:1px solid var(--border-subtle);}
+.ro-wave-d>summary{cursor:pointer;min-height:var(--control-h-md);padding-top:var(--space-2);}
+.ro-wave-d>summary .muted-sub{display:inline;white-space:normal;}
+.ro-wave-ops{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;}
+.ro-wave-ops select{width:auto;}
+.ro-ops{flex-wrap:wrap;flex-direction:row;align-items:center;}
+.ro-ops select{width:auto;}
+.inc-filters .inc-find{flex:0 1 220px;min-width:160px;margin:0;}
+.chg-filters>summary{display:none;}
+@media (max-width:640px){.chg-filters>summary{display:list-item;cursor:pointer;min-height:var(--control-h-md);padding-top:var(--space-2);}}
+.ro-wave-d .data-table :is(th,td){white-space:normal;vertical-align:top;}
+.ro-wave-d .data-table td:nth-child(4){min-width:96px;}
+.ro-wave-d .pc-reason{flex-wrap:wrap;}
+/* Hệ thống & Owner / Bảo mật: chọn cả trang khi bảng thành thẻ (thead ẩn), khu lọc gập trong thanh công cụ, "Cách sửa". */
+.sel-all-ph{display:none;}
+.panel-toolbar>.ui-listbar-more[open]{flex:1 1 100%;}
+.cfg-fix summary{cursor:pointer;font-size:var(--fs-body-sm);color:var(--text-brand);min-height:var(--control-h-sm);display:flex;align-items:center;}
+.cfg-fix p{margin:0 0 var(--space-2);max-width:65ch;font-size:var(--fs-body-sm);white-space:normal;}
+.cfg-table .cfg-pick,.va-pick{width:36px;}
+@media (max-width:640px){
+  .sel-all-ph{display:flex;}
+  .table-stack td.cfg-pick,.table-stack td.va-pick,.table-stack td.ag-pick,.table-stack td.dc-pick{width:auto;justify-content:flex-start;}
+  .ag-chip-ok,.ag-card .ag-desc,.ag-rev,.ag-legend{display:none;}
+  .ag-table td.ag-vm{position:static;border-right:0;}
+  .ag-table td.ag-c{display:flex;flex-wrap:wrap;justify-content:space-between;text-align:right;min-width:0;}
+  .ag-table .ag-sub{max-width:none;flex:1 0 100%;margin:0;}
+  .ag-table td[data-label],#viewVcaccess .table-stack td[data-label]{flex-wrap:wrap;justify-content:flex-end;}
+  .ag-table td[data-label]::before,#viewVcaccess .table-stack td[data-label]::before{margin-right:auto;}
+}
+#sbPriceForm{margin-top:var(--space-3);}
