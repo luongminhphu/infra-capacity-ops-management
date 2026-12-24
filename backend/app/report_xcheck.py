@@ -22,11 +22,11 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     lv = fd["levels"]
     worst = next((x for x in ("crit", "bad", "warn") if lv.get(x)), "ok")
     headline = (f"{_vn(k['devices'])} thiết bị, {_vn(k['running'])} đang chạy; "
-                f"{'—' if k['completePct'] is None else _vn(k['completePct'])} % đủ 3 mảnh (đang chạy + sổ thiết bị + bảo hành); "
+                f"{'—' if k['completePct'] is None else _vn(k['completePct'])} % đủ dữ liệu 3 nguồn (đang chạy + sổ thiết bị + bảo hành); "
                 f"{_vn(fd['total'])} phát hiện đang mở ({_vn(lv.get('crit', 0))} VƯỢT NGƯỠNG, {_vn(lv.get('bad', 0))} CẢNH BÁO).")
     tiles = stat_tiles_html([
         {"label": "Thiết bị", "value": _vn(k["devices"]), "sub": f"{_vn(k['running'])} đang chạy", "cls": "na"},
-        {"label": "Đủ 3 mảnh", "value": "—" if k["completePct"] is None else f"{_vn(k['completePct'])} %", "sub": "chạy + sổ + bảo hành", "cls": "na"},
+        {"label": "Đủ 3 nguồn", "value": "—" if k["completePct"] is None else f"{_vn(k['completePct'])} %", "sub": "chạy + sổ + bảo hành", "cls": "na"},
         {"label": "Phát hiện mở", "value": _vn(fd["total"]), "sub": f"{_vn(lv.get('crit', 0))} vượt ngưỡng", "cls": worst},
         {"label": "IP trùng", "value": _vn(k["ipConflicts"]), "sub": "quy tắc I01", "cls": "bad" if k["ipConflicts"] else "ok"}])
     sec1 = _table(["Quy tắc", "Tên", "Số phát hiện"], [[esc(r["rule"]), esc(r["label"]), _vn(r["count"])] for r in fd["rules"]], (2,)) \

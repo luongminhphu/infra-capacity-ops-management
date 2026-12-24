@@ -40,7 +40,7 @@ def vm_rows(d: Dict[str, Any]) -> List[List[Any]]:
              v["backup"]["label"] if v.get("backup") else "—"] for v in d["vms"]]
 
 
-VM_HEAD = ["Tên VM", "IP", "Hệ thống", "Host", "Datastore", "Nguồn", "Backup"]
+VM_HEAD = ["Tên VM", "IP", "Hệ thống", "Host", "Datastore", "Bật / tắt", "Backup"]
 
 
 def _cap_line(c: Dict[str, Any]) -> str:

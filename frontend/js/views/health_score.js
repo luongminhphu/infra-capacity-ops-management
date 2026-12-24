@@ -25,6 +25,7 @@ async function renderHealthScores() {
   const mount = $('#execScoreMount');
   if (!mount) return;
   mount.innerHTML = uiLoading();
+  hsState.error = false; hsVerdictNote();      // the verdict waits (or retries) with the table
   let d;
   try { d = await api.healthScore.report({ cache: { onFresh: apiFreshRedraw(mount, renderHealthScores) } }); } catch (err) { mount.innerHTML = uiError(err.message); hsState.error = true; hsVerdictNote(); return; }
   hsState.data = d; hsState.error = false;
@@ -47,6 +48,7 @@ const hsState = { data: null, error: false, all: false };
 function hsVerdictNote() { if (execBriefLast) renderExecutiveBriefCard(execBriefLast); }
 
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-hs-retry]')) { renderHealthScores(); return; }
   if (e.target.closest('[data-hs-all]')) { hsState.all = true; renderHealthScores(); return; }
   const row = e.target.closest('[data-hs-open]');
   if (!row || e.target.closest('a,button')) return;

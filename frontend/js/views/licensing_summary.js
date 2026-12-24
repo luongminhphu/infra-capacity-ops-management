@@ -5,7 +5,10 @@
 const AS_PLATFORM = { vmware: 'VMware', proxmox: 'Proxmox VE', nutanix: 'Nutanix AHV' };
 const AS_SW = { sql_server: 'SQL Server', office: 'Office / 365 Apps', visio: 'Visio', project: 'Project' };
 const AS_MISSING_SHOWN = 50;
-const asState = { allMissing: false, d: null };
+const AS_EP_TYPE = { computer: 'Máy trạm', server: 'Máy chủ' };
+const AS_EP_OS = { windows: 'Windows', linux: 'Linux', macos: 'macOS' };
+const asEp = (x) => `${AS_EP_TYPE[x.type] || x.type} · ${AS_EP_OS[x.platform] || x.platform}`;
+const asState = { allMissing: false, d: null, open: new Set() };
 
 const asN = (v) => (v === null || v === undefined) ? '—' : uiNumber(v);
 const asRange = (a, b) => (b === null || b === undefined || b === a) ? asN(a) : `${asN(a)}–${asN(b)}`;   // min–max when matching is uncertain
@@ -13,19 +16,41 @@ const asList = (rows) => rows.length ? `<table class="data-table"><tbody>${rows.
 /* A count that opens the list of what it counts (licensing/summary.items); 0 stays plain text. */
 const asNum = (n, group, title, extra = {}) => !n ? fmtInt(n || 0)
   : `<button type="button" class="link-btn" data-as-items="${esc(group)}"${extra.type !== undefined ? ` data-as-type="${esc(extra.type)}"` : ''}${extra.platform !== undefined ? ` data-as-platform="${esc(extra.platform)}"` : ''}${extra.state !== undefined ? ` data-as-state="${esc(extra.state)}"` : ''} data-as-title="${esc(title)}" aria-label="${esc(`Xem danh sách ${title}`)}">${fmtInt(n)}</button>`;
-const asPanel = (title, sub, body) => `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div>${sub ? `<p class="panel-sub">${esc(sub)}</p>` : ''}</div></div>${body}</section>`;
+/* Supporting tables: folded, the one opened stays open over a redraw. */
+const asPanel = (key, title, sub, body) => `<details class="panel as-fold" data-as-fold="${key}"${asState.open.has(key) ? ' open' : ''}><summary><span class="panel-title" role="heading" aria-level="2">${esc(title)}</span></summary>${sub ? `<p class="panel-sub">${esc(sub)}</p>` : ''}${body}</details>`;
 
 function asLicenseTable(lics, showEnt) {
   const rows = lics.map(l => {
     return `<tr><td class="wrap"><b>${esc(l.label)}</b><span class="muted-sub">${esc(l.basis || '')}</span></td><td>${esc(l.unit)}</td><td class="num">${asRange(l.demand, l.demandMax)}</td>
       ${showEnt ? `<td class="num">${asN(l.entitled)}</td><td class="num">${asRange(l.shortfall, l.shortfallMax)}</td>` : ''}
-      <td>${l.status ? licPill(l.status) : '—'}</td><td>${uiTag(LIC_CONF_LABEL[l.confidence] || l.confidence || '—')}</td></tr>
-      ${(l.gaps || []).length ? `<tr class="as-gaps"><td colspan="${showEnt ? 7 : 5}">${l.gaps.map(g => `<span class="muted-sub">${esc(g)}</span>`).join('')}</td></tr>` : ''}`;
+      <td>${l.status ? licPill(l.status) : '—'}</td><td>${uiTag(LIC_CONF_LABEL[l.confidence] || l.confidence || '—')}</td></tr>`;
   }).join('');
+  const notes = new Map();      // the same note under several products is written once, with its products
+  lics.forEach(l => (l.gaps || []).forEach(g => notes.set(g, [...(notes.get(g) || []), l.label])));
   return `<div class="table-scroll" role="region" tabindex="0" aria-label="Nhu cầu license"><table class="data-table">
     <caption class="sr-only">Nhu cầu license suy ra từ dữ liệu thu thập</caption>
     <thead><tr><th>Sản phẩm</th><th>Đơn vị</th><th class="num">Nhu cầu</th>${showEnt ? '<th class="num">Đang có</th><th class="num">Thiếu</th>' : ''}<th>Trạng thái</th><th>Độ tin cậy</th></tr></thead>
-    <tbody>${rows}</tbody></table></div>`;
+    <tbody>${rows}</tbody></table></div>${notes.size ? `<details class="rpt-opts"><summary>Ghi chú về số liệu (${fmtInt(notes.size)})</summary><ul class="en-links">${[...notes]
+      .map(([g, who]) => `<li>${esc(g)}<span class="muted-sub">${esc(who.join(' · '))}</span></li>`).join('')}</ul></details>` : ''}`;
+}
+
+/* What is short, else what is missing, else what is not known yet (never AN TOÀN while a quantity is undeclared). */
+function asVerdict(d) {
+  const ep = d.endpoint, lics = d.licenseOn ? d.licenses : [];
+  const short = lics.filter(l => l.status === 'shortfall').sort((a, b) => b.shortfall - a.shortfall);
+  const unknown = lics.filter(l => l.status === 'no_entitlement' || l.status === 'insufficient_data').length;
+  const miss = ep.configured && !ep.pending ? ep.missing : [];
+  if (!lics.length && !miss.length) return '';
+  const one = miss[0];
+  const agents = miss.length ? `${fmtInt(miss.length)} VM máy chủ đang bật chưa có agent Sophos, ví dụ ${one.vm}${one.ip ? ` (${one.ip})` : ''}.` : '';
+  const open = unknown ? `${fmtInt(unknown)} sản phẩm chưa đủ dữ liệu để biết thiếu hay đủ license.` : '';
+  const action = miss.length ? '<button class="link-btn" type="button" data-as-open="missing">Xem VM thiếu agent</button>'
+    : unknown && featureOn('license') ? '<button class="link-btn" type="button" data-nav-link="lic-assess">Khai quyền sử dụng</button>' : '';
+  const meta = 'Toàn tổ chức';
+  if (short.length) return uiVerdict('crit', meta, `Thiếu ${asRange(short[0].shortfall, short[0].shortfallMax)} ${short[0].unit} ${short[0].label}.`, [agents, open].filter(Boolean), 'Kết luận tài sản & license', action);
+  if (miss.length) return uiVerdict('bad', meta, agents, open ? [open] : [], 'Kết luận tài sản & license', action);
+  if (unknown) return uiVerdict('warn', meta, open, [], 'Kết luận tài sản & license', action);
+  return uiVerdict('ok', meta, 'Không sản phẩm nào thiếu license.', [], 'Kết luận tài sản & license');
 }
 
 function asMissingHtml(ep) {
@@ -122,13 +147,13 @@ function asDraw(mount) {
   const hw = d.hardware, vt = d.virtual, ep = d.endpoint, ps = hw.physicalServers;
   const hostN = Object.values(hw.hosts).reduce((a, p) => a + p.count, 0);
   const showEnt = d.licenseOn;
-  mount.innerHTML = `${uiKpiStrip([
+  mount.innerHTML = `${asVerdict(d)}${uiKpiStrip([
       { label: 'Máy chủ vật lý', valueHtml: asNum(ps.total, 'phys:all', 'máy chủ vật lý'),
         subHtml: `${asNum(ps.virtualization, 'phys:virt', 'máy chủ vật lý chạy ảo hoá')} chạy ảo hoá · ${asNum(ps.bareMetal, 'phys:bare', 'máy chủ bare-metal')} bare-metal` },
       { label: 'Host ảo hoá', value: fmtInt(hostN), sub: Object.entries(hw.hosts).map(([p, v]) => `${AS_PLATFORM[p] || p} ${v.count}`).join(' · ') || '—' },
       { label: 'VM (bật / tổng)', valueHtml: `${asNum(vt.poweredOn, 'vm:on', 'VM đang bật')} / ${asNum(vt.total, 'vm:all', 'mọi VM')}`,
         subHtml: `${asNum(vt.poweredOff, 'vm:off', 'VM đang tắt')} đang tắt` },
-      { label: 'Độ phủ Sophos', value: ep.coveragePct == null ? '—' : `${uiNumber(ep.coveragePct, 1)}\u00a0%`, ...(ep.configured ? { sub: ep.pendingLabel || ep.coverageSub }
+      { label: 'Độ phủ Sophos', value: ep.coveragePct == null ? '—' : `${uiNumber(ep.coveragePct, 1)}\u00a0%`, ...(ep.configured ? { sub: ep.pendingLabel || 'VM máy chủ đang bật' }
           : { subHtml: `${uiTag('Chưa có nguồn')} <button class="link-btn" type="button" data-nav-link="set-sources">Nguồn dữ liệu</button>` }),
         status: ep.configured && !ep.pending && ep.missing.length ? { cls: 'bad', text: UI_LEVELS.bad[1] } : undefined },
     ])}
@@ -140,29 +165,32 @@ function asDraw(mount) {
         ${featureOn('license') ? '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-assess">Khai quyền sử dụng</button>' : ''}</div></div>
       ${asLicenseTable(d.licenses, showEnt)}</section>
     <div class="as-grid">
-      ${asPanel('Phần cứng', 'Máy chủ vật lý theo sổ CI; thiết bị Data Center chỉ để đối chiếu, không cộng vào tổng.', asList([
+      ${asPanel('hw', 'Phần cứng', 'Máy chủ vật lý theo sổ CI; thiết bị Data Center chỉ để đối chiếu, không cộng vào tổng.', asList([
         ['Máy chủ vật lý chạy ảo hoá', asNum(ps.virtualization, 'phys:virt', 'máy chủ vật lý chạy ảo hoá')], ['Bare-metal', asNum(ps.bareMetal, 'phys:bare', 'máy chủ bare-metal')],
         ['Bare-metal chạy Windows', asNum(ps.bareMetalWindows, 'phys:bare_win', 'máy chủ bare-metal chạy Windows')],
         ...Object.entries(hw.hosts).map(([p, v]) => [`Host ${esc(AS_PLATFORM[p] || p)}`, `${asNum(v.count, `host:${p}`, `host ${AS_PLATFORM[p] || p}`)} · ${fmtInt(v.sockets)} socket · ${fmtInt(v.cores)} core`]),
         ['Mảng lưu trữ', asNum(hw.storageArrays, 'storage', 'mảng lưu trữ')],
         ['Thiết bị Dell OME', hw.ome.configured ? `<a href="${esc(homeLink('hardware'))}">${fmtInt(hw.ome.devices)}</a>` : 'chưa có nguồn'],
         ...Object.entries(hw.dcAssets).map(([c, v]) => [`Sổ DC · ${esc(v.label || c)}`, `<a href="${esc(homeLink('dc-assets', `cat=${encodeURIComponent(c)}`))}">${fmtInt(v.devices)}</a> thiết bị · ${fmtInt(v.units)} đơn vị`])]))}
-      ${asPanel('Ảo hoá & HĐH', 'VM theo loại hệ điều hành guest.', asList([
+      ${asPanel('os', 'Ảo hoá & HĐH', 'VM theo loại hệ điều hành guest.', asList([
         ...Object.entries(vt.byCategory).map(([c, n]) => [esc(LIC_CATEGORY_LABEL[c] || c), asNum(n.count, `os:${c}`, `VM ${LIC_CATEGORY_LABEL[c] || c}`)]),
         ...Object.entries(vt.windowsVersions).map(([n, c]) => [`Windows · ${esc(n)}`, asNum(c, `winver:${n}`, `VM Windows ${n}`)]),
         ...vt.linuxVersions.map(x => [`Linux · ${esc(x.name)}`, asNum(x.count, `linuxver:${x.name}`, `VM Linux ${x.name}`)])]))}
-      ${asPanel('Endpoint (Sophos)', ep.configured ? `${fmtInt(ep.alive)} agent còn hoạt động, ${fmtInt(ep.stale)} mất liên lạc quá 7 ngày.` : '',
-        ep.configured ? asList(ep.byTypePlatform.map(x => [`${esc(x.type)} · ${esc(x.platform)}`,
-          `${asNum(x.alive, 'ep', `agent ${x.type} · ${x.platform} hoạt động`, { type: x.type, platform: x.platform, state: 'alive' })} hoạt động${x.stale ? ` · ${asNum(x.stale, 'ep', `agent ${x.type} · ${x.platform} mất liên lạc`, { type: x.type, platform: x.platform, state: 'stale' })} mất liên lạc` : ''}`])) : uiEmpty('Chưa có nguồn Sophos Central.'))}
-      ${asPanel('Phần mềm có license', 'Đọc từ Sophos XDR (chương trình đã cài).', asSoftwareHtml(d.software))}
+      ${asPanel('ep', 'Endpoint (Sophos)', ep.configured ? `${fmtInt(ep.alive)} agent còn hoạt động, ${fmtInt(ep.stale)} mất liên lạc quá 7 ngày.` : '',
+        ep.configured ? asList(ep.byTypePlatform.map(x => [esc(asEp(x)),
+          `${asNum(x.alive, 'ep', `agent ${asEp(x)} hoạt động`, { type: x.type, platform: x.platform, state: 'alive' })} hoạt động${x.stale ? ` · ${asNum(x.stale, 'ep', `agent ${asEp(x)} mất liên lạc`, { type: x.type, platform: x.platform, state: 'stale' })} mất liên lạc` : ''}`])) : uiEmpty('Chưa có nguồn Sophos Central.'))}
+      ${asPanel('sw', 'Phần mềm có license', 'Đọc từ Sophos XDR (chương trình đã cài).', asSoftwareHtml(d.software))}
     </div>
-    ${ep.configured ? asPanel(`VM máy chủ chưa có agent (${fmtInt(ep.missing.length)})`, 'VM Windows / Linux đang bật, không khớp agent Sophos nào.', asMissingHtml(ep)) : ''}`;
+    ${ep.configured ? asPanel('missing', `VM máy chủ chưa có agent (${fmtInt(ep.missing.length)})`, 'VM Windows / Linux đang bật, không khớp agent Sophos nào.', asMissingHtml(ep)) : ''}`;
   mount.querySelectorAll('[data-as-dl]').forEach(b => {
     b.onclick = () => ({ pdf: api.licensing.assetSummaryPdf, xlsx: api.licensing.assetSummaryXlsx })[b.dataset.asDl].download({}, `ICO_Tong_hop_tai_san.${b.dataset.asDl}`);
   });
   mount.querySelectorAll('[data-as-items]').forEach(b => {
     b.onclick = () => asItemsDialog(b.dataset.asItems, b.dataset.asTitle, b.dataset.asType, b.dataset.asPlatform, b.dataset.asState);
   });
+  mount.querySelectorAll('[data-as-fold]').forEach(el => { el.ontoggle = () => asState.open[el.open ? 'add' : 'delete'](el.dataset.asFold); });
+  const openBtn = mount.querySelector('[data-as-open]');
+  if (openBtn) openBtn.onclick = () => { const el = mount.querySelector(`[data-as-fold="${openBtn.dataset.asOpen}"]`); el.open = true; el.scrollIntoView({ block: 'start' }); el.querySelector('summary').focus({ preventScroll: true }); };
   const more = mount.querySelector('[data-as-more]');
   if (more) more.onclick = () => { asState.allMissing = true; asDraw(mount); };
   const mx = mount.querySelector('[data-as-missing-xlsx]');

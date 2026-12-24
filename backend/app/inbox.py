@@ -265,7 +265,7 @@ def spend_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
         out.append(item("spend", level, _key("pay", p.id, level), f"{c.code} — đợt {p.seq}: {p.title}",
                         f"{_due_text(d)} ({service.date_vn(p.due_date)}) · "
                         f"{service.money_vn(p.amount)} · {'đã nộp hồ sơ' if p.status == 'submitted' else 'chờ hồ sơ'}.",
-                        page="spend-contracts", due=p.due_date, feature="spend", role="spend:viewer"))
+                        page="spend-contracts", query=f"code={quote(c.code)}&pay={p.id}", due=p.due_date, feature="spend", role="spend:viewer"))
     comparing = db.query(QuoteRequest).filter(QuoteRequest.status == "comparing").limit(MAX_KEPT).all()
     # Quotation counts per (request, state) in one grouped query (not one query per request).
     q_counts: Dict[Tuple[int, str], int] = {}
@@ -826,7 +826,7 @@ def hardware_items(db: Session) -> List[Dict[str, Any]]:
                 "links": ([{"label": f"Thẻ máy chủ {d.service_tag}", "page": "entity", "query": f"type=server&name={quote(d.service_tag)}"}]
                           if d.service_tag else []),
                 "facts": _facts(_fact("Model", d.model), _fact("Service tag", d.service_tag), _fact("iDRAC", d.idrac_ip),
-                                _fact("Nguồn", d.power_state), _fact("Mã trạng thái OME", d.status_code))}
+                                _fact("Bật / tắt", d.power_state), _fact("Mã trạng thái OME", d.status_code))}
     reasons: Dict[Tuple[str, int], List[str]] = {}
     evs: Dict[Tuple[str, int], List[Dict[str, Any]]] = {}
     for h in db.query(HwComponentHealth).filter(HwComponentHealth.source_key.in_(keys), HwComponentHealth.status.in_(("bad", "crit"))):

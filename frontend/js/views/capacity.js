@@ -535,39 +535,50 @@ document.addEventListener('click', (e) => {
 /* ---------- Inventory: Host table ---------- */
 // Rows exactly as the Host table shows them (global filter + search + sort);
 // shared by the renderer and the Excel export so "what you see is what you get".
+/* Hosts under the page scope, worst first. */
+function hostScopeRows() {
+  return buildHostRows().filter(h => (appState.filters.cluster === 'all' || h.cluster === appState.filters.cluster)
+    && (appState.filters.host === 'all' || h.host === appState.filters.host))
+    .sort((a, b) => uiLevelCmp(a.overall.cls, b.overall.cls) || Math.max(b.cpuPct, b.ramPct) - Math.max(a.cpuPct, a.ramPct));
+}
+
 function getHostTableRows() {
-  const rows = buildHostRows().filter(h => {
-    if (appState.filters.cluster !== 'all' && h.cluster !== appState.filters.cluster) return false;
-    if (appState.filters.host !== 'all' && h.host !== appState.filters.host) return false;
-    if (appState.hostTableSearch.trim()) {
-      const q = appState.hostTableSearch.trim().toLowerCase();
-      if (!(h.host + ' ' + h.cluster).toLowerCase().includes(q)) return false;
-    }
-    return true;
-  });
+  const q = appState.hostTableSearch.trim().toLowerCase();
+  const rows = hostScopeRows().filter(h => !q || `${h.host} ${h.cluster}`.toLowerCase().includes(q));      // worst first until a header is clicked
   return applySort(rows, 'hostTable', (r, key) => r[key]);
+}
+
+/* Heaviest host under the page scope (the search box does not change the conclusion). */
+function renderInventoryVerdict() {
+  const box = $('#invVerdict');
+  const rows = hostScopeRows();
+  if (!rows.length) { box.innerHTML = ''; return; }
+  const peak = (h) => (h.ramPct >= h.cpuPct ? ['RAM', h.ramPct] : ['CPU', h.cpuPct]);
+  const worst = rows[0], lv = worst.overall.cls, meta = `${fmtInt(rows.length)} host`;
+  const [what, pct] = peak(worst), more = rows.filter(h => h.overall.cls !== 'ok').length - 1;
+  const text = lv === 'ok' ? `Mọi host đều trong ngưỡng CPU và RAM; cao nhất là ${worst.host} (${what} ${fmtNum(pct, 1)}\u00a0% ngưỡng).`
+    : `${worst.host} ${what} ở ${fmtNum(pct, 1)}\u00a0% ngưỡng overcommit.${more ? ` Còn ${fmtInt(more)} host khác từ THEO DÕI trở lên.` : ''}`;
+  box.innerHTML = uiVerdict(lv, meta, text, [], 'Kết luận host');
 }
 
 function renderHostTable() {
   const rows = getHostTableRows();
   const tbody = $('#hostTable tbody');
   $('#hostRowCount').textContent = `${fmtInt(rows.length)} host`;
-  if (!rows.length) { tbody.innerHTML = uiNoMatchRow(10, appState.hosts.length, 'data-cap-clear="host"', 'host', 'Chưa có host nào.'); return; }
+  if (!rows.length) { tbody.innerHTML = uiNoMatchRow(7, appState.hosts.length, 'data-cap-clear="host"', 'host', 'Chưa có host nào.'); return; }
 
   tbody.innerHTML = rows.map(h => `
     <tr>
-      <td>${uiEntityLink('cluster', h.cluster, h.vcenterKey, false)}</td>
-      <td>${uiEntityLink('host', h.host, h.vcenterKey)}</td>
-      <td>${uiPill(h.overall.cls, h.overall.text)}</td>
-      <td class="mono">${fmtInt(h.cores)}</td>
-      <td class="mono">${fmtNum(h.ramGB,0)}</td>
-      <td class="mono">${fmtInt(h.vcpuUsed)}</td>
-      <td>${barCellHtml(h.cpuPct)}</td>
-      <td class="mono">${fmtNum(h.ramUsedGB,0)}</td>
-      <td>${barCellHtml(h.ramPct)}</td>
-      <td class="mono">${h.vmCount}</td>
+      <td><div>${uiEntityLink('host', h.host, h.vcenterKey)}<span class="muted-sub">${uiEntityLink('cluster', h.cluster, h.vcenterKey, false)}</span></div></td>
+      <td data-label="Trạng thái">${uiPill(h.overall.cls, h.overall.text)}</td>
+      <td data-label="RAM % ngưỡng">${barCellHtml(h.ramPct)}</td>
+      <td data-label="CPU % ngưỡng">${barCellHtml(h.cpuPct)}</td>
+      <td class="mono" data-label="Số VM">${h.vmCount}</td>
+      <td class="mono" data-label="RAM dùng / GB">${fmtNum(h.ramUsedGB,0)} / ${fmtNum(h.ramGB,0)}</td>
+      <td class="mono" data-label="vCPU / core">${fmtInt(h.vcpuUsed)} / ${fmtInt(h.cores)}</td>
     </tr>
   `).join('');
+  uiPhoneRows($('#hostTable'), 8);
 }
 
 /* ---------- Inventory: VM table ---------- */
@@ -630,6 +641,7 @@ function renderInventoryView() {
     $('#hostSearch').value = $('#vmSearch').value = q;
   }
   syncVmClusterFilterOptions();
+  renderInventoryVerdict();
   renderHostTable();
   renderVmTable();
   bindSortableHeaders('hostTable', 'hostTable', renderHostTable);

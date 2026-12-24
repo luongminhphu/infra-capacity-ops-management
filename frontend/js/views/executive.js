@@ -169,13 +169,15 @@ function execScoreVerdict(capCls) {
 /* The objects behind the worst level, heaviest first: clusters / systems by score, then what no score counts.
    {name, kind, reason (plain text), link (HTML)} */
 function execWorstItems(sv) {
+  const lone = (i) => i.page === 'infra-snap';      // one VM's old snapshot never leads over a cluster or a service
   const scored = sv.at.map(({ x, kind }) => {
     const issues = [...x.components].sort((a, b) => b.deduction - a.deduction).flatMap(c => c.issues.map(i => ({ ...i, area: c.label })));
-    const lv = uiWorst(...issues.map(i => i.level)), top = issues.find(i => i.level === lv);
+    const lv = uiWorst(...issues.map(i => i.level)), at = issues.filter(i => i.level === lv), top = at.find(i => !lone(i)) || at[0];
     const reason = top ? `${top.area}: ${top.title}` : hsTop(x);
-    if (kind === 'cluster') return { name: `${x.name} (${x.vcenterKey})`, kind: `Cluster · ${x.vcenterKey}`, reason, link: uiEntityLink('cluster', x.name, x.vcenterKey) };
-    return { name: x.name, kind: 'Hệ thống', reason, link: uiSystemLink(x.id, `${x.code} ${x.name}`) };
-  });
+    const minor = !!top && lone(top);
+    if (kind === 'cluster') return { minor, name: `${x.name} (${x.vcenterKey})`, kind: `Cluster · ${x.vcenterKey}`, reason, link: uiEntityLink('cluster', x.name, x.vcenterKey) };
+    return { minor, name: x.name, kind: 'Hệ thống', reason, link: uiSystemLink(x.id, `${x.code} ${x.name}`) };
+  }).sort((a, b) => a.minor - b.minor);
   return scored.concat(sv.parts.map(p => {
     const href = p.source ? `#/incidents?source=${encodeURIComponent(p.source)}` : uiIsAdmin() ? '#/settings/sources' : '';
     return { name: p.name, kind: p.source ? 'Hạ tầng khác' : 'Kết nối', reason: p.reason, link: href ? `<a class="entity-link" href="${esc(href)}"><strong>${esc(p.name)}</strong></a>` : `<strong>${esc(p.name)}</strong>` };
@@ -192,8 +194,8 @@ function execHeadline(items, lv, cap) {
 function execOverList(items, lv) {
   if (!items.length) return '';
   const rows = (list) => `<ul class="exec-over">${list.map(i => `<li><span>${i.link} <span class="muted-sub sr-inline">${esc(i.kind)}</span></span><span class="exec-over-why">${esc(i.reason)}</span></li>`).join('')}</ul>`;
-  return `<h3 class="exec-over-h">Đang ${uiLevelWord(lv)}</h3>${rows(items.slice(0, 6))}${items.length > 6
-    ? `<details class="verdict-more"><summary>Xem thêm ${uiNumber(items.length - 6)} mục</summary>${rows(items.slice(6))}</details>` : ''}`;
+  return `<h3 class="exec-over-h">Đang ${uiLevelWord(lv)}</h3>${rows(items.slice(0, 3))}${items.length > 3
+    ? `<details class="verdict-more"><summary>Xem thêm ${uiNumber(items.length - 3)} mục</summary>${rows(items.slice(3))}</details>` : ''}`;
 }
 
 function renderExecutiveBriefCard(brief) {
@@ -203,6 +205,18 @@ function renderExecutiveBriefCard(brief) {
   if (!brief || !brief.available) {
     card.className = 'card exec-brief-card';
     card.innerHTML = `<div class="empty-state">${esc((brief && brief.message) || 'Chưa có dữ liệu để tổng hợp nhận định. Hãy đồng bộ vCenter hoặc import dữ liệu trước.')}</div>`;
+    return;
+  }
+  const open = card.querySelector('.exec-cap')?.open ? ' open' : '';
+  const capDetail = (extra) => `<details class="verdict-more exec-cap"${open}><summary>Chi tiết capacity</summary>${uiVerdictPoints(brief.points || [])}
+      <p class="verdict-score">${extra}Nhu cầu mua thêm từng cluster: ${navLink('planning', 'link-btn', 'Dự phóng tăng trưởng')}.</p></details>`;
+  // D3: no verdict before the health scores are in; a failed read says so and never reads as AN TOÀN
+  if (hsState.error || !hsState.data) {
+    card.className = 'verdict tone-rule-na';
+    card.innerHTML = `<div class="verdict-main"><div class="verdict-meta">${uiPill('na', hsState.error ? 'Chưa rõ' : 'Đang tính…')}<span>Kết luận chung · ${esc(brief.scope || '')}</span></div>
+      <h2>${hsState.error ? 'Chưa rõ: chưa đọc được điểm sức khoẻ' : 'Đang tính điểm sức khoẻ…'}</h2>
+      ${hsState.error ? `${['crit', 'bad', 'warn'].includes(brief.health_cls) ? `<p class="verdict-decision">Riêng capacity đang ở mức ${esc(brief.health_word || '')}: ${esc(brief.headline || '')} ${esc(brief.decision_line || '')}</p>` : ''}
+        <p><button class="btn btn-secondary btn-sm" type="button" data-hs-retry>Thử lại</button></p>` : ''}${capDetail('')}</div>`;
     return;
   }
   const sv = execScoreVerdict(brief.health_cls);
@@ -216,15 +230,12 @@ function renderExecutiveBriefCard(brief) {
   const items = sv && ['crit', 'bad', 'warn'].includes(sv.lv) && uiWorst(sv.lv, cap) === sv.lv ? execWorstItems(sv) : [];
   const noBuy = items.length && sv.lv === 'crit' && !(brief.recommendations || []).some(r => r.needsDecision);
   const decision = noBuy ? `Không có khoản mua cần duyệt. ${uiNumber(items.length)} mục cần đơn vị vận hành xử lý.` : brief.decision_line || '';
-  const note = (bad ? 'Báo cáo PDF Điều hành chỉ xét capacity. ' : '') + (hsState.error ? 'Chưa tải được điểm sức khoẻ. ' : '');
-  const open = card.querySelector('.exec-cap')?.open ? ' open' : '';
   card.className = `verdict tone-rule-${cls}`;
   card.innerHTML = `<div class="verdict-main"><div class="verdict-meta">${uiPill(cls, word)}<span>${label} · ${esc(brief.scope || '')}</span>${storageNote}</div>
     <h2>${esc(items.length ? execHeadline(items, sv.lv, cap) : brief.headline || '')}</h2>
-    ${items.length ? execOverList(items, sv.lv) : ''}
     <p class="verdict-decision">${esc(decision)}</p>
-    <details class="verdict-more exec-cap"${open}><summary>Chi tiết capacity</summary>${uiVerdictPoints(brief.points || [])}
-      <p class="verdict-score">${note}Nhu cầu mua thêm từng cluster: ${navLink('planning', 'link-btn', 'Dự phóng tăng trưởng')}. ${items.length ? '<button class="link-btn" type="button" data-scroll-to="execScoreMount">Xem bảng Điểm sức khoẻ</button>' : ''}</p></details></div>`;
+    ${items.length ? execOverList(items, sv.lv) : ''}
+    ${capDetail(`${bad ? 'Báo cáo PDF Điều hành chỉ xét capacity. ' : ''}${items.length ? '<button class="link-btn" type="button" data-scroll-to="execScoreMount">Xem bảng Điểm sức khoẻ</button>. ' : ''}`)}</div>`;
 }
 
 function renderExecutiveRecommendations(brief) {

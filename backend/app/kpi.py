@@ -19,7 +19,7 @@ METRICS = {   # key → (label, unit, higher is better)
     "backupCoveragePct": ("VM đang bật có backup", "%", True),
     "ownerCoveragePct": ("VM đang bật thuộc hệ thống có owner", "%", True),
     "sophosCoveragePct": ("VM đang bật có agent Sophos", "%", True),
-    "completePct": ("Thiết bị đủ 3 mảnh (chạy + sổ + bảo hành)", "%", True),
+    "completePct": ("Thiết bị đủ dữ liệu 3 nguồn (chạy + sổ + bảo hành)", "%", True),
     "patchedPct": ("Host / vCenter đã vá hết VMSA", "%", True),
     "firmwarePct": ("Linh kiện Dell có firmware đạt baseline", "%", True),
     "xcheckOpen": ("Phát hiện đối soát đang mở", "", False),
