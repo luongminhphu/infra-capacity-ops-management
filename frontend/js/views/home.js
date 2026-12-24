@@ -550,7 +550,9 @@ function homeInboxOpen() {
   return homeInboxShared.p;
 }
 /* After a change the inbox reads (ack, assign, an incident picked up or closed): drop the shared copy, redo the badges. */
-function homeInboxInvalidate() { homeInboxShared = null; homeRefreshBadges(); }
+let homeInvalidateTimer = null;
+/* A run of writes (paying 20 instalments) reads the inbox once, after the last one. */
+function homeInboxInvalidate() { homeInboxShared = null; clearTimeout(homeInvalidateTimer); homeInvalidateTimer = setTimeout(homeRefreshBadges, 1000); }
 function homeRefreshBadges() {
   const run = () => homeInboxOpen().then(homeNavBadges).catch(() => { /* badges are optional */ });
   run();

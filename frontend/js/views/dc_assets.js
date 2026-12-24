@@ -6,8 +6,9 @@
 const DC_F0 = { q: '', cat: '', kind: '', age: '', level: '', onlyIssues: false, showRemoved: false };      // list filters, also what a clone clears
 const DC_URL = ['q', 'cat', 'kind', 'age', 'level', 'issues', 'removed'];      // list filters kept in the hash
 const DC_URL_KEY = { issues: 'onlyIssues', removed: 'showRemoved' };
+const dcOnPage = () => !$('#viewDcAssets')?.classList.contains('hidden');
 function dcSyncUrl() {
-  if (!$('#viewDcAssets')?.classList.contains('hidden')) uiSetHashParams(Object.fromEntries(DC_URL.map(k => { const v = dcState[DC_URL_KEY[k] || k]; return [k, v === true ? '1' : v || '']; })));
+  if (dcOnPage()) uiSetHashParams(Object.fromEntries(DC_URL.map(k => { const v = dcState[DC_URL_KEY[k] || k]; return [k, v === true ? '1' : v || '']; })));
 }
 const dcState = { data: null, kinds: null, warranty: null, wCase: '', error: null, ...DC_F0, file: null, sel: new Set(), cur: null };
 /* [code, name] pairs; keep: a device's current code stays selectable even when the catalogue lost it (e.g. after a restore). */
@@ -44,7 +45,7 @@ async function renderDcAssetsView() {
   const q = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (DC_URL.some(k => q.has(k))) {      // a reload or a deep link (?cat= ?level=): the URL is the whole filter
     Object.assign(dcState, DC_F0);
-    DC_URL.filter(k => q.has(k)).forEach(k => { const at = DC_URL_KEY[k] || k; dcState[at] = typeof DC_F0[at] === 'boolean' ? true : q.get(k); });
+    DC_URL.filter(k => q.has(k)).forEach(k => { const at = DC_URL_KEY[k] || k; dcState[at] = typeof DC_F0[at] === 'boolean' ? q.get(k) !== '0' : q.get(k); });
   }
   if (q.get('warranty')) dcState.wCase = q.get('warranty');
   if (q.get('id')) dcState.cur = Number(q.get('id'));
@@ -875,9 +876,11 @@ function dcForm(a, prefill, from) {
       $('#spDialog').close();
       const name = body.deviceId || body.serial || body.assetTag;
       uiToast(a ? `Đã lưu thiết bị ${name}.` : `Đã thêm thiết bị ${name}.`, a ? {} : { undo: async () => {
-        await api.dcAssets.deleteAsset(saved.id); dcState.cur = null; uiSetHashParams({ id: '' }); await dcLoad(); dcRender();
+        await api.dcAssets.deleteAsset(saved.id); dcState.cur = null; await dcLoad();
+        if (dcOnPage()) { uiSetHashParams({ id: '' }); dcRender(); }
       } });
       await dcLoad();
+      if (!dcOnPage()) return;      // opened from another page (rack, capex): its URL and focus are its own
       const opener = a ? '#dcEdit' : from ? '#dcClone' : '[data-dc-add]';
       if (a) { dcRender(); uiReturnFocus(opener); return; }
       dcState.cur = saved.id;      // show the new device, clearing the filters (e.g. a search for the source's name) that would hide it

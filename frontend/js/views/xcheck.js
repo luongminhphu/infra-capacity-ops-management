@@ -190,7 +190,7 @@ async function renderXcheckView(only) {
   if (!mount) return;
   if (!only) {
     const q = uiHashParams();      // filters live in the URL: ?tab= ?q= ?level= ?rule= ?missing= ?state=
-    for (const k of XC_URL) if (q.has(k)) xcState[k] = k === 'issues' ? true : q.get(k);
+    for (const k of XC_URL) if (q.has(k)) xcState[k] = k === 'issues' ? q.get(k) !== '0' : q.get(k);
     if (!q.has('tab') && (q.has('rule') || q.has('q') || q.has('code'))) xcState.tab = 'findings';      // deep link from the inbox
     if (q.has('code')) { xcState.cur = q.get('code'); xcState.deep = true; }
   }

@@ -149,7 +149,7 @@ def out(db: Session, c: Contract, value: Optional[int] = None) -> Dict[str, Any]
                            "file": service.file_out(fl[d.file_id]) if d.file_id in fl else None} for d in ds],
         })
     return {
-        "contractCode": c.code, "contractValue": value, "plannedTotal": planned, "paidTotal": paid,
+        "contractCode": c.code, "contractValue": value, "valueOverridden": bool(c.value_amount), "plannedTotal": planned, "paidTotal": paid,
         "remaining": planned - paid, "differenceFromValue": (planned - value) if value is not None else None,
         "scheduleOver": schedule_over(value, planned),
         "overdue": sum(1 for i in items if i["tone"] == "crit"), "items": items,

@@ -126,8 +126,8 @@ def test_matrix_row_carries_its_component_findings(seeded, admin):
     """A predictive disk (S14, serial of the part) marks the server row and answers rule= / level=; a moved part (S15) does not."""
     with SessionLocal() as db:
         db.query(SerialIndex).delete()
-        db.add(SerialIndex(serial_key="SRV1", scope="device", family="hardware", ref_type="ome_device", ref_id="1", ci_id=7,
-                           first_seen=NOW, last_seen=NOW))
+        db.add_all([SerialIndex(serial_key="SRV1", scope="device", family=f, ref_type=t, ref_id="1", ci_id=ci, first_seen=NOW, last_seen=NOW)
+                    for f, t, ci in (("virtualization", "host", 6), ("hardware", "ome_device", 7))])      # the vCenter row (other CI) comes first
         db.add_all([XcheckFinding(code=c, rule=r, subject_kind="serial", subject=s, level=lv, title=c, detail="[]", state="open",
                                   ci_id=7, first_seen=NOW, last_seen=NOW)
                     for c, r, s, lv in (("S14-CCCCC", "S14", "DISK1", "crit"), ("S15-DDDDD", "S15", "DISK2", "info"))])

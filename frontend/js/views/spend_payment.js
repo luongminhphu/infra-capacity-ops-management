@@ -175,7 +175,7 @@ function payTrackDirty(root) { root.querySelectorAll('.pay-paid-form, .pay-form'
 function payPaidWarning(d, rows) {
   const lines = rows.filter(r => r.amount !== r.p.amount).map(({ p, amount }) => `Đợt ${p.seq}: số tiền đợt ${uiMoney(p.amount)}, đang ghi ${uiMoney(amount)} (chênh ${amount > p.amount ? '+' : '−'}${uiMoney(Math.abs(amount - p.amount))}).`);
   const over = d.contractValue ? d.paidTotal + rows.reduce((s, r) => s + r.amount, 0) - d.contractValue : 0;
-  if (over > 0) lines.push(`${d.contractCode}: tổng đã trả sẽ vượt giá trị hợp đồng ${uiMoney(over)}.`);
+  if (over > 0) lines.push(`${d.contractCode}: tổng đã trả sẽ vượt giá trị ${d.valueOverridden ? 'hợp đồng' : 'tham chiếu (ngân sách)'} ${uiMoney(over)}.`);
   return lines.join(' ');
 }
 
@@ -253,10 +253,10 @@ function payBind(code, mount, reload) {
       const pay = payState.data.items.find(i => String(i.id) === p), doc = pay.documents.find(d => String(d.id) === x);
       if (doc.required && !await uiConfirm(`Xoá hồ sơ bắt buộc “${doc.name}” khỏi checklist đợt ${pay.seq}?${doc.file ? ' File đính kèm bị xoá, không hoàn tác được.' : ''}`, { okLabel: 'Xoá hồ sơ' })) return;
       // an attached file is deleted with the line, so only a line without one can be put back as it was
-      return run(() => api.spendPayments.deleteDocument(code, p, x), `Đã xoá hồ sơ “${doc.name}”`, !doc.file && { run: async () => {
+      return run(() => api.spendPayments.deleteDocument(code, p, x), `Đã xoá hồ sơ “${doc.name}”`, !doc.file && !doc.done && { run: async () => {      // a ticked line would come back under another name and time
         const after = await api.spendPayments.addDocument(code, p, { body: { name: doc.name, required: doc.required } });
         const back = after.items.find(i => String(i.id) === p).documents.filter(d => d.name === doc.name).pop();
-        if (doc.done) await api.spendPayments.tickDocument(code, p, back.id, { body: { done: true } });
+        if (doc.note) await api.spendPayments.tickDocument(code, p, back.id, { body: { done: false, note: doc.note } });
         await reload();
       } });
     }

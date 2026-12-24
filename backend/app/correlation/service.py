@@ -313,7 +313,8 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
         fams = {r.family for r in rs}
         if not fams & {"virtualization", "hardware", "storage", "asset"}:
             continue                                   # Opex / IPAM only: shown as finding S06, not as a device row
-        ci = next((r.ci_id for r in rs if r.ci_id and r.ref_type in RUNNING), None)
+        cis = dict.fromkeys(r.ci_id for r in rs if r.ci_id and r.ref_type in RUNNING)      # an ESXi Dell host has two: hypervisor + server
+        ci = next(iter(cis), None)
         if scope is not None and ci not in scope:
             continue
         running = bool(fams & {"virtualization", "hardware", "storage"})
@@ -325,7 +326,7 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
         kpi["devices"] += 1
         kpi["running"] += running
         kpi["complete"] += bool(running and "asset" in fams and warranty_ok)
-        f = sorted(finds.get(sk, []) + parts.get(ci, []), key=lambda x: (_rank(x["level"]), x["rule"]))
+        f = sorted(finds.get(sk, []) + [p for c in cis for p in parts.get(c, [])], key=lambda x: (_rank(x["level"]), x["rule"]))
         diff = any(x["rule"] == "S04" for x in f)
         name = next((r.label for t in ("host", "ome_device", "storage_controller", "dc_asset") for r in rs if r.ref_type == t and r.label), sk)
         model = next((r.model for t in ("ome_device", "host", "storage_controller", "dc_asset") for r in rs if r.ref_type == t and r.model), None)
