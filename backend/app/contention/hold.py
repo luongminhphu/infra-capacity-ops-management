@@ -7,6 +7,7 @@ row (`cpu_hold`, capacity.right_vcpu), so every page and report gives the same a
 A mark lasts 7 days, by when the p90 of 30 days (usage.py) comes from the free days. RAM use inside the guest is no reason: a
 database keeps its cache."""
 import datetime as dt
+import json
 from collections import Counter
 from typing import Any, Dict, List
 
@@ -14,6 +15,7 @@ from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from .. import capacity
+from ..baseline.models import CfgFactState
 from ..cmdb.models import vc_key
 from ..cmdb.registry import chunks
 from ..models import MetricPoint
@@ -57,21 +59,28 @@ def _slow_disk(db: Session, vcenter_key: str, names: List[str], now: dt.datetime
 
 
 def apply(db: Session, vcenter_key: str, vm_rows: List[Dict[str, Any]], extras: Dict[str, Any], now: dt.datetime) -> None:
-    """Set cpuHold on the VMs that would get a vCPU proposal. After usage.update. Two VMs of one name are not told apart: never held."""
+    """Set cpuHold on the VMs that would get a vCPU proposal. After usage.update. Of two VMs with one name only
+    the daily marks count (kept per instanceUuid): configuration and latency are known by name."""
     names = Counter(v["vm"] for v in vm_rows)
-    cands = [v for v in vm_rows if names[v["vm"]] == 1 and capacity.right_vcpu(v)]
+    cands = [v for v in vm_rows if (names[v["vm"]] == 1 or v.get("instanceUuid")) and capacity.right_vcpu(v)]
     if not cands:
         return
     facts = {f["vm"]: f["facts"] for f in (extras.get("config") or {}).get("vms") or []}
+    unread = [v["vm"] for v in cands if "cpuHotAdd" not in facts.get(v["vm"], {})]      # config_facts failed this time: the last ones stored
+    for part in chunks(unread):
+        for name, last in db.query(CfgFactState.entity, CfgFactState.facts).filter(
+                CfgFactState.vcenter_key == vcenter_key, CfgFactState.scope == "vm", CfgFactState.entity.in_(part)):
+            facts[name] = {**json.loads(last), **facts.get(name, {})}
     read = {p["vm"] for p in (extras.get("perf") or {}).get("vms") or [] if p.get("limitedPct") is not None}
     disk = _slow_disk(db, vcenter_key, [v["vm"] for v in cands], now)
     for v in cands:
-        f, marks = facts.get(v["vm"]) or {}, v.get("heldDays") or []
+        one = names[v["vm"]] == 1
+        f, marks = facts.get(v["vm"]) or {} if one else {}, v.get("heldDays") or []
         limit, mem = f.get("cpuLimitMhz"), f.get("memLimitMB")
         days = sum(1 for m in marks if m & LIMIT)
         why = [f"bị CPU limit giữ lại ở {days} trong {DAYS} ngày gần nhất" if days >= LIMIT_DAYS else
                f"VM đặt CPU limit {vn_num(limit, 0)} MHz, chưa đo được mức bị giữ lại" if limit is not None and v["vm"] not in read else "",
                f"balloon hoặc swap kéo dài trong {DAYS} ngày gần nhất" if any(m & RAM for m in marks) else "",
                f"memory limit {vn_num(mem / 1024, 1)} GB thấp hơn RAM cấp" if mem is not None and mem < float(v.get("ramGB") or 0) * 1024 else "",
-               disk.get(v["vm"], "")]
+               disk.get(v["vm"], "") if one else ""]
         v["cpuHold"] = "; ".join(filter(None, why))[:300] or None

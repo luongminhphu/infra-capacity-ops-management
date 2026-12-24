@@ -56,11 +56,11 @@ def noticed(db: Session, items: List[Item]) -> None:
         _put(it, p)
 
 
-def resized(it: Item, at: dt.datetime) -> None:
-    """The VM got its present size at `at`: the cut itself, or a part of it given back."""
+def resized(it: Item, at: Optional[dt.datetime]) -> None:
+    """The VM got its present size at `at`: the cut itself, or a part of it given back. None = cannot be compared from now on."""
     if it.kind in KINDS:
         p = _get(it)
-        _put(it, {"before": p.get("before", {}), "since": iso_z(at)})
+        _put(it, {"before": p.get("before", {}), **({"since": iso_z(at)} if at else {})})
 
 
 def measure(db: Session, items: List[Item], vm_of, size_of, mem: Dict[Any, Any], now: dt.datetime) -> None:
@@ -98,6 +98,7 @@ def view(it: Item, now: dt.datetime) -> Optional[Dict[str, Any]]:
     if it.state == "done" and p.get("worse"):
         if since and (to_vn_date(now) - to_vn_date(since)).days <= TO_DAY:
             return {"level": "bad", "text": f"VM xấu đi: {', '.join(p['worse'])}. Trả lại cấu hình cũ" + (f" ({'; '.join(pairs)})" if pairs else "")}
+        return {"level": "none", "text": f"VM từng xấu đi ({'; '.join(pairs) or ', '.join(p['worse'])}), đã hết {TO_DAY} ngày theo dõi"}
     if not pairs:
         wait = since and (to_vn_date(now) - to_vn_date(since)).days < FROM_DAY
         return {"level": "none", "text": f"Chờ đủ {FROM_DAY} ngày sau khi cắt" if wait and it.state == "done" else "Chưa so được: thiếu số đo trước hoặc sau khi cắt"}

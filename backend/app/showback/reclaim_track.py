@@ -126,8 +126,10 @@ def judge(it: Item, cur: Now) -> Any:
 
 
 def _collecting(it: Item, cur: Now) -> bool:
-    """A vCPU proposal whose VM has no 14 days of CPU history yet: not proposed again, but nothing says it is no longer true."""
-    return it.kind == "rightsize" and cpu_collecting(cur.vm(it) or {})
+    """A vCPU proposal whose VM has no 14 days of CPU history yet, or is held back (contention/hold.py): not proposed again, but nothing
+    says it is no longer true."""
+    v = cur.vm(it) or {}
+    return it.kind == "rightsize" and (cpu_collecting(v) or bool(v.get("cpuHold")))
 
 
 def _object(r: Dict[str, Any], cur: Now) -> Optional[Dict[str, Any]]:
@@ -201,7 +203,7 @@ def _take_back(it: Item, cur: Now) -> bool:
         if not back:
             it.qty_after, it.saving = have, int(round((it.qty_before - have) * (it.unit_price or 0)))
             it.evidence = f"{it.evidence}; {why}"[:300]
-            cut_effect.resized(it, cur.at)
+            cut_effect.resized(it, cur.at if it.kind == "rightsize" else None)      # Zabbix's 30-day peak still holds the days at the smaller size
             return True
     if not back:
         return False

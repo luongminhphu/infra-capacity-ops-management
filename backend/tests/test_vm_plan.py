@@ -4,8 +4,10 @@ import datetime as dt
 import json
 
 import pytest
+from sqlalchemy import event
 
 from app import capacity, data_access, inbox
+from app.baseline.models import CfgFactState
 from app.contention import advice, hold, usage
 from app.contention.models import ContentionState, VmCpuDay
 from app.events.service import SOURCES as EVENT_SOURCES
@@ -67,10 +69,21 @@ def test_configuration_and_storage_hold_the_cut(db):  # noqa: F811
     assert _sync(db, NOW)["cpuHold"] == "độ trễ disk từ 20 ms ở 4 / 14 lần đo trong 7 ngày"
 
 
-def test_vms_of_one_name_are_never_held(db):  # noqa: F811
+def test_limits_of_the_last_read_hold_when_this_read_failed(db):  # noqa: F811
+    _month(db)
+    db.add(CfgFactState(vcenter_key="vc1", scope="vm", entity="app", facts=json.dumps({"memLimitMB": 32768, "cpuHotAdd": False})))
+    db.flush()
+    assert _sync(db, NOW)["cpuHold"] == "memory limit 32,0 GB thấp hơn RAM cấp"
+    assert _sync(db, NOW, {"cpuHotAdd": False})["cpuHold"] is None                       # read this time: the limit is gone
+
+
+def test_vms_of_one_name_are_held_by_their_own_marks_only(db):  # noqa: F811
     rows = [{"vm": "app", "instanceUuid": u, "vcpu": 16, "ramGB": 64, "isPoweredOn": True, "cpuBusyPct": 5.0, "cpuPeakPct": 5.0, "cpuDays": 20} for u in ("a", "b")]
     hold.apply(db, "vc1", rows, {"config": {"vms": [{"vm": "app", "facts": {"memLimitMB": 1}}]}}, NOW)
-    assert not any("cpuHold" in r for r in rows)
+    assert [r["cpuHold"] for r in rows] == [None, None]
+    rows[0]["heldDays"] = [hold.LIMIT, hold.LIMIT]
+    hold.apply(db, "vc1", rows, {}, NOW)
+    assert rows[0]["cpuHold"].startswith("bị CPU limit") and rows[1]["cpuHold"] is None
 
 
 # ---------------------------------------------------------------- the plan of one VM
@@ -130,7 +143,7 @@ def test_page_and_reclaim_give_the_same_money(priced):
         if r["kind"] in ("decommission", "idle", "rightsize", "rightsize_ram", "snapshot"):
             want[r["vm"]] = want.get(r["vm"], 0) + r["saving"]
     assert want and {n: p["saving"] for n, p in plans.items() if p["saving"]} == {n: s for n, s in want.items() if s}
-    assert any(len(p["steps"]) >= 2 for p in plans.values()) 
+    assert any(len(p["steps"]) >= 2 for p in plans.values())
     whole, = rep["others"]
     paid = next(r for r in rc["items"] if r["kind"] == "snapshot" and r["vm"] == whole["name"])
     assert [s["key"] for s in whole["plan"]["steps"]] == ["decommission"] and paid["saving"] == 0 and paid["reason"].endswith("tiền đã tính trong thu hồi VM")
@@ -140,6 +153,17 @@ def test_page_and_reclaim_give_the_same_money(priced):
     vms = {v["vm"]: v for v in data_access.get_latest_combined(priced, None)[1]}
     for r in [x for x in rep["vms"] if x["plan"]][:15] + rep["others"][:5]:
         assert advice.plan_for_vm(priced, vms[r["name"]], r.get("causes") or [], None) == r["plan"]
+
+
+def test_queries_do_not_grow_with_the_vms(priced):
+    seen = []
+    listen = lambda *a: seen.append(a[2])  # noqa: E731
+    event.listen(priced.get_bind(), "before_cursor_execute", listen)
+    try:
+        vms = len(advice.report(priced)["vms"])
+    finally:
+        event.remove(priced.get_bind(), "before_cursor_execute", listen)
+    assert len(seen) < 60 < vms, (len(seen), vms)
 
 
 # ---------------------------------------------------------------- before / after a cut
@@ -186,7 +210,22 @@ def test_worse_ends_after_a_month_and_a_tight_host_is_no_bad_cut(w):  # noqa: F8
     _cut_vm(w, 95.0, 20, 1)
     assert len(cut_effect.worse(w.db, w.now)) == 1
     _cut_vm(w, 95.0, 30, 25)
-    assert cut_effect.worse(w.db, w.now) == []
+    assert cut_effect.worse(w.db, w.now) == [] and cut_effect.view(it, w.now)["level"] == "none"      # still bad: never shown as fine
+
+
+def test_a_held_proposal_stays_open_past_a_week(w):  # noqa: F811
+    w.day([vm(vcpu=16, **QUIET)])
+    first = w.items()[0].id
+    w.day([vm(vcpu=16, cpu_hold="memory limit 32 GB thấp hơn RAM cấp", **QUIET)], n=20)
+    assert [i.id for i in w.items()] == [first]
+    _cut_vm(w, 40.0, 1, 4)                                                          # limit removed and vCPU cut in the same power-off
+    assert [(i.id, i.state) for i in w.items()] == [(first, "done")]
+
+
+def test_ram_partly_given_back_is_not_judged_again(w):  # noqa: F811
+    it = ReclaimItem(kind="rightsize_ram", name="app", state="done", perf=json.dumps({"before": {"ram": 50.0}, "since": "2026-11-01T00:00:00Z", "worse": ["x"]}))
+    cut_effect.resized(it, None)                                                    # the 30-day peak still holds the days at the smaller size
+    assert json.loads(it.perf) == {"before": {"ram": 50.0}} and cut_effect.view(it, w.now)["level"] == "none"
 
 
 def test_a_cut_put_back_before_it_counts_leaves_nothing(w):  # noqa: F811
