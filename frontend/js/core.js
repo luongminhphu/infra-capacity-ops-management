@@ -255,6 +255,7 @@ function haHeadroomOf(hosts, vms) {
   return {
     eligible: true, hosts: hosts.length,
     largestHost: (!isFinite(ramPctAfter) || (isFinite(cpuPctAfter) && cpuPctAfter >= ramPctAfter) ? bigCpu : bigRam).host,
+    overNow: [model.cpuPct, model.ramPct].some(v => isFinite(v) && v > 100),
     cpuPctAfter, ramPctAfter,
     survives: isFinite(cpuPctAfter) && isFinite(ramPctAfter) && cpuPctAfter <= 100 && ramPctAfter <= 100,
   };
