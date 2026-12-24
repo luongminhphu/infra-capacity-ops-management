@@ -344,9 +344,8 @@ def _plan_out(plan: RolloutPlan) -> Dict[str, Any]:
 
 def listing(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     plans = db.query(RolloutPlan).order_by(RolloutPlan.created_at.desc(), RolloutPlan.id.desc()).all()
-    note = vlcm_service.note(db, _vc_keys())
     if not plans:
-        return {"items": [], "vlcmNote": note}
+        return {"items": []}
     by_plan: Dict[int, List[RolloutItem]] = defaultdict(list)
     for it in db.query(RolloutItem).filter(RolloutItem.plan_id.in_([p.id for p in plans])):
         by_plan[it.plan_id].append(it)
@@ -357,7 +356,7 @@ def listing(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
         base = _plan_out(p)
         out.append({**base, "progress": _progress([_item_view(i, p, inp, base["params"], needs_now=False) for i in by_plan[p.id]]),
                     "firstAt": min((i.starts_at for i in by_plan[p.id]), default=None), "lastAt": max((i.ends_at for i in by_plan[p.id]), default=None)})
-    return iso_tree({"items": out, "vlcmNote": note})
+    return iso_tree({"items": out})
 
 
 def _plan_or_404(db: Session, plan_id: int) -> RolloutPlan:

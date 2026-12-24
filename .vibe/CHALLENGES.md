@@ -18,3 +18,13 @@
 - C-23 [Minor] "Thêm VM" bấm nhầm làm kẹt duyệt phiếu: Accepted → nút "Bỏ VM này".
 - C-24 [Minor] "đặt hàng trước Ngay" ở câu kết luận và PDF: Accepted → `planning.order_text`.
 - C-25 [Minor] Hai pod cùng nạp quy tắc license lần đầu trên DB trống có thể chèn đôi: Deferred, có từ trước, chỉ xảy ra ở lần cài đầu.
+## Gate 2 UI9-4 (PASS WITH CONCERNS, 0 Blocker / 2 Major / 1 Minor)
+- C-19 [Major] Sửa cửa sổ của hệ thống không còn trong danh sách âm thầm đổi sang hệ thống khác: Accepted → thêm lựa chọn của chính hệ thống đó.
+- C-20 [Major] Đóng hàng loạt ghi đè ghi chú riêng: Accepted → ghi chú chung chỉ vào sự cố chưa có ghi chú, hoàn tác xoá ghi chú chung.
+- C-21 [Minor] `pattern` số phiếu sai cú pháp: Accepted.
+## Gate 2 UI9-7 (PASS WITH CONCERNS, 0 Blocker / 3 Major / 2 Minor)
+- C-14 [Major] Hoàn tác "Chấp nhận lệch" xoá nhầm ngoại lệ có trước: Accepted → so tập id trước / sau, ngoại lệ bị ghi đè thì không cho hoàn tác.
+- C-15 [Major] Hoàn tác miễn trừ agent xoá dòng có trước: Accepted → chỉ cho hoàn tác khi trước đó không có dòng nào.
+- C-16 [Major] Câu kết luận Vòng đời nêu mục nhẹ hơn mức chung: Accepted → chọn trong đúng mức nặng nhất, kể cả VMSA chưa quá hạn + test.
+- C-17 [Minor] Hoàn tác bỏ gán biến gán tự động thành gán tay: Accepted → chỉ hoàn tác VM gán tay.
+- C-18 [Minor] Cách sửa phần cứng VM thiếu Tools và host cũ nhất: Accepted.

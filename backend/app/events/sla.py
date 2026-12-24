@@ -121,11 +121,17 @@ def muted_alert_keys(db: Session, items: List[Dict[str, Any]], now: Optional[dt.
     return {it.get("alertKey") or it["key"] for it in items if it.get("ci") and resolve(it["ci"]) in ids}
 
 
-def window_out(w: MaintWindow, names: Dict[Tuple[str, int], str], now: dt.datetime) -> Dict[str, Any]:
+def _rollout_windows(db: Session, ids: Iterable[int]) -> Set[int]:
+    """Of these window ids, the ones a rollout plan made (they are changed from the plan, not on the maintenance page)."""
+    from ..rollout.models import RolloutItem
+    return {i for (i,) in db.query(RolloutItem.maint_window_id).filter(RolloutItem.maint_window_id.in_(list(ids) or [-1]))}
+
+
+def window_out(w: MaintWindow, names: Dict[Tuple[str, int], str], now: dt.datetime, rollout: Set[int] = frozenset()) -> Dict[str, Any]:
     state = "active" if w.starts_at <= now < w.ends_at else "planned" if w.starts_at > now else "done"
     return {"id": w.id, "title": w.title, "scope": w.scope, "scopeId": w.scope_id, "scopeName": names.get((w.scope, w.scope_id or 0)),
             "startsAt": to_iso_utc(w.starts_at), "endsAt": to_iso_utc(w.ends_at), "note": w.note, "createdBy": w.created_by,
-            "state": state, "seriesId": w.series_id}
+            "state": state, "seriesId": w.series_id, "rollout": w.id in rollout}
 
 
 def list_windows(db: Session, days: int = 60) -> List[Dict[str, Any]]:
@@ -140,7 +146,8 @@ def list_windows(db: Session, days: int = 60) -> List[Dict[str, Any]]:
         names[("system", i)] = f"{code} — {name}"
     for i, typ, name in db.query(Ci.id, Ci.type, Ci.name).filter(Ci.id.in_(ci_ids or {-1})):
         names[("ci", i)] = name
-    return [window_out(w, names, now) for w in sorted(rows, key=lambda w: w.starts_at, reverse=True)]
+    linked = _rollout_windows(db, [w.id for w in rows])
+    return [window_out(w, names, now, linked) for w in sorted(rows, key=lambda w: w.starts_at, reverse=True)]
 
 
 def _fields(db: Session, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -238,6 +245,26 @@ def _window(db: Session, wid: int) -> MaintWindow:
     w = db.get(MaintWindow, wid)
     if w is None:
         raise HTTPException(404, "Không có cửa sổ bảo trì này.")
+    return w
+
+
+def update_window(db: Session, user, wid: int, data: Dict[str, Any]) -> MaintWindow:
+    """Change one single window (same checks as creating it). Series and rollout windows are changed elsewhere."""
+    from ..owners.service import audit
+    w = _window(db, wid)
+    if w.series_id:
+        raise HTTPException(422, "Cửa sổ thuộc chuỗi lặp không sửa được: xoá các lần sắp tới rồi tạo lại.")
+    if _rollout_windows(db, [wid]):
+        raise HTTPException(422, "Cửa sổ của kế hoạch nâng cấp: đổi ở trang Kế hoạch nâng cấp.")
+    if w.ends_at < dt.datetime.utcnow() - dt.timedelta(days=31):
+        raise HTTPException(422, "Không sửa cửa sổ đã kết thúc quá 31 ngày (SLA tháng đó đã chốt).")
+    f = _fields(db, data)
+    old = {"title": w.title, "scope": w.scope, "scopeId": w.scope_id, "startsAt": w.starts_at, "endsAt": w.ends_at}
+    for k, v in f.items():
+        setattr(w, k, v)
+    audit(db, user, "maintenance.update", id=wid, title=w.title, scope=w.scope, scopeId=w.scope_id, startsAt=w.starts_at,
+          endsAt=w.ends_at, old=old)
+    db.commit()
     return w
 
 
