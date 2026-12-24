@@ -403,7 +403,7 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm. Ngoài các báo c
 | Nhóm | Báo cáo |
 |---|---|
 | Capacity | Báo cáo Vận hành / Kỹ thuật (PDF), danh sách host & VM (Excel), dữ liệu tổng hợp (CSV) |
-| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sẵn sàng chống ransomware** (PDF + Excel, lối tắt *Mở trang*), **Quyền quản trị vCenter** (PDF + Excel; chỉ admin, lối tắt *Mở trang*), **Kế hoạch nâng cấp theo đợt** (PDF + Excel của từng kế hoạch, lối tắt *Mở trang*), **Biên bản kiểm tra trước thay đổi** (PDF + Excel; mục tiêu + khung giờ), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
+| **Sức khoẻ & cấu hình hạ tầng** | **Báo cáo vận hành tháng** (PDF; chọn tháng), **Sự cố & SLA tháng** (PDF + Excel; chọn tháng), **Sẵn sàng chống ransomware** (PDF + Excel, lối tắt *Mở trang*), **Quyền quản trị vCenter** (PDF + Excel; chỉ admin, lối tắt *Mở trang*), **Kế hoạch nâng cấp theo đợt** (PDF + Excel của từng kế hoạch, lối tắt *Mở trang*), **Biên bản kiểm tra trước thay đổi** (PDF + Excel; mục tiêu + khung giờ), **Sức khoẻ hạ tầng** (PDF + Excel, mới), **Baseline cấu hình** (PDF + Excel), **Kế hoạch tối ưu VM** (PDF + Excel), **Vòng đời & bản vá** (PDF + Excel), **Phần cứng máy chủ Dell OME** (PDF + Excel; lọc mức, hạn bảo hành), **Đối soát dữ liệu hạ tầng** (PDF + Excel; lọc mức), **Bảo vệ endpoint (Sophos)** (PDF + Excel), **Tuân thủ agent tiêu chuẩn** (PDF kỹ thuật + PDF điều hành + Excel), **Sổ CI** (Excel, mới; lọc loại / trạng thái) |
 | **Hệ thống & Owner** | **VM theo hệ thống** (PDF + Excel), **Chi phí hạ tầng theo hệ thống** (showback, PDF + Excel), **Dọn rác hệ thống** (Excel), **Hệ thống & Owner** (Excel nhập lại được), **Kết quả rà soát owner** theo kỳ (PDF + Excel; chỉ admin / quản trị Hệ thống & Owner) |
 | Quy hoạch | Dự phóng tăng trưởng (PDF), Tổng kết năm & nhu cầu năm sau (PDF, Excel), **Đối soát VM cấp mới** (PDF, Excel; chọn tháng đóng phiếu), Sizing (PDF đầy đủ / bản đề xuất 2–4 trang, Excel, mẫu nhập) |
 | License & kiểm kê | Tổng quan license (PDF), đánh giá license, cấu hình host, HĐH guest (Excel); **Tổng hợp tài sản & license** (PDF + Excel, mới), **Danh sách thiết bị Data Center** đang lọc (Excel, lối tắt *Mở trang*), **Thiết bị Data Center dùng từ 5 năm** (PDF + Excel), **Liên thông dữ liệu thiết bị DC** (Excel), **Rack & điện** (PDF + Excel), **Bản vẽ mặt tủ** (PDF), **Danh mục thiết bị và tủ rack** (PDF + Excel) |
@@ -484,7 +484,7 @@ Ngoài CPU / RAM / overcommit, bảng có hai cột tham khảo:
   RAM tính khi mất host nhiều RAM nhất — cùng `capacity.evaluate_ha_headroom`, JS `evaluateHaHeadroom`), kèm mức theo 4 mức như cột trạng thái.
   Cluster chỉ có 1 host ghi “chưa đủ host”. Bảng *Phân bổ theo cluster* có cột *Mất 1 host (N+1)*.
 - **Có thể thu hồi**: số VM · vCPU · GB RAM gom từ phát hiện VM tắt lâu, VM idle (cả VM) và VM cấp dư vCPU (cách tính ở mục
-  *Dọn rác hệ thống*; VM đã tính cả VM thì không tính lại). Bấm vào để sang trang Dọn rác hệ thống (không có tiền ở đây).
+  *Dọn rác hệ thống*; VM đã tính cả VM thì không tính lại). Bấm vào để sang trang Dọn rác hệ thống (có số tiền).
 
 ### Inbox — Capacity sắp chạm ngưỡng
 
@@ -1506,8 +1506,8 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   tròn lên số chẵn; mức bận = p90 qua các ngày của khung 30 phút bận nhất mỗi ngày, đỉnh = khung bận nhất cả 30 ngày; chỉ khi VM bật, từ
   4 vCPU, giảm ≥ 2 vCPU và có ≥ 14 ngày đo đủ 40 / 48 khung 30 phút, nên chu kỳ đồng bộ vCenter phải ≤ 60 phút. Trong 14 ngày đầu sau khi
   nâng cấp chưa có đề xuất vCPU và KPI *Tiền có thể thu hồi* giảm tạm thời; trang ghi số VM đang tích luỹ và số VM chưa có số đo. Đổi vCPU
-  thì đếm lại từ đầu. Khung VM tắt tính là đã đo và bằng 0 nên VM tắt mỗi đêm vẫn được xét; ngày VM không chạy lần nào thì bỏ qua. Proxmox, Nutanix và dữ liệu nhập file không có số đo này nên không có đề xuất vCPU. VM đang bị CPU limit thì số đo thấp
-  giả: kiểm tra limit trước khi giảm), **RAM thừa** (từ 14/12/2026, theo Zabbix: RAM sau =
+  thì đếm lại từ đầu. Khung VM tắt tính là đã đo và bằng 0 nên VM tắt mỗi đêm vẫn được xét; ngày VM không chạy lần nào thì bỏ qua. Proxmox, Nutanix và dữ liệu nhập file không có số đo này nên không có đề xuất vCPU. VM đang bị giữ lại thì chưa xét, xem
+  *Chưa xét giảm vCPU* bên dưới), **RAM thừa** (từ 14/12/2026, theo Zabbix: RAM sau =
   max(4 GB, ⌈RAM × đỉnh 30 ngày ÷ 80 %⌉, RAM ÷ 2); chỉ khi VM bật, ghép Zabbix tin cậy cao với đúng một host, `vm.memory.size[total]` lệch
   RAM vCenter ≤ 10 %, trend phủ ≥ 28 ngày, giảm ≥ 2 GB; % RAM của Zabbix không tính cache nên ứng dụng sống nhờ cache (CSDL, Elasticsearch)
   cần owner xác nhận; giảm RAM phải tắt VM; số đo cũ hơn 24 giờ hoặc trend cũ hơn 2 chu kỳ thì không đề xuất; hai VM trùng tên trong
@@ -1555,6 +1555,14 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   - Giả định chưa kiểm trên vCenter thật (A1–A7 trong kế hoạch R2): clone liên kết liệt kê đĩa cha, `-flat` trả kèm cỡ thật, datastore ≥ 10.000 file
     xong trong 300 giây, `-ctk` / `-digest` / `-rdm` có trong danh sách file của VM, Task bỏ sau timeout tự kết thúc, VMFS ẩn `.lck`. Chạy thử trên một
     vCenter nhỏ trước khi bật rộng.
+- **Chưa xét giảm vCPU** (từ 24/12/2026, khối trên trang và sheet cùng tên trong Excel): VM đang bị giữ lại nên mức CPU đo được có thể thấp hơn nhu cầu thật.
+  ICO không đề xuất giảm và nêu lý do; xử lý xong thì sau 7 ngày ICO xét lại. Chỉ kiểm VM mà nếu không bị giữ thì đã có đề xuất:
+  - CPU limit giữ lại ≥ 1 % thời gian ở ≥ 2 trong 7 ngày gần nhất, hoặc VM có đặt CPU limit mà vCenter không trả số đo phần bị giữ;
+  - balloon / swap ≥ 3 lần đồng bộ liên tiếp trong 7 ngày gần nhất, hoặc memory limit thấp hơn RAM cấp;
+  - độ trễ disk ≥ 20 ms ở ít nhất 1/4 số lần đo trong 7 ngày (và ≥ 3 lần).
+- **Giúp giảm nghẽn** (bộ lọc ở ô *Loại đề xuất*, cột trong Excel): việc vừa bớt tiền vừa bớt chờ, tức là VM đó đang chậm và việc này xử lý nguyên nhân,
+  hoặc giảm vCPU trên host có VM khác đang chờ CPU, giảm RAM / thu hồi VM không dùng trên host có VM đang balloon / swap.
+- VM đã đề xuất thu hồi cả VM thì snapshot của nó vẫn hiện nhưng tiền là 0 (đã tính trong thu hồi VM), nên tổng tiền không cộng trùng.
 - **Đã dọn** (từ 23/12/2026, khối trên trang Dọn rác hệ thống, sheet *Đã dọn* trong Excel, mục 7 của Báo cáo vận hành tháng): ICO không dọn thay ai, chỉ
   so các đề xuất với hạ tầng mỗi ngày một lần (job `reclaim` ở pod leader) để biết việc nào đã làm thật và bớt được bao nhiêu.
   - **Hai con số luôn tách riêng.** *Đã xác nhận* là phần có căn cứ; *Chưa kiểm được* là phần ICO không chắc. Cả hai là **mức mỗi tháng** theo đơn giá
@@ -1566,6 +1574,10 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
     đơn giá đĩa. **File mồ côi, datastore trống**: chỉ ghi dung lượng, không gắn tiền.
   - **Chờ 3 ngày** trước khi kết luận để một lần đọc lỗi không thành tiền; có nguồn ảo hoá không đọc được trong 24 giờ thì chờ 7 ngày; vCenter của chính VM không đọc được thì
     chưa xét. VM còn thấy ở một vCenter khác là di chuyển, không phải xoá. Hai VM trùng tên trong một vCenter và dữ liệu nhập tay không được theo dõi.
+  - **Trước / sau khi cắt** (việc giảm vCPU / RAM): ICO giữ số đo trước khi cắt rồi đo lại mỗi ngày từ ngày thứ 7 đến ngày thứ 30: CPU lúc bận, đỉnh RAM trong
+    HĐH (Zabbix), CPU ready và co-stop p95 của 7 ngày. **VM xấu đi** khi CPU lúc bận ≥ 90 % (đã đo đủ ≥ 10 ngày) sau khi giảm vCPU, hoặc đỉnh RAM ≥ 90 % sau khi
+    giảm RAM: có mục CẢNH BÁO ở Inbox (nguồn *Dọn rác hệ thống*, gửi ra kênh mặc định tắt) với việc nên làm là trả lại cấu hình cũ. CPU ready / co-stop tăng thì chỉ
+    ghi *Host đang chật*, vì VM nhỏ đi không làm hai số này tăng. Việc cắt trước khi nâng cấp bản này không có số đo trước nên ghi *Chưa so được*.
   - **Quay lại**: VM xuất hiện lại, bật lại, hoặc vCPU / RAM về mức cũ trong vòng một năm thì việc chuyển sang *Đã quay lại* và thôi tính tiền; tăng lại một phần thì tiền giảm theo.
   - Giới hạn: VM đã đổi tên (thư mục còn tên cũ) rồi được gỡ và đăng ký chạy ở nơi ICO không quản lý thì lượt quét có thể tưởng đĩa đã xoá.
   - Đề xuất tự hết trong 7 ngày (VM được dùng lại…) không tính là đã dọn. Việc đã kết luận giữ 36 tháng. Báo cáo tháng xếp theo ngày kết luận; tiền đĩa được
@@ -2296,7 +2308,7 @@ mặc định từ mức VƯỢT NGƯỠNG (Cài đặt → Cảnh báo). Chế 
 API: `GET /api/lifecycle`, `POST /api/lifecycle/scan`, `POST /api/lifecycle/import/{eogs|vmsa}`, `POST /api/lifecycle/eogs`,
 `DELETE /api/lifecycle/{eogs|vmsa}/{id}` (ghi: admin), `GET /api/lifecycle/template/{eogs|vmsa}.xlsx`, `GET /api/lifecycle/report.pdf|xlsx`.
 
-### Hiệu suất VM (ICO v2 G9c, VP-2)
+### Hiệu suất VM (ICO v2 G9c, VP-2, VP-3)
 
 Menu **Vận hành → Capacity → Hiệu suất VM** (`#/capacity/contention`). Khác % ngưỡng overcommit ở tab Capacity
 (tài nguyên **cấp phát**): trang này đo VM / host có **thật sự phải chờ** tài nguyên không, nêu nguyên nhân và việc nên làm.
@@ -2351,10 +2363,21 @@ cấu hình) · *Thừa tài nguyên* (có đề xuất giảm vCPU / RAM, đún
 
 - Ngưỡng 0,1 % gói rớt và 2 ms hàng đợi host do ICO chọn, không phải ngưỡng Broadcom công bố.
 - Đề xuất tăng luôn là *có thể*: owner xác nhận ứng dụng cần thêm thì mới tăng. Số vCPU đề xuất đưa lúc bận nhất về dưới 70 %, tối đa gấp đôi.
-- Đề xuất giảm của VM đang bị limit, thiếu RAM hoặc storage chậm có ghi chú *Xử lý trước*, vì mức dùng đo được có thể thấp hơn nhu cầu thật.
+- VM đang bị limit, thiếu RAM hoặc storage chậm thì **chưa được đề xuất giảm vCPU** (điều kiện ở *Chưa xét giảm vCPU*, mục Dọn rác hệ thống).
 - Không cần thêm quyền vCenter: vẫn là `QueryPerf` và đọc thuộc tính bằng tài khoản chỉ đọc hiện có.
 
-API: `GET /api/contention`, `GET /api/contention/summary`, `GET /api/contention/history?kind=vm|host&name=&vc=&days=`.
+**Kế hoạch tối ưu của từng VM** (khung chi tiết và thẻ VM) gộp nguyên nhân chậm với đề xuất dọn rác thành các bước theo thứ tự:
+
+1. VM tắt lâu / không dùng: thu hồi cả VM, không có bước nào khác.
+2. Xoá snapshot cũ, gộp disk. 3. Gỡ CPU limit / memory limit.
+4. Các việc cần tắt VM (vCPU, RAM, CPU hot-add) làm trong một lần tắt.
+
+- Tiền tiết kiệm lấy đúng từ Dọn rác hệ thống nên tổng hai trang bằng nhau với cùng một tập VM; chi phí thêm khi tăng vCPU / RAM để riêng, không trừ vào phần tiết kiệm.
+- Xếp hạng: VM đang chậm hoặc có việc giúp giảm nghẽn đứng trước, sau đó theo số tiền. VM trùng tên trong một vCenter không có kế hoạch vì số đo không tách được.
+- *Kế hoạch PDF* / *Kế hoạch Excel* ở đầu trang, cũng có ở Trung tâm báo cáo: kế hoạch từng VM, VM chưa xét giảm vCPU, trước / sau khi cắt. Theo bộ lọc Owner.
+- ICO chỉ đề xuất, không tự thay đổi VM.
+
+API: `GET /api/contention`, `GET /api/contention/plan.pdf|xlsx`, `GET /api/contention/summary`, `GET /api/contention/history?kind=vm|host&name=&vc=&days=`.
 
 ### Phát hiện bất thường (AD)
 

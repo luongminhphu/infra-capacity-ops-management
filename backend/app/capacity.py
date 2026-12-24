@@ -210,9 +210,10 @@ RIGHT_CPU_MIN_DAYS = 14    # days of measured CPU before a cut is proposed
 
 def right_vcpu(v: Dict[str, Any]) -> Optional[int]:
     """vCPU a VM needs, when that is at least 2 fewer than it has: ceil(vCPU × cpuBusyPct / 70), never below its 30-day peak or half
-    of today, rounded up to an even count. None = keep (off, < 4 vCPU, not measured long enough). core.js::rightVcpu mirrors it."""
+    of today, rounded up to an even count. None = keep (off, < 4 vCPU, not measured long enough, or cpuHold: something keeps the CPU
+    figures low). core.js::rightVcpu mirrors it."""
     vcpu, busy, peak, days = int(v.get("vcpu") or 0), v.get("cpuBusyPct"), v.get("cpuPeakPct"), v.get("cpuDays")
-    if not v.get("isPoweredOn") or vcpu < RIGHT_CPU_MIN_VCPU or not (_finite(busy) and _finite(peak) and _finite(days)) or days < RIGHT_CPU_MIN_DAYS:
+    if not v.get("isPoweredOn") or vcpu < RIGHT_CPU_MIN_VCPU or not (_finite(busy) and _finite(peak) and _finite(days)) or days < RIGHT_CPU_MIN_DAYS or v.get("cpuHold"):
         return None
     n = max(math.ceil(vcpu / 2), math.ceil(vcpu * busy / RIGHT_CPU_TARGET), math.ceil(vcpu * peak / 100))
     n += n % 2

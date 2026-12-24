@@ -1,5 +1,5 @@
 """Internal unit prices (ICO v2 G9e) and the follow-up of reclaim proposals (reclaim_track.py)."""
-from sqlalchemy import BigInteger, CheckConstraint, Column, DateTime, Float, Index, Integer, String, UniqueConstraint, text
+from sqlalchemy import BigInteger, CheckConstraint, Column, DateTime, Float, Index, Integer, String, Text, UniqueConstraint, text
 
 from ..models import Base, utcnow
 from ..shared.schema import in_check as _in
@@ -68,3 +68,9 @@ class ReclaimItem(Base):
     reverted_at = Column(DateTime)
     done_by = Column(String(255))
     evidence = Column(String(300))
+    perf = Column(Text)                                          # vCPU / RAM cuts: load before and after (cut_effect.py)
+
+
+from ..shared.stored_text import json_column as _json  # noqa: E402
+
+_json(ReclaimItem.perf, dict, "Số đo trước / sau khi cắt")

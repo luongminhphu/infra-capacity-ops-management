@@ -75,7 +75,7 @@ def _vm_to_row(v: VmSnapshot) -> Dict[str, Any]:
         "diskProvGB": v.disk_prov_gb, "diskUsedGB": v.disk_used_gb, "datastore": v.datastore,
         "cpuUsagePctRaw": v.cpu_usage_pct_raw, "ramUsagePctRaw": v.ram_usage_pct_raw,
         "lastActivityDays": v.last_activity_days, "powerOffDays": v.power_off_days,
-        "cpuBusyPct": v.cpu_busy_pct, "cpuPeakPct": v.cpu_peak_pct, "cpuDays": v.cpu_days,
+        "cpuBusyPct": v.cpu_busy_pct, "cpuPeakPct": v.cpu_peak_pct, "cpuDays": v.cpu_days, "cpuHold": v.cpu_hold,
         "vcenterKey": v.vcenter_key,
         "guestId": v.guest_id, "guestFullName": v.guest_full_name, "toolsGuestFullName": v.tools_guest_full_name,
         "toolsGuestFamily": v.tools_guest_family, "toolsStatus": v.tools_status, "guestHostname": v.guest_hostname,

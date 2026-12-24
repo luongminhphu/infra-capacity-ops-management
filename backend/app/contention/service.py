@@ -1,7 +1,7 @@
 """Contention — storage (latest state + metrics history) and the one report every consumer reads (page, cards, Inbox)."""
 import datetime as dt
 import json
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -9,8 +9,11 @@ from sqlalchemy.orm import Session
 from ..timeutil import iso_z
 from .. import metrics
 from ..cmdb.models import vc_key
+from ..cmdb.registry import chunks
+from ..models import MetricPoint
 from ..scope import in_vm_scope
 from ..shared.levels import worst, LEVEL_RANK
+from ..shared.text import percentile
 from . import rules as R
 from .models import ContentionState
 
@@ -89,6 +92,35 @@ def report(db: Session, osc=None) -> Dict[str, Any]:
                         "capturedAt": captured.isoformat() + "Z" if captured else None},
             "thresholds": {"ready": R.READY, "costop": R.COSTOP, "latency": R.LATENCY, "sustained": R.SUSTAINED,
                            "clusterSharePct": R.CLUSTER_SHARE * 100}}
+
+
+def p95s(db: Session, windows: Dict[Any, Any], min_points: int = 1, names: Tuple[str, ...] = ("readyPct", "costopPct")) -> Dict[Any, Dict[str, float]]:
+    """{(vCenter, VM): {metric: p95}} over its own (start, end] window, from the raw points; fewer than min_points = left out."""
+    ids = {vc_key(vc, name): (vc, name) for vc, name in windows}
+    points: Dict[Any, Dict[str, List[float]]] = {}
+    M = MetricPoint
+    for part in chunks(list(ids)):
+        q = db.query(M.entity, M.metric, M.at, M.value).filter(M.kind == "vm", M.metric.in_(names), M.entity.in_(part), M.at > min(w[0] for w in windows.values()))
+        for entity, metric, at, value in q:
+            start, end = windows[ids[entity]]
+            if start < at <= end:
+                points.setdefault(ids[entity], {}).setdefault(metric, []).append(value)
+    return {k: {m: percentile(v, 95) for m, v in got.items() if len(v) >= min_points} for k, got in points.items()}
+
+
+def shortages(db: Session) -> Dict[str, Any]:
+    """Who waits now, for the proposals that would help (showback/reclaim.helps): cpu / ram = {(vCenter, host): VM names}, costop = {(vCenter, VM): %}."""
+    out: Dict[str, Any] = {"cpu": {}, "ram": {}, "costop": {}}
+    S = ContentionState
+    for vc, name, host, ready, limited, costop, balloon, swap in db.query(S.vcenter_key, S.name, S.host, S.ready_pct, S.limited_pct, S.costop_pct, S.balloon_polls,
+                                                                         S.swap_polls).filter(S.kind == "vm"):
+        if (costop or 0) >= R.COSTOP[0]:
+            out["costop"][(vc, name)] = costop
+        if host and ((ready or 0) - (limited or 0) >= R.READY[0] or (costop or 0) >= R.COSTOP[0]):
+            out["cpu"].setdefault((vc, host), set()).add(name)
+        if host and max(balloon, swap) >= R.SUSTAINED:
+            out["ram"].setdefault((vc, host), set()).add(name)
+    return out
 
 
 def for_entity(db: Session, kind: str, name: str, vcenter_key: str) -> Optional[Dict[str, Any]]:

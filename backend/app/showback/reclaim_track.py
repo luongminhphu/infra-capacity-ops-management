@@ -30,9 +30,9 @@ from ..models import CacheEntry, DatastoreState, VmSnapshotState
 from ..shared.identity import datastore_backing_key
 from ..shared.text import vn_num
 from ..timeutil import to_iso_utc, to_vn_date, to_vn_str, vn_to_utc
-from . import service as showback
+from . import cut_effect, service as showback
 from .models import ReclaimItem as Item
-from .reclaim import KIND_LABELS, OBJECTS, report
+from .reclaim import CUT, KIND_LABELS, OBJECTS, report
 
 WAIT_DAYS, WAIT_PARTIAL_DAYS = 3, 7          # Vietnam days a change must hold; the longer one while a source is not readable
 EXIT_DAYS, EXIT_SLOW_DAYS = 7, 45            # no longer proposed for this long = dropped (files: a few scan cycles; vCPU: while measuring)
@@ -40,7 +40,6 @@ FRESH = dt.timedelta(hours=24)
 YEAR = dt.timedelta(days=365)
 MARK_KEY = "reclaim_track"
 WHOLE = ("decommission", "idle")
-CUT = {"rightsize": ("vcpu", "vcpu", "vCPU"), "rightsize_ram": ("ramGB", "ram_gb", "GB RAM")}      # kind → (VM field, price, unit)
 MIN_CUT = 1                                  # vCPU / GB
 TRACKED = (*WHOLE, *CUT, "snapshot", "empty_datastore", *FILE_KINDS)
 EVENT = {"deleted": "vm_removed", "off": "vm_powered_off", "cut": "vm_reconfigured"}
@@ -126,8 +125,10 @@ def judge(it: Item, cur: Now) -> Any:
 
 
 def _collecting(it: Item, cur: Now) -> bool:
-    """A vCPU proposal whose VM has no 14 days of CPU history yet: not proposed again, but nothing says it is no longer true."""
-    return it.kind == "rightsize" and cpu_collecting(cur.vm(it) or {})
+    """A vCPU proposal whose VM has no 14 days of CPU history yet, or is held back (contention/hold.py): not proposed again, but nothing
+    says it is no longer true."""
+    v = cur.vm(it) or {}
+    return it.kind == "rightsize" and (cpu_collecting(v) or bool(v.get("cpuHold")))
 
 
 def _object(r: Dict[str, Any], cur: Now) -> Optional[Dict[str, Any]]:
@@ -161,6 +162,7 @@ def _decide(it: Item, outcome: str, left: Optional[float], cur: Now) -> None:
               .order_by(ChangeLog.at.desc()).first())
     it.state, it.outcome, it.decided_at = "done", outcome, cur.at
     it.done_at, it.done_by = (ev.at, ev.user_name) if ev else (it.noticed_at, None)
+    cut_effect.resized(it, it.done_at)
     when = to_vn_str(it.done_at, "%d/%m/%Y")
     if outcome == "deleted":
         if ev is None or not cur.all_read:         # the same event is written when a VM moves to a vCenter ICO cannot read
@@ -200,6 +202,7 @@ def _take_back(it: Item, cur: Now) -> bool:
         if not back:
             it.qty_after, it.saving = have, int(round((it.qty_before - have) * (it.unit_price or 0)))
             it.evidence = f"{it.evidence}; {why}"[:300]
+            cut_effect.resized(it, cur.at if it.kind == "rightsize" else None)      # Zabbix's 30-day peak still holds the days at the smaller size
             return True
     if not back:
         return False
@@ -213,13 +216,16 @@ def _take_back(it: Item, cur: Now) -> bool:
 def track(db: Session, now: dt.datetime) -> Optional[Dict[str, int]]:
     """One look: judge the open items, take back what returned, then open / refresh the current proposals. Caller commits."""
     from ..config import get_settings
+    from ..monitoring.service import vm_metrics
     keys = sorted({c.key for c in get_settings().vcenters()})
     if not keys:
         return None
     cur = Now(db, now, keys)
     out = {"open": 0, "done": 0, "reverted": 0, "dropped": 0}
     today = to_vn_date(now)
-    rep = report(db, now=now)              # the slow read comes before any write: no row lock is held meanwhile
+    mem = {k: m["memory"] for k, m in vm_metrics(db, now).items()}      # the slow reads come before any write: no row lock is held meanwhile
+    rep = report(db, now=now, mem=mem)
+    noticed: List[Item] = []
     held: Dict[tuple, Item] = {}           # open items kept, for the refresh below
     for it in db.query(Item).filter(Item.state == "open"):
         if it.vcenter_key not in keys:
@@ -233,7 +239,9 @@ def track(db: Session, now: dt.datetime) -> Optional[Dict[str, int]]:
             if got is None:
                 it.last_seen, it.noticed_at = max(seen, it.last_seen), None
             elif got != DROP:
-                it.noticed_at = it.noticed_at or now
+                if it.noticed_at is None:
+                    it.noticed_at = now
+                    noticed.append(it)
                 if (today - to_vn_date(it.noticed_at)).days >= cur.wait:
                     _decide(it, got[0], got[1], cur)
                     out["done"] += 1
@@ -247,6 +255,10 @@ def track(db: Session, now: dt.datetime) -> Optional[Dict[str, int]]:
     for it in db.query(Item).filter(Item.state == "done", Item.kind.in_((*WHOLE, *CUT)), Item.decided_at >= now - YEAR,
                                     Item.vcenter_key.in_(list(cur.read_at))):
         out["reverted"] += _take_back(it, cur)
+    cut_effect.noticed(db, noticed)
+    cut_effect.measure(db, db.query(Item).filter(Item.state == "done", Item.kind.in_(tuple(CUT)), Item.perf.isnot(None), Item.decided_at >= now - YEAR,
+                                                 Item.vcenter_key.in_(list(cur.read_at))).all(),
+                       cur.vm, mem, now)
     db.flush()                             # closed / deleted rows leave the partial unique index before new ones enter
     prices = showback.prices(db, rep["year"])
     unit = {k: float(prices.get(p) or 0) for k, (_f, p, _u) in CUT.items()} | {"snapshot": float(prices["disk_gb"].get("") or 0)}
@@ -269,6 +281,7 @@ def track(db: Session, now: dt.datetime) -> Optional[Dict[str, int]]:
         it.unit_price = unit.get(r["kind"])
         for k, v in base.items():
             setattr(it, k, v)
+        cut_effect.proposed(it, cur.vm(it) or {}, mem.get((vc, r["vm"])))
     out["open"] = len(held)
     return out
 
@@ -381,4 +394,4 @@ def cleaned(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[st
             "items": [{"kind": r.kind, "kindLabel": KIND_LABELS.get(r.kind, r.kind), "object": OBJECTS.get(r.kind), "name": r.name, "ip": r.ip,
                        "vcenterKey": r.vcenter_key, "system": r.system_label, "systemId": r.system_id, "state": r.state, "status": _status(r), "saving": r.saving,
                        "savingUnsure": r.saving_unsure, "sizeGb": r.size_gb, "doneAt": to_iso_utc(r.done_at), "decidedAt": to_iso_utc(r.decided_at),
-                       "doneBy": r.done_by, "evidence": r.evidence} for r in rows]}
+                       "doneBy": r.done_by, "evidence": r.evidence, "effect": cut_effect.view(r, now)} for r in rows]}

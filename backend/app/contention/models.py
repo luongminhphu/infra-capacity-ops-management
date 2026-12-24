@@ -47,6 +47,7 @@ class VmCpuDay(Base):
     slots = Column(BigInteger, nullable=False)            # bit n = half-hour n of the day was measured
     busy_pct = Column(Float, nullable=False)              # p95 of the 20 s samples in the busiest half-hour
     hot_slots = Column(BigInteger)                        # bit n = median of half-hour n ≥ 80 %; NULL = before this was recorded
+    held = Column(Integer)                                # bits hold.LIMIT / hold.RAM seen on that day; NULL = none
 
 
 from ..shared.stored_text import json_column as _json  # noqa: E402
