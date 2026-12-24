@@ -302,7 +302,7 @@ def _load(db: Session, start: dt.datetime, end: dt.datetime, system_ids: Optiona
         q = q.filter(System.id.in_(system_ids or [-1]))
     systems = q.order_by(System.criticality, System.code).all()
     rel = related if related is not None else related_cis(db, [s.id for s in systems])
-    iq = db.query(OpsIncident.ci_id, OpsIncident.root_ci_id, OpsIncident.opened_at, OpsIncident.resolved_at).filter(
+    iq = db.query(OpsIncident.ci_id, OpsIncident.root_ci_id, OpsIncident.opened_at, OpsIncident.resolved_at, OpsIncident.id).filter(
         OpsIncident.peak_level == "crit", OpsIncident.opened_at < end,
         (OpsIncident.resolved_at.is_(None)) | (OpsIncident.resolved_at > start))
     if system_ids is not None:                 # one system's dialog: only the incidents on its CIs
@@ -315,9 +315,11 @@ def _load(db: Session, start: dt.datetime, end: dt.datetime, system_ids: Optiona
 
 def _rows(d: Dict[str, Any], start: dt.datetime, end: dt.datetime) -> List[Dict[str, Any]]:
     by_ci: Dict[int, List[Interval]] = defaultdict(list)
-    for ci, root, a, b in d["incidents"]:
+    ids: Dict[int, Set[int]] = defaultdict(set)
+    for ci, root, a, b, iid in d["incidents"]:
         for c in {ci, root} - {None}:
             by_ci[c].append((a, b or end))
+            ids[c].add(iid)
     wins = [w for w in d["wins"] if w.starts_at < end and w.ends_at > start]
     every = [(w.starts_at, w.ends_at) for w in wins if w.scope == "all"]
     by_sys_win = defaultdict(list)
@@ -335,7 +337,7 @@ def _rows(d: Dict[str, Any], start: dt.datetime, end: dt.datetime) -> List[Dict[
         level = "ok" if pct >= target else "warn" if pct >= target - 0.5 else "bad" if pct >= target - 2 else "crit"
         rows.append({"systemId": s.id, "code": s.code, "name": s.name, "criticality": s.criticality,
                      "availability": pct, "target": target, "downtimeMinutes": minutes, "level": level,
-                     "incidents": len({(a, b) for a, b in down}), "maintenanceMinutes": round(sum(
+                     "incidents": len({(a, b) for a, b in down}), "incidentIds": sorted(set().union(*(ids.get(c, ()) for c in cis))), "maintenanceMinutes": round(sum(
                          (min(b, end) - max(a, start)).total_seconds() for a, b in merge(maint) if b > start and a < end) / 60, 1)})
     rows.sort(key=lambda r: (r["availability"] - r["target"], r["code"]))
     return rows

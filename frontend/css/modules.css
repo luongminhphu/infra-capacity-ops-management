@@ -2000,11 +2000,11 @@ label.field:has(:required)>span:first-of-type::after,.field:has(:required)>label
 }
 
 /* Maintenance, IP lookup, pre-change forms: boxes stay level when one of them shows an error: rows align on top, the button sits under the label line. */
-.mw-form>.btn,.xc-ip-form>.btn{margin-top:calc(var(--lh-caption) + var(--space-1) + 3px);min-height:var(--control-h-md);}
+.xc-ip-form>.btn{margin-top:calc(var(--lh-caption) + var(--space-1) + 3px);min-height:var(--control-h-md);}
 .pc-bar>.btn{grid-column:4;grid-row:2;}
 .pc-bar>.form-errors~.btn{grid-row:3;}
 #mwSysF{grid-column:span 2;}
-@media (max-width:640px){#mwSysF{grid-column:auto;}.mw-form>.btn,.xc-ip-form>.btn{margin-top:0;}.pc-bar>.btn,.pc-bar>.form-errors~.btn{grid-column:auto;grid-row:auto;}}
+@media (max-width:640px){#mwSysF{grid-column:auto;}.xc-ip-form>.btn{margin-top:0;}.pc-bar>.btn,.pc-bar>.form-errors~.btn{grid-column:auto;grid-row:auto;}}
 
 /* Dọn rác: the reason is the widest column; kind tag + code stay compact. */
 @media (min-width:600px){
@@ -2423,3 +2423,13 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
   .rc-table.table-stack tr:has(td.rc-pick),.os-unowned.table-stack tr:has(td.dc-pick){position:relative;padding-right:var(--space-8);}
   .rc-table.table-stack td.rc-pick,.os-unowned.table-stack td.dc-pick{position:absolute;right:0;top:var(--space-3);width:auto;padding:0;}
 }
+
+/* UI9-R3 P4 */
+/* the save row keeps its place: its "unsaved" note sits beside the button, not in a grid cell before it */
+.mw-form .mw-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
+.mw-actions .ui-dirty,.ro-actions .ui-dirty{order:1;}
+/* the unit sits under the count so the menu name keeps its width */
+@media (min-width:1024px){.nav-count-v:has(.nav-count-u){display:grid;grid-template-columns:auto auto;justify-content:end;align-items:center;}
+.nav-count-u{grid-column:1/-1;font-weight:500;text-align:right;}}
+.chg-near .btn{white-space:normal;text-align:left;height:auto;max-width:100%;}
+#roRisk p{margin:var(--space-3) 0 var(--space-1);}

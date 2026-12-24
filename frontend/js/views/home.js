@@ -521,7 +521,7 @@ function homeApplyBadges() {
     c.className = cls + (cls.includes('rail') && p.c ? ' is-crit' : '');      // the rail says only that something is open; the numbers are in the menu beside it
     const lv = p.c ? 'crit' : p.b ? 'bad' : '';   // rail: a dot, its title + sr-only text carry count and level
     c.innerHTML = `<span class="sr-only">: ${esc(phrase(p))}</span>${cls.includes('rail') ? '' : `<span class="nav-count-v" aria-hidden="true">${
-      lv ? `<span class="hm-lv lv-${lv}"></span>${esc(fmtInt(p.c || p.b))} / ` : ''}${esc(fmtInt(p.n))}</span>`}`;
+      lv ? `<span class="hm-lv lv-${lv}"></span>${esc(fmtInt(p.c || p.b))} / ` : ''}${esc(fmtInt(p.n))}${p.unit ? '<small class="nav-count-u"> chưa nhận</small>' : ''}</span>`}`;      // incidents: not the list's "chưa đóng"
     c.title = tip || '';
   };
   $$('#mainNav .nav-item').forEach(b => {
