@@ -140,8 +140,8 @@ function ctnRender(mount, deep, keep) {
       <td class="num">${uiNumber(c.hot)} / ${uiNumber(c.vms)}</td><td class="num">${uiNumber(c.sharePct, 1)}\u00a0%</td><td class="num">${uiNumber(c.readyAvg, 2)}\u00a0%</td></tr>`).join('');
   const hostVm = uiListPage({ verdict: ctnVerdict(d), title: 'Host và VM, nghẽn nhiều nhất trước', sub: 'Bấm một dòng để xem nguyên nhân, đề xuất và xu hướng 7 / 30 ngày.',
     bar: uiListBar({ qAttr: 'data-ct-q', q: ctnState.q, placeholder: 'VM, IP, host, cluster',
-      extra: `${views}${uiMoreMenu([{ label: 'Danh sách đang lọc (Excel)', attr: `data-ct-xlsx${items.length ? '' : ' disabled'}` }, { label: 'Kế hoạch tối ưu (PDF)', attr: 'data-ct-plan="Pdf"' },
-        { label: 'Kế hoạch tối ưu (Excel)', attr: 'data-ct-plan="Xlsx"' }], 'Xuất danh sách và kế hoạch', { text: 'Xuất báo cáo', icon: 'download' })}` })
+      extra: `${views}${uiMoreMenu([{ label: 'Danh sách đang lọc (Excel)', attr: `data-ct-xlsx${items.length ? '' : ' disabled'}` }, { label: `Kế hoạch tối ưu${vc ? ', mọi vCenter' : ''} (PDF)`, attr: 'data-ct-plan="Pdf"' },
+        { label: `Kế hoạch tối ưu${vc ? ', mọi vCenter' : ''} (Excel)`, attr: 'data-ct-plan="Xlsx"' }], 'Xuất danh sách và kế hoạch', { text: 'Xuất báo cáo', icon: 'download' })}` })
       + `<p class="muted-sub">CPU ready ≥ ${uiNumber(t.ready[0])}\u00a0% theo dõi, ≥ ${uiNumber(t.ready[1])}\u00a0% cảnh báo${uiInfo(CTN_TIPS['CPU ready'], 'CPU ready')}; độ trễ disk ≥ ${uiNumber(t.latency[0])} / ${uiNumber(t.latency[1])} ms.</p>`
       + (vc ? '' : scopeImportNote())
       + (d.others.length ? `<p class="muted-sub">Còn ${uiNumber(d.others.length)} VM có việc cần làm nhưng không có số đo nghẽn (đang tắt hoặc chưa đo): xem bản Kế hoạch hoặc <a href="#/owners/reclaim">Dọn rác hệ thống</a>.</p>` : ''),

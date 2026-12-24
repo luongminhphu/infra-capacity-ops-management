@@ -37,8 +37,10 @@ function capVerdict({ findings, hosts, ha, clusters, total }) {
     const cl = clusters.filter(c => c.level === lv);
     if (cl.length) push(`${fmtInt(cl.length)} cluster ${lv === 'crit' ? 'vượt' : 'sát'} ngưỡng (${top(cl)})`);
     if (total.level === lv) push(`Toàn phạm vi CPU ${fmtPct(total.cpuPct)}, RAM ${fmtPct(total.ramPct)} của ngưỡng overcommit`);
+    if (total.dsLevel === lv) push(`Storage đã dùng ${fmtPct(total.dsPct)} dung lượng cấp phát`);
   }
-  if (!items.length) return { level: 'ok', sentence: 'Capacity an toàn: CPU và RAM còn dưới 80 % ngưỡng overcommit, kể cả khi mất 1 host.', points: [] };
+  if (!items.length && total.level === 'na') return { level: 'na', sentence: 'Chưa tính được % overcommit: host trong phạm vi thiếu số CPU hoặc RAM.', points: [] };
+  if (!items.length) return { level: 'ok', sentence: `Capacity an toàn: CPU và RAM còn dưới 80 % ngưỡng overcommit${ha.length ? ', kể cả khi mất 1 host' : ''}.`, points: [] };
   const level = items[0].lv, head = items.filter(i => i.lv === level).slice(0, 2);
   return { level, sentence: `${head.map(i => i.text).join('; ')}.`, points: items.slice(head.length).map(i => `${i.text}.`) };
 }
@@ -122,9 +124,9 @@ function renderCapacityKpis() {
     findings: capScopedFindings(), hosts: buildHostRows(),
     ha: oneHost ? [] : evaluateHaHeadroom().filter(h => h.eligible && inScope(h.cluster)).map(capHa),
     clusters: oneHost ? [] : buildClusterRows().filter(r => inScope(r.name)).map(r => ({ label: r.label, level: r.overall.cls, cpuPct: r.model.cpuPct, ramPct: r.model.ramPct })),
-    total: { level: combineStatus(cpuStatus, ramStatus, ...(appState.policy.includeStorage ? [dsStatus] : [])).cls, cpuPct: model.cpuPct, ramPct: model.ramPct },
+    total: { level: combineStatus(cpuStatus, ramStatus).cls, cpuPct: model.cpuPct, ramPct: model.ramPct, dsLevel: appState.policy.includeStorage ? dsStatus.cls : '', dsPct: model.storagePct },
   });
-  box.innerHTML = uiVerdict(v.level, 'Overcommit CPU / RAM trong phạm vi', v.sentence, v.points, 'Kết luận capacity')   // host / VM counts: KPI strip
+  box.innerHTML = (v.level === 'na' ? uiVerdictBand('na', uiPill('na', 'Chưa đủ dữ liệu'), esc(v.sentence), '', 'Kết luận capacity') : uiVerdict(v.level, 'Overcommit CPU / RAM trong phạm vi', v.sentence, v.points, 'Kết luận capacity'))   // host / VM counts: KPI strip
     + uiKpiStrip(kpis);
   if (typeof homeVerdictInbox === 'function') homeVerdictInbox(box, null);
   capContention(box, gen, v.level);
@@ -347,7 +349,11 @@ function cpFiltered() {
 /* Filters <-> URL, so a filtered list can be sent to someone. */
 function cpReadHash() {
   const h = uiHashParams();
-  if (location.hash === cpState.hash || !['sev', 'type', 'q', 'info', 'cl'].some(k => h.has(k))) return;
+  if (location.hash === cpState.hash) return;
+  if (!['sev', 'type', 'q', 'info', 'cl'].some(k => h.has(k))) {      // a plain link keeps the own filters, not the cluster a “Thu hồi được” link brought
+    if (cpState.cl) { cpState.cl = ''; appState.compliance.type = $('#complianceTypeFilter').value = 'all'; }
+    return;
+  }
   cpState.hash = location.hash;
   Object.assign(appState.compliance, { severity: h.get('sev') || 'all', type: h.get('type') || 'all', search: h.get('q') || '' });
   cpState.showInfo = h.get('info') === '1';

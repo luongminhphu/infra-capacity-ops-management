@@ -273,7 +273,8 @@ async function handleSyncNow() {
   const btn = $('#btnSyncNow');
   const originalLabel = btn.innerHTML;
   btn.disabled = true;
-  const all = currentVcenterFilter === 'all' || currentVcenterFilter === 'import', n = ((sourceStatusCache || {}).items || []).length;
+  // one vCenter only where the page shows the picker: the choice is remembered, elsewhere it is not visible
+  const all = currentVcenterFilter === 'all' || currentVcenterFilter === 'import' || !NAV_ITEMS[activeNavId]?.scope?.includes('vcenter'), n = ((sourceStatusCache || {}).items || []).length;
   btn.textContent = all && n ? `Đang đồng bộ ${fmtInt(n)} nguồn…` : 'Đang đồng bộ…';
   try {
     let res = null;
