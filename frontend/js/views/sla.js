@@ -236,9 +236,9 @@ async function renderSlaView() {
   mount.innerHTML = uiLoading();
   let d;
   try { d = await api.sla.slaReport({ query: { month: slaState.month || undefined } }); } catch (err) { mount.innerHTML = uiError(err.message); return; }
-  const rows = d.items.map(r => `<tr><td><b>${esc(r.code)}</b> ${esc(r.name)}</td><td>${esc(r.criticality ?? '—')}</td>
-      <td class="num">${esc(uiNumber(r.availability, 3))}\u00a0%</td><td class="num">${esc(uiNumber(r.target, 2))}\u00a0%</td><td>${uiLevelPill(r.level)}</td>
-      <td class="num">${esc(uiNumber(r.downtimeMinutes))}</td><td class="num">${esc(uiNumber(r.maintenanceMinutes))}</td></tr>`).join('');
+  const rows = d.items.map(r => `<tr><td><b>${esc(r.code)}</b> ${esc(r.name)}</td><td data-label="Mức">${esc(r.criticality ?? '—')}</td>
+      <td class="num" data-label="Khả dụng">${esc(uiNumber(r.availability, 3))}\u00a0%</td><td class="num" data-label="Mục tiêu">${esc(uiNumber(r.target, 2))}\u00a0%</td><td data-label="Trạng thái">${uiLevelPill(r.level)}</td>
+      <td class="num" data-label="Gián đoạn (phút)">${esc(uiNumber(r.downtimeMinutes))}</td><td class="num" data-label="Bảo trì (phút)">${esc(uiNumber(r.maintenanceMinutes))}</td></tr>`).join('');
   const now = new Date(Date.now() + 7 * 3600e3);
   const months = Array.from({ length: 12 }, (_, i) => { const t = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)); return t.toISOString().slice(0, 7); });
   const loose = d.summary.outside, breach = d.summary.breach;
@@ -252,7 +252,7 @@ async function renderSlaView() {
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">SLA hệ thống — tháng ${esc(d.month)} ${uiInfo(`Gián đoạn = sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới, trừ cửa sổ bảo trì. Sự cố mức thấp hơn không trừ, nên một hệ thống có thể còn 100 % dù có sự cố khác. Mục tiêu theo mức quan trọng: ${Object.entries(d.targets).map(([k, v]) => `mức ${k} ${uiNumber(v, 2)}\u00a0%`).join(' · ')}.`, 'Cách tính SLA')}</div></div>
       <div class="panel-toolbar"><select id="slaMonth" aria-label="Tháng">${months.map(m => `<option value="${m}"${m === (slaState.month || months[0]) ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select>
         ${uiXlsxButton('data-sla-xlsx', d.items.length)}</div></div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="SLA hệ thống"><table class="data-table">
+      <div class="table-scroll" role="region" tabindex="0" aria-label="SLA hệ thống"><table class="data-table table-stack">
         <thead><tr><th>Hệ thống</th><th>Mức</th><th class="num">Khả dụng</th><th class="num">Mục tiêu</th><th>Trạng thái</th><th class="num">Gián đoạn (phút)</th><th class="num">Bảo trì (phút)</th></tr></thead>
         <tbody>${rows || uiEmptyRow(7, 'Chưa có hệ thống nào.')}</tbody></table></div></section>`;
   refreshIcons();

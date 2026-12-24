@@ -7,9 +7,9 @@ const RO_SCOPES = { esxi: 'ESXi', firmware: 'Firmware Dell', both: 'ESXi và fir
 const RO_STATUS = { active: 'Đang thực hiện', closed: 'Đã đóng' };
 const RO_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];   // 0 = Monday, like the API
 const RO_MARKS = { planned: 'Đang chờ', skipped: 'Bỏ qua', failed: 'Lỗi' };
-const roState = { dseq: 0, items: [], error: null, q: '', sel: '', link: '', detail: null, preview: null, previewKey: '', note: null, parallel: {}, lines: null, openWaves: {} };
+const roState = { dseq: 0, items: [], error: null, q: '', sel: '', link: '', detail: null, preview: null, previewKey: '', parallel: {}, lines: null, openWaves: {} };
 
-const roNote = (n) => (n ? `<p class="panel-sub">${esc(n)}</p>` : '');
+const roNote = (n) => (n ? `<details class="ro-wave-d"><summary>vLCM: chỗ chưa kiểm được</summary>${n.replace(/^vLCM — /, '').split(' | ').map(x => `<p class="panel-sub">${esc(x)}</p>`).join('')}</details>` : '');
 const roSpan = (a, b) => esc(`${uiDateTime(a, 'short')} → ${uiDateTime(b, 'short')}`);
 const roReasons = (xs) => (xs.length ? `<ul class="pc-reasons">${xs.map(uiReasonItem).join('')}</ul>` : UI_DASH);
 const roMin = (items, k) => items.reduce((m, i) => (i[k] < m ? i[k] : m), items[0][k]), roMax = (items, k) => items.reduce((m, i) => (i[k] > m ? i[k] : m), '');
@@ -38,7 +38,7 @@ function roStatePill(state) {
 }
 
 async function roLoad() {
-  try { const r = await api.rollout.listPlans(); roState.items = r.items; roState.note = r.vlcmNote; roState.error = null; }
+  try { const r = await api.rollout.listPlans(); roState.items = r.items; roState.error = null; }
   catch (err) { roState.error = err.message; }
 }
 
@@ -103,7 +103,7 @@ function roRender(how, keep = uiSheetKeep($('#rolloutMount') || document)) {
       <span class="hm-lv lv-na" aria-hidden="true"></span><span class="hm-t">${esc(p.title)}</span>
       <span class="hm-r"><b>${esc(RO_STATUS[p.status] || p.status)}</b></span>
       <span class="hm-m">${esc(`${RO_SCOPES[p.scope] || p.scope} · ${roProgress(p)} host xong`)}${p.firstAt ? `<span class="muted-sub">${roSpan(p.firstAt, p.lastAt)}</span>` : ''}</span></li>`).join('');
-  card.innerHTML = `${roNote(roState.note)}
+  card.innerHTML = `
     ${uiListPage({ title: 'Kế hoạch nâng cấp theo đợt',
       sub: 'Xếp host cần vá ESXi hoặc nâng firmware thành các đợt theo cluster, vẫn giữ đủ sức chứa. ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi. Tiến độ tự cập nhật theo lần đồng bộ; số liệu không áp bộ lọc owner.',
       actions: uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-ro-new><i data-lucide="plus"></i>Lập kế hoạch</button>' : '',
@@ -319,9 +319,9 @@ function roDetailHtml(d) {
       <button class="btn btn-secondary btn-sm" type="button" data-ro-export="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
       ${admin && !closed ? '<button class="btn btn-secondary btn-sm" type="button" data-ro-close>Đóng kế hoạch</button>' : ''}
       ${admin ? '<button class="btn btn-danger btn-sm" type="button" data-ro-delete>Xoá</button>' : ''}`)}
-    ${roStatsHtml(pr)}${roNote(d.vlcmNote)}${d.items.length ? roGridHtml(d.items, byWave) : ''}
+    ${roStatsHtml(pr)}${d.items.length ? roGridHtml(d.items, byWave) : ''}
     <div class="sp-h" role="heading" aria-level="4">Các đợt</div>${waves}
-    <details class="ro-wave-d"><summary><b>Runbook</b></summary><ol class="ro-runbook">${d.runbook.map(s => `<li>${esc(s)}</li>`).join('')}</ol></details>`;
+    <details class="ro-wave-d"><summary><b>Runbook</b></summary><ol class="ro-runbook">${d.runbook.map(s => `<li>${esc(s)}</li>`).join('')}</ol></details>${roNote(d.vlcmNote)}`;
 }
 
 /* ---------------- events: bound once on the mount ---------------- */
