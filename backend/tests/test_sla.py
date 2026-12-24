@@ -124,3 +124,21 @@ def test_maintenance_api_rights_and_validation(app_, admin):
     assert any(w["id"] == wid and w["state"] == "planned" for w in items)
     assert admin.get("/api/sla").status_code == 200 and admin.get("/api/sla?month=2026-13").status_code == 422
     assert admin.delete(f"/api/maintenance/{wid}").json() == {"ok": True}
+
+
+def test_a_month_before_the_first_record_is_not_reported_as_met(db):
+    """No event recorded yet for a past month = "chưa có dữ liệu", never 100 % / AN TOÀN; the running month still counts."""
+    now = dt.datetime.utcnow()
+    db.add(System(code="SYS-0001", name="Core", name_norm="core", criticality=1, env="prod", status="active"))
+    db.commit()
+    old = sla.report(db, "2020-01")
+    assert old["noData"] and old["items"] == [] and old["summary"]["systems"] == 0
+    assert not sla.report(db)["noData"] and sla.report(db)["items"][0]["availability"] == 100
+    cur = f"{sla.to_vn_date(now):%Y-%m}"
+    assert sla.on_target_by_month(db, ["2020-01", cur]) == [None, 100.0]
+    db.add(OpsIncident(group_key="a", source="backup", title="x", status="resolved", peak_level="bad",
+                       opened_at=dt.datetime(2020, 1, 10, 3), resolved_at=dt.datetime(2020, 1, 11), event_count=1))
+    db.commit()
+    part = sla.report(db, "2020-01")
+    assert not part["noData"] and part["recordedFrom"] .startswith("2020-01-10T03:00:00") and len(part["items"]) == 1
+    assert sla.report(db, "2020-02")["recordedFrom"] is None and sla.report(db, "2019-12")["noData"]

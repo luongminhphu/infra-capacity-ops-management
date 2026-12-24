@@ -9,7 +9,7 @@ async function initSpendSettings(user) {
   const role = (user && user.spendRole) || 'none';
   panel.classList.toggle('hidden', role === 'none');
   if (role === 'none') return;
-  try { await spLoadMeta(true); } catch (err) { panel.classList.add('hidden'); return; }
+  try { await spLoadMeta(true); } catch (err) { $('#spendSettingsMount').innerHTML = uiError(err.message); return; }
   spRenderSettings();
 }
 

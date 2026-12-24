@@ -59,6 +59,20 @@ def test_pool_reason_counts_to_high_water_and_says_when_it_is_reached():
     assert analysis.storage_level(10.0, 0.2, "UP", TH) == ("crit", "chạm ngưỡng dừng ghi sau 1 ngày")
 
 
+def test_a_pool_at_its_mark_is_not_forecast_to_reach_it():
+    pool = lambda used: {"nbuKey": "n", "name": "p1", "usedBytes": used * 1e12, "totalBytes": 100e12, "usedPct": float(used), "freeBytes": (100 - used) * 1e12,
+                         "highWaterPct": 98.0, "state": "UP", "capturedAt": NOW}
+    def finding(used):
+        hist = [{**pool(used), "capturedAt": NOW - dt.timedelta(days=d), "usedBytes": (used - d) * 1e12, "usedPct": float(used - d)} for d in range(10, -1, -1)]
+        rep = analysis.analyze([], [], [pool(used)], hist, None, TH, NOW)
+        return next(f for f in rep["findings"] if f["area"] == "Storage")
+    at, near = (str(finding(u)) for u in (99, 93))
+    assert analysis.fill_eta(97.6, 100.0, 98.0, 1.0, NOW, "history")["daysToHwm"] == 1        # 0.4 day left is not "already there"
+    assert analysis.fill_eta(98.0, 100.0, 98.0, 1.0, NOW, "history")["daysToHwm"] == 0
+    assert "đã chạm ngưỡng dừng ghi 98%" in at and "sau ~" not in at          # 1 TB / day, 5 TB left below the mark
+    assert "sau ~5 ngày" in near
+
+
 def test_pool_incident_key_does_not_change_with_days_or_percent(monkeypatch):
     from app import inbox
     from app.database import SessionLocal

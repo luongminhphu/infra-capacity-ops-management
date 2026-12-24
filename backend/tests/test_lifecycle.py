@@ -160,7 +160,7 @@ def test_report_patched_pct_and_firmware_pct(db, monkeypatch):  # noqa: F811
     db.commit()
     s = service.report(db, dt.date(2026, 11, 28), NOW)["summary"]
     # esx-67: no VMSA row covers 6.7 → not in the patched share
-    assert (s["patchedPct"], s["vmsaOverdue"], s["oldestExposedDays"]) == (50.0, 1, 27)
+    assert (s["patchedPct"], s["vmsaOverdue"], s["worstOverdueDays"]) == (50.0, 1, 13)
     assert (s["vmsaDistinct"], s["overdueHosts"], s["overdueVmsa"]) == (1, 1, 1)
     assert kpi._firmware_pct(db) == 75.0
     # a failing value is skipped, the session stays usable

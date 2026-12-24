@@ -182,6 +182,7 @@ function renderLicOverrideEditor(vm) {
   const st = licState();
   const box = $('#licOverrideEditor');
   if (!box) return;
+  uiMarkClean();
   if (!vm) { box.innerHTML = ''; return; }
   const o = vm.os;
   const existing = st.overrides?.find(x => x.vcenterKey === (vm.vcenterKey || null) && ((vm.instanceUuid && x.instanceUuid === vm.instanceUuid) || (!x.instanceUuid && x.vm === vm.vm)));
@@ -201,6 +202,7 @@ function renderLicOverrideEditor(vm) {
       <button class="btn btn-secondary btn-sm" data-lic-action="override-cancel" type="button">Đóng</button>
     </div>
   </div>`;
+  uiTrackDirty(box.firstElementChild);
   box.oninput = box.onchange = () => {      // any edit lifts the "nothing changed" message
     const n = $('#licOvNote');
     if (n.validity.customError) { n.setCustomValidity(''); n.dispatchEvent(new Event('input', { bubbles: true })); }

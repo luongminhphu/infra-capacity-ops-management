@@ -495,6 +495,9 @@ def renew(db: Session, item: OpexItem, data: Dict[str, Any], cfg: SpendSettings,
         raise HTTPException(409, "Khoản này đã được gia hạn.")
     start = _date(data["startDate"], "Ngày bắt đầu", "startDate") if data.get("startDate") else item.end_date + dt.timedelta(days=1)
     end = _date(data["endDate"], "Ngày kết thúc", "endDate") if data.get("endDate") else renewal_end(item, start)
+    for k, label in (("amountNet", "số tiền trước VAT"), ("vatPct", "VAT (%)")):
+        if k in data and data[k] in (None, ""):          # an emptied box is not "keep the old price"; leaving the key out is
+            _bad(f"Thiếu {label}.", k)
     base = {
         "categoryId": item.category_id, "title": item.title, "description": item.description, "vendorId": item.vendor_id,
         "contractRef": item.contract_ref, "poRef": item.po_ref, "billingCycle": item.billing_cycle,

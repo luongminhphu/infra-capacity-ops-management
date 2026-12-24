@@ -2243,14 +2243,15 @@ const uiSeriesStylePlugin = {
 /* uiMultiSelect: filter with several values (details + checkbox list). options [{value, label, count}], selected = array.
    The summary shows "Tất cả" / the chosen labels / first + "+n" (chips never clipped — MASTER §6, ui-ux-pro-max
    "Chip Collection Reflow"). Change events bubble from the checkboxes; read the values with uiMultiValues(id). */
+const uiMsText = (names, emptyText) => (!names.length ? emptyText : names.length <= 2 ? names.join(', ') : `${names[0]} +${names.length - 1}`);
 function uiMultiSelect(id, label, options, selected = [], open = false, emptyText = 'Tất cả') {
   const sel = new Set(selected.map(String));
   const chosen = options.filter(o => sel.has(String(o.value)));
-  const text = !chosen.length ? emptyText : chosen.length <= 2 ? chosen.map(o => o.label).join(', ') : `${chosen[0].label} +${chosen.length - 1}`;
+  const text = uiMsText(chosen.map(o => o.label), emptyText);
   const items = options.map((o, i) => `<li><label class="ms-opt"><input type="checkbox" data-ms-opt value="${esc(o.value)}"${sel.has(String(o.value)) ? ' checked' : ''}>
       <span class="ms-opt-label">${esc(o.label)}</span>${o.count !== undefined ? `<span class="ms-count">${esc(uiNumber(o.count))}</span>` : ''}</label></li>`).join('');
   return `<details class="ms${chosen.length ? ' has-value' : ''}" id="${esc(id)}" data-ms${open ? ' open' : ''}>
-    <summary class="ms-sum"><span class="ms-label">${esc(label)}:</span> <span class="ms-val">${esc(text)}</span></summary>
+    <summary class="ms-sum"><span class="ms-label">${esc(label)}:</span> <span class="ms-val" data-empty="${esc(emptyText)}">${esc(text)}</span></summary>
     <div class="ms-pop" role="group" aria-label="${esc(label)}">
       ${options.length > 8 ? `<input type="search" class="ms-find" data-ms-find placeholder="Tìm ${esc(label.toLowerCase())}…" aria-label="Tìm trong danh sách ${esc(label)}">` : ''}
       <ul class="ms-list">${items || '<li class="muted-sub">Không có lựa chọn.</li>'}</ul>
@@ -2260,6 +2261,13 @@ function uiMultiSelect(id, label, options, selected = [], open = false, emptyTex
 function uiMultiValues(id) {
   return $$(`#${id} [data-ms-opt]`).filter(x => x.checked).map(x => x.value);
 }
+document.addEventListener('change', (e) => {                // the closed menu names what is ticked, also where the page is not redrawn
+  const t = /** @type {HTMLElement} */ (e.target);
+  if (!t.matches || !t.matches('[data-ms-opt]')) return;
+  const ms = t.closest('.ms'), val = /** @type {HTMLElement} */ (ms.querySelector('.ms-val'));
+  val.textContent = uiMsText([...ms.querySelectorAll('[data-ms-opt]:checked')].map(x => x.closest('.ms-opt').querySelector('.ms-opt-label').textContent), val.dataset.empty);
+  ms.classList.toggle('has-value', !!ms.querySelector('[data-ms-opt]:checked'));
+});
 document.addEventListener('input', (e) => {                 // in-menu search: hide options that do not match
   const t = /** @type {HTMLInputElement} */ (e.target);
   if (!t.matches || !t.matches('[data-ms-find]')) return;

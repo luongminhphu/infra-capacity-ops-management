@@ -3,11 +3,11 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
-from .events.report import MAX_CHANGES, MAX_INCIDENTS, minutes, sla_pass_pct, vn_time
+from .events.models import STATUS_LABELS
+from .events.report import MAX_CHANGES, MAX_INCIDENTS, minutes, record_note, sla_pass_pct, vn_time
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .shared.levels import LEVEL_TEXT
 
-STATUS = {"open": "Đang mở", "acked": "Đã nhận", "resolved": "Đã đóng"}
 
 
 def build_xlsx(d: Dict[str, Any]) -> bytes:
@@ -30,7 +30,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     r = _sheet_title(wi, "Sự cố mở trong kỳ", cap, 13)
     _write_rows(wi, r, ["Mã", "Mức", "Sự cố", "Đối tượng", "IP", "Gốc sự cố", "Nguồn", "Mở lúc (giờ VN)", "Nhận lúc", "Đóng lúc", "Trạng thái", "Giao cho", "Phiếu SDP"],
                 [[i["id"], LEVEL_TEXT.get(i["level"], ""), i["title"], (i["ci"] or {}).get("name"), (i["ci"] or {}).get("ip"), (i["root"] or {}).get("name"), i["sourceLabel"],
-                  vn_time(i["openedAt"]), vn_time(i["ackedAt"]), vn_time(i["resolvedAt"]), STATUS.get(i["status"], i["status"]),
+                  vn_time(i["openedAt"]), vn_time(i["ackedAt"]), vn_time(i["resolvedAt"]), STATUS_LABELS.get(i["status"], i["status"]),
                   i["assigneeName"] or i["assignee"], i["ticketRef"]] for i in inc["items"]])
     _widths(wi, {"A": 8, "B": 14, "C": 46, "D": 26, "E": 16, "F": 26, "G": 16, "H": 20, "I": 20, "J": 20, "K": 12, "L": 20, "M": 14})
     wc = wb.create_sheet("Thay đổi")
@@ -39,7 +39,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 [[vn_time(x["at"]), x["vcenterKey"], x["kindLabel"], x["user"], x["object"], x.get("ip"), x["message"]] for x in ch["items"]])
     _widths(wc, {"A": 20, "B": 14, "C": 24, "D": 22, "E": 28, "F": 16, "G": 70})
     wl = wb.create_sheet("SLA")
-    r = _sheet_title(wl, "SLA hệ thống", "Chỉ có khi báo cáo theo một tháng", 8)
+    r = _sheet_title(wl, "SLA hệ thống", record_note(d["sla"]) or "Chỉ có khi báo cáo theo một tháng", 8)
     _write_rows(wl, r, ["Mức", "Mã", "Hệ thống", "Mức quan trọng", "Mục tiêu (%)", "Khả dụng (%)", "Gián đoạn (phút)", "Bảo trì (phút)"],
                 [[LEVEL_TEXT.get(x["level"], ""), x["code"], x["name"], x["criticality"], x["target"], x["availability"], x["downtimeMinutes"], x["maintenanceMinutes"]]
                  for x in (d["sla"] or {}).get("items", [])])

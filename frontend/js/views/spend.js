@@ -1292,8 +1292,9 @@ function spOpenRenew(it) {
   const rf = $('#spRenewForm'); uiDateAfter(rf.startDate, rf.endDate);
   spOnce('#spRenewSave', async () => {
     const p = Object.fromEntries(new FormData($('#spRenewForm')).entries());
-    ['amountNet', 'vatPct'].forEach(k => { if (p[k] === '') delete p[k]; else p[k] = Number(p[k]); });
-    Object.keys(p).forEach(k => { if (p[k] === '') delete p[k]; });
+    const amounts = ['amountNet', 'vatPct'];        // sent even when emptied: the server refuses instead of keeping the old price
+    amounts.forEach(k => { if (p[k]) p[k] = Number(p[k]); });
+    Object.keys(p).forEach(k => { if (p[k] === '' && !amounts.includes(k)) delete p[k]; });
     try {
       const n = await api.spend.renewOpex(it.code, { body: p });
       await spRefresh({ open: n.code });
@@ -1306,7 +1307,7 @@ function spOpenStop(it) {
   uiPanelDialog(`Ngừng ${esc(it.code)}`, `<p class="panel-sub">Khoản bị ngừng sẽ không còn được nhắc hạn. Người có quyền Duyệt có thể kích hoạt lại.</p>
     <label class="field"><span>Lý do ngừng</span><textarea required id="spStopReason" rows="3" maxlength="500" placeholder="Vd: thiết bị đã thanh lý, chuyển sang nhà cung cấp khác…"></textarea></label>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
-   <button class="btn btn-primary btn-sm btn-danger" type="button" id="spStopSave" data-validate>Ngừng</button>`);
+   <button class="btn btn-secondary btn-sm btn-danger" type="button" id="spStopSave" data-validate>Ngừng</button>`);
   spOnce('#spStopSave', async () => {
     try {
       await api.spend.stopOpex(it.code, { body: { reason: $('#spStopReason').value } });

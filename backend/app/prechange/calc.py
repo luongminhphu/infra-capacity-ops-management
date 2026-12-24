@@ -158,7 +158,7 @@ def event_reasons(items: List[Dict[str, Any]], blocking_cis: Set[int], rest_name
         elif it["level"] == "warn":
             warn += 1
     if bad:
-        out.append(reason("bad", f"{bad} sự cố / sự kiện mức cảnh báo đang mở trên mục tiêu hoặc VM bị ảnh hưởng.", "incident"))
+        out.append(reason("bad", f"{bad} sự cố / sự kiện mức cảnh báo hoặc vượt ngưỡng đang mở trên mục tiêu hoặc VM bị ảnh hưởng.", "incident"))
     if warn:
         out.append(reason("warn", f"{warn} sự kiện mức theo dõi đang mở trên mục tiêu hoặc VM bị ảnh hưởng.", "incident"))
     return out

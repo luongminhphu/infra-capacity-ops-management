@@ -1,5 +1,4 @@
 import logging
-import datetime as dt
 from typing import Optional
 
 from fastapi.encoders import jsonable_encoder
@@ -15,6 +14,7 @@ from ..features import ensure_feature, require_feature
 from ..security import get_current_user
 
 from ..scope import OwnerScope, owner_scope_query, scope_keys as _scope_keys, scope_label as _scope_label, split_csv as _split_csv
+from ..timeutil import now_vn_str
 
 logger = logging.getLogger("vco.routers.reports")
 router = APIRouter(prefix="/api/reports", tags=["reports"])
@@ -126,7 +126,7 @@ def export_pdf(
         raise HTTPException(status_code=500, detail="Không thể tạo PDF. Vui lòng thử lại hoặc báo quản trị viên kiểm tra log.") from exc
 
     label = {"executive": "van_hanh", "technical": "ky_thuat", "planning": "quy_hoach"}[view]
-    filename = f"ico_report_{label}_{dt.datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.pdf"
+    filename = f"ico_report_{label}_{now_vn_str('%Y%m%d_%H%M%S')}.pdf"
     return StreamingResponse(
         iter([pdf_bytes]),
         media_type="application/pdf",

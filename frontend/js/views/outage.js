@@ -104,20 +104,14 @@ function outMarkStale() {
   const cur = outCurrent();
   uiStale($('#outResult'), String(outQuery(cur.targets, cur.opts)) !== outState.sig, 'Chạy mô phỏng', $$('#outageMount [data-out-dl]'));
 }
-/* The picker button names what is ticked right away (uiMultiSelect draws it once). */
-function outPickLabel() {
-  const on = $$('#outTargets [data-ms-opt]:checked').map(x => x.closest('label').querySelector('.ms-opt-label').textContent);
-  $('#outTargets .ms-val').textContent = !on.length ? 'Chưa chọn' : on.length <= 2 ? on.join(', ') : `${on[0]} +${on.length - 1}`;
-  $('#outTargets').classList.toggle('has-value', !!on.length);
-}
 document.addEventListener('input', (e) => { if (e.target.closest && e.target.closest('#outageMount [data-out-opt]')) outMarkStale(); });
 
 const outLevel = (d) => uiWorst('ok', ...d.systems.map(s => s.level).filter(Boolean));
 function outHeadline(d) {
   const k = d.kpi;
-  const over = d.systems.filter(s => s.overRto).length;
+  const over = d.systems.filter(s => s.overRto && s.systemId != null).length;
   const noOwner = d.systems.some(s => s.overRto && s.systemId == null);
-  return `Mất ${uiNumber(k.recoveryHours, 1)} giờ để chạy lại toàn bộ. ${uiNumber(over)} hệ thống vượt RTO${noOwner ? ' (gồm VM chưa có owner)' : ''}` + (outBackup() ? `, ${uiNumber(k.lostVms)} VM mất dữ liệu.` : '.');
+  return `Mất ${uiNumber(k.recoveryHours, 1)} giờ để chạy lại toàn bộ${outBackup() && k.lostVms ? `; ${uiNumber(k.lostVms)} VM mất hẳn dữ liệu` : ''}. ${uiNumber(over)} hệ thống vượt RTO${noOwner ? '; nhóm VM chưa có owner vượt RTO' : ''}.`;
 }
 
 function outNotes(d) {
@@ -253,7 +247,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => {
   const run = e.target.closest && e.target.closest('#outTargets') && $('#outageMount [data-out-run]');
-  if (run) { run.disabled = !uiMultiValues('outTargets').length; outPickLabel(); }
+  if (run) { run.disabled = !uiMultiValues('outTargets').length; }
   if (run || e.target.closest && e.target.closest('#outageMount [data-out-opt]')) outMarkStale();
   const sel = e.target.closest && e.target.closest('[data-out-state]');
   if (!sel || !outState.data) return;

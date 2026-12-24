@@ -41,6 +41,17 @@ def vn_time(iso: Optional[str]) -> str:
     return to_vn_str(dt.datetime.fromisoformat(iso.rstrip("Z"))) if iso else ""
 
 
+def record_note(s: Optional[Dict[str, Any]]) -> str:
+    """What the SLA of this month cannot vouch for (sla.report), "" when the whole month was recorded."""
+    if not s:
+        return ""
+    if s["noData"]:
+        return "Chưa tính SLA: ICO chưa ghi nhận sự kiện nào trong hoặc trước tháng này."
+    if s["noRecord"]:
+        return "ICO chưa ghi nhận sự kiện nào: 100 % nghĩa là chưa có dữ liệu gián đoạn, chưa phải bằng chứng."
+    return f"ICO ghi nhận sự kiện đầu tiên lúc {vn_time(s['recordedFrom'])}: phần tháng trước đó tính là không gián đoạn vì chưa có dữ liệu." if s["recordedFrom"] else ""
+
+
 def minutes(v: Optional[float]) -> str:
     from ..pdf_kit import vn
     return "—" if v is None else f"{vn(v)} phút"

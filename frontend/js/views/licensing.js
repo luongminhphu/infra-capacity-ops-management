@@ -129,16 +129,24 @@ async function licLoad(force = false) {
 }
 
 /* ---------- Binding ---------- */
+// Redrawing the body drops the open OS-override editor: ask first when a note was typed.
+async function licLeaveEditor() {
+  const st = licState();
+  if (!st.editing) return true;
+  if (!await uiMayLeave()) return false;
+  uiMarkClean(); st.editing = null;
+  return true;
+}
 function bindLicensingView() {
   const st = licState();
   if (st.bound) return;
   st.bound = true;
   // Sub-pages (hardware / os / assess / whatif / snapshots) are chosen from the
   // sidebar; the router sets st.sub before calling renderLicensingView().
-  $('#btnLicRefresh').addEventListener('click', async () => { await licLoad(true); renderLicBody(); });
+  $('#btnLicRefresh').addEventListener('click', async () => { if (!await licLeaveEditor()) return; await licLoad(true); renderLicBody(); });
   $('#licScopeBar').addEventListener('click', async (e) => {
     const chip = e.target.closest('[data-lic-scope]');
-    if (!chip || chip.classList.contains('disabled')) return;
+    if (!chip || chip.classList.contains('disabled') || !await licLeaveEditor()) return;
     const k = chip.dataset.licScope;
     const all = (st.clusters || []).map(c => c.key);
     if (k === '__all__') st.scopeClusters = [];
@@ -212,7 +220,7 @@ async function onLicBodyClick(e) {
   const wtype = e.target.closest('[data-lic-wtype]');
   if (wtype) { st.whatif.type = wtype.dataset.licWtype; st.whatif.result = null; renderLicBody(); return; }
   const catCard = e.target.closest('[data-lic-cat]');
-  if (catCard) { st.filters.category = st.filters.category === catCard.dataset.licCat ? 'all' : catCard.dataset.licCat; renderLicBody(); return; }
+  if (catCard) { if (!await licLeaveEditor()) return; st.filters.category = st.filters.category === catCard.dataset.licCat ? 'all' : catCard.dataset.licCat; renderLicBody(); return; }
   const tog = e.target.closest('[data-hw-toggle]');
   if (tog) { const k = tog.dataset.hwToggle; st.hwOpen[k] = !st.hwOpen[k]; renderLicBody(); $(`[data-hw-toggle="${CSS.escape(k)}"] .lic-toggle`)?.focus(); return; }
   const btn = e.target.closest('[data-lic-action]');
@@ -220,7 +228,7 @@ async function onLicBodyClick(e) {
   const act = btn.dataset.licAction;
   const id = btn.dataset.id ? Number(btn.dataset.id) : null;
   try {
-    if (act === 'reload') { await licLoad(true); renderLicBody(); }
+    if (act === 'reload') { if (!await licLeaveEditor()) return; await licLoad(true); renderLicBody(); }
     else if (act === 'hw-expand') { st.inv.hosts.forEach(h => { st.hwOpen[`${h.vcenterKey || 'import'}||${h.cluster || '—'}`] = true; }); renderLicBody(); }
     else if (act === 'hw-collapse') { st.hwOpen = {}; renderLicBody(); }
     else if (act === 'export-hw') await licExportHardware();
@@ -235,6 +243,7 @@ async function onLicBodyClick(e) {
     }
     else if (act === 'snap-pdf') { licSetStatus(`Đang tạo PDF từ snapshot #${id}…`); await licReportPdf('all', [], id); licSetStatus(`Đã xuất PDF snapshot #${id}.`); }
     else if (act === 'export-whatif') await licExportWhatif();
+    else if (act.startsWith('override') && act !== 'override-save' && uiDirty && !await uiConfirmDiscard()) return;      // a typed note is evidence: ask before another VM / close drops it
     else if (act === 'override') { const vm = st.inv.vms[Number(btn.dataset.idx)]; st.overrides = await api.licensing.listOverrides(); st.editing = vm; renderLicOverrideEditor(vm); $('#licOvCat').focus({ preventScroll: true }); }
     else if (act === 'goto-cluster') { const row = $('#licBody tr[data-off]'); if (row) { row.scrollIntoView({ block: 'center' }); row.querySelector('button').focus({ preventScroll: true }); } }
     else if (act === 'override-cancel') { const vm = st.editing; st.editing = null; renderLicOverrideEditor(null); licFocusRow(vm); }
@@ -242,9 +251,9 @@ async function onLicBodyClick(e) {
       const vm = st.editing;
       if (!licOverrideValid(vm)) return;
       await api.licensing.upsertOverride({body: { vcenterKey: vm.vcenterKey || null, instanceUuid: vm.instanceUuid || null, vm: vm.vm, category: $('#licOvCat').value, osVersion: $('#licOvVer').value.trim() || null, osEdition: $('#licOvEd').value.trim() || null, note: $('#licOvNote').value.trim() || null }});
-      st.editing = null; await licLoad(true); renderLicBody(); licFocusRow(vm); uiToast(`Đã lưu ghi đè HĐH cho ${vm.vm}`);
+      uiMarkClean(); st.editing = null; await licLoad(true); renderLicBody(); licFocusRow(vm); uiToast(`Đã lưu ghi đè HĐH cho ${vm.vm}`);
     }
-    else if (act === 'override-delete') { await api.licensing.deleteOverride(id); st.editing = null; await licLoad(true); renderLicBody(); uiToast('Đã xoá ghi đè HĐH'); }
+    else if (act === 'override-delete') { await api.licensing.deleteOverride(id); uiMarkClean(); st.editing = null; await licLoad(true); renderLicBody(); uiToast('Đã xoá ghi đè HĐH'); }
     else if (act === 'ent-edit') { st.entEditing = st.ents.find(x => x.id === id); renderLicBody(); $('#licEntProduct')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (act === 'ent-focus') { const f = $('#licEntProduct')?.closest('details'); if (f) f.open = true; uiFocusForm('#licEntProduct'); }
     else if (act === 'ent-cancel') { st.entEditing = null; st.entKindDraft = null; renderLicBody(); }

@@ -1,7 +1,6 @@
 """Host sizing API: calculate, import the Dev team's VM list, download a
 template, and export the sizing result to Excel."""
 import logging
-import datetime as dt
 import io
 import unicodedata
 from typing import Any, Dict, List, Optional
@@ -17,6 +16,7 @@ from ..models import ReportLogo, User
 from ..security import get_current_user
 
 from ..features import require_feature
+from ..timeutil import now_vn_str
 logger = logging.getLogger("vco.routers.sizing")
 router = APIRouter(prefix="/api/sizing", tags=["sizing"], dependencies=[Depends(require_feature("sizing"))])
 
@@ -232,7 +232,7 @@ def sizing_pdf(payload: SizingPayload, user: User = Depends(get_current_user), d
         raise HTTPException(status_code=500, detail="Không thể tạo PDF. Vui lòng thử lại hoặc báo quản trị viên kiểm tra log.") from exc
     label = _ascii_slug(params.environment, fallback="")
     kind = ("tan_dung_hien_huu" if payload.mode == "reuse" else "trang_bi_moi") + ("_de_xuat" if payload.detail == "brief" else "")
-    filename = f"ICO_De_xuat_cau_hinh_may_chu_{(label + '_') if label else ''}{kind}_{dt.datetime.now().strftime('%Y%m%d_%H%M')}.pdf"
+    filename = f"ICO_De_xuat_cau_hinh_may_chu_{(label + '_') if label else ''}{kind}_{now_vn_str('%Y%m%d_%H%M')}.pdf"
     return StreamingResponse(iter([pdf_bytes]), media_type="application/pdf", headers=_attachment_headers(filename))
 
 
@@ -321,7 +321,7 @@ def _xlsx_response(wb, base: str) -> StreamingResponse:
     out = io.BytesIO()
     wb.save(out)
     out.seek(0)
-    filename = f"{base}_{dt.datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    filename = f"{base}_{now_vn_str('%Y%m%d_%H%M')}.xlsx"
     return StreamingResponse(
         out,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

@@ -1,4 +1,5 @@
 """Super app SA3: global search and entity pages (host / VM), filtered by role and feature."""
+import unicodedata
 import pytest
 
 from test_spend_opex import _login, _opex, admin, app_, editor  # noqa: F401  (fixtures)
@@ -184,6 +185,10 @@ def test_search_pattern_and_like_hits_with_visibility(app_, editor):
         by = lambda c, q: {(i["type"], i["label"]): i for i in c.get(f"/api/search?q={q}").json()["items"]}   # noqa: E731
         # incident #N: visible; the backup one disappears with the Backup feature
         assert ("incident", f"Sự cố #{ids['hl']}") in by(viewer, f"%23{ids['hl']}")
+        assert ("incident", f"Sự cố #{ids['hl']}") in by(viewer, "s%E1%BB%B1%20c%E1%BB%91%20" + str(ids["hl"]))      # "sự cố N", the way people type it
+        from urllib.parse import quote
+        for typed in ("sự  cố số %s", unicodedata.normalize("NFD", "Sự cố %s"), "SU CO #%s"):
+            assert ("incident", f"Sự cố #{ids['hl']}") in by(viewer, quote(typed % ids["hl"])), typed
         assert ("incident", f"Sự cố #{ids['bk']}") in by(viewer, f"%23{ids['bk']}")
         # SDP request number: kind + status only, never the subject
         sdp = viewer.get("/api/search?q=7788").json()["items"]

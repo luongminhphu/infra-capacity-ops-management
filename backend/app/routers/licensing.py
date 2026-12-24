@@ -26,7 +26,7 @@ from ..models import LicenseAssessment, LicenseEntitlement, LicenseRuleSet, Repo
 from ..features import require_feature
 from ..security import get_current_user, require_admin
 from ..shared.fastjson import FastJSON
-from ..timeutil import to_iso_utc, to_vn_str
+from ..timeutil import now_vn_str, to_iso_utc, to_vn_str
 
 from ..scope import scope_keys as _scope_keys
 from ..licensing.inventory import _ent_dict, _entitlements, _load_inventory, _override_dict, _parse_clusters, _rules  # noqa: E402
@@ -501,7 +501,7 @@ def report_pdf(vcenter: Optional[str] = Query(default="all"), cluster: Optional[
         raise HTTPException(status_code=500, detail="Không thể tạo PDF. Vui lòng thử lại hoặc báo quản trị viên kiểm tra log.") from exc
     sc = result.get("scope") or {}
     label = "_".join(_ascii_slug(c) for c in (sc.get("clusters") or [])[:3]) or (_ascii_slug(vcenter) if vcenter and vcenter != "all" else "tat_ca")
-    filename = f"ICO_License_executive_summary_{label}{('_snapshot' + str(snapshot)) if snapshot else ''}_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf"
+    filename = f"ICO_License_executive_summary_{label}{('_snapshot' + str(snapshot)) if snapshot else ''}_{now_vn_str('%Y%m%d_%H%M')}.pdf"
     from urllib.parse import quote
     headers = {"Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{quote(filename)}"}
     return StreamingResponse(iter([pdf_bytes]), media_type="application/pdf", headers=headers)

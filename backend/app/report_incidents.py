@@ -3,12 +3,12 @@
   Tổng kết → 1 Theo nguồn / hệ thống / đối tượng → 2 Danh sách sự cố → 3 Thay đổi → 4 SLA hệ thống"""
 from typing import Any, Dict
 
-from .events.report import PDF_ROWS, minutes, sla_pass_pct, vn_time
+from .events.models import STATUS_LABELS
+from .events.report import PDF_ROWS, minutes, record_note, sla_pass_pct, vn_time
 from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, name_ip_cell, now_str, stat_tiles_html, vn as _vn
 from .shared.levels import LEVEL_TEXT, worst as _worst
 
 _EMPTY = '<div class="small-note">Không có.</div>'
-STATUS = {"open": "Đang mở", "acked": "Đã nhận", "resolved": "Đã đóng"}
 
 
 def _more(total: int, shown: int) -> str:
@@ -31,7 +31,7 @@ def _incidents(inc, total: int) -> str:
     if not items:
         return _EMPTY
     rows = [[level_pill(i["level"]), f"#{i['id']}", esc(i["title"]), name_ip_cell((i["ci"] or {}).get("name"), (i["ci"] or {}).get("ip")), esc(i["sourceLabel"]),
-             esc(vn_time(i["openedAt"])), esc(STATUS.get(i["status"], i["status"])), esc(i["ticketRef"] or "")] for i in items[:PDF_ROWS]]
+             esc(vn_time(i["openedAt"])), esc(STATUS_LABELS.get(i["status"], i["status"])), esc(i["ticketRef"] or "")] for i in items[:PDF_ROWS]]
     return (_table(["Mức", "Mã", "Sự cố", "Đối tượng", "Nguồn", "Mở lúc (giờ VN)", "Trạng thái", "Phiếu SDP"], rows)
             + _more(total if inc["truncated"] else len(items), PDF_ROWS))
 
@@ -48,11 +48,14 @@ def _changes(c) -> str:
 def _sla(s) -> str:
     if s is None:
         return '<div class="small-note">SLA chỉ tính cho báo cáo theo tháng.</div>'
+    if s["noData"]:
+        return f'<div class="small-note">{esc(record_note(s))}</div>'
     if not s["items"]:
         return _EMPTY
     rows = [[level_pill(r["level"]), f"<b>{esc(r['code'])}</b> {esc(r['name'])}", _vn(r["criticality"]), _vn(r["target"], 2), _vn(r["availability"], 3),
              _vn(r["downtimeMinutes"]), _vn(r["maintenanceMinutes"]), _vn(r["incidents"])] for r in s["items"]]
-    return _table(["Mức", "Hệ thống", "Mức QT", "Mục tiêu (%)", "Khả dụng (%)", "Gián đoạn (phút)", "Bảo trì (phút)", "Sự cố"], rows, (2, 3, 4, 5, 6, 7))
+    note = f'<div class="small-note">{esc(record_note(s))}</div>' if record_note(s) else ""
+    return note + _table(["Mức", "Hệ thống", "Mức QT", "Mục tiêu (%)", "Khả dụng (%)", "Gián đoạn (phút)", "Bảo trì (phút)", "Sự cố"], rows, (2, 3, 4, 5, 6, 7))
 
 
 def render_html(d: Dict[str, Any], username: str) -> str:

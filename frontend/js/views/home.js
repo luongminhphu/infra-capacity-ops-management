@@ -174,7 +174,7 @@ function homeVisibleItems(v = homeVerdict(homeState.open)) {
 const homeInView = (i, me) => (homeState.view !== 'mine' || homeMine(i, me)) && (homeState.view !== 'unassigned' || !homeHandler(i));
 
 /* Sources whose trouble stops service or loses data: they lead "Làm trước" over housekeeping of the same level. */
-const HOME_IMPACT = new Set(['storage', 'datastore', 'hardware', 'health', 'flex', 'backup', 'dr', 'alarm', 'contention', 'runway']);
+const HOME_IMPACT = new Set(['storage', 'datastore', 'hardware', 'health', 'flex', 'backup', 'dr', 'alarm', 'contention', 'runway', 'endpoint']);
 const homeFirstWhy = (i) => [i.sourceLabel, i.fresh ? 'mới trong 24 giờ' : '', (i.objects || 0) > 1 ? `${fmtInt(i.objects)} đối tượng` : '', i.due ? `hạn ${uiDate(i.due)}` : ''].filter(Boolean).join(' · ');
 /* One line above the list, from the counts (rules, not AI): what is new (opened or worse in the last 24 h) at its worst
    level, else what remains. `sub` = the standing backlog, so a calm new day never hides an old VƯỢT NGƯỠNG. */

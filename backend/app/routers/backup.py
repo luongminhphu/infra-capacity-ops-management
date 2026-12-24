@@ -23,7 +23,7 @@ from ..models import AppSetting, BackupPolicySnapshot, BackupScheduleRule, Backu
 from ..scope import OwnerScope, owner_scope_query, split_csv
 from ..security import get_current_user, require_admin
 from ..shared import workers
-from ..timeutil import iso_tree, to_iso_utc, to_vn_date, vn_to_utc
+from ..timeutil import iso_tree, now_vn_str, to_iso_utc, to_vn_date, vn_to_utc
 
 from ..shared.errors import FieldError  # noqa: E402
 from ..backup.service import _keys, build_summary, schedule_rules, scope_rules, thresholds  # noqa: E402
@@ -416,7 +416,7 @@ def _scope_label(server: Optional[str]) -> str:
 
 
 def _fname(prefix: str, days: int, ext: str) -> str:
-    return f"{prefix}_{days}ngay_{dt.datetime.now().strftime('%Y%m%d_%H%M')}.{ext}"
+    return f"{prefix}_{days}ngay_{now_vn_str('%Y%m%d_%H%M')}.{ext}"
 
 
 def _offload_for_report(db: Session, server: Optional[str], policy: List[str], th: Dict[str, Any], sc: Dict[str, Any]) -> Optional[Dict[str, Any]]:

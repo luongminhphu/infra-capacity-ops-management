@@ -10,6 +10,7 @@ import math
 import re
 import threading
 import time
+import unicodedata
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
@@ -30,7 +31,7 @@ from ..shared.text import like_pattern
 from ..spend.roles import has_role
 
 PER_TYPE = 8
-INCIDENT_RX = re.compile(r"^#?(\d{1,9})$")
+INCIDENT_RX = re.compile(r"^(s[ựu]\s+c[ốo]\s*(?:số\s*)?)?#?(\d{1,9})$", re.I)
 CODE_RX = re.compile(r"^[a-z][a-z0-9]{1,5}-[0-9a-f]{3,8}$")      # fnv_code / finding_code shape: PREFIX-HEX
 CACHE_SECONDS = 30
 _cache: Dict[str, Any] = {}
@@ -209,17 +210,17 @@ def _pattern_hits(db: Session, user: User, term: str, features: Dict[str, bool])
     codes, ServiceDesk request numbers. Visibility: events._hidden_sources, correlation.service.visible; the request hit
     carries number + kind + status only (D-Đ2c)."""
     from ..events import service as events
-    from ..events.models import OpsIncident
+    from ..events.models import STATUS_LABELS, OpsIncident
     hits: List[Dict[str, Any]] = []
-    m = INCIDENT_RX.match(term)
+    m = INCIDENT_RX.match(unicodedata.normalize("NFC", term))      # macOS / iOS may send decomposed accents
     if m:
-        inc = db.query(OpsIncident).filter(OpsIncident.id == int(m.group(1)), OpsIncident.source.notin_(events._hidden_sources(db))).first()
+        inc = db.query(OpsIncident).filter(OpsIncident.id == int(m.group(2)), OpsIncident.source.notin_(events._hidden_sources(db))).first()
         if inc:
-            hits.append({"type": "incident", "label": f"Sự cố #{inc.id}", "sub": f"{inc.status} · {inc.title}"[:120], "page": "incidents",
+            hits.append({"type": "incident", "label": f"Sự cố #{inc.id}", "sub": f"{STATUS_LABELS.get(inc.status, inc.status)} · {inc.title}"[:120], "page": "incidents",
                          "query": f"id={inc.id}"})
-        if len(m.group(1)) >= 3:
+        if not m.group(1) and len(m.group(2)) >= 3:
             from ..itsm.models import ItsmRequest
-            for r in db.query(ItsmRequest).filter(ItsmRequest.req_id.like(m.group(1) + "%")).order_by(ItsmRequest.req_id).limit(PER_TYPE):
+            for r in db.query(ItsmRequest).filter(ItsmRequest.req_id.like(m.group(2) + "%")).order_by(ItsmRequest.req_id).limit(PER_TYPE):
                 hits.append({"type": "sdp", "label": f"Phiếu #{r.req_id}", "sub": f"ServiceDesk · {r.kind} · {r.status or '—'}",
                              "page": "itsm-requests", "query": f"q={quote(r.req_id)}"})
     t = term.lower()

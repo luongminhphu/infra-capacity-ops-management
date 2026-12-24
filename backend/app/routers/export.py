@@ -1,5 +1,4 @@
 import csv
-import datetime as dt
 import io
 import json
 from typing import Optional
@@ -17,6 +16,7 @@ from ..models import AuditLog, User
 from ..security import get_current_user
 
 from ..scope import OwnerScope, owner_scope_query, scope_keys as _scope_keys
+from ..timeutil import now_vn_str
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 
@@ -73,7 +73,7 @@ def export_csv(
             writer.writerow([f.get(k) for k in fields])
 
     buf.seek(0)
-    filename = f"ico_{type}_{dt.datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.csv"
+    filename = f"ico_{type}_{now_vn_str('%Y%m%d_%H%M%S')}.csv"
     return StreamingResponse(
         iter([buf.getvalue()]),
         media_type="text/csv",
@@ -182,7 +182,7 @@ def export_xlsx(payload: XlsxPayload, request: Request, user: User = Depends(get
     db.commit()
     # ASCII only: HTTP headers are latin-1 and str.isalnum() accepts Vietnamese letters.
     safe = "".join(ch for ch in payload.filename if (ch.isalnum() and ch.isascii()) or ch in "-_") or "export"
-    filename = f"{safe}_{dt.datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+    filename = f"{safe}_{now_vn_str('%Y%m%d_%H%M')}.xlsx"
     return StreamingResponse(
         out,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

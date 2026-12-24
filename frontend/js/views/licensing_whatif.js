@@ -58,13 +58,13 @@ function renderLicWhatifResult(r) {
     <div class="lic-opt-head"><b>${esc(r.description)}</b> ${uiPill(...verdict)}</div>
     <div class="insight-box">${r.insights.map(x => `<div>• ${esc(x)}</div>`).join('')}${reasons.length ? `<div class="lic-reasons">${reasons.map(x => `<div>⚠ ${esc(x)}</div>`).join('')}</div>` : ''}</div>
     <div class="lic-2col lic-wi-stack">
-      <div><h3 class="lic-h4">License trước → sau</h3><table class="data-table lic-table"><thead><tr><th>Chỉ số</th><th class="num">Trước</th><th class="num">Sau</th><th class="num">Δ</th></tr></thead><tbody>
+      <div><h3 class="lic-h4">License trước → sau</h3><div class="table-scroll" role="region" tabindex="0" aria-label="License trước và sau"><table class="data-table lic-table"><thead><tr><th>Chỉ số</th><th class="num">Trước</th><th class="num">Sau</th><th class="num">Δ</th></tr></thead><tbody>
         ${dRow('Host', d.hosts, 'host')}${dRow('Core vật lý', d.physicalCores)}${dRow('VM Windows Server', d.windowsServerVms, 'VM')}
         ${dRow('VMware core nhu cầu', d.vmwareCores)}${dRow('VMware core thiếu', d.vmwareShortfall)}
         ${dRow('Core Windows Standard', d.wsStandardCores)}${dRow('Core Windows Standard (tối đa)', d.wsStandardCoresMax)}${dRow('Windows Standard thiếu', d.wsStandardShortfall)}
         ${dRow('Core Windows Datacenter', d.wsDatacenterCores)}${dRow('Windows Datacenter thiếu', d.wsDatacenterShortfall)}
         ${dRow('Chi phí VMware (toàn bộ nhu cầu)', d.vmwareCost, '', true)}${dRow('Chi phí Windows Standard', d.wsStandardCost, '', true)}${dRow('Chi phí Windows Datacenter', d.wsDatacenterCost, '', true)}
-      </tbody></table></div>
+      </tbody></table></div></div>
       <div><h3 class="lic-h4">Capacity cluster bị ảnh hưởng</h3><div class="table-scroll"><table class="data-table lic-table"><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">VM</th><th class="num">CPU % ngưỡng</th><th class="num">RAM % ngưỡng</th><th>HA N+1</th></tr></thead><tbody>${capRows}</tbody></table></div>
       <p class="muted-sub">% ngưỡng = overcommit sau kịch bản / overcommit tối đa theo chính sách. Trên 80\u00a0% đến 100\u00a0%: THEO DÕI; trên 100\u00a0%: VƯỢT NGƯỠNG, không đề xuất.</p></div>
     </div>
