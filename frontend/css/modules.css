@@ -2322,3 +2322,8 @@ button.sim-log-item .wi-time{display:block;}
 }
 .exec-over .entity-link{display:inline-block;min-height:24px;}
 @media (max-width:639px){body:has(.hm-split.hm-open) .hm-toast{top:calc(env(safe-area-inset-top) + 64px);bottom:auto;}}      /* the open sheet's action bar owns the bottom */
+
+/* UI9-R2 P8 */
+#spPaneMsg:empty{min-height:0;margin:0;}
+.is-pick .sp-li[aria-selected="true"]:not(.is-picked){background:transparent;}
+.bp-detail{margin:0;padding-left:var(--space-4);}

@@ -69,6 +69,15 @@ function spSearchHandler(selector, onSearch) {
 const spSearchRow = (id, attrs, extra = '') => `<div class="sp-search-row"><label class="sp-search-lbl" for="${id}">Tìm</label><input id="${id}" type="search" ${attrs}>${extra}</div>`;
 const spToolbar = (views, actions = '') => views || actions ? `<div class="hm-toolbar">${views || '<span class="src-spacer"></span>'}${actions}</div>` : '';
 
+/* A reload failed: the last good figures stay, with their time (R9). */
+const spStale = (error, at) => at ? `${error} Đang hiện số liệu lúc ${new Date(at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}.` : error;
+/* A record that cannot be opened (unknown ?code=): say so in the pane instead of leaving "Đang mở…". */
+function spOpenFailed(paneSel, err) {
+  const pane = $(paneSel), missing = err.status === 404;
+  if (pane && uiWide()) pane.innerHTML = uiError(err.message, '', '', missing ? 'Không tìm thấy' : undefined, missing ? 'missing' : undefined);
+  else uiAlert(err.message);
+}
+
 /* Empty list caused by a filter: say which one and offer the way out (first-time guidance stays for an unfiltered list). */
 const spFilteredEmpty = (noun, labels, action = '<button class="btn btn-ghost btn-sm" type="button" data-sp-filter-clear>Xoá lọc</button>') =>
   uiEmpty(`Không có ${noun} ${labels.join(' · ')}.`, action);
@@ -341,6 +350,7 @@ async function spLoadList() {
     spState.list = list;
     spState.counts = list.counts || { expiring: 0, overdue: 0 };
     spState.error = null;
+    spState.loadedAt = Date.now();
   } catch (err) { spState.error = err.message; }
   spState.loading = false;
 }
@@ -385,8 +395,8 @@ async function spRenderSpendSub() {
    (ui.js, audit FE-20 / FE-25). The pane exists only here, on wide screens; elsewhere the detail opens in the dialog. */
 
 /* A table, or — with no rows — one empty state outside the scroll area, so its sentence is never clipped at 390 px. */
-const spTableOrEmpty = (head, rows, emptyText, action) => rows
-  ? `<div class="table-scroll"><table class="data-table sp-table"><thead>${head}</thead><tbody>${rows}</tbody></table></div>` : uiEmpty(emptyText, action);
+const spTableOrEmpty = (head, rows, emptyText, action, cls = '', id = '') => rows
+  ? `<div class="table-scroll"><table class="data-table sp-table ${cls}"${id ? ` id="${id}"` : ''}><thead>${head}</thead><tbody>${rows}</tbody></table></div>` : uiEmpty(emptyText, action);
 
 const SP_CLOSED = ['renewed', 'stopped'];   // the server refuses bulk edits of these
 const SP_PICK_MAX = 100;
@@ -400,7 +410,24 @@ function spBuckets(items) {
     .filter(g => g.items.length);
 }
 
+/* Whole-register counters, so a filter never turns the sentence into AN TOÀN; the name comes from the rows shown. */
+function spVerdict(l, c, maxDays) {
+  const m = spState.meta, live = l.items.filter(it => it.status === 'active');
+  const meta = `${l.total} khoản theo bộ lọc · ${spMoney(l.sumGross)} sau VAT (trước VAT ${spMoney(l.sumNet)}) · FY ${m.currentFiscalYear}`;
+  const soonest = (test) => live.filter(test).sort((a, b) => a.daysLeft - b.daysLeft)[0];
+  if (c.overdue) {
+    const it = soonest(x => x.daysLeft < 0);
+    return uiVerdict('crit', meta, `${c.overdue} khoản Opex quá hạn chưa gia hạn / ngừng${it ? `, lâu nhất ${it.title} (quá ${-it.daysLeft} ngày)` : ''}.`, [], 'Kết luận Opex');
+  }
+  if (c.expiring) {
+    const it = soonest(x => x.daysLeft >= 0 && x.daysLeft <= maxDays);
+    return uiVerdict(it && it.tone !== 'ok' ? it.tone : 'warn', meta, `${c.expiring} khoản Opex hết hạn trong ${maxDays} ngày${it ? `, sớm nhất ${it.title} (${it.daysLeft === 0 ? 'hôm nay' : `còn ${it.daysLeft} ngày`})` : ''}.`, [], 'Kết luận Opex');
+  }
+  return uiVerdict('ok', meta, `Không có khoản quá hạn hay sắp hết hạn trong ${maxDays} ngày.`, [], 'Kết luận Opex');
+}
+
 function spRenderPage() {
+  if (spState.error && !spState.list) { $('#spendMount').innerHTML = `<div class="panel">${uiError(spState.error)}</div>`; return; }
   const m = spState.meta, f = spState.filter, l = spState.list || { items: [], total: 0, sumGross: 0 }, c = spState.counts || {};
   const maxDays = Math.max(...m.settings.reminderDays);
   const pages = Math.max(1, Math.ceil(l.total / 50));
@@ -422,18 +449,13 @@ function spRenderPage() {
   const emptyLabels = [statusLabel && statusLabel.toLowerCase(), ...otherLabels].filter(Boolean);
   const extraFilters = [f.fy, f.category, f.vendor, f.costCenter].filter(v => v !== '' && v !== null).length + (SP_VIEWS.some(([v]) => v === f.status) ? 0 : 1);
   $('#spendMount').innerHTML = `
-    <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: 'Tổng giá trị sau VAT', tip: 'Opex là chi phí vận hành lặp lại (license, bảo hành, thuê bao). Tổng cộng các khoản theo bộ lọc hiện tại, đã gồm VAT.', valueHtml: spMoney(l.sumGross), sub: `${l.total} khoản theo bộ lọc · trước VAT ${spMoney(l.sumNet)}` },
-      { label: `Sắp hết hạn ≤ ${maxDays} ngày`, tip: `Khoản đang hiệu lực, chưa quá ngày kết thúc và còn không quá ${maxDays} ngày (mốc nhắc xa nhất trong Cài đặt). Tự tính mỗi ngày, không lưu.`, valueHtml: `<span class="${c.expiring ? 'tone-warn' : ''}">${esc(c.expiring ?? '—')}</span>`, sub: 'Đang hiệu lực (không gồm Dự kiến), chưa quá ngày kết thúc' },
-      { label: 'Quá hạn chưa xử lý', tip: 'Khoản đang hiệu lực mà ngày kết thúc đã qua. Gia hạn hoặc Ngừng để khoản thoát trạng thái này.', valueHtml: `<span class="${c.overdue ? 'tone-crit' : ''}">${esc(c.overdue ?? '—')}</span>`, sub: 'Đã qua ngày kết thúc nhưng chưa gia hạn / ngừng' },
-      { label: 'Năm tài chính hiện tại', tip: 'FY (năm tài chính) là kỳ ngân sách 12 tháng của tổ chức, đặt ngày bắt đầu ở Cài đặt.', value: String(m.currentFiscalYear), sub: `Bắt đầu tháng ${m.settings.fiscalStartMonth}` },
-    ])}</div>
+    ${spVerdict(l, c, maxDays)}
     <p class="src-result" id="spListMsg" role="status"></p>
     <h2 class="sr-only">Danh sách Opex</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách Opex">
       <div class="hm-list">
         ${spToolbar(uiViews('data-sp-view', f.status, SP_VIEWS.map(([v, t]) => [v, `${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}`])),
-          spCan('editor') ? `<button class="btn btn-secondary btn-sm" type="button" data-sp-pick-mode aria-pressed="${spState.pick.on}"><i data-lucide="list-checks"></i>Chọn nhiều</button><button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>` : '')}
+          spCan('editor') ? `${uiMoreMenu([{ attr: `data-sp-pick-mode aria-pressed="${spState.pick.on}"`, label: 'Chọn nhiều' }, { attr: 'data-sp-import="opex"', label: 'Nhập Excel' }])}<button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>` : '')}
         ${spCan('editor') ? `<div class="sp-pickbar" id="spPickBar" role="region" aria-label="Khoản Opex đã chọn" hidden>
           <span class="sp-pickbar-n"><b class="num" id="spPickN" aria-live="polite"></b> khoản · tổng <b class="num" id="spPickSum"></b></span>
           <button class="btn btn-secondary btn-sm" type="button" data-sp-pick-act="owner">Đổi người phụ trách</button>
@@ -449,7 +471,7 @@ function spRenderPage() {
               <label class="field"><span>Nhà cung cấp</span><select data-sp-filter="vendor">${uiOption('', 'Tất cả', f.vendor)}${m.vendors.map(x => uiOption(x.id, x.name, f.vendor)).join('')}</select></label>
               <label class="field"><span>Trung tâm chi phí</span><select data-sp-filter="costCenter">${uiOption('', 'Tất cả', f.costCenter)}${m.costCenters.map(x => uiOption(x.id, `${x.code} — ${x.name}`, f.costCenter)).join('')}</select></label>
             </div></details>${uiXlsxButton('data-sp-xlsx')}`)}
-        ${spState.error ? `${uiError(spState.error)}` : ''}
+        ${spState.error ? uiError(spStale(spState.error, spState.loadedAt)) : ''}
         ${groups ? `<ul class="hm-rows" id="spList" role="listbox" tabindex="0" aria-label="Khoản Opex, sắp theo ngày hết hạn"${spState.pick.on ? ' class="is-pick"' : ''}>${groups}</ul>`
           : emptyLabels.length ? spFilteredEmpty('khoản', emptyLabels, filterLabels.length ? undefined : '<button class="btn btn-ghost btn-sm" type="button" data-sp-view="all">Xem tất cả</button>')
           : uiEmpty(spCan('editor') ? 'Chưa có khoản nào khớp bộ lọc. Bước 1: bấm “Thêm khoản” hoặc “Nhập Excel”. Bước 2: chọn khoản ở danh sách để xem, gia hạn hoặc ngừng. Bước 3: theo dõi mục Sắp hết hạn.' : 'Chưa có khoản nào khớp bộ lọc. Quyền chỉnh sửa do quản trị viên cấp.',
@@ -886,7 +908,7 @@ async function spOpenDetail(code, focus) {
   try {
     await spLoadMeta();
     it = await api.spend.getOpex(code);
-  } catch (err) { if (seq === spState.openSeq) uiAlert(err.message); return; }
+  } catch (err) { if (seq === spState.openSeq) spOpenFailed('#spDetail', err); return; }
   if (seq !== spState.openSeq) return;                    // a newer open (deep link, next row) won
   spRecent('opex', it.code, it.title);
   spState.current = it;

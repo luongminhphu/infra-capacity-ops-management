@@ -185,6 +185,18 @@ Lỗi phần cứng máy chủ nay hiện ở nhóm *Trung tâm dữ liệu* tr�
 
 **Khoản nào sắp hết hạn?** Hạn gia hạn và thanh toán tự hiện ở Inbox và *Lịch hạn* trên Trang chủ. Mở khoản đó rồi bấm nút *Bước tiếp:*.
 
+**Theo dõi và gia hạn Opex.**
+
+1. Mở *Opex*: câu đầu trang nêu khoản quá hạn hoặc sắp hết hạn gấp nhất.
+2. Chọn khoản, bấm *Bước tiếp:* (tờ trình, hợp đồng, gia hạn hoặc ngừng).
+3. Đổi người phụ trách nhiều khoản: nút *Khác → Chọn nhiều*.
+
+**Làm một dự án Capex.**
+
+1. Mở *Capex*, *Thêm dự án*, khai hạng mục kèm số năm bảo hành.
+2. Người có quyền Duyệt bấm *Duyệt dự án*; ICO sinh các khoản Opex gia hạn.
+3. Lập hợp đồng và đợt thanh toán từ nút *Bước tiếp:*.
+
 **Lập ngân sách năm sau.**
 
 1. Mở *Ngân sách năm sau*, bấm *Lập kế hoạch FY…*. ICO tự lấy các khoản Opex phải gia hạn, thiết bị cần thay và nhu cầu capacity.
@@ -203,6 +215,8 @@ Trang một khoản Opex / Capex gom mọi việc của khoản đó, theo thứ
 
 ## Mua sắm
 
+**Chọn nhà cung cấp.** 1. *So sánh báo giá → Tạo gói báo giá*. 2. Tải file của từng NCC, kiểm tra số đọc được. 3. Chấm điểm, chọn NCC, rồi soạn *Tờ trình*.
+
 Hồ sơ nhà cung cấp, so sánh báo giá, soạn tờ trình. Trong *Xem / sửa báo giá* của một báo giá, ô *Cách hiểu bảng* đổi cách
 đọc bảng (giá trên dòng nhóm, gói × N…) mà không gọi lại AI; thanh dưới cùng cho biết khớp, lệch bao nhiêu hay còn dòng thiếu số.
 
@@ -211,6 +225,8 @@ cấp đó; báo giá sau cùng dạng sẽ tự đọc đúng. Trang cho biết
 bấm *Quên*.
 
 ## Giải pháp & báo giá
+
+**Chuẩn hoá BOM.** 1. Chọn file BOM .xlsx / .pdf. 2. Kiểm đầu mục, số lượng từng cấu hình. 3. Bấm *Xuất Excel*.
 
 Khu vực pre-sale: chuẩn hoá quote của hãng, sau đó là phương án giải pháp A / B / C và TCO 3–5 năm.
 - *Chuẩn hoá BOM*: tải file cấu hình của hãng (Dell, Cisco, HPE…), xuất một file Excel trình bày chuẩn. Không lưu.
@@ -224,6 +240,18 @@ Khu vực pre-sale: chuẩn hoá quote của hãng, sau đó là phương án gi
 ## Hợp đồng & thanh toán
 
 Hợp đồng, phụ lục, đợt thanh toán và hạn gia hạn. Đợt sắp đến hạn hiện ở Trang chủ.
+
+**Ký hợp đồng.**
+
+1. *Thêm hợp đồng* gắn khoản Opex hoặc dự án Capex.
+2. Tải bản .docx, chốt bản, ghi bản ký.
+3. Lập lịch các đợt thanh toán.
+
+**Thanh toán một đợt.**
+
+1. Mở *Đợt thanh toán*, chọn đợt, đính đủ hồ sơ bắt buộc.
+2. *Nộp hồ sơ*, rồi người duyệt bấm *Ghi nhận đã thanh toán*.
+3. Số tiền khác đợt hoặc vượt giá trị hợp đồng thì ICO hỏi lại trước khi ghi.
 
 ### Hồ sơ chứng từ
 

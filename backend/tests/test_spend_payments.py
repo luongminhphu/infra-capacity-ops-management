@@ -106,3 +106,15 @@ def test_percent_instalments_add_up_to_the_contract_value(editor):
     d = editor.post(_url(c), json={"title": "Đợt 2", "percent": 50}).json()
     assert d["contractValue"] == 1_000_000_005
     assert [i["amount"] for i in d["items"]] == [500_000_003, 500_000_002] and d["differenceFromValue"] == 0
+
+
+def test_overdue_counts_and_write_refreshes_inbox(editor, contract, monkeypatch):
+    from app import inbox
+    hit = []
+    monkeypatch.setattr(inbox, "invalidate", lambda: hit.append(1))
+    url = _url(contract)
+    for amount, due in ((100_000_000, "2020-01-31"), (250_000, "2099-01-31")):
+        assert editor.post(url, json={"title": "Đợt", "amount": amount, "dueDate": due}).status_code == 200
+    assert editor.get("/api/spend/contracts/steps").json()["overdue"] == {"count": 1, "amount": 100_000_000, "codes": [contract["code"]]}
+    assert {c["code"]: c["overdue"] for c in editor.get("/api/spend/contracts").json()}[contract["code"]] == 1
+    assert len(hit) == 2                                   # one per write, none for reads
