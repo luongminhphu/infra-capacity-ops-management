@@ -65,8 +65,7 @@ function cfgRender(mount) {
   const d = cfgState.data, s = d.summary, admin = uiIsAdmin();
   const rows = d.findings.filter(cfgMatch);
   const exc = d.excepted.filter(cfgMatch);
-  const rank = { crit: 0, bad: 1, warn: 2, ok: 3 };
-  const findRows = applySort(rows, 'cfg', (f, k) => ({ level: -(rank[f.level] ?? 9), rule: f.label, object: String(f.entity).toLowerCase() })[k]).slice(0, 500).map(f => `<tr>${admin ? `<td class="cfg-pick"><input type="checkbox" data-cfg-sel="${esc(f.code)}"${cfgState.sel.has(f.code) ? ' checked' : ''} aria-label="Chọn ${esc(`${f.code} · ${f.entity}`)}"></td>` : ''}
+  const findRows = applySort(rows, 'cfg', (f, k) => ({ level: -(UI_LEVEL_RANK[f.level] ?? 9), rule: f.label, object: String(f.entity).toLowerCase() })[k]).slice(0, 500).map(f => `<tr>${admin ? `<td class="cfg-pick"><input type="checkbox" data-cfg-sel="${esc(f.code)}"${cfgState.sel.has(f.code) ? ' checked' : ''} aria-label="Chọn ${esc(`${f.code} · ${f.entity}`)}"></td>` : ''}
       <td data-label="Mức">${uiLevelPill(f.level)}<span class="muted-sub mono">${esc(f.code)}</span></td>
       <td class="wrap" data-label="Quy tắc">${esc(f.label)}<span class="muted-sub">Hiện tại: ${esc(f.detail)}</span>${cfgFixHtml(f.rule)}</td><td class="wrap" data-label="Đối tượng">${cfgEntity(f)}</td>
       ${admin ? `<td class="stack-actions"><button class="btn btn-ghost btn-sm" type="button" data-cfg-exc="${esc(f.code)}">Chấp nhận có hạn</button></td>` : ''}</tr>`).join('');
@@ -139,13 +138,12 @@ async function cfgSaveRule(rule) {
 function cfgException(list) {
   const f = list[0], many = list.length > 1;
   const d = new Date(); d.setMonth(d.getMonth() + 3);
-  const day = (n) => new Date(Date.now() + n * 864e5 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   const body = `<form id="cfgExcForm" novalidate>
     <p>${esc(f.label)} — ${many ? `<b>${fmtInt(list.length)} đối tượng</b>: ${esc(list.slice(0, 5).map(x => x.entity).join(', '))}${list.length > 5 ? ` và ${fmtInt(list.length - 5)} nữa` : ''}` : `<b>${esc(f.entity)}</b> <span class="muted-sub mono">${esc(f.code)}</span>`}</p>
     ${cfgFixHtml(f.rule)}
     <div class="form-grid-aligned">${many ? '' : `<label class="field"><span>Áp dụng cho</span><select id="cfgExcScope"><option value="${esc(f.scope)}">${esc(CFG_SCOPE[f.scope])} ${esc(f.entity)}</option>
       ${f.scope !== 'cluster' && f.cluster ? `<option value="cluster">Cả cluster ${esc(f.cluster)}</option>` : ''}</select></label>`}
-      <label class="field"><span>Đến ngày</span><input data-date id="cfgExcUntil" data-field="until" required min="${day(1)}" max="${day(365)}" data-min-msg="Hạn từ ngày mai tới tối đa 1 năm." value="${d.toISOString().slice(0, 10)}"></label></div>
+      <label class="field"><span>Đến ngày</span><input data-date id="cfgExcUntil" data-field="until" required min="${uiTodayVn(1)}" max="${uiTodayVn(365)}" data-min-msg="Hạn từ ngày mai tới tối đa 1 năm." value="${d.toISOString().slice(0, 10)}"></label></div>
     <label class="field"><span>Lý do</span><input id="cfgExcReason" data-field="reason" maxlength="500" required placeholder="VD: vendor cần SSH để hỗ trợ, ticket #…"></label></form>`;
   uiPanelDialog('Chấp nhận lệch có hạn', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="cfgExcSave">Lưu ngoại lệ</button>`);

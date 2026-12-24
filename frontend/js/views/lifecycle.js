@@ -52,7 +52,6 @@ function lcObjs(g) {
   return `<details class="lc-objs"><summary><b>${uiNumber(g.length)} ${esc(kinds)}</b><span class="muted-sub">${esc(g[0].name)}…</span></summary>
     <ul class="rw-list">${g.map(r => `<li>${lcObj(r)}</li>`).join('')}</ul></details>`;
 }
-const LC_RANK = { crit: 0, bad: 1, warn: 2, ok: 3, na: 4 };
 
 /* The single heaviest item: an expired certificate (outage now), then the overdue VMSA with the highest CVSS (longest overdue),
    then a version out of support (longest), then a certificate about to expire, then a version about to lose support.
@@ -116,17 +115,17 @@ function lcRender(mount) {
   const named = lcWorst(d)?.kind, heavy = (k) => (k === named ? uiLevelStatus(s[k]) : undefined);
   const sorted = (rows, table, value) => applySort(rows, table, (g, k) => value(g[0], k, g));
   const lifeGroups = sorted(lcGroup(f.life, r => [r.level, r.productLabel, r.version, r.build, r.eogs, r.daysLeft].join('|')), 'lcLife',
-    (r, k, g) => ({ level: -(LC_RANK[r.level] ?? 9), object: g.length, version: `${r.version || ''} ${r.build || ''}`, eogs: r.eogs || '', days: r.daysLeft ?? Infinity })[k]);
+    (r, k, g) => ({ level: -(UI_LEVEL_RANK[r.level] ?? 9), object: g.length, version: `${r.version || ''} ${r.build || ''}`, eogs: r.eogs || '', days: r.daysLeft ?? Infinity })[k]);
   const life = lifeGroups.slice(0, 500).map(g => [g[0], g]).map(([r, g]) => `<tr><td>${LC_LV(r.level)}</td><td>${lcObjs(g)}</td>
       <td data-label="Phiên bản">${esc(r.version || '—')}<span class="muted-sub">build ${esc(r.build || '—')}</span></td>
       <td data-label="Hết hỗ trợ (EoGS)">${r.eogs ? uiDate(r.eogs) : '<span class="muted-sub">chưa có trong bảng EoGS</span>'}</td>
       <td class="num" data-label="Còn (ngày)">${lcDays(r)}</td></tr>`);
   const vmsaGroups = sorted(lcGroup(f.vmsa, r => [r.vmsa, r.productLabel, r.build, r.fixedBuild, r.level, r.exposedDays, r.patchDue].join('|')), 'lcVmsa',
-    (r, k, g) => ({ level: -(LC_RANK[r.level] ?? 9), cvss: r.cvss, object: g.length, due: r.patchDue || '' })[k]);
+    (r, k, g) => ({ level: -(UI_LEVEL_RANK[r.level] ?? 9), cvss: r.cvss, object: g.length, due: r.patchDue || '' })[k]);
   const vmsa = vmsaGroups.slice(0, 500).map(g => [g[0], g]).map(([r, g]) => `<tr><td>${LC_LV(r.level)}</td><td><b>${esc(r.vmsa)}</b><span class="muted-sub">CVSS ${uiNumber(r.cvss, 1)} · ${esc(r.title || '')}</span></td>
       <td>${lcObjs(g)}</td><td class="num" data-label="Build → đã vá">${esc(r.build)} → ${esc(r.fixedBuild)}</td>
       <td data-label="Hạn vá">${r.patchDue ? uiDate(r.patchDue) : '—'}${r.overdue ? `<span class="muted-sub">quá ${uiNumber(lcOverdueDays(r))} ngày</span>` : ''}${r.exposedDays === null ? '' : `<span class="muted-sub">phơi nhiễm ${uiNumber(r.exposedDays)} ngày</span>`}</td></tr>`);
-  const certs = applySort(f.certs, 'lcCerts', (c, k) => ({ level: -(LC_RANK[c.level] ?? 9), name: c.name.toLowerCase(), host: c.host, days: c.daysLeft ?? Infinity, issuer: c.issuer || '' })[k]).map(c => `<tr><td>${LC_LV(c.level)}</td><td><b>${esc(c.name)}</b><span class="muted-sub">${esc(c.kindLabel)}</span></td>
+  const certs = applySort(f.certs, 'lcCerts', (c, k) => ({ level: -(UI_LEVEL_RANK[c.level] ?? 9), name: c.name.toLowerCase(), host: c.host, days: c.daysLeft ?? Infinity, issuer: c.issuer || '' })[k]).map(c => `<tr><td>${LC_LV(c.level)}</td><td><b>${esc(c.name)}</b><span class="muted-sub">${esc(c.kindLabel)}</span></td>
       <td class="mono" data-label="Máy chủ">${esc(c.host)}:${esc(c.port)}</td>
       <td data-label="Hết hạn">${c.error ? `<span class="muted-sub">${esc(c.error)}</span>` : `${uiDate(c.notAfter)}<span class="muted-sub">còn ${uiNumber(c.daysLeft)} ngày</span>`}</td>
       <td data-label="Bên cấp">${esc(c.issuer || '—')}${c.selfSigned ? ' ' + uiTag('tự ký') : ''}</td></tr>`);

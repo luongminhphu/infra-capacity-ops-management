@@ -14,13 +14,14 @@ const SB_NO_DEPT = 'Chưa có phòng ban';
 const sbUnpriced = (pr) => ![pr.vcpu, pr.ram_gb, pr.backup_gb, pr.win_vm, ...Object.values(pr.disk_gb || {})].some(v => Number(v) > 0);
 const SB_PART_NAMES = { cpu: 'vCPU', ram: 'RAM', disk: 'disk', backup: 'backup', license: 'license Windows' };
 const SB_NO_PRICE = 'Chưa có đơn giá';
+const sbLeftOut = (miss) => (miss.length ? `chưa gồm ${miss.map(p => SB_PART_NAMES[p]).join(', ')}` : '');
 /* One money cell of `parts` (keys of a showback group): no price at all → said; part of it → the sum and what is left out. */
-function sbPartMoney(g, parts) {
-  const miss = (sbState.data.missing || []).filter(p => parts.includes(p));
+function sbPartMoney(g, parts, missing = sbState.data.missing || []) {
+  const miss = missing.filter(p => parts.includes(p));
   if (miss.length === parts.length) return `<span class="muted-sub">${SB_NO_PRICE}</span>`;
-  return sbMoney(parts.reduce((n, p) => n + g[p], 0)) + (miss.length ? `<span class="muted-sub">chưa gồm ${miss.map(p => SB_PART_NAMES[p]).join(', ')}</span>` : '');
+  return sbMoney(parts.reduce((n, p) => n + g[p], 0)) + (miss.length ? `<span class="muted-sub">${sbLeftOut(miss)}</span>` : '');
 }
-const sbGap = () => ((sbState.data.missing || []).length ? `chưa gồm ${sbState.data.missing.map(p => SB_PART_NAMES[p]).join(', ')}` : '');
+const sbGap = () => sbLeftOut(sbState.data.missing || []);
 const SB_PRICE_ITEMS = [['vcpu', 'vCPU'], ['ram_gb', 'GB RAM'], ['backup_gb', 'GB backup (front-end)'], ['win_vm', 'VM Windows (license)']];
 
 async function renderShowbackView() {
@@ -232,8 +233,8 @@ async function sbSave(mount, form) {
 function sbSystemHtml(d, id) {
   const g = d.bySystem.find(x => x.key === id);
   if (!g) return '';
-  const miss = d.missing || [], part = (parts) => (parts.every(p => miss.includes(p)) ? SB_NO_PRICE : sbMoney(parts.reduce((n, p) => n + g[p], 0)));
-  const gap = miss.length ? ` <span class="muted-sub">chưa gồm ${miss.map(p => SB_PART_NAMES[p]).join(', ')}</span>` : '';
+  const miss = d.missing || [], part = (parts) => sbPartMoney(g, parts, miss);
+  const gap = miss.length ? ` <span class="muted-sub">${sbLeftOut(miss)}</span>` : '';
   return `<div class="sp-h" role="heading" aria-level="4">Chi phí hạ tầng (showback, năm ${esc(d.year)})</div>
       <dl class="sp-dl"><div class="sp-dl-item"><dt>Tổng / tháng</dt><dd><b>${sbMoney(g.total)}</b>${gap}</dd></div>
         <div class="sp-dl-item"><dt>CPU + RAM</dt><dd>${part(['cpu', 'ram'])}</dd></div><div class="sp-dl-item"><dt>Disk + backup</dt><dd>${part(['disk', 'backup'])}</dd></div>

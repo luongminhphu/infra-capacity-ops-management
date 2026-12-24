@@ -265,7 +265,6 @@ function epList() {
       <td class="ep-c-vm">${epMatchCell(e, admin)}</td><td class="ep-c-lv">${uiLevelPill(e.level)} <span class="muted-sub">Sức khoẻ: ${esc(EP_HEALTH[e.health] || e.health)}${e.stale ? ' · mất liên lạc' : ''}${e.tamper === false ? ' · tắt chống gỡ agent' : ''}</span></td>
       <td class="ep-c-tp" data-label="Chống gỡ agent">${e.tamper === false ? uiLevelPill('bad') + ' tắt' : 'Bật'}</td><td class="ep-c-seen" data-label="Liên lạc cuối">${esc(uiDateTime(e.lastSeenAt))}</td></tr>`).join('');
   tb.innerHTML = rows || uiNoMatchRow(5, d.endpoints.length, 'data-ep-clear', 'agent', 'Chưa có agent.');
-  tb.closest('.ep-scroll').querySelector('.ph-more')?.remove();
   uiPhoneRows($('#epTableEl'), 10);
   bindSortableHeaders('epTableEl', 'ep', epList);
   highlightSortHeaders('epTableEl', 'ep');

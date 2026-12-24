@@ -476,10 +476,11 @@ def summarize(rows: List[Dict[str, Any]], at: dt.datetime, params: Optional[Dict
     systems = []
     for sid, g in groups.items():
         crit = g[0]["criticality"] or 3
+        loss_h = max((r["dataLossHours"] or 0 for r in g), default=0)      # of the VMs that do come back
+        lost = sum(r["lostData"] for r in g)
         out = {"systemId": sid, "system": g[0]["system"] or NO_OWNER, "criticality": g[0]["criticality"], "vms": len(g),
                "recoveryHours": max(r["downHours"] for r in g), "cost": sum(r["cost"] for r in g),
-               "dataLossHours": None if any(r["lostData"] for r in g) else max((r["dataLossHours"] or 0 for r in g), default=0), "level": None, "reasons": [], "overRto": False}
-        lost = sum(r["lostData"] for r in g)
+               "dataLossHours": None if lost else loss_h, "level": None, "reasons": [], "overRto": False}
         lv, why = [], out["reasons"]
         dflt = f" (mặc định mức {crit})" if sid is None else ""
         t = rto[crit]
@@ -488,7 +489,6 @@ def summarize(rows: List[Dict[str, Any]], at: dt.datetime, params: Optional[Dict
             out["overRto"] = True
             why.append(f"Vượt RTO: {_n(out['recoveryHours'])} giờ / mục tiêu {_n(t)} giờ{dflt}")
         t = rpo[crit]
-        loss_h = max((r["dataLossHours"] or 0 for r in g), default=0)      # of the VMs that do come back
         lv.append(_band(loss_h, t))
         if lv[-1] != "ok":
             why.append(f"Mất dữ liệu {_n(loss_h)} giờ / RPO {_n(t)} giờ{dflt}")

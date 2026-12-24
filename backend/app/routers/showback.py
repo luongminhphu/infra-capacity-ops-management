@@ -58,21 +58,21 @@ def report_pdf(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope
 
 
 def _reclaim(db: Session, osc: OwnerScope) -> Dict[str, Any]:
-    from ..owners.service import find_vms
     from ..showback import reclaim, reclaim_track
-    d = reclaim.report(db, osc)
-    vms = [r for r in d["items"] if not r.get("object")]
-    found = find_vms(db, [(r["vm"].lower(), r["vcenterKey"] or "") for r in vms])
-    for r in vms:      # the CI id lets the page assign a system to the ticked rows; ambiguous names get none
-        cands = found.get((r["vm"].lower(), r["vcenterKey"] or ""), [])
-        r["ciId"] = cands[0].id if len(cands) == 1 else None
-    return {**d, "cleaned": reclaim_track.cleaned(db, osc)}
+    return {**reclaim.report(db, osc), "cleaned": reclaim_track.cleaned(db, osc)}
 
 
 @router.get("/reclaim", summary="Dọn rác hệ thống: đề xuất thu hồi và tiền tiết kiệm")
 def reclaim(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Dọn rác hệ thống: VM tắt lâu / không dùng / thừa vCPU / RAM / snapshot cũ / datastore không còn VM, mỗi dòng có tiền tiết kiệm mỗi tháng (showback/reclaim.py)."""
-    return _reclaim(db, osc)
+    from ..owners.service import find_vms
+    d = _reclaim(db, osc)
+    vms = [r for r in d["items"] if not r.get("object")]
+    found = find_vms(db, [(r["vm"].lower(), r["vcenterKey"] or "") for r in vms])
+    for r in vms:      # the CI id lets the page assign a system to the ticked rows; ambiguous names get none
+        cands = found.get((r["vm"].lower(), r["vcenterKey"] or ""), [])
+        r["ciId"] = cands[0].id if len(cands) == 1 else None
+    return d
 
 
 @router.get("/reclaim.xlsx", summary="Tải Excel dọn rác hệ thống")
