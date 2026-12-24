@@ -5,9 +5,9 @@
   balloon / swap > 0 for ≥ 3 consecutive syncs → THEO DÕI (swap: CẢNH BÁO)
   disk latency   ≥ 20 ms THEO DÕI · ≥ 50 ms CẢNH BÁO
 A cluster where ≥ 20 % of its measured VMs are at THEO DÕI or worse is a cluster finding at CẢNH BÁO."""
-import math
 from typing import Any, Dict, List, Optional, Tuple
 from ..shared.levels import LEVEL_RANK
+from ..shared.text import percentile
 
 READY = (5.0, 10.0)
 COSTOP = (3.0, 6.0)
@@ -58,14 +58,6 @@ def clusters(vms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     "readyAvg": round(sum(r.get("readyPct") or 0 for r in rows) / len(rows), 2)})
     out.sort(key=lambda c: (LEVEL_RANK[c["level"]], -c["sharePct"], c["cluster"]))
     return out
-
-
-def percentile(values: List[float], pct: float) -> Optional[float]:
-    """Nearest-rank percentile (None for no values): p95 of 10 values = the 10th, of 20 = the 19th."""
-    if not values:
-        return None
-    v = sorted(values)
-    return v[max(0, math.ceil(pct / 100 * len(v)) - 1)]
 
 
 def cluster_figures(vms: List[Dict[str, Any]]) -> Dict[str, Dict[str, float]]:

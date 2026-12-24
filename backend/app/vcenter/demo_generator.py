@@ -333,7 +333,7 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
     return {"datastores": datastores, "snapshots": snapshots, "alarms": alarms, "health": health, **agent, **access,
             "vcenterUuid": _vc_uuid(cfg), "config": collect_config(host_rows, vm_rows, spbm),
             "product": {"version": "7.0.3", "build": "21477706", "fullName": "VMware vCenter Server 7.0.3 build-21477706"},
-            "perf": collect_perf(cfg, host_rows, vm_rows)}
+            "perf": {**collect_perf(cfg, host_rows, vm_rows), "cpu": collect_cpu(vm_rows) if vmware else {}}}
 
 
 def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -352,6 +352,21 @@ def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: L
     hosts = [{"host": h["host"], "cluster": h["cluster"], "balloonMB": 0.0, "latencyMs": round(3 + (i % 4) * 1.5, 1)}
              for i, h in enumerate(host_rows)]
     return {"vms": vms, "hosts": hosts, "cut": 0}
+
+
+def collect_cpu(vm_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The last 30 days of CPU load (perf.day_loads shape, one entry per VM), so the demo has right-sizing figures from the first
+    sync. Every 9th VM was created 6 days ago; every 10th runs a nightly job on all of its vCPUs."""
+    import datetime as _dt
+    from ..timeutil import to_vn_date
+    from .perf import vm_key
+    today = to_vn_date(_dt.datetime.utcnow())
+    out = {}
+    for i, v in enumerate(v for v in vm_rows if v.get("isPoweredOn")):
+        h = int(hashlib.sha256(vm_key(v).encode()).hexdigest(), 16)
+        base = 92 if i % 10 == 3 else 6 + h % 65
+        out[vm_key(v)] = {today - _dt.timedelta(days=d): ((1 << 48) - 1, round(base + (h >> d) % 8, 1)) for d in range(1, 7 if i % 9 == 5 else 30)}
+    return out
 
 
 def _vc_uuid(cfg: VCenterConfig) -> str:

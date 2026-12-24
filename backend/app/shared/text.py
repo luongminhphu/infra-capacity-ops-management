@@ -1,8 +1,9 @@
 """Vietnamese / English number and text helpers shared by every importer (báo giá, BOM, cải tạo…)."""
+import math
 import re
 import unicodedata
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any, Optional
+from typing import Any, List, Optional
 
 _NUM = re.compile(r"[-+]?\d[\d.,\s]*")
 
@@ -89,3 +90,11 @@ def parse_vnd(s: Any) -> Optional[int]:
     if not d or len(d) > 15:
         return None
     return int(d)
+
+
+def percentile(values: List[float], pct: float) -> Optional[float]:
+    """Nearest-rank percentile (None for no values): p95 of 10 values = the 10th, of 20 = the 19th."""
+    if not values:
+        return None
+    v = sorted(values)
+    return v[max(0, math.ceil(pct / 100 * len(v)) - 1)]

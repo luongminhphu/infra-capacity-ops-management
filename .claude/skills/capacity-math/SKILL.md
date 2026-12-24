@@ -22,7 +22,7 @@ ramPct         = ramOvercommit / ramOvercommitMax × 100     # mặc định max
 ```
 
 `cpuPct` / `ramPct` là **% của ngưỡng overcommit cho phép**, không phải % sử dụng thực tế
-(quickStats chỉ dùng cho phát hiện VM idle). Mẫu số bằng 0 → `NaN` → trạng thái `NA`, không
+(quickStats chỉ dùng cho phát hiện VM idle; giảm vCPU dùng CPU đo 30 ngày, `capacity.right_vcpu` ⇄ `core.js rightVcpu`, số từ `contention/usage.py`). Mẫu số bằng 0 → `NaN` → trạng thái `NA`, không
 được chia ra `Infinity` hay báo lỗi.
 
 ## Ngưỡng trạng thái (`get_status_for_pct(pct, warn, high)`)

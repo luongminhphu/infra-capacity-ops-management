@@ -7,13 +7,18 @@ Counter ids are looked up once per session from perfManager.perfCounter. Powered
         costopPct = cpu.costop.summation, same formula
         balloonMB = mem.vmmemctl.average (KB) / 1024 · swappedMB = mem.swapped.average (KB) / 1024
         latencyMs = disk.maxTotalLatency.latest
+        cpu       = cpu.usage.average (hundredths of a % of the VM's vCPUs), 20 s samples of the last hour — a pass of its own after
+                    the contention counters, in the time left (contention/usage.py)
   host: latencyMs = disk.maxTotalLatency.latest · balloonMB = mem.vmmemctl.average / 1024
 """
+import datetime as dt
 import logging
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from pyVmomi import vim
+from ..shared.text import percentile
+from ..timeutil import VN_TZ
 from .client import _moid, _safe_attr
 
 
@@ -25,6 +30,8 @@ BATCH = 50
 COUNTERS = {"cpu.ready.summation": "ready", "cpu.costop.summation": "costop", "mem.vmmemctl.average": "balloon",
             "mem.swapped.average": "swapped", "disk.maxTotalLatency.latest": "latency"}
 VM_COUNTERS = tuple(COUNTERS)
+CPU_COUNTER, CPU_SAMPLES = "cpu.usage.average", 180     # one hour: all a host keeps of the realtime interval
+SLOT_MIN = 30                     # samples (10 minutes) that make a half-hour count as measured
 HOST_COUNTERS = ("mem.vmmemctl.average", "disk.maxTotalLatency.latest")
 
 
@@ -55,9 +62,14 @@ def counter_ids(perf_manager) -> Dict[str, int]:
     out = {}
     for c in perf_manager.perfCounter or []:
         name = f"{_safe_attr(c, 'groupInfo', 'key')}.{_safe_attr(c, 'nameInfo', 'key')}.{_safe_attr(c, 'rollupType')}"
-        if name in COUNTERS:
+        if name in COUNTERS or name == CPU_COUNTER:
             out[name] = c.key
     return out
+
+
+def _specs(objs: List[Any], metric_ids: List[Any], samples: int) -> List[Any]:
+    return [vim.PerformanceManager.QuerySpec(entity=o, metricId=metric_ids, intervalId=INTERVAL_S, maxSample=samples, format="normal")
+            for o in objs]
 
 
 def query(perf_manager, objs: List[Any], ids: Dict[str, int], names: Tuple[str, ...]) -> Dict[str, Dict[str, float]]:
@@ -65,11 +77,9 @@ def query(perf_manager, objs: List[Any], ids: Dict[str, int], names: Tuple[str, 
     metric_ids = [vim.PerformanceManager.MetricId(counterId=ids[n], instance="") for n in names if n in ids]
     if not metric_ids or not objs:
         return {}
-    specs = [vim.PerformanceManager.QuerySpec(entity=o, metricId=metric_ids, intervalId=INTERVAL_S, maxSample=SAMPLES, format="normal")
-             for o in objs]
-    by_id = {v: COUNTERS[k] for k, v in ids.items()}
+    by_id = {ids[k]: v for k, v in COUNTERS.items() if k in ids}
     out: Dict[str, Dict[str, float]] = {}
-    for em in perf_manager.QueryPerf(querySpec=specs) or []:
+    for em in perf_manager.QueryPerf(querySpec=_specs(objs, metric_ids, SAMPLES)) or []:
         vals: Dict[str, float] = {}
         for s in em.value or []:
             samples = [x for x in (s.value or []) if x is not None and x >= 0]
@@ -78,6 +88,34 @@ def query(perf_manager, objs: List[Any], ids: Dict[str, int], names: Tuple[str, 
                 vals[key] = sum(samples) / len(samples)
         out[_moid(em.entity)] = vals
     return out
+
+
+def vm_key(row: Dict[str, Any]) -> str:
+    """Identity of a VM inside its vCenter: instanceUuid survives a rename, and two VMs may share a name."""
+    return row.get("instanceUuid") or f"name:{row.get('vm')}"
+
+
+def day_loads(samples: List[Tuple[dt.datetime, float]]) -> Dict[dt.date, Tuple[int, float]]:
+    """20 s CPU % samples → {Vietnam day: (bitmask of the 48 half-hours measured, p95 of the busiest one)}. A half-hour with
+    fewer than SLOT_MIN samples is left out."""
+    slots: Dict[Tuple[dt.date, int], List[float]] = {}
+    for at, pct in samples:
+        t = at.astimezone(VN_TZ)
+        slots.setdefault((t.date(), t.hour * 2 + t.minute // 30), []).append(pct)
+    out: Dict[dt.date, Tuple[int, float]] = {}
+    for (day, slot), vals in slots.items():
+        if len(vals) >= SLOT_MIN:
+            mask, busy = out.get(day, (0, 0.0))
+            out[day] = (mask | 1 << slot, max(busy, round(percentile(vals, 95), 1)))
+    return out
+
+
+def cpu_samples(perf_manager, objs: List[Any], counter_id: int) -> Dict[str, List[Tuple[Any, float]]]:
+    """{moId: [(sample time, CPU %)]} of the last hour for one batch (one QueryPerf call)."""
+    metric = vim.PerformanceManager.MetricId(counterId=counter_id, instance="")
+    return {_moid(em.entity): [(i.timestamp, v / 100.0) for s in em.value or [] for i, v in zip(em.sampleInfo or [], s.value or [])
+                               if v is not None and v >= 0]
+            for em in perf_manager.QueryPerf(querySpec=_specs(objs, [metric], CPU_SAMPLES)) or []}
 
 
 def read(content, hosts, vms, host_info: Dict[str, Tuple[str, str]], max_vms: int = 2000, budget_s: float = 90.0) -> Dict[str, Any]:
@@ -99,7 +137,8 @@ def read(content, hosts, vms, host_info: Dict[str, Tuple[str, str]], max_vms: in
             s = props.get("summary")
             vcpu = _safe_attr(s, "config", "numCpu") or 0
             host, cluster = host_info.get(_moid(_safe_attr(s, "runtime", "host")), (None, "UNKNOWN"))
-            vm_rows.append({"vm": _safe_attr(s, "config", "name") or props.get("name") or moid, "cluster": cluster, "host": host, "vcpu": vcpu,
+            vm_rows.append({"vm": _safe_attr(s, "config", "name") or props.get("name") or moid, "instanceUuid": _safe_attr(s, "config", "instanceUuid"),
+                            "cluster": cluster, "host": host, "vcpu": vcpu,
                             **to_row(got.get(moid, {}), vcpu)})
     hl = list(hosts.items())
     for i in range(0, len(hl), BATCH):
@@ -110,4 +149,17 @@ def read(content, hosts, vms, host_info: Dict[str, Tuple[str, str]], max_vms: in
         for moid, (_o, props) in part:
             name, cluster = host_info.get(moid, (props.get("name") or moid, "UNKNOWN"))
             host_rows.append({"host": name, "cluster": cluster, **to_row(got.get(moid, {}), None)})
-    return {"vms": vm_rows, "hosts": host_rows, "cut": cut}
+    cpu: Dict[str, Dict[dt.date, Tuple[int, float]]] = {}
+    try:
+        for i in range(0, len(vm_rows) if CPU_COUNTER in ids else 0, BATCH):
+            if time.monotonic() - started > budget_s:
+                logger.warning("CPU history: %d of %d VMs not read (PERF_BUDGET_SECONDS)", len(vm_rows) - i, len(vm_rows))
+                break
+            part = take[i:i + BATCH]
+            got = cpu_samples(pm, [o for _, o, _ in part], ids[CPU_COUNTER])
+            for (moid, _o, _p), row in zip(part, vm_rows[i:]):
+                key = vm_key(row)
+                cpu[key] = {} if key in cpu else day_loads(got.get(moid, []))      # two VMs of one name: whose load is unknown
+    except Exception:  # noqa: BLE001 — optional: a refusal or timeout here must not lose the inventory; a dead link fails the next read
+        logger.warning("Could not read the CPU history", exc_info=True)
+    return {"vms": vm_rows, "hosts": host_rows, "cut": cut, "cpu": cpu}

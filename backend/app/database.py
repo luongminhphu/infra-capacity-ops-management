@@ -67,6 +67,7 @@ def ensure_schema() -> None:
             ("tools_guest_full_name", "VARCHAR(255)"), ("tools_guest_family", "VARCHAR(64)"),
             ("tools_status", "VARCHAR(32)"), ("guest_hostname", "VARCHAR(255)"),
             ("folder_path", "VARCHAR(512)"), ("resource_pool", "VARCHAR(255)"), ("custom_attrs", "TEXT"), ("ds_count", "INTEGER"),
+            ("cpu_busy_pct", "FLOAT"), ("cpu_peak_pct", "FLOAT"), ("cpu_days", "INTEGER"),
         ],
         "host_snapshots": [
             ("vendor", "VARCHAR(128)"), ("model", "VARCHAR(128)"), ("esxi_version", "VARCHAR(64)"),

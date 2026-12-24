@@ -269,15 +269,22 @@ function evaluateHaHeadroom() {
 
 function clusterKey(vcenterKey, name) { return `${vcenterKey || ''}\u0000${name}`; }
 
+// Mirrors capacity.right_vcpu: vCPU a VM needs when at least 2 fewer than it has, else null.
+function rightVcpu(v) {
+  const vcpu = Math.trunc(v.vcpu || 0), known = [v.cpuBusyPct, v.cpuPeakPct, v.cpuDays].every(Number.isFinite);
+  if (!v.isPoweredOn || vcpu < 4 || !known || v.cpuDays < 14) return null;
+  let n = Math.max(Math.ceil(vcpu / 2), Math.ceil(vcpu * v.cpuBusyPct / 70), Math.ceil(vcpu * v.cpuPeakPct / 100));
+  n += n % 2;
+  return n <= vcpu - 2 ? n : null;
+}
+
 // Reference-only reclaim per cluster from the compliance findings: whole off / idle VMs plus vCPU above the right size
-// (showback/reclaim.rightsize_vcpu: ceil(vcpu × usage / threshold), 2 ≤ n ≤ vcpu). Map clusterKey -> { vcpu, ramGB, vms }.
+// (rightVcpu). Map clusterKey -> { vcpu, ramGB, vms }.
 function clusterReclaim() {
   const m = _memoFor();
   if (m.reclaim) return m.reclaim;
-  const P = appState.policy;
   const vmOf = new Map();
   appState.vms.forEach(v => { const k = `${v.vcenterKey || ''}\u0000${v.vm}`; if (!vmOf.has(k)) vmOf.set(k, v); });
-  const threshold = P.cpuOvercommitMax > 0 ? 100 / P.cpuOvercommitMax : 15;
   const out = new Map(), seen = new Set();
   const bucket = f => { const k = clusterKey(f.vcenterKey, f.cluster); if (!out.has(k)) out.set(k, { vcpu: 0, ramGB: 0, vms: 0 }); return out.get(k); };
   const fs = buildComplianceFindings();
@@ -288,9 +295,8 @@ function clusterReclaim() {
       if (!v || seen.has(vk)) continue;
       let vcpu = v.vcpu, ramGB = v.ramGB;
       if (f.type === 'vm_overprovision') {
-        vcpu = v.vcpu - Math.max(2, Math.min(v.vcpu, Math.ceil(v.vcpu * v.cpuUsagePctRaw / threshold)));
+        vcpu = Math.max(0, v.vcpu - f.vcpuAfter);
         ramGB = 0;
-        if (vcpu <= 0) continue;
       }
       const b = bucket(f);
       b.vcpu += vcpu; b.ramGB += ramGB; b.vms += 1; seen.add(vk);
@@ -462,17 +468,15 @@ function _buildComplianceFindings() {
         recommendation: 'VM tắt lâu ngày vẫn giữ reservation vCPU/RAM — cân nhắc decommission để thu hồi tài nguyên.'
       });
     }
-    // Ngưỡng usage% suy ra từ ngưỡng overcommit CPU (ví dụ 1:6 → ~16.7%): usage thực tế thấp hơn mức này
-    // cho thấy vCPU cấp phát đang dư so với tỷ lệ overcommit khuyến nghị.
-    const vmOverprovisionUsageThreshold = P.cpuOvercommitMax > 0 ? 100 / P.cpuOvercommitMax : 15;
-    if (isFinite(v.cpuUsagePctRaw) && v.cpuUsagePctRaw > 0 && v.cpuUsagePctRaw < vmOverprovisionUsageThreshold && v.vcpu >= 4) {
+    const after = rightVcpu(v);
+    if (after) {
       findings.push({
         severity: 'info',
         type: 'vm_overprovision',
         typeLabel: 'VM over-provision (vCPU)',
         entity: v.vm, cluster: v.cluster, vcenterKey: v.vcenterKey || '', ip: v.ipAddress || '', host: v.host || '',
-        metric: `${fmtInt(v.vcpu)} vCPU cấp phát, CPU usage chỉ ${fmtPct(v.cpuUsagePctRaw)} (ngưỡng ${fmtPct(vmOverprovisionUsageThreshold)} theo overcommit ${fmtNum(P.cpuOvercommitMax,1)}x)`,
-        recommendation: 'vCPU cấp phát dư nhiều so với usage thực tế và ngưỡng overcommit CPU cấu hình; cân nhắc resize giảm vCPU.'
+        metric: `${fmtInt(v.vcpu)} vCPU cấp phát, lúc bận nhất trong ngày dùng ${fmtPct(v.cpuBusyPct)} (cao nhất ${fmtPct(v.cpuPeakPct)}, đo ${fmtInt(v.cpuDays)} ngày)`,
+        recommendation: `Đủ dùng với ${after} vCPU: thống nhất với owner, kiểm tra VM không bị đặt CPU limit rồi giảm vCPU.`, vcpuAfter: after
       });
     }
   });

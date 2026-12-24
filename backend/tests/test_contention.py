@@ -1,12 +1,12 @@
 """ICO v2 G9c: contention — ready / co-stop formula, levels, sustained balloon / swap, cluster share, the QueryPerf reader (batches,
-cut by limit, counter ids), store + metrics history, inbox items."""
+cut by limit, counter ids), store + metrics history, inbox items; CPU load per day for right-sizing (usage.py)."""
 import datetime as dt
 from types import SimpleNamespace as NS
 
 from pyVmomi import vim
 
-from app.contention import rules as R, service
-from app.contention.models import ContentionState
+from app.contention import rules as R, service, usage
+from app.contention.models import ContentionState, VmCpuDay
 from app.models import MetricPoint
 from app.vcenter import perf
 from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
@@ -44,6 +44,9 @@ def test_cluster_share():
     assert (c["DEV"]["level"], c["DEV"]["sharePct"]) == ("ok", 10.0)
 
 
+CPU_AT = dt.datetime(2026, 11, 21, 16, 30, tzinfo=dt.timezone.utc)       # 23:30 in Vietnam
+
+
 class _PM:
     """PerformanceManager stand-in: counter list + QueryPerf answering each entity with fixed samples."""
     def __init__(self):
@@ -56,8 +59,8 @@ class _PM:
         self.calls.append(len(querySpec))
         out = []
         for s in querySpec:
-            vals = {1: [1600, 1600], 2: [0], 3: [0], 4: [0], 5: [10, 30]}
-            out.append(NS(entity=s.entity, value=[NS(id=NS(counterId=m.counterId), value=vals[m.counterId]) for m in s.metricId]))
+            vals = {1: [1600, 1600], 2: [0], 3: [0], 4: [0], 5: [10, 30], 6: [2500] * 180}
+            out.append(NS(entity=s.entity, sampleInfo=[NS(timestamp=CPU_AT + dt.timedelta(seconds=20 * i)) for i in range(s.maxSample)], value=[NS(id=NS(counterId=m.counterId), value=vals[m.counterId]) for m in s.metricId]))
         return out
 
 
@@ -69,7 +72,9 @@ def test_reader_batches_cut_and_counters():
            for i in range(120)}
     hosts = {"host-1": (vim.HostSystem("host-1"), {"name": "esx01"})}
     res = perf.read(NS(perfManager=pm), hosts, vms, {"host-1": ("esx01", "PRD")}, max_vms=100)
-    assert pm.calls == [50, 50, 1]                       # 2 VM batches of 50 + 1 host batch; one call per batch, not per VM
+    assert pm.calls == [50, 50, 1, 50, 50]               # 2 VM batches of 50 + 1 host batch + the CPU hour; one call per batch, not per VM
+    assert len(res["cpu"]) == 100 and res["cpu"]["name:app000"] == {      # 2 500 = 25 %; the hour crosses midnight
+        dt.date(2026, 11, 21): (1 << 47, 25.0), dt.date(2026, 11, 22): (1, 25.0)}
     assert (len(res["vms"]), res["cut"]) == (100, 19)    # 119 powered on, largest vCPU first, 19 cut and reported
     assert all(v["vcpu"] == 8 for v in res["vms"][:59]) and res["vms"][0]["readyPct"] == 1.0     # 1 600 ms on 8 vCPU = 1 %
     assert res["hosts"] == [{"host": "esx01", "cluster": "PRD", "balloonMB": 0.0, "latencyMs": 20.0}]
@@ -106,3 +111,71 @@ def test_store_history_and_inbox(db, monkeypatch):  # noqa: F811
     items = inbox.contention_items(db)
     assert [i["title"] for i in items] == ["VM db01: nghẽn tài nguyên"]
     assert "CPU ready 12%" in items[0]["detail"] and "swap 256 MB (3 lần liên tiếp)" in items[0]["detail"]
+
+
+def test_day_loads_busiest_half_hour():
+    at = dt.datetime(2026, 11, 21, 2, 0, tzinfo=dt.timezone.utc)          # 09:00 in Vietnam
+    hour = [(at + dt.timedelta(seconds=20 * i), 5.0 if i < 90 else 80.0) for i in range(180)]
+    assert perf.day_loads(hour) == {dt.date(2026, 11, 21): (0b11 << 18, 80.0)}
+    assert perf.day_loads(hour[:119]) == {dt.date(2026, 11, 21): (1 << 18, 5.0)}      # 29 samples of 09:30 are not enough
+
+
+FULL, D0 = (1 << 48) - 1, dt.date(2026, 11, 1)
+
+
+def _days(db, n, load, vcpu=16, vm="app"):  # noqa: F811
+    row = {}
+    for i in range(n):
+        row = {"vm": vm, "instanceUuid": None, "vcpu": vcpu}
+        usage.update(db, "vc1", [row], {f"name:{vm}": {D0 + dt.timedelta(days=i): load(i)}},
+                     dt.datetime(2026, 11, 1, 5, 0) + dt.timedelta(days=i))
+        db.flush()
+    return row["cpuBusyPct"], row["cpuPeakPct"], row["cpuDays"]
+
+
+def test_usage_figures_over_the_month(db):  # noqa: F811
+    assert _days(db, 30, lambda i: (FULL, 90.0 if i >= 27 else 12.0)) == (12.0, 90.0, 30)     # 3 month-end days: only the peak
+    assert _days(db, 30, lambda i: (FULL, 85.0 if i % 5 == 0 else 5.0), vm="weekly") == (85.0, 85.0, 30)   # 1 day in 5 does count
+    assert _days(db, 20, lambda i: (0x333333333333, 5.0), vm="slow")[2] == 0              # polled every 2 hours: 24 half-hours
+
+
+def test_usage_merge_resize_and_failed_read(db):  # noqa: F811
+    now, day = dt.datetime(2026, 11, 20, 5, 0), dt.date(2026, 11, 20)
+
+    def sync(vcpu, loads, name="a"):
+        row = {"vm": name, "instanceUuid": "u1", "vcpu": vcpu}
+        usage.update(db, "vc1", [row], loads, now)
+        db.flush()
+        return row.get("cpuBusyPct"), row.get("cpuPeakPct"), row.get("cpuDays")
+
+    assert sync(8, {}) == (None, None, None)                                  # never measured
+    assert sync(8, {"u1": {day: (0b011, 30.0)}}) == (30.0, 30.0, 0)
+    assert sync(8, {"u1": {day: (0b110, 20.0)}}, name="renamed") == (30.0, 30.0, 0)
+    assert db.query(VmCpuDay.slots, VmCpuDay.busy_pct).one() == (0b111, 30.0)
+    assert sync(8, {}) == (30.0, 30.0, 0)                                     # counters not read: the table still answers
+    assert sync(0, {"u1": {day: (1, 99.0)}}) == (None, None, None)            # configuration not readable
+    assert sync(4, {}) == (None, None, 0)                                     # resized: collecting again
+    assert sync(4, {"u1": {day: (0b1000, 50.0)}}) == (50.0, 50.0, 0)
+    assert db.query(VmCpuDay.vcpu, VmCpuDay.slots).one() == (4, 0b1000)
+    now += dt.timedelta(days=46)
+    sync(4, {})
+    assert db.query(VmCpuDay).count() == 0
+
+
+def test_usage_cut_taken_back_starts_again(db):  # noqa: F811
+    from app.capacity import right_vcpu
+    now = dt.datetime(2026, 11, 1, 5, 0)
+    for i in range(24):
+        vcpu, busy = (16, 12.0) if i < 20 else (8, 95.0) if i < 23 else (16, 47.5)
+        row = {"vm": "a", "instanceUuid": "u1", "vcpu": vcpu, "isPoweredOn": True}
+        usage.update(db, "vc1", [row], {"u1": {D0 + dt.timedelta(days=i): (FULL, busy)}}, now + dt.timedelta(days=i))
+        if i == 19:
+            assert right_vcpu(row) == 8
+    assert (row["cpuBusyPct"], row["cpuDays"], right_vcpu(row)) == (47.5, 1, None)
+
+
+def test_usage_two_vms_of_one_name(db):  # noqa: F811
+    rows = [{"vm": "app", "instanceUuid": u, "vcpu": 8} for u in ("u1", "u2")]
+    day = dt.date(2026, 11, 20)
+    usage.update(db, "vc1", rows, {"u1": {day: (1, 10.0)}, "u2": {day: (1, 90.0)}}, dt.datetime(2026, 11, 20, 5, 0))
+    assert [r["cpuPeakPct"] for r in rows] == [10.0, 90.0]

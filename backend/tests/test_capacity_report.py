@@ -215,7 +215,7 @@ def _reclaim_fleet():
     hosts = [_host("h1"), _host("h2")]
     vms = [_vm(f"v{i}", vcpu=4, ram=40, ipAddress=f"10.1.0.{i}") for i in range(14)]
     vms += [_vm(f"idle{i}", vcpu=4, ram=40, lastActivityDays=90, ipAddress=f"10.1.1.{i}") for i in range(3)]
-    vms += [_vm(f"fat{i}", vcpu=8, ram=4, cpuUsagePctRaw=1.0, ipAddress=f"10.1.2.{i}") for i in range(3)]
+    vms += [_vm(f"fat{i}", vcpu=8, ram=4, cpuBusyPct=1.0, cpuPeakPct=3.0, cpuDays=30, ipAddress=f"10.1.2.{i}") for i in range(3)]
     return hosts, vms
 
 

@@ -19,6 +19,7 @@ from .models import (
     SnapshotRun, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState, VmOsOverride, VmSnapshot,
     VmSnapshotState,
 )
+from .contention.models import VmCpuDay
 from .correlation.models import NetIface
 from .endpoint.models import EpAlert, EpEndpoint, EpSoftware, EpSourceState, EpVmMatch, EpVmPin
 from .ipam.models import IpamHost, IpamNetwork, IpamSourceState, IpamVlan
@@ -57,7 +58,7 @@ TABLES: Dict[str, List[Tuple[Any, ...]]] = {
         ("Sức khoẻ host", HostHealthState, "vcenter_key"), ("Phân loại HĐH sửa tay", VmOsOverride, "vcenter_key"),
         ("Phạm vi backup", BackupScopeRule, "vcenter_key"),
         ("License vSphere", VcLicenseState, "vcenter_key"), ("Gán license vSphere", VcLicenseAssign, "vcenter_key"),
-        ("Quyền vCenter (đọc)", VcAccessState, "vcenter_key"), ("Quyền vCenter", VcPermState, "vcenter_key"),
+        ("CPU theo ngày", VmCpuDay, "vcenter_key"), ("Quyền vCenter (đọc)", VcAccessState, "vcenter_key"), ("Quyền vCenter", VcPermState, "vcenter_key"),
         ("File datastore mồ côi", DsFileFinding, "vcenter_key"), ("Trạng thái quét datastore", DsScanState, "vcenter_key"),
         ("vLCM (trạng thái đọc)", VlcmSourceState, "vcenter_key"), ("vLCM (tuân thủ image)", VlcmHostState, "vcenter_key"),
         ("Card mạng / IP (đối soát)", NetIface, "source_key", NetIface.source_kind == "vcenter"),

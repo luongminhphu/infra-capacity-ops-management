@@ -3,19 +3,34 @@ import datetime as dt
 import json
 from types import SimpleNamespace
 
+from app.capacity import right_vcpu
 from app.correlation import index, rules
-from app.showback.reclaim import empty_datastores, pick, ram_candidate, rightsize_ram, rightsize_vcpu
+from app.showback.reclaim import cpu_history, empty_datastores, pick, ram_candidate, rightsize_ram
 from test_spend_opex import _login, admin, app_  # noqa: F401  (fixtures)
 
 NOW = dt.datetime(2026, 11, 27, 8, 0)
 
 
-def test_rightsize_vcpu():
-    assert rightsize_vcpu(16, 3.0, 25.0) == 2              # ceil(16 × 3 / 25) = 2
-    assert rightsize_vcpu(16, 10.0, 25.0) == 7             # ceil(6,4) = 7 → saving 9 vCPU
-    assert rightsize_vcpu(4, 1.0, 25.0) == 2               # never below 2
-    assert rightsize_vcpu(8, 30.0, 25.0) == 8              # never above today
-    assert rightsize_vcpu(8, 10.0, 0) == 8
+def _load(vcpu, busy, peak, days=20, on=True):
+    return {"isPoweredOn": on, "vcpu": vcpu, "cpuBusyPct": busy, "cpuPeakPct": peak, "cpuDays": days}
+
+
+def test_right_vcpu():
+    assert right_vcpu(_load(16, 12.0, 20.0)) == 8          # ceil(16 × 12 / 70) = 3, never below half
+    assert right_vcpu(_load(16, 40.0, 50.0)) == 10         # ceil(9,14) = 10
+    assert right_vcpu(_load(16, 45.0, 50.0)) == 12         # ceil(10,3) = 11 → even
+    assert right_vcpu(_load(16, 12.0, 70.0)) == 12         # month-end peak: ceil(11,2)
+    assert right_vcpu(_load(8, 60.0, 65.0)) is None        # ceil(6,86) = 7 → 8
+    assert right_vcpu(_load(4, 1.0, 2.0)) == 2 and right_vcpu(_load(2, 1.0, 2.0)) is None
+    assert right_vcpu(_load(5, 1.0, 2.0)) is None          # 3 → 4: a cut of 1 is noise
+    assert right_vcpu(_load(16, 5.0, 9.0, days=13)) is None and right_vcpu(_load(16, None, None, None)) is None
+    assert right_vcpu(_load(16, 5.0, 9.0, on=False)) is None
+
+
+def test_cpu_history_counts_vms_not_judged():
+    vms = [{"vcenterKey": "vc", "vm": n, **r} for n, r in (("a", _load(8, 1, 2, 3)), ("b", _load(8, None, None, None)), ("c", _load(8, 1, 2, 14)),
+                                                           ("d", _load(2, None, None, None)), ("e", _load(8, 1, 2, 0)))]
+    assert cpu_history(vms, {("vc", n) for n in "abcd"}) == {"minDays": 14, "missing": 1, "collecting": 1}
 
 
 def test_rightsize_ram():
@@ -72,12 +87,11 @@ def _run(rid, c):
     return rules.RULES[rid].fn(c, dict(rules.RULES[rid].params))
 
 
-def test_pick_raw_usage_and_one_row_per_vm():
-    raw = {("vc", "a"): {"vcpu": 8, "cpuUsagePctRaw": 8.34}, ("vc", "b"): {"vcpu": 8, "cpuUsagePctRaw": 2.0}}
-    fs = [{"type": "vm_overprovision", "entity": "a", "vcenterKey": "vc"},
-          {"type": "vm_overprovision", "entity": "b", "vcenterKey": "vc"}, {"type": "vm_idle", "entity": "b", "vcenterKey": "vc"}]
-    got = pick(fs, raw, 100 / 6)
-    assert [(k, f["entity"], a) for k, f, a in got] == [("idle", "b", None), ("rightsize", "a", 5)]   # ceil(8 × 8,34 / 16,67) = 5
+def test_pick_right_size_and_one_row_per_vm():
+    fs = [{"type": "vm_overprovision", "entity": "a", "vcenterKey": "vc", "vcpuAfter": 6},
+          {"type": "vm_overprovision", "entity": "b", "vcenterKey": "vc", "vcpuAfter": 4}, {"type": "vm_idle", "entity": "b", "vcenterKey": "vc"}]
+    got = pick(fs)
+    assert [(k, f["entity"], a) for k, f, a in got] == [("idle", "b", None), ("rightsize", "a", 6)]
 
 
 def test_x04_whole_system_on_one_datastore():

@@ -389,14 +389,16 @@ def test_ha_headroom_matches_python():
 
 
 def test_cluster_reclaim_matches_rightsize_rule():
-    from app.showback.reclaim import rightsize_vcpu
+    from app.capacity import right_vcpu
     hosts = [_host("h1", 32, 512, "C1"), _host("h2", 32, 512, "C1")]
     vms = [dict(_vm("off", "h1", "C1", 8, 32, on=False), powerOffDays=100),
-           dict(_vm("idle", "h1", "C1", 4, 16), lastActivityDays=90, cpuUsagePctRaw=1.0),   # idle + low usage: counted once, whole VM
-           dict(_vm("fat", "h2", "C1", 16, 64), cpuUsagePctRaw=5.0),
-           dict(_vm("busy", "h2", "C1", 16, 64), cpuUsagePctRaw=60.0)]
+           dict(_vm("idle", "h1", "C1", 4, 16), lastActivityDays=90, cpuBusyPct=1.0, cpuPeakPct=2.0, cpuDays=30),   # idle + low usage: counted once, whole VM
+           dict(_vm("fat", "h2", "C1", 16, 64), cpuBusyPct=40.0, cpuPeakPct=50.0, cpuDays=14),
+           dict(_vm("busy", "h2", "C1", 16, 64), cpuBusyPct=65.0, cpuPeakPct=66.0, cpuDays=30),
+           dict(_vm("new", "h2", "C1", 16, 64), cpuBusyPct=1.0, cpuPeakPct=1.0, cpuDays=13),
+           dict(_vm("unknown", "h2", "C1", 16, 64), cpuBusyPct=None, cpuPeakPct=None, cpuDays=None)]
     pol = {"cpuOvercommitMax": 6, "ramOvercommitMax": 1.0, "htFactor": 2}
     got = _run_js([{"fn": "clusterReclaimObj", "policy": pol, "hosts": hosts, "vms": vms}])[0]
-    fat_after = rightsize_vcpu(16, 5.0, 100 / 6)
-    assert fat_after == 5
+    fat_after = right_vcpu(vms[2])
+    assert fat_after == 10
     assert got == {"vc1\u0000C1": {"vcpu": 8 + 4 + (16 - fat_after), "ramGB": 32 + 16, "vms": 3}}

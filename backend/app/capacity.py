@@ -203,6 +203,27 @@ FINDING_PREFIX = {
 }
 
 
+RIGHT_CPU_TARGET = 70      # the usual busiest half-hour stays under this after the cut
+RIGHT_CPU_MIN_VCPU = 4
+RIGHT_CPU_MIN_DAYS = 14    # days of measured CPU before a cut is proposed
+
+
+def right_vcpu(v: Dict[str, Any]) -> Optional[int]:
+    """vCPU a VM needs, when that is at least 2 fewer than it has: ceil(vCPU × cpuBusyPct / 70), never below its 30-day peak or half
+    of today, rounded up to an even count. None = keep (off, < 4 vCPU, not measured long enough). core.js::rightVcpu mirrors it."""
+    vcpu, busy, peak, days = int(v.get("vcpu") or 0), v.get("cpuBusyPct"), v.get("cpuPeakPct"), v.get("cpuDays")
+    if not v.get("isPoweredOn") or vcpu < RIGHT_CPU_MIN_VCPU or not (_finite(busy) and _finite(peak) and _finite(days)) or days < RIGHT_CPU_MIN_DAYS:
+        return None
+    n = max(math.ceil(vcpu / 2), math.ceil(vcpu * busy / RIGHT_CPU_TARGET), math.ceil(vcpu * peak / 100))
+    n += n % 2
+    return n if n <= vcpu - 2 else None
+
+
+def cpu_collecting(v: Dict[str, Any]) -> bool:
+    """Measured, but not for long enough yet to size the VM."""
+    return v.get("cpuDays") is not None and v["cpuDays"] < RIGHT_CPU_MIN_DAYS
+
+
 def finding_code(ftype: str, cluster: Any, entity: Any, vcenter_key: Any = "") -> str:
     """Stable reconciliation code ("mã đối soát") for a finding: type prefix +
     5 hex chars of FNV-1a(type|vcenterKey|cluster|entity). Deterministic, so
@@ -265,7 +286,6 @@ def build_compliance_findings(hosts, vms, policy: Policy) -> List[Dict[str, Any]
                 "recommendation": "Tỷ lệ vRAM:pRAM vượt ngưỡng khuyến nghị — cân nhắc bổ sung RAM vật lý hoặc giảm RAM cấp phát cho VM trong cluster.",
             })
 
-    vm_overprovision_usage_threshold = (100 / policy.cpu_overcommit_max) if policy.cpu_overcommit_max > 0 else 15.0
     for v in vms:
         if v.get("isPoweredOn") and _finite(v.get("lastActivityDays")) and v["lastActivityDays"] >= policy.idle_days:
             findings.append({
@@ -283,13 +303,13 @@ def build_compliance_findings(hosts, vms, policy: Policy) -> List[Dict[str, Any]
                 "metric": f"Đã tắt {int(v['powerOffDays'])} ngày",
                 "recommendation": "VM tắt lâu ngày vẫn giữ reservation vCPU/RAM — cân nhắc decommission để thu hồi tài nguyên.",
             })
-        cpu_usage = v.get("cpuUsagePctRaw")
-        if _finite(cpu_usage) and cpu_usage > 0 and cpu_usage < vm_overprovision_usage_threshold and (v.get("vcpu", 0) or 0) >= 4:
+        after = right_vcpu(v)
+        if after:
             findings.append({
                 "severity": "info", "type": "vm_overprovision", "typeLabel": "VM over-provision (vCPU)",
                 "entity": v.get("vm"), "cluster": v.get("cluster"), "vcenterKey": v.get("vcenterKey") or "", "ip": v.get("ipAddress") or "", "host": v.get("host") or "",
-                "metric": f"{int(v.get('vcpu', 0))} vCPU cấp phát, CPU usage chỉ {vn_num(cpu_usage, 1)}% (ngưỡng {vn_num(vm_overprovision_usage_threshold, 1)}% theo overcommit {vn_num(policy.cpu_overcommit_max, 1)}x)",
-                "recommendation": "vCPU cấp phát dư nhiều so với usage thực tế và ngưỡng overcommit CPU cấu hình; cân nhắc resize giảm vCPU.",
+                "metric": f"{int(v['vcpu'])} vCPU cấp phát, lúc bận nhất trong ngày dùng {vn_num(v['cpuBusyPct'], 1)}% (cao nhất {vn_num(v['cpuPeakPct'], 1)}%, đo {int(v['cpuDays'])} ngày)",
+                "recommendation": f"Đủ dùng với {after} vCPU: thống nhất với owner, kiểm tra VM không bị đặt CPU limit rồi giảm vCPU.", "vcpuAfter": after,
             })
 
     return assign_finding_codes(findings)
