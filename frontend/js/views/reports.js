@@ -421,9 +421,6 @@ async function rptRun(btn) {
   if (reportArchiveOn()) await rptVerdict();      // the line "gần nhất" names the copy just saved
 }
 
-/* A card this user can use: its module is on, its role is met (the "Mở trang" link of a page that is off is hidden). */
-const rptCardOn = (c) => !c.closest('.feature-off') && !c.classList.contains('hidden') && !c.querySelector('[data-nav-link].hidden');
-
 /* "Tìm báo cáo": every group is searched while something is typed, then the chosen group comes back. */
 function rptFind() {
   const words = uiFold($('#rptFind').value).split(/\s+/).filter(Boolean);
