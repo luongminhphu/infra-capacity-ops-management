@@ -17,3 +17,4 @@
 - A2 vCenter chặn lời gọi > 256 series (KB 301449): Accepted → 5 counter tính mức giữ nguyên lời gọi 50 × 5; counter mới đi lượt riêng 40 × 6, LUN một host / lời gọi, lỗi không mất số cũ.
 - Vòng 2: PASS WITH CONCERNS, 0 Blocker / 2 Major, đã sửa: C-19 lượt phụ dừng ở 60 % ngân sách để lượt CPU 60 phút luôn còn phần; C-20 một host bị từ chối không làm mất LUN của host khác.
 - /simplify: trùng tên hằng `CT_VIEWS` với trang Hợp đồng (trang đó không chạy được) → tiền tố `ctn`, thêm test tên toàn cục không trùng; tab Capacity đọc `GET /api/contention/summary`. Chưa sửa: mục Hoãn.
+- C-21 [Blocker, kiểm lại sau /simplify] Cặp VM trùng tên có co-stop ≥ 3 % lại làm trang 500 vì đề xuất của tên đó lọt vào chẩn đoán: Accepted → `cuts` / `ram` chỉ giữ VM phân biệt được; test hỏng khi bỏ bản sửa.

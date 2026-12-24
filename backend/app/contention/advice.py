@@ -113,7 +113,7 @@ def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[K
                db.query(DatastoreState.vcenter_key, DatastoreState.name, DatastoreState.backing).filter(
                    DatastoreState.vcenter_key.in_(vcs), DatastoreState.name.in_({(inv.get(k) or {}).get("datastore") for k, _ in laggy} - {None}))}
     luns = {(s.vcenter_key, s.name): json.loads(s.luns) for s in db.query(ContentionState.vcenter_key, ContentionState.name, ContentionState.luns).filter(
-        ContentionState.kind == "host", ContentionState.luns.isnot(None), ContentionState.name.in_({r.get("host") for _, r in laggy} - {None}))}
+        ContentionState.kind == "host", ContentionState.vcenter_key.in_(vcs), ContentionState.luns.isnot(None), ContentionState.name.in_({r.get("host") for _, r in laggy} - {None}))}
     snaps = {(s.vcenter_key, s.vm): {"days": (now - s.oldest_at).days if s.oldest_at else 0, "count": s.snapshot_count, "sizeGB": s.size_gb}
              for s in db.query(VmSnapshotState).filter(VmSnapshotState.vcenter_key.in_(vcs), *([VmSnapshotState.vm.in_(one)] if one else []))}
     mine = [inv[k] for k in rows if k in inv]
@@ -123,11 +123,11 @@ def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[K
     findings = capacity.build_compliance_findings([], vms, data_access.get_effective_policy(db, get_settings()))
     picked, ram = reclaim.rightsizing(findings, inv, mem)
     cuts = {(f.get("vcenterKey") or "", f["entity"]): after for kind, f, after in picked if kind == "rightsize"}
+    cuts, ram = ({k: x for k, x in got.items() if k in inv} for got in (cuts, ram))
     per_host: Dict[Key, List[Dict[str, Any]]] = {}
-    for k, after in sorted(cuts.items(), key=lambda x: (x[1] - (inv.get(x[0]) or {}).get("vcpu", 0), x[0])):
-        if k in inv:
-            v = inv[k]
-            per_host.setdefault(_key(v, "host"), []).append({"vm": v["vm"], "ip": v.get("ipAddress"), "vcpu": int(v["vcpu"]), "vcpuAfter": after})
+    for k, after in sorted(cuts.items(), key=lambda x: (x[1] - inv[x[0]]["vcpu"], x[0])):
+        v = inv[k]
+        per_host.setdefault(_key(v, "host"), []).append({"vm": v["vm"], "ip": v.get("ipAddress"), "vcpu": int(v["vcpu"]), "vcpuAfter": after})
     out: Dict[Key, Dict[str, Any]] = {}
     for k, row in rows.items():
         v, hk = inv.get(k) or {}, (k[0], row.get("host") or "")
@@ -137,7 +137,7 @@ def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[K
              "snapshot": snaps.get(k), "mem": mem.get(k) if reclaim.trusted_mem(v, mem.get(k)) else None, "hotDays": hot.get(k, 0),
              "readyP95": ready.get(k), "cut": cuts.get(k), "cuts": [x for x in per_host.get(hk, ()) if x["vm"] != k[1]][:MAX_CUTS], "changes": changes.get(k)}
         found = diagnose.causes(c)
-        cut = _cut(v, cuts.get(k), ram.get(k), found) if k in inv and (k in cuts or k in ram) else None
+        cut = _cut(v, cuts.get(k), ram.get(k), found) if k in cuts or k in ram else None
         member = {"slow": row["level"] != "ok", "short": diagnose.is_short(found), "extra": cut is not None}
         out[k] = {"groups": [g for g in GROUPS if member[g]], "causes": found, "cut": cut,
                   "unmeasured": diagnose.unmeasured(c) if member["slow"] or found else []}
