@@ -130,15 +130,26 @@ function bkaIssues(s, g) {
     <div class="hm-detail" id="bkaIssueDetail" aria-live="polite">${uiEmpty('Chọn một vấn đề ở danh sách bên trái.')}</div></section>`;
 }
 
-/* The verdict is the worst insight (the server lists it first); the others are its points. */
+/* The verdict names the faults themselves, worst first ("Power Supply 2 hỏng; Disk 7 suy giảm"); the count and the
+   other insights (capacity, stale data, token…) are its points. */
+const BKA_FAULT = { Failed: 'hỏng', Degraded: 'suy giảm', 'Not Present': 'không có mặt' };
+function bkaFault(i, s) {
+  const [part, state] = i.title.split(': ');
+  const text = BKA_FAULT[state] ? `${part} ${BKA_FAULT[state]}` : bkaGloss(i.title);
+  return i.node && s.nodes.length > 1 ? `${i.node}: ${text}` : text;
+}
 function bkaVerdict(s) {
-  const ins = s.insights || [], by = {};
-  s.issues.forEach(i => { const k = i.node || s.name; (by[k] = by[k] || [0, 0])[0] += 1; if (i.level === 'crit') by[k][1] += 1; });
-  const sum = Object.entries(by).map(([k, [n, c]]) => `${k}: ${uiNumber(n)} vấn đề${c ? ` (${uiNumber(c)} vượt ngưỡng)` : ''}`).join('; ');
-  return ins.length ? uiVerdict(s.level, s.name, sum ? `${sum}.` : bkaGloss(ins[0].text), ins.slice(1).map(i => bkaGloss(i.text)), 'Kết luận Flex Appliance') : '';
+  const ins = s.insights || [], issues = s.issues.slice().sort((a, b) => uiLevelCmp(a.level, b.level));
+  if (!ins.length) return '';
+  const crit = issues.filter(i => i.level === 'crit').length;
+  const head = issues.length ? `${issues.slice(0, 2).map(i => bkaFault(i, s)).join('; ')}.` : bkaGloss(ins[0].text);
+  const points = issues.length
+    ? [`${uiNumber(issues.length)} vấn đề${crit ? ` (${uiNumber(crit)} vượt ngưỡng)` : ''} trên ${s.name}.`, ...ins.filter(i => !/linh kiện/.test(i.text)).map(i => bkaGloss(i.text))]
+    : ins.slice(1).map(i => bkaGloss(i.text));
+  return uiVerdict(s.level, s.name, head, points, 'Kết luận Flex Appliance');
 }
 
-const bkaSection = (title, sub, body) => `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div>
+const bkaSection = (title, sub, body) => `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}${bkOrgTag()}</div>
   ${sub ? `<p class="panel-sub">${esc(sub)}</p>` : ''}</div></div>${body}</section>`;
 
 /* FX-1: failure groups of the last 14 days, trend, recommendations and pools per node. Numbers: backend/app/flex/analyze.py. */
@@ -163,7 +174,7 @@ function bkaAnalysis(s) {
     <p class="muted-sub">${esc(n.trend.text)}</p>
     <div class="sp-h">Việc nên làm</div>${n.recommendations.length ? `<ul class="bka-recs">${n.recommendations.map(r => `<li>${uiLevelPill(r.level)} <b>${esc(bkaGloss(r.title))}</b>
       <span class="bk-wrap">${esc(r.action)}</span><span class="muted-sub bk-wrap">${esc(bkaGloss(r.why))}</span></li>`).join('')}</ul>` : uiNote('Chưa có việc nào cần làm theo dữ liệu hiện có.')}
-    <div class="sp-h">Nhóm lỗi 14 ngày</div>${bkaGroups(n.groups)}
+    <details class="bk-more"><summary>Nhóm lỗi 14 ngày (${uiNumber(n.groups.length)})</summary>${bkaGroups(n.groups)}</details>
     ${s.nbuPools ? '' : `<div class="sp-h">Disk pool của node</div>${bkaPoolRows(n.pools)}`}</div>`).join('');
   return bkaSection('Phân tích & đề xuất', 'Job lỗi 14 ngày trên media server của từng node. Phần cứng chỉ là bằng chứng đi kèm, không phải nguyên nhân đã chứng minh.',
     `${nodes || uiEmpty('Không có node nào để phân tích.')}${a.limits.length ? uiNote(`Giới hạn: ${a.limits.join(' ')}`) : ''}`);
@@ -175,16 +186,17 @@ function bkaBody(d, g) {
   }
   const s = d.sources.find(x => x.key === g.source) || d.sources[0];
   g.source = s.key;
+  const bad = s.instances.filter(i => (i.states || []).some(x => (x.status || '').toUpperCase() !== 'ONLINE')).length;
   g.comps = [];
   const pick = d.sources.length > 1 ? `<label class="field"><span>Nguồn</span><select id="bkaSource">${d.sources.map(x => `<option value="${esc(x.key)}"${x.key === s.key ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : `<b>${esc(s.name)}</b>`;
   const bar = `<div class="bka-bar-top">${pick}${uiLevelPill(s.level)}<span class="muted-sub">${esc(BKA_STATE[s.state] || s.state)}${s.lastOkAt ? ` · đọc lúc ${bkDate(s.lastOkAt)}` : ''}</span></div>
     ${s.state === 'error' ? uiNote(`Lỗi đọc: ${s.lastError || ''}`, 'crit') : ''}${s.note ? uiNote(s.note) : ''}`;
   const dl = uiMoreMenu([{ attr: 'data-bka-dl="pdf"', label: 'PDF' }, { attr: 'data-bka-dl="xlsx"', label: 'Excel' }], 'Báo cáo Flex Appliance', { text: 'Xuất báo cáo', icon: 'download' });
-  return `${uiListPage({ verdict: bkaVerdict(s), title: 'Vấn đề', sub: 'Mỗi dòng là một lý do mức không phải AN TOÀN. Bấm một dòng để xem việc cần làm và dòng thời gian.', actions: dl, bar, split: bkaIssues(s, g) })}
+  return `${uiListPage({ verdict: bkaVerdict(s), title: 'Vấn đề' + bkOrgTag(), sub: 'Mỗi dòng là một lý do mức không phải AN TOÀN. Bấm một dòng để xem việc cần làm và dòng thời gian.', actions: dl, bar, split: bkaIssues(s, g) })}
     ${bkaAnalysis(s)}
     ${bkaSection('Sơ đồ phần cứng', 'Mỗi ô là một linh kiện Flex báo về; vị trí ô không phải vị trí khe vật lý. Bấm một ô để xem chi tiết.', s.nodes.map(n => bkaNode(n, g)).join('') || uiNote('Chưa đọc được node nào.', 'warn'))}
     ${bkaSection('Dung lượng', 'Cấp phát so với dung lượng vật lý; có thể vượt 100 %.', bkaCapacity(s))}
-    ${bkaSection('Instance', '', bkaInstances(s))}`;
+    <section class="table-card"><details class="bk-more"><summary>Instance (${uiNumber(s.instances.length)}${bad ? `, ${uiNumber(bad)} không ONLINE` : ''})${bkOrgTag()}</summary>${bkaInstances(s)}</details></section>`;
 }
 
 function bkaDraw(out, d, g) {

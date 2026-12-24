@@ -2443,3 +2443,17 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
   #clusterTable.table-stack .cl-n1{justify-content:flex-start;text-align:left;}
   #infraVolTable.table-stack td:first-child,#infraVolTable.table-stack td[data-label="Đã dùng"],#infraVolTable.table-stack td.infra-stack-left{grid-column:1 / -1;}
 }
+
+/* UI9-R3 P3 */
+@media (max-width:640px){
+  /* the client name takes the row; "no successful backup yet" goes under it, so names no longer break mid-word */
+  #bkClientList .hm-r,#drList .hm-r{grid-column:2/-1;grid-row:auto;text-align:left;white-space:normal;}
+  #bkClientList .hm-r b,#drList .hm-r b{margin-right:var(--space-2);}
+  /* size ranking cards: "#1 server" on one line, the rank is not a title of its own */
+  #viewBackup #bkSizeTable td:first-child,#viewBackup #bkTotalTable td:first-child{flex:0 0 auto;}
+  #viewBackup #bkSizeTable td:first-child::before,#viewBackup #bkTotalTable td:first-child::before{content:"#";}
+  #viewBackup #bkSizeTable td:nth-child(2),#viewBackup #bkTotalTable td:nth-child(2){flex:1 1 calc(100% - var(--space-12));flex-wrap:wrap;justify-content:flex-start;min-width:0;text-align:left;}
+  #viewBackup #bkSizeTable td:nth-child(2)::before,#viewBackup #bkTotalTable td:nth-child(2)::before{content:none;}
+}
+#bkSizeTable .mono,#bkTotalTable .mono{white-space:nowrap;}
+.bk-off-form .field:has(>.field-error)>.field-help{display:none;}   /* the error takes the helper's row, not on top of it */
