@@ -41,6 +41,7 @@ const CT_VIEWS = [['', 'Tất cả'], ['draft', 'Nháp'], ['negotiating', 'Đang
 function ctRender() {
   if (ctState.error && !ctState.list) { $('#spendMount').innerHTML = `<div class="panel">${uiError(ctState.error)}</div>`; return; }
   const f = ctState.filter, list = ctState.list || [];
+  const filtered = [f.status && CT_VIEWS.find(([v]) => v === f.status)[1], f.q && `“${f.q}”`].filter(Boolean);
   const row = (c) => `<li class="sp-li" role="option" id="ct-opt-${esc(c.code)}" data-ct-code="${esc(c.code)}" aria-selected="${c.code === ctState.selected}">
       <span class="hm-lv lv-${esc(c.overdue ? 'crit' : c.value && c.paid > c.value ? 'warn' : (CT_STATUS[c.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(c.title)}</span>
@@ -63,11 +64,12 @@ function ctRender() {
         ${spSearchRow('ctQ', `data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng"`, uiXlsxButton('data-ct-xlsx'))}
         ${ctState.error ? uiError(spStale(ctState.error, ctState.loadedAt)) : ''}
         ${groups ? `<ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Hợp đồng, nhóm theo trạng thái">${groups}</ul>`
+          : filtered.length ? spFilteredEmpty('hợp đồng', filtered)
           : uiEmpty(spCan('editor') ? 'Chưa có hợp đồng khớp bộ lọc. Bước 1: bấm “Thêm hợp đồng” hoặc tạo từ một khoản Opex. Bước 2: tải phiên bản đầu, chốt bản và ghi bản ký. Bước 3: lập lịch các đợt thanh toán.' : 'Chưa có hợp đồng khớp bộ lọc. Quyền chỉnh sửa do quản trị viên cấp.',
             '<button class="btn btn-ghost btn-sm" type="button" data-open-guide>Hướng dẫn</button>')}
         <div class="hm-hint"><span>${list.length} hợp đồng</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>
       </div>
-      <div class="hm-detail sp-detail" id="ctDetail" aria-live="polite" aria-labelledby="spPaneTitle">${list.length ? uiNote('Đang mở…') : ctFirstRun()}</div>
+      <div class="hm-detail sp-detail" id="ctDetail" aria-live="polite" aria-labelledby="spPaneTitle">${list.length ? uiNote('Đang mở…') : filtered.length ? uiEmpty('Chọn một hợp đồng ở danh sách bên trái.') : ctFirstRun()}</div>
     </section>`;
   refreshIcons();
 }
@@ -127,6 +129,7 @@ function ctBind() {
   mount.addEventListener('input', spSearchHandler('[data-ct-filter="q"]', async (q) => { ctState.filter.q = q; await ctApply(); }));
   mount.addEventListener('click', async (e) => {
     if (spState.sub !== 'contracts') return;
+    if (e.target.closest('[data-sp-filter-clear]')) { Object.assign(ctState.filter, CT_DEFAULT); return ctApply(); }
     const view = e.target.closest('[data-ct-view]');
     if (view) { if (!await uiMayCloseDialog()) return; uiMarkClean(); payState.editing = null; ctState.filter.status = view.dataset.ctView; return ctApply(); }
     const xb = e.target.closest('[data-ct-xlsx]');

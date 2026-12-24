@@ -129,6 +129,10 @@ def test_upload_excel_reads_lines_and_flags_formula_error(editor):
     assert q["findings"][0]["expected"] == 900_000_000 and "lệch 5.000.000" in q["findings"][0]["message"]
     # Same vendor twice in one request is refused.
     assert _upload(editor, rq["code"], "CÔNG TY MẠNG ALPHA", _quote_file()).status_code == 409
+    listed = lambda: [(x["quotations"], x["verified"]) for x in editor.get("/api/spend/quotes").json() if x["code"] == rq["code"]]
+    assert listed() == [(1, 0)]
+    assert editor.post(f"/api/spend/quotes/{rq['code']}/quotations/{q['id']}/verify").status_code == 200
+    assert listed() == [(1, 1)]
 
 
 def test_edit_lines_rechecks_and_verify_and_select(app_, admin, editor):

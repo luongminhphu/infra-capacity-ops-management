@@ -2500,3 +2500,28 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 .rk-clash b{padding:0 var(--space-1);border-radius:var(--radius-xs);background:var(--bg-surface);color:var(--status-crit);}
 #rkiClash,#rkpClash{grid-column:1/-1;}
 .data-table tr.is-new>td{background:var(--selected-bg);}
+
+/* UI9-R3 P8 */
+/* Capex items: the detail pane is too narrow for five columns at any width, so each item is a stacked block. */
+.cpx-items thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+.cpx-items,.cpx-items tbody,.cpx-items tr,.cpx-items td{display:block;}
+.data-table.cpx-items tr{padding:var(--space-3) 0;border-bottom:1px solid var(--border);}
+.data-table.cpx-items td{border:0;height:auto;padding:var(--space-1) 0;text-align:left;max-width:none;white-space:normal;}
+.cpx-items td[data-label]::before{content:attr(data-label);display:block;color:var(--text-secondary);font-size:var(--fs-caption);}
+.cpx-items td.stack-actions:empty{display:none;}
+@media (max-width:599px){
+  /* Renovation costs: one block per cost group, three labelled inputs (the table needed a sideways scroll). */
+  .rn-table.tbl-inputs{min-width:0;table-layout:auto;}
+  .rn-table colgroup{display:none;}
+  .rn-table tfoot{display:block;}
+  .rn-table.table-stack td.in{align-items:center;}
+  .rn-table.table-stack td.in>input{width:11rem;flex:none;}
+  .rn-table.table-stack td:first-child{font-weight:var(--fw-semibold);white-space:normal;}
+}
+/* Save stays in reach while typing costs (above the phone tab bar). */
+.rn-save{position:sticky;bottom:0;background:var(--bg-surface);padding:var(--space-2) 0;z-index:2;}
+@media (max-width:639px){.rn-save{bottom:var(--tabbar-total);}}
+.qt-up{align-items:flex-start;}
+.qt-up .field{flex:1 1 16rem;min-width:0;}
+.qt-up>.btn{margin-top:calc(var(--space-5) + var(--space-1));}
+.sp-inline.qt-up .field input:not([type=checkbox]):not([type=radio]){flex:none;}

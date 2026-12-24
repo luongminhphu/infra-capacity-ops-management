@@ -326,7 +326,8 @@ async function renderSolCasesView() {
   if (form) form.onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(form);
-    if (!String(fd.get('name') || '').trim()) { scStatus('Cần tên hồ sơ.', 'error'); form.name.focus(); return; }
+    form.elements.namedItem('name').value = String(fd.get('name') || '').trim(); fd.set('name', String(fd.get('name') || '').trim());
+    if (!uiFormValid(form)) return;
     try {
       scState.open = await api.solution.createCase({ body: { name: fd.get('name'), customer: fd.get('customer') } });
       scState.list = null;

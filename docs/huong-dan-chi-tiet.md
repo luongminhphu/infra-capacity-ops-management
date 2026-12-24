@@ -3100,7 +3100,8 @@ tờ trình PDF, Excel BOM và Word.
   khi tên trên báo giá viết khác; MST, địa chỉ, liên hệ, lĩnh vực, trạng thái (Tạm ngừng / Không hợp tác phải ghi lý do);
   lịch sử báo giá (điểm, được chọn), hợp đồng, Opex, hạng mục Capex.
 - **Gói báo giá** `BG-<năm tài chính>-<số>` (menu *So sánh báo giá*): khối Cabling (gồm Hub) / Network /
-  Video Conference / Khác, dự toán trước VAT, dự án Capex, số báo giá tối thiểu (mặc định 3).
+  Video Conference / Khác, dự toán trước VAT, dự án Capex hoặc khoản Opex (một ô, chỉ gắn một), số báo giá tối thiểu
+  (mặc định 3). Danh sách gói hiện *x/tối thiểu đã kiểm tra · nhận y*: chỉ báo giá đã kiểm tra mới tính là đủ.
   - **Upload** báo giá từng NCC: Excel / Word và **PDF xuất từ Excel / Word** (có lớp chữ) được đọc ngay bằng code
     (tìm dòng tiêu đề *STT / Hạng mục / SL / Đơn giá / Thành tiền*, dòng Cộng / VAT / Tổng); **PDF scan** đọc bằng AI
     (cùng cấu hình AI của tờ trình, chỉ khi admin đã bật và cho phép gửi ra ngoài). AI chỉ *chép* mọi dòng kèm STT như
