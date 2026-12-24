@@ -474,13 +474,15 @@ async function osOpen(key, open, focus) {
 }
 
 /* Unassign VMs, then say which and offer to put them back (they come back as hand assignments). */
-async function osUnassign(s, ciIds, what, fail) {
+async function osUnassign(s, vms, what, fail) {
+  const ciIds = vms.map(v => v.ciId);
   try { await api.owners.removeMembers(s.id, { body: { ciIds } }); await osAfter(); } catch (err) { fail(err); return; }
-  uiToast(`Đã bỏ gán ${what} khỏi ${s.code}.`, { undo: async () => {
+  // Undo assigns by hand, so it restores the old state only when every VM was assigned by hand.
+  uiToast(`Đã bỏ gán ${what} khỏi ${s.code}.`, { undo: vms.every(v => v.source === 'manual') && (async () => {
     await api.owners.addMembers(s.id, { body: { ciIds } });
     osState.focusRow = String(ciIds[0]);
     await osAfter();
-  } });
+  }) });
 }
 
 /* Buttons of the open system's pane. */
@@ -497,13 +499,13 @@ async function osPaneClick(e) {
   } else if (e.target.closest('[data-os-move]')) osAssignDialog(ids, `${fmtInt(ids.length)} VM của ${s.code}`, osAfter, { move: true, exclude: s.id });
   else if (e.target.closest('[data-os-unall]')) {
     if (!await uiConfirm(`Bỏ gán ${fmtInt(ids.length)} VM khỏi ${s.code}? Các VM sẽ thành chưa có owner (tab “VM chưa có owner”).`, { danger: true, okLabel: 'Bỏ gán' })) return true;
-    await osUnassign(s, ids, `${fmtInt(ids.length)} VM`, fail);
+    await osUnassign(s, vms, `${fmtInt(ids.length)} VM`, fail);
   } else {
     const b = e.target.closest('[data-os-unassign]');
     if (!b) return false;
     const i = ids.indexOf(Number(b.dataset.osUnassign));
     osState.focusRow = String(ids[i + 1] ?? ids[i - 1] ?? '');
-    await osUnassign(s, [ids[i]], vms[i].vm, fail);
+    await osUnassign(s, [vms[i]], vms[i].vm, fail);
   }
   return true;
 }

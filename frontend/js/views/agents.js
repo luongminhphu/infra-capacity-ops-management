@@ -118,7 +118,7 @@ function cmpTable(rows) {
   const sortTh = (key, label, cls = '', extra = '') => `<th class="${cls}" data-key="${key}">${esc(label)}${extra}</th>`;
   const head = `<tr>${admin ? `<th class="ag-pick"><input type="checkbox" data-cmp-all aria-label="Chọn mọi VM đang hiện"${shown.length && shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}></th>` : ''}
     ${sortTh('name', 'VM · IP', 'ag-vm')}${sortTh('system', 'Hệ thống')}${sortTh('owner', 'Owner')}
-    ${on.map(a => sortTh(a.code, a.label, 'ag-c', `<span class="muted-sub ag-sub">${a.pct == null ? 'chưa xác định' : `${uiNumber(a.pct, 1)}\u00a0% đạt`}</span>`)).join('')}${sortTh('ok', 'Đạt', 'ag-c')}</tr>`;
+    ${on.map(a => sortTh(a.code, a.label, 'ag-c', `<span class="muted-sub ag-sub">${a.pct == null ? 'chưa xác định' : `${uiNumber(a.pct, 1)}\u00a0%\u00a0đạt`}</span>`)).join('')}${sortTh('ok', 'Đạt', 'ag-c')}</tr>`;
   const body = shown.map(r => `<tr${cmpState.sel.has(r.ciId) ? ' class="is-picked"' : ''}>
     ${admin ? `<td class="ag-pick"><input type="checkbox" data-cmp-pick="${r.ciId}" aria-label="Chọn ${esc(r.name)}"${cmpState.sel.has(r.ciId) ? ' checked' : ''}></td>` : ''}
     <td class="ag-vm" data-label="VM"><a class="entity-link" href="${esc(uiEntityHref('ci', r.name, '', r.ciId))}"><strong>${esc(r.name)}</strong></a>${uiVmIp(r.ip)}</td>
@@ -296,17 +296,16 @@ function cmpDialog(kind) {
     const btn = dlg.el.querySelector('[type=submit]');
     btn.disabled = true; err.textContent = '';
     try {
+      const rows = async () => (await api.agentCompliance.exemptions()).items.filter(x => ids.includes(x.ciId) && (isEx ? agents : ['all']).includes(x.agent));
+      const had = (await rows()).length;      // the API overwrites an existing row: undo is offered only when there was none
       if (isEx) await api.agentCompliance.exemptionsBatch({ body: { ciIds: ids, agents, reason, expiresOn } });
       else await api.agentCompliance.appliancesSet({ body: { ciIds: ids, reason, expiresOn } });
       dlg.close();
       await cmpReload();
       const names = isEx ? agents.map(c => on.find(a => a.code === c)?.label || c).join(', ') : '';
       const who = picked.length === 1 ? picked[0].name : `${uiNumber(ids.length)} VM`;
-      // Undo only when nothing was exempt before: removing the new rows then restores exactly the old state.
-      const fresh = !picked.some(r => (isEx ? agents : on.map(a => a.code)).some(c => r.cells[c].state === 'exempt'));
-      uiToast(isEx ? `Đã miễn trừ ${names} cho ${who}.` : `Đã đánh dấu ${who} là appliance.`, { undo: fresh && (async () => {
-        const made = (await api.agentCompliance.exemptions()).items.filter(x => ids.includes(x.ciId) && (isEx ? agents : ['all']).includes(x.agent));
-        for (const x of made) await api.agentCompliance.exemptionDelete(x.id);
+      uiToast(isEx ? `Đã miễn trừ ${names} cho ${who}.` : `Đã đánh dấu ${who} là appliance.`, { undo: !had && (async () => {
+        for (const x of await rows()) await api.agentCompliance.exemptionDelete(x.id);
         await cmpReload();
       }) });
     } catch (ex) {      // one transaction: nothing was written, the dialog stays with what was typed

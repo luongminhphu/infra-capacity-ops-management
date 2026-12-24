@@ -24,16 +24,18 @@ def _run(script):
 
 def test_lifecycle_heaviest_item():
     cert = {"kindLabel": "vCenter", "name": "vc1", "error": None, "daysLeft": -3, "level": "crit"}
-    vmsa = [{"overdue": True, "cvss": c, "days": n, "productLabel": "ESXi", "name": h, "vmsa": "VMSA-1"} for h, c, n in (("a", 7.5, 900), ("b", 9.8, 10), ("c", 9.8, 40))]
+    vmsa = [{"overdue": True, "level": "crit", "cvss": c, "days": n, "productLabel": "ESXi", "name": h, "vmsa": "VMSA-1"} for h, c, n in (("a", 7.5, 900), ("b", 9.8, 10), ("c", 9.8, 40))]
     life = {"daysLeft": -100, "level": "crit", "productLabel": "ESXi", "name": "h1", "version": "7.0"}
     cases = [{"certs": [cert], "vmsa": vmsa, "lifecycle": [life]},
              {"certs": [{**cert, "daysLeft": 20, "level": "warn"}], "vmsa": vmsa, "lifecycle": [life]},
              {"certs": [{**cert, "daysLeft": 20, "level": "warn"}], "vmsa": [], "lifecycle": [life]},
+             {"certs": [], "vmsa": [{**vmsa[1], "overdue": False}], "lifecycle": [{**life, "daysLeft": 300, "level": "warn"}]},
              {"certs": [], "vmsa": [], "lifecycle": []}]
     out = _run(f"{STUBS}{_fn('lifecycle.js', 'lcWorst')}\nconsole.log(JSON.stringify({json.dumps(cases)}.map(lcWorst)))")
-    assert [r and r["kind"] for r in out] == ["certs", "vmsa", "lifecycle", None]
+    assert [r and r["kind"] for r in out] == ["certs", "vmsa", "lifecycle", "vmsa", None]
     assert out[0]["text"] == "Chứng chỉ vCenter vc1 đã hết hạn 3 ngày."
     assert out[1]["text"].startswith("ESXi c chưa vá")      # highest CVSS first, then the most overdue
+    assert out[3]["text"] == "ESXi b chưa vá VMSA-1 (CVSS 9.8)."      # its level is worse than an EoGS 300 days away
     assert out[2]["text"] == "ESXi h1 7.0 đã hết hỗ trợ chung (EoGS) 100 ngày."
 
 

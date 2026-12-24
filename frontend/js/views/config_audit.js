@@ -15,7 +15,7 @@ const CFG_FIX = {
   cluster_drs: 'Cluster → Configure → Services → vSphere DRS → Edit: bật DRS. Mức “Partially automated” là đủ.',
   build_drift: 'Cluster → Updates (vSphere Lifecycle Manager): đưa mọi host về cùng image / baseline, remediate từng host ở maintenance mode.',
   vm_tools: 'VM → Summary → Upgrade VMware Tools (Windows có thể phải khởi động lại). Linux dùng open-vm-tools thì cập nhật bằng trình quản lý gói.',
-  vm_hw: 'Chụp snapshot, tắt VM, rồi Actions → Compatibility → Upgrade VM Compatibility. Phiên bản phần cứng đã nâng thì không hạ lại được.',
+  vm_hw: 'Cập nhật VMware Tools, chụp snapshot, tắt VM, rồi Actions → Compatibility → Upgrade VM Compatibility. Chọn phiên bản mà host cũ nhất trong cluster còn chạy được; đã nâng thì không hạ lại được.',
   vm_iso: 'VM → Edit Settings → CD/DVD drive: bỏ Connected và Connect At Power On, hoặc chuyển sang Client Device.',
   vm_policy: 'VM → Summary → Storage Policies → Check Compliance để xem đĩa nào lệch, rồi Reapply policy hoặc chuyển đĩa sang datastore đạt policy.',
 };
@@ -152,17 +152,20 @@ function cfgException(list) {
     if (!uiFormValid(form) || !uiDatesValid(form)) return;
     $('#cfgExcSave').disabled = true;
     const scope = many ? null : $('#cfgExcScope').value, made = [];
-    let failed = 0, error = null;
+    const ids = (d) => new Set(d.exceptions.map(e => e.id));
+    let failed = 0, error = null, before = ids(await api.baseline.report().catch(() => cfgState.data));
     for (const x of list) {      // one call per finding: the API adds one exception at a time
       const sc = scope || x.scope;
       try {
         cfgState.data = await api.baseline.addException({ body: { rule: x.rule, scope: sc, vcenterKey: x.vcenterKey, entity: sc === 'cluster' ? x.cluster : x.entity,
           reason: why.value.trim(), until: $('#cfgExcUntil').value } });
-        const hit = cfgState.data.excepted.find(e => e.code === x.code);
-        if (hit) made.push(hit.exception.id);
+        const now = ids(cfgState.data);
+        made.push(...[...now].filter(id => !before.has(id)));
+        before = now;
       } catch (err) { failed++; error = err; }
     }
-    if (!made.length && error) {
+    const done = list.length - failed;
+    if (!done && error) {
       $('#cfgExcSave').disabled = false;
       if (!uiFieldError(form, error)) uiSetStatus($('#spDialogMsg'), error.message, 'error');
       return;
@@ -170,10 +173,10 @@ function cfgException(list) {
     $('#spDialog').close();
     cfgState.sel.clear();
     cfgRender($('#configMount'));
-    uiToast(`Đã chấp nhận ${many ? `${fmtInt(made.length)} lệch “${f.label}”` : `lệch ${f.code} của ${f.entity}`}${failed ? `, ${fmtInt(failed)} mục lỗi: ${error.message}` : ''}.`, { undo: async () => {
+    uiToast(`Đã chấp nhận ${many ? `${fmtInt(done)} lệch “${f.label}”` : `lệch ${f.code} của ${f.entity}`}${failed ? `, ${fmtInt(failed)} mục lỗi: ${error.message}` : ''}.`, { undo: made.length === done && (async () => {      // an exception that was there before was overwritten: not undoable
       for (const id of made) cfgState.data = await api.baseline.deleteException(id);
       cfgRender($('#configMount'));
-    } });
+    }) });
   };
   $('#cfgExcSave').onclick = save;
   form.onsubmit = (e) => { e.preventDefault(); save(); };

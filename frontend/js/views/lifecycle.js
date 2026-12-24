@@ -43,16 +43,20 @@ function lcObj(r) {
    then a version out of support (longest), then a certificate about to expire, then a version about to lose support.
    Returns {kind, text} or null. */
 function lcWorst(d) {
-  const by = (rows, ok, cmp) => rows.filter(ok).sort(cmp)[0];
-  const who = (r) => `${r.productLabel} ${r.name}`, cert = (c) => `Chứng chỉ ${c.kindLabel} ${c.name}`;
-  const certs = d.certs.filter(c => !c.error && c.daysLeft !== null).sort((a, b) => a.daysLeft - b.daysLeft);
-  if (certs[0]?.daysLeft < 0) return { kind: 'certs', text: `${cert(certs[0])} đã hết hạn ${uiNumber(-certs[0].daysLeft)} ngày.` };
-  const v = by(d.vmsa, r => r.overdue, (a, b) => (b.cvss - a.cvss) || (lcOverdueDays(b) - lcOverdueDays(a)));
-  if (v) return { kind: 'vmsa', text: `${who(v)} chưa vá ${v.vmsa} (CVSS ${uiNumber(v.cvss, 1)}), quá hạn ${uiNumber(lcOverdueDays(v))} ngày.` };
-  const life = d.lifecycle.filter(r => r.daysLeft !== null && r.level !== 'ok' && r.level !== 'na').sort((a, b) => a.daysLeft - b.daysLeft);
-  if (life[0]?.daysLeft < 0) return { kind: 'lifecycle', text: `${who(life[0])} ${life[0].version} đã hết hỗ trợ chung (EoGS) ${uiNumber(-life[0].daysLeft)} ngày.` };
-  if (certs[0]?.level && certs[0].level !== 'ok') return { kind: 'certs', text: `${cert(certs[0])} hết hạn sau ${uiNumber(certs[0].daysLeft)} ngày.` };
-  if (life[0]) return { kind: 'lifecycle', text: `${who(life[0])} ${life[0].version} hết hỗ trợ chung (EoGS) sau ${uiNumber(life[0].daysLeft)} ngày.` };
+  const who = (r) => `${r.productLabel} ${r.name}`, lvs = ['crit', 'bad', 'warn'];
+  const cert = (c) => ({ kind: 'certs', text: `Chứng chỉ ${c.kindLabel} ${c.name} ${c.daysLeft < 0 ? `đã hết hạn ${uiNumber(-c.daysLeft)} ngày` : `hết hạn sau ${uiNumber(c.daysLeft)} ngày`}.` });
+  const vmsa = (v) => ({ kind: 'vmsa', text: `${who(v)} chưa vá ${v.vmsa} (CVSS ${uiNumber(v.cvss, 1)})${v.overdue ? `, quá hạn ${uiNumber(lcOverdueDays(v))} ngày` : ''}.` });
+  const life = (r) => ({ kind: 'lifecycle', text: `${who(r)} ${r.version} ${r.daysLeft < 0 ? `đã hết hỗ trợ chung (EoGS) ${uiNumber(-r.daysLeft)} ngày` : `hết hỗ trợ chung (EoGS) sau ${uiNumber(r.daysLeft)} ngày`}.` });
+  const byDays = (a, b) => a.daysLeft - b.daysLeft;
+  const certs = d.certs.filter(c => !c.error && c.daysLeft !== null).sort(byDays), lives = d.lifecycle.filter(r => r.daysLeft !== null).sort(byDays);
+  const holes = [...d.vmsa].sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.cvss - a.cvss || lcOverdueDays(b) - lcOverdueDays(a));
+  for (const lv of lvs) {      // inside one level: an expired certificate, an unpatched VMSA, end of support, a certificate about to expire
+    const c = certs.find(x => x.level === lv), v = holes.find(x => x.level === lv), l = lives.find(x => x.level === lv);
+    if (c && c.daysLeft < 0) return cert(c);
+    if (v) return vmsa(v);
+    if (l) return life(l);
+    if (c) return cert(c);
+  }
   return null;
 }
 
