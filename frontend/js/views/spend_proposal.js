@@ -372,8 +372,11 @@ async function ppRenderAdmin(mount) {
   mount.onchange = async (e) => {
     const s = e.target.closest('[data-tpl-active]');
     if (!s) return;
-    try { await api.spendProposals.updateTemplate(s.dataset.tplActive, { body: { active: s.checked } }); spSettingsStatus(s.checked ? 'Đã bật mẫu.' : 'Đã tắt mẫu.', true); }
-    catch (err) { spSettingsStatus(err.message); }
+    const on = s.checked, save = (active) => api.spendProposals.updateTemplate(s.dataset.tplActive, { body: { active } });
+    try {
+      await save(on); spSettingsStatus(on ? 'Đã bật mẫu.' : 'Đã tắt mẫu.', true);
+      uiToast(on ? 'Đã bật mẫu tờ trình' : 'Đã tắt mẫu tờ trình', { undo: async () => { await save(!on); s.checked = !on; } });
+    } catch (err) { s.checked = !on; spSettingsStatus(err.message); }
   };
 }
 

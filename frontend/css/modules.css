@@ -2384,3 +2384,12 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 .lic-toggle[aria-expanded="false"] .lic-caret{transform:rotate(-90deg);}
 .form-grid-aligned > p[role="status"]:empty{display:none;}
 .xc-find{white-space:nowrap;}
+
+/* UI9-R2 P9 */
+.src-add-item{min-height:32px;}
+#sourcesPanel .table-scroll{max-height:none;}
+.rpt-find{margin-top:var(--space-3);}
+.rpt-find input{width:100%;max-width:360px;}
+.report-card.rpt-found{outline:2px solid var(--brand);outline-offset:4px;}
+@media (max-width:760px){.src-add-panel{left:0;right:auto;}}
+.report-card.rpt-miss{display:none;}

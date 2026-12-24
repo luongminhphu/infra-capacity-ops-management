@@ -45,6 +45,13 @@ def test_who_may_ignore(seeded, admin):
     assert admin.get("/api/correlation/findings?state=ignored").json()["total"] == 2
 
 
+def test_every_rule_says_when_it_fires(seeded, admin):
+    from app.correlation.rules import RULES, WHEN
+    assert set(WHEN) == set(RULES)
+    items = {x["rule"]: x for x in admin.get("/api/correlation/rules").json()["items"]}
+    assert "30 ngày" in items["S02"]["when"] and "{" not in "".join(x["when"] for x in items.values())
+
+
 def test_rules_settings_admin_only(seeded, admin):
     assert _login(seeded, "viewer1").put("/api/correlation/rules", json={"rules": {"S02": {"on": False}}}).status_code == 403
     out = admin.put("/api/correlation/rules", json={"rules": {"S02": {"on": False, "days": 45}}}).json()["items"]

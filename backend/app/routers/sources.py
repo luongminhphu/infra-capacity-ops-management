@@ -17,6 +17,7 @@ from ..config import get_settings
 from ..database import get_db
 from ..models import AuditLog, DataSource, User
 from ..security import get_current_user, require_admin, client_ip
+from ..shared.errors import FieldError
 
 router = APIRouter(prefix="/api/admin/sources", tags=["sources"])
 # Status of every source for any signed-in user (top bar) + "Đồng bộ ngay" for every source (admin).
@@ -235,7 +236,7 @@ def create_source(request: Request, data: Dict[str, Any] = Body(...), user: User
     try:
         sources.apply_input(row, data, creating=True)
     except sources.SourceError as exc:
-        raise HTTPException(400, str(exc)) from exc
+        raise FieldError(str(exc), exc.field) from exc
     if db.query(DataSource).filter_by(kind=row.kind, key=row.key).first():
         raise HTTPException(409, f"Mã {row.key} đã tồn tại.")
     if row.kind in sources.HYPERVISOR_KINDS:     # vCenter / Proxmox / Nutanix share one history family
@@ -265,7 +266,7 @@ def update_source(source_id: int, request: Request, data: Dict[str, Any] = Body(
         sources.apply_input(row, data, creating=False)
     except sources.SourceError as exc:
         db.rollback()
-        raise HTTPException(400, str(exc)) from exc
+        raise FieldError(str(exc), exc.field) from exc
     row.updated_by, row.updated_at = user.username, dt.datetime.utcnow()
     _audit(db, user, "source.update", request, row,
            secretChanged=bool(data.get("password") or data.get("apiKey") or data.get("clearPassword") or data.get("clearApiKey")))
@@ -319,18 +320,19 @@ def test_source(request: Request, data: Dict[str, Any] = Body(...), user: User =
     probe = DataSource(kind=existing.kind if existing else data.get("kind"), key=existing.key if existing else "test",
                        password_enc=existing.password_enc if existing else None,
                        api_key_enc=existing.api_key_enc if existing else None, options=existing.options if existing else None)
+    field = None
     try:
         sources.apply_input(probe, {**data, "key": probe.key, "kind": probe.kind}, creating=existing is None)
         if existing and _target_changed(existing, probe):
             _drop_reused_secrets(probe, data)
         message, ok = sources.test_connection(sources.to_config(probe), probe.kind), True
     except sources.SourceError as exc:
-        message, ok = str(exc), False
+        message, ok, field = str(exc), False, exc.field
     if existing:
         existing.last_test_at, existing.last_test_ok, existing.last_test_message = dt.datetime.utcnow(), ok, message[:1000]
         _audit(db, user, "source.test", request, existing, ok=ok, targetHost=probe.host, targetPort=probe.port)
         db.commit()
-    return {"ok": ok, "message": message}
+    return {"ok": ok, "message": message, "field": field}
 
 
 @router.post("/import-env", summary="Chép nguồn khai báo bằng biến môi trường vào Cài đặt")

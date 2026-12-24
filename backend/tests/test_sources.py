@@ -91,6 +91,9 @@ def test_disabled_and_deleted_sources_are_not_polled(client):
 def test_validation(client, payload, msg):
     r = client.post("/api/admin/sources", json=_vc(**payload))
     assert r.status_code == 400 and msg in r.json()["detail"]
+    for key, field in (("host", "host"), ("port", "port"), ("key", "key"), ("caPem", "caPem")):
+        if key in payload:
+            assert r.json()["field"] == field                        # marked on its box in the form
 
 
 def test_netbackup_source_with_api_key(client):

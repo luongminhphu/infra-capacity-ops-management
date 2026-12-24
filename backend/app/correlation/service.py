@@ -235,8 +235,8 @@ def decide(db: Session, user: User, code: str, action: str, reason: Optional[str
 
 
 def rules_out(cfg: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
-    from .rules import GROUP_LABELS, RULES
-    return [{"rule": rid, "label": r.label, "level": r.level, "group": r.group, "groupLabel": GROUP_LABELS.get(r.group, ""),
+    from .rules import GROUP_LABELS, RULES, WHEN
+    return [{"rule": rid, "when": WHEN[rid].format(**{k: cfg[rid].get(k, v) for k, v in r.params.items()}), "label": r.label, "level": r.level, "group": r.group, "groupLabel": GROUP_LABELS.get(r.group, ""),
              "on": cfg[rid]["on"], "params": {k: cfg[rid].get(k, v) for k, v in r.params.items()}, "spend": r.role == "spend"}
             for rid, r in RULES.items()]
 

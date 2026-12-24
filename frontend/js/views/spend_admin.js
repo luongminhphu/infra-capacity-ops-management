@@ -200,7 +200,7 @@ async function spRenderAdmin() {
       ${u.roleSource === 'entra' ? '<span class="muted-sub">Từ app role Entra</span>' : ''}</td></tr>`;
   }).join('');
   mount.innerHTML = `
-        <h3 class="sp-h">Kênh nhắc hạn <span class="badge-admin">Admin</span></h3>
+        <h3 class="sp-h">Kênh gửi (nhắc hạn &amp; cảnh báo) <span class="badge-admin">Admin</span></h3>
         <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Kênh</th><th>Gửi tới</th><th>Thử gần nhất</th><th>Bật</th><th></th></tr></thead>
           <tbody>${chRows || uiEmptyRow(5, 'Chưa có kênh — thêm email, Discord, Teams, Slack hoặc Telegram để bắt đầu nhắc hạn.')}</tbody></table></div>
         <div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" data-ch-add="email"><i data-lucide="plus"></i>Email</button>
@@ -274,8 +274,10 @@ async function spRenderAdmin() {
     try {
       if (tg) {
         const c = channels.find(x => String(x.id) === tg.dataset.chToggle);
-        await api.spendAdmin.updateChannel(c.id, { body: { name: c.name, enabled: tg.checked, recipients: c.recipients, includeOwner: c.includeOwner } });
-        uiToast(`Đã ${tg.checked ? 'bật' : 'tắt'} kênh ${c.name}`);
+        const on = tg.checked;
+        const save = (enabled) => api.spendAdmin.updateChannel(c.id, { body: { name: c.name, enabled, recipients: c.recipients, includeOwner: c.includeOwner } });
+        await save(on);
+        uiToast(`Đã ${on ? 'bật' : 'tắt'} kênh ${c.name}`, { undo: async () => { await save(!on); tg.checked = !on; } });
       }
       if (ur) {
         await api.spendAdmin.setUserRole(ur.dataset.userRole, { body: { role: ur.value } });
@@ -290,7 +292,7 @@ const SP_CH_LEVEL = { warn: 'THEO DÕI', bad: 'CẢNH BÁO', crit: 'VƯỢT NGƯ
 
 function spOpenChannel(kind, c) {
   kind = c ? c.kind : kind;
-  const v = c || { name: '', enabled: true, recipients: '', includeOwner: false };
+  const v = c || { name: '', enabled: true, recipients: '', includeOwner: false, opsAlerts: !!window.spFromAlerts };      // came from Cài đặt → Cảnh báo
   const hooks = {
     discord: ['Discord #ha-tang', 'https://discord.com/api/webhooks/…', 'Discord → Cài đặt kênh → Tích hợp → Webhook → Sao chép URL.'],
     slack: ['Slack #ha-tang', 'https://hooks.slack.com/services/…', 'Slack → Apps → Incoming Webhooks → Add New Webhook to Workspace → chọn kênh → sao chép URL.'],
@@ -323,7 +325,7 @@ function spOpenChannel(kind, c) {
     p.opsAlerts = $('#spChOps').checked; p.opsMinLevel = $('#spChMin').value;
     try {
       await (c ? api.spendAdmin.updateChannel(c.id, { body: p }) : api.spendAdmin.createChannel({ body: p }));
-      $('#spDialog').close(); spRenderAdmin(); uiToast(`Đã lưu kênh ${p.name}`);
+      window.spFromAlerts = false; $('#spDialog').close(); spRenderAdmin(); uiToast(`Đã lưu kênh ${p.name}`);
     } catch (err) { spMsg(err.message); }
   });
 }

@@ -672,6 +672,8 @@
                   <button class="btn btn-primary btn-sm rpt-batch-on" type="button" data-rpt-batch="run"><i data-lucide="download"></i>Xuất các báo cáo đã chọn</button>
                 </div>
               </div>
+              <div class="rpt-find"><input type="search" id="rptFind" placeholder="Tìm báo cáo theo tên hoặc nội dung" aria-label="Tìm báo cáo"></div>
+              <p class="rpt-state" id="rptFindMsg" role="status"></p>
               <div class="rpt-filter" id="rptFilter" role="tablist" aria-label="Lọc nhóm báo cáo">
                 <button type="button" class="rpt-chip" data-rpt-group="all">Tất cả</button>
                 <button type="button" class="rpt-chip" data-rpt-group="capacity"><i data-lucide="layout-dashboard"></i>Capacity</button>
@@ -1332,12 +1334,12 @@
             <label class="finding-filter-item criteria-locked" data-tip="RAM luôn được đánh giá"><input type="checkbox" checked disabled><span>RAM (overcommit vRAM:pRAM)</span></label>
             <label class="finding-filter-item"><input type="checkbox" id="criteriaStorageToggle"><span>Storage (Used / Provisioned theo datastore)</span></label>
             <p class="criteria-hint">Tắt khi dùng SAN dùng chung: VM thick provisioning làm % storage luôn tiệm cận 100&nbsp;% và không phản ánh dung lượng SAN thực còn trống. Khi tắt, mọi KPI, biểu đồ, bảng và nội dung PDF về storage sẽ được loại khỏi đánh giá và báo cáo ghi rõ "Storage: không đánh giá".</p>
-            <p class="criteria-status" id="criteriaStatus"></p>
+            <p class="criteria-status" id="criteriaStatus" role="status"></p>
           </section>
 
           <section class="panel" data-set-tab="criteria">
             <div class="panel-head">
-              <div><div class="panel-title" role="heading" aria-level="2">Ngưỡng đánh giá</div><p class="panel-sub">Thay đổi áp dụng ngay trên màn hình; bấm Lưu để báo cáo PDF và các phiên làm việc khác dùng cùng ngưỡng.</p></div>
+              <div><div class="panel-title" role="heading" aria-level="2">Ngưỡng đánh giá</div><p class="panel-sub">Số mới chỉ dùng sau khi bấm Lưu; khi đó mọi trang, cảnh báo và báo cáo PDF dùng cùng ngưỡng.</p></div>
             </div>
             <div class="settings-form" id="thresholdFields">
               <div class="field">
@@ -1358,10 +1360,11 @@
               </div>
             </div>
             <div class="sp-inline set-save">
-              <span class="src-spacer"></span><span class="criteria-status" id="thresholdStatus"></span>
+              <span class="src-spacer"></span>
               <button class="btn btn-ghost btn-sm" id="btnResetThresholds" type="button">Hoàn về ngưỡng đã lưu</button>
               <button class="btn btn-primary btn-sm" id="btnSaveThresholds" type="button">Lưu ngưỡng</button>
             </div>
+            <p class="criteria-status" id="thresholdStatus" role="status"></p>
           </section>
 
           <section class="panel" id="featuresPanel" data-set-tab="features">
@@ -1369,7 +1372,7 @@
               <div><div class="panel-title" role="heading" aria-level="2">Tính năng</div><p class="panel-sub">Bật / tắt module trên menu, trang và Trung tâm báo cáo cho mọi người dùng. Dữ liệu và việc thu thập vẫn giữ nguyên khi tắt.</p></div>
             </div>
             <div class="feature-list" id="featureList"></div>
-            <p class="criteria-status" id="featureStatus"></p>
+            <p class="criteria-status" id="featureStatus" role="status"></p>
           </section>
 
             <section class="panel" data-set-tab="brand">
@@ -1453,7 +1456,7 @@
                 <tbody></tbody>
               </table>
             </div>
-            <p class="criteria-status" id="srcStatus"></p>
+            <p class="criteria-status" id="srcStatus" role="status"></p>
             <div id="srcOrphans" class="src-orphans"></div>
           </section>
 
@@ -1491,10 +1494,10 @@
               <div class="src-dialog-head"><div class="panel-title" role="heading" aria-level="2" id="srcDialogTitle">Thêm vCenter</div>
                 <button class="btn btn-ghost btn-sm" type="button" data-src-close aria-label="Đóng"><i data-lucide="x"></i></button></div>
               <div class="src-grid">
-                <div class="field"><label for="srcName">Tên hiển thị</label><input id="srcName" required maxlength="128" placeholder="Tên dễ nhận biết, vd vCenter HCM DC1"></div>
-                <div class="field"><label for="srcKey">Mã nguồn</label><input id="srcKey" required maxlength="41" placeholder="chữ thường, số, gạch ngang, vd vc-hcm-01" pattern="[a-z0-9][a-z0-9\-]+"><span class="field-help">Chữ thường, số, gạch ngang. Không đổi được sau khi lưu.</span></div>
-                <div class="field"><label for="srcHost">Máy chủ (FQDN hoặc IP)</label><input id="srcHost" placeholder="vcenter01.corp.local" autocomplete="off"></div>
-                <div class="field"><label for="srcPort">Cổng</label><input id="srcPort" type="number" min="1" max="65535"></div>
+                <div class="field"><label for="srcName">Tên hiển thị</label><input id="srcName" data-field="name" required maxlength="128" placeholder="Tên dễ nhận biết, vd vCenter HCM DC1"></div>
+                <div class="field"><label for="srcKey">Mã nguồn</label><input id="srcKey" data-field="key" required maxlength="41" placeholder="chữ thường, số, gạch ngang, vd vc-hcm-01" pattern="[a-z0-9][a-z0-9\-]+"><span class="field-help">Chữ thường, số, gạch ngang. Không đổi được sau khi lưu.</span></div>
+                <div class="field"><label for="srcHost">Máy chủ (FQDN hoặc IP)</label><input id="srcHost" data-field="host" placeholder="vcenter01.corp.local" autocomplete="off"></div>
+                <div class="field"><label for="srcPort">Cổng</label><input id="srcPort" data-field="port" type="number" min="1" max="65535"></div>
                 <div class="field src-up"><label for="srcUser">Tài khoản chỉ đọc</label><input id="srcUser" autocomplete="off" placeholder="infra.mon@vsphere.local"></div>
                 <div class="field src-up"><label for="srcPassword">Mật khẩu</label><input id="srcPassword" type="password" autocomplete="new-password"></div>
                 <div class="field src-key"><label for="srcApiKey" id="srcApiKeyLabel">API key (thay cho user / mật khẩu)</label><input id="srcApiKey" type="password" autocomplete="off"></div>
@@ -1519,7 +1522,7 @@
               <label class="finding-filter-item src-vmw"><input type="checkbox" id="srcDsScan"><span>Quét file mồ côi trên datastore (cần quyền Datastore.Browse)</span></label>
               <div class="field"><label for="srcExpires">Hết hạn key / mật khẩu</label><input id="srcExpires" data-date><span class="field-help">Nhắc gia hạn trước 14 ngày ở Trang chủ.</span><div id="srcExpiresNote"></div></div>
               <label class="finding-filter-item"><input type="checkbox" id="srcVerify"><span>Kiểm tra chứng chỉ TLS của máy chủ</span></label>
-              <div class="field src-ca hidden"><label for="srcCaPem">Chứng chỉ CA (PEM) — để trống nếu CA đã có trong hệ thống</label><textarea id="srcCaPem" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
+              <div class="field src-ca hidden"><label for="srcCaPem">Chứng chỉ CA (PEM) — để trống nếu CA đã có trong hệ thống</label><textarea id="srcCaPem" data-field="caPem" rows="4" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
               <label class="finding-filter-item"><input type="checkbox" id="srcDemo"><span>Chế độ DEMO (dữ liệu giả lập, không kết nối máy chủ)</span></label>
               <p class="src-result" id="srcResult" role="status"></p>
               <div class="src-dialog-actions">
@@ -1637,7 +1640,7 @@
               <p class="side-hint">ConfigMap là file cấu hình lúc triển khai (ico-config). Giá trị lưu ở đây thắng ConfigMap. Origin là địa chỉ gốc của trang web, vd https://chat.congty.vn.</p>
               <span class="mcp-state" id="mcpCfgSource"></span>
               <div class="sp-inline set-save mcp-config-actions"><span class="src-spacer"></span><span class="src-result" id="mcpCfgMsg" role="status"></span>
-                <button type="button" class="btn btn-ghost btn-sm" id="btnMcpCfgReset">Về mặc định ConfigMap</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnMcpCfgReset">Về mặc định khi triển khai</button>
                 <button type="button" class="btn btn-primary btn-sm" id="btnMcpCfgSave">Lưu cấu hình</button>
               </div>
             </form>

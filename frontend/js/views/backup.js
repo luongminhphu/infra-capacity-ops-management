@@ -833,7 +833,8 @@ function bkThField(t, m, lock) {
   let input;
   if (m.key === 'schedule_mode') input = `<select ${attrs}>${Object.entries(BK_SCHEDULE_MODE).map(([k, l]) => uiOption(k, l, v)).join('')}</select>`;
   else if (m.key.startsWith('fixed_window')) input = `<input ${attrs} ${UI_TIME_ATTRS} required value="${esc(v)}"/>`;
-  else if (typeof d === 'string') input = `<input ${attrs} type="text" maxlength="255" ${m.key === 'rpo_by_criticality' ? 'required' : ''} value="${esc(v)}"/>`;
+  else if (m.key === 'rpo_by_criticality') input = `<input ${attrs} type="text" maxlength="255" required pattern="\\s*\\d+(\\.\\d+)?(\\s*,\\s*\\d+(\\.\\d+)?){3}\\s*" data-pattern-msg="Nhập 4 số giờ cách nhau bằng dấu phẩy, vd 24,24,48,168." value="${esc(v)}"/>`;
+  else if (typeof d === 'string') input = `<input ${attrs} type="text" maxlength="255" value="${esc(v)}"/>`;
   else input = `<input ${attrs} type="number" required min="${m.min}" max="${m.max}" step="${Number.isInteger(d) && !/_(pct|hours)$/.test(m.key) ? 1 : 'any'}" value="${esc(String(v))}"/>`;
   return `<div class="field"><label for="${id}">${esc(m.label)}${m.unit ? ` (${esc(m.unit)})` : ''}</label>${input}
     <span class="muted-sub field-help" id="bkThH_${m.key}">${m.hint ? `${esc(m.hint)} ` : ''}Mặc định: ${esc(m.key === 'schedule_mode' ? BK_SCHEDULE_MODE[d] : String(d))}</span></div>`;
@@ -868,7 +869,11 @@ async function bkThSave(reset) {
     if (String(v) !== String(old[key])) payload[key] = v;
   });
   const keys = Object.keys(payload);
-  if (!keys.length) { uiSetStatus('#bkThMsg', reset ? 'Đang dùng đúng mặc định.' : 'Không có thay đổi để lưu.', ''); return; }
+  if (!keys.length) {
+    if (reset) { renderBackupBody(); $('#bkThReset')?.focus(); }      // drop what was typed: the boxes show the stored defaults
+    uiSetStatus('#bkThMsg', reset ? 'Đang dùng đúng mặc định.' : 'Không có thay đổi để lưu.', '');
+    return;
+  }
   const label = (k) => st.thresholds.meta.find(m => m.key === k).label;
   const list = keys.map(k => `${label(k)} ${old[k]} → ${payload[k]}`).join('; ');
   if (!await uiConfirm(`${reset ? 'Đưa về mặc định' : 'Đổi ngưỡng'} cho mọi người dùng: ${list}. Trang Backup và báo cáo sẽ dùng ngưỡng mới.`,

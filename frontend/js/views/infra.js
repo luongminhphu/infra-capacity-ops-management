@@ -719,7 +719,7 @@ async function renderXcheckRules() {
   const draw = () => {
     const row = (r) => `<li class="xc-rule" data-rule="${esc(r.rule)}" data-set-item>
       <span class="xc-rule-on"><label class="switch"><input type="checkbox" role="switch" data-on data-set-on aria-label="Bật quy tắc ${esc(r.rule)}" ${r.on ? 'checked' : ''}><span class="slider"></span></label><span class="mono">${esc(r.rule)}</span></span>
-      <span class="xc-rule-name">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}</span>
+      <span class="xc-rule-name">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}<span class="muted-sub">${esc(r.when)}</span></span>
       <span>${uiTag(INFRA_LEVEL[r.level] || 'Thông tin')}</span>
       <span class="xc-rule-params">${Object.entries(r.params).map(([k, v], _, all) => `<span class="field xc-param"><label${all.length > 1 ? '' : ' class="sr-only"'} for="xc-${esc(r.rule)}-${k}">${all.length > 1 ? esc(XC_PARAM_SHORT[k] || k) : `${esc(XC_PARAM[k] || k)} ${esc(r.rule)}`}</label>
         <input id="xc-${esc(r.rule)}-${k}" class="xc-num" type="number" required min="1" max="${k === 'pct' ? 100 : 3650}" step="1" data-param="${k}" data-field="rules.${esc(r.rule)}.${k}" value="${Number(v)}"> ${k === 'pct' ? '%' : 'ngày'}</span>`).join(' ')}</span></li>`;
@@ -764,6 +764,7 @@ async function renderAlertSettings() {
   if (!mount) return;
   if (!uiIsAdmin()) { mount.innerHTML = uiNote('Chỉ quản trị viên xem và sửa quy tắc cảnh báo.'); return; }
   mount.innerHTML = uiLoading();
+  window.spFromAlerts = false;
   let cfg;
   try { cfg = await api.infra.getAlertRules(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const chans = cfg.channels;
@@ -799,7 +800,7 @@ async function renderAlertSettings() {
     ${setSaveBar('btnAlertSave', 'Lưu quy tắc', 'alertMsg', '', `<span class="muted-sub">${cfg.quiet.activeNow ? 'Đang trong giờ im lặng.' : ''}</span>`)}`;
   setListWire(mount);
   const chanBtn = $('#alertVerdict [data-nav-link]');
-  if (chanBtn) chanBtn.onclick = () => { window.spOpenGroup = 'channels'; };      // Cài đặt → Chi phí opens and focuses that block
+  if (chanBtn) chanBtn.onclick = () => { window.spOpenGroup = 'channels'; window.spFromAlerts = true; };      // Cài đặt → Chi phí opens and focuses that block
   $('#btnAlertSave').onclick = async () => {
     if (!setListValid(mount)) return;
     const rules = $$('[data-al-row]').map(tr => ({ source: tr.dataset.alRow, enabled: tr.querySelector('[data-al-on]').checked,

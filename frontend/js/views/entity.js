@@ -943,9 +943,27 @@ function palPages(q) {
     if (!navItemVisible(id)) return;
     const label = pageName(id), it = NAV_ITEMS[id];
     const name = `${label} ${it.label} ${it.title}`, rank = !q || word(name) ? 2 : uiMatchWords(name, q) ? 1 : 0;
-    if (rank || uiMatchWords(it.desc || '', q)) out.push({ type: 'page', label, sub: g.label || 'ICO', page: id, rank });
+    if (rank || uiMatchWords(`${it.desc || ''} ${PAL_PAGE_WORDS[id] || ''}`, q)) out.push({ type: 'page', label, sub: g.label || 'ICO', page: id, rank });
   })));
   return out.sort((a, b) => b.rank - a.rank);      // named after what was typed, then containing it, then only mentioning it
+}
+
+/* Words people type for a setting that its page name does not hold. */
+const PAL_PAGE_WORDS = {
+  settings: 'ngưỡng overcommit hyperthreading vm idle tiêu chí storage',
+  'set-alerts': 'kênh cảnh báo giờ im lặng bất thường báo cáo tháng người nhận',
+  'set-spend': 'smtp email discord teams slack telegram webhook kênh nhận kênh gửi nhắc hạn năm tài chính',
+  'set-features': 'bật tắt ẩn module', 'set-retention': 'xoá dữ liệu cũ dung lượng csdl', 'set-users': 'passkey tài khoản quyền vai trò',
+};
+
+/* One row per card of Trung tâm báo cáo, found by its title; the card is in index.html whether or not the page was opened. */
+function palReports(q) {
+  if (!q || !navItemVisible('reports')) return [];
+  return $$('#viewReports .report-card').filter(c => !c.closest('.feature-off') && !c.classList.contains('hidden'))
+    .map(c => c.querySelector('.report-card-title').textContent)
+    .filter(title => uiMatchWords(title.startsWith('Báo cáo') ? title : `Báo cáo ${title}`, q))
+    .map(title => ({ type: 'action', label: `Báo cáo: ${title.replace(/^Báo cáo /, '')}`,
+      action: { page: 'reports', run: () => { const box = $('#rptFind'); box.value = title; rptFind(); box.focus(); } } }));
 }
 
 function palActions(q) {
@@ -1071,7 +1089,7 @@ async function palPreviewClick(e) {
 function palQuery(full = '') {
   const raw = $('#palInput').value.trim();
   const q = raw.toLowerCase();
-  const local = palActions(q).concat(palPages(q));
+  const local = palActions(q).concat(palPages(q), palReports(q));
   clearTimeout(palState.timer);
   palShow(local.slice(0, 20), q.length < 2 ? undefined : 'Đang tìm…');
   if (q.length < 2) return;

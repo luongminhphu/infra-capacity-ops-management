@@ -252,22 +252,26 @@ def hardware_configs(settings: Settings) -> list:
 # Validation (input from the Settings form)
 # ---------------------------------------------------------------------------
 class SourceError(ValueError):
-    """Invalid input; message is shown to the admin."""
+    """Invalid input; message is shown to the admin. `field` = the form box to mark."""
+
+    def __init__(self, msg: str, field: Optional[str] = None):
+        super().__init__(msg)
+        self.field = field
 
 
 def validate_host(host: str) -> str:
     h = (host or "").strip()
     if not h:
-        raise SourceError("Chưa nhập địa chỉ máy chủ.")
+        raise SourceError("Chưa nhập địa chỉ máy chủ.", "host")
     if "://" in h or "/" in h or " " in h:
-        raise SourceError("Chỉ nhập tên máy chủ hoặc IP (không kèm https:// hay đường dẫn).")
+        raise SourceError("Chỉ nhập tên máy chủ hoặc IP (không kèm https:// hay đường dẫn).", "host")
     try:
         ipaddress.ip_address(h)
         return h
     except ValueError:
         pass
     if not _HOST_RE.match(h):
-        raise SourceError("Tên máy chủ không hợp lệ.")
+        raise SourceError("Tên máy chủ không hợp lệ.", "host")
     return h.lower()
 
 
@@ -276,11 +280,11 @@ def validate_ca_pem(pem: Optional[str]) -> str:
     if not pem:
         return ""
     if "-----BEGIN CERTIFICATE-----" not in pem or "PRIVATE KEY" in pem:
-        raise SourceError("Chỉ dán chứng chỉ CA dạng PEM (-----BEGIN CERTIFICATE-----), không dán private key.")
+        raise SourceError("Chỉ dán chứng chỉ CA dạng PEM (-----BEGIN CERTIFICATE-----), không dán private key.", "caPem")
     try:
         ssl.create_default_context(cadata=pem)
     except ssl.SSLError as exc:
-        raise SourceError(f"Chứng chỉ CA không đọc được: {exc.reason or exc}") from exc
+        raise SourceError(f"Chứng chỉ CA không đọc được: {exc.reason or exc}", "caPem") from exc
     return pem + "\n"
 
 
@@ -293,12 +297,12 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
             raise SourceError("Loại nguồn không hợp lệ.")
         key = (data.get("key") or "").strip().lower()
         if not _KEY_RE.match(key):
-            raise SourceError("Mã nguồn chỉ gồm chữ thường, số, dấu gạch ngang (2–41 ký tự), vd vc-hcm-01.")
+            raise SourceError("Mã nguồn chỉ gồm chữ thường, số, dấu gạch ngang (2–41 ký tự), vd vc-hcm-01.", "key")
         row.kind, row.key = kind, key
     kind = row.kind
     name = (data.get("name") or "").strip()
     if not name or len(name) > 128:
-        raise SourceError("Tên hiển thị bắt buộc, tối đa 128 ký tự.")
+        raise SourceError("Tên hiển thị bắt buộc, tối đa 128 ký tự.", "name")
     row.name = name
     row.demo = bool(data.get("demo"))
     row.host = validate_host(data.get("host") or (f"{row.key}.demo.local" if row.demo else ""))
@@ -306,9 +310,9 @@ def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
         from .hypervisors import DEFAULT_PORTS
         port = int(data.get("port") or (1556 if kind == "netbackup" else 80 if kind in ("zabbix", "gestioip") and str(data.get("scheme") or "").strip().lower() == "http" else 8383 if kind == "pmp" else DEFAULT_PORTS.get(kind, 443)))
     except (TypeError, ValueError):
-        raise SourceError("Cổng không hợp lệ.") from None
+        raise SourceError("Cổng không hợp lệ.", "port") from None
     if not 1 <= port <= 65535:
-        raise SourceError("Cổng phải trong khoảng 1–65535.")
+        raise SourceError("Cổng phải trong khoảng 1–65535.", "port")
     row.port = port
     row.username = (data.get("username") or "").strip()[:255] or None
     row.verify_ssl = bool(data.get("verifySsl"))
