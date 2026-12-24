@@ -107,3 +107,14 @@ def test_seed_rule_sets_two_sqlite_memory_engines_both_seeded():
         Base.metadata.create_all(e)
         with sessionmaker(bind=e)() as s:
             assert r.seed_rule_sets(s) == len(r.SEED_RULE_SETS)
+
+
+def test_inventory_keeps_the_inferred_classification_of_an_overridden_vm(admin, clean, monkeypatch):
+    """The editor shows what the evidence says, not the override, as "Hệ thống suy ra"."""
+    vm = {"vcenterKey": "vc-ovr", "instanceUuid": "u-ovr-1", "vm": "app-01", "guestFullName": "Red Hat Enterprise Linux 8 (64-bit)"}
+    real = licensing.os_classify.classify_all
+    monkeypatch.setattr(licensing, "_load_inventory", lambda db, *a: ([], real([vm], _overrides_map(db)), {"runs": [], "allClusterKeys": []}))
+    assert admin.put("/api/licensing/overrides", json={**BODY, "category": "appliance", "osVersion": None}).status_code == 200
+    os_row = admin.get("/api/licensing/inventory").json()["vms"][0]["os"]
+    assert (os_row["category"], os_row["source"]) == ("appliance", "manual")
+    assert (os_row["inferred"]["category"], os_row["inferred"]["source"]) == ("linux", "config")

@@ -177,7 +177,12 @@ async function dcsApply(btn) {
       const done = await api.dcAssets.applySuggestions({ body: { items, dryRun: false } });
       $('#spDialog').close();
       await dcsReload();
-      uiToast(`Đã ghi ${fmtInt(done.updated)} ô.`);
+      $('#dcsAll')?.focus();      // the button that opened the dialog is gone with the old list
+      uiToast(`Đã ghi ${fmtInt(done.updated)} ô.`, { undo: async () => {
+        const r = await api.dcAssets.undoSuggestions({ body: { runId: done.runId } });
+        await dcsReload();
+        if (r.kept) uiToast(`Đã khôi phục ${fmtInt(r.restored)} ô, giữ nguyên ${fmtInt(r.kept)} ô vì đã sửa tiếp.`);
+      } });
     } catch (err) { $('#spDialog').close(); await dcsFailed(err); }
   };
 }

@@ -47,8 +47,10 @@ function asVerdict(d) {
   const action = miss.length ? '<button class="link-btn" type="button" data-as-open="missing">Xem VM thiếu agent</button>'
     : unknown && featureOn('license') ? '<button class="link-btn" type="button" data-nav-link="lic-assess">Khai quyền sử dụng</button>' : '';
   const meta = 'Toàn tổ chức';
-  if (short.length) return uiVerdict('crit', meta, `Thiếu ${asRange(short[0].shortfall, short[0].shortfallMax)} ${short[0].unit} ${short[0].label}.`, [agents, open].filter(Boolean), 'Kết luận tài sản & license', action);
-  if (miss.length) return uiVerdict('bad', meta, agents, open ? [open] : [], 'Kết luận tài sản & license', action);
+  // Đối soát (rule P01) rates the same gap per VM, up to VƯỢT NGƯỠNG: say what each level is about
+  const scale = miss.length ? 'Thiếu agent ở đây xét độ phủ toàn tổ chức; Đối soát xếp từng VM, VM thuộc hệ thống mức 1–2 lên VƯỢT NGƯỠNG.' : '';
+  if (short.length) return uiVerdict('crit', meta, `Thiếu ${asRange(short[0].shortfall, short[0].shortfallMax)} ${short[0].unit} ${short[0].label}.`, [agents, scale, open].filter(Boolean), 'Kết luận tài sản & license', action);
+  if (miss.length) return uiVerdict('bad', meta, agents, [scale, open].filter(Boolean), 'Kết luận tài sản & license', action);
   if (unknown) return uiVerdict('warn', meta, open, [], 'Kết luận tài sản & license', action);
   return uiVerdict('ok', meta, 'Không sản phẩm nào thiếu license.', [], 'Kết luận tài sản & license');
 }

@@ -99,7 +99,9 @@ def inventory(vcenter: Optional[str] = Query(default="all"), cluster: Optional[s
         "vcenterKey": v.get("vcenterKey"), "cluster": v.get("cluster"), "host": v.get("host"), "vm": v.get("vm"),
         "instanceUuid": v.get("instanceUuid"), "isPoweredOn": v.get("isPoweredOn"), "ipAddress": v.get("ipAddress"),
         "vcpu": v.get("vcpu"), "ramGB": v.get("ramGB"),
-        "overrideKey": v.get("overrideKey"), **{"os": v["os"]},
+        "overrideKey": v.get("overrideKey"),
+        # An overridden VM also carries what the evidence alone says, so the editor keeps showing it
+        "os": {**v["os"], "inferred": os_classify.classify_vm(v)} if v["os"].get("overridden") else v["os"],
     } for v in classified]
     summary = os_classify.summarize(classified)
     # ESXi version / model distribution

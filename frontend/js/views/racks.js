@@ -50,15 +50,11 @@ async function renderRacksView() {
   if (rkState.lens === null) { const lens = uiPref('rackLens', 'all'); rkState.lens = RK_LENS.some(([k]) => k === lens) ? lens : 'all'; }
   if (!rkState.data) mount.innerHTML = uiLoading();
   await rkLoad();
-  const q = new URLSearchParams(location.hash.split('?')[1] || ''), id = q.get('id'), open = q.get('open'), add = q.get('add') === 'partner' && uiIsAdmin();
+  const q = new URLSearchParams(location.hash.split('?')[1] || ''), id = q.get('id'), open = q.get('open');
   if (id) rkState.sel = Number(id);
-  if (rkState.site && (add || id && rkState.data && !rkRacks().some(r => r.id === rkState.sel))) { rkState.site = ''; await rkLoad(); }      // a link to a rack outside the saved site: show all sites, keep the pref
+  if (rkState.site && id && rkState.data && !rkRacks().some(r => r.id === rkState.sel)) { rkState.site = ''; await rkLoad(); }      // a link to a rack outside the saved site: show all sites, keep the pref
   rkRender(!!id);
   if (open) { rkOpenFold(open); uiSetHashParams({ open: '' }); }      // once: a redraw must not scroll back to it
-  if (add && !rkState.error && location.hash.startsWith('#/dcim/racks')) {                     // from the Đối tác tab: the form also asks for the rack
-    uiSetHashParams({ add: '' });
-    if (rkRacks().length) rkItemForm(null, null, 'partner'); else uiAlert('Chưa có tủ rack nào. Thêm tủ trước.');
-  }
 }
 
 const rkRacks = () => rkState.data.racks;
@@ -374,8 +370,10 @@ function rkDiagram(r, admin) {
   });
   // overlapping devices (a position error) get side-by-side label columns, no picture, so both stay visible and clickable
   let cl = null, cols = 1;
+  const clusters = [];
   items.sort((a, b) => a.from - b.from || a.to - b.to).forEach(it => {
-    if (!cl || it.from > cl.end) cl = { end: it.to, ends: [] };
+    if (!cl || it.from > cl.end) { cl = { start: it.from, end: it.to, ends: [], items: [] }; clusters.push(cl); }
+    cl.items.push(it);
     let c = cl.ends.findIndex(e => e < it.from);
     if (c < 0) { c = cl.ends.length; cl.ends.push(it.to); } else cl.ends[c] = it.to;
     cl.end = Math.max(cl.end, it.to);
@@ -391,6 +389,15 @@ function rkDiagram(r, admin) {
     return `<${tag} class="rk-dv${cls ? ` ${cls}` : ''}" style="${rowAt(from, to)}${shared ? `;grid-column:${col + 2} / ${col === g.ends.length - 1 ? -1 : col + 3}` : ''}" title="${esc([`${d.name} · ${d.uText}`, hwBad ? `Phần cứng ${UI_LEVELS[d.hw.level][1]}: ${d.hw.reasons[0] || ''}` : ''].filter(Boolean).join('\n'))}" data-rk-uid="${esc(d.uid)}"${admin ? ` data-rk-edit="${esc(d.uid)}"` : ' tabindex="-1"'}>
       ${shared ? '' : rkArt(d.draw, to - from + 1, body)}<span class="rk-lb rk-t-${RK_PLATE2.includes(d.draw) ? d.draw : 'none'}">${bad.has(d.uid) ? '<span class="hm-lv lv-crit" aria-hidden="true"></span><span class="sr-only">Lỗi vị trí: </span>' : ''}${hwBad ? `<i class="rk-blk-hw lv-${esc(d.hw.level)}" data-lucide="cpu" aria-hidden="true"></i><span class="sr-only">${esc(`Phần cứng ${UI_LEVELS[d.hw.level][1]}: `)}</span>` : ''}${uiDeviceIcon(d.draw)}<span class="rk-tx"><b>${esc(d.name)}</b> <small>${esc(sub)}</small></span> <span class="rk-w">${esc(right)}</span></span></${admin ? 'button' : 'div'}>`;
   });
+  // the picture column of an overlap is hatched over every U taken, the U both claim carry the mark: never drawn as free
+  const clashes = clusters.filter(g => g.ends.length > 1).map(g => {
+    const hit = [];
+    for (let u = g.start; u <= g.end; u++) {
+      if (g.items.filter(i => i.from <= u && u <= i.to).length < 2) continue;
+      if (hit.length && hit[hit.length - 1][1] === u - 1) hit[hit.length - 1][1] = u; else hit.push([u, u]);
+    }
+    return `<span class="rk-clash" aria-hidden="true" style="${rowAt(g.start, g.end)}"></span>${hit.map(([a, b]) => `<span class="rk-clash is-hit" style="${rowAt(a, b)}"><b>Chồng U${a}${b > a ? `–${b}` : ''}</b></span>`).join('')}`;
+  });
   // a still-valid hold is a dashed block under the devices: it never blocks a click; a 0 U hold (power only) has nothing to draw
   const holds = r.reservations.filter(h => h.active && h.uHeight > 0 && (h.face === face || h.face === 'full')).map(h => {
     const from = Math.max(h.uStart, 1), to = Math.min(h.uStart + h.uHeight - 1, n);
@@ -400,7 +407,7 @@ function rkDiagram(r, admin) {
   const sw = ['front', 'rear'].map(f => `<button class="hm-view" type="button" data-rk-face="${f}" aria-pressed="${f === face}">Mặt ${f === 'front' ? 'trước' : 'sau'}</button>`).join('');
   return `<div class="hm-views rk-face" role="group" aria-label="Mặt tủ đang xem">${sw}</div>
     <div class="rk-diagram" role="group" aria-label="${esc(`Sơ đồ tủ rack ${r.name}, mặt ${face === 'front' ? 'trước' : 'sau'}, U1 ở dưới`)}"><div class="rk-ruler" style="grid-template-rows:repeat(${n},var(--rk-u))" aria-hidden="true">${ruler}</div>
-    <div class="rk-grid" style="grid-template-rows:repeat(${n},var(--rk-u));grid-template-columns:var(--rk-art) repeat(${cols},minmax(0,1fr))">${holds.join('')}${blocks.join('')}</div></div>
+    <div class="rk-grid" style="grid-template-rows:repeat(${n},var(--rk-u));grid-template-columns:var(--rk-art) repeat(${cols},minmax(0,1fr))">${holds.join('')}${clashes.join('')}${blocks.join('')}</div></div>
     ${flat.length ? `<p class="muted-sub rk-flat">Không chiếm U: ${flat.map(d => esc(d.name)).join(', ')}</p>` : ''}`;
 }
 
@@ -535,10 +542,10 @@ function rkFeedRow(n, f) {
 }
 
 /* Run one save / delete inside a dialog: failure text goes to the dialog message line. */
-async function rkTry(fn, opener) {
+async function rkTry(fn, opener, done = rkDone) {
   const btns = $$('#spDialog .btn-primary');
   btns.forEach(b => { b.disabled = true; });           // a second click while the first is in flight would add twice
-  try { await fn(); await rkDone(); if (opener) uiReturnFocus(opener); } catch (err) { if (!uiFieldError($('#spDialogBody'), err)) uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
+  try { await fn(); await done(); if (opener) uiReturnFocus(opener); } catch (err) { if (!uiFieldError($('#spDialogBody'), err)) uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
   finally { btns.forEach(b => { b.disabled = false; }); }
 }
 
@@ -634,7 +641,7 @@ function rkClashCheck(ids, rackId, self) {
 }
 function rkClashWire(ids, rackId, self) {
   const run = () => rkClashCheck(ids, rackId, self);
-  ['input', 'change'].forEach(t => $('#spDialogBody').addEventListener(t, run));
+  ['input', 'change'].forEach(t => $('#spDialogBody .sp-dialog-body').addEventListener(t, run));
   run();
 }
 
@@ -688,12 +695,17 @@ async function rkPlaceForm(dev, rackId) {
     $('#rkpDev').onchange = onDev;
     $('#rkpRack').onchange = $('#rkpUnk').onchange = fillDev;
   }
+  const need = () => { $('#rkpStart').required = Number($('#rkpH').value) > 0; };
+  ['input', 'change'].forEach(t => $('#spDialogBody .sp-dialog-body').addEventListener(t, need));
+  need();
   rkClashWire({ note: '#rkpClash', save: '#rkpSave', start: '#rkpStart', h: '#rkpH', face: '#rkpFace' }, () => Number($('#rkpRack').value),
     () => (dev ? dev.uid : `a${$('#rkpDev').value}`));
   const send = (body) => rkTry(async () => {
     const res = await api.racks.place(dev ? dev.id : Number($('#rkpDev').value), { body });
     rkState.warn = res.warnings || [];
-  });
+    saved = body.rackId == null ? 'Đã bỏ thiết bị khỏi tủ rack.' : 'Đã lưu vị trí thiết bị.';
+  }).then(() => { if (saved && !$('#spDialog').open) uiToast(saved); saved = ''; });
+  let saved = '';
   $('#rkpSave').onclick = () => {
     if (!uiFormValid($('#spDialogBody'))) return;
     const w = $('#rkpW').value.trim();
@@ -705,7 +717,7 @@ async function rkPlaceForm(dev, rackId) {
 }
 
 /* Passive item (patch panel, ODF, blank…) or a third-party device: it = the row of r.devices (edit) or null (new in rackId; null = ask for the rack). */
-function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel') {
+function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel', onSaved = null) {      // onSaved(res, warnings): a page other than Sơ đồ & tủ reloads itself
   const what = kind === 'partner' ? 'thiết bị đối tác' : 'thiết bị thụ động';
   uiPanelDialog(it ? `Sửa ${what} — ${esc(it.name)}` : `Thêm ${what}`, `<div class="form-grid-aligned">
       ${rackId ? '' : rkSelect('rkiRack', 'Tủ rack', rkRackOpts(), rkState.sel)}
@@ -728,12 +740,14 @@ function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel') {
     const partner = $('#rkiKind').value === 'partner';
     $('#rkiPartner').closest('.field').hidden = !partner;
     $('#rkiPartner').required = partner;
+    $('#rkiStart').required = Number($('#rkiH').value) > 0;      // the server refuses a U item without its first U
     $('#rkiHint').textContent = { shelf: 'Thiết bị đặt trên khay khai ở U phía trên khay.',
       pdu: 'Điện của máy cắm vào thanh nguồn đã tính ở từng máy: chỉ ghi phần tiêu thụ chưa khai ở đâu, không ghi công suất định mức của thanh. Thanh nguồn đã có ở Thiết bị Data Center thì không khai lại ở đây.',
       partner: 'Máy của bên thứ ba đặt trong tủ: chiếm U và cộng điện, không vào danh mục tài sản HSC. Máy đã khai ở Thiết bị Data Center thì xoá ở đó trước.',
       disk_shelf: 'Diskshelf đã đặt vào tủ ở Thiết bị Data Center thì không khai lại ở đây.' }[$('#rkiKind').value] || '';
   };
   hint();
+  $('#rkiH').addEventListener('input', hint);
   $('#rkiKind').onchange = () => { if (!it) $('#rkiFace').value = RK_DEFAULT_FACE[$('#rkiKind').value]; hint(); };
   rkClashWire({ note: '#rkiClash', save: '#rkiSave', start: '#rkiStart', h: '#rkiH', face: '#rkiFace' }, () => rackId || Number($('#rkiRack').value), () => (it ? `i${it.itemId}` : ''));
   $('#rkiSave').onclick = async () => {
@@ -742,12 +756,14 @@ function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel') {
     const rack = rackId || Number($('#rkiRack').value);
     const body = { kind: $('#rkiKind').value, partner: g('#rkiPartner'), label: g('#rkiLabel'), uStart: g('#rkiStart'), uHeight: g('#rkiH'), face: $('#rkiFace').value, notes: g('#rkiNotes'),
       powerW: g('#rkiW'), feed: $('#rkiFeed').value || null, weightKg: g('#rkiKg') };
+    let res = null;
     await rkTry(async () => {
-      const res = await (it ? api.racks.updateItem(it.itemId, { body }) : api.racks.createItem(rack, { body }));
+      res = await (it ? api.racks.updateItem(it.itemId, { body }) : api.racks.createItem(rack, { body }));
       rkState.sel = rack;
       rkState.warn = res.warnings || [];
-    });
-    if (!rackId && uiSheetMode() && !$('#spDialog').open) rkRender(true);      // phone: open the rack sheet, the overlap warning is there
+    }, null, onSaved ? async () => { $('#spDialog').close(); await onSaved(res); } : rkDone);
+    if (res && !$('#spDialog').open) uiToast([`Đã ${it ? 'lưu' : 'thêm'} ${what} ${body.partner && body.kind === 'partner' ? body.partner : body.label || RK_KIND[body.kind]}.`, ...(onSaved ? res.warnings || [] : [])].join(' '));
+    if (!rackId && !onSaved && uiSheetMode() && !$('#spDialog').open) rkRender(true);      // phone: open the rack sheet, the overlap warning is there
   };
   if (it) $('#rkiDel').onclick = async () => {
     if (!await uiConfirm(`Xoá ${what} ${it.name}?`, { okLabel: 'Xoá thiết bị' })) return;
