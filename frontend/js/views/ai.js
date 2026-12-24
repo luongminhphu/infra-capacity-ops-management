@@ -49,17 +49,20 @@ async function renderAiSettings(force) {
       <label class="field"><span>Lượt gọi / người / giờ</span><input id="aiRate" type="number" min="1" max="1000" value="${esc(d.ratePerHour)}"></label>
     </div>
     <div class="ai-checks">
-      <label class="finding-filter-item"><input type="checkbox" id="aiAllow2" ${d.allowExternal ? 'checked' : ''}><span><b>Cho phép gửi dữ liệu tới Anthropic</b><span class="muted-sub">Chỉ dữ kiện tối thiểu của từng tác vụ; không gửi mật khẩu, API key, email, file nội bộ.</span></span></label>
-      <label class="finding-filter-item"><input type="checkbox" id="aiMask" ${d.maskNames ? 'checked' : ''}><span><b>Che tên host, IP, VM / client backup trước khi gửi</b><span class="muted-sub">Thay bằng mã &lt;host:…&gt;, khôi phục trong kết quả.</span></span></label>
+      <div class="feature-row"><div><div class="feature-name" id="aiAllowL">Cho phép gửi dữ liệu tới Anthropic</div><div class="feature-desc">Chỉ dữ kiện tối thiểu của từng tác vụ; không gửi mật khẩu, API key, email, file nội bộ.</div></div>
+        <label class="switch"><input type="checkbox" role="switch" id="aiAllow2" ${d.allowExternal ? 'checked' : ''} aria-labelledby="aiAllowL"><span class="slider"></span></label></div>
+      <div class="feature-row"><div><div class="feature-name" id="aiMaskL">Che tên host, IP, VM / client backup trước khi gửi</div><div class="feature-desc">Thay bằng mã &lt;host:…&gt;, khôi phục trong kết quả.</div></div>
+        <label class="switch"><input type="checkbox" role="switch" id="aiMask" ${d.maskNames ? 'checked' : ''} aria-labelledby="aiMaskL"><span class="slider"></span></label></div>
       ${d.secretsKeyConfigured ? '' : '<p class="criteria-status">Chưa đặt SECRETS_KEY: API key đang mã hoá bằng khoá suy ra từ JWT_SECRET.</p>'}
       <div class="sp-h">Tác vụ AI</div>
       ${off ? uiNote('Chọn nhà cung cấp để bật tác vụ AI.') : ''}
       <details class="ai-tasks"${off ? '' : ' open'}><summary>${off ? `AI đang tắt — ${d.tasks.length} tác vụ` : `${d.tasks.length} tác vụ`}</summary>
-      ${d.tasks.map(t => `<label class="finding-filter-item"><input type="checkbox" data-ai-task="${esc(t.key)}" ${t.on ? 'checked' : ''}${off ? ' disabled' : ''}><span><b>${esc(t.label)}</b> — ${esc(t.desc)}</span></label>`).join('')}</details>
+      ${d.tasks.map(t => `<div class="feature-row"><div><div class="feature-name" id="aiTask-${esc(t.key)}">${esc(t.label)}</div><div class="feature-desc">${esc(t.desc)}</div></div>
+        <label class="switch"><input type="checkbox" role="switch" data-ai-task="${esc(t.key)}" ${t.on ? 'checked' : ''}${off ? ' disabled' : ''} aria-labelledby="aiTask-${esc(t.key)}"><span class="slider"></span></label></div>`).join('')}</details>
     </div>
-    <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="aiSave2">Lưu cấu hình AI</button>
-      <button class="btn btn-secondary btn-sm" type="button" id="aiTest2">Kiểm tra kết nối</button></div>
-    <p class="criteria-status" id="aiMsg" role="status"></p>
+    <div class="sp-inline set-save"><span class="src-spacer"></span><span class="src-result" id="aiMsg" role="status"></span>
+      <button class="btn btn-secondary btn-sm" type="button" id="aiTest2">Kiểm tra kết nối</button>
+      <button class="btn btn-primary btn-sm" type="button" id="aiSave2">Lưu cấu hình AI</button></div>
     <div class="sp-h">Theo tác vụ (tháng này)</div>
     ${off ? uiNote('AI đang tắt, chưa có lượt gọi để thống kê.') : `<div class="table-scroll"><table class="data-table"><thead><tr><th>Tác vụ</th><th class="num">Lượt gọi</th><th class="num">Dùng lại (cache)</th><th class="num">Bị chặn</th><th class="num">Lỗi</th><th class="num">Chi phí</th></tr></thead><tbody>
       ${Object.values(u.byTask).map(t => `<tr><td>${esc(t.label)}</td><td class="num">${esc(t.calls)}</td><td class="num">${esc(t.cached)}</td><td class="num">${esc(t.blocked)}</td><td class="num">${esc(t.errors)}</td><td class="num">${esc(aiUsd(t.costUsd))}</td></tr>`).join('')}

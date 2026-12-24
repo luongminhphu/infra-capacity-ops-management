@@ -5,7 +5,7 @@ from app import capacity
 from app.itsm import process
 from app.licensing import whatif
 from app.licensing.os_classify import classify_vm
-from app.spend.errors import FieldError
+from app.shared.errors import FieldError
 
 
 def _refused(kind, lines):

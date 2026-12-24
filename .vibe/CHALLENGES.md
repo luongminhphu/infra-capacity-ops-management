@@ -34,3 +34,9 @@
 - C-16 [Major] Câu kết luận Vòng đời nêu mục nhẹ hơn mức chung: Accepted → chọn trong đúng mức nặng nhất, kể cả VMSA chưa quá hạn + test.
 - C-17 [Minor] Hoàn tác bỏ gán biến gán tự động thành gán tay: Accepted → chỉ hoàn tác VM gán tay.
 - C-18 [Minor] Cách sửa phần cứng VM thiếu Tools và host cũ nhất: Accepted.
+## Gate 2 UI9-9 (PASS WITH CONCERNS, 0 Blocker / 1 Major / 5 Minor)
+- C-37 [Major] Lưu quy tắc đối soát xoá dấu "chưa lưu" của khung bên cạnh: Accepted → bỏ `uiPanelEdits.clear()`.
+- C-38 [Minor] RPO theo mức lưu nguyên chuỗi gõ ("1e2"): Accepted → chuẩn hoá 4 số + test.
+- C-39 [Minor] Công tắc Bật của nguồn vẫn gửi cả form: Deferred, cần route chỉ đổi `enabled`; đã thử 9 loại nguồn, dữ liệu không đổi.
+- C-40 [Minor] Hoàn tác về ngưỡng cũ ngoài khoảng: Accepted → báo lỗi rõ. Ô tìm khớp chữ trong `<option>`, ô sai bị lọc ẩn: Accepted.
+- C-41 [Minor] `FieldError` import chéo từ `spend`: Accepted → `shared/errors.py`.

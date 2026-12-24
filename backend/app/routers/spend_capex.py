@@ -11,7 +11,7 @@ from ..features import require_feature
 from ..dc_assets import exclude_components
 from ..models import DcAsset, User
 from ..spend import capex, codes, execution, fiscal, service, settings as spend_settings, workflow
-from ..spend.errors import bad as _bad
+from ..shared.errors import bad as _bad
 from ..spend.models import (
     CAPEX_ASSET_ROLES, CapexAsset, CapexItem, CapexProject, Contract, OpexItem, QuotationLine, QuoteRequest, SpendCategory, SpendCostCenter,
     SpendVendor,

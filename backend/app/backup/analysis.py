@@ -81,11 +81,45 @@ THRESHOLD_META = [
     ("coverage_exclude", "Bỏ qua VM có tên chứa", "", "Phân cách bằng dấu phẩy."),
     ("schedule_grace_minutes", "Ân hạn lịch backup", "phút", "Sau giờ kết thúc cửa sổ trong lịch."),
     ("backup_day_cutoff_hour", "Mốc tính ngày backup", "giờ", "Job bắt đầu trước giờ này thuộc đêm hôm trước."),
-    ("schedule_mode", "Nguồn lịch kiểm tra", "", "netbackup: đọc schedule của policy (không có thì dùng khung cố định); fixed: khung cố định cho mọi policy."),
+    ("schedule_mode", "Nguồn lịch kiểm tra", "", "Lịch của policy NetBackup: đọc schedule của policy (không có thì dùng khung cố định). Khung cố định: một khung giờ cho mọi policy."),
     ("fixed_window_start", "Khung cố định — bắt đầu", "", "Dạng HH:MM."),
     ("fixed_window_end", "Khung cố định — kết thúc", "", "Dạng HH:MM; nhỏ hơn giờ bắt đầu là sáng hôm sau."),
     ("rpo_by_criticality", "RPO theo mức quan trọng", "giờ", "Mức 1, 2, 3, 4 của hệ thống, phân cách dấu phẩy; VM chưa thuộc hệ thống dùng RPO mục tiêu."),
 ]
+
+
+# Accepted range of each numeric threshold, checked on save (stored values are read as they are).
+THRESHOLD_LIMITS = {
+    "success_target_pct": (1, 100), "success_crit_pct": (0, 100), "rpo_hours": (1, 2160), "rpo_crit_hours": (1, 8760),
+    "consecutive_fail": (1, 100), "long_running_hours": (0, 8760), "queued_hours": (0, 8760), "storage_warn_pct": (1, 100),
+    "storage_crit_pct": (1, 100), "storage_days_warn": (0, 3650), "window_end_hour": (0, 23), "coverage_days": (1, 365),
+    "schedule_grace_minutes": (0, 1440), "backup_day_cutoff_hour": (0, 23),
+}
+# (low, high, message): low must not exceed high.
+THRESHOLD_ORDER = [
+    ("success_crit_pct", "success_target_pct", "Tỷ lệ nghiêm trọng phải ≤ tỷ lệ mục tiêu"),
+    ("rpo_hours", "rpo_crit_hours", "RPO mục tiêu phải ≤ RPO nghiêm trọng"),
+    ("storage_warn_pct", "storage_crit_pct", "Mức cảnh báo disk pool phải ≤ mức nghiêm trọng"),
+]
+
+
+def check_thresholds(th: BackupThresholds, sent: Iterable[str] = ()) -> Optional[Tuple[str, str]]:
+    """(field, message) of the first value out of range or out of order in the merged thresholds, else None."""
+    sent = set(sent)
+    for key, (lo, hi) in THRESHOLD_LIMITS.items():
+        if not lo <= getattr(th, key) <= hi:
+            return key, f"{next(m[1] for m in THRESHOLD_META if m[0] == key)}: từ {lo} đến {hi}."
+    for low, high, msg in THRESHOLD_ORDER:
+        a, b = getattr(th, low), getattr(th, high)
+        if a > b:
+            field = low if low in sent and high not in sent else high
+            return field, f"{msg} ({a:g} > {b:g})."
+    parts = str(th.rpo_by_criticality).split(",")
+    try:
+        ok = len(parts) == 4 and all(1 <= float(p) <= 2160 for p in parts)
+    except ValueError:
+        ok = False
+    return None if ok else ("rpo_by_criticality", "RPO theo mức quan trọng: 4 số từ 1 đến 2160 giờ, cách nhau dấu phẩy.")
 
 
 def thresholds_from(overrides: Dict[str, Any]) -> BackupThresholds:
