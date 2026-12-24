@@ -74,3 +74,8 @@
 - C-63 [Minor] `rollout.listing` đọc thêm 5 truy vấn cố định khi có kế hoạch đang chạy: Rejected, không tăng theo số kế hoạch.
 - C-64 [Minor] Esc hai lần liên tiếp trong hộp thoại có thể đóng không hỏi (Chrome bỏ qua `cancel` lần hai): Deferred, chung cho mọi hộp thoại, có sẵn từ trước.
 - Q1 (chủ sản phẩm): host vượt ngưỡng overcommit có tính là sự cố trong SLA không? Chưa đổi.
+
+## Vòng 3 — Gate 1 (0 Blocker / 8 Major / 4 Minor, tất cả Accepted, ghi vào `tasks/UI9-R3.md`)
+- C-65 F1–F3: câu xu hướng và mức capacity sửa ở nguồn chung (PDF đổi theo) hoặc khoá mới, không đè `overall`; biểu đồ Điều hành giữ đơn vị vật lý, ghi rõ.
+- C-66 F4–F8: "Đã hoàn tác" chỉ khi hoàn tác thật; dải Owner sửa ở `owner_scope.js`; tìm job theo IP dùng đúng index của cột IP; báo giá đếm theo "đã kiểm tra"; chia vị trí sửa trong `ui.js`.
+- C-67 F9–F12: xoá diễn tập không có Hoàn tác; hộp đẩy ngân sách đọc lại số; đổi hệ thống từ thẻ VM; bỏ qua hàng loạt chỉ dòng đang mở.
