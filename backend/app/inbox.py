@@ -29,7 +29,7 @@ LEVELS = ("crit", "bad", "warn", "task", "info")
 LEVEL_RANK = {k: i for i, k in enumerate(LEVELS)}
 LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "task": "Chờ xử lý", "info": "Thông tin"}
 SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh mục → Tài chính): home cards follow it
-    "capacity": "Capacity", "runway": "Capacity sắp chạm ngưỡng", "contention": "Nghẽn tài nguyên", "anomaly": "Bất thường",
+    "capacity": "Capacity", "runway": "Capacity sắp chạm ngưỡng", "contention": "Hiệu suất VM", "anomaly": "Bất thường",
     "datastore": "Datastore", "guestdisk": "Ổ đĩa trong HĐH", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint", "agents": "Tuân thủ agent",
     "hardware": "Máy chủ", "backup": "Backup", "flex": "Flex Appliance", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
@@ -603,7 +603,7 @@ def contention_items(db: Session) -> List[Dict[str, Any]]:
         out.append(item("contention", c["level"], _key("ct", "cl", c["vcenterKey"], c["cluster"], c["level"]),
                         f"Cluster {c['cluster']}: {c['hot']}/{c['vms']} VM bị nghẽn ({_num(c['sharePct'])} %)",
                         f"CPU ready trung bình {_num(c['readyAvg'], 2)} %. VM nghẽn: " + ", ".join(v["name"] for v in rows[:8]) + (" …" if len(rows) > 8 else ""),
-                        page="cap-contention", query=f"q={quote(c['cluster'])}", page_label="Xem nghẽn tài nguyên",
+                        page="cap-contention", query=f"q={quote(c['cluster'])}", page_label="Xem Hiệu suất VM",
                         alert_key=_key("ct", "cl", c["vcenterKey"], c["cluster"]), ci={"type": "cluster", "key": vc_key(c["vcenterKey"], c["cluster"])},
                         events=[_event(v["level"], f"{v['name']}{' (' + v['ip'] + ')' if v.get('ip') else ''}", "; ".join(v["reasons"]),
                                        entity={"type": "vm", "name": v["name"], "vc": v["vcenterKey"]}) for v in rows]))
@@ -612,7 +612,7 @@ def contention_items(db: Session) -> List[Dict[str, Any]]:
             continue
         what = "VM" if r["kind"] == "vm" else "Host"
         out.append(item("contention", "bad", _key("ct", r["kind"], r["vcenterKey"], r["name"]), f"{what} {r['name']}: nghẽn tài nguyên",
-                        "; ".join(r["reasons"]), page="cap-contention", query=f"q={quote(r['name'])}", page_label="Xem nghẽn tài nguyên",
+                        "; ".join(r["reasons"]), page="cap-contention", query=f"q={quote(r['name'])}", page_label="Xem Hiệu suất VM",
                         alert_key=_key("ct", r["kind"], r["vcenterKey"], r["name"]),
                         ci={"type": "vm", "name": r["name"], "vc": r["vcenterKey"]} if r["kind"] == "vm"
                         else {"type": "hypervisor_host", "key": vc_key(r["vcenterKey"], r["name"])},

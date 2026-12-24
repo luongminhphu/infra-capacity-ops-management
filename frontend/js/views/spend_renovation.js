@@ -34,7 +34,7 @@ function rnRenderList() {
   const all = rnState.list || [];
   const shown = all.filter(p => rnState.kind === 'all' || p.kind === rnState.kind);
   const wsCols = rnState.kind === 'renovation';      // workstream totals only make sense for office renovations
-  const chips = spViews('data-rn-kind', rnState.kind, [['all', 'Tất cả'], ['it', esc(RN_TYPE.it)], ['renovation', esc(RN_TYPE.renovation)]], 'Lọc theo loại');
+  const chips = uiViews('data-rn-kind', rnState.kind, [['all', 'Tất cả'], ['it', esc(RN_TYPE.it)], ['renovation', esc(RN_TYPE.renovation)]], 'Lọc theo loại');
   const rows = shown.map(p => {
     const it = p.kind === 'it', amt = p.main, lab = p.mainKind ? RN_KIND[p.mainKind] : '';
     const sub = it ? [p.configTags || ''] : [p.nodes ? `${p.nodes} node` : '', p.headcount ? `${p.headcount} NS` : '', p.configTags || ''];

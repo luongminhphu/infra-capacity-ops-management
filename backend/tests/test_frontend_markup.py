@@ -293,3 +293,13 @@ def test_dialog_message_line_id_is_unique():
     """The detail pane once reused the dialog's message id: dialog errors landed in the pane behind it."""
     js = "".join(f.read_text(encoding="utf-8") for f in (Path(INDEX).parent / "js").rglob("*.js"))
     assert js.count('id="spDialogMsg"') == 1 and js.count('id="spPaneMsg"') == 1
+
+
+def test_top_level_names_are_unique_across_scripts():
+    """Classic scripts share one scope: a const declared twice stops the second file, a function declared twice replaces the first."""
+    import re
+    from collections import Counter
+    js = Path(INDEX).parent / "js"
+    names = Counter(n for f in [*js.glob("*.js"), *(js / "views").glob("*.js")] if "worker" not in f.name
+                    for n in re.findall(r"^(?:async )?(?:function\*?|const|let|class) ([\w$]+)", f.read_text(encoding="utf-8"), re.M))
+    assert [n for n, c in names.items() if c > 1] == []

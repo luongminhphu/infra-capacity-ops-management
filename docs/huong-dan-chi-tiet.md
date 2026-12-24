@@ -22,7 +22,7 @@ hợp đồng), cùng nhóm **Hệ thống** (báo cáo, cài đặt). Tính nă
 | Miền | Mục menu | Tab |
 |---|---|---|
 | — | **Trang chủ** | Hôm nay (Inbox chung) · Điều hành (tóm tắt, KPI, xu hướng, quyết định) · Lịch hạn (mọi mốc có ngày) |
-| Vận hành | **Capacity** | Tổng quan · Phát hiện (vi phạm ngưỡng, VM idle / tắt lâu / thừa cấu hình) · Xu hướng & biến động · Nghẽn tài nguyên |
+| Vận hành | **Capacity** | Tổng quan · Phát hiện (vi phạm ngưỡng, VM idle / tắt lâu / thừa cấu hình) · Xu hướng & biến động · Hiệu suất VM |
 | | **Sức khoẻ hạ tầng** | Datastore · Snapshot VM · Alarm vCenter · Mảng lưu trữ (Pure / NetApp) · Cảm biến host |
 | | **Backup** | Tổng quan · Client & RPO · Job backup · Chẩn đoán lỗi · Tuân thủ lịch · Độ phủ VM |
 | | **Kho backup & DR** | Lưu trữ backup (disk pool & policy) · Dung lượng · Flex Appliance · Giả định (chuyển policy ra NAS) · Khôi phục & DR |
@@ -58,7 +58,7 @@ thống) và nhóm nguồn mất kết nối như chip trên thanh trên; lọc 
 nêu mảng đó và dòng capacity đứng sau. **Thẻ đối tượng** (host, VM, datastore, máy chủ, cluster) cũng mở bằng một kết luận = mức
 xấu nhất các phần của thẻ, nêu phần kéo xuống; mức datastore dùng cùng ngưỡng + dự báo đầy như danh sách Datastore. PDF Capacity vẫn chỉ kết luận theo capacity. Câu ở tab Điều hành trùng với hộp “Tổng kết — vấn đề & quyết định” của PDF Vận hành.
 Dưới đó là dải KPI có **bullet bar** (vạch mảnh 80 % = bắt đầu THEO DÕI, vạch đậm 100 % = ngưỡng).
-Các trang vận hành cũng mở bằng khối kết luận: Lệch cấu hình, Vòng đời & bản vá, Nghẽn tài nguyên, Khôi phục & DR, Đối soát
+Các trang vận hành cũng mở bằng khối kết luận: Lệch cấu hình, Vòng đời & bản vá, Hiệu suất VM, Khôi phục & DR, Đối soát
 dữ liệu và cổng Owner (chế độ "Mọi hệ thống"). Mức của khối là mức của chính trang; trang **chưa có dữ liệu** để kết luận
 (chưa đồng bộ, chưa nhập bảng EoGS / VMSA, chưa có số đo, chưa có nguồn) không vẽ khối mà hiện một dòng nói thiếu gì.
 
@@ -1153,7 +1153,7 @@ quan trọng (tìm được, chọn nhiều). Nhiều nhóm = VM phải khớp m
   mà VM đó chạy trên):
   - **Chi phí (showback)**: chỉ VM của phạm vi; gợi ý đơn giá vẫn chia trên toàn hạ tầng.
   - **Điểm sức khoẻ**: hệ thống đã chọn và cluster có VM của chúng (điểm cluster vẫn tính trên cả cluster).
-  - **Nghẽn tài nguyên**: VM của phạm vi, host chạy chúng, nhận định cluster của các cluster đó (vẫn đo trên mọi VM).
+  - **Hiệu suất VM**: VM của phạm vi, host chạy chúng, nhận định cluster của các cluster đó (vẫn đo trên mọi VM).
   - **Vòng đời & bản vá**: host ESXi chạy VM của phạm vi và vCenter của chúng; chứng chỉ của nguồn dùng chung
     (NetBackup, OME, storage…) ẩn khi lọc; bảng EoGS / VMSA giữ nguyên.
   - **Khôi phục & DR**: hệ thống đã chọn, sổ diễn tập của chúng, VCSA của vCenter có VM của phạm vi.
@@ -1506,7 +1506,7 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   tròn lên số chẵn; mức bận = p90 qua các ngày của khung 30 phút bận nhất mỗi ngày, đỉnh = khung bận nhất cả 30 ngày; chỉ khi VM bật, từ
   4 vCPU, giảm ≥ 2 vCPU và có ≥ 14 ngày đo đủ 40 / 48 khung 30 phút, nên chu kỳ đồng bộ vCenter phải ≤ 60 phút. Trong 14 ngày đầu sau khi
   nâng cấp chưa có đề xuất vCPU và KPI *Tiền có thể thu hồi* giảm tạm thời; trang ghi số VM đang tích luỹ và số VM chưa có số đo. Đổi vCPU
-  thì đếm lại từ đầu. VM tắt theo lịch mỗi đêm không đủ 40 khung nên chưa được xét. Proxmox, Nutanix và dữ liệu nhập file không có số đo này nên không có đề xuất vCPU. VM đang bị CPU limit thì số đo thấp
+  thì đếm lại từ đầu. Khung VM tắt tính là đã đo và bằng 0 nên VM tắt mỗi đêm vẫn được xét; ngày VM không chạy lần nào thì bỏ qua. Proxmox, Nutanix và dữ liệu nhập file không có số đo này nên không có đề xuất vCPU. VM đang bị CPU limit thì số đo thấp
   giả: kiểm tra limit trước khi giảm), **RAM thừa** (từ 14/12/2026, theo Zabbix: RAM sau =
   max(4 GB, ⌈RAM × đỉnh 30 ngày ÷ 80 %⌉, RAM ÷ 2); chỉ khi VM bật, ghép Zabbix tin cậy cao với đúng một host, `vm.memory.size[total]` lệch
   RAM vCenter ≤ 10 %, trend phủ ≥ 28 ngày, giảm ≥ 2 GB; % RAM của Zabbix không tính cache nên ứng dụng sống nhờ cache (CSDL, Elasticsearch)
@@ -2296,10 +2296,10 @@ mặc định từ mức VƯỢT NGƯỠNG (Cài đặt → Cảnh báo). Chế 
 API: `GET /api/lifecycle`, `POST /api/lifecycle/scan`, `POST /api/lifecycle/import/{eogs|vmsa}`, `POST /api/lifecycle/eogs`,
 `DELETE /api/lifecycle/{eogs|vmsa}/{id}` (ghi: admin), `GET /api/lifecycle/template/{eogs|vmsa}.xlsx`, `GET /api/lifecycle/report.pdf|xlsx`.
 
-### Nghẽn tài nguyên (ICO v2 G9c)
+### Hiệu suất VM (ICO v2 G9c, VP-2)
 
-Menu **Vận hành → Capacity & Compliance → Nghẽn tài nguyên** (`#/capacity/contention`). Khác % ngưỡng overcommit ở tab Capacity
-(tài nguyên **cấp phát**): trang này đo VM / host có **thật sự phải chờ** tài nguyên không.
+Menu **Vận hành → Capacity → Hiệu suất VM** (`#/capacity/contention`). Khác % ngưỡng overcommit ở tab Capacity
+(tài nguyên **cấp phát**): trang này đo VM / host có **thật sự phải chờ** tài nguyên không, nêu nguyên nhân và việc nên làm.
 
 - Mỗi lần đồng bộ vCenter, ICO đọc `PerformanceManager.QueryPerf` (chỉ đọc) mức realtime 20 giây, lấy trung bình 15 phút gần nhất, theo lô
   50 đối tượng / lời gọi. VM đang bật, vCPU lớn trước, tối đa `PERF_MAX_VMS` (mặc định 2.000) và `PERF_BUDGET_SECONDS` (90 giây) mỗi vCenter;
@@ -2307,7 +2307,10 @@ Menu **Vận hành → Capacity & Compliance → Nghẽn tài nguyên** (`#/capa
 - Trong thời gian còn lại của `PERF_BUDGET_SECONDS`, ICO đọc thêm `cpu.usage.average` của 60 phút gần nhất (host chỉ giữ 1 giờ số realtime), lưu một dòng mỗi VM
   mỗi ngày (`vm_cpu_day`, giữ 30 ngày). Số này không đổi mức nghẽn, chỉ dùng cho đề xuất giảm vCPU ở Dọn rác hệ thống.
 - Chỉ số VM: **CPU ready %** = ms ready trong mẫu 20 s / (20.000 × số vCPU) × 100 (vd 1.600 ms trên 4 vCPU = 2 %), **co-stop %** (cùng công
-  thức), **balloon** và **swap** (MB), **độ trễ disk** (ms, `disk.maxTotalLatency`). Host: độ trễ disk, balloon.
+  thức), **balloon** và **swap** (MB), **độ trễ disk** (ms, `disk.maxTotalLatency`). Host: độ trễ disk, balloon, CPU host.
+- Số đo thêm để tìm nguyên nhân, không đổi mức: **bị CPU limit giữ lại %** (`cpu.maxlimited`; CPU ready của vCenter đã gồm phần này nên ICO trừ ra),
+  RAM đang hoạt động, **gói mạng rớt %** (chỉ tính khi có từ 10.000 gói trong 15 phút), và trên host là độ trễ từng LUN tách *thiết bị* (mảng, SAN) và
+  *hàng đợi trong host*. vCenter không trả số nào thì ICO ghi *chưa đo được*, không coi là 0.
 
 | Chỉ số | THEO DÕI | CẢNH BÁO |
 |---|---|---|
@@ -2325,10 +2328,33 @@ Menu **Vận hành → Capacity & Compliance → Nghẽn tài nguyên** (`#/capa
   (cột; khoảng dài thì gộp theo giờ / ngày), chọn chỉ số và 1 / 7 / 30 ngày; ô chạm ngưỡng theo dõi có ▲; bấm ô để lọc bảng VM theo cluster.
   *Xem bảng* cho trung bình / lớn nhất / số điểm vượt ngưỡng (mặc định mở ở màn hình ≤ 480 px). Chưa có điểm nào thì panel báo trống
   cho tới lần đồng bộ vCenter tới. API: `GET /api/contention/heatmap?metric=readyP95|costopP95|contendedPct&days=`.
-- Inbox nguồn *Nghẽn tài nguyên*: mỗi cluster cảnh báo một mục (VM nghẽn là sự kiện bên trong), cộng VM / host mức CẢNH BÁO ngoài các
-  cluster đó. Gửi Discord tắt mặc định (Cài đặt → Cảnh báo). Thẻ VM / host có khối *Nghẽn tài nguyên*.
+- Inbox nguồn *Hiệu suất VM*: mỗi cluster cảnh báo một mục (VM nghẽn là sự kiện bên trong), cộng VM / host mức CẢNH BÁO ngoài các
+  cluster đó. Gửi Discord tắt mặc định (Cài đặt → Cảnh báo). Thẻ VM / host có khối *Hiệu suất*.
 
-API: `GET /api/contention`, `GET /api/contention/history?kind=vm|host&name=&vc=&days=`.
+**Bốn nhóm** (một VM có thể ở nhiều nhóm): *Đang chậm* (mức từ THEO DÕI, cả host) · *Thiếu tài nguyên* (ICO đề xuất tăng vCPU / RAM, hoặc VM bị limit thấp hơn
+cấu hình) · *Thừa tài nguyên* (có đề xuất giảm vCPU / RAM, đúng danh sách của Dọn rác hệ thống) · *Tất cả*.
+
+**Vì sao VM chậm?** Bấm một VM (hoặc mở thẻ VM) để xem nguyên nhân kèm số liệu và việc nên làm. *Số đo rõ* = số đo chỉ thẳng nguyên nhân; *có thể* = cần kiểm tra thêm.
+
+| Nguyên nhân | Dấu hiệu |
+|---|---|
+| CPU limit giữ lại | Bị giữ lại ≥ 1 % thời gian (≥ 5 % là số đo rõ) |
+| Quá nhiều vCPU | Co-stop ≥ 3 %, từ 4 vCPU, và CPU 30 ngày cho phép giảm |
+| Chờ CPU của host | CPU ready còn ≥ 5 % sau khi trừ phần do limit; số đo rõ khi đo được phần limit và CPU host ≥ 80 % |
+| Thiếu vCPU | ≥ 5 ngày trong 30 ngày có từ hai khung 30 phút CPU VM ≥ 80 %, không phải chờ host |
+| Thiếu RAM | Balloon / swap ≥ 3 lần đồng bộ liên tiếp, memory limit thấp hơn RAM cấp, hoặc RAM trong HĐH đỉnh ≥ 90 % (Zabbix) |
+| Storage chậm | Độ trễ disk ≥ 20 ms; tách mảng / SAN và hàng đợi trong host (≥ 2 ms) theo LUN của datastore chính |
+| Snapshot | VM đang chậm và có snapshot cũ hơn 7 ngày, hoặc vCenter báo disk cần gộp |
+| Mạng rớt gói | ≥ 0,1 % gói rớt trong ≥ 3 lần đồng bộ liên tiếp |
+| Vượt một NUMA node | vCPU nhiều hơn số core của một NUMA node, và VM đang chậm hoặc CPU hot-add che NUMA |
+| Vừa có thay đổi | VM đang chậm và có người sửa VM trong 24 giờ trước lúc bắt đầu chậm |
+
+- Ngưỡng 0,1 % gói rớt và 2 ms hàng đợi host do ICO chọn, không phải ngưỡng Broadcom công bố.
+- Đề xuất tăng luôn là *có thể*: owner xác nhận ứng dụng cần thêm thì mới tăng. Số vCPU đề xuất đưa lúc bận nhất về dưới 70 %, tối đa gấp đôi.
+- Đề xuất giảm của VM đang bị limit, thiếu RAM hoặc storage chậm có ghi chú *Xử lý trước*, vì mức dùng đo được có thể thấp hơn nhu cầu thật.
+- Không cần thêm quyền vCenter: vẫn là `QueryPerf` và đọc thuộc tính bằng tài khoản chỉ đọc hiện có.
+
+API: `GET /api/contention`, `GET /api/contention/summary`, `GET /api/contention/history?kind=vm|host&name=&vc=&days=`.
 
 ### Phát hiện bất thường (AD)
 

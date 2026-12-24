@@ -51,7 +51,6 @@ const spFilterChip = (labels) => labels.length
   ? `<div class="sp-step-chip sp-filter-chip"><span>Đang lọc: ${labels.map(esc).join(' · ')}</span><button class="chip-x" type="button" data-sp-filter-clear>Xoá lọc ✕</button></div>` : '';
 
 /* One list toolbar for every Tài chính list: [view group] … [secondary action] [primary action]; the search row sits under it. */
-const spViews = (attr, current, items, label = 'Chế độ xem') => `<div class="hm-views" role="group" aria-label="${esc(label)}">${items.map(([v, html]) => `<button class="hm-view" type="button" ${attr}="${esc(v)}" aria-pressed="${current === v}">${html}</button>`).join('')}</div>`;
 /* Input handler for a .sp-search-row box: debounce 250 ms, run onSearch(trimmed value), then give the box focus back with the caret at the end. */
 function spSearchHandler(selector, onSearch) {
   let timer = null;
@@ -408,7 +407,7 @@ function spRenderPage() {
     <h2 class="sr-only">Danh sách Opex</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách Opex">
       <div class="hm-list">
-        ${spToolbar(spViews('data-sp-view', f.status, SP_VIEWS.map(([v, t]) => [v, `${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}`])),
+        ${spToolbar(uiViews('data-sp-view', f.status, SP_VIEWS.map(([v, t]) => [v, `${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}`])),
           spCan('editor') ? `<button class="btn btn-secondary btn-sm" type="button" data-sp-pick-mode aria-pressed="${spState.pick.on}"><i data-lucide="list-checks"></i>Chọn nhiều</button><button class="btn btn-secondary btn-sm" type="button" data-sp-import="opex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>` : '')}
         ${spCan('editor') ? `<div class="sp-pickbar" id="spPickBar" role="region" aria-label="Khoản Opex đã chọn" hidden>
           <span class="sp-pickbar-n"><b class="num" id="spPickN" aria-live="polite"></b> khoản · tổng <b class="num" id="spPickSum"></b></span>

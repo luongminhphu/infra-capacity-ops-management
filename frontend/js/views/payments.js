@@ -67,7 +67,7 @@ async function renderPaymentsPage(keepPane, reuse) {
     <h2 class="sr-only">Danh sách đợt thanh toán</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách đợt thanh toán">
       <div class="hm-list">
-        ${spToolbar(spViews('data-paylist', payListState.status, PAY_VIEWS.map(([k, t]) => [k, esc(t)])))}
+        ${spToolbar(uiViews('data-paylist', payListState.status, PAY_VIEWS.map(([k, t]) => [k, esc(t)])))}
         ${spSearchRow('payQ', `value="${esc(payListState.q)}" placeholder="Mã hợp đồng, tên đợt, nhà cung cấp"`, uiXlsxButton('data-pay-xlsx'))}
         ${spFilterChip(payListState.status === PAY_DEFAULT.status || payListState.status === 'all' ? [] : [payViewLabel])}
         ${groups ? `<ul class="hm-rows" id="payList" role="listbox" tabindex="0" aria-label="Đợt thanh toán, nhóm theo hạn">${groups}</ul>` : q || payListState.status !== 'all' ? spFilteredEmpty('đợt', [q && `khớp “${q}”`, payListState.status !== 'all' && payViewLabel.toLowerCase()].filter(Boolean), q ? undefined : '<button class="btn btn-ghost btn-sm" type="button" data-paylist="all">Xem tất cả</button>') : uiEmpty('Không có đợt thanh toán nào. Bước 1: ký hợp đồng. Bước 2: lập lịch thanh toán trong', navLink('spend-contracts', 'inline-link', 'chi tiết hợp đồng') + '. Bước 3: đợt hiện ở đây để nộp hồ sơ và ghi nhận thanh toán.')}

@@ -42,8 +42,8 @@ const PAGES = [
       desc: 'Baseline ESXi / cluster / VM: SSH, ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO gắn.', scope: [] },
     { id: 'bk-dr', feature: 'backup', view: 'dr', icon: 'life-buoy', label: 'Khôi phục & DR', title: 'Backup — khôi phục & DR',
       desc: 'RPO theo mức quan trọng hệ thống, bản backup khôi phục được và bản immutable (WORM), sổ diễn tập khôi phục, sức khoẻ và backup VCSA.', scope: [] },
-    { id: 'cap-contention', view: 'contention', icon: 'gauge-circle', label: 'Nghẽn tài nguyên', title: 'Capacity — nghẽn tài nguyên',
-      desc: 'CPU ready, co-stop, balloon, swap và độ trễ disk của VM / host (QueryPerf, 15 phút gần nhất mỗi lần đồng bộ); cluster có nhiều VM nghẽn.', scope: [] },
+    { id: 'cap-contention', view: 'contention', icon: 'gauge-circle', label: 'Hiệu suất VM', title: 'Capacity — hiệu suất VM',
+      desc: 'VM nào đang chậm và vì sao, VM nào thiếu hoặc thừa vCPU / RAM; CPU ready, co-stop, balloon, swap, độ trễ disk 15 phút gần nhất mỗi lần đồng bộ.', scope: [] },
     { id: 'infra-lifecycle', view: 'lifecycle', icon: 'shield-half', label: 'Vòng đời & bản vá', title: 'Bảo mật & tuân thủ — vòng đời & bản vá',
       desc: 'ESXi / vCenter hết hỗ trợ (EoGS), bản tin bảo mật VMSA chưa vá theo build, chứng chỉ TLS của mọi nguồn sắp hết hạn.', scope: [] },
     { id: 'ops-rollout', view: 'rollout', icon: 'calendar-cog', label: 'Kế hoạch nâng cấp', title: 'Sự cố & thay đổi — kế hoạch nâng cấp theo đợt',
@@ -225,7 +225,7 @@ const MENU = [
   ] },
   { label: 'Vận hành', icon: 'activity', entries: [
     { key: 'capacity', label: 'Capacity', icon: 'gauge', tabs: [
-      ['dashboard', '', 'Tổng quan'], ['compliance', 'compliance', 'Phát hiện'], ['history', 'trends', 'Xu hướng & biến động'], ['cap-contention', 'contention', 'Nghẽn tài nguyên']] },
+      ['dashboard', '', 'Tổng quan'], ['compliance', 'compliance', 'Phát hiện'], ['history', 'trends', 'Xu hướng & biến động'], ['cap-contention', 'contention', 'Hiệu suất VM']] },
     { key: 'health', label: 'Sức khoẻ hạ tầng', icon: 'activity', tabs: [
       ['infra-ds', '', 'Datastore'], ['infra-snap', 'snapshots', 'Snapshot VM'], ['infra-alarm', 'alarms', 'Alarm vCenter'], ['infra-storage', 'storage', 'Mảng lưu trữ'],
       ['infra-health', 'hosts', 'Cảm biến host']] },

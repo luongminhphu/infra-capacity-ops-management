@@ -54,7 +54,7 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 - Thanh ngang: phần tô là mức dùng; vạch mảnh là 80 % ngưỡng (bắt đầu THEO DÕI), vạch đậm là ngưỡng.
 - *Phân bổ theo cluster* (bảng ngay dưới các chỉ số): cluster nào sắp đầy, còn chịu được mất một host không, thu hồi được bao nhiêu VM. *10 host dùng nhiều nhất*: host nào nóng nhất.
 - Tab *Phát hiện*: danh sách host / cluster vượt ngưỡng, VM nhàn rỗi, VM tắt lâu, VM cấp dư; mỗi dòng có khuyến nghị.
-- Tab *Nghẽn tài nguyên*: VM chờ CPU (ready, co-stop), độ trễ disk, balloon / swap RAM.
+- Tab *Hiệu suất VM*: VM nào đang chậm và vì sao, VM nào thiếu hoặc thừa vCPU / RAM; số đo CPU ready, co-stop, độ trễ disk, balloon / swap RAM.
 - Tab *Xu hướng & biến động*: thay đổi theo thời gian, VM mới / bị xoá / đổi cấu hình.
 
 Ngưỡng đổi ở *Cài đặt → Tiêu chí & ngưỡng*: ô sai giới hạn được báo ngay tại chỗ; số mới áp dụng trên màn hình của bạn trước, bấm *Lưu ngưỡng* (có hỏi lại) mới dùng cho toàn hệ thống.

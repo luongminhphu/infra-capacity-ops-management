@@ -13,6 +13,7 @@ READY = (5.0, 10.0)
 COSTOP = (3.0, 6.0)
 LATENCY = (20.0, 50.0)
 SUSTAINED = 3
+DROP = 0.1          # % of packets, for the diagnosis only (no level): ICO's own threshold, Broadcom publishes none
 CLUSTER_SHARE = 0.20
 
 

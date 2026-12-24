@@ -21,7 +21,7 @@ from .. import capacity, data_access
 from ..config import get_settings
 from ..features import get_features, is_on
 from ..baseline import service as baseline
-from ..contention import service as contention
+from ..contention import advice, service as contention
 from ..cmdb import query as cq
 from ..config import noise_networks
 from ..models import User, utcnow
@@ -502,7 +502,7 @@ def vm_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str, 
                              v.get("datastore"))
     out["agents"] = _vm_agents(db, ci)
     out["cfgFindings"] = baseline.for_entity(db, "vm", v["vm"], v.get("vcenterKey") or "")
-    out["contention"] = contention.for_entity(db, "vm", v["vm"], v.get("vcenterKey") or "")
+    out["contention"] = advice.for_vm(db, v, vms, (out.get("zabbix") or {}).get("memory"))
     if ci is not None and get_settings().itsm():
         from ..itsm.link import vm_requests
         out["itsm"] = vm_requests(db, ci.id, out["config"])

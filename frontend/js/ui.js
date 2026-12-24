@@ -67,6 +67,8 @@ function uiListPage({ verdict = '', title, sub = '', actions = '', bar = '', spl
    switch (issuesAttr = its data- attribute); extra = page-specific controls (HTML). */
 /* A labelled <select> of a filter bar; options = ready <option> HTML. */
 const uiSelectField = (id, label, options, cls = '') => `<label class="field"><span>${label}</span><select id="${id}"${cls ? ` class="${cls}"` : ''}>${options}</select></label>`;
+/* A group of view chips, one pressed; items = [[value, ready HTML], …]. */
+const uiViews = (attr, current, items, label = 'Chế độ xem') => `<div class="hm-views" role="group" aria-label="${esc(label)}">${items.map(([v, html]) => `<button class="hm-view" type="button" ${attr}="${esc(v)}" aria-pressed="${current === v}">${html}</button>`).join('')}</div>`;
 function uiListBar({ qAttr, q = '', placeholder = '', issuesAttr = '', issues = false, extra = '' }) {
   return `<div class="ui-listbar"><label class="field"><span>Tìm</span><input type="search" ${qAttr} value="${esc(q)}" maxlength="120" placeholder="${esc(placeholder)}"></label>
     ${issuesAttr ? `<label class="infra-check"><input type="checkbox" ${issuesAttr}${issues ? ' checked' : ''}> Chỉ mục cần xử lý</label>` : ''}${extra}</div>`;

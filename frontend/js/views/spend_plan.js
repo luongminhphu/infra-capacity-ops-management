@@ -101,7 +101,7 @@ function bpRender() {
       <div class="sr-year-val num">${spMoney(v)}</div></div>`).join('');
   const cats = s.byCategory.map(c => `<tr><td class="wrap">${esc(c.category)}</td><td class="num">${spMoney(c.baseline)}</td>
       <td class="num">${spMoney(c.plan)}</td><td class="num ${c.delta > 0 ? 'tone-warn' : ''}">${bpPct(c.deltaPct)}</td></tr>`).join('');
-  const groups = spViews('data-bp-group', bpState.group, [['all', 'Tất cả'], ...Object.entries(BP_SOURCE)].flatMap(([k, t]) => {
+  const groups = uiViews('data-bp-group', bpState.group, [['all', 'Tất cả'], ...Object.entries(BP_SOURCE)].flatMap(([k, t]) => {
     const n = k === 'all' ? p.lines.length : p.lines.filter(l => l.source === k).length;
     return !n && k !== bpState.group ? [] : [[k, `${esc(t)} (${n})`]];   // a view with no lines filters nothing
   }), 'Lọc theo nguồn');
@@ -158,7 +158,7 @@ function bpRender() {
       </details>
       <p class="criteria-status" id="bpMsg" role="status"></p>
     </section>
-    <div class="bp-views">${spViews('data-bp-view', bpState.view, [['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']], 'Nội dung kế hoạch')}</div>
+    <div class="bp-views">${uiViews('data-bp-view', bpState.view, [['lines', 'Dòng kế hoạch'], ['dossier', 'Hồ sơ mua sắm']], 'Nội dung kế hoạch')}</div>
     ${bpState.view === 'dossier' ? bpDossierHtml() : `
     ${uiListPage({ title: 'Các dòng kế hoạch', actions: groups + uiXlsxButton('data-bp-lines-xlsx'),
       sub: `${editable ? 'Bấm một dòng để xem chi tiết rồi sửa % tăng, số tiền, ưu tiên, ghi chú. Bỏ chọn để loại khỏi kế hoạch.' : 'Bấm một dòng để xem chi tiết.'} Bỏ khỏi kế hoạch: ${spMoney(s.excludedTotal)} (${esc(s.excludedCount)} dòng).`,
@@ -569,7 +569,7 @@ function bpFadRender(body) {
 function bpFadDraw(body) {
   const f = bpFad, pv = f.pv, box = body.querySelector('[data-fad-table]'), top = box.scrollTop;
   const count = (k) => pv.rows.filter(r => k === 'all' || f.rows[r.row].action === k).length;
-  body.querySelector('[data-fad-filters]').innerHTML = spViews('data-fad-filter', f.filter,
+  body.querySelector('[data-fad-filters]').innerHTML = uiViews('data-fad-filter', f.filter,
     [['all', 'Tất cả'], ...Object.entries(BP_FAD_ACT)].map(([k, t]) => [k, `${esc(t)} (${count(k)})`]), 'Lọc dòng FAD');
   const lineOpts = pv.lines.map(l => uiOption(l.id, `${l.title} · ${l.sourceLabel} · ${uiMoney(l.amountNet, 'VND', 3)}`, '')).join('');   /* once; values set below */
   const rows = pv.rows.filter(r => f.filter === 'all' || f.rows[r.row].action === f.filter).map(r => {

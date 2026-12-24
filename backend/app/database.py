@@ -69,6 +69,9 @@ def ensure_schema() -> None:
             ("folder_path", "VARCHAR(512)"), ("resource_pool", "VARCHAR(255)"), ("custom_attrs", "TEXT"), ("ds_count", "INTEGER"),
             ("cpu_busy_pct", "FLOAT"), ("cpu_peak_pct", "FLOAT"), ("cpu_days", "INTEGER"),
         ],
+        "contention_state": [("limited_pct", "FLOAT"), ("active_mb", "FLOAT"), ("drop_pct", "FLOAT"), ("drop_polls", "INTEGER"),
+                             ("cpu_pct", "FLOAT"), ("luns", "TEXT"), ("hot_since", "TIMESTAMP")],
+        "vm_cpu_day": [("hot_slots", "BIGINT")],
         "host_snapshots": [
             ("vendor", "VARCHAR(128)"), ("model", "VARCHAR(128)"), ("esxi_version", "VARCHAR(64)"),
             ("esxi_build", "VARCHAR(64)"), ("cpu_model", "VARCHAR(255)"), ("cpu_sockets", "INTEGER"),

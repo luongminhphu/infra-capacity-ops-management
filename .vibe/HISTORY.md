@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## VP-1 — Giảm vCPU theo CPU đo 30 ngày (#412, 24/12/2026)
+**M** Đề xuất giảm vCPU dựa trên CPU đo nhiều ngày thay cho một lần đọc quickStats với giả định 2 GHz / vCPU. PR 1/3 của "Tối ưu hiệu suất VM gắn với Dọn rác" (thiết kế: Claude Doc 3HThWZGJwcVUxyRDNNdLKP).
+**QĐ** `cpu.usage.average` 60 phút đọc ở lượt riêng SAU counter nghẽn, trong ngân sách còn lại; `vm_cpu_day` một dòng / VM / ngày VN (mặt nạ 48 nửa giờ, khung bận nhất), chỉ dùng ngày cùng mức vCPU, giữ 30 ngày; ngày đủ = ≥ 40 / 48 khung; `cpuBusyPct` = p90 qua các ngày; đề xuất khi VM bật, ≥ 4 vCPU, ≥ 14 ngày, đích 70 %, không quá nửa, số chẵn; một công thức `capacity.right_vcpu` ⇄ `core.js rightVcpu`; Proxmox / Nutanix / file import không có số đo thì không đề xuất.
+**Mở** (1) lượt CPU `format="csv"` hoặc chỉ đo VM ≥ 4 vCPU: chờ số thời gian đọc trên vCenter thật. **Đóng** VM tắt ban đêm không đủ ngày đo (VP-2 `usage.off_slots`).
+
 ## LT — Lọc thiết bị theo site khi đặt vào tủ (24/12/2026)
 **M** *Đặt thiết bị vào tủ rack* chỉ liệt kê thiết bị thuộc đúng site của tủ đang chọn, mọi site như nhau; không có thiết bị Văn phòng và WiFi.
 **QĐ** khớp theo `siteCode` hai phía, không đoán theo tên; tủ chưa gắn site thì hiện mọi site; thiết bị chưa khai địa điểm được đếm, tích mới hiện; Văn phòng = nhóm `office`, WiFi = loại `AP` (loại gợi ý chỉ tính cho nhóm mạng, vì "AP" trong tên máy chủ là application), số bị loại ghi dưới ô chọn; "chưa có tủ" lấy từ `rackId` của sổ vì payload tủ bị cắt theo site đang lọc; không chọn sẵn thiết bị, máy không còn trong danh sách phải chọn lại. Gate 1 bỏ qua (một hàm giao diện), Gate 2 đạt có góp ý.
