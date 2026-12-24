@@ -265,7 +265,7 @@ async function ctOpenDetail(code, focus) {
   uiListSelect('#ctList', 'ctCode', c.code, focus);
   if (typeof payRender === 'function') {
     const at = uiHashParams(), pay = at.get('code') === c.code ? Number(at.get('pay')) : 0;      // ?pay= (lịch hạn, Inbox): that instalment opens
-    if (pay) { payState.code = c.code; payState.open = new Set([pay]); payState.editing = null; }
+    if (pay) { payState.code = c.code; payState.open = new Set([pay]); payState.editing = null; uiSetHashParams({ pay: null }); }      // used once: a redraw keeps what is open
     payRender(c.code).then(() => { if (pay) $(`[data-pay-toggle="${pay}"]`)?.focus(); });
   }
   dbHydrate(host);

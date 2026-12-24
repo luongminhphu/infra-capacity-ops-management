@@ -215,7 +215,8 @@ function renderExecutiveBriefCard(brief) {
     card.className = 'verdict tone-rule-na';
     card.innerHTML = `<div class="verdict-main"><div class="verdict-meta">${uiPill('na', hsState.error ? 'Chưa rõ' : 'Đang tính…')}<span>Kết luận chung · ${esc(brief.scope || '')}</span></div>
       <h2>${hsState.error ? 'Chưa rõ: chưa đọc được điểm sức khoẻ' : 'Đang tính điểm sức khoẻ…'}</h2>
-      ${hsState.error ? '<p><button class="btn btn-secondary btn-sm" type="button" data-hs-retry>Thử lại</button></p>' : ''}${capDetail('')}</div>`;
+      ${hsState.error ? `${['crit', 'bad', 'warn'].includes(brief.health_cls) ? `<p class="verdict-decision">Riêng capacity đang ở mức ${esc(brief.health_word || '')}: ${esc(brief.headline || '')} ${esc(brief.decision_line || '')}</p>` : ''}
+        <p><button class="btn btn-secondary btn-sm" type="button" data-hs-retry>Thử lại</button></p>` : ''}${capDetail('')}</div>`;
     return;
   }
   const sv = execScoreVerdict(brief.health_cls);

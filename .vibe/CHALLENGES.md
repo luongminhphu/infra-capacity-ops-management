@@ -28,3 +28,8 @@
 - C-16 [Major] Câu kết luận Vòng đời nêu mục nhẹ hơn mức chung: Accepted → chọn trong đúng mức nặng nhất, kể cả VMSA chưa quá hạn + test.
 - C-17 [Minor] Hoàn tác bỏ gán biến gán tự động thành gán tay: Accepted → chỉ hoàn tác VM gán tay.
 - C-18 [Minor] Cách sửa phần cứng VM thiếu Tools và host cũ nhất: Accepted.
+## Gate 2 UI9-1 (PASS WITH CONCERNS, 0 Blocker / 1 Major / 5 Minor)
+- C-46 [Major] Thẻ cluster có thể nặng hơn bảng Điểm sức khoẻ: Accepted một phần → giữ "mức chung = phần nặng nhất", ghi rõ khác biệt ở ⓘ Mức chung.
+- C-47 [Minor] `?pay=` áp lại mỗi lần vẽ; phím N lặp; lỗi giao việc im lặng; Điều hành giấu mức capacity khi điểm lỗi: Accepted, đã sửa.
+- C-48 [Minor] 403 trên thẻ đối tượng vẫn có "Thử lại": Rejected, quyền có thể vừa được cấp.
+- Phạm vi: sửa `app.js`, `core.js`, `base.css`, `sla.js`, `spend_contract.js` theo brief bổ sung; Ctrl K tìm theo tên trang Cài đặt.

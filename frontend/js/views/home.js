@@ -336,7 +336,7 @@ function homeRenderDetail() {
     ${!sd.context ? '' : list ? `<details class="hm-d-sec hm-objs"><summary>${homeListCut(sd.context, i.title) ? `${esc(fmtInt(list.length))} đối tượng đầu danh sách` : `${esc(fmtInt(list.length))} đối tượng`}</summary><p>${esc(sd.context)}</p></details>`
       : `<div class="hm-d-sec"><h4>Nội dung</h4><p>${esc(sd.context)}</p></div>`}
     ${homeDrillHtml(i)}
-    <p class="muted-sub" id="homeAssignMsg" role="status"></p>`;
+`;
   refreshIcons();
 }
 
@@ -421,7 +421,7 @@ async function homeAssign(pairs, undoing) {
   homeRender();
   $($('#homeMount .hm-split.hm-open') ? '#homeDetail [data-home-ack]' : '#homeMount .hm-rows')?.focus({ preventScroll: true });
   const miss = failed.length ? ` ${fmtInt(failed.length)} việc chưa giao được: ${failed[0]}` : '';
-  if (!was.length) { if (failed.length) { uiSetStatus('#homeAssignMsg', failed[0], 'error'); if (pairs.length > 1) uiToast(miss.trim()); } return; }
+  if (!was.length) { uiToast(miss.trim() || 'Việc này không còn trong danh sách.'); return; }
   if (undoing) { uiToast(`Đã trả lại người xử lý cũ.${miss}`); return; }
   const what = pairs.length > 1 ? `${fmtInt(was.length)} việc` : title;
   uiToast(`${who ? `Đã giao cho ${who}` : 'Đã bỏ giao'}: ${what}.${miss}`, { undo: () => homeAssign(was, true) });
@@ -611,7 +611,11 @@ function homeBind() {
     else if (k === 'arrowup' || k === 'k') { e.preventDefault(); if (keys.length) homeSelect(keys[Math.max(i - 1, 0)], true); }
     else if (k === 'home' || k === 'end') { e.preventDefault(); if (keys.length) homeSelect(k === 'home' ? keys[0] : keys[keys.length - 1], true); }
     else if (k === 'enter') { const it = homeState.data.items.find(x => x.key === homeState.selected); if (it && it.page) location.hash = homeLink(it.page, it.query); }
-    else if (k === 'n' && currentUser && homeState.selected && homeState.view !== 'done') { e.preventDefault(); await homeAssign([[homeState.selected, currentUser.username]]); }
+    else if (k === 'n' && currentUser && homeState.selected && homeState.view !== 'done') {
+      e.preventDefault();
+      const it = homeState.data.items.find(x => x.key === homeState.selected);
+      if (!e.repeat && it?.assignee?.username !== currentUser.username) await homeAssign([[homeState.selected, currentUser.username]]);
+    }
     else if ((k === 'e' || k === 'h') && homeState.selected && homeState.view !== 'done') {
       e.preventDefault();
       try { await homeAck(homeState.selected, k === 'e' ? 'done' : 'snooze'); }

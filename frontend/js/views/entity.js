@@ -473,7 +473,7 @@ function enAreaInner(a, isOpen) {
     ${a.body ? `<div class="en-area-body${a.solo ? ' en-solo' : ''}" id="enArea-${a.key}"${isOpen ? '' : ' hidden'}>${a.body.replaceAll('aria-level="2"', 'aria-level="4"')}</div>` : ''}`;      // under the h3 of the area
 }
 
-const EN_LEVEL_HELP = 'Mức chung là mức nặng nhất trong các phần bên dưới. AN TOÀN: trong ngưỡng; THEO DÕI: cần để mắt; CẢNH BÁO: cần xử lý sớm; VƯỢT NGƯỠNG: xử lý ngay.';
+const EN_LEVEL_HELP = 'Mức chung là mức nặng nhất trong các phần bên dưới. AN TOÀN: trong ngưỡng; THEO DÕI: cần để mắt; CẢNH BÁO: cần xử lý sớm; VƯỢT NGƯỠNG: xử lý ngay. Bảng Điểm sức khoẻ ở Trang chủ cộng dồn điểm trừ nên có thể nhẹ hơn mức này.';
 const EN_LATE = { events: 'sự kiện', score: 'điểm sức khoẻ' };
 
 /* Level next to the name (+ power of a VM), one sentence under it. */
