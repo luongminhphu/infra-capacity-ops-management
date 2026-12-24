@@ -15,14 +15,13 @@ from ..contention import rules as R, service as contention
 from ..shared.text import vn_num
 from ..timeutil import iso_z, parse_iso_utc, to_vn_date
 from .models import ReclaimItem as Item
-from .reclaim import trusted_mem
+from .reclaim import CUT, trusted_mem
 
 FROM_DAY, TO_DAY = 7, 30
 WINDOW = dt.timedelta(days=7)
 MIN_POINTS = 24
 BUSY_BAD, BUSY_DAYS = 90.0, 10
 RAM_BAD = 90.0
-KINDS = ("rightsize", "rightsize_ram")
 FIGURES = {"busy": "CPU lúc bận", "ram": "đỉnh RAM trong HĐH", "ready": "CPU ready p95", "costop": "co-stop p95"}
 DIGITS = {"busy": 0, "ram": 0, "ready": 1, "costop": 1}
 
@@ -41,13 +40,13 @@ def _load(v: Dict[str, Any], mem: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 def proposed(it: Item, v: Dict[str, Any], mem: Optional[Dict[str, Any]]) -> None:
     """The proposal still stands: the load of the VM at its present size."""
-    if it.kind in KINDS:
+    if it.kind in CUT:
         _put(it, {"before": _load(v, mem)})
 
 
 def noticed(db: Session, items: List[Item]) -> None:
     """The cut was just seen: keep the last week of the old size."""
-    items = [it for it in items if it.kind in KINDS]
+    items = [it for it in items if it.kind in CUT]
     got = contention.p95s(db, {(it.vcenter_key, it.name): (it.last_seen - WINDOW, it.last_seen) for it in items}, MIN_POINTS)
     for it in items:
         p = _get(it)
@@ -58,12 +57,12 @@ def noticed(db: Session, items: List[Item]) -> None:
 
 def resized(it: Item, at: Optional[dt.datetime]) -> None:
     """The VM got its present size at `at`: the cut itself, or a part of it given back. None = cannot be compared from now on."""
-    if it.kind in KINDS:
+    if it.kind in CUT:
         p = _get(it)
         _put(it, {"before": p.get("before", {}), **({"since": iso_z(at)} if at else {})})
 
 
-def measure(db: Session, items: List[Item], vm_of, size_of, mem: Dict[Any, Any], now: dt.datetime) -> None:
+def measure(db: Session, items: List[Item], vm_of, mem: Dict[Any, Any], now: dt.datetime) -> None:
     """Finished cuts still at the size they were cut to, 7 to 30 days on."""
     todo = []
     for it in items:
@@ -71,7 +70,7 @@ def measure(db: Session, items: List[Item], vm_of, size_of, mem: Dict[Any, Any],
         since, v = parse_iso_utc(p["since"]) if p.get("since") else None, vm_of(it)
         if since is None or not FROM_DAY <= (to_vn_date(now) - to_vn_date(since)).days <= TO_DAY:
             continue
-        if v is None or not v.get("isPoweredOn") or size_of(it, v) != it.qty_after:
+        if v is None or not v.get("isPoweredOn") or float(v.get(CUT[it.kind][0]) or 0) != it.qty_after:
             if p.pop("worse", None):                    # cut further or off: this cut no longer explains the load
                 _put(it, p)
             continue
@@ -84,12 +83,12 @@ def measure(db: Session, items: List[Item], vm_of, size_of, mem: Dict[Any, Any],
             after["busy"] = None                        # the p90 of fewer days is their peak
         worse = [f"{FIGURES[k]} {vn_num(after[k], 0)} %" for k, kind, bad in (("busy", "rightsize", BUSY_BAD), ("ram", "rightsize_ram", RAM_BAD))
                  if it.kind == kind and after[k] is not None and after[k] >= bad]
-        _put(it, {**{k: x for k, x in p.items() if k != "worse"}, "after": after, "at": iso_z(now), **({"worse": worse} if worse else {})})
+        _put(it, {**{k: x for k, x in p.items() if k != "worse"}, "after": after, **({"worse": worse} if worse else {})})
 
 
 def view(it: Item, now: dt.datetime) -> Optional[Dict[str, Any]]:
     """For the page / Excel / Inbox: {level ok | bad | none, text}. None = not a cut."""
-    if it.kind not in KINDS or it.state == "open":
+    if it.kind not in CUT or it.state == "open":
         return None
     p = _get(it)
     b, a = p.get("before") or {}, p.get("after") or {}
@@ -109,7 +108,7 @@ def view(it: Item, now: dt.datetime) -> Optional[Dict[str, Any]]:
 def worse(db: Session, now: dt.datetime) -> List[Dict[str, Any]]:
     """Open warnings, for the Inbox. The JSON holds "worse" only while the last daily look said so."""
     out = []
-    for it in db.query(Item).filter(Item.state == "done", Item.kind.in_(KINDS), Item.perf.like('%"worse"%')).order_by(Item.id):
+    for it in db.query(Item).filter(Item.state == "done", Item.kind.in_(tuple(CUT)), Item.perf.like('%"worse"%')).order_by(Item.id):
         v = view(it, now)
         if v and v["level"] == "bad":
             out.append({"id": it.id, "kind": it.kind, "vm": it.name, "ip": it.ip, "vcenterKey": it.vcenter_key, "system": it.system_label, "evidence": it.evidence, "text": v["text"]})

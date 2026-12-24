@@ -97,7 +97,7 @@ def _it(kind, saving, **more):
 def test_plan_order_money_and_one_power_off():
     p = plan.steps(V, [_it("rightsize", 800_000, vcpuAfter=8), _it("snapshot", 50_000)],
                    [{"key": "cpu_limit", "action": "Gỡ hoặc nâng CPU limit của VM."}, {"key": "ram", "limited": True, "ramAfter": 80},
-                    {"key": "numa", "strength": "strong", "action": "Tắt CPU hot-add, cần tắt VM."}], PRICES)
+                    {"key": "numa", "strength": "strong", "step": "Tắt CPU hot-add"}], PRICES)
     assert [(s["key"], s["off"], s.get("saving"), s.get("cost")) for s in p["steps"]] == [
         ("snapshot", False, 50_000, None), ("cpu_limit", False, None, None), ("mem_limit", False, None, None),
         ("vcpu", True, 800_000, None), ("ram", True, None, 320_000)]                       # the vCPU cut already solves NUMA
@@ -247,7 +247,7 @@ def test_ram_cut_is_judged_on_the_ram_in_the_guest(w):  # noqa: F811
     v = {"vm": "app", "ramGB": 40.0, "isPoweredOn": True, "cpuBusyPct": 99.0, "cpuDays": 30}
     for peak, worse in ((89.0, 0), (93.0, 1)):
         mem = {("vc1", "app"): {"peakPct": peak, "trendDays": 30, "totalGB": 40.0}}
-        cut_effect.measure(w.db, [it], lambda _i: v, lambda _i, x: x["ramGB"], mem, now)
+        cut_effect.measure(w.db, [it], lambda _i: v, mem, now)
         assert len(cut_effect.worse(w.db, now)) == worse
     assert cut_effect.worse(w.db, now)[0]["text"].startswith("VM xấu đi: đỉnh RAM trong HĐH 93 %.")
 

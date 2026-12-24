@@ -24,6 +24,7 @@ from ..shared.identity import SCANNABLE_DS_TYPES, datastore_backing_key
 from ..shared.text import vn_num
 
 SNAPSHOT_DAYS = 7
+CUT = {"rightsize": ("vcpu", "vcpu", "vCPU"), "rightsize_ram": ("ramGB", "ram_gb", "GB RAM")}      # kind → (VM field, price, unit)
 OBJECTS = {**dict.fromkeys(FILE_KINDS, "file"), "empty_datastore": "datastore", "idle_license": "license"}
 KIND_LABELS = {"decommission": "Thu hồi VM tắt lâu", "idle": "Thu hồi VM không dùng", "rightsize": "Giảm vCPU thừa",
                "rightsize_ram": "Giảm RAM thừa", "snapshot": "Xoá snapshot cũ", "empty_datastore": "Datastore không còn VM",
@@ -209,27 +210,29 @@ def helps(rows: List[Dict[str, Any]], raw: Dict[Any, Dict[str, Any]], short: Dic
             r["helps"] = "; ".join(text)
 
 
-def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+def report(db: Session, osc=None, now: Optional[dt.datetime] = None, mem: Optional[Dict[Any, Any]] = None) -> Dict[str, Any]:
+    """mem: the Zabbix memory per VM when the caller already has it."""
     from .. import data_access, features
     from ..config import get_settings
     from ..contention.service import shortages
     from ..monitoring.service import vm_metrics
-    from . import service as showback
+    from . import calc, service as showback
     now = now or dt.datetime.utcnow()
-    sb = showback.report(db, osc=osc, with_basis=False)      # owner filter: VMs outside the scope are not in it
+    vms = data_access.get_latest_combined(db, None)[1]
+    sb = showback.report(db, osc=osc, with_basis=False, vms=vms)      # owner filter: VMs outside the scope are not in it
     cost = {(v.get("vcenterKey") or "", v["vm"]): v for v in sb["vms"]}
     prices = sb["prices"]
-    vms = data_access.get_latest_combined(db, None)[1]
     findings = capacity.build_compliance_findings([], vms, data_access.get_effective_policy(db, get_settings()))
     raw = {(x.get("vcenterKey") or "", x.get("vm")): x for x in vms}
-    mem = {k: m["memory"] for k, m in vm_metrics(db).items()}
+    if mem is None:
+        mem = {k: m["memory"] for k, m in vm_metrics(db, now).items()}
     picked, ram_after = rightsizing(findings, raw, mem)
     rows = [r for r in vm_items(db, now, picked, ram_after, raw, cost, prices, mem) if r["saving"] > 0 or not r["kind"].startswith("rightsize")]
     helps(rows, raw, shortages(db))
     by_sys: Dict[Any, Dict[str, Any]] = {}
     for r in rows:
         s = r["system"] or {}
-        g = by_sys.setdefault(s.get("id"), {"system": f"{s['code']} — {s['name']}" if s else "Chưa gán hệ thống",
+        g = by_sys.setdefault(s.get("id"), {"system": calc.system_label(r, "Chưa gán hệ thống"),
                                             "owner": s.get("ownerEmail"), "systemId": s.get("id"), "count": 0, "saving": 0})
         g["count"] += 1
         g["saving"] += r["saving"]

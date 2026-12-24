@@ -32,7 +32,7 @@ from ..shared.text import vn_num
 from ..timeutil import to_iso_utc, to_vn_date, to_vn_str, vn_to_utc
 from . import cut_effect, service as showback
 from .models import ReclaimItem as Item
-from .reclaim import KIND_LABELS, OBJECTS, report
+from .reclaim import CUT, KIND_LABELS, OBJECTS, report
 
 WAIT_DAYS, WAIT_PARTIAL_DAYS = 3, 7          # Vietnam days a change must hold; the longer one while a source is not readable
 EXIT_DAYS, EXIT_SLOW_DAYS = 7, 45            # no longer proposed for this long = dropped (files: a few scan cycles; vCPU: while measuring)
@@ -40,7 +40,6 @@ FRESH = dt.timedelta(hours=24)
 YEAR = dt.timedelta(days=365)
 MARK_KEY = "reclaim_track"
 WHOLE = ("decommission", "idle")
-CUT = {"rightsize": ("vcpu", "vcpu", "vCPU"), "rightsize_ram": ("ramGB", "ram_gb", "GB RAM")}      # kind → (VM field, price, unit)
 MIN_CUT = 1                                  # vCPU / GB
 TRACKED = (*WHOLE, *CUT, "snapshot", "empty_datastore", *FILE_KINDS)
 EVENT = {"deleted": "vm_removed", "off": "vm_powered_off", "cut": "vm_reconfigured"}
@@ -224,8 +223,8 @@ def track(db: Session, now: dt.datetime) -> Optional[Dict[str, int]]:
     cur = Now(db, now, keys)
     out = {"open": 0, "done": 0, "reverted": 0, "dropped": 0}
     today = to_vn_date(now)
-    rep = report(db, now=now)              # the slow reads come before any write: no row lock is held meanwhile
-    mem = {k: m["memory"] for k, m in vm_metrics(db, now).items()}
+    mem = {k: m["memory"] for k, m in vm_metrics(db, now).items()}      # the slow reads come before any write: no row lock is held meanwhile
+    rep = report(db, now=now, mem=mem)
     noticed: List[Item] = []
     held: Dict[tuple, Item] = {}           # open items kept, for the refresh below
     for it in db.query(Item).filter(Item.state == "open"):
@@ -259,7 +258,7 @@ def track(db: Session, now: dt.datetime) -> Optional[Dict[str, int]]:
     cut_effect.noticed(db, noticed)
     cut_effect.measure(db, db.query(Item).filter(Item.state == "done", Item.kind.in_(tuple(CUT)), Item.perf.isnot(None), Item.decided_at >= now - YEAR,
                                                  Item.vcenter_key.in_(list(cur.read_at))).all(),
-                       cur.vm, lambda it, v: float(v.get(CUT[it.kind][0]) or 0), mem, now)
+                       cur.vm, mem, now)
     db.flush()                             # closed / deleted rows leave the partial unique index before new ones enter
     prices = showback.prices(db, rep["year"])
     unit = {k: float(prices.get(p) or 0) for k, (_f, p, _u) in CUT.items()} | {"snapshot": float(prices["disk_gb"].get("") or 0)}

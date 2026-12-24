@@ -83,7 +83,9 @@ def plan_for_vm(db: Session, v: Dict[str, Any], found: List[Dict[str, Any]], mem
     findings = capacity.build_compliance_findings([], [v], data_access.get_effective_policy(db, get_settings()))
     picked, ram = reclaim.rightsizing(findings, {key: v}, {key: mem})
     prices = showback.prices(db, showback.fiscal_year(db))
-    cost = {key: {**x, "cost": calc.vm_cost(x, prices)} for x in showback.vm_inputs(db, [v])}
+    cost = {key: {**v, "cost": None}}
+    if any(kind != "rightsize" for kind, _f, _a in picked):       # only the VM reclaimed whole needs its systems, tier and backup
+        cost = {key: {**x, "cost": calc.vm_cost(x, prices)} for x in showback.vm_inputs(db, [v])}
     return plan.steps(v, reclaim.vm_items(db, now, picked, ram, {key: v}, cost, prices, {key: mem}), found, prices)
 
 
@@ -156,9 +158,8 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     for r in rep["vms"]:
         r.update(res["vms"][_key(r, "name")] if names[_key(r, "name")] == 1 else
                  {"groups": ["slow"] if r["level"] != "ok" else [], "causes": [], "cut": None, "unmeasured": ["nguyên nhân, vì vCenter có hai VM cùng tên"]})
-    shown = {_key(v) for v in (vms if osc is None else osc.filter_vms(db, vms))}
-    sb = showback.report(db, with_basis=False)
-    raw, cost = {_key(v): v for v in vms}, {_key(v): v for v in sb["vms"] if _key(v) in shown}
+    sb = showback.report(db, osc=osc, with_basis=False, vms=vms)
+    raw, cost = {_key(v): v for v in vms}, {_key(v): v for v in sb["vms"]}
     rows_of = reclaim.vm_items(db, now, res["picked"], res["ram"], raw, cost, sb["prices"], mem)
     reclaim.helps(rows_of, raw, service.shortages(db))
     items: Dict[Key, List[Dict[str, Any]]] = {}
@@ -166,11 +167,11 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
         items.setdefault(_key(it), []).append(it)
     for r in rep["vms"]:
         k = _key(r, "name")
-        r["system"], r["plan"] = _system(cost.get(k)), plan.steps(raw.get(k) or {}, items.get(k, []), r["causes"], sb["prices"]) if names[k] == 1 else None
+        r["system"], r["plan"] = calc.system_label(cost.get(k) or {}, None), plan.steps(raw.get(k) or {}, items.get(k, []), r["causes"], sb["prices"]) if names[k] == 1 else None
         r["helps"] = next((it["helps"] for it in items.get(k, []) if it.get("helps")), None)
-    rep["others"] = sorted(({"name": k[1], "vcenterKey": k[0], "ip": cost[k].get("ip"), "cluster": cost[k].get("cluster"), "system": _system(cost[k]),
+    rep["others"] = sorted(({"name": k[1], "vcenterKey": k[0], "ip": cost[k].get("ip"), "cluster": cost[k].get("cluster"), "system": calc.system_label(cost[k], None),
                              "plan": plan.steps(raw[k], got, [], sb["prices"])} for k, got in items.items() if k not in rows), key=lambda r: (-r["plan"]["saving"], r["name"]))
-    rep["held"] = [{**r, "system": _system(r)} for r in reclaim.held(vms, cost, res["picked"])]
+    rep["held"] = reclaim.held(vms, cost, res["picked"])
     rep["year"] = sb["year"]
     return rep
 
@@ -188,11 +189,6 @@ def plan_report(db: Session, osc=None) -> Dict[str, Any]:
             "summary": {"vms": len(rows), "relief": sum(r["slow"] or bool(r["helps"]) for r in rows), "off": sum(r["off"] for r in rows),
                         "saving": sum(r["saving"] for r in rows), "cost": sum(r["cost"] for r in rows), "held": len(rep["held"]),
                         "worse": sum(r["effect"]["level"] == "bad" for r in cuts)}}
-
-
-def _system(c: Optional[Dict[str, Any]]) -> Optional[str]:
-    s = (c or {}).get("system")
-    return f"{s['code']} — {s['name']}" if s else None
 
 
 def for_vm(db: Session, v: Dict[str, Any], vms: List[Dict[str, Any]], mem: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:

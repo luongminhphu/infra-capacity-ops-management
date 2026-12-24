@@ -3,14 +3,15 @@
   Tổng kết → 1 Kế hoạch từng VM → 2 Chưa xét giảm vCPU → 3 Trước / sau khi cắt"""
 from typing import Any, Dict
 
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_or_unknown_pill, now_str, short_date, stat_tiles_html, vn as _vn
+from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_or_unknown_pill, name_ip_cell, now_str, short_date, stat_tiles_html, vn as _vn
+from .showback.calc import system_label
 from .shared.levels import LEVEL_TEXT
 
 MAX_ROWS = 300
 
 
 def _vm(name: str, ip: Any, more: Any = None) -> str:
-    return f"<b>{esc(name)}</b><br><span class='small-note'>{esc(ip or 'không có IP')}{' · ' + esc(more) if more else ''}</span>"
+    return name_ip_cell(name, ' · '.join(filter(None, (ip or 'không có IP', more))))
 
 
 def _steps(r: Dict[str, Any]) -> str:
@@ -35,7 +36,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     rows = _table(["VM", "Hệ thống", "Các bước theo thứ tự", "Tiết kiệm (đ / tháng)", "Chi phí thêm (đ / tháng)"],
                   [[_vm(r["name"], r["ip"], r["cluster"]) + (f"<br>{level_or_unknown_pill(r['level'])}" if r["slow"] else ""), esc(r["system"] or "chưa gán"), _steps(r),
                     _vn(r["saving"]) if r["saving"] else "—", _vn(r["cost"]) if r["cost"] else "—"] for r in d["rows"][:MAX_ROWS]], (3, 4))
-    held = _table(["VM", "Hệ thống", "vCPU", "Lý do"], [[_vm(r["vm"], r["ip"], r["vcenterKey"]), esc(r["system"] or "chưa gán"), _vn(r["vcpu"]), esc(r["reason"])] for r in d["held"][:MAX_ROWS]], (2,))
+    held = _table(["VM", "Hệ thống", "vCPU", "Lý do"], [[_vm(r["vm"], r["ip"], r["vcenterKey"]), esc(system_label(r, "chưa gán")), _vn(r["vcpu"]), esc(r["reason"])] for r in d["held"][:MAX_ROWS]], (2,))
     cuts = _table(["VM", "Đã đổi", "Ngày", "Trước / sau"],
                   [[_vm(r["name"], r["ip"], r["vcenterKey"]), esc(r["evidence"] or ""), esc(short_date(r["doneAt"])),
                     (level_or_unknown_pill("bad") + " " if r["effect"]["level"] == "bad" else "") + esc(r["effect"]["text"])] for r in d["cuts"][:MAX_ROWS]])

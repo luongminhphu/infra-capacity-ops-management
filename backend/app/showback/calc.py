@@ -44,12 +44,16 @@ def _group(rows: List[Dict[str, Any]], key, label) -> List[Dict[str, Any]]:
     return out
 
 
+def system_label(r: Dict[str, Any], none: Any = NO_SYSTEM) -> Any:
+    """"MÃ — Tên" of the system of a VM row."""
+    return f"{r['system']['code']} — {r['system']['name']}" if r.get("system") else none
+
+
 def showback(vms: List[Dict[str, Any]], prices: Dict[str, Any]) -> Dict[str, Any]:
     rows = [{**v, "cost": vm_cost(v, prices)} for v in vms]
-    sys_label = lambda r: f"{r['system']['code']} — {r['system']['name']}" if r.get("system") else NO_SYSTEM  # noqa: E731
     total = {p: sum(r["cost"][p] for r in rows) for p in PARTS + ("total",)}
     return {"vms": sorted(rows, key=lambda r: (-r["cost"]["total"], r["vm"])),
-            "bySystem": _group(rows, lambda r: r["system"]["id"] if r.get("system") else None, sys_label),
+            "bySystem": _group(rows, lambda r: r["system"]["id"] if r.get("system") else None, system_label),
             "byDepartment": _group(rows, lambda r: (r.get("system") or {}).get("department") or NO_SYSTEM,
                                    lambda r: (r.get("system") or {}).get("department") or NO_SYSTEM),
             "byCluster": _group(rows, lambda r: (r.get("vcenterKey"), r.get("cluster")), lambda r: f"{r.get('cluster') or '—'} · {r.get('vcenterKey') or ''}"),

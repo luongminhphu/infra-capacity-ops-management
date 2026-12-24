@@ -1,11 +1,21 @@
 """Excel "Dọn rác hệ thống" — same rows as showback/reclaim.report (page Hệ thống & Owner → Dọn rác hệ thống)."""
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from openpyxl import Workbook
 
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .shared.text import vn_num
+from .showback.calc import system_label
 from .timeutil import parse_iso_to_vn_str
+
+
+def held_sheet(wb: Workbook, held: List[Dict[str, Any]]) -> None:
+    """showback/reclaim.held, also in the workbook Kế hoạch tối ưu VM."""
+    ws = wb.create_sheet("Chưa xét giảm vCPU")
+    row = _sheet_title(ws, "VM chưa xét giảm vCPU", "Mức CPU đo được có thể thấp hơn nhu cầu thật: xử lý lý do trước", 6)
+    _write_rows(ws, row, ["VM", "IP", "vCenter", "Hệ thống", "vCPU", "Lý do"],
+                [[r["vm"], r["ip"], r["vcenterKey"], system_label(r, ""), r["vcpu"], r["reason"]] for r in held])
+    _widths(ws, {"A": 30, "B": 16, "C": 12, "D": 30, "E": 8, "F": 70})
 
 
 def build_xlsx(d: Dict[str, Any]) -> bytes:
@@ -16,7 +26,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                        f"{d['total']['count']} đề xuất · {vn_num(d['total']['saving'])} đ / tháng theo đơn giá showback năm {d['year']}", 11)
     _write_rows(ws, row, ["Đề xuất", "Mã đối soát", "Đối tượng", "IP", "vCenter", "Hệ thống", "Owner", "Lý do", "vCPU sau", "Tiết kiệm / tháng (đ)", "Giúp giảm nghẽn"],
                 [[r["kindLabel"], r["code"], r["vm"], r["ip"], r["vcenterKey"],
-                  f"{r['system']['code']} — {r['system']['name']}" if r["system"] else "hạ tầng" if r.get("object") else "", (r["system"] or {}).get("ownerEmail"),
+                  system_label(r, "hạ tầng" if r.get("object") else ""), (r["system"] or {}).get("ownerEmail"),
                   r["reason"], r["vcpuAfter"], r["saving"], r.get("helps")] for r in d["items"]])
     _widths(ws, {"A": 22, "B": 12, "C": 28, "D": 16, "E": 10, "F": 30, "G": 28, "H": 50, "I": 9, "J": 18, "K": 44})
     ws2 = wb.create_sheet("Theo hệ thống")
@@ -24,11 +34,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _write_rows(ws2, r2, ["Hệ thống", "Owner", "Số đề xuất", "Tiết kiệm / tháng (đ)"],
                 [[g["system"], g["owner"], g["count"], g["saving"]] for g in d["bySystem"]])
     _widths(ws2, {"A": 36, "B": 30, "C": 12, "D": 20})
-    ws4 = wb.create_sheet("Chưa xét giảm vCPU")
-    r4 = _sheet_title(ws4, "VM chưa xét giảm vCPU", "Mức CPU đo được có thể thấp hơn nhu cầu thật: xử lý lý do trước", 6)
-    _write_rows(ws4, r4, ["VM", "IP", "vCenter", "Hệ thống", "vCPU", "Lý do"],
-                [[r["vm"], r["ip"], r["vcenterKey"], f"{r['system']['code']} — {r['system']['name']}" if r["system"] else "", r["vcpu"], r["reason"]] for r in d["held"]])
-    _widths(ws4, {"A": 30, "B": 16, "C": 12, "D": 30, "E": 8, "F": 70})
+    held_sheet(wb, d["held"])
     c = d["cleaned"]
     ws3 = wb.create_sheet("Đã dọn")
     y = c["year"]

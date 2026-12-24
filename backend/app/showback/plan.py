@@ -38,7 +38,7 @@ def steps(v: Dict[str, Any], items: List[Dict[str, Any]], causes: List[Dict[str,
         elif more:
             add("ram", f"Tăng RAM {ram:g} → {more} GB, sau khi owner xác nhận", True, cost=(more - ram) * float(prices.get("ram_gb") or 0))
         if (why.get("numa") or {}).get("strength") == "strong" and "rightsize" not in by:
-            add("numa", why["numa"]["action"].rstrip(".").removesuffix(", cần tắt VM"), True)
+            add("numa", why["numa"]["step"], True)
     note = f"Chưa xét giảm vCPU: {v['cpuHold']}. Xử lý xong, ICO xét lại sau 7 ngày." if v.get("cpuHold") and not whole else ""
     if not out and not note:
         return None

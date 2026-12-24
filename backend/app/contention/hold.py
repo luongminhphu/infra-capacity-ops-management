@@ -26,7 +26,6 @@ from .models import ContentionState
 
 DAYS = 7
 LIMIT, RAM = 1, 2
-LIMITED_PCT = 1.0
 LIMIT_DAYS = 2
 SLOW_SHARE, SLOW_MIN = 0.25, 3
 
@@ -40,7 +39,7 @@ def now_held(db: Session, vcenter_key: str, extras: Dict[str, Any]) -> Dict[str,
     for p in (extras.get("perf") or {}).get("vms") or []:
         polls = was.get(p["vm"], p)
         squeezed = any((p.get(k) or 0) > 0 and (polls.get(n) or 0) + 1 >= R.SUSTAINED for k, n in (("balloonMB", "balloonPolls"), ("swappedMB", "swapPolls")))
-        mark = LIMIT * ((p.get("limitedPct") or 0) >= LIMITED_PCT) | RAM * squeezed
+        mark = LIMIT * ((p.get("limitedPct") or 0) >= R.LIMITED[0]) | RAM * squeezed
         if mark:
             out[vm_key(p)] = mark
     return out

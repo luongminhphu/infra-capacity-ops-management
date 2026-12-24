@@ -1,6 +1,6 @@
 """Vì sao VM chậm (pure, tested): the measured figures and configuration of one VM → its causes, the surest first.
 
-  causes(c) → [{key, label, strength: strong | possible, evidence, action, link?, vcpuAfter?, ramAfter?, limited?}]
+  causes(c) → [{key, label, strength: strong | possible, evidence, action, link?, vcpuAfter?, ramAfter?, limited?, step?}]
 c = {row: contention row of the VM, level included · vm: inventory row · facts, hostFacts: vcenter/config_facts.py · host: contention row of
 its host · lun: [device ms, kernel ms] of its main datastore seen from that host · snapshot: {days, count, sizeGB} · mem: Zabbix memory
 or None when it cannot be trusted for this VM · hotDays, readyP95 (contention/usage.py, metrics) · cut: vCPU after the proposal of Dọn rác hệ thống · cuts:
@@ -17,7 +17,6 @@ from . import rules as R
 LABELS = {"cpu_limit": "CPU limit giữ lại", "too_many_vcpu": "Quá nhiều vCPU", "host_cpu": "Chờ CPU của host", "few_vcpu": "Thiếu vCPU",
           "ram": "Thiếu RAM", "storage": "Storage chậm", "snapshot": "Snapshot", "net_drop": "Mạng rớt gói",
           "numa": "Vượt một NUMA node", "change": "Vừa có thay đổi"}
-LIMITED = (1.0, 5.0)        # % of time held back by a limit: possible, strong
 HOST_CPU_HIGH = 80.0
 HOT_DAYS = 5
 GUEST_RAM_HIGH = 90.0
@@ -49,8 +48,8 @@ def _cpu(c: Dict[str, Any], out) -> None:
     row, vm, facts, host = c.get("row") or {}, c.get("vm") or {}, c.get("facts") or {}, c.get("host") or {}
     ready, costop, held = row.get("readyPct") or 0.0, row.get("costopPct") or 0.0, row.get("limitedPct")
     limit, vcpu, cpu_days = facts.get("cpuLimitMhz"), int(vm.get("vcpu") or row.get("vcpu") or 0), vm.get("cpuDays")
-    if (held or 0) >= LIMITED[0]:
-        out("cpu_limit", held >= LIMITED[1], f"Bị limit giữ lại {vn_num(held, 1)} % thời gian"
+    if (held or 0) >= R.LIMITED[0]:
+        out("cpu_limit", held >= R.LIMITED[1], f"Bị limit giữ lại {vn_num(held, 1)} % thời gian"
             + (f", limit của VM {vn_num(limit, 0)} MHz" if limit is not None else ""),
             "Gỡ hoặc nâng CPU limit của VM." if limit is not None else "VM không đặt limit: kiểm tra CPU limit của resource pool hoặc vApp chứa VM.")
     elif held is None and limit is not None:
@@ -78,7 +77,7 @@ def _cpu(c: Dict[str, Any], out) -> None:
              "CPU host chưa cao: kiểm tra shares / limit của resource pool và vCPU thừa trên host") + (f": {cuts}." if cuts else "."))
     p95 = c.get("readyP95")
     if ((c.get("hotDays") or 0) >= HOT_DAYS and (cpu_days or 0) >= RIGHT_CPU_MIN_DAYS and p95 is not None and p95 < R.READY[0]
-            and held is not None and held < LIMITED[0]):
+            and held is not None and held < R.LIMITED[0]):
         after = more_vcpu(vcpu, vm.get("cpuBusyPct"))
         if after:
             node = (c.get("hostFacts") or {}).get("numaCores")
@@ -141,8 +140,9 @@ def causes(c: Dict[str, Any]) -> List[Dict[str, Any]]:
     if node and vcpu > node:
         blind = bool(facts.get("cpuHotAdd")) and (facts.get("hwVersion") or 99) < 20 and vcpu > VNUMA_MIN_VCPU
         if blind or slow:
+            step = ("Tắt CPU hot-add" if blind else "Xem lại số vCPU") + f" hoặc đưa VM về tối đa {node} vCPU"
             out("numa", blind, f"{vcpu} vCPU, một NUMA node của host có {node} core" + ("; CPU hot-add đang bật nên HĐH không thấy NUMA" if blind else ""),
-                ("Tắt CPU hot-add" if blind else "Xem lại số vCPU") + f" hoặc đưa VM về tối đa {node} vCPU, cần tắt VM.")
+                step + ", cần tắt VM.", step=step)
     if slow:
         snap = c.get("snapshot") or {}
         old = (snap.get("days") or 0) > SNAPSHOT_DAYS

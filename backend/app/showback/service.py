@@ -104,12 +104,13 @@ def basis(db: Session, year: int, used: Dict[str, float]) -> Dict[str, Any]:
 
 
 def report(db: Session, year: Optional[int] = None, system_ids: Optional[Iterable[int]] = None, with_basis: bool = True,
-           osc=None) -> Dict[str, Any]:
+           osc=None, vms: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     """Showback of `year` prices. system_ids: only the VMs of these systems (Owner portal); osc: the app's owner filter
-    (scope.OwnerScope). The suggested unit prices (basis) always divide the whole infrastructure cost by everything used."""
+    (scope.OwnerScope). The suggested unit prices (basis) always divide the whole infrastructure cost by everything used.
+    vms: the inventory rows of every VM when the caller already has them."""
     year = year or fiscal_year(db)
     pr = prices(db, year)
-    vms = vm_inputs(db)
+    vms = vm_inputs(db, vms)
     used = {k: round(sum(v[k] for v in vms if v["poweredOn"] or k == "diskGB"), 1) for k in ("vcpu", "ramGB", "diskGB")}
     if system_ids is not None:
         ids = set(system_ids)
