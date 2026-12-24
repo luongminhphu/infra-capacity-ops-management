@@ -239,7 +239,8 @@ function itsmVmBlock(r, ln, i) {
   const rest = r.fields.map(f => f.key).filter(k => !ITSM_MAIN_FIELDS.includes(k));
   return `<fieldset class="itsm-rv-vm" data-item-id="${i}"><legend>VM ${i + 1}</legend>
     <div class="itsm-rv-grid">${ITSM_MAIN_FIELDS.map(field).join('')}</div>
-    <details><summary>Thông tin khác</summary><div class="itsm-rv-grid">${rest.map(field).join('')}</div></details></fieldset>`;
+    <details><summary>Thông tin khác</summary><div class="itsm-rv-grid">${rest.map(field).join('')}</div></details>
+    ${i ? '<button class="btn btn-ghost btn-sm" type="button" data-itsm-delline>Bỏ VM này</button>' : ''}</fieldset>`;
 }
 
 /* Which boxes are required follows the chosen kind. */
@@ -269,8 +270,15 @@ function itsmReviewDialog(r) {
   itsmKindRules(form);
   $('#itsmKind').onchange = () => itsmKindRules(form);
   body.onclick = (e) => {
+    const box = $('#itsmVms'), del = e.target.closest('[data-itsm-delline]');
+    if (del) {
+      const row = del.closest('fieldset'), prev = row.previousElementSibling;
+      row.remove();
+      [...box.children].forEach((f, i) => { f.dataset.itemId = i; f.querySelector('legend').textContent = `VM ${i + 1}`; });
+      prev.querySelector('input').focus();
+      return;
+    }
     if (!e.target.closest('[data-itsm-addline]')) return;
-    const box = $('#itsmVms');
     box.insertAdjacentHTML('beforeend', itsmVmBlock(r, {}, box.children.length));
     itsmKindRules(form);
     box.lastElementChild.querySelector('input').focus();

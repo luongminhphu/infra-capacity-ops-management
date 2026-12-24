@@ -13,3 +13,8 @@
 - C-09 [Major] Gõ tay "1.200.000,00" thành 120 triệu → nhóm cuối sau dấu phải đủ 3 chữ số, không thì ô báo lỗi và form không lưu; "-5" báo không hợp lệ.
 - C-10 [Major] Điện thoại: focus rơi ra sau khung chi tiết đang mở → về nút quay lại trong khung; vùng dự phòng không vẽ vòng focus.
 - C-11 [Minor] Dán "1.200.000 VNĐ" → đọc được. C-12 [Minor] Nút trùng selector ở nhiều dòng → chỉ giữ focus theo selector duy nhất. C-13 [Minor] Hành vi trình duyệt chỉ thử tay bằng Playwright (repo không có test trình duyệt).
+## Gate 2 UI9-5 (PASS WITH CONCERNS, 0 Blocker / 1 Major / 3 Minor)
+- C-22 [Major] Lịch sử mô phỏng còn trong tab sau khi đăng xuất: Accepted → xoá khi về màn hình đăng nhập (đăng xuất, hết phiên).
+- C-23 [Minor] "Thêm VM" bấm nhầm làm kẹt duyệt phiếu: Accepted → nút "Bỏ VM này".
+- C-24 [Minor] "đặt hàng trước Ngay" ở câu kết luận và PDF: Accepted → `planning.order_text`.
+- C-25 [Minor] Hai pod cùng nạp quy tắc license lần đầu trên DB trống có thể chèn đôi: Deferred, có từ trước, chỉ xảy ra ở lần cài đầu.
