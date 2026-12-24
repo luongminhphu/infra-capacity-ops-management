@@ -11,6 +11,7 @@ SCOPES = {"esxi": "ESXi", "firmware": "Firmware Dell", "both": "ESXi và firmwar
 STATUS = {"active": "Đang thực hiện", "closed": "Đã đóng"}
 STATE = {"done": "Đã xong", "pending": "Đang chờ", "unconfirmed": "Chưa xác nhận", "skipped": "Bỏ qua", "failed": "Lỗi"}
 STATE_LEVEL = {"done": "ok", "unconfirmed": "warn", "failed": "bad"}
+OVERDUE = "Quá giờ, chưa xong"
 KPI = (("total", "Tổng host"), ("done", "Đã xong"), ("pending", "Đang chờ"), ("unconfirmed", "Chưa xác nhận"), ("skipped", "Bỏ qua"), ("failed", "Lỗi"))
 NOTE = "ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi."
 
@@ -32,7 +33,7 @@ def host_rows(d: Dict[str, Any]) -> List[Dict[str, Any]]:
              "vcenter": i["vcenterKey"], "cluster": i.get("cluster") or "Host đơn lẻ", "host": i.get("currentHost") or i["host"],
              "reasons": "; ".join(r.get("text") or "" for r in i["reasons"]), "esxi": ((i["target"].get("esxi") or {}).get("build") or ""),
              "firmware": "; ".join(f"{f['component']} → {f['target']}" for f in i["target"].get("firmware") or []),
-             "target": target_text(i["target"]), "state": i["state"], "stateText": STATE.get(i["state"], i["state"]),
+             "target": target_text(i["target"]), "state": i["state"], "stateText": OVERDUE if i["overdue"] else STATE.get(i["state"], i["state"]),
              "stateReasons": "; ".join(i.get("stateReasons") or []), "note": i.get("note") or ""} for i in d["items"]]
 
 
@@ -67,7 +68,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     <div class="small-note">{esc(NOTE)}</div>
   </div></div>
   <div class="section"><div class="section-title">Tiến độ</div>{kpi}</div>
-  <div class="section"><div class="section-title">Runbook</div><ol class="ro-runbook">{runbook}</ol></div>
+  <div class="section"><div class="section-title">Các bước thực hiện</div><ol class="ro-runbook">{runbook}</ol></div>
   {waves}
 </body></html>"""
 

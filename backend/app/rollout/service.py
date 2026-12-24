@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..collectors.locks import SourceBusy, source_lock
 from ..shared.identity import usable_serial
+from ..shared.levels import LEVEL_RANK
 from ..timeutil import iso_tree
 from ..vlcm import service as vlcm_service
 from . import calc
@@ -60,7 +61,7 @@ class Inputs:
         from ..spend.fiscal import today_vn
         from ..correlation.models import NetIface
         st, keys = get_settings(), _vc_keys()
-        self.today, self.ome_hours, self.keys = today_vn(now), st.ome_inventory_hours, keys
+        self.now, self.today, self.ome_hours, self.keys = now, today_vn(now), st.ome_inventory_hours, keys
         self.vlcm = vlcm_service.rows(db, keys, now)
         self.hosts, self.vms, _ = data_access.get_latest_combined(db, keys, include_import=False)
         self.health, self.datastores, self.policy, self.vmsa, self.eogs, self.vsan = {}, {}, None, [], [], set()
@@ -184,7 +185,7 @@ def parse_params(raw: Any, scope: Any) -> Tuple[str, Dict[str, Any]]:
     line = str(p.get("esxiTargetLine") or "").strip()[:16] or None
     return scope, {"startDate": start.isoformat(), "weekdays": sorted(set(days)), "startTime": _hm(p.get("startTime"), "Giờ bắt đầu"),
                    "endTime": _hm(p.get("endTime"), "Giờ kết thúc"), **nums, "pilot": bool(p.get("pilot", DEFAULTS["pilot"])),
-                   "esxiTargetLine": line, "parallel": par}
+                   "esxiTargetLine": line, "parallel": par, "skipTaken": bool(p.get("skipTaken"))}
 
 
 # ---------------------------------------------------------------- preview / create
@@ -207,9 +208,16 @@ def _cell_capacity(inp: Inputs, cells: Dict[Tuple[str, dt.datetime], List[Dict[s
     return {ck: calc.wave_capacity(hs, *inp.scope(hs[0]["vcenterKey"]), inp.health, inp.policy) for ck, hs in cells.items()}
 
 
+def _taken(db: Session, hosts: List[str]) -> Dict[Tuple[Any, str], int]:
+    """(vCenter, host) → active plan it is still waiting in."""
+    from ..cmdb.registry import chunks
+    return {(vc, h): pid for part in chunks(sorted(set(hosts)))
+            for vc, h, pid in db.query(RolloutItem.vcenter_key, RolloutItem.host, RolloutItem.plan_id).join(RolloutPlan, RolloutPlan.id == RolloutItem.plan_id)
+            .filter(RolloutPlan.status == "active", RolloutItem.state == "planned", RolloutItem.host.in_(part))}
+
+
 def _build(db: Session, scope: str, params: Dict[str, Any], now: dt.datetime) -> Dict[str, Any]:
     """The whole plan without saving: public dict + `flat` rows for the items."""
-    from ..cmdb.registry import chunks
     from ..events.models import MaintWindow
     inp = Inputs(db, now)
     line = params.get("esxiTargetLine") or inp.default_line()
@@ -220,6 +228,10 @@ def _build(db: Session, scope: str, params: Dict[str, Any], now: dt.datetime) ->
         if n["reasons"]:
             needs[(h["vcenterKey"], h["host"])] = n
             work.append(h)
+    taken = _taken(db, [h["host"] for h in work])
+    excluded = len(inp.hosts) - len(work)
+    if params["skipTaken"]:
+        work = [h for h in work if (h["vcenterKey"], h["host"]) not in taken]
     impact = _impact(db, inp, work)
     by_group: Dict[Tuple[Any, str], List[Dict[str, Any]]] = defaultdict(list)
     for h in calc.order_hosts(work, impact):
@@ -258,11 +270,8 @@ def _build(db: Session, scope: str, params: Dict[str, Any], now: dt.datetime) ->
         waves.append({"wave": w, "night": its[0]["night"], "items": its,
                       "capacity": [{"group": k, "startsAt": at, "hosts": [h["host"] for h in cells[(k, at)]], "reasons": cap[(k, at)]} for k, at in sorted(wave_cells[w])],
                       "notes": [f"Đêm này trùng cửa sổ bảo trì toàn bộ: {x.title}." for x in all_wins if x.starts_at < hi and x.ends_at > lo]})
-    taken = {(vc, h): pid for part in chunks(sorted({f["host"] for f in flat}))
-             for vc, h, pid in db.query(RolloutItem.vcenter_key, RolloutItem.host, RolloutItem.plan_id).join(RolloutPlan, RolloutPlan.id == RolloutItem.plan_id)
-                                 .filter(RolloutPlan.status == "active", RolloutItem.state == "planned", RolloutItem.host.in_(part))}
     conflicts = [{"vcenterKey": f["vcenterKey"], "host": f["host"], "planId": taken[(f["vcenterKey"], f["host"])]} for f in flat if (f["vcenterKey"], f["host"]) in taken]
-    return {"scope": scope, "params": params, "groups": groups, "waves": waves, "excluded": len(inp.hosts) - len(work), "flat": flat, "conflicts": conflicts,
+    return {"scope": scope, "params": params, "groups": groups, "waves": waves, "excluded": excluded, "skippedTaken": sum(1 for k in needs if k in taken) if params["skipTaken"] else 0, "flat": flat, "conflicts": conflicts,
             "totals": {"hosts": len(flat), "groups": len(groups), "waves": len(waves)}, "keys": inp.keys, "vlcmStale": stale}
 
 
@@ -322,7 +331,8 @@ def _item_view(it: RolloutItem, plan: RolloutPlan, inp: Optional[Inputs], params
     return {"id": it.id, "vcenterKey": it.vcenter_key, "host": it.host, "cluster": it.cluster, "serviceTag": it.service_tag,
             "wave": it.wave, "startsAt": it.starts_at, "endsAt": it.ends_at, "target": target, "reasons": json.loads(it.reasons),
             "targetText": calc.target_text(target), "manualState": it.state, "note": it.note, "maintWindowId": it.maint_window_id, "currentHost": host["host"] if host else None,
-            "state": status["state"], "stateReasons": status["reasons"], "newReasons": calc.new_reasons(target, needs),
+            "state": status["state"], "stateReasons": status["reasons"],
+            "overdue": bool(plan.status == "active" and status["state"] == "pending" and it.ends_at < inp.now), "newReasons": calc.new_reasons(target, needs),
             "fwMeasuredAt": max(measured, default=None), "group": f"{it.vcenter_key}|{it.cluster or 'host:' + it.host}", "_host": host}
 
 
@@ -334,7 +344,7 @@ def _progress(views: List[Dict[str, Any]]) -> Dict[str, int]:
     p = {k: 0 for k in ("done", "pending", "unconfirmed", "skipped", "failed")}
     for v in views:
         p[v["state"]] += 1
-    return {**p, "total": len(views)}
+    return {**p, "total": len(views), "overdue": sum(1 for v in views if v["overdue"])}      # overdue is part of pending
 
 
 def _plan_out(plan: RolloutPlan) -> Dict[str, Any]:
@@ -350,13 +360,33 @@ def listing(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     for it in db.query(RolloutItem).filter(RolloutItem.plan_id.in_([p.id for p in plans])):
         by_plan[it.plan_id].append(it)
     active = [i for p in plans if p.status == "active" for i in by_plan[p.id]]
-    inp = _inputs_for(db, now or dt.datetime.utcnow(), active, light=True) if active else None
+    inp = _inputs_for(db, now or dt.datetime.utcnow(), active, light=False) if active else None
     out = []
     for p in plans:
         base = _plan_out(p)
-        out.append({**base, "progress": _progress([_item_view(i, p, inp, base["params"], needs_now=False) for i in by_plan[p.id]]),
+        views = [_item_view(i, p, inp, base["params"], needs_now=False) for i in by_plan[p.id]]
+        out.append({**base, "progress": _progress(views), "risk": _risk(inp, views) if p.status == "active" else None,
                     "firstAt": min((i.starts_at for i in by_plan[p.id]), default=None), "lastAt": max((i.ends_at for i in by_plan[p.id]), default=None)})
     return iso_tree({"items": out})
+
+
+def _waiting_capacity(inp: Inputs, views: List[Dict[str, Any]]) -> Dict[Tuple[str, dt.datetime], List[Dict[str, str]]]:
+    """Capacity reasons of the (group, start) cells still to be done. Takes the private `_host` off the views."""
+    cells: Dict[Tuple[str, dt.datetime], List[Dict[str, Any]]] = defaultdict(list)
+    for v in views:
+        host = v.pop("_host")
+        if host and v["state"] in ("pending", "unconfirmed"):
+            cells[(v["group"], v["startsAt"])].append(host)
+    return _cell_capacity(inp, cells)
+
+
+def _risk(inp: Inputs, views: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Worst bad / crit capacity reason of the waves still to come (soonest first among equals)."""
+    ahead = [v for v in views if not v["overdue"]]
+    wave = {(v["group"], v["startsAt"]): v["wave"] for v in ahead}
+    found = [{"wave": wave[k], "startsAt": k[1], "level": r["level"], "text": r["text"]}
+             for k, rs in _waiting_capacity(inp, ahead).items() for r in rs if r["level"] in ("bad", "crit")]
+    return min(found, key=lambda r: (LEVEL_RANK[r["level"]], r["startsAt"]), default=None)
 
 
 def _plan_or_404(db: Session, plan_id: int) -> RolloutPlan:
@@ -375,12 +405,12 @@ def detail(db: Session, plan_id: int, now: Optional[dt.datetime] = None, with_no
     active = plan.status == "active"
     inp, params = _inputs_for(db, now, rows, light=not active), json.loads(plan.params)
     views = [_item_view(i, plan, inp, params) for i in rows]
-    cells: Dict[Tuple[str, dt.datetime], List[Dict[str, Any]]] = defaultdict(list)
-    for v in views:
-        host = v.pop("_host")
-        if active and host and v["state"] in ("pending", "unconfirmed"):
-            cells[(v["group"], v["startsAt"])].append(host)
-    cap = _cell_capacity(inp, cells)
+    if active:
+        cap = _waiting_capacity(inp, views)
+    else:
+        cap = {}
+        for v in views:
+            v.pop("_host")
     live = {i for (i,) in db.query(MaintWindow.id).filter(MaintWindow.id.in_([v["maintWindowId"] for v in views if v["maintWindowId"]] or [0]))}
     for v in views:
         v["capacity"] = cap.get((v["group"], v["startsAt"]), [])
@@ -439,14 +469,14 @@ def _mark(db: Session, user, item_id: int, state: Any, note: Any, now: dt.dateti
     db.commit()
 
 
-def open_windows(db: Session, user, plan_id: int, wave: int, now: Optional[dt.datetime] = None) -> Dict[str, int]:
+def open_windows(db: Session, user, plan_id: int, wave: int, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     """One maintenance window per planned host of the wave that has none (idempotent through maint_window_id); hosts whose slot is
     over or that are already done get none."""
     with _locked("rollout-windows", str(plan_id), "Đang mở cửa sổ cho kế hoạch này, thử lại sau."):
         return _open_windows(db, user, plan_id, wave, now or dt.datetime.utcnow())
 
 
-def _open_windows(db: Session, user, plan_id: int, wave: int, now: dt.datetime) -> Dict[str, int]:
+def _open_windows(db: Session, user, plan_id: int, wave: int, now: dt.datetime) -> Dict[str, Any]:
     from ..events import sla
     from ..events.models import MaintWindow
     plan = _plan_or_404(db, plan_id)
@@ -457,7 +487,7 @@ def _open_windows(db: Session, user, plan_id: int, wave: int, now: dt.datetime) 
         raise HTTPException(404, "Không có host nào ở đợt này.")
     live = {i for (i,) in db.query(MaintWindow.id).filter(MaintWindow.id.in_([i.maint_window_id for i in items if i.maint_window_id] or [0]))}
     todo = [i for i in items if i.maint_window_id not in live]
-    out = {"created": 0, "existing": len(items) - len(todo), "noCi": 0, "skippedPast": 0, "skippedDone": 0}
+    out = {"created": 0, "existing": len(items) - len(todo), "noCi": 0, "skippedPast": 0, "skippedDone": 0, "ids": []}      # ids: the windows just made, for "Hoàn tác"
     future = [i for i in todo if i.ends_at > now]
     out["skippedPast"] = len(todo) - len(future)
     if future:
@@ -478,6 +508,7 @@ def _open_windows(db: Session, user, plan_id: int, wave: int, now: dt.datetime) 
         i.maint_window_id = w.id
         db.commit()
         out["created"] += 1
+        out["ids"].append(w.id)
     return out
 
 

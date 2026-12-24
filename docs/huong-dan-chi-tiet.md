@@ -1519,6 +1519,10 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   cứng, lệch cấu hình, đối soát, Sophos…), VM đang bật chưa có backup, sự cố mở, phát hiện đối soát, SLA tháng này. Hiện trong hộp thoại
   hệ thống, ở cổng Owner khi chọn một hệ thống (`/api/owner/systems/{id}/profile`, chỉ hệ thống của mình) và trong công cụ `he_thong`
   của Hỏi ICO.
+**Khai một cửa sổ bảo trì**: (1) đặt tên, chọn phạm vi và đối tượng; (2) chọn giờ bắt đầu, kết thúc (lặp lại nếu cần) rồi *Lưu* — cửa sổ lẻ có *Hoàn tác*;
+(3) xem dòng đang chạy / sắp tới ở đầu bảng; việc tương tự lần sau bấm *Nhân bản*.
+**Xem SLA tháng**: (1) chọn tháng (giữ trên địa chỉ trang); (2) đọc kết luận và các dòng đầu bảng (thấp nhất so mục tiêu đứng trước); (3) *Xuất danh sách* để gửi.
+
 - **Cửa sổ bảo trì** (Sự cố & thay đổi → Cửa sổ bảo trì; khai / xoá: admin hoặc quản trị Hệ thống & Owner): phạm vi toàn bộ, một hệ
   thống (VM + hạ tầng bên dưới) hoặc một đối tượng (host / máy chủ / datastore và những gì chạy trên nó), tối đa 14 ngày. Trong cửa sổ,
   cảnh báo của đối tượng trong phạm vi được giữ nguyên — không gửi cảnh báo mới, không báo “Đã hết” giả; sự cố vẫn ghi lại.
@@ -2040,6 +2044,8 @@ Mở một sự cố là thấy hai khối, tính bằng luật từ dữ liệu
 
 Menu **Vận hành → Sự cố & thay đổi → Nhật ký thay đổi** (`#/incidents/changes`).
 
+**Tra một thay đổi**: (1) chọn khoảng thời gian, loại, người hoặc gõ tên đối tượng; (2) bấm một dòng, xem có sự cố trong 24 giờ sau không; (3) *Xuất danh sách* khi cần gửi.
+
 - **Nguồn**: event vCenter đọc cùng lượt đồng bộ, **chỉ đọc** (`eventManager.QueryEvents`).
   - Mỗi vCenter giữ một con trỏ; lần đầu đọc lùi 24 giờ.
   - Một lần đọc trả đủ 1.000 event thì cửa sổ được chia đôi và đọc lại.
@@ -2309,6 +2315,9 @@ API: `GET /api/baseline`, `PUT /api/baseline/rules/{rule}`, `POST /api/baseline/
 ### Kế hoạch nâng cấp theo đợt (N2)
 
 Menu **Vận hành → Sự cố & thay đổi → Kế hoạch nâng cấp** (`#/incidents/rollout`, chi tiết `?id=N`). **ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi** (không chạy vLCM, không OME update job, không maintenance mode). Chỉ đọc dữ liệu đã đồng bộ; không áp bộ lọc owner.
+
+**Làm một đợt**: (1) *Lập kế hoạch* → *Xem trước* (host trùng kế hoạch khác: *Bỏ các host trùng và tính lại*) → *Lưu*; (2) trước đêm của đợt bấm *Mở cửa sổ bảo trì*
+(hỏi lại, có *Hoàn tác*); (3) làm xong đánh dấu host lỗi / bỏ qua; ICO tự xác nhận host đã đạt ở lần đồng bộ sau. Đợt đã qua giờ mà host chưa đạt hiện *Quá giờ, chưa xong*.
 
 **Lập kế hoạch** (admin): chọn phạm vi *ESXi*, *Firmware Dell* hoặc cả hai, ngày bắt đầu, các thứ trong tuần (theo ngày bắt đầu đêm, giờ Việt Nam), giờ bắt đầu / kết thúc (kết thúc ≤ bắt đầu = sang ngày hôm sau), phút mỗi host (mặc định 90), tối đa host mỗi đêm (mặc định 4) và *Thí điểm*. Bấm *Xem trước* rồi *Lưu kế hoạch*.
 - **Host cần nâng cấp**: host ESXi của vCenter VMware có VMSA chưa vá, dòng ESXi hết hỗ trợ (EoGS mức CẢNH BÁO / VƯỢT NGƯỠNG; chọn *Dòng ESXi đích*) hoặc linh kiện Dell cũ hơn baseline OME (ghép theo service tag), hoặc lệch image vLCM của cluster. Host không cần nâng cấp bị loại và được đếm.

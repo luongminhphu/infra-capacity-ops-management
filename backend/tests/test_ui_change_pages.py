@@ -45,4 +45,5 @@ def test_change_summary():
 const uiNumber = String;
 const c = (kindLabel, user, object, ip, followedByIncident) => ({ kindLabel, user, object, ip, followedByIncident });
 console.log(JSON.stringify(chgSummary([c('Bật VM', 'a', 'vm-1', '10.0.0.1', true), c('Bật VM', 'a', 'vm-1', '10.0.0.1'), c('Tắt VM', 'b', 'vm-2')], false)));"""
-    assert _run(code) == {"bad": 1, "text": "3 thay đổi, 1 có sự cố trong 24 giờ sau; nhiều nhất: Bật VM (2), người a (2), đối tượng vm-1 (10.0.0.1) 2 lần."}
+    assert _run(code) == {"bad": 1, "text": "3 thay đổi, 1 có sự cố trong 24 giờ sau; nhiều nhất: Bật VM (2).",
+                           "points": ["Người thao tác nhiều nhất: a (2)", "Đối tượng đổi nhiều nhất: vm-1 (10.0.0.1), 2 lần"]}

@@ -5,6 +5,7 @@ servers / datastores under them, owners/profile.related_cis), minus the maintena
 period. Availability = 1 − downtime / period. Target by criticality (TARGETS). Pure interval maths in `availability`.
 """
 import datetime as dt
+import json
 import uuid
 from collections import defaultdict
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
@@ -144,8 +145,9 @@ def list_windows(db: Session, days: int = 60) -> List[Dict[str, Any]]:
     ci_ids = {w.scope_id for w in rows if w.scope == "ci"}
     for i, code, name in db.query(System.id, System.code, System.name).filter(System.id.in_(sys_ids or {-1})):
         names[("system", i)] = f"{code} — {name}"
-    for i, typ, name in db.query(Ci.id, Ci.type, Ci.name).filter(Ci.id.in_(ci_ids or {-1})):
-        names[("ci", i)] = name
+    for i, typ, name, attrs in db.query(Ci.id, Ci.type, Ci.name, Ci.attrs).filter(Ci.id.in_(ci_ids or {-1})):
+        ome = json.loads(attrs or "{}").get("omeName") if typ == "physical_server" else None      # the CI name is the service tag
+        names[("ci", i)] = f"{ome} ({name})" if ome else name
     linked = _rollout_windows(db, [w.id for w in rows])
     return [window_out(w, names, now, linked) for w in sorted(rows, key=lambda w: w.starts_at, reverse=True)]
 
