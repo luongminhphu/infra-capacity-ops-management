@@ -2324,3 +2324,11 @@ button.sim-log-item .wi-time{display:block;}
 @media (max-width:639px){body:has(.hm-split.hm-open) .hm-toast{top:calc(env(safe-area-inset-top) + 64px);bottom:auto;}}      /* the open sheet's action bar owns the bottom */
 /* UI9-R2 P2 */
 @media (min-width:640px){.topbar-scope #filterHost{max-width:280px;}}      /* host names differ in their last digit */
+
+/* UI9-R2 P5 */
+.plan-stale > :not(.plan-stale-note){opacity:.55;}
+#itsmMount .panel-sub + .kpi-strip{margin-top:var(--space-3);}
+#viewLicensing .table-scroll ~ .panel-head{margin-top:var(--space-5);}
+details.lic-editor > summary{cursor:pointer;}
+details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
+@media (max-width:599px){#itsmPvTable td[colspan]{display:block;text-align:left;} #itsmMount .table-stack td select{min-width:0;width:100%;flex:1;}}

@@ -1,6 +1,19 @@
 /* Quy hoạch tài nguyên: on-screen result and "Tạo Capex từ quy hoạch"; moved out of home.js (audit FE-35). */
 
 /* ---------------------------------------------------------------- Quy hoạch tài nguyên: kết quả trên màn hình */
+/* A result belongs to the assumptions it was computed from: once a box differs, dim it and lock PDF / Capex until rerun. */
+const planSig = () => [...$$('#planForm input, #planForm select')].map(el => el.value.trim()).join('|');
+
+function planMarkStale() {
+  const out = $('#planningResult'), stale = !!planState.sig && planSig() !== planState.sig;
+  out.classList.toggle('plan-stale', stale);
+  if (stale === !!out.querySelector('.plan-stale-note')) return;
+  if (stale) out.insertAdjacentHTML('afterbegin', `<div class="plan-stale-note" role="status">${uiNote('Giả định đã đổi: bấm “Xem kết quả” để tính lại. Kết quả bên dưới là của giả định cũ.', 'warn')}</div>`);
+  else out.querySelector('.plan-stale-note').remove();
+  [$('#btnExportPdfPlan'), $('#btnExportPdfPlanQuick'), ...out.querySelectorAll('[data-plan-capex]')].forEach(b => { if (b) b.disabled = stale; });
+}
+['input', 'change'].forEach(k => document.addEventListener(k, (e) => { if (e.target.closest && e.target.closest('#planForm')) planMarkStale(); }));
+
 async function runPlanningPreview(btn) {
   const out = $('#planningResult');
   if (!out) return;
@@ -13,6 +26,10 @@ async function runPlanningPreview(btn) {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== null && v !== '').map(([k, v]) => [k, String(v)]));
   if (typeof currentVcenterFilter !== 'undefined' && currentVcenterFilter) qs.set('vcenter', currentVcenterFilter);
   if (btn) btn.disabled = true;
+  const sig = planSig();
+  planState.sig = null;
+  [$('#btnExportPdfPlan'), $('#btnExportPdfPlanQuick')].forEach(b => { if (b) b.disabled = false; });
+  out.classList.remove('plan-stale');
   out.innerHTML = uiNote('Đang tính…');
   try {
     const d = await api.reports.planningResult({query: qs});
@@ -20,7 +37,7 @@ async function runPlanningPreview(btn) {
     const canCapex = featureOn('spend') && spendRoleOk('editor');
     const sc = d.scenarios;
     const base = sc[d.baseIndex] || sc[0] || {};
-    const method = `Giả định tăng ${uiNumber(base.growthPct, 1)}\u00a0%/quý (kịch bản cơ sở) trong ${uiNumber(d.params.horizonMonths)} tháng, không dựa trên yêu cầu thật. Dự báo từ yêu cầu thật của năm sau (tăng tự nhiên đo được + nhu cầu đã biết − thu hồi) ở ${navLink('itsm-plan', 'inline-link', 'Nhu cầu hạ tầng → Nhu cầu năm sau')}; hai số khác phương pháp nên không bằng nhau. Quy hoạch chấm từng cluster và chừa sẵn N+1 nên chặt hơn mức hiện tại ở trang Capacity / Điều hành (toàn tổ chức so với ngưỡng overcommit).`;
+    const method = `Giả định tăng ${uiNumber(base.growthPct, 1)}\u00a0%/quý (kịch bản cơ sở) trong ${uiNumber(d.params.horizonMonths)} tháng, không dựa trên yêu cầu thật. Dự báo từ yêu cầu thật của năm sau (tăng tự nhiên đo được + nhu cầu đã biết − thu hồi) ở ${navLink('itsm-plan', 'inline-link', 'Nhu cầu hạ tầng → Nhu cầu năm sau')}; hai số khác phương pháp nên không bằng nhau; số dùng cho ngân sách là ở trang đó. Quy hoạch chấm từng cluster và chừa sẵn N+1 nên chặt hơn mức hiện tại ở trang Capacity / Điều hành (toàn tổ chức so với ngưỡng overcommit).`;
     out.innerHTML = `
       ${planVerdict(d, base)}
       <p class="panel-sub">${method}</p>
@@ -39,13 +56,15 @@ async function runPlanningPreview(btn) {
         <td data-label="Cần từ">${esc(c.firstNeedLabel || '—')}</td><td data-label="Đặt hàng">${esc(planOrderCell(c.orderByLabel))}</td>
         <td class="stack-actions">${c.nodes > 0 && canCapex ? `<button class="btn btn-ghost btn-sm" type="button" data-plan-capex="${i}">Tạo Capex nháp</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
     planState.result = d;
+    planState.sig = sig;
+    planMarkStale();      // the boxes may have changed while the server was computing
     out.querySelector('.verdict').scrollIntoView({ block: 'nearest' });
     out.onclick = (e) => { const b = e.target.closest('[data-plan-capex]'); if (b) planOpenCapex(d.clusters[Number(b.dataset.planCapex)]); };
   } catch (err) { out.innerHTML = uiError(err.message, '', '', 'Chưa tính được dự phóng'); }
   finally { if (btn) btn.disabled = false; }
 }
 
-const planState = { result: null };
+const planState = { result: null, sig: null };
 
 /* orderByLabel is "Ngay" (already short) or a quarter. */
 const planOrderCell = (label) => !label ? '—' : label === 'Ngay' ? 'Ngay' : `Trước ${label}`;
@@ -54,7 +73,7 @@ const planOrderText = (label) => !label ? 'đặt hàng: —' : label === 'Ngay'
 /* Conclusion of the trend projection; the same shape as the request-based plan (Nhu cầu năm sau) so the two read as two bases. */
 function planVerdict(d, base) {
   const t = d.totals[d.baseIndex] || d.totals[0] || {};
-  const meta = `Theo xu hướng sử dụng · tăng ${uiNumber(base.growthPct, 1)}\u00a0%/quý · ${uiNumber(d.params.horizonMonths)} tháng`;
+  const meta = `Kịch bản giả định, không phải số ngân sách · theo xu hướng sử dụng · tăng ${uiNumber(base.growthPct, 1)}\u00a0%/quý · ${uiNumber(d.params.horizonMonths)} tháng`;
   return uiVerdict(t.finalNodes ? (t.orderByLabel === 'Ngay' ? 'bad' : 'warn') : 'ok', meta,
     t.finalNodes ? `Cần bổ sung ${uiNumber(t.finalNodes)} node trong ${uiNumber(d.params.horizonMonths)} tháng; ${planOrderText(t.orderByLabel)}${t.firstNeedLabel && t.firstNeedLabel !== 'Ngay' ? ` để chạy từ ${t.firstNeedLabel}` : ''}.`
       : `Chưa cần bổ sung node trong ${uiNumber(d.params.horizonMonths)} tháng.`, [], 'Kết luận dự phóng');
@@ -73,6 +92,7 @@ async function planOpenCapex(c) {
       <label class="field"><span>Loại chi phí</span><select required name="categoryId">${uiOption('', '— Chọn —', '')}${cats.map(x => uiOption(x.id, x.name, '')).join('')}</select></label>
       <label class="field"><span>Đơn giá 1 node trước VAT (đ, để trống nếu chưa có)</span><input name="price" inputmode="numeric"></label>
     </div></form>
+    ${uiNote('Đây là kịch bản giả định theo tăng trưởng đã nhập. Số dùng cho Kế hoạch ngân sách lấy ở Nhu cầu hạ tầng → Nhu cầu năm sau.', 'warn')}
     <p class="muted-sub">Theo kịch bản cơ sở: ${esc(c.nodes)} node ${esc(c.nodeSpec.cores)} cores / ${esc(c.nodeSpec.ramGB)} GB, cần vận hành từ ${esc(c.firstNeedLabel || '—')}, ${esc(planOrderText(c.orderByLabel))}. Dự án tạo ở trạng thái nháp; bổ sung NCC, bảo hành và báo giá trong Capex (hoặc qua So sánh báo giá).</p>`;
   uiPanelDialog('Tạo Capex nháp từ quy hoạch', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="pcSave" data-validate>Tạo Capex</button>`);

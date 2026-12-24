@@ -148,7 +148,7 @@ function outResultHtml(d) {
   cells.push({ label: 'Chi phí hạ tầng ước tính', value: k.totalCost || !k.costMissing ? uiMoney(k.totalCost) : '—', sub: k.costMissing ? `${uiNumber(k.costMissing)} VM chưa có đơn giá` : 'showback, không phải thiệt hại' },
     { label: 'Hệ thống vỡ SLA', value: uiNumber(k.slaBreached), sub: 'trong tháng' });
   const sysRows = d.systems.map(s => `<tr><td><b>${esc(s.system)}</b></td><td class="num">${esc(s.criticality ?? '—')}</td><td class="num">${uiNumber(s.vms)}</td>
-      <td class="num">${uiNumber(s.recoveryHours, 1)}</td>${outBackup() ? `<td class="num">${uiNumber(s.dataLossHours, 1)}</td>` : ''}
+      <td class="num">${uiNumber(s.recoveryHours, 1)}</td>${outBackup() ? `<td class="num">${s.dataLossHours === null ? 'mất hẳn' : uiNumber(s.dataLossHours, 1)}</td>` : ''}
       <td>${s.level ? uiLevelPill(s.level) : '—'}</td><td>${esc(s.reasons.join('; ') || '—')}</td>
       <td class="num">${uiBlank(s.drillRtoMin) ? '—' : `${outHours(s.drillRtoMin)} giờ`}</td></tr>`).join('');
   const scen = d.scenario.map(s => `<tr><td class="num">${esc(s.step)}</td><td>${esc(s.task)}</td><td>${esc(s.target)}</td>

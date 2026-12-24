@@ -699,5 +699,9 @@ function bindGlobalInteractions() {
     $('#simResultArea').classList.add('hidden');
     renderSimForm();
   }));
-  $('#btnClearSimHistory').addEventListener('click', () => { appState.simHistory = []; renderSimHistory(); });
+  $('#btnClearSimHistory').addEventListener('click', () => {
+    const old = appState.simHistory;
+    appState.simHistory = []; renderSimHistory();
+    uiToast('Đã xoá lịch sử mô phỏng', { undo: () => { appState.simHistory = old.concat(appState.simHistory).slice(0, 12); renderSimHistory(); } });
+  });
 }

@@ -350,3 +350,26 @@ def test_display_words_are_the_same_on_web_and_pdf():
     pairs = ast.literal_eval(re.search(r"const LIC_VI = (\[.*?\]\]);", js, re.S).group(1))
     assert sorted(map(tuple, pairs)) == sorted(DISPLAY_TEXT)
     assert display_text("Chưa nhập entitlement VMware") == "Chưa nhập quyền sử dụng VMware"
+
+
+def test_verdict_reasons_name_datacenter_shortfall_and_undeclared_vmware():
+    hosts = [_host("esx1", 32, 2), _host("esx2", 32, 2)]                 # Datacenter needs 64, VMware 64
+    vms = [_vm(f"ws{i}", "esx1") for i in range(8)]                      # Standard needs 64 × 4 = 256
+    res = A.assess(hosts, vms, _rules(), [_ent("ws_dc", 3, "pack16")], {})   # 48 of 64
+    assert res["overallStatus"] == "shortfall"
+    assert res["verdictReasons"] == ["Windows Server Datacenter thiếu 16 core", "chưa khai quyền sử dụng VMware"]
+    assert A.result_hash({**res, "verdictReasons": []}) == A.result_hash(res)
+
+
+def test_verdict_reasons_silent_on_datacenter_when_standard_is_enough():
+    hosts, vms = _two_host_cluster()                                     # Standard 64 (96 with the unknown VM), DC 32
+    ents = [_ent("ws_std", 96, "core"), _ent("ws_dc", 16, "core"), _ent("vcf", 64, "core")]
+    res = A.assess(hosts, vms, _rules(), ents, {})
+    assert res["windowsServer"]["datacenter"]["status"] == "shortfall"
+    assert res["overallStatus"] == "ok" and res["verdictReasons"] == []
+
+
+def test_verdict_reasons_nothing_declared():
+    hosts, vms = _two_host_cluster()
+    res = A.assess(hosts, vms, _rules(), [], {})
+    assert res["verdictReasons"] == ["chưa khai quyền sử dụng VMware và Windows Server"]
