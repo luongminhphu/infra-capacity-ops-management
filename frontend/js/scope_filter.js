@@ -171,3 +171,18 @@ function bindPdfFindingFilterDropdown() {
   typeCbs.forEach(cb => cb.addEventListener('change', updatePdfFindingFilterSummary));
   updatePdfFindingFilterSummary();
 }
+
+/* ---------- vCenter scope of the top bar: remembered per user; "Chỉ dữ liệu import" only where imported rows are read ---------- */
+function scopeApplyPrefs() {
+  const v = uiPref('vcenterScope'), sel = $('#vcenterSelect');
+  // a placeholder option: refreshVcenterList (app.js) keeps the current value when the real list still has it
+  if (v && sel) sel.innerHTML = `<option value="${esc(v)}" selected>${esc(v)}</option>`;
+}
+const SCOPE_NO_IMPORT = /^#\/(health|capacity\/contention)\b/;
+document.addEventListener('change', (e) => { if (e.target.id === 'vcenterSelect') uiSetPref('vcenterScope', e.target.value); });
+window.addEventListener('ico:navigated', () => {
+  const opt = document.querySelector('#vcenterSelect option[value="import"]');
+  if (opt) opt.hidden = opt.disabled = SCOPE_NO_IMPORT.test(location.hash);
+});
+/* One line on a page that does not read imported rows while that scope is chosen; '' otherwise. */
+const scopeImportNote = () => (currentVcenterFilter === 'import' ? uiNote('Phạm vi “Chỉ dữ liệu import” không áp dụng cho trang này: đang hiện mọi vCenter.') : '');
