@@ -153,6 +153,7 @@ function enTimeline(mount, d, ciId) {
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>
         <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('changes', `q=${encodeURIComponent(d.name)}&days=90`))}">Nhật ký thay đổi</a></div></div>${chgListHtml(c.items)}</section>`;
     enAreaUpdate(mount, { key: 'events', lv: t.openWorst || 'ok', open: t.openCount, body: panels,
+      action: t.openCount && navItemVisible('incidents') ? enNavBtn('incidents', 'Trang Sự cố') : '',
       text: t.openWorst ? esc(`${fmtInt(t.openCount)} sự kiện đang mở, nặng nhất: ${top}`) : 'Không có sự kiện đang mở' });
     const tl = mount.querySelector('#enTimeline');
     uiTimelineDraw(tl, ['Sự cố', 'Thay đổi', 'Cảnh báo / sự kiện'], [
@@ -167,7 +168,9 @@ async function enScore(mount, d) {
   let x;
   try { x = await hsIntoEntity({ ci: d.id }); } catch (err) { if (!gone()) enAreaFailed(mount, 'score', err, () => enScore(mount, d)); return; }
   if (gone()) return;
-  enAreaUpdate(mount, x ? { key: 'score', lv: x.level, text: esc(`${uiNumber(x.score, 1)}/100 · ${hsTop(x)}`), body: `<section class="panel">${hsBreakdownHtml(x)}</section>` }
+  const worst = x && x.components.flatMap(c => c.issues).filter(i => i.page)
+    .sort((a, b) => (a.page === 'infra-snap') - (b.page === 'infra-snap') || uiLevelCmp(a.level, b.level))[0];      // same rule as Điều hành: a lone snapshot never leads
+  enAreaUpdate(mount, x ? { key: 'score', lv: x.level, action: worst && navItemVisible(worst.page) ? enNavBtn(worst.page, `Mở ${NAV_ITEMS[worst.page].label}`) : '', text: esc(`${uiNumber(x.score, 1)}/100 · ${hsTop(x)}`), body: `<section class="panel">${hsBreakdownHtml(x)}</section>` }
     : { key: 'score', tag: 'chưa có dữ liệu', text: 'Cluster này chưa có điểm sức khoẻ' });
   refreshIcons();
 }
@@ -306,14 +309,19 @@ function enDatastoreAreas(d, p) {
 }
 
 /* Capacity of a cluster card from the rows the Capacity page already built (core.js): same figures, nothing recomputed. */
+/* {row, n1} of a cluster card from the Capacity page's rows; row is undefined outside the selected vCenter. */
+function enClusterRow(d) {
+  const vc = (d.attrs || {}).vcenterKey || '';
+  const h = evaluateHaHeadroom().find(x => x.cluster === d.name && x.vcenterKey === vc);
+  return { row: buildClusterRows().find(r => r.name === d.name && r.vcenterKey === vc), n1: h && h.eligible ? capHa(h) : null };
+}
+
 function enClusterCapacity(d) {
   const pc = (v) => (isFinite(v) ? enPct(v) : '—');
-  const vc = (d.attrs || {}).vcenterKey || '', same = (r) => r.name === d.name && r.vcenterKey === vc;
-  const row = buildClusterRows().find(same);
+  const { row, n1 } = enClusterRow(d);
   const action = enNavBtn('dashboard', 'Capacity');
   if (!row) return [{ key: 'capacity', tag: 'ngoài phạm vi', text: 'Cluster này không có trong phạm vi đang chọn (vCenter)', action }];
-  const h = evaluateHaHeadroom().find(x => x.cluster === d.name && x.vcenterKey === vc);
-  const n1 = h && h.eligible ? capHa(h) : null, m = row.model, x = (v) => (isFinite(v) ? fmtX(v) : '—');
+  const m = row.model, x = (v) => (isFinite(v) ? fmtX(v) : '—');
   return [{ key: 'capacity', lv: uiWorst(row.overall.cls, ...(n1 ? [n1.level] : [])), action,
     text: esc(`CPU ${pc(m.cpuPct)}, RAM ${pc(m.ramPct)} của ngưỡng · ${n1 ? `mất 1 host: CPU ${pc(n1.cpuPct)}, RAM ${pc(n1.ramPct)}` : 'chưa đủ host để tính N+1'} · ${fmtInt(row.hosts)} host`),
     body: enPanel('', enDl([['Số host', enVal(row.hosts)], ['VM', enVal(row.vms)], ['CPU (theo ngưỡng)', pc(m.cpuPct)], ['RAM (theo ngưỡng)', pc(m.ramPct)],
@@ -556,7 +564,9 @@ function enInfoHtml(p, d) {
       ['Volume / LUN', st ? `${enCiLink(st.volumeId, st.volume)}${st.confidence === 'weak' ? ' ' + uiTag('ghép theo tên', EN_MATCH[st.matchedBy] || '') : ''}` : `<span class="muted-sub">${noMatch}</span>`]]);
   }
   const attrs = Object.entries(d.attrs || {}).filter(([k, v]) => EN_ATTR[k] && v !== null && typeof v !== 'object')
-    .map(([k, v]) => [EN_ATTR[k], k === 'endDate' ? esc(uiDate(v)) : enVal(v)]);
+    .map(([k, v]) => [EN_ATTR[k], k === 'endDate' ? esc(uiDate(v)) : enVal((k === 'platform' || k === 'vendor') && EN_PLATFORM[v] || v)]);
+  const { row, n1 } = d.type === 'cluster' ? enClusterRow(d) : {};
+  if (row) attrs.unshift(['Số host', enVal(row.hosts)], ['Số VM', enVal(row.vms)], ['Mất 1 host (N+1)', n1 ? uiLevelPill(n1.level) : 'chưa đủ host']);
   const keys = (d.keys || []).map(k => [EN_KEY[k.kind] || k.kind, `<span class="mono">${esc(k.value)}</span>`]);
   return panel('', [...attrs, ...keys, ['Thấy lần cuối', esc(spTimeSafe(d.lastSeen))]]);
 }
@@ -888,6 +898,7 @@ function enCiHtml(ci, skip, outageTarget) {
 const EN_ATTR = { vcenterKey: 'vCenter', cluster: 'Cluster', host: 'Host', platform: 'Nền tảng', vendor: 'Hãng', model: 'Model',
   dsType: 'Loại', kind: 'Kiểu', container: 'SVM / pod', array: 'Mảng', nbuKey: 'NetBackup', category: 'Nhóm', brand: 'Hãng',
   location: 'Vị trí', env: 'Môi trường', code: 'Mã', status: 'Trạng thái', endDate: 'Hết hạn', group: 'Nhóm chi phí' };
+const EN_PLATFORM = { vmware: 'VMware vSphere', proxmox: 'Proxmox VE', nutanix: 'Nutanix AHV', netapp: 'NetApp', pure: 'Pure Storage' };
 const EN_KEY = { serial: 'Serial', hw_uuid: 'UUID phần cứng', instance_uuid: 'instanceUuid', fqdn: 'FQDN', short_name: 'Tên ngắn', ip: 'IP',
   mac: 'MAC', naa: 'NAA', nbu_client: 'Client NetBackup', asset_tag: 'Asset tag', opex_code: 'Mã Opex', idrac_ip: 'iDRAC IP' };
 
@@ -973,7 +984,7 @@ function openPalette() {
     $('#palPreview').addEventListener('click', palPreviewClick);
     $('#palInput').addEventListener('input', () => { palState.typed = true; palQuery(); });
     $('#palInput').addEventListener('keydown', palKeys);
-    $('#palList').addEventListener('click', (e) => { const li = e.target.closest('[data-pal]'); if (li) palGo(Number(li.dataset.pal)); });
+    $('#palList').addEventListener('click', (e) => { if (e.target.closest('[data-pal-retry]')) { $('#palInput').focus(); return palQuery(); } const li = e.target.closest('[data-pal]'); if (li) palGo(Number(li.dataset.pal)); });
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     // closed after typing without picking anything: one "search_none" row on the current page (the typed text is never sent)
     dlg.addEventListener('close', () => { clearTimeout(palPrev.timer); palPrev.seq++; if (palState.typed && !palState.picked && activeNavId) countNav(activeNavId, 'search_none'); });
@@ -993,13 +1004,13 @@ function palSub(it) { return it.type === 'vm' && PAL_MATCH[it.matched] && it.mat
 
 const palSection = (it) => it.sec || { page: 'Trang', action: 'Thao tác' }[it.type] || 'Đối tượng và hồ sơ';
 const PAL_NONE = 'Không tìm thấy. Thử một phần tên VM, IP, hostname, serial, mã Opex / hợp đồng, hoặc tên trang.';
-function palShow(items, emptyText = PAL_NONE) {
+function palShow(items, emptyText = PAL_NONE, retry = false) {
   palState.items = items; palState.active = 0;
   const plain = (it) => it.type === 'page' || it.type === 'action';      // the group label already says what the row is
   $('#palList').innerHTML = items.map((it, i) => `${i && palSection(items[i - 1]) === palSection(it) ? '' : `<li class="pal-sec" role="presentation">${esc(palSection(it))}</li>`}
       <li class="pal-item${i === 0 ? ' active' : ''}${plain(it) ? ' pal-plain' : ''}" role="option" data-pal="${i}" aria-selected="${i === 0}">
-      <span class="pal-type">${plain(it) ? '' : esc(PAL_TYPE[it.type] || EN_CI_TYPE[it.type] || it.type)}</span><span class="pal-label">${esc(it.label)}</span><span class="pal-sub">${esc(palSub(it))}</span></li>`).join('')
-    || `<li class="pal-empty">${esc(emptyText)}</li>`;
+      <span class="pal-type">${plain(it) || it.full ? '' : esc(PAL_TYPE[it.type] || EN_CI_TYPE[it.type] || it.type)}</span><span class="pal-label">${esc(it.label)}</span><span class="pal-sub">${esc(palSub(it))}</span></li>`).join('')
+    || `<li class="pal-empty">${esc(emptyText)}${retry ? ' <button class="btn btn-secondary btn-sm" type="button" data-pal-retry>Thử lại</button>' : ''}</li>`;
   palPreview();
 }
 
@@ -1057,7 +1068,7 @@ async function palPreviewClick(e) {
   const m = $('#palCopyMsg'); if (m) m.textContent = msg;
 }
 
-function palQuery() {
+function palQuery(full = '') {
   const raw = $('#palInput').value.trim();
   const q = raw.toLowerCase();
   const local = palActions(q).concat(palPages(q));
@@ -1067,10 +1078,12 @@ function palQuery() {
   const seq = ++palState.seq;
   palState.timer = setTimeout(async () => {
     try {
-      const r = await api.entities.search({ query: { q: raw } });
+      const r = await api.entities.search({ query: { q: raw, full: full || undefined } });
       if (seq !== palState.seq) return;
-      palShow(r.items.concat(local).slice(0, 40));
-    } catch (err) { if (seq === palState.seq && !local.length) palShow([], 'Không tải được kết quả — thử lại.'); }
+      if (full) return palShow(r.items.filter(it => it.type === full));
+      const more = Object.entries(r.more || {}).map(([type, n]) => ({ type, full: type, label: `Xem tất cả ${uiNumber(n)} ${PAL_TYPE[type].toLowerCase() === 'vm' ? 'VM' : PAL_TYPE[type].toLowerCase()}`, sub: '' }));
+      palShow(r.items.slice(0, 40).concat(more, local).slice(0, 48));
+    } catch (err) { if (seq === palState.seq) palShow(local, 'Không tải được kết quả.', true); }
   }, 250);
 }
 
@@ -1089,6 +1102,7 @@ function palKeys(e) {
 function palGo(i) {
   const it = palState.items[i];
   if (!it) return;
+  if (it.full) { $('#palInput').focus(); return palQuery(it.full); }
   palState.picked = true;
   $('#palDialog').close();
   if (it.entity) { setPendingVia('search'); location.hash = uiEntityHref(it.entity.type, it.entity.name, it.entity.vcenterKey, it.entity.id); return; }
