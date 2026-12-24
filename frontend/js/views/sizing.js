@@ -263,10 +263,10 @@ function renderSizingVmTable() {
       <tr data-id="${esc(v.id)}">
         <td class="muted">${i + 1}</td>
         <td><input class="sz-cell sz-name" value="${esc(v.name)}" placeholder="VD: APP-WEB"></td>
-        <td><input class="sz-cell sz-qty num" value="${esc(v.qty)}"></td>
-        <td><input class="sz-cell sz-vcpu num" value="${esc(v.vcpu)}"></td>
-        <td><input class="sz-cell sz-ram num" value="${esc(v.ramGB)}"></td>
-        <td><input class="sz-cell sz-disk num" value="${esc(v.diskGB)}"></td>
+        <td><input class="sz-cell sz-qty num" aria-label="Số lượng" data-num="0,100000,int" value="${esc(v.qty)}"></td>
+        <td><input class="sz-cell sz-vcpu num" aria-label="vCPU / VM" data-num="0,1024" value="${esc(v.vcpu)}"></td>
+        <td><input class="sz-cell sz-ram num" aria-label="RAM GB / VM" data-num="0,65536" value="${esc(v.ramGB)}"></td>
+        <td><input class="sz-cell sz-disk num" aria-label="Disk GB / VM" data-num="0,100000000" value="${esc(v.diskGB)}"></td>
         <td class="sz-total">${szNum(q * cleanNum(v.vcpu))}</td>
         <td class="sz-total">${szGB(q * cleanNum(v.ramGB))}</td>
         <td class="sz-total">${szGB(q * cleanNum(v.diskGB))}</td>
@@ -280,6 +280,7 @@ function renderSizingVmTable() {
     ? `<b>${st.vms.length}</b> dòng · <b>${szNum(t.count)}</b> VM · <b>${szNum(t.vcpu)}</b> vCPU · <b>${szGB(t.ram)}</b> RAM · <b>${szGB(t.disk)}</b> disk`
     : '';
 
+  $$('#sizingVmTable tbody [data-num]').forEach(el => { szNumRule(el); if (!el.validity.valid) uiFieldCheck(el); });
   // Bind cell edits: update state on input, recompute totals on change.
   $$('#sizingVmTable tbody tr[data-id]').forEach(tr => {
     const row = st.vms.find(v => v.id === tr.dataset.id);
@@ -325,11 +326,11 @@ function renderSizingProfiles() {
     <div class="multi-row-item sz-profile" data-id="${esc(p.id)}">
       <div class="sim-form-grid sz-profile-grid">
         <div class="field"><label>Tên cấu hình</label><input class="pName" value="${esc(p.name)}" placeholder="VD: R760 2×24C"></div>
-        <div class="field"><label>Sockets</label><input class="pSockets" value="${esc(p.sockets)}"></div>
-        <div class="field"><label>Cores / socket</label><input class="pCores" value="${esc(p.coresPerSocket)}"></div>
-        <div class="field"><label>RAM GB / host</label><input class="pRam" value="${esc(p.ramGB)}"></div>
-        <div class="field ${local ? '' : 'hidden'}"><label>Đĩa cục bộ GB / host</label><input class="pDisk" value="${esc(p.diskGB || 0)}"></div>
-        <div class="field"><label title="Tuỳ chọn — dùng để so sánh chi phí giữa các cấu hình">Đơn giá / host</label><input class="pPrice" value="${p.unitPrice == null ? '' : esc(p.unitPrice)}" placeholder="VND"></div>
+        <label class="field"><span>Sockets</span><input class="pSockets" required data-num="1,8,int" value="${esc(p.sockets)}"></label>
+        <label class="field"><span>Cores / socket</span><input class="pCores" required data-num="1,256,int" value="${esc(p.coresPerSocket)}"></label>
+        <label class="field"><span>RAM GB / host</span><input class="pRam" required data-num="1,65536" value="${esc(p.ramGB)}"></label>
+        <label class="field ${local ? '' : 'hidden'}"><span>Đĩa cục bộ GB / host</span><input class="pDisk" data-num="0,100000000" value="${esc(p.diskGB || 0)}"></label>
+        <div class="field"><label title="Tuỳ chọn — dùng để so sánh chi phí giữa các cấu hình">Đơn giá / host</label><input class="pPrice" data-num="0,1e15" value="${p.unitPrice == null ? '' : esc(p.unitPrice)}" placeholder="VND"></div>
       </div>
       <button class="btn btn-secondary btn-sm icon-btn sz-profile-remove" type="button" title="Xoá cấu hình" ${st.profiles.length <= 1 ? 'disabled' : ''}>✕</button>
     </div>`).join('');
@@ -347,7 +348,7 @@ function renderSizingProfiles() {
       p.name = typed || `${p.sockets}×${p.coresPerSocket}C / ${p.ramGB >= 1024 ? (p.ramGB / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + ' TB' : p.ramGB + ' GB'}`;
       persistSizing();
     };
-    el.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => { sync(); renderSizingProfiles(); }));
+    el.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => { if (![...el.querySelectorAll('[data-num]')].filter(uiFieldCheck).length) { sync(); renderSizingProfiles(); } }));
     el.querySelector('.sz-profile-remove').addEventListener('click', () => {
       st.profiles = st.profiles.filter(x => x.id !== p.id);
       persistSizing(); renderSizingProfiles();
@@ -356,6 +357,29 @@ function renderSizingProfiles() {
 }
 
 /* ---------- Payload + run ---------- */
+/* Sizing boxes are text (grouped money allowed): data-num="min,max[,int]" is the rule, checked before anything is cleaned. */
+function szNumRule(el) {
+  const [lo, hi, int] = el.dataset.num.split(','), raw = el.value.trim();
+  const n = /^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(raw) ? Number(raw.replace(/,/g, '')) : NaN;
+  el.setCustomValidity(!raw ? '' : isNaN(n) ? 'Nhập số, ví dụ 16 hoặc 1.5.' : int && !Number.isInteger(n) ? 'Chỉ nhập số nguyên.'
+    : n < +lo || n > +hi ? `Nhập từ ${uiNumber(+lo)} đến ${uiNumber(+hi)}.` : '');
+}
+document.addEventListener('input', (e) => { if (e.target.matches('[data-num]')) szNumRule(e.target); }, true);
+
+function szRunError(msg) { uiSetStatus('#szRunMsg', msg, 'error'); $('#szRunMsg').scrollIntoView({ block: 'nearest' }); }
+
+/* Marks every wrong box of the VM list, the assumptions and the host profiles; focuses the first. */
+function szInputsValid() {
+  const boxes = $$('#viewSizing [data-num]').filter(el => !el.closest('.hidden, [hidden]'));
+  boxes.forEach(szNumRule);
+  const bad = boxes.filter(uiFieldCheck);
+  if (!bad.length) return true;
+  if (bad[0].closest('#szAssump') && !bad[0].getClientRects().length) $('#btnSzEdit').click();      // summary view hides the boxes
+  bad[0].closest('details:not([open])')?.setAttribute('open', '');
+  szRunError(`Còn ${uiNumber(bad.length)} ô cần sửa (đánh dấu đỏ).`);
+  bad[0].focus();
+  return false;
+}
 /* Table rows with numbers cleaned (what is calculated and stored). */
 const sizingCleanVms = (vms) => vms.map(v => ({ name: String(v.name || '').trim(), qty: Math.max(0, Math.round(cleanNum(v.qty))), vcpu: cleanNum(v.vcpu), ramGB: cleanNum(v.ramGB), diskGB: cleanNum(v.diskGB), note: String(v.note || '') }));
 /* Imported / sample / saved rows as table rows with fresh ids. */
@@ -378,20 +402,22 @@ function sizingPayload() {
 }
 
 async function runSizing(btn, scroll = true) {
+  if (btn && !szInputsValid()) return;
   const payload = sizingPayload();
   if (!payload.vms.length) {
-    showValidationBanner(['Danh sách VM trống hoặc chưa có dòng nào hợp lệ (cần số lượng > 0 và vCPU/RAM > 0).'], []);
+    szRunError('Danh sách VM trống hoặc chưa có dòng nào hợp lệ (cần số lượng > 0 và vCPU/RAM > 0).');
     return;
   }
   const label = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = 'Đang tính…'; }
   try {
     const result = await api.sizing.sizingCalc({ body: payload });
+    uiSetStatus('#szRunMsg', '');
     sizingState().result = result;
     renderSizingAdjust(result);
     renderSizingResult(result, payload, scroll);
   } catch (err) {
-    showValidationBanner([`Không tính được sizing: ${err.message}`], []);
+    szRunError(`Không tính được sizing: ${err.message}`);
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = label; }
   }

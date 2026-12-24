@@ -222,11 +222,12 @@ async function exportSizingPdf(btn) {
 
 async function exportSizingXlsx(btn) {
   const payload = { ...sizingPayload(), ...sizingDocPayload() };
-  if (!payload.vms.length) { showValidationBanner(['Danh sách VM trống — chưa có gì để xuất.'], []); return; }
+  if (!szInputsValid()) return;
+  if (!payload.vms.length) { szRunError('Danh sách VM trống — chưa có gì để xuất.'); return; }
   const label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Đang tạo Excel…';
   try { await api.sizing.sizingExport.download({ body: payload }, 'ICO_Sizing.xlsx'); }
-  catch (err) { showValidationBanner([`Không xuất được Excel: ${err.message}`], []); }
+  catch (err) { szRunError(`Không xuất được Excel: ${err.message}`); }
   finally { btn.disabled = false; btn.textContent = label; }
 }
 

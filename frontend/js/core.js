@@ -702,9 +702,8 @@ function bindGlobalInteractions() {
   ['#btnExportVmsXlsx', '#btnExportVmsXlsx2'].forEach(sel => { const b = $(sel); if (b) b.addEventListener('click', e => exportInventoryXlsx('vms', e.currentTarget)); });
 
   $('#whatifClusterSelect').addEventListener('change', e => { const i = e.target.value.indexOf('|'); appState.whatif.vc = e.target.value.slice(0, i); appState.whatif.cluster = e.target.value.slice(i + 1); renderSimForm(); });
-  $$('#simTabs .sim-tab').forEach(btn => btn.addEventListener('click', () => {
+  $$('#simTabs [data-sim]').forEach(btn => btn.addEventListener('click', () => {
     appState.whatif.tab = btn.dataset.sim;
-    $$('#simTabs .sim-tab').forEach(b => b.classList.toggle('active', b === btn));
     $('#simResultArea').classList.add('hidden');
     renderSimForm();
   }));
