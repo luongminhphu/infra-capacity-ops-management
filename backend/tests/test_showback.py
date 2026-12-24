@@ -36,8 +36,8 @@ def test_rollups_and_no_vm_lost():
     r = calc.showback(VMS, PRICES)
     by_sys = {g["label"]: g["total"] for g in r["bySystem"]}
     assert by_sys == {"SYS-0001 — Core": 5_920_400 + 600_000 + 720_000 + 120_000, "SYS-0002 — Web": 128_000,
-                      "Chưa có owner": 150_000 + 90_000 + 39_960}
-    assert {g["label"]: g["vms"] for g in r["byDepartment"]} == {"Khối Ngân hàng": 2, "Khối Công nghệ": 1, "Chưa có owner": 1}
+                      "Chưa gán hệ thống": 150_000 + 90_000 + 39_960}
+    assert {g["label"]: g["vms"] for g in r["byDepartment"]} == {"Khối Ngân hàng": 2, "Khối Công nghệ": 1, "Chưa có phòng ban": 1}
     assert r["totals"]["total"] == sum(by_sys.values()) == sum(v["cost"]["total"] for v in r["vms"])
     assert r["totals"]["vms"] == 4 and r["bySystem"][0]["vcpu"] == 12
 

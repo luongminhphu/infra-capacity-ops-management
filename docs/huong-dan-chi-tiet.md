@@ -1029,7 +1029,7 @@ Thẻ đối tượng (Ctrl + K → chọn một kết quả) đọc từ sổ C
 
 ### Báo cáo VM theo hệ thống và email rà soát định kỳ (ISO 27001)
 
-- **Báo cáo PDF / Excel** (nút *Xuất PDF*, *Xuất Excel* trên trang Hệ thống & Owner; mọi người dùng đã đăng nhập):
+- **Báo cáo PDF / Excel** (menu *Xuất báo cáo* trên trang Hệ thống & Owner; mọi người dùng đã đăng nhập):
   - PDF:
     - tổng kết: số hệ thống, VM bật / tắt, vCPU, RAM, disk; hệ thống chưa có owner; VM chưa thuộc hệ thống; VM chưa backup;
     - 1 Tổng hợp theo hệ thống;
@@ -2258,6 +2258,8 @@ kiểu VMware. Mục không đọc được (tài khoản thiếu quyền, host 
 - Mỗi lệch có **mã đối soát** `CFG-XXXXX` ổn định (FNV-1a của quy tắc + vCenter + cluster + đối tượng).
 - **Admin** bật / tắt quy tắc, đổi mức và tham số ngay trên trang — áp dụng ngay vì quy tắc được đánh giá khi đọc.
 - **Chấp nhận có hạn**: cho một đối tượng hoặc cả cluster, có lý do và ngày hết hạn (tối đa 1 năm). Hết hạn thì lệch hiện lại.
+  Đánh dấu nhiều dòng **cùng một quy tắc** để chấp nhận một lần (ICO lưu lần lượt từng mục, báo số thành công / lỗi); thông báo có *Hoàn tác*.
+  Mỗi quy tắc có mục *Cách sửa*: hướng dẫn thao tác trên vSphere, ICO không tự sửa gì.
 - Inbox nguồn *Lệch cấu hình*: host / cluster mỗi lệch một mục; VM gom theo quy tắc + cluster. Sự kiện / sự cố G5 gắn CI.
   Gửi Discord: tắt mặc định, bật ở Cài đặt → Cảnh báo (nguồn *Lệch cấu hình*).
 - Thẻ host / VM có khối *Cấu hình*. Báo cáo PDF + Excel ở trang và ở Trung tâm báo cáo (nhóm Sức khoẻ & cấu hình hạ tầng & phần cứng).
@@ -2517,7 +2519,7 @@ mình dùng, **không** thu tiền.
   chia vCPU 50 % · RAM 35 % · disk 15 % theo tài nguyên đang cấp. Đơn giá dùng là số người duyệt nhập.
 - **Chi phí một VM / tháng** = vCPU × giá + RAM × giá (chỉ VM đang bật) + disk cấp phát × giá tầng storage + disk đã dùng × giá backup (nếu VM
   có bản backup trong catalog) + license Windows (VM Windows đang bật). Mỗi phần làm tròn một lần (đồng).
-- Gom theo **hệ thống**, **phòng ban** (của hệ thống) và **cluster**; VM chưa thuộc hệ thống nằm ở dòng *Chưa có owner* — tổng các nhóm luôn
+- Gom theo **hệ thống**, **phòng ban** (của hệ thống) và **cluster**; VM chưa thuộc hệ thống nằm ở dòng *Chưa gán hệ thống* — tổng các nhóm luôn
   bằng tổng mọi VM.
 - Khối **Dòng chi phí** (sankey): thành phần (CPU / RAM / Disk / Backup / License) → hệ thống → phòng ban, cộng từ chi phí từng VM của cùng báo cáo
   nên tổng bằng tổng showback. Giữ 15 hệ thống đắt nhất, phần còn lại gộp *Khác (n hệ thống)*; VM chưa có hệ thống ở nút *Chưa gán hệ thống*.
