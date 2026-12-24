@@ -230,7 +230,7 @@ window.addEventListener('keydown', (e) => {       // capture: before the list ke
 function showShortcuts() {
   const row = ([k, t]) => `<div class="sp-dl-item"><dt>${k.split(' ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd></div>`;
   uiPanelDialog('Phím tắt', `<dl class="sp-dl kb-sheet">${[['Ctrl K', 'Tìm host, VM, datastore, serial'], ['J K', 'Chuyển dòng trong danh sách (cũng ↑ ↓, Home, End)'],
-    ['Enter', 'Vào khung chi tiết'], ['E', 'Inbox: đánh dấu xong · Sự cố: đóng (có Hoàn tác)'], ['H', 'Inbox: ẩn 7 ngày'], ['N', 'Sự cố: nhận xử lý'],
+    ['Enter', 'Vào khung chi tiết'], ['E', 'Inbox: đánh dấu xong · Sự cố: đóng (có Hoàn tác)'], ['H', 'Inbox: ẩn 7 ngày'], ['N', 'Inbox: nhận việc · Sự cố: nhận xử lý'],
     ['Esc', 'Đóng hộp thoại / chi tiết'], ['?', 'Mở bảng này']].map(row).join('')}</dl>
     <h3 class="kb-h">Mở nhanh một trang: bấm G rồi bấm chữ</h3>
     <dl class="sp-dl kb-sheet">${Object.entries(GO_KEYS).filter(([, id]) => navItemVisible(id)).map(([k, id]) => row([`G ${k.toUpperCase()}`, PAGE_ROUTE[id].entry.parent || PAGE_ROUTE[id].entry.label])).join('')}</dl>`,

@@ -81,7 +81,7 @@ dữ liệu và cổng Owner (chế độ "Mọi hệ thống"). Mức của kh�
 **3. Danh sách → chi tiết, không rời trang.** Inbox, Compliance, Client & RPO, Opex, Hợp đồng, Đợt thanh toán dùng cùng
 một khung: danh sách bên trái (nhóm theo mức hoặc theo hạn, mỗi nhóm có tổng), chi tiết bên phải.
 - **Chế độ xem** (nút tròn trên đầu danh sách) thay cho ô chọn trạng thái, vd Opex: *Cần theo dõi · Sắp hết hạn · Quá hạn · Tất cả*.
-- **Bàn phím**: `J` / `K` (hoặc ↓ / ↑) chuyển dòng, `Enter` mở; Trang chủ có thêm `E` (Đánh dấu xong), `H` (Ẩn 7 ngày).
+- **Bàn phím**: `J` / `K` (hoặc ↓ / ↑) chuyển dòng, `Enter` mở; Trang chủ có thêm `E` (Đánh dấu xong), `H` (Ẩn 7 ngày), `N` (Nhận việc).
   `Ctrl + K` tìm host / VM / mã ở mọi trang. `G` rồi một chữ mở thẳng một trang (danh sách ở bảng `?`).
 - **Ghim trang**: nút ghim cạnh tên trang, tối đa 12 trang mỗi tài khoản; trang đã ghim đứng đầu menu con và đầu hộp `Ctrl + K` khi chưa gõ gì.
   Hộp này cũng liệt kê 6 thẻ đối tượng và 4 hồ sơ chi phí vừa mở.
@@ -138,7 +138,12 @@ báo lỗi ngay dưới ô sau khi rời ô.
   - báo giá chờ kiểm tra (Biên tập) / chờ chọn NCC (Duyệt);
   - tờ trình chờ duyệt (Duyệt).
 - Mỗi mục mở chi tiết ngay bên phải: **Nên làm gì**, số liệu, nút **Mở trang nguồn** (tới đúng trang, kể cả mở chi tiết
-  khoản Opex). Đánh dấu **Xong** hoặc **Ẩn 7 ngày** theo từng người.
+  khoản Opex). Đánh dấu **Xong** hoặc **Ẩn 7 ngày** (*Ẩn khác*: 1 hoặc 30 ngày) theo từng người.
+- **Nhận và giao việc**: *Nhận việc* (phím `N`) giao cho chính mình; chọn nhiều dòng thì *Nhận N việc* hoặc *Giao cho…*. Dòng đứng
+  yên tại chỗ tới khi làm mới hoặc đổi bộ lọc; thông báo có **Hoàn tác** trả lại người xử lý cũ.
+- **Điều hành**: chưa có điểm sức khoẻ thì ghi *Đang tính…*, đọc lỗi thì *Chưa rõ* kèm *Thử lại* (không bao giờ tạm hiện AN TOÀN).
+  Đề xuất cần lãnh đạo nằm ngay dưới câu kết luận, sau đó 3 mục nặng nhất; snapshot lẻ xếp sau cluster / dịch vụ.
+- **Thẻ đối tượng**: mọi phần từ THEO DÕI trở lên nằm ở *Cần xử lý*.
 - **Đi sâu tới nguyên nhân** (alarm vCenter, sức khoẻ host, snapshot, datastore, storage, phần cứng Dell OME, backup,
   capacity): khung chi tiết có thêm
   - **Chi tiết**: thông tin chính của đối tượng (vCenter, cluster, thời điểm kích hoạt, model, service tag, overcommit…);

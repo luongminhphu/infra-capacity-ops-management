@@ -76,6 +76,11 @@ async function renderEntityView() {
   }
   catch (err) {        // a stale link (Discord, email, PDF): say so and offer the two ways on
     if (location.hash !== hash0) return;
+    if (err.status !== 404) {      // a failed read is not a missing object
+      mount.innerHTML = `<section class="panel">${uiError(err.message, 'data-en-reload')}</section>`;
+      mount.querySelector('[data-en-reload]').onclick = () => renderEntityView();
+      return;
+    }
     mount.innerHTML = `<section class="panel">${uiError(err.message, '', `<button class="btn btn-secondary btn-sm" type="button" data-en-find><i data-lucide="search"></i>Tìm đối tượng (Ctrl K)</button>
       <a class="btn btn-ghost btn-sm" href="#/assets">Về Kiểm kê</a>`, 'Không tìm thấy đối tượng', 'missing')}</section>`;
     const f = mount.querySelector('[data-en-find]');
@@ -147,7 +152,7 @@ function enTimeline(mount, d, ciId) {
       ${uiTimelineHtml({ table: incEventsHtml(t.items, true) })}</section>
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>
         <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('changes', `q=${encodeURIComponent(d.name)}&days=90`))}">Nhật ký thay đổi</a></div></div>${chgListHtml(c.items)}</section>`;
-    enAreaUpdate(mount, { key: 'events', lv: t.openWorst || 'ok', open: t.openCount, rest: d.type === 'cluster', body: panels,
+    enAreaUpdate(mount, { key: 'events', lv: t.openWorst || 'ok', open: t.openCount, body: panels,
       text: t.openWorst ? esc(`${fmtInt(t.openCount)} sự kiện đang mở, nặng nhất: ${top}`) : 'Không có sự kiện đang mở' });
     const tl = mount.querySelector('#enTimeline');
     uiTimelineDraw(tl, ['Sự cố', 'Thay đổi', 'Cảnh báo / sự kiện'], [
@@ -229,6 +234,12 @@ function enConfigArea(d, findings) {
 }
 
 function enOmeArea(o) {
+  if (!o) return { key: 'ome', tag: 'chưa có dữ liệu', text: 'Không có dữ liệu Dell OME cho máy này' };
+  // name the failed part, not the roll-up "Trạng thái OME …" that only repeats the pill
+  const parts = (o.reasons || []).filter(r => !/^Trạng thái OME/.test(r)), why = parts.length ? parts : o.reasons || [];
+  const text = why.slice(0, 2).map(r => r.replace(/\.$/, '')).join('; ') + (why.length > 2 ? ` và ${fmtInt(why.length - 2)} lỗi khác` : '');
+  return { key: 'ome', lv: enLv(o.level), tag: 'chưa rõ', text: esc(text || [o.model, o.powerText].filter(Boolean).join(' · ') || 'Có trong Dell OME'), body: enOmeHtml(o),
+    action: why.length ? enNavA('home', 'source=hardware', 'Việc phần cứng trong Inbox') : '' };
   return o ? { key: 'ome', lv: enLv(o.level), tag: 'chưa rõ', text: `${esc((o.reasons || [])[0] || [o.model, o.powerText].filter(Boolean).join(' · ') || 'Có trong Dell OME')} ${hwWarrantyPill(o.warranty)}`, body: enOmeHtml(o) }
     : { key: 'ome', tag: 'chưa có dữ liệu', text: 'Không có dữ liệu Dell OME cho máy này' };
 }
@@ -375,8 +386,9 @@ function vmQuickHtml(d, hit) {
   const prot = !d ? load : rows.length ? enDl(rows) : '<span class="muted-sub">—</span>';
   const grp = (t, h) => `<div class="vq-grp"><div class="vq-h">${t}</div>${h}</div>`;
   // the card's own rules, without the events (they load on the card only): no overall level here
-  const need = d ? enBlock(enVmAreas(d), true).map(enAreaName) : null;
-  const todo = need ? `<p>${need.length ? `${fmtInt(need.length)} phần cần xử lý: ${esc(need.join(', '))}` : 'Chưa thấy phần nào cần xử lý'} <span class="muted-sub">(chưa tính sự kiện)</span></p>` : '';
+  const areas = d ? enBlock(enVmAreas(d), true) : null, need = areas && areas.map(enAreaName), top = areas && areas[0];      // worst first
+  const todo = need ? `<p>${top ? `${uiLevelPill(top.lv)} ${esc(enAreaName(top))}: ${top.text}<span class="muted-sub">${fmtInt(need.length)} phần cần xử lý: ${esc(need.join(', '))} (chưa tính sự kiện)</span>`
+    : 'Chưa thấy phần nào cần xử lý <span class="muted-sub">(chưa tính sự kiện)</span>'}</p>` : '';
   return `<div class="vq">${todo}${grp('Định danh', enDl([['VM', `<strong>${esc(name)}</strong> ${on === undefined || on === null ? '' : uiPower(on)}`], ...r.ident,
     ['vCPU · RAM · Disk', `${num(c ? c.vcpu : hv.vcpu, 'vCPU')} · ${num(c ? c.ramGB : hv.ramGB, 'GB')} · ${num(c ? c.diskProvGB : hv.diskProvGB, 'GB')}`]]))}${
     grp('Trách nhiệm', d ? enDl(r.resp) : load)}${grp('Chạy ở đâu', enDl(r.where))}${grp('Bảo vệ', prot)}</div>`;
@@ -393,7 +405,7 @@ const EN_TAB_AREAS = { events: ['events'], config: ['config', 'ome', 'xcheck', '
 
 const enNavBtn = (page, label) => `<button class="btn btn-secondary btn-sm" type="button" data-nav-link="${page}">${esc(label)}</button>`;
 const enNavA = (page, query, label) => `<a class="btn btn-secondary btn-sm" href="${esc(homeLink(page, query))}">${esc(label)}</a>`;
-const enLoading = (key, rest) => ({ key, rest, state: 'loading', tag: 'đang đọc', text: 'Đang đọc…' });
+const enLoading = (key) => ({ key, state: 'loading', tag: 'đang đọc', text: 'Đang đọc…' });
 
 /* The areas of one VM, in the fixed order. lv = worst of the parts of that key (enVmParts); no lv → a neutral tag. text / body are HTML. */
 function enVmAreas(d) {
@@ -467,14 +479,10 @@ function enVmAreas(d) {
   return out;
 }
 
-/* Worse than AN TOÀN → Cần xử lý. Events only when heavier than every other area (never on a cluster, `rest`: its score
-   already counts them, so they do not weigh on the level either), so one matter is not listed twice. */
-function enAreaNeeds(a, all) {
-  if (!a.lv || a.lv === 'ok' || a.rest) return false;
-  return a.key !== 'events' || all.every(x => x === a || !x.lv || UI_LEVEL_RANK[a.lv] < UI_LEVEL_RANK[x.lv]);
-}
+/* THEO DÕI or worse → Cần xử lý, and counted there: every section, events and cluster score included. */
+const enAreaNeeds = (a) => !!a.lv && a.lv !== 'ok';
 /* The rows of one block: worst first, then the fixed order of enVmAreas (stable sort). */
-const enBlock = (areas, need) => areas.filter(a => enAreaNeeds(a, areas) === need).sort((a, b) => uiLevelCmp(a.lv, b.lv));
+const enBlock = (areas, need) => areas.filter(a => enAreaNeeds(a) === need).sort((a, b) => uiLevelCmp(a.lv, b.lv));
 
 function enAreaInner(a, isOpen) {
   const more = a.body ? `<button class="btn btn-ghost btn-sm" type="button" data-en-more aria-expanded="${isOpen}" aria-controls="enArea-${a.key}" aria-label="${esc(`Chi tiết: ${enAreaName(a)}`)}">Chi tiết<i data-lucide="chevron-down"></i></button>` : '';
@@ -483,13 +491,13 @@ function enAreaInner(a, isOpen) {
     ${a.body ? `<div class="en-area-body${a.solo ? ' en-solo' : ''}" id="enArea-${a.key}"${isOpen ? '' : ' hidden'}>${a.body.replaceAll('aria-level="2"', 'aria-level="4"')}</div>` : ''}`;      // under the h3 of the area
 }
 
-const EN_LEVEL_HELP = 'Mức chung là mức nặng nhất trong các phần bên dưới. AN TOÀN: trong ngưỡng; THEO DÕI: cần để mắt; CẢNH BÁO: cần xử lý sớm; VƯỢT NGƯỠNG: xử lý ngay.';
+const EN_LEVEL_HELP = 'Mức chung là mức nặng nhất trong các phần bên dưới. AN TOÀN: trong ngưỡng; THEO DÕI: cần để mắt; CẢNH BÁO: cần xử lý sớm; VƯỢT NGƯỠNG: xử lý ngay. Bảng Điểm sức khoẻ ở Trang chủ cộng dồn điểm trừ nên có thể nhẹ hơn mức này.';
 const EN_LATE = { events: 'sự kiện', score: 'điểm sức khoẻ' };
 
 /* Level next to the name (+ power of a VM), one sentence under it. */
 function enSummary(d, areas) {
   const need = enBlock(areas, true);
-  const levels = areas.filter(a => !a.rest).map(a => a.lv).filter(Boolean), level = levels.length ? uiWorst(...levels) : '';
+  const levels = areas.map(a => a.lv).filter(Boolean), level = levels.length ? uiWorst(...levels) : '';
   const late = areas.filter(a => a.state), loading = late.filter(a => a.state === 'loading'), failed = late.filter(a => a.state === 'error');
   const names = (list) => list.map(a => EN_LATE[a.key]).join(', ');
   const measured = areas.some(a => a.lv && a.key !== 'config' && a.key !== 'events');      // "no finding" alone is not a conclusion (DC4)
@@ -566,7 +574,7 @@ function enHeadSub(p, d) {
 function enCardHtml(mount, p, d) {
   const build = { vm: enVmAreas, host: enHostAreas, server: enServerAreas, datastore: enDatastoreAreas, ci: enCiAreas }[p.type];
   let areas = build(d, p);
-  if (p.type !== 'vm' && d.ci && d.ci.id && typeof incEventsHtml === 'function') areas = [enLoading('events', d.type === 'cluster'), ...areas];
+  if (p.type !== 'vm' && d.ci && d.ci.id && typeof incEventsHtml === 'function') areas = [enLoading('events'), ...areas];
   mount.enAreas = areas;
   const id = [p.type, p.id || d.id || '', d.vcenterKey || p.vc, d.name, p.tab].join('|');
   if (!mount.enOpen || mount.enOpen.id !== id) {      // a new visit, not a redraw: open the area of ?tab= and scroll there once
@@ -597,7 +605,7 @@ function enAreaUpdate(mount, area) {
   const row = mount.querySelector(`.en-area[data-en-key="${area.key}"]`);
   const hadFocus = row.contains(document.activeElement);
   row.innerHTML = enAreaInner(area, mount.enOpen.keys.has(area.key));
-  const need = enAreaNeeds(area, areas), box = mount.querySelector(need ? '#enAct' : '#enRest'), order = enBlock(areas, need);
+  const need = enAreaNeeds(area), box = mount.querySelector(need ? '#enAct' : '#enRest'), order = enBlock(areas, need);
   const after = order[order.indexOf(area) + 1];
   box.insertBefore(row, after ? box.querySelector(`[data-en-key="${after.key}"]`) : null);
   ['#enAct', '#enRest'].forEach(q => { const b = mount.querySelector(q); b.hidden = !b.querySelector('.en-area'); });
@@ -611,11 +619,10 @@ function enAreaUpdate(mount, area) {
 
 /* A late answer that failed: the row says so, with a retry. */
 function enAreaFailed(mount, key, err, retry) {
-  const old = mount.enAreas.find(a => a.key === key);
-  enAreaUpdate(mount, { key, rest: old.rest, state: 'error', tag: 'chưa tải được', text: esc(`Chưa tải được${err.message ? `: ${err.message}` : ''}`),
+  enAreaUpdate(mount, { key, state: 'error', tag: 'chưa tải được', text: esc(`Chưa tải được${err.message ? `: ${err.message}` : ''}`),
     action: '<button class="btn btn-secondary btn-sm" type="button" data-en-retry>Thử lại</button>' });
   mount.querySelector(`.en-area[data-en-key="${key}"] [data-en-retry]`).onclick = () => {
-    enAreaUpdate(mount, enLoading(key, old.rest));
+    enAreaUpdate(mount, enLoading(key));
     retry();
   };
 }
@@ -922,12 +929,14 @@ function palHereFirst(items) {
 
 function palPages(q) {
   const out = [];
+  const word = (t) => uiFold(q).split(/\s+/).every(w => ` ${uiFold(t)}`.includes(` ${w}`));      // "AI" is the AI page, not "Cài đặt"
   MENU.forEach(g => g.entries.forEach(en => en.tabs.forEach(([id]) => {
     if (!navItemVisible(id)) return;
     const label = pageName(id), it = NAV_ITEMS[id];
-    if (!q || uiMatchWords(`${label} ${it.label} ${it.title} ${it.desc || ''}`, q)) out.push({ type: 'page', label, sub: g.label || 'ICO', page: id });
+    const name = `${label} ${it.label} ${it.title}`, rank = !q || word(name) ? 2 : uiMatchWords(name, q) ? 1 : 0;
+    if (rank || uiMatchWords(it.desc || '', q)) out.push({ type: 'page', label, sub: g.label || 'ICO', page: id, rank });
   })));
-  return out;
+  return out.sort((a, b) => b.rank - a.rank);      // named after what was typed, then containing it, then only mentioning it
 }
 
 function palActions(q) {
