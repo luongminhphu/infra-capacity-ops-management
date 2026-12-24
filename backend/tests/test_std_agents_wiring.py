@@ -30,7 +30,7 @@ def test_create_demo_sources_settings_and_no_key_returned(app_, admin, monkeypat
     assert "KEY-" not in admin.get("/api/admin/sources").text
     assert {c.key for c in get_settings().std_agents()} == {"fl-t", "pmp-t"}
     monkeypatch.setattr(scheduler, "SessionLocal", SessionLocal)
-    monkeypatch.setattr("app.std_agents.demo_generator._demo_vms", lambda: [{"vm": f"vm-{i:02d}", "ipAddress": f"10.1.0.{i + 2}"} for i in range(10)])
+    monkeypatch.setattr("app.std_agents.demo_generator.demo_vms", lambda: [{"vm": f"vm-{i:02d}", "ipAddress": f"10.1.0.{i + 2}"} for i in range(10)])
     cfgs = [c for c in get_settings().std_agents()]
     for c in cfgs:
         assert scheduler._sync_std_agent_task(c)["ok"]

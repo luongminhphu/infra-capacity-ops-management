@@ -11,18 +11,10 @@ from typing import Any, Dict, List
 from openpyxl import Workbook
 
 from .shared.levels import LEVEL_TEXT
-from .excel_style import MONEY, _print_setup, _section, _sheet_title, _table, _tile, _widths, _write_rows
+from .excel_style import MONEY, _print_setup, _section, _sheet_title, _table, _tile, _widths, _write_rows, no_formulas
 from .timeutil import VN_TZ
 
 PCT = '0.0"%"'
-
-
-def _no_formulas(ws) -> None:
-    """openpyxl stores a string starting with "=" as a formula: force such cells back to text."""
-    for row in ws.iter_rows():
-        for c in row:
-            if c.data_type == "f":
-                c.data_type = "s"
 
 
 def _d(v: Any):
@@ -132,7 +124,7 @@ def build_budget_xlsx(r: Dict[str, Any], scope_label: str) -> bytes:
         [k, ", ".join(map(str, v)) if isinstance(v, list) else ("" if v is None else str(v))] for k, v in r["filters"].items()])
 
     for sheet in wb.worksheets:
-        _no_formulas(sheet)
+        no_formulas(sheet)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

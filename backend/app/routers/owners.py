@@ -23,6 +23,7 @@ from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Reques
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
+from ..shared.xlsx_io import read_upload
 from ..database import get_db
 from ..downloads import attachment, stamp
 from ..models import User
@@ -30,8 +31,8 @@ from ..owners import excel, service
 from ..pagination import paginate
 from ..owners import mail_drafts
 from ..scope import OwnerScope, owner_scope_query, split_csv
-from ..security import get_current_user
-from ..shared.filetype import XLSX, FileRejected, detect_type
+from ..security import get_current_user, client_ip
+from ..shared.fastjson import FastJSON
 
 router = APIRouter(prefix="/api/systems", tags=["owners"])
 MAX_BYTES = 10 * 1024 * 1024
@@ -44,10 +45,6 @@ def require_owner_admin(user: User = Depends(get_current_user)) -> User:
 
 
 require_owner_admin.access = "owner_admin"    # read by api_catalog.access_of
-
-
-def _ip(request: Request) -> Optional[str]:
-    return request.client.host if request.client else None
 
 
 def _ids(data: Dict[str, Any]) -> list:
@@ -153,8 +150,8 @@ def mail_draft_list(period: str = Query("", max_length=16), due: str = Query("",
     p, d = _draft_args(period, due)
     res = mail_drafts.owners(db, osc)
     drafted = mail_drafts.drafted_at(db, p)
-    return {"period": p, "due": d.isoformat(), "owners": [mail_drafts.summary(o, drafted) for o in res["owners"]], "noOwner": res["noOwner"],
-            "truncated": res["truncated"], "scope": res["scope"]}
+    return FastJSON({"period": p, "due": d.isoformat(), "owners": [mail_drafts.summary(o, drafted) for o in res["owners"]], "noOwner": res["noOwner"],
+                     "truncated": res["truncated"], "scope": res["scope"]})
 
 
 def _one_owner(db: Session, osc: OwnerScope, owner: str, systems: Optional[str] = None, compare: bool = False) -> Dict[str, Any]:
@@ -245,7 +242,7 @@ def get_members(system_id: int, user: User = Depends(get_current_user), db: Sess
 @router.post("", summary="Tạo hệ thống mới")
 def create_system(request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin),
                   db: Session = Depends(get_db)):
-    s = _invalid(lambda: service.create(db, user, data, _ip(request)))
+    s = _invalid(lambda: service.create(db, user, data, client_ip(request)))
     db.commit()
     return service.out(s, 0)
 
@@ -254,14 +251,14 @@ def create_system(request: Request, data: Dict[str, Any] = Body(...), user: User
 def update_system(system_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin),
                   db: Session = Depends(get_db)):
     s = service.get(db, system_id)
-    _invalid(lambda: service.update_system(db, user, s, data, _ip(request)))
+    _invalid(lambda: service.update_system(db, user, s, data, client_ip(request)))
     db.commit()
     return service.out(s)
 
 
 @router.delete("/{system_id}", summary="Xoá hệ thống chưa còn VM")
 def delete_system(system_id: int, request: Request, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
-    service.delete(db, user, service.get(db, system_id), _ip(request))      # 409 while the system still has VMs
+    service.delete(db, user, service.get(db, system_id), client_ip(request))      # 409 while the system still has VMs
     db.commit()
     return {"ok": True}
 
@@ -270,7 +267,7 @@ def delete_system(system_id: int, request: Request, user: User = Depends(require
 def add_members(system_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin),
                 db: Session = Depends(get_db)):
     s = service.get(db, system_id)
-    res = _invalid(lambda: service.assign(db, user, s, _ids(data), bool(data.get("move")), _ip(request)))
+    res = _invalid(lambda: service.assign(db, user, s, _ids(data), bool(data.get("move")), client_ip(request)))
     db.commit()
     return res
 
@@ -279,29 +276,15 @@ def add_members(system_id: int, request: Request, data: Dict[str, Any] = Body(..
 def remove_members(system_id: int, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin),
                    db: Session = Depends(get_db)):
     s = service.get(db, system_id)
-    n = service.unassign(db, user, s, _ids(data), _ip(request))
+    n = service.unassign(db, user, s, _ids(data), client_ip(request))
     db.commit()
     return {"removed": n}
-
-
-async def _read(request: Request, file: UploadFile) -> bytes:
-    cl = request.headers.get("content-length")
-    if cl and cl.isdigit() and int(cl) > MAX_BYTES + 64 * 1024:
-        raise HTTPException(413, "File quá lớn (tối đa 10 MB).")
-    data = await file.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        raise HTTPException(413, "File quá lớn (tối đa 10 MB).")
-    try:
-        detect_type(data, allowed=(XLSX,))
-    except FileRejected as exc:
-        raise HTTPException(exc.status, f"{exc} File .xls cũ: mở bằng Excel rồi lưu lại dạng .xlsx.")
-    return data
 
 
 @router.post("/import/preview", summary="Xem trước kết quả nhập hệ thống từ Excel")
 async def import_preview(request: Request, file: UploadFile = File(...), user: User = Depends(require_owner_admin),
                          db: Session = Depends(get_db)):
-    data = await _read(request, file)
+    data = await read_upload(request, file, MAX_BYTES)
     try:
         return await run_in_threadpool(lambda: excel.public_plan(excel.plan(db, excel.parse(data))))
     except excel.ImportError_ as exc:
@@ -311,12 +294,12 @@ async def import_preview(request: Request, file: UploadFile = File(...), user: U
 @router.post("/import/commit", summary="Nhập hệ thống và owner từ Excel")
 async def import_commit(request: Request, file: UploadFile = File(...), user: User = Depends(require_owner_admin),
                         db: Session = Depends(get_db)):
-    data = await _read(request, file)
+    data = await read_upload(request, file, MAX_BYTES)
 
     def _run():
         p = excel.plan(db, excel.parse(data))
         try:
-            res = excel.apply(db, user, p, _ip(request))
+            res = excel.apply(db, user, p, client_ip(request))
             db.commit()
         except Exception:
             db.rollback()

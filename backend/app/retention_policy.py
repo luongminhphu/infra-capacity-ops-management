@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from sqlalchemy import Date, func, text
 from sqlalchemy.orm import Session
 
+from .timeutil import iso_z
 from .collectors.retention import delete_chunked, months_ago, thin_victims
 from .config import get_settings
 from .models import AppSetting
@@ -23,7 +24,6 @@ logger = logging.getLogger("vco.retention")
 PREFIX = "retention."
 GROUPS = ("Kiểm kê & hiệu năng", "Backup", "Sự kiện & đối soát", "Nhật ký hệ thống", "Báo cáo & AI")
 ISO_NOTE = "Bằng chứng ISO 27001 · tối thiểu 12 tháng"
-MANUAL_JOB = "retention-manual"
 STATEMENT_TIMEOUT_MS = 8000
 
 
@@ -295,14 +295,14 @@ def report(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
                 "sizeBytes": sum(sizes.get(t, 0) for t in _tables(s, db)) if sizes and s.key != "snapshots_full" else None}
         try:
             st = scan(db, s, vals[s.key], now)
-            item.update(rows=st["rows"], oldest=st["oldest"].replace(microsecond=0).isoformat() + "Z" if st["oldest"] else None,
+            item.update(rows=st["rows"], oldest=iso_z(st["oldest"]),
                         willDelete=st["willDelete"])
         except Exception:  # noqa: BLE001 — one slow table must not hide the others
             db.rollback()
             logger.warning("Retention: counting %s failed", s.key, exc_info=True)
         if s.job:
             at, counters = runs.get(s.job, (None, {}))
-            item["lastPurgeAt"] = at.replace(microsecond=0).isoformat() + "Z" if at else None
+            item["lastPurgeAt"] = iso_z(at)
             item["lastPurgeCount"] = counters.get(s.counter) if at else None
             item["lastPurgeMore"] = bool(at and counters.get("more"))
         else:

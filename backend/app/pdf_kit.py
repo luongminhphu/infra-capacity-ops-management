@@ -26,7 +26,6 @@ from .report_pdf import (  # noqa: F401
     fmt_num,
     fmt_pct,
     html_to_pdf_bytes,
-    safe_url_fetcher,
     status_pill,
     svg_bar_chart,
     svg_donut,
@@ -37,7 +36,6 @@ from .report_pdf import (  # noqa: F401
 base_css = _base_css
 exec_visual_css = _exec_visual_css
 finite = _finite
-nice_ceiling = _nice_ceiling
 now_str = _now_str
 stat_tiles_html = _stat_tiles_html
 
@@ -67,6 +65,11 @@ def name_ip_cell(name, ip=None) -> str:
 def level_pill(level: str) -> str:
     """Status mark of one of the four levels (shared/levels.py)."""
     return status_pill({"text": LEVEL_TEXT.get(level, "NA"), "cls": level if level in LEVEL_TEXT else "na"})
+
+
+def level_or_unknown_pill(level: str) -> str:
+    """`level_pill`, except that anything outside the four levels reads "không xác định"."""
+    return level_pill(level) if level in LEVEL_TEXT else '<span class="small-note">không xác định</span>'
 
 
 def bar_rows_html(rows, row_mm: float = 9, color: str = "") -> str:

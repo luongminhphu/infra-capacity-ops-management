@@ -3,6 +3,7 @@
   Tổng kết (lệch theo mức, quy tắc lệch nhiều nhất) → 1 Quy tắc → 2 Lệch cấu hình → 3 Ngoại lệ đã chấp nhận"""
 from typing import Any, Dict
 
+from .shared.levels import LEVEL_TEXT
 from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, stat_tiles_html, vn as _vn
 
 
@@ -10,7 +11,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     generated = now_str()
     s = d["summary"]
     worst = next((lv for lv in ("crit", "bad", "warn") if s["byLevel"][lv]), "ok")
-    word = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "ok": "AN TOÀN"}[worst]
+    word = LEVEL_TEXT[worst]
     top = sorted((r for r in d["rules"] if r["findings"]), key=lambda r: -r["findings"])[:4]
     headline = (f"{_vn(s['findings'])} lệch cấu hình trên {_vn(s['hosts'])} host và {_vn(s['vms'])} VM; "
                 f"{_vn(s['excepted'])} lệch đã chấp nhận có hạn.") if s["findings"] else "Không có lệch cấu hình ngoài các ngoại lệ đã chấp nhận."

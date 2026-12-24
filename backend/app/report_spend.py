@@ -7,6 +7,7 @@ spend.report.build_budget_report — the same dict the web dashboard and the Exc
   Tổng kết → 1 So sánh năm nay / năm sau → 2 Theo loại chi phí → 3 Hết hạn theo quý →
   4 Opex phát sinh từ Capex → 5 Nhà cung cấp lớn nhất
 """
+from .shared.levels import LEVEL_TEXT
 from .pdf_kit import status_pill as _status_mark  # one status mark for every report (MASTER.md §3)
 from typing import Any, Dict, List, Optional
 
@@ -52,7 +53,7 @@ def _summary(r: Dict[str, Any]) -> str:
     decisions = r["decisions"]
     worst = "crit" if any(d["cls"] == "crit" for d in decisions) else ("bad" if any(d["cls"] == "bad" for d in decisions)
                                                                          else ("warn" if decisions else "ok"))
-    word = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "ok": "AN TOÀN"}[worst]
+    word = LEVEL_TEXT[worst]
     items = "".join(
         f'<li class="rec-sum-item"><span class="rec-num">{i}</span>{_pill({"crit": "Ngay", "bad": "Cao", "warn": "Kế hoạch"}.get(d["cls"], ""), d["cls"])}'
         f'<span class="rec-sum-text"><b>{esc(d["title"])}</b> ({esc(money_vn(d["amount"]))}) → {esc(d["decision"])}'

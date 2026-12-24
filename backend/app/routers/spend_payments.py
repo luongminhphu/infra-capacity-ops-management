@@ -33,13 +33,6 @@ MAX_PAYMENTS = 60
 MAX_DOCS = 40
 
 
-def _contract(db: Session, code: str) -> Contract:
-    c = db.query(Contract).filter(Contract.code == code).first()
-    if not c:
-        raise HTTPException(404, f"Không tìm thấy hợp đồng {code}.")
-    return c
-
-
 def _payment(db: Session, c: Contract, payment_id: int) -> ContractPayment:
     p = db.query(ContractPayment).filter(ContractPayment.id == payment_id, ContractPayment.contract_id == c.id).first()
     if not p:
@@ -104,13 +97,13 @@ def _apply(db: Session, c: Contract, p: ContractPayment, data: Dict[str, Any]) -
 # ---------------------------------------------------------------- instalments
 @router.get("/contracts/{code}/payments", summary="Danh sách đợt thanh toán của hợp đồng")
 def list_payments(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
-    return payment_ops.out(db, _contract(db, code))
+    return payment_ops.out(db, service.contract_by_code(db, code))
 
 
 @router.post("/contracts/{code}/payments", summary="Tạo đợt thanh toán cho hợp đồng")
 def create_payment(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                    db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     if db.query(ContractPayment).filter_by(contract_id=c.id).count() >= MAX_PAYMENTS:
         _bad(f"Tối đa {MAX_PAYMENTS} đợt thanh toán.")
     seq = (db.query(func.max(ContractPayment.seq)).filter_by(contract_id=c.id).scalar() or 0) + 1
@@ -134,7 +127,7 @@ def create_payment(code: str, request: Request, data: Dict[str, Any] = Body(...)
 def plan_payments(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                   db: Session = Depends(get_db)):
     """One click: `full` (1 đợt 100 %), `split` (parts = % list, sum 100) or `cycle` (one per billing period of the Opex item)."""
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     if db.query(ContractPayment.id).filter_by(contract_id=c.id).first():
         raise HTTPException(409, "Hợp đồng đã có đợt thanh toán — xoá các đợt hiện có trước khi tạo lịch theo mẫu.")
     value = payment_ops.contract_value(db, c)
@@ -193,7 +186,7 @@ def plan_payments(code: str, request: Request, data: Dict[str, Any] = Body(...),
 @router.put("/contracts/{code}/payments/{payment_id}", summary="Sửa đợt thanh toán")
 def update_payment(code: str, payment_id: int, request: Request, data: Dict[str, Any] = Body(...),
                    user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if p.status != "pending":
         raise HTTPException(409, "Chỉ sửa được đợt đang chờ hồ sơ — mở lại đợt trước (quyền Duyệt).")
@@ -208,7 +201,7 @@ def update_payment(code: str, payment_id: int, request: Request, data: Dict[str,
 @router.delete("/contracts/{code}/payments/{payment_id}", summary="Xoá đợt thanh toán")
 def delete_payment(code: str, payment_id: int, request: Request, user: User = Depends(require_spend("editor")),
                    db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if p.status != "pending":
         raise HTTPException(409, "Chỉ xoá được đợt đang chờ hồ sơ.")
@@ -231,7 +224,7 @@ def delete_payment(code: str, payment_id: int, request: Request, user: User = De
 @router.post("/contracts/{code}/payments/{payment_id}/documents", summary="Thêm chứng từ vào checklist đợt thanh toán")
 def add_document(code: str, payment_id: int, request: Request, data: Dict[str, Any] = Body(...),
                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if p.status != "pending":
         raise HTTPException(409, "Đợt đã nộp hồ sơ / đã thanh toán — không thêm hồ sơ.")
@@ -248,7 +241,7 @@ def add_document(code: str, payment_id: int, request: Request, data: Dict[str, A
 @router.put("/contracts/{code}/payments/{payment_id}/documents/{doc_id}", summary="Đánh dấu chứng từ của đợt thanh toán")
 def tick_document(code: str, payment_id: int, doc_id: int, request: Request, data: Dict[str, Any] = Body(...),
                   user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     d = _doc(db, p, doc_id)
     if p.status != "pending":
@@ -270,7 +263,7 @@ def tick_document(code: str, payment_id: int, doc_id: int, request: Request, dat
 @router.delete("/contracts/{code}/payments/{payment_id}/documents/{doc_id}", summary="Xoá chứng từ khỏi checklist đợt thanh toán")
 def delete_document(code: str, payment_id: int, doc_id: int, request: Request, user: User = Depends(require_spend("editor")),
                     db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     d = _doc(db, p, doc_id)
     if p.status != "pending":
@@ -295,7 +288,7 @@ MAX_BULK_BYTES = 100 * 1024 * 1024
 def attach_items(code: str, payment_id: int, request: Request, data: Dict[str, Any] = Body(...),
                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     """All-or-nothing: copies split documents (possibly of several bundles) into empty checklist lines. Never ticks `done`."""
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     pairs = data.get("pairs")
     if not isinstance(pairs, list) or not 1 <= len(pairs) <= MAX_BULK:
@@ -331,7 +324,7 @@ def attach_items(code: str, payment_id: int, request: Request, data: Dict[str, A
 @router.post("/contracts/{code}/payments/{payment_id}/documents/{doc_id}/file", summary="Đính tệp vào chứng từ của đợt thanh toán")
 async def attach_document_file(code: str, payment_id: int, doc_id: int, request: Request, file: UploadFile = File(...),
                                user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     d = _doc(db, p, doc_id)
     payment_ops.attach_bytes(db, user, request, c, p, d, await files.read_upload(file), file.filename)
@@ -345,7 +338,7 @@ def read_document_ai(code: str, payment_id: int, doc_id: int, request: Request,
     code, contract reference) is done here by code. Nothing is changed: the user ticks the document."""
     from .. import ai_advanced, ai_platform
     from ..shared import ai_transport as transport
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     d = _doc(db, p, doc_id)
     row = db.get(SpendFile, d.file_id) if d.file_id else None
@@ -375,7 +368,7 @@ def read_document_ai(code: str, payment_id: int, doc_id: int, request: Request,
 @router.post("/contracts/{code}/payments/{payment_id}/submit", summary="Gửi đợt thanh toán đi duyệt")
 def submit_payment(code: str, payment_id: int, request: Request, user: User = Depends(require_spend("editor")),
                    db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if p.status != "pending":
         raise HTTPException(409, "Đợt không ở trạng thái chờ hồ sơ.")
@@ -392,7 +385,7 @@ def submit_payment(code: str, payment_id: int, request: Request, user: User = De
 @router.post("/contracts/{code}/payments/{payment_id}/reopen", summary="Mở lại đợt thanh toán đã gửi")
 def reopen_payment(code: str, payment_id: int, request: Request, user: User = Depends(require_spend("approver")),
                    db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if p.status != "submitted":
         raise HTTPException(409, "Chỉ mở lại được đợt đã nộp hồ sơ, chưa thanh toán.")
@@ -406,7 +399,7 @@ def reopen_payment(code: str, payment_id: int, request: Request, user: User = De
 @router.post("/contracts/{code}/payments/{payment_id}/paid", summary="Đánh dấu đợt thanh toán đã chi")
 def mark_paid(code: str, payment_id: int, request: Request, data: Dict[str, Any] = Body(default={}),
               user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if data.get("legacy") is True and p.status == "pending":
         payment_ops.mark_paid_legacy(
@@ -431,7 +424,7 @@ def mark_paid(code: str, payment_id: int, request: Request, data: Dict[str, Any]
 @router.post("/contracts/{code}/payments/{payment_id}/unpay", summary="Bỏ đánh dấu đã chi của đợt thanh toán")
 def undo_paid(code: str, payment_id: int, request: Request, user: User = Depends(require_spend("admin")),
               db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     p = _payment(db, c, payment_id)
     if p.status != "paid":
         raise HTTPException(409, "Đợt chưa được ghi nhận thanh toán.")

@@ -6,7 +6,6 @@
 const lcState = { q: '', data: null };
 const LC_TL_MONTHS = 24, LC_TL_BEFORE_DAYS = 30;
 const LC_LV = (lv) => (lv === 'na' ? uiTag('không xác định') : uiLevelPill(lv));
-const lcDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
 const lcLvText = (lv) => (lv === 'na' ? 'không xác định' : uiLevelText(lv));
 const lcDays = (r) => (r.daysLeft === null ? '—' : r.daysLeft < 0 ? `đã quá ${uiNumber(-r.daysLeft)}` : uiNumber(r.daysLeft));
 const lcOverdueDays = (r) => Math.max(0, Math.floor((Date.now() - Date.parse(r.patchDue)) / 864e5));
@@ -65,13 +64,13 @@ function lcTimeline(f) {
   const day = 864e5, now = Date.now(), min = now - LC_TL_BEFORE_DAYS * day, end = new Date(now); end.setMonth(end.getMonth() + LC_TL_MONTHS);
   const max = +end, at = (iso) => Date.parse(`${String(iso).slice(0, 10)}T00:00:00`);
   const life = f.life.filter(r => r.eogs && r.daysLeft !== null), certs = f.certs.filter(c => !c.error && c.daysLeft !== null);
-  const pts = [...life.map(r => ({ t: at(r.eogs), lane: r.product === 'vcenter' ? 1 : 0, level: r.level === 'na' ? '' : r.level, tip: `${r.productLabel} ${r.version || '—'} · ${r.name} — hết hỗ trợ chung ${lcDate(r.eogs)}` })),
-    ...certs.map(c => ({ t: at(c.notAfter), lane: 2, level: c.level === 'na' ? '' : c.level, tip: `${c.kindLabel} ${c.name} (${c.host}:${c.port}) — hết hạn ${lcDate(c.notAfter)}` }))];
+  const pts = [...life.map(r => ({ t: at(r.eogs), lane: r.product === 'vcenter' ? 1 : 0, level: r.level === 'na' ? '' : r.level, tip: `${r.productLabel} ${r.version || '—'} · ${r.name} — hết hỗ trợ chung ${uiDate(r.eogs)}` })),
+    ...certs.map(c => ({ t: at(c.notAfter), lane: 2, level: c.level === 'na' ? '' : c.level, tip: `${c.kindLabel} ${c.name} (${c.host}:${c.port}) — hết hạn ${uiDate(c.notAfter)}` }))];
   const soon = life.filter(r => r.daysLeft >= 0 && r.daysLeft <= 365), first = Math.min(...soon.map(r => r.daysLeft));
   const nearest = soon.filter(r => r.daysLeft === first), vers = [...new Set(nearest.map(r => `${r.productLabel} ${r.version || '—'}`))].join(', ');
   const b = certs.filter(c => c.daysLeft >= 0 && c.daysLeft <= 90).length, over = life.filter(r => r.daysLeft < 0).length, expired = certs.filter(c => c.daysLeft < 0).length;
   const late = certs.filter(c => at(c.notAfter) > max).length;
-  const parts = [soon.length && `${uiNumber(soon.length)} đối tượng hết hỗ trợ chung trong 365 ngày tới (gần nhất ${lcDate(nearest[0].eogs)}: ${vers})`,
+  const parts = [soon.length && `${uiNumber(soon.length)} đối tượng hết hỗ trợ chung trong 365 ngày tới (gần nhất ${uiDate(nearest[0].eogs)}: ${vers})`,
     b && `${uiNumber(b)} chứng chỉ hết hạn trong 90 ngày`, over && `${uiNumber(over)} đối tượng đã hết hỗ trợ`, expired && `${uiNumber(expired)} chứng chỉ đã hết hạn`,
     late && `${uiNumber(late)} chứng chỉ hết hạn sau ${LC_TL_MONTHS} tháng (không vẽ)`].filter(Boolean);
   const sentence = `${parts.length ? parts.join('; ') : 'Không có mốc hạn nào trong 365 ngày tới'}${lcState.q ? ' (theo bộ lọc)' : ''}.`;
@@ -85,19 +84,19 @@ function lcRender(mount) {
   const bad = (k) => s[k].crit + s[k].bad;
   const life = f.life.slice(0, 500).map(r => `<tr><td>${LC_LV(r.level)}</td><td>${lcObj(r)}</td>
       <td>${esc(r.version || '—')}<span class="muted-sub">build ${esc(r.build || '—')}</span></td>
-      <td>${r.eogs ? lcDate(r.eogs) : '<span class="muted-sub">chưa có trong bảng EoGS</span>'}</td>
+      <td>${r.eogs ? uiDate(r.eogs) : '<span class="muted-sub">chưa có trong bảng EoGS</span>'}</td>
       <td class="num">${lcDays(r)}</td></tr>`);
   const vmsa = f.vmsa.slice(0, 500).map(r => `<tr><td>${LC_LV(r.level)}</td><td><b>${esc(r.vmsa)}</b><span class="muted-sub">${esc(r.title || '')}</span></td>
       <td class="num">${uiNumber(r.cvss, 1)}</td><td>${lcObj(r)}</td><td class="num">${esc(r.build)} → ${esc(r.fixedBuild)}</td>
       <td class="num">${r.exposedDays === null ? '—' : uiNumber(r.exposedDays)}</td>
-      <td>${r.patchDue ? lcDate(r.patchDue) : '—'}${r.overdue ? `<span class="muted-sub">quá ${uiNumber(lcOverdueDays(r))} ngày</span>` : ''}</td></tr>`);
+      <td>${r.patchDue ? uiDate(r.patchDue) : '—'}${r.overdue ? `<span class="muted-sub">quá ${uiNumber(lcOverdueDays(r))} ngày</span>` : ''}</td></tr>`);
   const certs = f.certs.map(c => `<tr><td>${LC_LV(c.level)}</td><td><b>${esc(c.name)}</b><span class="muted-sub">${esc(c.kindLabel)}</span></td>
       <td class="mono">${esc(c.host)}:${esc(c.port)}</td>
-      <td>${c.error ? `<span class="muted-sub">${esc(c.error)}</span>` : `${lcDate(c.notAfter)}<span class="muted-sub">còn ${uiNumber(c.daysLeft)} ngày</span>`}</td>
+      <td>${c.error ? `<span class="muted-sub">${esc(c.error)}</span>` : `${uiDate(c.notAfter)}<span class="muted-sub">còn ${uiNumber(c.daysLeft)} ngày</span>`}</td>
       <td>${esc(c.issuer || '—')}${c.selfSigned ? ' ' + uiTag('tự ký') : ''}</td></tr>`);
   const del = (kind, id, label) => (admin ? `<button class="btn btn-ghost btn-sm" type="button" data-lc-del="${kind}|${esc(id)}" aria-label="Xoá dòng ${esc(kind === 'eogs' ? 'EoGS' : 'VMSA')} ${esc(label)}">Xoá</button>` : '');
-  const eogsRows = d.eogsTable.map(e => `<tr><td>${esc(e.product === 'esxi' ? 'ESXi' : 'vCenter')} ${esc(e.version)}</td><td>${lcDate(e.eogs)}</td>
-      <td>${lcDate(e.eotg)}</td><td class="wrap">${esc(e.note || '')}</td><td>${del('eogs', e.id, `${e.product} ${e.version}`)}</td></tr>`);
+  const eogsRows = d.eogsTable.map(e => `<tr><td>${esc(e.product === 'esxi' ? 'ESXi' : 'vCenter')} ${esc(e.version)}</td><td>${uiDate(e.eogs)}</td>
+      <td>${uiDate(e.eotg)}</td><td class="wrap">${esc(e.note || '')}</td><td>${del('eogs', e.id, `${e.product} ${e.version}`)}</td></tr>`);
   const vmsaRows = d.vmsaTable.map(a => `<tr><td><b>${esc(a.vmsa)}</b><span class="muted-sub">${esc(a.title || '')}</span></td><td class="num">${uiNumber(a.cvss, 1)}</td>
       <td>${esc(a.product === 'esxi' ? 'ESXi' : 'vCenter')} ${esc(a.version)}</td><td class="num">${esc(a.fixedBuild)}</td><td>${del('vmsa', a.id, a.vmsa)}</td></tr>`);
   const tools = (kind, label) => admin ? `<div class="panel-toolbar">
@@ -142,15 +141,15 @@ const LC_EXPORTS = {
   life: { title: 'Vòng đời ESXi / vCenter', file: 'ICO_Vong_doi_ESXi_vCenter', rows: (d) => d.lifecycle,
     cols: [['level', 'Mức'], ['name', 'Đối tượng'], ['product', 'Loại'], ['vcenter', 'vCenter'], ['cluster', 'Cluster'], ['version', 'Phiên bản'], ['build', 'Build'], ['eogs', 'Hết hỗ trợ (EoGS)'], ['left', 'Còn (ngày)']],
     row: (r) => ({ level: lcLvText(r.level), name: r.name, product: r.productLabel, vcenter: r.vcenterKey, cluster: r.cluster || '', version: r.version || '', build: r.build || '',
-      eogs: r.eogs ? lcDate(r.eogs) : 'chưa có trong bảng EoGS', left: lcDays(r) }) },
+      eogs: r.eogs ? uiDate(r.eogs) : 'chưa có trong bảng EoGS', left: lcDays(r) }) },
   vmsa: { title: 'VMSA chưa vá', file: 'ICO_VMSA_chua_va', rows: (d) => d.vmsa,
     cols: [['level', 'Mức'], ['vmsa', 'VMSA'], ['vmsaTitle', 'Tiêu đề'], ['cvss', 'CVSS', 'num1'], ['name', 'Đối tượng'], ['product', 'Loại'], ['vcenter', 'vCenter'], ['cluster', 'Cluster'],
       ['build', 'Build hiện tại'], ['fixed', 'Build đã vá'], ['exposed', 'Phơi nhiễm (ngày)', 'int'], ['due', 'Hạn vá'], ['over', 'Quá hạn (ngày)', 'int']],
     row: (r) => ({ level: lcLvText(r.level), vmsa: r.vmsa, vmsaTitle: r.title || '', cvss: r.cvss, name: r.name, product: r.productLabel, vcenter: r.vcenterKey, cluster: r.cluster || '',
-      build: r.build, fixed: r.fixedBuild, exposed: r.exposedDays === null ? '' : r.exposedDays, due: r.patchDue ? lcDate(r.patchDue) : '', over: r.overdue ? lcOverdueDays(r) : '' }) },
+      build: r.build, fixed: r.fixedBuild, exposed: r.exposedDays === null ? '' : r.exposedDays, due: r.patchDue ? uiDate(r.patchDue) : '', over: r.overdue ? lcOverdueDays(r) : '' }) },
   certs: { title: 'Chứng chỉ TLS', file: 'ICO_Chung_chi_TLS', rows: (d) => d.certs,
     cols: [['level', 'Mức'], ['name', 'Nguồn'], ['kind', 'Loại'], ['host', 'Máy chủ'], ['notAfter', 'Hết hạn'], ['left', 'Còn (ngày)', 'int'], ['issuer', 'Bên cấp'], ['self', 'Tự ký'], ['error', 'Lỗi']],
-    row: (c) => ({ level: lcLvText(c.level), name: c.name, kind: c.kindLabel, host: `${c.host}:${c.port}`, notAfter: c.error ? '' : lcDate(c.notAfter), left: c.error ? '' : c.daysLeft,
+    row: (c) => ({ level: lcLvText(c.level), name: c.name, kind: c.kindLabel, host: `${c.host}:${c.port}`, notAfter: c.error ? '' : uiDate(c.notAfter), left: c.error ? '' : c.daysLeft,
       issuer: c.issuer || '', self: c.selfSigned ? 'Có' : '', error: c.error || '' }) },
 };
 function lcExport(btn) {

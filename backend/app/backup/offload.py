@@ -35,13 +35,19 @@ def _tail(rest: Iterable[Any]) -> Tuple[Optional[dt.datetime], Optional[dt.datet
     return (list(rest) + [None, None])[:2]
 
 
-def _live_pools(units_json: Optional[str], nbu_key: str, unit_pool: Dict[Tuple[str, str], str], now: dt.datetime, expires: Optional[dt.datetime] = None):
+def copies(units: Any) -> List[List[Any]]:
+    """[[storage unit, expiry], …] of an image: `storage_units` as stored (JSON text) or already parsed. The catalog read parses it
+    once, since the what-if walks every image several times."""
+    return json.loads(units or "[]") if units is None or isinstance(units, str) else units
+
+
+def _live_pools(units: Any, nbu_key: str, unit_pool: Dict[Tuple[str, str], str], now: dt.datetime, expires: Optional[dt.datetime] = None):
     """(pool -> latest expiry or None = never, any live copy) of one image: one entry per pool however many copies it has there.
     An image with no copy listed (NetBackup gave no storage unit) is live while its own expires_at is open; it sits on no pool."""
     out: Dict[str, Optional[dt.datetime]] = {}
-    copies = json.loads(units_json or "[]")
-    live = not copies and (expires is None or expires > now)
-    for unit, exp in copies:
+    listed = copies(units)
+    live = not listed and (expires is None or expires > now)
+    for unit, exp in listed:
         e = dt.datetime.fromisoformat(exp.rstrip("Z")) if exp else None
         if e is not None and e < now:
             continue
@@ -54,15 +60,15 @@ def _live_pools(units_json: Optional[str], nbu_key: str, unit_pool: Dict[Tuple[s
 
 
 def catalog_growth(images: Iterable[tuple], unit_pool: Dict[Tuple[str, str], str], now: dt.datetime) -> Dict[Tuple[str, str], Tuple[float, float]]:
-    """{(nbuKey, pool): (logic TB alive, logic TB written in the last 30 days)} from images = (nbuKey, policy, kbytes, units JSON, backupTime, expires_at).
+    """{(nbuKey, pool): (logic TB alive, logic TB written in the last 30 days)} from images = (nbuKey, policy, kbytes, units as `copies` takes them, backupTime, expires_at).
     shortcut: the catalog only keeps live images, so images written and already expired within 30 days are not counted (rate a little low)."""
     since = now - dt.timedelta(days=30)
     out: Dict[Tuple[str, str], List[float]] = defaultdict(lambda: [0.0, 0.0])
-    for key, _policy, kb, units_json, *rest in images:
+    for key, _policy, kb, units, *rest in images:
         written, expires = _tail(rest)
         if not kb:
             continue
-        for pool in _live_pools(units_json, key, unit_pool, now, expires)[0]:
+        for pool in _live_pools(units, key, unit_pool, now, expires)[0]:
             o = out[(key, pool)]
             o[0] += kb / TB
             if written and written >= since:
@@ -74,7 +80,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
              selected: Set[Tuple[str, str]], th: analysis.BackupThresholds, now: dt.datetime, pools_selected: Optional[Set[Tuple[str, str]]] = None,
              nas_capacity_tb: Optional[float] = None, nas_ratio: float = 1.0, start: Optional[dt.datetime] = None,
              growth_pct_year: Optional[float] = None, known_policies: Iterable[Tuple[str, str]] = ()) -> Dict[str, Any]:
-    """pools = `analysis.storage_table` rows; unit_pool = {(nbuKey, unit): pool}; images = (nbuKey, policy, kbytes, storage_units JSON, backupTime, expires_at);
+    """pools = `analysis.storage_table` rows; unit_pool = {(nbuKey, unit): pool}; images = (nbuKey, policy, kbytes, units as `copies` takes them, backupTime, expires_at);
     known_policies = {(nbuKey, policy)} read from NetBackup: listed even with no image in the catalog;
     selected = {(nbuKey, policy)}; pools_selected = {(nbuKey, pool)} the pools the policies move away from (None = every pool they are on).
     nas_ratio = dedup / compression of the NAS (x:1); start = day the backups switch (releases are counted from it); growth_pct_year = data growth
@@ -92,12 +98,12 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
     n_img = n_units = n_live = n_pooled = n_jobs = 0
     pool_keys = {(r["nbuKey"], r["name"]) for r in pools}
     unmapped: Dict[str, List[float]] = defaultdict(lambda: [0, 0.0])  # storage units of live images (selected policies) with no known disk pool
-    for key, policy, kb, units_json, *rest in images:
-        by_pool, live = _live_pools(units_json, key, unit_pool, now, _tail(rest)[1])
+    for key, policy, kb, units, *rest in images:
+        by_pool, live = _live_pools(units, key, unit_pool, now, _tail(rest)[1])
         from_jobs = len(rest) > 2 and bool(rest[2])                    # storage unit inferred from the policy's jobs (service._units_from_jobs)
         n_img += 1
         n_jobs += from_jobs
-        n_units += json.loads(units_json or "[]") != [] and not from_jobs
+        n_units += copies(units) != [] and not from_jobs
         n_live += live
         n_pooled += bool(by_pool)
         if not live or not kb:
@@ -108,7 +114,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
             num[key] += logic
         is_sel = (key, policy) in selected
         if is_sel or not selected:                                     # nothing chosen yet: report every policy's units
-            for unit in {u for u, _e in json.loads(units_json or "[]") if (key, unit_pool.get((key, u))) not in pool_keys}:
+            for unit in {u for u, _e in copies(units) if (key, unit_pool.get((key, u))) not in pool_keys}:
                 unmapped[unit][0] += 1
                 unmapped[unit][1] += logic
         moved = {pl: e for pl, e in by_pool.items() if pools_selected is None or (key, pl) in pools_selected} if is_sel else {}

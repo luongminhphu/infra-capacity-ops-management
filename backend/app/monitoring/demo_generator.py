@@ -5,19 +5,10 @@ import random
 import time
 from typing import Any, Dict, List
 
+from ..vcenter.demo_generator import demo_vms
 from . import MonitoringConfig
 from .devices import parse_device
 from .zabbix import parse_host, parse_items, summarize_trend
-
-
-def _demo_vms() -> List[Dict[str, Any]]:
-    from ..config import get_settings
-    from ..vcenter import demo_generator as vdemo
-    out = []
-    for vc in get_settings().vcenters():
-        if vc.demo and getattr(vc, "platform", "vmware") == "vmware":
-            out += vdemo.collect_inventory(vc)[1]
-    return out
 
 
 def _iface(ip: str, available: str = "1", itype: str = "1") -> Dict[str, Any]:
@@ -25,7 +16,7 @@ def _iface(ip: str, available: str = "1", itype: str = "1") -> Dict[str, Any]:
 
 
 def collect(cfg: MonitoringConfig) -> Dict[str, Any]:
-    vms = [v for v in _demo_vms() if v.get("ipAddress")]
+    vms = [v for v in demo_vms() if v.get("ipAddress")]
     raw: List[Dict[str, Any]] = []
     dropped = None
     for i, v in enumerate(vms):
@@ -123,7 +114,7 @@ def collect_metrics(cfg: MonitoringConfig, hosts: List[Dict[str, Any]], want_tre
     """DEMO item.get / trend.get: raw rows through the real parsers. Cases: partitions >= 95 / 90–95 / 85–90 %, below 85 % but
     filling in <= 30 days, a big partition at 92 % with >= 50 GB free, a stale sample, low-RAM VMs (30-day peak 20–35 %), one VM
     whose total RAM differs > 10 % from the vCenter RAM, one VM with < 28 days of trend. Deterministic per hostid."""
-    ram = {v["vm"]: float(v.get("ramGB") or 0) for v in _demo_vms()}
+    ram = {v["vm"]: float(v.get("ramGB") or 0) for v in demo_vms()}
     now = int(time.time())
     raw_items: List[Dict[str, Any]] = []
     spec: Dict[str, Dict[str, Any]] = {}

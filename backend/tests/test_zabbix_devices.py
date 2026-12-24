@@ -103,7 +103,7 @@ def test_numeric_port_status_and_measured_at_from_sensors():
 
 def _demo(monkeypatch, groups=None):
     Base.metadata.create_all(engine)
-    monkeypatch.setattr("app.monitoring.demo_generator._demo_vms", lambda: [{"vm": f"vm-{i}", "ipAddress": f"10.1.0.{i + 2}", "ramGB": 8.0} for i in range(10)])
+    monkeypatch.setattr("app.monitoring.demo_generator.demo_vms", lambda: [{"vm": f"vm-{i}", "ipAddress": f"10.1.0.{i + 2}", "ramGB": 8.0} for i in range(10)])
     c = cfg(demo=True, device_groups=("Network switchs", "Firewall devices") if groups is None else groups)
     c.key = "zbx-dev-demo"
     return c

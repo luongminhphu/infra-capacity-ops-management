@@ -42,7 +42,7 @@ function renderLicWhatifResult(r) {
   const d = r.delta;
   const dRow = (label, x, unit = 'core', money = false) => {
     if (!x || x.before === null || x.before === undefined) return '';
-    const fmt = money ? (v) => licMoney(v) : (v) => licNum(v);
+    const fmt = money ? (v) => licMoney(v) : (v) => szNum(v);
     const dl = x.delta;
     const cls = dl > 0 ? 'lic-bad' : dl < 0 ? 'lic-good' : '';
     return `<tr><td>${label}</td><td class="num">${fmt(x.before)}</td><td class="num">${fmt(x.after)}</td><td class="num ${cls}"><b>${dl > 0 ? '+' : ''}${fmt(dl)}</b> ${money ? '' : unit}</td></tr>`;
@@ -85,8 +85,8 @@ function renderLicSnapshots() {
       <td><b>${esc(s.title || '')}</b>${s.note ? `<div class="muted-sub">${esc(s.note)}</div>` : ''}</td>
       <td>${esc((sc.vcenterKeys || ['Tất cả vCenter']).join(', '))}${sc.partial ? ` ${uiTag('một phần', `Chưa tính: ${(sc.excludedClusterKeys || []).map(licKeyLabel).join(', ')}`)}` : ''}<div class="muted-sub lic-scope-cell">${sc.clusters ? esc(sc.clusters.join(', ')) : 'tất cả cluster'}</div></td>
       <td>${licPill(sm.overallStatus)}</td>
-      <td class="num">${sm.vmware ? `${licNum(sm.vmware.demandCores)} / thiếu ${licNum(sm.vmware.shortfallCores)}` : '—'}</td>
-      <td class="num">${sm.windowsServer ? `Std ${licRange(sm.windowsServer.standard.demandCores, sm.windowsServer.standard.demandCoresMax)} · DC ${licNum(sm.windowsServer.datacenter.demandCores)}` : '—'}</td>
+      <td class="num">${sm.vmware ? `${szNum(sm.vmware.demandCores)} / thiếu ${szNum(sm.vmware.shortfallCores)}` : '—'}</td>
+      <td class="num">${sm.windowsServer ? `Std ${licRange(sm.windowsServer.standard.demandCores, sm.windowsServer.standard.demandCoresMax)} · DC ${szNum(sm.windowsServer.datacenter.demandCores)}` : '—'}</td>
       <td><code class="lic-hash" data-tip="${esc(s.resultHash || '')}" data-tip-label="Mã kiểm tra">${esc(String(s.resultHash || '').slice(0, 10))}</code><span class="muted-sub" id="licRecomp${s.id}"></span></td>
       <td class="lic-actions"><div class="lic-btns"><button class="btn btn-secondary btn-sm" data-lic-action="snap-view" data-id="${s.id}" type="button">Xem</button>${uiIsAdmin() ? ` <button class="btn btn-secondary btn-sm" data-lic-action="snap-recompute" data-id="${s.id}" type="button">Tái lập</button>` : ''} <button class="btn btn-secondary btn-sm" data-lic-action="snap-pdf" data-id="${s.id}" type="button">Xuất PDF</button>${uiIsAdmin() ? ` <button class="btn btn-secondary btn-sm btn-danger" data-lic-action="snap-delete" data-id="${s.id}" type="button">Xoá</button>` : ''}</div></td>
     </tr>`;

@@ -10,7 +10,6 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import downloads
@@ -47,14 +46,6 @@ def _check_version(p: BudgetPlan, data: Dict[str, Any]) -> None:
     rv = data.get("rowVersion")
     if rv is not None and int(rv) != p.row_version:
         raise HTTPException(409, STALE)
-
-
-def _commit(db: Session) -> None:
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, "Dữ liệu vừa bị thay đổi bởi thao tác khác — tải lại và thử lại.") from exc
 
 
 def _touch(db: Session, p: BudgetPlan, user: User, expected: Any = None) -> None:
@@ -161,7 +152,7 @@ def create_plan(request: Request, data: Dict[str, Any] = Body(...), user: User =
     db.flush()
     stats = bp.refresh(db, p, cfg, user)
     service.audit(db, user, request, "spend.plan.create", plan=bp.plan_label(p), lines=stats)
-    _commit(db)
+    service.commit_or_409(db)
     return _detail(db, p, user)
 
 
@@ -190,7 +181,7 @@ def update_plan(plan_id: int, request: Request, data: Dict[str, Any] = Body(...)
     _touch(db, p, user)
     service.audit(db, user, request, "spend.plan.update", plan=bp.plan_label(p),
                   changes=service.diff(before, {"upliftPct": str(p.uplift_pct), "budgetCap": p.budget_cap, "name": p.name}))
-    _commit(db)
+    service.commit_or_409(db)
     return _detail(db, p, user)
 
 
@@ -201,7 +192,7 @@ def refresh_plan(plan_id: int, request: Request, user: User = Depends(require_sp
     stats = bp.refresh(db, p, spend_settings.load(db), user)
     _touch(db, p, user)
     service.audit(db, user, request, "spend.plan.refresh", plan=bp.plan_label(p), lines=stats)
-    _commit(db)
+    service.commit_or_409(db)
     return {**_detail(db, p, user), "refreshed": stats}
 
 
@@ -212,7 +203,7 @@ def delete_plan(plan_id: int, request: Request, user: User = Depends(require_spe
     service.audit(db, user, request, "spend.plan.delete", plan=bp.plan_label(p))
     db.query(BudgetPlanLine).filter(BudgetPlanLine.plan_id == p.id).delete(synchronize_session=False)
     db.delete(p)
-    _commit(db)
+    service.commit_or_409(db)
     return {"ok": True}
 
 
@@ -284,7 +275,7 @@ def add_line(plan_id: int, request: Request, data: Dict[str, Any] = Body(...), u
     _touch(db, p, user)
     db.flush()
     service.audit(db, user, request, "spend.plan.line.add", plan=bp.plan_label(p), line=l.id, title=l.title, amountGross=l.amount_gross)
-    _commit(db)
+    service.commit_or_409(db)
     return _detail(db, p, user)
 
 
@@ -302,7 +293,7 @@ def update_line(plan_id: int, line_id: int, request: Request, data: Dict[str, An
     _touch(db, p, user)
     service.audit(db, user, request, "spend.plan.line.update", plan=bp.plan_label(p), line=l.id, title=l.title,
                   changes=service.diff(before, {"amountGross": l.amount_gross, "included": l.included, "priority": l.priority, "note": l.note}))
-    _commit(db)
+    service.commit_or_409(db)
     return _detail(db, p, user)
 
 
@@ -319,7 +310,7 @@ def delete_line(plan_id: int, line_id: int, request: Request, user: User = Depen
     service.audit(db, user, request, "spend.plan.line.delete", plan=bp.plan_label(p), line=l.id, title=l.title, amountGross=l.amount_gross)
     db.delete(l)
     _touch(db, p, user)
-    _commit(db)
+    service.commit_or_409(db)
     return _detail(db, p, user)
 
 
@@ -417,7 +408,7 @@ def use_price(plan_id: int, line_id: int, request: Request, data: Optional[Dict[
     _touch(db, p, user)
     service.audit(db, user, request, "spend.plan.line.use-price", plan=bp.plan_label(p), line=l.id, title=l.title,
                   changes=service.diff(before, {"amountGross": l.amount_gross, "included": l.included, "priority": l.priority, "note": l.note}))
-    _commit(db)
+    service.commit_or_409(db)
     return _detail(db, p, user)
 
 
@@ -454,7 +445,7 @@ def move_plan(plan_id: int, command: str, request: Request, data: Dict[str, Any]
         # same rowVersion gets 0 rows here (on PostgreSQL it waits for the first to commit) -> 409.
         _touch(db, p, user, (data or {}).get("rowVersion"))
         out = bp.apply(db, p, cfg, user, request)
-        _commit(db)
+        service.commit_or_409(db)
         return {**_detail(db, p, user), "applied": out}
     if command == "revise":
         if p.status != "approved":
@@ -474,7 +465,7 @@ def move_plan(plan_id: int, command: str, request: Request, data: Dict[str, Any]
             db.add(BudgetPlanLine(plan_id=n.id, updated_at=dt.datetime.utcnow(), updated_by=user.username,
                                   **{c: getattr(l, c) for c in cols}))
         service.audit(db, user, request, "spend.plan.revise", plan=bp.plan_label(p), newPlan=bp.plan_label(n))
-        _commit(db)
+        service.commit_or_409(db)
         return _detail(db, n, user)
     if command not in MOVES:
         raise HTTPException(404, "Thao tác không hợp lệ.")
@@ -499,5 +490,5 @@ def move_plan(plan_id: int, command: str, request: Request, data: Dict[str, Any]
     _touch(db, p, user)
     service.audit(db, user, request, f"spend.plan.{command}", plan=bp.plan_label(p), status=[src, dst],
                   reason=service._text((data or {}).get("reason"), "lý do", 500))
-    _commit(db)
+    service.commit_or_409(db)
     return _detail(db, p, user)

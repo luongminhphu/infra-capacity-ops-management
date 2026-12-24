@@ -16,7 +16,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.utils import get_column_letter
 
-from .excel_style import FAINT, MONEY, NAVY, _fill, _font, _print_setup, _section, _sheet_title, _widths
+from .excel_style import FAINT, MONEY, NAVY, _fill, _font, _print_setup, _section, _sheet_title, _widths, text_cell
 from .timeutil import VN_TZ
 from .shared.text import vn_g
 
@@ -25,16 +25,6 @@ BOX = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 SCORE = "0.00"
 QTY = "#,##0.###"
 HEAD_FILL = "DFE9F6"
-
-
-def _txt(ws, row: int, col: int, value: Any, **style):
-    """Write a value; strings stay text even when they start with = + - @."""
-    c = ws.cell(row=row, column=col, value=value)
-    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@"):
-        c.data_type = "s"
-    for k, v in style.items():
-        setattr(c, k, v)
-    return c
 
 
 def _formula(ws, row: int, col: int, formula: str, fmt: Optional[str] = None, bold: bool = False):
@@ -61,7 +51,7 @@ def _subtitle(d: Dict[str, Any]) -> str:
 
 def _head(ws, row: int, values: List[str], col: int = 1) -> None:
     for j, h in enumerate(values, col):
-        c = _txt(ws, row, j, h)
+        c = text_cell(ws, row, j, h)
         c.font = _font(10, True, "FFFFFF")
         c.fill = _fill(NAVY)
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -91,7 +81,7 @@ def build_comparison_xlsx(d: Dict[str, Any], comp: Dict[str, Any], lines: Dict[i
     ws.column_dimensions[get_column_letter(ncols)].width = 17
 
     r = start
-    _txt(ws, r, 1, "Dự toán (trước VAT):", font=_font(10, True))
+    text_cell(ws, r, 1, "Dự toán (trước VAT):", font=_font(10, True))
     if d.get("estimateAmount") is not None:
         c = ws.cell(row=r, column=3, value=d["estimateAmount"])
         c.number_format = MONEY
@@ -112,9 +102,9 @@ def build_comparison_xlsx(d: Dict[str, Any], comp: Dict[str, Any], lines: Dict[i
     first = r + 2
     r = first
     for i, row in enumerate(comp["rows"], 1):
-        _txt(ws, r, 1, i)
-        _txt(ws, r, 2, row["description"], alignment=Alignment(wrap_text=True, vertical="top"))
-        _txt(ws, r, 3, row.get("unit") or "")
+        text_cell(ws, r, 1, i)
+        text_cell(ws, r, 2, row["description"], alignment=Alignment(wrap_text=True, vertical="top"))
+        text_cell(ws, r, 3, row.get("unit") or "")
         amount_refs = []
         for j, c in enumerate(cols):
             c0 = 4 + 3 * j
@@ -135,7 +125,7 @@ def build_comparison_xlsx(d: Dict[str, Any], comp: Dict[str, Any], lines: Dict[i
 
     def total_row(label: str, values: Dict[int, Any], formula: bool = False, fmt: str = MONEY, bold: bool = True) -> None:
         nonlocal r
-        _txt(ws, r, 2, label, font=_font(10, bold))
+        text_cell(ws, r, 2, label, font=_font(10, bold))
         for j, c in enumerate(cols):
             col = 4 + 3 * j + 2
             v = values.get(j)
@@ -164,14 +154,14 @@ def build_comparison_xlsx(d: Dict[str, Any], comp: Dict[str, Any], lines: Dict[i
     r = _section(ws, r, "Điều kiện thương mại", ncols)
     for label, key in (("Hiệu lực báo giá", "validUntil"), ("Giao hàng", "deliveryTerms"), ("Bảo hành", "warrantyTerms"),
                        ("Thanh toán", "paymentTerms"), ("Lỗi tính toán (nghiêm trọng)", "critFindings")):
-        _txt(ws, r, 2, label, font=_font(10, True))
+        text_cell(ws, r, 2, label, font=_font(10, True))
         for j, c in enumerate(cols):
             col = 4 + 3 * j
             ws.merge_cells(start_row=r, start_column=col, end_row=r, end_column=col + 2)
             v = c.get(key)
             if key == "validUntil" and v:
                 v = dt.date.fromisoformat(v).strftime("%d/%m/%Y")
-            _txt(ws, r, col, v if v not in (None, "") else "—", alignment=Alignment(wrap_text=True, vertical="top"))
+            text_cell(ws, r, col, v if v not in (None, "") else "—", alignment=Alignment(wrap_text=True, vertical="top"))
         ws.row_dimensions[r].height = 30
         r += 1
     ws.freeze_panes = ws.cell(row=first, column=4)
@@ -191,10 +181,10 @@ def build_comparison_xlsx(d: Dict[str, Any], comp: Dict[str, Any], lines: Dict[i
         rr = s + 1
         items = [l for l in lines.get(q["id"], []) if l["lineType"] == "item"]
         for i, l in enumerate(items, 1):
-            _txt(ws2, rr, 1, i)
-            _txt(ws2, rr, 2, l["description"], alignment=Alignment(wrap_text=True, vertical="top"))
-            _txt(ws2, rr, 3, l.get("model") or "")
-            _txt(ws2, rr, 4, l.get("unit") or "")
+            text_cell(ws2, rr, 1, i)
+            text_cell(ws2, rr, 2, l["description"], alignment=Alignment(wrap_text=True, vertical="top"))
+            text_cell(ws2, rr, 3, l.get("model") or "")
+            text_cell(ws2, rr, 4, l.get("unit") or "")
             ws2.cell(row=rr, column=5, value=l.get("qty")).number_format = QTY
             ws2.cell(row=rr, column=6, value=l.get("unitPrice")).number_format = MONEY
             ws2.cell(row=rr, column=7, value=l.get("amount")).number_format = MONEY
@@ -205,18 +195,18 @@ def build_comparison_xlsx(d: Dict[str, Any], comp: Dict[str, Any], lines: Dict[i
             rr += 1
         lst = max(s + 1, rr - 1)
         sub_row = rr
-        _txt(ws2, rr, 2, "Cộng các dòng", font=_font(10, True))
+        text_cell(ws2, rr, 2, "Cộng các dòng", font=_font(10, True))
         _formula(ws2, rr, 7, f"=SUM(G{s + 1}:G{lst})", MONEY, True)
         _formula(ws2, rr, 8, f"=SUM(H{s + 1}:H{lst})", MONEY, True)
         rr += 1
         for label, key in (("Trước VAT — NCC ghi", "statedSubtotal"), ("Chiết khấu — NCC ghi", "statedDiscount"),
                            ("VAT — NCC ghi", "statedVat"), ("Tổng — NCC ghi", "statedTotal")):
-            _txt(ws2, rr, 2, label, font=_font(10, True))
+            text_cell(ws2, rr, 2, label, font=_font(10, True))
             if q.get(key) is not None:
                 ws2.cell(row=rr, column=7, value=q[key]).number_format = MONEY
             rr += 1
         if q.get("vatPct") is not None:
-            _txt(ws2, rr, 2, f"Tổng tính lại (VAT {vn_g(q['vatPct'])}%)", font=_font(10, True))
+            text_cell(ws2, rr, 2, f"Tổng tính lại (VAT {vn_g(q['vatPct'])}%)", font=_font(10, True))
             disc = f"-G{sub_row + 2}" if q.get("statedDiscount") else ""
             _formula(ws2, rr, 8, f"=ROUND((H{sub_row}{disc})*(1+{q['vatPct']}/100),0)", MONEY, True)
         ws2.freeze_panes = ws2.cell(row=s + 1, column=3)
@@ -230,13 +220,13 @@ def build_comparison_xlsx(d: Dict[str, Any], comp: Dict[str, Any], lines: Dict[i
     rr = s + 1
     for q in d["quotations"]:
         for f in q["findings"]:
-            _txt(ws3, rr, 1, q["vendorLabel"])
-            _txt(ws3, rr, 2, f["code"])
-            _txt(ws3, rr, 3, "Nghiêm trọng" if f["severity"] == "crit" else "Lưu ý")
-            _txt(ws3, rr, 4, f["message"], alignment=Alignment(wrap_text=True, vertical="top"))
+            text_cell(ws3, rr, 1, q["vendorLabel"])
+            text_cell(ws3, rr, 2, f["code"])
+            text_cell(ws3, rr, 3, "Nghiêm trọng" if f["severity"] == "crit" else "Lưu ý")
+            text_cell(ws3, rr, 4, f["message"], alignment=Alignment(wrap_text=True, vertical="top"))
             rr += 1
     if rr == s + 1:
-        _txt(ws3, rr, 4, "Không phát hiện sai lệch công thức.")
+        text_cell(ws3, rr, 4, "Không phát hiện sai lệch công thức.")
     _print_setup(ws3, landscape=True)
     return _save(wb)
 
@@ -257,20 +247,20 @@ def build_evaluation_xlsx(d: Dict[str, Any]) -> bytes:
     L = get_column_letter(last_col)
 
     ws.merge_cells(f"A1:{L}2")
-    _txt(ws, 1, 1, "PHIẾU ĐÁNH GIÁ NHÀ CUNG CẤP", font=Font(name="Calibri", size=16, bold=True, color=NAVY),
+    text_cell(ws, 1, 1, "PHIẾU ĐÁNH GIÁ NHÀ CUNG CẤP", font=Font(name="Calibri", size=16, bold=True, color=NAVY),
          alignment=Alignment(horizontal="center", vertical="center"))
     ws.merge_cells(f"A3:{L}3")
-    _txt(ws, 3, 1, f"(EVALUATION FORM) · {d['code']}", font=_font(10, False, "465F83"), alignment=Alignment(horizontal="center"))
+    text_cell(ws, 3, 1, f"(EVALUATION FORM) · {d['code']}", font=_font(10, False, "465F83"), alignment=Alignment(horizontal="center"))
 
     def field(row: int, col: int, label: str, value: Any, span_to: int) -> None:
-        _txt(ws, row, col, label, font=_font(10, True))
+        text_cell(ws, row, col, label, font=_font(10, True))
         ws.merge_cells(start_row=row, start_column=col + 2, end_row=row, end_column=span_to)
-        _txt(ws, row, col + 2, value if value not in (None, "") else "", font=_font(10),
+        text_cell(ws, row, col + 2, value if value not in (None, "") else "", font=_font(10),
              border=Border(bottom=Side(style="dotted", color="597090")))
 
     date = ev.get("date")
     field(6, 1, "Bộ phận đánh giá:", ev.get("department"), 6)
-    _txt(ws, 6, 7, "Ngày đánh giá:", font=_font(10, True))
+    text_cell(ws, 6, 7, "Ngày đánh giá:", font=_font(10, True))
     if date:
         c = ws.cell(row=6, column=8, value=dt.date.fromisoformat(date))
         c.number_format = "dd/mm/yyyy"
@@ -283,7 +273,7 @@ def build_evaluation_xlsx(d: Dict[str, Any]) -> bytes:
 
     def section_row(row: int, label: str, weight: float) -> None:
         ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=6)
-        _txt(ws, row, 1, label, font=_font(10, True, NAVY), fill=_fill(HEAD_FILL))
+        text_cell(ws, row, 1, label, font=_font(10, True, NAVY), fill=_fill(HEAD_FILL))
         c = ws.cell(row=row, column=7, value=weight)
         c.number_format = "0%"
         c.font = _font(10, True, NAVY)
@@ -299,9 +289,9 @@ def build_evaluation_xlsx(d: Dict[str, Any]) -> bytes:
         r += 1
         first = r
         for c in [x for x in ev["criteria"] if x["section"] == sec]:
-            _txt(ws, r, 1, c["seq"], alignment=Alignment(horizontal="center", vertical="center"))
+            text_cell(ws, r, 1, c["seq"], alignment=Alignment(horizontal="center", vertical="center"))
             ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
-            _txt(ws, r, 2, c["name"], alignment=Alignment(wrap_text=True, vertical="center"))
+            text_cell(ws, r, 2, c["name"], alignment=Alignment(wrap_text=True, vertical="center"))
             w = ws.cell(row=r, column=7, value=c["weight"])
             w.number_format = "0%"
             w.alignment = Alignment(horizontal="center")
@@ -318,7 +308,7 @@ def build_evaluation_xlsx(d: Dict[str, Any]) -> bytes:
 
     total_row = r
     ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=7)
-    _txt(ws, r, 1, "Total", font=_font(11, True), alignment=Alignment(horizontal="right"))
+    text_cell(ws, r, 1, "Total", font=_font(11, True), alignment=Alignment(horizontal="right"))
     for j in range(len(cols)):
         col = get_column_letter(8 + j)
         parts = [f"SUMPRODUCT($G${a}:$G${b},{col}{a}:{col}{b})" for a, b in ranges if b >= a]
@@ -328,7 +318,7 @@ def build_evaluation_xlsx(d: Dict[str, Any]) -> bytes:
         ws.cell(row=r, column=col).fill = _fill(HEAD_FILL)
     r += 1
     ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=7)
-    _txt(ws, r, 1, "Loại đánh giá", font=_font(11, True), alignment=Alignment(horizontal="right"))
+    text_cell(ws, r, 1, "Loại đánh giá", font=_font(11, True), alignment=Alignment(horizontal="right"))
     for j in range(len(cols)):
         t = f"{get_column_letter(8 + j)}{total_row}"
         # Same thresholds as spend.quotes.classify (nested IF works in every Excel / LibreOffice version).
@@ -338,17 +328,17 @@ def build_evaluation_xlsx(d: Dict[str, Any]) -> bytes:
         ws.cell(row=r, column=col).border = BOX
         ws.cell(row=r, column=col).fill = _fill(HEAD_FILL)
     r += 2
-    _txt(ws, r, 1, "Thang điểm 1–10. Xếp loại: ≥ 8 A · ≥ 7 B · ≥ 6 C · dưới 6 Không đạt.", font=_font(9, False, "465F83", True))
+    text_cell(ws, r, 1, "Thang điểm 1–10. Xếp loại: ≥ 8 A · ≥ 7 B · ≥ 6 C · dưới 6 Không đạt.", font=_font(9, False, "465F83", True))
     r += 2
     mid = max(8, last_col - 2)
-    _txt(ws, r, 2, "Người thực hiện đánh giá", font=_font(10, True), alignment=Alignment(horizontal="center"))
+    text_cell(ws, r, 2, "Người thực hiện đánh giá", font=_font(10, True), alignment=Alignment(horizontal="center"))
     ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=5)
-    _txt(ws, r, mid, "Trưởng Bộ phận phê duyệt", font=_font(10, True), alignment=Alignment(horizontal="center"))
+    text_cell(ws, r, mid, "Trưởng Bộ phận phê duyệt", font=_font(10, True), alignment=Alignment(horizontal="center"))
     ws.merge_cells(start_row=r, start_column=mid, end_row=r, end_column=last_col)
     r += 5
-    _txt(ws, r, 2, ev.get("evaluator") or "", alignment=Alignment(horizontal="center"))
+    text_cell(ws, r, 2, ev.get("evaluator") or "", alignment=Alignment(horizontal="center"))
     ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=5)
-    _txt(ws, r, mid, ev.get("approver") or "", alignment=Alignment(horizontal="center"))
+    text_cell(ws, r, mid, ev.get("approver") or "", alignment=Alignment(horizontal="center"))
     ws.merge_cells(start_row=r, start_column=mid, end_row=r, end_column=last_col)
     _print_setup(ws, landscape=False)
     ws.page_setup.fitToWidth = 1

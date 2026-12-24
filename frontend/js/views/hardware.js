@@ -10,7 +10,6 @@
 const hwState = { chart: null, data: null, error: null, status: '', model: '', days: '', q: '', sel: '', link: '', dseq: 0, detail: null };
 const HW_DAYS = [['', 'Mọi hạn bảo hành'], ['30', 'Hết trong 30 ngày'], ['90', 'Hết trong 90 ngày'], ['180', 'Hết trong 180 ngày'], ['365', 'Hết trong 1 năm']];
 const HW_OPEX = { active: ['ok', 'AN TOÀN', 'Còn hiệu lực'], planned: ['warn', 'THEO DÕI', 'Chưa bắt đầu'], expired: ['bad', 'CẢNH BÁO', 'Đã hết hạn'], none: ['na', 'Chưa có Opex'] };
-const hwDate = (iso) => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—';
 
 function hwQuery() {
   const p = new URLSearchParams();
@@ -48,13 +47,13 @@ function hwWarrantyCell(w) {
   if (!w || !w.dellEnd) return '<span class="muted-sub">Chưa có dữ liệu</span>';
   const d = w.daysLeft;
   const note = d < 0 ? `hết ${fmtInt(-d)} ngày trước` : `còn ${fmtInt(d)} ngày`;
-  return `${esc(hwDate(w.dellEnd))}<span class="muted-sub">${esc(note)}</span>`;
+  return `${esc(uiDate(w.dellEnd))}<span class="muted-sub">${esc(note)}</span>`;
 }
 
 function hwOpexCell(w) {
   if (!w) return '—';
   const [tone, word, text] = HW_OPEX[w.opexState] || HW_OPEX.none;
-  return `${w.opexCode ? `<span class="mono">${esc(w.opexCode)}</span>` : uiPill(tone, word, text)}${w.opexEnd ? `<span class="muted-sub">hết ${esc(hwDate(w.opexEnd))}</span>` : ''}`;
+  return `${w.opexCode ? `<span class="mono">${esc(w.opexCode)}</span>` : uiPill(tone, word, text)}${w.opexEnd ? `<span class="muted-sub">hết ${esc(uiDate(w.opexEnd))}</span>` : ''}`;
 }
 
 /* Dell warranty ends per quarter (this + next 7), then later / unknown so the bars add up to the list: the list already loaded, same rows as the table below. */
@@ -105,7 +104,6 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
       : uiEmpty('Chưa có nguồn Dell OpenManage Enterprise — quản trị viên thêm ở Cài đặt → Nguồn dữ liệu.')}</section>`;
     return;
   }
-  const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const q = hwState.q.trim().toLowerCase();
   const list = (q ? d.items.filter(i => [i.name, i.serviceTag, i.model, i.idracIp, ...i.hosts.map(h => h.name), ...i.systems.map(x => x.code)]
     .some(x => String(x || '').toLowerCase().includes(q))) : d.items.slice()).sort((a, b) => uiLevelCmp(a.level, b.level));      // worst first: the wide screen opens it
@@ -126,9 +124,9 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
   const notes = issues ? `<div class="insight-box hw-src-box"><ul class="hw-src-issues">${issues}</ul>
       ${uiIsAdmin() && d.sources.some(x => x.never || x.lastError) ? '<button class="btn btn-secondary btn-sm" type="button" data-hw-sync><i data-lucide="refresh-cw"></i>Đồng bộ ngay</button>' : ''}</div>` : '';
   const bar = uiListBar({ qAttr: 'id="hwQ"', q: hwState.q, placeholder: 'Tên, service tag, host, hệ thống…',
-    extra: `${uiSelectField('hwStatus', 'Trạng thái', `${opt('', 'Mọi trạng thái', hwState.status)}${['crit', 'bad', 'warn', 'ok'].map(l => opt(l, UI_LEVELS[l][1], hwState.status)).join('')}`, 'hw-filter')}
-      ${uiSelectField('hwModel', 'Model', `${opt('', 'Mọi model', hwState.model)}${d.models.map(m => opt(m, m, hwState.model)).join('')}`, 'hw-filter')}
-      ${uiSelectField('hwDays', 'Hạn bảo hành Dell', HW_DAYS.map(([v, t]) => opt(v, t, hwState.days)).join(''), 'hw-filter')}` });
+    extra: `${uiSelectField('hwStatus', 'Trạng thái', `${uiOption('', 'Mọi trạng thái', hwState.status)}${['crit', 'bad', 'warn', 'ok'].map(l => uiOption(l, UI_LEVELS[l][1], hwState.status)).join('')}`, 'hw-filter')}
+      ${uiSelectField('hwModel', 'Model', `${uiOption('', 'Mọi model', hwState.model)}${d.models.map(m => uiOption(m, m, hwState.model)).join('')}`, 'hw-filter')}
+      ${uiSelectField('hwDays', 'Hạn bảo hành Dell', HW_DAYS.map(([v, t]) => uiOption(v, t, hwState.days)).join(''), 'hw-filter')}` });
   const rule = `Trạng thái tổng = mức xấu nhất của trạng thái OME, linh kiện lỗi, ổ dự báo hỏng (VƯỢT NGƯỠNG) và firmware lệch baseline (THEO DÕI).${d.opexDetail ? '' : ' Mã Opex cần quyền xem Chi phí.'}`;
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${notes}
     ${uiListPage({ verdict: hwVerdict(s), title: 'Máy chủ', sub: esc(src),
@@ -191,7 +189,7 @@ function hwDetailHtml(d) {
   const fwTone = { ok: ['ok', 'AN TOÀN'], upgrade: ['warn', 'THEO DÕI'], downgrade: ['warn', 'THEO DÕI'] };
   const fw = d.firmwareRows.map(x => `<tr><td class="wrap">${esc(x.component)}</td><td class="mono">${esc(x.version || '—')}</td>
       <td class="mono">${esc(x.baselineVersion || '—')}</td><td>${fwTone[x.compliance] ? uiPill(fwTone[x.compliance][0], fwTone[x.compliance][1], x.complianceText) : uiTag(x.complianceText)}</td></tr>`);
-  const warr = d.warranties.map(x => `<tr><td>${esc(x.serviceLevel || '—')}</td><td>${esc(hwDate(x.start))}</td><td>${esc(hwDate(x.end))}</td></tr>`);
+  const warr = d.warranties.map(x => `<tr><td>${esc(x.serviceLevel || '—')}</td><td>${esc(uiDate(x.start))}</td><td>${esc(uiDate(x.end))}</td></tr>`);
   const vms = d.vms.map(v => `<tr><td>${uiEntityLink('vm', v.name, v.vcenterKey, false)}</td><td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.system || '—')}</td>
       <td>${uiPower(v.powerOn)}</td></tr>`);
   const sevTone = { crit: 'crit', bad: 'bad', warn: 'warn', info: 'na' };

@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
+from ..shared.levels import LEVEL_RANK
 from ..shared.codes import fnv_code
 from .models import HwDeviceState, HwWarranty
 
@@ -163,8 +164,7 @@ def reconcile(db: Session, today: dt.date, dell: Optional[Dict[str, Dict[str, An
                     "dellEnd": w["end"].isoformat(), "dellService": w.get("level"),
                     "opex": {"code": o["code"], "title": o["title"], "end": o["end"].isoformat(), "state": cov["state"]} if o else None,
                     "systems": (crit.get(tag) or {}).get("systems") or [], "vms": (crit.get(tag) or {}).get("vms") or 0})
-    rank = {"crit": 0, "bad": 1, "warn": 2}
-    out.sort(key=lambda x: (rank[x["level"]], x["case"], x["dellEnd"], x["serviceTag"]))
+    out.sort(key=lambda x: (LEVEL_RANK[x["level"]], x["case"], x["dellEnd"], x["serviceTag"]))
     return out
 
 

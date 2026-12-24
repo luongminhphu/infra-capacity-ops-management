@@ -118,8 +118,7 @@ function incBulkHtml(ordered) {
 }
 
 function incListHtml(list, ordered, stats, total) {
-  const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
-  const sel = (key, label, opts) => `<label class="field"><span>${esc(label)}</span><select data-inc-filter="${key}">${opts.map(([v, t]) => opt(v, t, incState[key])).join('')}</select></label>`;
+  const sel = (key, label, opts) => `<label class="field"><span>${esc(label)}</span><select data-inc-filter="${key}">${opts.map(([v, t]) => uiOption(v, t, incState[key])).join('')}</select></label>`;
   const view = (v, t) => `<button class="hm-view" type="button" data-inc-set="status" data-v="${esc(v)}" aria-pressed="${incState.status === v}">${esc(t)}</button>`;
   const chip = (key, v, t) => `<button class="hm-chip${incState[key] === v ? ' active' : ''}" type="button" data-inc-set="${key}" data-v="${esc(v)}" aria-pressed="${incState[key] === v}">${
     UI_LEVEL_RANK[v] !== undefined && v !== 'ok' ? `<span class="hm-lv lv-${esc(v)}" aria-hidden="true"></span>` : ''}${esc(t)}</button>`;
@@ -590,7 +589,6 @@ async function renderChangesView() {
     const [d, fail] = await Promise.all([api.changes.changeLog({ query: new URLSearchParams(Object.entries(chgState).filter(([, v]) => v)) }),
       api.changes.changeFailure().catch(() => null)]);       // the failure panel is optional: no panel when it fails
     if (seq !== chgSt.lseq) return;      // a newer filter change is drawing
-    const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
     chgList = d;
     if (how === 'deep') chgSt.link = '';
     const bad = d.items.filter(c => c.followedByIncident === true).length;
@@ -598,9 +596,9 @@ async function renderChangesView() {
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhật ký thay đổi</div>
       <p class="panel-sub">Đọc từ event vCenter (chỉ đọc). Người thực hiện là tài khoản vCenter; DRS / HA ghi là hệ thống. Bấm một dòng để xem sự cố đi kèm và thay đổi lân cận.</p>
       <div class="form-grid-aligned">
-        <label class="field"><span>Thay đổi</span><select data-chg-filter="kind">${opt('', 'Mọi loại', chgState.kind)}${d.kinds.map(k => opt(k.key, k.label, chgState.kind)).join('')}</select></label>
-        <label class="field"><span>Người thực hiện</span><select data-chg-filter="user">${opt('', 'Mọi người', chgState.user)}${d.users.map(u => opt(u, u, chgState.user)).join('')}</select></label>
-        <label class="field"><span>Thời gian</span><select data-chg-filter="days">${INC_DAYS.map(([v, t]) => opt(v, t, chgState.days)).join('')}</select></label>
+        <label class="field"><span>Thay đổi</span><select data-chg-filter="kind">${uiOption('', 'Mọi loại', chgState.kind)}${d.kinds.map(k => uiOption(k.key, k.label, chgState.kind)).join('')}</select></label>
+        <label class="field"><span>Người thực hiện</span><select data-chg-filter="user">${uiOption('', 'Mọi người', chgState.user)}${d.users.map(u => uiOption(u, u, chgState.user)).join('')}</select></label>
+        <label class="field"><span>Thời gian</span><select data-chg-filter="days">${INC_DAYS.map(([v, t]) => uiOption(v, t, chgState.days)).join('')}</select></label>
         <label class="field"><span>Tìm đối tượng</span><input type="search" data-chg-filter="q" value="${esc(chgState.q)}" maxlength="80"></label>
       </div>
       <div class="panel-toolbar">${uiXlsxButton('data-chg-xlsx', d.items.length)}</div>

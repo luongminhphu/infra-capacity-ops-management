@@ -49,7 +49,7 @@ async function renderPaymentsPage(keepPane, reuse) {
       <span class="hm-lv lv-${esc(p.status === 'paid' ? 'ok' : p.tone)}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(payName(p))}</span>
       <span class="sp-li-r"><b class="num">${uiMoney(p.amount, 'VND', 3)}</b>${p.status === 'paid' ? esc(p.statusLabel) : esc(payDue(p))}</span>
-      <span class="sp-li-m">${esc(p.contractCode)}${p.contractTitle ? ` · ${esc(p.contractTitle)}` : ''} · ${esc(p.vendor || 'chưa có nhà cung cấp')}${p.dueDate ? ` · hạn ${esc(spDateSafe(p.dueDate))}` : ''} · hồ sơ ${esc(p.docsDone)}/${esc(p.docsTotal)}${p.status === 'pending' && p.requiredMissing.length && p.reached === false ? ` · Chờ hợp đồng${p.nextStep ? `: ${esc(p.nextStep)}` : ''}` : ''}</span>
+      <span class="sp-li-m">${esc(p.contractCode)}${p.contractTitle ? ` · ${esc(p.contractTitle)}` : ''} · ${esc(p.vendor || 'chưa có nhà cung cấp')}${p.dueDate ? ` · hạn ${esc(uiDate(p.dueDate))}` : ''} · hồ sơ ${esc(p.docsDone)}/${esc(p.docsTotal)}${p.status === 'pending' && p.requiredMissing.length && p.reached === false ? ` · Chờ hợp đồng${p.nextStep ? `: ${esc(p.nextStep)}` : ''}` : ''}</span>
       ${spOverHtml(p, (h) => `<span class="sp-li-s">${h}</span>`)}
       <span class="sr-only">${esc(p.statusLabel)}; ${esc(payDue(p))}</span></li>`;
   const groups = payBuckets(d.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${uiMoney(g.sum, 'VND', 3)}</span></li>${g.items.map(row).join('')}`).join('');
@@ -129,7 +129,7 @@ function payExport(btn) {
   return uiExportList({ btn, filename: 'ICO_Dot_thanh_toan', title: 'Đợt thanh toán',
     cols: [{ key: 'contract', label: 'Mã hợp đồng' }, { key: 'contractTitle', label: 'Hợp đồng' }, { key: 'name', label: 'Đợt' }, { key: 'vendor', label: 'Nhà cung cấp' },
       { key: 'due', label: 'Hạn' }, { key: 'dueLabel', label: 'Tình trạng hạn' }, { key: 'status', label: 'Trạng thái' }, { key: 'amount', label: 'Số tiền (đ)', fmt: 'int' }, { key: 'docs', label: 'Hồ sơ' }],
-    rows: items.map(p => ({ contract: p.contractCode, contractTitle: p.contractTitle || '', name: payName(p), vendor: p.vendor || '', due: p.dueDate ? spDateSafe(p.dueDate) : '',
+    rows: items.map(p => ({ contract: p.contractCode, contractTitle: p.contractTitle || '', name: payName(p), vendor: p.vendor || '', due: p.dueDate ? uiDate(p.dueDate) : '',
       dueLabel: payDue(p), status: p.statusLabel, amount: Number(p.amount) || 0, docs: `${p.docsDone}/${p.docsTotal}` })),
     notes: [['Trạng thái', payListState.status !== 'all' && (PAY_VIEWS.find(([k]) => k === payListState.status) || ['', payListState.status])[1]], ['Tìm', payListState.q.trim()]] });
 }

@@ -9,7 +9,6 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from sqlalchemy import and_, case, exists, func, or_
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -32,14 +31,6 @@ def _item(db: Session, code: str) -> OpexItem:
     if not item:
         raise HTTPException(404, f"Không tìm thấy khoản Opex {code}.")
     return item
-
-
-def _commit(db: Session, conflict: str = "Dữ liệu vừa bị thay đổi bởi thao tác khác — tải lại và thử lại.") -> None:
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, conflict) from exc
 
 
 def _detail(db: Session, item: OpexItem) -> Dict[str, Any]:
@@ -95,7 +86,7 @@ def create_category(request: Request, data: Dict[str, Any] = Body(...), user: Us
         raise HTTPException(400, "Mã loại chỉ gồm chữ, số và dấu gạch dưới.")
     db.add(row)
     service.audit(db, user, request, "spend.category.create", code=row.code, name=row.name)
-    _commit(db, f"Mã loại {row.code} đã tồn tại.")
+    service.commit_or_409(db, f"Mã loại {row.code} đã tồn tại.")
     return {"id": row.id}
 
 
@@ -109,7 +100,7 @@ def update_category(cat_id: int, request: Request, data: Dict[str, Any] = Body(.
     _apply_category(row, data)
     service.audit(db, user, request, "spend.category.update", code=row.code, before=before,
                   after={"name": row.name, "renewalPct": row.renewal_pct, "active": row.active})
-    _commit(db)
+    service.commit_or_409(db)
     return {"id": row.id}
 
 
@@ -144,7 +135,7 @@ def create_vendor(request: Request, data: Dict[str, Any] = Body(...), user: User
     tax = str(data.get("taxCode") or "").strip()[:32]
     if tax:
         v.tax_code = tax
-    _commit(db)
+    service.commit_or_409(db)
     return {"id": v.id, "name": v.name}
 
 
@@ -161,7 +152,7 @@ def update_vendor(vendor_id: int, request: Request, data: Dict[str, Any] = Body(
     v.name, v.name_norm = name, service.norm_name(name)
     v.tax_code = str(data.get("taxCode") or "").strip()[:32] or None
     v.active = bool(data.get("active", True))
-    _commit(db, "Đã có nhà cung cấp trùng tên.")
+    service.commit_or_409(db, "Đã có nhà cung cấp trùng tên.")
     return {"id": v.id}
 
 
@@ -174,7 +165,7 @@ def create_cost_center(request: Request, data: Dict[str, Any] = Body(...), user:
     row = SpendCostCenter(code=code, name=name)
     db.add(row)
     service.audit(db, user, request, "spend.costcenter.create", code=code, name=name)
-    _commit(db, f"Mã cost center {code} đã tồn tại.")
+    service.commit_or_409(db, f"Mã cost center {code} đã tồn tại.")
     return {"id": row.id}
 
 
@@ -189,7 +180,7 @@ def update_cost_center(cc_id: int, request: Request, data: Dict[str, Any] = Body
         raise HTTPException(400, "Trung tâm chi phí cần tên.")
     row.name, row.active = name, bool(data.get("active", True))
     service.audit(db, user, request, "spend.costcenter.update", code=row.code, name=name, active=row.active)
-    _commit(db)
+    service.commit_or_409(db)
     return {"id": row.id}
 
 
@@ -337,7 +328,7 @@ def create_opex(request: Request, data: Dict[str, Any] = Body(...), user: User =
                 db: Session = Depends(get_db)):
     cfg = spend_settings.load(db)
     item = service.create(db, data, cfg, user, request)
-    _commit(db, "Không tạo được mã Opex (trùng do thao tác đồng thời) — thử lại.")
+    service.commit_or_409(db, "Không tạo được mã Opex (trùng do thao tác đồng thời) — thử lại.")
     return _detail(db, item)
 
 
@@ -395,7 +386,7 @@ def bulk_update_opex(request: Request, data: Dict[str, Any] = Body(...), user: U
             setattr(item, k, v)
         item.updated_at, item.updated_by = dt.datetime.utcnow(), user.username
         service.audit(db, user, request, "spend.opex.update", code=code, changes=service.diff(before, service.snapshot(item)), bulk=True)
-    _commit(db)
+    service.commit_or_409(db)
     return {"updated": len(rows), "items": [{"code": c, "rowVersion": r.row_version} for c, r in rows.items()]}
 
 
@@ -425,7 +416,7 @@ def update_opex(code: str, request: Request, data: Dict[str, Any] = Body(...),
     if item.origin == "capex" and item.status == "planned":
         item.amount_mode = "manual"     # edited by hand: Capex changes no longer overwrite the amount
     service.audit(db, user, request, "spend.opex.update", code=item.code, changes=service.diff(before, service.snapshot(item, db)))
-    _commit(db)
+    service.commit_or_409(db)
     return _detail(db, item)
 
 
@@ -434,7 +425,7 @@ def renew_opex(code: str, request: Request, data: Dict[str, Any] = Body(default=
                user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     item = _item(db, code)
     new = service.renew(db, item, data, spend_settings.load(db), user, request)
-    _commit(db, "Khoản này đã được gia hạn.")
+    service.commit_or_409(db, "Khoản này đã được gia hạn.")
     return _detail(db, new)
 
 
@@ -443,7 +434,7 @@ def _command(name: str, minimum: str):
                 user: User = Depends(require_spend(minimum)), db: Session = Depends(get_db)):
         item = _item(db, code)
         service.transition(db, item, name, user, request, reason=(data or {}).get("reason"))
-        _commit(db)
+        service.commit_or_409(db)
         return _detail(db, item)
     handler.__name__ = f"{name}_opex"
     return handler
@@ -458,7 +449,7 @@ router.post("/opex/{code}/reactivate", summary="Kích hoạt lại khoản Opex 
 def delete_opex(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     item = _item(db, code)
     file_rows = service.delete_opex(db, item, user, request)
-    _commit(db)
+    service.commit_or_409(db)
     for f in file_rows:
         files.remove(f)
     return {"ok": True}

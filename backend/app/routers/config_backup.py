@@ -10,7 +10,7 @@ from .. import downloads
 from ..config_backup import attachments, crypto, export, relink, restore
 from ..database import get_db
 from ..models import AuditLog, User
-from ..security import require_admin
+from ..security import require_admin, client_ip
 from ..shared import xlsx_io
 from .auth import require_recent
 
@@ -26,7 +26,7 @@ class ExportBody(BaseModel):
 
 
 def _audit(db: Session, user: User, request: Request, action: str, **detail) -> None:
-    db.add(AuditLog(username=user.username, action=action, client_ip=request.client.host if request.client else None,
+    db.add(AuditLog(username=user.username, action=action, client_ip=client_ip(request),
                     detail=json.dumps(detail, ensure_ascii=False)))
     db.commit()
 

@@ -132,16 +132,16 @@ async function ppOpenCreate(prefill) {
   let opex = [], capexList = [];
   try { [opex, capexList] = await Promise.all([api.spend.listOpex({ query: { status: 'all', size: 200 } }), api.spendCapex.listProjects()]); opex = opex.items; }
   catch (err) { /* suggestions only */ }
-  const tplOpts = (kind) => ppState.templates.filter(t => t.active && t.kind === kind).map(t => spOpt(t.id, t.name, '')).join('');
+  const tplOpts = (kind) => ppState.templates.filter(t => t.active && t.kind === kind).map(t => uiOption(t.id, t.name, '')).join('');
   const linkKind = pre.capexCode ? 'capex' : 'opex';
   const body = `<form id="ppForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field"><span>Loại mẫu</span><select required name="kind">${spOpt('A', PP_KIND.A, pre.kind || 'A')}${spOpt('B', PP_KIND.B, pre.kind)}</select></label>
+      <label class="field"><span>Loại mẫu</span><select required name="kind">${uiOption('A', PP_KIND.A, pre.kind || 'A')}${uiOption('B', PP_KIND.B, pre.kind)}</select></label>
       <label class="field"><span>Mẫu</span><select required name="templateId" id="ppTpl">${tplOpts(pre.kind || 'A')}</select></label>
       <label class="field sp-span2"><span>Về việc</span><input required name="subject" maxlength="255" value="${esc(pre.subject || '')}" placeholder="Vd: Gia hạn bảo hành 04 máy chủ Dell R750 cụm PROD năm 2027"></label>
       <label class="field"><span>Đề xuất bởi</span><input name="department" maxlength="128" value="${esc(spState.meta.settings.proposalDepartment || '')}"></label>
-      <label class="field"><span>Gắn với</span><select required name="linkKind" id="ppLinkKind">${spOpt('opex', 'Khoản Opex', linkKind)}${spOpt('capex', 'Dự án Capex', linkKind)}</select></label>
+      <label class="field"><span>Gắn với</span><select required name="linkKind" id="ppLinkKind">${uiOption('opex', 'Khoản Opex', linkKind)}${uiOption('capex', 'Dự án Capex', linkKind)}</select></label>
       <label class="field sp-span2 pp-opex"><span>Khoản Opex (giữ Ctrl / ⌘ để chọn nhiều)</span><select name="opexCodes" multiple size="6">${opex.map(o => `<option value="${esc(o.code)}"${(pre.opexCodes || []).includes(o.code) ? ' selected' : ''}>${esc(o.code)} — ${esc(o.title)} (${esc(spMoney(o.amountGross))})</option>`).join('')}</select></label>
-      <label class="field sp-span2 pp-capex"><span>Dự án Capex</span><select name="capexCode">${spOpt('', '— Chọn —', pre.capexCode || '')}${capexList.map(c => spOpt(c.code, `${c.code} — ${c.name}`, pre.capexCode)).join('')}</select></label>
+      <label class="field sp-span2 pp-capex"><span>Dự án Capex</span><select name="capexCode">${uiOption('', '— Chọn —', pre.capexCode || '')}${capexList.map(c => uiOption(c.code, `${c.code} — ${c.name}`, pre.capexCode)).join('')}</select></label>
       <label class="field sp-span2"><span>Bối cảnh, lý do, phương án đã cân nhắc (AI dùng để viết)</span><textarea name="contextNote" rows="5" maxlength="8000" placeholder="Vd: thiết bị hết bảo hành 31/12/2026, đang chạy hệ thống giao dịch; đã hỏi giá 2 nhà cung cấp…"></textarea></label>
     </div>
     <p class="panel-sub">${ppState.ai.enabled ? 'Khi bấm “Soạn bằng AI”, dữ liệu các khoản đã chọn và phần bối cảnh được gửi tới Anthropic. Không ghi mật khẩu hay thông tin cá nhân vào bối cảnh.' : 'AI đang tắt: chỉ điền các trường dữ liệu vào mẫu.'}</p></form>`;
@@ -172,7 +172,7 @@ async function ppOpenImport(prefill) {
   const pre = prefill || {};
   const body = `<form id="ppImpForm" class="sp-form" novalidate><div class="src-grid">
       <div class="field sp-span2"><span class="field-label">File PDF đã ký *</span>${uiDropzone('ppImpFile', 'Chọn file .pdf', 'Bản quét tờ trình đã duyệt', '.pdf')}</div>
-      <label class="field"><span>Loại mẫu</span><select required name="kind">${spOpt('A', PP_KIND.A, pre.kind || 'A')}${spOpt('B', PP_KIND.B, pre.kind)}</select></label>
+      <label class="field"><span>Loại mẫu</span><select required name="kind">${uiOption('A', PP_KIND.A, pre.kind || 'A')}${uiOption('B', PP_KIND.B, pre.kind)}</select></label>
       <label class="field"><span>Ngày duyệt</span><input required data-date name="approvedAt" id="ppImpAt"></label>
       <label class="field sp-span2"><span>Về việc</span><input required name="subject" maxlength="255" value="${esc(pre.subject || '')}"></label>
       ${spCodePicker({ id: 'ppImpOpex', name: 'opexCodes', label: 'Khoản Opex', options: lists.opex, multiple: true, value: pre.opexCodes })}
@@ -325,7 +325,7 @@ async function ppRenderAdmin(mount) {
       <div>
         <h4 class="pp-rec-title">Tải mẫu tờ trình (.docx)</h4>
         <div class="settings-form">
-          <label class="field"><span>Loại</span><select id="tplKind">${spOpt('A', PP_KIND.A, 'A')}${spOpt('B', PP_KIND.B, '')}</select></label>
+          <label class="field"><span>Loại</span><select id="tplKind">${uiOption('A', PP_KIND.A, 'A')}${uiOption('B', PP_KIND.B, '')}</select></label>
           <label class="field"><span>Tên mẫu</span><input type="text" id="tplName" maxlength="128" placeholder="Vd: Mẫu A — trình TGĐ 2026"></label>
           <div class="field sp-span2"><span class="field-label">File mẫu</span>${uiDropzone('tplFile', 'Chọn file .docx', 'Word (.docx)', '.docx')}</div>
         </div>
@@ -339,14 +339,13 @@ async function ppRenderAdmin(mount) {
     <p class="panel-sub">Điền vào bảng ký theo đúng thứ tự vai trò trong mẫu; người “Phê duyệt” đầu tiên được ghi vào “Trình đến” và “Kính gửi”. Để trống thì giữ nguyên tên trong mẫu.</p>
     <div class="sp-settings-grid">${recEditor('A')}${recEditor('B')}</div>`;
   refreshIcons();
-  const msg = (t, ok) => { const el = $('#spSettingsMsg'); if (el) { el.textContent = t || ''; el.className = 'criteria-status' + (t ? (ok ? ' ok' : ' error') : ''); } };
   const rerender = () => ppRenderAdmin(mount);
   spOnce('#tplUpload', async () => {
     const f = $('#tplFile').files[0];
-    if (!f) { msg('Chọn file .docx.'); return; }
+    if (!f) { spSettingsStatus('Chọn file .docx.'); return; }
     const fd = new FormData(); fd.append('file', f); fd.append('kind', $('#tplKind').value); fd.append('name', $('#tplName').value || f.name);
-    try { const t = await api.spendProposals.uploadTemplate({ body: fd }); msg(`Đã tải mẫu — nhận diện ${t.outline.sections.length} mục.`, true); rerender(); }
-    catch (err) { msg(err.message); }
+    try { const t = await api.spendProposals.uploadTemplate({ body: fd }); spSettingsStatus(`Đã tải mẫu — nhận diện ${t.outline.sections.length} mục.`, true); rerender(); }
+    catch (err) { spSettingsStatus(err.message); }
   });
   mount.onclick = async (e) => {
     const t = (s) => e.target.closest(s);
@@ -361,21 +360,21 @@ async function ppRenderAdmin(mount) {
           role: r.querySelector('[data-r="role"]').value, salutation: r.querySelector('[data-r="salutation"]').value.trim(),
           name: r.querySelector('[data-r="name"]').value.trim(), title: r.querySelector('[data-r="title"]').value.trim() })).filter(x => x.name || x.title);
         await api.spendProposals.replaceRecipients(kind, { body: { items } });
-        msg(`Đã lưu người ký mẫu ${kind}.`, true);
+        spSettingsStatus(`Đã lưu người ký mẫu ${kind}.`, true);
       }
-    } catch (err) { msg(err.message); }
+    } catch (err) { spSettingsStatus(err.message); }
   };
   mount.onchange = async (e) => {
     const s = e.target.closest('[data-tpl-active]');
     if (!s) return;
-    try { await api.spendProposals.updateTemplate(s.dataset.tplActive, { body: { active: s.checked } }); msg(s.checked ? 'Đã bật mẫu.' : 'Đã tắt mẫu.', true); }
-    catch (err) { msg(err.message); }
+    try { await api.spendProposals.updateTemplate(s.dataset.tplActive, { body: { active: s.checked } }); spSettingsStatus(s.checked ? 'Đã bật mẫu.' : 'Đã tắt mẫu.', true); }
+    catch (err) { spSettingsStatus(err.message); }
   };
 }
 
 function ppRecRow(roles, r) {
   return `<div class="pp-rec-row">
-    <select data-r="role" aria-label="Vai trò">${roles.map(x => spOpt(x.value, x.label, r.role || 'de_xuat')).join('')}</select>
+    <select data-r="role" aria-label="Vai trò">${roles.map(x => uiOption(x.value, x.label, r.role || 'de_xuat')).join('')}</select>
     <input type="text" data-r="salutation" maxlength="16" placeholder="Anh / Chị" value="${esc(r.salutation || '')}" aria-label="Xưng hô">
     <input type="text" data-r="name" maxlength="128" placeholder="Họ và tên" value="${esc(r.name || '')}" aria-label="Họ và tên">
     <input type="text" data-r="title" maxlength="255" placeholder="Chức vụ" value="${esc(r.title || '')}" aria-label="Chức vụ">

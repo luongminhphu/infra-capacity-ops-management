@@ -4,19 +4,10 @@ new online), one degraded (ok with a note), one uninstalled record (dropped), on
 import datetime as dt
 from typing import Any, Dict, List
 
+from ..vcenter.demo_generator import demo_vms
 from . import AgentSourceConfig, dedupe
 from .fleet import parse_agent
 from .pmp import parse_computer
-
-
-def _demo_vms() -> List[Dict[str, Any]]:
-    from ..config import get_settings
-    from ..vcenter import demo_generator as vdemo
-    out = []
-    for vc in get_settings().vcenters():
-        if vc.demo and getattr(vc, "platform", "vmware") == "vmware":
-            out += vdemo.collect_inventory(vc)[1]
-    return out
 
 
 def _iso(d: dt.datetime) -> str:
@@ -61,7 +52,7 @@ def demo_workstations() -> List[Dict[str, Any]]:
         ms = int((now - ago - dt.datetime(1970, 1, 1)).total_seconds() * 1000)
         return {"id": str(7000 + i), "name": name, "ip_address": ip, "operating_system": {"os": "Windows Server 2019"},
                 "last_scan_time": {"value": str(ms)}}
-    vms = [v for v in _demo_vms() if v.get("ipAddress")]
+    vms = [v for v in demo_vms() if v.get("ipAddress")]
     raw = [rec(i, v["vm"], v["ipAddress"], dt.timedelta(hours=1)) for i, v in enumerate(vms) if i % 6 != 1]
     if raw:
         raw[0]["last_scan_time"] = rec(0, "", "", dt.timedelta(days=40))["last_scan_time"]
@@ -70,7 +61,7 @@ def demo_workstations() -> List[Dict[str, Any]]:
 
 
 def collect(cfg: AgentSourceConfig) -> Dict[str, Any]:
-    vms = [v for v in _demo_vms() if v.get("ipAddress")]
+    vms = [v for v in demo_vms() if v.get("ipAddress")]
     now = dt.datetime.utcnow()
     if cfg.kind == "pmp":
         agents = [c for c in map(parse_computer, _pmp(vms, now)) if c]

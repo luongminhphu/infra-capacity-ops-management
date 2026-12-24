@@ -10,7 +10,6 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from sqlalchemy import or_
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import excel_spend, report_spend
@@ -150,11 +149,7 @@ def save_filter(data: Dict[str, Any] = Body(...), user: User = Depends(require_s
         row = SpendSavedFilter(owner_username=user.username, name=name, created_at=dt.datetime.utcnow())
         db.add(row)
     row.filters_json, row.shared = text, bool(data.get("shared"))
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, "Bộ lọc cùng tên vừa được lưu — thử lại.") from exc
+    service.commit_or_409(db, "Bộ lọc cùng tên vừa được lưu — thử lại.")
     return _filter_out(row, user)
 
 

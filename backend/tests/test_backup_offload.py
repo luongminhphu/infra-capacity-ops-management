@@ -224,8 +224,8 @@ def test_storage_unit_from_policy_jobs_when_catalog_gives_none():
               ("nbu-jobs", "B", KB, "[]", NOW, None), ("nbu-jobs", "A", KB, json.dumps([["stu-b", None]]), NOW, None)]
     out = service._units_from_jobs(db, ["nbu-jobs"], images)
     db.close()
-    assert json.loads(out[0][3]) == [["stu-a1", exp.isoformat()]] and out[0][6]          # 900 KB in 60 days beats 100; old and copy jobs ignored
-    assert json.loads(out[1][3]) == [["stu-a1", None]] and out[1][6]
+    assert out[0][3] == [["stu-a1", exp.isoformat()]] and out[0][6]          # 900 KB in 60 days beats 100; old and copy jobs ignored
+    assert out[1][3] == [["stu-a1", None]] and out[1][6]
     assert out[2][3] == "[]" and not out[2][6]                                          # no job for B: stays on no pool
     assert out[3][3] == json.dumps([["stu-b", None]]) and not out[3][6]                 # catalog copies kept as they are
     units = {("nbu-jobs", "stu-a1"): "poolA"}
@@ -253,8 +253,8 @@ def test_image_without_any_unit_takes_policy_storage_or_the_only_pool():
               ("nbu", "R", KB, json.dumps([["stu-a1", None]]), NOW, None, False)]
     rows = [pool("Backup_Storage", "PureDisk", 100, 50)]
     out = service._units_from_policy(images, [{"nbuKey": "nbu", "name": "P", "storage": ""}, {"nbuKey": "nbu", "name": "Q", "storage": "WORM"}], rows)
-    assert json.loads(out[0][3]) == [["Backup_Storage", None]] and out[0][6]          # any storage, one pool
-    assert json.loads(out[1][3]) == [["WORM", None]] and out[1][6]                    # named storage, left to the unit map
+    assert out[0][3] == [["Backup_Storage", None]] and out[0][6]          # any storage, one pool
+    assert out[1][3] == [["WORM", None]] and out[1][6]                    # named storage, left to the unit map
     assert out[2][3] == json.dumps([["stu-a1", None]]) and not out[2][6]              # catalog copy kept
     units = service._units_named_like_pools({}, out, rows)
     r = off.simulate(rows, units, out, {("nbu", "P"), ("nbu", "Q")}, TH, NOW)

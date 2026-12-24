@@ -6,6 +6,7 @@ Numbers come from routers.spend_renovations.build_detail (the same dict as the w
 """
 from typing import Any, Dict, Optional
 
+from .shared.levels import LEVEL_TEXT
 from .pdf_kit import (_base_css, bar_rows_html, _exec_visual_css, _now_str, _stat_tiles_html, data_table, esc, html_to_pdf_bytes,
                       short_date, vn)
 from .report_spend import _css, _pill, _table, money_short
@@ -23,7 +24,7 @@ def _summary(d: Dict[str, Any]) -> str:
     comp = d["comparison"]
     alerts = [a for ws in rv.WORKSTREAMS for a in comp[ws]["alerts"]]
     worst = "bad" if any(a["level"] == "crit" for a in alerts) else ("warn" if alerts or d["warnings"] else "ok")
-    word = {"bad": "CẢNH BÁO", "warn": "THEO DÕI", "ok": "AN TOÀN"}[worst]
+    word = LEVEL_TEXT[worst]
     total = sum(comp[ws]["total"] or 0 for ws in rv.WORKSTREAMS)
     items = [esc(a["message"]) for a in alerts] + [esc(w) for w in d["warnings"]]
     lst = "".join(f'<li class="rec-sum-item"><span class="rec-num">{i}</span><span class="rec-sum-text">{t}</span></li>'

@@ -15,6 +15,7 @@ import re
 from typing import Any, Dict, Iterable, List, Optional
 
 from pyVmomi import vim, vmodl
+from .client import _moid, _safe_attr
 
 logger = logging.getLogger(__name__)
 
@@ -25,22 +26,6 @@ ENTITY_TYPES = {vim.HostSystem: "host", vim.VirtualMachine: "vm", vim.Datastore:
 
 
 VIM_TYPE = {"host": "HostSystem", "vm": "VirtualMachine", "datastore": "Datastore", "cluster": "ClusterComputeResource"}
-
-
-def _sa(obj, *path, default=None):
-    cur = obj
-    for name in path:
-        try:
-            cur = getattr(cur, name)
-        except Exception:  # noqa: BLE001
-            return default
-        if cur is None:
-            return default
-    return cur
-
-
-def _moid(ref) -> Optional[str]:
-    return getattr(ref, "_moId", None) if ref is not None else None
 
 
 def _utc(t) -> Optional[str]:
@@ -71,18 +56,18 @@ def retrieve_refs(content, refs: List[Any], vim_type, paths: List[str]) -> Dict[
 
 def _walk(nodes, depth=0) -> Iterable[Dict[str, Any]]:
     for n in nodes or []:
-        yield {"name": _sa(n, "name") or "", "createdAt": _utc(_sa(n, "createTime")),
-               "description": (_sa(n, "description") or "")[:500], "quiesced": bool(_sa(n, "quiesced")), "depth": depth}
-        yield from _walk(_sa(n, "childSnapshotList"), depth + 1)
+        yield {"name": _safe_attr(n, "name") or "", "createdAt": _utc(_safe_attr(n, "createTime")),
+               "description": (_safe_attr(n, "description") or "")[:500], "quiesced": bool(_safe_attr(n, "quiesced")), "depth": depth}
+        yield from _walk(_safe_attr(n, "childSnapshotList"), depth + 1)
 
 
 def snapshot_size_gb(layout) -> Optional[float]:
     """Approximate disk used by snapshots: delta / sesparse disks, memory and state files (layoutEx)."""
-    files = _sa(layout, "file") or []
+    files = _safe_attr(layout, "file") or []
     if not files:
         return None
-    total = sum((_sa(f, "size") or 0) for f in files
-                if _sa(f, "type") in ("snapshotData", "snapshotMemory") or SNAPSHOT_FILE.search(_sa(f, "name") or ""))
+    total = sum((_safe_attr(f, "size") or 0) for f in files
+                if _safe_attr(f, "type") in ("snapshotData", "snapshotMemory") or SNAPSHOT_FILE.search(_safe_attr(f, "name") or ""))
     return round(total / GB, 2)
 
 
@@ -97,21 +82,21 @@ def build_extras(content, hosts, compute, vms, datastores, host_info: Dict[str, 
     for moid, (_, props) in datastores.items():
         s = props.get("summary")
         mounts = props.get("host") or []
-        clusters = sorted({host_info.get(_moid(_sa(m, "key")), (None, None))[1] for m in mounts} - {None, "UNKNOWN"})
-        cap = (_sa(s, "capacity") or 0) / GB
+        clusters = sorted({host_info.get(_moid(_safe_attr(m, "key")), (None, None))[1] for m in mounts} - {None, "UNKNOWN"})
+        cap = (_safe_attr(s, "capacity") or 0) / GB
         info = props.get("info")
-        naa = sorted({_sa(e, "diskName") for e in (_sa(info, "vmfs", "extent") or []) if _sa(e, "diskName")})
+        naa = sorted({_safe_attr(e, "diskName") for e in (_safe_attr(info, "vmfs", "extent") or []) if _safe_attr(e, "diskName")})
         ds_rows.append({
-            "key": moid, "name": props.get("name") or _sa(s, "name") or moid, "type": _sa(s, "type") or "",
-            "capacityGB": round(cap, 2), "freeGB": round((_sa(s, "freeSpace") or 0) / GB, 2),
-            "uncommittedGB": round((_sa(s, "uncommitted") or 0) / GB, 2),
-            "accessible": bool(_sa(s, "accessible", default=True)), "maintenance": _sa(s, "maintenanceMode") or "normal",
+            "key": moid, "name": props.get("name") or _safe_attr(s, "name") or moid, "type": _safe_attr(s, "type") or "",
+            "capacityGB": round(cap, 2), "freeGB": round((_safe_attr(s, "freeSpace") or 0) / GB, 2),
+            "uncommittedGB": round((_safe_attr(s, "uncommitted") or 0) / GB, 2),
+            "accessible": bool(_safe_attr(s, "accessible", default=True)), "maintenance": _safe_attr(s, "maintenanceMode") or "normal",
             "clusters": clusters, "hostCount": len(mounts), "vmCount": ds_vms.get(moid, 0),
             # storage correlation keys (storage/correlate.py): VMFS extents' NAA, or the NFS export
-            "naa": [n.lower() for n in naa], "nfsHost": _sa(info, "nas", "remoteHost"), "nfsPath": _sa(info, "nas", "remotePath"),
+            "naa": [n.lower() for n in naa], "nfsHost": _safe_attr(info, "nas", "remoteHost"), "nfsPath": _safe_attr(info, "nas", "remotePath"),
         })
     # ---- VM snapshots (+ size from layoutEx, read only for the VMs that have snapshots)
-    with_snap = [(moid, obj, props) for moid, (obj, props) in vms.items() if _sa(props.get("snapshot"), "rootSnapshotList")]
+    with_snap = [(moid, obj, props) for moid, (obj, props) in vms.items() if _safe_attr(props.get("snapshot"), "rootSnapshotList")]
     layouts: Dict[str, Dict[str, Any]] = {}
     if with_snap:
         try:
@@ -121,12 +106,12 @@ def build_extras(content, hosts, compute, vms, datastores, host_info: Dict[str, 
     snap_rows = []
     for moid, _, props in with_snap:
         summary = props.get("summary")
-        items = list(_walk(_sa(props.get("snapshot"), "rootSnapshotList")))
+        items = list(_walk(_safe_attr(props.get("snapshot"), "rootSnapshotList")))
         times = sorted(i["createdAt"] for i in items if i["createdAt"])
-        host_name, cluster = host_info.get(_moid(_sa(summary, "runtime", "host")), (None, "UNKNOWN"))
+        host_name, cluster = host_info.get(_moid(_safe_attr(summary, "runtime", "host")), (None, "UNKNOWN"))
         snap_rows.append({
-            "vm": _sa(summary, "config", "name") or props.get("name") or moid,
-            "instanceUuid": _sa(summary, "config", "instanceUuid"), "cluster": cluster, "host": host_name,
+            "vm": _safe_attr(summary, "config", "name") or props.get("name") or moid,
+            "instanceUuid": _safe_attr(summary, "config", "instanceUuid"), "cluster": cluster, "host": host_name,
             "count": len(items), "oldestAt": times[0] if times else None, "newestAt": times[-1] if times else None,
             "sizeGB": snapshot_size_gb(layouts.get(moid, {}).get("layoutEx")), "items": items[:50],
         })
@@ -136,22 +121,22 @@ def build_extras(content, hosts, compute, vms, datastores, host_info: Dict[str, 
         s = props.get("summary")
         hs = props.get("runtime.healthSystemRuntime")
         issues = []
-        for sensor in _sa(hs, "systemHealthInfo", "numericSensorInfo") or []:
-            state = (_sa(sensor, "healthState", "key") or "").lower()
+        for sensor in _safe_attr(hs, "systemHealthInfo", "numericSensorInfo") or []:
+            state = (_safe_attr(sensor, "healthState", "key") or "").lower()
             if state in ("yellow", "red"):
-                issues.append({"kind": _sa(sensor, "sensorType") or "sensor", "name": (_sa(sensor, "name") or "")[:200],
-                               "state": state, "reading": _sa(sensor, "currentReading")})
-        hw = _sa(hs, "hardwareStatusInfo")
+                issues.append({"kind": _safe_attr(sensor, "sensorType") or "sensor", "name": (_safe_attr(sensor, "name") or "")[:200],
+                               "state": state, "reading": _safe_attr(sensor, "currentReading")})
+        hw = _safe_attr(hs, "hardwareStatusInfo")
         for group, kind in (("memoryStatusInfo", "memory"), ("cpuStatusInfo", "cpu"), ("storageStatusInfo", "storage")):
-            for st in _sa(hw, group) or []:
-                state = (_sa(st, "status", "key") or "").lower()
+            for st in _safe_attr(hw, group) or []:
+                state = (_safe_attr(st, "status", "key") or "").lower()
                 if state in ("yellow", "red"):
-                    issues.append({"kind": kind, "name": (_sa(st, "name") or "")[:200], "state": state, "reading": None})
+                    issues.append({"kind": kind, "name": (_safe_attr(st, "name") or "")[:200], "state": state, "reading": None})
         name, cluster = host_info.get(moid, (props.get("name") or moid, "UNKNOWN"))
         health_rows.append({
-            "host": name, "cluster": cluster, "overallStatus": str(_sa(s, "overallStatus") or "gray"),
-            "connection": str(_sa(s, "runtime", "connectionState") or "connected"),
-            "maintenance": bool(_sa(s, "runtime", "inMaintenanceMode")), "issues": issues[:100],
+            "host": name, "cluster": cluster, "overallStatus": str(_safe_attr(s, "overallStatus") or "gray"),
+            "connection": str(_safe_attr(s, "runtime", "connectionState") or "connected"),
+            "maintenance": bool(_safe_attr(s, "runtime", "inMaintenanceMode")), "issues": issues[:100],
         })
     # ---- triggered alarms (whole inventory, from the root folder)
     alarm_rows = []
@@ -161,31 +146,31 @@ def build_extras(content, hosts, compute, vms, datastores, host_info: Dict[str, 
         logger.warning("Could not read triggered alarms", exc_info=True)
         states = []
     names: Dict[str, Dict[str, Any]] = {}
-    alarm_refs = {_moid(_sa(a, "alarm")): _sa(a, "alarm") for a in states if _sa(a, "alarm") is not None}
+    alarm_refs = {_moid(_safe_attr(a, "alarm")): _safe_attr(a, "alarm") for a in states if _safe_attr(a, "alarm") is not None}
     if alarm_refs:
         try:
             names = retrieve_refs(content, list(alarm_refs.values()), vim.alarm.Alarm, ["info.name"])
         except Exception:  # noqa: BLE001
             logger.warning("Could not read alarm names", exc_info=True)
     lookup = {**{k: ("host", v[1].get("name")) for k, v in hosts.items()},
-              **{k: ("vm", _sa(v[1].get("summary"), "config", "name") or v[1].get("name")) for k, v in vms.items()},
+              **{k: ("vm", _safe_attr(v[1].get("summary"), "config", "name") or v[1].get("name")) for k, v in vms.items()},
               **{k: ("datastore", v[1].get("name")) for k, v in datastores.items()},
               **{k: ("cluster", v[1].get("name")) for k, v in compute.items()}}
-    vm_cluster = {k: host_info.get(_moid(_sa(v[1].get("summary"), "runtime", "host")), (None, None))[1] for k, v in vms.items()}
+    vm_cluster = {k: host_info.get(_moid(_safe_attr(v[1].get("summary"), "runtime", "host")), (None, None))[1] for k, v in vms.items()}
     for a in states:
-        status = str(_sa(a, "overallStatus") or "").lower()
+        status = str(_safe_attr(a, "overallStatus") or "").lower()
         if status not in ("red", "yellow"):
             continue
-        ent = _sa(a, "entity")
+        ent = _safe_attr(a, "entity")
         eid = _moid(ent)
         etype, ename = lookup.get(eid, (next((v for k, v in ENTITY_TYPES.items() if isinstance(ent, k)), "other"), eid))
         cluster = host_info.get(eid, (None, None))[1] if etype == "host" else vm_cluster.get(eid) if etype == "vm" else (ename if etype == "cluster" else None)
-        aid = _moid(_sa(a, "alarm"))
+        aid = _moid(_safe_attr(a, "alarm"))
         alarm_rows.append({
-            "key": _sa(a, "key") or f"{aid}.{eid}", "entityType": etype, "entity": ename or eid, "cluster": cluster,
+            "key": _safe_attr(a, "key") or f"{aid}.{eid}", "entityType": etype, "entity": ename or eid, "cluster": cluster,
             "alarm": (names.get(aid, {}).get("info.name") or aid or "Alarm")[:255], "status": status,
-            "at": _utc(_sa(a, "time")), "acknowledged": bool(_sa(a, "acknowledged")),
+            "at": _utc(_safe_attr(a, "time")), "acknowledged": bool(_safe_attr(a, "acknowledged")),
             "entityMoid": eid, "vimType": getattr(ent, "_wsdlName", None) or VIM_TYPE.get(etype),
         })
     return {"datastores": ds_rows, "snapshots": snap_rows, "alarms": alarm_rows, "health": health_rows,
-            "vcenterUuid": _sa(content, "about", "instanceUuid")}
+            "vcenterUuid": _safe_attr(content, "about", "instanceUuid")}

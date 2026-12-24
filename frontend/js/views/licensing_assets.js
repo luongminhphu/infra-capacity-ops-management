@@ -8,12 +8,12 @@ function renderLicHardware() {
   const inv = st.inv, t = inv.totals;
   const ratio = t.physicalCores > 0 ? (t.vcpuAllocated / t.physicalCores) : NaN;
   const kpis = [
-    ['Host', licNum(t.hosts), `${Object.keys(inv.distribution.model).length} model · ${Object.keys(inv.distribution.esxiVersion).length} phiên bản hypervisor`],
-    ['CPU socket', licNum(t.sockets), 'Số CPU vật lý — cơ sở mức sàn 16 core/CPU (VMware) và 8 core/CPU (Windows Server)'],
-    ['Core vật lý', licNum(t.physicalCores), 'Core vật lý — đơn vị tính license, KHÔNG phải vCPU'],
-    ['Luồng logic', licNum(t.logicalThreads), 'Hyper-thread — không dùng để tính license'],
-    ['vCPU đã cấp', licNum(t.vcpuAllocated), `Tỷ lệ vCPU : core vật lý = ${isFinite(ratio) ? licNum(ratio, 2) : '—'}`],
-    ['VM', licNum(t.vms), 'Trong phạm vi lọc'],
+    ['Host', szNum(t.hosts), `${Object.keys(inv.distribution.model).length} model · ${Object.keys(inv.distribution.esxiVersion).length} phiên bản hypervisor`],
+    ['CPU socket', szNum(t.sockets), 'Số CPU vật lý — cơ sở mức sàn 16 core/CPU (VMware) và 8 core/CPU (Windows Server)'],
+    ['Core vật lý', szNum(t.physicalCores), 'Core vật lý — đơn vị tính license, KHÔNG phải vCPU'],
+    ['Luồng logic', szNum(t.logicalThreads), 'Hyper-thread — không dùng để tính license'],
+    ['vCPU đã cấp', szNum(t.vcpuAllocated), `Tỷ lệ vCPU : core vật lý = ${isFinite(ratio) ? szNum(ratio, 2) : '—'}`],
+    ['VM', szNum(t.vms), 'Trong phạm vi lọc'],
   ];
   const distChips = (obj, label) => `<div class="lic-dist"><span class="lic-dist-label">${label}</span>${Object.entries(obj).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${uiTag(`${k} · ${v}`)}`).join('')}</div>`;
 
@@ -33,17 +33,17 @@ function renderLicHardware() {
     const head = `<tr class="lic-cluster-row" data-hw-toggle="${esc(key)}">
       <td><button type="button" class="lic-toggle" aria-expanded="${open}"><span class="lic-caret" aria-hidden="true">${open ? '▾' : '▸'}</span> ${esc(g.cluster)}</button><div class="muted-sub">${esc(g.vcenterKey)}</div></td>
       <td>${esc(models)}</td><td>${esc(versions)}</td>
-      <td class="num">${g.hosts.length}</td><td class="num">${licNum(sum('sockets'))}</td><td class="num"><b>${licNum(sum('cores'))}</b></td>
-      <td class="num">${licNum(sum('threads'))}</td><td class="num">${licNum(sum('ramGB'))}</td><td class="num">${licNum(sum('vmCount'))}</td>
+      <td class="num">${g.hosts.length}</td><td class="num">${szNum(sum('sockets'))}</td><td class="num"><b>${szNum(sum('cores'))}</b></td>
+      <td class="num">${szNum(sum('threads'))}</td><td class="num">${szNum(sum('ramGB'))}</td><td class="num">${szNum(sum('vmCount'))}</td>
       <td>${ha ? uiTag('HA') : uiTag('HA tắt')} ${drs ? uiTag('DRS') : uiTag('DRS tắt')}</td>
     </tr>`;
     const hostRows = open ? g.hosts.map(h => `<tr class="lic-host-row">
       <td class="lic-indent">${uiEntityLink('host', h.host, h.vcenterKey, false)}${h.flags?.length ? ` ${uiTag('giả định', h.flags.join(', '))}` : ''}</td>
       <td>${esc(h.vendor || '')} ${esc(h.model || '—')}<div class="muted-sub">${esc(h.cpuModel || '')}</div></td>
       <td>${esc(h.esxiVersion || '—')}${h.esxiBuild ? `<div class="muted-sub">build ${esc(h.esxiBuild)}</div>` : ''}</td>
-      <td class="num">1</td><td class="num">${licNum(h.sockets)}</td><td class="num"><b>${licNum(h.cores)}</b></td>
-      <td class="num">${licNum(h.threads)}</td><td class="num">${licNum(h.ramGB)}</td><td class="num">${licNum(h.vmCount)}</td>
-      <td><span class="muted-sub">WS lic. core ${licNum(h.wsLicensableCores)}${h.wsFloorApplied ? ' (sàn)' : ''} · VMware core ${licNum(h.vmwareCores)}${h.vmwareFloorApplied ? ' (sàn)' : ''}</span></td>
+      <td class="num">1</td><td class="num">${szNum(h.sockets)}</td><td class="num"><b>${szNum(h.cores)}</b></td>
+      <td class="num">${szNum(h.threads)}</td><td class="num">${szNum(h.ramGB)}</td><td class="num">${szNum(h.vmCount)}</td>
+      <td><span class="muted-sub">WS lic. core ${szNum(h.wsLicensableCores)}${h.wsFloorApplied ? ' (sàn)' : ''} · VMware core ${szNum(h.vmwareCores)}${h.vmwareFloorApplied ? ' (sàn)' : ''}</span></td>
     </tr>`).join('') : '';
     return head + hostRows;
   }).join('');
@@ -78,7 +78,7 @@ function renderLicOs() {
   const clusters = [...new Set(st.inv.vms.map(v => v.cluster).filter(Boolean))].sort();
   const opt = (obj, cur, allLabel) => `<option value="all"${cur === 'all' ? ' selected' : ''}>${allLabel}</option>` + Object.entries(obj).map(([k, l]) => `<option value="${k}"${cur === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
   return `
-    <div class="kpi-strip lic-kpi-5">${cats.map(([k, b]) => `<div class="kpi-cell lic-cat-card" role="button" tabindex="0" aria-pressed="${st.filters.category === k}" data-lic-cat="${k}" title="Lọc theo ${LIC_CATEGORY_LABEL[k]}"><div class="kpi-l">${LIC_CATEGORY_LABEL[k]}</div><div class="kpi-v">${b.count}</div><div class="kpi-s">${b.poweredOn} đang bật · ${licNum(b.vcpu)} vCPU · ${licNum(b.ramGB)} GB</div></div>`).join('')}</div>
+    <div class="kpi-strip lic-kpi-5">${cats.map(([k, b]) => `<div class="kpi-cell lic-cat-card" role="button" tabindex="0" aria-pressed="${st.filters.category === k}" data-lic-cat="${k}" title="Lọc theo ${LIC_CATEGORY_LABEL[k]}"><div class="kpi-l">${LIC_CATEGORY_LABEL[k]}</div><div class="kpi-v">${b.count}</div><div class="kpi-s">${b.poweredOn} đang bật · ${szNum(b.vcpu)} vCPU · ${szNum(b.ramGB)} GB</div></div>`).join('')}</div>
     <section class="table-card">
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">VM inventory &amp; phân loại guest OS</div>
@@ -131,7 +131,7 @@ function renderLicOsTable() {
       <td class="mono"${ev.guestHostname ? ` title="hostname: ${esc(ev.guestHostname)}"` : ''}>${esc(v.ipAddress || '—')}</td>
       <td>${esc(v.cluster || '—')}<div class="muted-sub">${esc(v.host || '—')}</div></td>
       <td>${uiPower(v.isPoweredOn)}</td>
-      <td class="num">${licNum(v.vcpu)}</td><td class="num">${licNum(v.ramGB)}</td>
+      <td class="num">${szNum(v.vcpu)}</td><td class="num">${szNum(v.ramGB)}</td>
       <td>${uiTag(o.categoryLabel)}</td>
       <td title="${esc(title)}">${esc(o.osVersion || '—')}</td>
       <td>${esc(o.osEdition || '—')}</td>

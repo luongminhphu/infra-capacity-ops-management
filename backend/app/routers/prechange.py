@@ -10,8 +10,8 @@ from ..models import User
 from ..owners import mail_drafts
 from ..owners.service import audit
 from ..prechange import mail, service
-from ..security import get_current_user
-from .owners import _ip, require_owner_admin
+from ..security import get_current_user, client_ip
+from .owners import require_owner_admin
 from ..timeutil import iso_tree
 
 router = APIRouter(prefix="/api/prechange", tags=["prechange"])
@@ -43,7 +43,7 @@ def mail_drafts_download(request: Request, owner: str = Query("", max_length=255
         files, extra = [mail.eml(rep, o, sender, smtp)], {"owner": o["email"]}
     else:
         files, extra = [mail.eml(rep, o, sender, smtp) for o in owners], {"owners": len(owners)}
-    audit(db, user, "prechange.mail_drafts.download", client_ip=_ip(request), target=t, **extra)
+    audit(db, user, "prechange.mail_drafts.download", client_ip=client_ip(request), target=t, **extra)
     db.commit()
     if one:
         return attachment(files[0][1], files[0][0])

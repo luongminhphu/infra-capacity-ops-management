@@ -4,6 +4,7 @@
 Numbers come from owners.review.summary (the same dict as the web page and the Excel)."""
 from typing import Any, Dict
 
+from .shared.levels import LEVEL_TEXT
 from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, now_str, short_date, stat_tiles_html, vn as _vn
 
 
@@ -12,7 +13,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     c, t, r = d["campaign"], d["totals"], d["reclaim"]
     resp = t["responsePct"]
     worst = "ok" if (resp or 0) >= 90 else ("warn" if (resp or 0) >= 60 else "bad")
-    word = {"ok": "AN TOÀN", "warn": "THEO DÕI", "bad": "CẢNH BÁO"}[worst]
+    word = LEVEL_TEXT[worst]
     money = f"{_vn(r['vndMonthly'])} đ/tháng · {_vn(r['vndYearly'])} đ/năm" if r["vndMonthly"] is not None else "chưa khai đơn giá"
     status = "Đã đóng" if c["status"] == "closed" else "Đang mở"
     headline = (f"Kỳ {c['periodLabel']}: {_vn(t['decided'])}/{_vn(t['owned'])} VM có quyết định của owner "

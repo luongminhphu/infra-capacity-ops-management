@@ -5,7 +5,6 @@
    ========================================================= */
 const infraState = { tm: null, tmList: [], tmOpen: false, sub: 'datastores', q: '', onlyIssues: false, data: {}, summary: null, error: null, loading: false, sel: { datastores: '', alarms: '' } };
 const INFRA_SEL_PARAM = { datastores: 'ds', alarms: 'alarm' };
-const INFRA_TABS = { datastores: 'infra-ds', snapshots: 'infra-snap', alarms: 'infra-alarm', hosts: 'infra-health', storage: 'infra-storage' };
 const INFRA_LEVEL = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', ok: 'AN TOÀN' };
 const INFRA_ENTITY = { host: 'Host', vm: 'VM', datastore: 'Datastore', cluster: 'Cluster', other: 'Khác' };
 let infraChart = null;
@@ -161,7 +160,6 @@ function infraFilter(rows, text) {
 const infraWorst = (list, n) => list.slice().sort((a, b) => uiLevelCmp(a.level, b.level) || n(b) - n(a));
 
 const infraPill = (r) => uiPill(r.level, r.levelText || INFRA_LEVEL[r.level]);
-const infraDays = (v) => (v === null || v === undefined) ? '—' : fmtInt(v);
 
 /* The list of a list → detail tab: one row per object, the full figures in the pane (and in the Excel / PDF). */
 function infraSplitHtml(label, noun, rows, items) {

@@ -15,7 +15,8 @@ from typing import Any, Dict, List
 
 from pyVmomi import vim
 
-from .extras import _moid, retrieve_refs
+from .client import _moid
+from .extras import retrieve_refs
 
 logger = logging.getLogger(__name__)
 

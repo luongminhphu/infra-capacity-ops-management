@@ -188,7 +188,7 @@ async function onSizingLogoFile(file) {
   if (!file) return;
   if (!/^image\/(png|jpeg|svg\+xml|webp)$/i.test(file.type)) { szPdfStatus('Logo phải là PNG, JPEG, SVG hoặc WEBP.', true); return; }
   if (file.size > SZ_MAX_LOGO_BYTES) { szPdfStatus('Logo vượt quá 2MB cho phép.', true); return; }
-  const dataUrl = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(new Error('Không đọc được tệp ảnh.')); r.readAsDataURL(file); });
+  const dataUrl = await uiFileDataUrl(file);
   setSizingLogoOverride({ dataUrl, name: file.name });
   szPdfStatus('');
   refreshSizingLogoPreview();

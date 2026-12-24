@@ -243,8 +243,8 @@ function enVmsArea(name, vms, head, row) {
 function enWarrantyArea(list, empty) {
   const items = list.map(x => `<li class="home-item"><div class="home-item-main">
     <a class="home-item-title" href="${esc(homeLink('spend-opex', `code=${encodeURIComponent(x.code)}`))}">${esc(x.code)} — ${esc(x.title)}</a>
-    <p class="home-item-detail">Serial ${esc(x.serial)} · hết hạn ${esc(spDateSafe(x.endDate))} · ${esc(x.statusLabel)}${x.matchedBy === 'name' ? ' ' + uiTag('ghép theo tên', 'Host không báo serial: ghép theo tên host khai trong Opex') : ''}</p></div></li>`).join('');
-  return { key: 'devices', tag: list.length ? `${fmtInt(list.length)} khoản` : 'chưa khai', text: list.length ? esc(list.map(x => `${x.code} hết hạn ${spDateSafe(x.endDate)}`).join(' · ')) : empty,
+    <p class="home-item-detail">Serial ${esc(x.serial)} · hết hạn ${esc(uiDate(x.endDate))} · ${esc(x.statusLabel)}${x.matchedBy === 'name' ? ' ' + uiTag('ghép theo tên', 'Host không báo serial: ghép theo tên host khai trong Opex') : ''}</p></div></li>`).join('');
+  return { key: 'devices', tag: list.length ? `${fmtInt(list.length)} khoản` : 'chưa khai', text: list.length ? esc(list.map(x => `${x.code} hết hạn ${uiDate(x.endDate)}`).join(' · ')) : empty,
     body: list.length ? enPanel('', `<ul class="home-list">${items}</ul>`) : '' };
 }
 
@@ -281,7 +281,7 @@ function enServerAreas(d) {
     body: assets.length ? enPanel('', `<div class="table-scroll"><table class="data-table"><thead><tr><th>Thiết bị</th><th>Model</th><th>Asset tag</th>
       <th>Vị trí</th><th>Đưa vào dùng</th></tr></thead><tbody>${assets.map(a => `<tr><td>${esc(a.deviceId || '—')}</td>
       <td>${esc([a.brand, a.model].filter(Boolean).join(' ') || '—')}</td><td>${esc(a.assetTag || '—')}</td><td>${esc(a.location || '—')}</td>
-      <td>${esc(spDateSafe(a.acquiredOn))}</td></tr>`).join('')}</tbody></table></div>`) : '' });
+      <td>${esc(uiDate(a.acquiredOn))}</td></tr>`).join('')}</tbody></table></div>`) : '' });
   if (d.opex) out.push(enWarrantyArea(d.opex, 'Chưa có khoản Opex nào khai serial này.'));
   out.push(enImpactArea(d, 'máy chủ'));
   return out;
@@ -534,7 +534,7 @@ function enInfoHtml(p, d) {
       ['Volume / LUN', st ? `${enCiLink(st.volumeId, st.volume)}${st.confidence === 'weak' ? ' ' + uiTag('ghép theo tên', EN_MATCH[st.matchedBy] || '') : ''}` : `<span class="muted-sub">${noMatch}</span>`]]);
   }
   const attrs = Object.entries(d.attrs || {}).filter(([k, v]) => EN_ATTR[k] && v !== null && typeof v !== 'object')
-    .map(([k, v]) => [EN_ATTR[k], k === 'endDate' ? esc(spDateSafe(v)) : enVal(v)]);
+    .map(([k, v]) => [EN_ATTR[k], k === 'endDate' ? esc(uiDate(v)) : enVal(v)]);
   const keys = (d.keys || []).map(k => [EN_KEY[k.kind] || k.kind, `<span class="mono">${esc(k.value)}</span>`]);
   return panel('', [...attrs, ...keys, ['Thấy lần cuối', esc(spTimeSafe(d.lastSeen))]]);
 }
@@ -1092,7 +1092,7 @@ function enOmeHtml(o) {
   const lv = (UI_LEVELS[o.level] || UI_LEVELS.info);
   const w = o.warranty || {};
   const idrac = o.idracUrl ? `<a href="${esc(o.idracUrl)}" target="_blank" rel="noopener noreferrer">${esc(o.idracIp)}</a>` : esc(o.idracIp || '—');
-  const dell = w.dellEnd ? `${esc(spDateSafe(w.dellEnd))}${w.daysLeft != null ? ` <span class="muted-sub">${w.daysLeft < 0 ? `hết ${uiNumber(-w.daysLeft)} ngày trước` : `còn ${uiNumber(w.daysLeft)} ngày`}</span>` : ''}` : 'Chưa có dữ liệu';
+  const dell = w.dellEnd ? `${esc(uiDate(w.dellEnd))}${w.daysLeft != null ? ` <span class="muted-sub">${w.daysLeft < 0 ? `hết ${uiNumber(-w.daysLeft)} ngày trước` : `còn ${uiNumber(w.daysLeft)} ngày`}</span>` : ''}` : 'Chưa có dữ liệu';
   const href = uiHwHref(o);
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Dell OME ${uiPill(lv[0], lv[1])}</div>
       <p class="panel-sub">${esc([o.name, o.model, o.powerText].filter(Boolean).join(' · '))}</p></div>

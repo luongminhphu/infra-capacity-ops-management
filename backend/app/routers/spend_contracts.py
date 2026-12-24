@@ -25,13 +25,6 @@ from ..timeutil import to_iso_utc
 router = APIRouter(prefix="/api/spend/contracts", tags=["spend-contracts"], dependencies=[Depends(require_feature("spend"))])
 
 
-def _contract(db: Session, code: str) -> Contract:
-    c = db.query(Contract).filter(Contract.code == code).first()
-    if not c:
-        raise HTTPException(404, f"Không tìm thấy hợp đồng {code}.")
-    return c
-
-
 def _summary(c: Contract, links: Dict[str, Any], vendor: Optional[str], budget: Optional[int]) -> Dict[str, Any]:
     value, overridden, source = payment_ops.contract_value_info(c, budget, links)
     return {
@@ -212,24 +205,20 @@ def create_contract(request: Request, data: Dict[str, Any] = Body(...), user: Us
         contracts.link_proposal(db, user, request, proposal, c)
     service.audit(db, user, request, "spend.contract.create", code=c.code, title=title, opex=opex_code or None, capex=capex_code or None,
                   value=c.value_amount, proposal=proposal.code if proposal else None)
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, "Không tạo được mã hợp đồng (trùng do thao tác đồng thời) — thử lại.") from exc
+    service.commit_or_409(db, "Không tạo được mã hợp đồng (trùng do thao tác đồng thời) — thử lại.")
     return _detail(db, c)
 
 
 @router.get("/{code}", summary="Chi tiết một hợp đồng")
 def get_contract(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
-    return _detail(db, _contract(db, code))
+    return _detail(db, service.contract_by_code(db, code))
 
 
 @router.put("/{code}", summary="Sửa hợp đồng")
 def update_contract(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("editor")),
                     db: Session = Depends(get_db)):
     """Title, vendor and note only; the link to Opex / Capex never changes (create a new contract)."""
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     if c.status in ("final", "signed"):
         raise HTTPException(409, "Hợp đồng đã chốt / đã ký không sửa được thông tin.")
     c.title = service._text(data.get("title"), "tên hợp đồng", 255, required=True)
@@ -246,7 +235,7 @@ def update_contract(code: str, request: Request, data: Dict[str, Any] = Body(...
 def set_value(code: str, request: Request, data: Dict[str, Any] = Body(...), user: User = Depends(require_spend("approver")),
               db: Session = Depends(get_db)):
     """Any status, signed included: the signed value may differ from the quotation. null = back to the Opex / Capex budget."""
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     if "value" not in data:
         raise HTTPException(400, "Thiếu trường value (null = quay về ngân sách khoản Opex / dự án Capex).")
     before = {"value": c.value_amount, "note": c.value_note}
@@ -263,7 +252,7 @@ def set_value(code: str, request: Request, data: Dict[str, Any] = Body(...), use
 async def upload_version(code: str, request: Request, file: UploadFile = File(...), editorParty: str = Form(...),
                          baseVersion: int = Form(...), note: Optional[str] = Form(default=None),
                          user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     if c.status not in ("draft", "negotiating"):
         raise HTTPException(409, "Hợp đồng đã chốt — không nhận version mới.")
     if editorParty not in EDITOR_PARTIES:
@@ -307,7 +296,7 @@ async def upload_version(code: str, request: Request, file: UploadFile = File(..
 @router.get("/{code}/diff", summary="So sánh hai phiên bản hợp đồng")
 def diff_versions(code: str, from_: int = Query(alias="from", ge=1), to: int = Query(ge=1),
                   user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     if from_ >= to:
         raise HTTPException(400, "Chọn version cũ hơn ở “từ” và mới hơn ở “đến”.")
     rows = (db.query(ContractVersion).filter(ContractVersion.contract_id == c.id, ContractVersion.version_no >= from_,
@@ -345,7 +334,7 @@ def diff_ai_summary(code: str, from_: int = Query(alias="from", ge=1), to: int =
 # ---------------------------------------------------------------- status
 @router.post("/{code}/negotiate", summary="Chuyển hợp đồng sang đàm phán")
 def start_negotiation(code: str, request: Request, user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     if c.status != "draft":
         raise HTTPException(409, "Chỉ hợp đồng nháp mới chuyển sang đàm phán.")
     c.status = "negotiating"
@@ -358,7 +347,7 @@ def start_negotiation(code: str, request: Request, user: User = Depends(require_
 @router.post("/{code}/finalize", summary="Chốt phiên bản hợp đồng")
 def finalize(code: str, request: Request, data: Dict[str, Any] = Body(default={}), user: User = Depends(require_spend("approver")),
              db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     if c.status not in ("draft", "negotiating"):
         raise HTTPException(409, "Hợp đồng đã chốt.")
     if c.current_version_no < 1:
@@ -390,7 +379,7 @@ def finalize(code: str, request: Request, data: Dict[str, Any] = Body(default={}
 async def sign(code: str, request: Request, file: UploadFile = File(...), signedAt: Optional[str] = Form(default=None),
                user: User = Depends(require_spend("approver")), db: Session = Depends(get_db)):
     """Signed scan after Final, or straight away for an old contract archived without Word versions."""
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     direct = c.status in ("draft", "negotiating") and c.current_version_no == 0
     if c.status != "final" and not direct:
         raise HTTPException(409, "Chỉ hợp đồng đã chốt Final, hoặc hợp đồng chưa có phiên bản Word nào, mới cập nhật bản ký.")
@@ -423,7 +412,7 @@ async def sign(code: str, request: Request, file: UploadFile = File(...), signed
 
 @router.post("/{code}/purge/cancel", summary="Huỷ lịch xoá vĩnh viễn hợp đồng")
 def cancel_purge(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     if c.purge_due_at is None or c.purge_done_at is not None:
         raise HTTPException(409, "Không có lịch xoá nào đang chờ.")
     c.purge_cancelled_at, c.purge_cancelled_by = dt.datetime.utcnow(), user.username
@@ -435,7 +424,7 @@ def cancel_purge(code: str, request: Request, user: User = Depends(require_spend
 
 @router.post("/{code}/purge/resume", summary="Khôi phục lịch xoá vĩnh viễn hợp đồng")
 def resume_purge(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     if c.purge_cancelled_at is None or c.purge_done_at is not None:
         raise HTTPException(409, "Lịch xoá không ở trạng thái đã huỷ.")
     c.purge_cancelled_at = c.purge_cancelled_by = None
@@ -448,7 +437,7 @@ def resume_purge(code: str, request: Request, user: User = Depends(require_spend
 
 @router.get("/{code}/history", summary="Lịch sử thay đổi của hợp đồng")
 def contract_history(code: str, user: User = Depends(require_spend("viewer")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     rows = (db.query(AuditLog).filter(AuditLog.action.like("spend.contract.%"), AuditLog.detail.like(f'%"code": "{c.code}"%'))
             .order_by(AuditLog.at.desc()).limit(200).all())
     return [{"at": to_iso_utc(r.at), "username": r.username, "action": r.action, "detail": r.detail} for r in rows]
@@ -456,7 +445,7 @@ def contract_history(code: str, user: User = Depends(require_spend("viewer")), d
 
 @router.delete("/{code}", summary="Xoá hợp đồng")
 def delete_contract(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
-    c = _contract(db, code)
+    c = service.contract_by_code(db, code)
     if c.status in ("final", "signed"):
         raise HTTPException(409, "Hợp đồng đã chốt / đã ký không xoá được.")
     versions = db.query(ContractVersion).filter_by(contract_id=c.id).all()

@@ -48,8 +48,9 @@ from ..racks import service as rack_service
 from ..racks.models import DcSite
 from ..racks.text import site_suffix
 from ..scope import OwnerScope, owner_scope_query
-from ..security import get_current_user, require_admin
+from ..security import get_current_user, require_admin, client_ip
 from ..shared import workers
+from ..shared.fastjson import FastJSON
 from ..shared.xlsx_io import read_upload
 from ..spend import capex, service as spend_service
 from ..spend.fiscal import today_vn
@@ -73,15 +74,19 @@ def _need_spend(db: Session, user: User) -> None:
         raise HTTPException(403, "Cần quyền Chi phí để gán nhà cung cấp.")
 
 
-@router.get("", summary="Danh sách thiết bị Data Center")
-def list_assets(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def _listing(db: Session, user: User) -> Dict[str, Any]:
     s = get_settings()
     return dc_assets.listing(db, today_vn(), s.asset_age_limit_months, s.asset_age_warn_months, _opex_detail(db, user))
 
 
+@router.get("", summary="Danh sách thiết bị Data Center")
+def list_assets(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return FastJSON(_listing(db, user))
+
+
 @router.get("/linkage", summary="Liên thông dữ liệu của thiết bị Data Center")
 def linkage(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return dcim_linkage.build(db, today_vn(), _opex_detail(db, user))
+    return FastJSON(dcim_linkage.build(db, today_vn(), _opex_detail(db, user)))
 
 
 @router.get("/linkage.xlsx", summary="Tải Excel liên thông dữ liệu thiết bị Data Center")
@@ -147,8 +152,8 @@ def list_suggestions(user: User = Depends(require_admin), db: Session = Depends(
     undone = {json.loads(r.detail)["runId"] for r in logs if r.action == UNDO_ACTION}
     runs = [{"id": r.id, "at": to_iso_utc(r.at), "user": r.username, "count": len(json.loads(r.detail)["items"]), "undone": r.id in undone}
             for r in [r for r in logs if r.action == APPLY_ACTION][:10]]
-    return {"items": _suggestions(db, user), "runs": runs,
-            "ownerProposals": db.query(OwnerProposal).filter(OwnerProposal.status == "open").count()}
+    return FastJSON({"items": _suggestions(db, user), "runs": runs,
+                     "ownerProposals": db.query(OwnerProposal).filter(OwnerProposal.status == "open").count()})
 
 
 @router.post("/suggestions/apply", summary="Ghi các đề xuất đã chọn vào sổ thiết bị (xem trước / ghi)")
@@ -402,7 +407,7 @@ def list_xlsx(request: Request, data: Dict[str, Any] = Body(...), user: User = D
         ids = set(dc_assets.bulk_ids(data.get("ids"), MAX_LIST_ROWS))
     except dc_assets.ImportError_ as exc:
         raise HTTPException(400, str(exc))
-    d = list_assets(user, db)
+    d = _listing(db, user)
     d["total"] = len(d["items"])
     d["items"] = [x for x in d["items"] if x["id"] in ids]
     if not d["items"]:
@@ -535,7 +540,7 @@ PREVIEW_ROWS = 500
 
 
 def _audit(request: Request, db: Session, user: User, action: str, detail: Dict[str, Any]) -> AuditLog:
-    row = AuditLog(username=user.username, action=action, client_ip=request.client.host if request.client else None,
+    row = AuditLog(username=user.username, action=action, client_ip=client_ip(request),
                    detail=json.dumps(detail, default=str))
     db.add(row)
     return row

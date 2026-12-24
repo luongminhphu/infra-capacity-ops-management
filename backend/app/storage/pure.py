@@ -8,11 +8,10 @@ import datetime as dt
 import logging
 from typing import Any, Dict, List, Optional
 
-from . import StorageConfig, StorageError
+from . import StorageConfig, StorageError, to_gb
 from .http import JsonClient
 
 logger = logging.getLogger(__name__)
-GB = 1024 ** 3
 NAA_PREFIX = "naa.624a9370"
 OK_HW = {"ok", "healthy", "not_installed", "unused"}
 MAX_PAGES = 50
@@ -20,13 +19,6 @@ MAX_PAGES = 50
 
 def naa_of(serial: Optional[str]) -> Optional[str]:
     return f"{NAA_PREFIX}{serial.lower()}" if serial else None
-
-
-def _gb(v: Any) -> Optional[float]:
-    try:
-        return round(float(v) / GB, 2) if v is not None else None
-    except (TypeError, ValueError):
-        return None
 
 
 def pick_version(versions: List[str]) -> str:
@@ -112,12 +104,12 @@ def parse(arrays, perf, controllers, hardware, alerts, volumes) -> Dict[str, Any
             continue
         vs = v.get("space") or {}
         vols.append({"name": v.get("name"), "container": (v.get("pod") or {}).get("name") or "", "kind": "volume",
-                     "sizeGB": _gb(v.get("provisioned")), "usedGB": _gb(vs.get("virtual")),
-                     "physicalGB": _gb(vs.get("total_physical")), "naa": naa_of(v.get("serial")), "nfsPath": None})
+                     "sizeGB": to_gb(v.get("provisioned")), "usedGB": to_gb(vs.get("virtual")),
+                     "physicalGB": to_gb(vs.get("total_physical")), "naa": naa_of(v.get("serial")), "nfsPath": None})
     lat = lambda us: round(us / 1000, 2) if isinstance(us, (int, float)) else None   # noqa: E731
     return {
         "array": {"vendor": "pure", "name": a.get("name"), "model": model, "version": f"{a.get('os') or 'Purity//FA'} {a.get('version') or ''}".strip(),
-                  "capacityGB": _gb(a.get("capacity")), "usedGB": _gb(used), "provisionedGB": _gb(prov),
+                  "capacityGB": to_gb(a.get("capacity")), "usedGB": to_gb(used), "provisionedGB": to_gb(prov),
                   "dataReduction": round(float(space["data_reduction"]), 2) if isinstance(space.get("data_reduction"), (int, float)) else None,
                   "latencyReadMs": lat(pf.get("usec_per_read_op")), "latencyWriteMs": lat(pf.get("usec_per_write_op")),
                   "iops": round((pf.get("reads_per_sec") or 0) + (pf.get("writes_per_sec") or 0)),

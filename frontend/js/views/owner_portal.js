@@ -63,7 +63,7 @@ function opIncidentsHtml(p) {
   if (!p.incidents.length) return '';
   return `<div class="sp-h" id="opIncidents" tabindex="-1">Sự cố đang mở (${fmtInt(p.counts.incidents)})</div><ul class="home-list">${p.incidents.map(i => `<li class="home-item"><div class="home-item-main">
       <p class="home-item-title">${uiLevelPill(i.level)} ${esc(i.title)}</p>
-      <p class="home-item-detail">Mở lúc ${esc(spDateSafe(i.openedAt))} · ${i.status === 'acked' ? 'đã tiếp nhận' : 'chưa xử lý'}</p></div></li>`).join('')}</ul>`;
+      <p class="home-item-detail">Mở lúc ${esc(uiDate(i.openedAt))} · ${i.status === 'acked' ? 'đã tiếp nhận' : 'chưa xử lý'}</p></div></li>`).join('')}</ul>`;
 }
 
 async function renderOwnerPortal() {
@@ -80,7 +80,6 @@ async function renderOwnerPortal() {
     mount.innerHTML = `<section class="panel">${uiEmpty('Tài khoản của bạn chưa là owner hay người thay thế của hệ thống nào. Liên hệ nhóm hạ tầng nếu đây là nhầm lẫn.')}</section>`;
     return;
   }
-  const opt = (v, t) => `<option value="${esc(v)}"${String(v) === String(opState.system) ? ' selected' : ''}>${esc(t)}</option>`;
   const cards = opState.systems.map(s => `<tr><td><b>${esc(s.name)}</b><span class="muted-sub mono">${esc(s.code)}</span></td>
       <td>${esc([s.project, s.department].filter(Boolean).join(' · ') || '—')}</td><td>${uiTag(s.criticalityLabel)}</td>
       <td>${esc(s.envLabel)}</td><td class="num">${fmtInt(s.vmCount)}</td>
@@ -88,11 +87,11 @@ async function renderOwnerPortal() {
   const rows = opState.vms.map(v => `<tr><td><b>${esc(v.vm)}</b><span class="muted-sub">${esc(v.vcenterKey)} · ${esc(v.cluster || '—')}</span></td>
       <td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.systemCode)}</td><td>${uiPower(v.powerOn)}</td>
       <td class="num">${esc(uiNumber(v.vcpu))}</td><td class="num">${esc(uiNumber(v.ramGB))}</td></tr>`).join('');
-  const reviews = (opState.reviews || []).map(r => opReviewItem(r, `#/owner/review/${r.id}`, r.status === 'open' ? `Hạn ${esc(spDateSafe(r.dueAt))}` : 'Đã đóng',
+  const reviews = (opState.reviews || []).map(r => opReviewItem(r, `#/owner/review/${r.id}`, r.status === 'open' ? `Hạn ${esc(uiDate(r.dueAt))}` : 'Đã đóng',
     r.status === 'open' && r.decided < r.items ? uiPill('warn', 'THEO DÕI', 'Cần xác nhận') : uiTag(r.status === 'open' ? 'Đã xác nhận đủ' : 'Đã đóng'))).join('');
   const cur = opState.systems.find(s => String(s.id) === String(opState.system));
   mount.innerHTML = `
-    <div class="panel-toolbar"><label class="field"><span>Hệ thống</span><select id="opSystem">${opt('', 'Mọi hệ thống của bạn')}${opState.systems.map(s => opt(s.id, `${s.code} — ${s.name}`)).join('')}</select></label></div>
+    <div class="panel-toolbar"><label class="field"><span>Hệ thống</span><select id="opSystem">${uiOption('', 'Mọi hệ thống của bạn', opState.system)}${opState.systems.map(s => uiOption(s.id, `${s.code} — ${s.name}`, opState.system)).join('')}</select></label></div>
     ${opState.profile && cur ? (opState.profile.counts.vms ? opSystemVerdict(opState.profile, cur) : uiNote('Hệ thống chưa có VM nào được gán.')) : opState.overview ? opVerdict(opState.overview) : ''}
     ${reviews ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Rà soát định kỳ</div><ul class="home-list">${reviews}</ul></section>` : ''}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Hệ thống của bạn (${fmtInt(opState.systems.length)})</div>
@@ -127,7 +126,6 @@ document.addEventListener('click', async (e) => {
 /* ---------------------------------------------------------------- Rà soát của owner (G3b): #/owner/review/<id>
    Shared by the owner shell and the full app (an owner may also be a full user). Mobile first: one card per VM. */
 const orvState = { mount: null, cid: null, data: null, sel: new Set() };
-const ORV_DECISION_HELP = { keep: '', decommission: 'Ngày thu hồi dự kiến', resize: 'vCPU / RAM đề xuất', transfer: 'Email owner mới', not_mine: '' };
 
 function orvFields(prefix, d, it) {
   const sig = (it && it.signals) || {};
@@ -159,7 +157,7 @@ async function renderOwnerReview(mount, cid) {
 /* Read-only one-line summary of a decision: date, new size, new owner, note. */
 function orvDetail(i, label) {
   const parts = [label[i.decision] || i.decision];
-  if (i.decision === 'decommission' && i.actionDate) parts[0] += ` ngày ${spDateSafe(i.actionDate)}`;
+  if (i.decision === 'decommission' && i.actionDate) parts[0] += ` ngày ${uiDate(i.actionDate)}`;
   if (i.decision === 'resize') parts[0] += ` còn ${[i.newVcpu ? `${uiNumber(i.newVcpu)} vCPU` : '', i.newRamGB ? `${uiNumber(i.newRamGB)} GB RAM` : ''].filter(Boolean).join(' · ')}`;
   if (i.decision === 'transfer' && i.transferTo) parts[0] += ` cho ${i.transferTo}`;
   if (i.note) parts.push(i.note);
@@ -168,7 +166,6 @@ function orvDetail(i, label) {
 
 function orvRender() {
   const d = orvState.data, mount = orvState.mount, edit = d.editable;
-  const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
   const label = Object.fromEntries(d.decisions.map(x => [x.value, x.label]));
   const done = d.items.filter(i => i.decision).length;
   const cards = d.items.map(i => {
@@ -181,7 +178,7 @@ function orvRender() {
       <p class="orv-meta">${esc(uiNumber(s.vcpu))} vCPU · ${esc(uiNumber(s.ramGB))} GB RAM · ${esc(uiNumber(s.diskProvGB))} GB disk${s.poweredOn === false ? ' · đang tắt' : ''}</p>
       ${i.flagged ? `<p class="orv-reason">${uiTag('Nên rà')} ${esc(i.reasons.join('; '))}</p>` : ''}
       ${edit ? `<div class="orv-form">
-        <label class="field"><span>Quyết định</span><select id="${p}Dec" data-orv-dec="${p}">${opt('', '— Chọn —', i.decision || '')}${d.decisions.map(x => opt(x.value, x.label, i.decision || '')).join('')}</select></label>
+        <label class="field"><span>Quyết định</span><select id="${p}Dec" data-orv-dec="${p}">${uiOption('', '— Chọn —', i.decision || '')}${d.decisions.map(x => uiOption(x.value, x.label, i.decision || '')).join('')}</select></label>
         ${orvFields(p, i.decision || '', i)}
         <button class="btn btn-primary btn-sm" type="button" data-orv-save="${esc(i.id)}">Lưu</button></div>`
         : (i.decision ? `<p class="muted-sub">${esc(orvDetail(i, label))}</p>` : '')}
@@ -189,7 +186,7 @@ function orvRender() {
   }).join('');
   mount.innerHTML = `
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Rà soát ${esc(d.periodLabel)}</div>
-      <p class="panel-sub">${edit ? `Xác nhận từng VM trước <b>${esc(spDateSafe(d.dueAt))}</b>: còn dùng, thu hồi, giảm cấu hình, chuyển owner hoặc không phải của bạn.`
+      <p class="panel-sub">${edit ? `Xác nhận từng VM trước <b>${esc(uiDate(d.dueAt))}</b>: còn dùng, thu hồi, giảm cấu hình, chuyển owner hoặc không phải của bạn.`
         : 'Kỳ rà soát đã đóng — quyết định còn thiếu do team hạ tầng xác nhận.'}</p>
       <p class="orv-progress">${uiTag(`${fmtInt(done)} / ${fmtInt(d.items.length)} VM đã xác nhận`)}</p>
       ${edit ? `<div class="orv-bulk" id="orvBulk"></div>` : ''}
@@ -268,6 +265,6 @@ async function renderOwnerReviewList(mount) {
   mount.innerHTML = uiLoading();
   let items = [];
   try { items = ((await api.ownerPortal.myReviews()).items || []).filter(r => r.status === 'open'); } catch (err) { mount.innerHTML = uiError(err.message); return; }
-  mount.innerHTML = items.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Kỳ rà soát đang mở</div><ul class="home-list">${items.map(r => opReviewItem(r, `#/owner-review?c=${r.id}`, `Hạn ${esc(spDateSafe(r.dueAt))}`)).join('')}</ul></section>`
+  mount.innerHTML = items.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Kỳ rà soát đang mở</div><ul class="home-list">${items.map(r => opReviewItem(r, `#/owner-review?c=${r.id}`, `Hạn ${esc(uiDate(r.dueAt))}`)).join('')}</ul></section>`
     : `<section class="panel">${uiEmpty('Hiện không có kỳ rà soát nào đang mở cho bạn.', '<a class="btn btn-secondary btn-sm" href="#/">Về trang chủ</a>')}</section>`;
 }

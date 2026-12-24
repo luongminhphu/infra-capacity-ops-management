@@ -14,7 +14,8 @@ from ..downloads import attachment
 from ..features import require_feature
 from ..models import AuditLog, User
 from ..scope import OwnerScope, owner_scope_query
-from ..security import get_current_user, require_admin
+from ..security import get_current_user, require_admin, client_ip
+from ..shared.fastjson import FastJSON
 from ..showback import service
 from ..spend.roles import require_spend
 
@@ -25,7 +26,7 @@ YEAR = Query(default=None, ge=2000, le=2100)
 @router.get("", summary="Báo cáo chi phí showback theo hệ thống và phòng ban")
 def report(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
            db: Session = Depends(get_db)):
-    return service.report(db, year, osc=osc)
+    return FastJSON(service.report(db, year, osc=osc))
 
 
 @router.put("/prices/{year}", dependencies=[Depends(require_feature("spend"))], summary="Lưu đơn giá showback của một năm tài chính")
@@ -79,7 +80,7 @@ def scan_datastores(request: Request, user: User = Depends(require_admin), db: S
     if not any(c.ds_scan for c in get_settings().vmware_vcenters()):
         raise HTTPException(409, "Chưa vCenter nào bật quét file datastore.")
     rid = observability.current_request_id() or os.urandom(8).hex()
-    db.add(AuditLog(username=user.username, action="dsfiles.scan", client_ip=request.client.host if request.client else None,
+    db.add(AuditLog(username=user.username, action="dsfiles.scan", client_ip=client_ip(request),
                     detail=json.dumps({"runId": rid})))
     db.commit()
     scheduler.start_dsscan()

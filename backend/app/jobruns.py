@@ -13,6 +13,7 @@ import logging
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
+from .timeutil import iso_z
 from . import observability
 
 logger = logging.getLogger("vco.jobruns")
@@ -154,7 +155,7 @@ def record_round(results: List[Dict[str, Any]], seconds: float) -> None:
 def out(r) -> Dict[str, Any]:
     """A row for MCP / API (error masked for the AI)."""
     return {"job": r.job, "family": r.family, "key": r.source_key, "trigger": r.trigger, "runId": r.run_id, "pod": r.pod,
-            "startedAt": r.started_at.replace(microsecond=0).isoformat() + "Z", "durationMs": r.duration_ms,
+            "startedAt": iso_z(r.started_at), "durationMs": r.duration_ms,
             "status": r.status, "counters": json.loads(r.counters) if r.counters else None,
             "error": observability.mask_infra(r.error) if r.error else None}
 

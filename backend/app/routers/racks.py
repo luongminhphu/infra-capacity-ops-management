@@ -31,7 +31,8 @@ from ..models import AuditLog, DcAsset, User, utcnow
 from ..racks import check, importer, overlay, service
 from ..racks.models import DcCage, DcDeviceType, DcRack, DcRackItem, DcReservation, DcSite
 from ..racks.text import site_suffix, site_text
-from ..security import get_current_user, require_admin
+from ..security import get_current_user, require_admin, client_ip
+from ..shared.fastjson import FastJSON
 from ..shared.xlsx_io import read_upload
 from ..spend.fiscal import today_vn
 
@@ -39,7 +40,7 @@ router = APIRouter(prefix="/api/racks", tags=["racks"])
 
 
 def _audit(db: Session, request: Request, user: User, action: str, detail: Dict[str, Any]) -> None:
-    db.add(AuditLog(username=user.username, action=action, client_ip=request.client.host if request.client else None,
+    db.add(AuditLog(username=user.username, action=action, client_ip=client_ip(request),
                     detail=json.dumps(detail)))
 
 
@@ -52,7 +53,7 @@ def _site(db: Session, site: Optional[str]):
 
 @router.get("", summary="Rack: U đã dùng, công suất và mức")
 def list_racks(site: Optional[str] = Query(None), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return service.report(db, utcnow(), _site(db, site))
+    return FastJSON(service.report(db, utcnow(), _site(db, site)))
 
 
 @router.get("/overlay", summary="Lớp phủ sơ đồ phòng: tuổi, bảo hành, sự cố, owner theo tủ")
@@ -282,7 +283,7 @@ def place(asset_id: int, request: Request, data: Dict[str, Any] = Body(...), use
     if not a:
         raise HTTPException(404, "Không có thiết bị này.")
     try:
-        warnings = service.place(db, a, data, user.username, request.client.host if request.client else None)
+        warnings = service.place(db, a, data, user.username, client_ip(request))
     except service.RackError as exc:
         db.rollback()
         raise HTTPException(422, str(exc))
@@ -369,7 +370,7 @@ def check_rack(rack_id: int, request: Request, data: Dict[str, Any] = Body(...),
     try:
         if not data.get("save"):
             return check.compare(*args)
-        out = check.save(*args, user.username, request.client.host if request.client else None)
+        out = check.save(*args, user.username, client_ip(request))
     except service.RackError as exc:
         raise HTTPException(422, str(exc))
     db.commit()
@@ -386,6 +387,6 @@ def update_rack(rack_id: int, request: Request, data: Dict[str, Any] = Body(...)
 def delete_rack(rack_id: int, request: Request, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     r = _get(db, DcRack, rack_id, "Không có rack này.")
     _audit(db, request, user, "racks.delete", {"id": r.id, "name": r.name})
-    service.delete_rack(db, r, user.username, request.client.host if request.client else None)
+    service.delete_rack(db, r, user.username, client_ip(request))
     db.commit()
     return {"ok": True}

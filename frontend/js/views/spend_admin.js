@@ -14,7 +14,7 @@ async function initSpendSettings(user) {
 }
 
 /* Lịch thuế suất VAT (NS-2): rows {fromDate, vatPct, basis}; the admin saves the whole list. */
-async function spRenderVatRates(admin, msg) {
+async function spRenderVatRates(admin) {
   const mount = $('#spVatMount');
   let rates;
   try { rates = (await api.spend.getVatRates()).rates; } catch (err) { mount.innerHTML = uiError(err.message); return; }
@@ -37,8 +37,8 @@ async function spRenderVatRates(admin, msg) {
     $('#spVatAdd').onclick = () => { rates = [...read(), { fromDate: '', vatPct: 10, basis: '' }]; draw(); };
     mount.querySelectorAll('[data-vat-del]').forEach(b => { b.onclick = () => { rates = read().filter((_, i) => i !== Number(b.dataset.vatDel)); draw(); }; });
     $('#spVatSave').onclick = async () => {
-      try { rates = (await api.spend.putVatRates({ body: { rates: read() } })).rates; draw(); msg('Đã lưu lịch thuế suất.', true); }
-      catch (err) { msg(err.message); }
+      try { rates = (await api.spend.putVatRates({ body: { rates: read() } })).rates; draw(); spSettingsStatus('Đã lưu lịch thuế suất.', true); }
+      catch (err) { spSettingsStatus(err.message); }
     };
   };
   draw();
@@ -47,12 +47,12 @@ async function spRenderVatRates(admin, msg) {
 async function spRenderSettings() {
   const mount = $('#spendSettingsMount');
   const m = spState.meta, s = m.settings, admin = spCan('admin'), dis = admin ? '' : 'disabled';
-  const months = Array.from({ length: 12 }, (_, i) => spOpt(i + 1, `Tháng ${i + 1}`, s.fiscalStartMonth)).join('');
-  const hours = Array.from({ length: 24 }, (_, i) => spOpt(i, `${String(i).padStart(2, '0')}:00`, s.reminderHour)).join('');
+  const months = Array.from({ length: 12 }, (_, i) => uiOption(i + 1, `Tháng ${i + 1}`, s.fiscalStartMonth)).join('');
+  const hours = Array.from({ length: 24 }, (_, i) => uiOption(i, `${String(i).padStart(2, '0')}:00`, s.reminderHour)).join('');
   const cats = m.categories.map(c => `<tr data-cat="${esc(c.id)}">
       <td><code>${esc(c.code)}</code></td>
       <td><input type="text" data-k="name" value="${esc(c.name)}" maxlength="128" ${dis} aria-label="Tên loại"></td>
-      <td><select data-k="grp" ${dis} aria-label="Nhóm">${Object.entries(SP_GROUPS).map(([k, t]) => spOpt(k, t, c.grp)).join('')}</select></td>
+      <td><select data-k="grp" ${dis} aria-label="Nhóm">${Object.entries(SP_GROUPS).map(([k, t]) => uiOption(k, t, c.grp)).join('')}</select></td>
       <td><input type="number" data-k="renewalPct" min="0" max="100" step="0.01" value="${esc(c.renewalPct ?? '')}" ${dis} placeholder="—" aria-label="% gia hạn"></td>
       <td><input type="checkbox" data-k="active" ${c.active ? 'checked' : ''} ${dis} aria-label="Đang dùng"></td></tr>`).join('');
   const ccs = m.costCenters.map(c => `<li><b>${esc(c.code)}</b> — ${esc(c.name)}${c.active ? '' : ' ' + uiPill('na', 'Không dùng')}</li>`).join('') || '<li class="muted-sub">Chưa có cost center.</li>';
@@ -95,8 +95,7 @@ async function spRenderSettings() {
     </div>
     ${admin ? `<div id="spAdminMount">${uiLoading('Đang tải cấu hình kênh nhắc…')}</div>` : ''}
     <p class="criteria-status" id="spSettingsMsg"></p>`;
-  const msg = (t, ok) => { const el = $('#spSettingsMsg'); el.textContent = t || ''; el.className = 'criteria-status' + (t ? (ok ? ' ok' : ' error') : ''); };
-  spRenderVatRates(admin, msg);
+  spRenderVatRates(admin);
   spOnce('#spSetSave', async () => {
     const days = $('#spSetDays').value.split(/[,;\s]+/).filter(Boolean).map(Number);
     try {
@@ -104,16 +103,16 @@ async function spRenderSettings() {
         reminderDays: days, reminderHour: Number($('#spSetHour').value), appBaseUrl: $('#spSetUrl').value.trim(),
         proposalDepartment: $('#spSetDept').value.trim(), proposalRequiredFrom: Number($('#spSetPropFrom').value || 0),
         quoteRequiredFrom: Number($('#spSetQuoteFrom').value || 0), purgeDays: Number($('#spSetPurge').value) } });
-      await spLoadMeta(true); spRenderSettings(); msg('Đã lưu cài đặt.', true);
-    } catch (err) { msg(err.message); }
+      await spLoadMeta(true); spRenderSettings(); spSettingsStatus('Đã lưu cài đặt.', true);
+    } catch (err) { spSettingsStatus(err.message); }
   });
   spOnce('#spCcAdd', async () => {
     try { await api.spend.createCostCenter({ body: { code: $('#spCcCode').value, name: $('#spCcName').value } }); await spLoadMeta(true); spRenderSettings(); }
-    catch (err) { msg(err.message); }
+    catch (err) { spSettingsStatus(err.message); }
   });
   spOnce('#spCatAdd', async () => {
     try { await api.spend.createCategory({ body: { code: $('#spCatCode').value, name: $('#spCatName').value, grp: 'other' } }); await spLoadMeta(true); spRenderSettings(); }
-    catch (err) { msg(err.message); }
+    catch (err) { spSettingsStatus(err.message); }
   });
   // One save for the table: only the rows that were edited (the button stays grey until then).
   const catTable = mount.querySelector('.sp-cat-table'), catSave = $('#spCatSave');
@@ -129,8 +128,8 @@ async function spRenderSettings() {
           name: get('name').value, grp: get('grp').value, renewalPct: get('renewalPct').value === '' ? null : Number(get('renewalPct').value), active: get('active').checked } });
         delete tr.dataset.dirty;
       }
-      await spLoadMeta(true); msg(`Đã lưu ${fmtInt(rows.length)} loại chi phí.`, true);
-    } catch (err) { catSave.disabled = false; msg(err.message); }   // unsaved rows keep their mark
+      await spLoadMeta(true); spSettingsStatus(`Đã lưu ${fmtInt(rows.length)} loại chi phí.`, true);
+    } catch (err) { catSave.disabled = false; spSettingsStatus(err.message); }   // unsaved rows keep their mark
   };
   if (admin) spRenderAdmin();
 }
@@ -162,7 +161,7 @@ async function spRenderAdmin() {
   const userRows = users.items.map(u => {
     const locked = u.isAdmin || u.roleSource === 'entra';
     return `<tr><td><b>${esc(u.displayName || u.username)}</b><span class="muted-sub">${esc(u.username)}</span></td><td>${u.authSource === 'entra' ? 'Entra ID' : 'Cục bộ'}</td>
-      <td>${u.isAdmin ? spPill('ok', 'Quản trị — toàn quyền') : `<select data-user-role="${esc(u.id)}" ${locked ? 'disabled' : ''} aria-label="Vai trò ${esc(u.username)}">${users.roles.map(r => spOpt(r.value, r.label, u.spendRole)).join('')}</select>`}
+      <td>${u.isAdmin ? spPill('ok', 'Quản trị — toàn quyền') : `<select data-user-role="${esc(u.id)}" ${locked ? 'disabled' : ''} aria-label="Vai trò ${esc(u.username)}">${users.roles.map(r => uiOption(r.value, r.label, u.spendRole)).join('')}</select>`}
       ${u.roleSource === 'entra' ? '<span class="muted-sub">Từ app role Entra</span>' : ''}</td></tr>`;
   }).join('');
   mount.innerHTML = `
@@ -173,7 +172,7 @@ async function spRenderAdmin() {
         <div class="settings-form form-grid-aligned sp-form-2">
           <label class="field"><span>Máy chủ</span><input type="text" id="spSmtpHost" value="${esc(smtp.host)}" placeholder="smtp.congty.vn"></label>
           <label class="field"><span>Cổng</span><input type="number" id="spSmtpPort" min="1" max="65535" value="${esc(smtp.port)}"></label>
-          <label class="field"><span>Bảo mật</span><select id="spSmtpSec">${spOpt('starttls', 'STARTTLS', smtp.security)}${spOpt('ssl', 'SSL/TLS', smtp.security)}${spOpt('none', 'Không (relay nội bộ)', smtp.security)}</select></label>
+          <label class="field"><span>Bảo mật</span><select id="spSmtpSec">${uiOption('starttls', 'STARTTLS', smtp.security)}${uiOption('ssl', 'SSL/TLS', smtp.security)}${uiOption('none', 'Không (relay nội bộ)', smtp.security)}</select></label>
           <label class="field"><span>Người gửi (From)</span><input type="email" id="spSmtpFrom" value="${esc(smtp.fromAddr)}" placeholder="ico@congty.vn"></label>
           <label class="field"><span>Tài khoản</span><input type="text" id="spSmtpUser" value="${esc(smtp.username)}" autocomplete="off"></label>
           <label class="field"><span>Mật khẩu</span><input type="password" id="spSmtpPw" autocomplete="new-password" placeholder="${smtp.hasPassword ? (smtp.passwordReadable === false ? 'Không giải mã được — nhập lại' : 'Đã lưu — để trống để giữ') : ''}"></label>
@@ -206,17 +205,16 @@ async function spRenderAdmin() {
   if (typeof payRenderDefaults === 'function') payRenderDefaults($('#payDefaultsMount'));
   if (typeof ppRenderAdmin === 'function') ppRenderAdmin($('#ppAdminMount'));
   refreshIcons();
-  const msg = (t, ok) => { const el = $('#spSettingsMsg'); el.textContent = t || ''; el.className = 'criteria-status' + (t ? (ok ? ' ok' : ' error') : ''); };
   spOnce('#spSmtpSave', async () => {
     try {
       await api.spendAdmin.putSmtp({ body: { host: $('#spSmtpHost').value, port: Number($('#spSmtpPort').value),
         security: $('#spSmtpSec').value, fromAddr: $('#spSmtpFrom').value, username: $('#spSmtpUser').value, password: $('#spSmtpPw').value } });
-      msg('Đã lưu cấu hình SMTP.', true); spRenderAdmin();
-    } catch (err) { msg(err.message); }
+      spSettingsStatus('Đã lưu cấu hình SMTP.', true); spRenderAdmin();
+    } catch (err) { spSettingsStatus(err.message); }
   });
   spOnce('#spRunNow', async () => {
-    try { const r = await api.spendAdmin.runReminders(); msg(`Đã chạy: gửi ${r.sent}, lỗi ${r.failed}, bỏ qua ${r.skipped}.`, !r.failed); spRenderAdmin(); }
-    catch (err) { msg(err.message); }
+    try { const r = await api.spendAdmin.runReminders(); spSettingsStatus(`Đã chạy: gửi ${r.sent}, lỗi ${r.failed}, bỏ qua ${r.skipped}.`, !r.failed); spRenderAdmin(); }
+    catch (err) { spSettingsStatus(err.message); }
   });
   mount.onclick = async (e) => {
     const t = (sel) => e.target.closest(sel);
@@ -227,16 +225,16 @@ async function spRenderAdmin() {
       if ((b = t('[data-ch-test]'))) {
         b.disabled = true;
         const r = await api.spendAdmin.testChannel(b.dataset.chTest);
-        msg(r.message, r.ok); return spRenderAdmin();
+        spSettingsStatus(r.message, r.ok); return spRenderAdmin();
       }
       if ((b = t('[data-ch-del]')) && await uiConfirm('Xoá kênh nhắc này? Nhật ký gửi của kênh cũng bị xoá.', { okLabel: 'Xoá kênh' })) {
         await api.spendAdmin.deleteChannel(b.dataset.chDel); return spRenderAdmin();
       }
       if ((b = t('[data-log-retry]'))) {
         await api.spendAdmin.retryReminder(b.dataset.logRetry);
-        msg('Đã đánh dấu gửi lại — sẽ gửi ở lần chạy kế tiếp (hoặc bấm “Chạy nhắc hạn ngay”).', true); return spRenderAdmin();
+        spSettingsStatus('Đã đánh dấu gửi lại — sẽ gửi ở lần chạy kế tiếp (hoặc bấm “Chạy nhắc hạn ngay”).', true); return spRenderAdmin();
       }
-    } catch (err) { msg(err.message); }
+    } catch (err) { spSettingsStatus(err.message); }
   };
   mount.onchange = async (e) => {
     const tg = e.target.closest('[data-ch-toggle]'), ur = e.target.closest('[data-user-role]');
@@ -244,13 +242,13 @@ async function spRenderAdmin() {
       if (tg) {
         const c = channels.find(x => String(x.id) === tg.dataset.chToggle);
         await api.spendAdmin.updateChannel(c.id, { body: { name: c.name, enabled: tg.checked, recipients: c.recipients, includeOwner: c.includeOwner } });
-        msg(tg.checked ? 'Đã bật kênh.' : 'Đã tắt kênh.', true);
+        spSettingsStatus(tg.checked ? 'Đã bật kênh.' : 'Đã tắt kênh.', true);
       }
       if (ur) {
         await api.spendAdmin.setUserRole(ur.dataset.userRole, { body: { role: ur.value } });
-        msg('Đã đổi vai trò — có hiệu lực ở lần tải trang kế tiếp của người dùng đó.', true);
+        spSettingsStatus('Đã đổi vai trò — có hiệu lực ở lần tải trang kế tiếp của người dùng đó.', true);
       }
-    } catch (err) { msg(err.message); spRenderAdmin(); }
+    } catch (err) { spSettingsStatus(err.message); spRenderAdmin(); }
   };
 }
 

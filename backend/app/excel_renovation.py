@@ -14,8 +14,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
-from .excel_quotes import BOX, HEAD_FILL, _head, _txt
-from .excel_style import MONEY, NAVY, _fill, _font, _print_setup, _sheet_title, _widths, _write_rows, iso_date as _date, to_bytes
+from .excel_quotes import BOX, HEAD_FILL, _head
+from .excel_style import MONEY, NAVY, _fill, _font, _print_setup, _sheet_title, _widths, _write_rows, iso_date as _date, to_bytes, text_cell
 from .spend import renovation as rv
 from .timeutil import VN_TZ
 
@@ -61,7 +61,7 @@ def _build_it_xlsx(d: Dict[str, Any]) -> bytes:
     r = _write_rows(ws_, r, ["Chỉ số quy mô", "Giá trị"], [[x["name"], x["value"]] for x in d["scale"]]) + 2
     r = _write_rows(ws_, r, ["Loại chi phí", "Số tiền (VND)"], [[rv.KIND_LABELS[k], m[k]] for k in ("estimate", "awarded", "actual")],
                     {2: MONEY}) + 1
-    _txt(ws_, r, 1, "Dự toán / báo giá trúng trước VAT, thực chi sau VAT — không quy đổi." if m.get("vatMixed") else
+    text_cell(ws_, r, 1, "Dự toán / báo giá trúng trước VAT, thực chi sau VAT — không quy đổi." if m.get("vatMixed") else
          "Nguồn: số nhập tay." if m["source"] == "manual" else "Nguồn: Capex + hợp đồng + thanh toán.")
     cmp_ = wb.create_sheet("So sánh")
     s = _sheet_title(cmp_, "So sánh với dự án IT tương đồng", f"{d['code']} · ngưỡng ±{int(c['threshold'] * 100)}% so với trung vị", 5)
@@ -83,21 +83,21 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     comp, costs = d["comparison"], d["costs"]
     floor = d["floor"]
     ws_.merge_cells("A1:I1")
-    _txt(ws_, 1, 1, f"{floor} — chi phí IT cải tạo văn phòng · {d['code']} · lập {dt.datetime.now(VN_TZ):%d/%m/%Y}",
+    text_cell(ws_, 1, 1, f"{floor} — chi phí IT cải tạo văn phòng · {d['code']} · lập {dt.datetime.now(VN_TZ):%d/%m/%Y}",
          font=Font(name="Calibri", size=13, bold=True, color=NAVY))
     _head(ws_, 2, ["#", "Components", "Estimate", "Vendor"])
     top_rows = {}
     for i, w in enumerate(rv.WORKSTREAMS, 1):
         r = 2 + i
-        _txt(ws_, r, 1, i)
-        _txt(ws_, r, 2, f"{floor} - {TITLES[w]}")
+        text_cell(ws_, r, 1, i)
+        text_cell(ws_, r, 2, f"{floor} - {TITLES[w]}")
         v = d.get("vendors", {}).get(w)
         sel = next((c["label"] for c in (v or {}).get("columns", []) if c["id"] == (v or {}).get("selected")), "")
-        _txt(ws_, r, 4, sel)
+        text_cell(ws_, r, 4, sel)
         top_rows[w] = r
         for c in range(1, 5):
             ws_.cell(row=r, column=c).border = BOX
-    _txt(ws_, 6, 1, "TOTAL COST", font=_font(11, True))
+    text_cell(ws_, 6, 1, "TOTAL COST", font=_font(11, True))
     ws_.merge_cells("A6:B6")
     c = ws_.cell(row=6, column=3, value="=SUM(C3:C5)")
     c.number_format, c.font = MONEY, _font(11, True)
@@ -110,9 +110,9 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
         vcols = v["columns"][:6]
         hist = cw["history"]
         # Titles
-        _txt(ws_, row, 1, ROMAN[w], font=_font(11, True, NAVY))
-        _txt(ws_, row, 2, f"{floor} - {TITLES[w]}", font=_font(11, True, NAVY))
-        _txt(ws_, row, 11, f"SO SÁNH CHI PHÍ {TITLES[w]} " + " - ".join([floor] + [h["label"].split(" ")[0] for h in hist]),
+        text_cell(ws_, row, 1, ROMAN[w], font=_font(11, True, NAVY))
+        text_cell(ws_, row, 2, f"{floor} - {TITLES[w]}", font=_font(11, True, NAVY))
+        text_cell(ws_, row, 11, f"SO SÁNH CHI PHÍ {TITLES[w]} " + " - ".join([floor] + [h["label"].split(" ")[0] for h in hist]),
              font=_font(11, True, NAVY))
         hr = row + 1
         _head(ws_, hr, ["#", "Components", "Model", "Qty", "Unit", "Price"] + [c["label"] for c in vcols])
@@ -129,12 +129,12 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
             r = tr + i
             vals = costs.get(str(g["id"]), {})
             price = (vals.get("estimate") or vals.get("awarded") or {}).get("amount")
-            _txt(ws_, r, 1, i)
-            _txt(ws_, r, 2, g["name"])
+            text_cell(ws_, r, 1, i)
+            text_cell(ws_, r, 2, g["name"])
             if price is not None:
                 ws_.cell(row=r, column=6, value=price).number_format = MONEY
-            _txt(ws_, r, 11, i)
-            _txt(ws_, r, 12, g["name"])
+            text_cell(ws_, r, 11, i)
+            text_cell(ws_, r, 12, g["name"])
             rr = rows_by_gid.get(g["id"], {})
             for j, val in enumerate([rr.get("current")] + list(rr.get("history") or [None] * len(hist))):
                 if val is not None:
@@ -155,14 +155,14 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
             cell = ws_.cell(row=tr, column=13 + j, value=f"=SUM({col}{first}:{col}{last})" if has else None)
             cell.number_format, cell.font = MONEY, _font(10, True)
             if not has:
-                _txt(ws_, tr, 13 + j, "không có số liệu", font=_font(9, False, "465F83", True))
+                text_cell(ws_, tr, 13 + j, "không có số liệu", font=_font(9, False, "465F83", True))
         for col in list(range(1, 7 + len(vcols))) + list(range(11, 13 + len(proj_heads))):
             ws_.cell(row=tr, column=col).fill = _fill(HEAD_FILL)
             ws_.cell(row=tr, column=col).border = BOX
         ws_.cell(row=top_rows[w], column=3, value=f"=F{tr}").number_format = MONEY
         # KPI row
         kr = last + 1
-        _txt(ws_, kr, 11, KPI_TEXT[w], font=_font(10, True))
+        text_cell(ws_, kr, 11, KPI_TEXT[w], font=_font(10, True))
         ws_.merge_cells(start_row=kr, start_column=11, end_row=kr, end_column=12)
         counts = [_count(w, d)] + [_hist_count(w, h, cw["mainKpi"]) for h in hist]
         for j, n in enumerate(counts):
@@ -172,7 +172,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 _formula = ws_.cell(row=kr, column=13 + j, value=f"=ROUNDUP({col}{tr}/{int(n)},0)")
                 _formula.number_format, _formula.font = MONEY, _font(10, True)
             else:
-                _txt(ws_, kr, 13 + j, "không có số liệu", font=_font(9, False, "465F83", True))
+                text_cell(ws_, kr, 13 + j, "không có số liệu", font=_font(9, False, "465F83", True))
             ws_.cell(row=kr, column=13 + j).border = BOX
         row = kr + 3
     ws_.freeze_panes = "C3"
@@ -190,17 +190,17 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
         entries = [(f"{floor} ({d['year']}) — dự án này", d["configTags"], cw["total"], cw["kpi"][main], cw["deviationPct"])] + \
                   [(h["label"], h["config"], h["total"], h["kpi"][main], None) for h in cw["history"]]
         for label, cfg, total, kpi, dev in entries:
-            _txt(k, r, 1, rv.WS_LABELS[w])
-            _txt(k, r, 2, label)
-            _txt(k, r, 3, cfg or "—")
+            text_cell(k, r, 1, rv.WS_LABELS[w])
+            text_cell(k, r, 2, label)
+            text_cell(k, r, 3, cfg or "—")
             if total is not None:
                 k.cell(row=r, column=4, value=total).number_format = MONEY
             else:
-                _txt(k, r, 4, "không có số liệu")
+                text_cell(k, r, 4, "không có số liệu")
             if kpi is not None:
                 k.cell(row=r, column=5, value=kpi).number_format = MONEY
             else:
-                _txt(k, r, 5, "không có số liệu")
+                text_cell(k, r, 5, "không có số liệu")
             if dev is not None:
                 k.cell(row=r, column=6, value=dev / 100).number_format = "+0.0%;-0.0%"
             r += 1
@@ -211,15 +211,15 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     r = s
     for w in rv.WORKSTREAMS:
         for al in comp[w]["alerts"]:
-            _txt(a, r, 1, rv.WS_LABELS[w])
-            _txt(a, r, 2, al["message"], alignment=Alignment(wrap_text=True))
+            text_cell(a, r, 1, rv.WS_LABELS[w])
+            text_cell(a, r, 2, al["message"], alignment=Alignment(wrap_text=True))
             r += 1
     for wtext in d["warnings"]:
-        _txt(a, r, 1, "Dự án")
-        _txt(a, r, 2, wtext, alignment=Alignment(wrap_text=True))
+        text_cell(a, r, 1, "Dự án")
+        text_cell(a, r, 2, wtext, alignment=Alignment(wrap_text=True))
         r += 1
     if r == s:
-        _txt(a, r, 2, "Không có chênh lệch vượt ngưỡng.")
+        text_cell(a, r, 2, "Không có chênh lệch vượt ngưỡng.")
     _progress_sheets(wb, d)
     buf = io.BytesIO()
     wb.save(buf)

@@ -1,30 +1,22 @@
 """Khôi phục & DR (ICO v2 G9d): report (Backup module users), restore drills (admin), PDF / Excel."""
-import json
 from typing import Any, Dict
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from .. import inbox
 from ..database import get_db
 from ..downloads import attachment
 from ..dr import service
 from ..dr.models import RestoreDrill
 from ..features import require_feature
-from ..models import AuditLog, User
+from ..models import User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..shared.fastjson import FastJSON
 from ..timeutil import iso_tree
 
 router = APIRouter(prefix="/api/dr", tags=["dr"], dependencies=[Depends(require_feature("backup"))])
-
-
-def _changed(db: Session, user: User, action: str, detail: Dict[str, Any]) -> Dict[str, Any]:
-    from .. import inbox
-    db.add(AuditLog(username=user.username, action=action, detail=json.dumps(detail, ensure_ascii=False, default=str)))
-    db.commit()
-    inbox.invalidate()
-    return service.report(db)
 
 
 @router.get("", summary="Báo cáo khôi phục và DR: RPO, diễn tập, VCSA, WORM")
@@ -58,7 +50,7 @@ def add_drill(data: Dict[str, Any] = Body(...), user: User = Depends(require_adm
         d = service.add_drill(db, data, user.username, today_vn())
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return _changed(db, user, "dr.drill.add", {"system": d.system_id, "on": d.drilled_on, "result": d.result})
+    return inbox.changed(db, user, "dr.drill.add", {"system": d.system_id, "on": d.drilled_on, "result": d.result}, service.report)
 
 
 @router.delete("/drills/{did}", summary="Xoá một lần diễn tập khôi phục")
@@ -68,7 +60,7 @@ def delete_drill(did: int, user: User = Depends(require_admin), db: Session = De
         raise HTTPException(404, "Không có lần diễn tập này.")
     detail = {"system": d.system_id, "on": d.drilled_on}
     db.delete(d)
-    return _changed(db, user, "dr.drill.delete", detail)
+    return inbox.changed(db, user, "dr.drill.delete", detail, service.report)
 
 
 @router.get("/report.xlsx", summary="Tải Excel báo cáo khôi phục và DR")

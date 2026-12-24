@@ -2,7 +2,7 @@ import datetime as dt
 from typing import Optional
 
 import bcrypt
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, HTTPException, status, Request
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,10 @@ COOKIE_NAME = "vco_session"
 # backend detection is broken against bcrypt>=4.1 (missing `__about__`), which
 # crashes bootstrap on a clean install. bcrypt truncates at 72 bytes natively
 # so long passwords are hashed safely without raising.
+
+
+def client_ip(request: Optional[Request]) -> Optional[str]:
+    return request.client.host if request is not None and request.client else None
 
 
 def hash_password(password: str) -> str:

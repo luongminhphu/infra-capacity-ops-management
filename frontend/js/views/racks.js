@@ -102,7 +102,7 @@ function rkKpis(d) {
 const rkCageName = (c) => (rkState.site ? c.name : `${c.siteCode} · ${c.name}`);
 
 /* <option> list of [value, text] pairs, val selected. */
-const rkOpts = (pairs, val) => pairs.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(val ?? '') ? ' selected' : ''}>${esc(t)}</option>`).join('');
+const rkOpts = (pairs, val) => pairs.map(([v, t]) => uiOption(v, t, val ?? '')).join('');
 const rkSiteOpts = () => rkState.data.sites.map(x => [x.id, `${x.code} · ${x.name}`]);
 
 function rkSiteBar(d, admin) {

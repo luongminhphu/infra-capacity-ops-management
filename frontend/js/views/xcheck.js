@@ -205,7 +205,6 @@ function xcExport(btn, fnd) {
 function xcDraw(mount, dev, fnd) {
   const keep = uiSheetKeep(mount);
   const k = dev.kpi, shown = xcShownFindings(fnd);
-  const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   if (fnd.rules.length) xcState.rules = fnd.rules;
   const rows = dev.items.map(r => `<tr><td>${uiEntityLink('server', r.serial, '', true)}<span class="muted-sub">${esc([r.name !== r.serial ? r.name : '', r.model].filter(Boolean).join(' · '))}</span></td>
       ${dev.families.map(f => { const [tone, glyph, text] = XC_CELL[r.cells[f]]; return `<td class="xc-cell"><span class="xc-mark ${tone}" aria-label="${esc(text)}">${glyph}</span></td>`; }).join('')}
@@ -216,10 +215,10 @@ function xcDraw(mount, dev, fnd) {
   const bar = `<div class="sim-tabbar" role="tablist" aria-label="Đối soát">${tabs.map(([key, t]) => `<button class="sim-tab${key === xcState.tab ? ' active' : ''}" type="button" role="tab"
         aria-selected="${key === xcState.tab}" data-xc-tab="${key}">${esc(t)}</button>`).join('')}</div>
     ${uiListBar({ qAttr: 'id="xcQ"', q: xcState.q, placeholder: 'Serial, mã đối soát, tên…', issuesAttr: xcState.tab === 'findings' ? 'data-xc-issues' : '', issues: xcState.issues,
-      extra: `${sel('xcLevel', 'Mức', `${opt('', 'Mọi mức', xcState.level)}${['crit', 'bad', 'warn', 'info'].map(l => opt(l, uiLevelText(l), xcState.level)).join('')}`)}
-        ${sel('xcRule', 'Quy tắc', `${opt('', 'Mọi quy tắc', xcState.rule)}${xcState.rules.map(r => opt(r.rule, `${r.rule} · ${r.label}`, xcState.rule)).join('')}`)}
-        ${xcState.tab === 'devices' ? sel('xcMissing', 'Thiếu ở nguồn', `${opt('', 'Mọi nguồn', xcState.missing)}${dev.families.map(f => opt(f, `Thiếu ở ${dev.familyLabels[f]}`, xcState.missing)).join('')}`)
-          : sel('xcStateSel', 'Trạng thái', Object.entries(XC_STATE).map(([v, t]) => opt(v, t, xcState.state)).join(''))}
+      extra: `${sel('xcLevel', 'Mức', `${uiOption('', 'Mọi mức', xcState.level)}${['crit', 'bad', 'warn', 'info'].map(l => uiOption(l, uiLevelText(l), xcState.level)).join('')}`)}
+        ${sel('xcRule', 'Quy tắc', `${uiOption('', 'Mọi quy tắc', xcState.rule)}${xcState.rules.map(r => uiOption(r.rule, `${r.rule} · ${r.label}`, xcState.rule)).join('')}`)}
+        ${xcState.tab === 'devices' ? sel('xcMissing', 'Thiếu ở nguồn', `${uiOption('', 'Mọi nguồn', xcState.missing)}${dev.families.map(f => uiOption(f, `Thiếu ở ${dev.familyLabels[f]}`, xcState.missing)).join('')}`)
+          : sel('xcStateSel', 'Trạng thái', Object.entries(XC_STATE).map(([v, t]) => uiOption(v, t, xcState.state)).join(''))}
         ${xcState.tab === 'findings' ? uiXlsxButton('data-xc-xlsx', shown.length) : ''}` })}`;
   const split = xcState.tab === 'devices'
     ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Thiết bị × nguồn"><table class="data-table infra-table">

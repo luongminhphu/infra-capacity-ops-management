@@ -49,6 +49,11 @@ def to_iso_utc(value: Optional[dt.datetime]) -> Optional[str]:
     return _as_utc(value).isoformat()
 
 
+def iso_z(value: Optional[dt.datetime]) -> Optional[str]:
+    """Naive-UTC datetime -> "YYYY-MM-DDTHH:MM:SSZ" (whole seconds); None stays None."""
+    return value.replace(microsecond=0).isoformat() + "Z" if value else None
+
+
 def iso_tree(v: Any) -> Any:
     """Every datetime inside a JSON-ready dict / list → to_iso_utc (naive datetimes are UTC)."""
     if isinstance(v, dt.datetime):

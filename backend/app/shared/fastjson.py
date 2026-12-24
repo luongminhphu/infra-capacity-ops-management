@@ -6,6 +6,7 @@ import enum
 import json
 from typing import Any
 
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 
 from ..timeutil import to_iso_utc
@@ -22,7 +23,7 @@ def _default(v: Any) -> Any:
         return float(v)
     if isinstance(v, enum.Enum):
         return v.value
-    raise TypeError(f"Object of type {type(v).__name__} is not JSON serializable")
+    return jsonable_encoder(v)                            # anything rarer: the encoder these routes had before
 
 
 class FastJSON(JSONResponse):

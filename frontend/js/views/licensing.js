@@ -35,13 +35,12 @@ function licState() {
   return appState.licensing;
 }
 
-const licNum = (v, d = 0) => (v === null || v === undefined || !isFinite(v)) ? '—' : Number(v).toLocaleString('vi-VN', { maximumFractionDigits: d, minimumFractionDigits: d });
 const licMoney = (v, cur) => uiMoney(v, cur && cur !== 'mixed' ? cur : '', 0);
 const licPill = (status) => { const s = LIC_STATUS[status] || { cls: 'na', label: status || '—' }; return s.word ? uiPill(s.cls, s.word, s.label) : uiTag(s.label); };
 const licRulePill = (status) => uiTag(LIC_RULE_STATUS[status] || status);
 const licDate = (iso) => uiDateTime(iso);
 const licBool = (v) => v === true ? 'Bật' : v === false ? 'Tắt' : '—';
-const licRange = (a, b) => (a === b || b === null || b === undefined) ? licNum(a) : `${licNum(a)} – ${licNum(b)}`;
+const licRange = (a, b) => (a === b || b === null || b === undefined) ? szNum(a) : `${szNum(a)} – ${szNum(b)}`;
 
 /* Purchase scope: a set of "vcenterKey::cluster" keys chosen in the License tab
    (persisted per browser) so a first buying round can cover only some
@@ -76,7 +75,7 @@ function renderLicScopeBar() {
   const chips = list.map(c => {
     const on = all || sel.has(c.key);
     const dis = globalCl && c.cluster !== globalCl;
-    return `<button type="button" class="lic-chip${on && !dis ? ' on' : ''}${dis ? ' disabled' : ''}" data-lic-scope="${esc(c.key)}" title="${esc(c.vcenterKey || 'import')} · ${c.hostCount} host · ${licNum(c.physicalCores)} core · ${c.vmCount} VM">${esc(c.cluster)} <span class="lic-chip-sub">${esc(c.vcenterKey || 'import')} · ${c.hostCount}H · ${licNum(c.physicalCores)}C</span></button>`;
+    return `<button type="button" class="lic-chip${on && !dis ? ' on' : ''}${dis ? ' disabled' : ''}" data-lic-scope="${esc(c.key)}" title="${esc(c.vcenterKey || 'import')} · ${c.hostCount} host · ${szNum(c.physicalCores)} core · ${c.vmCount} VM">${esc(c.cluster)} <span class="lic-chip-sub">${esc(c.vcenterKey || 'import')} · ${c.hostCount}H · ${szNum(c.physicalCores)}C</span></button>`;
   }).join('');
   const inScope = globalCl ? list.filter(c => c.cluster === globalCl).length : (all ? list.length : list.filter(c => sel.has(c.key)).length);
   const note = globalCl

@@ -16,6 +16,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..timeutil import iso_z
 from ..shared.identity import ip_for_identity, norm_mac
 from ..storage.http import JsonClient
 from . import EndpointConfig, EndpointError
@@ -160,7 +161,7 @@ class Client:
 
     def alerts(self, tenant: str, region: str, since: dt.datetime) -> List[Dict[str, Any]]:
         return self._pages(region + "/common/v1/alerts", tenant,
-                           {"pageSize": ALERT_PAGE, "from": since.replace(microsecond=0).isoformat() + "Z"})
+                           {"pageSize": ALERT_PAGE, "from": iso_z(since)})
 
     def _xdr(self, tenant: str, region: str, sql: str, deadline: float) -> List[Dict[str, Any]]:
         """Run one Data Lake query and return its rows; `deadline` is a time.monotonic() value."""

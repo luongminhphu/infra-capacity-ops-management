@@ -97,11 +97,7 @@ def save_groups(request: Request, data: Dict[str, Any] = Body(...), user: User =
                 db.add(g)
             g.name, g.aliases, g.seq, g.active = name, aliases, i, bool(r.get("active", True))
     service.audit(db, user, request, "spend.renovation.groups")
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, "Tên nhóm chi phí trùng.") from exc
+    service.commit_or_409(db, "Tên nhóm chi phí trùng.")
     return list_groups(user, db)
 
 
@@ -956,11 +952,7 @@ async def import_summarize(request: Request, file: UploadFile = File(...), apply
         raise HTTPException(409, "Trùng dự án / nhóm chi phí do thao tác đồng thời — thử lại.") from exc
     service.audit(db, user, request, "spend.renovation.import", file=files.clean_name(file.filename, files.XLSX),
                   created=created, updated=updated)
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, "Trùng dự án (tầng / năm) — thử lại.") from exc
+    service.commit_or_409(db, "Trùng dự án (tầng / năm) — thử lại.")
     return {**prev, "created": created, "updated": updated}
 
 

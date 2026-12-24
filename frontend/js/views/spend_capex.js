@@ -68,7 +68,7 @@ function cpxRender() {
         ${spSearchRow('cpxQ', `data-cpx-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên dự án"`, `
           <details class="sp-more"${f.fy ? ' open' : ''}><summary>Lọc${f.fy ? ' <span class="n">1</span>' : ''}</summary>
             <div class="sp-filters sp-filters-pop">
-              <label class="field"><span>Năm tài chính</span><select data-cpx-filter="fy">${spOpt('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => spOpt(y, `FY ${y}`, f.fy)).join('')}</select></label>
+              <label class="field"><span>Năm tài chính</span><select data-cpx-filter="fy">${uiOption('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => uiOption(y, `FY ${y}`, f.fy)).join('')}</select></label>
             </div></details>${uiXlsxButton('data-cpx-xlsx')}`)}
         ${cpxState.error ? `${uiError(cpxState.error)}` : ''}
         ${rows ? `<ul class="hm-rows" id="cpxList" role="listbox" tabindex="0" aria-label="Dự án Capex">${rows}</ul>
@@ -295,7 +295,7 @@ function cpxItemRow(m, it = {}) {
   const cats = m.categories.filter(c => c.active || c.id === it.categoryId);
   return `<div class="cpx-item" data-item-id="${esc(it.id || '')}">
     <div class="cpx-item-grid">
-      <label class="field"><span>Loại</span><select required data-i="categoryId">${spOpt('', '— Chọn —', it.categoryId || '')}${cats.map(c => spOpt(c.id, `${c.name}${c.renewalPct !== null ? ` (${c.renewalPct}\u00a0%)` : ''}`, it.categoryId)).join('')}</select></label>
+      <label class="field"><span>Loại</span><select required data-i="categoryId">${uiOption('', '— Chọn —', it.categoryId || '')}${cats.map(c => uiOption(c.id, `${c.name}${c.renewalPct !== null ? ` (${c.renewalPct}\u00a0%)` : ''}`, it.categoryId)).join('')}</select></label>
       <label class="field cpx-span2"><span>Mô tả hạng mục</span><input required type="text" data-i="description" maxlength="255" value="${esc(it.description || '')}" placeholder="Vd: 4 máy chủ Dell R760"></label>
       <label class="field"><span>Nhà cung cấp</span><input type="text" data-i="vendorName" list="spVendorList" maxlength="255" value="${esc(it.vendorName || '')}"></label>
       <label class="field"><span data-tip="Chỉ để ghi nhận: số tiền là thành tiền của cả hạng mục, không nhân với số lượng.">Số lượng</span><input type="number" data-i="quantity" min="1" step="1" value="${esc(it.quantity ?? 1)}"></label>
@@ -355,7 +355,7 @@ async function cpxOpenForm(p, prefill, from) {
       <label class="field sp-span2"><span>Tên dự án</span><input required name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Mở rộng cụm PROD 2026"></label>
       <label class="field"><span data-tip="Ngày đưa vào dùng. Năm tài chính và kỳ bảo hành tính từ ngày này.">Ngày go-live</span><input data-date name="goLiveDate" value="${esc(v.goLiveDate || '')}"></label>
       <label class="field"><span data-tip="FY: kỳ ngân sách 12 tháng. Để trống = tự tính từ ngày go-live.">Năm tài chính</span><input type="number" name="fiscalYear" min="2000" max="2100" value="${esc(v.fiscalYear || '')}" placeholder="Tự tính từ go-live"></label>
-      <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
+      <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${uiOption('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => uiOption(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
       <label class="field"><span>Người phụ trách</span><input name="ownerName" maxlength="128" value="${esc(v.ownerName || '')}"></label>
       <label class="field sp-span2"><span>Mô tả</span><textarea name="description" rows="2" maxlength="5000">${esc(v.description || '')}</textarea></label>
     </div>

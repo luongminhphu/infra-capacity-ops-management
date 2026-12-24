@@ -135,7 +135,7 @@ def test_test_connection_empty_is_error(monkeypatch):
 
 def test_demo_cases(monkeypatch, db):
     vms = [{"vm": f"vm-{i:02d}", "ipAddress": f"10.1.0.{i + 2}"} for i in range(20)]
-    monkeypatch.setattr(demo_generator, "_demo_vms", lambda: vms)
+    monkeypatch.setattr(demo_generator, "demo_vms", lambda: vms)
     c = MonitoringConfig(key="d", name="d", host="d", demo=True)
     hosts = demo_generator.collect(c)["hosts"]
     assert len(hosts) == 18 + 1 + 3                                # 2 of 20 VMs unmonitored + VIP + 3 network devices
@@ -258,7 +258,7 @@ def test_token_whitespace_and_control_chars(monkeypatch):
 
 def test_demo_vip_and_serial(monkeypatch):
     vms = [{"vm": f"vm-{i:02d}", "ipAddress": f"10.1.0.{i + 2}"} for i in range(20)]
-    monkeypatch.setattr(demo_generator, "_demo_vms", lambda: vms)
+    monkeypatch.setattr(demo_generator, "demo_vms", lambda: vms)
     hosts = demo_generator.collect(MonitoringConfig(key="d", name="d", host="d", demo=True))["hosts"]
     monitored = {h["interfaces"][0]["ip"] for h in hosts if h["host"] != "vip-demo"}
     vip_ip = [h for h in hosts if h["host"] == "vip-demo"][0]["interfaces"][0]["ip"]

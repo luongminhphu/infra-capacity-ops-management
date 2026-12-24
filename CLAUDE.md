@@ -201,10 +201,13 @@ VCENTER_1_DEMO=true NETBACKUP_1_DEMO=true ...
      - tải file về: `downloads.attachment()` / `stamp()`;
      - mức trạng thái: `shared/levels.py` (`LEVEL_RANK`, `LEVEL_TEXT`, `worst`);
      - PDF: `pdf_kit` (`vn`, `data_table`, `level_pill`, `short_date`);
-     - Excel: `excel_style` (`_sheet_title`, `_write_rows`, `_widths`, `to_bytes`);
+     - Excel: `excel_style` (`_sheet_title`, `_write_rows`, `_widths`, `text_cell`, `no_formulas`, `to_bytes`);
      - IP của VM: `vm_ip.attach()` (trả lại danh sách dòng; `vc_key=None` cho client backup);
      - khoá chuẩn: `shared/identity.py`;
-     - giờ: `timeutil` (`to_iso_utc`, `to_vn_str`);
+     - giờ: `timeutil` (`to_iso_utc`, `iso_z`, `to_vn_str`);
+     - IP người gọi: `security.client_ip(request)`; ghi audit + làm mới Inbox: `inbox.changed()`; commit có chống trùng ở Chi phí: `spend/service.commit_or_409`;
+     - JSON lớn (danh sách / báo cáo toàn kiểu thường): `shared/fastjson.FastJSON`, chỉ ở lớp route;
+     - web: `uiOption`, `uiDate`, `uiFileDataUrl` trong `ui.js`;
      - các helper khác trong `shared/`.
      Thấy cùng một đoạn ở hai nơi thì đưa về helper dùng chung trong cùng thay đổi.
    - **Không tính thừa:**

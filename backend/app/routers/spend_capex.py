@@ -4,7 +4,6 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import get_db
@@ -28,14 +27,6 @@ def _project(db: Session, code: str, lock: bool = False) -> CapexProject:
     if not p:
         raise HTTPException(404, f"Không tìm thấy dự án Capex {code}.")
     return p
-
-
-def _commit(db: Session, msg: str = "Dữ liệu vừa bị thay đổi bởi thao tác khác — tải lại và thử lại.") -> None:
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, msg) from exc
 
 
 # ---------------------------------------------------------------- input
@@ -173,7 +164,7 @@ def create_project(request: Request, data: Dict[str, Any] = Body(...), user: Use
     db.flush()
     capex.apply_items(db, p, data.get("items") or [], user, request)
     service.audit(db, user, request, "spend.capex.create", code=p.code, name=p.name)
-    _commit(db, "Không tạo được mã Capex (trùng do thao tác đồng thời) — thử lại.")
+    service.commit_or_409(db, "Không tạo được mã Capex (trùng do thao tác đồng thời) — thử lại.")
     return _detail(db, p)
 
 
@@ -207,7 +198,7 @@ def update_project(code: str, request: Request, data: Dict[str, Any] = Body(...)
     after = {"name": p.name, "fiscalYear": p.fiscal_year, "goLiveDate": p.go_live_date,
              "items": [(i.id, i.amount_net, i.coverage_years, i.start_date) for i in db.query(CapexItem).filter_by(project_id=p.id)]}
     service.audit(db, user, request, "spend.capex.update", code=p.code, before=before, after=after, opex=result)
-    _commit(db)
+    service.commit_or_409(db)
     return {**_detail(db, p), "reconcile": result}
 
 
@@ -253,7 +244,7 @@ def set_assets(code: str, request: Request, data: Dict[str, Any] = Body(...), us
         db.rollback()
         _bad(str(exc), "assets")
     service.audit(db, user, request, "spend.capex.assets", code=p.code, role=role, add=add, remove=remove)
-    _commit(db)
+    service.commit_or_409(db)
     return _detail(db, p)
 
 
@@ -293,7 +284,7 @@ def change_status(code: str, request: Request, data: Dict[str, Any] = Body(...),
     db.flush()
     result = capex.reconcile(db, p, spend_settings.load(db), user, request)
     service.audit(db, user, request, "spend.capex.status", code=p.code, status=[before, target], opex=result)
-    _commit(db)
+    service.commit_or_409(db)
     return {**_detail(db, p), "reconcile": result}
 
 
@@ -310,7 +301,7 @@ def confirm_opex(code: str, request: Request, data: Dict[str, Any] = Body(...),
         raise HTTPException(404, "Có khoản Opex không thuộc dự án này.")
     for o in rows:
         service.transition(db, o, "confirm", user, request)
-    _commit(db)
+    service.commit_or_409(db)
     return _detail(db, p)
 
 
@@ -318,5 +309,5 @@ def confirm_opex(code: str, request: Request, data: Dict[str, Any] = Body(...),
 def delete_project(code: str, request: Request, user: User = Depends(require_spend("admin")), db: Session = Depends(get_db)):
     p = _project(db, code)
     capex.delete_project(db, p, user, request)
-    _commit(db)
+    service.commit_or_409(db)
     return {"ok": True}

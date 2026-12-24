@@ -14,10 +14,10 @@ from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..shared.xlsx_io import read_upload
 from ..database import get_db
 from ..features import require_feature
 from ..models import User
-from ..shared.filetype import XLSX, FileRejected, detect_type
 from ..spend import files, importer, settings as spend_settings
 from ..spend.models import SpendCategory, SpendCostCenter
 from ..spend.roles import has_role, require_spend
@@ -31,20 +31,6 @@ KIND = Query(..., pattern="^(opex|capex|contract)$")
 def _need_role(kind: str, user: User) -> None:
     if kind == "contract" and not has_role(user, "approver"):
         raise HTTPException(403, "Nhập hợp đồng & đợt cần quyền Duyệt.")
-
-
-async def _read(request: Request, file: UploadFile) -> bytes:
-    cl = request.headers.get("content-length")
-    if cl and cl.isdigit() and int(cl) > MAX_BYTES + 64 * 1024:
-        raise HTTPException(413, "File quá lớn (tối đa 10 MB).")
-    data = await file.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        raise HTTPException(413, "File quá lớn (tối đa 10 MB).")
-    try:
-        detect_type(data, allowed=(XLSX,))
-    except FileRejected as exc:
-        raise HTTPException(exc.status, f"{exc} File .xls cũ: mở bằng Excel rồi lưu lại dạng .xlsx.")
-    return data
 
 
 async def _write(db: Session, work, conflict: str):
@@ -68,7 +54,7 @@ async def _write(db: Session, work, conflict: str):
 async def preview(request: Request, kind: str = KIND, file: UploadFile = File(...),
                   user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     _need_role(kind, user)
-    data = await _read(request, file)
+    data = await read_upload(request, file, MAX_BYTES)
 
     def _run():   # every DB call on one worker thread, none on the event loop (audit BEQ-08)
         return importer.preview(db, kind, data, spend_settings.load(db), user)
@@ -83,7 +69,7 @@ async def preview(request: Request, kind: str = KIND, file: UploadFile = File(..
 async def commit(request: Request, kind: str = KIND, skipErrors: bool = False, file: UploadFile = File(...),
                  user: User = Depends(require_spend("editor")), db: Session = Depends(get_db)):
     _need_role(kind, user)
-    data = await _read(request, file)
+    data = await read_upload(request, file, MAX_BYTES)
 
     try:
         return await _write(db, lambda: importer.commit(db, kind, data, spend_settings.load(db), user, request, skipErrors),

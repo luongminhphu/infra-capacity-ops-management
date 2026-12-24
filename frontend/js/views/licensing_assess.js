@@ -8,7 +8,7 @@ const licNoEnt = (o) => o.status === 'no_entitlement';
 function licVerdictText(a, ov) {
   const vm = a.vmware, ws = a.windowsServer;
   const gaps = [];
-  if (vm.shortfallCores > 0 && !licNoEnt(vm)) gaps.push(`VMware thiếu ${licNum(vm.shortfallCores)} core`);
+  if (vm.shortfallCores > 0 && !licNoEnt(vm)) gaps.push(`VMware thiếu ${szNum(vm.shortfallCores)} core`);
   if (ws.standard.shortfallCores > 0 && !licNoEnt(ws.standard)) gaps.push(`Windows Server Standard thiếu ${licRange(ws.standard.shortfallCores, ws.standard.shortfallCoresMax)} core`);
   if (a.overallStatus === 'no_entitlement') return 'Chưa nhập quyền sử dụng, nên chưa kết luận được đủ hay thiếu license.';
   if (a.overallStatus === 'insufficient_data') return 'Chưa đủ dữ liệu để kết luận; bổ sung hệ điều hành của VM chưa rõ hoặc quyền sử dụng.';
@@ -40,7 +40,7 @@ function renderLicAssess() {
         <tr><td>Nhu cầu core</td><td class="num"><b>${licRange(opt.demandCores, opt.demandCoresMax)}</b></td></tr>
         <tr><td>Pack 16 + pack 2</td><td class="num">${licRange(opt.packs.pack16 || 0, opt.packsMax.pack16)} pack 16 core + ${licRange(opt.packs.pack2 || 0, opt.packsMax.pack2)} pack 2 core</td></tr>
         <tr><td>Chỉ pack 16 core</td><td class="num">${licRange(opt.packs.pack16Only, opt.packsMax.pack16Only)} pack</td></tr>
-        <tr><td>Quyền sử dụng hiện có</td><td class="num">${opt.entitlement.declaredNone && !(opt.entitledCores > 0) ? uiLevelPill('crit') + '<span class="muted-sub">Chưa có (đã xác nhận)</span>' : `${licNum(opt.entitledCores)} core${opt.entitlement.hasSa ? ' <span class="tag">SA</span>' : ''}`}</td></tr>
+        <tr><td>Quyền sử dụng hiện có</td><td class="num">${opt.entitlement.declaredNone && !(opt.entitledCores > 0) ? uiLevelPill('crit') + '<span class="muted-sub">Chưa có (đã xác nhận)</span>' : `${szNum(opt.entitledCores)} core${opt.entitlement.hasSa ? ' <span class="tag">SA</span>' : ''}`}</td></tr>
         <tr><td>Thiếu hụt</td><td class="num">${licNoEnt(opt) ? `<span class="muted-sub">${LIC_NOT_COMPARED}</span>` : `<b class="${opt.shortfallCores > 0 ? 'lic-bad' : ''}">${licRange(opt.shortfallCores, opt.shortfallCoresMax)} core</b> → ${opt.shortfallPacks.pack16} × 16 + ${opt.shortfallPacks.pack2} × 2`}</td></tr>
         ${c ? `<tr><td>Đơn giá / core</td><td class="num">${licMoney(c.pricePerCore, c.currency)}</td></tr>
         <tr><td>Chi phí toàn bộ nhu cầu</td><td class="num">${licMoney(c.demandCost, c.currency)}${c.demandCostMax !== c.demandCost ? ` <span class="muted-sub">– ${licMoney(c.demandCostMax, c.currency)}</span>` : ''}</td></tr>
@@ -54,13 +54,13 @@ function renderLicAssess() {
 
   const clusterRows = a.clusters.map(c => `<tr>
     <td>${uiEntityLink('cluster', c.cluster, c.vcenterKey)}<div class="muted-sub">${esc(c.vcenterKey || 'import')}</div></td>
-    <td class="num">${c.hostCount}</td><td class="num">${c.sockets}</td><td class="num">${licNum(c.physicalCores)}</td><td class="num">${licNum(c.wsLicensableCores)}</td>
+    <td class="num">${c.hostCount}</td><td class="num">${c.sockets}</td><td class="num">${szNum(c.physicalCores)}</td><td class="num">${szNum(c.wsLicensableCores)}</td>
     <td>${c.ha ? '<span class="tag">HA</span>' : ''}${c.drs ? ' <span class="tag">DRS</span>' : ''}${!c.ha && !c.drs ? '—' : ''}</td>
     <td class="num">${c.wsVms}${c.wsVmsLowConfidence ? ` ${uiTag(`${c.wsVmsLowConfidence} ?`, 'Độ tin cậy thấp')}` : ''}</td>
     <td class="num">${c.unknownVms || 0}</td>
     <td class="num">${c.standard.sets !== null && c.standard.sets !== undefined ? `${c.standard.sets} bộ → ` : ''}<b>${licRange(c.standard.cores, c.standard.coresMax)}</b></td>
-    <td class="num"><b>${licNum(c.datacenter.cores)}</b></td>
-    <td class="num"><b>${licNum(c.vmwareCores)}</b>${legacy ? `<div class="muted-sub">${c.vmwareLegacyCpuLicenses} CPU lic.</div>` : ''}</td>
+    <td class="num"><b>${szNum(c.datacenter.cores)}</b></td>
+    <td class="num"><b>${szNum(c.vmwareCores)}</b>${legacy ? `<div class="muted-sub">${c.vmwareLegacyCpuLicenses} CPU lic.</div>` : ''}</td>
     <td>${c.recommendedEdition ? `<span class="tag">${c.recommendedEdition === 'datacenter' ? 'Datacenter' : 'Standard'}</span>` : '—'}</td>
   </tr>`).join('');
 
@@ -70,14 +70,14 @@ function renderLicAssess() {
   const ov = LIC_STATUS[a.overallStatus] || { cls: 'na', label: a.overallStatus };
   const pill = (stt) => { const m = LIC_STATUS[stt] || { cls: 'na', label: stt }; return { cls: m.cls, text: m.word || m.label }; };
   return `${snapBanner}
-    ${uiVerdictBand(ov.cls, `${licPill(a.overallStatus)}<span>${esc(a.totals.hosts)} host · ${licNum(a.totals.physicalCores)} core vật lý · ${esc(a.totals.vms)} VM · ${esc(a.totals.windowsServerVms)} Windows Server${a.totals.unknownVms ? ` · ${esc(a.totals.unknownVms)} chưa rõ HĐH` : ''}</span>`,
+    ${uiVerdictBand(ov.cls, `${licPill(a.overallStatus)}<span>${esc(a.totals.hosts)} host · ${szNum(a.totals.physicalCores)} core vật lý · ${esc(a.totals.vms)} VM · ${esc(a.totals.windowsServerVms)} Windows Server${a.totals.unknownVms ? ` · ${esc(a.totals.unknownVms)} chưa rõ HĐH` : ''}</span>`,
       esc(licVerdictText(a, ov)), licVerdictAction(a, st), 'Kết luận license')}
     ${scopeBanner}
     <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: 'VMware per-core', valueHtml: `${licNum(vm.demandCores)}<small>core</small>`, subHtml: `Có ${licNum(vm.entitledCores)} · ${licNoEnt(vm) ? LIC_NOT_COMPARED : `thiếu <b>${licNum(vm.shortfallCores)}</b>`}`, status: pill(vm.status), pct: null,
+      { label: 'VMware per-core', valueHtml: `${szNum(vm.demandCores)}<small>core</small>`, subHtml: `Có ${szNum(vm.entitledCores)} · ${licNoEnt(vm) ? LIC_NOT_COMPARED : `thiếu <b>${szNum(vm.shortfallCores)}</b>`}`, status: pill(vm.status), pct: null,
         tip: 'Core cần license = tổng theo host của max(core vật lý, số core tối thiểu mỗi CPU × socket) theo rule đang áp dụng (mặc định 16 core / CPU). “Có” là quyền sử dụng đã nhập; “thiếu” = cần − có.' },
-      { label: 'Windows Server Standard', valueHtml: `${licRange(ws.standard.demandCores, ws.standard.demandCoresMax)}<small>core</small>`, subHtml: `Có ${licNum(ws.standard.entitledCores)} · ${licNoEnt(ws.standard) ? LIC_NOT_COMPARED : `thiếu <b>${licRange(ws.standard.shortfallCores, ws.standard.shortfallCoresMax)}</b>`}`, status: pill(ws.standard.status), pct: null, tip: 'Mỗi host: core tính license × số bộ license; mỗi bộ cho phép một số VM Windows Server (theo rule, mặc định 2 VM / bộ). Hai số khi có VM chưa rõ HĐH: chưa tính và tính cả chúng.' },
-      { label: 'Windows Server Datacenter', tip: 'Mỗi host chỉ cần đủ core tính license một lần, không giới hạn số VM Windows Server chạy trên host.', valueHtml: `${licNum(ws.datacenter.demandCores)}<small>core</small>`, subHtml: `Có ${licNum(ws.datacenter.entitledCores)} · ${licNoEnt(ws.datacenter) ? LIC_NOT_COMPARED : `thiếu <b>${licNum(ws.datacenter.shortfallCores)}</b>`}`, status: pill(ws.datacenter.status), pct: null },
+      { label: 'Windows Server Standard', valueHtml: `${licRange(ws.standard.demandCores, ws.standard.demandCoresMax)}<small>core</small>`, subHtml: `Có ${szNum(ws.standard.entitledCores)} · ${licNoEnt(ws.standard) ? LIC_NOT_COMPARED : `thiếu <b>${licRange(ws.standard.shortfallCores, ws.standard.shortfallCoresMax)}</b>`}`, status: pill(ws.standard.status), pct: null, tip: 'Mỗi host: core tính license × số bộ license; mỗi bộ cho phép một số VM Windows Server (theo rule, mặc định 2 VM / bộ). Hai số khi có VM chưa rõ HĐH: chưa tính và tính cả chúng.' },
+      { label: 'Windows Server Datacenter', tip: 'Mỗi host chỉ cần đủ core tính license một lần, không giới hạn số VM Windows Server chạy trên host.', valueHtml: `${szNum(ws.datacenter.demandCores)}<small>core</small>`, subHtml: `Có ${szNum(ws.datacenter.entitledCores)} · ${licNoEnt(ws.datacenter) ? LIC_NOT_COMPARED : `thiếu <b>${szNum(ws.datacenter.shortfallCores)}</b>`}`, status: pill(ws.datacenter.status), pct: null },
     ])}</div>
     ${ruleWarn.length ? `<p class="note-line">${uiLevelPill('warn')} Rule chưa xác minh: ${ruleWarn.map(r => `${esc(r.name)} v${esc(r.version)}`).join('; ')} — kết quả để tham khảo cho tới khi rule được đối chiếu tài liệu nguồn và ghi người / ngày xác minh (mục Rule licensing bên dưới).</p>` : ''}
 
@@ -102,13 +102,13 @@ function renderLicAssess() {
       <div class="sim-card lic-opt-card">
         <div class="lic-opt-head"><b>VMware (VCF / VVF / vSphere, per-core)</b> ${licPill(vm.status)}</div>
         <table class="lic-kv">
-          <tr><td>Nhu cầu core</td><td class="num"><b>${licNum(vm.demandCores)}</b></td></tr>
-          <tr><td>Quyền sử dụng hiện có</td><td class="num">${vm.declaredNone && !(vm.entitledCores > 0) ? uiLevelPill('crit') + '<span class="muted-sub">Chưa có (đã xác nhận)</span>' : `${licNum(vm.entitledCores)} core`}${Object.values(vm.entitlements).filter(e => e.units > 0).map(e => `<div class="muted-sub">${esc(e.label)}: ${licNum(e.units)}</div>`).join('')}</td></tr>
-          <tr><td>Thiếu hụt</td><td class="num">${licNoEnt(vm) ? `<span class="muted-sub">${LIC_NOT_COMPARED}</span>` : `<b class="${vm.shortfallCores > 0 ? 'lic-bad' : ''}">${licNum(vm.shortfallCores)} core</b>${vm.orderCores !== vm.shortfallCores ? ` <span class="muted-sub">(đặt hàng tối thiểu ${licNum(vm.orderCores)})</span>` : ''}`}</td></tr>
+          <tr><td>Nhu cầu core</td><td class="num"><b>${szNum(vm.demandCores)}</b></td></tr>
+          <tr><td>Quyền sử dụng hiện có</td><td class="num">${vm.declaredNone && !(vm.entitledCores > 0) ? uiLevelPill('crit') + '<span class="muted-sub">Chưa có (đã xác nhận)</span>' : `${szNum(vm.entitledCores)} core`}${Object.values(vm.entitlements).filter(e => e.units > 0).map(e => `<div class="muted-sub">${esc(e.label)}: ${szNum(e.units)}</div>`).join('')}</td></tr>
+          <tr><td>Thiếu hụt</td><td class="num">${licNoEnt(vm) ? `<span class="muted-sub">${LIC_NOT_COMPARED}</span>` : `<b class="${vm.shortfallCores > 0 ? 'lic-bad' : ''}">${szNum(vm.shortfallCores)} core</b>${vm.orderCores !== vm.shortfallCores ? ` <span class="muted-sub">(đặt hàng tối thiểu ${szNum(vm.orderCores)})</span>` : ''}`}</td></tr>
           ${vmwCost ? `<tr><td>Đơn giá / core (${esc(vmwCost.basis)})</td><td class="num">${licMoney(vmwCost.pricePerCore, vmwCost.currency)}</td></tr>
           <tr><td>Chi phí toàn bộ nhu cầu</td><td class="num">${licMoney(vmwCost.demandCost, vmwCost.currency)}</td></tr>
           <tr><td>Chi phí bù thiếu hụt</td><td class="num">${licNoEnt(vm) ? '<span class="muted-sub">chưa so</span>' : `<b>${licMoney(vmwCost.shortfallCost, vmwCost.currency)}</b>`}</td></tr>` : '<tr><td>Chi phí</td><td class="num muted-sub">Chưa có đơn giá</td></tr>'}
-          ${legacy ? `<tr><td colspan="2" class="lic-sep">Per-CPU perpetual (legacy)</td></tr><tr><td>Số license CPU cần</td><td class="num">${licNum(legacy.demandCpuLicenses)}</td></tr><tr><td>Có / thiếu</td><td class="num">${licNum(legacy.entitled)} / <b>${licNum(legacy.shortfall)}</b> ${licPill(legacy.status)}</td></tr>` : ''}
+          ${legacy ? `<tr><td colspan="2" class="lic-sep">Per-CPU perpetual (legacy)</td></tr><tr><td>Số license CPU cần</td><td class="num">${szNum(legacy.demandCpuLicenses)}</td></tr><tr><td>Có / thiếu</td><td class="num">${szNum(legacy.entitled)} / <b>${szNum(legacy.shortfall)}</b> ${licPill(legacy.status)}</td></tr>` : ''}
         </table></div>
     </div>
 
@@ -128,8 +128,8 @@ function renderLicAssess() {
 
 /* ---------- License vSphere read from vCenter (R3): GET /licensing/vsphere, no key is ever sent whole ---------- */
 const licVsKey = (k) => (k.eval ? 'Dùng thử' : `…${k.keyTail || '—'}`);
-const licVsTotal = (k) => (k.total > 0 ? licNum(k.total) : 'không giới hạn');
-const licVsLeft = (k) => (k.free === null || k.free === undefined ? '—' : licNum(k.free));
+const licVsTotal = (k) => (k.total > 0 ? szNum(k.total) : 'không giới hạn');
+const licVsLeft = (k) => (k.free === null || k.free === undefined ? '—' : szNum(k.free));
 const licVsExpiry = (k) => (k.expiresAt ? uiDateTime(k.expiresAt, 'date') : '—');
 
 function renderLicVsphere(d) {
@@ -145,15 +145,15 @@ function renderLicVsphere(d) {
     return `<section class="table-card">${head('')}${uiEmpty(why)}${notes}</section>`;
   }
   const rows = d.keys.map(k => `<tr><td class="mono">${esc(licVsKey(k))}</td><td class="wrap">${esc(k.name || '—')}${k.note ? `<span class="muted-sub">${esc(k.note)}</span>` : ''}</td>
-    <td>${esc(k.costUnit || '—')}</td><td class="num">${licVsTotal(k)}</td><td class="num">${licNum(k.used)}</td><td class="num">${licVsLeft(k)}</td>
-    <td>${licVsExpiry(k)}</td><td>${esc((k.vcenters || []).join(', '))}</td><td class="num">${licNum(k.hostCount)}</td>
+    <td>${esc(k.costUnit || '—')}</td><td class="num">${licVsTotal(k)}</td><td class="num">${szNum(k.used)}</td><td class="num">${licVsLeft(k)}</td>
+    <td>${licVsExpiry(k)}</td><td>${esc((k.vcenters || []).join(', '))}</td><td class="num">${szNum(k.hostCount)}</td>
     <td>${uiLevelPill(k.level)}<span class="muted-sub">${esc(k.reason || '')}</span></td></tr>`).join('');
   const hostRows = unl.hosts.map(h => `<tr><td>${esc(h.vcenterKey)}</td><td>${esc(h.cluster || '—')}</td><td>${uiEntityLink('host', h.host, h.vcenterKey)}</td><td>${esc(h.reason)}</td></tr>`).join('');
-  const recRow = (label, g) => `<tr><td>${label}</td><td class="num">${licNum(g.vcenterUnits)}</td><td class="num">${g.declared === null ? '—' : licNum(g.declared)}</td>
-    <td class="num">${g.diff === null ? '—' : licNum(g.diff)}</td><td>${g.level ? uiLevelPill(g.level) : ''}<span class="muted-sub">${esc(g.reason)}</span></td></tr>`;
+  const recRow = (label, g) => `<tr><td>${label}</td><td class="num">${szNum(g.vcenterUnits)}</td><td class="num">${g.declared === null ? '—' : szNum(g.declared)}</td>
+    <td class="num">${g.diff === null ? '—' : szNum(g.diff)}</td><td>${g.level ? uiLevelPill(g.level) : ''}<span class="muted-sub">${esc(g.reason)}</span></td></tr>`;
   const recShown = [['Per-core', rec.core], ['Per-CPU', rec.cpuPackage]].filter(([, g]) => g.vcenterUnits > 0 || g.declared !== null);
   return `<section class="table-card">
-    ${head(`<p class="panel-sub">${uiLevelPill(d.level)} ${licNum(d.keys.length)} key · ${licNum(unl.hosts.length)} host chưa có license chính thức${rec.notCompared.length ? ` · ${licNum(rec.notCompared.length)} key không đối chiếu (đơn vị khác)` : ''}.</p>`,
+    ${head(`<p class="panel-sub">${uiLevelPill(d.level)} ${szNum(d.keys.length)} key · ${szNum(unl.hosts.length)} host chưa có license chính thức${rec.notCompared.length ? ` · ${szNum(rec.notCompared.length)} key không đối chiếu (đơn vị khác)` : ''}.</p>`,
       `<div class="panel-toolbar">${uiXlsxButton('data-lic-action="export-vs-keys"')}</div>`)}
     <div class="table-scroll" role="region" tabindex="0" aria-label="License vSphere theo key"><table class="data-table lic-table">
       <thead><tr><th>Key</th><th>Tên</th><th>Đơn vị</th><th class="num">Tổng</th><th class="num">Đã dùng</th><th class="num">Còn</th><th>Hết hạn</th><th>vCenter</th><th class="num">Host gán</th><th>Mức</th></tr></thead>
@@ -227,7 +227,7 @@ function renderLicEntitlements() {
       ${e.id ? '<button class="btn btn-secondary btn-sm" data-lic-action="ent-cancel" type="button">Huỷ</button>' : ''}
     </div></div>`;
   const rows = items.map(x => `<tr>
-    <td><b>${esc(x.label)}</b>${x.kind === 'none' ? ' ' + uiPill('crit', 'VƯỢT NGƯỠNG', 'Chưa có') : ''}${x.hasSa && x.kind !== 'none' ? ' <span class="tag">SA</span>' : ''}</td><td>${esc(metrics[x.metric] || x.metric)}</td><td class="num">${x.kind === 'none' ? '0' : licNum(x.quantity)}</td>
+    <td><b>${esc(x.label)}</b>${x.kind === 'none' ? ' ' + uiPill('crit', 'VƯỢT NGƯỠNG', 'Chưa có') : ''}${x.hasSa && x.kind !== 'none' ? ' <span class="tag">SA</span>' : ''}</td><td>${esc(metrics[x.metric] || x.metric)}</td><td class="num">${x.kind === 'none' ? '0' : szNum(x.quantity)}</td>
     <td class="num">${x.unitPrice != null ? licMoney(x.unitPrice, x.currency) : '—'}</td>
     <td>${esc(x.scopeVcenter || 'Tất cả')} / ${esc(x.scopeCluster || 'Tất cả')}</td><td>${x.validTo ? licDate(x.validTo).split(' ')[0] : '—'}</td><td class="lic-note">${esc(x.note || '')}</td>
     <td>${admin ? `<button class="btn btn-secondary btn-sm" data-lic-action="ent-edit" data-id="${x.id}" type="button">Sửa</button> <button class="btn btn-secondary btn-sm btn-danger" data-lic-action="ent-delete" data-id="${x.id}" type="button">Xoá</button>` : ''}</td>

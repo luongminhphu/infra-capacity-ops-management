@@ -3560,6 +3560,8 @@ Thiết kế và số đo: `docs/design/architecture-review-2026-11.md`.
   dở sau `DB_IDLE_IN_TRANSACTION_TIMEOUT_S` (900 s). Có keepalive TCP để node chết không giữ khoá.
 - **Hết kết nối** → API trả `503` kèm `Retry-After: 2` thay vì lỗi 500. Giao diện tự gọi lại một lần cho request GET
   khi gặp 502 / 503 / 504 hoặc lỗi mạng.
+- **Bộ gom rác Python** chạy thưa hơn mặc định (`GC_GEN0_THRESHOLD`, mặc định 50.000; `0` = theo Python). API nặng
+  và PDF nhanh hơn khoảng 10–25 %, mỗi tiến trình thêm vài chục MB. Pod thiếu bộ nhớ thì đặt lại `0`.
 - **PDF và Excel backup** dựng trong tiến trình con (`PDF_WORKERS`, mặc định 2; `0` = dựng ngay trong request). Quá
   `PDF_WORKERS × 2` báo cáo cùng lúc thì báo cáo sau chờ tối đa `PDF_QUEUE_SECONDS` (60 s), hết thời gian thì
   nhận `503` “Đang tạo nhiều báo cáo cùng lúc”.

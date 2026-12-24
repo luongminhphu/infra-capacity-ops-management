@@ -61,6 +61,7 @@ from .spend import reminders as spend_reminders, service as spend_service
 from .security import ensure_bootstrap_admin
 from .shared.blobstore import BlobError, BlobNotFound, safe_error
 from .shared.stored_text import InvalidStoredValue
+from .shared.workers import tune_gc
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s [%(request_id)s]: %(message)s")
 for _h in logging.getLogger().handlers:   # request id on every line (audit OBS-02); "-" outside a request
@@ -94,6 +95,7 @@ def check_startup_secrets(settings) -> None:
 async def lifespan(app: FastAPI):
     settings = get_settings()
     check_startup_secrets(settings)
+    tune_gc(settings.gc_gen0_threshold)
     ensure_schema()
 
     from . import secrets_box

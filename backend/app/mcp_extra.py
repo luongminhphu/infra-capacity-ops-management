@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .timeutil import iso_z
 from . import observability as obs
 from .config import get_settings
 from .models import AiRun, AppLog, JobRun
@@ -19,10 +20,6 @@ from .models import AiRun, AppLog, JobRun
 
 class ToolInputError(ValueError):
     """Bad arguments: the message tells the AI client how to fix the call."""
-
-
-def _iso(t: Optional[dt.datetime]) -> Optional[str]:
-    return t.replace(microsecond=0).isoformat() + "Z" if t else None
 
 
 def _pct(values: List[float], q: float) -> Optional[float]:
@@ -73,7 +70,7 @@ def tool_job_runs(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
         g["manual"] += trig == "manual"
         if ms is not None:
             g["_ms"].append(ms)
-        g["lastAt"], g["lastStatus"] = _iso(at), status
+        g["lastAt"], g["lastStatus"] = iso_z(at), status
         if status != "ok" and err:
             g["lastError"] = obs.mask_infra(err)[:300]
     out = []
@@ -117,8 +114,8 @@ def tool_data_freshness(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
                     "unassigned": cov["unassigned"], "ownedPct": cov["ownedPct"]}
     except Exception:  # noqa: BLE001 — module tables missing on a very old install
         coverage = None
-    return {"at": _iso(now), "families": sorted(fams.values(), key=lambda f: f["family"]),
-            "cmdb": {"lastBuildAt": _iso(last_cmdb.started_at) if last_cmdb else None,
+    return {"at": iso_z(now), "families": sorted(fams.values(), key=lambda f: f["family"]),
+            "cmdb": {"lastBuildAt": iso_z(last_cmdb.started_at) if last_cmdb else None,
                      "lastBuildHoursAgo": round((now - last_cmdb.started_at).total_seconds() / 3600, 1) if last_cmdb else None,
                      "cis": dict(sorted(cis.items()))},
             "ownerCoverage": coverage,
@@ -177,7 +174,7 @@ def tool_ai_usage(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
                    "tasksOff": sorted(k for k, on in states.items() if not on)},
         "monthCostUsd": round(ai_platform.month_cost(db), 4),
         "tasks": tasks,
-        "recentProblems": [{"at": _iso(r.created_at), "task": r.task, "status": r.status, "user": _user_tag(r.username),
+        "recentProblems": [{"at": iso_z(r.created_at), "task": r.task, "status": r.status, "user": _user_tag(r.username),
                             "latencyMs": r.latency_ms, "requestId": r.request_id,
                             "message": obs.mask_infra(r.message or "")[:300]} for r in recent],
         "reservedUsd": round(micros_to_usd(ai_platform._held_micros(cfg)), 4) if cfg else 0,
@@ -263,7 +260,7 @@ def tool_trace_request(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
         events.append({"at": r.started_at, "kind": "run", **{k: v for k, v in jobruns.out(r).items() if k != "runId"}})
     events.sort(key=lambda e: e["at"])
     for e in events:
-        e["at"] = _iso(e["at"]) if isinstance(e["at"], dt.datetime) else e["at"]
+        e["at"] = iso_z(e["at"]) if isinstance(e["at"], dt.datetime) else e["at"]
     return {"requestId": rid, "count": len(events), "events": events,
             "note": f"WARNING+ logs of every pod and job runs come from the database; INFO logs only from the memory of pod "
                     f"{obs.POD}. An empty result: unknown id, or INFO-only records kept by another pod.",

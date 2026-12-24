@@ -18,6 +18,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session, aliased
+from .models import AuditLog, User
 from . import vm_ip
 from .cmdb.models import vc_key
 from .shared.text import vn_g
@@ -1310,6 +1311,14 @@ def _capped(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if seen[it["source"]] <= MAX_KEPT:
             out.append(it)
     return out
+
+
+def changed(db: Session, user: User, action: str, detail: Dict[str, Any], report: Callable[[Session], Dict[str, Any]]) -> Dict[str, Any]:
+    """After an admin change that moves Inbox items: audit row + commit, drop the cache, answer with the fresh report."""
+    db.add(AuditLog(username=user.username, action=action, detail=json.dumps(detail, ensure_ascii=False, default=str)))
+    db.commit()
+    invalidate()
+    return report(db)
 
 
 def invalidate() -> None:

@@ -14,8 +14,8 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from pyVmomi import vim
+from .client import _moid, _safe_attr
 
-from .extras import _moid, _sa
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +54,7 @@ def to_row(avg: Dict[str, float], vcpu: Optional[float]) -> Dict[str, Optional[f
 def counter_ids(perf_manager) -> Dict[str, int]:
     out = {}
     for c in perf_manager.perfCounter or []:
-        name = f"{_sa(c, 'groupInfo', 'key')}.{_sa(c, 'nameInfo', 'key')}.{_sa(c, 'rollupType')}"
+        name = f"{_safe_attr(c, 'groupInfo', 'key')}.{_safe_attr(c, 'nameInfo', 'key')}.{_safe_attr(c, 'rollupType')}"
         if name in COUNTERS:
             out[name] = c.key
     return out
@@ -73,7 +73,7 @@ def query(perf_manager, objs: List[Any], ids: Dict[str, int], names: Tuple[str, 
         vals: Dict[str, float] = {}
         for s in em.value or []:
             samples = [x for x in (s.value or []) if x is not None and x >= 0]
-            key = by_id.get(_sa(s, "id", "counterId"))
+            key = by_id.get(_safe_attr(s, "id", "counterId"))
             if key and samples:
                 vals[key] = sum(samples) / len(samples)
         out[_moid(em.entity)] = vals
@@ -85,8 +85,8 @@ def read(content, hosts, vms, host_info: Dict[str, Tuple[str, str]], max_vms: in
     ids = counter_ids(pm)
     started = time.monotonic()
     on = [(moid, obj, props) for moid, (obj, props) in vms.items()
-          if str(_sa(props.get("summary"), "runtime", "powerState") or "") == "poweredOn"]
-    on.sort(key=lambda t: -(_sa(t[2].get("summary"), "config", "numCpu") or 0))
+          if str(_safe_attr(props.get("summary"), "runtime", "powerState") or "") == "poweredOn"]
+    on.sort(key=lambda t: -(_safe_attr(t[2].get("summary"), "config", "numCpu") or 0))
     take, cut = on[:max_vms], max(0, len(on) - max_vms)
     vm_rows, host_rows = [], []
     for i in range(0, len(take), BATCH):
@@ -97,9 +97,9 @@ def read(content, hosts, vms, host_info: Dict[str, Tuple[str, str]], max_vms: in
         got = query(pm, [o for _, o, _ in part], ids, VM_COUNTERS)
         for moid, _o, props in part:
             s = props.get("summary")
-            vcpu = _sa(s, "config", "numCpu") or 0
-            host, cluster = host_info.get(_moid(_sa(s, "runtime", "host")), (None, "UNKNOWN"))
-            vm_rows.append({"vm": _sa(s, "config", "name") or props.get("name") or moid, "cluster": cluster, "host": host, "vcpu": vcpu,
+            vcpu = _safe_attr(s, "config", "numCpu") or 0
+            host, cluster = host_info.get(_moid(_safe_attr(s, "runtime", "host")), (None, "UNKNOWN"))
+            vm_rows.append({"vm": _safe_attr(s, "config", "name") or props.get("name") or moid, "cluster": cluster, "host": host, "vcpu": vcpu,
                             **to_row(got.get(moid, {}), vcpu)})
     hl = list(hosts.items())
     for i in range(0, len(hl), BATCH):

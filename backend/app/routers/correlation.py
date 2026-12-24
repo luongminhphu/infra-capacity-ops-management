@@ -13,6 +13,7 @@ from ..downloads import attachment
 from ..models import User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
+from ..shared.fastjson import FastJSON
 
 router = APIRouter(prefix="/api/correlation", tags=["correlation"])
 
@@ -69,7 +70,7 @@ def findings(rule: Optional[str] = Query(default=None, pattern=RULE_RX), level: 
              q: Optional[str] = Query(default=None, max_length=128), offset: int = Query(default=0, ge=0),
              limit: int = Query(default=500, ge=1, le=500), osc: OwnerScope = Depends(owner_scope_query),
              user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return service.findings(db, _spend_ok(db, user), osc, offset, limit, rule=rule, level=level, state=state, q=q)
+    return FastJSON(service.findings(db, _spend_ok(db, user), osc, offset, limit, rule=rule, level=level, state=state, q=q))
 
 
 class DecisionIn(BaseModel):

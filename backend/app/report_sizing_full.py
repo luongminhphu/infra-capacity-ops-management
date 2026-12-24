@@ -14,6 +14,7 @@ every block full-width with no extra side margins; charts are inline SVG and the
 capacity bar is an HTML table (WeasyPrint lays tables out more predictably than flex).
 """
 import math
+from .sizing_advisory import tco_comparable
 from .pdf_kit import status_pill as _status_mark  # one status mark for every report (MASTER.md §3)
 from typing import Any, Dict, List, Optional
 
@@ -333,7 +334,7 @@ def _options(result, currency, show: Optional[Dict[str, bool]] = None) -> str:
             st = r["storage"]
             cells.append(n((st.get("perHostNeededGB") or 0) / 1024, 1) + ("" if st.get("ok") is not False else " ⚠"))
         if any_price:
-            cells.append(money_short(adv["costs"]["tco"], currency) if _tco_comparable(r, result) else "—")
+            cells.append(money_short(adv["costs"]["tco"], currency) if tco_comparable(r, result) else "—")
         cells.append(_row_status(r))
         style = f' style="background:{COLORS["ok_bg"]};"' if r["recommended"] else (' style="color:#465F83;font-style:italic;"' if r.get("suggested") else "")
         body.append({"style": style, "cells": cells})
@@ -656,16 +657,6 @@ def _design(result, best, params, num: str = "5", show: Optional[Dict[str, bool]
     return "".join(parts)
 
 
-def _tco_comparable(r, result) -> bool:
-    """An option's TCO is comparable only if it has the same cost components as the others
-    (an engine-suggested option has no hardware price — leaving it in would look cheaper)."""
-    c = r["advisory"]["costs"]
-    if not c.get("tco"):
-        return False
-    any_hw = any(x["advisory"]["costs"].get("hardware") is not None for x in result["results"] if not x.get("suggested"))
-    return not (any_hw and c.get("hardware") is None)
-
-
 def _tco_matrix_html(c, currency) -> str:
     """TCO as a matrix: columns = years + N-year total, rows = cost components, then yearly total and cumulative."""
     ys = c["yearly"]
@@ -703,7 +694,7 @@ def _tco(result, best, currency) -> str:
     year_tbl = _tco_matrix_html(c, currency)
     leg = _legend([(COST_COLORS["hw"], "Phần cứng"), (COST_COLORS["lic"], "License"), (COST_COLORS["war"], "Dịch vụ bảo hành HW"),
                    (COLORS["primary_dark"], "Lũy kế (trục phải)")])
-    opts = [r for r in sorted(result["results"], key=lambda x: (x.get("suggested", False), x["rank"] or 99)) if _tco_comparable(r, result)]
+    opts = [r for r in sorted(result["results"], key=lambda x: (x.get("suggested", False), x["rank"] or 99)) if tco_comparable(r, result)]
     cmp_rows = []
     for r in opts:
         cc = r["advisory"]["costs"]

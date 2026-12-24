@@ -162,7 +162,7 @@ const homeInView = (i, me) => (homeState.view !== 'mine' || homeMine(i, me)) && 
 
 /* Sources whose trouble stops service or loses data: they lead "Làm trước" over housekeeping of the same level. */
 const HOME_IMPACT = new Set(['storage', 'datastore', 'hardware', 'health', 'flex', 'backup', 'dr', 'alarm', 'contention', 'runway']);
-const homeFirstWhy = (i) => [i.sourceLabel, i.fresh ? 'mới trong 24 giờ' : '', (i.objects || 0) > 1 ? `${fmtInt(i.objects)} đối tượng` : '', i.due ? `hạn ${spDateSafe(i.due)}` : ''].filter(Boolean).join(' · ');
+const homeFirstWhy = (i) => [i.sourceLabel, i.fresh ? 'mới trong 24 giờ' : '', (i.objects || 0) > 1 ? `${fmtInt(i.objects)} đối tượng` : '', i.due ? `hạn ${uiDate(i.due)}` : ''].filter(Boolean).join(' · ');
 /* One line above the list, from the counts (rules, not AI): what is new (opened or worse in the last 24 h) at its worst
    level, else what remains. `sub` = the standing backlog, so a calm new day never hides an old VƯỢT NGƯỠNG. */
 function homeVerdict(d) {
@@ -244,8 +244,8 @@ function homeRender() {
       return `<li class="hm-row${i.ack ? ' is-done' : ' has-pick'}" role="option" id="hm-${esc(btoa(unescape(encodeURIComponent(i.key))).replace(/[^a-zA-Z0-9]/g, ''))}" data-key="${esc(i.key)}" aria-selected="${i.key === homeState.selected}">
         <span class="hm-lv lv-${esc(HOME_LEVEL_TONE[i.level])}" aria-hidden="true"></span>${i.ack ? '' : `<input type="checkbox" class="hm-pick" data-home-pick="${esc(i.key)}" aria-label="Chọn việc: ${esc(homeCleanTitle(i.title))}"${homeState.picked.has(i.key) ? ' checked' : ''}>`}
         <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
-        <span class="hm-r">${(h => h ? `<b>${esc(h.name)}</b>` : '')(homeHandler(i))}${i.ack && i.ack.until ? `<b>tới ${esc(spDateSafe(i.ack.until))}</b>` : ''}${esc(i.sourceLabel)}</span>
-        <span class="hm-m">${esc(i.due ? `Hạn ${spDateSafe(i.due)} · ` : '')}${esc(homeRowBrief(i, sd.context))}</span>
+        <span class="hm-r">${(h => h ? `<b>${esc(h.name)}</b>` : '')(homeHandler(i))}${i.ack && i.ack.until ? `<b>tới ${esc(uiDate(i.ack.until))}</b>` : ''}${esc(i.sourceLabel)}</span>
+        <span class="hm-m">${esc(i.due ? `Hạn ${uiDate(i.due)} · ` : '')}${esc(homeRowBrief(i, sd.context))}</span>
         <span class="sr-only">Mức ${esc(i.levelLabel)}</span></li>`;
     }).join('') + (rest > 0 ? `<li class="hm-more" role="presentation"><button class="link-btn" type="button" data-home-more="${esc(lvl)}">Xem thêm ${esc(fmtInt(rest))} việc ${esc(label.toLowerCase())}</button></li>` : '');
   }).join('');
@@ -307,9 +307,9 @@ function homeRenderDetail() {
   box.innerHTML = `
     ${uiSheetBar('data-home-back', 'Về danh sách việc')}
     <div class="hm-d-top">${uiPill(HOME_LEVEL_TONE[i.level], i.levelLabel)}<h3>${esc(homeCleanTitle(i.title))}</h3></div>
-    <div class="hm-d-meta"><span>${esc(i.sourceLabel)}</span>${i.due ? `<span>Hạn ${esc(spDateSafe(i.due))}</span>` : ''}
+    <div class="hm-d-meta"><span>${esc(i.sourceLabel)}</span>${i.due ? `<span>Hạn ${esc(uiDate(i.due))}</span>` : ''}
       ${i.assignee ? `<span>Ai xử lý: <b>${esc(i.assignee.displayName)}</b> (giao bởi ${esc(i.assignee.assignedBy)})</span>` : (i.incident && i.incident.status !== 'resolved' ? '' : '<span>Chưa ai nhận</span>')}
-      ${i.ack ? `<span>${i.ack.state === 'done' ? 'Đã đánh dấu xong' : `Đang ẩn tới ${esc(spDateSafe(i.ack.until))}`}</span>` : ''}</div>
+      ${i.ack ? `<span>${i.ack.state === 'done' ? 'Đã đánh dấu xong' : `Đang ẩn tới ${esc(uiDate(i.ack.until))}`}</span>` : ''}</div>
     ${i.incident ? `<p class="hm-inc"><a href="#/incidents?id=${esc(String(i.incident.id))}">Sự cố #${esc(String(i.incident.id))}</a>
       · ${esc(INC_STATUS[i.incident.status] || i.incident.status)}
       · ${[i.incident.status === 'acked' && i.incident.ackedBy ? `${esc(i.incident.ackedBy)} đã nhận` : i.incident.status === 'open' ? 'chưa ai nhận' : '',
@@ -494,7 +494,6 @@ function homeRefreshBadges() {
   if (!homeBadgeTimer) homeBadgeTimer = setInterval(run, 5 * 60 * 1000);
 }
 
-const spDateSafe = (iso) => iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—';
 
 function homeBind() {
   if (homeState.bound) return;
@@ -617,15 +616,14 @@ function agRender() {
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch hạn</div>
       <p class="panel-sub">Mọi mốc có ngày: Opex hết hạn, đợt thanh toán, license hết hạn, báo giá hết hiệu lực — kể cả mốc đã quá hạn trong 90 ngày.</p></div>
       <div class="panel-toolbar">
-        <select data-ag="kind" aria-label="Loại mốc">${spOptSafe('', 'Tất cả loại', agState.kind)}${Object.entries(AG_KIND).map(([k, t]) => spOptSafe(k, t, agState.kind)).join('')}</select>
-        <select data-ag="days" aria-label="Khoảng thời gian">${[30, 60, 120, 180, 365].map(n => spOptSafe(n, `${n} ngày tới`, agState.days)).join('')}</select></div></div>
+        <select data-ag="kind" aria-label="Loại mốc">${uiOption('', 'Tất cả loại', agState.kind)}${Object.entries(AG_KIND).map(([k, t]) => uiOption(k, t, agState.kind)).join('')}</select>
+        <select data-ag="days" aria-label="Khoảng thời gian">${[30, 60, 120, 180, 365].map(n => uiOption(n, `${n} ngày tới`, agState.days)).join('')}</select></div></div>
     ${groups.length ? groups.map(g => `<div class="sp-h">${esc(g.label)}</div><ul class="home-list">${g.items.map(i => `<li class="home-item">
         <div class="home-item-main">${i.daysLeft === 0 ? uiTag('Hôm nay') : uiLevelPill(i.tone)}
-          <span class="muted-sub sr-inline">${i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày · ` : i.daysLeft > 0 ? `Còn ${i.daysLeft} ngày · ` : ''}${esc(spDateSafe(i.date))} · ${esc(AG_KIND[i.kind] || i.kind)}</span>
+          <span class="muted-sub sr-inline">${i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày · ` : i.daysLeft > 0 ? `Còn ${i.daysLeft} ngày · ` : ''}${esc(uiDate(i.date))} · ${esc(AG_KIND[i.kind] || i.kind)}</span>
           <a class="home-item-title" href="${esc(homeLink(i.page, i.query))}">${esc(i.title)}</a>
           ${i.detail ? `<p class="home-item-detail">${esc(i.detail)}</p>` : ''}</div></li>`).join('')}</ul>`).join('')
       : uiEmpty('Không có mốc nào trong khoảng này.')}
   </section>`;
 }
 
-const spOptSafe = (value, label, sel) => `<option value="${esc(value)}"${String(sel) === String(value) ? ' selected' : ''}>${esc(label)}</option>`;

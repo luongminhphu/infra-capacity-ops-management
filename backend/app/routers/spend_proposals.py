@@ -304,11 +304,7 @@ def create_proposal(request: Request, data: Dict[str, Any] = Body(...), user: Us
     db.add_all([ProposalOpex(proposal_id=p.id, opex_id=o.id) for o in opex_rows])
     service.audit(db, user, request, "spend.proposal.create", code=p.code, kind=kind, opex=[o.code for o in opex_rows],
                   capex=cpx.code if cpx else None, quote=quote.code if quote else None)
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, "Không tạo được mã tờ trình (trùng do thao tác đồng thời) — thử lại.") from exc
+    service.commit_or_409(db, "Không tạo được mã tờ trình (trùng do thao tác đồng thời) — thử lại.")
     return _detail(db, p, user)
 
 

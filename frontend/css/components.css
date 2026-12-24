@@ -43,7 +43,6 @@
 .pill.bad{background:var(--status-bad-bg);box-shadow:inset 3px 0 0 var(--status-bad);--glyph-color:var(--status-bad);--glyph:var(--g-bad);}
 .pill.crit{background:var(--status-crit-solid);color:var(--status-crit-ink);--glyph-color:var(--status-crit-ink);--glyph:var(--g-crit);}
 .pill.na{color:var(--text-secondary);--glyph-color:var(--text-secondary);--glyph:var(--g-na);}
-.pill-mini{display:inline-block;font-size:var(--fs-caption);font-weight:var(--fw-semibold);padding:0 4px;border-radius:var(--radius-xs);border:1px solid currentColor;margin-left:4px;vertical-align:middle;line-height:14px;}
 
 /* Charts */
 .chart-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-4);margin-bottom:var(--space-4);}

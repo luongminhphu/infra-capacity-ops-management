@@ -100,7 +100,7 @@ def test_trend_error_keeps_fresh_items(monkeypatch):
 
 def _demo(monkeypatch, n=40):
     Base.metadata.create_all(engine)
-    monkeypatch.setattr("app.monitoring.demo_generator._demo_vms",
+    monkeypatch.setattr("app.monitoring.demo_generator.demo_vms",
                         lambda: [{"vm": f"vm-{i:02d}", "ipAddress": f"10.1.0.{i + 2}", "ramGB": 16.0} for i in range(n)])
     c = cfg(demo=True)
     c.key = "zbx-m-demo"

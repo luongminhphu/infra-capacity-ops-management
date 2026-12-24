@@ -644,7 +644,7 @@ async function dcCreate(prefill, onClose) {
 
 /* The fields that a single device (dcForm) and a lot (dcReceive) both ask: field HTML by name, ids = prefix + name; dcFieldValues reads them. */
 function dcFields(px, v, blankSite) {
-  const opt = (val, t, cur) => `<option value="${esc(val)}"${String(val) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`;
+  const opt = (val, t, cur) => uiOption(val, t, cur ?? '');
   const kinds = dcKinds(), sites = (dcState.kinds && dcState.kinds.sites) || [];
   return {
     cat: uiSelectField(`${px}Cat`, 'Nhóm', dcCats(v.category).map(([c, t]) => opt(c, t, v.category)).join('')),
@@ -792,7 +792,7 @@ function dcVendorText(a) {
    prefill: fields for a new device (no id), e.g. an OME server not yet in the list; from: the device being cloned. */
 function dcForm(a, prefill, from) {
   const blank = !a && !prefill, v = a || prefill || { category: 'server', qty: 1, removed: false };
-  const opt = (val, t, cur) => `<option value="${esc(val)}"${String(val) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`;
+  const opt = (val, t, cur) => uiOption(val, t, cur ?? '');
   const items = (dcState.data && dcState.data.items) || [];
   const kindList = dcKinds(), siteList = (dcState.kinds && dcState.kinds.sites) || [], f = dcFields('dcf', v, '— Theo tủ rack / vị trí —');
   const hasKids = !!a && items.some(x => x.parentId === a.id);

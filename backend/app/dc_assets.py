@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, aliased
 
+from .shared.levels import LEVEL_RANK, LEVEL_TEXT
 from .models import AppSetting, DcAsset, DcAssetKind
 from .racks.models import DcRack, DcSite
 from .spend.models import CapexAsset, SpendVendor
@@ -34,8 +35,6 @@ BUILTIN_CATEGORIES = (("server", "Máy chủ"), ("storage", "Lưu trữ"), ("net
 CATEGORY_PREFIX = "dc.asset_category."          # app_settings: one row per admin-defined group, value = its name
 RESERVED_CODES = {c for c, _ in BUILTIN_CATEGORIES} | {"passive"}     # "passive" = the rack's passive items
 _CAT_CODE_RX = re.compile(r"[a-z0-9_]{1,16}")
-LEVEL_TEXT = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "ok": "AN TOÀN"}
-LEVEL_RANK = {"crit": 0, "bad": 1, "warn": 2, "ok": 3}
 MAX_SHEETS = 20
 MAX_ROWS = 5000                 # per sheet
 MAX_TOTAL = 10000
@@ -1188,8 +1187,8 @@ def delete_kind(db: Session, code: str) -> None:
     db.flush()
 
 
-def _phrases(k: Dict[str, Any]) -> List[List[str]]:
-    return [p for p in (norm_text(x).split() for x in (k["code"], k["name"], *k["keywords"])) if p]
+def _phrases(k: Dict[str, Any]) -> List[str]:
+    return [f" {p} " for p in (norm_text(x) for x in (k["code"], k["name"], *k["keywords"])) if p]
 
 
 def _prep_kinds(kind_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1200,11 +1199,8 @@ def _prep_kinds(kind_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def match_kind(text: str, category: str, kind_list: List[Dict[str, Any]]) -> Optional[str]:
     """Kind whose code / name / keyword occurs in `text` as a run of whole words ("SAP App" has no "ap"). Several
     kinds: the ones of `category` win; still more than one → None."""
-    toks = norm_text(text).split()
-
-    def has(p: List[str]) -> bool:
-        return any(toks[i:i + len(p)] == p for i in range(len(toks) - len(p) + 1))
-    hits = [k for k in kind_list if any(has(p) for p in (k.get("_phrases") or _phrases(k)))]
+    padded = f" {norm_text(text)} "                     # norm_text: words of a-z0-9, one space between
+    hits = [k for k in kind_list if any(p in padded for p in (k.get("_phrases") or _phrases(k)))]
     hits = [k for k in hits if k["category"] == category] or hits
     return hits[0]["code"] if len(hits) == 1 else None
 

@@ -59,7 +59,7 @@ function bpRender() {
   const newBtn = spCan('editor') && !hasOpenNext
     ? `<button class="btn btn-primary btn-sm" type="button" data-bp-create="${esc(nextY)}"><i data-lucide="plus"></i>Lập kế hoạch FY ${esc(nextY)}</button>` : '';
   const picker = list.items.length ? `<select data-bp-pick aria-label="Kế hoạch">${list.items.map(x =>
-    spOpt(x.id, `Kế hoạch FY ${x.fiscalYear} · v${x.version} · ${x.statusLabel}`, bpState.planId)).join('')}</select>` : '';
+    uiOption(x.id, `Kế hoạch FY ${x.fiscalYear} · v${x.version} · ${x.statusLabel}`, bpState.planId)).join('')}</select>` : '';
   if (!p) {
     mount.innerHTML = `<section class="panel">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ngân sách năm sau</div>
@@ -299,18 +299,18 @@ function bpLineForm(l) {
     ? `<div class="insight-box">Thay thế thiết bị dùng từ 5 năm (Trung tâm dữ liệu → Thiết bị). Nhập “Giá dự toán”; khi kế hoạch được duyệt, dòng này tạo dự án Capex nháp.${l.detail ? `<br>${esc(l.detail)}` : ''}</div>`
     : `<div class="insight-box">${esc(BP_SOURCE[l.source])} ${esc(l.sourceCode || '')}: hiện tại ${spMoney(l.baseNet)} trước VAT${l.terms > 1 ? ` (${esc(l.terms)} kỳ)` : ''}. Để trống “Số tiền kế hoạch” để tính theo % tăng.</div>`;
   return `${fixed}<div class="src-grid">
-    ${isNew ? `<label class="field"><span>Loại</span><select id="bpKind">${spOpt('opex', 'Opex (chi phí vận hành)', v.kind)}${spOpt('capex', 'Capex (đầu tư)', v.kind)}</select></label>
+    ${isNew ? `<label class="field"><span>Loại</span><select id="bpKind">${uiOption('opex', 'Opex (chi phí vận hành)', v.kind)}${uiOption('capex', 'Capex (đầu tư)', v.kind)}</select></label>
       <label class="field"><span>Nội dung</span><input required id="bpTitle" maxlength="255" value="${esc(v.title || '')}" placeholder="vd: Dịch vụ SOC 24/7"></label>
-      <label class="field"><span>Loại chi phí</span><select required id="bpCat">${spOpt('', '— Chọn —', '')}${m.categories.map(c => spOpt(c.id, c.name, v.categoryId)).join('')}</select></label>
+      <label class="field"><span>Loại chi phí</span><select required id="bpCat">${uiOption('', '— Chọn —', '')}${m.categories.map(c => uiOption(c.id, c.name, v.categoryId)).join('')}</select></label>
       <label class="field"><span>Số tiền ước tính (trước VAT)</span><input required id="bpBase" type="number" data-money min="0" step="1000" value="${esc(v.baseNet ?? '')}"></label>` : ''}
-    <label class="field"><span>Nhà cung cấp</span><select id="bpVendor">${spOpt('', '— Chưa xác định —', '')}${m.vendors.map(x => spOpt(x.id, x.name, v.vendorId)).join('')}</select></label>
-    <label class="field"><span>Trung tâm chi phí</span><select id="bpCc">${spOpt('', '—', '')}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, v.costCenterId)).join('')}</select></label>
+    <label class="field"><span>Nhà cung cấp</span><select id="bpVendor">${uiOption('', '— Chưa xác định —', '')}${m.vendors.map(x => uiOption(x.id, x.name, v.vendorId)).join('')}</select></label>
+    <label class="field"><span>Trung tâm chi phí</span><select id="bpCc">${uiOption('', '—', '')}${m.costCenters.map(x => uiOption(x.id, `${x.code} — ${x.name}`, v.costCenterId)).join('')}</select></label>
     <label class="field"><span>Ngày bắt đầu / thanh toán</span><input id="bpStart" data-date value="${esc(v.startDate || '')}" min="${esc(bpState.plan.fiscalRange[0])}" max="${esc(bpState.plan.fiscalRange[1])}"></label>
     <label class="field"><span>VAT (%)</span><input id="bpVat" type="number" min="0" max="100" step="0.5" value="${esc(v.vatPct)}"></label>
     ${BP_DEVICE(v) ? '' : `<label class="field"><span>% tăng${isNew ? '' : ' (để trống = mặc định của kế hoạch)'}</span><input id="bpUplift" type="number" min="0" max="100" step="0.5" value="${esc(v.upliftPct ?? '')}"></label>`}
     <label class="field"><span>${BP_DEVICE(v) ? 'Giá dự toán (trước VAT)' : 'Số tiền kế hoạch (trước VAT)'}</span><input id="bpAmount" type="number" data-money min="0" step="1000" value="${esc(v.amountMode === 'manual' ? v.amountNet : '')}" placeholder="${BP_DEVICE(v) ? 'Nhập giá dự toán' : 'Tự tính'}"></label>
-    <label class="field"><span>Ưu tiên</span><select id="bpPrio">${Object.entries(BP_PRIORITY).map(([k, t]) => spOpt(k, t, v.priority)).join('')}</select></label>
-    <label class="field"><span>Đưa vào kế hoạch</span><select id="bpInc">${spOpt('1', 'Có', v.included ? '1' : '0')}${spOpt('0', 'Không', v.included ? '1' : '0')}</select></label>
+    <label class="field"><span>Ưu tiên</span><select id="bpPrio">${Object.entries(BP_PRIORITY).map(([k, t]) => uiOption(k, t, v.priority)).join('')}</select></label>
+    <label class="field"><span>Đưa vào kế hoạch</span><select id="bpInc">${uiOption('1', 'Có', v.included ? '1' : '0')}${uiOption('0', 'Không', v.included ? '1' : '0')}</select></label>
   </div>
   <label class="field"><span>Ghi chú / lý do${isNew ? ' (vì sao cần)' : ' (bắt buộc khi bỏ khỏi kế hoạch)'}</span><textarea id="bpNote" maxlength="1000" rows="3">${esc(v.note || '')}</textarea></label>`;
 }
@@ -543,7 +543,7 @@ async function bpFadPreview(body, unit) {
 function bpFadRender(body) {
   const pv = bpFad.pv, t = pv.totals;
   const sk = pv.skipped;
-  const unitSel = `<label class="field"><span>Đơn vị của file</span><select data-fad-unit>${pv.unit ? '' : spOpt('', '— Chọn —', '')}${pv.units.map(u => spOpt(u.value, u.label, pv.unit)).join('')}</select></label>`;
+  const unitSel = `<label class="field"><span>Đơn vị của file</span><select data-fad-unit>${pv.unit ? '' : uiOption('', '— Chọn —', '')}${pv.units.map(u => uiOption(u.value, u.label, pv.unit)).join('')}</select></label>`;
   const sum = `<div class="sp-imp-sum">
       <span>${esc(pv.rows.length)} dòng có mã L8 · ${pv.detectedUnit ? `đơn vị phát hiện: ${esc((pv.units.find(u => u.value === pv.detectedUnit) || {}).label)}` : 'Không thấy dòng Đvt — chọn đơn vị'}</span>
       <span>Số FAD là sau VAT, quy về trước VAT theo VAT của dòng nhận (dòng FAD mới: ${esc(uiNumber(pv.vatPct, 1))}\u00a0%)</span></div>
@@ -557,7 +557,7 @@ function bpFadRender(body) {
     ${sk.noCode ? `<p class="muted-sub">Bỏ ${esc(sk.noCode)} dòng không có mã L8.</p>` : ''}`;
   const cats = `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack bp-fad-table"><thead><tr><th>Nhóm</th><th class="num">Số dòng</th><th>Loại chi phí</th></tr></thead><tbody>
     ${pv.groups.map(g => `<tr><td class="wrap" data-label="Nhóm">${esc(g.name)}${g.defaultSkip ? ` ${uiTag('Mặc định bỏ qua')}` : ''}</td><td class="num" data-label="Số dòng">${esc(g.rows)}</td>
-      <td data-label="Loại chi phí"><select data-fad-cat="${esc(g.name)}" aria-label="Loại chi phí của nhóm ${esc(g.name)}">${spOpt('', '— Chọn —', '')}${pv.categories.map(c => spOpt(c.id, c.name, bpFad.cats[g.name])).join('')}</select></td></tr>`).join('')}</tbody></table></div>`;
+      <td data-label="Loại chi phí"><select data-fad-cat="${esc(g.name)}" aria-label="Loại chi phí của nhóm ${esc(g.name)}">${uiOption('', '— Chọn —', '')}${pv.categories.map(c => uiOption(c.id, c.name, bpFad.cats[g.name])).join('')}</select></td></tr>`).join('')}</tbody></table></div>`;
   body.querySelector('[data-fad-result]').innerHTML = `${sum}${cats}
     <div class="bp-fad-filter" data-fad-filters></div><div class="table-scroll sp-imp-table" data-fad-table></div>
     <p class="field-help" data-fad-hint></p>
@@ -571,7 +571,7 @@ function bpFadDraw(body) {
   const count = (k) => pv.rows.filter(r => k === 'all' || f.rows[r.row].action === k).length;
   body.querySelector('[data-fad-filters]').innerHTML = spViews('data-fad-filter', f.filter,
     [['all', 'Tất cả'], ...Object.entries(BP_FAD_ACT)].map(([k, t]) => [k, `${esc(t)} (${count(k)})`]), 'Lọc dòng FAD');
-  const lineOpts = pv.lines.map(l => spOpt(l.id, `${l.title} · ${l.sourceLabel} · ${uiMoney(l.amountNet, 'VND', 3)}`, '')).join('');   /* once; values set below */
+  const lineOpts = pv.lines.map(l => uiOption(l.id, `${l.title} · ${l.sourceLabel} · ${uiMoney(l.amountNet, 'VND', 3)}`, '')).join('');   /* once; values set below */
   const rows = pv.rows.filter(r => f.filter === 'all' || f.rows[r.row].action === f.filter).map(r => {
     const c = f.rows[r.row], noAmount = !r.amountNet;
     const opt = (k) => `<option value="${k}"${k === c.action ? ' selected' : ''}${k !== 'skip' && (noAmount || (k === 'fad' && r.locked)) ? ' disabled' : ''}>${BP_FAD_ACT[k]}</option>`;
@@ -579,7 +579,7 @@ function bpFadDraw(body) {
       <td class="wrap" data-label="Nội dung">${esc(r.title)}<span class="muted-sub">${esc(r.group)}</span></td>
       <td class="num" data-label="Số tiền">${noAmount ? '—' : spMoney(r.amountNet)}</td>
       <td data-label="Lựa chọn"><select data-fad-act aria-label="Lựa chọn cho dòng ${esc(r.row)}">${Object.keys(BP_FAD_ACT).map(opt).join('')}</select></td>
-      <td data-label="Đích">${c.action === 'ico' ? `<select data-fad-target aria-label="Dòng ICO nhận số của dòng ${esc(r.row)}">${spOpt('', '— Chọn —', '')}${lineOpts}</select>` : ''}</td></tr>`;
+      <td data-label="Đích">${c.action === 'ico' ? `<select data-fad-target aria-label="Dòng ICO nhận số của dòng ${esc(r.row)}">${uiOption('', '— Chọn —', '')}${lineOpts}</select>` : ''}</td></tr>`;
   }).join('');
   box.innerHTML = `<table class="data-table table-stack bp-fad-table"><thead><tr><th class="num">Dòng</th><th>Mã L8</th><th>Nội dung</th><th class="num">Số tiền</th><th>Lựa chọn</th><th>Đích</th></tr></thead>
     <tbody>${rows || uiEmptyRow(6, 'Không có dòng nào.')}</tbody></table>`;
