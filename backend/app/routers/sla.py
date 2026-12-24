@@ -33,7 +33,7 @@ def window_targets(q: str = Query(min_length=2, max_length=80), user: User = Dep
     from .. import vm_ip
     from ..cmdb import query
     items = query.list_cis(db, user, None, q, "active", 30, exclude_types=("backup_client", "opex_item"))["items"]
-    vm_ip.attach(db, [r for r in items if r["type"] == "vm"], vm_key="name")
+    vm_ip.attach(db, items, vm_key="name", only=lambda r: r["type"] == "vm")
     return {"items": [{k: r.get(k) for k in ("id", "type", "name", "vcenterKey", "ip")} for r in items]}
 
 

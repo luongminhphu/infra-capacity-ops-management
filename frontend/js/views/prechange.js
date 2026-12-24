@@ -188,7 +188,8 @@ document.addEventListener('click', async (e) => {
   }
   if (e.target.closest('[data-pc-window]') && pcState.data) {
     const d = pcState.data;
-    const title = await uiPrompt(`Cảnh báo của ${uiNumber(d.muteCount.hosts)} host / ${uiNumber(d.muteCount.vms)} VM sẽ được giữ im trong khung giờ này. ${mwSlaMonths([[d.from, d.to]]).length ? ` Khung giờ đã bắt đầu: SLA tháng ${mwSlaMonths([[d.from, d.to]]).join(', ')} sẽ tính lại.` : ''} Tên cửa sổ bảo trì:`, `Bảo trì ${d.target.name}`, { title: 'Mở cửa sổ bảo trì' });
+    const months = mwSlaMonths([[d.from, d.to]]);
+    const title = await uiPrompt(`Cảnh báo của ${uiNumber(d.muteCount.hosts)} host / ${uiNumber(d.muteCount.vms)} VM sẽ được giữ im trong khung giờ này. ${months.length ? ` Khung giờ đã bắt đầu: SLA tháng ${months.join(', ')} sẽ tính lại.` : ''} Tên cửa sổ bảo trì:`, `Bảo trì ${d.target.name}`, { title: 'Mở cửa sổ bảo trì' });
     if (!title) return;
     try {
       await api.sla.createWindow({ body: { title, scope: 'ci', scopeId: d.target.ciId, startsAt: d.from, endsAt: d.to, note: 'Tạo từ Kiểm tra trước thay đổi' } });
