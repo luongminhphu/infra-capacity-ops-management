@@ -95,7 +95,9 @@ function hwVerdict(s, items) {
   if (lv === 'ok') return say(`${fmtInt(s.servers)} máy chủ đều AN TOÀN.`);
   const hit = items.find(i => i.level !== 'ok'), issues = s.byLevel.crit + s.byLevel.bad + s.byLevel.warn;
   const why = hit && (hit.reasons.find(r => !r.startsWith('Trạng thái OME')) || hit.reasons[0] || (UI_LEVELS[hit.level] || UI_LEVELS.info)[1]).replace(/[.\s]+$/, '');
-  if (hit) return say(`${hit.name}: ${why}.${issues > 1 ? ` Còn ${fmtInt(issues - 1)} máy khác cần xử lý phần cứng.` : ''}`);
+  // the OME message is English: the sentence names the failing part in Vietnamese, the raw text stays in the server's detail
+  const part = why && /^([^:]{2,40}):/.exec(why);
+  if (hit) return say(`${hit.name}: ${part ? `lỗi ${part[1].toLowerCase()}` : why}.${issues > 1 ? ` Còn ${fmtInt(issues - 1)} máy khác cần xử lý phần cứng.` : ''}`);
   const old = items.filter(i => i.warranty && i.warranty.daysLeft < 0).sort((a, b) => a.warranty.daysLeft - b.warranty.daysLeft);
   if (!old.length) return say('Có máy chủ cần theo dõi.');
   return say(`Phần cứng không lỗi, nhưng ${old[0].name} đã hết bảo hành Dell ${fmtInt(-old[0].warranty.daysLeft)} ngày.${old.length > 1 ? ` Còn ${fmtInt(old.length - 1)} máy khác cũng đã hết.` : ''}`);
@@ -134,8 +136,9 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
       ${uiIsAdmin() && d.sources.some(x => x.never || x.lastError) ? '<button class="btn btn-secondary btn-sm" type="button" data-hw-sync><i data-lucide="refresh-cw"></i>Đồng bộ ngay</button>' : ''}</div>` : '';
   const bar = uiListBar({ qAttr: 'id="hwQ"', q: hwState.q, placeholder: 'Tên, service tag, host, hệ thống…',
     extra: `${uiSelectField('hwStatus', 'Trạng thái', `${uiOption('', 'Mọi trạng thái', hwState.status)}${['crit', 'bad', 'warn', 'ok'].map(l => uiOption(l, UI_LEVELS[l][1], hwState.status)).join('')}`, 'hw-filter')}
+      <details class="ui-listbar-more"${hwState.model || hwState.days ? ' open' : ''}><summary>Lọc thêm</summary><div class="ui-listbar-more-body">
       ${uiSelectField('hwModel', 'Model', `${uiOption('', 'Mọi model', hwState.model)}${d.models.map(m => uiOption(m, m, hwState.model)).join('')}`, 'hw-filter')}
-      ${uiSelectField('hwDays', 'Hạn bảo hành Dell', HW_DAYS.map(([v, t]) => uiOption(v, t, hwState.days)).join(''), 'hw-filter')}` });
+      ${uiSelectField('hwDays', 'Hạn bảo hành Dell', HW_DAYS.map(([v, t]) => uiOption(v, t, hwState.days)).join(''), 'hw-filter')}</div></details>` });
   const rule = `Trạng thái tổng = mức xấu nhất của trạng thái OME, linh kiện lỗi, ổ dự báo hỏng (VƯỢT NGƯỠNG) và firmware lệch baseline (THEO DÕI).${d.opexDetail ? '' : ' Mã Opex cần quyền xem Chi phí.'}`;
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${notes}
     ${uiListPage({ verdict: hwVerdict(s, d.items), title: 'Máy chủ', sub: esc(src),

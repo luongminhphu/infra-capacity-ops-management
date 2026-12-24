@@ -13,6 +13,7 @@ async function dlLoad() {
 async function renderDcimLinkageView() {
   const mount = $('#dcimLinkageMount');
   if (!mount) return;
+  dlState.filter = uiHashParams().get('f') || dlState.filter;
   mount.onclick = dlClick;
   mount.onchange = (e) => {
     if (e.target.id === 'dlFilter') { dlState.filter = e.target.value; dlTable(); }
@@ -96,6 +97,7 @@ function dlTable() {
   const box = $('#dlTable');
   if (!box) return;
   const d = dlState.data, f = dlState.filter, cols = d.columns;
+  if (!$('#viewDcimLinkage').classList.contains('hidden')) uiSetHashParams({ f: f === 'any' ? '' : f });
   const rows = d.rows.filter(r => f === 'any' || r.links[f] === 'no');
   if (!rows.length) { box.innerHTML = uiEmpty(f === 'any' ? 'Mọi dòng thiết bị đã đủ liên kết.' : 'Không có thiết bị thiếu liên kết này.'); return; }
   const label = Object.fromEntries(d.coverage.map(c => [c.key, c.label]));

@@ -2322,3 +2322,11 @@ button.sim-log-item .wi-time{display:block;}
 }
 .exec-over .entity-link{display:inline-block;min-height:24px;}
 @media (max-width:639px){body:has(.hm-split.hm-open) .hm-toast{top:calc(env(safe-area-inset-top) + 64px);bottom:auto;}}      /* the open sheet's action bar owns the bottom */
+
+/* UI9-R2 P6 */
+@media (min-width:1200px){.kpi-strip.lic-kpi-6{grid-template-columns:repeat(6,minmax(0,1fr));}}
+@media (max-width:1023px){:is(#viewInventory,#viewXcheck,#viewRacks,#viewDcAssets,#viewHardware,#viewDcimSuggest,#viewDcimLinkage) select{min-height:44px;}}
+.lic-caret{height:1em;vertical-align:-0.125em;}
+.lic-toggle[aria-expanded="false"] .lic-caret{transform:rotate(-90deg);}
+.form-grid-aligned > p[role="status"]:empty{display:none;}
+.xc-find{white-space:nowrap;}

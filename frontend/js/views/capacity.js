@@ -563,6 +563,7 @@ function renderInventoryVerdict() {
 
 function renderHostTable() {
   const rows = getHostTableRows();
+  capSyncUrl();
   const tbody = $('#hostTable tbody');
   $('#hostRowCount').textContent = `${fmtInt(rows.length)} host`;
   if (!rows.length) { tbody.innerHTML = uiNoMatchRow(7, appState.hosts.length, 'data-cap-clear="host"', 'host', 'Chưa có host nào.'); return; }
@@ -610,6 +611,7 @@ function syncVmClusterFilterOptions() {
 
 function renderVmTable() {
   const rows = getVmTableRows();
+  capSyncUrl();
   const tbody = $('#vmTable tbody');
   $('#vmRowCount').textContent = `${fmtInt(rows.length)} VM`;
   if (!rows.length) { tbody.innerHTML = uiNoMatchRow(12, appState.vms.length, 'data-cap-clear="vm"', 'VM', 'Chưa có VM nào.'); return; }
@@ -617,21 +619,27 @@ function renderVmTable() {
   tbody.innerHTML = rows.map(v => `
     <tr>
       <td>${uiEntityLink('vm', v.vm, v.vcenterKey)}</td>
-      <td class="mono">${esc(v.ipAddress || '-')}</td>
-      <td>${uiEntityLink('cluster', v.cluster, v.vcenterKey, false)}</td>
-      <td>${esc(v.host || '-')}</td>
+      <td class="mono" data-label="IP">${esc(v.ipAddress || '-')}</td>
+      <td data-label="Cluster">${uiEntityLink('cluster', v.cluster, v.vcenterKey, false)}</td>
+      <td data-label="Host">${esc(v.host || '-')}</td>
       <td><span class="tag${v.isPoweredOn ? ' tag-on' : ''}">${esc(v.isPoweredOn ? 'Đang bật' : 'Đang tắt')}</span></td>
-      <td class="mono">${fmtInt(v.vcpu)}</td>
-      <td class="mono">${fmtNum(v.ramGB,0)}</td>
-      <td class="mono">${fmtNum(v.diskProvGB,0)}</td>
-      <td class="mono">${fmtNum(v.diskUsedGB,0)}</td>
-      <td>${barCellHtml(v.diskUsedPct)}</td>
-      <td class="mono">${v.isPoweredOn && isFinite(v.lastActivityDays) ? fmtInt(v.lastActivityDays) : '-'}</td>
-      <td class="mono">${!v.isPoweredOn && isFinite(v.powerOffDays) ? fmtInt(v.powerOffDays) : '-'}</td>
+      <td class="mono" data-label="vCPU">${fmtInt(v.vcpu)}</td>
+      <td class="mono" data-label="RAM GB">${fmtNum(v.ramGB,0)}</td>
+      <td class="mono" data-label="Disk cấp">${fmtNum(v.diskProvGB,0)}</td>
+      <td class="mono" data-label="Disk dùng">${fmtNum(v.diskUsedGB,0)}</td>
+      <td data-label="Disk %">${barCellHtml(v.diskUsedPct)}</td>
+      <td class="mono" data-label="Idle (ngày)">${v.isPoweredOn && isFinite(v.lastActivityDays) ? fmtInt(v.lastActivityDays) : '-'}</td>
+      <td class="mono" data-label="Tắt (ngày)">${!v.isPoweredOn && isFinite(v.powerOffDays) ? fmtInt(v.powerOffDays) : '-'}</td>
     </tr>
   `).join('');
+  uiPhoneRows($('#vmTable'), 10);
 }
 
+const CAP_URL = [['hq', 'hostTableSearch', '#hostSearch', ''], ['vq', 'vmTableSearch', '#vmSearch', ''], ['vcl', 'vmClusterFilter', '#vmClusterFilter', 'all'], ['vst', 'vmStatusFilter', '#vmStatusFilter', 'all']];
+function capSyncUrl() {
+  if ($('#viewInventory').classList.contains('hidden') || !appState.vms.length) return;      // nothing loaded yet: the URL still holds what to restore
+  uiSetHashParams(Object.fromEntries(CAP_URL.map(([p, k, , none]) => [p, appState[k] === none ? '' : appState[k]])));
+}
 let capLastQuery = '';
 function renderInventoryView() {
   const q = uiHashParams().get('q');     // ?q= seeds both search boxes once per hash (deep links); no q = unchanged
@@ -640,7 +648,10 @@ function renderInventoryView() {
     appState.hostTableSearch = appState.vmTableSearch = q;
     $('#hostSearch').value = $('#vmSearch').value = q;
   }
-  syncVmClusterFilterOptions();
+  const params = uiHashParams();
+  CAP_URL.forEach(([p, k]) => { if (params.has(p)) appState[k] = params.get(p); });
+  if (appState.vms.length) syncVmClusterFilterOptions();
+  CAP_URL.forEach(([, k, el]) => { $(el).value = appState[k]; });
   renderInventoryVerdict();
   renderHostTable();
   renderVmTable();
