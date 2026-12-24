@@ -591,7 +591,10 @@ function uiFocusList(sel) {
 /* Phones (≤ 640 px): a long table or list shows its first 20 rows (more when the selected one is further down); "Xem thêm 20" reveals the next ones and moves focus to the first
    of them. Desktop is unchanged. */
 function uiPhoneRows(table, step = 20) {
-  if (!table || !matchMedia('(max-width: 640px)').matches) return;
+  if (!table) return;
+  const after = table.closest('.table-scroll') || table;
+  if (after.nextElementSibling?.classList.contains('ph-more')) after.nextElementSibling.remove();      // redrawn table: one button only
+  if (!matchMedia('(max-width: 640px)').matches) return;
   const rows = [...(table.tBodies ? table.tBodies[0].rows : table.children)];
   const shown = Math.max(step, rows.findIndex(r => r.getAttribute('aria-selected') === 'true') + 1);
   if (rows.length <= shown) return;
@@ -607,7 +610,7 @@ function uiPhoneRows(table, step = 20) {
     to.focus();
     if (hidden.length > next.length) label(hidden.length - next.length); else btn.remove();
   };
-  (table.closest('.table-scroll') || table).after(btn);
+  after.after(btn);
 }
 
 /* "⋯" menu for rare / destructive commands. items = [{ attr, label, danger, title }]; `attr` is a ready attribute string
@@ -631,7 +634,8 @@ function uiMoreMenu(items, label = 'Thêm thao tác', { text = 'Khác', icon = '
     // flip to the right edge / above the button when the menu would run past the viewport (sticky bar of a phone sheet)
     wrap.classList.remove('ui-more-end', 'ui-more-up');
     const r = btn.nextElementSibling.getBoundingClientRect(), de = document.documentElement;
-    wrap.classList.toggle('ui-more-end', r.right > de.clientWidth); wrap.classList.toggle('ui-more-up', r.bottom > de.clientHeight);
+    const clip = wrap.closest('.hm-detail');      // a detail pane scrolls on its own: its edge clips the menu before the viewport does
+    wrap.classList.toggle('ui-more-end', r.right > Math.min(de.clientWidth, clip ? clip.getBoundingClientRect().right : Infinity)); wrap.classList.toggle('ui-more-up', r.bottom > de.clientHeight);
     const its = items(wrap); if (its.length) its[at < 0 ? its.length - 1 : 0].focus();
   };
   document.addEventListener('click', (e) => {

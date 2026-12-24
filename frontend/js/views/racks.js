@@ -618,6 +618,26 @@ function rkPlaceable(items, site, withUnknown) {
     office: free.filter(a => isOffice(a) && here(a)).length };
 }
 
+/* Before saving a position: what it would sit on (same rule as calc.faces_clash; the server only warns afterwards), whether it leaves the
+   rack, and the free blocks instead. A clash turns the save button into a deliberate "Vẫn lưu". */
+function rkClashCheck(ids, rackId, self) {
+  const r = rkRacks().find(x => x.id === rackId()), note = $(ids.note), save = $(ids.save), start = $(ids.start);
+  const s = Number(start.value), h = Number($(ids.h).value), face = $(ids.face).value;
+  start.setCustomValidity('');
+  const end = s + h - 1, hit = r && s >= 1 && h > 0 ? r.devices.filter(x => x.uid !== self() && x.uStart && x.uHeight > 0 && x.uStart <= end && x.uStart + x.uHeight - 1 >= s
+    && (face === 'full' || (x.face || 'full') === 'full' || face === (x.face || 'full'))) : [];
+  if (r && s >= 1 && h > 0 && end > r.uCount) start.setCustomValidity(`Vượt tủ ${r.name} (${r.uCount} U): U cuối là ${end}.`);
+  if (start.getAttribute('aria-invalid')) uiFieldCheck(start);
+  const free = r ? r.freeBlocks.filter(b => b.size >= Math.max(h, 1)).map(b => b.size > 1 ? `U${b.from}–${b.to}` : `U${b.from}`) : [];
+  note.innerHTML = hit.length ? `${uiTag('Chồng U')} Trùng chỗ với ${hit.map(x => `<b>${esc(x.name)}</b> (${esc(x.uText)})`).join(', ')}. ${free.length ? `Khối trống đủ chỗ: ${esc(free.join(', '))}.` : 'Tủ không còn khối trống đủ cao.'}` : '';
+  save.textContent = hit.length ? 'Vẫn lưu (chồng U)' : 'Lưu';
+}
+function rkClashWire(ids, rackId, self) {
+  const run = () => rkClashCheck(ids, rackId, self);
+  ['input', 'change'].forEach(t => $('#spDialogBody').addEventListener(t, run));
+  run();
+}
+
 /* Place / move one device. `dev` = a device of a rack payload (edit) or null (pick one of the unplaced list). */
 async function rkPlaceForm(dev, rackId) {
   let items = [];
@@ -635,6 +655,7 @@ async function rkPlaceForm(dev, rackId) {
       ${rkSelect('rkpRack', 'Tủ rack', rkRackOpts(), rackId)}
       ${rkField('rkpStart', 'U bắt đầu', dev && dev.uStart, 'type="number" min="1" step="1"')}
       ${rkField('rkpH', 'Chiều cao (U)', dev ? dev.uHeight : 1, 'type="number" min="0" max="20" step="1"', '0 U cho PDU / thiết bị không chiếm U.')}
+      <p class="muted-sub sp-span2" id="rkpClash" role="status"></p>
       ${rkSelect('rkpFace', 'Mặt', Object.entries(RK_FACE), dev ? dev.face : 'full')}
       ${rkSelect('rkpFeed', 'Nhánh', RK_FEED, dev ? dev.feed || '' : '')}
       ${rkField('rkpW', 'Công suất khai (W)', declared, 'type="number" min="0" max="100000" step="1"', 'Để trống nếu muốn dùng số đo qua OME.')}</div>
@@ -667,11 +688,14 @@ async function rkPlaceForm(dev, rackId) {
     $('#rkpDev').onchange = onDev;
     $('#rkpRack').onchange = $('#rkpUnk').onchange = fillDev;
   }
+  rkClashWire({ note: '#rkpClash', save: '#rkpSave', start: '#rkpStart', h: '#rkpH', face: '#rkpFace' }, () => Number($('#rkpRack').value),
+    () => (dev ? dev.uid : `a${$('#rkpDev').value}`));
   const send = (body) => rkTry(async () => {
     const res = await api.racks.place(dev ? dev.id : Number($('#rkpDev').value), { body });
     rkState.warn = res.warnings || [];
   });
   $('#rkpSave').onclick = () => {
+    if (!uiFormValid($('#spDialogBody'))) return;
     const w = $('#rkpW').value.trim();
     const body = { rackId: Number($('#rkpRack').value), uStart: $('#rkpStart').value, uHeight: $('#rkpH').value, face: $('#rkpFace').value, feed: $('#rkpFeed').value || null };
     if (!dev || w !== String(declared ?? '')) body.powerW = w === '' ? null : Number(w);      // editing: only a changed box overwrites the declared power; picking from the list: always sent (empty = null)
@@ -690,6 +714,7 @@ function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel') {
       ${rkField('rkiLabel', 'Nhãn', it && it.label, 'maxlength="64"')}
       ${rkField('rkiStart', 'U bắt đầu', it && it.uStart, 'type="number" min="1" step="1"')}
       ${rkField('rkiH', 'Cao (U)', it ? it.uHeight : 1, 'type="number" min="0" max="10" step="1"', '0 U: gắn hông, không chiếm U.')}
+      <p class="muted-sub sp-span2" id="rkiClash" role="status"></p>
       ${rkSelect('rkiFace', 'Mặt', Object.entries(RK_FACE), it ? it.face : RK_DEFAULT_FACE[kind])}
       ${rkField('rkiW', 'Công suất (W)', it && it.declaredW, 'type="number" min="0" max="100000" step="1"', 'Để trống: không dùng nguồn, tính 0 W.')}
       ${rkSelect('rkiFeed', 'Nhánh', RK_FEED, (it && it.feed) || '')}
@@ -710,6 +735,7 @@ function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel') {
   };
   hint();
   $('#rkiKind').onchange = () => { if (!it) $('#rkiFace').value = RK_DEFAULT_FACE[$('#rkiKind').value]; hint(); };
+  rkClashWire({ note: '#rkiClash', save: '#rkiSave', start: '#rkiStart', h: '#rkiH', face: '#rkiFace' }, () => rackId || Number($('#rkiRack').value), () => (it ? `i${it.itemId}` : ''));
   $('#rkiSave').onclick = async () => {
     if (!uiFormValid($('#spDialogBody'))) return;
     const g = (id) => $(id).value.trim();

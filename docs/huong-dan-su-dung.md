@@ -206,6 +206,16 @@ Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk Plus. ICO khôn
 
 Danh sách host, VM (kèm IP), tổng hợp tài sản, thông số host, HĐH guest và đối soát dữ liệu. Bấm tên một đối tượng để mở thẻ của nó (xem mục *Thẻ đối tượng*). Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
 
+**Kiểm tra các nguồn có khớp nhau không** (*Đối soát dữ liệu*)
+
+1. Đọc câu kết luận, bấm *Mở phát hiện* để xem bằng chứng của mục nặng nhất.
+2. Tab *Thiết bị*: mỗi dòng là một serial, gồm cả lỗi của linh kiện bên trong (ví dụ ổ dự báo hỏng). Bấm tiêu đề cột để sắp.
+3. Xử lý xong bấm *Đã xử lý*; chưa muốn xử lý bấm *Bỏ qua* kèm lý do.
+
+**Biết ai đang giữ một IP** (*Tra IP*): gõ IP hoặc dải /22 trở xuống, bấm *Tra*; chọn *Tại thời điểm* nếu cần xem quá khứ.
+
+**Trước khi tính license** (*HĐH guest*, *Thông số host*): lọc VM *Chưa rõ* và ghi đè; kiểm tra host đang tính bằng giả định.
+
 ## Thẻ đối tượng
 
 Mỗi host, VM, cluster, máy chủ, datastore có một thẻ. Mở bằng `Ctrl K` hoặc bấm tên ở bất kỳ danh sách nào. Mọi thẻ xếp giống nhau:
@@ -220,6 +230,20 @@ Mỗi host, VM, cluster, máy chủ, datastore có một thẻ. Mở bằng `Ctr
 ## Trung tâm dữ liệu
 
 Một mục cho mọi thứ về thiết bị vật lý.
+
+**Nhận máy mới** (quản trị viên)
+
+1. *Thiết bị* → *Thêm thiết bị* (hoặc *Nhận theo lô*), dán serial để ICO điền sẵn. SN đã có trong sổ thì ICO báo trước khi lưu.
+2. *Sơ đồ & tủ* → chọn tủ → *Đặt thiết bị*.
+3. *Liên thông*: kiểm tra máy còn thiếu liên kết nào.
+
+**Xử lý chồng U**
+
+1. *Sơ đồ & tủ*: mở tủ có nhãn *Lỗi vị trí U*, bấm dòng lỗi để tới thiết bị.
+2. Bấm nút sửa trên dòng, chọn U khác theo gợi ý khối trống rồi *Lưu*.
+3. Khi đặt mới, nút lưu đổi thành *Vẫn lưu (chồng U)* nếu trùng chỗ.
+
+**Máy chủ lỗi phần cứng**: *Máy chủ* → máy đứng đầu danh sách → xem phân hệ lỗi và bảo hành → *Mở thẻ máy chủ* để biết VM bị ảnh hưởng.
 
 - **Tổng quan**: U đã dùng, công suất, nhiệt, thiết bị dùng từ 5 năm, bảo hành phần cứng, máy lỗi phần cứng trên tủ; tủ cần chú ý và việc cần làm (thiết bị chưa đặt tủ, máy OME chưa có trong danh sách, chỗ giữ sắp hết hạn). Số tính trên mọi site.
 - **Sơ đồ & tủ**: sơ đồ khu vực, mặt tủ, điện theo nhánh, tìm chỗ đặt máy. Bấm tên thiết bị trong bảng tủ để mở thiết bị.
