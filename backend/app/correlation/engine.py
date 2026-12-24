@@ -13,6 +13,7 @@ from ..collectors.retention import delete_chunked
 from ..config import get_settings
 from ..models import AppSetting
 from ..shared.identity import short_name
+from ..spend.errors import FieldError
 from . import index, rules
 from .models import IpBinding, SerialIndex, XcheckFinding
 
@@ -43,15 +44,23 @@ def config(db: Session) -> Dict[str, Dict[str, Any]]:
 
 
 def save_config(db: Session, body: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """Unknown rules are ignored. A value out of range refuses the whole save (nothing is written)."""
     cur = config(db)
+    changed = []
     for rid, v in (body or {}).items():
         if rid not in cur or not isinstance(v, dict):
             continue
         if "on" in v:
             cur[rid]["on"] = bool(v["on"])
         for k in rules.RULES[rid].params:
-            if _param(v.get(k)):
-                cur[rid][k] = v[k]
+            if k not in v:
+                continue
+            top = 100 if k == "pct" else 3650
+            if not (_param(v[k]) and v[k] <= top):
+                raise FieldError(f"Quy tắc {rid}: nhập số nguyên từ 1 đến {top}.", f"rules.{rid}.{k}")
+            cur[rid][k] = v[k]
+        changed.append(rid)
+    for rid in changed:
         key = SETTINGS_PREFIX + rid
         row = db.get(AppSetting, key) or AppSetting(key=key)
         row.value = json.dumps(cur[rid], sort_keys=True)

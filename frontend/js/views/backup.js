@@ -718,6 +718,82 @@ function bkOffHtml() {
     <p class="panel-sub">Chi tiết NAS: ${bkTb(n.beforeTB)} trước dedup (${bkRange(n.afterLowTB, n.afterHighTB)} nếu NAS dedup như kho chính) = ${bkTb(n.logicNowTB)} đang có + ${bkTb(n.growth12mLogicTB)} tăng thêm trước dedup, tăng ${bkNum(n.growthTBPerDay, 2)} TB/ngày. Bằng ${bkPctRange(n.pctOfPoolsLow, n.pctOfPoolsHigh)} tổng dung lượng ${bkTb(n.poolsTotalTB, 0)} của các disk pool liên quan.</p>`;
 }
 
+const BK_TH_GROUPS = [
+  ['Tỷ lệ thành công & job', ['success_target_pct', 'success_crit_pct', 'consecutive_fail', 'long_running_hours', 'queued_hours']],
+  ['RPO & độ phủ', ['rpo_hours', 'rpo_crit_hours', 'rpo_by_criticality', 'coverage_days', 'coverage_exclude']],
+  ['Disk pool', ['storage_warn_pct', 'storage_crit_pct', 'storage_days_warn']],
+  ['Lịch & cửa sổ đêm', ['schedule_mode', 'fixed_window_start', 'fixed_window_end', 'schedule_grace_minutes', 'backup_day_cutoff_hour', 'window_end_hour']],
+];
+/* Low must not exceed high (same pairs as the server). */
+const BK_TH_ORDER = [['success_crit_pct', 'success_target_pct'], ['rpo_hours', 'rpo_crit_hours'], ['storage_warn_pct', 'storage_crit_pct']];
+const BK_SCHEDULE_MODE = { netbackup: 'Lịch của policy NetBackup', fixed: 'Khung cố định' };
+
+function bkThField(t, m, lock) {
+  const v = t.values[m.key], d = t.defaults[m.key], id = `bkTh_${m.key}`;
+  const attrs = `id="${id}" data-bk-th="${m.key}" data-field="${m.key}" aria-describedby="bkThH_${m.key}" ${lock}`;
+  let input;
+  if (m.key === 'schedule_mode') input = `<select ${attrs}>${Object.entries(BK_SCHEDULE_MODE).map(([k, l]) => uiOption(k, l, v)).join('')}</select>`;
+  else if (m.key.startsWith('fixed_window')) input = `<input ${attrs} ${UI_TIME_ATTRS} required value="${esc(v)}"/>`;
+  else if (typeof d === 'string') input = `<input ${attrs} type="text" maxlength="255" ${m.key === 'rpo_by_criticality' ? 'required' : ''} value="${esc(v)}"/>`;
+  else input = `<input ${attrs} type="number" required min="${m.min}" max="${m.max}" step="${Number.isInteger(d) && !/_(pct|hours)$/.test(m.key) ? 1 : 'any'}" value="${esc(String(v))}"/>`;
+  return `<div class="field"><label for="${id}">${esc(m.label)}${m.unit ? ` (${esc(m.unit)})` : ''}</label>${input}
+    <span class="muted-sub field-help" id="bkThH_${m.key}">${m.hint ? `${esc(m.hint)} ` : ''}Mặc định: ${esc(m.key === 'schedule_mode' ? BK_SCHEDULE_MODE[d] : String(d))}</span></div>`;
+}
+
+function bkThForm(t, lock) {
+  const by = Object.fromEntries(t.meta.map(m => [m.key, m]));
+  const rest = t.meta.map(m => m.key).filter(k => !BK_TH_GROUPS.some(([, keys]) => keys.includes(k)));
+  return BK_TH_GROUPS.concat(rest.length ? [['Khác', rest]] : []).map(([title, keys]) => `<h3 class="sp-h">${title}</h3>
+    <div class="bk-th-grid form-grid-aligned">${keys.filter(k => by[k]).map(k => bkThField(t, by[k], lock)).join('')}</div>`).join('');
+}
+
+/* Save / restore defaults of the shared thresholds: checked, confirmed, then drawn from what the server stored. */
+async function bkThSave(reset) {
+  const st = bkState(), panel = $('#bkThPanel');
+  const boxes = [...panel.querySelectorAll('[data-bk-th]')], old = { ...st.thresholds.values }, payload = {};
+  if (!reset) {
+    const clear = () => boxes.forEach(b => b.setCustomValidity(''));
+    clear();
+    BK_TH_ORDER.forEach(([low, high]) => {
+      const a = $(`#bkTh_${low}`), z = $(`#bkTh_${high}`);
+      if (a.value === '' || z.value === '' || Number(a.value) <= Number(z.value)) return;
+      const [bad, other, sign] = a.value !== a.defaultValue && z.value === z.defaultValue ? [a, z, '≤'] : [z, a, '≥'];     // blame the box just edited
+      bad.setCustomValidity(`Phải ${sign} “${uiFieldName(other)}” (${other.value}).`);
+    });
+    panel.addEventListener('input', clear, { once: true });
+    if (!uiFormValid(panel)) return;
+  }
+  boxes.forEach(b => {
+    const key = b.dataset.bkTh, def = st.thresholds.defaults[key];
+    const v = reset ? def : typeof def === 'string' ? b.value.trim() : Number(b.value);
+    if (String(v) !== String(old[key])) payload[key] = v;
+  });
+  const keys = Object.keys(payload);
+  if (!keys.length) { uiSetStatus('#bkThMsg', reset ? 'Đang dùng đúng mặc định.' : 'Không có thay đổi để lưu.', ''); return; }
+  const label = (k) => st.thresholds.meta.find(m => m.key === k).label;
+  const list = keys.map(k => `${label(k)} ${old[k]} → ${payload[k]}`).join('; ');
+  if (!await uiConfirm(`${reset ? 'Đưa về mặc định' : 'Đổi ngưỡng'} cho mọi người dùng: ${list}. Trang Backup và báo cáo sẽ dùng ngưỡng mới.`,
+    { danger: false, okLabel: reset ? 'Về mặc định' : 'Lưu ngưỡng' })) return;
+  const btn = $(reset ? '#bkThReset' : '#bkThSave');
+  btn.disabled = true;
+  const put = async (body) => {
+    st.thresholds = await api.backup.putThresholds({ body });
+    await bkLoad(true);
+    renderBackupBody();
+  };
+  try {
+    await put(payload);
+    uiSetStatus('#bkThMsg', `Đã lưu ${keys.length} ngưỡng.`, 'ok');
+    $(reset ? '#bkThReset' : '#bkThSave')?.focus();
+    if (reset) uiToast('Đã đưa ngưỡng backup về mặc định', { undo: async () => {
+      await put(Object.fromEntries(keys.map(k => [k, old[k]])));
+      uiSetStatus('#bkThMsg', 'Đã khôi phục ngưỡng cũ.', 'ok');
+    } });
+  } catch (err) {
+    if (!uiFieldError(panel, err)) uiSetStatus('#bkThMsg', `Không lưu được: ${err.message}`, 'error');
+  } finally { btn.disabled = false; }
+}
+
 function bkConfig() {
   const st = bkState();
   const servers = (st.servers || []).map(s => `<tr><td><b>${esc(s.name)}</b><span class="muted-sub">${esc(s.key)}</span></td><td>${esc(s.host)}:${s.port}</td>
@@ -728,17 +804,7 @@ function bkConfig() {
   const t = st.thresholds;
   const admin = uiIsAdmin();
   const lock = admin ? '' : 'disabled';
-  const form = t ? t.meta.map(m => {
-    const v = t.values[m.key], d = t.defaults[m.key];
-    const isText = typeof d === 'string';
-    const input = m.key === 'schedule_mode'
-      ? `<select id="bkTh_${m.key}" data-bk-th="${m.key}" ${lock}><option value="netbackup" ${v === 'netbackup' ? 'selected' : ''}>Lịch của policy NetBackup</option><option value="fixed" ${v === 'fixed' ? 'selected' : ''}>Khung cố định</option></select>`
-      : `<input id="bkTh_${m.key}" data-bk-th="${m.key}" ${lock} type="${isText ? 'text' : 'number'}" ${isText ? '' : 'min="0" step="any"'} value="${esc(String(v))}" aria-describedby="bkThH_${m.key}"/>`;
-    // short label · control · helper (hint + default) — one row of fields lines up (ui-ux-pro-max input-helper-text)
-    return `<div class="field"><label for="bkTh_${m.key}">${esc(m.label)}${m.unit ? ` (${esc(m.unit)})` : ''}</label>
-      ${input.replace('<select ', `<select aria-describedby="bkThH_${m.key}" `)}
-      <span class="muted-sub field-help" id="bkThH_${m.key}">${m.hint ? `${esc(m.hint)} ` : ''}Mặc định: ${esc(String(d))}</span></div>`;
-  }).join('') : uiNote('Đang tải…');
+  const form = t ? bkThForm(t, lock) : uiNote('Đang tải…');
   return `
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Máy chủ backup</div><p class="panel-sub">Thêm / sửa máy chủ, thông tin đăng nhập và API key ở <a href="#/settings/sources" data-nav-link="set-sources">Cài đặt → Nguồn dữ liệu</a> (cấu hình bằng biến <code>NETBACKUP_i_*</code> vẫn được hỗ trợ). Tự động đồng bộ cùng chu kỳ vCenter.</p></div></div>
@@ -746,10 +812,12 @@ function bkConfig() {
       <tbody>${servers || uiEmptyRow(7, 'Chưa có máy chủ backup. Thêm ở Cài đặt → Nguồn dữ liệu (bật DEMO để chạy thử).')}</tbody></table></div>
       <div class="insight-box"><strong>Tài khoản chỉ đọc:</strong> tạo user dịch vụ trên NetBackup (ví dụ <code>svc_nbu_ro</code>), gán RBAC role tuỳ chỉnh chỉ có quyền <b>View</b> cho Jobs, Policies (NetBackup policies), Storage (disk pools / storage units) — không cấp quyền thao tác. Ưu tiên cấp <b>API key</b> cho user này (NetBackup 9.x trở lên) và khai báo ở <code>NETBACKUP_i_API_KEY</code>; app chỉ gọi các API GET. Chi tiết ở nút Hướng dẫn trên thanh trên.</div>
     </section>
-    <section class="table-card" data-guard>
-      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ngưỡng giám sát backup</div><p class="panel-sub">Áp dụng cho trang Backup, báo cáo PDF và Excel. Lưu trên server, dùng chung cho mọi người dùng.</p></div>
-        ${admin ? `<div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-bk-action="th-reset">Về mặc định</button><button class="btn btn-primary btn-sm" type="button" data-bk-action="th-save">Lưu ngưỡng</button></div>` : `<span class="muted-sub">${ADMIN_ONLY_NOTE}</span>`}</div>
-      <div class="bk-th-grid form-grid-aligned">${form}</div>
+    <section class="table-card" id="bkThPanel" data-guard>
+      <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ngưỡng giám sát backup</div><p class="panel-sub">Áp dụng cho trang Backup, báo cáo PDF và Excel. Lưu trên server, dùng chung cho mọi người dùng.</p></div></div>
+      ${form}
+      ${admin ? `<div class="sp-inline set-save"><span class="src-spacer"></span><span class="src-result" id="bkThMsg" role="status"></span>
+        <button class="btn btn-ghost btn-sm" type="button" id="bkThReset" data-bk-action="th-reset">Về mặc định</button>
+        <button class="btn btn-primary btn-sm" type="button" id="bkThSave" data-bk-action="th-save">Lưu ngưỡng</button></div>` : `<p class="muted-sub">${ADMIN_ONLY_NOTE}</p>`}
     </section>`;
 }
 
@@ -1008,21 +1076,7 @@ function bindBackupBody() {
       location.hash = '#/backup/jobs';
       return;
     }
-    if (a.dataset.bkAction === 'th-save' || a.dataset.bkAction === 'th-reset') {
-      const payload = {};
-      body.querySelectorAll('[data-bk-th]').forEach(inp => {
-        const key = inp.dataset.bkTh;
-        const def = st.thresholds.defaults[key];
-        if (a.dataset.bkAction === 'th-reset') payload[key] = def;
-        else payload[key] = typeof def === 'string' ? inp.value : Number(inp.value);
-      });
-      try {
-        st.thresholds = await api.backup.putThresholds({ body: payload });
-        bkSetStatus('Đã lưu ngưỡng giám sát backup.');
-        await bkLoad(true);
-        renderBackupBody();
-      } catch (err) { bkSetStatus(`Không lưu được ngưỡng: ${err.message}`, true); }
-    }
+    if (a.dataset.bkAction === 'th-save' || a.dataset.bkAction === 'th-reset') await bkThSave(a.dataset.bkAction === 'th-reset');
   });
 }
 

@@ -515,6 +515,40 @@ async function infraSelect(sub, key, open, focus) {
   if (sub === 'datastores') infraDrawDs(out.h);
 }
 
+/* ---------- Cài đặt: filter box + "Bật / Tắt cả nhóm" for long lists of switches ---------- */
+function setListWire(mount) {
+  mount.oninput = (e) => {
+    if (!e.target.matches('[data-set-find]')) return;
+    const q = uiFold(e.target.value.trim());
+    let shown = 0;
+    mount.querySelectorAll('[data-set-group]').forEach(g => {
+      let n = 0;
+      g.querySelectorAll('[data-set-item]').forEach(it => { const hit = uiFold(it.textContent).includes(q); it.hidden = !hit; n += hit ? 1 : 0; });
+      g.hidden = !n;
+      if (q && g.tagName === 'DETAILS') g.open = true;
+      shown += n;
+    });
+    mount.querySelector('[data-set-none]').hidden = shown > 0;
+  };
+  mount.onclick = (e) => {
+    const b = e.target.closest('[data-set-all]');
+    if (!b) return;
+    const on = b.dataset.setAll === '1';
+    b.closest('[data-set-group]').querySelectorAll('[data-set-item]:not([hidden]) [data-set-on]').forEach(c => {
+      if (c.checked === on) return;
+      c.checked = on;
+      uiPanelEdits[uiBoxChanged(c) ? 'add' : 'delete'](c);
+    });
+    uiPanelMark(mount.closest('[data-guard]'));
+  };
+}
+const setFind = (label) => `<label class="field set-find"><span class="sr-only">${label}</span><input type="search" data-set-find placeholder="${label}" autocomplete="off"></label>
+  <p class="muted-sub" data-set-none hidden>Không có mục khớp.</p>`;
+const setGroupButtons = (name) => `<span class="set-group-btns"><button class="btn btn-ghost btn-sm" type="button" data-set-all="1" aria-label="Bật cả nhóm ${esc(name)}">Bật cả nhóm</button>
+  <button class="btn btn-ghost btn-sm" type="button" data-set-all="0" aria-label="Tắt cả nhóm ${esc(name)}">Tắt cả nhóm</button></span>`;
+const setSaveBar = (id, label, msgId, before = '', note = '') => `<div class="sp-inline set-save">${note}<span class="src-spacer"></span><span class="src-result" id="${msgId}" role="status"></span>${before}
+  <button class="btn btn-primary btn-sm" type="button" id="${id}">${label}</button></div>`;
+
 /* ---------- Cài đặt → Cảnh báo → Báo cáo tháng (admin, G10b) ---------- */
 const MR_STATUS = { preview: 'Chạy thử', pending: 'Chờ gửi', sending: 'Đang gửi', sent: 'Đã gửi', failed: 'Lỗi' };
 
@@ -531,21 +565,17 @@ async function renderMonthlySettings() {
     const wkRows = c.weeklyNotices.map(n => `<tr><td>${esc(n.week)}</td><td class="wrap">${esc(n.recipient)}</td>
       <td>${uiTag(MR_STATUS[n.status] || n.status)}</td><td>${esc(n.sentAt || '—')}</td><td class="wrap">${esc(n.error || '')}</td></tr>`).join('');
     mount.innerHTML = `
-      <div class="src-grid">
-        <label class="finding-filter-item"><input type="checkbox" id="mrOn" ${c.enabled ? 'checked' : ''}><span>Bật gửi báo cáo tháng</span></label>
-        <label class="finding-filter-item"><input type="checkbox" id="mrDry" ${c.dryRun ? 'checked' : ''}><span>Chạy thử (chỉ lập danh sách, không gửi)</span></label>
-        <label class="finding-filter-item"><input type="checkbox" id="mrWkOn" ${c.weeklyEnabled ? 'checked' : ''}><span>Bật bản tin vận hành tuần</span></label>
-        <label class="finding-filter-item"><input type="checkbox" id="mrWkDry" ${c.weeklyDryRun ? 'checked' : ''}><span>Bản tin tuần: chạy thử (không gửi)</span></label>
-      </div>
+      <div class="feature-list">${[['mrOn', 'Gửi báo cáo tháng', '', c.enabled], ['mrDry', 'Báo cáo tháng: chạy thử', 'Chỉ lập danh sách, không gửi.', c.dryRun],
+        ['mrWkOn', 'Bản tin vận hành tuần', '', c.weeklyEnabled], ['mrWkDry', 'Bản tin tuần: chạy thử', 'Chỉ lập danh sách, không gửi.', c.weeklyDryRun]].map(([id, name, desc, on]) => `<div class="feature-row">
+        <div><div class="feature-name" id="${id}Lbl">${name}</div>${desc ? `<div class="feature-desc">${desc}</div>` : ''}</div>
+        <label class="switch"><input type="checkbox" role="switch" id="${id}" aria-labelledby="${id}Lbl"${on ? ' checked' : ''}><span class="slider"></span></label></div>`).join('')}</div>
       <label class="field"><span>Người nhận</span><input id="mrTo" value="${esc(c.recipients)}" placeholder="lanh-dao@congty.vn, ha-tang@congty.vn"><small class="muted-sub field-help">Nhiều địa chỉ cách nhau dấu phẩy.</small></label>
       <label class="field"><span>Ngày nghỉ lễ</span><textarea id="mrHol" rows="3" placeholder="01/01/2027&#10;08/02/2027">${esc(c.holidays.map(d => d.split('-').reverse().join('/')).join('\n'))}</textarea>
         <small class="muted-sub">Mỗi dòng một ngày, dd/mm/yyyy. Nhập lại mỗi năm; báo cáo gửi vào ngày làm việc đầu tiên không trùng ngày lễ.</small></label>
-      <div class="sp-inline"><span class="muted-sub">${c.updatedBy ? `Sửa lần cuối: ${esc(c.updatedBy)} · ${esc(c.updatedAt)}` : ''}</span><span class="src-spacer"></span>
-        <button class="btn btn-secondary btn-sm" type="button" id="mrWkView">Xem trước bản tin tuần</button>
+      ${setSaveBar('mrSave', 'Lưu', 'mrMsg', `<button class="btn btn-secondary btn-sm" type="button" id="mrWkView">Xem trước bản tin tuần</button>
         <button class="btn btn-secondary btn-sm" type="button" id="mrWkRun">Chạy bản tin tuần</button>
-        <button class="btn btn-secondary btn-sm" type="button" id="mrRun">Chạy ngay</button>
-        <button class="btn btn-primary btn-sm" type="button" id="mrSave">Lưu</button></div>
-      <p class="src-result" id="mrMsg" role="status"></p>
+        <button class="btn btn-secondary btn-sm" type="button" id="mrRun">Chạy ngay</button>`,
+    `<span class="muted-sub">${c.updatedBy ? `Sửa lần cuối: ${esc(c.updatedBy)} · ${esc(c.updatedAt)}` : ''}</span>`)}
       <div id="mrWkPreview"></div>
       <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Tháng</th><th>Người nhận</th><th>Trạng thái</th><th>Gửi lúc</th><th>Lỗi</th></tr></thead>
         <tbody>${rows || uiEmptyRow(5, 'Chưa có lượt gửi nào.')}</tbody></table></div>
@@ -598,30 +628,50 @@ async function renderXcheckRules() {
   mount.innerHTML = uiLoading();
   let out;
   try { out = await api.correlation.rulesGet(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
-  const rows = out.items.map(r => `<li class="xc-rule" data-rule="${esc(r.rule)}">
-      <label class="finding-filter-item"><input type="checkbox" data-on ${r.on ? 'checked' : ''}><span class="mono">${esc(r.rule)}</span></label>
-      <span class="xc-rule-name">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}<span class="muted-sub">${esc(r.groupLabel)}</span></span>
-      <span>${xcLevel(r.level)}</span>
-      <span class="xc-rule-params">${Object.entries(r.params).map(([k, v], _, all) => `<span class="xc-param"><label${all.length > 1 ? '' : ' class="sr-only"'} for="xc-${esc(r.rule)}-${k}">${all.length > 1 ? esc(XC_PARAM_SHORT[k] || k) : `${esc(XC_PARAM[k] || k)} ${esc(r.rule)}`}</label>
-        <input id="xc-${esc(r.rule)}-${k}" class="xc-num" type="number" min="1" max="3650" data-param="${k}" value="${Number(v)}"> ${k === 'pct' ? '%' : 'ngày'}</span>`).join(' ')}</span></li>`).join('');
-  mount.innerHTML = `<ul class="xc-rules">${rows}</ul>
-    <div class="sp-inline"><span class="src-spacer"></span><button class="btn btn-primary btn-sm" type="button" id="xcSave">Lưu</button></div>
-    <p class="src-result" id="xcMsg" role="status"></p>`;
-  $('#xcSave').onclick = async () => {
-    const rules = {};
-    mount.querySelectorAll('[data-rule]').forEach(tr => {
-      const v = { on: tr.querySelector('[data-on]').checked };
-      tr.querySelectorAll('[data-param]').forEach(i => { v[i.dataset.param] = parseInt(i.value, 10); });
-      rules[tr.dataset.rule] = v;
-    });
-    try {
-      await api.correlation.rulesPut({ body: { rules } });
-      uiSetStatus($('#xcMsg'), 'Đã lưu. Áp dụng ở lần đồng bộ tới.', 'ok');
-    } catch (err) { uiSetStatus($('#xcMsg'), err.message, 'error'); }
+  const draw = () => {
+    const row = (r) => `<li class="xc-rule" data-rule="${esc(r.rule)}" data-set-item>
+      <span class="xc-rule-on"><label class="switch"><input type="checkbox" role="switch" data-on data-set-on aria-label="Bật quy tắc ${esc(r.rule)}" ${r.on ? 'checked' : ''}><span class="slider"></span></label><span class="mono">${esc(r.rule)}</span></span>
+      <span class="xc-rule-name">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}</span>
+      <span>${uiTag(INFRA_LEVEL[r.level] || 'Thông tin')}</span>
+      <span class="xc-rule-params">${Object.entries(r.params).map(([k, v], _, all) => `<span class="field xc-param"><label${all.length > 1 ? '' : ' class="sr-only"'} for="xc-${esc(r.rule)}-${k}">${all.length > 1 ? esc(XC_PARAM_SHORT[k] || k) : `${esc(XC_PARAM[k] || k)} ${esc(r.rule)}`}</label>
+        <input id="xc-${esc(r.rule)}-${k}" class="xc-num" type="number" required min="1" max="${k === 'pct' ? 100 : 3650}" step="1" data-param="${k}" data-field="rules.${esc(r.rule)}.${k}" value="${Number(v)}"> ${k === 'pct' ? '%' : 'ngày'}</span>`).join(' ')}</span></li>`;
+    const groups = [...new Set(out.items.map(r => r.groupLabel))];
+    mount.innerHTML = `${setFind('Lọc quy tắc (mã hoặc tên)')}${groups.map(g => {
+      const list = out.items.filter(r => r.groupLabel === g);
+      return `<details class="set-group" data-set-group${window.innerWidth < 640 ? '' : ' open'}><summary>${esc(g)} <span class="muted-sub">${list.filter(r => r.on).length} / ${list.length} đang bật</span></summary>
+        ${setGroupButtons(g)}<ul class="xc-rules">${list.map(row).join('')}</ul></details>`;
+    }).join('')}${setSaveBar('xcSave', 'Lưu quy tắc', 'xcMsg')}`;
+    setListWire(mount);
+    $('#xcSave').onclick = async () => {
+      if (!uiFormValid(mount)) return;
+      const rules = {};
+      mount.querySelectorAll('[data-rule]').forEach(tr => {
+        const v = { on: tr.querySelector('[data-on]').checked };
+        tr.querySelectorAll('[data-param]').forEach(i => { v[i.dataset.param] = Number(i.value); });
+        rules[tr.dataset.rule] = v;
+      });
+      const btn = $('#xcSave');
+      btn.disabled = true;
+      try {
+        out = await api.correlation.rulesPut({ body: { rules } });
+        uiPanelEdits.clear();
+        draw();                                     // the boxes show what the server stored
+        uiPanelMark(mount.closest('[data-guard]'));
+        uiSetStatus('#xcMsg', `Đã lưu ${out.items.length} quy tắc (${out.items.filter(r => r.on).length} đang bật). Áp dụng ở lần đồng bộ tới.`, 'ok');
+        $('#xcSave').focus();
+      } catch (err) { btn.disabled = false; if (!uiFieldError(mount, err)) uiSetStatus('#xcMsg', err.message, 'error'); }
+    };
   };
+  draw();
 }
 
 /* ---------- Cài đặt → Cảnh báo (admin) ---------- */
+const ALERT_GROUPS = [
+  ['Capacity & hạ tầng', ['capacity', 'datastore', 'guestdisk', 'snapshot', 'alarm', 'health', 'storage', 'hardware', 'flex', 'contention']],
+  ['Backup & DR', ['backup', 'dr']],
+  ['Tài sản, tuân thủ & bảo mật', ['asset', 'config', 'lifecycle', 'xcheck', 'endpoint', 'reclaim']],
+  ['Theo dõi ICO', ['anomaly', 'database']],
+];
 async function renderAlertSettings() {
   const mount = $('#alertRulesMount');
   if (!mount) return;
@@ -634,15 +684,21 @@ async function renderAlertSettings() {
   // the conclusion stands above the panel; no channel = said once here, not on every row
   $('#alertVerdict').innerHTML = chans.length ? '' : uiVerdict('bad', '', 'Chưa có cảnh báo nào được gửi: chưa có kênh nhận.', ['Bật “Nhận cảnh báo vận hành” cho ít nhất một kênh Discord, Teams, Slack, Telegram hoặc email.'], 'Trạng thái gửi cảnh báo',
     '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-spend">Khai kênh nhận</button>');
+  const row = (r) => `<tr data-al-row="${esc(r.source)}" data-set-item>
+        <td><b>${esc(r.label)}</b></td>
+        <td><label class="switch"><input type="checkbox" role="switch" data-al-on data-set-on aria-label="Gửi cảnh báo ${esc(r.label)}"${r.enabled ? ' checked' : ''}><span class="slider"></span></label></td>
+        <td><select data-al-level aria-label="Mức tối thiểu ${esc(r.label)}">${cfg.levels.map(l => `<option value="${esc(l.key)}"${l.key === r.minLevel ? ' selected' : ''}>${esc(l.label)}</option>`).join('')}</select></td>
+        ${chans.length ? `<td>${chanBox(r)}</td>` : ''}</tr>`;
+  const known = ALERT_GROUPS.flatMap(g => g[1]);
+  const groups = ALERT_GROUPS.map(([name, keys]) => [name, cfg.rules.filter(r => keys.includes(r.source))])
+    .concat([['Khác', cfg.rules.filter(r => !known.includes(r.source))]]).filter(g => g[1].length);
   mount.innerHTML = `
+    ${setFind('Lọc nguồn cảnh báo')}
     <div class="table-scroll table-full"><table class="data-table alert-rules">
       <caption class="sr-only">Quy tắc gửi cảnh báo vận hành theo nguồn</caption>
       <thead><tr><th>Nguồn</th><th>Gửi cảnh báo</th><th>Gửi từ mức</th>${chans.length ? '<th>Kênh</th>' : ''}</tr></thead>
-      <tbody>${cfg.rules.map(r => `<tr data-al-row="${esc(r.source)}">
-        <td><b>${esc(r.label)}</b></td>
-        <td><label class="switch"><input type="checkbox" role="switch" data-al-on aria-label="Gửi cảnh báo ${esc(r.label)}"${r.enabled ? ' checked' : ''}><span class="slider"></span></label></td>
-        <td><select data-al-level aria-label="Mức tối thiểu ${esc(r.label)}">${cfg.levels.map(l => `<option value="${esc(l.key)}"${l.key === r.minLevel ? ' selected' : ''}>${esc(l.label)}</option>`).join('')}</select></td>
-        ${chans.length ? `<td>${chanBox(r)}</td>` : ''}</tr>`).join('')}</tbody></table></div>
+      ${groups.map(([name, list]) => `<tbody data-set-group><tr class="set-group-row"><th colspan="4" scope="rowgroup"><span>${esc(name)}</span> ${setGroupButtons(name)}</th></tr>
+        ${list.map(row).join('')}</tbody>`).join('')}</table></div>
     ${chans.length ? '<p class="muted-sub">Không chọn kênh nào = gửi tới mọi kênh nhận cảnh báo vận hành.</p>' : ''}
     <p class="muted-sub">Capacity / Backup luôn gửi khi chạm mốc 90\u00a0% (quyết định chung), cộng thêm theo mức chọn ở đây. Mỗi cảnh báo gửi một lần cho đến khi hết, kèm tin “Đã hết”.</p>
     <div class="feature-row">
@@ -653,15 +709,17 @@ async function renderAlertSettings() {
       <label class="field"><span>Bắt đầu</span><input ${UI_TIME_ATTRS} id="alQuietStart" value="${esc(cfg.quiet.start)}"></label>
       <label class="field"><span>Kết thúc</span><input ${UI_TIME_ATTRS} id="alQuietEnd" value="${esc(cfg.quiet.end)}"></label>
     </div>
-    <div class="sp-inline"><span class="muted-sub">${cfg.quiet.activeNow ? 'Đang trong giờ im lặng.' : ''}</span><span class="src-spacer"></span>
-      <button class="btn btn-primary btn-sm" type="button" id="btnAlertSave">Lưu quy tắc</button></div>
-    <p class="src-result" id="alertMsg" role="status"></p>`;
+    ${setSaveBar('btnAlertSave', 'Lưu quy tắc', 'alertMsg', '', `<span class="muted-sub">${cfg.quiet.activeNow ? 'Đang trong giờ im lặng.' : ''}</span>`)}`;
+  setListWire(mount);
+  const chanBtn = $('#alertVerdict [data-nav-link]');
+  if (chanBtn) chanBtn.onclick = () => { window.spOpenGroup = 'channels'; };      // Cài đặt → Chi phí opens and focuses that block
   $('#btnAlertSave').onclick = async () => {
+    if (!uiFormValid(mount)) return;
     const rules = $$('[data-al-row]').map(tr => ({ source: tr.dataset.alRow, enabled: tr.querySelector('[data-al-on]').checked,
       minLevel: tr.querySelector('[data-al-level]').value, channels: $$(`[data-al-chan="${tr.dataset.alRow}"]:checked`).map(c => c.value) }));
     const body = { rules, quiet: { enabled: $('#alQuietOn').checked, start: $('#alQuietStart').value, end: $('#alQuietEnd').value } };
-    try { await api.infra.putAlertRules({ body }); uiSetStatus($('#alertMsg'), 'Đã lưu — áp dụng từ lượt kiểm tra cảnh báo kế tiếp.', 'ok'); }
-    catch (err) { uiSetStatus($('#alertMsg'), err.message, 'error'); }
+    try { await api.infra.putAlertRules({ body }); uiSetStatus($('#alertMsg'), `Đã lưu: ${rules.filter(r => r.enabled).length} / ${rules.length} nguồn gửi cảnh báo. Áp dụng từ lượt kiểm tra kế tiếp.`, 'ok'); }
+    catch (err) { if (!uiFieldError(mount, err)) uiSetStatus($('#alertMsg'), err.message, 'error'); }
   };
 }
 
@@ -684,9 +742,7 @@ async function renderAnomalySettings() {
       <div class="form-grid-aligned">
         ${uiSelectField('anSens', 'Độ nhạy', c.options.map(o => `<option value="${esc(o.key)}"${o.key === c.sensitivity ? ' selected' : ''}>${esc(o.label)}</option>`).join(''))}
       </div>
-      <div class="sp-inline"><span class="muted-sub">${esc(state)}</span><span class="src-spacer"></span>
-        <button class="btn btn-primary btn-sm" type="button" id="anSave">Lưu và quét</button></div>
-      <p class="src-result" id="anMsg" role="status"></p>
+      ${setSaveBar('anSave', 'Lưu và quét', 'anMsg', '', `<span class="muted-sub">${esc(state)}</span>`)}
       <p class="muted-sub">Thử trên ${uiNumber(p.days)} ngày qua: ${uiNumber(p.ready)} / ${uiNumber(p.objects)} đối tượng đủ dữ liệu để so. Tính lúc ${uiDateTime(p.at)}.</p>
       <div class="table-scroll table-scroll-flat"><table class="data-table"><caption class="sr-only">Số cảnh báo thử theo độ nhạy</caption>
         <thead><tr><th>Độ nhạy</th><th class="num">Số cảnh báo</th><th class="num">Mức CẢNH BÁO</th><th>Tăng ít nhất</th></tr></thead><tbody>${rows}</tbody></table></div>

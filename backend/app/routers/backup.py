@@ -1,5 +1,6 @@
 """Backup monitoring API (Veritas NetBackup, read-only)."""
 import logging
+from dataclasses import replace
 import datetime as dt
 from typing import Any, Dict, List, Optional
 
@@ -24,6 +25,7 @@ from ..security import get_current_user, require_admin
 from ..shared import workers
 from ..timeutil import iso_tree, to_iso_utc, to_vn_date
 
+from ..spend.errors import FieldError  # noqa: E402
 from ..backup.service import _keys, build_summary, schedule_rules, scope_rules, thresholds  # noqa: E402
 from ..features import require_feature
 logger = logging.getLogger("vco.routers.backup")
@@ -351,12 +353,14 @@ class ThresholdsIn(BaseModel):
     schedule_mode: Optional[str] = None
     fixed_window_start: Optional[str] = None
     fixed_window_end: Optional[str] = None
+    rpo_by_criticality: Optional[str] = None
 
 
 def _thresholds_out(th: analysis.BackupThresholds) -> Dict[str, Any]:
     vals = vars(th)
     return {"values": vals, "defaults": vars(analysis.BackupThresholds()),
-            "meta": [{"key": k, "label": lbl, "unit": u, "hint": h} for k, lbl, u, h in analysis.THRESHOLD_META]}
+            "meta": [{"key": k, "label": lbl, "unit": u, "hint": h,
+                      **dict(zip(("min", "max"), analysis.THRESHOLD_LIMITS.get(k, ())))} for k, lbl, u, h in analysis.THRESHOLD_META]}
 
 
 @router.get("/thresholds", summary="Đọc ngưỡng cảnh báo backup")
@@ -366,15 +370,20 @@ def get_thresholds(db: Session = Depends(get_db), user: User = Depends(get_curre
 
 @router.put("/thresholds", summary="Lưu ngưỡng cảnh báo backup")
 def put_thresholds(payload: ThresholdsIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
-    for k, v in payload.model_dump(exclude_none=True).items():
-        if isinstance(v, (int, float)) and v < 0:
-            raise HTTPException(400, f"Giá trị {k} không hợp lệ")
-        if k == "schedule_mode" and str(v).strip().lower() not in ("netbackup", "fixed"):
-            raise HTTPException(400, "schedule_mode chỉ nhận 'netbackup' hoặc 'fixed'")
+    data = payload.model_dump(exclude_none=True)
+    for k, v in data.items():
+        if k == "schedule_mode":
+            data[k] = v = v.strip().lower()
+            if v not in ("netbackup", "fixed"):
+                raise FieldError("Nguồn lịch kiểm tra chỉ nhận 'netbackup' hoặc 'fixed'.", k)
         if k in ("fixed_window_start", "fixed_window_end"):
-            v = bschedule.parse_hhmm(v)
-            if not v:
-                raise HTTPException(400, f"{k} phải có dạng HH:MM")
+            data[k] = bschedule.parse_hhmm(v)
+            if not data[k]:
+                raise FieldError("Giờ phải có dạng HH:MM.", k)
+    bad = analysis.check_thresholds(replace(thresholds(db), **data), data)      # the stored values plus what is sent
+    if bad:
+        raise FieldError(bad[1], bad[0])
+    for k, v in data.items():
         key = "backup_" + k
         row = db.query(AppSetting).filter(AppSetting.key == key).first()
         if row:

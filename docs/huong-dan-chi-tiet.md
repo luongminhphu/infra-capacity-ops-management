@@ -2540,6 +2540,11 @@ API: `GET /api/health-score`, `GET /api/health-score/entity?ci=<id cluster>|syst
 
 ### Cảnh báo vận hành (Cài đặt → Cảnh báo, admin)
 
+**Cách dùng chung của các khung Cài đặt:** nút Lưu và thông báo nằm cuối khung (dính đáy khi có thay đổi chưa lưu); giá trị ngoài
+khoảng bị từ chối ngay ở ô và không ghi gì. *Cảnh báo vận hành* và *Quy tắc đối soát* có ô lọc và nút *Bật cả nhóm* / *Tắt cả nhóm*.
+*Ngưỡng backup* chia 4 nhóm, kiểm cả thứ tự mục tiêu ≤ nghiêm trọng; Lưu và *Về mặc định* đều hỏi lại, *Về mặc định* có *Hoàn tác*.
+*Chi phí & nhắc hạn* gập thành 4 mục, có mục lục ở đầu trang.
+
 Mỗi nguồn (Capacity, Backup, Datastore, Snapshot VM, Alarm vCenter, Cảm biến host) có: bật / tắt gửi Discord, **gửi từ mức**
 (VƯỢT NGƯỠNG / CẢNH BÁO trở lên / THEO DÕI trở lên) và **kênh** (để trống = mọi kênh Discord bật "Nhận cảnh báo vận hành" ở
 Cài đặt → Chi phí & nhắc hạn). Mặc định: Datastore và Cảm biến host từ CẢNH BÁO, còn lại VƯỢT NGƯỠNG; Capacity / Backup vẫn gửi

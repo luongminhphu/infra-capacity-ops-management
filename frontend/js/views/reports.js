@@ -163,9 +163,9 @@ function rptVerdictRender() {
   if (!rptArchiveLast) { box.innerHTML = ''; return; }
   const { last, iso } = rptArchiveLast, on = reportArchiveOn(), points = [];
   if (currentUser && currentUser.isAdmin) points.push(iso ? `Gói bằng chứng ISO 27001 (PDF) gần nhất lưu ${uiDateTime(iso.createdAt, 'date')}.` : 'Chưa có PDF bằng chứng ISO 27001 trong Kho báo cáo.');
-  box.innerHTML = on
-    ? uiVerdict('ok', 'Kho báo cáo', last ? `Đang lưu PDF vào Kho báo cáo; bản gần nhất ${uiDateTime(last.createdAt, 'date')}.` : 'Đang lưu PDF vào Kho báo cáo, chưa có bản nào.', points, 'Kết luận báo cáo')
-    : uiVerdict('warn', 'Kho báo cáo', 'PDF xuất ra chưa được lưu vào Kho báo cáo.', ['Bật “Lưu vào Kho báo cáo” ở mục Kho báo cáo bên phải nếu cần giữ bản đúng như lúc xuất làm bằng chứng.', ...points], 'Kết luận báo cáo');
+  const state = !on ? 'PDF xuất ra chưa được lưu vào Kho báo cáo (bật ở mục Kho báo cáo).'
+    : last ? `Đang lưu PDF vào Kho báo cáo, bản gần nhất ${uiDateTime(last.createdAt, 'date')}.` : 'Đang lưu PDF vào Kho báo cáo, chưa có bản nào.';
+  box.innerHTML = `<p class="note-line">${esc([state, ...points].join(' '))}</p>`;
 }
 
 async function renderReportsView() {
@@ -430,6 +430,12 @@ function rptRenderBatch() {
   $$('#viewReports [data-report]').forEach(b => b.classList.toggle('rpt-picked', rptState.picked.has(b.dataset.report)));
   const c = $('#rptBatchCount');
   if (c) c.textContent = `Đã chọn ${rptState.picked.size}`;
+  const run = bar.querySelector('[data-rpt-batch="run"]'), n = rptState.picked.size;
+  if (run) {
+    run.disabled = !n;
+    run.innerHTML = `<i data-lucide="download"></i>${n ? `Xuất ${n} báo cáo đã chọn` : 'Xuất báo cáo đã chọn'}`;
+    refreshIcons();
+  }
 }
 
 async function rptRunBatch() {
@@ -468,7 +474,7 @@ function bindReportsView() {
       const a = bb.dataset.rptBatch;
       if (a === 'toggle') { rptState.batch = !rptState.batch; if (!rptState.batch) rptState.picked.clear(); }
       else if (a === 'clear') rptState.picked.clear();
-      else if (a === 'run') { bb.disabled = true; try { await rptRunBatch(); } finally { bb.disabled = false; } }
+      else if (a === 'run') { bb.disabled = true; try { await rptRunBatch(); } finally { bb.disabled = !rptState.picked.size; } }
       rptRenderBatch();
       return;
     }
