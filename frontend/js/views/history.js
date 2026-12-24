@@ -26,6 +26,7 @@ const historyState = {
 
 /* Also called after sign-in, once the server copy of the preferences is in (app.js). */
 function historyApplyPrefs() {
+  if (typeof scopeApplyPrefs === 'function') scopeApplyPrefs();      // saved vCenter scope, before app.js builds the list
   const m = uiPref('historyMonths');
   if (HISTORY_MONTH_OPTIONS.includes(m)) historyState.months = m;
   const g = uiPref('historyGroup');
@@ -441,7 +442,7 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
   const sub = document.getElementById(`${mountId}Sub`);
   if (sub) {
     const scope = (clusters ? ` · Cluster: ${clusters.join(', ')}` : '') + (hosts ? ` · Host (chỉ áp dụng cho VM thêm/bỏ): ${hosts.join(', ')}` : '');
-    sub.textContent = `${historyState.months} tháng gần nhất${scope} · ${data.pointCount} ngày có snapshot · % tính theo ngưỡng overcommit hiện tại (CPU ${appState.policy.cpuOvercommitMax}x, RAM ${appState.policy.ramOvercommitMax}x).`;
+    sub.textContent = `${historyState.months} tháng gần nhất${scope} · ${data.pointCount} ngày có snapshot · % tính theo ngưỡng overcommit hiện tại (CPU ${uiNumber(appState.policy.cpuOvercommitMax, 2)}x, RAM ${uiNumber(appState.policy.ramOvercommitMax, 2)}x).`;
   }
   if (!data.available) {
     historyEmpty(mountId, data.pointCount === 1

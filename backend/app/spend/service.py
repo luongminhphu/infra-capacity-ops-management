@@ -20,7 +20,7 @@ from ..security import client_ip
 from ..models import AuditLog, User
 from ..timeutil import to_iso_utc
 from . import codes, fiscal, vat
-from .errors import bad as _bad
+from ..shared.errors import bad as _bad
 from .models import (
     BILLING_CYCLES, Contract, DocLink, OpexAsset, OpexAttachment, OpexItem, OpexPeriod, ProposalOpex, QuoteRequest,
     SpendCategory, SpendCostCenter, SpendFile, SpendReminderLog, SpendVatRate, SpendVendor,

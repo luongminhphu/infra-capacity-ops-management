@@ -32,6 +32,7 @@ async function bpLoad() {
 async function renderPlanPage() {
   const ln = uiHashParams().get('line');      // a shared link opens that line (phones: the sheet)
   if (ln) { bpState.line = Number(ln); bpState.deep = true; }
+  bpState.hold = null;
   await bpLoad();
   bpRender();
   bpBind();
@@ -110,6 +111,10 @@ function bpRender() {
   // after a FAD AOP import the rows sit under the file's headings, in file order (sort is stable: worst first within a heading)
   const byFad = bpState.byFad = p.lines.some(l => l.fadGroup);
   if (byFad) flagged.sort((x, y) => (x.l.fadOrder ?? Infinity) - (y.l.fadOrder ?? Infinity));
+  if (bpState.hold) {      // a line just ticked off / on stays where it was until the page is opened again
+    const at = (x) => { const i = bpState.hold.indexOf(x.l.id); return i < 0 ? Infinity : i; };
+    flagged.sort((x, y) => at(x) - at(y));
+  }
   bpState.shown = flagged;       // the rows the export button takes, in screen order
   const anyLv = flagged.some(x => x.level !== 'na');      // no warning anywhere: no level column at all
   const row = ({ l, level, first }) => `<li class="hm-row has-pick${l.included ? '' : ' bp-out'}" role="option" id="bp-opt-${esc(l.id)}" data-bp-line="${esc(l.id)}" aria-selected="${l.id === bpState.line}">
@@ -312,7 +317,7 @@ function bpLineForm(l) {
     <label class="field"><span>Ưu tiên</span><select id="bpPrio">${Object.entries(BP_PRIORITY).map(([k, t]) => uiOption(k, t, v.priority)).join('')}</select></label>
     <label class="field"><span>Đưa vào kế hoạch</span><select id="bpInc">${uiOption('1', 'Có', v.included ? '1' : '0')}${uiOption('0', 'Không', v.included ? '1' : '0')}</select></label>
   </div>
-  <label class="field"><span>Ghi chú / lý do${isNew ? ' (vì sao cần)' : ' (bắt buộc khi bỏ khỏi kế hoạch)'}</span><textarea id="bpNote" maxlength="1000" rows="3">${esc(v.note || '')}</textarea></label>`;
+  <label class="field"><span>Ghi chú / lý do${isNew ? ' (vì sao cần)' : ''}</span><textarea id="bpNote" maxlength="1000" rows="3">${esc(v.note || '')}</textarea></label>`;
 }
 
 function bpFormData(isNew) {
@@ -322,6 +327,13 @@ function bpFormData(isNew) {
     priority: g('#bpPrio'), included: g('#bpInc') === '1', note: g('#bpNote') };
   if (isNew) Object.assign(d, { kind: g('#bpKind'), title: g('#bpTitle'), categoryId: g('#bpCat'), baseNet: g('#bpBase') });
   return d;
+}
+
+/* A line taken out of (or back into) the plan: say the new total, and offer the way back. */
+function bpIncToast(planId, lineId, included, note) {
+  const l = bpState.plan.lines.find(x => x.id === lineId);
+  uiToast(`Đã ${included ? 'đưa lại' : 'bỏ'} “${l.title}” ${included ? 'vào' : 'khỏi'} kế hoạch · tổng mới ${spMoney(bpState.plan.summary.total)}`,
+    { undo: async () => { await bpCall(() => api.spendPlans.updateLine(planId, lineId, { body: note === undefined ? { included: !included } : { included: !included, note } })); } });
 }
 
 /* A line in the right pane (phones: a sheet); the edit form stays a dialog on top. */
@@ -362,8 +374,11 @@ function bpEditLine(l) {
     <button class="btn btn-primary btn-sm" type="button" id="bpSave" data-validate>Lưu</button>`);
   spOnce('#bpSave', async () => {
     try {
-      const r = await api.spendPlans.updateLine(p.id, l.id, { body: bpFormData(isNew) });
+      const body = bpFormData(isNew);
+      bpState.hold = bpState.shown.map(x => x.l.id);
+      const r = await api.spendPlans.updateLine(p.id, l.id, { body });
       bpState.plan = r; $('#spDialog').close(); bpRender(); bpMsg('Đã lưu dòng.', true);
+      if (body.included !== l.included) bpIncToast(p.id, l.id, body.included, l.note || '');
     } catch (err) { spMsg(err.message); }
   });
   spOnce('#bpKeep', () => dcDecisionForm({
@@ -391,6 +406,15 @@ function bpOpenNew() {
       $('#spDialog').close(); bpRender(); bpMsg('Đã thêm đề xuất.', true);
     } catch (err) { spMsg(err.message); }
   });
+}
+
+/* What the approver will see, said before the plan leaves the drafter's hands (it cannot be withdrawn, only returned). */
+function bpSubmitCheck(p) {
+  const unpriced = p.lines.filter(l => BP_DEVICE(l) && !l.amountNet && l.included && !l.appliedCode);
+  const out = p.lines.filter(l => !l.included).length;
+  return `Gửi duyệt kế hoạch FY ${p.fiscalYear}: tổng ${spMoney(p.summary.total)} sau VAT, ${p.summary.count} dòng, ${out} dòng bị loại. `
+    + (unpriced.length ? `${unpriced.length} dòng chưa có giá dự toán (0 đ): ${unpriced.slice(0, 3).map(l => l.title).join('; ')}${unpriced.length > 3 ? '…' : ''}. ` : '')
+    + 'Sau khi gửi, chỉ người duyệt trả lại được. Vẫn gửi?';
 }
 
 function bpBind() {
@@ -445,9 +469,9 @@ function bpBind() {
         try { await api.spendPlans.deletePlan(p.id); bpState.planId = null; await renderPlanPage(); } catch (err) { bpMsg(err.message); }
         return;
       }
-      const confirmText = { approve: 'Duyệt kế hoạch này? Bản đã duyệt trước đó của cùng năm (nếu có) sẽ được thay thế.',
+      const confirmText = { submit: cmd === 'submit' && bpSubmitCheck(p), approve: 'Duyệt kế hoạch này? Bản đã duyệt trước đó của cùng năm (nếu có) sẽ được thay thế.',
         apply: 'Tạo Opex “Dự kiến” / Capex “Nháp” cho các đề xuất mới đang được đưa vào? Đề xuất Opex cần có nhà cung cấp.' }[cmd];
-      if (confirmText && !(await uiConfirm(confirmText, { okLabel: 'Tiếp tục' }))) return;
+      if (confirmText && !(await uiConfirm(confirmText, cmd === 'submit' ? { okLabel: 'Gửi duyệt', danger: false } : { okLabel: 'Tiếp tục' }))) return;
       let body = { rowVersion: p.rowVersion };
       if (cmd === 'return') {
         const reason = await uiPrompt('Lý do trả lại (người lập sẽ thấy trong nhật ký):');
@@ -481,7 +505,8 @@ function bpBind() {
     const inc = e.target.closest('[data-bp-inc]');
     if (inc) {
       const l = p.lines.find(x => x.id === Number(inc.dataset.bpInc));
-      await bpCall(() => api.spendPlans.updateLine(p.id, l.id, { body: { included: inc.checked } }));
+      bpState.hold = bpState.shown.map(x => x.l.id);
+      if (await bpCall(() => api.spendPlans.updateLine(p.id, l.id, { body: { included: inc.checked } }))) bpIncToast(p.id, l.id, inc.checked);
     }
   });
   mount.addEventListener('keydown', (e) => {

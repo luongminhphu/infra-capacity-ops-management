@@ -51,7 +51,7 @@ function cpxRender() {
       <span class="hm-lv lv-${esc((CPX_STATUS[p.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(p.name)}</span>
       <span class="sp-li-r"><b>${spMoney(p.amountGross)}</b>${esc((CPX_STATUS[p.status] || ['', p.statusLabel])[1])}</span>
-      <span class="sp-li-m">${esc(p.code)} · FY ${esc(p.fiscalYear)} · go-live ${spDate(p.goLiveDate)} · ${esc(p.itemCount)} hạng mục${p.ownerName ? ` · ${esc(p.ownerName)}` : ''}${p.opexCount ? ` · ${esc(p.opexCount)} khoản Opex ${spMoney(p.opexGross)}` : ''}</span>
+      <span class="sp-li-m">${esc(p.code)} · FY ${esc(p.fiscalYear)} · go-live ${spDate(p.goLiveDate)}</span>
       ${p.step ? `<span class="sp-li-s">${spStepLine(p.step)}</span>` : ''}</li>`).join('');
   $('#spendMount').innerHTML = `
     <div class="kpi-strip-wrap">${uiKpiStrip([

@@ -20,7 +20,7 @@ const retOff = (it) => (it.key === 'snapshots_full' ? 'Không thưa' : 'Không d
 function retRowHtml(it) {
   const last = it.lastPurgeAt ? `${esc(uiDateTime(it.lastPurgeAt, 'short'))}${it.lastPurgeCount ? `<span class="muted-sub">xoá ${uiNumber(it.lastPurgeCount)} dòng</span>` : ''}${it.lastPurgeMore ? '<span class="muted-sub">còn dữ liệu, lượt sau dọn tiếp</span>' : ''}` : UI_DASH;
   return `<tr data-ret="${esc(it.key)}">
-    <td><b>${esc(it.label)}</b>${it.isoNote ? ` ${uiTag(it.isoNote)}` : ''}${it.note ? `<span class="muted-sub">${esc(it.note)}</span>` : ''}</td>
+    <td><b>${esc(it.label)}</b>${it.isoNote ? ` <span title="${esc(it.isoNote)}">${uiTag('ISO: ≥ 12 tháng')}</span>` : ''}${it.note ? `<span class="muted-sub">${esc(it.note)}</span>` : ''}</td>
     <td class="num" data-label="Số dòng">${uiNumber(it.rows)}</td><td class="num" data-label="Dung lượng">${uiBytes(it.sizeBytes)}</td>
     <td data-label="Cũ nhất">${esc(it.oldest ? uiDateTime(it.oldest, 'date') : UI_DASH)}</td>
     <td class="num" data-label="Giữ"><input id="ret-${esc(it.key)}" class="ret-num" aria-label="Giữ ${esc(it.label)} (${esc(it.unit)})" type="number" inputmode="numeric" min="${it.min}" max="${it.max}" step="1" value="${it.value}" data-ret-input
@@ -39,11 +39,10 @@ function retRender() {
   mount.innerHTML = `<p class="muted-sub">Quá hạn thì ICO tự xoá, mỗi ngày một lần. Biến môi trường (SNAPSHOT_RETENTION_MONTHS …) chỉ là giá trị mặc định; giá trị đặt ở đây thắng.
       Dữ liệu đã xoá không khôi phục được. Tổng dung lượng cơ sở dữ liệu: <b>${uiBytes(d.databaseBytes)}</b>.</p>
     ${retAlertsHtml(retState.alerts)}
-    <div class="panel-toolbar ret-toolbar">
-      <button class="btn btn-primary btn-sm" type="button" id="retSave" disabled>Lưu thay đổi</button>
-      <button class="btn btn-secondary btn-sm" type="button" id="retRun"><i data-lucide="trash-2"></i>Dọn ngay</button>
-      <span class="src-result" id="retMsg" role="status"></span></div>
-    ${groups}`;
+    <div id="retTables" data-guard>${groups}
+      <div class="sp-inline set-save"><button class="btn btn-secondary btn-sm" type="button" id="retRun"><i data-lucide="trash-2"></i>Dọn ngay</button>
+        <span class="src-spacer"></span><span class="src-result" id="retMsg" role="status"></span>
+        <button class="btn btn-primary btn-sm" type="button" id="retSave" disabled>Lưu thay đổi</button></div></div>`;
   refreshIcons();
   mount.oninput = (e) => { if (e.target.matches('[data-ret-input]')) retChanged(e.target); };
   $('#retSave').onclick = retSave;
@@ -74,16 +73,16 @@ function retAlertsHtml(a) {
   const fields = RET_ALERT_FIELDS.map(([k, label]) => `<label class="field"><span>${esc(label)}</span>
       <input id="retAl-${k}" type="number" inputmode="decimal" min="0" step="any" data-al="${k}" value="${st[k] === null ? '' : st[k]}"
         ${k === 'volumeGb' ? `placeholder="${a.envVolumeGb ? `${esc(String(a.envVolumeGb))} (DB_VOLUME_GB)` : 'GiB'}"` : ''}></label>`).join('');
-  return `<div class="sp-h">Cảnh báo dung lượng CSDL</div>
+  return `<div data-guard><div class="sp-h">Cảnh báo dung lượng CSDL</div>
     ${a.measuredAt ? kpis : uiNote('Chưa có số đo. ICO đo một lần mỗi ngày trên PostgreSQL.')}
     ${a.history.length >= 2 ? '<div class="infra-chart"><canvas id="retDbChart" aria-label="Dung lượng CSDL 90 ngày"></canvas></div>' : ''}
     ${tables}
     <div class="sp-h">Cảnh báo đang mở</div>${items}
     <div class="sp-h">Ngưỡng cảnh báo</div>
     <div class="form-grid-aligned ret-alert-form" id="retAlertForm">${fields}</div>
-    <div class="panel-toolbar ret-toolbar"><button class="btn btn-primary btn-sm" type="button" id="retAlertSave" disabled>Lưu ngưỡng</button>
-      <span class="src-result" id="retAlertMsg" role="status"></span></div>
-    <p class="muted-sub">Dung lượng file chỉ giảm sau VACUUM FULL / pg_repack chạy tay (xem hướng dẫn). Ô dung lượng volume để trống thì theo biến môi trường.</p>`;
+    <p class="muted-sub">Dung lượng file chỉ giảm sau VACUUM FULL / pg_repack chạy tay (xem hướng dẫn). Ô dung lượng volume để trống thì theo biến môi trường.</p>
+    <div class="sp-inline set-save"><span class="src-spacer"></span><span class="src-result" id="retAlertMsg" role="status"></span>
+      <button class="btn btn-primary btn-sm" type="button" id="retAlertSave" disabled>Lưu ngưỡng</button></div></div>`;
 }
 
 function retDrawChart(a) {
@@ -140,9 +139,7 @@ function retChanged(input) {
 
 async function retSave() {
   const dirty = retDirty(), msg = '#retMsg';
-  if (dirty.some(i => !Number.isInteger(Number(i.value)) || i.value === '' || Number(i.value) < retItem(i).min || Number(i.value) > retItem(i).max)) {
-    uiSetStatus(msg, 'Có giá trị ngoài khoảng cho phép.', 'error'); return;
-  }
+  if (!uiFormValid($('#retTables'))) return;
   const values = {};
   dirty.forEach(i => { values[retItem(i).key] = Number(i.value); });
   const send = (confirm) => api.retention.updateRetention({ body: { values, confirm } });
