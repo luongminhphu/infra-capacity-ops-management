@@ -238,10 +238,8 @@ function enOmeArea(o) {
   // name the failed part, not the roll-up "Trạng thái OME …" that only repeats the pill
   const parts = (o.reasons || []).filter(r => !/^Trạng thái OME/.test(r)), why = parts.length ? parts : o.reasons || [];
   const text = why.slice(0, 2).map(r => r.replace(/\.$/, '')).join('; ') + (why.length > 2 ? ` và ${fmtInt(why.length - 2)} lỗi khác` : '');
-  return { key: 'ome', lv: enLv(o.level), tag: 'chưa rõ', text: esc(text || [o.model, o.powerText].filter(Boolean).join(' · ') || 'Có trong Dell OME'), body: enOmeHtml(o),
+  return { key: 'ome', lv: enLv(o.level), tag: 'chưa rõ', text: `${esc(text || [o.model, o.powerText].filter(Boolean).join(' · ') || 'Có trong Dell OME')} ${hwWarrantyPill(o.warranty)}`, body: enOmeHtml(o),
     action: why.length ? enNavA('home', 'source=hardware', 'Việc phần cứng trong Inbox') : '' };
-  return o ? { key: 'ome', lv: enLv(o.level), tag: 'chưa rõ', text: `${esc((o.reasons || [])[0] || [o.model, o.powerText].filter(Boolean).join(' · ') || 'Có trong Dell OME')} ${hwWarrantyPill(o.warranty)}`, body: enOmeHtml(o) }
-    : { key: 'ome', tag: 'chưa có dữ liệu', text: 'Không có dữ liệu Dell OME cho máy này' };
 }
 
 /* VM table of a host / datastore card: one summary sentence, the table inside; IP next to the name (rule 9). */
