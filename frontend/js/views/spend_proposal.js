@@ -246,7 +246,7 @@ async function ppOpenDetail(code, note, focus) {
   const attr = { gen: `data-pp-gen="${ppState.ai.enabled ? 1 : 0}"`, contract: 'id="ppCreateContract"' }[key] || `data-pp-cmd="${key}"`;
   const gens = draft && spCan('editor') ? [...(ppState.ai.enabled ? [['1', p.file ? 'Soạn lại bằng AI' : 'Soạn bằng AI']] : []),
     ['0', p.file ? 'Soạn lại file (chỉ dữ liệu)' : 'Soạn file (chỉ dữ liệu)']] : [];
-  const genBtn = ([g, text]) => ({ ...btn(`data-pp-gen="${g}"`, text), after: g === '0' ? uiInfo('Chỉ điền các trường dữ liệu và bảng chi phí vào mẫu .docx, không nhờ AI viết nội dung. Bạn tự chỉnh phần lời văn trong file.', 'Soạn file chỉ dữ liệu') : '' });
+  const genBtn = ([g, text]) => ({ ...spBtn(`data-pp-gen="${g}"`, text), after: g === '0' ? uiInfo('Chỉ điền các trường dữ liệu và bảng chi phí vào mẫu .docx, không nhờ AI viết nội dung. Bạn tự chỉnh phần lời văn trong file.', 'Soạn file chỉ dữ liệu') : '' });
   const actions = spActionsHtml({
     primary: head.primary ? spBtn(attr, head.primary, 'btn-primary') : '',
     state: head.state,
