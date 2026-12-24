@@ -56,6 +56,7 @@ function renderBomView() {
         <p class="panel-sub">Tải file BOM thô (Dell, Cisco CCW, HPE hoặc bảng kê thường), kiểm tra bản xem trước rồi xuất Excel chuẩn có công thức tổng.</p></div></div>
       <div class="settings-form bom-form">
         ${uiDropzone('bomFile', 'Chọn file BOM .xlsx / .pdf', 'File chỉ đọc để xem trước, không lưu trên máy chủ.', '.xlsx,.pdf', 'sp-span2', d ? d.fileName : '')}
+        <p class="criteria-status sp-span2" id="bomMsg" role="status"></p>
         ${field('bomName', 'Tên dự án', p.name, 'maxlength="120"')}
         ${field('bomCustomer', 'Khách hàng', p.customer, 'maxlength="120"')}
         <label class="field"><span>Tiền tệ</span><select id="bomCur"><option value="USD"${cur === 'USD' ? ' selected' : ''}>USD</option><option value="VND"${cur === 'VND' ? ' selected' : ''}>VND</option></select></label>
@@ -65,7 +66,6 @@ function renderBomView() {
       </div>
       <label class="finding-filter-item"><input type="checkbox" id="bomHide" ${p.hideEmpty ? 'checked' : ''}><span>Ẩn dòng giá 0 của hãng${uiInfo('Trong file xuất, ẩn các dòng “No …”, “NONE”, “Factory Integrated” có giá 0.', 'Ẩn dòng giá 0')}</span></label>
       <div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" id="bomExport" ${d ? '' : 'disabled'}><i data-lucide="download"></i>Xuất Excel</button>${d ? '' : '<span class="field-help">Chọn file BOM để bật xuất Excel.</span>'}</div>
-      <p class="criteria-status" id="bomMsg" role="status"></p>
     </section>
     ${body}`;
   refreshIcons();

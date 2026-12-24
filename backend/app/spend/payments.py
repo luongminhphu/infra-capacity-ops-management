@@ -3,7 +3,7 @@ import datetime as dt
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 
 from fastapi import HTTPException, Request
-from sqlalchemy import exists
+from sqlalchemy import exists, func
 from sqlalchemy.orm import Session, aliased
 
 from ..models import User
@@ -76,6 +76,14 @@ def schedule_overs(db: Session, rows: Iterable[Contract]) -> Dict[int, int]:
     money = execution.by_contract(db, [c.id for c in rows])
     budget = execution.budgets(db, {c.opex_id for c in rows if c.opex_id}, {c.capex_project_id for c in rows if c.capex_project_id})
     return {c.id: schedule_over(c.value_amount or budget.get(budget_key(c)), money[c.id]["scheduled"]) for c in rows}
+
+
+def overdue_by_contract(db: Session, ids: List[int]) -> Dict[int, Tuple[int, int]]:
+    """{contract id: (instalments past due and unpaid, their total)}; same rule as `tone` (due_date < today)."""
+    rows = db.query(ContractPayment.contract_id, func.count(ContractPayment.id), func.sum(ContractPayment.amount)).filter(
+        ContractPayment.contract_id.in_(ids), ContractPayment.status != "paid", ContractPayment.due_date < fiscal.today_vn()
+    ).group_by(ContractPayment.contract_id)
+    return {cid: (n, int(total or 0)) for cid, n, total in rows}
 
 
 def reached(contract_status: str, payment_statuses: Iterable[str]) -> bool:

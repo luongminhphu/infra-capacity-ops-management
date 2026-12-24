@@ -24,8 +24,8 @@ const CPX_MOVES = {
 async function cpxLoad() {
   const f = cpxState.filter, qs = new URLSearchParams();
   Object.entries(f).forEach(([k, v]) => { if (v && k !== 'status') qs.set(k, v); });
-  try { cpxState.all = await api.spendCapex.listProjects({ query: qs }); cpxState.error = null; }
-  catch (err) { cpxState.error = err.message; cpxState.all = []; }
+  try { cpxState.all = await api.spendCapex.listProjects({ query: qs }); cpxState.error = null; cpxState.loadedAt = Date.now(); }
+  catch (err) { cpxState.error = err.message; if (!cpxState.all) return; }      // the last good list stays on screen
   cpxState.list = cpxState.all.filter(p => cpxIn(f.status, p));
 }
 
@@ -43,9 +43,9 @@ async function cpxShow() {
 }
 
 function cpxRender() {
+  if (cpxState.error && !cpxState.all) { $('#spendMount').innerHTML = `<div class="panel">${uiError(cpxState.error)}</div>`; return; }
   const m = spState.meta, f = cpxState.filter, list = cpxState.list || [], all = cpxState.all || [];
   const total = list.reduce((s, p) => s + p.amountGross, 0), opex = list.reduce((s, p) => s + p.opexGross, 0);
-  const drafts = list.filter(p => p.status === 'draft').length;
   const filterLabels = [f.status !== CPX_DEFAULT.status && CPX_VIEWS.find(([k]) => k === f.status)[1], f.fy && `FY ${f.fy}`, f.q && `“${f.q}”`, f.step && `Bước: ${cpxState.stepLabel || f.step}`].filter(Boolean);
   const rows = list.map(p => `<li class="sp-li" role="option" id="cpx-opt-${esc(p.code)}" data-cpx-code="${esc(p.code)}" aria-selected="${p.code === cpxState.selected}">
       <span class="hm-lv lv-${esc((CPX_STATUS[p.status] || ['na'])[0])}" aria-hidden="true"></span>
@@ -54,12 +54,7 @@ function cpxRender() {
       <span class="sp-li-m">${esc(p.code)} · FY ${esc(p.fiscalYear)} · go-live ${spDate(p.goLiveDate)}</span>
       ${p.step ? `<span class="sp-li-s">${spStepLine(p.step)}</span>` : ''}</li>`).join('');
   $('#spendMount').innerHTML = `
-    <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: 'Tổng giá trị Capex (sau VAT)', tip: 'Capex là chi phí đầu tư mua sắm thiết bị, phần mềm một lần. Tổng các dự án theo bộ lọc, đã gồm VAT.', valueHtml: spMoney(total), sub: `${list.length} dự án theo bộ lọc` },
-      { label: 'Opex gia hạn phát sinh', tip: 'Khi dự án Capex được duyệt, hệ thống tạo khoản Opex gia hạn (bảo hành, license) cho từng hạng mục có số năm bảo hành. Số này là tổng các kỳ đã tạo.', valueHtml: spMoney(opex), sub: 'Tổng các kỳ gia hạn đã sinh từ các dự án này' },
-      { label: 'Dự án chờ duyệt', tip: 'Dự án ở trạng thái Nháp. Khoản Opex gia hạn chỉ được tạo sau khi người có quyền Duyệt duyệt dự án.', valueHtml: `<span class="${drafts ? 'tone-warn' : ''}">${drafts}</span>`, sub: 'Nháp chưa sinh Opex — cần quyền Duyệt' },
-      { label: 'Năm tài chính hiện tại', tip: 'FY (năm tài chính) là kỳ ngân sách 12 tháng; ngày bắt đầu đặt ở Cài đặt.', value: String(m.currentFiscalYear), sub: `Bắt đầu tháng ${m.settings.fiscalStartMonth}` },
-    ])}</div>
+    ${cpxVerdict(all, list, total, opex, f)}
     <h2 class="sr-only">Dự án Capex</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách dự án Capex">
       <div class="hm-list">
@@ -70,7 +65,7 @@ function cpxRender() {
             <div class="sp-filters sp-filters-pop">
               <label class="field"><span>Năm tài chính</span><select data-cpx-filter="fy">${uiOption('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => uiOption(y, `FY ${y}`, f.fy)).join('')}</select></label>
             </div></details>${uiXlsxButton('data-cpx-xlsx')}`)}
-        ${cpxState.error ? `${uiError(cpxState.error)}` : ''}
+        ${cpxState.error ? uiError(spStale(cpxState.error, cpxState.loadedAt)) : ''}
         ${rows ? `<ul class="hm-rows" id="cpxList" role="listbox" tabindex="0" aria-label="Dự án Capex">${rows}</ul>
           <div class="hm-hint"><span>${list.length} dự án</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>`
           : filterLabels.length || all.length ? spFilteredEmpty('dự án', filterLabels.length ? filterLabels : [CPX_VIEWS[0][1]])
@@ -80,6 +75,14 @@ function cpxRender() {
       <div class="hm-detail sp-detail" id="cpxDetail" aria-live="polite" aria-labelledby="spPaneTitle">${rows ? uiNote('Đang mở…') : uiEmpty('Chọn một dự án ở danh sách bên trái.')}</div>
     </section>`;
   refreshIcons();
+}
+
+/* Waiting for approval first. Narrowed by year / search the answer is not about the whole register, so never "AN TOÀN". */
+function cpxVerdict(all, list, total, opex, f) {
+  const narrowed = f.fy || f.q || f.step, drafts = all.filter(p => p.status === 'draft');
+  const meta = `${list.length} dự án · ${uiMoney(total, 'VND', 3)} sau VAT · Opex gia hạn ${uiMoney(opex, 'VND', 3)} · FY ${spState.meta.currentFiscalYear}`;
+  if (drafts.length) return uiVerdict('warn', meta, `${drafts.length} dự án Capex chờ duyệt: ${drafts[0].name}.`, [], 'Kết luận Capex');
+  return uiVerdict(narrowed ? 'info' : 'ok', meta, narrowed ? 'Không có dự án chờ duyệt trong phần đang lọc.' : 'Không có dự án chờ duyệt.', [], 'Kết luận Capex');
 }
 
 const cpxApply = async () => { spFilterSave('capex', cpxState.filter, CPX_DEFAULT); await cpxLoad(); await cpxShow(); };
@@ -147,8 +150,7 @@ async function cpxOpenDetail(code, focus) {
   let p;
   try { await spLoadMeta(); p = await api.spendCapex.getProject(code); }
   catch (err) {
-    const pane = $('#cpxDetail');
-    if (pane && uiWide()) pane.innerHTML = uiError(err.message); else uiAlert(err.message);
+    spOpenFailed('#cpxDetail', err);
     return;
   }
   spRecent('capex', p.code, p.name);

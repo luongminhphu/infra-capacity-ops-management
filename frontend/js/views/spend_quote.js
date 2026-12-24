@@ -280,15 +280,25 @@ function qtRenderList() {
         <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-qt-prices><i data-lucide="search"></i>Tra cứu đơn giá</button>${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-qt-new><i data-lucide="plus"></i>Tạo gói báo giá</button>' : ''}</div>
       </div>
       ${qtState.error ? `${uiError(qtState.error)}` : ''}
+      ${qtState.error ? '' : uiVerdict(...qtVerdict(list))}
       ${list.length ? uiKpiStrip([
         { label: 'Gói đang mở', value: uiNumber(list.filter(r => r.status !== 'closed').length) },
         { label: 'Đang so sánh', value: uiNumber(list.filter(r => r.status === 'comparing').length), sub: 'Chờ chấm điểm NCC' },
         { label: 'Đã chọn NCC', value: uiNumber(list.filter(r => r.status === 'selected').length) },
       ]) : ''}
-      ${groups ? `<ul class="hm-rows" id="qtList" role="listbox" tabindex="0" aria-label="Gói báo giá, nhóm theo trạng thái">${groups}</ul>` : uiEmpty(spCan('editor') ? 'Chưa có gói báo giá. Bấm “Tạo gói báo giá”.' : 'Chưa có gói báo giá.')}
+      ${groups ? `<ul class="hm-rows" id="qtList" role="listbox" tabindex="0" aria-label="Gói báo giá, nhóm theo trạng thái">${groups}</ul>` : qtState.error ? '' : uiEmpty(spCan('editor') ? 'Chưa có gói báo giá. Bấm “Tạo gói báo giá”.' : 'Chưa có gói báo giá.')}
       <p class="hm-hint"><span>${list.length} gói</span>${list.length ? '<span><kbd>J</kbd> <kbd>K</kbd> chuyển · <kbd>Enter</kbd> mở</span>' : ''}</p>
     </section>`;
   refreshIcons();
+}
+
+/* The package waiting longest for a vendor choice leads. */
+function qtVerdict(list) {
+  const wait = list.filter(r => r.status === 'comparing'), short = list.filter(r => r.status !== 'closed' && r.quotations < r.minQuotes);
+  const meta = `${list.length} gói báo giá`, label = 'Kết luận báo giá';
+  if (short.length) return ['warn', meta, `${short.length} gói chưa đủ báo giá: ${short[0].title} (${short[0].quotations}/${short[0].minQuotes}).`, wait.length ? [`${wait.length} gói đang so sánh, chờ chọn NCC.`] : [], label];
+  if (wait.length) return ['warn', meta, `${wait.length} gói chờ chọn NCC: ${wait[0].title}.`, [], label];
+  return list.length ? ['ok', meta, 'Không có gói nào chờ báo giá hay chờ chọn NCC.', [], label] : ['info', meta, 'Chưa có gói báo giá.', [], label];
 }
 
 function qtBind() {
@@ -415,7 +425,7 @@ function qtTabQuotes(d) {
     const pdf = q.file && /\.pdf$/i.test(q.file.name);
     return `<div class="qt-card">
       <div class="qt-card-head"><b>${esc(q.vendorLabel)}</b>${q.vendorHasShortName ? '' : ' <span class="muted-sub sr-inline">chưa có tên viết tắt</span>'}
-        ${uiTag(QT_STATE[q.state] || q.stateLabel)}</div>
+        ${uiTag(!q.file && q.state === 'pending' ? 'Chưa có file' : QT_STATE[q.state] || q.stateLabel)}</div>
       <dl class="sp-dl">
         <div class="sp-dl-item"><dt>Trước VAT (cộng dòng)</dt><dd>${spMoney(q.subtotalVnd)}</dd></div>
         <div class="sp-dl-item"><dt>Tổng NCC ghi</dt><dd>${spMoney(q.totalVnd)}${qtVatLabel(q) ? ` <span class="muted-sub sr-inline">${esc(qtVatLabel(q))}</span>` : ''}</dd></div>

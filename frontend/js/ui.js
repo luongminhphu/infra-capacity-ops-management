@@ -1914,6 +1914,7 @@ document.addEventListener('input', (e) => {
   const t = /** @type {HTMLInputElement} */ (e.target);
   if (!uiIsMoney(t)) return;
   if (!(e instanceof InputEvent)) delete t.dataset.sepAt;      // filled by a paste or a button, not typed
+  if (t.dataset.sepAt && t.value.length <= Number(t.dataset.sepAt)) delete t.dataset.sepAt;   // the content was replaced (select all + type)
   if (t.dataset.sepAt || t.validity.customError) t.setCustomValidity(uiMoneyTail(t) ? '' : UI_MONEY_WHOLE);
 });
 document.addEventListener('focusout', (e) => {
