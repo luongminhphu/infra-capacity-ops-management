@@ -1,2 +1,2 @@
 # LOG
-Chưa có vòng nào (RC đã gộp vào HISTORY.md).
+Chưa có vòng nào (LT đã gộp vào HISTORY.md).

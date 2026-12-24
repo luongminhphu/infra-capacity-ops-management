@@ -1115,7 +1115,7 @@ _KIND_SEED = (
     ("FW", "Firewall", "SEC", "network", "firewall,fw"),
     ("SR", "Server", "SYS", "server", "server,may chu"),
     ("ST", "Storage", "SYS", "storage", "storage,luu tru,san,nas"),
-    ("AP", "Access Point", "NET", "network", "access point,ap,wifi,ap wifi"),
+    ("AP", "Access Point", "NET", "network", "access point,ap,wap,wifi,ap wifi"),
     ("WC", "Wireless Controller", "NET", "network", "wireless controller,wlc"),
     ("AC", "Access Control", "SEC", "other", "access control,kiem soat ra vao"),
 )

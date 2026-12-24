@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## LT — Lọc thiết bị theo site khi đặt vào tủ (24/12/2026)
+**M** *Đặt thiết bị vào tủ rack* chỉ liệt kê thiết bị thuộc đúng site của tủ đang chọn, mọi site như nhau; không có thiết bị Văn phòng và WiFi.
+**QĐ** khớp theo `siteCode` hai phía, không đoán theo tên; tủ chưa gắn site thì hiện mọi site; thiết bị chưa khai địa điểm được đếm, tích mới hiện; Văn phòng = nhóm `office`, WiFi = loại `AP` (loại gợi ý chỉ tính cho nhóm mạng, vì "AP" trong tên máy chủ là application), số bị loại ghi dưới ô chọn; "chưa có tủ" lấy từ `rackId` của sổ vì payload tủ bị cắt theo site đang lọc; không chọn sẵn thiết bị, máy không còn trong danh sách phải chọn lại. Gate 1 bỏ qua (một hàm giao diện), Gate 2 đạt có góp ý.
+**Mở** (1) số "chưa đặt vào tủ", file mẫu nhập vị trí và Kiểm kê tủ vẫn gồm Văn phòng / WiFi: làm khi chủ sản phẩm muốn loại ở mọi nơi; (2) từ khoá `wap` chỉ có sẵn khi danh mục loại thiết bị chưa từng lưu, danh mục đã lưu thì admin tự thêm.
+
 ## RC — Dọn code thừa, gom code lặp, tăng tốc (24/12/2026)
 **M** Bỏ code không còn ai gọi, một bản cho mỗi helper bị chép lại, bớt thời gian xử lý ở chỗ đo được là chậm; màn hình, số liệu, API giữ nguyên (so 496 phản hồi GET gồm Excel / PDF, 98 trang và hộp thoại với main).
 **QĐ** `GC_GEN0_THRESHOLD` 50.000 cho app và tiến trình con PDF (`shared/workers.tune_gc`; `0` = mặc định Python); `FastJSON` chỉ bọc ở lớp route, hàm gọi nội bộ vẫn trả dict, test so byte với `jsonable_encoder`; `latest_runs` nhớ theo transaction, SAVEPOINT không xoá; `storage_units` parse một lần khi đọc catalog; `match_kind` so chuỗi con có đệm. Helper mới: `iso_z`, `security.client_ip`, `inbox.changed`, `service.commit_or_409`, `contract_by_code`, `excel_style.text_cell`, `demo_vms`, `uiOption`, `uiDate`, `uiFileDataUrl`.
