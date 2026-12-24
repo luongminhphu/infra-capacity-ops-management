@@ -7,8 +7,9 @@
 
 const homeRows = () => (matchMedia('(max-width:1023px)').matches ? 5 : 20);   // rows per level group before "Xem thêm"
 const HOME_EVENTS = 5;           // related events shown before "Xem thêm"
+/* pin = row order kept after assigning, until the list changes; linked = the domain filter came from a link */
 const homeState = { show: 'open', view: 'open', level: '', entry: '', source: '', data: null, brief: null, bound: false, prefsLoaded: false, more: {}, picked: new Set(),
-  selected: '', assignees: null, bulkPeople: null, pin: null, linked: false };      // pin = row order kept after assigning, until the list changes      // linked = the domain filter came from a link
+  selected: '', assignees: null, bulkPeople: null, pin: null, linked: false };
 const agState = { days: 120, kind: '', data: null, bound: false };
 const HOME_LEVEL_TONE = { crit: 'crit', bad: 'bad', warn: 'warn', task: 'na', info: 'na' };
 const HOME_LEVEL_TEXT = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', task: 'Chờ xử lý', info: 'Thông tin' };
@@ -403,7 +404,7 @@ async function homeAckMany(keys, action) {
 
 /* Give items to people ([[key, username | null]], one call each). The rows stay put and keep the focus; the toast
    hands them back to who had them. */
-async function homeAssign(pairs, undoing) {
+async function homeAssign(pairs, { undoing = false, bulk = false } = {}) {
   if (!homeState.pin) homeState.pin = new Map(homeVisibleItems().map((i, n) => [i.key, n]));
   const was = [], failed = [];
   let who = '', title = '';
@@ -417,14 +418,14 @@ async function homeAssign(pairs, undoing) {
     } catch (err) { failed.push(err.message); }
   }
   homeInboxInvalidate();
-  if (pairs.length > 1) { homeState.picked.clear(); homeState.bulkPeople = null; }
+  if (bulk) { homeState.picked.clear(); homeState.bulkPeople = null; }
   homeRender();
   $($('#homeMount .hm-split.hm-open') ? '#homeDetail [data-home-ack]' : '#homeMount .hm-rows')?.focus({ preventScroll: true });
   const miss = failed.length ? ` ${fmtInt(failed.length)} việc chưa giao được: ${failed[0]}` : '';
   if (!was.length) { uiToast(miss.trim() || 'Việc này không còn trong danh sách.'); return; }
   if (undoing) { uiToast(`Đã trả lại người xử lý cũ.${miss}`); return; }
   const what = pairs.length > 1 ? `${fmtInt(was.length)} việc` : title;
-  uiToast(`${who ? `Đã giao cho ${who}` : 'Đã bỏ giao'}: ${what}.${miss}`, { undo: () => homeAssign(was, true) });
+  uiToast(`${who ? `Đã giao cho ${who}` : 'Đã bỏ giao'}: ${what}.${miss}`, { undo: () => homeAssign(was, { undoing: true }) });
 }
 
 /* The one count of open items, shared by the menu badges, the "Cần xử lý" tab and the domain filter: per menu
@@ -541,7 +542,7 @@ function homeBind() {
     let b;
     if (t('[data-home-refresh]')) { homeState.pin = null; return renderHomeView(true); }
     if ((b = t('[data-home-take]'))) { b.disabled = true; return homeAssign([[b.dataset.key, currentUser.username]]); }
-    if ((b = t('[data-home-take-bulk]'))) { b.disabled = true; return homeAssign([...homeState.picked].slice(0, HOME_BULK_MAX).map(k => [k, currentUser.username])); }
+    if ((b = t('[data-home-take-bulk]'))) { b.disabled = true; return homeAssign([...homeState.picked].slice(0, HOME_BULK_MAX).map(k => [k, currentUser.username]), { bulk: true }); }
     if (t('[data-home-bulk-people]')) {
       try { homeState.bulkPeople = await api.home.inboxAssignees({ query: { key: [...homeState.picked][0] } }); homeRender(); $('[data-home-bulk-assign]')?.focus(); }
       catch (err) { uiToast(err.message); }
@@ -598,7 +599,7 @@ function homeBind() {
     if (lv) { homeState.pin = null; homeState.level = lv.value; homeRender(); return $('[data-home-level-sel]').focus(); }      // the redraw replaced the select under the keyboard
     if (dm) { homeState.pin = null; [homeState.entry, homeState.source] = dm.value.split('|'); homeState.linked = false; homeRender(); return $('[data-home-domain-sel]').focus(); }
     const bulk = e.target.closest('[data-home-bulk-assign]');
-    if (bulk) { if (!bulk.value) return; bulk.disabled = true; return homeAssign([...homeState.picked].slice(0, HOME_BULK_MAX).map(k => [k, bulk.value])); }
+    if (bulk) { if (!bulk.value) return; bulk.disabled = true; return homeAssign([...homeState.picked].slice(0, HOME_BULK_MAX).map(k => [k, bulk.value]), { bulk: true }); }
     const s = e.target.closest('[data-home-assign]');
     if (s) { s.disabled = true; return homeAssign([[homeState.selected, s.value || null]]); }
   });
