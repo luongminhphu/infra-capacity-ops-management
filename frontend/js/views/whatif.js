@@ -77,7 +77,7 @@ function buildInsight(clusterName, before, after) {
   else if (worstAfter.cls === 'crit') msg += 'sau thay đổi sẽ VƯỢT NGƯỠNG năng lực — cần bổ sung tài nguyên trước khi triển khai.';
   else if (worstAfter.cls === 'bad') msg += 'sau thay đổi bước vào vùng CẢNH BÁO — nên có kế hoạch mở rộng trong ngắn hạn.';
   else if (worstAfter.cls === 'warn') msg += 'sau thay đổi ở mức THEO DÕI (từ 80 % ngưỡng), cần giám sát sát.';
-  else msg += 'sau thay đổi vẫn AN TOÀN với biên năng lực còn dư.';
+  else msg += 'sau thay đổi vẫn AN TOÀN với số host đang tính; để biết khi mất thêm một host, chạy kịch bản “Mất 1 host”.';
   if (after.cpuPct - before.cpuPct > 15) msg += ' CPU tăng đáng kể, là yếu tố cần ưu tiên theo dõi.';
   if (after.ramPct - before.ramPct > 15) msg += ' RAM tăng đáng kể, là yếu tố cần ưu tiên theo dõi.';
   return msg;

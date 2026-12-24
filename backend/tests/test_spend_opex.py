@@ -167,6 +167,9 @@ def test_update_optimistic_lock_and_audit(app_, editor):
 def test_commands_renew_once_stop_confirm(app_, editor):
     approver = _login(app_, "approver1")
     item = editor.post("/api/spend/opex", json=_opex()).json()
+    for k in ("amountNet", "vatPct"):           # an emptied box never renews at the old price
+        r = editor.post(f"/api/spend/opex/{item['code']}/renew", json={"amountNet": 130_000_000, k: ""})
+        assert r.status_code == 400 and k in r.text
     new = editor.post(f"/api/spend/opex/{item['code']}/renew", json={"amountNet": 130_000_000}).json()
     assert new["startDate"] == "2027-01-01" and new["endDate"] == "2027-12-31" and new["fiscalYear"] == 2027
     assert new["code"] == "OPX-2027-0001" and new["renewedFromCode"] == item["code"] and new["origin"] == "renewal"

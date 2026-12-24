@@ -10,6 +10,7 @@ from ..shared.schema import in_check as _in
 LEVELS = ("warn", "bad", "crit")
 TRANSITIONS = ("open", "worse", "better", "clear")
 STATUSES = ("open", "acked", "resolved")
+STATUS_LABELS = {"open": "Đang mở", "acked": "Đã nhận", "resolved": "Đã đóng"}
 
 
 class OpsIncident(Base):

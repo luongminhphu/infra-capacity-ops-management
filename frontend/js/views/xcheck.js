@@ -388,7 +388,7 @@ async function ipLookup() {
   const out = $('#ipOut');
   const form = $('#ipForm'), v = $('#ipIn').value.trim();
   $('#ipIn').setCustomValidity(!v || ipInputOk(v) ? '' : 'Nhập IPv4 như 10.1.2.3 hoặc dải từ /22 đến /32.');
-  if (!uiFormValid(form)) return;
+  if (!uiFormValid(form)) { out.innerHTML = ''; return; }      // never the previous IP's answer under an error
   uiSetHashParams({ ip: v });
   out.innerHTML = uiLoading();
   try {

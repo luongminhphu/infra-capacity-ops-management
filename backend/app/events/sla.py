@@ -11,10 +11,11 @@ from collections import defaultdict
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from fastapi import HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..timeutil import VN_TZ, add_months, to_iso_utc, to_vn_date
-from .models import MaintWindow, OpsIncident
+from .models import MaintWindow, OpsEvent, OpsIncident
 
 TARGETS = {1: 99.9, 2: 99.5, 3: 99.0, 4: 98.0}        # % per month by system criticality
 Interval = Tuple[dt.datetime, dt.datetime]
@@ -344,14 +345,28 @@ def _rows(d: Dict[str, Any], start: dt.datetime, end: dt.datetime) -> List[Dict[
     return rows
 
 
+def recorded_since(db: Session) -> Optional[dt.datetime]:
+    """First event / incident ICO ever recorded (None = none yet): before it, "no downtime" is not evidence."""
+    firsts = db.query(func.min(OpsEvent.at)).scalar(), db.query(func.min(OpsIncident.opened_at)).scalar()
+    return min((x for x in firsts if x), default=None)
+
+
+def _no_record(since: Optional[dt.datetime], end: dt.datetime) -> bool:
+    """[.., end) is wholly before the first record; the running month always counts."""
+    return end <= min(since or dt.datetime.max, month_range(None)[1])
+
+
 def report(db: Session, month: Optional[str] = None, system_ids: Optional[List[int]] = None,
            related: Optional[Dict[int, Set[int]]] = None) -> Dict[str, Any]:
     """Availability of every active system (or `system_ids`) over a month. related: owners/profile.related_cis already read."""
     label, start, end = month_range(month)
+    since = recorded_since(db)
+    no_data = _no_record(since, end)
     d = _load(db, start, end, system_ids, related)
-    rows = _rows(d, start, end)
+    rows = [] if no_data else _rows(d, start, end)
     breach = [r for r in rows if r["availability"] < r["target"]]
     return {"month": label, "start": to_iso_utc(start), "end": to_iso_utc(end), "targets": TARGETS, "items": rows,
+            "noData": no_data, "recordedFrom": to_iso_utc(since) if since and start < since < end else None, "noRecord": since is None,
             "summary": {"systems": len(rows), "breach": len(breach), "worst": rows[0] if rows else None,
                         "outside": _open_outside(db, d["rel"]) if system_ids is None else None}}
 
@@ -378,8 +393,8 @@ def on_target_by_month(db: Session, months: List[str]) -> List[Optional[float]]:
     """% of systems meeting their target, per month (KPI 12 tháng): the data is read once for the whole span."""
     ranges = [month_range(m) for m in months]
     d = _load(db, ranges[0][1], ranges[-1][2], None)
-    out = []
+    since, out = recorded_since(db), []
     for _label, start, end in ranges:
-        rows = _rows(d, start, end)
+        rows = [] if _no_record(since, end) else _rows(d, start, end)
         out.append(round(sum(1 for r in rows if r["availability"] >= r["target"]) * 100 / len(rows), 1) if rows else None)
     return out

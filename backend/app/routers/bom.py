@@ -1,7 +1,6 @@
 """Quản lý thông tin → Chuẩn hoá BOM: upload a raw vendor BOM (Dell configurator, Cisco CCW, HPE,
 generic Excel) → preview grouped by category with a per-configuration summary → professional Excel.
 Stateless: nothing is stored; the browser sends the (possibly edited) preview back for the export."""
-import datetime as dt
 import io
 import re
 from typing import Any, Dict, List
@@ -15,6 +14,7 @@ from ..features import require_feature
 from ..models import User
 from ..security import get_current_user
 from ..shared import filetype as files
+from ..downloads import stamp
 
 router = APIRouter(prefix="/api/bom", tags=["bom"], dependencies=[Depends(require_feature("bom"))])
 MAX_UPLOAD = 15 * 1024 * 1024
@@ -114,6 +114,6 @@ def export(request: Request, data: Dict[str, Any] = Body(...), user: User = Depe
         raise HTTPException(400, "Không có dòng hàng nào để xuất.")
     content = excel_bom.build_bom_xlsx({"project": project, "configs": configs})
     slug = re.sub(r"[^A-Za-z0-9]+", "_", bom.norm_text(project["name"] or "bom")).strip("_")[:40] or "bom"
-    name = f"BOM_{slug}_{dt.date.today():%Y%m%d}.xlsx"
+    name = f"BOM_{slug}_{stamp()}.xlsx"
     return StreamingResponse(io.BytesIO(content), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "private, no-store"})

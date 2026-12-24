@@ -135,6 +135,15 @@ def priced(demo):  # noqa: F811
     return demo
 
 
+def test_cuts_without_a_price_are_counted_not_dropped_in_silence(priced):
+    full = reclaim.report(priced)
+    cuts = sum(1 for r in full["items"] if r["kind"].startswith("rightsize"))
+    priced.query(UnitPrice).filter(UnitPrice.item.in_(["vcpu", "ram_gb"])).delete()
+    priced.commit()
+    bare = reclaim.report(priced)
+    assert cuts and full["unpricedCuts"] == 0 and bare["unpricedCuts"] == cuts and len(bare["items"]) == len(full["items"]) - cuts
+
+
 def test_page_and_reclaim_give_the_same_money(priced):
     rep, rc = advice.report(priced), reclaim.report(priced)
     plans = {r["name"]: r["plan"] for r in rep["vms"] + rep["others"] if r["plan"]}

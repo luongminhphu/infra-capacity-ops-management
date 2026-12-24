@@ -256,12 +256,13 @@ function rcKindOrder(d, noPrice) {
 }
 function rcVerdict(d, noPrice) {
   const priceLink = '<a href="#/owners/showback" data-nav-link="systems-showback">Nhập đơn giá ở Chi phí theo hệ thống</a> (quyền Chi phí admin)';
-  if (!d.total.count) return uiVerdict('ok', `Đơn giá năm ${d.year}`, 'Không có đề xuất dọn rác.', [], 'Kết luận dọn rác', d.pricesMissing ? priceLink : '');
+  const held = d.unpricedCuts ? [`${fmtInt(d.unpricedCuts)} đề xuất giảm vCPU / RAM chưa hiện trong danh sách vì chưa có đơn giá.`] : [];
+  if (!d.total.count) return uiVerdict(held.length ? 'info' : 'ok', `Đơn giá năm ${d.year}`, held.length ? 'Chưa có đề xuất nào tính được tiền.' : 'Không có đề xuất dọn rác.', held, 'Kết luận dọn rác', d.pricesMissing || held.length ? priceLink : '');
   const [top, g] = rcKindOrder(d, noPrice)[0];
   const money = noPrice ? `chưa có đơn giá showback năm ${d.year} nên chưa tính được tiền` : `tiết kiệm được ${sbMoney(d.total.saving)} mỗi tháng`;
   return uiVerdict('warn', `Đơn giá năm ${d.year}`, `${fmtInt(d.total.count)} đề xuất dọn rác, ${money}.`,
-    [`Nhóm lớn nhất: ${g.label} (${fmtInt(g.count)} đề xuất${noPrice || !g.saving ? '' : `, ${sbMoney(g.saving)} mỗi tháng`}).`, `Làm trước: ${RC_NEXT[top] || 'xác nhận với owner.'}`],
-    'Kết luận dọn rác', d.pricesMissing ? priceLink : '');
+    [...held, `Nhóm lớn nhất: ${g.label} (${fmtInt(g.count)} đề xuất${noPrice || !g.saving ? '' : `, ${sbMoney(g.saving)} mỗi tháng`}).`, `Làm trước: ${RC_NEXT[top] || 'xác nhận với owner.'}`],
+    'Kết luận dọn rác', d.pricesMissing || held.length ? priceLink : '');
 }
 const rcState = { kind: '', q: '', data: null, sel: new Set(), scanning: false, scanMsg: '', scanKind: '' };
 function rcPaintScan() {

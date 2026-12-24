@@ -215,7 +215,7 @@ def fill_eta(used: Optional[float], total: Optional[float], hwm_pct: Optional[fl
         for lim, k_d, k_date in ((hwm, "daysToHwm", "dateHwm"), (total, "daysToFull", "dateFull")):
             d = max(0.0, (lim - used) / per_day)
             if d <= FILL_HORIZON_DAYS:
-                out[k_d], out[k_date] = round(d), to_vn_date(now + dt.timedelta(days=d)).isoformat()
+                out[k_d], out[k_date] = max(round(d), int(d > 0)), to_vn_date(now + dt.timedelta(days=d)).isoformat()
         if out["daysToFull"] is None:
             out["note"] = "Không đầy trong 3 năm"
     return out
@@ -521,7 +521,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
         if s["status"] in ("crit", "warn"):
             fl = s["fill"]
             dtf = (f"; dự kiến chạm ngưỡng dừng ghi sau ~{max(1, fl['daysToHwm'])} ngày ({'/'.join(reversed(fl['dateHwm'].split('-')))}"
-                   f"{', ước tính từ catalog' if fl['source'] == 'catalog' else ''})") if fl["daysToHwm"] is not None else ""
+                   f"{', ước tính từ catalog' if fl['source'] == 'catalog' else ''})") if fl["daysToHwm"] else ""      # 0 = already there: levelReason says so
             what = "đang DOWN" if s["state"] == "DOWN" else f"đã dùng {_fmt(s['usedPct'], 0)}% — {s['levelReason']}"
             findings.append({"key": f"{s['nbuKey']}|{s['name']}", **_finding("critical" if s["status"] == "crit" else "warning", "Storage", s["name"],
                                      f"Disk pool {s['name']} {what}",

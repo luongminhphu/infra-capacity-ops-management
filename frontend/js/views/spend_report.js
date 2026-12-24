@@ -353,7 +353,7 @@ function srBodyHtml() {
           status: overLines.length ? { cls: 'warn', text: UI_LEVELS.warn[1] } : null,
           tip: 'Tổng các đợt thanh toán đã khai trong hợp đồng (gồm cả hợp đồng chưa ký) của các khoản Opex / dự án Capex thuộc năm tài chính đã lọc.' },
         { label: 'Đã thanh toán', valueHtml: srShort(x.paid), sub: `${x.note && x.level !== 'na' && x.level !== 'warn' ? `${x.note} · ` : ''}trên ngân sách ${srShort(x.budget)} của các khoản này`,
-          status: x.level === 'na' ? null : (lv => ({ cls: lv, text: UI_LEVELS[lv][1] }))(x.level === 'warn' ? 'ok' : x.level),   // a schedule over budget belongs to the schedule cell
+          status: ['bad', 'crit'].includes(x.level) ? { cls: x.level, text: UI_LEVELS[x.level][1] } : null,   // within budget says nothing about overdue instalments; a schedule over budget belongs to the schedule cell
           tip: 'Tiền đã trả cho các khoản thuộc năm tài chính đã lọc (phân theo phần năm của khoản), so với ngân sách đầy đủ của các khoản đó — hợp đồng gắn cả dự án Capex, không theo từng hạng mục.' },
       ] : []),
     ])}

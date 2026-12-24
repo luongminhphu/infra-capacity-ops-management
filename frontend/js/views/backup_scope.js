@@ -122,10 +122,14 @@ function bkScopeRerender() {
   const qEl = el.querySelector('[data-sc-q]');
   const hadFocus = qEl && document.activeElement === qEl;
   const pos = hadFocus ? qEl.selectionStart : 0;
+  // the box / caret / button the keyboard is on, found again after the redraw
+  const on = el.contains(document.activeElement) && [...document.activeElement.attributes].find(a => /^data-(sc-|bk-action)/.test(a.name));
+  const back = on && `[${on.name}="${CSS.escape(on.value)}"]${on.name === 'data-sc-mode' ? ':checked' : ''}`;
   el.innerHTML = bkScopeEditorHtml();
   el.querySelectorAll('input[data-tri="some"]').forEach(i => { i.indeterminate = true; });
   refreshIcons();
   if (hadFocus) { const n = el.querySelector('[data-sc-q]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch { /* ignore */ } } }
+  else if (back) el.querySelector(back)?.focus({ preventScroll: true });
 }
 
 function bkScopeSetMany(keys, on) {
