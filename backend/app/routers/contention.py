@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..contention import advice, service
 from ..database import get_db
+from ..downloads import attachment
 from ..models import User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user
@@ -16,6 +17,18 @@ router = APIRouter(prefix="/api/contention", tags=["contention"])
 @router.get("", summary="Hiệu suất VM: số đo nghẽn, nguyên nhân và đề xuất")
 def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return FastJSON(advice.report(db, osc))
+
+
+@router.get("/plan.pdf", summary="Tải PDF kế hoạch tối ưu VM")
+def plan_pdf(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..report_vm_plan import build_pdf
+    return attachment(build_pdf(advice.plan_report(db, osc), user.display_name or user.username), "ICO_Ke_hoach_toi_uu_VM.pdf")
+
+
+@router.get("/plan.xlsx", summary="Tải Excel kế hoạch tối ưu VM")
+def plan_xlsx(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..excel_vm_plan import build_xlsx
+    return attachment(build_xlsx(advice.plan_report(db, osc)), "ICO_Ke_hoach_toi_uu_VM.xlsx")
 
 
 @router.get("/summary", summary="Số VM và host đang nghẽn, mức chung")

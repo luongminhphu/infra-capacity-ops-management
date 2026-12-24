@@ -207,15 +207,15 @@ function enImpactArea(d, kind, skip, target) {
     : { key: 'impact', tag: 'chưa có dữ liệu', text: esc(`${enCap(kind)} chưa có trong sổ CI`) };
 }
 
-function enContentionArea(ct, off, offText) {
+function enContentionArea(ct, off, offText, plan) {
   const figures = ct && ct.readyPct !== undefined ? [['CPU ready', ct.readyPct, 2], ['co-stop', ct.costopPct, 2]] : [];
   const text = ct ? [...figures.filter(f => f[1] !== null && f[1] !== undefined).map(([l, v, n]) => `${l} ${ctnN(v, n)}\u00a0%`), `độ trễ disk ${ctnN(ct.latencyMs)} ms`].join(' · ') : '';
   const lv = enLv(ct && ct.level);
   return { key: 'contention', lv, tag: off ? 'không áp dụng' : 'chưa có dữ liệu',
     text: ct ? (lv && lv !== 'ok' && (ct.reasons || []).length ? esc([ct.reasons.join('; '), ctnCauses(ct)].filter(Boolean).join('. Nguyên nhân: ')) : esc([text, ctnCauses(ct), ct.cut && ct.cut.text].filter(Boolean).join(' · ')))
       + uiInfo('CPU ready: thời gian vCPU chờ được cấp CPU thật. Co-stop: chờ giữa các vCPU của cùng máy. Balloon và swap: host lấy lại RAM của VM.', 'Số đo nghẽn')
-      : esc(off ? offText : 'Chưa có số đo'),
-    action: enNavBtn('cap-contention', 'Hiệu suất VM'), body: enContentionHtml(ct) };
+      : esc([off ? offText : 'Chưa có số đo', plan && plan.steps.length ? plan.steps[0].text : ''].filter(Boolean).join(' · ')),
+    action: enNavBtn('cap-contention', 'Hiệu suất VM'), body: enContentionHtml(ct, plan) };
 }
 
 /* "Cấu hình" of a VM / host: compliance findings (VM only; a host shows them under Capacity) and the baseline rules. */
@@ -427,7 +427,7 @@ function enVmAreas(d) {
     action: enNavA('infra-endpoint', `q=${encodeURIComponent(d.name)}`, 'Bảo vệ endpoint'), body: epVmHtml(s) });
   }
 
-  out.push(enContentionArea(d.contention, !d.contention && !d.config.isPoweredOn, 'VM đang tắt'));
+  out.push(enContentionArea(d.contention, !d.contention && !d.config.isPoweredOn, 'VM đang tắt', d.plan));
 
   if ('zabbix' in d) {           // the key is there only when Zabbix is configured and the VM is in the CI registry; null = no matching host
     const z = d.zabbix, ram = z && z.memory && z.memory.usedPct !== null && z.memory.usedPct !== undefined ? ` · RAM dùng ${uiNumber(z.memory.usedPct, 1)} %` : '';

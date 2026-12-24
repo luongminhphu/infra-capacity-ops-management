@@ -205,7 +205,7 @@ def test_two_vms_of_one_name_are_not_mixed(demo):
     assert _keys(got["causes"]) == [("host_cpu", "possible")] and got["cut"] is None and got["groups"] == ["slow"]
     # co-stop asks for the cut of the VM: the proposals of the two must not reach it either
     held = advice.diagnose_vms(demo, {("vc1", "twin"): {**row, "costopPct": 4.0, "vcpu": 16}}, {}, vms, {})
-    assert held["vms"][("vc1", "twin")]["cut"] is None and ("vc1", "twin") not in held["cuts"]
+    assert held["vms"][("vc1", "twin")]["cut"] is None and held["picked"] == [] and held["ram"] == {}
 
 
 def test_page_survives_two_vms_of_one_name(demo):

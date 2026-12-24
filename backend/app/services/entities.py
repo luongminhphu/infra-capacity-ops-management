@@ -502,7 +502,10 @@ def vm_card(db: Session, user: User, name: str, vcenter: str = "") -> Dict[str, 
                              v.get("datastore"))
     out["agents"] = _vm_agents(db, ci)
     out["cfgFindings"] = baseline.for_entity(db, "vm", v["vm"], v.get("vcenterKey") or "")
-    out["contention"] = advice.for_vm(db, v, vms, (out.get("zabbix") or {}).get("memory"))
+    mem = (out.get("zabbix") or {}).get("memory")
+    out["contention"] = advice.for_vm(db, v, vms, mem)
+    twin = sum(x["vm"] == v["vm"] and x.get("vcenterKey") == v.get("vcenterKey") for x in vms) > 1
+    out["plan"] = None if twin else advice.plan_for_vm(db, v, (out["contention"] or {}).get("causes") or [], mem)
     if ci is not None and get_settings().itsm():
         from ..itsm.link import vm_requests
         out["itsm"] = vm_requests(db, ci.id, out["config"])

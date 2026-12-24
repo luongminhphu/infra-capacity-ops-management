@@ -8,7 +8,7 @@ The half-hours a VM is found off count as measured at no load, so one that is sw
 without any load at all (off all day, or its hours of work never read) says nothing and is left out.
 All three are read from the table, so a round without counters changes nothing; None = never measured (Proxmox, Nutanix, import)."""
 import datetime as dt
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ from ..shared.bulk import insert_rows
 from ..shared.text import percentile
 from ..timeutil import VN_TZ, to_vn_date
 from ..vcenter.perf import vm_key
+from . import hold
 from .models import VmCpuDay
 
 WINDOW_DAYS = 30
@@ -46,16 +47,18 @@ def figures(days: List[Tuple[int, float]]) -> Dict[str, Any]:
     return {"cpuBusyPct": percentile(busy, 90), "cpuPeakPct": max(busy), "cpuDays": sum(1 for s, _ in days if s.bit_count() >= MIN_SLOTS)}
 
 
-def update(db: Session, vcenter_key: str, vm_rows: List[Dict[str, Any]], loads: Loads, now: dt.datetime) -> None:
+def update(db: Session, vcenter_key: str, vm_rows: List[Dict[str, Any]], loads: Loads, now: dt.datetime,
+           held: Optional[Dict[str, int]] = None) -> None:
     """Merge the loads just read and set the figures on every VM row. Reading the same hour twice changes nothing (max of max).
-    A VM whose vCPU count changed starts again: its old percentages are of another size. Caller commits."""
+    A VM whose vCPU count changed starts again: its old percentages are of another size.
+    held: what holds a VM back now (hold.now_held), marked on its latest day. Sets heldDays, the marks of the last hold.DAYS days. Caller commits."""
     T = VmCpuDay
     since = to_vn_date(now) - dt.timedelta(days=WINDOW_DAYS - 1)
     db.query(T).filter(T.vcenter_key == vcenter_key, T.day < since).delete(synchronize_session=False)
-    stored: Dict[str, Dict[dt.date, Tuple[int, int, int, float, int]]] = {}
-    for rid, key, day, vcpu, slots, busy, hot in (db.query(T.id, T.vm_key, T.day, T.vcpu, T.slots, T.busy_pct, T.hot_slots)
-                                                  .filter(T.vcenter_key == vcenter_key, T.day >= since)):
-        stored.setdefault(key, {})[day] = (rid, vcpu, slots, busy, hot or 0)
+    stored: Dict[str, Dict[dt.date, Tuple[int, int, int, float, int, int]]] = {}
+    for rid, key, day, vcpu, slots, busy, hot, mark in (db.query(T.id, T.vm_key, T.day, T.vcpu, T.slots, T.busy_pct, T.hot_slots, T.held)
+                                                        .filter(T.vcenter_key == vcenter_key, T.day >= since)):
+        stored.setdefault(key, {})[day] = (rid, vcpu, slots, busy, hot or 0, mark or 0)
     new, changed, stale, seen = [], [], [], set()
     for v in vm_rows:
         key, vcpu = vm_key(v), int(v.get("vcpu") or 0)
@@ -71,19 +74,22 @@ def update(db: Session, vcenter_key: str, vm_rows: List[Dict[str, Any]], loads: 
         load = loads.get(key, {})
         if any(r[1] > 0 for r in days.values()) and not v.get("isPoweredOn", True) and v.get("powerOffDays"):
             load = off_slots(v["powerOffDays"], now)
-        for day, (slots, busy, hot) in load.items():
+        last = max(load, default=None)
+        for day, (slots, busy, hot, *mark) in load.items():           # mark: a demo VM brings its own past
             if day < since:
                 continue
             old = days.get(day)
-            days[day] = got = (old[0] | slots, max(old[1], busy), old[2] | hot) if old else (slots, busy, hot)
+            mark = (mark[0] if mark else 0) | ((held or {}).get(key, 0) if day == last else 0)
+            days[day] = got = (old[0] | slots, max(old[1], busy), old[2] | hot, old[3] | mark) if old else (slots, busy, hot, mark)
             if got == old:
                 continue
-            row = {"slots": got[0], "busy_pct": got[1], "hot_slots": got[2]}
+            row = {"slots": got[0], "busy_pct": got[1], "hot_slots": got[2], "held": got[3] or None}
             if day in have:
                 changed.append({"id": have[day][0], **row})
             else:
                 new.append({"vcenter_key": vcenter_key, "vm_key": key, "day": day, "vcpu": vcpu, **row})
         v.update(figures([d[:2] for d in days.values()]))
+        v["heldDays"] = [d[3] for day, d in days.items() if d[3] and day > to_vn_date(now) - dt.timedelta(days=hold.DAYS)]
         if resized and not days:                         # measured again from here, not "never measured"
             v["cpuDays"] = 0
     for part in chunks(stale):

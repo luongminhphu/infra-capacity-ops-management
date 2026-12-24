@@ -57,11 +57,13 @@ def _cpu(c: Dict[str, Any], out) -> None:
         out("cpu_limit", False, f"VM đặt CPU limit {vn_num(limit, 0)} MHz, vCenter không trả số đo mức bị giữ lại",
             "Gỡ CPU limit nếu không có lý do giữ.")
     cut = c.get("cut")
-    split = costop >= R.COSTOP[0] and vcpu >= RIGHT_CPU_MIN_VCPU and (cut or cpu_days is None or cpu_days < RIGHT_CPU_MIN_DAYS)
+    hold = vm.get("cpuHold")
+    split = costop >= R.COSTOP[0] and vcpu >= RIGHT_CPU_MIN_VCPU and (cut or hold or cpu_days is None or cpu_days < RIGHT_CPU_MIN_DAYS)
     if split:
         out("too_many_vcpu", bool(cut), f"Co-stop {vn_num(costop, 1)} % với {vcpu} vCPU"
-            + (f"; lúc bận nhất dùng {vn_num(vm['cpuBusyPct'], 0)} %" if cut else f"; mới đo CPU {cpu_days or 0} / {RIGHT_CPU_MIN_DAYS} ngày"),
-            f"Giảm {vcpu} → {cut} vCPU, cần tắt VM." if cut else "Chờ đủ ngày đo CPU rồi mới quyết định giảm vCPU.",
+            + (f"; lúc bận nhất dùng {vn_num(vm['cpuBusyPct'], 0)} %" if cut else f"; số đo CPU chưa dùng được: {hold}" if hold else f"; mới đo CPU {cpu_days or 0} / {RIGHT_CPU_MIN_DAYS} ngày"),
+            f"Giảm {vcpu} → {cut} vCPU, cần tắt VM." if cut else "Xử lý nguyên nhân đó trước, đo lại rồi mới giảm vCPU." if hold else
+            "Chờ đủ ngày đo CPU rồi mới quyết định giảm vCPU.",
             link=RECLAIM if cut else None)
     real = max(0.0, ready - (held or 0.0))
     if real >= R.READY[0] or (costop >= R.COSTOP[0] and not split):

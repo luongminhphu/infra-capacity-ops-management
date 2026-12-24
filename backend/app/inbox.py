@@ -29,7 +29,7 @@ LEVELS = ("crit", "bad", "warn", "task", "info")
 LEVEL_RANK = {k: i for i, k in enumerate(LEVELS)}
 LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "task": "Chờ xử lý", "info": "Thông tin"}
 SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh mục → Tài chính): home cards follow it
-    "capacity": "Capacity", "runway": "Capacity sắp chạm ngưỡng", "contention": "Hiệu suất VM", "anomaly": "Bất thường",
+    "capacity": "Capacity", "runway": "Capacity sắp chạm ngưỡng", "contention": "Hiệu suất VM", "anomaly": "Bất thường", "reclaim": "Dọn rác hệ thống",
     "datastore": "Datastore", "guestdisk": "Ổ đĩa trong HĐH", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint", "agents": "Tuân thủ agent",
     "hardware": "Máy chủ", "backup": "Backup", "flex": "Flex Appliance", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
@@ -621,6 +621,15 @@ def contention_items(db: Session) -> List[Dict[str, Any]]:
     return out
 
 
+def reclaim_items(db: Session) -> List[Dict[str, Any]]:
+    """VMs that got worse after their vCPU / RAM was cut (showback/cut_effect.py)."""
+    from .showback import cut_effect
+    return [item("reclaim", "bad", _key("rcw", r["id"]), f"VM {r['vm']}: xấu đi sau khi giảm {'vCPU' if r['kind'] == 'rightsize' else 'RAM'}", r["text"],
+                 page="systems-reclaim", page_label="Xem Đã dọn", ci={"type": "vm", "name": r["vm"], "vc": r["vcenterKey"]},
+                 facts=_facts(_fact("IP", r["ip"]), _fact("Hệ thống", r["system"]), _fact("Đã đổi", r["evidence"]), _fact("vCenter", r["vcenterKey"])),
+                 links=_entity_link("vm", r["vm"], r["vcenterKey"])) for r in cut_effect.worse(db, dt.datetime.utcnow())]
+
+
 def dr_items(db: Session) -> List[Dict[str, Any]]:
     """G9d: VCSA health / backup problems, and systems of criticality 1–2 without an immutable backup copy or a recent drill."""
     from .dr import service as dr
@@ -1031,7 +1040,7 @@ PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
     ("alarm", alarm_items, False), ("health", health_items, False), ("storage", storage_items, False), ("asset", asset_items, True),
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),
     ("review", review_items, True), ("hardware", hardware_items, False), ("flex", flex_items, False), ("config", config_items, False),
-    ("lifecycle", lifecycle_items, False), ("lifecycle", credential_items, True), ("contention", contention_items, False), ("anomaly", anomaly_items, False),
+    ("lifecycle", lifecycle_items, False), ("lifecycle", credential_items, True), ("contention", contention_items, False), ("anomaly", anomaly_items, False), ("reclaim", reclaim_items, False),
     ("storage_blob", blob_items, False), ("database", database_items, False),
     ("dr", dr_items, False), ("xcheck", xcheck_items, False), ("endpoint", endpoint_items, False),
     ("agents", agent_items, False),

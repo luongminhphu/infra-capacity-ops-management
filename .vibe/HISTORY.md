@@ -5,6 +5,11 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
+## VP-2 — Vì sao VM chậm, trang Hiệu suất VM (#413, 24/12/2026)
+**M** Mở một VM là biết chậm vì đâu và cần làm gì; *Nghẽn tài nguyên* thành *Hiệu suất VM* với nhóm Đang chậm / Thiếu / Thừa. PR 2/3.
+**QĐ** `contention/diagnose.py` thuần, 10 nguyên nhân, None = chưa đo được (không phải 0); `advice.report` cho trang, `for_vm` cho thẻ, `service.report` giữ nguyên cho Inbox / điểm / ISO; 5 counter tính mức giữ lời gọi 50 × 5 (vCenter chặn > 256 series), counter phụ + LUN đi lượt riêng, dừng ở 60 % ngân sách để lượt CPU còn phần; hai VM trùng tên trong một vCenter thì không chẩn đoán, không 500; `hot_since` chỉ đặt khi thấy chuyển ok → nghẽn; ngưỡng rớt gói 0,1 % và kernel 2 ms là của ICO; tên toàn cục JS không trùng giữa các file (có test).
+**Mở** (1) `build_compliance_findings` gọi với danh sách host rỗng, `vm_metrics` đọc cả disk khi chỉ cần RAM, vài nhóm nút `hm-views` viết tay: làm khi đụng module đó; (2) VM chỉ chạy 1 giờ mỗi đêm có thể đo thiếu với chu kỳ 60 phút: xét khi có số đo thật; (3) chưa thử trên vCenter thật.
+
 ## VP-1 — Giảm vCPU theo CPU đo 30 ngày (#412, 24/12/2026)
 **M** Đề xuất giảm vCPU dựa trên CPU đo nhiều ngày thay cho một lần đọc quickStats với giả định 2 GHz / vCPU. PR 1/3 của "Tối ưu hiệu suất VM gắn với Dọn rác" (thiết kế: Claude Doc 3HThWZGJwcVUxyRDNNdLKP).
 **QĐ** `cpu.usage.average` 60 phút đọc ở lượt riêng SAU counter nghẽn, trong ngân sách còn lại; `vm_cpu_day` một dòng / VM / ngày VN (mặt nạ 48 nửa giờ, khung bận nhất), chỉ dùng ngày cùng mức vCPU, giữ 30 ngày; ngày đủ = ≥ 40 / 48 khung; `cpuBusyPct` = p90 qua các ngày; đề xuất khi VM bật, ≥ 4 vCPU, ≥ 14 ngày, đích 70 %, không quá nửa, số chẵn; một công thức `capacity.right_vcpu` ⇄ `core.js rightVcpu`; Proxmox / Nutanix / file import không có số đo thì không đề xuất.

@@ -185,9 +185,11 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
         now = dt.datetime.utcnow()
         _enrich_activity(db, cfg.key, vm_rows, now)
         try:
-            from ..contention import usage
+            from ..contention import hold, usage
             with db.begin_nested():                 # optional counters: a failure here must not lose the inventory
-                usage.update(db, cfg.key, vm_rows, (extras.get("perf") or {}).get("cpu") or {}, now)
+                held = hold.now_held(db, cfg.key, extras)
+                usage.update(db, cfg.key, vm_rows, (extras.get("perf") or {}).get("cpu") or {}, now, held)
+                hold.apply(db, cfg.key, vm_rows, extras, now)
         except Exception:  # noqa: BLE001 — no right-sizing figures in this run
             logger.warning("CPU history not stored for %s", cfg.key, exc_info=True)
         # Same policy as the live dashboard (env defaults + admin overrides in app_settings),
@@ -207,7 +209,7 @@ def _sync_vcenter_locked(db: Session, cfg: VCenterConfig, settings: Settings) ->
             "datastore": v["datastore"], "cpu_usage_pct_raw": v.get("cpuUsagePctRaw"),
             "ram_usage_pct_raw": v.get("ramUsagePctRaw"), "last_activity_days": v.get("lastActivityDays"),
             "power_off_days": v.get("powerOffDays"), "cpu_busy_pct": v.get("cpuBusyPct"), "cpu_peak_pct": v.get("cpuPeakPct"),
-            "cpu_days": v.get("cpuDays"), **_vm_inventory_cols(v),
+            "cpu_days": v.get("cpuDays"), "cpu_hold": v.get("cpuHold"), **_vm_inventory_cols(v),
         } for v in vm_rows])
 
         cluster_rows = capacity.build_cluster_rows(host_rows, vm_rows, policy)

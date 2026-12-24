@@ -240,7 +240,7 @@ function rcCleanedHtml(c) {
     return `<tr><td>${uiTag(r.kindLabel)}<span class="muted-sub">${uiDateTime(r.doneAt)}</span></td>
       <td${r.object === 'file' ? ' class="wrap"' : ''}><span${r.object === 'file' ? ' class="mono rc-path"' : ''}>${esc(r.name)}</span><span class="muted-sub mono">${esc(r.object ? r.vcenterKey : r.ip || '—')}</span></td>
       <td>${r.system ? uiSystemLink(r.systemId, r.system) : `<span class="muted-sub">${r.object ? 'hạ tầng' : 'chưa gán hệ thống'}</span>`}</td>
-      <td class="wrap">${esc(r.status)}<span class="muted-sub">${esc(r.evidence || '')}${r.doneBy ? ` · ${esc(r.doneBy)}` : ''}</span></td>
+      <td class="wrap">${esc(r.status)}<span class="muted-sub">${esc(r.evidence || '')}${r.doneBy ? ` · ${esc(r.doneBy)}` : ''}</span>${r.effect ? `${r.effect.level === 'bad' ? uiLevelPill('bad') : ''}<span class="muted-sub">${esc(r.effect.text)}</span>` : ''}</td>
       <td class="num">${r.object ? `${fmtNum(r.sizeGb || 0, 1)} GB` : back ? '—' : sbMoney(r.saving)}</td><td class="num">${r.savingUnsure && !back ? sbMoney(r.savingUnsure) : '—'}</td></tr>`;
   }).join('');
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đã dọn</div>
@@ -251,6 +251,18 @@ function rcCleanedHtml(c) {
       ${c.items.length > 200 ? uiNote(`Đang hiện 200 / ${fmtInt(c.items.length)} việc mới nhất, tải Excel để xem đủ.`) : ''}
       <p class="muted-sub">Mức tiền mỗi tháng theo đơn giá showback nội bộ, không phải tiền mặt. vCenter ghi giống nhau khi xoá VM và khi chỉ gỡ đăng ký, nên tiền đĩa chỉ được xác nhận khi lượt quét datastore không còn thấy file của VM.</p></section>`;
 }
+// vCPU cuts that wait (contention/hold.py): the CPU figures of these VMs may be lower than what they need
+function rcHeldHtml(held) {
+  if (!held.length) return '';
+  const rows = held.slice(0, 200).map(r => `<tr><td>${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span></td>
+      <td>${r.system ? uiSystemLink(r.system.id, `${r.system.code} ${r.system.name}`) : '<span class="muted-sub">chưa gán hệ thống</span>'}</td>
+      <td class="num">${fmtInt(r.vcpu)}</td><td class="wrap">${esc(r.reason)}</td></tr>`).join('');
+  return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chưa xét giảm vCPU</div>
+      <p class="panel-sub">${fmtInt(held.length)} VM đang bị giữ lại nên mức CPU đo được có thể thấp hơn nhu cầu thật. Xử lý lý do trước, ICO xét lại sau 7 ngày.</p></div></div>
+      <div class="table-scroll" role="region" tabindex="0" aria-label="VM chưa xét giảm vCPU"><table class="data-table">
+        <thead><tr><th>VM</th><th>Hệ thống</th><th class="num">vCPU</th><th>Lý do</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${held.length > 200 ? uiNote(`Đang hiện 200 / ${fmtInt(held.length)} VM, tải Excel để xem đủ.`) : ''}</section>`;
+}
 async function renderReclaimView() {
   const mount = $('#reclaimMount');
   if (!mount) return;
@@ -259,14 +271,15 @@ async function renderReclaimView() {
   try { d = await api.showback.reclaim(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const noPrice = d.pricesMissing && !d.total.saving;      // a year with only backup / Windows prices still has money to show
   const order = rcKindOrder(d, noPrice).map(([k]) => k);
-  const list = rcState.kind ? d.items.filter(r => r.kind === rcState.kind) : noPrice ? [...d.items].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)) : d.items;
+  const helped = d.items.filter(r => r.helps).length;
+  const list = rcState.kind === 'helps' ? d.items.filter(r => r.helps) : rcState.kind ? d.items.filter(r => r.kind === rcState.kind) : noPrice ? [...d.items].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)) : d.items;
   const rcSystem = (r) => (r.system ? `${r.system.code} ${r.system.name}` : r.object ? 'hạ tầng' : 'chưa gán hệ thống');
   const rows = list.slice(0, 1000).map(r => { const ds = r.object === 'datastore'; return `<tr><td class="rc-kind">${uiTag(r.kindLabel)}${r.code ? `<span class="muted-sub mono">${esc(r.code)}</span>` : ''}</td>
       <td data-label="Đối tượng">${ds ? `${uiDsLink(r.vm)}<span class="muted-sub">datastore · ${esc(r.vcenterKey || '')}</span>`
         : r.object ? `<span${r.object === 'file' ? ' class="mono rc-path"' : ''}>${esc(r.vm)}</span><span class="muted-sub">${r.object === 'license' ? 'license vSphere' : esc(r.object)} · ${esc(r.vcenterKey || '')}</span>`
         : `${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span>`}</td>
       <td data-label="Hệ thống · owner">${r.system ? `${uiSystemLink(r.system.id, `${r.system.code} ${r.system.name}`)}<span class="muted-sub">${esc(r.system.ownerEmail || 'chưa có owner')}</span>` : `<span class="muted-sub">${rcSystem(r)}</span>`}</td>
-      <td class="wrap rc-why" data-label="Lý do">${esc(r.reason || '')}${r.vcpuAfter ? ` → ${esc(r.vcpuAfter)} vCPU` : ''}</td>${noPrice ? '' : `<td class="num" data-label="Tiết kiệm / tháng">${r.object ? '—' : sbMoney(r.saving)}</td>`}</tr>`; }).join('');
+      <td class="wrap rc-why" data-label="Lý do">${esc(r.reason || '')}${r.vcpuAfter ? ` → ${esc(r.vcpuAfter)} vCPU` : ''}${r.helps ? `<span class="muted-sub">Giúp giảm nghẽn: ${esc(r.helps)}</span>` : ''}</td>${noPrice ? '' : `<td class="num" data-label="Tiết kiệm / tháng">${r.object ? '—' : sbMoney(r.saving)}</td>`}</tr>`; }).join('');
   const sys = d.bySystem.slice(0, 10).map(g => `<tr><td>${uiSystemLink(g.systemId, g.system)}<span class="muted-sub">${esc(g.owner || '')}</span></td>
       <td class="num">${fmtInt(g.count)}</td>${noPrice ? '' : `<td class="num">${sbMoney(g.saving)}</td>`}</tr>`).join('');
   const infraOnly = d.items.filter(r => r.object).length;
@@ -291,12 +304,13 @@ async function renderReclaimView() {
     ${waiting.length ? uiNote(`${waiting.join('; ')}. Chưa xét giảm vCPU cho các VM này.`) : ''}
     ${denied.length ? uiNote(`Chưa quét được datastore ở ${denied.map(x => x.name || x.key).join(', ')}: thiếu quyền. Chi tiết ở bảng Quét datastore bên dưới.`, 'warn') : ''}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đề xuất dọn rác${uiInfo(calc, 'Cách tính đề xuất')}</div></div>
-      <div class="panel-toolbar"><select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
+      <div class="panel-toolbar"><select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${helped || rcState.kind === 'helps' ? `<option value="helps"${rcState.kind === 'helps' ? ' selected' : ''}>Giúp giảm nghẽn (${fmtInt(helped)})</option>` : ''}${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
         ${uiXlsxButton('data-rc-xlsx', list.length)}</div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Đề xuất dọn rác"><table class="data-table table-stack rc-table">
         <thead><tr><th>Đề xuất</th><th>Đối tượng</th><th>Hệ thống · owner</th><th>Lý do</th>${noPrice ? '' : '<th class="num">Tiết kiệm / tháng</th>'}</tr></thead>
         <tbody>${rows || filtered}</tbody></table></div>
       ${list.length > 1000 ? uiNote(`Đang hiện 1.000 / ${fmtInt(list.length)} dòng lớn nhất — tải Excel để xem đủ.`) : ''}</section>
+    ${rcHeldHtml(d.held)}
     ${rcCleanedHtml(d.cleaned)}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div>
       <p class="panel-sub">Gửi owner xác nhận ở kỳ rà soát; VM chưa gán hệ thống cần gán owner trước.${infraOnly ? ` ${fmtInt(infraOnly)} đề xuất về datastore, file hoặc license không thuộc hệ thống nào nên không nằm ở bảng này.` : ''}</p></div>
@@ -321,9 +335,9 @@ async function renderReclaimView() {
   const xl = mount.querySelector('[data-rc-xlsx]');
   xl.onclick = () => uiExportList({ btn: xl, filename: 'ICO_De_xuat_don_rac', title: 'Đề xuất dọn rác',
     cols: [{ key: 'kind', label: 'Đề xuất' }, { key: 'vm', label: 'Đối tượng' }, { key: 'ip', label: 'IP' }, { key: 'system', label: 'Hệ thống' }, { key: 'owner', label: 'Owner' },
-      { key: 'reason', label: 'Lý do' }, { key: 'saving', label: 'Tiết kiệm / tháng (đ)', fmt: 'int' }],
+      { key: 'reason', label: 'Lý do' }, { key: 'saving', label: 'Tiết kiệm / tháng (đ)', fmt: 'int' }, { key: 'helps', label: 'Giúp giảm nghẽn' }],
     rows: list.map(r => ({ kind: r.kindLabel, vm: r.vm, ip: r.ip || '', system: rcSystem(r),
-      owner: r.system ? r.system.ownerEmail || 'chưa có owner' : '', reason: `${r.reason || ''}${r.vcpuAfter ? ` → ${r.vcpuAfter} vCPU` : ''}`, saving: r.saving })),
-    notes: [['Loại đề xuất', rcState.kind && d.byKind[rcState.kind]?.label]] });
+      owner: r.system ? r.system.ownerEmail || 'chưa có owner' : '', reason: `${r.reason || ''}${r.vcpuAfter ? ` → ${r.vcpuAfter} vCPU` : ''}`, saving: r.saving, helps: r.helps || '' })),
+    notes: [['Loại đề xuất', rcState.kind === 'helps' ? 'Giúp giảm nghẽn' : rcState.kind && d.byKind[rcState.kind]?.label]] });
   refreshIcons();
 }

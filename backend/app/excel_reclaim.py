@@ -13,27 +13,32 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     ws = wb.active
     ws.title = "Đề xuất"
     row = _sheet_title(ws, "Dọn rác hệ thống — tiết kiệm mỗi tháng (đ)",
-                       f"{d['total']['count']} đề xuất · {vn_num(d['total']['saving'])} đ / tháng theo đơn giá showback năm {d['year']}", 10)
-    _write_rows(ws, row, ["Đề xuất", "Mã đối soát", "Đối tượng", "IP", "vCenter", "Hệ thống", "Owner", "Lý do", "vCPU sau", "Tiết kiệm / tháng (đ)"],
+                       f"{d['total']['count']} đề xuất · {vn_num(d['total']['saving'])} đ / tháng theo đơn giá showback năm {d['year']}", 11)
+    _write_rows(ws, row, ["Đề xuất", "Mã đối soát", "Đối tượng", "IP", "vCenter", "Hệ thống", "Owner", "Lý do", "vCPU sau", "Tiết kiệm / tháng (đ)", "Giúp giảm nghẽn"],
                 [[r["kindLabel"], r["code"], r["vm"], r["ip"], r["vcenterKey"],
                   f"{r['system']['code']} — {r['system']['name']}" if r["system"] else "hạ tầng" if r.get("object") else "", (r["system"] or {}).get("ownerEmail"),
-                  r["reason"], r["vcpuAfter"], r["saving"]] for r in d["items"]])
-    _widths(ws, {"A": 22, "B": 12, "C": 28, "D": 16, "E": 10, "F": 30, "G": 28, "H": 50, "I": 9, "J": 18})
+                  r["reason"], r["vcpuAfter"], r["saving"], r.get("helps")] for r in d["items"]])
+    _widths(ws, {"A": 22, "B": 12, "C": 28, "D": 16, "E": 10, "F": 30, "G": 28, "H": 50, "I": 9, "J": 18, "K": 44})
     ws2 = wb.create_sheet("Theo hệ thống")
     r2 = _sheet_title(ws2, "Tiết kiệm theo hệ thống", "Gửi owner xác nhận trong kỳ rà soát", 4)
     _write_rows(ws2, r2, ["Hệ thống", "Owner", "Số đề xuất", "Tiết kiệm / tháng (đ)"],
                 [[g["system"], g["owner"], g["count"], g["saving"]] for g in d["bySystem"]])
     _widths(ws2, {"A": 36, "B": 30, "C": 12, "D": 20})
+    ws4 = wb.create_sheet("Chưa xét giảm vCPU")
+    r4 = _sheet_title(ws4, "VM chưa xét giảm vCPU", "Mức CPU đo được có thể thấp hơn nhu cầu thật: xử lý lý do trước", 6)
+    _write_rows(ws4, r4, ["VM", "IP", "vCenter", "Hệ thống", "vCPU", "Lý do"],
+                [[r["vm"], r["ip"], r["vcenterKey"], f"{r['system']['code']} — {r['system']['name']}" if r["system"] else "", r["vcpu"], r["reason"]] for r in d["held"]])
+    _widths(ws4, {"A": 30, "B": 16, "C": 12, "D": 30, "E": 8, "F": 70})
     c = d["cleaned"]
     ws3 = wb.create_sheet("Đã dọn")
     y = c["year"]
     r3 = _sheet_title(ws3, "Đã dọn trong 12 tháng — mức tiết kiệm mỗi tháng (đ)",
                       f"{y['count']} việc · đã xác nhận {vn_num(y['saving'])} đ / tháng · chưa kiểm được {vn_num(y['savingUnsure'])} đ / tháng · "
-                      f"{y['unsureCount']} VM rời danh sách chưa có gì xác nhận · {y['reverted']} việc đã quay lại (không tính tiền)", 13)
+                      f"{y['unsureCount']} VM rời danh sách chưa có gì xác nhận · {y['reverted']} việc đã quay lại (không tính tiền)", 14)
     _write_rows(ws3, r3, ["Việc", "Đối tượng", "IP", "vCenter", "Hệ thống", "Ngày dọn", "Ngày kết luận", "Trạng thái", "Đã xác nhận / tháng (đ)",
-                          "Chưa kiểm được / tháng (đ)", "GB", "Người làm", "Căn cứ"],
+                          "Chưa kiểm được / tháng (đ)", "GB", "Người làm", "Căn cứ", "Trước / sau khi cắt"],
                 [[r["kindLabel"], r["name"], r["ip"], r["vcenterKey"], r["system"], parse_iso_to_vn_str(r["doneAt"], "%d/%m/%Y"), parse_iso_to_vn_str(r["decidedAt"], "%d/%m/%Y"),
-                  r["status"], r["saving"], r["savingUnsure"], r["sizeGb"], r["doneBy"], r["evidence"]]
+                  r["status"], r["saving"], r["savingUnsure"], r["sizeGb"], r["doneBy"], r["evidence"], (r["effect"] or {}).get("text")]
                  for r in c["items"]])
-    _widths(ws3, {"A": 22, "B": 34, "C": 16, "D": 12, "E": 30, "F": 13, "G": 13, "H": 13, "I": 18, "J": 18, "K": 10, "L": 22, "M": 60})
+    _widths(ws3, {"A": 22, "B": 34, "C": 16, "D": 12, "E": 30, "F": 13, "G": 13, "H": 13, "I": 18, "J": 18, "K": 10, "L": 22, "M": 60, "N": 70})
     return to_bytes(wb)

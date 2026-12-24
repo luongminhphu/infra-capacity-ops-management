@@ -216,6 +216,7 @@ class VmSnapshot(Base):
     cpu_busy_pct = Column(Float, nullable=True)            # contention/usage.py, 30 days up to this sync; NULL = never measured
     cpu_peak_pct = Column(Float, nullable=True)
     cpu_days = Column(Integer, nullable=True)
+    cpu_hold = Column(String(300), nullable=True)          # contention/hold.py: why the measured CPU cannot size the VM now
     # --- Guest OS evidence for OS classification (kept raw; classification is derived) ---
     guest_id = Column(String(64), nullable=True)            # config.guestId (configured OS type)
     guest_full_name = Column(String(255), nullable=True)    # config.guestFullName (configured)

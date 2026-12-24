@@ -32,20 +32,33 @@ const ctnWhy = (r) => esc(ctnWhyText(r));
 const ctnIn = (r, view) => view === 'all' || (r.groups ? r.groups.includes(view) : view === 'slow' && r.level !== 'ok');
 /* The causes in a line, and what to do: raise, cut, or the first cause's action. */
 const ctnCauses = (r) => (r.causes || []).map(c => c.label).join(', ');
-const ctnTodo = (r) => [...(r.causes || []).map(c => c.action), r.cut ? `${r.cut.text}.${r.cut.note ? ` ${r.cut.note}` : ''}` : ''].filter(Boolean).join(' ');
+const ctnTodo = (r) => [...(r.causes || []).map(c => c.action), r.cut ? `${r.cut.text}.` : ''].filter(Boolean).join(' ');
+const ctnPlanText = (p) => (p ? [...p.steps.map((s, i) => `${i + 1}. ${s.text}${s.off ? ' (tắt VM)' : ''}`), p.note].filter(Boolean).join('\n') : '');
 
-/* "Vì sao VM chậm?" of one VM: causes with figures and action, then the cut proposal (the same as Dọn rác hệ thống). */
-function ctnCausesHtml(r) {
+/* Kế hoạch of one VM (showback/plan.py): what to do, in order, with the money of each step. */
+function ctnPlanHtml(p, helps, note) {
+  if (!p) return '';
+  const money = (s) => (s.saving ? `<span class="muted-sub">tiết kiệm ${uiMoney(s.saving)} / tháng</span>` : s.cost ? `<span class="muted-sub">thêm ${uiMoney(s.cost)} / tháng</span>` : '');
+  const n = (k) => p.steps.filter(s => s[k]).length;
+  const total = [n('saving') > 1 ? `Tiết kiệm ${uiMoney(p.saving)} mỗi tháng.` : '', n('cost') > 1 ? `Chi phí thêm ${uiMoney(p.cost)} mỗi tháng.` : '', n('off') > 1 ? 'Làm các bước cần tắt VM trong một lần tắt.' : ''].filter(Boolean).join(' ');
+  return `<section class="ct-causes"><h3 class="panel-sub">Kế hoạch cho VM này</h3>
+    ${p.steps.length ? `<ol class="ct-plan">${p.steps.map(s => `<li>${esc(s.text)}${s.off ? ` ${uiTag('tắt VM')}` : ''}${money(s)}</li>`).join('')}</ol>` : ''}
+    ${[total, helps && `Giúp giảm nghẽn: ${helps}.`, note, p.note].filter(Boolean).map(t => `<p class="muted-sub">${esc(t)}</p>`).join('')}
+    ${p.saving ? '<a class="link-btn" href="#/owners/reclaim">Mở Dọn rác hệ thống</a>' : ''}</section>`;
+}
+
+/* "Vì sao VM chậm?" of one VM: causes with figures and action, then its plan. */
+function ctnCausesHtml(r, plan) {
   if (!r.groups) return '';
   const item = (title, tag, text, act, link) => `<li class="home-item"><div class="home-item-main"><b>${esc(title)}</b> ${uiTag(tag)}
       <p class="home-item-detail">${esc(text)}</p>${act ? `<p>${esc(act)}</p>` : ''}${link ? `<a class="link-btn" href="#/${esc(link)}">Mở Dọn rác hệ thống</a>` : ''}</div></li>`;
   const list = r.causes.map(c => item(c.label, c.strength === 'strong' ? 'số đo rõ' : 'có thể', c.evidence, c.action, c.link));
-  if (r.cut) list.push(item('Thừa tài nguyên', 'đề xuất', `${r.cut.text}, theo số đo 30 ngày. Cần tắt VM, owner xác nhận.`, r.cut.note, 'owners/reclaim'));
   const slow = r.groups.includes('slow'), miss = r.unmeasured.length ? `Chưa đo được: ${r.unmeasured.join(', ')}.` : '';
   const none = slow && !r.causes.length ? 'Chưa đủ số đo để kết luận.' : '';
-  if (!list.length && !none) return '';
+  const todo = ctnPlanHtml(plan, r.helps, r.cut && r.cut.note);
+  if (!list.length && !none) return todo;
   return `<section class="ct-causes"><h3 class="panel-sub">${slow ? 'Vì sao VM chậm?' : 'Đề xuất'}</h3>${none ? uiNote(none) : ''}
-    ${list.length ? `<ul class="home-list">${list.join('')}</ul>` : ''}${miss ? `<p class="muted-sub">${esc(miss)}</p>` : ''}</section>`;
+    ${list.length ? `<ul class="home-list">${list.join('')}</ul>` : ''}${miss ? `<p class="muted-sub">${esc(miss)}</p>` : ''}</section>${todo}`;
 }
 
 function ctnMatch(r) {
@@ -81,10 +94,12 @@ function ctnList(d) {
 
 const CTN_XLSX_COLS = [['kind', 'Loại'], ['name', 'Tên'], ['ip', 'IP'], ['level', 'Trạng thái'], ['cluster', 'Cluster'], ['vcenterKey', 'vCenter'], ['readyPct', 'CPU ready (%)', 'num1'],
   ['costopPct', 'Co-stop (%)', 'num1'], ['latencyMs', 'Độ trễ disk (ms)', 'num1'], ['balloonMB', 'Balloon (MB)', 'int'], ['swappedMB', 'Swap (MB)', 'int'], ['vcpu', 'vCPU', 'int'], ['why', 'Lý do'],
-  ['limitedPct', 'Bị limit giữ (%)', 'num1'], ['dropPct', 'Gói mạng rớt (%)', 'num1'], ['group', 'Nhóm'], ['cause', 'Nguyên nhân'], ['todo', 'Đề xuất']];
+  ['limitedPct', 'Bị limit giữ (%)', 'num1'], ['dropPct', 'Gói mạng rớt (%)', 'num1'], ['group', 'Nhóm'], ['cause', 'Nguyên nhân'], ['todo', 'Đề xuất'],
+  ['plan', 'Kế hoạch'], ['saving', 'Tiết kiệm / tháng (đ)', 'int']];
 async function ctnExport(btn) {
   const rows = ctnList(ctnState.data).items.map(({ kind, r }) => ({ ...r, kind: kind === 'vm' ? 'VM' : 'Host', level: uiLevelText(r.level), why: ctnWhyText(r),
-    group: (r.groups || []).map(g => CTN_VIEWS[g]).join(', '), cause: ctnCauses(r), todo: ctnTodo(r) }));
+    group: (r.groups || []).map(g => CTN_VIEWS[g]).join(', '), cause: ctnCauses(r), todo: ctnTodo(r),
+    plan: ctnPlanText(r.plan), saving: r.plan ? r.plan.saving : null }));
   await uiExportList({ btn, filename: 'ICO_Hieu_suat_VM', title: 'Hiệu suất VM', cols: CTN_XLSX_COLS, rows,
     notes: [['Tìm', ctnState.q], ['Nhóm', ctnState.view !== 'all' && CTN_VIEWS[ctnState.view]]] });
 }
@@ -107,8 +122,8 @@ function ctnRender(mount, deep, keep) {
       <td class="num">${uiNumber(c.hot)} / ${uiNumber(c.vms)}</td><td class="num">${uiNumber(c.sharePct, 1)}\u00a0%</td><td class="num">${uiNumber(c.readyAvg, 2)}\u00a0%</td></tr>`).join('');
   const hostVm = uiListPage({ verdict: ctnVerdict(d), title: 'Host và VM, nghẽn nhiều nhất trước', sub: 'Bấm một dòng để xem nguyên nhân, đề xuất và xu hướng 7 / 30 ngày.',
     bar: uiListBar({ qAttr: 'data-ct-q', q: ctnState.q, placeholder: 'VM, IP, host, cluster',
-      extra: `${views}${uiXlsxButton('data-ct-xlsx', items.length)}` })
-      + (s.unmeasuredCuts ? `<p class="muted-sub">Còn ${uiNumber(s.unmeasuredCuts)} VM có đề xuất giảm nhưng chưa có số đo nghẽn, xem ở <a href="#/owners/reclaim">Dọn rác hệ thống</a>.</p>` : ''),
+      extra: `${views}${uiXlsxButton('data-ct-xlsx', items.length)}<button class="btn btn-secondary btn-sm" type="button" data-ct-plan="Pdf"><i data-lucide="file-text"></i>Kế hoạch PDF</button><button class="btn btn-secondary btn-sm" type="button" data-ct-plan="Xlsx"><i data-lucide="sheet"></i>Kế hoạch Excel</button>` })
+      + (d.others.length ? `<p class="muted-sub">Còn ${uiNumber(d.others.length)} VM có việc cần làm nhưng không có số đo nghẽn (đang tắt hoặc chưa đo): xem bản Kế hoạch hoặc <a href="#/owners/reclaim">Dọn rác hệ thống</a>.</p>` : ''),
     split: shown ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Host và VM nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctnList" role="listbox" tabindex="0" aria-label="Host và VM">${shown}</ul>
         <p class="hm-hint"><span>${uiNumber(hosts.length)} host · ${uiNumber(Math.min(vms.length, items.length))} VM${items.length > 200 ? ` · hiện 200 / ${uiNumber(items.length)} dòng, lọc thêm để xem phần còn lại` : ''}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="ctnDetail" aria-live="polite">${uiEmpty('Chọn một host hoặc VM ở danh sách bên trái.')}</div></section>` : uiNoMatch(d.vms.length + d.hosts.length, 'data-ct-clear', 'VM hay host') });
@@ -219,7 +234,7 @@ async function ctnSelect(key, open, focus) {
     ${uiDetailHead(`${kind === 'vm' ? 'VM' : 'Host'} ${esc(name)}`, `${esc(r ? r.cluster || '—' : '—')} · ${esc(vc)}${kind === 'vm' && r ? ` · ${uiVmIp(r.ip)}` : ''}`,
       r ? `${CTN_LV(r.level)}${ctnWhy(r) ? ` <span class="muted-sub">${ctnWhy(r)}</span>` : ''}` : '')}
     ${uiDetailActions(`<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref(kind, name, vc))}">Mở thẻ ${kind === 'vm' ? 'VM' : 'host'}</a>`)}
-    ${r ? ctnCausesHtml(r) : ''}${now}${pick(n)}${h}`;
+    ${r ? ctnCausesHtml(r, r.plan) : ''}${now}${pick(n)}${h}`;
   box.innerHTML = body(uiLoading(), 0);
   let h;
   try { h = await api.contention.history({ query: { kind, name, vc, days } }); }
@@ -271,6 +286,8 @@ function ctnBind(mount) {
   mount.addEventListener('click', (e) => {
     const xl = e.target.closest('[data-ct-xlsx]');
     if (xl) { ctnExport(xl); return; }
+    const pl = e.target.closest('[data-ct-plan]');
+    if (pl) { api.contention[`plan${pl.dataset.ctPlan}`].download({}, `ICO_Ke_hoach_toi_uu_VM.${pl.dataset.ctPlan.toLowerCase()}`); return; }
     const view = e.target.closest('[data-ct-view]');
     if (view) { ctnState.view = view.dataset.ctView; ctnRender(mount); mount.querySelector(`[data-ct-view="${ctnState.view}"]`).focus(); return; }
     if (e.target.closest('[data-ct-clear]')) { Object.assign(ctnState, { q: '', view: 'all' }); ctnRender(mount); return; }
@@ -285,12 +302,12 @@ function ctnBind(mount) {
 }
 
 /* Entity cards (VM / host): the latest figures. */
-function enContentionHtml(r) {
-  if (!r) return '';
+function enContentionHtml(r, plan) {
+  if (!r) return plan ? enPanel('', ctnPlanHtml(plan)) : '';
   const vm = r.kind === 'vm';
   return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Hiệu suất ${CTN_LV(r.level)}</div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-nav-link="cap-contention">Hiệu suất VM</button></div></div>
     ${enDl([...(vm ? [['CPU ready', `${ctnN(r.readyPct, 2)}\u00a0%`], ['Co-stop', `${ctnN(r.costopPct, 2)}\u00a0%`], ['Swap', `${ctnN(r.swappedMB, 0)} MB`]] : []),
       ['Balloon', `${ctnN(r.balloonMB, 0)} MB`], ['Độ trễ disk', `${ctnN(r.latencyMs)} ms`]])}
-    ${r.reasons.length ? `<p class="muted-sub">${esc(r.reasons.join('; '))}</p>` : ''}${ctnCausesHtml(r)}</section>`;
+    ${r.reasons.length ? `<p class="muted-sub">${esc(r.reasons.join('; '))}</p>` : ''}${ctnCausesHtml(r, plan)}</section>`;
 }

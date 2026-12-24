@@ -245,6 +245,8 @@
     'report': _apiFn('GET', '/contention', [], 'contention.report'),
     'heatmap': _apiFn('GET', '/contention/heatmap', [], 'contention.heatmap'),
     'history': _apiFn('GET', '/contention/history', [], 'contention.history'),
+    'planPdf': _apiFn('GET', '/contention/plan.pdf', [], 'contention.planPdf'),
+    'planXlsx': _apiFn('GET', '/contention/plan.xlsx', [], 'contention.planXlsx'),
     'summary': _apiFn('GET', '/contention/summary', [], 'contention.summary'),
   };
 

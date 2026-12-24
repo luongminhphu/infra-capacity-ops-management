@@ -339,7 +339,7 @@ def test_monthly_report_and_excel(w):
     assert "1.440.000" in html and "100.000" in html and "HSC" not in html           # who did it stays out of the PDF
     assert report_monthly._cleaned(None) == report_monthly._NA
     assert "đã dọn 1 mục, tiết kiệm xác nhận 1.440.000 đ / tháng" in monthly.headline({"label": "x", "cleaned": c})
-    d = {"items": [], "bySystem": [], "year": 2026, "total": {"count": 0, "saving": 0}, "cleaned": T.cleaned(w.db, now=w.now)}
+    d = {"items": [], "held": [], "bySystem": [], "year": 2026, "total": {"count": 0, "saving": 0}, "cleaned": T.cleaned(w.db, now=w.now)}
     rows = [[x.value for x in r] for r in load_workbook(io.BytesIO(excel_reclaim.build_xlsx(d)))["Đã dọn"].iter_rows()]
     assert rows[-1][:4] == ["Thu hồi VM không dùng", "app", "10.0.0.5", "vc1"] and rows[-1][8:10] == [COMPUTE, DISK] and rows[-1][11] == "HSC\\an"
 

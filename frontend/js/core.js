@@ -272,7 +272,7 @@ function clusterKey(vcenterKey, name) { return `${vcenterKey || ''}\u0000${name}
 // Mirrors capacity.right_vcpu: vCPU a VM needs when at least 2 fewer than it has, else null.
 function rightVcpu(v) {
   const vcpu = Math.trunc(v.vcpu || 0), known = [v.cpuBusyPct, v.cpuPeakPct, v.cpuDays].every(Number.isFinite);
-  if (!v.isPoweredOn || vcpu < 4 || !known || v.cpuDays < 14) return null;
+  if (!v.isPoweredOn || vcpu < 4 || !known || v.cpuDays < 14 || v.cpuHold) return null;
   let n = Math.max(Math.ceil(vcpu / 2), Math.ceil(vcpu * v.cpuBusyPct / 70), Math.ceil(vcpu * v.cpuPeakPct / 100));
   n += n % 2;
   return n <= vcpu - 2 ? n : null;

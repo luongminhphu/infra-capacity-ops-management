@@ -4,7 +4,7 @@
   idle          VM bật nhưng rảnh (vm_idle)  — the whole VM cost
   rightsize     thừa vCPU (vm_overprovision) — vCPU above capacity.right_vcpu (30 days of measured CPU) × giá vCPU
   rightsize_ram thừa RAM (Zabbix, trong HĐH)  — RAM above rightsize_ram(), × giá RAM (D-GD6: one trusted host, ≥ 28 days)
-  snapshot      snapshot cũ hơn 7 ngày        — size GB × giá disk
+  snapshot      snapshot cũ hơn 7 ngày        — size GB × giá disk (0 when the VM itself is reclaimed whole)
   empty_datastore datastore không còn VM      — no money (a LUN is only saved when given back to the array): GB only, a candidate
   orphan_vmdk / orphan_snapshot / unregistered_vm — files found by the datastore scan (dsfiles, R2): GB only, a candidate
   idle_license  vSphere key with nothing assigned (vclicense, R3): no money, a candidate
@@ -138,60 +138,94 @@ def cpu_history(vms: List[Dict[str, Any]], scope) -> Dict[str, int]:
             "collecting": sum(map(capacity.cpu_collecting, big))}
 
 
-def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    from .. import data_access, features
-    from ..config import get_settings
+def vm_items(db: Session, now: dt.datetime, picked: List[Any], ram_after: Dict[Any, int], raw: Dict[Any, Dict[str, Any]], cost: Dict[Any, Dict[str, Any]],
+             prices: Dict[str, Any], mem: Dict[Any, Any]) -> List[Dict[str, Any]]:
+    """Every proposal about a VM: picked / ram_after = rightsizing(); raw = inventory rows, cost = showback rows, both by (vCenter, VM). A VM
+    without a cost row is outside the scope asked for. A cut has saving 0 when its unit has no price."""
     from ..models import VmSnapshotState
-    from . import service as showback
-    now = now or dt.datetime.utcnow()
-    sb = showback.report(db, osc=osc, with_basis=False)
-    cost = {(v.get("vcenterKey") or "", v["vm"]): v for v in sb["vms"]}
-    prices = sb["prices"]
-    hosts, vms, _ = data_access.get_latest_combined(db, None)
-    policy = data_access.get_effective_policy(db, get_settings())
-    findings = capacity.build_compliance_findings(hosts, vms, policy)
-    raw = {(x.get("vcenterKey") or "", x.get("vm")): x for x in vms}
-    from ..monitoring.service import vm_metrics
-    mem = {k: m["memory"] for k, m in vm_metrics(db).items()}
-    picked, ram_after = rightsizing(findings, raw, mem)
     rows: List[Dict[str, Any]] = []
+
+    def out(kind: str, v: Dict[str, Any], reason: Any, saving: int, **more: Any) -> None:
+        rows.append({"kind": kind, "kindLabel": KIND_LABELS[kind], "code": None, "vm": v["vm"], "ip": v.get("ip"), "vcenterKey": v.get("vcenterKey"),
+                     "system": v.get("system"), "reason": reason, "vcpu": None, "vcpuAfter": None, "saving": saving, **more})
+    whole = set()
     for kind, f, after in picked:
-        v = cost.get((f.get("vcenterKey") or "", f.get("entity")))
-        if v is None:                                        # owner filter: VMs outside the scope are not in showback
+        key = (f.get("vcenterKey") or "", f.get("entity"))
+        v = cost.get(key)
+        if v is None:
             continue
-        saving = v["cost"]["total"]
+        c = v["cost"]
         if kind == "rightsize":
-            saving = int(round((int(v.get("vcpu") or 0) - after) * float(prices.get("vcpu") or 0)))
-            if saving <= 0:
-                continue
-        rows.append({"kind": kind, "kindLabel": KIND_LABELS[kind], "code": f["code"], "vm": v["vm"], "ip": v.get("ip"),
-                     "vcenterKey": v.get("vcenterKey"), "system": v.get("system"), "reason": f.get("metric"),
-                     "vcpu": v.get("vcpu"), "vcpuAfter": after, "saving": saving,
-                     **({"savingDisk": v["cost"]["disk"], "savingBackup": v["cost"]["backup"]} if kind != "rightsize" else {})})
+            out(kind, v, f.get("metric"), int(round((int(v.get("vcpu") or 0) - after) * float(prices.get("vcpu") or 0))), code=f["code"], vcpu=v.get("vcpu"), vcpuAfter=after)
+        else:
+            whole.add(key)
+            out(kind, v, f.get("metric"), c["total"], code=f["code"], vcpu=v.get("vcpu"), savingDisk=c["disk"], savingBackup=c["backup"])
     for key, after in ram_after.items():
         v = cost.get(key)
         if v is None:
             continue
         ram = float(raw[key]["ramGB"])
-        saving = int(round((ram - after) * float(prices.get("ram_gb") or 0)))
-        if saving <= 0:
-            continue
-        rows.append({"kind": "rightsize_ram", "kindLabel": KIND_LABELS["rightsize_ram"], "code": None, "vm": v["vm"], "ip": v.get("ip"),
-                     "vcenterKey": v.get("vcenterKey"), "system": v.get("system"),
-                     "reason": f"RAM {vn_num(ram, 0)} GB, đỉnh 30 ngày {vn_num(mem[key]['peakPct'], 1)} % (Zabbix, không tính cache) "
-                               f"→ {after} GB; cần tắt VM, owner xác nhận",
-                     "vcpu": None, "vcpuAfter": None, "saving": saving})
+        out("rightsize_ram", v, f"RAM {vn_num(ram, 0)} GB, đỉnh 30 ngày {vn_num(mem[key]['peakPct'], 1)} % (Zabbix, không tính cache) → {after} GB; cần tắt VM, owner xác nhận",
+            int(round((ram - after) * float(prices.get("ram_gb") or 0))), ramAfter=after)
     disk_price = float(((prices.get("disk_gb") or {}).get("")) or 0)
-    for s in db.query(VmSnapshotState).filter(VmSnapshotState.oldest_at < now - dt.timedelta(days=SNAPSHOT_DAYS),
-                                              VmSnapshotState.size_gb > 0):
-        key = (s.vcenter_key, s.vm)
-        if key not in cost:                                  # owner filter: not a VM of the selected systems
-            continue
-        v = cost[key]
-        rows.append({"kind": "snapshot", "kindLabel": KIND_LABELS["snapshot"], "code": None, "vm": s.vm, "ip": v.get("ip"),
-                     "vcenterKey": s.vcenter_key, "system": v.get("system"),
-                     "reason": f"{s.snapshot_count} snapshot, cũ nhất {(now - s.oldest_at).days} ngày, {vn_num(s.size_gb or 0, 1)} GB",
-                     "vcpu": None, "vcpuAfter": None, "saving": int(round((s.size_gb or 0) * disk_price))})
+    S = VmSnapshotState
+    q = db.query(S).filter(S.oldest_at < now - dt.timedelta(days=SNAPSHOT_DAYS), S.size_gb > 0)
+    for s in q.filter(S.vm == next(iter(cost))[1]) if len(cost) == 1 else q:
+        v = cost.get((s.vcenter_key, s.vm))
+        if v is not None:
+            paid = (s.vcenter_key, s.vm) in whole            # the disk of a VM reclaimed whole already holds its snapshots
+            out("snapshot", v, f"{s.snapshot_count} snapshot, cũ nhất {(now - s.oldest_at).days} ngày, {vn_num(s.size_gb or 0, 1)} GB" + ("; tiền đã tính trong thu hồi VM" if paid else ""),
+                0 if paid else int(round((s.size_gb or 0) * disk_price)))
+    return rows
+
+
+def held(vms: List[Dict[str, Any]], cost: Dict[Any, Dict[str, Any]], picked: List[Any]) -> List[Dict[str, Any]]:
+    """VMs whose vCPU cut waits (contention/hold.py), with the reason; one reclaimed whole is not listed."""
+    whole = {(f.get("vcenterKey") or "", f.get("entity")) for _k, f, _a in picked}
+    out = []
+    for v in vms:
+        key = (v.get("vcenterKey") or "", v.get("vm"))
+        c = cost.get(key)
+        if v.get("cpuHold") and v.get("isPoweredOn") and c is not None and key not in whole:
+            out.append({"vm": v["vm"], "ip": c.get("ip"), "vcenterKey": key[0], "system": c.get("system"), "vcpu": int(v.get("vcpu") or 0), "reason": v["cpuHold"]})
+    return sorted(out, key=lambda r: (-r["vcpu"], r["vm"]))
+
+
+def helps(rows: List[Dict[str, Any]], raw: Dict[Any, Dict[str, Any]], short: Dict[str, Any]) -> None:
+    """Set `helps` on the proposals that also relieve contention (short = contention/service.shortages)."""
+    for r in rows:
+        key = (r["vcenterKey"] or "", r["vm"])
+        host = (key[0], (raw.get(key) or {}).get("host") or "")
+        text = []
+        if r["kind"] == "rightsize":
+            if key in short["costop"]:
+                text.append(f"VM đang co-stop {vn_num(short['costop'][key], 1)} %")
+            n = len(short["cpu"].get(host, set()) - {key[1]})
+            if n:
+                text.append(f"{n} VM khác trên host {host[1]} đang chờ CPU")
+        elif r["kind"] in ("rightsize_ram", "idle") and short["ram"].get(host, set()) - {key[1]}:
+            text.append(f"host {host[1]} đang thiếu RAM")
+        if text:
+            r["helps"] = "; ".join(text)
+
+
+def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    from .. import data_access, features
+    from ..config import get_settings
+    from ..contention.service import shortages
+    from ..monitoring.service import vm_metrics
+    from . import service as showback
+    now = now or dt.datetime.utcnow()
+    sb = showback.report(db, osc=osc, with_basis=False)      # owner filter: VMs outside the scope are not in it
+    cost = {(v.get("vcenterKey") or "", v["vm"]): v for v in sb["vms"]}
+    prices = sb["prices"]
+    vms = data_access.get_latest_combined(db, None)[1]
+    findings = capacity.build_compliance_findings([], vms, data_access.get_effective_policy(db, get_settings()))
+    raw = {(x.get("vcenterKey") or "", x.get("vm")): x for x in vms}
+    mem = {k: m["memory"] for k, m in vm_metrics(db).items()}
+    picked, ram_after = rightsizing(findings, raw, mem)
+    rows = [r for r in vm_items(db, now, picked, ram_after, raw, cost, prices, mem) if r["saving"] > 0 or not r["kind"].startswith("rightsize")]
+    helps(rows, raw, shortages(db))
     by_sys: Dict[Any, Dict[str, Any]] = {}
     for r in rows:
         s = r["system"] or {}
@@ -222,7 +256,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
         g["object"] = OBJECTS.get(k)
         if g["object"] == "file":
             g["sizeGb"] = sum(r["sizeGb"] for r in rows if r["kind"] == k)
-    priced = any(float(prices.get(k) or 0) for k in ("vcpu", "ram_gb")) or disk_price > 0
+    priced = any(float(prices.get(k) or 0) for k in ("vcpu", "ram_gb")) or float((prices.get("disk_gb") or {}).get("") or 0) > 0
     return {"year": sb["year"], "items": rows, "byKind": by_kind, "pricesMissing": not priced,
-            "bySystem": sorted(by_sys.values(), key=lambda g: -g["saving"]), "scan": scan, "cpuHistory": cpu_history(vms, cost),
+            "bySystem": sorted(by_sys.values(), key=lambda g: -g["saving"]), "scan": scan, "cpuHistory": cpu_history(vms, cost), "held": held(vms, cost, picked),
             "total": {"count": len(rows), "saving": sum(r["saving"] for r in rows)}}

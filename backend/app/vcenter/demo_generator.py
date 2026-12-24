@@ -344,7 +344,9 @@ DEMO_SLOW = {4: "cpuLimit", 30: "memLimit", 38: "netDrop", 55: "busyHost", 69: "
 
 def _demo_slow(vm_rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     on = [v for v in vm_rows if v.get("isPoweredOn")]
-    return {case: on[i] for i, case in DEMO_SLOW.items() if i < len(on)}
+    out = {case: on[i] for i, case in DEMO_SLOW.items() if i < len(on)}
+    big = next((v for i, v in enumerate(on[:30]) if i >= 4 and i % 9 != 5 and (v.get("vcpu") or 0) >= 4), None)
+    return {**out, "cpuLimit": big} if big else out              # the limit also holds back a vCPU cut: needs 4 vCPU and 30 days of CPU
 
 
 def _demo_changed_at(now: datetime.datetime) -> datetime.datetime:
@@ -363,8 +365,8 @@ def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: L
     vms = []
     for i, v in enumerate(v for v in vm_rows if v.get("isPoweredOn")):
         case = slow.get(v["vm"])
-        hot = i % 17 == 4 or case == "numa"
-        vms.append({"vm": v["vm"], "cluster": v["cluster"], "host": v.get("host"), "vcpu": v.get("vcpu"),
+        hot = i % 17 == 4 or case in ("numa", "cpuLimit")
+        vms.append({"vm": v["vm"], "instanceUuid": v.get("instanceUuid"), "cluster": v["cluster"], "host": v.get("host"), "vcpu": v.get("vcpu"),
                     "readyPct": round(13.5 if i % 41 == 9 else (7.5 + 6 * wave) if hot else 0.4 + (i % 5) * 0.35, 2),
                     "costopPct": round(4.2 + 2 * wave, 2) if hot and (v.get("vcpu") or 0) >= 8 else round(0.1 * (i % 3), 2),
                     "balloonMB": 512.0 if i % 23 == 7 else 0.0, "swappedMB": 128.0 if i % 31 == 11 else 0.0,
@@ -391,17 +393,20 @@ def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: L
 def collect_cpu(vm_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     """The last 30 days of CPU load (perf.day_loads shape, one entry per VM), so the demo has right-sizing figures from the first
     sync. Every 9th VM was created 6 days ago; every 10th runs a nightly job on all of its vCPUs,
-    every 30th is short of vCPU through the working day."""
+    every 30th is short of vCPU through the working day; the VM with a CPU limit was held back on every day (contention/hold.py)."""
     import datetime as _dt
     from ..timeutil import to_vn_date
     from .perf import vm_key
     today = to_vn_date(_dt.datetime.utcnow())
     out = {}
+    slow = {v["vm"]: case for case, v in _demo_slow(vm_rows).items()}
     for i, v in enumerate(v for v in vm_rows if v.get("isPoweredOn")):
         h = int(hashlib.sha256(vm_key(v).encode()).hexdigest(), 16)
-        base = 92 if i % 10 == 3 else 6 + h % 65
+        case = slow.get(v["vm"])
+        base = 8 if case in ("cpuLimit", "memLimit") else 92 if i % 10 == 3 else 6 + h % 65        # low only because it is held back
         hot = 0b111111 << 18 if i % 30 == 3 else 0
-        out[vm_key(v)] = {today - _dt.timedelta(days=d): ((1 << 48) - 1, round(base + (h >> d) % 8, 1), hot) for d in range(1, 7 if i % 9 == 5 else 30)}
+        held = (1,) if case == "cpuLimit" else ()
+        out[vm_key(v)] = {today - _dt.timedelta(days=d): ((1 << 48) - 1, round(base + (h >> d) % 8, 1), hot, *held) for d in range(1, 7 if i % 9 == 5 else 30)}
     return out
 
 
