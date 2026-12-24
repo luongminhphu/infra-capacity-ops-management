@@ -14,7 +14,10 @@ async function renderDcimLinkageView() {
   const mount = $('#dcimLinkageMount');
   if (!mount) return;
   mount.onclick = dlClick;
-  mount.onchange = (e) => { if (e.target.id === 'dlFilter') { dlState.filter = e.target.value; dlTable(); } };
+  mount.onchange = (e) => {
+    if (e.target.id === 'dlFilter') { dlState.filter = e.target.value; dlTable(); }
+    else if (e.target.dataset.dlPick) dlPickBar();
+  };
   mount.innerHTML = uiLoading();
   await dlLoad();
   dlRender();
@@ -29,9 +32,25 @@ async function dlClick(e) {
   if ((b = t('[data-dl-create]'))) {
     const u = dlState.data.unregistered[Number(b.dataset.dlCreate)];
     await uiRequire('dcassets');
-    await dcCreate({ category: u.refType === 'storage_controller' ? 'storage' : u.refType === 'zbx_device' ? 'network' : 'server', model: u.model || '', serial: u.serial, deviceId: u.name || '', qty: 1, removed: false },
+    await dcCreate({ category: dlCategory(u), model: u.model || '', serial: u.serial, deviceId: u.name || '', qty: 1, removed: false },
       async () => { await dlLoad(); dlRender(); });
   }
+  if (t('[data-dl-lot]')) {      // the ticked serials go to "Nhận theo lô", filled in
+    const picked = dlPicked();
+    await uiRequire('dcassets');
+    await dcReceive(null, async () => { await dlLoad(); dlRender(); },
+      { category: dlCategory(picked[0]), model: picked[0].model || '', rows: picked.map(u => `${u.serial}; ${u.name || ''}`).join('\n') });
+  }
+}
+
+const dlCategory = (u) => (u.refType === 'storage_controller' ? 'storage' : u.refType === 'zbx_device' ? 'network' : 'server');
+const dlPicked = () => $$('[data-dl-pick]:checked').map(c => dlState.data.unregistered[Number(c.dataset.dlPick)]);
+/* One lot = one model: say why the button is off instead of letting the form refuse later. */
+function dlPickBar() {
+  const picked = dlPicked(), mixed = new Set(picked.map(u => `${dlCategory(u)}|${u.model || ''}`)).size > 1;
+  $('#dlLot').innerHTML = picked.length ? `<button class="btn btn-primary btn-sm" type="button" data-dl-lot${mixed ? ' disabled' : ''}>Tạo ${fmtInt(picked.length)} thiết bị theo lô</button>
+    ${mixed ? '<span class="muted-sub">Một lô chỉ gồm máy cùng model: bỏ bớt dòng khác model.</span>' : ''}`
+    : '<span class="muted-sub">Tích nhiều serial cùng model để tạo một lần.</span>';
 }
 
 function dlCell(state, title) {
@@ -57,7 +76,7 @@ function dlRender() {
   mount.innerHTML = `${verdict}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Độ phủ từng liên kết</div>
       <p class="panel-sub">Chỉ đếm dòng mà liên kết áp dụng (vd Dell OME chỉ cho máy chủ Dell). Opex bảo hành chỉ người xem Chi phí thấy và không tính vào “đủ”.</p>
-      <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Liên kết</th><th class="num">Có / áp dụng</th><th>Độ phủ</th><th class="num">Thiếu</th></tr></thead>
+      <div class="table-scroll"><table class="data-table dl-cover"><thead><tr><th>Liên kết</th><th class="num">Có / áp dụng</th><th>Độ phủ</th><th class="num">Thiếu</th></tr></thead>
         <tbody>${cover}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Thiết bị thiếu liên kết</div>
       <div class="toolbar dl-toolbar"><label class="field"><span>Lọc</span><select id="dlFilter">
@@ -68,7 +87,8 @@ function dlRender() {
   if (dlState.filter !== 'any' && !d.columns.includes(dlState.filter)) dlState.filter = 'any';
   $('#dlFilter').value = dlState.filter;
   dlTable();
-  uiPhoneRows(mount.querySelector('[data-dl-new]'));
+  if ($('#dlLot')) dlPickBar();
+  uiPhoneRows(mount.querySelector('[data-dl-new]'), 8);
   refreshIcons();
 }
 
@@ -87,7 +107,7 @@ function dlTable() {
       <td class="wrap" data-label="Gợi ý">${r.suggestions.length ? `<ul class="dl-tips">${r.suggestions.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '—'}</td>
       ${cols.map(k => dlCell(r.links[k], label[k])).join('')}</tr>`; }).join('')}</tbody></table></div>
     <p class="muted-sub">${fmtInt(rows.length)} dòng. Bấm tên thiết bị để mở và sửa ở trang Thiết bị.</p>`;
-  uiPhoneRows(box.querySelector('table'));
+  uiPhoneRows(box.querySelector('table'), 5);
 }
 
 function dlUnregistered(d) {
@@ -98,8 +118,8 @@ function dlUnregistered(d) {
   const body = !d.s01Enabled ? uiNote('Quy tắc đối soát S01 đang tắt — bật ở Cài đặt → Đối soát & mô phỏng để thấy danh sách này.')
     : !d.unregistered.length ? uiEmpty('Mọi thiết bị đang chạy đã có trong danh mục.')
     : `<div class="table-scroll"><table class="data-table table-stack" data-dl-new><thead><tr><th>Serial</th><th>Tên / model</th>${tips ? '<th>Gợi ý</th>' : ''}${admin ? '<th></th>' : ''}</tr></thead>
-      <tbody>${d.unregistered.map((u, i) => `<tr><td class="mono">${esc(u.serial)}</td><td data-label="Tên / model">${esc([u.name, u.model].filter(Boolean).join(' · ') || '—')}</td>
+      <tbody>${d.unregistered.map((u, i) => `<tr><td class="mono">${admin ? `<label class="dl-pick"><input type="checkbox" data-dl-pick="${i}"> ${esc(u.serial)}</label>` : esc(u.serial)}</td><td data-label="Tên / model">${esc([u.name, u.model].filter(Boolean).join(' · ') || '—')}</td>
         ${tips ? `<td${tip(u) ? ' data-label="Gợi ý"' : ''}>${esc(tip(u))}</td>` : ''}${admin ? `<td class="stack-actions"><button class="btn btn-secondary btn-sm" type="button" data-dl-create="${i}">Tạo thiết bị</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Đang chạy nhưng chưa có trong danh mục</div>
-    <p class="panel-sub">Serial thấy ở vCenter / OME / storage mà danh mục thiết bị chưa có (đối soát S01).</p>${body}</section>`;
+    <p class="panel-sub">Serial thấy ở vCenter / OME / storage mà danh mục thiết bị chưa có (đối soát ${xcRuleLink('S01')}).</p>${admin && d.s01Enabled && d.unregistered.length ? '<div class="dc-bulk" id="dlLot" role="status"></div>' : ''}${body}</section>`;
 }

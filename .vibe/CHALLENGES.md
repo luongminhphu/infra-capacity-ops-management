@@ -39,6 +39,11 @@
 - C-16 [Major] Câu kết luận Vòng đời nêu mục nhẹ hơn mức chung: Accepted → chọn trong đúng mức nặng nhất, kể cả VMSA chưa quá hạn + test.
 - C-17 [Minor] Hoàn tác bỏ gán biến gán tự động thành gán tay: Accepted → chỉ hoàn tác VM gán tay.
 - C-18 [Minor] Cách sửa phần cứng VM thiếu Tools và host cũ nhất: Accepted.
+## Gate 2 UI9-6 (PASS WITH CONCERNS, 0 Blocker / 2 Major / 4 Minor)
+- C-42 [Major] Đổi tab lúc đang tải làm trang license hiện số của phạm vi khác: Accepted → chỉ nhận trả lời của phạm vi hỏi sau cùng (`loadingKey`).
+- C-43 [Major] Mọi đề xuất theo nhóm thiết bị bị coi là yếu: Accepted → chọn hàng loạt lại được; PDU / UPS / KVM / ODF xếp nhầm nhóm thì không đề xuất.
+- C-44 [Minor] "Mở lại" sau khi rời trang làm bẩn URL; câu kết luận hai dấu chấm; thiếu test `kpi.worst`, `LIC_VI`, dòng Sophos: Accepted.
+- C-45 [Minor] Bảng Host không sắp theo Cluster / core / RAM GB: Rejected, các cột đã gộp, Excel vẫn đủ.
 ## Gate 2 UI9-9 (PASS WITH CONCERNS, 0 Blocker / 1 Major / 5 Minor)
 - C-37 [Major] Lưu quy tắc đối soát xoá dấu "chưa lưu" của khung bên cạnh: Accepted → bỏ `uiPanelEdits.clear()`.
 - C-38 [Minor] RPO theo mức lưu nguyên chuỗi gõ ("1e2"): Accepted → chuẩn hoá 4 số + test.

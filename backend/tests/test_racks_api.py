@@ -520,7 +520,7 @@ def test_passive_item_power_is_optional_for_every_kind(app_, admin, clean):
     assert (x["totalW"], x["devices"][0]["feed"], x["devices"][0]["powerSourceText"]) == (0, "A", "Thụ động")
     assert post(kind="pdu", uStart=1).status_code == 200
     p = next(x for x in rack()["devices"] if x["kind"] == "pdu")
-    assert (p["name"], p["face"], p["uHeight"], p["powerW"]) == ("Nguồn", "rear", 1, 0)
+    assert (p["name"], p["face"], p["uHeight"], p["powerW"]) == ("PDU", "rear", 1, 0)
 
 
 def test_partner_device_counts_in_the_rack_but_not_in_the_hsc_list(app_, admin, clean):

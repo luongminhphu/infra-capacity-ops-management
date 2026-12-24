@@ -337,3 +337,16 @@ def test_whatif_unknown_scenario_is_rejected():
     hosts, vms = _whatif_cluster()
     with pytest.raises(ValueError):
         W.apply_scenario(hosts, vms, {"type": "explode"})
+
+
+def test_display_words_are_the_same_on_web_and_pdf():
+    """licensing.js::LIC_VI and assess.DISPLAY_TEXT are one list written twice."""
+    import ast
+    import pathlib
+    import re
+
+    from app.licensing.assess import DISPLAY_TEXT, display_text
+    js = (pathlib.Path(__file__).parents[2] / "frontend/js/views/licensing.js").read_text(encoding="utf-8")
+    pairs = ast.literal_eval(re.search(r"const LIC_VI = (\[.*?\]\]);", js, re.S).group(1))
+    assert sorted(map(tuple, pairs)) == sorted(DISPLAY_TEXT)
+    assert display_text("Chưa nhập entitlement VMware") == "Chưa nhập quyền sử dụng VMware"
