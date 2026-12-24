@@ -57,7 +57,7 @@ function licScope() {
   // only keep selected keys that exist in the current vCenter scope
   const avail = new Set((st.clusters || []).map(c => c.key));
   const clusters = (st.scopeClusters || []).filter(k => !st.clusters || avail.has(k));
-  return { vcenter: vc, cluster: 'all', clusters };      // clusters are picked on the page (several at once), not in the bar on top
+  return { vcenter: vc, clusters };      // clusters are picked on the page (several at once), not in the bar on top
 }
 
 function renderLicScopeBar() {
@@ -88,8 +88,8 @@ function renderLicScopeBar() {
 function licSetStatus(msg, isError = false) { uiSetStatus('#licStatus', msg, isError ? 'error' : '', { hideWhenEmpty: true }); }
 
 /* Scope query shared by the inventory / assess / PDF calls. */
-const licQuery = (vcenter, cluster, clusters) => ({ vcenter: vcenter || 'all', cluster: cluster && cluster !== 'all' ? cluster : undefined, clusters: clusters && clusters.length ? clusters.join(',') : undefined });
-const licReportPdf = (vcenter, cluster, clusters, snapshotId) => api.licensing.reportPdf.download({ query: { ...licQuery(vcenter, cluster, clusters), snapshot: snapshotId || undefined } }, 'ICO_License_executive_summary.pdf');
+const licQuery = (vcenter, clusters) => ({ vcenter: vcenter || 'all', clusters: clusters && clusters.length ? clusters.join(',') : undefined });
+const licReportPdf = (vcenter, clusters, snapshotId) => api.licensing.reportPdf.download({ query: { ...licQuery(vcenter, clusters), snapshot: snapshotId || undefined } }, 'ICO_License_executive_summary.pdf');
 const licDownloadXlsx = (payload) => api.exportFiles.exportXlsx.download({ body: payload }, `${payload.filename || 'export'}.xlsx`);
 
 /* ---------- Data loading ---------- */
@@ -100,7 +100,7 @@ async function licLoad(force = false) {
     try { st.clusters = await api.licensing.clustersList({query: {vcenter: vc0 || 'all'}}); st.clustersVc = vc0; } catch (e) { st.clusters = st.clusters || []; }
   }
   const sc = licScope();
-  const key = `${sc.vcenter}|${sc.cluster}|${sc.clusters.join(',')}`;
+  const key = `${sc.vcenter}|${sc.clusters.join(',')}`;
   renderLicScopeBar();
   if (!force && st.inv && st.lastScopeKey === key) return;
   st.loading = true;
@@ -109,7 +109,7 @@ async function licLoad(force = false) {
     // ESXi / Hệ điều hành belong to Tài sản: with the License module off only the inventory is loaded.
     const licOn = featureOn('license');
     const [inv, assess, rules, ents, snaps, vsphere] = await Promise.all([
-      api.licensing.inventory({query: licQuery(sc.vcenter, sc.cluster, sc.clusters)}), licOn ? api.licensing.assessLive({query: licQuery(sc.vcenter, sc.cluster, sc.clusters)}) : null,
+      api.licensing.inventory({query: licQuery(sc.vcenter, sc.clusters)}), licOn ? api.licensing.assessLive({query: licQuery(sc.vcenter, sc.clusters)}) : null,
       licOn ? api.licensing.listRules() : [], licOn ? api.licensing.listEntitlements() : { items: [] }, licOn ? api.licensing.listSnapshots() : [],
       licOn ? api.licensing.vsphereLicenses({query: sc.vcenter && sc.vcenter !== 'all' ? {vcenter: sc.vcenter} : {}}).catch(() => null) : null,
     ]);
@@ -222,10 +222,10 @@ async function onLicBodyClick(e) {
     else if (act === 'export-pdf') {
       const sc = licScope();
       licSetStatus('Đang tạo PDF executive summary…');
-      await licReportPdf(sc.vcenter, sc.cluster, sc.clusters, st.viewingSnapshot ? st.viewingSnapshot.id : null);
+      await licReportPdf(sc.vcenter, sc.clusters, st.viewingSnapshot ? st.viewingSnapshot.id : null);
       licSetStatus('Đã xuất PDF executive summary.');
     }
-    else if (act === 'snap-pdf') { licSetStatus(`Đang tạo PDF từ snapshot #${id}…`); await licReportPdf('all', null, [], id); licSetStatus(`Đã xuất PDF snapshot #${id}.`); }
+    else if (act === 'snap-pdf') { licSetStatus(`Đang tạo PDF từ snapshot #${id}…`); await licReportPdf('all', [], id); licSetStatus(`Đã xuất PDF snapshot #${id}.`); }
     else if (act === 'export-whatif') await licExportWhatif();
     else if (act === 'override') { const vm = st.inv.vms[Number(btn.dataset.idx)]; st.overrides = await api.licensing.listOverrides(); st.editing = vm; renderLicOverrideEditor(vm); }
     else if (act === 'override-cancel') { st.editing = null; renderLicOverrideEditor(null); }
@@ -274,7 +274,7 @@ async function onLicBodyClick(e) {
     else if (act === 'snap-save') {
       const sc = licScope();
       const title = $('#licSnapTitle')?.value.trim() || null;
-      const s = await api.licensing.createSnapshot({body: { vcenter: sc.vcenter, cluster: sc.cluster !== 'all' ? sc.cluster : null, clusters: sc.clusters.length ? sc.clusters : null, title }});
+      const s = await api.licensing.createSnapshot({body: { vcenter: sc.vcenter, clusters: sc.clusters.length ? sc.clusters : null, title }});
       st.snaps = await api.licensing.listSnapshots(); licSetStatus(`Đã lưu snapshot #${s.id} (hash ${s.resultHash}).`);
       if (st.sub === 'snapshots') renderLicBody();
     }
@@ -319,7 +319,7 @@ async function licRunWhatif() {
   let error = '';
   try {
     const sc = licScope();
-    w.result = await api.licensing.whatif({body: { vcenter: sc.vcenter, cluster: sc.cluster !== 'all' ? sc.cluster : null, clusters: sc.clusters.length ? sc.clusters : null, scenario }});
+    w.result = await api.licensing.whatif({body: { vcenter: sc.vcenter, clusters: sc.clusters.length ? sc.clusters : null, scenario }});
   } catch (e) {
     w.result = null; error = `Không chạy được kịch bản: ${e.message}`;
   } finally { w.busy = false; renderLicBody(); }
@@ -327,7 +327,7 @@ async function licRunWhatif() {
 }
 
 /* ---------- Exports (generic server-side xlsx) ---------- */
-function licScopeSlug() { const sc = licScope(); return `${sc.vcenter}${sc.cluster !== 'all' ? '_' + sc.cluster : (sc.clusters.length ? '_' + sc.clusters.map(k => k.split('::')[1]).slice(0, 3).join('_') : '')}`.replace(/[^A-Za-z0-9_-]+/g, '_'); }
+function licScopeSlug() { const sc = licScope(); return `${sc.vcenter}${sc.clusters.length ? '_' + sc.clusters.map(k => k.split('::')[1]).slice(0, 3).join('_') : ''}`.replace(/[^A-Za-z0-9_-]+/g, '_'); }
 
 async function licExportHardware() {
   const st = licState();

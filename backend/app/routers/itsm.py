@@ -149,8 +149,7 @@ def review(rid: int, data: Dict[str, Any] = Body(...), user: User = Depends(requ
             stored = db.query(ItsmRequestLine).filter_by(request_id=r.id).order_by(ItsmRequestLine.line_no).all()
             process.check_lines(kind, [{f: getattr(x, f) for f in STORED_FIELDS} for x in stored])
         else:
-            process.check_lines(kind, lines)
-            lines = [x for x in lines if any(str(v if v is not None else "").strip() for k, v in x.items() if k != "qty")]
+            lines = process.check_lines(kind, lines)
     process.review(db, r, user, action, lines, data.get("kind"))
     db.add(AuditLog(username=user.username, action=f"itsm.review.{action}", detail=f'{{"request": "{r.req_id}"}}'))
     db.commit()
