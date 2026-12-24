@@ -372,6 +372,7 @@ async function qtOpenForm(r, prefill, from) {
   spOnce('#qtSave', async () => {
     const fd = Object.fromEntries(new FormData($('#qtForm')).entries());
     const kind = spCodeKind(fd.linkCode);
+    if (fd.linkCode && !kind) { uiFieldError($('#qtForm'), { field: 'linkCode', message: 'Chọn mã Capex (CPX-…) hoặc Opex (OPX-…).' }); return; }      // sent empty, it would drop the saved link
     Object.assign(fd, { capexCode: kind === 'capex' ? fd.linkCode : '', opexCode: kind === 'opex' ? fd.linkCode : '' });
     delete fd.linkCode;
     try {

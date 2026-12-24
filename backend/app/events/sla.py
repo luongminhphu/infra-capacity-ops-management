@@ -335,9 +335,10 @@ def _rows(d: Dict[str, Any], start: dt.datetime, end: dt.datetime) -> List[Dict[
         pct, minutes = availability(down, maint, start, end)
         target = TARGETS.get(s.criticality or 3, 99.0)
         level = "ok" if pct >= target else "warn" if pct >= target - 0.5 else "bad" if pct >= target - 2 else "crit"
+        inc_ids = sorted(set().union(*(ids.get(c, ()) for c in cis)))
         rows.append({"systemId": s.id, "code": s.code, "name": s.name, "criticality": s.criticality,
                      "availability": pct, "target": target, "downtimeMinutes": minutes, "level": level,
-                     "incidents": len({(a, b) for a, b in down}), "incidentIds": sorted(set().union(*(ids.get(c, ()) for c in cis))), "maintenanceMinutes": round(sum(
+                     "incidents": len(inc_ids), "incidentIds": inc_ids, "maintenanceMinutes": round(sum(
                          (min(b, end) - max(a, start)).total_seconds() for a, b in merge(maint) if b > start and a < end) / 60, 1)})
     rows.sort(key=lambda r: (r["availability"] - r["target"], r["code"]))
     return rows

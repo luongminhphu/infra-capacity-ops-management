@@ -88,10 +88,10 @@ function renderLicSnapshots() {
       <td class="num">${sm.vmware ? `${szNum(sm.vmware.demandCores)} / thiếu ${szNum(sm.vmware.shortfallCores)}` : '—'}</td>
       <td class="num">${sm.windowsServer ? `Std ${licRange(sm.windowsServer.standard.demandCores, sm.windowsServer.standard.demandCoresMax)} · DC ${szNum(sm.windowsServer.datacenter.demandCores)}` : '—'}</td>
       <td class="lic-actions"><div class="lic-btns"><button class="btn btn-secondary btn-sm" data-lic-action="snap-view" data-id="${s.id}" type="button">Xem</button>${uiMoreMenu([
-        uiIsAdmin() && `<button class="btn btn-secondary btn-sm" data-lic-action="snap-recompute" data-id="${s.id}" type="button">Tái lập</button>`,
-        `<button class="btn btn-secondary btn-sm" data-lic-action="snap-pdf" data-id="${s.id}" type="button">Xuất PDF</button>`,
-        uiIsAdmin() && `<button class="btn btn-secondary btn-sm btn-danger" data-lic-action="snap-delete" data-id="${s.id}" type="button">Xoá</button>`,
-      ].filter(Boolean), `Thao tác khác với ảnh chụp #${s.id}`)}</div></td>
+        uiIsAdmin() && { attr: `data-lic-action="snap-recompute" data-id="${s.id}"`, label: 'Tái lập' },
+        { attr: `data-lic-action="snap-pdf" data-id="${s.id}"`, label: 'Xuất PDF' },
+        uiIsAdmin() && { attr: `data-lic-action="snap-delete" data-id="${s.id}"`, label: 'Xoá', danger: true },
+      ], `Thao tác khác với ảnh chụp #${s.id}`)}</div></td>
     </tr>`;
   }).join('');
   return `<section class="table-card">

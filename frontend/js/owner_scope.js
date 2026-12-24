@@ -70,7 +70,7 @@ function ownerScopeRenderControls() {
   // The line claims "pages only count these VMs": show it only where that is so. A page with the vcenter / owner scope reads the
   // filtered inventory; any other page counts when it asked the API for something filtered. Backup tabs without 'owner' are server-wide.
   const item = NAV_ITEMS[activeNavId] || {}, scope = item.scope || [];
-  const narrowed = ownerScopeActive() && (scope.includes('owner') || (item.view !== 'backup' && (scope.includes('vcenter') || ownerScope.hits.has(ownerScopePage()))));
+  const narrowed = ownerScopeActive() && (scope.includes('owner') || (item.view !== 'backup' && ((scope.includes('vcenter') && !['infra', 'licensing'].includes(item.view)) || ownerScope.hits.has(ownerScopePage()))));
   bar.classList.toggle('hidden', !narrowed);
   bar.innerHTML = narrowed
     ? `<span>${uiTag('Đang lọc theo owner')} ${esc(ownerScopeSummary())} — các trang và báo cáo chỉ tính VM của phạm vi này (và host / cluster / vCenter chúng chạy trên); khối ghi “Toàn hệ thống” thì không lọc.</span>

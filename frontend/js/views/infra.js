@@ -417,7 +417,7 @@ function infraStorage(data) {
     <tbody>${list.slice(0, 500).map(v => `<tr>
       <td><b>${esc(v.name)}</b><span class="muted-sub">${esc(v.kind === 'lun' ? 'LUN' : 'Volume')}${v.container ? ' · ' + esc(v.container) : ''}${v.nfsPath ? ' · NFS ' + esc(v.nfsPath) : ''}</span></td>
       <td data-label="Mảng">${esc(v.array)}</td><td class="num" data-label="Dung lượng (GB)">${v.sizeGB === null ? '—' : fmtNum(v.sizeGB, 0)}</td>
-      <td data-label="Đã dùng"><span class="infra-use">${uiBullet(v.usedPct, v.name)}<b class="num">${v.usedPct === null ? '—' : fmtNum(v.usedPct, 1) + '\u00a0%'}</b></span>${v.level !== 'ok' ? `<span class="muted-sub">${uiLevelPill(v.level)}</span>` : ''}</td>
+      <td data-label="Đã dùng"><span class="infra-use">${uiBullet(v.usedPct, v.name)}<b class="num">${v.usedPct === null ? '—' : fmtNum(v.usedPct, 1) + '\u00a0%'}</b></span>${v.level !== 'ok' ? `<span class="muted-sub">${uiLevelPill(v.level)}${v.levelWhy ? ` ${esc(v.levelWhy)}` : ''}</span>` : ''}</td>
       <td class="infra-stack-left">${v.datastores.length ? v.datastores.map(d => `${uiDsLink(d.datastore)}<span class="muted-sub">${esc(d.vcenterKey)} · ${esc(d.clusters.join(', ') || '—')}</span>`).join('') : '<span class="muted-sub">Không gắn VMware</span>'}</td>
       <td class="num" data-label="VM">${v.datastores.length ? fmtInt(v.vmCount) : '—'}</td></tr>`).join('') || uiNoMatchRow(6, (data.volumes || []).length, 'data-infra-clear', 'volume', 'Chưa có volume / LUN.')}</tbody></table></div>
     <p class="muted-sub">Ghép volume / LUN với datastore theo mã NAA của extent VMFS (Pure: naa.624a9370 + serial; ONTAP: naa.600a0980 + serial)
@@ -659,7 +659,7 @@ async function renderMonthlySettings() {
         ['mrWkOn', 'Bản tin vận hành tuần', '', c.weeklyEnabled], ['mrWkDry', 'Bản tin tuần: chạy thử', 'Chỉ lập danh sách, không gửi.', c.weeklyDryRun]].map(([id, name, desc, on]) => `<div class="feature-row">
         <div><div class="feature-name" id="${id}Lbl">${name}</div>${desc ? `<div class="feature-desc">${desc}</div>` : ''}</div>
         <label class="switch"><input type="checkbox" role="switch" id="${id}" aria-labelledby="${id}Lbl"${on ? ' checked' : ''}><span class="slider"></span></label></div>`).join('')}</div>
-      <label class="field"><span>Người nhận</span><input id="mrTo" type="email" multiple value="${esc(c.recipients)}" placeholder="lanh-dao@congty.vn, ha-tang@congty.vn"><small class="muted-sub field-help">Nhiều địa chỉ cách nhau dấu phẩy.</small></label>
+      <label class="field"><span>Người nhận</span><input id="mrTo" type="text" inputmode="email" value="${esc(c.recipients)}" placeholder="lanh-dao@congty.vn, ha-tang@congty.vn"><small class="muted-sub field-help">Nhiều địa chỉ cách nhau dấu phẩy.</small></label>
       <label class="field"><span>Ngày nghỉ lễ</span><textarea id="mrHol" rows="3" placeholder="01/01/2027&#10;08/02/2027">${esc(c.holidays.map(d => d.split('-').reverse().join('/')).join('\n'))}</textarea>
         <small class="muted-sub">Mỗi dòng một ngày, dd/mm/yyyy. Nhập lại mỗi năm; báo cáo gửi vào ngày làm việc đầu tiên không trùng ngày lễ.</small></label>
       ${setSaveBar('mrSave', 'Lưu', 'mrMsg', `<button class="btn btn-secondary btn-sm" type="button" id="mrWkView">Xem trước bản tin tuần</button>

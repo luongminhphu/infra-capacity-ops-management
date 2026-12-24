@@ -2076,12 +2076,12 @@ function uiFormValid(/** @type {Element} */ root) {
       // a new message on the way to a button would move the button from under the pointer: the button checks by itself
       if (to?.matches('button') && t.getAttribute?.('aria-invalid') !== 'true') return;
       if (t.matches('input, select, textarea') && !t.matches(NON_BOX)) { uiFieldCheck(t); if (root.querySelector('.form-errors')) uiFormSum(root); } });
-    // capture: before the box's own live rule, which puts its message back when still wrong
-    root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true' && t.validity?.customError && !t.hasAttribute('data-srv-err')) t.setCustomValidity(''); }, true);
+    // capture: before the box's own live rule, which puts its message back when still wrong (a money box: its rule sits on document, after this one)
+    root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true' && t.validity?.customError && !t.hasAttribute('data-srv-err') && !uiIsMoney(t)) t.setCustomValidity(''); }, true);
     root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true') { uiFieldCheck(t); uiFormSum(root); } });
   }
   const seen = boxes(), bad = seen.filter(uiFieldCheck);
-  root.querySelectorAll('[aria-invalid="true"]').forEach(b => { if (!seen.includes(/** @type {HTMLInputElement} */ (b))) uiFieldUnmark(/** @type {HTMLInputElement} */ (b)); });
+  root.querySelectorAll(':is(input, select, textarea)[aria-invalid="true"]').forEach(b => { if (!seen.includes(/** @type {HTMLInputElement} */ (b))) uiFieldUnmark(/** @type {HTMLInputElement} */ (b)); });
   if (bad[0]) { bad[0].closest('details:not([open])')?.setAttribute('open', ''); bad[0].focus(); }
   uiFormSum(root);
   return !bad.length;

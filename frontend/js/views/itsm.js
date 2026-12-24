@@ -254,19 +254,26 @@ function itsmKindRules(form) {
   form.querySelectorAll('[data-i="qty"]').forEach(el => { el.required = kind === 'new_vm'; });
 }
 
-/* Numbers in a plain-text request ("2 VM … 8 vCPU, 8GB RAM, ổ 200GB"), read as per VM; a quantity is taken only when stated exactly once. */
+/* Numbers in a plain-text request ("2 VM … 8 vCPU, 8GB RAM, ổ 200GB"), read as per VM. All or nothing: a quantity stated twice, or a
+   total ("tổng 64GB RAM"), means the text is not one VM shape, and a wrong prefill costs more than an empty box. */
 function itsmGuess(text) {
-  const t = String(text || '').normalize('NFC');
-  const one = (re) => { const m = [...t.matchAll(re)]; return m.length === 1 ? m[0].slice(1).find(x => x !== undefined) : undefined; };
-  const found = { qty: one(/(\d+)\s*(?:VM|máy ảo)(?![\p{L}\d])/giu), vcpu: one(/(\d+)\s*(?:v\s?CPU)(?![\p{L}\d])/giu),
-    ram_gb: one(/(\d+)\s*GB\s*RAM(?![\p{L}\d])|(?<![\p{L}])RAM\s*:?\s*(\d+)\s*GB/giu),
-    disk_gb: one(/(?<![\p{L}])(?:(?:ổ)(?: cứng| đĩa)?|disk|HDD|SSD)\s*:?\s*(\d+)\s*GB|(\d+)\s*GB\s*(?:disk|HDD|SSD)/giu) };
-  return Object.fromEntries(Object.entries(found).filter(([, v]) => v !== undefined));
+  const t = String(text || '').normalize('NFC'), S = '[ \\t\\u00a0]*', N = '(?<![\\d.,/-])(\\d+)', E = '(?![\\p{L}\\d])';
+  if (/(?<!\p{L})(?:tổng|tong|total|cộng)(?!\p{L})|\d\s*[x×*]\s*\d/iu.test(t)) return {};      // a total, or "2 x 100GB"
+  const all = (...forms) => forms.flatMap(f => [...t.matchAll(new RegExp(f, 'giu'))]);
+  const DISK = '(?:ổ cứng|ổ đĩa|ổ|disk|HDD|SSD)', found = {
+    qty: all(`(?<![\\d.,/-])(\\d{1,3})${S}(?:VM|máy ảo)${E}`), vcpu: all(`${N}${S}v ?CPU${E}`, `(?<!\\p{L})v ?CPU${S}:${S}(\\d+)(?![\\d.,-])`),
+    ram_gb: all(`${N}${S}GB${S}RAM${E}`, `(?<!\\p{L})RAM${S}:?${S}(\\d+)${S}GB${E}`),
+    disk_gb: all(`${N}${S}GB${S}${DISK}${E}`, `(?<!\\p{L}|\\d${S})${DISK}${S}:?${S}(\\d+)${S}GB${E}`) };
+  // "8GB RAM 200GB": a number between two labels fits both forms, so it is counted twice and dropped with the rest
+  if (Object.values(found).some(m => m.length > 1)) return {};
+  return Object.fromEntries(Object.entries(found).filter(([, m]) => m.length).map(([k, m]) => [k, m[0][1]]));
 }
+/* The request's text with one line per block, so a number never joins the label of the next line. */
+const itsmText = (html) => new DOMParser().parseFromString(html.replace(/<(?=\/?(?:p|div|li|tr|td|th|br|h\d|table|ul|ol)\b)/gi, '\n<'), 'text/html').body.textContent;
 
 function itsmReviewDialog(r) {
   const guess = !r.lines.length && r.kind === 'new_vm' && r.bodyHtml
-    ? itsmGuess(new DOMParser().parseFromString(r.bodyHtml.replace(/</g, ' <'), 'text/html').body.textContent) : {};
+    ? itsmGuess(itsmText(r.bodyHtml)) : {};
   const lines = r.lines.length ? r.lines : [guess];
   uiPanelDialog(`${r.reviewedAt ? 'Sửa lại duyệt' : 'Duyệt'} yêu cầu #${esc(r.reqId)}`, `<p class="muted-sub">${esc(r.subject || '')}</p>
     <div class="itsm-rv">

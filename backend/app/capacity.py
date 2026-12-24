@@ -400,6 +400,11 @@ def estimate_growth_scenarios(model: Dict[str, Any], scenarios=(5.0, 10.0, 20.0)
     return out
 
 
+def n1_lost(ha_rows: List[Dict[str, Any]]) -> int:
+    """How many clusters cannot lose one host (rows of `evaluate_ha_headroom`)."""
+    return sum(1 for r in ha_rows if r.get("eligible") and not r.get("survives"))
+
+
 def evaluate_ha_headroom(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]], policy: Policy) -> List[Dict[str, Any]]:
     """Per-cluster 'lose the largest host' resiliency check (N+1-style DR
     read): recompute CPU/RAM overcommit against the cluster's REMAINING hosts

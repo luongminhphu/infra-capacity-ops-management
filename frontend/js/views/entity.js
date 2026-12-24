@@ -188,7 +188,7 @@ const enAgentsIn = (a, state) => (a && a.cells ? a.cols.filter(c => (a.cells[c.c
 const enFindingLv = (f) => f.level || (EN_SEV[f.severity] || ['na'])[0];
 /* Levels of the VM areas (enVmAreas), worst of each key wins; why = the reason shown when that level is not AN TOÀN. "Not applicable" marks add nothing. */
 function enVmParts(d) {
-  const out = [], add = (key, lv, why = '') => { if (lv && lv !== 'na') out.push({ key, lv, why }); };
+  const out = [], add = (key, lv, why = '', disk = false) => { if (lv && lv !== 'na') out.push({ key, lv, why, disk }); };
   const b = d.backup, cv = b && EN_COVER[b.coverage], cl = b && b.client;
   if (cv || cl) {
     const st = cl && ['ok', 'warn', 'crit'].includes(cl.status) ? cl.status : '', worse = st && (!cv || uiWorst(cv[0], st) !== cv[0]);
@@ -202,7 +202,7 @@ function enVmParts(d) {
     if (z.hosts.some(h => h.available === 'bad')) add('zabbix', 'bad', 'interface lỗi');
     else if (z.monitored) add('zabbix', 'ok');
     const disks = (z.disks || []).filter(x => x.level && !x.stale), lv = disks.length ? uiWorst(...disks.map(x => x.level)) : '';
-    if (lv && lv !== 'ok') { const x = disks.find(y => y.level === lv); add('zabbix', lv, `phân vùng ${x.fs === '/' ? 'gốc (/)' : x.fs} đã dùng ${enPct(x.usedPct)}`); }
+    if (lv && lv !== 'ok') { const x = disks.find(y => y.level === lv); add('zabbix', lv, `phân vùng ${x.fs === '/' ? 'gốc (/)' : x.fs} đã dùng ${enPct(x.usedPct)}`, true); }
   }
   return out;
 }
@@ -473,7 +473,7 @@ function enVmAreas(d) {
 
   if ('zabbix' in d) {           // the key is there only when Zabbix is configured and the VM is in the CI registry; null = no matching host
     const z = d.zabbix, ram = z && z.memory && z.memory.usedPct !== null && z.memory.usedPct !== undefined ? ` · RAM dùng ${uiNumber(z.memory.usedPct, 1)} %` : '';
-    add('zabbix', { tag: z ? 'không bật' : 'chưa có dữ liệu', disk: of('zabbix').some(p => p.why.startsWith('phân vùng')),
+    add('zabbix', { tag: z ? 'không bật' : 'chưa có dữ liệu', disk: of('zabbix').some(p => p.disk),
       text: esc(!z ? 'Chưa thấy host khớp' : bad(lvOf('zabbix')) ? of('zabbix').filter(p => p.lv !== 'ok').map(p => enCap(p.why)).join('; ')
         : z.monitored ? `Đang giám sát${ram}` : 'Có host, đang tắt giám sát'),
       body: zbxVmHtml(z) });

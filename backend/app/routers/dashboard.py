@@ -141,11 +141,13 @@ def resource_history(
     from .. import report_pdf
     data["insights"] = []
     if data.get("available"):
-        hosts, vms, _ = data_access.get_latest_combined(db, _scope_keys(vcenter))
-        names = _split_csv(clusters)
-        if names:
-            hosts = [h for h in hosts if h.get("cluster") in names]
-        lost = sum(1 for r in capacity.evaluate_ha_headroom(hosts, vms, policy) if r.get("eligible") and not r.get("survives"))
+        lost = 0
+        if report_pdf.history_days(data) >= report_pdf.HISTORY_MIN_DAYS:      # a shorter span gives no forecast, so nothing to qualify
+            hosts, vms, _ = data_access.get_latest_combined(db, _scope_keys(vcenter))
+            names = _split_csv(clusters)
+            if names:
+                hosts = [h for h in hosts if h.get("cluster") in names]
+            lost = capacity.n1_lost(capacity.evaluate_ha_headroom(hosts, vms, policy))
         data["insights"] = report_pdf._history_insights(data, lost)
     return data
 

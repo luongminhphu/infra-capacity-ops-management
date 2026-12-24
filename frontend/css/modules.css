@@ -1280,7 +1280,6 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 #viewSizing .sizing-params{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));align-items:start;}
 #viewSizing .sizing-params>.field{min-width:0;display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:var(--space-1);}   /* label · control · help: a two-line label pushes the whole row */
 #viewSizing .sizing-params>.field>label{align-self:end;}
-.insight-ico{width:1em;height:1em;vertical-align:-.15em;color:var(--text-brand);}
 .src-add-menu[open]>summary{background:var(--btn-primary-bg-hover);}
 
 /* Settings → cross-check rules: label, number and unit of one parameter stay on one line (X06 has two) */
@@ -2455,7 +2454,6 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
   #viewBackup #bkSizeTable td:nth-child(2)::before,#viewBackup #bkTotalTable td:nth-child(2)::before{content:none;}
 }
 #bkSizeTable .mono,#bkTotalTable .mono{white-space:nowrap;}
-.bk-off-form .field:has(>.field-error)>.field-help{display:none;}   /* the error takes the helper's row, not on top of it */
 
 /* UI9-R3 P4 */
 /* the save row keeps its place: its "unsaved" note sits beside the button, not in a grid cell before it */
@@ -2470,7 +2468,6 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 /* UI9-R3 P5 */
 .sim-form-grid .wi-vm{grid-column:1/-1;}
 .lic-2col.lic-wi-stack{grid-template-columns:minmax(0,1fr);}
-.lic-actions .lic-btns{flex-wrap:nowrap;max-width:none;}
 /* phones: one VM row of the sizing list = two boxes per line instead of one */
 @media (max-width:599px){
   #sizingVmTable tr{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--space-3);}

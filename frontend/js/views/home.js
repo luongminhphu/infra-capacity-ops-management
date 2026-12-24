@@ -10,7 +10,7 @@ const homeRows = () => (matchMedia('(max-width:1023px)').matches ? 5 : 20);   //
 const HOME_EVENTS = 5;           // related events shown before "Xem thêm"
 /* pin = row order kept after assigning, until the list changes; url = the hash written from the filters (R1) */
 const homeState = { show: 'open', view: 'open', level: '', entry: '', source: '', data: null, brief: null, bound: false, prefsLoaded: false, more: {}, picked: new Set(),
-  selected: '', assignees: null, bulkPeople: null, pin: null, url: '' };
+  selected: '', assignees: null, bulkPeople: null, pin: null, hold: null, url: '' };
 const agState = { days: 120, kind: '', data: null, bound: false };
 const HOME_LEVEL_TONE = { crit: 'crit', bad: 'bad', warn: 'warn', task: 'na', info: 'na' };
 const HOME_LEVEL_TEXT = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', task: 'Chờ xử lý', info: 'Thông tin' };
@@ -167,9 +167,9 @@ function homeVisibleItems(v = homeVerdict(homeState.open)) {
   const away = (i) => (homeState.view === 'done' && i.ack ? HOME_PUT_AWAY.findIndex(([k]) => k === i.ack.state) : 0);
   const byLevelNobodyFirst = [...d.items].sort((a, b) => (away(a) - away(b)) || (HOME_RANK[a.level] - HOME_RANK[b.level]) || (at(a) - at(b)) || (!!homeHandler(a) - !!homeHandler(b)));
   const pin = homeState.pin;
-  if (pin) byLevelNobodyFirst.sort((a, b) => (pin.get(a.key) ?? 1e9) - (pin.get(b.key) ?? 1e9));
+  if (pin) byLevelNobodyFirst.sort((a, b) => (pin.get(a.key) ?? -1) - (pin.get(b.key) ?? -1));      // rows that came in since lead, in level order
   return byLevelNobodyFirst.filter(i => (!homeState.level || i.level === homeState.level) && (!homeState.source || i.source === homeState.source) && (!homeState.entry || homeEntryOf(i) === homeState.entry)
-    && (homeInView(i, me) || (pin && pin.has(i.key))));
+    && (homeInView(i, me) || (pin && homeState.hold && homeState.hold.has(i.key))));
 }
 const homeInView = (i, me) => (homeState.view !== 'mine' || homeMine(i, me)) && (homeState.view !== 'unassigned' || !homeHandler(i));
 
@@ -384,6 +384,7 @@ const homeOpenDetail = (on) => uiSheet($('#homeMount .hm-split'), on);
 const homeShowSelected = () => $('#homeMount .hm-rows [aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
 
 async function homeAck(key, action, days = 7) {
+  if (action !== 'undo') homeState.hold = null;
   const shown = homeVisibleItems().map(i => i.key);      // the order on screen: rows keep it, the next one takes the selection
   if (action !== 'undo') homeState.pin = new Map(shown.map((k, n) => [k, n]));
   const it = homeState.data.items.find(i => i.key === key);
@@ -435,7 +436,9 @@ async function homeAckMany(keys, action, still = '') {
 /* Give items to people ([[key, username | null]], one call each). The rows stay put and keep the focus; the toast
    hands them back to who had them. */
 async function homeAssign(pairs, { undoing = false, bulk = false, unack = [] } = {}) {
-  if (!homeState.pin) homeState.pin = new Map(homeVisibleItems().map((i, n) => [i.key, n]));
+  const rows = homeVisibleItems().map(i => i.key);
+  if (!homeState.pin) homeState.pin = new Map(rows.map((k, n) => [k, n]));
+  homeState.hold = new Set(rows);      // a row just given away stays on screen until the list is redrawn for something else
   const was = [], failed = [];
   let who = '', title = '';
   const took = [];

@@ -22,7 +22,7 @@ from weasyprint.urls import URLFetcher
 from . import capacity
 from .shared import workers
 from .shared.identity import short_name
-from .shared.levels import LEVEL_RANK, LEVEL_TEXT, worst
+from .shared.levels import LEVEL_RANK, LEVEL_TEXT
 from .shared.text import vn_num
 from .timeutil import now_vn_str, parse_iso_to_vn_str
 
@@ -648,10 +648,15 @@ def _history_series(history: Dict[str, Any], field: str, max_points: int = 60) -
 HISTORY_MIN_DAYS = 30          # shorter than this: no forecast, no "no need to invest"
 
 
+def history_days(history: Dict[str, Any]) -> int:
+    s = history["overall"]["summary"]
+    return (dt.date.fromisoformat(s["lastDate"]) - dt.date.fromisoformat(s["firstDate"])).days + 1
+
+
 def _history_insights(history: Dict[str, Any], n1_lost: int = 0) -> List[str]:
     """Two or three plain-language sentences a manager can act on. `n1_lost`: clusters that cannot lose one host today."""
     s = history["overall"]["summary"]
-    days = (dt.date.fromisoformat(s["lastDate"]) - dt.date.fromisoformat(s["firstDate"])).days + 1
+    days = history_days(history)
     if days < HISTORY_MIN_DAYS:
         return [f"Mới có {days} ngày dữ liệu, chưa đủ để dự báo."]
     d = s.get("delta", {})
@@ -674,7 +679,7 @@ def _history_insights(history: Dict[str, Any], n1_lost: int = 0) -> List[str]:
         eta_txt = f"khoảng {eta:.0f} tháng" if eta < 60 else "trên 5 năm"
         out.append(f"Nếu giữ đúng tốc độ {months} tháng vừa qua ({vn_num(pace, 1)} điểm/tháng), <b>{binding_label}</b> sẽ chạm 100% ngưỡng sau <b>{eta_txt}</b> — cần đối chiếu với kế hoạch ngân sách và thời gian mua sắm.")
     elif _finite(binding_delta) and binding_delta <= 0.3 and n1_lost:
-        out.append(f"Mức sử dụng đi ngang hoặc giảm trong kỳ, nhưng <b>{n1_lost} cluster không chịu được mất 1 host</b> — xử lý trước khi kết luận về đầu tư.")
+        out.append("Mức sử dụng đi ngang hoặc giảm trong kỳ, nhưng <b>vẫn có cluster không chịu được mất 1 host</b> — xử lý trước khi kết luận về đầu tư.")
     elif _finite(binding_delta) and binding_delta <= 0.3:
         out.append("Mức sử dụng đi ngang hoặc giảm trong kỳ — chưa tạo áp lực đầu tư thêm; ưu tiên tối ưu và thu hồi tài nguyên nhàn rỗi.")
     groups = [g["summary"] for g in history.get("groups", []) if g["summary"].get("points")]
@@ -1581,13 +1586,13 @@ def build_management_brief(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]
     brief["include_storage"] = bool(getattr(policy, "include_storage", False))
     brief["generated_at"] = _now_str()
     brief["counts"] = {"hosts": len(hosts), "vms": len(vms), **_severity_counts(findings)}
-    # One capacity line for Trang chủ: overcommit alone is not "safe" with over-limit findings or a cluster that cannot lose a host.
-    lost = sum(1 for r in ha_rows if r.get("eligible") and not r.get("survives"))
-    over, cls = brief["counts"]["critical"], brief["overall"]["cls"]
-    brief["capacityLevel"] = worst(cls, "crit") if lost or over else cls
+    # One capacity line for Trang chủ: overcommit alone is not "safe" with a host / cluster over its limit or a cluster that cannot
+    # lose a host. Idle and powered-off VMs are clean-up work, not capacity.
+    lost, cls = capacity.n1_lost(ha_rows), brief["overall"]["cls"]
+    over = sum(1 for f in findings if f["severity"] == "critical" and f["type"].startswith(("host_", "overcommit_")))
     brief["capacityReason"] = " · ".join(filter(None, [
         f"{lost} cluster không chịu được mất 1 host" if lost else "",
-        f"{over} phát hiện vượt ngưỡng" if over else ""])) or ("chưa đủ dữ liệu" if cls == "na" else f"overcommit {brief['overall']['text'].lower()}")
+        f"{over} mục host / overcommit vượt ngưỡng" if over else ""])) or ("chưa đủ dữ liệu" if cls == "na" else f"overcommit {brief['overall']['text'].lower()}")
     for i, rec in enumerate(brief["recommendations"], start=1):
         rec["index"] = i
         rec["priority_label"] = PRIORITY_LABEL_VI.get(rec["priority"], rec["priority"])
@@ -2608,8 +2613,7 @@ def render_technical_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
                     else "Storage quản lý riêng ở tầng SAN, không tính trong báo cáo này.")
     skipped = [r["label"] for r in ha_rows if not r.get("eligible")]
     skipped_note = (f'<div class="small-note">Không kiểm tra (dưới 2 host): {esc(", ".join(skipped))}.</div>' if skipped and len(skipped) < len(ha_rows) else "")
-    n1_lost = sum(1 for r in ha_rows if r.get("eligible") and not r.get("survives"))
-    trend_html = _history_section_html(history, vm_changes, n1_lost) if history and history.get("available") else ""
+    trend_html = _history_section_html(history, vm_changes, capacity.n1_lost(ha_rows)) if history and history.get("available") else ""
     ds_html = "".join(f'<tr><td><b>{esc(d["name"])}</b></td><td>{fmt_num(d["provGB"], 1)}</td><td>{fmt_num(d["usedGB"], 1)}</td>'
                       f'<td>{bar_cell(d["pct"], d["status"]["cls"])}</td><td>{fmt_int(d["vmCount"])}</td><td>{status_pill(d["status"])}</td></tr>'
                       for d in ds_rows) or '<tr><td colspan="6" class="small-note">Không có dữ liệu datastore.</td></tr>'

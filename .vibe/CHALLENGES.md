@@ -79,3 +79,11 @@
 - C-65 F1–F3: câu xu hướng và mức capacity sửa ở nguồn chung (PDF đổi theo) hoặc khoá mới, không đè `overall`; biểu đồ Điều hành giữ đơn vị vật lý, ghi rõ.
 - C-66 F4–F8: "Đã hoàn tác" chỉ khi hoàn tác thật; dải Owner sửa ở `owner_scope.js`; tìm job theo IP dùng đúng index của cột IP; báo giá đếm theo "đã kiểm tra"; chia vị trí sửa trong `ui.js`.
 - C-67 F9–F12: xoá diễn tập không có Hoàn tác; hộp đẩy ngân sách đọc lại số; đổi hệ thống từ thẻ VM; bỏ qua hàng loạt chỉ dòng đang mở.
+## Vòng 3 — Gate 2 (0 Blocker / 4 Major / 12 Minor, tất cả Accepted trừ khi ghi khác)
+- C-68 [Major] Điền sẵn từ nội dung phiếu ghép nhầm số giữa các dòng: Accepted → tách dòng theo khối HTML, có số lặp hoặc chữ "tổng" thì để trống hết + test.
+- C-69 [Major] Dòng Capacity ở Trang chủ tính cả VM nhàn rỗi là vượt ngưỡng: Accepted → chỉ host / overcommit; bỏ `capacityLevel` không ai dùng.
+- C-70 [Major] Lịch VAT không lưu được khi "Căn cứ" trống: Accepted → ô này không bắt buộc.
+- C-71 [Major] Mã không phải CPX / OPX làm mất liên kết ngân sách của gói báo giá: Accepted → báo lỗi tại ô, không gửi.
+- C-72 [Minor] Đã sửa: câu N+1 ở xu hướng không nêu số, SLA đếm sự cố theo mã, dải Owner không hiện ở trang không lọc, tìm job bằng số khớp cả tên, thứ tự Inbox sau hoàn tác, đóng sự cố không ghi đè ghi chú cũ, mức volume theo datastore, dấu lỗi ô tiền / policy, người nhận báo cáo tháng, appliance mặc định không hạn. Tự tìm thấy: menu "Khác" ở Ảnh chụp license hiện nút rỗng, đã sửa và thử trên trình duyệt.
+- C-73 Gate 2 lượt 2 (chỉ soi bản sửa, 0 Blocker / 1 Major / 3 Minor): Major `itsmGuess` còn sai ở "2022 VM", "24/7 VM", "Total", "2x100GB" → sửa + test; mức volume = nặng hơn giữa volume và datastore, kèm lý do; vùng chọn Inbox sau khi giao rồi đánh dấu xong; đọc lịch sử datastore hai lần mỗi request (cố định, không theo số dòng): Deferred.
+- Simplify chưa sửa: `uiDateAfter` cho SLA / prechange, nhớ `buildHostRows`, nhãn tự có của `uiMultiSelect`, helper % không ngắt dòng.

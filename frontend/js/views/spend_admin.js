@@ -15,7 +15,7 @@ async function initSpendSettings(user) {
 
 /* The add rows share the panel with "Lưu cài đặt", which validates the whole panel: their boxes are required only during their own check. */
 function spRowValid(row) {
-  const boxes = [...row.querySelectorAll('input[aria-label]')];
+  const boxes = [...row.querySelectorAll('input[aria-label]:not([data-vk="basis"])')];      // "Căn cứ" may stay empty
   boxes.forEach(i => { i.required = true; });
   const ok = uiFormValid(row);
   boxes.forEach(i => { i.required = false; });

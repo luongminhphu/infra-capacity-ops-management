@@ -16,8 +16,9 @@ from ..storage import StorageError as EndpointError  # same error family: the sc
 KINDS = ("sophos",)
 KIND_LABELS = {"sophos": "Sophos Central"}
 API_HOST = "api.central.sophos.com"
+HEALTH_TEXT = {"good": "tốt", "suspicious": "đáng ngờ", "bad": "xấu", "unknown": "chưa rõ"}
 
-__all__ = ["EndpointConfig", "EndpointError", "KINDS", "KIND_LABELS", "API_HOST"]
+__all__ = ["EndpointConfig", "EndpointError", "KINDS", "KIND_LABELS", "API_HOST", "HEALTH_TEXT"]
 
 
 @dataclass

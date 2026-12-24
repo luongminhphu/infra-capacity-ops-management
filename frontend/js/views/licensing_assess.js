@@ -95,7 +95,7 @@ function renderLicAssess() {
       </table></div>
     </section>
 
-    <details class="chart-table lic-how lic-products"><summary>Chi tiết theo sản phẩm (pack, đơn giá, chi phí)</summary>
+    <details class="chart-table lic-how"><summary>Chi tiết theo sản phẩm (pack, đơn giá, chi phí)</summary>
     <div class="lic-3col">
       ${wsCard(ws.standard, 'Windows Server Standard')}
       ${wsCard(ws.datacenter, 'Windows Server Datacenter')}

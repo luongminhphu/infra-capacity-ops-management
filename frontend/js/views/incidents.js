@@ -556,7 +556,11 @@ function incBind(mount) {
     const a = e.target.closest('[data-inc-act]');
     if (a) {
       const id = incState.sel, action = a.dataset.incAct;
-      const was = (incState.detail && String(incState.detail.id) === String(id) && incState.detail.note) || '';
+      let was = '';
+      if (action === 'note' || action === 'resolve') {      // the saved note, read first when E is faster than the pane: an empty box would overwrite it
+        try { was = (incState.detail && String(incState.detail.id) === String(id) ? incState.detail : await api.incidents.incident(id)).note || ''; }
+        catch (err) { uiToast(err.message); return; }
+      }
       let body = {};
       if (action === 'assign') {
         const who = await (() => { const r = incState.rows.get(String(id)) || {}; return incPickAssignee(id, r.assignee, r.assigneeName); })();
@@ -586,12 +590,13 @@ function incBind(mount) {
           note: ['Đã lưu cách xử lý', 'note', { note: was }],
         }[action];
         uiToast(`${text} sự cố #${id}.`, back ? { undo: async () => {
-          await api.incidents.incidentAction(id, back, { body: backBody || {} });
-          if (action === 'resolve') {      // put the note back too, then return to the reopened row
-            if (body.note.trim() !== was.trim()) await api.incidents.incidentAction(id, 'note', { body: { note: was } });
-            incPick(String(id));
-          }
-          await redo();
+          try {
+            await api.incidents.incidentAction(id, back, { body: backBody || {} });
+            if (action === 'resolve') {      // put the note back too, then return to the reopened row
+              incPick(String(id));
+              if (body.note.trim() !== was.trim()) await api.incidents.incidentAction(id, 'note', { body: { note: was } });
+            }
+          } finally { await redo(); }      // a half-done undo still shows where things stand
         } } : {});
         redo();
       }
