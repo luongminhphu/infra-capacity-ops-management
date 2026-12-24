@@ -9,6 +9,22 @@ from typing import Any, Dict, List
 
 NO_SYSTEM, NO_DEPARTMENT = "Chưa gán hệ thống", "Chưa có phòng ban"
 PARTS = ("cpu", "ram", "disk", "backup", "license")
+PART_NAMES = {"cpu": "vCPU", "ram": "RAM", "disk": "disk", "backup": "backup", "license": "license Windows"}
+NO_PRICE = "Chưa có đơn giá"
+COLUMNS = (("cpu", "ram"), ("disk", "backup"), ("license",))      # CPU + RAM · Disk + backup · License
+
+
+def missing_parts(prices: Dict[str, Any]) -> List[str]:
+    """Cost parts with no unit price: nothing above 0 and nothing saved (a saved 0 is a decision, not a gap)."""
+    disk = prices.get("disk_gb") or {}
+    have = {"cpu": ("vcpu", prices.get("vcpu")), "ram": ("ram_gb", prices.get("ram_gb")), "disk": ("disk_gb|", any(disk.values())),
+            "backup": ("backup_gb", prices.get("backup_gb")), "license": ("win_vm", prices.get("win_vm"))}
+    saved = set(prices.get("saved") or [])
+    return [p for p in PARTS if not have[p][1] and have[p][0] not in saved and not (p == "disk" and any(k.startswith("disk_gb|") for k in saved))]
+
+
+def missing_note(missing: List[str]) -> str:
+    return f"chưa gồm {', '.join(PART_NAMES[p] for p in missing)}" if missing else ""
 
 
 def _money(qty: Any, price: int) -> int:

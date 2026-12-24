@@ -45,6 +45,13 @@ def test_who_may_ignore(seeded, admin):
     assert admin.get("/api/correlation/findings?state=ignored").json()["total"] == 2
 
 
+def test_every_rule_says_when_it_fires(seeded, admin):
+    from app.correlation.rules import RULES, WHEN
+    assert set(WHEN) == set(RULES)
+    items = {x["rule"]: x for x in admin.get("/api/correlation/rules").json()["items"]}
+    assert "30 ngày" in items["S02"]["when"] and "{" not in "".join(x["when"] for x in items.values())
+
+
 def test_rules_settings_admin_only(seeded, admin):
     assert _login(seeded, "viewer1").put("/api/correlation/rules", json={"rules": {"S02": {"on": False}}}).status_code == 403
     out = admin.put("/api/correlation/rules", json={"rules": {"S02": {"on": False, "days": 45}}}).json()["items"]
@@ -113,3 +120,25 @@ def test_vm_evidence_lines_get_the_vm_ip(monkeypatch):
     assert d[0]["ip"] == "10.0.0.7" and d[1]["ip"] is None and "ip" not in d[2]
     assert "ip" not in d[3]                       # Sophos endpoint hostname: not a VM
     assert d[4]["ip"] == "10.2.2.2"               # the line's own vCenter
+
+
+def test_matrix_row_carries_its_component_findings(seeded, admin):
+    """A predictive disk (S14, serial of the part) marks the server row and answers rule= / level=; a moved part (S15) does not."""
+    with SessionLocal() as db:
+        db.query(SerialIndex).delete()
+        db.add_all([SerialIndex(serial_key="SRV1", scope="device", family=f, ref_type=t, ref_id="1", ci_id=ci, first_seen=NOW, last_seen=NOW)
+                    for f, t, ci in (("virtualization", "host", 6), ("hardware", "ome_device", 7))])      # the vCenter row (other CI) comes first
+        db.add_all([XcheckFinding(code=c, rule=r, subject_kind="serial", subject=s, level=lv, title=c, detail="[]", state="open",
+                                  ci_id=7, first_seen=NOW, last_seen=NOW)
+                    for c, r, s, lv in (("S14-CCCCC", "S14", "DISK1", "crit"), ("S15-DDDDD", "S15", "DISK2", "info"))])
+        db.commit()
+    try:
+        d = admin.get("/api/correlation/devices").json()
+        assert [f["code"] for f in d["items"][0]["findings"]] == ["S14-CCCCC"]
+        assert admin.get("/api/correlation/devices?level=crit").json()["total"] == 1
+        assert admin.get("/api/correlation/devices?rule=S14").json()["total"] == 1
+        assert admin.get("/api/correlation/devices?rule=S15").json()["total"] == 0
+    finally:
+        with SessionLocal() as db:
+            db.query(SerialIndex).delete()
+            db.commit()

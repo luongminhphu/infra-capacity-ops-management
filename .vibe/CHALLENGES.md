@@ -60,3 +60,17 @@
 - C-39 [Minor] Công tắc Bật của nguồn vẫn gửi cả form: Deferred, cần route chỉ đổi `enabled`; đã thử 9 loại nguồn, dữ liệu không đổi.
 - C-40 [Minor] Hoàn tác về ngưỡng cũ ngoài khoảng: Accepted → báo lỗi rõ. Ô tìm khớp chữ trong `<option>`, ô sai bị lọc ẩn: Accepted.
 - C-41 [Minor] `FieldError` import chéo từ `spend`: Accepted → `shared/errors.py`.
+## Vòng 2 — Gate 1 (8 finding, tất cả Accepted, ghi vào brief) và Gate 2 (0 Blocker / 8 Major / 17 Minor)
+- C-53 Gate 1 F1–F8: Accepted. `headroom` chỉ ở Inbox; mức Sophos chỉ hiển thị; lý do license không đổi `result_hash`; `inbox.invalidate()` một chỗ cho ghi Chi phí; ma trận đối soát gộp linh kiện theo CI, trừ S15.
+- C-54 [Major] `?month=` vào HTML không escape: Accepted → lọc `YYYY-MM` + `esc`.
+- C-55 [Major] Khoá việc `headroom` không mang lý do nên đánh dấu xong là ẩn mãi: Accepted → khoá có `host` / `n1`.
+- C-56 [Major] PDF license vừa nói đủ vừa giục chọn edition kia: Accepted → hạ xuống thông tin.
+- C-57 [Major] Lỗi linh kiện không lên dòng máy khi serial có cả dòng vCenter và OME (hai CI): Accepted → xét mọi CI của máy + test.
+- C-58 [Major] "Tạo thiết bị" từ trang khác ghi `?id=` vào URL trang đó: Accepted → chỉ khi đang ở trang Thiết bị.
+- C-59 [Major] Hoàn tác xoá dòng hồ sơ mất ghi chú / người xác nhận: Accepted → trả ghi chú, dòng đã tích thì không cho hoàn tác.
+- C-60 [Major] Mỗi lời ghi Chi phí dựng lại Inbox: Accepted một phần → trình duyệt gom một lần sau 1 giây; hai pod lệch tới 60 giây như trước.
+- C-61 [Major] Ctrl K hiện báo cáo người dùng không xem được: Accepted → ẩn theo quyền ngay lúc đăng nhập.
+- C-62 [Minor] Đã sửa: trùng việc với `capacity` (`overNow` hai phía), số dời tối thiểu 1, "mất hẳn" ở PDF / Excel, sự cố ẩn đếm trùng, Ctrl K 500 kết quả đầu, KPI từ 0, hoàn tác cửa sổ bảo trì lỗi giữa chừng, `rebuildFromRaw` thôi đọc ô chưa lưu, câu `when` X04 / X06 / X07, thanh 0 đ trong PDF showback, dòng "Đang kiểm tra kết nối…" kẹt.
+- C-63 [Minor] `rollout.listing` đọc thêm 5 truy vấn cố định khi có kế hoạch đang chạy: Rejected, không tăng theo số kế hoạch.
+- C-64 [Minor] Esc hai lần liên tiếp trong hộp thoại có thể đóng không hỏi (Chrome bỏ qua `cancel` lần hai): Deferred, chung cho mọi hộp thoại, có sẵn từ trước.
+- Q1 (chủ sản phẩm): host vượt ngưỡng overcommit có tính là sự cố trong SLA không? Chưa đổi.

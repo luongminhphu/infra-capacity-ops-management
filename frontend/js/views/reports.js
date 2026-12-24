@@ -50,7 +50,9 @@ function rptPlanSync(force) {
   });
 }
 
+let rptGroup = 'all';
 function rptApplyGroup(group) {
+  rptGroup = group;
   $$('#rptFilter [data-rpt-group]').forEach(b => b.classList.toggle('active', b.dataset.rptGroup === group));
   rptGroupPick(group);
   $$('#viewReports .rpt-group').forEach(sec => sec.classList.toggle('hidden', group !== 'all' && sec.dataset.rptGroup !== group));
@@ -179,7 +181,6 @@ async function renderReportsView() {
   rptPlanSync(false);
   if (typeof bkState === 'function' && !bkState().servers && typeof bkLoadServers === 'function') await bkLoadServers();
   rptLoadReviews();
-  $('#rptVcaccessCard').classList.toggle('hidden', !uiIsAdmin());   // admin only: the API answers 403 to others
   rptRenderState();
   rptVerdict();
 }
@@ -417,6 +418,28 @@ async function rptRun(btn) {
   btn.textContent = 'Đang tạo…';
   try { await action.run(btn); }
   finally { btn.disabled = false; btn.innerHTML = label; refreshIcons(); }
+  if (reportArchiveOn()) await rptVerdict();      // the line "gần nhất" names the copy just saved
+}
+
+/* A card this user can use: its module is on, its role is met (the "Mở trang" link of a page that is off is hidden). */
+const rptCardOn = (c) => !c.closest('.feature-off') && !c.classList.contains('hidden') && !c.querySelector('[data-nav-link].hidden');
+
+/* "Tìm báo cáo": every group is searched while something is typed, then the chosen group comes back. */
+function rptFind() {
+  const words = uiFold($('#rptFind').value).split(/\s+/).filter(Boolean);
+  let found = 0;
+  if (!words.length) rptApplyGroup(rptGroup);
+  $$('#viewReports .rpt-group').forEach(sec => {
+    let any = false;
+    sec.querySelectorAll('.report-card').forEach(card => {
+      const text = uiFold(`${card.querySelector('.report-card-title').textContent} ${card.querySelector('.report-card-desc')?.textContent || ''}`);
+      const hit = words.every(w => text.includes(w));
+      card.classList.toggle('rpt-miss', !hit);
+      if (hit && rptCardOn(card)) { any = true; found += 1; }
+    });
+    if (words.length) sec.classList.toggle('hidden', !any);
+  });
+  $('#rptFindMsg').textContent = words.length ? (found ? `${found} báo cáo khớp.` : 'Không báo cáo nào khớp.') : '';
 }
 
 /* ---------- multi-select ---------- */
@@ -459,9 +482,10 @@ function bindReportsView() {
   view.dataset.rptBound = '1';
   rptLoadOpts();
   view.addEventListener('change', e => { if (e.target.matches('[data-rpt-pick]')) rptApplyGroup(e.target.value); });
+  view.addEventListener('input', e => { if (e.target.id === 'rptFind') rptFind(); });
   view.addEventListener('click', async e => {
     const chip = e.target.closest('#rptFilter [data-rpt-group]');
-    if (chip) { rptApplyGroup(chip.dataset.rptGroup); return; }
+    if (chip) { $('#rptFind').value = ''; rptGroup = chip.dataset.rptGroup; rptFind(); return; }
     const sync = e.target.closest('[data-rpt-plan-sync]');
     if (sync) {
       rptPlanSync(true);

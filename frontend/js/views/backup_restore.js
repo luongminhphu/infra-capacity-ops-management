@@ -9,6 +9,8 @@ const BK_RP_STATE = { ok: 'Restore được', broken: 'Gãy chuỗi', expired: '
 const BK_RP_SAME = 'Sửa ít nhất một giả định để so sánh';
 const bkRp = { data: null, sim: null, form: null, pick: {}, dlg: null, base: null };
 
+const bkRpDirty = () => !!(bkRp.dlg && bkRp.dlg.el.open && bkRp.form && JSON.stringify(bkRp.form) !== bkRp.base);
+const bkRpNum = (v) => Number(String(v).replace(',', '.'));
 const bkRpDay = (ymd) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;          // calendar dates are 'YYYY-MM-DD' (Việt Nam day)
 const bkRpKind = (r) => r.kind === 'FULL' ? 'Full' : r.kind === 'INCR' ? 'Incr' : 'Khác';
 const bkRpCals = () => ({ real: bkRp.data && bkRp.data.calendar, sim0: bkRp.sim && bkRp.sim.scenarios[0].calendar, sim1: bkRp.sim && bkRp.sim.scenarios[1].calendar });
@@ -19,7 +21,9 @@ async function bkRestoreOpen(key, client) {
   Object.assign(bkRp, { data: null, sim: null, form: null, pick: {}, dlg });
   dlg.body.innerHTML = uiLoading('Đang đọc catalog NetBackup…');
   dlg.open();
+  dlg.el.querySelector('[data-ui-close]').onclick = async () => { if (!bkRpDirty() || await uiConfirmDiscard()) dlg.close(); };
   if (!dlg.el.dataset.bound) {
+    dlg.el.addEventListener('cancel', async (e) => { if (!bkRpDirty()) return; e.preventDefault(); if (await uiConfirmDiscard()) dlg.el.close(); });
     dlg.el.dataset.bound = '1';
     dlg.el.addEventListener('click', bkRpClick);
     dlg.el.addEventListener('change', bkRpChange);
@@ -32,7 +36,8 @@ async function bkRestoreOpen(key, client) {
     return;
   }
   const b = bkRp.data.baseline || {}, cur = (bkRp.data.policies || [])[0];
-  bkRp.form = { sizeGB: b.sizeGB ?? '', changePct: b.changePct ?? 2, current: cur ? cur.name : '',
+  const comma = (v) => String(v).replace('.', ',');
+  bkRp.form = { sizeGB: comma(b.sizeGB ?? ''), changePct: comma(b.changePct ?? 2), current: cur ? cur.name : '',
     proposal: (cur ? cur.schedules : [{ name: 'full-weekly', type: 'FULL', days: [5], start: '20:00', retentionDays: 42 },
       { name: 'incr-daily', type: 'INCR', days: [0, 1, 2, 3, 4, 6], start: '20:00', retentionDays: 31 }]).map(s => ({ ...s })) };
   bkRp.base = JSON.stringify(bkRp.form);
@@ -60,7 +65,12 @@ function bkRpChain(cal) {
   const day = (bkRpCals()[cal] || []).find(d => d.date === bkRp.pick[cal]);
   const run = day && day.runs.filter(r => r.state === 'ok' || r.state === 'broken').pop();
   const p = run && bkRpPoints(cal).find(x => x.at === run.at);
-  if (!p) return uiNote('Chọn một ngày trên lịch để xem cần những bản backup nào.');
+  if (!p && !day) return uiNote('Chọn một ngày trên lịch để xem cần những bản backup nào.');
+  if (!p) {
+    const end = Date.parse(`${day.date}T23:59:59+07:00`);
+    const last = bkRpPoints(cal).filter(x => x.restorable && Date.parse(x.at) <= end).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+    return uiNote(`Ngày ${uiDate(day.date)} ${day.date > uiTodayVn() ? 'chưa tới, chưa có bản backup' : 'không có bản backup'}. ${last ? `Bản restore được gần nhất trước đó: ${uiDateTime(last.at)} (${last.schedule || last.policy || '—'}).` : 'Trước ngày này không có bản nào còn restore được.'}`);
+  }
   const chain = (p.chain || []).map(c => `${bkRpKind(c)} ${uiDateTime(c.at, 'date')} (${uiNumber(c.sizeGB, 1)} GB)`).join(' + ');
   return `${uiLevelPill(p.restorable ? 'ok' : 'crit')} <b>${p.restorable ? 'Restore được' : 'Không restore được'}</b>
     <p><b>${uiDateTime(p.at)}</b> · ${esc(p.policy || '—')} / ${esc(p.schedule || '—')}</p>
@@ -125,8 +135,8 @@ function bkRpForm() {
   const f = bkRp.form, pols = bkRp.data.policies || [];
   const cur = pols.find(p => p.name === f.current);
   return `<div class="bk-rp-inputs">
-      <label class="field"><span>Dung lượng Full (GB)</span><input type="number" min="1" step="0.1" data-rp-f="sizeGB" value="${esc(f.sizeGB)}"></label>
-      <label class="field"><span>Thay đổi mỗi ngày (%)</span><input type="number" min="0" max="100" step="0.1" data-rp-f="changePct" value="${esc(f.changePct)}"></label>
+      <label class="field"><span>Dung lượng Full (GB)</span><input type="text" inputmode="decimal" data-rp-f="sizeGB" value="${esc(f.sizeGB)}"></label>
+      <label class="field"><span>Thay đổi mỗi ngày (%)</span><input type="text" inputmode="decimal" data-rp-f="changePct" value="${esc(f.changePct)}"></label>
       <label class="field"><span>Policy hiện tại</span><select data-rp-f="current">${pols.length ? pols.map(p => `<option ${p.name === f.current ? 'selected' : ''}>${esc(p.name)}</option>`).join('') : '<option value="">Không có</option>'}</select></label>
     </div>
     ${cur ? `<p class="bk-rp-cur"><b>Hiện tại:</b> ${cur.schedules.map(s => esc(bkRpSchedText(s))).join(' · ') || 'không có schedule đọc được'}</p>` : ''}
@@ -168,12 +178,14 @@ function bkRpCompare() {
 
 function bkRpRender() {
   const d = bkRp.data;
+  const tab = (k, l) => `<button type="button" class="btn btn-sm ${k === 'real' ? 'btn-primary' : 'btn-secondary'}" data-rp-act="tab" data-tab="${k}" aria-pressed="${k === 'real'}">${l}</button>`;
   bkRp.dlg.body.innerHTML = `${bkRpFacts(d)}
-    <section class="bk-rp-sec"><h3>Điểm khôi phục hiện có</h3>
+    <div class="bk-rp-tabs" role="group" aria-label="Phần của hộp thoại">${tab('real', 'Điểm khôi phục')}${tab('sim', 'Giả định policy mới')}</div>
+    <section class="bk-rp-sec" data-rp-pane="real"><h3>Điểm khôi phục hiện có</h3>
       ${d.points.length ? `<div class="bk-rp-two"><div>${bkRpCalendar(d.calendar, 'real')}</div><div>${bkRpChainBox('real')}${bkRpLongTerm(d.longTerm || [])}</div></div>`
         : uiEmpty('Catalog chưa có image còn hạn của client này.')}
       ${d.capturedAt ? `<p class="muted-sub">Catalog cập nhật lúc ${uiDateTime(d.capturedAt)}.</p>` : ''}</section>
-    <section class="bk-rp-sec"><h3>Giả định policy mới</h3>
+    <section class="bk-rp-sec" data-rp-pane="sim" hidden><h3>Giả định policy mới</h3>
       <p class="muted-sub">Cả hai policy chạy trên cùng baseline lấy từ backup thật của client. Sửa dung lượng, tỷ lệ thay đổi hoặc schedule bên dưới rồi bấm So sánh (nút bật khi có thay đổi).</p>
       <div id="bkRpForm">${bkRpForm()}</div>
       <div class="hm-d-actions"><button type="button" class="btn btn-secondary btn-sm" data-rp-act="add"><i data-lucide="plus"></i>Thêm schedule</button>
@@ -207,6 +219,7 @@ async function bkRpRun() {
   if (!cur) { uiSetStatus('#bkRpMsg', 'Client chưa có policy hiện tại để so sánh.', 'error'); return; }
   const size = $('[data-rp-f="sizeGB"]', bkRp.dlg.el), change = $('[data-rp-f="changePct"]', bkRp.dlg.el);
   const bad = [uiRangeError(size, 0.1, 1000000, 'Dung lượng Full (GB)'), uiRangeError(change, 0, 100, 'Thay đổi mỗi ngày (%)')].filter(Boolean);
+  [size, change].forEach(x => { x.value = x.value.replace('.', ','); });
   if (bad.length) {
     const why = !bkRp.data.baseline && size.getAttribute('aria-invalid') === 'true' ? ' — client chưa có bản Full làm baseline, nhập dung lượng ước tính.' : '.';
     uiSetStatus('#bkRpMsg', bad.join('; ') + why, 'error');
@@ -216,13 +229,15 @@ async function bkRpRun() {
   uiSetStatus('#bkRpMsg', 'Đang mô phỏng…');
   const sig = JSON.stringify(f);
   try {
-    bkRp.sim = await api.dr.simulatePolicies({ body: { sizeGB: Number(f.sizeGB), changePct: Number(f.changePct),
+    bkRp.sim = await api.dr.simulatePolicies({ body: { sizeGB: bkRpNum(f.sizeGB), changePct: bkRpNum(f.changePct),
       scenarios: [{ name: cur.name, schedules: cur.schedules }, { name: 'Giả định', schedules: f.proposal }] } });
     bkRp.pick.sim0 = bkRp.pick.sim1 = null;
     bkRp.simSig = sig;
     bkRpPart('#bkRpResult', bkRpCompare());
     bkRpSyncRun();
     uiSetStatus('#bkRpMsg', '');
+    const out = $('#bkRpResult', bkRp.dlg.el);
+    out.tabIndex = -1; out.focus({ preventScroll: true }); out.scrollIntoView({ block: 'start' });
   } catch (err) { uiSetStatus('#bkRpMsg', err.message, 'error'); }
 }
 
@@ -238,6 +253,14 @@ function bkRpClick(e) {
   const a = e.target.closest('[data-rp-act]');
   if (!a) return;
   const f = bkRp.form;
+  if (a.dataset.rpAct === 'tab') {
+    bkRp.dlg.el.querySelectorAll('[data-rp-pane]').forEach(x => { x.hidden = x.dataset.rpPane !== a.dataset.tab; });
+    bkRp.dlg.el.querySelectorAll('[data-rp-act="tab"]').forEach(x => {
+      const on = x === a;
+      x.setAttribute('aria-pressed', String(on)); x.classList.toggle('btn-primary', on); x.classList.toggle('btn-secondary', !on);
+    });
+    return;
+  }
   if (a.dataset.rpAct === 'run') { bkRpRun(); return; }
   if (a.dataset.rpAct === 'add') f.proposal.push({ name: `schedule-${f.proposal.length + 1}`, type: 'INCR', days: [0, 1, 2, 3, 4], start: '20:00', retentionDays: 14 });
   else if (a.dataset.rpAct === 'del') f.proposal.splice(Number(a.dataset.i), 1);

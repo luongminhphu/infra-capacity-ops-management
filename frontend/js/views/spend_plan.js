@@ -41,6 +41,8 @@ async function renderPlanPage() {
 const bpPct = (v) => (v === null || v === undefined) ? '—' : `${v > 0 ? '+' : ''}${uiNumber(v, 1)}\u00a0%`;
 
 /* Warnings of one line: the pills of the detail and the level glyph of the list row. */
+/* Included device / user lines without a price count as 0 đ, so every total says it leaves them out. */
+const bpUnpriced = (lines) => lines.filter(l => BP_DEVICE(l) && !l.amountNet && l.included && !l.appliedCode);
 function bpLineFlags(l, cut) {
   const noPrice = BP_DEVICE(l) && !l.amountNet && l.included && !l.appliedCode;
   const flags = [l.stale && ['warn', 'Nguồn đã thay đổi'], cut.has(l.id) && ['crit', 'Vượt trần'],
@@ -132,11 +134,13 @@ function bpRender() {
     return `<li class="hm-group" role="presentation"><span>${esc(g || 'Chưa thuộc đề mục FAD')}${warn ? ` · ${esc(warn)} cần xem` : ''}</span><span class="num">${spMoney(sum)}</span></li>${items.map(row).join('')}`;
   }).join('');
   const capTone = s.overCap ? 'tone-crit' : 'tone-ok';
+  const unpricedLines = bpUnpriced(p.lines), without = unpricedLines.length ? `, chưa gồm ${unpricedLines.length} dòng chưa có giá` : '';
   const verdict = uiVerdict(s.overCap ? 'crit' : s.staleCount || flagged.some(x => x.level !== 'na') ? 'warn' : 'ok',
     `${s.count} dòng · Opex ${spMoney(s.byKind.opex)} · Capex ${spMoney(s.byKind.capex)}`,
-    `Kế hoạch FY ${p.fiscalYear}: tổng ${spMoney(s.total)} sau VAT. So với FY ${s.baseline.fiscalYear}: ${s.deltaText}.`,
+    `Kế hoạch FY ${p.fiscalYear}: tổng ${spMoney(s.total)} sau VAT${without}. So với FY ${s.baseline.fiscalYear}: ${s.deltaText}.`,
     [...(s.overCap ? [`Vượt trần ${spMoney(s.overCap)}: ${s.cutLineIds.length} dòng nằm dưới đường cắt (theo ưu tiên).`] : []),
-      ...(s.staleCount ? [`${s.staleCount} dòng có nguồn đã thay đổi (Opex đã gia hạn / ngừng, dự án bị xoá, số tay mà phần năm của khoản đã đổi) — kiểm tra rồi sửa, bỏ khỏi kế hoạch hoặc xoá.`] : [])], 'Kết luận kế hoạch năm sau');
+      ...(s.staleCount ? [`${s.staleCount} dòng có nguồn đã thay đổi (Opex đã gia hạn / ngừng, dự án bị xoá, số tay mà phần năm của khoản đã đổi) — kiểm tra rồi sửa, bỏ khỏi kế hoạch hoặc xoá.`] : [])], 'Kết luận kế hoạch năm sau',
+    unpricedLines.length ? `<button class="btn btn-secondary btn-sm" type="button" data-bp-unpriced="${esc(unpricedLines[0].id)}">Xem dòng chưa có giá</button>` : '');
   const unplanned = act && act.unplanned.length ? `<section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Phát sinh ngoài kế hoạch</div>
         <p class="panel-sub">Opex / Capex của FY ${esc(p.fiscalYear)} không thuộc dòng nào của kế hoạch — tổng ${spMoney(act.unplannedTotal)}.</p></div></div>
@@ -173,7 +177,7 @@ function bpRender() {
       <div class="hm-detail sp-detail" id="bpDetail" aria-live="polite" aria-labelledby="spPaneTitle">${rows ? uiNote('Đang mở…') : uiEmpty('Chọn một dòng ở danh sách bên trái.')}</div>
     </section>` })}
     <div class="kpi-strip-wrap">${uiKpiStrip([
-      { label: `Kế hoạch FY ${p.fiscalYear}`, valueHtml: spMoney(s.total), subHtml: `${esc(s.count)} dòng · ${esc(s.deltaText)}` },
+      { label: `Kế hoạch FY ${p.fiscalYear}`, valueHtml: spMoney(s.total), subHtml: `${esc(s.count)} dòng · ${esc(s.deltaText)}${esc(without)}` },
       { label: `Thực tế FY ${s.baseline.fiscalYear}`, valueHtml: spMoney(s.baseline.total), subHtml: `Opex ${spMoney(s.baseline.opex)} · Capex ${spMoney(s.baseline.capex)}` },
       { label: 'Opex kế hoạch', valueHtml: spMoney(s.byKind.opex), subHtml: `Capex ${spMoney(s.byKind.capex)} · tăng giá gia hạn ${spMoney(s.renewalUplift)} (trước VAT)` },
       act ? { label: 'Đã thực hiện', tip: 'Số đã chi thực tế trong năm kế hoạch (Opex, Capex đến hạn), so với kế hoạch.', valueHtml: `<span class="${act.variance > 0 ? 'tone-bad' : ''}">${spMoney(act.actualTotal)}</span>`, subHtml: `${act.usedPct === null ? '—' : uiNumber(act.usedPct, 1) + '% kế hoạch'} · ngoài kế hoạch ${spMoney(act.unplannedTotal)}` }
@@ -337,6 +341,11 @@ function bpIncToast(planId, lineId, included, note) {
 }
 
 /* A line in the right pane (phones: a sheet); the edit form stays a dialog on top. */
+/* A long "a; b; c" source text (device serials) as a list, one per line. */
+function bpDetail(text) {
+  const parts = text.split('; ');
+  return parts.length < 4 ? esc(text) : `<ul class="bp-detail">${parts.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+}
 function bpOpenLine(id, focus) {
   const p = bpState.plan, l = p.lines.find(x => x.id === id);
   if (!l) return;
@@ -353,7 +362,7 @@ function bpOpenLine(id, focus) {
     ${dl('Ưu tiên', esc(BP_PRIORITY[l.priority]))}
     ${act ? dl('Thực hiện', `${spMoney(a ? a.actual : 0)}${a && a.refs.length ? ` ${a.refs.map(spRefLink).join(' ')}` : ''}`) + dl('Chênh lệch', `<span class="${a && a.variance > 0 ? 'tone-bad' : ''}">${a ? spMoney(a.variance) : '—'}</span>`) : ''}
     ${l.l8Code ? dl('Mã L8', esc(l.l8Code)) : ''}
-    ${l.detail ? dl('Chi tiết nguồn', esc(l.detail)) : ''}
+    ${l.detail ? dl('Chi tiết nguồn', bpDetail(l.detail)) : ''}
     ${dl('Ghi chú', esc(l.note || '—'))}
     ${dl('Cập nhật', `${esc(l.updatedBy || '—')} ${esc(spTimeSafe(l.updatedAt))}`)}</dl>`;
   uiSelHash({ line: String(id) }, true);      // before the sheet's history entry: both entries share one URL, so closing the sheet does not reload the page
@@ -410,7 +419,7 @@ function bpOpenNew() {
 
 /* What the approver will see, said before the plan leaves the drafter's hands (it cannot be withdrawn, only returned). */
 function bpSubmitCheck(p) {
-  const unpriced = p.lines.filter(l => BP_DEVICE(l) && !l.amountNet && l.included && !l.appliedCode);
+  const unpriced = bpUnpriced(p.lines);
   const out = p.lines.filter(l => !l.included).length;
   return `Gửi duyệt kế hoạch FY ${p.fiscalYear}: tổng ${spMoney(p.summary.total)} sau VAT, ${p.summary.count} dòng, ${out} dòng bị loại. `
     + (unpriced.length ? `${unpriced.length} dòng chưa có giá dự toán (0 đ): ${unpriced.slice(0, 3).map(l => l.title).join('; ')}${unpriced.length > 3 ? '…' : ''}. ` : '')
@@ -432,6 +441,8 @@ function bpBind() {
         (r) => `Đã lập kế hoạch FY ${y}: ${r.lines.length} dòng gợi ý từ Opex / Capex hiện có.`);
       return;
     }
+    const np = e.target.closest('[data-bp-unpriced]');
+    if (np) { if (bpState.view !== 'lines') { bpState.view = 'lines'; bpRender(); } bpOpenLine(Number(np.dataset.bpUnpriced), true); uiRevealSplit($('#spendMount')); return; }
     const view = e.target.closest('[data-bp-view]');
     if (view) { bpState.view = view.dataset.bpView; bpState.dossierMsg = ''; if (bpState.view === 'dossier') await bpLoadDossier(); else bpRender(); return; }
     const use = e.target.closest('[data-bp-useprice]');

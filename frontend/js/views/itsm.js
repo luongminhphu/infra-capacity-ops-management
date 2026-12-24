@@ -80,8 +80,8 @@ async function itsmQualityHtml() {
     body = `<div class="kpi-strip"><div class="kpi-cell"><div class="kpi-l">Tự đọc</div><div class="kpi-v">${itsmQPct(q.autoPct, false)}</div></div>
         <div class="kpi-cell"><div class="kpi-l">Đọc được, còn nhãn lạ</div><div class="kpi-v">${uiNumber(q.parsedWithUnknown)}</div></div>
         <div class="kpi-cell"><div class="kpi-l">Phải sửa tay</div><div class="kpi-v">${itsmQPct(q.editRate)}</div></div>
-        <div class="kpi-cell"><div class="kpi-l">Phiếu dùng đo</div><div class="kpi-v">${uiNumber(ev.cases)}<span class="muted-sub">bỏ qua ${uiNumber(ev.skipped)}</span></div></div></div>
-      ${fields ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Trường</th><th class="num">Độ chính xác</th><th class="num">Độ phủ</th></tr></thead><tbody>${fields}</tbody></table></div>` : uiNote('Chưa có phiếu đã duyệt để đo theo trường.')}`;
+        <div class="kpi-cell"><div class="kpi-l">Phiếu mẫu đã duyệt tay</div><div class="kpi-v">${uiNumber(ev.cases)}<span class="muted-sub">bỏ qua ${uiNumber(ev.skipped)}</span></div></div></div>
+      ${fields && ev.cases ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Trường</th><th class="num">Độ chính xác</th><th class="num">Độ phủ</th></tr></thead><tbody>${fields}</tbody></table></div>` : uiNote('Chưa có phiếu đã duyệt để đo theo trường.')}`;
     pending = q.proposalsPending;
   } catch (err) { body = uiNote(`Chưa đọc được số đo chất lượng: ${err.message}`, 'warn'); }
   return `<section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Chất lượng đọc phiếu</div>
@@ -331,7 +331,7 @@ function itsmBind(mount) {
     const yr = e.target.closest('[data-itsm-year]');
     if (yr) { itsmState.year = Number(yr.value); renderItsmView(); return; }
     const pm0 = e.target.closest('[data-pv-month]');
-    if (pm0) { itsmState.pv.month = pm0.value; renderItsmView(); return; }
+    if (pm0) { itsmState.pv.month = pm0.value; uiSetHashParams({ month: pm0.value }); renderItsmView(); return; }
     const f = e.target.closest('[data-itsm-filter]');
     if (f) { itsmFilterSet(mount, f.dataset.itsmFilter, f.value.trim()); return; }
     const pm = e.target.closest('[data-itsm-project]');
@@ -397,11 +397,11 @@ function itsmProjectsHtml(d) {
       `<option value="${s.id}"${p.system && p.system.id === s.id ? ' selected' : ''}>${esc(`${s.code} — ${s.name}${s.hint}`)}</option>`).join('')}</select>`;
   };
   const rows = d.projects.map(p => `<tr><td><b>${esc(p.project)}</b><span class="muted-sub">${uiNumber(p.requests)} yêu cầu</span></td>
-      <td>${uiIsAdmin() ? pick(p) : (p.system ? esc(`${p.system.code} — ${p.system.name}`) : '—')}</td>
-      <td>${p.system ? uiTag(how[p.how]) : p.suggestions.length ? uiTag('Có gợi ý') : uiPill('na', 'Chưa khớp')}</td></tr>`).join('');
+      <td data-label="Hệ thống">${uiIsAdmin() ? pick(p) : (p.system ? esc(`${p.system.code} — ${p.system.name}`) : '—')}</td>
+      <td data-label="Ghép">${p.system ? uiTag(how[p.how]) : p.suggestions.length ? uiTag('Có gợi ý') : uiPill('na', 'Chưa khớp')}</td></tr>`).join('');
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Dự án → hệ thống</div>
       <p class="panel-sub">Dự án trùng mã / tên hệ thống được ghép tự động. Dự án khác chọn hệ thống một lần, các yêu cầu sau dùng lại. VM tạo theo yêu cầu đã ghép hệ thống được gán owner tự động (ưu tiên thấp nhất, không đè gán tay).</p>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Dự án</th><th>Hệ thống</th><th>Ghép</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+      <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Dự án</th><th>Hệ thống</th><th>Ghép</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
 /* One year of VM provisioning / reconfiguration / decommission (counted requests only: read automatically or reviewed). */
@@ -461,7 +461,7 @@ function itsmStatsHtml(s, { months, by }) {
   const pending = ITSM_KINDS3.reduce((a, [k]) => a + (s.pendingReview[k] || 0), 0);
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Thống kê 12 tháng — tạo mới, nâng cấp, xoá VM</div>
       <p class="panel-sub">Từ ${esc(s.since.split('-').reverse().join('/'))}. VM và tài nguyên = tổng các dòng × số lượng: cấp phát mới là tài nguyên tạo ra,
-        nâng cấp là phần thay đổi To-be − As-is (dấu − là giảm), xoá VM là tài nguyên thu hồi.${t.resize.noAsIs ? ` ${uiNumber(t.resize.noAsIs)} dòng nâng cấp thiếu bảng As-is chưa tính được phần thay đổi.` : ''}
+        nâng cấp là phần thay đổi (cấu hình mới − cấu hình cũ; dấu − là giảm), xoá VM là tài nguyên thu hồi.${t.resize.noAsIs ? ` ${uiNumber(t.resize.noAsIs)} dòng nâng cấp thiếu bảng As-is chưa tính được phần thay đổi.` : ''}
         Chỉ tính yêu cầu đọc tự động hoặc đã duyệt${pending ? ` — còn ${uiNumber(pending)} yêu cầu chờ duyệt chưa tính` : ''}.</p>
       <p class="panel-sub">Mỗi tháng tạo, nâng cấp, xoá bao nhiêu VM?</p>
       <div class="kpi-strip">${kpis}</div>
@@ -573,7 +573,7 @@ function itsmAnnualHtml(d) {
       <td class="num">${uiNumber(x.used90Vcpu, 1)} / ${uiNumber(x.used90RamGB, 1)}<span class="muted-sub">${uiNumber(x.vms90)} VM</span></td>
       <td class="num">${uiNumber(x.used180Vcpu, 1)} / ${uiNumber(x.used180RamGB, 1)}<span class="muted-sub">${uiNumber(x.vms180)} VM</span></td>
       <td class="num">${itsmRatio(x.ratioVcpu)} · ${itsmRatio(x.ratioRamGB)}</td></tr>`;
-  return itsmAnnualVerdict(d) + `<section class="panel"><p class="panel-sub">Cấp phát mới + nâng cấp (phần To-be − As-is); xoá VM không tính.</p><div class="kpi-strip" data-n="6">
+  return itsmAnnualVerdict(d) + `<section class="panel"><p class="panel-sub">Cấp phát mới + nâng cấp (chỉ phần tăng thêm so với cấu hình cũ); xoá VM không tính.</p><div class="kpi-strip" data-n="6">
       <div class="kpi-cell"><div class="kpi-l">Yêu cầu năm ${esc(d.year)}</div><div class="kpi-v">${uiNumber(t.requests)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">VM mới</div><div class="kpi-v">${uiNumber(t.vms)}</div></div>
       <div class="kpi-cell"><div class="kpi-l">vCPU xin (mới + nâng cấp)</div><div class="kpi-v">${uiNumber(t.vcpu)}</div></div>
@@ -595,7 +595,7 @@ function itsmPlanVerdict(d) {
   const top = fc.clusters.filter(c => c.nodes > 0).sort((a, b) => b.nodes - a.nodes)[0];
   if (fc.organicMeasured === false) return uiVerdictBand('na', `${uiPill('na', 'Chưa đủ dữ liệu')}<span>Kế hoạch năm ${esc(d.planYear)}</span>`,
     esc(`Chưa đủ dữ liệu: chưa cluster nào có 30 ngày lịch sử nên chưa đo được tăng tự nhiên. Chỉ tính hiện trạng và nhu cầu đã biết: ${t.nodes ? `cần thêm ${uiNumber(t.nodes)} host ${n.name}` : 'chưa cần thêm host'}.`), '', 'Kết luận kế hoạch năm sau');
-  return uiVerdict(t.nodes ? 'warn' : 'ok', `Theo yêu cầu thật + tăng tự nhiên 12 tháng · kế hoạch năm ${d.planYear}`,
+  return uiVerdict(t.nodes ? 'warn' : 'ok', `Số dùng cho ngân sách · yêu cầu thật + tăng tự nhiên 12 tháng · kế hoạch năm ${d.planYear}`,
     t.nodes ? `Năm ${d.planYear} cần thêm ${uiNumber(t.nodes)} host ${n.name}${top ? `, nhiều nhất cho ${top.name} (CPU ${itsmPct(top.cpuPct)}, RAM ${itsmPct(top.ramPct)} ngưỡng)` : ''}; ${t.amount === null ? 'chưa có đơn giá host nên chưa tính ngân sách' : `ngân sách ${uiMoney(t.amount)} (chưa VAT)`}.`
       : `Năm ${d.planYear} không cần thêm host với các giả định hiện tại.`, [], 'Kết luận kế hoạch năm sau');
 }
@@ -606,16 +606,18 @@ function itsmPlanHtml(d) {
   const pctCell = (c, b) => { const st = cpuRamStatus(c, b);
     return `${itsmPct(c)} / ${itsmPct(b)}${st.cls === 'na' ? '' : `<span class="muted-sub">${uiPill(st.cls, st.text)}</span>`}`; };
   const unmatched = '<span class="muted-sub">chưa khớp cluster — chọn lại</span>';
+  // hosts needed although both resources sit under the target: only the N+1 rule asks for them
+  const why = (c) => c.nodes > 0 && c.cpuPct <= fc.targetPct && c.ramPct <= fc.targetPct ? 'để còn chịu được mất 1 host (N+1)' : c.binding;
   const rows = fc.clusters.map(c => `<tr><td><b>${esc(c.name)}</b><span class="muted-sub">${uiNumber(c.hosts)} host</span></td>
-      <td class="num">${uiNumber(c.usedVcpu)} / ${uiNumber(c.usedRamGB)}</td>
-      <td class="num">${itsmDelta(c.organicVcpu, '+')} / ${itsmDelta(c.organicRamGB, '+')}<span class="muted-sub">${uiNumber(c.organic.spanDays)} ngày lịch sử</span></td>
-      <td class="num">${itsmDelta(c.knownVcpu, '+')} / ${itsmDelta(c.knownRamGB, '+')}</td><td class="num">${itsmDelta(c.reclaimVcpu, '−')} / ${itsmDelta(c.reclaimRamGB, '−')}</td>
-      <td class="num"><b>${uiNumber(c.netVcpu)} / ${uiNumber(c.netRamGB)}</b></td><td class="num">${pctCell(c.cpuPct, c.ramPct)}</td>
-      <td class="num"><b>${uiNumber(c.nodes)}</b><span class="muted-sub">${esc(c.binding)}</span></td><td class="num">${pctCell(c.cpuPctAfter, c.ramPctAfter)}</td></tr>`).join('');
+      <td class="num" data-label="Hiện tại">${uiNumber(c.usedVcpu)} / ${uiNumber(c.usedRamGB)}</td>
+      <td class="num" data-label="Tăng tự nhiên"><span>${itsmDelta(c.organicVcpu, '+')} / ${itsmDelta(c.organicRamGB, '+')}<span class="muted-sub">${uiNumber(c.organic.spanDays)} ngày lịch sử</span></span></td>
+      <td class="num" data-label="Đã biết">${itsmDelta(c.knownVcpu, '+')} / ${itsmDelta(c.knownRamGB, '+')}</td><td class="num" data-label="Thu hồi">${itsmDelta(c.reclaimVcpu, '−')} / ${itsmDelta(c.reclaimRamGB, '−')}</td>
+      <td class="num" data-label="Ròng"><b>${uiNumber(c.netVcpu)} / ${uiNumber(c.netRamGB)}</b></td><td class="num" data-label="% ngưỡng CPU / RAM"><span>${pctCell(c.cpuPct, c.ramPct)}</span></td>
+      <td class="num" data-label="Host thêm"><span><b>${uiNumber(c.nodes)}</b><span class="muted-sub">${esc(why(c))}</span></span></td><td class="num" data-label="Sau bổ sung"><span>${pctCell(c.cpuPctAfter, c.ramPctAfter)}</span></td></tr>`).join('');
   const num = (k, v, label, extra = '') => `<label class="field"><span>${label}</span><input data-itsm-param="${k}" value="${esc(v === null || v === undefined ? '' : v)}" inputmode="decimal"${admin ? '' : ' disabled'}${extra}></label>`;
   const params = `<div class="form-grid-aligned">
       ${num('sockets', p.sockets, 'Socket / host')}${num('coresPerSocket', p.coresPerSocket, 'Core / socket')}${num('ramGB', p.ramGB, 'RAM / host (GB)')}
-      ${num('unitPrice', p.unitPrice, `Đơn giá host (đ) ${uiInfo('Nếu giá host đã gồm license OEM thì để trống đơn giá license.', 'Đơn giá host')}`)}${num('targetPct', p.targetPct, 'Mục tiêu % ngưỡng')}
+      ${num('unitPrice', p.unitPrice, `Đơn giá host (đ) ${uiInfo('Nếu giá host đã gồm license OEM thì để trống đơn giá license.', 'Đơn giá host')}`, ' aria-label="Đơn giá host (đ)"')}${num('targetPct', p.targetPct, 'Mục tiêu % ngưỡng')}
       ${num('vmwarePricePerCore', p.vmwarePricePerCore, 'Đơn giá VMware (đ / core)')}${num('windowsPricePerCore', p.windowsPricePerCore, 'Đơn giá Windows (đ / core)')}
       <label class="field"><span>Cluster mặc định</span><select data-itsm-param="defaultCluster"${admin ? '' : ' disabled'}><option value="">Cluster lớn nhất</option>${clusterOpts(p.defaultCluster, p.defaultClusterVc)}</select>${fc.defaultClusterUnmatched ? unmatched : ''}</label>
       <label class="finding-filter-item"><input type="checkbox" data-itsm-param="windowsDatacenter"${p.windowsDatacenter ? ' checked' : ''}${admin ? '' : ' disabled'}><span>Tính Windows Server Datacenter</span></label>
@@ -648,7 +650,7 @@ function itsmPlanHtml(d) {
       ${featureOn('spend') ? '<div class="sp-pane-actions"><button class="btn btn-primary btn-sm" type="button" data-itsm-push>Đưa vào Kế hoạch ngân sách</button></div>' : ''}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhu cầu ròng theo cluster</div>
       <p class="panel-sub">Ròng = hiện tại + tăng tự nhiên + nhu cầu đã biết − thu hồi (vCPU / RAM GB). % là phần của ngưỡng overcommit; host thêm đạt mục tiêu ${uiNumber(fc.targetPct)}\u00a0% và N+1.</p>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Cluster</th><th class="num">Hiện tại</th><th class="num">Tăng tự nhiên</th><th class="num">Đã biết</th>
+      <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Cluster</th><th class="num">Hiện tại</th><th class="num">Tăng tự nhiên</th><th class="num">Đã biết</th>
         <th class="num">Thu hồi</th><th class="num">Ròng</th><th class="num">% ngưỡng CPU / RAM</th><th class="num">Host thêm</th><th class="num">Sau bổ sung</th></tr></thead>
       <tbody>${rows || uiEmptyRow(9, 'Chưa có dữ liệu host.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Giả định</div>${stdLine}${params}
@@ -656,13 +658,27 @@ function itsmPlanHtml(d) {
       <div class="table-scroll"><table class="data-table itsm-proj"><thead><tr><th>Dự án</th><th>Phòng ban</th><th>Cluster</th><th>Số VM</th><th>vCPU</th><th>RAM (GB)</th><th>Disk (GB)</th></tr></thead>
         <tbody>${projRows || uiEmptyRow(7, 'Chưa có dự án.')}</tbody></table></div>
       ${admin ? `<div class="sp-pane-actions"><button class="btn btn-ghost btn-sm" type="button" data-itsm-addproj>Thêm dòng</button>
-        <button class="btn btn-primary btn-sm" type="button" data-itsm-save>Lưu và tính lại</button></div>` : ''}</section>
+        <button class="btn btn-primary btn-sm" type="button" data-itsm-save>Lưu và tính lại</button></div><p class="src-result" data-itsm-msg role="alert"></p>` : ''}</section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhu cầu đã biết</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Nhu cầu</th><th>Nguồn</th><th>Phòng ban</th><th>Cluster</th><th class="num">vCPU × hệ số</th><th class="num">RAM × hệ số</th></tr></thead>
         <tbody>${known || uiEmptyRow(6, 'Không có.')}</tbody></table></div>
       <div class="panel-title itsm-sec" role="heading" aria-level="3">Thu hồi đã cam kết (rà soát owner)</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Quyết định</th><th>Hệ thống</th><th>Cluster</th><th class="num">vCPU</th><th class="num">RAM (GB)</th></tr></thead>
         <tbody>${recl || uiEmptyRow(6, 'Không có.')}</tbody></table></div></section>`;
+}
+
+/* Same ranges as the server (itsm/annual.clean_inputs), so every wrong box is marked at once. Empty = keep the default. */
+const ITSM_RANGE = { sockets: [1, 8], coresPerSocket: [1, 256], ramGB: [16, 65536], targetPct: [50, 100],
+  unitPrice: [0, 1e13], vmwarePricePerCore: [0, 1e13], windowsPricePerCore: [0, 1e13] };
+
+function itsmPlanCheck(sec) {
+  sec.querySelectorAll('input[data-itsm-param]:not([type="checkbox"])').forEach(el => {
+    const [lo, hi] = ITSM_RANGE[el.dataset.itsmParam], v = el.value.replace(/\s/g, '');
+    const n = /^\d[\d.,]*$/.test(v) ? Number(v.replace(/[.,](?=\d{3}(\D|$))/g, '').replace(',', '.')) : NaN;      // 1.500.000 and 1,5
+    el.setCustomValidity(!v || (n >= lo && n <= hi) ? '' : `Nhập số từ ${uiNumber(lo)} đến ${uiNumber(hi)}.`);
+    el.oninput = () => el.setCustomValidity('');
+  });
+  return uiFormValid(sec);
 }
 
 function itsmPlanBody(mount) {
@@ -720,11 +736,16 @@ async function itsmAnnualClick(e, mount) {
     return null;
   }
   if (e.target.closest('[data-itsm-save]')) {
-    const d = await api.itsm.annualInputs(itsmState.annual.planYear, { body: itsmPlanBody(mount) });
+    const sec = e.target.closest('section');
+    if (!itsmPlanCheck(sec)) return null;
+    let d;
+    try { d = await api.itsm.annualInputs(itsmState.annual.planYear, { body: itsmPlanBody(mount) }); }
+    catch (err) { uiSetStatus(sec.querySelector('[data-itsm-msg]'), err.message, 'error'); return null; }
     mount.innerHTML = itsmYearBar(d) + itsmPlanHtml(d);
     itsmState.annual = d;
     refreshIcons();
     itsmStdStatus(mount);
+    uiToast(`Đã lưu giả định kế hoạch năm ${d.planYear}`);
     return null;
   }
   if (e.target.closest('[data-itsm-std]')) { await itsmStdDialog(mount); return null; }
@@ -746,7 +767,7 @@ const ITSM_PV_LEVEL = { ok: 'ok', wait: 'warn', processing: 'warn', unlinked: 'w
 const ITSM_PV_POINT = { ok: 'Đạt', diff: 'Lệch', wait: 'Chờ', nodata: 'Thiếu dữ liệu', na: 'Không áp dụng' };
 const ITSM_PV_POINT_TONE = { ok: 'ok', diff: 'bad', wait: 'warn', nodata: 'warn' };
 const ITSM_PV_NAMES = { vcpu: 'vCPU', ramGB: 'RAM (GB)', diskGB: 'Disk (GB)', ip: 'IP', subnet: 'Subnet', os: 'HĐH', backup: 'Backup', monitoring: 'Giám sát', owner: 'Hệ thống' };
-const ITSM_PV_ORDER = ['processing', 'ok', 'diff', 'missing', 'unlinked', 'nodata', 'wait', 'retired'];
+const ITSM_PV_ORDER = ['missing', 'diff', 'unlinked', 'nodata', 'processing', 'wait', 'ok', 'retired'];      // heaviest first
 
 // MASTER §3: the pill carries the level word, the request status stays as plain text next to it.
 const itsmPvStatus = (st, label) => (st === 'retired' || !ITSM_PV_LEVEL[st] ? uiTag(label)
@@ -767,17 +788,22 @@ function itsmPvPoints(points, onlyDiff) {
 
 function itsmPvLines(r) {
   const rows = r.lines.map(l => `<tr><td><b>${esc(l.vmName || '—')}</b><span class="muted-sub">${esc(l.ip || l.requestedIp || 'chưa có IP')}</span></td>
-      <td>${itsmPvStatus(l.status, l.statusLabel)}</td>
-      <td>${l.basis === 'handover' ? uiTag('lúc bàn giao') : l.basis === 'latest' ? uiTag('mới nhất') : '—'}${l.capturedAt ? `<span class="muted-sub">${esc(uiDateTime(l.capturedAt, 'short'))}</span>` : ''}</td>
-      <td>${itsmPvPoints(l.points)}</td></tr>`).join('');
-  return `<div class="table-scroll"><table class="data-table"><thead><tr><th>VM · IP</th><th>Trạng thái</th><th>Cơ sở chấm</th><th>Điểm kiểm</th></tr></thead>
+      <td data-label="Trạng thái"><span>${itsmPvStatus(l.status, l.statusLabel)}</span></td>
+      <td data-label="Cơ sở chấm">${l.basis === 'handover' ? uiTag('lúc bàn giao') : l.basis === 'latest' ? uiTag('mới nhất') : '—'}${l.capturedAt ? `<span class="muted-sub">${esc(uiDateTime(l.capturedAt, 'short'))}</span>` : ''}</td>
+      <td class="stack-actions">${itsmPvPoints(l.points)}</td></tr>`).join('');
+  return `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>VM · IP</th><th>Trạng thái</th><th>Cơ sở chấm</th><th>Điểm kiểm</th></tr></thead>
       <tbody>${rows || uiEmptyRow(4, 'Phiếu chưa có dòng VM.')}</tbody></table></div>`;
 }
 
+const itsmPvRank = (r) => ITSM_PV_ORDER.indexOf(r.status);
+const itsmPvSortValue = (r, key) => (key === 'status' ? -itsmPvRank(r) : key === 'req' ? r.reqId : key === 'project' ? r.project || '' : Date.parse(r.resolvedAt) || 0);
+
 function itsmPvVerdict(d) {
   const s = d.summary, bad = (s.diff || 0) + (s.missing || 0), soft = (s.unlinked || 0) + (s.nodata || 0) + (s.processing || 0);
+  const worst = d.requests.filter(r => r.status === 'missing' || r.status === 'diff').sort((a, b) => itsmPvRank(a) - itsmPvRank(b))[0];
   return uiVerdict(bad ? 'bad' : soft ? 'warn' : d.requests.length ? 'ok' : 'na', `${uiNumber(d.requests.length)} phiếu cấp VM đã đóng`,
-    bad ? `${uiNumber(bad)} phiếu cấp VM đã đóng lệch cấu hình hoặc chưa thấy VM thật.` : soft ? `${uiNumber(soft)} phiếu chưa đủ dữ liệu để đối soát; không có phiếu lệch.` : d.requests.length ? 'Mọi phiếu cấp VM đã đóng khớp VM thật.' : 'Chưa có phiếu cấp VM nào đã đóng để đối soát.',
+    bad ? `${uiNumber(bad)} phiếu cấp VM đã đóng lệch cấu hình hoặc chưa thấy VM thật${worst ? `, ví dụ #${worst.reqId} (${worst.statusLabel.toLowerCase()})` : ''}.`
+      : soft ? `${uiNumber(soft)} phiếu chưa đủ dữ liệu để đối soát; không có phiếu lệch.` : d.requests.length ? 'Mọi phiếu cấp VM đã đóng khớp VM thật.' : 'Chưa có phiếu cấp VM nào đã đóng để đối soát.',
     [], 'Kết luận đối soát cấp mới');
 }
 
@@ -785,19 +811,20 @@ function itsmPvMonths(cur) {
   const d = new Date(), out = [];
   for (let i = 0; i < 12; i++) { out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); d.setMonth(d.getMonth() - 1, 1); }
   if (cur && !out.includes(cur)) out.push(cur);
-  return `<option value="">Mọi tháng</option>${out.map(m => `<option value="${m}"${m === cur ? ' selected' : ''}>${m.split('-').reverse().join('/')}</option>`).join('')}`;
+  return `<option value="">Mọi tháng</option>${out.map(m => `<option value="${esc(m)}"${m === cur ? ' selected' : ''}>${esc(m.split('-').reverse().join('/'))}</option>`).join('')}`;
 }
 
 function itsmPvHtml(d) {
   const pv = itsmState.pv, on = new Set(pv.status ? pv.status.split(',') : []);
-  const cards = ITSM_PV_ORDER.filter(k => d.statusLabels[k]).map(k => `<div class="kpi-cell pv-card${on.has(k) ? ' active' : ''}" role="button" tabindex="0"
+  const cards = ITSM_PV_ORDER.filter(k => d.statusLabels[k] && (d.summary[k] || on.has(k))).map(k => `<div class="kpi-cell pv-card${on.has(k) ? ' active' : ''}" role="button" tabindex="0"
       aria-pressed="${on.has(k)}" data-pv-status="${k}"><div class="kpi-l">${d.summary[k] ? itsmPvStatus(k, d.statusLabels[k]) : esc(d.statusLabels[k])}</div><div class="kpi-v">${uiNumber(d.summary[k] || 0)}</div></div>`).join('');
-  const rows = d.requests.map(r => {
+  const sort = appState.sort.table.itsmPv || (appState.sort.table.itsmPv = { key: 'status', dir: 'desc' });
+  const rows = applySort(d.requests, 'itsmPv', itsmPvSortValue).map(r => {
     const open = pv.open.has(r.id);
     const code = r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">#${esc(r.reqId)}</a>` : `#${esc(r.reqId)}`;
     return `<tr class="infra-row" tabindex="0" aria-expanded="${open}" data-pv-req="${r.id}"><td>${code}<span class="muted-sub">${esc(r.subject || '')}</span></td>
-        <td>${esc(r.project || '—')}<span class="muted-sub">${esc(r.system || 'chưa gán hệ thống')}</span></td>
-        <td>${r.resolvedAt ? esc(uiDateTime(r.resolvedAt, 'short')) : '—'}</td><td>${itsmPvStatus(r.status, r.statusLabel)}</td></tr>`
+        <td data-label="Dự án · hệ thống"><span>${esc(r.project || '—')}<span class="muted-sub">${esc(r.system || 'chưa gán hệ thống')}</span></span></td>
+        <td data-label="Đóng lúc">${r.resolvedAt ? esc(uiDateTime(r.resolvedAt, 'short')) : '—'}</td><td data-label="Trạng thái"><span>${itsmPvStatus(r.status, r.statusLabel)}</span></td></tr>`
       + (open ? `<tr><td colspan="4">${itsmPvLines(r)}</td></tr>` : '');
   }).join('');
   const q = new URLSearchParams(Object.entries({ status: pv.status, month: pv.month }).filter(([, v]) => v)).toString();
@@ -808,16 +835,25 @@ function itsmPvHtml(d) {
         <button class="btn btn-secondary btn-sm" type="button" data-pv-dl="xlsx" data-q="${esc(q)}"><i data-lucide="sheet"></i>Xuất Excel</button></div></div>
       <div class="kpi-strip">${cards}</div>
       <div class="form-grid-aligned"><label class="field"><span>Tháng đóng phiếu</span><select data-pv-month>${itsmPvMonths(pv.month)}</select></label></div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Phiếu ServiceDesk</th><th>Dự án · hệ thống</th><th>Đóng lúc</th><th>Trạng thái</th></tr></thead>
+      <div class="table-scroll"><table class="data-table table-stack" id="itsmPvTable"><thead><tr><th data-key="req">Phiếu ServiceDesk</th><th data-key="project">Dự án · hệ thống</th><th data-key="date">Đóng lúc</th><th data-key="status">Trạng thái</th></tr></thead>
       <tbody>${rows || uiEmptyRow(4, 'Không có phiếu khớp bộ lọc.')}</tbody></table></div></section>`;
 }
 
+function itsmPvDraw(mount) {
+  mount.innerHTML = itsmPvHtml(itsmState.pv.data);
+  bindSortableHeaders('itsmPvTable', 'itsmPv', () => itsmPvDraw(mount));
+  highlightSortHeaders('itsmPvTable', 'itsmPv');
+  refreshIcons();
+}
+
 async function itsmProvRender(mount) {
-  const pv = itsmState.pv;
+  const pv = itsmState.pv, hp = uiHashParams();
+  if (hp.has('status')) pv.status = hp.get('status');
+  if (hp.has('month')) pv.month = /^\d{4}-(0[1-9]|1[0-2])$/.test(hp.get('month')) ? hp.get('month') : '';
+  uiSetHashParams({ status: pv.status, month: pv.month });
   const p = new URLSearchParams(Object.entries({ status: pv.status, month: pv.month }).filter(([, v]) => v));
   pv.data = await api.itsm.provision({ query: p });
-  mount.innerHTML = itsmPvHtml(pv.data);
-  refreshIcons();
+  itsmPvDraw(mount);
 }
 
 function itsmProvClick(e, mount) {
@@ -829,6 +865,7 @@ function itsmProvClick(e, mount) {
     const on = new Set(pv.status ? pv.status.split(',') : []);
     if (!on.delete(card.dataset.pvStatus)) on.add(card.dataset.pvStatus);
     pv.status = [...on].join(',');
+    uiSetHashParams({ status: pv.status });
     renderItsmView();
     return;
   }
@@ -836,7 +873,7 @@ function itsmProvClick(e, mount) {
   if (row && !e.target.closest('a')) {
     const id = Number(row.dataset.pvReq);
     if (!pv.open.delete(id)) pv.open.add(id);
-    mount.innerHTML = itsmPvHtml(pv.data);
-    refreshIcons();
+    itsmPvDraw(mount);
+    mount.querySelector(`[data-pv-req="${id}"]`)?.focus({ preventScroll: true });
   }
 }

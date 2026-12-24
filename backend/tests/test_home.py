@@ -575,3 +575,28 @@ def test_open_incident_badge_counts_by_level(admin):
     db.close()
     assert got["incidents"]["count"] - before["incidents"]["count"] == 4 and got["incidents"]["worst"] == "crit"
     assert [got["incidents"][k] - before["incidents"][k] for k in ("crit", "bad")] == [2, 1]
+
+
+def test_open_incidents_behind_put_away_items_are_reported(app_):
+    from app.events.models import OpsEventOpen, OpsIncident
+    viewer = _login(app_, "viewer1")
+    it = next(i for i in viewer.get("/api/inbox").json()["items"] if i["source"] == "capacity")
+    db = SessionLocal()
+    inc = OpsIncident(group_key="k", source="capacity", title="t", status="open", peak_level="crit", event_count=1)
+    db.add(inc)
+    db.flush()
+    db.add(OpsEventOpen(source="capacity", event_key=it["alertKey"], incident_id=inc.id, level="crit", title="t"))
+    db.commit()
+    try:
+        assert viewer.get("/api/inbox").json()["hiddenIncidents"] == {"count": 0, "worst": None}
+        viewer.post("/api/inbox/ack", json={"key": it["key"], "action": "done"})
+        # the item's current level (warn), not the incident's peak
+        assert viewer.get("/api/inbox").json()["hiddenIncidents"] == {"count": 1, "worst": "warn"}
+        inc.status = "resolved"
+        db.commit()
+        assert viewer.get("/api/inbox").json()["hiddenIncidents"]["count"] == 0
+    finally:
+        db.query(OpsEventOpen).filter_by(incident_id=inc.id).delete()
+        db.delete(inc)
+        db.commit()
+        db.close()

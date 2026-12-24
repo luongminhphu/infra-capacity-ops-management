@@ -12,10 +12,11 @@ router = APIRouter(prefix="/api", tags=["entities"])
 
 
 @router.get("/search", summary="Tìm nhanh host, VM, client backup, mã chi phí, nhà cung cấp")
-def search(q: str = Query(min_length=2, max_length=80), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def search(q: str = Query(min_length=2, max_length=80), full: str = Query(default="", pattern="^(host|vm)?$"), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Hosts, VMs (name / IP / guest hostname), backup clients and — with a spend role — every
-    business code (OPX / CPX / HD / BG / CTVP / TT) and vendors. At most 8 hits per type."""
-    return svc.search(db, user, q)
+    business code (OPX / CPX / HD / BG / CTVP / TT) and vendors. At most 8 hits per type, except the type named
+    by `full` (`more` = the total of a type that was cut)."""
+    return svc.search(db, user, q, full)
 
 
 @router.get("/entities/host", summary="Thẻ thông tin một host")

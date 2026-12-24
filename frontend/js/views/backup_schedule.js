@@ -48,7 +48,7 @@ function bkSchedule(s) {
       <td class="wrap bk-col-sched">${sched}</td>
       ${cells}<td class="num"><b class="tone-${bkPctLevel(r.compliancePct, 95, 80) || 'na'}">${bkPct(r.compliancePct)}</b>
       <span class="muted-sub">${r.counts.ok || 0}/${r.evaluated} đêm</span></td><td class="num bk-col-sched">${r.rpoHours ? bkNum(r.rpoHours) + ' giờ' : '—'}</td><td class="bk-col-sched">${extra}</td></tr>
-      ${open ? `<tr class="bk-night-row"><td colspan="${nights.length + 5}">${bkNightDetail(r, open, cut)}</td></tr>` : ''}`;
+      ${open ? `<tr class="bk-night-row"><td colspan="${nights.length + (matchMedia('(max-width:640px)').matches ? 2 : 5)}">${bkNightDetail(r, open, cut)}</td></tr>` : ''}`;
   }).join('');
   const legend = Object.entries(BK_NIGHT).map(([k, m]) => `<span class="bk-legend-item"><span class="bk-cell ${m.cls}">${m.sym}</span>${m.label}${counts[k] ? ` (${counts[k]})` : ''}</span>`).join('')
     + '<span class="bk-legend-item"><span class="bk-cell ok is-full">✓</span>Đêm Full (viền đậm)</span>';
@@ -135,6 +135,7 @@ async function bkScheduleOpen() {
   try { st.sched = await api.backup.getSchedules(); st.schedMsg = ''; st.schedSaved = bkScheduleCollect(); st.schedDirty = false; }
   catch (err) { bkSetStatus(`Không tải được lịch: ${err.message}`, true); return; }
   renderBackupBody();
+  $('#bkSchedForm input, [data-bk-action="sched-add"]')?.focus();
 }
 
 /* Save the draft (or put `rules` back). */

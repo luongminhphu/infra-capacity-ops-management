@@ -27,7 +27,8 @@ async function renderDcimSuggestView() {
     mount.innerHTML = uiError('Đề xuất điền dữ liệu chỉ dành cho quản trị viên ICO.', null, navLink('dc-assets', 'btn btn-secondary btn-sm', 'Mở Thiết bị'), 'Cần quyền quản trị');
     return;
   }
-  Object.assign(dcsState, { field: uiHashParams().get('field') || '', source: '', q: '', dismissed: false });
+  const p = uiHashParams();      // filters live in the URL: ?field= ?source= ?q= ?dismissed=
+  Object.assign(dcsState, { field: p.get('field') || '', source: p.get('source') || '', q: p.get('q') || '', dismissed: p.has('dismissed') });
   dcsState.sel.clear();
   dcsBind(mount);
   mount.innerHTML = uiLoading();
@@ -53,7 +54,7 @@ function dcsRender() {
   const runs = d.runs.map(r => `<li><span>${esc(uiDateTime(r.at))} · ${esc(r.user)} · ${fmtInt(r.count)} ô</span>${r.undone ? uiTag('Đã hoàn tác')
     : `<button class="btn btn-secondary btn-sm" type="button" data-dcs-undo="${esc(r.id)}">Hoàn tác</button>`}</li>`).join('');
   mount.innerHTML = `${uiVerdict(cells ? 'warn' : 'ok', `${fmtInt(cells)} ô đề xuất · ${fmtInt(devices)} thiết bị`,
-      !cells ? 'Không có ô nào đang chờ duyệt.' : !review ? 'Mọi ô đề xuất đều chọn hàng loạt được.' : review === cells ? `Không ô nào chọn hàng loạt được: ${fmtInt(review)} ô phải xem riêng.` : `${fmtInt(review)} ô phải xem riêng; ${fmtInt(cells - review)} ô chọn hàng loạt được.`, [], 'Kết luận đề xuất điền dữ liệu')}
+      !cells ? 'Không có ô nào đang chờ duyệt.' : !review ? 'Mọi ô đề xuất đều chọn hàng loạt được.' : review === cells ? `Không đề xuất nào chọn hàng loạt được: ${fmtInt(review)} đề xuất cần xem riêng từng cái.` : `${fmtInt(review)} đề xuất cần xem riêng; ${fmtInt(cells - review)} đề xuất chọn hàng loạt được.`, [], 'Kết luận đề xuất điền dữ liệu')}
     ${d.ownerProposals ? `<p class="muted-sub">${fmtInt(d.ownerProposals)} đề xuất owner đang chờ: ${navLink('set-owners', 'inline-link', 'duyệt ở Cài đặt → Owner')}.</p>` : ''}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ô ICO có thể điền</div>
       <p class="panel-sub">Chưa ghi gì cho tới khi bấm Áp dụng. Ô cần xem riêng không nằm trong Chọn tất cả.</p></div>
@@ -72,6 +73,7 @@ function dcsRender() {
 
 /* The list under the filters: redrawn alone so the search box keeps its focus. */
 function dcsDraw() {
+  if (!$('#viewDcimSuggest').classList.contains('hidden')) uiSetHashParams({ field: dcsState.field, source: dcsState.source, q: dcsState.q.trim(), dismissed: dcsState.dismissed ? '1' : '' });
   const box = $('#dcsList'), shown = dcsShown(), drawn = shown.slice(0, DCS_ROWS), visible = new Set(drawn.filter(x => !x.dismissed).map(dcsKey));
   [...dcsState.sel].forEach(k => { if (!visible.has(k)) dcsState.sel.delete(k); });      // a hidden row is never written
   if (!shown.length) {

@@ -22,7 +22,8 @@ async function renderConformView() {
   cmpBind(mount);
   const p = uiHashParams();
   cmpState.tab = ['matrix', 'exempt', 'unmatched'].includes(p.get('tab')) ? p.get('tab') : 'matrix';
-  if (p.has('q')) cmpState.q = p.get('q');
+  for (const [k, key] of [['q', 'q'], ['st', 'st'], ['vc', 'vc'], ['cl', 'cl'], ['sys', 'sys'], ['own', 'own']]) if (p.has(k)) cmpState[key] = p.get(k);
+  if (p.has('miss')) cmpState.miss = p.get('miss').split(',').filter(Boolean);
   mount.innerHTML = uiLoading();
   try {
     cmpState.data = await api.agentCompliance.report();
@@ -54,8 +55,8 @@ function cmpCard(s) {
   if (!s.configured) return `<div class="ag-card">${head}<div class="ag-big">—</div><div class="muted-sub">Chưa có nguồn: không tính %.</div></div>`;
   const w = (n) => (s.den ? (n * 100 / s.den).toFixed(1) : 0);
   const why = !s.sourceOk ? (s.sourceNote ? `${s.sourceNote}.` : 'Nguồn lỗi: chưa xác định.') : !s.den ? 'Chưa có VM trong mẫu số.' : '';
-  const rev = s.agentsTotal == null ? '' : `<div class="ag-rev"><div class="muted-sub">${uiNumber(s.agentsTotal)} agent · ${uiNumber(s.agentsMatched)} khớp VM · ${uiNumber(s.agentsUnmatched)} không khớp</div>
-    <div class="muted-sub">${uiNumber(s.agentsWorkstation)} máy trạm (không liệt kê) · ${uiNumber(s.agentsPending)} chờ ghép</div></div>`;
+  const rev = s.agentsTotal == null ? '' : `<div class="ag-rev"><div class="muted-sub">${[`${uiNumber(s.agentsTotal)} agent`, `${uiNumber(s.agentsUnmatched)} không khớp VM`,
+    s.agentsWorkstation && `${uiNumber(s.agentsWorkstation)} máy trạm`, s.agentsPending && `${uiNumber(s.agentsPending)} chờ ghép`].filter(Boolean).join(' · ')}</div></div>`;
   const sophos = s.code !== 'sophos' || !s.stale ? '' : `<div class="muted-sub">${uiNumber(s.stale)} VM có agent nhưng mất liên lạc không tính là Đạt; <a href="#/security/endpoint" data-nav-link="infra-endpoint">Bảo vệ endpoint</a> vẫn đếm là có agent.</div>`;
   return `<div class="ag-card">${head}
     <div class="ag-big">${s.pct == null ? '—' : `${uiNumber(s.pct, 1)}<small>\u00a0%</small>`}</div>
@@ -69,7 +70,7 @@ function cmpCards(d) {
   const sum = (k) => on.reduce((a, s) => a + s[k], 0);
   const out = d.rows.length - d.total.vms;
   return `<div class="ag-cards">${d.stats.map(cmpCard).join('')}
-    <div class="ag-card"><h2>Ngoài mẫu số</h2><div class="ag-big">${uiNumber(out)}<small> VM</small></div>
+    <div class="ag-card"><h2>VM không tính ${uiInfo('Ngoài mẫu số của phần trăm: appliance, vCLS, VM mới tạo, ô miễn trừ.', 'VM không tính')}</h2><div class="ag-big">${uiNumber(out)}<small> VM</small></div>
       <div class="muted-sub">Appliance, vCLS, VM mới; ${uiNumber(sum('exempt'))} ô miễn trừ, ${uiNumber(sum('unknown'))} ô chưa xác định.</div></div></div>`;
 }
 
@@ -93,8 +94,9 @@ function cmpCellSub(c) {
 
 function cmpCell(c, agent) {
   const [g, label, tone] = CMP_CELL[c.state] || CMP_CELL.unknown;
-  const sub = cmpCellSub(c);
-  return `<td class="ag-c" data-label="${esc(agent)}"><span class="ag-cell is-${tone}">${g} ${esc(label)}${c.weak && c.state === 'ok' ? '*' : ''}</span>${sub ? `<span class="muted-sub ag-sub">${esc(sub)}</span>` : ''}</td>`;
+  const full = cmpCellSub(c);
+  const sub = c.state === 'ok' || c.state === 'stale' ? (c.detail || {}).note || '' : full;
+  return `<td class="ag-c" data-label="${esc(agent)}"${full ? ` title="${esc(full)}"` : ''}><span class="ag-cell is-${tone}">${g} ${esc(label)}${c.weak && c.state === 'ok' ? '*' : ''}</span>${sub ? `<span class="muted-sub ag-sub">${esc(sub)}</span>` : ''}</td>`;
 }
 
 /* Owner as the Hệ thống & Owner page reads it: a system has an owner once it has an owner e-mail. */
@@ -117,16 +119,15 @@ function cmpTable(rows) {
   const admin = uiIsAdmin(), on = cmpAgents(), shown = rows.slice(0, cmpState.limit);
   const sortTh = (key, label, cls = '', extra = '') => `<th class="${cls}" data-key="${key}">${esc(label)}${extra}</th>`;
   const head = `<tr>${admin ? `<th class="ag-pick"><input type="checkbox" data-cmp-all aria-label="Chọn mọi VM đang hiện"${shown.length && shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}></th>` : ''}
-    ${sortTh('name', 'VM · IP', 'ag-vm')}${sortTh('system', 'Hệ thống')}${sortTh('owner', 'Owner')}
+    ${sortTh('name', 'VM · IP', 'ag-vm')}${sortTh('system', 'Hệ thống · owner')}
     ${on.map(a => sortTh(a.code, a.label, 'ag-c', `<span class="muted-sub ag-sub">${a.pct == null ? 'chưa xác định' : `${uiNumber(a.pct, 1)}\u00a0%\u00a0đạt`}</span>`)).join('')}${sortTh('ok', 'Đạt', 'ag-c')}</tr>`;
   const body = shown.map(r => `<tr${cmpState.sel.has(r.ciId) ? ' class="is-picked"' : ''}>
     ${admin ? `<td class="ag-pick"><input type="checkbox" data-cmp-pick="${r.ciId}" aria-label="Chọn ${esc(r.name)}"${cmpState.sel.has(r.ciId) ? ' checked' : ''}></td>` : ''}
     <td class="ag-vm" data-label="VM"><a class="entity-link" href="${esc(uiEntityHref('ci', r.name, '', r.ciId))}"><strong>${esc(r.name)}</strong></a>${uiVmIp(r.ip)}</td>
-    <td data-label="Hệ thống">${esc(r.system || 'Chưa gán hệ thống')}${r.os ? `<span class="muted-sub ag-sub">${esc(r.os)}</span>` : ''}</td>
-    <td data-label="Owner">${r.ownerEmail ? `${esc(cmpOwnerText(r))}${r.ownerName ? `<span class="muted-sub ag-sub">${esc(r.ownerEmail)}</span>` : ''}` : cmpOwnerText(r) ? uiTag(cmpOwnerText(r)) : '—'}</td>
+    <td class="ag-sys" data-label="Hệ thống">${esc(r.system || 'Chưa gán hệ thống')}${r.ownerEmail ? `<span class="muted-sub ag-sub">${esc(cmpOwnerText(r))}</span>` : cmpOwnerText(r) ? `<span class="ag-sub">${uiTag(cmpOwnerText(r))}</span>` : ''}${r.os ? `<span class="muted-sub ag-sub">${esc(r.os)}</span>` : ''}</td>
     ${on.map(a => cmpCell(r.cells[a.code], a.label)).join('')}
     <td class="ag-c ag-sum" data-label="Đạt">${r.applicable ? `${uiNumber(r.okCount)}/${uiNumber(r.applicable)}` : '—'}</td></tr>`).join('');
-  const cols = on.length + 4 + (admin ? 1 : 0);
+  const cols = on.length + 3 + (admin ? 1 : 0);
   return `<div class="ag-legend">${Object.values(CMP_CELL).map(([g, l, t]) => `<span class="ag-cell is-${t}">${g} ${esc(l)}</span>`).join('')}<span class="muted-sub">* ghép theo tên</span></div>
     ${admin && shown.length ? `<label class="infra-check sel-all-ph"><input type="checkbox" data-cmp-all${shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}> Chọn mọi VM đang hiện</label>` : ''}
     <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Ma trận VM theo agent"><table class="data-table table-stack ag-table" id="cmpMatrix">
@@ -137,6 +138,8 @@ function cmpTable(rows) {
 
 /* Draw the matrix into #cmpTable and wire the shared sortable headers (the table is rebuilt on every redraw). */
 function cmpDrawTable(rows = cmpRows()) {
+  const s = cmpState;
+  uiSetHashParams({ q: s.q.trim(), st: s.st, vc: s.vc, cl: s.cl, sys: s.sys, own: s.own, miss: s.miss.join(',') });
   $('#cmpTable').innerHTML = cmpTable(rows);
   uiPhoneRows($('#cmpMatrix'), 10);
   bindSortableHeaders('cmpMatrix', 'cmpMatrix', () => cmpDrawTable());

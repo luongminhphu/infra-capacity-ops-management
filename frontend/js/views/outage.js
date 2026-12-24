@@ -148,7 +148,7 @@ function outResultHtml(d) {
   cells.push({ label: 'Chi phí hạ tầng ước tính', value: k.totalCost || !k.costMissing ? uiMoney(k.totalCost) : '—', sub: k.costMissing ? `${uiNumber(k.costMissing)} VM chưa có đơn giá` : 'showback, không phải thiệt hại' },
     { label: 'Hệ thống vỡ SLA', value: uiNumber(k.slaBreached), sub: 'trong tháng' });
   const sysRows = d.systems.map(s => `<tr><td><b>${esc(s.system)}</b></td><td class="num">${esc(s.criticality ?? '—')}</td><td class="num">${uiNumber(s.vms)}</td>
-      <td class="num">${uiNumber(s.recoveryHours, 1)}</td>${outBackup() ? `<td class="num">${uiNumber(s.dataLossHours, 1)}</td>` : ''}
+      <td class="num">${uiNumber(s.recoveryHours, 1)}</td>${outBackup() ? `<td class="num">${s.dataLossHours === null ? 'mất hẳn' : uiNumber(s.dataLossHours, 1)}</td>` : ''}
       <td>${s.level ? uiLevelPill(s.level) : '—'}</td><td>${esc(s.reasons.join('; ') || '—')}</td>
       <td class="num">${uiBlank(s.drillRtoMin) ? '—' : `${outHours(s.drillRtoMin)} giờ`}</td></tr>`).join('');
   const scen = d.scenario.map(s => `<tr><td class="num">${esc(s.step)}</td><td>${esc(s.task)}</td><td>${esc(s.target)}</td>
@@ -191,7 +191,7 @@ function outVmsHtml(d) {
       <th>Lý do</th><th>Đích</th><th class="num">Chạy lại sau (giờ)</th>${outBackup() ? '<th class="num">Mất dữ liệu (giờ)</th>' : ''}</tr></thead><tbody>${shown.map(v => `<tr>
       <td>${uiEntityLink('vm', v.vm, v.vcenterKey || '')}</td><td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.system || '—')}</td><td>${uiTag(OUT_STATE_TEXT[v.state] || v.state)}</td>
       <td>${esc(v.reason || '—')}</td><td>${esc(v.target ? `${v.target.cluster} · ${v.target.dsName}` : '—')}</td><td class="num">${outHours(v.doneMin)}</td>
-      ${outBackup() ? `<td class="num">${uiNumber(v.dataLossHours, 1)}</td>` : ''}</tr>`).join('')
+      ${outBackup() ? `<td class="num">${v.lostData ? 'mất hẳn' : uiNumber(v.dataLossHours, 1)}</td>` : ''}</tr>`).join('')
       || uiEmptyRow(8, 'Không có VM khớp.')}</tbody></table></div>
     ${rows.length > shown.length ? `<p class="muted-sub">Hiện ${uiNumber(shown.length)} / ${uiNumber(rows.length)} VM — lọc theo trạng thái hoặc tải Excel để xem đủ.</p>` : ''}`;
 }

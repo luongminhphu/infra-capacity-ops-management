@@ -93,6 +93,7 @@ async function apiRequest(path, options = {}) {
 
   if (!res.ok) throw apiError(res.status, data && data.detail, res, data && data.field);
   if (options.method && options.method !== 'GET' && !API_CACHE_KEEP.test(path.split('?')[0])) apiCacheClear();   // a write may change any page's data
+  if (options.method && options.method !== 'GET' && /^\/(spend|doc-bundles)/.test(path) && typeof homeInboxInvalidate === 'function') homeInboxInvalidate();   // menu badges
   return data;
 }
 

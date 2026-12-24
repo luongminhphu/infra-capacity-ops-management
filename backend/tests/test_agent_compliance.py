@@ -91,7 +91,7 @@ def test_matrix_hsoc_7_of_9_is_bad(db, monkeypatch):
     assert by["vm-09"]["cells"]["hsoc"]["state"] == "exempt" and by["vm-09"]["cells"]["hsoc"]["detail"]["reason"] == "Máy cách ly"
     assert r["total"]["vms"] == 10 and r["total"]["full"] == 8 and r["total"]["den"] == 10 and r["total"]["pct"] == 80.0
     assert [x["name"] for x in r["rows"][:2]] == ["vm-07", "vm-08"]                 # most gaps first
-    assert "80,0% VM có đủ 1 agent" in r["conclusion"] and "Thấp nhất: HSOC 77,8% (1 VM thiếu, 1 mất liên lạc)" in r["conclusion"]
+    assert "80,0\u00a0% VM có đủ 1 agent" in r["conclusion"] and "Thấp nhất: HSOC 77,8\u00a0% (1 VM thiếu, 1 mất liên lạc)" in r["conclusion"]
     assert r["worst"] == "hsoc" and cis and stale and miss and appl
 
 

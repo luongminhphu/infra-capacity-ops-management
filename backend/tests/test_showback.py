@@ -90,3 +90,10 @@ def test_basis_from_opex_and_capex(db):  # noqa: F811
     b = service.basis(db, 2026, {"vcpu": 1000, "ramGB": 4000, "diskGB": 100_000})
     assert (b["opexYear"], b["capex5y"], b["monthly"]) == (120_000_000, 600_000_000, 20_000_000)    # 10 M + 10 M; outsourced excluded
     assert b["suggested"] == {"vcpu": 10_000, "ram_gb": 1_750, "disk_gb": 30}
+
+
+def test_missing_prices_are_named_not_zero():
+    from app.showback import calc
+    pr = {"vcpu": 1000, "ram_gb": 0, "disk_gb": {"": 0}, "backup_gb": 0, "win_vm": 0, "saved": ["backup_gb"]}
+    assert calc.missing_parts(pr) == ["ram", "disk", "license"]          # a saved 0 (backup) is a decision, not a gap
+    assert calc.missing_note(["ram", "license"]) == "chưa gồm RAM, license Windows"

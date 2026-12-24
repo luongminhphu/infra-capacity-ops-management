@@ -161,7 +161,9 @@ async function capContention(box, gen, level) {
 }
 
 function renderClusterTable() {
-  const rows = buildClusterRows().filter(r => appState.filters.cluster === 'all' || r.name === appState.filters.cluster);
+  // the host filter narrows the table to that host's cluster, so one page never mixes two scopes
+  const inScope = new Set(getFilteredHosts().map(h => clusterKey(h.vcenterKey, h.cluster)));
+  const rows = buildClusterRows().filter(r => appState.filters.cluster === 'all' && appState.filters.host === 'all' ? true : inScope.has(clusterKey(r.vcenterKey, r.name)));
   const tbody = $('#clusterTable tbody');
   const showStorage = !!appState.policy.includeStorage;
   $$('#clusterTable th.col-storage').forEach(th => th.classList.toggle('hidden', !showStorage));
@@ -174,6 +176,10 @@ function renderClusterTable() {
   const reclaim = clusterReclaim();
   const haOf = r => ha.get(clusterKey(r.vcenterKey, r.name));
   const reclaimOf = r => reclaim.get(clusterKey(r.vcenterKey, r.name));
+  // one status per cluster: the worse of today and "after losing one host" (same as the cluster card)
+  const n1Of = r => { const h = haOf(r); return h && h.eligible ? capHa(h).level : ''; };
+  const levelOf = r => (n1Of(r) && uiWorst(r.overall.cls, n1Of(r))) || r.overall.cls;
+  rows.sort((a, b) => SEVERITY_RANK(levelOf(a)) - SEVERITY_RANK(levelOf(b)) || (b.model.ramPct || 0) - (a.model.ramPct || 0));
   const sorted = applySort(rows, 'clusterTable', (r, key) => {
     switch (key) {
       case 'name': return r.label;
@@ -186,7 +192,7 @@ function renderClusterTable() {
       case 'ramOvercommit': return r.model.ramOvercommit;
       case 'n1': { const h = haOf(r); if (!h || !h.eligible) return NaN; const v = Math.max(h.cpuPctAfter, h.ramPctAfter); return isFinite(v) ? v : 1e9; }   // no capacity left sorts as the worst
       case 'reclaim': { const x = reclaimOf(r); return x ? x.vcpu : 0; }
-      case 'status': return SEVERITY_RANK(r.overall.cls);
+      case 'status': return SEVERITY_RANK(levelOf(r));
       default: return 0;
     }
   });
@@ -203,18 +209,15 @@ function renderClusterTable() {
       <td class="mono" data-label="RAM overcommit">${isFinite(r.model.ramOvercommit) ? fmtX(r.model.ramOvercommit) : '—'}</td>
       <td data-label="Mất 1 host (N+1)">${clusterN1Html(haOf(r))}</td>
       <td data-label="Thu hồi được">${clusterReclaimHtml(reclaimOf(r), r)}</td>
-      <td data-label="Trạng thái"><span>${uiPill(r.overall.cls, r.overall.text)}${(h => h && h.eligible && !h.survives && uiWorst('crit', r.overall.cls) !== r.overall.cls ? '<span class="muted-sub">chưa tính mất 1 host</span>' : '')(haOf(r))}</span></td>
+      <td data-label="Trạng thái"><span>${uiLevelPill(levelOf(r))}${levelOf(r) !== r.overall.cls ? '<span class="muted-sub">khi mất 1 host</span>' : ''}</span></td>
     </tr>
   `).join('');
 }
 
-// After losing one host: "CPU x % · RAM y %" + level pill (same bands as the cluster row); one host / no data -> tag.
+// After losing one host: "CPU x % · RAM y %" (the level is in the status column); one host / no data -> tag.
 function clusterN1Html(h) {
   if (!h || !h.eligible) return `<div class="cl-n1"><span>—</span>${uiTag('chưa đủ host')}</div>`;
-  // no capacity left after the loss (Infinity) reads as "na" in getStatusForPct: it is the worst case
-  const st = h.survives === false && !(isFinite(h.cpuPctAfter) && isFinite(h.ramPctAfter)) ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' }
-    : cpuRamStatus(h.cpuPctAfter, h.ramPctAfter);
-  return `<div class="cl-n1"><span class="mono"><span class="nowrap">CPU ${fmtPct(h.cpuPctAfter)}</span> · <span class="nowrap">RAM ${fmtPct(h.ramPctAfter)}</span></span>${uiPill(st.cls, st.text)}</div>`;
+  return `<div class="cl-n1"><span class="mono"><span class="nowrap">CPU ${fmtPct(h.cpuPctAfter)}</span> · <span class="nowrap">RAM ${fmtPct(h.ramPctAfter)}</span></span></div>`;
 }
 
 /* The link lands on exactly these VMs: the findings list of this cluster (same conditions as Dọn rác hệ thống, rightVcpu included). */
@@ -229,7 +232,7 @@ function SEVERITY_RANK(cls) { return { crit:0, bad:1, warn:2, ok:3, na:4 }[cls] 
 
 function renderDashboardCharts() {
   const colors = chartPalette();
-  const hostRows = buildHostRows().sort((a,b) => Math.max(b.cpuPct||0,b.ramPct||0) - Math.max(a.cpuPct||0,a.ramPct||0)).slice(0, 10);
+  const hostRows = hostScopeRows().sort((a,b) => Math.max(b.cpuPct||0,b.ramPct||0) - Math.max(a.cpuPct||0,a.ramPct||0)).slice(0, 10);
   const dsRows = buildDatastoreRows().slice(0, 10);
 
   ['hostUtil','datastore'].forEach(destroyChart);
@@ -307,7 +310,6 @@ function renderComplianceKpis() {
   const findings = capScopedFindings();
   const crit = findings.filter(f => f.severity === 'critical').length;
   const bad = findings.filter(f => findingLevel(f) === 'bad').length, warn = findings.filter(f => findingLevel(f) === 'warn').length;
-  const info = findings.filter(f => f.severity === 'info').length;
   const byType = {};
   findings.forEach(f => byType[f.type] = (byType[f.type]||0) + 1);
 
@@ -320,9 +322,9 @@ function renderComplianceKpis() {
   box.className = 'kpi-strip-wrap';
   const lv = crit ? 'crit' : bad ? 'bad' : warn ? 'warn' : 'ok';
   if (!getFilteredHosts().length) { $('#complianceVerdict').innerHTML = capEmptyVerdict('Kết luận phát hiện capacity'); box.innerHTML = ''; return; }
-  $('#complianceVerdict').innerHTML = uiVerdict(lv, `${fmtInt(findings.length)} phát hiện`, crit || bad || warn ? `${crit} phát hiện vượt ngưỡng, ${bad ? `${bad} cảnh báo, ` : ''}${warn} cần theo dõi.` : 'Không có phát hiện vượt ngưỡng hay cần theo dõi.', [], 'Kết luận phát hiện capacity');
+  const top = findings.filter(f => findingLevel(f) === lv && f.severity !== 'info')[0];
+  $('#complianceVerdict').innerHTML = uiVerdict(lv, `${fmtInt(findings.length)} phát hiện`, crit || bad || warn ? `${crit} phát hiện vượt ngưỡng, ${bad ? `${bad} cảnh báo, ` : ''}${warn} cần theo dõi${top ? `; nặng nhất: ${top.typeLabel} ${top.entity}` : ''}.` : 'Không có phát hiện vượt ngưỡng hay cần theo dõi.', [], 'Kết luận phát hiện capacity');
   box.innerHTML = uiKpiStrip([
-    { label: 'Tổng phát hiện', value: fmtInt(findings.length), sub: `Vượt ngưỡng ${crit} · ${bad ? `Cảnh báo ${bad} · ` : ''}Theo dõi ${warn} · Thông tin ${info}` },
     { label: 'Host CPU / RAM vượt ngưỡng', value: String((byType.host_cpu || 0) + (byType.host_ram || 0)), sub: 'Mức dùng của host vượt ngưỡng cấu hình' },
     { label: 'Cluster vượt ngưỡng overcommit', value: String((byType.overcommit_cpu || 0) + (byType.overcommit_ram || 0)), sub: 'vCPU:pCPU hoặc vRAM:pRAM vượt ngưỡng' },
     { label: 'VM cần rà soát', value: String(review), sub: infoHidden ? `${fmtInt(review - infoHidden)} hiển thị · ${fmtInt(infoHidden)} mức thông tin ẩn (bật ở danh sách)` : 'Idle lâu, tắt lâu hoặc cấp dư vCPU' },
@@ -563,6 +565,7 @@ function renderInventoryVerdict() {
 
 function renderHostTable() {
   const rows = getHostTableRows();
+  capSyncUrl();
   const tbody = $('#hostTable tbody');
   $('#hostRowCount').textContent = `${fmtInt(rows.length)} host`;
   if (!rows.length) { tbody.innerHTML = uiNoMatchRow(7, appState.hosts.length, 'data-cap-clear="host"', 'host', 'Chưa có host nào.'); return; }
@@ -610,6 +613,7 @@ function syncVmClusterFilterOptions() {
 
 function renderVmTable() {
   const rows = getVmTableRows();
+  capSyncUrl();
   const tbody = $('#vmTable tbody');
   $('#vmRowCount').textContent = `${fmtInt(rows.length)} VM`;
   if (!rows.length) { tbody.innerHTML = uiNoMatchRow(12, appState.vms.length, 'data-cap-clear="vm"', 'VM', 'Chưa có VM nào.'); return; }
@@ -617,21 +621,27 @@ function renderVmTable() {
   tbody.innerHTML = rows.map(v => `
     <tr>
       <td>${uiEntityLink('vm', v.vm, v.vcenterKey)}</td>
-      <td class="mono">${esc(v.ipAddress || '-')}</td>
-      <td>${uiEntityLink('cluster', v.cluster, v.vcenterKey, false)}</td>
-      <td>${esc(v.host || '-')}</td>
+      <td class="mono" data-label="IP">${esc(v.ipAddress || '-')}</td>
+      <td data-label="Cluster">${uiEntityLink('cluster', v.cluster, v.vcenterKey, false)}</td>
+      <td data-label="Host">${esc(v.host || '-')}</td>
       <td><span class="tag${v.isPoweredOn ? ' tag-on' : ''}">${esc(v.isPoweredOn ? 'Đang bật' : 'Đang tắt')}</span></td>
-      <td class="mono">${fmtInt(v.vcpu)}</td>
-      <td class="mono">${fmtNum(v.ramGB,0)}</td>
-      <td class="mono">${fmtNum(v.diskProvGB,0)}</td>
-      <td class="mono">${fmtNum(v.diskUsedGB,0)}</td>
-      <td>${barCellHtml(v.diskUsedPct)}</td>
-      <td class="mono">${v.isPoweredOn && isFinite(v.lastActivityDays) ? fmtInt(v.lastActivityDays) : '-'}</td>
-      <td class="mono">${!v.isPoweredOn && isFinite(v.powerOffDays) ? fmtInt(v.powerOffDays) : '-'}</td>
+      <td class="mono" data-label="vCPU">${fmtInt(v.vcpu)}</td>
+      <td class="mono" data-label="RAM GB">${fmtNum(v.ramGB,0)}</td>
+      <td class="mono" data-label="Disk cấp">${fmtNum(v.diskProvGB,0)}</td>
+      <td class="mono" data-label="Disk dùng">${fmtNum(v.diskUsedGB,0)}</td>
+      <td data-label="Disk %">${barCellHtml(v.diskUsedPct)}</td>
+      <td class="mono" data-label="Idle (ngày)">${v.isPoweredOn && isFinite(v.lastActivityDays) ? fmtInt(v.lastActivityDays) : '-'}</td>
+      <td class="mono" data-label="Tắt (ngày)">${!v.isPoweredOn && isFinite(v.powerOffDays) ? fmtInt(v.powerOffDays) : '-'}</td>
     </tr>
   `).join('');
+  uiPhoneRows($('#vmTable'), 10);
 }
 
+const CAP_URL = [['hq', 'hostTableSearch', '#hostSearch', ''], ['vq', 'vmTableSearch', '#vmSearch', ''], ['vcl', 'vmClusterFilter', '#vmClusterFilter', 'all'], ['vst', 'vmStatusFilter', '#vmStatusFilter', 'all']];
+function capSyncUrl() {
+  if ($('#viewInventory').classList.contains('hidden') || !appState.vms.length) return;      // nothing loaded yet: the URL still holds what to restore
+  uiSetHashParams(Object.fromEntries(CAP_URL.map(([p, k, , none]) => [p, appState[k] === none ? '' : appState[k]])));
+}
 let capLastQuery = '';
 function renderInventoryView() {
   const q = uiHashParams().get('q');     // ?q= seeds both search boxes once per hash (deep links); no q = unchanged
@@ -640,7 +650,10 @@ function renderInventoryView() {
     appState.hostTableSearch = appState.vmTableSearch = q;
     $('#hostSearch').value = $('#vmSearch').value = q;
   }
-  syncVmClusterFilterOptions();
+  const params = uiHashParams();
+  CAP_URL.forEach(([p, k]) => { if (params.has(p)) appState[k] = params.get(p); });
+  if (appState.vms.length) syncVmClusterFilterOptions();
+  CAP_URL.forEach(([, k, el]) => { $(el).value = appState[k]; });
   renderInventoryVerdict();
   renderHostTable();
   renderVmTable();

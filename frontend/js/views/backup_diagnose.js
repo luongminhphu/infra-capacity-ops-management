@@ -47,10 +47,10 @@ function bkdTlDraw(det) {
 
 function bkdDeep(d) {
   return `<div class="bkd-deep">
+    <div class="sp-h">Việc cần làm</div><p>${esc(d.action)}</p>
     <div class="sp-h">Bằng chứng</div><ul class="bkd-list">${d.evidence.map(bkdEvidence).join('')}</ul>
     <div class="sp-h">Dòng thời gian</div>${bkdTimeline(d)}
     <div class="sp-h">Mã lỗi</div><ul class="bkd-list">${d.codes.map(c => `<li><b>${esc(String(c.code))}</b> — ${esc(c.desc)} · ${uiNumber(c.jobs)} job</li>`).join('')}</ul>
-    <div class="sp-h">Việc cần làm</div><p>${esc(d.action)}</p>
     <div class="sp-h">Job mẫu${d.ownerJobs ? ` (${uiNumber(d.ownerJobs)} của owner đang lọc)` : ''}</div>${bkdJobsTable(d.sampleJobs, true)}
     <div class="bkd-ai"><button class="btn btn-secondary btn-sm hidden" type="button" data-bkd-ai="${esc(d.id)}" data-ai-gate="backup_diagnose"><i data-lucide="sparkles"></i>Phân tích sâu bằng AI</button>
       <div class="bkd-ai-out" id="bkdAi_${esc(d.id)}"></div></div></div>`;
@@ -82,26 +82,25 @@ function bkdHeatmap(d) {
   if (!h || !h.values.length) return head(uiNote('Không có job lỗi trong 14 ngày.'));
   const shown = bkdHmTop(h), rest = h.rows.length - shown.rows.length;
   const { multi } = bkdHmFmt(h), narrow = matchMedia('(max-width: 480px)').matches;
-  const rows = shown.rows.map(r => `<tr><td>${bkClientLink(r.client)}${multi ? `<span class="muted-sub">${esc(r.nbuKey)}</span>` : ''}</td><td class="mono">${esc(r.ip || '—')}</td>
+  const rows = shown.rows.map(r => `<tr><td>${bkClientLink(r.client)}${r.new ? ` ${uiTag('mới lỗi')}` : ''}${multi ? `<span class="muted-sub">${esc(r.nbuKey)}</span>` : ''}</td><td class="mono">${esc(r.ip || '—')}</td>
     <td class="num">${uiNumber(r.today)}</td><td class="num">${uiNumber(r.total)}</td></tr>`).join('');
-  return head(`${h.scopeNote ? uiNote(h.scopeNote) : ''}${narrow ? '' : '<div class="chart-box" data-bkd-hm role="group" aria-label="Bản đồ nhiệt lỗi backup theo client và ngày"></div>'}
+  return head(`${h.todayClients ? `<p class="muted-sub">Ngày đang xem: ${uiNumber(h.todayClients)} client lỗi, ${uiNumber(h.newToday)} client mới lỗi (không lỗi ngày nào khác trong 14 ngày). Client lỗi ngày này xếp đầu.</p>` : ''}${h.scopeNote ? uiNote(h.scopeNote) : ''}${narrow ? '' : '<div class="chart-box" data-bkd-hm role="group" aria-label="Bản đồ nhiệt lỗi backup theo client và ngày"></div>'}
     <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Client</th><th>IP</th>
       <th class="num">Lỗi ngày đang xem</th><th class="num">Tổng 14 ngày</th></tr></thead><tbody>${bkCells(rows, ['Client', 'IP', 'Lỗi ngày đang xem', 'Tổng 14 ngày'])}</tbody></table></div></details>
     ${rest ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-bkd-hm-all>Xem thêm ${uiNumber(rest)} client</button></div>` : ''}
     ${h.otherFailed ? `<p class="muted-sub">Còn ${uiNumber(h.clientsTotal - h.rows.length)} client khác với ${uiNumber(h.otherFailed)} lần lỗi không hiện.</p>` : ''}`);
 }
 
-/* The 10 clients with the most failures (all after "Xem thêm"), row indexes of the values renumbered to match. */
+/* The first 10 rows (all after "Xem thêm") in the server's order: failing on the viewed day first. */
 function bkdHmTop(h) {
-  const order = h.rows.map((_, i) => i).sort((a, b) => h.rows[b].total - h.rows[a].total);
-  const keep = bkdState().hmAll ? order : order.slice(0, 10), at = new Map(keep.map((i, k) => [i, k]));
-  return { ...h, rows: keep.map(i => h.rows[i]), values: h.values.filter(v => at.has(v[0])).map(([i, j, n]) => [at.get(i), j, n]) };
+  const n = bkdState().hmAll ? h.rows.length : 10;
+  return { ...h, rows: h.rows.slice(0, n), values: h.values.filter(v => v[0] < n) };
 }
 
 /* Shared by the table and the chart: several NetBackup servers → label carries the server; dd/mm day label. */
 function bkdHmFmt(h) {
   const multi = new Set(h.rows.map(r => r.nbuKey)).size > 1;
-  return { multi, dm: (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}`, lbl: (r) => multi ? `${r.client} · ${r.nbuKey}` : r.client };
+  return { multi, dm: (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}`, lbl: (r) => `${multi ? `${r.client} · ${r.nbuKey}` : r.client}${r.new ? ' · mới' : ''}` };
 }
 
 /* Open another day (date box or heatmap click): forget the loaded diagnosis, render again. */
@@ -159,15 +158,15 @@ function bkdBody(d) {
 /* The conclusion of the day, above the card (not inside it). */
 function bkdVerdict(d) {
   if (!d) return '';
-  const t = d.totals;
-  return uiVerdict(!t.leafJobs ? 'info' : !t.failed ? 'ok' : uiWorst(d.diagnoses.length || d.scattered.jobs ? 'warn' : 'ok', ...d.diagnoses.map(x => x.level)), '', `${d.headline.split(': ')[0]}.`,
-    d.diagnoses.map(x => `${x.cause}: ${uiNumber(x.jobs)} job${x.kind === 'persistent' ? `, kéo dài ${uiNumber(x.persistDays)} ngày` : ''}`), 'Kết luận chẩn đoán');
+  const t = d.totals, top = d.diagnoses[0];
+  const sentence = top ? `${top.cause}: ${uiNumber(top.jobs)} job của ${uiNumber(top.clients)} client lỗi (tổng ${uiNumber(t.failed)} / ${uiNumber(t.leafJobs)} job lỗi)` : d.headline.split(': ')[0];
+  return uiVerdict(!t.leafJobs ? 'info' : !t.failed ? 'ok' : uiWorst(d.diagnoses.length || d.scattered.jobs ? 'warn' : 'ok', ...d.diagnoses.map(x => x.level)), '', `${sentence}.`,
+    d.diagnoses.slice(1).map(x => `${x.cause}: ${uiNumber(x.jobs)} job${x.kind === 'persistent' ? `, kéo dài ${uiNumber(x.persistDays)} ngày` : ''}`), 'Kết luận chẩn đoán');
 }
 
 function bkdToolbar(g) {
   return `<div class="bkd-bar"><label class="field"><span>Ngày</span><input id="bkdDay" data-date value="${esc(g.day)}" min="${uiTodayVn(-BKD_MAX_DAYS)}" max="${uiTodayVn()}"></label>
-    <button class="btn btn-secondary btn-sm" type="button" data-bkd-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-bkd-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button></div>`;
+    ${uiMoreMenu([{ attr: 'data-bkd-dl="xlsx"', label: 'Excel' }, { attr: 'data-bkd-dl="pdf"', label: 'PDF' }], 'Báo cáo chẩn đoán', { text: 'Xuất báo cáo', icon: 'download' })}</div>`;
 }
 
 function bkDiagnose() {

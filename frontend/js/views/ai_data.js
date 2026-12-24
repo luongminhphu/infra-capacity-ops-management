@@ -62,7 +62,7 @@ async function aiOsClassify(btn) {
   await aiRunInto(btn, $('#licAiOs'), async () => {
     const r = await api.aiData.osClassify({ query: { vcenter: licScope().vcenter || 'all' } });
     aiOsSuggest = r.items;
-    if (!r.total) return uiEmpty('Không có VM nào ở nhóm Other / Unknown chưa ghi đè.');
+    if (!r.total) return uiEmpty('Không có VM nào ở nhóm Chưa rõ chưa ghi đè.');
     const rows = r.items.map((s, i) => `<tr>
       <td><input type="checkbox" data-ai-os-pick="${i}" ${s.category !== 'other_unknown' && s.confidence === 'high' ? 'checked' : ''} ${s.category === 'other_unknown' ? 'disabled' : ''} aria-label="Chọn ${esc(s.vm)}"></td>
       <td><b>${esc(s.vm)}</b><span class="muted-sub">${esc(s.cluster || '')}</span></td><td class="mono">${esc(s.ip || '—')}</td>

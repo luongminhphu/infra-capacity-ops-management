@@ -89,7 +89,10 @@ def _spend_ok(user: User, features: Dict[str, bool]) -> bool:
 
 
 # ================================================================ search
-def search(db: Session, user: User, q: str) -> Dict[str, Any]:
+FULL_HITS = 500      # "Xem tất cả" of one type
+
+
+def search(db: Session, user: User, q: str, full: str = "") -> Dict[str, Any]:
     """Hosts, VMs (name / IP / guest hostname), backup clients and — with a spend role — every
     business code (OPX / CPX / HD / BG / CTVP / TT) and vendors. At most 8 hits per type."""
     term = " ".join(q.split())
@@ -99,12 +102,13 @@ def search(db: Session, user: User, q: str) -> Dict[str, Any]:
     features = get_features(db)
     out: List[Dict[str, Any]] = []
     hosts, vms = _latest(db)
-    for h in hosts:
-        if t in (h.get("host") or "").lower():
-            out.append({"type": "host", "label": h["host"], "sub": f"Host · cluster {h.get('cluster') or '—'} · {h.get('vcenterKey') or 'import'}",
-                        "entity": {"type": "host", "name": h["host"], "vcenterKey": h.get("vcenterKey") or ""}})
-            if sum(1 for x in out if x["type"] == "host") >= PER_TYPE:
-                break
+    cap = lambda typ: FULL_HITS if full == typ else PER_TYPE
+    matched = sorted((h for h in hosts if t in (h.get("host") or "").lower()),
+                     key=lambda h: (_label_rank(t, h["host"]), h["host"].lower()))
+    for h in matched[:cap("host")]:
+        out.append({"type": "host", "label": h["host"], "sub": f"Host · cluster {h.get('cluster') or '—'} · {h.get('vcenterKey') or 'import'}",
+                    "entity": {"type": "host", "name": h["host"], "vcenterKey": h.get("vcenterKey") or ""}})
+    more = {"host": len(matched)} if len(matched) > cap("host") else {}
     ipmap, nets = _vm_ips(db), noise_networks()
     ranked = []
     for v in vms:
@@ -114,7 +118,9 @@ def search(db: Session, user: User, q: str) -> Dict[str, Any]:
             ranked.append((r, v, ips))
     ranked.sort(key=lambda x: (x[0][0], not x[1].get("isPoweredOn"), (x[1].get("vm") or "").lower()))
     best = ranked[0][0][0] if ranked else 9
-    for (_rank, kind, val), v, ips in ranked[:PER_TYPE]:
+    if len(ranked) > cap("vm"):      # a `full` list keeps the true total: the palette says how many it shows
+        more["vm"] = len(ranked)
+    for (_rank, kind, val), v, ips in ranked[:cap("vm")]:
         out.append({"type": "vm", "label": v["vm"], "sub": f"VM · {v.get('cluster') or '—'} · {v.get('ipAddress') or 'không có IP'}",
                     "entity": {"type": "vm", "name": v["vm"], "vcenterKey": v.get("vcenterKey") or ""},
                     "matched": kind, "matchedValue": val,
@@ -134,13 +140,24 @@ def search(db: Session, user: User, q: str) -> Dict[str, Any]:
                     break
     out.extend(_ci_hits(db, term))
     out.extend(_pattern_hits(db, user, term, features))
-    out.extend(_like_hits(db, user, t))
+    # an endpoint row of a VM already listed is the same machine twice
+    names = {n for _, v, _ in ranked[:cap("vm")] for n in ((v.get("vm") or "").lower(), (short_name(v.get("guestHostname") or "") or "").lower()) if n}
+    out.extend(x for x in _like_hits(db, user, t)
+               if x["type"] != "endpoint" or not {x["label"].lower(), (short_name(x["label"]) or "").lower()} & names)
     # Ctrl + K is global: the Owner filter (OwnerScope) is deliberately not applied (decision D-Đ2a).
     spend = _spend_hits(db, t) if _spend_ok(user, features) else []
-    items = out + spend
+    # the exact name first, then "starts with" (stable: the order by type holds inside a rank); a VM keeps its own rank (IP, hostname)
+    vm_rank = {(v.get("vcenterKey") or "", v["vm"]): 0 if r <= 1 else r - 1 for (r, _, _), v, _ in ranked}
+    items = sorted(out + spend, key=lambda i: vm_rank.get((i["entity"]["vcenterKey"], i["label"]), 2) if i["type"] == "vm"
+                   else _label_rank(t, i["label"]))
     if norm_ip(term) and best > 1:         # a full IP no VM holds exactly: the "Tra IP" line first
         items.sort(key=lambda i: i["type"] != "ip")
-    return {"q": term, "items": items}
+    return {"q": term, "items": items, "more": more}
+
+
+def _label_rank(t: str, label: str) -> int:
+    low = (label or "").lower()
+    return 0 if low == t else 1 if low.startswith(t) else 2
 
 
 def _vm_ips(db: Session) -> Dict[tuple, List[str]]:

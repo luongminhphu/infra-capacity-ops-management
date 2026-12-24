@@ -4,6 +4,12 @@
    Data: assets/dc (list), assets/dc/import/preview|commit (admin).
    ========================================================= */
 const DC_F0 = { q: '', cat: '', kind: '', age: '', level: '', onlyIssues: false, showRemoved: false };      // list filters, also what a clone clears
+const DC_URL = ['q', 'cat', 'kind', 'age', 'level', 'issues', 'removed'];      // list filters kept in the hash
+const DC_URL_KEY = { issues: 'onlyIssues', removed: 'showRemoved' };
+const dcOnPage = () => !$('#viewDcAssets')?.classList.contains('hidden');
+function dcSyncUrl() {
+  if (dcOnPage()) uiSetHashParams(Object.fromEntries(DC_URL.map(k => { const v = dcState[DC_URL_KEY[k] || k]; return [k, v === true ? '1' : v || '']; })));
+}
 const dcState = { data: null, kinds: null, warranty: null, wCase: '', error: null, ...DC_F0, file: null, sel: new Set(), cur: null };
 /* [code, name] pairs; keep: a device's current code stays selectable even when the catalogue lost it (e.g. after a restore). */
 const dcCats = (keep) => {
@@ -37,8 +43,10 @@ async function renderDcAssetsView() {
   const mount = $('#dcAssetsMount');
   if (!mount) return;
   const q = new URLSearchParams((location.hash.split('?')[1]) || '');
-  if (q.get('level')) { dcState.level = q.get('level'); dcState.onlyIssues = false; }
-  if (q.get('cat')) Object.assign(dcState, DC_F0, { cat: q.get('cat'), showRemoved: dcState.showRemoved });
+  if (DC_URL.some(k => q.has(k))) {      // a reload or a deep link (?cat= ?level=): the URL is the whole filter
+    Object.assign(dcState, DC_F0);
+    DC_URL.filter(k => q.has(k)).forEach(k => { const at = DC_URL_KEY[k] || k; dcState[at] = typeof DC_F0[at] === 'boolean' ? q.get(k) !== '0' : q.get(k); });
+  }
   if (q.get('warranty')) dcState.wCase = q.get('warranty');
   if (q.get('id')) dcState.cur = Number(q.get('id'));
   dcBind();
@@ -144,6 +152,7 @@ function dcRender(openSheet) {
     refreshIcons();
     return;
   }
+  dcSyncUrl();
   const list = dcFiltered(d.items);
   const pick = dcCanDecide();
   const ids = new Set(d.items.map(a => a.id));
@@ -820,7 +829,7 @@ function dcForm(a, prefill, from) {
       ${dcInp('dcfModel', 'Model', v.model, 'maxlength="128"')}
       ${f.vendor}
       <div class="form-sec" role="heading" aria-level="3">Mã nhận diện <span class="muted-sub">Cần ít nhất một: SN hoặc asset tag</span></div>
-      ${dcInp('dcfSn', 'Số serial (SN)', v.serial, 'maxlength="128" autocomplete="off"')}
+      ${dcInp('dcfSn', 'Số serial (SN)', v.serial, 'maxlength="128" autocomplete="off" aria-describedby="dcfDup"')}
       <label class="field"><span>Asset tag</span><span class="dc-tag-row"><input id="dcfTag" value="${esc(v.assetTag ?? '')}" maxlength="64" autocomplete="off">
         <button class="btn btn-secondary btn-sm" type="button" id="dcfGen">Sinh mã</button></span></label>
       <div class="form-sec" role="heading" aria-level="3">Nơi đặt</div>
@@ -834,15 +843,29 @@ function dcForm(a, prefill, from) {
       ${f.biz}${f.env}${f.type}
       <label class="field sp-span2"><span>Ghi chú</span><input id="dcfNotes" maxlength="500" value="${esc(v.notes || '')}"></label>
     </div>
+    <p class="muted-sub dc-form-help" id="dcfDup" role="status"></p>
     <p class="muted-sub dc-form-help hidden" id="dcfGenNote"></p>
     <p class="muted-sub dc-form-help">${hasKids ? 'Thiết bị đang có thành phần nên không thuộc thiết bị khác. ' : ''}Controller: chọn thiết bị cha + ghi vị trí trong thiết bị, không đặt vào tủ rack. Disk shelf: chọn thiết bị cha, đặt vào tủ như thiết bị thường. Bảo hành / license tự ghép khi SN này có trong mục “Thiết bị” của một Opex.</p>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="dcfSave">${a ? 'Lưu' : 'Thêm'}</button>`);
   const sn = $('#dcfSn'), tag = $('#dcfTag');
   [sn, tag].forEach(el => el.addEventListener('input', () => { [sn, tag].forEach(x => { x.setCustomValidity(''); if (x.getAttribute('aria-invalid')) uiFieldCheck(x); }); }));
+  /* Serial is the join key of warranty, OME and reconciliation: say who already has it, save only on purpose. */
+  const holder = () => {
+    const s = sn.value.trim().toUpperCase();
+    return s && !(a && s === String(a.serial || '').toUpperCase()) ? items.find(x => (!a || x.id !== a.id) && String(x.serial || '').toUpperCase() === s) : null;
+  };
+  const showDup = () => {
+    const x = holder();
+    $('#dcfDup').innerHTML = x ? `${uiTag('Trùng SN')} SN đã có ở <b>${esc(dcName(x))}</b>${x.removed ? ' (đã thanh lý)' : ''}. <a class="inline-link" href="#/dcim/devices?id=${Number(x.id)}">Mở thiết bị đó</a>` : '';
+  };
+  sn.addEventListener('input', showDup);
+  $('#spDialogBody').addEventListener('change', showDup);      // the paste lookup fills the box without an input event
   $('#dcfSave').onclick = async () => {
     [sn, tag].forEach(x => x.setCustomValidity(sn.value.trim() || tag.value.trim() ? '' : 'Nhập SN hoặc asset tag (cần ít nhất một).'));
     if (!uiFormValid($('#spDialogBody'))) return;
+    const twin = holder();
+    if (twin && !await uiConfirm(`SN ${sn.value.trim()} đã có ở ${dcName(twin)}. Vẫn lưu thành hai dòng cùng SN?`, { okLabel: 'Vẫn lưu' })) return;
     const g = (id) => $(id).value.trim();
     const body = { ...dcFieldValues('dcf'), deviceId: g('#dcfId'), serial: g('#dcfSn'), assetTag: g('#dcfTag'),
       qty: Number(g('#dcfQty') || 1), removed: g('#dcfRemoved') === '1', slot: g('#dcfSlot'),
@@ -851,14 +874,20 @@ function dcForm(a, prefill, from) {
     try {
       const saved = await (a ? api.dcAssets.updateAsset(a.id, { body }) : api.dcAssets.createAsset({ body }));
       $('#spDialog').close();
-      uiToast('Đã lưu thiết bị.');
+      const name = body.deviceId || body.serial || body.assetTag;
+      uiToast(a ? `Đã lưu thiết bị ${name}.` : `Đã thêm thiết bị ${name}.`, a ? {} : { undo: async () => {
+        await api.dcAssets.deleteAsset(saved.id); dcState.cur = null; await dcLoad();
+        if (dcOnPage()) { uiSetHashParams({ id: '' }); dcRender(); }
+      } });
       await dcLoad();
+      if (!dcOnPage()) return;      // opened from another page (rack, capex): its URL and focus are its own
       const opener = a ? '#dcEdit' : from ? '#dcClone' : '[data-dc-add]';
-      if (!from) { dcRender(); uiReturnFocus(opener); return; }
-      dcState.cur = saved.id;      // show the clone, clearing the filters (e.g. a search for the source's name) that would hide it
+      if (a) { dcRender(); uiReturnFocus(opener); return; }
+      dcState.cur = saved.id;      // show the new device, clearing the filters (e.g. a search for the source's name) that would hide it
       const item = dcState.data.items.find(x => x.id === saved.id);
       if (item && !dcFiltered([item]).length) Object.assign(dcState, DC_F0, { showRemoved: dcState.showRemoved || item.removed });
       dcRender(true);
+      $(`#dc-${saved.id}`)?.scrollIntoView({ block: 'nearest' });
       uiReturnFocus(opener);
     } catch (err) { if (!uiFieldError($('#spDialogBody'), err)) uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#dcfSave').disabled = false; }
   };

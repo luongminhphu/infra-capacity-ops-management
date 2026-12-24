@@ -21,13 +21,13 @@ const asPanel = (key, title, sub, body) => `<details class="panel as-fold" data-
 
 function asLicenseTable(lics, showEnt) {
   const rows = lics.map(l => {
-    return `<tr><td class="wrap"><b>${esc(l.label)}</b><span class="muted-sub">${esc(l.basis || '')}</span></td><td>${esc(l.unit)}</td><td class="num">${asRange(l.demand, l.demandMax)}</td>
-      ${showEnt ? `<td class="num">${asN(l.entitled)}</td><td class="num">${asRange(l.shortfall, l.shortfallMax)}</td>` : ''}
-      <td>${l.status ? licPill(l.status) : '—'}</td><td>${uiTag(LIC_CONF_LABEL[l.confidence] || l.confidence || '—')}</td></tr>`;
+    return `<tr><td class="wrap"><b>${esc(l.label)}</b><span class="muted-sub">${esc(l.basis || '')}</span></td><td data-label="Đơn vị">${esc(l.unit)}</td><td class="num" data-label="Nhu cầu">${asRange(l.demand, l.demandMax)}</td>
+      ${showEnt ? `<td class="num" data-label="Đang có">${asN(l.entitled)}</td><td class="num" data-label="Thiếu">${asRange(l.shortfall, l.shortfallMax)}</td>` : ''}
+      <td>${l.status ? licPill(l.status) : '—'}</td><td data-label="Tin cậy">${uiTag(LIC_CONF_LABEL[l.confidence] || l.confidence || '—')}</td></tr>`;
   }).join('');
   const notes = new Map();      // the same note under several products is written once, with its products
   lics.forEach(l => (l.gaps || []).forEach(g => notes.set(g, [...(notes.get(g) || []), l.label])));
-  return `<div class="table-scroll" role="region" tabindex="0" aria-label="Nhu cầu license"><table class="data-table">
+  return `<div class="table-scroll" role="region" tabindex="0" aria-label="Nhu cầu license"><table class="data-table table-stack table-stack-inline">
     <caption class="sr-only">Nhu cầu license suy ra từ dữ liệu thu thập</caption>
     <thead><tr><th>Sản phẩm</th><th>Đơn vị</th><th class="num">Nhu cầu</th>${showEnt ? '<th class="num">Đang có</th><th class="num">Thiếu</th>' : ''}<th>Trạng thái</th><th>Độ tin cậy</th></tr></thead>
     <tbody>${rows}</tbody></table></div>${notes.size ? `<details class="rpt-opts"><summary>Ghi chú về số liệu (${fmtInt(notes.size)})</summary><ul class="en-links">${[...notes]

@@ -495,11 +495,17 @@ Phạm vi vCenter trên thanh trên được nhớ theo người dùng. *Chỉ d
 Ngoài CPU / RAM / overcommit, bảng có hai cột tham khảo:
 
 - **Khi mất 1 host (N+1)**: “CPU x % · RAM y %” của ngưỡng overcommit sau khi cluster mất 1 host (CPU tính khi mất host nhiều core nhất,
-  RAM tính khi mất host nhiều RAM nhất — cùng `capacity.evaluate_ha_headroom`, JS `evaluateHaHeadroom`), kèm mức theo 4 mức như cột trạng thái.
+  RAM tính khi mất host nhiều RAM nhất — cùng `capacity.evaluate_ha_headroom`, JS `evaluateHaHeadroom`), không kèm mức riêng: cột *Trạng thái* lấy mức xấu hơn và ghi “khi mất 1 host”.
   Cluster chỉ có 1 host ghi “chưa đủ host”. Bảng *Phân bổ theo cluster* có cột *Mất 1 host (N+1)*.
 - **Có thể thu hồi**: số VM · vCPU · GB RAM gom từ phát hiện VM tắt lâu, VM idle (cả VM) và VM cấp dư vCPU (cách tính ở mục
   *Dọn rác hệ thống*; VM đã tính cả VM thì không tính lại). Đây là ước tính theo cùng điều kiện với Dọn rác; bấm vào để mở trang *Phát hiện*
   đã lọc đúng cluster và các VM đó. Tiền xem ở Dọn rác hệ thống (đề xuất giảm vCPU chỉ hiện ở đó khi đã có đơn giá). Thẻ cluster có mục *Capacity* cùng số.
+
+### Inbox — Capacity vượt ngưỡng
+
+Nguồn Inbox *Capacity vượt ngưỡng*: một việc mỗi cluster có host VƯỢT NGƯỠNG hoặc không chịu được mất 1 host
+(`build_host_rows` / `evaluate_ha_headroom`). Chỉ hiện trong Inbox (và badge menu): không vào kho sự kiện, quy tắc cảnh báo, SLA hay điểm sức khoẻ.
+Bảng *Phân bổ theo cluster* lấy mức xấu hơn giữa hiện tại và “mất 1 host” làm trạng thái, xếp nặng trước.
 
 ### Inbox — Capacity sắp chạm ngưỡng
 
@@ -1513,6 +1519,10 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   cứng, lệch cấu hình, đối soát, Sophos…), VM đang bật chưa có backup, sự cố mở, phát hiện đối soát, SLA tháng này. Hiện trong hộp thoại
   hệ thống, ở cổng Owner khi chọn một hệ thống (`/api/owner/systems/{id}/profile`, chỉ hệ thống của mình) và trong công cụ `he_thong`
   của Hỏi ICO.
+**Khai một cửa sổ bảo trì**: (1) đặt tên, chọn phạm vi và đối tượng; (2) chọn giờ bắt đầu, kết thúc (lặp lại nếu cần) rồi *Lưu* — cửa sổ lẻ có *Hoàn tác*;
+(3) xem dòng đang chạy / sắp tới ở đầu bảng; việc tương tự lần sau bấm *Nhân bản*.
+**Xem SLA tháng**: (1) chọn tháng (giữ trên địa chỉ trang); (2) đọc kết luận và các dòng đầu bảng (thấp nhất so mục tiêu đứng trước); (3) *Xuất danh sách* để gửi.
+
 - **Cửa sổ bảo trì** (Sự cố & thay đổi → Cửa sổ bảo trì; khai / xoá: admin hoặc quản trị Hệ thống & Owner): phạm vi toàn bộ, một hệ
   thống (VM + hạ tầng bên dưới) hoặc một đối tượng (host / máy chủ / datastore và những gì chạy trên nó), tối đa 14 ngày. Trong cửa sổ,
   cảnh báo của đối tượng trong phạm vi được giữ nguyên — không gửi cảnh báo mới, không báo “Đã hết” giả; sự cố vẫn ghi lại.
@@ -2034,6 +2044,8 @@ Mở một sự cố là thấy hai khối, tính bằng luật từ dữ liệu
 
 Menu **Vận hành → Sự cố & thay đổi → Nhật ký thay đổi** (`#/incidents/changes`).
 
+**Tra một thay đổi**: (1) chọn khoảng thời gian, loại, người hoặc gõ tên đối tượng; (2) bấm một dòng, xem có sự cố trong 24 giờ sau không; (3) *Xuất danh sách* khi cần gửi.
+
 - **Nguồn**: event vCenter đọc cùng lượt đồng bộ, **chỉ đọc** (`eventManager.QueryEvents`).
   - Mỗi vCenter giữ một con trỏ; lần đầu đọc lùi 24 giờ.
   - Một lần đọc trả đủ 1.000 event thì cửa sổ được chia đôi và đọc lại.
@@ -2303,6 +2315,9 @@ API: `GET /api/baseline`, `PUT /api/baseline/rules/{rule}`, `POST /api/baseline/
 ### Kế hoạch nâng cấp theo đợt (N2)
 
 Menu **Vận hành → Sự cố & thay đổi → Kế hoạch nâng cấp** (`#/incidents/rollout`, chi tiết `?id=N`). **ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi** (không chạy vLCM, không OME update job, không maintenance mode). Chỉ đọc dữ liệu đã đồng bộ; không áp bộ lọc owner.
+
+**Làm một đợt**: (1) *Lập kế hoạch* → *Xem trước* (host trùng kế hoạch khác: *Bỏ các host trùng và tính lại*) → *Lưu*; (2) trước đêm của đợt bấm *Mở cửa sổ bảo trì*
+(hỏi lại, có *Hoàn tác*); (3) làm xong đánh dấu host lỗi / bỏ qua; ICO tự xác nhận host đã đạt ở lần đồng bộ sau. Đợt đã qua giờ mà host chưa đạt hiện *Quá giờ, chưa xong*.
 
 **Lập kế hoạch** (admin): chọn phạm vi *ESXi*, *Firmware Dell* hoặc cả hai, ngày bắt đầu, các thứ trong tuần (theo ngày bắt đầu đêm, giờ Việt Nam), giờ bắt đầu / kết thúc (kết thúc ≤ bắt đầu = sang ngày hôm sau), phút mỗi host (mặc định 90), tối đa host mỗi đêm (mặc định 4) và *Thí điểm*. Bấm *Xem trước* rồi *Lưu kế hoạch*.
 - **Host cần nâng cấp**: host ESXi của vCenter VMware có VMSA chưa vá, dòng ESXi hết hỗ trợ (EoGS mức CẢNH BÁO / VƯỢT NGƯỠNG; chọn *Dòng ESXi đích*) hoặc linh kiện Dell cũ hơn baseline OME (ghép theo service tag), hoặc lệch image vLCM của cluster. Host không cần nâng cấp bị loại và được đếm.
@@ -4520,7 +4535,7 @@ Rà soát module AI / MCP và lộ trình cải tiến: `docs/design/ico-ai-mcp-
    *Origin trình duyệt được phép* (dạng `https://ten-may[:cổng]`, không `*`) và *Che host / IP trong log* (tắt phải
    xác nhận vì tên máy chủ / IP nội bộ sẽ đi tới AI). Chỉ ô đã sửa được lưu (bảng `app_settings`, khoá `mcp.*`);
    ô chưa sửa theo ConfigMap `ico-config` (`MCP_ENABLED`, `MCP_TOKEN_MAX_DAYS`, `MCP_RATE_PER_MINUTE`,
-   `MCP_ALLOWED_ORIGINS`, `MCP_MASK_HOSTS`) — giá trị ConfigMap hiện dưới từng ô. **Về mặc định ConfigMap** xoá các
+   `MCP_ALLOWED_ORIGINS`, `MCP_MASK_HOSTS`) — giá trị ConfigMap hiện dưới từng ô. **Về mặc định khi triển khai** xoá các
    giá trị đã lưu. Mọi thay đổi ghi vào **Nhật ký truy cập MCP** (`mcp.config`, trước → sau).
 2. Đăng nhập bằng tài khoản admin → **Cài đặt → AI / MCP server → Tạo token** (30/90/180 ngày). Token chỉ
    hiển thị **một lần**; app chỉ lưu SHA-256. Có thể thu hồi bất cứ lúc nào; mọi lần gọi công cụ được ghi

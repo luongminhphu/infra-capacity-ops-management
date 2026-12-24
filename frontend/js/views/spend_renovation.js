@@ -30,22 +30,32 @@ async function renderRenovationsPage() {
   rnRenderList();
 }
 
+/* Overdue milestones across every project (the type chips do not change the answer). */
+function rnVerdict(all) {
+  const late = all.filter(p => p.status !== 'closed' && p.nextMilestone && p.nextMilestone.overdue);
+  const meta = `${all.length} dự án`, label = 'Kết luận dự án';
+  if (late.length) return uiVerdict('bad', meta, `${late.length} dự án quá mốc: ${late[0].code} ${late[0].name} (${late[0].nextMilestone.name}).`, [], label);
+  return all.length ? uiVerdict('ok', meta, 'Không dự án nào quá mốc.', [], label) : uiVerdict('info', meta, 'Chưa có dự án.', [], label);
+}
+
 function rnRenderList() {
   const all = rnState.list || [];
-  const shown = all.filter(p => rnState.kind === 'all' || p.kind === rnState.kind);
+  const overdue = (p) => (p.status !== 'closed' && p.nextMilestone && p.nextMilestone.overdue ? 1 : 0);
+  const shown = applySort(all.filter(p => rnState.kind === 'all' || p.kind === rnState.kind).sort((a, b) => overdue(b) - overdue(a)),
+    'rnTable', (p, k) => (k === 'year' ? Number(p.year) : k === 'main' ? Number(p.main) || 0 : p[k] || ''));
   const wsCols = rnState.kind === 'renovation';      // workstream totals only make sense for office renovations
   const chips = uiViews('data-rn-kind', rnState.kind, [['all', 'Tất cả'], ['it', esc(RN_TYPE.it)], ['renovation', esc(RN_TYPE.renovation)]], 'Lọc theo loại');
   const rows = shown.map(p => {
     const it = p.kind === 'it', amt = p.main, lab = p.mainKind ? RN_KIND[p.mainKind] : '';
     const sub = it ? [p.configTags || ''] : [p.nodes ? `${p.nodes} node` : '', p.headcount ? `${p.headcount} NS` : '', p.configTags || ''];
     return `<tr data-rn-code="${esc(p.code)}" class="sp-row" tabindex="0">
-      <td>${uiTag(RN_TYPE[p.kind] || p.kind)}</td>
       <td class="wrap"><b>${esc(p.code)}</b><span class="muted-sub">${it ? '' : esc(p.floor) + ' · '}${esc(p.name)}${p.isHistorical ? ' · lịch sử' : ''}</span>
         ${sub.filter(Boolean).length ? `<span class="muted-sub">${esc(sub.filter(Boolean).join(' · '))}</span>` : ''}</td>
-      <td>${esc(p.year)}</td><td>${spPill(...(RN_STATUS[p.status] || ['na', p.statusLabel]))}</td>
-      <td>${uiTag(p.phaseLabel)}${p.nextMilestone ? `<span class="muted-sub">${esc(p.nextMilestone.name)} · ${uiDateTime(p.nextMilestone.dueDate, 'date')}${p.nextMilestone.overdue ? ' · quá hạn' : ''}</span>` : ''}</td>
-      ${wsCols ? ['cabling', 'network', 'vc'].map(ws => `<td class="num">${rnMoney(p.workstreams[ws].total)}<span class="muted-sub">${p.workstreams[ws].kpi !== null ? esc(Number(p.workstreams[ws].kpi).toLocaleString('vi-VN')) + (ws === 'vc' ? ' / phòng' : ' / node') : ''}</span></td>`).join('') : ''}
-      <td class="num"><b>${rnMoney(amt)}</b>${lab ? `<span class="muted-sub">${esc(lab)}</span>` : ''}</td></tr>`;
+      <td data-label="Loại">${uiTag(RN_TYPE[p.kind] || p.kind)}</td>
+      <td data-label="Năm">${esc(p.year)}</td><td data-label="Trạng thái">${spPill(...(RN_STATUS[p.status] || ['na', p.statusLabel]))}</td>
+      <td data-label="Giai đoạn">${uiTag(p.phaseLabel)}${p.nextMilestone ? `<span class="muted-sub">${esc(p.nextMilestone.name)} · ${uiDateTime(p.nextMilestone.dueDate, 'date')}${p.nextMilestone.overdue ? ' · quá hạn' : ''}</span>` : ''}</td>
+      ${wsCols ? ['cabling', 'network', 'vc'].map(ws => `<td class="num" data-label="${{ cabling: 'Cabling', network: 'Network', vc: 'VC' }[ws]}">${rnMoney(p.workstreams[ws].total)}<span class="muted-sub">${p.workstreams[ws].kpi !== null ? esc(Number(p.workstreams[ws].kpi).toLocaleString('vi-VN')) + (ws === 'vc' ? ' / phòng' : ' / node') : ''}</span></td>`).join('') : ''}
+      <td class="num" data-label="Giá trị chính"><b>${rnMoney(amt)}</b>${lab ? `<span class="muted-sub">${esc(lab)}</span>` : ''}</td></tr>`;
   }).join('');
   $('#spendMount').innerHTML = `
     <section class="table-card">
@@ -60,17 +70,19 @@ function rnRenderList() {
       ${spSearchRow('rnSearch', `maxlength="80" autocomplete="off" value="${esc(rnState.q)}" placeholder="Dự án, nội dung tài liệu"`, uiXlsxButton('data-rn-act="list-xlsx"', shown.length))}
       <div id="rnSearchOut"></div>
       <div id="rnListBody">
-      ${rnState.error ? `${uiError(rnState.error)}` : ''}
+      ${rnState.error ? `${uiError(rnState.error)}` : rnVerdict(all)}
       ${shown.length ? uiKpiStrip([
         { label: 'Dự án', value: uiNumber(shown.length) },
         { label: 'Đang chạy', value: uiNumber(shown.filter(p => p.status !== 'closed').length), sub: 'Lập kế hoạch hoặc đang thi công' },
         { label: 'Tổng giá trị chính', valueHtml: uiMoney(shown.reduce((t, p) => t + (Number(p.main) || 0), 0)) },
       ]) : ''}
-      ${spTableOrEmpty(`<tr><th>Loại</th><th>Dự án</th><th>Năm</th><th>Trạng thái</th><th>Giai đoạn</th>${wsCols ? '<th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th>' : ''}<th class="num">Giá trị chính (đ)</th></tr>`, rows,
+      ${rnState.error && !shown.length ? '' : spTableOrEmpty(`<tr><th data-key="code">Dự án</th><th>Loại</th><th data-key="year">Năm</th><th data-key="statusLabel">Trạng thái</th><th data-key="phaseLabel">Giai đoạn</th>${wsCols ? '<th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th>' : ''}<th class="num" data-key="main">Giá trị chính (đ)</th></tr>`, rows,
         `Chưa có dự án.${spCan('admin') ? ' Với cải tạo, nạp các tầng đã làm từ file so sánh (sheet “Summarize”).' : ''}`,
-        spCan('admin') ? '<button class="btn btn-secondary btn-sm" type="button" data-rn-act="import"><i data-lucide="upload"></i>Nhập lịch sử</button>' : '')}
+        spCan('admin') ? '<button class="btn btn-secondary btn-sm" type="button" data-rn-act="import"><i data-lucide="upload"></i>Nhập lịch sử</button>' : '', 'table-stack', 'rnTable')}
       </div>
     </section>`;
+  bindSortableHeaders('rnTable', 'rnTable', rnRenderList);
+  highlightSortHeaders('rnTable', 'rnTable');
   rnShowSearch();
   refreshIcons();
 }
@@ -667,7 +679,7 @@ async function rnOpenImport() {
           <td><input type="number" class="rn-year" min="2000" max="2100" value="${esc((p.existing[0] && p.existing[0].year) || year - 1)}"></td>
           <td><select class="rn-kind">${uiOption('actual', 'Thực chi', 'actual')}${uiOption('awarded', 'Báo giá trúng', '')}${uiOption('estimate', 'Dự toán', '')}</select></td>
           <td class="wrap">${esc([p.nodes ? `${p.nodes} node` : '', p.headcount ? `${p.headcount} NS` : '', p.vcRooms ? `${p.vcRooms} phòng VC` : '', p.configTags || ''].filter(Boolean).join(' · ') || '—')}</td>
-          ${['cabling', 'network', 'vc'].map(ws => `<td class="num">${p.blocks[ws] ? rnMoney(p.blocks[ws].total) : '—'}</td>`).join('')}</tr>`).join('')}
+          ${['cabling', 'network', 'vc'].map(ws => `<td class="num" data-label="${{ cabling: 'Cabling', network: 'Network', vc: 'VC' }[ws]}">${p.blocks[ws] ? rnMoney(p.blocks[ws].total) : '—'}</td>`).join('')}</tr>`).join('')}
         </tbody></table></div>
         <p class="muted-sub">Mỗi dòng của file được ghép vào nhóm chi phí chuẩn; nhãn chưa có sẽ tạo nhóm mới. Nhập lại cùng tầng / năm sẽ cập nhật số liệu.</p>`;
       $('#rnApply').disabled = !r.projects.length;

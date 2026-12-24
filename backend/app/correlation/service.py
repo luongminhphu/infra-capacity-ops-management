@@ -235,8 +235,8 @@ def decide(db: Session, user: User, code: str, action: str, reason: Optional[str
 
 
 def rules_out(cfg: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
-    from .rules import GROUP_LABELS, RULES
-    return [{"rule": rid, "label": r.label, "level": r.level, "group": r.group, "groupLabel": GROUP_LABELS.get(r.group, ""),
+    from .rules import GROUP_LABELS, RULES, WHEN
+    return [{"rule": rid, "when": WHEN[rid].format(**{k: cfg[rid].get(k, v) for k, v in r.params.items()}), "label": r.label, "level": r.level, "group": r.group, "groupLabel": GROUP_LABELS.get(r.group, ""),
              "on": cfg[rid]["on"], "params": {k: cfg[rid].get(k, v) for k, v in r.params.items()}, "spend": r.role == "spend"}
             for rid, r in RULES.items()]
 
@@ -283,7 +283,9 @@ MATRIX_FAMILIES = ("virtualization", "hardware", "storage", "asset", "finance")
 
 def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, missing: Optional[str] = None,
             rule: Optional[str] = None, level: Optional[str] = None, offset: int = 0, limit: int = 500) -> Dict[str, Any]:
-    """Matrix device (serial) × source + KPI. Four queries: serial rows, open findings, Dell warranty ends, CIs in scope."""
+    """Matrix device (serial) × source + KPI. Four queries: serial rows, open findings, Dell warranty ends, CIs in scope.
+    A finding on a component's serial (disk predicting failure…) shows on the server that holds it (same CI); S15 (a part
+    that moved between machines) stays on the findings list only. rule= / level= match the server row the same way."""
     from ..hardware.models import HwWarranty
     from .models import SerialIndex
     today = dt.datetime.utcnow().date()
@@ -291,11 +293,16 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
     for r in db.query(SerialIndex).filter(SerialIndex.scope == "device"):
         by.setdefault(r.serial_key, []).append(r)
     opened = visible(db.query(XcheckFinding.code, XcheckFinding.rule, XcheckFinding.level, XcheckFinding.subject,
-                              XcheckFinding.subject_kind).filter(XcheckFinding.state == "open"), spend_ok).all()
+                              XcheckFinding.subject_kind, XcheckFinding.ci_id).filter(XcheckFinding.state == "open"), spend_ok).all()
     finds: Dict[str, List[Dict[str, Any]]] = {}
-    for code, rid, lv, subject, kind in opened:
+    parts: Dict[int, List[Dict[str, Any]]] = {}       # server CI → findings on serials that are not a device row of their own
+    for code, rid, lv, subject, kind, ci_id in opened:
         if kind == "serial":
-            finds.setdefault(subject.split("|")[0], []).append({"code": code, "rule": rid, "level": lv})
+            sk, f = subject.split("|")[0], {"code": code, "rule": rid, "level": lv}
+            if sk in by:
+                finds.setdefault(sk, []).append(f)
+            elif ci_id and rid != "S15":
+                parts.setdefault(ci_id, []).append(f)
     dell: Dict[str, dt.date] = {}
     for tag, end in db.query(HwWarranty.service_tag, HwWarranty.end_date).filter(HwWarranty.end_date.isnot(None)):
         dell[tag] = max(end, dell.get(tag, end))
@@ -306,7 +313,8 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
         fams = {r.family for r in rs}
         if not fams & {"virtualization", "hardware", "storage", "asset"}:
             continue                                   # Opex / IPAM only: shown as finding S06, not as a device row
-        ci = next((r.ci_id for r in rs if r.ci_id and r.ref_type in RUNNING), None)
+        cis = dict.fromkeys(r.ci_id for r in rs if r.ci_id and r.ref_type in RUNNING)      # an ESXi Dell host has two: hypervisor + server
+        ci = next(iter(cis), None)
         if scope is not None and ci not in scope:
             continue
         running = bool(fams & {"virtualization", "hardware", "storage"})
@@ -318,7 +326,7 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
         kpi["devices"] += 1
         kpi["running"] += running
         kpi["complete"] += bool(running and "asset" in fams and warranty_ok)
-        f = sorted(finds.get(sk, []), key=lambda x: (_rank(x["level"]), x["rule"]))
+        f = sorted(finds.get(sk, []) + [p for c in cis for p in parts.get(c, [])], key=lambda x: (_rank(x["level"]), x["rule"]))
         diff = any(x["rule"] == "S04" for x in f)
         name = next((r.label for t in ("host", "ome_device", "storage_controller", "dc_asset") for r in rs if r.ref_type == t and r.label), sk)
         model = next((r.model for t in ("ome_device", "host", "storage_controller", "dc_asset") for r in rs if r.ref_type == t and r.model), None)

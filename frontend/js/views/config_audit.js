@@ -65,7 +65,7 @@ function cfgRender(mount) {
   const d = cfgState.data, s = d.summary, admin = uiIsAdmin();
   const rows = d.findings.filter(cfgMatch);
   const exc = d.excepted.filter(cfgMatch);
-  const findRows = rows.slice(0, 500).map(f => `<tr>${admin ? `<td class="cfg-pick"><input type="checkbox" data-cfg-sel="${esc(f.code)}"${cfgState.sel.has(f.code) ? ' checked' : ''} aria-label="Chọn ${esc(`${f.code} · ${f.entity}`)}"></td>` : ''}
+  const findRows = applySort(rows, 'cfg', (f, k) => ({ level: -(UI_LEVEL_RANK[f.level] ?? 9), rule: f.label, object: String(f.entity).toLowerCase() })[k]).slice(0, 500).map(f => `<tr>${admin ? `<td class="cfg-pick"><input type="checkbox" data-cfg-sel="${esc(f.code)}"${cfgState.sel.has(f.code) ? ' checked' : ''} aria-label="Chọn ${esc(`${f.code} · ${f.entity}`)}"></td>` : ''}
       <td data-label="Mức">${uiLevelPill(f.level)}<span class="muted-sub mono">${esc(f.code)}</span></td>
       <td class="wrap" data-label="Quy tắc">${esc(f.label)}<span class="muted-sub">Hiện tại: ${esc(f.detail)}</span>${cfgFixHtml(f.rule)}</td><td class="wrap" data-label="Đối tượng">${cfgEntity(f)}</td>
       ${admin ? `<td class="stack-actions"><button class="btn btn-ghost btn-sm" type="button" data-cfg-exc="${esc(f.code)}">Chấp nhận có hạn</button></td>` : ''}</tr>`).join('');
@@ -87,7 +87,7 @@ function cfgRender(mount) {
         <label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label></div>
       ${admin ? `<div class="dc-bulk" data-cfg-bulk role="status"></div>
       ${rows.length ? '<label class="infra-check sel-all-ph"><input type="checkbox" data-cfg-all> Chọn mọi dòng đang hiện</label>' : ''}` : ''}
-      <div class="table-scroll"><table class="data-table table-stack table-stack-prose cfg-table"><thead><tr>${admin ? '<th class="cfg-pick"><input type="checkbox" data-cfg-all aria-label="Chọn mọi dòng đang hiện"></th>' : ''}<th>Mức · mã</th><th>Quy tắc (yêu cầu) · hiện tại</th><th>Đối tượng</th>${admin ? '<th><span class="sr-only">Hành động</span></th>' : ''}</tr></thead>
+      <div class="table-scroll"><table class="data-table table-stack table-stack-prose cfg-table" id="cfgTable"><thead><tr>${admin ? '<th class="cfg-pick"><input type="checkbox" data-cfg-all aria-label="Chọn mọi dòng đang hiện"></th>' : ''}<th data-key="level">Mức · mã</th><th data-key="rule">Quy tắc (yêu cầu) · hiện tại</th><th data-key="object">Đối tượng</th>${admin ? '<th><span class="sr-only">Hành động</span></th>' : ''}</tr></thead>
         <tbody>${findRows || uiNoMatchRow(admin ? 5 : 3, d.findings.length, 'data-cfg-clear', 'lệch cấu hình', 'Không có lệch cấu hình.')}</tbody></table></div>
       ${rows.length > 500 ? `<p class="muted-sub">Hiện 500 / ${uiNumber(rows.length)} dòng — lọc thêm hoặc xuất Excel.</p>` : ''}</section>
     ${excRows ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lệch đã chấp nhận</div>
@@ -99,6 +99,8 @@ function cfgRender(mount) {
   if (cfgState.rulesOpen) mount.querySelector('details.panel')?.setAttribute('open', '');
   mount.querySelector('details.panel')?.addEventListener('toggle', (e) => { cfgState.rulesOpen = e.target.open; });
   cfgBulkBar(mount);
+  bindSortableHeaders('cfgTable', 'cfg', () => cfgRender(mount));
+  highlightSortHeaders('cfgTable', 'cfg');
   uiPhoneRows(mount.querySelector('.cfg-table'), 10);
   refreshIcons();
 }
@@ -141,7 +143,7 @@ function cfgException(list) {
     ${cfgFixHtml(f.rule)}
     <div class="form-grid-aligned">${many ? '' : `<label class="field"><span>Áp dụng cho</span><select id="cfgExcScope"><option value="${esc(f.scope)}">${esc(CFG_SCOPE[f.scope])} ${esc(f.entity)}</option>
       ${f.scope !== 'cluster' && f.cluster ? `<option value="cluster">Cả cluster ${esc(f.cluster)}</option>` : ''}</select></label>`}
-      <label class="field"><span>Đến ngày</span><input data-date id="cfgExcUntil" data-field="until" required value="${d.toISOString().slice(0, 10)}"></label></div>
+      <label class="field"><span>Đến ngày</span><input data-date id="cfgExcUntil" data-field="until" required min="${uiTodayVn(1)}" max="${uiTodayVn(365)}" data-min-msg="Hạn từ ngày mai tới tối đa 1 năm." value="${d.toISOString().slice(0, 10)}"></label></div>
     <label class="field"><span>Lý do</span><input id="cfgExcReason" data-field="reason" maxlength="500" required placeholder="VD: vendor cần SSH để hỗ trợ, ticket #…"></label></form>`;
   uiPanelDialog('Chấp nhận lệch có hạn', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="cfgExcSave">Lưu ngoại lệ</button>`);
@@ -170,9 +172,12 @@ function cfgException(list) {
       if (!uiFieldError(form, error)) uiSetStatus($('#spDialogMsg'), error.message, 'error');
       return;
     }
+    const at = [...document.querySelectorAll('[data-cfg-exc]')].findIndex(b => b.dataset.cfgExc === f.code);
     $('#spDialog').close();
     cfgState.sel.clear();
     cfgRender($('#configMount'));
+    const next = document.querySelectorAll('[data-cfg-exc]');      // focus the row that took the accepted one's place
+    next[Math.min(Math.max(at, 0), next.length - 1)]?.focus();
     uiToast(`Đã chấp nhận ${many ? `${fmtInt(done)} lệch “${f.label}”` : `lệch ${f.code} của ${f.entity}`}${failed ? `, ${fmtInt(failed)} mục lỗi: ${error.message}` : ''}.`, { undo: made.length === done && (async () => {      // an exception that was there before was overwritten: not undoable
       for (const id of made) cfgState.data = await api.baseline.deleteException(id);
       cfgRender($('#configMount'));

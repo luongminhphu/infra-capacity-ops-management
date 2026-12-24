@@ -40,6 +40,7 @@ function applyFeatures(features) {
   Object.entries(groupOn).forEach(([g, on]) => {
     $$(`[data-rpt-group="${g}"]`).forEach(el => el.classList.toggle('feature-off', !on));
   });
+  $('#rptVcaccessCard')?.classList.toggle('hidden', !uiIsAdmin());   // admin only: the API answers 403 to others
   // Shortcuts to pages (Mở trang, report of one record) follow the page's own module / role switch.
   $$('#viewReports [data-nav-link]').forEach(el => el.classList.toggle('hidden', !navItemVisible(el.dataset.navLink)));
   if (!navItemVisible(currentNavId())) {
@@ -219,7 +220,7 @@ let goKeyAt = 0;
 window.addEventListener('keydown', (e) => {       // capture: before the list keys (J / K / E / H / N), which must not see the second letter
   if (!e.isTrusted || e.ctrlKey || e.metaKey || e.altKey || !currentUser || document.querySelector('dialog[open]')) return;
   const at = /** @type {HTMLElement} */ (e.target);
-  if (![document.body, document.documentElement, $('#pageTitle')].includes(at) && !(at.closest && at.closest('[role="listbox"]'))) return;
+  if (![document.body, document.documentElement, $('#pageTitle')].includes(at) && !(at.closest && at.closest('[role="listbox"], button, a, summary'))) return;
   const k = e.key.toLowerCase(), armed = Date.now() - goKeyAt < 1500;
   goKeyAt = 0;
   if (armed && /^[a-z]$/.test(k)) {       // an unknown letter is swallowed too: G E must not close the selected row
@@ -797,9 +798,9 @@ function applyPolicy(policy) {
     appState.policy.includeStorage = !!(policy.include_storage ?? policy.includeStorage);
   }
   $('#idleThresholdInput').value = appState.policy.idleDays;
-  $('#cpuOvercommitInput').value = appState.policy.cpuOvercommitMax;
-  $('#ramOvercommitInput').value = appState.policy.ramOvercommitMax;
-  $('#htFactorInput').value = appState.policy.htFactor;
+  $('#cpuOvercommitInput').value = String(appState.policy.cpuOvercommitMax).replace('.', ',');
+  $('#ramOvercommitInput').value = String(appState.policy.ramOvercommitMax).replace('.', ',');
+  $('#htFactorInput').value = String(appState.policy.htFactor).replace('.', ',');
 }
 
 async function initAppData() {

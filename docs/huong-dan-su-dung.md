@@ -41,11 +41,25 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 4. Xong thì bấm *Đánh dấu xong* (`E`). Chưa xử lý được ngay thì *Ẩn 7 ngày* (`H`). Thông báo dưới màn hình có nút *Hoàn tác*. Việc gộp nhiều sự cố còn mở thì hộp thoại nêu số sự cố; *Đóng cả N sự cố* đóng hết, *Hoàn tác* mở lại hết.
 5. Việc có *Sự cố #N* đang mở: đánh dấu xong sẽ hỏi trước, với 3 lựa chọn: *Chỉ đánh dấu xong* (Enter, sự cố vẫn mở cho người khác), *Đóng cả sự cố* (kèm ghi chú nguyên nhân) hoặc *Huỷ* (không đổi gì).
 
-**Giao việc.** Bấm *Giao việc* rồi chọn người; người đó thấy việc ở chế độ xem *Giao cho tôi*.
+**Giao việc.** Bấm *Giao việc* rồi chọn người; người đó thấy việc ở chế độ xem *Giao cho tôi*. Chọn nhiều việc thì mỗi lần xử lý tối đa 200 việc đầu. Ẩn hoặc đánh dấu xong không đóng sự cố: Trang chủ còn ghi số sự cố vẫn mở.
 
-**Điều hành.** Tab *Điều hành* tóm tắt cho quản lý: điểm sức khoẻ, dư địa capacity, chi phí, việc nặng nhất.
+**Điều hành (cho quản lý).**
 
-**Lịch hạn.** Tab *Lịch hạn* liệt kê hạn hợp đồng, thanh toán, bảo hành theo ngày.
+1. Đọc câu kết luận: việc cần duyệt, số mục đang nặng nhất. Mức capacity đã tính cả trường hợp mất 1 host.
+2. Xem *Nhận định & đề xuất* để biết lý do và khung thời gian.
+3. Bấm một dòng ở *Điểm sức khoẻ* để xem điểm trừ đến từ đâu.
+
+**KPI 12 tháng.**
+
+1. Câu kết luận nêu chỉ số xấu đi so với tháng trước (ICO chưa đặt mục tiêu).
+2. Chỉ số xấu đi nằm đầu bảng.
+3. Bấm tên chỉ số để mở trang nguồn.
+
+**Lịch hạn.**
+
+1. Đọc câu kết luận: số mốc quá hạn hoặc sắp đến hạn.
+2. Lọc theo loại mốc và khoảng thời gian nếu cần.
+3. Bấm tên mốc để mở đúng khoản và xử lý.
 
 ## Capacity
 
@@ -57,7 +71,15 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 - Tab *Hiệu suất VM*: VM nào đang chậm và vì sao, VM nào thiếu hoặc thừa vCPU / RAM, kế hoạch tối ưu từng VM kèm tiền; số đo CPU ready, co-stop, độ trễ disk, balloon / swap RAM.
 - Tab *Xu hướng & biến động*: thay đổi theo thời gian, VM mới / bị xoá / đổi cấu hình.
 
-Ngưỡng đổi ở *Cài đặt → Tiêu chí & ngưỡng*: ô sai giới hạn được báo ngay tại chỗ; số mới áp dụng trên màn hình của bạn trước, bấm *Lưu ngưỡng* (có hỏi lại) mới dùng cho toàn hệ thống.
+**Việc chính trên từng trang.**
+
+- *Tổng quan*: (1) đọc câu kết luận; (2) ở *Phân bổ theo cluster*, cluster nặng nhất đứng đầu, ghi “khi mất 1 host” nếu mức đó chỉ xảy ra khi hỏng một host; (3) chọn một host ở *Phạm vi* để xem riêng; (4) bấm số ở *Thu hồi được*.
+- *Phát hiện*: (1) chọn mức hoặc loại; (2) mở dòng nặng nhất, *Nên làm gì* ghi số GB / vCPU phải dời; (3) *Kiểm tra trước thay đổi*; (4) *Xuất Excel*.
+- *Xu hướng & biến động*: (1) chọn khoảng thời gian; (2) đọc kết luận; (3) xem cluster tăng nhanh ở bảng; (4) rà danh sách VM thêm / bớt.
+
+Host vượt ngưỡng và cluster không chịu được mất 1 host có việc riêng trong Inbox (*Capacity vượt ngưỡng*, một việc mỗi cluster).
+
+Ngưỡng đổi ở *Cài đặt → Tiêu chí & ngưỡng*: ô sai giới hạn được báo ngay tại chỗ; số mới chỉ dùng sau khi bấm *Lưu ngưỡng* (có hỏi lại) và dùng cho toàn hệ thống; rời trang khi chưa lưu thì ICO hỏi lại.
 
 ## Sức khoẻ hạ tầng
 
@@ -65,6 +87,14 @@ Một trang cho datastore, snapshot VM, alarm vCenter, mảng lưu trữ và c�
 
 - **Datastore sắp đầy**: cột *Dự báo đầy* tính theo tốc độ tăng gần đây.
 - **Snapshot VM**: snapshot cũ hoặc lớn làm chậm VM và tốn chỗ; xoá trên vCenter sau khi xác nhận với owner.
+
+**Việc chính trên từng tab** (ô *Tìm* nhớ riêng từng tab).
+
+- *Datastore*: (1) đọc kết luận; (2) chọn dòng để xem lý do và xu hướng; (3) *Kiểm tra trước thay đổi*.
+- *Snapshot VM*: (1) bấm tên VM xem các snapshot; (2) xác nhận với owner; (3) xoá trên vCenter.
+- *Alarm vCenter*: (1) chọn alarm; (2) *Mở datastore* / thẻ host đúng vCenter; (3) xác nhận trên vSphere Client.
+- *Mảng lưu trữ*: (1) xem mảng báo lỗi; (2) tìm volume đầy nhất và datastore dùng nó; (3) *Đồng bộ storage* sau khi sửa.
+- *Cảm biến host*: (1) xem loại lỗi (hỏng nguồn, lỗi quạt…); (2) bấm tên host; (3) *Kiểm tra trước thay đổi* rồi mới bảo trì.
 
 ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 
@@ -79,6 +109,13 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 
 Đổi máy chủ backup và kỳ thống kê ở dải *Phạm vi*; xuất Excel / PDF ở cùng chỗ.
 
+Việc làm mỗi sáng:
+
+1. Đọc câu kết luận ở Tổng quan: nó nêu vấn đề nặng nhất (disk pool hoặc nguyên nhân lỗi).
+2. Mở *Chẩn đoán lỗi*, chọn ngày: làm theo *Việc cần làm*; client *mới lỗi* xếp đầu bảng theo ngày.
+3. Mở *Client & RPO*, chọn client cần xử lý, xem *Điểm khôi phục & giả định*.
+4. Ở *Độ phủ VM*, xác nhận với owner các VM chưa có backup.
+
 ## Kho backup & DR
 
 **Còn chỗ để backup không, và khôi phục được không?**
@@ -88,6 +125,13 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 - *Flex Appliance*: tình trạng phần cứng thiết bị backup.
 - *Giả định*: thử chuyển policy ra NAS thì giảm được bao nhiêu.
 - *Khôi phục & DR*: bản khôi phục mới nhất, bản bất biến (WORM), diễn tập khôi phục.
+
+Việc làm mỗi tuần:
+
+1. *Lưu trữ backup*: xử lý disk pool sắp chạm ngưỡng dừng ghi; bấm tên policy để xem job.
+2. *Flex Appliance*: mở từng vấn đề ở danh sách, làm theo việc cần làm.
+3. *Khôi phục & DR*: ghi lần diễn tập cho hệ thống mức 1–2 sắp đến hạn.
+4. Cần thêm chỗ: *Giả định*, chọn policy, bấm *Tính* để biết NAS cần bao nhiêu.
 
 ## Sự cố & thay đổi
 
@@ -109,9 +153,35 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 - Tab **Agent không khớp VM**: agent báo về nhưng không tìm thấy VM tương ứng (tên lệch, VM đã xoá, máy vật lý).
 - Xuất Excel ngay trên trang; PDF kỹ thuật / điều hành ở Báo cáo.
 
-- **Lệch cấu hình**: host / VM khác baseline (SSH, NTP, syslog, lockdown, VMware Tools…). Mục được miễn trừ có lý do và hạn.
-- **Vòng đời & bản vá**: phiên bản sắp hết hỗ trợ, bản vá bảo mật còn thiếu, chứng chỉ TLS sắp hết hạn.
-- **Quyền quản trị vCenter** (admin), **Bảo vệ endpoint** (Sophos) và **Sẵn sàng ransomware** nằm cùng mục.
+**Lệch cấu hình**: host / cluster / VM khác baseline (SSH, NTP, syslog, lockdown, VMware Tools…).
+
+1. Đọc câu kết luận, lọc theo *Quy tắc* của mục nặng nhất.
+2. Mở *Cách sửa*, sửa trên vCenter (ICO chỉ đọc).
+3. Chưa sửa được: *Chấp nhận có hạn*, ghi lý do và ngày (tối đa 1 năm).
+
+**Vòng đời & bản vá**: phiên bản sắp hết hỗ trợ, bản vá bảo mật còn thiếu, chứng chỉ TLS sắp hết hạn.
+
+1. Xem mốc hạn và ba bảng, mỗi dòng là một phiên bản hoặc một bản tin VMSA; mở dòng để xem tên máy.
+2. Lên lịch vá mục quá hạn, gia hạn chứng chỉ còn dưới 60 ngày.
+3. Admin cập nhật bảng EoGS / VMSA ở cuối trang.
+
+**Quyền quản trị vCenter** (admin)
+
+1. Thu hồi quyền thừa của tài khoản ICO nếu có.
+2. Đối chiếu từng quyền với người / nhóm được phép; bấm tên phạm vi để xem đường dẫn đầy đủ.
+3. Chọn dòng đã kiểm, bấm *Xác nhận đã rà soát* (hiệu lực 6 tháng, không hoàn tác được).
+
+**Bảo vệ endpoint** (Sophos)
+
+1. Xử lý cảnh báo chưa được chặn trước.
+2. Cài agent cho *VM máy chủ chưa có agent*; bật lại chống gỡ agent.
+3. Agent chưa ghép được VM: bấm *Ghép tay*.
+
+**Sẵn sàng ransomware**
+
+1. Chọn hệ thống yếu nhất ở đầu danh sách.
+2. Xem thành phần chưa đạt (WORM, RPO, diễn tập, Sophos, bản vá, SSH) và mở *mục chưa đạt*.
+3. Sửa ở trang nguồn, điểm cập nhật sau lần đồng bộ kế tiếp.
 
 ## Quy hoạch capacity
 
@@ -120,6 +190,14 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 **Khi nào phải mua thêm host?** Mở *Dự phóng tăng trưởng*: cluster nào chạm ngưỡng trước, ở quý nào, theo tốc độ tăng hiện tại.
 
 **Mua bao nhiêu host cho một dự án?** Mở *Sizing máy chủ*, nhập nhu cầu và cấu hình host. Số host đã tính dự phòng N+1 (mất một host vẫn đủ).
+
+**Một site / cluster ngừng thì sao?**
+
+1. Mở *Mô phỏng sự cố*, chọn mục tiêu, bấm *Chạy mô phỏng*.
+2. Đọc câu kết luận (bao lâu chạy lại, bao nhiêu hệ thống vượt RTO), rồi bảng *Theo hệ thống*.
+3. Xuất PDF / Excel để gửi người phụ trách.
+
+Số ở *Dự phóng tăng trưởng* là kịch bản giả định. Số dùng cho ngân sách lấy ở *Nhu cầu hạ tầng → Nhu cầu năm sau*.
 
 ## Nhu cầu hạ tầng
 
@@ -132,6 +210,12 @@ Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk Plus. ICO khôn
 1. Tab *Tổng kết năm*: năm nay các phòng ban đã xin bao nhiêu, dùng thật bao nhiêu.
 2. Tab *Nhu cầu năm sau*: thêm dự án đã biết, bấm *Lưu và tính lại* để ra số host cần mua.
 3. Bấm *Đưa vào Kế hoạch ngân sách*: dòng mua sắm hiện ở *Ngân sách năm sau*.
+
+**Phiếu cấp VM đã làm đúng chưa?**
+
+1. Tab *Đối soát cấp mới*: phiếu lệch hoặc chưa thấy VM xếp trên cùng.
+2. Bấm một ô đếm để lọc, bấm một phiếu để xem từng điểm kiểm.
+3. Lệch có chủ ý thì bỏ qua ở *Kiểm kê → Đối soát dữ liệu*.
 
 ## License
 
@@ -148,6 +232,16 @@ Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk Plus. ICO khôn
 
 Danh sách host, VM (kèm IP), tổng hợp tài sản, thông số host, HĐH guest và đối soát dữ liệu. Bấm tên một đối tượng để mở thẻ của nó (xem mục *Thẻ đối tượng*). Ở *Tổng hợp tài sản*, bấm vào một con số để xem danh sách đối tượng được đếm.
 
+**Kiểm tra các nguồn có khớp nhau không** (*Đối soát dữ liệu*)
+
+1. Đọc câu kết luận, bấm *Mở phát hiện* để xem bằng chứng của mục nặng nhất.
+2. Tab *Thiết bị*: mỗi dòng là một serial, gồm cả lỗi của linh kiện bên trong (ví dụ ổ dự báo hỏng). Bấm tiêu đề cột để sắp.
+3. Xử lý xong bấm *Đã xử lý*; chưa muốn xử lý bấm *Bỏ qua* kèm lý do.
+
+**Biết ai đang giữ một IP** (*Tra IP*): gõ IP hoặc dải /22 trở xuống, bấm *Tra*; chọn *Tại thời điểm* nếu cần xem quá khứ.
+
+**Trước khi tính license** (*HĐH guest*, *Thông số host*): lọc VM *Chưa rõ* và ghi đè; kiểm tra host đang tính bằng giả định.
+
 ## Thẻ đối tượng
 
 Mỗi host, VM, cluster, máy chủ, datastore có một thẻ. Mở bằng `Ctrl K` hoặc bấm tên ở bất kỳ danh sách nào. Mọi thẻ xếp giống nhau:
@@ -163,6 +257,20 @@ Mỗi host, VM, cluster, máy chủ, datastore có một thẻ. Mở bằng `Ctr
 
 Một mục cho mọi thứ về thiết bị vật lý.
 
+**Nhận máy mới** (quản trị viên)
+
+1. *Thiết bị* → *Thêm thiết bị* (hoặc *Nhận theo lô*), dán serial để ICO điền sẵn. SN đã có trong sổ thì ICO báo trước khi lưu.
+2. *Sơ đồ & tủ* → chọn tủ → *Đặt thiết bị*.
+3. *Liên thông*: kiểm tra máy còn thiếu liên kết nào.
+
+**Xử lý chồng U**
+
+1. *Sơ đồ & tủ*: mở tủ có nhãn *Lỗi vị trí U*, bấm dòng lỗi để tới thiết bị.
+2. Bấm nút sửa trên dòng, chọn U khác theo gợi ý khối trống rồi *Lưu*.
+3. Khi đặt mới, nút lưu đổi thành *Vẫn lưu (chồng U)* nếu trùng chỗ.
+
+**Máy chủ lỗi phần cứng**: *Máy chủ* → máy đứng đầu danh sách → xem phân hệ lỗi và bảo hành → *Mở thẻ máy chủ* để biết VM bị ảnh hưởng.
+
 - **Tổng quan**: U đã dùng, công suất, nhiệt, thiết bị dùng từ 5 năm, bảo hành phần cứng, máy lỗi phần cứng trên tủ; tủ cần chú ý và việc cần làm (thiết bị chưa đặt tủ, máy OME chưa có trong danh sách, chỗ giữ sắp hết hạn). Số tính trên mọi site.
 - **Sơ đồ & tủ**: sơ đồ khu vực, mặt tủ, điện theo nhánh, tìm chỗ đặt máy. Bấm tên thiết bị trong bảng tủ để mở thiết bị.
 - **Thiết bị**: danh sách nhập từ Excel, tuổi theo chính sách 5 năm, bảo hành ghép theo serial với Opex; dòng *Vị trí trong tủ* mở thẳng tủ.
@@ -173,17 +281,49 @@ Lỗi phần cứng máy chủ nay hiện ở nhóm *Trung tâm dữ liệu* tr�
 
 ## Hệ thống & Owner
 
-**Mỗi VM thuộc một hệ thống, mỗi hệ thống có owner.**
+**Mỗi VM thuộc một hệ thống, mỗi hệ thống có owner.** Mỗi 6 tháng ICO gửi kỳ rà soát để owner xác nhận VM còn dùng hay thu hồi.
 
-- Tab *VM chưa có owner*: chọn nhiều VM rồi gán vào hệ thống.
-- Mỗi 6 tháng ICO gửi kỳ rà soát: owner xác nhận VM còn dùng hay thu hồi.
-- *Chi phí theo hệ thống*: chi phí hạ tầng ước tính cho từng hệ thống / phòng ban.
+**Hệ thống**
+
+1. *Thêm hệ thống* (hoặc *Nhập Excel*), khai owner và mức quan trọng.
+2. Hệ thống chưa có owner đứng đầu danh sách: mở, bấm *Sửa*, điền email owner.
+3. Chuyển, bỏ gán hết VM hoặc xoá hệ thống ở nút *Khác*.
+
+**VM chưa có owner**
+
+1. Lọc theo tên, IP, cluster hoặc thư mục.
+2. Đánh dấu VM (hoặc *Chọn cả … VM khớp lọc*), bấm *Gán vào hệ thống*.
+3. Gán nhầm: bấm *Hoàn tác* ở thông báo.
+
+**Chi phí theo hệ thống**
+
+1. Quản trị Chi phí nhập đơn giá của năm tài chính (*Dùng giá gợi ý* để điền sẵn), bấm *Lưu đơn giá*.
+2. Mục ghi *Chưa có đơn giá* chưa nằm trong tổng.
+3. Gom theo hệ thống, phòng ban hoặc cluster; xuất PDF / Excel.
+
+**Dọn rác hệ thống**
+
+1. Tìm hoặc lọc theo loại đề xuất, xác nhận với owner.
+2. VM chưa gán hệ thống: đánh dấu rồi *Gán hệ thống*.
+3. Thu hồi / xoá trên vCenter; ICO tự kiểm sau 3 ngày và ghi vào *Đã dọn*.
 
 ## Ngân sách
 
 **Năm nay đã chi bao nhiêu so với kế hoạch?** Mở *Tổng quan ngân sách*. *Opex* là chi phí định kỳ (bảo trì, license), *Capex* là dự án đầu tư.
 
 **Khoản nào sắp hết hạn?** Hạn gia hạn và thanh toán tự hiện ở Inbox và *Lịch hạn* trên Trang chủ. Mở khoản đó rồi bấm nút *Bước tiếp:*.
+
+**Theo dõi và gia hạn Opex.**
+
+1. Mở *Opex*: câu đầu trang nêu khoản quá hạn hoặc sắp hết hạn gấp nhất.
+2. Chọn khoản, bấm *Bước tiếp:* (tờ trình, hợp đồng, gia hạn hoặc ngừng).
+3. Đổi người phụ trách nhiều khoản: nút *Khác → Chọn nhiều*.
+
+**Làm một dự án Capex.**
+
+1. Mở *Capex*, *Thêm dự án*, khai hạng mục kèm số năm bảo hành.
+2. Người có quyền Duyệt bấm *Duyệt dự án*; ICO sinh các khoản Opex gia hạn.
+3. Lập hợp đồng và đợt thanh toán từ nút *Bước tiếp:*.
 
 **Lập ngân sách năm sau.**
 
@@ -203,6 +343,8 @@ Trang một khoản Opex / Capex gom mọi việc của khoản đó, theo thứ
 
 ## Mua sắm
 
+**Chọn nhà cung cấp.** 1. *So sánh báo giá → Tạo gói báo giá*. 2. Tải file của từng NCC, kiểm tra số đọc được. 3. Chấm điểm, chọn NCC, rồi soạn *Tờ trình*.
+
 Hồ sơ nhà cung cấp, so sánh báo giá, soạn tờ trình. Trong *Xem / sửa báo giá* của một báo giá, ô *Cách hiểu bảng* đổi cách
 đọc bảng (giá trên dòng nhóm, gói × N…) mà không gọi lại AI; thanh dưới cùng cho biết khớp, lệch bao nhiêu hay còn dòng thiếu số.
 
@@ -211,6 +353,8 @@ cấp đó; báo giá sau cùng dạng sẽ tự đọc đúng. Trang cho biết
 bấm *Quên*.
 
 ## Giải pháp & báo giá
+
+**Chuẩn hoá BOM.** 1. Chọn file BOM .xlsx / .pdf. 2. Kiểm đầu mục, số lượng từng cấu hình. 3. Bấm *Xuất Excel*.
 
 Khu vực pre-sale: chuẩn hoá quote của hãng, sau đó là phương án giải pháp A / B / C và TCO 3–5 năm.
 - *Chuẩn hoá BOM*: tải file cấu hình của hãng (Dell, Cisco, HPE…), xuất một file Excel trình bày chuẩn. Không lưu.
@@ -224,6 +368,18 @@ Khu vực pre-sale: chuẩn hoá quote của hãng, sau đó là phương án gi
 ## Hợp đồng & thanh toán
 
 Hợp đồng, phụ lục, đợt thanh toán và hạn gia hạn. Đợt sắp đến hạn hiện ở Trang chủ.
+
+**Ký hợp đồng.**
+
+1. *Thêm hợp đồng* gắn khoản Opex hoặc dự án Capex.
+2. Tải bản .docx, chốt bản, ghi bản ký.
+3. Lập lịch các đợt thanh toán.
+
+**Thanh toán một đợt.**
+
+1. Mở *Đợt thanh toán*, chọn đợt, đính đủ hồ sơ bắt buộc.
+2. *Nộp hồ sơ*, rồi người duyệt bấm *Ghi nhận đã thanh toán*.
+3. Số tiền khác đợt hoặc vượt giá trị hợp đồng thì ICO hỏi lại trước khi ghi.
 
 ### Hồ sơ chứng từ
 
@@ -239,7 +395,13 @@ trước nằm ở mục *Các lần tách trước*. Chi tiết trong hướng 
 2. Chỉnh phạm vi ở dải *Phạm vi* hoặc trong *Tuỳ chọn* của thẻ báo cáo.
 3. Bấm PDF hoặc Excel. Số liệu giống hệt trang của tính năng.
 
-PDF đã xuất được lưu ở *Kho báo cáo* để tải lại sau.
+Không biết báo cáo nằm ở nhóm nào: gõ vào ô *Tìm báo cáo*, hoặc bấm Ctrl K rồi gõ tên báo cáo.
+
+**Tải lại một bản đã xuất.**
+
+1. Ở Trung tâm báo cáo, bật *Lưu vào Kho báo cáo* trước khi xuất PDF.
+2. Mở *Báo cáo → Kho báo cáo*, lọc theo loại hoặc *Chỉ của tôi*.
+3. Bấm tên file để tải; cột *Tham số* cho biết phạm vi lúc xuất.
 
 ## Ngưỡng & thông báo
 
@@ -249,7 +411,15 @@ Mục đầu tiên của nhóm *Cài đặt* (miền Hệ thống). Chỉ quản
 - *Cảnh báo*: gửi tới đâu (email, Teams, Slack, Telegram, Discord) và từ mức nào.
 - *Chi phí & nhắc hạn*: nhắc hạn hợp đồng, license, thanh toán.
 
-Sửa ở Cảnh báo, Lưu trữ dữ liệu, Ngưỡng backup, AI, Quy tắc đối soát, Site mà chưa lưu: cạnh nút Lưu hiện *Có thay đổi chưa lưu*, rời trang thì ICO hỏi lại.
+**Bật gửi cảnh báo.**
+
+1. Mở *Cài đặt → Cảnh báo*; chưa có kênh thì bấm *Khai kênh nhận* (ô *Nhận cả cảnh báo vận hành* đã chọn sẵn).
+2. Thêm kênh rồi bấm *Gửi thử*.
+3. Quay lại *Cảnh báo*, chọn nguồn gửi, mức tối thiểu, giờ im lặng và bấm *Lưu quy tắc*.
+
+Công tắc áp dụng ngay (Tính năng, bật / tắt nguồn, kênh) có nút *Hoàn tác* ở thông báo góc màn hình.
+
+Sửa ở Tiêu chí & ngưỡng, Cảnh báo, Lưu trữ dữ liệu, Ngưỡng backup, AI, Quy tắc đối soát, Site mà chưa lưu: cạnh nút Lưu hiện *Có thay đổi chưa lưu*, rời trang thì ICO hỏi lại.
 
 Cần quyền mà không có: hỏi quản trị viên ICO.
 

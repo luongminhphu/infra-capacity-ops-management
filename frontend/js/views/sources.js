@@ -306,8 +306,9 @@ function bindSourcesPanel() {
   if (!panel || panel.dataset.bound) return;
   panel.dataset.bound = '1';
   ['#srcPassword', '#srcApiKey', '#srcExpires'].forEach(id => $(id).addEventListener('input', srcExpiresNote));
-  panel.addEventListener('keydown', e => {      // "Thêm nguồn": arrow keys, like the other menus
+  panel.addEventListener('keydown', e => {      // "Thêm nguồn": arrow keys and Esc, like the other menus
     const menu = e.target.closest('.src-add-menu');
+    if (menu?.open && e.key === 'Escape') { e.preventDefault(); menu.open = false; menu.querySelector('summary').focus(); return; }
     if (!menu || !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
     e.preventDefault();
     menu.open = true;
@@ -340,10 +341,15 @@ function bindSourcesPanel() {
     if (!t) return;
     const it = srcState.items.find(i => i.id === Number(t.dataset.srcToggle));
     t.disabled = true;
+    const save = async (enabled) => {
+      await api.sources.updateSource(it.id, { body: { ...it, enabled } });
+      srcSetStatus(`${it.name}: ${enabled ? 'đã bật' : 'đã tắt'} đồng bộ.`);
+      await afterSourcesChanged();
+    };
     try {
-      await api.sources.updateSource(it.id, { body: { ...it, enabled: t.checked } });
-      srcSetStatus(`${it.name}: ${t.checked ? 'đã bật' : 'đã tắt'} đồng bộ.`);
-      afterSourcesChanged();
+      const on = t.checked;
+      await save(on);
+      uiToast(`Đã ${on ? 'bật' : 'tắt'} đồng bộ ${it.name}`, { undo: () => save(!on) });
     } catch (err) { t.checked = !t.checked; srcSetStatus(err.message, true); }
     finally { t.disabled = false; }
   });
@@ -371,9 +377,9 @@ function bindSourcesPanel() {
     $('#srcResult').className = 'src-result';
     try {
       const r = await api.sources.testSource({ body: srcFormPayload() });
-      srcSetResult(r.message, r.ok);
+      if (uiFieldError($('#srcForm'), r)) srcSetResult(''); else srcSetResult(r.message, r.ok);
       if (srcState.editing) loadSources();
-    } catch (err) { if (!uiFieldError($('#srcForm'), err)) srcSetResult(err.message, false); }
+    } catch (err) { srcSetResult(uiFieldError($('#srcForm'), err) ? '' : err.message, false); }
     finally { btn.disabled = false; }
   });
   $('#srcName').addEventListener('input', () => {          // suggest the code from the name until the user types one
@@ -403,7 +409,7 @@ function bindSourcesPanel() {
       } else {
         srcSetStatus(`Đã lưu ${r.name}.`);
       }
-    } catch (err) { if (!uiFieldError($('#srcForm'), err)) srcSetResult(err.message, false); }
+    } catch (err) { srcSetResult(uiFieldError($('#srcForm'), err) ? '' : err.message, false); }
     finally { btn.disabled = false; }
   });
 }

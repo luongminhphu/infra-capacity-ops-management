@@ -90,7 +90,7 @@ def test_create_detail_roles_and_progress(app_, admin, world):
     d = editor.get(f"/api/rollout/{pid}")
     assert d.status_code == 200
     d = d.json()
-    assert d["progress"] == {"done": 0, "pending": 4, "unconfirmed": 0, "skipped": 0, "failed": 0, "total": 4}
+    assert d["progress"] == {"done": 0, "pending": 4, "unconfirmed": 0, "skipped": 0, "failed": 0, "total": 4, "overdue": 0}
     assert d["plan"]["status"] == "active" and len(d["runbook"]) >= 4 and {i["state"] for i in d["items"]} == {"pending"}
     assert editor.post(f"/api/rollout/items/{d['items'][0]['id']}/mark", json={"state": "skipped"}).status_code == 403
     assert editor.post(f"/api/rollout/{pid}/waves/1/maintenance").status_code == 403
@@ -302,3 +302,20 @@ def test_vlcm_reason_note_and_progress(admin, world, monkeypatch):
         db.query(VlcmSourceState).filter(VlcmSourceState.vcenter_key == "rvc").delete()
         db.commit()
         db.close()
+
+
+def test_overdue_capacity_risk_and_skip_taken(admin, world):
+    for h in world:
+        h["ramGB"] = 12                                                                   # the VMs no longer fit while a host is out
+    pid = _create(admin)
+    row = admin.get("/api/rollout").json()["items"][0]
+    assert row["progress"]["overdue"] == 0 and row["risk"]["level"] == "crit" and "RAM" in row["risk"]["text"]
+    out = admin.post("/api/rollout/preview", json={"scope": "esxi", "params": {**PARAMS, "skipTaken": True}}).json()
+    assert out["skippedTaken"] == 4 and out["totals"]["hosts"] == 0 and out["conflicts"] == [] and out["excluded"] == 1
+    db = SessionLocal()
+    it = db.query(RolloutItem).filter_by(plan_id=pid, host="esxD").one()
+    it.ends_at = NOW - dt.timedelta(hours=1)
+    db.commit()
+    db.close()
+    d = admin.get(f"/api/rollout/{pid}").json()
+    assert {i["host"] for i in d["items"] if i["overdue"]} == {"esxD"} and d["progress"]["overdue"] == 1 and d["progress"]["pending"] == 4

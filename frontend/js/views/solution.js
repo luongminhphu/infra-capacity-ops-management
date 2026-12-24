@@ -146,9 +146,9 @@ function solRenderDetail() {
   const q = solState.open, cur = q.currency, ro = solCanEdit() ? '' : ' disabled';
   const f = (name, label, val, attrs = '') => `<label class="field"><span>${label}</span><input name="${name}" value="${esc(val || '')}"${attrs}${ro}></label>`;
   // Conclusion first (MASTER §1): what the quote is, then whether it can be used as is.
-  const tone = q.findings.length ? 'bad' : q.state === 'checked' ? 'ok' : 'warn';
+  const tone = q.findings.length ? 'bad' : q.state === 'checked' ? 'info' : 'warn';      // a checked quote is a workflow state, not health
   const meta = q.findings.length ? `${uiPill('bad', 'CẢNH BÁO')} ${uiNumber(q.findings.length)} điểm cần xem trước khi xác nhận`
-    : q.state === 'checked' ? `${uiPill('ok', 'AN TOÀN')} Đã kiểm tra · ${esc(q.checkedBy || '')} · ${esc(uiDateTime(q.checkedAt))}`
+    : q.state === 'checked' ? `${uiTag('Đã kiểm tra')} ${esc(q.checkedBy || '')} · ${esc(uiDateTime(q.checkedAt))}`
     : `${uiPill('warn', 'THEO DÕI')} Chờ kiểm tra: đọc lại đầu mục, số lượng và loại chi phí rồi xác nhận`;
   const headline = `${q.vendor || 'Báo giá hãng'} · ${q.configs.length} cấu hình · ${uiMoney(q.total, cur)} chưa VAT`;
   const mount = $('#solMount');
@@ -348,7 +348,7 @@ function scRenderDetail() {
   const c = scState.open, ro = solCanEdit() ? '' : ' disabled', years = c.params.tco_years, cmp = c.compare;
   // The case is judged by its best option: one option that fits is enough to answer the customer.
   const lv = c.options.map(o => (o.check ? o.check.level : 'bad'));
-  const tone = lv.includes('ok') ? 'ok' : lv.includes('warn') ? 'warn' : 'bad';
+  const tone = !c.options.length ? 'info' : lv.includes('ok') ? 'ok' : lv.includes('warn') ? 'warn' : 'bad';
   const headline = !c.options.length ? 'Chưa có phương án — thêm phương án A / B / C và gắn báo giá hãng.' : cmp.headline;
   $('#scMount').innerHTML = `
     <section class="table-card">
@@ -360,7 +360,7 @@ function scRenderDetail() {
           <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.pdf"><i data-lucide="file-text"></i>Xuất PDF so sánh &amp; TCO</button>
           <button class="btn btn-secondary btn-sm" type="button" data-sc-dl="report.xlsx"><i data-lucide="file-spreadsheet"></i>Xuất Excel</button>
         </div></div>
-      ${uiVerdictBand(tone, `${uiPill(tone, SC_LEVEL[tone])}<span>${uiNumber(cmp.able)} / ${uiNumber(cmp.total)} phương án đủ cả ${uiNumber(years)} năm</span>`, esc(headline),
+      ${uiVerdictBand(tone, `${tone === 'info' ? uiTag('Chưa đánh giá') : uiPill(tone, SC_LEVEL[tone])}<span>${uiNumber(cmp.able)} / ${uiNumber(cmp.total)} phương án đủ cả ${uiNumber(years)} năm</span>`, esc(headline),
         `${cmp.detail ? `<p class="verdict-decision">${esc(cmp.detail)}</p>` : ''}${c.options.length ? `<ul class="verdict-points">${c.options.map(o => `<li><b>${esc(o.label)}${o.name ? ` · ${esc(o.name)}` : ''}</b>: ${esc(o.verdict)}</li>`).join('')}</ul>` : ''}`,
         'Kết luận hồ sơ')}
       ${c.options.length ? scCompare(c) : ''}

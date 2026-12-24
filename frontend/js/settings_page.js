@@ -21,6 +21,11 @@ async function handleStorageCriteriaToggle(e) {
   try {
     await api.settings.updateThresholds({ body: { include_storage: enabled } });
     setCriteriaStatus(enabled ? 'Đã bật đánh giá Storage (đã lưu cho toàn hệ thống).' : 'Đã tắt đánh giá Storage (đã lưu cho toàn hệ thống).', 'ok');
+    uiToast(`Đã ${enabled ? 'bật' : 'tắt'} đánh giá Storage cho toàn hệ thống`, { undo: () => {
+      const cb = $('#criteriaStorageToggle');
+      cb.checked = !enabled;
+      return handleStorageCriteriaToggle({ target: cb });
+    } });
   } catch (err) {
     setCriteriaStatus(`Áp dụng cục bộ; không lưu được lên server: ${err.message}`, 'error');
   }
@@ -32,7 +37,7 @@ function bindCriteriaDropdown() {
   updateCriteriaSummary();
 }
 
-/* ---------- Thresholds: applied live by core.js; "Lưu ngưỡng" persists them ---------- */
+/* ---------- Thresholds: nothing changes until "Lưu ngưỡng": a trial value must not show on other pages ---------- */
 function setThresholdStatus(message, kind) {
   const el = $('#thresholdStatus');
   if (!el) return;
@@ -50,6 +55,7 @@ const THRESHOLD_LIMITS = {
 function checkThresholds() {
   return Object.entries(THRESHOLD_LIMITS).map(([id, [min, max, int, label]]) => {
     const el = $(`#${id}`), msg = uiRangeError(el, min, max, label, int);
+    if (!msg) el.value = el.value.replace('.', ',');
     el.parentElement.querySelector('.field-error')?.remove();
     if (msg) el.insertAdjacentHTML('afterend', `<small class="field-error" id="${id}Err">${esc(msg)}.</small>`);
     el.setAttribute('aria-describedby', msg ? `${id}Err thresholdStatus` : 'thresholdStatus');
@@ -58,51 +64,59 @@ function checkThresholds() {
 }
 const thresholdSummary = () => `CPU ${uiNumber(appState.policy.cpuOvercommitMax, 2)} · HT ${uiNumber(appState.policy.htFactor, 2)} · RAM ${
   uiNumber(appState.policy.ramOvercommitMax, 2)} · VM idle ${uiNumber(appState.policy.idleDays)} ngày`;
+const THRESHOLD_POLICY = { idleThresholdInput: 'idleDays', cpuOvercommitInput: 'cpuOvercommitMax',
+  htFactorInput: 'htFactor', ramOvercommitInput: 'ramOvercommitMax' };
+const thresholdsDirty = () => Object.entries(THRESHOLD_POLICY).some(([id, key]) => {
+  const v = $(`#${id}`)?.value;
+  return v !== undefined && decimalNum(v) !== Number(appState.policy[key]);
+});
 
-/* A field changed: apply on screen only when every value is valid, and say it is not saved yet. */
+/* A field changed: check it and say it is not saved yet. */
 function handleThresholdInput() {
-  const bad = checkThresholds();
-  if (bad.length) { setThresholdStatus('Chưa áp dụng: sửa ô báo đỏ ở trên.', 'error'); return; }
-  rebuildFromRaw();
-  refreshAll();
-  setThresholdStatus(uiIsAdmin() ? `Chưa lưu: ${thresholdSummary()} đang áp dụng trên màn hình của bạn. Bấm Lưu ngưỡng để dùng cho toàn hệ thống.`
-    : `${ADMIN_ONLY_NOTE} Ngưỡng nhập ở đây chỉ áp dụng trên màn hình của bạn.`, null);
+  if (checkThresholds().length) { setThresholdStatus('Chưa lưu: sửa ô báo đỏ ở trên.', 'error'); return; }
+  setThresholdStatus(thresholdsDirty() ? 'Chưa lưu: số mới chỉ dùng sau khi bấm “Lưu ngưỡng”.' : '', null);
 }
 
-/* A valid trial value stays on this screen by design; a refused one would vanish without a word: ask before leaving. */
-uiRegisterUnsaved(() => !!$('#thresholdFields .field-error'), () => { if ($('#thresholdFields .field-error')) handleResetThresholds(); });
-
-/* Back to the system-wide values: drops what was only tried on this screen. */
+/* Back to the system-wide values: drops what was typed. */
 async function handleResetThresholds() {
   try { const saved = await api.settings.getCurrentThresholds(); if (saved) applyPolicy(saved); }
   catch (err) { setThresholdStatus(`Chưa đọc được ngưỡng đã lưu: ${err.message}`, 'error'); return; }
   checkThresholds();
-  rebuildFromRaw();
   refreshAll();
   setThresholdStatus(`Đang dùng ngưỡng đã lưu: ${thresholdSummary()}.`, 'ok');
 }
+
+/* Leaving with unsaved thresholds asks first; "discard" puts the saved values back in the boxes. */
+uiRegisterUnsaved(thresholdsDirty, () => {
+  if (!thresholdsDirty()) return;
+  Object.entries(THRESHOLD_POLICY).forEach(([id, key]) => { $(`#${id}`).value = String(appState.policy[key]).replace('.', ','); });
+  checkThresholds();
+  setThresholdStatus('', null);
+});
 
 async function handleSaveThresholds(e) {
   const btn = e.currentTarget;
   const bad = checkThresholds();
   if (bad.length) { setThresholdStatus('Chưa lưu: sửa ô báo đỏ ở trên.', 'error'); return; }
-  rebuildFromRaw(); // normalises the inputs into appState.policy
-  refreshAll();
+  const next = Object.fromEntries(Object.entries(THRESHOLD_POLICY).map(([id, key]) => [key, decimalNum($(`#${id}`).value)]));
+  const text = `CPU ${uiNumber(next.cpuOvercommitMax, 2)} · HT ${uiNumber(next.htFactor, 2)} · RAM ${uiNumber(next.ramOvercommitMax, 2)} · VM idle ${uiNumber(next.idleDays)} ngày`;
   // system-wide: every dashboard, alert and PDF moves with it
-  if (!await uiConfirm(`Đổi ngưỡng cho toàn hệ thống thành ${thresholdSummary()}? Mọi trang, cảnh báo và báo cáo PDF sẽ dùng ngưỡng mới.`,
+  if (!await uiConfirm(`Đổi ngưỡng cho toàn hệ thống thành ${text}? Mọi trang, cảnh báo và báo cáo PDF sẽ dùng ngưỡng mới.`,
     { okLabel: 'Lưu cho toàn hệ thống', danger: false })) return;
   btn.disabled = true;
   setThresholdStatus('Đang lưu...', null);
   try {
     await api.settings.updateThresholds({ body: {
-      idle_days: appState.policy.idleDays,
-      cpu_overcommit_max: appState.policy.cpuOvercommitMax,
-      ram_overcommit_max: appState.policy.ramOvercommitMax,
-      ht_factor: appState.policy.htFactor,
+      idle_days: next.idleDays,
+      cpu_overcommit_max: next.cpuOvercommitMax,
+      ram_overcommit_max: next.ramOvercommitMax,
+      ht_factor: next.htFactor,
     } });
+    applyPolicy(next);
+    refreshAll();
     setThresholdStatus(`Đã lưu cho toàn hệ thống lúc ${new Date().toLocaleTimeString('vi-VN', { hour12: false })}: ${thresholdSummary()}.`, 'ok');
   } catch (err) {
-    setThresholdStatus(`Chưa lưu (đang áp dụng trên màn hình của bạn): ${err.message}`, 'error');
+    setThresholdStatus(`Chưa lưu: ${err.message}`, 'error');
   } finally {
     btn.disabled = false;
   }
@@ -175,16 +189,17 @@ async function handleRemoveLogo() {
   }
 }
 
-/* Non-admins keep the live (on-screen) threshold / storage what-if, but cannot save or change the logo. */
+/* Non-admins keep the on-screen storage what-if, but cannot change thresholds or the logo. */
 function applySharedConfigGates() {
   const admin = uiIsAdmin();
   const syncNow = $('#btnSyncNow');      // manual vCenter / NetBackup sync: admins only (decision 16/11)
   if (syncNow) syncNow.classList.toggle('hidden', !admin);
+  Object.keys(THRESHOLD_LIMITS).forEach(id => { $(`#${id}`).disabled = !admin; });
   const saveThr = $('#btnSaveThresholds');
   if (saveThr) {
     saveThr.disabled = !admin;
     saveThr.title = admin ? '' : ADMIN_ONLY_NOTE;
-    if (!admin) setThresholdStatus(`${ADMIN_ONLY_NOTE} Ngưỡng nhập ở đây chỉ áp dụng trên màn hình của bạn.`, null);
+    if (!admin) setThresholdStatus(ADMIN_ONLY_NOTE, null);
     else if (($('#thresholdStatus') || {}).textContent?.startsWith(ADMIN_ONLY_NOTE)) setThresholdStatus('', null);
   }
   const pick = $('#logoUploadInput')?.closest('.dropzone');

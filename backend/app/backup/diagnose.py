@@ -179,13 +179,17 @@ def _diagnosis(day, nbu, group, scope, jobs, baseline, persist_days, pool_histor
     timeline += [{"at": e["measuredAt"], "text": e["text"].splitlines()[0]} for e in evidence if e["measuredAt"]]
     timeline.append({"at": to_iso_utc(last), "text": f"Lỗi cuối cùng: {jobs[-1].get('clientName')} (mã {jobs[-1]['status']})"})
     timeline.sort(key=lambda t: t["at"])
+    action = sc.GROUP_ACTION[group]
+    if facts.get("full") and cause.startswith("Disk pool"):
+        action = (f"Giải phóng hoặc mở rộng disk pool {facts['pool']}: rà soát retention và chạy image cleanup, chuyển tạm policy đang ghi vào pool "
+                  "sang storage unit khác, rồi chạy lại các job lỗi.")
     out = {"id": fnv_code("BKD", nbu, day.isoformat(), group, scope), "nbuKey": nbu, "kind": "spike" if persist_days is None else "persistent",
            "persistDays": persist_days, "group": group, "groupLabel": sc.GROUPS[group],
             "scope": scope, "level": group_level(n, len(clients)),
             "cause": cause, "confidence": conf, "evidence": evidence,
             "jobs": n, "clients": len(clients), "baseline": round(baseline, 2), "firstAt": to_iso_utc(first), "lastAt": to_iso_utc(last),
             "codes": [{"code": c, "desc": sc.describe(c), "jobs": k} for c, k in codes.most_common()],
-            "action": sc.GROUP_ACTION[group], "timeline": timeline,
+            "action": action, "timeline": timeline,
             "sampleJobs": [_sample(j, owner) for j in newest[:SAMPLE_MAX]]}
     if owner is not None:
         mine = [j for j in jobs if _ck(j) in owner]
@@ -235,9 +239,11 @@ def heatmap(units: List[Dict[str, Any]], day: dt.date, owner_clients: Optional[S
             name[k] = (j["endTime"], j.get("clientName") or str(ck))
     ranked = sorted(cells, key=lambda k: (-cells[k][day], -total[k], name[k][1]))
     shown = ranked[:top]
-    rows = [{"nbuKey": k[0], "client": name[k][1], "total": total[k], "today": cells[k][day]} for k in shown]
+    rows = [{"nbuKey": k[0], "client": name[k][1], "total": total[k], "today": cells[k][day], "new": total[k] == cells[k][day]} for k in shown]
+    failing = [k for k in ranked if cells[k][day]]      # "new" = failed on `day` and on no other day of the window
     values = [[i, col[d], n] for i, k in enumerate(shown) for d, n in sorted(cells[k].items())]
     return {"days": [d.isoformat() for d in days], "rows": rows, "values": values, "clientsTotal": len(ranked),
+            "todayClients": len(failing), "newToday": sum(1 for k in failing if total[k] == cells[k][day]),
             "otherFailed": sum(total[k] for k in ranked[top:])}
 
 

@@ -63,10 +63,11 @@ function payItemHtml(p, code, pane) {
   });
   const legacy = payState.editing === `legacy:${p.id}`;
   const paidForm = payState.editing === `paid:${p.id}` || legacy ? `<div class="src-grid pay-paid-form">
-      <label class="field"><span>${legacy ? 'Ngày trả' : 'Ngày thanh toán'}</span><input data-date id="payPaidAt" value="${legacy ? '' : esc(spState.meta.today)}"></label>
+      <label class="field"><span>${legacy ? 'Ngày trả' : 'Ngày thanh toán'}</span><input data-date id="payPaidAt"${legacy ? ' required' : ''} value="${legacy ? '' : esc(spState.meta.today)}"></label>
       <label class="field"><span>Số tiền đã trả (đ)</span><input type="number" data-money id="payPaidAmount" min="0" step="1" value="${esc(p.amount)}"></label>
       <label class="field"><span data-tip="UNC là uỷ nhiệm chi: chứng từ ngân hàng xác nhận lệnh chuyển tiền cho nhà cung cấp.">Số uỷ nhiệm chi (UNC)</span><input type="text" id="payRef" maxlength="64"></label>
-      <div class="sim-actions sp-span2"><button class="btn btn-primary btn-sm" type="button" data-pay-paid-save="${esc(p.id)}"${legacy ? ' data-legacy="1"' : ''}>Lưu</button></div></div>` : '';
+      <div class="sim-actions sp-span2"><button class="btn btn-primary btn-sm" type="button" data-pay-paid-save="${esc(p.id)}"${legacy ? ' data-legacy="1"' : ''}>Lưu</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-pay-paid-cancel>Huỷ</button></div></div>` : '';
   return `
       ${paidForm}
       ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">${p.reached === false ? '<span data-tip="Hợp đồng chưa ký và chưa có đợt nào đã nộp hoặc đã trả, nên chưa cần đủ hồ sơ.">Chờ hợp đồng</span> · ' : ''}Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
@@ -124,7 +125,7 @@ async function payRender(code) {
       <span>Giá trị tham chiếu: <b>${spMoney(d.contractValue)}</b></span>
       <span>Tổng các đợt: <b>${spMoney(d.plannedTotal)}</b></span>
       <span data-tip="Tổng tiền các đợt đã ghi nhận thanh toán. “Còn lại” = giá trị hợp đồng trừ số này; hợp đồng chưa có giá trị thì “Còn theo lịch” = tổng các đợt trừ số này. Lịch thanh toán là danh sách các đợt dự kiến trả.">Đã thanh toán: <b class="tone-ok">${spMoney(d.paidTotal)}</b></span>
-      <span>${d.contractValue ? `Còn lại: <b>${spMoney(d.contractValue - d.paidTotal)}</b>` : `Còn theo lịch: <b>${spMoney(d.remaining)}</b>`}</span>
+      <span>${!d.contractValue ? `Còn theo lịch: <b>${spMoney(d.remaining)}</b>` : d.paidTotal > d.contractValue ? `Trả vượt: <b class="tone-crit">${spMoney(d.paidTotal - d.contractValue)}</b>` : `Còn lại: <b>${spMoney(d.contractValue - d.paidTotal)}</b>`}</span>
       ${d.overdue ? `<span>${spFinTag('crit', `${d.overdue} đợt quá hạn`)}</span>` : ''}
     </div>
     ${spOverHtml(d, (h) => `<p class="bk-wrap">${h}</p>`) || (diff ? `<p class="muted-sub bk-wrap">Tổng các đợt nhỏ hơn giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : '')}
@@ -133,6 +134,7 @@ async function payRender(code) {
     ${spCan('editor') && !form ? '<button class="btn btn-ghost btn-sm" type="button" id="payNew"><i data-lucide="plus"></i>Thêm đợt thanh toán</button>' : ''}`;
   refreshIcons();
   if (form) payFormSync();
+  payTrackDirty(mount);
   dbHydrate(mount.querySelectorAll('.pay-item.open'));
   payBulkHydrate(mount.querySelectorAll('.pay-item.open'));
   if (typeof aiGate === 'function') aiGate(mount);
@@ -165,10 +167,23 @@ function payFormSync(fromBox) {
   $('#payTotal').innerHTML = `Tổng các đợt sau khi lưu: <b>${spMoney(total)}</b>${value ? ` · Giá trị HĐ: <b>${spMoney(value)}</b> · Còn lại: <b>${spMoney(left)}</b>` : ''}${over ? ` ${uiPill('bad', 'CẢNH BÁO')} các đợt khác đã vượt giá trị HĐ — nhập số tiền hoặc giảm %` : left < 0 ? ` ${spOverHtml({ scheduleOver: -left })}` : ''}`;
 }
 
+/* Typed text in the instalment forms is asked about before a row change, Huỷ or Esc. */
+function payTrackDirty(root) { root.querySelectorAll('.pay-paid-form, .pay-form').forEach(uiTrackDirty); }
+
+/* Confirmation before recording money that differs from the instalment, or that takes the contract past its value
+   (never blocked: appendices / fees happen). `d` = listPayments answer, `rows` = [{p: instalment, amount}]; '' = nothing to ask. */
+function payPaidWarning(d, rows) {
+  const lines = rows.filter(r => r.amount !== r.p.amount).map(({ p, amount }) => `Đợt ${p.seq}: số tiền đợt ${uiMoney(p.amount)}, đang ghi ${uiMoney(amount)} (chênh ${amount > p.amount ? '+' : '−'}${uiMoney(Math.abs(amount - p.amount))}).`);
+  const over = d.contractValue ? d.paidTotal + rows.reduce((s, r) => s + r.amount, 0) - d.contractValue : 0;
+  if (over > 0) lines.push(`${d.contractCode}: tổng đã trả sẽ vượt giá trị ${d.valueOverridden ? 'hợp đồng' : 'tham chiếu (ngân sách)'} ${uiMoney(over)}.`);
+  return lines.join(' ');
+}
+
 /* `mount` = element whose clicks are handled; `reload` redraws it after a change (the contract dialog, or the instalment pane). */
 function payBind(code, mount, reload) {
   // `done` = confirmation shown after the redraw; `undo` = inverse command (only when the role allows it)
-  const run = async (fn, done, undo) => { try { await fn(); await reload(); if (done) spMsg(done, true, null, { undo }); } catch (err) { spMsg(err, false, null, { form: mount }); } };
+  const run = async (fn, done, undo) => { try { await fn(); uiMarkClean(); await reload(); if (done) spMsg(done, true, null, { undo }); } catch (err) { spMsg(err, false, null, { form: mount }); } };
+  const cancelPaid = async () => { if (!await uiMayCloseDialog()) return; uiMarkClean(); payState.editing = null; await reload(); };
   const seq = (id) => (payState.data.items.find(x => String(x.id) === String(id)) || {}).seq;
   const ids = (v) => v.split(':');
   mount.onclick = async (e) => {
@@ -208,11 +223,14 @@ function payBind(code, mount, reload) {
       if (form) { form.scrollIntoView({ block: 'nearest' }); form.querySelector('input:not([type=hidden])').focus(); }
       return;
     }
+    if (t('[data-pay-paid-cancel]')) return cancelPaid();
     if ((b = t('[data-pay-paid-save]'))) {
-      if (!uiDatesValid(mount)) return;
+      if (!uiFormValid(b.closest('.pay-paid-form'))) return;
       const legacy = !!b.dataset.legacy;
-      if (legacy && !$('#payPaidAt').value) return spMsg('Nhập ngày trả.');
       const id = b.dataset.payPaidSave, n = seq(id);
+      const inst = payState.data.items.find(x => String(x.id) === id);
+      const warn = payPaidWarning(payState.data, [{ p: inst, amount: $('#payPaidAmount').value === '' ? inst.amount : Number($('#payPaidAmount').value) }]);
+      if (warn && !await uiConfirm(`${warn} Vẫn ghi nhận?`, { okLabel: 'Vẫn ghi nhận' })) return;
       return run(async () => {
         await api.spendPayments.markPaid(code, id, { body: {
           ...(legacy ? { legacy: true } : {}), paidAt: $('#payPaidAt').value, paidAmount: $('#payPaidAmount').value === '' ? null : Number($('#payPaidAmount').value), paymentRef: $('#payRef').value } });
@@ -230,7 +248,18 @@ function payBind(code, mount, reload) {
     }
     if ((b = t('[data-pay-bulk-open]'))) { const id = Number(b.dataset.payBulkOpen); return payBulkDialog(code, id, reload, payState.plans.get(id)); }
     if ((b = t('[data-pay-pick]'))) { const [p, x] = b.dataset.payPick.split(':').map(Number); return payPick(p, x, reload); }
-    if ((b = t('[data-pay-deldoc]'))) { const [p, x] = ids(b.dataset.payDeldoc); return run(() => api.spendPayments.deleteDocument(code, p, x)); }
+    if ((b = t('[data-pay-deldoc]'))) {
+      const [p, x] = ids(b.dataset.payDeldoc);
+      const pay = payState.data.items.find(i => String(i.id) === p), doc = pay.documents.find(d => String(d.id) === x);
+      if (doc.required && !await uiConfirm(`Xoá hồ sơ bắt buộc “${doc.name}” khỏi checklist đợt ${pay.seq}?${doc.file ? ' File đính kèm bị xoá, không hoàn tác được.' : ''}`, { okLabel: 'Xoá hồ sơ' })) return;
+      // an attached file is deleted with the line, so only a line without one can be put back as it was
+      return run(() => api.spendPayments.deleteDocument(code, p, x), `Đã xoá hồ sơ “${doc.name}”`, !doc.file && !doc.done && { run: async () => {      // a ticked line would come back under another name and time
+        const after = await api.spendPayments.addDocument(code, p, { body: { name: doc.name, required: doc.required } });
+        const back = after.items.find(i => String(i.id) === p).documents.filter(d => d.name === doc.name).pop();
+        if (doc.note) await api.spendPayments.tickDocument(code, p, back.id, { body: { done: false, note: doc.note } });
+        await reload();
+      } });
+    }
     if (t('input, label, a, button')) return;
     if ((b = t('[data-pay-toggle]'))) {
       const id = Number(b.dataset.payToggle);
@@ -242,6 +271,7 @@ function payBind(code, mount, reload) {
   };
   mount.oninput = (e) => { if (e.target.matches('#payPct, #payAmount')) payFormSync(e.target); };
   mount.onkeydown = (e) => {
+    if (e.key === 'Escape' && !e.defaultPrevented && e.target.closest('.pay-paid-form')) { e.preventDefault(); e.stopPropagation(); return cancelPaid(); }
     const b = e.target.closest('[data-pay-toggle]');
     if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); b.click(); }
   };

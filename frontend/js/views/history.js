@@ -71,6 +71,7 @@ function historyPanelTemplate(mountId, opts) {
   const groupBtns = [['cluster', 'Theo cluster'], ['vcenter', 'Theo vCenter']].map(([k, label]) =>
     `<button type="button" data-history-group="${k}" class="${historyState.group === k ? 'active' : ''}">${label}</button>`).join('');
   return `
+    <div id="${mountId}Verdict"></div>
     <section class="panel history-panel" id="${mountId}Panel">
       <div class="panel-head">
         <div>
@@ -111,9 +112,26 @@ function historyPanelTemplate(mountId, opts) {
     </section>`;
 }
 
-function historyEmpty(mountId, message) {
+/* The page's one conclusion (technical view): the cluster nearest its threshold today, what moved over the period. */
+function renderHistoryVerdict(mountId, data) {
+  const box = document.getElementById(`${mountId}Verdict`);
+  const rows = data.groups.map(g => g.summary).filter(s => s.points);
+  if (!box || !rows.length) return;
+  const peak = (s) => Math.max(s.last.cpuPct || 0, s.last.ramPct || 0);
+  const top = rows.slice().sort((a, b) => peak(b) - peak(a))[0];
+  const what = (top.last.ramPct || 0) >= (top.last.cpuPct || 0) ? 'RAM' : 'CPU';
+  const d = data.overall.summary.delta || {};
+  // today's "lose one host" failures lead: a calm trend must not read as all clear
+  const inScope = new Set(getFilteredHosts().map(h => clusterKey(h.vcenterKey, h.cluster)));
+  const lost = evaluateHaHeadroom().filter(h => h.eligible && !h.survives && inScope.has(clusterKey(h.vcenterKey, h.cluster)));
+  box.innerHTML = uiVerdict(lost.length ? 'crit' : cpuRamStatus(top.last.cpuPct, top.last.ramPct).cls, `${historyState.months} tháng · mức hôm nay`,
+    `${lost.length ? `${fmtInt(lost.length)} cluster không chịu được mất 1 host (${lost[0].label}${lost.length > 1 ? ', …' : ''}); cao nhất` : 'Cao nhất:'} ${top.label} ${what} ${fmtPct(peak(top))} ngưỡng.`,
+    [`Cả phạm vi trong kỳ: CPU ${fmtDeltaPts(d.cpuPct)}, RAM ${fmtDeltaPts(d.ramPct)}, VM ${fmtDeltaInt(d.vmCount)}.`, ...(data.insights || []).map(t => String(t).replace(/<\/?b>/g, ''))], 'Kết luận xu hướng capacity');
+}
+
+function historyEmpty(mountId, message, failed) {
   const kpis = document.getElementById(`${mountId}Kpis`);
-  if (kpis) kpis.innerHTML = `<div class="history-empty">${uiEmpty(message)}</div>`;
+  if (kpis) kpis.innerHTML = `<div class="history-empty">${failed ? uiError(message) : uiEmpty(message)}</div>`;
   ['Cpu', 'Ram'].forEach(k => destroyChart(`${mountId}${k}`));
   // One line instead of empty charts, an empty table and an empty insight strip (critique 28/11/2026).
   document.querySelectorAll(`#${mountId}Panel .history-chart-grid, #${mountId}Panel .history-insights, #${mountId}Panel .table-scroll, #${mountId}Panel .history-vm-changes`)
@@ -265,7 +283,7 @@ function renderHistoryVmChanges(mountId, changes) {
     });
     return out.join('');
   };
-  const card = (title, sub, count, tone, headers, bodyHtml) => `
+  const card = (title, sub, count, tone, headers, bodyHtml) => (!count ? '' : `
     <article class="card history-vm-card${tone === 'resized' ? ' resized' : ''}">
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">${esc(title)} ${uiTag(`${count} VM`)}</div><p class="panel-sub">${esc(sub)}</p></div>
@@ -273,10 +291,10 @@ function renderHistoryVmChanges(mountId, changes) {
       <div class="table-scroll history-vm-scroll">
         <table class="data-table">
           <thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
-          <tbody>${bodyHtml || `<tr><td colspan="${headers.length}" class="muted">Không có VM nào.</td></tr>`}</tbody>
+          <tbody>${bodyHtml}</tbody>
         </table>
       </div>
-    </article>`;
+    </article>`);
   const vmTable = (title, sub, rows, dateField, dateLabel, tone) => card(title, sub, rows.length, tone,
     ['VM', 'IP', 'vCenter', 'Cluster', 'Host', 'Trạng thái', 'vCPU', 'RAM (GB)', dateLabel],
     rows.length ? groupedRows(rows, r => vmRow(r, dateField, dateLabel, tone === 'removed'), 9) : '');
@@ -338,6 +356,10 @@ function renderHistoryVmChanges(mountId, changes) {
     </tr>`;
   const moved = changes.moved || [], renamedVms = changes.renamedVms || [], resized = changes.resized || [];
 
+  if (![changes.added, changes.removed, moved, renamedVms, resized].some(x => (x || []).length)) {
+    box.innerHTML = `${uiNote(`Không có VM thêm, bớt, chuyển, đổi tên hay đổi cấu hình trong ${changes.months} tháng gần nhất.`)}${renamedBox}`;
+    return;
+  }
   box.innerHTML = `
     <div class="history-vm-summary">
       Trong ${changes.months} tháng gần nhất: <span class="delta ${deltaTone(a.count)}">${fmtDeltaInt(a.count)} VM thêm mới</span> (${fmtInt(a.vcpu)} vCPU · ${fmtInt(a.ramGB)} GB RAM) và
@@ -422,7 +444,7 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
   const clusters = historyClustersParam(opts);
   const hosts = historyHostsParam(opts);
   if (preload && preload.error !== undefined) {
-    historyEmpty(mountId, `Không tải được lịch sử snapshot: ${preload.error}`);
+    historyEmpty(mountId, `Không tải được lịch sử snapshot: ${preload.error}`, true);
     return;
   }
   if (preload) {
@@ -435,7 +457,7 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
       jobs.push(api.dashboard.vmChanges({ query: { vcenter: vcenter || 'all', months: historyState.months || 12, clusters: Array.isArray(clusters) ? clusters.join(',') : undefined, hosts: Array.isArray(hosts) ? hosts.join(',') : undefined } }));
       [data, changes] = await Promise.all(jobs);
     } catch (err) {
-      historyEmpty(mountId, `Không tải được lịch sử snapshot: ${err.message || err}`);
+      historyEmpty(mountId, `Không tải được lịch sử snapshot: ${err.message || err}`, true);
       return;
     }
   }
@@ -460,13 +482,14 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
   }
   renderHistoryKpis(mountId, data, changes);
   renderHistoryCharts(mountId, data);
+  if (opts.showVmChanges) renderHistoryVerdict(mountId, data);
   const ins = document.getElementById(`${mountId}Insights`);
-  if (ins) {
+  if (ins && !opts.showVmChanges) {      // the technical view says these in its verdict
     // Backend-generated sentences (trusted HTML: only <b> tags around numbers/labels, labels escaped server-side).
     // Backend sentences carry only <b>…</b> around numbers / labels: escape everything, then restore that tag (FE-40).
     ins.innerHTML = (data.insights || []).map(t => `<div>${esc(t).replace(/&lt;(\/?)b&gt;/g, '<$1b>')}</div>`).join('');
     ins.classList.toggle('hidden', !(data.insights || []).length);
-  }
+  } else if (ins) ins.classList.add('hidden');
   renderHistoryTable(mountId, data);
   if (opts.showVmChanges) { renderHistoryVmChanges(mountId, changes); if (typeof aiGate === 'function') aiGate(document.getElementById(`${mountId}VmChanges`)); }
 }

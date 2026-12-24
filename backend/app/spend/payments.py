@@ -3,7 +3,7 @@ import datetime as dt
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 
 from fastapi import HTTPException, Request
-from sqlalchemy import exists
+from sqlalchemy import exists, func
 from sqlalchemy.orm import Session, aliased
 
 from ..models import User
@@ -78,6 +78,14 @@ def schedule_overs(db: Session, rows: Iterable[Contract]) -> Dict[int, int]:
     return {c.id: schedule_over(c.value_amount or budget.get(budget_key(c)), money[c.id]["scheduled"]) for c in rows}
 
 
+def overdue_by_contract(db: Session, ids: List[int]) -> Dict[int, Tuple[int, int]]:
+    """{contract id: (instalments past due and unpaid, their total)}; same rule as `tone` (due_date < today)."""
+    rows = db.query(ContractPayment.contract_id, func.count(ContractPayment.id), func.sum(ContractPayment.amount)).filter(
+        ContractPayment.contract_id.in_(ids), ContractPayment.status != "paid", ContractPayment.due_date < fiscal.today_vn()
+    ).group_by(ContractPayment.contract_id)
+    return {cid: (n, int(total or 0)) for cid, n, total in rows}
+
+
 def reached(contract_status: str, payment_statuses: Iterable[str]) -> bool:
     """Contract reached the payment step: signed, or already has a submitted / paid instalment. Keep in sync with `reached_sql`."""
     return contract_status == "signed" or any(s in ("submitted", "paid") for s in payment_statuses)
@@ -141,7 +149,7 @@ def out(db: Session, c: Contract, value: Optional[int] = None) -> Dict[str, Any]
                            "file": service.file_out(fl[d.file_id]) if d.file_id in fl else None} for d in ds],
         })
     return {
-        "contractCode": c.code, "contractValue": value, "plannedTotal": planned, "paidTotal": paid,
+        "contractCode": c.code, "contractValue": value, "valueOverridden": bool(c.value_amount), "plannedTotal": planned, "paidTotal": paid,
         "remaining": planned - paid, "differenceFromValue": (planned - value) if value is not None else None,
         "scheduleOver": schedule_over(value, planned),
         "overdue": sum(1 for i in items if i["tone"] == "crit"), "items": items,

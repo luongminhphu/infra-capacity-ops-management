@@ -197,6 +197,7 @@ def report(db: Session, target: str, start: Optional[str] = None, end: Optional[
     rows = [{"vm": v["vm"], "vcenterKey": v["vcenterKey"], "ip": v.get("ip"), "host": v.get("host"), "cluster": v.get("cluster"),
              "powerOn": bool(v.get("isPoweredOn")), "ramGB": v.get("ramGB"), "vcpu": v.get("vcpu"), "datastore": v.get("datastore"),
              "ciId": ci, "system": (sys_of.get(i) or {}).get("id"), "backup": per_vm.get(i)} for i, (v, ci) in enumerate(zip(aff, vm_ci))]
+    reasons.sort(key=lambda r: calc.REASON_ORDER[r["level"]])
     rep = {"target": {**tgt, "id": target, "ciId": target_ci, "typeText": calc.TYPE_TEXT[tgt["type"]]}, "from": lo, "to": hi, "dataAt": synced, "ownerScopeNote": OWNER_SCOPE_NOTE,
            "limitNote": LIMIT_NOTE, "vms": rows, "systems": list(sys_list.values()), "capacity": cap, "backup": backup,
            "events": items, "windows": others, "ownWindow": own, "muteCount": mute,

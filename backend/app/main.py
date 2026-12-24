@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 import functools
 import hashlib
 import json
@@ -21,7 +22,7 @@ from typing import Dict
 from .collectors.scheduler import scheduler_loop
 from .config import get_settings, jwt_secret_problem
 from .database import SessionLocal, engine, ensure_schema
-from . import mcp_server, observability
+from . import inbox, mcp_server, observability
 from .routers import infra as infra_router
 from .routers import admin, ai_admin, ai_data as ai_data_router, report_archive as report_archive_router, users_admin as users_admin_router, bom as bom_router, exports as exports_router, appconfig, entities, home, auth, sources as sources_router, backup, compliance, dashboard, data, export, imports, licensing, reports, settings as settings_router, retention as retention_router, config_backup as config_backup_router, sizing, spend, spend_admin, spend_capex, spend_contracts, spend_docs, spend_import, spend_plans, spend_payments, spend_proposals, spend_quotes, spend_renovations, spend_reports, vcenters
 from .routers import dc_assets as dc_assets_router
@@ -377,6 +378,16 @@ def _asset_hashes() -> Dict[str, str]:
     release the browser fetches only the files that changed. The files only change with a new image: read once per process."""
     files = [f for pat in ("js/**/*.js", "css/*.css", "vendor/*.js") for f in FRONTEND_DIR.glob(pat)]
     return {f.relative_to(FRONTEND_DIR).as_posix(): hashlib.sha1(f.read_bytes()).hexdigest()[:10] for f in sorted(files)}
+
+
+@app.middleware("http")
+async def _inbox_after_spend_write(request: Request, call_next):
+    """Any successful write of the Chi phí modules changes what the Inbox and the menu badges count (one place, no audit)."""
+    response = await call_next(request)
+    if (request.method not in ("GET", "HEAD", "OPTIONS") and response.status_code < 400
+            and request.url.path.startswith(("/api/spend", "/api/doc-bundles"))):
+        await run_in_threadpool(inbox.invalidate)
+    return response
 
 
 @app.middleware("http")

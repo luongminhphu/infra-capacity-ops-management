@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional
 from .pdf_kit import (COLORS, STATUS_COLOR, _base_css, _exec_visual_css, _now_str, _stat_tiles_html, esc, fmt_int,
                          html_to_pdf_bytes)
 from .report_planning import _planning_css
-from .licensing.assess import display_text
+from .licensing.assess import display_text, verdict_reasons, windows_status
 from .shared.money import from_minor, to_minor
 
 PRIORITY_CSS = {"cao": "priority-cao", "tb": "priority-tb", "thap": "priority-thap", "info": "priority-info"}
@@ -72,25 +72,16 @@ def _summary_box(res: Dict[str, Any]) -> str:
     partial = bool(sc.get("partial"))
     scope_txt = (f"{n_clusters} cluster trong đợt mua này" if partial else f"toàn bộ {n_clusters} cluster")
 
-    # Headline
-    parts: List[str] = []
-    if vm["status"] == "shortfall":
-        parts.append(f"VMware thiếu {fmt_int(vm['shortfallCores'])} / {fmt_int(vm['demandCores'])} core")
-    elif vm["status"] == "ok":
-        parts.append(f"VMware đủ ({fmt_int(vm['entitledCores'])} core cho {fmt_int(vm['demandCores'])} core nhu cầu)")
-    else:
-        parts.append(f"VMware cần {fmt_int(vm['demandCores'])} core (chưa có entitlement để đối chiếu)")
-    if tot.get("windowsServerVms"):
-        if ed:
-            if ed["status"] == "shortfall":
-                parts.append(f"Windows Server {ED_TXT[ed_key]} thiếu {_rng(ed['shortfallCores'], ed.get('shortfallCoresMax'))} / {_rng(ed['demandCores'], ed.get('demandCoresMax'))} core")
-            elif ed["status"] == "ok":
-                parts.append(f"Windows Server {ED_TXT[ed_key]} đủ license")
-            else:
-                parts.append(f"Windows Server nên dùng {ED_TXT[ed_key]} ({_rng(ed['demandCores'], ed.get('demandCoresMax'))} core)")
-    else:
-        parts.append("không có VM Windows Server trong phạm vi")
-    headline = f"Phạm vi {scope_txt}: {'; '.join(parts)}."
+    # Headline: the same reasons as the web verdict (old snapshots lack the key: derived from the stored result).
+    reasons = res.get("verdictReasons")
+    if reasons is None:
+        reasons = verdict_reasons(res)
+    if not reasons:
+        reasons = [f"đủ license (VMware cần {fmt_int(vm['demandCores'])} core"
+                   + (f", {fmt_int(tot['windowsServerVms'])} VM Windows Server" if tot.get("windowsServerVms") else "") + ")"]
+    headline = f"Phạm vi {scope_txt}: {'; '.join(reasons)}."
+    # One edition is enough: nothing to buy on the recommended one when the other already covers the VMs.
+    win_ok = windows_status(res) == "ok"
 
     items: List[Dict[str, str]] = []
     # 1. VMware decision
@@ -112,14 +103,17 @@ def _summary_box(res: Dict[str, Any]) -> str:
             why = f"{ED_TXT[ed_key]} cần {_rng(ed['demandCores'], ed.get('demandCoresMax'))} core so với {_rng(other['demandCores'], other.get('demandCoresMax'))} core nếu {ED_TXT[other_key]}"
             if rec.get("byCost") and rec.get("saving") is not None:
                 why += f"; rẻ hơn {_money(rec['saving'], rec.get('currency'))}"
-            items.append({"pri": "cao", "title": f"Chọn Windows Server {ED_TXT[ed_key]} cho {fmt_int(tot['windowsServerVms'])} VM Windows Server trên {n_clusters} cluster — {why}",
-                          "decision": "Chốt edition theo cluster" if rec.get("byCost") else "Chốt edition; bổ sung đơn giá để so sánh chi phí", "time": ""})
-            if ed["status"] == "shortfall":
+            switch = ed["status"] == "shortfall" and win_ok      # the other edition already covers the demand: nothing to decide now
+            items.append({"pri": "info" if switch else "cao", "title": f"{'Khi mua mới, cân nhắc' if switch else 'Chọn'} Windows Server {ED_TXT[ed_key]} cho {fmt_int(tot['windowsServerVms'])} VM Windows Server trên {n_clusters} cluster — {why}",
+                          "decision": "Không cần quyết ngay" if switch else "Chốt edition theo cluster" if rec.get("byCost") else "Chốt edition; bổ sung đơn giá để so sánh chi phí", "time": ""})
+            if ed["status"] == "shortfall" and not win_ok:
                 cost = ed.get("cost")
                 t = f"Mua {_rng(ed['shortfallCores'], ed.get('shortfallCoresMax'))} core Windows Server {ED_TXT[ed_key]} ({_packs_txt(ed.get('shortfallPacks'))})"
                 if cost and cost.get("shortfallCost") is not None:
                     t += f" — ước {_money(cost['shortfallCost'], cost.get('currency'))}" + (f" đến {_money(cost.get('shortfallCostMax'), cost.get('currency'))}" if cost.get("shortfallCostMax") not in (None, cost.get("shortfallCost")) else "")
                 items.append({"pri": "cao", "title": t, "decision": "Duyệt ngân sách license Windows Server" if cost else "Duyệt chủ trương; lấy báo giá pack 16/2 core", "time": ""})
+            elif ed["status"] == "shortfall":
+                items.append({"pri": "info", "title": f"Windows Server {ED_TXT[other_key]} đang có đã đủ cho nhu cầu", "decision": "Không cần mua thêm; đổi edition chỉ khi muốn", "time": ""})
             elif ed["status"] == "ok":
                 items.append({"pri": "info", "title": f"Windows Server {ED_TXT[ed_key]}: entitlement {fmt_int(ed['entitledCores'])} core đủ cho nhu cầu", "decision": "Không cần mua thêm", "time": ""})
             elif ed["status"] == "insufficient_data":
@@ -155,7 +149,7 @@ def _summary_box(res: Dict[str, Any]) -> str:
     total_minor = 0          # DAT-10: summed in integer minor units, converted once for display
     cur = None
     any_cost = False
-    for c, st in ((vm.get("cost"), vm["status"]), ((ed or {}).get("cost"), (ed or {}).get("status"))):
+    for c, st in ((vm.get("cost"), vm["status"]), ((ed or {}).get("cost"), None if win_ok else (ed or {}).get("status"))):
         if c and st == "shortfall":
             cur = cur or c.get("currency")
             total_minor += to_minor(c.get("shortfallCost") or 0, cur) or 0

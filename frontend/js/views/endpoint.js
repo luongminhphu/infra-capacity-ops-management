@@ -88,9 +88,10 @@ async function renderEndpointView() {
       { attr: 'id="epXlsx"', label: 'Danh sách agent đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}</div>
     ${verdict}
     ${uiKpiStrip([
-      { label: 'Độ phủ VM máy chủ', value: k.coveragePct == null ? '—' : `${uiNumber(k.coveragePct)}\u00a0%`, subHtml: k.coveragePct == null ? (d.note ? 'chưa tính được — xem ghi chú phía trên' : 'chưa có VM máy chủ') : kpiBtn('missing', `Có agent ${uiNumber(k.vmsProtected)} / ${uiNumber(k.vmsServers)} VM`),
+      { label: 'Độ phủ VM máy chủ', value: k.coveragePct == null ? '—' : `${uiNumber(k.coveragePct)}\u00a0%`, subHtml: k.coveragePct == null ? (d.note ? 'chưa tính được — xem ghi chú phía trên' : 'chưa có VM máy chủ')
+        : `${kpiBtn('missing', `Có agent ${uiNumber(k.vmsProtected)} / ${uiNumber(k.vmsServers)} VM`)}<span class="muted-sub">Mức theo độ phủ: an toàn từ 95\u00a0%, theo dõi từ 85\u00a0%, cảnh báo từ 70\u00a0%</span>`,
         tip: 'Tỷ lệ VM máy chủ đang chạy (không phải appliance) khớp một agent Sophos. VM thiếu agent do quy tắc P01 tìm ra.',
-        status: k.vmsMissing ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
+        status: k.coverageLevel ? { cls: k.coverageLevel, text: uiLevelWord(k.coverageLevel) } : undefined },
       { label: 'Agent', value: uiNumber(k.endpoints), subHtml: kpiBtn('stale', `${uiNumber(k.stale)} mất liên lạc > 7 ngày`) },
       { label: 'Không khoẻ', value: uiNumber(k.unhealthy), subHtml: `${kpiBtn('bad', `${uiNumber(k.unhealthy)} không khoẻ`)} · ${kpiBtn('tamper', `${uiNumber(k.tamperOff)} tắt chống gỡ agent`)}`,
         tip: 'Chống gỡ agent (Tamper Protection) chặn người dùng hoặc mã độc tắt / sửa agent. Tắt đi là rủi ro dù agent vẫn “Tốt”.',
@@ -115,10 +116,10 @@ async function renderEndpointView() {
       <div class="panel-toolbar infra-toolbar dc-filters"><input type="search" id="epQ" placeholder="Tìm máy, VM, IP…" value="${esc(epState.q)}" aria-label="Tìm agent">
         <select id="epH" aria-label="Sức khoẻ">${EP_HEALTH_FILTERS.map(([v, t]) => `<option value="${v}"${v === epState.h ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
         <select id="epM" aria-label="Ghép">${EP_MATCH_FILTERS.map(([v, t]) => `<option value="${v}"${v === epState.m ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
-      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Agent Sophos"><table class="data-table infra-table ep-table">
+      <div class="table-scroll table-scroll-flat ep-scroll" role="region" tabindex="0" aria-label="Agent Sophos"><table class="data-table infra-table ep-table" id="epTableEl">
         <caption class="sr-only">Agent Sophos, VM khớp và trạng thái</caption>
-        <thead><tr><th>Endpoint</th><th>VM${uiInfo('Ghép agent ↔ VM theo điểm: MAC 100, FQDN 60, tên máy 40, IP 30.', 'Ghép agent ↔ VM')}</th><th>Trạng thái</th>
-          <th>Chống gỡ agent${uiInfo('Chặn người dùng hoặc mã độc tắt / sửa agent (Tamper Protection).', 'Chống gỡ agent')}</th><th>Liên lạc cuối</th></tr></thead>
+        <thead><tr><th data-key="host">Endpoint</th><th data-key="vm">VM${uiInfo('Ghép agent ↔ VM theo điểm: MAC 100, FQDN 60, tên máy 40, IP 30.', 'Ghép agent ↔ VM')}</th><th data-key="level">Trạng thái</th>
+          <th data-key="tamper">Chống gỡ agent${uiInfo('Chặn người dùng hoặc mã độc tắt / sửa agent (Tamper Protection).', 'Chống gỡ agent')}</th><th data-key="seen">Liên lạc cuối</th></tr></thead>
         <tbody id="epRows"></tbody></table></div>
       <p class="muted-sub" id="epCount"></p></section>`;
   const qi = $('#epQ');
@@ -257,12 +258,16 @@ function epExport() {
 function epList() {
   const d = epState.data, tb = $('#epRows');
   if (!d || !tb) return;
-  const list = epFiltered();
+  const list = applySort(epFiltered(), 'ep', (e, k) => ({ host: String(e.hostname || e.endpointId).toLowerCase(), vm: e.vm ? e.vm.name.toLowerCase() : '',
+    level: -EP_LEVEL_RANK[e.level], tamper: e.tamper === false ? 1 : 0, seen: e.lastSeenAt || '' })[k]);
   const admin = uiIsAdmin();
   const rows = list.slice(0, 1000).map(e => `<tr tabindex="-1" data-ep-row="${esc(`${e.sourceKey}|${e.endpointId}`)}"><td class="ep-c-host"><b>${esc(e.hostname || e.endpointId)}</b><span class="muted-sub">${epOs(e.os)}</span></td>
-      <td class="ep-c-vm">${epMatchCell(e, admin)}</td><td class="ep-c-lv">${uiLevelPill(e.level)} <span class="muted-sub">${esc(EP_HEALTH[e.health] || e.health)}${e.stale ? ' · mất liên lạc' : ''}</span></td>
+      <td class="ep-c-vm">${epMatchCell(e, admin)}</td><td class="ep-c-lv">${uiLevelPill(e.level)} <span class="muted-sub">Sức khoẻ: ${esc(EP_HEALTH[e.health] || e.health)}${e.stale ? ' · mất liên lạc' : ''}${e.tamper === false ? ' · tắt chống gỡ agent' : ''}</span></td>
       <td class="ep-c-tp" data-label="Chống gỡ agent">${e.tamper === false ? uiLevelPill('bad') + ' tắt' : 'Bật'}</td><td class="ep-c-seen" data-label="Liên lạc cuối">${esc(uiDateTime(e.lastSeenAt))}</td></tr>`).join('');
   tb.innerHTML = rows || uiNoMatchRow(5, d.endpoints.length, 'data-ep-clear', 'agent', 'Chưa có agent.');
+  uiPhoneRows($('#epTableEl'), 10);
+  bindSortableHeaders('epTableEl', 'ep', epList);
+  highlightSortHeaders('epTableEl', 'ep');
   $('#epCount').textContent = `${fmtInt(list.length)} / ${fmtInt(d.endpoints.length)} agent${list.length > 1000 ? ' (hiện 1.000 dòng đầu)' : ''}.`;
 }
 

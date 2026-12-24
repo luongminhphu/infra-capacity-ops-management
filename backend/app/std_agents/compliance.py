@@ -390,10 +390,10 @@ def _overall(rows: List[Dict[str, Any]], cols: List[str], stats: List[Dict[str, 
     if pct is None:
         text = "Chưa đủ dữ liệu để kết luận."
     else:
-        text = f"{vn_num(pct, 1)}% VM có đủ {len(use)} agent tiêu chuẩn — {vn_num(len(sure) - full)} VM còn thiếu ít nhất một agent."
+        text = f"{vn_num(pct, 1)}\u00a0% VM có đủ {len(use)} agent tiêu chuẩn — {vn_num(len(sure) - full)} VM còn thiếu ít nhất một agent."
         if worst:
             parts = [f"{vn_num(worst['missing'])} VM thiếu"] + ([f"{vn_num(worst['stale'])} mất liên lạc"] if worst["stale"] else [])
-            text += f" Thấp nhất: {worst['label']} {vn_num(worst['pct'], 1)}% ({', '.join(parts)})."
+            text += f" Thấp nhất: {worst['label']} {vn_num(worst['pct'], 1)}\u00a0% ({', '.join(parts)})."
     if down:
         notes: Dict[str, List[str]] = {}
         for s in down:

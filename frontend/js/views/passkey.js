@@ -176,12 +176,12 @@ async function renderAuthSettings(force) {
   let st;
   try { st = await api.adminUsers.authStatus(); }
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
-  const kv = (k, v) => `<div class="sp-dl-item"><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
+  const kv = (k, v, env) => `<div class="sp-dl-item"><dt>${esc(k)}${env ? uiInfo(`Biến cấu hình: ${env}`, k) : ''}</dt><dd>${v}</dd></div>`;
   mount.innerHTML = `
     <dl class="sp-dl">
-      ${kv('Chế độ đăng nhập (AUTH_MODE)', authText(AUTH_MODE_TEXT, st.authMode))}${kv('Tài khoản cục bộ (AUTH_LOCAL_METHOD)', authText(AUTH_METHOD_TEXT, st.localMethod))}
+      ${kv('Chế độ đăng nhập', authText(AUTH_MODE_TEXT, st.authMode), 'AUTH_MODE')}${kv('Tài khoản cục bộ', authText(AUTH_METHOD_TEXT, st.localMethod), 'AUTH_LOCAL_METHOD')}
       ${kv('Entra ID', uiTag(st.entraEnabled ? 'Đang bật' : 'Tắt'))}
-      ${kv('URL ngoài (PUBLIC_URL)', esc(st.publicUrl || '—'))}${kv('Redirect URI', esc(st.redirectUri || '—'))}
+      ${kv('URL ngoài', esc(st.publicUrl || '—'), 'PUBLIC_URL')}${kv('Redirect URI', esc(st.redirectUri || '—'))}
       ${kv('Tên miền passkey (RP ID)', esc(st.rpId || '—'))}${kv('Tài khoản khẩn cấp (break-glass)', esc((st.breakglass || []).join(', ') || '—'))}
       ${kv('Tài khoản & quyền', '<a href="#/settings/users" data-nav-link="set-users">Cài đặt → Người dùng &amp; quyền</a>')}
       ${kv('Request vừa rồi', esc(`${st.request.scheme}://${st.request.host || ''} · IP ${st.request.clientIp || '—'}${st.request.forwardedHost ? ' · X-Forwarded-Host ' + st.request.forwardedHost : ''}`))}
@@ -281,9 +281,11 @@ async function renderUsersSettings(force) {
   mount.onchange = async (e) => {
     const own = e.target.closest('[data-au-owner]');
     if (own) {
+      const on = own.checked, save = (ownerAdmin) => api.adminUsers.setOwnerAdmin(own.dataset.auOwner, { body: { ownerAdmin } });
       try {
-        await api.adminUsers.setOwnerAdmin(own.dataset.auOwner, { body: { ownerAdmin: own.checked } });
-        msg(own.checked ? 'Đã cấp quyền quản trị Hệ thống & Owner.' : 'Đã bỏ quyền quản trị Hệ thống & Owner.');
+        await save(on);
+        msg(on ? 'Đã cấp quyền quản trị Hệ thống & Owner.' : 'Đã bỏ quyền quản trị Hệ thống & Owner.');
+        uiToast(on ? 'Đã cấp quyền quản trị Hệ thống & Owner' : 'Đã bỏ quyền quản trị Hệ thống & Owner', { undo: async () => { await save(!on); await renderUsersSettings(true); } });
       } catch (err) { msg(err.message, 'error'); renderUsersSettings(true); }
       return;
     }
