@@ -553,7 +553,6 @@ const VB_CLOSE = '<button class="btn icon-btn vb-close" type="button" data-banne
 /* opts.title names what failed; opts.retry = selector of the button that starts it again. The banner leaves with the page (app.js). */
 function showValidationBanner(errors, warnings, info = [], opts = {}) {
   const banner = $('#validationBanner');
-  banner.classList.remove('ok');
   if (!errors.length && !warnings.length && !info.length) { banner.classList.remove('show', 'error', 'warn', 'info'); banner.innerHTML = ''; return; }
   banner.classList.add('show');
   banner.classList.toggle('error', errors.length > 0);
@@ -566,15 +565,6 @@ function showValidationBanner(errors, warnings, info = [], opts = {}) {
   if (warnings.length) html += `<strong>${warnings.length} cảnh báo:</strong><ul>${warnings.slice(0,8).map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
   if (opts.retry) html += ` <button class="btn btn-secondary btn-sm" type="button" data-banner-retry="${esc(opts.retry)}">Thử lại</button>`;
   banner.innerHTML = VB_CLOSE + html;
-}
-
-/* Success state of the same banner (e.g. "Đồng bộ ngay" finished): glyph + sentence, no "cảnh báo" heading. */
-function showSuccessBanner(message) {
-  const banner = $('#validationBanner');
-  if (!banner) return;
-  banner.classList.remove('error', 'warn', 'info');
-  banner.classList.add('show', 'ok');
-  banner.innerHTML = `${VB_CLOSE}<span class="vb-ok" role="status">${esc(message)}</span>`;
 }
 
 function rebuildFromRaw() {

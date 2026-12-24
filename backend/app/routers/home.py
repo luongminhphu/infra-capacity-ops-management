@@ -430,7 +430,7 @@ def agenda(days: int = Query(default=120, ge=7, le=400), user: User = Depends(ge
                              ContractPayment.due_date <= end).order_by(ContractPayment.due_date).limit(400)):
             add(p.due_date, "payment", f"{c.code} — đợt {p.seq}: {p.title}",
                 f"{vendors.get(c.vendor_id, '—')} · {service.money_vn(p.amount)} · {'đã nộp hồ sơ' if p.status == 'submitted' else 'chờ hồ sơ'}",
-                "spend-contracts", tone_of(p.due_date, 30, 7))
+                "spend-contracts", tone_of(p.due_date, 30, 7), f"code={quote(c.code)}&pay={p.id}")
         for q, r in (db.query(Quotation, QuoteRequest).join(QuoteRequest, QuoteRequest.id == Quotation.request_id)
                      .filter(QuoteRequest.status.in_(("draft", "comparing")), Quotation.valid_until.isnot(None),
                              Quotation.valid_until <= end, Quotation.valid_until >= today).limit(200)):

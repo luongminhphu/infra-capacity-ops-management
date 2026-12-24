@@ -263,7 +263,11 @@ async function ctOpenDetail(code, focus) {
   ctState.selected = c.code;
   const host = uiPaneOrDialog('#ctDetail', esc(c.title), c.code, body, actions);
   uiListSelect('#ctList', 'ctCode', c.code, focus);
-  if (typeof payRender === 'function') payRender(c.code);
+  if (typeof payRender === 'function') {
+    const at = uiHashParams(), pay = at.get('code') === c.code ? Number(at.get('pay')) : 0;      // ?pay= (lịch hạn, Inbox): that instalment opens
+    if (pay) { payState.code = c.code; payState.open = new Set([pay]); payState.editing = null; }
+    payRender(c.code).then(() => { if (pay) $(`[data-pay-toggle="${pay}"]`)?.focus(); });
+  }
   dbHydrate(host);
   const reopen = async () => { await ctRefresh(); await ctOpenDetail(c.code); };
   const post = (fn, payload) => fn(c.code, { body: payload || {} });

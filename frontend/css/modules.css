@@ -2181,3 +2181,14 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
   .ag-table td[data-label]::before,#viewVcaccess .table-stack td[data-label]::before{margin-right:auto;}
 }
 #sbPriceForm{margin-top:var(--space-3);}
+
+/* UI9-1: phone inbox — source under the title, not a column squeezing it; 24 px targets in the leader verdict list. */
+@media (max-width:639px){
+  #homeMount .hm-row{grid-template-columns:20px minmax(0,1fr);}
+  #homeMount .hm-row.has-pick{grid-template-columns:24px 28px minmax(0,1fr);}
+  #homeMount .hm-r{grid-row:auto;grid-column:2;text-align:left;white-space:normal;}
+  #homeMount .has-pick .hm-r{grid-column:3;}
+  #homeMount .hm-r b{display:inline;margin-right:var(--space-2);}
+}
+.exec-over .entity-link{display:inline-block;min-height:24px;}
+@media (max-width:639px){body:has(.hm-split.hm-open) .hm-toast{top:calc(env(safe-area-inset-top) + 64px);bottom:auto;}}      /* the open sheet's action bar owns the bottom */

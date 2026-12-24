@@ -8,7 +8,7 @@
 const homeRows = () => (matchMedia('(max-width:1023px)').matches ? 5 : 20);   // rows per level group before "Xem thêm"
 const HOME_EVENTS = 5;           // related events shown before "Xem thêm"
 const homeState = { show: 'open', view: 'open', level: '', entry: '', source: '', data: null, brief: null, bound: false, prefsLoaded: false, more: {}, picked: new Set(),
-  selected: '', assignees: null, linked: false };      // linked = the domain filter came from a link
+  selected: '', assignees: null, bulkPeople: null, pin: null, linked: false };      // pin = row order kept after assigning, until the list changes      // linked = the domain filter came from a link
 const agState = { days: 120, kind: '', data: null, bound: false };
 const HOME_LEVEL_TONE = { crit: 'crit', bad: 'bad', warn: 'warn', task: 'na', info: 'na' };
 const HOME_LEVEL_TEXT = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', task: 'Chờ xử lý', info: 'Thông tin' };
@@ -80,6 +80,7 @@ async function homeLoadPrefs() {
 
 /* Inbox filters are never saved: the page always opens complete. One set by a link is dropped on leaving Trang chủ. */
 window.addEventListener('ico:navigated', () => {
+  if (activeNavId !== 'home') homeState.pin = null;
   if (homeState.linked && activeNavId !== 'home') { homeState.linked = false; homeState.entry = ''; homeState.source = ''; }
 });
 
@@ -94,7 +95,7 @@ async function renderHomeView(fresh) {
     q.delete('source'); q.delete('entry');
     uiReplaceHash(`${path}${q.toString() ? `?${q}` : ''}`);
   }
-  if (!homeState.data) mount.innerHTML = uiNote('Đang tải…');
+  if (!homeState.data) mount.innerHTML = uiLoading('Đang tải danh sách việc…');
   homeState.show = homeState.view === 'done' ? 'done' : 'open';
   // the open list always comes along: verdict, counts and domain strip describe it, whatever list is on screen
   const done = homeState.show === 'done';
@@ -155,8 +156,10 @@ function homeVisibleItems(v = homeVerdict(homeState.open)) {
   const lead = homeState.view === 'done' ? [] : v.first.map(i => i.key), at = (i) => (lead.indexOf(i.key) + 1) || 9;      // the "Làm trước" three open the list, in the same order
   const away = (i) => (homeState.view === 'done' && i.ack ? HOME_PUT_AWAY.findIndex(([k]) => k === i.ack.state) : 0);
   const byLevelNobodyFirst = [...d.items].sort((a, b) => (away(a) - away(b)) || (HOME_RANK[a.level] - HOME_RANK[b.level]) || (at(a) - at(b)) || (!!homeHandler(a) - !!homeHandler(b)));
+  const pin = homeState.pin;
+  if (pin) byLevelNobodyFirst.sort((a, b) => (pin.get(a.key) ?? 1e9) - (pin.get(b.key) ?? 1e9));
   return byLevelNobodyFirst.filter(i => (!homeState.level || i.level === homeState.level) && (!homeState.source || i.source === homeState.source) && (!homeState.entry || homeEntryOf(i) === homeState.entry)
-    && homeInView(i, me));
+    && (homeInView(i, me) || (pin && pin.has(i.key))));
 }
 const homeInView = (i, me) => (homeState.view !== 'mine' || homeMine(i, me)) && (homeState.view !== 'unassigned' || !homeHandler(i));
 
@@ -273,7 +276,11 @@ function homeRender() {
         ${homeState.level || homeState.entry || homeState.source ? `<div class="hm-filters"><span role="status">Đang hiện <b>${esc(fmtInt(items.length))} / ${esc(fmtInt(d.items.filter(i => homeInView(i, currentUser ? currentUser.username : '')).length))}</b> · ${
           esc([homeState.level && HOME_LEVEL_TEXT[homeState.level], (homeState.entry || homeState.source) && homeDomainText(d.error ? o : d)].filter(Boolean).join(' · '))}</span><button class="chip-x" type="button" data-home-unfilter>Bỏ lọc</button></div>` : ''}
         ${homeState.view !== 'done' && bulk.length ? `<div class="hm-bulk"><label><input type="checkbox" data-home-pickall${picked.length === bulk.length ? ' checked' : ''}> Chọn tất cả đang hiện (${esc(fmtInt(bulk.length))})</label>
-${picked.length ? `<button class="btn btn-secondary btn-sm" type="button" data-home-bulk="snooze">Ẩn 7 ngày ${esc(fmtInt(picked.length))} việc đã chọn</button>
+${picked.length ? `<button class="btn btn-secondary btn-sm" type="button" data-home-take-bulk>Nhận ${esc(fmtInt(picked.length))} việc</button>
+          ${homeState.bulkPeople ? `<label class="hm-lvsel"><span class="sr-only">Giao các việc đã chọn cho</span><select data-home-bulk-assign data-nodirty><option value="">Giao ${esc(fmtInt(picked.length))} việc cho…</option>${
+            homeState.bulkPeople.map(p => uiOption(p.username, p.displayName, '')).join('')}</select></label>`
+          : `<button class="btn btn-secondary btn-sm" type="button" data-home-bulk-people>Giao cho…</button>`}
+          <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="snooze">Ẩn 7 ngày ${esc(fmtInt(picked.length))} việc đã chọn</button>
           <button class="btn btn-secondary btn-sm" type="button" data-home-bulk="done">Đánh dấu xong ${esc(fmtInt(picked.length))} việc đã chọn</button>` : ''}</div>` : ''}
         ${groups ? `<ul class="hm-rows" role="listbox" tabindex="0" aria-label="Việc, sắp theo mức">${groups}</ul>`
           : d.error ? uiError(`Chưa tải được danh sách việc, đừng hiểu là không có việc. ${d.error}`, 'data-home-refresh')
@@ -281,7 +288,7 @@ ${picked.length ? `<button class="btn btn-secondary btn-sm" type="button" data-h
             ${homeState.view !== 'open' ? `<p class="hm-empty-next"><button class="btn btn-secondary btn-sm" type="button" data-home-view="${homeState.view === 'mine' && unassigned ? 'unassigned' : 'open'}">Xem ${
               homeState.view === 'mine' && unassigned ? `${esc(fmtInt(unassigned))} việc chưa ai nhận` : 'việc cần xử lý'}</button></p>` : ''}`}
         ${homeState.view !== 'done' && o.capped.length ? `<p class="criteria-status hm-cap">${esc(o.capped.map(k => o.sources[k].label).join(', '))}: chỉ hiện các việc nặng nhất, xem đủ ở trang của mục.</p>` : ''}
-        <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển việc</span><span><kbd>E</kbd> xong</span><span><kbd>H</kbd> ẩn 7 ngày</span><span><kbd>Ctrl K</kbd> tìm</span><span><kbd>?</kbd> mọi phím tắt</span></p>
+        <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển việc</span><span><kbd>E</kbd> xong</span><span><kbd>H</kbd> ẩn 7 ngày</span><span><kbd>N</kbd> nhận việc</span><span><kbd>Ctrl K</kbd> tìm</span><span><kbd>?</kbd> mọi phím tắt</span></p>
       </div>
       <div class="hm-detail" id="homeDetail" aria-live="polite"></div>
     </section>`;
@@ -319,7 +326,9 @@ function homeRenderDetail() {
     <div class="hm-d-actions">
       ${i.ack ? `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="undo" data-key="${esc(i.key)}">Hiện lại</button>`
         : `<button class="btn btn-primary btn-sm" type="button" data-home-ack="done" data-key="${esc(i.key)}"><i data-lucide="check"></i>Đánh dấu xong <kbd>E</kbd></button>
-           <button class="btn btn-secondary btn-sm" type="button" data-home-ack="snooze" data-key="${esc(i.key)}"><i data-lucide="clock"></i>Ẩn 7 ngày <kbd>H</kbd></button>`}
+           <button class="btn btn-secondary btn-sm" type="button" data-home-ack="snooze" data-key="${esc(i.key)}"><i data-lucide="clock"></i>Ẩn 7 ngày <kbd>H</kbd></button>
+           ${uiMoreMenu([1, 30].map(n => ({ attr: `data-home-ack="snooze" data-days="${n}" data-key="${esc(i.key)}"`, label: `Ẩn ${n} ngày` })), 'Thời gian ẩn khác', { text: 'Ẩn khác', icon: 'clock' })}`}
+      ${currentUser && !homeMine(i, currentUser.username) && !i.ack ? `<button class="btn btn-secondary btn-sm" type="button" data-home-take data-key="${esc(i.key)}"><i data-lucide="user-plus"></i>Nhận việc <kbd>N</kbd></button>` : ''}
       ${assignSel}
     </div>
     ${i.page ? `<p class="hm-d-jump"><a href="${esc(homeLink(i.page, i.query))}"><i data-lucide="external-link"></i>${esc(i.pageLabel || `Mở trang ${i.sourceLabel}`)}</a></p>` : ''}
@@ -345,7 +354,8 @@ function homeSelect(key, focusList) {
 /* Below 1024 px the detail is a full-screen sheet over the list (MASTER §1.3), with a way back to the same row. */
 const homeOpenDetail = (on) => uiSheet($('#homeMount .hm-split'), on);
 
-async function homeAck(key, action) {
+async function homeAck(key, action, days = 7) {
+  homeState.pin = null;
   const it = homeState.data.items.find(i => i.key === key);
   // one model: a done item with an open incident asks first — close the incident for everyone too, only mark done, or cancel
   const inc = action === 'done' && it && it.incident && it.incident.status !== 'resolved' ? it.incident : null;
@@ -361,7 +371,7 @@ async function homeAck(key, action) {
     if (r === null) return;                         // Huỷ: nothing changes
     if (r === false) note = $('#uiPromptInput').value;
   }
-  await api.home.ackItem({ body: { key, action, days: 7 } });
+  await api.home.ackItem({ body: { key, action, days } });
   if (note !== null) {
     try { for (const id of ids) { await api.incidents.incidentAction(id, 'resolve', { body: { note } }); closed.push(id); } }
     catch (err) { uiAlert(`Đã đánh dấu xong, nhưng mới đóng được ${fmtInt(closed.length)} / ${fmtInt(ids.length)} sự cố: ${err.message}`); }
@@ -374,7 +384,7 @@ async function homeAck(key, action) {
   uiFocusList('#homeMount .hm-rows');
   if (action !== 'undo' && it) {
     const after = !inc ? '' : closed.length === ids.length ? ` Đã đóng ${incs}.` : ` Còn ${fmtInt(ids.length - closed.length)} sự cố vẫn mở.`;
-    uiToast(`${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'}: ${homeCleanTitle(it.title)}.${after}`, { undo: async () => {
+    uiToast(`${action === 'done' ? 'Đã đánh dấu xong' : `Đã ẩn ${days} ngày`}: ${homeCleanTitle(it.title)}.${after}`, { undo: async () => {
       try { for (const id of closed) await api.incidents.incidentAction(id, 'reopen'); }
       finally { await homeAck(key, 'undo'); const l = $('#homeMount .hm-rows'); if (l) l.focus(); }       // the mark comes off even when an incident cannot be reopened
     } });
@@ -383,11 +393,38 @@ async function homeAck(key, action) {
 
 const HOME_BULK_MAX = 200;      // same cap as the API
 async function homeAckMany(keys, action) {
+  homeState.pin = null;
   await api.home.ackItem({ body: { keys, action, days: 7 } });
   homeInboxInvalidate();
   if (action !== 'undo') { homeState.selected = ''; homeState.picked.clear(); }
   await renderHomeView();
   if (action !== 'undo') uiToast(`${action === 'done' ? 'Đã đánh dấu xong' : 'Đã ẩn 7 ngày'} ${fmtInt(keys.length)} việc.`, { undo: () => homeAckMany(keys, 'undo') });
+}
+
+/* Give items to people ([[key, username | null]], one call each). The rows stay put and keep the focus; the toast
+   hands them back to who had them. */
+async function homeAssign(pairs, undoing) {
+  if (!homeState.pin) homeState.pin = new Map(homeVisibleItems().map((i, n) => [i.key, n]));
+  const was = [], failed = [];
+  let who = '', title = '';
+  for (const [key, assignee] of pairs) {
+    const it = homeState.data.items.find(x => x.key === key);
+    if (!it) continue;
+    const old = it.assignee ? it.assignee.username : null;
+    try {
+      it.assignee = (await api.home.assignItem({ body: { key, assignee } })).assignee;
+      was.push([key, old]); who = it.assignee ? it.assignee.displayName : ''; title = homeCleanTitle(it.title);
+    } catch (err) { failed.push(err.message); }
+  }
+  homeInboxInvalidate();
+  if (pairs.length > 1) { homeState.picked.clear(); homeState.bulkPeople = null; }
+  homeRender();
+  $($('#homeMount .hm-split.hm-open') ? '#homeDetail [data-home-ack]' : '#homeMount .hm-rows')?.focus({ preventScroll: true });
+  const miss = failed.length ? ` ${fmtInt(failed.length)} việc chưa giao được: ${failed[0]}` : '';
+  if (!was.length) { if (failed.length) { uiSetStatus('#homeAssignMsg', failed[0], 'error'); if (pairs.length > 1) uiToast(miss.trim()); } return; }
+  if (undoing) { uiToast(`Đã trả lại người xử lý cũ.${miss}`); return; }
+  const what = pairs.length > 1 ? `${fmtInt(was.length)} việc` : title;
+  uiToast(`${who ? `Đã giao cho ${who}` : 'Đã bỏ giao'}: ${what}.${miss}`, { undo: () => homeAssign(was, true) });
 }
 
 /* The one count of open items, shared by the menu badges, the "Cần xử lý" tab and the domain filter: per menu
@@ -502,7 +539,14 @@ function homeBind() {
   mount.addEventListener('click', async (e) => {
     const t = (s) => e.target.closest(s);
     let b;
-    if (t('[data-home-refresh]')) return renderHomeView(true);
+    if (t('[data-home-refresh]')) { homeState.pin = null; return renderHomeView(true); }
+    if ((b = t('[data-home-take]'))) { b.disabled = true; return homeAssign([[b.dataset.key, currentUser.username]]); }
+    if ((b = t('[data-home-take-bulk]'))) { b.disabled = true; return homeAssign([...homeState.picked].slice(0, HOME_BULK_MAX).map(k => [k, currentUser.username])); }
+    if (t('[data-home-bulk-people]')) {
+      try { homeState.bulkPeople = await api.home.inboxAssignees({ query: { key: [...homeState.picked][0] } }); homeRender(); $('[data-home-bulk-assign]')?.focus(); }
+      catch (err) { uiToast(err.message); }
+      return;
+    }
     if ((b = t('[data-home-bulk]'))) {
       const keys = [...homeState.picked].slice(0, HOME_BULK_MAX);   // the bulk buttons show only once something is picked
       const what = b.dataset.homeBulk === 'done' ? 'đánh dấu xong' : 'ẩn 7 ngày';
@@ -526,10 +570,10 @@ function homeBind() {
     }
     if ((b = t('[data-home-ai]'))) return homeAiBrief(b);
     if ((b = t('[data-home-view]'))) {
-      const was = homeState.view; homeState.view = b.dataset.homeView;
+      const was = homeState.view; homeState.view = b.dataset.homeView; homeState.pin = null;
       return (was === 'done') !== (homeState.view === 'done') ? renderHomeView() : homeRender();
     }
-    if (t('[data-home-unfilter]')) { homeState.level = ''; homeState.entry = ''; homeState.source = ''; homeState.linked = false; homeRender(); return $('[data-home-domain-sel]').focus(); }
+    if (t('[data-home-unfilter]')) { homeState.pin = null; homeState.level = ''; homeState.entry = ''; homeState.source = ''; homeState.linked = false; homeRender(); return $('[data-home-domain-sel]').focus(); }
     if ((b = t('.hm-row'))) return homeSelect(b.dataset.key);
     if (t('[data-home-load-people]')) {
       try { homeState.assignees = { key: homeState.selected, list: await api.home.inboxAssignees({ query: { key: homeState.selected } }) }; homeRenderDetail(); const s = $('[data-home-assign]'); if (s) s.focus(); }
@@ -538,7 +582,7 @@ function homeBind() {
     }
     if ((b = t('[data-home-ack]'))) {
       b.disabled = true;
-      try { await homeAck(b.dataset.key, b.dataset.homeAck); }
+      try { await homeAck(b.dataset.key, b.dataset.homeAck, Number(b.dataset.days) || 7); }
       catch (err) { uiAlert(err.message); b.disabled = false; }
     }
   });
@@ -551,19 +595,12 @@ function homeBind() {
       return;
     }
     if (all) { homeState.picked = new Set(all.checked ? homeVisibleItems().filter(i => !i.ack).map(i => i.key) : []); return homeRender(); }
-    if (lv) { homeState.level = lv.value; homeRender(); return $('[data-home-level-sel]').focus(); }      // the redraw replaced the select under the keyboard
-    if (dm) { [homeState.entry, homeState.source] = dm.value.split('|'); homeState.linked = false; homeRender(); return $('[data-home-domain-sel]').focus(); }
+    if (lv) { homeState.pin = null; homeState.level = lv.value; homeRender(); return $('[data-home-level-sel]').focus(); }      // the redraw replaced the select under the keyboard
+    if (dm) { homeState.pin = null; [homeState.entry, homeState.source] = dm.value.split('|'); homeState.linked = false; homeRender(); return $('[data-home-domain-sel]').focus(); }
+    const bulk = e.target.closest('[data-home-bulk-assign]');
+    if (bulk) { if (!bulk.value) return; bulk.disabled = true; return homeAssign([...homeState.picked].slice(0, HOME_BULK_MAX).map(k => [k, bulk.value])); }
     const s = e.target.closest('[data-home-assign]');
-    if (!s) return;
-    const key = homeState.selected;
-    s.disabled = true;
-    try {
-      const r = await api.home.assignItem({ body: { key, assignee: s.value || null } });
-      const it = homeState.data.items.find(x => x.key === key);
-      if (it) it.assignee = r.assignee;
-      homeRender();
-      uiSetStatus('#homeAssignMsg', r.assignee ? `Đã giao cho ${r.assignee.displayName}.` : 'Đã bỏ giao.', 'ok');
-    } catch (err) { uiSetStatus('#homeAssignMsg', err.message, 'error'); s.disabled = false; }
+    if (s) { s.disabled = true; return homeAssign([[homeState.selected, s.value || null]]); }
   });
   mount.addEventListener('keydown', async (e) => {
     const lb = e.target.closest('.hm-rows');
@@ -574,6 +611,7 @@ function homeBind() {
     else if (k === 'arrowup' || k === 'k') { e.preventDefault(); if (keys.length) homeSelect(keys[Math.max(i - 1, 0)], true); }
     else if (k === 'home' || k === 'end') { e.preventDefault(); if (keys.length) homeSelect(k === 'home' ? keys[0] : keys[keys.length - 1], true); }
     else if (k === 'enter') { const it = homeState.data.items.find(x => x.key === homeState.selected); if (it && it.page) location.hash = homeLink(it.page, it.query); }
+    else if (k === 'n' && currentUser && homeState.selected && homeState.view !== 'done') { e.preventDefault(); await homeAssign([[homeState.selected, currentUser.username]]); }
     else if ((k === 'e' || k === 'h') && homeState.selected && homeState.view !== 'done') {
       e.preventDefault();
       try { await homeAck(homeState.selected, k === 'e' ? 'done' : 'snooze'); }

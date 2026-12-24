@@ -265,7 +265,7 @@ def spend_items(db: Session, today: dt.date) -> List[Dict[str, Any]]:
         out.append(item("spend", level, _key("pay", p.id, level), f"{c.code} — đợt {p.seq}: {p.title}",
                         f"{_due_text(d)} ({service.date_vn(p.due_date)}) · "
                         f"{service.money_vn(p.amount)} · {'đã nộp hồ sơ' if p.status == 'submitted' else 'chờ hồ sơ'}.",
-                        page="spend-contracts", due=p.due_date, feature="spend", role="spend:viewer"))
+                        page="spend-contracts", query=f"code={quote(c.code)}&pay={p.id}", due=p.due_date, feature="spend", role="spend:viewer"))
     comparing = db.query(QuoteRequest).filter(QuoteRequest.status == "comparing").limit(MAX_KEPT).all()
     # Quotation counts per (request, state) in one grouped query (not one query per request).
     q_counts: Dict[Tuple[int, str], int] = {}

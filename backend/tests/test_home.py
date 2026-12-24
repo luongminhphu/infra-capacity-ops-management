@@ -105,6 +105,12 @@ def test_agenda_lists_dated_events(app_, editor):
     a = viewer.get("/api/agenda?days=60").json()
     kinds = [(x["kind"], x["date"], x["tone"]) for x in a["items"]]
     assert ("payment", due.isoformat(), "bad") in kinds and ("opex", end.isoformat(), "warn") in kinds
+    # a payment deadline opens that contract and instalment, on the agenda and in the inbox
+    pid = viewer.get("/api/spend/payments").json()["items"][0]["id"]
+    link = f"code={c['code']}&pay={pid}"
+    assert [x["query"] for x in a["items"] if x["kind"] == "payment"] == [link]
+    inbox.invalidate()
+    assert [i["query"] for i in viewer.get("/api/inbox").json()["items"] if " — đợt 1: " in i["title"]] == [link]
     assert [x["date"] for x in a["items"]] == sorted(x["date"] for x in a["items"])
     assert {i["kind"] for i in _login(app_, "nobody1").get("/api/agenda").json()["items"]} <= {"drill"}   # no spend / license rights; drills follow the backup module
     pays = viewer.get("/api/spend/payments").json()
