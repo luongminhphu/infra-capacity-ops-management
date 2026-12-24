@@ -2,8 +2,24 @@
    Sức khoẻ hạ tầng → Cấu hình (ICO v2 G9a): baseline ESXi / cluster / VM. Data: baseline (baseline/service.report —
    the same numbers as the Excel / PDF and Inbox). Rules and exceptions: admin (server-checked).
    ========================================================= */
-const cfgState = { rule: '', q: '', data: null };
+const cfgState = { rule: '', q: '', data: null, sel: new Set(), rulesOpen: false };
 const CFG_SCOPE = { host: 'Host', cluster: 'Cluster', vm: 'VM' };
+/* What to do per rule, in vSphere Client. Guidance only: ICO reads vCenter and changes nothing. */
+const CFG_FIX = {
+  esxi_ssh: 'Host → Configure → System → Services → SSH: Stop, rồi Edit startup policy chọn “Start and stop manually”. Mở tạm để hỗ trợ thì tắt lại sau khi xong.',
+  esxi_shell: 'Host → Configure → System → Services → ESXi Shell: Stop, rồi đặt startup policy “Start and stop manually”.',
+  lockdown: 'Host → Configure → System → Security Profile → Lockdown Mode → Edit, chọn Normal. Khai trước Exception Users cho tài khoản còn phải đăng nhập thẳng vào host.',
+  ntp: 'Host → Configure → System → Time Configuration: khai NTP server, đặt NTP Daemon “Start and stop with host” rồi Start.',
+  syslog: 'Host → Configure → System → Advanced System Settings → Syslog.global.logHost: nhập máy syslog tập trung (vd udp://log.congty.vn:514) và mở rule syslog ở Firewall của host.',
+  cluster_ha: 'Cluster → Configure → Services → vSphere Availability → Edit: bật vSphere HA; ở Admission Control chọn một cách giữ chỗ dự phòng, không để Disabled.',
+  cluster_drs: 'Cluster → Configure → Services → vSphere DRS → Edit: bật DRS. Mức “Partially automated” là đủ.',
+  build_drift: 'Cluster → Updates (vSphere Lifecycle Manager): đưa mọi host về cùng image / baseline, remediate từng host ở maintenance mode.',
+  vm_tools: 'VM → Summary → Upgrade VMware Tools (Windows có thể phải khởi động lại). Linux dùng open-vm-tools thì cập nhật bằng trình quản lý gói.',
+  vm_hw: 'Chụp snapshot, tắt VM, rồi Actions → Compatibility → Upgrade VM Compatibility. Phiên bản phần cứng đã nâng thì không hạ lại được.',
+  vm_iso: 'VM → Edit Settings → CD/DVD drive: bỏ Connected và Connect At Power On, hoặc chuyển sang Client Device.',
+  vm_policy: 'VM → Summary → Storage Policies → Check Compliance để xem đĩa nào lệch, rồi Reapply policy hoặc chuyển đĩa sang datastore đạt policy.',
+};
+const cfgFixHtml = (rule) => (CFG_FIX[rule] ? `<details class="cfg-fix"><summary>Cách sửa</summary><p>${esc(CFG_FIX[rule])}</p></details>` : '');
 
 async function renderConfigAuditView() {
   const mount = $('#configMount');
@@ -14,6 +30,7 @@ async function renderConfigAuditView() {
   if (p.has('q')) cfgState.q = p.get('q');
   mount.innerHTML = uiLoading();
   try {
+    cfgState.sel.clear();
     cfgState.data = await api.baseline.report();
     cfgRender(mount);
   } catch (err) { mount.innerHTML = uiError(err.message); }
@@ -30,11 +47,6 @@ function cfgEntity(f) {
   return `${name}${f.scope === 'vm' ? ` <span class="muted-sub mono sr-inline">${esc(f.ip || '—')}</span>` : ''}<span class="muted-sub">${esc(CFG_SCOPE[f.scope])} · ${esc(f.cluster || '—')} · ${esc(f.vcenterKey)}</span>`;
 }
 
-/* < 640 px the Đối tượng column scrolls out of view: repeat the object under the rule (CSS hides it on wide screens). */
-function cfgObjMobile(f) {
-  return `<span class="cfg-obj-m"><b>${esc(f.entity)}</b>${f.scope === 'vm' && f.ip ? ` · <span class="mono">${esc(f.ip)}</span>` : ''}</span>`;
-}
-
 /* Verdict: worst level of the open findings, the rule with the most findings, what to do first. */
 function cfgVerdict(d) {
   const s = d.summary, lv = uiLevelStatus(s.byLevel)?.cls || 'ok';
@@ -44,7 +56,8 @@ function cfgVerdict(d) {
   const by = {};
   d.findings.forEach(f => { by[f.label] = (by[f.label] || 0) + 1; });
   const [top, n] = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
-  return uiVerdict(lv, meta, `${fmtInt(s.findings)} lệch cấu hình so với baseline, ${fmtInt(s.byLevel[lv])} ở mức ${uiLevelWord(lv)}.`,
+  const worst = d.findings[0];      // the server sorts worst first
+  return uiVerdict(lv, meta, `${fmtInt(s.findings)} lệch cấu hình so với baseline, ${fmtInt(s.byLevel[lv])} ở mức ${uiLevelWord(lv)}; nặng nhất: ${worst.label} — ${worst.entity}.`,
     [`Nhiều nhất: ${top} (${fmtInt(n)} mục).`, `Xử lý mục ${uiLevelWord(lv)} trước: lọc theo quy tắc, sửa trên vCenter hoặc chấp nhận có hạn.`], 'Kết luận cấu hình');
 }
 
@@ -52,38 +65,55 @@ function cfgRender(mount) {
   const d = cfgState.data, s = d.summary, admin = uiIsAdmin();
   const rows = d.findings.filter(cfgMatch);
   const exc = d.excepted.filter(cfgMatch);
-  const findRows = rows.slice(0, 500).map(f => `<tr><td>${uiLevelPill(f.level)}<span class="muted-sub mono">${esc(f.code)}</span></td>
-      <td>${esc(f.label)}${cfgObjMobile(f)}</td><td>${cfgEntity(f)}</td><td>${esc(f.detail)}</td>
-      <td>${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-cfg-exc="${esc(f.code)}">Chấp nhận có hạn</button>` : ''}</td></tr>`).join('');
-  const excRows = exc.map(f => `<tr><td>${uiTag('ngoại lệ')}<span class="muted-sub mono">${esc(f.code)}</span></td><td>${esc(f.label)}${cfgObjMobile(f)}</td><td>${cfgEntity(f)}</td>
-      <td>${esc(f.exception.reason)}<span class="muted-sub">đến ${esc(f.exception.until.split('-').reverse().join('/'))}</span></td>
-      <td>${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-cfg-unexc="${esc(f.exception.id)}">Bỏ ngoại lệ</button>` : ''}</td></tr>`).join('');
-  const ruleRows = d.rules.map(r => `<tr><td>${esc(r.label)}<span class="muted-sub">${esc(r.scopeLabel)}</span></td>
-      <td>${admin ? `<label class="finding-filter-item"><input type="checkbox" data-cfg-rule="${esc(r.rule)}" data-k="enabled"${r.enabled ? ' checked' : ''}><span>Bật</span></label>` : (r.enabled ? 'Bật' : 'Tắt')}</td>
-      <td>${admin ? `<select data-cfg-rule="${esc(r.rule)}" data-k="level" aria-label="Mức của ${esc(r.label)}">${['warn', 'bad', 'crit'].map(l => `<option value="${l}"${l === r.level ? ' selected' : ''}>${esc(UI_LEVELS[l][1])}</option>`).join('')}</select>` : uiLevelPill(r.level)}</td>
-      <td>${r.paramLabel ? (admin ? `<input data-cfg-rule="${esc(r.rule)}" data-k="param" value="${esc(r.param ?? '')}" inputmode="numeric" aria-label="${esc(r.paramLabel)}">` : esc(r.param)) : '—'}</td>
-      <td class="num">${uiNumber(r.checked)}</td><td class="num">${uiNumber(r.findings)}</td><td class="num">${uiNumber(r.excepted)}</td></tr>`).join('');
+  const findRows = rows.slice(0, 500).map(f => `<tr>${admin ? `<td class="cfg-pick"><input type="checkbox" data-cfg-sel="${esc(f.code)}"${cfgState.sel.has(f.code) ? ' checked' : ''} aria-label="Chọn ${esc(`${f.code} · ${f.entity}`)}"></td>` : ''}
+      <td data-label="Mức">${uiLevelPill(f.level)}<span class="muted-sub mono">${esc(f.code)}</span></td>
+      <td class="wrap" data-label="Quy tắc">${esc(f.label)}<span class="muted-sub">Hiện tại: ${esc(f.detail)}</span>${cfgFixHtml(f.rule)}</td><td class="wrap" data-label="Đối tượng">${cfgEntity(f)}</td>
+      ${admin ? `<td class="stack-actions"><button class="btn btn-ghost btn-sm" type="button" data-cfg-exc="${esc(f.code)}">Chấp nhận có hạn</button></td>` : ''}</tr>`).join('');
+  const excRows = exc.map(f => `<tr><td data-label="Mã">${uiTag('ngoại lệ')}<span class="muted-sub mono">${esc(f.code)}</span></td><td class="wrap" data-label="Quy tắc">${esc(f.label)}</td><td class="wrap" data-label="Đối tượng">${cfgEntity(f)}</td>
+      <td class="wrap" data-label="Lý do">${esc(f.exception.reason)}<span class="muted-sub">đến ${esc(f.exception.until.split('-').reverse().join('/'))}</span></td>
+      <td class="stack-actions">${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-cfg-unexc="${esc(f.exception.id)}">Bỏ ngoại lệ</button>` : ''}</td></tr>`).join('');
+  const ruleRows = d.rules.map(r => `<tr><td class="wrap">${esc(r.label)}<span class="muted-sub">${esc(r.scopeLabel)}</span>${cfgFixHtml(r.rule)}</td>
+      <td data-label="Bật">${admin ? `<label class="finding-filter-item"><input type="checkbox" data-cfg-rule="${esc(r.rule)}" data-k="enabled"${r.enabled ? ' checked' : ''}><span>Bật</span></label>` : (r.enabled ? 'Bật' : 'Tắt')}</td>
+      <td data-label="Mức">${admin ? `<select data-cfg-rule="${esc(r.rule)}" data-k="level" aria-label="Mức của ${esc(r.label)}">${['warn', 'bad', 'crit'].map(l => `<option value="${l}"${l === r.level ? ' selected' : ''}>${esc(UI_LEVELS[l][1])}</option>`).join('')}</select>` : uiLevelPill(r.level)}</td>
+      <td data-label="Tham số">${r.paramLabel ? (admin ? `<input data-cfg-rule="${esc(r.rule)}" data-k="param" value="${esc(r.param ?? '')}" inputmode="numeric" aria-label="${esc(r.paramLabel)}">` : esc(r.param)) : '—'}</td>
+      <td class="num" data-label="Đã kiểm">${uiNumber(r.checked)}</td><td class="num" data-label="Lệch">${uiNumber(r.findings)}</td><td class="num" data-label="Ngoại lệ">${uiNumber(r.excepted)}</td></tr>`).join('');
   mount.innerHTML = `${cfgVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lệch cấu hình</div>
       <p class="panel-sub">So cấu hình đọc từ vCenter (chỉ đọc) với baseline: SSH / ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO đang gắn, storage policy. Mục không đọc được không tính là lệch.</p>${d.spbmNote ? `<p class="panel-sub">${esc(d.spbmNote)}</p>` : ''}</div>
-      <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-cfg-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></div></div>
-      ${uiKpiStrip([{ label: 'Lệch', value: uiNumber(s.findings), tip: 'Số mục cấu hình khác baseline (SSH / Shell, lockdown, NTP, syslog, HA / DRS, build, VMware Tools, phiên bản phần cứng VM, ISO). Mục không đọc được không tính là lệch.', status: uiLevelStatus(s.byLevel) || { cls: 'ok', text: UI_LEVELS.ok[1] } },
-        { label: 'Cảnh báo', value: uiNumber(s.byLevel.bad + s.byLevel.crit) }, { label: 'Theo dõi', value: uiNumber(s.byLevel.warn) },
-        { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }, { label: 'Host · VM đã đọc', value: `${uiNumber(s.hosts)} · ${uiNumber(s.vms)}` }])}
+      <div class="panel-toolbar">${uiMoreMenu([{ attr: 'data-cfg-dl="pdf"', label: 'Báo cáo baseline (PDF)' }, { attr: 'data-cfg-dl="xlsx"', label: 'Báo cáo baseline (Excel)' },
+        rows.length && { attr: 'data-cfg-list', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}</div></div>
+      ${uiKpiStrip([{ label: 'Theo dõi', value: uiNumber(s.byLevel.warn) },
+        { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }])}
       <div class="form-grid-aligned"><label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${uiOption('', 'Mọi quy tắc', cfgState.rule)}${d.rules.map(r => uiOption(r.rule, r.label, cfgState.rule)).join('')}</select></label>
-        <label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label>
-</div>
-      <div class="panel-toolbar">${uiXlsxButton('data-cfg-list', rows.length)}</div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mức · mã</th><th>Quy tắc (yêu cầu)</th><th>Đối tượng</th><th>Hiện tại</th><th><span class="sr-only">Hành động</span></th></tr></thead>
-        <tbody>${findRows || uiNoMatchRow(5, d.findings.length, 'data-cfg-clear', 'lệch cấu hình', 'Không có lệch cấu hình.')}</tbody></table></div>
+        <label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label></div>
+      ${admin ? `<div class="dc-bulk" data-cfg-bulk role="status"></div>
+      ${rows.length ? '<label class="infra-check sel-all-ph"><input type="checkbox" data-cfg-all> Chọn mọi dòng đang hiện</label>' : ''}` : ''}
+      <div class="table-scroll"><table class="data-table table-stack table-stack-prose cfg-table"><thead><tr>${admin ? '<th class="cfg-pick"><input type="checkbox" data-cfg-all aria-label="Chọn mọi dòng đang hiện"></th>' : ''}<th>Mức · mã</th><th>Quy tắc (yêu cầu) · hiện tại</th><th>Đối tượng</th>${admin ? '<th><span class="sr-only">Hành động</span></th>' : ''}</tr></thead>
+        <tbody>${findRows || uiNoMatchRow(admin ? 5 : 3, d.findings.length, 'data-cfg-clear', 'lệch cấu hình', 'Không có lệch cấu hình.')}</tbody></table></div>
       ${rows.length > 500 ? `<p class="muted-sub">Hiện 500 / ${uiNumber(rows.length)} dòng — lọc thêm hoặc xuất Excel.</p>` : ''}</section>
     ${excRows ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lệch đã chấp nhận</div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Mã</th><th>Quy tắc</th><th>Đối tượng</th><th>Lý do</th><th><span class="sr-only">Hành động</span></th></tr></thead><tbody>${excRows}</tbody></table></div></section>` : ''}
+      <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Mã</th><th>Quy tắc</th><th>Đối tượng</th><th>Lý do</th><th><span class="sr-only">Hành động</span></th></tr></thead><tbody>${excRows}</tbody></table></div></section>` : ''}
     ${admin ? `<details class="panel"><summary class="panel-title">Quy tắc (quản trị)</summary>
       <p class="panel-sub">Đổi bật / tắt, mức hoặc tham số thì lưu ngay; Inbox cập nhật ở lần làm mới tiếp theo.</p>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Quy tắc</th><th>Bật</th><th>Mức</th><th>Tham số</th><th class="num">Đã kiểm</th><th class="num">Lệch</th><th class="num">Ngoại lệ</th></tr></thead>
-        <tbody>${ruleRows}</tbody></table></div></details>` : ''}`;
+      <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Quy tắc</th><th>Bật</th><th>Mức</th><th>Tham số</th><th class="num">Đã kiểm</th><th class="num">Lệch</th><th class="num">Ngoại lệ</th></tr></thead>
+        <tbody>${ruleRows}</tbody></table></div><p class="src-result" data-cfg-rulemsg role="status"></p></details>` : ''}`;
+  if (cfgState.rulesOpen) mount.querySelector('details.panel')?.setAttribute('open', '');
+  mount.querySelector('details.panel')?.addEventListener('toggle', (e) => { cfgState.rulesOpen = e.target.open; });
+  cfgBulkBar(mount);
+  uiPhoneRows(mount.querySelector('.cfg-table'), 10);
   refreshIcons();
+}
+
+/* The accept button of the ticked rows: one exception dialog, only for findings of one rule. */
+const cfgPicked = () => cfgState.data.findings.filter(f => cfgState.sel.has(f.code) && cfgMatch(f));
+function cfgBulkBar(mount) {
+  const bar = mount.querySelector('[data-cfg-bulk]');
+  if (!bar) return;
+  const list = cfgPicked(), one = new Set(list.map(f => f.rule)).size === 1;
+  bar.classList.toggle('active', !!list.length);
+  bar.innerHTML = !list.length ? '<span class="muted-sub">Đánh dấu nhiều dòng cùng một quy tắc để chấp nhận một lần.</span>'
+    : `<span><b>${fmtInt(list.length)}</b> lệch đã chọn</span>${one ? `<button class="btn btn-primary btn-sm" type="button" data-cfg-exc-sel>Chấp nhận ${fmtInt(list.length)} mục có hạn</button>`
+      : '<span class="muted-sub">Đang chọn nhiều quy tắc: chỉ chấp nhận một lần các mục cùng quy tắc.</span>'}
+      <button class="btn btn-ghost btn-sm" type="button" data-cfg-desel>Bỏ chọn</button>`;
 }
 
 function cfgExport(btn) {
@@ -100,29 +130,54 @@ async function cfgSaveRule(rule) {
   const val = (k) => { const el = document.querySelector(`[data-cfg-rule="${CSS.escape(rule)}"][data-k="${k}"]`); return el ? (el.type === 'checkbox' ? el.checked : el.value) : r[k]; };
   cfgState.data = await api.baseline.saveRule(rule, { body: { enabled: val('enabled'), level: val('level'), param: val('param') } });
   cfgRender($('#configMount'));
+  uiToast(`Đã lưu quy tắc ${r.label}.`);
 }
 
-function cfgException(code) {
-  const f = cfgState.data.findings.find(x => x.code === code);
+function cfgException(list) {
+  const f = list[0], many = list.length > 1;
   const d = new Date(); d.setMonth(d.getMonth() + 3);
-  const body = `<p>${esc(f.label)} — <b>${esc(f.entity)}</b> <span class="muted-sub mono">${esc(f.code)}</span></p>
-    <div class="form-grid-aligned"><label class="field"><span>Áp dụng cho</span><select id="cfgExcScope"><option value="${esc(f.scope)}">${esc(CFG_SCOPE[f.scope])} ${esc(f.entity)}</option>
-      ${f.scope !== 'cluster' && f.cluster ? `<option value="cluster">Cả cluster ${esc(f.cluster)}</option>` : ''}</select></label>
-      <label class="field"><span>Đến ngày</span><input data-date id="cfgExcUntil" value="${d.toISOString().slice(0, 10)}"></label></div>
-    <label class="field"><span>Lý do</span><input id="cfgExcReason" maxlength="500" placeholder="VD: vendor cần SSH để hỗ trợ, ticket #…"></label>`;
-  uiPanelDialog('Chấp nhận lệch có hạn', body, '<button class="btn btn-primary btn-sm" type="button" data-cfg-save-exc>Lưu ngoại lệ</button>');
-  $('#spDialogBody').onclick = async (e) => {
-    if (!e.target.closest('[data-cfg-save-exc]')) return;
-    if (!uiDatesValid($('#spDialogBody'))) return;
-    const scope = $('#cfgExcScope').value;
-    try {
-      cfgState.data = await api.baseline.addException({ body: {
-        rule: f.rule, scope, vcenterKey: f.vcenterKey, entity: scope === 'cluster' ? f.cluster : f.entity,
-        reason: $('#cfgExcReason').value, until: $('#cfgExcUntil').value } });
-      $('#spDialog').close();
+  const body = `<form id="cfgExcForm" novalidate>
+    <p>${esc(f.label)} — ${many ? `<b>${fmtInt(list.length)} đối tượng</b>: ${esc(list.slice(0, 5).map(x => x.entity).join(', '))}${list.length > 5 ? ` và ${fmtInt(list.length - 5)} nữa` : ''}` : `<b>${esc(f.entity)}</b> <span class="muted-sub mono">${esc(f.code)}</span>`}</p>
+    ${cfgFixHtml(f.rule)}
+    <div class="form-grid-aligned">${many ? '' : `<label class="field"><span>Áp dụng cho</span><select id="cfgExcScope"><option value="${esc(f.scope)}">${esc(CFG_SCOPE[f.scope])} ${esc(f.entity)}</option>
+      ${f.scope !== 'cluster' && f.cluster ? `<option value="cluster">Cả cluster ${esc(f.cluster)}</option>` : ''}</select></label>`}
+      <label class="field"><span>Đến ngày</span><input data-date id="cfgExcUntil" data-field="until" required value="${d.toISOString().slice(0, 10)}"></label></div>
+    <label class="field"><span>Lý do</span><input id="cfgExcReason" data-field="reason" maxlength="500" required placeholder="VD: vendor cần SSH để hỗ trợ, ticket #…"></label></form>`;
+  uiPanelDialog('Chấp nhận lệch có hạn', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+    <button class="btn btn-primary btn-sm" type="button" id="cfgExcSave">Lưu ngoại lệ</button>`);
+  const form = $('#cfgExcForm');
+  const save = async () => {
+    const why = $('#cfgExcReason');
+    why.setCustomValidity(why.value && !why.value.trim() ? 'Nhập lý do.' : '');
+    if (!uiFormValid(form) || !uiDatesValid(form)) return;
+    $('#cfgExcSave').disabled = true;
+    const scope = many ? null : $('#cfgExcScope').value, made = [];
+    let failed = 0, error = null;
+    for (const x of list) {      // one call per finding: the API adds one exception at a time
+      const sc = scope || x.scope;
+      try {
+        cfgState.data = await api.baseline.addException({ body: { rule: x.rule, scope: sc, vcenterKey: x.vcenterKey, entity: sc === 'cluster' ? x.cluster : x.entity,
+          reason: why.value.trim(), until: $('#cfgExcUntil').value } });
+        const hit = cfgState.data.excepted.find(e => e.code === x.code);
+        if (hit) made.push(hit.exception.id);
+      } catch (err) { failed++; error = err; }
+    }
+    if (!made.length && error) {
+      $('#cfgExcSave').disabled = false;
+      if (!uiFieldError(form, error)) uiSetStatus($('#spDialogMsg'), error.message, 'error');
+      return;
+    }
+    $('#spDialog').close();
+    cfgState.sel.clear();
+    cfgRender($('#configMount'));
+    uiToast(`Đã chấp nhận ${many ? `${fmtInt(made.length)} lệch “${f.label}”` : `lệch ${f.code} của ${f.entity}`}${failed ? `, ${fmtInt(failed)} mục lỗi: ${error.message}` : ''}.`, { undo: async () => {
+      for (const id of made) cfgState.data = await api.baseline.deleteException(id);
       cfgRender($('#configMount'));
-    } catch (err) { $('#spDialogMsg').textContent = err.message; }
+    } });
   };
+  $('#cfgExcSave').onclick = save;
+  form.onsubmit = (e) => { e.preventDefault(); save(); };
+  form.onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); save(); } };
 }
 
 function cfgBind(mount) {
@@ -136,10 +191,19 @@ function cfgBind(mount) {
     const f = e.target.closest('[data-cfg-filter="rule"]');
     if (f) { cfgState.rule = f.value; uiSetHashParams({ rule: cfgState.rule }); cfgRender(mount); return; }
     const r = e.target.closest('[data-cfg-rule]');
-    if (r) { try { await cfgSaveRule(r.dataset.cfgRule); } catch (err) { uiAlert(err.message); } }
+    if (r) { try { await cfgSaveRule(r.dataset.cfgRule); } catch (err) { uiSetStatus(mount.querySelector('[data-cfg-rulemsg]'), err.message, 'error'); } return; }
+    const one = e.target.closest('[data-cfg-sel]');
+    if (one) { if (one.checked) cfgState.sel.add(one.dataset.cfgSel); else cfgState.sel.delete(one.dataset.cfgSel); cfgBulkBar(mount); return; }
+    const all = e.target.closest('[data-cfg-all]');
+    if (all) {
+      mount.querySelectorAll('[data-cfg-sel]').forEach(c => { c.checked = all.checked; if (all.checked) cfgState.sel.add(c.dataset.cfgSel); else cfgState.sel.delete(c.dataset.cfgSel); });
+      cfgBulkBar(mount);
+    }
   });
   mount.addEventListener('click', async (e) => {
     if (e.target.closest('[data-cfg-clear]')) { cfgState.q = cfgState.rule = ''; uiSetHashParams({ q: '', rule: '' }); cfgRender(mount); return; }
+    if (e.target.closest('[data-cfg-exc-sel]')) { cfgException(cfgPicked()); return; }
+    if (e.target.closest('[data-cfg-desel]')) { cfgState.sel.clear(); cfgRender(mount); return; }
     const lst = e.target.closest('[data-cfg-list]');
     if (lst) { cfgExport(lst); return; }
     const dl = e.target.closest('[data-cfg-dl]');
@@ -147,10 +211,11 @@ function cfgBind(mount) {
     const x = e.target.closest('[data-cfg-exc]');
     const u = e.target.closest('[data-cfg-unexc]');
     try {
-      if (x) cfgException(x.dataset.cfgExc);
+      if (x) cfgException(cfgState.data.findings.filter(f => f.code === x.dataset.cfgExc));
       if (u && await uiConfirm('Bỏ ngoại lệ này? Lệch sẽ hiện lại trong danh sách và Inbox.', { okLabel: 'Bỏ ngoại lệ' })) {
         cfgState.data = await api.baseline.deleteException(u.dataset.cfgUnexc);
         cfgRender(mount);
+        uiToast('Đã bỏ ngoại lệ, lệch hiện lại trong danh sách.');
       }
     } catch (err) { uiAlert(err.message); }
   });
