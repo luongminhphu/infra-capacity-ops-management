@@ -659,7 +659,7 @@ async function renderMonthlySettings() {
         ['mrWkOn', 'Bản tin vận hành tuần', '', c.weeklyEnabled], ['mrWkDry', 'Bản tin tuần: chạy thử', 'Chỉ lập danh sách, không gửi.', c.weeklyDryRun]].map(([id, name, desc, on]) => `<div class="feature-row">
         <div><div class="feature-name" id="${id}Lbl">${name}</div>${desc ? `<div class="feature-desc">${desc}</div>` : ''}</div>
         <label class="switch"><input type="checkbox" role="switch" id="${id}" aria-labelledby="${id}Lbl"${on ? ' checked' : ''}><span class="slider"></span></label></div>`).join('')}</div>
-      <label class="field"><span>Người nhận</span><input id="mrTo" value="${esc(c.recipients)}" placeholder="lanh-dao@congty.vn, ha-tang@congty.vn"><small class="muted-sub field-help">Nhiều địa chỉ cách nhau dấu phẩy.</small></label>
+      <label class="field"><span>Người nhận</span><input id="mrTo" type="email" multiple value="${esc(c.recipients)}" placeholder="lanh-dao@congty.vn, ha-tang@congty.vn"><small class="muted-sub field-help">Nhiều địa chỉ cách nhau dấu phẩy.</small></label>
       <label class="field"><span>Ngày nghỉ lễ</span><textarea id="mrHol" rows="3" placeholder="01/01/2027&#10;08/02/2027">${esc(c.holidays.map(d => d.split('-').reverse().join('/')).join('\n'))}</textarea>
         <small class="muted-sub">Mỗi dòng một ngày, dd/mm/yyyy. Nhập lại mỗi năm; báo cáo gửi vào ngày làm việc đầu tiên không trùng ngày lễ.</small></label>
       ${setSaveBar('mrSave', 'Lưu', 'mrMsg', `<button class="btn btn-secondary btn-sm" type="button" id="mrWkView">Xem trước bản tin tuần</button>
@@ -673,6 +673,9 @@ async function renderMonthlySettings() {
         <tbody>${wkRows || uiEmptyRow(5, 'Chưa có bản tin tuần nào.')}</tbody></table></div>`;
     if (note) uiSetStatus($('#mrMsg'), note[0], note[1]);
     $('#mrSave').onclick = async () => {
+      const bad = $('#mrHol').value.split('\n').map(x => x.trim()).find(x => x && !/^(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2})$/.test(x));
+      $('#mrHol').setCustomValidity(bad ? `Không đọc được ngày “${bad}”: nhập dd/mm/yyyy, mỗi dòng một ngày.` : '');
+      if (!uiFormValid(mount)) return;
       try {
         const out = await api.monthlyReport.putSettings({ body: { enabled: $('#mrOn').checked, dryRun: $('#mrDry').checked, recipients: $('#mrTo').value, holidays: $('#mrHol').value.replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g, (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`), weeklyEnabled: $('#mrWkOn').checked, weeklyDryRun: $('#mrWkDry').checked } });
         draw(out, ['Đã lưu.', 'ok']);

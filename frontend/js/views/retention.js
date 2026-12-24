@@ -28,28 +28,38 @@ function retRowHtml(it) {
     <td class="num" data-label="Sẽ xoá ở lần dọn tới" data-ret-will>${it.disabled ? retOff(it) : retWill(it, it.willDelete)}</td><td data-label="Dọn gần nhất">${last}</td></tr>`;
 }
 
+/* Two blocks, each with its own Lưu: saving one keeps what is typed in the other. */
 function retRender() {
-  const mount = $('#retentionMount'), d = retState.data;
+  $('#retentionMount').innerHTML = `<p class="muted-sub">Quá hạn thì ICO tự xoá, mỗi ngày một lần. Biến môi trường (SNAPSHOT_RETENTION_MONTHS …) chỉ là giá trị mặc định; giá trị đặt ở đây thắng.
+      Dữ liệu đã xoá không khôi phục được. Tổng dung lượng cơ sở dữ liệu: <b>${uiBytes(retState.data.databaseBytes)}</b>.</p>
+    <div id="retAlerts"></div><div id="retTables" data-guard></div>`;
+  retRenderAlerts();
+  retRenderTables();
+}
+
+function retRenderAlerts() {
+  if (retState.chart) { retState.chart.destroy(); retState.chart = null; }
+  $('#retAlerts').innerHTML = retAlertsHtml(retState.alerts);
+  retDrawChart(retState.alerts);
+  const form = $('#retAlertForm');
+  if (form) { form.oninput = () => { $('#retAlertSave').disabled = !retAlertDirty().length; }; $('#retAlertSave').onclick = retAlertSave; }
+}
+
+function retRenderTables() {
+  const mount = $('#retTables'), d = retState.data;
   const groups = d.groups.map(g => `<div class="sp-h">${esc(g)}</div>
       <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="${esc(g)}"><table class="data-table ret-table table-stack">
         <colgroup><col class="ret-c-name"><col><col><col><col class="ret-c-keep"><col><col></colgroup>
         <thead><tr><th>Loại dữ liệu</th><th class="num">Số dòng</th><th class="num">Dung lượng</th><th>Cũ nhất</th><th class="num ret-h-keep">Giữ</th><th class="num">Sẽ xoá ở lần dọn tới</th><th>Dọn gần nhất</th></tr></thead>
         <tbody>${d.items.filter(i => i.group === g).map(retRowHtml).join('')}</tbody></table></div>`).join('');
-  if (retState.chart) { retState.chart.destroy(); retState.chart = null; }
-  mount.innerHTML = `<p class="muted-sub">Quá hạn thì ICO tự xoá, mỗi ngày một lần. Biến môi trường (SNAPSHOT_RETENTION_MONTHS …) chỉ là giá trị mặc định; giá trị đặt ở đây thắng.
-      Dữ liệu đã xoá không khôi phục được. Tổng dung lượng cơ sở dữ liệu: <b>${uiBytes(d.databaseBytes)}</b>.</p>
-    ${retAlertsHtml(retState.alerts)}
-    <div id="retTables" data-guard>${groups}
+  mount.innerHTML = `${groups}
       <div class="sp-inline set-save"><button class="btn btn-secondary btn-sm" type="button" id="retRun"><i data-lucide="trash-2"></i>Dọn ngay</button>
         <span class="src-spacer"></span><span class="src-result" id="retMsg" role="status"></span>
-        <button class="btn btn-primary btn-sm" type="button" id="retSave" disabled>Lưu thay đổi</button></div></div>`;
+        <button class="btn btn-primary btn-sm" type="button" id="retSave" disabled>Lưu thay đổi</button></div>`;
   refreshIcons();
   mount.oninput = (e) => { if (e.target.matches('[data-ret-input]')) retChanged(e.target); };
   $('#retSave').onclick = retSave;
   $('#retRun').onclick = retRun;
-  retDrawChart(retState.alerts);
-  const form = $('#retAlertForm');
-  if (form) { form.oninput = () => { $('#retAlertSave').disabled = !retAlertDirty().length; }; $('#retAlertSave').onclick = retAlertSave; }
 }
 
 /* ---------- Cảnh báo dung lượng CSDL (db_health.py): numbers measured once a day, thresholds editable ---------- */
@@ -106,13 +116,13 @@ function retDrawChart(a) {
 const retAlertDirty = () => $$('[data-al]').filter(i => (i.value === '' ? null : Number(i.value)) !== retState.alerts.settings[i.dataset.al]);
 
 async function retAlertSave() {
-  if (retDirty().length && !await uiConfirmDiscard()) return;      // the table above is drawn again too
+  if (!uiFormValid($('#retAlerts'))) return;
   const body = {};
   retAlertDirty().forEach(i => { body[i.dataset.al] = i.value === '' ? null : Number(i.value); });
   try {
     await api.retention.updateAlerts({ body });
     retState.alerts = await api.retention.getAlerts();   // only the alerts block changed: skip the retention scans
-    retRender();
+    retRenderAlerts();
     uiSetStatus('#retAlertMsg', 'Đã lưu ngưỡng.', 'ok');
   } catch (err) { uiSetStatus('#retAlertMsg', err.message, 'error'); }
 }
@@ -148,7 +158,8 @@ async function retSave() {
       if (err.status !== 409 || !await uiConfirm(`${err.message} Không khôi phục được.`, { okLabel: 'Xoá và lưu' })) throw err;
       await send(true);
     }
-    await renderRetentionSettings();
+    retState.data = await api.retention.getRetention();
+    retRenderTables();
     uiSetStatus(msg, 'Đã lưu. Lần dọn tới áp dụng giá trị mới.', 'ok');
   } catch (err) { uiSetStatus(msg, err.message, 'error'); }
 }

@@ -845,6 +845,8 @@ function bindTopBarInteractions() {
   const saveThr = $('#btnSaveThresholds');
   if (saveThr) saveThr.addEventListener('click', handleSaveThresholds);
   Object.keys(THRESHOLD_LIMITS).forEach(id => $(`#${id}`).addEventListener('change', handleThresholdInput));
+  // a corrected box drops its message while typing, not on leaving it: "Lưu ngưỡng" must not move under the click
+  $('#thresholdFields')?.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid') === 'true') handleThresholdInput(); });
   bindPdfFindingFilterDropdown();
   bindPdfScopeFilterDropdown();
   bindLogoUploadDropdown();

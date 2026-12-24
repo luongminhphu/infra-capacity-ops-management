@@ -110,10 +110,16 @@ async function loadLoginLogoSettings(isAdmin) {
     } catch (err) { status.textContent = err.message; }
   });
   $('#btnRemoveLoginLogo').addEventListener('click', async () => {
+    const was = $('#loginLogoImg').getAttribute('src');
     try {
       await api.appConfig.deleteLoginLogo();
       showLoginLogoPreview(null);
       status.textContent = 'Đã xoá logo — màn hình đăng nhập dùng biểu tượng mặc định.';
+      uiToast('Đã xoá logo màn hình đăng nhập', was ? { undo: async () => {
+        await api.appConfig.uploadLoginLogo({ body: { data_url: was, filename: 'logo' } });
+        showLoginLogoPreview(was);
+        status.textContent = 'Đã trả lại logo màn hình đăng nhập.';
+      } } : {});
     } catch (err) { status.textContent = err.message; }
   });
 }
@@ -172,6 +178,7 @@ function mcpFillConfig(info) {
 }
 
 async function mcpSaveConfig() {
+  if (!uiFormValid($('#mcpConfigForm'))) return;
   const form = { enabled: $('#mcpCfgEnabled').checked, maskHosts: $('#mcpCfgMask').checked, infraTools: $('#mcpCfgInfra').checked,
     tokenMaxDays: $('#mcpCfgDays').value.trim(), ratePerMinute: $('#mcpCfgRate').value.trim(), allowedOrigins: $('#mcpCfgOrigins').value };
   // Only what the admin changed: an untouched field keeps following the ConfigMap.

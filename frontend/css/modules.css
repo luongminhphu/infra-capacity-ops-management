@@ -2525,3 +2525,13 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 .qt-up .field{flex:1 1 16rem;min-width:0;}
 .qt-up>.btn{margin-top:calc(var(--space-5) + var(--space-1));}
 .sp-inline.qt-up .field input:not([type=checkbox]):not([type=radio]){flex:none;}
+
+/* UI9-R3 P9 */
+.rpt-err{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-2);}
+/* aligned grid: the error takes the helper's row instead of printing over it */
+.form-grid-aligned .field:has(>.field-error:not([hidden]))>.field-help{display:none;}
+/* boxes without a label in one line: the red frame and the summary above say it, a line per box would break the row */
+.sp-add-row>.field-error{display:none;}
+/* "Chọn nhiều" stays where it was pressed when its companions appear. */
+.rpt-batch{margin-left:auto;justify-content:flex-end;}
+.rpt-batch>[data-rpt-batch="toggle"]{order:1;}

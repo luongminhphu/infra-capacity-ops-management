@@ -63,6 +63,7 @@ function checkThresholds() {
     return msg;
   }).filter(Boolean);
 }
+const sumThresholds = () => uiFormSum($('#thresholdFields'));
 const thresholdSummary = () => `CPU ${uiNumber(appState.policy.cpuOvercommitMax, 2)} · HT ${uiNumber(appState.policy.htFactor, 2)} · RAM ${
   uiNumber(appState.policy.ramOvercommitMax, 2)} · VM idle ${uiNumber(appState.policy.idleDays)} ngày`;
 const THRESHOLD_POLICY = { idleThresholdInput: 'idleDays', cpuOvercommitInput: 'cpuOvercommitMax',
@@ -74,7 +75,9 @@ const thresholdsDirty = () => Object.entries(THRESHOLD_POLICY).some(([id, key]) 
 
 /* A field changed: check it and say it is not saved yet. */
 function handleThresholdInput() {
-  if (checkThresholds().length) { setThresholdStatus('Chưa lưu: sửa ô báo đỏ ở trên.', 'error'); return; }
+  const bad = checkThresholds();
+  sumThresholds();
+  if (bad.length) { setThresholdStatus('Chưa lưu: sửa ô báo đỏ ở trên.', 'error'); return; }
   setThresholdStatus(thresholdsDirty() ? 'Chưa lưu: số mới chỉ dùng sau khi bấm “Lưu ngưỡng”.' : '', null);
 }
 
@@ -83,6 +86,7 @@ async function handleResetThresholds() {
   try { const saved = await api.settings.getCurrentThresholds(); if (saved) applyPolicy(saved); }
   catch (err) { setThresholdStatus(`Chưa đọc được ngưỡng đã lưu: ${err.message}`, 'error'); return; }
   checkThresholds();
+  sumThresholds();
   refreshAll();
   setThresholdStatus(`Đang dùng ngưỡng đã lưu: ${thresholdSummary()}.`, 'ok');
 }
@@ -92,17 +96,22 @@ uiRegisterUnsaved(thresholdsDirty, () => {
   if (!thresholdsDirty()) return;
   Object.entries(THRESHOLD_POLICY).forEach(([id, key]) => { $(`#${id}`).value = String(appState.policy[key]).replace('.', ','); });
   checkThresholds();
+  sumThresholds();
   setThresholdStatus('', null);
 });
 
 async function handleSaveThresholds(e) {
   const btn = e.currentTarget;
   const bad = checkThresholds();
-  if (bad.length) { setThresholdStatus('Chưa lưu: sửa ô báo đỏ ở trên.', 'error'); return; }
+  sumThresholds();
+  if (bad.length) { setThresholdStatus('Chưa lưu: sửa ô báo đỏ ở trên.', 'error'); $('#thresholdFields [aria-invalid="true"]').focus(); return; }
+  if (!thresholdsDirty()) { setThresholdStatus(`Không có thay đổi để lưu: ${thresholdSummary()}.`, 'ok'); return; }
   const next = Object.fromEntries(Object.entries(THRESHOLD_POLICY).map(([id, key]) => [key, decimalNum($(`#${id}`).value)]));
-  const text = `CPU ${uiNumber(next.cpuOvercommitMax, 2)} · HT ${uiNumber(next.htFactor, 2)} · RAM ${uiNumber(next.ramOvercommitMax, 2)} · VM idle ${uiNumber(next.idleDays)} ngày`;
+  const text = [['cpuOvercommitMax', 'CPU'], ['htFactor', 'HT'], ['ramOvercommitMax', 'RAM'], ['idleDays', 'VM idle (ngày)']]
+    .filter(([k]) => next[k] !== Number(appState.policy[k]))
+    .map(([k, label]) => `${label} ${uiNumber(appState.policy[k], 2)} → ${uiNumber(next[k], 2)}`).join(' · ');
   // system-wide: every dashboard, alert and PDF moves with it
-  if (!await uiConfirm(`Đổi ngưỡng cho toàn hệ thống thành ${text}? Mọi trang, cảnh báo và báo cáo PDF sẽ dùng ngưỡng mới.`,
+  if (!await uiConfirm(`Đổi ngưỡng cho toàn hệ thống: ${text}? Mọi trang, cảnh báo và báo cáo PDF sẽ dùng ngưỡng mới.`,
     { okLabel: 'Lưu cho toàn hệ thống', danger: false })) return;
   btn.disabled = true;
   setThresholdStatus('Đang lưu...', null);
@@ -180,11 +189,17 @@ async function handleLogoFileSelected(e) {
 }
 
 async function handleRemoveLogo() {
-  setLogoStatus('Đang xóa logo...', null);
+  const was = $('#logoUploadImg').getAttribute('src');
+  setLogoStatus('Đang xoá logo...', null);
   try {
     await api.settings.deleteLogo();
     renderLogoPreview(null);
-    setLogoStatus('Đã xóa logo công ty.', 'ok');
+    setLogoStatus('Đã xoá logo công ty.', 'ok');
+    uiToast('Đã xoá logo báo cáo PDF', was ? { undo: async () => {
+      await api.settings.uploadLogo({ body: { data_url: was, filename: 'logo' } });
+      renderLogoPreview(was);
+      setLogoStatus('Đã trả lại logo công ty.', 'ok');
+    } } : {});
   } catch (err) {
     setLogoStatus(`Xoá logo thất bại: ${err.message}`, 'error');
   }

@@ -2050,6 +2050,21 @@ function uiFieldError(/** @type {Element} */ form, /** @type {{ field?: string, 
   el.focus();
   return true;
 }
+/* Takes one box's mark and message away (out of view, or its dialog closed): nobody can fix it where it is. */
+function uiFieldUnmark(/** @type {HTMLInputElement} */ el) {
+  if (el.hasAttribute('data-srv-err')) { el.setCustomValidity(''); el.removeAttribute('data-srv-err'); }
+  el.removeAttribute('aria-invalid');
+  el.closest('.date-field')?.querySelector('.field-error')?.setAttribute('hidden', '');
+  if (!el.id) return;
+  (el.closest('.field') || el.parentElement)?.querySelector(`[id="${el.id}-err"]`)?.remove();
+  const ids = (el.getAttribute('aria-describedby') || '').split(' ').filter(x => x && x !== `${el.id}-err`);
+  if (ids.length) el.setAttribute('aria-describedby', ids.join(' ')); else el.removeAttribute('aria-describedby');
+}
+document.addEventListener('close', (e) => {      // a dialog that stays in the page would reopen under the last visit's errors
+  const d = /** @type {Element} */ (e.target);
+  d.querySelectorAll('[aria-invalid="true"]').forEach(uiFieldUnmark);
+  d.querySelector('.form-errors')?.remove();
+}, true);
 function uiFormValid(/** @type {Element} */ root) {
   root.querySelectorAll('[data-srv-err]').forEach(b => { /** @type {HTMLInputElement} */ (b).setCustomValidity(''); b.removeAttribute('data-srv-err'); });   // the server judges again
   const NON_BOX = `${UI_NON_FIELD}, [type="hidden"], [data-date-on]`;
@@ -2057,10 +2072,16 @@ function uiFormValid(/** @type {Element} */ root) {
     .filter(e => !e.matches(NON_BOX) && !e.closest('.hidden, [hidden]')));      // a box out of view cannot be fixed by the user: the server judges it
   if (!root.hasAttribute('data-fv')) {
     root.setAttribute('data-fv', '');
-    root.addEventListener('focusout', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.matches('input, select, textarea') && !t.matches(NON_BOX)) { uiFieldCheck(t); if (root.querySelector('.form-errors')) uiFormSum(root); } });
+    root.addEventListener('focusout', (e) => { const t = /** @type {HTMLInputElement} */ (e.target), to = /** @type {Element|null} */ (/** @type {FocusEvent} */ (e).relatedTarget);
+      // a new message on the way to a button would move the button from under the pointer: the button checks by itself
+      if (to?.matches('button') && t.getAttribute?.('aria-invalid') !== 'true') return;
+      if (t.matches('input, select, textarea') && !t.matches(NON_BOX)) { uiFieldCheck(t); if (root.querySelector('.form-errors')) uiFormSum(root); } });
+    // capture: before the box's own live rule, which puts its message back when still wrong
+    root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true' && t.validity?.customError && !t.hasAttribute('data-srv-err')) t.setCustomValidity(''); }, true);
     root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true') { uiFieldCheck(t); uiFormSum(root); } });
   }
-  const bad = boxes().filter(uiFieldCheck);
+  const seen = boxes(), bad = seen.filter(uiFieldCheck);
+  root.querySelectorAll('[aria-invalid="true"]').forEach(b => { if (!seen.includes(/** @type {HTMLInputElement} */ (b))) uiFieldUnmark(/** @type {HTMLInputElement} */ (b)); });
   if (bad[0]) { bad[0].closest('details:not([open])')?.setAttribute('open', ''); bad[0].focus(); }
   uiFormSum(root);
   return !bad.length;
