@@ -1,5 +1,6 @@
 """Contention — storage (latest state + metrics history) and the one report every consumer reads (page, cards, Inbox)."""
 import datetime as dt
+import json
 from typing import Any, Dict, Optional
 
 from sqlalchemy import func
@@ -14,7 +15,8 @@ from . import rules as R
 from .models import ContentionState
 
 METRICS = (("readyPct", "ready_pct"), ("costopPct", "costop_pct"), ("balloonMB", "balloon_mb"), ("swappedMB", "swapped_mb"),
-           ("latencyMs", "latency_ms"))
+           ("latencyMs", "latency_ms"), ("limitedPct", "limited_pct"), ("activeMB", "active_mb"), ("dropPct", "drop_pct"),
+           ("cpuPct", "cpu_pct"))
 RECORDED = {"vm": ("readyPct", "costopPct", "latencyMs"), "host": ("latencyMs", "balloonMB")}   # history (charts); balloon / swap
 # of VMs are judged on the consecutive-sync counters, which keeps the volume at 3 points per VM and sync
 
@@ -26,17 +28,22 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
         return 0
     perf = (extras or {}).get("perf") or {}
     now = now or dt.datetime.utcnow()
-    prev = {(k, n): (b, s) for k, n, b, s in db.query(ContentionState.kind, ContentionState.name, ContentionState.balloon_polls,
-                                                        ContentionState.swap_polls).filter(ContentionState.vcenter_key == vcenter_key)}
+    prev = {(s.kind, s.name): {**_row(s), "hotSince": s.hot_since}
+            for s in db.query(ContentionState).filter(ContentionState.vcenter_key == vcenter_key)}
     db.query(ContentionState).filter(ContentionState.vcenter_key == vcenter_key).delete(synchronize_session=False)
     rows, points = [], {"vm": [], "host": []}
     for kind, items, name_key in (("vm", perf.get("vms") or [], "vm"), ("host", perf.get("hosts") or [], "host")):
         for it in items:
             name = str(it[name_key])[:255]
-            b0, s0 = prev.get((kind, name), (0, 0))
+            was = prev.get((kind, name), it)          # a demo row brings its own past to the first sync
             row = {"vcenter_key": vcenter_key, "kind": kind, "name": name, "cluster": it.get("cluster"), "host": it.get("host"),
-                   "vcpu": it.get("vcpu"), "captured_at": now,
-                   "balloon_polls": b0 + 1 if (it.get("balloonMB") or 0) > 0 else 0, "swap_polls": s0 + 1 if (it.get("swappedMB") or 0) > 0 else 0}
+                   "vcpu": it.get("vcpu"), "captured_at": now, "luns": json.dumps(it["luns"]) if it.get("luns") else None}
+            polls = {"balloonPolls": (it.get("balloonMB") or 0) > 0, "swapPolls": (it.get("swappedMB") or 0) > 0,
+                     "dropPolls": (it.get("dropPct") or 0) >= R.DROP}
+            polls = {k: (was.get(k) or 0) + 1 if on else 0 for k, on in polls.items()}
+            row.update(balloon_polls=polls["balloonPolls"], swap_polls=polls["swapPolls"], drop_polls=polls["dropPolls"], hot_since=None)
+            if R.assess({**it, **polls})[0] != "ok":
+                row["hot_since"] = now if was.get("level") == "ok" else was.get("hotSince")
             for key, col in METRICS:
                 row[col] = it.get(key)
                 if key in RECORDED[kind] and it.get(key) is not None:
@@ -52,7 +59,8 @@ def store(db: Session, vcenter_key: str, extras: Dict[str, Any], now: Optional[d
 
 def _row(s: ContentionState) -> Dict[str, Any]:
     r = {"kind": s.kind, "name": s.name, "vcenterKey": s.vcenter_key, "cluster": s.cluster, "host": s.host, "vcpu": s.vcpu,
-         "balloonPolls": s.balloon_polls, "swapPolls": s.swap_polls, **{k: getattr(s, c) for k, c in METRICS}}
+         "balloonPolls": s.balloon_polls, "swapPolls": s.swap_polls, "dropPolls": s.drop_polls or 0, "hotSince": iso_z(s.hot_since),
+         **{k: getattr(s, c) for k, c in METRICS}}
     r["level"], r["reasons"] = R.assess(r)
     return r
 

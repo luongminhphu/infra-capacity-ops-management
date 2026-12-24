@@ -245,6 +245,7 @@
     'report': _apiFn('GET', '/contention', [], 'contention.report'),
     'heatmap': _apiFn('GET', '/contention/heatmap', [], 'contention.heatmap'),
     'history': _apiFn('GET', '/contention/history', [], 'contention.history'),
+    'summary': _apiFn('GET', '/contention/summary', [], 'contention.summary'),
   };
 
   api.correlation = {

@@ -44,14 +44,19 @@ def rightsize_ram(ram_gb: float, peak_pct: float) -> int:
     return min(ram, max(RAM_FLOOR_GB, math.ceil(ram_gb * peak_pct / RAM_TARGET_PCT), math.ceil(ram_gb / 2)))
 
 
-def ram_candidate(v: Dict[str, Any], mem: Optional[Dict[str, Any]]) -> Optional[int]:
-    """RAM after the cut, or None when D-GD6 says no (VM off, no trusted single host, short trend, total mismatch, small cut)."""
+def trusted_mem(v: Dict[str, Any], mem: Optional[Dict[str, Any]]) -> bool:
+    """The Zabbix memory figures describe this VM (D-GD6): it is on, one trusted host, ≥ 28 days of trend, same total RAM."""
     ram = float(v.get("ramGB") or 0)
     if not v.get("isPoweredOn") or not mem or ram <= 0 or mem.get("peakPct") is None or (mem.get("trendDays") or 0) < RAM_MIN_DAYS:
+        return False
+    return bool(mem.get("totalGB")) and abs(mem["totalGB"] - ram) <= ram * RAM_TOTAL_TOLERANCE
+
+
+def ram_candidate(v: Dict[str, Any], mem: Optional[Dict[str, Any]]) -> Optional[int]:
+    """RAM after the cut, or None when D-GD6 says no (VM off, no trusted single host, short trend, total mismatch, small cut)."""
+    if not trusted_mem(v, mem):
         return None
-    total = mem.get("totalGB")
-    if not total or abs(total - ram) > ram * RAM_TOTAL_TOLERANCE:
-        return None
+    ram = float(v["ramGB"])
     after = rightsize_ram(ram, float(mem["peakPct"]))
     return after if ram - after >= RAM_MIN_CUT_GB else None
 
@@ -68,6 +73,15 @@ def pick(findings: List[Dict[str, Any]]) -> List[Any]:
             seen.add(key)
             out.append((kind, f, f.get("vcpuAfter")))
     return out
+
+
+def rightsizing(findings: List[Dict[str, Any]], vms: Dict[Any, Dict[str, Any]], mem: Dict[Any, Any]) -> Any:
+    """(pick(findings), {VM key: RAM after the cut}); a VM reclaimed whole is not also listed for RAM. Keys = (vCenter, VM name).
+    The one source of every cut proposal: Dọn rác hệ thống and Hiệu suất VM."""
+    picked = pick(findings)
+    whole = {(f.get("vcenterKey") or "", f.get("entity")) for kind, f, _ in picked if kind != "rightsize"}
+    ram = {k: ram_candidate(vms[k], m) for k, m in mem.items() if k in vms and k not in whole}
+    return picked, {k: after for k, after in ram.items() if after is not None}
 
 
 def empty_datastores(states: List[Any]) -> List[Dict[str, Any]]:
@@ -137,8 +151,11 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     policy = data_access.get_effective_policy(db, get_settings())
     findings = capacity.build_compliance_findings(hosts, vms, policy)
     raw = {(x.get("vcenterKey") or "", x.get("vm")): x for x in vms}
+    from ..monitoring.service import vm_metrics
+    mem = {k: m["memory"] for k, m in vm_metrics(db).items()}
+    picked, ram_after = rightsizing(findings, raw, mem)
     rows: List[Dict[str, Any]] = []
-    for kind, f, after in pick(findings):
+    for kind, f, after in picked:
         v = cost.get((f.get("vcenterKey") or "", f.get("entity")))
         if v is None:                                        # owner filter: VMs outside the scope are not in showback
             continue
@@ -151,20 +168,17 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
                      "vcenterKey": v.get("vcenterKey"), "system": v.get("system"), "reason": f.get("metric"),
                      "vcpu": v.get("vcpu"), "vcpuAfter": after, "saving": saving,
                      **({"savingDisk": v["cost"]["disk"], "savingBackup": v["cost"]["backup"]} if kind != "rightsize" else {})})
-    from ..monitoring.service import vm_metrics
-    whole = {(r["vcenterKey"] or "", r["vm"]) for r in rows if r["kind"] in ("decommission", "idle")}
-    for key, m in vm_metrics(db).items():
-        v, x = cost.get(key), raw.get(key)
-        after = ram_candidate(x, m["memory"]) if v is not None and x is not None and key not in whole else None
-        if after is None:
+    for key, after in ram_after.items():
+        v = cost.get(key)
+        if v is None:
             continue
-        ram = float(x["ramGB"])
+        ram = float(raw[key]["ramGB"])
         saving = int(round((ram - after) * float(prices.get("ram_gb") or 0)))
         if saving <= 0:
             continue
         rows.append({"kind": "rightsize_ram", "kindLabel": KIND_LABELS["rightsize_ram"], "code": None, "vm": v["vm"], "ip": v.get("ip"),
                      "vcenterKey": v.get("vcenterKey"), "system": v.get("system"),
-                     "reason": f"RAM {vn_num(ram, 0)} GB, đỉnh 30 ngày {vn_num(m['memory']['peakPct'], 1)} % (Zabbix, không tính cache) "
+                     "reason": f"RAM {vn_num(ram, 0)} GB, đỉnh 30 ngày {vn_num(mem[key]['peakPct'], 1)} % (Zabbix, không tính cache) "
                                f"→ {after} GB; cần tắt VM, owner xác nhận",
                      "vcpu": None, "vcpuAfter": None, "saving": saving})
     disk_price = float(((prices.get("disk_gb") or {}).get("")) or 0)

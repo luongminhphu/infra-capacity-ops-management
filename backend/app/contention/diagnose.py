@@ -1,0 +1,161 @@
+"""Vì sao VM chậm (pure, tested): the measured figures and configuration of one VM → its causes, the surest first.
+
+  causes(c) → [{key, label, strength: strong | possible, evidence, action, link?, vcpuAfter?, ramAfter?, limited?}]
+c = {row: contention row of the VM, level included · vm: inventory row · facts, hostFacts: vcenter/config_facts.py · host: contention row of
+its host · lun: [device ms, kernel ms] of its main datastore seen from that host · snapshot: {days, count, sizeGB} · mem: Zabbix memory
+or None when it cannot be trusted for this VM · hotDays, readyP95 (contention/usage.py, metrics) · cut: vCPU after the proposal of Dọn rác hệ thống · cuts:
+[{vm, vcpu, vcpuAfter}] of the others on the same host · changes: [{at, label, user}]}; any part may be missing.
+A figure that is None was not measured: it never proves a cause nor rules one out — unmeasured(c) names it."""
+import math
+from typing import Any, Dict, List, Optional
+
+from ..capacity import RIGHT_CPU_MIN_DAYS, RIGHT_CPU_MIN_VCPU, RIGHT_CPU_TARGET
+from ..shared.text import vn_num
+from ..showback.reclaim import RAM_TARGET_PCT, SNAPSHOT_DAYS
+from . import rules as R
+
+LABELS = {"cpu_limit": "CPU limit giữ lại", "too_many_vcpu": "Quá nhiều vCPU", "host_cpu": "Chờ CPU của host", "few_vcpu": "Thiếu vCPU",
+          "ram": "Thiếu RAM", "storage": "Storage chậm", "snapshot": "Snapshot", "net_drop": "Mạng rớt gói",
+          "numa": "Vượt một NUMA node", "change": "Vừa có thay đổi"}
+LIMITED = (1.0, 5.0)        # % of time held back by a limit: possible, strong
+HOST_CPU_HIGH = 80.0
+HOT_DAYS = 5
+GUEST_RAM_HIGH = 90.0
+KERNEL_MS = 2.0             # like DROP, a threshold ICO chose
+VNUMA_MIN_VCPU = 8          # above it ESXi builds a virtual NUMA topology, unless CPU hot-add is on (hardware version < 20)
+RECLAIM = "owners/reclaim"
+
+
+def more_vcpu(vcpu: int, busy: Optional[float]) -> Optional[int]:
+    """vCPU that bring the usual busiest half-hour back under RIGHT_CPU_TARGET: an even count, at most double; None = enough today."""
+    n = math.ceil(vcpu * (busy or 0) / RIGHT_CPU_TARGET)
+    n = min(n + n % 2, vcpu * 2)
+    return n if n > vcpu else None
+
+
+def more_ram(ram_gb: float, peak_pct: float) -> int:
+    return math.ceil(ram_gb * peak_pct / RAM_TARGET_PCT)
+
+
+def unmeasured(c: Dict[str, Any]) -> List[str]:
+    row, host = c.get("row") or {}, c.get("host") or {}
+    parts = [("CPU ready", row.get("readyPct")), ("co-stop", row.get("costopPct")), ("mức bị CPU limit giữ lại", row.get("limitedPct")),
+             ("balloon", row.get("balloonMB")), ("swap", row.get("swappedMB")), ("độ trễ disk", row.get("latencyMs")),
+             ("gói mạng rớt", row.get("dropPct")), ("CPU của host", host.get("cpuPct"))]
+    return [label for label, v in parts if v is None]
+
+
+def _cpu(c: Dict[str, Any], out) -> None:
+    row, vm, facts, host = c.get("row") or {}, c.get("vm") or {}, c.get("facts") or {}, c.get("host") or {}
+    ready, costop, held = row.get("readyPct") or 0.0, row.get("costopPct") or 0.0, row.get("limitedPct")
+    limit, vcpu, cpu_days = facts.get("cpuLimitMhz"), int(vm.get("vcpu") or row.get("vcpu") or 0), vm.get("cpuDays")
+    if (held or 0) >= LIMITED[0]:
+        out("cpu_limit", held >= LIMITED[1], f"Bị limit giữ lại {vn_num(held, 1)} % thời gian"
+            + (f", limit của VM {vn_num(limit, 0)} MHz" if limit is not None else ""),
+            "Gỡ hoặc nâng CPU limit của VM." if limit is not None else "VM không đặt limit: kiểm tra CPU limit của resource pool hoặc vApp chứa VM.")
+    elif held is None and limit is not None:
+        out("cpu_limit", False, f"VM đặt CPU limit {vn_num(limit, 0)} MHz, vCenter không trả số đo mức bị giữ lại",
+            "Gỡ CPU limit nếu không có lý do giữ.")
+    cut = c.get("cut")
+    split = costop >= R.COSTOP[0] and vcpu >= RIGHT_CPU_MIN_VCPU and (cut or cpu_days is None or cpu_days < RIGHT_CPU_MIN_DAYS)
+    if split:
+        out("too_many_vcpu", bool(cut), f"Co-stop {vn_num(costop, 1)} % với {vcpu} vCPU"
+            + (f"; lúc bận nhất dùng {vn_num(vm['cpuBusyPct'], 0)} %" if cut else f"; mới đo CPU {cpu_days or 0} / {RIGHT_CPU_MIN_DAYS} ngày"),
+            f"Giảm {vcpu} → {cut} vCPU, cần tắt VM." if cut else "Chờ đủ ngày đo CPU rồi mới quyết định giảm vCPU.",
+            link=RECLAIM if cut else None)
+    real = max(0.0, ready - (held or 0.0))
+    if real >= R.READY[0] or (costop >= R.COSTOP[0] and not split):
+        cpu = host.get("cpuPct")
+        waits = " và ".join(filter(None, (f"CPU ready {vn_num(real, 1)} %" + (" (đã trừ phần do limit)" if held else " (chưa tách được phần do limit)" if held is None else "") if real >= R.READY[0] else "",
+                                          f"co-stop {vn_num(costop, 1)} %" if costop >= R.COSTOP[0] and not split else "")))
+        cuts = ", ".join(f"{x['vm']}{' (' + x['ip'] + ')' if x.get('ip') else ''} {x['vcpu']} → {x['vcpuAfter']}" for x in c.get("cuts") or [])
+        out("host_cpu", cpu is not None and cpu >= HOST_CPU_HIGH and held is not None,
+            f"{waits}; CPU host " + (f"{vn_num(cpu, 0)} %" if cpu is not None else "không đo được"),
+            ("Kiểm tra CPU của host, shares / limit của resource pool và vCPU thừa trên host" if cpu is None else
+             "Chuyển VM sang host rảnh hơn hoặc giảm vCPU thừa trên host" if cpu >= HOST_CPU_HIGH else
+             "CPU host chưa cao: kiểm tra shares / limit của resource pool và vCPU thừa trên host") + (f": {cuts}." if cuts else "."))
+    p95 = c.get("readyP95")
+    if ((c.get("hotDays") or 0) >= HOT_DAYS and (cpu_days or 0) >= RIGHT_CPU_MIN_DAYS and p95 is not None and p95 < R.READY[0]
+            and held is not None and held < LIMITED[0]):
+        after = more_vcpu(vcpu, vm.get("cpuBusyPct"))
+        if after:
+            node = (c.get("hostFacts") or {}).get("numaCores")
+            out("few_vcpu", False, f"{c['hotDays']} ngày trong 30 ngày có từ hai khung 30 phút CPU từ 80 % trở lên, lúc bận nhất {vn_num(vm['cpuBusyPct'], 0)} %",
+                f"Tăng {vcpu} → {after} vCPU sau khi owner xác nhận ứng dụng cần thêm"
+                + (f"; lưu ý một NUMA node của host có {node} core." if node and after > node else "."), vcpuAfter=after)
+
+
+def _memory(c: Dict[str, Any], out) -> None:
+    row, vm, mem = c.get("row") or {}, c.get("vm") or {}, c.get("mem") or {}
+    limit, ram, peak = (c.get("facts") or {}).get("memLimitMB"), float(vm.get("ramGB") or 0), mem.get("peakPct")
+    limited = limit is not None and limit < ram * 1024
+    squeezed = [f"{name} {vn_num(row[key], 0)} MB ({row[polls]} lần đồng bộ liên tiếp)" for name, key, polls in
+                (("balloon", "balloonMB", "balloonPolls"), ("swap", "swappedMB", "swapPolls")) if (row.get(key) or 0) > 0 and (row.get(polls) or 0) >= R.SUSTAINED]
+    evidence, actions, after = list(squeezed), [], None
+    if limited:
+        evidence.append(f"memory limit {vn_num(limit / 1024, 1)} GB, thấp hơn RAM cấp {vn_num(ram, 0)} GB")
+        actions.append("gỡ memory limit")
+    elif squeezed:
+        actions.append("chuyển VM sang host còn RAM hoặc giảm RAM thừa trên host")
+    if ram and peak is not None and peak >= GUEST_RAM_HIGH:
+        after = more_ram(ram, peak)
+        evidence.append(f"RAM trong HĐH đỉnh 30 ngày {vn_num(peak, 0)} %")
+        actions.append(f"tăng RAM {vn_num(ram, 0)} → {after} GB sau khi owner xác nhận (cache của database cũng tính vào số này)")
+    if evidence:
+        text = "; ".join(actions)
+        out("ram", bool(squeezed), "; ".join(evidence), text[0].upper() + text[1:] + ".", ramAfter=after, limited=limited or None)
+
+
+def _storage(c: Dict[str, Any], out) -> None:
+    ms, lun = (c.get("row") or {}).get("latencyMs"), c.get("lun")
+    if ms is None or ms < R.LATENCY[0]:
+        return
+    ds = (c.get("vm") or {}).get("datastore")
+    device, kernel = lun or (0.0, 0.0)
+    acts = []
+    if kernel >= KERNEL_MS:
+        acts.append("Lệnh chờ trong host: kiểm tra queue depth, số VM trên LUN và số đường đi")
+    if device >= R.LATENCY[0]:
+        acts.append("Mảng hoặc đường SAN trả lời chậm: kiểm tra tải của mảng, cổng và switch SAN")
+    out("storage", True, f"Độ trễ disk {vn_num(ms, 1)} ms" + (f"; LUN của {ds}: thiết bị {vn_num(device, 1)} ms, hàng đợi host {vn_num(kernel, 1)} ms" if lun else "; không có số đo theo LUN nên chưa tách được host hay mảng"),
+        ". ".join(acts or ["LUN của datastore chính không chậm ở lần đo này: kiểm tra các disk khác của VM" if lun else "Kiểm tra tải của mảng, đường SAN / NFS và hàng đợi của host"]) + ".")
+
+
+def causes(c: Dict[str, Any]) -> List[Dict[str, Any]]:
+    found: List[Dict[str, Any]] = []
+
+    def out(key: str, strong: bool, evidence: str, action: str, **extra: Any) -> None:
+        found.append({"key": key, "label": LABELS[key], "strength": "strong" if strong else "possible", "evidence": evidence, "action": action,
+                      **{k: v for k, v in extra.items() if v is not None}})
+    row, vm, facts = c.get("row") or {}, c.get("vm") or {}, c.get("facts") or {}
+    slow, vcpu = row.get("level", "ok") != "ok", int(vm.get("vcpu") or 0)
+    _cpu(c, out)
+    _memory(c, out)
+    _storage(c, out)
+    if (row.get("dropPolls") or 0) >= R.SUSTAINED and (row.get("dropPct") or 0) >= R.DROP:
+        out("net_drop", True, f"{vn_num(row['dropPct'], 2)} % gói mạng bị rớt ({row['dropPolls']} lần đồng bộ liên tiếp)",
+            "Kiểm tra driver vmxnet3, ring buffer trong HĐH và uplink của host.")
+    node = (c.get("hostFacts") or {}).get("numaCores")
+    if node and vcpu > node:
+        blind = bool(facts.get("cpuHotAdd")) and (facts.get("hwVersion") or 99) < 20 and vcpu > VNUMA_MIN_VCPU
+        if blind or slow:
+            out("numa", blind, f"{vcpu} vCPU, một NUMA node của host có {node} core" + ("; CPU hot-add đang bật nên HĐH không thấy NUMA" if blind else ""),
+                ("Tắt CPU hot-add" if blind else "Xem lại số vCPU") + f" hoặc đưa VM về tối đa {node} vCPU, cần tắt VM.")
+    if slow:
+        snap = c.get("snapshot") or {}
+        old = (snap.get("days") or 0) > SNAPSHOT_DAYS
+        if old or facts.get("needsConsolidation"):
+            out("snapshot", False, "; ".join(filter(None, (f"{snap['count']} snapshot, cũ nhất {snap['days']} ngày, {vn_num(snap.get('sizeGB') or 0, 1)} GB" if old else "",
+                                                           "vCenter báo disk cần gộp" if facts.get("needsConsolidation") else ""))),
+                "Xoá snapshot không còn cần" + (" và gộp disk (Consolidate) ngoài giờ." if facts.get("needsConsolidation") else "."),
+                link=RECLAIM if old else None)
+        if c.get("changes"):
+            out("change", False, "; ".join(f"{x['at']} {x['label']}" + (f" ({x['user']})" if x.get("user") else "") for x in c["changes"]),
+                "Đối chiếu thay đổi này với lúc VM bắt đầu chậm.")
+    found.sort(key=lambda x: x["strength"] != "strong")
+    return found
+
+
+def is_short(found: List[Dict[str, Any]]) -> bool:
+    """Thiếu tài nguyên: more vCPU / RAM is proposed, or a limit keeps the VM below what it was given."""
+    return any(x["key"] == "cpu_limit" or x.get("vcpuAfter") or x.get("ramAfter") or x.get("limited") for x in found)

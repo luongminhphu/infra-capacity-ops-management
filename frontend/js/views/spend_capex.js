@@ -63,7 +63,7 @@ function cpxRender() {
     <h2 class="sr-only">Dự án Capex</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách dự án Capex">
       <div class="hm-list">
-        ${spToolbar(spViews('data-cpx-view', f.status, CPX_VIEWS.map(([k, t]) => [k, `${esc(t)}${k === 'all' ? '' : ` <span class="n">${all.filter(p => cpxIn(k, p)).length}</span>`}`])), spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="capex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-cpx-new><i data-lucide="plus"></i>Thêm dự án</button>' : '')}
+        ${spToolbar(uiViews('data-cpx-view', f.status, CPX_VIEWS.map(([k, t]) => [k, `${esc(t)}${k === 'all' ? '' : ` <span class="n">${all.filter(p => cpxIn(k, p)).length}</span>`}`])), spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="capex"><i data-lucide="upload"></i>Nhập Excel</button><button class="btn btn-primary btn-sm" type="button" data-cpx-new><i data-lucide="plus"></i>Thêm dự án</button>' : '')}
         ${spFilterChip(filterLabels)}
         ${spSearchRow('cpxQ', `data-cpx-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên dự án"`, `
           <details class="sp-more"${f.fy ? ' open' : ''}><summary>Lọc${f.fy ? ' <span class="n">1</span>' : ''}</summary>

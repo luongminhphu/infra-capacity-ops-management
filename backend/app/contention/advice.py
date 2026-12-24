@@ -1,0 +1,172 @@
+"""Hiệu suất VM: the contention report with, for each VM, its causes (diagnose.py) and its groups. Kept apart from service.report, which the
+Inbox, the health score and the ISO evidence read and which needs none of this.
+
+  slow   Đang chậm        the contention level of rules.assess is not ok
+  short  Thiếu tài nguyên  more vCPU / RAM is proposed, or a limit is set below what the VM was given
+  extra  Thừa tài nguyên   a vCPU / RAM cut of Dọn rác hệ thống (showback/reclaim.rightsizing)
+A VM may be in several. Everything is read in one batch per table, whatever the number of VMs."""
+import datetime as dt
+import json
+from collections import Counter
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from sqlalchemy.orm import Session
+
+from .. import capacity, data_access
+from ..baseline.models import CfgFactState
+from ..cmdb.models import vc_key
+from ..cmdb.registry import chunks
+from ..config import get_settings
+from ..models import DatastoreState, MetricPoint, VmSnapshotState
+from ..shared.identity import norm_naa
+from ..shared.text import percentile
+from ..showback import reclaim
+from ..timeutil import parse_iso_utc, to_vn_date, to_vn_str
+from ..vcenter.perf import vm_key
+from . import diagnose, rules as R, service, usage
+from .models import ContentionState, VmCpuDay
+
+GROUPS = ("slow", "short", "extra")
+MAX_CUTS = MAX_CHANGES = 3
+READY_DAYS = 7
+BEFORE = dt.timedelta(hours=24)
+Key = Tuple[str, str]                    # (vCenter, VM or host name)
+
+
+def _key(r: Dict[str, Any], name: str = "vm") -> Key:
+    return r.get("vcenterKey") or "", r.get(name) or ""
+
+
+def _facts(db: Session, vcs: List[str], names: Optional[List[str]]) -> Dict[Tuple[str, str, str], Dict[str, Any]]:
+    q = db.query(CfgFactState.vcenter_key, CfgFactState.scope, CfgFactState.entity, CfgFactState.facts).filter(
+        CfgFactState.vcenter_key.in_(vcs), CfgFactState.scope.in_(("vm", "host")))
+    if names is not None:
+        q = q.filter(CfgFactState.entity.in_(names))
+    return {(vc, scope, name): json.loads(facts) for vc, scope, name, facts in q}
+
+
+def _hot_days(db: Session, vms: List[Dict[str, Any]], now: dt.datetime) -> Dict[Key, int]:
+    """Days with at least two half-hours of CPU at 80 % or more, of VMs measured long enough, at their present vCPU count."""
+    by = {(v.get("vcenterKey") or "", vm_key(v)): v for v in vms if (v.get("cpuDays") or 0) >= capacity.RIGHT_CPU_MIN_DAYS}
+    out: Dict[Key, int] = Counter()
+    if not by:
+        return out
+    q = db.query(VmCpuDay.vcenter_key, VmCpuDay.vm_key, VmCpuDay.vcpu, VmCpuDay.hot_slots).filter(
+        VmCpuDay.vcenter_key.in_({vc for vc, _ in by}), VmCpuDay.hot_slots > 0, VmCpuDay.day > to_vn_date(now) - dt.timedelta(days=usage.WINDOW_DAYS))
+    if len(by) == 1:
+        q = q.filter(VmCpuDay.vm_key == next(iter(by))[1])
+    for vc, key, vcpu, hot in q:
+        v = by.get((vc, key))
+        if v is not None and vcpu == int(v.get("vcpu") or 0) and hot.bit_count() >= 2:
+            out[_key(v)] += 1
+    return out
+
+
+def _ready_p95(db: Session, keys: Iterable[Key], now: dt.datetime) -> Dict[Key, float]:
+    names = {vc_key(vc, name): (vc, name) for vc, name in keys}
+    points: Dict[Key, List[float]] = {}
+    for part in chunks(list(names)):
+        for entity, value in db.query(MetricPoint.entity, MetricPoint.value).filter(
+                MetricPoint.kind == "vm", MetricPoint.metric == "readyPct", MetricPoint.entity.in_(part), MetricPoint.at >= now - dt.timedelta(days=READY_DAYS)):
+            points.setdefault(names[entity], []).append(value)
+    return {k: percentile(v, 95) for k, v in points.items()}
+
+
+def _changes(db: Session, rows: Dict[Key, Dict[str, Any]]) -> Dict[Key, List[Dict[str, Any]]]:
+    """What people changed on each slow VM in the 24 hours before it got slow, newest first."""
+    from ..events.changes import CHANGE_ACTIONS, KIND_LABELS
+    from ..events.models import ChangeLog
+    since = {k: parse_iso_utc(r["hotSince"]) for k, r in rows.items() if r.get("hotSince")}
+    out: Dict[Key, List[Dict[str, Any]]] = {}
+    for part in chunks(sorted({name for _, name in since})):
+        for c in (db.query(ChangeLog).filter(ChangeLog.object_type == "vm", ChangeLog.object_name.in_(part), ChangeLog.kind.in_(CHANGE_ACTIONS),
+                                             ChangeLog.vcenter_key.in_({vc for vc, _ in since}),
+                                             ChangeLog.at.between(min(since.values()) - BEFORE, max(since.values()))).order_by(ChangeLog.at.desc())):
+            key = (c.vcenter_key, c.object_name)
+            got = out.setdefault(key, [])
+            if key in since and since[key] - BEFORE <= c.at <= since[key] and len(got) < MAX_CHANGES:
+                got.append({"at": to_vn_str(c.at, "%H:%M %d/%m"), "label": KIND_LABELS[c.kind], "user": c.user_name})
+    return out
+
+
+def _cut(v: Dict[str, Any], vcpu: Optional[int], ram: Optional[int], found: List[Dict[str, Any]]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {k: x for k, x in (("vcpuAfter", vcpu), ("ramAfter", ram)) if x}
+    out["text"] = "Giảm " + ", ".join(filter(None, (f"{int(v['vcpu'])} → {vcpu} vCPU" if vcpu else "", f"RAM {v['ramGB']:g} → {ram} GB" if ram else "")))
+    held = [x["label"] for x in found if x["key"] in ("cpu_limit", "ram", "storage")]
+    if held:
+        out["note"] = f"Xử lý trước: {', '.join(held).lower()}. Mức dùng đo được có thể thấp hơn nhu cầu thật."
+    return out
+
+
+def diagnose_vms(db: Session, rows: Dict[Key, Dict[str, Any]], host_rows: Dict[Key, Dict[str, Any]], vms: List[Dict[str, Any]],
+                 mem: Dict[Key, Optional[Dict[str, Any]]], now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """rows / host_rows: contention rows of the VMs to diagnose and of their hosts; vms: inventory rows of those VMs and of the others on
+    the same hosts; mem: Zabbix memory per VM. → {"vms": {key: {groups, causes, unmeasured, cut}}, "cuts": keys of the VMs with a cut, diagnosed or not}."""
+    now = now or dt.datetime.utcnow()
+    twice = {k for k, n in Counter(map(_key, vms)).items() if n > 1}       # configuration and load of two VMs of one name: not told apart
+    inv = {_key(v): v for v in vms if _key(v) not in twice}
+    vcs = sorted({vc for vc, _ in rows} | {vc for vc, _ in inv})
+    one = [name for _, name in rows] + [name for _, name in host_rows] if len(rows) == 1 else None
+    facts = _facts(db, vcs, one)
+    laggy = [(k, r) for k, r in rows.items() if (r.get("latencyMs") or 0) >= R.LATENCY[0]]            # only they need the LUN of their datastore
+    backing = {(d.vcenter_key, d.name): [norm_naa(n) for n in (json.loads(d.backing or "{}") or {}).get("naa") or []] for d in
+               db.query(DatastoreState.vcenter_key, DatastoreState.name, DatastoreState.backing).filter(
+                   DatastoreState.vcenter_key.in_(vcs), DatastoreState.name.in_({(inv.get(k) or {}).get("datastore") for k, _ in laggy} - {None}))}
+    luns = {(s.vcenter_key, s.name): json.loads(s.luns) for s in db.query(ContentionState.vcenter_key, ContentionState.name, ContentionState.luns).filter(
+        ContentionState.kind == "host", ContentionState.luns.isnot(None), ContentionState.name.in_({r.get("host") for _, r in laggy} - {None}))}
+    snaps = {(s.vcenter_key, s.vm): {"days": (now - s.oldest_at).days if s.oldest_at else 0, "count": s.snapshot_count, "sizeGB": s.size_gb}
+             for s in db.query(VmSnapshotState).filter(VmSnapshotState.vcenter_key.in_(vcs), *([VmSnapshotState.vm.in_(one)] if one else []))}
+    mine = [inv[k] for k in rows if k in inv]
+    hot = _hot_days(db, mine, now)
+    ready = _ready_p95(db, [k for k, n in hot.items() if n >= diagnose.HOT_DAYS], now)
+    changes = _changes(db, {k: r for k, r in rows.items() if r["level"] != "ok"})
+    findings = capacity.build_compliance_findings([], vms, data_access.get_effective_policy(db, get_settings()))
+    picked, ram = reclaim.rightsizing(findings, inv, mem)
+    cuts = {(f.get("vcenterKey") or "", f["entity"]): after for kind, f, after in picked if kind == "rightsize"}
+    per_host: Dict[Key, List[Dict[str, Any]]] = {}
+    for k, after in sorted(cuts.items(), key=lambda x: (x[1] - (inv.get(x[0]) or {}).get("vcpu", 0), x[0])):
+        if k in inv:
+            v = inv[k]
+            per_host.setdefault(_key(v, "host"), []).append({"vm": v["vm"], "ip": v.get("ipAddress"), "vcpu": int(v["vcpu"]), "vcpuAfter": after})
+    out: Dict[Key, Dict[str, Any]] = {}
+    for k, row in rows.items():
+        v, hk = inv.get(k) or {}, (k[0], row.get("host") or "")
+        host, f = host_rows.get(hk) or {}, facts.get((k[0], "vm", k[1]), {}) if k not in twice else {}
+        lun = next((luns[hk][n] for n in backing.get((k[0], v.get("datastore")), ()) if n in luns.get(hk, ())), None)
+        c = {"row": row, "vm": v, "facts": f, "hostFacts": facts.get((k[0], "host", hk[1]), {}), "host": host, "lun": lun,
+             "snapshot": snaps.get(k), "mem": mem.get(k) if reclaim.trusted_mem(v, mem.get(k)) else None, "hotDays": hot.get(k, 0),
+             "readyP95": ready.get(k), "cut": cuts.get(k), "cuts": [x for x in per_host.get(hk, ()) if x["vm"] != k[1]][:MAX_CUTS], "changes": changes.get(k)}
+        found = diagnose.causes(c)
+        cut = _cut(v, cuts.get(k), ram.get(k), found) if k in inv and (k in cuts or k in ram) else None
+        member = {"slow": row["level"] != "ok", "short": diagnose.is_short(found), "extra": cut is not None}
+        out[k] = {"groups": [g for g in GROUPS if member[g]], "causes": found, "cut": cut,
+                  "unmeasured": diagnose.unmeasured(c) if member["slow"] or found else []}
+    return {"vms": out, "cuts": cuts.keys() | ram.keys()}
+
+
+def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
+    """service.report + groups / causes / cut / unmeasured on every VM row."""
+    from ..monitoring.service import vm_metrics
+    rep = service.report(db, osc)
+    vms = data_access.get_latest_combined(db, None)[1]             # all of them, also under the owner filter: a host is shared
+    rows = {_key(r, "name"): r for r in rep["vms"]}
+    res = diagnose_vms(db, rows, {_key(h, "name"): h for h in rep["hosts"]}, vms, {k: m["memory"] for k, m in vm_metrics(db).items()}, now)
+    names = Counter(_key(r, "name") for r in rep["vms"])
+    for r in rep["vms"]:
+        r.update(res["vms"][_key(r, "name")] if names[_key(r, "name")] == 1 else
+                 {"groups": ["slow"] if r["level"] != "ok" else [], "causes": [], "cut": None, "unmeasured": ["nguyên nhân, vì vCenter có hai VM cùng tên"]})
+    shown = {_key(v) for v in (vms if osc is None else osc.filter_vms(db, vms))}
+    rep["summary"]["unmeasuredCuts"] = len((res["cuts"] & shown) - rows.keys())
+    return rep
+
+
+def for_vm(db: Session, v: Dict[str, Any], vms: List[Dict[str, Any]], mem: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The contention row of one VM with its diagnosis, reading only this VM and the VMs of its host."""
+    vc = v.get("vcenterKey") or ""
+    row = service.for_entity(db, "vm", v["vm"], vc)
+    if row is None:
+        return None
+    host = service.for_entity(db, "host", row["host"], vc) if row.get("host") else None
+    near = [x for x in vms if (x.get("vcenterKey") or "") == vc and (x.get("host") == row.get("host") or x["vm"] == v["vm"])]
+    res = diagnose_vms(db, {(vc, v["vm"]): row}, {(vc, row["host"]): host} if host else {}, near, {(vc, v["vm"]): mem})
+    return {**row, **res["vms"][(vc, v["vm"])]}

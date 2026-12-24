@@ -1,9 +1,9 @@
-"""Nghẽn tài nguyên (ICO v2 G9c): latest CPU ready / co-stop / balloon / swap / disk latency per VM / host, cluster findings,
-history of one VM / host from metrics.py. Read-only API (every signed-in user)."""
+"""Hiệu suất VM (ICO v2 G9c, VP-2): latest CPU ready / co-stop / balloon / swap / disk latency per VM / host with the causes and
+groups of each VM (contention/advice.py), cluster findings, history of one VM / host from metrics.py. Read-only API (every signed-in user)."""
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from ..contention import service
+from ..contention import advice, service
 from ..database import get_db
 from ..models import User
 from ..scope import OwnerScope, owner_scope_query
@@ -13,9 +13,14 @@ from ..shared.fastjson import FastJSON
 router = APIRouter(prefix="/api/contention", tags=["contention"])
 
 
-@router.get("", summary="Báo cáo nghẽn tài nguyên VM và host")
+@router.get("", summary="Hiệu suất VM: số đo nghẽn, nguyên nhân và đề xuất")
 def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return FastJSON(service.report(db, osc))
+    return FastJSON(advice.report(db, osc))
+
+
+@router.get("/summary", summary="Số VM và host đang nghẽn, mức chung")
+def summary(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return service.report(db, osc)["summary"]
 
 
 @router.get("/history", summary="Lịch sử số đo nghẽn của một VM hoặc host")

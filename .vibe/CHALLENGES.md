@@ -1,10 +1,19 @@
-# CHALLENGES — VP-1 (Gate 1: PASS WITH CONCERNS)
-- C-01 [Major] p90 theo từng giờ bỏ sót việc lệch giờ và chốt tháng: Accepted → D3, D5 (khung bận nhất mỗi ngày + chặn theo đỉnh).
-- C-02 [Major] 6 giờ / ngày cho qua VM bị mù 75 % ngày: Accepted → 40 / 48 khung.
-- C-03 [Major] 14 ngày đầu mất đề xuất, item mở bị xoá ngày 7, KPI tụt: Accepted (b) → D8; tụt KPI ghi trong tài liệu và mô tả PR (chủ sản phẩm đã được báo 14 ngày đầu).
-- C-04 [Major] VM cuối danh sách không bao giờ được đo; perf lỗi: Accepted một phần → tính từ bảng, log số VM bị cắt, tách hai số ở D7. Giữ lượt riêng: hết giờ thì chỉ mất CPU, không đụng Nghẽn.
-- C-05 [Minor] bẫy đơn vị × 100, trùng tên, đổi vCPU, dọn bảng, registry: Accepted.
-- C-06 [Minor] cắt 1 vCPU là nhiễu: Accepted → số chẵn, giảm ≥ 2.
-- C-07 [Minor] Proxmox / import: Accepted → D6.
-- Gate 2 (PASS WITH CONCERNS): F1 [Major] trả lại vCPU cũ làm sống lại đề xuất: Accepted, xoá dòng của mức khác. F2 pod cũ thiếu `cpuHistory`, F3 `_collecting` vô hạn (chặn 45 ngày), F4 trùng khoá, F5 timeout lượt CPU: Accepted. F6 CPU tức thời ở rà soát owner; Q1 VM tắt theo lịch đêm: Deferred VP-2.
-- Q2 VM đang nghẽn hoặc có limit: Deferred VP-3; lời khuyên nhắc kiểm CPU limit.
+# CHALLENGES — VP-2 (Gate 1: PASS WITH CONCERNS, 0 Blocker / 6 Major / 4 Minor)
+- C-01 [Major] Đề xuất tăng vCPU từ đỉnh 100 giây: Accepted → D4.4 (nửa giờ có trung vị ≥ 80 %, ≥ 2 nửa giờ / ngày, ≥ 5 ngày; cột `hot_slots`).
+- C-02 [Major] Đỉnh RAM HĐH ≥ 90 % báo cả DB / JVM: Accepted một phần → `possible`, câu nhắc owner; vẫn vào nhóm Thiếu vì thiết kế đã duyệt có đề xuất này, xếp sau dấu hiệu mạnh. `active_mb` làm chứng cứ phụ.
+- C-03 [Major] Nhóm Thừa lệch Dọn rác: Accepted → một hàm chung `reclaim.rightsizing`; VM không có số đo nghẽn được đếm ở ghi chú.
+- C-04 [Major] Lượt LUN bị bỏ đói: Accepted → chạy trước lượt CPU, log thời gian từng lượt. Đo thật trên vCenter: không làm được ở đây, ghi trong PR.
+- C-05 [Major] LUN chậm nhất của host là thẻ SD / LUN khác: Accepted → lưu độ trễ từng LUN `naa.` có IO, chỉ dùng LUN của datastore chính của VM.
+- C-06 [Major] `hot_since` sai khi deploy / bị cắt: Accepted → chỉ đặt khi thấy chuyển ok → nghẽn.
+- C-07…C-10 [Minor] sàn lưu lượng 10.000 gói; numa / snapshot / change chỉ cho VM đang chậm; p95 trên ready thô; thẻ VM chỉ nạp VM đó + VM cùng host, "chưa đủ số đo" thay cho "không thấy": Accepted.
+- Q1 hai trang khuyên ngược nhau khi có limit: thêm chú thích trên đề xuất giảm ở trang Hiệu suất; chặn ở VP-3. Q2 limit vẫn tính vào điểm: giữ, nêu trong PR.
+
+## Gate 2 (code): FAIL, 1 Blocker / 2 Major / 5 Minor; sửa hết trừ C-18
+- C-11 [Blocker] Hai VM trùng tên làm trang trả 500: Accepted → duyệt từng dòng, cặp trùng ghi "chưa đo được nguyên nhân"; có test.
+- C-12 [Major] VM tắt 28 ngày thành 28 ngày đo tải 0 → đề xuất giảm: Accepted → ngày không có tải nào thì không tính; test 2 ngày đo + 27 ngày tắt.
+- C-13 [Major] Thiếu số đo limit coi là 0: Accepted → host_cpu chỉ "có thể", không đề xuất tăng vCPU.
+- C-14…C-17 [Minor] truy vấn thừa ở thẻ, change_log không cận trên, lời khuyên khi không đo được CPU host, tài liệu mâu thuẫn: Accepted.
+- C-18 [Minor] Rollout hai pod xoá `hot_since` một lần: chấp nhận, nêu trong PR.
+- A2 vCenter chặn lời gọi > 256 series (KB 301449): Accepted → 5 counter tính mức giữ nguyên lời gọi 50 × 5; counter mới đi lượt riêng 40 × 6, LUN một host / lời gọi, lỗi không mất số cũ.
+- Vòng 2: PASS WITH CONCERNS, 0 Blocker / 2 Major, đã sửa: C-19 lượt phụ dừng ở 60 % ngân sách để lượt CPU 60 phút luôn còn phần; C-20 một host bị từ chối không làm mất LUN của host khác.
+- /simplify: trùng tên hằng `CT_VIEWS` với trang Hợp đồng (trang đó không chạy được) → tiền tố `ctn`, thêm test tên toàn cục không trùng; tab Capacity đọc `GET /api/contention/summary`. Chưa sửa: mục Hoãn.

@@ -12,6 +12,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..config import VCenterConfig
+from ..shared.identity import norm_naa
 
 CLUSTER_PLAN = [
     # (cluster, hosts, cores/host, RAM GB/host, sockets, vendor/model, ESXi version/build, cpu model)
@@ -336,27 +337,61 @@ def collect_extras(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
             "perf": {**collect_perf(cfg, host_rows, vm_rows), "cpu": collect_cpu(vm_rows) if vmware else {}}}
 
 
+# One VM per cause of "Vì sao VM chậm?" (contention/diagnose.py): position among the powered-on VMs → case. The other causes come
+# from the general pattern of collect_perf (co-stop, latency) and collect_extras (snapshots).
+DEMO_SLOW = {4: "cpuLimit", 30: "memLimit", 38: "netDrop", 55: "busyHost", 69: "numa", 72: "changed"}
+
+
+def _demo_slow(vm_rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    on = [v for v in vm_rows if v.get("isPoweredOn")]
+    return {case: on[i] for i, case in DEMO_SLOW.items() if i < len(on)}
+
+
+def _demo_changed_at(now: datetime.datetime) -> datetime.datetime:
+    """The last daily reconfiguration (collect_events) of the "changed" VM, at least an hour ago."""
+    day, at = 86400, 60 * 600
+    t = now.replace(tzinfo=datetime.timezone.utc).timestamp() - 3600
+    return datetime.datetime.fromtimestamp((t - at) // day * day + at, datetime.timezone.utc).replace(tzinfo=None)
+
+
 def collect_perf(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Contention counters (vcenter/perf.py shape): most VMs quiet, a few with CPU ready / co-stop, balloon, swap or disk latency.
     Stable per VM, with a small wave so the charts move from one sync to the next."""
     import math
     wave = 0.5 + 0.5 * math.sin(time.time() / 3600.0)
+    slow = {v["vm"]: case for case, v in _demo_slow(vm_rows).items()}
     vms = []
     for i, v in enumerate(v for v in vm_rows if v.get("isPoweredOn")):
-        hot = i % 17 == 4
+        case = slow.get(v["vm"])
+        hot = i % 17 == 4 or case == "numa"
         vms.append({"vm": v["vm"], "cluster": v["cluster"], "host": v.get("host"), "vcpu": v.get("vcpu"),
                     "readyPct": round(13.5 if i % 41 == 9 else (7.5 + 6 * wave) if hot else 0.4 + (i % 5) * 0.35, 2),
                     "costopPct": round(4.2 + 2 * wave, 2) if hot and (v.get("vcpu") or 0) >= 8 else round(0.1 * (i % 3), 2),
                     "balloonMB": 512.0 if i % 23 == 7 else 0.0, "swappedMB": 128.0 if i % 31 == 11 else 0.0,
-                    "latencyMs": round(28 + 30 * wave, 1) if i % 29 == 13 else round(2 + (i % 7) * 0.8, 1)})
-    hosts = [{"host": h["host"], "cluster": h["cluster"], "balloonMB": 0.0, "latencyMs": round(3 + (i % 4) * 1.5, 1)}
+                    "latencyMs": round(28 + 30 * wave, 1) if i % 29 == 13 else round(2 + (i % 7) * 0.8, 1),
+                    "limitedPct": round(6.3 + wave, 2) if case == "cpuLimit" else 0.0,
+                    "activeMB": round(float(v.get("ramGB") or 0) * 1024 * (0.1 + (i % 6) * 0.08), 1),
+                    "dropPct": 0.6 if case == "netDrop" else 0.0})
+        vms[-1].update({"memLimit": {"balloonPolls": 2}, "netDrop": {"dropPolls": 2},        # the first sync already is the third in a row
+                        "changed": {"hotSince": _demo_changed_at(datetime.datetime.utcnow()) + datetime.timedelta(hours=1)}}.get(case, {}))
+    busy = next((v["host"] for v in vm_rows if slow.get(v["vm"]) == "busyHost"), None)
+    # LUNs of the VMFS datastores: slow at the array on the first one that holds a slow VM, queued in the host on the others
+    lagging = [v["datastore"] for v, p in zip((v for v in vm_rows if v.get("isPoweredOn")), vms) if p["latencyMs"] >= 20]
+    luns: Dict[str, Dict[str, List[float]]] = {}
+    for i, name in enumerate(sorted({v["datastore"] for v in vm_rows})):
+        for naa in demo_backing(cfg.key, name, "NFS" if i % 4 == 3 else "VMFS")["naa"]:
+            ms = [31.5, 0.3] if name in lagging[:1] else [6.0, 24.5] if name in lagging else [round(1.5 + i % 4, 1), 0.1]
+            luns.setdefault(next(v["cluster"] for v in vm_rows if v["datastore"] == name), {})[norm_naa(naa)] = ms
+    hosts = [{"host": h["host"], "cluster": h["cluster"], "balloonMB": 0.0, "latencyMs": round(3 + (i % 4) * 1.5, 1),
+              "cpuPct": 87.5 if h["host"] == busy else h.get("cpuUsagePctRaw"), "luns": luns.get(h["cluster"], {})}
              for i, h in enumerate(host_rows)]
     return {"vms": vms, "hosts": hosts, "cut": 0}
 
 
 def collect_cpu(vm_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     """The last 30 days of CPU load (perf.day_loads shape, one entry per VM), so the demo has right-sizing figures from the first
-    sync. Every 9th VM was created 6 days ago; every 10th runs a nightly job on all of its vCPUs."""
+    sync. Every 9th VM was created 6 days ago; every 10th runs a nightly job on all of its vCPUs,
+    every 30th is short of vCPU through the working day."""
     import datetime as _dt
     from ..timeutil import to_vn_date
     from .perf import vm_key
@@ -365,7 +400,8 @@ def collect_cpu(vm_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     for i, v in enumerate(v for v in vm_rows if v.get("isPoweredOn")):
         h = int(hashlib.sha256(vm_key(v).encode()).hexdigest(), 16)
         base = 92 if i % 10 == 3 else 6 + h % 65
-        out[vm_key(v)] = {today - _dt.timedelta(days=d): ((1 << 48) - 1, round(base + (h >> d) % 8, 1)) for d in range(1, 7 if i % 9 == 5 else 30)}
+        hot = 0b111111 << 18 if i % 30 == 3 else 0
+        out[vm_key(v)] = {today - _dt.timedelta(days=d): ((1 << 48) - 1, round(base + (h >> d) % 8, 1), hot) for d in range(1, 7 if i % 9 == 5 else 30)}
     return out
 
 
@@ -470,17 +506,24 @@ def collect_config(host_rows: List[Dict[str, Any]], vm_rows: List[Dict[str, Any]
             "lockdown": "lockdownDisabled" if i in (0, 2) else "lockdownNormal",
             "ntpServers": [] if i == 3 else ["ntp1.corp.local", "ntp2.corp.local"], "ntpRunning": i != 3,
             "syslogHost": "" if i == 4 else "udp://syslog.corp.local:514",
-            "build": "21424296" if i == last_of_first else str(h.get("esxiBuild") or "24022510"), "version": h.get("esxiVersion")}})
+            "build": "21424296" if i == last_of_first else str(h.get("esxiBuild") or "24022510"), "version": h.get("esxiVersion"),
+            "numaCores": int((h.get("cores") or 0) // (h.get("cpuSockets") or 2)) or None}})
     clusters = []
     for i, c in enumerate(dict.fromkeys(h["cluster"] for h in host_rows)):
         clusters.append({"cluster": c, "facts": {"ha": True, "admissionControl": i != 0, "drs": i != 1,
                                                  "drsBehavior": "partiallyAutomated" if i == 1 else "fullyAutomated"}})
     vms = []
+    slow = {v["vm"]: case for case, v in _demo_slow(vm_rows).items()}
     for i, v in enumerate(vm_rows):
         on = bool(v.get("isPoweredOn"))
         vms.append({"vm": v["vm"], "cluster": v["cluster"], "facts": {
             "poweredOn": on, "toolsStatus": "guestToolsNeedUpgrade" if i % 7 == 3 else "guestToolsCurrent",
             "hwVersion": 13 if i % 11 == 5 else 19, "isos": ["[DS01] iso/rhel-9.4.iso"] if on and i % 13 == 6 else []}})
+        case = slow.get(v["vm"])
+        if on:
+            vms[-1]["facts"].update({"cpuHotAdd": case == "numa" or i % 5 == 0, **{
+                "cpuLimit": {"cpuLimitMhz": 2000}, "memLimit": {"memLimitMB": int((v.get("ramGB") or 0) * 512)},
+                "changed": {"needsConsolidation": True}}.get(case, {})})
         if spbm == "ok" and (i % 17 == 4 or i % 19 == 7):
             bad = i % 17 == 4
             vms[-1]["facts"].update({
@@ -505,6 +548,7 @@ def collect_events(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
         return []
     since = max(since, until - _dt.timedelta(hours=24))
     step = 600
+    slow = _demo_slow(vm_rows)
     out: List[Dict[str, Any]] = []
     for b in range(int(since.replace(tzinfo=_dt.timezone.utc).timestamp()) // step + 1,
                    int(until.replace(tzinfo=_dt.timezone.utc).timestamp()) // step + 1):
@@ -522,6 +566,9 @@ def collect_events(cfg: VCenterConfig, host_rows: List[Dict[str, Any]], vm_rows:
                 ev(n, "ha_vm_restarted", "VmRestartedOnAlternateHostEvent", "vm", v["vm"],
                    msg=f"vSphere HA đã khởi động lại {v['vm']} trên host khác", host=h["host"])
             continue
+        if b % 144 == 60 and "changed" in slow:                     # once a day: before the VM of DEMO_SLOW got slow (_demo_changed_at)
+            v = slow["changed"]
+            ev(7, "vm_reconfigured", "VmReconfiguredEvent", "vm", v["vm"], DEMO_USERS[1], f"Reconfigured {v['vm']}: numCPU 2 → {v['vcpu']:g}")
         if b % 144 == 97:                                           # once a day: a VM cloned / deployed by a person
             v = rnd.choice(vm_rows)
             etype = rnd.choice(("VmClonedEvent", "VmDeployedEvent"))

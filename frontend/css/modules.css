@@ -2162,3 +2162,6 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 .rc-tick{display:flex;flex:none;align-items:center;gap:var(--space-2);min-height:32px;font-size:var(--fs-body-sm);}
 .rc-tick input{width:20px;height:20px;margin:0;}
 @media (max-width:480px){.rc-in>.btn{flex:1 1 0;justify-content:center;}.rc-type{flex-basis:100%;}}
+.ct-causes{margin-bottom:var(--space-4);}
+.ct-causes p{margin:var(--space-1) 0 0;max-width:75ch;}
+@media (max-width:639px){.ui-listbar .hm-views{flex:1 1 100%;}}

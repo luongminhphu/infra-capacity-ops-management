@@ -4,9 +4,11 @@ PropertyCollector reads only, in batches (retrieve_refs); the one per-host call 
 ("Syslog.global.logHost"), a read. A fact that cannot be read is left out (the rule is then "not applicable", never a deviation).
 Row shapes (demo_generator.collect_config returns the same):
   hosts:    {host, cluster, facts: {sshRunning, sshPolicy, shellRunning, shellPolicy, lockdown, ntpServers[], ntpRunning, syslogHost,
-             build, version}}
+             build, version, numaCores (cores of one NUMA node)}}
   clusters: {cluster, facts: {ha, admissionControl, drs, drsBehavior}}
-  vms:      {vm, cluster, facts: {poweredOn, toolsStatus, hwVersion (int), isos[]}}
+  vms:      {vm, cluster, facts: {poweredOn, toolsStatus, hwVersion (int), needsConsolidation, and of powered-on VMs isos[], cpuHotAdd,
+             cpuLimitMhz, memLimitMB (a limit only when one is set)}}
+The NUMA, limit and hot-add facts feed the diagnosis (contention/diagnose.py), not the baseline rules.
 """
 import logging
 import re
@@ -19,8 +21,10 @@ from .extras import retrieve_refs
 
 logger = logging.getLogger(__name__)
 
-HOST_PATHS = ["config.service.service", "config.lockdownMode", "config.dateTimeInfo.ntpConfig.server", "configManager.advancedOption"]
+HOST_PATHS = ["config.service.service", "config.lockdownMode", "config.dateTimeInfo.ntpConfig.server", "configManager.advancedOption",
+              "hardware.numaInfo.numNodes"]
 VM_DEVICE_PATH = "config.hardware.device"
+VM_PATHS = [VM_DEVICE_PATH, "config.cpuAllocation", "config.memoryAllocation", "config.cpuHotAddEnabled"]
 SERVICES = {"TSM-SSH": "ssh", "TSM": "shell"}
 _VMX = re.compile(r"vmx-(\d+)")
 
@@ -54,6 +58,9 @@ def _host_facts(content, hosts, host_info) -> List[Dict[str, Any]]:
         if "config.dateTimeInfo.ntpConfig.server" in p:
             f["ntpServers"] = [str(x) for x in (p["config.dateTimeInfo.ntpConfig.server"] or [])]
         f["syslogHost"] = _syslog(p.get("configManager.advancedOption"))
+        nodes, cores = p.get("hardware.numaInfo.numNodes"), _safe_attr(base.get("summary"), "hardware", "numCpuCores")
+        if nodes and cores:
+            f["numaCores"] = int(cores) // int(nodes)
         product = _safe_attr(base.get("summary"), "config", "product")
         f["build"], f["version"] = _safe_attr(product, "build"), _safe_attr(product, "version")
         name, cluster = host_info.get(moid, (base.get("name") or moid, "UNKNOWN"))
@@ -79,13 +86,14 @@ def _vm_facts(content, vms, host_info, policy=None) -> List[Dict[str, Any]]:
           if str(_safe_attr(props.get("summary"), "runtime", "powerState") or "") == "poweredOn"}
     devices: Dict[str, Dict[str, Any]] = {}
     try:
-        devices = retrieve_refs(content, list(on.values()), vim.VirtualMachine, [VM_DEVICE_PATH])
-    except Exception:  # noqa: BLE001 — ISO facts are optional
-        logger.warning("Could not read VM devices for the ISO check", exc_info=True)
+        devices = retrieve_refs(content, list(on.values()), vim.VirtualMachine, VM_PATHS)
+    except Exception:  # noqa: BLE001 — optional facts
+        logger.warning("Could not read VM devices, limits and hot-add", exc_info=True)
     out = []
     for moid, (_, props) in vms.items():
         s = props.get("summary")
-        f: Dict[str, Any] = {"poweredOn": moid in on, "toolsStatus": _safe_attr(s, "guest", "toolsVersionStatus2")}
+        f: Dict[str, Any] = {"poweredOn": moid in on, "toolsStatus": _safe_attr(s, "guest", "toolsVersionStatus2"),
+                             "needsConsolidation": bool(_safe_attr(s, "runtime", "consolidationNeeded")) or None}
         m = _VMX.match(str(_safe_attr(s, "config", "hwVersion") or ""))
         if m:
             f["hwVersion"] = int(m.group(1))
@@ -93,6 +101,11 @@ def _vm_facts(content, vms, host_info, policy=None) -> List[Dict[str, Any]]:
             f["isos"] = [str(_safe_attr(d, "backing", "fileName") or "ISO")[:200] for d in devices[moid].get(VM_DEVICE_PATH) or []
                          if isinstance(d, vim.vm.device.VirtualCdrom) and isinstance(_safe_attr(d, "backing"), vim.vm.device.VirtualCdrom.IsoBackingInfo)
                          and _safe_attr(d, "connectable", "connected")]
+            f["cpuHotAdd"] = devices[moid].get("config.cpuHotAddEnabled")
+            for key, path in (("cpuLimitMhz", "config.cpuAllocation"), ("memLimitMB", "config.memoryAllocation")):
+                limit = _safe_attr(devices[moid].get(path), "limit")
+                if limit is not None and limit >= 0:      # -1 = no limit
+                    f[key] = int(limit)
         f.update((policy or {}).get(moid) or {})
         _host, cluster = host_info.get(_moid(_safe_attr(s, "runtime", "host")), (None, "UNKNOWN"))
         out.append({"vm": _safe_attr(s, "config", "name") or props.get("name") or moid, "cluster": cluster,

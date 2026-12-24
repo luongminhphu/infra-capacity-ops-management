@@ -64,7 +64,7 @@ GROUPS: Dict[str, tuple] = {
     "baseline": ("Baseline cấu hình", "baseline"),
     "vcaccess": ("Quyền quản trị vCenter", "vcaccess"),
     "lifecycle": ("Vòng đời & bảo mật", "lifecycle"),
-    "contention": ("Nghẽn tài nguyên", "contention"),
+    "contention": ("Hiệu suất VM", "contention"),
     "dr": ("Khôi phục & DR", "dr"),
     "showback": ("Showback", "showback"),
     "health-score": ("Điểm sức khoẻ", "healthScore"),

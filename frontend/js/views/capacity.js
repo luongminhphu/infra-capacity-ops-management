@@ -62,20 +62,20 @@ function renderCapacityKpis() {
     + uiKpiStrip(kpis);
   // The sidebar "Capacity N" counts open inbox items (resource contention): they raise the verdict, and the line under it
   // repeats the badge's number, so the page never reads AN TOÀN next to a CẢNH BÁO badge.
-  // Same numbers as the Nghẽn tab: api.contention.report summary (VM + host over threshold, whole organisation). Optional: no data /
+  // Same numbers as the Nghẽn tab: api.contention.summary (VM + host over threshold, whole organisation). Optional: no data /
   // error -> no cell. One request per minute across re-renders; a newer render wins (gen).
   let hot = 'VM / host';      // names the counts once the contention report is in (either answer may come first)
   const nghen = () => `Overcommit ${worst.text.toLowerCase()}, nhưng toàn tổ chức có ${hot} đang nghẽn tài nguyên (CPU ready, co-stop, độ trễ disk).`;
   const gen = (box.dataset.gen = String(Number(box.dataset.gen || 0) + 1));
-  apiShared(api.contention.report, 60000).catch(err => ({ failed: ![403, 404].includes(err.status) })).then(d => {
+  apiShared(api.contention.summary, 60000).catch(err => ({ failed: ![403, 404].includes(err.status) })).then(d => {
     const strip = box.querySelector('.kpi-strip');
     if (d.failed && box.dataset.gen === gen && strip) {      // a missing tile would read as "no contention"
-      strip.outerHTML = uiKpiStrip(kpis.concat({ label: 'Nghẽn tài nguyên', value: 'Chưa rõ', subHtml: `Chưa đọc được số đo · <a href="#/capacity/contention">mở trang Nghẽn</a>` }));
+      strip.outerHTML = uiKpiStrip(kpis.concat({ label: 'Nghẽn tài nguyên', value: 'Chưa rõ', subHtml: `Chưa đọc được số đo · <a href="#/capacity/contention">mở trang Hiệu suất VM</a>` }));
       return;
     }
     if (d.failed === false) return;      // not for this account
-    if (!d || !(d.summary.vms || d.summary.hosts) || box.dataset.gen !== gen || !strip) return;
-    const s = d.summary, lv = s.level;
+    if (!d || !(d.vms || d.hosts) || box.dataset.gen !== gen || !strip) return;
+    const s = d, lv = s.level;
     if (s.hotVms || s.hotHosts) {
       hot = [s.hotVms && `${fmtInt(s.hotVms)} VM`, s.hotHosts && `${fmtInt(s.hotHosts)} host`].filter(Boolean).join(' và ');
       const h = box.querySelector('.verdict[data-nghen] h2');
@@ -93,7 +93,7 @@ function renderCapacityKpis() {
     box.querySelector('.verdict').outerHTML = uiVerdict(lv, `Nghẽn tài nguyên ${uiLevelWord(lv)} · overcommit ${worst.text.toLowerCase()}`,
       nghen(), [], 'Kết luận capacity');
     box.querySelector('.verdict').dataset.nghen = '';
-    box.querySelector('.verdict-aside').insertAdjacentHTML('beforeend', '<p class="verdict-evidence"><a class="btn btn-ghost btn-sm" href="#/capacity/contention">Xem nghẽn tài nguyên<i data-lucide="arrow-right"></i></a></p>');
+    box.querySelector('.verdict-aside').insertAdjacentHTML('beforeend', '<p class="verdict-evidence"><a class="btn btn-ghost btn-sm" href="#/capacity/contention">Xem Hiệu suất VM<i data-lucide="arrow-right"></i></a></p>');
   });
 }
 
