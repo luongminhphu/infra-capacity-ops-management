@@ -5,7 +5,6 @@
    ========================================================= */
 const drState = { q: '', issues: false, sel: '', data: null };
 const DR_LV = (lv) => (lv === 'na' ? uiTag('không xác định') : uiLevelPill(lv));
-const drDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
 
 async function renderDrView() {
   const mount = $('#drMount');
@@ -41,7 +40,7 @@ function drSystemRow(s, i) {
     <span class="hm-lv lv-${esc(s.level)}" aria-hidden="true"></span><span class="hm-t">${esc(s.code)} <span class="muted-sub">${esc(s.name)}</span></span>
     <span class="hm-r"><b>Quan trọng mức ${esc(s.criticality)}</b>RPO ${uiNumber(s.rpoHours)} giờ${s.level === 'ok' ? uiRowLevel('ok') : ` · ${uiRowLevel(s.level)}`}</span>
     <span class="hm-m">${uiNumber(s.protected)} / ${uiNumber(s.vms)} VM có backup${s.overRpo ? ` · ${uiNumber(s.overRpo)} quá RPO` : ''}
-      <span class="muted-sub">${s.lastDrill ? `Diễn tập ${drDate(s.lastDrill.on)} (${esc(s.lastDrill.resultLabel)})` : 'Chưa diễn tập'}${s.reasons.length ? ` · ${esc(drReason(s.reasons[0]))}${s.reasons.length > 1 ? ` (+${uiNumber(s.reasons.length - 1)})` : ''}` : ''}</span></span></li>`;
+      <span class="muted-sub">${s.lastDrill ? `Diễn tập ${uiDate(s.lastDrill.on)} (${esc(s.lastDrill.resultLabel)})` : 'Chưa diễn tập'}${s.reasons.length ? ` · ${esc(drReason(s.reasons[0]))}${s.reasons.length > 1 ? ` (+${uiNumber(s.reasons.length - 1)})` : ''}` : ''}</span></span></li>`;
 }
 
 /* Verdict: worst level over systems and VCSA; the sentence counts what the KPI strip does not say together. */
@@ -73,7 +72,7 @@ async function drExportList(btn) {
       { key: 'level', label: 'Trạng thái' }, { key: 'vms', label: 'VM', fmt: 'int' }, { key: 'protected', label: 'VM có backup', fmt: 'int' }, { key: 'overRpo', label: 'VM quá RPO', fmt: 'int' },
       { key: 'drill', label: 'Diễn tập gần nhất' }, { key: 'reasons', label: 'Lý do' }],
     rows: drListed().map(x => ({ code: x.code, name: x.name, criticality: x.criticality, rpo: x.rpoHours, level: uiLevelText(x.level), vms: x.vms, protected: x.protected, overRpo: x.overRpo || 0,
-      drill: x.lastDrill ? `${drDate(x.lastDrill.on)} (${x.lastDrill.resultLabel})` : 'Chưa diễn tập', reasons: x.reasons.map(drReason).join('; ') })),
+      drill: x.lastDrill ? `${uiDate(x.lastDrill.on)} (${x.lastDrill.resultLabel})` : 'Chưa diễn tập', reasons: x.reasons.map(drReason).join('; ') })),
     notes: [['Tìm', drState.q], ['Chỉ mục cần xử lý', drState.issues && 'Có']] });
 }
 
@@ -84,14 +83,14 @@ function drRender(mount, deep, keep) {
       <td>${drHealth(v.health)}</td>
       <td>${v.lastJobAt ? `${uiDateTime(v.lastJobAt, 'short')}<span class="muted-sub">${esc({ SUCCEEDED: 'Thành công', FAILED: 'Lỗi', INPROGRESS: 'Đang chạy' }[v.lastJobStatus] || v.lastJobStatus || '')}</span>` : '—'}</td>
       <td class="wrap">${drReasons(v.reasons)}</td></tr>`).join('');
-  const drills = d.drills.map(x => `<tr><td>${drDate(x.on)}</td><td>${uiSystemLink(x.systemId, x.system)}<span class="muted-sub">${esc(x.vm || '')}</span></td>
+  const drills = d.drills.map(x => `<tr><td>${uiDate(x.on)}</td><td>${uiSystemLink(x.systemId, x.system)}<span class="muted-sub">${esc(x.vm || '')}</span></td>
       <td>${esc(x.performedBy)}</td><td class="num">${x.rtoMinutes === null ? '—' : uiNumber(x.rtoMinutes)}</td><td>${uiTag(x.resultLabel)}</td>
       <td>${esc(x.evidence || '—')}</td><td>${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-dr-del="${esc(x.id)}">Xoá</button>` : ''}</td></tr>`).join('');
   const due = d.systems.filter(x => x.drillDue && x.drillDaysLeft <= 60).sort((a, b) => a.drillDaysLeft - b.drillDaysLeft);
   // Same level as the "Theo hệ thống" table (the worst of drill, immutable copy and RPO); the drill date says why it is listed here.
   const dueRows = due.map(x => `<tr><td>${DR_LV(x.level)}</td>
-      <td>${uiSystemLink(x.id, `${x.code} — ${x.name}`)}</td><td class="num">${esc(x.criticality)}</td><td>${x.lastDrill ? drDate(x.lastDrill.on) : 'Chưa diễn tập'}</td>
-      <td>${!x.lastDrill ? 'Ngay' : drDate(x.drillDue)}<span class="muted-sub">${!x.lastDrill ? '' : x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
+      <td>${uiSystemLink(x.id, `${x.code} — ${x.name}`)}</td><td class="num">${esc(x.criticality)}</td><td>${x.lastDrill ? uiDate(x.lastDrill.on) : 'Chưa diễn tập'}</td>
+      <td>${!x.lastDrill ? 'Ngay' : uiDate(x.drillDue)}<span class="muted-sub">${!x.lastDrill ? '' : x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
   const sysOpt = d.systems.map(x => `<option value="${esc(x.id)}">${esc(`${x.code} — ${x.name}`)}</option>`).join('');
   mount.innerHTML = `${uiListPage({ verdict: drVerdict(d), title: 'Theo hệ thống', sub: 'Bấm một dòng để xem từng VM: backup gần nhất và bản immutable.',
       actions: `<button class="btn btn-secondary btn-sm" type="button" data-dr-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
@@ -174,7 +173,7 @@ function drFill() {
   if (!sel || !drState.data) return;
   const s = drState.data.systems.find(x => String(x.id) === sel.value);
   const best = ((s && s.vmRows) || []).filter(r => r.lastBackupAt).sort((a, b) => b.lastBackupAt.localeCompare(a.lastBackupAt))[0];
-  const val = { drVm: best ? best.vm : '', drRef: best ? `bản ${drDate(best.lastBackupAt)} (${best.copies} copy)` : '' };
+  const val = { drVm: best ? best.vm : '', drRef: best ? `bản ${uiDate(best.lastBackupAt)} (${best.copies} copy)` : '' };
   for (const [id, v] of Object.entries(val)) {
     const el = $(`#${id}`);
     if (el && (!el.value || el.value === el.dataset.auto)) { el.value = v; el.dataset.auto = v; }

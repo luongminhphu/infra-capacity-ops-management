@@ -125,14 +125,13 @@ function itsmReqRender(mount, how, keep, d) {
   const { stats, projects } = itsmState;
   itsmState.list = d;
   const ms = itsmMonthly(stats);
-  const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const rows = d.items.map((r, n) => `<li class="hm-row" role="option" id="itsm-${n}" data-itsm-key="${r.id}" aria-selected="false">
       <span class="hm-lv lv-na" aria-hidden="true"></span><span class="hm-t">${esc(r.subject || '—')}</span>
       <span class="hm-r"><b>${esc(itsmStatusText(r))}</b></span>
       <span class="hm-m">${esc(`#${r.reqId} · ${r.kindLabel} · ${r.requester || '—'}${r.createdAt ? ` · ${uiDateTime(r.createdAt, 'short')}` : ''}`)}</span></li>`).join('');
   const bar = uiListBar({ qAttr: 'data-itsm-filter="q" aria-label="Tìm yêu cầu"', q: itsmState.q, placeholder: 'Mã phiếu, tiêu đề, người yêu cầu…', extra: `
-      <label class="field"><span>Trạng thái</span><select data-itsm-filter="status">${Object.entries(ITSM_STATUS).map(([v, t]) => opt(v, t, itsmState.status)).join('')}</select></label>
-      <label class="field"><span>Loại yêu cầu</span><select data-itsm-filter="kind">${opt('', 'Mọi loại', itsmState.kind)}${d.kinds.map(k => opt(k.key, k.label, itsmState.kind)).join('')}</select></label>
+      <label class="field"><span>Trạng thái</span><select data-itsm-filter="status">${Object.entries(ITSM_STATUS).map(([v, t]) => uiOption(v, t, itsmState.status)).join('')}</select></label>
+      <label class="field"><span>Loại yêu cầu</span><select data-itsm-filter="kind">${uiOption('', 'Mọi loại', itsmState.kind)}${d.kinds.map(k => uiOption(k.key, k.label, itsmState.kind)).join('')}</select></label>
       ${uiXlsxButton('data-itsm-xlsx', d.items.length)}` });
   mount.innerHTML = `${uiListPage({ verdict: itsmListVerdict(d.summary, stats), title: 'Yêu cầu từ ServiceDesk',
       sub: 'Bảng tài nguyên trong yêu cầu được đọc tự động. Yêu cầu chưa đọc chắc chắn (chữ tự do, nhãn lạ, AI gợi ý) chờ người duyệt; chỉ yêu cầu đọc tự động hoặc đã duyệt mới vào thống kê.', bar,

@@ -361,7 +361,7 @@ function rnDocFilter(input) {
 
 function rnOpenDoc(d, x) {
   const v = x || { category: 'acceptance', serials: [] };
-  const cats = DB_CATS.map(([k, l]) => spOpt(k, l, v.category)).join('');
+  const cats = DB_CATS.map(([k, l]) => uiOption(k, l, v.category)).join('');
   const vendors = ((spState.meta && spState.meta.vendors) || []).filter(n => n.active).map(n => n.shortName || n.name);   // meta is loaded once by the Chi phí page
   uiPanelDialog(x ? 'Sửa tài liệu' : 'Thêm tài liệu', `<form id="docForm" class="sp-form" novalidate>
       ${x ? '' : uiDropzone('docFile', 'Chọn file tài liệu', 'PDF, .docx, .xlsx — ảnh hãy scan thành PDF', '.pdf,.docx,.xlsx')}
@@ -427,7 +427,7 @@ function rnProgressBlock(d) {
 
 function rnOpenMilestone(d, m) {
   const v = m || { phase: d.phase === 'closed' ? 'init' : d.phase };
-  const opts = d.phases.filter(x => x.key !== 'closed').map(x => spOpt(x.key, x.label, v.phase)).join('');
+  const opts = d.phases.filter(x => x.key !== 'closed').map(x => uiOption(x.key, x.label, v.phase)).join('');
   uiPanelDialog(m ? 'Sửa mốc' : 'Thêm mốc', `<form id="msForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên mốc</span><input required id="msName" maxlength="255" value="${esc(v.name || '')}"></label>
       <label class="field"><span>Giai đoạn</span><select id="msPhase">${opts}</select></label>
@@ -452,7 +452,7 @@ function rnQuotesBlock(d) {
   const unmatched = m && m.unmatched.length ? `<div class="sp-h">Dòng báo giá chưa gắn nhóm chi phí</div>
     <div class="table-scroll"><table class="data-table"><thead><tr><th>Gói</th><th>Dòng</th><th class="num">Thành tiền</th><th>Nhóm</th></tr></thead><tbody>
     ${m.unmatched.map(u => `<tr><td>${esc(u.request)}</td><td class="wrap">${esc(u.description)}${u.model ? `<span class="muted-sub">${esc(u.model)}</span>` : ''}</td><td class="num">${rnMoney(u.amount)}</td>
-      <td><select data-rn-line="${esc(u.lineId)}"${rnEditable() ? '' : ' disabled title="Chỉ người có quyền chỉnh sửa mới gắn nhóm"'}><option value="">— chọn —</option>${groupsOf(u.workstream).map(g => spOpt(g.id, g.name, '')).join('')}</select></td></tr>`).join('')}
+      <td><select data-rn-line="${esc(u.lineId)}"${rnEditable() ? '' : ' disabled title="Chỉ người có quyền chỉnh sửa mới gắn nhóm"'}><option value="">— chọn —</option>${groupsOf(u.workstream).map(g => uiOption(g.id, g.name, '')).join('')}</select></td></tr>`).join('')}
     </tbody></table></div>` : '';
   return `<div class="sp-h">Gói báo giá của dự án</div>
     ${reqs ? `<ul class="sp-cc">${reqs}</ul>` : uiNote('Chưa có gói nào — tạo ở trang So sánh báo giá và chọn dự án này.')}
@@ -608,7 +608,7 @@ async function rnOpenItForm(p) {
   const body = `<form id="rnForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên dự án</span><input required name="name" maxlength="255" value="${esc(v.name || '')}"></label>
       <label class="field"><span>Năm</span><input required name="year" type="number" min="2000" max="2100" value="${esc(v.year || '')}"></label>
-      <label class="field sp-span2"><span>Dự án Capex</span><select name="capexCode" id="rnCapex"><option value="">— Không gắn (nhập tay) —</option>${capex.map(c => spOpt(c.code, `${c.code} — ${c.name}`, cur)).join('')}</select></label>
+      <label class="field sp-span2"><span>Dự án Capex</span><select name="capexCode" id="rnCapex"><option value="">— Không gắn (nhập tay) —</option>${capex.map(c => uiOption(c.code, `${c.code} — ${c.name}`, cur)).join('')}</select></label>
       <div class="rn-manual sp-span2" id="rnManual"><div class="src-grid">${amt('manualEstimate', 'Dự toán (đ)', v.manualEstimate)}${amt('manualAwarded', 'Báo giá trúng (đ)', v.manualAwarded)}${amt('manualActual', 'Thực chi (đ)', v.manualActual)}</div></div>
       <label class="field sp-span2"><span>Thẻ cấu hình (cách nhau dấu phẩy)</span><input name="configTags" maxlength="255" value="${esc(v.configTags || '')}" placeholder="10G, Wifi7"></label>
       <div class="sp-span2"><div class="sp-h">Quy mô (tối đa 20 chỉ số)</div><div id="rnScale">${((v.scale && v.scale.length) ? v.scale : [{}]).map(scaleRow).join('')}</div>
@@ -665,7 +665,7 @@ async function rnOpenImport() {
         <div class="table-scroll"><table class="data-table"><thead><tr><th>Nhập</th><th>Tầng</th><th>Năm *</th><th>Loại số liệu</th><th>Quy mô / cấu hình</th><th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th></tr></thead><tbody>
         ${r.projects.map(p => `<tr data-rn-imp="${esc(p.floor)}"><td><input type="checkbox" class="rn-inc" checked></td><td><b>${esc(p.floor)}</b>${p.existing.length ? `<span class="muted-sub">đã có: ${esc(p.existing.map(e => e.year).join(', '))}</span>` : ''}</td>
           <td><input type="number" class="rn-year" min="2000" max="2100" value="${esc((p.existing[0] && p.existing[0].year) || year - 1)}"></td>
-          <td><select class="rn-kind">${spOpt('actual', 'Thực chi', 'actual')}${spOpt('awarded', 'Báo giá trúng', '')}${spOpt('estimate', 'Dự toán', '')}</select></td>
+          <td><select class="rn-kind">${uiOption('actual', 'Thực chi', 'actual')}${uiOption('awarded', 'Báo giá trúng', '')}${uiOption('estimate', 'Dự toán', '')}</select></td>
           <td class="wrap">${esc([p.nodes ? `${p.nodes} node` : '', p.headcount ? `${p.headcount} NS` : '', p.vcRooms ? `${p.vcRooms} phòng VC` : '', p.configTags || ''].filter(Boolean).join(' · ') || '—')}</td>
           ${['cabling', 'network', 'vc'].map(ws => `<td class="num">${p.blocks[ws] ? rnMoney(p.blocks[ws].total) : '—'}</td>`).join('')}</tr>`).join('')}
         </tbody></table></div>

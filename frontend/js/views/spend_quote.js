@@ -186,7 +186,7 @@ function vdEdit(v) {
       <label class="field"><span>Email</span><input name="contactEmail" type="email" maxlength="255" value="${esc(v.contactEmail || '')}"></label>
       <label class="field"><span>Điện thoại</span><input name="contactPhone" maxlength="64" value="${esc(v.contactPhone || '')}"></label>
       <label class="field"><span>Website</span><input name="website" maxlength="255" value="${esc(v.website || '')}"></label>
-      ${isNew ? '' : `<label class="field"><span>Trạng thái</span><select name="status">${Object.entries(VD_STATUS).map(([k, [, t]]) => spOpt(k, t, v.status)).join('')}</select></label>
+      ${isNew ? '' : `<label class="field"><span>Trạng thái</span><select name="status">${Object.entries(VD_STATUS).map(([k, [, t]]) => uiOption(k, t, v.status)).join('')}</select></label>
       <label class="field"><span>Lý do (khi tạm ngừng / không hợp tác)</span><input name="statusReason" maxlength="500" value="${esc(v.statusReason || '')}"></label>`}
       <label class="field sp-span2"><span>Ghi chú</span><textarea name="notes" rows="2" maxlength="5000">${esc(v.notes || '')}</textarea></label>
     </div></form>`;
@@ -347,12 +347,12 @@ async function qtOpenForm(r, prefill, from) {
     ${from ? `<p class="insight-box">Đã chép tên gói, khối, mô tả, dự toán và số báo giá tối thiểu của <b>${esc(from.code)}</b>. Không chép ngân sách gắn kèm, nhà cung cấp, báo giá, điểm đánh giá và kết luận.</p>` : ''}
     <div class="src-grid">
       <label class="field sp-span2"><span>Tên gói</span><input required name="title" maxlength="255" value="${esc(p.title || '')}" placeholder="Vd: Thi công hạ tầng cáp FL9"></label>
-      <label class="field"><span>Khối</span><select name="workstream">${Object.entries(QT_WS).map(([k, t]) => spOpt(k, t, p.workstream)).join('')}</select></label>
+      <label class="field"><span>Khối</span><select name="workstream">${Object.entries(QT_WS).map(([k, t]) => uiOption(k, t, p.workstream)).join('')}</select></label>
       <label class="field"><span>Số báo giá tối thiểu</span><input name="minQuotes" type="number" min="1" max="10" value="${esc(p.minQuotes || 3)}"></label>
       <label class="field"><span>Dự toán trước VAT (đ)</span><input name="estimateAmount" inputmode="numeric" value="${esc(qtRaw(p.estimateAmount))}"></label>
       <label class="field"><span>Dự án Capex</span><input name="capexCode" list="qtCapexList" maxlength="20" value="${esc((p.capex && p.capex.code) || '')}" placeholder="CPX-2026-0001"></label>
       <label class="field"><span>Khoản Opex</span><input name="opexCode" list="qtOpexList" maxlength="20" value="${esc(p.opexCode || '')}" placeholder="OPX-2026-0001"></label>
-      <label class="field"><span>Dự án cải tạo văn phòng</span><select name="renovationCode">${spOpt('', '— không —', (p.renovation && p.renovation.code) || '')}${renov.filter(x => !x.isHistorical).map(x => spOpt(x.code, `${x.floor} (${x.year}) — ${x.name}`, (p.renovation && p.renovation.code) || '')).join('')}</select></label>
+      <label class="field"><span>Dự án cải tạo văn phòng</span><select name="renovationCode">${uiOption('', '— không —', (p.renovation && p.renovation.code) || '')}${renov.filter(x => !x.isHistorical).map(x => uiOption(x.code, `${x.floor} (${x.year}) — ${x.name}`, (p.renovation && p.renovation.code) || '')).join('')}</select></label>
       <label class="field sp-span2"><span>Mô tả / phạm vi</span><textarea name="description" rows="3" maxlength="5000">${esc(p.description || '')}</textarea></label>
     </div><datalist id="qtCapexList">${capex.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</datalist>
     <datalist id="qtOpexList">${opex.map(o => `<option value="${esc(o.code)}">${esc(o.title)}</option>`).join('')}</datalist>
@@ -662,7 +662,7 @@ async function qtAction(act, qid, btn) {
 /* ---------- Line editor ---------- */
 function qtLineRow(l = {}, ro = '') {
   return `<tr data-line>
-    <td><select class="ql-type"${ro}>${Object.entries(QT_LINE).map(([k, t]) => spOpt(k, t, l.lineType || 'item')).join('')}</select></td>
+    <td><select class="ql-type"${ro}>${Object.entries(QT_LINE).map(([k, t]) => uiOption(k, t, l.lineType || 'item')).join('')}</select></td>
     <td><input class="ql-desc" maxlength="2000" value="${esc(l.description || '')}"${ro}></td>
     <td><input class="ql-model" maxlength="255" value="${esc(l.model || '')}"${ro}></td>
     <td><input class="ql-unit" maxlength="32" value="${esc(l.unit || '')}"${ro}></td>
@@ -863,8 +863,8 @@ function qtOpenToCapex(d) {
   const sel = d.quotations.find(q => q.id === d.selectedQuotationId);
   const body = `<form id="qcForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên dự án</span><input name="name" maxlength="255" value="${esc(d.title)}"></label>
-      <label class="field"><span>Loại chi phí</span><select required name="categoryId">${spOpt('', '— Chọn —', '')}${cats.map(c => spOpt(c.id, c.name, '')).join('')}</select></label>
-      <label class="field"><span>Hạng mục</span><select name="mode">${spOpt('total', `1 hạng mục tổng (${sel ? spMoney(sel.subtotalVnd) : ''})`, 'total')}${spOpt('lines', `Mỗi dòng báo giá một hạng mục (${sel ? sel.itemCount : 0} dòng)`, '')}</select></label>
+      <label class="field"><span>Loại chi phí</span><select required name="categoryId">${uiOption('', '— Chọn —', '')}${cats.map(c => uiOption(c.id, c.name, '')).join('')}</select></label>
+      <label class="field"><span>Hạng mục</span><select name="mode">${uiOption('total', `1 hạng mục tổng (${sel ? spMoney(sel.subtotalVnd) : ''})`, 'total')}${uiOption('lines', `Mỗi dòng báo giá một hạng mục (${sel ? sel.itemCount : 0} dòng)`, '')}</select></label>
       <label class="field"><span>Bảo hành / license (năm)</span><input name="coverageYears" type="number" min="0" max="10" value="0"></label>
       <label class="field"><span>Bắt đầu bảo hành</span><input name="startDate" data-date></label>
     </div></form><p class="muted-sub">NCC: <b>${esc(sel ? sel.vendorLabel : '')}</b>, VAT theo báo giá. Có số năm bảo hành thì Capex tự sinh Opex gia hạn dự kiến.</p>`;
@@ -886,7 +886,7 @@ async function qtOpenToProposal(d) {
   const sel = d.quotations.find(q => q.id === d.selectedQuotationId);
   uiPanelDialog('Soạn tờ trình Mẫu B từ gói báo giá', `<form id="qpForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Về việc</span><input required name="subject" maxlength="255" value="${esc(`Đề xuất lựa chọn nhà cung cấp — ${d.title}`)}"></label>
-      <label class="field"><span>Mẫu</span><select name="templateId">${tpls.map(t => spOpt(t.id, t.name, tpls[0].id)).join('')}</select></label>
+      <label class="field"><span>Mẫu</span><select name="templateId">${tpls.map(t => uiOption(t.id, t.name, tpls[0].id)).join('')}</select></label>
       <label class="field sp-span2"><span>Bối cảnh cho AI</span><textarea name="contextNote" rows="3" placeholder="Tuỳ chọn" maxlength="8000">${esc(sel ? `Đề xuất chọn ${sel.vendorLabel}. ${d.selectionReason || ''}` : '')}</textarea></label>
     </div></form>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="qpSave" data-validate>Tạo tờ trình</button>`);

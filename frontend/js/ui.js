@@ -912,6 +912,17 @@ function uiDateTime(iso, style = 'full') {
   if (style === 'date') return `${dm}/${d.getUTCFullYear()}`;
   return style === 'short' ? `${dm} ${hm}` : `${dm}/${d.getUTCFullYear()} ${hm}`;
 }
+/* The date part of an ISO value as dd/mm/yyyy, as stored (no time-zone shift); '—' when empty. Not escaped. */
+const uiDate = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
+/* One <option>, selected when value and current read the same as text. */
+const uiOption = (value, label, current) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(label)}</option>`;
+/* An image file the user picked, as a data: URL. */
+const uiFileDataUrl = (file) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(r.result);
+  r.onerror = () => reject(new Error('Không đọc được tệp ảnh.'));
+  r.readAsDataURL(file);
+});
 /* A length of time in ms as "2 ngày 3 giờ" / "5 giờ 10 phút" / "7 phút"; null or negative gives ''. */
 function uiDuration(ms) {
   if (ms === null || ms === undefined || !(ms >= 0)) return '';

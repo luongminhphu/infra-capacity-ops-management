@@ -31,7 +31,6 @@ async function renderAiSettings(force) {
   const u = d.usage;
   const pct = Math.min(100, (u.costUsd / Math.max(1, u.budgetUsd)) * 100);
   const tone = u.costUsd >= u.budgetUsd ? 'crit' : u.costUsd >= u.alertUsd ? 'bad' : 'ok';
-  const opt = (v, l, s) => `<option value="${esc(v)}"${String(v) === String(s) ? ' selected' : ''}>${esc(l)}</option>`;
   const off = d.provider === 'none';
   mount.innerHTML = `
     <div class="ai-usage">
@@ -41,9 +40,9 @@ async function renderAiSettings(force) {
       ${uiTag(d.enabled ? 'AI đang bật' : 'AI đang tắt')}
     </div>
     <div class="settings-form ai-grid form-grid-aligned">
-      <label class="field"><span>Nhà cung cấp</span><select id="aiProv">${opt('none', 'Không dùng AI', d.provider)}${opt('anthropic', 'Anthropic (Claude)', d.provider)}</select></label>
+      <label class="field"><span>Nhà cung cấp</span><select id="aiProv">${uiOption('none', 'Không dùng AI', d.provider)}${uiOption('anthropic', 'Anthropic (Claude)', d.provider)}</select></label>
       <label class="field"><span>Model</span><input id="aiModel2" maxlength="64" value="${esc(d.model)}"></label>
-      <label class="field"><span>Mức suy luận</span><select id="aiEffort2">${[['low', 'Thấp'], ['medium', 'Vừa'], ['high', 'Cao']].map(([x, l]) => opt(x, l, d.effort)).join('')}</select></label>
+      <label class="field"><span>Mức suy luận</span><select id="aiEffort2">${[['low', 'Thấp'], ['medium', 'Vừa'], ['high', 'Cao']].map(([x, l]) => uiOption(x, l, d.effort)).join('')}</select></label>
       <label class="field"><span>API key</span><input type="password" id="aiKey2" autocomplete="off" aria-describedby="aiKeyH" placeholder="${d.hasApiKey ? '••••••••' : 'sk-ant-…'}"><span class="muted-sub field-help" id="aiKeyH">${d.hasApiKey ? 'Đã lưu; để trống để giữ.' : 'Chưa lưu key.'}</span></label>
       <label class="field"><span>Hạn mức tháng (USD)</span><input id="aiBudget" type="number" min="1" max="10000" value="${esc(d.budgetUsd)}" aria-describedby="aiBudgetH"><span class="muted-sub field-help" id="aiBudgetH">Chạm hạn mức thì AI tạm dừng.</span></label>
       <label class="field"><span>Ngưỡng cảnh báo (USD)</span><input id="aiAlert" type="number" min="1" max="10000" value="${esc(d.alertUsd)}" aria-describedby="aiAlertH"><span class="muted-sub field-help" id="aiAlertH">Báo Discord và Inbox admin.</span></label>

@@ -356,11 +356,14 @@ function renderSizingProfiles() {
 }
 
 /* ---------- Payload + run ---------- */
+/* Table rows with numbers cleaned (what is calculated and stored). */
+const sizingCleanVms = (vms) => vms.map(v => ({ name: String(v.name || '').trim(), qty: Math.max(0, Math.round(cleanNum(v.qty))), vcpu: cleanNum(v.vcpu), ramGB: cleanNum(v.ramGB), diskGB: cleanNum(v.diskGB), note: String(v.note || '') }));
+/* Imported / sample / saved rows as table rows with fresh ids. */
+const sizingTableRows = (rows) => (rows || []).map(r => ({ id: nextSizingId(), name: r.name, qty: r.qty, vcpu: r.vcpu, ramGB: r.ramGB, diskGB: r.diskGB, note: r.note || '' }));
 function sizingPayload() {
   const st = sizingState();
   sizingParamsFromDom();
-  const vms = st.vms
-    .map(v => ({ name: String(v.name || '').trim(), qty: Math.max(0, Math.round(cleanNum(v.qty))), vcpu: cleanNum(v.vcpu), ramGB: cleanNum(v.ramGB), diskGB: cleanNum(v.diskGB), note: String(v.note || '') }))
+  const vms = sizingCleanVms(st.vms)
     .filter(v => v.qty > 0 && (v.vcpu > 0 || v.ramGB > 0));
   const profiles = st.profiles.map(p => ({ name: p.name, sockets: p.sockets, coresPerSocket: p.coresPerSocket, ramGB: p.ramGB, diskGB: p.diskGB || 0, unitPrice: p.unitPrice == null ? null : p.unitPrice }));
   const params = { ...st.params, advisory: { ...SIZING_DEFAULT_ADVISORY, ...(st.params.advisory || {}) } };

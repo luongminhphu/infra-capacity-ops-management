@@ -145,15 +145,14 @@ async function osExportUnowned(btn) {
 
 function osSystemsHtml(list) {
   const f = osState.f, fc = osState.facets;
-  const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const rows = list.map((s, n) => `<li class="hm-row" role="option" id="os-${n}" data-os-key="${esc(s.id)}" aria-selected="false">
       <span class="hm-t">${esc(s.name)}</span><span class="hm-r"><b>${fmtInt(s.vmCount)} VM</b></span>
       <span class="hm-m">${esc([s.code, s.department, s.criticalityLabel].filter(Boolean).join(' · '))}<span class="muted-sub">${s.ownerEmail ? esc(s.ownerName || s.ownerEmail) : uiTag('Chưa có owner')}</span></span></li>`).join('');
   const bar = uiListBar({ qAttr: 'id="osQ"', q: f.q, placeholder: 'Mã, tên, dự án…', extra:
     `<label class="field"><span>Owner</span><input type="search" id="osOwner" placeholder="Email hoặc tên" value="${esc(f.owner)}"></label>
-     ${uiSelectField('osDept', 'Phòng ban', opt('', 'Mọi phòng ban', f.department) + fc.departments.map(d => opt(d, d, f.department)).join(''))}
-     ${uiSelectField('osCrit', 'Mức quan trọng', opt('', 'Mọi mức', f.criticality) + fc.criticality.map(c => opt(c.value, c.label, f.criticality)).join(''))}
-     ${uiSelectField('osEnv', 'Môi trường', opt('', 'Mọi môi trường', f.env) + fc.envs.map(e => opt(e.value, e.label, f.env)).join(''))}
+     ${uiSelectField('osDept', 'Phòng ban', uiOption('', 'Mọi phòng ban', f.department) + fc.departments.map(d => uiOption(d, d, f.department)).join(''))}
+     ${uiSelectField('osCrit', 'Mức quan trọng', uiOption('', 'Mọi mức', f.criticality) + fc.criticality.map(c => uiOption(c.value, c.label, f.criticality)).join(''))}
+     ${uiSelectField('osEnv', 'Môi trường', uiOption('', 'Mọi môi trường', f.env) + fc.envs.map(e => uiOption(e.value, e.label, f.env)).join(''))}
      ${uiXlsxButton('data-os-xlsx="systems"', list.length)}` });
   return uiListPage({ title: 'Hệ thống & Owner',
     sub: 'Owner là Team Lead đại diện nhóm dự án / phòng ban (email Entra). Mỗi VM thuộc tối đa một hệ thống; gán tay luôn thắng gán tự động. Mức quan trọng 1 = quan trọng nhất.',
@@ -167,7 +166,6 @@ function osSystemsHtml(list) {
 
 function osUnownedHtml() {
   const c = osState.cov, can = osCan(), cf = osState.cf, fc = c.facets || { vcenters: [], clusters: [] };
-  const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const allShown = can && c.items.length > 0 && c.items.every(v => osState.sel.has(v.ciId));
   const rows = c.items.map(v => `<tr>${can ? `<td class="dc-pick"><input type="checkbox" data-os-sel="${esc(v.ciId)}"${osState.sel.has(v.ciId) ? ' checked' : ''} aria-label="Chọn ${esc(v.vm)}"></td>` : ''}
       <td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)}${v.folderPath ? `<span class="muted-sub">${esc(v.folderPath)}</span>` : ''}</td><td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.vcenterKey || '—')}</td><td>${esc(v.cluster || '—')}</td>
@@ -176,7 +174,7 @@ function osUnownedHtml() {
         <input type="search" id="osCovQ" placeholder="Tên VM hoặc IP: a, b hoặc x*" title="Nhiều tên / IP cách nhau dấu phẩy; * thay cho đoạn bất kỳ" value="${esc(osState.covQ)}" aria-label="Tìm VM theo tên hoặc IP">
         ${uiMultiSelect('osCovVc', 'vCenter', fc.vcenters.map(x => ({ value: x.value, label: x.value || '—', count: x.count })), cf.vcenter, osState.msOpen === 'osCovVc')}
         ${uiMultiSelect('osCovCl', 'Cluster', fc.clusters.map(x => ({ value: x.value, label: x.value || '(không cluster)', count: x.count })), cf.cluster, osState.msOpen === 'osCovCl')}
-        <select id="osCovPower" aria-label="Nguồn VM">${opt('', 'Bật và tắt', cf.power)}${opt('on', 'Đang bật', cf.power)}${opt('off', 'Đang tắt', cf.power)}</select>
+        <select id="osCovPower" aria-label="Nguồn VM">${uiOption('', 'Bật và tắt', cf.power)}${uiOption('on', 'Đang bật', cf.power)}${uiOption('off', 'Đang tắt', cf.power)}</select>
         <input type="search" id="osCovFolder" placeholder="Thư mục vCenter chứa…" value="${esc(cf.folder)}" aria-label="Lọc theo thư mục vCenter">
         ${osCovFiltered() ? '<button class="btn btn-ghost btn-sm" type="button" data-os-cov-reset>Xoá lọc</button>' : ''}
         ${uiXlsxButton('data-os-xlsx="unowned"', c.items.length)}
@@ -239,7 +237,6 @@ function osForm(s, opts = {}) {
   const v = s ? { ...s, ...(clone ? { name: uiCloneName(s.name, 255) } : {}) } : { criticality: 3, env: 'prod' }, fc = osState.facets;
   const editing = s && !clone;
   const inp = (id, label, val, extra = '', cls = '') => `<label class="field${cls ? ' ' + cls : ''}"><span>${esc(label)}</span><input id="${id}" value="${esc(val ?? '')}" ${extra}></label>`;
-  const opt = (val, t, cur) => `<option value="${esc(val)}"${String(val) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const email = 'type="email" maxlength="255" autocomplete="off"';
   uiPanelDialog(editing ? `Sửa hệ thống — ${esc(s.code)}` : clone ? `Nhân bản từ ${esc(s.code)}` : 'Thêm hệ thống', `
     ${clone ? `<p class="insight-box">Đã chép thông tin của <b>${esc(s.code)} — ${esc(s.name)}</b>. Sửa tên và các trường cần đổi rồi bấm Thêm — VM không được chép.</p>` : ''}
@@ -248,8 +245,8 @@ function osForm(s, opts = {}) {
         ${inp('osfName', 'Tên hệ thống', v.name, 'maxlength="255" required')}
         ${inp('osfProject', 'Dự án', v.project, 'maxlength="128" list="osProjects"')}
         ${inp('osfDept', 'Phòng ban', v.department, 'maxlength="128" list="osDepts"')}
-        <label class="field"><span>Mức độ quan trọng</span><select id="osfCrit">${fc.criticality.map(c => opt(c.value, c.label, v.criticality)).join('')}</select></label>
-        <label class="field"><span>Môi trường</span><select id="osfEnv">${fc.envs.map(e => opt(e.value, e.label, v.env)).join('')}</select></label>
+        <label class="field"><span>Mức độ quan trọng</span><select id="osfCrit">${fc.criticality.map(c => uiOption(c.value, c.label, v.criticality)).join('')}</select></label>
+        <label class="field"><span>Môi trường</span><select id="osfEnv">${fc.envs.map(e => uiOption(e.value, e.label, v.env)).join('')}</select></label>
         ${inp('osfCost', 'Trung tâm chi phí', v.costCenter, 'maxlength="64"')}
       </div></section>
     <section class="os-form-group"><div class="sp-h">Vận hành — Owner &amp; Backup</div>
@@ -781,12 +778,11 @@ async function renderOwnerSettings() {
 }
 
 function orRuleRow(r, i) {
-  const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
   const hint = { folder: '/Projects/CoreBanking', resource_pool: 'RP-Web', cluster: 'PROD-CLUSTER-A', attribute: 'Phòng ban=Tài chính', name_regex: '^web-\\d+$' }[r.matchKind] || '';
   return `<tr data-or-row="${i}"><td class="num">${i + 1}</td>
-    <td><select data-or-f="matchKind" aria-label="Loại quy tắc ${i + 1}">${orState.data.kinds.map(k => opt(k.value, k.label, r.matchKind)).join('')}</select></td>
+    <td><select data-or-f="matchKind" aria-label="Loại quy tắc ${i + 1}">${orState.data.kinds.map(k => uiOption(k.value, k.label, r.matchKind)).join('')}</select></td>
     <td><input data-or-f="pattern" maxlength="200" value="${esc(r.pattern || '')}" placeholder="${esc(hint)}" aria-label="Giá trị so khớp ${i + 1}"></td>
-    <td><select data-or-f="systemId" aria-label="Hệ thống ${i + 1}">${orState.systems.map(s => opt(s.id, `${s.code} — ${s.name}`, r.systemId)).join('')}</select></td>
+    <td><select data-or-f="systemId" aria-label="Hệ thống ${i + 1}">${orState.systems.map(s => uiOption(s.id, `${s.code} — ${s.name}`, r.systemId)).join('')}</select></td>
     <td><label class="infra-check"><input type="checkbox" data-or-f="enabled"${r.enabled !== false ? ' checked' : ''}> Bật</label></td>
     <td class="or-actions"><button class="btn btn-ghost btn-sm" type="button" data-or-up="${i}" aria-label="Lên"${i ? '' : ' disabled'}><i data-lucide="arrow-up"></i></button>
       <button class="btn btn-ghost btn-sm" type="button" data-or-down="${i}" aria-label="Xuống"${i < orState.rules.length - 1 ? '' : ' disabled'}><i data-lucide="arrow-down"></i></button>
@@ -957,7 +953,7 @@ function rvRender() {
     return `<tr class="infra-row${c.id === rvState.sel ? ' is-selected' : ''}${child ? ' rv-child' : ''}" tabindex="0" data-rv-id="${esc(c.id)}">
       <td><b>${child ? '<span aria-hidden="true">↳ </span>' : ''}${esc(c.periodLabel)}</b>${c.batched ? ` ${uiTag('Theo đợt')}` : ''}</td>
       <td>${esc(spTimeSafe(c.openedAt))}<span class="muted-sub">${esc(c.openedBy)}</span></td>
-      <td>${esc(spDateSafe(c.dueAt))}</td><td>${state(c)}</td><td class="num">${fmtInt(c.itemCount)}</td>
+      <td>${esc(uiDate(c.dueAt))}</td><td>${state(c)}</td><td class="num">${fmtInt(c.itemCount)}</td>
       <td class="num">${esc(rvPct(c))}</td></tr>`;
   };
   const rows = L.items.map(c => row(c, false) + (c.children || []).map(k => row(k, true)).join('')).join('');
@@ -983,7 +979,7 @@ function rvDetailHtml(d) {
   const unowned = d.unowned.map(i => `<tr><td>${uiEntityLink('vm', i.vm, i.vcenterKey, false)}<span class="muted-sub">${esc(i.vcenterKey)}</span></td>
       <td class="mono">${esc(i.ip || '—')}</td><td>${esc(i.systemCode ? `${i.systemCode} — ${i.systemName} (chưa có owner)` : 'Chưa thuộc hệ thống')}</td>
       <td>${i.flagged ? `${uiLevelPill('warn')} <span class="muted-sub">${esc(i.reasons.join('; '))}</span>` : '—'}</td></tr>`).join('');
-  return `<div class="sp-h">Kỳ ${esc(d.periodLabel)} — hạn ${esc(spDateSafe(d.dueAt))}</div>
+  return `<div class="sp-h">Kỳ ${esc(d.periodLabel)} — hạn ${esc(uiDate(d.dueAt))}</div>
     ${uiKpiStrip([
       { label: 'VM trong kỳ', valueHtml: `${fmtInt(c.items)}<small>VM</small>`, subHtml: `${fmtInt(c.flagged)} VM nên rà` },
       { label: 'Có owner', valueHtml: `${fmtInt(c.owned)}<small>VM</small>`, subHtml: `${fmtInt(c.owners)} owner nhận email` },
@@ -1010,7 +1006,7 @@ function rvParentHtml(d) {
   const kids = rvState.list.items.find(c => c.id === d.id)?.children || [];
   const rows = kids.map(k => {
     const send = k.status !== 'open' ? '—' : k.dryRun ? `${uiTag('Chưa gửi')}${admin ? ` <button class="btn btn-secondary btn-sm" type="button" data-rv-send="${esc(k.id)}" data-rv-label="${esc(k.periodLabel)}">Gửi</button>` : ''}` : uiTag('Đã gửi');
-    return `<tr><td><b>${esc(k.periodLabel)}</b></td><td>${esc(spDateSafe(k.dueAt))}</td><td>${uiTag(k.status === 'open' ? 'Đang mở' : 'Đã đóng')}</td>
+    return `<tr><td><b>${esc(k.periodLabel)}</b></td><td>${esc(uiDate(k.dueAt))}</td><td>${uiTag(k.status === 'open' ? 'Đang mở' : 'Đã đóng')}</td>
       <td class="num">${fmtInt(k.itemCount)}</td><td class="num">${esc(rvPct(k))}</td><td>${send}</td>
       <td><button class="btn btn-ghost btn-sm" type="button" data-rv-goto="${esc(k.id)}">Xem email</button></td></tr>`;
   }).join('');

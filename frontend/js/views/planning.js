@@ -52,7 +52,7 @@ async function planOpenCapex(c) {
   const body = `<form id="pcForm" class="sp-form" novalidate><div class="src-grid">
       <label class="field sp-span2"><span>Tên dự án</span><input name="name" maxlength="255" value="${esc(`Bổ sung ${c.nodes} node cluster ${c.label}`)}"></label>
       <label class="field"><span>Năm tài chính</span><input name="fiscalYear" type="number" min="2000" max="2100" value="${esc(year)}"></label>
-      <label class="field"><span>Loại chi phí</span><select required name="categoryId">${spOpt('', '— Chọn —', '')}${cats.map(x => spOpt(x.id, x.name, '')).join('')}</select></label>
+      <label class="field"><span>Loại chi phí</span><select required name="categoryId">${uiOption('', '— Chọn —', '')}${cats.map(x => uiOption(x.id, x.name, '')).join('')}</select></label>
       <label class="field"><span>Đơn giá 1 node trước VAT (đ, để trống nếu chưa có)</span><input name="price" inputmode="numeric"></label>
     </div></form>
     <p class="muted-sub">Theo kịch bản cơ sở: ${esc(c.nodes)} node ${esc(c.nodeSpec.cores)} cores / ${esc(c.nodeSpec.ramGB)} GB, cần vận hành từ ${esc(c.firstNeedLabel || '—')}, đặt hàng trước ${esc(c.orderByLabel || '—')}. Dự án tạo ở trạng thái nháp; bổ sung NCC, bảo hành và báo giá trong Capex (hoặc qua So sánh báo giá).</p>`;

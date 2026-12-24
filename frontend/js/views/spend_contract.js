@@ -185,7 +185,7 @@ async function ctOpenDetail(code, focus) {
           : `<span class="muted-sub sr-inline">File đã xoá theo chính sách lưu trữ (còn giữ thông tin kiểm toán)</span>`}</div>
       </div></li>`).join('');
   const comparable = c.versions.filter(v => v.hasText).map(v => v.versionNo).sort((a, b) => a - b);
-  const vOpts = (sel) => comparable.map(n => spOpt(n, `v${n}`, sel)).join('');
+  const vOpts = (sel) => comparable.map(n => uiOption(n, `v${n}`, sel)).join('');
   const compare = comparable.length >= 2 ? `<div class="sp-inline ct-compare-bar">
       <label class="field"><span>Từ</span><select id="ctFrom">${vOpts(comparable[comparable.length - 2])}</select></label>
       <label class="field"><span>Đến</span><select id="ctTo">${vOpts(comparable[comparable.length - 1])}</select></label>
@@ -198,11 +198,11 @@ async function ctOpenDetail(code, focus) {
       <p class="panel-sub">Phải dựa trên bản mới nhất (v${c.currentVersion || 0}). Nếu ai đó đã tải lên bản mới hơn, hệ thống sẽ từ chối và yêu cầu tải bản mới về sửa tiếp.</p>
       <div class="src-grid">
         <div class="sp-span2">${uiDropzone('ctFile', 'Chọn file .docx', 'Bắt buộc · bản Word của phiên bản mới', '.docx')}</div>
-        <label class="field"><span>Bên chỉnh sửa</span><select required id="ctParty">${Object.entries(CT_PARTY).map(([k, t]) => spOpt(k, t, 'legal')).join('')}</select></label>
+        <label class="field"><span>Bên chỉnh sửa</span><select required id="ctParty">${Object.entries(CT_PARTY).map(([k, t]) => uiOption(k, t, 'legal')).join('')}</select></label>
         <label class="field"><span>Ghi chú</span><input type="text" id="ctNote" maxlength="1000" placeholder="Vd: giảm giá còn 95 triệu"></label>
       </div>
       <button class="btn btn-primary btn-sm" type="button" id="ctUpload" data-validate data-base="${esc(c.currentVersion)}">Tải lên v${c.currentVersion + 1}</button></div>` : '';
-  const finalize = open && spCan('approver') && c.currentVersion ? `<div class="sp-inline" id="ctFinalBlock"><label class="field"><span data-tip="Bản chốt là phiên bản hai bên đã thống nhất. Sau khi chốt không nhận phiên bản mới; file các phiên bản khác bị xoá sau thời gian chờ.">Phiên bản chốt</span><select id="ctFinalV">${c.versions.map(v => spOpt(v.versionNo, `v${v.versionNo} · ${v.partyLabel}`, c.currentVersion)).join('')}</select></label>
+  const finalize = open && spCan('approver') && c.currentVersion ? `<div class="sp-inline" id="ctFinalBlock"><label class="field"><span data-tip="Bản chốt là phiên bản hai bên đã thống nhất. Sau khi chốt không nhận phiên bản mới; file các phiên bản khác bị xoá sau thời gian chờ.">Phiên bản chốt</span><select id="ctFinalV">${c.versions.map(v => uiOption(v.versionNo, `v${v.versionNo} · ${v.partyLabel}`, c.currentVersion)).join('')}</select></label>
       <button class="btn btn-primary btn-sm" type="button" id="ctFinalize" data-validate>Chốt bản</button></div>` : '';
   // An old contract with no Word version may be archived straight from its signed scan (skips negotiation / finalizing).
   const direct = open && !c.currentVersion;
@@ -364,7 +364,7 @@ function ctPlanDialog(c, reopen) {
   const ref = c.value, canCycle = c.linkKind === 'opex';
   const tpl = [['full', 'Một đợt (100\u00a0%)'], ['split', 'Chia theo tỷ lệ'], ...(canCycle ? [['cycle', 'Theo kỳ thanh toán của Opex']] : [])];
   uiPanelDialog(`Lập lịch theo mẫu · ${esc(c.code)}`, `<form class="sp-form" novalidate><div class="src-grid">
-      <label class="field"><span>Mẫu</span><select id="ctPlanTpl">${tpl.map(([k, t]) => spOpt(k, t, 'full')).join('')}</select></label>
+      <label class="field"><span>Mẫu</span><select id="ctPlanTpl">${tpl.map(([k, t]) => uiOption(k, t, 'full')).join('')}</select></label>
       <label class="field hidden" id="ctPlanPartsF"><span>Tỷ lệ các đợt (tổng 100)</span><input type="text" id="ctPlanParts" value="30/70" placeholder="30/70"></label>
       ${ref ? '' : '<label class="field"><span>Giá trị hợp đồng (đ)</span><input type="number" data-money id="ctPlanValue" min="1" step="1"></label>'}</div>
       <p class="panel-sub" id="ctPlanPreview"></p>

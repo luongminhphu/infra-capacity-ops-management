@@ -26,15 +26,6 @@ function setLoginBrandLogo(dataUrl) {
   else { img.removeAttribute('src'); img.classList.add('hidden'); mark.classList.remove('hidden'); }
 }
 
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result);
-    r.onerror = () => reject(new Error('Không đọc được tệp ảnh.'));
-    r.readAsDataURL(file);
-  });
-}
-
 const fmtUtc = (iso) => iso ? iso.replace('T', ' ').replace(/:\d\dZ$/, '') : '—';
 
 /* ---------- Feature switches ---------- */
@@ -104,7 +95,7 @@ async function loadLoginLogoSettings(isAdmin) {
     if (file.size > 2 * 1024 * 1024) { status.textContent = 'Ảnh vượt quá 2MB.'; return; }
     status.textContent = 'Đang tải lên…';
     try {
-      const dataUrl = await readFileAsDataUrl(file);
+      const dataUrl = await uiFileDataUrl(file);
       const r = await api.appConfig.uploadLoginLogo({ body: { data_url: dataUrl, filename: file.name } });
       showLoginLogoPreview(r.dataUrl);
       status.textContent = `Đã cập nhật logo màn hình đăng nhập (${file.name}).`;

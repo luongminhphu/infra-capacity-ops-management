@@ -341,7 +341,6 @@ async function payRenderDefaults(mount) {
     <div class="sim-actions"><button class="btn btn-ghost btn-sm" type="button" id="payDefAdd"><i data-lucide="plus"></i>Thêm hồ sơ</button>
       <button class="btn btn-secondary btn-sm" type="button" id="payDefSave">Lưu checklist mặc định</button></div>`;
   refreshIcons();
-  const msg = (t, ok) => { const el = $('#spSettingsMsg'); if (el) { el.textContent = t || ''; el.className = 'criteria-status' + (t ? (ok ? ' ok' : ' error') : ''); } };
   mount.onclick = async (e) => {
     if (e.target.closest('#payDefAdd')) { $('#payDefRows').insertAdjacentHTML('beforeend', row()); refreshIcons(); return; }
     const del = e.target.closest('[data-def-del]');
@@ -349,8 +348,8 @@ async function payRenderDefaults(mount) {
     if (e.target.closest('#payDefSave')) {
       const body = { items: $$('#payDefRows .pay-def-row').map(r => ({ name: r.querySelector('[data-d="name"]').value.trim(),
         required: r.querySelector('[data-d="required"]').checked, active: r.querySelector('[data-d="active"]').checked })).filter(x => x.name) };
-      try { await api.spendPayments.replaceDefaults({ body }); msg('Đã lưu checklist mặc định.', true); }
-      catch (err) { msg(err.message); }
+      try { await api.spendPayments.replaceDefaults({ body }); spSettingsStatus('Đã lưu checklist mặc định.', true); }
+      catch (err) { spSettingsStatus(err.message); }
     }
   };
 }

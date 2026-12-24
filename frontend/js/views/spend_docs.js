@@ -169,7 +169,7 @@ function dbLinkPicker(root, chosen, unsaved) {
   };
   const draw = () => {
     root.innerHTML = `<div data-db-chips></div>
-      ${dbCanEdit() ? `<div class="db-link-add"><label class="field"><span>Liên kết với</span><select data-db-kind>${Object.entries(DB_KIND).map(([k, v]) => spOpt(k, v, 'project')).join('')}</select></label>
+      ${dbCanEdit() ? `<div class="db-link-add"><label class="field"><span>Liên kết với</span><select data-db-kind>${Object.entries(DB_KIND).map(([k, v]) => uiOption(k, v, 'project')).join('')}</select></label>
         <label class="field hidden" data-db-ct-wrap><span>Hợp đồng</span><select data-db-ct></select></label>
         <label class="field"><span>Đối tượng</span><select data-db-target><option value="">Đang tải…</option></select></label>
         <button class="btn btn-secondary btn-sm" type="button" data-db-addlink>Thêm</button></div>` : ''}`;
@@ -177,7 +177,7 @@ function dbLinkPicker(root, chosen, unsaved) {
     if (dbCanEdit()) load();
   };
   const sel = (s) => root.querySelector(s);
-  const fill = (el, opts, empty) => { el.innerHTML = opts.length ? `<option value="">— Chọn —</option>${opts.map(o => spOpt(o.id, o.label, '')).join('')}` : `<option value="">${esc(empty)}</option>`; };
+  const fill = (el, opts, empty) => { el.innerHTML = opts.length ? `<option value="">— Chọn —</option>${opts.map(o => uiOption(o.id, o.label, '')).join('')}` : `<option value="">${esc(empty)}</option>`; };
   const load = async () => {
     const kind = sel('[data-db-kind]').value, wrap = sel('[data-db-ct-wrap]'), tgt = sel('[data-db-target]');
     wrap.classList.toggle('hidden', kind !== 'payment');
@@ -185,7 +185,7 @@ function dbLinkPicker(root, chosen, unsaved) {
     try {
       if (kind === 'payment') {
         const cts = await dbLinkTargets('contract'), ct = sel('[data-db-ct]');
-        if (!ct.options.length || ct.dataset.loaded !== '1') { ct.innerHTML = cts.map(c => spOpt(c.code, c.label, '')).join(''); ct.dataset.loaded = '1'; }
+        if (!ct.options.length || ct.dataset.loaded !== '1') { ct.innerHTML = cts.map(c => uiOption(c.code, c.label, '')).join(''); ct.dataset.loaded = '1'; }
         if (!ct.value) { fill(tgt, [], 'Chưa có hợp đồng'); return; }
         fill(tgt, await dbLinkTargets('payment', ct.value), 'Hợp đồng chưa có đợt thanh toán');
       } else fill(tgt, await dbLinkTargets(kind), 'Chưa có đối tượng nào');
@@ -374,7 +374,7 @@ function dbDraw() {
     }
   }
   $('#dbPages').innerHTML = `<div class="db-grid">${grid}</div>`;
-  const cats = (v) => DB_CATS.map(([k, l]) => spOpt(k, l, v)).join('');
+  const cats = (v) => DB_CATS.map(([k, l]) => uiOption(k, l, v)).join('');
   $('#dbItems').innerHTML = (ed ? '' : '<p class="muted-sub">Chỉ xem: bạn không có quyền sửa hồ sơ này.</p>') + items.map((it, i) => `<fieldset class="db-item db-g${dbGroup(it.category)}" data-i="${i}"${ed ? '' : ' disabled'}>
       <legend>#${i + 1} · Trang ${esc(it.pageFrom)}${it.pageTo !== it.pageFrom ? `–${esc(it.pageTo)}` : ''}${it.source === 'ai' ? ` ${uiTag('AI đề xuất')}` : ''}${it.source === 'ai' && it.confidence ? ` ${uiTag(`Độ tin cậy ${({ high: 'cao', medium: 'vừa', low: 'thấp' })[it.confidence] || it.confidence}`)}` : ''}</legend>
       <div class="src-grid">
@@ -526,7 +526,7 @@ function dbSuggestHtml(b, link, d) {
   const pending = d.payment.status === 'pending';
   const rows = d.suggestions.map(s => `<li class="db-sug" data-db-sug="${esc(s.itemId)}">
       <span class="db-sug-t"><b>${esc(s.title || s.categoryLabel)}</b><span class="muted-sub">${esc(s.categoryLabel)}</span></span>
-      ${pending && dbCanEdit() ? `<label class="field"><span>Dòng hồ sơ</span><select><option value="">— Chọn —</option>${free.map(x => spOpt(x.id, x.name + (x.required ? ' (bắt buộc)' : ''), s.documentId)).join('')}</select></label>
+      ${pending && dbCanEdit() ? `<label class="field"><span>Dòng hồ sơ</span><select><option value="">— Chọn —</option>${free.map(x => uiOption(x.id, x.name + (x.required ? ' (bắt buộc)' : ''), s.documentId)).join('')}</select></label>
         <button class="btn btn-secondary btn-sm" type="button" data-db-attach>Xác nhận gắn</button>` : ''}</li>`).join('');
   return `<div class="db-pay"><div class="sp-h">${esc(link.label || `Đợt ${d.payment.seq}`)}</div>
     ${pending ? '<p class="muted-sub">Gợi ý theo tên loại tài liệu; bản sao chỉ được gắn khi bạn xác nhận từng dòng.</p>' : uiNote('Đợt này không còn ở trạng thái chờ hồ sơ nên không gắn thêm được.')}

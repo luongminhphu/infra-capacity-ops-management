@@ -132,6 +132,8 @@ function spInstalmentAmount(value, percent, others) {
   return others.length && others.every(x => x.percent !== null) && others.reduce((s, x) => s + h(x.percent), 0) + h(percent) === 10000
     ? value - others.reduce((s, x) => s + x.amount, 0) : spShare(value, percent);
 }
+/* Status line of the Chi phí settings tab, shared by its panels. */
+const spSettingsStatus = (t, ok) => { const el = $('#spSettingsMsg'); if (el) { el.textContent = t || ''; el.className = 'criteria-status' + (t ? (ok ? ' ok' : ' error') : ''); } };
 const spDate = (iso) => iso ? esc(String(iso).slice(0, 10).split('-').reverse().join('/')) : '—';
 // API timestamps are UTC (offset attached); a bare one is UTC too. Shown in the viewer's local time.
 const spTime = (iso) => {
@@ -292,7 +294,6 @@ async function spLegacySave(it, root) {
   if (typeof ctOpenDetail === 'function') ctOpenDetail(code);
 }
 
-const spOpt = (value, label, sel) => `<option value="${esc(value)}"${String(sel) === String(value) ? ' selected' : ''}>${esc(label)}</option>`;
 const SP_CYCLES = [['yearly', 'Hằng năm'], ['quarterly', 'Hằng quý'], ['monthly', 'Hằng tháng'], ['one_time', 'Một lần']];
 const SP_STATUS_FILTER = [['open', 'Cần theo dõi'], ['expiring', 'Sắp hết hạn'], ['overdue', 'Quá hạn'],
   ['planned', 'Dự kiến'], ['active', 'Đang hiệu lực'], ['renewed', 'Đã gia hạn'], ['stopped', 'Ngừng'], ['all', 'Tất cả']];
@@ -418,11 +419,11 @@ function spRenderPage() {
         ${spSearchRow('spQ', `data-sp-filter="q" value="${esc(f.q)}" placeholder="Mã, dịch vụ, NCC, serial…"`, `
           <details class="sp-more"${extraFilters ? ' open' : ''}><summary>Lọc${extraFilters ? ` <span class="n">${extraFilters}</span>` : ''}</summary>
             <div class="sp-filters sp-filters-pop">
-              <label class="field"><span>Năm tài chính</span><select data-sp-filter="fy">${spOpt('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => spOpt(y, `FY ${y}`, f.fy)).join('')}</select></label>
-              <label class="field"><span data-tip="Cần theo dõi gồm khoản Dự kiến và Đang hiệu lực.">Trạng thái</span><select data-sp-filter="status">${SP_STATUS_FILTER.map(([v, t]) => spOpt(v, t, f.status)).join('')}</select></label>
-              <label class="field"><span>Loại chi phí</span><select data-sp-filter="category">${spOpt('', 'Tất cả', f.category)}${m.categories.map(x => spOpt(x.id, x.name, f.category)).join('')}</select></label>
-              <label class="field"><span>Nhà cung cấp</span><select data-sp-filter="vendor">${spOpt('', 'Tất cả', f.vendor)}${m.vendors.map(x => spOpt(x.id, x.name, f.vendor)).join('')}</select></label>
-              <label class="field"><span>Trung tâm chi phí</span><select data-sp-filter="costCenter">${spOpt('', 'Tất cả', f.costCenter)}${m.costCenters.map(x => spOpt(x.id, `${x.code} — ${x.name}`, f.costCenter)).join('')}</select></label>
+              <label class="field"><span>Năm tài chính</span><select data-sp-filter="fy">${uiOption('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => uiOption(y, `FY ${y}`, f.fy)).join('')}</select></label>
+              <label class="field"><span data-tip="Cần theo dõi gồm khoản Dự kiến và Đang hiệu lực.">Trạng thái</span><select data-sp-filter="status">${SP_STATUS_FILTER.map(([v, t]) => uiOption(v, t, f.status)).join('')}</select></label>
+              <label class="field"><span>Loại chi phí</span><select data-sp-filter="category">${uiOption('', 'Tất cả', f.category)}${m.categories.map(x => uiOption(x.id, x.name, f.category)).join('')}</select></label>
+              <label class="field"><span>Nhà cung cấp</span><select data-sp-filter="vendor">${uiOption('', 'Tất cả', f.vendor)}${m.vendors.map(x => uiOption(x.id, x.name, f.vendor)).join('')}</select></label>
+              <label class="field"><span>Trung tâm chi phí</span><select data-sp-filter="costCenter">${uiOption('', 'Tất cả', f.costCenter)}${m.costCenters.map(x => uiOption(x.id, `${x.code} — ${x.name}`, f.costCenter)).join('')}</select></label>
             </div></details>${uiXlsxButton('data-sp-xlsx')}`)}
         ${spState.error ? `${uiError(spState.error)}` : ''}
         ${groups ? `<ul class="hm-rows" id="spList" role="listbox" tabindex="0" aria-label="Khoản Opex, sắp theo ngày hết hạn"${spState.pick.on ? ' class="is-pick"' : ''}>${groups}</ul>`
@@ -560,7 +561,7 @@ function spPickAct(act) {
     <form id="spBulkForm" class="sp-form" novalidate>${isOwner ? `
       <label class="field"><span>Người phụ trách</span><input name="ownerName" required maxlength="128"></label>
       <label class="field"><span>Email người phụ trách</span><input type="email" name="ownerEmail" maxlength="255"></label>` : `
-      <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '— Không —', '')}${m.costCenters.filter(c => c.active).map(c => spOpt(c.id, `${c.code} — ${c.name}`, '')).join('')}</select></label>`}
+      <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${uiOption('', '— Không —', '')}${m.costCenters.filter(c => c.active).map(c => uiOption(c.id, `${c.code} — ${c.name}`, '')).join('')}</select></label>`}
     </form>`;
   uiPanelDialog(isOwner ? 'Đổi người phụ trách' : 'Đổi trung tâm chi phí', body,
     `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
@@ -1088,22 +1089,22 @@ async function spOpenForm(it, prefill, from) {
   const body = `<form id="spForm" class="sp-form" novalidate>
     ${from ? `<p class="insight-box">Đã chép loại chi phí, nội dung, mô tả, nhà cung cấp, chu kỳ, số tiền trước VAT, VAT, trung tâm chi phí và người phụ trách của <b>${esc(from.code)}</b>. Không chép ngày, năm tài chính, kỳ VAT, số hợp đồng ngoài, PO, thiết bị, hợp đồng và file. Cùng hợp đồng, kỳ tiếp theo thì dùng Gia hạn.${(from.periods || []).length ? ' Khoản gốc có nhiều kỳ VAT: số tiền là tổng các kỳ, VAT lấy của kỳ cuối — tách kỳ lại nếu cần.' : ''}</p>` : ''}
     <div class="src-grid">
-      <label class="field"><span>Loại chi phí</span><select name="categoryId" required>${spOpt('', '— Chọn —', v.categoryId || '')}${cats.map(c => spOpt(c.id, c.name, v.categoryId)).join('')}</select></label>
+      <label class="field"><span>Loại chi phí</span><select name="categoryId" required>${uiOption('', '— Chọn —', v.categoryId || '')}${cats.map(c => uiOption(c.id, c.name, v.categoryId)).join('')}</select></label>
       <label class="field"><span id="spVendorLbl">Nhà cung cấp</span><input name="vendorName" list="spVendorList" maxlength="255" value="${esc(v.vendorName || '')}" placeholder="Gõ tên — tên mới sẽ được thêm"></label>
       <label class="field sp-span2"><span>Nội dung dịch vụ</span><input name="title" required maxlength="255" value="${esc(v.title || '')}" placeholder="Vd: Gia hạn bảo hành 4 máy chủ Dell R750 cụm PROD"></label>
       <label class="field"><span>Ngày bắt đầu</span><input data-date name="startDate" required value="${esc(v.startDate || '')}"></label>
       <label class="field"><span>Ngày kết thúc</span><input data-date name="endDate" required value="${esc(v.endDate || '')}"></label>
-      <label class="field"><span>Chu kỳ</span><select name="billingCycle">${SP_CYCLES.map(([a, b]) => spOpt(a, b, v.billingCycle)).join('')}</select></label>
+      <label class="field"><span>Chu kỳ</span><select name="billingCycle">${SP_CYCLES.map(([a, b]) => uiOption(a, b, v.billingCycle)).join('')}</select></label>
       <label class="field"><span>Năm tài chính</span><input type="number" name="fiscalYear" min="2000" max="2100" value="${esc(v.fiscalYear || '')}" placeholder="Tự tính từ ngày bắt đầu"></label>
       <label class="field"><span>Số tiền trước VAT (đ)</span><input type="number" data-money name="amountNet" min="0" step="1" required value="${esc(v.amountNet ?? '')}"></label>
       <label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(v.vatPct ?? 10)}"></label>
       <label class="field"><span>Số tiền sau VAT (đ)</span><input type="number" data-money name="amountGross" min="0" step="1" value="${it ? esc(v.amountGross) : ''}" placeholder="Tự tính"></label>
-      <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${spOpt('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => spOpt(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
+      <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${uiOption('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => uiOption(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
       ${(v.contracts || []).length ? '' : `<label class="field"><span data-tip="Số hợp đồng ghi tay khi hợp đồng chưa được tạo trong hệ thống.">Số hợp đồng ngoài</span><input name="contractRef" maxlength="64" value="${esc(v.contractRef || '')}"></label>`}
       <label class="field"><span data-tip="PO (Purchase Order) là đơn đặt hàng gửi nhà cung cấp; dùng mã này để đối chiếu hoá đơn.">Mã PO</span><input name="poRef" maxlength="64" value="${esc(v.poRef || '')}"></label>
       <label class="field"><span>Người phụ trách</span><input name="ownerName" required maxlength="128" value="${esc(v.ownerName || '')}"></label>
       <label class="field"><span>Email người phụ trách</span><input type="email" name="ownerEmail" maxlength="255" value="${esc(v.ownerEmail || '')}" placeholder="Nhận email nhắc nếu kênh email bật tuỳ chọn này"></label>
-      ${it ? '' : `<label class="field"><span>Trạng thái</span><select name="status">${spOpt('active', 'Đang hiệu lực', v.status)}${spOpt('planned', 'Dự kiến (kế hoạch)', v.status)}</select></label>`}
+      ${it ? '' : `<label class="field"><span>Trạng thái</span><select name="status">${uiOption('active', 'Đang hiệu lực', v.status)}${uiOption('planned', 'Dự kiến (kế hoạch)', v.status)}</select></label>`}
       <label class="field sp-span2"><span>Mô tả</span><textarea name="description" rows="2" maxlength="5000">${esc(v.description || '')}</textarea></label>
     </div>
     <h3 class="sp-h">Kỳ VAT</h3>
@@ -1224,7 +1225,7 @@ function spOpenRenew(it) {
         : `<label class="field"><span>VAT (%)</span><input type="number" name="vatPct" min="0" max="100" step="0.01" value="${esc(it.vatPct)}"></label>`}
       <label class="field"><span>Mã hợp đồng mới</span><input name="contractRef" maxlength="64" value="${esc(it.contractRef || '')}"></label>
       <label class="field"><span data-tip="PO (Purchase Order) là đơn đặt hàng gửi nhà cung cấp; kỳ gia hạn thường có PO mới.">Mã PO mới</span><input name="poRef" maxlength="64" value=""></label>
-      <label class="field"><span>Trạng thái khoản mới</span><select name="status">${spOpt('active', 'Đang hiệu lực (đã ký)', 'active')}${spOpt('planned', 'Dự kiến (chưa ký)', '')}</select></label>
+      <label class="field"><span>Trạng thái khoản mới</span><select name="status">${uiOption('active', 'Đang hiệu lực (đã ký)', 'active')}${uiOption('planned', 'Dự kiến (chưa ký)', '')}</select></label>
     </form>`;
   uiPanelDialog(`Gia hạn ${esc(it.code)}`, body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="spRenewSave" data-validate>Gia hạn</button>`);

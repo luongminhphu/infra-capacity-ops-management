@@ -8,7 +8,7 @@ async function importSizingFile(file) {
     const fd = new FormData(); fd.append('file', file, file.name);
     const parsed = await api.sizing.sizingImport({ body: fd });
     const st = sizingState();
-    const rows = (parsed.rows || []).map(r => ({ id: nextSizingId(), name: r.name, qty: r.qty, vcpu: r.vcpu, ramGB: r.ramGB, diskGB: r.diskGB, note: r.note || '' }));
+    const rows = sizingTableRows(parsed.rows);
     if (!rows.length) {
       showValidationBanner([`Không đọc được VM nào từ "${file.name}". ${(parsed.warnings || []).join(' ')}`], []);
       return;
@@ -28,7 +28,7 @@ async function loadSizingSample() {
   try {
     const defaults = await api.sizing.sizingDefaults();
     const st = sizingState();
-    st.vms = (defaults.sampleVms || []).map(r => ({ id: nextSizingId(), name: r.name, qty: r.qty, vcpu: r.vcpu, ramGB: r.ramGB, diskGB: r.diskGB, note: r.note || '' }));
+    st.vms = sizingTableRows(defaults.sampleVms);
     // Sample data never names the project — the user types the real project/system name so titles stay clean.
     persistSizing();
     renderSizingVmTable();

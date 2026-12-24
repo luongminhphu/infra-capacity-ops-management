@@ -9,7 +9,7 @@ let szSaved = null;   // { id, name, owner, shared, mine, rowVersion, sig } of t
 function sizingDraftData() {
   const st = sizingState();
   const p = sizingPayload();
-  const vms = st.vms.map(v => ({ name: String(v.name || '').trim(), qty: Math.max(0, Math.round(cleanNum(v.qty))), vcpu: cleanNum(v.vcpu), ramGB: cleanNum(v.ramGB), diskGB: cleanNum(v.diskGB), note: String(v.note || '') }));
+  const vms = sizingCleanVms(st.vms);
   const { pick_profile: _p, host_override: _h, ...params } = p.params;
   return { vms, params, profiles: p.profiles, doc: { ...st.doc }, report: { ...(st.report || sizingDefaultReport()) } };
 }
@@ -85,7 +85,7 @@ async function szSavedApply(id) {
   const r = await api.sizing.getScenario(id);
   const d = r.data || {};
   const hadResult = !!st.result;
-  st.vms = (d.vms || []).map(v => ({ id: nextSizingId(), name: v.name, qty: v.qty, vcpu: v.vcpu, ramGB: v.ramGB, diskGB: v.diskGB, note: v.note || '' }));
+  st.vms = sizingTableRows(d.vms);
   st.profiles = (d.profiles || []).map(p => ({ id: nextSizingId(), name: p.name, sockets: p.sockets, coresPerSocket: p.coresPerSocket, ramGB: p.ramGB, diskGB: p.diskGB || 0, unitPrice: p.unitPrice == null ? null : p.unitPrice }));
   if (!st.profiles.length) st.profiles = deepClone(SIZING_DEFAULT_PROFILES).map(p => ({ ...p, id: nextSizingId() }));
   st.params = { ...SIZING_DEFAULT_PARAMS, ...(d.params || {}) };

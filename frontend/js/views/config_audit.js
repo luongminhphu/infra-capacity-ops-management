@@ -50,7 +50,6 @@ function cfgVerdict(d) {
 
 function cfgRender(mount) {
   const d = cfgState.data, s = d.summary, admin = uiIsAdmin();
-  const opt = (v, t) => `<option value="${esc(v)}"${v === cfgState.rule ? ' selected' : ''}>${esc(t)}</option>`;
   const rows = d.findings.filter(cfgMatch);
   const exc = d.excepted.filter(cfgMatch);
   const findRows = rows.slice(0, 500).map(f => `<tr><td>${uiLevelPill(f.level)}<span class="muted-sub mono">${esc(f.code)}</span></td>
@@ -71,7 +70,7 @@ function cfgRender(mount) {
       ${uiKpiStrip([{ label: 'Lệch', value: uiNumber(s.findings), tip: 'Số mục cấu hình khác baseline (SSH / Shell, lockdown, NTP, syslog, HA / DRS, build, VMware Tools, phiên bản phần cứng VM, ISO). Mục không đọc được không tính là lệch.', status: uiLevelStatus(s.byLevel) || { cls: 'ok', text: UI_LEVELS.ok[1] } },
         { label: 'Cảnh báo', value: uiNumber(s.byLevel.bad + s.byLevel.crit) }, { label: 'Theo dõi', value: uiNumber(s.byLevel.warn) },
         { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }, { label: 'Host · VM đã đọc', value: `${uiNumber(s.hosts)} · ${uiNumber(s.vms)}` }])}
-      <div class="form-grid-aligned"><label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${opt('', 'Mọi quy tắc')}${d.rules.map(r => opt(r.rule, r.label)).join('')}</select></label>
+      <div class="form-grid-aligned"><label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${uiOption('', 'Mọi quy tắc', cfgState.rule)}${d.rules.map(r => uiOption(r.rule, r.label, cfgState.rule)).join('')}</select></label>
         <label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label>
 </div>
       <div class="panel-toolbar">${uiXlsxButton('data-cfg-list', rows.length)}</div>

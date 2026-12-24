@@ -155,12 +155,7 @@ async function handleLogoFileSelected(e) {
   }
   setLogoStatus('Đang tải logo lên...', null);
   try {
-    const dataUrl = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(new Error('Không đọc được tệp ảnh.'));
-      reader.readAsDataURL(file);
-    });
+    const dataUrl = await uiFileDataUrl(file);
     const res = await api.settings.uploadLogo({ body: { data_url: dataUrl, filename: file.name } });
     renderLogoPreview(res && res.dataUrl ? res.dataUrl : dataUrl);
     setLogoStatus('Đã lưu logo. Logo sẽ xuất hiện trên báo cáo PDF tiếp theo.', 'ok');
