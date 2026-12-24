@@ -566,6 +566,7 @@ async function handleLogout() {
   try { sessionStorage.setItem('ico.noAuto', '1'); } catch (err) { /* stay on the login page after sign-out */ }
   let res = null;
   try { res = await api.auth.logout(); } catch (err) { /* ignore */ }
+  try { sessionStorage.removeItem('ico.simHistory'); } catch (err) { /* private mode */ }      // the next person at this tab does not see it
   if (res && res.logoutUrl) { window.location.href = res.logoutUrl; return; }  // also end the Microsoft session
   showLoginScreen();
 }

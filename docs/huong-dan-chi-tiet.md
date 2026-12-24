@@ -699,8 +699,7 @@ vCenter / cluster hiện có. Gồm 5 phần:
     là thiếu hụt phải mua, có thể nhập kèm đơn giá báo giá để ước chi phí.
   - **Phạm vi cluster cho đợt mua** — thanh chip *Phạm vi cluster* (theo `vcenterKey::cluster`) giới hạn
     đánh giá cho một số hệ thống (ví dụ production trước); các cluster còn lại được liệt kê rõ là "chưa
-    tính". Lựa chọn lưu theo trình duyệt (`localStorage`); bộ lọc cluster toàn cục (nếu đang chọn) được ưu
-    tiên. Snapshot, what-if, Excel và PDF đều ghi phạm vi (`scope.clusterKeys`, `excludedClusterKeys`,
+    tính". Lựa chọn lưu theo trình duyệt (`localStorage`). Trang License chỉ có một chỗ chọn cluster này; thanh trên chọn vCenter. Snapshot, what-if, Excel và PDF đều ghi phạm vi (`scope.clusterKeys`, `excludedClusterKeys`,
     `partial`).
   - **Xuất PDF tóm tắt** — `backend/app/report_license.py` dùng cùng kết quả engine để xuất
     2–3 trang: kết luận & quyết định đề nghị, phạm vi, **tổng quan license theo cluster**, nhu cầu ·

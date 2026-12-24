@@ -54,12 +54,10 @@ function licKeyLabel(k) { const [vc, cl] = String(k).split('::'); return cl ? `$
 function licScope() {
   const st = licState();
   const vc = (typeof currentVcenterFilter !== 'undefined' && currentVcenterFilter && currentVcenterFilter !== 'import') ? currentVcenterFilter : 'all';
-  const cl = appState.filters?.cluster || 'all';
   // only keep selected keys that exist in the current vCenter scope
   const avail = new Set((st.clusters || []).map(c => c.key));
-  // global cluster filter wins: when it is set, the chip selection is paused (not combined)
-  const clusters = cl !== 'all' ? [] : (st.scopeClusters || []).filter(k => !st.clusters || avail.has(k));
-  return { vcenter: vc, cluster: cl, clusters };
+  const clusters = (st.scopeClusters || []).filter(k => !st.clusters || avail.has(k));
+  return { vcenter: vc, cluster: 'all', clusters };      // clusters are picked on the page (several at once), not in the bar on top
 }
 
 function renderLicScopeBar() {
@@ -69,26 +67,22 @@ function renderLicScopeBar() {
   const list = st.clusters || [];
   if (!list.length) { bar.innerHTML = ''; return; }
   const sc = licScope();
-  const globalCl = sc.cluster !== 'all' ? sc.cluster : null;
   const sel = new Set(sc.clusters);
   const all = sel.size === 0;
   const chips = list.map(c => {
     const on = all || sel.has(c.key);
-    const dis = globalCl && c.cluster !== globalCl;
-    return `<button type="button" class="lic-chip${on && !dis ? ' on' : ''}${dis ? ' disabled' : ''}" data-lic-scope="${esc(c.key)}" title="${esc(c.vcenterKey || 'import')} · ${c.hostCount} host · ${szNum(c.physicalCores)} core · ${c.vmCount} VM">${esc(c.cluster)} <span class="lic-chip-sub">${esc(c.vcenterKey || 'import')} · ${c.hostCount}H · ${szNum(c.physicalCores)}C</span></button>`;
+    return `<button type="button" class="lic-chip${on ? ' on' : ''}" data-lic-scope="${esc(c.key)}" title="${esc(c.vcenterKey || 'import')} · ${c.hostCount} host · ${szNum(c.physicalCores)} core · ${c.vmCount} VM">${esc(c.cluster)} <span class="lic-chip-sub">${esc(c.vcenterKey || 'import')} · ${c.hostCount}H · ${szNum(c.physicalCores)}C</span></button>`;
   }).join('');
-  const inScope = globalCl ? list.filter(c => c.cluster === globalCl).length : (all ? list.length : list.filter(c => sel.has(c.key)).length);
-  const note = globalCl
-    ? `Bộ lọc cluster toàn cục đang chọn <b>${esc(globalCl)}</b> — phạm vi license theo cluster đó. Đặt bộ lọc về "Tất cả cluster" để chọn nhiều cluster ở đây.`
-    : (all ? `Đang tính cho toàn bộ ${list.length} cluster. Bấm vào cluster để giới hạn phạm vi mua license (ví dụ chỉ production trước).`
-           : `Phạm vi mua đợt này: <b>${inScope}/${list.length} cluster</b> — ${list.length - inScope} cluster còn lại chưa tính license; báo cáo và snapshot ghi rõ phạm vi này.`);
+  const inScope = all ? list.length : list.filter(c => sel.has(c.key)).length;
+  const note = all ? `Đang tính cho toàn bộ ${list.length} cluster. Bấm vào cluster để giới hạn phạm vi mua license (ví dụ chỉ production trước).`
+    : `Phạm vi mua đợt này: <b>${inScope}/${list.length} cluster</b> — ${list.length - inScope} cluster còn lại chưa tính license; báo cáo và snapshot ghi rõ phạm vi này.`;
   // One line by default (the 6+ chips used to fill two rows above the result); <details> opens the picker.
-  const summary = globalCl ? esc(globalCl) : all ? `Tất cả ${list.length} cluster` : `${inScope} / ${list.length} cluster`;
+  const summary = all ? `Tất cả ${list.length} cluster` : `${inScope} / ${list.length} cluster`;
   const wasOpen = !!(bar.querySelector('details') || {}).open;
-  bar.innerHTML = `<details class="lic-scope"${wasOpen || (!all && !globalCl) ? ' open' : ''}>
+  bar.innerHTML = `<details class="lic-scope"${wasOpen || !all ? ' open' : ''}>
     <summary><span class="lic-scope-label">Phạm vi cluster</span><b>${summary}</b><span class="lic-scope-hint">Đổi</span></summary>
-    <div class="lic-scope-body"><button type="button" class="lic-chip${all && !globalCl ? ' on' : ''}${globalCl ? ' disabled' : ''}" data-lic-scope="__all__">Tất cả</button>${chips}
-    <p class="lic-scope-note${!all && !globalCl ? ' partial' : ''}">${note}</p></div></details>`;
+    <div class="lic-scope-body"><button type="button" class="lic-chip${all ? ' on' : ''}" data-lic-scope="__all__">Tất cả</button>${chips}
+    <p class="lic-scope-note${!all ? ' partial' : ''}">${note}</p></div></details>`;
 }
 
 function licSetStatus(msg, isError = false) { uiSetStatus('#licStatus', msg, isError ? 'error' : '', { hideWhenEmpty: true }); }
