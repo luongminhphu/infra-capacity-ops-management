@@ -58,13 +58,21 @@ function bindFeatureSwitches() {
   list.addEventListener('change', async e => {
     const input = e.target.closest('[data-feature]');
     if (!input) return;
-    const status = $('#featureStatus');
+    const key = input.dataset.feature, status = $('#featureStatus');
+    const save = async (on) => {
+      const r = await api.appConfig.updateFeatures({ body: { features: { [key]: on } } });
+      applyFeatures(r.features);
+      const f = r.catalog.find(x => x.key === key);
+      status.textContent = `${f.label}: ${f.enabled ? 'đã bật' : 'đã ẩn'} cho mọi người dùng.`;
+      return f;
+    };
     input.disabled = true;
     try {
-      const r = await api.appConfig.updateFeatures({ body: { features: { [input.dataset.feature]: input.checked } } });
-      applyFeatures(r.features);
-      const f = r.catalog.find(x => x.key === input.dataset.feature);
-      status.textContent = `${f.label}: ${f.enabled ? 'đã bật' : 'đã ẩn'} cho mọi người dùng.`;
+      const f = await save(input.checked);
+      uiToast(`Đã ${f.enabled ? 'bật' : 'ẩn'} ${f.label} cho mọi người dùng`, { undo: async () => {
+        await save(!f.enabled);
+        $(`#featureList [data-feature="${CSS.escape(key)}"]`).checked = !f.enabled;
+      } });
     } catch (err) {
       input.checked = !input.checked;
       status.textContent = err.message;

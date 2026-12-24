@@ -706,6 +706,51 @@ def x07(c, p):
     return out
 
 
+# One plain sentence per rule, "khi nào báo" (Cài đặt → Quy tắc đối soát); {days}… are the rule's own parameters.
+WHEN = {
+    "S01": "Serial thấy đang chạy ở nguồn hạ tầng nhưng không có trong sổ thiết bị DC.",
+    "S02": "Thiết bị trong sổ không còn nguồn nào thấy chạy quá {days} ngày.",
+    "S03": "Sổ ghi đã thanh lý hoặc luân chuyển mà nguồn hạ tầng vẫn thấy máy chạy.",
+    "S04": "Cùng một serial nhưng các nguồn ghi model khác nhau.",
+    "S05": "Một serial xuất hiện ở hơn một thiết bị trong cùng một nguồn.",
+    "S06": "Opex còn trả bảo hành cho serial mà không nguồn nào thấy máy.",
+    "S07": "Tên host ghi ở Opex khác tên host vCenter thấy cho cùng serial.",
+    "S08": "Nguồn không trả serial, hoặc trả serial rác (trống, mặc định của hãng).",
+    "S09": "Ngày đưa vào dùng ở sổ lệch ngày Dell giao hàng quá {days} ngày.",
+    "S10": "Máy còn bảo hành Dell nhưng không có khoản Opex bảo hành.",
+    "S11": "Khoản Opex bảo hành hết hạn trước bảo hành Dell.",
+    "S12": "Bảo hành Dell đã hết mà khoản Opex bảo hành vẫn còn hiệu lực.",
+    "S13": "Máy hết bảo hành và đang chạy VM quan trọng mức 1–2.",
+    "S14": "Dell OME dự báo ổ đĩa sắp hỏng và máy còn bảo hành Dell.",
+    "S15": "Một linh kiện có serial xuất hiện ở máy khác trong {days} ngày gần đây.",
+    "S16": "Sổ và Zabbix ghép theo tên nhưng serial đo được khác serial trong sổ.",
+    "I01": "Một IP đang gán cho từ hai máy trở lên.",
+    "I02": "IP quản lý (iDRAC, host) trùng IP của một VM khác.",
+    "I03": "IP chuyển sang máy khác trong {days} ngày gần đây.",
+    "I04": "Client backup khai theo IP mà IP đó trong {days} ngày qua đã chuyển sang máy khác.",
+    "I05": "VM đang bật, VMware Tools chạy nhưng không báo IP.",
+    "I07": "Một client backup khớp nhiều VM nên không ghép được.",
+    "I08": "IP đang dùng nằm trong network IPAM nhưng IPAM chưa khai.",
+    "I09": "IP khai trong IPAM nhưng không nguồn nào thấy dùng quá {days} ngày.",
+    "I10": "Tên máy trong IPAM khác tên thực tế đang giữ IP đó.",
+    "I11": "Serial hoặc MAC khai trong IPAM khác với máy đang giữ IP.",
+    "I12": "IP đang dùng không thuộc network nào khai trong IPAM.",
+    "X01": "Máy chủ báo lỗi phần cứng mức VƯỢT NGƯỠNG đang chạy VM của hệ thống quan trọng.",
+    "X02": "Hệ thống mức 1–2 có từ {pct} % VM đang bật nằm trên một máy chủ.",
+    "X03": "Máy chủ đang chạy VM nhưng không VM nào thuộc hệ thống có owner.",
+    "X04": "Mọi VM đang bật của một hệ thống nằm trên cùng một datastore.",
+    "X05": "Hệ thống mức 1–2 chỉ có một VM đang bật.",
+    "X06": "VM được tạo hoặc xoá trong {days} ngày qua mà không có phiếu ServiceDesk (cho phiếu xoá chậm {grace_days} ngày).",
+    "X07": "Phiếu cấp VM đóng trong {days} ngày qua mà VM chưa thấy hoặc cấu hình lệch phiếu.",
+    "P01": "VM máy chủ đang chạy không có agent Sophos.",
+    "P02": "Sophos báo sức khoẻ của agent là xấu hoặc đáng ngờ.",
+    "P03": "Tamper protection của agent đang tắt.",
+    "P04": "VM đang bật mà agent không liên lạc quá {days} ngày.",
+    "P05": "Endpoint trên Sophos không khớp VM / host nào quá {days} ngày.",
+    "P06": "Một agent khớp nhiều VM nên không biết là máy nào.",
+    "P07": "IP Sophos ghi cho máy không trùng IP vCenter của VM đã ghép.",
+}
+
 GROUP_LABELS = {"serial": "Theo serial", "ip": "Theo IP", "chain": "Theo chuỗi liên kết", "endpoint": "Bảo vệ endpoint"}
 
 

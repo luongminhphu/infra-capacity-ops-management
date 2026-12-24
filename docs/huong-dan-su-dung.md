@@ -57,7 +57,7 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 - Tab *Hiệu suất VM*: VM nào đang chậm và vì sao, VM nào thiếu hoặc thừa vCPU / RAM, kế hoạch tối ưu từng VM kèm tiền; số đo CPU ready, co-stop, độ trễ disk, balloon / swap RAM.
 - Tab *Xu hướng & biến động*: thay đổi theo thời gian, VM mới / bị xoá / đổi cấu hình.
 
-Ngưỡng đổi ở *Cài đặt → Tiêu chí & ngưỡng*: ô sai giới hạn được báo ngay tại chỗ; số mới áp dụng trên màn hình của bạn trước, bấm *Lưu ngưỡng* (có hỏi lại) mới dùng cho toàn hệ thống.
+Ngưỡng đổi ở *Cài đặt → Tiêu chí & ngưỡng*: ô sai giới hạn được báo ngay tại chỗ; số mới chỉ dùng sau khi bấm *Lưu ngưỡng* (có hỏi lại) và dùng cho toàn hệ thống; rời trang khi chưa lưu thì ICO hỏi lại.
 
 ## Sức khoẻ hạ tầng
 
@@ -239,7 +239,13 @@ trước nằm ở mục *Các lần tách trước*. Chi tiết trong hướng 
 2. Chỉnh phạm vi ở dải *Phạm vi* hoặc trong *Tuỳ chọn* của thẻ báo cáo.
 3. Bấm PDF hoặc Excel. Số liệu giống hệt trang của tính năng.
 
-PDF đã xuất được lưu ở *Kho báo cáo* để tải lại sau.
+Không biết báo cáo nằm ở nhóm nào: gõ vào ô *Tìm báo cáo*, hoặc bấm Ctrl K rồi gõ tên báo cáo.
+
+**Tải lại một bản đã xuất.**
+
+1. Ở Trung tâm báo cáo, bật *Lưu vào Kho báo cáo* trước khi xuất PDF.
+2. Mở *Báo cáo → Kho báo cáo*, lọc theo loại hoặc *Chỉ của tôi*.
+3. Bấm tên file để tải; cột *Tham số* cho biết phạm vi lúc xuất.
 
 ## Ngưỡng & thông báo
 
@@ -249,7 +255,15 @@ Mục đầu tiên của nhóm *Cài đặt* (miền Hệ thống). Chỉ quản
 - *Cảnh báo*: gửi tới đâu (email, Teams, Slack, Telegram, Discord) và từ mức nào.
 - *Chi phí & nhắc hạn*: nhắc hạn hợp đồng, license, thanh toán.
 
-Sửa ở Cảnh báo, Lưu trữ dữ liệu, Ngưỡng backup, AI, Quy tắc đối soát, Site mà chưa lưu: cạnh nút Lưu hiện *Có thay đổi chưa lưu*, rời trang thì ICO hỏi lại.
+**Bật gửi cảnh báo.**
+
+1. Mở *Cài đặt → Cảnh báo*; chưa có kênh thì bấm *Khai kênh nhận* (ô *Nhận cả cảnh báo vận hành* đã chọn sẵn).
+2. Thêm kênh rồi bấm *Gửi thử*.
+3. Quay lại *Cảnh báo*, chọn nguồn gửi, mức tối thiểu, giờ im lặng và bấm *Lưu quy tắc*.
+
+Công tắc áp dụng ngay (Tính năng, bật / tắt nguồn, kênh) có nút *Hoàn tác* ở thông báo góc màn hình.
+
+Sửa ở Tiêu chí & ngưỡng, Cảnh báo, Lưu trữ dữ liệu, Ngưỡng backup, AI, Quy tắc đối soát, Site mà chưa lưu: cạnh nút Lưu hiện *Có thay đổi chưa lưu*, rời trang thì ICO hỏi lại.
 
 Cần quyền mà không có: hỏi quản trị viên ICO.
 
