@@ -7,7 +7,7 @@ A powered-off VM pays only its disk (and backup): CPU, RAM and the Windows licen
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Dict, List
 
-NO_SYSTEM = "Chưa có owner"
+NO_SYSTEM, NO_DEPARTMENT = "Chưa gán hệ thống", "Chưa có phòng ban"
 PARTS = ("cpu", "ram", "disk", "backup", "license")
 
 
@@ -54,8 +54,8 @@ def showback(vms: List[Dict[str, Any]], prices: Dict[str, Any]) -> Dict[str, Any
     total = {p: sum(r["cost"][p] for r in rows) for p in PARTS + ("total",)}
     return {"vms": sorted(rows, key=lambda r: (-r["cost"]["total"], r["vm"])),
             "bySystem": _group(rows, lambda r: r["system"]["id"] if r.get("system") else None, system_label),
-            "byDepartment": _group(rows, lambda r: (r.get("system") or {}).get("department") or NO_SYSTEM,
-                                   lambda r: (r.get("system") or {}).get("department") or NO_SYSTEM),
+            "byDepartment": _group(rows, lambda r: (r.get("system") or {}).get("department") or NO_DEPARTMENT,
+                                   lambda r: (r.get("system") or {}).get("department") or NO_DEPARTMENT),
             "byCluster": _group(rows, lambda r: (r.get("vcenterKey"), r.get("cluster")), lambda r: f"{r.get('cluster') or '—'} · {r.get('vcenterKey') or ''}"),
             "totals": {**total, "vms": len(rows)}}
 

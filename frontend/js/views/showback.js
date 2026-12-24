@@ -27,9 +27,8 @@ async function renderShowbackView() {
 }
 
 function sbGroupTable(rows, first, bySystem = false) {
-  const name = (g) => (bySystem && g.key === null ? SB_UNASSIGNED : sbState.by === 'department' && g.key === 'Chưa có owner' ? SB_NO_DEPT : g.label);      // calc.NO_SYSTEM
   const cell = (label, v) => `<td class="num" data-label="${label}">${v}</td>`;
-  const body = rows.map(g => `<tr><td><b>${bySystem && g.key !== null ? uiSystemLink(g.key, g.label) : esc(name(g))}</b></td>${cell('VM', uiNumber(g.vms))}${cell('vCPU', uiNumber(g.vcpu))}
+  const body = rows.map(g => `<tr><td><b>${bySystem && g.key !== null ? uiSystemLink(g.key, g.label) : esc(g.label)}</b></td>${cell('VM', uiNumber(g.vms))}${cell('vCPU', uiNumber(g.vcpu))}
       ${cell('RAM (GB)', uiNumber(g.ramGB))}${cell('Disk (GB)', uiNumber(g.diskGB))}${cell('CPU + RAM', sbMoney(g.cpu + g.ram))}
       ${cell('Disk + backup', sbMoney(g.disk + g.backup))}${cell('License', sbMoney(g.license))}${cell('Tổng / tháng', `<b>${sbMoney(g.total)}</b>`)}</tr>`).join('');
   return `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>${esc(first)}</th><th class="num">VM</th><th class="num">vCPU</th>

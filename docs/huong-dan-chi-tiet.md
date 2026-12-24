@@ -2504,7 +2504,7 @@ mình dùng, **không** thu tiền.
   chia vCPU 50 % · RAM 35 % · disk 15 % theo tài nguyên đang cấp. Đơn giá dùng là số người duyệt nhập.
 - **Chi phí một VM / tháng** = vCPU × giá + RAM × giá (chỉ VM đang bật) + disk cấp phát × giá tầng storage + disk đã dùng × giá backup (nếu VM
   có bản backup trong catalog) + license Windows (VM Windows đang bật). Mỗi phần làm tròn một lần (đồng).
-- Gom theo **hệ thống**, **phòng ban** (của hệ thống) và **cluster**; VM chưa thuộc hệ thống nằm ở dòng *Chưa có owner* — tổng các nhóm luôn
+- Gom theo **hệ thống**, **phòng ban** (của hệ thống) và **cluster**; VM chưa thuộc hệ thống nằm ở dòng *Chưa gán hệ thống* — tổng các nhóm luôn
   bằng tổng mọi VM.
 - Khối **Dòng chi phí** (sankey): thành phần (CPU / RAM / Disk / Backup / License) → hệ thống → phòng ban, cộng từ chi phí từng VM của cùng báo cáo
   nên tổng bằng tổng showback. Giữ 15 hệ thống đắt nhất, phần còn lại gộp *Khác (n hệ thống)*; VM chưa có hệ thống ở nút *Chưa gán hệ thống*.
