@@ -18,7 +18,7 @@ from ..spend.models import (
     EDITOR_PARTIES, CapexProject, Contract, ContractVersion, OpexItem, Proposal, ProposalContract, ProposalOpex, Quotation,
     QuoteRequest, SpendFile, SpendVendor,
 )
-from ..spend.errors import bad as _bad
+from ..shared.errors import bad as _bad
 from ..spend.roles import require_spend
 from ..timeutil import to_iso_utc
 

@@ -27,7 +27,7 @@ from . import codes, fiscal, service
 from .models import (
     CapexAsset, CapexItem, CapexProject, Contract, DocLink, OpexItem, Proposal, ProposalOpex, QuoteRequest, RenovationProject, SpendCategory,
 )
-from .errors import bad as _bad
+from ..shared.errors import bad as _bad
 from .settings import SpendSettings
 
 GENERATING_STATUSES = ("approved", "in_progress", "closed")

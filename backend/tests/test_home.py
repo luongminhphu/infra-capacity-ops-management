@@ -132,6 +132,8 @@ def test_prefs_are_per_user_and_bounded(app_, editor):
     assert editor.put("/api/me/prefs", json={"theme": "system"}).json()["theme"] == "system"
     put = lambda v: editor.put("/api/me/prefs", json={"rackSite": v}).json().get("rackSite")  # noqa: E731
     assert put("12") == "12" and put("none") == "none" and put("") == "" and put("x1") == "" and put("1" * 10) == ""
+    scope = lambda v: editor.put("/api/me/prefs", json={"vcenterScope": v}).json().get("vcenterScope")  # noqa: E731
+    assert scope("vc1") == "vc1" and scope("<x>") == "vc1" and scope("a" * 65) == "vc1" and scope("all") == "all"
 
 
 def test_list_filter_pref_shape(editor):

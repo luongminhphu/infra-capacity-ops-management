@@ -62,12 +62,13 @@ function payItemHtml(p, code, pane) {
     more: pane ? [] : payMore(p),
   });
   const legacy = payState.editing === `legacy:${p.id}`;
-  const paidForm = payState.editing === `paid:${p.id}` || legacy ? `<div class="sp-inline pay-paid-form">
+  const paidForm = payState.editing === `paid:${p.id}` || legacy ? `<div class="src-grid pay-paid-form">
       <label class="field"><span>${legacy ? 'Ngày trả' : 'Ngày thanh toán'}</span><input data-date id="payPaidAt" value="${legacy ? '' : esc(spState.meta.today)}"></label>
       <label class="field"><span>Số tiền đã trả (đ)</span><input type="number" data-money id="payPaidAmount" min="0" step="1" value="${esc(p.amount)}"></label>
       <label class="field"><span data-tip="UNC là uỷ nhiệm chi: chứng từ ngân hàng xác nhận lệnh chuyển tiền cho nhà cung cấp.">Số uỷ nhiệm chi (UNC)</span><input type="text" id="payRef" maxlength="64"></label>
-      <button class="btn btn-primary btn-sm" type="button" data-pay-paid-save="${esc(p.id)}"${legacy ? ' data-legacy="1"' : ''}>Lưu</button></div>` : '';
+      <div class="sim-actions sp-span2"><button class="btn btn-primary btn-sm" type="button" data-pay-paid-save="${esc(p.id)}"${legacy ? ' data-legacy="1"' : ''}>Lưu</button></div></div>` : '';
   return `
+      ${paidForm}
       ${p.requiredMissing.length && p.status === 'pending' ? `<p class="muted-sub bk-wrap">${p.reached === false ? '<span data-tip="Hợp đồng chưa ký và chưa có đợt nào đã nộp hoặc đã trả, nên chưa cần đủ hồ sơ.">Chờ hợp đồng</span> · ' : ''}Còn thiếu: ${esc(p.requiredMissing.join('; '))}</p>` : ''}
       ${p.status === 'paid' && !p.submittedAt && p.requiredMissing.length ? '<p class="muted-sub bk-wrap">Bổ sung chứng từ qua Hồ sơ chứng từ.</p>' : ''}
       ${edit ? `<div class="pay-bulk" data-pay-bulk="${esc(p.id)}"></div>` : ''}
@@ -76,7 +77,6 @@ function payItemHtml(p, code, pane) {
       ${spCan('editor') && p.status === 'pending' ? `<div class="sp-inline"><input type="text" data-pay-newdoc="${esc(p.id)}" maxlength="255" placeholder="Thêm hồ sơ, vd: Bảo lãnh bảo hành" aria-label="Tên hồ sơ mới">
         <label class="finding-filter-item"><input type="checkbox" data-pay-newreq="${esc(p.id)}" checked><span>Bắt buộc</span></label>
         <button class="btn btn-ghost btn-sm" type="button" data-pay-adddoc="${esc(p.id)}">Thêm</button></div>` : ''}
-      ${paidForm}
       ${dbLinkedBlock('payment', p.id)}
       <div class="sim-actions">${acts}</div>`;
 }
@@ -99,7 +99,7 @@ async function payRender(code) {
       <div class="pay-row" data-pay-toggle="${esc(p.id)}" tabindex="0" role="button" aria-expanded="${open}">
         <div><b>Đợt ${esc(p.seq)}</b>${payRest(p) ? ` · ${esc(payRest(p))}` : ''}<span class="muted-sub">${p.condition ? esc(p.condition) : ''}${p.note ? ` · ${esc(p.note)}` : ''}</span></div>
         <div class="num">${spMoney(p.amount)}${p.percent !== null ? `<span class="muted-sub">${esc(p.percent)}\u00a0% giá trị</span>` : ''}</div>
-        <div>${p.status === 'paid' ? '' : spPill(p.tone, p.dueLabel)}${p.dueDate ? `<span class="muted-sub">Hạn ${spDate(p.dueDate)}</span>` : ''}</div>
+        <div>${p.status === 'paid' ? '' : spFinTag(p.tone, p.dueLabel)}${p.dueDate ? `<span class="muted-sub">Hạn ${spDate(p.dueDate)}</span>` : ''}</div>
         <div><span class="sr-bar" aria-hidden="true"><span style="width:${progress}%"></span></span> ${esc(p.docsDone)}/${esc(p.docsTotal)} hồ sơ</div>
         <div>${spStatus(...(PAY_STATUS[p.status] || ['na', p.statusLabel]))}${p.status === 'paid' && !p.submittedAt ? ` ${uiTag('Nhập dữ liệu cũ')}` : ''}${p.status === 'paid' ? `<span class="muted-sub">${spDate(p.paidAt)} · ${spMoney(p.paidAmount)}${p.paymentRef ? ` · ${esc(p.paymentRef)}` : ''}</span>` : ''}</div>
       </div>
@@ -125,7 +125,7 @@ async function payRender(code) {
       <span>Tổng các đợt: <b>${spMoney(d.plannedTotal)}</b></span>
       <span data-tip="Tổng tiền các đợt đã ghi nhận thanh toán. “Còn lại” = giá trị hợp đồng trừ số này; hợp đồng chưa có giá trị thì “Còn theo lịch” = tổng các đợt trừ số này. Lịch thanh toán là danh sách các đợt dự kiến trả.">Đã thanh toán: <b class="tone-ok">${spMoney(d.paidTotal)}</b></span>
       <span>${d.contractValue ? `Còn lại: <b>${spMoney(d.contractValue - d.paidTotal)}</b>` : `Còn theo lịch: <b>${spMoney(d.remaining)}</b>`}</span>
-      ${d.overdue ? `<span>${spPill('crit', `${d.overdue} đợt quá hạn`)}</span>` : ''}
+      ${d.overdue ? `<span>${spFinTag('crit', `${d.overdue} đợt quá hạn`)}</span>` : ''}
     </div>
     ${spOverHtml(d, (h) => `<p class="bk-wrap">${h}</p>`) || (diff ? `<p class="muted-sub bk-wrap">Tổng các đợt nhỏ hơn giá trị Opex / Capex ${spMoney(Math.abs(diff))}.</p>` : '')}
     ${rows || `<p class="muted-sub">Chưa có đợt thanh toán. Hợp đồng đã ký thì lập lịch theo mẫu, rồi nộp hồ sơ từng đợt và ghi nhận thanh toán.</p>${spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-ct-plan="1">Lập lịch theo mẫu</button>' : ''}`}
@@ -200,7 +200,14 @@ function payBind(code, mount, reload) {
     if ((b = t('[data-pay-reopen]'))) return run(() => api.spendPayments.reopenPayment(code, b.dataset.payReopen));
     if ((b = t('[data-pay-unpay]')) && await uiConfirm('Huỷ ghi nhận thanh toán của đợt này?', { okLabel: 'Huỷ ghi nhận' })) return run(() => api.spendPayments.undoPaid(code, b.dataset.payUnpay));
     if ((b = t('[data-pay-legacy]'))) { payState.editing = `legacy:${b.dataset.payLegacy}`; payState.open.add(Number(b.dataset.payLegacy)); return reload(); }
-    if ((b = t('[data-pay-paid]'))) { payState.editing = `paid:${b.dataset.payPaid}`; payState.open.add(Number(b.dataset.payPaid)); return reload(); }
+    if ((b = t('[data-pay-paid]'))) {
+      payState.editing = `paid:${b.dataset.payPaid}`; payState.open.add(Number(b.dataset.payPaid));
+      await reload();
+      // the form sits right under the action bar: show it and put the cursor in its first box
+      const form = document.querySelector('.pay-paid-form');
+      if (form) { form.scrollIntoView({ block: 'nearest' }); form.querySelector('input:not([type=hidden])').focus(); }
+      return;
+    }
     if ((b = t('[data-pay-paid-save]'))) {
       if (!uiDatesValid(mount)) return;
       const legacy = !!b.dataset.legacy;

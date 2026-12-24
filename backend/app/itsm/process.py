@@ -16,7 +16,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..shared.text import norm_text
-from ..spend.errors import bad
+from ..shared.errors import bad
 from .models import REQUEST_KINDS, STORED_FIELDS, ItsmLabelEvidence, ItsmLabelMap, ItsmRequest, ItsmRequestLine
 from .parse import CONFIDENCE_OK, parse_html
 from .sdp import kind_of

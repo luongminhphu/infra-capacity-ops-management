@@ -41,6 +41,8 @@ def _clean_prefs(data: Dict[str, Any]) -> Dict[str, Any]:
         out["historyGroup"] = data["historyGroup"]
     if isinstance(data.get("rackSite"), str) and re.fullmatch(r"|none|\d{1,9}", data["rackSite"]):   # Rack & điện site filter
         out["rackSite"] = data["rackSite"]
+    if isinstance(data.get("vcenterScope"), str) and re.fullmatch(r"[^\x00-\x1f<>\"]{1,64}", data["vcenterScope"]):   # top-bar vCenter scope
+        out["vcenterScope"] = data["vcenterScope"]
     for key in ("reportAi", "reportArchive"):
         if isinstance(data.get(key), bool):
             out[key] = data[key]

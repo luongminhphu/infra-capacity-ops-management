@@ -22,7 +22,7 @@ from ..pagination import paginate
 from ..scope import split_csv
 from ..shared import money
 from ..spend import budget_plan, doc_bundles, files, fiscal, payments as payment_ops, service, workflow
-from ..spend.errors import bad as _bad
+from ..shared.errors import bad as _bad
 from ..spend.models import (
     CapexProject, Contract, ContractPayment, DocBundle, DocItem, OpexItem, PaymentDocDefault, PaymentDocument, SpendFile, SpendVendor,
 )

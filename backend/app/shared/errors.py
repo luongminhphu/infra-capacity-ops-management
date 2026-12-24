@@ -1,4 +1,4 @@
-"""One validation error for every Tài chính route: 400 + Vietnamese `detail` (always a string) and, when one input is to blame,
+"""One validation error for every route: 400 + Vietnamese `detail` (always a string) and, when one input is to blame,
 a top-level `field` = the camelCase API key so the form can show the message under that box."""
 from typing import NoReturn, Optional
 

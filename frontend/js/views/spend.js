@@ -28,13 +28,14 @@ function spFilterEnter(page, keys) {
   const p = uiHashParams();
   if (keys.some(k => p.has(k)) || p.has('code')) return p;
   const saved = new URLSearchParams(spFilterPrefs()[page] || '');
+  saved.delete('q');      // a search left over from another day would silently hide rows
   uiSetHashParams(Object.fromEntries(keys.map(k => [k, saved.get(k) || ''])));
   return saved;
 }
 /* `query` = {hashKey: value} for the values that differ from the defaults ('' drops the key). */
 function spFilterSync(page, query) {
   uiSetHashParams(query);
-  const prefs = spFilterPrefs(), q = new URLSearchParams(Object.entries(query).filter(([, v]) => v)).toString().replace(/\*/g, '%2A');
+  const prefs = spFilterPrefs(), q = new URLSearchParams(Object.entries(query).filter(([k, v]) => v && k !== 'q')).toString().replace(/\*/g, '%2A');
   if (q && q.length <= 300) prefs[page] = q; else delete prefs[page];     // over the server's cap: not remembered
   uiSetPref('listFilter', JSON.stringify(prefs));
 }
@@ -141,6 +142,30 @@ const spTime = (iso) => {
   return isNaN(d) ? esc(s) : uiDateTime(d);
 };
 const spPill = (tone, label) => uiPill(tone, label);
+/* Payment / vendor states are finance words, not health levels: a neutral tag coloured by tone (never the 4 pill words). */
+const spFinTag = (tone, label) => `<span class="tag${tone === 'crit' || tone === 'bad' ? ' tone-crit' : tone === 'warn' ? ' tone-warn' : ''}">${esc(label)}</span>`;
+/* A tick list with a search box and a running total: [{value, label, amount}]. Read with spCheckValues. */
+function spCheckList(name, title, items, value = []) {
+  return `<div class="field sp-span2 sp-check" data-chk="${esc(name)}"><span class="field-label">${esc(title)}</span>
+    <input type="search" data-chk-q data-nodirty placeholder="Tìm mã hoặc tên" aria-label="Tìm: ${esc(title)}">
+    <div class="sp-check-list">${items.map(o => `<label class="finding-filter-item" data-t="${esc(`${o.value} ${o.label}`)}"><input type="checkbox" value="${esc(o.value)}" data-amount="${Number(o.amount) || 0}"${value.includes(o.value) ? ' checked' : ''}><span>${esc(o.label)} <b class="num">${spMoney(o.amount)}</b></span></label>`).join('')}</div>
+    <p class="muted-sub" data-chk-sum aria-live="polite"></p></div>`;
+}
+const spCheckValues = (root, name) => Array.from(root.querySelectorAll(`[data-chk="${name}"] input:checked`), i => i.value);
+function spCheckBind(root) {
+  root.querySelectorAll('[data-chk]').forEach(box => {
+    const sum = () => {
+      const on = Array.from(box.querySelectorAll('input:checked'));
+      box.querySelector('[data-chk-sum]').textContent = `Đã chọn ${on.length} · tổng ${spMoney(on.reduce((t, i) => t + Number(i.dataset.amount), 0))}`;
+    };
+    box.addEventListener('change', sum);
+    box.addEventListener('input', (e) => {
+      if (!e.target.matches('[data-chk-q]')) return;
+      box.querySelectorAll('[data-t]').forEach(l => { l.hidden = !uiMatchWords(l.dataset.t, e.target.value); });
+    });
+    sum();
+  });
+}
 /* Workflow state (Nháp, Đã trình, Dự kiến, Ngừng…) is not a health level: a neutral tag, never an AN TOÀN / THEO DÕI glyph (MASTER §3).
    Only a real bad / crit outcome (Không duyệt) keeps its pill. */
 const spStatus = (tone, label) => ['ok', 'warn', 'na'].includes(tone) ? uiTag(label) : spPill(tone, label);
@@ -383,8 +408,8 @@ function spRenderPage() {
       <span class="hm-lv lv-${esc(it.tone)}" aria-hidden="true"></span>
       <span class="sp-li-t">${spCan('editor') && !SP_CLOSED.includes(it.status) ? `<input type="checkbox" class="sp-pick" tabindex="-1" data-sp-pick aria-label="Chọn ${esc(it.code)}"> ` : ''}${esc(it.title)}</span>
       <span class="sp-li-r"><b class="num">${spMoney(it.amountGross)}</b>${it.status === 'active' ? esc(it.daysLeft < 0 ? `quá ${-it.daysLeft} ngày` : it.daysLeft === 0 ? 'hết hạn hôm nay' : `còn ${it.daysLeft} ngày`) : esc(it.displayLabel)}</span>
-      <span class="sp-li-m">${esc(it.code)} · ${esc(it.vendorName || 'chưa có NCC')}${it.contracts.length ? ` · ${esc(it.contracts[0].code)}${it.contracts.length > 1 ? ` +${it.contracts.length - 1}` : ''}` : ''} · ${spDate(it.endDate)}${it.ownerName ? ` · ${esc(it.ownerName)}` : ''}</span>
-      ${it.step ? `<span class="sp-li-s">${spStepLine(it.step)}</span>` : ''}
+      <span class="sp-li-m">${esc(it.code)} · ${esc(it.vendorName || 'chưa có NCC')}</span>
+      <span class="sp-li-s">${it.step ? `${spStepLine(it.step)} · ` : ''}hết ${spDate(it.endDate)}</span>
       <span class="sr-only">${esc(it.displayLabel)}</span></li>`;
   const groups = spBuckets(l.items).map(g => `<li class="hm-group" role="presentation"><span>${esc(g.label)}</span><span class="num">${spMoney(g.sum)}</span></li>${g.items.map(row).join('')}`).join('');
   const named = (list, v, text) => { const x = list.find(o => String(o.id) === v); return x ? text(x) : v; };
@@ -399,7 +424,7 @@ function spRenderPage() {
   $('#spendMount').innerHTML = `
     <div class="kpi-strip-wrap">${uiKpiStrip([
       { label: 'Tổng giá trị sau VAT', tip: 'Opex là chi phí vận hành lặp lại (license, bảo hành, thuê bao). Tổng cộng các khoản theo bộ lọc hiện tại, đã gồm VAT.', valueHtml: spMoney(l.sumGross), sub: `${l.total} khoản theo bộ lọc · trước VAT ${spMoney(l.sumNet)}` },
-      { label: `Sắp hết hạn ≤ ${maxDays} ngày`, tip: `Khoản đang hiệu lực, chưa quá ngày kết thúc và còn không quá ${maxDays} ngày (mốc nhắc xa nhất trong Cài đặt). Tự tính mỗi ngày, không lưu.`, valueHtml: `<span class="${c.expiring ? 'tone-warn' : ''}">${esc(c.expiring ?? '—')}</span>`, sub: 'Đang hiệu lực, chưa quá ngày kết thúc' },
+      { label: `Sắp hết hạn ≤ ${maxDays} ngày`, tip: `Khoản đang hiệu lực, chưa quá ngày kết thúc và còn không quá ${maxDays} ngày (mốc nhắc xa nhất trong Cài đặt). Tự tính mỗi ngày, không lưu.`, valueHtml: `<span class="${c.expiring ? 'tone-warn' : ''}">${esc(c.expiring ?? '—')}</span>`, sub: 'Đang hiệu lực (không gồm Dự kiến), chưa quá ngày kết thúc' },
       { label: 'Quá hạn chưa xử lý', tip: 'Khoản đang hiệu lực mà ngày kết thúc đã qua. Gia hạn hoặc Ngừng để khoản thoát trạng thái này.', valueHtml: `<span class="${c.overdue ? 'tone-crit' : ''}">${esc(c.overdue ?? '—')}</span>`, sub: 'Đã qua ngày kết thúc nhưng chưa gia hạn / ngừng' },
       { label: 'Năm tài chính hiện tại', tip: 'FY (năm tài chính) là kỳ ngân sách 12 tháng của tổ chức, đặt ngày bắt đầu ở Cài đặt.', value: String(m.currentFiscalYear), sub: `Bắt đầu tháng ${m.settings.fiscalStartMonth}` },
     ])}</div>
@@ -678,7 +703,7 @@ function spCodeSet(cp, codes, user) {
   if (multi) {
     const chips = cp.querySelector('[data-cp-chips]'); chips.textContent = '';
     codes.forEach(c => {
-      const chip = document.createElement('span'); chip.className = 'cp-chip'; chip.append(c);
+      const chip = document.createElement('span'); chip.className = 'cp-chip'; const o = li(c); chip.append(o ? `${c} · ${o.dataset.title}` : c);
       const x = document.createElement('button'); x.type = 'button'; x.className = 'cp-x'; x.dataset.cpDel = c; x.textContent = '×'; x.setAttribute('aria-label', `Bỏ ${c}`);
       chip.append(x); chips.append(chip);
     });
@@ -1198,6 +1223,7 @@ async function spOpenForm(it, prefill, from) {
     try {
       const saved = await (it ? api.spend.updateOpex(it.code, { body: p }) : api.spend.createOpex({ body: p }));
       await spRefresh({ open: saved.code });
+      if (!it) await spToastHidden(saved.code);
       const reopen = () => spOpenDetail(saved.code);
       const undo = it && !it.managedByCapex && { reopen, run: async () => {
         await api.spend.updateOpex(saved.code, { body: { ...old, rowVersion: saved.rowVersion } });
@@ -1206,6 +1232,20 @@ async function spOpenForm(it, prefill, from) {
       spMsg(`Đã lưu ${saved.code}`, true, null, { undo });
     } catch (err) { spMsg(err, false, it && (async () => spOpenForm(await api.spend.getOpex(it.code))), { form }); }
   });
+}
+
+/* A new line the current filter / search leaves out of the list: say so, with the way back. */
+async function spToastHidden(code) {
+  const f = spState.filter;
+  if (appState.view !== 'spend' || spState.sub !== 'opex' || !Object.keys(SP_OPEX_DEFAULT).some(k => f[k] !== SP_OPEX_DEFAULT[k])) return;
+  let l;
+  try { l = await api.spend.listOpex({ query: spOpexQuery(1, 200) }); } catch (err) { return; }
+  if (l.items.some(x => x.code === code) || l.total > l.items.length) return;
+  uiToast(`Đã lưu ${code}, nhưng bộ lọc đang ẩn khoản này`, { undoLabel: 'Xoá lọc', undo: async () => {
+    Object.assign(spState.filter, SP_OPEX_DEFAULT, { page: 1 }); spState.stepLabel = '';
+    spFilterSave('opex', spState.filter, SP_OPEX_DEFAULT, SP_OPEX_HASH);
+    await spRefresh({ open: code });
+  } });
 }
 
 /* ---------- Renew / stop ---------- */

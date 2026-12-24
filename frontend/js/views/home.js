@@ -444,14 +444,12 @@ function homeCounts(items) {
   return per;
 }
 
-/* Under a page verdict: the open inbox items of this page's menu entry (= its menu badge), by source.
-   `onItems(items)` runs first, so a page can let those items raise its own verdict. */
-function homeVerdictInbox(box, onItems, source) {   // the line under a page verdict: open items of this menu entry (or one source)
+/* Under a page verdict: the open inbox items of this page's menu entry (= its menu badge), by source. */
+function homeVerdictInbox(box, source) {   // the line under a page verdict: open items of this menu entry (or one source)
   if (!box) return;
   const fill = (d) => {
     const route = PAGE_ROUTE[activeNavId], e = route && route.entry && route.entry.key;
     const items = e ? (d.items || []).filter(i => !i.ack && (source ? i.source === source : homeEntryOf(i) === e)) : [];
-    if (onItems) onItems(items);
     const v = box.matches('.verdict') ? box : box.querySelector('.verdict');
     if (!items.length || !v || v.querySelector('.verdict-inbox')) return;
     // The next step, last in the band's aside (critique 25/11/2026: it was a link at the end of a sentence). Same number as

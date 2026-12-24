@@ -316,7 +316,7 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
                           "decision": "Quyết định gia hạn hoặc ngừng ngay", "amount": sum(i["amountGross"] for i in overdue),
                           "timeframe": "Ngay"})
     if soon:
-        decisions.append({"cls": "bad", "title": f"{len(soon)} khoản hết hạn trong {max(cfg.reminder_days)} ngày",
+        decisions.append({"cls": "bad", "title": f"{len(soon)} khoản (gồm Dự kiến) hết hạn trong {max(cfg.reminder_days)} ngày",
                           "decision": "Duyệt gia hạn (hoặc ngừng) trước ngày hết hạn", "amount": sum(i["amountGross"] for i in soon),
                           "timeframe": f"Trong {max(cfg.reminder_days)} ngày"})
     if planned_next:

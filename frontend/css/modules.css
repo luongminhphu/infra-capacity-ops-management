@@ -239,9 +239,8 @@
 .pay-doc .muted-sub{margin-top:0;}
 .pay-file{cursor:pointer;}
 .pay-form{border:1px dashed var(--border-strong);border-radius:var(--radius-sm);padding:var(--space-3);margin:var(--space-2) 0;}
-.pay-paid-form{align-items:flex-end;margin:var(--space-2) 0 var(--space-5);}
-.pay-paid-form .field{position:relative;}
-.pay-paid-form .money-hint{position:absolute;top:100%;left:0;white-space:nowrap;}   /* below the box, so the boxes and Lưu stay on one line */
+.pay-paid-form{margin:var(--space-2) 0 var(--space-3);}
+.pay-paid-form .money-hint{white-space:nowrap;}
 .pay-paid-form input{height:var(--control-h-sm);}
 .pay-def-row{grid-template-columns:minmax(0,1fr) auto auto auto;}
 @media (max-width:760px){.pay-row{grid-template-columns:1fr 1fr;}}
@@ -353,7 +352,6 @@
 .home-ai-dec{margin:0 0 0 var(--space-5);padding:0;font-size:var(--fs-body-sm);}
 .ai-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--space-2) var(--space-3);}
 .ai-checks{display:flex;flex-direction:column;gap:var(--space-1);margin:var(--space-3) 0;}
-.ai-checks .finding-filter-item{align-items:flex-start;}
 
 /* ---------- SA5: AI cho dữ liệu nhiều biến số ---------- */
 .ai-out:empty{display:none;}
@@ -955,9 +953,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .xc-ip-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px) auto;gap:12px;align-items:start;margin-bottom:12px;}
 @media (max-width:640px){.xc-ip-form{grid-template-columns:1fr;}}
 .xc-rules{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px;}
-.xc-rule{display:grid;grid-template-columns:76px minmax(0,1fr) auto 200px;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border-subtle);}
-.xc-rule-name .muted-sub{display:block;}
-@media (max-width:640px){.xc-rule{grid-template-columns:76px minmax(0,1fr);}.xc-rule > :nth-child(n+3){grid-column:2;}}
+.xc-rule{display:grid;grid-template-columns:120px minmax(0,1fr) auto 200px;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border-subtle);}
 /* Cửa sổ bảo trì */
 .mw-form{margin-top:var(--space-4);display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;align-items:start;}
 .mw-form .mw-note{grid-column:span 2;}
@@ -1135,7 +1131,6 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 @media (max-width:599px){.kpi-s .link-btn{min-height:32px;}}
 #itsmPropDlg .data-table td{vertical-align:top;}
 #itsmPropDlg select{max-width:100%;}
-.ret-toolbar{margin:var(--space-3) 0;}
 .ret-table .ret-num{width:5.5rem;text-align:right;}
 .ret-table .ret-unit{color:var(--text-secondary);display:inline-block;min-width:3.2rem;text-align:left;}
 .ret-table td.num[data-ret-will]{white-space:normal;}
@@ -1472,7 +1467,7 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .sr-hm-box tbody th{position:static;background:none;text-transform:none;letter-spacing:0;cursor:default;font-weight:var(--fw-medium);text-align:left;}
 .sr-hm-box tr.sr-group th{font-weight:var(--fw-semibold);}
 .sr-hm-box thead th{cursor:default;}
-.sr-hm-wide th,.sr-hm-wide td{padding-inline:var(--space-1);letter-spacing:0;}
+.sr-hm-wide th,.sr-hm-wide td{padding-inline:2px;letter-spacing:0;}
 .sr-hm-wide thead th{text-transform:none;}
 /* Year bullets inside the half-width card: figures go under the bar so money never breaks before "đ" */
 .sr-two .sr-year{grid-template-columns:64px minmax(0,1fr);}
@@ -2163,6 +2158,30 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 .ct-causes p{margin:var(--space-1) 0 0;max-width:75ch;}
 @media (max-width:639px){.ui-listbar .hm-views{flex:1 1 100%;}}
 .ct-plan{margin:var(--space-2) 0 0;padding-left:var(--space-5);display:grid;gap:var(--space-2);max-width:75ch;}
+
+/* UI9-8: the expiry matrix keeps its Tổng column on screen at 1440 px */
+.tag.tone-crit{color:var(--status-crit);border-color:var(--status-crit);}
+.tag.tone-warn{color:var(--status-warn);border-color:var(--status-warn);}
+.sp-check-list{max-height:220px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius-sm);padding:var(--space-1) var(--space-2);}
+.sp-check-list .finding-filter-item{display:flex;align-items:flex-start;}
+.sp-check-list [hidden]{display:none;}
+.sp-check-list .finding-filter-item input[type=checkbox]{flex:none;width:16px;height:16px;margin:2px 0 0;}
+.sp-check-list .finding-filter-item span{flex:1;}
+@media (max-width:640px){.panel-toolbar .hm-views{flex:1 1 100%;min-width:0;flex-wrap:wrap;}}
+/* UI9-8: the vendor scoring table as cards on phones (.table-stack), inputs stay reachable */
+@media (max-width:599px){.qt-eval.tbl-inputs{min-width:0;table-layout:auto;}.qt-eval colgroup{display:none;}.qt-eval tfoot,.qt-eval .qt-sec td{display:block;}.qt-eval.table-stack td.in{align-items:center;}.qt-eval.table-stack td.in>input{width:96px;flex:none;}.qt-eval.table-stack td:first-child input{width:100%;text-align:left;}}
+/* Finance: the active-filter chip keeps the list's inner padding (UI9-8). */
+.hm-list>.sp-filter-chip{padding-inline:var(--space-3);}
+/* ---------- UI9-2: Capacity & Sức khoẻ ---------- */
+.infra-array{align-content:start;}
+.cap-scope-note{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:0 0 var(--space-3);font-size:var(--fs-body-sm);}
+#contentionMount .ui-listbar .hm-views{flex:0 1 auto;flex-wrap:wrap;}
+#contentionMount .ui-listbar .field{flex:1 1 200px;max-width:280px;}
+#clusterTable .link-btn,#clusterTable .inline-link,#clusterTable .entity-link,.hu-list .entity-link{display:inline-block;min-height:24px;line-height:24px;}
+@media (max-width:599px){
+  .table-stack.infra-table td.infra-stack-left{display:block;text-align:left;}
+  #capacityKpis .verdict-evidence a,#complianceVerdict button{min-height:24px;display:inline-block;}
+}
 /* UI9-5 Quy hoạch: review dialog (source beside fields), simulation mode picker, simulation history rows, folded licence rules. */
 #spDialog.itsm-review-dlg{width:min(1120px,calc(100vw - var(--space-6)));max-width:none;}
 .itsm-rv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-4);align-items:start;margin-top:var(--space-3);}
@@ -2185,6 +2204,50 @@ button.sim-log-item .wi-time{display:block;}
 .sim-modes + .muted-sub{margin-bottom:var(--space-3);}
 @media (max-width:639px){#itsmMount .kpi-strip[data-n="6"]{grid-template-columns:repeat(2,minmax(0,1fr));}}
 
+/* ---------- UI9-9: Cài đặt & Báo cáo ---------- */
+/* One save place per settings block: message and buttons at its end (stuck to the bottom while dirty, marks.css). */
+.set-save{margin-top:var(--space-3);justify-content:flex-end;}
+.set-save .src-result,.set-save .criteria-status{margin:0;min-height:0;padding:0;}
+.sim-actions .criteria-status,.sp-add-row .criteria-status{margin:0;}
+/* The phone tab bar would cover a bar stuck to the very bottom. */
+@media (max-width:639px){[data-guard][data-guard].is-dirty .sp-inline:has(.ui-dirty){bottom:var(--tabbar-total);}}
+.set-find{display:block;max-width:360px;margin-bottom:var(--space-3);}
+.set-find input{width:100%;}
+.set-group{border-top:1px solid var(--border-subtle);padding:var(--space-2) 0;scroll-margin-top:var(--space-6);}
+.set-group>summary{display:list-item;cursor:pointer;min-height:var(--control-h-md);padding:var(--space-2) 0;font-weight:var(--fw-semibold);}
+.set-group-btns{display:inline-flex;flex-wrap:wrap;gap:var(--space-1);}
+.set-toc{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-3);}
+.alert-rules .set-group-row th{text-align:left;}
+.alert-rules .set-group-row .set-group-btns{margin-left:var(--space-2);vertical-align:middle;}
+.alert-rules tr[hidden],.alert-rules tbody[hidden],.xc-rule[hidden]{display:none;}
+.xc-rule-on{display:flex;align-items:center;gap:var(--space-2);}
+.xc-param{display:inline-block;}
+.xc-param label{margin-right:var(--space-1);}
+.xc-param .field-error{display:block;}
+.bk-th-grid{margin-bottom:var(--space-3);}
+.ret-table .tag{height:auto;min-height:20px;}
+.ret-table tr:has([aria-invalid="true"]) .field-error{display:block;}
+.or-table input{min-width:8rem;}
+.or-table select{max-width:18rem;}
+.or-table .or-actions{white-space:nowrap;}
+@media (max-width:640px){
+  .xc-rule{grid-template-columns:120px minmax(0,1fr);}
+  .xc-rule>:nth-child(n+3){grid-column:2;}
+  table.alert-rules td{height:auto;}
+  table.alert-rules tr.set-group-row{display:flex;}
+  table.alert-rules .set-group-row th{display:block;width:100%;height:auto;}
+  .or-table input,.or-table select{min-width:0;max-width:100%;width:100%;}
+}
+.bk-th-grid .field:has(>.field-error)>.field-help{display:none;}   /* subgrid: the error takes the helper's row */
+[data-guard].is-dirty .set-save .src-result.ok{display:none;}      /* a new edit makes the old "Đã lưu" stale */
+.set-group>summary .muted-sub{display:inline;margin-left:var(--space-2);font-weight:var(--fw-regular,400);}
+@media (max-width:640px){
+  table.alert-rules .set-group-row th{white-space:normal;}
+  .alert-rules .set-group-row .set-group-btns{display:flex;margin-left:0;}
+  table.alert-rules .set-group-row th>span:first-child{display:block;}
+}
+.xc-rule-params{display:flex;flex-wrap:wrap;gap:var(--space-2);min-width:0;}
+.xc-rule .xc-param input.xc-num{width:5rem;}
 /* UI9-4 Sự cố & thay đổi */
 #mwCiF{grid-column:span 2;}
 @media (max-width:640px){#mwCiF{grid-column:auto;}}

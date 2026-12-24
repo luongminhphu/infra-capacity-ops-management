@@ -305,9 +305,25 @@ function enDatastoreAreas(d, p) {
     enImpactArea(d, 'datastore', 'stored_on:in', enOutageTarget(p, d))];
 }
 
+/* Capacity of a cluster card from the rows the Capacity page already built (core.js): same figures, nothing recomputed. */
+function enClusterCapacity(d) {
+  const pc = (v) => (isFinite(v) ? enPct(v) : '—');
+  const vc = (d.attrs || {}).vcenterKey || '', same = (r) => r.name === d.name && r.vcenterKey === vc;
+  const row = buildClusterRows().find(same);
+  const action = enNavBtn('dashboard', 'Capacity');
+  if (!row) return [{ key: 'capacity', tag: 'ngoài phạm vi', text: 'Cluster này không có trong phạm vi đang chọn (vCenter)', action }];
+  const h = evaluateHaHeadroom().find(x => x.cluster === d.name && x.vcenterKey === vc);
+  const n1 = h && h.eligible ? capHa(h) : null, m = row.model, x = (v) => (isFinite(v) ? fmtX(v) : '—');
+  return [{ key: 'capacity', lv: uiWorst(row.overall.cls, ...(n1 ? [n1.level] : [])), action,
+    text: esc(`CPU ${pc(m.cpuPct)}, RAM ${pc(m.ramPct)} của ngưỡng · ${n1 ? `mất 1 host: CPU ${pc(n1.cpuPct)}, RAM ${pc(n1.ramPct)}` : 'chưa đủ host để tính N+1'} · ${fmtInt(row.hosts)} host`),
+    body: enPanel('', enDl([['Số host', enVal(row.hosts)], ['VM', enVal(row.vms)], ['CPU (theo ngưỡng)', pc(m.cpuPct)], ['RAM (theo ngưỡng)', pc(m.ramPct)],
+      ['Overcommit CPU', x(m.cpuOvercommit)], ['Overcommit RAM', x(m.ramOvercommit)],
+      ['Mất 1 host (N+1)', n1 ? `CPU ${pc(n1.cpuPct)} · RAM ${pc(n1.ramPct)} ${uiLevelPill(n1.level)}` : 'chưa đủ host']])) }];
+}
+
 /* Registry card (cluster, DC asset, storage array / volume, retired objects). The cluster's level comes from its health score. */
 function enCiAreas(d, p) {
-  const score = d.type === 'cluster' ? [enLoading('score')] : [];
+  const score = d.type === 'cluster' ? [enLoading('score'), ...enClusterCapacity(d)] : [];
   return [...score, enImpactArea(d, 'đối tượng', undefined, enOutageTarget(p, d))];
 }
 
