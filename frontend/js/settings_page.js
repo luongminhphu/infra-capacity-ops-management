@@ -309,5 +309,6 @@ async function handleSyncNow() {
   } finally {
     btn.disabled = false;
     btn.innerHTML = originalLabel;
+    if (document.activeElement === document.body) btn.focus({ preventScroll: true });      // disabling dropped it
   }
 }

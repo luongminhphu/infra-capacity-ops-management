@@ -22,7 +22,7 @@ from weasyprint.urls import URLFetcher
 from . import capacity
 from .shared import workers
 from .shared.identity import short_name
-from .shared.levels import LEVEL_RANK, LEVEL_TEXT
+from .shared.levels import LEVEL_RANK, LEVEL_TEXT, worst
 from .shared.text import vn_num
 from .timeutil import now_vn_str, parse_iso_to_vn_str
 
@@ -1573,6 +1573,13 @@ def build_management_brief(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]
     brief["include_storage"] = bool(getattr(policy, "include_storage", False))
     brief["generated_at"] = _now_str()
     brief["counts"] = {"hosts": len(hosts), "vms": len(vms), **_severity_counts(findings)}
+    # One capacity line for Trang chủ: overcommit alone is not "safe" with over-limit findings or a cluster that cannot lose a host.
+    lost = sum(1 for r in ha_rows if r.get("eligible") and not r.get("survives"))
+    over, cls = brief["counts"]["critical"], brief["overall"]["cls"]
+    brief["capacityLevel"] = worst(cls, "crit") if lost or over else cls
+    brief["capacityReason"] = " · ".join(filter(None, [
+        f"{lost} cluster không chịu được mất 1 host" if lost else "",
+        f"{over} phát hiện vượt ngưỡng" if over else ""])) or ("chưa đủ dữ liệu" if cls == "na" else f"overcommit {brief['overall']['text'].lower()}")
     for i, rec in enumerate(brief["recommendations"], start=1):
         rec["index"] = i
         rec["priority_label"] = PRIORITY_LABEL_VI.get(rec["priority"], rec["priority"])

@@ -430,7 +430,13 @@ function renderView(name) {
     if (mount) mount.querySelectorAll('[data-lazy-note]').forEach(el => el.remove());
     if (v.sub && v.sub.pending) { v.sub.set(v.sub.pending); if (appState.view === name) syncNavState(); }
     if (appState.view === name) v.render();
-  }, (e) => { if (mount) mount.querySelectorAll('[data-lazy-note]').forEach(el => { el.textContent = e.message; el.classList.add('tone-crit'); }); });
+  }, (e) => {
+    if (mount) mount.querySelectorAll('[data-lazy-note]').forEach(el => {
+      el.className = ''; el.innerHTML = uiError(e.message, 'data-lazy-retry');
+      el.querySelector('[data-lazy-retry]').onclick = () => { el.remove(); renderView(name); };
+      refreshIcons();
+    });
+  });
 }
 
 /* Spend exports on the Reports page work before the module is loaded. */

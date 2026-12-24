@@ -212,15 +212,20 @@
 
         <section id="execKpis"></section>
 
-        <!-- History and comparisons: closed until there is a trend to read (executive.js opens it) -->
-        <details class="exec-more" id="execMore">
-        <summary>Xu hướng, so sánh cluster và lịch sử</summary>
-        <section class="chart-grid chart-grid-2">
+        <!-- Physical capacity, not the overcommit limit of the KPIs: its own closed section (executive.js) -->
+        <details class="exec-more">
+        <summary>Xu hướng theo công suất vật lý</summary>
           <article class="card chart-card">
-            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Xu hướng sử dụng tài nguyên</div><p class="panel-sub">Tổng vCPU / RAM đã dùng so với tổng năng lực vật lý, một snapshot mỗi ngày.</p></div></div>
+            <p class="muted-sub">Khác KPI ở trên: KPI so với ngưỡng overcommit, biểu đồ này so tổng vCPU / RAM đã dùng với công suất vật lý (pCPU logic, GB RAM), một snapshot mỗi ngày.<span id="execPhysicalScope"></span></p>
             <div class="chart-wrap"><canvas id="chartExecTrend" role="img" aria-label="Xu hướng CPU và RAM theo phần trăm công suất vật lý"></canvas></div>
             <div class="exec-forecasts"><div class="insight-card" id="execForecastCpu"></div><div class="insight-card" id="execForecastRam"></div></div>
           </article>
+        </details>
+
+        <!-- Comparisons and history: closed, the page ends at the decisions -->
+        <details class="exec-more" id="execMore">
+        <summary>So sánh vCenter, cluster và lịch sử</summary>
+        <section class="chart-grid">
           <article class="card chart-card">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Theo vCenter</div><p class="panel-sub">CPU / RAM theo % ngưỡng overcommit.</p></div></div>
             <div id="execByVcenter"></div>

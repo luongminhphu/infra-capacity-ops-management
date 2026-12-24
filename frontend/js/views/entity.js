@@ -145,16 +145,24 @@ function enTimeline(mount, d, ciId) {
   const fail = (err) => { if (!gone()) enAreaFailed(mount, 'events', err, () => enTimeline(mount, d, ciId)); };
   Promise.all([api.cmdb.ciTimeline(ciId), api.cmdb.ciChanges(ciId)]).then(([t, c]) => {
     if (gone()) return;
-    const top = homeCleanTitle(t.openTitle)      // the card title already says whose event it is
+    // one full partition is one row: its open event is counted on the Zabbix row, at the worse of the two levels
+    const zbx = mount.enAreas.find(a => a.key === 'zabbix'), same = zbx && zbx.disk ? t.open.filter(x => x.source === 'guestdisk') : [];
+    const open = t.open.filter(x => !same.includes(x)), worstLv = open.length ? uiWorst(...open.map(x => x.level)) : '';
+    if (same.length) {
+      enAreaUpdate(mount, { ...zbx, lv: uiWorst(zbx.lv, ...same.map(x => x.level)), text: `${zbx.text} · Zabbix và sự kiện đang mở cùng báo`,
+        action: navItemVisible('incidents') ? enNavBtn('incidents', 'Trang Sự cố') : '' });
+    }
+    const top = homeCleanTitle((open.find(x => x.level === worstLv) || {}).title)      // the card title already says whose event it is
       .replace(new RegExp(`^((VM|Host|Cluster|Datastore|Máy chủ) )?${String(d.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: `, 'i'), '');
     const panels = `<section class="panel" id="enTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline sự kiện</div>
       <p class="panel-sub">Lịch sử mở / nặng hơn / hết của sự kiện, gồm cả sự kiện đã đóng, và lần đặt / dời / gỡ thiết bị khỏi tủ. Số "đang mở" ở hàng này chỉ đếm sự kiện còn mở. Mỗi điểm là sự kiện / thay đổi trong cùng giờ; hình theo mức; bấm điểm để mở.</p>
       ${uiTimelineHtml({ table: incEventsHtml(t.items, true) })}</section>
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>
         <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('changes', `q=${encodeURIComponent(d.name)}&days=90`))}">Nhật ký thay đổi</a></div></div>${chgListHtml(c.items)}</section>`;
-    enAreaUpdate(mount, { key: 'events', lv: t.openWorst || 'ok', open: t.openCount, body: panels,
-      action: t.openCount && navItemVisible('incidents') ? enNavBtn('incidents', 'Trang Sự cố') : '',
-      text: t.openWorst ? esc(`${fmtInt(t.openCount)} sự kiện đang mở, nặng nhất: ${top}`) : 'Không có sự kiện đang mở' });
+    enAreaUpdate(mount, { key: 'events', lv: worstLv || (same.length ? '' : 'ok'), tag: 'đã tính', open: open.length, body: panels,
+      action: open.length && navItemVisible('incidents') ? enNavBtn('incidents', 'Trang Sự cố') : '',
+      text: open.length ? esc(`${fmtInt(open.length)} sự kiện đang mở, nặng nhất: ${top}`)
+        : same.length ? 'Sự kiện đang mở duy nhất đã tính ở Giám sát Zabbix' : 'Không có sự kiện đang mở' });
     const tl = mount.querySelector('#enTimeline');
     uiTimelineDraw(tl, ['Sự cố', 'Thay đổi', 'Cảnh báo / sự kiện'], [
       ...t.items.map(e => incEventPoint(e, e.incidentId ? 0 : e.source === 'dcim' ? 1 : 2)), ...c.items.filter(x => x.at).map(x => incChangePoint(x, 1))].filter(x => x.t));
@@ -194,7 +202,7 @@ function enVmParts(d) {
     if (z.hosts.some(h => h.available === 'bad')) add('zabbix', 'bad', 'interface lỗi');
     else if (z.monitored) add('zabbix', 'ok');
     const disks = (z.disks || []).filter(x => x.level && !x.stale), lv = disks.length ? uiWorst(...disks.map(x => x.level)) : '';
-    if (lv && lv !== 'ok') { const x = disks.find(y => y.level === lv); add('zabbix', lv, `phân vùng ${x.fs} đã dùng ${enPct(x.usedPct)}`); }
+    if (lv && lv !== 'ok') { const x = disks.find(y => y.level === lv); add('zabbix', lv, `phân vùng ${x.fs === '/' ? 'gốc (/)' : x.fs} đã dùng ${enPct(x.usedPct)}`); }
   }
   return out;
 }
@@ -465,7 +473,7 @@ function enVmAreas(d) {
 
   if ('zabbix' in d) {           // the key is there only when Zabbix is configured and the VM is in the CI registry; null = no matching host
     const z = d.zabbix, ram = z && z.memory && z.memory.usedPct !== null && z.memory.usedPct !== undefined ? ` · RAM dùng ${uiNumber(z.memory.usedPct, 1)} %` : '';
-    add('zabbix', { tag: z ? 'không bật' : 'chưa có dữ liệu',
+    add('zabbix', { tag: z ? 'không bật' : 'chưa có dữ liệu', disk: of('zabbix').some(p => p.why.startsWith('phân vùng')),
       text: esc(!z ? 'Chưa thấy host khớp' : bad(lvOf('zabbix')) ? of('zabbix').filter(p => p.lv !== 'ok').map(p => enCap(p.why)).join('; ')
         : z.monitored ? `Đang giám sát${ram}` : 'Có host, đang tắt giám sát'),
       body: zbxVmHtml(z) });
@@ -680,7 +688,9 @@ document.addEventListener('click', (e) => {
   if (r) { bkRestoreOpen(r.dataset.enRestore, r.dataset.client); return; }
   const b = e.target.closest('[data-en-assign]');
   if (!b || typeof osAssignDialog !== 'function') return;
-  osAssignDialog([Number(b.dataset.enAssign)], b.dataset.enVm, () => renderEntityView());
+  const s = $('#entityMount').enD.system;      // changing: name the current system, move without asking again
+  osAssignDialog([Number(b.dataset.enAssign)], b.dataset.enVm, () => renderEntityView(),
+    s ? { move: true, exclude: s.id, undoTo: s.source === 'manual' ? s.id : null, current: `${s.code} — ${s.name}` } : {});
 });
 
 /* ---------------------------------------------------------------- CI registry: links, impact, server, datastore (ICO v2 G1c) */
