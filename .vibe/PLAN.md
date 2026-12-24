@@ -18,15 +18,15 @@ ICO không đổi cấu hình VM, không chọn host đích, không gửi email.
 - D9 Báo cáo PDF + Excel "Kế hoạch tối ưu VM" (`report_vm_plan.py`, `excel_vm_plan.py`, `GET /api/contention/plan.pdf|xlsx`, theo bộ lọc owner), thẻ ở Trung tâm báo cáo, `exports.py`, PDF vào Kho báo cáo. Mọi dòng VM có IP.
 - D10 DEMO: có VM bị chặn, VM có kế hoạch nhiều bước, mục *Đã dọn* xấu đi: không gieo cố định trong bản demo (job hằng ngày sẽ xoá), kiểm bằng test + gieo tạm vào DB demo.
 # Tiêu chí hoàn thành
-- [ ] Test số: từng lý do chặn và ca không chặn; parity Python ⇄ JS có `cpuHold`; kế hoạch (thứ tự, tiền giảm và tiền tăng riêng, thu hồi cả VM không cộng snapshot); so trước / sau tốt, xấu, thiếu số đo, trả lại; VM trùng tên không 500.
-- [ ] Tổng tiền Dọn rác = tổng `saving` của mọi kế hoạch theo VM (cùng bộ lọc).
-- [ ] Số truy vấn không tăng theo số VM.
-- [ ] pytest đầy đủ, pyflakes, ui_audit 1440 + 390, `test_pdf_fill`, /simplify, /security-review.
+- [x] Test số: từng lý do chặn và ca không chặn; parity Python ⇄ JS có `cpuHold`; kế hoạch (thứ tự, tiền giảm và tiền tăng riêng, thu hồi cả VM không cộng snapshot); so trước / sau tốt, xấu, thiếu số đo, trả lại; VM trùng tên không 500.
+- [x] Tổng tiền Dọn rác = tổng `saving` của mọi kế hoạch theo VM (cùng bộ lọc).
+- [x] Số truy vấn không tăng theo số VM.
+- [x] pytest đầy đủ, pyflakes, ui_audit 1440 + 390, `test_pdf_fill`, /simplify, /security-review.
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
 | T-01 | Cột, `hold.py`, parity, `vm_items`, `plan.py`, `helps`, D2–D6 + test | — | Cao | done |
 | T-02 | So trước / sau, Inbox, test | T-01 | Cao | done |
-| T-03 | Trang, thẻ, Dọn rác, báo cáo, tài liệu | T-01, T-02 | TB | review |
+| T-03 | Trang, thẻ, Dọn rác, báo cáo, tài liệu | T-01, T-02 | TB | done |
 # Hoãn
 (xem HISTORY VP-1, VP-2)
