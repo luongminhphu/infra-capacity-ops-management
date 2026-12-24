@@ -256,7 +256,7 @@
                 <th data-key="cpuPct" data-tip="% ngưỡng overcommit CPU đã dùng = overcommit CPU thực tế ÷ ngưỡng overcommit CPU × 100. Overcommit CPU = vCPU dùng / pCPU logic (pCPU logic = CPU Cores vật lý × hệ số Hyperthreading)">CPU % (theo overcommit)</th><th data-key="ramPct" data-tip="% ngưỡng overcommit RAM đã dùng = overcommit RAM thực tế ÷ ngưỡng overcommit RAM × 100">RAM % (theo overcommit)</th><th data-key="storagePct" class="col-storage">Storage %</th>
                 <th data-key="cpuOvercommit">CPU overcommit</th><th data-key="ramOvercommit">RAM overcommit</th>
                 <th data-key="n1" data-tip="% ngưỡng overcommit còn lại khi cluster mất 1 host: CPU tính khi mất host nhiều core nhất, RAM tính khi mất host nhiều RAM nhất. Cần từ 2 host.">Mất 1 host (N+1)</th>
-                <th data-key="reclaim" data-tip="Tổng vCPU / RAM của VM tắt lâu, VM idle và vCPU cấp dư — chi tiết và tiền ở trang Dọn rác hệ thống. VM tắt không tính vào % overcommit nên thu hồi chúng không làm giảm CPU % / RAM %.">Thu hồi được</th><th data-key="status">Trạng thái</th>
+                <th data-key="reclaim" data-tip="Tổng vCPU / RAM của VM tắt lâu, VM idle và vCPU cấp dư — tiền xem ở Dọn rác hệ thống (giảm vCPU chỉ hiện ở đó khi có đơn giá). VM tắt không tính vào % overcommit nên thu hồi chúng không làm giảm CPU % / RAM %. Ước tính theo cùng điều kiện với Dọn rác hệ thống (giảm vCPU cần đủ 14 ngày đo); bấm để xem đúng các VM đó.">Thu hồi được</th><th data-key="status">Trạng thái</th>
               </tr></thead>
               <tbody></tbody>
             </table>
@@ -293,7 +293,7 @@
 
         <section class="panel">
           <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Phát hiện tuân thủ</div><p class="panel-sub">Host CPU / RAM vượt ngưỡng, overcommit cluster, VM idle / tắt lâu / cấp dư vCPU. Mỗi phát hiện có mã đối soát dùng chung với báo cáo PDF.</p></div>
+            <div><div class="panel-title" role="heading" aria-level="2" data-tip="Phát hiện tính theo ngưỡng cấu hình. Số cạnh “Capacity” ở menu đếm việc đang mở trong Inbox (ví dụ VM nghẽn), nên hai số khác nhau.">Phát hiện tuân thủ</div><p class="panel-sub">Host CPU / RAM vượt ngưỡng, overcommit cluster, VM idle / tắt lâu / cấp dư vCPU. Mỗi phát hiện có mã đối soát dùng chung với báo cáo PDF.</p></div>
             <div class="panel-toolbar">
               <div class="search-box">
                 <i data-lucide="search"></i>
@@ -315,6 +315,7 @@
                 <option value="vm_idle">VM idle lâu</option>
                 <option value="vm_off">VM tắt lâu</option>
                 <option value="vm_overprovision">VM over-provision</option>
+                <option value="reclaim">VM thu hồi được (tắt, idle, cấp dư)</option>
               </select>
               <button class="btn btn-secondary btn-sm" id="btnExportComplianceXlsx" type="button" title="Tải các dòng đang lọc"><i data-lucide="sheet"></i>Xuất Excel</button>
               <button class="btn btn-secondary btn-sm" type="button" data-nav-link="settings" title="Ngưỡng đánh giá nằm trong Cài đặt"><i data-lucide="settings-2"></i>Ngưỡng</button>
