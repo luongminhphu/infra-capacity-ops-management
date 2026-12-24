@@ -398,7 +398,7 @@ async function roWindows(id, wave, btn) {
       r.ids.length ? { undo: async () => {
         const left = (await Promise.allSettled(r.ids.map(w => api.sla.deleteWindow(w)))).filter(x => x.status === 'rejected').length;
         await roReload();
-        if (left) uiAlert(`Còn ${uiNumber(left)} cửa sổ chưa gỡ được. Xem ở Cửa sổ bảo trì.`);
+        if (left) throw new Error(`Còn ${uiNumber(left)} cửa sổ chưa gỡ được. Xem ở Cửa sổ bảo trì.`);
       } } : {});
   } catch (err) { btn.disabled = false; uiAlert(err.message); }
 }

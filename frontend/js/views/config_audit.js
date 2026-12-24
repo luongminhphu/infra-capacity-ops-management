@@ -42,6 +42,13 @@ function cfgMatch(f) {
     && (!q || [f.entity, f.cluster, f.ip, f.code, f.vcenterKey].some(v => String(v || '').toLowerCase().includes(q)));
 }
 
+/* A cluster name that repeats across vCenters carries its vCenter. */
+function cfgCluster(name, vc) {
+  const groups = buildClusterGroups(), i = groups.findIndex(g => g.name === name && g.vcenterKey === vc);
+  return i < 0 ? name : clusterLabels(groups)[i];
+}
+const cfgName = (f) => (f.scope === 'cluster' ? cfgCluster(f.entity, f.vcenterKey) : f.entity);
+
 function cfgEntity(f) {
   const name = f.scope === 'cluster' ? uiEntityLink('cluster', f.entity, f.vcenterKey, false) : uiEntityLink(f.scope, f.entity, f.vcenterKey);
   return `${name}${f.scope === 'vm' ? ` <span class="muted-sub mono sr-inline">${esc(f.ip || '—')}</span>` : ''}<span class="muted-sub">${esc(CFG_SCOPE[f.scope])} · ${esc(f.cluster || '—')} · ${esc(f.vcenterKey)}</span>`;
@@ -57,7 +64,7 @@ function cfgVerdict(d) {
   d.findings.forEach(f => { by[f.label] = (by[f.label] || 0) + 1; });
   const [top, n] = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
   const worst = d.findings[0];      // the server sorts worst first
-  return uiVerdict(lv, meta, `${fmtInt(s.findings)} lệch cấu hình so với baseline, ${fmtInt(s.byLevel[lv])} ở mức ${uiLevelWord(lv)}; nặng nhất: ${worst.label} — ${worst.entity}.`,
+  return uiVerdict(lv, meta, `${fmtInt(s.findings)} lệch cấu hình so với baseline, ${fmtInt(s.byLevel[lv])} ở mức ${uiLevelWord(lv)}; nặng nhất: ${worst.label} — ${cfgName(worst)}.`,
     [`Nhiều nhất: ${top} (${fmtInt(n)} mục).`, `Xử lý mục ${uiLevelWord(lv)} trước: lọc theo quy tắc, sửa trên vCenter hoặc chấp nhận có hạn.`], 'Kết luận cấu hình');
 }
 
@@ -85,7 +92,7 @@ function cfgRender(mount) {
         { label: 'Ngoại lệ còn hạn', value: uiNumber(s.excepted), tip: 'Lệch đã được admin chấp nhận có thời hạn: không tính vào số lệch và mức trạng thái cho tới khi ngoại lệ hết hạn.' }])}
       <div class="form-grid-aligned"><label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${uiOption('', 'Mọi quy tắc', cfgState.rule)}${d.rules.map(r => uiOption(r.rule, r.label, cfgState.rule)).join('')}</select></label>
         <label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label></div>
-      ${admin ? `<div class="dc-bulk" data-cfg-bulk role="status"></div>
+      ${admin ? `<div class="dc-bulk bulk-bar" data-cfg-bulk role="status"></div>
       ${rows.length ? '<label class="infra-check sel-all-ph"><input type="checkbox" data-cfg-all> Chọn mọi dòng đang hiện</label>' : ''}` : ''}
       <div class="table-scroll"><table class="data-table table-stack table-stack-prose cfg-table" id="cfgTable"><thead><tr>${admin ? '<th class="cfg-pick"><input type="checkbox" data-cfg-all aria-label="Chọn mọi dòng đang hiện"></th>' : ''}<th data-key="level">Mức · mã</th><th data-key="rule">Quy tắc (yêu cầu) · hiện tại</th><th data-key="object">Đối tượng</th>${admin ? '<th><span class="sr-only">Hành động</span></th>' : ''}</tr></thead>
         <tbody>${findRows || uiNoMatchRow(admin ? 5 : 3, d.findings.length, 'data-cfg-clear', 'lệch cấu hình', 'Không có lệch cấu hình.')}</tbody></table></div>
@@ -139,10 +146,10 @@ function cfgException(list) {
   const f = list[0], many = list.length > 1;
   const d = new Date(); d.setMonth(d.getMonth() + 3);
   const body = `<form id="cfgExcForm" novalidate>
-    <p>${esc(f.label)} — ${many ? `<b>${fmtInt(list.length)} đối tượng</b>: ${esc(list.slice(0, 5).map(x => x.entity).join(', '))}${list.length > 5 ? ` và ${fmtInt(list.length - 5)} nữa` : ''}` : `<b>${esc(f.entity)}</b> <span class="muted-sub mono">${esc(f.code)}</span>`}</p>
+    <p>${esc(f.label)} — ${many ? `<b>${fmtInt(list.length)} đối tượng</b>: ${esc(list.slice(0, 5).map(cfgName).join(', '))}${list.length > 5 ? ` và ${fmtInt(list.length - 5)} nữa` : ''}` : `<b>${esc(cfgName(f))}</b> <span class="muted-sub mono">${esc(f.code)}</span>`}</p>
     ${cfgFixHtml(f.rule)}
-    <div class="form-grid-aligned">${many ? '' : `<label class="field"><span>Áp dụng cho</span><select id="cfgExcScope"><option value="${esc(f.scope)}">${esc(CFG_SCOPE[f.scope])} ${esc(f.entity)}</option>
-      ${f.scope !== 'cluster' && f.cluster ? `<option value="cluster">Cả cluster ${esc(f.cluster)}</option>` : ''}</select></label>`}
+    <div class="form-grid-aligned">${many ? '' : `<label class="field"><span>Áp dụng cho</span><select id="cfgExcScope"><option value="${esc(f.scope)}">${esc(CFG_SCOPE[f.scope])} ${esc(cfgName(f))}</option>
+      ${f.scope !== 'cluster' && f.cluster ? `<option value="cluster">Cả cluster ${esc(cfgCluster(f.cluster, f.vcenterKey))}</option>` : ''}</select></label>`}
       <label class="field"><span>Đến ngày</span><input data-date id="cfgExcUntil" data-field="until" required min="${uiTodayVn(1)}" max="${uiTodayVn(365)}" data-min-msg="Hạn từ ngày mai tới tối đa 1 năm." value="${d.toISOString().slice(0, 10)}"></label></div>
     <label class="field"><span>Lý do</span><input id="cfgExcReason" data-field="reason" maxlength="500" required placeholder="VD: vendor cần SSH để hỗ trợ, ticket #…"></label></form>`;
   uiPanelDialog('Chấp nhận lệch có hạn', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
@@ -178,7 +185,7 @@ function cfgException(list) {
     cfgRender($('#configMount'));
     const next = document.querySelectorAll('[data-cfg-exc]');      // focus the row that took the accepted one's place
     next[Math.min(Math.max(at, 0), next.length - 1)]?.focus();
-    uiToast(`Đã chấp nhận ${many ? `${fmtInt(done)} lệch “${f.label}”` : `lệch ${f.code} của ${f.entity}`}${failed ? `, ${fmtInt(failed)} mục lỗi: ${error.message}` : ''}.`, { undo: made.length === done && (async () => {      // an exception that was there before was overwritten: not undoable
+    uiToast(`Đã chấp nhận ${many ? `${fmtInt(done)} lệch “${f.label}”` : `lệch ${f.code} của ${cfgName(f)}`}${failed ? `, ${fmtInt(failed)} mục lỗi: ${error.message}` : ''}.`, { undo: made.length === done && (async () => {      // an exception that was there before was overwritten: not undoable
       for (const id of made) cfgState.data = await api.baseline.deleteException(id);
       cfgRender($('#configMount'));
     }) });

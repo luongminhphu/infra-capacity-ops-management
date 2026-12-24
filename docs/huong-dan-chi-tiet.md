@@ -1665,7 +1665,7 @@ Trang `#/security/access` (chỉ admin; API trả 403 cho người khác) cho th
   kèm danh sách quyền thừa, hoặc *Chưa kiểm được* (không bao giờ hiện như đạt).
 - **Phát hiện**: **V01** tài khoản ICO có quyền ngoài chỉ-đọc (tính cả Global Permission và group); **V02** role có quyền sửa phân quyền gán thẳng cho user
   cá nhân; **V03** quyền chưa xác nhận, xác nhận trước lần đầu thấy, hoặc quá 183 ngày; **V04** (chỉ liệt kê) tài khoản `vsphere.local` có quyền bậc A.
-- **Xác nhận**: chọn dòng → *Xác nhận đã rà soát* (ghi chú ≤ 500 ký tự, chữ tự do, được escape). Lịch sử chỉ thêm. Xác nhận chỉ còn hiệu lực khi
+- **Xác nhận**: chọn dòng → *Xác nhận đã rà soát* (ghi chú ≤ 500 ký tự, chữ tự do, được escape). Hộp xác nhận nêu tài khoản; xác nhận **không rút lại được** và hết hạn sau 183 ngày. Lịch sử chỉ thêm. Xác nhận chỉ còn hiệu lực khi
   role, quyền của role và *lan xuống* không đổi; đổi tên role thì không mất. Sau khi khôi phục cấu hình sang bản cài mới, xác nhận cũ chỉ còn là
   lịch sử — cần xác nhận lại.
 - **Tài khoản hệ thống** (solution user `vpxd-*`, `vsphere-webclient-*`, `machine-*`… và group mặc định) nhận diện theo domain SSO mặc định
@@ -1785,7 +1785,7 @@ Trả lời một câu: VM nào chưa cài đủ agent tiêu chuẩn của tổ 
   tên / IP / MAC* — kèm máy, IP, HĐH, liên lạc cuối, nguồn. Máy trạm (`workstation`) chỉ đếm, không liệt kê. Mỗi agent có
   "tổng · đã ghép VM · không khớp"; *đã ghép* tính cả VM đang tắt nên có thể lớn hơn số VM đạt. Có ở Excel và PDF kỹ thuật;
   lọc theo owner thì không hiện (agent không thuộc hệ thống nào).
-- **Miễn trừ** (admin ghi, người dùng chỉ xem): chọn VM ở ma trận → *Miễn trừ agent…* (một agent, lý do ≥ 3 ký tự, hạn tuỳ chọn,
+- **Miễn trừ** (admin ghi, người dùng chỉ xem): chọn VM ở ma trận → *Miễn trừ agent…* (một agent, lý do ≥ 3 ký tự, chọn ngày hết hạn hoặc tích *Không hạn*,
   tính hết ngày giờ VN) hoặc *Đánh dấu appliance* (mọi cột = *Không áp dụng*, lý do bắt buộc). Hết hạn thì VM tính lại như thường,
   dòng hết hạn còn hiện 90 ngày ở tab *Miễn trừ*.
 - **Quy tắc appliance** (tab *Miễn trừ*, admin sửa): tên VM chứa / bắt đầu bằng, hoặc HĐH chứa một chuỗi, kèm lý do; lưu

@@ -63,7 +63,10 @@ async function bkLoadServers() {
 /* Undo of a whole-list PUT: only while the server still holds what was just saved, else another admin's change would be lost. */
 const bkUndo = (read, saved, put) => {
   const mine = JSON.stringify(saved);
-  return async () => (JSON.stringify(await read()) === mine ? put() : uiToast('Không hoàn tác: người khác vừa sửa tiếp. Mở lại trang để xem bản mới.'));
+  return async () => {
+    if (JSON.stringify(await read()) !== mine) throw new Error('Không hoàn tác: người khác vừa sửa tiếp. Mở lại trang để xem bản mới.');
+    await put();
+  };
 };
 
 /* A server that is gone (old link) is not a filter. */
@@ -893,7 +896,10 @@ async function bkThSave(reset) {
       try {
         await put(Object.fromEntries(keys.map(k => [k, old[k]])));
         uiSetStatus('#bkThMsg', 'Đã khôi phục ngưỡng cũ.', 'ok');
-      } catch (err) { uiSetStatus('#bkThMsg', `Không khôi phục được ngưỡng cũ: ${err.message}`, 'error'); }      // stored before the limits existed
+      } catch (err) {      // stored before the limits existed
+        uiSetStatus('#bkThMsg', `Không khôi phục được ngưỡng cũ: ${err.message}`, 'error');
+        throw new Error('Không hoàn tác được.');
+      }
     } });
   } catch (err) {
     if (!uiFieldError(panel, err)) uiSetStatus('#bkThMsg', `Không lưu được: ${err.message}`, 'error');

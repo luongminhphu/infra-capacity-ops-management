@@ -754,16 +754,29 @@ function uiSetStatus(target, msg, kind, opts = {}) {
 }
 
 /* Short confirmation of something just done, 8 s (longer while the pointer or the focus is on it), with an optional "Hoàn tác". One at a time.
-   It lives in <body>: close a modal dialog before calling, the backdrop covers it and makes the button inert. */
-let uiToastTimer = null;
-function uiToast(text, { undo, undoLabel = 'Hoàn tác' } = {}) {
+   It lives in <body>: close a modal dialog before calling, the backdrop covers it and makes the button inert.
+   `undo` must throw when it did not undo. "Đã hoàn tác" (`undone`, '' = the button is not an undo) is shown unless `undo` said something itself. */
+let uiToastTimer = null, uiToastCount = 0;
+function uiToast(text, { undo, undoLabel = 'Hoàn tác', undone = 'Đã hoàn tác.' } = {}) {
+  uiToastCount++;
+  const at = /** @type {HTMLElement} */ (document.activeElement);      // where the page put the focus after the action
   let t = document.getElementById('uiToast');
   if (!t) { t = document.createElement('div'); t.id = 'uiToast'; t.className = 'hm-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t);
     ['pointerenter', 'focusin'].forEach(k => t.addEventListener(k, () => clearTimeout(uiToastTimer)));
     ['pointerleave', 'focusout'].forEach(k => t.addEventListener(k, uiToastHide)); }
   t.innerHTML = `<span>${esc(text)}</span>${undo ? `<button class="btn btn-secondary btn-sm" type="button">${esc(undoLabel)}</button>` : ''}`;
   t.hidden = false;
-  if (undo) t.querySelector('button').onclick = async () => { t.hidden = true; try { await undo(); } catch (err) { uiToast(err.message); } };
+  if (undo) t.querySelector('button').onclick = async () => {
+    t.hidden = true;
+    const n = uiToastCount;
+    try { await undo(); } catch (err) { uiToast(err.message); return; }
+    if (n === uiToastCount && undone) uiToast(undone);
+    // the button that had the focus is gone: when `undo` did not place it, go back to where the action left it, else the page title
+    if (document.activeElement !== document.body || document.querySelector('dialog[open]')) return;
+    const to = (at !== document.body && at.isConnected ? at : at.id && document.getElementById(at.id)) || $('#pageTitle');
+    if (to && !to.hasAttribute('tabindex') && !to.matches('a[href], button, input, select, textarea')) to.tabIndex = -1;
+    to?.focus({ preventScroll: true });
+  };
   uiToastHide();
 }
 function uiToastHide() {
@@ -1865,7 +1878,7 @@ function uiMoneyHint(/** @type {HTMLInputElement} */ el) {
   const auto = el.value === '' ? Number(el.dataset.auto) : NaN;   // empty box with a computed figure (data-auto): the one hint shows it
   h.hidden = !bad && el.value === '' && !(auto >= 0);
   h.classList.toggle('is-bad', bad);
-  if (bad) h.textContent = 'Số tiền không hợp lệ';
+  if (bad) h.textContent = n < 0 ? 'Nhập số từ 0 trở lên' : 'Số tiền không hợp lệ';
   else if (auto >= 0) h.textContent = `Tự tính: ${uiMoney(auto)}`;
   else if (!h.hidden) h.textContent = `= ${uiMoney(n)}` + (n >= 1e9 ? ` · ≈ ${uiNumber(n / 1e9, 2)} tỷ đ` : n >= 1e6 ? ` · ≈ ${uiNumber(n / 1e6, 2)} triệu đ` : '');
 }
@@ -1948,6 +1961,7 @@ function uiDatesValid(root) {
 let uiFieldSeq = 0;
 /* The field's own label, without its star or unit. */
 function uiFieldName(/** @type {HTMLInputElement} */ el) {
+  if (el.dataset.name) return el.dataset.name;      // a box of a group: the group's name
   const lb = (el.labels && el.labels[0]) || document.getElementById(el.getAttribute('aria-labelledby') || ''), src = lb && (lb.querySelector(':scope > span') || lb);
   return src ? [...src.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').replace(/\s*(\*|\(.*\))\s*$/, '').trim() : '';
 }
