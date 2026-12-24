@@ -12,6 +12,33 @@ const pcParams = () => {
 };
 const pcQuery = (extra = {}) => ({ t: pcState.data.target.id, from: pcState.data.from, to: pcState.data.to, ...extra });
 
+/* Type-ahead over a native <datalist>: items [{id, label}] with unique labels; input.dataset.id = the chosen id ('' = none).
+   search(q) fetches items from the server as the user types. Also used by the maintenance form (sla.js). */
+function ciPickWire(input, items, search) {
+  const list = input.list, ids = new Map();
+  let t, seq = 0;
+  const fill = (xs) => { xs.forEach(x => ids.set(x.label, x.id)); list.innerHTML = xs.map(x => `<option value="${esc(x.label)}"></option>`).join(''); };
+  const settle = (note) => {
+    input.dataset.id = ids.get(input.value) ?? '';
+    input.setCustomValidity(!input.value || input.dataset.id ? '' : note || 'Chọn một mục trong danh sách gợi ý.');
+  };
+  fill(items);
+  settle();
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('input', () => {
+    settle();
+    const q = input.value.trim(), mine = ++seq;
+    clearTimeout(t);
+    if (!search || input.dataset.id || q.length < 2) return;
+    t = setTimeout(async () => {
+      try { const xs = await search(q); if (mine === seq) { fill(xs); settle(); } }
+      catch (err) { if (mine === seq) settle(`Không tìm được trên máy chủ: ${err.message}`); }
+    }, 250);
+  });
+}
+
+const pcTargetLabel = (o) => `${o.label} · ${o.group}`;
+
 async function renderPrechangeView() {
   const mount = $('#prechangeMount');
   if (!mount) return;
@@ -21,17 +48,19 @@ async function renderPrechangeView() {
   try { if (!pcState.options) pcState.options = (await api.outage.targets()).items.filter(o => ['host', 'cluster', 'datastore'].includes(o.type)); }
   catch (err) { mount.innerHTML = uiError(err.message); return; }
   if (seq !== pcState.seq) return;
-  const options = pcState.options.map(o => `<option value="${esc(o.id)}"${o.id === p.t ? ' selected' : ''}>${esc(`${o.group.split(' · ')[0]} ${o.label} · ${o.group.split(' · ')[1] || ''}`)}</option>`).join('');
-  mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Kiểm tra trước thay đổi</div>
+  const picked = pcState.options.find(o => o.id === p.t);
+  const none = uiVerdict('info', 'Chưa kiểm tra', 'Chọn mục tiêu rồi bấm “Kiểm tra” để biết có nên làm thay đổi không.', [], 'Kết luận kiểm tra');
+  mount.innerHTML = `<div id="pcVerdict">${p.t ? '' : none}</div><section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Kiểm tra trước thay đổi</div>
       <p class="panel-sub">Trước khi bảo trì host, cluster hoặc datastore: VM nào bị ảnh hưởng, ai là owner, backup còn trong RPO không, có sự cố hoặc cửa sổ bảo trì trùng không.
         Chỉ đọc dữ liệu đã đồng bộ, không tác động hạ tầng.</p></div></div>
       <div class="pc-bar form-grid-aligned">
-        <label class="field"><span>Mục tiêu</span><select id="pcTarget" required><option value="">Chọn mục tiêu</option>${options}</select></label>
+        <label class="field"><span>Mục tiêu</span><input id="pcTarget" list="pcTargetList" autocomplete="off" required placeholder="Gõ tên host, cluster, datastore" value="${picked ? esc(pcTargetLabel(picked)) : ''}"><datalist id="pcTargetList"></datalist></label>
         <label class="field"><span>Từ</span><input id="pcFrom" data-datetime value="${esc(uiLocalInput(p.from))}"></label>
         <label class="field"><span>Đến</span><input id="pcTo" data-datetime value="${esc(uiLocalInput(p.to))}"></label>
         <button class="btn btn-primary" type="button" data-pc-run><i data-lucide="list-checks"></i>Kiểm tra</button></div>
       <p class="panel-sub">Để trống khung giờ: 22:00 ngày mai đến 02:00 hôm sau (giờ Việt Nam).</p></section>
-    <div id="pcResult">${p.t ? uiLoading('Đang kiểm tra…') : uiEmpty('Chọn một mục tiêu ở trên rồi bấm “Kiểm tra”.')}</div>`;
+    <div id="pcResult">${p.t ? uiLoading('Đang kiểm tra…') : ''}</div>`;
+  ciPickWire($('#pcTarget'), pcState.options.map(o => ({ id: o.id, label: pcTargetLabel(o) })));
   uiDateAfter($('#pcFrom'), $('#pcTo'));
   refreshIcons();
   if (p.t) pcRun(seq, p);
@@ -46,6 +75,7 @@ async function pcRun(seq, p) {
   pcState.data = d;
   $('#pcFrom').value = uiLocalInput(d.from);
   $('#pcTo').value = uiLocalInput(d.to);
+  $('#pcVerdict').innerHTML = pcVerdictHtml(d);
   box.innerHTML = pcResultHtml(d);
   bindSortableHeaders('pcVmTable', 'prechange', pcDrawVms);
   highlightSortHeaders('pcVmTable', 'prechange');
@@ -107,16 +137,19 @@ function pcWindowHtml(d) {
       <div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-pc-window><i data-lucide="wrench"></i>Mở cửa sổ bảo trì</button></div></div></section>`;
 }
 
-function pcResultHtml(d) {
+function pcVerdictHtml(d) {
   const tone = PC_VERDICT[d.verdict.code] || 'warn';
   const t = d.target;
   const meta = `${uiPill(tone, d.verdict.text)}<span>${esc(`${t.typeText} ${t.name} · ${uiDateTime(d.from, 'short')} → ${uiDateTime(d.to, 'short')}`)}</span>`;
-  const evRow = (e) => `<li class="pc-reason">${uiLevelPill(e.level)}<span>${esc(e.title)}<span class="muted-sub">${esc(uiDateTime(e.openedAt, 'short'))}</span></span></li>`;
-  const winRow = (w) => `<li class="pc-reason">${uiTag('Cửa sổ khác')}<span>${esc(w.title)}<span class="muted-sub">${esc(uiDateTime(w.startsAt, 'short'))} → ${esc(uiDateTime(w.endsAt, 'short'))}</span></span></li>`;
   const attn = d.reasons.filter(r => r.level !== 'ok' && r.level !== 'info').length;
   const files = '<button class="btn btn-secondary btn-sm" type="button" data-pc-report="pdf"><i data-lucide="file-text"></i>Xuất PDF</button><button class="btn btn-secondary btn-sm" type="button" data-pc-report="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>';
-  return `${uiVerdictBand(tone, meta, esc(`${uiNumber(d.vms.length)} VM bị ảnh hưởng, ${uiNumber(attn)} điểm cần chú ý`), files, 'Kết luận kiểm tra')}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Lý do</div>
+  return uiVerdictBand(tone, meta, esc(`${uiNumber(d.vms.length)} VM bị ảnh hưởng, ${uiNumber(attn)} điểm cần chú ý.`), files, 'Kết luận kiểm tra');
+}
+
+function pcResultHtml(d) {
+  const evRow = (e) => `<li class="pc-reason">${uiLevelPill(e.level)}<span>${esc(e.title)}<span class="muted-sub">${esc(uiDateTime(e.openedAt, 'short'))}</span></span></li>`;
+  const winRow = (w) => `<li class="pc-reason">${uiTag('Cửa sổ khác')}<span>${esc(w.title)}<span class="muted-sub">${esc(uiDateTime(w.startsAt, 'short'))} → ${esc(uiDateTime(w.endsAt, 'short'))}</span></span></li>`;
+  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lý do</div>
       <ul class="pc-reasons">${d.reasons.map(uiReasonItem).join('') || '<li class="muted-sub">Không có lưu ý nào.</li>'}</ul></section>
     <p class="muted-sub">Số liệu tính đến ${d.dataAt ? esc(uiDateTime(d.dataAt, 'short')) : 'chưa rõ'}. ${esc(d.ownerScopeNote)} ${esc(d.limitNote)}</p>
     ${pcCapacityHtml(d.capacity)}
@@ -134,7 +167,7 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-pc-run]')) {
     const bar = mount.querySelector('.pc-bar');
     if (!uiFormValid(bar)) return;
-    const t = $('#pcTarget').value;
+    const t = $('#pcTarget').dataset.id;
     const q = new URLSearchParams({ t });
     [['from', '#pcFrom'], ['to', '#pcTo']].forEach(([k, sel]) => { const v = uiIsoFromLocal($(sel).value); if (v) q.set(k, v); });
     const hash = `#/incidents/prechange?${q}`;
@@ -155,10 +188,11 @@ document.addEventListener('click', async (e) => {
   }
   if (e.target.closest('[data-pc-window]') && pcState.data) {
     const d = pcState.data;
-    const title = await uiPrompt(`Cảnh báo của ${uiNumber(d.muteCount.hosts)} host / ${uiNumber(d.muteCount.vms)} VM sẽ được giữ im trong khung giờ này. Tên cửa sổ bảo trì:`, `Bảo trì ${d.target.name}`, { title: 'Mở cửa sổ bảo trì' });
+    const title = await uiPrompt(`Cảnh báo của ${uiNumber(d.muteCount.hosts)} host / ${uiNumber(d.muteCount.vms)} VM sẽ được giữ im trong khung giờ này. ${mwSlaMonths([[d.from, d.to]]).length ? ` Khung giờ đã bắt đầu: SLA tháng ${mwSlaMonths([[d.from, d.to]]).join(', ')} sẽ tính lại.` : ''} Tên cửa sổ bảo trì:`, `Bảo trì ${d.target.name}`, { title: 'Mở cửa sổ bảo trì' });
     if (!title) return;
     try {
       await api.sla.createWindow({ body: { title, scope: 'ci', scopeId: d.target.ciId, startsAt: d.from, endsAt: d.to, note: 'Tạo từ Kiểm tra trước thay đổi' } });
+      uiToast(`Đã mở cửa sổ bảo trì ${title}.`);
       renderPrechangeView();
     } catch (err) { uiAlert(err.message); }
   }

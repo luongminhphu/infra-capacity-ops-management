@@ -2043,7 +2043,7 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 /* Guide: the tabs of a menu entry under its heading; the page the reader came from is marked */
 .guide .guide-tabs{list-style:none;padding-left:var(--space-3);border-left:1px solid var(--border);}
 .guide .guide-tabs [aria-current]{font-weight:var(--fw-semibold);}
-@media (max-width:639px){.hm-pick{width:24px;height:24px;margin:0;}.hm-row.has-pick{grid-template-columns:20px 28px minmax(0,1fr) auto;}}
+@media (max-width:639px){.hm-row input.hm-pick{width:24px;height:24px;margin:0;}.hm-row.has-pick{grid-template-columns:20px 28px minmax(0,1fr) auto;}}
 @media (min-width:1024px){#homeMount .hm-split.hm-empty{grid-template-columns:minmax(0,1fr);}}
 
 /* Entity cards: the back arrow. VM card: one page — name, Cần xử lý, Thông tin, Các phần khác; one row per area. */
@@ -2165,3 +2165,28 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 .ct-causes p{margin:var(--space-1) 0 0;max-width:75ch;}
 @media (max-width:639px){.ui-listbar .hm-views{flex:1 1 100%;}}
 .ct-plan{margin:var(--space-2) 0 0;padding-left:var(--space-5);display:grid;gap:var(--space-2);max-width:75ch;}
+
+/* UI9-4 Sự cố & thay đổi */
+#mwCiF{grid-column:span 2;}
+@media (max-width:640px){#mwCiF{grid-column:auto;}}
+/* Rollout: the plan detail takes the full width (five columns per wave do not fit beside the list) and scrolls with the page. */
+@media (min-width:1024px){
+  #rolloutMount .hm-split.cp-split{grid-template-columns:minmax(0,1fr);min-height:0;}
+  #rolloutMount .hm-split .hm-list{max-height:240px;border-right:0;border-bottom:1px solid var(--border);}
+  #rolloutMount .hm-split .hm-detail{max-height:none;overflow:visible;}
+}
+#rolloutMount .ro-grid tbody th{width:150px;max-width:180px;overflow-wrap:break-word;}
+.ro-stats{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-4);margin:var(--space-3) 0;}
+.ro-wave-d{margin-top:var(--space-2);border-top:1px solid var(--border-subtle);}
+.ro-wave-d>summary{cursor:pointer;min-height:var(--control-h-md);padding-top:var(--space-2);}
+.ro-wave-d>summary .muted-sub{display:inline;white-space:normal;}
+.ro-wave-ops{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;}
+.ro-wave-ops select{width:auto;}
+.ro-ops{flex-wrap:wrap;flex-direction:row;align-items:center;}
+.ro-ops select{width:auto;}
+.inc-filters .inc-find{flex:0 1 220px;min-width:160px;margin:0;}
+.chg-filters>summary{display:none;}
+@media (max-width:640px){.chg-filters>summary{display:list-item;cursor:pointer;min-height:var(--control-h-md);padding-top:var(--space-2);}}
+.ro-wave-d .data-table :is(th,td){white-space:normal;vertical-align:top;}
+.ro-wave-d .data-table td:nth-child(4){min-width:96px;}
+.ro-wave-d .pc-reason{flex-wrap:wrap;}

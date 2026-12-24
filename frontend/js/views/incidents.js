@@ -3,10 +3,14 @@
    monthly MTTA / MTTR, top CIs. Owner filter added by apiRequest. Data: incidents*, ci/<id>/timeline.
    ========================================================= */
 const INC_DEFAULT = { status: 'active', level: '', source: '', days: '' };
-const incState = { ...INC_DEFAULT, sel: '', stats: null, rows: new Map(), open: new Set(), tl30: null, picked: new Set() };   // open: unfolded "same problem" groups; stats: 6 months; tl30: 30-day timeline data {at, inc, chg} — both independent of the list filters
+const incState = { ...INC_DEFAULT, q: '', all: [], sel: '', stats: null, rows: new Map(), open: new Set(), tl30: null, picked: new Set() };   // open: unfolded "same problem" groups; stats: 6 months; tl30: 30-day timeline data {at, inc, chg} — both independent of the list filters
 // Workflow state of an incident (not a health level: the level glyph carries that) → plain text / neutral tag.
 const INC_STATUS = { open: 'Đang mở', acked: 'Đã nhận', resolved: 'Đã đóng' };
-const INC_VIEWS = [['active', 'Chưa đóng'], ...Object.entries(INC_STATUS), ['', 'Tất cả']];
+// "Đang mở" splits in two: nobody took it, or it was given to someone who has not picked it up yet.
+const INC_WAITING = 'Đã giao, chờ nhận';
+const INC_VIEWS = [['active', 'Chưa đóng'], ['open', 'Chưa ai nhận'], ['assigned', INC_WAITING], ['acked', INC_STATUS.acked], ['resolved', INC_STATUS.resolved], ['', 'Tất cả']];
+const incWaiting = (i) => i.status === 'open' && !!i.assignee;
+const incStatusText = (i) => (incWaiting(i) ? INC_WAITING : INC_STATUS[i.status] || i.status);
 // Age filter: one list for the <select> options and the export note.
 const INC_DAYS = [['1', '24 giờ qua'], ['7', '7 ngày qua'], ['30', '30 ngày qua'], ['90', '90 ngày qua']];
 const incDaysText = (v) => (INC_DAYS.find(([k]) => k === v) || [])[1];
@@ -22,11 +26,11 @@ async function incExport(btn) {
     cols: [{ key: 'id', label: 'Mã', fmt: 'int' }, { key: 'title', label: 'Sự cố' }, { key: 'level', label: 'Mức' }, { key: 'status', label: 'Trạng thái' }, { key: 'source', label: 'Nguồn' },
       { key: 'openedAt', label: 'Mở lúc' }, { key: 'events', label: 'Số sự kiện', fmt: 'int' }, { key: 'assignee', label: 'Người xử lý' }, { key: 'ticket', label: 'Phiếu' },
       { key: 'ci', label: 'Đối tượng' }, { key: 'ip', label: 'IP' }, { key: 'flapping', label: 'Chập chờn' }],
-    rows: ordered.map(i => ({ id: i.id, title: i.title, level: uiLevelText(i.level), status: INC_STATUS[i.status] || i.status, source: i.sourceLabel, openedAt: uiDateTime(i.openedAt, 'full'),
+    rows: ordered.map(i => ({ id: i.id, title: i.title, level: uiLevelText(i.level), status: incStatusText(i), source: i.sourceLabel, openedAt: uiDateTime(i.openedAt, 'full'),
       events: i.eventCount, assignee: i.assigneeName || i.assignee || '', ticket: i.ticketRef || '', ci: i.ci ? i.ci.name : '', ip: i.ci && i.ci.ip || '', flapping: i.flapping ? 'Có' : '' })),
     notes: [['Trạng thái', (INC_VIEWS.find(([v]) => v === incState.status) || [])[1] || 'Tất cả'],
       ['Mức', uiLevelText(incState.level)], ['Nguồn', incState.source && (sources.find(s => s.key === incState.source) || {}).label],
-      ['Mở trong', incDaysText(incState.days)], truncated && ['Giới hạn', `Chỉ gồm ${fmtInt(ordered.length)} sự cố mới nhất.`]] });
+      ['Mở trong', incDaysText(incState.days)], ['Tìm', incState.q.trim()], truncated && ['Giới hạn', `Chỉ gồm ${fmtInt(ordered.length)} sự cố mới nhất.`]] });
 }
 
 function incCi(ci) {
@@ -40,20 +44,23 @@ async function renderIncidentsView() {
   incBind(mount);
   const hp = uiHashParams(), id = hp.get('id');
   for (const k of Object.keys(INC_DEFAULT)) if (hp.has(k)) incState[k] = hp.get(k) === 'all' ? '' : hp.get(k);     // filters live in the URL: ?status= (all = tất cả) &level=&source=&days=
+  incState.q = hp.get('q') || '';
   if (id) incState.sel = id;             // deep link (inbox "Sự cố #N"): open that incident in the detail pane
   const keep = uiSheetKeep(mount);
   mount.innerHTML = uiLoading();
   try {
-    const p = new URLSearchParams(Object.keys(INC_DEFAULT).map(k => [k, incState[k]]).filter(([, v]) => v));
+    const p = new URLSearchParams(Object.keys(INC_DEFAULT).map(k => [k, k === 'status' && incState[k] === 'assigned' ? 'open' : incState[k]]).filter(([, v]) => v));
     const fresh = incState.tl30 && Date.now() - incState.tl30.at < 6e4;     // changing a filter does not reload the 30-day timeline
     const [list, stats, tl30] = await Promise.all([api.incidents.incidents({ query: p }), incState.stats || api.incidents.incidentStats({ query: { months: 6 } }),
       fresh ? incState.tl30 : Promise.all([api.incidents.incidents({ query: { days: 30 } }), api.changes.changeLog({ query: { days: 30 } })])
         .then(([inc, chg]) => ({ at: Date.now(), inc, chg })).catch(() => null)]);   // the timeline is optional
     incState.stats = stats;
     incState.tl30 = tl30;
-    const ordered = [...list.items].sort((a, b) => uiLevelCmp(a.level, b.level));   // stable: newest first inside a level
-    incState.picked = new Set(incFree(ordered).filter(x => incState.picked.has(x)));      // a filter or someone else's "Nhận" takes a row off the selection
-    incState.rows = new Map(ordered.map(i => [String(i.id), i]));
+    if (incState.status === 'open' || incState.status === 'assigned') list.items = list.items.filter(i => incWaiting(i) === (incState.status === 'assigned'));
+    incState.all = [...list.items].sort((a, b) => uiLevelCmp(a.level, b.level));   // stable: newest first inside a level
+    const ordered = incState.all.filter(incMatches);
+    incState.picked = new Set(incOpen(ordered).filter(x => incState.picked.has(x)));      // a filter or someone else's close takes a row off the selection
+    incState.rows = new Map(incState.all.map(i => [String(i.id), i]));
     incState.list = { ordered, sources: list.sources, truncated: list.truncated };
     if (!id && !ordered.some(i => String(i.id) === String(incState.sel))) incState.sel = ordered.length ? String(ordered[0].id) : '';
     const panel = incTimelinePanelHtml(tl30);
@@ -72,7 +79,7 @@ async function renderIncidentsView() {
    carry the detail). Nothing to say → no points, the band keeps one column. */
 function incVerdictPoints(stats, ranked) {
   const m = stats.byMonth[stats.byMonth.length - 1], top = ranked && stats.topCis[0];
-  const speed = [m && m.mttaMin != null ? `MTTA ${incDuration(m.mttaMin)}` : '', m && m.mttrMin != null ? `MTTR ${incDuration(m.mttrMin)}` : ''].filter(Boolean);
+  const speed = [m && m.mttaMin != null ? `chờ nhận trung bình (MTTA) ${incDuration(m.mttaMin)}` : '', m && m.mttrMin != null ? `đóng trung bình (MTTR) ${incDuration(m.mttrMin)}` : ''].filter(Boolean);
   return [m && m.incidents ? `Tháng ${m.key.split('-').reverse().join('/')}: ${fmtInt(m.incidents)} sự cố${speed.length ? `, ${speed.join(', ')}` : ''}` : '',
     top ? `Nhiều sự cố nhất: ${top.ci.name} (${fmtInt(top.incidents)})` : ''].filter(Boolean);
 }
@@ -85,11 +92,11 @@ const INC_BULK_MAX = 200;      // same cap as the API
 const incSameKey = (i) => (i.flapping || !i.sig ? `#${i.id}` : [i.level, i.source, i.status, i.assignee || '', i.sig].join('|'));
 
 function incRowHtml(i) {
-  const id = String(i.id), pick = i.status === 'open';      // only an incident nobody took can be picked up
+  const id = String(i.id), pick = i.status !== 'resolved';      // ticked rows can be picked up (the open ones) or closed
   return `<li class="hm-row${pick ? ' has-pick' : ''}" role="option" id="inc-${esc(String(i.id))}" data-inc="${esc(String(i.id))}" aria-selected="${String(i.id) === String(incState.sel)}">
         <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span>${pick ? `<input type="checkbox" class="hm-pick" data-inc-pick="${esc(id)}" aria-label="Chọn sự cố #${esc(id)}: ${esc(homeCleanTitle(i.title))}"${incState.picked.has(id) ? ' checked' : ''}>` : ''}
         <span class="hm-t">${esc(homeCleanTitle(i.title))}</span>
-        <span class="hm-r">${i.status !== 'open' ? `<b>${esc(INC_STATUS[i.status] || i.status)}</b>` : ''}${esc(uiDateTime(i.openedAt, 'short'))}</span>
+        <span class="hm-r">${i.status !== 'open' || i.assignee ? `<b>${esc(incStatusText(i))}</b>` : ''}${esc(uiDateTime(i.openedAt, 'short'))}</span>
         <span class="hm-m">#${esc(String(i.id))} · ${esc(i.sourceLabel)} · ${esc(fmtInt(i.eventCount))} sự kiện${i.assignee ? ` · ${esc(i.assigneeName || i.assignee)}` : ''}${i.ticketRef ? ` · phiếu ${esc(i.ticketRef)}` : ''}${i.ci ? ` · ${esc(i.ci.name)}${i.ci.ip ? ` (${esc(i.ci.ip)})` : ''}${i.ci.vcenterKey ? ` · ${esc(uiVcName(i.ci.vcenterKey))}` : ''}` : ''}${i.flapping ? ' · chập chờn' : ''}</span>
         <span class="sr-only">Mức ${esc(uiLevelText(i.level))}</span></li>`;
 }
@@ -109,12 +116,35 @@ function incRowsHtml(ordered) {
   }).join('');
 }
 
-/* "Chọn tất cả" + the bulk button, like the inbox. A row folded behind "Xem thêm" is included: the count says so. */
-const incFree = (rows) => rows.filter(i => i.status === 'open').map(i => String(i.id));      // incidents nobody took: the ones that can be ticked
+/* "Chọn tất cả" + the bulk buttons, like the inbox. A row folded behind "Xem thêm" is included: the count says so. */
+const incOpen = (rows) => rows.filter(i => i.status !== 'resolved').map(i => String(i.id));      // the ones that can be ticked
+const incPickedOpen = () => [...incState.picked].filter(id => incState.rows.get(id)?.status === 'open').map(Number);
 function incBulkHtml(ordered) {
-  const n = incFree(ordered).length, k = incState.picked.size;
-  return `<label><input type="checkbox" data-inc-pickall${k && k === n ? ' checked' : ''}> Chọn tất cả ${esc(fmtInt(n))} sự cố chưa ai nhận</label>
-    ${k ? `<button class="btn btn-secondary btn-sm" type="button" data-inc-take>Nhận ${esc(fmtInt(k))} sự cố đã chọn</button>` : ''}`;
+  const n = incOpen(ordered).length, k = incState.picked.size, take = incPickedOpen().length;
+  return `<label><input type="checkbox" data-inc-pickall${k && k === n ? ' checked' : ''}> Chọn tất cả ${esc(fmtInt(n))} sự cố chưa đóng</label>
+    ${take ? `<button class="btn btn-secondary btn-sm" type="button" data-inc-take>Nhận ${esc(fmtInt(take))} sự cố đã chọn</button>` : ''}
+    ${k ? `<button class="btn btn-secondary btn-sm" type="button" data-inc-close>Đóng ${esc(fmtInt(k))} sự cố đã chọn</button>` : ''}`;
+}
+
+/* The search box filters the loaded list in place: title, object name, IP, number, assignee, ticket. */
+function incMatches(i) {
+  const q = uiFold(incState.q.trim());
+  return !q || uiFold([i.title, i.ci?.name, i.ci?.ip, `#${i.id}`, i.assigneeName || i.assignee, i.ticketRef].filter(Boolean).join(' ')).includes(q);
+}
+function incRowsBox(ordered, total, changed) {
+  const groups = incRowsHtml(ordered);
+  return `${incOpen(ordered).length ? `<div class="hm-bulk" id="incBulk">${incBulkHtml(ordered)}</div>` : ''}${groups ? `<ul class="hm-rows" id="incList" role="listbox" tabindex="0" aria-label="Sự cố, sắp theo mức">${groups}</ul>`
+    : total ? uiNoMatch(total, 'data-inc-reset', 'sự cố') : uiEmpty(incState.q.trim() ? 'Không có sự cố khớp từ khoá.' : changed ? 'Chưa có sự cố nào.' : 'Không có sự cố nào đang mở.')}`;
+}
+const incCountText = (ordered) => `${fmtInt(ordered.length)}${ordered.length < incState.all.length ? ` / ${fmtInt(incState.all.length)}` : ''} sự cố${incState.list.truncated ? ' (500 mới nhất)' : ''}`;
+/* Redraw only the rows after typing in "Tìm": the open detail and the caret stay. */
+function incDrawList() {
+  const ordered = incState.all.filter(incMatches);
+  incState.list.ordered = ordered;
+  incState.picked = new Set(incOpen(ordered).filter(x => incState.picked.has(x)));
+  $('#incRows').innerHTML = incRowsBox(ordered, 0, true);
+  $('#incCount').textContent = incCountText(ordered);
+  uiSetHashParams({ q: incState.q.trim() });
 }
 
 function incListHtml(list, ordered, stats, total) {
@@ -124,8 +154,9 @@ function incListHtml(list, ordered, stats, total) {
     UI_LEVEL_RANK[v] !== undefined && v !== 'ok' ? `<span class="hm-lv lv-${esc(v)}" aria-hidden="true"></span>` : ''}${esc(t)}</button>`;
   // Status as chips (one tap, state visible); level, source and age fold into "Lọc thêm", open when one is set.
   const extra = (incState.level ? 1 : 0) + (incState.source ? 1 : 0) + (incState.days ? 1 : 0);
-  const changed = Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]);
+  const changed = incState.q.trim() !== '' || Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]);
   const filters = `<div class="inc-filters">
+      <label class="field inc-find"><span>Tìm</span><input type="search" id="incQ" value="${esc(incState.q)}" maxlength="120" placeholder="Tên, đối tượng, IP"></label>
       <div class="hm-views" role="group" aria-label="Trạng thái">${INC_VIEWS.map(([v, t]) => view(v, t)).join('')}</div>
       ${changed ? '<button class="link-btn" type="button" data-inc-reset>Xoá bộ lọc</button>' : ''}
       ${uiXlsxButton('data-inc-xlsx', ordered.length > 0)}
@@ -134,8 +165,6 @@ function incListHtml(list, ordered, stats, total) {
       <div class="form-grid-aligned">
       ${sel('source', 'Nguồn', [['', 'Mọi nguồn'], ...list.sources.map(s => [s.key, s.label])])}
       ${sel('days', 'Mở trong', [['', 'Mọi thời gian'], ...INC_DAYS])}</div></details></div>`;
-  const groups = incRowsHtml(ordered);
-  const pickable = ordered.some(i => i.status === 'open');
   const month = stats.byMonth.map(m => `<tr><td>${esc(m.key.split('-').reverse().join('/'))}</td><td class="num">${uiNumber(m.incidents)}</td>
       <td class="num">${uiNumber(m.crit)}</td><td class="num">${uiNumber(m.open)}</td><td class="num">${esc(incDuration(m.mttaMin))}</td>
       <td class="num">${esc(incDuration(m.mttrMin))}</td></tr>`).join('');
@@ -143,21 +172,21 @@ function incListHtml(list, ordered, stats, total) {
       <td class="num">${esc(incDuration(m.mttaMin))}</td><td class="num">${esc(incDuration(m.mttrMin))}</td></tr>`).join('');
   const ranked = stats.topCis.some(t => t.incidents > 1);
   const top = !ranked ? '' : stats.topCis.map(t => `<li>${incCi(t.ci)} <span class="muted-sub sr-inline">${uiNumber(t.incidents)} sự cố</span></li>`).join('');
-  const open = list.items.filter(i => i.status !== 'resolved');
+  const open = list.items.filter(i => i.status !== 'resolved'), waiting = open.filter(incWaiting).length;
   const worstLv = uiWorst('ok', ...open.map(i => i.level));
   const verdict = uiVerdict(worstLv, Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]) ? 'Theo bộ lọc đang chọn' : 'Sự cố chưa đóng', open.length
-    ? `${fmtInt(open.length)} sự cố chưa đóng, ${fmtInt(open.filter(i => i.level === worstLv).length)} ở mức ${uiLevelWord(worstLv)}; ${fmtInt(open.filter(i => i.status === 'open').length)} chưa ai nhận.`
+    ? `${fmtInt(open.length)} sự cố chưa đóng, ${fmtInt(open.filter(i => i.level === worstLv).length)} ở mức ${uiLevelWord(worstLv)}; ${fmtInt(open.filter(i => i.status === 'open' && !i.assignee).length)} chưa ai nhận${waiting ? `, ${fmtInt(waiting)} đã giao, chờ nhận` : ''}.`
     : 'Không có sự cố nào đang mở.', incVerdictPoints(stats, ranked), 'Kết luận sự cố');
   return `${verdict}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Danh sách sự cố</div>
       <p class="panel-sub inc-sub">Sự cố mở khi một đối tượng chuyển sang THEO DÕI trở lên và tự đóng khi mọi sự kiện của nó hết.</p>
       ${filters}
       <div class="hm-split hm-sheet cp-split" data-sel-param="id">
-        <div class="hm-list">${pickable ? `<div class="hm-bulk" id="incBulk">${incBulkHtml(ordered)}</div>` : ''}${groups ? `<ul class="hm-rows" id="incList" role="listbox" tabindex="0" aria-label="Sự cố, sắp theo mức">${groups}</ul>` : total ? uiNoMatch(total, 'data-inc-reset', 'sự cố') : uiEmpty(changed ? 'Chưa có sự cố nào.' : 'Không có sự cố nào đang mở.')}
-          <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span><kbd>N</kbd> nhận</span><span><kbd>E</kbd> đóng</span><span>${esc(fmtInt(ordered.length))} sự cố${list.truncated ? ' (500 mới nhất)' : ''}</span></p></div>
+        <div class="hm-list"><div id="incRows">${incRowsBox(ordered, total, changed)}</div>
+          <p class="hm-hint"><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span><span><kbd>N</kbd> nhận</span><span><kbd>E</kbd> đóng</span><span id="incCount">${esc(incCountText(ordered))}</span></p></div>
         <div class="hm-detail" id="incDetail" aria-live="polite">${uiEmpty('Chọn một sự cố ở danh sách bên trái.')}</div>
       </div></section>
     <details class="panel"><summary class="panel-title">Thống kê 6 tháng</summary>
-      <p class="panel-sub">MTTA: từ lúc mở đến lúc có người nhận. MTTR: từ lúc mở đến lúc đóng. Báo cáo tháng trước (sự cố, thay đổi, SLA):
+      <p class="panel-sub">MTTA (thời gian chờ nhận trung bình): từ lúc mở đến lúc có người nhận. MTTR (thời gian đóng trung bình): từ lúc mở đến lúc đóng. Báo cáo tháng trước (sự cố, thay đổi, SLA):
         <button class="link-btn" type="button" data-inc-dl="pdf">PDF</button> · <button class="link-btn" type="button" data-inc-dl="xlsx">Excel</button></p>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Tháng</th><th class="num">Sự cố</th><th class="num">Vượt ngưỡng</th>
       <th class="num">Chưa đóng</th><th class="num">MTTA</th><th class="num">MTTR</th></tr></thead>
@@ -205,12 +234,15 @@ function incEventsHtml(events, link) {
       <p class="home-item-detail">${esc(uiDateTime(e.at, 'short'))} · ${esc(e.sourceLabel)}${e.detail ? `: ${esc(e.detail)}` : ''}</p></div></li>`).join('')}</ul>`;
 }
 
+/* vCenter event message without the trailing class name ("… (VmClonedEvent)"): the detail keeps that name in ⓘ. */
+const chgMsg = (c) => (c.message || '').replace(/\s*\([A-Za-z]+Event\)\s*$/, '');
+
 /* Event of the CI timeline / incident row → timeline point. */
 const incEventPoint = (e, lane) => ({ t: Date.parse(e.at), lane, level: e.level, href: e.incidentId ? `#/incidents?id=${e.incidentId}` : '',
   tip: `${INC_TRANSITION[e.transition] || e.transition}: ${e.title}\n${uiDateTime(e.at, 'short')} · ${e.sourceLabel}` });
 const incChangePoint = (c, lane) => { const obj = c.object || (c.ci && c.ci.name) || ''; return ({ t: Date.parse(c.at), lane, level: '', href: c.ci ? `#/entity?type=ci&id=${encodeURIComponent(c.ci.id)}` : '',
-  obj, ip: c.ip, title: `${c.kindLabel}${c.message ? `: ${c.message}` : ''}`,
-  tip: `${c.kindLabel}: ${obj || 'không rõ'}${c.ip ? ` (${c.ip})` : ''}\n${uiDateTime(c.at, 'short')} · ${c.user || 'hệ thống'}${c.message ? `\n${c.message}` : ''}` }); };
+  obj, ip: c.ip, title: `${c.kindLabel}${c.message ? `: ${chgMsg(c)}` : ''}`,
+  tip: `${c.kindLabel}: ${obj || 'không rõ'}${c.ip ? ` (${c.ip})` : ''}\n${uiDateTime(c.at, 'short')} · ${c.user || 'hệ thống'}${c.message ? `\n${chgMsg(c)}` : ''}` }); };
 
 /* 30 days of incidents + changes on the incidents page: incidents one by one, changes as the server's counts per Vietnam day (never cut at 1.000).
    Returns {html, pts}; no data (either list unavailable) → empty. */
@@ -223,12 +255,12 @@ function incTimelinePanelHtml(d) {
   const day = tl.bucketMinutes * 6e4;
   const counts = tl.points.map(p => ({ t: Date.parse(p.t), lane: 1, level: '', n: p.n,
     tip: `Thay đổi: ${fmtInt(p.n)} · ${uiDateTime(p.t, day === 864e5 ? 'date' : 'short')} ${uiTimelineLabel(day)}` }));
-  const html = `<section class="panel" id="incTimeline"><div class="panel-title" role="heading" aria-level="2">Timeline 30 ngày</div>
+  const html = `<details class="panel" id="incTimeline"><summary class="panel-title">Timeline 30 ngày</summary>
     <p class="panel-sub">Sự cố và thay đổi toàn hệ thống.</p>
     ${uiTimelineHtml({ table: uiTimelineTable([...incPts, ...cg].sort((a, b) => b.t - a.t)),
       note: chg.truncated ? 'Bảng chỉ có 1.000 thay đổi mới nhất; đồ thị đếm đủ.' : '',
       read: 'Mỗi điểm là sự cố hoặc thay đổi trong cùng ngày (ngày theo giờ Việt Nam); hình theo mức; bấm điểm lẻ để mở sự cố hoặc đối tượng; số trên điểm là số mục gộp.' })}
-    </section>`;
+    </details>`;
   return { html, pts: [...incPts, ...counts] };
 }
 
@@ -254,7 +286,7 @@ async function incPickAssignee(id, current, currentName) {
 /* One sentence that always shows, even when the chart is not drawn: when it opened, how fast it was picked up / closed, what changed before. */
 function incSummary(i) {
   const open = Date.parse(i.openedAt), now = Date.now(), min = (t) => (t - open) / 6e4, n = (i.changesBefore || []).length;
-  const ack = i.ackedAt ? `nhận sau ${incDuration(min(Date.parse(i.ackedAt)))}` : i.status === 'resolved' ? 'không ai nhận' : `chưa ai nhận (đã ${incDuration(min(now))})`;
+  const ack = i.ackedAt ? `nhận sau ${incDuration(min(Date.parse(i.ackedAt)))}` : i.status === 'resolved' ? 'không ai nhận' : `${incWaiting(i) ? 'đã giao, chờ nhận' : 'chưa ai nhận'} (đã ${incDuration(min(now))})`;
   const end = i.resolvedAt ? `đóng sau ${incDuration(min(Date.parse(i.resolvedAt)))}` : `đang mở ${incDuration(min(now))}`;
   return `Mở ${uiDateTime(i.openedAt, 'short')}; ${ack}; ${end}.${n ? ` ${fmtInt(n)} thay đổi trên các đối tượng trong 24 giờ trước.` : ''}`;
 }
@@ -285,8 +317,8 @@ function incDetailHtml(i, imp) {
       ${i.status === 'open' ? '<button class="btn btn-primary btn-sm" type="button" data-inc-act="ack">Nhận xử lý <kbd>N</kbd></button>' : ''}
       <button class="btn ${i.status === 'open' ? 'btn-secondary' : 'btn-primary'} btn-sm" type="button" data-inc-act="resolve"><i data-lucide="check"></i>Đóng sự cố <kbd>E</kbd></button>
       ${note}${uiMoreMenu([mine && { attr: 'data-inc-act="unack"', label: 'Bỏ nhận' }, { attr: 'data-inc-act="assign"', label: 'Giao việc' }, { attr: 'data-inc-act="ticket"', label: 'Số phiếu SDP' }], 'Thao tác khác của sự cố')}</div>`;
-  const facts = [['Trạng thái', uiTag(INC_STATUS[i.status] || i.status)], ...(i.ci ? [['Đối tượng', incCi(i.ci)]] : []), ...(i.root ? [['Gốc sự cố', incCi(i.root)]] : []),
-    ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : 'chưa ai nhận'], ...(i.assignee ? [['Người xử lý', esc(i.assigneeName || i.assignee)]] : []),
+  const facts = [['Trạng thái', uiTag(incStatusText(i))], ...(i.ci ? [['Đối tượng', incCi(i.ci)]] : []), ...(i.root ? [['Gốc sự cố', incCi(i.root)]] : []),
+    ['Nhận', i.ackedAt ? `${esc(uiDateTime(i.ackedAt, 'short'))} · ${esc(i.ackedBy || '')}` : incWaiting(i) ? 'đã giao, chờ nhận' : 'chưa ai nhận'], ...(i.assignee ? [['Người xử lý', esc(i.assigneeName || i.assignee)]] : []),
     ...(i.resolvedAt ? [['Đóng', `${esc(uiDateTime(i.resolvedAt, 'short'))} · ${esc(i.resolvedBy === 'system' ? 'tự động (mọi sự kiện đã hết)' : i.resolvedBy || '')}`]] : []),
     ...(i.ticketRef ? [['Phiếu SDP', i.ticketUrl ? `<a href="${esc(i.ticketUrl)}" target="_blank" rel="noopener noreferrer">${esc(i.ticketRef)}</a>` : esc(i.ticketRef)]] : []),
     ...(i.flapping ? [['Chập chờn', 'Có: mở / đóng nhiều lần trong 6 giờ']] : []), ...(i.note ? [['Cách xử lý', esc(i.note)]] : [])];
@@ -321,7 +353,7 @@ function incCauseHtml(c) {
   const other = c.incidentId && !c.sameIncident ? ` · ${chgIncLink(String(c.incidentId))}` : '';
   const facts = [c.at ? esc(uiDateTime(c.at, 'short')) : '', c.sourceLabel ? esc(c.sourceLabel) : '', c.ci ? incCi(c.ci) : '', c.user ? esc(c.user) : '', c.sameIncident ? 'trong sự cố này' : ''].filter(Boolean).join(' · ');
   return `<li class="home-item"><div class="home-item-main">${c.level ? uiLevelPill(c.level) : ''} <b>${esc(c.title)}</b>${other}
-      <p class="home-item-detail">${facts}${c.message ? `: ${esc(c.message)}` : ''}</p>
+      <p class="home-item-detail">${facts}${c.message ? `: ${esc(chgMsg(c))}` : ''}</p>
       ${c.detail || vms ? `<p class="home-item-detail">${esc(c.detail || '')}${vms ? ` ${vms}` : ''}</p>` : ''}</div></li>`;
 }
 
@@ -400,11 +432,58 @@ async function incBulkAck(btn, ids) {
   incChanged();
 }
 
+/* Close the ticked incidents with one shared note, INC_BULK_MAX at most; "Hoàn tác" reopens what was closed. An empty note keeps the old ones. */
+async function incBulkClose(btn) {
+  const all = [...incState.picked].map(Number), ids = all.slice(0, INC_BULK_MAX);
+  const note = await uiPrompt('Nguyên nhân / cách xử lý chung (có thể để trống)', '', { title: `Đóng ${fmtInt(ids.length)} sự cố`, okLabel: `Đóng ${fmtInt(ids.length)} sự cố`, maxLength: 2000, multiline: true,
+    note: `Sự cố đóng cho mọi người.${all.length > ids.length ? ` Mỗi lần tối đa ${fmtInt(INC_BULK_MAX)}: còn ${fmtInt(all.length - ids.length)} sự cố chưa đóng lần này.` : ''}` });
+  if (note === null) return;
+  btn.disabled = true;
+  const body = note.trim() ? { note } : {}, done = [];
+  let failed = null;
+  for (let n = 0; n < ids.length; n += 6) {
+    const res = await Promise.allSettled(ids.slice(n, n + 6).map(id => api.incidents.incidentAction(id, 'resolve', { body })));
+    res.forEach((r, k) => { if (r.status === 'fulfilled') done.push(ids[n + k]); else failed = failed || r.reason; });
+  }
+  if (!done.length) { btn.disabled = false; uiToast(failed.message); return; }
+  incState.picked.clear();
+  uiToast(`Đã đóng ${fmtInt(done.length)} sự cố.${failed ? ` ${fmtInt(ids.length - done.length)} sự cố chưa đóng được: ${failed.message}` : ''}`, { undo: () => incUndo(done, 'reopen') });
+  incChanged();
+}
+
+/* SDP ticket number: a wrong one stays in the box with its reason. Empty removes the number. */
+function incTicketDialog(id, was) {
+  const dlg = uiDialog('incTicket', { title: `Số phiếu SDP của sự cố #${id}`, narrow: true });
+  dlg.body.innerHTML = `<form novalidate><label class="field"><span>Số phiếu</span><input id="incTicketRef" name="note" maxlength="32" pattern="[A-Za-z0-9#._\-]{1,32}"
+      data-pattern-msg="Chỉ gồm chữ, số và # . _ - (không có dấu cách)." value="${esc(was)}"><span class="field-help">Để trống rồi Lưu để gỡ số phiếu.</span></label>
+    <p class="src-result" role="status"></p>
+    <div class="src-dialog-actions"><button class="btn btn-ghost btn-sm" type="button" data-no>Huỷ</button><span class="src-spacer"></span>
+      <button class="btn btn-primary btn-sm" type="submit">Lưu</button></div></form>`;
+  const form = dlg.body.querySelector('form'), input = $('#incTicketRef', dlg.el), save = (ref) => api.incidents.incidentAction(id, 'ticket', { body: { note: ref } });
+  form.querySelector('[data-no]').onclick = () => dlg.close();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!uiFormValid(form)) return;
+    const btn = form.querySelector('[type="submit"]'), ref = input.value.trim();
+    btn.disabled = true;
+    try {
+      await save(ref);
+      dlg.close();
+      uiToast(ref ? `Đã lưu số phiếu ${ref} cho sự cố #${id}.` : `Đã gỡ số phiếu của sự cố #${id}.`, { undo: async () => { await save(was); renderIncidentsView(); } });
+      renderIncidentsView();
+    } catch (err) { if (!uiFieldError(form, err)) uiSetStatus(form.querySelector('.src-result'), err.message, 'error'); }
+    finally { btn.disabled = false; }
+  };
+  dlg.open();
+  input.focus();
+  input.select();
+}
+
 function incBind(mount) {
   if (mount.dataset.bound) return;
   mount.dataset.bound = '1';
   const reload = () => {
-    uiSetHashParams({ id: '', ...Object.fromEntries(Object.keys(INC_DEFAULT).map(k => [k, incState[k] === INC_DEFAULT[k] ? '' : incState[k] || 'all'])) });
+    uiSetHashParams({ id: '', q: incState.q.trim(), ...Object.fromEntries(Object.keys(INC_DEFAULT).map(k => [k, incState[k] === INC_DEFAULT[k] ? '' : incState[k] || 'all'])) });
     renderIncidentsView();
   };
   mount.addEventListener('change', (e) => {
@@ -412,7 +491,7 @@ function incBind(mount) {
     if (pk || all) {      // only the bar changes: rows, focus and the open detail stay
       if (pk) incState.picked[pk.checked ? 'add' : 'delete'](pk.dataset.incPick);
       else {
-        incState.picked = new Set(all.checked ? incFree(incState.list.ordered) : []);
+        incState.picked = new Set(all.checked ? incOpen(incState.list.ordered) : []);
         mount.querySelectorAll('[data-inc-pick]').forEach(x => { x.checked = all.checked; });
       }
       $('#incBulk').innerHTML = incBulkHtml(incState.list.ordered);
@@ -422,21 +501,27 @@ function incBind(mount) {
     const f = e.target.closest('[data-inc-filter]');
     if (f) { incState[f.dataset.incFilter] = f.value; reload(); }
   });
+  mount.addEventListener('input', (e) => {
+    if (e.target.id !== 'incQ') return;
+    incState.q = e.target.value;
+    incDrawList();
+  });
   mount.addEventListener('click', async (e) => {
     let b;
     if (e.target.closest('[data-inc-pick], .hm-bulk label')) return;      // handled on change; do not open the row
     if ((b = e.target.closest('[data-inc-set]'))) { incState[b.dataset.incSet] = b.dataset.v; reload(); return; }
     if ((b = e.target.closest('[data-inc-xlsx]'))) { incExport(b); return; }
     if ((b = e.target.closest('[data-inc-dl]'))) { ({ pdf: api.incidents.reportPdf, xlsx: api.incidents.reportXlsx })[b.dataset.incDl].download(undefined, `ICO_Su_co_SLA.${b.dataset.incDl}`); return; }
-    if (e.target.closest('[data-inc-reset]')) { Object.assign(incState, INC_DEFAULT); reload(); return; }
+    if (e.target.closest('[data-inc-reset]')) { Object.assign(incState, INC_DEFAULT, { q: '' }); reload(); return; }
     if (e.target.closest('[data-inc-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     if ((b = e.target.closest('[data-inc-ai]'))) { incAi(b); return; }
     if ((b = e.target.closest('[data-inc-bulk]'))) { incBulkAck(b, incGroupIds(b.dataset.incBulk)); return; }
     if ((b = e.target.closest('[data-inc-take]'))) {
-      const ids = [...incState.picked].map(Number);
+      const ids = incPickedOpen();
       if (await uiConfirm(`Bạn muốn nhận ${fmtInt(ids.length)} sự cố đã chọn? Có thể hoàn tác ngay sau đó.`, { danger: false, okLabel: `Nhận ${fmtInt(ids.length)} sự cố` })) incBulkAck(b, ids);
       return;
     }
+    if ((b = e.target.closest('[data-inc-close]'))) { incBulkClose(b); return; }
     if ((b = e.target.closest('[data-inc-more]'))) {      // unfold one group in place, go to its first new row
       const id = b.dataset.incMore, k = incSameKey(incState.rows.get(id));
       incState.open.add(k);
@@ -454,9 +539,8 @@ function incBind(mount) {
         if (who === null) return;
         body = { assignee: who };
       } else if (action === 'ticket') {
-        const ref = await uiPrompt(`Số phiếu ServiceDesk của sự cố #${id} (chữ, số, # . _ -). Xoá hết nội dung rồi Lưu để gỡ số phiếu.`, (incState.rows.get(String(id)) || {}).ticketRef || '', { okLabel: 'Lưu' });
-        if (ref === null) return;
-        body = { note: ref };
+        incTicketDialog(id, (incState.detail && String(incState.detail.id) === String(id) && incState.detail.ticketRef) || '');
+        return;
       } else if (action === 'note') {
         const note = await uiPrompt('Nguyên nhân / cách xử lý', was, { title: `Ghi cách xử lý sự cố #${id}`, okLabel: 'Lưu', maxLength: 2000, multiline: true });
         if (note === null) return;
@@ -467,10 +551,16 @@ function incBind(mount) {
         body = { note };
       }
       try {
-        await api.incidents.incidentAction(id, action, { body });
-        const undo = { ack: ['Đã nhận', 'unack'], resolve: ['Đã đóng', 'reopen'] }[action];
-        if (undo) uiToast(`${undo[0]} sự cố #${id}.`, { undo: () => incUndo([id], undo[1]) });
-        if (action === 'ticket' || action === 'note') renderIncidentsView(); else incChanged();
+        const who = (incState.rows.get(String(id)) || {}).assignee || '';
+        const r = await api.incidents.incidentAction(id, action, { body });
+        const redo = action === 'note' ? renderIncidentsView : incChanged;      // a note does not move counts or timings
+        const [text, back, backBody] = {
+          ack: ['Đã nhận', 'unack'], resolve: ['Đã đóng', 'reopen'], unack: ['Đã bỏ nhận', 'ack'], reopen: ['Đã mở lại'],
+          assign: [body.assignee ? `Đã giao cho ${r.assigneeName || r.assignee}:` : 'Đã bỏ giao', 'assign', { assignee: who }],
+          note: ['Đã lưu cách xử lý', 'note', { note: was }],
+        }[action];
+        uiToast(`${text} sự cố #${id}.`, back ? { undo: async () => { await api.incidents.incidentAction(id, back, { body: backBody || {} }); await redo(); } } : {});
+        redo();
       }
       catch (err) { uiToast(err.message); }
       return;
@@ -505,7 +595,7 @@ function chgRowHtml(c) {
   return `<tr><td>${c.at ? esc(uiDateTime(c.at, 'short')) : uiTag('snapshot')}</td><td>${uiTag(c.kindLabel)}</td>
     <td>${obj}${c.vcenterKey ? `<span class="muted-sub">${esc(c.vcenterKey)}</span>` : ''}</td><td class="mono">${c.ip ? esc(c.ip) : '<span class="muted-sub">chưa có</span>'}</td>
     <td>${esc(chgWho(c))}</td>
-    <td>${c.followedByIncident === true ? `${uiTag(CHG_FOLLOWED)} ` : ''}${esc(c.message || '')}</td></tr>`;
+    <td>${c.followedByIncident === true ? `${uiTag(CHG_FOLLOWED)} ` : ''}${esc(chgMsg(c))}</td></tr>`;
 }
 
 function chgListHtml(items) {
@@ -523,7 +613,7 @@ function chgFailTable(title, head, rows) {
 }
 
 function chgFailHtml(f) {
-  if (!f) return '';
+  if (!f || !f.total.changes) return '';
   const t = f.total, max = Math.max(1, ...f.byHour.map(h => h.changes));
   const hours = f.byHour.map(h => `<div class="chg-hour" title="${esc(`${h.hour} giờ: ${h.changes} thay đổi, ${h.failed} có sự cố sau`)}">
     <span class="chg-bar" style="height:${Math.round(h.changes * 100 / max)}%"><i style="height:${h.changes ? Math.round(h.failed * 100 / h.changes) : 0}%"></i></span><small>${h.hour}</small></div>`).join('');
@@ -563,10 +653,25 @@ function chgDrawTimeline(d) {
   uiTimelineDraw(root, tl.lanes, pts, { min, max, bucket: size, symbol: (x) => (x.followed ? 'diamond' : 'circle'), describedBy: 'chgList' });
 }
 
+/* The headline: how many, how many led to an incident, and which kind / person / object changed most. */
+function chgSummary(items, truncated) {
+  const top = (key) => {
+    const n = new Map();
+    items.forEach(c => { const k = key(c); if (k) n.set(k, (n.get(k) || 0) + 1); });
+    return [...n].sort((a, b) => b[1] - a[1])[0];
+  };
+  const bad = items.filter(c => c.followedByIncident === true).length;
+  const kind = top(c => c.kindLabel), user = top(c => c.user), obj = top(c => c.object || c.ci?.name);
+  const ip = obj && items.find(c => (c.object || c.ci?.name) === obj[0] && c.ip)?.ip;      // a VM keeps its IP beside the name
+  const most = [kind && `${kind[0]} (${uiNumber(kind[1])})`, user && `người ${user[0]} (${uiNumber(user[1])})`,
+    obj && obj[1] > 1 && `đối tượng ${obj[0]}${ip ? ` (${ip})` : ''} ${uiNumber(obj[1])} lần`].filter(Boolean);
+  return { bad, text: `${uiNumber(items.length)} thay đổi${truncated ? ' mới nhất' : ''}${bad ? `, ${uiNumber(bad)} có sự cố trong 24 giờ sau` : ''}${most.length ? `; nhiều nhất: ${most.join(', ')}` : ''}.` };
+}
+
 /* One list row: kind + object, time, then vCenter · IP (VMs, rule 9) · who · what. ◆ = an incident followed within 24 hours. */
 function chgOptionHtml(c) {
   const vm = c.objectType === 'vm', sel = String(c.id) === chgSt.sel;
-  const meta = [c.vcenterKey, vm ? c.ip || 'chưa có' : '', c.user || 'hệ thống', (c.message || '').slice(0, 120)].filter(Boolean).map(esc).join(' · ');
+  const meta = [c.vcenterKey, vm ? c.ip || 'chưa có' : '', c.user || 'hệ thống', chgMsg(c).slice(0, 120)].filter(Boolean).map(esc).join(' · ');
   const flag = c.followedByIncident === true ? ` <span aria-hidden="true">◆</span><span class="sr-only">${esc(CHG_FOLLOWED.slice(2))}</span>` : '';
   return `<li class="hm-row" role="option" id="chg-${c.id}" data-chg-open="${c.id}" aria-selected="${sel}"><span class="hm-lv lv-na" aria-hidden="true"></span>
     <span class="hm-t">${uiTag(c.kindLabel)} ${esc(c.object || (c.ci && c.ci.name) || 'không rõ')}${flag}</span><span class="hm-r">${esc(uiDateTime(c.at, 'short'))}</span><span class="hm-m">${meta}</span></li>`;
@@ -583,6 +688,7 @@ async function renderChangesView() {
   let how = uiListEntry(chgSt, id);
   if (how === 'pick' && mount.querySelector('.hm-split.hm-open')) how = 'keep';
   const keep = uiSheetKeep(mount);
+  const wasOpen = mount.querySelector('.chg-filters')?.open;
   mount.innerHTML = uiLoading();
   const seq = ++chgSt.lseq;
   try {
@@ -591,16 +697,18 @@ async function renderChangesView() {
     if (seq !== chgSt.lseq) return;      // a newer filter change is drawing
     chgList = d;
     if (how === 'deep') chgSt.link = '';
-    const bad = d.items.filter(c => c.followedByIncident === true).length;
-    mount.innerHTML = `${uiVerdict(bad ? 'warn' : 'info', incDaysText(chgState.days) || '', `${fmtInt(d.items.length)} thay đổi${bad ? `, ${fmtInt(bad)} có sự cố trong 24 giờ sau` : ''}.`, [], 'Kết luận nhật ký thay đổi')}
+    const sum = chgSummary(d.items, d.truncated);
+    // phones: the filters fold away unless one is set
+    const unfold = !matchMedia('(max-width:640px)').matches || wasOpen || !!(chgState.kind || chgState.user || chgState.q || chgState.days !== '7');
+    mount.innerHTML = `${uiVerdict(sum.bad ? 'warn' : 'info', incDaysText(chgState.days) || '', sum.text, [], 'Kết luận nhật ký thay đổi')}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhật ký thay đổi</div>
       <p class="panel-sub">Đọc từ event vCenter (chỉ đọc). Người thực hiện là tài khoản vCenter; DRS / HA ghi là hệ thống. Bấm một dòng để xem sự cố đi kèm và thay đổi lân cận.</p>
-      <div class="form-grid-aligned">
+      <details class="chg-filters"${unfold ? ' open' : ''}><summary>Lọc thay đổi</summary><div class="form-grid-aligned">
         <label class="field"><span>Thay đổi</span><select data-chg-filter="kind">${uiOption('', 'Mọi loại', chgState.kind)}${d.kinds.map(k => uiOption(k.key, k.label, chgState.kind)).join('')}</select></label>
         <label class="field"><span>Người thực hiện</span><select data-chg-filter="user">${uiOption('', 'Mọi người', chgState.user)}${d.users.map(u => uiOption(u, u, chgState.user)).join('')}</select></label>
         <label class="field"><span>Thời gian</span><select data-chg-filter="days">${INC_DAYS.map(([v, t]) => uiOption(v, t, chgState.days)).join('')}</select></label>
         <label class="field"><span>Tìm đối tượng</span><input type="search" data-chg-filter="q" value="${esc(chgState.q)}" maxlength="80"></label>
-      </div>
+      </div></details>
       <div class="panel-toolbar">${uiXlsxButton('data-chg-xlsx', d.items.length)}</div>
       ${chgState.ci ? `<p class="muted-sub">Đang lọc theo CI #${esc(chgState.ci)} · <button class="btn btn-ghost btn-sm" type="button" data-chg-clear-ci>Bỏ lọc</button></p>` : ''}
       ${chgTimelineHtml(d)}
@@ -656,7 +764,8 @@ function chgDetailHtml(d) {
         <td>${esc(uiDateTime(i.openedAt, 'short'))}</td></tr>`).join('')}</tbody></table></div></div>` : '';
   const near = nearby.length ? `<div class="hm-d-sec"><h4>Thay đổi khác trên đối tượng (± 24 giờ)</h4><ul class="en-links">${nearby.map(n => `<li>${chgPickBtn(n.id, `${uiDateTime(n.at, 'short')} · ${n.kindLabel} · ${chgWho(n)}${n.objectType === 'vm' ? ` · ${n.ip || 'chưa có IP'}` : ''}`)}</li>`).join('')}</ul></div>` : '';
   return `${uiDetailHead(`${esc(c.kindLabel)} · ${obj}`, `${vm ? `${uiVmIp(c.ip)} · ` : ''}${esc(c.vcenterKey || '')}`, '')}
-    ${uiDl([['Lúc', esc(uiDateTime(c.at, 'full'))], ['Người thực hiện', esc(chgWho(c))], ['Chi tiết', esc(c.message || '—')], ...extra])}
+    ${uiDl([['Lúc', esc(uiDateTime(c.at, 'full'))], ['Người thực hiện', esc(chgWho(c))],
+      ['Chi tiết', `${esc(chgMsg(c) || '—')}${c.detail?.eventType ? uiInfo(`Tên sự kiện vCenter: ${c.detail.eventType}`, 'Tên sự kiện gốc') : ''}`], ...extra])}
     ${chgVerdictHtml(d)}${own ? `<p>Sự kiện này thuộc ${chgIncLink(own.id)}.</p>` : ''}${incTable}${near}`;
 }
 
@@ -682,7 +791,7 @@ async function chgExport(btn) {
     cols: [{ key: 'at', label: 'Lúc' }, { key: 'kind', label: 'Thay đổi' }, { key: 'object', label: 'Đối tượng' }, { key: 'vcenter', label: 'vCenter' }, { key: 'ip', label: 'IP' },
       { key: 'user', label: 'Người thực hiện' }, { key: 'message', label: 'Chi tiết' }],
     rows: d.items.map(c => ({ at: c.at ? uiDateTime(c.at, 'full') : 'snapshot', kind: c.kindLabel, object: c.object || (c.ci && c.ci.name) || 'không rõ', vcenter: c.vcenterKey || '', ip: c.ip || '',
-      user: c.user || (c.source === 'snapshot' ? 'không rõ (so sánh snapshot)' : 'hệ thống'), message: c.message || '' })),
+      user: c.user || (c.source === 'snapshot' ? 'không rõ (so sánh snapshot)' : 'hệ thống'), message: chgMsg(c) })),
     notes: [['Thay đổi', chgState.kind && (d.kinds.find(k => k.key === chgState.kind) || {}).label], ['Người thực hiện', chgState.user], ['Thời gian', incDaysText(chgState.days)],
       ['Tìm đối tượng', chgState.q], ['Mã CI', chgState.ci], d.truncated && ['Giới hạn', `Chỉ gồm ${fmtInt(d.items.length)} thay đổi mới nhất.`]] });
 }
@@ -690,9 +799,13 @@ async function chgExport(btn) {
 function chgBind(mount) {
   if (mount.dataset.bound) return;
   mount.dataset.bound = '1';
-  mount.addEventListener('change', (e) => {
+  mount.addEventListener('change', async (e) => {
     const f = e.target.closest('[data-chg-filter]');
-    if (f) { chgState[f.dataset.chgFilter] = f.value.trim(); chgSt.sel = ''; uiSetHashParams({ ...chgState, sel: '' }); renderChangesView(); }
+    if (!f) return;
+    const key = f.dataset.chgFilter;
+    chgState[key] = f.value.trim(); chgSt.sel = ''; uiSetHashParams({ ...chgState, sel: '' });
+    await renderChangesView();
+    if (document.activeElement === document.body) mount.querySelector(`[data-chg-filter="${key}"]`)?.focus();
   });
   mount.addEventListener('click', (e) => {
     const xl = e.target.closest('[data-chg-xlsx]');

@@ -14,6 +14,9 @@ function mwRowsHtml(items, canManage) {
   items.forEach(w => { const k = w.seriesId || w.id; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(w); });
   const del = (w, label) => `<button class="btn btn-ghost btn-sm" type="button" data-mw-del="${esc(w.id)}">${label}</button>`;
   const at = (w) => new Date(w.startsAt).getTime();
+  // single windows only; a rollout window is changed on its plan, one closed for over 31 days is history (the API refuses both)
+  const edit = (w) => !w.seriesId && !w.rollout && Date.parse(w.endsAt) > Date.now() - 31 * 864e5
+    ? `<button class="btn btn-ghost btn-sm" type="button" data-mw-edit="${esc(w.id)}">Sửa</button> ` : '';
   return [...groups.values()].map(list => {
     const occ = [...list].sort((a, b) => at(a) - at(b)), left = occ.filter(w => w.state !== 'done');
     return { occ, left, w: left[0] || occ[occ.length - 1] };
@@ -21,7 +24,7 @@ function mwRowsHtml(items, canManage) {
     const series = !!w.seriesId;
     const more = series ? `<details class="mw-series"><summary>${left.length ? `Còn ${uiNumber(left.length)} lần, đến ${esc(uiDateTime(left[left.length - 1].startsAt, 'date'))}` : `Đã xong ${uiNumber(occ.length)} lần`}</summary>
         <ul>${occ.map(o => `<li><span>${esc(mwSpan(o))}</span>${uiTag(MW_STATE[o.state])}${canManage ? del(o, 'Xoá') : ''}</li>`).join('')}</ul></details>` : '';
-    const action = !series ? del(w, 'Xoá')
+    const action = !series ? `${edit(w)}${del(w, 'Xoá')}`
       : occ.some(o => o.state === 'planned') ? `<button class="btn btn-ghost btn-sm" type="button" data-mw-series="${esc(w.id)}">Xoá các lần sắp tới</button>` : '';
     return `<tr><td><b>${esc(w.title)}</b>${w.note ? `<span class="muted-sub">${esc(w.note)}</span>` : ''}</td>
       <td>${esc(MW_SCOPE[w.scope])}${w.scopeName ? `<span class="muted-sub">${esc(w.scopeName)}</span>` : ''}</td>
@@ -38,11 +41,6 @@ function mwCalendarHtml(items) {
   const today = day0(Date.now()), lo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30), hi = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 31);
   const ws = items.map(w => ({ ...w, a: new Date(w.startsAt), b: new Date(w.endsAt) })).filter(w => w.a < hi && w.b > lo).sort((x, y) => x.a - y.a);
   if (!ws.length) return uiEmpty('Không có cửa sổ bảo trì nào trong 60 ngày quanh hôm nay.');
-  const now = new Date(), in30 = new Date(+today + 31 * DAY), soon = ws.filter(w => w.b > now && w.a < in30);
-  // windows not yet over that share hours on the same scope (or one of them covers everything); sorted by start: stop at the first that begins after i ends
-  const live = ws.filter(w => w.b > now), clash = new Set(), same = (x, y) => x.scope === 'all' || y.scope === 'all' || (x.scope === y.scope && x.scopeId === y.scopeId);
-  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length && live[j].a < live[i].b; j++) if (same(live[i], live[j])) { clash.add(live[i]); clash.add(live[j]); }
-  const sum = `${uiNumber(soon.length)} cửa sổ trong 30 ngày tới${soon.length ? `; gần nhất: ${soon[0].title} ${uiDateTime(soon[0].startsAt, 'short')}` : ''}.${clash.size ? ` ${uiNumber(clash.size)} cửa sổ chưa kết thúc trùng giờ trên cùng phạm vi.` : ''}`;
   const start = new Date(lo.getFullYear(), lo.getMonth(), lo.getDate() - ((lo.getDay() + 6) % 7));
   const weeks = [];
   for (let d = start; d < hi; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7)) {
@@ -55,8 +53,166 @@ function mwCalendarHtml(items) {
     });
     weeks.push(`<tr>${cells.join('')}</tr>`);
   }
-  return `<p class="muted-sub">Mỗi ô là một ngày; số là cửa sổ bảo trì chạm ngày đó (30 ngày trước → 30 ngày tới).</p><p>${esc(sum)}</p>
+  return `<p class="muted-sub">Mỗi ô là một ngày; số là cửa sổ bảo trì chạm ngày đó (30 ngày trước → 30 ngày tới).</p>
     <table class="data-table mc-cal"><thead><tr>${MW_DAYS.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead><tbody>${weeks.join('')}</tbody></table>`;
+}
+
+/* VN months ("12/2026") whose SLA a window that starts in the past rewrites: from its start to min(end, now). spans: [[startIso, endIso]]. */
+function mwSlaMonths(spans, now = Date.now()) {
+  const vn = (t) => new Date(t + 7 * 36e5).toISOString().slice(0, 7), out = new Set();
+  for (const [a, b] of spans) {
+    const from = Date.parse(a);
+    if (!(from < now)) continue;
+    for (let m = vn(from), last = vn(Math.max(from, Math.min(Date.parse(b), now) - 1)); m <= last;) {
+      out.add(m);
+      const [y, mm] = m.split('-').map(Number);
+      m = new Date(Date.UTC(y, mm, 1)).toISOString().slice(0, 7);
+    }
+  }
+  return [...out].sort().map(m => `${m.slice(5)}/${m.slice(0, 4)}`);
+}
+
+/* Page headline: what is muted now, what comes next, windows that overlap on the same scope. */
+function mwVerdict(items) {
+  const now = Date.now(), live = items.filter(w => Date.parse(w.endsAt) > now).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  const active = live.filter(w => w.state === 'active'), soon = live.filter(w => w.state === 'planned' && Date.parse(w.startsAt) < now + 30 * 864e5);
+  const same = (x, y) => x.scope === 'all' || y.scope === 'all' || (x.scope === y.scope && x.scopeId === y.scopeId), clash = new Set();
+  // sorted by start: stop at the first window that begins after i ends
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length && Date.parse(live[j].startsAt) < Date.parse(live[i].endsAt); j++) if (same(live[i], live[j])) { clash.add(live[i]); clash.add(live[j]); }
+  const all = active.some(w => w.scope === 'all');
+  const head = active.length ? `${uiNumber(active.length)} cửa sổ đang chạy: ${active[0].title}, đến ${uiDateTime(active[0].endsAt, 'short')}${all ? '; mọi cảnh báo đang bị giữ' : ''}`
+    : soon.length ? `Không có cửa sổ đang chạy; ${uiNumber(soon.length)} cửa sổ trong 30 ngày tới, gần nhất ${soon[0].title} lúc ${uiDateTime(soon[0].startsAt, 'short')}`
+      : 'Không có cửa sổ bảo trì đang chạy hay sắp tới trong 30 ngày';
+  return uiVerdict(all || clash.size ? 'warn' : 'info', 'Cửa sổ bảo trì', `${head}${clash.size ? `; ${uiNumber(clash.size)} cửa sổ trùng giờ trên cùng phạm vi` : ''}.`, [], 'Kết luận cửa sổ bảo trì');
+}
+
+/* CI search result → the text in the box (unique, shows the IP of a VM). */
+const mwCiLabel = (c) => [c.name, MW_CI_TYPE[c.type] || c.type, c.vcenterKey ? uiVcName(c.vcenterKey) : '', c.type === 'vm' ? c.ip || 'IP chưa rõ' : c.ip, `#${c.id}`].filter(Boolean).join(' · ');
+const MW_CI_TYPE = { vm: 'VM', hypervisor_host: 'Host', cluster: 'Cluster', datastore: 'Datastore', physical_server: 'Máy chủ', storage_array: 'Mảng storage', storage_volume: 'Volume', dc_asset: 'Thiết bị DC' };
+
+/* The form: a new window, or `w` (a single window) being edited. */
+function mwFormHtml(systems, w) {
+  const local = (offsetH) => uiLocalInput(new Date(Date.now() + offsetH * 3600e3).toISOString());
+  const scope = w ? w.scope : 'system';
+  return `<section class="panel" data-guard><div class="panel-title" role="heading" aria-level="2">${w ? `Sửa cửa sổ: ${esc(w.title)}` : 'Khai cửa sổ bảo trì'}</div>
+      <p class="panel-sub">Trong khung giờ này, cảnh báo của đối tượng trong phạm vi được giữ nguyên (không gửi mới, không báo “Đã hết”); sự cố vẫn ghi lại nhưng không tính vào SLA.</p>
+      <form class="mw-form" id="mwForm" novalidate>
+        <label class="field"><span>Tên</span><input id="mwTitle" maxlength="255" required placeholder="Vd: nâng firmware" value="${esc(w ? w.title : '')}"></label>
+        <label class="field"><span>Phạm vi</span><select id="mwScope">${Object.entries(MW_SCOPE).map(([k, t]) => uiOption(k, t, scope)).join('')}</select></label>
+        <label class="field${scope === 'system' ? '' : ' hidden'}" id="mwSysF"><span>Hệ thống</span><select id="mwSys" data-field="scopeId"${scope === 'system' ? ' required' : ''}>${systems.map(s => uiOption(String(s.id), `${s.code} — ${s.name}`, String(w && w.scope === 'system' ? w.scopeId : ''))).join('')}</select></label>
+        <label class="field${scope === 'ci' ? '' : ' hidden'}" id="mwCiF"><span>Đối tượng</span><input id="mwCi" list="mwCiList" autocomplete="off" placeholder="Gõ tên hoặc IP"${scope === 'ci' ? ' required' : ''}
+          value="${w && w.scope === 'ci' ? esc(`${w.scopeName || ''} · #${w.scopeId}`) : ''}"><datalist id="mwCiList"></datalist></label>
+        <label class="field"><span>Bắt đầu</span><input id="mwStart" data-datetime required value="${w ? esc(uiLocalInput(w.startsAt)) : local(1)}"></label>
+        <label class="field"><span>Kết thúc</span><input id="mwEnd" data-datetime required value="${w ? esc(uiLocalInput(w.endsAt)) : local(3)}"></label>
+        <label class="field${w ? ' hidden' : ''}"><span>Lặp lại</span><select id="mwRepeat">${Object.entries(MW_REPEAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+        <label class="field hidden" id="mwUntilF"><span>Đến ngày</span><input id="mwUntil" data-date></label>
+        <label class="field mw-note"><span>Ghi chú</span><input id="mwNote" maxlength="500" value="${esc(w ? w.note || '' : '')}"></label>
+        <button class="btn btn-primary btn-sm" type="submit">${w ? 'Lưu thay đổi' : 'Lưu'}</button>
+        ${w ? '<button class="btn btn-ghost btn-sm" type="button" data-mw-cancel>Huỷ sửa</button>' : ''}
+      </form><p class="src-result" id="mwMsg" role="status"></p></section>`;
+}
+
+function mwDrawForm(systems, w) {
+  const box = $('#mwFormBox');
+  box.innerHTML = mwFormHtml(systems, w);
+  uiDateUpgrade(box);
+  const scope = $('#mwScope'), form = $('#mwForm'), ci = $('#mwCi');
+  ciPickWire(ci, w && w.scope === 'ci' ? [{ id: w.scopeId, label: ci.value }] : [],
+    async (q) => (await api.sla.windowTargets({ query: { q } })).items.map(c => ({ id: c.id, label: mwCiLabel(c) })));
+  scope.onchange = () => {
+    $('#mwSysF').classList.toggle('hidden', scope.value !== 'system'); $('#mwCiF').classList.toggle('hidden', scope.value !== 'ci');
+    $('#mwSys').required = scope.value === 'system'; ci.required = scope.value === 'ci';
+    uiSetStatus($('#mwMsg'), '');
+  };
+  $('#mwRepeat').onchange = (e) => { $('#mwUntilF').classList.toggle('hidden', !e.target.value); $('#mwUntil').required = !!e.target.value; };
+  // a date box keeps its events to itself: mark the draft by hand, after the panel guard has looked at the hidden carrier
+  form.addEventListener('change', (e) => { if (e.target.matches('[data-date-on]')) queueMicrotask(() => uiPanelTouched(e.target)); });
+  uiDateAfter($('#mwStart'), $('#mwEnd'));
+  $('#mwEnd').setAttribute('data-min-msg', 'Kết thúc phải sau Bắt đầu: chọn giờ muộn hơn.');
+  const cancel = box.querySelector('[data-mw-cancel]');
+  if (cancel) cancel.onclick = () => mwDrawForm(systems);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const end = $('#mwEnd-txt');
+    end.setCustomValidity('');
+    if (!uiFormValid(form)) return;
+    if ($('#mwEnd').value <= $('#mwStart').value) { end.setCustomValidity('Kết thúc phải sau Bắt đầu: chọn giờ muộn hơn.'); end.focus(); end.reportValidity(); return; }
+    const body = { title: $('#mwTitle').value.trim(), scope: scope.value, note: $('#mwNote').value.trim(),
+      startsAt: uiIsoFromLocal($('#mwStart').value), endsAt: uiIsoFromLocal($('#mwEnd').value),
+      scopeId: scope.value === 'system' ? Number($('#mwSys').value) : scope.value === 'ci' ? Number(ci.dataset.id) : null };
+    const repeat = $('#mwRepeat').value, btn = form.querySelector('[type="submit"]'), all = body.scope === 'all';
+    if (repeat) Object.assign(body, { repeat, until: $('#mwUntil').value });
+    const months = mwSlaMonths([[body.startsAt, body.endsAt], ...(w ? [[w.startsAt, w.endsAt]] : [])]);
+    btn.disabled = true;
+    try {
+      if (repeat) {
+        const plan = await api.sla.createWindow({ body: { ...body, dryRun: true } });
+        const ok = await uiConfirm(`Tạo ${uiNumber(plan.count)} cửa sổ bảo trì "${body.title}".\nLần đầu: ${mwSpan(plan.occurrences[0])}\nLần cuối: ${mwSpan(plan.occurrences[plan.count - 1])}${all ? '\nPhạm vi Toàn bộ hạ tầng: mỗi lần sẽ tắt mọi cảnh báo trong khung giờ đó.' : ''}`,
+          { okLabel: `Tạo ${uiNumber(plan.count)} cửa sổ`, danger: all });
+        if (!ok) return;
+      } else if (all || months.length) {
+        const ok = await uiConfirm(`${w ? 'Lưu thay đổi của' : 'Tạo'} cửa sổ bảo trì "${body.title}" (${mwSpan(body)})?${all ? '\nPhạm vi Toàn bộ hạ tầng: mọi cảnh báo bị giữ trong khung giờ này.' : ''}${months.length ? `\nBắt đầu trong quá khứ: sẽ tính lại SLA tháng ${months.join(', ')}.` : ''}`,
+          { okLabel: w ? 'Lưu thay đổi' : 'Tạo cửa sổ', danger: true });
+        if (!ok) return;
+      }
+      const r = w ? await api.sla.updateWindow(w.id, { body }) : await api.sla.createWindow({ body });
+      uiToast(repeat ? `Đã tạo ${uiNumber(r.count)} cửa sổ bảo trì ${body.title}.` : `Đã ${w ? 'sửa' : 'lưu'} cửa sổ bảo trì ${body.title}.`);
+      mwDrawForm(systems);
+      await mwReload(systems);
+    } catch (err) { if (!uiFieldError(form, err)) uiSetStatus($('#mwMsg'), err.message, 'error'); }
+    finally { btn.disabled = false; }
+  };
+  refreshIcons();
+}
+
+/* Headline, calendar and table; the form (and a half-typed draft) stays. */
+async function mwReload(systems) {
+  const head = $('#mwHead'), lists = $('#mwLists');
+  if (!lists) return;
+  let d;
+  try { d = await api.sla.listWindows(); } catch (err) { lists.innerHTML = uiError(err.message); return; }
+  const rows = mwRowsHtml(d.items, d.canManage), byId = new Map(d.items.map(w => [String(w.id), w]));
+  head.innerHTML = mwVerdict(d.items);
+  lists.innerHTML = `${d.items.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lịch bảo trì</div>${mwCalendarHtml(d.items)}</section>` : ''}
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Cửa sổ bảo trì (60 ngày qua và sắp tới)</div>
+      ${rows ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Cửa sổ bảo trì"><table class="data-table">
+        <thead><tr><th>Tên</th><th>Phạm vi</th><th>Thời gian</th><th>Trạng thái</th><th>Người khai</th>${d.canManage ? '<th></th>' : ''}</tr></thead>
+        <tbody>${rows}</tbody></table></div>` : uiEmpty('Chưa có cửa sổ bảo trì nào.')}</section>`;
+  lists.querySelectorAll('[data-mw-edit]').forEach(b => {
+    b.onclick = async () => {
+      if (!(await uiMayLeave())) return;
+      mwDrawForm(systems, byId.get(b.dataset.mwEdit));
+      $('#mwTitle').focus();
+    };
+  });
+  lists.querySelectorAll('[data-mw-del]').forEach(b => {
+    b.onclick = async () => {
+      const w = byId.get(b.dataset.mwDel), months = mwSlaMonths([[w.startsAt, w.endsAt]]);
+      if (!(await uiConfirm(`Xoá cửa sổ bảo trì "${w.title}" (${mwSpan(w)})? Cảnh báo trong khung giờ đó sẽ được xử lý như bình thường ở vòng sau.${months.length ? ` SLA tháng ${months.join(', ')} được tính lại.` : ''}`, { okLabel: 'Xoá cửa sổ' }))) return;
+      b.disabled = true;
+      try {
+        await api.sla.deleteWindow(w.id);
+        // undo = create it again: only what creating gives back exactly (single, not started, not from a rollout plan)
+        const undo = !w.seriesId && !w.rollout && w.state === 'planned' ? async () => {
+          await api.sla.createWindow({ body: { title: w.title, scope: w.scope, scopeId: w.scopeId, startsAt: w.startsAt, endsAt: w.endsAt, note: w.note } });
+          await mwReload(systems);
+        } : undefined;
+        if ($('#mwForm [data-mw-cancel]') && !uiHasUnsaved()) mwDrawForm(systems);      // the window being edited may be the deleted one
+        await mwReload(systems);
+        uiToast(`Đã xoá cửa sổ bảo trì ${w.title}.`, { undo });
+      }
+      catch (err) { b.disabled = false; uiAlert(err.message); }
+    };
+  });
+  lists.querySelectorAll('[data-mw-series]').forEach(b => {
+    b.onclick = async () => {
+      if (!(await uiConfirm('Xoá mọi lần chưa bắt đầu của chuỗi này? Lần đang diễn ra và đã qua được giữ lại.', { okLabel: 'Xoá các lần sắp tới' }))) return;
+      b.disabled = true;
+      try { const r = await api.sla.deleteWindow(b.dataset.mwSeries, { query: { series: 1 } }); await mwReload(systems); uiToast(`Đã xoá ${uiNumber(r.count)} lần sắp tới.`); }
+      catch (err) { b.disabled = false; uiAlert(err.message); }
+    };
+  });
+  refreshIcons();
 }
 
 async function renderMaintenanceView() {
@@ -68,80 +224,9 @@ async function renderMaintenanceView() {
     d = await api.sla.listWindows();
     if (d.canManage) systems = (await api.owners.listSystems({ query: { limit: 500 } })).items;
   } catch (err) { mount.innerHTML = uiError(err.message); return; }
-  const rows = mwRowsHtml(d.items, d.canManage);
-  const local = (offsetH) => uiLocalInput(new Date(Date.now() + offsetH * 3600e3).toISOString());
-  mount.innerHTML = `${d.canManage ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Khai cửa sổ bảo trì</div>
-      <p class="panel-sub">Trong khung giờ này, cảnh báo của đối tượng trong phạm vi được giữ nguyên (không gửi mới, không báo “Đã hết”); sự cố vẫn ghi lại nhưng không tính vào SLA.</p>
-      <form class="mw-form" id="mwForm" novalidate>
-        <label class="field"><span>Tên</span><input id="mwTitle" maxlength="255" required placeholder="Vd: nâng firmware"></label>
-        <label class="field"><span>Phạm vi</span><select id="mwScope">${Object.entries(MW_SCOPE).map(([k, t]) => `<option value="${k}"${k === 'system' ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
-        <label class="field" id="mwSysF"><span>Hệ thống</span><select id="mwSys" required>${systems.map(s => `<option value="${esc(s.id)}">${esc(s.code)} — ${esc(s.name)}</option>`).join('')}</select></label>
-        <label class="field hidden" id="mwCiF"><span>Mã CI</span><input id="mwCi" type="number" min="1" placeholder="số ở địa chỉ thẻ đối tượng"></label>
-        <label class="field"><span>Bắt đầu</span><input id="mwStart" data-datetime required value="${local(1)}"></label>
-        <label class="field"><span>Kết thúc</span><input id="mwEnd" data-datetime required value="${local(3)}"></label>
-        <label class="field"><span>Lặp lại</span><select id="mwRepeat">${Object.entries(MW_REPEAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
-        <label class="field hidden" id="mwUntilF"><span>Đến ngày</span><input id="mwUntil" data-date></label>
-        <label class="field mw-note"><span>Ghi chú</span><input id="mwNote" maxlength="500"></label>
-        <button class="btn btn-primary btn-sm" type="submit">Lưu</button>
-      </form><p class="src-result" id="mwMsg" role="status"></p></section>` : ''}
-    ${d.items.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lịch bảo trì</div>${mwCalendarHtml(d.items)}</section>` : ''}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Cửa sổ bảo trì (60 ngày qua và sắp tới)</div>
-      ${rows ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Cửa sổ bảo trì"><table class="data-table">
-        <thead><tr><th>Tên</th><th>Phạm vi</th><th>Thời gian</th><th>Trạng thái</th><th>Người khai</th>${d.canManage ? '<th></th>' : ''}</tr></thead>
-        <tbody>${rows}</tbody></table></div>` : uiEmpty('Chưa có cửa sổ bảo trì nào.')}</section>`;
-  const scope = $('#mwScope');
-  if (scope) {
-    scope.onchange = () => {
-      $('#mwSysF').classList.toggle('hidden', scope.value !== 'system'); $('#mwCiF').classList.toggle('hidden', scope.value !== 'ci');
-      $('#mwSys').required = scope.value === 'system'; $('#mwCi').required = scope.value === 'ci';
-    };
-    $('#mwRepeat').onchange = (e) => {
-      $('#mwUntilF').classList.toggle('hidden', !e.target.value); $('#mwUntil').required = !!e.target.value;
-    };
-    uiDateAfter($('#mwStart'), $('#mwEnd'));
-    $('#mwEnd').setAttribute('data-min-msg', 'Kết thúc phải sau Bắt đầu: chọn giờ muộn hơn.');
-    $('#mwForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const form = e.target, end = $('#mwEnd-txt');
-      if (!uiFormValid(form)) return;
-      if ($('#mwEnd').value <= $('#mwStart').value) { end.setCustomValidity('Kết thúc phải sau Bắt đầu: chọn giờ muộn hơn.'); end.focus(); end.reportValidity(); return; }
-      const body = { title: $('#mwTitle').value.trim(), scope: scope.value, note: $('#mwNote').value.trim(),
-        startsAt: uiIsoFromLocal($('#mwStart').value), endsAt: uiIsoFromLocal($('#mwEnd').value),
-        scopeId: scope.value === 'system' ? Number($('#mwSys').value) : scope.value === 'ci' ? Number($('#mwCi').value) : null };
-      const repeat = $('#mwRepeat').value, btn = form.querySelector('[type="submit"]');
-      if (repeat) Object.assign(body, { repeat, until: $('#mwUntil').value });
-      btn.disabled = true;
-      try {
-        if (repeat) {
-          const plan = await api.sla.createWindow({ body: { ...body, dryRun: true } }), all = body.scope === 'all';
-          const ok = await uiConfirm(`Tạo ${uiNumber(plan.count)} cửa sổ bảo trì "${body.title}".\nLần đầu: ${mwSpan(plan.occurrences[0])}\nLần cuối: ${mwSpan(plan.occurrences[plan.count - 1])}${all ? '\nPhạm vi Toàn bộ hạ tầng: mỗi lần sẽ tắt mọi cảnh báo trong khung giờ đó.' : ''}`,
-            { okLabel: `Tạo ${uiNumber(plan.count)} cửa sổ`, danger: all });
-          if (!ok) return;
-        }
-        const r = await api.sla.createWindow({ body });
-        uiToast(repeat ? `Đã tạo ${uiNumber(r.count)} cửa sổ bảo trì ${body.title}.` : `Đã lưu cửa sổ bảo trì ${body.title}.`);
-        renderMaintenanceView();
-      } catch (err) { if (!uiFieldError(form, err)) uiSetStatus($('#mwMsg'), err.message, 'error'); }
-      finally { btn.disabled = false; }
-    };
-  }
-  mount.querySelectorAll('[data-mw-del]').forEach(b => {
-    b.onclick = async () => {
-      if (!(await uiConfirm('Xoá cửa sổ bảo trì này? Cảnh báo trong khung giờ đó sẽ được xử lý như bình thường ở vòng sau.', { okLabel: 'Xoá cửa sổ' }))) return;
-      b.disabled = true;
-      try { await api.sla.deleteWindow(b.dataset.mwDel); renderMaintenanceView(); }
-      catch (err) { b.disabled = false; uiAlert(err.message); }
-    };
-  });
-  mount.querySelectorAll('[data-mw-series]').forEach(b => {
-    b.onclick = async () => {
-      if (!(await uiConfirm('Xoá mọi lần chưa bắt đầu của chuỗi này? Lần đang diễn ra và đã qua được giữ lại.', { okLabel: 'Xoá các lần sắp tới' }))) return;
-      b.disabled = true;
-      try { const r = await api.sla.deleteWindow(b.dataset.mwSeries, { query: { series: 1 } }); uiToast(`Đã xoá ${uiNumber(r.count)} lần sắp tới.`); renderMaintenanceView(); }
-      catch (err) { b.disabled = false; uiAlert(err.message); }
-    };
-  });
-  refreshIcons();
+  mount.innerHTML = '<div id="mwHead"></div><div id="mwFormBox"></div><div id="mwLists"></div>';
+  if (d.canManage) mwDrawForm(systems);
+  await mwReload(systems);
 }
 
 const slaState = { month: '' };
@@ -158,13 +243,13 @@ async function renderSlaView() {
   const months = Array.from({ length: 12 }, (_, i) => { const t = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)); return t.toISOString().slice(0, 7); });
   const loose = d.summary.outside, breach = d.summary.breach;
   const verdict = uiVerdict(!d.summary.systems ? 'info' : breach ? 'bad' : 'ok', `tháng ${d.month}`,
-    !d.summary.systems ? 'Chưa có hệ thống nào để tính SLA.' : breach ? `${uiNumber(breach)} / ${uiNumber(d.summary.systems)} hệ thống dưới mục tiêu khả dụng.` : `Cả ${uiNumber(d.summary.systems)} hệ thống đạt mục tiêu khả dụng.`,
-    loose ? [`${uiNumber(loose)} sự cố VƯỢT NGƯỠNG đang mở không thuộc hệ thống nào, nên không tính vào SLA.`] : [], 'Kết luận SLA',
+    `${!d.summary.systems ? 'Chưa có hệ thống nào để tính SLA' : breach ? `${uiNumber(breach)} / ${uiNumber(d.summary.systems)} hệ thống dưới mục tiêu khả dụng` : `Cả ${uiNumber(d.summary.systems)} hệ thống đạt mục tiêu khả dụng`}${loose ? `; ${uiNumber(loose)} sự cố VƯỢT NGƯỠNG đang mở nằm ngoài mọi hệ thống, không tính vào SLA` : ''}.`,
+    [], 'Kết luận SLA',
     loose ? '<a class="inline-link" href="#/incidents?level=crit">Xem mọi sự cố VƯỢT NGƯỠNG đang mở</a>' : '');
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${verdict}
     ${uiKpiStrip([{ label: 'Hệ thống', value: uiNumber(d.summary.systems), sub: `tháng ${d.month}` },
       { label: 'Dưới mục tiêu', value: uiNumber(d.summary.breach), sub: 'độ khả dụng < mục tiêu', status: d.summary.breach ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined }])}
-    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">SLA hệ thống — tháng ${esc(d.month)} ${uiInfo(`Gián đoạn = sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới, trừ cửa sổ bảo trì. Sự cố mức thấp hơn không trừ, nên một hệ thống có thể còn 100 % dù có sự cố khác. Mục tiêu theo mức quan trọng: ${Object.entries(d.targets).map(([k, v]) => `mức ${k} ${uiNumber(v)} %`).join(' · ')}.`, 'Cách tính SLA')}</div></div>
+    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">SLA hệ thống — tháng ${esc(d.month)} ${uiInfo(`Gián đoạn = sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới, trừ cửa sổ bảo trì. Sự cố mức thấp hơn không trừ, nên một hệ thống có thể còn 100 % dù có sự cố khác. Mục tiêu theo mức quan trọng: ${Object.entries(d.targets).map(([k, v]) => `mức ${k} ${uiNumber(v, 2)}\u00a0%`).join(' · ')}.`, 'Cách tính SLA')}</div></div>
       <div class="panel-toolbar"><select id="slaMonth" aria-label="Tháng">${months.map(m => `<option value="${m}"${m === (slaState.month || months[0]) ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select>
         ${uiXlsxButton('data-sla-xlsx', d.items.length)}</div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="SLA hệ thống"><table class="data-table">

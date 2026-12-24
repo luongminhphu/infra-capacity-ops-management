@@ -28,6 +28,20 @@ def create_window(data: Dict[str, Any] = Body(...), user: User = Depends(require
     return {"id": sla.save_window(db, user, data).id}
 
 
+@router.get("/maintenance/targets", summary="Tìm đối tượng cho cửa sổ bảo trì theo tên hoặc IP")
+def window_targets(q: str = Query(min_length=2, max_length=80), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from .. import vm_ip
+    from ..cmdb import query
+    items = query.list_cis(db, user, None, q, "active", 30, exclude_types=("backup_client", "opex_item"))["items"]
+    vm_ip.attach(db, [r for r in items if r["type"] == "vm"], vm_key="name")
+    return {"items": [{k: r.get(k) for k in ("id", "type", "name", "vcenterKey", "ip")} for r in items]}
+
+
+@router.put("/maintenance/{wid}", summary="Sửa một cửa sổ bảo trì lẻ")
+def update_window(wid: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+    return {"id": sla.update_window(db, user, wid, data).id}
+
+
 @router.delete("/maintenance/{wid}", summary="Xoá cửa sổ bảo trì")
 def delete_window(wid: int, series: bool = False, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     if series:
