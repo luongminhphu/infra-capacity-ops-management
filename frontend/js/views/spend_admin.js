@@ -37,7 +37,7 @@ async function spRenderVatRates(admin) {
     $('#spVatAdd').onclick = () => { rates = [...read(), { fromDate: '', vatPct: 10, basis: '' }]; draw(); };
     mount.querySelectorAll('[data-vat-del]').forEach(b => { b.onclick = () => { rates = read().filter((_, i) => i !== Number(b.dataset.vatDel)); draw(); }; });
     $('#spVatSave').onclick = async () => {
-      try { rates = (await api.spend.putVatRates({ body: { rates: read() } })).rates; draw(); spSettingsStatus('Đã lưu lịch thuế suất.', true); }
+      try { rates = (await api.spend.putVatRates({ body: { rates: read() } })).rates; draw(); spNote('Đã lưu lịch thuế suất.', true, '#spVatSave'); }
       catch (err) { spSettingsStatus(err.message); }
     };
   };
@@ -54,12 +54,18 @@ async function spRenderSettings() {
       <td><input type="text" data-k="name" value="${esc(c.name)}" maxlength="128" ${dis} aria-label="Tên loại"></td>
       <td><select data-k="grp" ${dis} aria-label="Nhóm">${Object.entries(SP_GROUPS).map(([k, t]) => uiOption(k, t, c.grp)).join('')}</select></td>
       <td><input type="number" data-k="renewalPct" min="0" max="100" step="0.01" value="${esc(c.renewalPct ?? '')}" ${dis} placeholder="—" aria-label="% gia hạn"></td>
-      <td><input type="checkbox" data-k="active" ${c.active ? 'checked' : ''} ${dis} aria-label="Đang dùng"></td></tr>`).join('');
+      <td><label class="switch"><input type="checkbox" role="switch" data-k="active" ${c.active ? 'checked' : ''} ${dis} aria-label="Đang dùng ${esc(c.name)}"><span class="slider"></span></label></td></tr>`).join('');
+  const groups = SP_SET_GROUPS.filter(([key]) => admin || key === 'fiscal');
+  const was = [...mount.querySelectorAll('details.set-group[open]')].map(d => d.id);
+  const open = (key) => (was.includes(`spg-${key}`) || window.spOpenGroup === key || (!was.length && key === 'fiscal') ? ' open' : '');
+  const head = (key) => `<details class="set-group" id="spg-${key}"${open(key)}><summary>${SP_SET_GROUPS.find(g => g[0] === key)[1]}</summary>`;
   const ccs = m.costCenters.map(c => `<li><b>${esc(c.code)}</b> — ${esc(c.name)}${c.active ? '' : ' ' + uiPill('na', 'Không dùng')}</li>`).join('') || '<li class="muted-sub">Chưa có cost center.</li>';
   mount.innerHTML = `
     ${admin ? '' : '<p class="panel-sub">Chỉ quản trị viên được sửa cài đặt này.</p>'}
+    ${groups.length > 1 ? `<nav class="set-toc" aria-label="Mục lục cài đặt chi phí">${groups.map(([key, t]) => `<button class="btn btn-ghost btn-sm" type="button" data-sp-goto="${key}">${t}</button>`).join('')}</nav>` : ''}
+    ${head('fiscal')}
     <div class="sp-settings-grid">
-      <div>
+      <div data-guard>
         <h3 class="sp-h">Năm tài chính &amp; mốc nhắc</h3>
         <div class="settings-form form-grid-aligned sp-form-2">
           <label class="field"><span>Tháng bắt đầu năm tài chính</span><select id="spSetMonth" ${dis}>${months}</select><span class="field-help"></span></label>
@@ -72,7 +78,7 @@ async function spRenderSettings() {
           <label class="field"><span>Giữ version hợp đồng cũ (ngày)</span><input type="number" id="spSetPurge" min="1" max="365" value="${esc(s.purgeDays)}" ${dis} aria-describedby="spSetPurgeH"><span class="field-help" id="spSetPurgeH">Sau đó chỉ giữ bản Final và bản ký.</span></label>
         </div>
         <p class="panel-sub">Năm tài chính đặt tên theo năm bắt đầu (tháng 4: 04/2026–03/2027 = FY 2026). Đổi tháng bắt đầu không làm thay đổi năm tài chính của các khoản đã lưu.</p>
-        ${admin ? '<div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="spSetSave" data-validate>Lưu cài đặt</button><span class="criteria-status" id="spSetStatus"></span></div>' : ''}
+        ${admin ? '<div class="sp-inline set-save"><span class="src-spacer"></span><button class="btn btn-primary btn-sm" type="button" id="spSetSave" data-validate>Lưu cài đặt</button></div>' : ''}
       </div>
       <div>
         <h3 class="sp-h">Trung tâm chi phí</h3>
@@ -93,8 +99,15 @@ async function spRenderSettings() {
       <p class="panel-sub">Thuế suất áp dụng từ ngày nào, theo căn cứ nào. Chỉ dùng để gợi ý khi tách kỳ VAT của khoản Opex; số trên báo giá vẫn sửa được từng kỳ.</p>
       <div id="spVatMount">${uiLoading('Đang tải lịch thuế suất…')}</div>
     </div>
-    ${admin ? `<div id="spAdminMount">${uiLoading('Đang tải cấu hình kênh nhắc…')}</div>` : ''}
-    <p class="criteria-status" id="spSettingsMsg"></p>`;
+    ${admin ? '<div id="spRolesMount"></div>' : ''}
+    </details>
+    ${admin ? `${head('channels')}<div id="spChanMount">${uiLoading('Đang tải cấu hình kênh nhắc…')}</div></details>
+    ${head('log')}<div id="spLogMount"></div></details>
+    ${head('docs')}<div id="ppAdminMount"></div><div id="payDefaultsMount"></div></details>` : ''}
+    <p class="criteria-status" id="spSettingsMsg" role="status"></p>`;
+  // one message line, moved beside whichever button was pressed (the payment / proposal blocks use it too)
+  mount.addEventListener('click', spPlaceMsg, true);
+  mount.querySelectorAll('[data-sp-goto]').forEach(b => { b.onclick = () => spOpenSetGroup(b.dataset.spGoto); });
   spRenderVatRates(admin);
   spOnce('#spSetSave', async () => {
     const days = $('#spSetDays').value.split(/[,;\s]+/).filter(Boolean).map(Number);
@@ -103,7 +116,7 @@ async function spRenderSettings() {
         reminderDays: days, reminderHour: Number($('#spSetHour').value), appBaseUrl: $('#spSetUrl').value.trim(),
         proposalDepartment: $('#spSetDept').value.trim(), proposalRequiredFrom: Number($('#spSetPropFrom').value || 0),
         quoteRequiredFrom: Number($('#spSetQuoteFrom').value || 0), purgeDays: Number($('#spSetPurge').value) } });
-      await spLoadMeta(true); spRenderSettings(); spSettingsStatus('Đã lưu cài đặt.', true);
+      await spLoadMeta(true); await spRenderSettings(); spNote('Đã lưu cài đặt.', true, '#spSetSave');
     } catch (err) { spSettingsStatus(err.message); }
   });
   spOnce('#spCcAdd', async () => {
@@ -134,9 +147,31 @@ async function spRenderSettings() {
   if (admin) spRenderAdmin();
 }
 
+const SP_SET_GROUPS = [['fiscal', 'Chi phí & năm tài chính'], ['channels', 'Kênh gửi & SMTP'], ['log', 'Nhắc hạn'], ['docs', 'Tờ trình & thanh toán']];
+
+/* The line may have gone with a redrawn block: make it again, then move it next to the button. */
+function spBeside(button) {
+  let msg = $('#spSettingsMsg');
+  if (!msg) { msg = document.createElement('p'); msg.id = 'spSettingsMsg'; msg.className = 'criteria-status'; msg.setAttribute('role', 'status'); $('#spendSettingsMount').appendChild(msg); }
+  const host = button?.closest('#ppAdminMount, #payDefaultsMount'), row = button?.closest('.sim-actions, .set-save, .sp-add-row');
+  if (host) { if (host.nextElementSibling !== msg) { msg.textContent = ''; host.after(msg); } }      // those blocks redraw themselves: the line stays outside
+  else if (row && msg.parentElement !== row) { msg.textContent = ''; row.appendChild(msg); }
+}
+function spPlaceMsg(e) { const b = e.target.closest('button'); if (b) spBeside(b); }
+/* Result of a save, beside its button also after the block was drawn again. */
+function spNote(text, ok, sel) { spBeside($(sel)); spSettingsStatus(text, ok); }
+
+function spOpenSetGroup(key) {
+  const d = $(`#spg-${key}`);
+  if (!d) return;
+  d.open = true;
+  d.scrollIntoView({ block: 'start' });
+  d.querySelector('summary').focus({ preventScroll: true });
+}
+
 /* ---------- Admin: SMTP, channels, reminder log, roles ---------- */
 async function spRenderAdmin() {
-  const mount = $('#spAdminMount');
+  const mount = $('#spChanMount'), logMount = $('#spLogMount'), rolesMount = $('#spRolesMount');
   let smtp, channels, log, users;
   try {
     [smtp, channels, log, users] = await Promise.all([api.spendAdmin.getSmtp(), api.spendAdmin.listChannels(),
@@ -165,8 +200,15 @@ async function spRenderAdmin() {
       ${u.roleSource === 'entra' ? '<span class="muted-sub">Từ app role Entra</span>' : ''}</td></tr>`;
   }).join('');
   mount.innerHTML = `
-    <div class="sp-settings-grid">
-      <div>
+        <h3 class="sp-h">Kênh nhắc hạn <span class="badge-admin">Admin</span></h3>
+        <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Kênh</th><th>Gửi tới</th><th>Thử gần nhất</th><th>Bật</th><th></th></tr></thead>
+          <tbody>${chRows || uiEmptyRow(5, 'Chưa có kênh — thêm email, Discord, Teams, Slack hoặc Telegram để bắt đầu nhắc hạn.')}</tbody></table></div>
+        <div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" data-ch-add="email"><i data-lucide="plus"></i>Email</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="discord"><i data-lucide="plus"></i>Discord</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="teams"><i data-lucide="plus"></i>Teams</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="slack"><i data-lucide="plus"></i>Slack</button>
+          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="telegram"><i data-lucide="plus"></i>Telegram</button></div>
+        <div data-guard>
         <h3 class="sp-h">Máy chủ SMTP <span class="badge-admin">Admin</span></h3>
         ${smtp.secretsKeyConfigured ? '' : '<div class="insight-box src-warning"><strong>Chưa đặt SECRETS_KEY.</strong> Mật khẩu SMTP / webhook đang mã hoá bằng khoá suy ra từ JWT_SECRET.</div>'}
         <div class="settings-form form-grid-aligned sp-form-2">
@@ -177,46 +219,37 @@ async function spRenderAdmin() {
           <label class="field"><span>Tài khoản</span><input type="text" id="spSmtpUser" value="${esc(smtp.username)}" autocomplete="off"></label>
           <label class="field"><span>Mật khẩu</span><input type="password" id="spSmtpPw" autocomplete="new-password" placeholder="${smtp.hasPassword ? (smtp.passwordReadable === false ? 'Không giải mã được — nhập lại' : 'Đã lưu — để trống để giữ') : ''}"></label>
         </div>
-        <div class="sim-actions"><button class="btn btn-primary btn-sm" type="button" id="spSmtpSave" data-validate>Lưu SMTP</button></div>
-        <h3 class="sp-h">Vai trò người dùng</h3>
-        <p class="panel-sub">Xem: đọc dữ liệu. Biên tập: tạo / sửa / gia hạn / ngừng. Duyệt: thêm xác nhận khoản dự kiến, kích hoạt lại. Tài khoản Entra lấy vai trò từ app role ICO.Spend.Viewer / Editor / Approver.</p>
-        ${currentUser && currentUser.isAdmin ? '<p class="panel-sub">Quản lý cùng tài khoản và passkey ở <a href="#/settings/users" data-nav-link="set-users">Cài đặt → Người dùng &amp; quyền</a>.</p>'
-          : `<div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Người dùng</th><th>Nguồn</th><th>Vai trò Chi phí</th></tr></thead><tbody>${userRows}</tbody></table></div>`}
-      </div>
-      <div>
-        <h3 class="sp-h">Kênh nhắc hạn <span class="badge-admin">Admin</span></h3>
-        <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Kênh</th><th>Gửi tới</th><th>Thử gần nhất</th><th>Bật</th><th></th></tr></thead>
-          <tbody>${chRows || uiEmptyRow(5, 'Chưa có kênh — thêm email, Discord, Teams, Slack hoặc Telegram để bắt đầu nhắc hạn.')}</tbody></table></div>
-        <div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" data-ch-add="email"><i data-lucide="plus"></i>Email</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="discord"><i data-lucide="plus"></i>Discord</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="teams"><i data-lucide="plus"></i>Teams</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="slack"><i data-lucide="plus"></i>Slack</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-ch-add="telegram"><i data-lucide="plus"></i>Telegram</button></div>
+        <div class="sp-inline set-save"><span class="src-spacer"></span><button class="btn btn-primary btn-sm" type="button" id="spSmtpSave" data-validate>Lưu SMTP</button></div>
+        </div>`;
+  logMount.innerHTML = `
         <h3 class="sp-h">Nhật ký nhắc hạn</h3>
         <p class="panel-sub">Lần chạy gần nhất: ${st.at ? esc(spTime(st.at)) : 'chưa chạy'}
           ${st.at ? ` · gửi ${esc(st.sent)} · lỗi ${esc(st.failed)} · bỏ qua ${esc(st.skipped)}` : ''} · volume file: ${esc(free)}</p>
         <div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" id="spRunNow">Chạy nhắc hạn ngay</button></div>
         <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Thời gian</th><th>Khoản</th><th>Mốc</th><th>Kênh</th><th>Kết quả</th><th></th></tr></thead>
-          <tbody>${logRows || uiEmptyRow(6, 'Chưa có lượt nhắc nào.')}</tbody></table></div>
-      </div>
-    </div>
-    <div id="ppAdminMount"></div>
-    <div id="payDefaultsMount"></div>`;
-  if (typeof payRenderDefaults === 'function') payRenderDefaults($('#payDefaultsMount'));
-  if (typeof ppRenderAdmin === 'function') ppRenderAdmin($('#ppAdminMount'));
+          <tbody>${logRows || uiEmptyRow(6, 'Chưa có lượt nhắc nào.')}</tbody></table></div>`;
+  rolesMount.innerHTML = `
+        <h3 class="sp-h">Vai trò người dùng</h3>
+        <p class="panel-sub">Xem: đọc dữ liệu. Biên tập: tạo / sửa / gia hạn / ngừng. Duyệt: thêm xác nhận khoản dự kiến, kích hoạt lại. Tài khoản Entra lấy vai trò từ app role ICO.Spend.Viewer / Editor / Approver.</p>
+        ${currentUser && currentUser.isAdmin ? '<p class="panel-sub">Quản lý cùng tài khoản và passkey ở <a href="#/settings/users" data-nav-link="set-users">Cài đặt → Người dùng &amp; quyền</a>.</p>'
+          : `<div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Người dùng</th><th>Nguồn</th><th>Vai trò Chi phí</th></tr></thead><tbody>${userRows}</tbody></table></div>`}`;
+  const fresh = !$('#payDefaultsMount').childElementCount;
+  if (fresh && typeof payRenderDefaults === 'function') payRenderDefaults($('#payDefaultsMount'));
+  if (fresh && typeof ppRenderAdmin === 'function') ppRenderAdmin($('#ppAdminMount'));
   refreshIcons();
+  if (window.spOpenGroup) { spOpenSetGroup(window.spOpenGroup); window.spOpenGroup = null; }
   spOnce('#spSmtpSave', async () => {
     try {
       await api.spendAdmin.putSmtp({ body: { host: $('#spSmtpHost').value, port: Number($('#spSmtpPort').value),
         security: $('#spSmtpSec').value, fromAddr: $('#spSmtpFrom').value, username: $('#spSmtpUser').value, password: $('#spSmtpPw').value } });
-      spSettingsStatus('Đã lưu cấu hình SMTP.', true); spRenderAdmin();
+      await spRenderAdmin(); spNote('Đã lưu cấu hình SMTP.', true, '#spSmtpSave');
     } catch (err) { spSettingsStatus(err.message); }
   });
   spOnce('#spRunNow', async () => {
-    try { const r = await api.spendAdmin.runReminders(); spSettingsStatus(`Đã chạy: gửi ${r.sent}, lỗi ${r.failed}, bỏ qua ${r.skipped}.`, !r.failed); spRenderAdmin(); }
+    try { const r = await api.spendAdmin.runReminders(); await spRenderAdmin(); spNote(`Đã chạy: gửi ${r.sent}, lỗi ${r.failed}, bỏ qua ${r.skipped}.`, !r.failed, '#spRunNow'); }
     catch (err) { spSettingsStatus(err.message); }
   });
-  mount.onclick = async (e) => {
+  mount.onclick = logMount.onclick = async (e) => {
     const t = (sel) => e.target.closest(sel);
     let b;
     try {
@@ -225,28 +258,28 @@ async function spRenderAdmin() {
       if ((b = t('[data-ch-test]'))) {
         b.disabled = true;
         const r = await api.spendAdmin.testChannel(b.dataset.chTest);
-        spSettingsStatus(r.message, r.ok); return spRenderAdmin();
+        await spRenderAdmin(); return uiToast(r.message);
       }
       if ((b = t('[data-ch-del]')) && await uiConfirm('Xoá kênh nhắc này? Nhật ký gửi của kênh cũng bị xoá.', { okLabel: 'Xoá kênh' })) {
         await api.spendAdmin.deleteChannel(b.dataset.chDel); return spRenderAdmin();
       }
       if ((b = t('[data-log-retry]'))) {
         await api.spendAdmin.retryReminder(b.dataset.logRetry);
-        spSettingsStatus('Đã đánh dấu gửi lại — sẽ gửi ở lần chạy kế tiếp (hoặc bấm “Chạy nhắc hạn ngay”).', true); return spRenderAdmin();
+        await spRenderAdmin(); return spNote('Đã đánh dấu gửi lại — sẽ gửi ở lần chạy kế tiếp (hoặc bấm “Chạy nhắc hạn ngay”).', true, '#spRunNow');
       }
     } catch (err) { spSettingsStatus(err.message); }
   };
-  mount.onchange = async (e) => {
+  mount.onchange = rolesMount.onchange = async (e) => {
     const tg = e.target.closest('[data-ch-toggle]'), ur = e.target.closest('[data-user-role]');
     try {
       if (tg) {
         const c = channels.find(x => String(x.id) === tg.dataset.chToggle);
         await api.spendAdmin.updateChannel(c.id, { body: { name: c.name, enabled: tg.checked, recipients: c.recipients, includeOwner: c.includeOwner } });
-        spSettingsStatus(tg.checked ? 'Đã bật kênh.' : 'Đã tắt kênh.', true);
+        uiToast(`Đã ${tg.checked ? 'bật' : 'tắt'} kênh ${c.name}`);
       }
       if (ur) {
         await api.spendAdmin.setUserRole(ur.dataset.userRole, { body: { role: ur.value } });
-        spSettingsStatus('Đã đổi vai trò — có hiệu lực ở lần tải trang kế tiếp của người dùng đó.', true);
+        uiToast('Đã đổi vai trò — có hiệu lực ở lần tải trang kế tiếp của người dùng đó');
       }
     } catch (err) { spSettingsStatus(err.message); spRenderAdmin(); }
   };
@@ -290,7 +323,7 @@ function spOpenChannel(kind, c) {
     p.opsAlerts = $('#spChOps').checked; p.opsMinLevel = $('#spChMin').value;
     try {
       await (c ? api.spendAdmin.updateChannel(c.id, { body: p }) : api.spendAdmin.createChannel({ body: p }));
-      $('#spDialog').close(); spRenderAdmin();
+      $('#spDialog').close(); spRenderAdmin(); uiToast(`Đã lưu kênh ${p.name}`);
     } catch (err) { spMsg(err.message); }
   });
 }

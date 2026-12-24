@@ -1310,7 +1310,7 @@
               <label class="finding-filter-item"><input type="checkbox" id="rptArchive"><span>Lưu vào <a href="#/docs/archive">Kho báo cáo</a></span></label>
               <p class="side-hint">Mỗi PDF xuất ra được lưu một bản (mỗi người tối đa 100 bản, 400 ngày). Báo cáo chi phí chỉ người có vai trò Chi phí xem được.</p>
             </section>
-            <p class="side-hint">Logo trang bìa: <button class="btn btn-ghost btn-sm" type="button" data-nav-link="set-brand">Cài đặt → Thương hiệu</button>. Tổng kết bằng AI: Cài đặt → AI &amp; MCP.</p>
+            <p class="side-hint">Logo trang bìa: <a href="#/settings/brand" data-nav-link="set-brand">Cài đặt → Thương hiệu</a>. Tổng kết bằng AI: <a href="#/settings/ai" data-nav-link="set-ai">Cài đặt → AI &amp; MCP</a>.</p>
 
           </aside>
         </div>
@@ -1357,10 +1357,10 @@
                 <input type="text" inputmode="decimal" id="ramOvercommitInput" aria-describedby="thresholdStatus" value="1.0">
               </div>
             </div>
-            <div class="sim-actions">
-              <button class="btn btn-primary btn-sm" id="btnSaveThresholds" type="button">Lưu ngưỡng</button>
+            <div class="sp-inline set-save">
+              <span class="src-spacer"></span><span class="criteria-status" id="thresholdStatus"></span>
               <button class="btn btn-ghost btn-sm" id="btnResetThresholds" type="button">Hoàn về ngưỡng đã lưu</button>
-              <span class="criteria-status" id="thresholdStatus"></span>
+              <button class="btn btn-primary btn-sm" id="btnSaveThresholds" type="button">Lưu ngưỡng</button>
             </div>
           </section>
 
@@ -1632,14 +1632,14 @@
               <div class="form-grid-aligned mcp-config-grid">
                 <label class="field"><span>Hạn token tối đa (ngày)</span><input type="number" id="mcpCfgDays" min="1" max="365" inputmode="numeric"><span class="field-help" data-mcp-def="tokenMaxDays"></span></label>
                 <label class="field"><span>Giới hạn yêu cầu / phút</span><input type="number" id="mcpCfgRate" min="10" max="1000" inputmode="numeric"><span class="field-help" data-mcp-def="ratePerMinute"></span></label>
-                <label class="field"><span>Origin trình duyệt được phép</span><input type="text" id="mcpCfgOrigins" maxlength="255" placeholder="Trống = chỉ client ngoài trình duyệt"><span class="field-help" data-mcp-def="allowedOrigins"></span></label>
+                <label class="field"><span>Trang web được gọi (Origin)</span><input type="text" id="mcpCfgOrigins" maxlength="255" placeholder="Trống = chỉ client ngoài trình duyệt"><span class="field-help" data-mcp-def="allowedOrigins"></span></label>
               </div>
-              <div class="sp-inline mcp-config-actions">
-                <span class="mcp-state" id="mcpCfgSource"></span><span class="src-spacer"></span>
+              <p class="side-hint">ConfigMap là file cấu hình lúc triển khai (ico-config). Giá trị lưu ở đây thắng ConfigMap. Origin là địa chỉ gốc của trang web, vd https://chat.congty.vn.</p>
+              <span class="mcp-state" id="mcpCfgSource"></span>
+              <div class="sp-inline set-save mcp-config-actions"><span class="src-spacer"></span><span class="src-result" id="mcpCfgMsg" role="status"></span>
                 <button type="button" class="btn btn-ghost btn-sm" id="btnMcpCfgReset">Về mặc định ConfigMap</button>
                 <button type="button" class="btn btn-primary btn-sm" id="btnMcpCfgSave">Lưu cấu hình</button>
               </div>
-              <p class="src-result" id="mcpCfgMsg" role="status"></p>
             </form>
             <p class="mcp-state" id="mcpState"></p>
             <div class="mcp-create" id="mcpCreate">

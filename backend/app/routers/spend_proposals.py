@@ -14,7 +14,7 @@ from ..features import require_feature
 from ..models import User
 from ..shared.text import vn_g
 from ..spend import ai, capex, codes, contracts, files, fiscal, proposal_doc, service, settings as spend_settings
-from ..spend.errors import bad as _bad
+from ..shared.errors import bad as _bad
 from ..spend.models import (
     QuoteRequest,
     PROPOSAL_KINDS, RECIPIENT_ROLES, CapexItem, CapexProject, Contract, OpexAsset, OpexItem, OpexPeriod, Proposal, ProposalContract,

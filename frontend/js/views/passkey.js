@@ -182,7 +182,7 @@ async function renderAuthSettings(force) {
       ${kv('Chế độ đăng nhập (AUTH_MODE)', authText(AUTH_MODE_TEXT, st.authMode))}${kv('Tài khoản cục bộ (AUTH_LOCAL_METHOD)', authText(AUTH_METHOD_TEXT, st.localMethod))}
       ${kv('Entra ID', uiTag(st.entraEnabled ? 'Đang bật' : 'Tắt'))}
       ${kv('URL ngoài (PUBLIC_URL)', esc(st.publicUrl || '—'))}${kv('Redirect URI', esc(st.redirectUri || '—'))}
-      ${kv('Tên miền passkey (RP ID)', esc(st.rpId || '—'))}${kv('Tài khoản break-glass', esc((st.breakglass || []).join(', ') || '—'))}
+      ${kv('Tên miền passkey (RP ID)', esc(st.rpId || '—'))}${kv('Tài khoản khẩn cấp (break-glass)', esc((st.breakglass || []).join(', ') || '—'))}
       ${kv('Tài khoản & quyền', '<a href="#/settings/users" data-nav-link="set-users">Cài đặt → Người dùng &amp; quyền</a>')}
       ${kv('Request vừa rồi', esc(`${st.request.scheme}://${st.request.host || ''} · IP ${st.request.clientIp || '—'}${st.request.forwardedHost ? ' · X-Forwarded-Host ' + st.request.forwardedHost : ''}`))}
     </dl>
@@ -222,10 +222,10 @@ async function renderUsersSettings(force) {
   const src = { local: 'Cục bộ', entra: 'Microsoft Entra ID' };
   const spendCol = !!(users.spend && users.spend.on);
   const ownerCell = (u) => u.isAdmin ? '<span class="muted-sub">Có (admin)</span>'
-    : `<label class="infra-check"><input type="checkbox" data-au-owner="${esc(u.id)}"${u.ownerAdmin ? ' checked' : ''} aria-label="Quản trị Hệ thống &amp; Owner cho ${esc(u.username)}"> Quản trị</label>`;
+    : `<label class="switch"><input type="checkbox" role="switch" data-au-owner="${esc(u.id)}"${u.ownerAdmin ? ' checked' : ''} aria-label="Quản trị Hệ thống &amp; Owner cho ${esc(u.username)}"><span class="slider"></span></label>`;
   mount.innerHTML = `
     <div class="au-create">
-      <label class="field"><span>Tên đăng nhập</span><input id="auNewUser" maxlength="64" placeholder="vd nguyen.van.a"></label>
+      <label class="field"><span>Tên đăng nhập</span><input id="auNewUser" name="username" required maxlength="64" pattern="\\s*[A-Za-z0-9][A-Za-z0-9._@\\-]{2,63}\\s*" data-pattern-msg="3–64 ký tự: chữ, số, . _ @ -" autocapitalize="off" placeholder="vd nguyen.van.a"></label>
       <label class="field"><span>Họ tên</span><input id="auNewName" maxlength="128" placeholder="Nguyễn Văn A"></label>
       <button class="btn btn-primary btn-sm" type="button" id="auCreate" title="Tạo tài khoản cục bộ đăng nhập bằng passkey; gửi link mời cho người dùng"><i data-lucide="user-plus"></i>Tạo tài khoản (passkey)</button></div>
     <p class="criteria-status" id="auMsg" role="status"></p>
@@ -248,11 +248,17 @@ async function renderUsersSettings(force) {
     $('#auCopy').onclick = () => { navigator.clipboard?.writeText(r.inviteUrl).then(() => msg('Đã chép link mời.')).catch(() => $('#auInviteUrl').select()); };
   };
   $('#auCreate').onclick = async (e) => {
-    const b = e.currentTarget; b.disabled = true;
+    const b = e.currentTarget, form = b.closest('.au-create');
+    if (!uiFormValid(form)) return;
+    b.disabled = true;
     try {
       const r = await api.adminUsers.createLocalUser({ body: { username: $('#auNewUser').value, displayName: $('#auNewName').value } });
       await renderUsersSettings(true); showInvite(r, r.user.username); msg('Đã tạo tài khoản (không mật khẩu).');
-    } catch (err) { msg(err.message, 'error'); b.disabled = false; b.focus(); }
+    } catch (err) {
+      b.disabled = false;
+      if (err.status === 400 || err.status === 409) uiFieldError(form, { field: 'username', message: err.message });
+      else { msg(err.message, 'error'); b.focus(); }
+    }
   };
   mount.querySelectorAll('[data-au-invite]').forEach(b => { b.onclick = async () => {
     try { const r = await api.adminUsers.newInvite(b.dataset.auInvite);
