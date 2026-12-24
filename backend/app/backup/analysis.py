@@ -27,7 +27,7 @@ import json
 import math
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, fields
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .. import metrics
 from ..shared.lru import LruCache
@@ -877,12 +877,16 @@ def iter_jobs(db, keys: Optional[List[str]], since: dt.datetime) -> Iterable[Dic
 
 
 def query_jobs(db, keys: Optional[List[str]], since: dt.datetime, category: Optional[str], outcome: Optional[str], needle: str,
-               offset: int, limit: int) -> Tuple[List[Dict[str, Any]], int]:
+               offset: int, limit: int, until: Optional[dt.datetime] = None, policies: Sequence[str] = ()) -> Tuple[List[Dict[str, Any]], int]:
     """One page of jobs, filtered in SQL (newest first) + the number of matching jobs. `needle` is lower-case."""
     from sqlalchemy import String, and_, cast, func, or_
     from ..models import BackupJob as J
     from ..shared.text import like_pattern
     q = db.query(J).filter(J.start_time >= since)
+    if until:
+        q = q.filter(J.start_time < until)
+    if policies:
+        q = q.filter(J.policy_name.in_(policies))
     if keys is not None:
         q = q.filter(J.nbu_key.in_(keys))
     if category and category != "all":

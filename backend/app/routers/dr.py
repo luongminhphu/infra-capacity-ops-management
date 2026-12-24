@@ -50,7 +50,8 @@ def add_drill(data: Dict[str, Any] = Body(...), user: User = Depends(require_adm
         d = service.add_drill(db, data, user.username, today_vn())
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    return inbox.changed(db, user, "dr.drill.add", {"system": d.system_id, "on": d.drilled_on, "result": d.result}, service.report)
+    out = inbox.changed(db, user, "dr.drill.add", {"system": d.system_id, "on": d.drilled_on, "result": d.result}, service.report)
+    return {**out, "addedId": d.id}
 
 
 @router.delete("/drills/{did}", summary="Xoá một lần diễn tập khôi phục")

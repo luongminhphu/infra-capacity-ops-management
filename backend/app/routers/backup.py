@@ -19,10 +19,10 @@ from ..database import get_db
 from ..backup import schedule as bschedule
 from ..pagination import set_page_headers
 from ..models import AppSetting, BackupPolicySnapshot, BackupScheduleRule, BackupScopeRule, BackupSyncRun, ReportLogo, User
-from ..scope import OwnerScope, owner_scope_query
+from ..scope import OwnerScope, owner_scope_query, split_csv
 from ..security import get_current_user, require_admin
 from ..shared import workers
-from ..timeutil import iso_tree, to_iso_utc, to_vn_date
+from ..timeutil import iso_tree, to_iso_utc, to_vn_date, vn_to_utc
 
 from ..backup.service import _keys, build_summary, schedule_rules, scope_rules, thresholds  # noqa: E402
 from ..features import require_feature
@@ -144,12 +144,17 @@ def jobs(response: Response, server: Optional[str] = Query(default="all"), days:
          outcome: Optional[str] = Query(default=None, pattern="^(success|partial|failed|running)$"),
          category: Optional[str] = Query(default="backup", pattern="^(backup|copy|restore|other|all)$"),
          q: Optional[str] = Query(default=None), offset: int = Query(default=0, ge=0), limit: int = Query(default=500, ge=1, le=5000),
+         policy: Optional[str] = Query(default=None, max_length=2000), night: Optional[dt.date] = Query(default=None),
          db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Newest first (start time, then id). `total` (body) and X-Total-Count count every matching job;
-    offset / limit select the page (audit API-05)."""
-    since = dt.datetime.utcnow() - dt.timedelta(days=days)
+    offset / limit select the page (audit API-05). `night` = one backup day (from the cut-off hour, VN time), instead of `days`;
+    `policy` = exact names, comma separated."""
+    since, until = dt.datetime.utcnow() - dt.timedelta(days=days), None
+    if night:
+        since = vn_to_utc(night, thresholds(db).backup_day_cutoff_hour)
+        until = since + dt.timedelta(days=1)
     needle = (q or "").strip().lower()
-    rows, total = analysis.query_jobs(db, _keys(server), since, category, outcome, needle, offset, limit)
+    rows, total = analysis.query_jobs(db, _keys(server), since, category, outcome, needle, offset, limit, until, split_csv(policy) or ())
     set_page_headers(response, total, offset, len(rows))
     from .. import vm_ip                                   # IP of the VM behind each client (by client name / FQDN)
     vm_ip.attach(db, rows, vm_key="clientName", vc_key=None)

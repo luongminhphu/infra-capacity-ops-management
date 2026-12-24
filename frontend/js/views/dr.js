@@ -168,15 +168,14 @@ function drDrillForm(mount, s) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!uiFormValid(form)) return;
-    const btn = $('#spDialog [type="submit"]'), had = new Set(drState.data.drills.map(x => x.id));
+    const btn = $('#spDialog [type="submit"]');
     btn.disabled = true;
     try {
       const d = await api.dr.addDrill({ body: { systemId: s.id, on: $('#drOn').value, vm: $('#drVm').value, performedBy: $('#drWho').value, backupRef: $('#drRef').value,
         rtoMinutes: $('#drRto').value.trim(), result: $('#drRes').value, evidence: $('#drEv').value } });
-      const added = d.drills.find(x => !had.has(x.id));
       $('#spDialog').close();
       drState.data = d; drRender(mount); drFocusNew(mount, s.id);
-      uiToast(`Đã ghi diễn tập ${s.code}`, added && { undo: async () => { drState.data = await api.dr.deleteDrill(added.id); drRender(mount); drFocusNew(mount, s.id); } });
+      uiToast(`Đã ghi diễn tập ${s.code}`, { undo: async () => { drState.data = await api.dr.deleteDrill(d.addedId); drRender(mount); drFocusNew(mount, s.id); } });
     } catch (err) {
       if (!uiFieldError(form, err)) uiSetStatus('#spDialogMsg', err.message, 'error');
     } finally { btn.disabled = false; }

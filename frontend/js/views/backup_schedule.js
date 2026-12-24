@@ -83,14 +83,7 @@ const bkNightKey = (r, c) => `${r.system}|${c.date}`;
 
 /* Jobs filtered to the policies of a schedule row (and one night). One policy also goes to the server search, so old jobs are not cut off. */
 function bkJobsHref(policies, night) {
-  const q = new URLSearchParams({ outcome: 'all', pol: policies.join(',') });
-  if (policies.length === 1) q.set('q', policies[0]);
-  if (night) {
-    q.set('night', night);
-    const need = Math.ceil((Date.now() - Date.parse(`${night}T00:00:00+07:00`)) / 864e5) + 1;      // the period must reach back to that night
-    q.set('days', String(Math.max(bkState().days, BK_PERIODS.find(d => d >= need) || 90)));
-  }
-  return `#/backup/jobs?${q}`;
+  return `#/backup/jobs?${new URLSearchParams({ outcome: 'all', pol: policies.join(','), ...(night ? { night } : {}) })}`;
 }
 
 function bkNightDetail(r, c, cut) {
@@ -153,8 +146,7 @@ async function bkScheduleSave(rules) {
   renderBackupBody();
 }
 
-function bkScheduleCollect() {
-  const st = bkState();
-  return st.sched.rules.map(r => ({ system: r.system, policyPatterns: r.policyPatterns || '', fullDays: r.fullDays, incrDays: r.incrDays,
+function bkScheduleCollect(rules = bkState().sched.rules) {
+  return rules.map(r => ({ system: r.system, policyPatterns: r.policyPatterns || '', fullDays: r.fullDays, incrDays: r.incrDays,
     startTime: r.startTime, endTime: r.endTime, retentionDays: r.retentionDays === '' ? null : r.retentionDays, enabled: r.enabled, note: r.note || null }));
 }

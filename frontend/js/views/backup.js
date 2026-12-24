@@ -49,14 +49,7 @@ const bkCells = (rows, head) => rows.replace(/<tr[^>]*>[\s\S]*?<\/tr>/g, (tr) =>
   return tr.replace(/<td\b/g, () => { const l = i++ ? head[i - 1] : ''; return l ? `<td data-label="${esc(l)}"` : '<td'; });
 });
 
-/* The backup day (Việt Nam) a job belongs to: a night runs from `cutoff`:00 to the next day's `cutoff`:00 (backup/schedule.backup_day). */
-const bkBackupDay = (iso, cutoff) => new Date(Date.parse(iso) + (7 - cutoff) * 36e5).toISOString().slice(0, 10);
 
-/* Jobs narrowed to one night and / or the exact policies of a schedule row (links from Tuân thủ lịch). */
-function bkJobRows(rows, f, cutoff) {
-  const pol = f.pol ? f.pol.split(',') : null;
-  return rows.filter(r => (!pol || pol.includes(r.policyName)) && (!f.night || (r.startTime && bkBackupDay(r.startTime, cutoff) === f.night)));
-}
 const bkCutoff = () => ((bkState().summary || {}).schedule || {}).cutoffHour ?? 12;
 
 function bkSetStatus(msg, isErr) { uiSetStatus('#bkStatus', msg, isErr ? 'error' : '', { hideWhenEmpty: true }); }
@@ -65,6 +58,17 @@ async function bkLoadServers() {
   const st = bkState();
   // on failure keep servers = null: "no server configured" is not the same as "could not ask"
   try { st.servers = await api.backup.listServers(); st.serversError = null; } catch (err) { st.servers = null; st.serversError = err.message; }
+}
+
+/* Undo of a whole-list PUT: only while the server still holds what was just saved, else another admin's change would be lost. */
+const bkUndo = (read, saved, put) => {
+  const mine = JSON.stringify(saved);
+  return async () => (JSON.stringify(await read()) === mine ? put() : uiToast('Không hoàn tác: người khác vừa sửa tiếp. Mở lại trang để xem bản mới.'));
+};
+
+/* A server that is gone (old link) is not a filter. */
+function bkKnownServer(st) {
+  if (st.servers && st.server !== 'all' && !st.servers.some(s => s.key === st.server)) st.server = 'all';
 }
 
 async function bkLoad(force) {
@@ -76,8 +80,9 @@ async function bkLoad(force) {
   renderBackupBody();
   try {
     if (!st.servers || force) await bkLoadServers();
+    bkKnownServer(st);
     st.summary = await api.backup.summary({ query: { server: st.server || 'all', days: st.days || 7 } });
-    st.lastKey = key;
+    st.lastKey = `${st.server}|${st.days}`;
     st.loadedAt = Date.now();
     st.jobs = null;
     st.error = null;
@@ -90,7 +95,7 @@ async function bkLoad(force) {
 
 const bkJobsQuery = (limit) => {
   const st = bkState(), f = st.jobFilter;
-  return Object.fromEntries(Object.entries({ server: st.server, days: st.days, outcome: f.outcome === 'all' ? '' : f.outcome, category: f.category, q: f.q, limit }).filter(([, v]) => v !== '' && v !== null && v !== undefined));
+  return Object.fromEntries(Object.entries({ server: st.server, days: st.days, outcome: f.outcome === 'all' ? '' : f.outcome, category: f.category, q: f.q, policy: f.pol, night: f.night, limit }).filter(([, v]) => v !== '' && v !== null && v !== undefined));
 };
 
 /* Only the list is redrawn while loading, so the search box keeps focus and what is typed. */
@@ -294,7 +299,7 @@ function bkVerdict(s, r) {
   // Three counts, three units: the tip says how they relate.
   const tip = 'Nhóm vấn đề: các phát hiện gộp theo loại. Client cần xử lý: số client ở mức VƯỢT NGƯỠNG. Việc mở trong Inbox: mỗi client, job hay VM là một việc riêng nên số này lớn hơn số nhóm.';
   return uiVerdict(r.cls, s.period ? `${s.period.days} ngày qua` : '', `${head.replace(/\.$/, '')}.`,
-    [...(s.coverage && s.coverage.scopeActive ? [`Độ phủ VM chỉ tính trong phạm vi ${s.coverage.scopeLabel}; ${bkNum(s.coverage.outOfScope)} VM ngoài phạm vi.`] : []),
+    [...(s.coverage && s.coverage.scopeActive ? [`Độ phủ VM chỉ tính trong phạm vi ${s.coverage.scopeLabel}; ${bkNum(s.coverage.outOfScope)} VM ngoài phạm vi (kể cả VM tắt).`] : []),
       ...parts.filter(x => !BK_KPI_CLAUSE.test(x)).map(x => x.replace(/\.$/, ''))], 'Kết luận backup').replace('</h2>', `${uiInfo(tip, 'Cách đếm số việc')}</h2>`);
 }
 
@@ -362,8 +367,7 @@ async function bkExportJobs(btn) {
       { key: 'start', label: 'Bắt đầu' }, { key: 'minutes', label: 'Thời lượng (phút)', fmt: 'int' }, { key: 'gb', label: 'GB', fmt: 'num1' }, { key: 'outcome', label: 'Kết quả' }, { key: 'code', label: 'Mã · mô tả' }],
     rows: async () => {
       const j = st.jobs.rows.length < st.jobs.total ? await api.backup.jobs({ query: bkJobsQuery(5000) }) : st.jobs;
-      const shown = bkJobRows(j.rows, f, bkCutoff());
-      return { rows: shown.map(r => ({ jobId: String(r.jobId), jobType: r.jobType || '', client: r.clientName || '', ip: r.ip || '', policy: [r.policyName, r.scheduleLabel].filter(Boolean).join(' · '),
+      return { rows: j.rows.map(r => ({ jobId: String(r.jobId), jobType: r.jobType || '', client: r.clientName || '', ip: r.ip || '', policy: [r.policyName, r.scheduleLabel].filter(Boolean).join(' · '),
         start: uiDateText(r.startTime), minutes: r.elapsedSec ? Math.round(r.elapsedSec / 60) : '', gb: (r.kbytes || 0) / 1048576, outcome: BK_OUTCOME[r.outcome].label, code: code(r) })),
         notes: [j.rows.length < j.total && ['Giới hạn', `Chỉ gồm ${bkNum(j.rows.length)} / ${bkNum(j.total)} job.`]] };
     },
@@ -458,9 +462,8 @@ function bkJobsList() {
   if (j.error) return uiError(`Không tải được danh sách job: ${j.error}`);
   const code = (r) => `${r.status !== null && r.status !== undefined ? `<b>${r.status}</b> · ` : ''}${esc(r.statusText)}`;
   const fj = bkState().jobFilter, total = (bkState().summary && bkState().summary.kpis.jobs) || 0;
-  const none = total && (fj.outcome !== 'all' || fj.category !== 'all' || fj.q) ? uiNoMatch(total, 'data-bk-clear="jobs"', 'job') : uiEmpty('Không có job phù hợp.');
-  const f = bkState().jobFilter, narrowed = bkJobRows(j.rows, f, bkCutoff());
-  const sorted = applySort(narrowed, 'bkJobs', (r, k) => k === 'outcome' ? BK_OUTCOME[r.outcome].label : (k === 'jobId' || k === 'status' || k === 'elapsedSec' || k === 'kbytes') ? (r[k] ?? -1) : String(r[k] || ''));
+  const none = total && (fj.outcome !== 'all' || fj.category !== 'all' || fj.q || fj.night || fj.pol) ? uiNoMatch(total, 'data-bk-clear="jobs"', 'job') : uiEmpty('Không có job phù hợp.');
+  const sorted = applySort(j.rows, 'bkJobs', (r, k) => k === 'outcome' ? BK_OUTCOME[r.outcome].label : (k === 'jobId' || k === 'status' || k === 'elapsedSec' || k === 'kbytes') ? (r[k] ?? -1) : String(r[k] || ''));
   const rows = sorted.map(r => `<tr>
       <td>${esc(String(r.jobId))}${r.parentJobId ? `<span class="muted-sub">cha ${esc(String(r.parentJobId))}</span>` : ''}</td><td>${esc(r.jobType || '')}</td>
       <td>${bkClientLink(r.clientName)}</td><td class="mono">${esc(r.ip || '—')}</td><td>${esc(r.policyName || '—')}<span class="muted-sub">${esc(r.scheduleLabel || '')}</span></td>
@@ -474,9 +477,9 @@ function bkJobsList() {
       <p class="muted-sub">${bkDate(r.startTime)} · ${r.elapsedSec ? bkNum(r.elapsedSec / 60, 0) + ' ph' : '—'} · ${bkNum((r.kbytes || 0) / 1048576, 2)} GB · job ${esc(String(r.jobId))}</p></li>`), first = 20;      // phone: the rest on demand, 100 cards are 19 screens
   const head = [['jobId', 'Job ID'], ['jobType', 'Loại'], ['clientName', 'Client'], ['ip', 'IP'], ['policyName', 'Policy / lịch'], ['startTime', 'Bắt đầu'], ['elapsedSec', 'Thời lượng', 'num'], ['kbytes', 'GB', 'num'], ['outcome', 'Kết quả'], ['status', 'Mã · mô tả']]
     .map(([k, l, c]) => `<th data-key="${k}"${c ? ` class="${c}"` : ''}>${l}</th>`).join('');
-  const chips = [f.night && `Đêm ${uiDate(f.night)} (từ ${bkCutoff()}:00)`, f.pol && `Policy ${f.pol}`].filter(Boolean);
+  const chips = [fj.night && `Đêm ${uiDate(fj.night)} (từ ${bkCutoff()}:00)`, fj.pol && `Policy ${fj.pol}`].filter(Boolean);
   const narrow = chips.length ? `<p class="bk-job-narrow">${chips.map(c => uiTag(c)).join(' ')} <button class="btn btn-ghost btn-sm" type="button" data-bk-clear="night">Bỏ lọc đêm / policy</button></p>` : '';
-  const count = chips.length ? `${bkNum(narrowed.length)} job khớp đêm / policy trong ${bkNum(j.rows.length)} job đã tải.` : `${j.rows.length < j.total ? `Hiển thị ${bkNum(j.rows.length)} / ` : ''}${bkNum(j.total)} job.`;
+  const count = `${j.rows.length < j.total ? `Hiển thị ${bkNum(j.rows.length)} / ` : ''}${bkNum(j.total)} job.`;
   return `${narrow}<div class="table-scroll bk-job-table"><table class="data-table" id="bkJobsTable"><thead><tr>${head}</tr></thead>
       <tbody>${rows || `<tr><td colspan="10">${none}</td></tr>`}</tbody></table></div>
     <div class="bk-job-cards"><ul aria-label="Job backup">${cards.slice(0, first).join('') || `<li>${none}</li>`}</ul>${cards.length > first
@@ -562,7 +565,7 @@ function bkCoverage(s) {
   const rows = vms.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey)}</td><td>${esc(v.vcenterKey || '')}</td><td>${uiEntityLink('cluster', v.cluster, v.vcenterKey, false)}</td><td>${esc(v.host || '—')}</td><td>${esc(v.ip || '—')}</td>
     <td class="num">${bkNum(v.vcpu)}</td><td class="num">${bkNum(v.ramGB)}</td><td class="num">${bkNum(v.diskGB)}</td>
     ${all ? `<td>${v.state === 'unprotected' ? bkPill('crit', BK_COV_STATE.unprotected) : bkPill('warn', BK_COV_STATE.failing)}</td>` : ''}</tr>`).join('');
-  const k = [['VM đang chạy' + (cov.scopeActive ? ' (trong phạm vi)' : ''), bkNum(cov.total), `Không tính ${cov.poweredOff} VM tắt · ${cov.excluded} VM loại trừ theo tên${cov.scopeActive ? ` · ${cov.outOfScope} VM ngoài phạm vi` : ''}`],
+  const k = [['VM đang chạy' + (cov.scopeActive ? ' (trong phạm vi)' : ''), bkNum(cov.total), `Không tính ${cov.poweredOff} VM tắt · ${cov.excluded} VM loại trừ theo tên${cov.scopeActive ? ` · ${cov.outOfScope} VM ngoài phạm vi (kể cả VM tắt)` : ''}`],
              ['Có backup', bkNum(cov.protected), `Thành công trong ${s.thresholds.coverage_days} ngày · ${bkPct(cov.pct)}`],
              ['Có job nhưng lỗi', bkNum(cov.failing), 'Có trong policy / có job, chưa thành công'],
              ['Chưa có backup', `<span class="${cov.unprotected ? 'tone-crit' : 'tone-ok'}">${bkNum(cov.unprotected)}</span>`, 'Không khớp client backup nào']];
@@ -570,7 +573,7 @@ function bkCoverage(s) {
           <select data-bk-filter="covCl" aria-label="Cluster"><option value="all">Mọi cluster</option>${clOpts.map(x => `<option value="${esc(x)}" ${f.cl === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
   const covVerdict = uiVerdict(bkPctLevel(cov.pct, 95, 90) || 'info', `${s.thresholds.coverage_days} ngày qua`,
     cov.pct === null || cov.pct === undefined ? 'Chưa đủ dữ liệu: không có VM đang chạy nào để đối chiếu.'
-      : `Độ phủ VM ${bkPct(cov.pct)}${cov.scopeActive ? ` trong phạm vi ${cov.scopeLabel}` : ''}: ${bkNum(cov.unprotected)} VM chưa backup, ${bkNum(cov.failing)} VM có job nhưng lỗi, trên ${bkNum(cov.total)} VM đang chạy${cov.scopeActive ? `; ${bkNum(cov.outOfScope)} VM ngoài phạm vi không được đếm` : ''}.`, [], 'Kết luận độ phủ VM');
+      : `Độ phủ VM ${bkPct(cov.pct)}${cov.scopeActive ? ` trong phạm vi ${cov.scopeLabel}` : ''}: ${bkNum(cov.unprotected)} VM chưa backup, ${bkNum(cov.failing)} VM có job nhưng lỗi, trên ${bkNum(cov.total)} VM đang chạy${cov.scopeActive ? `; ${bkNum(cov.outOfScope)} VM ngoài phạm vi (kể cả VM tắt) không được đếm` : ''}.`, [], 'Kết luận độ phủ VM');
   return `
     ${covVerdict}
     ${bkScopePanel(cov)}
@@ -1073,7 +1076,7 @@ function bindBackupBody() {
       a.disabled = true;
       try {
         await bkScheduleSave(bkScheduleCollect());
-        uiToast('Đã lưu lịch thủ công', { undo: () => bkScheduleSave(before) });
+        uiToast('Đã lưu lịch thủ công', { undo: bkUndo(async () => bkScheduleCollect((await api.backup.getSchedules()).rules), st.schedSaved, () => bkScheduleSave(before)) });
         $('[data-bk-action="sched-save"]')?.focus();
       } catch (err) { uiSetStatus('#bkSchedMsg', `Không lưu được: ${err.message}`, 'error'); a.disabled = false; }
       return;
@@ -1098,13 +1101,13 @@ function bindBackupBody() {
         const box = $('#bkScopeEditor [data-sc-vc]'); if (box) box.focus();
         return;
       }
-      const before = st.scope.rules, p = bkScopePreview(st.scope, st.summary.coverage, rules);
+      const before = (await api.backup.getScope()).rules, p = bkScopePreview(st.scope, st.summary.coverage, rules);
       const msg = `${bkNum(p.before)} → ${bkNum(p.after)} VM được đếm, ${bkNum(p.lost)} VM thiếu backup sẽ không còn được đếm.${ownerScopeActive() ? ' Số VM thiếu tính theo bộ lọc Owner đang chọn.' : ''} Lưu phạm vi?`;
       if (!await uiConfirm(msg, { okLabel: 'Lưu phạm vi' })) return;
       a.disabled = true;
       try {
         await bkScopeSave(rules);
-        uiToast(rules.length ? `Đã lưu phạm vi cần backup: ${st.scope.label}` : 'Đã lưu: tính độ phủ trên toàn bộ hệ thống', { undo: () => bkScopeSave(before) });
+        uiToast(rules.length ? `Đã lưu phạm vi cần backup: ${st.scope.label}` : 'Đã lưu: tính độ phủ trên toàn bộ hệ thống', { undo: bkUndo(async () => (await api.backup.getScope()).rules, st.scope.rules, () => bkScopeSave(before)) });
       } catch (err) { uiSetStatus('#bkScopeMsg', `Không lưu được phạm vi: ${err.message}`, 'error'); a.disabled = false; }
       return;
     }
@@ -1183,7 +1186,8 @@ function bkTakeQuery(st) {
   if (!raw || st.lastQuery === location.hash) return;
   st.lastQuery = location.hash;
   const q = new URLSearchParams(raw);
-  if (q.has('server')) st.server = q.get('server');
+  st.server = q.get('server') || 'all';      // the URL leaves “all” out (bkSyncUrl)
+  bkKnownServer(st);
   if (BK_PERIODS.includes(Number(q.get('days')))) st.days = Number(q.get('days'));
   const m = BK_URL[st.sub] || [];
   if (m.some(([k]) => q.has(k))) for (const [, g, f, d] of m) st[g][f] = d;      // the URL holds what differs from the default
