@@ -113,7 +113,7 @@ function sbFlowDraw(mount, f, total) {
     series: [{ type: 'sankey', left: 8, right: 130, top: 8, bottom: 8, nodeGap: 10, nodeWidth: 14, emphasis: { focus: 'adjacency' },
       label: { color: p.text, formatter: (x) => f.nodes[x.name] },
       lineStyle: { color: 'gradient', opacity: 0.35, curveness: 0.5 },
-      data: ids.map(id => ({ name: id, cursor: id[0] === 's' && /^s:\d+$/.test(id) ? 'pointer' : 'default', itemStyle: { color: chartSeriesColor(col(id) === 0 ? ids.filter(i => col(i) === 0).indexOf(id) : col(id), p) } })),
+      data: ids.map(id => ({ name: id, cursor: id[0] === 's' && /^s:\d+$/.test(id) ? 'pointer' : 'default', itemStyle: { color: col(id) === 0 ? chartSeriesColor(ids.filter(i => col(i) === 0).indexOf(id), p) : p.faint } })),      // colour = cost component only
       links: f.links.map(([source, target, value]) => ({ source, target, value })) }],
   }), (e) => { const m = e.dataType === 'node' && /^s:(\d+)$/.exec(e.name); if (m) location.hash = `#/systems?id=${m[1]}`; });
 }
@@ -196,7 +196,7 @@ function sbBind(mount) {
       const sug = sbState.data.basis?.suggested || {};
       for (const [k, v] of [['vcpu', sug.vcpu], ['ram_gb', sug.ram_gb], ['disk_gb|', sug.disk_gb]]) {
         const el = mount.querySelector(`[data-sb-price="${k}"]`);
-        if (el && v != null) { el.value = v; uiPanelTouched(el); }
+        if (el && v != null) { el.value = v; uiPanelTouched(el); el.dispatchEvent(new Event('input', { bubbles: true })); }
       }
       uiSetStatus('#sbPriceStatus', 'Đã điền giá gợi ý, bấm Lưu đơn giá để áp dụng.');
     }
@@ -204,6 +204,7 @@ function sbBind(mount) {
 }
 
 async function sbSave(mount, form) {
+  uiSetStatus('#sbPriceStatus', '');      // an older refusal does not speak for this attempt
   if (!uiFormValid(form)) return;
   const body = { disk_gb: {} }, inputs = [...form.querySelectorAll('[data-sb-price]')];
   const changed = inputs.filter(el => el.defaultValue !== '' && el.value.trim() !== el.defaultValue);   // only saved prices render a value
@@ -353,7 +354,7 @@ function rcDraw(mount) {
   const shownIds = list.slice(0, 1000).filter(r => r.ciId).map(r => r.ciId);
   const pick = (r) => (pickable ? `<td class="dc-pick rc-pick">${r.ciId ? `<input type="checkbox" data-rc-sel="${r.ciId}"${rcState.sel.has(r.ciId) ? ' checked' : ''} aria-label="${esc(`Chọn ${r.vm}`)}">` : ''}</td>` : '');
   const rows = list.slice(0, 1000).map(r => { const ds = r.object === 'datastore'; return `<tr>${pick(r)}<td class="rc-kind">${uiTag(r.kindLabel)}${r.code ? `<span class="muted-sub mono">${esc(r.code)}</span>` : ''}</td>
-      <td data-label="Đối tượng">${ds ? `${uiDsLink(r.vm)}<span class="muted-sub">datastore · ${esc(r.vcenterKey || '')}</span>`
+      <td class="rc-obj" data-label="Đối tượng">${ds ? `${uiDsLink(r.vm)}<span class="muted-sub">datastore · ${esc(r.vcenterKey || '')}</span>`
         : r.object ? `<span${r.object === 'file' ? ' class="mono rc-path"' : ''}>${esc(r.vm)}</span><span class="muted-sub">${r.object === 'license' ? 'license vSphere' : esc(r.object)} · ${esc(r.vcenterKey || '')}</span>`
         : `${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span>`}</td>
       <td data-label="Hệ thống · owner">${r.system ? `${uiSystemLink(r.system.id, `${r.system.code} ${r.system.name}`)}<span class="muted-sub">${esc(r.system.ownerEmail || 'chưa có owner')}</span>` : `<span class="muted-sub">${rcSystem(r)}</span>`}</td>
@@ -386,7 +387,7 @@ function rcDraw(mount) {
       ${waiting.length ? `<p class="panel-sub">${esc(waiting.join('; '))}. Chưa xét giảm vCPU cho các VM này.</p>` : ''}</div>
       <div class="panel-toolbar"><input type="search" id="rcQ" value="${esc(rcState.q)}" maxlength="120" placeholder="VM, IP, hệ thống, lý do…" aria-label="Tìm đề xuất"><select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${helped || rcState.kind === 'helps' ? `<option value="helps"${rcState.kind === 'helps' ? ' selected' : ''}>Giúp giảm nghẽn (${fmtInt(helped)})</option>` : ''}${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
         ${uiMoreMenu([{ attr: 'data-rc-dl', label: 'Toàn bộ đề xuất (Excel)' }, list.length && { attr: 'data-rc-xlsx', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}</div></div>
-      ${pickable ? '<div class="dc-bulk" id="rcBulk" role="status"></div>' : ''}
+      ${pickable ? '<div class="dc-bulk bulk-bar" id="rcBulk" role="status"></div>' : ''}
       <div class="table-scroll" role="region" tabindex="0" aria-label="Đề xuất dọn rác"><table class="data-table table-stack rc-table" id="rcItems">
         <thead><tr>${pickable ? `<th class="dc-pick"><input type="checkbox" data-rc-all aria-label="Chọn mọi VM đang hiện"${shownIds.length && shownIds.every(x => rcState.sel.has(x)) ? ' checked' : ''}></th>` : ''}${sth('kind', 'Đề xuất')}${sth('object', 'Đối tượng')}${sth('system', 'Hệ thống · owner')}${sth('why', 'Lý do')}${noPrice ? '' : sth('saving', 'Tiết kiệm / tháng', ' class="num"')}</tr></thead>
         <tbody>${rows || filtered}</tbody></table></div>
@@ -425,7 +426,9 @@ function rcDraw(mount) {
     if (e.target.closest('[data-rc-desel]')) { rcState.sel.clear(); rcDraw(mount); return; }
     if (!e.target.closest('[data-rc-assign]')) return;
     const ids = [...rcState.sel];
-    osAssignDialog(ids, `${fmtInt(ids.length)} VM`, renderReclaimView, { names: ids.map(id => rcRowName(d.items.find(r => r.ciId === id))) });
+    osAssignDialog(ids, `${fmtInt(ids.length)} VM`, async () => {
+      rcState.sel.clear(); await renderReclaimView(); $(`[data-rc-sel="${ids[0]}"]`)?.focus();
+    }, { names: ids.map(id => rcRowName(d.items.find(r => r.ciId === id))) });
   };
   rcPaintScan();
   if (!rcState.scanning) rcState.scanMsg = '';      // a result is shown once, not again hours later

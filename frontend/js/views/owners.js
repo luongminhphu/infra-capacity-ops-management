@@ -218,7 +218,7 @@ function osUnownedHtml() {
   const allShown = can && c.items.length > 0 && c.items.every(v => osState.sel.has(v.ciId));
   const items = applySort(c.items, 'osUnowned', (v, k) => ({ vm: v.vm.toLowerCase(), ip: v.ip || '', vcenter: v.vcenterKey || '', cluster: v.cluster || '', power: v.powerOn ? 1 : 0 })[k]);
   const rows = items.map(v => `<tr>${can ? `<td class="dc-pick"><input type="checkbox" data-os-sel="${esc(v.ciId)}"${osState.sel.has(v.ciId) ? ' checked' : ''} aria-label="Chọn ${esc(v.vm)}"></td>` : ''}
-      <td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)}${v.folderPath ? `<span class="muted-sub">${esc(v.folderPath)}</span>` : ''}</td><td class="mono" data-label="IP">${esc(v.ip || '—')}</td><td data-label="vCenter">${esc(v.vcenterKey || '—')}</td><td data-label="Cluster">${esc(v.cluster || '—')}</td>
+      <td class="os-vm">${uiEntityLink('vm', v.vm, v.vcenterKey, false)}${v.folderPath ? `<span class="muted-sub">${esc(v.folderPath)}</span>` : ''}</td><td class="mono" data-label="IP">${esc(v.ip || '—')}</td><td data-label="vCenter">${esc(v.vcenterKey || '—')}</td><td data-label="Cluster">${esc(v.cluster || '—')}</td>
       <td data-label="Bật / tắt">${uiPower(v.powerOn)}</td></tr>`).join('');
   const more = cf.vcenter.length + cf.cluster.length + [cf.power, cf.folder].filter(Boolean).length;
   const filters = `<div class="panel-toolbar infra-toolbar dc-filters">
@@ -237,7 +237,7 @@ function osUnownedHtml() {
       <p class="panel-sub">VM đang có trong sổ CI nhưng chưa gán hệ thống. Gán ở đây, trên thẻ VM, hoặc bằng file Excel (sheet VM).</p></div>
 </div>
       ${filters}
-      ${can ? '<div class="dc-bulk" id="osBulk" role="status"></div>' : ''}
+      ${can ? '<div class="dc-bulk bulk-bar" id="osBulk" role="status"></div>' : ''}
       <div class="table-scroll" role="region" tabindex="0" aria-label="VM chưa có owner"><table class="data-table infra-table table-stack os-unowned" id="osUnowned">
         <caption class="sr-only">VM chưa thuộc hệ thống</caption>
         <thead><tr>${can ? `<th class="dc-pick"><input type="checkbox" id="osSelShown"${allShown ? ' checked' : ''} aria-label="Chọn mọi VM đang hiện"></th>` : ''}<th data-key="vm">VM · thư mục</th><th data-key="ip">IP</th><th data-key="vcenter">vCenter</th><th data-key="cluster">Cluster</th><th data-key="power">Bật / tắt</th></tr></thead>
@@ -833,8 +833,11 @@ function osBind() {
       return;
     }
     if (e.target.closest('[data-os-bulk]')) {
-      osAssignDialog([...osState.sel], `${fmtInt(osState.sel.size)} VM`, async () => { osState.sel.clear(); await osLoad(); osRender(); },
-        { names: [...osState.sel].map(x => osState.names.get(x)).filter(Boolean) });
+      const ids = [...osState.sel];
+      osAssignDialog(ids, `${fmtInt(ids.length)} VM`, async () => {      // also runs after "Hoàn tác": the rows are back
+        osState.sel.clear(); await osLoad(); osRender();
+        ($(`[data-os-sel="${ids[0]}"]`) || $('#osUnowned')?.parentElement)?.focus();
+      }, { names: ids.map(x => osState.names.get(x)).filter(Boolean) });
       return;
     }
     if (e.target.closest('[data-os-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }

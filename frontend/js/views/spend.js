@@ -1263,7 +1263,7 @@ async function spToastHidden(code) {
   let l;
   try { l = await api.spend.listOpex({ query: spOpexQuery(1, 200) }); } catch (err) { return; }
   if (l.items.some(x => x.code === code) || l.total > l.items.length) return;
-  uiToast(`Đã lưu ${code}, nhưng bộ lọc đang ẩn khoản này`, { undoLabel: 'Xoá lọc', undo: async () => {
+  uiToast(`Đã lưu ${code}, nhưng bộ lọc đang ẩn khoản này`, { undoLabel: 'Xoá lọc', undone: '', undo: async () => {
     Object.assign(spState.filter, SP_OPEX_DEFAULT, { page: 1 }); spState.stepLabel = '';
     spFilterSave('opex', spState.filter, SP_OPEX_DEFAULT, SP_OPEX_HASH);
     await spRefresh({ open: code });

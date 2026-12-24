@@ -28,6 +28,7 @@ async function handleStorageCriteriaToggle(e) {
     } });
   } catch (err) {
     setCriteriaStatus(`Áp dụng cục bộ; không lưu được lên server: ${err.message}`, 'error');
+    uiToast(`Áp dụng cục bộ; không lưu được lên server: ${err.message}`);
   }
 }
 

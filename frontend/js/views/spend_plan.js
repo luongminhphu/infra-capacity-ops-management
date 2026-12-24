@@ -337,7 +337,7 @@ function bpFormData(isNew) {
 function bpIncToast(planId, lineId, included, note) {
   const l = bpState.plan.lines.find(x => x.id === lineId);
   uiToast(`Đã ${included ? 'đưa lại' : 'bỏ'} “${l.title}” ${included ? 'vào' : 'khỏi'} kế hoạch · tổng mới ${spMoney(bpState.plan.summary.total)}`,
-    { undo: async () => { await bpCall(() => api.spendPlans.updateLine(planId, lineId, { body: note === undefined ? { included: !included } : { included: !included, note } })); } });
+    { undo: async () => { if (!await bpCall(() => api.spendPlans.updateLine(planId, lineId, { body: note === undefined ? { included: !included } : { included: !included, note } }))) throw new Error('Không hoàn tác được.'); } });
 }
 
 /* A line in the right pane (phones: a sheet); the edit form stays a dialog on top. */
