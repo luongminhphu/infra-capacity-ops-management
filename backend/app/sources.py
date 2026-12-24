@@ -42,6 +42,8 @@ _KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
 _HOST_RE = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
 _API_VERSION_RE = re.compile(r"^\d{1,2}\.\d{1,2}$")
 
+_TEXT_OPTIONS = ("basePath", "scheme", "apiPath", "clientName", "serialColumn", "macColumn")
+
 _cache_lock = threading.Lock()
 _cache: Dict[str, Tuple[float, list]] = {}
 CACHE_SECONDS = 10
@@ -57,9 +59,12 @@ def invalidate_cache() -> None:
 # ---------------------------------------------------------------------------
 def _opts(row: DataSource) -> Dict[str, Any]:
     try:
-        return json.loads(row.options or "{}")
+        o = json.loads(row.options or "{}")
     except ValueError:
         return {}
+    if o.get("basePath") == "/None":      # written by the on / off switch before 12/2026 (it sent basePath: null)
+        del o["basePath"]
+    return o
 
 
 def _secret(row: DataSource, field: str) -> str:
@@ -281,6 +286,7 @@ def validate_ca_pem(pem: Optional[str]) -> str:
 
 def apply_input(row: DataSource, data: Dict[str, Any], creating: bool) -> None:
     """Validate the form and copy it onto the row. Empty password / API key = keep the saved one."""
+    data = {k: v for k, v in data.items() if v is not None or k not in _TEXT_OPTIONS}      # null = not sent, "" = cleared
     if creating:
         kind = data.get("kind")
         if kind not in KINDS:

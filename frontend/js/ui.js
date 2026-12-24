@@ -1154,6 +1154,52 @@ function uiEmptyRow(colspan, text) {
 function uiNoMatchRow(colspan, total, attr, noun, text) {
   return total ? `<tr><td colspan="${Number(colspan) || 1}">${uiNoMatch(total, attr, noun)}</td></tr>` : uiEmptyRow(colspan, text);
 }
+/* A redraw that replaces the focused element drops the focus to <body>. When the page has not placed it anywhere, it goes to the same control
+   of the same object (id, or the full set of data-* values), else to the region that held it; never to the neighbour row's button. */
+let uiFocusWas = null;
+document.addEventListener('focusin', (e) => {
+  const el = /** @type {HTMLElement} */ (e.target);
+  if (!el.closest || !el.closest('#mainContent') || el.closest('dialog')) { uiFocusWas = null; return; }
+  const data = el.getAttributeNames().filter(a => a.startsWith('data-'));
+  const own = el.id ? `#${CSS.escape(el.id)}` : data.some(a => el.getAttribute(a)) ? el.tagName + data.map(a => `[${a}="${CSS.escape(el.getAttribute(a))}"]`).join('') : '';
+  const up = []; for (let p = el.parentElement; p && p.id !== 'mainContent'; p = p.parentElement) if (p.id) up.push(p.id);
+  // rows that share the selector: with one row left it would be the neighbour's control
+  uiFocusWas = { el, own: own && document.querySelectorAll(own).length === 1 ? own : '', up, page: location.hash.split('?')[0], until: 0 };
+});
+document.addEventListener('pointerdown', () => { uiFocusWas = null; }, true);
+new MutationObserver(() => {
+  const w = uiFocusWas;
+  if (!w || w.el.isConnected || w.until) return;
+  w.until = Date.now() + 3000;                       // content may come back after a request
+  const same = () => {
+    const hit = w.own ? [...document.querySelectorAll(w.own)].filter(x => x.getClientRects().length && !x.disabled) : [];
+    return hit.length === 1 ? hit[0] : null;
+  };
+  const place = () => {
+    if (uiFocusWas !== w || document.activeElement !== document.body || document.querySelector('dialog[open]') || w.page !== location.hash.split('?')[0]) return;
+    let to = same();
+    if (!to && Date.now() < w.until && document.querySelector('#mainContent [aria-busy="true"]')) { setTimeout(place, 120); return; }
+    const sheet = uiSheetMode() && document.querySelector('.hm-split.hm-open .hm-detail');      // phone: never behind the open sheet
+    if (sheet && !sheet.contains(to)) to = sheet.querySelector('.hm-back, button:not([disabled]), a[href]');
+    if (!to) {
+      to = w.up.map(id => document.getElementById(id)).find(x => x && x.getClientRects().length) || $('#pageTitle');
+      if (to && !to.hasAttribute('tabindex')) { to.tabIndex = -1; to.classList.add('ui-focus-region'); }
+    }
+    if (to) to.focus({ preventScroll: true });
+  };
+  setTimeout(place, 60);                             // after the page's own focus handling
+}).observe(document.documentElement, { childList: true, subtree: true });
+/* A button that locks itself while its question is open cannot take the focus back when the dialog closes: give it back once it is enabled again. */
+let uiOpener = null;
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && !b.closest('#uiConfirm')) uiOpener = b; }, true);
+document.addEventListener('close', () => {
+  const b = uiOpener, until = Date.now() + 8000;
+  const back = () => {
+    if (!b || b !== uiOpener || !b.isConnected || document.activeElement !== document.body || document.querySelector('dialog[open]')) return;
+    if (!b.disabled) b.focus({ preventScroll: true }); else if (Date.now() < until) setTimeout(back, 120);
+  };
+  setTimeout(back, 60);
+}, true);
 /* After a dialog's opener was redrawn the focus is on <body>: give it to the new opener, else the page title. */
 function uiReturnFocus(sel) {
   const at = document.activeElement;
@@ -1830,7 +1876,49 @@ function uiMoneyHints(/** @type {Element|Document} */ root) {
 }
 document.addEventListener('input', (e) => {
   const t = /** @type {Element} */ (e.target);
-  if (t.matches && t.matches('input[data-money]')) uiMoneyHint(/** @type {HTMLInputElement} */ (t));
+  if (uiIsMoney(t)) uiMoneyHint(/** @type {HTMLInputElement} */ (t));
+});
+/* An amount copied from Excel, a quote or a mail ("1.200.000.000 đ", "1,200,000.00") as digits; null when it is not one whole amount.
+   VND has no 3-digit decimals, so a group of three after a dot or a comma is always thousands. */
+function uiMoneyParse(text) {
+  const t = String(text || '').replace(/[\s\u00a0\u202f]|₫|đồng|vnđ|vnd|đ/gi, '');
+  const m = /^(\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+)(?:[.,]0{1,2})?$/.exec(t);
+  return m ? m[1].replace(/\D/g, '').replace(/^0+(?=\d)/, '') : null;
+}
+document.addEventListener('paste', (e) => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (!uiIsMoney(t) || t.readOnly || t.disabled) return;
+  const raw = (e.clipboardData?.getData('text') || '').trim(), n = uiMoneyParse(raw);
+  if (!raw || /^\d+$/.test(raw)) return;      // plain digits: the browser pastes them at the caret
+  e.preventDefault();
+  if (n !== null) { t.value = n; t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true })); return; }
+  uiMoneyHint(t);
+  const h = uiMoneyHintOf(t);
+  h.hidden = false; h.classList.add('is-bad');
+  h.textContent = `Không đọc được số tiền “${raw.slice(0, 40)}”. Nhập số nguyên, vd 1200000000.`;
+});
+/* Typed by hand: "1.200.000" is written by habit, so a dot or comma is dropped and the line below shows the grouped amount. What follows the last one
+   must be three digits, else it was a decimal part ("1.200.000,00") that would now be read as 100 times the amount. */
+const UI_MONEY_WHOLE = 'Nhập số tiền nguyên, không có phần thập phân.';
+const uiIsMoney = (/** @type {any} */ t) => !!t.matches && t.matches('input[data-money]');
+const uiMoneyTail = (/** @type {HTMLInputElement} */ t) => !t.value || !t.dataset.sepAt || t.value.length - Number(t.dataset.sepAt) === 3;
+document.addEventListener('beforeinput', (e) => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (!uiIsMoney(t)) return;
+  if (!e.data || e.inputType !== 'insertText') { delete t.dataset.sepAt; return; }
+  if (!/^[.,\se+]$/i.test(e.data)) return;
+  e.preventDefault();
+  if (/[.,]/.test(e.data) && t.value) { t.dataset.sepAt = String(t.value.length); t.setCustomValidity(UI_MONEY_WHOLE); }
+});
+document.addEventListener('input', (e) => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (!uiIsMoney(t)) return;
+  if (!(e instanceof InputEvent)) delete t.dataset.sepAt;      // filled by a paste or a button, not typed
+  if (t.dataset.sepAt || t.validity.customError) t.setCustomValidity(uiMoneyTail(t) ? '' : UI_MONEY_WHOLE);
+});
+document.addEventListener('focusout', (e) => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (uiIsMoney(t) && !uiMoneyTail(t)) { const h = uiMoneyHintOf(t); h.hidden = false; h.classList.add('is-bad'); h.textContent = `${t.validationMessage} Đang là ${uiMoney(Number(t.value))}.`; }
 });
 /* End date must not precede the start date: the end box gets `min` = start and one message under itself. */
 function uiDateAfter(/** @type {HTMLInputElement} */ start, /** @type {HTMLInputElement} */ end) {
@@ -1945,6 +2033,17 @@ function uiFormValid(/** @type {Element} */ root) {
   uiFormSum(root);
   return !bad.length;
 }
+/* A form without its own check (`novalidate` + uiFormValid): the same inline messages instead of the browser's bubble, which speaks the
+   browser's language. Enter submits through the default button's click, so both ways pass here. */
+document.addEventListener('click', (e) => {
+  const b = /** @type {HTMLButtonElement|null} */ (/** @type {Element} */ (e.target).closest?.('button, input[type="submit"]'));
+  if (b && b.type === 'submit' && b.form && !b.form.noValidate) { b.form.noValidate = true; b.form.setAttribute('data-ui-valid', ''); }
+}, true);
+document.addEventListener('submit', (e) => {
+  const f = /** @type {HTMLFormElement} */ (e.target), b = /** @type {HTMLButtonElement|null} */ (e.submitter);
+  if (!f.matches('[data-ui-valid]') || (b && (b.formNoValidate || b.value === 'no')) || uiFormValid(f)) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+}, true);
 /* "Còn N ô cần sửa" at the top of the form, always the same place, for one box or many, found here or by the server; goes with the last one.
    Each name jumps to its box; past FORM_SUM_MAX the red marks speak for themselves. */
 const FORM_SUM_MAX = 5;

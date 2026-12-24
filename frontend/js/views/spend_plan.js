@@ -149,7 +149,7 @@ function bpRender() {
       <details class="chart-table"><summary>Thông số kế hoạch và hướng dẫn thao tác</summary>
       <div class="form-grid-aligned bp-head">
         <label class="field"><span data-tip="Cộng thêm vào giá các khoản Opex đến kỳ gia hạn trong năm kế hoạch (trước VAT).">% tăng giá gia hạn</span><input type="number" min="0" max="100" step="0.5" data-bp-set="upliftPct" value="${esc(p.upliftPct)}" ${editable ? '' : 'disabled'}></label>
-        <label class="field"><span data-tip="Mức tối đa của cả kế hoạch. Vượt trần thì các dòng ưu tiên thấp nằm dưới đường cắt.">Trần ngân sách sau VAT (đ)</span><input type="number" data-money min="0" step="1000000" data-bp-set="budgetCap" value="${esc(p.budgetCap ?? '')}" placeholder="Không đặt" ${editable ? '' : 'disabled'}></label>
+        <label class="field"><span data-tip="Mức tối đa của cả kế hoạch. Vượt trần thì các dòng ưu tiên thấp nằm dưới đường cắt.">Trần ngân sách sau VAT (đ)</span><input type="number" data-money min="0" step="1" data-bp-set="budgetCap" value="${esc(p.budgetCap ?? '')}" placeholder="Không đặt" ${editable ? '' : 'disabled'}></label>
         <label class="field sp-span2"><span>Ghi chú / giả định</span><input type="text" maxlength="5000" data-bp-set="notes" value="${esc(p.notes || '')}" placeholder="vd: tỷ giá 25.500, tăng giá license 8 %" ${editable ? '' : 'disabled'}></label>
       </div>
       ${emptyPlan && can.submit ? '<p class="field-help">Chưa gửi duyệt được: kế hoạch chưa có số tiền. Thêm đề xuất hoặc nhập giá cho các dòng trước.</p>' : ''}
@@ -302,13 +302,13 @@ function bpLineForm(l) {
     ${isNew ? `<label class="field"><span>Loại</span><select id="bpKind">${uiOption('opex', 'Opex (chi phí vận hành)', v.kind)}${uiOption('capex', 'Capex (đầu tư)', v.kind)}</select></label>
       <label class="field"><span>Nội dung</span><input required id="bpTitle" maxlength="255" value="${esc(v.title || '')}" placeholder="vd: Dịch vụ SOC 24/7"></label>
       <label class="field"><span>Loại chi phí</span><select required id="bpCat">${uiOption('', '— Chọn —', '')}${m.categories.map(c => uiOption(c.id, c.name, v.categoryId)).join('')}</select></label>
-      <label class="field"><span>Số tiền ước tính (trước VAT)</span><input required id="bpBase" type="number" data-money min="0" step="1000" value="${esc(v.baseNet ?? '')}"></label>` : ''}
+      <label class="field"><span>Số tiền ước tính (trước VAT)</span><input required id="bpBase" type="number" data-money min="0" step="1" value="${esc(v.baseNet ?? '')}"></label>` : ''}
     <label class="field"><span>Nhà cung cấp</span><select id="bpVendor">${uiOption('', '— Chưa xác định —', '')}${m.vendors.map(x => uiOption(x.id, x.name, v.vendorId)).join('')}</select></label>
     <label class="field"><span>Trung tâm chi phí</span><select id="bpCc">${uiOption('', '—', '')}${m.costCenters.map(x => uiOption(x.id, `${x.code} — ${x.name}`, v.costCenterId)).join('')}</select></label>
     <label class="field"><span>Ngày bắt đầu / thanh toán</span><input id="bpStart" data-date value="${esc(v.startDate || '')}" min="${esc(bpState.plan.fiscalRange[0])}" max="${esc(bpState.plan.fiscalRange[1])}"></label>
     <label class="field"><span>VAT (%)</span><input id="bpVat" type="number" min="0" max="100" step="0.5" value="${esc(v.vatPct)}"></label>
     ${BP_DEVICE(v) ? '' : `<label class="field"><span>% tăng${isNew ? '' : ' (để trống = mặc định của kế hoạch)'}</span><input id="bpUplift" type="number" min="0" max="100" step="0.5" value="${esc(v.upliftPct ?? '')}"></label>`}
-    <label class="field"><span>${BP_DEVICE(v) ? 'Giá dự toán (trước VAT)' : 'Số tiền kế hoạch (trước VAT)'}</span><input id="bpAmount" type="number" data-money min="0" step="1000" value="${esc(v.amountMode === 'manual' ? v.amountNet : '')}" placeholder="${BP_DEVICE(v) ? 'Nhập giá dự toán' : 'Tự tính'}"></label>
+    <label class="field"><span>${BP_DEVICE(v) ? 'Giá dự toán (trước VAT)' : 'Số tiền kế hoạch (trước VAT)'}</span><input id="bpAmount" type="number" data-money min="0" step="1" value="${esc(v.amountMode === 'manual' ? v.amountNet : '')}" placeholder="${BP_DEVICE(v) ? 'Nhập giá dự toán' : 'Tự tính'}"></label>
     <label class="field"><span>Ưu tiên</span><select id="bpPrio">${Object.entries(BP_PRIORITY).map(([k, t]) => uiOption(k, t, v.priority)).join('')}</select></label>
     <label class="field"><span>Đưa vào kế hoạch</span><select id="bpInc">${uiOption('1', 'Có', v.included ? '1' : '0')}${uiOption('0', 'Không', v.included ? '1' : '0')}</select></label>
   </div>

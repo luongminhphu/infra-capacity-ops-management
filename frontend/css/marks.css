@@ -206,6 +206,7 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 @media (max-width:1023px){
   /* actions sit at the bottom of the sheet, within thumb reach */
   .hm-split.hm-open .hm-detail{display:flex;flex-direction:column;padding-bottom:0;}   /* the bar meets the screen edge */
+  .hm-split.hm-open .hm-detail>*{flex-shrink:0;}   /* a scrolling child (table, KPI strip) would shrink to nothing */
   .hm-split.hm-open .hm-d-actions{order:99;position:sticky;bottom:0;z-index:1;margin-top:auto;background:var(--bg-app);border-top:1px solid var(--border-subtle);
     padding:var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-bottom));}
 }
@@ -330,3 +331,5 @@ details:not(.finding-filter-dropdown,.ms)[open]>summary::after{transform:rotate(
   #mainNav .nav-item{flex-wrap:wrap;row-gap:0;}
   #mainNav .nav-item>span:not(.nav-count){flex:0 1 auto;}
 }
+/* A region that takes the focus only because its control was redrawn: no ring around half a page. */
+.ui-focus-region:focus{outline:none;}
