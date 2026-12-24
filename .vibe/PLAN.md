@@ -18,5 +18,5 @@ Chẩn đoán nguyên nhân chậm, đề xuất tăng vCPU / RAM, counter khác
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| T-01 | perf đọc CPU + bảng + tính + lưu + demo | — | Cao | doing |
-| T-02 | Công thức capacity / core.js / reclaim + ghi chú trang + tài liệu + test | T-01 | Cao | todo |
+| T-01 | perf đọc CPU + bảng + tính + lưu + demo | — | Cao | done |
+| T-02 | Công thức capacity / core.js / reclaim + ghi chú trang + tài liệu + test | T-01 | Cao | done |
