@@ -62,6 +62,7 @@ async function renderRacksView() {
 }
 
 const rkRacks = () => rkState.data.racks;
+const rkRackOpts = () => rkRacks().map(r => [r.id, `${r.siteCode ? `${r.siteCode} · ` : ''}${r.name} (${fmtInt(r.uCount)} U)`]);
 const rkDate = (iso) => uiVnDate(String(iso).slice(0, 10)) || '—';
 /* Same normalisation as the backend's shared/text.norm_text: a device model matches a template by this key. */
 const rkNorm = (s) => String(s || '').normalize('NFD').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -602,22 +603,32 @@ function rkSlotDialog(cage, row, col) {
   };
 }
 
+/* Devices to offer for a rack of site `site` (none = every site): `rows`, plus two counts of what is left out: `unknown` = no site declared
+   (listed only with withUnknown), `office` = office devices and access points, which never go into a rack. A suggested kind counts for network devices only: "AP" in a server name means application. */
+function rkPlaceable(items, site, withUnknown) {
+  const isOffice = a => a.category === 'office' || (a.kind || (a.category === 'network' && a.suggestedKind)) === 'AP';
+  const here = a => !site || a.siteCode === site;
+  const free = items.filter(a => !a.removed && !a.component && (a.qty || 1) === 1 && !a.rackId);
+  const fit = free.filter(a => !isOffice(a));
+  return { rows: fit.filter(a => here(a) || (withUnknown && !a.siteCode)), unknown: site ? fit.filter(a => !a.siteCode).length : 0,
+    office: free.filter(a => isOffice(a) && here(a)).length };
+}
+
 /* Place / move one device. `dev` = a device of a rack payload (edit) or null (pick one of the unplaced list). */
 async function rkPlaceForm(dev, rackId) {
-  let options = '', models = {};
+  let items = [];
   if (!dev) {
-    const placed = new Set(rkRacks().flatMap(r => r.devices.filter(x => !x.passive).map(x => x.id)));
-    try { const list = await api.dcAssets.listAssets(); models = Object.fromEntries(list.items.map(x => [x.id, x.model])); options = list.items.filter(a => !a.removed && !a.component && (a.qty || 1) === 1 && !placed.has(a.id)).map(a => `<option value="${esc(a.id)}">${esc([a.deviceId || a.serial || a.assetTag || `#${a.id}`, a.model].filter(Boolean).join(' · '))}</option>`).join(''); }
+    try { items = (await api.dcAssets.listAssets()).items; }
     catch (err) { uiAlert(err.message); return; }
-    if (!options) { uiAlert('Mọi thiết bị đang dùng trong danh sách Data Center đã có tủ rack (hoặc có số lượng > 1 cần tách dòng).'); return; }
+    if (!rkPlaceable(items, null).rows.length) { uiAlert('Không còn thiết bị nào để đặt: mọi thiết bị đang dùng đã có tủ rack, có số lượng > 1 cần tách dòng, hoặc là thiết bị Văn phòng / WiFi.'); return; }
   }
-  const rackOpts = rkRacks().map(r => `<option value="${r.id}"${r.id === rackId ? ' selected' : ''}>${esc(r.name)} (${fmtInt(r.uCount)} U)</option>`).join('');
   const declared = dev ? dev.declaredW : null;
   try { rkState.types ??= (await api.racks.listTypes()).types; } catch (err) { /* templates only prefill: the form works without them */ }
   const types = rkState.types || [];
   uiPanelDialog(dev ? `Vị trí — ${esc(dev.name)}` : 'Đặt thiết bị vào tủ rack', `<div class="form-grid-aligned">
-      ${dev ? '' : `<label class="field sp-span2"><span>Thiết bị</span><select id="rkpDev">${options}</select></label>`}
-      <label class="field"><span>Tủ rack</span><select id="rkpRack">${rackOpts}</select></label>
+      ${dev ? '' : `<div class="field sp-span2"><label for="rkpDev">Thiết bị</label><select id="rkpDev" aria-describedby="rkpNote"></select>
+        <div><p class="muted-sub" id="rkpNote" role="status"></p><label class="infra-check" id="rkpUnkBox"><input type="checkbox" id="rkpUnk"> <span></span></label></div></div>`}
+      ${rkSelect('rkpRack', 'Tủ rack', rkRackOpts(), rackId)}
       ${rkField('rkpStart', 'U bắt đầu', dev && dev.uStart, 'type="number" min="1" step="1"')}
       ${rkField('rkpH', 'Chiều cao (U)', dev ? dev.uHeight : 1, 'type="number" min="0" max="20" step="1"', '0 U cho PDU / thiết bị không chiếm U.')}
       ${rkSelect('rkpFace', 'Mặt', Object.entries(RK_FACE), dev ? dev.face : 'full')}
@@ -627,12 +638,31 @@ async function rkPlaceForm(dev, rackId) {
   `${dev ? '<button class="btn btn-ghost btn-sm" type="button" id="rkpClear">Bỏ khỏi tủ rack</button>' : ''}<span class="src-spacer"></span>
    <button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="rkpSave">Lưu</button>`);
   const applyTpl = () => {                              // a device whose model has a template: height / face come from it
-    const t = types.find(x => rkNorm(x.model) === rkNorm(dev ? dev.model : models[$('#rkpDev').value]));
+    const model = rkNorm((dev || items.find(a => a.id === Number($('#rkpDev').value)))?.model), t = types.find(x => rkNorm(x.model) === model);
+    if (!t && !dev && $('#rkpTpl').textContent) { $('#rkpH').value = 1; $('#rkpFace').value = 'full'; }      // drop what the previous device's template filled
     $('#rkpTpl').textContent = t ? `Theo mẫu ${t.model}` : '';
     if (t && !(dev && dev.uHeight != null)) { $('#rkpH').value = t.uHeight; $('#rkpFace').value = t.face; }
   };
-  applyTpl();
-  if (!dev) $('#rkpDev').onchange = applyTpl;
+  const onDev = () => { $('#rkpSave').disabled = !$('#rkpDev').value; applyTpl(); };
+  const fillDev = () => {                               // the list follows the site of the chosen rack; a device no longer in it must be picked again
+    const site = rkRacks().find(r => r.id === Number($('#rkpRack').value))?.siteCode, was = $('#rkpDev').value;
+    const { rows, unknown, office } = rkPlaceable(items, site, $('#rkpUnk').checked);
+    $('#rkpDev').innerHTML = rkOpts([['', 'Chọn thiết bị'], ...rows.map(a => [a.id, [a.deviceId || a.serial || a.assetTag || `#${a.id}`, a.model, site && !a.siteCode && 'chưa khai địa điểm'].filter(Boolean).join(' · ')])], was);
+    $('#rkpDev').disabled = !rows.length;
+    $('#rkpNote').textContent = (!site ? 'Tủ chưa gắn site nên danh sách có thiết bị của mọi site.'
+      : rows.length ? `Thiết bị thuộc site ${site}${$('#rkpUnk').checked && unknown ? ' và thiết bị chưa khai địa điểm' : ''}.` : `Không có thiết bị chưa đặt tủ nào thuộc site ${site}. Khai Địa điểm (Site) ở trang Thiết bị.`)
+      + (office ? ` Không gồm ${fmtInt(office)} thiết bị Văn phòng / WiFi.` : '');
+    $('#rkpUnkBox').hidden = !unknown;
+    $('#rkpUnkBox span').textContent = `Hiện thêm ${fmtInt(unknown)} thiết bị chưa khai địa điểm`;
+    if ($('#rkpDev').value !== was) onDev();           // same device after a rack change: what was typed stays
+  };
+  if (dev) applyTpl();
+  else {
+    fillDev();
+    onDev();
+    $('#rkpDev').onchange = onDev;
+    $('#rkpRack').onchange = $('#rkpUnk').onchange = fillDev;
+  }
   const send = (body) => rkTry(async () => {
     const res = await api.racks.place(dev ? dev.id : Number($('#rkpDev').value), { body });
     rkState.warn = res.warnings || [];
@@ -650,7 +680,7 @@ async function rkPlaceForm(dev, rackId) {
 function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel') {
   const what = kind === 'partner' ? 'thiết bị đối tác' : 'thiết bị thụ động';
   uiPanelDialog(it ? `Sửa ${what} — ${esc(it.name)}` : `Thêm ${what}`, `<div class="form-grid-aligned">
-      ${rackId ? '' : rkSelect('rkiRack', 'Tủ rack', rkRacks().map(r => [r.id, `${r.siteCode ? `${r.siteCode} · ` : ''}${r.name} (${fmtInt(r.uCount)} U)`]), rkState.sel)}
+      ${rackId ? '' : rkSelect('rkiRack', 'Tủ rack', rkRackOpts(), rkState.sel)}
       ${rkSelect('rkiKind', 'Loại', Object.entries(RK_KIND), kind)}
       ${rkField('rkiPartner', 'Đối tác', it && it.partner, 'maxlength="128"')}
       ${rkField('rkiLabel', 'Nhãn', it && it.label, 'maxlength="64"')}
