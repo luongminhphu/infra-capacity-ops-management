@@ -330,10 +330,10 @@ function bpFormData(isNew) {
 }
 
 /* A line taken out of (or back into) the plan: say the new total, and offer the way back. */
-function bpIncToast(planId, lineId, included) {
+function bpIncToast(planId, lineId, included, note) {
   const l = bpState.plan.lines.find(x => x.id === lineId);
   uiToast(`Đã ${included ? 'đưa lại' : 'bỏ'} “${l.title}” ${included ? 'vào' : 'khỏi'} kế hoạch · tổng mới ${spMoney(bpState.plan.summary.total)}`,
-    { undo: async () => { await bpCall(() => api.spendPlans.updateLine(planId, lineId, { body: { included: !included } })); } });
+    { undo: async () => { await bpCall(() => api.spendPlans.updateLine(planId, lineId, { body: note === undefined ? { included: !included } : { included: !included, note } })); } });
 }
 
 /* A line in the right pane (phones: a sheet); the edit form stays a dialog on top. */
@@ -378,7 +378,7 @@ function bpEditLine(l) {
       bpState.hold = bpState.shown.map(x => x.l.id);
       const r = await api.spendPlans.updateLine(p.id, l.id, { body });
       bpState.plan = r; $('#spDialog').close(); bpRender(); bpMsg('Đã lưu dòng.', true);
-      if (body.included !== l.included) bpIncToast(p.id, l.id, body.included);
+      if (body.included !== l.included) bpIncToast(p.id, l.id, body.included, l.note || '');
     } catch (err) { spMsg(err.message); }
   });
   spOnce('#bpKeep', () => dcDecisionForm({

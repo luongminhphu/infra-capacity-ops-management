@@ -195,9 +195,9 @@ function srVerdictHtml() {
   const status = srStatus(r);
   const say = (d) => `${d.title.replace(/^(\d+) khoản hết hạn/, '$1 khoản (gồm Dự\u00a0kiến) hết hạn')} (${srShort(d.amount)}) → ${d.decision} · ${d.timeframe}`;
   const [top, ...rest] = r.decisions;
-  const due = top && top.cls !== 'warn';
+  const due = r.totals.count > 0 && top && top.cls !== 'warn';      // the decisions cover every year: an empty year does not lead with them
   return uiVerdict(status.cls, r.scopeLabel,
-    due ? `Cần quyết định: ${say(top).split(' → ')[0]}.` : `Không có khoản nào quá hạn hay sắp hết hạn. Đã ghi nhận ${srShort(r.totals.total)} sau VAT.`,
+    due ? `Cần quyết định: ${say(top).split(' → ')[0]}.` : `${r.totals.count ? 'Không có khoản nào quá hạn hay sắp hết hạn.' : 'Chưa ghi nhận khoản nào trong phạm vi này.'} Đã ghi nhận ${srShort(r.totals.total)} sau VAT.`,
     [...(due ? [`${top.decision} · ${top.timeframe}`, ...rest.map(say)] : r.decisions.map(say)),
       `Đã ghi nhận — ${r.headline}`, `${uiNumber(r.totals.count)} dòng · sau VAT ${srShort(r.totals.total)} (trước VAT ${srShort(r.totals.net)}).`],
     'Kết luận chi phí', '<a class="inline-link" href="#/budget/plan">Xem kế hoạch năm sau</a>');

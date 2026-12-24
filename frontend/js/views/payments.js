@@ -168,9 +168,10 @@ function payBatchDialog() {
     }
     payListState.kept = null;
     await renderPaymentsPage();
-    if (failed.length) return spMsg(`Đã ghi ${done.length} đợt. Không ghi được: ${failed.join('; ')}`);
-    spCloseDialog();
-    uiToast(`Đã ghi nhận ${done.length} đợt thanh toán`, spCan('admin') ? { undo: async () => {
+    const bad = failed.length ? `Không ghi được: ${failed.join('; ')}` : '';
+    if (!done.length) return spMsg(bad);
+    spCloseDialog();      // what was written keeps its undo; the others are still in the list
+    uiToast(`Đã ghi nhận ${done.length} đợt thanh toán${bad ? `. ${bad}` : ''}`, spCan('admin') ? { undo: async () => {
       for (const p of done) await api.spendPayments.undoPaid(p.contractCode, p.id);
       await renderPaymentsPage();
     } } : {});

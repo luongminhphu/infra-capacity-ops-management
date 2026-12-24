@@ -13,3 +13,8 @@
 - C-09 [Major] Gõ tay "1.200.000,00" thành 120 triệu → nhóm cuối sau dấu phải đủ 3 chữ số, không thì ô báo lỗi và form không lưu; "-5" báo không hợp lệ.
 - C-10 [Major] Điện thoại: focus rơi ra sau khung chi tiết đang mở → về nút quay lại trong khung; vùng dự phòng không vẽ vòng focus.
 - C-11 [Minor] Dán "1.200.000 VNĐ" → đọc được. C-12 [Minor] Nút trùng selector ở nhiều dòng → chỉ giữ focus theo selector duy nhất. C-13 [Minor] Hành vi trình duyệt chỉ thử tay bằng Playwright (repo không có test trình duyệt).
+## Gate 2 UI9-8 (PASS WITH CONCERNS, 0 Blocker / 2 Major / 3 Minor)
+- C-32 [Major] Ghi nhiều đợt thanh toán lỗi giữa chừng mất Hoàn tác, tích lại đợt đã ghi: Accepted → đóng hộp thoại, thông báo nêu đợt lỗi, Hoàn tác cho đợt đã ghi.
+- C-33 [Major] Hoàn tác bỏ dòng kế hoạch từ form không trả ghi chú cũ: Accepted.
+- C-34 [Minor] Bỏ dòng không hỏi lý do: Rejected, chủ sản phẩm đã chọn vậy ở #366.
+- C-35 [Minor] Câu kết luận Tổng quan nêu hạn của mọi năm khi năm lọc trống: Accepted. C-36 [Minor] Thêm test: Accepted một phần (ghi nhiều đợt).

@@ -33,3 +33,20 @@ def test_list_filter_does_not_remember_search_text():
                  "let saved; const uiSetHashParams = () => {}, spFilterPrefs = () => ({}), uiSetPref = (k, v) => { saved = v; };\n"
                  "spFilterSync('opex', {q: 'dell', status: 'active', ven: ''});\nconsole.log(saved)")
     assert saved == {"opex": "status=active"}
+
+
+def test_batch_payment_partial_failure_keeps_undo():
+    code = """
+let save, toast, closed = 0; const undone = [];
+const F = { paidAt: { value: '2026-12-24' }, paymentRef: { value: '' } }, $ = () => F, esc = String, spMoney = String;
+const payBatchable = () => [1, 2, 3].map(id => ({ id, contractCode: 'HD-1', amount: 100 })), payName = p => `Đợt ${p.id}`, payListState = {};
+const uiPanelDialog = () => {}, spCheckList = () => '', spCheckBind = () => {}, uiFormValid = () => true, spCheckValues = () => ['1', '2'], spMsg = () => {};
+const spState = { meta: {} }, renderPaymentsPage = async () => {}, spCloseDialog = () => { closed++; }, spCan = () => true, spOnce = (s, h) => { save = h; };
+const uiToast = (m, o) => { toast = [m, o]; };
+const api = { spendPayments: { markPaid: async (c, id) => { if (id === 2) throw new Error('thiếu hồ sơ'); }, undoPaid: async (c, id) => { undone.push(id); } } };
+payBatchDialog();
+save().then(() => toast[1].undo()).then(() => console.log(JSON.stringify({ closed, msg: toast[0], undone })));
+"""
+    out = _run("payments.js", "payBatchDialog", code)
+    assert out["closed"] == 1 and out["undone"] == [1]
+    assert out["msg"] == "Đã ghi nhận 1 đợt thanh toán. Không ghi được: HD-1 Đợt 2: thiếu hồ sơ"
