@@ -18,6 +18,12 @@
 - C-33 [Major] Hoàn tác bỏ dòng kế hoạch từ form không trả ghi chú cũ: Accepted.
 - C-34 [Minor] Bỏ dòng không hỏi lý do: Rejected, chủ sản phẩm đã chọn vậy ở #366.
 - C-35 [Minor] Câu kết luận Tổng quan nêu hạn của mọi năm khi năm lọc trống: Accepted. C-36 [Minor] Thêm test: Accepted một phần (ghi nhiều đợt).
+## Gate 2 UI9-2 (PASS WITH CONCERNS, 0 Blocker / 3 Major / 3 Minor)
+- C-26 [Major] vCenter đã nhớ làm "Đồng bộ ngay" chỉ đồng bộ một nguồn ở trang không hiện bộ lọc: Accepted → chỉ thu hẹp ở trang có ô chọn vCenter.
+- C-27 [Major] Đổi tên nhầm class `.cp-chip` của Chi phí: Accepted → trả lại.
+- C-28 [Major] Câu AN TOÀN nói "kể cả khi mất 1 host" khi chưa tính, không nêu storage: Accepted + test.
+- C-29 [Minor] Kế hoạch tối ưu PDF / Excel không theo vCenter: Accepted → nhãn ghi "mọi vCenter".
+- C-30 [Minor] Bộ lọc cluster từ "Thu hồi được" dính lại: Accepted. C-31 [Minor] Tuỳ chọn vCenter đã xoá nằm lại: Rejected, vô hại.
 ## Gate 2 UI9-5 (PASS WITH CONCERNS, 0 Blocker / 1 Major / 3 Minor)
 - C-22 [Major] Lịch sử mô phỏng còn trong tab sau khi đăng xuất: Accepted → xoá khi về màn hình đăng nhập (đăng xuất, hết phiên).
 - C-23 [Minor] "Thêm VM" bấm nhầm làm kẹt duyệt phiếu: Accepted → nút "Bỏ VM này".
@@ -33,3 +39,9 @@
 - C-16 [Major] Câu kết luận Vòng đời nêu mục nhẹ hơn mức chung: Accepted → chọn trong đúng mức nặng nhất, kể cả VMSA chưa quá hạn + test.
 - C-17 [Minor] Hoàn tác bỏ gán biến gán tự động thành gán tay: Accepted → chỉ hoàn tác VM gán tay.
 - C-18 [Minor] Cách sửa phần cứng VM thiếu Tools và host cũ nhất: Accepted.
+## Gate 2 UI9-9 (PASS WITH CONCERNS, 0 Blocker / 1 Major / 5 Minor)
+- C-37 [Major] Lưu quy tắc đối soát xoá dấu "chưa lưu" của khung bên cạnh: Accepted → bỏ `uiPanelEdits.clear()`.
+- C-38 [Minor] RPO theo mức lưu nguyên chuỗi gõ ("1e2"): Accepted → chuẩn hoá 4 số + test.
+- C-39 [Minor] Công tắc Bật của nguồn vẫn gửi cả form: Deferred, cần route chỉ đổi `enabled`; đã thử 9 loại nguồn, dữ liệu không đổi.
+- C-40 [Minor] Hoàn tác về ngưỡng cũ ngoài khoảng: Accepted → báo lỗi rõ. Ô tìm khớp chữ trong `<option>`, ô sai bị lọc ẩn: Accepted.
+- C-41 [Minor] `FieldError` import chéo từ `spend`: Accepted → `shared/errors.py`.

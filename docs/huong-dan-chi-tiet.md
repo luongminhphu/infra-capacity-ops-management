@@ -476,6 +476,15 @@ A4 (in được trực tiếp) từ `GET /api/reports/pdf?view=executive|technic
   (khi có lịch sử). Danh sách đầy đủ VM kèm IP không nằm trong PDF: tải Excel “Bảng đang xem” hoặc CSV ở Trung
   tâm báo cáo.
 
+### Kết luận trang Capacity và phạm vi vCenter
+
+Câu kết luận nêu điều nặng nhất trong phạm vi, theo mức rồi theo thứ tự: phát hiện theo ngưỡng (host, overcommit cluster, VM tắt / idle),
+cluster không chịu được mất 1 host, cluster vượt / sát ngưỡng, tổng toàn phạm vi. VM đang nghẽn là ý phụ; chỉ lên câu chính khi không
+còn gì khác. Phạm vi không có host thì ghi “Không có host trong phạm vi này” và có nút *Về mọi vCenter*.
+
+Phạm vi vCenter trên thanh trên được nhớ theo người dùng. *Chỉ dữ liệu import* không áp cho Sức khoẻ hạ tầng và Hiệu suất VM
+(tuỳ chọn bị ẩn ở đó); *Mảng lưu trữ* không lọc theo vCenter. Bộ lọc của trang Phát hiện nằm trong URL nên gửi link được.
+
 ### Bảng “Phân bổ theo cluster” (Tổng quan Capacity)
 
 Ngoài CPU / RAM / overcommit, bảng có hai cột tham khảo:
@@ -484,7 +493,8 @@ Ngoài CPU / RAM / overcommit, bảng có hai cột tham khảo:
   RAM tính khi mất host nhiều RAM nhất — cùng `capacity.evaluate_ha_headroom`, JS `evaluateHaHeadroom`), kèm mức theo 4 mức như cột trạng thái.
   Cluster chỉ có 1 host ghi “chưa đủ host”. Bảng *Phân bổ theo cluster* có cột *Mất 1 host (N+1)*.
 - **Có thể thu hồi**: số VM · vCPU · GB RAM gom từ phát hiện VM tắt lâu, VM idle (cả VM) và VM cấp dư vCPU (cách tính ở mục
-  *Dọn rác hệ thống*; VM đã tính cả VM thì không tính lại). Bấm vào để sang trang Dọn rác hệ thống (có số tiền).
+  *Dọn rác hệ thống*; VM đã tính cả VM thì không tính lại). Đây là ước tính theo cùng điều kiện với Dọn rác; bấm vào để mở trang *Phát hiện*
+  đã lọc đúng cluster và các VM đó. Tiền xem ở Dọn rác hệ thống (đề xuất giảm vCPU chỉ hiện ở đó khi đã có đơn giá). Thẻ cluster có mục *Capacity* cùng số.
 
 ### Inbox — Capacity sắp chạm ngưỡng
 
@@ -1372,7 +1382,8 @@ theo từng vCenter (thay mới mỗi lần đồng bộ; đọc lỗi thì gi�
 
 Ngưỡng đổi được bằng biến môi trường (`DS_WATCH_PCT`, `DS_WARN_PCT`, `DS_CRIT_PCT`, `DS_FULL_WARN_DAYS`, `DS_FULL_CRIT_DAYS`,
 `DS_OVERPROV_PCT`, `SNAPSHOT_WATCH_HOURS`, `SNAPSHOT_WARN_DAYS`, `SNAPSHOT_CRIT_DAYS`, `SNAPSHOT_CRIT_GB`, `SNAPSHOT_CHAIN_WARN`).
-Mỗi tab mở bằng câu kết luận **của riêng tab đó** (mức + tối đa 3 số); nút *Xử lý N việc* mở Inbox đã lọc theo đúng mục.
+Ngưỡng ghi ngay trên danh sách; dòng datastore khác AN TOÀN ghi lý do. Bảng Snapshot, Cảm biến host và Volume / LUN sắp được theo cột,
+màn hẹp thành thẻ. Mỗi tab mở bằng câu kết luận **của riêng tab đó** (mức + tối đa 3 số; tab Storage nêu tên mảng và nguyên nhân); nút *Xử lý N việc* mở Inbox đã lọc theo đúng mục.
 Bức tranh chung của cả 5 mục nằm ở **Trang chủ** (lọc theo miền + badge menu), không lặp lại trên từng tab.
 Mục cần xử lý vào **Inbox Trang chủ** (alarm đã xác nhận, host đang bảo trì, snapshot mức THEO DÕI thì không). ICO không xoá
 snapshot hay xác nhận alarm — thao tác trên vCenter.
@@ -1395,7 +1406,7 @@ snapshot hay xác nhận alarm — thao tác trên vCenter.
     dẫn khi chỉ có một volume khớp.
 - Tab **Datastore** thêm cột **Storage** (mảng + LUN / volume phía sau từng datastore).
 - Mảng ở mức CẢNH BÁO trở lên vào Inbox Trang chủ và cảnh báo Discord (nguồn "Storage" ở Cài đặt → Cảnh báo).
-- Đồng bộ chạy cùng chu kỳ vCenter; admin bấm **Đồng bộ storage** để đọc ngay. Chuỗi dung lượng / độ trễ / IOPS
+- Đồng bộ chạy cùng chu kỳ vCenter; admin bấm **Đồng bộ storage** để đọc ngay (kết quả ghi cạnh nút). Chuỗi dung lượng / độ trễ / IOPS
   lưu theo tầng thời gian như các chỉ số khác (`GET /api/infra/storage/{mã}/history`).
 - Đã kiểm với FlashArray//X20R3, FlashArray//RC20 (dòng Refurbished, Purity REST 2.x giống //C) và NetApp
   AFF A300 (ONTAP 9.6+ REST). Model hiển thị lấy từ API của mảng.
@@ -2340,6 +2351,7 @@ API: `GET /api/lifecycle`, `POST /api/lifecycle/scan`, `POST /api/lifecycle/impo
 
 Menu **Vận hành → Capacity → Hiệu suất VM** (`#/capacity/contention`). Khác % ngưỡng overcommit ở tab Capacity
 (tài nguyên **cấp phát**): trang này đo VM / host có **thật sự phải chờ** tài nguyên không, nêu nguyên nhân và việc nên làm.
+Trang lọc theo vCenter đang chọn; *Theo cluster* và *Bản đồ nhiệt* mặc định gập; nút *Xuất báo cáo* gom Excel danh sách và Kế hoạch PDF / Excel.
 
 - Mỗi lần đồng bộ vCenter, ICO đọc `PerformanceManager.QueryPerf` (chỉ đọc) mức realtime 20 giây, lấy trung bình 15 phút gần nhất, theo lô
   50 đối tượng / lời gọi. VM đang bật, vCPU lớn trước, tối đa `PERF_MAX_VMS` (mặc định 2.000) và `PERF_BUDGET_SECONDS` (90 giây) mỗi vCenter;
@@ -2567,6 +2579,11 @@ API: `GET /api/showback?year=`, `PUT /api/showback/prices/{năm}` (Chi phí admi
 API: `GET /api/health-score`, `GET /api/health-score/entity?ci=<id cluster>|system=<id>`.
 
 ### Cảnh báo vận hành (Cài đặt → Cảnh báo, admin)
+
+**Cách dùng chung của các khung Cài đặt:** nút Lưu và thông báo nằm cuối khung (dính đáy khi có thay đổi chưa lưu); giá trị ngoài
+khoảng bị từ chối ngay ở ô và không ghi gì. *Cảnh báo vận hành* và *Quy tắc đối soát* có ô lọc và nút *Bật cả nhóm* / *Tắt cả nhóm*.
+*Ngưỡng backup* chia 4 nhóm, kiểm cả thứ tự mục tiêu ≤ nghiêm trọng; Lưu và *Về mặc định* đều hỏi lại, *Về mặc định* có *Hoàn tác*.
+*Chi phí & nhắc hạn* gập thành 4 mục, có mục lục ở đầu trang.
 
 Mỗi nguồn (Capacity, Backup, Datastore, Snapshot VM, Alarm vCenter, Cảm biến host) có: bật / tắt gửi Discord, **gửi từ mức**
 (VƯỢT NGƯỠNG / CẢNH BÁO trở lên / THEO DÕI trở lên) và **kênh** (để trống = mọi kênh Discord bật "Nhận cảnh báo vận hành" ở

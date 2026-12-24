@@ -23,7 +23,7 @@ from ..models import DcAsset, User
 from ..pagination import paginate
 from ..racks.models import DcRack
 from ..spend import ai, capex, codes, files, fiscal, prices, quote_eval, quote_layout as ql, quotes as qm, service, settings as spend_settings
-from ..spend.errors import bad as _bad
+from ..shared.errors import bad as _bad
 from ..spend.models import (
     WORKSTREAMS, CapexItem, CapexProject, Contract, EvaluationCriterion, EvaluationScore, OpexItem, QuoteRequest, Quotation,
     QuotationFinding, QuotationLine, RenovationProject, SpendAiConfig, SpendFile, SpendQuoteLayout, SpendVendor,
