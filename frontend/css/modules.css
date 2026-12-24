@@ -2423,3 +2423,13 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
   .rc-table.table-stack tr:has(td.rc-pick),.os-unowned.table-stack tr:has(td.dc-pick){position:relative;padding-right:var(--space-8);}
   .rc-table.table-stack td.rc-pick,.os-unowned.table-stack td.dc-pick{position:absolute;right:0;top:var(--space-3);width:auto;padding:0;}
 }
+
+/* UI9-R3 P9 */
+.rpt-err{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-2);}
+/* aligned grid: the error takes the helper's row instead of printing over it */
+.form-grid-aligned .field:has(>.field-error:not([hidden]))>.field-help{display:none;}
+/* boxes without a label in one line: the red frame and the summary above say it, a line per box would break the row */
+.sp-add-row>.field-error{display:none;}
+/* "Chọn nhiều" stays where it was pressed when its companions appear. */
+.rpt-batch{margin-left:auto;justify-content:flex-end;}
+.rpt-batch>[data-rpt-batch="toggle"]{order:1;}

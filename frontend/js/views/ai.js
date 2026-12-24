@@ -32,6 +32,7 @@ async function renderAiSettings(force) {
   const pct = Math.min(100, (u.costUsd / Math.max(1, u.budgetUsd)) * 100);
   const tone = u.costUsd >= u.budgetUsd ? 'crit' : u.costUsd >= u.alertUsd ? 'bad' : 'ok';
   const off = d.provider === 'none';
+  const missing = [off && 'chọn nhà cung cấp', !d.hasApiKey && 'nhập API key', !d.allowExternal && 'bật “Cho phép gửi dữ liệu tới Anthropic”'].filter(Boolean).join(', ');
   mount.innerHTML = `
     <div class="ai-usage">
       <div><div class="eyebrow">Chi phí tháng ${esc(u.month.slice(5))}/${esc(u.month.slice(0, 4))}</div>
@@ -39,6 +40,7 @@ async function renderAiSettings(force) {
         <div class="ai-bar"><span class="ai-bar-fill tone-${tone}" style="width:${pct.toFixed(1)}%"></span><span class="ai-bar-mark" style="left:${Math.min(100, u.alertUsd * 100 / Math.max(1, u.budgetUsd)).toFixed(1)}%"></span></div></div>
       ${uiTag(d.enabled ? 'AI đang bật' : 'AI đang tắt')}
     </div>
+    ${!d.enabled && missing ? `<p class="criteria-status">Để bật AI còn thiếu: ${esc(missing)}; rồi bấm “Lưu cấu hình AI”.</p>` : ''}
     <div class="settings-form ai-grid form-grid-aligned">
       <label class="field"><span>Nhà cung cấp</span><select id="aiProv">${uiOption('none', 'Không dùng AI', d.provider)}${uiOption('anthropic', 'Anthropic (Claude)', d.provider)}</select></label>
       <label class="field"><span>Model</span><input id="aiModel2" maxlength="64" value="${esc(d.model)}"></label>
@@ -76,6 +78,7 @@ async function renderAiSettings(force) {
   $('#aiProv').onchange = (e) => $$('[data-ai-task]').forEach(c => { c.disabled = e.target.value === 'none'; });
   const msg = (t, ok) => uiSetStatus('#aiMsg', t, ok ? 'ok' : 'error', { saved: false });
   $('#aiSave2').onclick = async (e) => {
+    if (!uiFormValid(mount)) return;
     const b = e.currentTarget; b.disabled = true;
     const tasks = {};
     $$('[data-ai-task]').forEach(c => { tasks[c.dataset.aiTask] = c.checked; });

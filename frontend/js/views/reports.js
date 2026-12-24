@@ -56,6 +56,7 @@ function rptApplyGroup(group) {
   $$('#rptFilter [data-rpt-group]').forEach(b => b.classList.toggle('active', b.dataset.rptGroup === group));
   rptGroupPick(group);
   $$('#viewReports .rpt-group').forEach(sec => sec.classList.toggle('hidden', group !== 'all' && sec.dataset.rptGroup !== group));
+  $('#viewReports .rpt-scope').classList.toggle('hidden', !['all', 'capacity', 'infra'].includes(group));      // cluster / host picks reach only these
   try { localStorage.setItem(RPT_GROUP_PREF, group); } catch { /* ignore */ }
 }
 
@@ -233,6 +234,7 @@ function rptScopeQuery() {
 
 /* Gói bằng chứng ISO 27001: the period typed (YYYY / YYYY-Qn), else the previous quarter. */
 function rptIso(fmt) {
+  if (!uiFormValid(document.querySelector('#viewReports [data-opt="iso.period"]').closest('.report-card'))) return null;      // said under the Kỳ box
   const now = new Date(), q = Math.floor(now.getMonth() / 3);
   const period = (rptOpt('iso.period', '') || '').trim().toUpperCase() || (q ? `${now.getFullYear()}-Q${q}` : `${now.getFullYear() - 1}-Q4`);
   return ({ zip: api.evidence.evidenceZip, pdf: api.evidence.evidencePdf })[fmt].download({ query: { period } }, `ICO_Bang_chung_ISO27001_${period}.${fmt}`);
@@ -416,9 +418,22 @@ async function rptRun(btn) {
   const label = btn.innerHTML;
   btn.disabled = true;
   btn.textContent = 'Đang tạo…';
-  try { await action.run(btn); }
+  let name;
+  try { name = await action.run(btn); }
   finally { btn.disabled = false; btn.innerHTML = label; refreshIcons(); }
   if (reportArchiveOn()) await rptVerdict();      // the line "gần nhất" names the copy just saved
+  return name;      // the file name, when the action is a plain download
+}
+
+/* A failed export says so on its own card, where the eyes are, with the way to try again. */
+function rptCardError(btn, text) {
+  const card = btn.closest('.report-card');
+  card.querySelector('.rpt-err')?.remove();
+  if (!text) return;
+  card.insertAdjacentHTML('beforeend', `<div class="rpt-err field-error" role="alert"><span>${esc(text)}</span><button class="btn btn-secondary btn-sm" type="button">Thử lại</button></div>`);
+  const row = card.querySelector('.rpt-err');
+  row.querySelector('button').onclick = () => btn.click();
+  row.scrollIntoView({ block: 'nearest' });
 }
 
 /* "Tìm báo cáo": every group is searched while something is typed, then the chosen group comes back. */
@@ -436,6 +451,11 @@ function rptFind() {
     });
     if (words.length) sec.classList.toggle('hidden', !any);
   });
+  // a search looks through every group: the chips say so
+  const shown = words.length ? 'all' : rptGroup;
+  $$('#rptFilter [data-rpt-group]').forEach(b => b.classList.toggle('active', b.dataset.rptGroup === shown));
+  rptGroupPick(shown);
+  if (words.length) $('#viewReports .rpt-scope').classList.remove('hidden');
   $('#rptFindMsg').textContent = words.length ? (found ? `${found} báo cáo khớp.` : 'Không báo cáo nào khớp.') : '';
 }
 
@@ -508,9 +528,13 @@ function bindReportsView() {
       return;
     }
     rptSetStatus('');
-    try { await rptRun(btn); }
-    catch (err) { rptSetStatus(`Không xuất được ${RPT_ACTIONS[btn.dataset.report]?.label || 'báo cáo'}: ${err.message || err}`, true); }
+    rptCardError(btn, '');
+    try {
+      const name = await rptRun(btn);
+      if (typeof name === 'string') uiToast(`Đã tải ${name}`);
+    } catch (err) { rptCardError(btn, `Không xuất được ${RPT_ACTIONS[btn.dataset.report]?.label || 'báo cáo'}: ${err.message || err}`); }
     rptRenderState();
+    if (document.activeElement === document.body && !btn.disabled) btn.focus({ preventScroll: true });      // disabling it dropped the focus
   });
   const remember = e => {
     const el = e.target.closest('[data-opt]');

@@ -1252,7 +1252,7 @@
                   <div class="report-card-body"><div class="report-card-title">Gói bằng chứng ISO 27001</div>
                     <p class="report-card-desc">Một file .zip cho một kỳ: PDF tổng hợp, PDF / Excel theo control A.5.30, A.8.2, A.8.6, A.8.8, A.8.9, A.8.13, A.8.32 (+ rà soát owner A.5.9 / A.5.18) và manifest SHA-256.</p>
                     <details class="rpt-opts" open><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
-                      <label class="field"><span>Kỳ</span><input data-opt="iso.period" maxlength="7" placeholder="2026-Q3 hoặc 2026"></label>
+                      <label class="field"><span>Kỳ</span><input data-opt="iso.period" maxlength="7" placeholder="2026-Q3 hoặc 2026" pattern="\s*20\d\d(-[Qq][1-4])?\s*" data-pattern-msg="Kỳ theo dạng 2026 (năm) hoặc 2026-Q3 (quý)."></label>
                       <p class="rpt-opt-note">Để trống: quý trước.</p>
                     </details></div>
                   <div class="report-card-actions">
@@ -1392,7 +1392,7 @@
               </div>
             </div>
               <p class="logo-upload-hint">Hiển thị ở góc trang bìa mọi báo cáo PDF.</p>
-              <p class="logo-upload-status" id="logoUploadStatus"></p>
+              <p class="logo-upload-status" id="logoUploadStatus" role="status"></p>
             </section>
           <section class="panel" id="loginLogoPanel" data-set-tab="brand">
             <div class="panel-head">
@@ -1413,7 +1413,7 @@
               </div>
             </div>
             <p class="logo-upload-hint">Rộng khoảng 240 px hiển thị đẹp nhất. Chưa có logo thì dùng biểu tượng mặc định.</p>
-            <p class="logo-upload-status" id="loginLogoStatus"></p>
+            <p class="logo-upload-status" id="loginLogoStatus" role="status"></p>
           </section>
 
           <div class="hidden" id="srcAdminNote" data-set-tab="sources"><div class="empty-note">Chỉ admin xem và sửa nguồn; trạng thái kết nối ở chip trên thanh trên.</div></div>
