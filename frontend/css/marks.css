@@ -326,11 +326,6 @@ details:not(.finding-filter-dropdown,.ms)[open]>summary::after{transform:rotate(
 .nav-count-v{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;}
 /* Below 1600 px the theme and account buttons are icons only (still named): the page title needs the room. */
 @media (max-width:1599px){.app-main .topbar-actions .icon-btn>.tb-l{display:none;}}
-/* Side menu: a count that does not fit beside its name ("✖ 81 / 333") drops under it; the name stays on one line. */
-@media (min-width:1024px){
-  #mainNav .nav-item{flex-wrap:wrap;row-gap:0;}
-  #mainNav .nav-item>span:not(.nav-count){flex:0 1 auto;}
-}
 
 /* A stacked table inside "Xem bảng" grows with its cards. */
 @media (max-width:599px){.chart-table .table-scroll:has(.table-stack){max-height:none;}}
