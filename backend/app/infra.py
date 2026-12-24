@@ -428,7 +428,7 @@ def storage(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
         pct = v.used_gb * 100 / v.size_gb if v.size_gb and v.used_gb is not None else None
         vols.append({"sourceKey": v.source_key, "array": arrays[v.source_key].name if v.source_key in arrays else v.source_key,
                      "name": v.name, "container": v.container, "kind": v.kind, "sizeGB": v.size_gb, "usedGB": v.used_gb,
-                     "usedPct": round(pct, 1) if pct is not None else None, "physicalGB": v.physical_gb, "naa": v.naa, "nfsPath": v.nfs_path,
+                     "usedPct": round(pct, 1) if pct is not None else None, "level": datastore_level(pct, True, None, None)[0], "physicalGB": v.physical_gb, "naa": v.naa, "nfsPath": v.nfs_path,
                      "datastores": mapped, "vmCount": sum(d["vmCount"] for d in mapped)})
     return {"arrays": out_arrays, "volumes": vols}
 

@@ -2425,3 +2425,21 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 }
 /* UI9-R3 P1 */
 .hs-table .link-btn{text-align:left;}
+
+/* UI9-R3 P2 — phones: compact cluster / snapshot / volume rows, short fields side by side. */
+@media (max-width:640px){
+  #clusterTable.table-stack tbody tr,#infraSnapTable.table-stack tbody tr,#infraVolTable.table-stack tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--space-3);align-items:start;}
+  #clusterTable.table-stack tbody tr[hidden],#infraSnapTable.table-stack tbody tr[hidden],#infraVolTable.table-stack tbody tr[hidden]{display:none;}
+  #clusterTable.table-stack td,#infraSnapTable.table-stack td,#infraVolTable.table-stack td{min-width:0;max-width:none;width:auto;gap:var(--space-2);}
+  #clusterTable.table-stack td[data-label="CPU %"],#clusterTable.table-stack td[data-label="RAM %"],#clusterTable.table-stack td[data-label^="Mất"],#clusterTable.table-stack td[data-label="Thu hồi được"]{display:block;text-align:left;}
+  #clusterTable.table-stack td[data-label="CPU %"]::before,#clusterTable.table-stack td[data-label="RAM %"]::before,#clusterTable.table-stack td[data-label^="Mất"]::before,#clusterTable.table-stack td[data-label="Thu hồi được"]::before{display:block;}
+  #clusterTable.table-stack td:first-child{grid-area:1 / 1;}
+  #clusterTable.table-stack td[data-label="Trạng thái"]{grid-area:1 / 2;display:block;text-align:right;}
+  #clusterTable.table-stack td[data-label="Trạng thái"]::before{display:none;}
+  /* snapshot rows: level, VM, age and size; host, count and names open with the VM name (dialog) */
+  #infraSnapTable.table-stack td:nth-child(-n+2){grid-column:1 / -1;}
+  #infraSnapTable.table-stack td:nth-child(3),#infraSnapTable.table-stack td:nth-child(4),#infraSnapTable.table-stack td:nth-child(7){display:none;}
+  #infraSnapTable.table-stack td:nth-child(5) .muted-sub{display:none;}
+  #clusterTable.table-stack .cl-n1{justify-content:flex-start;text-align:left;}
+  #infraVolTable.table-stack td:first-child,#infraVolTable.table-stack td[data-label="Đã dùng"],#infraVolTable.table-stack td.infra-stack-left{grid-column:1 / -1;}
+}

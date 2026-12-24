@@ -632,3 +632,14 @@ def test_brief_capacity_line_is_not_safe_when_a_cluster_cannot_lose_a_host():
     assert b["capacityLevel"] == "crit" and b["capacityReason"].startswith("1 cluster không chịu được mất 1 host")
     ok = _brief([_host("h1"), _host("h2"), _host("h3")], [_vm("v1")])
     assert ok["capacityLevel"] == "ok" and ok["capacityReason"] == "overcommit an toàn"
+
+
+def test_history_insights_short_span_and_n1():
+    short = rp._history_insights(_history(2, "2026-12-24", "2026-12-25"), 2)
+    assert short == ["Mới có 2 ngày dữ liệu, chưa đủ để dự báo."]
+    flat = _history(30, "2026-01-01", "2026-02-02")
+    flat["groups"] = []
+    flat["overall"]["summary"]["delta"] = {"cpuPct": 0, "ramPct": 0}
+    assert "chưa tạo áp lực đầu tư" in rp._history_insights(flat)[1]
+    assert "2 cluster không chịu được mất 1 host" in rp._history_insights(flat, 2)[1]
+    assert not any("chưa tạo áp lực" in t for t in rp._history_insights(flat, 2))

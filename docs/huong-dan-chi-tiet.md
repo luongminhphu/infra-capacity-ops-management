@@ -491,6 +491,13 @@ còn gì khác. Phạm vi không có host thì ghi “Không có host trong ph�
 Phạm vi vCenter trên thanh trên được nhớ theo người dùng. *Chỉ dữ liệu import* không áp cho Sức khoẻ hạ tầng và Hiệu suất VM
 (tuỳ chọn bị ẩn ở đó); *Mảng lưu trữ* không lọc theo vCenter. Bộ lọc của trang Phát hiện nằm trong URL nên gửi link được.
 
+Cách làm việc:
+
+1. *Phát hiện*: dòng đầu là chỗ vượt ngưỡng xa nhất (cột phải là % ngưỡng); mở dòng, làm theo *Nên làm gì*. Cluster không chịu được mất
+   1 host nêu ở câu kết luận và thẻ số bên dưới (không phải phát hiện, không có mã đối soát).
+2. *Xu hướng & biến động*: lịch sử dưới 30 ngày chỉ ghi số ngày đang có, không dự báo.
+3. *Mảng lưu trữ*: *Chỉ mục cần xử lý* lọc volume theo mức dùng; *Có datastore VMware* là bộ lọc riêng.
+
 ### Bảng “Phân bổ theo cluster” (Tổng quan Capacity)
 
 Ngoài CPU / RAM / overcommit, bảng có hai cột tham khảo:

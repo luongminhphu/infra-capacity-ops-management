@@ -41,9 +41,9 @@ def test_capacity_verdict():
                           {**base, "total": {**OK_TOTAL, "dsLevel": "crit", "dsPct": 101}}])
     assert n1_ok["sentence"].endswith("kể cả khi mất 1 host.") and na["level"] == "na"
     assert ds["level"] == "crit" and ds["sentence"] == "Storage đã dùng 101,0 % dung lượng cấp phát."
-    # hosts over the limit and "lose one host" both lead; the warning cluster is a second point, the AN TOÀN total is not mentioned
+    # one idea leads (hosts over the limit); "lose one host" and the warning cluster are points, the AN TOÀN total is not mentioned
     assert hot["level"] == "crit"
-    assert hot["sentence"] == "2 host vượt ngưỡng RAM, cao nhất esx01 135,4 %; 1 cluster không chịu được mất 1 host (DR · vc1 RAM 135,4 %)."
-    assert hot["points"] == ["1 cluster sát ngưỡng (DR · vc1 RAM 90,3 %)."]
+    assert hot["sentence"] == "2 host vượt ngưỡng RAM, cao nhất esx01 135,4 %."
+    assert hot["points"] == ["1 cluster không chịu được mất 1 host (DR · vc1 RAM 135,4 %).", "1 cluster sát ngưỡng (DR · vc1 RAM 90,3 %)."]
     assert n1["level"] == "warn" and n1["sentence"] == "1 cluster sát ngưỡng nếu mất 1 host (A RAM 99,5 %)."
     assert idle["level"] == "crit" and idle["sentence"] == "1 VM tắt hoặc không dùng quá lâu (old-01)."
