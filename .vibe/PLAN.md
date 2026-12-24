@@ -37,7 +37,7 @@ Khoảng 29 API giao diện không gọi: GIỮ (có tài liệu / test / công 
 # Task
 | ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| T-01 | Hiệu năng D1–D5 + test (Opus) | — | Cao | todo |
-| T-02 | Code thừa Python / JS / CSS (Opus) | — | TB | todo |
-| T-03 | Gom code lặp Python (Sonnet) | T-01 | TB | todo |
-| T-04 | Gom code lặp JS (Sonnet) | T-02 | TB | todo |
+| T-01 | Hiệu năng D1–D5 + test (Opus) | — | Cao | done |
+| T-02 | Code thừa Python / JS / CSS (Opus) | — | TB | done |
+| T-03 | Gom code lặp Python (Sonnet) | T-01 | TB | done |
+| T-04 | Gom code lặp JS (Sonnet) | T-02 | TB | done |

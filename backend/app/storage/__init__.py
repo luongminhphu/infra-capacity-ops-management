@@ -7,9 +7,6 @@ POST /api/2.x/logout) — the same exception as NetBackup's /login and /logout (
 """
 from dataclasses import dataclass
 
-VENDORS = ("pure", "netapp")
-VENDOR_LABELS = {"pure": "Pure Storage FlashArray", "netapp": "NetApp ONTAP"}
-
 
 class StorageError(RuntimeError):
     """Connection / API error, message written for the admin (Vietnamese). `status` = HTTP status when the server answered."""

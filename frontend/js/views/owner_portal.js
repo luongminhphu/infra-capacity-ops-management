@@ -127,7 +127,6 @@ document.addEventListener('click', async (e) => {
 /* ---------------------------------------------------------------- Rà soát của owner (G3b): #/owner/review/<id>
    Shared by the owner shell and the full app (an owner may also be a full user). Mobile first: one card per VM. */
 const orvState = { mount: null, cid: null, data: null, sel: new Set() };
-const ORV_DECISION_HELP = { keep: '', decommission: 'Ngày thu hồi dự kiến', resize: 'vCPU / RAM đề xuất', transfer: 'Email owner mới', not_mine: '' };
 
 function orvFields(prefix, d, it) {
   const sig = (it && it.signals) || {};

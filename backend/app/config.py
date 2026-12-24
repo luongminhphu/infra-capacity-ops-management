@@ -111,7 +111,6 @@ def jwt_secret_problem(secret: Optional[str]) -> Optional[str]:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    app_name: str = "Infra Capacity Ops Management"
     environment: str = Field(default="production")
 
     database_url: str = Field(default="postgresql+psycopg2://ico_app:devpassword@localhost:5432/infra_capacity_ops")

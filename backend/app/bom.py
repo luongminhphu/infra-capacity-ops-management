@@ -790,11 +790,10 @@ def _port_groups(text: str) -> str:
         g = f"{a} × {' '.join(b.split())}"
         if g not in seen:
             seen.append(g)
-    if True:
-        for a, b in _PORT_GROUP2.findall(text):
-            g = f"{a} cổng" + (f" {b}" if b else "")
-            if g not in seen:
-                seen.append(g)
+    for a, b in _PORT_GROUP2.findall(text):
+        g = f"{a} cổng" + (f" {b}" if b else "")
+        if g not in seen:
+            seen.append(g)
     return _join(seen[:5])
 
 

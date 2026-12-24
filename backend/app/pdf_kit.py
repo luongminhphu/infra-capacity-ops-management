@@ -26,7 +26,6 @@ from .report_pdf import (  # noqa: F401
     fmt_num,
     fmt_pct,
     html_to_pdf_bytes,
-    safe_url_fetcher,
     status_pill,
     svg_bar_chart,
     svg_donut,
@@ -37,7 +36,6 @@ from .report_pdf import (  # noqa: F401
 base_css = _base_css
 exec_visual_css = _exec_visual_css
 finite = _finite
-nice_ceiling = _nice_ceiling
 now_str = _now_str
 stat_tiles_html = _stat_tiles_html
 

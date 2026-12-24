@@ -8,7 +8,6 @@ const osState = { sub: 'systems', link: '', list: null, at: 0, total: 0, facets:
   key: '', dseq: 0, cur: null, rep: null,      // key = open system (string id), dseq = detail load counter, cur = {s, vms} shown, rep = DR / showback reports reused for a minute
   f: { ...OS_F0 }, covQ: '',
   cf: { vcenter: [], cluster: [], power: '', folder: '' }, msOpen: '' };
-const OS_CRIT = { 1: 'crit', 2: 'bad', 3: 'warn', 4: 'ok' };
 
 const osCan = () => !!((osState.facets && osState.facets.canManage) || uiCanManageOwners());
 

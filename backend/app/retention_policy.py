@@ -23,7 +23,6 @@ logger = logging.getLogger("vco.retention")
 PREFIX = "retention."
 GROUPS = ("Kiểm kê & hiệu năng", "Backup", "Sự kiện & đối soát", "Nhật ký hệ thống", "Báo cáo & AI")
 ISO_NOTE = "Bằng chứng ISO 27001 · tối thiểu 12 tháng"
-MANUAL_JOB = "retention-manual"
 STATEMENT_TIMEOUT_MS = 8000
 
 

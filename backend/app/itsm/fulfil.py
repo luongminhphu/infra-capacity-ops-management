@@ -30,7 +30,6 @@ STATUS_LABELS = {"processing": "Đang xử lý", "ok": "Đạt", "diff": "Lệch
 RANK = ("diff", "missing", "unlinked", "nodata", "wait", "processing", "retired", "ok")      # worst first
 POINT_NAMES = {"vcpu": "vCPU", "ramGB": "RAM (GB)", "diskGB": "Disk (GB)", "ip": "IP", "subnet": "Subnet", "os": "HĐH",
                "backup": "Backup", "monitoring": "Giám sát", "owner": "Hệ thống"}
-POINTS = tuple(POINT_NAMES)
 
 _IP_RE = re.compile(r"(?<![\d.])((?:\d{1,3}\.){3}\d{1,3})(?![\d.])(?:/(\d{1,2})(?!\d))?")
 _NET_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}/\d{1,2}(?!\d)")

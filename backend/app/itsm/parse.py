@@ -16,7 +16,6 @@ from ..shared.text import norm_text, parse_number
 
 CONFIDENCE_OK = 0.7
 FIELDS = ("vm_name", "env", "os", "vcpu", "ram_gb", "disk_gb", "qty", "project", "ip", "subnet", "backup_policy", "monitoring", "note")
-NUMBER_FIELDS = ("vcpu", "ram_gb", "disk_gb", "qty")
 # Built-in labels (normalised). itsm_label_map rows add to / override them; field "ignore" drops a column on purpose.
 DEFAULT_LABELS: Dict[str, str] = {
     **dict.fromkeys(("ten may", "ten may ao", "ten vm", "hostname", "host name", "vm name", "vm", "may ao", "server name"), "vm_name"),

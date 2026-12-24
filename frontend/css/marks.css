@@ -90,7 +90,7 @@ details.sp-more>summary .n{min-width:18px;height:18px;padding:0 5px;border-radiu
 /* Give data cells room so numbers never overlap */
 .sm-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));}      /* auto-fit: no empty bordered cell at the end of a row */
 .sm-row{grid-template-columns:40px minmax(0,1fr) 62px;}
-code,.code,.ref-code,td.code-cell{font-family:var(--font-mono);font-size:max(12px,.92em);}   /* never under 12 px (MASTER §4) */
+code,.code,.ref-code{font-family:var(--font-mono);font-size:max(12px,.92em);}   /* never under 12 px (MASTER §4) */
 /* UI 11 (ui-ux-pro-max review): disclosure targets ≥ 24 px, file input kept inside its dropzone */
 summary{min-height:24px;}
 .dropzone input[type="file"].sr-only{inset:0 auto auto 0;}
@@ -216,7 +216,6 @@ p.muted-sub,div.muted-sub{white-space:normal;}
 /* Touch: keyboard hints mean nothing without a keyboard (shell.css loads after modules.css, so the rule lives here). */
 @media (hover:none),(pointer:coarse){.hm-d-actions kbd,.hm-hint{display:none;}}
 /* Phones: the page-purpose sentence costs a screen line on every page; the verdict carries the meaning. */
-@media (max-width:1023px){.page-desc{display:none;}}
 /* the glyph widened the count: take the space from the label–count gap only, so labels stay on one line */
 .nav-item > span:not(.nav-count):has(+ .nav-count){margin-right:calc(-1 * var(--space-2));}
 /* Phones: the top bar keeps title + search + sources + sync on one row (sync as an icon; its name stays for screen readers);

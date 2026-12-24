@@ -17,16 +17,6 @@ FONT = 'font-family="Inter, Noto Sans, sans-serif"'
 # app's primary / accent, the rest are distinguishable on print.
 SERIES_COLORS = ["#2681FF", "#23A4B8", "#B729FE", "#A38613", "#898C8F", "#187A2C", "#B82E37", "#465F83"]
 
-# Capacity-allocation segments (cluster stack chart)
-SEG_COLORS = {
-    "request": "#2681FF",
-    "growth": "#9DBCE7",
-    "free": "#DBF0DF",
-    "headroom": "#E1CB75",
-    "redundancy": "#FFADB1",
-    "esxi": "#CED5DE",
-}
-
 EMPTY = '<div style="color:#597090;font-size:10px;padding:8px 0;">Không có dữ liệu.</div>'
 
 

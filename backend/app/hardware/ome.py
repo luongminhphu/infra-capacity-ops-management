@@ -45,7 +45,6 @@ ALERT_SEVERITY = {16: "crit", 8: "bad", 1: "warn"}          # 2 info / 4 normal 
 
 
 STATUS_LEVEL = {1000: "ok", 3000: "bad", 4000: "crit"}
-STATUS_LABEL = {1000: "Bình thường", 2000: "Không xác định", 3000: "Cảnh báo", 4000: "Nghiêm trọng", 5000: "Không có trạng thái"}
 NO_DATA = "không có dữ liệu"
 POWER_STATE = {17: "on", 18: "off", 20: "powering_on", 21: "powering_off"}
 
