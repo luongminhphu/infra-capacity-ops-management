@@ -235,12 +235,14 @@ async function onLicBodyClick(e) {
     }
     else if (act === 'snap-pdf') { licSetStatus(`Đang tạo PDF từ snapshot #${id}…`); await licReportPdf('all', [], id); licSetStatus(`Đã xuất PDF snapshot #${id}.`); }
     else if (act === 'export-whatif') await licExportWhatif();
-    else if (act === 'override') { const vm = st.inv.vms[Number(btn.dataset.idx)]; st.overrides = await api.licensing.listOverrides(); st.editing = vm; renderLicOverrideEditor(vm); }
-    else if (act === 'override-cancel') { st.editing = null; renderLicOverrideEditor(null); }
+    else if (act === 'override') { const vm = st.inv.vms[Number(btn.dataset.idx)]; st.overrides = await api.licensing.listOverrides(); st.editing = vm; renderLicOverrideEditor(vm); $('#licOvCat').focus({ preventScroll: true }); }
+    else if (act === 'goto-cluster') { const row = $('#licBody tr[data-off]'); if (row) { row.scrollIntoView({ block: 'center' }); row.querySelector('button').focus({ preventScroll: true }); } }
+    else if (act === 'override-cancel') { const vm = st.editing; st.editing = null; renderLicOverrideEditor(null); licFocusRow(vm); }
     else if (act === 'override-save') {
       const vm = st.editing;
+      if (!licOverrideValid(vm)) return;
       await api.licensing.upsertOverride({body: { vcenterKey: vm.vcenterKey || null, instanceUuid: vm.instanceUuid || null, vm: vm.vm, category: $('#licOvCat').value, osVersion: $('#licOvVer').value.trim() || null, osEdition: $('#licOvEd').value.trim() || null, note: $('#licOvNote').value.trim() || null }});
-      st.editing = null; await licLoad(true); renderLicBody(); uiToast(`Đã lưu ghi đè HĐH cho ${vm.vm}`);
+      st.editing = null; await licLoad(true); renderLicBody(); licFocusRow(vm); uiToast(`Đã lưu ghi đè HĐH cho ${vm.vm}`);
     }
     else if (act === 'override-delete') { await api.licensing.deleteOverride(id); st.editing = null; await licLoad(true); renderLicBody(); uiToast('Đã xoá ghi đè HĐH'); }
     else if (act === 'ent-edit') { st.entEditing = st.ents.find(x => x.id === id); renderLicBody(); $('#licEntProduct')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }

@@ -2492,3 +2492,11 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
   .os-unowned.table-stack td.os-vm,.rc-table.table-stack td.rc-obj{display:block;text-align:left;overflow-wrap:anywhere;}
   .rc-table.table-stack td.rc-obj::before{display:block;}
 }
+
+/* UI9-R3 P6 */
+:root{font-variant-ligatures:no-contextual;}      /* identifiers: "6k7x82f" must not render as "6k7×82f" */
+.rk-clash{position:relative;grid-column:1;min-height:0;background:repeating-linear-gradient(135deg,transparent 0 5px,var(--status-crit) 5px 7px);border-block:1px solid var(--status-crit);}
+.rk-clash.is-hit{display:flex;align-items:center;justify-content:center;border:2px solid var(--status-crit);font-size:var(--fs-caption);line-height:var(--lh-micro);}
+.rk-clash b{padding:0 var(--space-1);border-radius:var(--radius-xs);background:var(--bg-surface);color:var(--status-crit);}
+#rkiClash,#rkpClash{grid-column:1/-1;}
+.data-table tr.is-new>td{background:var(--selected-bg);}

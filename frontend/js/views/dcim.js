@@ -17,7 +17,10 @@ const dcimDate = (iso) => uiVnDate(String(iso).slice(0, 10)) || '—';
 async function dcimMount(sel, withAssets, render) {
   const mount = $(sel);
   if (!mount) return;
-  mount.onclick = async (e) => { if (e.target.closest('[data-dcim-reload]')) { mount.innerHTML = uiLoading(); await dcimLoad(withAssets); render(mount); } };
+  mount.onclick = async (e) => {
+    if (e.target.closest('[data-dcim-partner-add]')) { dcimAddPartner(); return; }
+    if (e.target.closest('[data-dcim-reload]')) { mount.innerHTML = uiLoading(); await dcimLoad(withAssets); render(mount); }
+  };
   mount.innerHTML = uiLoading();
   await dcimLoad(withAssets);
   render(mount);
@@ -82,7 +85,7 @@ function dcimPartners(mount) {
   const k = dcimState.racks.kpis;
   const rows = dcimState.racks.racks.flatMap(r => r.devices.filter(x => x.kind === 'partner').map(x => ({ ...x, rack: r })))
     .sort((a, b) => (a.partner || '').localeCompare(b.partner || '', 'vi') || a.rack.name.localeCompare(b.rack.name, 'vi') || a.uStart - b.uStart)
-    .map(x => `<tr><td><b>${esc(x.partner)}</b></td><td data-label="Thiết bị">${esc(x.label || '—')}${x.notes ? `<span class="muted-sub">${esc(x.notes)}</span>` : ''}</td>
+    .map(x => `<tr data-partner="${esc(x.itemId)}"><td><b>${esc(x.partner)}</b></td><td data-label="Thiết bị">${esc(x.label || '—')}${x.notes ? `<span class="muted-sub">${esc(x.notes)}</span>` : ''}</td>
       <td data-label="Tủ"><a class="inline-link" href="${uiRackHref(x.rack.id)}">${esc(x.rack.name)}</a><span class="muted-sub">${esc(x.rack.place)}</span></td>
       <td data-label="U">${esc(x.uText)}</td><td class="num" data-label="Công suất (W)">${x.declaredW == null ? uiTag('Chưa ghi') : fmtInt(x.powerW)}</td>
       <td data-label="Nhánh">${esc({ AB: 'A+B' }[x.feed] || x.feed || '—')}</td><td class="num" data-label="Khối lượng (kg)">${x.weightKg == null ? '—' : fmtInt(x.weightKg)}</td></tr>`).join('');
@@ -92,10 +95,26 @@ function dcimPartners(mount) {
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Thiết bị đối tác trên các tủ</div>
       <p class="panel-sub">Máy của bên thứ ba, không tính vào danh mục tài sản HSC. Sửa hoặc xoá ở khung tủ (bấm tên tủ).</p></div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-dcim-reload><i data-lucide="refresh-cw"></i>Tải lại</button>
-        ${uiIsAdmin() ? '<a class="btn btn-primary btn-sm" href="#/dcim/racks?add=partner"><i data-lucide="plus"></i>Thêm thiết bị đối tác</a>' : ''}</div></div>
+        ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-dcim-partner-add><i data-lucide="plus"></i>Thêm thiết bị đối tác</button>' : ''}</div></div>
       ${rows ? `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Đối tác</th><th>Thiết bị</th><th>Tủ</th><th>U</th><th class="num">Công suất (W)</th><th>Nhánh</th><th class="num">Khối lượng (kg)</th></tr></thead>
         <tbody>${rows}</tbody></table></div>` : uiEmpty('Chưa có thiết bị đối tác.')}</section>`;
   refreshIcons();
+}
+
+/* The dialog of Sơ đồ & tủ, opened here; after saving the table is read again and the new row is marked. */
+async function dcimAddPartner() {
+  try { await uiRequire('racks'); } catch (err) { uiAlert(err.message); return; }
+  rkState.data = dcimState.racks;
+  if (!rkRacks().length) { uiAlert('Chưa có tủ rack nào. Thêm tủ trước.'); return; }
+  rkState.sel ??= rkRacks()[0].id;
+  rkItemForm(null, null, 'partner', async (res) => {
+    rkState.data = null;      // Sơ đồ & tủ reads again on its next visit
+    await dcimLoad(false);
+    const mount = $('#dcimPartnersMount');
+    dcimPartners(mount);
+    const row = mount.querySelector(`[data-partner="${res.id}"]`);
+    if (row) { row.classList.add('is-new'); row.tabIndex = -1; row.focus(); row.scrollIntoView({ block: 'center' }); }
+  });
 }
 
 /* ---------- Giữ chỗ ---------- */
@@ -108,15 +127,15 @@ function dcimHolds(mount) {
   const k = dcimState.racks.kpis;
   const state = (h) => `${uiTag(h.active ? 'Còn hạn' : 'Hết hạn')}${h.overlapsDevice ? ` ${uiTag('Chồng thiết bị')}` : ''}`;      // as the rack pane
   const rows = holds.map(h => `<tr><td><a class="inline-link" href="${uiRackHref(h.rack.id)}">${esc(h.rack.name)}</a><span class="muted-sub">${esc(h.rack.place)}</span></td>
-      <td><b>${esc(h.project)}</b>${h.holder ? `<span class="muted-sub">${esc(h.holder)}</span>` : ''}${h.notes ? `<span class="muted-sub">${esc(h.notes)}</span>` : ''}</td>
-      <td>${esc(h.uText)}</td><td class="num">${h.powerW == null ? '—' : fmtInt(h.powerW)}</td><td class="num">${h.weightKg == null ? '—' : fmtInt(h.weightKg)}</td>
-      <td>${esc(dcimDate(h.until))}</td><td>${state(h)}</td></tr>`).join('');
+      <td data-label="Dự án"><b>${esc(h.project)}</b>${h.holder ? `<span class="muted-sub">${esc(h.holder)}</span>` : ''}${h.notes ? `<span class="muted-sub">${esc(h.notes)}</span>` : ''}</td>
+      <td data-label="U · mặt">${esc(h.uText)}</td><td class="num" data-label="Công suất (W)">${h.powerW == null ? '—' : fmtInt(h.powerW)}</td><td class="num" data-label="Khối lượng (kg)">${h.weightKg == null ? '—' : fmtInt(h.weightKg)}</td>
+      <td data-label="Hạn giữ">${esc(dcimDate(h.until))}</td><td data-label="Trạng thái">${state(h)}</td></tr>`).join('');
   mount.innerHTML = `${uiVerdict(k.expiring ? 'warn' : 'ok', `${fmtInt(k.reservations)} chỗ giữ còn hạn · mọi site`,
       k.expiring ? `${fmtInt(k.expiring)} chỗ giữ quá hạn hoặc sắp hết hạn: gia hạn hoặc xoá ở khung tủ.` : 'Không có chỗ giữ quá hạn hoặc sắp hết hạn.', [], 'Kết luận giữ chỗ')}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chỗ giữ trên các tủ</div>
       <p class="panel-sub">U / điện giữ cho dự án sắp lắp. Sửa hoặc xoá ở khung tủ (bấm tên tủ).</p></div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-dcim-reload><i data-lucide="refresh-cw"></i>Tải lại</button></div></div>
-      ${rows ? `<div class="table-scroll"><table class="data-table"><thead><tr><th>Tủ</th><th>Dự án</th><th>U · mặt</th><th class="num">Công suất (W)</th><th class="num">Khối lượng (kg)</th><th>Hạn giữ</th><th>Trạng thái</th></tr></thead>
+      ${rows ? `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Tủ</th><th>Dự án</th><th>U · mặt</th><th class="num">Công suất (W)</th><th class="num">Khối lượng (kg)</th><th>Hạn giữ</th><th>Trạng thái</th></tr></thead>
         <tbody>${rows}</tbody></table></div>` : uiEmpty('Chưa có chỗ giữ. Giữ chỗ ở khung tủ trên Sơ đồ & tủ.')}</section>`;
   refreshIcons();
 }
