@@ -133,7 +133,7 @@ def _cause(group: str, top: int, evidence: List[Dict], facts: Dict) -> Tuple[str
     """(cause, confidence): the confidence is the best evidence the cause is actually built on, else code_only."""
     if facts.get("matched"):
         if top == 129 and facts.get("full"):
-            return f"Disk pool {facts['pool']} chạm ngưỡng high-water", "matched"
+            return f"Disk pool {facts['pool']} chạm ngưỡng dừng ghi", "matched"
         if top in DISK_DOWN_CODES and facts.get("down"):
             return f"Disk {facts['down']} DOWN", "matched"
     if any(e["kind"] == "trylog" and e["confidence"] == "matched" for e in evidence):

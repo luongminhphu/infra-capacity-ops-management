@@ -171,14 +171,16 @@ class ScopeIn(BaseModel):
 
 def _scope_tree(db: Session) -> List[Dict[str, Any]]:
     """vCenter → cluster → host from the latest inventory, with powered-on VM counts."""
+    from ..backup.service import thresholds
     hosts, vms, _ = data_access.get_latest_combined(db, include_import=True)
+    excluded = analysis.coverage_excluder(thresholds(db))           # vmsCounted = the VMs coverage counts (the save preview)
     names = {c.key: c.name for c in get_settings().vcenters()}
     tree: Dict[str, Dict[str, Any]] = {}
 
     def node(vc, cl, h):
         v = tree.setdefault(vc, {"vcenterKey": vc, "name": names.get(vc, "Dữ liệu import" if vc == "import" else vc), "clusters": {}})
         c = v["clusters"].setdefault(cl, {"name": cl, "hosts": {}})
-        return c["hosts"].setdefault(h, {"name": h, "vms": 0, "vmsOn": 0}) if h else None
+        return c["hosts"].setdefault(h, {"name": h, "vms": 0, "vmsOn": 0, "vmsCounted": 0}) if h else None
 
     for h in hosts:
         node(h.get("vcenterKey") or "import", h.get("cluster") or "UNKNOWN", h.get("host"))
@@ -186,6 +188,7 @@ def _scope_tree(db: Session) -> List[Dict[str, Any]]:
         hn = node(v.get("vcenterKey") or "import", v.get("cluster") or "UNKNOWN", v.get("host") or "(không rõ host)")
         hn["vms"] += 1
         hn["vmsOn"] += 1 if v.get("isPoweredOn") else 0
+        hn["vmsCounted"] += 1 if v.get("isPoweredOn") and not excluded(v.get("vm")) else 0
     out = []
     for v in sorted(tree.values(), key=lambda x: x["vcenterKey"]):
         clusters = []

@@ -60,7 +60,7 @@ def test_pool_down_and_unknown_state():
     recs = _run(failed=_jobs(2, 2074), pools=[down], unitPool={"stu-1": "dp-1"})["recommendations"]
     assert [r["action"] for r in recs if "dp-1" in r["title"]] == [analyze.DOWN_ACTION]
     idle = _run(pools=[dict(POOL, usedPct=99.0)])["recommendations"]           # over the high-water mark without failed jobs
-    assert [(r["level"], r["title"], r["action"]) for r in idle] == [("bad", "Disk pool dp-1 đã vượt ngưỡng high-water", analyze.FULL_ACTION)]
+    assert [(r["level"], r["title"], r["action"]) for r in idle] == [("bad", "Disk pool dp-1 đã vượt ngưỡng dừng ghi", analyze.FULL_ACTION)]
     g = _run(failed=_jobs(2, 2074), pools=[dict(down, state=None)], unitPool={"stu-1": "dp-1"})["groups"][0]
     assert g["confidence"] == "code_only"
 
@@ -89,7 +89,7 @@ def test_pool_near_hwm_hardware_and_instance_recommendations():
     comps = [{"type": "PSU", "id": "PSU 2", "state": "Failed", "level": "crit", "since": NOW}]
     n = _run(pools=[pool], unitPool={"stu-1": "dp-1"}, components=comps, instancesBad=["media-inst"])
     assert n["groups"] == [] and [r["level"] for r in n["recommendations"]] == ["crit", "warn", "warn"]
-    assert {r["title"] for r in n["recommendations"]} == {"PSU 2: Failed", "Disk pool dp-1 sắp chạm ngưỡng high-water", "Instance không ONLINE"}
+    assert {r["title"] for r in n["recommendations"]} == {"PSU 2: Failed", "Disk pool dp-1 sắp chạm ngưỡng dừng ghi", "Instance không ONLINE"}
     assert "Kiểm tra nguồn điện" in n["recommendations"][0]["action"] and len(analyze.LIMITS) == 3
     why = next(r["why"] for r in n["recommendations"] if "dp-1" in r["title"])
     assert why.endswith("Dự báo chạm ngưỡng: 20 ngày (03/01/2027).")

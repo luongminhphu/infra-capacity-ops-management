@@ -143,8 +143,8 @@ def storage_level(pct: Optional[float], days_to_full: Optional[float], state: Op
     the days were estimated, e.g. "theo catalog"; `hwm` = the pool's high-water mark, named once it is reached); shared with the NAS offload what-if. reason None = AN TOÀN."""
     if state == "DOWN":
         return "crit", "pool DOWN"
-    days = ("" if days_to_full is None else f"đã chạm ngưỡng high-water{f' {_fmt(hwm, 0)}%' if hwm else ''}" if days_to_full <= 0
-            else f"chạm ngưỡng high-water sau {max(1, round(days_to_full))} ngày{' ' + basis if basis else ''}")
+    days = ("" if days_to_full is None else f"đã chạm ngưỡng dừng ghi{f' {_fmt(hwm, 0)}%' if hwm else ''}" if days_to_full <= 0
+            else f"chạm ngưỡng dừng ghi sau {max(1, round(days_to_full))} ngày{' ' + basis if basis else ''}")
     for lv, pct_lim, day_lim in (("crit", th.storage_crit_pct, th.storage_days_warn / 2), ("warn", th.storage_warn_pct, th.storage_days_warn)):
         hit = [t for t in ((f"đã dùng {_fmt(pct, 0)}%" if pct is not None and pct >= pct_lim else ""),
                            (days if days_to_full is not None and days_to_full < day_lim else "")) if t]
@@ -382,6 +382,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
         p = pol_by_name.get(k, {"nbuKey": k[0], "name": k[1], "policyType": None, "active": None, "clients": [], "schedules": []})
         js = [j for j in pol_jobs.get(k, []) if j["status"] is not None]
         f = sum(1 for j in js if j["status"] > 1)
+        partial = sum(1 for j in js if j["status"] == 1)
         lr = last_run.get(k)
         n_clients = len(p.get("clients") or []) or len({j["clientKey"] for j in pol_jobs.get(k, []) if j["clientKey"]})
         freq = min([s.get("frequencySec") or 86400 for s in p.get("schedules") or []] or [86400])
@@ -399,7 +400,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
             "nbuKey": k[0], "name": k[1], "policyType": p.get("policyType") or (pol_jobs.get(k) or [{}])[0].get("policyType"),
             "active": p.get("active"), "clients": n_clients, "storage": p.get("storage"),
             "schedules": ", ".join(f"{s.get('name')} ({s.get('retention') or '—'})" for s in p.get("schedules") or []),
-            "lastRunAt": lr, "jobs": len(js), "failed": f, "successRate": _pct(len(js) - f, len(js)), "status": st, "statusLabel": lbl,
+            "lastRunAt": lr, "jobs": len(js), "failed": f, "partial": partial, "successRate": _pct(len(js) - f, len(js)), "status": st, "statusLabel": lbl,
         })
     policy_rows.sort(key=lambda r: ({"crit": 0, "warn": 1, "ok": 2, "na": 3}[r["status"]], r["name"]))
 
@@ -477,7 +478,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
     for s in storage_rows:
         if s["status"] in ("crit", "warn"):
             fl = s["fill"]
-            dtf = (f"; dự kiến chạm ngưỡng high-water sau ~{max(1, fl['daysToHwm'])} ngày ({'/'.join(reversed(fl['dateHwm'].split('-')))}"
+            dtf = (f"; dự kiến chạm ngưỡng dừng ghi sau ~{max(1, fl['daysToHwm'])} ngày ({'/'.join(reversed(fl['dateHwm'].split('-')))}"
                    f"{', ước tính từ catalog' if fl['source'] == 'catalog' else ''})") if fl["daysToHwm"] is not None else ""
             what = "đang DOWN" if s["state"] == "DOWN" else f"đã dùng {_fmt(s['usedPct'], 0)}% — {s['levelReason']}"
             findings.append({"key": f"{s['nbuKey']}|{s['name']}", **_finding("critical" if s["status"] == "crit" else "warning", "Storage", s["name"],

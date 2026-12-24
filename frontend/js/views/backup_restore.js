@@ -174,11 +174,12 @@ function bkRpRender() {
         : uiEmpty('Catalog chưa có image còn hạn của client này.')}
       ${d.capturedAt ? `<p class="muted-sub">Catalog cập nhật lúc ${uiDateTime(d.capturedAt)}.</p>` : ''}</section>
     <section class="bk-rp-sec"><h3>Giả định policy mới</h3>
-      <p class="muted-sub">Cả hai policy chạy trên cùng baseline lấy từ backup thật của client. Sửa dung lượng hoặc tỷ lệ thay đổi nếu muốn thử mức khác.</p>
+      <p class="muted-sub">Cả hai policy chạy trên cùng baseline lấy từ backup thật của client. Sửa dung lượng, tỷ lệ thay đổi hoặc schedule bên dưới rồi bấm So sánh (nút bật khi có thay đổi).</p>
       <div id="bkRpForm">${bkRpForm()}</div>
       <div class="hm-d-actions"><button type="button" class="btn btn-secondary btn-sm" data-rp-act="add"><i data-lucide="plus"></i>Thêm schedule</button>
         <button type="button" class="btn btn-primary btn-sm" data-rp-act="run" disabled title="${BK_RP_SAME}"><i data-lucide="play"></i>So sánh</button></div>
       <p class="src-result" id="bkRpMsg" role="status"></p>
+      <p class="bk-stale-note hidden" id="bkRpStale" role="status">${uiPill('warn', UI_LEVELS.warn[1])} Giả định đã đổi, bấm So sánh lại.</p>
       <div id="bkRpResult"></div></section>`;
   refreshIcons();
   bkRpSyncRun();
@@ -187,6 +188,11 @@ function bkRpRender() {
 /* Compare is locked until the form differs from the opening baseline. */
 function bkRpSyncRun() {
   const btn = $('[data-rp-act="run"]', bkRp.dlg.el), same = JSON.stringify(bkRp.form) === bkRp.base;
+  if (bkRp.sim) {      // inputs changed since the comparison: dim it
+    const stale = bkRp.simSig !== JSON.stringify(bkRp.form);
+    $('#bkRpResult', bkRp.dlg.el).classList.toggle('is-stale', stale);
+    $('#bkRpStale', bkRp.dlg.el).classList.toggle('hidden', !stale);
+  }
   btn.disabled = same;
   btn.title = same ? BK_RP_SAME : '';
   if (same && !bkRp.sim) uiSetStatus('#bkRpMsg', BK_RP_SAME);
@@ -208,11 +214,14 @@ async function bkRpRun() {
     return;
   }
   uiSetStatus('#bkRpMsg', 'Đang mô phỏng…');
+  const sig = JSON.stringify(f);
   try {
     bkRp.sim = await api.dr.simulatePolicies({ body: { sizeGB: Number(f.sizeGB), changePct: Number(f.changePct),
       scenarios: [{ name: cur.name, schedules: cur.schedules }, { name: 'Giả định', schedules: f.proposal }] } });
     bkRp.pick.sim0 = bkRp.pick.sim1 = null;
+    bkRp.simSig = sig;
     bkRpPart('#bkRpResult', bkRpCompare());
+    bkRpSyncRun();
     uiSetStatus('#bkRpMsg', '');
   } catch (err) { uiSetStatus('#bkRpMsg', err.message, 'error'); }
 }

@@ -11,9 +11,13 @@ function bkdState() {
   return st.diag;
 }
 
-const bkdJobsTable = (rows, withSchedule) => `<div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Client</th><th>IP</th><th>Policy</th>${withSchedule ? '<th>Schedule</th>' : ''}<th>Mã</th><th>Kết thúc (giờ VN)</th></tr></thead>
-  <tbody>${(rows || []).map(s => `<tr><td>${bkClientLink(s.client)}</td><td class="mono">${esc(s.ip || '—')}</td><td>${esc(s.policy || '—')}</td>${withSchedule ? `<td>${esc(s.schedule || '—')}</td>` : ''}
-    <td class="num">${esc(String(s.status ?? '—'))}</td><td>${bkDate(s.endTime)}</td></tr>`).join('') || uiEmptyRow(withSchedule ? 6 : 5, 'Không có job mẫu.')}</tbody></table></div>`;
+const bkdJobsTable = (rows, withSchedule) => {
+  const head = ['Client', 'IP', 'Policy', ...(withSchedule ? ['Schedule'] : []), 'Mã', 'Kết thúc (giờ VN)'];
+  const body = (rows || []).map(s => `<tr><td>${bkClientLink(s.client)}</td><td class="mono">${esc(s.ip || '—')}</td><td>${esc(s.policy || '—')}</td>${withSchedule ? `<td>${esc(s.schedule || '—')}</td>` : ''}
+    <td class="num">${esc(String(s.status ?? '—'))}</td><td>${bkDate(s.endTime)}</td></tr>`).join('');
+  return `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead>
+    <tbody>${bkCells(body, head) || uiEmptyRow(head.length, 'Không có job mẫu.')}</tbody></table></div>`;
+};
 
 function bkdEvidence(e) {
   const body = e.kind === 'trylog' ? `<pre class="bkd-log">${esc(e.text)}</pre>` : `<div>${esc(e.text)}</div>`;
@@ -64,7 +68,7 @@ function bkdHistory(d) {
   const h = d.history || [], max = Math.max(1, ...h.map(x => x.failed));
   const cols = h.map(x => {
     const cur = x.day === d.day, top = x.topGroup;
-    return `<li class="bkd-day${cur ? ' is-current' : ''}" title="${esc(`${x.day}: ${x.failed} / ${x.leafJobs} job lỗi · ${x.failedClients} client${top ? ' · ' + top : ''}`)}"${cur ? ' aria-current="date"' : ''}>
+    return `<li class="bkd-day${cur ? ' is-current' : ''}" title="${esc(`${uiDateTime(x.day, 'date')}: ${x.failed} / ${x.leafJobs} job lỗi · ${x.failedClients} client${top ? ' · ' + top : ''}`)}"${cur ? ' aria-current="date"' : ''}>
       <span class="bkd-day-plot"><span class="bkd-day-n">${uiNumber(x.failed)}</span><span class="bkd-day-bar" style="height:${Math.round(x.failed * 100 / max)}%"></span></span><span class="bkd-day-l">${esc(x.day.slice(8))}/${esc(x.day.slice(5, 7))}</span></li>`;
   }).join('');
   return `<section class="table-card"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">14 ngày gần nhất</div>
@@ -81,8 +85,8 @@ function bkdHeatmap(d) {
   const rows = shown.rows.map(r => `<tr><td>${bkClientLink(r.client)}${multi ? `<span class="muted-sub">${esc(r.nbuKey)}</span>` : ''}</td><td class="mono">${esc(r.ip || '—')}</td>
     <td class="num">${uiNumber(r.today)}</td><td class="num">${uiNumber(r.total)}</td></tr>`).join('');
   return head(`${h.scopeNote ? uiNote(h.scopeNote) : ''}${narrow ? '' : '<div class="chart-box" data-bkd-hm role="group" aria-label="Bản đồ nhiệt lỗi backup theo client và ngày"></div>'}
-    <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table"><thead><tr><th>Client</th><th>IP</th>
-      <th class="num">Lỗi ngày đang xem</th><th class="num">Tổng 14 ngày</th></tr></thead><tbody>${rows}</tbody></table></div></details>
+    <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Client</th><th>IP</th>
+      <th class="num">Lỗi ngày đang xem</th><th class="num">Tổng 14 ngày</th></tr></thead><tbody>${bkCells(rows, ['Client', 'IP', 'Lỗi ngày đang xem', 'Tổng 14 ngày'])}</tbody></table></div></details>
     ${rest ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-bkd-hm-all>Xem thêm ${uiNumber(rest)} client</button></div>` : ''}
     ${h.otherFailed ? `<p class="muted-sub">Còn ${uiNumber(h.clientsTotal - h.rows.length)} client khác với ${uiNumber(h.otherFailed)} lần lỗi không hiện.</p>` : ''}`);
 }
