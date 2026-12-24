@@ -283,7 +283,7 @@ def _proposals_section(plan: Dict[str, Any]) -> str:
                     f'(+{fmt_int(n * spec["cores"])} cores, +{fmt_int(n * spec["ramGB"])} GB).</div>'
                     f'<div>Sau khi bổ sung, cuối kỳ: CPU {fmt_pct(cpu_after, 0)} · RAM {fmt_pct(ram_after, 0)} ngưỡng; '
                     f'ràng buộc chính: <b>{esc(r["final"]["binding"])}</b>.</div>'
-                    f'<div>Node đầu tiên cần vận hành từ <b>{esc(r["firstNeedLabel"])}</b> → đặt hàng trước <b>{esc(r["orderByLabel"])}</b>.</div>'
+                    f'<div>Node đầu tiên cần vận hành <b>{"ngay" if r["firstNeedMonth"] == 0 else "từ " + esc(r["firstNeedLabel"])}</b> → <b>{esc(planning.order_text(r["orderByLabel"]))}</b>.</div>'
                     f'{alt}')
         cards.append(f'<div class="chart-card keep-together" style="font-size:8.8px;line-height:1.5;">'
                      f'<div class="chart-card-title">{esc(c["label"])} · {fmt_int(c["hosts"])} host · {fmt_int(m["totalCores"])} cores / {fmt_int(m["totalRamGB"])} GB</div>{body}</div>')

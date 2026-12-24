@@ -8,7 +8,8 @@ const rwState = { dseq: 0, data: null, error: null, key: '', at: 0, q: '', sel: 
 const RW_REUSE_MS = 60000;      // the list is reused for the detail and for the way back, for this long and the same owner filter
 const RW_SOURCES = { backup: 'NetBackup', sophos: 'Sophos Central', pmp: 'Patch Manager Plus', baseline: 'Cấu hình host (vCenter)' };
 const RW_NO_DATA = 'Chưa đủ dữ liệu';
-const RW_FILES = '<button class="btn btn-secondary btn-sm" type="button" data-rw-report="pdf"><i data-lucide="file-text"></i>Xuất PDF</button><button class="btn btn-secondary btn-sm" type="button" data-rw-report="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>';
+const rwFiles = () => uiMoreMenu([{ attr: 'data-rw-report="pdf"', label: 'Sẵn sàng ransomware (PDF)' }, { attr: 'data-rw-report="xlsx"', label: 'Sẵn sàng ransomware (Excel)' },
+  { attr: 'data-rw-list', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' });
 
 const rwScore = (x) => (x == null ? '' : uiNumber(x, 1));
 const rwGroup = (s, key) => s.groups.find(g => g.key === key) || {};
@@ -72,7 +73,10 @@ function rwExport(btn) {
 
 function rwVerdict(d) {
   const m = d.summary, lv = uiWorst('na', ...d.systems.map(s => s.level).filter(Boolean));
-  return uiVerdict(lv === 'na' ? 'info' : lv, `${fmtInt(m.systems)} hệ thống`, m.attention ? `${fmtInt(m.attention)} / ${fmtInt(m.systems)} hệ thống dưới mức AN TOÀN, ${fmtInt(m.ready)} sẵn sàng.` : `${fmtInt(m.ready)} / ${fmtInt(m.systems)} hệ thống sẵn sàng.`, [], 'Kết luận sẵn sàng ransomware');
+  const worst = d.systems.filter(s => s.score != null).sort((a, b) => uiLevelCmp(rwLevel(a), rwLevel(b)) || a.score - b.score)[0];
+  return uiVerdict(lv === 'na' ? 'info' : lv, `${fmtInt(m.systems)} hệ thống`, m.attention && worst
+    ? `${fmtInt(m.attention)} / ${fmtInt(m.systems)} hệ thống dưới mức AN TOÀN; yếu nhất: ${worst.name} (${rwScore(worst.score)} điểm, ${rwTopReason(worst)}).`
+    : `${fmtInt(m.ready)} / ${fmtInt(m.systems)} hệ thống sẵn sàng.`, [], 'Kết luận sẵn sàng ransomware');
 }
 
 /* how: 'deep' = entered with ?id= naming another system (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
@@ -85,17 +89,16 @@ function rwRender(mount, how, keep = uiSheetKeep(mount)) {
       <span class="hm-lv lv-${rwLevel(s)}" aria-hidden="true"></span><span class="hm-t">${esc(s.name)}</span>
       <span class="hm-r"><b>${esc(rwLevelWord(s))}</b></span>
       <span class="hm-m">${esc([s.code, s.criticalityLabel, `Khôi phục ${rwScore(rwGroup(s, 'recover').score) || UI_DASH}`, `Chống lây ${rwScore(rwGroup(s, 'prevent').score) || UI_DASH}`].filter(Boolean).join(' · '))}<span class="muted-sub">${esc(rwTopReason(s))}</span></span></li>`).join('');
-  const bar = uiListBar({ qAttr: 'id="rwQ"', q: rwState.q, placeholder: 'Tên hoặc mã hệ thống…', extra: uiXlsxButton('data-rw-list') });
+  const bar = uiListBar({ qAttr: 'id="rwQ"', q: rwState.q, placeholder: 'Tên hoặc mã hệ thống…' });
   mount.innerHTML = `${rwVerdict(d)}${d.ownerScope ? uiNote(d.ownerScope) : ''}
     ${uiListPage({ title: 'Sẵn sàng chống ransomware',
       sub: 'Nếu bị ransomware, hệ thống có khôi phục được không và có dễ bị lây không: backup bất biến, RPO, diễn tập, Sophos, agent vá, SSH / Shell trên host. Chỉ dùng dữ liệu ICO đã có, không quét thêm hạ tầng.',
-      actions: RW_FILES, bar,
+      actions: rwFiles(), bar,
       split: `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Hệ thống"><div class="hm-list">
         ${rows ? `<ul class="hm-rows" id="rwList" role="listbox" tabindex="0" aria-label="Hệ thống">${rows}</ul>` : uiEmpty(d.systems.length ? 'Không có hệ thống khớp bộ lọc.' : 'Chưa có hệ thống nào.')}
         <p class="hm-hint"><span>${fmtInt(list.length)} / ${fmtInt(d.systems.length)} hệ thống</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="rwDetail" aria-live="polite">${uiEmpty('Chọn một hệ thống ở danh sách bên trái.')}</div></section>` })}
-    ${uiKpiStrip([{ label: 'Hệ thống', value: uiNumber(m.systems) }, { label: 'Sẵn sàng', value: uiNumber(m.ready), sub: 'mức AN TOÀN' },
-      { label: 'Cần chú ý', value: uiNumber(m.attention), sub: 'dưới mức AN TOÀN' }, { label: RW_NO_DATA, value: uiNumber(m.noData) }, { label: 'Không có VM đang bật', value: uiNumber(m.noVms) }])}
+    ${uiKpiStrip([{ label: 'Sẵn sàng', value: uiNumber(m.ready), sub: 'mức AN TOÀN' }, { label: RW_NO_DATA, value: uiNumber(m.noData) }, { label: 'Không có VM đang bật', value: uiNumber(m.noVms) }])}
     ${rwSourcesHtml(d.sources)}
     <ul class="rw-list">${d.notes.map(n => `<li class="muted-sub">${esc(n)}</li>`).join('')}</ul>`;
   refreshIcons();

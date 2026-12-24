@@ -8,6 +8,7 @@ every result until someone records verified_by / verified_at.
 Nothing here contains prices. Unit prices are user-entered entitlements.
 """
 import json
+import threading
 import weakref
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -94,10 +95,16 @@ SEED_RULE_SETS: List[Dict[str, Any]] = [
 
 
 _SEEDED: "weakref.WeakSet" = weakref.WeakSet()        # engines already seeded by this process: reads skip the 4-query check
+_SEED_LOCK = threading.Lock()                          # parallel first reads (one page load) would each insert the set
 
 
 def seed_rule_sets(db: Session) -> int:
     """Insert seed rows that do not exist yet (by product+key+version). Idempotent; once per engine per process."""
+    with _SEED_LOCK:
+        return _seed(db)
+
+
+def _seed(db: Session) -> int:
     bind = db.get_bind()
     if bind in _SEEDED:
         return 0

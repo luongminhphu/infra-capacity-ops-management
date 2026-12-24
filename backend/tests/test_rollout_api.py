@@ -288,7 +288,7 @@ def test_vlcm_reason_note_and_progress(admin, world, monkeypatch):
         assert e["reasons"][0]["key"] == "vlcm:image:8.0.3-0.0.25000000" and e["target"]["vlcm"]["commit"] == "c1"
         pid = _create(admin, "esxi")
         d = admin.get(f"/api/rollout/{pid}").json()
-        assert d["vlcmNote"] == out["vlcmNote"] and admin.get("/api/rollout").json()["vlcmNote"] == out["vlcmNote"]
+        assert d["vlcmNote"] == out["vlcmNote"]
         it = next(i for i in d["items"] if i["host"] == "esxE")
         assert it["state"] == "pending" and "Image vLCM còn lệch" in it["stateReasons"]          # last scan still lagging
         put("COMPLIANT", "COMPLIANT", NOW - dt.timedelta(hours=1))

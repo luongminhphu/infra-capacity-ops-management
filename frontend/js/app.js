@@ -518,6 +518,8 @@ async function applyUserPrefs() {
 function showLoginScreen() {
   $('#loginScreen').classList.remove('hidden');
   $('#appShell').classList.add('hidden');
+  appState.simHistory = [];      // the next person at this tab does not see it
+  try { sessionStorage.removeItem('ico.simHistory'); } catch (err) { /* private mode */ }
   const os = $('#ownerShell'); if (os) os.classList.add('hidden');
 }
 function showAppShell() {

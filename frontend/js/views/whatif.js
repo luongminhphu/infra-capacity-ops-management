@@ -81,6 +81,18 @@ function buildInsight(clusterName, before, after) {
   return msg;
 }
 
+/* History lives in this browser tab: a reload keeps it, a row opens its result again. */
+const SIM_HISTORY_KEY = 'ico.simHistory';
+try { appState.simHistory = JSON.parse(sessionStorage.getItem(SIM_HISTORY_KEY) || '[]'); } catch (e) { appState.simHistory = []; }
+
+function showSimResult(html) {
+  const area = $('#simResultArea');
+  area.innerHTML = html;
+  area.classList.remove('hidden');
+  area.scrollIntoView({ block: 'nearest' });
+  refreshIcons();
+}
+
 function renderSimResult(clusterName, before, after, extraRows, title) {
   if (clusterName === appState.whatif.cluster) {      // show "name · vCenter" when the name repeats
     const g = buildClusterGroups(), i = g.findIndex(x => inCluster({ cluster: x.name, vcenterKey: x.vcenterKey }, clusterName));
@@ -110,11 +122,9 @@ function renderSimResult(clusterName, before, after, extraRows, title) {
     ${extraRows || ''}
     <div class="insight-box"><svg class="insight-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg> ${buildInsight(clusterName, before, after)}</div>
   `;
-  const area = $('#simResultArea');
-  area.innerHTML = html;
-  area.classList.remove('hidden');
+  showSimResult(html);
 
-  appState.simHistory.unshift({ title, cluster: clusterName, time: new Date().toISOString(), before, after });
+  appState.simHistory.unshift({ title, cluster: clusterName, time: new Date().toISOString(), before, after, html });
   appState.simHistory = appState.simHistory.slice(0, 12);
   renderSimHistory();
 }
@@ -122,14 +132,19 @@ function renderSimResult(clusterName, before, after, extraRows, title) {
 function renderSimHistory() {
   const list = $('#simHistoryList'), clear = $('#btnClearSimHistory');
   if (clear) clear.hidden = !appState.simHistory.length;      // nothing to clear
+  try { sessionStorage.setItem(SIM_HISTORY_KEY, JSON.stringify(appState.simHistory)); } catch (e) { /* private mode / full */ }
   if (!appState.simHistory.length) { list.innerHTML = `<div class="empty-note">Chưa có lần mô phỏng nào.</div>`; return; }
-  list.innerHTML = appState.simHistory.map(h => `
-    <div class="sim-log-item">
+  list.innerHTML = appState.simHistory.map((h, i) => `
+    <button class="sim-log-item" type="button" data-sim-log="${i}">
       <strong>${esc(h.title)}</strong> · ${esc(h.cluster)}<br>
       CPU ${fmtPct(h.before.cpuPct)} → ${fmtPct(h.after.cpuPct)} · RAM ${fmtPct(h.before.ramPct)} → ${fmtPct(h.after.ramPct)}
-      <div class="wi-time">${formatReportTime(h.time)}</div>
-    </div>
+      <span class="wi-time">${formatReportTime(h.time)}</span>
+    </button>
   `).join('');
+  $$('#simHistoryList [data-sim-log]').forEach(b => b.onclick = () => {
+    const h = appState.simHistory[Number(b.dataset.simLog)];
+    showSimResult(`<p class="panel-sub">Kết quả đã chạy lúc ${esc(formatReportTime(h.time))}, không tính lại theo dữ liệu hiện tại.</p>${h.html}`);
+  });
 }
 
 /* ---------- Multi-row Add Host ---------- */
@@ -149,9 +164,9 @@ function renderAddHostForm(cluster, area, opts) {
       ${rows.map(r => `
         <div class="multi-row-item" data-row-id="${r.id}">
           <div class="sim-form-grid">
-            <div class="field"><label>Tên host mới</label><input class="rowName" value="${esc(r.name)}"></div>
-            <div class="field"><label>CPU cores</label><input class="rowCores" value="${r.cores}"></div>
-            <div class="field"><label>RAM GB</label><input class="rowRam" value="${r.ramGB}"></div>
+            <label class="field"><span>Tên host mới</span><input class="rowName" value="${esc(r.name)}"></label>
+            <label class="field"><span>CPU cores</span><input type="number" required min="1" max="1024" step="1" class="rowCores" value="${r.cores}"></label>
+            <label class="field"><span>RAM GB</span><input type="number" required min="1" max="65536" step="1" class="rowRam" value="${r.ramGB}"></label>
           </div>
           <button class="btn btn-secondary btn-sm icon-btn btn-remove-row" type="button" title="Xoá host này" ${rows.length <= 1 ? 'disabled' : ''}>✕</button>
         </div>
@@ -192,6 +207,7 @@ function renderAddHostForm(cluster, area, opts) {
 
   if (opts.embedded) return;
   $('#btnRunAddHost').onclick = () => {
+    if (!uiFormValid(area)) return;
     syncRowsFromDom();
     const addHosts = rows.map(r => ({ cluster, host: r.name || 'NEW-HOST', cores: cleanNum(r.cores), ramGB: cleanNum(r.ramGB) }));
     const before = baseModelForCluster(cluster);
@@ -220,10 +236,10 @@ function renderAddVmForm(cluster, area) {
       ${rows.map(r => `
         <div class="multi-row-item" data-row-id="${r.id}">
           <div class="sim-form-grid">
-            <div class="field"><label>Số lượng VM</label><input class="rowCount" value="${r.count}"></div>
-            <div class="field"><label>vCPU / VM</label><input class="rowVcpu" value="${r.vcpu}"></div>
-            <div class="field"><label>RAM GB / VM</label><input class="rowRam" value="${r.ramGB}"></div>
-            <div class="field"><label>Disk GB / VM</label><input class="rowDisk" value="${r.diskGB}"></div>
+            <label class="field"><span>Số lượng VM</span><input type="number" required min="1" max="1000" step="1" class="rowCount" value="${r.count}"></label>
+            <label class="field"><span>vCPU / VM</span><input type="number" required min="1" max="1024" step="1" class="rowVcpu" value="${r.vcpu}"></label>
+            <label class="field"><span>RAM GB / VM</span><input type="number" required min="1" max="65536" step="1" class="rowRam" value="${r.ramGB}"></label>
+            <label class="field"><span>Disk GB / VM</span><input type="number" required min="0" max="1000000" step="1" class="rowDisk" value="${r.diskGB}"></label>
           </div>
           <button class="btn btn-secondary btn-sm icon-btn btn-remove-row" type="button" title="Xoá nhóm VM này" ${rows.length <= 1 ? 'disabled' : ''}>✕</button>
         </div>
@@ -238,7 +254,7 @@ function renderAddVmForm(cluster, area) {
     rows.forEach((r, i) => {
       const el = items[i];
       if (!el) return;
-      r.count = Math.max(1, Math.round(cleanNum(el.querySelector('.rowCount').value)) || 1);
+      r.count = cleanNum(el.querySelector('.rowCount').value);
       r.vcpu = cleanNum(el.querySelector('.rowVcpu').value);
       r.ramGB = cleanNum(el.querySelector('.rowRam').value);
       r.diskGB = cleanNum(el.querySelector('.rowDisk').value);
@@ -262,6 +278,7 @@ function renderAddVmForm(cluster, area) {
   };
 
   $('#btnRunAddVm').onclick = () => {
+    if (!uiFormValid(area)) return;
     syncRowsFromDom();
     let seq = 0;
     const addVms = [];
@@ -353,6 +370,10 @@ function buildUpgradeExtra(cluster, hosts, upgradeHosts, addHosts) {
       (CPU ${fmtPct(n1.cpuPct)} · RAM ${fmtPct(n1.ramPct)}). ${addHosts.length ? 'Host mới làm tăng số host nên cải thiện dự phòng N+1; phần nâng cấp tại chỗ chỉ tăng năng lực.' : 'Lưu ý: nâng cấp tại chỗ không tăng số host nên không cải thiện dự phòng N+1.'} Cần xác nhận slot DIMM / socket CPU còn trống và downtime bảo trì từng host.</p>`;
 }
 
+/* Limits of the "value" box of an upgrade rule: a target is positive; a step or % may also go down. */
+const upgLimits = (mode, max) => mode === 'keep' ? 'type="number" disabled'
+  : `type="number" required step="1" min="${mode === 'set' ? 1 : mode === 'add' ? -max : -90}" max="${mode === 'pct' ? 1000 : max}"`;
+
 function renderUpgradeHostForm(cluster, area, opts) {
   opts = opts || {};
   ensureUpgradeDraft(cluster);
@@ -379,10 +400,10 @@ function renderUpgradeHostForm(cluster, area, opts) {
   area.innerHTML = `
     ${opts.embedded ? '' : `<p class="panel-sub">Mô phỏng nâng cấp tại chỗ (thêm DIMM / đổi CPU) cho các host đang chọn trong cluster ${esc(cluster)}. Quy tắc áp dụng cho từng host được tick.</p>`}
     <div class="sim-form-grid">
-      <div class="field"><label>CPU cores</label><select id="upgCpuMode">${modeOpts(u.cpuMode, 'cores/host', 'cores/host')}</select></div>
-      <div class="field"><label>Giá trị CPU</label><input id="upgCpuVal" value="${esc(u.cpuVal)}" ${u.cpuMode === 'keep' ? 'disabled' : ''}></div>
-      <div class="field"><label>RAM</label><select id="upgRamMode">${modeOpts(u.ramMode, 'GB/host', 'GB/host')}</select></div>
-      <div class="field"><label>Giá trị RAM</label><input id="upgRamVal" value="${esc(u.ramVal)}" ${u.ramMode === 'keep' ? 'disabled' : ''}></div>
+      <label class="field"><span>CPU cores</span><select id="upgCpuMode">${modeOpts(u.cpuMode, 'cores/host', 'cores/host')}</select></label>
+      <label class="field"><span>Giá trị CPU</span><input id="upgCpuVal" ${upgLimits(u.cpuMode, 1024)} value="${esc(u.cpuVal)}"></label>
+      <label class="field"><span>RAM</span><select id="upgRamMode">${modeOpts(u.ramMode, 'GB/host', 'GB/host')}</select></label>
+      <label class="field"><span>Giá trị RAM</span><input id="upgRamVal" ${upgLimits(u.ramMode, 65536)} value="${esc(u.ramVal)}"></label>
     </div>
     <div class="table-wrap wi-scroll wi-scroll-tall">
       <table class="data-table">
@@ -390,7 +411,7 @@ function renderUpgradeHostForm(cluster, area, opts) {
         <tbody>${preview}</tbody>
       </table>
     </div>
-    ${opts.embedded ? '' : `<div class="sim-actions"><button class="btn btn-primary" id="btnRunUpgrade" type="button" ${u.selected.size ? '' : 'disabled'}>Chạy mô phỏng (${u.selected.size} host)</button></div>`}
+    ${opts.embedded ? '' : `<div class="sim-actions"><button class="btn btn-primary" id="btnRunUpgrade" type="button" ${u.selected.size ? '' : 'disabled'}>Chạy mô phỏng (${u.selected.size} host)</button></div><p class="src-result" id="wiMsg" role="status"></p>`}
   `;
   const sync = () => {
     u.cpuMode = $('#upgCpuMode').value; u.cpuVal = $('#upgCpuVal').value;
@@ -404,9 +425,11 @@ function renderUpgradeHostForm(cluster, area, opts) {
   $('#upgSelectAll').onchange = (e) => { sync(); u.selected = new Set(e.target.checked ? hosts.map(h => h.host) : []); renderUpgradeHostForm(cluster, area, opts); };
   if (opts.embedded) return;
   $('#btnRunUpgrade').onclick = () => {
+    if (!uiFormValid(area)) return;
     sync();
     const { upgradeHosts, changed } = collectUpgradeHosts(cluster, hosts, u);
-    if (!changed.length) { showValidationBanner([], ['Chưa có thay đổi cấu hình nào: chọn "Đặt thành", "Cộng thêm" hoặc "Tăng theo %" cho CPU hoặc RAM.']); return; }
+    uiSetStatus('#wiMsg', changed.length ? '' : 'Chưa có thay đổi cấu hình nào: chọn "Đặt thành", "Cộng thêm" hoặc "Tăng theo %" cho CPU hoặc RAM.', 'error');
+    if (!changed.length) return;
     const before = baseModelForCluster(cluster);
     const after = modelWithOverrides(cluster, { upgradeHosts });
     renderSimResult(cluster, before, after, buildUpgradeExtra(cluster, hosts, upgradeHosts), `Nâng cấp host (${changed.length} host)`);
@@ -433,19 +456,18 @@ function renderUpgradeAndAddForm(cluster, area) {
     <div id="combUpgradeBlock"></div>
     <h5 class="sim-step-title">2 · Bổ sung host mới</h5>
     <div id="combAddBlock"></div>
-    <div class="sim-actions"><button class="btn btn-primary" id="btnRunCombined" type="button">Chạy mô phỏng kết hợp</button></div>
+    <div class="sim-actions"><button class="btn btn-primary" id="btnRunCombined" type="button">Chạy mô phỏng kết hợp</button></div><p class="src-result" id="wiMsg" role="status"></p>
   `;
   renderUpgradeHostForm(cluster, $('#combUpgradeBlock'), { embedded: true });
   renderAddHostForm(cluster, $('#combAddBlock'), { embedded: true });
   $('#btnRunCombined').onclick = () => {
     const d = appState.whatif.drafts;
+    if (!uiFormValid(area)) return;
     if (d.syncUpgrade) d.syncUpgrade();
     if (d.syncAddHostRows) d.syncAddHostRows();
     const { upgradeHosts, changed } = collectUpgradeHosts(cluster, hosts, d.upgrade);
     const addHosts = d.addHostRows
-      .map(r => ({ cluster, host: r.name || 'NEW-HOST', cores: cleanNum(r.cores), ramGB: cleanNum(r.ramGB) }))
-      .filter(h => isFinite(h.cores) && h.cores > 0 && isFinite(h.ramGB) && h.ramGB > 0);
-    if (!changed.length && !addHosts.length) { showValidationBanner([], ['Chưa có thay đổi nào: đặt quy tắc nâng cấp cho host đang tick hoặc nhập ít nhất một host mới.']); return; }
+      .map(r => ({ cluster, host: r.name || 'NEW-HOST', cores: cleanNum(r.cores), ramGB: cleanNum(r.ramGB) }));      // the form check guarantees positive numbers
     const before = baseModelForCluster(cluster);
     const after = modelWithOverrides(cluster, { upgradeHosts, addHosts });
     const title = `Nâng cấp + thêm host (nâng cấp ${changed.length} · thêm ${addHosts.length})`;
@@ -458,6 +480,7 @@ function renderSimForm() {
   const tab = appState.whatif.tab;
   const area = $('#simFormArea');
   const cluster = currentWhatifCluster();
+  $$('#simTabs [data-sim]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.sim === tab)));
   if (!cluster) { area.innerHTML = `<div class="empty-note">Cần import dữ liệu trước khi mô phỏng.</div>`; return; }
 
   if (tab === 'addHost') {
@@ -474,15 +497,15 @@ function renderSimForm() {
     const vmOptions = appState.vms.filter(v => inCluster(v, cluster)).map(v => `<option value="${esc(v.vm)}">${esc(v.vm)}</option>`).join('');
     area.innerHTML = `
       <div class="sim-form-grid">
-        <div class="field"><label>Chọn VM</label><select id="simResizeVmName">${vmOptions || '<option value="">Không có VM</option>'}</select></div>
-        <div class="field"><label>vCPU mới</label><input id="simResizeVcpu" value="8"></div>
-        <div class="field"><label>RAM GB mới</label><input id="simResizeRam" value="32"></div>
+        <label class="field"><span>Chọn VM</span><select id="simResizeVmName">${vmOptions || '<option value="">Không có VM</option>'}</select></label>
+        <label class="field"><span>vCPU mới</span><input type="number" required min="1" max="1024" step="1" id="simResizeVcpu" value="8"></label>
+        <label class="field"><span>RAM GB mới</span><input type="number" required min="1" max="65536" step="1" id="simResizeRam" value="32"></label>
       </div>
       <div class="sim-actions"><button class="btn btn-primary" id="btnRunResize" type="button">Chạy mô phỏng</button></div>
     `;
     $('#btnRunResize').onclick = () => {
       const name = $('#simResizeVmName').value;
-      if (!name) return;
+      if (!name || !uiFormValid(area)) return;
       const before = baseModelForCluster(cluster);
       const after = modelWithOverrides(cluster, { resizeVm: { cluster, name, vcpu: cleanNum($('#simResizeVcpu').value), ramGB: cleanNum($('#simResizeRam').value) } });
       renderSimResult(cluster, before, after, '', `Đổi cấu hình VM — ${esc(name)}`);
@@ -610,7 +633,6 @@ function renderWhatifClusterSelect() {
 function renderWhatifView() {
   renderScenarioTemplates();
   renderWhatifClusterSelect();
-  $$('#simTabs .sim-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.sim === appState.whatif.tab));
   renderSimForm();
   renderSimHistory();
 }
