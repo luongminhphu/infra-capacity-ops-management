@@ -219,7 +219,7 @@ let goKeyAt = 0;
 window.addEventListener('keydown', (e) => {       // capture: before the list keys (J / K / E / H / N), which must not see the second letter
   if (!e.isTrusted || e.ctrlKey || e.metaKey || e.altKey || !currentUser || document.querySelector('dialog[open]')) return;
   const at = /** @type {HTMLElement} */ (e.target);
-  if (![document.body, document.documentElement, $('#pageTitle')].includes(at) && !(at.closest && at.closest('[role="listbox"]'))) return;
+  if (![document.body, document.documentElement, $('#pageTitle')].includes(at) && !(at.closest && at.closest('[role="listbox"], button, a, summary'))) return;
   const k = e.key.toLowerCase(), armed = Date.now() - goKeyAt < 1500;
   goKeyAt = 0;
   if (armed && /^[a-z]$/.test(k)) {       // an unknown letter is swallowed too: G E must not close the selected row

@@ -2332,3 +2332,15 @@ button.sim-log-item .wi-time{display:block;}
 details.lic-editor > summary{cursor:pointer;}
 details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 @media (max-width:599px){#itsmPvTable td[colspan]{display:block;text-align:left;} #itsmMount .table-stack td select{min-width:0;width:100%;flex:1;}}
+
+/* UI9-R2 P1 */
+.hm-now-inc{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:var(--space-2) 0 0;font-size:var(--fs-body-sm);}
+.ag-day{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-3);font-size:var(--fs-body-sm);color:var(--text-secondary);}
+.home-item-title.inline-link{display:inline-block;min-height:24px;line-height:24px;color:var(--text-brand);}
+.kpi-now td{white-space:normal;}
+.kpi-now .kpi-name{white-space:normal;text-align:left;}
+@media (max-width:639px){
+  .kpi-now{width:100%;min-width:0;}
+  .kpi-now .kpi-m{display:none;}
+  .hm-split.hm-open .hm-d-actions .ui-more-btn{width:100%;justify-content:center;}
+}

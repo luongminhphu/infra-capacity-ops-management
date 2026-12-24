@@ -41,11 +41,25 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 4. Xong thì bấm *Đánh dấu xong* (`E`). Chưa xử lý được ngay thì *Ẩn 7 ngày* (`H`). Thông báo dưới màn hình có nút *Hoàn tác*. Việc gộp nhiều sự cố còn mở thì hộp thoại nêu số sự cố; *Đóng cả N sự cố* đóng hết, *Hoàn tác* mở lại hết.
 5. Việc có *Sự cố #N* đang mở: đánh dấu xong sẽ hỏi trước, với 3 lựa chọn: *Chỉ đánh dấu xong* (Enter, sự cố vẫn mở cho người khác), *Đóng cả sự cố* (kèm ghi chú nguyên nhân) hoặc *Huỷ* (không đổi gì).
 
-**Giao việc.** Bấm *Giao việc* rồi chọn người; người đó thấy việc ở chế độ xem *Giao cho tôi*.
+**Giao việc.** Bấm *Giao việc* rồi chọn người; người đó thấy việc ở chế độ xem *Giao cho tôi*. Chọn nhiều việc thì mỗi lần xử lý tối đa 200 việc đầu. Ẩn hoặc đánh dấu xong không đóng sự cố: Trang chủ còn ghi số sự cố vẫn mở.
 
-**Điều hành.** Tab *Điều hành* tóm tắt cho quản lý: điểm sức khoẻ, dư địa capacity, chi phí, việc nặng nhất.
+**Điều hành (cho quản lý).**
 
-**Lịch hạn.** Tab *Lịch hạn* liệt kê hạn hợp đồng, thanh toán, bảo hành theo ngày.
+1. Đọc câu kết luận: việc cần duyệt, số mục đang nặng nhất. Mức capacity đã tính cả trường hợp mất 1 host.
+2. Xem *Nhận định & đề xuất* để biết lý do và khung thời gian.
+3. Bấm một dòng ở *Điểm sức khoẻ* để xem điểm trừ đến từ đâu.
+
+**KPI 12 tháng.**
+
+1. Câu kết luận nêu chỉ số xấu đi so với tháng trước (ICO chưa đặt mục tiêu).
+2. Chỉ số xấu đi nằm đầu bảng.
+3. Bấm tên chỉ số để mở trang nguồn.
+
+**Lịch hạn.**
+
+1. Đọc câu kết luận: số mốc quá hạn hoặc sắp đến hạn.
+2. Lọc theo loại mốc và khoảng thời gian nếu cần.
+3. Bấm tên mốc để mở đúng khoản và xử lý.
 
 ## Capacity
 

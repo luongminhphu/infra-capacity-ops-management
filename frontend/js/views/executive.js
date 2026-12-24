@@ -184,11 +184,16 @@ function execWorstItems(sv) {
   }));
 }
 
-/* "VƯỢT NGƯỠNG ở A, B, C và 4 mục khác; Capacity an toàn." (plain text) */
-function execHeadline(items, lv, cap) {
-  const names = items.slice(0, 3).map(i => i.name), rest = items.length - names.length;
-  const list = rest ? `${names.join(', ')} và ${uiNumber(rest)} mục khác` : names.length > 1 ? `${names.slice(0, -1).join(', ')} và ${names[names.length - 1]}` : names[0];
-  return `${UI_LEVELS[lv][1]} ở ${list}; ${cap === 'na' ? 'chưa đủ dữ liệu capacity' : `Capacity ${cap === lv ? 'cũng ' : ''}${uiLevelWord(cap)}`}.`;
+/* One conclusion, decision first: "Cần duyệt: bổ sung host dự phòng cho 2 cụm; 10 mục vượt ngưỡng, nặng nhất A." (plain text).
+   cap = capacity level including "lose one host", lost = clusters that cannot. */
+function execHeadline(items, lv, cap, decisions, lost) {
+  const d = decisions.length ? decisions[0].decision.replace(/[.\s]+$/, '') : '';
+  const lead = d ? `Cần duyệt: ${d.charAt(0).toLowerCase()}${d.slice(1)}${decisions.length > 1 ? ` và ${uiNumber(decisions.length - 1)} đề xuất khác` : ''}`
+    : lost ? `${uiNumber(lost)} cụm không chịu được mất 1 host` : '';
+  const worst = items.length ? `${uiNumber(items.length)} mục ${uiLevelWord(lv)}, nặng nhất ${items[0].name}`
+    : lead ? '' : cap === 'na' ? 'Chưa đủ dữ liệu capacity' : `Capacity ${uiLevelWord(cap)}`;
+  const text = [lead, worst].filter(Boolean).join('; ');
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 
 function execOverList(items, lv) {
@@ -219,21 +224,27 @@ function renderExecutiveBriefCard(brief) {
         <p><button class="btn btn-secondary btn-sm" type="button" data-hs-retry>Thử lại</button></p>` : ''}${capDetail('')}</div>`;
     return;
   }
-  const sv = execScoreVerdict(brief.health_cls);
+  // capacity includes "lose one host", from the same rows as the Capacity page
+  const ha = evaluateHaHeadroom().filter(h => h.eligible).map(capHa), lost = ha.filter(h => h.level === 'crit').length;
+  const cap = ha.length ? uiWorst(UI_LEVELS[brief.health_cls] ? brief.health_cls : 'info', ...ha.map(h => h.level)) : UI_LEVELS[brief.health_cls] ? brief.health_cls : 'na';
+  const sv = execScoreVerdict(cap);
   const bad = sv?.worse;
-  const cls = bad ? sv.lv : (brief.health_cls || 'na');
-  const word = bad ? UI_LEVELS[sv.lv][1] : (brief.health_word || '');
+  const cls = bad ? sv.lv : cap;
+  const word = cls === 'na' ? brief.health_word || '' : UI_LEVELS[cls][1];
   const label = !sv ? 'Kết luận capacity' : sv.scored ? `Kết luận chung (capacity + điểm sức khoẻ${sv.hasOthers ? ' + hạ tầng khác' : ''})` : 'Kết luận chung (capacity + hạ tầng khác)';
   const storageNote = brief.include_storage ? '' : '<span>Storage không đánh giá (SAN dùng chung)</span>';
-  const cap = UI_LEVELS[brief.health_cls] ? brief.health_cls : 'na';
   // Name the objects when the health scores are at least as bad as capacity; else capacity's own sentence stands.
   const items = sv && ['crit', 'bad', 'warn'].includes(sv.lv) && uiWorst(sv.lv, cap) === sv.lv ? execWorstItems(sv) : [];
-  const noBuy = items.length && sv.lv === 'crit' && !(brief.recommendations || []).some(r => r.needsDecision);
-  const decision = noBuy ? `Không có khoản mua cần duyệt. ${uiNumber(items.length)} mục cần đơn vị vận hành xử lý.` : brief.decision_line || '';
+  const decisions = (brief.recommendations || []).filter(r => r.needsDecision && r.decision);
+  const noBuy = items.length && sv.lv === 'crit' && !decisions.length;
+  // one decision is already the headline
+  const decision = noBuy ? `Không có khoản mua cần duyệt. ${uiNumber(items.length)} mục cần đơn vị vận hành xử lý.` : decisions.length === 1 ? '' : brief.decision_line || '';
+  const head = items.length || decisions.length || (lost && cap !== brief.health_cls) ? execHeadline(items, sv && sv.lv, cap, decisions, lost) : brief.headline || '';
+  const headHtml = items.length ? esc(head).replace(esc(items[0].name), (n) => `<span class="nowrap">${n}</span>`) : esc(head);
   card.className = `verdict tone-rule-${cls}`;
   card.innerHTML = `<div class="verdict-main"><div class="verdict-meta">${uiPill(cls, word)}<span>${label} · ${esc(brief.scope || '')}</span>${storageNote}</div>
-    <h2>${esc(items.length ? execHeadline(items, sv.lv, cap) : brief.headline || '')}</h2>
-    <p class="verdict-decision">${esc(decision)}</p>
+    <h2>${headHtml}</h2>
+    ${decision ? `<p class="verdict-decision">${esc(decision)}</p>` : ''}
     ${items.length ? execOverList(items, sv.lv) : ''}
     ${capDetail(`${bad ? 'Báo cáo PDF Điều hành chỉ xét capacity. ' : ''}${items.length ? '<button class="link-btn" type="button" data-scroll-to="execScoreMount">Xem bảng Điểm sức khoẻ</button>. ' : ''}`)}</div>`;
 }

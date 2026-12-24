@@ -259,3 +259,18 @@ def test_search_underscore_and_percent_are_literal(app_):
             db.query(Ci).filter(Ci.name.like("Zq%")).delete(synchronize_session=False)
             db.query(System).filter(System.code == "SYS-9902").delete()
             db.commit()
+
+
+def test_search_exact_name_first_cut_types_counted_and_full(app_, monkeypatch):
+    hosts = [{"host": f"qq-esx{i:02d}", "cluster": "C", "vcenterKey": "vc1"} for i in range(11)] + [{"host": "qq", "cluster": "C", "vcenterKey": "vc1"}]
+    from app.services import entities as svc
+    from app import data_access
+    monkeypatch.setattr(data_access, "get_latest_combined", lambda db, keys=None, include_import=True: (hosts, [], []))
+    svc._cache.clear()
+    c = _login(app_, "viewer1")
+    r = c.get("/api/search?q=qq").json()
+    assert [i["label"] for i in r["items"]][:2] == ["qq", "qq-esx00"] and len(r["items"]) == 8 and r["more"] == {"host": 12}
+    full = c.get("/api/search?q=qq&full=host").json()
+    assert len(full["items"]) == 12 and full["more"] == {}
+    assert c.get("/api/search?q=qq&full=x").status_code == 422
+    svc._cache.clear()

@@ -275,6 +275,10 @@ function kpiFmt(v, unit) {
   return `${uiNumber(v)}${unit ? ' ' + unit : ''}`;
 }
 
+/* The page each figure comes from. */
+const KPI_PAGE = { backupCoveragePct: 'bk-coverage', ownerCoveragePct: 'systems-unowned', sophosCoveragePct: 'infra-endpoint', completePct: 'assets-xcheck',
+  patchedPct: 'infra-lifecycle', firmwarePct: 'hardware', xcheckOpen: 'assets-xcheck', incidentsOpen: 'incidents', reclaimSaving: 'systems-reclaim' };
+
 async function renderKpiView() {
   const mount = $('#kpiMount');
   if (!mount) return;
@@ -289,22 +293,36 @@ async function renderKpiView() {
     return same ? uiTag('không đổi') : uiTag(`${up ? '↗ tăng' : '↘ giảm'}, ${up === better ? 'tốt lên' : 'xấu đi'}`);
   };
   const rows = [
-    ...Object.entries(d.labels).map(([k, l]) => ({ label: l.label, unit: l.unit, vals: d.series[k], now: d.current[k], better: l.higherIsBetter })),
-    { label: '% hệ thống đạt SLA', unit: '%', vals: d.slaOnTargetPct, now: d.slaOnTargetPct[d.slaOnTargetPct.length - 1], better: true },
-    { label: 'Thay đổi có sự cố sau (24 giờ)', unit: '%', vals: d.changeFailPct, now: d.changeFailPct[d.changeFailPct.length - 1], better: false },
-    { label: 'Số sự cố', unit: '', vals: d.incidents, now: d.incidents[d.incidents.length - 1], better: false },
-    { label: 'Thời gian nhận việc (phút)', info: 'MTTA: trung bình từ lúc sự cố mở đến lúc có người nhận.', unit: '', vals: d.mttaMin, now: d.mttaMin[d.mttaMin.length - 1], better: false },
-    { label: 'Thời gian xử lý (phút)', info: 'MTTR: trung bình từ lúc sự cố mở đến lúc đóng.', unit: '', vals: d.mttrMin, now: d.mttrMin[d.mttrMin.length - 1], better: false },
+    ...Object.entries(d.labels).map(([k, l]) => ({ label: l.label, unit: l.unit, vals: d.series[k], now: d.current[k], better: l.higherIsBetter, page: KPI_PAGE[k] })),
+    { label: '% hệ thống đạt SLA', page: 'sla', unit: '%', vals: d.slaOnTargetPct, now: d.slaOnTargetPct[d.slaOnTargetPct.length - 1], better: true },
+    { label: 'Thay đổi có sự cố sau (24 giờ)', page: 'changes', unit: '%', vals: d.changeFailPct, now: d.changeFailPct[d.changeFailPct.length - 1], better: false },
+    { label: 'Số sự cố', zeroUnknown: true, page: 'incidents', unit: '', vals: d.incidents, now: d.incidents[d.incidents.length - 1], better: false },
+    { label: 'Thời gian nhận việc (phút)', page: 'incidents', info: 'MTTA: trung bình từ lúc sự cố mở đến lúc có người nhận.', unit: '', vals: d.mttaMin, now: d.mttaMin[d.mttaMin.length - 1], better: false },
+    { label: 'Thời gian xử lý (phút)', page: 'incidents', info: 'MTTR: trung bình từ lúc sự cố mở đến lúc đóng.', unit: '', vals: d.mttrMin, now: d.mttrMin[d.mttrMin.length - 1], better: false },
   ];
   const have = Math.max(0, ...Object.values(d.series).map(v => v.filter(x => x != null).length));    // months with a recorded KPI (SLA / incident rows are rebuilt from the incident store)
-  const name = (r) => `${esc(r.label)}${r.info ? uiInfo(r.info, r.label) : ''}`;
+  const name = (r) => `${r.page && navItemVisible(r.page) ? navLink(r.page, 'link-btn kpi-name', r.label) : esc(r.label)}${r.info ? uiInfo(r.info, r.label) : ''}`;
+  // no targets are decided: the only judgement is against the previous month; what got worse comes first
+  rows.forEach(r => {
+    const prev = r.zeroUnknown ? r.vals[r.vals.length - 2] || null : r.vals[r.vals.length - 2];
+    r.prev = prev ?? null;
+    r.worse = prev != null && r.now != null && (r.better ? r.now < prev : r.now > prev) ? Math.abs(r.now - prev) / (Math.abs(prev) || 1) : 0;
+  });
+  rows.sort((a, b) => b.worse - a.worse);
+  const worse = rows.filter(r => r.worse), compared = rows.filter(r => r.prev != null && r.now != null).length, last = d.months.length > 1 ? mlabel(d.months[d.months.length - 2]) : '';
+  const change = (r) => `${r.label}: ${kpiFmt(r.prev, r.unit)} → ${kpiFmt(r.now, r.unit)}`;
+  const verdict = !compared || have <= 1 ? uiVerdict('info', 'so với tháng trước', 'Chưa có số của tháng trước để so sánh, chưa kết luận được xu hướng.', [], 'Kết luận KPI')
+    : uiVerdict(worse.length ? 'warn' : 'info', `so với tháng ${last}`,
+      worse.length ? `${uiNumber(worse.length)} chỉ số xấu đi so với tháng ${last}, nhiều nhất ${change(worse[0])}.` : `Không chỉ số nào xấu đi so với tháng ${last}.`,
+      worse.slice(1).map(change), 'Kết luận KPI');
+  const worseTag = (r) => (r.worse ? ` ${uiTag(`xấu đi, trước ${kpiFmt(r.prev, r.unit)}`)}` : '');
   const body = have <= 1 ? `${uiNote(`Cần ít nhất 2 tháng dữ liệu để xem xu hướng; hiện có ${have}. Chỉ số được ghi mỗi ngày một lần từ khi bật tính năng.`)}
-    <div class="table-scroll"><table class="data-table"><thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th></tr></thead>
-      <tbody>${rows.map(r => `<tr><td>${name(r)}</td><td class="num"><b>${esc(kpiFmt(r.now, r.unit))}</b></td></tr>`).join('')}</tbody></table></div>` : `<div class="table-scroll" role="region" tabindex="0" aria-label="KPI 12 tháng"><table class="data-table kpi-table">
-      <thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th><th>Xu hướng</th>${d.months.map(m => `<th class="num">${esc(mlabel(m))}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(r => `<tr><td>${name(r)}</td><td class="num"><b>${esc(kpiFmt(r.now, r.unit))}</b></td><td>${uiSpark(r.vals, { label: r.label, unit: r.unit })} ${trend(r.vals, r.better)}</td>
-        ${r.vals.map(v => `<td class="num">${esc(kpiFmt(v, r.unit))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-  mount.innerHTML = `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">KPI hạ tầng 12 tháng</div>
+    <table class="data-table kpi-now"><thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${name(r)}${worseTag(r)}</td><td class="num"><b>${esc(kpiFmt(r.now, r.unit))}</b></td></tr>`).join('')}</tbody></table>` : `<div class="table-scroll" role="region" tabindex="0" aria-label="KPI 12 tháng"><table class="data-table kpi-table kpi-now">
+      <thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th><th class="kpi-m">Xu hướng</th>${d.months.map(m => `<th class="num kpi-m">${esc(mlabel(m))}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${name(r)}${worseTag(r)}</td><td class="num"><b>${esc(kpiFmt(r.now, r.unit))}</b></td><td class="kpi-m">${uiSpark(r.vals, { label: r.label, unit: r.unit })} ${trend(r.vals, r.better)}</td>
+        ${r.vals.map(v => `<td class="num kpi-m">${esc(kpiFmt(v, r.unit))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  mount.innerHTML = `${verdict}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">KPI hạ tầng 12 tháng</div>
       <p class="panel-sub">Mỗi tỷ lệ là số của chính tính năng đó (Backup, Hệ thống & Owner, Sophos, Đối soát, Sự cố, SLA, Thu hồi), ghi mỗi ngày một lần; cột tháng là giá trị ghi cuối tháng.</p></div></div>
     ${body}
     <p class="muted-sub">Tỷ lệ bắt đầu có lịch sử từ ngày bật tính năng này; MTTA / MTTR / SLA tính lại từ kho sự cố (giữ 13 tháng).</p></section>`;
