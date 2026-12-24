@@ -240,6 +240,8 @@ function enOmeArea(o) {
   const text = why.slice(0, 2).map(r => r.replace(/\.$/, '')).join('; ') + (why.length > 2 ? ` và ${fmtInt(why.length - 2)} lỗi khác` : '');
   return { key: 'ome', lv: enLv(o.level), tag: 'chưa rõ', text: esc(text || [o.model, o.powerText].filter(Boolean).join(' · ') || 'Có trong Dell OME'), body: enOmeHtml(o),
     action: why.length ? enNavA('home', 'source=hardware', 'Việc phần cứng trong Inbox') : '' };
+  return o ? { key: 'ome', lv: enLv(o.level), tag: 'chưa rõ', text: `${esc((o.reasons || [])[0] || [o.model, o.powerText].filter(Boolean).join(' · ') || 'Có trong Dell OME')} ${hwWarrantyPill(o.warranty)}`, body: enOmeHtml(o) }
+    : { key: 'ome', tag: 'chưa có dữ liệu', text: 'Không có dữ liệu Dell OME cho máy này' };
 }
 
 /* VM table of a host / datastore card: one summary sentence, the table inside; IP next to the name (rule 9). */
@@ -1117,7 +1119,7 @@ function enOmeHtml(o) {
   const idrac = o.idracUrl ? `<a href="${esc(o.idracUrl)}" target="_blank" rel="noopener noreferrer">${esc(o.idracIp)}</a>` : esc(o.idracIp || '—');
   const dell = w.dellEnd ? `${esc(uiDate(w.dellEnd))}${w.daysLeft != null ? ` <span class="muted-sub">${w.daysLeft < 0 ? `hết ${uiNumber(-w.daysLeft)} ngày trước` : `còn ${uiNumber(w.daysLeft)} ngày`}</span>` : ''}` : 'Chưa có dữ liệu';
   const href = uiHwHref(o);
-  return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Dell OME ${uiPill(lv[0], lv[1])}</div>
+  return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Dell OME <span class="hw-pill">Phần cứng ${uiPill(lv[0], lv[1])}</span> ${hwWarrantyPill(w)}</div>
       <p class="panel-sub">${esc([o.name, o.model, o.powerText].filter(Boolean).join(' · '))}</p></div>
       <div class="panel-toolbar"><a class="btn btn-ghost btn-sm" href="${esc(href)}"><i data-lucide="server-cog"></i>Chi tiết phần cứng</a></div></div>
     ${o.reasons && o.reasons.length ? `<ul class="en-links">${o.reasons.slice(0, 6).map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}

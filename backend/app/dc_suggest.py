@@ -20,7 +20,7 @@ from .spend.models import SpendVendor
 FIELDS = {"kind": "Loại thiết bị", "vendorId": "Nhà cung cấp", "serial": "Số serial", "model": "Model", "brand": "Hãng",
           "acquiredOn": "Ngày đưa vào dùng"}
 _COL = {f: dc_assets.BULK_COLS.get(f, f) for f in FIELDS}
-_SOURCE_TEXT = {"keyword": "Từ khoá loại thiết bị", "opex": "Hợp đồng Opex đang hiệu lực", "zabbix": "Zabbix", "ome": "Dell OME"}
+_SOURCE_TEXT = {"opex": "Hợp đồng Opex đang hiệu lực", "zabbix": "Zabbix", "ome": "Dell OME"}
 
 
 def current(a: DcAsset, field: str) -> Any:
@@ -84,8 +84,10 @@ def build(db: Session, today: dt.date, spend_ok: bool, now: Optional[dt.datetime
         if source not in srcs:
             srcs.append(source)
 
-    for a, k in dc_assets.kind_suggestions(db):
+    evidence: Dict[int, Tuple[str, bool]] = {}
+    for a, k, text_, weak in dc_assets.kind_suggestions(db):
         add(a, "kind", k, "keyword")
+        evidence[a.id] = (text_, weak)
     if spend_ok:
         for a, v in dc_assets.vendor_suggestions(db, today):
             add(a, "vendorId", v, "opex")
@@ -129,12 +131,15 @@ def build(db: Session, today: dt.date, spend_ok: bool, now: Optional[dt.datetime
             note = f"SN đang thuộc thiết bị {_name(holder)}"
         elif field == "model" and old and norm_text(old) in templates and norm_text(new) not in templates:
             note = "Model mới không còn khớp mẫu thiết bị"
+        elif field == "kind" and evidence.get(aid, ("", False))[1]:
+            note = "Bằng chứng yếu, cần xem riêng"
         elif field in ("model", "serial", "brand") and old:
             note = "Ghi đè giá trị đang có"
         out.append({"id": aid, "deviceId": a.device_id, "assetTag": a.asset_tag, "serial": a.serial, "field": field,
                     "label": FIELDS[field], "old": old, "new": new, "oldText": text(field, old), "newText": text(field, new),
                     "sources": srcs,
-                    "sourceText": "Ngày giao hàng Dell" if field == "acquiredOn" else ", ".join(_SOURCE_TEXT[s] for s in srcs),
+                    "sourceText": "Ngày giao hàng Dell" if field == "acquiredOn" else evidence[aid][0] if field == "kind" and aid in evidence
+                    else ", ".join(_SOURCE_TEXT[s] for s in srcs),
                     "selectable": not note, "note": note,
                     "dismissed": dismissed})
     return out

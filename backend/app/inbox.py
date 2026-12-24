@@ -826,7 +826,7 @@ def hardware_items(db: Session) -> List[Dict[str, Any]]:
                 "links": ([{"label": f"Thẻ máy chủ {d.service_tag}", "page": "entity", "query": f"type=server&name={quote(d.service_tag)}"}]
                           if d.service_tag else []),
                 "facts": _facts(_fact("Model", d.model), _fact("Service tag", d.service_tag), _fact("iDRAC", d.idrac_ip),
-                                _fact("Nguồn", d.power_state), _fact("Mã trạng thái OME", d.status_code))}
+                                _fact("Bật / tắt", d.power_state), _fact("Mã trạng thái OME", d.status_code))}
     reasons: Dict[Tuple[str, int], List[str]] = {}
     evs: Dict[Tuple[str, int], List[Dict[str, Any]]] = {}
     for h in db.query(HwComponentHealth).filter(HwComponentHealth.source_key.in_(keys), HwComponentHealth.status.in_(("bad", "crit"))):

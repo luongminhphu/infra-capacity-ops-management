@@ -333,6 +333,7 @@
 
       <!-- ================= INVENTORY · HOST & VM ================= -->
       <section id="viewInventory" class="view-section hidden">
+        <div id="invVerdict"></div>
         <section class="table-card">
           <div class="panel-head">
             <div><div class="panel-title" role="heading" aria-level="2">Host</div><p class="panel-sub">Toàn bộ ESXi host đã nhập hoặc đồng bộ, kèm mức sử dụng.</p></div>
@@ -345,11 +346,9 @@
             </div>
           </div>
           <div class="table-scroll">
-            <table class="data-table" id="hostTable">
+            <table class="data-table table-stack" id="hostTable">
               <thead><tr>
-                <th data-key="cluster">Cluster</th><th data-key="host">Host</th><th data-key="status">Trạng thái</th><th data-key="cores">CPU cores</th>
-                <th data-key="ramGB">RAM GB</th><th data-key="vcpuUsed">vCPU dùng</th><th data-key="cpuPct" data-tip="% ngưỡng overcommit CPU đã dùng = (vCPU dùng / pCPU logic) ÷ ngưỡng overcommit CPU × 100, pCPU logic = CPU Cores vật lý × hệ số Hyperthreading. Vượt 100&nbsp;% nghĩa là overcommit thực tế của host đã vượt ngưỡng cấu hình">CPU % (theo overcommit)</th>
-                <th data-key="ramUsedGB">RAM dùng</th><th data-key="ramPct" data-tip="% ngưỡng overcommit RAM đã dùng = (RAM dùng / RAM vật lý) ÷ ngưỡng overcommit RAM × 100. Vượt 100&nbsp;% nghĩa là overcommit thực tế của host đã vượt ngưỡng cấu hình">RAM % (theo overcommit)</th><th data-key="vmCount">Số VM</th>
+                <th data-key="host">Host</th><th data-key="status">Trạng thái</th><th data-key="ramPct" data-tip="% ngưỡng overcommit RAM đã dùng = (RAM dùng / RAM vật lý) ÷ ngưỡng overcommit RAM × 100. Vượt 100&nbsp;% nghĩa là overcommit thực tế của host đã vượt ngưỡng cấu hình">RAM % (theo overcommit)</th><th data-key="cpuPct" data-tip="% ngưỡng overcommit CPU đã dùng = (vCPU dùng / pCPU logic) ÷ ngưỡng overcommit CPU × 100, pCPU logic = CPU Cores vật lý × hệ số Hyperthreading. Vượt 100&nbsp;% nghĩa là overcommit thực tế của host đã vượt ngưỡng cấu hình">CPU % (theo overcommit)</th><th data-key="vmCount">Số VM</th><th data-key="ramUsedGB">RAM dùng / GB</th><th data-key="vcpuUsed">vCPU / core</th>
               </tr></thead>
               <tbody></tbody>
             </table>
@@ -380,7 +379,7 @@
             <table class="data-table" id="vmTable">
               <thead><tr>
                 <th data-key="vm">VM</th><th data-key="ipAddress">IP</th>
-                <th data-key="cluster">Cluster</th><th data-key="host">Host</th><th data-key="powerState">Nguồn</th>
+                <th data-key="cluster">Cluster</th><th data-key="host">Host</th><th data-key="powerState">Bật / tắt</th>
                 <th data-key="vcpu">vCPU</th><th data-key="ramGB">RAM GB</th>
                 <th data-key="diskProvGB">Disk cấp phát</th><th data-key="diskUsedGB">Disk đã dùng</th><th data-key="diskUsedPct">Disk đã dùng %</th>
                 <th data-key="lastActivityDays">Idle (ngày)</th><th data-key="powerOffDays">Tắt (ngày)</th>

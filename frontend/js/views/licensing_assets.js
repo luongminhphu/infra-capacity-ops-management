@@ -1,5 +1,18 @@
 /* License tabs 1–2: ESXi & phần cứng, phân loại OS — moved out of licensing.js (audit FE-29). */
 
+/* What on these hosts needs a decision: HA off, or specs that are assumed. No AN TOÀN: this page has no threshold. */
+function licHostVerdict(inv) {
+  if (!inv.hosts.length) return '';
+  const names = (hosts) => [...new Set(hosts.map(h => h.cluster || '—'))];
+  const haOff = names(inv.hosts.filter(h => h.clusterHa === false)), drsOff = names(inv.hosts.filter(h => h.clusterDrs === false));
+  const assumed = inv.hosts.filter(h => h.flags?.length);
+  const meta = `${szNum(inv.hosts.length)} host`;
+  const drs = drsOff.length ? [`Cluster ${drsOff.join(', ')} đang tắt DRS.`] : [];
+  if (haOff.length) return uiVerdict('warn', meta, `Cluster ${haOff.join(', ')} đang tắt HA: VM không tự khởi động lại khi host lỗi.`, drs, 'Kết luận thông số host');
+  if (assumed.length) return uiVerdict('warn', meta, `${assumed[0].host} thiếu thông số, đang tính bằng giả định${assumed.length > 1 ? ` cùng ${szNum(assumed.length - 1)} host khác` : ''}.`, drs, 'Kết luận thông số host');
+  return uiVerdictBand('info', `<span>${esc(meta)}</span>`, esc(drs[0] || 'Mọi host có đủ thông số để tính license.'), '', 'Kết luận thông số host');
+}
+
 /* =========================================================
    1. ESXi & phần cứng
    ========================================================= */
@@ -48,7 +61,7 @@ function renderLicHardware() {
     return head + hostRows;
   }).join('');
 
-  return `
+  return `${licHostVerdict(inv)}
     <div class="kpi-strip lic-kpi-6">${kpis.map(([l, v, s]) => `<div class="kpi-cell"><div class="kpi-l">${l}</div><div class="kpi-v">${v}</div><div class="kpi-s">${s}</div></div>`).join('')}</div>
     <section class="table-card">
       <div class="panel-head">
@@ -57,6 +70,7 @@ function renderLicHardware() {
           <button class="btn btn-secondary btn-sm" data-lic-action="hw-expand" type="button">Mở tất cả</button>
           <button class="btn btn-secondary btn-sm" data-lic-action="hw-collapse" type="button">Thu gọn</button>
           <button class="btn btn-secondary btn-sm" data-lic-action="export-hw" type="button">Xuất Excel</button>
+          <button class="btn btn-ghost btn-sm" data-lic-action="reload" type="button">Tải lại</button>
         </div>
       </div>
       ${distChips(inv.distribution.model, 'Model')}${distChips(inv.distribution.esxiVersion, 'Hypervisor')}
@@ -75,21 +89,26 @@ function renderLicOs() {
   const st = licState();
   const s = st.inv.summary;
   const cats = Object.entries(s.byCategory);
-  const clusters = [...new Set(st.inv.vms.map(v => v.cluster).filter(Boolean))].sort();
   const opt = (obj, cur, allLabel) => `<option value="all"${cur === 'all' ? ' selected' : ''}>${allLabel}</option>` + Object.entries(obj).map(([k, l]) => `<option value="${k}"${cur === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
-  return `
+  const unknown = st.inv.vms.filter(v => v.os.category === 'other_unknown');
+  const one = unknown[0];
+  const verdict = !st.inv.vms.length ? '' : one
+    ? uiVerdict('warn', `${szNum(st.inv.vms.length)} VM`, `${one.vm}${one.ipAddress ? ` (${one.ipAddress})` : ''}${unknown.length > 1 ? ` và ${szNum(unknown.length - 1)} VM khác` : ''} chưa rõ hệ điều hành: cần ghi đè thủ công trước khi tính license.`, [], 'Kết luận HĐH guest',
+      '<button class="link-btn" type="button" data-lic-cat="other_unknown">Lọc VM chưa rõ</button>')
+    : uiVerdict('ok', `${szNum(st.inv.vms.length)} VM`, 'Mọi VM đã phân loại được hệ điều hành.', [], 'Kết luận HĐH guest');
+  return `${verdict}
     <div class="kpi-strip lic-kpi-5">${cats.map(([k, b]) => `<div class="kpi-cell lic-cat-card" role="button" tabindex="0" aria-pressed="${st.filters.category === k}" data-lic-cat="${k}" title="Lọc theo ${LIC_CATEGORY_LABEL[k]}"><div class="kpi-l">${LIC_CATEGORY_LABEL[k]}</div><div class="kpi-v">${b.count}</div><div class="kpi-s">${b.poweredOn} đang bật · ${szNum(b.vcpu)} vCPU · ${szNum(b.ramGB)} GB</div></div>`).join('')}</div>
     <section class="table-card">
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">VM inventory &amp; phân loại guest OS</div>
-          <p class="panel-sub">Nguồn bằng chứng theo thứ tự ưu tiên: Override thủ công → VMware Tools (OS thực tế guest báo về) → Cấu hình VM (guestId đặt lúc tạo, có thể lỗi thời) → Tên VM. Edition Windows Server không lấy được từ vCenter, chỉ có khi override. Độ tin cậy: ${Object.entries(s.byConfidence).map(([k, v]) => `${LIC_CONF_LABEL[k]} ${v}`).join(' · ')}.</p></div>
+          <p class="panel-sub">Nguồn bằng chứng theo thứ tự ưu tiên: Ghi đè thủ công → VMware Tools (OS thực tế guest báo về) → Cấu hình VM (guestId đặt lúc tạo, có thể lỗi thời) → Tên VM. Edition Windows Server không lấy được từ vCenter, chỉ có khi ghi đè thủ công. Độ tin cậy: ${Object.entries(s.byConfidence).map(([k, v]) => `${LIC_CONF_LABEL[k]} ${v}`).join(' · ')}.</p></div>
         <div class="panel-toolbar">
           <select id="licOsCat" aria-label="Phân loại" data-lic-filter="category">${opt(LIC_CATEGORY_LABEL, st.filters.category, 'Tất cả phân loại')}</select>
           <select id="licOsConf" aria-label="Độ tin cậy" data-lic-filter="confidence">${opt(LIC_CONF_LABEL, st.filters.confidence, 'Mọi độ tin cậy')}</select>
           <select id="licOsSrc" aria-label="Nguồn bằng chứng" data-lic-filter="source">${opt(LIC_SOURCE_LABEL, st.filters.source, 'Mọi nguồn')}</select>
-          <select id="licOsCluster" aria-label="Cluster" data-lic-filter="cluster"><option value="all">Tất cả cluster</option>${clusters.map(c => `<option value="${esc(c)}"${st.filters.cluster === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>
           <input id="licOsSearch" placeholder="Tìm VM / IP / OS / host…" value="${esc(st.filters.q)}">
           <button class="btn btn-secondary btn-sm" data-lic-action="export-os" type="button">Xuất Excel</button>
+          <button class="btn btn-ghost btn-sm" data-lic-action="reload" type="button">Tải lại</button>
           <button class="btn btn-secondary btn-sm hidden" data-ai-act="os" data-ai-gate="os_classify" type="button">AI gợi ý VM chưa rõ</button>
         </div>
       </div>
@@ -109,7 +128,6 @@ function licFilteredVms() {
     if (f.category !== 'all' && v.os.category !== f.category) return false;
     if (f.confidence !== 'all' && v.os.confidence !== f.confidence) return false;
     if (f.source !== 'all' && v.os.source !== f.source) return false;
-    if (f.cluster !== 'all' && v.cluster !== f.cluster) return false;
     if (q) {
       const hay = `${v.vm} ${v.ipAddress || ''} ${v.host} ${v.cluster} ${v.os.osVersion || ''} ${v.os.evidence?.guestFullName || ''} ${v.os.evidence?.toolsGuestFullName || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -127,7 +145,7 @@ function renderLicOsTable() {
     const ev = o.evidence || {};
     const title = `guestId: ${ev.guestId || '—'}\nconfig: ${ev.guestFullName || '—'}\ntools: ${ev.toolsGuestFullName || '—'} (${UI_TOOLS_LABEL[ev.toolsStatus] || ev.toolsStatus || '—'})\nhostname: ${ev.guestHostname || '—'}`;
     return `<tr>
-      <td>${uiEntityLink('vm', v.vm, v.vcenterKey)}${o.overridden ? ' ' + uiTag('override', 'Override thủ công') : ''}</td>
+      <td>${uiEntityLink('vm', v.vm, v.vcenterKey)}${o.overridden ? ' ' + uiTag('ghi đè') : ''}</td>
       <td class="mono"${ev.guestHostname ? ` title="hostname: ${esc(ev.guestHostname)}"` : ''}>${esc(v.ipAddress || '—')}</td>
       <td>${esc(v.cluster || '—')}<div class="muted-sub">${esc(v.host || '—')}</div></td>
       <td>${uiPower(v.isPoweredOn)}</td>
@@ -154,7 +172,7 @@ function renderLicOverrideEditor(vm) {
   const existing = st.overrides?.find(x => x.vcenterKey === (vm.vcenterKey || null) && ((vm.instanceUuid && x.instanceUuid === vm.instanceUuid) || (!x.instanceUuid && x.vm === vm.vm)));
   const ev = o.evidence || {};
   box.innerHTML = `<div class="planning-panel lic-editor">
-    <div class="planning-panel-title">Override phân loại OS — ${esc(vm.vm)} <span class="muted-sub">(${esc(vm.cluster || '')} · ${esc(vm.host || '')})</span></div>
+    <div class="planning-panel-title">Ghi đè phân loại HĐH — ${esc(vm.vm)} <span class="muted-sub">(${esc(vm.cluster || '')} · ${esc(vm.host || '')})</span></div>
     <div class="muted-sub">Bằng chứng từ vCenter: guestId <b>${esc(ev.guestId || '—')}</b> · cấu hình <b>${esc(ev.guestFullName || '—')}</b> · VMware Tools <b>${esc(ev.toolsGuestFullName || '—')}</b> (${esc(UI_TOOLS_LABEL[ev.toolsStatus] || ev.toolsStatus || '—')}) · hostname <b>${esc(ev.guestHostname || '—')}</b>. Hệ thống suy ra: ${esc(o.categoryLabel)} / ${esc(o.osVersion || '—')} (${esc(LIC_SOURCE_LABEL[o.source])}, ${esc(LIC_CONF_LABEL[o.confidence])}).</div>
     <div class="sim-form-grid">
       <div class="field"><label>Phân loại</label><select id="licOvCat">${Object.entries(LIC_CATEGORY_LABEL).map(([k, l]) => `<option value="${k}"${(existing?.category || o.category) === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -164,7 +182,7 @@ function renderLicOverrideEditor(vm) {
     </div>
     <div class="sim-actions">
       <button class="btn btn-primary btn-sm" data-lic-action="override-save" type="button">Lưu ghi đè</button>
-      ${existing ? `<button class="btn btn-secondary btn-sm btn-danger" data-lic-action="override-delete" data-id="${existing.id}" type="button">Xoá override</button>` : ''}
+      ${existing ? `<button class="btn btn-secondary btn-sm btn-danger" data-lic-action="override-delete" data-id="${existing.id}" type="button">Xoá ghi đè</button>` : ''}
       <button class="btn btn-secondary btn-sm" data-lic-action="override-cancel" type="button">Đóng</button>
     </div>
   </div>`;

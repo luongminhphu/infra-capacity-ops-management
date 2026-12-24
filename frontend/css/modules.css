@@ -581,7 +581,7 @@ details.sp-more>summary{display:inline-flex;align-items:center;gap:6px;height:va
 .bk-size-toolbar{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-3);}
 .bk-size-cell{min-width:150px;}
 .bk-size-bar{display:block;height:6px;margin-top:4px;border-radius:var(--radius-xs);background:var(--track-bg);overflow:hidden;}
-.th-sort,.lic-toggle{all:unset;cursor:pointer;min-height:24px;}
+.th-sort,.lic-toggle{all:unset;cursor:pointer;min-height:24px;min-width:24px;}
 .th-sort:focus-visible,.lic-toggle:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:2px;}
 .th-sort{display:inline-flex;align-items:center;gap:2px;font:inherit;color:inherit;}
 .lic-toggle{font-weight:var(--fw-semibold);}
@@ -966,8 +966,6 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 /* Tổng hợp tài sản (#/assets/summary): lưới 2 cột các khối số, dòng ghi chú gaps dưới dòng license */
 .as-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4);}
 .as-grid>.panel{min-width:0;}
-.as-gaps td{padding-top:0;border-top:0;white-space:normal;}   /* long gap notes must wrap, not push the status columns off-screen (1440 px) */
-.as-gaps .muted-sub{display:block;}
 @media (max-width:900px){.as-grid{grid-template-columns:minmax(0,1fr);}}
 .hm-row.has-pick{grid-template-columns:20px 20px minmax(0,1fr) auto;}
 .hm-row.has-pick .hm-m{grid-column:3;}
@@ -1704,7 +1702,6 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .rk-bar{position:relative;display:block;flex:1;min-width:48px;max-width:140px;height:8px;border-radius:2px;background:var(--bg-surface-2);box-shadow:inset 0 0 0 1px var(--border);}
 .rk-bar i{position:absolute;inset:0 auto 0 0;border-radius:2px;background:var(--chart-s1);}
 .rk-head{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);align-items:flex-start;justify-content:space-between;margin-bottom:var(--space-3);}
-.rk-name{margin:0;font-size:var(--fs-h6);}
 .rk-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;}
 .rk-errors{margin:var(--space-3) 0;padding:var(--space-2) var(--space-3);border:1px solid var(--status-crit);border-radius:var(--radius-sm);}
 .rk-errors .link-btn{text-align:start;}
@@ -2158,6 +2155,16 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 .ct-causes p{margin:var(--space-1) 0 0;max-width:75ch;}
 @media (max-width:639px){.ui-listbar .hm-views{flex:1 1 100%;}}
 .ct-plan{margin:var(--space-2) 0 0;padding-left:var(--space-5);display:grid;gap:var(--space-2);max-width:75ch;}
+/* UI9-6: inventory and Data Center */
+.data-table tr.dcs-group th{text-align:left;white-space:normal;background:var(--bg-surface-2);}
+.hw-war{display:block;margin-top:var(--space-1);}
+.hw-pill{display:inline-flex;align-items:center;gap:var(--space-1);white-space:nowrap;font-size:var(--fs-caption);font-weight:var(--fw-regular);}
+.dl-pick{display:inline-flex;align-items:center;gap:var(--space-2);min-height:24px;}
+@media (max-width:640px){.dl-cover .dl-bar,.dl-cover thead th:nth-child(3){display:none;}.dl-cover :is(th,td){white-space:normal;}}
+#viewLicensing.lic-inventory .lic-head-card:has(#licStatus.hidden){display:none;}
+.as-fold>summary{cursor:pointer;min-height:32px;display:list-item;}
+.as-fold:not([open]){align-self:start;}
+.as-grid .link-btn,#assetSummaryMount .kpi-strip .link-btn{display:inline-block;min-width:24px;min-height:24px;line-height:24px;}
 
 /* UI9-8: the expiry matrix keeps its Tổng column on screen at 1440 px */
 .tag.tone-crit{color:var(--status-crit);border-color:var(--status-crit);}

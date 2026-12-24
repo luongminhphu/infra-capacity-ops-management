@@ -16,6 +16,11 @@ function xcCiLink(ci) {
   return `<a class="entity-link" href="${esc(uiEntityHref('ci', ci.name, '', ci.id))}">${esc(ci.name)}</a>${ip}`;
 }
 
+/* Every rule / finding code named on a page is a link to it (filters of an earlier visit are cleared). */
+const xcHref = (q) => `#/assets/xcheck?${new URLSearchParams({ tab: 'findings', q: '', level: '', rule: '', state: 'open', ...q })}`;
+const xcCodeLink = (code) => `<a class="inline-link mono" href="${esc(xcHref({ code }))}">${esc(code)}</a>`;
+const xcRuleLink = (rule) => `<a class="inline-link mono" href="${esc(xcHref({ rule }))}" aria-label="${esc(`Xem phát hiện quy tắc ${rule}`)}">${esc(rule)}</a>`;
+
 /* One evidence line: a VM (the line carries "ip") is a link with its IP (rule 9), the rest is text. */
 const xcEvValue = (e) => ('ip' in e ? `${uiEntityLink('vm', e.value, '', false)} ${uiVmIp(e.ip)}` : esc(e.value));
 
@@ -29,7 +34,7 @@ function xcActionButtons(f, cls) {
 function xcFindingsHtml(items, opts = {}) {
   if (!items.length) return uiEmpty(opts.empty || 'Không có phát hiện đối soát nào đang mở.');
   return `<ul class="home-list xc-list">${items.map(f => `<li class="home-item"><div class="home-item-main">
-      <p class="home-item-title">${xcLevel(f.level)} <span class="mono">${esc(f.code)}</span> ${esc(f.title)}</p>
+      <p class="home-item-title">${xcLevel(f.level)} ${xcCodeLink(f.code)} ${esc(f.title)}</p>
       <p class="home-item-detail">${esc(f.ruleLabel)} · từ ${esc(uiDateTime(f.firstSeen))}${f.state === 'ignored'
         ? ` · bỏ qua đến ${esc(uiDateTime(f.ignoredUntil))} (${esc(f.ignoredBy || '')}: ${esc(f.ignoredReason || '')})` : ''}${f.ci && opts.ciLink !== false ? ` · ${xcCiLink(f.ci)}` : ''}</p>
       ${(f.detail || []).length ? `<p class="home-item-detail muted-sub">${f.detail.map(e => `${esc(e.source)} · ${esc(e.field)}: ${xcEvValue(e)}`).join(' — ')}</p>` : ''}</div>
@@ -71,7 +76,7 @@ function xcSelect(code, open, focus) {
   const ev = (f.detail || []).length ? `<ul class="en-links">${f.detail.map(e => `<li><span class="muted-sub">${esc(e.source)} · ${esc(e.field)}</span> ${xcEvValue(e)}</li>`).join('')}</ul>` : '';
   const tt = xcTitle(f);
   box.innerHTML = `${uiSheetBar('data-xc-back')}
-    ${uiDetailHead(esc(tt.t), `${esc(f.rule)} · ${esc(f.ruleLabel)}${tt.sub ? ` · ${esc(tt.sub)}` : ''}`, xcLevel(f.level))}
+    ${uiDetailHead(esc(tt.t), `${xcRuleLink(f.rule)} · ${esc(f.ruleLabel)}${tt.sub ? ` · ${esc(tt.sub)}` : ''}`, xcLevel(f.level))}
     ${uiDetailActions(xcActionButtons(f, 'btn-secondary'))}
     <dl class="sp-dl">
       <div class="sp-dl-item"><dt>Mã đối soát</dt><dd class="mono">${esc(f.code)}</dd></div>
@@ -83,29 +88,54 @@ function xcSelect(code, open, focus) {
     xcState.cur = null; uiSetHashParams({ code: '' });
     const split = box.closest('.hm-split');
     if (split.classList.contains('hm-open')) uiSheet(split, false);
-    renderXcheckView('findings');
+    xcState.dev = null;      // the verdict, KPI and tab counts change with the decision
+    return renderXcheckView('findings');
   });
   refreshIcons();
 }
 
 /* Wire the Bỏ qua… / Đã xử lý / Mở lại buttons of a mounted list; onDone re-renders. */
 function xcBindActions(root, onDone) {
+  const nav = activeNavId;      // “Mở lại” pressed after leaving the page redraws nothing
+  const send = async (code, action, reason, written) => {
+    await api.correlation.decide(code, { body: { action, reason } });
+    if (written) written();      // the dialog goes before the page redraws: an open form would count as unsaved
+    if (onDone && activeNavId === nav) await onDone();
+  };
+  const done = (code, text) => uiToast(`${text} ${code}.`, { undoLabel: 'Mở lại', undo: () => send(code, 'reopen', null) });
   root.querySelectorAll('[data-xc]').forEach(b => {
     b.onclick = async () => {
       const code = b.dataset.code, action = b.dataset.xc;
-      let reason = null;
-      if (action === 'ignore') {
-        reason = await uiPrompt(`Lý do bỏ qua ${code} (ẩn 90 ngày, tự mở lại khi hết hạn)`, '', { title: 'Bỏ qua phát hiện', okLabel: 'Bỏ qua' });
-        if (reason === null) return;
-      } else if (action === 'resolve' && !(await uiConfirm(`Đánh dấu ${code} đã xử lý? Nếu vòng đồng bộ sau vẫn thấy, phát hiện tự mở lại cùng mã.`, { danger: false, okLabel: 'Đánh dấu đã xử lý' }))) {
-        return;
-      }
+      if (action === 'ignore') { xcIgnoreDialog(code, async (reason) => { await send(code, action, reason, () => { uiMarkClean(); $('#spDialog').close(); }); done(code, 'Đã bỏ qua'); }); return; }
+      if (action === 'resolve' && !(await uiConfirm(`Đánh dấu ${code} đã xử lý? Nếu vòng đồng bộ sau vẫn thấy, phát hiện tự mở lại cùng mã.`, { danger: false, okLabel: 'Đánh dấu đã xử lý' }))) return;
       try {
-        await api.correlation.decide(code, { body: { action, reason } });
-        if (onDone) onDone();
+        await send(code, action, null);
+        if (action === 'resolve') done(code, 'Đã đánh dấu xử lý'); else uiToast(`Đã mở lại ${code}.`);
       } catch (err) { uiAlert(err.message); }
     };
   });
+}
+
+/* The reason stays in the box when it is refused (too short, or by the server). */
+function xcIgnoreDialog(code, save) {
+  uiPanelDialog(`Bỏ qua phát hiện ${esc(code)}`, `<form id="xcIgnForm" novalidate><p class="muted-sub">Ẩn 90 ngày, tự mở lại khi hết hạn.</p>
+      <label class="field"><span>Lý do (ít nhất 5 ký tự)</span><textarea id="xcIgnReason" data-field="reason" rows="3" required maxlength="500"></textarea></label></form>`,
+  `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
+   <button class="btn btn-primary btn-sm" type="submit" form="xcIgnForm" id="xcIgnGo">Bỏ qua</button>`);
+  const box = $('#xcIgnReason'), go = $('#xcIgnGo');
+  box.oninput = () => box.setCustomValidity('');
+  $('#xcIgnForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const reason = box.value.trim();
+    box.setCustomValidity(reason && reason.length < 5 ? 'Nhập lý do ít nhất 5 ký tự.' : '');
+    if (!uiFormValid(e.target)) return;
+    go.disabled = true;
+    try {
+      await save(reason);
+    } catch (err) {
+      if (!uiFieldError(e.target, err)) uiSetStatus($('#spDialogMsg'), err.message, 'error');
+    } finally { go.disabled = false; }
+  };
 }
 
 function xcIpRowsHtml(rows, opts = {}) {
@@ -182,10 +212,9 @@ function xcVerdict(k, ownerScope) {
   const meta = `${fmtInt(k.devices)} thiết bị`;
   const infoPt = info ? [`${fmtInt(info)} mục thông tin.`] : [], ownPt = ownerScope ? ['Số trong khối này là toàn tổ chức, không theo bộ lọc Owner.'] : [];
   if (lv === 'ok') return uiVerdict('ok', meta, 'Các nguồn khớp nhau, không có phát hiện đối soát nào ở mức theo dõi trở lên.', [...infoPt, ...ownPt], 'Kết luận đối soát');
-  const points = [...(k.topRule ? [`Nhiều nhất: ${k.topRule.label} (${fmtInt(k.topRule.count)} mục) — lọc ở tab Phát hiện.`] : []),
-    ...(k.ipConflicts ? [`${fmtInt(k.ipConflicts)} IP đang trùng giữa các máy (quy tắc I01).`] : []), ...ownPt];
-  const hi = k.findingsCrit + k.findingsBad;
-  return uiVerdict(lv, meta, `${fmtInt(k.findingsOpen)} phát hiện đối soát đang mở: ${[hi ? `${fmtInt(hi)} cảnh báo trở lên` : '', k.findingsWarn ? `${fmtInt(k.findingsWarn)} theo dõi` : '', info ? `${fmtInt(info)} thông tin` : ''].filter(Boolean).join(', ')}.`, points, 'Kết luận đối soát');
+  const w = k.worst, more = k.findingsCrit + k.findingsBad + k.findingsWarn - 1;
+  return uiVerdict(lv, meta, `${w.title.split(' — ')[0]} (${w.ruleLabel}).${more > 0 ? ` Còn ${fmtInt(more)} phát hiện khác cần xử lý.` : ''}`, ownPt, 'Kết luận đối soát',
+    `${ownerScope ? '' : `<a class="link-btn" href="${esc(xcHref({ code: w.code }))}">Mở phát hiện ${esc(w.code)}</a> · `}quy tắc ${xcRuleLink(w.rule)}`);
 }
 
 /* Findings tab as filtered on screen. The server Excel (matrix + open findings) follows q / level / rule / missing but not the state select or "chỉ mục cần xử lý". */
@@ -209,7 +238,7 @@ function xcDraw(mount, dev, fnd) {
   const rows = dev.items.map(r => `<tr><td>${uiEntityLink('server', r.serial, '', true)}<span class="muted-sub">${esc([r.name !== r.serial ? r.name : '', r.model].filter(Boolean).join(' · '))}</span></td>
       ${dev.families.map(f => { const [tone, glyph, text] = XC_CELL[r.cells[f]]; return `<td class="xc-cell"><span class="xc-mark ${tone}" aria-label="${esc(text)}">${glyph}</span></td>`; }).join('')}
       <td>${r.dellEnd ? esc(uiDateTime(r.dellEnd, 'date')) : '—'}</td>
-      <td class="wrap">${r.findings.slice(0, 4).map(x => `${xcLevel(x.level)} <span class="mono">${esc(x.code)}</span>`).join('<br>') || '—'}</td></tr>`).join('');
+      <td class="wrap">${r.findings.slice(0, 4).map(x => `${xcLevel(x.level)} ${xcCodeLink(x.code)}`).join('<br>') || '—'}</td></tr>`).join('');
   const tabs = [['devices', `Thiết bị (${fmtInt(dev.total)})`], ['findings', `Phát hiện (${fmtInt(fnd.total)})`]];
   const sel = (id, label, options) => uiSelectField(id, label, options, 'hw-filter');
   const bar = `<div class="sim-tabbar" role="tablist" aria-label="Đối soát">${tabs.map(([key, t]) => `<button class="sim-tab${key === xcState.tab ? ' active' : ''}" type="button" role="tab"
@@ -234,11 +263,11 @@ function xcDraw(mount, dev, fnd) {
           <button class="btn btn-ghost btn-sm" type="button" data-xc-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>`, bar, split })}
     ${uiKpiStrip([
       { label: 'Thiết bị', value: uiNumber(k.devices), sub: `${uiNumber(k.running)} đang chạy` },
-      { label: 'Đủ 3 mảnh', value: k.completePct == null ? '—' : `${uiNumber(k.completePct)} %`,
+      { label: 'Đủ dữ liệu 3 nguồn', value: k.completePct == null ? '—' : `${uiNumber(k.completePct)} %`,
         ...(k.completePct == null ? { subHtml: `${uiTag('Chưa có nguồn')} <button class="link-btn" type="button" data-nav-link="set-sources">Nguồn dữ liệu</button>` } : { sub: 'đang chạy + sổ thiết bị + bảo hành' }) },
       { label: 'Phát hiện mở', value: uiNumber(k.findingsOpen), sub: `${uiNumber(k.findingsCrit)} vượt ngưỡng`,
         status: k.findingsCrit ? { cls: 'crit', text: 'VƯỢT NGƯỠNG' } : undefined },
-      { label: 'IP trùng', value: uiNumber(k.ipConflicts), sub: 'quy tắc I01', status: k.ipConflicts ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
+      { label: 'IP trùng', value: uiNumber(k.ipConflicts), subHtml: `quy tắc ${xcRuleLink('I01')}`, status: k.ipConflicts ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined },
     ])}`;
   mount.querySelectorAll('[data-xc-tab]').forEach(b => { b.onclick = () => { xcState.tab = b.dataset.xcTab; xcSyncUrl(); xcDraw(mount, dev, fnd); }; });
   const reload = () => { xcSyncUrl(); renderXcheckView(); };
@@ -312,9 +341,18 @@ async function ipLookup() {
     }
     const at = $('#ipAt').value ? new Date($('#ipAt').value).toISOString() : '';
     const r = await api.correlation.ipLookup(v, { query: at ? { at } : undefined });
-    out.innerHTML = `${r.conflict ? `<div class="insight-box">${uiLevelPill('bad')} IP ${esc(r.ip)} đang ở nhiều máy cùng lúc — xem phát hiện I01.</div>` : ''}
+    const past = r.history.filter(b => !b.current);      // open bindings are the "Đang giữ" rows: never twice
+    let link = '';
+    if (r.conflict) {
+      const f = (await api.correlation.findings({ query: { rule: 'I01', q: r.ip, state: 'open' } }).catch(() => null))?.items.find(x => x.title.split(/[^\d.]+/).includes(r.ip));
+      link = f ? `<a class="inline-link" href="${esc(xcHref({ code: f.code }))}">Xem phát hiện ${esc(f.code)}</a>` : `Xem các phát hiện quy tắc ${xcRuleLink('I01')}`;
+    }
+    const net = !r.holders.length && /^(\d+\.\d+\.\d+)\.\d+$/.exec(r.ip);
+    out.innerHTML = `${r.conflict ? `<div class="insight-box">${uiLevelPill('bad')} IP ${esc(r.ip)} đang ở nhiều máy cùng lúc. ${link}</div>` : ''}
       <div class="panel-title" role="heading" aria-level="3">${at ? 'Đang giữ tại thời điểm đã chọn' : 'Đang giữ'}</div>
       ${xcIpRowsHtml(r.holders, { empty: at ? 'Không ai giữ IP này tại thời điểm đó.' : 'Không nguồn nào đang báo IP này.' })}
-      <div class="panel-title" role="heading" aria-level="3">Lịch sử 13 tháng</div>${xcIpRowsHtml(r.history, { empty: 'Chưa có lịch sử.' })}`;
+      ${net ? `<p><button class="btn btn-secondary btn-sm" type="button" id="ipNet">Tra cả dải ${esc(`${net[1]}.0/24`)}</button></p>` : ''}
+      <div class="panel-title" role="heading" aria-level="3">Đã gán trước đây (13 tháng)</div>${xcIpRowsHtml(past, { empty: 'Chưa có lần gán nào đã đóng.' })}`;
+    if (net) $('#ipNet').onclick = () => { $('#ipIn').value = `${net[1]}.0/24`; ipLookup(); };
   } catch (err) { if (uiFieldError(form, err)) out.innerHTML = ''; else out.innerHTML = uiError(err.message); }
 }

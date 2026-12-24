@@ -6,7 +6,7 @@ from openpyxl import Workbook
 
 from .excel_style import FAINT, OK_BG, _fill, _font, _sheet_title, _widths, _write_rows, to_bytes
 
-VM_HEAD = ["VM", "Hostname (trong máy ảo)", "vCenter", "Cluster", "IP", "Host", "Nguồn", "vCPU", "RAM (GB)", "Disk (GB)",
+VM_HEAD = ["VM", "Hostname (trong máy ảo)", "vCenter", "Cluster", "IP", "Host", "Bật / tắt", "vCPU", "RAM (GB)", "Disk (GB)",
            "Hệ điều hành", "Datastore", "Backup"]
 
 
