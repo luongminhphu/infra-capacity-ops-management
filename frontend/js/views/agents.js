@@ -13,7 +13,7 @@ const CMP_ACTION = { exclude: 'Loại trừ', include: 'Bắt buộc cài' };
 const CMP_INCLUDE_WARN = 20;      // an include rule pulling in this many appliance VMs raises a P01 item per VM: say so
 const CMP_PAGE = 500, CMP_MAX_PICK = 500;      // the batch API takes at most 500 VMs per call
 const cmpState = { tab: 'matrix', q: '', miss: [], st: '', vc: '', cl: '', sys: '', own: '', limit: CMP_PAGE, sel: new Set(), msOpen: '',
-  uq: '', ulimit: CMP_PAGE, err: '', data: null, ex: null, rules: null, rulesDraft: null, note: '' };
+  uq: '', ulimit: CMP_PAGE, err: '', data: null, ex: null, rules: null, rulesDraft: null, note: '', more: false };
 const cmpAgents = () => cmpState.data.stats.filter(s => s.configured);
 
 async function renderConformView() {
@@ -44,7 +44,7 @@ async function cmpLoadTab() {
 function cmpChips(d) {
   return `<div class="ag-chips">${d.stats.map(s => {
     if (!s.configured) return uiTag(`${s.label}: chưa cấu hình nguồn`);
-    return s.sourceOk ? uiTag(`${s.label}: nguồn đồng bộ ổn`) : (s.sourceNote ? uiTag(`${s.label}: đang chờ ghép VM, cột chưa xác định`)
+    return s.sourceOk ? `<span class="ag-chip-ok">${uiTag(`${s.label}: nguồn đồng bộ ổn`)}</span>` : (s.sourceNote ? uiTag(`${s.label}: đang chờ ghép VM, cột chưa xác định`)
       : `<span>${uiLevelPill('bad')} ${esc(s.label)}: nguồn lỗi, cột chưa xác định</span>`);
   }).join('')}</div>`;
 }
@@ -54,13 +54,14 @@ function cmpCard(s) {
   if (!s.configured) return `<div class="ag-card">${head}<div class="ag-big">—</div><div class="muted-sub">Chưa có nguồn: không tính %.</div></div>`;
   const w = (n) => (s.den ? (n * 100 / s.den).toFixed(1) : 0);
   const why = !s.sourceOk ? (s.sourceNote ? `${s.sourceNote}.` : 'Nguồn lỗi: chưa xác định.') : !s.den ? 'Chưa có VM trong mẫu số.' : '';
-  const rev = s.agentsTotal == null ? '' : `<div class="muted-sub">${uiNumber(s.agentsTotal)} agent · ${uiNumber(s.agentsMatched)} khớp VM · ${uiNumber(s.agentsUnmatched)} không khớp</div>
-    <div class="muted-sub">${uiNumber(s.agentsWorkstation)} máy trạm (không liệt kê) · ${uiNumber(s.agentsPending)} chờ ghép</div>`;
+  const rev = s.agentsTotal == null ? '' : `<div class="ag-rev"><div class="muted-sub">${uiNumber(s.agentsTotal)} agent · ${uiNumber(s.agentsMatched)} khớp VM · ${uiNumber(s.agentsUnmatched)} không khớp</div>
+    <div class="muted-sub">${uiNumber(s.agentsWorkstation)} máy trạm (không liệt kê) · ${uiNumber(s.agentsPending)} chờ ghép</div></div>`;
+  const sophos = s.code !== 'sophos' || !s.stale ? '' : `<div class="muted-sub">${uiNumber(s.stale)} VM có agent nhưng mất liên lạc không tính là Đạt; <a href="#/security/endpoint" data-nav-link="infra-endpoint">Bảo vệ endpoint</a> vẫn đếm là có agent.</div>`;
   return `<div class="ag-card">${head}
     <div class="ag-big">${s.pct == null ? '—' : `${uiNumber(s.pct, 1)}<small>\u00a0%</small>`}</div>
     <div class="ag-bar" role="img" aria-label="${esc(`${s.label}: ${uiNumber(s.ok)} đạt, ${uiNumber(s.stale)} mất liên lạc trên ${uiNumber(s.den)} VM`)}"><i class="tone-${why ? 'na' : esc(s.level)}" style="width:${w(s.ok)}%"></i><i class="tone-${why ? 'na' : esc(s.level)} stale" style="width:${w(s.stale)}%"></i></div>
-    <div class="muted-sub">${uiNumber(s.ok)} / ${uiNumber(s.den)} đạt · <b>${uiNumber(s.missing)} thiếu</b> · ${uiNumber(s.stale)} mất liên lạc</div>
-    ${why ? `<div class="muted-sub">${esc(why)}</div>` : uiLevelPill(s.level)}${rev}</div>`;
+    <div class="muted-sub">Đạt ${uiNumber(s.ok)} / ${uiNumber(s.den)} · <b>${uiNumber(s.missing)} thiếu</b> · ${uiNumber(s.stale)} mất liên lạc</div>
+    ${why ? `<div class="muted-sub">${esc(why)}</div>` : uiLevelPill(s.level)}${sophos}${rev}</div>`;
 }
 
 function cmpCards(d) {
@@ -90,10 +91,10 @@ function cmpCellSub(c) {
   return parts.filter(Boolean).join(' · ');
 }
 
-function cmpCell(c) {
+function cmpCell(c, agent) {
   const [g, label, tone] = CMP_CELL[c.state] || CMP_CELL.unknown;
   const sub = cmpCellSub(c);
-  return `<td class="ag-c"><span class="ag-cell is-${tone}">${g} ${esc(label)}${c.weak && c.state === 'ok' ? '*' : ''}</span>${sub ? `<span class="muted-sub ag-sub">${esc(sub)}</span>` : ''}</td>`;
+  return `<td class="ag-c" data-label="${esc(agent)}"><span class="ag-cell is-${tone}">${g} ${esc(label)}${c.weak && c.state === 'ok' ? '*' : ''}</span>${sub ? `<span class="muted-sub ag-sub">${esc(sub)}</span>` : ''}</td>`;
 }
 
 /* Owner as the Hệ thống & Owner page reads it: a system has an owner once it has an owner e-mail. */
@@ -117,17 +118,18 @@ function cmpTable(rows) {
   const sortTh = (key, label, cls = '', extra = '') => `<th class="${cls}" data-key="${key}">${esc(label)}${extra}</th>`;
   const head = `<tr>${admin ? `<th class="ag-pick"><input type="checkbox" data-cmp-all aria-label="Chọn mọi VM đang hiện"${shown.length && shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}></th>` : ''}
     ${sortTh('name', 'VM · IP', 'ag-vm')}${sortTh('system', 'Hệ thống')}${sortTh('owner', 'Owner')}
-    ${on.map(a => sortTh(a.code, a.label, 'ag-c', `<span class="muted-sub ag-sub">${a.pct == null ? 'chưa xác định' : `${uiNumber(a.pct, 1)}\u00a0% đạt`}</span>`)).join('')}${sortTh('ok', 'Đạt', 'ag-c')}</tr>`;
+    ${on.map(a => sortTh(a.code, a.label, 'ag-c', `<span class="muted-sub ag-sub">${a.pct == null ? 'chưa xác định' : `${uiNumber(a.pct, 1)}\u00a0%\u00a0đạt`}</span>`)).join('')}${sortTh('ok', 'Đạt', 'ag-c')}</tr>`;
   const body = shown.map(r => `<tr${cmpState.sel.has(r.ciId) ? ' class="is-picked"' : ''}>
     ${admin ? `<td class="ag-pick"><input type="checkbox" data-cmp-pick="${r.ciId}" aria-label="Chọn ${esc(r.name)}"${cmpState.sel.has(r.ciId) ? ' checked' : ''}></td>` : ''}
-    <td class="ag-vm"><a class="entity-link" href="${esc(uiEntityHref('ci', r.name, '', r.ciId))}"><strong>${esc(r.name)}</strong></a>${uiVmIp(r.ip)}</td>
-    <td>${esc(r.system || 'Chưa gán')}${r.os ? `<span class="muted-sub ag-sub">${esc(r.os)}</span>` : ''}</td>
-    <td>${r.ownerEmail ? `${esc(cmpOwnerText(r))}${r.ownerName ? `<span class="muted-sub ag-sub">${esc(r.ownerEmail)}</span>` : ''}` : cmpOwnerText(r) ? uiTag(cmpOwnerText(r)) : '—'}</td>
-    ${on.map(a => cmpCell(r.cells[a.code])).join('')}
-    <td class="ag-c ag-sum">${r.applicable ? `${uiNumber(r.okCount)}/${uiNumber(r.applicable)}` : '—'}</td></tr>`).join('');
+    <td class="ag-vm" data-label="VM"><a class="entity-link" href="${esc(uiEntityHref('ci', r.name, '', r.ciId))}"><strong>${esc(r.name)}</strong></a>${uiVmIp(r.ip)}</td>
+    <td data-label="Hệ thống">${esc(r.system || 'Chưa gán hệ thống')}${r.os ? `<span class="muted-sub ag-sub">${esc(r.os)}</span>` : ''}</td>
+    <td data-label="Owner">${r.ownerEmail ? `${esc(cmpOwnerText(r))}${r.ownerName ? `<span class="muted-sub ag-sub">${esc(r.ownerEmail)}</span>` : ''}` : cmpOwnerText(r) ? uiTag(cmpOwnerText(r)) : '—'}</td>
+    ${on.map(a => cmpCell(r.cells[a.code], a.label)).join('')}
+    <td class="ag-c ag-sum" data-label="Đạt">${r.applicable ? `${uiNumber(r.okCount)}/${uiNumber(r.applicable)}` : '—'}</td></tr>`).join('');
   const cols = on.length + 4 + (admin ? 1 : 0);
   return `<div class="ag-legend">${Object.values(CMP_CELL).map(([g, l, t]) => `<span class="ag-cell is-${t}">${g} ${esc(l)}</span>`).join('')}<span class="muted-sub">* ghép theo tên</span></div>
-    <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Ma trận VM theo agent"><table class="data-table ag-table" id="cmpMatrix">
+    ${admin && shown.length ? `<label class="infra-check sel-all-ph"><input type="checkbox" data-cmp-all${shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}> Chọn mọi VM đang hiện</label>` : ''}
+    <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Ma trận VM theo agent"><table class="data-table table-stack ag-table" id="cmpMatrix">
       <caption class="sr-only">VM theo agent tiêu chuẩn: đạt, mất liên lạc, thiếu, không áp dụng, chưa xác định, miễn trừ</caption>
       <thead>${head}</thead><tbody>${body || uiNoMatchRow(cols, cmpState.data.rows.length, 'data-cmp-clear', 'VM', 'Chưa có VM nào.')}</tbody></table></div>
     <p class="muted-sub">${uiNumber(shown.length)} / ${uiNumber(rows.length)} VM${rows.length > shown.length ? ` · <button class="btn btn-ghost btn-sm" type="button" data-cmp-more>Xem thêm ${uiNumber(CMP_PAGE)}</button>` : ''}</p>`;
@@ -136,6 +138,7 @@ function cmpTable(rows) {
 /* Draw the matrix into #cmpTable and wire the shared sortable headers (the table is rebuilt on every redraw). */
 function cmpDrawTable(rows = cmpRows()) {
   $('#cmpTable').innerHTML = cmpTable(rows);
+  uiPhoneRows($('#cmpMatrix'), 10);
   bindSortableHeaders('cmpMatrix', 'cmpMatrix', () => cmpDrawTable());
   highlightSortHeaders('cmpMatrix', 'cmpMatrix');
 }
@@ -163,48 +166,48 @@ function cmpFilters(d) {
   for (const [k, list] of [['vc', vcs], ['cl', cls], ['sys', sys], ['own', ownOpts.map(([v]) => v)]]) {
     if (!list.includes(cmpState[k])) cmpState[k] = '';      // the value left the data (reload, owner filter): never filter by an option not shown
   }
+  const more = [cmpState.vc, cmpState.cl, cmpState.sys, cmpState.own].filter(Boolean).length;
   return `<div class="panel-toolbar infra-toolbar dc-filters ag-filters">
     <input type="search" id="cmpQ" placeholder="Tìm VM hoặc IP" value="${esc(cmpState.q)}" aria-label="Tìm VM hoặc IP">
     ${cmpMissSelect()}
     <select id="cmpSt" aria-label="Trạng thái ô">${CMP_STATUS.map(([v, t]) => `<option value="${v}"${v === cmpState.st ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    ${uiMoreMenu([{ attr: 'data-cmp-dl="xlsx"', label: 'Tuân thủ agent (Excel)' }, { attr: 'data-cmp-dl="technical"', label: 'PDF kỹ thuật' }, { attr: 'data-cmp-dl="executive"', label: 'PDF điều hành' },
+      { attr: 'data-cmp-list="matrix"', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}
+    <details class="ui-listbar-more"${more || cmpState.more ? ' open' : ''}><summary>Lọc thêm${more ? ` (${more})` : ''}</summary><div class="ui-listbar-more-body">
     ${vcs.length > 1 ? `<select id="cmpVc" aria-label="vCenter">${opt(vcs, cmpState.vc, 'Mọi vCenter')}</select>` : ''}
     ${cls.length ? `<select id="cmpCl" aria-label="Cluster">${opt(cls, cmpState.cl, 'Mọi cluster')}</select>` : ''}
     ${sys.length ? `<select id="cmpSys" aria-label="Hệ thống">${opt(sys, cmpState.sys, 'Mọi hệ thống')}</select>` : ''}
     <select id="cmpOwn" aria-label="Owner">${ownOpts.map(([v, t]) => `<option value="${esc(v)}"${v === cmpState.own ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
-    ${uiXlsxButton('data-cmp-list="matrix"')}
-    <span class="src-spacer"></span>
-    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="technical"><i data-lucide="file-text"></i>Xuất PDF kỹ thuật</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-cmp-dl="executive"><i data-lucide="file-text"></i>Xuất PDF điều hành</button></div>`;
+    </div></details></div>`;
 }
 
 /* ---------- Exemptions tab ---------- */
 function cmpExemptTab() {
   const admin = uiIsAdmin(), ex = cmpState.ex.items, rules = cmpState.rules, draft = cmpState.rulesDraft;
   const agentName = (c) => (c === 'all' ? 'Tất cả (appliance)' : (cmpState.data.agents.find(a => a.code === c) || {}).label || c);
-  const rows = ex.map(e => `<tr><td><a class="entity-link" href="${esc(uiEntityHref('ci', e.vm, '', e.ciId))}"><strong>${esc(e.vm)}</strong></a>${uiVmIp(e.ip)}</td>
-    <td>${esc(agentName(e.agent))}</td><td class="ag-wrap">${esc(e.reason)}</td><td>${esc(e.createdBy || '—')}</td>
-    <td>${e.expiresOn ? uiDateTime(e.expiresOn, 'date') : 'Không hạn'}</td>
-    <td>${e.retired ? uiTag('CI đã gỡ') : e.expired ? uiTag('Hết hạn') : uiTag('Còn hạn')}</td>
-    ${admin ? `<td><button class="btn btn-ghost btn-sm" type="button" data-cmp-del="${e.id}">Xoá</button></td>` : ''}</tr>`).join('');
+  const rows = ex.map(e => `<tr><td data-label="VM"><a class="entity-link" href="${esc(uiEntityHref('ci', e.vm, '', e.ciId))}"><strong>${esc(e.vm)}</strong></a>${uiVmIp(e.ip)}</td>
+    <td data-label="Agent">${esc(agentName(e.agent))}</td><td class="ag-wrap" data-label="Lý do">${esc(e.reason)}</td><td data-label="Người đặt">${esc(e.createdBy || '—')}</td>
+    <td data-label="Hạn">${e.expiresOn ? uiDateTime(e.expiresOn, 'date') : 'Không hạn'}</td>
+    <td data-label="Trạng thái">${e.retired ? uiTag('CI đã gỡ') : e.expired ? uiTag('Hết hạn') : uiTag('Còn hạn')}</td>
+    ${admin ? `<td class="stack-actions"><button class="btn btn-ghost btn-sm" type="button" data-cmp-del="${e.id}">Xoá</button></td>` : ''}</tr>`).join('');
   const d = rules.defaults, den = rules.vmTotal;       // the matches count the same VMs: active, powered-on, non-template
   const wide = rules.rules.map((r, i) => [r, i]).filter(([r]) => den && (r.matched * 5 > den || (r.action === 'include' && r.matched >= CMP_INCLUDE_WARN)))
     .map(([r, i]) => uiNote(`Quy tắc ${i + 1} ${r.action === 'include' ? 'đưa vào phạm vi' : 'khớp'} ${uiNumber(r.matched)} / ${uiNumber(den)} VM (${uiNumber(r.matched * 100 / den, 1)}\u00a0%) — kiểm lại có quá rộng không`, 'warn')).join('');
   const saved = (r) => rules.rules.find(x => x.action === r.action && x.match === r.match && x.value === r.value && x.reason === r.reason);      // edited / new rows have no count yet
-  const ruleRows = draft.map((r, i) => `<tr><td><select data-cmp-rule="${i}" data-f="action" aria-label="Hành động"${admin ? '' : ' disabled'}>${Object.entries(CMP_ACTION).map(([v, t]) => `<option value="${v}"${v === r.action ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
-    <td><select data-cmp-rule="${i}" data-f="match" aria-label="Loại khớp"${admin ? '' : ' disabled'}>${Object.entries(CMP_MATCH).map(([v, t]) => `<option value="${v}"${v === r.match ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
-    <td><input data-cmp-rule="${i}" data-f="value" maxlength="100" value="${esc(r.value)}" aria-label="Giá trị"${admin ? '' : ' disabled'}></td>
-    <td><input data-cmp-rule="${i}" data-f="reason" maxlength="80" value="${esc(r.reason)}" aria-label="Lý do"${admin ? '' : ' disabled'}></td>
-    <td>${saved(r) ? `${uiNumber(saved(r).matched)} VM` : '—'}</td>
-    ${admin ? `<td><button class="btn btn-ghost btn-sm" type="button" data-cmp-rule-del="${i}">Xoá</button></td>` : ''}</tr>`).join('');
+  const ruleRows = draft.map((r, i) => `<tr><td data-label="Hành động"><select data-cmp-rule="${i}" data-f="action" aria-label="Hành động"${admin ? '' : ' disabled'}>${Object.entries(CMP_ACTION).map(([v, t]) => `<option value="${v}"${v === r.action ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
+    <td data-label="Loại khớp"><select data-cmp-rule="${i}" data-f="match" aria-label="Loại khớp"${admin ? '' : ' disabled'}>${Object.entries(CMP_MATCH).map(([v, t]) => `<option value="${v}"${v === r.match ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
+    <td data-label="Giá trị"><input data-cmp-rule="${i}" data-f="value" required maxlength="100" value="${esc(r.value)}" aria-label="Giá trị"${admin ? '' : ' disabled'}></td>
+    <td data-label="Lý do"><input data-cmp-rule="${i}" data-f="reason" required maxlength="80" value="${esc(r.reason)}" aria-label="Lý do"${admin ? '' : ' disabled'}></td>
+    <td data-label="Đang khớp">${saved(r) ? `${uiNumber(saved(r).matched)} VM` : '—'}</td>
+    ${admin ? `<td class="stack-actions"><button class="btn btn-ghost btn-sm" type="button" data-cmp-rule-del="${i}">Xoá</button></td>` : ''}</tr>`).join('');
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Miễn trừ agent</div>
       <p class="panel-sub">Miễn trừ có lý do nằm ngoài mẫu số. Admin chọn VM ở tab Agent tiêu chuẩn rồi bấm Miễn trừ hoặc Đánh dấu appliance.</p></div></div>
-    <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Danh sách miễn trừ"><table class="data-table"><thead><tr><th>VM · IP</th><th>Agent</th><th>Lý do</th><th>Người đặt</th><th>Hạn</th><th>Trạng thái</th>${admin ? '<th></th>' : ''}</tr></thead>
+    <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Danh sách miễn trừ"><table class="data-table table-stack"><thead><tr><th>VM · IP</th><th>Agent</th><th>Lý do</th><th>Người đặt</th><th>Hạn</th><th>Trạng thái</th>${admin ? '<th></th>' : ''}</tr></thead>
       <tbody>${rows || uiEmptyRow(admin ? 7 : 6, 'Chưa có miễn trừ nào.')}</tbody></table></div></section>
-    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Quy tắc appliance</div>
+    <section class="panel" id="cmpRulesBox"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Quy tắc appliance</div>
       <p class="panel-sub">Quy tắc Loại trừ: VM khớp là “Không áp dụng” ở mọi cột. Quy tắc Bắt buộc cài đưa VM về lại phạm vi, thắng cả quy tắc mặc định. Quy tắc mặc định luôn có, không xoá được.</p></div></div>
       <p class="muted-sub ag-default">Mặc định (${esc(d.reason)}): tên chứa ${d.nameWords.map(w => `“${esc(w)}”`).join(', ')}; tên bắt đầu bằng “${esc(d.nameStartsWith)}”; HĐH chứa “${esc(d.osContains)}”. Đang khớp ${uiNumber(d.matched)} VM.</p>${wide}
-      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Quy tắc appliance của admin"><table class="data-table ag-rules"><thead><tr><th>Hành động</th><th>Loại khớp</th><th>Giá trị</th><th>Lý do</th><th>Đang khớp</th>${admin ? '<th></th>' : ''}</tr></thead>
+      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Quy tắc appliance của admin"><table class="data-table table-stack ag-rules"><thead><tr><th>Hành động</th><th>Loại khớp</th><th>Giá trị</th><th>Lý do</th><th>Đang khớp</th>${admin ? '<th></th>' : ''}</tr></thead>
         <tbody>${ruleRows || uiEmptyRow(admin ? 6 : 5, 'Chưa có quy tắc riêng.')}</tbody></table></div>
       ${admin ? `<div class="sim-actions"><button class="btn btn-secondary btn-sm" type="button" data-cmp-rule-add>Thêm quy tắc</button>
         <button class="btn btn-primary btn-sm" type="button" data-cmp-rule-save>Lưu quy tắc</button></div>` : ''}</section>`;
@@ -226,12 +229,12 @@ const cmpUnmatchedRows = (d) => {
 function cmpUnmatchedTable(d) {
   const label = (c) => (d.agents.find(a => a.code === c) || {}).label || c;
   const rows = cmpUnmatchedRows(d), shown = rows.slice(0, cmpState.ulimit);
-  return `<div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Agent không khớp VM"><table class="data-table">
+  return `<div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Agent không khớp VM"><table class="data-table table-stack">
     <caption class="sr-only">Agent không ghép được VM nào</caption>
     <thead><tr><th>Agent</th><th>Nguồn</th><th>Hostname</th><th>IP</th><th>HĐH</th><th>Liên lạc cuối</th><th>Lý do</th><th>Ứng viên</th></tr></thead>
-    <tbody>${shown.map(u => `<tr><td>${esc(label(u.agent))}</td><td>${esc(u.source || '—')}</td><td><strong>${esc(u.hostname || '—')}</strong></td>
-      <td class="mono">${esc((u.ips || []).join(', ') || '—')}</td><td>${esc(u.os || '—')}</td><td>${uiDateTime(u.lastCheckin, 'date')}</td><td>${esc(u.reason)}</td>
-      <td>${esc((u.candidates || []).join(', ') || '—')}</td></tr>`).join('') || uiNoMatchRow(8, d.unmatched.length, 'data-cmp-uclear', 'agent', 'Mọi agent đều ghép được với VM.')}</tbody></table></div>
+    <tbody>${shown.map(u => `<tr><td data-label="Agent">${esc(label(u.agent))}</td><td data-label="Nguồn">${esc(u.source || '—')}</td><td data-label="Hostname"><strong>${esc(u.hostname || '—')}</strong></td>
+      <td class="mono" data-label="IP">${esc((u.ips || []).join(', ') || '—')}</td><td data-label="HĐH">${esc(u.os || '—')}</td><td data-label="Liên lạc cuối">${uiDateTime(u.lastCheckin, 'date')}</td><td data-label="Lý do">${esc(u.reason)}</td>
+      <td data-label="Ứng viên">${esc((u.candidates || []).join(', ') || '—')}</td></tr>`).join('') || uiNoMatchRow(8, d.unmatched.length, 'data-cmp-uclear', 'agent', 'Mọi agent đều ghép được với VM.')}</tbody></table></div>
     <p class="muted-sub">${uiNumber(shown.length)} / ${uiNumber(rows.length)} agent không khớp VM${rows.length > shown.length ? ` · <button class="btn btn-ghost btn-sm" type="button" data-cmp-umore>Xem thêm ${uiNumber(CMP_PAGE)}</button>` : ''}.</p>`;
 }
 
@@ -253,6 +256,7 @@ function cmpRender(mount) {
         : s.tab === 'exempt' ? (s.err ? uiError(s.err) : cmpExemptTab()) : cmpUnmatchedTab(d)}
     </section>`;
   s.note = '';
+  mount.querySelector('.ui-listbar-more')?.addEventListener('toggle', (e) => { cmpState.more = e.target.open; });
   if (s.tab === 'matrix') cmpDrawTable();
   refreshIcons();
 }
@@ -268,42 +272,58 @@ function cmpDialog(kind) {
   if (ids.length > CMP_MAX_PICK) { $('#cmpNote').innerHTML = uiNote(`Mỗi lần chỉ xử lý tối đa ${uiNumber(CMP_MAX_PICK)} VM — đang chọn ${uiNumber(ids.length)}. Bỏ bớt hoặc lọc hẹp lại.`, 'crit'); return; }
   const byId = new Map(cmpState.data.rows.map(r => [r.ciId, r])), list = ids.slice(0, 10).map(i => byId.get(i)).filter(Boolean);
   const dlg = uiDialog('cmpDlg', { title: isEx ? 'Miễn trừ agent' : 'Đánh dấu appliance', narrow: true });
+  const picked = cmpState.data.rows.filter(r => cmpState.sel.has(r.ciId));
   dlg.body.innerHTML = `<form class="ag-form"><p class="muted-sub">${uiNumber(ids.length)} VM đã chọn.${isEx ? '' : ' VM thành “Không áp dụng” ở mọi cột agent.'}</p>
     <ul class="ag-vmlist">${list.map(r => `<li><strong>${esc(r.name)}</strong>${uiVmIp(r.ip)}</li>`).join('')}${ids.length > list.length ? `<li class="muted-sub">và ${uiNumber(ids.length - list.length)} VM khác</li>` : ''}</ul>
-    ${isEx ? `<div class="field" role="group" aria-labelledby="cmpAgLbl"><span id="cmpAgLbl">Agent được miễn trừ</span><div class="ag-checks">${on.map(a => `<label class="ms-opt"><input type="checkbox" name="agent" value="${esc(a.code)}"> ${esc(a.label)}</label>`).join('')}</div></div>` : ''}
-    <label class="field"><span>Lý do</span><input id="cmpReason" maxlength="500" required minlength="3"></label>
-    <label class="field"><span>Hạn</span><input data-date id="cmpUntil"></label>
+    ${isEx ? `<div class="field" role="group" aria-labelledby="cmpAgLbl"><span id="cmpAgLbl">Agent được miễn trừ</span><div class="ag-checks">${on.map(a => `<label class="ms-opt"><input type="checkbox" name="agent" value="${esc(a.code)}"> ${esc(a.label)}</label>`).join('')}</div>
+      <small class="field-error" id="cmpAgErr" hidden>Chọn ít nhất một agent.</small></div>` : ''}
+    <label class="field"><span>Lý do</span><input id="cmpReason" data-field="reason" maxlength="500" required minlength="3"></label>
+    <label class="field"><span>Hạn</span><input data-date id="cmpUntil" data-field="expiresOn"></label>
     <p class="muted-sub" id="cmpErr" role="alert"></p>
     <div class="src-dialog-actions"><button class="btn btn-ghost btn-sm" type="button" data-cmp-close>Huỷ</button><span class="src-spacer"></span>
       <button class="btn btn-primary btn-sm" type="submit">${isEx ? 'Miễn trừ' : 'Đánh dấu'}</button></div></form>`;
   uiDateUpgrade(dlg.body);
   dlg.body.querySelector('[data-cmp-close]').onclick = () => dlg.close();
-  dlg.body.querySelector('form').onsubmit = async (e) => {
+  const form = dlg.body.querySelector('form');
+  form.noValidate = true;
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    const err = $('#cmpErr', dlg.el), reason = $('#cmpReason', dlg.el).value.trim(), expiresOn = $('#cmpUntil', dlg.el).value || null;
+    const err = $('#cmpErr', dlg.el), box = $('#cmpReason', dlg.el), reason = box.value.trim(), expiresOn = $('#cmpUntil', dlg.el).value || null;
     const agents = isEx ? [...dlg.el.querySelectorAll('[name=agent]:checked')].map(x => x.value) : [];
-    if (reason.length < 3) { err.textContent = 'Lý do cần ít nhất 3 ký tự.'; return; }
-    if (isEx && !agents.length) { err.textContent = 'Chọn ít nhất một agent.'; return; }
+    box.setCustomValidity(box.value && reason.length < 3 ? 'Lý do cần ít nhất 3 ký tự.' : '');
+    if (isEx) $('#cmpAgErr', dlg.el).hidden = !!agents.length;
+    if (!uiFormValid(form) || (isEx && !agents.length)) return;
     const btn = dlg.el.querySelector('[type=submit]');
     btn.disabled = true; err.textContent = '';
     try {
+      const rows = async () => (await api.agentCompliance.exemptions()).items.filter(x => ids.includes(x.ciId) && (isEx ? agents : ['all']).includes(x.agent));
+      const had = (await rows()).length;      // the API overwrites an existing row: undo is offered only when there was none
       if (isEx) await api.agentCompliance.exemptionsBatch({ body: { ciIds: ids, agents, reason, expiresOn } });
       else await api.agentCompliance.appliancesSet({ body: { ciIds: ids, reason, expiresOn } });
       dlg.close();
       await cmpReload();
-    } catch (ex) { dlg.close(); await cmpReload(`Không lưu được: ${ex.message}`); }       // one transaction: reload so the page shows the real state
+      const names = isEx ? agents.map(c => on.find(a => a.code === c)?.label || c).join(', ') : '';
+      const who = picked.length === 1 ? picked[0].name : `${uiNumber(ids.length)} VM`;
+      uiToast(isEx ? `Đã miễn trừ ${names} cho ${who}.` : `Đã đánh dấu ${who} là appliance.`, { undo: !had && (async () => {
+        for (const x of await rows()) await api.agentCompliance.exemptionDelete(x.id);
+        await cmpReload();
+      }) });
+    } catch (ex) {      // one transaction: nothing was written, the dialog stays with what was typed
+      btn.disabled = false;
+      if (!uiFieldError(form, ex)) err.textContent = `Không lưu được: ${ex.message}`;
+    }
   };
   dlg.open();
 }
 
 async function cmpSaveRules() {
   const rules = cmpState.rulesDraft.map(r => ({ action: r.action || 'exclude', match: r.match, value: r.value.trim(), reason: r.reason.trim() }));
-  const bad = rules.findIndex(r => !r.value || !r.reason);
-  if (bad >= 0) { cmpState.note = `Quy tắc ${bad + 1}: giá trị và lý do không được để trống.`; $('#cmpNote').innerHTML = uiNote(cmpState.note, 'crit'); return; }
+  if (!uiFormValid($('#cmpRulesBox'))) return;
   try {
     await api.agentCompliance.applianceRulesPut({ body: { rules } });
     cmpState.rulesDraft = null;
-    await cmpReload('Đã lưu. Áp dụng ở lần dựng sổ CI kế tiếp.');
+    await cmpReload();
+    uiToast('Đã lưu quy tắc appliance. Áp dụng ở lần dựng sổ CI kế tiếp.');
   } catch (err) { $('#cmpNote').innerHTML = uiNote(err.message, 'crit'); }       // 422: the server says which rule is wrong
 }
 
@@ -360,7 +380,7 @@ function cmpBind(mount) {
     const del = t.closest('[data-cmp-del]');
     if (del) {
       if (!await uiConfirm('Bỏ miễn trừ này? VM tính lại vào mẫu số ở lần mở trang kế tiếp.', { okLabel: 'Xoá' })) return;
-      try { await api.agentCompliance.exemptionDelete(del.dataset.cmpDel); await cmpReload(); } catch (err) { $('#cmpNote').innerHTML = uiNote(err.message, 'crit'); }
+      try { await api.agentCompliance.exemptionDelete(del.dataset.cmpDel); await cmpReload(); uiToast('Đã bỏ miễn trừ.'); } catch (err) { $('#cmpNote').innerHTML = uiNote(err.message, 'crit'); }
       return;
     }
     if (t.closest('[data-cmp-rule-add]')) { cmpState.rulesDraft.push({ action: 'exclude', match: 'name_contains', value: '', reason: '' }); return full(); }

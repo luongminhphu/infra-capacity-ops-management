@@ -1216,8 +1216,6 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .chart-table .ui-tl-table thead th:not(:first-child) { text-align: left; }
 
 /* Cấu hình: object repeated under the rule on phones, where the Đối tượng column is scrolled away */
-.cfg-obj-m{display:none;}
-@media (max-width:639px){.cfg-obj-m{display:block;font-size:var(--fs-body-sm);color:var(--text-secondary);}}
 
 /* Nhu cầu hạ tầng: bảng dự án năm sau vừa khung 1440 px (không cuộn ngang), tiêu đề mục con cách bảng trên */
 .itsm-proj{table-layout:fixed;min-width:760px;}
@@ -2043,7 +2041,7 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 /* Guide: the tabs of a menu entry under its heading; the page the reader came from is marked */
 .guide .guide-tabs{list-style:none;padding-left:var(--space-3);border-left:1px solid var(--border);}
 .guide .guide-tabs [aria-current]{font-weight:var(--fw-semibold);}
-@media (max-width:639px){.hm-pick{width:24px;height:24px;margin:0;}.hm-row.has-pick{grid-template-columns:20px 28px minmax(0,1fr) auto;}}
+@media (max-width:639px){input[type="checkbox"].hm-pick{width:24px;height:24px;margin:0;}.hm-row.has-pick{grid-template-columns:24px 28px minmax(0,1fr) auto;}}
 @media (min-width:1024px){#homeMount .hm-split.hm-empty{grid-template-columns:minmax(0,1fr);}}
 
 /* Entity cards: the back arrow. VM card: one page — name, Cần xử lý, Thông tin, Các phần khác; one row per area. */
@@ -2211,3 +2209,20 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 }
 .xc-rule-params{display:flex;flex-wrap:wrap;gap:var(--space-2);min-width:0;}
 .xc-rule .xc-param input.xc-num{width:5rem;}
+/* Hệ thống & Owner / Bảo mật: chọn cả trang khi bảng thành thẻ (thead ẩn), khu lọc gập trong thanh công cụ, "Cách sửa". */
+.sel-all-ph{display:none;}
+.panel-toolbar>.ui-listbar-more[open]{flex:1 1 100%;}
+.cfg-fix summary{cursor:pointer;font-size:var(--fs-body-sm);color:var(--text-brand);min-height:var(--control-h-sm);display:flex;align-items:center;}
+.cfg-fix p{margin:0 0 var(--space-2);max-width:65ch;font-size:var(--fs-body-sm);white-space:normal;}
+.cfg-table .cfg-pick,.va-pick{width:36px;}
+@media (max-width:640px){
+  .sel-all-ph{display:flex;}
+  .table-stack td.cfg-pick,.table-stack td.va-pick,.table-stack td.ag-pick,.table-stack td.dc-pick{width:auto;justify-content:flex-start;}
+  .ag-chip-ok,.ag-card .ag-desc,.ag-rev,.ag-legend{display:none;}
+  .ag-table td.ag-vm{position:static;border-right:0;}
+  .ag-table td.ag-c{display:flex;flex-wrap:wrap;justify-content:space-between;text-align:right;min-width:0;}
+  .ag-table .ag-sub{max-width:none;flex:1 0 100%;margin:0;}
+  .ag-table td[data-label],#viewVcaccess .table-stack td[data-label]{flex-wrap:wrap;justify-content:flex-end;}
+  .ag-table td[data-label]::before,#viewVcaccess .table-stack td[data-label]::before{margin-right:auto;}
+}
+#sbPriceForm{margin-top:var(--space-3);}
