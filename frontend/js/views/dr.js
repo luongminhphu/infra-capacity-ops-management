@@ -13,6 +13,7 @@ async function renderDrView() {
   const p = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (p.has('q')) drState.q = p.get('q');
   if (p.has('sys')) drState.sel = p.get('sys');
+  if (p.has('issues')) drState.issues = true;
   const keep = uiSheetKeep(mount);
   mount.innerHTML = uiLoading();
   try {
@@ -78,12 +79,13 @@ async function drExportList(btn) {
 
 /* deep: a ?sys= link opens the detail (phones: the sheet); keep: puts back a sheet that was open before the redraw. */
 function drRender(mount, deep, keep) {
+  uiSetHashParams({ q: drState.q, issues: drState.issues ? '1' : '' });
   const d = drState.data, s = d.summary, admin = uiIsAdmin(), systems = drListed();
   const vcsa = d.vcsa.map(v => `<tr><td>${DR_LV(v.level)}</td><td><b>${esc(v.vcenterKey)}</b><span class="muted-sub">${esc(v.location || '')}</span></td>
       <td>${drHealth(v.health)}</td>
       <td>${v.lastJobAt ? `${uiDateTime(v.lastJobAt, 'short')}<span class="muted-sub">${esc({ SUCCEEDED: 'Thành công', FAILED: 'Lỗi', INPROGRESS: 'Đang chạy' }[v.lastJobStatus] || v.lastJobStatus || '')}</span>` : '—'}</td>
       <td class="wrap">${drReasons(v.reasons)}</td></tr>`).join('');
-  const drills = d.drills.map(x => `<tr><td>${uiDate(x.on)}</td><td>${uiSystemLink(x.systemId, x.system)}<span class="muted-sub">${esc(x.vm || '')}</span></td>
+  const drills = d.drills.map(x => `<tr><td>${uiDate(x.on)}</td><td><div>${uiSystemLink(x.systemId, x.system)}<span class="muted-sub">${esc(x.vm || '')}</span></div></td>
       <td>${esc(x.performedBy)}</td><td class="num">${x.rtoMinutes === null ? '—' : uiNumber(x.rtoMinutes)}</td><td>${uiTag(x.resultLabel)}</td>
       <td>${esc(x.evidence || '—')}</td><td class="stack-actions">${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-dr-del="${esc(x.id)}" aria-label="Xoá diễn tập ${esc(x.system)} ngày ${uiDate(x.on)}">Xoá</button>` : ''}</td></tr>`).join('');
   const due = d.systems.filter(x => x.drillDue && x.drillDaysLeft <= 60).sort((a, b) => a.drillDaysLeft - b.drillDaysLeft);
@@ -92,8 +94,7 @@ function drRender(mount, deep, keep) {
       <td>${uiSystemLink(x.id, `${x.code} — ${x.name}`)}</td><td class="num">${esc(x.criticality)}</td><td>${x.lastDrill ? uiDate(x.lastDrill.on) : 'Chưa diễn tập'}</td>
       <td>${!x.lastDrill ? 'Ngay' : uiDate(x.drillDue)}<span class="muted-sub">${!x.lastDrill ? '' : x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
   mount.innerHTML = `${uiListPage({ verdict: drVerdict(d), title: 'Theo hệ thống', sub: 'Bấm một dòng để xem từng VM: backup gần nhất và bản immutable.',
-      actions: `<button class="btn btn-secondary btn-sm" type="button" data-dr-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-dr-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>`,
+      actions: uiMoreMenu([{ attr: 'data-dr-dl="pdf"', label: 'PDF' }, { attr: 'data-dr-dl="xlsx"', label: 'Excel' }], 'Báo cáo Khôi phục & DR', { text: 'Xuất báo cáo', icon: 'download' }),
       bar: uiListBar({ qAttr: 'data-dr-q', q: drState.q, placeholder: 'Mã hoặc tên hệ thống', issuesAttr: 'data-dr-issues', issues: drState.issues, extra: uiXlsxButton('data-dr-xlsx', systems.length) }),
       split: systems.length ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sys" aria-label="Hệ thống"><div class="hm-list"><ul class="hm-rows" id="drList" role="listbox" tabindex="0" aria-label="Hệ thống">${systems.map(drSystemRow).join('')}</ul>
         <p class="hm-hint"><span>${uiNumber(systems.length)} hệ thống</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
@@ -138,7 +139,7 @@ function drSelect(id, open, focus) {
 /* lead: the system dialog has no head above the table, so the criticality / RPO line goes with it; the pane's head already says it. */
 function drVmTable(s, lead = true) {
   return `${lead ? `<p class="muted-sub">Quan trọng mức ${esc(s.criticality)} · RPO ${uiNumber(s.rpoHours)} giờ${s.reasons.length ? ' · ' + drReasons(s.reasons) : ''}</p>` : ''}
-    <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Backup · immutable</th></tr></thead>
+    <div class="table-scroll"><table class="data-table"><thead><tr><th>VM</th><th>Backup · immutable${uiInfo('Immutable (WORM): bản backup không sửa, không xoá được trước khi hết hạn, kể cả bằng tài khoản quản trị. Cần để khôi phục sau ransomware.', 'Immutable')}</th></tr></thead>
     <tbody>${s.vmRows.map(v => `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)}<span class="muted-sub mono">${esc(v.ip || '—')}</span></td>
       <td>${v.lastBackupAt ? `${uiDateTime(v.lastBackupAt, 'short')}<span class="muted-sub">cách đây ${uiNumber(v.hoursSince, 1)} giờ · ${uiNumber(v.copies)} bản${v.hoursSince > s.rpoHours ? ' — quá RPO' : ''}</span>` : `${uiLevelPill('bad')}<span class="muted-sub">Không có trong catalog</span>`}
         ${v.immutable ? uiTag('WORM') : (v.lastBackupAt ? uiPill('warn', 'THEO DÕI', 'Không có bản bất biến') : '')}</td></tr>`).join('') || uiEmptyRow(2, 'Hệ thống chưa có VM.')}</tbody></table></div>`;
@@ -156,7 +157,7 @@ function drDrillForm(mount, s) {
   uiPanelDialog(`Ghi lần diễn tập — ${esc(s.code)}`, `<form id="drForm" novalidate>
     <p class="muted-sub">${esc(s.name)}</p>
     <div class="form-grid-aligned dr-form">
-      <label class="field"><span>Ngày</span><input id="drOn" data-date required value="${uiTodayVn()}"></label>
+      <label class="field"><span>Ngày</span><input id="drOn" data-date required value="${uiTodayVn()}" max="${uiTodayVn()}"></label>
       <label class="field"><span>Người thực hiện</span><input id="drWho" name="performedBy" maxlength="255" required></label>
       <label class="field"><span>VM khôi phục</span><input id="drVm" maxlength="255" value="${esc(best ? best.vm : '')}"></label>
       <label class="field"><span>Bản backup dùng</span><input id="drRef" maxlength="255" value="${esc(best ? `bản ${uiDate(best.lastBackupAt)} (${best.copies} copy)` : '')}" placeholder="VD: bản 20/11 copy 2 (WORM)"></label>

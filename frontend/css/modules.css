@@ -2322,3 +2322,14 @@ button.sim-log-item .wi-time{display:block;}
 }
 .exec-over .entity-link{display:inline-block;min-height:24px;}
 @media (max-width:639px){body:has(.hm-split.hm-open) .hm-toast{top:calc(env(safe-area-inset-top) + 64px);bottom:auto;}}      /* the open sheet's action bar owns the bottom */
+/* UI9-R2 P3 */
+.bk-rp-run.st-broken{color:var(--status-crit);}
+.bk-rp-tabs{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-4);}
+@media (max-width:640px){.bk-hint-wide{display:none;}}
+@media (max-width:599px){
+  #viewBackup .table-stack-inline tr[hidden]{display:none;}
+  #viewBackup .table-stack-inline td[data-label]{display:flex;}
+  #viewBackup .table-stack-inline td[data-label]::before{float:none;margin-right:0;}
+  #viewBackup .table-stack-inline td:not(:first-child) .muted-sub{display:inline;margin-left:var(--space-1);}
+}
+@media (min-width:600px){.bk-off-pools th,.bk-off-pools td,.bk-off-pools .muted-sub{white-space:normal;}}

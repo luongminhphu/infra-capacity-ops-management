@@ -663,10 +663,10 @@ def test_size_tables_in_pdf_html_and_excel_sheet():
 def test_verdict_counts_the_worst_findings_and_names_their_areas():
     """Conclusion first, shared by the page and the PDF: worst severity only, areas in order, none when nothing to do."""
     from app.backup.analysis import verdict
-    f = [{"severity": "critical", "area": "Client"}, {"severity": "critical", "area": "Client"},
-         {"severity": "critical", "area": "Độ phủ VM"}, {"severity": "warning", "area": "Job"}]
-    assert verdict(f, "crit") == "3 nhóm vấn đề cần xử lý ngay: 2 về client, 1 về độ phủ VM."
-    assert verdict(f[3:], "warn") == "1 nhóm vấn đề cần theo dõi: 1 về job."
+    f = [{"severity": "critical", "area": "Client", "title": "a: chưa backup được"}, {"severity": "critical", "area": "Storage", "title": "Disk pool p1 đã đầy"},
+         {"severity": "critical", "area": "Độ phủ VM", "title": "2 VM"}, {"severity": "warning", "area": "Job", "title": "Một phần"}]
+    assert verdict(f, "crit") == "Disk pool p1 đã đầy; còn 2 nhóm vấn đề khác cần xử lý ngay."
+    assert verdict(f[3:], "warn") == "Một phần."
     assert verdict(f, "ok") is None and verdict([], "crit") is None
 
 

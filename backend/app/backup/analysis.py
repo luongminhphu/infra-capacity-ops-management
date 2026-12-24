@@ -23,6 +23,7 @@ that reads the database. Criteria, all thresholds configurable
                          (matched by VM name, guest host name or IP).
 """
 import datetime as dt
+import re
 import json
 import math
 from collections import Counter, defaultdict
@@ -156,6 +157,13 @@ def _vn(t: Optional[dt.datetime]) -> Optional[dt.datetime]:
 
 def _pct(a: float, b: float) -> Optional[float]:
     return round(a * 100.0 / b, 1) if b else None
+
+
+def _retention_vi(text: Optional[str]) -> str:
+    """'5 weeks' → 'giữ 5 tuần' (the stored value stays as NetBackup sends it: schedule.retention_days parses it)."""
+    if not text:
+        return "—"
+    return "giữ " + re.sub(r"\b(day|week|month|year)s?\b", lambda m: {"day": "ngày", "week": "tuần", "month": "tháng", "year": "năm"}[m[1]], text)
 
 
 def _finding(sev: str, area: str, entity: str, title: str, detail: str, action: str) -> Dict[str, Any]:
@@ -433,7 +441,7 @@ def analyze(jobs: List[Dict[str, Any]], policies: List[Dict[str, Any]], storage:
         policy_rows.append({
             "nbuKey": k[0], "name": k[1], "policyType": p.get("policyType") or (pol_jobs.get(k) or [{}])[0].get("policyType"),
             "active": p.get("active"), "clients": n_clients, "storage": p.get("storage"),
-            "schedules": ", ".join(f"{s.get('name')} ({s.get('retention') or '—'})" for s in p.get("schedules") or []),
+            "schedules": ", ".join(f"{s.get('name')} ({_retention_vi(s.get('retention'))})" for s in p.get("schedules") or []),
             "lastRunAt": lr, "jobs": len(js), "failed": f, "partial": partial, "successRate": _pct(len(js) - f, len(js)), "status": st, "statusLabel": lbl,
         })
     policy_rows.sort(key=lambda r: ({"crit": 0, "warn": 1, "ok": 2, "na": 3}[r["status"]], r["name"]))
@@ -752,19 +760,18 @@ def _fmt(v: Optional[float], d: int = 1) -> str:
 
 
 def verdict(findings: List[Dict[str, Any]], readiness: str) -> Optional[str]:
-    """Conclusion first (MASTER §6), one sentence for the page and the PDF: how many findings of the worst severity and
-    their areas (in order); None when nothing needs action (the headline then leads)."""
+    """Conclusion first (MASTER §6), one sentence for the page and the PDF: the worst finding by name (disk pool first, then the
+    failure cause), then how many other findings of that severity; None when nothing needs action (the headline then leads)."""
     sev = {"crit": "critical", "warn": "warning"}.get(readiness)
     worst = [f for f in findings if f["severity"] == sev] if sev else []
     if not worst:
         return None
-    # a sentence, not a list of section names: "3 nhóm vấn đề cần xử lý ngay: 2 về client, 1 về độ phủ VM."
-    # ("nhóm": the inbox splits them into one item per job / client, a larger number next to this one)
-    by: Dict[str, int] = {}
-    for f in worst:
-        by[f["area"]] = by.get(f["area"], 0) + 1
-    parts = ", ".join(f"{n} về {a[:1].lower() + a[1:]}" for a, n in by.items())
-    return f"{len(worst)} nhóm vấn đề cần {'xử lý ngay' if sev == 'critical' else 'theo dõi'}: {parts}."
+    # "nhóm": the inbox splits them into one item per job / client, a larger number next to this one
+    order = {"Storage": 0, "Nguyên nhân lỗi": 1}
+    top = min(worst, key=lambda f: order.get(f["area"], 2))
+    todo = "xử lý ngay" if sev == "critical" else "theo dõi"
+    rest = f"; còn {len(worst) - 1} nhóm vấn đề khác cần {todo}" if len(worst) > 1 else ""
+    return f"{top['title']}{rest}."
 
 
 def _headline(k: Dict[str, Any], th: BackupThresholds, cov: Dict[str, Any], days: int) -> str:

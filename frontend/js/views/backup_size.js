@@ -78,14 +78,14 @@ function bkSizeTables(s) {
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2" id="bkSizeT1">Máy chủ có dung lượng lớn nhất</div>
         <p class="panel-sub">Dung lượng = bản Full thành công gần nhất trong kỳ (ước tính dữ liệu cần backup của máy chủ). Chưa có Full trong kỳ thì lấy job thành công lớn nhất. Cột đĩa VM lấy từ vCenter khi khớp tên / IP.</p></div></div>
-      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT1"><table class="data-table table-stack" id="bkSizeTable">
+      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT1"><table class="data-table table-stack table-stack-inline" id="bkSizeTable">
         <caption class="sr-only">Top ${sizeRows.length} máy chủ theo dung lượng</caption>
         <thead>${bkSizeHead('size')}</thead><tbody>${bkCells(sizeBody, BK_SIZE_COLS.size.map(c => c[1])) || uiEmptyRow(7, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
     </section>
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2" id="bkSizeT2">Máy chủ backup nhiều dữ liệu nhất</div>
         <p class="panel-sub">Tổng dữ liệu các job thành công (Full + Incremental …) trong ${bkNum(s.period ? s.period.days : bkState().days)} ngày.</p></div></div>
-      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT2"><table class="data-table table-stack" id="bkTotalTable">
+      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT2"><table class="data-table table-stack table-stack-inline" id="bkTotalTable">
         <caption class="sr-only">Top ${totalRows.length} máy chủ theo dữ liệu đã backup</caption>
         <thead>${bkSizeHead('total')}</thead><tbody>${bkCells(totalBody, BK_SIZE_COLS.total.map(c => c[1])) || uiEmptyRow(6, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
     </section>`;
@@ -95,7 +95,12 @@ function bkSizePage(s) {
   const z = s.sizeStats || { bySize: [], byTotal: [], clients: 0, totalGB: 0 };
   const ss = bkSizeState();
   const biggest = (z.bySize || [])[0], most = (z.byTotal || [])[0];
+  const full = (s.storage || []).filter(p => p.status !== 'ok' && p.status !== 'na').sort((a, b) => uiLevelCmp(a.status, b.status))[0];
+  const verdict = uiVerdict(full ? full.status : biggest ? 'info' : 'na', s.period ? `${s.period.days} ngày qua` : '',
+    !biggest ? 'Chưa đủ dữ liệu: chưa có job backup thành công trong kỳ.'
+      : `${full ? `Disk pool ${full.name}: ${full.levelReason || `đã dùng ${bkPct(full.usedPct)}`}; ` : ''}máy chủ lớn nhất là ${biggest.client} (${bkSize(biggest.sizeGB)}).`, [], 'Kết luận dung lượng backup');
   return `
+    ${verdict}
     ${uiKpiStrip([
       { label: 'Máy chủ có backup thành công', value: bkNum(z.clients), sub: `trong ${bkNum(s.period ? s.period.days : bkState().days)} ngày` },
       { label: 'Tổng dữ liệu đã backup', value: bkSize(z.totalGB), sub: `Top 10 chiếm ${bkPct(z.top10SharePct)}` },
@@ -105,7 +110,7 @@ function bkSizePage(s) {
     <div class="panel-toolbar bk-size-toolbar">
       <label class="field field-inline"><span>Hiển thị</span>
         <select data-bk-sizetop aria-label="Số máy chủ hiển thị">${BK_SIZE_TOPS.map(n => `<option value="${n}"${ss.top === n ? ' selected' : ''}>Top ${n}</option>`).join('')}</select></label>
-      <span class="muted-sub">Bấm tiêu đề cột để sắp xếp; cột # giữ thứ hạng gốc.</span>
+      <span class="muted-sub bk-hint-wide">Bấm tiêu đề cột để sắp xếp; cột # giữ thứ hạng gốc.</span>
     </div>
     <div id="bkSizeMount">${bkSizeTables(s)}</div>`;
 }
