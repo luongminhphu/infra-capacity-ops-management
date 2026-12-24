@@ -57,6 +57,14 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 - Tab *Hiệu suất VM*: VM nào đang chậm và vì sao, VM nào thiếu hoặc thừa vCPU / RAM, kế hoạch tối ưu từng VM kèm tiền; số đo CPU ready, co-stop, độ trễ disk, balloon / swap RAM.
 - Tab *Xu hướng & biến động*: thay đổi theo thời gian, VM mới / bị xoá / đổi cấu hình.
 
+**Việc chính trên từng trang.**
+
+- *Tổng quan*: (1) đọc câu kết luận; (2) ở *Phân bổ theo cluster*, cluster nặng nhất đứng đầu, ghi “khi mất 1 host” nếu mức đó chỉ xảy ra khi hỏng một host; (3) chọn một host ở *Phạm vi* để xem riêng; (4) bấm số ở *Thu hồi được*.
+- *Phát hiện*: (1) chọn mức hoặc loại; (2) mở dòng nặng nhất, *Nên làm gì* ghi số GB / vCPU phải dời; (3) *Kiểm tra trước thay đổi*; (4) *Xuất Excel*.
+- *Xu hướng & biến động*: (1) chọn khoảng thời gian; (2) đọc kết luận; (3) xem cluster tăng nhanh ở bảng; (4) rà danh sách VM thêm / bớt.
+
+Host vượt ngưỡng và cluster không chịu được mất 1 host có việc riêng trong Inbox (*Capacity vượt ngưỡng*, một việc mỗi cluster).
+
 Ngưỡng đổi ở *Cài đặt → Tiêu chí & ngưỡng*: ô sai giới hạn được báo ngay tại chỗ; số mới áp dụng trên màn hình của bạn trước, bấm *Lưu ngưỡng* (có hỏi lại) mới dùng cho toàn hệ thống.
 
 ## Sức khoẻ hạ tầng
@@ -65,6 +73,14 @@ Một trang cho datastore, snapshot VM, alarm vCenter, mảng lưu trữ và c�
 
 - **Datastore sắp đầy**: cột *Dự báo đầy* tính theo tốc độ tăng gần đây.
 - **Snapshot VM**: snapshot cũ hoặc lớn làm chậm VM và tốn chỗ; xoá trên vCenter sau khi xác nhận với owner.
+
+**Việc chính trên từng tab** (ô *Tìm* nhớ riêng từng tab).
+
+- *Datastore*: (1) đọc kết luận; (2) chọn dòng để xem lý do và xu hướng; (3) *Kiểm tra trước thay đổi*.
+- *Snapshot VM*: (1) bấm tên VM xem các snapshot; (2) xác nhận với owner; (3) xoá trên vCenter.
+- *Alarm vCenter*: (1) chọn alarm; (2) *Mở datastore* / thẻ host đúng vCenter; (3) xác nhận trên vSphere Client.
+- *Mảng lưu trữ*: (1) xem mảng báo lỗi; (2) tìm volume đầy nhất và datastore dùng nó; (3) *Đồng bộ storage* sau khi sửa.
+- *Cảm biến host*: (1) xem loại lỗi (hỏng nguồn, lỗi quạt…); (2) bấm tên host; (3) *Kiểm tra trước thay đổi* rồi mới bảo trì.
 
 ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 

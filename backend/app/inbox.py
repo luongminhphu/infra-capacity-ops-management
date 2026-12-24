@@ -29,7 +29,7 @@ LEVELS = ("crit", "bad", "warn", "task", "info")
 LEVEL_RANK = {k: i for i, k in enumerate(LEVELS)}
 LEVEL_LABELS = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "task": "Chờ xử lý", "info": "Thông tin"}
 SOURCE_LABELS = {      # sidebar order (Vận hành → Quy hoạch → Danh mục → Tài chính): home cards follow it
-    "capacity": "Capacity", "runway": "Capacity sắp chạm ngưỡng", "contention": "Hiệu suất VM", "anomaly": "Bất thường", "reclaim": "Dọn rác hệ thống",
+    "capacity": "Capacity", "headroom": "Capacity vượt ngưỡng", "runway": "Capacity sắp chạm ngưỡng", "contention": "Hiệu suất VM", "anomaly": "Bất thường", "reclaim": "Dọn rác hệ thống",
     "datastore": "Datastore", "guestdisk": "Ổ đĩa trong HĐH", "snapshot": "Snapshot VM", "alarm": "Alarm vCenter", "storage": "Mảng lưu trữ", "health": "Cảm biến host", "endpoint": "Bảo vệ endpoint", "agents": "Tuân thủ agent",
     "hardware": "Máy chủ", "backup": "Backup", "flex": "Flex Appliance", "dr": "Khôi phục & DR", "config": "Lệch cấu hình", "lifecycle": "Vòng đời & bản vá",
     "license": "License", "xcheck": "Đối soát dữ liệu", "asset": "Thiết bị Data Center", "system": "Hệ thống & Owner", "review": "Rà soát owner",
@@ -148,6 +148,36 @@ def capacity_items(db: Session) -> List[Dict[str, Any]]:
                                        f"{h.get('vmCount', 0)} VM bật, {_num(h.get('vcpuUsed'), 0)} vCPU, {_num(h.get('ramUsedGB'), 0)} GB RAM cấp.",
                                        entity={"type": "host", "name": h.get("host"), "vc": h.get("vcenterKey") or ""})
                                 for h in sorted(host_rows.get((r["vcenterKey"], r["name"]), []), key=_hot, reverse=True)[:8]]))
+    return out
+
+
+def headroom_items(db: Session) -> List[Dict[str, Any]]:
+    """One item per cluster with a host VƯỢT NGƯỠNG or that cannot lose one host — the two things the Capacity page shows red
+    that the 90 % `capacity` item (cluster totals) misses. Inbox only, like `runway`: no event, no alert, no SLA / score."""
+    from . import capacity, data_access
+    from .config import get_settings
+    hosts, vms, _ = data_access.get_latest_combined(db, None)
+    if not hosts:
+        return []
+    policy = data_access.get_effective_policy(db, get_settings())
+    over: Dict[tuple, List[Dict[str, Any]]] = {}
+    for h in capacity.build_host_rows(hosts, vms, policy):
+        if h["overall"]["cls"] == "crit":
+            over.setdefault((h.get("vcenterKey") or "", h.get("cluster") or ""), []).append(h)
+    out = []
+    for r in capacity.evaluate_ha_headroom(hosts, vms, policy):
+        ckey = (r["vcenterKey"] or "", r["cluster"] or "")
+        hot, lost = over.get(ckey, []), r["eligible"] and not r["survives"]
+        if not hot and not lost:
+            continue
+        what = [n for n, k in (("CPU", "cpuStatus"), ("RAM", "ramStatus")) if any(h[k]["cls"] == "crit" for h in hot)]
+        why = ([f"{len(hot)} host vượt ngưỡng {', '.join(what)}"] if hot else []) + (["không chịu được mất 1 host"] if lost else [])
+        after = ([f"Mất 1 host: CPU {_num(r['cpuPctAfter'])}\u00a0% · RAM {_num(r['ramPctAfter'])}\u00a0% ngưỡng."] if lost else [])
+        names = [f"Host {h.get('host')}: CPU {_num(h.get('cpuPct'))}\u00a0% · RAM {_num(h.get('ramPct'))}\u00a0%" for h in hot]
+        out.append(item("headroom", "crit", _key("headroom", *ckey), f"Cluster {r['label']}: {', '.join(why)}",
+                        " ".join(after + ([f"{'; '.join(names[:3])}."] if names else [])) + " Dời VM hoặc bổ sung host.",
+                        page="dashboard", ci={"type": "cluster", "key": vc_key(r["vcenterKey"], r["cluster"])},
+                        events=[_event("crit", n, entity={"type": "host", "name": h.get("host"), "vc": ckey[0]}) for n, h in zip(names, hot)]))
     return out
 
 
@@ -421,7 +451,7 @@ def alarm_items(db: Session) -> List[Dict[str, Any]]:
                            for i in (sensors.get((a["vcenterKey"], a["entity"])) or {}).get("issues", []) if a["entityType"] == "host"],
                         links=([{"label": "Mở trên vSphere Client", "href": a["vsphereUrl"]}] if a.get("vsphereUrl") else [])
                         + _entity_link(a["entityType"], a["entity"], a["vcenterKey"])
-                        + ([{"label": f"Datastore {a['entity']}", "page": "infra-ds", "query": f"q={quote(a['entity'])}"}]
+                        + ([{"label": f"Datastore {a['entity']}", "page": "infra-ds", "query": f"ds={quote(a['vcenterKey'] + '|' + a['entity'])}"}]
                            if a["entityType"] == "datastore" else [])
                         + ([{"label": f"Sức khoẻ phần cứng {a['entity']}", "page": "infra-health", "query": f"host={quote(a['entity'])}"}]
                            if a["entityType"] == "host" else [])))
@@ -1035,7 +1065,7 @@ def runway_items(db: Session) -> List[Dict[str, Any]]:
 
 
 PROVIDERS: List[Tuple[str, Callable[..., List[Dict[str, Any]]], bool]] = [
-    ("capacity", capacity_items, False), ("runway", runway_items, False), ("backup", backup_items, False),
+    ("capacity", capacity_items, False), ("headroom", headroom_items, False), ("runway", runway_items, False), ("backup", backup_items, False),
     ("datastore", datastore_items, False), ("guestdisk", guestdisk_items, False), ("snapshot", snapshot_items, False),
     ("alarm", alarm_items, False), ("health", health_items, False), ("storage", storage_items, False), ("asset", asset_items, True),
     ("license", license_items, True), ("spend", spend_items, True), ("system", system_items, False),
@@ -1191,8 +1221,8 @@ def _named_apart(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     if all(len(v) < 2 for v in vcs.values()):
         return items
     names = {c.key: c.name for c in get_settings().vcenters()}
-    return [{**it, "title": f"{it['title']} · {names.get(vc, vc)}"[:300]} if vc and len(vcs[o]) > 1 and o[0] != "capacity" else it
-            for it, (o, vc) in zip(items, objs)]      # capacity names them itself (capacity._labels)
+    return [{**it, "title": f"{it['title']} · {names.get(vc, vc)}"[:300]} if vc and len(vcs[o]) > 1 and o[0] not in ("capacity", "headroom") else it
+            for it, (o, vc) in zip(items, objs)]      # these two name them themselves (capacity._labels)
 
 
 def _attach_vm_ip(db: Session, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

@@ -797,9 +797,9 @@ function applyPolicy(policy) {
     appState.policy.includeStorage = !!(policy.include_storage ?? policy.includeStorage);
   }
   $('#idleThresholdInput').value = appState.policy.idleDays;
-  $('#cpuOvercommitInput').value = appState.policy.cpuOvercommitMax;
-  $('#ramOvercommitInput').value = appState.policy.ramOvercommitMax;
-  $('#htFactorInput').value = appState.policy.htFactor;
+  $('#cpuOvercommitInput').value = String(appState.policy.cpuOvercommitMax).replace('.', ',');
+  $('#ramOvercommitInput').value = String(appState.policy.ramOvercommitMax).replace('.', ',');
+  $('#htFactorInput').value = String(appState.policy.htFactor).replace('.', ',');
 }
 
 async function initAppData() {

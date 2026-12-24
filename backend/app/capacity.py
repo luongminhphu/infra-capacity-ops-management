@@ -241,6 +241,11 @@ def assign_finding_codes(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]
     return findings
 
 
+def _over(used: float, limit_ratio: float, physical: float) -> str:
+    """Whole units to move off to be back at the threshold (core.js::overAmount mirrors it)."""
+    return vn_num(math.ceil(used - limit_ratio * physical - 1e-9), 0)
+
+
 def build_compliance_findings(hosts, vms, policy: Policy) -> List[Dict[str, Any]]:
     """Python port of buildComplianceFindings() — five CPU/RAM checks only
     (storage checks intentionally dropped, shared SAN storage — see project
@@ -256,7 +261,7 @@ def build_compliance_findings(hosts, vms, policy: Policy) -> List[Dict[str, Any]
                 "type": "host_cpu", "typeLabel": "Host CPU sát / vượt ngưỡng",
                 "entity": h.get("host"), "cluster": h.get("cluster"), "vcenterKey": h.get("vcenterKey") or "",
                 "metric": f"CPU overcommit {vn_num(h['cpuOvercommit'], 2)}x (ngưỡng {vn_num(policy.cpu_overcommit_max, 1)}x)",
-                "recommendation": "Overcommit CPU đã vượt ngưỡng cấu hình — cần di dời VM hoặc bổ sung host ngay." if h["cpuPct"] > 100 else "Overcommit CPU đã sát ngưỡng — cân nhắc vMotion VM sang host khác hoặc lên kế hoạch bổ sung năng lực CPU.",
+                "recommendation": f"Cần dời ít nhất {_over(h['vcpuUsed'], policy.cpu_overcommit_max, (h.get('cores') or 0) * max(1.0, policy.ht_factor or 2.0))} vCPU khỏi host (hoặc bổ sung host) để về dưới ngưỡng." if h["cpuPct"] > 100 else "Overcommit CPU đã sát ngưỡng — cân nhắc vMotion VM sang host khác hoặc lên kế hoạch bổ sung năng lực CPU.",
             })
         if _finite(h["ramPct"]) and h["ramPct"] >= 80:
             findings.append({
@@ -264,7 +269,7 @@ def build_compliance_findings(hosts, vms, policy: Policy) -> List[Dict[str, Any]
                 "type": "host_ram", "typeLabel": "Host RAM sát / vượt ngưỡng",
                 "entity": h.get("host"), "cluster": h.get("cluster"), "vcenterKey": h.get("vcenterKey") or "",
                 "metric": f"RAM overcommit {vn_num(h['ramOvercommit'], 2)}x (ngưỡng {vn_num(policy.ram_overcommit_max, 1)}x)",
-                "recommendation": "Overcommit RAM đã vượt ngưỡng cấu hình — rủi ro cao, cần hành động ngay." if h["ramPct"] > 100 else "Overcommit RAM đã sát ngưỡng — theo dõi sát, cân nhắc bổ sung RAM hoặc cân bằng lại workload.",
+                "recommendation": f"Cần dời ít nhất {_over(h['ramUsedGB'], policy.ram_overcommit_max, h.get('ramGB') or 0)} GB RAM khỏi host (hoặc bổ sung RAM) để về dưới ngưỡng." if h["ramPct"] > 100 else "Overcommit RAM đã sát ngưỡng — theo dõi sát, cân nhắc bổ sung RAM hoặc cân bằng lại workload.",
             })
 
     for c in cluster_rows:
@@ -275,7 +280,7 @@ def build_compliance_findings(hosts, vms, policy: Policy) -> List[Dict[str, Any]
                 "type": "overcommit_cpu", "typeLabel": "Overcommit ratio vượt ngưỡng (CPU)",
                 "entity": c["name"], "cluster": c["name"], "vcenterKey": c["vcenterKey"],
                 "metric": f"CPU overcommit {vn_num(cpu_oc, 2)}x (ngưỡng {vn_num(policy.cpu_overcommit_max, 1)}x)",
-                "recommendation": "Tỷ lệ vCPU:pCPU vượt ngưỡng khuyến nghị — cân nhắc bổ sung host hoặc giảm vCPU cấp phát cho VM trong cluster.",
+                "recommendation": f"Giảm ít nhất {_over(c['model']['usedVcpu'], policy.cpu_overcommit_max, c['model']['totalLogicalCores'])} vCPU cấp cho VM, hoặc bổ sung host, để cluster về dưới ngưỡng.",
             })
         ram_oc = c["model"]["ramOvercommit"]
         if _finite(ram_oc) and ram_oc > policy.ram_overcommit_max:
@@ -284,7 +289,7 @@ def build_compliance_findings(hosts, vms, policy: Policy) -> List[Dict[str, Any]
                 "type": "overcommit_ram", "typeLabel": "Overcommit ratio vượt ngưỡng (RAM)",
                 "entity": c["name"], "cluster": c["name"], "vcenterKey": c["vcenterKey"],
                 "metric": f"RAM overcommit {vn_num(ram_oc, 2)}x (ngưỡng {vn_num(policy.ram_overcommit_max, 1)}x)",
-                "recommendation": "Tỷ lệ vRAM:pRAM vượt ngưỡng khuyến nghị — cân nhắc bổ sung RAM vật lý hoặc giảm RAM cấp phát cho VM trong cluster.",
+                "recommendation": f"Giảm ít nhất {_over(c['model']['usedRamGB'], policy.ram_overcommit_max, c['model']['totalRamGB'])} GB RAM cấp cho VM, hoặc bổ sung RAM, để cluster về dưới ngưỡng.",
             })
 
     for v in vms:
@@ -307,7 +312,7 @@ def build_compliance_findings(hosts, vms, policy: Policy) -> List[Dict[str, Any]
         after = right_vcpu(v)
         if after:
             findings.append({
-                "severity": "info", "type": "vm_overprovision", "typeLabel": "VM over-provision (vCPU)",
+                "severity": "info", "type": "vm_overprovision", "typeLabel": "VM cấp dư vCPU",
                 "entity": v.get("vm"), "cluster": v.get("cluster"), "vcenterKey": v.get("vcenterKey") or "", "ip": v.get("ipAddress") or "", "host": v.get("host") or "",
                 "metric": f"{int(v['vcpu'])} vCPU cấp phát, lúc bận nhất trong ngày dùng {vn_num(v['cpuBusyPct'], 1)}% (cao nhất {vn_num(v['cpuPeakPct'], 1)}%, đo {int(v['cpuDays'])} ngày)",
                 "recommendation": f"Đủ dùng với {after} vCPU: thống nhất với owner, kiểm tra VM không bị đặt CPU limit rồi giảm vCPU.", "vcpuAfter": after,

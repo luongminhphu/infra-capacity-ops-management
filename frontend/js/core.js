@@ -30,6 +30,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const deepClone = (o) => JSON.parse(JSON.stringify(o));
 const cleanNum = (v) => { const n = parseFloat(String(v ?? '').replace(/,/g, '').trim()); return isFinite(n) ? n : 0; };
+const decimalNum = (v) => cleanNum(String(v ?? '').replace(',', '.'));      // a typed decimal ("0,6"): the comma is not a thousands mark
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));   // ' too: safe in single-quoted attributes
 // Display formatting is vi-VN everywhere: 1.234,5 (decision Q7, audit FE-24). Numbers handed to charts,
 // CSS widths and CSV keep plain JS numbers / toFixed — only text shown to people goes through these.
@@ -394,6 +395,7 @@ function buildComplianceFindings() {
 function _buildComplianceFindings() {
   const findings = [];
   const P = appState.policy;
+  const overAmount = (used, limit, physical) => fmtInt(Math.ceil(used - limit * physical - 1e-9));     // capacity.py::_over
 
   // 1. Host CPU/RAM vượt ngưỡng overcommit (CPU%/RAM% = overcommit thực tế / ngưỡng overcommit cấu hình x 100)
   buildHostRows().forEach(h => {
@@ -404,7 +406,7 @@ function _buildComplianceFindings() {
         typeLabel: 'Host CPU sát / vượt ngưỡng',
         entity: h.host, cluster: h.cluster, vcenterKey: h.vcenterKey || '',
         metric: `CPU overcommit ${fmtNum(h.cpuOvercommit,2)}x (ngưỡng ${fmtNum(P.cpuOvercommitMax,1)}x) — ${fmtInt(h.vcpuUsed)}/${fmtInt(h.cores * (P.htFactor||2))} pCPU logic (${fmtInt(h.cores)} core vật lý × HT${fmtNum(P.htFactor||2,0)}), ${fmtPct(h.cpuPct)} ngưỡng`,
-        recommendation: h.cpuPct > 100 ? 'Overcommit CPU đã vượt ngưỡng cấu hình — cần di dời VM hoặc bổ sung host ngay.' : 'Overcommit CPU đã sát ngưỡng — cân nhắc vMotion VM sang host khác hoặc lên kế hoạch bổ sung năng lực CPU.'
+        recommendation: h.cpuPct > 100 ? `Cần dời ít nhất ${overAmount(h.vcpuUsed, P.cpuOvercommitMax, h.cores * Math.max(1, P.htFactor || 2))} vCPU khỏi host (hoặc bổ sung host) để về dưới ngưỡng.` : 'Overcommit CPU đã sát ngưỡng — cân nhắc vMotion VM sang host khác hoặc lên kế hoạch bổ sung năng lực CPU.'
       });
     }
     if (isFinite(h.ramPct) && h.ramPct >= 80) {
@@ -414,7 +416,7 @@ function _buildComplianceFindings() {
         typeLabel: 'Host RAM sát / vượt ngưỡng',
         entity: h.host, cluster: h.cluster, vcenterKey: h.vcenterKey || '',
         metric: `RAM overcommit ${fmtNum(h.ramOvercommit,2)}x (ngưỡng ${fmtNum(P.ramOvercommitMax,1)}x) — ${fmtNum(h.ramUsedGB)}/${fmtNum(h.ramGB)} GB, ${fmtPct(h.ramPct)} ngưỡng`,
-        recommendation: h.ramPct > 100 ? 'Overcommit RAM đã vượt ngưỡng cấu hình — rủi ro cao, cần hành động ngay.' : 'Overcommit RAM đã sát ngưỡng — theo dõi sát, cân nhắc bổ sung RAM hoặc cân bằng lại workload.'
+        recommendation: h.ramPct > 100 ? `Cần dời ít nhất ${overAmount(h.ramUsedGB, P.ramOvercommitMax, h.ramGB)} GB RAM khỏi host (hoặc bổ sung RAM) để về dưới ngưỡng.` : 'Overcommit RAM đã sát ngưỡng — theo dõi sát, cân nhắc bổ sung RAM hoặc cân bằng lại workload.'
       });
     }
   });
@@ -429,7 +431,7 @@ function _buildComplianceFindings() {
         typeLabel: 'Overcommit ratio vượt ngưỡng (CPU)',
         entity: c.name, cluster: c.name, vcenterKey: c.vcenterKey,
         metric: `CPU overcommit ${fmtX(cpuOc)} (ngưỡng ${fmtNum(P.cpuOvercommitMax,1)}x)`,
-        recommendation: 'Tỷ lệ vCPU:pCPU vượt ngưỡng khuyến nghị — cân nhắc bổ sung host hoặc giảm vCPU cấp phát cho VM trong cluster.'
+        recommendation: `Giảm ít nhất ${overAmount(c.model.usedVcpu, P.cpuOvercommitMax, c.model.totalLogicalCores)} vCPU cấp cho VM, hoặc bổ sung host, để cluster về dưới ngưỡng.`
       });
     }
     const ramOc = c.model.ramOvercommit;
@@ -440,7 +442,7 @@ function _buildComplianceFindings() {
         typeLabel: 'Overcommit ratio vượt ngưỡng (RAM)',
         entity: c.name, cluster: c.name, vcenterKey: c.vcenterKey,
         metric: `RAM overcommit ${fmtX(ramOc)} (ngưỡng ${fmtNum(P.ramOvercommitMax,1)}x)`,
-        recommendation: 'Tỷ lệ vRAM:pRAM vượt ngưỡng khuyến nghị — cân nhắc bổ sung RAM vật lý hoặc giảm RAM cấp phát cho VM trong cluster.'
+        recommendation: `Giảm ít nhất ${overAmount(c.model.usedRamGB, P.ramOvercommitMax, c.model.totalRamGB)} GB RAM cấp cho VM, hoặc bổ sung RAM, để cluster về dưới ngưỡng.`
       });
     }
   });
@@ -473,7 +475,7 @@ function _buildComplianceFindings() {
       findings.push({
         severity: 'info',
         type: 'vm_overprovision',
-        typeLabel: 'VM over-provision (vCPU)',
+        typeLabel: 'VM cấp dư vCPU',
         entity: v.vm, cluster: v.cluster, vcenterKey: v.vcenterKey || '', ip: v.ipAddress || '', host: v.host || '',
         metric: `${fmtInt(v.vcpu)} vCPU cấp phát, lúc bận nhất trong ngày dùng ${fmtPct(v.cpuBusyPct)} (cao nhất ${fmtPct(v.cpuPeakPct)}, đo ${fmtInt(v.cpuDays)} ngày)`,
         recommendation: `Đủ dùng với ${after} vCPU: thống nhất với owner, kiểm tra VM không bị đặt CPU limit rồi giảm vCPU.`, vcpuAfter: after
@@ -569,9 +571,9 @@ function showValidationBanner(errors, warnings, info = [], opts = {}) {
 
 function rebuildFromRaw() {
   appState.policy.idleDays = Math.max(1, cleanNum($('#idleThresholdInput').value) || 30);
-  appState.policy.cpuOvercommitMax = Math.max(0.1, cleanNum($('#cpuOvercommitInput').value) || 6);
-  appState.policy.ramOvercommitMax = Math.max(0.1, cleanNum($('#ramOvercommitInput').value) || 1.0);
-  appState.policy.htFactor = Math.max(1, cleanNum($('#htFactorInput').value) || 2);
+  appState.policy.cpuOvercommitMax = Math.max(0.1, decimalNum($('#cpuOvercommitInput').value) || 6);
+  appState.policy.ramOvercommitMax = Math.max(0.1, decimalNum($('#ramOvercommitInput').value) || 1.0);
+  appState.policy.htFactor = Math.max(1, decimalNum($('#htFactorInput').value) || 2);
   // No raw rows staged (data came from a live vCenter sync or was already
   // loaded from the server via data/latest) — nothing to re-parse.
   // Keep the already-normalized appState.hosts/vms as-is; only the policy
@@ -622,7 +624,7 @@ function populateFilterSelects() {
   appState.filters.host = hosts.includes(prevHost) ? prevHost : 'all';
   hostSel.value = appState.filters.host;
 
-  $('#dataFootprint').textContent = `${fmtInt(appState.hosts.length)} host · ${fmtInt(appState.vms.length)} VM`;
+  $('#dataFootprint').textContent = `${fmtInt(getFilteredHosts().length)} host · ${fmtInt(getFilteredVms().length)} VM`;      // same scope as the page
 
   if (typeof populatePdfScopeFilter === 'function') populatePdfScopeFilter();
 }

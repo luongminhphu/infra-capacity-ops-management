@@ -495,11 +495,17 @@ Phạm vi vCenter trên thanh trên được nhớ theo người dùng. *Chỉ d
 Ngoài CPU / RAM / overcommit, bảng có hai cột tham khảo:
 
 - **Khi mất 1 host (N+1)**: “CPU x % · RAM y %” của ngưỡng overcommit sau khi cluster mất 1 host (CPU tính khi mất host nhiều core nhất,
-  RAM tính khi mất host nhiều RAM nhất — cùng `capacity.evaluate_ha_headroom`, JS `evaluateHaHeadroom`), kèm mức theo 4 mức như cột trạng thái.
+  RAM tính khi mất host nhiều RAM nhất — cùng `capacity.evaluate_ha_headroom`, JS `evaluateHaHeadroom`), không kèm mức riêng: cột *Trạng thái* lấy mức xấu hơn và ghi “khi mất 1 host”.
   Cluster chỉ có 1 host ghi “chưa đủ host”. Bảng *Phân bổ theo cluster* có cột *Mất 1 host (N+1)*.
 - **Có thể thu hồi**: số VM · vCPU · GB RAM gom từ phát hiện VM tắt lâu, VM idle (cả VM) và VM cấp dư vCPU (cách tính ở mục
   *Dọn rác hệ thống*; VM đã tính cả VM thì không tính lại). Đây là ước tính theo cùng điều kiện với Dọn rác; bấm vào để mở trang *Phát hiện*
   đã lọc đúng cluster và các VM đó. Tiền xem ở Dọn rác hệ thống (đề xuất giảm vCPU chỉ hiện ở đó khi đã có đơn giá). Thẻ cluster có mục *Capacity* cùng số.
+
+### Inbox — Capacity vượt ngưỡng
+
+Nguồn Inbox *Capacity vượt ngưỡng*: một việc mỗi cluster có host VƯỢT NGƯỠNG hoặc không chịu được mất 1 host
+(`build_host_rows` / `evaluate_ha_headroom`). Chỉ hiện trong Inbox (và badge menu): không vào kho sự kiện, quy tắc cảnh báo, SLA hay điểm sức khoẻ.
+Bảng *Phân bổ theo cluster* lấy mức xấu hơn giữa hiện tại và “mất 1 host” làm trạng thái, xếp nặng trước.
 
 ### Inbox — Capacity sắp chạm ngưỡng
 

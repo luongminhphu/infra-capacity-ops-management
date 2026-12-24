@@ -50,6 +50,7 @@ const THRESHOLD_LIMITS = {
 function checkThresholds() {
   return Object.entries(THRESHOLD_LIMITS).map(([id, [min, max, int, label]]) => {
     const el = $(`#${id}`), msg = uiRangeError(el, min, max, label, int);
+    if (!msg) el.value = el.value.replace('.', ',');
     el.parentElement.querySelector('.field-error')?.remove();
     if (msg) el.insertAdjacentHTML('afterend', `<small class="field-error" id="${id}Err">${esc(msg)}.</small>`);
     el.setAttribute('aria-describedby', msg ? `${id}Err thresholdStatus` : 'thresholdStatus');
