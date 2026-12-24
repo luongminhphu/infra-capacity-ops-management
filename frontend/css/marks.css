@@ -331,3 +331,5 @@ details:not(.finding-filter-dropdown,.ms)[open]>summary::after{transform:rotate(
 @media (max-width:599px){.chart-table .table-scroll:has(.table-stack){max-height:none;}}
 /* A region that takes the focus only because its control was redrawn: no ring around half a page. */
 .ui-focus-region:focus{outline:none;}
+/* UI9-R3 P8: on a phone the Finance lists grow with the page (no list scrolling inside it, rows were cut mid-line). */
+@media (max-width:639px){#spendMount .sp-split.cp-split .hm-list{max-height:none;}}

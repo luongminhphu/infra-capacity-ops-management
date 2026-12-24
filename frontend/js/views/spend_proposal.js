@@ -27,8 +27,8 @@ async function renderProposalsPage() {
   await ppLoad();
   await ppLoadCommon();
   ppRender();
+  ppBind();      // before the auto-open: a row that fails to draw must not leave the list dead
   await ppShow();
-  ppBind();
 }
 
 /* Tờ trình as list → detail (pages/danh-sach.md): grouped by status; the detail opens beside the list on wide screens,
@@ -54,6 +54,7 @@ function ppRender() {
   const newBtn = spCan('editor') ? `<button class="btn btn-primary btn-sm" type="button" data-pp-new ${noTpl ? 'disabled title="Chưa có mẫu tờ trình đang dùng — thêm mẫu ở Cài đặt"' : ''}><i data-lucide="plus"></i>Soạn tờ trình</button>` : '';
   const importBtn = spCan('approver') ? '<button class="btn btn-secondary btn-sm" type="button" data-pp-import title="Nhập tờ trình đã duyệt từ bản PDF đã ký"><i data-lucide="upload"></i>Nhập tờ trình đã duyệt</button>' : '';
   $('#spendMount').innerHTML = `
+    ${ppState.error ? '' : ppVerdict(list)}
     <div class="panel-head">
       <div><div class="panel-title" role="heading" aria-level="2">Tờ trình</div><p class="panel-sub">Soạn tờ trình từ mẫu .docx của công ty cho một dự án Capex hoặc một / nhiều khoản Opex. ${ppState.ai.enabled ? 'AI đang bật: nội dung từng mục được soạn sẵn để bạn chỉnh tiếp.' : 'AI đang tắt: file chỉ điền các trường dữ liệu và bảng chi phí.'}</p></div>
     </div>
@@ -72,6 +73,15 @@ function ppRender() {
       <div class="hm-detail sp-detail" id="ppDetail" aria-live="polite" aria-labelledby="spPaneTitle">${list.length ? uiNote('Đang mở…') : uiEmpty('Chưa có tờ trình để chọn.')}</div>
     </section>`;
   refreshIcons();
+}
+
+/* Waiting for approval leads, then drafts not submitted yet; counted over the whole list, not the search. */
+function ppVerdict(list) {
+  const wait = list.filter(p => p.status === 'submitted'), drafts = list.filter(p => p.status === 'draft'), label = 'Kết luận tờ trình';
+  const meta = `${list.length} tờ trình`, more = (n) => n ? [`${n} bản nháp chưa trình.`] : [];
+  if (wait.length) return uiVerdict('warn', meta, `${wait.length} tờ trình chờ duyệt: ${wait[0].subject}.`, more(drafts.length), label);
+  if (drafts.length) return uiVerdict('warn', meta, `${drafts.length} tờ trình nháp chưa trình: ${drafts[0].subject}.`, [], label);
+  return list.length ? uiVerdict('ok', meta, 'Không tờ trình nào chờ xử lý.', [], label) : uiVerdict('info', meta, 'Chưa có tờ trình.', [], label);
 }
 
 /* Render the list and open the selected (or first) tờ trình in the pane. */
@@ -204,6 +214,15 @@ async function ppOpenDetail(code, note, focus) {
   let p;
   try { await spLoadMeta(); await ppLoadCommon(); p = await api.spendProposals.getProposal(code); }
   catch (err) { uiAlert(err.message); return; }
+  try { ppDrawDetail(p, note, focus); }
+  catch (err) {      // one broken record shows an error card; the list stays usable
+    console.error(err);
+    ppState.selected = p.code;
+    spOpenFailed('#ppDetail', new Error(`Không hiển thị được ${p.code}. Chọn tờ trình khác hoặc báo quản trị viên.`));
+  }
+}
+
+function ppDrawDetail(p, note, focus) {
   spRecent('proposal', p.code, p.subject);
   const draft = p.status === 'draft';
   const dl = (label, value) => `<div class="sp-dl-item"><dt>${label}</dt><dd>${value}</dd></div>`;

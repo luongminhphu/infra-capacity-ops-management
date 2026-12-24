@@ -286,8 +286,15 @@ def list_opex(fy: Optional[int] = None, status: Optional[str] = None, category: 
         func.coalesce(func.sum(case((and_(active, OpexItem.end_date >= today, OpexItem.end_date <= horizon), 1), else_=0)), 0),
         func.coalesce(func.sum(case((and_(active, OpexItem.end_date < today), 1), else_=0)), 0),
     ).one()
+
+    def first(*where):   # the register's earliest-ending active line: the verdict names it whatever the list shows
+        r = db.query(OpexItem).filter(active, *where).order_by(*order).first()
+        return r and {"title": r.title, **service.derived_status(r, today, cfg)}
+
     return {"total": total, "page": page, "size": size, "sumNet": int(net), "sumGross": int(gross), "items": items,
-            "counts": {"expiring": int(expiring_n), "overdue": int(overdue_n)}}
+            "counts": {"expiring": int(expiring_n), "overdue": int(overdue_n),
+                       "expiringFirst": first(OpexItem.end_date >= today, OpexItem.end_date <= horizon) if expiring_n else None,
+                       "overdueFirst": first(OpexItem.end_date < today) if overdue_n else None}}
 
 
 @router.get("/workflow/summary", summary="Tổng hợp việc cần xử lý theo bước quy trình Chi phí")
