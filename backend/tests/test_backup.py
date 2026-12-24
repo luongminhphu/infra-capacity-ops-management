@@ -866,3 +866,23 @@ def test_repeated_page_stops_with_a_warning(monkeypatch):
     c = nbu_client.NetBackupClient(NetBackupConfig("n", "n", "nbu.invalid", 1556, "key", "", "", "unixpwd", "", False, "8.0"))
     assert len(list(c.paginate("/catalog/images", {}))) == 100
     assert c.pages_read["/catalog/images"] == 2 and c.truncated == ["/catalog/images"]
+
+def test_policy_partial_count_and_scope_tree_counted_vms():
+    jobs = [_job(1, "a", 0, 5), _job(2, "b", 1, 5), _job(3, "c", 1, 6)]
+    policies = [{"nbuKey": "n1", "name": "P1", "policyType": "Standard", "active": True, "clients": [], "schedules": []}]
+    row = analysis.analyze(jobs, policies, [], [], [], analysis.BackupThresholds(), NOW, days=7)["policies"][0]
+    assert (row["jobs"], row["partial"], row["successRate"]) == (3, 2, 100.0)      # partial counts as success here
+
+
+def test_scope_tree_counts_the_vms_coverage_counts(monkeypatch):
+    from app import data_access
+    from app.database import SessionLocal, ensure_schema
+    from app.routers.backup import _scope_tree
+    vm = lambda name, on: {"vm": name, "isPoweredOn": on, "vcenterKey": "vc1", "cluster": "C1", "host": "h1"}  # noqa: E731
+    monkeypatch.setattr(data_access, "get_latest_combined",
+                        lambda db, **kw: ([], [vm("app01", True), vm("app02", True), vm("off01", False), vm("vCLS-1", True)], {}))
+    ensure_schema()
+    db = SessionLocal()
+    host = _scope_tree(db)[0]["clusters"][0]["hosts"][0]
+    db.close()
+    assert (host["vms"], host["vmsOn"], host["vmsCounted"]) == (4, 3, 2)      # powered off and vCLS are not counted

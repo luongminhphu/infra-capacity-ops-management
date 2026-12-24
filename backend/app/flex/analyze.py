@@ -72,7 +72,7 @@ def _pool_text(p: Dict[str, Any]) -> str:
     hwm = p.get("highWaterPct") or DEFAULT_HWM_PCT
     at = f", đo lúc {to_vn_str(p['capturedAt'])}" if p.get("capturedAt") else ""
     used = "—" if p.get("usedPct") is None else f"{vn_num(p['usedPct'], 1)}%"
-    return f"Pool {p['name']}: đã dùng {used}, ngưỡng high-water {vn_num(hwm, 0)}%, trạng thái {p.get('state') or 'không rõ'}{at}"
+    return f"Pool {p['name']}: đã dùng {used}, ngưỡng dừng ghi {vn_num(hwm, 0)}%, trạng thái {p.get('state') or 'không rõ'}{at}"
 
 
 def _group(n: Dict[str, Any], group: str, scope: str, jobs: List[Dict[str, Any]], today: dt.date) -> Dict[str, Any]:
@@ -123,7 +123,7 @@ def _recommendations(n: Dict[str, Any], groups: List[Dict[str, Any]], trend: Dic
     for p in n["pools"]:
         if p["name"] in covered or p["status"] == "ok":      # level = the admin's thresholds (storage_table), even without failed jobs here
             continue
-        what = "DOWN" if p["down"] else "đã vượt ngưỡng high-water" if p["overHwm"] else "sắp chạm ngưỡng high-water"
+        what = "DOWN" if p["down"] else "đã vượt ngưỡng dừng ghi" if p["overHwm"] else "sắp chạm ngưỡng dừng ghi"
         why = p.get("levelReason") or _pool_text(p)
         add(p["status"], f"Disk pool {p['name']} {what}", DOWN_ACTION if p["down"] else FULL_ACTION if p["overHwm"] else PLAN_ACTION,
             f"{why[:1].upper()}{why[1:]}." + ("" if "chạm ngưỡng" in why else f" Dự báo chạm ngưỡng: {fill_label(p.get('fill'))}."))

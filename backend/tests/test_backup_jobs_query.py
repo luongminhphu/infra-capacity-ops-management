@@ -4,7 +4,7 @@ import datetime as dt
 from app.backup import analysis
 from app.database import SessionLocal
 from app.models import BackupJob
-from test_spend_opex import app_  # noqa: F401  (fixture: creates the schema)
+from test_spend_opex import admin, app_  # noqa: F401  (fixtures: app_ creates the schema)
 
 NOW = dt.datetime(2026, 11, 11, 3, 0, 0)
 SINCE = NOW - dt.timedelta(days=7)
@@ -73,3 +73,13 @@ def test_paging_total_is_unaffected_by_page(app_):
     assert _ids(db, offset=3, limit=3) == ([1004, 1005, 1006], 7)
     assert _ids(db, offset=6, limit=3) == ([1007], 7)
     assert _ids(db, offset=9, limit=3) == ([], 7)
+
+
+def test_night_and_policy_are_filtered_in_sql(app_, admin):  # noqa: F811
+    """One backup day = 12:00 → 12:00 VN, whatever `days` says; policies match exactly."""
+    _seed(app_).close()
+    ids = lambda **p: [r["jobId"] for r in admin.get("/api/backup/jobs", params={"category": "all", "days": 1, "limit": 1000, **p}).json()["rows"]]  # noqa: E731
+    assert ids(night="2026-11-10") == [1001, 1002, 1003, 1004, 1005, 1006, 1007]      # 03:00–09:00 on the 11th belong to the 10th
+    assert ids(night="2026-11-10", policy="SQL-PROD,VM-COPY") == [1002, 1003, 1004, 1006]
+    assert ids(night="2026-11-11") == [] and ids(night="2026-10-11") == [1008]
+    assert ids(night="2026-11-10", policy="SQL") == []

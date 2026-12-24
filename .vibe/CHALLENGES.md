@@ -39,6 +39,11 @@
 - C-16 [Major] Câu kết luận Vòng đời nêu mục nhẹ hơn mức chung: Accepted → chọn trong đúng mức nặng nhất, kể cả VMSA chưa quá hạn + test.
 - C-17 [Minor] Hoàn tác bỏ gán biến gán tự động thành gán tay: Accepted → chỉ hoàn tác VM gán tay.
 - C-18 [Minor] Cách sửa phần cứng VM thiếu Tools và host cũ nhất: Accepted.
+## Gate 2 UI9-3 (PASS WITH CONCERNS, 0 Blocker / 2 Major / 4 Minor)
+- C-49 [Major] Hoàn tác phạm vi / lịch thủ công ghi đè thay đổi của người khác: Accepted → `bkUndo` đọc lại, chỉ hoàn tác khi máy chủ còn đúng bản vừa lưu.
+- C-50 [Major] Lọc đêm / policy trên 1.000 job đã tải: Accepted → lọc trong SQL (`night`, `policy` của `GET /api/backup/jobs`) + test.
+- C-51 [Minor] `server` lạ trên URL; hoàn tác diễn tập nhầm dòng (`addedId`); "ngoài phạm vi" ghi rõ kể cả VM tắt: Accepted.
+- C-52 [Minor] PDF / Excel còn chữ HWM: Rejected, có chú giải ngay trong báo cáo. Mục Inbox về pool đã đánh dấu xong hiện lại một lần do đổi tiêu đề: chấp nhận.
 ## Gate 2 UI9-1 (PASS WITH CONCERNS, 0 Blocker / 1 Major / 5 Minor)
 - C-46 [Major] Thẻ cluster có thể nặng hơn bảng Điểm sức khoẻ: Accepted một phần → giữ "mức chung = phần nặng nhất", ghi rõ khác biệt ở ⓘ Mức chung.
 - C-47 [Minor] `?pay=` áp lại mỗi lần vẽ; phím N lặp; lỗi giao việc im lặng; Điều hành giấu mức capacity khi điểm lỗi: Accepted, đã sửa.

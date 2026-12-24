@@ -78,16 +78,16 @@ function bkSizeTables(s) {
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2" id="bkSizeT1">Máy chủ có dung lượng lớn nhất</div>
         <p class="panel-sub">Dung lượng = bản Full thành công gần nhất trong kỳ (ước tính dữ liệu cần backup của máy chủ). Chưa có Full trong kỳ thì lấy job thành công lớn nhất. Cột đĩa VM lấy từ vCenter khi khớp tên / IP.</p></div></div>
-      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT1"><table class="data-table" id="bkSizeTable">
+      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT1"><table class="data-table table-stack" id="bkSizeTable">
         <caption class="sr-only">Top ${sizeRows.length} máy chủ theo dung lượng</caption>
-        <thead>${bkSizeHead('size')}</thead><tbody>${sizeBody || uiEmptyRow(7, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
+        <thead>${bkSizeHead('size')}</thead><tbody>${bkCells(sizeBody, BK_SIZE_COLS.size.map(c => c[1])) || uiEmptyRow(7, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
     </section>
     <section class="table-card">
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2" id="bkSizeT2">Máy chủ backup nhiều dữ liệu nhất</div>
         <p class="panel-sub">Tổng dữ liệu các job thành công (Full + Incremental …) trong ${bkNum(s.period ? s.period.days : bkState().days)} ngày.</p></div></div>
-      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT2"><table class="data-table" id="bkTotalTable">
+      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT2"><table class="data-table table-stack" id="bkTotalTable">
         <caption class="sr-only">Top ${totalRows.length} máy chủ theo dữ liệu đã backup</caption>
-        <thead>${bkSizeHead('total')}</thead><tbody>${totalBody || uiEmptyRow(6, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
+        <thead>${bkSizeHead('total')}</thead><tbody>${bkCells(totalBody, BK_SIZE_COLS.total.map(c => c[1])) || uiEmptyRow(6, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
     </section>`;
 }
 

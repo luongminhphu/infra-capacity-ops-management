@@ -257,7 +257,7 @@ def _storage(r: Dict[str, Any]) -> str:
     return f"""
   <div class="section">
     <div class="section-title"><span class="sec-num">#</span>Dung lượng lưu trữ backup</div>
-    <div class="section-sub">Cảnh báo từ {vn(th['storage_warn_pct'], 0)}%, nghiêm trọng từ {vn(th['storage_crit_pct'], 0)}% hoặc khi dự kiến chạm ngưỡng high-water trong {th['storage_days_warn']} ngày (xu hướng tuyến tính 30 ngày; pool chưa có xu hướng tăng thì ước tính từ dữ liệu mới ghi vào catalog 30 ngày, độ tin cậy thấp).</div>
+    <div class="section-sub">Cảnh báo từ {vn(th['storage_warn_pct'], 0)}%, nghiêm trọng từ {vn(th['storage_crit_pct'], 0)}% hoặc khi dự kiến chạm ngưỡng dừng ghi trong {th['storage_days_warn']} ngày (xu hướng tuyến tính 30 ngày; pool chưa có xu hướng tăng thì ước tính từ dữ liệu mới ghi vào catalog 30 ngày, độ tin cậy thấp).</div>
     {_table(["Disk pool", "Loại", "Trạng thái", "Tổng (TB)", "Đã dùng", "Còn trống", "% dùng", "TB/ngày", "Tới HWM sau", "Đầy 100% sau", "Đánh giá"], rows)}
     {chart}
   </div>"""
@@ -642,7 +642,7 @@ def _storage_block(b: Dict[str, Any], limit: int = 6) -> Optional[Block]:
     for p in shown:
         cls = p["level"] if p["level"] in STATUS_COLOR else "ok"
         dd, fl = p["daysToFull"], p.get("fill")
-        text = f'{vn(p["usedPct"], 0)}% đã dùng' + (f' · chạm ngưỡng high-water sau {fill_label(fl)}' if fl and fl["daysToHwm"] is not None else
+        text = f'{vn(p["usedPct"], 0)}% đã dùng' + (f' · chạm ngưỡng dừng ghi sau {fill_label(fl)}' if fl and fl["daysToHwm"] is not None else
                                                     "" if fl or dd is None else f' · còn {"hơn 1 năm" if dd > 365 else "khoảng " + vn(dd, 0) + " ngày"} tới ngưỡng đầy')
         rows.append({"name": p["name"], "pct": p["usedPct"], "cls": cls, "text": text})
     marks = tuple(m for m in (shown[0]["warnPct"], shown[0]["critPct"]) if m)

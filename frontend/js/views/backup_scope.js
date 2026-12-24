@@ -79,9 +79,27 @@ function bkScopeEditorHtml() {
     <div class="bk-sc-foot">
       <span class="muted">${ed.mode === 'all' ? 'Mọi VM đang chạy đều được yêu cầu có backup.' : `${rules.length} mục phạm vi · khoảng ${bkNum(nVm)} VM đang chạy cần backup.`}
         Nên chọn theo cluster: chọn theo host sẽ bỏ sót VM khi DRS / vMotion chuyển VM sang host khác.</span>
-      <span class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-bk-action="scope-cancel">Huỷ</button>
+      <span class="panel-toolbar"><span class="src-result" id="bkScopeMsg" role="alert"></span><button class="btn btn-ghost btn-sm" type="button" data-bk-action="scope-cancel">Huỷ</button>
       <button class="btn btn-primary btn-sm" type="button" data-bk-action="scope-save">Lưu phạm vi</button></span>
     </div>`;
+}
+
+/* What saving `rules` changes: VMs counted before / after (hosts of the tree) and the VMs without a good backup that leave the count. */
+function bkScopePreview(sc, cov, rules) {
+  const counted = (rs) => (sc.tree || []).reduce((n, v) => n + v.clusters.reduce((m, c) => m + c.hosts.reduce((k, h) =>
+    k + (!rs.length || bkRuleMatch(rs, v.vcenterKey, c.name, h.name) ? h.vmsCounted : 0), 0), 0), 0);
+  const lost = !rules.length ? 0 : (cov.unprotectedVms || []).concat(cov.failingVms || [])
+    .filter(v => !bkRuleMatch(rules, v.vcenterKey || 'import', v.cluster, v.host)).length;
+  return { before: counted(sc.rules), after: counted(rules), lost };
+}
+
+async function bkScopeSave(rules) {
+  const st = bkState();
+  st.scope = await api.backup.putScope({ body: { rules } });
+  st.scopeEdit = null;
+  await bkLoad(true);
+  renderBackupBody();
+  const btn = $('[data-bk-action="scope-edit"]'); if (btn) btn.focus();
 }
 
 function bkScopePanel(cov) {
