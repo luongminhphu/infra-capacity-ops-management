@@ -21,7 +21,7 @@ Khoảng 29 API giao diện không gọi: GIỮ (có tài liệu / test / công 
 - D2 `dc_assets.match_kind`: so chuỗi con ` cụm ` trong ` văn bản ` đã chuẩn hoá (cùng nghĩa "chuỗi từ nguyên vẹn"), test so với cách cũ trên dữ liệu ngẫu nhiên.
 - D3 `storage_units` của mỗi image parse một lần khi đọc catalog (`offload.copies` nhận chuỗi JSON hoặc danh sách đã parse); không thêm cache toàn cục.
 - D4 Bộ nhớ `latest_runs` theo transaction không bị xoá khi SAVEPOINT đóng (mỗi nguồn Inbox là một SAVEPOINT nên đang mất tác dụng); commit / rollback thật vẫn xoá, rollback SAVEPOINT vẫn xoá.
-- D5 `FastJSON` cho route GET trả dict lớn (≥ 130 KB): assets/dc, linkage, suggestions, dashboard/executive, dashboard/history, licensing/inventory, showback, contention,
+- D5 `FastJSON` cho route GET trả dict lớn (≥ 130 KB): assets/dc, linkage, suggestions, dashboard/executive, licensing/inventory, showback, contention,
   systems/mail-drafts, racks, correlation/findings, changes. Điều kiện: body JSON sau chuẩn hoá giống bản cũ từng byte ý nghĩa.
 - D6 Chỉ gom hàm khi thân giống hệt về hành vi. Không gom `_audit` (khác ensure_ascii / commit), không đổi route / OpenAPI, không đổi chữ hiển thị.
 - D7 Xoá code chỉ khi tên không xuất hiện ở nơi nào khác trong backend, frontend, scripts, k8s, tests, docs; không xoá cột DB.

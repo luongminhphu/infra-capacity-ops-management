@@ -60,7 +60,7 @@ def _live_pools(units: Any, nbu_key: str, unit_pool: Dict[Tuple[str, str], str],
 
 
 def catalog_growth(images: Iterable[tuple], unit_pool: Dict[Tuple[str, str], str], now: dt.datetime) -> Dict[Tuple[str, str], Tuple[float, float]]:
-    """{(nbuKey, pool): (logic TB alive, logic TB written in the last 30 days)} from images = (nbuKey, policy, kbytes, units JSON, backupTime, expires_at).
+    """{(nbuKey, pool): (logic TB alive, logic TB written in the last 30 days)} from images = (nbuKey, policy, kbytes, units as `copies` takes them, backupTime, expires_at).
     shortcut: the catalog only keeps live images, so images written and already expired within 30 days are not counted (rate a little low)."""
     since = now - dt.timedelta(days=30)
     out: Dict[Tuple[str, str], List[float]] = defaultdict(lambda: [0.0, 0.0])
@@ -80,7 +80,7 @@ def simulate(pools: List[Dict[str, Any]], unit_pool: Dict[Tuple[str, str], str],
              selected: Set[Tuple[str, str]], th: analysis.BackupThresholds, now: dt.datetime, pools_selected: Optional[Set[Tuple[str, str]]] = None,
              nas_capacity_tb: Optional[float] = None, nas_ratio: float = 1.0, start: Optional[dt.datetime] = None,
              growth_pct_year: Optional[float] = None, known_policies: Iterable[Tuple[str, str]] = ()) -> Dict[str, Any]:
-    """pools = `analysis.storage_table` rows; unit_pool = {(nbuKey, unit): pool}; images = (nbuKey, policy, kbytes, storage_units JSON, backupTime, expires_at);
+    """pools = `analysis.storage_table` rows; unit_pool = {(nbuKey, unit): pool}; images = (nbuKey, policy, kbytes, units as `copies` takes them, backupTime, expires_at);
     known_policies = {(nbuKey, policy)} read from NetBackup: listed even with no image in the catalog;
     selected = {(nbuKey, policy)}; pools_selected = {(nbuKey, pool)} the pools the policies move away from (None = every pool they are on).
     nas_ratio = dedup / compression of the NAS (x:1); start = day the backups switch (releases are counted from it); growth_pct_year = data growth

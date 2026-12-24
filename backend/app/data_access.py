@@ -130,12 +130,13 @@ def _rows_of(run: SnapshotRun) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any
 
 @event.listens_for(Session, "after_rollback")
 def _forget_latest_runs(session) -> None:
-    """A commit may have added a run (collectors, tests): the memo only spans one transaction."""
+    """The memo only spans one transaction."""
     session.info.pop("latest_runs", None)
 
 
 @event.listens_for(Session, "after_commit")
 def _forget_on_commit(session) -> None:
+    """A commit may have added a run (collectors, tests)."""
     if not session.in_nested_transaction():          # a SAVEPOINT released (each Inbox provider has one) ends nothing
         _forget_latest_runs(session)
 
