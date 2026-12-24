@@ -26,7 +26,7 @@ from ..models import LicenseAssessment, LicenseEntitlement, LicenseRuleSet, Repo
 from ..features import require_feature
 from ..security import get_current_user, require_admin
 from ..shared.fastjson import FastJSON
-from ..timeutil import to_iso_utc
+from ..timeutil import to_iso_utc, to_vn_str
 
 from ..scope import scope_keys as _scope_keys
 from ..licensing.inventory import _ent_dict, _entitlements, _load_inventory, _override_dict, _parse_clusters, _rules  # noqa: E402
@@ -386,7 +386,7 @@ def _snap_meta(s: LicenseAssessment) -> Dict[str, Any]:
 def create_snapshot(payload: SnapshotIn, db: Session = Depends(get_db), user: User = Depends(require_admin)):
     result, inputs = _run_assess(db, payload.vcenter, payload.cluster, payload.clusters)
     snap = LicenseAssessment(
-        created_by=user.username, title=payload.title or f"Assessment {datetime.utcnow():%Y-%m-%d %H:%M} UTC",
+        created_by=user.username, title=payload.title or f"Đánh giá {to_vn_str(datetime.utcnow())}",
         note=payload.note, scope_json=json.dumps(result["scope"], ensure_ascii=False, default=str),
         inputs_json=json.dumps(inputs, ensure_ascii=False, default=str),
         result_json=json.dumps(result, ensure_ascii=False, default=str), result_hash=result["resultHash"],

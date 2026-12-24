@@ -66,6 +66,8 @@ dữ liệu và cổng Owner (chế độ "Mọi hệ thống"). Mức của kh�
 
 ![Điều hành (giao diện sáng) — kết luận, danh mục quyết định, dải KPI](images/ui/dieu-hanh.png)
 
+Ở các trang giả lập và sizing (Mô phỏng capacity, Sizing, Mô phỏng sự cố, Dự phóng, Mô phỏng license, Nhu cầu năm sau): đổi đầu vào sau khi tính thì kết quả cũ mờ đi kèm dòng “Giả định đã đổi”, nút xuất / đưa vào ngân sách bị khoá cho tới khi tính lại (hoặc trả đầu vào về như cũ).
+
 **2. Trạng thái đọc được không cần màu.** 4 mức luôn có **biểu tượng + nhãn chữ**:
 
 | Nhãn | Biểu tượng | Hình thức |

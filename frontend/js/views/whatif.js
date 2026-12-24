@@ -72,11 +72,11 @@ function buildInsight(clusterName, before, after) {
   // CPU%/RAM% đã tính theo overcommit ratio / ngưỡng overcommit nên dùng ngưỡng cố định 80%/100%.
   const worstAfter = cpuRamStatus(after.cpuPct, after.ramPct), was = cpuRamStatus(before.cpuPct, before.ramPct);
   const better = was.cls !== worstAfter.cls && uiWorst(was.cls, worstAfter.cls) === was.cls;
-  let msg = `Cluster <strong>${esc(clusterName)}</strong>: `;
+  let msg = `Cluster ${clusterName}: `;
   if (better) msg += `sau thay đổi từ ${uiLevelWord(was.cls)} về ${uiLevelWord(worstAfter.cls)}${worstAfter.cls === 'ok' ? ', còn dư năng lực.' : '; vẫn cần theo dõi tiếp.'}`;
   else if (worstAfter.cls === 'crit') msg += 'sau thay đổi sẽ VƯỢT NGƯỠNG năng lực — cần bổ sung tài nguyên trước khi triển khai.';
   else if (worstAfter.cls === 'bad') msg += 'sau thay đổi bước vào vùng CẢNH BÁO — nên có kế hoạch mở rộng trong ngắn hạn.';
-  else if (worstAfter.cls === 'warn') msg += 'sau thay đổi ở mức THEO DÕI — vẫn an toàn nhưng cần giám sát sát sao.';
+  else if (worstAfter.cls === 'warn') msg += 'sau thay đổi ở mức THEO DÕI (từ 80 % ngưỡng), cần giám sát sát.';
   else msg += 'sau thay đổi vẫn AN TOÀN với biên năng lực còn dư.';
   if (after.cpuPct - before.cpuPct > 15) msg += ' CPU tăng đáng kể, là yếu tố cần ưu tiên theo dõi.';
   if (after.ramPct - before.ramPct > 15) msg += ' RAM tăng đáng kể, là yếu tố cần ưu tiên theo dõi.';
@@ -87,21 +87,33 @@ function buildInsight(clusterName, before, after) {
 const SIM_HISTORY_KEY = 'ico.simHistory';
 try { appState.simHistory = JSON.parse(sessionStorage.getItem(SIM_HISTORY_KEY) || '[]'); } catch (e) { appState.simHistory = []; }
 
-function showSimResult(html) {
+/* A shown result belongs to the cluster and boxes it was computed from (a template ignores the boxes; a history entry is never "stale"). */
+let wiSig = null;
+const wiSignature = (form) => () => JSON.stringify([appState.whatif.vc || '', appState.whatif.cluster,
+  form ? $$('#simFormArea input, #simFormArea select').map(e => e.type === 'checkbox' ? e.checked : e.value) : null]);
+function wiMarkStale() {
+  if (!$('#simResultArea').classList.contains('hidden')) uiStale($('#simResultArea'), !!wiSig && wiSig.read() !== wiSig.value, wiSig ? wiSig.action : '');
+}
+['input', 'change', 'click'].forEach(k => document.addEventListener(k, (e) => { if (e.target.closest && e.target.closest('#simFormArea, #whatifClusterSelect')) setTimeout(wiMarkStale); }, true));      // capture: a redraw detaches the clicked button
+
+function showSimResult(html, read, action = 'Chạy mô phỏng') {
+  wiSig = read ? { read, value: read(), action } : null;
   const area = $('#simResultArea');
+  area.classList.remove('plan-stale');
   area.innerHTML = html;
   area.classList.remove('hidden');
   area.scrollIntoView({ block: 'nearest' });
   refreshIcons();
 }
 
-function renderSimResult(clusterName, before, after, extraRows, title) {
+function renderSimResult(clusterName, before, after, extraRows, title, template) {
   if (clusterName === appState.whatif.cluster) {      // show "name · vCenter" when the name repeats
     const g = buildClusterGroups(), i = g.findIndex(x => inCluster({ cluster: x.name, vcenterKey: x.vcenterKey }, clusterName));
     if (i >= 0) clusterName = clusterLabels(g)[i];
   }
   const html = `
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div><p class="panel-sub">So sánh trước và sau thay đổi của cluster ${esc(clusterName)}.</p></div></div>
+    ${uiVerdict(cpuRamStatus(after.cpuPct, after.ramPct).cls, 'Sau thay đổi', buildInsight(clusterName, before, after), [], 'Kết luận mô phỏng')}
     <div class="compare-grid">
       <div class="compare-col">
         <h5>Trước</h5>
@@ -122,9 +134,8 @@ function renderSimResult(clusterName, before, after, extraRows, title) {
       </div>
     </div>
     ${extraRows || ''}
-    <div class="insight-box"><svg class="insight-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg> ${buildInsight(clusterName, before, after)}</div>
   `;
-  showSimResult(html);
+  showSimResult(html, wiSignature(!template), template ? 'kịch bản mẫu' : 'Chạy mô phỏng');
 
   appState.simHistory.unshift({ title, cluster: clusterName, time: new Date().toISOString(), before, after, html });
   appState.simHistory = appState.simHistory.slice(0, 12);
@@ -499,10 +510,10 @@ function renderSimForm() {
     ensureVmRows(cluster);
     renderAddVmForm(cluster, area);
   } else if (tab === 'resizeVm') {
-    const vmOptions = appState.vms.filter(v => inCluster(v, cluster)).map(v => `<option value="${esc(v.vm)}">${esc(v.vm)}</option>`).join('');
+    const vmOptions = appState.vms.filter(v => inCluster(v, cluster)).map(v => `<option value="${esc(v.vm)}">${esc(`${v.vm} · ${v.ipAddress || 'chưa có IP'} · ${fmtInt(v.vcpu)} vCPU / ${fmtNum(v.ramGB, 0)} GB`)}</option>`).join('');
     area.innerHTML = `
       <div class="sim-form-grid">
-        <label class="field"><span>Chọn VM</span><select id="simResizeVmName">${vmOptions || '<option value="">Không có VM</option>'}</select></label>
+        <label class="field wi-vm"><span>Chọn VM (hiện tại: vCPU / RAM)</span><select id="simResizeVmName">${vmOptions || '<option value="">Không có VM</option>'}</select></label>
         <label class="field"><span>vCPU mới</span><input type="number" required min="1" max="1024" step="1" id="simResizeVcpu" value="${esc((appState.whatif.drafts.resize || {}).vcpu ?? 8)}"></label>
         <label class="field"><span>RAM GB mới</span><input type="number" required min="1" max="65536" step="1" id="simResizeRam" value="${esc((appState.whatif.drafts.resize || {}).ram ?? 32)}"></label>
       </div>
@@ -578,7 +589,7 @@ function runScenarioTemplate(id) {
     title = `Kịch bản: di chuyển VM ${esc(highest.label)} → ${esc(lowest.label)}`;
     extra = `<p class="panel-sub wi-note">Di chuyển ${moveCount} VM từ cluster tải cao nhất (${esc(highest.label)}) sang cluster tải thấp nhất (${esc(lowest.label)}). Kết quả hiển thị cho cluster ${esc(target.label)}.</p>`;
     const targetCluster = target.label;
-    renderSimResult(targetCluster, beforeTarget, after, extra, title);
+    renderSimResult(targetCluster, beforeTarget, after, extra, title, true);
     return;
   } else if (id === 'costOpt') {
     const P = appState.policy;
@@ -611,7 +622,7 @@ function runScenarioTemplate(id) {
     extra = buildUpgradeExtra(cluster, hosts, upgradeHosts, addHosts);
   }
 
-  renderSimResult(cluster, before, after, extra, title);
+  renderSimResult(cluster, before, after, extra, title, true);
 }
 
 function renderScenarioTemplates() {

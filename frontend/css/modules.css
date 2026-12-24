@@ -2423,3 +2423,16 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
   .rc-table.table-stack tr:has(td.rc-pick),.os-unowned.table-stack tr:has(td.dc-pick){position:relative;padding-right:var(--space-8);}
   .rc-table.table-stack td.rc-pick,.os-unowned.table-stack td.dc-pick{position:absolute;right:0;top:var(--space-3);width:auto;padding:0;}
 }
+
+/* UI9-R3 P5 */
+.sim-form-grid .wi-vm{grid-column:1/-1;}
+.lic-2col.lic-wi-stack{grid-template-columns:minmax(0,1fr);}
+.lic-actions .lic-btns{flex-wrap:nowrap;max-width:none;}
+/* phones: one VM row of the sizing list = two boxes per line instead of one */
+@media (max-width:599px){
+  #sizingVmTable tr{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--space-3);}
+  #sizingVmTable td{display:block;text-align:left;}
+  #sizingVmTable td input{width:100%;}
+  #sizingVmTable td:first-child,#sizingVmTable td:nth-child(2),#sizingVmTable td:nth-child(10),#sizingVmTable td.stack-actions{grid-column:1/-1;}
+}
+@media (max-width:599px){#sizingVmTable td.sz-total::before{margin-right:var(--space-2);}}

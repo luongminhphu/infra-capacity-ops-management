@@ -5,12 +5,9 @@
 const planSig = () => [...$$('#planForm input, #planForm select')].map(el => el.value.trim()).join('|');
 
 function planMarkStale() {
-  const out = $('#planningResult'), stale = !!planState.sig && planSig() !== planState.sig;
-  out.classList.toggle('plan-stale', stale);
-  if (stale === !!out.querySelector('.plan-stale-note')) return;
-  if (stale) out.insertAdjacentHTML('afterbegin', `<div class="plan-stale-note" role="status">${uiNote('Giả định đã đổi: bấm “Xem kết quả” để tính lại. Kết quả bên dưới là của giả định cũ.', 'warn')}</div>`);
-  else out.querySelector('.plan-stale-note').remove();
-  [$('#btnExportPdfPlan'), $('#btnExportPdfPlanQuick'), ...out.querySelectorAll('[data-plan-capex]')].forEach(b => { if (b) b.disabled = stale; });
+  const out = $('#planningResult');
+  uiStale(out, !!planState.sig && planSig() !== planState.sig, 'Xem kết quả',
+    [$('#btnExportPdfPlan'), $('#btnExportPdfPlanQuick'), ...out.querySelectorAll('[data-plan-capex]')]);
 }
 ['input', 'change'].forEach(k => document.addEventListener(k, (e) => { if (e.target.closest && e.target.closest('#planForm')) planMarkStale(); }));
 
@@ -28,8 +25,7 @@ async function runPlanningPreview(btn) {
   if (btn) btn.disabled = true;
   const sig = planSig();
   planState.sig = null;
-  [$('#btnExportPdfPlan'), $('#btnExportPdfPlanQuick')].forEach(b => { if (b) b.disabled = false; });
-  out.classList.remove('plan-stale');
+  uiStale(out, false, '', [$('#btnExportPdfPlan'), $('#btnExportPdfPlanQuick')]);
   out.innerHTML = uiNote('Đang tính…');
   try {
     const d = await api.reports.planningResult({query: qs});
@@ -45,7 +41,7 @@ async function runPlanningPreview(btn) {
         <b>${esc(r.title)}</b><p class="home-item-detail">${esc(r.decision)}</p></div></li>`).join('')}</ul>` : ''}
       <div class="sp-h">Theo kịch bản tăng trưởng</div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Kịch bản</th><th class="num">Node cần thêm</th><th class="num">+ cores</th><th class="num">+ RAM (GB)</th><th>Cần từ</th><th>Đặt hàng</th></tr></thead><tbody>
-      ${d.totals.map((t, i) => `<tr><td>${esc(sc[i].label || `${sc[i].growthPct}\u00a0%/quý`)}${i === d.baseIndex ? ' ' + uiTag('cơ sở') : ''}</td>
+      ${d.totals.map((t, i) => `<tr><td>${esc(sc[i].label || `${sc[i].growthPct}\u00a0%/quý`)}${i === d.baseIndex && !/cơ sở/i.test(sc[i].label || '') ? ' ' + uiTag('cơ sở') : ''}</td>
         <td class="num">${uiNumber(t.finalNodes)}</td><td class="num">${uiNumber(t.addCores)}</td><td class="num">${uiNumber(t.addRamGB)}</td>
         <td>${esc(t.firstNeedLabel || '—')}</td><td>${esc(planOrderCell(t.orderByLabel))}</td></tr>`).join('')}</tbody></table></div>
       <div class="sp-h">Theo cluster (kịch bản cơ sở)</div>
