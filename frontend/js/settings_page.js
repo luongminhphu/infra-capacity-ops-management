@@ -260,7 +260,7 @@ async function handleExportLicSummaryPdf(btn) {
   try {
     if (typeof licLoad === 'function') await licLoad(false);
     const sc = licScope();
-    await licReportPdf(sc.vcenter, sc.cluster, sc.clusters, null);
+    await licReportPdf(sc.vcenter, sc.clusters, null);
   } catch (err) {
     showValidationBanner([`Không thể xuất báo cáo license: ${err.message}`], []);
   } finally {

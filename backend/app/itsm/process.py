@@ -16,6 +16,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..shared.text import norm_text
+from ..spend.errors import bad
 from .models import REQUEST_KINDS, STORED_FIELDS, ItsmLabelEvidence, ItsmLabelMap, ItsmRequest, ItsmRequestLine
 from .parse import CONFIDENCE_OK, parse_html
 from .sdp import kind_of
@@ -247,6 +248,39 @@ def clean_line(x: Dict[str, Any]) -> Dict[str, Any]:
             "vcpu": num("vcpu", 1024), "ram_gb": num("ram_gb", 65536), "disk_gb": num("disk_gb", 10 ** 7), "qty": int(qty or 1),
             "vcpu_before": num("vcpu_before", 1024), "ram_gb_before": num("ram_gb_before", 65536),
             "disk_gb_before": num("disk_gb_before", 10 ** 7), "raw": {"source": "review"}}
+
+
+_NUM_LABELS = {"vcpu": "vCPU", "ram_gb": "RAM (GB)", "disk_gb": "Disk (GB)", "qty": "Số lượng", "vcpu_before": "vCPU As-is",
+               "ram_gb_before": "RAM As-is", "disk_gb_before": "Disk As-is"}
+
+
+def check_lines(kind: str, lines: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """What an approval needs per kind of request; returns the cleaned lines (blank rows dropped). A refusal names the box as
+    `items.<row>.<key>` (row = position in `lines`). new_vm: vCPU + RAM on every row (quantity blank = 1); resize: at least
+    one To-be value; any other kind: at least one row."""
+    out = []
+    for i, x in enumerate(lines):
+        if not any(str(v if v is not None else "").strip() for k, v in x.items() if k != "qty"):
+            continue
+        c = clean_line(x)
+        for k, label in _NUM_LABELS.items():
+            raw = str(x.get(k) if x.get(k) is not None else "").strip()
+            if k == "qty":
+                ok = not raw or (raw.isdigit() and 1 <= int(raw) <= 1000)
+            else:
+                ok = not raw or c[k] is not None
+            if not ok:
+                bad(f"Dòng {i + 1}: {label} phải là số lớn hơn 0, trong giới hạn.", f"items.{i}.{k}")
+        if kind == "new_vm":
+            for k in ("vcpu", "ram_gb"):
+                if c[k] is None:
+                    bad(f"Dòng {i + 1}: cần {_NUM_LABELS[k]} của VM cấp mới.", f"items.{i}.{k}")
+        out.append(c)
+    if not out:
+        bad("Cần ít nhất một dòng VM.", "items.0.vm_name")
+    if kind == "resize" and not any(c[k] is not None for c in out for k in ("vcpu", "ram_gb", "disk_gb")):
+        bad("Nâng cấp cần ít nhất một giá trị To-be (vCPU, RAM hoặc Disk).", "items.0.vcpu")
+    return out
 
 
 def stats(db: Session, months: int = 12, now: Optional[dt.datetime] = None) -> Dict[str, Any]:

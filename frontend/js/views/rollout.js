@@ -7,9 +7,9 @@ const RO_SCOPES = { esxi: 'ESXi', firmware: 'Firmware Dell', both: 'ESXi và fir
 const RO_STATUS = { active: 'Đang thực hiện', closed: 'Đã đóng' };
 const RO_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];   // 0 = Monday, like the API
 const RO_MARKS = { planned: 'Đang chờ', skipped: 'Bỏ qua', failed: 'Lỗi' };
-const roState = { dseq: 0, items: [], error: null, q: '', sel: '', link: '', detail: null, preview: null, note: null, parallel: {}, lines: null };
+const roState = { dseq: 0, items: [], error: null, q: '', sel: '', link: '', detail: null, preview: null, previewKey: '', parallel: {}, lines: null, openWaves: {} };
 
-const roNote = (n) => (n ? `<p class="panel-sub">${esc(n)}</p>` : '');
+const roNote = (n) => (n ? `<details class="ro-wave-d"><summary>vLCM: chỗ chưa kiểm được</summary>${n.replace(/^vLCM — /, '').split(' | ').map(x => `<p class="panel-sub">${esc(x)}</p>`).join('')}</details>` : '');
 const roSpan = (a, b) => esc(`${uiDateTime(a, 'short')} → ${uiDateTime(b, 'short')}`);
 const roReasons = (xs) => (xs.length ? `<ul class="pc-reasons">${xs.map(uiReasonItem).join('')}</ul>` : UI_DASH);
 const roMin = (items, k) => items.reduce((m, i) => (i[k] < m ? i[k] : m), items[0][k]), roMax = (items, k) => items.reduce((m, i) => (i[k] > m ? i[k] : m), '');
@@ -38,7 +38,7 @@ function roStatePill(state) {
 }
 
 async function roLoad() {
-  try { const r = await api.rollout.listPlans(); roState.items = r.items; roState.note = r.vlcmNote; roState.error = null; }
+  try { const r = await api.rollout.listPlans(); roState.items = r.items; roState.error = null; }
   catch (err) { roState.error = err.message; }
 }
 
@@ -51,7 +51,7 @@ async function renderRolloutView() {
   if (p.has('q')) roState.q = p.get('q');
   const keep = uiSheetKeep(mount);
   roState.detail = null;
-  mount.innerHTML = `<div id="roCard">${uiLoading()}</div><div id="roForm"></div>`;
+  mount.innerHTML = `<div id="roVerdict"></div><div id="roForm"></div><div id="roCard">${uiLoading()}</div>`;
   await roLoad();
   roRender(how, keep);
 }
@@ -63,16 +63,16 @@ async function roReload(how = 'keep') {
   const keep = uiSheetKeep(mount);
   roState.detail = null;      // a mark / close / window changed the open plan
   await roLoad();
-  roRender(how, keep);
+  await roRender(how, keep);
 }
 
 /* ---------------- list + form ---------------- */
 function roVerdict(items) {
-  const sum = (k) => items.reduce((n, p) => n + p.progress[k], 0), active = items.filter(p => p.status === 'active').length;
+  const active = items.filter(p => p.status === 'active'), sum = (k) => active.reduce((n, p) => n + p.progress[k], 0);      // closed plans are history
   const lv = sum('failed') ? 'bad' : sum('unconfirmed') ? 'warn' : 'info';
-  return uiVerdict(lv, `${fmtInt(items.length)} kế hoạch`, items.length
-    ? `${fmtInt(active)} kế hoạch đang thực hiện; ${fmtInt(sum('total') - sum('done') - sum('skipped'))} host chưa xong${sum('failed') ? `, ${fmtInt(sum('failed'))} lỗi` : ''}${sum('unconfirmed') ? `, ${fmtInt(sum('unconfirmed'))} chưa xác nhận` : ''}.`
-    : 'Chưa có kế hoạch nâng cấp nào.', [], 'Kết luận kế hoạch nâng cấp');
+  return uiVerdict(lv, `${fmtInt(items.length)} kế hoạch`, !items.length ? 'Chưa có kế hoạch nâng cấp nào.' : !active.length ? 'Không có kế hoạch nào đang thực hiện.'
+    : `${fmtInt(active.length)} kế hoạch đang thực hiện; ${fmtInt(sum('total') - sum('done') - sum('skipped'))} host chưa xong${sum('failed') ? `, ${fmtInt(sum('failed'))} lỗi` : ''}${sum('unconfirmed') ? `, ${fmtInt(sum('unconfirmed'))} chưa xác nhận` : ''}.`,
+    [], 'Kết luận kế hoạch nâng cấp');
 }
 
 function roListed() {
@@ -96,13 +96,14 @@ function roRender(how, keep = uiSheetKeep($('#rolloutMount') || document)) {
   if (how === 'deep') roState.link = '';
   const card = $('#roCard');
   if (!card) return;
+  $('#roVerdict').innerHTML = roState.error ? '' : roVerdict(roState.items);
   if (roState.error) { card.innerHTML = uiError(roState.error, 'data-ro-reload'); keep(); return; }
   const list = roListed();
   const rows = list.map((p, n) => `<li class="hm-row" role="option" id="ro-${n}" data-ro-key="${p.id}" aria-selected="false">
       <span class="hm-lv lv-na" aria-hidden="true"></span><span class="hm-t">${esc(p.title)}</span>
       <span class="hm-r"><b>${esc(RO_STATUS[p.status] || p.status)}</b></span>
       <span class="hm-m">${esc(`${RO_SCOPES[p.scope] || p.scope} · ${roProgress(p)} host xong`)}${p.firstAt ? `<span class="muted-sub">${roSpan(p.firstAt, p.lastAt)}</span>` : ''}</span></li>`).join('');
-  card.innerHTML = `${roVerdict(roState.items)}${roNote(roState.note)}
+  card.innerHTML = `
     ${uiListPage({ title: 'Kế hoạch nâng cấp theo đợt',
       sub: 'Xếp host cần vá ESXi hoặc nâng firmware thành các đợt theo cluster, vẫn giữ đủ sức chứa. ICO không thực thi nâng cấp — chỉ lập lịch và theo dõi. Tiến độ tự cập nhật theo lần đồng bộ; số liệu không áp bộ lọc owner.',
       actions: uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-ro-new><i data-lucide="plus"></i>Lập kế hoạch</button>' : '',
@@ -114,7 +115,7 @@ function roRender(how, keep = uiSheetKeep($('#rolloutMount') || document)) {
         <div class="hm-detail" id="roDetail" aria-live="polite">${uiEmpty('Chọn một kế hoạch ở danh sách bên trái.')}</div></section>` })}`;
   refreshIcons();
   roState.sel = uiListSettle('#roList', 'roKey', roState.sel, how === 'pick', keep);
-  if (roState.sel) roOpen(roState.sel, how === 'deep');
+  if (roState.sel) return roOpen(roState.sel, how === 'deep');
 }
 
 /* Show one plan in the pane (phones: the sheet). Cached until roReload (marks change it); a late answer of an older pick is dropped (dseq). */
@@ -143,23 +144,44 @@ async function roFormHtml() {
     catch { roState.lines = []; }
   }
   const days = RO_DAYS.map((t, i) => `<label class="ms-opt"><input type="checkbox" name="roDay" value="${i}"${i >= 5 ? ' checked' : ''}> ${t}</label>`).join('');
-  return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lập kế hoạch</div>
+  const time = (id, label, v) => `<label class="field"><span>${label}</span><input id="${id}" ${UI_TIME_ATTRS.replace('placeholder="23:00"', `placeholder="${v}"`)} value="${v}" required data-pattern-msg="Giờ dạng HH:MM, ví dụ ${v}."></label>`;
+  return `<section class="panel" data-guard><div class="panel-title" role="heading" aria-level="2">Lập kế hoạch</div>
     <p class="panel-sub">Chọn phạm vi và lịch đêm bảo trì (giờ Việt Nam), rồi xem trước các đợt trước khi lưu.</p>
+    <form id="roFields" novalidate>
     <div class="form-grid-aligned ro-form">
-      <label class="field"><span>Tiêu đề</span><input id="roTitle" maxlength="255" placeholder="VD Vá ESXi quý 1"></label>
+      <label class="field"><span>Tiêu đề</span><input id="roTitle" maxlength="255" required placeholder="VD Vá ESXi quý 1"></label>
       <label class="field"><span>Phạm vi</span><select id="roScope">${Object.entries(RO_SCOPES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
       <label class="field" id="roLineBox"><span>Dòng ESXi đích</span><select id="roLine"><option value="">Mặc định (dòng mới nhất)</option>${roState.lines.map(l => `<option>${esc(l)}</option>`).join('')}</select></label>
       <label class="field"><span>Ngày bắt đầu</span><input id="roStart" data-date value="${esc(uiTodayVn(1))}" min="${esc(uiTodayVn())}" required></label>
-      <label class="field"><span>Giờ bắt đầu</span><input id="roFrom" value="22:00" maxlength="5" inputmode="numeric" placeholder="HH:MM"></label>
-      <label class="field"><span>Giờ kết thúc</span><input id="roTo" value="04:00" maxlength="5" inputmode="numeric" placeholder="HH:MM"></label>
-      <label class="field"><span>Phút mỗi host</span><input id="roMin" type="number" min="1" value="90"></label>
-      <label class="field"><span>Tối đa host mỗi đêm</span><input id="roMax" type="number" min="1" value="4"></label></div>
+      ${time('roFrom', 'Giờ bắt đầu', '22:00')}${time('roTo', 'Giờ kết thúc', '04:00')}
+      <label class="field"><span>Phút mỗi host</span><input id="roMin" type="number" min="1" step="1" value="90" required></label>
+      <label class="field"><span>Tối đa host mỗi đêm</span><input id="roMax" type="number" min="1" step="1" value="4" required></label></div>
     <div class="field" role="group" aria-labelledby="roDayLbl"><span id="roDayLbl">Các thứ trong tuần (ngày bắt đầu đêm)</span><div class="ag-checks">${days}</div></div>
     <label class="ms-opt ro-pilot"><input type="checkbox" id="roPilot" checked> Thí điểm: đêm đầu chỉ 1 host ít ảnh hưởng nhất</label>
     <div class="ro-actions"><button class="btn btn-secondary" type="button" data-ro-preview><i data-lucide="eye"></i>Xem trước</button>
       <button class="btn btn-primary" type="button" data-ro-save disabled><i data-lucide="save"></i>Lưu kế hoạch</button>
       <button class="btn btn-ghost" type="button" data-ro-cancel>Đóng</button></div>
+    <p class="muted-sub" id="roWhy" role="status"></p></form>
     <div id="roMsg"></div><div id="roPreview"></div></section>`;
+}
+
+/* Every wrong box is marked at once; the weekday group speaks through its first box. */
+function roFormCheck() {
+  const days = [...document.querySelectorAll('input[name=roDay]')];
+  days[0].setCustomValidity(days.some(d => d.checked) ? '' : 'Chọn ít nhất một thứ.');
+  return uiFormValid($('#roFields'));
+}
+/* What the preview depends on: the request without the title. */
+const roPreviewKey = (f) => JSON.stringify([f.scope, f.params]);
+/* "Lưu kế hoạch" is open only for a preview of exactly what is on screen, with hosts and no conflict; the line under it says why not. */
+function roSaveState() {
+  const btn = $('[data-ro-save]');
+  if (!btn) return;
+  const p = roState.preview;
+  const why = !p ? 'Bấm “Xem trước” trước khi lưu.' : roPreviewKey(roReadForm()) !== roState.previewKey ? 'Thông số đã đổi: bấm “Xem trước” lại trước khi lưu.'
+    : !p.totals.hosts ? 'Không có host nào cần nâng cấp nên không lưu được.' : (p.conflicts || []).length ? 'Có host đã nằm trong kế hoạch khác nên không lưu được.' : '';
+  btn.disabled = !!why;
+  $('#roWhy').textContent = why;
 }
 
 function roReadForm() {
@@ -192,17 +214,20 @@ function roPreviewHtml(d) {
 }
 
 async function roPreview() {
+  if (!roFormCheck()) return;
   const msg = $('#roMsg'), box = $('#roPreview'), f = roReadForm();
   msg.innerHTML = '';
   box.innerHTML = uiLoading('Đang xếp đợt…');
-  $('[data-ro-save]').disabled = true;
+  roState.preview = null;
+  roSaveState();
   try {
-    roState.preview = await api.rollout.preview({ body: { scope: f.scope, params: f.params } });
-    box.innerHTML = roPreviewHtml(roState.preview);
-    const cf = roState.preview.conflicts || [];
+    const d = await api.rollout.preview({ body: { scope: f.scope, params: f.params } });
+    roState.preview = d; roState.previewKey = roPreviewKey(f);
+    box.innerHTML = roPreviewHtml(d);
+    const cf = d.conflicts || [];
     if (cf.length) msg.innerHTML = uiNote(`Host đã nằm trong kế hoạch đang chạy khác, không lưu được: ${cf.slice(0, 10).map(c => `${c.host} (kế hoạch #${c.planId})`).join(', ')}${cf.length > 10 ? '…' : ''}.`, 'warn');
-    $('[data-ro-save]').disabled = !roState.preview.totals.hosts;
-  } catch (err) { roState.preview = null; box.innerHTML = ''; msg.innerHTML = uiNote(err.message, 'crit'); }
+  } catch (err) { box.innerHTML = ''; msg.innerHTML = uiNote(err.message, 'crit'); }
+  roSaveState();
   refreshIcons();
 }
 
@@ -211,15 +236,15 @@ function roItemRow(it, canMark) {
   const hostName = it.currentHost || it.host;
   const q = new URLSearchParams({ t: `host:${it.vcenterKey}:${hostName}`, from: it.startsAt, to: it.endsAt });
   const newR = it.newReasons || [];
-  return `<tr data-ro-w="${it.wave}" data-ro-c="${esc(it.cluster || '')}"><td>${uiEntityLink('host', hostName, it.vcenterKey)}<span class="muted-sub">${esc(it.cluster || 'Host đơn lẻ')}</span></td>
-    <td>${roSpan(it.startsAt, it.endsAt)}${it.maintWindowId ? `<span class="muted-sub">Đã có cửa sổ bảo trì</span>` : ''}</td>
-    <td>${roReasons(it.reasons)}${it.targetText ? `<span class="muted-sub">Đích: ${esc(it.targetText)}</span>` : ''}</td>
-    <td>${roStatePill(it.state)}${it.stateReasons.map(r => `<span class="muted-sub">${esc(r)}</span>`).join('')}
+  return `<tr data-ro-w="${it.wave}" data-ro-c="${esc(it.cluster || '')}"><td data-label="Host">${uiEntityLink('host', hostName, it.vcenterKey)}<span class="muted-sub">${esc(it.cluster || 'Host đơn lẻ')}</span></td>
+    <td data-label="Trạng thái">${roStatePill(it.state)}${it.stateReasons.map(r => `<span class="muted-sub">${esc(r)}</span>`).join('')}
       ${newR.length ? `<div class="ro-new"><span class="muted-sub">Lý do mới ngoài kế hoạch:</span>${roReasons(newR)}</div>` : ''}
       ${it.fwMeasuredAt ? `<span class="muted-sub">Firmware đo lúc ${esc(uiDateTime(it.fwMeasuredAt, 'short'))}</span>` : ''}</td>
-    <td class="ro-ops"><a class="btn btn-ghost btn-sm" href="#/incidents/prechange?${esc(q)}">Kiểm tra trước</a>
+    <td class="stack-actions" data-label="Thao tác"><div class="ro-ops"><a class="btn btn-ghost btn-sm" href="#/incidents/prechange?${esc(q)}">Kiểm tra trước</a>
       ${canMark ? `<select data-nodirty data-ro-mark="${it.id}" aria-label="Đánh dấu ${esc(it.host)}"><option value="">Đánh dấu…</option>${Object.entries(RO_MARKS).filter(([k]) => k !== it.manualState)
-        .map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>` : ''}</td></tr>`;
+        .map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>` : ''}</div></td>
+    <td data-label="Giờ">${roSpan(it.startsAt, it.endsAt)}${it.maintWindowId ? `<span class="muted-sub">Đã có cửa sổ bảo trì</span>` : ''}</td>
+    <td data-label="Lý do lúc lập">${roReasons(it.reasons)}${it.targetText ? `<span class="muted-sub">Đích: ${esc(it.targetText)}</span>` : ''}</td></tr>`;
 }
 
 /* Night grid (cluster × night). A wave's night is the local day of its earliest start; before noon it still belongs to the evening before. */
@@ -260,30 +285,43 @@ function roGridHtml(its, byWave) {
     <p class="ro-legend">${Object.entries(RO_STATES).map(([k, [word]]) => `<span class="ro-leg">${roStateMark(k)}${k === 'skipped' ? '' : esc(word)}</span>`).join('')}</p>`;
 }
 
+/* Waves a whole-wave mark would change: not yet in that state, and (skip / fail) not already confirmed done. */
+const roMarkable = (items, state) => items.filter(i => i.manualState !== state && (state === 'planned' || i.state !== 'done'));
+/* The wave to open first: running or next by time among those still waiting, else the first still waiting, else the first. */
+function roNextWave(byWave, now = new Date().toISOString()) {
+  const left = byWave.filter(x => x.g.some(i => i.state === 'pending'));
+  return (left.find(x => x.to >= now) || left[0] || byWave[0] || {}).w;
+}
+function roStatsHtml(pr) {
+  const part = (n, word, lv) => (n ? `<span>${lv ? uiLevelPill(lv) : ''} ${uiNumber(n)} ${word}</span>` : '');
+  return `<p class="ro-stats"><b>${uiNumber(pr.total)} host</b>${part(pr.failed, 'lỗi', 'bad')}${part(pr.unconfirmed, 'chưa xác nhận', 'warn')}${part(pr.done, 'đã xong', 'ok')}${part(pr.pending, 'đang chờ')}${part(pr.skipped, 'bỏ qua')}</p>`;
+}
+
 function roDetailHtml(d) {
   const p = d.plan, pr = d.progress, closed = p.status === 'closed', admin = uiIsAdmin();
-  const byWave = roWaves(d.items), waves = byWave.map(({ w, g: its }) => {
-    const open = admin && !closed && its.some(i => i.manualState === 'planned');
+  const byWave = roWaves(d.items), opened = roState.openWaves[p.id] || (roState.openWaves[p.id] = new Set([roNextWave(byWave)]));
+  const waves = byWave.map(({ w, g: its }) => {
+    const planned = admin && !closed && its.some(i => i.manualState === 'planned');
+    const marks = admin && !closed ? Object.entries(RO_MARKS).filter(([k]) => roMarkable(its, k).length) : [];
     const cap = [...new Map(its.flatMap(i => i.capacity || []).map(c => [c.text, c])).values()];
-    return `<div class="sp-h" role="heading" aria-level="4" id="ro-wave-${w}">Đợt ${w}</div>
-      <p class="muted-sub">${roWaveSpan(its)} · ${uiNumber(its.length)} host${open ? ` <button class="btn btn-secondary btn-sm" type="button" data-ro-window="${w}"><i data-lucide="wrench"></i>Mở cửa sổ bảo trì</button>` : ''}</p>
+    const done = its.filter(i => i.state === 'done').length;
+    return `<details class="ro-wave-d" id="ro-wave-${w}" data-ro-wd="${w}"${opened.has(w) ? ' open' : ''}>
+      <summary><b>Đợt ${w}</b> <span class="muted-sub">${roWaveSpan(its)} · ${uiNumber(done)} / ${uiNumber(its.length)} host xong</span></summary>
+      ${planned || marks.length ? `<p class="ro-wave-ops">${marks.length ? `<select data-nodirty data-ro-mark-wave="${w}" aria-label="Đánh dấu cả đợt ${w}"><option value="">Đánh dấu cả đợt…</option>${marks.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>` : ''}
+        ${planned ? `<button class="btn btn-secondary btn-sm" type="button" data-ro-window="${w}"><i data-lucide="wrench"></i>Mở cửa sổ bảo trì</button>` : ''}</p>` : ''}
       ${cap.length ? roReasons(cap) : ''}
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Host của đợt ${w}"><table class="data-table"><thead><tr>
-        <th>Host</th><th>Giờ</th><th>Lý do lúc lập</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-        <tbody>${its.map(i => roItemRow(i, admin && !closed)).join('')}</tbody></table></div>`;
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Host của đợt ${w}"><table class="data-table table-stack table-stack-prose"><thead><tr>
+        <th>Host</th><th>Trạng thái</th><th>Thao tác</th><th>Giờ</th><th>Lý do lúc lập</th></tr></thead>
+        <tbody>${its.map(i => roItemRow(i, admin && !closed)).join('')}</tbody></table></div></details>`;
   }).join('');
-  const kpi = uiKpiStrip([{ label: 'Tổng host', value: uiNumber(pr.total) }, { label: 'Đã xong', value: uiNumber(pr.done), status: pr.done ? { cls: 'ok', text: UI_LEVELS.ok[1] } : undefined },
-    { label: 'Đang chờ', value: uiNumber(pr.pending) },
-    { label: 'Chưa xác nhận', value: uiNumber(pr.unconfirmed), status: pr.unconfirmed ? { cls: 'warn', text: UI_LEVELS.warn[1] } : undefined },
-    { label: 'Bỏ qua', value: uiNumber(pr.skipped) }, { label: 'Lỗi', value: uiNumber(pr.failed), status: pr.failed ? { cls: 'bad', text: UI_LEVELS.bad[1] } : undefined }]);
   return `${uiDetailHead(esc(p.title), esc(`${RO_SCOPES[p.scope] || p.scope} · tạo ${uiDateTime(p.createdAt, 'short')}${p.createdBy ? ` bởi ${p.createdBy}` : ''}`), uiTag(RO_STATUS[p.status] || p.status))}
     ${uiDetailActions(`<button class="btn btn-secondary btn-sm" type="button" data-ro-export="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
       <button class="btn btn-secondary btn-sm" type="button" data-ro-export="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
       ${admin && !closed ? '<button class="btn btn-secondary btn-sm" type="button" data-ro-close>Đóng kế hoạch</button>' : ''}
       ${admin ? '<button class="btn btn-danger btn-sm" type="button" data-ro-delete>Xoá</button>' : ''}`)}
-    ${roNote(d.vlcmNote)}${kpi}${d.items.length ? roGridHtml(d.items, byWave) : ''}
-    <div class="sp-h" role="heading" aria-level="4">Runbook</div>
-    <ol class="ro-runbook">${d.runbook.map(s => `<li>${esc(s)}</li>`).join('')}</ol>${waves}`;
+    ${roStatsHtml(pr)}${d.items.length ? roGridHtml(d.items, byWave) : ''}
+    <div class="sp-h" role="heading" aria-level="4">Các đợt</div>${waves}
+    <details class="ro-wave-d"><summary><b>Runbook</b></summary><ol class="ro-runbook">${d.runbook.map(s => `<li>${esc(s)}</li>`).join('')}</ol></details>${roNote(d.vlcmNote)}`;
 }
 
 /* ---------------- events: bound once on the mount ---------------- */
@@ -293,24 +331,52 @@ async function roOpenForm() {
   roState.preview = null;
   roState.parallel = {};
   uiDateUpgrade(box);
+  roSaveState();
   refreshIcons();
   box.scrollIntoView({ block: 'start' });
 }
 
-async function roMark(id, state, sel) {
-  const note = await uiPrompt(`Ghi chú cho trạng thái “${RO_MARKS[state]}” (có thể để trống):`, '', { title: 'Đánh dấu host', maxLength: 500 });
+/* Mark one host or the markable hosts of a wave with one note; one call per host (no batch API). Undo restores each host's old
+   state and note — not offered when the mark dropped a host's maintenance window, which undo would not bring back. */
+async function roMark(items, state, sel) {
+  const what = items.length === 1 ? items[0].host : `${uiNumber(items.length)} host`;
+  const note = await uiPrompt(`Ghi chú cho trạng thái “${RO_MARKS[state]}” của ${what} (có thể để trống):`, '', { title: items.length === 1 ? 'Đánh dấu host' : 'Đánh dấu cả đợt', maxLength: 500 });
   if (note === null) { sel.value = ''; return; }
-  try { await api.rollout.markItem(id, { body: { state, note } }); roReload(); } catch (err) { uiAlert(err.message); sel.value = ''; }
+  const back = sel.dataset.roMark ? `[data-ro-mark="${sel.dataset.roMark}"]` : `[data-ro-mark-wave="${sel.dataset.roMarkWave}"]`;
+  sel.disabled = true;
+  const done = [];
+  let failed = null;
+  for (const it of items) {
+    try { await api.rollout.markItem(it.id, { body: { state, note } }); done.push(it); } catch (err) { failed = err; }
+  }
+  await roReload();
+  document.querySelector(`#roDetail ${back}`)?.focus();
+  if (!done.length) { uiAlert(failed.message); return; }
+  const undo = state === 'planned' || done.every(it => !it.maintWindowId) ? async () => {
+    for (const it of done) await api.rollout.markItem(it.id, { body: { state: it.manualState, note: it.note || '' } });
+    await roReload();
+  } : undefined;
+  uiToast(`Đã đánh dấu “${RO_MARKS[state]}” ${done.length === 1 ? done[0].host : `${uiNumber(done.length)} host`}.${failed ? ` ${uiNumber(items.length - done.length)} host lỗi: ${failed.message}` : ''}`, { undo });
 }
 
 function roBind(mount) {
   if (mount.dataset.bound) return;
   mount.dataset.bound = '1';
+  mount.addEventListener('submit', (e) => e.preventDefault());       // Enter in a box previews instead of reloading the page
+  mount.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('#roFields input:not([type=checkbox])')) { e.preventDefault(); roPreview(); } });
+  mount.addEventListener('toggle', (e) => {
+    const d = e.target.closest?.('[data-ro-wd]'), set = d && roState.openWaves[Number(roState.sel)];
+    if (set) set[d.open ? 'add' : 'delete'](Number(d.dataset.roWd));
+  }, true);
   mount.addEventListener('change', (e) => {
-    if (e.target.id === 'roScope') $('#roLineBox').hidden = e.target.value === 'firmware';
-    else if (e.target.dataset.roPar) { roState.parallel[e.target.dataset.roPar] = Number(e.target.value); roPreview(); }
-    else if (e.target.dataset.roMark && e.target.value) roMark(Number(e.target.dataset.roMark), e.target.value, e.target);
+    const t = e.target, items = roState.detail ? roState.detail.det.items : [];
+    if (t.id === 'roScope') $('#roLineBox').hidden = t.value === 'firmware';
+    if (t.dataset.roPar) { roState.parallel[t.dataset.roPar] = Number(t.value); roPreview(); }
+    else if (t.dataset.roMark && t.value) roMark(items.filter(i => i.id === Number(t.dataset.roMark)), t.value, t);
+    else if (t.dataset.roMarkWave && t.value) roMark(roMarkable(items.filter(i => i.wave === Number(t.dataset.roMarkWave)), t.value), t.value, t);
+    else if (t.closest('#roFields')) roSaveState();
   });
+  mount.addEventListener('input', (e) => { if (e.target.closest('#roFields')) roSaveState(); });
   mount.addEventListener('input', (e) => {
     if (e.target.id !== 'roQ') return;
     roState.q = e.target.value;
@@ -325,7 +391,9 @@ function roBind(mount) {
     if (hit('data-ro-wave')) {
       const b = hit('data-ro-wave'), rows = [...document.querySelectorAll(`tr[data-ro-w="${b.dataset.roWave}"]`)];
       const tr = rows.find(r => r.dataset.roC === b.dataset.roCl);
-      (document.getElementById(`ro-wave-${b.dataset.roWave}`) || tr)?.scrollIntoView({ block: 'start' });
+      const wave = document.getElementById(`ro-wave-${b.dataset.roWave}`);
+      if (wave) wave.open = true;
+      (tr || wave)?.scrollIntoView({ block: 'nearest' });
       if (tr) { tr.classList.add('ro-hit'); setTimeout(() => tr.classList.remove('ro-hit'), 2000); }
       return;
     }
@@ -343,14 +411,17 @@ function roBind(mount) {
     else if (hit('data-ro-cancel')) $('#roForm').innerHTML = '';
     else if (hit('data-ro-preview')) roPreview();
     else if (hit('data-ro-save')) {
-      const f = roReadForm();
+      if (!roFormCheck()) return;
+      const f = roReadForm(), btn = hit('data-ro-save');
+      btn.disabled = true;
       try {
         const made = await api.rollout.createPlan({ body: { title: f.title, scope: f.scope, params: f.params } });
         $('#roForm').innerHTML = '';
         roState.sel = String(made.id);
         uiSetHashParams({ id: roState.sel });
-        roReload('deep');
-      } catch (err) { $('#roMsg').innerHTML = uiNote(err.message, 'crit'); }
+        await roReload('deep');
+        uiToast(`Đã lưu kế hoạch ${f.title}.`);
+      } catch (err) { $('#roMsg').innerHTML = uiNote(err.message, 'crit'); roSaveState(); }
     } else if (hit('data-ro-window')) {
       const btn = hit('data-ro-window');
       if (btn.disabled) return;
@@ -358,18 +429,19 @@ function roBind(mount) {
       try {
         const r = await api.rollout.openWaveWindows(id, Number(btn.dataset.roWindow));
         const skip = [r.skippedPast ? `${uiNumber(r.skippedPast)} host đã quá giờ bắt đầu` : '', r.skippedDone ? `${uiNumber(r.skippedDone)} host đã xong` : '', r.noCi ? `${uiNumber(r.noCi)} host chưa có trong sổ CI` : ''].filter(Boolean);
-        await uiAlert(`Đã tạo ${uiNumber(r.created)} cửa sổ bảo trì, đã có sẵn ${uiNumber(r.existing)}${skip.length ? `; bỏ qua: ${skip.join(', ')}` : ''}.`);
-        roReload();
+        await roReload();
+        uiToast(`Đã tạo ${uiNumber(r.created)} cửa sổ bảo trì, đã có sẵn ${uiNumber(r.existing)}${skip.length ? `; bỏ qua: ${skip.join(', ')}` : ''}.`);
       } catch (err) { btn.disabled = false; uiAlert(err.message); }
     } else if (hit('data-ro-close')) {
       if (await uiConfirm('Đóng kế hoạch này? Sau khi đóng không đánh dấu hay mở cửa sổ bảo trì được nữa.', { okLabel: 'Đóng kế hoạch' }))
-        api.rollout.closePlan(id).then(() => roReload()).catch(err => uiAlert(err.message));
+        api.rollout.closePlan(id).then(() => roReload()).then(() => uiToast('Đã đóng kế hoạch.')).catch(err => uiAlert(err.message));
     } else if (hit('data-ro-delete')) {
       if (!await uiConfirm('Xoá kế hoạch này cùng các cửa sổ bảo trì chưa bắt đầu của nó?', { okLabel: 'Xoá', danger: true })) return;
       try { await api.rollout.deletePlan(id); } catch (err) { uiAlert(err.message); return; }
       roState.sel = '';
       if (!uiSheetMode()) uiSetHashParams({ id: '' });      // a phone sheet closes in roRender (keep → history.back)
-      roReload('pick');
+      await roReload('pick');
+      uiToast('Đã xoá kế hoạch.');
     }
   });
 }

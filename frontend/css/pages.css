@@ -245,7 +245,6 @@
 .lic-chip:hover{border-color:var(--border-strong);color:var(--text-primary);}
 .lic-chip.on{border-color:var(--brand);background:var(--selected-bg);color:var(--text-primary);font-weight:var(--fw-semibold);}
 .lic-chip .lic-chip-sub{font-size:var(--fs-caption);color:var(--text-secondary);font-weight:var(--fw-regular);}
-.lic-chip.disabled{opacity:.5;cursor:not-allowed;}
 .lic-scope-note{font-size:var(--fs-caption);line-height:var(--lh-caption);color:var(--text-secondary);flex-basis:100%;margin-top:var(--space-1);}
 .lic-scope-note.partial{color:var(--status-warn);}
 

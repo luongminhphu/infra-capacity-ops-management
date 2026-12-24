@@ -121,3 +121,50 @@ def test_series_id_added_to_old_table(app_):  # noqa: F811
         c.execute(text("ALTER TABLE maint_window DROP COLUMN series_id"))
     database.ensure_schema()
     assert "series_id" in {col["name"] for col in inspect(database.engine).get_columns("maint_window")}
+
+
+def test_update_single_window(admin, app_, clean):  # noqa: F811
+    from app.rollout.models import RolloutItem, RolloutPlan
+    wid = admin.post("/api/maintenance", json=_body(repeat=None, scope="all")).json()["id"]
+    body = _body(days=3, repeat=None, title="Đổi giờ")
+    assert _login(app_, "viewer1").put(f"/api/maintenance/{wid}", json=body).status_code == 403
+    assert admin.put(f"/api/maintenance/{wid}", json={**body, "title": " "}).status_code == 422          # same checks as create
+    assert admin.put(f"/api/maintenance/{wid}", json={**body, "endsAt": body["startsAt"]}).status_code == 422
+    assert admin.put("/api/maintenance/999999", json=body).status_code == 404
+    assert admin.put(f"/api/maintenance/{wid}", json=body).json() == {"id": wid}
+    row = admin.get("/api/maintenance").json()["items"][0]
+    assert (row["title"], row["startsAt"][:19], row["rollout"]) == ("Đổi giờ", body["startsAt"][:19], False) and _count() == 1
+    with SessionLocal() as d:
+        assert d.query(AuditLog).filter(AuditLog.action == "maintenance.update").count() == 1
+        plan = RolloutPlan(title="p", scope="esxi", params="{}", status="active", created_by="admin")
+        d.add(plan)
+        d.flush()
+        d.add(RolloutItem(plan_id=plan.id, vcenter_key="vc", host="h", cluster="c", wave=1, starts_at=dt.datetime.utcnow(),
+                          ends_at=dt.datetime.utcnow(), target="{}", reasons="[]", maint_window_id=wid))
+        d.commit()
+    assert admin.put(f"/api/maintenance/{wid}", json=body).status_code == 422                            # rollout window
+    assert admin.get("/api/maintenance").json()["items"][0]["rollout"] is True
+    with SessionLocal() as d:
+        d.query(RolloutItem).filter(RolloutItem.maint_window_id == wid).delete()
+        d.query(RolloutPlan).filter(RolloutPlan.title == "p").delete()
+        d.commit()
+    series = admin.post("/api/maintenance", json=_body()).json()["id"]
+    assert admin.put(f"/api/maintenance/{series}", json=body).status_code == 422                         # series
+
+
+def test_window_targets_by_name_and_ip(admin, app_, clean):  # noqa: F811
+    from app.cmdb.models import Ci, CiKey
+    with SessionLocal() as d:
+        c = Ci(type="vm", source_kind="vcenter", source_key="t-mw-vm", name="t-mw-vm", attrs='{"vcenterKey": "vc"}')
+        d.add(c)
+        d.flush()
+        d.add(CiKey(ci_id=c.id, kind="ip", value_norm="10.99.88.77"))
+        d.commit()
+        cid = c.id
+    for q in ("t-mw", "10.99.88"):
+        hit = admin.get("/api/maintenance/targets", params={"q": q}).json()["items"]
+        assert [(h["id"], h["type"], h["vcenterKey"]) for h in hit] == [(cid, "vm", "vc")] and "ip" in hit[0]
+    with SessionLocal() as d:
+        d.query(CiKey).filter(CiKey.ci_id == cid).delete()
+        d.query(Ci).filter(Ci.id == cid).delete()
+        d.commit()
