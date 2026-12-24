@@ -778,11 +778,14 @@ def p01(c, p):
     return out
 
 
+SOPHOS_HEALTH = {"good": "tốt", "suspicious": "đáng ngờ", "bad": "xấu", "unknown": "chưa rõ"}
+
+
 @rule("P02", "Agent Sophos không khoẻ", "bad", ("endpoint",), group="endpoint")
 def p02(c, p):
     return [Finding("P02", "ci", e.endpoint_id, "bad" if e.health == "bad" else "warn",
                     f"{e.hostname or e.endpoint_id}: Sophos báo sức khoẻ {'xấu' if e.health == 'bad' else 'đáng ngờ'}"
-                    f" (dịch vụ {e.health_services or '—'}, mối đe doạ {e.health_threats or '—'})",
+                    f" (dịch vụ: {SOPHOS_HEALTH.get(e.health_services, '—')}, mối đe doạ: {SOPHOS_HEALTH.get(e.health_threats, '—')})",
                     [ev("Sophos", "health", e.health), ev("Sophos", "threats", e.health_threats)], c.endpoint_ci.get(e.endpoint_id))
             for e in c.endpoints if e.health in ("bad", "suspicious")]
 
