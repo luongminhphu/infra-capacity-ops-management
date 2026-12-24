@@ -143,7 +143,7 @@ function ctnRender(mount, deep, keep) {
       extra: `${views}${uiMoreMenu([{ label: 'Danh sách đang lọc (Excel)', attr: `data-ct-xlsx${items.length ? '' : ' disabled'}` }, { label: 'Kế hoạch tối ưu (PDF)', attr: 'data-ct-plan="Pdf"' },
         { label: 'Kế hoạch tối ưu (Excel)', attr: 'data-ct-plan="Xlsx"' }], 'Xuất danh sách và kế hoạch', { text: 'Xuất báo cáo', icon: 'download' })}` })
       + `<p class="muted-sub">CPU ready ≥ ${uiNumber(t.ready[0])}\u00a0% theo dõi, ≥ ${uiNumber(t.ready[1])}\u00a0% cảnh báo${uiInfo(CTN_TIPS['CPU ready'], 'CPU ready')}; độ trễ disk ≥ ${uiNumber(t.latency[0])} / ${uiNumber(t.latency[1])} ms.</p>`
-      + (vc ? `<p class="muted-sub">Đang lọc theo vCenter <b>${esc(vc)}</b>. <button class="link-btn" type="button" data-ct-allvc>Xem mọi vCenter</button></p>` : scopeImportNote())
+      + (vc ? '' : scopeImportNote())
       + (d.others.length ? `<p class="muted-sub">Còn ${uiNumber(d.others.length)} VM có việc cần làm nhưng không có số đo nghẽn (đang tắt hoặc chưa đo): xem bản Kế hoạch hoặc <a href="#/owners/reclaim">Dọn rác hệ thống</a>.</p>` : ''),
     split: shown ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Host và VM nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctnList" role="listbox" tabindex="0" aria-label="Host và VM">${shown}</ul>
         <p class="hm-hint"><span>${uiNumber(hosts.length)} host · ${uiNumber(Math.min(vms.length, items.length))} VM${items.length > 200 ? ` · hiện 200 / ${uiNumber(items.length)} dòng, lọc thêm để xem phần còn lại` : ''}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
@@ -323,7 +323,6 @@ function ctnBind(mount) {
     if (xl) { ctnExport(xl); return; }
     const pl = e.target.closest('[data-ct-plan]');
     if (pl) { api.contention[`plan${pl.dataset.ctPlan}`].download({}, `ICO_Ke_hoach_toi_uu_VM.${pl.dataset.ctPlan.toLowerCase()}`); return; }
-    if (e.target.closest('[data-ct-allvc]')) { const sel = $('#vcenterSelect'); sel.value = 'all'; sel.dispatchEvent(new Event('change', { bubbles: true })); return; }
     const view = e.target.closest('[data-ct-view]');
     if (view) { ctnState.view = view.dataset.ctView; ctnRender(mount); mount.querySelector(`[data-ct-view="${ctnState.view}"]`).focus(); return; }
     if (e.target.closest('[data-ct-clear]')) { Object.assign(ctnState, { q: '', view: 'all' }); ctnRender(mount); return; }
