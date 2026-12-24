@@ -105,7 +105,8 @@ async function licLoad(force = false) {
   const sc = licScope();
   const key = `${sc.vcenter}|${sc.clusters.join(',')}`;
   renderLicScopeBar();
-  if (!force && st.inv && st.lastScopeKey === key) return;
+  st.loadingKey = key;      // the newest scope asked for: an older answer that arrives later is dropped
+  if (!force && st.inv && st.lastScopeKey === key) { st.loading = false; licSetStatus(''); return; }
   st.loading = true;
   licSetStatus('Đang tải kiểm kê và tính toán license…');
   try {
@@ -116,13 +117,14 @@ async function licLoad(force = false) {
       licOn ? api.licensing.listRules() : [], licOn ? api.licensing.listEntitlements() : { items: [] }, licOn ? api.licensing.listSnapshots() : [],
       licOn ? api.licensing.vsphereLicenses({query: sc.vcenter && sc.vcenter !== 'all' ? {vcenter: sc.vcenter} : {}}).catch(() => null) : null,
     ]);
+    if (st.loadingKey !== key) return;
     st.inv = inv; st.assess = assess; st.vsphere = vsphere; st.rules = rules; st.ents = ents.items; st.entMeta = ents; st.snaps = snaps;
     st.lastScopeKey = key; st.viewingSnapshot = null;
     licSetStatus('');
   } catch (e) {
-    licSetStatus(`Không tải được dữ liệu license: ${e.message}`, true);
+    if (st.loadingKey === key) licSetStatus(`Không tải được dữ liệu license: ${e.message}`, true);
   } finally {
-    st.loading = false;
+    if (st.loadingKey === key) st.loading = false;
   }
 }
 

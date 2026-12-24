@@ -163,7 +163,7 @@ def test_entitlements_of_new_products(env):
     ss = _line(res, "sophos_server")
     assert (ss["entitled"], ss["shortfall"], ss["shortfallMax"], ss["status"]) == (6, 0, 0, "ok")
     assert (_line(res, "win_client")["entitled"], _line(res, "win_client")["shortfall"]) == (0, 1)
-    assert _line(res, "sophos_computer")["status"] == "no_entitlement"
+    assert _line(res, "sophos_computer")["status"] == "no_entitlement" and _line(res, "sophos_computer")["shortfall"] is None
 
 
 def test_license_off_hides_entitlement_side(env):

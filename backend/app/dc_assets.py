@@ -1205,12 +1205,17 @@ def match_kind(text: str, category: str, kind_list: List[Dict[str, Any]]) -> Opt
     return hits[0]["code"] if len(hits) == 1 else None
 
 
+_NOT_A_BOX = {"pdu", "ups", "kvm", "odf"}
+
+
 def suggest_kind(a: Any, kind_list: List[Dict[str, Any]]) -> Optional[str]:
     """Kind for a device without one: business function, then model, then ID by keyword; else the group (server / storage)."""
     for text in (a.business_function, a.model, a.device_id):
         k = match_kind(text or "", a.category, kind_list)
         if k:
             return k
+    if _NOT_A_BOX & set(norm_text(f"{a.device_id or ''} {a.model or ''}").split()):
+        return None      # filed under "server" but no server: the group says nothing
     fallback = {"server": "SR", "storage": "ST"}.get(a.category)
     return fallback if fallback and any(k["code"] == fallback for k in kind_list) else None
 
@@ -1238,8 +1243,7 @@ def draw_kinds(db: Session) -> Callable[[DcAsset], str]:
 
 
 def kind_evidence(a: Any, kind_list: List[Dict[str, Any]]) -> Tuple[str, bool]:
-    """(text, weak): where `suggest_kind`'s answer for `a` comes from. Weak = the device name only, only the group of the
-    device (no keyword at all), or two fields pointing to different kinds."""
+    """(text, weak): where `suggest_kind`'s answer for `a` comes from. Weak = the device name only, or two fields pointing to different kinds."""
     names = {k["code"]: k for k in kind_list}
     hits = []
     for label, text in (("chức năng", a.business_function), ("model", a.model), ("tên máy", a.device_id)):
@@ -1249,7 +1253,7 @@ def kind_evidence(a: Any, kind_list: List[Dict[str, Any]]) -> Tuple[str, bool]:
             word = next(p.strip() for p in (names[code].get("_phrases") or _phrases(names[code])) if p in padded)
             hits.append((label, code, word))
     if not hits:
-        return "Theo nhóm thiết bị, không khớp từ khoá", True
+        return "Theo nhóm thiết bị, không khớp từ khoá", False
     label, code, word = hits[0]
     other = next((h for h in hits[1:] if h[1] != code), None)
     tail = f"; {other[0]} lại gợi ý {names[other[1]]['name']}" if other else ""

@@ -100,6 +100,7 @@ def test_kpi_has_bad_count_and_top_rule_for_the_verdict(seeded, admin):
     k = admin.get("/api/correlation/devices").json()["kpi"]
     assert (k["findingsOpen"], k["findingsBad"], k["findingsWarn"], k["findingsCrit"], k["ipConflicts"]) == (2, 2, 0, 0, 1)
     assert k["topRule"] == {"rule": "I01", "label": k["topRule"]["label"], "count": 1}      # tie → lowest rule code
+    assert (k["worst"]["code"], k["worst"]["level"]) == ("I01-AAAAA", "bad")      # the finding the page verdict names
 
 
 def test_top_rule_ignores_info_while_levelled_rows_exist():

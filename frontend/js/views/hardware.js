@@ -94,7 +94,8 @@ function hwVerdict(s, items) {
   const say = (text) => uiVerdict(lv, meta, text, [], 'Kết luận máy chủ');
   if (lv === 'ok') return say(`${fmtInt(s.servers)} máy chủ đều AN TOÀN.`);
   const hit = items.find(i => i.level !== 'ok'), issues = s.byLevel.crit + s.byLevel.bad + s.byLevel.warn;
-  if (hit) return say(`${hit.name}: ${hit.reasons.find(r => !r.startsWith('Trạng thái OME')) || hit.reasons[0] || (UI_LEVELS[hit.level] || UI_LEVELS.info)[1]}.${issues > 1 ? ` Còn ${fmtInt(issues - 1)} máy khác cần xử lý phần cứng.` : ''}`);
+  const why = hit && (hit.reasons.find(r => !r.startsWith('Trạng thái OME')) || hit.reasons[0] || (UI_LEVELS[hit.level] || UI_LEVELS.info)[1]).replace(/[.\s]+$/, '');
+  if (hit) return say(`${hit.name}: ${why}.${issues > 1 ? ` Còn ${fmtInt(issues - 1)} máy khác cần xử lý phần cứng.` : ''}`);
   const old = items.filter(i => i.warranty && i.warranty.daysLeft < 0).sort((a, b) => a.warranty.daysLeft - b.warranty.daysLeft);
   if (!old.length) return say('Có máy chủ cần theo dõi.');
   return say(`Phần cứng không lỗi, nhưng ${old[0].name} đã hết bảo hành Dell ${fmtInt(-old[0].warranty.daysLeft)} ngày.${old.length > 1 ? ` Còn ${fmtInt(old.length - 1)} máy khác cũng đã hết.` : ''}`);

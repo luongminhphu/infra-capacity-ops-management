@@ -96,10 +96,11 @@ function xcSelect(code, open, focus) {
 
 /* Wire the Bỏ qua… / Đã xử lý / Mở lại buttons of a mounted list; onDone re-renders. */
 function xcBindActions(root, onDone) {
+  const nav = activeNavId;      // “Mở lại” pressed after leaving the page redraws nothing
   const send = async (code, action, reason, written) => {
     await api.correlation.decide(code, { body: { action, reason } });
     if (written) written();      // the dialog goes before the page redraws: an open form would count as unsaved
-    if (onDone) await onDone();
+    if (onDone && activeNavId === nav) await onDone();
   };
   const done = (code, text) => uiToast(`${text} ${code}.`, { undoLabel: 'Mở lại', undo: () => send(code, 'reopen', null) });
   root.querySelectorAll('[data-xc]').forEach(b => {
