@@ -16,6 +16,8 @@ WARN_PCT, HIGH_PCT = 80, 100
 BLOCKING = ("health", "alarm", "hardware", "storage", "datastore", "flex", "backup")
 BACKUP_LABEL = {"ok": "Trong RPO", "late": "Quá RPO", "none": "Chưa có bản", "ambiguous": "Không xác định"}
 TYPE_TEXT = {"host": "Host", "cluster": "Cluster", "datastore": "Datastore"}
+# worst first: the page headline is the first reason, the PDF / Excel list them in the same order
+REASON_ORDER = {"crit": 0, "bad": 1, "warn": 2, "unknown": 3, "info": 4, "ok": 5}
 VERDICTS = {"stop": "Không nên làm", "review": "Cần xem lại", "ready": "Sẵn sàng"}
 
 

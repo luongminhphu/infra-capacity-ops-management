@@ -52,7 +52,7 @@ def mark_item(item_id: int, data: Dict[str, Any] = Body(...), user: User = Depen
 
 
 @router.post("/{plan_id}/waves/{wave}/maintenance", summary="Mở cửa sổ bảo trì cho các host của một đợt")
-def open_wave_windows(plan_id: int, wave: int, user: User = Depends(require_admin), db: Session = Depends(get_db)) -> Dict[str, int]:
+def open_wave_windows(plan_id: int, wave: int, user: User = Depends(require_admin), db: Session = Depends(get_db)) -> Dict[str, Any]:
     return service.open_windows(db, user, plan_id, wave)
 
 

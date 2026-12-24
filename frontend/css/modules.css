@@ -2322,3 +2322,19 @@ button.sim-log-item .wi-time{display:block;}
 }
 .exec-over .entity-link{display:inline-block;min-height:24px;}
 @media (max-width:639px){body:has(.hm-split.hm-open) .hm-toast{top:calc(env(safe-area-inset-top) + 64px);bottom:auto;}}      /* the open sheet's action bar owns the bottom */
+
+/* UI9-R2 P4 */
+/* the rows scroll inside the card (they were clipped by it), so the bulk bar above them stays in view */
+#incRows{display:flex;flex-direction:column;flex:1;min-height:0;}
+@media (max-width:1023px){
+  #incBulk:has(button){position:fixed;inset-inline:0;bottom:0;z-index:20;background:var(--bg-elevated);border-top:1px solid var(--border);}
+  #incRows:has(#incBulk button){padding-bottom:120px;}
+}
+@media (max-width:639px){#incBulk:has(button){bottom:var(--tabbar-total);}}
+@media (max-width:1023px){#rolloutMount .hm-split.cp-split{min-height:0;}}      /* no empty box under a short list */
+.ro-conflict{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-bottom:var(--space-3);}
+.ro-conflict p{margin:0;}
+.ro-conflict details{flex-basis:100%;overflow-wrap:anywhere;}
+#incDetail .ui-more-list{left:auto;right:0;}      /* opens inward: the card clips what goes past its edge */
+@media (max-width:640px){#rolloutMount .ro-grid tbody th{min-width:128px;}}      /* cluster names stay whole */
+#mwTable td:first-child{white-space:normal;min-width:12rem;}      /* a long name wraps instead of pushing the buttons out */

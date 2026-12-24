@@ -51,9 +51,13 @@ async function renderIncidentsView() {
   try {
     const p = new URLSearchParams(Object.keys(INC_DEFAULT).map(k => [k, k === 'status' && incState[k] === 'assigned' ? 'open' : incState[k]]).filter(([, v]) => v));
     const fresh = incState.tl30 && Date.now() - incState.tl30.at < 6e4;     // changing a filter does not reload the 30-day timeline
-    const [list, stats, tl30] = await Promise.all([api.incidents.incidents({ query: p }), incState.stats || api.incidents.incidentStats({ query: { months: 6 } }),
+    // the headline speaks for every open incident: a filter must never turn it into AN TOÀN
+    const filtered = Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]);
+    const [list, openList, stats, tl30] = await Promise.all([api.incidents.incidents({ query: p }),
+      filtered ? api.incidents.incidents({ query: { status: 'active' } }) : null, incState.stats || api.incidents.incidentStats({ query: { months: 6 } }),
       fresh ? incState.tl30 : Promise.all([api.incidents.incidents({ query: { days: 30 } }), api.changes.changeLog({ query: { days: 30 } })])
         .then(([inc, chg]) => ({ at: Date.now(), inc, chg })).catch(() => null)]);   // the timeline is optional
+    const open = openList || { items: list.items, truncated: list.truncated };
     incState.stats = stats;
     incState.tl30 = tl30;
     if (incState.status === 'open' || incState.status === 'assigned') list.items = list.items.filter(i => incWaiting(i) === (incState.status === 'assigned'));
@@ -65,8 +69,8 @@ async function renderIncidentsView() {
     if (!id && !ordered.some(i => String(i.id) === String(incState.sel))) incState.sel = ordered.length ? String(ordered[0].id) : '';
     const panel = incTimelinePanelHtml(tl30);
     // emptied by the filters: how many there are without them ("0 / N")
-    const total = !ordered.length && Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]) ? stats.open : 0;
-    mount.innerHTML = incListHtml(list, ordered, stats, total) + panel.html;
+    const total = !ordered.length && (filtered || incState.q.trim()) ? stats.open : 0;
+    mount.innerHTML = incListHtml(list, open, ordered, stats, total) + panel.html;
     const tl = mount.querySelector('#incTimeline');
     if (tl) uiTimelineDraw(tl, ['Sự cố', 'Thay đổi'], panel.pts, { bucket: 864e5 });
     refreshIcons();
@@ -142,12 +146,14 @@ function incDrawList() {
   const ordered = incState.all.filter(incMatches);
   incState.list.ordered = ordered;
   incState.picked = new Set(incOpen(ordered).filter(x => incState.picked.has(x)));
-  $('#incRows').innerHTML = incRowsBox(ordered, 0, true);
+  $('#incRows').innerHTML = incRowsBox(ordered, ordered.length ? 0 : incState.all.length, true);
+  if (!ordered.length) $('#incDetail').innerHTML = uiEmpty('Không có sự cố khớp từ khoá.');      // no live buttons for a row that is not listed
+  else if (!ordered.some(i => String(i.id) === incState.sel) || !$('#incDetail [data-inc-act]')) { if (!uiSheetMode()) incSelect(ordered[0].id, false); }
   $('#incCount').textContent = incCountText(ordered);
   uiSetHashParams({ q: incState.q.trim() });
 }
 
-function incListHtml(list, ordered, stats, total) {
+function incListHtml(list, openList, ordered, stats, total) {
   const sel = (key, label, opts) => `<label class="field"><span>${esc(label)}</span><select data-inc-filter="${key}">${opts.map(([v, t]) => uiOption(v, t, incState[key])).join('')}</select></label>`;
   const view = (v, t) => `<button class="hm-view" type="button" data-inc-set="status" data-v="${esc(v)}" aria-pressed="${incState.status === v}">${esc(t)}</button>`;
   const chip = (key, v, t) => `<button class="hm-chip${incState[key] === v ? ' active' : ''}" type="button" data-inc-set="${key}" data-v="${esc(v)}" aria-pressed="${incState[key] === v}">${
@@ -172,10 +178,10 @@ function incListHtml(list, ordered, stats, total) {
       <td class="num">${esc(incDuration(m.mttaMin))}</td><td class="num">${esc(incDuration(m.mttrMin))}</td></tr>`).join('');
   const ranked = stats.topCis.some(t => t.incidents > 1);
   const top = !ranked ? '' : stats.topCis.map(t => `<li>${incCi(t.ci)} <span class="muted-sub sr-inline">${uiNumber(t.incidents)} sự cố</span></li>`).join('');
-  const open = list.items.filter(i => i.status !== 'resolved'), waiting = open.filter(incWaiting).length;
-  const worstLv = uiWorst('ok', ...open.map(i => i.level));
-  const verdict = uiVerdict(worstLv, Object.keys(INC_DEFAULT).some(k => incState[k] !== INC_DEFAULT[k]) ? 'Theo bộ lọc đang chọn' : 'Sự cố chưa đóng', open.length
-    ? `${fmtInt(open.length)} sự cố chưa đóng, ${fmtInt(open.filter(i => i.level === worstLv).length)} ở mức ${uiLevelWord(worstLv)}; ${fmtInt(open.filter(i => i.status === 'open' && !i.assignee).length)} chưa ai nhận${waiting ? `, ${fmtInt(waiting)} đã giao, chờ nhận` : ''}.`
+  const open = openList.items.filter(i => i.status !== 'resolved'), waiting = open.filter(incWaiting).length;
+  const worstLv = uiWorst('ok', ...open.map(i => i.level)), top1 = open.find(i => i.level === worstLv);      // newest of the worst level
+  const verdict = uiVerdict(worstLv, `Mọi sự cố chưa đóng${openList.truncated ? ' (500 mới nhất)' : ''}`, open.length
+    ? `${fmtInt(open.filter(i => i.level === worstLv).length)} sự cố ${uiLevelWord(worstLv)} chưa đóng, mới nhất: ${homeCleanTitle(top1.title)}; tổng ${fmtInt(open.length)}, ${fmtInt(open.filter(i => i.status === 'open' && !i.assignee).length)} chưa ai nhận${waiting ? `, ${fmtInt(waiting)} đã giao, chờ nhận` : ''}.`
     : 'Không có sự cố nào đang mở.', incVerdictPoints(stats, ranked), 'Kết luận sự cố');
   return `${verdict}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Danh sách sự cố</div>
       <p class="panel-sub inc-sub">Sự cố mở khi một đối tượng chuyển sang THEO DÕI trở lên và tự đóng khi mọi sự kiện của nó hết.</p>
@@ -255,7 +261,7 @@ function incTimelinePanelHtml(d) {
   const day = tl.bucketMinutes * 6e4;
   const counts = tl.points.map(p => ({ t: Date.parse(p.t), lane: 1, level: '', n: p.n,
     tip: `Thay đổi: ${fmtInt(p.n)} · ${uiDateTime(p.t, day === 864e5 ? 'date' : 'short')} ${uiTimelineLabel(day)}` }));
-  const html = `<details class="panel" id="incTimeline"><summary class="panel-title">Timeline 30 ngày</summary>
+  const html = `<details class="panel" id="incTimeline"><summary class="panel-title">Dòng thời gian 30 ngày</summary>
     <p class="panel-sub">Sự cố và thay đổi toàn hệ thống.</p>
     ${uiTimelineHtml({ table: uiTimelineTable([...incPts, ...cg].sort((a, b) => b.t - a.t)),
       note: chg.truncated ? 'Bảng chỉ có 1.000 thay đổi mới nhất; đồ thị đếm đủ.' : '',
@@ -573,12 +579,17 @@ function incBind(mount) {
     if (row && !e.target.closest('a')) incSelect(row.dataset.inc, false, true);
   });
   mount.addEventListener('keydown', (e) => {
-    if (!e.target.closest('#incList') || (/^[ en]$/i.test(e.key) && e.target.matches('[data-inc-pick]'))) return;      // on a tick box Space ticks; E / N would act on another row
+    const inList = e.target.closest('#incList'), inDetail = !inList && e.target.closest('#incDetail') && !e.target.closest('input, select, textarea, [role="menu"]');
+    if (!(inList || inDetail) || (/^[ en]$/i.test(e.key) && e.target.matches('[data-inc-pick]'))) return;      // on a tick box Space ticks; E / N would act on another row
     // E closes, N picks up the selected incident: the same keys and order as the inbox (E = xong)
     const act = !e.ctrlKey && !e.metaKey && !e.altKey && { e: 'resolve', n: 'ack' }[e.key.toLowerCase()];
     const btn = act && $(`#incDetail [data-inc-act="${act}"]`);
     if (btn) { e.preventDefault(); btn.click(); return; }
-    uiListKeys(e, 'inc', incState.sel, incSelect, () => uiFocusDetail('#incDetail'));
+    if (inList) { uiListKeys(e, 'inc', incState.sel, incSelect, () => uiFocusDetail('#incDetail')); return; }
+    const step = !e.ctrlKey && !e.metaKey && !e.altKey && { j: 1, k: -1 }[e.key.toLowerCase()];      // J / K go on from the detail pane too
+    const rows = step ? [...$('#incList').querySelectorAll('[data-inc]')] : [];
+    const next = rows[rows.findIndex(r => r.dataset.inc === String(incState.sel)) + step];
+    if (next) { e.preventDefault(); incSelect(next.dataset.inc, true); }
   });
 }
 
@@ -667,9 +678,9 @@ function chgSummary(items, truncated) {
   const bad = items.filter(c => c.followedByIncident === true).length;
   const kind = top(c => c.kindLabel), user = top(c => c.user), obj = top(c => c.object || c.ci?.name);
   const ip = obj && items.find(c => (c.object || c.ci?.name) === obj[0] && c.ip)?.ip;      // a VM keeps its IP beside the name
-  const most = [kind && `${kind[0]} (${uiNumber(kind[1])})`, user && `người ${user[0]} (${uiNumber(user[1])})`,
-    obj && obj[1] > 1 && `đối tượng ${obj[0]}${ip ? ` (${ip})` : ''} ${uiNumber(obj[1])} lần`].filter(Boolean);
-  return { bad, text: `${uiNumber(items.length)} thay đổi${truncated ? ' mới nhất' : ''}${bad ? `, ${uiNumber(bad)} có sự cố trong 24 giờ sau` : ''}${most.length ? `; nhiều nhất: ${most.join(', ')}` : ''}.` };
+  const points = [user && `Người thao tác nhiều nhất: ${user[0]} (${uiNumber(user[1])})`,
+    obj && obj[1] > 1 && `Đối tượng đổi nhiều nhất: ${obj[0]}${ip ? ` (${ip})` : ''}, ${uiNumber(obj[1])} lần`].filter(Boolean);
+  return { bad, points, text: `${uiNumber(items.length)} thay đổi${truncated ? ' mới nhất' : ''}${bad ? `, ${uiNumber(bad)} có sự cố trong 24 giờ sau` : ''}${kind ? `; nhiều nhất: ${kind[0]} (${uiNumber(kind[1])})` : ''}.` };
 }
 
 /* One list row: kind + object, time, then vCenter · IP (VMs, rule 9) · who · what. ◆ = an incident followed within 24 hours. */
@@ -704,7 +715,7 @@ async function renderChangesView() {
     const sum = chgSummary(d.items, d.truncated);
     // phones: the filters fold away unless one is set
     const unfold = !matchMedia('(max-width:640px)').matches || wasOpen || !!(chgState.kind || chgState.user || chgState.q || chgState.days !== '7');
-    mount.innerHTML = `${uiVerdict(sum.bad ? 'warn' : 'info', incDaysText(chgState.days) || '', sum.text, [], 'Kết luận nhật ký thay đổi')}
+    mount.innerHTML = `${uiVerdict(sum.bad ? 'warn' : 'info', incDaysText(chgState.days) || '', sum.text, sum.points, 'Kết luận nhật ký thay đổi')}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhật ký thay đổi</div>
       <p class="panel-sub">Đọc từ event vCenter (chỉ đọc). Người thực hiện là tài khoản vCenter; DRS / HA ghi là hệ thống. Bấm một dòng để xem sự cố đi kèm và thay đổi lân cận.</p>
       <details class="chg-filters"${unfold ? ' open' : ''}><summary>Lọc thay đổi</summary><div class="form-grid-aligned">
