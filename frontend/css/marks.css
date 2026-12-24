@@ -334,3 +334,5 @@ details:not(.finding-filter-dropdown,.ms)[open]>summary::after{transform:rotate(
 
 /* A stacked table inside "Xem bảng" grows with its cards. */
 @media (max-width:599px){.chart-table .table-scroll:has(.table-stack){max-height:none;}}
+/* A region that takes the focus only because its control was redrawn: no ring around half a page. */
+.ui-focus-region:focus{outline:none;}

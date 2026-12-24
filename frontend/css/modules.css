@@ -2041,7 +2041,7 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 /* Guide: the tabs of a menu entry under its heading; the page the reader came from is marked */
 .guide .guide-tabs{list-style:none;padding-left:var(--space-3);border-left:1px solid var(--border);}
 .guide .guide-tabs [aria-current]{font-weight:var(--fw-semibold);}
-@media (max-width:639px){.hm-pick{width:24px;height:24px;margin:0;}.hm-row.has-pick{grid-template-columns:20px 28px minmax(0,1fr) auto;}}
+@media (max-width:639px){input[type="checkbox"].hm-pick{width:24px;height:24px;margin:0;}.hm-row.has-pick{grid-template-columns:24px 28px minmax(0,1fr) auto;}}
 @media (min-width:1024px){#homeMount .hm-split.hm-empty{grid-template-columns:minmax(0,1fr);}}
 
 /* Entity cards: the back arrow. VM card: one page — name, Cần xử lý, Thông tin, Các phần khác; one row per area. */
