@@ -1183,6 +1183,17 @@ new MutationObserver(() => {
   };
   setTimeout(place, 60);                             // after the page's own focus handling
 }).observe(document.documentElement, { childList: true, subtree: true });
+/* A button that locks itself while its question is open cannot take the focus back when the dialog closes: give it back once it is enabled again. */
+let uiOpener = null;
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('button'); if (b && !b.closest('#uiConfirm')) uiOpener = b; }, true);
+document.addEventListener('close', () => {
+  const b = uiOpener, until = Date.now() + 8000;
+  const back = () => {
+    if (!b || b !== uiOpener || !b.isConnected || document.activeElement !== document.body || document.querySelector('dialog[open]')) return;
+    if (!b.disabled) b.focus({ preventScroll: true }); else if (Date.now() < until) setTimeout(back, 120);
+  };
+  setTimeout(back, 60);
+}, true);
 /* After a dialog's opener was redrawn the focus is on <body>: give it to the new opener, else the page title. */
 function uiReturnFocus(sel) {
   const at = document.activeElement;
