@@ -85,8 +85,6 @@ function renderExecutiveTrendChart(trendData) {
   const cpuUsedPct = trend.map(t => t.totalLogicalCores ? (t.usedVcpu / t.totalLogicalCores) * 100 : null);
   const ramUsedPct = trend.map(t => t.totalRamGB ? (t.usedRamGB / t.totalRamGB) * 100 : null);
 
-  const more = $('#execMore');      // nothing to read yet on day one: the section stays folded, the page ends at the decisions
-  if (more && !more.dataset.seen && labels.length > 1) { more.dataset.seen = '1'; more.open = true; }
   toggleChartEmptyState('chartExecTrend', labels.length > 1, `Cần ít nhất 2 ngày dữ liệu để vẽ xu hướng; hiện có ${labels.length}. Dữ liệu tích luỹ sau mỗi lần đồng bộ vCenter hoặc import.`);
   if (labels.length > 1) {
     appState.charts.execTrend = uiChart($('#chartExecTrend'), {
@@ -189,7 +187,7 @@ function execWorstItems(sv) {
 function execHeadline(items, lv, cap, decisions, lost) {
   const d = decisions.length ? decisions[0].decision.replace(/[.\s]+$/, '') : '';
   const lead = d ? `Cần duyệt: ${d.charAt(0).toLowerCase()}${d.slice(1)}${decisions.length > 1 ? ` và ${uiNumber(decisions.length - 1)} đề xuất khác` : ''}`
-    : lost ? `${uiNumber(lost)} cụm không chịu được mất 1 host` : '';
+    : lost ? `${uiNumber(lost)} cluster không chịu được mất 1 host` : '';
   const worst = items.length ? `${uiNumber(items.length)} mục ${uiLevelWord(lv)}, nặng nhất ${items[0].name}`
     : lead ? '' : cap === 'na' ? 'Chưa đủ dữ liệu capacity' : `Capacity ${uiLevelWord(cap)}`;
   const text = [lead, worst].filter(Boolean).join('; ');
@@ -310,6 +308,8 @@ async function renderExecutiveView() {
     error = err.message || String(err);
   }
   renderExecutiveTrendChart(d && d.trend);
+  // the trend and forecast ignore both filters; the KPIs above do not
+  $('#execPhysicalScope').textContent = historyVcenterParam() !== 'all' || (d && d.ownerScope) ? ' Biểu đồ và dự báo tính trên toàn bộ vCenter, không theo bộ lọc đang chọn.' : '';
   renderExecutiveByVcenterChart(d && d.byVcenter);
   renderExecutiveBrief(d ? d.brief : { available: false, message: `Không tải được nhận định: ${error}` });
   await renderHistoryPanel('execHistoryMount', { showVmChanges: false },

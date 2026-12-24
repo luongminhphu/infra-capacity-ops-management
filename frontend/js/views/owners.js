@@ -269,10 +269,11 @@ async function osAssignDialog(ciIds, label, onDone, opts = {}) {
   const names = opts.names || [], rest = ciIds.length - Math.min(names.length, 10);
   uiPanelDialog(`Gán hệ thống — ${esc(label)}`, `
     ${names.length ? `<p class="muted-sub">${names.slice(0, 10).map(esc).join(', ')}${rest > 0 ? ` và ${fmtInt(rest)} VM khác` : ''}</p>` : ''}
+    ${opts.current ? `<p>Hiện tại: <b>${esc(opts.current)}</b></p>` : ''}
     <div class="form-grid-aligned dc-form">
-      <label class="field sp-span2"><span>Hệ thống</span><select id="osaSys" required><option value="">Chọn hệ thống</option>${systems.map(s => `<option value="${esc(s.id)}">${esc(`${s.code} — ${s.name}${s.ownerEmail ? ` (${s.ownerEmail})` : ''}`)}</option>`).join('')}</select></label>
+      <label class="field sp-span2"><span>${opts.current ? 'Chuyển sang' : 'Hệ thống'}</span><select id="osaSys" required><option value="">Chọn hệ thống</option>${systems.map(s => `<option value="${esc(s.id)}">${esc(`${s.code} — ${s.name}${s.ownerEmail ? ` (${s.ownerEmail})` : ''}`)}</option>`).join('')}</select></label>
     </div>
-    <label class="infra-check"><input type="checkbox" id="osaMove"${opts.move ? ' checked' : ''}> Chuyển sang hệ thống này nếu VM đã thuộc hệ thống khác</label>`,
+    ${opts.current ? '' : `<label class="infra-check"><input type="checkbox" id="osaMove"${opts.move ? ' checked' : ''}> Chuyển sang hệ thống này nếu VM đã thuộc hệ thống khác</label>`}`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="osaSave">Gán</button>`);
   $('#osaSave').onclick = async () => {
@@ -280,7 +281,7 @@ async function osAssignDialog(ciIds, label, onDone, opts = {}) {
     $('#osaSave').disabled = true;
     const sel = $('#osaSys').cloneNode(true); sel.value = $('#osaSys').value;      // the dialog is gone when the toast is written
     try {
-      const target = sel.value, r = await api.owners.addMembers(target, { body: { ciIds, move: $('#osaMove').checked } });
+      const target = sel.value, r = await api.owners.addMembers(target, { body: { ciIds, move: !!opts.current || $('#osaMove').checked } });
       $('#spDialog').close();
       osState.at = 0;                             // the page's lists are stale (also when assigned from the VM card)
       if (onDone) await onDone();

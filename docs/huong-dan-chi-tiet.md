@@ -140,7 +140,8 @@ báo lỗi ngay dưới ô sau khi rời ô.
 - Mỗi mục mở chi tiết ngay bên phải: **Nên làm gì**, số liệu, nút **Mở trang nguồn** (tới đúng trang, kể cả mở chi tiết
   khoản Opex). Đánh dấu **Xong** hoặc **Ẩn 7 ngày** (*Ẩn khác*: 1 hoặc 30 ngày) theo từng người.
 - **Nhận và giao việc**: *Nhận việc* (phím `N`) giao cho chính mình; chọn nhiều dòng thì *Nhận N việc* hoặc *Giao cho…*. Dòng đứng
-  yên tại chỗ tới khi làm mới hoặc đổi bộ lọc; thông báo có **Hoàn tác** trả lại người xử lý cũ.
+  yên tại chỗ tới khi làm mới hoặc đổi bộ lọc; thông báo có **Hoàn tác** trả lại người xử lý cũ. Tự nhận
+  một việc thì sự cố đang mở của việc đó cũng được nhận (Hoàn tác trả lại cả hai).
 - **Điều hành**: chưa có điểm sức khoẻ thì ghi *Đang tính…*, đọc lỗi thì *Chưa rõ* kèm *Thử lại* (không bao giờ tạm hiện AN TOÀN).
   Đề xuất cần lãnh đạo nằm ngay dưới câu kết luận, sau đó 3 mục nặng nhất; snapshot lẻ xếp sau cluster / dịch vụ.
 - **Thẻ đối tượng**: mọi phần từ THEO DÕI trở lên nằm ở *Cần xử lý*.

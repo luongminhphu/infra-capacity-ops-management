@@ -2423,3 +2423,5 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
   .rc-table.table-stack tr:has(td.rc-pick),.os-unowned.table-stack tr:has(td.dc-pick){position:relative;padding-right:var(--space-8);}
   .rc-table.table-stack td.rc-pick,.os-unowned.table-stack td.dc-pick{position:absolute;right:0;top:var(--space-3);width:auto;padding:0;}
 }
+/* UI9-R3 P1 */
+.hs-table .link-btn{text-align:left;}
