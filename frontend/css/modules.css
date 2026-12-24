@@ -353,7 +353,6 @@
 .home-ai-dec{margin:0 0 0 var(--space-5);padding:0;font-size:var(--fs-body-sm);}
 .ai-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--space-2) var(--space-3);}
 .ai-checks{display:flex;flex-direction:column;gap:var(--space-1);margin:var(--space-3) 0;}
-.ai-checks .finding-filter-item{align-items:flex-start;}
 
 /* ---------- SA5: AI cho dữ liệu nhiều biến số ---------- */
 .ai-out:empty{display:none;}
@@ -955,9 +954,7 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 .xc-ip-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px) auto;gap:12px;align-items:start;margin-bottom:12px;}
 @media (max-width:640px){.xc-ip-form{grid-template-columns:1fr;}}
 .xc-rules{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px;}
-.xc-rule{display:grid;grid-template-columns:76px minmax(0,1fr) auto 200px;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border-subtle);}
-.xc-rule-name .muted-sub{display:block;}
-@media (max-width:640px){.xc-rule{grid-template-columns:76px minmax(0,1fr);}.xc-rule > :nth-child(n+3){grid-column:2;}}
+.xc-rule{display:grid;grid-template-columns:120px minmax(0,1fr) auto 200px;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border-subtle);}
 /* Cửa sổ bảo trì */
 .mw-form{margin-top:var(--space-4);display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;align-items:start;}
 .mw-form .mw-note{grid-column:span 2;}
@@ -1135,7 +1132,6 @@ input[aria-invalid="true"]{border-color:var(--status-crit);box-shadow:0 0 0 1px 
 @media (max-width:599px){.kpi-s .link-btn{min-height:32px;}}
 #itsmPropDlg .data-table td{vertical-align:top;}
 #itsmPropDlg select{max-width:100%;}
-.ret-toolbar{margin:var(--space-3) 0;}
 .ret-table .ret-num{width:5.5rem;text-align:right;}
 .ret-table .ret-unit{color:var(--text-secondary);display:inline-block;min-width:3.2rem;text-align:left;}
 .ret-table td.num[data-ret-will]{white-space:normal;}
@@ -2201,7 +2197,6 @@ button.sim-log-item .wi-time{display:block;}
 .alert-rules .set-group-row th{text-align:left;}
 .alert-rules .set-group-row .set-group-btns{margin-left:var(--space-2);vertical-align:middle;}
 .alert-rules tr[hidden],.alert-rules tbody[hidden],.xc-rule[hidden]{display:none;}
-.xc-rule{grid-template-columns:120px minmax(0,1fr) auto 200px;}
 .xc-rule-on{display:flex;align-items:center;gap:var(--space-2);}
 .xc-param{display:inline-block;}
 .xc-param label{margin-right:var(--space-1);}
