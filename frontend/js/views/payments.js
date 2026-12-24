@@ -35,7 +35,7 @@ function payVerdict(g) {
 
 async function renderPaymentsPage(keepPane, reuse) {
   const mount = $('#spendMount');
-  if (!keepPane) spFilterLoad('payments', payListState, PAY_DEFAULT);
+  if (!keepPane) { payListState.kept = null; spFilterLoad('payments', payListState, PAY_DEFAULT); }
   if (!(reuse && payListState.raw)) {   // a search keystroke re-filters the last load
     try { payListState.raw = await api.spendPayments.allPayments({ query: { status: payListState.status } }); }
     catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
@@ -180,7 +180,7 @@ function payBatchDialog() {
 
 function payBindList() {
   const mount = $('#spendMount');
-  const onSearch = spSearchHandler('#payQ', async (q) => { payListState.q = q; await renderPaymentsPage(true, true); });
+  const onSearch = spSearchHandler('#payQ', async (q) => { payListState.q = q; payListState.kept = null; await renderPaymentsPage(true, true); });
   mount.oninput = (e) => { if (spState.sub === 'payments') onSearch(e); };
   mount.onclick = (e) => {
     if (spState.sub !== 'payments') return;
