@@ -239,9 +239,8 @@
 .pay-doc .muted-sub{margin-top:0;}
 .pay-file{cursor:pointer;}
 .pay-form{border:1px dashed var(--border-strong);border-radius:var(--radius-sm);padding:var(--space-3);margin:var(--space-2) 0;}
-.pay-paid-form{align-items:flex-end;margin:var(--space-2) 0 var(--space-5);}
-.pay-paid-form .field{position:relative;}
-.pay-paid-form .money-hint{position:absolute;top:100%;left:0;white-space:nowrap;}   /* below the box, so the boxes and Lưu stay on one line */
+.pay-paid-form{margin:var(--space-2) 0 var(--space-3);}
+.pay-paid-form .money-hint{white-space:nowrap;}
 .pay-paid-form input{height:var(--control-h-sm);}
 .pay-def-row{grid-template-columns:minmax(0,1fr) auto auto auto;}
 @media (max-width:760px){.pay-row{grid-template-columns:1fr 1fr;}}
@@ -1468,7 +1467,7 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 .sr-hm-box tbody th{position:static;background:none;text-transform:none;letter-spacing:0;cursor:default;font-weight:var(--fw-medium);text-align:left;}
 .sr-hm-box tr.sr-group th{font-weight:var(--fw-semibold);}
 .sr-hm-box thead th{cursor:default;}
-.sr-hm-wide th,.sr-hm-wide td{padding-inline:var(--space-1);letter-spacing:0;}
+.sr-hm-wide th,.sr-hm-wide td{padding-inline:2px;letter-spacing:0;}
 .sr-hm-wide thead th{text-transform:none;}
 /* Year bullets inside the half-width card: figures go under the bar so money never breaks before "đ" */
 .sr-two .sr-year{grid-template-columns:64px minmax(0,1fr);}
@@ -2160,6 +2159,19 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 @media (max-width:639px){.ui-listbar .hm-views{flex:1 1 100%;}}
 .ct-plan{margin:var(--space-2) 0 0;padding-left:var(--space-5);display:grid;gap:var(--space-2);max-width:75ch;}
 
+/* UI9-8: the expiry matrix keeps its Tổng column on screen at 1440 px */
+.tag.tone-crit{color:var(--status-crit);border-color:var(--status-crit);}
+.tag.tone-warn{color:var(--status-warn);border-color:var(--status-warn);}
+.sp-check-list{max-height:220px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius-sm);padding:var(--space-1) var(--space-2);}
+.sp-check-list .finding-filter-item{display:flex;align-items:flex-start;}
+.sp-check-list [hidden]{display:none;}
+.sp-check-list .finding-filter-item input[type=checkbox]{flex:none;width:16px;height:16px;margin:2px 0 0;}
+.sp-check-list .finding-filter-item span{flex:1;}
+@media (max-width:640px){.panel-toolbar .hm-views{flex:1 1 100%;min-width:0;flex-wrap:wrap;}}
+/* UI9-8: the vendor scoring table as cards on phones (.table-stack), inputs stay reachable */
+@media (max-width:599px){.qt-eval.tbl-inputs{min-width:0;table-layout:auto;}.qt-eval colgroup{display:none;}.qt-eval tfoot,.qt-eval .qt-sec td{display:block;}.qt-eval.table-stack td.in{align-items:center;}.qt-eval.table-stack td.in>input{width:96px;flex:none;}.qt-eval.table-stack td:first-child input{width:100%;text-align:left;}}
+/* Finance: the active-filter chip keeps the list's inner padding (UI9-8). */
+.hm-list>.sp-filter-chip{padding-inline:var(--space-3);}
 /* ---------- UI9-2: Capacity & Sức khoẻ ---------- */
 .infra-array{align-content:start;}
 .cap-scope-note{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:0 0 var(--space-3);font-size:var(--fs-body-sm);}

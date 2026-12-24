@@ -87,10 +87,12 @@ function vdRender() {
       <span class="hm-r"><b>${spMoney(v.opexTotal + v.capexTotal)}</b>${esc(v.quotes)} báo giá · ${esc(v.contracts)} HĐ${v.devices ? ` · ${esc(v.devices)} thiết bị` : ''}</span>
       <span class="hm-m">Opex ${spMoney(v.opexTotal)} · Capex ${spMoney(v.capexTotal)}<span class="muted-sub">${esc([v.shortName ? v.name : '', ...v.tags].filter(Boolean).join(' · '))} ${vdLv(v) === 'ok' ? '' : uiTag((VD_STATUS[v.status] || ['', v.statusLabel])[1])}</span></span></li>`).join('');
   const all = vdState.list || [], total = all.reduce((n, v) => n + v.opexTotal + v.capexTotal, 0), top = all.slice().sort((a, b) => (b.opexTotal + b.capexTotal) - (a.opexTotal + a.capexTotal))[0];
-  const verdict = all.length ? uiVerdict(anyLv ? 'warn' : 'ok', `${all.length} nhà cung cấp`,
-    `${all.length} nhà cung cấp, tổng chi ${spMoney(total)} (Opex + Capex).`,
-    [...(top && total ? [`Lớn nhất: ${top.shortName || top.name}, ${spMoney(top.opexTotal + top.capexTotal)}.`] : []), ...(noShort ? [`${noShort} nhà cung cấp chưa có tên viết tắt.`] : []),
-      ...(all.some(v => vdLv(v) !== 'ok') ? ['Có nhà cung cấp tạm ngừng hoặc không hợp tác.'] : [])], 'Kết luận nhà cung cấp') : '';
+  // a conclusion only when something is judged (a paused / blocked vendor), said in finance words, not the 4 health levels
+  const off = all.filter(v => v.status !== 'active'), worst = off.some(v => v.status === 'blocked') ? 'bad' : 'warn';
+  const verdict = off.length ? uiVerdictBand(UI_LEVELS[worst][0], `${spFinTag(worst, VD_STATUS[worst === 'bad' ? 'blocked' : 'paused'][1])}<span>${all.length} nhà cung cấp</span>`,
+    esc(`${off.length} nhà cung cấp đang tạm ngừng hoặc không hợp tác: ${off.slice(0, 3).map(v => v.shortName || v.name).join(', ')}${off.length > 3 ? '…' : ''}.`),
+    uiVerdictPoints([...(top && total ? [`Lớn nhất: ${top.shortName || top.name}, ${spMoney(top.opexTotal + top.capexTotal)}.`] : []), ...(noShort ? [`${noShort} nhà cung cấp chưa có tên viết tắt.`] : [])]), 'Kết luận nhà cung cấp')
+    : noShort ? uiNote(`${noShort} nhà cung cấp chưa có tên viết tắt.`) : '';
   $('#spendMount').innerHTML = `${vdState.error ? uiError(vdState.error) : ''}${uiListPage({ verdict, title: 'Nhà cung cấp',
     sub: 'Tên viết tắt dùng thống nhất trong bảng so sánh, phiếu đánh giá và tờ trình. Tên gọi khác giúp nhận đúng NCC khi tên trên báo giá viết khác.',
     bar: uiListBar({ qAttr: 'data-vd-q', q: vdState.q, placeholder: 'Tên, viết tắt, lĩnh vực', extra: `${uiXlsxButton('data-vd-xlsx')}${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-vd-new><i data-lucide="plus"></i>Thêm nhà cung cấp</button>' : ''}` }),
@@ -147,7 +149,7 @@ async function vdOpen(id, focus, cached) {
   const body = `${uiDl([['Tên đầy đủ', esc(v.name)], ['Tên viết tắt', esc(v.shortName)], ['Tên gọi khác', esc(v.aliases.join(' · '))], ['Mã số thuế', esc(v.taxCode)],
       ['Lĩnh vực', v.tags.map(t => uiTag(t)).join(' ')], ['Địa chỉ', esc(v.address)],
       ['Người liên hệ', esc([v.contactName, v.contactEmail, v.contactPhone].filter(Boolean).join(' · '))], ['Website', esc(v.website)],
-      ['Trạng thái', `${spPill(...(VD_STATUS[v.status] || ['na', v.statusLabel]))}${v.statusReason ? ` ${esc(v.statusReason)}` : ''}`], ['Ghi chú', esc(v.notes)]])}
+      ['Trạng thái', `${spFinTag(...(VD_STATUS[v.status] || ['na', v.statusLabel]))}${v.statusReason ? ` ${esc(v.statusReason)}` : ''}`], ['Ghi chú', esc(v.notes)]])}
     ${hist('Báo giá', v.quotes.map(q => `<li>${spRefLink(q.code)} ${esc(q.title)} · ${spMoney(q.total)}${q.won ? ' · ' + uiTag('Được chọn') : ''}${q.evalTotal !== null ? ` · điểm ${esc(qtNum(q.evalTotal, 2))} (${esc(q.evalClass)})` : ''}</li>`), 'Chưa có báo giá.')}
     ${hist('Hợp đồng', v.contracts.map(c => `<li>${spRefLink(c.code)} ${esc(c.title)}</li>`), 'Chưa có hợp đồng.')}
     ${hist('Opex', v.opex.map(o => `<li>${spRefLink(o.code)} ${esc(o.title)} · FY ${esc(o.fiscalYear)} · ${spMoney(o.amountGross)}</li>`), 'Chưa có khoản Opex.')}
@@ -352,7 +354,7 @@ async function qtOpenForm(r, prefill, from) {
       <label class="field"><span>Dự toán trước VAT (đ)</span><input name="estimateAmount" inputmode="numeric" value="${esc(qtRaw(p.estimateAmount))}"></label>
       <label class="field"><span>Dự án Capex</span><input name="capexCode" list="qtCapexList" maxlength="20" value="${esc((p.capex && p.capex.code) || '')}" placeholder="CPX-2026-0001"></label>
       <label class="field"><span>Khoản Opex</span><input name="opexCode" list="qtOpexList" maxlength="20" value="${esc(p.opexCode || '')}" placeholder="OPX-2026-0001"></label>
-      <label class="field"><span>Dự án cải tạo văn phòng</span><select name="renovationCode">${uiOption('', '— không —', (p.renovation && p.renovation.code) || '')}${renov.filter(x => !x.isHistorical).map(x => uiOption(x.code, `${x.floor} (${x.year}) — ${x.name}`, (p.renovation && p.renovation.code) || '')).join('')}</select></label>
+      <label class="field"><span>Dự án cải tạo văn phòng</span><select name="renovationCode">${uiOption('', '— không —', (p.renovation && p.renovation.code) || '')}${renov.filter(x => !x.isHistorical).map(x => uiOption(x.code, `${x.floor ? `${x.floor} (${x.year})` : x.year} — ${x.name}`, (p.renovation && p.renovation.code) || '')).join('')}</select></label>
       <label class="field sp-span2"><span>Mô tả / phạm vi</span><textarea name="description" rows="3" maxlength="5000">${esc(p.description || '')}</textarea></label>
     </div><datalist id="qtCapexList">${capex.map(c => `<option value="${esc(c.code)}">${esc(c.name)}</option>`).join('')}</datalist>
     <datalist id="qtOpexList">${opex.map(o => `<option value="${esc(o.code)}">${esc(o.title)}</option>`).join('')}</datalist>
@@ -438,7 +440,7 @@ function qtTabQuotes(d) {
         <button class="btn btn-primary btn-sm" type="button" data-qt-act="upload"><i data-lucide="upload"></i>Tải lên</button></div>
       <p class="muted-sub">Excel / Word và PDF xuất từ Excel / Word được đọc ngay. PDF scan: bấm “Đọc PDF bằng AI” (chỉ khi quản trị đã bật AI) hoặc nhập dòng bằng tay. Mọi số đọc được phải được người kiểm tra trước khi chọn NCC.</p>
       <datalist id="qtVendorList">${vendors.map(v => `<option value="${esc(v.shortName || v.name)}">${esc(v.name)}</option>`).join('')}</datalist></div>` : '';
-  return `${cards ? `<div class="qt-cards">${cards}</div>` : '<p class="empty-note">Chưa có báo giá.</p>'}${upload}<p class="src-result" id="qtMsg" role="status"></p>`;
+  return `${cards ? `<p class="muted-sub">Đọc báo giá: đối chiếu số trên từng thẻ với file gốc, sửa dòng lệch, rồi bấm “Xác nhận đã kiểm tra”. Chỉ báo giá đã xác nhận mới chọn được NCC.</p><div class="qt-cards">${cards}</div>` : '<p class="empty-note">Chưa có báo giá.</p>'}${upload}<p class="src-result" id="qtMsg" role="status"></p>`;
 }
 
 function qtTabCompare(d) {
@@ -473,15 +475,17 @@ function qtTabEval(d) {
   const ev = d.evaluation, cols = ev.columns, ro = !(spCan('editor') && !qtLocked()) ? ' disabled' : '';
   if (!cols.length) return '<p class="empty-note">Thêm báo giá trước khi đánh giá NCC.</p>';
   const sgAll = ev.suggestion || {}, sg = sgAll.scores || {};
-  const anySug = !ro && ev.criteria.some(c => cols.some(x => (c.scores[String(x.quotationId)] ?? null) === null && sg[String(c.id)] && sg[String(c.id)][String(x.quotationId)] !== undefined));
-  const conclusion = ev.conclusion || (!ro && sgAll.conclusion) || '';
+  // only the price criterion is pre-filled (it comes from the quoted totals); every other score stays blank until a person gives it
+  const isPrice = (c) => (sgAll.priceCriteria || []).includes(c.id);
+  const anySug = !ro && ev.criteria.some(c => isPrice(c) && cols.some(x => (c.scores[String(x.quotationId)] ?? null) === null && sg[String(c.id)] && sg[String(c.id)][String(x.quotationId)] !== undefined));
+  const conclusion = ev.conclusion || '';
   const pickLabel = (cols.find(x => x.quotationId === sgAll.pick) || {}).label;
   const crit = (sec) => ev.criteria.filter(c => c.section === sec).map(c => `<tr data-crit data-sec="${sec}">
-      <td><input type="text" class="qt-crit-name" aria-label="Tiêu chí" value="${esc(c.name)}" maxlength="255"${ro}></td>
-      <td class="num in"><input type="number" class="qt-w" aria-label="Tỷ trọng (%) — ${esc(c.name)}" min="1" max="70" step="0.5" value="${esc(Math.round(c.weight * 1000) / 10)}"${ro}></td>
+      <td data-label="Tiêu chí"><input type="text" class="qt-crit-name" aria-label="Tiêu chí" value="${esc(c.name)}" maxlength="255"${ro}></td>
+      <td class="num in" data-label="Tỷ trọng (%)"><input type="number" class="qt-w" aria-label="Tỷ trọng (%) — ${esc(c.name)}" min="1" max="70" step="0.5" value="${esc(Math.round(c.weight * 1000) / 10)}"${ro}></td>
       ${cols.map(x => { const q = String(x.quotationId), saved = c.scores[q], sug = sg[String(c.id)] && sg[String(c.id)][q];
-        const useSug = (saved === null || saved === undefined) && sug !== undefined && !ro;
-        return `<td class="num in"><input type="number" class="qt-score${useSug ? ' qt-sugg' : ''}" aria-label="${esc(x.label)} — ${esc(c.name)}" min="1" max="10" step="0.05" data-q="${esc(q)}" data-cid="${esc(c.id)}" value="${esc(qtRaw(useSug ? sug : saved))}"${useSug ? ' title="Điểm gợi ý — sửa được, lưu khi bấm Lưu đánh giá"' : ''}${ro}></td>`; }).join('')}
+        const useSug = isPrice(c) && (saved === null || saved === undefined) && sug !== undefined && !ro;
+        return `<td class="num in" data-label="${esc(x.label)}"><input type="number" class="qt-score${useSug ? ' qt-sugg' : ''}" aria-label="${esc(x.label)} — ${esc(c.name)}" min="1" max="10" step="0.05" data-q="${esc(q)}" data-cid="${esc(c.id)}" value="${esc(qtRaw(useSug ? sug : saved))}"${useSug ? ' title="Điểm gợi ý — sửa được, lưu khi bấm Lưu đánh giá"' : ''}${ro}></td>`; }).join('')}
       ${ro ? '' : '<td class="act"><button class="btn btn-ghost btn-sm icon-btn" type="button" data-qt-act="crit-del" aria-label="Bỏ tiêu chí"><i data-lucide="x"></i></button></td>'}</tr>`).join('');
   const sec = (s, label) => `<tr class="qt-sec"><td colspan="${2 + cols.length + (ro ? 0 : 1)}"><b>${label}</b>${ro || s === 'A' ? '' : ' <button class="btn btn-ghost btn-sm" type="button" data-qt-act="crit-add">+ tiêu chí</button>'}</td></tr>`;
   const hint = Object.keys(ev.priceScoreHint).length ? `Gợi ý điểm Giá thành (rẻ nhất 10, mỗi 5\u00a0% cao hơn trừ 1): ${cols.map(x => `${esc(x.label)} ${esc(qtNum(ev.priceScoreHint[String(x.quotationId)], 1))}`).join(' · ')}` : '';
@@ -489,19 +493,19 @@ function qtTabEval(d) {
       <label class="field"><span>Bộ phận đánh giá</span><input name="department" maxlength="64" value="${esc(ev.department || '')}"${ro}></label>
       <label class="field"><span>Ngày đánh giá</span><input name="date" data-date value="${esc(ev.date || '')}"${ro}></label>
       <label class="field sp-span2"><span>Loại hình sản phẩm, dịch vụ</span><input name="service" maxlength="255" value="${esc(ev.service || '')}"${ro}></label>
-      <label class="field sp-span2"><span>Kết luận</span><input name="conclusion" maxlength="255" value="${esc(conclusion)}"${!ev.conclusion && conclusion ? ' class="qt-sugg" title="Đề xuất theo giá tốt nhất — sửa được"' : ''} placeholder="Đề xuất chọn …"${ro}></label>
+      <label class="field sp-span2"><span>Kết luận</span><input name="conclusion" maxlength="255" value="${esc(conclusion)}" placeholder="Đề xuất chọn …"${ro}></label>
       <label class="field"><span>Người thực hiện đánh giá</span><input name="evaluator" maxlength="128" value="${esc(ev.evaluator || '')}"${ro}></label>
       <label class="field"><span>Trưởng Bộ phận phê duyệt</span><input name="approver" maxlength="128" value="${esc(ev.approver || '')}"${ro}></label>
     </div></form>
-    <div class="table-scroll"><table class="data-table qt-eval tbl-inputs" style="--tbl-first:280px;--tbl-col:112px;--tbl-n:${cols.length + 1};--tbl-act:${ro ? 0 : 48}px">
+    <div class="table-scroll"><table class="data-table table-stack qt-eval tbl-inputs" style="--tbl-first:280px;--tbl-col:112px;--tbl-n:${cols.length + 1};--tbl-act:${ro ? 0 : 48}px">
       <colgroup><col><col class="c-num">${cols.map(() => '<col class="c-num">').join('')}${ro ? '' : '<col class="c-act">'}</colgroup>
       <thead><tr><th>Tiêu chí đánh giá</th><th class="num">Tỷ trọng (%)</th>${cols.map(x => `<th class="num" title="${esc(x.label)}">${esc(x.label)}</th>`).join('')}${ro ? '' : '<th></th>'}</tr></thead>
       <tbody id="qtCrit">${sec('A', 'A. Khung đánh giá tiêu chuẩn — 70\u00a0%')}${crit('A')}${sec('B', 'B. Khung đánh giá mở rộng — 30\u00a0% (2–4 tiêu chí)')}${crit('B')}</tbody>
-      <tfoot><tr class="qt-foot"><td><b>Tổng điểm</b></td><td></td>${cols.map(x => `<td class="num"><b data-qt-total="${esc(x.quotationId)}">${esc(qtNum(ev.totals[String(x.quotationId)], 2))}</b></td>`).join('')}${ro ? '' : '<td></td>'}</tr>
-        <tr class="qt-foot"><td><b>Loại đánh giá</b></td><td></td>${cols.map(x => `<td class="num"><b data-qt-class="${esc(x.quotationId)}">${esc(ev.classes[String(x.quotationId)] || '—')}</b></td>`).join('')}${ro ? '' : '<td></td>'}</tr></tfoot>
+      <tfoot><tr class="qt-foot"><td><b>Tổng điểm</b></td><td></td>${cols.map(x => `<td class="num" data-label="${esc(x.label)}"><b data-qt-total="${esc(x.quotationId)}">${esc(qtNum(ev.totals[String(x.quotationId)], 2))}</b></td>`).join('')}${ro ? '' : '<td></td>'}</tr>
+        <tr class="qt-foot"><td><b>Loại đánh giá</b></td><td></td>${cols.map(x => `<td class="num" data-label="${esc(x.label)}"><b data-qt-class="${esc(x.quotationId)}">${esc(ev.classes[String(x.quotationId)] || '—')}</b></td>`).join('')}${ro ? '' : '<td></td>'}</tr></tfoot>
     </table></div>
-    ${anySug ? `<p class="note-line qt-sugg-note">${uiTag('Gợi ý')}<span>Ô in nghiêng là điểm gợi ý: <b>Giá thành</b> theo giá (rẻ nhất 10, mỗi 5\u00a0% cao hơn trừ 1), tiêu chí khác 10${pickLabel ? ` — <b>${esc(pickLabel)}</b> giá tốt nhất` : ''}. Sửa nếu cần rồi bấm <b>Lưu đánh giá</b>.</span></p>` : ''}
-    <p class="muted-sub">Thang điểm 1–10. Xếp loại: ≥ 8 A · ≥ 7 B · ≥ 6 C · dưới 6 Không đạt. ${anySug ? '' : hint}</p>
+    ${anySug ? `<p class="note-line qt-sugg-note">${uiTag('Gợi ý')}<span>Ô in nghiêng là điểm <b>Giá thành</b> gợi ý theo giá (rẻ nhất 10, mỗi 5\u00a0% cao hơn trừ 1)${pickLabel ? ` — <b>${esc(pickLabel)}</b> giá tốt nhất` : ''}. Tiêu chí khác tự chấm; sửa rồi bấm <b>Lưu đánh giá</b>.</span></p>` : ''}
+    <p class="muted-sub">Thang điểm 1–10. Chấm đủ mọi ô của một NCC mới có tổng điểm và xếp loại (≥ 8 A · ≥ 7 B · ≥ 6 C · dưới 6 Không đạt). ${anySug ? '' : hint}</p>
     <div class="sp-inline"><span class="src-spacer"></span>
       ${ro || !sgAll.pick ? '' : '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="eval-suggest" title="Điền lại điểm Giá thành theo giá và câu kết luận đề xuất NCC giá tốt nhất"><i data-lucide="sparkles"></i>Gợi ý lại theo giá</button>'}
       <button class="btn btn-secondary btn-sm" type="button" data-qt-act="xlsx-eval"><i data-lucide="file-spreadsheet"></i>Xuất phiếu đánh giá (Excel)</button>
@@ -535,9 +539,6 @@ function qtEvalApplySuggestion(d) {
       const v = sg.scores[String(cid)] && sg.scores[String(cid)][inp.dataset.q];
       if (v !== undefined) { inp.value = v; inp.classList.add('qt-sugg'); }
     });
-  });
-  $$('#qtCrit .qt-score').forEach(inp => {
-    if (inp.value === '') { const v = sg.scores[inp.dataset.cid] && sg.scores[inp.dataset.cid][inp.dataset.q]; if (v !== undefined) { inp.value = v; inp.classList.add('qt-sugg'); } }
   });
   const concl = $('#qtEval [name="conclusion"]');
   if (concl && sg.conclusion) { concl.value = sg.conclusion; concl.classList.add('qt-sugg'); }
@@ -574,7 +575,8 @@ function qtTabDecide(d) {
   return `<p class="panel-sub">Đã kiểm tra ${esc(verified.length)}/${esc(d.minQuotes)} báo giá. Chỉ chọn được báo giá đã kiểm tra; ít hơn ${esc(d.minQuotes)} báo giá thì phải ghi lý do.</p>
     <div class="qt-choices">${opts || '<p class="empty-note">Chưa có báo giá.</p>'}</div>
     <label class="field sp-span2"><span>Lý do lựa chọn</span><textarea id="qtReason" rows="3" maxlength="5000" placeholder="Vd: giá thấp nhất, điểm đánh giá cao nhất; hoặc lý do chỉ có 1–2 báo giá"></textarea></label>
-    ${spCan('approver') ? '<button class="btn btn-primary btn-sm" type="button" data-qt-act="select"><i data-lucide="badge-check"></i>Chọn nhà cung cấp</button>' : '<p class="muted-sub">Cần quyền Duyệt để chọn nhà cung cấp.</p>'}
+    ${spCan('approver') ? `<button class="btn btn-primary btn-sm" type="button" data-qt-act="select"${verified.length ? '' : ' disabled aria-describedby="qtPickWhy"'}><i data-lucide="badge-check"></i>Chọn nhà cung cấp</button>` : '<p class="muted-sub">Cần quyền Duyệt để chọn nhà cung cấp.</p>'}
+    ${verified.length ? '' : `<p class="muted-sub" id="qtPickWhy">Chưa chọn được vì chưa có báo giá nào đã kiểm tra. <button class="btn btn-ghost btn-sm sp-link" type="button" data-qt-tab="quotes">${d.quotations.length ? 'Mở Báo giá để kiểm tra' : 'Thêm báo giá'}</button></p>`}
     <p class="src-result" id="qtMsg" role="status"></p>`;
 }
 
@@ -631,10 +633,10 @@ async function qtAction(act, qid, btn) {
     const rows = $$('#qtCrit [data-crit][data-sec="B"]');
     if (rows.length >= 4) { qtMsg('Khung mở rộng tối đa 04 tiêu chí.'); return; }
     const tpl = rows[rows.length - 1].cloneNode(true);
-    // new criterion: weight 0 for the person to set, every vendor 10 by default (editable, like the others)
+    // new criterion: weight 0 and no score, for the person to set
     tpl.querySelectorAll('input').forEach(i => {
-      i.value = i.classList.contains('qt-w') ? '0' : i.classList.contains('qt-score') ? '10' : '';
-      i.classList.toggle('qt-sugg', i.classList.contains('qt-score'));
+      i.value = i.classList.contains('qt-w') ? '0' : '';
+      i.classList.remove('qt-sugg');
       delete i.dataset.cid;
     });
     rows[rows.length - 1].after(tpl);
