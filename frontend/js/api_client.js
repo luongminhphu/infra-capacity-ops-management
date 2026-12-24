@@ -692,7 +692,9 @@
     'kpiHistory': _apiFn('GET', '/kpi', [], 'sla.kpiHistory'),
     'listWindows': _apiFn('GET', '/maintenance', [], 'sla.listWindows'),
     'createWindow': _apiFn('POST', '/maintenance', [], 'sla.createWindow'),
+    'windowTargets': _apiFn('GET', '/maintenance/targets', [], 'sla.windowTargets'),
     'deleteWindow': _apiFn('DELETE', '/maintenance/{wid}', ['wid'], 'sla.deleteWindow'),
+    'updateWindow': _apiFn('PUT', '/maintenance/{wid}', ['wid'], 'sla.updateWindow'),
     'slaReport': _apiFn('GET', '/sla', [], 'sla.slaReport'),
   };
 

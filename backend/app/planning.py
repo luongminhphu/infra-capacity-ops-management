@@ -193,6 +193,10 @@ def _quarter_label(offset_months: int, today: Optional[dt.date] = None) -> str:
     return f"Q{(m - 1) // 3 + 1}/{y}"
 
 
+def order_text(label: str) -> str:
+    return "đặt hàng ngay" if label == "Ngay" else f"đặt hàng trước {label}"
+
+
 def plan_cluster(name: str, c_hosts: List[Dict[str, Any]], c_vms: List[Dict[str, Any]], policy: Policy,
                  params: PlanningParams, scenarios: List[Dict[str, Any]], trend: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     model = capacity.build_capacity_model(c_hosts, c_vms, policy)
@@ -344,7 +348,7 @@ def plan_recommendations(plan: Dict[str, Any]) -> Dict[str, Any]:
         if sc["firstNeedMonth"] == 0:
             timing = "đặt hàng ngay — hiện đã vượt mục tiêu hoặc không còn dự phòng N+1"
         else:
-            timing = f"đặt hàng trước {sc['orderByLabel']} (cần vận hành từ {sc['firstNeedLabel']})"
+            timing = f"{order_text(sc['orderByLabel'])} (cần vận hành từ {sc['firstNeedLabel']})"
         recs.append({
             "priority": prio_for(sc["firstNeedMonth"]),
             "title": f"{c['label']}: bổ sung {n} node ({spec['cores']} cores / {spec['ramGB']} GB) trong {horizon} tháng",
@@ -384,7 +388,7 @@ def plan_recommendations(plan: Dict[str, Any]) -> Dict[str, Any]:
             when = "có cluster đã thiếu ngay tháng này theo tiêu chí quy hoạch (vượt mục tiêu dùng hoặc mất N+1): đặt hàng ngay."
         else:
             when = (f"node đầu tiên cần vận hành từ {base_total['firstNeedLabel']}, "
-                    f"đặt hàng trước {base_total['orderByLabel']}.")
+                    f"{order_text(base_total['orderByLabel'])}.")
         headline = (f"Cần bổ sung {total_nodes} node máy chủ trong {horizon} tháng tới (kịch bản cơ sở "
                     f"+{scenarios[base_i]['growthPct']:.0f}%/quý); {when}")
     else:
