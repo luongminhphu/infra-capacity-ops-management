@@ -79,8 +79,10 @@ function outCurrent() {
 async function outRun(seq = outState.seq) {
   const box = $('#outResult');
   const { targets, opts } = outState;
-  const dl = (on) => $$('#outageMount [data-out-dl]').forEach(b => { b.disabled = !on; });
+  const dl = (on) => $$('#outageMount [data-out-dl]').forEach(b => { b.disabled = !on; delete b.dataset.staleLock; });
   dl(false);
+  outState.sig = null;
+  uiStale(box, false);
   let d;
   try { d = await api.outage.simulate({ query: outQuery(targets, opts) }); }
   catch (err) { if (seq === outState.seq && box) box.innerHTML = `<section class="panel">${uiError(err.message, 'data-out-run', '', 'Không chạy được mô phỏng')}</section>`; return; }
@@ -93,7 +95,22 @@ async function outRun(seq = outState.seq) {
   box.innerHTML = outResultHtml(d);
   outDrawChart(d);
   refreshIcons();
+  outState.sig = String(outQuery(targets, opts));
+  outMarkStale();
 }
+
+function outMarkStale() {
+  if (!outState.sig) return;
+  const cur = outCurrent();
+  uiStale($('#outResult'), String(outQuery(cur.targets, cur.opts)) !== outState.sig, 'Chạy mô phỏng', $$('#outageMount [data-out-dl]'));
+}
+/* The picker button names what is ticked right away (uiMultiSelect draws it once). */
+function outPickLabel() {
+  const on = $$('#outTargets [data-ms-opt]:checked').map(x => x.closest('label').querySelector('.ms-opt-label').textContent);
+  $('#outTargets .ms-val').textContent = !on.length ? 'Chưa chọn' : on.length <= 2 ? on.join(', ') : `${on[0]} +${on.length - 1}`;
+  $('#outTargets').classList.toggle('has-value', !!on.length);
+}
+document.addEventListener('input', (e) => { if (e.target.closest && e.target.closest('#outageMount [data-out-opt]')) outMarkStale(); });
 
 const outLevel = (d) => uiWorst('ok', ...d.systems.map(s => s.level).filter(Boolean));
 function outHeadline(d) {
@@ -236,7 +253,8 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => {
   const run = e.target.closest && e.target.closest('#outTargets') && $('#outageMount [data-out-run]');
-  if (run) run.disabled = !uiMultiValues('outTargets').length;
+  if (run) { run.disabled = !uiMultiValues('outTargets').length; outPickLabel(); }
+  if (run || e.target.closest && e.target.closest('#outageMount [data-out-opt]')) outMarkStale();
   const sel = e.target.closest && e.target.closest('[data-out-state]');
   if (!sel || !outState.data) return;
   outState.state = sel.value;

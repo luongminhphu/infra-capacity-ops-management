@@ -262,16 +262,16 @@ function renderSizingVmTable() {
       return `
       <tr data-id="${esc(v.id)}">
         <td class="muted">${i + 1}</td>
-        <td><input class="sz-cell sz-name" value="${esc(v.name)}" placeholder="VD: APP-WEB"></td>
-        <td><input class="sz-cell sz-qty num" aria-label="Số lượng" data-num="0,100000,int" value="${esc(v.qty)}"></td>
-        <td><input class="sz-cell sz-vcpu num" aria-label="vCPU / VM" data-num="0,1024" value="${esc(v.vcpu)}"></td>
-        <td><input class="sz-cell sz-ram num" aria-label="RAM GB / VM" data-num="0,65536" value="${esc(v.ramGB)}"></td>
-        <td><input class="sz-cell sz-disk num" aria-label="Disk GB / VM" data-num="0,100000000" value="${esc(v.diskGB)}"></td>
-        <td class="sz-total">${szNum(q * cleanNum(v.vcpu))}</td>
-        <td class="sz-total">${szGB(q * cleanNum(v.ramGB))}</td>
-        <td class="sz-total">${szGB(q * cleanNum(v.diskGB))}</td>
-        <td><input class="sz-cell sz-note" value="${esc(v.note || '')}" placeholder="Vai trò, OS…"></td>
-        <td><button class="btn btn-secondary btn-sm icon-btn sz-remove" type="button" title="Xoá dòng">✕</button></td>
+        <td data-label="Tên VM / nhóm"><input class="sz-cell sz-name" value="${esc(v.name)}" placeholder="VD: APP-WEB"></td>
+        <td data-label="Số lượng"><input class="sz-cell sz-qty num" aria-label="Số lượng" data-num="0,100000,int" value="${esc(v.qty)}"></td>
+        <td data-label="vCPU / VM"><input class="sz-cell sz-vcpu num" aria-label="vCPU / VM" data-num="0,1024" value="${esc(v.vcpu)}"></td>
+        <td data-label="RAM GB / VM"><input class="sz-cell sz-ram num" aria-label="RAM GB / VM" data-num="0,65536" value="${esc(v.ramGB)}"></td>
+        <td data-label="Disk GB / VM"><input class="sz-cell sz-disk num" aria-label="Disk GB / VM" data-num="0,100000000" value="${esc(v.diskGB)}"></td>
+        <td class="sz-total" data-label="Tổng vCPU">${szNum(q * cleanNum(v.vcpu))}</td>
+        <td class="sz-total" data-label="Tổng RAM">${szGB(q * cleanNum(v.ramGB))}</td>
+        <td class="sz-total" data-label="Tổng Disk">${szGB(q * cleanNum(v.diskGB))}</td>
+        <td data-label="Ghi chú"><input class="sz-cell sz-note" value="${esc(v.note || '')}" placeholder="Vai trò, OS…"></td>
+        <td class="stack-actions"><button class="btn btn-secondary btn-sm icon-btn sz-remove" type="button" title="Xoá dòng">✕</button></td>
       </tr>`;
     }).join('');
   }
@@ -281,6 +281,8 @@ function renderSizingVmTable() {
     : '';
 
   $$('#sizingVmTable tbody [data-num]').forEach(el => { szNumRule(el); if (!el.validity.valid) uiFieldCheck(el); });
+  if (st.vms.length) uiSetStatus('#szRunMsg', '');      // the "list is empty" message no longer holds
+  szMarkStale();
   // Bind cell edits: update state on input, recompute totals on change.
   $$('#sizingVmTable tbody tr[data-id]').forEach(tr => {
     const row = st.vms.find(v => v.id === tr.dataset.id);
@@ -354,9 +356,16 @@ function renderSizingProfiles() {
       persistSizing(); renderSizingProfiles();
     });
   });
+  szMarkStale();
 }
 
 /* ---------- Payload + run ---------- */
+/* Result, Excel and PDF belong to the VM list, assumptions and host configurations they were computed from. */
+function szMarkStale() {
+  const st = sizingState();
+  if (!st.result || !st.sig) return;
+  uiStale($('#sizingResult'), JSON.stringify(sizingPayload()) !== st.sig, 'Tính sizing', [$('#btnSizingExport'), $('#btnSizingPdf'), $('#btnSizingAi')]);
+}
 /* Sizing boxes are text (grouped money allowed): data-num="min,max[,int]" is the rule, checked before anything is cleaned. */
 function szNumRule(el) {
   const [lo, hi, int] = el.dataset.num.split(','), raw = el.value.trim();
@@ -414,8 +423,10 @@ async function runSizing(btn, scroll = true) {
     const result = await api.sizing.sizingCalc({ body: payload });
     uiSetStatus('#szRunMsg', '');
     sizingState().result = result;
+    sizingState().sig = JSON.stringify(payload);
     renderSizingAdjust(result);
     renderSizingResult(result, payload, scroll);
+    szMarkStale();      // the boxes may have changed while the server was computing
   } catch (err) {
     szRunError(`Không tính được sizing: ${err.message}`);
   } finally {
@@ -474,6 +485,7 @@ function bindSizingView() {
     persistSizing(); renderSizingProfiles();
   });
   $('#btnSizingRun').addEventListener('click', e => runSizing(e.currentTarget));
+  ['input', 'change'].forEach(ev => $('#viewSizing').addEventListener(ev, e => { if (!e.target.closest('#sizingAdjust')) szMarkStale(); }));
   bindSizingAdjust();
   ['input', 'change'].forEach(ev => $('#szAssump').addEventListener(ev, szStaleMark));
   $('#btnSzEdit').addEventListener('click', () => {
@@ -534,7 +546,7 @@ function renderSizingView() {
   renderSizingAdvisoryFields();
   renderSizingVmTable();
   renderSizingProfiles();
-  if (appState.sizing.result) { renderSizingAdjust(appState.sizing.result); renderSizingResult(appState.sizing.result, sizingPayload(), false); }
+  if (appState.sizing.result) { renderSizingAdjust(appState.sizing.result); renderSizingResult(appState.sizing.result, sizingPayload(), false); szMarkStale(); }
 }
 
 window.renderSizingView = renderSizingView;

@@ -38,7 +38,7 @@ function renderLicWhatif() {
 }
 
 function renderLicWhatifResult(r) {
-  const verdict = { ok: ['ok', 'AN TOÀN', 'Đạt capacity/HA'], warn: ['warn', 'THEO DÕI', 'Vùng cảnh báo capacity'], violation: ['crit', 'VƯỢT NGƯỠNG', 'Không đề xuất — vi phạm capacity/HA'] }[r.capacityVerdict] || ['na', r.capacityVerdict];
+  const verdict = { ok: ['ok', 'AN TOÀN', 'Đạt capacity/HA'], warn: ['warn', 'THEO DÕI', 'Capacity từ 80 % ngưỡng'], violation: ['crit', 'VƯỢT NGƯỠNG', 'Không đề xuất — vi phạm capacity/HA'] }[r.capacityVerdict] || ['na', r.capacityVerdict];
   const d = r.delta;
   const dRow = (label, x, unit = 'core', money = false) => {
     if (!x || x.before === null || x.before === undefined) return '';
@@ -57,16 +57,16 @@ function renderLicWhatifResult(r) {
   return `<section class="sim-card sim-result">
     <div class="lic-opt-head"><b>${esc(r.description)}</b> ${uiPill(...verdict)}</div>
     <div class="insight-box">${r.insights.map(x => `<div>• ${esc(x)}</div>`).join('')}${reasons.length ? `<div class="lic-reasons">${reasons.map(x => `<div>⚠ ${esc(x)}</div>`).join('')}</div>` : ''}</div>
-    <div class="lic-2col">
+    <div class="lic-2col lic-wi-stack">
       <div><h3 class="lic-h4">License trước → sau</h3><table class="data-table lic-table"><thead><tr><th>Chỉ số</th><th class="num">Trước</th><th class="num">Sau</th><th class="num">Δ</th></tr></thead><tbody>
         ${dRow('Host', d.hosts, 'host')}${dRow('Core vật lý', d.physicalCores)}${dRow('VM Windows Server', d.windowsServerVms, 'VM')}
         ${dRow('VMware core nhu cầu', d.vmwareCores)}${dRow('VMware core thiếu', d.vmwareShortfall)}
-        ${dRow('WS Standard core', d.wsStandardCores)}${dRow('WS Standard core (tối đa)', d.wsStandardCoresMax)}${dRow('WS Standard thiếu', d.wsStandardShortfall)}
-        ${dRow('WS Datacenter core', d.wsDatacenterCores)}${dRow('WS Datacenter thiếu', d.wsDatacenterShortfall)}
-        ${dRow('Chi phí VMware (toàn bộ nhu cầu)', d.vmwareCost, '', true)}${dRow('Chi phí WS Standard', d.wsStandardCost, '', true)}${dRow('Chi phí WS Datacenter', d.wsDatacenterCost, '', true)}
+        ${dRow('Core Windows Standard', d.wsStandardCores)}${dRow('Core Windows Standard (tối đa)', d.wsStandardCoresMax)}${dRow('Windows Standard thiếu', d.wsStandardShortfall)}
+        ${dRow('Core Windows Datacenter', d.wsDatacenterCores)}${dRow('Windows Datacenter thiếu', d.wsDatacenterShortfall)}
+        ${dRow('Chi phí VMware (toàn bộ nhu cầu)', d.vmwareCost, '', true)}${dRow('Chi phí Windows Standard', d.wsStandardCost, '', true)}${dRow('Chi phí Windows Datacenter', d.wsDatacenterCost, '', true)}
       </tbody></table></div>
       <div><h3 class="lic-h4">Capacity cluster bị ảnh hưởng</h3><div class="table-scroll"><table class="data-table lic-table"><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">VM</th><th class="num">CPU % ngưỡng</th><th class="num">RAM % ngưỡng</th><th>HA N+1</th></tr></thead><tbody>${capRows}</tbody></table></div>
-      <p class="muted-sub">% ngưỡng = overcommit sau kịch bản / overcommit tối đa theo chính sách. &gt;80\u00a0% cảnh báo, &gt;100\u00a0% vi phạm.</p></div>
+      <p class="muted-sub">% ngưỡng = overcommit sau kịch bản / overcommit tối đa theo chính sách. Trên 80\u00a0% đến 100\u00a0%: THEO DÕI; trên 100\u00a0%: VƯỢT NGƯỠNG, không đề xuất.</p></div>
     </div>
   </section>`;
 }
@@ -82,19 +82,22 @@ function renderLicSnapshots() {
     const sc = s.scope || {};
     return `<tr>
       <td class="num">#${s.id}</td><td>${licDate(s.createdAt)}<div class="muted-sub">${esc(s.createdBy || '')}</div></td>
-      <td><b>${esc(s.title || '')}</b>${s.note ? `<div class="muted-sub">${esc(s.note)}</div>` : ''}</td>
+      <td><b>${esc(s.title || '')}</b>${s.note ? `<div class="muted-sub">${esc(s.note)}</div>` : ''}<div class="muted-sub">Mã kiểm tra <code class="lic-hash" data-tip="${esc(s.resultHash || '')}" data-tip-label="Mã kiểm tra">${esc(String(s.resultHash || '').slice(0, 10))}</code><span id="licRecomp${s.id}"></span></div></td>
       <td>${esc((sc.vcenterKeys || ['Tất cả vCenter']).join(', '))}${sc.partial ? ` ${uiTag('một phần', `Chưa tính: ${(sc.excludedClusterKeys || []).map(licKeyLabel).join(', ')}`)}` : ''}<div class="muted-sub lic-scope-cell">${sc.clusters ? esc(sc.clusters.join(', ')) : 'tất cả cluster'}</div></td>
       <td>${licPill(sm.overallStatus)}</td>
       <td class="num">${sm.vmware ? `${szNum(sm.vmware.demandCores)} / thiếu ${szNum(sm.vmware.shortfallCores)}` : '—'}</td>
       <td class="num">${sm.windowsServer ? `Std ${licRange(sm.windowsServer.standard.demandCores, sm.windowsServer.standard.demandCoresMax)} · DC ${szNum(sm.windowsServer.datacenter.demandCores)}` : '—'}</td>
-      <td><code class="lic-hash" data-tip="${esc(s.resultHash || '')}" data-tip-label="Mã kiểm tra">${esc(String(s.resultHash || '').slice(0, 10))}</code><span class="muted-sub" id="licRecomp${s.id}"></span></td>
-      <td class="lic-actions"><div class="lic-btns"><button class="btn btn-secondary btn-sm" data-lic-action="snap-view" data-id="${s.id}" type="button">Xem</button>${uiIsAdmin() ? ` <button class="btn btn-secondary btn-sm" data-lic-action="snap-recompute" data-id="${s.id}" type="button">Tái lập</button>` : ''} <button class="btn btn-secondary btn-sm" data-lic-action="snap-pdf" data-id="${s.id}" type="button">Xuất PDF</button>${uiIsAdmin() ? ` <button class="btn btn-secondary btn-sm btn-danger" data-lic-action="snap-delete" data-id="${s.id}" type="button">Xoá</button>` : ''}</div></td>
+      <td class="lic-actions"><div class="lic-btns"><button class="btn btn-secondary btn-sm" data-lic-action="snap-view" data-id="${s.id}" type="button">Xem</button>${uiMoreMenu([
+        uiIsAdmin() && `<button class="btn btn-secondary btn-sm" data-lic-action="snap-recompute" data-id="${s.id}" type="button">Tái lập</button>`,
+        `<button class="btn btn-secondary btn-sm" data-lic-action="snap-pdf" data-id="${s.id}" type="button">Xuất PDF</button>`,
+        uiIsAdmin() && `<button class="btn btn-secondary btn-sm btn-danger" data-lic-action="snap-delete" data-id="${s.id}" type="button">Xoá</button>`,
+      ].filter(Boolean), `Thao tác khác với ảnh chụp #${s.id}`)}</div></td>
     </tr>`;
   }).join('');
   return `<section class="table-card">
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ảnh chụp đánh giá</div><p class="panel-sub">Mỗi ảnh chụp lưu toàn bộ đầu vào (kiểm kê, ghi đè thủ công, phiên bản quy tắc và tham số, quyền sử dụng) cùng kết quả và mã kiểm tra. "Tái lập" tính lại trên đầu vào đã lưu và so mã để chứng minh kết quả tái lập được, độc lập với kiểm kê hiện tại.</p></div>
       ${uiIsAdmin() ? '<div class="panel-toolbar"><input id="licSnapTitle" placeholder="Tiêu đề ảnh chụp"><button class="btn btn-primary btn-sm" data-lic-action="snap-save" type="button">Lưu ảnh chụp phạm vi hiện tại</button></div>' : `<span class="muted-sub">${ADMIN_ONLY_NOTE}</span>`}</div>
-    <div class="table-scroll"><table class="data-table lic-table"><thead><tr><th class="num">#</th><th>Thời điểm</th><th>Tiêu đề</th><th>Phạm vi</th><th>Kết luận</th><th class="num">VMware core</th><th class="num">Windows Server core</th><th>Hash</th><th></th></tr></thead>
-    <tbody>${rows || uiEmptyRow(9, 'Chưa có ảnh chụp nào. Lưu một ảnh chụp trước mỗi đợt mua để đối chiếu sau.')}</tbody></table></div>
+    <div class="table-scroll"><table class="data-table lic-table"><thead><tr><th class="num">#</th><th>Thời điểm</th><th>Tiêu đề</th><th>Phạm vi</th><th>Kết luận</th><th class="num">VMware core</th><th class="num">Windows Server core</th><th></th></tr></thead>
+    <tbody>${rows || uiEmptyRow(8, 'Chưa có ảnh chụp nào. Lưu một ảnh chụp trước mỗi đợt mua để đối chiếu sau.')}</tbody></table></div>
   </section>`;
 }

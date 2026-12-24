@@ -157,6 +157,7 @@ function bindLicensingView() {
   // category cells act as toggle buttons: Enter / Space like a click
   $('#licBody').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-lic-cat]')) { e.preventDefault(); onLicBodyClick(e); } });
   $('#licBody').addEventListener('change', onLicBodyChange);
+  ['input', 'change'].forEach(k => $('#licBody').addEventListener(k, licMarkStale));
   $('#licBody').addEventListener('toggle', (e) => { if (e.target.classList.contains('lic-rules')) st.rulesOpen = e.target.open; }, true);
   $('#licBody').addEventListener('input', (e) => {
     if (e.target.id === 'licOsSearch') { st.filters.q = e.target.value; renderLicOsTable(); }
@@ -302,6 +303,13 @@ async function onLicBodyClick(e) {
   }
 }
 
+/* The what-if result and its Excel belong to the boxes it was run with. */
+const licWhatifSig = () => JSON.stringify([licScope(), licState().whatif.type, ...$$('#licBody .sim-form-grid input, #licBody .sim-form-grid select').map(e => e.value)]);
+function licMarkStale() {
+  const w = licState().whatif;
+  if (licState().sub !== 'whatif' || !w.result || !w.sig) return;
+  uiStale($('#licBody .sim-result'), licWhatifSig() !== w.sig, 'Chạy kịch bản', [$('#licBody [data-lic-action="export-whatif"]')]);
+}
 async function licRunWhatif() {
   const st = licState();
   const w = st.whatif;
@@ -334,6 +342,7 @@ async function licRunWhatif() {
   let error = '';
   try {
     const sc = licScope();
+    w.sig = licWhatifSig();
     w.result = await api.licensing.whatif({body: { vcenter: sc.vcenter, clusters: sc.clusters.length ? sc.clusters : null, scenario }});
   } catch (e) {
     w.result = null; error = `Không chạy được kịch bản: ${e.message}`;

@@ -509,6 +509,19 @@ function uiTrackDirty(root) {
   const mark = (e) => { if (uiIsEdit(e)) { uiDirty = true; root.classList.add('is-dirty'); } };
   root.addEventListener('input', mark, true); root.addEventListener('change', mark, true);      // capture: a date's text box keeps its typing to itself
 }
+/* A result belongs to the inputs it was computed from: once they differ, dim it, say so and lock its export / push buttons until rerun. */
+function uiStale(result, stale, action, locks = []) {
+  if (!result) return;
+  result.classList.toggle('plan-stale', stale);
+  const note = result.querySelector(':scope > .plan-stale-note');
+  if (stale && !note) result.insertAdjacentHTML('afterbegin', `<div class="plan-stale-note" role="status">${uiNote(`Giả định đã đổi: bấm “${action}” để tính lại. Kết quả bên dưới là của giả định cũ.`, 'warn')}</div>`);
+  else if (!stale && note) note.remove();
+  locks.forEach(b => {      // only unlock what this helper locked
+    if (!b) return;
+    if (stale && !b.disabled) { b.disabled = true; b.dataset.staleLock = '1'; }
+    else if (!stale && b.dataset.staleLock) { b.disabled = false; delete b.dataset.staleLock; }
+  });
+}
 /* A click edit (cut a page, drop a link) raises no input event: mark the phone detail dialog dirty by hand. */
 function uiMarkDirty(root) {
   const dlg = root && root.closest && root.closest('#spDialog');
