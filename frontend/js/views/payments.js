@@ -170,11 +170,9 @@ function payBatchDialog() {
     const picked = list.filter(p => spCheckValues(form, 'pays').includes(String(p.id)));
     if (!picked.length) return spMsg('Chọn ít nhất một đợt.');
     const body = { paidAt: form.paidAt.value, paymentRef: form.paymentRef.value }, done = [], failed = [];
-    const warns = [];      // the batch writes each instalment's own amount: only "past the contract value" can apply
-    for (const code of new Set(picked.map(p => p.contractCode))) {
-      const d = await api.spendPayments.listPayments(code);
-      warns.push(payPaidWarning(d, picked.filter(p => p.contractCode === code).map(p => ({ p, amount: p.amount }))));
-    }
+    // the batch writes each instalment's own amount: only "past the contract value" can apply
+    const warns = await Promise.all([...new Set(picked.map(p => p.contractCode))].map(async code => payPaidWarning(
+      await api.spendPayments.listPayments(code), picked.filter(p => p.contractCode === code).map(p => ({ p, amount: p.amount })))));
     const warn = warns.filter(Boolean).join(' ');
     if (warn && !await uiConfirm(`${warn} Vẫn ghi nhận?`, { okLabel: 'Vẫn ghi nhận' })) return;
     for (const p of picked) {
