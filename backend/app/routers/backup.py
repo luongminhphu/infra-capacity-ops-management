@@ -144,7 +144,7 @@ def jobs(response: Response, server: Optional[str] = Query(default="all"), days:
          outcome: Optional[str] = Query(default=None, pattern="^(success|partial|failed|running)$"),
          category: Optional[str] = Query(default="backup", pattern="^(backup|copy|restore|other|all)$"),
          q: Optional[str] = Query(default=None), offset: int = Query(default=0, ge=0), limit: int = Query(default=500, ge=1, le=5000),
-         policy: Optional[str] = Query(default=None, max_length=2000), night: Optional[dt.date] = Query(default=None),
+         policy: Optional[str] = Query(default=None, max_length=20000), night: Optional[dt.date] = Query(default=None),
          db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Newest first (start time, then id). `total` (body) and X-Total-Count count every matching job;
     offset / limit select the page (audit API-05). `night` = one backup day (from the cut-off hour, VN time), instead of `days`;
@@ -176,7 +176,6 @@ class ScopeIn(BaseModel):
 
 def _scope_tree(db: Session) -> List[Dict[str, Any]]:
     """vCenter → cluster → host from the latest inventory, with powered-on VM counts."""
-    from ..backup.service import thresholds
     hosts, vms, _ = data_access.get_latest_combined(db, include_import=True)
     excluded = analysis.coverage_excluder(thresholds(db))           # vmsCounted = the VMs coverage counts (the save preview)
     names = {c.key: c.name for c in get_settings().vcenters()}

@@ -81,9 +81,9 @@ function bkSchedule(s) {
 const bkNightKind = (c) => c.expected === 'full' ? 'Full' : c.expected === 'any' ? 'Khung cố định' : 'Incremental';
 const bkNightKey = (r, c) => `${r.system}|${c.date}`;
 
-/* Jobs filtered to the policies of a schedule row (and one night). One policy also goes to the server search, so old jobs are not cut off. */
+/* Jobs filtered to the policies of a schedule row (and one night). The server filters both. */
 function bkJobsHref(policies, night) {
-  return `#/backup/jobs?${new URLSearchParams({ outcome: 'all', pol: policies.join(','), ...(night ? { night } : {}) })}`;
+  return `#/backup/jobs?${new URLSearchParams({ outcome: 'all', pol: policies.join(','), ...(night ? { night } : {}), ...bkServerParam() })}`;
 }
 
 function bkNightDetail(r, c, cut) {
@@ -137,7 +137,7 @@ async function bkScheduleOpen() {
   renderBackupBody();
 }
 
-/* Save the draft (or put `rules` back): true when saved. */
+/* Save the draft (or put `rules` back). */
 async function bkScheduleSave(rules) {
   const st = bkState();
   st.sched = await api.backup.putSchedules({ body: { rules } });

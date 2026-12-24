@@ -92,7 +92,7 @@ const bkaTable = (head, rows, empty, cls = '') => `<div class="table-scroll tabl
 /* Days until the write-stop mark of one pool (server analysis), or the mark already reached. */
 function bkaToHwm(p) {
   const f = (p && p.fill) || {};
-  if (p && p.overHwm) return `Đã chạm ngưỡng dừng ghi ${uiNumber(p.highWaterPct, 0)}\u00a0%`;
+  if (p && p.overHwm) return `Đã chạm ngưỡng dừng ghi${p.highWaterPct == null ? '' : ` ${uiNumber(p.highWaterPct, 0)}\u00a0%`}`;
   return f.daysToHwm == null ? '—' : `${uiNumber(f.daysToHwm, 0)} ngày${f.dateHwm ? ` (${uiDateTime(f.dateHwm, 'date')})` : ''}`;
 }
 
