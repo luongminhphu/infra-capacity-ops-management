@@ -4,7 +4,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from .. import data_access, history
+from .. import capacity, data_access, history
 from ..config import get_settings
 from ..database import get_db
 from ..models import User
@@ -139,7 +139,14 @@ def resource_history(
     data = history.get_resource_history(db, _scope_keys(vcenter), months, group, policy, clusters=_split_csv(clusters))
     # Same plain-language reading as the PDF section so web and report agree.
     from .. import report_pdf
-    data["insights"] = report_pdf._history_insights(data) if data.get("available") else []
+    data["insights"] = []
+    if data.get("available"):
+        hosts, vms, _ = data_access.get_latest_combined(db, _scope_keys(vcenter))
+        names = _split_csv(clusters)
+        if names:
+            hosts = [h for h in hosts if h.get("cluster") in names]
+        lost = sum(1 for r in capacity.evaluate_ha_headroom(hosts, vms, policy) if r.get("eligible") and not r.get("survives"))
+        data["insights"] = report_pdf._history_insights(data, lost)
     return data
 
 

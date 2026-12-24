@@ -124,9 +124,10 @@ function renderHistoryVerdict(mountId, data) {
   // today's "lose one host" failures lead: a calm trend must not read as all clear
   const inScope = new Set(getFilteredHosts().map(h => clusterKey(h.vcenterKey, h.cluster)));
   const lost = evaluateHaHeadroom().filter(h => h.eligible && !h.survives && inScope.has(clusterKey(h.vcenterKey, h.cluster)));
-  box.innerHTML = uiVerdict(lost.length ? 'crit' : cpuRamStatus(top.last.cpuPct, top.last.ramPct).cls, `${historyState.months} tháng · mức hôm nay`,
-    `${lost.length ? `${fmtInt(lost.length)} cluster không chịu được mất 1 host (${lost[0].label}${lost.length > 1 ? ', …' : ''}); cao nhất` : 'Cao nhất:'} ${top.label} ${what} ${fmtPct(peak(top))} ngưỡng.`,
-    [`Cả phạm vi trong kỳ: CPU ${fmtDeltaPts(d.cpuPct)}, RAM ${fmtDeltaPts(d.ramPct)}, VM ${fmtDeltaInt(d.vmCount)}.`, ...(data.insights || []).map(t => String(t).replace(/<\/?b>/g, ''))], 'Kết luận xu hướng capacity');
+  box.innerHTML = uiVerdict(lost.length ? 'crit' : cpuRamStatus(top.last.cpuPct, top.last.ramPct).cls, `${fmtInt((Date.parse(data.overall.summary.lastDate) - Date.parse(data.overall.summary.firstDate)) / 864e5 + 1)} ngày dữ liệu · mức hôm nay`,
+    lost.length ? `${fmtInt(lost.length)} cluster không chịu được mất 1 host (${lost[0].label}${lost.length > 1 ? ', …' : ''}).` : `Cao nhất: ${top.label} ${what} ${fmtPct(peak(top))} ngưỡng.`,
+    [lost.length && `Cao nhất: ${top.label} ${what} ${fmtPct(peak(top))} ngưỡng.`, `Cả phạm vi trong kỳ: CPU ${fmtDeltaPts(d.cpuPct)}, RAM ${fmtDeltaPts(d.ramPct)}, VM ${fmtDeltaInt(d.vmCount)}.`, ...(data.insights || []).map(t => String(t).replace(/<\/?b>/g, ''))].filter(Boolean), 'Kết luận xu hướng capacity');
+  capNoBreak(box);
 }
 
 function historyEmpty(mountId, message, failed) {

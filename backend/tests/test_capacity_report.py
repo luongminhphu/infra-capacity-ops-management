@@ -623,3 +623,14 @@ def test_technical_pages_before_the_last_are_full():
                               ("12 clusters + history", _fleet(12), hist), ("6 proposals + history", _reclaim_fleet(), hist)):
         fills = page_fill(_render(_tech(h, v, history=hs)))
         assert min(fills[:-1], default=1.0) >= FILL, (label, [round(f, 2) for f in fills])
+
+
+def test_history_insights_short_span_and_n1():
+    short = rp._history_insights(_history(2, "2026-12-24", "2026-12-25"), 2)
+    assert short == ["Mới có 2 ngày dữ liệu, chưa đủ để dự báo."]
+    flat = _history(30, "2026-01-01", "2026-02-02")
+    flat["groups"] = []
+    flat["overall"]["summary"]["delta"] = {"cpuPct": 0, "ramPct": 0}
+    assert "chưa tạo áp lực đầu tư" in rp._history_insights(flat)[1]
+    assert "2 cluster không chịu được mất 1 host" in rp._history_insights(flat, 2)[1]
+    assert not any("chưa tạo áp lực" in t for t in rp._history_insights(flat, 2))

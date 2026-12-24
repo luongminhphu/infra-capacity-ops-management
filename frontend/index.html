@@ -294,10 +294,7 @@
           <div class="panel-head">
             <div><div class="panel-title" role="heading" aria-level="2" data-tip="Phát hiện tính theo ngưỡng cấu hình. Số cạnh “Capacity” ở menu đếm việc đang mở trong Inbox (ví dụ VM nghẽn), nên hai số khác nhau.">Phát hiện tuân thủ</div><p class="panel-sub">Host CPU / RAM vượt ngưỡng, overcommit cluster, VM idle / tắt lâu / cấp dư vCPU. Mỗi phát hiện có mã đối soát dùng chung với báo cáo PDF.</p></div>
             <div class="panel-toolbar">
-              <div class="search-box">
-                <i data-lucide="search"></i>
-                <input type="text" id="complianceSearch" aria-label="Tìm phát hiện tuân thủ" placeholder="Tìm theo mã đối soát, tên, cluster, host...">
-              </div>
+              <label class="field"><span>Tìm</span><input type="search" id="complianceSearch" maxlength="120" placeholder="Mã, tên, cluster, IP"></label>
               <select id="complianceSeverityFilter" aria-label="Lọc theo mức độ">
                 <option value="all">Mọi mức độ</option>
                 <option value="crit">Vượt ngưỡng</option>

@@ -39,7 +39,8 @@ async function renderContentionView() {
 }
 
 /* Reasons that do not restate a figure already shown as the row's main number / in the detail's figures (ready %, disk latency). */
-const ctnWhyText = (r) => r.reasons.filter(x => !/^(CPU ready|độ trễ disk)/.test(x)).join('; ');
+const ctnPct = (t) => String(t).replace(/(\d)%/g, '$1\u00a0%');
+const ctnWhyText = (r) => ctnPct(r.reasons.filter(x => !/^(CPU ready|độ trễ disk)/.test(x)).join('; '));
 const ctnWhy = (r) => esc(ctnWhyText(r));
 
 /* Rows of a view: hosts have a level only; a VM may be in several groups. */
@@ -65,7 +66,7 @@ function ctnPlanHtml(p, helps, note) {
 function ctnCausesHtml(r, plan) {
   if (!r.groups) return '';
   const item = (title, tag, text, act, link) => `<li class="home-item"><div class="home-item-main"><b>${esc(title)}</b> ${uiTag(tag)}
-      <p class="home-item-detail">${esc(text)}</p>${act ? `<p>${esc(act)}</p>` : ''}${link ? `<a class="link-btn" href="#/${esc(link)}">Mở Dọn rác hệ thống</a>` : ''}</div></li>`;
+      <p class="home-item-detail">${esc(ctnPct(text))}</p>${act ? `<p>${esc(act)}</p>` : ''}${link ? `<a class="link-btn" href="#/${esc(link)}">Mở Dọn rác hệ thống</a>` : ''}</div></li>`;
   const list = r.causes.map(c => item(c.label, c.strength === 'strong' ? 'số đo rõ' : 'có thể', c.evidence, c.action, c.link));
   const slow = r.groups.includes('slow'), miss = r.unmeasured.length ? `Chưa đo được: ${r.unmeasured.join(', ')}.` : '';
   const none = slow && !r.causes.length ? 'Chưa đủ số đo để kết luận.' : '';
@@ -92,7 +93,8 @@ function ctnVerdict(d) {
   const parts = [[s.hotVms, 'VM nghẽn'], [s.hotHosts, 'host nghẽn'], [hotCl.length, 'cluster có nhiều VM nghẽn']].filter(([n]) => n).map(([n, w]) => `${fmtInt(n)} ${w}`);
   const points = [];
   if (top && top.readyPct >= t.ready[0]) points.push(`CPU ready cao nhất ${ctnN(top.readyPct)}\u00a0% ở ${top.name} (${top.ip || 'không có IP'}), cluster ${top.cluster || '—'}.`);
-  if (hotCl[0]) points.push(`Cluster ${hotCl[0].cluster}: ${fmtInt(hotCl[0].hot)} / ${fmtInt(hotCl[0].vms)} VM nghẽn (${ctnN(hotCl[0].sharePct)}\u00a0%).`);
+  const twin = hotCl[0] && d.clusters.some(c => c !== hotCl[0] && c.cluster === hotCl[0].cluster);      // same name on another vCenter
+  if (hotCl[0]) points.push(`Cluster ${hotCl[0].cluster}${twin ? ` · ${hotCl[0].vcenterKey}` : ''}: ${fmtInt(hotCl[0].hot)} / ${fmtInt(hotCl[0].vms)} VM nghẽn (${ctnN(hotCl[0].sharePct)}\u00a0%).`);
   return uiVerdict(lv, meta, parts.length ? `${parts.join(', ')}.` : 'Có balloon, swap hoặc độ trễ disk vượt ngưỡng — xem bảng bên dưới.', points, 'Kết luận nghẽn tài nguyên');
 }
 
@@ -143,6 +145,7 @@ function ctnRender(mount, deep, keep) {
       extra: `${views}${uiMoreMenu([{ label: 'Danh sách đang lọc (Excel)', attr: `data-ct-xlsx${items.length ? '' : ' disabled'}` }, { label: `Kế hoạch tối ưu${vc ? ', mọi vCenter' : ''} (PDF)`, attr: 'data-ct-plan="Pdf"' },
         { label: `Kế hoạch tối ưu${vc ? ', mọi vCenter' : ''} (Excel)`, attr: 'data-ct-plan="Xlsx"' }], 'Xuất danh sách và kế hoạch', { text: 'Xuất báo cáo', icon: 'download' })}` })
       + `<p class="muted-sub">CPU ready ≥ ${uiNumber(t.ready[0])}\u00a0% theo dõi, ≥ ${uiNumber(t.ready[1])}\u00a0% cảnh báo${uiInfo(CTN_TIPS['CPU ready'], 'CPU ready')}; độ trễ disk ≥ ${uiNumber(t.latency[0])} / ${uiNumber(t.latency[1])} ms.</p>`
+      + (appState.filters.cluster !== 'all' || appState.filters.host !== 'all' ? '<p class="muted-sub">Trang này không lọc theo cluster / host ở thanh trên: đang hiện mọi cluster.</p>' : '')
       + (vc ? '' : scopeImportNote())
       + (d.others.length ? `<p class="muted-sub">Còn ${uiNumber(d.others.length)} VM có việc cần làm nhưng không có số đo nghẽn (đang tắt hoặc chưa đo): xem bản Kế hoạch hoặc <a href="#/owners/reclaim">Dọn rác hệ thống</a>.</p>` : ''),
     split: shown ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Host và VM nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctnList" role="listbox" tabindex="0" aria-label="Host và VM">${shown}</ul>
