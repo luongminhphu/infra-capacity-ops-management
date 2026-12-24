@@ -109,9 +109,35 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 - Tab **Agent không khớp VM**: agent báo về nhưng không tìm thấy VM tương ứng (tên lệch, VM đã xoá, máy vật lý).
 - Xuất Excel ngay trên trang; PDF kỹ thuật / điều hành ở Báo cáo.
 
-- **Lệch cấu hình**: host / VM khác baseline (SSH, NTP, syslog, lockdown, VMware Tools…). Mục được miễn trừ có lý do và hạn.
-- **Vòng đời & bản vá**: phiên bản sắp hết hỗ trợ, bản vá bảo mật còn thiếu, chứng chỉ TLS sắp hết hạn.
-- **Quyền quản trị vCenter** (admin), **Bảo vệ endpoint** (Sophos) và **Sẵn sàng ransomware** nằm cùng mục.
+**Lệch cấu hình**: host / cluster / VM khác baseline (SSH, NTP, syslog, lockdown, VMware Tools…).
+
+1. Đọc câu kết luận, lọc theo *Quy tắc* của mục nặng nhất.
+2. Mở *Cách sửa*, sửa trên vCenter (ICO chỉ đọc).
+3. Chưa sửa được: *Chấp nhận có hạn*, ghi lý do và ngày (tối đa 1 năm).
+
+**Vòng đời & bản vá**: phiên bản sắp hết hỗ trợ, bản vá bảo mật còn thiếu, chứng chỉ TLS sắp hết hạn.
+
+1. Xem mốc hạn và ba bảng, mỗi dòng là một phiên bản hoặc một bản tin VMSA; mở dòng để xem tên máy.
+2. Lên lịch vá mục quá hạn, gia hạn chứng chỉ còn dưới 60 ngày.
+3. Admin cập nhật bảng EoGS / VMSA ở cuối trang.
+
+**Quyền quản trị vCenter** (admin)
+
+1. Thu hồi quyền thừa của tài khoản ICO nếu có.
+2. Đối chiếu từng quyền với người / nhóm được phép; bấm tên phạm vi để xem đường dẫn đầy đủ.
+3. Chọn dòng đã kiểm, bấm *Xác nhận đã rà soát* (hiệu lực 6 tháng, không hoàn tác được).
+
+**Bảo vệ endpoint** (Sophos)
+
+1. Xử lý cảnh báo chưa được chặn trước.
+2. Cài agent cho *VM máy chủ chưa có agent*; bật lại chống gỡ agent.
+3. Agent chưa ghép được VM: bấm *Ghép tay*.
+
+**Sẵn sàng ransomware**
+
+1. Chọn hệ thống yếu nhất ở đầu danh sách.
+2. Xem thành phần chưa đạt (WORM, RPO, diễn tập, Sophos, bản vá, SSH) và mở *mục chưa đạt*.
+3. Sửa ở trang nguồn, điểm cập nhật sau lần đồng bộ kế tiếp.
 
 ## Quy hoạch capacity
 
@@ -173,11 +199,31 @@ Lỗi phần cứng máy chủ nay hiện ở nhóm *Trung tâm dữ liệu* tr�
 
 ## Hệ thống & Owner
 
-**Mỗi VM thuộc một hệ thống, mỗi hệ thống có owner.**
+**Mỗi VM thuộc một hệ thống, mỗi hệ thống có owner.** Mỗi 6 tháng ICO gửi kỳ rà soát để owner xác nhận VM còn dùng hay thu hồi.
 
-- Tab *VM chưa có owner*: chọn nhiều VM rồi gán vào hệ thống.
-- Mỗi 6 tháng ICO gửi kỳ rà soát: owner xác nhận VM còn dùng hay thu hồi.
-- *Chi phí theo hệ thống*: chi phí hạ tầng ước tính cho từng hệ thống / phòng ban.
+**Hệ thống**
+
+1. *Thêm hệ thống* (hoặc *Nhập Excel*), khai owner và mức quan trọng.
+2. Hệ thống chưa có owner đứng đầu danh sách: mở, bấm *Sửa*, điền email owner.
+3. Chuyển, bỏ gán hết VM hoặc xoá hệ thống ở nút *Khác*.
+
+**VM chưa có owner**
+
+1. Lọc theo tên, IP, cluster hoặc thư mục.
+2. Đánh dấu VM (hoặc *Chọn cả … VM khớp lọc*), bấm *Gán vào hệ thống*.
+3. Gán nhầm: bấm *Hoàn tác* ở thông báo.
+
+**Chi phí theo hệ thống**
+
+1. Quản trị Chi phí nhập đơn giá của năm tài chính (*Dùng giá gợi ý* để điền sẵn), bấm *Lưu đơn giá*.
+2. Mục ghi *Chưa có đơn giá* chưa nằm trong tổng.
+3. Gom theo hệ thống, phòng ban hoặc cluster; xuất PDF / Excel.
+
+**Dọn rác hệ thống**
+
+1. Tìm hoặc lọc theo loại đề xuất, xác nhận với owner.
+2. VM chưa gán hệ thống: đánh dấu rồi *Gán hệ thống*.
+3. Thu hồi / xoá trên vCenter; ICO tự kiểm sau 3 ngày và ghi vào *Đã dọn*.
 
 ## Ngân sách
 

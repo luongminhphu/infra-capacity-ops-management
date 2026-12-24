@@ -8,7 +8,7 @@ const osState = { sub: 'systems', link: '', list: null, at: 0, total: 0, facets:
   key: '', dseq: 0, cur: null, rep: null,      // key = open system (string id), dseq = detail load counter, cur = {s, vms} shown, rep = DR / showback reports reused for a minute
   f: { ...OS_F0 }, covQ: '',
   cf: { vcenter: [], cluster: [], power: '', folder: '' }, msOpen: '',
-  all: [], noOwner: false, askOwner: false, more: false, covMore: false, focusRow: '' };      // all = the unfiltered list (verdict / KPI)
+  all: [], noOwner: false, askOwner: false, more: false, covMore: false, focusRow: '', hidden: [], names: new Map() };      // all = the unfiltered list (verdict / KPI)
 
 const osCan = () => !!((osState.facets && osState.facets.canManage) || uiCanManageOwners());
 
@@ -22,6 +22,16 @@ async function osLoad() {
     const [list, facets, cov, all] = await Promise.all([api.owners.listSystems({ query: qs }), osState.facets ? osState.facets : api.owners.facets(),
       api.owners.coverage({ query: osCovQuery() }), Object.values(f).some(Boolean) ? api.owners.listSystems({ query: { limit: 500 } }) : null]);
     if (seq !== osSeq) return;
+    let hidden = [];      // ticked VMs the filters no longer list
+    if (osState.sub === 'unowned') {
+      cov.items.forEach(v => osState.names.set(v.ciId, `${v.vm} (${v.ip || 'không có IP'})`));
+      if (osState.sel.size && osCovFiltered()) {
+        const match = new Set((await api.owners.coverage({ query: osCovQuery({ limit: '1', ids: 'true' }) })).ids);
+        if (seq !== osSeq) return;
+        hidden = [...osState.sel].filter(x => !match.has(x));
+      }
+    }
+    osState.hidden = hidden;
     osState.list = list.items; osState.all = (all || list).items; osState.facets = facets; osState.cov = cov; osState.error = null; osState.at = Date.now();
   } catch (err) { if (seq === osSeq) osState.error = err.message; }
 }
@@ -33,10 +43,26 @@ function osCovQuery(extra = {}) {
 }
 const osCovFiltered = () => !!(osState.covQ || osState.cf.vcenter.length || osState.cf.cluster.length || osState.cf.power || osState.cf.folder);
 
+/* The filters of the open tab live in the URL: a reload or a pasted link keeps the view (?id= stays the open system). */
+function osFilterParams() {
+  const f = osState.f, cf = osState.cf;
+  return osState.sub === 'unowned' ? { q: osState.covQ, vc: cf.vcenter.join(','), cl: cf.cluster.join(','), power: cf.power, folder: cf.folder }
+    : { q: f.q, owner: f.owner, dept: f.department, crit: f.criticality, env: f.env, noowner: osState.noOwner ? '1' : '' };
+}
+function osTakeUrl() {
+  const p = uiHashParams(), now = osFilterParams();
+  if (!Object.keys(now).some(k => p.has(k)) || Object.entries(now).every(([k, v]) => String(v || '') === (p.get(k) || ''))) return;
+  const g = (k) => p.get(k) || '', many = (k) => g(k).split(',').filter(Boolean);
+  if (osState.sub === 'unowned') { osState.covQ = g('q'); osState.cf = { vcenter: many('vc'), cluster: many('cl'), power: g('power'), folder: g('folder') }; }
+  else { osState.f = { q: g('q'), owner: g('owner'), department: g('dept'), criticality: g('crit'), env: g('env') }; osState.noOwner = g('noowner') === '1'; }
+  osState.list = null;
+}
+
 async function renderOwnersView() {
   const mount = $('#ownersMount');
   if (!mount) return;
   osBind();
+  osTakeUrl();
   const id = osState.sub === 'systems' ? uiHashParams().get('id') || '' : '';     // #/systems?id=N opens that system in the pane
   const how = uiListEntry(osState, id, 'key');
   const keep = uiSheetKeep(mount);
@@ -90,12 +116,15 @@ function osRender(how = 'pick', keepSheet, listOnly = false) {
   const keep = keepSheet || uiSheetKeep(mount);
   if (osState.error) { mount.innerHTML = uiError(osState.error); keep(); return; }
   if (!osState.list) return;                    // a newer load is still running (it draws when done)
+  uiSetHashParams(osFilterParams());
   const act = document.activeElement, caret = act && mount.contains(act) && act.id ? [act.id, act.selectionStart] : null;
   const unowned = osState.sub === 'unowned';
   let cached = null, pick = how === 'pick';
   if (unowned) {
     mount.innerHTML = osVerdict() + osKpiStrip() + osUnownedHtml();
     mount.querySelector('.ui-listbar-more')?.addEventListener('toggle', (e) => { osState.covMore = e.target.open; });
+    bindSortableHeaders('osUnowned', 'osUnowned', () => osRender());
+    highlightSortHeaders('osUnowned', 'osUnowned');
     uiPhoneRows(mount.querySelector('.os-unowned'), 10);
   }
   else {
@@ -187,7 +216,8 @@ function osSystemsHtml(list) {
 function osUnownedHtml() {
   const c = osState.cov, can = osCan(), cf = osState.cf, fc = c.facets || { vcenters: [], clusters: [] };
   const allShown = can && c.items.length > 0 && c.items.every(v => osState.sel.has(v.ciId));
-  const rows = c.items.map(v => `<tr>${can ? `<td class="dc-pick"><input type="checkbox" data-os-sel="${esc(v.ciId)}"${osState.sel.has(v.ciId) ? ' checked' : ''} aria-label="Chọn ${esc(v.vm)}"></td>` : ''}
+  const items = applySort(c.items, 'osUnowned', (v, k) => ({ vm: v.vm.toLowerCase(), ip: v.ip || '', vcenter: v.vcenterKey || '', cluster: v.cluster || '', power: v.powerOn ? 1 : 0 })[k]);
+  const rows = items.map(v => `<tr>${can ? `<td class="dc-pick"><input type="checkbox" data-os-sel="${esc(v.ciId)}"${osState.sel.has(v.ciId) ? ' checked' : ''} aria-label="Chọn ${esc(v.vm)}"></td>` : ''}
       <td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)}${v.folderPath ? `<span class="muted-sub">${esc(v.folderPath)}</span>` : ''}</td><td class="mono" data-label="IP">${esc(v.ip || '—')}</td><td data-label="vCenter">${esc(v.vcenterKey || '—')}</td><td data-label="Cluster">${esc(v.cluster || '—')}</td>
       <td data-label="Bật / tắt">${uiPower(v.powerOn)}</td></tr>`).join('');
   const more = cf.vcenter.length + cf.cluster.length + [cf.power, cf.folder].filter(Boolean).length;
@@ -208,10 +238,10 @@ function osUnownedHtml() {
 </div>
       ${filters}
       ${can ? '<div class="dc-bulk" id="osBulk" role="status"></div>' : ''}
-      <div class="table-scroll" role="region" tabindex="0" aria-label="VM chưa có owner"><table class="data-table infra-table table-stack os-unowned">
+      <div class="table-scroll" role="region" tabindex="0" aria-label="VM chưa có owner"><table class="data-table infra-table table-stack os-unowned" id="osUnowned">
         <caption class="sr-only">VM chưa thuộc hệ thống</caption>
-        <thead><tr>${can ? `<th class="dc-pick"><input type="checkbox" id="osSelShown"${allShown ? ' checked' : ''} aria-label="Chọn mọi VM đang hiện"></th>` : ''}<th>VM · thư mục</th><th>IP</th><th>vCenter</th><th>Cluster</th><th>Bật / tắt</th></tr></thead>
-        <tbody>${rows || uiEmptyRow(can ? 6 : 5, 'Mọi VM đã thuộc một hệ thống.')}</tbody></table></div>
+        <thead><tr>${can ? `<th class="dc-pick"><input type="checkbox" id="osSelShown"${allShown ? ' checked' : ''} aria-label="Chọn mọi VM đang hiện"></th>` : ''}<th data-key="vm">VM · thư mục</th><th data-key="ip">IP</th><th data-key="vcenter">vCenter</th><th data-key="cluster">Cluster</th><th data-key="power">Bật / tắt</th></tr></thead>
+        <tbody>${rows || uiNoMatchRow(can ? 6 : 5, osCovFiltered() ? c.total - c.owned : 0, 'data-os-cov-reset', 'VM', 'Mọi VM đã thuộc một hệ thống.')}</tbody></table></div>
       <p class="muted-sub">${c.itemsTotal > c.items.length ? `Hiện ${fmtInt(c.items.length)} / ${fmtInt(c.itemsTotal)} VM — lọc để thu hẹp hoặc “Chọn cả ${fmtInt(c.itemsTotal)} VM khớp lọc”. ` : ''}Độ phủ owner tính trên VM đang hoạt động của sổ CI.</p></section>`;
 }
 
@@ -222,7 +252,9 @@ function osBulkBar() {
   const c = osState.cov;
   const all = c && c.itemsTotal > 0 && n < c.itemsTotal
     ? `<button class="btn btn-ghost btn-sm" type="button" data-os-sel-all>Chọn cả ${fmtInt(c.itemsTotal)} VM khớp lọc</button>` : '';
-  bar.innerHTML = n ? `<span><b>${fmtInt(n)}</b> VM đã chọn</span>
+  const out = osState.hidden.filter(x => osState.sel.has(x)).length;
+  bar.innerHTML = n ? `<span><b>${fmtInt(n)}</b> VM đã chọn${out ? `, ${fmtInt(out)} đang ẩn do bộ lọc` : ''}</span>
+      ${out ? '<button class="btn btn-ghost btn-sm" type="button" data-os-drop-hidden>Bỏ chọn VM đang ẩn</button>' : ''}
       <button class="btn btn-primary btn-sm" type="button" data-os-bulk>Gán vào hệ thống</button>${all}
       <button class="btn btn-ghost btn-sm" type="button" data-os-clear>Bỏ chọn</button>`
     : `<span class="muted-sub">Đánh dấu ô đầu dòng (hoặc ô tiêu đề để chọn mọi VM đang hiện) để gán nhiều VM vào một hệ thống.</span>${all}`;
@@ -234,22 +266,29 @@ async function osAssignDialog(ciIds, label, onDone, opts = {}) {
   let systems;
   try { systems = (await api.owners.listSystems({ query: { limit: 500 } })).items.filter(x => x.id !== opts.exclude); } catch (err) { uiAlert(err.message); return; }
   if (!systems.length) { uiAlert(opts.exclude ? 'Chưa có hệ thống khác để chuyển VM sang — tạo hệ thống mới trước.' : 'Chưa có hệ thống nào — tạo hệ thống trước (Tài sản & Tuân thủ → Hệ thống & Owner).'); return; }
+  const names = opts.names || [], rest = ciIds.length - Math.min(names.length, 10);
   uiPanelDialog(`Gán hệ thống — ${esc(label)}`, `
+    ${names.length ? `<p class="muted-sub">${names.slice(0, 10).map(esc).join(', ')}${rest > 0 ? ` và ${fmtInt(rest)} VM khác` : ''}</p>` : ''}
     <div class="form-grid-aligned dc-form">
-      <label class="field sp-span2"><span>Hệ thống</span><select id="osaSys">${systems.map(s => `<option value="${esc(s.id)}">${esc(`${s.code} — ${s.name}${s.ownerEmail ? ` (${s.ownerEmail})` : ''}`)}</option>`).join('')}</select></label>
+      <label class="field sp-span2"><span>Hệ thống</span><select id="osaSys" required><option value="">Chọn hệ thống</option>${systems.map(s => `<option value="${esc(s.id)}">${esc(`${s.code} — ${s.name}${s.ownerEmail ? ` (${s.ownerEmail})` : ''}`)}</option>`).join('')}</select></label>
     </div>
     <label class="infra-check"><input type="checkbox" id="osaMove"${opts.move ? ' checked' : ''}> Chuyển sang hệ thống này nếu VM đã thuộc hệ thống khác</label>`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="osaSave">Gán</button>`);
   $('#osaSave').onclick = async () => {
+    if (!uiFormValid($('#spDialogBody'))) return;
     $('#osaSave').disabled = true;
     const sel = $('#osaSys').cloneNode(true); sel.value = $('#osaSys').value;      // the dialog is gone when the toast is written
     try {
-      const r = await api.owners.addMembers($('#osaSys').value, { body: { ciIds, move: $('#osaMove').checked } });
+      const target = sel.value, r = await api.owners.addMembers(target, { body: { ciIds, move: $('#osaMove').checked } });
       $('#spDialog').close();
       osState.at = 0;                             // the page's lists are stale (also when assigned from the VM card)
       if (onDone) await onDone();
-      uiToast(`Đã gán ${label} vào ${uiSelectText(sel)}: ${fmtInt(r.added)} mới${r.moved ? `, chuyển ${fmtInt(r.moved)}` : ''}${r.unchanged ? `, ${fmtInt(r.unchanged)} đã ở đó` : ''}.`);
+      // Undo only where one call restores the old state: every VM was new, or all came from the one system they are moved back to.
+      const back = r.added === ciIds.length ? () => api.owners.removeMembers(target, { body: { ciIds } })
+        : opts.undoTo && r.moved === ciIds.length ? () => api.owners.addMembers(opts.undoTo, { body: { ciIds, move: true } }) : null;
+      uiToast(`Đã gán ${label} vào ${uiSelectText(sel)}: ${fmtInt(r.added)} mới${r.moved ? `, chuyển ${fmtInt(r.moved)}` : ''}${r.unchanged ? `, ${fmtInt(r.unchanged)} đã ở đó` : ''}.`,
+        { undo: back && (async () => { await back(); osState.at = 0; if (onDone) await onDone(); }) });
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#osaSave').disabled = false; }
   };
 }
@@ -406,9 +445,8 @@ function osDetailHtml(s, vms) {
   const can = !!s.canManage && s.status !== 'retired';
   const acts = can ? `<button class="btn btn-primary btn-sm" type="button" data-os-edit><i data-lucide="pencil"></i>Sửa</button>
     <button class="btn btn-secondary btn-sm" type="button" data-os-clone-sys><i data-lucide="copy"></i>Nhân bản</button>
-    ${vms.length ? `<button class="btn btn-secondary btn-sm" type="button" data-os-move><i data-lucide="arrow-right-left"></i>Chuyển hết VM…</button>
-      <button class="btn btn-ghost btn-sm btn-danger" type="button" data-os-unall>Bỏ gán hết VM</button>` : ''}
-    <button class="btn btn-danger btn-sm" type="button" data-os-del${vms.length ? ` title="Còn ${vms.length} VM — chuyển hoặc bỏ gán hết trước"` : ''}><i data-lucide="trash-2"></i>Xoá</button>` : '';
+    ${uiMoreMenu([vms.length && { attr: 'data-os-move', label: 'Chuyển hết VM…' }, vms.length && { attr: 'data-os-unall', label: 'Bỏ gán hết VM', danger: true },
+      { attr: 'data-os-del', label: 'Xoá hệ thống', danger: true, title: vms.length ? `Còn ${vms.length} VM — chuyển hoặc bỏ gán hết trước` : '' }], 'Thao tác khác với hệ thống')}` : '';
   const sup = (s.supportEmails || []).length || s.supportName ? `${esc(s.supportName || '')}${(s.supportEmails || []).map(e => ` <span class="mono">${esc(e)}</span>`).join(',')}` : '';
   return `${uiDetailHead(esc(s.name), esc([s.code, s.department].filter(Boolean).join(' · ')), `${uiTag(s.criticalityLabel)}${s.status === 'retired' ? ` ${uiTag('Đã ngừng sử dụng')}` : ''}`)}
     ${uiDetailActions(acts)}<p class="src-result" role="status" data-os-msg></p>
@@ -496,7 +534,8 @@ async function osPaneClick(e) {
   else if (e.target.closest('[data-os-del]')) {
     if (vms.length) uiSetStatus(msg(), `Còn ${fmtInt(vms.length)} VM — dùng “Chuyển hết VM” hoặc “Bỏ gán hết VM” trước khi xoá.`, 'error');
     else osDelete({ ...s, vmCount: 0 });
-  } else if (e.target.closest('[data-os-move]')) osAssignDialog(ids, `${fmtInt(ids.length)} VM của ${s.code}`, osAfter, { move: true, exclude: s.id });
+  } else if (e.target.closest('[data-os-move]')) osAssignDialog(ids, `${fmtInt(ids.length)} VM của ${s.code}`, osAfter, { move: true, exclude: s.id,
+    undoTo: vms.every(v => v.source === 'manual') ? s.id : null, names: vms.map(v => `${v.vm} (${v.ip || 'không có IP'})`) });
   else if (e.target.closest('[data-os-unall]')) {
     if (!await uiConfirm(`Bỏ gán ${fmtInt(ids.length)} VM khỏi ${s.code}? Các VM sẽ thành chưa có owner (tab “VM chưa có owner”).`, { danger: true, okLabel: 'Bỏ gán' })) return true;
     await osUnassign(s, vms, `${fmtInt(ids.length)} VM`, fail);
@@ -782,6 +821,7 @@ function osBind() {
       osState.covQ = ''; osState.cf = { vcenter: [], cluster: [], power: '', folder: '' }; osState.msOpen = '';
       await osLoad(); osRender(); return;
     }
+    if (e.target.closest('[data-os-drop-hidden]')) { osState.hidden.forEach(x => osState.sel.delete(x)); osState.hidden = []; osBulkBar(); return; }
     if (e.target.closest('[data-os-sel-all]')) {
       try {
         const r = await api.owners.coverage({ query: osCovQuery({ limit: '1', ids: 'true' }) });
@@ -792,7 +832,8 @@ function osBind() {
       return;
     }
     if (e.target.closest('[data-os-bulk]')) {
-      osAssignDialog([...osState.sel], `${fmtInt(osState.sel.size)} VM`, async () => { osState.sel.clear(); await osLoad(); osRender(); });
+      osAssignDialog([...osState.sel], `${fmtInt(osState.sel.size)} VM`, async () => { osState.sel.clear(); await osLoad(); osRender(); },
+        { names: [...osState.sel].map(x => osState.names.get(x)).filter(Boolean) });
       return;
     }
     if (e.target.closest('[data-os-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }

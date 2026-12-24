@@ -120,5 +120,5 @@ def report(db: Session, year: Optional[int] = None, system_ids: Optional[Iterabl
         vms = osc.filter_vms(db, vms)
     res = calc.showback(vms, pr)
     tiers = sorted({(v["tier"], v["tierName"]) for v in vms if v["tier"]}) if with_basis else []
-    return {"year": year, "prices": pr, "tiers": [{"key": k, "name": n} for k, n in tiers], **res,
+    return {"year": year, "prices": pr, "missing": calc.missing_parts(pr), "tiers": [{"key": k, "name": n} for k, n in tiers], **res,
             **({"basis": basis(db, year, used)} if with_basis else {}), "ownerScope": osc.describe(db) if scoped else ""}

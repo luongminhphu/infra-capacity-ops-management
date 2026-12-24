@@ -58,8 +58,15 @@ def report_pdf(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope
 
 
 def _reclaim(db: Session, osc: OwnerScope) -> Dict[str, Any]:
+    from ..owners.service import find_vms
     from ..showback import reclaim, reclaim_track
-    return {**reclaim.report(db, osc), "cleaned": reclaim_track.cleaned(db, osc)}
+    d = reclaim.report(db, osc)
+    vms = [r for r in d["items"] if not r.get("object")]
+    found = find_vms(db, [(r["vm"].lower(), r["vcenterKey"] or "") for r in vms])
+    for r in vms:      # the CI id lets the page assign a system to the ticked rows; ambiguous names get none
+        cands = found.get((r["vm"].lower(), r["vcenterKey"] or ""), [])
+        r["ciId"] = cands[0].id if len(cands) == 1 else None
+    return {**d, "cleaned": reclaim_track.cleaned(db, osc)}
 
 
 @router.get("/reclaim", summary="Dọn rác hệ thống: đề xuất thu hồi và tiền tiết kiệm")
