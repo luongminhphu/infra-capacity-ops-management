@@ -405,7 +405,7 @@ function infraRender(deep) {
   if (sub === 'storage') setTimeout(() => { if (infraState.syncMsg) uiSetStatus('#infraSyncMsg', ...infraState.syncMsg); });      // after insertion, so it is announced
   const xb = mount.querySelector('[data-infra-xlsx]'), loaded = infraState.data[sub];
   if (xb) xb.disabled = !loaded || !!infraState.error || !INFRA_LISTS[sub](loaded).length;
-  if (typeof homeVerdictInbox === 'function') homeVerdictInbox(mount, null, INFRA_SOURCE[sub]);
+  if (typeof homeVerdictInbox === 'function') homeVerdictInbox(mount, INFRA_SOURCE[sub]);
   if (sub === 'storage' && !infraState.error) infraStorageSparks(mount);
   if (sub === 'datastores' && !infraState.error) infraDrawTm(infraState.tmList);
   refreshIcons();

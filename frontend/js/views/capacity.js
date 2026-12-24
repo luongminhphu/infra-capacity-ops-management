@@ -128,7 +128,7 @@ function renderCapacityKpis() {
   });
   box.innerHTML = (v.level === 'na' ? uiVerdictBand('na', uiPill('na', 'Chưa đủ dữ liệu'), esc(v.sentence), '', 'Kết luận capacity') : uiVerdict(v.level, 'Overcommit CPU / RAM trong phạm vi', v.sentence, v.points, 'Kết luận capacity'))   // host / VM counts: KPI strip
     + uiKpiStrip(kpis);
-  if (typeof homeVerdictInbox === 'function') homeVerdictInbox(box, null);
+  if (typeof homeVerdictInbox === 'function') homeVerdictInbox(box);
   capContention(box, gen, v.level);
 }
 
@@ -138,12 +138,8 @@ async function capContention(box, gen, level) {
   const vc = currentVcenterFilter === 'all' || currentVcenterFilter === 'import' ? '' : currentVcenterFilter;
   let s;
   try {
-    if (vc) {      // the summary has no vCenter: count the rows of the report
-      const r = await apiShared(api.contention.report, 60000);
-      const hot = (l) => l.filter(x => x.vcenterKey === vc && x.level !== 'ok');
-      const [vms, hosts] = [hot(r.vms), hot(r.hosts)];
-      s = { hotVms: vms.length, hotHosts: hosts.length, level: uiWorst('ok', ...[...vms, ...hosts].map(x => x.level)) };
-    } else s = await apiShared(api.contention.summary, 60000);
+    // the summary has no vCenter: count the rows of the report
+    s = vc ? ctnScoped(await apiShared(api.contention.report, 60000)).summary : await apiShared(api.contention.summary, 60000);
   } catch (err) {
     if ([403, 404].includes(err.status)) return;      // not for this account
     s = { failed: true };
