@@ -83,3 +83,13 @@ def test_night_and_policy_are_filtered_in_sql(app_, admin):  # noqa: F811
     assert ids(night="2026-11-10", policy="SQL-PROD,VM-COPY") == [1002, 1003, 1004, 1006]
     assert ids(night="2026-11-11") == [] and ids(night="2026-10-11") == [1008]
     assert ids(night="2026-11-10", policy="SQL") == []
+
+
+def test_bare_number_is_exact_code_or_job_id_and_ip_uses_the_ip_column(app_, monkeypatch):
+    from app import vm_ip
+    db = _seed(app_)
+    monkeypatch.setattr(vm_ip, "index", lambda _db: {("", "web01"): "10.1.1.1", ("", "db02"): "10.1.1.12"})
+    assert _ids(db, needle="96") == ([1003], 1)                      # error code, exactly (not 9999, not job 1096-like)
+    assert _ids(db, needle="1005") == ([1005], 1) and _ids(db, needle="100") == ([], 0)
+    assert _ids(db, needle="10.1.1.1") == ([1001, 1003], 2)          # full IP = equal; FQDN client web01.corp → VM web01
+    assert _ids(db, needle="10.1.1.") == ([1001, 1003, 1005], 3)     # incomplete = prefix (db02.corp → db02)

@@ -340,6 +340,7 @@ function updateScopeControls(item) {
   if (bar) bar.classList.toggle('hidden', scope.size === 0);
   const lbl = bar && bar.querySelector('.scope-label');        // "Phạm vi" next to an Owner button alone read as a broken filter
   if (lbl) lbl.classList.toggle('hidden', ![...bar.querySelectorAll('select[data-scope]')].some(el => !el.classList.contains('hidden')));
+  if (typeof ownerScopeRenderControls === 'function') queueMicrotask(ownerScopeRenderControls);      // the Owner line follows the page
 }
 
 function applyPageState(item) {
