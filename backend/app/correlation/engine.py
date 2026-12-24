@@ -13,7 +13,7 @@ from ..collectors.retention import delete_chunked
 from ..config import get_settings
 from ..models import AppSetting
 from ..shared.identity import short_name
-from ..spend.errors import FieldError
+from ..shared.errors import FieldError
 from . import index, rules
 from .models import IpBinding, SerialIndex, XcheckFinding
 

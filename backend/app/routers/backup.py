@@ -25,7 +25,7 @@ from ..security import get_current_user, require_admin
 from ..shared import workers
 from ..timeutil import iso_tree, to_iso_utc, to_vn_date
 
-from ..spend.errors import FieldError  # noqa: E402
+from ..shared.errors import FieldError  # noqa: E402
 from ..backup.service import _keys, build_summary, schedule_rules, scope_rules, thresholds  # noqa: E402
 from ..features import require_feature
 logger = logging.getLogger("vco.routers.backup")
@@ -383,6 +383,8 @@ def put_thresholds(payload: ThresholdsIn, db: Session = Depends(get_db), user: U
     bad = analysis.check_thresholds(replace(thresholds(db), **data), data)      # the stored values plus what is sent
     if bad:
         raise FieldError(bad[1], bad[0])
+    if "rpo_by_criticality" in data:       # reports print it: "1e2" is stored as 100
+        data["rpo_by_criticality"] = ",".join(f"{float(p):g}" for p in data["rpo_by_criticality"].split(","))
     for k, v in data.items():
         key = "backup_" + k
         row = db.query(AppSetting).filter(AppSetting.key == key).first()

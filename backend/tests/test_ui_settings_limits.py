@@ -23,7 +23,7 @@ def test_api_refuses_and_writes_nothing(admin):  # noqa: F811
     r = admin.put("/api/backup/thresholds", json={"success_crit_pct": 99})          # above the stored target
     assert (r.status_code, r.json()["field"]) == (400, "success_crit_pct")
     assert admin.get("/api/backup/thresholds").json()["values"] == before
-    out = admin.put("/api/backup/thresholds", json={"rpo_by_criticality": "12,24,48,96"}).json()
+    out = admin.put("/api/backup/thresholds", json={"rpo_by_criticality": " 12,2.4e1 ,48,96"}).json()
     assert out["values"]["rpo_by_criticality"] == "12,24,48,96"
     admin.put("/api/backup/thresholds", json={"rpo_by_criticality": before["rpo_by_criticality"]})
 

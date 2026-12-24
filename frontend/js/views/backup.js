@@ -786,8 +786,10 @@ async function bkThSave(reset) {
     uiSetStatus('#bkThMsg', `Đã lưu ${keys.length} ngưỡng.`, 'ok');
     $(reset ? '#bkThReset' : '#bkThSave')?.focus();
     if (reset) uiToast('Đã đưa ngưỡng backup về mặc định', { undo: async () => {
-      await put(Object.fromEntries(keys.map(k => [k, old[k]])));
-      uiSetStatus('#bkThMsg', 'Đã khôi phục ngưỡng cũ.', 'ok');
+      try {
+        await put(Object.fromEntries(keys.map(k => [k, old[k]])));
+        uiSetStatus('#bkThMsg', 'Đã khôi phục ngưỡng cũ.', 'ok');
+      } catch (err) { uiSetStatus('#bkThMsg', `Không khôi phục được ngưỡng cũ: ${err.message}`, 'error'); }      // stored before the limits existed
     } });
   } catch (err) {
     if (!uiFieldError(panel, err)) uiSetStatus('#bkThMsg', `Không lưu được: ${err.message}`, 'error');

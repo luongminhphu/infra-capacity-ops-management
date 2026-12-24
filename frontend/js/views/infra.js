@@ -523,7 +523,7 @@ function setListWire(mount) {
     let shown = 0;
     mount.querySelectorAll('[data-set-group]').forEach(g => {
       let n = 0;
-      g.querySelectorAll('[data-set-item]').forEach(it => { const hit = uiFold(it.textContent).includes(q); it.hidden = !hit; n += hit ? 1 : 0; });
+      g.querySelectorAll('[data-set-item]').forEach(it => { const hit = uiFold(`${it.dataset.rule || ''} ${it.querySelector('.xc-rule-name, b').textContent}`).includes(q); it.hidden = !hit; n += hit ? 1 : 0; });
       g.hidden = !n;
       if (q && g.tagName === 'DETAILS') g.open = true;
       shown += n;
@@ -541,6 +541,12 @@ function setListWire(mount) {
     });
     uiPanelMark(mount.closest('[data-guard]'));
   };
+}
+/* A refused box may sit in a row the search hides: drop the search first. */
+function setListValid(mount) {
+  const find = mount.querySelector('[data-set-find]');
+  if (find.value && mount.querySelector('[hidden] :invalid')) { find.value = ''; find.dispatchEvent(new Event('input', { bubbles: true })); }
+  return uiFormValid(mount);
 }
 const setFind = (label) => `<label class="field set-find"><span class="sr-only">${label}</span><input type="search" data-set-find placeholder="${label}" autocomplete="off"></label>
   <p class="muted-sub" data-set-none hidden>Không có mục khớp.</p>`;
@@ -643,7 +649,7 @@ async function renderXcheckRules() {
     }).join('')}${setSaveBar('xcSave', 'Lưu quy tắc', 'xcMsg')}`;
     setListWire(mount);
     $('#xcSave').onclick = async () => {
-      if (!uiFormValid(mount)) return;
+      if (!setListValid(mount)) return;
       const rules = {};
       mount.querySelectorAll('[data-rule]').forEach(tr => {
         const v = { on: tr.querySelector('[data-on]').checked };
@@ -654,7 +660,6 @@ async function renderXcheckRules() {
       btn.disabled = true;
       try {
         out = await api.correlation.rulesPut({ body: { rules } });
-        uiPanelEdits.clear();
         draw();                                     // the boxes show what the server stored
         uiPanelMark(mount.closest('[data-guard]'));
         uiSetStatus('#xcMsg', `Đã lưu ${out.items.length} quy tắc (${out.items.filter(r => r.on).length} đang bật). Áp dụng ở lần đồng bộ tới.`, 'ok');
@@ -714,7 +719,7 @@ async function renderAlertSettings() {
   const chanBtn = $('#alertVerdict [data-nav-link]');
   if (chanBtn) chanBtn.onclick = () => { window.spOpenGroup = 'channels'; };      // Cài đặt → Chi phí opens and focuses that block
   $('#btnAlertSave').onclick = async () => {
-    if (!uiFormValid(mount)) return;
+    if (!setListValid(mount)) return;
     const rules = $$('[data-al-row]').map(tr => ({ source: tr.dataset.alRow, enabled: tr.querySelector('[data-al-on]').checked,
       minLevel: tr.querySelector('[data-al-level]').value, channels: $$(`[data-al-chan="${tr.dataset.alRow}"]:checked`).map(c => c.value) }));
     const body = { rules, quiet: { enabled: $('#alQuietOn').checked, start: $('#alQuietStart').value, end: $('#alQuietEnd').value } };
