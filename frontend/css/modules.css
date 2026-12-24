@@ -2173,6 +2173,7 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
   #viewBackup .table-stack td[data-label]::before{float:left;margin-right:var(--space-3);}
   #viewBackup .table-stack td.wrap:not([data-label]){display:block;text-align:left;}
   .bk-pools thead{display:none;}   /* the sort buttons of a clipped head still widened the card */
+}
 /* UI9-8: the expiry matrix keeps its Tổng column on screen at 1440 px */
 .tag.tone-crit{color:var(--status-crit);border-color:var(--status-crit);}
 .tag.tone-warn{color:var(--status-warn);border-color:var(--status-warn);}
