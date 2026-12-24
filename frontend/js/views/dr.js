@@ -104,8 +104,8 @@ function drRender(mount, deep, keep) {
         Bản khôi phục được lấy từ catalog NetBackup 8 ngày gần nhất (${uiNumber(s.catalogClients)} client); diễn tập mức 1–2 tối thiểu 12 tháng / lần.</p></details>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Sắp đến hạn diễn tập</div>
       <p class="panel-sub">Hệ thống mức 1–2 có hạn diễn tập trong 60 ngày tới hoặc đã quá hạn.</p>
-      <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức QT</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
-        <tbody>${bkCells(dueRows, ['', 'Hệ thống', 'Mức QT', 'Diễn tập gần nhất', 'Hạn']) || uiEmptyRow(5, 'Không có hệ thống nào sắp đến hạn diễn tập.')}</tbody></table></div></section>
+      <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức quan trọng</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
+        <tbody>${bkCells(dueRows, ['', 'Hệ thống', 'Mức quan trọng', 'Diễn tập gần nhất', 'Hạn']) || uiEmptyRow(5, 'Không có hệ thống nào sắp đến hạn diễn tập.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">VCSA — sức khoẻ và backup${uiInfo('VCSA (vCenter Server Appliance) là máy ảo chạy vCenter. Mất VCSA thì không quản trị được cluster, nên cần bản backup file-based mới.', 'VCSA')}</div>
       <div class="table-scroll"><table class="data-table table-stack table-stack-prose"><thead><tr><th>Mức</th><th>vCenter</th><th>Sức khoẻ</th><th>Backup gần nhất</th><th>Lý do</th></tr></thead>
         <tbody>${bkCells(vcsa, ['', 'vCenter', 'Sức khoẻ', 'Backup gần nhất', 'Lý do']) || uiEmptyRow(5, 'Chưa đọc VCSA nào (mỗi 6 giờ một lần).')}</tbody></table></div></section>

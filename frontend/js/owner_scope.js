@@ -12,7 +12,8 @@ const OWNER_SCOPED_PATHS = [/^\/data\/latest(\?|$)/, /^\/compliance\/findings(\?
   /^\/assets\/dc\/[^/?]+\/profile(\?|$)/];
 // tests/test_owner_scope_paths.py: every API route taking scope.owner_scope_query must match one of these
 const OWNER_SCOPE_KEYS = ['systems', 'owners', 'departments', 'projects', 'criticality'];
-const ownerScope = { value: null, systems: null, serverLabel: '' };
+const ownerScope = { value: null, systems: null, serverLabel: '', hits: new Set() };
+const ownerScopePage = () => location.hash.split('?')[0];
 
 function ownerScopeLoad() {
   let d = null;
@@ -29,6 +30,10 @@ function ownerScopeApply(url) {
   const base = typeof API_BASE !== 'undefined' ? API_BASE : '/api';
   const rel = url.startsWith(base + '/') ? url.slice(base.length) : url;
   if (!OWNER_SCOPED_PATHS.some(rx => rx.test(rel))) return url;
+  if (!rel.startsWith('/data/latest') && !ownerScope.hits.has(ownerScopePage())) {       // this page reads something the filter narrows
+    ownerScope.hits.add(ownerScopePage());
+    queueMicrotask(ownerScopeRenderControls);
+  }
   const [path, query] = url.split('?');
   const q = new URLSearchParams(query || '');
   OWNER_SCOPE_KEYS.forEach(k => { if (Array.isArray(ownerScope.value[k])) q.set(k, ownerScope.value[k].join(',')); });
@@ -62,9 +67,13 @@ function ownerScopeRenderControls() {
   }
   const bar = $('#ownerScopeBar');
   if (!bar) return;
-  bar.classList.toggle('hidden', !ownerScopeActive());
-  bar.innerHTML = ownerScopeActive()
-    ? `<span>${uiTag('Đang lọc theo owner')} ${esc(ownerScopeSummary())} — các trang và báo cáo chỉ tính VM của phạm vi này (và host / cluster / vCenter chúng chạy trên).</span>
+  // The line claims "pages only count these VMs": show it only where that is so. A page with the vcenter / owner scope reads the
+  // filtered inventory; any other page counts when it asked the API for something filtered. Backup tabs without 'owner' are server-wide.
+  const item = NAV_ITEMS[activeNavId] || {}, scope = item.scope || [];
+  const narrowed = ownerScopeActive() && (scope.includes('owner') || (item.view !== 'backup' && ((scope.includes('vcenter') && !['infra', 'licensing'].includes(item.view)) || ownerScope.hits.has(ownerScopePage()))));
+  bar.classList.toggle('hidden', !narrowed);
+  bar.innerHTML = narrowed
+    ? `<span>${uiTag('Đang lọc theo owner')} ${esc(ownerScopeSummary())} — các trang và báo cáo chỉ tính VM của phạm vi này (và host / cluster / vCenter chúng chạy trên); khối ghi “Toàn hệ thống” thì không lọc.</span>
        <button class="btn btn-ghost btn-sm" type="button" data-owner-scope-clear>Bỏ lọc</button>` : '';
 }
 

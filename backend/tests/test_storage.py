@@ -183,6 +183,13 @@ def test_correlation_and_levels(db, monkeypatch):
     assert vols["/vol/vmfs_vol/lun0"]["datastores"][0]["datastore"] == "DS-VMFS-NTAP"
     assert vols["nfs_ds01"]["datastores"][0]["datastore"] == "DS-NFS" and vols["nfs_ds01"]["vmCount"] == 7
     ds = {d["name"]: d for d in infra.datastores(db, now=NOW)}
+    # a volume is never calmer than its datastore, and says why when the datastore is the reason
+    full = db.query(DatastoreState).filter_by(name="DS-NFS").one()
+    full.free_gb = full.capacity_gb * 0.02
+    db.commit()
+    nfs = next(v for v in infra.storage(db, NOW)["volumes"] if v["name"] == "nfs_ds01")
+    assert nfs["level"] == "crit" and nfs["levelWhy"].startswith("DS-NFS: Đã dùng 98,0%"), nfs
+    db.rollback()
     assert ds["DS-VMFS-PURE"]["storage"] == {"sourceKey": "pure-x20", "array": "pure-x20-hcm", "volume": "vmfs-prod-01", "kind": "volume"}
     assert ds["DS-LOCAL"]["storage"] is None
     # a failed read keeps the figures and says so

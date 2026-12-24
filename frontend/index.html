@@ -212,15 +212,20 @@
 
         <section id="execKpis"></section>
 
-        <!-- History and comparisons: closed until there is a trend to read (executive.js opens it) -->
-        <details class="exec-more" id="execMore">
-        <summary>Xu hướng, so sánh cluster và lịch sử</summary>
-        <section class="chart-grid chart-grid-2">
+        <!-- Physical capacity, not the overcommit limit of the KPIs: its own closed section (executive.js) -->
+        <details class="exec-more">
+        <summary>Xu hướng theo công suất vật lý</summary>
           <article class="card chart-card">
-            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Xu hướng sử dụng tài nguyên</div><p class="panel-sub">Tổng vCPU / RAM đã dùng so với tổng năng lực vật lý, một snapshot mỗi ngày.</p></div></div>
+            <p class="muted-sub">Khác KPI ở trên: KPI so với ngưỡng overcommit, biểu đồ này so tổng vCPU / RAM đã dùng với công suất vật lý (pCPU logic, GB RAM), một snapshot mỗi ngày.<span id="execPhysicalScope"></span></p>
             <div class="chart-wrap"><canvas id="chartExecTrend" role="img" aria-label="Xu hướng CPU và RAM theo phần trăm công suất vật lý"></canvas></div>
             <div class="exec-forecasts"><div class="insight-card" id="execForecastCpu"></div><div class="insight-card" id="execForecastRam"></div></div>
           </article>
+        </details>
+
+        <!-- Comparisons and history: closed, the page ends at the decisions -->
+        <details class="exec-more" id="execMore">
+        <summary>So sánh vCenter, cluster và lịch sử</summary>
+        <section class="chart-grid">
           <article class="card chart-card">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Theo vCenter</div><p class="panel-sub">CPU / RAM theo % ngưỡng overcommit.</p></div></div>
             <div id="execByVcenter"></div>
@@ -294,10 +299,7 @@
           <div class="panel-head">
             <div><div class="panel-title" role="heading" aria-level="2" data-tip="Phát hiện tính theo ngưỡng cấu hình. Số cạnh “Capacity” ở menu đếm việc đang mở trong Inbox (ví dụ VM nghẽn), nên hai số khác nhau.">Phát hiện tuân thủ</div><p class="panel-sub">Host CPU / RAM vượt ngưỡng, overcommit cluster, VM idle / tắt lâu / cấp dư vCPU. Mỗi phát hiện có mã đối soát dùng chung với báo cáo PDF.</p></div>
             <div class="panel-toolbar">
-              <div class="search-box">
-                <i data-lucide="search"></i>
-                <input type="text" id="complianceSearch" aria-label="Tìm phát hiện tuân thủ" placeholder="Tìm theo mã đối soát, tên, cluster, host...">
-              </div>
+              <label class="field"><span>Tìm</span><input type="search" id="complianceSearch" maxlength="120" placeholder="Mã, tên, cluster, IP"></label>
               <select id="complianceSeverityFilter" aria-label="Lọc theo mức độ">
                 <option value="all">Mọi mức độ</option>
                 <option value="crit">Vượt ngưỡng</option>
@@ -456,7 +458,7 @@
             </div>
           </div>
           <div class="table-scroll">
-            <table class="data-table sizing-table" id="sizingVmTable">
+            <table class="data-table sizing-table table-stack" id="sizingVmTable">
               <thead><tr>
                 <th>#</th><th>Tên VM / nhóm</th><th>Số lượng</th><th>vCPU / VM</th><th>RAM GB / VM</th><th>Disk GB / VM</th>
                 <th>Tổng vCPU</th><th>Tổng RAM</th><th>Tổng Disk</th><th>Ghi chú</th><th></th>
@@ -1252,7 +1254,7 @@
                   <div class="report-card-body"><div class="report-card-title">Gói bằng chứng ISO 27001</div>
                     <p class="report-card-desc">Một file .zip cho một kỳ: PDF tổng hợp, PDF / Excel theo control A.5.30, A.8.2, A.8.6, A.8.8, A.8.9, A.8.13, A.8.32 (+ rà soát owner A.5.9 / A.5.18) và manifest SHA-256.</p>
                     <details class="rpt-opts" open><summary><i data-lucide="sliders-horizontal"></i>Tuỳ chọn</summary>
-                      <label class="field"><span>Kỳ</span><input data-opt="iso.period" maxlength="7" placeholder="2026-Q3 hoặc 2026"></label>
+                      <label class="field"><span>Kỳ</span><input data-opt="iso.period" maxlength="7" placeholder="2026-Q3 hoặc 2026" pattern="\s*20\d\d(-[Qq][1-4])?\s*" data-pattern-msg="Kỳ theo dạng 2026 (năm) hoặc 2026-Q3 (quý)."></label>
                       <p class="rpt-opt-note">Để trống: quý trước.</p>
                     </details></div>
                   <div class="report-card-actions">
@@ -1392,7 +1394,7 @@
               </div>
             </div>
               <p class="logo-upload-hint">Hiển thị ở góc trang bìa mọi báo cáo PDF.</p>
-              <p class="logo-upload-status" id="logoUploadStatus"></p>
+              <p class="logo-upload-status" id="logoUploadStatus" role="status"></p>
             </section>
           <section class="panel" id="loginLogoPanel" data-set-tab="brand">
             <div class="panel-head">
@@ -1413,7 +1415,7 @@
               </div>
             </div>
             <p class="logo-upload-hint">Rộng khoảng 240 px hiển thị đẹp nhất. Chưa có logo thì dùng biểu tượng mặc định.</p>
-            <p class="logo-upload-status" id="loginLogoStatus"></p>
+            <p class="logo-upload-status" id="loginLogoStatus" role="status"></p>
           </section>
 
           <div class="hidden" id="srcAdminNote" data-set-tab="sources"><div class="empty-note">Chỉ admin xem và sửa nguồn; trạng thái kết nối ở chip trên thanh trên.</div></div>

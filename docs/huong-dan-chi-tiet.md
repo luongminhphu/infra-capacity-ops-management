@@ -66,6 +66,8 @@ dữ liệu và cổng Owner (chế độ "Mọi hệ thống"). Mức của kh�
 
 ![Điều hành (giao diện sáng) — kết luận, danh mục quyết định, dải KPI](images/ui/dieu-hanh.png)
 
+Ở các trang giả lập và sizing (Mô phỏng capacity, Sizing, Mô phỏng sự cố, Dự phóng, Mô phỏng license, Nhu cầu năm sau): đổi đầu vào sau khi tính thì kết quả cũ mờ đi kèm dòng “Giả định đã đổi”, nút xuất / đưa vào ngân sách bị khoá cho tới khi tính lại (hoặc trả đầu vào về như cũ).
+
 **2. Trạng thái đọc được không cần màu.** 4 mức luôn có **biểu tượng + nhãn chữ**:
 
 | Nhãn | Biểu tượng | Hình thức |
@@ -140,7 +142,8 @@ báo lỗi ngay dưới ô sau khi rời ô.
 - Mỗi mục mở chi tiết ngay bên phải: **Nên làm gì**, số liệu, nút **Mở trang nguồn** (tới đúng trang, kể cả mở chi tiết
   khoản Opex). Đánh dấu **Xong** hoặc **Ẩn 7 ngày** (*Ẩn khác*: 1 hoặc 30 ngày) theo từng người.
 - **Nhận và giao việc**: *Nhận việc* (phím `N`) giao cho chính mình; chọn nhiều dòng thì *Nhận N việc* hoặc *Giao cho…*. Dòng đứng
-  yên tại chỗ tới khi làm mới hoặc đổi bộ lọc; thông báo có **Hoàn tác** trả lại người xử lý cũ.
+  yên tại chỗ tới khi làm mới hoặc đổi bộ lọc; thông báo có **Hoàn tác** trả lại người xử lý cũ. Tự nhận
+  một việc thì sự cố đang mở của việc đó cũng được nhận (Hoàn tác trả lại cả hai).
 - **Điều hành**: chưa có điểm sức khoẻ thì ghi *Đang tính…*, đọc lỗi thì *Chưa rõ* kèm *Thử lại* (không bao giờ tạm hiện AN TOÀN).
   Đề xuất cần lãnh đạo nằm ngay dưới câu kết luận, sau đó 3 mục nặng nhất; snapshot lẻ xếp sau cluster / dịch vụ.
 - **Thẻ đối tượng**: mọi phần từ THEO DÕI trở lên nằm ở *Cần xử lý*.
@@ -489,6 +492,13 @@ còn gì khác. Phạm vi không có host thì ghi “Không có host trong ph�
 
 Phạm vi vCenter trên thanh trên được nhớ theo người dùng. *Chỉ dữ liệu import* không áp cho Sức khoẻ hạ tầng và Hiệu suất VM
 (tuỳ chọn bị ẩn ở đó); *Mảng lưu trữ* không lọc theo vCenter. Bộ lọc của trang Phát hiện nằm trong URL nên gửi link được.
+
+Cách làm việc:
+
+1. *Phát hiện*: dòng đầu là chỗ vượt ngưỡng xa nhất (cột phải là % ngưỡng); mở dòng, làm theo *Nên làm gì*. Cluster không chịu được mất
+   1 host nêu ở câu kết luận và thẻ số bên dưới (không phải phát hiện, không có mã đối soát).
+2. *Xu hướng & biến động*: lịch sử dưới 30 ngày chỉ ghi số ngày đang có, không dự báo.
+3. *Mảng lưu trữ*: *Chỉ mục cần xử lý* lọc volume theo mức dùng; *Có datastore VMware* là bộ lọc riêng.
 
 ### Bảng “Phân bổ theo cluster” (Tổng quan Capacity)
 
@@ -1665,7 +1675,7 @@ Trang `#/security/access` (chỉ admin; API trả 403 cho người khác) cho th
   kèm danh sách quyền thừa, hoặc *Chưa kiểm được* (không bao giờ hiện như đạt).
 - **Phát hiện**: **V01** tài khoản ICO có quyền ngoài chỉ-đọc (tính cả Global Permission và group); **V02** role có quyền sửa phân quyền gán thẳng cho user
   cá nhân; **V03** quyền chưa xác nhận, xác nhận trước lần đầu thấy, hoặc quá 183 ngày; **V04** (chỉ liệt kê) tài khoản `vsphere.local` có quyền bậc A.
-- **Xác nhận**: chọn dòng → *Xác nhận đã rà soát* (ghi chú ≤ 500 ký tự, chữ tự do, được escape). Lịch sử chỉ thêm. Xác nhận chỉ còn hiệu lực khi
+- **Xác nhận**: chọn dòng → *Xác nhận đã rà soát* (ghi chú ≤ 500 ký tự, chữ tự do, được escape). Hộp xác nhận nêu tài khoản; xác nhận **không rút lại được** và hết hạn sau 183 ngày. Lịch sử chỉ thêm. Xác nhận chỉ còn hiệu lực khi
   role, quyền của role và *lan xuống* không đổi; đổi tên role thì không mất. Sau khi khôi phục cấu hình sang bản cài mới, xác nhận cũ chỉ còn là
   lịch sử — cần xác nhận lại.
 - **Tài khoản hệ thống** (solution user `vpxd-*`, `vsphere-webclient-*`, `machine-*`… và group mặc định) nhận diện theo domain SSO mặc định
@@ -1785,7 +1795,7 @@ Trả lời một câu: VM nào chưa cài đủ agent tiêu chuẩn của tổ 
   tên / IP / MAC* — kèm máy, IP, HĐH, liên lạc cuối, nguồn. Máy trạm (`workstation`) chỉ đếm, không liệt kê. Mỗi agent có
   "tổng · đã ghép VM · không khớp"; *đã ghép* tính cả VM đang tắt nên có thể lớn hơn số VM đạt. Có ở Excel và PDF kỹ thuật;
   lọc theo owner thì không hiện (agent không thuộc hệ thống nào).
-- **Miễn trừ** (admin ghi, người dùng chỉ xem): chọn VM ở ma trận → *Miễn trừ agent…* (một agent, lý do ≥ 3 ký tự, hạn tuỳ chọn,
+- **Miễn trừ** (admin ghi, người dùng chỉ xem): chọn VM ở ma trận → *Miễn trừ agent…* (một agent, lý do ≥ 3 ký tự, chọn ngày hết hạn hoặc tích *Không hạn*,
   tính hết ngày giờ VN) hoặc *Đánh dấu appliance* (mọi cột = *Không áp dụng*, lý do bắt buộc). Hết hạn thì VM tính lại như thường,
   dòng hết hạn còn hiện 90 ngày ở tab *Miễn trừ*.
 - **Quy tắc appliance** (tab *Miễn trừ*, admin sửa): tên VM chứa / bắt đầu bằng, hoặc HĐH chứa một chuỗi, kèm lý do; lưu
@@ -3090,7 +3100,8 @@ tờ trình PDF, Excel BOM và Word.
   khi tên trên báo giá viết khác; MST, địa chỉ, liên hệ, lĩnh vực, trạng thái (Tạm ngừng / Không hợp tác phải ghi lý do);
   lịch sử báo giá (điểm, được chọn), hợp đồng, Opex, hạng mục Capex.
 - **Gói báo giá** `BG-<năm tài chính>-<số>` (menu *So sánh báo giá*): khối Cabling (gồm Hub) / Network /
-  Video Conference / Khác, dự toán trước VAT, dự án Capex, số báo giá tối thiểu (mặc định 3).
+  Video Conference / Khác, dự toán trước VAT, dự án Capex hoặc khoản Opex (một ô, chỉ gắn một), số báo giá tối thiểu
+  (mặc định 3). Danh sách gói hiện *x/tối thiểu đã kiểm tra · nhận y*: chỉ báo giá đã kiểm tra mới tính là đủ.
   - **Upload** báo giá từng NCC: Excel / Word và **PDF xuất từ Excel / Word** (có lớp chữ) được đọc ngay bằng code
     (tìm dòng tiêu đề *STT / Hạng mục / SL / Đơn giá / Thành tiền*, dòng Cộng / VAT / Tổng); **PDF scan** đọc bằng AI
     (cùng cấu hình AI của tờ trình, chỉ khi admin đã bật và cho phép gửi ra ngoài). AI chỉ *chép* mọi dòng kèm STT như

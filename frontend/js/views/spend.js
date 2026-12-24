@@ -246,7 +246,7 @@ function spExecHtml(ex, contracts = [], extraButtons = '') {
   const create = spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-ct-new-for="1"><i data-lucide="plus"></i>Tạo hợp đồng</button>' : '';
   return `<h3 class="sp-h">Hợp đồng & thanh toán</h3>
     <div class="sp-exec">
-      <div class="sp-exec-head">${ex.level === 'na' ? uiTag(ex.note) : spPill(ex.level, UI_LEVELS[ex.level][1])}${ex.note && ex.level !== 'na' ? `<b>${esc(ex.note)}</b>` : ''}<span>Đã trả <b>${spMoney(ex.paid)}</b> / ngân sách ${spMoney(ex.budget)}</span></div>
+      <div class="sp-exec-head">${ex.level === 'na' ? uiTag(ex.note) : ex.level === 'ok' && !ex.paid ? uiTag('Chưa vượt ngân sách') : spPill(ex.level, UI_LEVELS[ex.level][1])}${ex.note && ex.level !== 'na' ? `<b>${esc(ex.note)}</b>` : ''}<span>Đã trả <b>${spMoney(ex.paid)}</b> / ngân sách ${spMoney(ex.budget)}</span></div>
       <span class="sr-bar sp-exec-bar" aria-hidden="true"><span style="width:${pct.toFixed(1)}%"></span></span>
       <p class="muted-sub">Lịch thanh toán ${spMoney(ex.scheduled)} · ${uiNumber(ex.contracts)} hợp đồng, ${uiNumber(ex.signed)} đã ký${ex.noSchedule ? ` (${uiNumber(ex.noSchedule)} chưa khai đợt)` : ''}</p>
       ${list}
@@ -410,17 +410,16 @@ function spBuckets(items) {
     .filter(g => g.items.length);
 }
 
-/* Whole-register counters, so a filter never turns the sentence into AN TOÀN; the name comes from the rows shown. */
+/* Sentence, level and name all come from the whole-register counters, so a filter or search never changes the verdict. */
 function spVerdict(l, c, maxDays) {
-  const m = spState.meta, live = l.items.filter(it => it.status === 'active');
-  const meta = `${l.total} khoản theo bộ lọc · ${spMoney(l.sumGross)} sau VAT (trước VAT ${spMoney(l.sumNet)}) · FY ${m.currentFiscalYear}`;
-  const soonest = (test) => live.filter(test).sort((a, b) => a.daysLeft - b.daysLeft)[0];
+  const fy = spState.filter.fy;
+  const meta = `${l.total} khoản theo danh sách đang lọc (${fy ? `FY ${fy}` : 'mọi năm'}) · ${spMoney(l.sumGross)} sau VAT (trước VAT ${spMoney(l.sumNet)})`;
   if (c.overdue) {
-    const it = soonest(x => x.daysLeft < 0);
+    const it = c.overdueFirst;
     return uiVerdict('crit', meta, `${c.overdue} khoản Opex quá hạn chưa gia hạn / ngừng${it ? `, lâu nhất ${it.title} (quá ${-it.daysLeft} ngày)` : ''}.`, [], 'Kết luận Opex');
   }
   if (c.expiring) {
-    const it = soonest(x => x.daysLeft >= 0 && x.daysLeft <= maxDays);
+    const it = c.expiringFirst;
     return uiVerdict(it && it.tone !== 'ok' ? it.tone : 'warn', meta, `${c.expiring} khoản Opex hết hạn trong ${maxDays} ngày${it ? `, sớm nhất ${it.title} (${it.daysLeft === 0 ? 'hôm nay' : `còn ${it.daysLeft} ngày`})` : ''}.`, [], 'Kết luận Opex');
   }
   return uiVerdict('ok', meta, `Không có khoản quá hạn hay sắp hết hạn trong ${maxDays} ngày.`, [], 'Kết luận Opex');
@@ -455,7 +454,7 @@ function spRenderPage() {
     <section class="hm-split panel sp-split" aria-label="Danh sách Opex">
       <div class="hm-list">
         ${spToolbar(uiViews('data-sp-view', f.status, SP_VIEWS.map(([v, t]) => [v, `${esc(t)}${v === 'expiring' && c.expiring ? ` <span class="n">${esc(c.expiring)}</span>` : v === 'overdue' && c.overdue ? ` <span class="n">${esc(c.overdue)}</span>` : ''}`])),
-          spCan('editor') ? `${uiMoreMenu([{ attr: `data-sp-pick-mode aria-pressed="${spState.pick.on}"`, label: 'Chọn nhiều' }, { attr: 'data-sp-import="opex"', label: 'Nhập Excel' }])}<button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>` : '')}
+          spCan('editor') ? `<button class="btn btn-ghost btn-sm" type="button" data-sp-pick-mode aria-pressed="${spState.pick.on}">Chọn nhiều</button>${uiMoreMenu([{ attr: 'data-sp-import="opex"', label: 'Nhập Excel' }])}<button class="btn btn-primary btn-sm" type="button" data-sp-new><i data-lucide="plus"></i>Thêm khoản</button>` : '')}
         ${spCan('editor') ? `<div class="sp-pickbar" id="spPickBar" role="region" aria-label="Khoản Opex đã chọn" hidden>
           <span class="sp-pickbar-n"><b class="num" id="spPickN" aria-live="polite"></b> khoản · tổng <b class="num" id="spPickSum"></b></span>
           <button class="btn btn-secondary btn-sm" type="button" data-sp-pick-act="owner">Đổi người phụ trách</button>
@@ -1263,7 +1262,7 @@ async function spToastHidden(code) {
   let l;
   try { l = await api.spend.listOpex({ query: spOpexQuery(1, 200) }); } catch (err) { return; }
   if (l.items.some(x => x.code === code) || l.total > l.items.length) return;
-  uiToast(`Đã lưu ${code}, nhưng bộ lọc đang ẩn khoản này`, { undoLabel: 'Xoá lọc', undo: async () => {
+  uiToast(`Đã lưu ${code}, nhưng bộ lọc đang ẩn khoản này`, { undoLabel: 'Xoá lọc', undone: '', undo: async () => {
     Object.assign(spState.filter, SP_OPEX_DEFAULT, { page: 1 }); spState.stepLabel = '';
     spFilterSave('opex', spState.filter, SP_OPEX_DEFAULT, SP_OPEX_HASH);
     await spRefresh({ open: code });

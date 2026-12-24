@@ -114,8 +114,8 @@ function mwFormHtml(systems, w, from) {
         <label class="field${w ? ' hidden' : ''}"><span>Lặp lại</span><select id="mwRepeat">${Object.entries(MW_REPEAT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
         <label class="field hidden" id="mwUntilF"><span>Đến ngày</span><input id="mwUntil" data-date></label>
         <label class="field mw-note"><span>Ghi chú</span><input id="mwNote" maxlength="500" value="${esc(src ? src.note || '' : '')}"></label>
-        <button class="btn btn-primary btn-sm" type="submit">${w ? 'Lưu thay đổi' : 'Lưu'}</button>
-        ${w ? '<button class="btn btn-ghost btn-sm" type="button" data-mw-cancel>Huỷ sửa</button>' : ''}
+        <div class="mw-actions"><button class="btn btn-primary btn-sm" type="submit">${w ? 'Lưu thay đổi' : 'Lưu'}</button>
+        ${w ? '<button class="btn btn-ghost btn-sm" type="button" data-mw-cancel>Huỷ sửa</button>' : ''}</div>
       </form><p class="src-result" id="mwMsg" role="status"></p></section>`;
 }
 
@@ -141,8 +141,8 @@ function mwDrawForm(systems, w, from) {
   if (cancel) cancel.onclick = () => mwDrawForm(systems);
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const end = $('#mwEnd-txt');
-    end.setCustomValidity($('#mwEnd').value && $('#mwEnd').value <= $('#mwStart').value ? 'Kết thúc phải sau Bắt đầu: chọn giờ muộn hơn.' : '');
+    // equal times pass the box's `min`; an earlier end already says so itself (and leaves the carrier empty)
+    if ($('#mwEnd').value && $('#mwEnd').value === $('#mwStart').value) $('#mwEnd-txt').setCustomValidity($('#mwEnd').getAttribute('data-min-msg'));
     if (!uiFormValid(form)) return;
     const body = { title: $('#mwTitle').value.trim(), scope: scope.value, note: $('#mwNote').value.trim(),
       startsAt: uiIsoFromLocal($('#mwStart').value), endsAt: uiIsoFromLocal($('#mwEnd').value),
@@ -253,6 +253,9 @@ async function renderMaintenanceView() {
   await mwReload(systems);
 }
 
+/* The incidents behind a system's downtime, newest first. */
+const slaIncLinks = (ids) => (ids.length ? `<span class="muted-sub">Sự cố ${[...ids].reverse().slice(0, 5).map(i => `<a class="inline-link" href="#/incidents?id=${encodeURIComponent(i)}">#${esc(i)}</a>`).join(' ')}${ids.length > 5 ? ` và ${uiNumber(ids.length - 5)} sự cố khác` : ''}</span>` : '');
+
 const slaState = { month: '' };
 async function renderSlaView() {
   const mount = $('#slaMount');
@@ -262,7 +265,7 @@ async function renderSlaView() {
   let d;
   try { d = await api.sla.slaReport({ query: { month: slaState.month || undefined } }); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const sorted = applySort(d.items, 'sla', (r, k) => (k === 'name' ? r.code : r[k] ?? ''));      // unsorted = the server's order: furthest under target first
-  const rows = sorted.map(r => `<tr><td><b>${esc(r.code)}</b> ${esc(r.name)}</td><td data-label="Mức quan trọng">${esc(r.criticality ?? '—')}</td>
+  const rows = sorted.map(r => `<tr><td><b>${uiSystemLink(r.systemId, r.code)}</b> ${esc(r.name)}${slaIncLinks(r.incidentIds)}</td><td data-label="Mức quan trọng">${esc(r.criticality ?? '—')}</td>
       <td class="num" data-label="Khả dụng">${esc(uiNumber(r.availability, 3))}\u00a0%</td><td class="num" data-label="Mục tiêu">${esc(uiNumber(r.target, 2))}\u00a0%</td><td data-label="Trạng thái">${uiLevelPill(r.level)}</td>
       <td class="num" data-label="Gián đoạn (phút)">${esc(uiNumber(r.downtimeMinutes))}</td><td class="num" data-label="Bảo trì (phút)">${esc(uiNumber(r.maintenanceMinutes))}</td></tr>`).join('');
   const now = new Date(Date.now() + 7 * 3600e3);
@@ -272,7 +275,7 @@ async function renderSlaView() {
   const verdict = uiVerdict(!d.summary.systems ? 'info' : breach ? 'bad' : loose ? 'warn' : 'ok', `tháng ${d.month}`,
     `${!d.summary.systems ? 'Chưa có hệ thống nào để tính SLA' : breach ? `${uiNumber(breach)} / ${uiNumber(d.summary.systems)} hệ thống dưới mục tiêu khả dụng${worst ? `, thấp nhất ${worst.code} ${worst.name}: ${uiNumber(worst.availability, 3)}\u00a0%` : ''}` : `Cả ${uiNumber(d.summary.systems)} hệ thống đạt mục tiêu khả dụng`}${loose ? `; nhưng ${uiNumber(loose)} sự cố VƯỢT NGƯỠNG đang mở chưa gắn hệ thống nên không tính vào SLA` : ''}.`,
     [], 'Kết luận SLA',
-    loose ? '<a class="inline-link" href="#/incidents?level=crit">Xem mọi sự cố VƯỢT NGƯỠNG đang mở</a>' : '');
+    loose ? `<a class="inline-link" href="#/incidents?level=crit">Xem mọi sự cố VƯỢT NGƯỠNG đang mở</a>${navItemVisible('systems-unowned') ? ` · ${navLink('systems-unowned', 'inline-link', 'Gán hệ thống')}` : ''}` : '');
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${verdict}
     ${uiKpiStrip([{ label: 'Hệ thống', value: uiNumber(d.summary.systems), sub: `tháng ${d.month}` },
       { label: 'Dưới mục tiêu', value: uiNumber(d.summary.breach), sub: 'độ khả dụng < mục tiêu', status: d.summary.breach ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined }])}

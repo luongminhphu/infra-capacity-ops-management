@@ -1280,7 +1280,6 @@ button.db-cut:hover,button.db-cut:focus-visible{background:var(--selected-bg);co
 #viewSizing .sizing-params{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));align-items:start;}
 #viewSizing .sizing-params>.field{min-width:0;display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:var(--space-1);}   /* label · control · help: a two-line label pushes the whole row */
 #viewSizing .sizing-params>.field>label{align-self:end;}
-.insight-ico{width:1em;height:1em;vertical-align:-.15em;color:var(--text-brand);}
 .src-add-menu[open]>summary{background:var(--btn-primary-bg-hover);}
 
 /* Settings → cross-check rules: label, number and unit of one parameter stay on one line (X06 has two) */
@@ -2000,11 +1999,11 @@ label.field:has(:required)>span:first-of-type::after,.field:has(:required)>label
 }
 
 /* Maintenance, IP lookup, pre-change forms: boxes stay level when one of them shows an error: rows align on top, the button sits under the label line. */
-.mw-form>.btn,.xc-ip-form>.btn{margin-top:calc(var(--lh-caption) + var(--space-1) + 3px);min-height:var(--control-h-md);}
+.xc-ip-form>.btn{margin-top:calc(var(--lh-caption) + var(--space-1) + 3px);min-height:var(--control-h-md);}
 .pc-bar>.btn{grid-column:4;grid-row:2;}
 .pc-bar>.form-errors~.btn{grid-row:3;}
 #mwSysF{grid-column:span 2;}
-@media (max-width:640px){#mwSysF{grid-column:auto;}.mw-form>.btn,.xc-ip-form>.btn{margin-top:0;}.pc-bar>.btn,.pc-bar>.form-errors~.btn{grid-column:auto;grid-row:auto;}}
+@media (max-width:640px){#mwSysF{grid-column:auto;}.xc-ip-form>.btn{margin-top:0;}.pc-bar>.btn,.pc-bar>.form-errors~.btn{grid-column:auto;grid-row:auto;}}
 
 /* Dọn rác: the reason is the widest column; kind tag + code stay compact. */
 @media (min-width:600px){
@@ -2413,7 +2412,6 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
   .ag-table tr{padding-right:0;}
   .ag-table td.ag-vm{padding-right:var(--space-8);}
   .ep-scroll,.ep-scroll.table-scroll{max-height:none;overflow:visible;}
-  #configMount .dc-bulk.active,#ownersMount .dc-bulk.active,#reclaimMount .dc-bulk.active{position:sticky;bottom:var(--tabbar-total);z-index:5;background:var(--bg-surface);}
 }
 /* UI9-R2 P7: the percentage sits under the agent name so four agent columns and Đạt fit at 1440 px */
 .ag-table th .ag-sub,.ag-table .ag-sys>span.ag-sub{display:block;}
@@ -2423,3 +2421,114 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
   .rc-table.table-stack tr:has(td.rc-pick),.os-unowned.table-stack tr:has(td.dc-pick){position:relative;padding-right:var(--space-8);}
   .rc-table.table-stack td.rc-pick,.os-unowned.table-stack td.dc-pick{position:absolute;right:0;top:var(--space-3);width:auto;padding:0;}
 }
+/* UI9-R3 P1 */
+.hs-table .link-btn{text-align:left;}
+
+/* UI9-R3 P2 — phones: compact cluster / snapshot / volume rows, short fields side by side. */
+@media (max-width:640px){
+  #clusterTable.table-stack tbody tr,#infraSnapTable.table-stack tbody tr,#infraVolTable.table-stack tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--space-3);align-items:start;}
+  #clusterTable.table-stack tbody tr[hidden],#infraSnapTable.table-stack tbody tr[hidden],#infraVolTable.table-stack tbody tr[hidden]{display:none;}
+  #clusterTable.table-stack td,#infraSnapTable.table-stack td,#infraVolTable.table-stack td{min-width:0;max-width:none;width:auto;gap:var(--space-2);}
+  #clusterTable.table-stack td[data-label="CPU %"],#clusterTable.table-stack td[data-label="RAM %"],#clusterTable.table-stack td[data-label^="Mất"],#clusterTable.table-stack td[data-label="Thu hồi được"]{display:block;text-align:left;}
+  #clusterTable.table-stack td[data-label="CPU %"]::before,#clusterTable.table-stack td[data-label="RAM %"]::before,#clusterTable.table-stack td[data-label^="Mất"]::before,#clusterTable.table-stack td[data-label="Thu hồi được"]::before{display:block;}
+  #clusterTable.table-stack td:first-child{grid-area:1 / 1;}
+  #clusterTable.table-stack td[data-label="Trạng thái"]{grid-area:1 / 2;display:block;text-align:right;}
+  #clusterTable.table-stack td[data-label="Trạng thái"]::before{display:none;}
+  /* snapshot rows: level, VM, age and size; host, count and names open with the VM name (dialog) */
+  #infraSnapTable.table-stack td:nth-child(-n+2){grid-column:1 / -1;}
+  #infraSnapTable.table-stack td:nth-child(3),#infraSnapTable.table-stack td:nth-child(4),#infraSnapTable.table-stack td:nth-child(7){display:none;}
+  #infraSnapTable.table-stack td:nth-child(5) .muted-sub{display:none;}
+  #clusterTable.table-stack .cl-n1{justify-content:flex-start;text-align:left;}
+  #infraVolTable.table-stack td:first-child,#infraVolTable.table-stack td[data-label="Đã dùng"],#infraVolTable.table-stack td.infra-stack-left{grid-column:1 / -1;}
+}
+
+/* UI9-R3 P3 */
+@media (max-width:640px){
+  /* the client name takes the row; "no successful backup yet" goes under it, so names no longer break mid-word */
+  #bkClientList .hm-r,#drList .hm-r{grid-column:2/-1;grid-row:auto;text-align:left;white-space:normal;}
+  #bkClientList .hm-r b,#drList .hm-r b{margin-right:var(--space-2);}
+  /* size ranking cards: "#1 server" on one line, the rank is not a title of its own */
+  #viewBackup #bkSizeTable td:first-child,#viewBackup #bkTotalTable td:first-child{flex:0 0 auto;}
+  #viewBackup #bkSizeTable td:first-child::before,#viewBackup #bkTotalTable td:first-child::before{content:"#";}
+  #viewBackup #bkSizeTable td:nth-child(2),#viewBackup #bkTotalTable td:nth-child(2){flex:1 1 calc(100% - var(--space-12));flex-wrap:wrap;justify-content:flex-start;min-width:0;text-align:left;}
+  #viewBackup #bkSizeTable td:nth-child(2)::before,#viewBackup #bkTotalTable td:nth-child(2)::before{content:none;}
+}
+#bkSizeTable .mono,#bkTotalTable .mono{white-space:nowrap;}
+
+/* UI9-R3 P4 */
+/* the save row keeps its place: its "unsaved" note sits beside the button, not in a grid cell before it */
+.mw-form .mw-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
+.mw-actions .ui-dirty,.ro-actions .ui-dirty{order:1;}
+/* the unit sits under the count so the menu name keeps its width */
+@media (min-width:1024px){.nav-count-v:has(.nav-count-u){display:grid;grid-template-columns:auto auto;justify-content:end;align-items:center;}
+.nav-count-u{grid-column:1/-1;font-weight:500;text-align:right;}}
+.chg-near .btn{white-space:normal;text-align:left;height:auto;max-width:100%;}
+#roRisk p{margin:var(--space-3) 0 var(--space-1);}
+
+/* UI9-R3 P5 */
+.sim-form-grid .wi-vm{grid-column:1/-1;}
+.lic-2col.lic-wi-stack{grid-template-columns:minmax(0,1fr);}
+/* phones: one VM row of the sizing list = two boxes per line instead of one */
+@media (max-width:599px){
+  #sizingVmTable tr{display:grid;grid-template-columns:1fr 1fr;column-gap:var(--space-3);}
+  #sizingVmTable td{display:block;text-align:left;}
+  #sizingVmTable td input{width:100%;}
+  #sizingVmTable td:first-child,#sizingVmTable td:nth-child(2),#sizingVmTable td:nth-child(10),#sizingVmTable td.stack-actions{grid-column:1/-1;}
+}
+@media (max-width:599px){#sizingVmTable td.sz-total::before{margin-right:var(--space-2);}}
+
+/* UI9-R3 P7: the bar of the ticked rows stays in view: under the top bar, on phones above the tab bar */
+.bulk-bar.active{position:sticky;top:var(--topbar-h);bottom:auto;z-index:6;background:var(--bg-surface);}
+@media (max-width:1023px){.bulk-bar.active{top:calc(var(--topbar-h) + var(--strip-h));}}
+@media (max-width:639px){
+  .bulk-bar.active{position:fixed;inset-inline:var(--space-2);top:auto;bottom:var(--tabbar-total);margin:0;padding:var(--space-2) var(--space-3);border:1px solid var(--border);border-radius:var(--radius-md);}
+  body:has(.bulk-bar.active) #mainContent{padding-bottom:160px;}      /* the last rows scroll clear of the bar */
+}
+@media (max-width:640px){
+  .ag-table td.ag-vm{z-index:auto;background:none;}      /* a grid item stacks by z-index even when static: it covered the tick */
+  .os-unowned.table-stack td.os-vm,.rc-table.table-stack td.rc-obj{display:block;text-align:left;overflow-wrap:anywhere;}
+  .rc-table.table-stack td.rc-obj::before{display:block;}
+}
+
+/* UI9-R3 P6 */
+:root{font-variant-ligatures:no-contextual;}      /* identifiers: "6k7x82f" must not render as "6k7×82f" */
+.rk-clash{position:relative;grid-column:1;min-height:0;background:repeating-linear-gradient(135deg,transparent 0 5px,var(--status-crit) 5px 7px);border-block:1px solid var(--status-crit);}
+.rk-clash.is-hit{display:flex;align-items:center;justify-content:center;border:2px solid var(--status-crit);font-size:var(--fs-caption);line-height:var(--lh-micro);}
+.rk-clash b{padding:0 var(--space-1);border-radius:var(--radius-xs);background:var(--bg-surface);color:var(--status-crit);}
+#rkiClash,#rkpClash{grid-column:1/-1;}
+.data-table tr.is-new>td{background:var(--selected-bg);}
+
+/* UI9-R3 P8 */
+/* Capex items: the detail pane is too narrow for five columns at any width, so each item is a stacked block. */
+.cpx-items thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}
+.cpx-items,.cpx-items tbody,.cpx-items tr,.cpx-items td{display:block;}
+.data-table.cpx-items tr{padding:var(--space-3) 0;border-bottom:1px solid var(--border);}
+.data-table.cpx-items td{border:0;height:auto;padding:var(--space-1) 0;text-align:left;max-width:none;white-space:normal;}
+.cpx-items td[data-label]::before{content:attr(data-label);display:block;color:var(--text-secondary);font-size:var(--fs-caption);}
+.cpx-items td.stack-actions:empty{display:none;}
+@media (max-width:599px){
+  /* Renovation costs: one block per cost group, three labelled inputs (the table needed a sideways scroll). */
+  .rn-table.tbl-inputs{min-width:0;table-layout:auto;}
+  .rn-table colgroup{display:none;}
+  .rn-table tfoot{display:block;}
+  .rn-table.table-stack td.in{align-items:center;}
+  .rn-table.table-stack td.in>input{width:11rem;flex:none;}
+  .rn-table.table-stack td:first-child{font-weight:var(--fw-semibold);white-space:normal;}
+}
+/* Save stays in reach while typing costs (above the phone tab bar). */
+.rn-save{position:sticky;bottom:0;background:var(--bg-surface);padding:var(--space-2) 0;z-index:2;}
+@media (max-width:639px){.rn-save{bottom:var(--tabbar-total);}}
+.qt-up{align-items:flex-start;}
+.qt-up .field{flex:1 1 16rem;min-width:0;}
+.qt-up>.btn{margin-top:calc(var(--space-5) + var(--space-1));}
+.sp-inline.qt-up .field input:not([type=checkbox]):not([type=radio]){flex:none;}
+
+/* UI9-R3 P9 */
+.rpt-err{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-2);}
+/* aligned grid: the error takes the helper's row instead of printing over it */
+.form-grid-aligned .field:has(>.field-error:not([hidden]))>.field-help{display:none;}
+/* boxes without a label in one line: the red frame and the summary above say it, a line per box would break the row */
+.sp-add-row>.field-error{display:none;}
+/* "Chọn nhiều" stays where it was pressed when its companions appear. */
+.rpt-batch{margin-left:auto;justify-content:flex-end;}
+.rpt-batch>[data-rpt-batch="toggle"]{order:1;}

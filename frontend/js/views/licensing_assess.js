@@ -50,14 +50,14 @@ function renderLicAssess() {
   const vmwCost = vm.cost;
   const legacy = vm.legacy;
 
+  // cluster size and HA sit under their parent cell, so the demand columns and the edition fit 1440 px
   const clusterRows = a.clusters.map(c => `<tr>
-    <td>${uiEntityLink('cluster', c.cluster, c.vcenterKey)}<div class="muted-sub">${esc(c.vcenterKey || 'import')}</div></td>
-    <td class="num" data-label="Host">${c.hostCount}</td><td class="num" data-label="Socket">${c.sockets}</td><td class="num" data-label="Core vật lý">${szNum(c.physicalCores)}</td><td class="num" data-label="Core tính license (WS)">${szNum(c.wsLicensableCores)}</td>
-    <td data-label="HA / DRS"><span>${c.ha ? '<span class="tag">HA</span>' : ''}${c.drs ? ' <span class="tag">DRS</span>' : ''}${!c.ha && !c.drs ? '—' : ''}</span></td>
-    <td class="num" data-label="VM Windows Server"><span>${c.wsVms}${c.wsVmsLowConfidence ? ` ${uiTag(`${c.wsVmsLowConfidence} ?`, 'Độ tin cậy thấp')}` : ''}</span></td>
+    <td>${uiEntityLink('cluster', c.cluster, c.vcenterKey)}<div class="muted-sub">${esc(c.vcenterKey || 'import')}${c.ha ? ' <span class="tag">HA</span>' : ''}${c.drs ? ' <span class="tag">DRS</span>' : ''}</div></td>
+    <td class="num" data-label="Host"><span>${c.hostCount}<span class="muted-sub">${c.sockets} socket · ${szNum(c.physicalCores)} core</span><span class="muted-sub">${szNum(c.wsLicensableCores)} core tính license (WS)</span></span></td>
+    <td class="num" data-label="VM Windows Server"><span>${c.wsVms}${c.wsVmsLowConfidence ? `<span class="muted-sub">${c.wsVmsLowConfidence} chưa chắc</span>` : ''}</span></td>
     <td class="num" data-label="VM chưa rõ">${c.unknownVms || 0}</td>
-    <td class="num" data-label="WS Standard core"><span>${c.standard.sets !== null && c.standard.sets !== undefined ? `${c.standard.sets} bộ → ` : ''}<b>${licRange(c.standard.cores, c.standard.coresMax)}</b></span></td>
-    <td class="num" data-label="WS Datacenter core"><b>${szNum(c.datacenter.cores)}</b></td>
+    <td class="num" data-label="Standard (core)"><span>${c.standard.sets !== null && c.standard.sets !== undefined ? `${c.standard.sets} bộ → ` : ''}<b>${licRange(c.standard.cores, c.standard.coresMax)}</b></span></td>
+    <td class="num" data-label="Datacenter (core)"><b>${szNum(c.datacenter.cores)}</b></td>
     <td class="num" data-label="VMware core"><span><b>${szNum(c.vmwareCores)}</b>${legacy ? `<span class="muted-sub">${c.vmwareLegacyCpuLicenses} license CPU</span>` : ''}</span></td>
     <td data-label="Edition ít core hơn">${c.recommendedEdition ? `<span class="tag">${c.recommendedEdition === 'datacenter' ? 'Datacenter' : 'Standard'}</span>` : '—'}</td>
   </tr>`).join('');
@@ -90,11 +90,12 @@ function renderLicAssess() {
         </div>
       </div>
       <div class="table-scroll"><table class="data-table table-stack lic-table">
-        <thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">Socket</th><th class="num">Core vật lý</th><th class="num" data-tip="max(core vật lý, số core tối thiểu mỗi CPU × socket, số core tối thiểu mỗi host) theo rule Windows Server đang áp dụng.">Core tính license (WS)</th><th>HA / DRS</th><th class="num" data-tip="Ô vàng “N ?”: N VM chỉ có bằng chứng cấu hình / tên, chưa chắc là Windows Server.">VM Windows Server</th><th class="num">VM chưa rõ</th><th class="num">WS Standard core</th><th class="num">WS Datacenter core</th><th class="num">VMware core</th><th>Edition ít core hơn</th></tr></thead>
-        <tbody>${clusterRows || uiEmptyRow(12, 'Không có cluster.')}</tbody>
+        <thead><tr><th>Cluster</th><th class="num" data-tip="Số host, socket, core vật lý và core tính license Windows Server (số lớn nhất giữa core vật lý, core tối thiểu mỗi CPU × socket và core tối thiểu mỗi host, theo rule đang áp dụng).">Host</th><th class="num" data-tip="Dòng “N chưa chắc”: N VM chỉ có bằng chứng cấu hình / tên, chưa chắc là Windows Server.">VM Windows Server</th><th class="num">VM chưa rõ</th><th class="num">Standard (core)</th><th class="num">Datacenter (core)</th><th class="num">VMware core</th><th>Edition ít core hơn</th></tr></thead>
+        <tbody>${clusterRows || uiEmptyRow(8, 'Không có cluster.')}</tbody>
       </table></div>
     </section>
 
+    <details class="chart-table lic-how"><summary>Chi tiết theo sản phẩm (pack, đơn giá, chi phí)</summary>
     <div class="lic-3col">
       ${wsCard(ws.standard, 'Windows Server Standard')}
       ${wsCard(ws.datacenter, 'Windows Server Datacenter')}
@@ -110,6 +111,7 @@ function renderLicAssess() {
           ${legacy ? `<tr><td colspan="2" class="lic-sep">Per-CPU perpetual (legacy)</td></tr><tr><td>Số license CPU cần</td><td class="num">${szNum(legacy.demandCpuLicenses)}</td></tr><tr><td>Có / thiếu</td><td class="num">${szNum(legacy.entitled)} / <b>${szNum(legacy.shortfall)}</b> ${licPill(legacy.status)}</td></tr>` : ''}
         </table></div>
     </div>
+    </details>
 
     ${st.viewingSnapshot ? '' : renderLicVsphere(st.vsphere)}
 

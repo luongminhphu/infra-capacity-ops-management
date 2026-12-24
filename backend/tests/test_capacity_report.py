@@ -623,3 +623,26 @@ def test_technical_pages_before_the_last_are_full():
                               ("12 clusters + history", _fleet(12), hist), ("6 proposals + history", _reclaim_fleet(), hist)):
         fills = page_fill(_render(_tech(h, v, history=hs)))
         assert min(fills[:-1], default=1.0) >= FILL, (label, [round(f, 2) for f in fills])
+
+
+def test_brief_capacity_line_is_not_safe_when_a_cluster_cannot_lose_a_host():
+    # 2 hosts x 100 GB, 120 GB used: 60 % now, 120 % after losing one; overcommit itself is fine
+    b = _brief([_host("h1", ram=100), _host("h2", ram=100)], [_vm(f"v{i}", ram=12) for i in range(10)])
+    assert b["overall"]["cls"] == "ok"
+    assert b["capacityReason"].startswith("1 cluster không chịu được mất 1 host")
+    ok = _brief([_host("h1"), _host("h2"), _host("h3")], [_vm("v1")])
+    assert ok["capacityReason"] == "overcommit an toàn"
+    # a VM idle for a year is clean-up work: a critical finding, but not a capacity one
+    idle = _brief([_host("h1"), _host("h2"), _host("h3")], [_vm("v1", lastActivityDays=400)])
+    assert idle["counts"]["critical"] == 1 and idle["capacityReason"] == "overcommit an toàn"
+
+
+def test_history_insights_short_span_and_n1():
+    short = rp._history_insights(_history(2, "2026-12-24", "2026-12-25"), 2)
+    assert short == ["Mới có 2 ngày dữ liệu, chưa đủ để dự báo."]
+    flat = _history(30, "2026-01-01", "2026-02-02")
+    flat["groups"] = []
+    flat["overall"]["summary"]["delta"] = {"cpuPct": 0, "ramPct": 0}
+    assert "chưa tạo áp lực đầu tư" in rp._history_insights(flat)[1]
+    assert "vẫn có cluster không chịu được mất 1 host" in rp._history_insights(flat, 2)[1]
+    assert not any("chưa tạo áp lực" in t for t in rp._history_insights(flat, 2))

@@ -3,14 +3,20 @@
 /* What on these hosts needs a decision: HA off, or specs that are assumed. No AN TOÀN: this page has no threshold. */
 function licHostVerdict(inv) {
   if (!inv.hosts.length) return '';
-  const names = (hosts) => [...new Set(hosts.map(h => h.cluster || '—'))];
+  const vcs = {};      // cluster name → vCenters having it
+  inv.hosts.forEach(h => (vcs[h.cluster || '—'] ||= new Set()).add(h.vcenterKey || 'import'));
+  const names = (hosts) => [...new Set(hosts.map(h => { const c = h.cluster || '—'; return vcs[c].size > 1 ? `${h.vcenterKey || 'import'} / ${c}` : c; }))];
   const haOff = names(inv.hosts.filter(h => h.clusterHa === false)), drsOff = names(inv.hosts.filter(h => h.clusterDrs === false));
   const assumed = inv.hosts.filter(h => h.flags?.length);
   const meta = `${szNum(inv.hosts.length)} host`;
-  const drs = drsOff.length ? [`Cluster ${drsOff.join(', ')} đang tắt DRS.`] : [];
-  if (haOff.length) return uiVerdict('warn', meta, `Cluster ${haOff.join(', ')} đang tắt HA: VM không tự khởi động lại khi host lỗi.`, drs, 'Kết luận thông số host');
+  const drsText = !drsOff.length ? '' : drsOff.length === 1 ? `Cluster ${drsOff[0]} đang tắt DRS: VM không tự cân bằng giữa các host.`
+    : `${szNum(drsOff.length)} cluster đang tắt DRS: ${drsOff.join(', ')}.`;
+  const drs = drsText ? [drsText] : [];
+  const go = '<button class="link-btn" type="button" data-lic-action="goto-cluster">Xem trong bảng</button>';
+  if (haOff.length) return uiVerdict('warn', meta, `Cluster ${haOff.join(', ')} đang tắt HA: VM không tự khởi động lại khi host lỗi.`, drs, 'Kết luận thông số host', go);
   if (assumed.length) return uiVerdict('warn', meta, `${assumed[0].host} thiếu thông số, đang tính bằng giả định${assumed.length > 1 ? ` cùng ${szNum(assumed.length - 1)} host khác` : ''}.`, drs, 'Kết luận thông số host');
-  return uiVerdictBand('info', `<span>${esc(meta)}</span>`, esc(drs[0] || 'Mọi host có đủ thông số để tính license.'), '', 'Kết luận thông số host');
+  if (drsText) return uiVerdict('warn', meta, drsText, [], 'Kết luận thông số host', go);
+  return uiVerdictBand('info', `<span>${esc(meta)}</span>`, 'Mọi host có đủ thông số để tính license.', '', 'Kết luận thông số host');
 }
 
 /* =========================================================
@@ -43,7 +49,7 @@ function renderLicHardware() {
     const models = [...new Set(g.hosts.map(h => h.model || '—'))].join(', ');
     const versions = [...new Set(g.hosts.map(h => h.esxiVersion || '—'))].join(', ');
     const ha = g.hosts.some(h => h.clusterHa), drs = g.hosts.some(h => h.clusterDrs);
-    const head = `<tr class="lic-cluster-row" data-hw-toggle="${esc(key)}">
+    const head = `<tr class="lic-cluster-row" data-hw-toggle="${esc(key)}"${ha && drs ? '' : ' data-off'}>
       <td><button type="button" class="lic-toggle" aria-expanded="${open}"><i class="lic-caret" data-lucide="chevron-down" aria-hidden="true"></i> ${esc(g.cluster)}</button><div class="muted-sub">${esc(g.vcenterKey)}</div></td>
       <td data-label="Model">${esc(models)}</td><td data-label="Hypervisor">${esc(versions)}</td>
       <td class="num" data-label="Host">${g.hosts.length}</td><td class="num" data-label="Socket">${szNum(sum('sockets'))}</td><td class="num" data-label="Core"><b>${szNum(sum('cores'))}</b></td>
@@ -179,10 +185,10 @@ function renderLicOverrideEditor(vm) {
   if (!vm) { box.innerHTML = ''; return; }
   const o = vm.os;
   const existing = st.overrides?.find(x => x.vcenterKey === (vm.vcenterKey || null) && ((vm.instanceUuid && x.instanceUuid === vm.instanceUuid) || (!x.instanceUuid && x.vm === vm.vm)));
-  const ev = o.evidence || {};
+  const ev = o.evidence || {}, auto = o.inferred || o;
   box.innerHTML = `<div class="planning-panel lic-editor">
     <div class="planning-panel-title">Ghi đè phân loại HĐH — ${esc(vm.vm)} <span class="muted-sub">(${esc(vm.cluster || '')} · ${esc(vm.host || '')})</span></div>
-    <div class="muted-sub">Bằng chứng từ vCenter: guestId <b>${esc(ev.guestId || '—')}</b> · cấu hình <b>${esc(ev.guestFullName || '—')}</b> · VMware Tools <b>${esc(ev.toolsGuestFullName || '—')}</b> (${esc(UI_TOOLS_LABEL[ev.toolsStatus] || ev.toolsStatus || '—')}) · hostname <b>${esc(ev.guestHostname || '—')}</b>. Hệ thống suy ra: ${esc(o.categoryLabel)} / ${esc(o.osVersion || '—')} (${esc(LIC_SOURCE_LABEL[o.source])}, ${esc(LIC_CONF_LABEL[o.confidence])}).</div>
+    <div class="muted-sub">Bằng chứng từ vCenter: guestId <b>${esc(ev.guestId || '—')}</b> · cấu hình <b>${esc(ev.guestFullName || '—')}</b> · VMware Tools <b>${esc(ev.toolsGuestFullName || '—')}</b> (${esc(UI_TOOLS_LABEL[ev.toolsStatus] || ev.toolsStatus || '—')}) · hostname <b>${esc(ev.guestHostname || '—')}</b>. Hệ thống suy ra: ${esc(auto.categoryLabel)} / ${esc(auto.osVersion || '—')} (${esc(LIC_SOURCE_LABEL[auto.source])}, ${esc(LIC_CONF_LABEL[auto.confidence])}).${o.overridden ? ` Đang ghi đè: ${esc(o.categoryLabel)} / ${esc(o.osVersion || '—')}.` : ''}</div>
     <div class="sim-form-grid">
       <div class="field"><label>Phân loại</label><select id="licOvCat">${Object.entries(LIC_CATEGORY_LABEL).map(([k, l]) => `<option value="${k}"${(existing?.category || o.category) === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="field"><label>Phiên bản HĐH</label><input id="licOvVer" value="${esc(existing?.osVersion || o.osVersion || '')}" placeholder="VD: Windows Server 2019"></div>
@@ -195,5 +201,31 @@ function renderLicOverrideEditor(vm) {
       <button class="btn btn-secondary btn-sm" data-lic-action="override-cancel" type="button">Đóng</button>
     </div>
   </div>`;
-  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  box.oninput = box.onchange = () => {      // any edit lifts the "nothing changed" message
+    const n = $('#licOvNote');
+    if (n.validity.customError) { n.setCustomValidity(''); n.dispatchEvent(new Event('input', { bubbles: true })); }
+  };
+  box.scrollIntoView({ block: 'nearest' });
+}
+
+/* Saving what is already shown, with no evidence, would only turn a guess into "Đã xác nhận". */
+function licOverrideValid(vm) {
+  const o = vm.os, old = licState().overrides?.find(x => x.vm === vm.vm && x.vcenterKey === (vm.vcenterKey || null));
+  const val = (id) => $(id).value.trim();
+  const same = val('#licOvCat') === (old?.category || o.category) && val('#licOvVer') === (old?.osVersion || o.osVersion || '')
+    && val('#licOvEd') === (old?.osEdition || '') && val('#licOvNote') === (old?.note || '');
+  $('#licOvNote').setCustomValidity(same && (old || !val('#licOvNote')) ? 'Chưa đổi gì: đổi phân loại, phiên bản, ấn bản, hoặc ghi bằng chứng đã kiểm tra.' : '');
+  return uiFormValid($('#licOverrideEditor'));
+}
+
+/* Back to the row the editor was opened from (the table is drawn again after a save). */
+function licFocusRow(vm) {
+  const st = licState();
+  const idx = st.inv.vms.findIndex(x => x.vm === vm.vm && x.vcenterKey === vm.vcenterKey && x.instanceUuid === vm.instanceUuid);
+  const b = $(`#licOsTable [data-idx="${idx}"]`);
+  if (!b) return;
+  let more;
+  while (b.closest('tr').hidden && (more = $('#licOsTable').closest('.table-scroll').nextElementSibling)?.classList.contains('ph-more')) more.click();      // phone: rows behind "Xem thêm"
+  b.focus({ preventScroll: true });
+  b.scrollIntoView({ block: 'center' });
 }

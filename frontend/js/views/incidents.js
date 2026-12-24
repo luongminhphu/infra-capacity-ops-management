@@ -181,8 +181,8 @@ function incListHtml(list, openList, ordered, stats, total) {
   const open = openList.items.filter(i => i.status !== 'resolved'), waiting = open.filter(incWaiting).length;
   const worstLv = uiWorst('ok', ...open.map(i => i.level)), top1 = open.find(i => i.level === worstLv);      // newest of the worst level
   const verdict = uiVerdict(worstLv, `Mọi sự cố chưa đóng${openList.truncated ? ' (500 mới nhất)' : ''}`, open.length
-    ? `${fmtInt(open.filter(i => i.level === worstLv).length)} sự cố ${uiLevelWord(worstLv)} chưa đóng, mới nhất: ${homeCleanTitle(top1.title)}; tổng ${fmtInt(open.length)}, ${fmtInt(open.filter(i => i.status === 'open' && !i.assignee).length)} chưa ai nhận${waiting ? `, ${fmtInt(waiting)} đã giao, chờ nhận` : ''}.`
-    : 'Không có sự cố nào đang mở.', incVerdictPoints(stats, ranked), 'Kết luận sự cố');
+    ? `${fmtInt(open.filter(i => i.level === worstLv).length)} sự cố ${uiLevelWord(worstLv)} chưa đóng, mới nhất: ${homeCleanTitle(top1.title)}.`
+    : 'Không có sự cố nào đang mở.', [open.length ? `Tổng ${fmtInt(open.length)} chưa đóng, ${fmtInt(open.filter(i => i.status === 'open').length)} chưa nhận${waiting ? ` (${fmtInt(waiting)} đã giao)` : ''}` : '', ...incVerdictPoints(stats, ranked)].filter(Boolean), 'Kết luận sự cố');
   return `${verdict}<section class="panel"><div class="panel-title" role="heading" aria-level="2">Danh sách sự cố</div>
       <p class="panel-sub inc-sub">Sự cố mở khi một đối tượng chuyển sang THEO DÕI trở lên và tự đóng khi mọi sự kiện của nó hết.</p>
       ${filters}
@@ -241,7 +241,8 @@ function incEventsHtml(events, link) {
 }
 
 /* vCenter event message without the trailing class name ("… (VmClonedEvent)"): the detail keeps that name in ⓘ. */
-const chgMsg = (c) => (c.message || '').replace(/\s*\([A-Za-z]+Event\)\s*$/, '');
+const chgMsg = (c) => (c.message || '').replace(/\s*\([A-Za-z]+Event\)\s*$/, '')
+  .replace(/^Reconfigured (.+?): numCPU ([\d.]+) → ([\d.]+)$/, (m, vm, a, b) => `Đổi cấu hình ${vm}: vCPU ${uiNumber(+a)} → ${uiNumber(+b)}`);
 
 /* Event of the CI timeline / incident row → timeline point. */
 const incEventPoint = (e, lane) => ({ t: Date.parse(e.at), lane, level: e.level, href: e.incidentId ? `#/incidents?id=${e.incidentId}` : '',
@@ -401,6 +402,17 @@ function incAi(btn) {
   });
 }
 
+/* Triage goes on after a close: the next listed row (else the one before) that was not just closed. */
+function incNextRow(closed) {
+  const rows = [...document.querySelectorAll('#incList [data-inc]')].map(r => r.dataset.inc), at = rows.indexOf(String(incState.sel));
+  return rows.slice(at + 1).find(x => !closed.includes(x)) || rows.slice(0, at + 1).reverse().find(x => !closed.includes(x)) || '';
+}
+/* Make `id` the selected incident for the redraw that follows (phones: the open sheet shows it). */
+function incPick(id) {
+  incState.sel = id;
+  uiSetHashParams({ id });
+}
+
 /* After a change of who holds an incident / whether it is open: MTTA / MTTR, the timeline and the inbox move with it. */
 async function incChanged() {
   incState.stats = incState.tl30 = null;
@@ -452,6 +464,8 @@ async function incBulkClose(btn) {
     res.forEach((r, k) => { if (r.status === 'fulfilled') done.push(ids[n + k]); else failed = failed || r.reason; });
   }
   if (!done.length) { btn.disabled = false; uiToast(failed.message); return; }
+  const next = done.includes(Number(incState.sel)) ? incNextRow(done.map(String)) : '';
+  if (next) incPick(next);
   incState.picked.clear();
   uiToast(`Đã đóng ${fmtInt(done.length)} sự cố.${failed ? ` ${fmtInt(ids.length - done.length)} sự cố chưa đóng được: ${failed.message}` : ''}`, { undo: async () => {
     await incUndo(done, 'reopen');
@@ -542,7 +556,11 @@ function incBind(mount) {
     const a = e.target.closest('[data-inc-act]');
     if (a) {
       const id = incState.sel, action = a.dataset.incAct;
-      const was = (incState.detail && String(incState.detail.id) === String(id) && incState.detail.note) || '';
+      let was = '';
+      if (action === 'note' || action === 'resolve') {      // the saved note, read first when E is faster than the pane: an empty box would overwrite it
+        try { was = (incState.detail && String(incState.detail.id) === String(id) ? incState.detail : await api.incidents.incident(id)).note || ''; }
+        catch (err) { uiToast(err.message); return; }
+      }
       let body = {};
       if (action === 'assign') {
         const who = await (() => { const r = incState.rows.get(String(id)) || {}; return incPickAssignee(id, r.assignee, r.assigneeName); })();
@@ -562,14 +580,24 @@ function incBind(mount) {
       }
       try {
         const who = (incState.rows.get(String(id)) || {}).assignee || '';
+        const next = action === 'resolve' ? incNextRow([String(id)]) : '';
         const r = await api.incidents.incidentAction(id, action, { body });
+        if (next) incPick(next);
         const redo = action === 'note' ? renderIncidentsView : incChanged;      // a note does not move counts or timings
         const [text, back, backBody] = {
           ack: ['Đã nhận', 'unack'], resolve: ['Đã đóng', 'reopen'], unack: ['Đã bỏ nhận', 'ack'], reopen: ['Đã mở lại'],
           assign: [body.assignee ? `Đã giao cho ${r.assigneeName || r.assignee}:` : 'Đã bỏ giao', 'assign', { assignee: who }],
           note: ['Đã lưu cách xử lý', 'note', { note: was }],
         }[action];
-        uiToast(`${text} sự cố #${id}.`, back ? { undo: async () => { await api.incidents.incidentAction(id, back, { body: backBody || {} }); await redo(); } } : {});
+        uiToast(`${text} sự cố #${id}.`, back ? { undo: async () => {
+          try {
+            await api.incidents.incidentAction(id, back, { body: backBody || {} });
+            if (action === 'resolve') {      // put the note back too, then return to the reopened row
+              incPick(String(id));
+              if (body.note.trim() !== was.trim()) await api.incidents.incidentAction(id, 'note', { body: { note: was } });
+            }
+          } finally { await redo(); }      // a half-done undo still shows where things stand
+        } } : {});
         redo();
       }
       catch (err) { uiToast(err.message); }
@@ -773,11 +801,10 @@ function chgDetailHtml(d) {
   const obj = chgObj(c);
   const extra = Object.entries(c.detail || {}).filter(([k, v]) => CHG_DETAIL_LABEL[k] && v != null && v !== '')
     .map(([k, v]) => [CHG_DETAIL_LABEL[k], esc(typeof v === 'object' ? JSON.stringify(v) : String(v))]);
-  const incTable = incidents.length ? `<div class="hm-d-sec"><h4>Sự cố trong 24 giờ sau</h4><div class="table-scroll" role="region" tabindex="0" aria-label="Sự cố trong 24 giờ sau">
-      <table class="data-table"><thead><tr><th>Sự cố</th><th>Mức</th><th>Trạng thái</th><th>Mở lúc</th></tr></thead><tbody>${incidents.map(i => `<tr>
-        <td><a href="#/incidents?id=${encodeURIComponent(i.id)}">#${esc(i.id)} ${esc(i.title)}</a></td><td>${uiLevelPill(i.level)}</td><td>${uiTag(INC_STATUS[i.status] || i.status)}</td>
-        <td>${esc(uiDateTime(i.openedAt, 'short'))}</td></tr>`).join('')}</tbody></table></div></div>` : '';
-  const near = nearby.length ? `<div class="hm-d-sec"><h4>Thay đổi khác trên đối tượng (± 24 giờ)</h4><ul class="en-links">${nearby.map(n => `<li>${chgPickBtn(n.id, `${uiDateTime(n.at, 'short')} · ${n.kindLabel} · ${chgWho(n)}${n.objectType === 'vm' ? ` · ${n.ip || 'chưa có IP'}` : ''}`)}</li>`).join('')}</ul></div>` : '';
+  const incTable = incidents.length ? `<div class="hm-d-sec"><h4>Sự cố trong 24 giờ sau</h4><ul class="home-list">${incidents.map(i => `<li class="home-item"><div class="home-item-main">
+        <a href="#/incidents?id=${encodeURIComponent(i.id)}">#${esc(i.id)} ${esc(i.title)}</a>
+        <p class="home-item-detail">${uiLevelPill(i.level)} ${uiTag(INC_STATUS[i.status] || i.status)} mở ${esc(uiDateTime(i.openedAt, 'short'))}</p></div></li>`).join('')}</ul></div>` : '';
+  const near = nearby.length ? `<div class="hm-d-sec chg-near"><h4>Thay đổi khác trên đối tượng (± 24 giờ)</h4><ul class="en-links">${nearby.map(n => `<li>${chgPickBtn(n.id, `${uiDateTime(n.at, 'short')} · ${n.kindLabel} · ${chgWho(n)}${n.objectType === 'vm' ? ` · ${n.ip || 'chưa có IP'}` : ''}`)}</li>`).join('')}</ul></div>` : '';
   return `${uiDetailHead(`${esc(c.kindLabel)} · ${obj}`, `${vm ? `${uiVmIp(c.ip)} · ` : ''}${esc(c.vcenterKey || '')}`, '')}
     ${uiDl([['Lúc', esc(uiDateTime(c.at, 'full'))], ['Người thực hiện', esc(chgWho(c))],
       ['Chi tiết', `${esc(chgMsg(c) || '—')}${c.detail?.eventType ? uiInfo(`Tên sự kiện vCenter: ${c.detail.eventType}`, 'Tên sự kiện gốc') : ''}`], ...extra])}

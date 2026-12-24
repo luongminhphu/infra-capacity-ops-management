@@ -80,7 +80,8 @@ function cpxRender() {
 /* Waiting for approval first. Narrowed by year / search the answer is not about the whole register, so never "AN TOÀN". */
 function cpxVerdict(all, list, total, opex, f) {
   const narrowed = f.fy || f.q || f.step, drafts = all.filter(p => p.status === 'draft');
-  const meta = `${list.length} dự án · ${uiMoney(total, 'VND', 3)} sau VAT · Opex gia hạn ${uiMoney(opex, 'VND', 3)} · FY ${spState.meta.currentFiscalYear}`;
+  const inList = list.filter(p => p.status === 'draft').length;
+  const meta = `${list.length} dự án theo danh sách đang lọc (${f.fy ? `FY ${f.fy}` : 'mọi năm'}${inList ? `, gồm ${inList} nháp` : ''}) · ${uiMoney(total, 'VND', 3)} sau VAT · Opex gia hạn ${uiMoney(opex, 'VND', 3)}`;
   if (drafts.length) return uiVerdict('warn', meta, `${drafts.length} dự án Capex chờ duyệt: ${drafts[0].name}.`, [], 'Kết luận Capex');
   return uiVerdict(narrowed ? 'info' : 'ok', meta, narrowed ? 'Không có dự án chờ duyệt trong phần đang lọc.' : 'Không có dự án chờ duyệt.', [], 'Kết luận Capex');
 }
@@ -189,7 +190,7 @@ async function cpxOpenDetail(code, focus) {
     </dl>
     ${p.description ? `<p class="sp-desc">${esc(p.description)}</p>` : ''}
     <h3 class="sp-h">Hạng mục và Opex gia hạn${uiInfo('Tạo khoản Opex gia hạn: khi duyệt dự án, mỗi hạng mục có số năm bảo hành sinh một khoản Opex cho kỳ sau bảo hành, số tiền = % gia hạn × giá trị hạng mục.', 'Opex gia hạn')}</h3>
-    <div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-prose">
+    <div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-prose cpx-items">
       <thead><tr><th></th><th>Hạng mục</th><th class="num">Giá trị sau VAT</th><th>Gia hạn dự kiến</th><th>Opex</th></tr></thead>
       <tbody>${itemRows || uiEmptyRow(5, 'Chưa có hạng mục.')}</tbody></table></div>
     <p class="panel-sub">Cột Opex: “Theo Capex” = khoản tự cập nhật khi sửa dự án. Đã xác nhận hoặc sửa tay thì không bị ghi đè — nếu kế hoạch đổi sẽ hiện “Lệch kế hoạch”.</p>

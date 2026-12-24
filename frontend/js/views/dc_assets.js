@@ -550,7 +550,7 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
     <p class="muted-sub dc-form-help" id="dcdWhat" role="status"></p>
     <div class="form-grid-aligned dc-form">
       <label class="field"><span>Quyết định</span><select id="dcdDecision">${[['extend', 'Dùng tiếp, gia hạn Opex'], ['nocover', 'Dùng tiếp, không mua bảo hành'], ['replace', 'Thay thế (Capex)'], ['dispose', 'Thanh lý'], ['transfer', 'Luân chuyển cho HN'], ['none', 'Chưa quyết định']].map(([k, t]) => opt(k, t, cur.decision || 'extend')).join('')}</select></label>
-      <label class="field"><span>Lý do</span><select id="dcdReason">${opt('', '— Chọn —', cur.reason)}${Object.entries(DC_REASONS).map(([k, t]) => opt(k, t, cur.reason)).join('')}</select></label>
+      <label class="field"><span>Lý do</span><select id="dcdReason" data-field="reason">${opt('', '— Chọn —', cur.reason)}${Object.entries(DC_REASONS).map(([k, t]) => opt(k, t, cur.reason)).join('')}</select></label>
       <label class="field"><span id="dcdUntilLbl">Dùng tiếp đến</span><input id="dcdUntil" data-date value="${esc(cur.until || defaultUntil || '')}"></label>
       <label class="field sp-span2"><span>Ghi chú</span><input id="dcdNote" maxlength="500" value="${esc(cur.note || '')}" placeholder="vd: dời sang FY sau, hãng còn hỗ trợ đến 2028"></label>
     </div>
@@ -561,14 +561,14 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
   const sync = () => {
     $('#dcdWhat').textContent = DC_DECIDE_HELP[$('#dcdDecision').value] || '';
     const v = $('#dcdDecision').value, ext = ['extend', 'nocover'].includes(v), disp = v === 'dispose' || v === 'transfer';
-    $('#dcdReason').disabled = !ext; $('#dcdUntil').disabled = !(ext || disp);
+    $('#dcdReason').disabled = !ext; $('#dcdReason').required = ext; $('#dcdUntil').disabled = !(ext || disp);
     $('#dcdUntilLbl').textContent = v === 'transfer' ? 'Ngày luân chuyển' : disp ? 'Ngày thanh lý' : 'Dùng tiếp đến';
     $('#dcdUntilHelp').classList.toggle('hidden', !ext);
     if (disp && !$('#dcdUntil').value) $('#dcdUntil').value = today;
   };
   $('#dcdDecision').onchange = sync; sync();
   $('#dcdSave').onclick = async () => {
-    if (!uiDatesValid($('#spDialogBody'))) return;
+    if (!uiDatesValid($('#spDialogBody')) || !uiFormValid($('#spDialogBody'))) return;
     const pick = $('#dcdDecision').value;
     const exit = pick === 'dispose' || pick === 'transfer';
     if (exit && !(await uiConfirm(`${pick === 'transfer' ? 'Luân chuyển cho HN' : 'Thanh lý'} ${base.ids ? `${fmtInt(base.ids.length)} thiết bị` : 'các thiết bị của dòng này'}? Thiết bị rời cảnh báo và kế hoạch.`, { okLabel: pick === 'transfer' ? 'Luân chuyển' : 'Thanh lý' }))) return;
@@ -580,7 +580,7 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
       $('#spDialog').close();
       uiToast(`Đã lưu quyết định ${title.replace(/^Quyết định — /, 'cho ')}.`);
       if (onDone) await onDone();
-    } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#dcdSave').disabled = false; }
+    } catch (err) { if (!uiFieldError($('#spDialogBody'), err)) uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#dcdSave').disabled = false; }
   };
 }
 

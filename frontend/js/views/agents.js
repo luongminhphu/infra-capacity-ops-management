@@ -148,7 +148,7 @@ function cmpDrawTable(rows = cmpRows()) {
 
 function cmpPickBar() {
   const n = cmpState.sel.size;
-  return `<div class="sp-pickbar" ${n ? '' : 'hidden'}><span class="sp-pickbar-n"><b>${uiNumber(n)}</b> VM đã chọn</span>
+  return `<div class="dc-bulk bulk-bar${n ? ' active' : ''}" ${n ? '' : 'hidden'}><span class="sp-pickbar-n"><b>${uiNumber(n)}</b> VM đã chọn</span>
     <button class="btn btn-secondary btn-sm" type="button" data-cmp-act="exempt">Miễn trừ agent…</button>
     <button class="btn btn-secondary btn-sm" type="button" data-cmp-act="appliance">Đánh dấu appliance…</button>
     <button class="btn btn-ghost btn-sm" type="button" data-cmp-act="clear">Bỏ chọn</button></div>`;
@@ -278,10 +278,10 @@ function cmpDialog(kind) {
   const picked = cmpState.data.rows.filter(r => cmpState.sel.has(r.ciId));
   dlg.body.innerHTML = `<form class="ag-form"><p class="muted-sub">${uiNumber(ids.length)} VM đã chọn.${isEx ? '' : ' VM thành “Không áp dụng” ở mọi cột agent.'}</p>
     <ul class="ag-vmlist">${list.map(r => `<li><strong>${esc(r.name)}</strong>${uiVmIp(r.ip)}</li>`).join('')}${ids.length > list.length ? `<li class="muted-sub">và ${uiNumber(ids.length - list.length)} VM khác</li>` : ''}</ul>
-    ${isEx ? `<div class="field" role="group" aria-labelledby="cmpAgLbl"><span id="cmpAgLbl">Agent được miễn trừ</span><div class="ag-checks">${on.map(a => `<label class="ms-opt"><input type="checkbox" name="agent" value="${esc(a.code)}"> ${esc(a.label)}</label>`).join('')}</div>
-      <small class="field-error" id="cmpAgErr" hidden>Chọn ít nhất một agent.</small></div>` : ''}
+    ${isEx ? `<div class="field" role="group" aria-labelledby="cmpAgLbl"><span id="cmpAgLbl">Agent được miễn trừ</span><div class="ag-checks">${on.map(a => `<label class="ms-opt"><input type="checkbox" name="agent" value="${esc(a.code)}" data-name="Agent được miễn trừ"> ${esc(a.label)}</label>`).join('')}</div></div>` : ''}
     <label class="field"><span>Lý do</span><input id="cmpReason" data-field="reason" maxlength="500" required minlength="3"></label>
-    <label class="field"><span>Hạn</span><input data-date id="cmpUntil" data-field="expiresOn"></label>
+    <label class="field"><span>Hạn</span><input data-date id="cmpUntil" data-field="expiresOn" ${isEx ? 'required' : 'disabled'}></label>
+    <label class="infra-check"><input type="checkbox" id="cmpForever"${isEx ? '' : ' checked'}> Không hạn</label>
     <p class="muted-sub" id="cmpErr" role="alert"></p>
     <div class="src-dialog-actions"><button class="btn btn-ghost btn-sm" type="button" data-cmp-close>Huỷ</button><span class="src-spacer"></span>
       <button class="btn btn-primary btn-sm" type="submit">${isEx ? 'Miễn trừ' : 'Đánh dấu'}</button></div></form>`;
@@ -289,13 +289,25 @@ function cmpDialog(kind) {
   dlg.body.querySelector('[data-cmp-close]').onclick = () => dlg.close();
   const form = dlg.body.querySelector('form');
   form.noValidate = true;
+  form.onchange = (e) => {
+    const t = e.target;
+    if (t.id === 'cmpForever') {      // the date widget follows the carrier's disabled / required
+      const until = $('#cmpUntil', dlg.el);
+      if (t.checked) until.value = '';
+      until.disabled = t.checked; until.required = !t.checked;
+      setTimeout(() => uiFormSum(form), 0);      // after the widget cleared its mark
+    } else if (t.name === 'agent' && form.querySelector('[name=agent]:checked')) {
+      const first = form.querySelector('[name=agent]');
+      first.setCustomValidity(''); first.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  };
   form.onsubmit = async (e) => {
     e.preventDefault();
     const err = $('#cmpErr', dlg.el), box = $('#cmpReason', dlg.el), reason = box.value.trim(), expiresOn = $('#cmpUntil', dlg.el).value || null;
     const agents = isEx ? [...dlg.el.querySelectorAll('[name=agent]:checked')].map(x => x.value) : [];
     box.setCustomValidity(box.value && reason.length < 3 ? 'Lý do cần ít nhất 3 ký tự.' : '');
-    if (isEx) $('#cmpAgErr', dlg.el).hidden = !!agents.length;
-    if (!uiFormValid(form) || (isEx && !agents.length)) return;
+    if (isEx) form.querySelector('[name=agent]').setCustomValidity(agents.length ? '' : 'Chọn ít nhất một agent.');
+    if (!uiFormValid(form)) return;
     const btn = dlg.el.querySelector('[type=submit]');
     btn.disabled = true; err.textContent = '';
     try {
@@ -354,7 +366,7 @@ function cmpExport(btn) {
 function cmpBind(mount) {
   if (mount.dataset.cmpBound) return;
   mount.dataset.cmpBound = '1';
-  const redrawBar = () => { const b = $('.sp-pickbar'); if (b) b.outerHTML = cmpPickBar(); };
+  const redrawBar = () => { const b = $('.bulk-bar', mount); if (b) b.outerHTML = cmpPickBar(); };
   const redrawTable = () => {       // a new filter: back to the first page, and the selection keeps only the rows still listed
     cmpState.limit = CMP_PAGE;
     const rows = cmpRows(), shown = new Set(rows.map(r => r.ciId));

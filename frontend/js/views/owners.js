@@ -218,7 +218,7 @@ function osUnownedHtml() {
   const allShown = can && c.items.length > 0 && c.items.every(v => osState.sel.has(v.ciId));
   const items = applySort(c.items, 'osUnowned', (v, k) => ({ vm: v.vm.toLowerCase(), ip: v.ip || '', vcenter: v.vcenterKey || '', cluster: v.cluster || '', power: v.powerOn ? 1 : 0 })[k]);
   const rows = items.map(v => `<tr>${can ? `<td class="dc-pick"><input type="checkbox" data-os-sel="${esc(v.ciId)}"${osState.sel.has(v.ciId) ? ' checked' : ''} aria-label="Chọn ${esc(v.vm)}"></td>` : ''}
-      <td>${uiEntityLink('vm', v.vm, v.vcenterKey, false)}${v.folderPath ? `<span class="muted-sub">${esc(v.folderPath)}</span>` : ''}</td><td class="mono" data-label="IP">${esc(v.ip || '—')}</td><td data-label="vCenter">${esc(v.vcenterKey || '—')}</td><td data-label="Cluster">${esc(v.cluster || '—')}</td>
+      <td class="os-vm">${uiEntityLink('vm', v.vm, v.vcenterKey, false)}${v.folderPath ? `<span class="muted-sub">${esc(v.folderPath)}</span>` : ''}</td><td class="mono" data-label="IP">${esc(v.ip || '—')}</td><td data-label="vCenter">${esc(v.vcenterKey || '—')}</td><td data-label="Cluster">${esc(v.cluster || '—')}</td>
       <td data-label="Bật / tắt">${uiPower(v.powerOn)}</td></tr>`).join('');
   const more = cf.vcenter.length + cf.cluster.length + [cf.power, cf.folder].filter(Boolean).length;
   const filters = `<div class="panel-toolbar infra-toolbar dc-filters">
@@ -237,7 +237,7 @@ function osUnownedHtml() {
       <p class="panel-sub">VM đang có trong sổ CI nhưng chưa gán hệ thống. Gán ở đây, trên thẻ VM, hoặc bằng file Excel (sheet VM).</p></div>
 </div>
       ${filters}
-      ${can ? '<div class="dc-bulk" id="osBulk" role="status"></div>' : ''}
+      ${can ? '<div class="dc-bulk bulk-bar" id="osBulk" role="status"></div>' : ''}
       <div class="table-scroll" role="region" tabindex="0" aria-label="VM chưa có owner"><table class="data-table infra-table table-stack os-unowned" id="osUnowned">
         <caption class="sr-only">VM chưa thuộc hệ thống</caption>
         <thead><tr>${can ? `<th class="dc-pick"><input type="checkbox" id="osSelShown"${allShown ? ' checked' : ''} aria-label="Chọn mọi VM đang hiện"></th>` : ''}<th data-key="vm">VM · thư mục</th><th data-key="ip">IP</th><th data-key="vcenter">vCenter</th><th data-key="cluster">Cluster</th><th data-key="power">Bật / tắt</th></tr></thead>
@@ -269,10 +269,11 @@ async function osAssignDialog(ciIds, label, onDone, opts = {}) {
   const names = opts.names || [], rest = ciIds.length - Math.min(names.length, 10);
   uiPanelDialog(`Gán hệ thống — ${esc(label)}`, `
     ${names.length ? `<p class="muted-sub">${names.slice(0, 10).map(esc).join(', ')}${rest > 0 ? ` và ${fmtInt(rest)} VM khác` : ''}</p>` : ''}
+    ${opts.current ? `<p>Hiện tại: <b>${esc(opts.current)}</b></p>` : ''}
     <div class="form-grid-aligned dc-form">
-      <label class="field sp-span2"><span>Hệ thống</span><select id="osaSys" required><option value="">Chọn hệ thống</option>${systems.map(s => `<option value="${esc(s.id)}">${esc(`${s.code} — ${s.name}${s.ownerEmail ? ` (${s.ownerEmail})` : ''}`)}</option>`).join('')}</select></label>
+      <label class="field sp-span2"><span>${opts.current ? 'Chuyển sang' : 'Hệ thống'}</span><select id="osaSys" required><option value="">Chọn hệ thống</option>${systems.map(s => `<option value="${esc(s.id)}">${esc(`${s.code} — ${s.name}${s.ownerEmail ? ` (${s.ownerEmail})` : ''}`)}</option>`).join('')}</select></label>
     </div>
-    <label class="infra-check"><input type="checkbox" id="osaMove"${opts.move ? ' checked' : ''}> Chuyển sang hệ thống này nếu VM đã thuộc hệ thống khác</label>`,
+    ${opts.current ? '' : `<label class="infra-check"><input type="checkbox" id="osaMove"${opts.move ? ' checked' : ''}> Chuyển sang hệ thống này nếu VM đã thuộc hệ thống khác</label>`}`,
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="osaSave">Gán</button>`);
   $('#osaSave').onclick = async () => {
@@ -280,7 +281,7 @@ async function osAssignDialog(ciIds, label, onDone, opts = {}) {
     $('#osaSave').disabled = true;
     const sel = $('#osaSys').cloneNode(true); sel.value = $('#osaSys').value;      // the dialog is gone when the toast is written
     try {
-      const target = sel.value, r = await api.owners.addMembers(target, { body: { ciIds, move: $('#osaMove').checked } });
+      const target = sel.value, r = await api.owners.addMembers(target, { body: { ciIds, move: !!opts.current || $('#osaMove').checked } });
       $('#spDialog').close();
       osState.at = 0;                             // the page's lists are stale (also when assigned from the VM card)
       if (onDone) await onDone();
@@ -832,8 +833,11 @@ function osBind() {
       return;
     }
     if (e.target.closest('[data-os-bulk]')) {
-      osAssignDialog([...osState.sel], `${fmtInt(osState.sel.size)} VM`, async () => { osState.sel.clear(); await osLoad(); osRender(); },
-        { names: [...osState.sel].map(x => osState.names.get(x)).filter(Boolean) });
+      const ids = [...osState.sel];
+      osAssignDialog(ids, `${fmtInt(ids.length)} VM`, async () => {      // also runs after "Hoàn tác": the rows are back
+        osState.sel.clear(); await osLoad(); osRender();
+        ($(`[data-os-sel="${ids[0]}"]`) || $('#osUnowned')?.parentElement)?.focus();
+      }, { names: ids.map(x => osState.names.get(x)).filter(Boolean) });
       return;
     }
     if (e.target.closest('[data-os-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }

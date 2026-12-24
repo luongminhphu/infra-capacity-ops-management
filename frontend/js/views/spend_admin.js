@@ -13,6 +13,15 @@ async function initSpendSettings(user) {
   spRenderSettings();
 }
 
+/* The add rows share the panel with "Lưu cài đặt", which validates the whole panel: their boxes are required only during their own check. */
+function spRowValid(row) {
+  const boxes = [...row.querySelectorAll('input[aria-label]:not([data-vk="basis"])')];      // "Căn cứ" may stay empty
+  boxes.forEach(i => { i.required = true; });
+  const ok = uiFormValid(row);
+  boxes.forEach(i => { i.required = false; });
+  return ok;
+}
+
 /* Lịch thuế suất VAT (NS-2): rows {fromDate, vatPct, basis}; the admin saves the whole list. */
 async function spRenderVatRates(admin) {
   const mount = $('#spVatMount');
@@ -37,6 +46,7 @@ async function spRenderVatRates(admin) {
     $('#spVatAdd').onclick = () => { rates = [...read(), { fromDate: '', vatPct: 10, basis: '' }]; draw(); };
     mount.querySelectorAll('[data-vat-del]').forEach(b => { b.onclick = () => { rates = read().filter((_, i) => i !== Number(b.dataset.vatDel)); draw(); }; });
     $('#spVatSave').onclick = async () => {
+      if (![...mount.querySelectorAll('tr[data-vi]')].every(spRowValid) || !uiDatesValid(mount)) return;
       try { rates = (await api.spend.putVatRates({ body: { rates: read() } })).rates; draw(); spNote('Đã lưu lịch thuế suất.', true, '#spVatSave'); }
       catch (err) { spSettingsStatus(err.message); }
     };
@@ -69,7 +79,7 @@ async function spRenderSettings() {
         <h3 class="sp-h">Năm tài chính &amp; mốc nhắc</h3>
         <div class="settings-form form-grid-aligned sp-form-2">
           <label class="field"><span>Tháng bắt đầu năm tài chính</span><select id="spSetMonth" ${dis}>${months}</select><span class="field-help"></span></label>
-          <label class="field"><span>Mốc nhắc (ngày trước hạn)</span><input type="text" id="spSetDays" value="${esc(s.reminderDays.join(', '))}" ${dis} placeholder="90, 60, 30" aria-describedby="spSetDaysH"><span class="field-help" id="spSetDaysH">Phân cách bằng dấu phẩy.</span></label>
+          <label class="field"><span>Mốc nhắc (ngày trước hạn)</span><input type="text" id="spSetDays" value="${esc(s.reminderDays.join(', '))}" ${dis} placeholder="90, 60, 30" aria-describedby="spSetDaysH" required pattern="\\s*\\d+([\\s,;]+\\d+)*[\\s,;]*" data-pattern-msg="Nhập số ngày cách nhau bằng dấu phẩy, ví dụ 90, 60, 30."><span class="field-help" id="spSetDaysH">Phân cách bằng dấu phẩy.</span></label>
           <label class="field"><span>Giờ gửi nhắc (giờ VN)</span><select id="spSetHour" ${dis}>${hours}</select><span class="field-help">Gửi một lần mỗi ngày.</span></label>
           <label class="field"><span>Địa chỉ ứng dụng</span><input type="text" id="spSetUrl" value="${esc(s.appBaseUrl)}" ${dis} placeholder="https://ico.congty.vn" aria-describedby="spSetUrlH"><span class="field-help" id="spSetUrlH">Dùng làm link trong tin nhắc.</span></label>
           <label class="field"><span>Đơn vị đề xuất (tờ trình)</span><input type="text" id="spSetDept" maxlength="128" value="${esc(s.proposalDepartment || '')}" ${dis} placeholder="Phòng Hạ tầng IT"><span class="field-help">Mặc định khi soạn tờ trình.</span></label>
@@ -120,10 +130,12 @@ async function spRenderSettings() {
     } catch (err) { spSettingsStatus(err.message); }
   });
   spOnce('#spCcAdd', async () => {
+    if (!spRowValid($('#spCcCode').parentElement)) return;
     try { await api.spend.createCostCenter({ body: { code: $('#spCcCode').value, name: $('#spCcName').value } }); await spLoadMeta(true); spRenderSettings(); }
     catch (err) { spSettingsStatus(err.message); }
   });
   spOnce('#spCatAdd', async () => {
+    if (!spRowValid($('#spCatCode').parentElement)) return;
     try { await api.spend.createCategory({ body: { code: $('#spCatCode').value, name: $('#spCatName').value, grp: 'other' } }); await spLoadMeta(true); spRenderSettings(); }
     catch (err) { spSettingsStatus(err.message); }
   });
@@ -304,19 +316,20 @@ function spOpenChannel(kind, c) {
        <div class="src-grid"><label class="field"><span>Cảnh báo từ mức</span><select id="spChMin"><option value="">Theo quy tắc nguồn</option>${Object.entries(SP_CH_LEVEL).map(([k, t]) => `<option value="${k}"${v.opsMinLevel === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>`;
   const h = hooks[kind];
   const body = kind === 'telegram'
-    ? `<div class="src-grid"><label class="field"><span>Tên kênh</span><input id="spChName" maxlength="128" value="${esc(v.name)}" placeholder="Telegram nhóm hạ tầng"></label>
-        <label class="field"><span>Bot token</span><input type="password" id="spChHook" autocomplete="off" placeholder="${c ? 'Đã lưu — để trống để giữ' : '123456789:AA…'}"></label>
-        <label class="field"><span>Chat ID</span><input id="spChChat" maxlength="64" value="${esc(v.chatId || '')}" placeholder="-1001234567890 hoặc @kenh"></label></div>
+    ? `<div class="src-grid"><label class="field"><span>Tên kênh</span><input id="spChName" required maxlength="128" value="${esc(v.name)}" placeholder="Telegram nhóm hạ tầng"></label>
+        <label class="field"><span>Bot token</span><input type="password" id="spChHook" autocomplete="off" ${c ? '' : 'required'} placeholder="${c ? 'Đã lưu — để trống để giữ' : '123456789:AA…'}"></label>
+        <label class="field"><span>Chat ID</span><input id="spChChat" required maxlength="64" value="${esc(v.chatId || '')}" placeholder="-1001234567890 hoặc @kenh"></label></div>
        <p class="panel-sub">Tạo bot bằng @BotFather, thêm bot vào nhóm / kênh, rồi lấy Chat ID của nhóm. Token là bí mật: lưu mã hoá, không hiển thị lại.</p>${ops}`
     : h
-    ? `<div class="src-grid"><label class="field"><span>Tên kênh</span><input id="spChName" maxlength="128" value="${esc(v.name)}" placeholder="${esc(h[0])}"></label>
-        <label class="field"><span>Webhook URL</span><input type="password" id="spChHook" autocomplete="off" placeholder="${c ? 'Đã lưu — để trống để giữ' : esc(h[1])}"></label></div>
+    ? `<div class="src-grid"><label class="field"><span>Tên kênh</span><input id="spChName" required maxlength="128" value="${esc(v.name)}" placeholder="${esc(h[0])}"></label>
+        <label class="field"><span>Webhook URL</span><input type="password" id="spChHook" autocomplete="off" ${c ? '' : 'required'} placeholder="${c ? 'Đã lưu — để trống để giữ' : esc(h[1])}"></label></div>
        <p class="panel-sub">${esc(h[2])} URL là bí mật: lưu mã hoá, không hiển thị lại.</p>${ops}`
-    : `<div class="src-grid"><label class="field"><span>Tên kênh</span><input id="spChName" maxlength="128" value="${esc(v.name)}" placeholder="Email nhóm hạ tầng"></label>
-        <label class="field"><span>Người nhận</span><input id="spChTo" value="${esc(v.recipients)}" placeholder="infra@congty.vn, finance@congty.vn" aria-describedby="spChToH"><span class="muted-sub field-help" id="spChToH">Nhiều địa chỉ cách nhau dấu phẩy.</span></label></div>
+    : `<div class="src-grid"><label class="field"><span>Tên kênh</span><input id="spChName" required maxlength="128" value="${esc(v.name)}" placeholder="Email nhóm hạ tầng"></label>
+        <label class="field"><span>Người nhận</span><input id="spChTo" ${v.includeOwner ? '' : 'required'} value="${esc(v.recipients)}" placeholder="infra@congty.vn, finance@congty.vn" aria-describedby="spChToH"><span class="muted-sub field-help" id="spChToH">Nhiều địa chỉ cách nhau dấu phẩy.</span></label></div>
        <label class="finding-filter-item"><input type="checkbox" id="spChOwner" ${v.includeOwner ? 'checked' : ''}><span>Gửi thêm cho email người phụ trách của từng khoản (chỉ nhắc hạn, chỉ các khoản của họ)</span></label>${ops}`;
   uiPanelDialog(`${c ? 'Sửa' : 'Thêm'} kênh ${SP_CH_KIND[kind] || kind}`, body,
     `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="spChSave" data-validate>Lưu</button>`);
+  if ($('#spChOwner')) $('#spChOwner').onchange = (e) => { $('#spChTo').required = !e.target.checked; };
   spOnce('#spChSave', async () => {
     const p = { kind, name: $('#spChName').value, enabled: v.enabled };
     if (kind === 'telegram') { const t = $('#spChHook').value.trim(); if (t) p.botToken = t; p.chatId = $('#spChChat').value.trim(); }

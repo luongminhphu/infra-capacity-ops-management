@@ -3,12 +3,12 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .endpoint import HEALTH_TEXT
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .report_endpoint import BY, STATE, match_text
 from .shared.levels import LEVEL_TEXT
 
 CONF = {"high": "Cao", "medium": "Vừa", "low": "Thấp"}
-HEALTH = {"good": "Tốt", "suspicious": "Đáng ngờ", "bad": "Xấu", "unknown": "Chưa rõ"}
 
 
 def build_xlsx(d: Dict[str, Any]) -> bytes:
@@ -19,7 +19,7 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     row = _sheet_title(ws, "Bảo vệ endpoint — agent Sophos",
                        f"{k['endpoints']} agent · {'—' if k['vmsMissing'] is None else k['vmsMissing']} VM thiếu agent · {k['unhealthy']} không khoẻ · Phạm vi: {d.get('ownerScope') or 'toàn bộ'}", 10)
     _write_rows(ws, row, ["Endpoint", "VM", "IP", "HĐH", "Sức khoẻ", "Tamper protection", "Phiên bản agent", "Liên lạc cuối", "Nguồn", "Ghép VM"],
-                [[e["hostname"], (e["vm"] or {}).get("name"), (e["vm"] or {}).get("ip"), e["os"], HEALTH.get(e["health"], e["health"]),
+                [[e["hostname"], (e["vm"] or {}).get("name"), (e["vm"] or {}).get("ip"), e["os"], HEALTH_TEXT.get(e["health"], e["health"] or "").capitalize(),
                   "Tắt" if e["tamper"] is False else "Bật" if e["tamper"] else "", e["agentVersion"], e["lastSeenAt"], e["sourceKey"], match_text(e["match"])]
                  for e in d["endpoints"]])
     _widths(ws, {"A": 26, "B": 26, "C": 16, "D": 28, "E": 11, "F": 12, "G": 14, "H": 20, "I": 12, "J": 40})

@@ -77,6 +77,7 @@ def test_sla_report_of_a_system(db, monkeypatch):
     r = {x["code"]: x for x in sla.report(db)["items"]}
     assert (r["SYS-0001"]["availability"], r["SYS-0001"]["downtimeMinutes"], r["SYS-0001"]["target"]) == (99.583, 180.0, 99.9)
     assert r["SYS-0001"]["level"] == "warn" and r["SYS-0001"]["maintenanceMinutes"] == 120.0
+    assert len(r["SYS-0001"]["incidentIds"]) == 1 and r["SYS-0002"]["incidentIds"] == []
     assert (r["SYS-0002"]["availability"], r["SYS-0002"]["level"]) == (100.0, "ok")
     assert sla.report(db)["summary"]["outside"] == 1 and sla.report(db, system_ids=[s1.id])["summary"]["outside"] is None
 

@@ -234,7 +234,7 @@
 .lic-snap-banner{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;}
 .lic-reasons{margin-top:var(--space-2);color:var(--status-bad);}
 .lic-actions{white-space:normal;}
-.lic-actions .lic-btns{display:flex;flex-wrap:wrap;gap:var(--space-1);max-width:200px;}
+.lic-actions .lic-btns{display:flex;gap:var(--space-1);}
 .lic-scope-cell{white-space:normal;max-width:220px;}
 .lic-hash{font-size:var(--fs-caption);font-family:var(--font-mono);}
 #licBody .table-card{margin-bottom:var(--space-4);}

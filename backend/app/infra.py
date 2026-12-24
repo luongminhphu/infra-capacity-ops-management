@@ -401,11 +401,14 @@ def storage(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     for x in db.query(StorageAlertState).order_by(StorageAlertState.raised_at.desc()):
         alerts.setdefault(x.source_key, []).append(x)
     ds_by_vol: Dict[int, List[Dict[str, Any]]] = {}
-    for r in db.query(DatastoreState):
-        vol = _match(r.backing, by_naa, by_nfs, ips)
-        if vol is not None:
-            ds_by_vol.setdefault(vol.id, []).append({"vcenterKey": r.vcenter_key, "datastore": r.name, "vmCount": r.vm_count,
-                                                     "clusters": json.loads(r.clusters or "[]")})
+    ds_rows = [(r, vol) for r in db.query(DatastoreState) if (vol := _match(r.backing, by_naa, by_nfs, ips)) is not None]
+    hist = metrics.series(db, "datastore", [ds_entity(r.vcenter_key, r.ds_key) for r, _ in ds_rows], "usedGB",
+                          now - dt.timedelta(days=FORECAST_DAYS), now)
+    ds_level: Dict[int, List[tuple]] = {}
+    for r, vol in ds_rows:
+        ds_level.setdefault(vol.id, []).append((r.name, *datastore_assess(r, hist.get(ds_entity(r.vcenter_key, r.ds_key), []))[5:]))
+        ds_by_vol.setdefault(vol.id, []).append({"vcenterKey": r.vcenter_key, "datastore": r.name, "vmCount": r.vm_count,
+                                                 "clusters": json.loads(r.clusters or "[]")})
     out_arrays = []
     for key, a in sorted(arrays.items(), key=lambda kv: kv[1].name or kv[0]):
         level, reasons, pct = _array_level(a, alerts.get(key, []), now)
@@ -426,9 +429,13 @@ def storage(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
             continue
         mapped = ds_by_vol.get(v.id, [])
         pct = v.used_gb * 100 / v.size_gb if v.size_gb and v.used_gb is not None else None
+        own = datastore_level(pct, True, None, None)[0]
+        level = worst(own, *(lv for _, lv, _ in ds_level.get(v.id, [])))      # never calmer than the Datastore page
+        why = "" if level == own else "; ".join(f"{n}: {', '.join(rs)}" for n, lv, rs in ds_level[v.id] if lv == level)
         vols.append({"sourceKey": v.source_key, "array": arrays[v.source_key].name if v.source_key in arrays else v.source_key,
                      "name": v.name, "container": v.container, "kind": v.kind, "sizeGB": v.size_gb, "usedGB": v.used_gb,
-                     "usedPct": round(pct, 1) if pct is not None else None, "physicalGB": v.physical_gb, "naa": v.naa, "nfsPath": v.nfs_path,
+                     "usedPct": round(pct, 1) if pct is not None else None, "level": level, "levelWhy": why,
+                     "physicalGB": v.physical_gb, "naa": v.naa, "nfsPath": v.nfs_path,
                      "datastores": mapped, "vmCount": sum(d["vmCount"] for d in mapped)})
     return {"arrays": out_arrays, "volumes": vols}
 

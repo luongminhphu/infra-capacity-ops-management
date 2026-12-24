@@ -72,6 +72,7 @@ async function renderPrechangeView() {
   ciPickWire($('#pcTarget'), pcState.options.map(o => ({ id: o.id, label: pcTargetLabel(o) })));
   mount.querySelector('.pc-bar').onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); mount.querySelector('[data-pc-run]').click(); } };
   uiDateAfter($('#pcFrom'), $('#pcTo'));
+  $('#pcTo').setAttribute('data-min-msg', 'Kết thúc phải sau giờ bắt đầu.');
   refreshIcons();
   if (p.t) pcRun(seq, p);
 }
@@ -80,7 +81,8 @@ async function pcRun(seq, p) {
   const box = $('#pcResult');
   let d;
   try { d = await api.prechange.check({ query: { t: p.t, from: p.from || undefined, to: p.to || undefined } }); }
-  catch (err) { if (seq === pcState.seq && box) box.innerHTML = `<section class="panel">${uiError(err.message, 'data-pc-run', '', 'Không kiểm tra được')}</section>`; return; }
+  // a refused request (400) fails the same way again: no "Thử lại"
+  catch (err) { if (seq === pcState.seq && box) box.innerHTML = `<section class="panel">${uiError(err.message, err.status === 400 ? '' : 'data-pc-run', '', 'Không kiểm tra được')}</section>`; return; }
   if (seq !== pcState.seq || !box) return;
   pcState.data = d;
   $('#pcFrom').value = uiLocalInput(d.from);
@@ -105,7 +107,9 @@ function pcCapacityHtml(c) {
 function pcVmsHtml(d) {
   const sys = Object.fromEntries(d.systems.map(s => [s.id, s]));
   const val = (v, k) => k === 'system' ? (sys[v.system] || {}).name || '' : k === 'power' ? (v.powerOn ? 1 : 0) : v[k] ?? '';
-  const rows = applySort(d.vms, 'prechange', val);
+  // unsorted = VMs without a good backup first
+  const risk = (v) => (!v.backup || v.backup.state === 'ok' ? 2 : v.backup.state === 'ambiguous' ? 1 : 0);
+  const rows = applySort([...d.vms].sort((a, b) => risk(a) - risk(b)), 'prechange', val);
   const shown = rows.slice(0, PC_VM_CAP);
   const th = (k, t) => `<th data-key="${k}">${t}</th>`;
   return `<div class="panel-head"><div class="panel-title" role="heading" aria-level="2">VM bị ảnh hưởng (${uiNumber(rows.length)})</div></div>
@@ -114,7 +118,8 @@ function pcVmsHtml(d) {
       ${th('vm', 'Tên VM')}${th('ip', 'IP')}${th('system', 'Hệ thống')}${th('host', 'Host')}${th('datastore', 'Datastore')}${th('power', 'Nguồn')}<th>Backup</th></tr></thead>
       <tbody>${shown.map(v => { const s = sys[v.system]; return `<tr><td>${uiEntityLink('vm', v.vm, v.vcenterKey)}</td><td class="mono" data-label="IP">${esc(v.ip || '—')}</td>
         <td data-label="Hệ thống">${s ? uiSystemLink(s.id, s.name) : '—'}</td><td data-label="Host">${esc(v.host || '—')}</td><td data-label="Datastore">${esc(v.datastore || '—')}</td>
-        <td data-label="Nguồn">${v.powerOn ? 'Bật' : 'Tắt'}</td><td data-label="Backup">${v.backup ? uiTag(v.backup.label) : '—'}</td></tr>`; }).join('') || uiEmptyRow(7, 'Không có VM nào bị ảnh hưởng.')}</tbody></table></div>
+        <td data-label="Nguồn">${v.powerOn ? 'Bật' : 'Tắt'}</td><td data-label="Backup">${!v.backup ? '—' : v.backup.state === 'ok' ? uiTag(v.backup.label)
+          : `${uiLevelPill(v.backup.state !== 'ambiguous' && (!s || s.criticality <= 2) ? 'bad' : 'warn')} ${uiTag(v.backup.label)}`}</td></tr>`; }).join('') || uiEmptyRow(7, 'Không có VM nào bị ảnh hưởng.')}</tbody></table></div>
     ${rows.length > shown.length ? `<p class="muted-sub">Hiện ${uiNumber(shown.length)} / ${uiNumber(rows.length)} VM — sắp xếp để xem phần còn lại.</p>` : ''}`;
 }
 function pcDrawVms() { $('#pcVms').innerHTML = pcVmsHtml(pcState.data); refreshIcons(); uiPhoneRows($('#pcVmTable'), 10); }
@@ -155,7 +160,8 @@ function pcVerdictHtml(d) {
   const meta = `${uiPill(tone, d.verdict.text)}<span>${esc(`${t.typeText} ${t.name} · ${uiDateTime(d.from, 'short')} → ${uiDateTime(d.to, 'short')}`)}</span>`;
   const attn = d.reasons.filter(r => r.level !== 'ok' && r.level !== 'info');      // the server sorts worst first
   const files = '<button class="btn btn-secondary btn-sm" type="button" data-pc-report="pdf"><i data-lucide="file-text"></i>Xuất PDF</button><button class="btn btn-secondary btn-sm" type="button" data-pc-report="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>';
-  return uiVerdictBand(tone, meta, esc(attn.length ? attn[0].text.replace(/ %/g, '\u00a0%') : 'Không thấy trở ngại trong dữ liệu đã đồng bộ.'),
+  const decision = { stop: 'Không nên làm', review: 'Cần xem lại', ready: 'Có thể làm' }[d.verdict.code] || d.verdict.text;
+  return uiVerdictBand(tone, meta, esc(`${decision}: ${attn.length ? attn[0].text.replace(/ %/g, '\u00a0%') : 'không thấy trở ngại trong dữ liệu đã đồng bộ.'}`),
     uiVerdictPoints([`${uiNumber(d.vms.length)} VM bị ảnh hưởng, ${uiNumber(attn.length)} điểm cần chú ý`]) + files, 'Kết luận kiểm tra');
 }
 
@@ -182,6 +188,8 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-pc-run]')) {
     const bar = mount.querySelector('.pc-bar');
     pcResolveTarget();
+    const to = $('#pcTo'), same = to.value && to.value === $('#pcFrom').value;
+    if (same) $('#pcTo-txt').setCustomValidity(to.getAttribute('data-min-msg'));
     if (!uiFormValid(bar)) return;
     const t = $('#pcTarget').dataset.id;
     const q = new URLSearchParams({ t });

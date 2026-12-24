@@ -935,10 +935,25 @@ def query_jobs(db, keys: Optional[List[str]], since: dt.datetime, category: Opti
     if outcome:
         q = q.filter({"success": J.status == 0, "partial": J.status == 1, "running": J.status.is_(None),
                       "failed": J.status.notin_((0, 1))}[outcome])   # NOT IN is NULL for running rows, so they stay out
-    if needle:
+    if re.fullmatch(r"\d{1,12}", needle):          # a bare number = that exact error code (≤ 5 digits), that exact job id, or part of a name
+        pat, exact = like_pattern(needle), needle == str(int(needle))      # "007" is part of a name, never code 7
+        conds = [func.lower(J.client_name).like(pat, escape="\\"), func.lower(J.policy_name).like(pat, escape="\\")]
+        if exact:
+            conds.append(J.job_id == int(needle))
+        if exact and len(needle) <= 5:
+            conds.append(J.status == int(needle))
+        q = q.filter(or_(*conds))
+    elif needle:
         pat = like_pattern(needle)
         conds = [func.lower(J.client_name).like(pat, escape="\\"), func.lower(J.policy_name).like(pat, escape="\\"),
                  cast(J.job_id, String).like(pat, escape="\\")]
+        if re.fullmatch(r"\d{1,3}(\.\d{0,3}){1,3}", needle):      # an IP (or its start): clients the IP column shows with it
+            from .. import vm_ip
+            idx = vm_ip.index(db)
+            full = re.fullmatch(r"(\d{1,3}\.){3}\d{1,3}", needle)
+            names = [n for (n,) in q.with_entities(J.client_name).distinct() if (ip := vm_ip.ip_of(idx, n))
+                     and (ip == needle if full else ip.startswith(needle))]
+            conds.append(J.client_name.in_(names))
         codes = [c for c in sc.CODES if needle in sc.describe(c).lower()]
         if codes:
             conds.append(J.status.in_(codes))

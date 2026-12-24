@@ -87,7 +87,7 @@ function bpRender() {
     ['apply', can.apply, 'data-bp-act="apply"', 'Tạo Opex / Capex từ đề xuất mới', ''],
     ['revise', can.revise, 'data-bp-act="revise"', 'Sửa đổi (bản mới)', ''],
     ['refresh', editable, 'data-bp-act="refresh"', 'Làm mới gợi ý', ''],
-    ['fad', editable, 'data-bp-fad', 'Nhập file FAD', ''],
+    ['fad', editable, 'data-bp-fad', 'Nhập file ngân sách FAD (AOP)', ''],
     ['return', can.return, 'data-bp-act="return"', 'Trả lại', ''],
     ['export', true, 'data-bp-export', 'Xuất Excel', ''],
   ].filter(x => x[1]);
@@ -137,8 +137,8 @@ function bpRender() {
   const unpricedLines = bpUnpriced(p.lines), without = unpricedLines.length ? `, chưa gồm ${unpricedLines.length} dòng chưa có giá` : '';
   const verdict = uiVerdict(s.overCap ? 'crit' : s.staleCount || flagged.some(x => x.level !== 'na') ? 'warn' : 'ok',
     `${s.count} dòng · Opex ${spMoney(s.byKind.opex)} · Capex ${spMoney(s.byKind.capex)}`,
-    `Kế hoạch FY ${p.fiscalYear}: tổng ${spMoney(s.total)} sau VAT${without}. So với FY ${s.baseline.fiscalYear}: ${s.deltaText}.`,
-    [...(s.overCap ? [`Vượt trần ${spMoney(s.overCap)}: ${s.cutLineIds.length} dòng nằm dưới đường cắt (theo ưu tiên).`] : []),
+    `Kế hoạch FY ${p.fiscalYear}: tổng ${spMoney(s.total)} sau VAT${without}.`,
+    [`So với FY ${s.baseline.fiscalYear}: ${s.deltaText}.`, ...(s.overCap ? [`Vượt trần ${spMoney(s.overCap)}: ${s.cutLineIds.length} dòng nằm dưới đường cắt (theo ưu tiên).`] : []),
       ...(s.staleCount ? [`${s.staleCount} dòng có nguồn đã thay đổi (Opex đã gia hạn / ngừng, dự án bị xoá, số tay mà phần năm của khoản đã đổi) — kiểm tra rồi sửa, bỏ khỏi kế hoạch hoặc xoá.`] : [])], 'Kết luận kế hoạch năm sau',
     unpricedLines.length ? `<button class="btn btn-secondary btn-sm" type="button" data-bp-unpriced="${esc(unpricedLines[0].id)}">Xem dòng chưa có giá</button>` : '');
   const unplanned = act && act.unplanned.length ? `<section class="table-card">
@@ -337,7 +337,7 @@ function bpFormData(isNew) {
 function bpIncToast(planId, lineId, included, note) {
   const l = bpState.plan.lines.find(x => x.id === lineId);
   uiToast(`Đã ${included ? 'đưa lại' : 'bỏ'} “${l.title}” ${included ? 'vào' : 'khỏi'} kế hoạch · tổng mới ${spMoney(bpState.plan.summary.total)}`,
-    { undo: async () => { await bpCall(() => api.spendPlans.updateLine(planId, lineId, { body: note === undefined ? { included: !included } : { included: !included, note } })); } });
+    { undo: async () => { if (!await bpCall(() => api.spendPlans.updateLine(planId, lineId, { body: note === undefined ? { included: !included } : { included: !included, note } }))) throw new Error('Không hoàn tác được.'); } });
 }
 
 /* A line in the right pane (phones: a sheet); the edit form stays a dialog on top. */

@@ -41,8 +41,7 @@ function capVerdict({ findings, hosts, ha, clusters, total }) {
   }
   if (!items.length && total.level === 'na') return { level: 'na', sentence: 'Chưa tính được % overcommit: host trong phạm vi thiếu số CPU hoặc RAM.', points: [] };
   if (!items.length) return { level: 'ok', sentence: `Capacity an toàn: CPU và RAM còn dưới 80 % ngưỡng overcommit${ha.length ? ', kể cả khi mất 1 host' : ''}.`, points: [] };
-  const level = items[0].lv, head = items.filter(i => i.lv === level).slice(0, 2);
-  return { level, sentence: `${head.map(i => i.text).join('; ')}.`, points: items.slice(head.length).map(i => `${i.text}.`) };
+  return { level: items[0].lv, sentence: `${items[0].text}.`, points: items.slice(1).map(i => `${i.text}.`) };      // one idea in the headline
 }
 
 /* Findings inside the top-bar scope, without the findings page's own filters. */
@@ -74,6 +73,12 @@ function capHa(h) {      // N+1 row of one cluster -> { label, level, cpuPct, ra
   return { label: h.label, level: lost ? 'crit' : cpuRamStatus(h.cpuPctAfter, h.ramPctAfter).cls, cpuPct: h.cpuPctAfter, ramPct: h.ramPctAfter };
 }
 
+/* Object names (esx-01, DR · vc1-…) never break at a hyphen. Text-only nodes: the headline is already escaped. */
+function capNoBreak(box) {
+  const h = box.querySelector('.verdict h2');
+  if (h) h.innerHTML = h.innerHTML.replace(/[^\s<>(),]*-[^\s<>(),]*/g, '<span class="nowrap">$&</span>');
+}
+
 function renderCapacityKpis() {
   const hosts = getFilteredHosts();
   const vms = getFilteredVms();
@@ -85,13 +90,13 @@ function renderCapacityKpis() {
 
   const cards = [
     {
-      label: 'CPU so với ngưỡng overcommit', value: `${isFinite(model.cpuPct) ? fmtNum(model.cpuPct, 0) : '—'} <span class="mono kpi-unit">%</span>`,
+      label: 'CPU trung bình toàn phạm vi', value: `${isFinite(model.cpuPct) ? fmtNum(model.cpuPct, 0) : '—'} <span class="mono kpi-unit">%</span>`,
       sub: `Đã cấp ${fmtInt(model.usedVcpu)} vCPU trên ${fmtInt(model.totalLogicalCores)} pCPU logic (${fmtInt(model.totalCores)} core vật lý × HT${fmtNum(model.htFactor,0)}) · Overcommit ${fmtX(model.cpuOvercommit)}`,
       pct: model.cpuPct, status: cpuStatus,
       tip: `pCPU logic = core vật lý × hệ số Hyperthreading (HT${fmtNum(model.htFactor, 0)}). Overcommit = vCPU đã cấp ÷ pCPU logic. Thanh đo % của ngưỡng ${fmtX(appState.policy.cpuOvercommitMax)}: vạch mảnh 80 % bắt đầu THEO DÕI, vạch đậm 100 % là ngưỡng.`
     },
     {
-      label: 'RAM so với ngưỡng overcommit', value: `${isFinite(model.ramPct) ? fmtNum(model.ramPct, 0) : '—'} <span class="mono kpi-unit">%</span>`,
+      label: 'RAM trung bình toàn phạm vi', value: `${isFinite(model.ramPct) ? fmtNum(model.ramPct, 0) : '—'} <span class="mono kpi-unit">%</span>`,
       sub: `Đã cấp ${fmtNum(model.usedRamGB,0)} trên ${fmtNum(model.totalRamGB,0)} GB · còn ${fmtNum(model.freeRamGB,0)} GB · Overcommit ${fmtX(model.ramOvercommit)}`,
       pct: model.ramPct, status: ramStatus,
       tip: `Overcommit RAM = RAM đã cấp cho VM ÷ RAM vật lý của host. Thanh đo % của ngưỡng ${fmtX(appState.policy.ramOvercommitMax)} (1,0 = không cấp vượt RAM).`
@@ -128,6 +133,7 @@ function renderCapacityKpis() {
   });
   box.innerHTML = (v.level === 'na' ? uiVerdictBand('na', uiPill('na', 'Chưa đủ dữ liệu'), esc(v.sentence), '', 'Kết luận capacity') : uiVerdict(v.level, 'Overcommit CPU / RAM trong phạm vi', v.sentence, v.points, 'Kết luận capacity'))   // host / VM counts: KPI strip
     + uiKpiStrip(kpis);
+  capNoBreak(box);
   if (typeof homeVerdictInbox === 'function') homeVerdictInbox(box);
   capContention(box, gen, v.level);
 }
@@ -322,11 +328,20 @@ function renderComplianceKpis() {
   box.className = 'kpi-strip-wrap';
   const lv = crit ? 'crit' : bad ? 'bad' : warn ? 'warn' : 'ok';
   if (!getFilteredHosts().length) { $('#complianceVerdict').innerHTML = capEmptyVerdict('Kết luận phát hiện capacity'); box.innerHTML = ''; return; }
-  const top = findings.filter(f => findingLevel(f) === lv && f.severity !== 'info')[0];
-  $('#complianceVerdict').innerHTML = uiVerdict(lv, `${fmtInt(findings.length)} phát hiện`, crit || bad || warn ? `${crit} phát hiện vượt ngưỡng, ${bad ? `${bad} cảnh báo, ` : ''}${warn} cần theo dõi${top ? `; nặng nhất: ${top.typeLabel} ${top.entity}` : ''}.` : 'Không có phát hiện vượt ngưỡng hay cần theo dõi.', [], 'Kết luận phát hiện capacity');
+  const pct = cpPcts(), lost = cpLost();
+  const top = cpSort(findings.filter(f => f.severity !== 'info'), pct)[0];
+  const topPct = top && pct(top);
+  const counts = [crit && `${fmtInt(crit)} phát hiện vượt ngưỡng`, bad && `${fmtInt(bad)} cảnh báo`, warn && `${fmtInt(warn)} cần theo dõi`].filter(Boolean).join(', ');
+  const lostText = lost.length ? `${fmtInt(lost.length)} cluster không chịu được mất 1 host: ${lost.map(h => h.label).join(', ')}.` : '';
+  const sentence = top ? `Nặng nhất: ${isFinite(topPct) ? `${top.entity}, ${/ram$/.test(top.type) ? 'RAM' : 'CPU'} ${fmtPct(topPct)} ngưỡng` : `${top.typeLabel} ${top.entity}`}.`
+    : lost.length ? lostText : 'Không có phát hiện vượt ngưỡng hay cần theo dõi.';
+  $('#complianceVerdict').innerHTML = uiVerdict(lost.length ? 'crit' : lv, `${fmtInt(findings.length)} phát hiện`, sentence,
+    [counts && `${counts}.`, top && lostText].filter(Boolean), 'Kết luận phát hiện capacity');
+  capNoBreak($('#complianceVerdict'));
   box.innerHTML = uiKpiStrip([
     { label: 'Host CPU / RAM vượt ngưỡng', value: String((byType.host_cpu || 0) + (byType.host_ram || 0)), sub: 'Mức dùng của host vượt ngưỡng cấu hình' },
     { label: 'Cluster vượt ngưỡng overcommit', value: String((byType.overcommit_cpu || 0) + (byType.overcommit_ram || 0)), sub: 'vCPU:pCPU hoặc vRAM:pRAM vượt ngưỡng' },
+    { label: 'Cluster không chịu mất 1 host', value: String(lost.length), subHtml: lost.length ? lost.map(h => uiEntityLink('cluster', h.cluster, h.vcenterKey, false) + (h.label === h.cluster ? '' : ` <span class="muted">${esc(h.label.slice(h.cluster.length))}</span>`)).join(', ') : 'Mọi cluster đủ 2 host đều chịu được' },
     { label: 'VM cần rà soát', value: String(review), sub: infoHidden ? `${fmtInt(review - infoHidden)} hiển thị · ${fmtInt(infoHidden)} mức thông tin ẩn (bật ở danh sách)` : 'Idle lâu, tắt lâu hoặc cấp dư vCPU' },
   ]);
 }
@@ -366,6 +381,21 @@ function cpWriteHash() {
   uiSetHashParams({ q: P.search.trim(), sev: P.severity === 'all' ? '' : P.severity, type: P.type === 'all' ? '' : P.type, info: cpState.showInfo ? '1' : '', cl: cpState.cl });
   cpState.hash = location.hash;
 }
+/* % of the threshold behind a host / cluster finding (VM findings have none), from the same rows the capacity pages show. */
+function cpPcts() {
+  const m = new Map();
+  buildHostRows().forEach(h => { m.set(`host_cpu|${h.vcenterKey || ''}|${h.host}`, h.cpuPct); m.set(`host_ram|${h.vcenterKey || ''}|${h.host}`, h.ramPct); });
+  buildClusterRows().forEach(c => { m.set(`overcommit_cpu|${c.vcenterKey}|${c.name}`, c.model.cpuPct); m.set(`overcommit_ram|${c.vcenterKey}|${c.name}`, c.model.ramPct); });
+  return (f) => m.get(`${f.type}|${f.vcenterKey}|${f.entity}`);
+}
+/* Level, then how far over, then cluster / name: the first row is the one the verdict names. */
+const cpSort = (rows, pct) => rows.slice().sort((a, b) => FINDING_ORDER[findingLevel(a)] - FINDING_ORDER[findingLevel(b)] || (pct(b) || 0) - (pct(a) || 0)
+  || String(a.cluster).localeCompare(String(b.cluster)) || String(a.entity).localeCompare(String(b.entity)));
+/* Clusters that cannot lose one host, inside the top-bar scope (shown here, not a finding: no code). */
+function cpLost() {
+  if (appState.filters.host !== 'all') return [];
+  return evaluateHaHeadroom().filter(h => h.eligible && !h.survives && (appState.filters.cluster === 'all' || h.cluster === appState.filters.cluster));
+}
 const cpPill = (f) => f.severity === 'info' ? uiTag(FINDING_LABEL.info) : uiLevelPill(findingLevel(f));
 
 /* Findings as a list grouped by severity → detail pane / phone sheet (pages/danh-sach.md). Same rows / filters as before
@@ -379,7 +409,8 @@ function renderComplianceTable() {
   const all = cpFiltered();
   cpClusterChip();
   cpInfoToggle(all.filter(r => r.severity === 'info').length);
-  const rows = cpVisibleRows(all).sort((a, b) => FINDING_ORDER[findingLevel(a)] - FINDING_ORDER[findingLevel(b)] || String(a.cluster).localeCompare(String(b.cluster)) || String(a.entity).localeCompare(String(b.entity)));
+  const pct = cpPcts();
+  const rows = cpSort(cpVisibleRows(all), pct);
   $('#complianceRowCount').textContent = `${rows.length} phát hiện`;
   cpState.rows = rows;
   $('#btnExportComplianceXlsx').disabled = !rows.length;
@@ -392,7 +423,7 @@ function renderComplianceTable() {
       <li class="hm-row" role="option" id="cp-${esc(f.code)}" data-cp="${esc(f.code)}" aria-selected="false">
         <span class="hm-lv lv-${UI_LEVELS[findingLevel(f)][0]}" aria-hidden="true"></span>
         <span class="hm-t">${esc(f.entity)}</span>
-        <span class="hm-r"><b>${esc(FINDING_LABEL[findingLevel(f)])}</b></span>
+        <span class="hm-r"><b>${isFinite(pct(f)) ? fmtPct(pct(f)) : esc(FINDING_LABEL[findingLevel(f)])}</b></span>
         <span class="hm-m"><code>${esc(f.code)}</code> · ${esc(f.typeLabel)}${f.ip ? ' · IP ' + esc(f.ip) : ''} · ${esc(f.cluster || '—')}${f.vcenterKey ? ' · ' + esc(f.vcenterKey) : ''}</span></li>`).join('');
   }).join('');
   const total = groups ? 0 : capScopedFindings().length;
@@ -400,6 +431,7 @@ function renderComplianceTable() {
   // deep link: that finding even when the filters hide it (D7, its sheet stays); else keep the open one while listed, else the first on a wide screen
   cpState.selected = uiListSettle('#complianceList', 'cp', deep || cpState.selected, !deep, keep);
   cpOpen(cpState.selected, !!deep);
+  if (!rows.length && !deep) $('#complianceDetail').innerHTML = uiEmpty('Không có phát hiện nào để mở.');
 }
 
 /* "Thông tin" findings are noise next to real ones: hidden until asked for (in memory only — uiPref keys are a server whitelist). */

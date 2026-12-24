@@ -340,6 +340,7 @@ function updateScopeControls(item) {
   if (bar) bar.classList.toggle('hidden', scope.size === 0);
   const lbl = bar && bar.querySelector('.scope-label');        // "Phạm vi" next to an Owner button alone read as a broken filter
   if (lbl) lbl.classList.toggle('hidden', ![...bar.querySelectorAll('select[data-scope]')].some(el => !el.classList.contains('hidden')));
+  if (typeof ownerScopeRenderControls === 'function') queueMicrotask(ownerScopeRenderControls);      // the Owner line follows the page
 }
 
 function applyPageState(item) {
@@ -844,6 +845,8 @@ function bindTopBarInteractions() {
   const saveThr = $('#btnSaveThresholds');
   if (saveThr) saveThr.addEventListener('click', handleSaveThresholds);
   Object.keys(THRESHOLD_LIMITS).forEach(id => $(`#${id}`).addEventListener('change', handleThresholdInput));
+  // a corrected box drops its message while typing, not on leaving it: "Lưu ngưỡng" must not move under the click
+  $('#thresholdFields')?.addEventListener('input', (e) => { if (e.target.getAttribute('aria-invalid') === 'true') handleThresholdInput(); });
   bindPdfFindingFilterDropdown();
   bindPdfScopeFilterDropdown();
   bindLogoUploadDropdown();

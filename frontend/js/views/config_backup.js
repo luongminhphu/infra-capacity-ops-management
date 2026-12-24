@@ -46,6 +46,8 @@ function renderBackupSettings() {
 }
 
 const cbPass = () => $('#cbRestorePass').value;
+/* A new attempt starts clean: the last try's "sai mật khẩu" under the file box would read as this one's. */
+const cbClearFail = () => $$('#cfgBackupMount .dz-fail').forEach(el => el.remove());
 const cbSyncExport = () => { $('#cbExport').disabled = !($('#cbPass1').value.length >= CB_MIN_PASS && $('#cbPass1').value === $('#cbPass2').value); };
 
 function cbBind() {
@@ -129,6 +131,7 @@ const cbForm = (file, extra = {}) => {
 
 async function cbPreview() {
   const out = $('#cbPreviewOut');
+  cbClearFail();
   out.innerHTML = uiLoading();
   try {
     const d = await api.configBackup.restorePreview({ body: cbForm(cbFile, { passphrase: cbPass() }) });
@@ -174,6 +177,7 @@ async function cbLoadParts() {
 
 async function cbRelink() {
   const out = $('#cbRelinkOut'), btn = $('#cbRelink');
+  cbClearFail();
   btn.disabled = true; out.innerHTML = uiLoading();
   try {
     const r = await api.configBackup.restoreRelink({ body: cbForm(cbFile, { passphrase: cbPass() }) });

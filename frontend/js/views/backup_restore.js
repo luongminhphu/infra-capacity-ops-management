@@ -89,17 +89,17 @@ function bkRpLongTerm(rows) {
 
 function bkRpFacts(d) {
   const s = d.summary, b = d.baseline, vm = d.vm;
-  const base = !b ? 'Chưa có bản Full nào để làm baseline.'
+  const base = !b ? 'Chưa có bản Full nào làm số liệu gốc.'
     : `${b.sizeSource === 'full' ? `Full ${uiNumber(b.sizeGB, 1)} GB ngày ${uiDateTime(b.fullAt, 'date')}` : `dung lượng đã dùng của VM ${uiNumber(b.sizeGB, 1)} GB`} · thay đổi ${b.changePct != null ? `${uiNumber(b.changePct, 2)}\u00a0%/ngày (trung vị ${b.samples} Incr)` : 'chưa rõ'} · nguồn ${b.from === 'jobs' ? 'job backup' : 'catalog'}`;
   return uiKpiStrip([
     { label: 'VM', value: vm ? vm.name : 'Không khớp VM', subHtml: vm ? `<span class="mono">IP ${esc(vm.ip || '—')}</span>` : esc('Client không khớp VM nào trong vCenter') },
     { label: 'Dung lượng VM', value: vm ? uiNumber(vm.usedGB, 1) : '—', unit: 'GB', sub: vm && vm.provGB != null ? `cấp phát ${uiNumber(vm.provGB, 1)} GB` : '' },
-    { label: 'Dung lượng backup', value: uiNumber(s.storedGB, 1), unit: 'GB', sub: `Full gần nhất ${uiNumber(s.lastFullGB, 1)} GB · Incr TB ${uiNumber(s.avgIncrGB, 1)} GB`,
+    { label: 'Dung lượng backup', value: uiNumber(s.storedGB, 1), unit: 'GB', sub: `Full gần nhất ${uiNumber(s.lastFullGB, 1)} GB · Incr trung bình ${uiNumber(s.avgIncrGB, 1)} GB`,
       tip: 'Tổng dung lượng các image còn hạn của client trong catalog, trước dedup / nén.' },
     { label: 'Điểm khôi phục', value: `${uiNumber(s.restorable)} / ${uiNumber(s.points)}`, sub: s.oldest ? `cũ nhất ${uiDateTime(s.oldest, 'date')}` : '',
       tip: 'Số image còn hạn ghép được thành bản khôi phục / tổng số image còn hạn.' },
     { label: 'Đọc khi restore', value: uiNumber(s.maxReadGB, 1), unit: 'GB', sub: 'trường hợp xấu nhất', tip: 'Full gốc + các Incremental phải đọc để khôi phục điểm cần nhiều image nhất.' },
-  ]) + `<p class="bk-rp-base"><b>Baseline cho giả định:</b> ${esc(base)}</p>`;
+  ]) + `<p class="bk-rp-base"><b>Số liệu gốc cho giả định:</b> ${esc(base)}</p>`;
 }
 
 /* ---------- what-if: schedule editor ---------- */
@@ -186,7 +186,7 @@ function bkRpRender() {
         : uiEmpty('Catalog chưa có image còn hạn của client này.')}
       ${d.capturedAt ? `<p class="muted-sub">Catalog cập nhật lúc ${uiDateTime(d.capturedAt)}.</p>` : ''}</section>
     <section class="bk-rp-sec" data-rp-pane="sim" hidden><h3>Giả định policy mới</h3>
-      <p class="muted-sub">Cả hai policy chạy trên cùng baseline lấy từ backup thật của client. Sửa dung lượng, tỷ lệ thay đổi hoặc schedule bên dưới rồi bấm So sánh (nút bật khi có thay đổi).</p>
+      <p class="muted-sub">Cả hai policy chạy trên cùng số liệu gốc lấy từ backup thật của client. Sửa dung lượng, tỷ lệ thay đổi hoặc schedule bên dưới rồi bấm So sánh (nút bật khi có thay đổi).</p>
       <div id="bkRpForm">${bkRpForm()}</div>
       <div class="hm-d-actions"><button type="button" class="btn btn-secondary btn-sm" data-rp-act="add"><i data-lucide="plus"></i>Thêm schedule</button>
         <button type="button" class="btn btn-primary btn-sm" data-rp-act="run" disabled title="${BK_RP_SAME}"><i data-lucide="play"></i>So sánh</button></div>
@@ -221,7 +221,7 @@ async function bkRpRun() {
   const bad = [uiRangeError(size, 0.1, 1000000, 'Dung lượng Full (GB)'), uiRangeError(change, 0, 100, 'Thay đổi mỗi ngày (%)')].filter(Boolean);
   [size, change].forEach(x => { x.value = x.value.replace('.', ','); });
   if (bad.length) {
-    const why = !bkRp.data.baseline && size.getAttribute('aria-invalid') === 'true' ? ' — client chưa có bản Full làm baseline, nhập dung lượng ước tính.' : '.';
+    const why = !bkRp.data.baseline && size.getAttribute('aria-invalid') === 'true' ? ' — client chưa có bản Full làm số liệu gốc, nhập dung lượng ước tính.' : '.';
     uiSetStatus('#bkRpMsg', bad.join('; ') + why, 'error');
     $('[aria-invalid="true"]', bkRp.dlg.el).focus();
     return;

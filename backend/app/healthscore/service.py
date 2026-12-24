@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Set
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from .. import metrics
+from .. import metrics, vm_ip
 from . import calc
 from ..timeutil import to_vn_date, vn_day_start
 
@@ -91,6 +91,16 @@ def _events(db: Session, ci_ids: Optional[Set[int]] = None) -> Dict[int, List[Di
     return out
 
 
+def _with_ip(db: Session, events: Dict[int, List[Dict[str, Any]]]) -> Dict[int, List[Dict[str, Any]]]:
+    """The IP of the VM next to each of its events (VM lists always carry it)."""
+    from ..cmdb.models import Ci
+    vms = db.query(Ci.id, Ci.name, Ci.attrs).filter(Ci.type == "vm", Ci.id.in_(list(events) or [-1]))
+    for r in vm_ip.attach(db, [{"ci": i, "vm": n, "vcenterKey": json.loads(a or "{}").get("vcenterKey")} for i, n, a in vms]):
+        for e in events[r["ci"]]:
+            e["ip"] = r["ip"]
+    return events
+
+
 def _collect(cis: Set[int], events: Dict[int, List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
     seen, out = set(), []
     for c in cis:
@@ -163,7 +173,7 @@ def report(db: Session, osc=None) -> Dict[str, Any]:
     from ..owners.models import System, SystemMember
     av = available(db)
     cis, host_of, cluster_of_host, ds_of = _graph(db)
-    events = _events(db)
+    events = _with_ip(db, _events(db))
     members = _cluster_members(cis, host_of, cluster_of_host, ds_of)
     clusters = [_cluster_row(cl, ids, cis, events, av) for cl, ids in members.items()]
     sys_cis = _system_cis(db.query(SystemMember.system_id, SystemMember.ci_id), cis, host_of, cluster_of_host)
@@ -197,7 +207,7 @@ def entity(db: Session, ci: Optional[int] = None, system: Optional[int] = None) 
         if ci not in cis or cis[ci][0] != "cluster":
             return None
         members = _cluster_members(cis, host_of, cluster_of_host, ds_of)
-        return _cluster_row(ci, members[ci], cis, _events(db, set(cis)), available(db))
+        return _cluster_row(ci, members[ci], cis, _with_ip(db, _events(db, set(cis))), available(db))
     s = db.query(System).filter(System.id == system, System.status == "active").first() if system else None
     if s is None:
         return None
@@ -209,7 +219,7 @@ def entity(db: Session, ci: Optional[int] = None, system: Optional[int] = None) 
     cis = _cis(db, vms | hosts | {t for _f, t, _r in cl_rows}, set())
     host_of, cluster_of_host, _ds = _links(host_rows + cl_rows, cis)
     ids = _system_cis(mrows, cis, host_of, cluster_of_host).get(s.id, set())
-    return _system_row(s, ids, cis, _events(db, set(cis)), available(db))
+    return _system_row(s, ids, cis, _with_ip(db, _events(db, set(cis))), available(db))
 
 
 def maybe_record(now: Optional[dt.datetime] = None) -> Optional[Dict[str, int]]:

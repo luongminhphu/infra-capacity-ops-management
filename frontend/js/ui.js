@@ -509,6 +509,19 @@ function uiTrackDirty(root) {
   const mark = (e) => { if (uiIsEdit(e)) { uiDirty = true; root.classList.add('is-dirty'); } };
   root.addEventListener('input', mark, true); root.addEventListener('change', mark, true);      // capture: a date's text box keeps its typing to itself
 }
+/* A result belongs to the inputs it was computed from: once they differ, dim it, say so and lock its export / push buttons until rerun. */
+function uiStale(result, stale, action, locks = []) {
+  if (!result) return;
+  result.classList.toggle('plan-stale', stale);
+  const note = result.querySelector(':scope > .plan-stale-note');
+  if (stale && !note) result.insertAdjacentHTML('afterbegin', `<div class="plan-stale-note" role="status">${uiNote(`Giả định đã đổi: bấm “${action}” để tính lại. Kết quả bên dưới là của giả định cũ.`, 'warn')}</div>`);
+  else if (!stale && note) note.remove();
+  locks.forEach(b => {      // only unlock what this helper locked
+    if (!b) return;
+    if (stale && !b.disabled) { b.disabled = true; b.dataset.staleLock = '1'; }
+    else if (!stale && b.dataset.staleLock) { b.disabled = false; delete b.dataset.staleLock; }
+  });
+}
 /* A click edit (cut a page, drop a link) raises no input event: mark the phone detail dialog dirty by hand. */
 function uiMarkDirty(root) {
   const dlg = root && root.closest && root.closest('#spDialog');
@@ -754,16 +767,29 @@ function uiSetStatus(target, msg, kind, opts = {}) {
 }
 
 /* Short confirmation of something just done, 8 s (longer while the pointer or the focus is on it), with an optional "Hoàn tác". One at a time.
-   It lives in <body>: close a modal dialog before calling, the backdrop covers it and makes the button inert. */
-let uiToastTimer = null;
-function uiToast(text, { undo, undoLabel = 'Hoàn tác' } = {}) {
+   It lives in <body>: close a modal dialog before calling, the backdrop covers it and makes the button inert.
+   `undo` must throw when it did not undo. "Đã hoàn tác" (`undone`, '' = the button is not an undo) is shown unless `undo` said something itself. */
+let uiToastTimer = null, uiToastCount = 0;
+function uiToast(text, { undo, undoLabel = 'Hoàn tác', undone = 'Đã hoàn tác.' } = {}) {
+  uiToastCount++;
+  const at = /** @type {HTMLElement} */ (document.activeElement);      // where the page put the focus after the action
   let t = document.getElementById('uiToast');
   if (!t) { t = document.createElement('div'); t.id = 'uiToast'; t.className = 'hm-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t);
     ['pointerenter', 'focusin'].forEach(k => t.addEventListener(k, () => clearTimeout(uiToastTimer)));
     ['pointerleave', 'focusout'].forEach(k => t.addEventListener(k, uiToastHide)); }
   t.innerHTML = `<span>${esc(text)}</span>${undo ? `<button class="btn btn-secondary btn-sm" type="button">${esc(undoLabel)}</button>` : ''}`;
   t.hidden = false;
-  if (undo) t.querySelector('button').onclick = async () => { t.hidden = true; try { await undo(); } catch (err) { uiToast(err.message); } };
+  if (undo) t.querySelector('button').onclick = async () => {
+    t.hidden = true;
+    const n = uiToastCount;
+    try { await undo(); } catch (err) { uiToast(err.message); return; }
+    if (n === uiToastCount && undone) uiToast(undone);
+    // the button that had the focus is gone: when `undo` did not place it, go back to where the action left it, else the page title
+    if (document.activeElement !== document.body || document.querySelector('dialog[open]')) return;
+    const to = (at !== document.body && at.isConnected ? at : at.id && document.getElementById(at.id)) || $('#pageTitle');
+    if (to && !to.hasAttribute('tabindex') && !to.matches('a[href], button, input, select, textarea')) to.tabIndex = -1;
+    to?.focus({ preventScroll: true });
+  };
   uiToastHide();
 }
 function uiToastHide() {
@@ -1865,7 +1891,7 @@ function uiMoneyHint(/** @type {HTMLInputElement} */ el) {
   const auto = el.value === '' ? Number(el.dataset.auto) : NaN;   // empty box with a computed figure (data-auto): the one hint shows it
   h.hidden = !bad && el.value === '' && !(auto >= 0);
   h.classList.toggle('is-bad', bad);
-  if (bad) h.textContent = 'Số tiền không hợp lệ';
+  if (bad) h.textContent = n < 0 ? 'Nhập số từ 0 trở lên' : 'Số tiền không hợp lệ';
   else if (auto >= 0) h.textContent = `Tự tính: ${uiMoney(auto)}`;
   else if (!h.hidden) h.textContent = `= ${uiMoney(n)}` + (n >= 1e9 ? ` · ≈ ${uiNumber(n / 1e9, 2)} tỷ đ` : n >= 1e6 ? ` · ≈ ${uiNumber(n / 1e6, 2)} triệu đ` : '');
 }
@@ -1948,6 +1974,7 @@ function uiDatesValid(root) {
 let uiFieldSeq = 0;
 /* The field's own label, without its star or unit. */
 function uiFieldName(/** @type {HTMLInputElement} */ el) {
+  if (el.dataset.name) return el.dataset.name;      // a box of a group: the group's name
   const lb = (el.labels && el.labels[0]) || document.getElementById(el.getAttribute('aria-labelledby') || ''), src = lb && (lb.querySelector(':scope > span') || lb);
   return src ? [...src.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').replace(/\s*(\*|\(.*\))\s*$/, '').trim() : '';
 }
@@ -2023,6 +2050,21 @@ function uiFieldError(/** @type {Element} */ form, /** @type {{ field?: string, 
   el.focus();
   return true;
 }
+/* Takes one box's mark and message away (out of view, or its dialog closed): nobody can fix it where it is. */
+function uiFieldUnmark(/** @type {HTMLInputElement} */ el) {
+  if (el.hasAttribute('data-srv-err')) { el.setCustomValidity(''); el.removeAttribute('data-srv-err'); }
+  el.removeAttribute('aria-invalid');
+  el.closest('.date-field')?.querySelector('.field-error')?.setAttribute('hidden', '');
+  if (!el.id) return;
+  (el.closest('.field') || el.parentElement)?.querySelector(`[id="${el.id}-err"]`)?.remove();
+  const ids = (el.getAttribute('aria-describedby') || '').split(' ').filter(x => x && x !== `${el.id}-err`);
+  if (ids.length) el.setAttribute('aria-describedby', ids.join(' ')); else el.removeAttribute('aria-describedby');
+}
+document.addEventListener('close', (e) => {      // a dialog that stays in the page would reopen under the last visit's errors
+  const d = /** @type {Element} */ (e.target);
+  d.querySelectorAll('[aria-invalid="true"]').forEach(uiFieldUnmark);
+  d.querySelector('.form-errors')?.remove();
+}, true);
 function uiFormValid(/** @type {Element} */ root) {
   root.querySelectorAll('[data-srv-err]').forEach(b => { /** @type {HTMLInputElement} */ (b).setCustomValidity(''); b.removeAttribute('data-srv-err'); });   // the server judges again
   const NON_BOX = `${UI_NON_FIELD}, [type="hidden"], [data-date-on]`;
@@ -2030,10 +2072,16 @@ function uiFormValid(/** @type {Element} */ root) {
     .filter(e => !e.matches(NON_BOX) && !e.closest('.hidden, [hidden]')));      // a box out of view cannot be fixed by the user: the server judges it
   if (!root.hasAttribute('data-fv')) {
     root.setAttribute('data-fv', '');
-    root.addEventListener('focusout', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.matches('input, select, textarea') && !t.matches(NON_BOX)) { uiFieldCheck(t); if (root.querySelector('.form-errors')) uiFormSum(root); } });
+    root.addEventListener('focusout', (e) => { const t = /** @type {HTMLInputElement} */ (e.target), to = /** @type {Element|null} */ (/** @type {FocusEvent} */ (e).relatedTarget);
+      // a new message on the way to a button would move the button from under the pointer: the button checks by itself
+      if (to?.matches('button') && t.getAttribute?.('aria-invalid') !== 'true') return;
+      if (t.matches('input, select, textarea') && !t.matches(NON_BOX)) { uiFieldCheck(t); if (root.querySelector('.form-errors')) uiFormSum(root); } });
+    // capture: before the box's own live rule, which puts its message back when still wrong (a money box: its rule sits on document, after this one)
+    root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true' && t.validity?.customError && !t.hasAttribute('data-srv-err') && !uiIsMoney(t)) t.setCustomValidity(''); }, true);
     root.addEventListener('input', (e) => { const t = /** @type {HTMLInputElement} */ (e.target); if (t.getAttribute?.('aria-invalid') === 'true') { uiFieldCheck(t); uiFormSum(root); } });
   }
-  const bad = boxes().filter(uiFieldCheck);
+  const seen = boxes(), bad = seen.filter(uiFieldCheck);
+  root.querySelectorAll(':is(input, select, textarea)[aria-invalid="true"]').forEach(b => { if (!seen.includes(/** @type {HTMLInputElement} */ (b))) uiFieldUnmark(/** @type {HTMLInputElement} */ (b)); });
   if (bad[0]) { bad[0].closest('details:not([open])')?.setAttribute('open', ''); bad[0].focus(); }
   uiFormSum(root);
   return !bad.length;

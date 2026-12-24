@@ -58,6 +58,7 @@ function rnRenderList() {
       <td class="num" data-label="Giá trị chính"><b>${rnMoney(amt)}</b>${lab ? `<span class="muted-sub">${esc(lab)}</span>` : ''}</td></tr>`;
   }).join('');
   $('#spendMount').innerHTML = `
+    ${rnState.error ? '' : rnVerdict(all)}
     <section class="table-card">
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">Quản lý dự án</div>
@@ -70,7 +71,7 @@ function rnRenderList() {
       ${spSearchRow('rnSearch', `maxlength="80" autocomplete="off" value="${esc(rnState.q)}" placeholder="Dự án, nội dung tài liệu"`, uiXlsxButton('data-rn-act="list-xlsx"', shown.length))}
       <div id="rnSearchOut"></div>
       <div id="rnListBody">
-      ${rnState.error ? `${uiError(rnState.error)}` : rnVerdict(all)}
+      ${rnState.error ? uiError(rnState.error) : ''}
       ${shown.length ? uiKpiStrip([
         { label: 'Dự án', value: uiNumber(shown.length) },
         { label: 'Đang chạy', value: uiNumber(shown.filter(p => p.status !== 'closed').length), sub: 'Lập kế hoạch hoặc đang thi công' },
@@ -176,7 +177,10 @@ function rnBind() {
     if (spState.sub !== 'renovations' || !e.target.closest('[data-rn-hist]')) return;
     rnReopen(e.target, () => { rnState.history = $$('[data-rn-hist]').filter(x => x.checked).map(x => x.value); });
   });
-  mount.addEventListener('input', (e) => { if (e.target.id === 'rnDocQ') rnDocFilter(e.target); else if (e.target.id === 'rnSearch') rnSearchInput(e.target.value); });
+  mount.addEventListener('input', (e) => {   // dirty from the first keystroke: Back fires before the box's change event
+    if (e.isTrusted && e.target.matches('.rn-amt, [data-rn-line]')) rnDirty = true;
+    if (e.target.id === 'rnDocQ') rnDocFilter(e.target); else if (e.target.id === 'rnSearch') rnSearchInput(e.target.value);
+  });
   mount.addEventListener('keydown', (e) => {
     const row = spState.sub === 'renovations' && e.target.closest('[data-rn-code]');
     if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); qtGoWorkbench({ code: row.dataset.rnCode }); }
@@ -249,7 +253,7 @@ function rnRenderDetail() {
         ${d.historyAvailable.map(h => `<label class="rn-chip"><input type="checkbox" data-rn-hist value="${esc(h.id)}"${chosen.has(String(h.id)) ? ' checked' : ''}>${esc(h.label)}${h.config ? ` <span class="muted-sub sr-inline">${esc(h.config)}</span>` : ''}</label>`).join('') || '<span class="muted-sub sr-inline">chưa có dự án trước (nhập lịch sử hoặc chốt dự án cũ)</span>'}</div>
       ${rnQuotesBlock(d)}
       ${['cabling', 'network', 'vc'].map(ws => rnBlock(d, ws, ed)).join('')}
-      ${ed ? '<div class="sp-inline"><span class="src-spacer"></span><button class="btn btn-primary btn-sm" type="button" data-rn-act="save-costs">Lưu số liệu</button></div>' : ''}
+      ${ed ? '<div class="sp-inline rn-save"><span class="src-spacer"></span><button class="btn btn-primary btn-sm" type="button" data-rn-act="save-costs">Lưu số liệu</button></div>' : ''}
       ${dbLinkedBlock('project', d.id)}
       <p class="src-result" id="rnMsg" role="status"></p>
     </section>`;
@@ -480,27 +484,27 @@ function rnBlock(d, ws, ed) {
   const rows = groups.map(g => {
     const v = d.costs[String(g.id)] || {}, r = c.rows.find(x => x.groupId === g.id) || { history: [] };
     const cells = kinds.map(k => ed && (k !== 'actual' || canActual)
-      ? `<td class="num in"><input class="rn-amt" inputmode="numeric" aria-label="${esc(RN_KIND[k])} — ${esc(g.name)}" data-g="${esc(g.id)}" data-k="${k}" value="${v[k] ? esc(rnAmtText(v[k].amount)) : ''}"${v[k] && v[k].source !== 'manual' ? ` title="${esc(v[k].note || v[k].source)}"` : ''}></td>`
-      : `<td class="num">${v[k] ? rnMoney(v[k].amount) : '—'}</td>`).join('');
+      ? `<td class="num in" data-label="${esc(RN_KIND[k])}"><input class="rn-amt" inputmode="numeric" aria-label="${esc(RN_KIND[k])} — ${esc(g.name)}" data-g="${esc(g.id)}" data-k="${k}" value="${v[k] ? esc(rnAmtText(v[k].amount)) : ''}"${v[k] && v[k].source !== 'manual' ? ` title="${esc(v[k].note || v[k].source)}"` : ''}></td>`
+      : `<td class="num" data-label="${esc(RN_KIND[k])}">${v[k] ? rnMoney(v[k].amount) : '—'}</td>`).join('');
     const dev = r.deviationPct;
-    return `<tr><td class="wrap">${esc(g.name)}</td>${cells}${hist.map((h, i) => `<td class="num">${r.history[i] !== null && r.history[i] !== undefined ? rnMoney(r.history[i]) : '—'}</td>`).join('')}
-      <td class="num">${dev !== null && dev !== undefined ? spPill(Math.abs(dev) > 15 ? 'warn' : 'ok', rnPct(dev)) : '—'}</td></tr>`;
+    return `<tr><td class="wrap">${esc(g.name)}</td>${cells}${hist.map((h, i) => `<td class="num" data-label="${esc(h.label)}">${r.history[i] !== null && r.history[i] !== undefined ? rnMoney(r.history[i]) : '—'}</td>`).join('')}
+      <td class="num" data-label="So trung vị">${dev !== null && dev !== undefined ? spPill(Math.abs(dev) > 15 ? 'warn' : 'ok', rnPct(dev)) : '—'}</td></tr>`;
   }).join('');
   // Footer: one value per column, '—' when there is no figure (was one 3-column cell with two "không có số liệu").
   const kpiOf = (v) => v !== null && v !== undefined ? esc(Number(v).toLocaleString('vi-VN')) : '—';
   const totalOf = (v) => v !== null && v !== undefined ? esc(uiNumber(v, 3)) : '—';
   const kpiRow = `<tr class="qt-foot"><td><b>Tổng</b>${c.kinds.length ? `<span class="muted-sub">${esc(c.kinds.map(k => RN_KIND[k]).join(' + '))}</span>` : ''}</td>
       <td colspan="3" class="num"><b>${totalOf(c.total)}</b></td>
-      ${hist.map(h => `<td class="num"><b>${totalOf(h.total)}</b></td>`).join('')}
-      <td class="num">${c.deviationPct !== null ? `<b>${esc(rnPct(c.deviationPct))}</b>` : '—'}</td></tr>
+      ${hist.map(h => `<td class="num" data-label="${esc(h.label)}"><b>${totalOf(h.total)}</b></td>`).join('')}
+      <td class="num" data-label="So trung vị">${c.deviationPct !== null ? `<b>${esc(rnPct(c.deviationPct))}</b>` : '—'}</td></tr>
     <tr class="qt-foot"><td>Suất chi phí <span class="muted-sub sr-inline">(${esc(RN_KPI[main])})</span></td>
       <td colspan="3" class="num">${kpiOf(c.kpi[main])}</td>
-      ${hist.map(h => `<td class="num">${kpiOf(h.kpi[main])}</td>`).join('')}
-      <td class="num">${c.deviationPct !== null ? `<span class="muted-sub sr-inline">trung vị</span> ${kpiOf(c.median)}` : '—'}</td></tr>`;
+      ${hist.map(h => `<td class="num" data-label="${esc(h.label)}">${kpiOf(h.kpi[main])}</td>`).join('')}
+      <td class="num" data-label="So trung vị">${c.deviationPct !== null ? `<span class="muted-sub sr-inline">trung vị</span> ${kpiOf(c.median)}` : '—'}</td></tr>`;
   return `<div class="rn-block">
     <div class="sp-h">${esc(RN_WS[ws])}</div>
     ${c.alerts.map(a => `<p class="criteria-status${a.level === 'crit' ? ' error' : ''}">${esc(a.message)}</p>`).join('')}
-    <div class="table-scroll"><table class="data-table rn-table tbl-inputs" style="--tbl-first:260px;--tbl-col:136px;--tbl-n:${4 + hist.length}">
+    <div class="table-scroll table-scroll-flat"><table class="data-table rn-table tbl-inputs table-stack" style="--tbl-first:260px;--tbl-col:136px;--tbl-n:${4 + hist.length}">
       <colgroup><col>${'<col class="c-num">'.repeat(4 + hist.length)}</colgroup>
       <thead><tr><th>Nhóm chi phí</th>${kinds.map(k => `<th class="num">${RN_KIND[k]}</th>`).join('')}
         ${hist.map(h => `<th class="num">${esc(h.label)}${h.config ? `<span class="muted-sub">${esc(h.config)}${h.sameConfig ? '' : ' · khác cấu hình'}</span>` : ''}</th>`).join('')}<th class="num">So trung vị</th></tr></thead>

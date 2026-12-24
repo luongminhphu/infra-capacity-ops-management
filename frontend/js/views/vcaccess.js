@@ -120,6 +120,8 @@ function vaDraw() {
   const n = vaState.sel.size, btn = $('#vaConfirm');
   btn.disabled = !n;
   btn.querySelector('span').textContent = n ? `Xác nhận đã rà soát (${uiNumber(n)})` : 'Xác nhận đã rà soát';
+  $('#vaBulk').classList.toggle('active', n > 0);
+  $('#vaBulk [data-va-desel]').hidden = !n;
 }
 
 /* Conclusion first: counts per rule from the same findings the table shows. "Not read" never reads as safe. */
@@ -149,11 +151,13 @@ function vaRender(mount) {
         .map(k => ({ label: k.key === 'tierA' ? 'Quản trị nền tảng' : k.label, value: uiNumber(s[k.key]) })))}
       ${d.vcenters.length ? `<div class="va-vcs">${d.vcenters.map(vaVcenterHtml).join('')}</div>` : uiEmpty('Chưa có vCenter VMware nào.')}</section>
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Quyền cần rà soát${uiInfo(Object.entries(d.rules).map(([k, t]) => `${VA_RULE[k] || k} (${k}): ${t}`).join('. ') + '.', 'Các loại phát hiện')}</div>
-      <div class="panel-toolbar"><button class="btn btn-primary btn-sm" type="button" id="vaConfirm" disabled><i data-lucide="check"></i><span>Xác nhận đã rà soát</span></button></div></div>
+      </div>
       <div class="form-grid-aligned"><label class="field"><span>vCenter</span><select data-va-filter="vc"><option value="">Mọi vCenter</option>${d.vcenters.map(v => `<option value="${esc(v.key)}"${v.key === vaState.vc ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
         <label class="field"><span>Tìm</span><input type="search" data-va-filter="q" value="${esc(vaState.q)}" maxlength="120" placeholder="tài khoản, role, phạm vi"></label>
         <label class="finding-filter-item"><input type="checkbox" data-va-filter="need"${vaState.need ? ' checked' : ''}><span>Chỉ cần xử lý</span></label></div>
       <label class="infra-check sel-all-ph"><input type="checkbox" data-va-all> Chọn mọi dòng đang hiện</label>
+      <div class="dc-bulk bulk-bar" id="vaBulk"><button class="btn btn-primary btn-sm" type="button" id="vaConfirm" disabled><i data-lucide="check"></i><span>Xác nhận đã rà soát</span></button>
+        <button class="btn btn-ghost btn-sm" type="button" data-va-desel hidden>Bỏ chọn</button></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Quyền cần rà soát"><table class="data-table table-stack ph-grid" id="vaTable"><thead><tr>
         <th><input type="checkbox" data-va-all aria-label="Chọn tất cả dòng đang hiện"></th>${th('principal', 'Tài khoản / nhóm')}${th('role', 'Role')}${th('scope', 'Phạm vi')}${th('review', 'Xác nhận lần cuối')}${th('findings', 'Phát hiện')}</tr></thead>
         <tbody id="vaBody"></tbody></table></div></section>
@@ -169,8 +173,9 @@ async function vaConfirm() {
   const rows = [...vaState.data.grants, ...vaState.data.builtin].filter(r => vaState.sel.has(r.id) && !vaStale(r));
   const ids = rows.map(r => r.id);
   if (!ids.length) return;
-  const names = rows.slice(0, 3).map(r => `${r.roleName} của ${r.principal}`).join('; ');
-  const note = await uiPrompt(`Xác nhận đã rà soát ${uiNumber(ids.length)} quyền: ${names}${rows.length > 3 ? ` và ${uiNumber(rows.length - 3)} quyền khác` : ''}. Ghi chú (không bắt buộc):`, '', { title: 'Xác nhận đã rà soát', maxLength: 500, okLabel: 'Xác nhận' });
+  const names = rows.slice(0, 5).map(r => `${r.principal} (${r.roleName}, ${r.vcenterName || r.vcenterKey})`).join('; ');
+  const note = await uiPrompt('Ghi chú (không bắt buộc)', '', { title: 'Xác nhận đã rà soát', maxLength: 500, okLabel: 'Xác nhận, không rút lại được',
+    note: `Xác nhận đã rà soát ${uiNumber(ids.length)} quyền: ${names}${rows.length > 5 ? ` và ${uiNumber(rows.length - 5)} quyền khác` : ''}. Xác nhận được lưu làm bằng chứng kiểm toán, không rút lại được và hết hạn sau 183 ngày.` });
   if (note === null) return;
   try {
     const res = await api.vcaccess.confirm({ body: { items: rows.map(r => ({ id: r.id, grantHash: r.grantHash })), note: note.trim() } });
@@ -202,6 +207,7 @@ function vaBind(mount) {
   });
   mount.addEventListener('click', (e) => {
     if (e.target.closest('#vaConfirm')) { vaConfirm(); return; }
+    if (e.target.closest('[data-va-desel]')) { vaState.sel.clear(); $$('[data-va-sel], [data-va-all]').forEach(x => { x.checked = false; }); vaDraw(); return; }
     if (e.target.closest('[data-va-clear]')) { Object.assign(vaState, { vc: '', need: false, q: '' }); vaRender(mount); return; }
     const lst = e.target.closest('[data-va-list]');
     if (lst) { vaExport(lst); return; }
