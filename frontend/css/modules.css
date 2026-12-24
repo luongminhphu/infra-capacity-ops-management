@@ -2163,6 +2163,27 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 .ct-causes p{margin:var(--space-1) 0 0;max-width:75ch;}
 @media (max-width:639px){.ui-listbar .hm-views{flex:1 1 100%;}}
 .ct-plan{margin:var(--space-2) 0 0;padding-left:var(--space-5);display:grid;gap:var(--space-2);max-width:75ch;}
+/* UI9-5 Quy hoạch: review dialog (source beside fields), simulation mode picker, simulation history rows, folded licence rules. */
+#spDialog.itsm-review-dlg{width:min(1120px,calc(100vw - var(--space-6)));max-width:none;}
+.itsm-rv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-4);align-items:start;margin-top:var(--space-3);}
+.itsm-rv .itsm-body{width:100%;height:60vh;position:sticky;top:0;}
+.itsm-rv-vm{border:0;border-top:1px solid var(--border);padding:var(--space-3) 0 0;margin:var(--space-3) 0 0;min-width:0;}
+.itsm-rv-vm legend{font-weight:var(--fw-semibold);padding:0;float:left;width:100%;margin-bottom:var(--space-2);}
+.itsm-rv-grid{clear:both;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:var(--space-2);align-items:start;}
+.itsm-rv-grid .field[hidden]{display:none;}
+.itsm-rv-vm details{margin-top:var(--space-2);}
+@media (max-width:820px){.itsm-rv{grid-template-columns:minmax(0,1fr);}.itsm-rv .itsm-body{height:30vh;position:static;}}
+.sim-modes{margin-bottom:var(--space-3);}
+button.sim-log-item{display:block;width:100%;text-align:left;color:var(--text-primary);cursor:pointer;}
+button.sim-log-item:hover{border-color:var(--border-strong);}
+button.sim-log-item .wi-time{display:block;}
+.lic-rules>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
+.lic-head-card{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-2);}
+.lic-head-card>.lic-scope-bar{order:-1;flex:1;min-width:0;margin:0;padding-top:0;border-top:0;}
+.lic-head-card>.logo-upload-hint{flex-basis:100%;}
+.planning-result .verdict{margin-top:var(--space-3);}
+.sim-modes + .muted-sub{margin-bottom:var(--space-3);}
+@media (max-width:639px){#itsmMount .kpi-strip[data-n="6"]{grid-template-columns:repeat(2,minmax(0,1fr));}}
 
 /* ---------- UI9-9: Cài đặt & Báo cáo ---------- */
 /* One save place per settings block: message and buttons at its end (stuck to the bottom while dirty, marks.css). */
@@ -2209,6 +2230,30 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
 }
 .xc-rule-params{display:flex;flex-wrap:wrap;gap:var(--space-2);min-width:0;}
 .xc-rule .xc-param input.xc-num{width:5rem;}
+/* UI9-4 Sự cố & thay đổi */
+#mwCiF{grid-column:span 2;}
+@media (max-width:640px){#mwCiF{grid-column:auto;}}
+/* Rollout: the plan detail takes the full width (five columns per wave do not fit beside the list) and scrolls with the page. */
+@media (min-width:1024px){
+  #rolloutMount .hm-split.cp-split{grid-template-columns:minmax(0,1fr);min-height:0;}
+  #rolloutMount .hm-split .hm-list{max-height:240px;border-right:0;border-bottom:1px solid var(--border);}
+  #rolloutMount .hm-split .hm-detail{max-height:none;overflow:visible;}
+}
+#rolloutMount .ro-grid tbody th{width:150px;max-width:180px;overflow-wrap:break-word;}
+.ro-stats{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-4);margin:var(--space-3) 0;}
+.ro-wave-d{margin-top:var(--space-2);border-top:1px solid var(--border-subtle);}
+.ro-wave-d>summary{cursor:pointer;min-height:var(--control-h-md);padding-top:var(--space-2);}
+.ro-wave-d>summary .muted-sub{display:inline;white-space:normal;}
+.ro-wave-ops{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;}
+.ro-wave-ops select{width:auto;}
+.ro-ops{flex-wrap:wrap;flex-direction:row;align-items:center;}
+.ro-ops select{width:auto;}
+.inc-filters .inc-find{flex:0 1 220px;min-width:160px;margin:0;}
+.chg-filters>summary{display:none;}
+@media (max-width:640px){.chg-filters>summary{display:list-item;cursor:pointer;min-height:var(--control-h-md);padding-top:var(--space-2);}}
+.ro-wave-d .data-table :is(th,td){white-space:normal;vertical-align:top;}
+.ro-wave-d .data-table td:nth-child(4){min-width:96px;}
+.ro-wave-d .pc-reason{flex-wrap:wrap;}
 /* Hệ thống & Owner / Bảo mật: chọn cả trang khi bảng thành thẻ (thead ẩn), khu lọc gập trong thanh công cụ, "Cách sửa". */
 .sel-all-ph{display:none;}
 .panel-toolbar>.ui-listbar-more[open]{flex:1 1 100%;}

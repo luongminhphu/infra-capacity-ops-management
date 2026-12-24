@@ -699,8 +699,7 @@ vCenter / cluster hiện có. Gồm 5 phần:
     là thiếu hụt phải mua, có thể nhập kèm đơn giá báo giá để ước chi phí.
   - **Phạm vi cluster cho đợt mua** — thanh chip *Phạm vi cluster* (theo `vcenterKey::cluster`) giới hạn
     đánh giá cho một số hệ thống (ví dụ production trước); các cluster còn lại được liệt kê rõ là "chưa
-    tính". Lựa chọn lưu theo trình duyệt (`localStorage`); bộ lọc cluster toàn cục (nếu đang chọn) được ưu
-    tiên. Snapshot, what-if, Excel và PDF đều ghi phạm vi (`scope.clusterKeys`, `excludedClusterKeys`,
+    tính". Lựa chọn lưu theo trình duyệt (`localStorage`). Trang License chỉ có một chỗ chọn cluster này; thanh trên chọn vCenter. Snapshot, what-if, Excel và PDF đều ghi phạm vi (`scope.clusterKeys`, `excludedClusterKeys`,
     `partial`).
   - **Xuất PDF tóm tắt** — `backend/app/report_license.py` dùng cùng kết quả engine để xuất
     2–3 trang: kết luận & quyết định đề nghị, phạm vi, **tổng quan license theo cluster**, nhu cầu ·
@@ -710,6 +709,9 @@ vCenter / cluster hiện có. Gồm 5 phần:
     và ngày xác minh. Rule không sửa đè: mỗi thay đổi tạo version mới; seed từ tài liệu công khai của
     Microsoft (core-based licensing, Product Terms, virtualization guidance) và Broadcom (KB 313548, VCF
     licensing model, vSphere Standard SPD) và luôn ở trạng thái "Chưa xác minh" cho tới khi được đối chiếu.
+- **Quản trị quy tắc** (khối gập cuối trang Đánh giá & quyền sử dụng): mở khối → *Xem / tạo version* để sửa tham số JSON,
+  *Lưu phiên bản mới & kích hoạt* → đối chiếu tài liệu nguồn → *Xác minh* (ghi người, ngày). *Giảm host* trong mô phỏng tối
+  đa bằng số host của cluster trừ 1.
 - **Mô phỏng license** — Thêm host / Giảm host / Nâng cấp host / Thêm VM / Chuyển workload: tính lại license
   (before → after → Δ, kèm chi phí nếu có đơn giá) **và** capacity (overcommit CPU/RAM theo chính sách, khả
   năng chịu lỗi N+1 qua `capacity.evaluate_ha_headroom`). Kịch bản vượt ngưỡng hoặc làm mất N+1 bị gắn
@@ -1493,6 +1495,9 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
 - **Cửa sổ bảo trì** (Sự cố & thay đổi → Cửa sổ bảo trì; khai / xoá: admin hoặc quản trị Hệ thống & Owner): phạm vi toàn bộ, một hệ
   thống (VM + hạ tầng bên dưới) hoặc một đối tượng (host / máy chủ / datastore và những gì chạy trên nó), tối đa 14 ngày. Trong cửa sổ,
   cảnh báo của đối tượng trong phạm vi được giữ nguyên — không gửi cảnh báo mới, không báo “Đã hết” giả; sự cố vẫn ghi lại.
+  - **Đối tượng** chọn bằng ô tìm: gõ tên hoặc IP rồi chọn một dòng gợi ý (IP chỉ có ở VM và máy chủ vật lý).
+  - **Sửa / xoá**: cửa sổ lẻ, không thuộc kế hoạch nâng cấp và chưa kết thúc quá 31 ngày sửa được. Xoá luôn hỏi lại; cửa sổ chưa bắt đầu xoá xong có *Hoàn tác*.
+    Khai cho *Toàn bộ hạ tầng* hoặc bắt đầu trong quá khứ thì hỏi lại, nêu các tháng SLA bị tính lại.
   - **Lặp lại** (ND): chọn *Hàng tuần* hoặc *Hàng tháng* và *Đến ngày* (gồm cả ngày đó); ICO tạo sẵn từng lần, mỗi lần tối đa 24 giờ, lần cuối
     trong 364 ngày tới, lần đầu không ở quá khứ. Hàng tháng giữ đúng ngày theo lịch Việt Nam; ngày 31 rơi vào tháng ngắn thì lấy ngày cuối tháng.
     Trước khi tạo có hộp xác nhận số lần, lần đầu và lần cuối. Lặp lại cho *Toàn bộ hạ tầng* chỉ admin được làm, vì mỗi lần tắt mọi cảnh báo.
@@ -1609,6 +1614,13 @@ nút cùng tên trên thẻ host / cluster / datastore mở thẳng trang này).
 - **Mở cửa sổ bảo trì** (cùng quyền): tạo cửa sổ phạm vi một đối tượng cho mục tiêu. Cửa sổ trên cluster giờ phủ cả host và VM của cluster và giữ im cảnh báo của chúng;
   quy tắc này áp cả cửa sổ cluster tạo trước đây, nên SLA xem trực tiếp có thể khác PDF tháng đã lưu.
 - **Biên bản cho CAB**: nút PDF / Excel trên dải kết luận và thẻ ở Trung tâm báo cáo (Sức khoẻ & cấu hình hạ tầng) tải cùng số liệu với trang: kết luận + lý do, sức chứa, bảng VM (kèm IP), sự cố, cửa sổ trùng, người nhận và ô ký “Người kiểm tra / Người duyệt (CAB)”.
+
+**Làm một đợt bảo trì** (thứ tự nên theo):
+
+1. *Kiểm tra trước thay đổi*: gõ tên host / cluster / datastore, chọn trong danh sách gợi ý (gõ thêm tên vCenter khi trùng tên; các đối tượng này không có IP
+   trong sổ CI), chọn khung giờ rồi bấm *Kiểm tra*. Kết luận hiện ở đầu trang; xử lý các lý do trước khi đi tiếp.
+2. *Cửa sổ bảo trì*: nút *Mở cửa sổ bảo trì* trên dải kết luận, hoặc khai tay ở trang Cửa sổ bảo trì. Cửa sổ đã bắt đầu thì SLA của các tháng liên quan được tính lại.
+3. *Kế hoạch nâng cấp*: khi phải làm nhiều host, lập kế hoạch theo đợt; mỗi đợt mở cửa sổ cho cả đợt và đánh dấu cả đợt một lần.
 
 ### Quyền quản trị vCenter (Bảo mật & tuân thủ → Quyền quản trị vCenter, admin)
 
@@ -1932,6 +1944,8 @@ Mã Opex chỉ hiện với người có quyền xem Chi phí. **Kế hoạch n�
 
 Menu **Vận hành → Sự cố** (`#/incidents`, chi tiết `#/incidents?id=<số>`). Mọi người dùng app đầy đủ đều xem và thao tác được.
 
+- **Tìm** theo tiêu đề, đối tượng hoặc IP (lọc ngay trên danh sách, giữ trong URL). *Đã giao, chờ nhận* tách khỏi *chưa ai nhận* ở kết luận và bộ lọc.
+  Tích nhiều sự cố để *Đóng* cùng một ghi chú (tối đa 200, có *Hoàn tác* = mở lại). Dòng thời gian 30 ngày gập sẵn.
 - **Sự kiện** lấy từ đúng các mục của Inbox thuộc 8 nguồn hạ tầng: capacity, backup, datastore, snapshot VM, alarm vCenter,
   sức khoẻ host, storage, phần cứng Dell OME.
   - Inbox tính một lần mỗi vòng ở pod leader; cùng kết quả đó đi vào kho sự kiện và cảnh báo Discord, nên ba nơi luôn thấy cùng
@@ -2116,6 +2130,15 @@ Menu **Quy hoạch → Nhu cầu hạ tầng** (`#/demand`).
 - Danh sách yêu cầu nằm bên trái, bấm một dòng thì khung bên phải (điện thoại: toàn màn hình) hiện nội dung gốc (hiển thị an toàn: không script,
   không tải ảnh / link) cùng các dòng đọc được; địa chỉ `#/demand?id=<số>` mở thẳng phiếu, kể cả phiếu ngoài bộ lọc (có nút *Xoá lọc*).
   Admin bấm *Duyệt…* để mở form sửa dòng, đổi loại rồi *Duyệt*, hoặc *Bỏ qua*.
+
+**Duyệt một phiếu (quản trị viên)**
+
+1. Lọc *Trạng thái = Chờ duyệt*, chọn phiếu (ô tìm lọc ngay khi gõ).
+2. Bấm *Duyệt…*: nội dung phiếu ở một bên, mỗi VM một khối ở bên kia (màn hẹp: xếp dọc). Chọn đúng *Loại yêu cầu*.
+3. Bắt buộc theo loại: cấp mới cần số lượng, vCPU, RAM của từng VM; nâng cấp cần ít nhất một giá trị To-be; xoá VM cần
+   ít nhất một dòng. Ô sai được đánh dấu ngay dưới ô.
+4. Bấm *Duyệt*: ICO báo đã duyệt và chuyển sang phiếu chờ kế tiếp.
+5. Duyệt nhầm hoặc bỏ qua nhầm: lọc *Đã duyệt*, mở phiếu, bấm *Sửa lại duyệt* (form điền sẵn giá trị đang lưu).
 - Nhãn chưa biết hiện ngay trên màn duyệt. Gán nhãn vào trường chuẩn thì mọi yêu cầu chưa ai duyệt được đọc lại.
 - Quyết định của người là cuối: SDP sửa nội dung sau đó cũng không đọc lại.
 
@@ -2265,6 +2288,9 @@ Menu **Vận hành → Sự cố & thay đổi → Kế hoạch nâng cấp** (`
 - **Nhóm và song song**: nhóm theo cluster (host không cluster = nhóm riêng). *Gợi ý song song* = số host lớn nhất cùng vắng mà cluster vẫn không CẢNH BÁO / VƯỢT NGƯỠNG về sức chứa (cùng định nghĩa Kiểm tra trước thay đổi); ép về 1 khi cluster dùng vSAN, HA hoặc DRS tắt / không rõ, hoặc có VM bật chỉ nằm trên datastore local. Có thể chọn song song nhỏ hơn gợi ý.
 - **Thứ tự và thí điểm**: trong nhóm, host của hệ thống ít quan trọng nhất trước, rồi ít VM bật trước. Thí điểm: đêm đầu chỉ 1 host ít ảnh hưởng nhất của toàn kế hoạch. Mỗi ô giờ hiện sức chứa còn lại khi các host của ô đó cùng vắng; đêm trùng cửa sổ bảo trì toàn bộ có ghi chú.
 - Host đã nằm trong kế hoạch đang chạy khác thì không lưu được (xem trước báo trùng).
+
+**Trên trang**: kết luận chỉ đếm kế hoạch đang chạy. Nút *Lưu kế hoạch* khoá cho tới khi đã *Xem trước* đúng tham số hiện tại và không trùng host; lý do ghi cạnh nút.
+Mỗi đợt gập lại, đợt kế mở sẵn; *Đánh dấu cả đợt* đánh dấu từng host và báo số thành công / lỗi. *Hoàn tác* chỉ có khi không host nào đã mở cửa sổ bảo trì.
 
 **Theo dõi**: tiến độ tự cập nhật theo lần đồng bộ: *Đã xong* (build ESXi đạt đích / firmware mới hơn và OME đo sau giờ bắt đầu), *Đang chờ*, *Chưa xác nhận* (thiếu số đo, host không còn trong đồng bộ, nguồn OME lỗi; không đoán), *Bỏ qua*, *Lỗi* (admin đánh dấu tay kèm ghi chú). Firmware do OME đọc lại sau tối đa `OME_INVENTORY_HOURS` (12 giờ) nên xác nhận firmware có độ trễ; mỗi host hiện “firmware đo lúc”. Phần vLCM chỉ *Đã xong* / *Đang chờ* khi kết quả Check compliance mới hơn giờ bắt đầu của host; cũ hơn thì *Chưa xác nhận* — vào vCenter chạy Check compliance trên cluster (chưa kiểm trên vCenter thật: vCenter có tự kiểm lại sau remediate hay không; tên host trong kết quả vLCM có trùng tên kiểm kê không). Image của cluster đổi sau khi lập kế hoạch thì trạng thái ghi “image đã đổi sau khi lập kế hoạch”. Cột *Lý do mới ngoài kế hoạch* là VMSA / linh kiện cần nâng cấp phát sinh sau khi lập. Mỗi host có nút *Kiểm tra trước* mở Kiểm tra trước thay đổi đúng khung giờ. Kế hoạch đã đóng giữ trạng thái chốt của từng host.
 

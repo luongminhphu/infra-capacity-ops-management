@@ -329,10 +329,10 @@ const RPT_ACTIONS = {
   'sizing-template': { label: 'Mẫu nhập liệu Sizing', run: () => api.sizing.sizingTemplate.download({}, 'ICO_Sizing_mau.xlsx') },
   'lic-pdf': { label: 'Tổng quan license (PDF)', run: async () => {
     const snap = rptOpt('lic.snapshot', '');
-    if (snap) return licReportPdf('all', null, [], Number(snap));
+    if (snap) return licReportPdf('all', [], Number(snap));
     await licLoad(false);
     const sc = licScope();
-    return licReportPdf(sc.vcenter, sc.cluster, sc.clusters, null);
+    return licReportPdf(sc.vcenter, sc.clusters, null);
   } },
   'lic-assess': { label: 'Đánh giá license (Excel)', run: () => rptLicense(() => licExportAssess(), st => st.assess || st.viewingSnapshot) },
   'lic-hw': { label: 'ESXi & phần cứng (Excel)', run: () => rptLicense(() => licExportHardware(), st => st.inv) },
