@@ -8,3 +8,8 @@
 - C-07 [Minor] D9: Accepted → kiểm hết rồi mới ghi; thứ tự kiểm trên giá trị đã gộp; giá trị cũ ngoài khoảng giữ nguyên khi đọc.
 - C-08 [Minor] Duyệt phiếu: Accepted → bắt buộc theo loại phiếu, "Sửa lại duyệt" dùng `POST /review` có sẵn.
 - Q1 uỷ quyền merge: tin nhắn của chủ sản phẩm 24/12 23:15 giờ VN. Q2 giữ nguyên giá trị cũ.
+
+## Gate 2 UI9-0 (PASS WITH CONCERNS, 2 Major / 3 Minor), đều Accepted, đã sửa
+- C-09 [Major] Gõ tay "1.200.000,00" thành 120 triệu → nhóm cuối sau dấu phải đủ 3 chữ số, không thì ô báo lỗi và form không lưu; "-5" báo không hợp lệ.
+- C-10 [Major] Điện thoại: focus rơi ra sau khung chi tiết đang mở → về nút quay lại trong khung; vùng dự phòng không vẽ vòng focus.
+- C-11 [Minor] Dán "1.200.000 VNĐ" → đọc được. C-12 [Minor] Nút trùng selector ở nhiều dòng → chỉ giữ focus theo selector duy nhất. C-13 [Minor] Hành vi trình duyệt chỉ thử tay bằng Playwright (repo không có test trình duyệt).

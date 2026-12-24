@@ -331,3 +331,5 @@ details:not(.finding-filter-dropdown,.ms)[open]>summary::after{transform:rotate(
   #mainNav .nav-item{flex-wrap:wrap;row-gap:0;}
   #mainNav .nav-item>span:not(.nav-count){flex:0 1 auto;}
 }
+/* A region that takes the focus only because its control was redrawn: no ring around half a page. */
+.ui-focus-region:focus{outline:none;}
