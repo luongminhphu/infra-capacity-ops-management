@@ -956,6 +956,9 @@ const PAL_PAGE_WORDS = {
   'set-features': 'bật tắt ẩn module', 'set-retention': 'xoá dữ liệu cũ dung lượng csdl', 'set-users': 'passkey tài khoản quyền vai trò',
 };
 
+/* A card of Trung tâm báo cáo this user can use: its module is on, its role is met (the "Mở trang" link of a page that is off is hidden). */
+const rptCardOn = (c) => !c.closest('.feature-off') && !c.classList.contains('hidden') && !c.querySelector('[data-nav-link].hidden');
+
 /* One row per card of Trung tâm báo cáo, found by its title; the card is in index.html whether or not the page was opened. */
 function palReports(q) {
   if (!q || !navItemVisible('reports')) return [];
