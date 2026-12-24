@@ -55,7 +55,7 @@ from .routers import reviews as reviews_router
 from .routers import owners as owners_router
 from .routers import api_catalog as api_catalog_router
 from .routers import usage as usage_router
-from .spend.errors import FieldError
+from .shared.errors import FieldError
 from .config_backup.restore import RestoreError
 from .spend import reminders as spend_reminders, service as spend_service
 from .security import ensure_bootstrap_admin

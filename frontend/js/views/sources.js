@@ -276,9 +276,17 @@ function openSourceDialog(kind, item) {
   srcSetResult('');
   $('#btnSrcSave').disabled = false;
   $('#srcDialog').showModal();
+  srcState.opened = JSON.stringify(srcFormPayload());
   refreshIcons();
   $('#srcName').focus();
 }
+
+const srcDirty = () => !!$('#srcDialog')?.open && JSON.stringify(srcFormPayload()) !== srcState.opened;
+/* Huỷ, × and Escape: typed changes (host, account, secret, certificate) are not dropped without asking. */
+async function askCloseSourceDialog() {
+  if (!srcDirty() || await uiConfirmDiscard()) closeSourceDialog();
+}
+uiRegisterUnsaved(srcDirty, () => closeSourceDialog());
 
 function closeSourceDialog() {
   $('#srcPassword').value = '';
@@ -349,7 +357,9 @@ function bindSourcesPanel() {
   });
 
   const dlg = $('#srcDialog');
-  dlg.addEventListener('click', e => { if (e.target.closest('[data-src-close]')) closeSourceDialog(); });
+  dlg.addEventListener('click', e => { if (e.target.closest('[data-src-close]')) askCloseSourceDialog(); });
+  dlg.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); askCloseSourceDialog(); } });
+  dlg.addEventListener('cancel', e => { if (srcDirty()) { e.preventDefault(); askCloseSourceDialog(); } });
   dlg.addEventListener('close', () => { $('#srcPassword').value = ''; $('#srcApiKey').value = ''; });
   $('#srcZbxScheme').addEventListener('change', () => srcZbxWarn(true));
   $('#srcVerify').addEventListener('change', e => $('.src-ca').classList.toggle('hidden', !e.target.checked));
