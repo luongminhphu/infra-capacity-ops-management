@@ -2360,3 +2360,14 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 #incDetail .ui-more-list{left:auto;right:0;}      /* opens inward: the card clips what goes past its edge */
 @media (max-width:640px){#rolloutMount .ro-grid tbody th{min-width:128px;}}      /* cluster names stay whole */
 #mwTable td:first-child{white-space:normal;min-width:12rem;}      /* a long name wraps instead of pushing the buttons out */
+/* UI9-R2 P3 */
+.bk-rp-run.st-broken{color:var(--status-crit);}
+.bk-rp-tabs{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-4);}
+@media (max-width:640px){.bk-hint-wide{display:none;}}
+@media (max-width:599px){
+  #viewBackup .table-stack-inline tr[hidden]{display:none;}
+  #viewBackup .table-stack-inline td[data-label]{display:flex;}
+  #viewBackup .table-stack-inline td[data-label]::before{float:none;margin-right:0;}
+  #viewBackup .table-stack-inline td:not(:first-child) .muted-sub{display:inline;margin-left:var(--space-1);}
+}
+@media (min-width:600px){.bk-off-pools th,.bk-off-pools td,.bk-off-pools .muted-sub{white-space:normal;}}

@@ -55,3 +55,11 @@ def test_ranking_and_columns_match_history():
 def test_same_client_on_two_servers_is_two_rows():
     h = diagnose.heatmap(diagnose._units([job(1, 129, vn(1), "a", nbu="n1"), job(2, 129, vn(2), "a", nbu="n2")]), DAY)
     assert sorted(r["nbuKey"] for r in h["rows"]) == ["n1", "n2"] and h["clientsTotal"] == 2
+
+
+def test_heatmap_marks_clients_new_on_the_viewed_day():
+    old, day = DAY - dt.timedelta(days=2), DAY
+    h = diagnose.heatmap(diagnose._units([job(1, 129, vn(1), "new"), job(2, 129, vn(1), "again"), job(3, 129, vn(1, day=old), "again"),
+                                          job(4, 129, vn(1, day=old), "gone")]), day, top=1)
+    assert (h["todayClients"], h["newToday"]) == (2, 1)      # counted over every client, not only the shown rows
+    assert h["rows"][0]["client"] == "again" and h["rows"][0]["new"] is False

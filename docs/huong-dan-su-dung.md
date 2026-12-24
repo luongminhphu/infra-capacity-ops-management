@@ -109,6 +109,13 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 
 Đổi máy chủ backup và kỳ thống kê ở dải *Phạm vi*; xuất Excel / PDF ở cùng chỗ.
 
+Việc làm mỗi sáng:
+
+1. Đọc câu kết luận ở Tổng quan: nó nêu vấn đề nặng nhất (disk pool hoặc nguyên nhân lỗi).
+2. Mở *Chẩn đoán lỗi*, chọn ngày: làm theo *Việc cần làm*; client *mới lỗi* xếp đầu bảng theo ngày.
+3. Mở *Client & RPO*, chọn client cần xử lý, xem *Điểm khôi phục & giả định*.
+4. Ở *Độ phủ VM*, xác nhận với owner các VM chưa có backup.
+
 ## Kho backup & DR
 
 **Còn chỗ để backup không, và khôi phục được không?**
@@ -118,6 +125,13 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 - *Flex Appliance*: tình trạng phần cứng thiết bị backup.
 - *Giả định*: thử chuyển policy ra NAS thì giảm được bao nhiêu.
 - *Khôi phục & DR*: bản khôi phục mới nhất, bản bất biến (WORM), diễn tập khôi phục.
+
+Việc làm mỗi tuần:
+
+1. *Lưu trữ backup*: xử lý disk pool sắp chạm ngưỡng dừng ghi; bấm tên policy để xem job.
+2. *Flex Appliance*: mở từng vấn đề ở danh sách, làm theo việc cần làm.
+3. *Khôi phục & DR*: ghi lần diễn tập cho hệ thống mức 1–2 sắp đến hạn.
+4. Cần thêm chỗ: *Giả định*, chọn policy, bấm *Tính* để biết NAS cần bao nhiêu.
 
 ## Sự cố & thay đổi
 

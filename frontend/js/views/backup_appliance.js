@@ -108,7 +108,7 @@ function bkaCapacity(s) {
     <td class="num">${bkaBytes(p.usedBytes)} / ${bkaBytes(p.totalBytes)}</td><td class="num">${p.usedPct === null ? '—' : `${uiNumber(p.usedPct, 1, 1)}\u00a0%`}</td>
     <td class="num">${p.highWaterPct === null ? '—' : `${uiNumber(p.highWaterPct, 0)}\u00a0%`}</td><td>${esc(p.state || '—')}</td><td>${bkaToHwm(fill.get(p.name))}</td></tr>`), 'NetBackup chưa có disk pool.') : uiNote(s.nbuNote);
   return `<div class="kpi-strip-wrap">${kpis}</div>${bkaCapBar(c)}${bkaTrend(c)}
-    <div class="sp-h">Volume theo instance</div><p class="muted-sub">${esc(c.note)}</p>${bkaTable(['Instance', 'Loại', 'Tên', 'Mount', 'Dung lượng cấp phát', 'Bảo vệ'], vols, 'Chưa có volume.')}
+    <details class="bk-more"><summary>Volume theo instance (${uiNumber(c.volumes.length)})</summary><p class="muted-sub">${esc(c.note)}</p>${bkaTable(['Instance', 'Loại', 'Tên', 'Mount', 'Dung lượng cấp phát', 'Bảo vệ'], vols, 'Chưa có volume.', 'table-stack-inline')}</details>
     <div class="sp-h">Disk pool NetBackup cùng domain</div>${pools}`;
 }
 
@@ -144,7 +144,7 @@ const bkaSection = (title, sub, body) => `<section class="table-card"><div class
 /* FX-1: failure groups of the last 14 days, trend, recommendations and pools per node. Numbers: backend/app/flex/analyze.py. */
 function bkaGroups(groups) {
   const rows = groups.map(x => `<tr><td>${uiLevelPill(x.level)} ${esc(x.groupLabel)}</td><td>${esc(x.scope)}</td><td class="num">${uiNumber(x.jobs7)}</td><td class="num">${uiNumber(x.jobsPrev7)}</td>
-    <td class="num">${uiNumber(x.clients7)}</td><td>${x.topCodes.map(c => `<div><span class="mono">${esc(c.code)}</span> ${esc(c.desc)} <span class="muted-sub">${uiNumber(c.jobs)} job</span></div>`).join('')}</td>
+    <td class="num">${uiNumber(x.clients7)}</td><td><div>${x.topCodes.map(c => `<div><span class="mono">${esc(c.code)}</span> ${esc(c.desc)} <span class="muted-sub">${uiNumber(c.jobs)} job</span></div>`).join('')}</div></td>
     <td class="bka-cause">${esc(x.cause)} ${uiTag(BKD_CONF[x.confidence] || x.confidence)}${x.evidence.length ? `<details class="bka-ev"><summary>Bằng chứng (${uiNumber(x.evidence.length)})</summary><ul class="bkd-list">${x.evidence.map(e => `<li>${esc(bkaGloss(e.text))} ${uiTag(BKD_CONF[e.confidence] || e.confidence)}</li>`).join('')}</ul></details>` : ''}</td>
     <td><a href="#/backup/diagnose?day=${esc(x.peakDay)}" title="Mở Chẩn đoán lỗi ngày này">${uiDateTime(x.peakDay, 'date')}</a></td></tr>`);
   return bkaTable(['Nhóm', 'Phạm vi', '7 ngày', '7 ngày trước', 'Client', 'Mã chính', 'Nguyên nhân khả dĩ', 'Ngày đỉnh'], rows, 'Không có job lỗi trên media server của node trong 14 ngày', 'table-stack-prose');
@@ -179,8 +179,7 @@ function bkaBody(d, g) {
   const pick = d.sources.length > 1 ? `<label class="field"><span>Nguồn</span><select id="bkaSource">${d.sources.map(x => `<option value="${esc(x.key)}"${x.key === s.key ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : `<b>${esc(s.name)}</b>`;
   const bar = `<div class="bka-bar-top">${pick}${uiLevelPill(s.level)}<span class="muted-sub">${esc(BKA_STATE[s.state] || s.state)}${s.lastOkAt ? ` · đọc lúc ${bkDate(s.lastOkAt)}` : ''}</span></div>
     ${s.state === 'error' ? uiNote(`Lỗi đọc: ${s.lastError || ''}`, 'crit') : ''}${s.note ? uiNote(s.note) : ''}`;
-  const dl = `<span class="bka-dl"><button class="btn btn-secondary btn-sm" type="button" data-bka-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
-    <button class="btn btn-secondary btn-sm" type="button" data-bka-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button></span>`;
+  const dl = uiMoreMenu([{ attr: 'data-bka-dl="pdf"', label: 'PDF' }, { attr: 'data-bka-dl="xlsx"', label: 'Excel' }], 'Báo cáo Flex Appliance', { text: 'Xuất báo cáo', icon: 'download' });
   return `${uiListPage({ verdict: bkaVerdict(s), title: 'Vấn đề', sub: 'Mỗi dòng là một lý do mức không phải AN TOÀN. Bấm một dòng để xem việc cần làm và dòng thời gian.', actions: dl, bar, split: bkaIssues(s, g) })}
     ${bkaAnalysis(s)}
     ${bkaSection('Sơ đồ phần cứng', 'Mỗi ô là một linh kiện Flex báo về; vị trí ô không phải vị trí khe vật lý. Bấm một ô để xem chi tiết.', s.nodes.map(n => bkaNode(n, g)).join('') || uiNote('Chưa đọc được node nào.', 'warn'))}
