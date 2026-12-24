@@ -4,19 +4,21 @@
    "Chưa kiểm được" / "Chưa đọc được" là trạng thái trung tính, không bao giờ hiện như AN TOÀN.
    ========================================================= */
 const vaState = { data: null, vc: '', need: false, q: '', sel: new Set() };
-const VA_TIER = { A: 'Nền tảng (bậc A)', B: 'VM, dữ liệu (bậc B)' };
-/* Short names of the rules, shown before the code; the long text is the ⓘ. */
+const VA_TIER = { A: 'Nền tảng', B: 'VM, dữ liệu' };
+/* Short names of the rules; the long text and the code are the ⓘ. */
 const VA_RULE = { V01: 'ICO thừa quyền', V02: 'Gán thẳng cá nhân', V03: 'Chưa xác nhận', V04: 'Tài khoản vsphere.local' };
 const VA_ENTITY = { HostSystem: 'Host', ClusterComputeResource: 'Cluster', ComputeResource: 'Host', Datacenter: 'Datacenter', Folder: 'Thư mục', VirtualMachine: 'VM',
   Datastore: 'Datastore', StoragePod: 'Datastore cluster', ResourcePool: 'Resource pool', VirtualApp: 'vApp', Network: 'Network',
   DistributedVirtualSwitch: 'Distributed switch', VmwareDistributedVirtualSwitch: 'Distributed switch', DistributedVirtualPortgroup: 'Port group' };
-const VA_TIER_TIP = { A: 'Quản trị nền tảng: sửa phân quyền, extension, chứng chỉ, cài đặt chung…', B: 'Tác động VM / dữ liệu' };
+const VA_TIER_TIP = { A: 'Bậc A, quản trị nền tảng: sửa phân quyền, extension, chứng chỉ, cài đặt chung…', B: 'Bậc B, tác động VM / dữ liệu' };
 const VA_REVIEW_RANK = { pending: 0, expired: 1, confirmed: 2 };
 
 async function renderVcaccessView() {
   const mount = $('#vcaccessMount');
   if (!mount) return;
   vaBind(mount);
+  const p = uiHashParams();
+  if (['vc', 'q', 'need'].some(k => p.has(k))) Object.assign(vaState, { vc: p.get('vc') || '', q: p.get('q') || '', need: p.get('need') === '1' });
   mount.innerHTML = uiLoading();
   try {
     vaState.data = await api.vcaccess.report();
@@ -26,11 +28,16 @@ async function renderVcaccessView() {
 }
 
 const vaScope = (r) => (r.isRoot ? 'Toàn vCenter' : r.entityPath || r.entityMoid);
-const vaRule = (code) => { const k = code.slice(0, 3); return uiTag(`${VA_RULE[k] || k} (${k})`, vaState.data.rules[k]); };
+const vaRule = (code) => { const k = code.slice(0, 3); return uiTag(VA_RULE[k] || k, `${k}: ${vaState.data.rules[k]}`); };
 const vaRuleText = (code) => { const k = code.slice(0, 3); return `${k} – ${vaState.data.rules[k] || ''}`; };
 const vaShowVc = () => vaState.data.vcenters.length > 1 && !vaState.vc;   // name the vCenter under the principal only when it is ambiguous
 const vaVcSub = (r) => (vaShowVc() ? `<span class="muted-sub">${esc(r.vcenterName || r.vcenterKey)}</span>` : '');
-const vaScopeHtml = (r) => `<td class="wrap" data-label="Phạm vi">${esc(vaScope(r))}${r.isRoot ? '' : `<span class="muted-sub">${esc(VA_ENTITY[r.entityType] || r.entityType || UI_DASH)}</span>`}${r.propagate ? ` ${uiTag('lan xuống')}` : ''}</td>`;
+/* The last step of the inventory path; the whole path opens under it. */
+function vaPath(r) {
+  const full = vaScope(r), parts = full.split(' / ');
+  return parts.length < 2 ? esc(full) : `<details class="va-path"><summary>${esc(parts.at(-1))}</summary><span class="muted-sub">${esc(full)}</span></details>`;
+}
+const vaScopeHtml = (r) => `<td class="wrap ph-wide" data-label="Phạm vi">${vaPath(r)}${r.isRoot ? '' : `<span class="muted-sub">${esc(VA_ENTITY[r.entityType] || r.entityType || UI_DASH)}</span>`}${r.propagate ? ` ${uiTag('lan xuống')}` : ''}</td>`;
 
 const vaReviewLabel = (rv) => (rv.status === 'pending' ? 'Chưa xác nhận' : rv.status === 'expired' ? 'Quá hạn' : 'Đã xác nhận');   // table + Excel
 function vaReviewHtml(r) {
@@ -72,7 +79,9 @@ function vaPick(r) {
 const vaRows = () => {
   const val = (r, k) => ({ principal: r.principal.toLowerCase(), role: r.roleName, tier: r.tier, scope: vaScope(r),
     review: VA_REVIEW_RANK[r.review.status] * 1e13 + (r.review.reviewedAt ? Date.parse(r.review.reviewedAt) : 0), findings: r.findings.length })[k] ?? '';
-  return applySort(vaState.data.grants.filter(vaMatch), 'vcaccess', val);
+  const rows = vaState.data.grants.filter(vaMatch);
+  const heavy = (r) => (r.findings.some(c => c.startsWith('V01')) ? 100 : 0) + r.findings.length;      // heaviest first until a header is picked
+  return appState.sort.table.vcaccess ? applySort(rows, 'vcaccess', val) : rows.sort((a, b) => heavy(b) - heavy(a));
 };
 
 function vaExport(btn) {
@@ -92,7 +101,7 @@ function vaRowsHtml() {
       <td data-label="Role">${esc(r.roleName)} ${uiTag(VA_TIER[r.tier], VA_TIER_TIP[r.tier])}${r.sensitive.length
         ? `<details class="va-sens"><summary>${uiNumber(r.sensitive.length)} quyền quản trị nền tảng</summary><ul>${r.sensitive.map(p => `<li class="mono">${esc(p)}</li>`).join('')}</ul></details>` : ''}</td>
       ${vaScopeHtml(r)}<td data-label="Xác nhận">${vaReviewHtml(r)}</td>
-      <td data-label="Phát hiện">${r.findings.map(vaRule).join(' ') || UI_DASH}</td></tr>`).join('') || uiNoMatchRow(6, vaState.data.grants.length, 'data-va-clear', 'quyền', 'Chưa đọc được quyền nào.');
+      <td data-label="Phát hiện">${r.findings.filter(c => !c.startsWith('V03')).map(vaRule).join(' ') || UI_DASH}</td></tr>`).join('') || uiNoMatchRow(6, vaState.data.grants.length, 'data-va-clear', 'quyền', 'Chưa đọc được quyền nào.');
 }
 
 function vaBuiltinHtml(d) {
@@ -107,6 +116,7 @@ function vaBuiltinHtml(d) {
 
 function vaDraw() {
   $('#vaBody').innerHTML = vaRowsHtml();
+  uiSetHashParams({ vc: vaState.vc, q: vaState.q, need: vaState.need ? '1' : '' });
   const n = vaState.sel.size, btn = $('#vaConfirm');
   btn.disabled = !n;
   btn.querySelector('span').textContent = n ? `Xác nhận đã rà soát (${uiNumber(n)})` : 'Xác nhận đã rà soát';
@@ -116,7 +126,7 @@ function vaDraw() {
 function vaVerdict(d) {
   const by = {};
   d.findings.forEach(f => { by[f.rule] = (by[f.rule] || 0) + 1; });
-  const points = Object.entries(by).sort().map(([k, n]) => `${d.rules[k] || k} (${k}): ${uiNumber(n)}.`);
+  const points = Object.entries(by).sort().map(([k, n]) => `${d.rules[k] || k}: ${uiNumber(n)}.`);
   const unread = d.vcenters.filter(v => !v.read || v.stale || v.icoStatus !== 'ok' && v.icoStatus !== 'bad').length;
   if (unread) points.push(`${uiNumber(unread)} vCenter chưa đọc được, dữ liệu cũ hoặc chưa kiểm được tài khoản ICO.`);
   const act = d.findings.filter(f => f.level).length;      // V04 carries no level: listed, not an action
@@ -136,7 +146,7 @@ function vaRender(mount) {
         { attr: 'data-va-list', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}</div></div>
       ${uiNote(d.note)}
       ${uiKpiStrip(d.kpi.filter(k => k.key === 'grants' || k.key === 'tierA')      // the per-rule counts are in the verdict
-        .map(k => ({ label: k.key === 'tierA' ? 'Quản trị nền tảng (bậc A)' : k.label, value: uiNumber(s[k.key]) })))}
+        .map(k => ({ label: k.key === 'tierA' ? 'Quản trị nền tảng' : k.label, value: uiNumber(s[k.key]) })))}
       ${d.vcenters.length ? `<div class="va-vcs">${d.vcenters.map(vaVcenterHtml).join('')}</div>` : uiEmpty('Chưa có vCenter VMware nào.')}</section>
     <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Quyền cần rà soát${uiInfo(Object.entries(d.rules).map(([k, t]) => `${VA_RULE[k] || k} (${k}): ${t}`).join('. ') + '.', 'Các loại phát hiện')}</div>
       <div class="panel-toolbar"><button class="btn btn-primary btn-sm" type="button" id="vaConfirm" disabled><i data-lucide="check"></i><span>Xác nhận đã rà soát</span></button></div></div>
@@ -144,13 +154,14 @@ function vaRender(mount) {
         <label class="field"><span>Tìm</span><input type="search" data-va-filter="q" value="${esc(vaState.q)}" maxlength="120" placeholder="tài khoản, role, phạm vi"></label>
         <label class="finding-filter-item"><input type="checkbox" data-va-filter="need"${vaState.need ? ' checked' : ''}><span>Chỉ cần xử lý</span></label></div>
       <label class="infra-check sel-all-ph"><input type="checkbox" data-va-all> Chọn mọi dòng đang hiện</label>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Quyền cần rà soát"><table class="data-table table-stack" id="vaTable"><thead><tr>
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Quyền cần rà soát"><table class="data-table table-stack ph-grid" id="vaTable"><thead><tr>
         <th><input type="checkbox" data-va-all aria-label="Chọn tất cả dòng đang hiện"></th>${th('principal', 'Tài khoản / nhóm')}${th('role', 'Role')}${th('scope', 'Phạm vi')}${th('review', 'Xác nhận lần cuối')}${th('findings', 'Phát hiện')}</tr></thead>
         <tbody id="vaBody"></tbody></table></div></section>
     ${vaBuiltinHtml(d)}`;
   bindSortableHeaders('vaTable', 'vcaccess', vaDraw);
   highlightSortHeaders('vaTable', 'vcaccess');
   vaDraw();
+  uiPhoneRows($('#vaTable'), 10);
   refreshIcons();
 }
 
@@ -158,11 +169,13 @@ async function vaConfirm() {
   const rows = [...vaState.data.grants, ...vaState.data.builtin].filter(r => vaState.sel.has(r.id) && !vaStale(r));
   const ids = rows.map(r => r.id);
   if (!ids.length) return;
-  const note = await uiPrompt(`Xác nhận đã rà soát ${uiNumber(ids.length)} quyền. Ghi chú (không bắt buộc):`, '', { title: 'Xác nhận đã rà soát', maxLength: 500, okLabel: 'Xác nhận' });
+  const names = rows.slice(0, 3).map(r => `${r.roleName} của ${r.principal}`).join('; ');
+  const note = await uiPrompt(`Xác nhận đã rà soát ${uiNumber(ids.length)} quyền: ${names}${rows.length > 3 ? ` và ${uiNumber(rows.length - 3)} quyền khác` : ''}. Ghi chú (không bắt buộc):`, '', { title: 'Xác nhận đã rà soát', maxLength: 500, okLabel: 'Xác nhận' });
   if (note === null) return;
   try {
     const res = await api.vcaccess.confirm({ body: { items: rows.map(r => ({ id: r.id, grantHash: r.grantHash })), note: note.trim() } });
     await renderVcaccessView();
+    uiReturnFocus('#vaTable input[data-va-sel]');
     uiToast(`Đã xác nhận rà soát ${rows.length === 1 ? `quyền ${rows[0].roleName} của ${rows[0].principal}` : `${uiNumber(res.skipped > 0 ? rows.length - res.skipped : rows.length)} quyền`}.`);
     if (res.skipped > 0) uiAlert('Một số quyền đã đổi hoặc dữ liệu vCenter đã cũ — tải lại rồi xác nhận lại.');
   } catch (err) { uiAlert(err.message); }

@@ -113,7 +113,7 @@ async function rwOpen(key, open, focus) {
   const { box, out, bar } = pane;
   rwState.sel = key;
   const seq = ++rwState.dseq, c = rwState.data, row = c.systems.find(x => String(x.id) === key);
-  let det = row ? { ...row, sources: c.sources, notes: [...row.notes, ...c.notes], ownerScope: c.ownerScope } : null;
+  let det = row ? { ...row, sources: c.sources, ownerScope: c.ownerScope } : null;      // the page notes stay under the list
   if (!det) {
     box.innerHTML = `${bar}${uiLoading()}`;
     try { det = await api.ransomware.one(Number(key)); }
@@ -153,8 +153,7 @@ function rwDetailHtml(s) {
     ${s.unmeasured.length ? uiNote(`Chưa đo được: ${s.unmeasured.map(u => `${u.label} (${u.reason || 'không rõ'})`).join('; ')}.`) : ''}
     ${facts ? `<ul class="rw-list">${facts}</ul>` : ''}
     ${s.groups.map(g => rwGroupHtml(s, g)).join('')}
-    <div class="sp-h" role="heading" aria-level="4">Ghi chú</div>
-    <ul class="rw-list">${s.notes.map(n => `<li class="muted-sub">${esc(n)}</li>`).join('') || '<li class="muted-sub">Không có.</li>'}</ul>`;
+    ${s.notes.length ? `<div class="sp-h" role="heading" aria-level="4">Ghi chú</div><ul class="rw-list">${s.notes.map(n => `<li class="muted-sub">${esc(n)}</li>`).join('')}</ul>` : ''}`;
 }
 
 function rwBind(mount) {

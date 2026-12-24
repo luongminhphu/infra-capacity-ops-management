@@ -2393,3 +2393,35 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 .report-card.rpt-found{outline:2px solid var(--brand);outline-offset:4px;}
 @media (max-width:760px){.src-add-panel{left:0;right:auto;}}
 .report-card.rpt-miss{display:none;}
+
+/* UI9-R2 P7 */
+.ag-table .ag-sys .ag-sub{margin-inline:0;max-width:200px;}
+.ag-table th.ag-c,.ag-table td.ag-c{min-width:96px;}
+.va-path summary,.lc-objs summary{cursor:pointer;min-height:24px;}
+.va-path .muted-sub{display:block;}
+.lc-objs ul{margin:var(--space-1) 0 0;}
+.rc-pick{width:36px;}
+@media (max-width:640px){
+  /* long lists: two facts per line instead of one, so a row is a few lines, not a screen */
+  .table-stack.ph-grid tr,.ag-table.table-stack tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:var(--space-3);position:relative;}
+  .table-stack.ph-grid td,.ag-table.table-stack td{display:block;text-align:left;min-width:0;}
+  .table-stack.ph-grid td[data-label]::before,.ag-table.table-stack td[data-label]::before{display:block;margin:0;}
+  .table-stack.ph-grid td[colspan],.table-stack.ph-grid td.ph-wide,.ag-table td.ag-vm,.ag-table td.ag-sys,.ag-table td.ag-sum{grid-column:1/-1;}
+  .ag-table td.ag-c{display:block;text-align:left;}
+  .ag-table td.ag-c::before{display:block;}
+  .ag-table td.ag-vm::before,.ag-table td.ag-sys::before{content:none;}
+  .table-stack.ph-grid td.va-pick,.ag-table td.ag-pick{position:absolute;right:0;top:var(--space-2);width:auto;}
+  #vaTable tr,.ag-table tr{padding-right:var(--space-8);}
+  .ag-table tr{padding-right:0;}
+  .ag-table td.ag-vm{padding-right:var(--space-8);}
+  .ep-scroll,.ep-scroll.table-scroll{max-height:none;overflow:visible;}
+  #configMount .dc-bulk.active,#ownersMount .dc-bulk.active,#reclaimMount .dc-bulk.active{position:sticky;bottom:var(--tabbar-total);z-index:5;background:var(--bg-surface);}
+}
+/* UI9-R2 P7: the percentage sits under the agent name so four agent columns and Đạt fit at 1440 px */
+.ag-table th .ag-sub,.ag-table .ag-sys>span.ag-sub{display:block;}
+.ag-table th.ag-c .th-sort{flex-wrap:wrap;justify-content:center;}
+/* UI9-R2 P7: on phones the tick sits beside the row's first line, not on a line of its own */
+@media (max-width:640px){
+  .rc-table.table-stack tr:has(td.rc-pick),.os-unowned.table-stack tr:has(td.dc-pick){position:relative;padding-right:var(--space-8);}
+  .rc-table.table-stack td.rc-pick,.os-unowned.table-stack td.dc-pick{position:absolute;right:0;top:var(--space-3);width:auto;padding:0;}
+}

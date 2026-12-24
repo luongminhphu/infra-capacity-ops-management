@@ -233,6 +233,7 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     kpi = {"endpoints": len(rows), "vmsProtected": protected if known else None,
            "vmsMissing": sophos["missing"] if known else None if pending else len(missing),
            "coveragePct": round(protected * 100 / servers, 1) if servers and known else None,
+           "coverageLevel": compliance.level_of(round(protected * 100 / servers, 1) if servers and known else None),     # thresholds of Agent tiêu chuẩn
            "unhealthy": sum(1 for r in rows if r["health"] in ("bad", "suspicious")),
            "tamperOff": sum(1 for r in rows if r["tamper"] is False), "stale": sum(1 for r in rows if r["stale"]),
            "alerts7d": sum(1 for a in alerts if a["at"] and a["at"] >= to_iso_utc(now - dt.timedelta(days=7))),
