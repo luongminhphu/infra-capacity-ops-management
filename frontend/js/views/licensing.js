@@ -243,7 +243,7 @@ async function onLicBodyClick(e) {
     }
     else if (act === 'override-delete') { await api.licensing.deleteOverride(id); st.editing = null; await licLoad(true); renderLicBody(); uiToast('Đã xoá ghi đè HĐH'); }
     else if (act === 'ent-edit') { st.entEditing = st.ents.find(x => x.id === id); renderLicBody(); $('#licEntProduct')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-    else if (act === 'ent-focus') uiFocusForm('#licEntProduct');
+    else if (act === 'ent-focus') { const f = $('#licEntProduct')?.closest('details'); if (f) f.open = true; uiFocusForm('#licEntProduct'); }
     else if (act === 'ent-cancel') { st.entEditing = null; st.entKindDraft = null; renderLicBody(); }
     else if (act === 'ent-save') {
       const box = btn.closest('.lic-editor');
@@ -257,7 +257,15 @@ async function onLicBodyClick(e) {
       st.entEditing = null; st.entKindDraft = null; await licLoad(true); renderLicBody(); $('#licEntProduct')?.focus({ preventScroll: true });
       uiToast(kind === 'none' ? `Đã ghi nhận chưa có license ${st.entMeta.products[payload.product]} và tính lại đánh giá` : `Đã lưu quyền sử dụng ${st.entMeta.products[payload.product]} và tính lại đánh giá`);
     }
-    else if (act === 'ent-delete') { if (!await uiConfirm('Xoá quyền sử dụng này?', { okLabel: 'Xoá' })) return; await api.licensing.deleteEntitlement(id); await licLoad(true); renderLicBody(); }
+    else if (act === 'ent-delete') {
+      if (!await uiConfirm('Xoá quyền sử dụng này?', { okLabel: 'Xoá' })) return;
+      const x = st.ents.find(e => e.id === id);
+      await api.licensing.deleteEntitlement(id); await licLoad(true); renderLicBody();
+      uiToast(`Đã xoá quyền sử dụng ${x.label}`, { undo: async () => {
+        const body = Object.fromEntries(['product', 'kind', 'metric', 'quantity', 'unitPrice', 'currency', 'hasSa', 'scopeVcenter', 'scopeCluster', 'validTo', 'note'].map(k => [k, x[k]]));
+        await api.licensing.createEntitlement({ body }); await licLoad(true); renderLicBody();
+      } });
+    }
     else if (act === 'rule-edit') { st.ruleEditing = st.rules.find(r => r.id === id); renderLicBody(); $('#licRuleParams')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (act === 'rule-cancel') { st.ruleEditing = null; renderLicBody(); }
     else if (act === 'rule-save') {
@@ -282,7 +290,7 @@ async function onLicBodyClick(e) {
       const sc = licScope();
       const title = $('#licSnapTitle')?.value.trim() || null;
       const s = await api.licensing.createSnapshot({body: { vcenter: sc.vcenter, clusters: sc.clusters.length ? sc.clusters : null, title }});
-      st.snaps = await api.licensing.listSnapshots(); licSetStatus(`Đã lưu snapshot #${s.id} (hash ${s.resultHash}).`);
+      st.snaps = await api.licensing.listSnapshots(); licSetStatus(`Đã lưu ảnh chụp #${s.id} (mã kiểm tra ${s.resultHash}).`);
       if (st.sub === 'snapshots') renderLicBody();
     }
     else if (act === 'snap-view') { const full = await api.licensing.getSnapshot(id); st.viewingSnapshot = full; st.sub = 'assess'; if (typeof syncNavState === 'function') syncNavState(); renderLicBody(); }

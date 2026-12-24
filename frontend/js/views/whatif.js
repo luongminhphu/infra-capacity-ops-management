@@ -13,7 +13,7 @@ const SCENARIO_TEMPLATES = [
   { id:'drDrill', title:'Diễn tập DR', desc:'Bật toàn bộ VM đang tắt để mô phỏng kích hoạt DR site.' },
   { id:'lostHost', title:'Mất 1 host', desc:'Loại bỏ host lớn nhất khỏi cluster để kiểm tra khả năng chịu lỗi N+1.' },
   { id:'migration', title:'Di chuyển VM', desc:'Di chuyển 30\u00a0% VM từ cluster tải cao nhất sang cluster tải thấp nhất.' },
-  { id:'costOpt', title:'Tối ưu chi phí', desc:'Decommission toàn bộ VM idle/tắt lâu để giải phóng tài nguyên.' },
+  { id:'costOpt', title:'Tối ưu chi phí', desc:'Thu hồi toàn bộ VM idle / tắt lâu để giải phóng tài nguyên.' },
   { id:'expansion', title:'Kế hoạch mở rộng', desc:'Thêm 1 host mới (trung bình cấu hình hiện có) vào cluster mục tiêu.' },
   { id:'hostUpgrade', title:'Nâng cấp host', desc:'Nâng cấp tại chỗ toàn bộ host hiện hữu: RAM ×2, CPU cores giữ nguyên (so sánh với phương án mua host mới).' },
   { id:'upgradeAndExpand', title:'Nâng cấp + mở rộng', desc:'Kết hợp: RAM ×2 cho host hiện hữu và thêm 1 host mới (cấu hình bằng host lớn nhất sau nâng cấp).' }
@@ -45,9 +45,11 @@ function modelWithOverrides(clusterName, overrides) {
 
 function deltaBadge(before, after, higherIsWorse = true) {
   const delta = after - before;
-  if (!isFinite(delta) || Math.abs(delta) < 0.05) return `<span class="delta-badge delta-flat">±0.0</span>`;
+  // flat only when the two figures on screen are the same: 0,3x → 0,2x is a change even when the raw gap is tiny
+  if (!isFinite(delta) || fmtNum(before, 1) === fmtNum(after, 1)) return `<span class="delta-badge delta-flat">±0</span>`;
   const worse = higherIsWorse ? delta > 0 : delta < 0;
-  return `<span class="delta-badge ${worse ? 'delta-up' : 'delta-down'}">${delta >= 0 ? '+' : ''}${fmtNum(delta, 1)}</span>`;
+  const shown = Math.sign(delta) * Math.max(0.1, Math.abs(delta));
+  return `<span class="delta-badge ${worse ? 'delta-up' : 'delta-down'}">${delta >= 0 ? '+' : ''}${fmtNum(shown, 1)}</span>`;
 }
 
 function renderCompareBlock(label, before, after, unit, higherIsWorse = true) {
@@ -188,6 +190,7 @@ function renderAddHostForm(cluster, area, opts) {
   };
 
   appState.whatif.drafts.syncAddHostRows = syncRowsFromDom;
+  $('#addHostRowsList').oninput = syncRowsFromDom;
 
   $$('#addHostRowsList .btn-remove-row').forEach((btn, i) => {
     btn.onclick = () => {
@@ -261,6 +264,8 @@ function renderAddVmForm(cluster, area) {
     });
   };
 
+  $('#addVmRowsList').oninput = syncRowsFromDom;
+
   $$('#addVmRowsList .btn-remove-row').forEach((btn, i) => {
     btn.onclick = () => {
       syncRowsFromDom();
@@ -302,9 +307,8 @@ function renderAddVmForm(cluster, area) {
 /* ---------- Upgrade existing hosts (CPU / RAM in place) ---------- */
 function ensureUpgradeDraft(cluster) {
   const d = appState.whatif.drafts;
-  if (!d.upgrade || d.upgrade.cluster !== cluster || d.upgrade.vc !== appState.whatif.vc) {
-    d.upgrade = { cluster, vc: appState.whatif.vc, selected: null, cpuMode: 'keep', cpuVal: 48, ramMode: 'set', ramVal: 512 };
-  }
+  d.upgrade = d.upgrade || { cpuMode: 'keep', cpuVal: 48, ramMode: 'set', ramVal: 512 };
+  if (d.upgrade.cluster !== cluster || d.upgrade.vc !== appState.whatif.vc) Object.assign(d.upgrade, { cluster, vc: appState.whatif.vc, selected: null });      // the rule stays; the ticked hosts belong to one cluster
 }
 
 /** Apply a CPU/RAM change rule to a host; returns the upgraded {cores, ramGB}. */
@@ -418,6 +422,7 @@ function renderUpgradeHostForm(cluster, area, opts) {
     u.ramMode = $('#upgRamMode').value; u.ramVal = $('#upgRamVal').value;
   };
   appState.whatif.drafts.syncUpgrade = sync;
+  $('#upgCpuVal').oninput = sync; $('#upgRamVal').oninput = sync;
   const rerender = () => { sync(); renderUpgradeHostForm(cluster, area, opts); };
   $('#upgCpuMode').onchange = rerender; $('#upgRamMode').onchange = rerender;
   $('#upgCpuVal').onchange = rerender; $('#upgRamVal').onchange = rerender;
@@ -498,11 +503,12 @@ function renderSimForm() {
     area.innerHTML = `
       <div class="sim-form-grid">
         <label class="field"><span>Chọn VM</span><select id="simResizeVmName">${vmOptions || '<option value="">Không có VM</option>'}</select></label>
-        <label class="field"><span>vCPU mới</span><input type="number" required min="1" max="1024" step="1" id="simResizeVcpu" value="8"></label>
-        <label class="field"><span>RAM GB mới</span><input type="number" required min="1" max="65536" step="1" id="simResizeRam" value="32"></label>
+        <label class="field"><span>vCPU mới</span><input type="number" required min="1" max="1024" step="1" id="simResizeVcpu" value="${esc((appState.whatif.drafts.resize || {}).vcpu ?? 8)}"></label>
+        <label class="field"><span>RAM GB mới</span><input type="number" required min="1" max="65536" step="1" id="simResizeRam" value="${esc((appState.whatif.drafts.resize || {}).ram ?? 32)}"></label>
       </div>
       <div class="sim-actions"><button class="btn btn-primary" id="btnRunResize" type="button">Chạy mô phỏng</button></div>
     `;
+    area.querySelector('.sim-form-grid').oninput = () => { appState.whatif.drafts.resize = { vcpu: $('#simResizeVcpu').value, ram: $('#simResizeRam').value }; };
     $('#btnRunResize').onclick = () => {
       const name = $('#simResizeVmName').value;
       if (!name || !uiFormValid(area)) return;
@@ -514,12 +520,12 @@ function renderSimForm() {
     const idleVms = appState.vms.filter(v => inCluster(v, cluster) && ((v.isPoweredOn && isFinite(v.lastActivityDays) && v.lastActivityDays >= appState.policy.idleDays) || (!v.isPoweredOn && isFinite(v.powerOffDays) && v.powerOffDays >= appState.policy.idleDays)));
     area.innerHTML = `
       <p class="panel-sub">Tìm thấy <strong>${idleVms.length}</strong> VM idle/tắt lâu (≥ ${appState.policy.idleDays} ngày) trong cluster ${esc(cluster)}.</p>
-      <div class="sim-actions"><button class="btn btn-primary" id="btnRunDecom" type="button" ${idleVms.length ? '' : 'disabled'}>Decommission toàn bộ VM idle</button></div>
+      <div class="sim-actions"><button class="btn btn-primary" id="btnRunDecom" type="button" ${idleVms.length ? '' : 'disabled'}>Thu hồi toàn bộ VM idle</button></div>
     `;
     $('#btnRunDecom').onclick = () => {
       const before = baseModelForCluster(cluster);
       const after = modelWithOverrides(cluster, { removeVmNames: idleVms.map(v => v.vm) });
-      renderSimResult(cluster, before, after, `<p class="panel-sub wi-note">Giải phóng ${fmtNum(idleVms.reduce((a,v)=>a+v.diskProvGB,0),0)} GB storage provisioned.</p>`, 'Decommission Idle VM');
+      renderSimResult(cluster, before, after, `<p class="panel-sub wi-note">Giải phóng ${fmtNum(idleVms.reduce((a,v)=>a+v.diskProvGB,0),0)} GB storage provisioned.</p>`, 'Thu hồi VM idle');
     };
   }
 }
@@ -578,7 +584,7 @@ function runScenarioTemplate(id) {
     const P = appState.policy;
     const idleVms = appState.vms.filter(v => inCluster(v, cluster) && ((v.isPoweredOn && isFinite(v.lastActivityDays) && v.lastActivityDays >= P.idleDays) || (!v.isPoweredOn && isFinite(v.powerOffDays) && v.powerOffDays >= P.idleDays)));
     after = modelWithOverrides(cluster, { removeVmNames: idleVms.map(v => v.vm) });
-    title = 'Kịch bản: Tối ưu chi phí (decommission idle/off)';
+    title = 'Kịch bản: Tối ưu chi phí (thu hồi VM idle / tắt)';
     extra = `<p class="panel-sub wi-note">Loại bỏ ${idleVms.length} VM idle/tắt lâu, giải phóng ${fmtNum(idleVms.reduce((a,v)=>a+v.diskProvGB,0),0)} GB storage.</p>`;
   } else if (id === 'expansion') {
     const hosts = appState.hosts.filter(h => inCluster(h, cluster));

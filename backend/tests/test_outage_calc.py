@@ -357,6 +357,9 @@ def test_assess_restore_queue_ha_and_repair():
     lost = a["vms"][6]
     assert lost["lostData"] and lost["downHours"] == 72
     assert round(a["vms"][0]["dataLossHours"], 1) == 2.0
+    # a lost VM has no number: its system must not read "0 hours of data lost"
+    [lost_sys] = assess(_sim([_row("h", "ha"), _row("l", "lost")]), AT)["systems"]
+    assert lost_sys["dataLossHours"] is None and "VM mất hẳn: 1" in lost_sys["reasons"]
 
 
 def test_assess_rto_rpo_sla_single_level():

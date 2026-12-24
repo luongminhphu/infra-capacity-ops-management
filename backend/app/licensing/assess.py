@@ -469,6 +469,7 @@ def assess(hosts: List[Dict[str, Any]], vms_classified: List[Dict[str, Any]], ru
         "entitlementsUsed": ents_in_scope,
     }
     result["overallStatus"] = _overall(result)
+    result["verdictReasons"] = verdict_reasons(result)
     return result
 
 
@@ -495,17 +496,41 @@ def _recommend(std: Dict[str, Any], dc: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def windows_status(res: Dict[str, Any]) -> str:
+    """Windows is good enough if either edition is OK (the organisation chooses one)."""
+    pair = {res["windowsServer"][e]["status"] for e in ("standard", "datacenter")}
+    return next((s for s in ("ok", "insufficient_data", "shortfall") if s in pair), "no_entitlement")
+
+
 def _overall(res: Dict[str, Any]) -> str:
-    sts = [res["vmware"]["status"], res["windowsServer"]["standard"]["status"], res["windowsServer"]["datacenter"]["status"]]
-    # Windows: good enough if either edition is OK (organisation chooses one)
-    ws_pair = {res["windowsServer"]["standard"]["status"], res["windowsServer"]["datacenter"]["status"]}
-    ws_status = "ok" if "ok" in ws_pair else ("insufficient_data" if "insufficient_data" in ws_pair else
-                                              ("shortfall" if "shortfall" in ws_pair else "no_entitlement"))
-    order = ["shortfall", "insufficient_data", "no_entitlement", "ok"]
-    for s in order:
-        if s in (res["vmware"]["status"], ws_status):
-            return s
-    return sts[0]
+    states = (res["vmware"]["status"], windows_status(res))
+    return next((s for s in ("shortfall", "insufficient_data", "no_entitlement", "ok") if s in states), states[0])
+
+
+def verdict_reasons(res: Dict[str, Any]) -> List[str]:
+    """Why the overall status is not OK, heaviest first (empty when it is). Read by the web verdict and the PDF headline;
+    stays outside result_hash."""
+    vm, ws, win = res["vmware"], res["windowsServer"], windows_status(res)
+    editions = [(n, ws[k]) for k, n in (("standard", "Standard"), ("datacenter", "Datacenter"))]
+    out: List[str] = []
+    if vm["status"] == "shortfall":
+        out.append(f"VMware thiếu {vn_num(vm['shortfallCores'])} core")
+    if win == "shortfall":
+        short = [f"{n} thiếu {_core_range(o['shortfallCores'], o.get('shortfallCoresMax'))} core"
+                 for n, o in editions if o["status"] == "shortfall"]
+        out.append(f"Windows Server {' hoặc '.join(short)}")
+    if win == "insufficient_data":
+        may = [f"{n} có thể thiếu tới {vn_num(o.get('shortfallCoresMax'))} core"
+               for n, o in editions if o["status"] == "insufficient_data"]
+        out.append(f"Windows Server {' hoặc '.join(may)} (VM chưa rõ HĐH)")
+    missing = [n for n, s in (("VMware", vm["status"]), ("Windows Server", win)) if s == "no_entitlement"]
+    if missing:
+        out.append(f"chưa khai quyền sử dụng {' và '.join(missing)}")
+    return out
+
+
+def _core_range(a: Any, b: Any) -> str:
+    return vn_num(a) if b is None or b == a else f"{vn_num(a)}–{vn_num(b)}"
 
 
 # Engine texts (assumptions / dataGaps) are part of result_hash, so they stay as computed and are worded for people only at

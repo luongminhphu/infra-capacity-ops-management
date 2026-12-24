@@ -121,6 +121,14 @@ ICO chỉ đọc dữ liệu, không thay đổi gì trên hạ tầng.
 
 **Mua bao nhiêu host cho một dự án?** Mở *Sizing máy chủ*, nhập nhu cầu và cấu hình host. Số host đã tính dự phòng N+1 (mất một host vẫn đủ).
 
+**Một site / cluster ngừng thì sao?**
+
+1. Mở *Mô phỏng sự cố*, chọn mục tiêu, bấm *Chạy mô phỏng*.
+2. Đọc câu kết luận (bao lâu chạy lại, bao nhiêu hệ thống vượt RTO), rồi bảng *Theo hệ thống*.
+3. Xuất PDF / Excel để gửi người phụ trách.
+
+Số ở *Dự phóng tăng trưởng* là kịch bản giả định. Số dùng cho ngân sách lấy ở *Nhu cầu hạ tầng → Nhu cầu năm sau*.
+
 ## Nhu cầu hạ tầng
 
 Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk Plus. ICO không sửa phiếu.
@@ -132,6 +140,12 @@ Yêu cầu cấp / đổi / thu hồi VM đọc từ ServiceDesk Plus. ICO khôn
 1. Tab *Tổng kết năm*: năm nay các phòng ban đã xin bao nhiêu, dùng thật bao nhiêu.
 2. Tab *Nhu cầu năm sau*: thêm dự án đã biết, bấm *Lưu và tính lại* để ra số host cần mua.
 3. Bấm *Đưa vào Kế hoạch ngân sách*: dòng mua sắm hiện ở *Ngân sách năm sau*.
+
+**Phiếu cấp VM đã làm đúng chưa?**
+
+1. Tab *Đối soát cấp mới*: phiếu lệch hoặc chưa thấy VM xếp trên cùng.
+2. Bấm một ô đếm để lọc, bấm một phiếu để xem từng điểm kiểm.
+3. Lệch có chủ ý thì bỏ qua ở *Kiểm kê → Đối soát dữ liệu*.
 
 ## License
 
