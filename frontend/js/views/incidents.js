@@ -404,10 +404,10 @@ async function incChanged() {
 }
 
 /* "Hoàn tác" of the toast: unack / reopen, one by one; the first refusal is shown by uiToast. */
-async function incUndo(ids, action) {
+async function incUndo(ids, action, body) {
   let failed = null;
   for (let i = 0; i < ids.length; i += 6) {
-    const done = await Promise.allSettled(ids.slice(i, i + 6).map(id => api.incidents.incidentAction(id, action)));
+    const done = await Promise.allSettled(ids.slice(i, i + 6).map(id => api.incidents.incidentAction(id, action, { body })));
     failed = failed || done.find(d => d.status === 'rejected')?.reason;
   }
   incChanged();
@@ -436,25 +436,29 @@ async function incBulkAck(btn, ids) {
 async function incBulkClose(btn) {
   const all = [...incState.picked].map(Number), ids = all.slice(0, INC_BULK_MAX);
   const note = await uiPrompt('Nguyên nhân / cách xử lý chung (có thể để trống)', '', { title: `Đóng ${fmtInt(ids.length)} sự cố`, okLabel: `Đóng ${fmtInt(ids.length)} sự cố`, maxLength: 2000, multiline: true,
-    note: `Sự cố đóng cho mọi người.${all.length > ids.length ? ` Mỗi lần tối đa ${fmtInt(INC_BULK_MAX)}: còn ${fmtInt(all.length - ids.length)} sự cố chưa đóng lần này.` : ''}` });
+    note: `Sự cố đóng cho mọi người. Sự cố đã có ghi chú riêng thì giữ ghi chú đó.${all.length > ids.length ? ` Mỗi lần tối đa ${fmtInt(INC_BULK_MAX)}: còn ${fmtInt(all.length - ids.length)} sự cố chưa đóng lần này.` : ''}` });
   if (note === null) return;
   btn.disabled = true;
-  const body = note.trim() ? { note } : {}, done = [];
+  const plain = new Set(note.trim() ? ids.filter(id => { const i = incState.rows.get(String(id)); return i && !i.note; }) : []), done = [];      // never overwrite a note written for one incident
   let failed = null;
   for (let n = 0; n < ids.length; n += 6) {
-    const res = await Promise.allSettled(ids.slice(n, n + 6).map(id => api.incidents.incidentAction(id, 'resolve', { body })));
+    const res = await Promise.allSettled(ids.slice(n, n + 6).map(id => api.incidents.incidentAction(id, 'resolve', { body: plain.has(id) ? { note } : {} })));
     res.forEach((r, k) => { if (r.status === 'fulfilled') done.push(ids[n + k]); else failed = failed || r.reason; });
   }
   if (!done.length) { btn.disabled = false; uiToast(failed.message); return; }
   incState.picked.clear();
-  uiToast(`Đã đóng ${fmtInt(done.length)} sự cố.${failed ? ` ${fmtInt(ids.length - done.length)} sự cố chưa đóng được: ${failed.message}` : ''}`, { undo: () => incUndo(done, 'reopen') });
+  uiToast(`Đã đóng ${fmtInt(done.length)} sự cố.${failed ? ` ${fmtInt(ids.length - done.length)} sự cố chưa đóng được: ${failed.message}` : ''}`, { undo: async () => {
+    await incUndo(done, 'reopen');
+    const noted = done.filter(id => plain.has(id));
+    if (noted.length) await incUndo(noted, 'note', { note: '' });
+  } });
   incChanged();
 }
 
 /* SDP ticket number: a wrong one stays in the box with its reason. Empty removes the number. */
 function incTicketDialog(id, was) {
   const dlg = uiDialog('incTicket', { title: `Số phiếu SDP của sự cố #${id}`, narrow: true });
-  dlg.body.innerHTML = `<form novalidate><label class="field"><span>Số phiếu</span><input id="incTicketRef" name="note" maxlength="32" pattern="[A-Za-z0-9#._\-]{1,32}"
+  dlg.body.innerHTML = `<form novalidate><label class="field"><span>Số phiếu</span><input id="incTicketRef" name="note" maxlength="32" pattern="[A-Za-z0-9#._\\-]{1,32}"
       data-pattern-msg="Chỉ gồm chữ, số và # . _ - (không có dấu cách)." value="${esc(was)}"><span class="field-help">Để trống rồi Lưu để gỡ số phiếu.</span></label>
     <p class="src-result" role="status"></p>
     <div class="src-dialog-actions"><button class="btn btn-ghost btn-sm" type="button" data-no>Huỷ</button><span class="src-spacer"></span>

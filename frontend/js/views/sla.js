@@ -94,12 +94,14 @@ const MW_CI_TYPE = { vm: 'VM', hypervisor_host: 'Host', cluster: 'Cluster', data
 function mwFormHtml(systems, w) {
   const local = (offsetH) => uiLocalInput(new Date(Date.now() + offsetH * 3600e3).toISOString());
   const scope = w ? w.scope : 'system';
+  // The list holds active systems only: without its own option the select would silently move the window to the first system.
+  const own = scope === 'system' && w && !systems.some(s => s.id === w.scopeId) ? uiOption(String(w.scopeId), w.scopeName || `#${w.scopeId}`, String(w.scopeId)) : '';
   return `<section class="panel" data-guard><div class="panel-title" role="heading" aria-level="2">${w ? `Sửa cửa sổ: ${esc(w.title)}` : 'Khai cửa sổ bảo trì'}</div>
       <p class="panel-sub">Trong khung giờ này, cảnh báo của đối tượng trong phạm vi được giữ nguyên (không gửi mới, không báo “Đã hết”); sự cố vẫn ghi lại nhưng không tính vào SLA.</p>
       <form class="mw-form" id="mwForm" novalidate>
         <label class="field"><span>Tên</span><input id="mwTitle" maxlength="255" required placeholder="Vd: nâng firmware" value="${esc(w ? w.title : '')}"></label>
         <label class="field"><span>Phạm vi</span><select id="mwScope">${Object.entries(MW_SCOPE).map(([k, t]) => uiOption(k, t, scope)).join('')}</select></label>
-        <label class="field${scope === 'system' ? '' : ' hidden'}" id="mwSysF"><span>Hệ thống</span><select id="mwSys" data-field="scopeId"${scope === 'system' ? ' required' : ''}>${systems.map(s => uiOption(String(s.id), `${s.code} — ${s.name}`, String(w && w.scope === 'system' ? w.scopeId : ''))).join('')}</select></label>
+        <label class="field${scope === 'system' ? '' : ' hidden'}" id="mwSysF"><span>Hệ thống</span><select id="mwSys" data-field="scopeId"${scope === 'system' ? ' required' : ''}>${own}${systems.map(s => uiOption(String(s.id), `${s.code} — ${s.name}`, String(w && w.scope === 'system' ? w.scopeId : ''))).join('')}</select></label>
         <label class="field${scope === 'ci' ? '' : ' hidden'}" id="mwCiF"><span>Đối tượng</span><input id="mwCi" list="mwCiList" autocomplete="off" placeholder="Gõ tên hoặc IP"${scope === 'ci' ? ' required' : ''}
           value="${w && w.scope === 'ci' ? esc(`${w.scopeName || ''} · #${w.scopeId}`) : ''}"><datalist id="mwCiList"></datalist></label>
         <label class="field"><span>Bắt đầu</span><input id="mwStart" data-datetime required value="${w ? esc(uiLocalInput(w.startsAt)) : local(1)}"></label>
