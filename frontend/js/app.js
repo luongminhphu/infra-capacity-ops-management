@@ -334,8 +334,6 @@ async function showGuide() {
 /* Show only the global filters that apply to the current page. */
 function updateScopeControls(item) {
   const scope = new Set(item.scope || []);
-  const extra = $('#scopeExtra');                 // page-owned scope controls (Backup: server, period, exports) leave with their page
-  if (extra && extra.dataset.view && extra.dataset.view !== item.view) { extra.innerHTML = ''; delete extra.dataset.view; }
   $$('#topbarScope [data-scope]').forEach(el => el.classList.toggle('hidden', !scope.has(el.dataset.scope)));
   const bar = $('#topbarScope');
   if (bar) bar.classList.toggle('hidden', scope.size === 0);

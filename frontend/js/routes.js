@@ -141,7 +141,7 @@ const PAGES = [
     { id: 'bk-coverage', feature: 'backup', view: 'backup', sub: 'coverage', icon: 'shield-check', label: 'Độ phủ VM', title: 'Backup — độ phủ VM',
       desc: 'Đối chiếu VM trong vCenter với client backup: VM chưa có backup hoặc backup lỗi.', scope: ['owner'] },
     { id: 'bk-storage', feature: 'backup', view: 'backup', sub: 'storage', icon: 'hard-drive', label: 'Lưu trữ backup', title: 'Backup — lưu trữ backup (disk pool & policy)',
-      desc: 'Dung lượng disk pool, xu hướng và số ngày tới ngưỡng high-water; tình trạng từng policy.', scope: [] },
+      desc: 'Dung lượng disk pool, xu hướng và số ngày tới ngưỡng dừng ghi; tình trạng từng policy.', scope: [] },
     { id: 'bk-whatif', feature: 'backup', view: 'backup', sub: 'whatif', icon: 'sliders-horizontal', label: 'Giả định', title: 'Backup — giả định chuyển policy ra NAS',
       desc: 'Nhập policy, disk pool, dung lượng NAS, tỷ lệ dedup, ngày bắt đầu và tăng trưởng để xem kho backup chính giảm bao nhiêu và NAS cần bao nhiêu.', scope: [] },
     { id: 'bk-size', feature: 'backup', view: 'backup', sub: 'size', icon: 'chart-bar-big', label: 'Dung lượng', title: 'Dung lượng backup theo máy chủ',
