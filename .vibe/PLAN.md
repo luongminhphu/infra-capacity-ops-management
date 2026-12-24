@@ -1,32 +1,34 @@
 # Mục tiêu
-VP-3 (PR 3/3 của "Tối ưu hiệu suất VM gắn với Dọn rác", thiết kế: Claude Doc 3HThWZGJwcVUxyRDNNdLKP): mỗi VM có một kế hoạch theo thứ tự kèm tiền; Dọn rác không đề xuất cắt vCPU khi số đo CPU bị bóp méo; sau khi cắt, ICO so trước / sau và cảnh báo nếu VM xấu đi. Merge PR này: CHƯA có uỷ quyền, chờ chủ sản phẩm duyệt.
+UI9: điểm /impeccable critique trung bình 9 phần của app từ 26,6 lên ≥ 35/40 (chủ sản phẩm, 24/12/2026). Điểm nền và lỗi từng phần: `/mnt/project-files/critique/2026-12-24/nen-P1…P9.md` (không commit). Merge: chủ sản phẩm uỷ quyền "Tự merge PR vào main sau mỗi thay đổi mà không cần tôi duyệt" cho mọi PR của đợt này, sau khi đủ kiểm chứng.
 # Ngoài phạm vi
-ICO không đổi cấu hình VM, không chọn host đích, không gửi email. Proxmox / Nutanix không có số đo nên không có chặn và so sánh. Không đổi mức nghẽn (`rules.assess`).
+Không cột / bảng DB mới; không đổi công thức capacity, sizing, điểm sức khoẻ, tiền; không client nguồn dữ liệu; không đổi token màu, font, cấu trúc menu (đường dẫn cũ giữ nguyên). Không sửa để "lấy điểm": chỉ sửa điều người dùng gặp thật.
 # Ràng buộc & quyết định
-- D1 Chặn tính LÚC ĐỒNG BỘ, lưu ở cột mới `vm_snapshots.cpu_hold` (chuỗi lý do, NULL = không chặn), trường `cpuHold`; `capacity.right_vcpu` ⇄ `core.js rightVcpu` trả None khi có → Phát hiện, PDF, Dọn rác, Hiệu suất VM cùng một kết quả. Tính ở `contention/hold.py`, chỉ cho VM đang có đề xuất, một truy vấn mỗi lô:
-  - Dấu theo ngày ở cột mới `vm_cpu_day.held` (bit 1 = `limitedPct` ≥ 1 %, bit 2 = balloon / swap ≥ 3 lần đồng bộ liên tiếp): chặn khi trong 7 ngày gần nhất có ≥ 2 ngày bị limit giữ hoặc ≥ 1 ngày thiếu RAM. Dính 7 ngày nên không chập chờn; sau đó p90 đã lấy các ngày sạch.
-  - Cấu hình: có `cpuLimitMhz` mà lần đo này không có `limitedPct`; `memLimitMB` < RAM cấp. KHÔNG chặn vì RAM trong HĐH ≥ 90 % (cache DB).
-  - Storage: độ trễ ≥ 20 ms ở ≥ 1/4 số lần đo và ≥ 3 lần trong 7 ngày, đếm trong SQL (một lần chậm trong giờ backup không chặn).
-  - Hai VM trùng tên không có instanceUuid: không chặn (giống VP-2). File import không có `cpuDays` nên vốn không có đề xuất.
-- D2 Dọn rác liệt kê VM bị chặn riêng (`held`: VM, IP, hệ thống, vCPU, lý do), không gắn tiền. `reclaim_track`: đề xuất đang mở mà bị chặn thì giữ như VM đang tích luỹ số đo (45 ngày). `diagnose`: co-stop cao + bị chặn → `too_many_vcpu` "có thể", việc cần làm = xử lý lý do trước.
-- D3 Tiền không cộng trùng: VM đã đề xuất thu hồi cả VM thì dòng snapshot còn (để theo dõi *Đã dọn*) nhưng `saving` = 0, ghi "đã tính trong thu hồi VM". Phần dòng theo VM của `reclaim.report` tách thành `reclaim.vm_items(...)`, dùng chung cho Dọn rác, trang, thẻ và báo cáo.
-- D4 Kế hoạch = hàm thuần `showback/plan.py::steps(items, causes, hold, prices)`: (1) thu hồi cả VM → chỉ một bước; còn lại (2) xoá snapshot / gộp disk, (3) gỡ CPU / memory limit, (4) một lần tắt máy: giảm hoặc tăng vCPU, giảm hoặc tăng RAM, tắt hot-add. Mỗi bước {key, text, saving, cost, off}; tổng `saving` và `cost` để riêng, không trừ nhau; `needsOff`. Không có đơn giá thì để trống tiền, không ghi 0 đ. Nguyên nhân thuộc host / mảng / mạng vẫn chỉ ở phần nguyên nhân.
-- D5 `advice.report` gắn `plan` cho từng VM + `others` = VM có kế hoạch mà chưa có số đo (VM tắt, chưa đo). Thẻ VM: `plan` cho mọi VM, chỉ đọc VM đó (`vm_inputs(db, [v])`), không có `helps`.
-- D6 Tác dụng hiệu suất: `helps` trên dòng `rightsize` (VM tự co-stop ≥ 3 %, hoặc có VM khác cùng host chờ CPU: ready − limit ≥ 5 % / co-stop ≥ 3 %) và `rightsize_ram` / `idle` (host có VM balloon / swap ≥ 3 lần). Dọn rác thêm lựa chọn lọc "Giúp giảm nghẽn" và ghi dưới lý do; Excel thêm cột.
-- D7 So trước / sau, chỉ cho giảm vCPU / RAM: cột mới `reclaim_item.perf` (JSON {since, before, after, worse}). `busy` trước ghi ở mỗi vòng làm mới đề xuất; p95 ready / co-stop trước chụp lúc `noticed_at` từ điểm thô tới lần đọc cuối còn cấu hình cũ, cần ≥ 24 điểm. Sau: p95 7 ngày gần nhất, tính lại mỗi ngày từ ngày 7 tới ngày 30 sau `since`. Bỏ `noticed_at` thì xoá phần đã chụp; trả lại một phần thì đặt `since` = lúc đó. CHỈ hai dấu hiệu quy được cho việc cắt là "xấu đi": `cpuBusyPct` sau ≥ 90 % khi đã có ≥ 10 ngày đo (đề xuất nhắm ≤ 70 %, dưới 10 ngày p90 = đỉnh), đỉnh RAM trong HĐH ≥ 90 % (đề xuất nhắm ≤ 80 %). Ready / co-stop tăng là do host: chỉ ghi số và câu "host đang chật". Thiếu số đo → "chưa so được".
-- D8 VM xấu đi → mục Inbox nguồn MỚI `reclaim` mức CẢNH BÁO, không thuộc `events.SOURCES` (không mở sự cố, không trừ điểm sức khoẻ, như `anomaly`), kênh Discord mặc định tắt; tới khi trả lại cấu hình, hết xấu hoặc quá 30 ngày; hiện ở *Đã dọn* và Excel.
-- D9 Báo cáo PDF + Excel "Kế hoạch tối ưu VM" (`report_vm_plan.py`, `excel_vm_plan.py`, `GET /api/contention/plan.pdf|xlsx`, theo bộ lọc owner), thẻ ở Trung tâm báo cáo, `exports.py`, PDF vào Kho báo cáo. Mọi dòng VM có IP.
-- D10 DEMO: có VM bị chặn, VM có kế hoạch nhiều bước, mục *Đã dọn* xấu đi: không gieo cố định trong bản demo (job hằng ngày sẽ xoá), kiểm bằng test + gieo tạm vào DB demo.
+- D1 Cách chấm chốt trước: mỗi phần hai người chấm mới, độc lập, cùng đề bài (`/tmp/ui/brief-A.md`), không biết mục tiêu / điểm cũ / thay đổi; điểm phần = trung bình hai người, điểm app = trung bình 9 phần. Tối đa 3 lượt chấm lại, báo điểm thật kể cả khi chưa đạt.
+- D2 Sửa ở tầng chung trước (UI9-0), các phần chỉ áp dụng: lỗi nhập nằm ở ô (`uiFormValid`, `uiFieldError`), không `uiAlert` cho lỗi nhập, form / hộp thoại giữ nguyên chữ đã gõ; mọi lệnh ghi xong có `uiToast` nêu tên đối tượng, kèm Hoàn tác khi đảo được bằng API sẵn có; bảng ở điện thoại dùng `.table-stack`; nút xuất / phụ gom `uiMoreMenu`; trang mở bằng `uiVerdict` nêu điều nặng nhất và tên đối tượng, không lặp ở KPI.
+- D3 Chưa đọc được dữ liệu thì không bao giờ hiện mức AN TOÀN.
+- D4 Focus: phần tử đang focus bị vẽ lại thì focus về phần tử tương ứng, không rơi về `<body>` (một chỗ trong `ui.js`).
+- D5 Ô tiền: giữ `type=number`, dán "1.200.000.000 đ" / "1.200.000,00" thành số nguyên, phím ngăn cách hàng nghìn bị bỏ qua.
+- D6 Bảo hành Dell hết hạn là pill riêng cạnh pill "Phần cứng", không đổi mức phần cứng (mức này đi vào sự kiện và điểm).
+- D7 Độ phủ Sophos: hai phép đo khác nhau giữ nguyên, hai trang đặt tên rõ "Có agent" / "Đạt" và nói vì sao khác; PDF, Excel, ISO, Inbox không đổi (C-03).
+- D8 Sửa đợt bảo trì, sửa phiếu đã duyệt: chỉ làm nếu API sẵn có hoặc thêm được route nhỏ có `require_admin`, audit và test; hoàn tác xoá = tạo lại bằng API tạo.
+- D9 Ngưỡng backup và quy tắc đối soát: kiểm khoảng ở server (400 có `field`), giao diện chặn trước.
 # Tiêu chí hoàn thành
-- [x] Test số: từng lý do chặn và ca không chặn; parity Python ⇄ JS có `cpuHold`; kế hoạch (thứ tự, tiền giảm và tiền tăng riêng, thu hồi cả VM không cộng snapshot); so trước / sau tốt, xấu, thiếu số đo, trả lại; VM trùng tên không 500.
-- [x] Tổng tiền Dọn rác = tổng `saving` của mọi kế hoạch theo VM (cùng bộ lọc).
-- [x] Số truy vấn không tăng theo số VM.
-- [x] pytest đầy đủ, pyflakes, ui_audit 1440 + 390, `test_pdf_fill`, /simplify, /security-review.
-# Task
-| ID | Mô tả | Phụ thuộc | Rủi ro | Trạng thái |
+- [ ] Mỗi PR: pytest, pyflakes, `node --check`, `ui_audit.js` 1440 + 390 không cuộn ngang và không lỗi JS, Gate 2, /simplify, /security-review.
+- [ ] Mọi lỗi P1 trong 9 báo cáo nền được thử lại trên bản demo và không còn.
+- [ ] Trung bình 9 phần ≥ 35/40 theo D1, hoặc báo điểm thật sau lượt chấm cuối.
+# Task (mỗi dòng một PR, thứ tự merge từ trên xuống)
+| ID | Phần (điểm nền) | Phụ thuộc | Rủi ro | Trạng thái |
 |----|-------|-----------|--------|------------|
-| T-01 | Cột, `hold.py`, parity, `vm_items`, `plan.py`, `helps`, D2–D6 + test | — | Cao | done |
-| T-02 | So trước / sau, Inbox, test | T-01 | Cao | done |
-| T-03 | Trang, thẻ, Dọn rác, báo cáo, tài liệu | T-01, T-02 | TB | done |
+| UI9-0 | Nền chung: sheet điện thoại, ô tiền, lỗi nhập native, focus, `/None` ở nguồn Elastic | — | TB | doing |
+| UI9-5 | Quy hoạch (23) | 0 | Cao (số liệu nhập) | todo |
+| UI9-4 | Sự cố & thay đổi (25) | 0 | Cao (route, SLA) | todo |
+| UI9-9 | Báo cáo & Cài đặt (25) | 0 | Cao (cài đặt chung) | todo |
+| UI9-7 | Owner & Bảo mật (26) | 0 | TB | todo |
+| UI9-3 | Backup & DR (27) | 0 | TB | todo |
+| UI9-8 | Tài chính (27) | 0 | Cao (tiền) | todo |
+| UI9-2 | Capacity & Sức khoẻ (28) | 0 | TB | todo |
+| UI9-6 | Kiểm kê & DC (28) | 0 | TB | todo |
+| UI9-1 | Trang chủ & khung (30) | 0 | TB | todo |
+| UI9-R | Chấm lại, sửa vòng 2 các phần thấp nhất | tất cả | — | todo |
 # Hoãn
-(xem HISTORY VP-1, VP-2)
+(chưa có)

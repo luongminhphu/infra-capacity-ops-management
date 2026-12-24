@@ -1705,7 +1705,6 @@ td.sr-hm-5{background:var(--chart-seq-5);}
 
 /* Kiểm kê → Rack & điện (racks.js) */
 .rk-split{--rk-u:24px;}
-.rk-split .hm-detail>*{flex-shrink:0;}
 @media (min-width:1024px){.hm-split.rk-split{grid-template-columns:minmax(320px,34%) minmax(0,1fr);}}
 .rk-line{display:flex;align-items:center;gap:var(--space-2);margin-top:2px;}
 .rk-line>span:first-child{flex:0 0 7.5em;}

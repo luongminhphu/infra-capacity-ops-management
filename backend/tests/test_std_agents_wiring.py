@@ -97,3 +97,17 @@ def test_same_key_across_agent_kinds_refused(app_, admin):
     assert admin.post("/api/admin/sources", json={**BASE, "key": "dup-ag", "demo": True}).status_code == 200
     r = admin.post("/api/admin/sources", json={"kind": "pmp", "key": "dup-ag", "name": "PMP", "demo": True})
     assert r.status_code == 409 and "nguồn agent khác" in r.json()["detail"]
+
+
+def test_null_option_keeps_the_saved_one():
+    """The on / off switch sends the whole row back, basePath: null included: null is "not sent", "" clears, an old "/None" reads as empty."""
+    from app import sources
+    from app.models import DataSource
+    row = DataSource(kind="elastic", key="fl-t")
+    sources.apply_input(row, {**BASE, "basePath": "/s/soc"}, creating=False)
+    sources.apply_input(row, {**BASE, "basePath": None, "scheme": None}, creating=False)
+    assert sources._opts(row)["basePath"] == "/s/soc"
+    sources.apply_input(row, {**BASE, "basePath": ""}, creating=False)
+    assert "basePath" not in sources._opts(row)
+    row.options = '{"basePath": "/None"}'
+    assert "basePath" not in sources._opts(row)
