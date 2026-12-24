@@ -53,7 +53,7 @@ function dcsRender() {
   const runs = d.runs.map(r => `<li><span>${esc(uiDateTime(r.at))} · ${esc(r.user)} · ${fmtInt(r.count)} ô</span>${r.undone ? uiTag('Đã hoàn tác')
     : `<button class="btn btn-secondary btn-sm" type="button" data-dcs-undo="${esc(r.id)}">Hoàn tác</button>`}</li>`).join('');
   mount.innerHTML = `${uiVerdict(cells ? 'warn' : 'ok', `${fmtInt(cells)} ô đề xuất · ${fmtInt(devices)} thiết bị`,
-      !cells ? 'Không có ô nào đang chờ duyệt.' : review ? `${fmtInt(review)} ô cần xem riêng trước khi ghi.` : 'Mọi ô đề xuất đều chọn hàng loạt được.', [], 'Kết luận đề xuất điền dữ liệu')}
+      !cells ? 'Không có ô nào đang chờ duyệt.' : !review ? 'Mọi ô đề xuất đều chọn hàng loạt được.' : review === cells ? `Không ô nào chọn hàng loạt được: ${fmtInt(review)} ô phải xem riêng.` : `${fmtInt(review)} ô phải xem riêng; ${fmtInt(cells - review)} ô chọn hàng loạt được.`, [], 'Kết luận đề xuất điền dữ liệu')}
     ${d.ownerProposals ? `<p class="muted-sub">${fmtInt(d.ownerProposals)} đề xuất owner đang chờ: ${navLink('set-owners', 'inline-link', 'duyệt ở Cài đặt → Owner')}.</p>` : ''}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Ô ICO có thể điền</div>
       <p class="panel-sub">Chưa ghi gì cho tới khi bấm Áp dụng. Ô cần xem riêng không nằm trong Chọn tất cả.</p></div>
@@ -81,11 +81,15 @@ function dcsDraw() {
         : 'Không có ô nào để đề xuất: sổ thiết bị đã khớp với các nguồn đang đọc được.');
     return;
   }
-  const rows = drawn.map(x => `<tr><td class="wrap">
+  const apart = (x) => !x.dismissed && !x.selectable;      // weak or disputed evidence: its own group, after the rest
+  const line = (x) => `<tr><td class="wrap">
         <div class="dcs-name">${x.dismissed ? '' : `<input type="checkbox" data-dcs-sel="${esc(dcsKey(x))}" aria-label="${esc(`Chọn ${dcName(x)}: ${x.label} → ${x.newText}`)}">`}<div>${uiDeviceLink(x)}${x.serial && x.serial !== dcName(x) ? `<span class="muted-sub">${esc(x.serial)}</span>` : ''}</div></div></td>
       <td data-label="Trường">${esc(x.label)}</td><td class="wrap" data-label="Đang có">${esc(x.oldText || '—')}</td><td class="wrap" data-label="Đề xuất"><b>${esc(x.newText)}</b></td>
       <td class="wrap" data-label="Nguồn"><div>${esc(x.sourceText)}${x.note ? `<span class="muted-sub">${esc(x.note)}</span>` : ''}${x.dismissed
-        ? `<div>${uiTag('Đã bỏ qua')} <button class="btn btn-secondary btn-sm" type="button" data-dcs-restore="${esc(dcsKey(x))}">Đưa lại</button></div>` : ''}</div></td></tr>`).join('');
+        ? `<div>${uiTag('Đã bỏ qua')} <button class="btn btn-secondary btn-sm" type="button" data-dcs-restore="${esc(dcsKey(x))}">Đưa lại</button></div>` : ''}</div></td></tr>`;
+  const review = drawn.filter(apart);
+  const rows = drawn.filter(x => !apart(x)).map(line).join('')
+    + (review.length ? `<tr class="dcs-group"><th colspan="5" scope="colgroup">Xem riêng (${fmtInt(review.length)}) — không nằm trong Chọn tất cả, tích từng dòng sau khi kiểm tra</th></tr>${review.map(line).join('')}` : '');
   box.innerHTML = `<div class="dc-bulk"><label class="infra-check"><input type="checkbox" id="dcsAll"> Chọn tất cả</label><span id="dcsBar" role="status"></span></div>
     <div class="table-scroll"><table class="data-table table-stack"><caption class="sr-only">Đề xuất điền dữ liệu thiết bị</caption>
       <thead><tr><th>Thiết bị</th><th>Trường</th><th>Đang có</th><th>Đề xuất</th><th>Nguồn</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -157,7 +161,10 @@ async function dcsApply(btn) {
   catch (err) { btn.disabled = false; await dcsFailed(err); return; }
   btn.disabled = false;
   const over = picked.filter(x => x.old !== null || !x.selectable);
-  uiPanelDialog(`Áp dụng ${fmtInt(r.count)} ô`, `<p><b>${fmtInt(r.count)}</b> ô của <b>${fmtInt(r.devices)}</b> thiết bị sẽ được ghi.</p>${dcBulkWarnings(r.warnings)}
+  const byValue = {};      // "Loại thiết bị: 10 Server · 1 Switch": what is about to be written, not only how many
+  picked.forEach(x => { const m = (byValue[x.label] ||= new Map()); m.set(x.newText, (m.get(x.newText) || 0) + 1); });
+  const split = Object.entries(byValue).map(([label, m]) => `<li><b>${esc(label)}:</b> ${[...m].sort((a, b) => b[1] - a[1]).map(([v, n]) => `${fmtInt(n)} ${esc(v)}`).join(' · ')}</li>`).join('');
+  uiPanelDialog(`Áp dụng ${fmtInt(r.count)} ô`, `<p><b>${fmtInt(r.count)}</b> ô của <b>${fmtInt(r.devices)}</b> thiết bị sẽ được ghi.</p><ul class="en-links">${split}</ul>${dcBulkWarnings(r.warnings)}
     ${over.length ? `<p>${fmtInt(over.length)} ô ghi đè hoặc cần xem riêng:</p><div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Thiết bị</th><th>Trường</th><th>Cũ</th><th>Mới</th></tr></thead><tbody>
       ${over.map(x => `<tr><td>${esc(dcName(x))}</td><td data-label="Trường">${esc(x.label)}</td><td class="wrap" data-label="Cũ">${esc(x.oldText || '—')}</td><td class="wrap" data-label="Mới"><div>${esc(x.newText)}${x.note ? `<span class="muted-sub">${esc(x.note)}</span>` : ''}</div></td></tr>`).join('')}</tbody></table></div>`
       : '<p class="muted-sub">Không ô nào ghi đè giá trị đang có.</p>'}`,

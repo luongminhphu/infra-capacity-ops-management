@@ -1237,11 +1237,30 @@ def draw_kinds(db: Session) -> Callable[[DcAsset], str]:
     return lambda a: draw_kind(a.kind or suggest_kind(a, kind_list), a.category, by_code)
 
 
-def kind_suggestions(db: Session) -> List[Tuple[DcAsset, str]]:
-    """(device, suggested kind) for every device in use that has no kind yet."""
+def kind_evidence(a: Any, kind_list: List[Dict[str, Any]]) -> Tuple[str, bool]:
+    """(text, weak): where `suggest_kind`'s answer for `a` comes from. Weak = the device name only, only the group of the
+    device (no keyword at all), or two fields pointing to different kinds."""
+    names = {k["code"]: k for k in kind_list}
+    hits = []
+    for label, text in (("chức năng", a.business_function), ("model", a.model), ("tên máy", a.device_id)):
+        code = match_kind(text or "", a.category, kind_list)
+        if code:
+            padded = f" {norm_text(text)} "
+            word = next(p.strip() for p in (names[code].get("_phrases") or _phrases(names[code])) if p in padded)
+            hits.append((label, code, word))
+    if not hits:
+        return "Theo nhóm thiết bị, không khớp từ khoá", True
+    label, code, word = hits[0]
+    other = next((h for h in hits[1:] if h[1] != code), None)
+    tail = f"; {other[0]} lại gợi ý {names[other[1]]['name']}" if other else ""
+    return f"Từ khoá “{word}” ở {label}{tail}", label == "tên máy" or bool(other)
+
+
+def kind_suggestions(db: Session) -> List[Tuple[DcAsset, str, str, bool]]:
+    """(device, suggested kind, evidence, weak) for every device in use that has no kind yet."""
     kind_list = _prep_kinds(kinds(db))
     rows = db.query(DcAsset).filter(DcAsset.removed.is_(False), (DcAsset.kind.is_(None)) | (DcAsset.kind == "")).order_by(DcAsset.id)
-    return [(a, k) for a in rows if (k := suggest_kind(a, kind_list))]
+    return [(a, k, *kind_evidence(a, kind_list)) for a in rows if (k := suggest_kind(a, kind_list))]
 
 
 def vendor_suggestions(db: Session, today: dt.date) -> List[Tuple[DcAsset, int]]:

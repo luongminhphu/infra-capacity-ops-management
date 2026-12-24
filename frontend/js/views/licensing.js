@@ -9,7 +9,7 @@
 
 const LIC_CATEGORY_LABEL = { windows_server: 'Windows Server', windows_client: 'Windows Client', linux: 'Linux', appliance: 'Appliance', other_unknown: 'Other / Unknown' };
 const LIC_CONF_LABEL = { confirmed: 'Đã xác nhận', high: 'Cao', medium: 'Trung bình', low: 'Thấp', none: 'Không có' };
-const LIC_SOURCE_LABEL = { manual: 'Override thủ công', tools: 'VMware Tools', config: 'Cấu hình VM', name: 'Tên VM', none: '—' };
+const LIC_SOURCE_LABEL = { manual: 'Ghi đè thủ công', tools: 'VMware Tools', config: 'Cấu hình VM', name: 'Tên VM', none: '—' };
 const LIC_STATUS = {
   ok: { cls: 'ok', word: 'AN TOÀN', label: 'Đủ license' }, shortfall: { cls: 'crit', word: 'VƯỢT NGƯỠNG', label: 'Thiếu hụt' },
   insufficient_data: { cls: 'warn', word: 'THEO DÕI', label: 'Chưa đủ dữ liệu' }, no_entitlement: { cls: 'na', label: 'Chưa nhập quyền sử dụng' },
@@ -51,6 +51,9 @@ function licSaveScopePref(arr) { try { localStorage.setItem(LIC_SCOPE_PREF, JSON
 
 function licKeyLabel(k) { const [vc, cl] = String(k).split('::'); return cl ? `${cl} (${vc})` : k; }
 
+/* Thông số host / HĐH guest are inventory pages: the page scope bar alone narrows them; the cluster chips belong to a license purchase. */
+const licInventoryTab = () => ['hardware', 'os'].includes(licState().sub);
+
 function licScope() {
   const st = licState();
   const vc = (typeof currentVcenterFilter !== 'undefined' && currentVcenterFilter && currentVcenterFilter !== 'import') ? currentVcenterFilter : 'all';
@@ -58,7 +61,7 @@ function licScope() {
   // only keep selected keys that exist in the current vCenter scope
   const avail = new Set((st.clusters || []).map(c => c.key));
   // global cluster filter wins: when it is set, the chip selection is paused (not combined)
-  const clusters = cl !== 'all' ? [] : (st.scopeClusters || []).filter(k => !st.clusters || avail.has(k));
+  const clusters = cl !== 'all' || licInventoryTab() ? [] : (st.scopeClusters || []).filter(k => !st.clusters || avail.has(k));
   return { vcenter: vc, cluster: cl, clusters };
 }
 
@@ -179,6 +182,7 @@ window.renderLicensingView = renderLicensingView;
 function renderLicBody() {
   const st = licState();
   const body = $('#licBody');
+  $('#viewLicensing').classList.toggle('lic-inventory', licInventoryTab());
   const needsAssess = !['hardware', 'os'].includes(st.sub);
   if (!st.inv || (needsAssess && !st.assess)) { body.innerHTML = `<div class="empty-note">${st.loading ? 'Đang tải dữ liệu…' : 'Chưa có dữ liệu inventory. Hãy đồng bộ vCenter hoặc import dữ liệu trước.'}</div>`; return; }
   if (st.sub === 'hardware') body.innerHTML = renderLicHardware();
@@ -222,7 +226,8 @@ async function onLicBodyClick(e) {
   const act = btn.dataset.licAction;
   const id = btn.dataset.id ? Number(btn.dataset.id) : null;
   try {
-    if (act === 'hw-expand') { st.inv.hosts.forEach(h => { st.hwOpen[`${h.vcenterKey || 'import'}||${h.cluster || '—'}`] = true; }); renderLicBody(); }
+    if (act === 'reload') { await licLoad(true); renderLicBody(); }
+    else if (act === 'hw-expand') { st.inv.hosts.forEach(h => { st.hwOpen[`${h.vcenterKey || 'import'}||${h.cluster || '—'}`] = true; }); renderLicBody(); }
     else if (act === 'hw-collapse') { st.hwOpen = {}; renderLicBody(); }
     else if (act === 'export-hw') await licExportHardware();
     else if (act === 'export-os') await licExportOs();
@@ -243,7 +248,7 @@ async function onLicBodyClick(e) {
       await api.licensing.upsertOverride({body: { vcenterKey: vm.vcenterKey || null, instanceUuid: vm.instanceUuid || null, vm: vm.vm, category: $('#licOvCat').value, osVersion: $('#licOvVer').value.trim() || null, osEdition: $('#licOvEd').value.trim() || null, note: $('#licOvNote').value.trim() || null }});
       st.editing = null; await licLoad(true); renderLicBody(); licSetStatus(`Đã lưu override cho ${vm.vm}.`);
     }
-    else if (act === 'override-delete') { await api.licensing.deleteOverride(id); st.editing = null; await licLoad(true); renderLicBody(); licSetStatus('Đã xoá override.'); }
+    else if (act === 'override-delete') { await api.licensing.deleteOverride(id); st.editing = null; await licLoad(true); renderLicBody(); licSetStatus('Đã bỏ ghi đè.'); }
     else if (act === 'ent-edit') { st.entEditing = st.ents.find(x => x.id === id); renderLicBody(); $('#licEntProduct')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (act === 'ent-focus') uiFocusForm('#licEntProduct');
     else if (act === 'ent-cancel') { st.entEditing = null; st.entKindDraft = null; renderLicBody(); }
@@ -382,7 +387,8 @@ async function licExportWhatif() {
 /* Engine texts stay as computed (they are hashed for snapshot reproducibility); worded for people here — same pairs as
    licensing/assess.py::DISPLAY_TEXT. */
 const LIC_VI = [['(needs_verification)', ''], ['confidence medium/low', 'độ tin cậy trung bình / thấp'],
-  ['override thủ công', 'ghi đè thủ công'], ['hoặc override.', 'hoặc ghi đè thủ công.'], ["Rule '", "Quy tắc '"]];
+  ['override thủ công', 'ghi đè thủ công'], ['hoặc override.', 'hoặc ghi đè thủ công.'], ["Rule '", "Quy tắc '"],
+  ['Chưa nhập entitlement', 'Chưa nhập quyền sử dụng'], ['core entitlement VCF/VVF/vSphere', 'core VCF/VVF/vSphere đã có'], ['core entitlement', 'core đã có']];
 function licVi(text) {
   let t = String(text || '');
   for (const [a, b] of LIC_VI) t = t.split(a).join(b);

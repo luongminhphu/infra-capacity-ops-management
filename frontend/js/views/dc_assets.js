@@ -158,12 +158,12 @@ function dcRender(openSheet) {
   const allOn = shown.length > 0 && shown.every(a => dcState.sel.has(a.id));
   const keep = uiSheetKeep(mount);
   const limitY = Math.round(d.limitMonths / 12), warnY = Math.round(d.warnMonths / 12);
-  const more = `<details class="ui-listbar-more"${dcState.age || dcState.showRemoved ? ' open' : ''}><summary>Lọc thêm</summary><div class="ui-listbar-more-body">
+  const more = `<details class="ui-listbar-more"${dcState.kind || dcState.age || dcState.showRemoved ? ' open' : ''}><summary>Lọc thêm</summary><div class="ui-listbar-more-body">
+      ${uiSelectField('dcKind', 'Loại thiết bị', `${dcOpt('', 'Mọi loại', dcState.kind)}${dcKinds().map(k => dcOpt(k.code, k.name, dcState.kind)).join('')}${dcOpt('-', 'Chưa phân loại', dcState.kind)}`)}
       ${uiSelectField('dcAge', 'Tuổi thiết bị', `${dcOpt('', 'Mọi độ tuổi', dcState.age)}${Object.entries(DC_AGE).map(([k, t]) => dcOpt(k, t, dcState.age)).join('')}`)}
       <label class="infra-check"><input type="checkbox" id="dcRemoved"${dcState.showRemoved ? ' checked' : ''}> Hiện thiết bị đã thanh lý / luân chuyển</label></div></details>`;
   const bar = uiListBar({ qAttr: 'id="dcQ"', q: dcState.q, placeholder: 'Tên, SN, asset tag, model…', issuesAttr: 'id="dcIssues"', issues: dcState.onlyIssues,
     extra: `${uiSelectField('dcCat', 'Nhóm thiết bị', `${dcOpt('', 'Mọi nhóm', dcState.cat)}${dcCats(dcState.cat).map(([c, t]) => dcOpt(c, t, dcState.cat)).join('')}`)}
-      ${uiSelectField('dcKind', 'Loại thiết bị', `${dcOpt('', 'Mọi loại', dcState.kind)}${dcKinds().map(k => dcOpt(k.code, k.name, dcState.kind)).join('')}${dcOpt('-', 'Chưa phân loại', dcState.kind)}`)}
       ${uiSelectField('dcLevel', 'Trạng thái', `${dcOpt('', 'Mọi trạng thái', dcState.level)}${dcOpt('crit', 'VƯỢT NGƯỠNG', dcState.level)}${dcOpt('bad', 'CẢNH BÁO', dcState.level)}${dcOpt('warn', 'THEO DÕI', dcState.level)}${dcOpt('ok', 'AN TOÀN', dcState.level)}${dcOpt('nodata', 'Chưa đủ dữ liệu', dcState.level)}`)}${more}` });
   const rule = `Ngưỡng: dùng từ ${limitY} năm CẢNH BÁO (không còn bảo hành phần cứng: VƯỢT NGƯỠNG), từ ${warnY} năm THEO DÕI. Thiết bị đủ ${limitY} năm trong năm kế hoạch được gợi ý ở Ngân sách → Ngân sách năm sau → “Thay thế thiết bị” (Capex). Bảo hành / license: Opex có số serial trùng${d.opexDetail ? '' : ' (chi tiết hợp đồng cần quyền xem Chi phí)'}.`;
   const split = `<section class="hm-split hm-sheet cp-split" data-sel-param="id" aria-label="Thiết bị Data Center"><div class="hm-list">
@@ -171,7 +171,7 @@ function dcRender(openSheet) {
         ${rows ? `<ul class="hm-rows" id="dcList" role="listbox" tabindex="0" aria-label="Thiết bị Data Center">${rows}</ul>` : uiNoMatch(d.items.length, 'data-dc-clear', 'thiết bị')}
         <p class="hm-hint"><span>${fmtInt(list.length)} / ${fmtInt(d.items.length)} thiết bị${list.length > 1000 ? ' (hiện 1.000 dòng đầu)' : ''} ${uiInfo(rule, 'Ngưỡng tuổi và bảo hành')}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="dcDetail" aria-live="polite">${uiEmpty('Chọn một thiết bị ở danh sách bên trái.')}</div></section>`;
-  mount.innerHTML = `${uiListPage({ verdict: dcVerdict(d.summary, d, dcState.warranty) + dcKpis(d.summary, d), title: 'Danh sách thiết bị', sub: 'Nhập từ Excel. Tuổi tính từ ngày đưa vào dùng; bảo hành ghép theo serial với Opex.',
+  mount.innerHTML = `${uiListPage({ verdict: dcVerdict(d.summary, d, dcState.warranty), title: 'Danh sách thiết bị', sub: 'Nhập từ Excel. Tuổi tính từ ngày đưa vào dùng; bảo hành ghép theo serial với Opex.',
       actions: `${dcAddButtons(admin)}
         ${uiMoreMenu([{ attr: 'data-dc-report="catalogPdf"', label: 'Danh mục PDF', title: 'Danh mục thiết bị theo loại và bản vẽ từng tủ rack' },
           { attr: 'data-dc-report="catalogXlsx"', label: 'Danh mục Excel', title: 'Danh mục thiết bị theo loại và bản vẽ từng tủ rack' },
@@ -180,7 +180,9 @@ function dcRender(openSheet) {
           { attr: 'data-dc-xlsx', label: `Danh sách đang lọc (Excel)` }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}
         ${uiMoreMenu([admin && { attr: 'data-dc-kinds', label: 'Loại & mã tài sản' }, admin && { attr: 'data-dc-suggest', label: 'Đề xuất điền dữ liệu' },
           d.summary.ge5 && { attr: 'data-dc-mail', label: 'Soạn email trình', title: `Hiện trạng, đề xuất và thiết bị dùng từ ${limitY} năm` }, { attr: 'data-dc-reload', label: 'Tải lại' }])}`, bar, split })}
+    ${dcKpis(d.summary, d)}
     ${dcWarrantyHtml(dcState.warranty)}`;
+  uiPhoneRows(mount.querySelector('.dc-wtable'), 5);
   dcBulkBar();
   refreshIcons();
   if ($('#dcList')) {      // a redraw keeps the open detail; a wide screen opens the first row when nothing is picked
@@ -368,9 +370,10 @@ function dcSelect(id, open, focus) {
   };
   const del = $('#dcDel');
   if (del) del.onclick = async () => {
-    if (!await uiConfirm(`Xoá thiết bị ${a.deviceId || a.serial}? Lần nhập Excel sau sẽ thêm lại nếu còn trong file.`, { danger: true, okLabel: 'Xoá thiết bị' })) return;
+    if (!await uiConfirm(`Xoá thiết bị ${a.deviceId || a.serial}? Vị trí trong tủ, quyết định vòng đời và ghi chú của nó mất theo, không hoàn tác được. Lần nhập Excel sau sẽ thêm lại nếu còn trong file.`, { danger: true, okLabel: 'Xoá thiết bị' })) return;
     try {
       await api.dcAssets.deleteAsset(a.id);
+      uiToast(`Đã xoá thiết bị ${a.deviceId || a.serial}.`);
       dcState.cur = null; uiSetHashParams({ id: '' });
       const split = box.closest('.hm-split');
       if (split.classList.contains('hm-open')) uiSheet(split, false);
@@ -518,6 +521,15 @@ function dcDecisionText(x) {
   return `${uiTag(x.label)}${bits.length ? ` ${esc(bits.join(' · '))}` : ''}<span class="muted-sub">${esc(x.by || '')}</span>`;
 }
 
+const DC_DECIDE_HELP = {
+  extend: 'Rời dòng Capex “Thay thế thiết bị”; bảo hành được gia hạn ở Opex (dòng “Gia hạn”, hoặc “Dùng tiếp thiết bị” khi chưa có Opex bảo hành).',
+  nocover: 'Dùng tiếp có chủ đích: không cảnh báo tuổi / thiếu bảo hành và không vào kế hoạch cho tới ngày xem lại.',
+  replace: 'Thiết bị đủ 5 năm nằm trong dòng Capex “Thay thế thiết bị” của Kế hoạch năm sau.',
+  dispose: 'Thiết bị chuyển sang “Đã thanh lý” từ ngày thanh lý, rời cảnh báo và kế hoạch.',
+  transfer: 'Như thanh lý nhưng ghi là đã chuyển cho Hà Nội.',
+  none: 'Bỏ quyết định đang có, đưa thiết bị lại vào dùng.',
+};
+
 /* Thay thế (Capex) or Dùng tiếp (renew in Opex) for one device or a whole plan line. Shared with Kế hoạch năm sau:
    base = { ids } or { groupOf, fiscalYear }; onDone runs after the decision is saved. */
 function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }) {
@@ -526,12 +538,7 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
   const opt = (v, t, c) => `<option value="${esc(v)}"${v === (c || '') ? ' selected' : ''}>${esc(t)}</option>`;
   uiPanelDialog(esc(title), `
     ${subtitle ? `<p class="dc-form-help"><b>${esc(subtitle)}</b></p>` : ''}
-    <p class="muted-sub dc-form-help">Thiết bị đủ 5 năm: <b>Thay thế</b> thì nằm trong dòng Capex “Thay thế thiết bị” của Kế hoạch năm sau;
-      <b>Dùng tiếp</b> (vượt ngân sách, còn tốt…) thì rời dòng Capex, bảo hành được gia hạn ở Opex — dòng “Gia hạn” của Opex đang có,
-      hoặc dòng “Dùng tiếp thiết bị” khi chưa có Opex bảo hành. <b>Không mua bảo hành</b>: dùng tiếp có chủ đích, không cảnh báo
-      tuổi / thiếu bảo hành và không vào kế hoạch cho tới ngày xem lại. <b>Thanh lý</b>: thiết bị chuyển sang “Đã thanh lý” từ ngày
-      thanh lý, rời cảnh báo và kế hoạch; <b>Luân chuyển cho HN</b> tương tự nhưng ghi là đã chuyển cho Hà Nội. Chọn quyết định khác để đưa
-      lại vào dùng.</p>
+    <p class="muted-sub dc-form-help" id="dcdWhat" role="status"></p>
     <div class="form-grid-aligned dc-form">
       <label class="field"><span>Quyết định</span><select id="dcdDecision">${[['extend', 'Dùng tiếp, gia hạn Opex'], ['nocover', 'Dùng tiếp, không mua bảo hành'], ['replace', 'Thay thế (Capex)'], ['dispose', 'Thanh lý'], ['transfer', 'Luân chuyển cho HN'], ['none', 'Chưa quyết định']].map(([k, t]) => opt(k, t, cur.decision || 'extend')).join('')}</select></label>
       <label class="field"><span>Lý do</span><select id="dcdReason">${opt('', '— Chọn —', cur.reason)}${Object.entries(DC_REASONS).map(([k, t]) => opt(k, t, cur.reason)).join('')}</select></label>
@@ -543,6 +550,7 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
   `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
    <button class="btn btn-primary btn-sm" type="button" id="dcdSave">Lưu quyết định</button>`);
   const sync = () => {
+    $('#dcdWhat').textContent = DC_DECIDE_HELP[$('#dcdDecision').value] || '';
     const v = $('#dcdDecision').value, ext = ['extend', 'nocover'].includes(v), disp = v === 'dispose' || v === 'transfer';
     $('#dcdReason').disabled = !ext; $('#dcdUntil').disabled = !(ext || disp);
     $('#dcdUntilLbl').textContent = v === 'transfer' ? 'Ngày luân chuyển' : disp ? 'Ngày thanh lý' : 'Dùng tiếp đến';
@@ -561,6 +569,7 @@ function dcDecisionForm({ title, subtitle, base, current, defaultUntil, onDone }
     try {
       await api.dcAssets.decide({ body });
       $('#spDialog').close();
+      uiToast(`Đã lưu quyết định ${title.replace(/^Quyết định — /, 'cho ')}.`);
       if (onDone) await onDone();
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#dcdSave').disabled = false; }
   };
@@ -675,24 +684,24 @@ function dcReceiveRows(text) {
   return rows.map(([serial, deviceId = '', assetTag = '']) => ({ serial, deviceId, assetTag }));
 }
 
-async function dcReceive(project = null, onDone = null) {
+async function dcReceive(project = null, onDone = null, preset = {}) {
   if (!dcState.data) await dcLoad();
   if (dcState.error) { uiAlert(dcState.error); return; }
   let projects = project ? [project] : [];
   if (!project && dcState.vendors) {       // supplier list present = this admin sees Chi phí
     try { projects = (await api.spendCapex.listProjects()).filter(p => p.status !== 'closed'); } catch (err) { uiAlert(err.message); return; }
   }
-  const kindList = dcKinds(), f = dcFields('dcr', { category: 'server' }, '— Theo ghi chú vị trí —');
+  const kindList = dcKinds(), f = dcFields('dcr', { category: preset.category || 'server' }, '— Theo ghi chú vị trí —');
   uiPanelDialog('Nhận thiết bị theo lô', `
     <p class="dc-form-help">Một lô gồm các máy cùng model. Nhập thông tin chung một lần, dán danh sách serial, xem trước rồi tạo.</p>
     <div class="form-grid-aligned dc-form" id="dcrForm">
       ${projects.length ? `<label class="field dc-recv-wide"><span>Dự án Capex</span><select id="dcrCapex">${project ? '' : dcOpt('', '— Không gắn —', '')}${projects.map(p => dcOpt(p.code, `${p.code} — ${p.name}`, '')).join('')}</select></label>
       <div class="dc-recv-wide dc-recv-hint hidden" id="dcrHint"></div>` : ''}
       ${f.kind}${f.cat}${f.brand}
-      ${dcInp('dcrModel', 'Model', '', 'maxlength="128" required list="dcrModels"')}
+      ${dcInp('dcrModel', 'Model', preset.model || '', 'maxlength="128" required list="dcrModels"')}
       ${f.vendor}${f.date}${f.site}${f.loc}${f.env}${f.biz}${f.type}
       ${dcInp('dcrNotes', 'Ghi chú', '', 'maxlength="500"')}
-      <label class="field dc-recv-wide"><span>Danh sách serial</span><textarea id="dcrRows" rows="7" class="mono" required spellcheck="false" autocomplete="off" placeholder="ABC1234&#10;ABC1235; esx-prod-05&#10;ABC1236; esx-prod-06; HSC-SVR-0106"></textarea>
+      <label class="field dc-recv-wide"><span>Danh sách serial</span><textarea id="dcrRows" rows="7" class="mono" required spellcheck="false" autocomplete="off" placeholder="ABC1234&#10;ABC1235; esx-prod-05&#10;ABC1236; esx-prod-06; HSC-SVR-0106">${esc(preset.rows || '')}</textarea>
         <span class="field-help">Mỗi dòng một máy: SN, tên, asset tag, cách nhau bằng Tab (dán từ Excel) hoặc dấu chấm phẩy. Tên trống thì lấy SN. Tối đa 200 dòng.</span></label>
     </div>
     <datalist id="dcrModels"></datalist>

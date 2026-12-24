@@ -229,8 +229,6 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
             row["gaps"] = [g for g in row["gaps"] if not any(w in g.lower() for w in ("entitlement", "quyền sử dụng"))]
         elif given:
             row.update(given)
-            if row["status"] == "no_entitlement":        # nothing entered yet → "missing" is not a fact
-                row["shortfall"] = row["shortfallMax"] = None
         elif ent_products and demand is not None:
             e = _entitled(ents, ent_products, today)
             row["entitled"], row["shortfall"] = e["units"], max(0, demand - e["units"])
@@ -239,6 +237,8 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
             row["status"] = assess_mod._status(demand, demand_max if rng else demand, e["units"], e["has"])
             if e["expired"]:
                 row["gaps"].append(f"{e['expired']} dòng quyền sử dụng đã hết hạn nên không tính.")
+        if row["status"] == "no_entitlement":        # nothing entered yet → "missing" is not a fact
+            row["shortfall"] = row["shortfallMax"] = None
         return row
 
     vmw, std, dc = result["vmware"], result["windowsServer"]["standard"], result["windowsServer"]["datacenter"]
@@ -296,7 +296,7 @@ def _cols(*pairs: str) -> List[Dict[str, str]]:
     return [{"key": k, "label": lbl} for k, lbl in (p.split("=", 1) for p in pairs)]
 
 
-COLS_VM = _cols("name=Tên", "ip=IP", "vcenterKey=vCenter", "cluster=Cluster", "os=Hệ điều hành", "power=Nguồn")
+COLS_VM = _cols("name=Tên", "ip=IP", "vcenterKey=vCenter", "cluster=Cluster", "os=Hệ điều hành", "power=Bật / tắt")
 COLS_HOST = _cols("name=Tên", "vcenter=vCenter", "cluster=Cluster", "platform=Nền tảng", "sockets=Socket", "cores=Core")
 COLS_CI = _cols("name=Tên", "omeName=Tên OME", "vendor=Hãng", "model=Model", "os=Hệ điều hành")
 COLS_EP = _cols("name=Tên", "type=Loại", "platform=Nền tảng", "os=Hệ điều hành", "lastSeen=Thấy lần cuối", "stale=Mất liên lạc", "vm=VM", "ip=IP")

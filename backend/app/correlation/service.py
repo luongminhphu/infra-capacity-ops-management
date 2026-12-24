@@ -350,6 +350,12 @@ def devices(db: Session, spend_ok: bool, osc=None, q: Optional[str] = None, miss
             continue
         rows.append(row)
     rows.sort(key=lambda r: (min((_rank(x["level"]) for x in r["findings"]), default=9), r["serial"]))
+    from .rules import RULES
+    worst = min(opened, key=lambda o: (_rank(o.level), o.rule, o.code), default=None)
+    if worst:       # the page verdict names it: title + rule label are its cause
+        title = db.query(XcheckFinding.title).filter(XcheckFinding.code == worst.code).scalar()
+        kpi["worst"] = {"code": worst.code, "rule": worst.rule, "level": worst.level, "title": title,
+                        "ruleLabel": RULES[worst.rule].label if worst.rule in RULES else worst.rule}
     kpi.update({"completePct": round(kpi["complete"] * 100 / kpi["running"], 1) if kpi["running"] and has_asset else None,
                 "findingsOpen": len(opened), "findingsCrit": sum(1 for o in opened if o.level == "crit"),
                 "findingsBad": sum(1 for o in opened if o.level == "bad"), "findingsWarn": sum(1 for o in opened if o.level == "warn"),

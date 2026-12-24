@@ -511,7 +511,9 @@ def _overall(res: Dict[str, Any]) -> str:
 # Engine texts (assumptions / dataGaps) are part of result_hash, so they stay as computed and are worded for people only at
 # display time (web: licensing.js::licVi — same pairs; PDF: report_license).
 DISPLAY_TEXT = (("(needs_verification)", ""), ("confidence medium/low", "độ tin cậy trung bình / thấp"),
-                ("override thủ công", "ghi đè thủ công"), ("hoặc override.", "hoặc ghi đè thủ công."), ("Rule '", "Quy tắc '"))
+                ("override thủ công", "ghi đè thủ công"), ("hoặc override.", "hoặc ghi đè thủ công."), ("Rule '", "Quy tắc '"),
+                ("Chưa nhập entitlement", "Chưa nhập quyền sử dụng"), ("core entitlement VCF/VVF/vSphere", "core VCF/VVF/vSphere đã có"),
+                ("core entitlement", "core đã có"))
 
 
 def display_text(text: str) -> str:

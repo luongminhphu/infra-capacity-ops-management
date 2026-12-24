@@ -42,6 +42,9 @@ async function renderHardwareView() {
 }
 
 function hwLevel(level) { const [tone, text] = UI_LEVELS[level] || UI_LEVELS.info; return uiPill(tone, text); }
+/* The server's overall level is hardware only: it says so, and an expired Dell warranty is a pill of its own (never part of the level). */
+function hwOverall(level) { const [tone, text] = UI_LEVELS[level] || UI_LEVELS.info; return `<span class="hw-pill">Phần cứng ${uiPill(tone, text)}</span>`; }
+function hwWarrantyPill(w) { return w && w.daysLeft != null && w.daysLeft < 0 ? `<span class="hw-pill">Hết bảo hành ${uiPill('warn', 'THEO DÕI')}</span>` : ''; }
 
 function hwWarrantyCell(w) {
   if (!w || !w.dellEnd) return '<span class="muted-sub">Chưa có dữ liệu</span>';
@@ -84,12 +87,17 @@ function hwDrawWarranty(list) {
   });
 }
 
-function hwVerdict(s) {
+/* Names the worst server and why (items come worst first from the server); at most two numbers, the rest is in the KPI strip. */
+function hwVerdict(s, items) {
   const lv = s.byLevel.crit || s.disksPredictive ? 'crit' : s.byLevel.bad ? 'bad' : s.byLevel.warn || s.firmwareBehind || s.warrantyExpired ? 'warn' : 'ok';
-  if (lv === 'ok') return uiVerdict('ok', `${fmtInt(s.servers)} máy chủ`, `${fmtInt(s.servers)} máy chủ đều AN TOÀN.`, [], 'Kết luận máy chủ');
-  const parts = [[s.byLevel.crit, 'máy vượt ngưỡng'], [s.byLevel.bad, 'máy cảnh báo'], [s.byLevel.warn, 'máy cần theo dõi'], [s.disksPredictive, 'ổ dự báo hỏng'],
-    [s.firmwareBehind, 'máy firmware lệch baseline'], [s.warrantyExpired, 'máy hết bảo hành Dell']].filter(p => p[0]).map(p => `${fmtInt(p[0])} ${p[1]}`);
-  return uiVerdict(lv, `${fmtInt(s.servers)} máy chủ`, `${parts.join(', ')}.`, [], 'Kết luận máy chủ');
+  const meta = `${fmtInt(s.servers)} máy chủ`;
+  const say = (text) => uiVerdict(lv, meta, text, [], 'Kết luận máy chủ');
+  if (lv === 'ok') return say(`${fmtInt(s.servers)} máy chủ đều AN TOÀN.`);
+  const hit = items.find(i => i.level !== 'ok'), issues = s.byLevel.crit + s.byLevel.bad + s.byLevel.warn;
+  if (hit) return say(`${hit.name}: ${hit.reasons.find(r => !r.startsWith('Trạng thái OME')) || hit.reasons[0] || (UI_LEVELS[hit.level] || UI_LEVELS.info)[1]}.${issues > 1 ? ` Còn ${fmtInt(issues - 1)} máy khác cần xử lý phần cứng.` : ''}`);
+  const old = items.filter(i => i.warranty && i.warranty.daysLeft < 0).sort((a, b) => a.warranty.daysLeft - b.warranty.daysLeft);
+  if (!old.length) return say('Có máy chủ cần theo dõi.');
+  return say(`Phần cứng không lỗi, nhưng ${old[0].name} đã hết bảo hành Dell ${fmtInt(-old[0].warranty.daysLeft)} ngày.${old.length > 1 ? ` Còn ${fmtInt(old.length - 1)} máy khác cũng đã hết.` : ''}`);
 }
 
 /* how: 'deep' = entered with ?s=&d= naming another server (keep it, phones open the sheet), 'pick' = keep the open one while it is listed, else the first (wide screens),
@@ -112,8 +120,8 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
     const note = i.reasons.length ? `${i.reasons[0]}${i.reasons.length > 1 ? ` (+${fmtInt(i.reasons.length - 1)})` : ''}` : w;
     return `<li class="hm-row" role="option" id="hw-${n}" data-hw-key="${esc(i.sourceKey)}|${esc(i.deviceId)}" aria-selected="false">
       <span class="hm-lv lv-${esc(i.level)}" aria-hidden="true"></span><span class="hm-t">${esc(i.name)}</span>
-      <span class="hm-r"><b>${esc((UI_LEVELS[i.level] || UI_LEVELS.info)[1])}</b></span>
-      <span class="hm-m">${esc([i.serviceTag, i.model].filter(Boolean).join(' · '))}${note ? `<span class="muted-sub">${esc(note)}</span>` : ''}</span></li>`;
+      <span class="hm-r"><b>${esc((UI_LEVELS[i.level] || UI_LEVELS.info)[1])}</b>Phần cứng</span>
+      <span class="hm-m">${esc([i.serviceTag, i.model].filter(Boolean).join(' · '))}${note ? `<span class="muted-sub">${esc(note)}</span>` : ''}${hwWarrantyPill(i.warranty) ? `<span class="hw-war">${hwWarrantyPill(i.warranty)}</span>` : ''}</span></li>`;
   }).join('');
   const src = d.sources.filter(x => !x.never).map(x => `${x.name}: ${x.capturedAt ? `đồng bộ ${uiDateTime(x.capturedAt, 'short')}` : 'chưa có dữ liệu'}${x.baselineConfigured === false ? ' · chưa cấu hình baseline firmware' : ''}`).join(' · ');
   /* Sources not synced yet / failing / partly read: one box, each with its state pill, sync button for the admin. */
@@ -129,7 +137,7 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
       ${uiSelectField('hwDays', 'Hạn bảo hành Dell', HW_DAYS.map(([v, t]) => uiOption(v, t, hwState.days)).join(''), 'hw-filter')}` });
   const rule = `Trạng thái tổng = mức xấu nhất của trạng thái OME, linh kiện lỗi, ổ dự báo hỏng (VƯỢT NGƯỠNG) và firmware lệch baseline (THEO DÕI).${d.opexDetail ? '' : ' Mã Opex cần quyền xem Chi phí.'}`;
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${notes}
-    ${uiListPage({ verdict: hwVerdict(s), title: 'Máy chủ', sub: esc(src),
+    ${uiListPage({ verdict: hwVerdict(s, d.items), title: 'Máy chủ', sub: esc(src),
       actions: `<button class="btn btn-secondary btn-sm" type="button" data-hw-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-hw-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>`, bar,
       split: `<section class="hm-split hm-sheet cp-split" data-sel-param="s,d" aria-label="Máy chủ vật lý"><div class="hm-list">
@@ -196,7 +204,7 @@ function hwDetailHtml(d) {
   const alerts = d.alerts.map(a => `<tr><td>${esc(uiDateTime(a.at, 'short'))}</td><td>${uiPill(sevTone[a.severity] || 'na', (UI_LEVELS[a.severity] || UI_LEVELS.info)[1])}</td>
       <td>${esc(a.category || '—')}</td><td class="wrap">${esc(a.message || '—')}<span class="muted-sub">${esc(a.messageId || '')}</span></td></tr>`);
   const baseline = d.source && d.source.baselineConfigured === false ? uiNote('OME chưa cấu hình baseline firmware — chưa so được phiên bản.') : '';
-  return `${uiDetailHead(esc(d.name), esc([d.serviceTag, d.model, d.powerText].filter(Boolean).join(' · ')), hwLevel(d.level))}
+  return `${uiDetailHead(esc(d.name), esc([d.serviceTag, d.model, d.powerText].filter(Boolean).join(' · ')), `${hwOverall(d.level)} ${hwWarrantyPill(w)}`)}
     ${uiDetailActions(d.serviceTag ? `<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref('server', d.serviceTag))}"><i data-lucide="box"></i>Mở thẻ máy chủ</a>` : '')}
     ${d.reasons && d.reasons.length ? `<ul class="en-links">${d.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
     ${uiDl([['Service tag', esc(d.serviceTag || '—')], ['iDRAC', idrac], ['Hệ điều hành', esc(d.os || '—')], ['Hostname', esc(d.osHostname || '—')],

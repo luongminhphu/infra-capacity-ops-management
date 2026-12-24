@@ -106,7 +106,7 @@ def fresh(db, a):
 
 # ---------------------------------------------------------------- sources
 def test_each_source(db, admin):
-    a = dev(db, "KW0001", kind=None, category="server")
+    a = dev(db, "KW0001", kind=None, category="server", model="Rack Server X1")
     b = dev(db, "OPX0001")
     vid = opex(db, "OPX0001")
     z = dev(db, "ZOLD001", model="C9500")
@@ -395,3 +395,16 @@ def test_query_count_is_flat(db):
     few = count()
     seed(5, 40)
     assert count() == few
+
+
+def test_weak_keyword_evidence_is_reviewed_apart(db, admin):
+    """A kind taken from the device name, the group alone, or disagreeing fields is shown with its evidence but not bulk-selectable."""
+    dev(db, "M0001", kind=None, category="network", model="Catalyst Switch 9300")
+    dev(db, "N0001", kind=None, category="network", device_id="core-sw-01")
+    dev(db, "G0001", kind=None, category="server", model="AP8853", device_id="pdu-a")
+    dev(db, "C0001", kind=None, category="network", model="Router 4000", device_id="edge-switch")
+    db.commit()
+    got = {r["serial"]: (r["new"], r["sourceText"], r["selectable"]) for r in admin.get(S).json()["items"] if r["field"] == "kind"}
+    assert got == {"M0001": ("SW", "Từ khoá “switch” ở model", True), "N0001": ("SW", "Từ khoá “sw” ở tên máy", False),
+                   "G0001": ("SR", "Theo nhóm thiết bị, không khớp từ khoá", False),
+                   "C0001": ("RT", "Từ khoá “router” ở model; tên máy lại gợi ý Switch", False)}
