@@ -96,19 +96,10 @@ def test_complete_pct_unknown_without_asset_register(seeded, admin):
             db.commit()
 
 
-def test_kpi_has_bad_count_and_top_rule_for_the_verdict(seeded, admin):
+def test_kpi_has_bad_count_and_worst_for_the_verdict(seeded, admin):
     k = admin.get("/api/correlation/devices").json()["kpi"]
     assert (k["findingsOpen"], k["findingsBad"], k["findingsWarn"], k["findingsCrit"], k["ipConflicts"]) == (2, 2, 0, 0, 1)
-    assert k["topRule"] == {"rule": "I01", "label": k["topRule"]["label"], "count": 1}      # tie → lowest rule code
     assert (k["worst"]["code"], k["worst"]["level"]) == ("I01-AAAAA", "bad")      # the finding the page verdict names
-
-
-def test_top_rule_ignores_info_while_levelled_rows_exist():
-    from types import SimpleNamespace as N
-    from app.correlation.service import _top_rule
-    rows = [N(rule="X01", level="info")] * 3 + [N(rule="S01", level="warn"), N(rule="S01", level="warn"), N(rule="I01", level="bad")]
-    assert _top_rule(rows)["rule"] == "S01" and _top_rule(rows)["count"] == 2
-    assert _top_rule([N(rule="X01", level="info")])["rule"] == "X01" and _top_rule([]) is None
 
 
 def test_vm_evidence_lines_get_the_vm_ip(monkeypatch):

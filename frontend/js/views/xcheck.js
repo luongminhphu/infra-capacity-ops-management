@@ -214,7 +214,7 @@ function xcVerdict(k, ownerScope) {
   if (lv === 'ok') return uiVerdict('ok', meta, 'Các nguồn khớp nhau, không có phát hiện đối soát nào ở mức theo dõi trở lên.', [...infoPt, ...ownPt], 'Kết luận đối soát');
   const w = k.worst, more = k.findingsCrit + k.findingsBad + k.findingsWarn - 1;
   return uiVerdict(lv, meta, `${w.title.split(' — ')[0]} (${w.ruleLabel}).${more > 0 ? ` Còn ${fmtInt(more)} phát hiện khác cần xử lý.` : ''}`, ownPt, 'Kết luận đối soát',
-    `<a class="link-btn" href="${esc(xcHref({ code: w.code }))}">Mở phát hiện ${esc(w.code)}</a> · quy tắc ${xcRuleLink(w.rule)}`);
+    `${ownerScope ? '' : `<a class="link-btn" href="${esc(xcHref({ code: w.code }))}">Mở phát hiện ${esc(w.code)}</a> · `}quy tắc ${xcRuleLink(w.rule)}`);
 }
 
 /* Findings tab as filtered on screen. The server Excel (matrix + open findings) follows q / level / rule / missing but not the state select or "chỉ mục cần xử lý". */

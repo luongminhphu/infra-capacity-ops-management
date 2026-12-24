@@ -512,7 +512,7 @@ def _overall(res: Dict[str, Any]) -> str:
 # display time (web: licensing.js::licVi — same pairs; PDF: report_license).
 DISPLAY_TEXT = (("(needs_verification)", ""), ("confidence medium/low", "độ tin cậy trung bình / thấp"),
                 ("override thủ công", "ghi đè thủ công"), ("hoặc override.", "hoặc ghi đè thủ công."), ("Rule '", "Quy tắc '"),
-                ("Chưa nhập entitlement", "Chưa nhập quyền sử dụng"), ("nhập entitlement", "nhập quyền sử dụng"), ("core entitlement VCF/VVF/vSphere", "core VCF/VVF/vSphere đã có"),
+                ("nhập entitlement", "nhập quyền sử dụng"), ("core entitlement VCF/VVF/vSphere", "core VCF/VVF/vSphere đã có"),
                 ("core entitlement", "core đã có"), ("kết luận compliance", "kết luận đủ hay thiếu"))
 
 

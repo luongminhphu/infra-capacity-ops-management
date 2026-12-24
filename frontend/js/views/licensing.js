@@ -26,7 +26,7 @@ function licState() {
     appState.licensing = {
       sub: 'hardware', inv: null, assess: null, rules: null, ents: null, snaps: null, bound: false, loading: false,
       clusters: null, scopeClusters: licLoadScopePref(),
-      filters: { category: 'all', confidence: 'all', source: 'all', cluster: 'all', q: '' },
+      filters: { category: 'all', confidence: 'all', source: 'all', q: '' },
       hwOpen: {}, editing: null, entEditing: null, ruleEditing: null,
       whatif: { type: 'remove_host', form: {}, result: null, busy: false },
       viewingSnapshot: null, lastScopeKey: null,
@@ -393,7 +393,7 @@ async function licExportWhatif() {
 /* Engine texts stay as computed (they are hashed for snapshot reproducibility); worded for people here — same pairs as
    licensing/assess.py::DISPLAY_TEXT. */
 const LIC_VI = [['(needs_verification)', ''], ['confidence medium/low', 'độ tin cậy trung bình / thấp'],
-  ['override thủ công', 'ghi đè thủ công'], ['Chưa nhập entitlement', 'Chưa nhập quyền sử dụng'], ['nhập entitlement', 'nhập quyền sử dụng'],
+  ['override thủ công', 'ghi đè thủ công'], ['nhập entitlement', 'nhập quyền sử dụng'],
   ['core entitlement VCF/VVF/vSphere', 'core VCF/VVF/vSphere đã có'], ['core entitlement', 'core đã có'],
   ['kết luận compliance', 'kết luận đủ hay thiếu'], ['hoặc override.', 'hoặc ghi đè thủ công.'], ["Rule '", "Quy tắc '"]];
 function licVi(text) {

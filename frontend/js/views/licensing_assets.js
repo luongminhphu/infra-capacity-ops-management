@@ -128,7 +128,6 @@ function licFilteredVms() {
     if (f.category !== 'all' && v.os.category !== f.category) return false;
     if (f.confidence !== 'all' && v.os.confidence !== f.confidence) return false;
     if (f.source !== 'all' && v.os.source !== f.source) return false;
-    if (f.cluster !== 'all' && v.cluster !== f.cluster) return false;
     if (q) {
       const hay = `${v.vm} ${v.ipAddress || ''} ${v.host} ${v.cluster} ${v.os.osVersion || ''} ${v.os.evidence?.guestFullName || ''} ${v.os.evidence?.toolsGuestFullName || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;

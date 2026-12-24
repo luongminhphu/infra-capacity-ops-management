@@ -43,7 +43,7 @@ async function renderHardwareView() {
 
 function hwLevel(level) { const [tone, text] = UI_LEVELS[level] || UI_LEVELS.info; return uiPill(tone, text); }
 /* The server's overall level is hardware only: it says so, and an expired Dell warranty is a pill of its own (never part of the level). */
-function hwOverall(level) { const [tone, text] = UI_LEVELS[level] || UI_LEVELS.info; return `<span class="hw-pill">Phần cứng ${uiPill(tone, text)}</span>`; }
+function hwOverall(level) { return `<span class="hw-pill">Phần cứng ${hwLevel(level)}</span>`; }
 function hwWarrantyPill(w) { return w && w.daysLeft != null && w.daysLeft < 0 ? `<span class="hw-pill">Hết bảo hành ${uiPill('warn', 'THEO DÕI')}</span>` : ''; }
 
 function hwWarrantyCell(w) {

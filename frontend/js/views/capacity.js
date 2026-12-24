@@ -407,28 +407,25 @@ document.addEventListener('click', (e) => {
 /* ---------- Inventory: Host table ---------- */
 // Rows exactly as the Host table shows them (global filter + search + sort);
 // shared by the renderer and the Excel export so "what you see is what you get".
+/* Hosts under the page scope, worst first. */
+function hostScopeRows() {
+  return buildHostRows().filter(h => (appState.filters.cluster === 'all' || h.cluster === appState.filters.cluster)
+    && (appState.filters.host === 'all' || h.host === appState.filters.host))
+    .sort((a, b) => uiLevelCmp(a.overall.cls, b.overall.cls) || Math.max(b.cpuPct, b.ramPct) - Math.max(a.cpuPct, a.ramPct));
+}
+
 function getHostTableRows() {
-  const rows = buildHostRows().filter(h => {
-    if (appState.filters.cluster !== 'all' && h.cluster !== appState.filters.cluster) return false;
-    if (appState.filters.host !== 'all' && h.host !== appState.filters.host) return false;
-    if (appState.hostTableSearch.trim()) {
-      const q = appState.hostTableSearch.trim().toLowerCase();
-      if (!(h.host + ' ' + h.cluster).toLowerCase().includes(q)) return false;
-    }
-    return true;
-  });
-  rows.sort((a, b) => uiLevelCmp(a.overall.cls, b.overall.cls) || Math.max(b.cpuPct, b.ramPct) - Math.max(a.cpuPct, a.ramPct));      // worst first until a header is clicked
+  const q = appState.hostTableSearch.trim().toLowerCase();
+  const rows = hostScopeRows().filter(h => !q || `${h.host} ${h.cluster}`.toLowerCase().includes(q));      // worst first until a header is clicked
   return applySort(rows, 'hostTable', (r, key) => r[key]);
 }
 
 /* Heaviest host under the page scope (the search box does not change the conclusion). */
 function renderInventoryVerdict() {
   const box = $('#invVerdict');
-  const rows = buildHostRows().filter(h => (appState.filters.cluster === 'all' || h.cluster === appState.filters.cluster)
-    && (appState.filters.host === 'all' || h.host === appState.filters.host));
+  const rows = hostScopeRows();
   if (!rows.length) { box.innerHTML = ''; return; }
   const peak = (h) => (h.ramPct >= h.cpuPct ? ['RAM', h.ramPct] : ['CPU', h.cpuPct]);
-  rows.sort((a, b) => uiLevelCmp(a.overall.cls, b.overall.cls) || peak(b)[1] - peak(a)[1]);
   const worst = rows[0], lv = worst.overall.cls, meta = `${fmtInt(rows.length)} host`;
   const [what, pct] = peak(worst), more = rows.filter(h => h.overall.cls !== 'ok').length - 1;
   const text = lv === 'ok' ? `Mọi host đều trong ngưỡng CPU và RAM; cao nhất là ${worst.host} (${what} ${fmtNum(pct, 1)}\u00a0% ngưỡng).`
