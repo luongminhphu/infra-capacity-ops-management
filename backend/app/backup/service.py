@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, aliased
 from .. import data_access
 from ..models import AppSetting, BackupJob, BackupScheduleRule, BackupScopeRule
 from . import analysis, status_codes
+from .offload import copies
 
 logger = logging.getLogger(__name__)
 
@@ -151,8 +152,9 @@ def _catalog(db: Session, keys: List[str]):
     from ..outage.models import OutageStorageUnit
     unit_pool = {(r.nbu_key, r.name): r.disk_pool for r in db.query(OutageStorageUnit).filter(
         OutageStorageUnit.nbu_key.in_(keys), OutageStorageUnit.disk_pool.isnot(None))}
-    images = db.query(BackupImage.nbu_key, BackupImage.policy, BackupImage.kbytes, BackupImage.storage_units, BackupImage.backup_time,
-                          BackupImage.expires_at).filter(BackupImage.nbu_key.in_(keys)).all()      # NULL units (not read yet) count as no copy listed
+    images = [(k, p, kb, copies(units), written, expires) for k, p, kb, units, written, expires in      # NULL units (not read yet) = no copy listed
+              db.query(BackupImage.nbu_key, BackupImage.policy, BackupImage.kbytes, BackupImage.storage_units, BackupImage.backup_time,
+                       BackupImage.expires_at).filter(BackupImage.nbu_key.in_(keys))]
     images = _units_from_jobs(db, keys, images)
     db.info["bk_catalog"][tuple(keys)] = unit_pool, images
     return unit_pool, images
@@ -163,7 +165,6 @@ def _units_named_like_pools(unit_pool: Dict[Any, str], images: List[tuple], pool
     ("Backup_Storage", "stu_disk_Backup_Storage") go on that pool, like `dr.service.pool_name` does for the API's pool ids; on a
     server with a single disk pool every unit still unresolved goes on it.
     shortcut: a tape / cloud unit of such a server is counted on the disk pool too; upgrade by reading the unit type."""
-    import json
     from ..dr.service import pool_name
     names: Dict[str, set] = defaultdict(set)
     for r in pool_rows:
@@ -171,7 +172,7 @@ def _units_named_like_pools(unit_pool: Dict[Any, str], images: List[tuple], pool
     # a pool kept as NetBackup gave it (an id, or read before the pool list existed) is renamed to the pool row it points at
     out = {(k, u): pool_name(v, names[k]) for (k, u), v in unit_pool.items()}
     for k, _p, _kb, units, *_ in images:
-        for unit, _e in json.loads(units or "[]"):
+        for unit, _e in copies(units):
             if out.get((k, unit)) not in names[k]:
                 guess = pool_name(unit, names[k])
                 if guess not in names[k] and len(names[k]) == 1:     # a server with one disk pool: every unit leads to it
@@ -187,7 +188,6 @@ ANY_STORAGE = {"", "any", "any_available", "any available", "__any__", "-", "non
 def _units_from_policy(images: List[tuple], policies: List[Dict[str, Any]], pool_rows: List[Dict[str, Any]]) -> List[tuple]:
     """Images still without a storage unit (none in the catalog, no recent job) take the storage their policy names; a policy on
     "any available" storage takes the server's only disk pool when it has exactly one. Flagged like the job fallback (7th field)."""
-    import json
     storage = {(p["nbuKey"], p["name"]): (p.get("storage") or "").strip() for p in policies}
     pools: Dict[str, List[str]] = defaultdict(list)
     for r in pool_rows:
@@ -195,10 +195,10 @@ def _units_from_policy(images: List[tuple], policies: List[Dict[str, Any]], pool
     out = []
     for k, p, kb, units, written, expires, *flag in images:
         unit = None
-        if json.loads(units or "[]") == []:
+        if copies(units) == []:
             st = storage.get((k, p), "")
             unit = st if st.lower() not in ANY_STORAGE else (pools[k][0] if len(pools[k]) == 1 else None)
-        out.append((k, p, kb, json.dumps([[unit, expires.isoformat() if expires else None]]), written, expires, True) if unit
+        out.append((k, p, kb, [[unit, expires.isoformat() if expires else None]], written, expires, True) if unit
                    else (k, p, kb, units, written, expires, *(flag or [False])))
     return out
 
@@ -208,9 +208,8 @@ def _units_from_jobs(db: Session, keys: List[str], images: List[tuple]) -> List[
     the last 60 days), as one copy expiring with the image. The 7th field flags them so the what-if can say the pool is inferred.
     shortcut: a policy writing to several storage units is put on its main one; upgrade if the catalog starts returning copies."""
     import datetime as dt
-    import json
     from sqlalchemy import func
-    missing = {(k, p) for k, p, _kb, units, *_ in images if p and json.loads(units or "[]") == []}
+    missing = {(k, p) for k, p, _kb, units, *_ in images if p and copies(units) == []}
     if not missing:
         return images
     rows = (db.query(BackupJob.nbu_key, BackupJob.policy_name, BackupJob.storage_unit, func.sum(BackupJob.kbytes))
@@ -223,9 +222,9 @@ def _units_from_jobs(db: Session, keys: List[str], images: List[tuple]) -> List[
             best[(k, p)] = (unit, kb or 0)
     out = []
     for k, p, kb, units, written, expires in images:
-        unit = best.get((k, p), (None,))[0] if json.loads(units or "[]") == [] else None
+        unit = best.get((k, p), (None,))[0] if copies(units) == [] else None
         if unit:
-            out.append((k, p, kb, json.dumps([[unit, expires.isoformat() if expires else None]]), written, expires, True))
+            out.append((k, p, kb, [[unit, expires.isoformat() if expires else None]], written, expires, True))
         else:
             out.append((k, p, kb, units, written, expires, False))
     return out

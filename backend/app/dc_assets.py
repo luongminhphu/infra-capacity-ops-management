@@ -1188,8 +1188,8 @@ def delete_kind(db: Session, code: str) -> None:
     db.flush()
 
 
-def _phrases(k: Dict[str, Any]) -> List[List[str]]:
-    return [p for p in (norm_text(x).split() for x in (k["code"], k["name"], *k["keywords"])) if p]
+def _phrases(k: Dict[str, Any]) -> List[str]:
+    return [f" {p} " for p in (norm_text(x) for x in (k["code"], k["name"], *k["keywords"])) if p]
 
 
 def _prep_kinds(kind_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -1200,11 +1200,8 @@ def _prep_kinds(kind_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 def match_kind(text: str, category: str, kind_list: List[Dict[str, Any]]) -> Optional[str]:
     """Kind whose code / name / keyword occurs in `text` as a run of whole words ("SAP App" has no "ap"). Several
     kinds: the ones of `category` win; still more than one → None."""
-    toks = norm_text(text).split()
-
-    def has(p: List[str]) -> bool:
-        return any(toks[i:i + len(p)] == p for i in range(len(toks) - len(p) + 1))
-    hits = [k for k in kind_list if any(has(p) for p in (k.get("_phrases") or _phrases(k)))]
+    padded = f" {norm_text(text)} "                     # norm_text: words of a-z0-9, one space between
+    hits = [k for k in kind_list if any(p in padded for p in (k.get("_phrases") or _phrases(k)))]
     hits = [k for k in hits if k["category"] == category] or hits
     return hits[0]["code"] if len(hits) == 1 else None
 

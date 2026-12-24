@@ -9,6 +9,7 @@ from ..config import get_settings
 from ..database import get_db
 from ..models import User
 from ..security import get_current_user
+from ..shared.fastjson import FastJSON
 from ..timeutil import to_vn_date
 
 from ..scope import OwnerScope, owner_scope_query, scope_keys as _scope_keys, split_csv as _split_csv
@@ -192,4 +193,4 @@ def executive_overview(
     }
     if osc.active:                      # the unfiltered response keeps its exact shape
         out["ownerScope"] = osc.describe(db)
-    return out
+    return FastJSON(out)

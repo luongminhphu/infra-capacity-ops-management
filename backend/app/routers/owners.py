@@ -31,6 +31,7 @@ from ..pagination import paginate
 from ..owners import mail_drafts
 from ..scope import OwnerScope, owner_scope_query, split_csv
 from ..security import get_current_user
+from ..shared.fastjson import FastJSON
 from ..shared.filetype import XLSX, FileRejected, detect_type
 
 router = APIRouter(prefix="/api/systems", tags=["owners"])
@@ -153,8 +154,8 @@ def mail_draft_list(period: str = Query("", max_length=16), due: str = Query("",
     p, d = _draft_args(period, due)
     res = mail_drafts.owners(db, osc)
     drafted = mail_drafts.drafted_at(db, p)
-    return {"period": p, "due": d.isoformat(), "owners": [mail_drafts.summary(o, drafted) for o in res["owners"]], "noOwner": res["noOwner"],
-            "truncated": res["truncated"], "scope": res["scope"]}
+    return FastJSON({"period": p, "due": d.isoformat(), "owners": [mail_drafts.summary(o, drafted) for o in res["owners"]], "noOwner": res["noOwner"],
+                     "truncated": res["truncated"], "scope": res["scope"]})
 
 
 def _one_owner(db: Session, osc: OwnerScope, owner: str, systems: Optional[str] = None, compare: bool = False) -> Dict[str, Any]:

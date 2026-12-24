@@ -127,6 +127,9 @@ class Settings(BaseSettings):
     # 0 = render in the request thread. Requests beyond 2 × workers wait up to pdf_queue_seconds, then get 503.
     pdf_workers: int = Field(default=2, ge=0, le=8)
     pdf_queue_seconds: int = Field(default=60, ge=1, le=600)
+    # Allocations between two garbage collections. Python's 700 made every big report rescan the cached jobs / VMs
+    # (15-20 % of its time). 0 = Python's own. Measure again when the image moves past Python 3.12 (incremental GC).
+    gc_gen0_threshold: int = Field(default=50_000, ge=0)
 
     jwt_secret: str = Field(default=DEFAULT_JWT_SECRET)
     jwt_algorithm: str = "HS256"

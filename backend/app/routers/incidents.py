@@ -10,6 +10,7 @@ from ..events import assist, service
 from ..models import User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user
+from ..shared.fastjson import FastJSON
 
 router = APIRouter(prefix="/api/incidents", tags=["incidents"])
 
@@ -117,7 +118,7 @@ def change_log(kind: Optional[str] = Query(default=None, max_length=32), user_na
                ci: Optional[int] = Query(default=None, ge=1), osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Nhật ký thay đổi (G6): vCenter events (who, what, when) + snapshot changes no event explains."""
     from ..events import changes
-    return changes.listing(db, kind, user_name, days, q, osc, ci=ci)
+    return FastJSON(changes.listing(db, kind, user_name, days, q, osc, ci=ci))
 
 
 @changes_router.get("/stats", summary="Tỷ lệ thay đổi dẫn tới sự cố theo tháng")

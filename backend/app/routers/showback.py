@@ -15,6 +15,7 @@ from ..features import require_feature
 from ..models import AuditLog, User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
+from ..shared.fastjson import FastJSON
 from ..showback import service
 from ..spend.roles import require_spend
 
@@ -25,7 +26,7 @@ YEAR = Query(default=None, ge=2000, le=2100)
 @router.get("", summary="Báo cáo chi phí showback theo hệ thống và phòng ban")
 def report(year: Optional[int] = YEAR, osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user),
            db: Session = Depends(get_db)):
-    return service.report(db, year, osc=osc)
+    return FastJSON(service.report(db, year, osc=osc))
 
 
 @router.put("/prices/{year}", dependencies=[Depends(require_feature("spend"))], summary="Lưu đơn giá showback của một năm tài chính")

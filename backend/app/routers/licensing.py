@@ -25,6 +25,7 @@ from ..licensing import os_classify, rules as rules_mod, whatif as whatif_mod
 from ..models import LicenseAssessment, LicenseEntitlement, LicenseRuleSet, ReportLogo, User, VmOsOverride
 from ..features import require_feature
 from ..security import get_current_user, require_admin
+from ..shared.fastjson import FastJSON
 from ..timeutil import to_iso_utc
 
 from ..scope import scope_keys as _scope_keys
@@ -107,12 +108,12 @@ def inventory(vcenter: Optional[str] = Query(default="all"), cluster: Optional[s
         for k in dist:
             val = r.get(k) or "—"
             dist[k][val] = dist[k].get(val, 0) + 1
-    return {"hosts": host_rows, "vms": vm_rows, "summary": summary, "distribution": dist, "runMeta": run_meta.get("runs"),
-            "scope": _scope(vcenter, cluster, run_meta, clusters),
-            "totals": {"hosts": len(host_rows), "sockets": sum(h["sockets"] for h in host_rows),
-                       "physicalCores": sum(h["cores"] for h in host_rows),
-                       "logicalThreads": sum((h["threads"] or 0) for h in host_rows),
-                       "vcpuAllocated": sum(float(v.get("vcpu") or 0) for v in classified), "vms": len(classified)}}
+    return FastJSON({"hosts": host_rows, "vms": vm_rows, "summary": summary, "distribution": dist, "runMeta": run_meta.get("runs"),
+                     "scope": _scope(vcenter, cluster, run_meta, clusters),
+                     "totals": {"hosts": len(host_rows), "sockets": sum(h["sockets"] for h in host_rows),
+                                "physicalCores": sum(h["cores"] for h in host_rows),
+                                "logicalThreads": sum((h["threads"] or 0) for h in host_rows),
+                                "vcpuAllocated": sum(float(v.get("vcpu") or 0) for v in classified), "vms": len(classified)}})
 
 
 # ---------------------------------------------------------------------------

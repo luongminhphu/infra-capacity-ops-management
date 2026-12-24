@@ -8,13 +8,14 @@ from ..database import get_db
 from ..models import User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user
+from ..shared.fastjson import FastJSON
 
 router = APIRouter(prefix="/api/contention", tags=["contention"])
 
 
 @router.get("", summary="Báo cáo nghẽn tài nguyên VM và host")
 def report(osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return service.report(db, osc)
+    return FastJSON(service.report(db, osc))
 
 
 @router.get("/history", summary="Lịch sử số đo nghẽn của một VM hoặc host")

@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import logging
 import re
 from contextlib import asynccontextmanager
@@ -94,6 +95,8 @@ def check_startup_secrets(settings) -> None:
 async def lifespan(app: FastAPI):
     settings = get_settings()
     check_startup_secrets(settings)
+    if settings.gc_gen0_threshold:
+        gc.set_threshold(settings.gc_gen0_threshold, 10, 10)
     ensure_schema()
 
     from . import secrets_box
