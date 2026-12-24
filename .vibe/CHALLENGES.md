@@ -13,6 +13,10 @@
 - C-09 [Major] Gõ tay "1.200.000,00" thành 120 triệu → nhóm cuối sau dấu phải đủ 3 chữ số, không thì ô báo lỗi và form không lưu; "-5" báo không hợp lệ.
 - C-10 [Major] Điện thoại: focus rơi ra sau khung chi tiết đang mở → về nút quay lại trong khung; vùng dự phòng không vẽ vòng focus.
 - C-11 [Minor] Dán "1.200.000 VNĐ" → đọc được. C-12 [Minor] Nút trùng selector ở nhiều dòng → chỉ giữ focus theo selector duy nhất. C-13 [Minor] Hành vi trình duyệt chỉ thử tay bằng Playwright (repo không có test trình duyệt).
+## Gate 2 UI9-4 (PASS WITH CONCERNS, 0 Blocker / 2 Major / 1 Minor)
+- C-19 [Major] Sửa cửa sổ của hệ thống không còn trong danh sách âm thầm đổi sang hệ thống khác: Accepted → thêm lựa chọn của chính hệ thống đó.
+- C-20 [Major] Đóng hàng loạt ghi đè ghi chú riêng: Accepted → ghi chú chung chỉ vào sự cố chưa có ghi chú, hoàn tác xoá ghi chú chung.
+- C-21 [Minor] `pattern` số phiếu sai cú pháp: Accepted.
 ## Gate 2 UI9-7 (PASS WITH CONCERNS, 0 Blocker / 3 Major / 2 Minor)
 - C-14 [Major] Hoàn tác "Chấp nhận lệch" xoá nhầm ngoại lệ có trước: Accepted → so tập id trước / sau, ngoại lệ bị ghi đè thì không cho hoàn tác.
 - C-15 [Major] Hoàn tác miễn trừ agent xoá dòng có trước: Accepted → chỉ cho hoàn tác khi trước đó không có dòng nào.
