@@ -16,6 +16,7 @@ from typing import Any, Dict
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
+from ..security import client_ip
 from ..database import get_db
 from ..models import User
 from .. import vm_ip
@@ -69,7 +70,7 @@ def save_rules(request: Request, data: Dict[str, Any] = Body(...), user: User = 
     for r in rules:
         db.add(OwnerRule(**r))
     engine.save_attr_names(db, names)
-    service.audit(db, user, "owners.rules.save", request.client.host if request.client else None, rules=len(rules), attributes=names)
+    service.audit(db, user, "owners.rules.save", client_ip(request), rules=len(rules), attributes=names)
     db.commit()
     return {"ok": True, "applied": engine.run(db, user.username)}
 
@@ -113,7 +114,7 @@ def accept_proposal(pid: int, request: Request, data: Dict[str, Any] = Body(defa
     p = _open(db, pid)
     body = {"name": p.system_name or "", "ownerEmail": p.owner_email or "", **{k: v for k, v in data.items() if k in service.FIELDS}}
     try:
-        s = service.create(db, user, body, request.client.host if request.client else None)
+        s = service.create(db, user, body, client_ip(request))
     except service.Invalid as exc:
         raise HTTPException(400, str(exc))
     p.status, p.system_id, p.decided_by, p.decided_at = "accepted", s.id, user.username, dt.datetime.utcnow()
@@ -125,6 +126,6 @@ def accept_proposal(pid: int, request: Request, data: Dict[str, Any] = Body(defa
 def dismiss_proposal(pid: int, request: Request, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
     p = _open(db, pid)
     p.status, p.decided_by, p.decided_at = "dismissed", user.username, dt.datetime.utcnow()
-    service.audit(db, user, "owners.proposal.dismiss", request.client.host if request.client else None, key=p.key)
+    service.audit(db, user, "owners.proposal.dismiss", client_ip(request), key=p.key)
     db.commit()
     return {"ok": True}

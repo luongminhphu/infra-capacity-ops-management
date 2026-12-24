@@ -67,6 +67,11 @@ def level_pill(level: str) -> str:
     return status_pill({"text": LEVEL_TEXT.get(level, "NA"), "cls": level if level in LEVEL_TEXT else "na"})
 
 
+def level_or_unknown_pill(level: str) -> str:
+    """`level_pill`, except that anything outside the four levels reads "không xác định"."""
+    return level_pill(level) if level in LEVEL_TEXT else '<span class="small-note">không xác định</span>'
+
+
 def bar_rows_html(rows, row_mm: float = 9, color: str = "") -> str:
     """Horizontal share bars, one row each: `rows` = (label, fraction 0..1, value text[, note]); label / text / note are escaped
     here. Table layout (WeasyPrint does not break flex); `row_mm` lets a report stretch the block to the space it has."""

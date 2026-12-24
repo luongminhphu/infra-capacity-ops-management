@@ -48,7 +48,7 @@ from ..racks import service as rack_service
 from ..racks.models import DcSite
 from ..racks.text import site_suffix
 from ..scope import OwnerScope, owner_scope_query
-from ..security import get_current_user, require_admin
+from ..security import get_current_user, require_admin, client_ip
 from ..shared import workers
 from ..shared.fastjson import FastJSON
 from ..shared.xlsx_io import read_upload
@@ -540,7 +540,7 @@ PREVIEW_ROWS = 500
 
 
 def _audit(request: Request, db: Session, user: User, action: str, detail: Dict[str, Any]) -> AuditLog:
-    row = AuditLog(username=user.username, action=action, client_ip=request.client.host if request.client else None,
+    row = AuditLog(username=user.username, action=action, client_ip=client_ip(request),
                    detail=json.dumps(detail, default=str))
     db.add(row)
     return row

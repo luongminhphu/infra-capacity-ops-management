@@ -65,6 +65,21 @@ def _pill(text: str, cls: str) -> str:
     return _status_mark({"text": text, "cls": cls})
 
 
+def _rec_items_html(items: list, si: bool) -> str:
+    if si:
+        for it in items:
+            it["decision"] = _si_voice(it["decision"])
+            if it["title"].startswith("Mua "):
+                it["title"] = "Trang bị " + it["title"][4:]
+    li = ""
+    for i, it in enumerate(items, 1):
+        time_html = f' <span class="rec-sum-time">· {esc(it["time"])}</span>' if it["time"] else ""
+        li += (f'<li class="rec-sum-item"><span class="rec-num">{i}</span>'
+               f'<span class="priority-pill {PRIORITY_CSS[it["pri"]]}">{PRIORITY_TXT[it["pri"]]}</span>'
+               f'<span class="rec-sum-text"><b>{esc(it["title"])}</b> → {esc(it["decision"])}{time_html}</span></li>')
+    return li
+
+
 def _summary_box(result: Dict[str, Any], best: Optional[Dict[str, Any]], existing: List[Dict[str, Any]],
                  currency: str, si: bool = False) -> str:
     d, p = result["demand"], result["params"]
@@ -104,17 +119,7 @@ def _summary_box(result: Dict[str, Any], best: Optional[Dict[str, Any]], existin
             items.append({"pri": "info", "title": "Không cluster hiện hữu nào hấp thụ được toàn bộ nhu cầu mà vẫn an toàn",
                           "decision": "Bắt buộc bổ sung host", "time": ""})
 
-    if si:
-        for it in items:
-            it["decision"] = _si_voice(it["decision"])
-            if it["title"].startswith("Mua "):
-                it["title"] = "Trang bị " + it["title"][4:]
-    li = ""
-    for i, it in enumerate(items, 1):
-        time_html = f' <span class="rec-sum-time">· {esc(it["time"])}</span>' if it["time"] else ""
-        li += (f'<li class="rec-sum-item"><span class="rec-num">{i}</span>'
-               f'<span class="priority-pill {PRIORITY_CSS[it["pri"]]}">{PRIORITY_TXT[it["pri"]]}</span>'
-               f'<span class="rec-sum-text"><b>{esc(it["title"])}</b> → {esc(it["decision"])}{time_html}</span></li>')
+    li = _rec_items_html(items, si)
 
     stats = [
         {"label": "VM yêu cầu", "value": fmt_int(d["vmCount"]), "sub": f"trung bình {fmt_num(d['avgVcpu'], 1)} vCPU · {_gb(d['avgRamGB'])} / VM", "cls": "na"},
@@ -240,17 +245,7 @@ def _reuse_summary_box(result: Dict[str, Any], best: Optional[Dict[str, Any]], e
         items.append({"pri": "thap", "title": f"Phương án B — trang bị mới {n_new} host {best['profile']['name']}" + (f", ngân sách {budget}" if budget else ""),
                       "decision": "Không phải chi nếu dùng chung" if (target and _feasible(target)) else "Phương án dự phòng nếu không dùng chung được", "time": ""})
 
-    if si:
-        for it in items:
-            it["decision"] = _si_voice(it["decision"])
-            if it["title"].startswith("Mua "):
-                it["title"] = "Trang bị " + it["title"][4:]
-    li = ""
-    for i, it in enumerate(items, 1):
-        time_html = f' <span class="rec-sum-time">· {esc(it["time"])}</span>' if it["time"] else ""
-        li += (f'<li class="rec-sum-item"><span class="rec-num">{i}</span>'
-               f'<span class="priority-pill {PRIORITY_CSS[it["pri"]]}">{PRIORITY_TXT[it["pri"]]}</span>'
-               f'<span class="rec-sum-text"><b>{esc(it["title"])}</b> → {esc(it["decision"])}{time_html}</span></li>')
+    li = _rec_items_html(items, si)
 
     tgt_cls = "ok" if (target and _feasible(target)) else ("crit" if (not target or target.get("cls") == "crit") else "warn")
     stats = [

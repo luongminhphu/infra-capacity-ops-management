@@ -7,6 +7,7 @@ show VMware deviations."""
 import datetime as dt
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from ..shared.levels import LEVEL_RANK
 from ..capacity import finding_code
 from ..timeutil import parse_iso_to_vn_str
 
@@ -179,6 +180,5 @@ def evaluate(facts: List[Dict[str, Any]], rules: List[Dict[str, Any]], exception
                 waived.append({**row, "exception": {"id": e.get("id"), "reason": e["reason"], "until": e["until"].isoformat()}})
             else:
                 findings.append(row)
-    rank = {"crit": 0, "bad": 1, "warn": 2}
-    findings.sort(key=lambda x: (rank[x["level"]], x["rule"], x["vcenterKey"], x["entity"]))
+    findings.sort(key=lambda x: (LEVEL_RANK[x["level"]], x["rule"], x["vcenterKey"], x["entity"]))
     return {"findings": findings, "excepted": waived, "checked": checked}

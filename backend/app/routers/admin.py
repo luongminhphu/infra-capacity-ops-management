@@ -2,17 +2,18 @@
 import datetime as dt
 import json
 import secrets
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from ..timeutil import iso_z
 from .. import mcp_config
 from ..database import get_db
 from ..mcp_server import TOKEN_PREFIX, hash_token
 from ..models import ApiToken, AuditLog, User
-from ..security import require_admin
+from ..security import require_admin, client_ip
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -22,13 +23,9 @@ class TokenCreate(BaseModel):
     days: int = Field(default=90, ge=1, le=365)
 
 
-def _iso(t: Optional[dt.datetime]) -> Optional[str]:
-    return t.replace(microsecond=0).isoformat() + "Z" if t else None
-
-
 def _audit(db: Session, user: User, action: str, request: Request, **detail) -> None:
     db.add(AuditLog(username=user.username, action=action, detail=json.dumps(detail, default=str),
-                    client_ip=(request.client.host if request.client else None)))
+                    client_ip=client_ip(request)))
 
 
 @router.get("/mcp", summary="Trạng thái và cấu hình MCP server")
@@ -40,7 +37,7 @@ def mcp_info(user: User = Depends(require_admin), db: Session = Depends(get_db))
         "enabled": cfg.enabled, "maxDays": cfg.token_max_days, "maskHosts": cfg.mask_hosts,
         "config": _config_out(cfg), "defaults": mcp_config.defaults(), "saved": list(cfg.saved),
         "tokens": [{"id": t.id, "name": t.name, "prefix": t.prefix, "owner": u.username, "mine": u.id == user.id,
-                    "createdAt": _iso(t.created_at), "expiresAt": _iso(t.expires_at), "lastUsedAt": _iso(t.last_used_at),
+                    "createdAt": iso_z(t.created_at), "expiresAt": iso_z(t.expires_at), "lastUsedAt": iso_z(t.last_used_at),
                     "status": "revoked" if t.revoked_at else ("expired" if t.expires_at < now else "active")}
                    for t, u in rows],
     }
@@ -99,7 +96,7 @@ def create_token(body: TokenCreate, request: Request, user: User = Depends(requi
     _audit(db, user, "mcp.token.create", request, name=tok.name, prefix=tok.prefix, days=days)
     db.commit()
     # The token is shown once; only its SHA-256 is stored.
-    return {"id": tok.id, "token": raw, "expiresAt": _iso(tok.expires_at)}
+    return {"id": tok.id, "token": raw, "expiresAt": iso_z(tok.expires_at)}
 
 
 @router.delete("/mcp/tokens/{token_id}", summary="Thu hồi token truy cập MCP")
@@ -118,5 +115,5 @@ def revoke_token(token_id: int, request: Request, user: User = Depends(require_a
 def audit(limit: int = 100, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     rows = (db.query(AuditLog).filter(AuditLog.action.like("mcp.%")).order_by(AuditLog.at.desc())
             .limit(max(1, min(limit, 500))).all())
-    return [{"at": _iso(r.at), "user": r.username, "action": r.action, "detail": json.loads(r.detail or "{}"),
+    return [{"at": iso_z(r.at), "user": r.username, "action": r.action, "detail": json.loads(r.detail or "{}"),
              "ip": r.client_ip} for r in rows]

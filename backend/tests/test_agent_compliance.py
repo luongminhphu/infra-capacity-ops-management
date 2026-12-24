@@ -130,7 +130,7 @@ def test_levels():
 def test_builder_matches_demo_agents(db, monkeypatch):
     vms = [{"vm": f"vm-{i:02d}", "vcenterKey": "vc1", "ipAddress": f"10.1.0.{i + 2}", "isPoweredOn": True,
             "guestFullName": "Windows Server 2019"} for i in range(10)]
-    monkeypatch.setattr(demo_generator, "_demo_vms", lambda: vms)
+    monkeypatch.setattr(demo_generator, "demo_vms", lambda: vms)
     for kind, key in (("elastic", "ag-e"), ("pmp", "ag-p")):
         collector.sync(db, AgentSourceConfig(key=key, name=key, host="d", demo=True, kind=kind))
     from app.itsm import ItsmConfig

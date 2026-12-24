@@ -191,7 +191,7 @@ def test_collector_keeps_first_seen_and_old_data_when_empty(monkeypatch, db):
 
 def test_demo_cases(monkeypatch, db):
     vms = [{"vm": f"vm-{i:02d}", "ipAddress": f"10.1.0.{i + 2}"} for i in range(20)]
-    monkeypatch.setattr(demo_generator, "_demo_vms", lambda: vms)
+    monkeypatch.setattr(demo_generator, "demo_vms", lambda: vms)
     ag = demo_generator.collect(AgentSourceConfig(key="d", name="d", host="d", demo=True))["agents"]
     names = {a["hostname"] for a in ag}
     assert {"vm-04", "vm-13"}.isdisjoint(names) and "ws-demo-01" in names and len(ag) == 18 + 1    # 2 missing + non-VM, re-enroll deduped
@@ -241,7 +241,7 @@ def test_sdp_pagination_get_only(monkeypatch):
 
 def test_sdp_demo_and_sync_keeps_first_seen(monkeypatch, db):
     vms = [{"vm": f"vm-{i:02d}", "ipAddress": f"10.1.0.{i + 2}"} for i in range(12)]
-    monkeypatch.setattr(demo_generator, "_demo_vms", lambda: vms)
+    monkeypatch.setattr(demo_generator, "demo_vms", lambda: vms)
     d = ItsmConfig("sdp-d", "SDP demo", "d", demo=True)
     names = {a["hostname"] for a in sdp_assets.collect(d)["agents"]}
     assert {"vm-01", "vm-07"}.isdisjoint(names) and "ws-demo-02" in names and len(names) == 11

@@ -7,13 +7,13 @@
 A cluster where ≥ 20 % of its measured VMs are at THEO DÕI or worse is a cluster finding at CẢNH BÁO."""
 import math
 from typing import Any, Dict, List, Optional, Tuple
+from ..shared.levels import LEVEL_RANK
 
 READY = (5.0, 10.0)
 COSTOP = (3.0, 6.0)
 LATENCY = (20.0, 50.0)
 SUSTAINED = 3
 CLUSTER_SHARE = 0.20
-RANK = {"crit": 0, "bad": 1, "warn": 2, "ok": 3}
 
 
 def _two(v: Optional[float], t: Tuple[float, float]) -> Optional[str]:
@@ -40,7 +40,7 @@ def assess(r: Dict[str, Any]) -> Tuple[str, List[str]]:
         found.append(("bad", f"swap {_vn(r['swappedMB'])} MB ({r['swapPolls']} lần liên tiếp)"))
     if not found:
         return "ok", []
-    found.sort(key=lambda x: RANK[x[0]])
+    found.sort(key=lambda x: LEVEL_RANK[x[0]])
     return found[0][0], [t for _, t in found]
 
 
@@ -56,7 +56,7 @@ def clusters(vms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         out.append({"vcenterKey": vc, "cluster": cl, "vms": len(rows), "hot": len(hot), "sharePct": round(share * 100, 1),
                     "level": "bad" if rows and share >= CLUSTER_SHARE else "ok",
                     "readyAvg": round(sum(r.get("readyPct") or 0 for r in rows) / len(rows), 2)})
-    out.sort(key=lambda c: (RANK[c["level"]], -c["sharePct"], c["cluster"]))
+    out.sort(key=lambda c: (LEVEL_RANK[c["level"]], -c["sharePct"], c["cluster"]))
     return out
 
 

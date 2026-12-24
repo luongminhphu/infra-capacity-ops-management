@@ -10,10 +10,9 @@ import base64
 import datetime as dt
 from typing import Any, Dict, List, Optional
 
-from . import StorageConfig, StorageError
+from . import StorageConfig, StorageError, to_gb
 from .http import JsonClient
 
-GB = 1024 ** 3
 NAA_PREFIX = "naa.600a0980"
 MAX_PAGES = 50
 EMS_HOURS = 24
@@ -21,13 +20,6 @@ EMS_HOURS = 24
 
 def naa_of(serial: Optional[str]) -> Optional[str]:
     return f"{NAA_PREFIX}{serial.encode().hex()}" if serial else None
-
-
-def _gb(v: Any) -> Optional[float]:
-    try:
-        return round(float(v) / GB, 2) if v is not None else None
-    except (TypeError, ValueError):
-        return None
 
 
 def _get(d: Dict[str, Any], *path, default=None):
@@ -95,17 +87,17 @@ def parse(cluster, nodes, aggregates, volumes, luns, lifs, disks, events) -> Dic
                            "component": f"{_get(e, 'node', 'name', default='')} {_get(e, 'message', 'name', default='')}".strip(),
                            "at": e.get("time")})
     vols = [{"name": v.get("name"), "container": _get(v, "svm", "name", default=""), "kind": "volume",
-             "sizeGB": _gb(_get(v, "space", "size")), "usedGB": _gb(_get(v, "space", "used")), "physicalGB": None,
+             "sizeGB": to_gb(_get(v, "space", "size")), "usedGB": to_gb(_get(v, "space", "used")), "physicalGB": None,
              "naa": None, "nfsPath": _get(v, "nas", "path")} for v in volumes or [] if v.get("state") in ("online", None)]
     vols += [{"name": l.get("name"), "container": _get(l, "svm", "name", default=""), "kind": "lun",
-              "sizeGB": _gb(_get(l, "space", "size")), "usedGB": _gb(_get(l, "space", "used")), "physicalGB": None,
+              "sizeGB": to_gb(_get(l, "space", "size")), "usedGB": to_gb(_get(l, "space", "used")), "physicalGB": None,
               "naa": naa_of(l.get("serial_number")), "nfsPath": None} for l in luns or []]
     lat = lambda us: round(us / 1000, 2) if isinstance(us, (int, float)) else None   # noqa: E731
     m = (cluster or {}).get("metric") or {}
     return {
         "array": {"vendor": "netapp", "name": (cluster or {}).get("name"), "model": next((c["model"] for c in ctl if c.get("model")), None),
-                  "version": _get(cluster or {}, "version", "full"), "capacityGB": _gb(cap), "usedGB": _gb(used),
-                  "provisionedGB": _gb(prov), "dataReduction": dr,
+                  "version": _get(cluster or {}, "version", "full"), "capacityGB": to_gb(cap), "usedGB": to_gb(used),
+                  "provisionedGB": to_gb(prov), "dataReduction": dr,
                   "latencyReadMs": lat(_get(m, "latency", "read")), "latencyWriteMs": lat(_get(m, "latency", "write")),
                   "iops": _get(m, "iops", "total"),
                   "throughputMBps": round(_get(m, "throughput", "total", default=0) / 1024 ** 2, 1) if _get(m, "throughput", "total") is not None else None,

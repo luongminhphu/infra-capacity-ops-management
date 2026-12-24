@@ -295,3 +295,21 @@ table = _table
 widths = _widths
 write_rows = _write_rows
 tile = _tile
+
+
+def text_cell(ws, row: int, col: int, value: Any, **style):
+    """Text (or number) cell; strings starting with = + - @ stay text."""
+    c = ws.cell(row=row, column=col, value=value)
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@"):
+        c.data_type = "s"
+    for k, v in style.items():
+        setattr(c, k, v)
+    return c
+
+
+def no_formulas(ws) -> None:
+    """openpyxl stores a string starting with "=" as a formula: force such cells back to text."""
+    for row in ws.iter_rows():
+        for c in row:
+            if c.data_type == "f":
+                c.data_type = "s"

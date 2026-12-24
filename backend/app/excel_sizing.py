@@ -23,6 +23,7 @@ from openpyxl.formatting.rule import CellIsRule, ColorScaleRule, DataBarRule
 from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.utils import get_column_letter
 
+from .sizing_advisory import tco_comparable
 from . import sizing_advisory
 from .sizing import no_fit
 from .report_view import customer_view
@@ -401,7 +402,7 @@ def _chart_data(wb, result) -> Dict[str, Any]:
         refs["sens"] = ch
 
     # 7. TCO
-    priced = [r for r in rows_sorted if _tco_comparable(r, result)]
+    priced = [r for r in rows_sorted if tco_comparable(r, result)]
     if priced:
         top = block("TCO theo phương án", ["Cấu hình", "Phần cứng", "Gia hạn bảo hành", f"License {priced[0]['advisory']['costs']['years']} năm"],
                     [[r["profile"]["name"] + (" ★" if r["recommended"] and not no_fit(r) else ""), r["advisory"]["costs"]["hardware"] or 0,
@@ -424,14 +425,6 @@ def _chart_data(wb, result) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Detail sheets
 # ---------------------------------------------------------------------------
-def _tco_comparable(r, result) -> bool:
-    c = r["advisory"]["costs"]
-    if not c.get("tco"):
-        return False
-    any_hw = any(x["advisory"]["costs"].get("hardware") is not None for x in result["results"] if not x.get("suggested"))
-    return not (any_hw and c.get("hardware") is None)
-
-
 def _tco_sheet(wb, result, subtitle: str) -> None:
     best = result["results"][result["recommendedIndex"]] if result["recommendedIndex"] is not None else None
     if not best or not best["advisory"]["costs"].get("tco"):
@@ -528,7 +521,7 @@ def _tco_sheet(wb, result, subtitle: str) -> None:
     # comparison of options
     row = _section(ws, tot + 20, "So sánh TCO giữa các phương án", 7)
     top2 = row
-    opts = [r for r in sorted(result["results"], key=lambda x: (x.get("suggested", False), x["rank"] or 99)) if _tco_comparable(r, result)]
+    opts = [r for r in sorted(result["results"], key=lambda x: (x.get("suggested", False), x["rank"] or 99)) if tco_comparable(r, result)]
     rows2 = [[r["profile"]["name"] + (" ★" if r["recommended"] and not no_fit(r) else ""), r["hostsTotal"], r["advisory"]["costs"]["hardware"],
               r["advisory"]["costs"]["warranty"], r["advisory"]["costs"]["license"], r["advisory"]["costs"]["tco"],
               _r(r["advisory"]["costs"]["perVmMonth"], 0)] for r in opts]
@@ -560,8 +553,8 @@ def _options_sheet(wb, result, subtitle: str) -> None:
                      f"N+{r['redundancy']}", r["hostsTotal"], r["binding"], r["totals"]["cores"], r["totals"]["ramGB"],
                      _r(r["failure"]["cpuPct"]), _r(r["failure"]["ramPct"]), ("Theo dõi" if r["failure"].get("atLimit") else "Đạt") if r["failure"]["ok"] else "Chưa đạt",
                      r["spare"]["extraAvgVms"], pr["unitPrice"], r["budget"], adv["license"]["coresTotal"], adv["license"]["yearlyCost"],
-                     adv["costs"]["tco"] if _tco_comparable(r, result) else None,
-                     _r(adv["costs"]["perVmMonth"], 0) if _tco_comparable(r, result) else None, _r(adv["runway"]["extraGrowthPct"]),
+                     adv["costs"]["tco"] if tco_comparable(r, result) else None,
+                     _r(adv["costs"]["perVmMonth"], 0) if tco_comparable(r, result) else None, _r(adv["runway"]["extraGrowthPct"]),
                      _r(adv.get("scoreTotal"), 0), "★ Đề xuất" if r["recommended"] and not no_fit(r) else ("Tham khảo" if r.get("suggested") else "")])
     start = _sheet_title(ws, "So sánh phương án cấu hình", subtitle, len(header))
     last = _write_rows(ws, start, header, rows, fmts={4: NUM, 10: NUM, 11: NUM, 12: NUM1, 13: NUM1, 16: MONEY, 17: MONEY, 18: NUM,

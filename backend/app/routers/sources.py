@@ -16,7 +16,7 @@ from .. import secrets_box, sources
 from ..config import get_settings
 from ..database import get_db
 from ..models import AuditLog, DataSource, User
-from ..security import get_current_user, require_admin
+from ..security import get_current_user, require_admin, client_ip
 
 router = APIRouter(prefix="/api/admin/sources", tags=["sources"])
 # Status of every source for any signed-in user (top bar) + "Đồng bộ ngay" for every source (admin).
@@ -96,7 +96,7 @@ def sync_all_sources(request: Request, response: Response, background: bool = Qu
         if not _bg_lock.acquire(blocking=False):
             raise HTTPException(409, "Đang đồng bộ mọi nguồn — chờ lượt hiện tại xong.")
         rid = observability.current_request_id() or os.urandom(8).hex()
-        db.add(AuditLog(username=user.username, action="sources.sync_all", client_ip=request.client.host if request.client else None,
+        db.add(AuditLog(username=user.username, action="sources.sync_all", client_ip=client_ip(request),
                         detail=json.dumps({"background": True, "runId": rid, "total": total})))
         db.commit()
         try:
@@ -108,7 +108,7 @@ def sync_all_sources(request: Request, response: Response, background: bool = Qu
         response.status_code = 202
         return {"runId": rid, "total": total, "deadlineSeconds": int(scheduler.deadline_seconds(s))}
     results = scheduler.sync_everything(s, deep=True)
-    db.add(AuditLog(username=user.username, action="sources.sync_all", client_ip=request.client.host if request.client else None,
+    db.add(AuditLog(username=user.username, action="sources.sync_all", client_ip=client_ip(request),
                     detail=json.dumps({"ok": sum(1 for r in results if r.get("ok")), "total": len(results)})))
     db.commit()
     inbox.invalidate()
@@ -135,7 +135,7 @@ def sync_run_status(run_id: str, user: User = Depends(require_admin), db: Sessio
 
 
 def _audit(db: Session, user: User, action: str, request: Request, row: DataSource, **extra) -> None:
-    db.add(AuditLog(username=user.username, action=action, client_ip=request.client.host if request.client else None,
+    db.add(AuditLog(username=user.username, action=action, client_ip=client_ip(request),
                     detail=json.dumps({"kind": row.kind, "key": row.key, "host": row.host, **extra})))
 
 
@@ -194,7 +194,7 @@ def rotate_secrets(request: Request, user: User = Depends(require_admin), db: Se
     if not secrets_box.dedicated_key():
         raise HTTPException(409, "Chưa đặt SECRETS_KEY — thêm vào Secret rồi khởi động lại app.")
     res = secrets_box.rotate(db)
-    db.add(AuditLog(username=user.username, action="secrets.rotate", client_ip=request.client.host if request.client else None,
+    db.add(AuditLog(username=user.username, action="secrets.rotate", client_ip=client_ip(request),
                     detail=json.dumps(res)))
     db.commit()
     sources.invalidate_cache()
@@ -220,7 +220,7 @@ async def purge_orphan(request: Request, data: Dict[str, Any] = Body(...), user:
         res = await run_in_threadpool(orphans.purge, db, family, key)
     except ValueError as exc:
         raise HTTPException(409, str(exc))
-    db.add(AuditLog(username=user.username, action="sources.orphan_purge", client_ip=request.client.host if request.client else None,
+    db.add(AuditLog(username=user.username, action="sources.orphan_purge", client_ip=client_ip(request),
                     detail=json.dumps({"family": family, "key": key, "deleted": res})))
     db.commit()
     inbox.invalidate()

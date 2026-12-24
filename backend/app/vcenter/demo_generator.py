@@ -638,3 +638,13 @@ def collect_vlcm(cfg: VCenterConfig) -> Dict[str, Any]:
                    "hosts": hosts, "host_info": info, "unavailable_hosts": unavailable}
         row["hosts"] = vlcm.parse_cluster(payload)
     return {"status": "noPermission" if denied else "ok", "error": None, "clusters": clusters, "skipped": 0}
+
+
+def demo_vms() -> List[Dict[str, Any]]:
+    """VM rows of every demo VMware vCenter — what the other demo sources (monitoring, agents, endpoint) match against."""
+    from ..config import get_settings
+    out = []
+    for vc in get_settings().vcenters():
+        if vc.demo and getattr(vc, "platform", "vmware") == "vmware":
+            out += collect_inventory(vc)[1]
+    return out

@@ -1,30 +1,22 @@
 """Vòng đời & bản vá (ICO v2 G9b): EoGS ESXi / vCenter, VMSA chưa vá, chứng chỉ TLS. Report: everyone; tables, scan: admin."""
-import json
 from typing import Any, Dict
 
 from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
+from .. import inbox
 from ..database import get_db
 from ..downloads import attachment
 from ..lifecycle import service
 from ..lifecycle.models import LifecycleEogs, VmsaAdvisory
-from ..models import AuditLog, User
+from ..models import User
 from ..scope import OwnerScope, owner_scope_query
 from ..security import get_current_user, require_admin
 from ..shared.xlsx_io import XlsxError, read_upload
 
 router = APIRouter(prefix="/api/lifecycle", tags=["lifecycle"])
 TABLES = {"eogs": LifecycleEogs, "vmsa": VmsaAdvisory}
-
-
-def _changed(db: Session, user: User, action: str, detail: Dict[str, Any]) -> Dict[str, Any]:
-    from .. import inbox
-    db.add(AuditLog(username=user.username, action=action, detail=json.dumps(detail, ensure_ascii=False, default=str)))
-    db.commit()
-    inbox.invalidate()
-    return service.report(db)
 
 
 def _kind(kind: str) -> str:
@@ -46,7 +38,7 @@ def scan_now(user: User = Depends(require_admin), db: Session = Depends(get_db))
     from ..lifecycle import tls
     hosts, _vms, _ = data_access.get_latest_combined(db, None)
     res = tls.scan(db, get_settings(), hosts)
-    return _changed(db, user, "lifecycle.tls.scan", res)
+    return inbox.changed(db, user, "lifecycle.tls.scan", res, service.report)
 
 
 @router.post("/import/{kind}", summary="Thay bảng EoGS hoặc VMSA bằng file Excel")
@@ -60,7 +52,7 @@ async def import_table(kind: str, request: Request, file: UploadFile = File(...)
     except (XlsxError, ValueError) as exc:
         raise HTTPException(422, str(exc)) from exc
     n = service.replace_table(db, kind, rows, user.username)
-    return _changed(db, user, f"lifecycle.{kind}.import", {"rows": n, "file": (file.filename or "")[:120]})
+    return inbox.changed(db, user, f"lifecycle.{kind}.import", {"rows": n, "file": (file.filename or "")[:120]}, service.report)
 
 
 @router.post("/eogs", summary="Thêm hoặc sửa một dòng EoGS")
@@ -73,7 +65,7 @@ def add_eogs(data: Dict[str, Any] = Body(...), user: User = Depends(require_admi
     row = db.query(LifecycleEogs).filter_by(product=r["product"], version=r["version"]).first() or LifecycleEogs(product=r["product"], version=r["version"])
     row.eogs, row.eotg, row.note, row.updated_by = r["eogs"], r["eotg"], r["note"], user.username
     db.add(row)
-    return _changed(db, user, "lifecycle.eogs.save", r)
+    return inbox.changed(db, user, "lifecycle.eogs.save", r, service.report)
 
 
 @router.delete("/{kind}/{rid}", summary="Xoá một dòng EoGS hoặc VMSA")
@@ -83,7 +75,7 @@ def delete_row(kind: str, rid: int, user: User = Depends(require_admin), db: Ses
         raise HTTPException(404, "Không có dòng này.")
     detail = {"product": row.product, "version": row.version, **({"vmsa": row.vmsa} if kind == "vmsa" else {})}
     db.delete(row)
-    return _changed(db, user, f"lifecycle.{kind}.delete", detail)
+    return inbox.changed(db, user, f"lifecycle.{kind}.delete", detail, service.report)
 
 
 @router.get("/template/{kind}.xlsx", summary="Tải mẫu Excel nhập EoGS hoặc VMSA")

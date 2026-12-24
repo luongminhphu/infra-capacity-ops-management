@@ -15,7 +15,7 @@ from .. import passkeys
 from ..config import get_settings
 from ..database import get_db
 from ..models import AuditLog, PasskeyInvite, User, UserPasskey
-from ..security import is_admin, require_admin
+from ..security import is_admin, require_admin, client_ip
 from ..features import get_features, is_on
 from ..spend import service
 from ..spend.roles import LABELS as SPEND_ROLE_LABELS, ROLES as SPEND_ROLES
@@ -116,7 +116,7 @@ def auth_status(request: Request, admin: User = Depends(require_admin)):
         rp_id, origin = passkeys.relying_party(request, s)
     except HTTPException:
         rp_id, origin = "", ""
-    seen = {"host": request.headers.get("host"), "scheme": request.url.scheme, "clientIp": request.client.host if request.client else None,
+    seen = {"host": request.headers.get("host"), "scheme": request.url.scheme, "clientIp": client_ip(request),
             "forwardedHost": request.headers.get("x-forwarded-host"), "forwardedProto": request.headers.get("x-forwarded-proto")}
     checks = []
 
@@ -157,7 +157,7 @@ def set_owner_admin(user_id: int, request: Request, data: Dict[str, Any] = Body(
     if not isinstance(on, bool):
         raise HTTPException(422, "ownerAdmin phải là true / false.")
     before, target.owner_admin = bool(target.owner_admin), on
-    db.add(AuditLog(username=admin.username, action="owners.user.admin", client_ip=request.client.host if request.client else None,
+    db.add(AuditLog(username=admin.username, action="owners.user.admin", client_ip=client_ip(request),
                     detail=json.dumps({"target": target.username, "ownerAdmin": [before, on]})))
     db.commit()
     return {"ok": True, "ownerAdmin": on}

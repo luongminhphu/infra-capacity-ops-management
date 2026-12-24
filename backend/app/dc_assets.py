@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, aliased
 
+from .shared.levels import LEVEL_RANK, LEVEL_TEXT
 from .models import AppSetting, DcAsset, DcAssetKind
 from .racks.models import DcRack, DcSite
 from .spend.models import CapexAsset, SpendVendor
@@ -34,8 +35,6 @@ BUILTIN_CATEGORIES = (("server", "Máy chủ"), ("storage", "Lưu trữ"), ("net
 CATEGORY_PREFIX = "dc.asset_category."          # app_settings: one row per admin-defined group, value = its name
 RESERVED_CODES = {c for c, _ in BUILTIN_CATEGORIES} | {"passive"}     # "passive" = the rack's passive items
 _CAT_CODE_RX = re.compile(r"[a-z0-9_]{1,16}")
-LEVEL_TEXT = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "ok": "AN TOÀN"}
-LEVEL_RANK = {"crit": 0, "bad": 1, "warn": 2, "ok": 3}
 MAX_SHEETS = 20
 MAX_ROWS = 5000                 # per sheet
 MAX_TOTAL = 10000

@@ -16,7 +16,7 @@ from ..database import get_db
 from ..dc_assets import ALIASES as DC_COLUMNS
 from ..features import get_features, is_on
 from ..models import AuditLog, InboxAck, InboxAssignment, User, UserPref
-from ..security import can_use_app, get_current_user, is_admin, require_admin
+from ..security import can_use_app, get_current_user, is_admin, require_admin, client_ip
 from ..spend.fiscal import today_vn
 from ..spend.roles import has_role
 from ..shared.text import vn_g
@@ -358,7 +358,7 @@ def assign_item(request: Request, data: Dict[str, Any] = Body(...), user: User =
         if row:
             db.delete(row)
             db.add(AuditLog(username=user.username, action="inbox.unassign",
-                            client_ip=request.client.host if request.client else None,
+                            client_ip=client_ip(request),
                             detail=json.dumps({"key": key, "was": row.assignee}, ensure_ascii=False)))
         db.commit()
         return {"ok": True, "assignee": None}
@@ -372,7 +372,7 @@ def assign_item(request: Request, data: Dict[str, Any] = Body(...), user: User =
     row = row or InboxAssignment(item_key=key)
     row.assignee, row.assigned_by, row.assigned_at = who.username, user.username, dt.datetime.utcnow()
     db.add(row)
-    audit = dict(username=user.username, action="inbox.assign", client_ip=request.client.host if request.client else None,
+    audit = dict(username=user.username, action="inbox.assign", client_ip=client_ip(request),
                  detail=json.dumps({"key": key, "assignee": who.username}, ensure_ascii=False))
     db.add(AuditLog(**audit))
     try:

@@ -784,3 +784,13 @@ def build_advisory(vms, params, profiles, demand: Dict[str, Any], results: List[
         "thresholds": th.__dict__.copy(),
         "expandText": expand_text(proj),
     }
+
+
+def tco_comparable(r, result) -> bool:
+    """An option's TCO is comparable only if it has the same cost components as the others
+    (an engine-suggested option has no hardware price — leaving it in would look cheaper)."""
+    c = r["advisory"]["costs"]
+    if not c.get("tco"):
+        return False
+    any_hw = any(x["advisory"]["costs"].get("hardware") is not None for x in result["results"] if not x.get("suggested"))
+    return not (any_hw and c.get("hardware") is None)

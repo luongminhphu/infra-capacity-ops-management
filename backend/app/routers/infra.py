@@ -10,7 +10,7 @@ from ..database import get_db
 from ..downloads import attachment, stamp
 from ..models import AuditLog, User
 from ..scope import OwnerScope, Scope, in_vm_scope, owner_scope_query
-from ..security import get_current_user, require_admin
+from ..security import get_current_user, require_admin, client_ip
 
 router = APIRouter(prefix="/api", tags=["infra"])
 
@@ -139,7 +139,7 @@ def put_alert_rules(request: Request, body: Dict[str, Any] = Body(...), user: Us
         raise HTTPException(400, str(exc)) from None
     db.flush()
     after = alert_rules.out(db, [])
-    db.add(AuditLog(username=user.username, action="settings.alerts", client_ip=(request.client.host if request.client else None),
+    db.add(AuditLog(username=user.username, action="settings.alerts", client_ip=client_ip(request),
                     detail=json.dumps({"before": {"rules": before["rules"], "quiet": before["quiet"]},
                                        "after": {"rules": after["rules"], "quiet": after["quiet"]}}, ensure_ascii=False)))
     db.commit()
@@ -159,7 +159,7 @@ def put_anomaly_settings(request: Request, sensitivity: str = Body(..., embed=Tr
         anomaly.save(db, sensitivity)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
-    db.add(AuditLog(username=user.username, action="settings.anomaly", client_ip=(request.client.host if request.client else None),
+    db.add(AuditLog(username=user.username, action="settings.anomaly", client_ip=client_ip(request),
                     detail=json.dumps({"before": before, "after": sensitivity})))
     db.commit()
     anomaly.rescan()

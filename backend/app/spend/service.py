@@ -15,6 +15,8 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 
+from sqlalchemy.exc import IntegrityError
+from ..security import client_ip
 from ..models import AuditLog, User
 from ..timeutil import to_iso_utc
 from . import codes, fiscal, vat
@@ -76,8 +78,24 @@ def ensure_defaults(db: Session) -> None:
 def audit(db: Session, user: User, request: Optional[Request], action: str, **detail) -> None:
     """Written in the caller's transaction: the audit row commits with the change or not at all."""
     db.add(AuditLog(username=user.username, action=action,
-                    client_ip=request.client.host if request is not None and request.client else None,
+                    client_ip=client_ip(request),
                     detail=json.dumps(detail, default=str, ensure_ascii=False)))
+
+
+def commit_or_409(db: Session, conflict: str = "Dữ liệu vừa bị thay đổi bởi thao tác khác — tải lại và thử lại.") -> None:
+    """Commit; a concurrent change (unique / FK violation) rolls back and answers 409 `conflict`."""
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, conflict) from exc
+
+
+def contract_by_code(db: Session, code: str) -> Contract:
+    c = db.query(Contract).filter(Contract.code == code).first()
+    if not c:
+        raise HTTPException(404, f"Không tìm thấy hợp đồng {code}.")
+    return c
 
 
 def norm_name(name: str) -> str:

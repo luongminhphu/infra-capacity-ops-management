@@ -16,7 +16,7 @@ from .config import get_settings
 from .models import (DatastoreState, HostHealthState, StorageAlertState, StorageArrayState, StorageVolumeState, VcAlarmState,
                      VmSnapshotState)
 from .scope import Scope
-from .timeutil import to_vn_date
+from .timeutil import to_vn_date, iso_z
 
 from .shared.levels import LEVEL_RANK, LEVEL_TEXT, worst  # noqa: F401  (re-exported: hardware, reports)
 
@@ -30,10 +30,6 @@ def _parse(ts: Optional[str]) -> Optional[dt.datetime]:
         return dt.datetime.fromisoformat(str(ts).rstrip("Z"))
     except ValueError:
         return None
-
-
-def _iso(t: Optional[dt.datetime]) -> Optional[str]:
-    return t.replace(microsecond=0).isoformat() + "Z" if t else None
 
 
 def ds_entity(vcenter_key: str, ds_key: str) -> str:
@@ -161,7 +157,7 @@ def datastores(db: Session, scope: Optional[Scope] = None, now: Optional[dt.date
             "growthGBPerDay": round(fc["perDay"], 2) if fc else None, "daysToFull": round(days, 1) if days is not None else None,
             "fullDate": to_vn_date(now + dt.timedelta(days=days)).isoformat() if days is not None else None,
             "accessible": r.accessible, "maintenance": r.maintenance, "hostCount": r.host_count, "vmCount": r.vm_count,
-            "level": level, "levelText": LEVEL_TEXT[level], "reasons": reasons, "capturedAt": _iso(r.captured_at),
+            "level": level, "levelText": LEVEL_TEXT[level], "reasons": reasons, "capturedAt": iso_z(r.captured_at),
         })
     out.sort(key=lambda d: (LEVEL_RANK[d["level"]], -(d["usedPct"] or 0)))
     return out
@@ -173,7 +169,7 @@ def datastore_history(db: Session, vcenter_key: str, ds_key: str, days: int, now
     since = now - dt.timedelta(days=max(1, min(days, 1095)))
     used = metrics.series(db, "datastore", [e], "usedGB", since, now)[e]
     cap = metrics.series(db, "datastore", [e], "capacityGB", since, now)[e]
-    return {"used": [[_iso(t), round(v, 1)] for t, v in used], "capacity": [[_iso(t), round(v, 1)] for t, v in cap]}
+    return {"used": [[iso_z(t), round(v, 1)] for t, v in used], "capacity": [[iso_z(t), round(v, 1)] for t, v in cap]}
 
 
 # ---------------------------------------------------------------- snapshots
@@ -209,7 +205,7 @@ def snapshots(db: Session, scope: Optional[Scope] = None, now: Optional[dt.datet
         items = json.loads(r.items or "[]")
         level, reasons = snapshot_level(age, r.size_gb, r.snapshot_count)
         out.append({"vcenterKey": r.vcenter_key, "vm": r.vm, "instanceUuid": r.instance_uuid, "cluster": r.cluster, "host": r.host,
-                    "count": r.snapshot_count, "oldestAt": _iso(r.oldest_at), "ageDays": round(age, 1) if age is not None else None,
+                    "count": r.snapshot_count, "oldestAt": iso_z(r.oldest_at), "ageDays": round(age, 1) if age is not None else None,
                     "sizeGB": r.size_gb, "items": items, "level": level, "levelText": LEVEL_TEXT[level], "reasons": reasons,
                     "backupLike": all("nbu" in (i.get("name") or "").lower() or "backup" in (i.get("description") or "").lower()
                                       for i in items) if items else False})
@@ -238,7 +234,7 @@ def alarms(db: Session, scope: Optional[Scope] = None, ui: Optional[Dict[str, tu
             continue
         level = ALARM_LEVEL.get(r.status, "warn")
         out.append({"vcenterKey": r.vcenter_key, "key": r.alarm_key, "entityType": r.entity_type, "entity": r.entity,
-                    "cluster": r.cluster, "alarm": r.alarm, "status": r.status, "at": _iso(r.triggered_at),
+                    "cluster": r.cluster, "alarm": r.alarm, "status": r.status, "at": iso_z(r.triggered_at),
                     "acknowledged": r.acknowledged, "level": level, "levelText": LEVEL_TEXT[level],
                     "vsphereUrl": links.object_url(*(ui.get(r.vcenter_key) or (None, None)), r.vim_type, r.entity_moid, r.vc_uuid)})
     out.sort(key=lambda d: (LEVEL_RANK[d["level"]], d["acknowledged"], d["at"] or ""), reverse=False)
@@ -419,9 +415,9 @@ def storage(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
             "provisionedGB": a.provisioned_gb, "dataReduction": a.data_reduction,
             "latencyReadMs": a.latency_read_ms, "latencyWriteMs": a.latency_write_ms, "iops": a.iops, "throughputMBps": a.throughput_mbps,
             "controllers": json.loads(a.controllers or "[]"), "hardwareIssues": json.loads(a.hardware_issues or "[]"),
-            "alerts": [{"id": x.alert_id, "severity": x.severity, "summary": x.summary, "component": x.component, "at": _iso(x.raised_at)}
+            "alerts": [{"id": x.alert_id, "severity": x.severity, "summary": x.summary, "component": x.component, "at": iso_z(x.raised_at)}
                        for x in alerts.get(key, [])][:50],
-            "lastOkAt": _iso(a.last_ok_at), "lastError": a.last_error, "lastErrorAt": _iso(a.last_error_at),
+            "lastOkAt": iso_z(a.last_ok_at), "lastError": a.last_error, "lastErrorAt": iso_z(a.last_error_at),
             "level": level, "levelText": LEVEL_TEXT[level], "reasons": reasons,
         })
     vols = []

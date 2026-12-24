@@ -11,7 +11,7 @@ from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
 from .spend.budget_plan import SOURCE_LABELS
-from .excel_style import MONEY, _print_setup, _section, _sheet_title, _table, _tile, _widths, _write_rows
+from .excel_style import MONEY, _print_setup, _section, _sheet_title, _table, _tile, _widths, _write_rows, no_formulas
 from .timeutil import VN_TZ
 
 PCT = '0.0"%"'
@@ -21,13 +21,6 @@ ACTUALS_NOTE = ("Thực tế tính theo kỳ dịch vụ — phần của khoả
 
 def _m(v: int) -> str:
     return f"{v:,}".replace(",", ".")
-
-
-def _no_formulas(ws) -> None:
-    for row in ws.iter_rows():
-        for c in row:
-            if c.data_type == "f":
-                c.data_type = "s"
 
 
 def _rows_table(ws, start: int, name: str, header: List[str], rows: List[List[Any]], fmts: Dict[int, str]) -> int:
@@ -108,7 +101,7 @@ def build_plan_xlsx(d: Dict[str, Any]) -> bytes:
         _print_setup(ws)
 
     for w in wb.worksheets:
-        _no_formulas(w)
+        no_formulas(w)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

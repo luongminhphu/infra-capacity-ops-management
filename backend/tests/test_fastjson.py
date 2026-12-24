@@ -11,7 +11,7 @@ def test_plain_dict_roundtrip_and_datetimes():
     body = {"a": 1, "b": [1.5, None, True], "vi": "Điểm", "d": dt.datetime(2026, 11, 21, 3, 0), "day": dt.date(2026, 11, 21)}
     out = json.loads(FastJSON(body).body)
     assert out == {"a": 1, "b": [1.5, None, True], "vi": "Điểm", "d": "2026-11-21T03:00:00+00:00", "day": "2026-11-21"}
-    with pytest.raises(TypeError):
+    with pytest.raises(ValueError):
         FastJSON({"x": object()})
     with pytest.raises(ValueError):
         FastJSON({"x": float("nan")})

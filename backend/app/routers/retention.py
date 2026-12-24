@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .. import db_health, jobruns, observability, retention_policy as rp
 from ..database import get_db
 from ..models import AuditLog, User
-from ..security import require_admin
+from ..security import require_admin, client_ip
 
 router = APIRouter(prefix="/api/admin/retention", tags=["retention"])
 logger = logging.getLogger("vco.retention")
@@ -41,7 +41,7 @@ _ALERT_KEYS = {"volumeGb": "volume_gb", "warnPct": "warn_pct", "badPct": "bad_pc
 
 
 def _audit(db: Session, user: User, request: Request, action: str, **detail) -> None:
-    db.add(AuditLog(username=user.username, action=action, client_ip=request.client.host if request.client else None,
+    db.add(AuditLog(username=user.username, action=action, client_ip=client_ip(request),
                     detail=json.dumps(detail, ensure_ascii=False)))
 
 

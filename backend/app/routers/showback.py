@@ -14,7 +14,7 @@ from ..downloads import attachment
 from ..features import require_feature
 from ..models import AuditLog, User
 from ..scope import OwnerScope, owner_scope_query
-from ..security import get_current_user, require_admin
+from ..security import get_current_user, require_admin, client_ip
 from ..shared.fastjson import FastJSON
 from ..showback import service
 from ..spend.roles import require_spend
@@ -80,7 +80,7 @@ def scan_datastores(request: Request, user: User = Depends(require_admin), db: S
     if not any(c.ds_scan for c in get_settings().vmware_vcenters()):
         raise HTTPException(409, "Chưa vCenter nào bật quét file datastore.")
     rid = observability.current_request_id() or os.urandom(8).hex()
-    db.add(AuditLog(username=user.username, action="dsfiles.scan", client_ip=request.client.host if request.client else None,
+    db.add(AuditLog(username=user.username, action="dsfiles.scan", client_ip=client_ip(request),
                     detail=json.dumps({"runId": rid})))
     db.commit()
     scheduler.start_dsscan()

@@ -1174,7 +1174,7 @@ def create_capex_from_quote(code: str, request: Request, data: Dict[str, Any] = 
     capex.apply_items(db, p, items, user, request)
     r.capex_project_id = p.id
     service.audit(db, user, request, "spend.quote.to_capex", code=r.code, capex=p.code, mode=mode, items=len(items))
-    spend_capex._commit(db, "Không tạo được mã Capex (trùng do thao tác đồng thời) — thử lại.")
+    service.commit_or_409(db, "Không tạo được mã Capex (trùng do thao tác đồng thời) — thử lại.")
     return {**_detail(db, r), "capexCode": p.code}
 
 

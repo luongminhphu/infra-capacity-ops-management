@@ -3,11 +3,8 @@
   Tổng kết → 1 Vòng đời ESXi / vCenter → 2 VMSA chưa vá → 3 Chứng chỉ TLS"""
 from typing import Any, Dict
 
-from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, short_date, stat_tiles_html, vn as _vn
-
-
-def _pill(lv: str) -> str:
-    return level_pill(lv) if lv in ("crit", "bad", "warn", "ok") else '<span class="small-note">không xác định</span>'
+from .shared.levels import LEVEL_TEXT
+from .pdf_kit import base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_or_unknown_pill, now_str, short_date, stat_tiles_html, vn as _vn
 
 
 def render_html(d: Dict[str, Any], username: str) -> str:
@@ -15,7 +12,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     s = d["summary"]
     bad = lambda k: s[k]["crit"] + s[k]["bad"]  # noqa: E731
     worst = next((lv for lv in ("crit", "bad", "warn") if any(s[k][lv] for k in ("lifecycle", "vmsa", "certs"))), "ok")
-    word = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "ok": "AN TOÀN"}[worst]
+    word = LEVEL_TEXT[worst]
     headline = (f"{_vn(s['lifecycle']['crit'])} đối tượng đã hết hỗ trợ, {_vn(len(d['vmsa']))} VMSA chưa vá trên {_vn(s['vmsaHosts'])} đối tượng, "
                 f"{_vn(bad('certs'))} chứng chỉ hết hạn trong 60 ngày."
                 + (f" {_vn(s['vmsaOverdue'])} VMSA quá hạn vá." if s["vmsaOverdue"] else ""))
@@ -25,15 +22,15 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         {"label": "Chứng chỉ ≤ 60 ngày", "value": _vn(bad("certs")), "sub": f"{_vn(s['certs']['warn'])} ≤ 90 ngày", "cls": "na"},
         {"label": "Chưa đọc được", "value": _vn(s["certs"]["na"]), "sub": "chứng chỉ", "cls": "na"}])
     life = _table(["Mức", "Đối tượng", "Phiên bản · build", "Hết hỗ trợ", "Còn (ngày)"],
-                  [[_pill(x["level"]), f"<b>{esc(x['name'])}</b><br><span class='small-note'>{esc(x['productLabel'])} · {esc(x['vcenterKey'])}</span>",
+                  [[level_or_unknown_pill(x["level"]), f"<b>{esc(x['name'])}</b><br><span class='small-note'>{esc(x['productLabel'])} · {esc(x['vcenterKey'])}</span>",
                     esc(f"{x.get('version') or '—'} · {x.get('build') or '—'}"), esc(x["eogs"] or "chưa có trong bảng"), _vn(x["daysLeft"])]
                    for x in d["lifecycle"][:1000]], (4,))
     vm = _table(["Mức", "VMSA", "CVSS", "Đối tượng", "Build hiện tại → đã vá", "Phơi nhiễm (ngày)", "Hạn vá"],
-                [[_pill(x["level"]), esc(x["vmsa"]) + (f"<br><span class='small-note'>{esc(x['title'])}</span>" if x.get("title") else ""),
+                [[level_or_unknown_pill(x["level"]), esc(x["vmsa"]) + (f"<br><span class='small-note'>{esc(x['title'])}</span>" if x.get("title") else ""),
                   _vn(x["cvss"], 1), esc(x["name"]), esc(f"{x.get('build')} → {x['fixedBuild']}"),
                   _vn(x["exposedDays"]), esc(short_date(x["patchDue"])) + (" <b>Quá hạn</b>" if x["overdue"] else "")] for x in d["vmsa"][:1000]], (2, 5))
     certs = _table(["Mức", "Loại · tên", "Máy chủ", "Hết hạn", "Còn (ngày)", "Issuer"],
-                   [[_pill(c["level"]), esc(f"{c['kindLabel']} · {c['name']}"), esc(f"{c['host']}:{c['port']}"),
+                   [[level_or_unknown_pill(c["level"]), esc(f"{c['kindLabel']} · {c['name']}"), esc(f"{c['host']}:{c['port']}"),
                      esc((c["notAfter"] or "")[:10]) or esc(c.get("error") or "—"), _vn(c["daysLeft"]),
                      esc(c.get("issuer") or "—") + (" <span class='small-note'>(tự ký)</span>" if c.get("selfSigned") else "")] for c in d["certs"]], (4,))
     empty = '<div class="small-note">Không có.</div>'

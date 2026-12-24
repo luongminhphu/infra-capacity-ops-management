@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
+from .timeutil import iso_z
 from . import mcp_extra, observability as obs, retention_policy, source_status
 from .config import get_settings
 from .database import get_db
@@ -73,17 +74,13 @@ def _limit(v: Any, default: int, maximum: int = 500) -> int:
         return default
 
 
-def _iso(t: Optional[dt.datetime]) -> Optional[str]:
-    return t.replace(microsecond=0).isoformat() + "Z" if t else None
-
-
 def _level(name: Any) -> int:
     lv = logging.getLevelName(str(name or "WARNING").upper())
     return lv if isinstance(lv, int) else logging.WARNING
 
 
 def _log_out(e: Dict[str, Any], with_trace: bool) -> Dict[str, Any]:
-    out = {"at": _iso(e["at"]), "level": e["level"], "logger": e["logger"], "message": obs.mask_infra(e["message"])}
+    out = {"at": iso_z(e["at"]), "level": e["level"], "logger": e["logger"], "message": obs.mask_infra(e["message"])}
     if e.get("request_id"):
         out["requestId"] = e["request_id"]
     if e.get("pod"):
@@ -108,7 +105,7 @@ def tool_app_overview(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
     last_vc = db.query(SnapshotRun).filter(SnapshotRun.source == "live").order_by(SnapshotRun.started_at.desc()).first()
     last_nb = db.query(BackupSyncRun).order_by(BackupSyncRun.started_at.desc()).first()
     return {
-        "appVersion": s.app_version, "startedAt": _iso(obs.STARTED_AT),
+        "appVersion": s.app_version, "startedAt": iso_z(obs.STARTED_AT),
         "uptimeHours": round((dt.datetime.utcnow() - obs.STARTED_AT).total_seconds() / 3600, 2),
         "python": platform.python_version(), "process": obs.process_stats(),
         "database": {"dialect": db.get_bind().dialect.name, "pingMs": db_ping,
@@ -180,12 +177,12 @@ def tool_error_summary(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
     out = []
     for fp, n, first, last, sample_id in groups:
         r = samples[sample_id]
-        out.append({"count": n, "firstSeen": _iso(first), "lastSeen": _iso(last), "level": r.level, "logger": r.logger,
+        out.append({"count": n, "firstSeen": iso_z(first), "lastSeen": iso_z(last), "level": r.level, "logger": r.logger,
                     "exception": r.exc_type, "sampleMessage": obs.mask_infra(r.message)[:1500],
                     "sampleTraceback": obs.mask_infra(r.traceback or "")[-2500:] or None,
                     "sampleRequestId": r.request_id, "appVersions": sorted(versions[fp], key=lambda x: x or ""),
                     "pods": sorted(pods[fp])})
-    return {"since": _iso(since), "groups": out, **page}
+    return {"since": iso_z(since), "groups": out, **page}
 
 
 def tool_endpoint_performance(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -200,7 +197,7 @@ def tool_endpoint_performance(db: Session, args: Dict[str, Any]) -> Dict[str, An
                                  "count": lambda x: x["requests"], "errors": lambda x: x["errors5xx"],
                                  "max": lambda x: x["maxMs"], "db": lambda x: x["avgDbMs"] or 0}
     items.sort(key=keyf[sort], reverse=True)
-    return {"since": _iso(since), "overall": obs.summarize(rows),
+    return {"since": iso_z(since), "overall": obs.summarize(rows),
             "note": "Percentiles are bucket upper bounds (5,10,25,50,100,250,500,1000,2500,5000,10000,30000 ms).",
             "endpoints": items[:_limit(args.get("limit"), 25, 200)]}
 
@@ -222,7 +219,7 @@ def tool_performance_trend(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
     for k in sorted(series):
         v = series[k]
         sm = obs.summarize(v)
-        points.append({"from": _iso(k), "requests": sm["requests"], "avgMs": sm["avgMs"], "p95Ms": sm["p95Ms"],
+        points.append({"from": iso_z(k), "requests": sm["requests"], "avgMs": sm["avgMs"], "p95Ms": sm["p95Ms"],
                        "errors5xx": sm["errors5xx"], "avgDbMs": sm["avgDbMs"],
                        "appVersions": sorted({r["version"] or "?" for r in v})})
     return {"endpoint": endpoint or "(all)", "bucketMinutes": step, "points": points}
@@ -230,24 +227,24 @@ def tool_performance_trend(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
 
 def tool_slow_requests(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
     s = get_settings()
-    items = [{**r, "at": _iso(r["at"])} for r in obs.slow_requests(_limit(args.get("limit"), 20, 200))]
+    items = [{**r, "at": iso_z(r["at"])} for r in obs.slow_requests(_limit(args.get("limit"), 20, 200))]
     return {"thresholdMs": s.obs_slow_request_ms, "alsoIncluded": "requests with >= 100 SQL queries (possible N+1)",
-            "sinceRestart": _iso(obs.STARTED_AT), "requests": items}
+            "sinceRestart": iso_z(obs.STARTED_AT), "requests": items}
 
 
 def tool_slow_queries(db: Session, args: Dict[str, Any]) -> Dict[str, Any]:
     s = get_settings()
-    items = [{**q, "firstSeen": _iso(q["firstSeen"]), "lastSeen": _iso(q.get("lastSeen"))}
+    items = [{**q, "firstSeen": iso_z(q["firstSeen"]), "lastSeen": iso_z(q.get("lastSeen"))}
              for q in obs.slow_queries(_limit(args.get("limit"), 20, 200))]
     return {"thresholdMs": s.obs_slow_query_ms, "dialect": db.get_bind().dialect.name,
-            "sinceRestart": _iso(obs.STARTED_AT), "note": "Statements are normalised; parameters are never recorded.",
+            "sinceRestart": iso_z(obs.STARTED_AT), "note": "Statements are normalised; parameters are never recorded.",
             "queries": items}
 
 
 def _run_out(r, kind: str) -> Dict[str, Any]:
     dur = (r.finished_at - r.started_at).total_seconds() if r.finished_at and r.started_at else None
     out = {"source": kind, "key": r.vcenter_key if kind == "vcenter" else r.nbu_key, "status": r.status,
-           "startedAt": _iso(r.started_at), "durationS": round(dur, 1) if dur is not None else None,
+           "startedAt": iso_z(r.started_at), "durationS": round(dur, 1) if dur is not None else None,
            "error": obs.mask_infra(obs.redact(r.error_message))[:1500] if r.error_message else None}
     if kind == "backup":
         out.update({"jobsFetched": r.jobs_fetched, "policies": r.policy_count, "pools": r.pool_count})

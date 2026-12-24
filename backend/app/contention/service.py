@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from .. import metrics
 from ..cmdb.models import vc_key
 from ..scope import in_vm_scope
-from ..shared.levels import worst
+from ..shared.levels import worst, LEVEL_RANK
 from . import rules as R
 from .models import ContentionState
 
@@ -70,9 +70,9 @@ def report(db: Session, osc=None) -> Dict[str, Any]:
         hosts = [r for r in hosts if (r["vcenterKey"] or "", (r["name"] or "").lower()) in fp["hosts"]]
         clusters = [c for c in clusters if (c["vcenterKey"] or "", c["cluster"]) in fp["clusters"]]
     vm_ip.attach(db, vms, vm_key="name")
-    rank = lambda r: (R.RANK[r["level"]], -(r.get("readyPct") or 0), r["name"])  # noqa: E731
+    rank = lambda r: (LEVEL_RANK[r["level"]], -(r.get("readyPct") or 0), r["name"])  # noqa: E731
     vms.sort(key=rank)
-    hosts.sort(key=lambda r: (R.RANK[r["level"]], -(r.get("latencyMs") or 0), r["name"]))
+    hosts.sort(key=lambda r: (LEVEL_RANK[r["level"]], -(r.get("latencyMs") or 0), r["name"]))
     captured = db.query(func.max(ContentionState.captured_at)).scalar()
     return {"vms": vms, "hosts": hosts, "clusters": clusters, "ownerScope": osc.describe(db) if fp is not None else "",
             "summary": {"level": worst("ok", *(r["level"] for r in vms + hosts + clusters)), "vms": len(vms), "hosts": len(hosts), "hotVms": sum(1 for r in vms if r["level"] != "ok"),

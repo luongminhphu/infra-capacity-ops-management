@@ -20,9 +20,9 @@ from typing import Any, Dict, List, Optional
 from pyVmomi import vim, vmodl
 
 from . import demo_generator
-from .client import Disconnect, _connect, _retrieve
+from .client import Disconnect, _connect, _retrieve, _moid, _safe_attr
 from .config_facts import VM_DEVICE_PATH
-from .extras import _moid, _sa, _utc, retrieve_refs
+from .extras import _utc, retrieve_refs
 from .permissions import _type
 from ..config import VCenterConfig
 from ..dsfiles.rules import split_path
@@ -47,9 +47,9 @@ class DsScanNoPermission(DsScanError):
 
 def _refused(fault, ds_key: str) -> str:
     """'<right> tại <object>' as vCenter names them (missingPrivileges from vSphere 7, else privilegeId / object); never a guess."""
-    pairs = [(m.entity, m.privilegeIds) for m in _sa(fault, "missingPrivileges") or []]
+    pairs = [(m.entity, m.privilegeIds) for m in _safe_attr(fault, "missingPrivileges") or []]
     if not pairs:
-        pairs = [(_sa(fault, "object"), [_sa(fault, "privilegeId")])]
+        pairs = [(_safe_attr(fault, "object"), [_safe_attr(fault, "privilegeId")])]
     out = []
     for obj, privs in pairs[:3]:        # the note is short; the first ones are enough to act on
         text = ", ".join([p for p in privs or [] if p][:3]) or "(vCenter không nêu tên quyền)"
@@ -80,10 +80,10 @@ def _disks(devices) -> List[List[str]]:
     for d in devices:
         if not isinstance(d, vim.vm.device.VirtualDisk):
             continue
-        chain, b = [], _sa(d, "backing")
-        while _sa(b, "fileName"):
+        chain, b = [], _safe_attr(d, "backing")
+        while _safe_attr(b, "fileName"):
             chain.append(b.fileName)
-            b = _sa(b, "parent")
+            b = _safe_attr(b, "parent")
         if chain:
             out.append(chain)
     return out

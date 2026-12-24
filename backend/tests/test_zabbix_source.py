@@ -41,7 +41,7 @@ def test_scheduler_sync_demo_and_status_group(monkeypatch):
     Base.metadata.create_all(engine)
     cfg = MonitoringConfig(key="zbx-demo", name="Zabbix demo", host="d", demo=True)
     monkeypatch.setattr(scheduler, "SessionLocal", SessionLocal)
-    monkeypatch.setattr("app.monitoring.demo_generator._demo_vms", lambda: [{"vm": f"vm-{i:02d}", "ipAddress": f"10.1.0.{i + 2}"} for i in range(10)])
+    monkeypatch.setattr("app.monitoring.demo_generator.demo_vms", lambda: [{"vm": f"vm-{i:02d}", "ipAddress": f"10.1.0.{i + 2}"} for i in range(10)])
     out = scheduler._sync_monitoring_task(cfg)
     assert out["ok"] and out["hosts"] > 5
     monkeypatch.setattr(source_status, "configured", lambda: [("monitoring", "zabbix", cfg)])

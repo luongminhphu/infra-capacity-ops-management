@@ -6,6 +6,17 @@ Read-only: GET only. The one exception is Pure's session endpoints (POST /api/2.
 POST /api/2.x/logout) — the same exception as NetBackup's /login and /logout (CLAUDE.md rule 1).
 """
 from dataclasses import dataclass
+from typing import Any, Optional
+
+GB = 1024 ** 3
+
+
+def to_gb(v: Any) -> Optional[float]:
+    """Bytes reported by an array -> GB (2 decimals); None when missing or not a number."""
+    try:
+        return round(float(v) / GB, 2) if v is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 class StorageError(RuntimeError):

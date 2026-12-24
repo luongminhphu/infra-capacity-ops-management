@@ -3,11 +3,8 @@
   Tổng kết → 1 Mức sẵn sàng → 2 Theo hệ thống → 3 VCSA → 4 Sổ diễn tập"""
 from typing import Any, Dict
 
-from .pdf_kit import bar_rows_html, base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_pill, now_str, short_date, stat_tiles_html, vn as _vn
-
-
-def _pill(lv: str) -> str:
-    return level_pill(lv) if lv in ("crit", "bad", "warn", "ok") else '<span class="small-note">không xác định</span>'
+from .shared.levels import LEVEL_TEXT
+from .pdf_kit import bar_rows_html, base_css, data_table as _table, esc, exec_visual_css, html_to_pdf_bytes, level_or_unknown_pill, now_str, short_date, stat_tiles_html, vn as _vn
 
 
 def render_html(d: Dict[str, Any], username: str) -> str:
@@ -15,7 +12,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     s = d["summary"]
     lv = [x["level"] for x in d["systems"] + d["vcsa"] if x["level"] != "na"]
     worst = next((x for x in ("crit", "bad", "warn") if x in lv), "ok")
-    word = {"crit": "VƯỢT NGƯỠNG", "bad": "CẢNH BÁO", "warn": "THEO DÕI", "ok": "AN TOÀN"}[worst]
+    word = LEVEL_TEXT[worst]
     headline = (f"{_vn(s['critical'])} hệ thống mức 1–2: {_vn(s['noImmutable'])} thiếu bản backup immutable, {_vn(s['drillDue'])} cần diễn tập "
                 f"khôi phục; {_vn(s['vcsaIssues'])} vCenter có vấn đề backup / sức khoẻ VCSA.")
     tiles = stat_tiles_html([
@@ -24,12 +21,12 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         {"label": "Cần diễn tập", "value": _vn(s["drillDue"]), "sub": "> 12 tháng hoặc chưa có", "cls": "na"},
         {"label": "VCSA có vấn đề", "value": _vn(s["vcsaIssues"]), "sub": "", "cls": "na"}])
     sys_rows = _table(["Mức", "Hệ thống", "Mức QT · RPO", "VM có backup", "Immutable", "Quá RPO", "Diễn tập gần nhất", "Lý do"],
-                      [[_pill(x["level"]), f"<b>{esc(x['code'])}</b><br><span class='small-note'>{esc(x['name'])}</span>",
+                      [[level_or_unknown_pill(x["level"]), f"<b>{esc(x['code'])}</b><br><span class='small-note'>{esc(x['name'])}</span>",
                         f"{x['criticality']} · {_vn(x['rpoHours'])} giờ", f"{_vn(x['protected'])} / {_vn(x['vms'])}", _vn(x["immutable"]), _vn(x["overRpo"]),
                         esc(f"{short_date(x['lastDrill']['on'])} · {x['lastDrill']['resultLabel']}") if x["lastDrill"] else "—",
                         esc("; ".join(x["reasons"]) or "—")] for x in d["systems"]], (3, 4, 5))
     vcsa = _table(["Mức", "vCenter", "Lịch", "Thành công gần nhất", "Lý do"],
-                  [[_pill(v["level"]), esc(v["vcenterKey"]), _vn(v["schedules"]), esc(short_date(v["lastSuccessAt"])),
+                  [[level_or_unknown_pill(v["level"]), esc(v["vcenterKey"]), _vn(v["schedules"]), esc(short_date(v["lastSuccessAt"])),
                     esc("; ".join(v["reasons"]) or "—")] for v in d["vcsa"]], (2,))
     drills = _table(["Ngày", "Hệ thống", "VM", "Người thực hiện", "RTO (phút)", "Kết quả", "Biên bản"],
                     [[esc(short_date(x["on"])), esc(x["system"] or "—"), esc(x["vm"] or "—"), esc(x["performedBy"]), _vn(x["rtoMinutes"]),

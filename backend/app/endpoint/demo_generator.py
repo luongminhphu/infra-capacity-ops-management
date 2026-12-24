@@ -4,24 +4,15 @@ import datetime as dt
 import hashlib
 from typing import Any, Dict, List, Optional
 
+from ..vcenter.demo_generator import demo_vms
 from . import EndpointConfig
 
 APPLIANCE = ("vcsa", "nsx", "vrops", "vrli")
 
 
-def _demo_vms() -> List[Dict[str, Any]]:
-    from ..config import get_settings
-    from ..vcenter import demo_generator as vdemo
-    out = []
-    for vc in get_settings().vcenters():
-        if vc.demo and getattr(vc, "platform", "vmware") == "vmware":
-            out += vdemo.collect_inventory(vc)[1]
-    return out
-
-
 def collect(cfg: EndpointConfig, alerts_since: Optional[dt.datetime] = None, vms: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     now = dt.datetime.utcnow().replace(microsecond=0)
-    vms = _demo_vms() if vms is None else vms
+    vms = demo_vms() if vms is None else vms
     servers = [v for v in vms if v["isPoweredOn"] and not any(a in v["vm"] for a in APPLIANCE)]
     eps = []
     for i, v in enumerate(servers):
