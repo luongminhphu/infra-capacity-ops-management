@@ -1163,7 +1163,8 @@ document.addEventListener('focusin', (e) => {
   const data = el.getAttributeNames().filter(a => a.startsWith('data-'));
   const own = el.id ? `#${CSS.escape(el.id)}` : data.some(a => el.getAttribute(a)) ? el.tagName + data.map(a => `[${a}="${CSS.escape(el.getAttribute(a))}"]`).join('') : '';
   const up = []; for (let p = el.parentElement; p && p.id !== 'mainContent'; p = p.parentElement) if (p.id) up.push(p.id);
-  uiFocusWas = { el, own, up, page: location.hash.split('?')[0], until: 0 };
+  // rows that share the selector: with one row left it would be the neighbour's control
+  uiFocusWas = { el, own: own && document.querySelectorAll(own).length === 1 ? own : '', up, page: location.hash.split('?')[0], until: 0 };
 });
 document.addEventListener('pointerdown', () => { uiFocusWas = null; }, true);
 new MutationObserver(() => {
@@ -1171,14 +1172,19 @@ new MutationObserver(() => {
   if (!w || w.el.isConnected || w.until) return;
   w.until = Date.now() + 3000;                       // content may come back after a request
   const same = () => {
-    const hit = w.own ? [...document.querySelectorAll(w.own)].filter(x => x.offsetParent && !x.disabled) : [];
+    const hit = w.own ? [...document.querySelectorAll(w.own)].filter(x => x.getClientRects().length && !x.disabled) : [];
     return hit.length === 1 ? hit[0] : null;
   };
   const place = () => {
     if (uiFocusWas !== w || document.activeElement !== document.body || document.querySelector('dialog[open]') || w.page !== location.hash.split('?')[0]) return;
     let to = same();
     if (!to && Date.now() < w.until && document.querySelector('#mainContent [aria-busy="true"]')) { setTimeout(place, 120); return; }
-    if (!to) { to = w.up.map(id => document.getElementById(id)).find(x => x && x.offsetParent) || $('#pageTitle'); if (to && !to.hasAttribute('tabindex')) to.tabIndex = -1; }
+    const sheet = uiSheetMode() && document.querySelector('.hm-split.hm-open .hm-detail');      // phone: never behind the open sheet
+    if (sheet && !sheet.contains(to)) to = sheet.querySelector('.hm-back, button:not([disabled]), a[href]');
+    if (!to) {
+      to = w.up.map(id => document.getElementById(id)).find(x => x && x.getClientRects().length) || $('#pageTitle');
+      if (to && !to.hasAttribute('tabindex')) { to.tabIndex = -1; to.classList.add('ui-focus-region'); }
+    }
     if (to) to.focus({ preventScroll: true });
   };
   setTimeout(place, 60);                             // after the page's own focus handling
@@ -1875,7 +1881,7 @@ document.addEventListener('input', (e) => {
 /* An amount copied from Excel, a quote or a mail ("1.200.000.000 đ", "1,200,000.00") as digits; null when it is not one whole amount.
    VND has no 3-digit decimals, so a group of three after a dot or a comma is always thousands. */
 function uiMoneyParse(text) {
-  const t = String(text || '').replace(/[\s\u00a0\u202f]|₫|đồng|đ|vnd/gi, '');
+  const t = String(text || '').replace(/[\s\u00a0\u202f]|₫|đồng|vnđ|vnd|đ/gi, '');
   const m = /^(\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+)(?:[.,]0{1,2})?$/.exec(t);
   return m ? m[1].replace(/\D/g, '').replace(/^0+(?=\d)/, '') : null;
 }
@@ -1891,9 +1897,26 @@ document.addEventListener('paste', (e) => {
   h.hidden = false; h.classList.add('is-bad');
   h.textContent = `Không đọc được số tiền “${raw.slice(0, 40)}”. Nhập số nguyên, vd 1200000000.`;
 });
-document.addEventListener('beforeinput', (e) => {      // "1.200.000" typed by habit: the separators are dropped, the line below shows the grouped amount
-  const t = /** @type {Element} */ (e.target);
-  if (e.data && e.data.length === 1 && /[.,\se+-]/i.test(e.data) && t.matches && t.matches('input[data-money]')) e.preventDefault();
+/* Typed by hand: "1.200.000" is written by habit, so a dot or comma is dropped and the line below shows the grouped amount. What follows the last one
+   must be three digits, else it was a decimal part ("1.200.000,00") that would now be read as 100 times the amount. */
+const uiMoneyTail = (/** @type {HTMLInputElement} */ t) => !t.value || !t.dataset.sepAt || t.value.length - Number(t.dataset.sepAt) === 3;
+document.addEventListener('beforeinput', (e) => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (!t.matches || !t.matches('input[data-money]')) return;
+  if (!e.data || e.inputType !== 'insertText') { delete t.dataset.sepAt; return; }
+  if (!/^[.,\se+]$/i.test(e.data)) return;
+  e.preventDefault();
+  if (/[.,]/.test(e.data) && t.value) { t.dataset.sepAt = String(t.value.length); t.setCustomValidity('Nhập số tiền nguyên, không có phần thập phân.'); }
+});
+document.addEventListener('input', (e) => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (!t.matches || !t.matches('input[data-money]')) return;
+  if (!(e instanceof InputEvent)) delete t.dataset.sepAt;      // filled by a paste or a button, not typed
+  if (t.dataset.sepAt || t.validity.customError) t.setCustomValidity(uiMoneyTail(t) ? '' : 'Nhập số tiền nguyên, không có phần thập phân.');
+});
+document.addEventListener('focusout', (e) => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (t.matches && t.matches('input[data-money]') && !uiMoneyTail(t)) { const h = uiMoneyHintOf(t); h.hidden = false; h.classList.add('is-bad'); h.textContent = `${t.validationMessage} Đang là ${uiMoney(Number(t.value))}.`; }
 });
 /* End date must not precede the start date: the end box gets `min` = start and one message under itself. */
 function uiDateAfter(/** @type {HTMLInputElement} */ start, /** @type {HTMLInputElement} */ end) {
