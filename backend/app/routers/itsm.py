@@ -134,7 +134,8 @@ def _fields(kind: str) -> List[str]:
 
 @router.post("/requests/{rid}/review", summary="Duyệt hoặc bỏ qua yêu cầu ServiceDesk")
 def review(rid: int, data: Dict[str, Any] = Body(...), user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    """{action: approve | skip, lines?: [...], kind?} — approve saves the (edited) lines; the decision is final."""
+    """{action: approve | skip, lines?: [...], kind?} — approve saves the (edited) lines. A later call replaces the decision (the
+    body is never re-parsed over a person's decision). Approval needs the values of its kind (process.check_lines)."""
     action = data.get("action")
     if action not in ("approve", "skip"):
         raise HTTPException(400, "Thao tác phải là approve hoặc skip.")
@@ -142,6 +143,14 @@ def review(rid: int, data: Dict[str, Any] = Body(...), user: User = Depends(requ
     if lines is not None and (not isinstance(lines, list) or not all(isinstance(x, dict) for x in lines)):
         raise HTTPException(422, "lines phải là danh sách dòng.")
     r = _req(db, rid)
+    if action == "approve":
+        kind = data.get("kind") if data.get("kind") in REQUEST_KINDS else r.kind
+        if lines is None:          # approve what the reader found: the same rules apply to it
+            stored = db.query(ItsmRequestLine).filter_by(request_id=r.id).order_by(ItsmRequestLine.line_no).all()
+            process.check_lines(kind, [{f: getattr(x, f) for f in STORED_FIELDS} for x in stored])
+        else:
+            process.check_lines(kind, lines)
+            lines = [x for x in lines if any(str(v if v is not None else "").strip() for k, v in x.items() if k != "qty")]
     process.review(db, r, user, action, lines, data.get("kind"))
     db.add(AuditLog(username=user.username, action=f"itsm.review.{action}", detail=f'{{"request": "{r.req_id}"}}'))
     db.commit()

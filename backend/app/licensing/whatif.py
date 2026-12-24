@@ -119,6 +119,9 @@ def apply_scenario(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]], scena
             remove = [h for h in ch if h.get("host") in names]
         else:
             remove = sorted(ch, key=lambda h: ((h.get("cores") or 0), (h.get("ramGB") or 0)))[:n]  # smallest first
+        if ch and (len(remove) >= len(ch) or (not names and n >= len(ch))):
+            most = f"chỉ giảm được tối đa {len(ch) - 1}" if len(ch) > 1 else "không giảm được host nào"
+            raise ValueError(f"Cluster {cluster} có {len(ch)} host: {most}.")
         rm = {(h.get("vcenterKey"), h.get("host")) for h in remove}
         hosts = [h for h in hosts if (h.get("vcenterKey"), h.get("host")) not in rm]
         # VMs stay in the cluster (they'd be vMotioned); re-home them to a remaining host for display

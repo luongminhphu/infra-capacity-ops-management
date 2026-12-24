@@ -710,6 +710,9 @@ vCenter / cluster hiện có. Gồm 5 phần:
     và ngày xác minh. Rule không sửa đè: mỗi thay đổi tạo version mới; seed từ tài liệu công khai của
     Microsoft (core-based licensing, Product Terms, virtualization guidance) và Broadcom (KB 313548, VCF
     licensing model, vSphere Standard SPD) và luôn ở trạng thái "Chưa xác minh" cho tới khi được đối chiếu.
+- **Quản trị quy tắc** (khối gập cuối trang Đánh giá & quyền sử dụng): mở khối → *Xem / tạo version* để sửa tham số JSON,
+  *Lưu phiên bản mới & kích hoạt* → đối chiếu tài liệu nguồn → *Xác minh* (ghi người, ngày). *Giảm host* trong mô phỏng tối
+  đa bằng số host của cluster trừ 1.
 - **Mô phỏng license** — Thêm host / Giảm host / Nâng cấp host / Thêm VM / Chuyển workload: tính lại license
   (before → after → Δ, kèm chi phí nếu có đơn giá) **và** capacity (overcommit CPU/RAM theo chính sách, khả
   năng chịu lỗi N+1 qua `capacity.evaluate_ha_headroom`). Kịch bản vượt ngưỡng hoặc làm mất N+1 bị gắn
@@ -2116,6 +2119,15 @@ Menu **Quy hoạch → Nhu cầu hạ tầng** (`#/demand`).
 - Danh sách yêu cầu nằm bên trái, bấm một dòng thì khung bên phải (điện thoại: toàn màn hình) hiện nội dung gốc (hiển thị an toàn: không script,
   không tải ảnh / link) cùng các dòng đọc được; địa chỉ `#/demand?id=<số>` mở thẳng phiếu, kể cả phiếu ngoài bộ lọc (có nút *Xoá lọc*).
   Admin bấm *Duyệt…* để mở form sửa dòng, đổi loại rồi *Duyệt*, hoặc *Bỏ qua*.
+
+**Duyệt một phiếu (quản trị viên)**
+
+1. Lọc *Trạng thái = Chờ duyệt*, chọn phiếu (ô tìm lọc ngay khi gõ).
+2. Bấm *Duyệt…*: nội dung phiếu ở một bên, mỗi VM một khối ở bên kia (màn hẹp: xếp dọc). Chọn đúng *Loại yêu cầu*.
+3. Bắt buộc theo loại: cấp mới cần số lượng, vCPU, RAM của từng VM; nâng cấp cần ít nhất một giá trị To-be; xoá VM cần
+   ít nhất một dòng. Ô sai được đánh dấu ngay dưới ô.
+4. Bấm *Duyệt*: ICO báo đã duyệt và chuyển sang phiếu chờ kế tiếp.
+5. Duyệt nhầm hoặc bỏ qua nhầm: lọc *Đã duyệt*, mở phiếu, bấm *Sửa lại duyệt* (form điền sẵn giá trị đang lưu).
 - Nhãn chưa biết hiện ngay trên màn duyệt. Gán nhãn vào trường chuẩn thì mọi yêu cầu chưa ai duyệt được đọc lại.
 - Quyết định của người là cuối: SDP sửa nội dung sau đó cũng không đọc lại.
 
