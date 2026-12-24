@@ -185,11 +185,14 @@ def test_blocked_scan_confirms_nothing(w):
     assert w.items()[0].saving_unsure == DISK
 
 
+QUIET = {"cpu_busy_pct": 3, "cpu_peak_pct": 10, "cpu_days": 20}
+
+
 def test_vcpu_cut_counts_the_real_cut_and_shrinks_when_it_grows_back(w):
-    big = dict(vcpu=16, cpu_usage_pct_raw=3)
+    big = dict(vcpu=16, **QUIET)
     w.day([vm(**big)])
     it, = w.items()
-    assert (it.kind, it.qty_before, it.saving) == ("rightsize", 16, 1_300_000)       # proposal: ceil(16 × 3 / 16,67) = 3 → 13 vCPU
+    assert (it.kind, it.qty_before, it.saving) == ("rightsize", 16, 800_000)         # proposal: 16 → 8 vCPU
     w.day([vm(vcpu=0, cpu_usage_pct_raw=0)], n=5)                                    # config not readable: no cut
     assert it.state == "open"
     w.day([vm(vcpu=10)], n=4)
@@ -200,8 +203,16 @@ def test_vcpu_cut_counts_the_real_cut_and_shrinks_when_it_grows_back(w):
     assert it.state == "reverted"
 
 
+def test_vcpu_proposal_waits_while_the_history_is_rebuilt(w):
+    w.day([vm(vcpu=16, **QUIET)])
+    w.day([vm(vcpu=16, **{**QUIET, "cpu_days": 5})], n=10)     # not proposed now, yet nothing says it stopped being true
+    assert [i.state for i in w.items()] == ["open"]
+    w.day([vm(vcpu=16, cpu_busy_pct=65, cpu_peak_pct=80, cpu_days=14)])      # measured: busy after all
+    assert not w.items()
+
+
 def test_vcpu_proposal_of_a_removed_vm_is_dropped(w):
-    w.day([vm(vcpu=16, cpu_usage_pct_raw=3), OTHER])
+    w.day([vm(vcpu=16, **QUIET), OTHER])
     w.day([OTHER])
     assert not w.items()
 
@@ -335,7 +346,7 @@ def test_monthly_report_and_excel(w):
 
 def test_moved_vm_is_counted_once(w):
     w.cfgs.append(NS(key="vc2", name="vc2", platform="vmware", ds_scan=False))
-    big = dict(vcpu=16, cpu_usage_pct_raw=3)
+    big = dict(vcpu=16, **QUIET)
     w.day([vm(**big), OTHER], others=(("vc2", [vm("x")]),))
     w.day([OTHER], others=(("vc2", [vm(**big)]),))
     assert [(i.vcenter_key, i.state) for i in w.items()] == [("vc2", "open")]

@@ -22,6 +22,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from .. import data_access, infra
+from ..capacity import cpu_collecting
 from ..dsfiles import rules as dsrules
 from ..dsfiles.models import KINDS as FILE_KINDS, DsFileFinding
 from ..events.models import ChangeLog
@@ -34,7 +35,7 @@ from .models import ReclaimItem as Item
 from .reclaim import KIND_LABELS, OBJECTS, report
 
 WAIT_DAYS, WAIT_PARTIAL_DAYS = 3, 7          # Vietnam days a change must hold; the longer one while a source is not readable
-EXIT_DAYS, EXIT_FILE_DAYS = 7, 45            # no longer proposed for this long = dropped (files: a few scan cycles)
+EXIT_DAYS, EXIT_SLOW_DAYS = 7, 45            # no longer proposed for this long = dropped (files: a few scan cycles; vCPU: while measuring)
 FRESH = dt.timedelta(hours=24)
 YEAR = dt.timedelta(days=365)
 MARK_KEY = "reclaim_track"
@@ -122,6 +123,11 @@ def judge(it: Item, cur: Now) -> Any:
         return None
     left = float(s.size_gb) if s is not None else 0.0
     return ("freed", left) if left < (it.qty_before or 0) else None
+
+
+def _collecting(it: Item, cur: Now) -> bool:
+    """A vCPU proposal whose VM has no 14 days of CPU history yet: not proposed again, but nothing says it is no longer true."""
+    return it.kind == "rightsize" and cpu_collecting(cur.vm(it) or {})
 
 
 def _object(r: Dict[str, Any], cur: Now) -> Optional[Dict[str, Any]]:
@@ -232,7 +238,7 @@ def track(db: Session, now: dt.datetime) -> Optional[Dict[str, int]]:
                     _decide(it, got[0], got[1], cur)
                     out["done"] += 1
                     continue
-        exit_days = EXIT_FILE_DAYS if it.kind in FILE_KINDS else EXIT_DAYS
+        exit_days = EXIT_SLOW_DAYS if it.kind in FILE_KINDS or _collecting(it, cur) else EXIT_DAYS
         if got == DROP or not it.noticed_at and it.proposed_at < now - dt.timedelta(days=exit_days):
             db.delete(it)
             out["dropped"] += 1

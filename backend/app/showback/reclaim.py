@@ -2,7 +2,7 @@
 
   decommission  VM tắt lâu (vm_off)         — the whole VM cost (disk + backup keep being paid while it is off)
   idle          VM bật nhưng rảnh (vm_idle)  — the whole VM cost
-  rightsize     thừa vCPU (vm_overprovision) — vCPU above ceil(vCPU × usage % / ngưỡng %), at least 2, × giá vCPU
+  rightsize     thừa vCPU (vm_overprovision) — vCPU above capacity.right_vcpu (30 days of measured CPU) × giá vCPU
   rightsize_ram thừa RAM (Zabbix, trong HĐH)  — RAM above rightsize_ram(), × giá RAM (D-GD6: one trusted host, ≥ 28 days)
   snapshot      snapshot cũ hơn 7 ngày        — size GB × giá disk
   empty_datastore datastore không còn VM      — no money (a LUN is only saved when given back to the array): GB only, a candidate
@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
+from .. import capacity
 from ..dsfiles import service as dsfiles
 from ..dsfiles.models import KINDS as FILE_KINDS
 from ..shared.identity import SCANNABLE_DS_TYPES, datastore_backing_key
@@ -28,13 +29,6 @@ KIND_LABELS = {"decommission": "Thu hồi VM tắt lâu", "idle": "Thu hồi VM 
                "rightsize_ram": "Giảm RAM thừa", "snapshot": "Xoá snapshot cũ", "empty_datastore": "Datastore không còn VM",
                "orphan_vmdk": "VMDK mồ côi", "orphan_snapshot": "Delta snapshot sót", "unregistered_vm": "Thư mục VM chưa đăng ký",
                "idle_license": "License vSphere chưa dùng"}
-
-
-def rightsize_vcpu(vcpu: int, usage_pct: float, threshold_pct: float) -> int:
-    """vCPU that keeps usage under the threshold: ceil(vcpu × usage / threshold), never below 2 nor above today."""
-    if threshold_pct <= 0:
-        return vcpu
-    return max(2, min(vcpu, math.ceil(vcpu * usage_pct / threshold_pct)))
 
 
 RAM_TARGET_PCT = 80      # peak after the cut stays under this
@@ -62,7 +56,7 @@ def ram_candidate(v: Dict[str, Any], mem: Optional[Dict[str, Any]]) -> Optional[
     return after if ram - after >= RAM_MIN_CUT_GB else None
 
 
-def pick(findings: List[Dict[str, Any]], raw: Dict[Any, Dict[str, Any]], threshold: float) -> List[Any]:
+def pick(findings: List[Dict[str, Any]]) -> List[Any]:
     """(kind, finding, vcpuAfter) one per VM: a VM reclaimed whole (off / idle) is not also listed for vCPU."""
     out, seen = [], set()
     for want in (("vm_off", "vm_idle"), ("vm_overprovision",)):
@@ -71,15 +65,8 @@ def pick(findings: List[Dict[str, Any]], raw: Dict[Any, Dict[str, Any]], thresho
             if f["type"] not in want or key in seen:
                 continue
             kind = {"vm_off": "decommission", "vm_idle": "idle", "vm_overprovision": "rightsize"}[f["type"]]
-            after = None
-            if kind == "rightsize":
-                v = raw.get(key) or {}
-                vcpu = int(v.get("vcpu") or 0)
-                after = rightsize_vcpu(vcpu, float(v.get("cpuUsagePctRaw") or 0), threshold)
-                if after >= vcpu:
-                    continue
             seen.add(key)
-            out.append((kind, f, after))
+            out.append((kind, f, f.get("vcpuAfter")))
     return out
 
 
@@ -130,8 +117,15 @@ def license_rows(idle: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
+def cpu_history(vms: List[Dict[str, Any]], scope) -> Dict[str, int]:
+    """Running VMs of ≥ 4 vCPU not judged yet: still collecting days, or never measured (no counters from their source)."""
+    big = [v for v in vms if v.get("isPoweredOn") and (v.get("vcpu") or 0) >= capacity.RIGHT_CPU_MIN_VCPU and ((v.get("vcenterKey") or ""), v.get("vm")) in scope]
+    return {"minDays": capacity.RIGHT_CPU_MIN_DAYS, "missing": sum(1 for v in big if v.get("cpuDays") is None),
+            "collecting": sum(map(capacity.cpu_collecting, big))}
+
+
 def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
-    from .. import capacity, data_access, features
+    from .. import data_access, features
     from ..config import get_settings
     from ..models import VmSnapshotState
     from . import service as showback
@@ -143,9 +137,8 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
     policy = data_access.get_effective_policy(db, get_settings())
     findings = capacity.build_compliance_findings(hosts, vms, policy)
     raw = {(x.get("vcenterKey") or "", x.get("vm")): x for x in vms}
-    threshold = 100 / policy.cpu_overcommit_max if policy.cpu_overcommit_max > 0 else 15.0   # same as capacity.py / core.js
     rows: List[Dict[str, Any]] = []
-    for kind, f, after in pick(findings, raw, threshold):
+    for kind, f, after in pick(findings):
         v = cost.get((f.get("vcenterKey") or "", f.get("entity")))
         if v is None:                                        # owner filter: VMs outside the scope are not in showback
             continue
@@ -217,5 +210,5 @@ def report(db: Session, osc=None, now: Optional[dt.datetime] = None) -> Dict[str
             g["sizeGb"] = sum(r["sizeGb"] for r in rows if r["kind"] == k)
     priced = any(float(prices.get(k) or 0) for k in ("vcpu", "ram_gb")) or disk_price > 0
     return {"year": sb["year"], "items": rows, "byKind": by_kind, "pricesMissing": not priced,
-            "bySystem": sorted(by_sys.values(), key=lambda g: -g["saving"]), "scan": scan,
+            "bySystem": sorted(by_sys.values(), key=lambda g: -g["saving"]), "scan": scan, "cpuHistory": cpu_history(vms, cost),
             "total": {"count": len(rows), "saving": sum(r["saving"] for r in rows)}}

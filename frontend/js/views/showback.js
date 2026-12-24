@@ -274,8 +274,11 @@ async function renderReclaimView() {
   const files = { count: fileKinds.reduce((n, k) => n + k.count, 0), gb: fileKinds.reduce((n, k) => n + k.sizeGb, 0) };
   const scan = (d.scan || []).map(c => `<tr><td>${esc(c.name || c.key)}</td><td class="num">${fmtInt(c.ok)}</td><td class="num">${fmtInt(c.error)}</td>
       <td class="num">${fmtInt(c.skipped)}</td><td class="num">${fmtInt(c.noPermission)}</td><td class="num">${fmtInt(c.skippedDirs)}</td><td>${uiDateTime(c.lastScanAt)}</td><td class="wrap">${esc(c.note || '')}</td></tr>`).join('');
+  const ch = d.cpuHistory || {};
+  const waiting = [ch.collecting && `${fmtInt(ch.collecting)} VM từ 4 vCPU đang tích luỹ số đo CPU (cần ${ch.minDays} ngày, đồng bộ mỗi giờ)`,
+    ch.missing && `${fmtInt(ch.missing)} VM chưa có số đo CPU`].filter(Boolean);
   const denied = (d.scan || []).filter(c => c.noPermission);
-  const calc = 'VM tắt lâu / không dùng: toàn bộ chi phí VM; vCPU thừa: phần vCPU vượt mức đủ dùng (tối thiểu 2); snapshot cũ hơn 7 ngày: dung lượng × đơn giá disk; datastore không còn VM: chỉ là ứng viên, không gắn tiền — kiểm replica, content library, ISO trước khi gỡ; file mồ côi (VMDK, delta snapshot, thư mục VM chưa đăng ký): ICO chỉ liệt kê, không xoá; cỡ là tối đa với đĩa thin; chỉ hiện sau 2 lượt quét liên tiếp.';
+  const calc = 'VM tắt lâu / không dùng: toàn bộ chi phí VM; vCPU thừa: phần vCPU vượt mức đủ dùng, theo CPU đo trong 30 ngày (mỗi lần giảm tối đa một nửa); snapshot cũ hơn 7 ngày: dung lượng × đơn giá disk; datastore không còn VM: chỉ là ứng viên, không gắn tiền — kiểm replica, content library, ISO trước khi gỡ; file mồ côi (VMDK, delta snapshot, thư mục VM chưa đăng ký): ICO chỉ liệt kê, không xoá; cỡ là tối đa với đĩa thin; chỉ hiện sau 2 lượt quét liên tiếp.';
   const filtered = uiNoMatchRow(noPrice ? 4 : 5, d.items.length, 'data-rc-clear', 'đề xuất', 'Không có đề xuất.');
   const scanOpen = denied.length > 0 || (d.scan || []).some(c => c.error);
   mount.innerHTML = `${rcVerdict(d, noPrice)}
@@ -285,6 +288,7 @@ async function renderReclaimView() {
         : noPrice ? { label: k.label, value: fmtInt(k.count), sub: 'đề xuất' } : { label: k.label, value: sbMoney(k.saving), sub: `${fmtInt(k.count)} đề xuất` }),
       ...(files.count ? [{ label: 'File mồ côi', value: fmtInt(files.count), sub: `ứng viên · tối đa ${fmtNum(files.gb, 1)} GB · không gắn tiền` }] : [])])}
     ${Array.isArray(d.scan) && !d.scan.length ? uiNote('Chưa bật quét file datastore — bật ở Cài đặt → Nguồn dữ liệu, cần quyền Datastore.Browse.') : ''}
+    ${waiting.length ? uiNote(`${waiting.join('; ')}. Chưa xét giảm vCPU cho các VM này.`) : ''}
     ${denied.length ? uiNote(`Chưa quét được datastore ở ${denied.map(x => x.name || x.key).join(', ')}: thiếu quyền. Chi tiết ở bảng Quét datastore bên dưới.`, 'warn') : ''}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đề xuất dọn rác${uiInfo(calc, 'Cách tính đề xuất')}</div></div>
       <div class="panel-toolbar"><select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>

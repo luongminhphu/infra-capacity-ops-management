@@ -483,8 +483,8 @@ Ngoài CPU / RAM / overcommit, bảng có hai cột tham khảo:
 - **Khi mất 1 host (N+1)**: “CPU x % · RAM y %” của ngưỡng overcommit sau khi cluster mất 1 host (CPU tính khi mất host nhiều core nhất,
   RAM tính khi mất host nhiều RAM nhất — cùng `capacity.evaluate_ha_headroom`, JS `evaluateHaHeadroom`), kèm mức theo 4 mức như cột trạng thái.
   Cluster chỉ có 1 host ghi “chưa đủ host”. Bảng *Phân bổ theo cluster* có cột *Mất 1 host (N+1)*.
-- **Có thể thu hồi**: số VM · vCPU · GB RAM gom từ phát hiện VM tắt lâu, VM idle (cả VM) và VM cấp dư vCPU (phần vượt
-  `ceil(vCPU × usage ÷ ngưỡng)`, tối thiểu 2 vCPU; VM đã tính cả VM thì không tính lại). Bấm vào để sang trang Dọn rác hệ thống (không có tiền ở đây).
+- **Có thể thu hồi**: số VM · vCPU · GB RAM gom từ phát hiện VM tắt lâu, VM idle (cả VM) và VM cấp dư vCPU (cách tính ở mục
+  *Dọn rác hệ thống*; VM đã tính cả VM thì không tính lại). Bấm vào để sang trang Dọn rác hệ thống (không có tiền ở đây).
 
 ### Inbox — Capacity sắp chạm ngưỡng
 
@@ -1502,7 +1502,12 @@ KPI 12 tháng hiện sparkline từng chỉ số cạnh giá trị hiện tại.
   tháng. Gián đoạn = các sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới (gộp chồng thời gian), trừ cửa
   sổ bảo trì. Mục tiêu theo mức quan trọng: mức 1 99,9 %, mức 2 99,5 %, mức 3 99 %, mức 4 98 %.
 - **Dọn rác hệ thống** (Hệ thống & Owner → Dọn rác hệ thống, trước 14/12/2026 tên *Thu hồi tài nguyên*; Excel ở Trung tâm báo cáo): VM tắt lâu và VM không dùng (toàn bộ chi phí
-  VM), vCPU thừa (vCPU vượt ⌈vCPU × usage / ngưỡng⌉, tối thiểu 2), **RAM thừa** (từ 14/12/2026, theo Zabbix: RAM sau =
+  VM), **vCPU thừa** (từ 24/12/2026, theo CPU đo 30 ngày: vCPU sau = max(⌈vCPU ÷ 2⌉, ⌈vCPU × mức bận ÷ 70 %⌉, ⌈vCPU × đỉnh⌉), làm
+  tròn lên số chẵn; mức bận = p90 qua các ngày của khung 30 phút bận nhất mỗi ngày, đỉnh = khung bận nhất cả 30 ngày; chỉ khi VM bật, từ
+  4 vCPU, giảm ≥ 2 vCPU và có ≥ 14 ngày đo đủ 40 / 48 khung 30 phút, nên chu kỳ đồng bộ vCenter phải ≤ 60 phút. Trong 14 ngày đầu sau khi
+  nâng cấp chưa có đề xuất vCPU và KPI *Tiền có thể thu hồi* giảm tạm thời; trang ghi số VM đang tích luỹ và số VM chưa có số đo. Đổi vCPU
+  thì đếm lại từ đầu. VM tắt theo lịch mỗi đêm không đủ 40 khung nên chưa được xét. Proxmox, Nutanix và dữ liệu nhập file không có số đo này nên không có đề xuất vCPU. VM đang bị CPU limit thì số đo thấp
+  giả: kiểm tra limit trước khi giảm), **RAM thừa** (từ 14/12/2026, theo Zabbix: RAM sau =
   max(4 GB, ⌈RAM × đỉnh 30 ngày ÷ 80 %⌉, RAM ÷ 2); chỉ khi VM bật, ghép Zabbix tin cậy cao với đúng một host, `vm.memory.size[total]` lệch
   RAM vCenter ≤ 10 %, trend phủ ≥ 28 ngày, giảm ≥ 2 GB; % RAM của Zabbix không tính cache nên ứng dụng sống nhờ cache (CSDL, Elasticsearch)
   cần owner xác nhận; giảm RAM phải tắt VM; số đo cũ hơn 24 giờ hoặc trend cũ hơn 2 chu kỳ thì không đề xuất; hai VM trùng tên trong
@@ -2299,6 +2304,8 @@ Menu **Vận hành → Capacity & Compliance → Nghẽn tài nguyên** (`#/capa
 - Mỗi lần đồng bộ vCenter, ICO đọc `PerformanceManager.QueryPerf` (chỉ đọc) mức realtime 20 giây, lấy trung bình 15 phút gần nhất, theo lô
   50 đối tượng / lời gọi. VM đang bật, vCPU lớn trước, tối đa `PERF_MAX_VMS` (mặc định 2.000) và `PERF_BUDGET_SECONDS` (90 giây) mỗi vCenter;
   phần bị cắt được đếm, không âm thầm bỏ.
+- Trong thời gian còn lại của `PERF_BUDGET_SECONDS`, ICO đọc thêm `cpu.usage.average` của 60 phút gần nhất (host chỉ giữ 1 giờ số realtime), lưu một dòng mỗi VM
+  mỗi ngày (`vm_cpu_day`, giữ 30 ngày). Số này không đổi mức nghẽn, chỉ dùng cho đề xuất giảm vCPU ở Dọn rác hệ thống.
 - Chỉ số VM: **CPU ready %** = ms ready trong mẫu 20 s / (20.000 × số vCPU) × 100 (vd 1.600 ms trên 4 vCPU = 2 %), **co-stop %** (cùng công
   thức), **balloon** và **swap** (MB), **độ trễ disk** (ms, `disk.maxTotalLatency`). Host: độ trễ disk, balloon.
 

@@ -1,5 +1,5 @@
 """Latest contention figures per VM / host (ICO v2 G9c), replaced per vCenter at each sync."""
-from sqlalchemy import CheckConstraint, Column, DateTime, Float, Index, Integer, String
+from sqlalchemy import BigInteger, CheckConstraint, Column, Date, DateTime, Float, Index, Integer, String, UniqueConstraint
 
 from ..models import Base, utcnow
 from ..shared.schema import in_check as _in
@@ -25,3 +25,17 @@ class ContentionState(Base):
     balloon_polls = Column(Integer, nullable=False, default=0)     # consecutive syncs with balloon > 0
     swap_polls = Column(Integer, nullable=False, default=0)        # consecutive syncs with swapped > 0
     captured_at = Column(DateTime, nullable=False, default=utcnow)
+
+
+class VmCpuDay(Base):
+    """CPU load of one VM on one Vietnam day: the half-hours measured and the busiest of them (contention/usage.py). Kept 30 days."""
+    __tablename__ = "vm_cpu_day"
+    __table_args__ = (UniqueConstraint("vcenter_key", "vm_key", "day", name="uq_vm_cpu_day"), Index("ix_vm_cpu_day", "vcenter_key", "day"))
+
+    id = Column(Integer, primary_key=True)
+    vcenter_key = Column(String(64), nullable=False)
+    vm_key = Column(String(300), nullable=False)          # instanceUuid, else "name:<vm>"
+    day = Column(Date, nullable=False)
+    vcpu = Column(Integer, nullable=False)                # the % below are of this many vCPUs
+    slots = Column(BigInteger, nullable=False)            # bit n = half-hour n of the day was measured
+    busy_pct = Column(Float, nullable=False)              # p95 of the 20 s samples in the busiest half-hour
