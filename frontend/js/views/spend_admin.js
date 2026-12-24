@@ -14,7 +14,7 @@ async function initSpendSettings(user) {
 }
 
 /* Lịch thuế suất VAT (NS-2): rows {fromDate, vatPct, basis}; the admin saves the whole list. */
-async function spRenderVatRates(admin, msg) {
+async function spRenderVatRates(admin) {
   const mount = $('#spVatMount');
   let rates;
   try { rates = (await api.spend.getVatRates()).rates; } catch (err) { mount.innerHTML = uiError(err.message); return; }
@@ -37,8 +37,8 @@ async function spRenderVatRates(admin, msg) {
     $('#spVatAdd').onclick = () => { rates = [...read(), { fromDate: '', vatPct: 10, basis: '' }]; draw(); };
     mount.querySelectorAll('[data-vat-del]').forEach(b => { b.onclick = () => { rates = read().filter((_, i) => i !== Number(b.dataset.vatDel)); draw(); }; });
     $('#spVatSave').onclick = async () => {
-      try { rates = (await api.spend.putVatRates({ body: { rates: read() } })).rates; draw(); msg('Đã lưu lịch thuế suất.', true); }
-      catch (err) { msg(err.message); }
+      try { rates = (await api.spend.putVatRates({ body: { rates: read() } })).rates; draw(); spSettingsStatus('Đã lưu lịch thuế suất.', true); }
+      catch (err) { spSettingsStatus(err.message); }
     };
   };
   draw();
@@ -95,7 +95,7 @@ async function spRenderSettings() {
     </div>
     ${admin ? `<div id="spAdminMount">${uiLoading('Đang tải cấu hình kênh nhắc…')}</div>` : ''}
     <p class="criteria-status" id="spSettingsMsg"></p>`;
-  spRenderVatRates(admin, spSettingsStatus);
+  spRenderVatRates(admin);
   spOnce('#spSetSave', async () => {
     const days = $('#spSetDays').value.split(/[,;\s]+/).filter(Boolean).map(Number);
     try {

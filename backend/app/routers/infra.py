@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from ..timeutil import iso_z
 from .. import alert_rules, anomaly, inbox, infra
 from ..database import get_db
 from ..downloads import attachment, stamp
@@ -58,7 +59,7 @@ def storage_history(source_key: str, days: int = 30, user: User = Depends(get_cu
     since = now - dt.timedelta(days=max(1, min(days, 1095)))
     out = {}
     for m in ("usedGB", "capacityGB", "latencyReadMs", "latencyWriteMs", "iops"):
-        out[m] = [[t.replace(microsecond=0).isoformat() + "Z", round(v, 2)] for t, v in metrics.series(db, "array", [source_key], m, since, now)[source_key]]
+        out[m] = [[iso_z(t), round(v, 2)] for t, v in metrics.series(db, "array", [source_key], m, since, now)[source_key]]
     return out
 
 

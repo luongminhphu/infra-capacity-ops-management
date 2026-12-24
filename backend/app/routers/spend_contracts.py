@@ -205,11 +205,7 @@ def create_contract(request: Request, data: Dict[str, Any] = Body(...), user: Us
         contracts.link_proposal(db, user, request, proposal, c)
     service.audit(db, user, request, "spend.contract.create", code=c.code, title=title, opex=opex_code or None, capex=capex_code or None,
                   value=c.value_amount, proposal=proposal.code if proposal else None)
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, "Không tạo được mã hợp đồng (trùng do thao tác đồng thời) — thử lại.") from exc
+    service.commit_or_409(db, "Không tạo được mã hợp đồng (trùng do thao tác đồng thời) — thử lại.")
     return _detail(db, c)
 
 

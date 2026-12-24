@@ -10,6 +10,7 @@ import base64
 import datetime as dt
 from typing import Any, Dict, List, Optional
 
+from ..timeutil import iso_z
 from . import StorageConfig, StorageError, to_gb
 from .http import JsonClient
 
@@ -109,7 +110,7 @@ def parse(cluster, nodes, aggregates, volumes, luns, lifs, disks, events) -> Dic
 
 def collect(cfg: StorageConfig, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     c = OntapClient(cfg)
-    since = ((now or dt.datetime.utcnow()) - dt.timedelta(hours=EMS_HOURS)).replace(microsecond=0).isoformat() + "Z"
+    since = iso_z((now or dt.datetime.utcnow()) - dt.timedelta(hours=EMS_HOURS))
     return parse(
         c.http.get("/api/cluster", {"fields": "name,version,metric"}),
         c.records("/api/cluster/nodes", {"fields": "name,model,state,serial_number,controller.failed_fan,controller.failed_power_supply,controller.over_temperature"}),

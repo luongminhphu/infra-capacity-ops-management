@@ -299,9 +299,7 @@ tile = _tile
 
 def text_cell(ws, row: int, col: int, value: Any, **style):
     """Text (or number) cell; strings starting with = + - @ stay text."""
-    c = ws.cell(row=row, column=col, value=value)
-    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@"):
-        c.data_type = "s"
+    c = guard_formula(ws.cell(row=row, column=col, value=value))
     for k, v in style.items():
         setattr(c, k, v)
     return c

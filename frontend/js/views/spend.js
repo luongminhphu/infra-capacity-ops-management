@@ -134,7 +134,7 @@ function spInstalmentAmount(value, percent, others) {
 }
 /* Status line of the Chi phí settings tab, shared by its panels. */
 const spSettingsStatus = (t, ok) => { const el = $('#spSettingsMsg'); if (el) { el.textContent = t || ''; el.className = 'criteria-status' + (t ? (ok ? ' ok' : ' error') : ''); } };
-const spDate = (iso) => iso ? esc(String(iso).slice(0, 10).split('-').reverse().join('/')) : '—';
+const spDate = (iso) => esc(uiDate(iso));
 // API timestamps are UTC (offset attached); a bare one is UTC too. Shown in the viewer's local time.
 const spTime = (iso) => {
   if (!iso) return '—';

@@ -1,5 +1,6 @@
 """Process pool for CPU-heavy file building (PDF, big Excel): the web process keeps answering while a report is made.
 PDF_WORKERS processes; 0 = in the request thread. Up to 2 × workers jobs are admitted, more wait PDF_QUEUE_SECONDS, then 503."""
+import gc
 import threading
 from typing import Any, Callable
 
@@ -7,6 +8,12 @@ from ..config import get_settings
 
 _state = {"pool": None, "slots": None}
 _lock = threading.Lock()
+
+
+def tune_gc(gen0: int) -> None:
+    """Fewer garbage-collector passes (Settings.gc_gen0_threshold; 0 = Python's own), in the app process and in every worker process."""
+    if gen0:
+        gc.set_threshold(gen0, 10, 10)
 
 
 def _pool():
@@ -17,7 +24,8 @@ def _pool():
     with _lock:
         if _state["pool"] is None:
             n = get_settings().pdf_workers
-            _state["pool"] = ProcessPoolExecutor(max_workers=n, mp_context=multiprocessing.get_context("spawn"), max_tasks_per_child=50)
+            _state["pool"] = ProcessPoolExecutor(max_workers=n, mp_context=multiprocessing.get_context("spawn"), max_tasks_per_child=50,
+                                                 initializer=tune_gc, initargs=(get_settings().gc_gen0_threshold,))
             _state["slots"] = threading.BoundedSemaphore(n * 2)
         return _state["pool"], _state["slots"]
 

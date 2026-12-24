@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from ..timeutil import iso_z
 from .. import metrics
 from ..cmdb.models import vc_key
 from ..scope import in_vm_scope
@@ -93,7 +94,7 @@ def history(db: Session, kind: str, name: str, vcenter_key: str, days: int, now:
     now = now or dt.datetime.utcnow()
     e = vc_key(vcenter_key, name)
     since = now - dt.timedelta(days=days)
-    return {k: [[t.replace(microsecond=0).isoformat() + "Z", round(v, 2)] for t, v in metrics.series(db, kind, [e], k, since, now)[e]]
+    return {k: [[iso_z(t), round(v, 2)] for t, v in metrics.series(db, kind, [e], k, since, now)[e]]
             for k in RECORDED[kind]}
 
 
@@ -115,5 +116,5 @@ def heatmap(db: Session, metric: str, days: int, osc=None, now: Optional[dt.date
     hours = sorted({t for pts in ser.values() for t, _ in pts})
     idx = {t: j for j, t in enumerate(hours)}
     values = [[i, idx[t], round(v, 2)] for i, c in enumerate(clusters) for t, v in ser[c["key"]]]
-    return {"metric": metric, "unit": unit, "clusters": clusters, "hours": [t.replace(microsecond=0).isoformat() + "Z" for t in hours],
+    return {"metric": metric, "unit": unit, "clusters": clusters, "hours": [iso_z(t) for t in hours],
             "values": values, "thresholds": {"warn": warn, "bad": bad}}

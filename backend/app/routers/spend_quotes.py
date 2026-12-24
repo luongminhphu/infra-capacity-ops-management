@@ -155,11 +155,7 @@ def update_vendor_profile(vendor_id: int, request: Request, data: Dict[str, Any]
     v.active = status == "active"
     service.audit(db, user, request, "spend.vendor.profile", id=v.id, before={k: before[k] for k in ("name", "shortName", "status")},
                   after={"name": name, "shortName": short, "status": status})
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, "Tên hoặc tên viết tắt trùng với nhà cung cấp khác.") from exc
+    service.commit_or_409(db, "Tên hoặc tên viết tắt trùng với nhà cung cấp khác.")
     return _vendor_out(v)
 
 
@@ -459,11 +455,7 @@ def create_request(request: Request, data: Dict[str, Any] = Body(...), user: Use
     db.flush()
     _seed_criteria(db, r)
     service.audit(db, user, request, "spend.quote.create", code=r.code, title=r.title)
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        raise HTTPException(409, "Không tạo được mã gói (trùng do thao tác đồng thời) — thử lại.") from exc
+    service.commit_or_409(db, "Không tạo được mã gói (trùng do thao tác đồng thời) — thử lại.")
     return _detail(db, r)
 
 

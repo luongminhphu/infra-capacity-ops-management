@@ -20,7 +20,7 @@ data:
   DB_STATEMENT_TIMEOUT_S: "300"         # cắt câu lệnh chạy quá 5 phút (migration không bị giới hạn)
   DB_IDLE_IN_TRANSACTION_TIMEOUT_S: "900"
   PDF_WORKERS: "2"                      # số process tạo PDF song song mỗi pod (WeasyPrint không giữ GIL của web)
-  GC_GEN0_THRESHOLD: "50000"            # bộ gom rác Python chạy thưa hơn (nhanh hơn ~15 %); "0" = mặc định của Python, khi pod thiếu bộ nhớ
+  GC_GEN0_THRESHOLD: "50000"            # bộ gom rác Python chạy thưa hơn (nhanh hơn 10–25 %); "0" = mặc định của Python, khi pod thiếu bộ nhớ
   DROP_LEGACY_MONEY_COLUMNS: "false"     # "true" ở lần deploy SAU bản này (hết pod cũ) để xoá 2 cột tiền Float cũ
   POLL_INTERVAL_MINUTES: "60"
   SNAPSHOT_RETENTION_MONTHS: "6"    # giữ lịch sử snapshot vCenter 6 tháng (0 = giữ hết)
