@@ -2180,4 +2180,4 @@ details.panel>summary.panel-title+.panel-head{margin-top:var(--space-3);}
   .ag-table td[data-label],#viewVcaccess .table-stack td[data-label]{flex-wrap:wrap;justify-content:flex-end;}
   .ag-table td[data-label]::before,#viewVcaccess .table-stack td[data-label]::before{margin-right:auto;}
 }
-#sbPriceForm{margin-top:var(--sp-3,12px);}
+#sbPriceForm{margin-top:var(--space-3);}
