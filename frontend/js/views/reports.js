@@ -181,7 +181,6 @@ async function renderReportsView() {
   rptPlanSync(false);
   if (typeof bkState === 'function' && !bkState().servers && typeof bkLoadServers === 'function') await bkLoadServers();
   rptLoadReviews();
-  $('#rptVcaccessCard').classList.toggle('hidden', !uiIsAdmin());   // admin only: the API answers 403 to others
   rptRenderState();
   rptVerdict();
 }
@@ -422,6 +421,9 @@ async function rptRun(btn) {
   if (reportArchiveOn()) await rptVerdict();      // the line "gần nhất" names the copy just saved
 }
 
+/* A card this user can use: its module is on, its role is met (the "Mở trang" link of a page that is off is hidden). */
+const rptCardOn = (c) => !c.closest('.feature-off') && !c.classList.contains('hidden') && !c.querySelector('[data-nav-link].hidden');
+
 /* "Tìm báo cáo": every group is searched while something is typed, then the chosen group comes back. */
 function rptFind() {
   const words = uiFold($('#rptFind').value).split(/\s+/).filter(Boolean);
@@ -433,7 +435,7 @@ function rptFind() {
       const text = uiFold(`${card.querySelector('.report-card-title').textContent} ${card.querySelector('.report-card-desc')?.textContent || ''}`);
       const hit = words.every(w => text.includes(w));
       card.classList.toggle('rpt-miss', !hit);
-      if (hit) { any = true; found += 1; }
+      if (hit && rptCardOn(card)) { any = true; found += 1; }
     });
     if (words.length) sec.classList.toggle('hidden', !any);
   });

@@ -32,7 +32,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
         {"label": "Disk + backup", "value": _cell(t, COLUMNS[1], miss), "sub": "", "cls": "na"},
         {"label": "License Windows", "value": _cell(t, COLUMNS[2], miss), "sub": "", "cls": "na"}])
     ranked = sorted(d["byDepartment"] or d["bySystem"], key=lambda g: -g["total"])[:6]
-    kinds = [("CPU + RAM", t["cpu"] + t["ram"]), ("Disk + backup", t["disk"] + t["backup"]), ("License Windows", t["license"])]
+    kinds = [(n, sum(t[p] for p in c)) for n, c in zip(("CPU + RAM", "Disk + backup", "License Windows"), COLUMNS) if not all(p in miss for p in c)]
     if t["total"]:  # every bar = share of the month total: departments (top 6), then the cost kinds
         bars = [(g["label"], g["total"] / t["total"], f"{_vn(g['total'])} đ", f"{_vn(g['vms'])} VM · {_vn(100 * g['total'] / t['total'])} % tổng") for g in ranked]
         bars += [(n, v / t["total"], f"{_vn(v)} đ", f"{_vn(100 * v / t['total'])} % tổng") for n, v in kinds]

@@ -571,14 +571,9 @@ function showValidationBanner(errors, warnings, info = [], opts = {}) {
 }
 
 function rebuildFromRaw() {
-  appState.policy.idleDays = Math.max(1, cleanNum($('#idleThresholdInput').value) || 30);
-  appState.policy.cpuOvercommitMax = Math.max(0.1, decimalNum($('#cpuOvercommitInput').value) || 6);
-  appState.policy.ramOvercommitMax = Math.max(0.1, decimalNum($('#ramOvercommitInput').value) || 1.0);
-  appState.policy.htFactor = Math.max(1, decimalNum($('#htFactorInput').value) || 2);
   // No raw rows staged (data came from a live vCenter sync or was already
   // loaded from the server via data/latest) — nothing to re-parse.
-  // Keep the already-normalized appState.hosts/vms as-is; only the policy
-  // thresholds above changed, and every render function reads those live.
+  // Keep the already-normalized appState.hosts/vms as-is. The thresholds come from applyPolicy(), never from the boxes.
   if (!appState.hostsRaw.length && !appState.vmsRaw.length) return;
   const { hosts, vms, errors, warnings } = normalizeAndValidate(appState.hostsRaw, appState.vmsRaw);
   appState.hosts = hosts;

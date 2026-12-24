@@ -959,7 +959,7 @@ const PAL_PAGE_WORDS = {
 /* One row per card of Trung tâm báo cáo, found by its title; the card is in index.html whether or not the page was opened. */
 function palReports(q) {
   if (!q || !navItemVisible('reports')) return [];
-  return $$('#viewReports .report-card').filter(c => !c.closest('.feature-off') && !c.classList.contains('hidden'))
+  return $$('#viewReports .report-card').filter(rptCardOn)
     .map(c => c.querySelector('.report-card-title').textContent)
     .filter(title => uiMatchWords(title.startsWith('Báo cáo') ? title : `Báo cáo ${title}`, q))
     .map(title => ({ type: 'action', label: `Báo cáo: ${title.replace(/^Báo cáo /, '')}`,

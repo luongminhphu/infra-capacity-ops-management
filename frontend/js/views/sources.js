@@ -377,9 +377,9 @@ function bindSourcesPanel() {
     $('#srcResult').className = 'src-result';
     try {
       const r = await api.sources.testSource({ body: srcFormPayload() });
-      if (!uiFieldError($('#srcForm'), r)) srcSetResult(r.message, r.ok);
+      if (uiFieldError($('#srcForm'), r)) srcSetResult(''); else srcSetResult(r.message, r.ok);
       if (srcState.editing) loadSources();
-    } catch (err) { if (!uiFieldError($('#srcForm'), err)) srcSetResult(err.message, false); }
+    } catch (err) { srcSetResult(uiFieldError($('#srcForm'), err) ? '' : err.message, false); }
     finally { btn.disabled = false; }
   });
   $('#srcName').addEventListener('input', () => {          // suggest the code from the name until the user types one
@@ -409,7 +409,7 @@ function bindSourcesPanel() {
       } else {
         srcSetStatus(`Đã lưu ${r.name}.`);
       }
-    } catch (err) { if (!uiFieldError($('#srcForm'), err)) srcSetResult(err.message, false); }
+    } catch (err) { srcSetResult(uiFieldError($('#srcForm'), err) ? '' : err.message, false); }
     finally { btn.disabled = false; }
   });
 }

@@ -68,7 +68,7 @@ const THRESHOLD_POLICY = { idleThresholdInput: 'idleDays', cpuOvercommitInput: '
   htFactorInput: 'htFactor', ramOvercommitInput: 'ramOvercommitMax' };
 const thresholdsDirty = () => Object.entries(THRESHOLD_POLICY).some(([id, key]) => {
   const v = $(`#${id}`)?.value;
-  return v !== undefined && cleanNum(v) !== Number(appState.policy[key]);
+  return v !== undefined && decimalNum(v) !== Number(appState.policy[key]);
 });
 
 /* A field changed: check it and say it is not saved yet. */
@@ -82,7 +82,6 @@ async function handleResetThresholds() {
   try { const saved = await api.settings.getCurrentThresholds(); if (saved) applyPolicy(saved); }
   catch (err) { setThresholdStatus(`Chưa đọc được ngưỡng đã lưu: ${err.message}`, 'error'); return; }
   checkThresholds();
-  rebuildFromRaw();
   refreshAll();
   setThresholdStatus(`Đang dùng ngưỡng đã lưu: ${thresholdSummary()}.`, 'ok');
 }
@@ -90,7 +89,7 @@ async function handleResetThresholds() {
 /* Leaving with unsaved thresholds asks first; "discard" puts the saved values back in the boxes. */
 uiRegisterUnsaved(thresholdsDirty, () => {
   if (!thresholdsDirty()) return;
-  Object.entries(THRESHOLD_POLICY).forEach(([id, key]) => { $(`#${id}`).value = appState.policy[key]; });
+  Object.entries(THRESHOLD_POLICY).forEach(([id, key]) => { $(`#${id}`).value = String(appState.policy[key]).replace('.', ','); });
   checkThresholds();
   setThresholdStatus('', null);
 });
@@ -99,7 +98,7 @@ async function handleSaveThresholds(e) {
   const btn = e.currentTarget;
   const bad = checkThresholds();
   if (bad.length) { setThresholdStatus('Chưa lưu: sửa ô báo đỏ ở trên.', 'error'); return; }
-  const next = Object.fromEntries(Object.entries(THRESHOLD_POLICY).map(([id, key]) => [key, cleanNum($(`#${id}`).value)]));
+  const next = Object.fromEntries(Object.entries(THRESHOLD_POLICY).map(([id, key]) => [key, decimalNum($(`#${id}`).value)]));
   const text = `CPU ${uiNumber(next.cpuOvercommitMax, 2)} · HT ${uiNumber(next.htFactor, 2)} · RAM ${uiNumber(next.ramOvercommitMax, 2)} · VM idle ${uiNumber(next.idleDays)} ngày`;
   // system-wide: every dashboard, alert and PDF moves with it
   if (!await uiConfirm(`Đổi ngưỡng cho toàn hệ thống thành ${text}? Mọi trang, cảnh báo và báo cáo PDF sẽ dùng ngưỡng mới.`,
@@ -113,7 +112,7 @@ async function handleSaveThresholds(e) {
       ram_overcommit_max: next.ramOvercommitMax,
       ht_factor: next.htFactor,
     } });
-    rebuildFromRaw();      // reads the saved boxes into appState.policy
+    applyPolicy(next);
     refreshAll();
     setThresholdStatus(`Đã lưu cho toàn hệ thống lúc ${new Date().toLocaleTimeString('vi-VN', { hour12: false })}: ${thresholdSummary()}.`, 'ok');
   } catch (err) {

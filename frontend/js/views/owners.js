@@ -287,7 +287,7 @@ async function osAssignDialog(ciIds, label, onDone, opts = {}) {
       // Undo only where one call restores the old state: every VM was new, or all came from the one system they are moved back to.
       const back = r.added === ciIds.length ? () => api.owners.removeMembers(target, { body: { ciIds } })
         : opts.undoTo && r.moved === ciIds.length ? () => api.owners.addMembers(opts.undoTo, { body: { ciIds, move: true } }) : null;
-      uiToast(`Đã gán ${label} vào ${uiSelectText(sel)}: ${fmtInt(r.added)} mới${r.moved ? `, chuyển ${fmtInt(r.moved)}` : ''}${r.unchanged ? `, ${fmtInt(r.unchanged)} đã ở đó` : ''}.`,
+      uiToast(`Đã gán ${label} vào ${uiSelectText(sel)}: ${fmtInt(r.added)} mới${r.moved ? `, chuyển ${fmtInt(r.moved)}` : ''}${r.unchanged ? `, ${fmtInt(r.unchanged)} đã ở đó` : ''}.${back ? '' : ' Không hoàn tác được, muốn đổi thì gán lại.'}`,
         { undo: back && (async () => { await back(); osState.at = 0; if (onDone) await onDone(); }) });
     } catch (err) { uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#osaSave').disabled = false; }
   };
