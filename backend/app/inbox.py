@@ -167,14 +167,14 @@ def headroom_items(db: Session) -> List[Dict[str, Any]]:
     out = []
     for r in capacity.evaluate_ha_headroom(hosts, vms, policy):
         ckey = (r["vcenterKey"] or "", r["cluster"] or "")
-        hot, lost = over.get(ckey, []), r["eligible"] and not r["survives"]
+        hot, lost = over.get(ckey, []), r["eligible"] and not r["survives"] and not r["overNow"]      # over already: the `capacity` item says it
         if not hot and not lost:
             continue
         what = [n for n, k in (("CPU", "cpuStatus"), ("RAM", "ramStatus")) if any(h[k]["cls"] == "crit" for h in hot)]
         why = ([f"{len(hot)} host vượt ngưỡng {', '.join(what)}"] if hot else []) + (["không chịu được mất 1 host"] if lost else [])
         after = ([f"Mất 1 host: CPU {_num(r['cpuPctAfter'])}\u00a0% · RAM {_num(r['ramPctAfter'])}\u00a0% ngưỡng."] if lost else [])
         names = [f"Host {h.get('host')}: CPU {_num(h.get('cpuPct'))}\u00a0% · RAM {_num(h.get('ramPct'))}\u00a0%" for h in hot]
-        out.append(item("headroom", "crit", _key("headroom", *ckey), f"Cluster {r['label']}: {', '.join(why)}",
+        out.append(item("headroom", "crit", _key("headroom", *ckey, *(["host"] if hot else []), *(["n1"] if lost else [])), f"Cluster {r['label']}: {', '.join(why)}",
                         " ".join(after + ([f"{'; '.join(names[:3])}."] if names else [])) + " Dời VM hoặc bổ sung host.",
                         page="dashboard", ci={"type": "cluster", "key": vc_key(r["vcenterKey"], r["cluster"])},
                         events=[_event("crit", n, entity={"type": "host", "name": h.get("host"), "vc": ckey[0]}) for n, h in zip(names, hot)]))

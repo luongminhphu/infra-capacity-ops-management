@@ -395,7 +395,7 @@ function buildComplianceFindings() {
 function _buildComplianceFindings() {
   const findings = [];
   const P = appState.policy;
-  const overAmount = (used, limit, physical) => fmtInt(Math.ceil(used - limit * physical - 1e-9));     // capacity.py::_over
+  const overAmount = (used, limit, physical) => fmtInt(Math.max(1, Math.ceil(used - limit * physical - 1e-9)));     // capacity.py::_over
 
   // 1. Host CPU/RAM vượt ngưỡng overcommit (CPU%/RAM% = overcommit thực tế / ngưỡng overcommit cấu hình x 100)
   buildHostRows().forEach(h => {

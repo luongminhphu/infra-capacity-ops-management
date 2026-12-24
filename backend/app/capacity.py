@@ -243,7 +243,7 @@ def assign_finding_codes(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]
 
 def _over(used: float, limit_ratio: float, physical: float) -> str:
     """Whole units to move off to be back at the threshold (core.js::overAmount mirrors it)."""
-    return vn_num(math.ceil(used - limit_ratio * physical - 1e-9), 0)
+    return vn_num(max(1, math.ceil(used - limit_ratio * physical - 1e-9)), 0)
 
 
 def build_compliance_findings(hosts, vms, policy: Policy) -> List[Dict[str, Any]]:
@@ -431,6 +431,7 @@ def evaluate_ha_headroom(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]],
             "cluster": name, "vcenterKey": vc, "label": labels[(vc, name)], "eligible": True, "hosts": len(c_hosts),
             "largestHost": (big_cpu if not _finite(ram_pct_after) or (_finite(cpu_pct_after) and cpu_pct_after >= ram_pct_after)
                             else big_ram).get("host"),          # the loss that binds
+            "overNow": any(_finite(model_now[k]) and model_now[k] > 100 for k in ("cpuPct", "ramPct")),
             "cpuPctAfter": cpu_pct_after, "ramPctAfter": ram_pct_after,
             "survives": _finite(cpu_pct_after) and _finite(ram_pct_after) and cpu_pct_after <= 100 and ram_pct_after <= 100,
         })

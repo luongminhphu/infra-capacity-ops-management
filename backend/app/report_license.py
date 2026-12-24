@@ -103,8 +103,9 @@ def _summary_box(res: Dict[str, Any]) -> str:
             why = f"{ED_TXT[ed_key]} cần {_rng(ed['demandCores'], ed.get('demandCoresMax'))} core so với {_rng(other['demandCores'], other.get('demandCoresMax'))} core nếu {ED_TXT[other_key]}"
             if rec.get("byCost") and rec.get("saving") is not None:
                 why += f"; rẻ hơn {_money(rec['saving'], rec.get('currency'))}"
-            items.append({"pri": "cao", "title": f"Chọn Windows Server {ED_TXT[ed_key]} cho {fmt_int(tot['windowsServerVms'])} VM Windows Server trên {n_clusters} cluster — {why}",
-                          "decision": "Chốt edition theo cluster" if rec.get("byCost") else "Chốt edition; bổ sung đơn giá để so sánh chi phí", "time": ""})
+            switch = ed["status"] == "shortfall" and win_ok      # the other edition already covers the demand: nothing to decide now
+            items.append({"pri": "info" if switch else "cao", "title": f"{'Khi mua mới, cân nhắc' if switch else 'Chọn'} Windows Server {ED_TXT[ed_key]} cho {fmt_int(tot['windowsServerVms'])} VM Windows Server trên {n_clusters} cluster — {why}",
+                          "decision": "Không cần quyết ngay" if switch else "Chốt edition theo cluster" if rec.get("byCost") else "Chốt edition; bổ sung đơn giá để so sánh chi phí", "time": ""})
             if ed["status"] == "shortfall" and not win_ok:
                 cost = ed.get("cost")
                 t = f"Mua {_rng(ed['shortfallCores'], ed.get('shortfallCoresMax'))} core Windows Server {ED_TXT[ed_key]} ({_packs_txt(ed.get('shortfallPacks'))})"

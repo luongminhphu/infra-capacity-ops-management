@@ -1080,7 +1080,7 @@ function palQuery(full = '') {
     try {
       const r = await api.entities.search({ query: { q: raw, full: full || undefined } });
       if (seq !== palState.seq) return;
-      if (full) return palShow(r.items.filter(it => it.type === full));
+      if (full) { const all = r.items.filter(it => it.type === full), n = (r.more || {})[full]; palShow(all); if (n) $('#palList').insertAdjacentHTML('beforeend', `<li class="pal-empty" role="presentation">Hiện ${uiNumber(all.length)} kết quả đầu trong ${uiNumber(n)}. Gõ thêm để thu hẹp.</li>`); return; }
       const more = Object.entries(r.more || {}).map(([type, n]) => ({ type, full: type, label: `Xem tất cả ${uiNumber(n)} ${PAL_TYPE[type].toLowerCase() === 'vm' ? 'VM' : PAL_TYPE[type].toLowerCase()}`, sub: '' }));
       palShow(r.items.slice(0, 40).concat(more, local).slice(0, 48));
     } catch (err) { if (seq === palState.seq) palShow(local, 'Không tải được kết quả.', true); }

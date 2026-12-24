@@ -811,7 +811,7 @@ function itsmPvMonths(cur) {
   const d = new Date(), out = [];
   for (let i = 0; i < 12; i++) { out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); d.setMonth(d.getMonth() - 1, 1); }
   if (cur && !out.includes(cur)) out.push(cur);
-  return `<option value="">Mọi tháng</option>${out.map(m => `<option value="${m}"${m === cur ? ' selected' : ''}>${m.split('-').reverse().join('/')}</option>`).join('')}`;
+  return `<option value="">Mọi tháng</option>${out.map(m => `<option value="${esc(m)}"${m === cur ? ' selected' : ''}>${esc(m.split('-').reverse().join('/'))}</option>`).join('')}`;
 }
 
 function itsmPvHtml(d) {
@@ -849,7 +849,7 @@ function itsmPvDraw(mount) {
 async function itsmProvRender(mount) {
   const pv = itsmState.pv, hp = uiHashParams();
   if (hp.has('status')) pv.status = hp.get('status');
-  if (hp.has('month')) pv.month = hp.get('month');
+  if (hp.has('month')) pv.month = /^\d{4}-(0[1-9]|1[0-2])$/.test(hp.get('month')) ? hp.get('month') : '';
   uiSetHashParams({ status: pv.status, month: pv.month });
   const p = new URLSearchParams(Object.entries({ status: pv.status, month: pv.month }).filter(([, v]) => v));
   pv.data = await api.itsm.provision({ query: p });

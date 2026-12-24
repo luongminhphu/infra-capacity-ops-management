@@ -191,7 +191,7 @@ function outVmsHtml(d) {
       <th>Lý do</th><th>Đích</th><th class="num">Chạy lại sau (giờ)</th>${outBackup() ? '<th class="num">Mất dữ liệu (giờ)</th>' : ''}</tr></thead><tbody>${shown.map(v => `<tr>
       <td>${uiEntityLink('vm', v.vm, v.vcenterKey || '')}</td><td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.system || '—')}</td><td>${uiTag(OUT_STATE_TEXT[v.state] || v.state)}</td>
       <td>${esc(v.reason || '—')}</td><td>${esc(v.target ? `${v.target.cluster} · ${v.target.dsName}` : '—')}</td><td class="num">${outHours(v.doneMin)}</td>
-      ${outBackup() ? `<td class="num">${uiNumber(v.dataLossHours, 1)}</td>` : ''}</tr>`).join('')
+      ${outBackup() ? `<td class="num">${v.lostData ? 'mất hẳn' : uiNumber(v.dataLossHours, 1)}</td>` : ''}</tr>`).join('')
       || uiEmptyRow(8, 'Không có VM khớp.')}</tbody></table></div>
     ${rows.length > shown.length ? `<p class="muted-sub">Hiện ${uiNumber(shown.length)} / ${uiNumber(rows.length)} VM — lọc theo trạng thái hoặc tải Excel để xem đủ.</p>` : ''}`;
 }

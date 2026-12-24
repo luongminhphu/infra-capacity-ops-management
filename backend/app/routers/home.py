@@ -184,6 +184,7 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
     handled = {"open": 0, "resolved": 1, "acked": 2}
     out, counts, shown, hidden_n = [], {k: 0 for k in inbox.LEVELS}, Counter(), {"done": 0, "snooze": 0}
     hidden_inc: Dict[int, str] = {}      # open incidents behind items this user put away → the item's level now
+    visible_inc: set = set()      # …unless another item still in view covers the same incident
     for it in items:
         if not inbox.visible(it, user, features):
             continue
@@ -191,6 +192,8 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
         hidden = bool(a and (a.state == "done" or (a.state == "snooze" and a.until and a.until >= today)))
         keys = [it["alertKey"], *it.get("members", [])]
         own = sorted({iid for k in keys if (iid := incident_of.get((it["source"], k))) in inc_rows}, key=lambda x: (handled[inc_rows[x]["status"]], x))
+        if not hidden:
+            visible_inc.update(own)
         if hidden:
             hidden_n[a.state] += 1
             for x in own:
@@ -220,6 +223,7 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
         s["count"] += 1     # open items: the same unit as the sidebar badge and the page verdicts
         if s["worst"] is None or inbox.LEVEL_RANK[it["level"]] < inbox.LEVEL_RANK[s["worst"]]:
             s["worst"] = it["level"]
+    hidden_inc = {k: v for k, v in hidden_inc.items() if k not in visible_inc}
     if not is_on(features, "backup"):
         sources.pop("backup")
     if not is_on(features, "license"):

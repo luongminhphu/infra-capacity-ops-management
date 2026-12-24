@@ -118,7 +118,7 @@ def search(db: Session, user: User, q: str, full: str = "") -> Dict[str, Any]:
             ranked.append((r, v, ips))
     ranked.sort(key=lambda x: (x[0][0], not x[1].get("isPoweredOn"), (x[1].get("vm") or "").lower()))
     best = ranked[0][0][0] if ranked else 9
-    if len(ranked) > cap("vm"):
+    if len(ranked) > cap("vm"):      # a `full` list keeps the true total: the palette says how many it shows
         more["vm"] = len(ranked)
     for (_rank, kind, val), v, ips in ranked[:cap("vm")]:
         out.append({"type": "vm", "label": v["vm"], "sub": f"VM · {v.get('cluster') or '—'} · {v.get('ipAddress') or 'không có IP'}",
@@ -141,7 +141,7 @@ def search(db: Session, user: User, q: str, full: str = "") -> Dict[str, Any]:
     out.extend(_ci_hits(db, term))
     out.extend(_pattern_hits(db, user, term, features))
     # an endpoint row of a VM already listed is the same machine twice
-    names = {n for _, v, _ in ranked for n in ((v.get("vm") or "").lower(), (short_name(v.get("guestHostname") or "") or "").lower()) if n}
+    names = {n for _, v, _ in ranked[:cap("vm")] for n in ((v.get("vm") or "").lower(), (short_name(v.get("guestHostname") or "") or "").lower()) if n}
     out.extend(x for x in _like_hits(db, user, t)
                if x["type"] != "endpoint" or not {x["label"].lower(), (short_name(x["label"]) or "").lower()} & names)
     # Ctrl + K is global: the Owner filter (OwnerScope) is deliberately not applied (decision D-Đ2a).

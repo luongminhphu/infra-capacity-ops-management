@@ -395,7 +395,11 @@ async function roWindows(id, wave, btn) {
     await roReload();
     document.querySelector(`#ro-wave-${wave} > summary`)?.focus({ preventScroll: true });
     uiToast(`Đã tạo ${uiNumber(r.created)} cửa sổ bảo trì, đã có sẵn ${uiNumber(r.existing)}${skip.length ? `; bỏ qua: ${skip.join(', ')}` : ''}.`,
-      r.ids.length ? { undo: async () => { for (const w of r.ids) await api.sla.deleteWindow(w); await roReload(); } } : {});
+      r.ids.length ? { undo: async () => {
+        const left = (await Promise.allSettled(r.ids.map(w => api.sla.deleteWindow(w)))).filter(x => x.status === 'rejected').length;
+        await roReload();
+        if (left) uiAlert(`Còn ${uiNumber(left)} cửa sổ chưa gỡ được. Xem ở Cửa sổ bảo trì.`);
+      } } : {});
   } catch (err) { btn.disabled = false; uiAlert(err.message); }
 }
 

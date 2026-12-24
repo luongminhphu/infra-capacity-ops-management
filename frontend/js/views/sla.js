@@ -331,7 +331,7 @@ async function renderKpiView() {
   const name = (r) => `${r.page && navItemVisible(r.page) ? navLink(r.page, 'link-btn kpi-name', r.label) : esc(r.label)}${r.info ? uiInfo(r.info, r.label) : ''}`;
   // no targets are decided: the only judgement is against the previous month; what got worse comes first
   rows.forEach(r => {
-    const prev = r.zeroUnknown ? r.vals[r.vals.length - 2] || null : r.vals[r.vals.length - 2];
+    const prev = r.zeroUnknown && !r.vals.slice(0, -1).some(Boolean) ? null : r.vals[r.vals.length - 2];
     r.prev = prev ?? null;
     r.worse = prev != null && r.now != null && (r.better ? r.now < prev : r.now > prev) ? Math.abs(r.now - prev) / (Math.abs(prev) || 1) : 0;
   });

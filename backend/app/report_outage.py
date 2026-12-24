@@ -40,6 +40,10 @@ def hours(minutes) -> str:
     return "—" if minutes is None else _vn(minutes / 60, 1)
 
 
+def loss_text(h, lost) -> str:
+    return "mất hẳn" if lost else _vn(h, 1)
+
+
 def _rto(d: Dict[str, Any]) -> Dict[int, float]:
     return parse_rpo(d["params"].get("rto") or "")
 
@@ -183,7 +187,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     params = "".join(f"<tr><td>{esc(a)}</td><td><b>{esc(b)}</b></td></tr>" for a, b in param_rows(d))
     sysrows = _table(["Hệ thống", "Mức QT", "VM", "Chạy lại sau (giờ)", "Mất dữ liệu (giờ)", "RTO / RPO mục tiêu (giờ)", "Kết luận", "Lý do",
                       "Diễn tập gần nhất (RTO đo)"],
-                     [[esc(s["system"]), s["criticality"] or "—", _vn(s["vms"]), _vn(s["recoveryHours"], 1), _vn(s["dataLossHours"], 1),
+                     [[esc(s["system"]), s["criticality"] or "—", _vn(s["vms"]), _vn(s["recoveryHours"], 1), loss_text(s["dataLossHours"], s["dataLossHours"] is None),
                        f"{_vn(rto[s['criticality'] or 3], 1)} / {_vn(rpo[s['criticality'] or 3], 1)}", level_pill(s["level"]) if s["level"] else "—",
                        esc("; ".join(s["reasons"]) or "—"), f"{hours(s['drillRtoMin'])} giờ" if s.get("drillRtoMin") is not None else "—"]
                       for s in d["systems"]], (2, 3, 4))
@@ -195,7 +199,7 @@ def render_html(d: Dict[str, Any], username: str) -> str:
     vmrows = _table(["VM", "IP", "Hệ thống", "Trạng thái", "Lý do", "Đích", "Chạy lại sau (giờ)", "Mất dữ liệu (giờ)"],
                     [[esc(v["vm"]), esc(v["ip"] or "—"), esc(v["system"] or "—"), esc(STATE_TEXT[v["state"]]), esc(v["reason"] or "—"),
                       esc(f"{v['target']['cluster']} · {v['target']['dsName']}" if v.get("target") else "—"), hours(v["doneMin"]),
-                      _vn(v["dataLossHours"], 1)] for v in vms], (6, 7))
+                      loss_text(v["dataLossHours"], v.get("lostData"))] for v in vms], (6, 7))
     more = f'<div class="small-note">Hiển thị {_vn(len(vms))} / {_vn(len(d["vms"]))} VM đầu; đủ danh sách trong file Excel.</div>' if len(d["vms"]) > VM_CAP else ""
     empty = '<div class="small-note">Không có.</div>'
     chart = timeline_svg(d)
