@@ -1155,7 +1155,7 @@ def _scenario_months(growth: Dict[str, Any], key: str, growth_pct: float = 10.0)
 EXEC_TYPE_LABEL = {
     "vm_idle": "VM không hoạt động", "vm_off": "VM tắt lâu", "vm_overprovision": "VM cấp dư CPU",
     "host_cpu": "Máy chủ dùng CPU cao", "host_ram": "Máy chủ dùng RAM cao",
-    "overcommit_cpu": "Cụm chia sẻ CPU quá mức", "overcommit_ram": "Cụm chia sẻ RAM quá mức",
+    "overcommit_cpu": "Cluster chia sẻ CPU quá mức", "overcommit_ram": "Cluster chia sẻ RAM quá mức",
 }
 
 
@@ -1260,7 +1260,7 @@ def _approve_all(model: Dict[str, Any], hosts: Optional[List[Dict[str, Any]]], v
     ha_after = [r for r in capacity.evaluate_ha_headroom(new_hosts, vms, policy) if r.get("eligible")]
     rows = [("CPU", model.get("cpuPct"), after.get("cpuPct")), ("RAM", model.get("ramPct"), after.get("ramPct"))]
     if ha_now and ha_after:
-        rows.append(("Khi mất máy chủ lớn nhất (cụm xấu nhất)", max(_worst_pct(r, "PctAfter") for r in ha_now), max(_worst_pct(r, "PctAfter") for r in ha_after)))
+        rows.append(("Khi mất máy chủ lớn nhất (cluster xấu nhất)", max(_worst_pct(r, "PctAfter") for r in ha_now), max(_worst_pct(r, "PctAfter") for r in ha_after)))
     hosts_added = sum(plan_k.values())
     cores = sum(h.get("cores", 0) for h in plan_extra)
     ram = sum(h.get("ramGB", 0) for h in plan_extra)
@@ -1373,11 +1373,11 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
                     short = f" Chưa đủ: toàn hạ tầng vẫn ở {after:.0f}% giới hạn."
             add("cao", f"{label} vượt giới hạn cho phép",
                 f"Máy ảo đang dùng {label} gấp {vn_num(oc, 2)} lần phần cứng, quá mức tối đa {vn_num(oc_max, 1)} lần.",
-                f"Bổ sung {need}" + (f" cho {risky3}" if risky3 else "") + f" để về dưới 80% giới hạn.{short} Trong lúc chờ mua: thu hồi VM không dùng, dời bớt VM sang cụm còn chỗ.",
+                f"Bổ sung {need}" + (f" cho {risky3}" if risky3 else "") + f" để về dưới 80% giới hạn.{short} Trong lúc chờ mua: thu hồi VM không dùng, dời bớt VM sang cluster còn chỗ.",
                 "Ứng dụng có thể chậm giờ cao điểm. Hỏng 1 máy chủ sẽ không còn chỗ chạy lại.",
                 f"Bổ sung ngân sách {label}.", "Quý này",
                 refs=refs_from(by_type(f"overcommit_{key}", f"host_{key}")), needs=True, visual=v_over,
-                ref_note=f"Cụm / máy chủ đang vượt giới hạn {label}")
+                ref_note=f"Cluster / máy chủ đang vượt giới hạn {label}")
             over_keys |= {(f.get("cluster"), f.get("vcenterKey") or "") for f in by_type(f"overcommit_{key}", f"host_{key}")}
         elif pct >= 80:
             months = cpu_m if key == "cpu" else ram_m
@@ -1387,16 +1387,16 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
             if hosts and near_keys:
                 k, after, ok = _spares_until_safe(hosts, vms, spare(near_keys), policy, lambda m, key=key: m[f"{key}Pct"])
                 plan(near_keys, k)
-                v_near = _visual_rows([(label, pct, after)], f"Giả định: thêm {k} máy chủ cỡ trung bình cho mỗi cụm đã dùng từ 80% giới hạn.")
-                k_near = (f" Dự kiến thêm {k} máy chủ cho mỗi cụm đã dùng từ 80%." if ok else
-                          f" Chưa đủ: thêm {k} máy chủ mỗi cụm vẫn ở {after:.0f}% giới hạn. Cần thiết kế lại.")
+                v_near = _visual_rows([(label, pct, after)], f"Giả định: thêm {k} máy chủ cỡ trung bình cho mỗi cluster đã dùng từ 80% giới hạn.")
+                k_near = (f" Dự kiến thêm {k} máy chủ cho mỗi cluster đã dùng từ 80%." if ok else
+                          f" Chưa đủ: thêm {k} máy chủ mỗi cluster vẫn ở {after:.0f}% giới hạn. Cần thiết kế lại.")
             add("tb", f"{label} đã dùng {pct:.0f}% giới hạn, chạm mức tối đa sau {_runway_phrase(months)}",
                 f"Với mức tăng 10% mỗi quý, {label} sẽ hết chỗ sau {_runway_phrase(months)}.",
                 f"Đưa {label} vào ngân sách kỳ tới. Chủ hệ thống chuẩn bị cấu hình và báo giá" + (f" trước {order_by}." if order_by else ".") + k_near,
                 "Mua sắm và lắp đặt mất 8–12 tuần. Mua muộn thì phải chạy quá tải trong lúc chờ.",
                 f"Mở rộng {label} trong ngân sách kỳ tới.", "1–2 quý tới",
                 refs=refs_from(by_type(f"overcommit_{key}", f"host_{key}")), needs=True, visual=v_near,
-                ref_note=f"Cụm / máy chủ đang tiến gần giới hạn {label}")
+                ref_note=f"Cluster / máy chủ đang tiến gần giới hạn {label}")
 
     # 2) Storage (only when assessed)
     if include_storage and _finite(storage_pct) and storage_pct >= 90:
@@ -1419,26 +1419,26 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
                 for key, f in fits.items():
                     plan([key], f[0])
                 v_cl = _visual_rows([(c["label"], _worst_pct(c["model"]), fits[cl_key(c)][1]) for c in risky[:3] if cl_key(c) in fits],
-                                    f"Giả định: thêm {_k_range(ks)} máy chủ cỡ trung bình của cụm.")
+                                    f"Giả định: thêm {_k_range(ks)} máy chủ cỡ trung bình của cluster.")
                 unfit = [c["label"] for c in risky[:3] if cl_key(c) in fits and not fits[cl_key(c)][2]]
-                k_cl = (f" Dự kiến thêm {_k_range(ks)} host mỗi cụm." if not unfit else
+                k_cl = (f" Dự kiến thêm {_k_range(ks)} host mỗi cluster." if not unfit else
                         f" Chưa đủ: thêm 10 host vẫn chưa về dưới 80% giới hạn ở {', '.join(unfit)}. Cần thiết kế lại.")
         add("cao" if any(c["overall"]["cls"] == "crit" for c in risky) else "tb",
-            f"{len(risky)} cụm đang quá tải: {', '.join(c['label'] for c in risky[:3])}" + (" …" if len(risky) > 3 else ""),
-            f"Các cụm {names} đã ở mức cảnh báo trở lên. Các cụm khác vẫn an toàn.",
-            f"Ưu tiên host mới cho {risky3}, hoặc dời bớt VM sang cụm còn chỗ.{k_cl}",
-            "Ứng dụng trên các cụm này dễ chậm hơn phần còn lại.",
-            f"Ưu tiên host cho {len(risky)} cụm quá tải.", "Quý này",
+            f"{len(risky)} cluster đang quá tải: {', '.join(c['label'] for c in risky[:3])}" + (" …" if len(risky) > 3 else ""),
+            f"Các cluster {names} đã ở mức cảnh báo trở lên. Các cluster khác vẫn an toàn.",
+            f"Ưu tiên host mới cho {risky3}, hoặc dời bớt VM sang cluster còn chỗ.{k_cl}",
+            "Ứng dụng trên các cluster này dễ chậm hơn phần còn lại.",
+            f"Ưu tiên host cho {len(risky)} cluster quá tải.", "Quý này",
             refs=refs_from([f for f in by_type("overcommit_cpu", "overcommit_ram", "host_cpu", "host_ram")
                             if (f.get("cluster"), f.get("vcenterKey") or "") in risky_keys]),
-            needs=True, ref_note="Cụm: " + names, visual=v_cl)
+            needs=True, ref_note="Cluster: " + names, visual=v_cl)
 
     # 4) HA / N+1
     if ha_eligible and ha_fail:
         names = ", ".join(r["label"] for r in ha_fail[:6])
         v_ha = None
         names3 = ", ".join(r["label"] for r in ha_fail[:3])
-        add_hosts = "Bổ sung 1 host dự phòng cho mỗi cụm: " + names3 + "."
+        add_hosts = "Bổ sung 1 host dự phòng cho mỗi cluster: " + names3 + "."
         if hosts:
             fits = ha_spare_fit(groups, ha_fail, policy)    # (vCenter, cluster) -> (k or None, row after)
             ok_ks = [f[0] for f in fits.values() if f[0]]
@@ -1449,20 +1449,20 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
             if fits:
                 parts = []
                 if ok_ks:
-                    parts.append(f"Bổ sung {_k_range(ok_ks)} host dự phòng cho " + ("mỗi cụm: " if len(ok_ks) > 1 else "cụm: ")
+                    parts.append(f"Bổ sung {_k_range(ok_ks)} host dự phòng cho " + ("mỗi cluster: " if len(ok_ks) > 1 else "cluster: ")
                                  + ", ".join(r["label"] for r in ha_fail[:3] if fits.get((r.get("vcenterKey") or "", r["cluster"]), (None,))[0]) + ".")
                 if lost:
-                    parts.append(f"Cần thiết kế lại cụm (thêm hơn 10 host không đủ): {', '.join(lost[:3])}.")
+                    parts.append(f"Cần thiết kế lại cluster (thêm hơn 10 host không đủ): {', '.join(lost[:3])}.")
                 add_hosts = " ".join(parts)
                 if not lost:
                     v_ha = _visual_rows([(r["label"], _worst_pct(r, "PctAfter"), _worst_pct(fits[(r.get("vcenterKey") or "", r["cluster"])][1], "PctAfter"))
-                                         for r in ha_fail[:3]], f"Giả định: thêm {_k_range(ok_ks)} máy chủ cỡ trung bình rồi mất máy chủ lớn nhất của cụm.")
-        add("cao", f"{len(ha_fail)}/{len(ha_eligible)} cụm không đáp ứng dự phòng khi mất một host ({', '.join(r['label'] for r in ha_fail[:3])})",
-            f"Nếu 1 host trong cụm {names} hỏng hoặc bảo trì, các host còn lại không đủ chỗ cho mọi VM.",
+                                         for r in ha_fail[:3]], f"Giả định: thêm {_k_range(ok_ks)} máy chủ cỡ trung bình rồi mất máy chủ lớn nhất của cluster.")
+        add("cao", f"{len(ha_fail)}/{len(ha_eligible)} cluster không đáp ứng dự phòng khi mất một host ({', '.join(r['label'] for r in ha_fail[:3])})",
+            f"Nếu 1 host trong cluster {names} hỏng hoặc bảo trì, các host còn lại không đủ chỗ cho mọi VM.",
             f"{add_hosts} Hoặc giảm tải bằng thu hồi / dời VM để đủ chỗ khi mất một host.",
             "Chỉ một sự cố phần cứng cũng có thể làm gián đoạn dịch vụ.",
-            f"Bổ sung host dự phòng cho {len(ha_fail)} cụm.", "Trong 1 quý", needs=True, visual=v_ha,
-            ref_note="Cụm: " + names + " — chi tiết ở phần \"Dự phòng khi mất một host (N+1)\" của Báo cáo Kỹ thuật")
+            f"Bổ sung host dự phòng cho {len(ha_fail)} cluster.", "Trong 1 quý", needs=True, visual=v_ha,
+            ref_note="Cluster: " + names + " — chi tiết ở phần \"Dự phòng khi mất một host (N+1)\" của Báo cáo Kỹ thuật")
 
     # 5) Critical operational findings
     if sev["critical"] > 0:
@@ -1526,7 +1526,7 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
         points.append(f"Còn chứa thêm khoảng {fmt_int(binding_fit)} VM cỡ trung bình. {binding} sẽ hết trước.")
     points.append(f"Nếu nhu cầu tăng 10% mỗi quý, {binding} chạm giới hạn sau {_runway_phrase(binding_months)}.")
     if ha_eligible:
-        points.append(f"{len(ha_eligible) - len(ha_fail)}/{len(ha_eligible)} cụm đáp ứng dự phòng khi mất một host."
+        points.append(f"{len(ha_eligible) - len(ha_fail)}/{len(ha_eligible)} cluster đáp ứng dự phòng khi mất một host."
                       + (f" Chưa đạt: {', '.join(r['label'] for r in ha_fail[:4])}." if ha_fail else ""))
     if rec_on["count"] >= 3:
         points.append(f"Thu hồi {rec_on['count']} VM không hoạt động sẽ trả lại {fmt_int(rec_on['vcpu'])} CPU ảo và {fmt_int(rec_on['ramGB'])} GB RAM.")
@@ -1535,7 +1535,7 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
     if decisions:
         decision_line = f"{len(decisions)} đề xuất cần lãnh đạo cho ý kiến: " + "; ".join(d["decision"].rstrip(". ") for d in decisions[:3]) + "."
     else:
-        decision_line = "Kỳ này không có đề xuất cần cho ý kiến. Việc còn lại do chủ hệ thống từng cụm xử lý."
+        decision_line = "Kỳ này không có đề xuất cần cho ý kiến. Việc còn lại do chủ hệ thống từng cluster xử lý."
 
     # --- number tiles for the PDF conclusion box (no prose) ---
     def months_short(m):
@@ -1555,11 +1555,11 @@ def _management_brief(model: Dict[str, Any], cluster_rows: List[Dict[str, Any]],
                  else "giả định tăng 10%/quý"),
          "cls": _months_cls(binding_months) if binding_months is not None else "na"},
         ({"label": "Dự phòng khi mất một host",
-          "value": f"{len(ha_fail)}/{len(ha_eligible)} cụm chưa đạt" if ha_fail else f"{len(ha_eligible)}/{len(ha_eligible)} cụm đạt",
-          "sub": ((f"{len(ha_eligible) - len(ha_fail)} cụm còn lại đạt" if len(ha_fail) < len(ha_eligible) else "chưa cụm nào đạt")
+          "value": f"{len(ha_fail)}/{len(ha_eligible)} chưa đạt" if ha_fail else f"{len(ha_eligible)}/{len(ha_eligible)} cluster đạt",
+          "sub": ((f"{len(ha_eligible) - len(ha_fail)} cluster còn lại đạt" if len(ha_fail) < len(ha_eligible) else "chưa cluster nào đạt")
                   if ha_fail else "đủ chỗ cho mọi VM"),
           "cls": "crit" if ha_fail else "ok"} if ha_eligible else
-         {"label": "Dự phòng khi mất một host", "value": "—", "sub": "không có cụm từ 2 host", "cls": "na"}),
+         {"label": "Dự phòng khi mất một host", "value": "—", "sub": "không có cluster từ 2 host", "cls": "na"}),
         {"label": "Thu hồi được", "value": f"{fmt_int(rec_on['count'])} VM",
          "sub": f"{equiv_part}{fmt_int(rec_on['vcpu'])} CPU ảo · {fmt_int(rec_on['ramGB'])} GB RAM",
          "cls": "ok" if rec_on["count"] >= 3 else "na"},
@@ -1804,7 +1804,7 @@ def cluster_blocks_html(picked: Dict[str, Any], extra_mm: float = 0.0) -> str:
     """Cluster blocks, three per row (`extra_mm` more height per block, as padding, so page 1 can use the space it has left): name, hosts · VMs, CPU / RAM bars with %,
     the worse of CPU / RAM after losing the largest host, level pill, N+1 note. `compact` = a plain list."""
     if not picked["blocks"]:
-        return '<div class="small-note">Không có cụm máy chủ nào trong phạm vi.</div>'
+        return '<div class="small-note">Không có cluster nào trong phạm vi.</div>'
     box = f'border:1px solid {COLORS["border"]};border-radius:4px;background:#fff;'
     cells = []
     for b in picked["blocks"]:
@@ -1824,8 +1824,8 @@ def cluster_blocks_html(picked: Dict[str, Any], extra_mm: float = 0.0) -> str:
         for r in picked["rest"]:
             vc = f" ({esc(r['vcenterKey'])})" if r["vcenterKey"] else ""
             cells.append(f'<div class="cb" style="{box}background:{COLORS["surface"]};{_pad(extra_mm)}">'
-                         f'+{fmt_int(r["count"])} cụm an toàn khác{vc}<div class="small-note">cao nhất {fmt_pct(r["maxPct"], 0)}</div></div>')
-    more = (f'<div class="small-note">+{fmt_int(picked["more"])} cụm khác ở Báo cáo Kỹ thuật</div>' if picked["more"] > 0 else "")
+                         f'+{fmt_int(r["count"])} cluster an toàn khác{vc}<div class="small-note">cao nhất {fmt_pct(r["maxPct"], 0)}</div></div>')
+    more = (f'<div class="small-note">+{fmt_int(picked["more"])} cluster khác ở Báo cáo Kỹ thuật</div>' if picked["more"] > 0 else "")
     if picked["compact"]:
         return f'<div style="display:flex;flex-wrap:wrap;gap:6px">{"".join(cells)}</div>{more}'
     rows = "".join(f'<div class="cb-row">{"".join(cells[i:i + CB_PER_ROW])}</div>' for i in range(0, len(cells), CB_PER_ROW))
@@ -2179,7 +2179,7 @@ def _exec_owner_html(findings: List[Dict[str, Any]], limit: int = 5) -> str:
     more = len(findings) - len(top)
     note = f'<div class="small-note">Còn {fmt_int(more)} điểm ở Báo cáo Kỹ thuật. Chủ hệ thống xử lý theo mã tra cứu.</div>' if more > 0 else \
            '<div class="small-note">Chủ hệ thống xử lý theo mã tra cứu.</div>'
-    return (f'{chart}<table><thead><tr><th style="width:56px">Mã tra cứu</th><th>Đối tượng</th><th>Cụm</th><th>Loại</th></tr></thead>'
+    return (f'{chart}<table><thead><tr><th style="width:56px">Mã tra cứu</th><th>Đối tượng</th><th>Cluster</th><th>Loại</th></tr></thead>'
             f'<tbody>{rows}</tbody></table>{note}')
 
 
@@ -2289,7 +2289,7 @@ def _scaled(draw, extra_mm: float, zmax: float = ZOOM_MAX) -> Tuple[str, float]:
 def _all_tile(approve: Optional[Dict[str, Any]], extra_mm: float = 0.0) -> str:
     """'Nếu duyệt tất cả đề xuất': one large before / after figure of the whole fleet (see `_approve_all`)."""
     ok_now, ok_after, n = approve["haOk"]
-    ha = f" Cụm đạt dự phòng khi mất một host: {fmt_int(ok_now)}/{fmt_int(n)} → {fmt_int(ok_after)}/{fmt_int(n)}." if n else ""
+    ha = f" Cluster đạt dự phòng khi mất một host: {fmt_int(ok_now)}/{fmt_int(n)} → {fmt_int(ok_after)}/{fmt_int(n)}." if n else ""
     fig, left = _scaled(lambda w: svg_as_is_to_be(approve["visual"], width=w, bar_h=11), extra_mm, 1.3)
     return _tile("Nếu duyệt tất cả đề xuất", fig, left, approve["summary"] + ha,
                  f'<div class="small-note">{esc(approve["visual"]["caption"])} % là phần giới hạn cho phép đã dùng.</div>')
@@ -2297,14 +2297,14 @@ def _all_tile(approve: Optional[Dict[str, Any]], extra_mm: float = 0.0) -> str:
 
 def _ha_tile(rows: List[Dict[str, Any]], extra_mm: float = 0.0, limit: int = 8) -> str:
     """'Dự phòng khi mất một host' (`rows` = eligible N+1 rows with the current load, worst first; at most `limit`)."""
-    more = f'<div class="small-note">Còn {fmt_int(len(rows) - limit)} cụm ở Báo cáo Kỹ thuật.</div>' if len(rows) > limit else ""
+    more = f'<div class="small-note">Còn {fmt_int(len(rows) - limit)} cluster ở Báo cáo Kỹ thuật.</div>' if len(rows) > limit else ""
     fig, left = _scaled(lambda w: svg_ha_before_after(rows[:limit], width=w), extra_mm, 1.3)
     return _tile("Dự phòng khi mất một host", fig, left,
-                 "Thanh nhạt: hiện tại. Thanh đậm: sau khi mất máy chủ lớn nhất của cụm. Vạch: giới hạn 100%.", more)
+                 "Thanh nhạt: hiện tại. Thanh đậm: sau khi mất máy chủ lớn nhất của cluster. Vạch: giới hạn 100%.", more)
 
 
 def _cluster_table_tile(cluster_rows: List[Dict[str, Any]], ha_rows: List[Dict[str, Any]], limit: int, row_mm: float) -> str:
-    """'Theo cụm' (no 12-month history to show): cluster · hosts / VMs · CPU % · RAM % · after losing a host · level; at most `limit` rows,
+    """'Theo cluster' (no 12-month history to show): cluster · hosts / VMs · CPU % · RAM % · after losing a host · level; at most `limit` rows,
     each `row_mm` tall."""
     ha = {(r.get("vcenterKey") or "", r.get("cluster")): r for r in ha_rows if r.get("eligible")}
     rows = sorted(cluster_rows, key=lambda c: (LEVEL_RANK.get(c["overall"]["cls"], 3), -_worst_pct(c["model"]), c["label"]))
@@ -2315,9 +2315,9 @@ def _cluster_table_tile(cluster_rows: List[Dict[str, Any]], ha_rows: List[Dict[s
         cells = (f'<b>{esc(c["label"])}</b>', f'{fmt_int(c["hosts"])} / {fmt_int(c["vms"])}', fmt_pct(m["cpuPct"], 0), fmt_pct(m["ramPct"], 0),
                  fmt_pct(_worst_pct(r, "PctAfter"), 0) if r else "—", status_pill(c["overall"]))
         body += "<tr>" + "".join(f'<td{td}{"" if i in (0, 5) else " class=n"}>{x}</td>' for i, x in enumerate(cells)) + "</tr>"
-    more = f'<div class="small-note">Còn {fmt_int(len(rows) - limit)} cụm ở Báo cáo Kỹ thuật.</div>' if len(rows) > limit else ""
-    return (f'<div class="section"><div class="section-title">Theo cụm</div>'
-            '<table><thead><tr><th>Cụm</th><th>Máy chủ / VM</th><th>CPU % giới hạn</th><th>RAM % giới hạn</th><th>Sau khi mất 1 host</th><th>Mức</th></tr></thead>'
+    more = f'<div class="small-note">Còn {fmt_int(len(rows) - limit)} cluster ở Báo cáo Kỹ thuật.</div>' if len(rows) > limit else ""
+    return (f'<div class="section"><div class="section-title">Theo cluster</div>'
+            '<table><thead><tr><th>Cluster</th><th>Máy chủ / VM</th><th>CPU % giới hạn</th><th>RAM % giới hạn</th><th>Sau khi mất 1 host</th><th>Mức</th></tr></thead>'
             f'<tbody>{body}</tbody></table>{more}</div>')
 
 
@@ -2445,7 +2445,7 @@ def render_executive_html(hosts: List[Dict[str, Any]], vms: List[Dict[str, Any]]
 
   <div class="section">
     <div class="section-title">Hạ tầng hôm nay</div>
-    <div class="section-sub">Mỗi khối là một cụm máy chủ. Thanh cho biết CPU và RAM đã dùng bao nhiêu so với giới hạn cho phép.</div>
+    <div class="section-sub">Mỗi khối là một cluster. Thanh cho biết CPU và RAM đã dùng bao nhiêu so với giới hạn cho phép.</div>
     {cluster_blocks_html(picked, block_x)}
   </div>
 
@@ -2535,7 +2535,7 @@ def _tech_actions_html(actions: List[Dict[str, Any]]) -> str:
     prio_label = {"cao": "Cao", "tb": "Trung bình", "thap": "Thấp"}
     rows = []
     for a in actions:
-        need = ([f"Thêm {a['haK']} host dự phòng" if a.get("haK") else "Cần thiết kế lại cụm (thêm hơn 10 host không đủ)" if "haK" in a
+        need = ([f"Thêm {a['haK']} host dự phòng" if a.get("haK") else "Cần thiết kế lại cluster (thêm hơn 10 host không đủ)" if "haK" in a
                  else "Thêm host dự phòng"] if a["haFail"] else [])
         if a["extraPhysCores"] > 0.05:
             need.append(f"+{vn_num(a['extraPhysCores'], 1)} core vật lý (CPU)")

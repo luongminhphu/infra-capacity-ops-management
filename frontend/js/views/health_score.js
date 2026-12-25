@@ -30,18 +30,20 @@ async function renderHealthScores() {
   try { d = await api.healthScore.report({ cache: { onFresh: apiFreshRedraw(mount, renderHealthScores) } }); } catch (err) { mount.innerHTML = uiError(err.message); hsState.error = true; hsVerdictNote(); return; }
   hsState.data = d; hsState.error = false;
   const HS_ROWS = 5;      // lowest scores first; the rest on demand
-  const table = (all, kind) => { const rows = hsState.all ? all : all.slice(0, HS_ROWS), trend = all.some(x => (x.trend || []).length > 1);      // no trend yet: no column of dashes
-    return `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Mức theo điểm</th><th>${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}</th>
-      <th class="num">Điểm</th>${trend ? '<th>90 ngày</th>' : ''}<th>Trừ nhiều nhất</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="infra-row" tabindex="0" data-hs-open="${kind}|${i}">
-      <td>${HS_LV(x.level)}</td><td data-label="${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}"><span>${kind === 'cluster' ? uiEntityLink('cluster', x.name, x.vcenterKey, false) : `<b>${esc(x.code)}</b>`}<span class="muted-sub">${esc(kind === 'cluster' ? x.vcenterKey : x.name)} · ${uiNumber(x.vms)} VM</span></span></td>
-      <td class="num" data-label="Điểm"><b>${uiNumber(x.score, 1)}</b></td>${trend ? `<td data-label="90 ngày">${uiSpark((x.trend || []).map(p => p[1]), { label: 'Xu hướng 90 ngày', min: 0, max: 100 })}</td>` : ''}<td class="wrap" data-label="Trừ nhiều nhất"><span>${esc(hsTop(x))}</span></td></tr>`).join('') || uiEmptyRow(trend ? 5 : 4, 'Chưa có dữ liệu.')}</tbody></table></div>
+  // the score leaves N+1 out (the verdict adds it), so a cluster that cannot lose a host is always listed and marked
+  const lost = new Set(evaluateHaHeadroom().filter(h => h.eligible && capHa(h).level === 'crit').map(h => `${h.vcenterKey}|${h.cluster}`));
+  const table = (all, kind) => { const lostRow = (x) => kind === 'cluster' && lost.has(`${x.vcenterKey}|${x.name}`);
+    const rows = all.map((x, i) => [x, i]).filter(([x, i]) => hsState.all || i < HS_ROWS || lostRow(x)), trend = all.some(x => (x.trend || []).length > 1);      // no trend yet: no column of dashes
+    return `<div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Mức theo điểm</th><th>${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}</th>
+      <th class="num">Điểm</th>${trend ? '<th data-nosort>90 ngày</th>' : ''}<th>Trừ nhiều nhất</th></tr></thead><tbody>${rows.map(([x, i]) => `<tr class="infra-row" tabindex="0" data-hs-open="${kind}|${i}">
+      <td data-v="${UI_LEVEL_RANK[x.level] ?? 9}">${HS_LV(x.level)}${lostRow(x) ? ` ${uiTag('không chịu được mất 1 host')}` : ''}</td><td data-label="${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}"><span>${kind === 'cluster' ? uiEntityLink('cluster', x.name, x.vcenterKey, false) : `<b>${esc(x.code)}</b>`}<span class="muted-sub">${esc(kind === 'cluster' ? x.vcenterKey : x.name)} · ${uiNumber(x.vms)} VM</span></span></td>
+      <td class="num" data-label="Điểm" data-v="${x.score}"><b>${uiNumber(x.score, 1)}</b></td>${trend ? `<td data-label="90 ngày">${uiSpark((x.trend || []).map(p => p[1]), { label: 'Xu hướng 90 ngày', min: 0, max: 100 })}</td>` : ''}<td class="wrap" data-label="Trừ nhiều nhất"><span>${esc(hsTop(x))}</span></td></tr>`).join('') || uiEmptyRow(trend ? 5 : 4, 'Chưa có dữ liệu.')}</tbody></table></div>
     ${all.length > rows.length ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-hs-all>Xem thêm ${uiNumber(all.length - rows.length)} ${kind === 'cluster' ? 'cluster' : 'hệ thống'}</button></div>` : ''}`; };
   // both tables folded: the verdict above already names the worst; the summary keeps the count and the lowest score
   const fold = (kind, title, all) => `<details class="exec-more" data-hs-fold="${kind}"${hsState.open[kind] ? ' open' : ''}><summary>${title} (${uiNumber(all.length)})${
     all.length ? ` · thấp nhất ${uiNumber(Math.min(...all.map(x => x.score)), 1)}` : ''}</summary>${table(all, kind)}</details>`;
   mount.innerHTML = `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Điểm sức khoẻ</div>
-      <p class="panel-sub">0–100 từ sự kiện và sự cố đang mở: Capacity & storage 20, Nghẽn 15, Cấu hình 10, Vòng đời 15, Backup & DR 20, Phần cứng 10, Sự cố 10.
-        ≥ 85 an toàn · ≥ 70 theo dõi · ≥ 50 cảnh báo. Thấp nhất trước; bấm một dòng để xem từng điểm trừ.</p></div></div>
+      <p class="panel-sub">Thấp nhất trước, bấm một dòng để xem điểm trừ. Điểm không tính khả năng mất 1 host (N+1).${uiInfo('0–100 từ sự kiện và sự cố đang mở: Capacity & storage 20, Nghẽn 15, Cấu hình 10, Vòng đời 15, Backup & DR 20, Phần cứng 10, Sự cố 10. Từ 85: an toàn; từ 70: theo dõi; từ 50: cảnh báo.', 'Cách tính điểm')}</p></div></div>
     ${fold('cluster', 'Theo cluster', d.clusters)}${fold('system', 'Theo hệ thống', d.systems)}`;
   mount.querySelectorAll('[data-hs-fold]').forEach(el => el.addEventListener('toggle', () => { hsState.open[el.dataset.hsFold] = el.open; }));
   hsVerdictNote();

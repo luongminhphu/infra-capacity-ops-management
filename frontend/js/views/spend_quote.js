@@ -48,7 +48,7 @@ const qtVatLabel = (q) => (q.vatRates && q.vatRates.length > 1)
 async function qtDownload(download, btn) {
   if (btn) btn.disabled = true;
   try { await download(); }
-  catch (err) { uiAlert(err.message); } finally { if (btn) btn.disabled = false; }
+  catch (err) { uiFail('Chưa tải được file', err, () => qtDownload(download, btn)); } finally { if (btn) btn.disabled = false; }
 }
 
 /* =================================================================== Nhà cung cấp */
@@ -142,7 +142,7 @@ async function vdOpen(id, focus, cached) {
   vdState.sel = id;      // before the request: a slower answer of an earlier row must not replace this one
   let v = cached && vdState.profile && String(vdState.profile.id) === String(id) ? vdState.profile : null;   // typing in the search box re-renders the list: no new request
   if (!v) {
-    try { v = await api.spendQuotes.vendorProfile(id); } catch (err) { if (vdState.sel === id) uiAlert(err.message); return; }
+    try { v = await api.spendQuotes.vendorProfile(id); } catch (err) { if (vdState.sel === id) uiFail('Chưa mở được hồ sơ nhà cung cấp', err); return; }
     if (vdState.sel !== id) return;
     vdState.profile = v;
   }
@@ -219,7 +219,7 @@ function vdEdit(v) {
     if (spState.sub !== 'vendors') return;
     try {
       [vdState.list, vdState.profile] = await Promise.all([api.spendQuotes.listVendorProfiles(), api.spendQuotes.vendorProfile(v.id)]);
-    } catch (err) { uiAlert(`Đã lưu, nhưng chưa tải lại được trang: ${err.message}`); return; }
+    } catch (err) { uiFail('Đã lưu, nhưng chưa tải lại được trang', err, () => renderVendorsPage()); return; }
     if (spState.sub !== 'vendors') return;      // left the page while it reloaded
     vdState.sel = String(v.id); vdState.deep = true;      // show the saved profile (phones: its sheet), from the copy just read
     if (!vdSorted().some(x => x.id === v.id)) vdState.q = '';      // the search would hide it
@@ -266,7 +266,7 @@ function qtRenderList() {
   const row = (r) => `<li class="sp-li" role="option" id="qt-opt-${esc(r.code)}" data-qt-code="${esc(r.code)}" aria-selected="false">
       <span class="hm-lv lv-${esc((QT_STATUS[r.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(r.title)}</span>
-      <span class="sp-li-r"><b class="num" title="Báo giá đã kiểm tra / tối thiểu">${esc(r.verified)}/${esc(r.minQuotes)} đã kiểm tra · nhận ${esc(r.quotations)}</b>${r.selectedTotal ? spMoney(r.selectedTotal) : esc(spTime(r.updatedAt))}</span>
+      <span class="sp-li-r"><b class="num" title="Báo giá đã kiểm tra / tối thiểu">${esc(r.verified)}/${esc(r.minQuotes)} đã kiểm tra · nhận ${esc(qtReceived(r))}</b>${r.selectedTotal ? spMoney(r.selectedTotal) : esc(spTime(r.updatedAt))}</span>
       <span class="sp-li-m">${esc(r.code)} · ${esc(r.workstreamLabel)}${r.selectedVendor ? ` · chọn ${esc(r.selectedVendor)}` : ''}</span>
       <span class="sr-only">${esc((QT_STATUS[r.status] || ['', r.statusLabel])[1])}</span></li>`;
   const groups = ['comparing', 'draft', 'selected', 'closed'].map(k => {
@@ -274,19 +274,11 @@ function qtRenderList() {
     return g.length ? `<li class="hm-group" role="presentation"><span>${esc(QT_STATUS[k][1])}</span><span>${g.length}</span></li>${g.map(row).join('')}` : '';
   }).join('');
   $('#spendMount').innerHTML = `
-    ${qtState.error ? '' : uiVerdict(...qtVerdict(list))}
+    ${qtState.error ? '' : qtVerdict(list)}
     <section class="panel qt-list-panel">
-      <div class="panel-head">
-        <div><div class="panel-title" role="heading" aria-level="2">So sánh báo giá</div>
-          <p class="panel-sub">Mỗi gói nhận báo giá của nhiều NCC (mặc định 3). Hệ thống đọc file, kiểm tra công thức tiền, so sánh từng hạng mục và lập phiếu đánh giá NCC.</p></div>
-        <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-qt-prices><i data-lucide="search"></i>Tra cứu đơn giá</button>${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-qt-new><i data-lucide="plus"></i>Tạo gói báo giá</button>' : ''}</div>
-      </div>
+      <div class="panel-toolbar sp-list-act">${uiInfo('Mỗi gói nhận báo giá của nhiều NCC (mặc định 3). Hệ thống đọc file, kiểm tra công thức tiền, so sánh từng hạng mục và lập phiếu đánh giá NCC.', 'So sánh báo giá')}<button class="btn btn-ghost btn-sm" type="button" data-qt-prices><i data-lucide="search"></i>Tra cứu đơn giá</button>${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-qt-new><i data-lucide="plus"></i>Tạo gói báo giá</button>' : ''}</div>
+      <h2 class="sr-only">Danh sách gói báo giá</h2>
       ${qtState.error ? `${uiError(qtState.error)}` : ''}
-      ${list.length ? uiKpiStrip([
-        { label: 'Gói đang mở', value: uiNumber(list.filter(r => r.status !== 'closed').length) },
-        { label: 'Đang so sánh', value: uiNumber(list.filter(r => r.status === 'comparing').length), sub: 'Chờ chấm điểm NCC' },
-        { label: 'Đã chọn NCC', value: uiNumber(list.filter(r => r.status === 'selected').length) },
-      ]) : ''}
       ${groups ? `<ul class="hm-rows" id="qtList" role="listbox" tabindex="0" aria-label="Gói báo giá, nhóm theo trạng thái">${groups}</ul>` : qtState.error ? '' : uiEmpty(spCan('editor') ? 'Chưa có gói báo giá. Bấm “Tạo gói báo giá”.' : 'Chưa có gói báo giá.')}
       <p class="hm-hint"><span>${list.length} gói</span>${list.length ? '<span><kbd>J</kbd> <kbd>K</kbd> chuyển · <kbd>Enter</kbd> mở</span>' : ''}</p>
     </section>`;
@@ -297,10 +289,13 @@ function qtRenderList() {
 function qtVerdict(list) {
   const wait = list.filter(r => r.status === 'comparing'), short = list.filter(r => ['draft', 'comparing'].includes(r.status) && r.verified < r.minQuotes);
   const meta = `${list.length} gói báo giá`, label = 'Kết luận báo giá';
-  if (short.length) return ['warn', meta, `${short.length} gói chưa đủ báo giá đã kiểm tra: ${short[0].title} (${short[0].verified}/${short[0].minQuotes}, nhận ${short[0].quotations}).`, wait.length ? [`${wait.length} gói đang so sánh, chờ chọn NCC.`] : [], label];
-  if (wait.length) return ['warn', meta, `${wait.length} gói chờ chọn NCC: ${wait[0].title}.`, [], label];
-  return list.length ? ['ok', meta, 'Không có gói nào chờ báo giá hay chờ chọn NCC.', [], label] : ['info', meta, 'Chưa có gói báo giá.', [], label];
+  const named = (r) => `${spRecLink('procure/quotes', r.code)} ${esc(r.title)}`;
+  if (short.length) return spLinkVerdict('warn', meta, `Bổ sung báo giá đã kiểm tra cho ${esc(short.length)} gói, đầu tiên ${named(short[0])} (${esc(short[0].verified)}/${esc(short[0].minQuotes)}, nhận ${esc(qtReceived(short[0]))}).`, wait.length ? [`${wait.length} gói đang so sánh, chờ chọn NCC.`] : [], label, '', 'Thiếu báo giá');
+  if (wait.length) return spLinkVerdict('warn', meta, `Chọn NCC cho ${esc(wait.length)} gói, đầu tiên ${named(wait[0])}.`, [], label, '', 'Chờ chọn NCC');
+  return uiVerdict(list.length ? 'ok' : 'info', meta, list.length ? 'Không có gói nào chờ báo giá hay chờ chọn NCC.' : 'Chưa có gói báo giá.', [], label);
 }
+/* Quotations with a file or typed lines; an empty placeholder is not "received" (`quotations` on an older pod). */
+const qtReceived = (r) => r.received ?? r.quotations;
 
 function qtBind() {
   if (qtState.bound) return;
@@ -388,7 +383,7 @@ async function qtOpen(code) {
   try {
     const [d, c] = await Promise.all([api.spendQuotes.getRequest(code), api.spendQuotes.getComparison(code)]);
     qtState.current = d; qtState.comparison = c;
-  } catch (err) { uiAlert(err.message); qtState.current = null; qtReplaceWithList(); return renderQuotesPage(); }
+  } catch (err) { qtState.current = null; return spPageFailed(err, '#/procure/quotes', 'Danh sách gói báo giá'); }
   qtRenderDetail();
 }
 
@@ -400,7 +395,11 @@ function qtPrimary(d) {
   const [tab, label] = d.status === 'selected' ? ['decide', 'Bước tiếp: tờ trình, Capex, hợp đồng'] : qtLocked() ? ['', '']
     : !d.quotations.length ? ['quotes', 'Bước tiếp: tải báo giá lên'] : verified < Math.min(d.minQuotes, d.quotations.length) ? ['quotes', 'Bước tiếp: kiểm tra báo giá']
     : ['decide', 'Bước tiếp: chọn nhà cung cấp'];
-  return tab && tab !== qtState.tab && spCan('editor') ? `<button class="btn btn-primary btn-sm" type="button" data-qt-tab="${tab}">${label}</button>` : '';
+  if (!tab || !spCan('editor')) return '';
+  if (tab !== qtState.tab) return `<button class="btn btn-primary btn-sm" type="button" data-qt-tab="${tab}">${label}</button>`;
+  if (tab !== 'quotes') return '';      // that tab has its own button
+  const withFile = d.quotations.filter(q => q.file || q.itemCount).length;
+  return `<button class="btn btn-primary btn-sm" type="button" data-qt-act="step">${withFile < d.minQuotes ? `Bước tiếp: tải file báo giá (${withFile}/${d.minQuotes})` : label}</button>`;
 }
 
 function qtRenderDetail() {
@@ -408,6 +407,10 @@ function qtRenderDetail() {
   const d = qtState.current;
   const tabs = [['quotes', `Báo giá (${d.quotations.length})`], ['compare', 'So sánh'], ['eval', 'Đánh giá NCC'], ['decide', 'Kết luận']];
   const body = { quotes: qtTabQuotes, compare: qtTabCompare, eval: qtTabEval, decide: qtTabDecide }[qtState.tab] || qtTabQuotes;
+  const help = { quotes: 'Tải file báo giá của từng NCC (hoặc nhập tay), rồi mở từng báo giá và bấm “Xác nhận đã kiểm tra”.',
+    compare: 'So đơn giá từng hạng mục giữa các NCC. Dòng chưa khớp đúng hàng thì ghép tay; ô rẻ nhất được đánh dấu.',
+    eval: 'Chấm điểm NCC theo tiêu chí. Riêng điểm giá được gợi ý từ tổng báo giá; điểm khác do bạn nhập rồi lưu.',
+    decide: 'Ghi NCC được chọn và lý do, rồi xuất phiếu đánh giá hoặc lập tờ trình.' }[qtState.tab];
   $('#spendMount').innerHTML = `
     <section class="panel">
       ${spPageHead({
@@ -419,7 +422,7 @@ function qtRenderDetail() {
           spCan('admin') && !qtLocked() && { attr: 'data-qt-act="delete"', label: 'Xoá', danger: true }] })}
       ${spCapexAssetsLine(d.capexAssets)}
       ${d.warnings.map(w => `<p class="criteria-status">${esc(w)}</p>`).join('')}
-      <div class="sim-tabbar" role="tablist">${tabs.map(([k, t]) => `<button class="sim-tab${qtState.tab === k ? ' active' : ''}" type="button" role="tab" aria-selected="${qtState.tab === k}" data-qt-tab="${k}">${esc(t)}</button>`).join('')}</div>
+      <div class="sim-tabbar" role="tablist">${tabs.map(([k, t]) => `<button class="sim-tab${qtState.tab === k ? ' active' : ''}" type="button" role="tab" aria-selected="${qtState.tab === k}" data-qt-tab="${k}">${esc(t)}</button>`).join('')}</div>${uiInfo(help, 'Bước này làm gì')}
       <div id="qtTabBody">${body(d)}</div>
     </section>`;
   refreshIcons();
@@ -455,7 +458,8 @@ function qtTabQuotes(d) {
   const upload = canEdit ? `<div class="ct-upload"><div class="sp-h">Thêm báo giá</div>
       ${uiDropzone('qtFile', 'Chọn file báo giá', 'Excel, Word hoặc PDF', '.xlsx,.docx,.pdf')}
       <div class="sp-inline qt-up"><label class="field"><span>Nhà cung cấp</span><input type="text" id="qtVendor" list="qtVendorList" maxlength="255" required placeholder="Tên, viết tắt hoặc tên khác"></label>
-        <button class="btn btn-primary btn-sm" type="button" data-qt-act="upload"><i data-lucide="upload"></i>Tải lên</button></div>
+        <button class="btn btn-secondary btn-sm" type="button" data-qt-act="upload"><i data-lucide="upload"></i>Tải lên</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-qt-act="manual" title="Thêm báo giá không có file, rồi nhập từng dòng"><i data-lucide="pencil"></i>Nhập tay</button></div>
       <p class="muted-sub">Excel / Word và PDF xuất từ Excel / Word được đọc ngay. PDF scan: bấm “Đọc PDF bằng AI” (chỉ khi quản trị đã bật AI) hoặc nhập dòng bằng tay. Mọi số đọc được phải được người kiểm tra trước khi chọn NCC.</p>
       <datalist id="qtVendorList">${vendors.map(v => `<option value="${esc(v.shortName || v.name)}">${esc(v.name)}</option>`).join('')}</datalist></div>` : '';
   return `${cards ? `<p class="muted-sub">Đọc báo giá: đối chiếu số trên từng thẻ với file gốc, sửa dòng lệch, rồi bấm “Xác nhận đã kiểm tra”. Chỉ báo giá đã xác nhận mới chọn được NCC.</p><div class="qt-cards">${cards}</div>` : '<p class="empty-note">Chưa có báo giá.</p>'}${upload}<p class="src-result" id="qtMsg" role="status"></p>`;
@@ -616,6 +620,15 @@ function qtReadEval() {
   return fd;
 }
 
+/* A typed name that is no vendor's name / short name but sits inside one ("Dell" → "Công ty TNHH Dell…"): that vendor, else null. */
+function qtNearVendor(typed) {
+  const list = (spState.meta && spState.meta.vendors || []).filter(v => v.active), t = uiFold(typed);
+  const names = (v) => [v.name, v.shortName, ...(v.aliases || [])].filter(Boolean).map(uiFold);
+  if (t.length < 3 || list.some(v => names(v).includes(t))) return null;
+  const hit = list.filter(v => names(v).some(n => n.includes(t)));
+  return hit.length === 1 ? hit[0] : null;
+}
+
 async function qtAction(act, qid, btn) {
   const d = qtState.current, code = d.code;
   const run = async (fn, okText) => {
@@ -627,16 +640,27 @@ async function qtAction(act, qid, btn) {
   if (act === 'clone') return qtOpenForm(null, qtCloneOf(d), d);
   if (act === 'delete') {
     if (!await uiConfirm(`Xoá gói ${code} và mọi báo giá, file đính kèm?`, { okLabel: 'Xoá gói' })) return;
-    try { await api.spendQuotes.deleteRequest(code); qtState.current = null; qtReplaceWithList(); renderQuotesPage(); } catch (err) { uiAlert(err.message); }
+    try { await api.spendQuotes.deleteRequest(code); qtState.current = null; qtReplaceWithList(); renderQuotesPage(); uiToast(`Đã xoá gói ${code}`); } catch (err) { uiFail(`Chưa xoá được gói ${code}`, err); }
     return;
   }
-  if (act === 'upload') {
-    const vendor = $('#qtVendor').value.trim(), file = $('#qtFile').files[0];
+  if (act === 'step') {
+    const el = $('#qtTabBody [data-qt-act="verify"]') || $('#qtVendor');
+    el?.scrollIntoView({ block: 'center' });
+    return el?.focus({ preventScroll: true });
+  }
+  if (act === 'upload' || act === 'manual') {
+    const file = act === 'upload' ? $('#qtFile').files[0] : null;
+    let vendor = $('#qtVendor').value.trim();
     $('#qtVendor').value = vendor;
     if (!uiFormValid($('.qt-up'))) return;
-    if (!file && !await uiConfirm(`Chưa chọn file. Thêm báo giá trống của “${vendor}” để nhập dòng bằng tay? Tên chưa có trong danh mục sẽ thành nhà cung cấp mới.`, { okLabel: 'Thêm báo giá trống', danger: false })) return;
+    if (act === 'upload' && !file) return qtMsg('Chọn file báo giá rồi bấm “Tải lên”. Không có file thì bấm “Nhập tay”.');
+    const near = qtNearVendor(vendor);
+    if (near) {
+      const use = near.shortName || near.name;
+      if (!await uiConfirm(`“${vendor}” chưa có trong danh mục. Dùng nhà cung cấp đã có “${near.name}”? Không phải thì bấm Huỷ: ICO thêm báo giá với tên đã gõ.`, { okLabel: `Dùng ${use}`, danger: false })) vendor = use;
+    }
     const fd = new FormData(); fd.append('vendorName', vendor); if (file) fd.append('file', file);
-    return run(() => api.spendQuotes.addQuotation(code, { body: fd }), file ? 'Đã thêm báo giá.' : 'Đã thêm báo giá — nhập dòng bằng tay.');
+    return run(() => api.spendQuotes.addQuotation(code, { body: fd }), file ? 'Đã thêm báo giá.' : 'Đã thêm báo giá trống: bấm “Xem / sửa báo giá” để nhập dòng.');
   }
   if (act === 'extract') return run(() => api.spendQuotes.extractQuotation(code, qid), 'Đã đọc lại — kiểm tra từng dòng với file gốc.');
   if (act === 'verify') {
@@ -733,7 +757,7 @@ function qtLinesLive() {
 
 async function qtOpenLines(qid, q) {
   const code = qtState.current.code;
-  if (!q) try { q = await api.spendQuotes.getQuotation(code, qid); } catch (err) { uiAlert(err.message); return; }
+  if (!q) try { q = await api.spendQuotes.getQuotation(code, qid); } catch (err) { uiFail('Chưa mở được báo giá', err, () => qtOpenLines(qid)); return; }
   const ro = !(spCan('editor') && !qtLocked()) ? ' disabled' : '';
   const bad = new Set(q.findings.filter(f => f.lineId).map(f => f.lineId));
   const adv = (q.lines || []).some(l => l.vatPct !== null || l.sets !== null);    // VAT % / Số bộ columns only when used
@@ -827,8 +851,8 @@ async function renderQuoteLayoutsPage() {
   mount.onclick = async (e) => {
     const b = e.target.closest('[data-ql-forget]');
     if (!b || !(await uiConfirm('Quên mẫu này? Báo giá sau của NCC sẽ được đọc lại từ đầu.', { okLabel: 'Quên mẫu' }))) return;
-    try { await api.spendQuotes.forgetQuoteLayout(b.dataset.qlForget); await renderQuoteLayoutsPage(); }
-    catch (err) { uiAlert(err.message); }
+    try { await api.spendQuotes.forgetQuoteLayout(b.dataset.qlForget); await renderQuoteLayoutsPage(); uiToast('Đã quên mẫu'); }
+    catch (err) { uiFail('Chưa quên được mẫu', err); }
   };
 }
 

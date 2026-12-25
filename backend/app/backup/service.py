@@ -121,6 +121,20 @@ def build_summary(db: Session, server: Optional[str], days: int, check_feature: 
     return build_summary_inputs(db, server, days, check_feature, osc)[0]
 
 
+def coverage_owners(db: Session, rep: Dict[str, Any], inp: SummaryInputs) -> None:
+    """The page's list of VMs without a good backup says who to ask: `system` {id, code, name, ownerEmail} per row."""
+    from ..owners.models import System
+    cov = rep.get("coverage") or {}
+    rows = (cov.get("unprotectedVms") or []) + (cov.get("failingVms") or [])
+    if not rows:
+        return
+    systems = {s.id: {"id": s.id, "code": s.code, "name": s.name, "ownerEmail": s.owner_email}
+               for s in db.query(System).filter(System.status == "active")}
+    by = {(v.get("vcenterKey") or "", v.get("vm")): systems[sid] for sid, vms in inp.members.items() if sid in systems for v in vms}
+    for r in rows:
+        r["system"] = by.get((r.get("vcenterKey") or "", r.get("vm")))
+
+
 def vms_without_system(inp: SummaryInputs) -> int:
     """Running VMs of the backup coverage (in scope, not excluded by name) that belong to no system: the `no_system` argument of
     `backup.brief.backup_brief`. Built from what `build_summary_inputs` read (Owner filter applied)."""
@@ -327,5 +341,6 @@ def diagnose_report(db: Session, keys: Optional[List[str]], day: Optional[Any] =
         out["ownerScope"] = osc.describe(db)
     vm_ip.attach(db, [s for d in out["diagnoses"] for s in d["sampleJobs"]] + out["scattered"]["sampleJobs"] + out["heatmap"]["rows"],
                  vm_key="client", vc_key=None)
-    out.update(day=day.isoformat(), generatedAt=to_iso_utc(now))
+    first = db.query(func.min(BackupJob.end_time)).filter(BackupJob.nbu_key.in_(keys)).scalar()      # the earliest day with job data
+    out.update(day=day.isoformat(), generatedAt=to_iso_utc(now), firstDay=to_vn_date(first).isoformat() if first else None)
     return out

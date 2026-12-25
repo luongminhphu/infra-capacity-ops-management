@@ -308,8 +308,10 @@ function renderSizingVmTable() {
       });
     });
     tr.querySelector('.sz-remove').addEventListener('click', () => {
-      st.vms = st.vms.filter(v => v.id !== row.id);
+      const at = st.vms.indexOf(row);
+      st.vms.splice(at, 1);
       persistSizing(); renderSizingVmTable();
+      uiToast(`Đã xoá dòng ${row.name ? `“${row.name}”` : `#${at + 1}`}.`, { undo: () => { st.vms.splice(at, 0, row); persistSizing(); renderSizingVmTable(); } });
     });
   });
 }
@@ -418,7 +420,11 @@ async function runSizing(btn, scroll = true) {
   if (btn && !szInputsValid()) return;
   const payload = sizingPayload();
   if (!payload.vms.length) {
+    // the list is far above the button: say it there too and take the user to it
     szRunError('Danh sách VM trống hoặc chưa có dòng nào hợp lệ (cần số lượng > 0 và vCPU/RAM > 0).');
+    const box = $('#sizingVmTable tbody .sz-cell') || $('#btnSizingAddRow');
+    $('#sizingVmTable').scrollIntoView({ block: 'center' });
+    box.focus({ preventScroll: true });
     return;
   }
   const label = btn ? btn.textContent : '';

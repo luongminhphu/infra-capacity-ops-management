@@ -34,8 +34,8 @@ async function renderRenovationsPage() {
 function rnVerdict(all) {
   const late = all.filter(p => p.status !== 'closed' && p.nextMilestone && p.nextMilestone.overdue);
   const meta = `${all.length} dự án`, label = 'Kết luận dự án';
-  if (late.length) return uiVerdict('bad', meta, `${late.length} dự án quá mốc: ${late[0].code} ${late[0].name} (${late[0].nextMilestone.name}).`, [], label);
-  return all.length ? uiVerdict('ok', meta, 'Không dự án nào quá mốc.', [], label) : uiVerdict('info', meta, 'Chưa có dự án.', [], label);
+  if (late.length) return spLinkVerdict('bad', meta, `Cập nhật ${esc(late.length)} dự án quá mốc, đầu tiên ${spRecLink('procure/renovations', late[0].code)} ${esc(late[0].name)} (${esc(late[0].nextMilestone.name)}).`, [], label, '', 'Quá mốc');
+  return all.length ? spLinkVerdict('ok', meta, 'Không dự án nào quá mốc.', [], label, '', 'Đúng mốc') : uiVerdict('info', meta, 'Chưa có dự án.', [], label);
 }
 
 function rnRenderList() {
@@ -60,11 +60,9 @@ function rnRenderList() {
   $('#spendMount').innerHTML = `
     ${rnState.error ? '' : rnVerdict(all)}
     <section class="table-card">
-      <div class="panel-head">
-        <div><div class="panel-title" role="heading" aria-level="2">Quản lý dự án</div>
-          <p class="panel-sub${uiPhone() ? ' hidden' : ''}">IT và cải tạo văn phòng. Dự án IT: quy mô tự đặt, tiền lấy từ Capex hoặc nhập tay, so với dự án IT tương đồng. Cải tạo văn phòng: mỗi tầng một dự án, 3 khối chi phí.</p></div>
-      </div>
+      <h2 class="sr-only">Danh sách dự án</h2>
       ${spToolbar(chips, `
+          ${uiInfo('IT và cải tạo văn phòng. Dự án IT: quy mô tự đặt, tiền lấy từ Capex hoặc nhập tay, so với dự án IT tương đồng. Cải tạo văn phòng: mỗi tầng một dự án, 3 khối chi phí.', 'Quản lý dự án')}
           ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-secondary btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}
           ${uiMoreMenu([{ attr: 'data-rn-act="portfolio"', label: 'Excel danh mục' }, spCan('admin') && { attr: 'data-rn-act="groups"', label: 'Nhóm chi phí' }, spCan('admin') && { attr: 'data-rn-act="import"', label: 'Nhập lịch sử' }])}
       `)}
@@ -72,11 +70,6 @@ function rnRenderList() {
       <div id="rnSearchOut"></div>
       <div id="rnListBody">
       ${rnState.error ? uiError(rnState.error) : ''}
-      ${shown.length ? uiKpiStrip([
-        { label: 'Dự án', value: uiNumber(shown.length) },
-        { label: 'Đang chạy', value: uiNumber(shown.filter(p => p.status !== 'closed').length), sub: 'Lập kế hoạch hoặc đang thi công' },
-        { label: 'Tổng giá trị chính', valueHtml: uiMoney(shown.reduce((t, p) => t + (Number(p.main) || 0), 0)) },
-      ]) : ''}
       ${rnState.error && !shown.length ? '' : spTableOrEmpty(`<tr><th data-key="code">Dự án</th><th>Loại</th><th data-key="year">Năm</th><th data-key="statusLabel">Trạng thái</th><th data-key="phaseLabel">Giai đoạn</th>${wsCols ? '<th class="num">Cabling</th><th class="num">Network</th><th class="num">VC</th>' : ''}<th class="num" data-key="main">Giá trị chính (đ)</th></tr>`, rows,
         `Chưa có dự án.${spCan('admin') ? ' Với cải tạo, nạp các tầng đã làm từ file so sánh (sheet “Summarize”).' : ''}`,
         spCan('admin') ? '<button class="btn btn-secondary btn-sm" type="button" data-rn-act="import"><i data-lucide="upload"></i>Nhập lịch sử</button>' : '', 'table-stack', 'rnTable')}
@@ -91,7 +84,7 @@ function rnRenderList() {
 /* The project list as filtered on screen (type chip; an active search narrows it to the projects found). */
 function rnExport(btn) {
   const searching = rnState.q.length >= 2;      // the screen then shows the projects found, of every type
-  if (searching && (!rnState.found || rnState.found.error)) return uiAlert('Chờ kết quả tìm rồi xuất lại.');
+  if (searching && (!rnState.found || rnState.found.error)) return uiToast('Đang tìm: chờ kết quả rồi xuất lại.');
   const found = searching ? new Set(rnState.found.projects.map(p => p.code)) : null;
   const rows = (rnState.list || []).filter(p => (found ? found.has(p.code) : rnState.kind === 'all' || p.kind === rnState.kind));
   return uiExportList({ btn, filename: 'ICO_Du_an', title: 'Quản lý dự án',
@@ -194,7 +187,7 @@ async function rnOpen(code) {
   try {
     rnState.current = await api.spendRenovations.getProject(code, { query: qs });
     rnState.mapping = rnState.current.kind !== 'it' && rnState.current.quoteRequests.length ? await api.spendRenovations.quoteMapping(code) : null;
-  } catch (err) { uiAlert(err.message); rnState.current = null; qtReplaceWithList(); return renderRenovationsPage(); }
+  } catch (err) { rnState.current = null; return spPageFailed(err, '#/procure/renovations', 'Danh sách dự án'); }
   rnRenderDetail();
 }
 
@@ -527,7 +520,7 @@ async function rnAction(act, btn) {
     return ppOpenCreate({ capexCode: d.capex.code, subject: d.name });
   }
   if (act === 'phase') {
-    if (!await uiConfirm(`Đổi giai đoạn từ “${rnPhaseLabel(d, d.phase)}” sang “${rnPhaseLabel(d, arg)}”?`, { okLabel: 'Đổi giai đoạn' })) return;
+    if (!await uiConfirm(`Đổi giai đoạn từ “${rnPhaseLabel(d, d.phase)}” sang “${rnPhaseLabel(d, arg)}”?`, { okLabel: 'Đổi giai đoạn', danger: false })) return;
     return run(() => api.spendRenovations.setPhase(d.code, { body: { phase: arg } }), 'Đã đổi giai đoạn.', true);
   }
   if (act === 'ms-add') return rnOpenMilestone(d);
@@ -687,7 +680,7 @@ async function rnOpenImport() {
 
 async function rnOpenGroups() {
   let g;
-  try { g = await api.spendRenovations.listGroups(); } catch (err) { uiAlert(err.message); return; }
+  try { g = await api.spendRenovations.listGroups(); } catch (err) { uiFail('Chưa mở được nhóm chi phí', err, () => rnOpenGroups()); return; }
   const row = (x = {}) => `<tr data-grp="${esc(x.id || '')}"><td><input class="rn-gname" maxlength="255" value="${esc(x.name || '')}"></td>
     <td><input class="rn-galias" value="${esc((x.aliases || []).join('; '))}" placeholder="từ khoá trên báo giá, cách nhau ;"></td>
     <td><input type="checkbox" class="rn-gactive"${x.active === false ? '' : ' checked'}></td></tr>`;

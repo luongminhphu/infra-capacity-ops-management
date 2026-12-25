@@ -226,10 +226,10 @@ async function spRenderAdmin() {
         <h3 class="sp-h">Máy chủ SMTP <span class="badge-admin">Admin</span></h3>
         ${smtp.secretsKeyConfigured ? '' : '<div class="insight-box src-warning"><strong>Chưa đặt SECRETS_KEY.</strong> Mật khẩu SMTP / webhook đang mã hoá bằng khoá suy ra từ JWT_SECRET.</div>'}
         <div class="settings-form form-grid-aligned sp-form-2">
-          <label class="field"><span>Máy chủ</span><input type="text" id="spSmtpHost" value="${esc(smtp.host)}" placeholder="smtp.congty.vn"></label>
+          <label class="field"><span>Máy chủ</span><input type="text" id="spSmtpHost" required data-field="host" value="${esc(smtp.host)}" placeholder="smtp.congty.vn"></label>
           <label class="field"><span>Cổng</span><input type="number" id="spSmtpPort" min="1" max="65535" value="${esc(smtp.port)}"></label>
           <label class="field"><span>Bảo mật</span><select id="spSmtpSec">${uiOption('starttls', 'STARTTLS', smtp.security)}${uiOption('ssl', 'SSL/TLS', smtp.security)}${uiOption('none', 'Không (relay nội bộ)', smtp.security)}</select></label>
-          <label class="field"><span>Người gửi (From)</span><input type="email" id="spSmtpFrom" value="${esc(smtp.fromAddr)}" placeholder="ico@congty.vn"></label>
+          <label class="field"><span>Người gửi (From)</span><input type="email" id="spSmtpFrom" required data-field="fromAddr" value="${esc(smtp.fromAddr)}" placeholder="ico@congty.vn"></label>
           <label class="field"><span>Tài khoản</span><input type="text" id="spSmtpUser" value="${esc(smtp.username)}" autocomplete="off"></label>
           <label class="field"><span>Mật khẩu</span><input type="password" id="spSmtpPw" autocomplete="new-password" placeholder="${smtp.hasPassword ? (smtp.passwordReadable === false ? 'Không giải mã được — nhập lại' : 'Đã lưu — để trống để giữ') : ''}"></label>
         </div>
@@ -253,6 +253,8 @@ async function spRenderAdmin() {
   refreshIcons();
   if (window.spOpenGroup) { spOpenSetGroup(window.spOpenGroup); window.spOpenGroup = null; }
   spOnce('#spSmtpSave', async () => {
+    const lack = [['host', '#spSmtpHost', 'Nhập máy chủ SMTP.'], ['fromAddr', '#spSmtpFrom', 'Nhập địa chỉ người gửi.']].find(([, s]) => !$(s).value.trim() || !$(s).checkValidity());
+    if (lack) { uiFieldError($(lack[1]).closest('.settings-form'), { field: lack[0], message: lack[2] }); return; }
     try {
       await api.spendAdmin.putSmtp({ body: { host: $('#spSmtpHost').value, port: Number($('#spSmtpPort').value),
         security: $('#spSmtpSec').value, fromAddr: $('#spSmtpFrom').value, username: $('#spSmtpUser').value, password: $('#spSmtpPw').value } });

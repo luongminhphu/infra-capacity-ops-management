@@ -67,7 +67,14 @@ async function apiFetchRetry(url, init) {
   return fetch(url, init);
 }
 
+let apiBusyCount = 0, apiFailCount = 0;      // GETs in flight / failed so far: what a "Tải lại" button waits for
 async function apiRequest(path, options = {}) {
+  apiBusyCount++;
+  try { return await apiSend(path, options); }
+  catch (err) { apiFailCount++; throw err; }
+  finally { apiBusyCount--; }
+}
+async function apiSend(path, options) {
   if (typeof ownerScopeApply === 'function') path = ownerScopeApply(path);     // owner filter on scoped pages (G2c)
   let res;
   try {

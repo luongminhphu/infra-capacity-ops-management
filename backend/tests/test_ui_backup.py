@@ -30,7 +30,7 @@ def test_cell_labels_and_state_gloss():
         _const("backup_appliance.js", "BKA_STATE_VI"), _const("backup_appliance.js", "bkaGloss"),
         """console.log(JSON.stringify([
           bkCells('<tr><td>x</td><td class="num">1</td></tr>', ['Tên', 'Số']),
-          bkaGloss('PSU 2: Failed, Not Present'), bkaGloss('Failed (Lỗi)')]));"""])
+          bkaGloss('PSU 2: Failed, Not Present')]));"""])
     out = json.loads(subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout)
     assert out == ['<tr><td>x</td><td data-label="Số" class="num">1</td></tr>',
-                   "PSU 2: Failed (Lỗi), Not Present (Không có mặt)", "Failed (Lỗi)"]
+                   "PSU 2: hỏng, không có mặt"]

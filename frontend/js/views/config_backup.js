@@ -25,7 +25,7 @@ function renderBackupSettings() {
     <div id="cbPlanOut"></div>
 
     <div class="sp-h">Khôi phục</div>
-    <p class="muted-sub cb-note">Làm lần lượt 3 bước trên bản cài mới. Sau khi xong, các pod khác cập nhật trong ≤ 1 phút; đăng nhập lại nếu quyền của bạn thay đổi.</p>
+    <p class="muted-sub cb-note">Làm lần lượt 3 bước trên bản cài mới. Sau khi xong, thay đổi có hiệu lực trong ≤ 1 phút; đăng nhập lại nếu quyền của bạn thay đổi.</p>
     <div class="sim-step-title">Bước 1 — Khôi phục cấu hình</div>
     ${uiDropzone('cbFile', 'Chọn file cấu hình', 'File .zip đã xuất ở bản cũ', '.zip,application/zip')}
     <div class="src-grid cb-pass"><label class="field"><span>Mật khẩu file</span><input type="password" id="cbRestorePass" autocomplete="off"></label></div>
@@ -119,7 +119,7 @@ async function cbPlan() {
       if (!b) return;
       b.disabled = true;
       try { await api.configBackup.attachmentPart.download(Number(b.dataset.cbPart), { query: { first: b.dataset.first, last: b.dataset.last } }, `ico-attachments-${b.dataset.cbPart}.zip`); }
-      catch (err) { uiAlert(err.message); }
+      catch (err) { uiFail(`Chưa tải được gói ${b.dataset.cbPart}`, err, () => b.click()); }
       b.disabled = false;
     };
   } catch (err) { out.innerHTML = uiError(err.message, 'id="cbPlanRetry"'); $('#cbPlanRetry').onclick = cbPlan; }
@@ -158,7 +158,7 @@ async function cbRestore(overwrite) {
   btn.disabled = true; uiSetStatus(msg, 'Đang khôi phục…', '');
   try {
     await cbWithReauth(() => api.configBackup.restoreApply({ body: cbForm(cbFile, { passphrase: cbPass(), overwrite: overwrite ? 'true' : 'false' }) }));
-    uiSetStatus(msg, 'Đã khôi phục. Các pod khác cập nhật trong ≤ 1 phút; đăng nhập lại nếu quyền thay đổi. Làm tiếp bước 2 và 3.', 'ok');
+    uiSetStatus(msg, 'Đã khôi phục. Thay đổi có hiệu lực trong ≤ 1 phút; đăng nhập lại nếu quyền thay đổi. Làm tiếp bước 2 và 3.', 'ok');
   } catch (err) { uiSetStatus(msg, err.message, 'error'); btn.disabled = false; }
 }
 

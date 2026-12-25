@@ -143,7 +143,7 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
       ${uiSelectField('hwDays', 'Hạn bảo hành Dell', HW_DAYS.map(([v, t]) => uiOption(v, t, hwState.days)).join(''), 'hw-filter')}</div></details>` });
   const rule = `Trạng thái tổng = mức xấu nhất của trạng thái OME, linh kiện lỗi, ổ dự báo hỏng (VƯỢT NGƯỠNG) và firmware lệch baseline (THEO DÕI).${d.opexDetail ? '' : ' Mã Opex cần quyền xem Chi phí.'}`;
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${notes}
-    ${uiListPage({ verdict: hwVerdict(s, d.items), title: 'Máy chủ', sub: esc(src),
+    ${uiListPage({ verdict: hwVerdict(s, d.items), title: `Máy chủ ${uiInfo(src || 'Chưa có dữ liệu đồng bộ.', 'Nguồn dữ liệu máy chủ')}`,
       actions: `<button class="btn btn-secondary btn-sm" type="button" data-hw-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-hw-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>`, bar,
       split: `<section class="hm-split hm-sheet cp-split" data-sel-param="s,d" aria-label="Máy chủ vật lý"><div class="hm-list">
@@ -266,7 +266,7 @@ function hwBind(mount) {
     const dl = e.target.closest('[data-hw-dl]');
     if (dl) {
       const f = dl.dataset.hwDl;
-      ({ pdf: api.hardware.reportPdf, xlsx: api.hardware.reportXlsx })[f].download({ query: hwQuery() }, `ICO_Suc_khoe_phan_cung.${f}`).catch(err => uiAlert(err.message));
+      ({ pdf: api.hardware.reportPdf, xlsx: api.hardware.reportXlsx })[f].download({ query: hwQuery() }, `ICO_Suc_khoe_phan_cung.${f}`).catch(err => uiFail('Chưa xuất được báo cáo phần cứng', err));
       return;
     }
     if (e.target.closest('[data-hw-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
@@ -282,7 +282,7 @@ function hwBind(mount) {
       sb.disabled = true;
       sb.textContent = 'Đang đồng bộ…';
       syncAllSources().then(r => { if (r.failed) uiAlert(r.message); renderHardwareView(); })
-        .catch(err => { uiAlert(err.message); sb.disabled = false; });
+        .catch(err => { uiFail('Chưa đồng bộ được', err); sb.disabled = false; sb.textContent = 'Đồng bộ ngay'; });
       return;
     }
     const row = e.target.closest('[data-hw-key]');

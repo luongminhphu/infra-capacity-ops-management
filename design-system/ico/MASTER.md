@@ -99,7 +99,7 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   Nguồn: infra-ops §Typography. Lịch sử: Be Vietnam Pro đã gỡ ngày 02/12/2026.
 - **PDF:** Inter từ gói Debian `fonts-inter` (HSC), dự phòng Noto Sans; mã đối soát DejaVu Sans Mono. **Excel:** Calibri.
 - Thang web: **12 · 13 · 14 (thân) · 16 · 20 · 28** (`--fs-*`; 12 là nhỏ nhất, 13 ô bảng / chữ phụ, 14 thân, 16 tiêu đề panel,
-  20 tiêu đề trang, 28 số KPI / câu kết luận). Nhãn rail 11 px là ngoại lệ duy nhất của infra-ops. Số dùng `tabular-nums`.
+  20 tiêu đề trang và câu kết luận, 28 số KPI). Nhãn rail 11 px là ngoại lệ duy nhất của infra-ops. Số dùng `tabular-nums`.
   Nguồn: infra-ops §Typography; quyết định 02/12/2026 (thân 14 px, không 15–16 px); `--domain ux` “Line Height” (14 / 22 = 1,57).
 - **Ô nhập trên điện thoại (< 640 px): 16 px** để iOS không tự phóng to (quick-reference `readable-font-size`; Q8).
 - Không viết hoa toàn bộ cho nhãn nhóm / tiêu đề bảng (ALL CAPS chỉ cho nhãn trạng thái).
@@ -128,7 +128,7 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
 
 - **Vỏ app** (theo infra-ops `AppShell`, quyết định 02/12/2026): **icon rail 76 px** = các miền *Vận hành* · *Quy hoạch* · *Tài sản & Tuân thủ* ·
   *Tài chính* (+ *Hệ thống* ở đáy rail), nhãn 11 px dưới icon; **menu con 248 px luôn hiện** = các mục của miền đang mở, có **số việc**
-  từng mục (badge Inbox: `✖ 40 / 114` = việc ở mức nặng nhất / tổng); trên rail chỉ là **chấm** (đỏ khi có mức VƯỢT NGƯỠNG), số đọc ở menu con (critique 23/12/2026); **< 1024 px** menu con thành dải cuộn ngang dưới topbar; **< 640 px** rail thành **thanh tab đáy 56 px**.
+  từng mục (badge Inbox: `5 việc`, số trung tính **không kèm mức**: mức của một chủ đề chỉ do câu kết luận của trang nói, badge đỏ cạnh trang AN TOÀN từng bị đọc là mâu thuẫn; critique 25/12/2026); trên rail chỉ là **chấm** trung tính, số đọc ở menu con; **< 1024 px** menu con thành dải cuộn ngang dưới topbar; **< 640 px** rail thành **thanh tab đáy 56 px**.
   Skip link, `nav` / `main`, chuyển trang thì focus về `h1`, `scroll-padding` chừa topbar và thanh tab đáy. Bảng route duy nhất
   `routes.js` (`MENU`, `PAGES`, `VIEWS`, icon từng miền). Mỗi mục ≥ 2 tab (mục một tab gộp vào mục gần nhất; ngoại lệ duy nhất: “Hồ sơ chứng từ” là mục riêng của miền Tài chính, chủ sản phẩm quyết 03/12/2026 — thanh tab ẩn khi chỉ có một tab); tính năng giống nhau ở
   cùng một mục; hai tab không trùng tên (trừ “Tổng quan” — tên mục đã nói là tổng quan của gì); tên tiếng Việt, thuật ngữ ngành (Capacity, Backup, License, Opex) giữ nguyên.
@@ -188,9 +188,13 @@ cam riêng cho CẢNH BÁO (infra-ops chỉ có 3 mức). Nguồn: infra-ops §C
   Mỗi trang một khối kết luận; cùng một số liệu không xuất hiện hai dạng (thẻ + bảng) trên một trang. Lỗi form luôn có câu tóm tắt ở đầu form (`uiFormSum`).
   Mất kết nối máy chủ thì chip nguồn dữ liệu đổi thành “Mất kết nối máy chủ, thử lại”; thẻ lỗi 5xx luôn có mã để báo.
 - **Thanh phạm vi chỉ hiện ở tab dùng nó** (`routes.js` `scope`; Sizing giữ phạm vi vCenter vì kiểm hấp thụ vào cluster hiện có), không thêm nút “Phạm vi báo cáo” thứ hai trong form: mọi tab của một trang dùng chung một thanh. Form giả định dài là lưới nhiều cột (`auto-fill minmax(220px,1fr)`, 1 cột ở 390 px), nhóm nâng cao là `details` thu gọn. Nguồn: critique Impeccable 11 (Quy hoạch capacity, H4 / H8).
+- **Phạm vi nằm trong URL** (`svc` / `scl` / `sh`, `scope_filter.js`): tải lại, Back và đường dẫn chia sẻ ra đúng số; ô đang lọc được tô, có nút *Bỏ lọc*;
+  tham số lọc của trang không dùng ba tên này. Bộ lọc owner là của riêng người dùng, không vào đường dẫn. Nguồn: critique 25/12/2026.
+- **Bộ lọc đã lưu**: nút cạnh tiêu đề trang lưu nguyên đường dẫn đang lọc (tối đa 8), hiện ở đầu menu con và trong Ctrl K; vì vậy bộ lọc của trang mới phải nằm trong URL.
+- **Bảng sắp xếp được** (`data-ui-sort`) có dấu ↕ khi chưa bấm. Ô chọn ghi ngay (`data-commit`) chỉ gửi khi Enter hoặc rời ô nếu dùng bàn phím. Lỗi khi ghi dùng `uiFail(tên việc, lỗi, thử lại)`.
 - Phạm vi (vCenter / cluster / host) trên điện thoại (< 640 px) gom sau nút “Phạm vi: …” (`aria-expanded`). Nguồn: §7 “không
   quá 3 select hiện cùng lúc”; vòng 2 PR8.
-- **Khối kết luận**: vạch trạng thái 4 px + trạng thái + một câu (Inter 28 px trên web và PDF,
+- **Khối kết luận**: vạch trạng thái 4 px + trạng thái + một câu (Inter 20 px / 1,35, ≤ 72ch trên web để danh sách bắt đầu sớm, critique 25/12/2026; 28 px trên PDF,
   `text-wrap:balance`) + câu dẫn. Nguồn: quyết định 16/11/2026 (khối kết luận của hướng B).
   - **Hai cột từ 1360 px** (critique 25/11/2026: khối dừng ở 44ch, bỏ trống tới 940 px bên phải): trái = trạng thái + câu;
     phải (vạch mảnh ngăn) = ý bằng chứng + **việc cần làm tiếp** (nút "Xử lý N việc mở", cùng số với badge menu). Hẹp hơn:

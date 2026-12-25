@@ -199,15 +199,17 @@ function srVerdictHtml() {
   const [top, ...rest] = r.decisions;
   const due = r.totals.count > 0 && top && top.cls !== 'warn';      // the decisions cover every year: an empty year does not lead with them
   const late = srState.late && srState.late.count ? srState.late : null;
-  const points = [...(due ? [`${top.decision} · ${top.timeframe}`, ...rest.map(say)] : r.decisions.map(say)),
-    `Đã ghi nhận — ${r.headline}`, `${uiNumber(r.totals.count)} dòng · sau VAT ${srShort(r.totals.total)} (trước VAT ${srShort(r.totals.net)}).`];
-  const plan = '<a class="inline-link" href="#/budget/plan">Xem kế hoạch năm sau</a>';
+  // The budget totals lead the points: a manager must see them without scrolling past the due list.
+  const c = r.compare;
+  const points = [`FY ${c.current.fiscalYear}: ${srShort(c.current.total)} · FY ${c.next.fiscalYear} đã ghi nhận: ${srShort(c.next.total)}`,
+    ...(due ? [late ? `${head(top)}: ${top.decision}` : `${top.decision} · ${top.timeframe}`, ...rest.map(say)] : r.decisions.map(say))];
+  const plan = '<a class="inline-link" href="#/budget/plan">Kế hoạch năm sau</a>';
   if (late) return spLinkVerdict('crit', r.scopeLabel,
-    `${esc(uiNumber(late.count))} đợt thanh toán quá hạn, ${esc(spMoney(late.amount))}, ở ${late.codes.slice(0, 3).map(c => spRecLink('contracts', c)).join(', ')}${late.codes.length > 3 ? '…' : ''}.`,
-    due ? [`Cần quyết định: ${head(top)}.`, ...points] : points, 'Kết luận chi phí', `<a class="inline-link" href="#/contracts/payments">Mở đợt thanh toán quá hạn</a> · ${plan}`);
-  return uiVerdict(status.cls, r.scopeLabel,
-    due ? `Cần quyết định: ${head(top)}.` : `${r.totals.count ? 'Không có khoản nào quá hạn hay sắp hết hạn.' : 'Chưa ghi nhận khoản nào trong phạm vi này.'} Đã ghi nhận ${srShort(r.totals.total)} sau VAT.`,
-    points, 'Kết luận chi phí', plan);
+    `${esc(uiNumber(late.count))} đợt thanh toán quá hạn, ${esc(spMoney(late.amount))}, ở ${late.codes.slice(0, 3).map(x => spRecLink('contracts', x)).join(', ')}${late.codes.length > 3 ? '…' : ''}.`,
+    points, 'Kết luận chi phí', `<a class="inline-link" href="#/contracts/payments">Đợt quá hạn</a> · ${plan}`, 'Quá hạn');
+  return spLinkVerdict(status.cls, r.scopeLabel,
+    esc(due ? `Cần quyết định: ${head(top)}.` : `${r.totals.count ? 'Không có khoản nào quá hạn hay sắp hết hạn.' : 'Chưa ghi nhận khoản nào trong phạm vi này.'} Đã ghi nhận ${srShort(r.totals.total)} sau VAT.`),
+    points, 'Kết luận chi phí', plan, { crit: 'Quá hạn', bad: 'Sắp hết hạn', warn: 'Sắp hết hạn', ok: 'Còn hạn' }[status.cls]);
 }
 
 function srIsFirstTime() {
@@ -349,8 +351,7 @@ function srBodyHtml() {
   const empty = (n) => uiEmptyRow(n, 'Không có dòng nào theo bộ lọc.');
   const expiring = r.expiringByQuarter.reduce((n, g) => n + g.count, 0);
   return `
-    ${quarters ? `<section class="panel sr-due"><div class="panel-title" role="heading" aria-level="2">Khoản quá hạn và sắp hết hạn (${uiNumber(expiring)})</div>
-      ${uiPhone() ? '' : '<p class="panel-sub">Khoản dự kiến / đang hiệu lực, hết hạn từ 90 ngày trước đến 12 tháng tới (hoặc theo khoảng ngày đã lọc). Bấm một dòng để mở khoản.</p>'}
+    ${quarters ? `<section class="panel sr-due"><div class="panel-title" role="heading" aria-level="2">Khoản quá hạn và sắp hết hạn (${uiNumber(expiring)}) ${uiInfo('Khoản dự kiến / đang hiệu lực, hết hạn từ 90 ngày trước đến 12 tháng tới (hoặc theo khoảng ngày đã lọc). Bấm một dòng để mở khoản.', 'Khoản nào có trong danh sách')}</div>
       <div class="table-scroll table-scroll-flat"><table class="data-table table-stack"><thead><tr><th>Mã</th><th>Dịch vụ</th><th>Hết hạn</th><th>Còn</th><th class="num">Sau VAT</th></tr></thead><tbody>${quarters}</tbody></table></div></section>` : ''}
     ${uiKpiStrip([
       { label: `FY ${c.current.fiscalYear}`, valueHtml: srShort(c.current.total), sub: `Opex ${srShort(c.current.opex)} · Capex ${srShort(c.current.capex)}` },
@@ -373,7 +374,7 @@ function srBodyHtml() {
       <section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhà cung cấp lớn nhất</div>
         ${r.top3SharePct !== undefined && r.topVendors.length ? `<p class="panel-sub">3 nhà cung cấp lớn nhất chiếm ${uiNumber(r.top3SharePct, 1)}\u00a0% tổng.</p>` : ''}
         <div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-inline"><thead><tr><th>Nhà cung cấp</th><th class="num">Tổng</th><th>Tỷ trọng</th></tr></thead><tbody>${vendors || vendorMore ? vendors + vendorMore : empty(3)}</tbody></table></div></section>
-    </div>`, false, 'years')}
+    </div>`, true, 'years')}
     ${srCashHtml(r.execution && r.execution.cashflow, x && x.noContract)}
     ${spFold('Theo loại chi phí', r.byCategory.length, `<div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-inline"><thead><tr><th>Loại</th><th class="num">Dòng</th>${cxHead}<th class="num">Tổng</th><th>Tỷ trọng</th></tr></thead><tbody>${cats || empty(4 + 2 * hasCapex)}</tbody></table></div>`, false, 'cats')}
     ${srExpiryHtml(r.expiryMatrix)}
@@ -411,7 +412,7 @@ async function spendExport(kind, btn) {
       { body: kind === 'pdf' && typeof reportAiOn === 'function' && reportAiOn() ? { ...filters, ai: true } : filters },
       `ke-hoach-ngan-sach.${kind}`);
   } catch (err) {
-    if ($('#srMsg')) srMsg(err.message); else uiAlert(err.message);
+    if ($('#srMsg')) srMsg(err.message); else uiFail('Chưa xuất được báo cáo ngân sách', err, () => spendExport(kind, btn));
   } finally { if (btn) btn.disabled = false; }
 }
 // [data-spend-export] clicks are delegated in routes.js (the Reports page works before this file loads).
@@ -450,7 +451,7 @@ function srBind() {
       spHandleRef(e);
     } else {
       const row = t('[data-sp-goto-row]');
-      if (row) spOpenDetail(row.dataset.spGotoRow);
+      if (row) location.hash = `#/budget/opex?code=${encodeURIComponent(row.dataset.spGotoRow)}`;
     }
   });
   mount.addEventListener('change', async (e) => {
@@ -471,6 +472,6 @@ function srBind() {
   });
   mount.addEventListener('keydown', (e) => {
     const row = e.target.closest('[data-sp-goto-row]');
-    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); spOpenDetail(row.dataset.spGotoRow); }
+    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); location.hash = `#/budget/opex?code=${encodeURIComponent(row.dataset.spGotoRow)}`; }
   });
 }

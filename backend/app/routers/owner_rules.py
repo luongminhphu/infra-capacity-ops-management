@@ -8,6 +8,7 @@ POST /api/systems/rules/run                — apply the saved rules now
 GET  /api/systems/proposals?status=open    — attribute values naming no known system / owner
 POST /api/systems/proposals/{id}/accept    — create the system (body = system fields), re-run the rules
 POST /api/systems/proposals/{id}/dismiss
+POST /api/systems/proposals/{id}/reopen
 Registered before routers/owners.py: these paths must not be read as /api/systems/{id}."""
 import datetime as dt
 import json
@@ -127,5 +128,18 @@ def dismiss_proposal(pid: int, request: Request, user: User = Depends(require_ow
     p = _open(db, pid)
     p.status, p.decided_by, p.decided_at = "dismissed", user.username, dt.datetime.utcnow()
     service.audit(db, user, "owners.proposal.dismiss", client_ip(request), key=p.key)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/proposals/{pid}/reopen", summary="Mở lại đề xuất gán owner đã bỏ qua")
+def reopen_proposal(pid: int, request: Request, user: User = Depends(require_owner_admin), db: Session = Depends(get_db)):
+    p = db.get(OwnerProposal, pid)
+    if p is None:
+        raise HTTPException(404, "Không có đề xuất này.")
+    if p.status != "dismissed":
+        raise HTTPException(409, "Đề xuất này không ở trạng thái đã bỏ qua.")
+    p.status, p.decided_by, p.decided_at = "open", None, None
+    service.audit(db, user, "owners.proposal.reopen", client_ip(request), key=p.key)
     db.commit()
     return {"ok": True}

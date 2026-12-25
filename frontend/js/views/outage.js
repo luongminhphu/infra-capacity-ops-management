@@ -51,7 +51,7 @@ async function renderOutageView() {
         <span class="src-spacer"></span>
         <button class="btn btn-secondary btn-sm" type="button" data-out-dl="pdf" disabled><i data-lucide="file-text"></i>Xuất PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-out-dl="xlsx" disabled><i data-lucide="sheet"></i>Xuất Excel</button></div>
-      <details class="out-assume" id="outAssume"><summary><i data-lucide="sliders-horizontal"></i>Giả định</summary>
+      <details class="out-assume" id="outAssume"><summary><i data-lucide="sliders-horizontal"></i>Giả định <span class="muted-sub" id="outSum">${esc(outAssumeText(p.opts))}</span></summary>
         <div class="form-grid-aligned out-grid">${OUT_NUMS.map(([k, label, min, max, step]) => `<label class="field"><span>${esc(label)}</span>
           <input type="number" min="${min}" max="${max}" step="${step}" data-out-opt="${k}" value="${esc(p.opts[k] || '')}" placeholder="${k === 'restoreMBps' ? 'tự suy' : ''}"></label>`).join('')}
           <label class="field"><span>RTO mức 1–4 (giờ)</span><input data-out-opt="rto" maxlength="40" pattern="[0-9.,\\s]*" value="${esc(p.opts.rto || '')}" placeholder="4,8,24,72"></label>
@@ -62,6 +62,10 @@ async function renderOutageView() {
   refreshIcons();
   if (p.targets.length) outRun(seq);
 }
+
+/* What the closed panel says: the assumptions changed from the defaults (or the ones the run used). */
+const outAssumeText = (opts, used) => used ? `HA ${uiNumber(used.haRestartMin, 1)} phút · khôi phục ${uiNumber(used.restoreMBps, 1)} MB/s · ${uiNumber(used.streams)} luồng · sửa ${uiNumber(used.repairHours, 1)} giờ`
+  : Object.keys(opts).length ? `${uiNumber(Object.keys(opts).length)} giá trị đã đổi` : 'giá trị mặc định';
 
 function outTargetSelect() {
   const known = new Set(outState.options.map(o => o.id));
@@ -92,6 +96,8 @@ async function outRun(seq = outState.seq) {
   const u = $('#outUsed');
   if (u) u.textContent = `Đang dùng: HA ${uiNumber(d.params.haRestartMin, 1)} phút · khôi phục ${uiNumber(d.params.restoreMBps, 1)} MB/s (${d.params.restoreMBpsSource}) · ${uiNumber(d.params.streams)} luồng · `
     + `sửa phần cứng ${uiNumber(d.params.repairHours, 1)} giờ · RTO ${d.params.rto} giờ.`;
+  $('#outSum').textContent = outAssumeText(opts, d.params);
+  OUT_NUMS.forEach(([k]) => { const el = $(`#outageMount [data-out-opt="${k}"]`); if (el && !uiBlank(d.params[k])) el.placeholder = uiNumber(d.params[k], 1); });      // the default shows in the empty box
   box.innerHTML = outResultHtml(d);
   outDrawChart(d);
   refreshIcons();
@@ -114,7 +120,8 @@ function outHeadline(d) {
   const back = d.vms.filter(v => v.state !== 'lost');      // lost VMs never come back: no "toàn bộ"
   const main = !(outBackup() && k.lostVms) ? `Mất ${uiNumber(k.recoveryHours, 1)} giờ để chạy lại toàn bộ`
     : `${back.length ? `Sau ${uiNumber(Math.max(...back.map(v => v.downHours)), 1)} giờ chỉ chạy lại được ${uiNumber(back.length)} / ${uiNumber(d.vms.length)} VM` : 'Không VM nào chạy lại được'}; ${uiNumber(k.lostVms)} VM mất hẳn dữ liệu`;
-  return `${main}. ${uiNumber(over)} hệ thống vượt RTO${noOwner ? '; nhóm VM chưa có owner vượt RTO' : ''}.`;
+  const rto = over ? `${uiNumber(over)} hệ thống vượt RTO` : noOwner ? 'Nhóm VM chưa có owner vượt RTO' : '';      // a "0 vượt" reads as good news
+  return `${main}.${rto ? ` ${rto}${over && noOwner ? ', cả nhóm VM chưa có owner' : ''}.` : ''}`;
 }
 
 function outNotes(d) {
@@ -170,10 +177,10 @@ function outResultHtml(d) {
   const only = [['VM tắt, đĩa trên datastore hỏng', d.dataOnly], ['VM bật, chưa rõ datastore', d.unknownDatastore]].filter(([, a]) => a.length);
   return `${d.ownerScope ? uiNote(`Phạm vi: ${d.ownerScope}`) : ''}
     ${uiVerdict(lv, 'Kết luận', outHeadline(d), [], 'Kết luận mô phỏng')}
+    ${uiKpiStrip(cells)}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Giả định và lưu ý</div>
       <p class="panel-sub">Dữ liệu vCenter lúc ${esc(uiDateTime(d.dataAt, 'short'))}${d.dataOldestAt !== d.dataAt ? ` (cũ nhất ${esc(uiDateTime(d.dataOldestAt, 'short'))})` : ''}.
         VM bật có hệ thống / có backup: ${uiNumber(d.coverage.withSystem)} / ${uiNumber(d.coverage.withBackup)} trên ${uiNumber(d.coverage.poweredOnVms)}.</p>${outNotes(d)}</section>
-    ${uiKpiStrip(cells)}
     ${outFlow(d)}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">% VM đã chạy lại theo thời gian</div>
       <p class="panel-sub">Vạch đứt: RTO của hệ thống mức 1 và 2${st.wait_repair || st.lost ? '; thời gian chờ sửa hạ tầng' : ''}.</p>
@@ -181,7 +188,7 @@ function outResultHtml(d) {
       <details class="chart-table"><summary>Xem bảng</summary><div class="table-scroll table-scroll-flat"><table class="data-table"><caption class="sr-only">% VM đã chạy lại theo giờ</caption>
         <thead><tr><th>Giờ sau sự cố</th><th class="num">% VM đã chạy lại</th></tr></thead><tbody id="outChartRows"></tbody></table></div></details></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Theo hệ thống"><table class="data-table"><thead><tr><th>Hệ thống</th><th class="num">Mức QT</th><th class="num">VM</th>
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Theo hệ thống"><table class="data-table" data-ui-sort><thead><tr><th>Hệ thống</th><th class="num">Mức quan trọng</th><th class="num">VM</th>
         <th class="num">Chạy lại sau (giờ)</th>${outBackup() ? '<th class="num">Mất dữ liệu (giờ)</th>' : ''}<th>Kết luận</th><th>Lý do</th><th class="num">Diễn tập (RTO đo)</th></tr></thead>
         <tbody>${sysRows || uiEmptyRow(8, 'Không có hệ thống nào bị ảnh hưởng.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Kịch bản phục hồi</div>
@@ -201,7 +208,7 @@ function outVmsHtml(d) {
   return `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">VM bị ảnh hưởng (${uiNumber(rows.length)})</div></div>
     <div class="panel-toolbar"><label class="field"><span>Trạng thái</span><select data-out-state><option value="">Tất cả</option>${states.map(([k, t]) =>
       `<option value="${k}"${outState.state === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div></div>
-    <div class="table-scroll" role="region" tabindex="0" aria-label="VM bị ảnh hưởng"><table class="data-table"><thead><tr><th>VM</th><th>IP</th><th>Hệ thống</th><th>Trạng thái</th>
+    <div class="table-scroll" role="region" tabindex="0" aria-label="VM bị ảnh hưởng"><table class="data-table" data-ui-sort><thead><tr><th>VM</th><th>IP</th><th>Hệ thống</th><th>Trạng thái</th>
       <th>Lý do</th><th>Đích</th><th class="num">Chạy lại sau (giờ)</th>${outBackup() ? '<th class="num">Mất dữ liệu (giờ)</th>' : ''}</tr></thead><tbody>${shown.map(v => `<tr>
       <td>${uiEntityLink('vm', v.vm, v.vcenterKey || '')}</td><td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.system || '—')}</td><td>${uiTag(OUT_STATE_TEXT[v.state] || v.state)}</td>
       <td>${esc(v.reason || '—')}</td><td>${esc(v.target ? `${v.target.cluster} · ${v.target.dsName}` : '—')}</td><td class="num">${outHours(v.doneMin)}</td>
@@ -246,7 +253,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   const dl = e.target.closest('[data-out-dl]');
-  if (dl) ({ pdf: api.outage.reportPdf, xlsx: api.outage.reportXlsx })[dl.dataset.outDl].download({ query: outQuery(outState.targets, outState.opts) }, `ICO_Mo_phong_su_co.${dl.dataset.outDl}`).catch(err => uiAlert(err.message));
+  if (dl) ({ pdf: api.outage.reportPdf, xlsx: api.outage.reportXlsx })[dl.dataset.outDl].download({ query: outQuery(outState.targets, outState.opts) }, `ICO_Mo_phong_su_co.${dl.dataset.outDl}`).catch(err => uiFail('Chưa tải được báo cáo mô phỏng', err, () => dl.click()));
 });
 document.addEventListener('change', (e) => {
   const run = e.target.closest && e.target.closest('#outTargets') && $('#outageMount [data-out-run]');

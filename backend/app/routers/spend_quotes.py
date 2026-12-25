@@ -391,11 +391,15 @@ def list_requests(response: Response, offset: int = Query(default=0, ge=0), limi
     rows = paginate(db.query(QuoteRequest).order_by(QuoteRequest.id.desc()), response, offset, limit)
     counts = {rid: (n, int(v or 0)) for rid, n, v in db.query(
         Quotation.request_id, func.count(Quotation.id), func.sum(case((Quotation.state == "verified", 1), else_=0))).group_by(Quotation.request_id)}
+    # empty placeholders (no file, no typed line) are not "received"
+    empty = dict(db.query(Quotation.request_id, func.count(Quotation.id)).filter(
+        Quotation.file_id.is_(None), ~db.query(QuotationLine.id).filter(QuotationLine.quotation_id == Quotation.id).exists()).group_by(Quotation.request_id))
     sel_ids = [r.selected_quotation_id for r in rows if r.selected_quotation_id]
     sel = {q.id: q for q in db.query(Quotation).filter(Quotation.id.in_(sel_ids))} if sel_ids else {}
     vendors = {v.id: v for v in db.query(SpendVendor).filter(SpendVendor.id.in_([q.vendor_id for q in sel.values()] or [0]))}
     return [{"code": r.code, "title": r.title, "workstream": r.workstream, "workstreamLabel": qm.WORKSTREAM_LABELS[r.workstream],
-             "status": r.status, "statusLabel": STATUS_LABELS[r.status], "quotations": counts.get(r.id, (0, 0))[0], "verified": counts.get(r.id, (0, 0))[1], "minQuotes": r.min_quotes,
+             "status": r.status, "statusLabel": STATUS_LABELS[r.status], "quotations": counts.get(r.id, (0, 0))[0], "received": counts.get(r.id, (0, 0))[0] - empty.get(r.id, 0),
+             "verified": counts.get(r.id, (0, 0))[1], "minQuotes": r.min_quotes,
              "selectedVendor": service.vendor_label(vendors.get(sel[r.selected_quotation_id].vendor_id)) if r.selected_quotation_id in sel else None,
              "selectedTotal": prices.quote_total_vnd(sel[r.selected_quotation_id]) if r.selected_quotation_id in sel else None,
              "updatedAt": to_iso_utc(r.updated_at or r.created_at)} for r in rows]

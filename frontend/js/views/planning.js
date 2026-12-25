@@ -28,7 +28,8 @@ async function runPlanningPreview(btn) {
   uiStale(out, false, '', [$('#btnExportPdfPlan'), $('#btnExportPdfPlanQuick')]);
   out.innerHTML = uiNote('Đang tính…');
   try {
-    const d = await api.reports.planningResult({query: qs});
+    // the budget figure (requests + organic growth), shown next to this trend figure; optional: a failure just leaves it out
+    const [d, budget] = await Promise.all([api.reports.planningResult({query: qs}), api.itsm.annualView({query: {}}).then(a => ({ year: a.planYear, nodes: a.forecast.totals.nodes, partial: a.forecast.organicMeasured === false }), () => null)]);
     const recs = (d.recommendations && d.recommendations.recommendations) || [];
     const urgent = recs.filter(r => r.timeframe === 'Ngay'), later = recs.filter(r => r.timeframe !== 'Ngay');
     const recList = (list) => `<ul class="home-list">${list.map(r => `<li class="home-item"><div class="home-item-main">${uiTag(r.timeframe || '—')}
@@ -39,16 +40,18 @@ async function runPlanningPreview(btn) {
     const method = `Giả định tăng ${uiNumber(base.growthPct, 1)}\u00a0%/quý (kịch bản cơ sở) trong ${uiNumber(d.params.horizonMonths)} tháng, không dựa trên yêu cầu thật. Dự báo từ yêu cầu thật của năm sau (tăng tự nhiên đo được + nhu cầu đã biết − thu hồi) ở ${navLink('itsm-plan', 'inline-link', 'Nhu cầu hạ tầng → Nhu cầu năm sau')}; hai số khác phương pháp nên không bằng nhau; số dùng cho ngân sách là ở trang đó. Quy hoạch chấm từng cluster và chừa sẵn N+1 nên chặt hơn mức hiện tại ở trang Capacity / Điều hành (toàn tổ chức so với ngưỡng overcommit).`;
     out.innerHTML = `
       ${planVerdict(d, base)}
+      ${budget ? `<div class="kpi-strip plan-two"><div class="kpi-cell"><div class="kpi-l">Xu hướng giả định (trang này)</div><div class="kpi-v">${uiNumber((d.totals[d.baseIndex] || d.totals[0] || {}).finalNodes || 0)} node</div><div class="kpi-s">không dùng để xin ngân sách</div></div>
+        <div class="kpi-cell"><div class="kpi-l">Số dùng cho ngân sách năm ${esc(budget.year)}</div><div class="kpi-v">${uiNumber(budget.nodes)} host</div><div class="kpi-s">toàn tổ chức${budget.partial ? ', chưa gồm tăng tự nhiên (chưa đủ dữ liệu)' : ''} · ${navLink('itsm-plan', 'inline-link', 'Mở Nhu cầu năm sau')}</div></div></div>` : ''}
       <p class="panel-sub">${method}</p>
-      ${urgent.length ? `<div class="sp-h">Cần làm ngay</div>${recList(urgent)}` : ''}
+      ${urgent.length ? `<div class="sp-h">Cần làm ngay nếu kịch bản xảy ra</div>${recList(urgent)}` : ''}
       ${later.length ? `<details class="rpt-opts"><summary>${urgent.length ? 'Việc về sau' : 'Việc cần làm'} (${uiNumber(later.length)})</summary>${recList(later)}</details>` : ''}
       <div class="sp-h">Theo kịch bản tăng trưởng</div>
-      <div class="table-scroll"><table class="data-table"><thead><tr><th>Kịch bản</th><th class="num">Node cần thêm</th><th class="num">+ cores</th><th class="num">+ RAM (GB)</th><th>Cần từ</th><th>Đặt hàng</th></tr></thead><tbody>
+      <div class="table-scroll"><table class="data-table" data-ui-sort><thead><tr><th>Kịch bản</th><th class="num">Node cần thêm</th><th class="num">+ cores</th><th class="num">+ RAM (GB)</th><th>Cần từ</th><th>Đặt hàng</th></tr></thead><tbody>
       ${d.totals.map((t, i) => `<tr><td>${esc(sc[i].label || `${sc[i].growthPct}\u00a0%/quý`)}${i === d.baseIndex && !/cơ sở/i.test(sc[i].label || '') ? ' ' + uiTag('cơ sở') : ''}</td>
         <td class="num">${uiNumber(t.finalNodes)}</td><td class="num">${uiNumber(t.addCores)}</td><td class="num">${uiNumber(t.addRamGB)}</td>
         <td>${esc(t.firstNeedLabel || '—')}</td><td>${esc(planOrderCell(t.orderByLabel))}</td></tr>`).join('')}</tbody></table></div>
       <div class="sp-h">Theo cluster (kịch bản cơ sở)</div>
-      <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">CPU</th><th class="num">RAM</th><th class="num">Node cần thêm</th><th>Cấu hình node</th><th>Cần từ</th><th>Đặt hàng</th><th><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
+      <div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">CPU</th><th class="num">RAM</th><th class="num">Node cần thêm</th><th>Cấu hình node</th><th>Cần từ</th><th>Đặt hàng</th><th data-nosort><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
       ${d.clusters.map((c, i) => `<tr><td><b>${esc(c.label)}</b></td><td class="num" data-label="Host">${uiNumber(c.hosts)}</td>
         <td class="num" data-label="CPU">${c.cpuPct === null ? '—' : uiNumber(c.cpuPct)}\u00a0%</td><td class="num" data-label="RAM">${c.ramPct === null ? '—' : uiNumber(c.ramPct)}\u00a0%</td>
         <td class="num" data-label="Node cần thêm">${uiNumber(c.nodes)}</td><td data-label="Cấu hình node">${uiNumber(c.nodeSpec.cores)} cores / ${uiNumber(c.nodeSpec.ramGB)} GB</td>
@@ -87,7 +90,7 @@ function planVerdict(d, base) {
 async function planOpenCapex(c) {
   if (!c) return;
   let meta;
-  try { await uiRequire('spend'); meta = await spLoadMeta(); meta = spState.meta; } catch (err) { uiAlert(err.message); return; }
+  try { await uiRequire('spend'); meta = await spLoadMeta(); meta = spState.meta; } catch (err) { uiFail('Chưa mở được form Capex nháp', err, () => planOpenCapex(c)); return; }
   const year = Number((/(\d{4})/.exec(c.orderByLabel || '') || [])[1]) || meta.currentFiscalYear;
   const cats = meta.categories.filter(x => x.active);
   const body = `<form id="pcForm" class="sp-form" novalidate><div class="src-grid">

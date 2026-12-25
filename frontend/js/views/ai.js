@@ -26,6 +26,7 @@ async function renderAiSettings(force) {
   aiSettingsAt = Date.now();
   if (!(currentUser && currentUser.isAdmin)) { panel.classList.add('hidden'); return; }
   panel.classList.remove('hidden');
+  if (!mount.childElementCount) mount.innerHTML = uiLoading();
   let d;
   try { d = await api.ai.getAi(); } catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   const u = d.usage;
@@ -57,7 +58,7 @@ async function renderAiSettings(force) {
         <label class="switch"><input type="checkbox" role="switch" id="aiMask" ${d.maskNames ? 'checked' : ''} aria-labelledby="aiMaskL"><span class="slider"></span></label></div>
       ${d.secretsKeyConfigured ? '' : '<p class="criteria-status">Chưa đặt SECRETS_KEY: API key đang mã hoá bằng khoá suy ra từ JWT_SECRET.</p>'}
       <div class="sp-h">Tác vụ AI</div>
-      ${off ? uiNote('Chọn nhà cung cấp để bật tác vụ AI.') : ''}
+      ${off ? uiNote('Chọn nhà cung cấp để bật tác vụ AI.') : !d.enabled ? uiNote('AI đang tắt nên chưa tác vụ nào chạy; công tắc giữ lựa chọn của bạn.', 'warn') : ''}
       <details class="ai-tasks"${off ? '' : ' open'}><summary>${off ? `AI đang tắt — ${d.tasks.length} tác vụ` : `${d.tasks.length} tác vụ`}</summary>
       ${d.tasks.map(t => `<div class="feature-row"><div><div class="feature-name" id="aiTask-${esc(t.key)}">${esc(t.label)}</div><div class="feature-desc">${esc(t.desc)}</div></div>
         <label class="switch"><input type="checkbox" role="switch" data-ai-task="${esc(t.key)}" ${t.on ? 'checked' : ''}${off ? ' disabled' : ''} aria-labelledby="aiTask-${esc(t.key)}"><span class="slider"></span></label></div>`).join('')}</details>
@@ -93,7 +94,7 @@ async function renderAiSettings(force) {
   $('#aiTest2').onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true;
     try { const r = await api.ai.testAi(); msg(r.message, r.ok); } catch (err) { msg(err.message); }
-    finally { b.disabled = false; }
+    finally { b.disabled = false; uiRefocus(b); }
   };
 }
 

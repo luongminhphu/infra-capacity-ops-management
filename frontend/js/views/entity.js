@@ -150,7 +150,7 @@ function enTimeline(mount, d, ciId) {
     const open = t.open.filter(x => !same.includes(x)), worstLv = open.length ? uiWorst(...open.map(x => x.level)) : '';
     if (same.length) {
       enAreaUpdate(mount, { ...zbx, lv: uiWorst(zbx.lv, ...same.map(x => x.level)), text: `${zbx.text} · Zabbix và sự kiện đang mở cùng báo`,
-        action: navItemVisible('incidents') ? enNavBtn('incidents', 'Trang Sự cố') : '' });
+        action: navItemVisible('incidents') ? enNavBtn('incidents', 'Mở Sự cố') : '' });
     }
     const top = homeCleanTitle((open.find(x => x.level === worstLv) || {}).title)      // the card title already says whose event it is
       .replace(new RegExp(`^((VM|Host|Cluster|Datastore|Máy chủ) )?${String(d.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: `, 'i'), '');
@@ -160,7 +160,7 @@ function enTimeline(mount, d, ciId) {
       <section class="panel"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">Thay đổi gần đây</div>
         <div class="panel-toolbar"><a class="btn btn-secondary btn-sm" href="${esc(homeLink('changes', `q=${encodeURIComponent(d.name)}&days=90`))}">Nhật ký thay đổi</a></div></div>${chgListHtml(c.items)}</section>`;
     enAreaUpdate(mount, { key: 'events', lv: worstLv || (same.length ? '' : 'ok'), tag: 'đã tính', open: open.length, body: panels,
-      action: open.length && navItemVisible('incidents') ? enNavBtn('incidents', 'Trang Sự cố') : '',
+      action: open.length && navItemVisible('incidents') ? enNavBtn('incidents', 'Mở Sự cố') : '',
       text: (open.length ? esc(`${fmtInt(open.length)} sự kiện đang mở, nặng nhất: ${top}`)
         : same.length ? 'Sự kiện đang mở duy nhất đã tính ở Giám sát Zabbix' : 'Không có sự kiện đang mở')
         + (d.type === 'cluster' ? ' <span class="muted-sub">Chỉ sự kiện của riêng cluster, không gồm host và datastore.</span>' : '') });
@@ -179,7 +179,7 @@ async function enScore(mount, d) {
   if (gone()) return;
   const worst = x && x.components.flatMap(c => c.issues).filter(i => i.page)
     .sort((a, b) => (a.page === 'infra-snap') - (b.page === 'infra-snap') || uiLevelCmp(a.level, b.level))[0];      // same rule as Điều hành: a lone snapshot never leads
-  enAreaUpdate(mount, x ? { key: 'score', lv: x.level, action: worst && navItemVisible(worst.page) ? enNavBtn(worst.page, `Mở ${NAV_ITEMS[worst.page].label}`) : '', text: esc(`${uiNumber(x.score, 1)}/100 · ${hsTop(x)}`), body: `<section class="panel">${hsBreakdownHtml(x)}</section>` }
+  enAreaUpdate(mount, x ? { key: 'score', lv: x.level, action: worst && navItemVisible(worst.page) ? enNavBtn(worst.page, `Mở ${NAV_ITEMS[worst.page].label}`) : '', text: esc(`${uiNumber(x.score, 1)}/100 (không tính mất 1 host) · ${hsTop(x)}`), body: `<section class="panel">${hsBreakdownHtml(x)}</section>` }
     : { key: 'score', tag: 'chưa có dữ liệu', text: 'Cluster này chưa có điểm sức khoẻ' });
   refreshIcons();
 }
@@ -232,7 +232,7 @@ function enContentionArea(ct, off, offText, plan) {
     text: ct ? (lv && lv !== 'ok' && (ct.reasons || []).length ? esc([ct.reasons.join('; '), ctnCauses(ct)].filter(Boolean).join('. Nguyên nhân: ')) : esc([text, ctnCauses(ct), ct.cut && ct.cut.text].filter(Boolean).join(' · ')))
       + uiInfo('CPU ready: thời gian vCPU chờ được cấp CPU thật. Co-stop: chờ giữa các vCPU của cùng máy. Balloon và swap: host lấy lại RAM của VM.', 'Số đo nghẽn')
       : esc([off ? offText : 'Chưa có số đo', plan && plan.steps.length ? plan.steps[0].text : ''].filter(Boolean).join(' · ')),
-    action: enNavBtn('cap-contention', 'Hiệu suất VM'), body: enContentionHtml(ct, plan) };
+    action: enNavBtn('cap-contention', 'Mở Hiệu suất VM'), body: enContentionHtml(ct, plan) };
 }
 
 /* "Cấu hình" of a VM / host: compliance findings (VM only; a host shows them under Capacity) and the baseline rules. */
@@ -242,7 +242,7 @@ function enConfigArea(d, findings) {
   return { key: 'config', lv: enWorstLv([...findings.map(enFindingLv), ...open.map(f => f.level)]) || 'ok',
     text: esc([sev ? `${fmtInt(sev)} phát hiện tuân thủ` : '', open.length ? `${fmtInt(open.length)} cấu hình chưa đạt` : '', info ? `${fmtInt(info)} phát hiện mức thông tin` : '',
       excepted ? `${fmtInt(excepted)} ngoại lệ được chấp nhận` : ''].filter(Boolean).join(' · ') || 'Không có phát hiện'),
-    action: cfg.length ? enNavBtn('infra-config', 'Lệch cấu hình') : findings.length ? enNavBtn('compliance', 'Phát hiện') : '' };
+    action: cfg.length ? enNavBtn('infra-config', 'Mở Lệch cấu hình') : findings.length ? enNavBtn('compliance', 'Xem phát hiện') : '' };
 }
 
 function enOmeArea(o) {
@@ -257,7 +257,7 @@ function enOmeArea(o) {
 /* VM table of a host / datastore card: one summary sentence, the table inside; IP next to the name (rule 9). */
 function enVmsArea(name, vms, head, row) {
   return { key: 'vms', name, tag: `${fmtInt(vms.length)} VM`, text: vms.length ? `${fmtInt(vms.length)} VM, ${fmtInt(vms.filter(v => v.powerOn).length)} đang bật` : 'Không có VM',
-    body: vms.length ? enPanel('', `<div class="table-scroll"><table class="data-table"><thead><tr>${head}</tr></thead><tbody>${vms.map(row).join('')}</tbody></table></div>`) : '' };
+    body: vms.length ? enPanel('', `<div class="table-scroll"><table class="data-table" data-ui-sort><thead><tr>${head}</tr></thead><tbody>${vms.map(row).join('')}</tbody></table></div>`) : '' };
 }
 
 /* Warranty / Opex rows; the caller adds the area only when the backend sent a list (Chi phí permission). */
@@ -275,7 +275,7 @@ function enHostAreas(d, p) {
   const out = [{ key: 'capacity', lv: enWorstLv([o && o.cls, ...fs.map(enFindingLv)]), tag: 'chưa có dữ liệu',
     text: esc([o ? `CPU ${fmtNum(c.cpuPct || 0, 0)}\u00a0%, RAM ${fmtNum(c.ramPct || 0, 0)}\u00a0% của ngưỡng` : 'Chưa có số đo',
       sev ? `${fmtInt(sev)} phát hiện theo ngưỡng` : ''].filter(Boolean).join(' · ')),
-    action: enNavBtn('dashboard', 'Capacity'), body: fs.length ? enPanel('Phát hiện tuân thủ', enFindings(fs)) : '' },
+    action: enNavBtn('dashboard', 'Mở Capacity'), body: fs.length ? enPanel('Phát hiện tuân thủ', enFindings(fs)) : '' },
     { ...enConfigArea(d, []), body: enConfigHtml(d.cfgFindings) }];
   if (d.ome) out.push(enOmeArea(d.ome));
   out.push(enContentionArea(d.contention, false, ''));
@@ -299,7 +299,7 @@ function enServerAreas(d) {
       <span class="muted-sub">${esc(h.vcenterKey)} · cluster ${esc(h.cluster || '—')}</span></li>`).join('')}</ul>`) : '' });
   const assets = d.dcAssets;
   out.push({ key: 'dcassets', tag: `${fmtInt(assets.length)} thiết bị`, text: assets.length ? esc(assets.map(a => a.deviceId || a.model || '—').join(', ')) : 'Không có trong danh sách Thiết bị Data Center',
-    action: assets.length ? enNavBtn('dc-assets', 'Thiết bị Data Center') : '',
+    action: assets.length ? enNavBtn('dc-assets', 'Mở Thiết bị Data Center') : '',
     body: assets.length ? enPanel('', `<div class="table-scroll"><table class="data-table"><thead><tr><th>Thiết bị</th><th>Model</th><th>Asset tag</th>
       <th>Vị trí</th><th>Đưa vào dùng</th></tr></thead><tbody>${assets.map(a => `<tr><td>${esc(a.deviceId || '—')}</td>
       <td>${esc([a.brand, a.model].filter(Boolean).join(' ') || '—')}</td><td>${esc(a.assetTag || '—')}</td><td>${esc(a.location || '—')}</td>
@@ -312,7 +312,7 @@ function enServerAreas(d) {
 function enDatastoreAreas(d, p) {
   const c = d.capacity, used = c.usedPct === null ? '' : `Đã dùng ${fmtNum(c.usedPct, 1)}\u00a0%`;
   return [{ key: 'capacity', lv: enLv(d.level), tag: 'chưa có dữ liệu', text: esc((d.levelReasons || []).join('; ') || used || 'Chưa có số đo'),
-    action: `<a class="btn btn-secondary btn-sm" href="${esc(homeLink('infra-ds', `q=${encodeURIComponent(d.name)}`))}">Datastore</a>` },
+    action: `<a class="btn btn-secondary btn-sm" href="${esc(homeLink('infra-ds', `q=${encodeURIComponent(d.name)}`))}">Mở Datastore</a>` },
     enVmsArea('VM trên datastore', d.vms, '<th>VM</th><th>IP</th><th>Bật / tắt</th>',
       v => `<tr><td>${uiEntityLink('vm', v.name, v.vcenterKey, false)}</td><td class="mono">${esc(v.ip || '—')}</td><td>${uiPower(v.powerOn)}</td></tr>`),
     enImpactArea(d, 'datastore', 'stored_on:in', enOutageTarget(p, d))];
@@ -329,7 +329,7 @@ function enClusterRow(d) {
 function enClusterCapacity(d) {
   const pc = (v) => (isFinite(v) ? enPct(v) : '—');
   const { row, n1 } = enClusterRow(d);
-  const action = enNavBtn('dashboard', 'Capacity');
+  const action = enNavBtn('dashboard', 'Mở Capacity');
   if (!row) return [{ key: 'capacity', tag: 'ngoài phạm vi', text: 'Cluster này không có trong phạm vi đang chọn (vCenter)', action }];
   const m = row.model, x = (v) => (isFinite(v) ? fmtX(v) : '—');
   const hot = buildHostRows().filter(h => h.cluster === d.name && h.vcenterKey === ((d.attrs || {}).vcenterKey || '') && h.overall.cls === 'crit');
@@ -405,9 +405,13 @@ function vmQuickHtml(d, hit) {
   const prot = !d ? load : rows.length ? enDl(rows) : '<span class="muted-sub">—</span>';
   const grp = (t, h) => `<div class="vq-grp"><div class="vq-h">${t}</div>${h}</div>`;
   // the card's own rules, without the events (they load on the card only): no overall level here
-  const areas = d ? enBlock(enVmAreas(d), true) : null, need = areas && areas.map(enAreaName), top = areas && areas[0];      // worst first
-  const todo = need ? `<p>${top ? `${uiLevelPill(top.lv)} ${esc(enAreaName(top))}: ${top.text}<span class="muted-sub">${fmtInt(need.length)} phần cần xử lý: ${esc(need.join(', '))} (chưa tính sự kiện)</span>`
-    : 'Chưa thấy phần nào cần xử lý <span class="muted-sub">(chưa tính sự kiện)</span>'}</p>` : '';
+  // open events (palPreview reads them) are a part like on the card, so both show the same level
+  const ev = d && d.openEvents, evLv = ev && ev.length ? uiWorst(...ev.map(x => x.level)) : '';
+  const all = d ? enVmAreas(d).map(a => (a.key === 'events' && ev ? { key: 'events', lv: evLv, text: esc(`${fmtInt(ev.length)} sự kiện đang mở`) } : a)) : null;
+  const areas = all && enBlock(all, true), need = areas && areas.map(enAreaName), top = areas && areas[0];      // worst first
+  const note = d && !ev && d.ci ? ' (chưa tính sự kiện)' : '';
+  const todo = need ? `<p>${top ? `${uiLevelPill(top.lv)} ${esc(enAreaName(top))}: ${top.text}<span class="muted-sub">${fmtInt(need.length)} phần cần xử lý: ${esc(need.join(', '))}${note}</span>`
+    : `Chưa thấy phần nào cần xử lý <span class="muted-sub">${note}</span>`}</p>` : '';
   return `<div class="vq">${todo}${grp('Định danh', enDl([['VM', `<strong>${esc(name)}</strong> ${on === undefined || on === null ? '' : uiPower(on)}`], ...r.ident,
     ['vCPU · RAM · Disk', `${num(c ? c.vcpu : hv.vcpu, 'vCPU')} · ${num(c ? c.ramGB : hv.ramGB, 'GB')} · ${num(c ? c.diskProvGB : hv.diskProvGB, 'GB')}`]]))}${
     grp('Trách nhiệm', d ? enDl(r.resp) : load)}${grp('Chạy ở đâu', enDl(r.where))}${grp('Bảo vệ', prot)}</div>`;
@@ -443,7 +447,7 @@ function enVmAreas(d) {
       : bad(lv) ? (cl.consecutiveFail > 0 ? `Lỗi ${fmtInt(cl.consecutiveFail)} lần liên tiếp, ` : `${enCap(why)}, `)
         + (cl.lastSuccessAt ? `thành công gần nhất ${spTimeSafe(cl.lastSuccessAt)}` : last)
         : [enCap(last), cl.rpoHours === null || cl.rpoHours === undefined ? '' : `RPO ${uiNumber(cl.rpoHours)} giờ`, (cl.policies || [])[0]].filter(Boolean).join(' · ');
-    const cover = `<a class="btn btn-secondary btn-sm" href="${esc(enCoverageHref(d.name, d.vcenterKey))}">Độ phủ backup VM</a>`;
+    const cover = `<a class="btn btn-secondary btn-sm" href="${esc(enCoverageHref(d.name, d.vcenterKey))}">Xem độ phủ backup</a>`;
     add('backup', { tag: 'chưa có dữ liệu', text: esc(text),
       action: cl ? `<button class="btn btn-secondary btn-sm" type="button" data-en-restore="${esc(cl.key)}" data-client="${esc(cl.client)}"><i data-lucide="history"></i>Điểm khôi phục &amp; giả định</button>` : cover,
       body: cl ? `<section class="panel">${enDl([['Client', `<a class="entity-link" href="#/backup/clients?client=${encodeURIComponent(cl.client)}" title="Mở client trong Client &amp; RPO">${esc(cl.client)}</a>${b.matchedBy ? ' ' + uiTag('ghép theo tên', EN_MATCH[b.matchedBy] || '') : ''}`], ['Đánh giá', uiPill(({ ok: 'ok', warn: 'warn', crit: 'crit' })[cl.status] || 'na', cl.statusLabel)],
@@ -462,7 +466,7 @@ function enVmAreas(d) {
       : bad(lvOf('agents')) ? list([['missing', 'Thiếu'], ['stale', 'Mất liên lạc']]).join(' · ')
         : [okN ? `${fmtInt(okN)} agent đạt` : '', ...other].filter(Boolean).join(' · ') || 'Không agent nào áp dụng';
     add('agents', { tag: a.cells && inState('unknown') ? 'chưa xác định' : 'không áp dụng', text: esc(text),
-      action: enNavA('ops-conform', `q=${encodeURIComponent(d.name)}`, 'Agent tiêu chuẩn'),
+      action: enNavA('ops-conform', `q=${encodeURIComponent(d.name)}`, 'Mở Agent tiêu chuẩn'),
       body: a.cells ? `<section class="panel"><p>${enAgentPairs(a)}</p></section>` : '' });
   }
 
@@ -470,7 +474,7 @@ function enVmAreas(d) {
   if (s) {
     add('sophos', { text: esc(bad(lvOf('sophos')) ? [`Sức khoẻ: ${EP_HEALTH[s.health] || s.health || 'Chưa rõ'}`, s.tamper === false ? 'chống gỡ agent tắt' : ''].filter(Boolean).join(' · ')
       : `Endpoint khoẻ, liên lạc ${uiDateTime(s.lastSeen, 'short')}`),
-    action: enNavA('infra-endpoint', `q=${encodeURIComponent(d.name)}`, 'Bảo vệ endpoint'), body: epVmHtml(s) });
+    action: enNavA('infra-endpoint', `q=${encodeURIComponent(d.name)}`, 'Mở Bảo vệ endpoint'), body: epVmHtml(s) });
   }
 
   out.push(enContentionArea(d.contention, !d.contention && !d.config.isPoweredOn, 'VM đang tắt', d.plan));
@@ -491,7 +495,7 @@ function enVmAreas(d) {
   if (reqs.size) {
     const newest = [...reqs.values()].sort((x, y) => String(y.createdAt || '').localeCompare(String(x.createdAt || '')))[0];
     add('itsm', { tag: `${fmtInt(reqs.size)} yêu cầu`, text: esc(`Mới nhất: #${newest.reqId}${newest.subject ? ` ${newest.subject}` : ''}`),
-      solo: !(d.provision || []).length, action: enNavBtn('itsm-requests', 'Nhu cầu hạ tầng'), body: enItsmHtml(d.itsm) + enProvisionHtml(d.provision) });
+      solo: !(d.provision || []).length, action: enNavBtn('itsm-requests', 'Mở Nhu cầu hạ tầng'), body: enItsmHtml(d.itsm) + enProvisionHtml(d.provision) });
   }
 
   out.push(enImpactArea(d, 'VM'));
@@ -558,7 +562,7 @@ function enInfoHtml(p, d) {
   if (p.type === 'vm') return enVmInfoHtml(d);
   if (p.type === 'host') {
     const hw = d.hardware, c = d.capacity;
-    return panel(`<a class="btn btn-secondary btn-sm" href="#/health/hosts?host=${esc(encodeURIComponent(d.name))}">Cảm biến host</a>${enNavBtn('lic-hardware', 'ESXi & phần cứng')}`,
+    return panel(`<a class="btn btn-secondary btn-sm" href="#/health/hosts?host=${esc(encodeURIComponent(d.name))}">Xem cảm biến host</a>${enNavBtn('lic-hardware', 'ESXi & phần cứng')}`,
       [['Cluster', uiEntityLink('cluster', d.cluster, d.vcenterKey)], ['VM đang chạy', esc(c.vmCount ?? 0)], ['CPU dùng (theo ngưỡng)', enPct(c.cpuPct)], ['RAM dùng (theo ngưỡng)', enPct(c.ramPct)],
         ['vCPU cấp', enVal(c.vcpuUsed)], ['RAM cấp (GB)', enVal(c.ramUsedGB)], ['Hãng / model', `${enVal(hw.vendor)} ${hw.model ? esc(hw.model) : ''}`], ['CPU', enVal(hw.cpuModel)],
         ['Socket × core', `${enVal(hw.cpuSockets)} × ${enVal(hw.cores)}`], ['RAM (GB)', enVal(hw.ramGB)], ['ESXi', `${enVal(hw.esxiVersion)} ${hw.esxiBuild ? `(build ${esc(hw.esxiBuild)})` : ''}`],
@@ -579,7 +583,7 @@ function enInfoHtml(p, d) {
   const attrs = Object.entries(d.attrs || {}).filter(([k, v]) => EN_ATTR[k] && v !== null && typeof v !== 'object')
     .map(([k, v]) => [EN_ATTR[k], k === 'endDate' ? esc(uiDate(v)) : enVal((k === 'platform' || k === 'vendor') && EN_PLATFORM[v] || v)]);
   const { row, n1 } = d.type === 'cluster' ? enClusterRow(d) : {};
-  if (row) attrs.unshift(['Số host', enVal(row.hosts)], ['Số VM', enVal(row.vms)], ['Mất 1 host (N+1)', n1 ? uiLevelPill(n1.level) : 'chưa đủ host']);
+  if (row) attrs.unshift(['Số host', enVal(row.hosts)], ['Số VM', `<a class="entity-link" href="${esc(homeLink('inventory', new URLSearchParams({ vcl: d.name, svc: (d.attrs || {}).vcenterKey || '' }).toString()))}" title="Mở danh sách VM của cluster">${enVal(row.vms)}</a>`],['Mất 1 host (N+1)', n1 ? uiLevelPill(n1.level) : 'chưa đủ host']);
   const keys = (d.keys || []).map(k => [EN_KEY[k.kind] || k.kind, `<span class="mono">${esc(k.value)}</span>`]);
   return panel('', [...attrs, ...keys, ['Thấy lần cuối', esc(spTimeSafe(d.lastSeen))]]);
 }
@@ -966,6 +970,8 @@ function palPages(q) {
 /* Words people type for a setting that its page name does not hold. */
 const PAL_PAGE_WORDS = {
   settings: 'ngưỡng overcommit hyperthreading vm idle tiêu chí storage',
+  planning: 'mua máy chủ thêm host đầu tư mở rộng', sizing: 'mua máy chủ cấu hình host', 'spend-capex': 'mua sắm máy chủ thiết bị đầu tư', 'dc-assets': 'máy chủ serial bảo hành',
+  'bk-diagnose': 'backup lỗi hỏng job', 'bk-dr': 'khôi phục diễn tập', maintenance: 'bảo trì', incidents: 'sự cố lỗi cảnh báo',
   'set-alerts': 'kênh cảnh báo giờ im lặng bất thường báo cáo tháng người nhận',
   'set-spend': 'smtp email discord teams slack telegram webhook kênh nhận kênh gửi nhắc hạn năm tài chính',
   'set-features': 'bật tắt ẩn module', 'set-retention': 'xoá dữ liệu cũ dung lượng csdl', 'set-users': 'passkey tài khoản quyền vai trò',
@@ -994,7 +1000,8 @@ const PAL_RECENT_PAGE = { opex: 'spend-opex', capex: 'spend-capex', contract: 's
 const RECENT_SPEND_MAX = 8;       // = routers/home.py RECENT_SPEND_MAX
 const recentSpendList = () => uiPrefList('recentSpend').slice(0, RECENT_SPEND_MAX);
 /* Empty box: pinned pages, then the last objects and spend records opened. */
-const palPinned = () => pinnedPages().map(id => ({ type: 'page', sec: 'Đã ghim', label: pageName(id), sub: '', page: id }));
+const palPinned = () => [...pinnedPages().map(id => ({ type: 'page', sec: 'Đã ghim', label: pageName(id), sub: '', page: id })),
+  ...savedViews().map(v => { const [path, query] = v.hash.slice(2).split('?'); return { type: 'page', sec: 'Bộ lọc đã lưu', label: v.name, sub: pageName(PATH_PAGE[path]), page: PATH_PAGE[path], query }; })];
 const palRecentEntities = () => uiPrefList('recentEntity').slice(0, 6).filter(x => x && x.name)
   .map(x => ({ type: x.kind, sec: 'Vừa mở', label: x.name, sub: x.sub, entity: { type: x.type, name: x.name, vcenterKey: x.vc, id: x.id } }));
 function palRecent() {
@@ -1077,6 +1084,8 @@ function palPreview() {
       // another VM with the same name (or vCenter) answered: keep the hit's own fields, never copy that VM's IP
       const ip0 = (hit.vm && hit.vm.ips || [])[0];
       if (d.vcenterKey !== hit.entity.vcenterKey || (ip0 && !(d.ips || []).includes(ip0))) { draw(null, 'Nhiều VM trùng tên — mở thẻ VM để xem đủ'); return; }
+      if (d.ci && d.ci.id) { try { d.openEvents = (await api.cmdb.ciTimeline(d.ci.id)).open; } catch (err) { /* stays marked "chưa tính sự kiện" */ } }
+      if (seq !== palPrev.seq) return;
       palPrev.cache.set(key, d);
       draw(d);
     } catch (err) { if (seq === palPrev.seq) draw(null, 'Không tải được chi tiết'); }
@@ -1118,7 +1127,11 @@ function palQuery(full = '') {
       if (seq !== palState.seq) return;
       if (full) { const all = r.items.filter(it => it.type === full), n = (r.more || {})[full]; palShow(all); if (n) $('#palList').insertAdjacentHTML('beforeend', `<li class="pal-empty" role="presentation">Hiện ${uiNumber(all.length)} kết quả đầu trong ${uiNumber(n)}. Gõ thêm để thu hẹp.</li>`); return; }
       const more = Object.entries(r.more || {}).map(([type, n]) => ({ type, full: type, label: `Xem tất cả ${uiNumber(n)} ${PAL_TYPE[type].toLowerCase() === 'vm' ? 'VM' : PAL_TYPE[type].toLowerCase()}`, sub: '' }));
-      palShow(r.items.slice(0, 40).concat(more, local).slice(0, 48));
+      const found = r.items.slice(0, 40).concat(more, local).slice(0, 48);
+      if (found.length) { palShow(found); return; }
+      // nothing matched: say so, and offer the actions of the empty box instead of a blank pane
+      palShow(palHereFirst(palActions('')).slice(0, 8));
+      $('#palList').insertAdjacentHTML('afterbegin', `<li class="pal-empty" role="presentation">${esc(PAL_NONE)} Có thể bạn cần một trong các thao tác dưới.</li>`);
     } catch (err) { if (seq === palState.seq) palShow(local, 'Không tải được kết quả.', true); }
   }, 250);
 }

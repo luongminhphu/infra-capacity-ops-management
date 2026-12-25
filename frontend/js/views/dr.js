@@ -32,8 +32,8 @@ function drHealth(h) {
   if (!bad.length) return `${uiLevelPill('ok')}<span class="muted-sub">${items.length} thành phần bình thường</span>`;
   return bad.map(([k, v]) => `<span class="dr-hl">${esc(DR_HEALTH[k] || k)} ${DR_HEALTH_LV[v] ? uiLevelPill(DR_HEALTH_LV[v]) : uiTag(v || 'không rõ')}</span>`).join('');
 }
-/* Backend reasons ("storage: vàng", "lần backup gần nhất lỗi") start with a capital and name components in Vietnamese. */
-const drReason = (r) => { const t = String(r).replace(/^([a-z]+): /, (m, k) => (DR_HEALTH[k] ? `${DR_HEALTH[k]}: ` : m)); return t.charAt(0).toUpperCase() + t.slice(1); };
+/* Backend reasons ("storage: vàng", "lần backup gần nhất lỗi") as sentences with Vietnamese component names. */
+const drReason = (r) => { const t = String(r).replace(/^([a-z]+): (đỏ|cam|vàng)$/, (m, k, c) => (DR_HEALTH[k] ? `thành phần ${DR_HEALTH[k]} của VCSA đang báo ${c}` : m)); return t.charAt(0).toUpperCase() + t.slice(1); };
 const drReasons = (list) => esc((list || []).map(drReason).join('; ') || '—');
 
 function drSystemRow(s, i) {
@@ -63,7 +63,8 @@ function drVerdict(d) {
 /* The systems the list shows: filtered, worst first (the wide screen opens it). */
 function drListed() {
   const q = drState.q.toLowerCase();
-  return drState.data.systems.filter(x => (!q || [x.code, x.name].some(v => v.toLowerCase().includes(q))) && (!drState.issues || x.level !== 'ok'))
+  const hit = (x) => [x.code, x.name, ...(x.vmRows || []).flatMap(v => [v.vm, v.ip])].some(v => String(v || '').toLowerCase().includes(q));
+  return drState.data.systems.filter(x => (!q || hit(x)) && (!drState.issues || x.level !== 'ok'))
     .sort((a, b) => uiLevelCmp(a.level, b.level) || a.criticality - b.criticality);
 }
 
@@ -85,33 +86,33 @@ function drRender(mount, deep, keep) {
       <td>${drHealth(v.health)}</td>
       <td>${v.lastJobAt ? `${uiDateTime(v.lastJobAt, 'short')}<span class="muted-sub">${esc({ SUCCEEDED: 'Thành công', FAILED: 'Lỗi', INPROGRESS: 'Đang chạy' }[v.lastJobStatus] || v.lastJobStatus || '')}</span>` : '—'}</td>
       <td class="wrap">${drReasons(v.reasons)}</td></tr>`).join('');
-  const drills = d.drills.map(x => `<tr><td>${uiDate(x.on)}</td><td><div>${uiSystemLink(x.systemId, x.system)}<span class="muted-sub">${esc(x.vm || '')}</span></div></td>
+  const drills = d.drills.map(x => `<tr><td data-v="${esc(x.on)}">${uiDate(x.on)}</td><td><div>${uiSystemLink(x.systemId, x.system)}<span class="muted-sub">${esc(x.vm || '')}</span></div></td>
       <td>${esc(x.performedBy)}</td><td class="num">${x.rtoMinutes === null ? '—' : uiNumber(x.rtoMinutes)}</td><td>${uiTag(x.resultLabel)}</td>
-      <td>${esc(x.evidence || '—')}</td><td class="stack-actions">${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-dr-del="${esc(x.id)}" aria-label="Xoá diễn tập ${esc(x.system)} ngày ${uiDate(x.on)}">Xoá</button>` : ''}</td></tr>`).join('');
+      <td>${esc(x.evidence || '—')}</td><td class="stack-actions">${admin ? `<button class="btn btn-ghost btn-sm" type="button" data-dr-edit="${esc(x.id)}" aria-label="Sửa diễn tập ${esc(x.system)} ngày ${uiDate(x.on)}">Sửa</button><button class="btn btn-ghost btn-sm" type="button" data-dr-del="${esc(x.id)}" aria-label="Xoá diễn tập ${esc(x.system)} ngày ${uiDate(x.on)}">Xoá</button>` : ''}</td></tr>`).join('');
   const due = d.systems.filter(x => x.drillDue && x.drillDaysLeft <= 60).sort((a, b) => a.drillDaysLeft - b.drillDaysLeft);
   // Same level as the "Theo hệ thống" table (the worst of drill, immutable copy and RPO); the drill date says why it is listed here.
   const dueRows = due.map(x => `<tr><td>${DR_LV(x.level)}</td>
       <td>${uiSystemLink(x.id, `${x.code} — ${x.name}`)}</td><td class="num">${esc(x.criticality)}</td><td>${x.lastDrill ? uiDate(x.lastDrill.on) : 'Chưa diễn tập'}</td>
-      <td>${!x.lastDrill ? 'Ngay' : uiDate(x.drillDue)}<span class="muted-sub">${!x.lastDrill ? '' : x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
+      <td data-v="${esc(x.lastDrill ? x.drillDue : '0')}">${!x.lastDrill ? 'Ngay' : uiDate(x.drillDue)}<span class="muted-sub">${!x.lastDrill ? '' : x.drillDaysLeft < 0 ? `quá ${uiNumber(-x.drillDaysLeft)} ngày` : `còn ${uiNumber(x.drillDaysLeft)} ngày`}</span></td></tr>`).join('');
   mount.innerHTML = `${uiListPage({ verdict: drVerdict(d), title: 'Theo hệ thống', sub: 'Bấm một dòng để xem từng VM: backup gần nhất và bản immutable.',
       actions: uiMoreMenu([{ attr: 'data-dr-dl="pdf"', label: 'PDF' }, { attr: 'data-dr-dl="xlsx"', label: 'Excel' }], 'Báo cáo Khôi phục & DR', { text: 'Xuất báo cáo', icon: 'download' }),
-      bar: uiListBar({ qAttr: 'data-dr-q', q: drState.q, placeholder: 'Mã hoặc tên hệ thống', issuesAttr: 'data-dr-issues', issues: drState.issues, extra: uiXlsxButton('data-dr-xlsx', systems.length) }),
+      bar: uiListBar({ qAttr: 'data-dr-q', q: drState.q, placeholder: 'Hệ thống, VM hoặc IP', issuesAttr:'data-dr-issues', issues: drState.issues, extra: uiXlsxButton('data-dr-xlsx', systems.length) }),
       split: systems.length ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sys" aria-label="Hệ thống"><div class="hm-list"><ul class="hm-rows" id="drList" role="listbox" tabindex="0" aria-label="Hệ thống">${systems.map(drSystemRow).join('')}</ul>
         <p class="hm-hint"><span>${uiNumber(systems.length)} hệ thống</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
         <div class="hm-detail" id="drDetail" aria-live="polite">${uiEmpty('Chọn một hệ thống ở danh sách bên trái.')}</div></section>`
-        : uiEmpty(d.systems.length ? 'Không có hệ thống khớp bộ lọc.' : 'Chưa có hệ thống — tạo ở Tài sản & Tuân thủ → Hệ thống & Owner.') })}
+        : d.systems.length ? uiNoMatch(d.systems.length, 'data-dr-clear', 'hệ thống') : uiEmpty('Chưa có hệ thống — tạo ở Tài sản & Tuân thủ → Hệ thống & Owner.') })}
     <details class="chart-table"><summary>Cách tính</summary><p class="muted-sub">RPO theo mức quan trọng (${[1, 2, 3, 4].map(k => `mức ${k}: ${uiNumber(d.rpo[k])} giờ`).join(', ')}; sửa ở Cài đặt → Ngưỡng backup).
         Bản khôi phục được lấy từ catalog NetBackup 8 ngày gần nhất (${uiNumber(s.catalogClients)} client); diễn tập mức 1–2 tối thiểu 12 tháng / lần.</p></details>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Sắp đến hạn diễn tập</div>
       <p class="panel-sub">Hệ thống mức 1–2 có hạn diễn tập trong 60 ngày tới hoặc đã quá hạn.</p>
-      <div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức quan trọng</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
+      <div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Tình trạng</th><th>Hệ thống</th><th class="num">Mức quan trọng</th><th>Diễn tập gần nhất</th><th>Hạn</th></tr></thead>
         <tbody>${bkCells(dueRows, ['', 'Hệ thống', 'Mức quan trọng', 'Diễn tập gần nhất', 'Hạn']) || uiEmptyRow(5, 'Không có hệ thống nào sắp đến hạn diễn tập.')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">VCSA — sức khoẻ và backup${uiInfo('VCSA (vCenter Server Appliance) là máy ảo chạy vCenter. Mất VCSA thì không quản trị được cluster, nên cần bản backup file-based mới.', 'VCSA')}</div>
-      <div class="table-scroll"><table class="data-table table-stack table-stack-prose"><thead><tr><th>Mức</th><th>vCenter</th><th>Sức khoẻ</th><th>Backup gần nhất</th><th>Lý do</th></tr></thead>
+      <div class="table-scroll"><table class="data-table table-stack table-stack-prose" data-ui-sort><thead><tr><th>Mức</th><th>vCenter</th><th>Sức khoẻ</th><th>Backup gần nhất</th><th>Lý do</th></tr></thead>
         <tbody>${bkCells(vcsa, ['', 'vCenter', 'Sức khoẻ', 'Backup gần nhất', 'Lý do']) || uiEmptyRow(5, 'Chưa đọc VCSA nào (mỗi 6 giờ một lần).')}</tbody></table></div></section>
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Sổ diễn tập khôi phục</div>
-      <div class="table-scroll" id="drLog"><table class="data-table table-stack"><thead><tr><th>Ngày</th><th>Hệ thống · VM</th><th>Người thực hiện</th><th class="num">RTO (phút)</th>
-        <th>Kết quả</th><th>Biên bản</th><th></th></tr></thead><tbody>${bkCells(drills, ['', 'Hệ thống · VM', 'Người thực hiện', 'RTO (phút)', 'Kết quả', 'Biên bản', '']) || uiEmptyRow(7, 'Chưa có lần diễn tập nào.')}</tbody></table></div>
+      <div class="table-scroll" id="drLog"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Ngày</th><th>Hệ thống · VM</th><th>Người thực hiện</th><th class="num">RTO (phút)</th>
+        <th>Kết quả</th><th>Biên bản</th><th data-nosort></th></tr></thead><tbody>${bkCells(drills, ['', 'Hệ thống · VM', 'Người thực hiện', 'RTO (phút)', 'Kết quả', 'Biên bản', '']) || uiEmptyRow(7, 'Chưa có lần diễn tập nào.')}</tbody></table></div>
 </section>`;
   refreshIcons();
   if ($('#drList')) {      // a re-render (search, drill saved) keeps the open detail; a wide screen opens the first row when nothing is picked
@@ -153,10 +154,14 @@ function drSystemHtml(d, id) {
 
 const drRefOf = (r) => (r && r.lastBackupAt ? `bản ${uiDate(r.lastBackupAt)} (${r.copies} copy)` : '');
 
-/* Drill form of system `s`, in a dialog; VM and backup default to the member VM with the newest backup. */
-function drDrillForm(mount, s) {
-  const best = (s.vmRows || []).filter(r => r.lastBackupAt).sort((a, b) => b.lastBackupAt.localeCompare(a.lastBackupAt))[0];
-  uiPanelDialog(`Ghi lần diễn tập — ${esc(s.code)}`, `<form id="drForm" novalidate>
+/* A drill of the log as the body of the add call (undo of an edit). */
+const drBody = (x) => ({ systemId: x.systemId, on: x.on, vm: x.vm || '', performedBy: x.performedBy, backupRef: x.backupRef || '', rtoMinutes: x.rtoMinutes ?? '', result: x.result, evidence: x.evidence || '', note: x.note || '' });
+
+/* Drill form of system `s`, in a dialog; VM and backup default to the member VM with the newest backup. `old` = correct that record. */
+function drDrillForm(mount, s, old) {
+  const best = old ? (s.vmRows || []).find(r => r.vm === old.vm) : (s.vmRows || []).filter(r => r.lastBackupAt).sort((a, b) => b.lastBackupAt.localeCompare(a.lastBackupAt))[0];
+  const title = old ? 'Sửa lần diễn tập' : 'Ghi lần diễn tập';
+  uiPanelDialog(`${title} — ${esc(s.code)}`, `<form id="drForm" novalidate>
     <p class="muted-sub">${esc(s.name)}</p>
     <div class="form-grid-aligned dr-form">
       <label class="field"><span>Ngày</span><input id="drOn" data-date required value="${uiTodayVn()}" max="${uiTodayVn()}"></label>
@@ -166,8 +171,13 @@ function drDrillForm(mount, s) {
       <label class="field"><span>RTO đo được (phút)</span><input id="drRto" type="number" inputmode="numeric" min="0" max="43200" step="1"></label>
       <label class="field"><span>Kết quả</span><select id="drRes" required><option value="">Chọn kết quả</option><option value="ok">Đạt</option><option value="partial">Đạt một phần</option><option value="failed">Không đạt</option></select></label>
       <label class="field"><span>Biên bản</span><input id="drEv" maxlength="500" placeholder="số biên bản / link tài liệu"></label>
-    </div></form>`, `<button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="submit" form="drForm">Lưu lần diễn tập</button>`);
+    </div></form>`, `<button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="submit" form="drForm">${old ? 'Lưu thay đổi' : 'Lưu lần diễn tập'}</button>`);
   const form = $('#drForm');
+  if (old) {
+    const set = (id, v) => { const el = $(id); el.value = v ?? ''; if (el.tagName === 'SELECT' && v && el.value !== v) { el.add(new Option(v, v)); el.value = v; } };
+    set('#drWho', old.performedBy); set('#drVm', old.vm); set('#drRef', old.backupRef); set('#drRto', old.rtoMinutes); set('#drRes', old.result); set('#drEv', old.evidence);
+    $('#drOn').value = old.on; $('#drOn').dispatchEvent(new Event('change', { bubbles: true }));
+  }
   $('#drWho').focus();
   $('#drVm').addEventListener('change', () => { $('#drRef').value = drRefOf((s.vmRows || []).find(r => r.vm === $('#drVm').value)); });
   form.addEventListener('submit', async (e) => {
@@ -179,11 +189,16 @@ function drDrillForm(mount, s) {
     const btn = $('#spDialog [type="submit"]');
     btn.disabled = true;
     try {
-      const d = await api.dr.addDrill({ body: { systemId: s.id, on: $('#drOn').value, vm: $('#drVm').value, performedBy: $('#drWho').value, backupRef: $('#drRef').value,
-        rtoMinutes: $('#drRto').value.trim(), result: $('#drRes').value, evidence: $('#drEv').value } });
+      const body = { systemId: s.id, on: $('#drOn').value, vm: $('#drVm').value, performedBy: $('#drWho').value, backupRef: $('#drRef').value,
+        rtoMinutes: $('#drRto').value.trim(), result: $('#drRes').value, evidence: $('#drEv').value, note: old?.note || '' };
+      const d = old ? await api.dr.editDrill(old.id, { body }) : await api.dr.addDrill({ body });
       $('#spDialog').close();
       drState.data = d; drRender(mount); drFocusNew(mount, s.id);
-      uiToast(`Đã ghi diễn tập ${s.code}`, { undo: async () => { drState.data = await api.dr.deleteDrill(d.addedId); drRender(mount); drFocusNew(mount, s.id); } });
+      // the server takes back only what it would accept as new: an entry older than 3 years, or on a VM that left the system, has no undo
+      const back = !old || (Date.now() - Date.parse(old.on) < 3 * 365 * 864e5 && (!old.vm || (s.vmRows || []).some(r => r.vm === old.vm)));
+      uiToast(old ? `Đã sửa diễn tập ${s.code}` : `Đã ghi diễn tập ${s.code}`, back && { undo: async () => {
+        drState.data = old ? await api.dr.editDrill(old.id, { body: drBody(old) }) : await api.dr.deleteDrill(d.addedId); drRender(mount); drFocusNew(mount, s.id);
+      } });
     } catch (err) {
       if (!uiFieldError(form, err)) uiSetStatus('#spDialogMsg', err.message, 'error');
     } finally { btn.disabled = false; }
@@ -215,17 +230,23 @@ function drBind(mount) {
     if (xl) { drExportList(xl); return; }
     const add = e.target.closest('[data-dr-new]');
     if (add) { drDrillForm(mount, drState.data.systems.find(x => String(x.id) === add.dataset.drNew)); return; }
+    if (e.target.closest('[data-dr-clear]')) { drState.q = ''; drState.issues = false; drRender(mount); mount.querySelector('[data-dr-q]')?.focus(); return; }
+    const del = e.target.closest('[data-dr-del]'), edit = e.target.closest('[data-dr-edit]');
+    if (edit) {
+      const x = drState.data.drills.find(r => String(r.id) === edit.dataset.drEdit), s = drState.data.systems.find(y => y.id === x.systemId);
+      if (s) drDrillForm(mount, s, x); else uiFail('Chưa sửa được lần diễn tập', new Error('Hệ thống của lần diễn tập này không còn hoạt động hoặc ngoài bộ lọc Owner.'));
+      return;
+    }
     try {
       if (dl) return ({ pdf: api.dr.reportPdf, xlsx: api.dr.reportXlsx })[dl.dataset.drDl].download(undefined, `ICO_Khoi_phuc_DR.${dl.dataset.drDl}`);
-      const del = e.target.closest('[data-dr-del]');
       if (del) {
         const x = drState.data.drills.find(r => String(r.id) === del.dataset.drDel);
-        if (!await uiConfirm(`Xoá lần diễn tập ${x.system} ngày ${uiDate(x.on)} (VM ${x.vm || 'không ghi'}, ${x.resultLabel}, người thực hiện ${x.performedBy}) khỏi sổ? Không hoàn tác được.`, { okLabel: 'Xoá lần diễn tập' })) return null;
+        if (!await uiConfirm(`Xoá lần diễn tập ${x.system} ngày ${uiDate(x.on)} (VM ${x.vm || 'không ghi'}, ${x.resultLabel}, người thực hiện ${x.performedBy}) khỏi sổ? Không hoàn tác được: ghi sai thì bấm Sửa.`, { title: 'Xoá bằng chứng diễn tập', okLabel: 'Xoá lần diễn tập' })) return null;
         redraw(await api.dr.deleteDrill(del.dataset.drDel));
         uiToast(`Đã xoá lần diễn tập ${x.system} ngày ${uiDate(x.on)}`);
         const log = mount.querySelector('#drLog'); if (log) { log.tabIndex = -1; log.focus(); }
       }
-    } catch (err) { uiAlert(err.message); }
+    } catch (err) { uiFail(dl ? 'Chưa tải được báo cáo' : 'Chưa xoá được lần diễn tập', err); }
     return null;
   });
 }

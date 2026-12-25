@@ -3,7 +3,7 @@
    (realtime, 15 minutes averaged at each sync), why a VM is slow and what to do. Data: contention/advice.report (levels = Inbox).
    Separate from the overcommit % of the Capacity tab (allocation vs threshold).
    ========================================================= */
-const ctnState = { q: '', view: '', sel: '', days: 7, data: null, chart: null, hm: { metric: 'readyP95', days: 7, data: null, chart: null }, open: { cl: false, hm: false } };
+const ctnState = { q: '', view: '', sel: '', days: 7, data: null, charts: [], hm: { metric: 'readyP95', days: 7, data: null, chart: null }, open: { cl: false, hm: false } };
 const CTN_HM = { readyP95: 'CPU ready p95 (%)', costopP95: 'Co-stop p95 (%)', contendedPct: 'VM nghẽn CPU ready (%)' };
 const CTN_VIEWS = { slow: 'Đang chậm', short: 'Thiếu tài nguyên', extra: 'Thừa tài nguyên', all: 'Tất cả' };
 const CTN_LV = (lv) => uiLevelPill(lv === 'ok' ? 'ok' : lv);
@@ -11,12 +11,18 @@ const CTN_TIPS = { 'CPU ready': 'Tỷ lệ thời gian vCPU đã sẵn sàng ch�
   'Co-stop': 'Tỷ lệ thời gian một vCPU phải chờ các vCPU khác của cùng VM. Cao khi VM có quá nhiều vCPU: giảm số vCPU.',
   Balloon: 'RAM host thu lại từ VM qua driver VMware Tools: host đang thiếu RAM.', Swap: 'RAM của VM bị đẩy ra đĩa: VM chậm rõ.' };
 
-/* The report narrowed to the top-bar vCenter (the API has no vCenter filter): rows, clusters and the counts of the summary. */
+/* The top-bar scope this page follows: vCenter, plus the cluster / host carried over from the Capacity pages. */
+const ctnScope = () => {
+  const s = scopeNow();
+  return { vc: s.svc === 'import' ? '' : s.svc, cl: s.scl, host: s.sh };
+};
+
+/* The report narrowed to that scope (the API has no filter): rows, clusters and the counts of the summary. */
 function ctnScoped(d) {
-  const vc = currentVcenterFilter;
-  if (!d || vc === 'all' || vc === 'import') return d;
-  const keep = (l) => l.filter(r => r.vcenterKey === vc);
-  const vms = keep(d.vms), hosts = keep(d.hosts), clusters = keep(d.clusters);
+  const sc = ctnScope();
+  if (!d || !(sc.vc || sc.cl || sc.host)) return d;
+  const keep = (l, hostOf) => l.filter(r => (!sc.vc || r.vcenterKey === sc.vc) && (!sc.cl || r.cluster === sc.cl) && (!sc.host || !hostOf || r[hostOf] === sc.host));
+  const vms = keep(d.vms, 'host'), hosts = keep(d.hosts, 'name'), clusters = keep(d.clusters);
   const hot = (l) => l.filter(r => r.level !== 'ok').length;
   return { ...d, vms, hosts, clusters, others: keep(d.others), summary: { ...d.summary, level: uiWorst('ok', ...[...vms, ...hosts, ...clusters].map(r => r.level)),
     vms: vms.length, hosts: hosts.length, hotVms: hot(vms), badVms: vms.filter(r => r.level === 'bad').length, hotHosts: hot(hosts) } };
@@ -36,7 +42,7 @@ async function renderContentionView() {
   try {
     ctnState.data = await apiShared(api.contention.report, 60000);
     ctnRender(mount, p.has('sel'), keep);
-  } catch (err) { mount.innerHTML = uiError(err.message); }
+  } catch (err) { mount.innerHTML = uiError(err.message, '', '', 'Không tải được số đo nghẽn tài nguyên'); }
 }
 
 /* Reasons that do not restate a figure already shown as the row's main number / in the detail's figures (ready %, disk latency). */
@@ -49,7 +55,7 @@ const ctnIn = (r, view) => view === 'all' || (r.groups ? r.groups.includes(view)
 /* The causes in a line, and what to do: raise, cut, or the first cause's action. */
 const ctnCauses = (r) => (r.causes || []).map(c => c.label).join(', ');
 const ctnTodo = (r) => [...(r.causes || []).map(c => c.action), r.cut ? `${r.cut.text}.` : ''].filter(Boolean).join(' ');
-const ctnPlanText = (p) => (p ? [...p.steps.map((s, i) => `${i + 1}. ${s.text}${s.off ? ' (tắt VM)' : ''}`), p.note].filter(Boolean).join('\n') : '');
+const ctnPlanText = (p) => (p ? [...p.steps.map((s, i) => `${i + 1}. ${s.text}${s.off ? ' (cần tắt VM khi làm)' : ''}`), p.note].filter(Boolean).join('\n') : '');
 
 /* Kế hoạch of one VM (showback/plan.py): what to do, in order, with the money of each step. */
 function ctnPlanHtml(p, helps, note) {
@@ -58,7 +64,7 @@ function ctnPlanHtml(p, helps, note) {
   const n = (k) => p.steps.filter(s => s[k]).length;
   const total = [n('saving') > 1 ? `Tiết kiệm ${uiMoney(p.saving)} mỗi tháng.` : '', n('cost') > 1 ? `Chi phí thêm ${uiMoney(p.cost)} mỗi tháng.` : '', n('off') > 1 ? 'Làm các bước cần tắt VM trong một lần tắt.' : ''].filter(Boolean).join(' ');
   return `<section class="ct-causes"><h3 class="panel-sub">Kế hoạch cho VM này</h3>
-    ${p.steps.length ? `<ol class="ct-plan">${p.steps.map(s => `<li>${esc(s.text)}${s.off ? ` ${uiTag('tắt VM')}` : ''}${money(s)}</li>`).join('')}</ol>` : ''}
+    ${p.steps.length ? `<ol class="ct-plan">${p.steps.map(s => `<li>${esc(s.text)}${s.off ? ` ${uiTag('cần tắt VM khi làm')}` : ''}${money(s)}</li>`).join('')}</ol>` : ''}
     ${[total, helps && `Giúp giảm nghẽn: ${helps}.`, note, p.note].filter(Boolean).map(t => `<p class="muted-sub">${esc(t)}</p>`).join('')}
     ${p.saving ? '<a class="link-btn" href="#/owners/reclaim">Mở Dọn rác hệ thống</a>' : ''}</section>`;
 }
@@ -87,7 +93,7 @@ function ctnVerdict(d) {
   const s = d.summary, t = d.thresholds;
   if (!s.vms && !s.hosts) return uiNote('Chưa có số đo nghẽn (chỉ vCenter có số đo) — chờ lần đồng bộ vCenter tới.');
   const lv = s.level;
-  const meta = `${fmtInt(s.vms)} VM · ${fmtInt(s.hosts)} host đã đo`;
+  const meta = `${fmtInt(s.vms)} VM · ${fmtInt(s.hosts)} host đã đo${s.capturedAt ? ` lúc ${uiDateTime(s.capturedAt, 'short')}` : ''}`;
   if (lv === 'ok') return uiVerdict('ok', meta, 'Không VM hay host nào đang nghẽn.', [], 'Kết luận nghẽn tài nguyên');
   const hotCl = d.clusters.filter(c => c.level !== 'ok').sort((a, b) => b.sharePct - a.sharePct);
   const top = d.vms.filter(r => r.readyPct !== null).sort((a, b) => b.readyPct - a.readyPct)[0];
@@ -136,29 +142,29 @@ async function ctnExport(btn) {
 /* deep: a ?sel= link opens the detail (phones: the sheet); keep: puts back a sheet that was open before the redraw. */
 function ctnRender(mount, deep, keep) {
   const all = ctnState.data, d = ctnScoped(all), s = d.summary, t = d.thresholds;
-  const vc = d === all ? '' : currentVcenterFilter;
+  const sc = ctnScope(), vc = sc.vc;
   const row = (kind, r, i, right, meta) => `<li class="hm-row" role="option" id="ct-r-${i}" data-ct-open="${esc(`${kind}|${r.vcenterKey}|${r.name}`)}" aria-selected="${ctnState.sel === `${kind}|${r.vcenterKey}|${r.name}`}">
       <span class="hm-lv lv-${esc(r.level)}" aria-hidden="true"></span><span class="hm-t">${uiTag(kind === 'vm' ? 'VM' : 'Host')} ${esc(r.name)}${kind === 'vm' ? ` ${uiVmIp(r.ip)}` : ''}</span>
-      <span class="hm-r"><b>${right}</b>${uiRowLevel(r.level)}</span><span class="hm-m">${meta}${ctnWhy(r) ? `<span class="muted-sub">${ctnWhy(r)}</span>` : ''}</span></li>`;
+      <span class="hm-r"><b>${right}</b><span class="sr-only"> ${esc(uiLevelText(r.level))}</span></span><span class="hm-m">${meta}${ctnWhy(r) ? `<span class="muted-sub">${ctnWhy(r)}</span>` : ''}</span></li>`;
   if (!ctnState.view) ctnState.view = Object.keys(CTN_VIEWS).find(v => [...d.vms, ...d.hosts].some(r => ctnIn(r, v))) || 'all';
   if (location.hash.startsWith('#/capacity/contention')) uiSetHashParams({ view: ctnState.view, q: ctnState.q });
   const { items, vms, hosts } = ctnList(d);
   const views = uiViews('data-ct-view', ctnState.view, Object.entries(CTN_VIEWS).map(([v, l]) => [v, `${l} ${uiNumber([...d.vms, ...d.hosts].filter(r => ctnIn(r, v)).length)}`]), 'Nhóm');
-  const todo = (r) => { const t = [ctnCauses(r), r.cut ? r.cut.text : ''].filter(Boolean).join(' · '); return t ? `<span class="muted-sub">${esc(t)}</span>` : ''; };
+  const todo = (r) => [ctnCauses(r), r.cut ? r.cut.text : ''].filter(Boolean).join(' · ');
+  const lead = (r, facts) => (todo(r) ? `${esc(todo(r))}<span class="muted-sub">${facts}</span>` : facts);      // the cause first
   const shown = items.slice(0, 200).map(({ kind, r }, i) => kind === 'host'
-    ? row('host', r, i, `${ctnN(r.latencyMs)} ms`, `${esc(r.cluster || '—')} · balloon ${ctnN(r.balloonMB, 0)} MB`)
-    : row('vm', r, i, (ctnState.view === 'extra' && ctnFreedText(ctnFreed(r))) || `Ready ${ctnN(r.readyPct, 2)}\u00a0%`, `${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU · độ trễ ${ctnN(r.latencyMs)} ms${todo(r)}`)).join('');
+    ? row('host', r, i, `${ctnN(r.latencyMs)} ms`, lead(r, `${esc(r.cluster || '—')} · balloon ${ctnN(r.balloonMB, 0)} MB`))
+    : row('vm', r, i, (ctnState.view === 'extra' && ctnFreedText(ctnFreed(r))) || `Ready ${ctnN(r.readyPct, 2)}\u00a0%`, lead(r, `${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU · độ trễ ${ctnN(r.latencyMs)} ms`))).join('');
   const clList = applySort(d.clusters.filter(c => !ctnState.q || c.cluster.toLowerCase().includes(ctnState.q.toLowerCase())), 'ctnCl',
     (c, k) => ({ level: -UI_LEVEL_RANK[c.level], cluster: c.cluster, hot: c.hot, share: c.sharePct, ready: c.readyAvg }[k]));
   const clRows = clList.map(c => `<tr>
       <td>${CTN_LV(c.level)}</td><td>${uiEntityLink('cluster', c.cluster, c.vcenterKey)}<span class="muted-sub">${esc(uiVcName(c.vcenterKey))}</span></td>
       <td class="num">${uiNumber(c.hot)} / ${uiNumber(c.vms)}</td><td class="num">${uiNumber(c.sharePct, 1)}\u00a0%</td><td class="num">${uiNumber(c.readyAvg, 2)}\u00a0%</td></tr>`).join('');
-  const hostVm = uiListPage({ verdict: ctnVerdict(d), title: ctnState.view === 'extra' ? 'VM thừa tài nguyên, thu lại nhiều nhất trước' : 'Host và VM, nghẽn nhiều nhất trước', sub: 'Bấm một dòng để xem nguyên nhân, đề xuất và xu hướng 7 / 30 ngày.',
+  const rule = `CPU ready ≥ ${uiNumber(t.ready[0])}\u00a0% theo dõi, ≥ ${uiNumber(t.ready[1])}\u00a0% cảnh báo; co-stop ≥ ${uiNumber(t.costop[0])}\u00a0%; độ trễ disk ≥ ${uiNumber(t.latency[0])} / ${uiNumber(t.latency[1])} ms; balloon / swap kéo dài ≥ ${uiNumber(t.sustained)} lần đồng bộ; cluster có ≥ ${uiNumber(t.clusterSharePct)}\u00a0% VM nghẽn là cảnh báo. Trung bình 15 phút của mỗi lần đồng bộ vCenter (chỉ đọc), khác % ngưỡng overcommit ở tab Tổng quan. ${CTN_TIPS['CPU ready']}`;
+  const hostVm = uiListPage({ verdict: ctnVerdict(d), title: (ctnState.view === 'extra' ? 'VM thừa tài nguyên, thu lại nhiều nhất trước' : 'Host và VM, nghẽn nhiều nhất trước') + uiInfo(rule, 'Ngưỡng đánh giá'),
     bar: uiListBar({ qAttr: 'data-ct-q', q: ctnState.q, placeholder: 'VM, IP, host, cluster',
       extra: `${views}${uiMoreMenu([{ label: 'Danh sách đang lọc (Excel)', attr: `data-ct-xlsx${items.length ? '' : ' disabled'}` }, { label: `Kế hoạch tối ưu${vc ? ', mọi vCenter' : ''} (PDF)`, attr: 'data-ct-plan="Pdf"' },
         { label: `Kế hoạch tối ưu${vc ? ', mọi vCenter' : ''} (Excel)`, attr: 'data-ct-plan="Xlsx"' }], 'Xuất danh sách và kế hoạch', { text: 'Xuất báo cáo', icon: 'download' })}` })
-      + `<p class="muted-sub">CPU ready ≥ ${uiNumber(t.ready[0])}\u00a0% theo dõi, ≥ ${uiNumber(t.ready[1])}\u00a0% cảnh báo${uiInfo(CTN_TIPS['CPU ready'], 'CPU ready')}; độ trễ disk ≥ ${uiNumber(t.latency[0])} / ${uiNumber(t.latency[1])} ms.</p>`
-      + (appState.filters.cluster !== 'all' || appState.filters.host !== 'all' ? '<p class="muted-sub">Trang này không lọc theo cluster / host ở thanh trên: đang hiện mọi cluster.</p>' : '')
       + (vc ? '' : scopeImportNote())
       + (d.others.length ? `<p class="muted-sub">Còn ${uiNumber(d.others.length)} VM có việc cần làm nhưng không có số đo nghẽn (đang tắt hoặc chưa đo): xem bản Kế hoạch hoặc <a href="#/owners/reclaim">Dọn rác hệ thống</a>.</p>` : ''),
     split: shown ? `<section class="hm-split hm-sheet cp-split" data-sel-param="sel" aria-label="Host và VM nghẽn"><div class="hm-list"><ul class="hm-rows" id="ctnList" role="listbox" tabindex="0" aria-label="Host và VM">${shown}</ul>
@@ -166,15 +172,6 @@ function ctnRender(mount, deep, keep) {
         <div class="hm-detail" id="ctnDetail" aria-live="polite">${uiEmpty('Chọn một host hoặc VM ở danh sách bên trái.')}</div></section>`
       : d.vms.length + d.hosts.length ? uiNoMatch(d.vms.length + d.hosts.length, 'data-ct-clear', 'VM hay host') : uiEmpty('Chưa có số đo trong phạm vi này.') });
   mount.innerHTML = `${hostVm}
-    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Tổng quan nghẽn</div>
-      <p class="panel-sub">Trung bình 15 phút gần nhất của mỗi lần đồng bộ vCenter (chỉ đọc).</p></div></div>
-      ${uiKpiStrip([{ label: 'VM nghẽn', value: uiNumber(s.hotVms), sub: `${uiNumber(s.badVms)} mức cảnh báo · ${uiNumber(s.vms)} VM đã đo` },
-        { label: 'Host nghẽn', value: uiNumber(s.hotHosts), sub: `${uiNumber(s.hosts)} host đã đo` },
-        { label: 'Cluster cảnh báo', value: uiNumber(d.clusters.filter(c => c.level !== 'ok').length), sub: `${uiNumber(d.clusters.length)} cluster` },
-        { label: 'Đo lúc', value: s.capturedAt ? uiDateTime(s.capturedAt, 'short') : '—' }])}
-      <details class="chart-table"><summary>Ngưỡng đánh giá</summary>
-        <p class="muted-sub">CPU ready ≥ ${uiNumber(t.ready[0])}\u00a0% theo dõi, ≥ ${uiNumber(t.ready[1])}\u00a0% cảnh báo; co-stop ≥ ${uiNumber(t.costop[0])}\u00a0%; độ trễ disk ≥ ${uiNumber(t.latency[0])} / ${uiNumber(t.latency[1])} ms;
-          balloon / swap kéo dài ≥ ${uiNumber(t.sustained)} lần đồng bộ; cluster có ≥ ${uiNumber(t.clusterSharePct)}\u00a0% VM nghẽn là cảnh báo. Khác % ngưỡng overcommit ở tab Capacity.</p></details></section>
     <details class="panel" data-ct-fold="cl"${ctnState.open.cl ? ' open' : ''}><summary class="panel-title">Theo cluster</summary>
       <div class="table-scroll"><table class="data-table" id="ctnClTable"><thead><tr><th data-key="level">Mức</th><th data-key="cluster">Cluster</th><th class="num" data-key="hot">VM nghẽn</th><th class="num" data-key="share">Tỷ lệ</th><th class="num" data-key="ready">CPU ready TB</th></tr></thead>
         <tbody>${clRows || uiNoMatchRow(5, d.clusters.length, 'data-ct-clear', 'cluster', 'Chưa có số đo.')}</tbody></table></div></details>
@@ -192,7 +189,7 @@ function ctnRender(mount, deep, keep) {
     if (keep) keep();
     if (ctnState.sel) ctnSelect(ctnState.sel, !!deep);
     if (deep) uiRevealSplit(mount);
-    uiPhoneRows($('#ctnList'));
+    uiPhoneRows($('#ctnList'), 10);
   }
 }
 
@@ -217,10 +214,10 @@ async function ctnHmLoad(mount) {
   ctnHmDraw(body, ctnHmScoped(h.data));
 }
 function ctnHmScoped(d) {
-  const vc = currentVcenterFilter;
-  if (vc === 'all' || vc === 'import') return d;
+  const { vc, cl } = ctnScope();
+  if (!vc && !cl) return d;
   const at = new Map();
-  const clusters = d.clusters.filter((c, i) => c.vcenter === vc && at.set(i, at.size));
+  const clusters = d.clusters.filter((c, i) => (!vc || c.vcenter === vc) && (!cl || c.name === cl) && at.set(i, at.size));
   return { ...d, clusters, values: d.values.filter(x => at.has(x[0])).map(([i, j, v]) => [at.get(i), j, v]) };
 }
 
@@ -274,11 +271,15 @@ async function ctnSelect(key, open, focus) {
   if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
   const unit = (v, u, d = 1) => (v === null || v === undefined ? 'chưa đo' : `${uiNumber(v, d)} ${u}`);
   const dl = (t, v) => `<div class="sp-dl-item"><dt>${t}${CTN_TIPS[t] ? uiInfo(CTN_TIPS[t], t) : ''}</dt><dd>${v}</dd></div>`;
-  const now = !r ? '' : `<dl class="sp-dl ct-now">${kind === 'vm'
-    ? `${dl('CPU ready', unit(r.readyPct, '%', 2))}${dl('Co-stop', unit(r.costopPct, '%', 2))}${dl('Độ trễ disk', unit(r.latencyMs, 'ms'))}
-       ${dl('Balloon', unit(r.balloonMB, 'MB', 0))}${dl('Swap', unit(r.swappedMB, 'MB', 0))}${dl('vCPU', uiNumber(r.vcpu))}
-       ${dl('Bị CPU limit giữ lại', unit(r.limitedPct, '%', 2))}${dl('Gói mạng rớt', unit(r.dropPct, '%', 2))}${dl('RAM đang hoạt động', unit(r.activeMB === null ? null : r.activeMB / 1024, 'GB'))}`
-    : `${dl('CPU host', unit(r.cpuPct, '%', 0))}${dl('Độ trễ disk', unit(r.latencyMs, 'ms'))}${dl('Balloon', unit(r.balloonMB, 'MB', 0))}`}</dl>`;
+  const figures = !r ? [] : kind === 'vm'
+    ? [['CPU ready', r.readyPct, '%', 2, true], ['Co-stop', r.costopPct, '%', 2, true], ['Độ trễ disk', r.latencyMs, 'ms', 1, true], ['vCPU', r.vcpu, '', 0, true],
+      ['Balloon', r.balloonMB, 'MB', 0], ['Swap', r.swappedMB, 'MB', 0], ['Bị CPU limit giữ lại', r.limitedPct, '%', 2], ['Gói mạng rớt', r.dropPct, '%', 2],
+      ['RAM đang hoạt động', r.activeMB === null ? null : r.activeMB / 1024, 'GB', 1]]
+    : [['CPU host', r.cpuPct, '%', 0, true], ['Độ trễ disk', r.latencyMs, 'ms', 1, true], ['Balloon', r.balloonMB, 'MB', 0, true]];
+  const list = (rows) => `<dl class="sp-dl ct-now">${rows.map(([t, v, u, d]) => dl(t, u ? unit(v, u, d) : uiNumber(v))).join('')}</dl>`;
+  const quiet = figures.filter(f => !f[4] && !f[1]);      // zero or not measured: one line, opened on demand
+  const now = !r ? '' : list(figures.filter(f => !quiet.includes(f)))
+    + (quiet.length ? `<details class="chart-table"><summary>${uiNumber(quiet.length)} số đo bằng 0 hoặc chưa đo</summary>${list(quiet)}</details>` : '');
   const pick = (n) => (n < 2 ? '' : `<div class="form-grid-aligned"><label class="field"><span>Khoảng</span><select data-nodirty data-ct-days>
       ${[7, 30].map(d => `<option value="${d}"${d === days ? ' selected' : ''}>${d} ngày</option>`).join('')}</select></label></div>`);
   const body = (h, n) => `${uiSheetBar('data-ct-back')}
@@ -293,24 +294,22 @@ async function ctnSelect(key, open, focus) {
   if (ctnState.sel !== key || ctnState.days !== days) return;      // another row / range was picked meanwhile
   const keys = Object.keys(h);
   const n = keys.length ? h[keys[0]].length : 0;
+  const label = { readyPct: 'CPU ready (%)', costopPct: 'Co-stop (%)', latencyMs: 'Độ trễ disk (ms)', balloonMB: 'Balloon (MB)' };
+  const groups = [['readyPct', 'costopPct'], ['latencyMs'], ['balloonMB']].map(g => g.filter(k => keys.includes(k))).filter(g => g.length);      // one unit, one axis
   box.innerHTML = body(n < 2 ? uiNote(`Chưa đủ số đo để vẽ xu hướng: mới có ${n} lần đọc, cần ít nhất 2. Biểu đồ hiện sau lần đồng bộ vCenter kế tiếp.`)
-    : '<div class="infra-chart"><canvas id="ctChart" aria-label="Xu hướng nghẽn tài nguyên"></canvas></div>', n);
+    : groups.map((g, i) => `<div class="infra-chart"><canvas data-ct-chart="${i}" aria-label="Xu hướng ${esc(g.map(k => label[k]).join(', '))}"></canvas></div>`).join(''), n);
   refreshIcons();
   if (n < 2) return;
-  if (ctnState.chart) { ctnState.chart.destroy(); ctnState.chart = null; }
+  ctnState.charts.forEach(c => c.destroy());
   const pal = chartPalette();
-  const label = { readyPct: 'CPU ready (%)', costopPct: 'Co-stop (%)', latencyMs: 'Độ trễ disk (ms)', balloonMB: 'Balloon (MB)' };
-  ctnState.chart = uiChart($('#ctChart'), {
+  ctnState.charts = groups.map((g, gi) => uiChart(box.querySelector(`[data-ct-chart="${gi}"]`), {
     type: 'line',
     data: { labels: h[keys[0]].map(p => uiDateTime(p[0], 'short')),
-      datasets: keys.map((k, i) => ({ label: label[k] || k, data: h[k].map(p => p[1]), borderColor: chartSeriesColor(i), backgroundColor: chartSeriesColor(i),
-        pointRadius: 0, tension: 0.2, yAxisID: k === 'latencyMs' || k === 'balloonMB' ? 'y1' : 'y' })) },
+      datasets: g.map((k, i) => ({ label: label[k], data: h[k].map(p => p[1]), borderColor: chartSeriesColor(i), backgroundColor: chartSeriesColor(i), pointRadius: 0, tension: 0.2 })) },
     options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-      scales: { y: { beginAtZero: true, position: 'left', ticks: { color: pal.axis }, grid: { color: pal.grid } },
-                y1: { beginAtZero: true, position: 'right', ticks: { color: pal.axis }, grid: { display: false } },
-                x: { ticks: { color: pal.axis, maxTicksLimit: 8 }, grid: { display: false } } },
+      scales: { y: { beginAtZero: true, ticks: { color: pal.axis }, grid: { color: pal.grid } }, x: { ticks: { color: pal.axis, maxTicksLimit: 8 }, grid: { display: false } } },
       plugins: { legend: { labels: { color: pal.text } }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${uiNumber(c.parsed.y, 2)}` } } } },
-  });
+  }));
 }
 
 function ctnBind(mount) {

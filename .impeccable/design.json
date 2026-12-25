@@ -209,7 +209,7 @@
       "refersTo": "panel",
       "description": "Kết luận trước: vạch 4 px + một câu.",
       "html": "<div class=\"ds-verdict\"><p class=\"ds-meta\">VƯỢT NGƯỠNG · 08:13 23-11</p><h2>27 việc vượt ngưỡng, nhiều nhất ở Backup.</h2></div>",
-      "css": ".ds-verdict{position:relative;padding:4px 0 4px 24px;font-family:'Inter Variable',Inter,system-ui,sans-serif;color:#111827}.ds-verdict::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;border-radius:2px;background:#B91C1C}.ds-meta{margin:0 0 8px;font-size:12px;color:#3D4757}.ds-verdict h2{margin:0;font-size:28px;line-height:1.25;font-weight:600;max-width:44ch;text-wrap:balance}"
+      "css": ".ds-verdict{position:relative;padding:4px 0 4px 24px;font-family:'Inter Variable',Inter,system-ui,sans-serif;color:#111827}.ds-verdict::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;border-radius:2px;background:#B91C1C}.ds-meta{margin:0 0 8px;font-size:12px;color:#3D4757}.ds-verdict h2{margin:0;font-size:20px;line-height:1.35;font-weight:600;max-width:72ch;text-wrap:pretty}"
     }
   ],
   "narrative": {

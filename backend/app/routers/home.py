@@ -11,7 +11,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import inbox, ops_alerts
+from .. import inbox, ops_alerts, vm_ip
 from ..database import get_db
 from ..dc_assets import ALIASES as DC_COLUMNS
 from ..features import get_features, is_on
@@ -56,6 +56,8 @@ def _clean_prefs(data: Dict[str, Any]) -> Dict[str, Any]:
         out["recentEntity"] = _clean_recent_entity(data["recentEntity"])
     if isinstance(data.get("pinnedPages"), str):                # pages pinned to the top of the menu: JSON list of page ids
         out["pinnedPages"] = _clean_pinned_pages(data["pinnedPages"])
+    if isinstance(data.get("savedViews"), str):                 # pages kept with their filters: JSON list of {name, hash}
+        out["savedViews"] = _clean_saved_views(data["savedViews"])
     if isinstance(data.get("dcPasteCols"), str):                # column order of the last pasted device row (DD): JSON list of field names
         cols = _json_list(data["dcPasteCols"], 1500)[:60]
         out["dcPasteCols"] = json.dumps([c if isinstance(c, str) and c in DC_COLUMNS else "" for c in cols]) if cols else ""
@@ -124,6 +126,17 @@ def _clean_recent_entity(raw: str) -> str:
 def _clean_pinned_pages(raw: str) -> str:
     clean = list(dict.fromkeys(x for x in _json_list(raw, 1000) if isinstance(x, str) and _PAGE_ID.fullmatch(x)))
     return json.dumps(clean[:PINNED_PAGES_MAX]) if clean else ""
+
+
+SAVED_VIEWS_MAX = 8
+_VIEW_HASH = re.compile(r"#/[a-z0-9/-]{1,60}\?[^\s<>\"'`]{1,200}")
+
+
+def _clean_saved_views(raw: str) -> str:
+    """Only addresses inside the app (hash of a page + its query): the hash becomes a link in the menu."""
+    clean = [{"name": x["name"].strip()[:60], "hash": x["hash"]} for x in _json_list(raw, 3000)
+             if isinstance(x, dict) and isinstance(x.get("name"), str) and x["name"].strip() and isinstance(x.get("hash"), str) and _VIEW_HASH.fullmatch(x["hash"])]
+    return json.dumps(clean[:SAVED_VIEWS_MAX], ensure_ascii=False) if clean else ""
 
 
 OWNER_SCOPE_KEYS = ("systems", "owners", "departments", "projects", "criticality")
@@ -233,9 +246,45 @@ def get_inbox(show: str = Query(default="open", pattern="^(open|all|done)$"), fr
     if not is_admin(user):
         sources.pop("system")
     # capped: sources with more open items than listed, so the page can say "at least"; every count is of this list
-    return {"items": out, "total": len(out), "capped": [s for s in sources if shown[s] > inbox.MAX_PER_SOURCE], "hidden": hidden_n, "counts": counts, "sources": sources,
+    _add_ips(db, out)
+    return {"items": out, "total": len(out), "capped":[s for s in sources if shown[s] > inbox.MAX_PER_SOURCE], "hidden": hidden_n, "counts": counts, "sources": sources,
             "unavailable": [s for s in sources if s in errors], "incidents": _open_incidents(db),
             "hiddenIncidents": {"count": len(hidden_inc), "worst": min(hidden_inc.values(), key=inbox.LEVEL_RANK.get) if hidden_inc else None}}
+
+
+_NAME_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{3,}")
+_LISTED_NAME = re.compile(r"(?:(?<=, )|^)[A-Za-z0-9][A-Za-z0-9._-]{3,}(?=\s*(?:,|$))")      # one entry of "vm-a, vm-b, …"
+
+
+def _add_ips(db: Session, items: List[Dict[str, Any]]) -> None:
+    """Rule 9: a VM named in an item title or an event line carries its IP (`ip`); an item gets it only when its title
+    names exactly one VM. Words are matched against the VM index, so the inbox sources need no change.
+    shortcut: a VM name without digit, dot, dash or underscore is not matched; pass the IP from the source for those."""
+    if not items:
+        return
+    idx = None
+
+    def ips_in(text: str, vc: Optional[str] = None) -> List[str]:
+        nonlocal idx
+        words = [w for w in (x.rstrip(".") for x in _NAME_WORD.findall(text)) if not w.isalpha()]
+        if not words:
+            return []
+        idx = vm_ip.index(db) if idx is None else idx
+        return list(dict.fromkeys(ip for w in words if (ip := vm_ip.ip_of(idx, w, vc))))
+
+    for it in items:
+        vc = next((x["entity"].get("vc") for x in it.get("links") or [] if x.get("entity")), None) or None
+        found = ips_in(it["title"], vc)
+        if len(found) == 1 and found[0] not in it["title"]:
+            it["ip"] = found[0]
+        events = []
+        for e in it.get("events") or []:      # copies: the collected items are cached and shared
+            found = [] if e.get("ip") else ips_in(e["title"], (e.get("entity") or {}).get("vc") or None)
+            events.append({**e, "ip": ", ".join(found)} if found and not any(ip in e["title"] for ip in found) else e)
+        it["events"] = events
+        if not events and it.get("detail"):      # "vm-a, vm-b, … → action": the VM list lives in the text only
+            names, arrow, action = it["detail"].partition("→")
+            it["detail"] = _LISTED_NAME.sub(lambda m: f"{m[0]} ({found[0]})" if (found := ips_in(m[0], vc)) else m[0], names) + arrow + action
 
 
 def _open_incidents(db: Session) -> Dict[str, Any]:

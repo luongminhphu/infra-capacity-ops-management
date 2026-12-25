@@ -106,6 +106,8 @@ def test_storage_forecast_and_thresholds():
     assert s["daysToFull"] is None and s["growthTBPerDay"] is None
     th = analysis.thresholds_from({"backup_rpo_hours": "48", "backup_consecutive_fail": "3", "backup_coverage_exclude": "tmp"})
     assert th.rpo_hours == 48.0 and th.consecutive_fail == 3 and th.coverage_exclude == "tmp"
+    assert analysis.check_thresholds(th) is None
+    assert analysis.check_thresholds(analysis.thresholds_from({"backup_coverage_exclude": "x" * 256}))[0] == "coverage_exclude"      # refused, never cut
 
 
 # ---------------------------------------------------------------------------
@@ -151,7 +153,17 @@ def test_demo_sync_upsert_and_api():
         now_, new_ = (x["summary"] for x in sim["scenarios"])
         assert new_["storedGB"] > now_["storedGB"] and new_["points"] > now_["points"]
         assert c.post("/api/dr/simulate", json={"sizeGB": 1, "changePct": 1, "scenarios": []}).status_code == 422
+        sysid = c.post("/api/systems", json={"name": "Hệ thống diễn tập"}).json()["id"]      # a drill entry corrected in place
+        body = {"systemId": sysid, "on": dt.date.today().isoformat(), "vm": "", "performedBy": "Người sửa", "result": "partial"}
+        drill = c.post("/api/dr/drills", json={**body, "performedBy": "Người ghi"}).json()["drills"][0]
+        after = c.put(f"/api/dr/drills/{drill['id']}", json=body)
+        assert after.status_code == 200 and next(x for x in after.json()["drills"] if x["id"] == drill["id"])["performedBy"] == "Người sửa"
+        assert c.put(f"/api/dr/drills/{drill['id']}", json={**body, "result": "x"}).status_code == 422 and c.put("/api/dr/drills/0", json=body).status_code == 404
         th = c.put("/api/backup/thresholds", json={"rpo_hours": 30}).json()
+        import json
+        from app.models import AuditLog
+        with SessionLocal() as s:       # who changed it, from what to what
+            assert json.loads(s.query(AuditLog).filter(AuditLog.action == "backup.thresholds").order_by(AuditLog.id.desc()).first().detail)["rpo_hours"][1] == 30
         assert th["values"]["rpo_hours"] == 30
         pdf = c.get("/api/backup/report/pdf?days=7")
         assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF" and "_dieu_hanh_" in pdf.headers["content-disposition"]
@@ -665,8 +677,14 @@ def test_verdict_counts_the_worst_findings_and_names_their_areas():
     from app.backup.analysis import verdict
     f = [{"severity": "critical", "area": "Client", "title": "a: chưa backup được"}, {"severity": "critical", "area": "Storage", "title": "Disk pool p1 đã đầy"},
          {"severity": "critical", "area": "Độ phủ VM", "title": "2 VM"}, {"severity": "warning", "area": "Job", "title": "Một phần"}]
-    assert verdict(f, "crit") == "Disk pool p1 đã đầy; còn 2 phát hiện khác cần xử lý ngay."
+    assert verdict(f, "crit") == "Disk pool p1 đã đầy; còn 2 nhóm vấn đề khác cần xử lý ngay."
     assert verdict(f[3:], "warn") == "Một phần."
+    # 16 clients with one advice = one group; failures of the storage group are the pool already named, not counted again
+    from app.backup import status_codes as sc
+    many = [{"severity": "critical", "area": "Storage", "title": "Pool đầy", "action": "dọn"},
+            *[{"severity": "critical", "area": "Client", "title": f"a{i}", "action": sc.GROUP_ACTION["storage"]} for i in range(16)],
+            *[{"severity": "critical", "area": "Client", "title": f"b{i}", "action": "kiểm DNS"} for i in range(3)]]
+    assert verdict(many, "crit") == "Pool đầy; còn 1 nhóm vấn đề khác cần xử lý ngay."
     assert verdict(f, "ok") is None and verdict([], "crit") is None
 
 
@@ -886,3 +904,27 @@ def test_scope_tree_counts_the_vms_coverage_counts(monkeypatch):
     host = _scope_tree(db)[0]["clusters"][0]["hosts"][0]
     db.close()
     assert (host["vms"], host["vmsOn"], host["vmsCounted"]) == (4, 3, 2)      # powered off and vCLS are not counted
+
+
+def test_coverage_rows_carry_the_vm_system_and_diagnose_says_the_first_day():
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
+    from app.backup.service import coverage_owners
+    from app.database import SessionLocal, ensure_schema
+    from app.main import app
+    from app.owners.models import System
+    ensure_schema()
+    db = SessionLocal()
+    row = System(code="SYS-COV-T", name="Coverage test", name_norm="coverage test", owner_email="a@b.vn", status="active")
+    db.add(row)
+    db.flush()
+    rep = {"coverage": {"unprotectedVms": [{"vcenterKey": "vc1", "vm": "app01"}], "failingVms": [{"vcenterKey": "vc1", "vm": "other"}]}}
+    coverage_owners(db, rep, SimpleNamespace(members={row.id: [{"vcenterKey": "vc1", "vm": "app01"}]}))
+    assert rep["coverage"]["unprotectedVms"][0]["system"] == {"id": row.id, "code": "SYS-COV-T", "name": "Coverage test", "ownerEmail": "a@b.vn"}
+    assert rep["coverage"]["failingVms"][0]["system"] is None
+    db.rollback()
+    db.close()
+    with TestClient(app) as c:
+        assert c.post("/api/auth/login", json={"username": "admin", "password": "Admin12345!"}).status_code == 200
+        assert c.post("/api/backup/servers/nbu-test/sync").json()["ok"]
+        assert c.get("/api/backup/diagnose").json()["firstDay"]

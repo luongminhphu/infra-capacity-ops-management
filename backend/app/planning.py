@@ -352,7 +352,7 @@ def plan_recommendations(plan: Dict[str, Any]) -> Dict[str, Any]:
         recs.append({
             "priority": prio_for(sc["firstNeedMonth"]),
             "title": f"{c['label']}: bổ sung {n} node ({spec['cores']} cores / {spec['ramGB']} GB) trong {horizon} tháng",
-            "decision": f"Phê duyệt ngân sách {n} node; {timing}{alt}",
+            "decision": f"Nếu kịch bản xảy ra, cần ngân sách {n} node; {timing}{alt}",
             "timeframe": sc["orderByLabel"] or "—",
             "binding": sc["final"]["binding"],
         })

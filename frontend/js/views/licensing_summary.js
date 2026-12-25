@@ -45,12 +45,10 @@ function asVerdict(d) {
   const agents = miss.length ? `${fmtInt(miss.length)} VM máy chủ đang bật chưa có agent Sophos, ví dụ ${one.vm}${one.ip ? ` (${one.ip})` : ''}.` : '';
   const open = unknown ? `${fmtInt(unknown)} sản phẩm chưa đủ dữ liệu để biết thiếu hay đủ license.` : '';
   const action = miss.length ? '<button class="link-btn" type="button" data-as-open="missing">Xem VM thiếu agent</button>'
-    : unknown && featureOn('license') ? '<button class="link-btn" type="button" data-nav-link="lic-assess">Khai quyền sử dụng</button>' : '';
+    : unknown && featureOn('license') ? '<button class="link-btn" type="button" data-as-declare>Khai quyền sử dụng</button>' : '';
   const meta = 'Toàn tổ chức';
-  // Đối soát (rule P01) rates the same gap per VM, up to VƯỢT NGƯỠNG: say what each level is about
-  const scale = miss.length ? 'Thiếu agent ở đây xét độ phủ toàn tổ chức; Đối soát xếp từng VM, VM thuộc hệ thống mức 1–2 lên VƯỢT NGƯỠNG.' : '';
-  if (short.length) return uiVerdict('crit', meta, `Thiếu ${asRange(short[0].shortfall, short[0].shortfallMax)} ${short[0].unit} ${short[0].label}.`, [agents, scale, open].filter(Boolean), 'Kết luận tài sản & license', action);
-  if (miss.length) return uiVerdict('bad', meta, agents, [scale, open].filter(Boolean), 'Kết luận tài sản & license', action);
+  if (short.length) return uiVerdict('crit', meta, `Thiếu ${asRange(short[0].shortfall, short[0].shortfallMax)} ${short[0].unit} ${short[0].label}.`, [agents, open].filter(Boolean), 'Kết luận tài sản & license', action);
+  if (miss.length) return uiVerdict('bad', meta, agents, [open].filter(Boolean), 'Kết luận tài sản & license', action);
   if (unknown) return uiVerdict('warn', meta, open, [], 'Kết luận tài sản & license', action);
   return uiVerdict('ok', meta, 'Không sản phẩm nào thiếu license.', [], 'Kết luận tài sản & license');
 }
@@ -149,7 +147,7 @@ function asDraw(mount) {
   const hw = d.hardware, vt = d.virtual, ep = d.endpoint, ps = hw.physicalServers;
   const hostN = Object.values(hw.hosts).reduce((a, p) => a + p.count, 0);
   const showEnt = d.licenseOn;
-  mount.innerHTML = `${asVerdict(d)}${uiKpiStrip([
+  const kpis = uiKpiStrip([
       { label: 'Máy chủ vật lý', valueHtml: asNum(ps.total, 'phys:all', 'máy chủ vật lý'),
         subHtml: `${asNum(ps.virtualization, 'phys:virt', 'máy chủ vật lý chạy ảo hoá')} chạy ảo hoá · ${asNum(ps.bareMetal, 'phys:bare', 'máy chủ bare-metal')} bare-metal` },
       { label: 'Host ảo hoá', value: fmtInt(hostN), sub: Object.entries(hw.hosts).map(([p, v]) => `${AS_PLATFORM[p] || p} ${v.count}`).join(' · ') || '—' },
@@ -158,14 +156,16 @@ function asDraw(mount) {
       { label: 'Độ phủ Sophos', value: ep.coveragePct == null ? '—' : `${uiNumber(ep.coveragePct, 1)}\u00a0%`, ...(ep.configured ? { sub: ep.pendingLabel || 'VM máy chủ đang bật' }
           : { subHtml: `${uiTag('Chưa có nguồn')} <button class="link-btn" type="button" data-nav-link="set-sources">Nguồn dữ liệu</button>` }),
         status: ep.configured && !ep.pending && ep.missing.length ? { cls: 'bad', text: UI_LEVELS.bad[1] } : undefined },
-    ])}
-    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nhu cầu license</div>
+    ]);
+  mount.innerHTML = `${asVerdict(d)}
+    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Nhu cầu license ${ep.configured ? uiInfo('Thiếu agent ở đây xét độ phủ toàn tổ chức; Đối soát dữ liệu xếp từng VM, VM thuộc hệ thống mức 1–2 lên VƯỢT NGƯỠNG.', 'Mức thiếu agent') : ''}</div>
       <p class="panel-sub">Suy ra từ dữ liệu đã thu thập, toàn tổ chức.${d.licenseOn ? '' : ' Module License đang tắt nên không so với quyền sử dụng.'}</p></div>
       ${uiPhoneFold(`<div class="panel-toolbar infra-toolbar">
         <button class="btn btn-secondary btn-sm" type="button" data-as-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
         <button class="btn btn-secondary btn-sm" type="button" data-as-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>
-        ${featureOn('license') ? '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="lic-assess">Khai quyền sử dụng</button>' : ''}</div>`, { label: 'Xuất, khai quyền' })}</div>
+        ${featureOn('license') ? '<button class="btn btn-secondary btn-sm" type="button" data-as-declare>Khai quyền sử dụng</button>' : ''}</div>`, { label: 'Xuất, khai quyền' })}</div>
       ${asLicenseTable(d.licenses, showEnt)}</section>
+    ${kpis}
     <div class="as-grid">
       ${asPanel('hw', 'Phần cứng', 'Máy chủ vật lý theo sổ CI; thiết bị Data Center chỉ để đối chiếu, không cộng vào tổng.', asList([
         ['Máy chủ vật lý chạy ảo hoá', asNum(ps.virtualization, 'phys:virt', 'máy chủ vật lý chạy ảo hoá')], ['Bare-metal', asNum(ps.bareMetal, 'phys:bare', 'máy chủ bare-metal')],
@@ -184,6 +184,7 @@ function asDraw(mount) {
       ${asPanel('sw', 'Phần mềm có license', 'Đọc từ Sophos XDR (chương trình đã cài).', asSoftwareHtml(d.software))}
     </div>
     ${ep.configured ? asPanel('missing', `VM máy chủ chưa có agent (${fmtInt(ep.missing.length)})`, 'VM Windows / Linux đang bật, không khớp agent Sophos nào.', asMissingHtml(ep)) : ''}`;
+  mount.querySelectorAll('[data-as-declare]').forEach(b => { b.onclick = asDeclare; });
   mount.querySelectorAll('[data-as-dl]').forEach(b => {
     b.onclick = () => ({ pdf: api.licensing.assetSummaryPdf, xlsx: api.licensing.assetSummaryXlsx })[b.dataset.asDl].download({}, `ICO_Tong_hop_tai_san.${b.dataset.asDl}`);
   });
@@ -192,7 +193,7 @@ function asDraw(mount) {
   });
   mount.querySelectorAll('[data-as-fold]').forEach(el => { el.ontoggle = () => asState.open[el.open ? 'add' : 'delete'](el.dataset.asFold); });
   const openBtn = mount.querySelector('[data-as-open]');
-  if (openBtn) openBtn.onclick = () => { const el = mount.querySelector(`[data-as-fold="${openBtn.dataset.asOpen}"]`); el.open = true; el.scrollIntoView({ block: 'start' }); el.querySelector('summary').focus({ preventScroll: true }); };
+  if (openBtn) openBtn.onclick = () => { const el = mount.querySelector(`[data-as-fold="${openBtn.dataset.asOpen}"]`); uiGoToFold(el); };
   const more = mount.querySelector('[data-as-more]');
   if (more) more.onclick = () => { asState.allMissing = true; asDraw(mount); };
   const mx = mount.querySelector('[data-as-missing-xlsx]');
@@ -200,6 +201,17 @@ function asDraw(mount) {
     cols: [{ key: 'vm', label: 'VM' }, { key: 'ip', label: 'IP' }, { key: 'vcenterKey', label: 'vCenter' }, { key: 'category', label: 'Loại HĐH' }],
     rows: ep.missing.map(m => ({ ...m, category: LIC_CATEGORY_LABEL[m.category] || m.category })) });
   refreshIcons();
+}
+
+/* Straight to the entitlement form on Quy hoạch → License (browser Back returns here). The page builds its button only after
+   its data has loaded, so wait for it (10 s), then press it. */
+function asDeclare() {
+  location.hash = `#/${PAGE_ROUTE['lic-assess'].path}`;
+  const t0 = Date.now(), timer = setInterval(() => {
+    const btn = $('#licBody [data-lic-action="ent-open"]:not([data-id])');
+    if (btn) btn.click();
+    if (btn || Date.now() - t0 > 10000) clearInterval(timer);
+  }, 100);
 }
 
 async function renderAssetSummaryView() {

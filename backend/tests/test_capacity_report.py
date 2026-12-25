@@ -37,7 +37,7 @@ def test_brief_healthy_uses_new_wording():
     b = _brief([_host("h1"), _host("h2")], [_vm(f"v{i}", vcpu=4, ram=8) for i in range(10)])
     assert b["headline"] == "Hạ tầng ổn định, còn chỗ. Kỳ này chưa cần mua thêm máy chủ."
     assert b["recommendations"][0]["title"] == "Còn chỗ, chưa cần mua thêm máy chủ"
-    assert b["decision_line"] == "Kỳ này không có đề xuất cần cho ý kiến. Việc còn lại do chủ hệ thống từng cụm xử lý."
+    assert b["decision_line"] == "Kỳ này không có đề xuất cần cho ý kiến. Việc còn lại do chủ hệ thống từng cluster xử lý."
     assert b["points"][0].startswith("Capacity: AN TOÀN. CPU dùng ") and b["points"][0].endswith("giới hạn cho phép.")
     assert "{" not in "".join(_texts(b))
 
@@ -49,9 +49,9 @@ def test_brief_has_four_stat_cards_and_no_banned_words():
     b = _brief(hosts, vms)
     assert [s["label"] for s in b["stats"]] == ["Còn chứa thêm", "Chạm giới hạn", "Dự phòng khi mất một host", "Thu hồi được"]
     ha = next(s for s in b["stats"] if s["label"] == "Dự phòng khi mất một host")
-    assert ha["value"] == "1/1 cụm chưa đạt" and ha["sub"] == "chưa cụm nào đạt" and ha["cls"] == "crit"
+    assert ha["value"] == "1/1 chưa đạt" and ha["sub"] == "chưa cluster nào đạt" and ha["cls"] == "crit"
     titles = [r["title"] for r in b["recommendations"]]
-    assert "1/1 cụm không đáp ứng dự phòng khi mất một host (C1)" in titles
+    assert "1/1 cluster không đáp ứng dự phòng khi mất một host (C1)" in titles
     assert "4 VM không dùng vẫn giữ 8 CPU ảo và 16 GB RAM" in titles
     assert not [t for t in _texts(b) if BANNED.search(t)]
 
@@ -65,7 +65,7 @@ def test_brief_fit_stat_when_over_the_limit():
 def test_brief_ha_stat_empty_state():
     b = _brief([_host("h1")], [_vm("v1")])
     ha = next(s for s in b["stats"] if s["label"] == "Dự phòng khi mất một host")
-    assert ha["value"] == "—" and ha["sub"] == "không có cụm từ 2 host"
+    assert ha["value"] == "—" and ha["sub"] == "không có cluster từ 2 host"
 
 
 def test_runway_phrase():
@@ -336,7 +336,7 @@ def test_executive_decision_cards_five_lines_and_new_wording():
     recs = _brief(*_reclaim_fleet())["recommendations"]
     assert not [r for r in recs if re.match(r"(Duyệt|Đồng ý)", r["decision"])]
     ha = next(r for r in recs if "dự phòng khi mất một host" in r["title"])
-    assert ha["action"].startswith("Bổ sung 3 host dự phòng cho cụm: C1.")
+    assert ha["action"].startswith("Bổ sung 3 host dự phòng cho cluster: C1.")
     rec = next(r for r in recs if "VM không dùng" in r["title"])
     assert rec["action"].startswith("Gửi danh sách 3 VM cho chủ ứng dụng") and "4 CPU ảo" not in rec["action"]
 
@@ -440,11 +440,11 @@ def test_headline_hot_wording_and_ha_stat_with_passing_clusters():
     b = _brief(hosts, vms)
     assert b["health_cls"] in ("ok", "warn")
     lead = "Cần theo dõi, và cần xử lý: " if b["health_cls"] == "warn" else "Nhìn chung an toàn, nhưng cần xử lý: "
-    assert b["headline"] == lead + "1/2 cụm không đáp ứng dự phòng khi mất một host (A)."
+    assert b["headline"] == lead + "1/2 cluster không đáp ứng dự phòng khi mất một host (A)."
     ha = next(s for s in b["stats"] if s["label"] == "Dự phòng khi mất một host")
-    assert ha["value"] == "1/2 cụm chưa đạt" and ha["sub"] == "1 cụm còn lại đạt" and ha["cls"] == "crit"
-    assert rp._one_name("3 cụm đang quá tải: A, B, C …") == "3 cụm đang quá tải: A…"
-    assert rp._one_name("2/5 cụm không đáp ứng dự phòng khi mất một host (A, B)") == "2/5 cụm không đáp ứng dự phòng khi mất một host (A…)"
+    assert ha["value"] == "1/2 chưa đạt" and ha["sub"] == "1 cluster còn lại đạt" and ha["cls"] == "crit"
+    assert rp._one_name("3 cluster đang quá tải: A, B, C …") == "3 cluster đang quá tải: A…"
+    assert rp._one_name("2/5 cluster không đáp ứng dự phòng khi mất một host (A, B)") == "2/5 cluster không đáp ứng dự phòng khi mất một host (A…)"
     assert len(b["headline"].split()) <= 24
 
 
@@ -460,7 +460,7 @@ def test_compact_cluster_list_capped_at_14_rows():
     many = [_crow(f"x{i:02d}", "vc1", 90 + i % 9, "bad") for i in range(40)]
     p = rp.pick_cluster_blocks(many, [])
     assert p["compact"] and len(p["blocks"]) == 14 and p["more"] == 26
-    assert "+26 cụm khác ở Báo cáo Kỹ thuật" in rp.cluster_blocks_html(p)
+    assert "+26 cluster khác ở Báo cáo Kỹ thuật" in rp.cluster_blocks_html(p)
     assert _pages(_html(*_fleet(40, bad=30))) == 3
 
 
@@ -482,7 +482,7 @@ def test_owner_table_hosts_before_vms_within_a_level():
 
 def test_cluster_finding_dropped_when_same_set_as_over_or_ha():
     b = _brief(*_reclaim_fleet())                                                   # C1 is over the RAM limit and fails N+1
-    assert not [r for r in b["recommendations"] if "cụm đang quá tải" in r["title"]]
+    assert not [r for r in b["recommendations"] if "cluster đang quá tải" in r["title"]]
 
 
 def test_removed_dead_code():
@@ -505,7 +505,7 @@ def test_visual_numbers_over_ha_reclaim_crit():
     assert over["kind"] == "computed" and over["rows"] == [{"label": "RAM", "now": 692 / 512 * 100, "after": 692 / (512 + extra) * 100}]
     assert round(over["rows"][0]["after"], 1) == 79.0 and extra >= 352
     assert "Bổ sung khoảng +364 GB RAM cho C1 để về dưới 80% giới hạn." in _rec(b, "RAM vượt")["action"]
-    ha = _rec(b, "1/1 cụm")["visual"]
+    ha = _rec(b, "1/1 cluster")["visual"]
     hosts, vms = _reclaim_fleet()
     now = capacity.evaluate_ha_headroom(hosts, vms, POLICY)[0]
     one = capacity.evaluate_ha_headroom(hosts + [_host("x")], vms, POLICY)[0]
@@ -516,7 +516,7 @@ def test_visual_numbers_over_ha_reclaim_crit():
     assert spare["survives"]
     assert ha["rows"] == [{"label": "C1", "now": max(now["cpuPctAfter"], now["ramPctAfter"]), "after": max(spare["cpuPctAfter"], spare["ramPctAfter"])}]
     assert round(ha["rows"][0]["now"], 1) == 270.3 and round(ha["rows"][0]["after"], 1) == 67.6 and "thêm 3 máy chủ" in ha["caption"]
-    assert "Bổ sung 3 host dự phòng cho cụm: C1." in _rec(b, "1/1 cụm")["action"]
+    assert "Bổ sung 3 host dự phòng cho cluster: C1." in _rec(b, "1/1 cluster")["action"]
     rec = _rec(b, "3 VM không dùng")["visual"]
     assert [r["label"] for r in rec["rows"]] == ["CPU ảo", "RAM"]
     assert round(rec["rows"][1]["now"], 1) == 135.2 and round(rec["rows"][1]["after"], 1) == 111.7      # (692 - 3 x 40) / 512
@@ -563,16 +563,16 @@ def test_headroom_actions_size_to_under_80_percent():
 def test_ha_needs_up_to_k_hosts_and_gives_up_after_10():
     hosts, vms = _reclaim_fleet()
     b = _brief(hosts, vms)
-    rec = _rec(b, "1/1 cụm")
-    assert "Bổ sung 3 host dự phòng cho cụm: C1." in rec["action"] and rec["visual"]["rows"][0]["after"] < 80      # k: survives AND after the loss < 80 %
+    rec = _rec(b, "1/1 cluster")
+    assert "Bổ sung 3 host dự phòng cho cluster: C1." in rec["action"] and rec["visual"]["rows"][0]["after"] < 80      # k: survives AND after the loss < 80 %
     assert rp.ha_spare_fit({("vc1", "C1"): (hosts, vms)}, [{"vcenterKey": "vc1", "cluster": "C1"}], POLICY)[("vc1", "C1")][0] == 3
     # the Technical work list uses the same k
     crows, ha = capacity.build_cluster_rows(hosts, vms, POLICY), capacity.evaluate_ha_headroom(hosts, vms, POLICY)
     act = rp._technical_headroom_actions(crows, POLICY, ha, hosts, vms)[0]
     assert act["haK"] == 3 and "Thêm 3 host dự phòng" in rp._tech_actions_html([act])
     big = [_vm(f"b{i}", vcpu=2, ram=100) for i in range(60)]                                 # 6.000 GB on 2 x 256 GB: 11 hosts would not do
-    rec = _rec(_brief([_host("h1"), _host("h2")], big), "1/1 cụm")
-    assert "Cần thiết kế lại cụm (thêm hơn 10 host không đủ): C1." in rec["action"] and rec["visual"] is None
+    rec = _rec(_brief([_host("h1"), _host("h2")], big), "1/1 cluster")
+    assert "Cần thiết kế lại cluster (thêm hơn 10 host không đủ): C1." in rec["action"] and rec["visual"] is None
 
 
 def test_near_proposal_states_k_hosts():

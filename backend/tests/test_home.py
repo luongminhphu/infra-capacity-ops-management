@@ -165,6 +165,10 @@ def test_recent_entity_and_pinned_pages_pref_shape(editor):
     pages = ["dashboard", "dashboard", "<x>", 3] + [f"p-{i}" for i in range(20)]
     assert json.loads(put("pinnedPages", json.dumps(pages))) == ["dashboard"] + [f"p-{i}" for i in range(11)]
     assert put("pinnedPages", "[]") == ""
+    ok = {"name": "Host lệch", "hash": "#/security?sev=crit&svc=vc-1"}
+    bad = [{"name": "x", "hash": "javascript:alert(1)//#/a?b"}, {"name": "x", "hash": "https://evil/#/a?b=1"}, {"name": "", "hash": "#/a?b=1"}, {"name": "x", "hash": '#/a?b="><i>'}, {"name": "x", "hash": "#/home"}]
+    assert json.loads(put("savedViews", json.dumps([ok, *bad]))) == [ok]
+    assert len(json.loads(put("savedViews", json.dumps([ok] * 12)))) == 8
 
 
 def test_ops_alerts_sent_once_and_rearmed(monkeypatch):

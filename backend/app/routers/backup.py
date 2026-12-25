@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from .. import data_access
+from .. import data_access, inbox
 from ..backup import analysis
 from ..backup.client import NetBackupError
 from ..backup.collector import sync_netbackup
@@ -26,7 +26,7 @@ from ..shared import workers
 from ..timeutil import iso_tree, now_vn_str, to_iso_utc, to_vn_date, vn_to_utc
 
 from ..shared.errors import FieldError  # noqa: E402
-from ..backup.service import _keys, build_summary, schedule_rules, scope_rules, thresholds  # noqa: E402
+from ..backup.service import _keys, build_summary, build_summary_inputs, coverage_owners, schedule_rules, scope_rules, thresholds  # noqa: E402
 from ..features import require_feature
 logger = logging.getLogger("vco.routers.backup")
 router = APIRouter(prefix="/api/backup", tags=["backup"], dependencies=[Depends(require_feature("backup"))])
@@ -95,7 +95,8 @@ def sync_all(user: User = Depends(require_admin)):
 @router.get("/summary", summary="Tổng quan sao lưu: tỷ lệ thành công, RPO, dung lượng")
 def summary(server: Optional[str] = Query(default="all"), days: int = Query(default=7, ge=1, le=90),
             osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    res = build_summary(db, server, days, osc=osc)
+    res, inp = build_summary_inputs(db, server, days, osc=osc)
+    coverage_owners(db, res, inp)
     res["failedJobs"] = res["failedJobs"][:200]
     return iso_tree(res)
 
@@ -392,6 +393,8 @@ def put_thresholds(payload: ThresholdsIn, db: Session = Depends(get_db), user: U
         raise FieldError(bad[1], bad[0])
     if "rpo_by_criticality" in data:       # reports print it: "1e2" is stored as 100
         data["rpo_by_criticality"] = ",".join(f"{float(p):g}" for p in data["rpo_by_criticality"].split(","))
+    was = vars(thresholds(db))
+    changed = {k: [was.get(k), v] for k, v in data.items() if was.get(k) != v}
     for k, v in data.items():
         key = "backup_" + k
         row = db.query(AppSetting).filter(AppSetting.key == key).first()
@@ -399,8 +402,7 @@ def put_thresholds(payload: ThresholdsIn, db: Session = Depends(get_db), user: U
             row.value = str(v)[:255]
         else:
             db.add(AppSetting(key=key, value=str(v)[:255]))
-    db.commit()
-    return _thresholds_out(thresholds(db))
+    return inbox.changed(db, user, "backup.thresholds", changed, lambda s: _thresholds_out(thresholds(s)))
 
 
 def _logo(db: Session) -> Optional[str]:
@@ -455,7 +457,7 @@ def report_pdf(server: Optional[str] = Query(default="all"), days: int = Query(d
     label = " · ".join(x for x in (_scope_label(server), res.get("ownerScope"), note) if x)
     nas = _offload_for_report(db, server, policy, res["thresholds"], sc) if view == "technical" or policy else None      # the Executive report only adds a card for a chosen scenario
     pdf = report_backup.build_backup_pdf(res, servers, label, logo_data_url=_logo(db), appendix=appendix, view=view, dr=dr, brief=brief, offload=nas)
-    suffix = "_dieu_hanh" if view == "executive" else "_ky_thuat"
+    suffix = ("_dieu_hanh" if view == "executive" else "_ky_thuat") + ("_gia_dinh" if policy else "")
     return StreamingResponse(iter([pdf]), media_type="application/pdf",
                              headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Bao_cao_backup" + suffix, days, "pdf")}"'})
 
@@ -471,7 +473,7 @@ def report_xlsx(server: Optional[str] = Query(default="all"), days: int = Query(
     data = workers.run(excel_backup.build_backup_xlsx, res, jobs_rows, servers, " · ".join(x for x in (_scope_label(server), res.get("ownerScope")) if x),
                        offload=_offload_for_report(db, server, policy, res["thresholds"], sc))
     return StreamingResponse(iter([data]), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                             headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Thong_ke_backup", days, "xlsx")}"'})
+                             headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Thong_ke_backup" + ("_gia_dinh" if policy else ""), days, "xlsx")}"'})
 
 
 

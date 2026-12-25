@@ -115,6 +115,8 @@ def check_thresholds(th: BackupThresholds, sent: Iterable[str] = ()) -> Optional
         if a > b:
             field = low if low in sent and high not in sent else high
             return field, f"{msg} ({a:g} > {b:g})."
+    if len(str(th.coverage_exclude or "")) > 255:       # the column keeps 255: a name cut in half would exclude other VMs
+        return "coverage_exclude", "Danh sách loại trừ dài quá 255 ký tự. Rút gọn bằng phần tên chung, ví dụ “tmp-”."
     parts = str(th.rpo_by_criticality).split(",")
     try:
         ok = len(parts) == 4 and all(1 <= float(p) <= 2160 for p in parts)
@@ -766,11 +768,14 @@ def verdict(findings: List[Dict[str, Any]], readiness: str) -> Optional[str]:
     worst = [f for f in findings if f["severity"] == sev] if sev else []
     if not worst:
         return None
-    # "nhóm": the inbox splits them into one item per job / client, a larger number next to this one
     order = {"Storage": 0, "Nguyên nhân lỗi": 1}
     top = min(worst, key=lambda f: order.get(f["area"], 2))
     todo = "xử lý ngay" if sev == "critical" else "theo dõi"
-    rest = f"; còn {len(worst) - 1} phát hiện khác cần {todo}" if len(worst) > 1 else ""
+    # "nhóm" = same area and advice (as the findings table groups them; the inbox splits them per job / client). A disk pool
+    # in the sentence already explains the failures of the storage group: not counted again.
+    own = sc.GROUP_ACTION["storage"] if top["area"] == "Storage" else None
+    groups = {(f["area"], f.get("action")) for f in worst if f is not top and not (own and f.get("action") == own)}
+    rest = f"; còn {len(groups)} nhóm vấn đề khác cần {todo}" if groups else ""
     return f"{top['title']}{rest}."
 
 

@@ -81,12 +81,12 @@ async function renderOwnerPortal() {
     return;
   }
   const cards = opState.systems.map(s => `<tr><td><b>${esc(s.name)}</b><span class="muted-sub mono">${esc(s.code)}</span></td>
-      <td>${esc([s.project, s.department].filter(Boolean).join(' · ') || '—')}</td><td>${uiTag(s.criticalityLabel)}</td>
-      <td>${esc(s.envLabel)}</td><td class="num">${fmtInt(s.vmCount)}</td>
-      <td class="num">${opCost(s.id)}</td></tr>`).join('');
+      <td data-label="Dự án · phòng ban">${esc([s.project, s.department].filter(Boolean).join(' · ') || '—')}</td><td data-label="Mức quan trọng">${uiTag(s.criticalityLabel)}</td>
+      <td data-label="Môi trường">${esc(s.envLabel)}</td><td class="num" data-label="VM">${fmtInt(s.vmCount)}</td>
+      <td class="num" data-label="Chi phí / tháng">${opCost(s.id)}</td></tr>`).join('');
   const rows = opState.vms.map(v => `<tr><td><b>${esc(v.vm)}</b><span class="muted-sub">${esc(v.vcenterKey)} · ${esc(v.cluster || '—')}</span></td>
-      <td class="mono">${esc(v.ip || '—')}</td><td>${esc(v.systemCode)}</td><td>${uiPower(v.powerOn)}</td>
-      <td class="num">${esc(uiNumber(v.vcpu))}</td><td class="num">${esc(uiNumber(v.ramGB))}</td></tr>`).join('');
+      <td class="mono" data-label="IP">${esc(v.ip || '—')}</td><td data-label="Hệ thống">${esc(v.systemCode)}</td><td data-label="Bật / tắt">${uiPower(v.powerOn)}</td>
+      <td class="num" data-label="vCPU">${esc(uiNumber(v.vcpu))}</td><td class="num" data-label="RAM (GB)">${esc(uiNumber(v.ramGB))}</td></tr>`).join('');
   const reviews = (opState.reviews || []).map(r => opReviewItem(r, `#/owner/review/${r.id}`, r.status === 'open' ? `Hạn ${esc(uiDate(r.dueAt))}` : 'Đã đóng',
     r.status === 'open' && r.decided < r.items ? uiPill('warn', 'THEO DÕI', 'Cần xác nhận') : uiTag(r.status === 'open' ? 'Đã xác nhận đủ' : 'Đã đóng'))).join('');
   const cur = opState.systems.find(s => String(s.id) === String(opState.system));
@@ -96,13 +96,13 @@ async function renderOwnerPortal() {
     ${reviews ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Rà soát định kỳ</div><ul class="home-list">${reviews}</ul></section>` : ''}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Hệ thống của bạn (${fmtInt(opState.systems.length)})</div>
       <p class="panel-sub">Hệ thống bạn là owner hoặc người thay thế. Nhóm hạ tầng dùng danh sách này để hỏi bạn xác nhận VM trong đợt rà soát 6 tháng.</p>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Hệ thống"><table class="data-table">
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Hệ thống"><table class="data-table table-stack" data-ui-sort>
         <thead><tr><th>Hệ thống</th><th>Dự án · phòng ban</th><th>Mức quan trọng</th><th>Môi trường</th><th class="num">VM</th><th class="num">Chi phí hạ tầng / tháng</th></tr></thead>
         <tbody>${cards}</tbody></table></div></section>
     ${opState.profile ? `<section class="panel">${osProfileHtml(opState.profile)}${opIncidentsHtml(opState.profile)}</section>` : ''}
     <section class="table-card"><div class="panel-head"><div class="panel-title" role="heading" aria-level="2">VM (${fmtInt(opState.vms.length)})</div>
       </div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="VM"><table class="data-table">
+      <div class="table-scroll" role="region" tabindex="0" aria-label="VM"><table class="data-table table-stack" data-ui-sort>
         <thead><tr><th>VM</th><th>IP</th><th>Hệ thống</th><th>Bật / tắt</th><th class="num">vCPU</th><th class="num">RAM (GB)</th></tr></thead>
         <tbody>${rows || uiEmptyRow(6, 'Hệ thống chưa có VM nào được gán.')}</tbody></table></div></section>`;
   $('#opSystem').onchange = (e) => { opState.system = e.target.value; renderOwnerPortal(); };
@@ -114,7 +114,7 @@ async function renderOwnerPortal() {
 }
 function opScrollIncidents() {
   const el = $('#opIncidents');
-  if (el) { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); }
+  uiGoTo(el, 'start');
 }
 
 document.addEventListener('click', async (e) => {

@@ -84,7 +84,7 @@ def collect(cfg: StorageConfig, peers: List[str]) -> Dict[str, Any]:
                  for i in (1, 2)])
     issues, alerts = [], []
     if cfg.vendor == "netapp":
-        issues.append({"name": f"{cfg.key}-02", "type": "failed_power_supply", "status": "failed", "details": "1 nguồn hỏng — PSU2 failed"})
+        issues.append({"name": f"{cfg.key}-02", "type": "failed_power_supply", "status": "failed", "details": "1 nguồn hỏng: PSU2"})
         alerts.append({"id": "ems-1", "severity": "warning", "summary": "Power supply 2 on node is in a degraded state.",
                        "component": f"{cfg.key}-02 monitor.chassisPowerSupply.degraded", "at": (now - dt.timedelta(hours=3)).isoformat() + "Z"})
     elif "rc20" in model.lower():

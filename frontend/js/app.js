@@ -95,10 +95,32 @@ const pageName = (id) => { const r = PAGE_ROUTE[id]; return r.entry.tabs.length 
 function renderPin() {
   const b = $('#btnPin'), on = pinnedPages().includes(activeNavId);
   $('#pageTools').hidden = !PAGE_ROUTE[activeNavId] && activeNavId !== 'entity';
-  b.hidden = !PAGE_ROUTE[activeNavId];      // an object card has its guide, but cannot be pinned
+  b.hidden = $('#btnSaveView').hidden = !PAGE_ROUTE[activeNavId];      // an object card has its guide, but cannot be pinned
   b.setAttribute('aria-pressed', String(on));
   b.title = on ? 'Bỏ ghim trang này' : 'Ghim trang này lên đầu menu';
 }
+/* A page kept with its filters (pref savedViews = [{name, hash}]): the address already holds the filters, so a saved view is a named link. */
+const SAVED_VIEWS_MAX = 8;      // = routers/home.py SAVED_VIEWS_MAX
+const savedViews = () => uiPrefList('savedViews').filter(v => v && v.hash && navItemVisible(PATH_PAGE[v.hash.slice(2).split('?')[0]]));
+function putViews(list) { uiSetPref('savedViews', JSON.stringify(list)); redrawPins(); }
+async function saveView() {
+  const all = uiPrefList('savedViews'), hash = location.hash;
+  if (!hash.includes('?')) { uiToast('Chưa có bộ lọc nào để lưu: chọn bộ lọc hoặc phạm vi trước. Muốn giữ cả trang thì bấm Ghim.'); return; }
+  if (hash.length > 260 || hash.length - hash.indexOf('?') > 201) { uiToast('Bộ lọc này quá dài để lưu: bớt điều kiện hoặc bỏ mục đang mở.'); return; }      // same limit as _VIEW_HASH on the server
+  if (all.length >= SAVED_VIEWS_MAX) { uiToast(`Chỉ lưu được ${SAVED_VIEWS_MAX} bộ lọc. Xoá một bộ lọc trước.`); return; }
+  const name = await uiPrompt('Tên bộ lọc', `${pageName(activeNavId)}`.slice(0, 60), { title: 'Lưu bộ lọc của trang này', okLabel: 'Lưu', maxLength: 60, note: 'Bộ lọc và phạm vi đang chọn hiện ở đầu menu và trong Ctrl K. Bộ lọc owner không đi kèm.' });
+  if (!name || !name.trim()) return;
+  putViews([...all, { name: name.trim(), hash }]);
+  uiToast(`Đã lưu bộ lọc “${name.trim()}”.`, { undo: () => putViews(all) });
+}
+function dropView(hash) {
+  const all = uiPrefList('savedViews'), v = all.find(x => x.hash === hash);
+  if (!v) return;
+  putViews(all.filter(x => x !== v));
+  uiToast(`Đã xoá bộ lọc “${v.name}”.`, { undo: () => putViews(all) });
+}
+const savedHtml = () => (savedViews().length ? `<div class="nav-pins" role="group" aria-label="Bộ lọc đã lưu"><span class="nav-sub-label" aria-hidden="true">Bộ lọc đã lưu</span>${savedViews().map(v =>
+  `<span class="nav-saved"><a class="nav-item nav-pin" href="${esc(v.hash)}"><i data-lucide="filter"></i><span>${esc(v.name)}</span></a><button class="btn btn-ghost btn-sm" type="button" data-view-drop="${esc(v.hash)}" aria-label="Xoá bộ lọc ${esc(v.name)}"><i data-lucide="x"></i></button></span>`).join('')}</div>` : '');
 function redrawPins() { renderSubNav(); markNav(); renderPin(); }
 function togglePin() {
   const id = activeNavId, on = pinnedPages().includes(id), all = uiPrefList('pinnedPages');      // all: keeps pins of modules switched off for now
@@ -117,7 +139,7 @@ function renderSubNav() {
   const g = navGroup, es = groupEntries(g), tabsMode = isTabsMode(g);
   $('#subNavTitle').textContent = groupName(g);
   $('#subNav').setAttribute('aria-label', groupName(g));
-  $('#mainNav').innerHTML = pinnedHtml() + (tabsMode
+  $('#mainNav').innerHTML = pinnedHtml() + savedHtml() + (tabsMode
     ? entryTabs(es[0]).map((id, i) => navLink(id, 'nav-item', `<i data-lucide="${NAV_ITEMS[id].icon}"></i><span>${esc(PAGE_ROUTE[id].tab)}</span>`, i ? '' : ` data-entry="${es[0].key}"`)).join('')
     : entryLinks(es, en => ` title="${esc(en.tabs.map(t => t[2]).join(' · '))}"`));
   if (typeof homeApplyBadges === 'function') homeApplyBadges();
@@ -247,6 +269,8 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('click', (e) => {
   if (e.target.closest('#btnShortcuts')) showShortcuts();
   else if (e.target.closest('#btnPin')) togglePin();
+  else if (e.target.closest('#btnSaveView')) saveView();
+  else if (e.target.closest('[data-view-drop]')) dropView(e.target.closest('[data-view-drop]').dataset.viewDrop);
   else if (e.target.closest('#btnGuide, [data-open-guide]')) showGuide();
 });
 
@@ -315,6 +339,19 @@ function guideTabs(guide) {
       id === activeNavId ? ' aria-current="page"' : ''}>${esc(label)}</a>: ${esc(NAV_ITEMS[id].desc || NAV_ITEMS[id].title)}</li>`).join('')}</ul>`);
   }));
 }
+/* Every "Tải lại" button: busy until the requests its click started are answered, then says when the page was read. */
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b || b.textContent.trim() !== 'Tải lại' || b.closest('dialog, .ui-error')) return;
+  const page = location.hash.split('?')[0], fails = apiFailCount;
+  await new Promise(r => setTimeout(r, 0));      // the page's own handler starts first
+  if (!apiBusyCount) return;
+  b.disabled = true; b.setAttribute('aria-busy', 'true');
+  const until = Date.now() + 30000;      // a long unrelated call (AI) must not keep the button
+  while (apiBusyCount && Date.now() < until) await new Promise(r => setTimeout(r, 100));
+  b.disabled = false; b.removeAttribute('aria-busy');
+  if (!apiBusyCount && page === location.hash.split('?')[0] && fails === apiFailCount) uiToast(`Đã đọc lại lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}.`);
+}, true);
 async function showGuide() {
   uiPanelDialog('Hướng dẫn sử dụng', uiLoading(), '<button class="btn btn-secondary btn-sm" type="button" data-sp-close>Đóng</button>');
   const box = $('#spDialogBody .sp-dialog-body');
@@ -340,7 +377,9 @@ function updateScopeControls(item) {
   const bar = $('#topbarScope');
   if (bar) bar.classList.toggle('hidden', scope.size === 0);
   const lbl = bar && bar.querySelector('.scope-label');        // "Phạm vi" next to an Owner button alone read as a broken filter
-  if (lbl) lbl.classList.toggle('hidden', ![...bar.querySelectorAll('select[data-scope]')].some(el => !el.classList.contains('hidden')));
+  const slim = !!bar && ![...bar.querySelectorAll('select[data-scope]')].some(el => !el.classList.contains('hidden'));
+  if (lbl) lbl.classList.toggle('hidden', slim);
+  if (bar) bar.classList.toggle('is-slim', slim);      // the Owner button alone shares the tabs' row
   if (typeof ownerScopeRenderControls === 'function') queueMicrotask(ownerScopeRenderControls);      // the Owner line follows the page
 }
 

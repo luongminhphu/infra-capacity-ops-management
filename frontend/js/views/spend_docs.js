@@ -138,7 +138,7 @@ document.addEventListener('click', async (e) => {
   const dl = e.target.closest('[data-db-dl]');
   if (dl) {
     const [code, id] = dl.dataset.dbDl.split(':');
-    try { await api.spendDocs.downloadItem.download(code, id, {}, dl.dataset.dbName || 'chung-tu.pdf'); } catch (err) { uiAlert(err.message); }
+    try { await api.spendDocs.downloadItem.download(code, id, {}, dl.dataset.dbName || 'chung-tu.pdf'); } catch (err) { uiFail('Chưa tải được tài liệu', err); }
     return;
   }
   const go = e.target.closest('[data-db-goto]');
@@ -249,7 +249,7 @@ async function dbOpen(code, focus) {
   if (dbIsDirty() && !await uiConfirm('Bỏ thay đổi chưa lưu?', { okLabel: 'Bỏ thay đổi', cancelLabel: 'Tiếp tục sửa' })) return;
   let b;
   try { await spLoadMeta(); b = await api.spendDocs.bundleDetail(code); }
-  catch (err) { uiAlert(err.message); return; }
+  catch (err) { dbState.selected = code; spOpenFailed('#dbDetail', err); return; }
   dbState.selected = code;
   spRecent('docbundle', code, b.title);
   dbShow(b, focus);
@@ -272,7 +272,7 @@ function dbShow(b, focus) {
   const ed = dbEditable(b), analyzing = b.status === 'analyzing';
   const [tone, label] = DB_STATUS[b.status] || ['na', b.status];
   // flow step 0..4 and which button carries the next action (MASTER: one primary action per pane)
-  const step = analyzing ? 1 : { uploaded: 1, failed: 1, review: 2, split: b.links.length ? 4 : 3 }[b.status] ?? 1;
+  const step = analyzing ? 1 : { uploaded: 1, failed: 1, review: 2, split: b.links.length ? DB_FLOW.length : 3 }[b.status] ?? 1;      // split + linked: every step done
   const key = analyzing ? null : b.status === 'failed' ? 'retry' : ({ 1: 'save', 2: 'split', 3: 'link' })[step];
   const flow = uiFlow(DB_FLOW.map((label, i) => ({ label, state: i < step ? 'done' : i === step ? 'current' : 'todo' })), { label: 'Các bước xử lý hồ sơ' });
   const btn = (attr, text, cls = 'btn-secondary', icon = '') => ({ attr, cls, label: `${icon ? `<i data-lucide="${icon}"></i>` : ''}${text}` });
@@ -358,8 +358,8 @@ async function dbReloadList() {
   try { dbState.list = dbSort((await dbListBundles()).items); } catch (err) { return; }
   const lb = $('#dbList');
   if (lb) { lb.innerHTML = dbState.list.map(dbRow).join(''); uiListSelect('#dbList', 'dbCode', dbState.selected); }
-  const old = lb && lb.closest('.sp-split').parentElement.firstElementChild;      // the conclusion counts the same rows
-  if (old && !old.matches('h2')) old.outerHTML = dbVerdict(dbState.list);
+  const old = $('#spendMount .verdict');      // the conclusion counts the same rows
+  if (old) old.outerHTML = dbVerdict(dbState.list);
 }
 
 /* Thumbnails grid + item forms from dbState.items (kept in sync by dbRead before every structural edit). */

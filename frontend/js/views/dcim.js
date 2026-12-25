@@ -81,7 +81,7 @@ function dcimOverview(mount) {
   mount.innerHTML = `${verdict}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Tủ cần chú ý</div>
       <p class="panel-sub">Tủ ở mức theo dõi trở lên, chưa đủ dữ liệu, hoặc có máy lỗi phần cứng; tủ xấu nhất trước.</p>
-      ${rackRows ? `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Tủ</th><th>Mức</th><th>Lý do</th><th class="num">U dùng</th><th class="num">Công suất</th><th>Máy lỗi phần cứng</th></tr></thead>
+      ${rackRows ? `<div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Tủ</th><th>Mức</th><th>Lý do</th><th class="num">U dùng</th><th class="num">Công suất</th><th>Máy lỗi phần cứng</th></tr></thead>
         <tbody>${rackRows}</tbody></table></div>${watch.length > 12 ? `<p class="muted-sub">Còn ${fmtInt(watch.length - 12)} tủ — ${navLink('assets-racks', 'inline-link', 'xem Sơ đồ & tủ')}.</p>` : ''}`
         : uiEmpty('Không có tủ nào cần chú ý.')}</section>
     ${kpis}
@@ -104,12 +104,12 @@ function dcimPartners(mount) {
       <td data-label="Nhánh">${esc({ AB: 'A+B' }[x.feed] || x.feed || '—')}</td><td class="num" data-label="Khối lượng (kg)">${x.weightKg == null ? '—' : fmtInt(x.weightKg)}</td></tr>`).join('');
   mount.innerHTML = `${uiVerdict(!k.partners ? 'na' : k.partnerNoPower ? 'warn' : 'ok', `${fmtInt(k.partners)} thiết bị đối tác · mọi site`,
       !k.partners ? 'Chưa có thiết bị đối tác nào trong tủ.' : k.partnerNoPower ? `${fmtInt(k.partnerNoPower)} thiết bị chưa ghi công suất, đang tính 0 W.` : 'Mọi thiết bị đối tác đã ghi công suất.',
-      k.partners ? [`Chiếm ${fmtInt(k.partnerU)} U, ${fmtInt(k.partnerW)} W trong tủ HSC.`] : [], 'Kết luận thiết bị đối tác')}
+      k.partners ? [`Chiếm ${fmtInt(k.partnerU)} U, ${fmtInt(k.partnerW)} W trong tủ.`] : [], 'Kết luận thiết bị đối tác')}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Thiết bị đối tác trên các tủ</div>
-      <p class="panel-sub">Máy của bên thứ ba, không tính vào danh mục tài sản HSC.${uiIsAdmin() ? ' Bấm dòng để sửa hoặc xoá.' : ''}</p></div>
+      <p class="panel-sub">Máy của bên thứ ba, không tính vào danh mục tài sản của tổ chức.${uiIsAdmin() ? ' Bấm dòng để sửa hoặc xoá.' : ''}</p></div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-dcim-reload><i data-lucide="refresh-cw"></i>Tải lại</button>
         ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-dcim-partner-add><i data-lucide="plus"></i>Thêm thiết bị đối tác</button>' : ''}</div></div>
-      ${rows ? `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Đối tác</th><th>Thiết bị</th><th>Tủ</th><th>U</th><th class="num">Công suất (W)</th><th>Nhánh</th><th class="num">Khối lượng (kg)</th></tr></thead>
+      ${rows ? `<div class="table-scroll"><table class="data-table table-stack dcim-cards" data-ui-sort><thead><tr><th>Đối tác</th><th>Thiết bị</th><th>Tủ</th><th>U</th><th class="num">Công suất (W)</th><th>Nhánh</th><th class="num">Khối lượng (kg)</th></tr></thead>
         <tbody>${rows}</tbody></table></div>` : uiEmpty('Chưa có thiết bị đối tác.')}</section>`;
   refreshIcons();
 }
@@ -118,7 +118,7 @@ const dcimEditName = (text, label) => (uiIsAdmin() ? `<button class="link-btn" t
 
 /* The dialogs of Sơ đồ & tủ work on rkState: hand them the racks read here. */
 async function dcimUseRacks() {
-  try { await uiRequire('racks'); } catch (err) { uiAlert(err.message); return false; }
+  try { await uiRequire('racks'); } catch (err) { uiFail('Chưa mở được biểu mẫu', err, dcimUseRacks); return false; }
   rkState.data = dcimState.racks;
   if (!rkRacks().length) { uiAlert('Chưa có tủ rack nào. Thêm tủ trước.'); return false; }
   rkState.sel ??= rkRacks()[0].id;
@@ -173,7 +173,7 @@ function dcimHolds(mount) {
       <p class="panel-sub">U / điện giữ cho dự án sắp lắp.${uiIsAdmin() ? ' Bấm dòng để sửa hoặc xoá.' : ''}</p></div>
       <div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-dcim-reload><i data-lucide="refresh-cw"></i>Tải lại</button>
         ${uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-dcim-hold-add><i data-lucide="plus"></i>Giữ chỗ mới</button>' : ''}</div></div>
-      ${rows ? `<div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Tủ</th><th>Dự án</th><th>U · mặt</th><th class="num">Công suất (W)</th><th class="num">Khối lượng (kg)</th><th>Hạn giữ</th><th>Trạng thái</th></tr></thead>
+      ${rows ? `<div class="table-scroll"><table class="data-table table-stack dcim-cards" data-ui-sort><thead><tr><th>Tủ</th><th>Dự án</th><th>U · mặt</th><th class="num">Công suất (W)</th><th class="num">Khối lượng (kg)</th><th>Hạn giữ</th><th>Trạng thái</th></tr></thead>
         <tbody>${rows}</tbody></table></div>` : uiEmpty(uiIsAdmin() ? 'Chưa có chỗ giữ. Bấm “Giữ chỗ mới”.' : 'Chưa có chỗ giữ.')}</section>`;
   refreshIcons();
 }

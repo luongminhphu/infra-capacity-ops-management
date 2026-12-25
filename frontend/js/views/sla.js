@@ -144,6 +144,7 @@ function mwDrawForm(systems, w, from) {
   form.addEventListener('change', (e) => { if (e.target.matches('[data-date-on]')) queueMicrotask(() => uiPanelTouched(e.target)); });
   uiDateAfter($('#mwStart'), $('#mwEnd'));
   $('#mwEnd').setAttribute('data-min-msg', 'Kết thúc phải sau Bắt đầu: chọn giờ muộn hơn.');
+  form.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !uiPopOpen()) { e.preventDefault(); box.querySelector('[data-mw-cancel]').click(); } });
   box.querySelector('[data-mw-cancel]').onclick = async () => {
     if (!(await uiMayLeave())) return;
     uiClearUnsaved();
@@ -203,11 +204,11 @@ async function mwReload(systems) {
     if (!$('#mwForm')) mwDrawForm(systems);      // an open draft is kept
     $('#mwTitle').focus();
   };
-  lists.innerHTML = `${d.items.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lịch bảo trì</div>${mwCalendarHtml(d.items)}</section>` : ''}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Cửa sổ bảo trì (60 ngày qua và sắp tới)</div>
+  lists.innerHTML = `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Cửa sổ bảo trì (60 ngày qua và sắp tới) ${uiInfo('1) Bấm “Khai cửa sổ”, chọn phạm vi và khung giờ (có thể lặp); 2) trong giờ đó cảnh báo của phạm vi được giữ im và không tính vào SLA; 3) Sửa, Nhân bản hoặc Xoá ở mỗi dòng.', 'Cách dùng cửa sổ bảo trì')}</div>
       ${rows ? `<div class="table-scroll" role="region" tabindex="0" aria-label="Cửa sổ bảo trì"><table class="data-table table-stack" id="mwTable">
         <thead><tr><th data-key="title">Tên</th><th>Phạm vi</th><th data-key="start">Thời gian</th><th data-key="state">Trạng thái</th>${d.canManage ? '<th></th>' : ''}</tr></thead>
-        <tbody>${rows}</tbody></table></div>` : uiEmpty('Chưa có cửa sổ bảo trì nào.')}</section>`;
+        <tbody>${rows}</tbody></table></div>` : uiEmpty(d.canManage ? 'Chưa có cửa sổ bảo trì nào. Bấm “Khai cửa sổ” trước khi bảo trì để cảnh báo được giữ im.' : 'Chưa có cửa sổ bảo trì nào.')}</section>
+    ${d.items.length ? `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Lịch bảo trì</div>${mwCalendarHtml(d.items)}</section>` : ''}`;
   bindSortableHeaders('mwTable', 'mw', () => mwReload(systems));
   highlightSortHeaders('mwTable', 'mw');
   uiPhoneRows($('#mwTable'), 10);
@@ -243,7 +244,7 @@ async function mwReload(systems) {
         await mwReload(systems);
         uiToast(`Đã xoá cửa sổ bảo trì ${w.title}.`, { undo });
       }
-      catch (err) { b.disabled = false; uiAlert(err.message); }
+      catch (err) { b.disabled = false; uiFail(`Chưa xoá được cửa sổ bảo trì ${w.title}`, err); }
     };
   });
   lists.querySelectorAll('[data-mw-series]').forEach(b => {
@@ -251,7 +252,7 @@ async function mwReload(systems) {
       if (!(await uiConfirm('Xoá mọi lần chưa bắt đầu của chuỗi này? Lần đang diễn ra và đã qua được giữ lại.', { okLabel: 'Xoá các lần sắp tới' }))) return;
       b.disabled = true;
       try { const r = await api.sla.deleteWindow(b.dataset.mwSeries, { query: { series: 1 } }); await mwReload(systems); uiToast(`Đã xoá ${uiNumber(r.count)} lần sắp tới.`); }
-      catch (err) { b.disabled = false; uiAlert(err.message); }
+      catch (err) { b.disabled = false; uiFail('Chưa xoá được các lần sắp tới', err); }
     };
   });
   refreshIcons();
@@ -291,13 +292,11 @@ async function renderSlaView() {
   const worst = d.items.find(r => r.availability < r.target);
   const verdict = uiVerdict(d.noData ? 'na' : !d.summary.systems ? 'info' : breach ? 'bad' : loose ? 'warn' : 'ok', `tháng ${d.month}`,
     `${d.noData ? 'Chưa tính SLA: ICO chưa ghi nhận sự kiện nào trong hoặc trước tháng này' : !d.summary.systems ? 'Chưa có hệ thống nào để tính SLA' : breach ? `${uiNumber(breach)} / ${uiNumber(d.summary.systems)} hệ thống dưới mục tiêu khả dụng${worst ? `, thấp nhất ${worst.code} ${worst.name}: ${uiNumber(worst.availability, 3)}\u00a0%` : ''}` : `Cả ${uiNumber(d.summary.systems)} hệ thống đạt mục tiêu khả dụng`}${loose ? `; nhưng ${uiNumber(loose)} sự cố VƯỢT NGƯỠNG đang mở chưa gắn hệ thống nên không tính vào SLA` : ''}.`,
-    [], 'Kết luận SLA',
+    d.noRecord && !d.noData ? ['ICO chưa ghi nhận sự kiện nào: 100\u00a0% là chưa có dữ liệu gián đoạn, chưa phải bằng chứng'] : d.recordedFrom ? [`ICO ghi nhận sự kiện đầu tiên ngày ${uiDateTime(d.recordedFrom, 'short')}; phần tháng trước đó tính là không gián đoạn vì chưa có dữ liệu`] : [], 'Kết luận SLA',
     loose ? `<a class="inline-link" href="#/incidents?level=crit">Xem mọi sự cố VƯỢT NGƯỠNG đang mở</a>${navItemVisible('systems-unowned') ? ` · ${navLink('systems-unowned', 'inline-link', 'Gán hệ thống')}` : ''}` : '');
-  mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${verdict}${d.noRecord && !d.noData ? uiNote('ICO chưa ghi nhận sự kiện nào: 100\u00a0% nghĩa là chưa có dữ liệu gián đoạn, chưa phải bằng chứng.') : d.recordedFrom ? uiNote(`ICO ghi nhận sự kiện đầu tiên ngày ${uiDateTime(d.recordedFrom, 'short')}. Phần tháng trước đó tính là không gián đoạn vì chưa có dữ liệu.`) : ''}
-    ${uiKpiStrip([{ label: 'Hệ thống', value: d.noData ? '—' : uiNumber(d.summary.systems), sub: `tháng ${d.month}` },
-      { label: 'Dưới mục tiêu', value: d.noData ? '—' : uiNumber(d.summary.breach), sub: 'độ khả dụng < mục tiêu', status: d.summary.breach ? { cls: 'bad', text: 'CẢNH BÁO' } : undefined }])}
+  mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${verdict}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">SLA hệ thống — tháng ${esc(d.month)} ${uiInfo(`Gián đoạn = sự cố VƯỢT NGƯỠNG trên VM của hệ thống hoặc host / máy chủ / datastore bên dưới, trừ cửa sổ bảo trì. Sự cố mức thấp hơn không trừ, nên một hệ thống có thể còn 100 % dù có sự cố khác. Mục tiêu theo mức quan trọng: ${Object.entries(d.targets).map(([k, v]) => `mức ${k} ${uiNumber(v, 2)}\u00a0%`).join(' · ')}.`, 'Cách tính SLA')}</div></div>
-      <div class="panel-toolbar"><select id="slaMonth" aria-label="Tháng">${(slaState.month && !months.includes(slaState.month) ? [slaState.month, ...months] : months).map(m => `<option value="${m}"${m === (slaState.month || months[0]) ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select>
+      <div class="panel-toolbar"><select data-commit id="slaMonth" aria-label="Tháng">${(slaState.month && !months.includes(slaState.month) ? [slaState.month, ...months] : months).map(m => `<option value="${m}"${m === (slaState.month || months[0]) ? ' selected' : ''}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join('')}</select>
         ${uiXlsxButton('data-sla-xlsx', d.items.length)}</div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="SLA hệ thống"><table class="data-table table-stack" id="slaTable">
         <thead><tr><th data-key="name">Hệ thống</th><th data-key="criticality">Mức quan trọng</th><th class="num" data-key="availability">Khả dụng</th><th class="num" data-key="target">Mục tiêu</th><th>Trạng thái</th><th class="num" data-key="downtimeMinutes">Gián đoạn (phút)</th><th class="num" data-key="maintenanceMinutes">Bảo trì (phút)</th></tr></thead>
@@ -326,6 +325,14 @@ function kpiFmt(v, unit) {
 const KPI_PAGE = { backupCoveragePct: 'bk-coverage', ownerCoveragePct: 'systems-unowned', sophosCoveragePct: 'infra-endpoint', completePct: 'assets-xcheck',
   patchedPct: 'infra-lifecycle', firmwarePct: 'hardware', xcheckOpen: 'assets-xcheck', incidentsOpen: 'incidents', reclaimSaving: 'systems-reclaim' };
 
+/* What each figure counts (kpi.py), for the ⓘ beside its name. */
+const KPI_INFO = { backupCoveragePct: 'VM đang bật có ít nhất một client backup bảo vệ, trên tổng VM đang bật.',
+  ownerCoveragePct: 'VM đang bật thuộc một hệ thống đã khai email owner, trên tổng VM đang bật.', sophosCoveragePct: 'VM đang bật có agent Sophos, trên tổng VM đang bật.',
+  completePct: 'Thiết bị có đủ ba nguồn: thấy đang chạy, có trong sổ thiết bị, có bảo hành. Xem Đối soát dữ liệu.',
+  patchedPct: 'Host ESXi và vCenter đã cài bản vá cho mọi VMSA đã khai, trên tổng host và vCenter.', firmwarePct: 'Linh kiện Dell (OME) có firmware đạt baseline, trên số linh kiện có đánh giá.',
+  xcheckOpen: 'Phát hiện đối soát chưa đóng, không tính mức thông tin.', incidentsOpen: 'Sự cố chưa đóng, gồm cả sự cố đã có người nhận.',
+  reclaimSaving: 'Tiền một tháng có thể bớt nếu làm hết đề xuất dọn rác. Trống khi chưa khai đơn giá showback.' };
+
 async function renderKpiView() {
   const mount = $('#kpiMount');
   if (!mount) return;
@@ -342,10 +349,10 @@ async function renderKpiView() {
   // "Hiện tại" of a recorded figure is its last daily record (the month is all the API tells); SLA / change / incident figures are computed on request
   const recorded = (vals) => { const i = vals.findLastIndex(v => v != null); return i < 0 ? '' : `ghi trong ${mlabel(d.months[i])}`; };
   const rows = [
-    ...Object.entries(d.labels).map(([k, l]) => ({ label: l.label, unit: l.unit, vals: d.series[k], now: d.current[k], at: recorded(d.series[k]), better: l.higherIsBetter, page: KPI_PAGE[k] })),
-    { label: '% hệ thống đạt SLA', page: 'sla', unit: '%', vals: d.slaOnTargetPct, now: d.slaOnTargetPct[d.slaOnTargetPct.length - 1], better: true },
-    { label: 'Thay đổi có sự cố sau (24 giờ)', page: 'changes', unit: '%', vals: d.changeFailPct, now: d.changeFailPct[d.changeFailPct.length - 1], better: false },
-    { label: 'Số sự cố', zeroUnknown: true, page: 'incidents', unit: '', vals: d.incidents, now: d.incidents[d.incidents.length - 1], better: false },
+    ...Object.entries(d.labels).map(([k, l]) => ({ label: l.label, unit: l.unit, vals: d.series[k], now: d.current[k], at: recorded(d.series[k]), better: l.higherIsBetter, page: KPI_PAGE[k], info: KPI_INFO[k] })),
+    { label: '% hệ thống đạt SLA', page: 'sla', unit: '%', info: 'Hệ thống đạt mục tiêu khả dụng theo mức quan trọng trong tháng.', vals: d.slaOnTargetPct, now: d.slaOnTargetPct[d.slaOnTargetPct.length - 1], better: true },
+    { label: 'Thay đổi có sự cố sau (24 giờ)', page: 'changes', unit: '%', info: 'Thay đổi có sự cố trên cùng đối tượng trong 24 giờ sau đó, trên tổng thay đổi trong tháng.', vals: d.changeFailPct, now: d.changeFailPct[d.changeFailPct.length - 1], better: false },
+    { label: 'Số sự cố', zeroUnknown: true, page: 'incidents', unit: '', info: 'Sự cố mở trong tháng.', vals: d.incidents, now: d.incidents[d.incidents.length - 1], better: false },
     { label: 'Thời gian nhận việc (phút)', page: 'incidents', info: 'MTTA: trung bình từ lúc sự cố mở đến lúc có người nhận.', unit: '', vals: d.mttaMin, now: d.mttaMin[d.mttaMin.length - 1], better: false },
     { label: 'Thời gian xử lý (phút)', page: 'incidents', info: 'MTTR: trung bình từ lúc sự cố mở đến lúc đóng.', unit: '', vals: d.mttrMin, now: d.mttrMin[d.mttrMin.length - 1], better: false },
   ];
@@ -363,20 +370,25 @@ async function renderKpiView() {
   rows.sort((a, b) => b.miss - a.miss || b.worse - a.worse);
   const worse = rows.filter(r => r.worse), compared = rows.filter(r => r.prev != null && r.now != null).length, last = d.months.length > 1 ? mlabel(d.months[d.months.length - 2]) : '';
   const change = (r) => `${r.label}: ${kpiFmt(r.prev, r.unit)} → ${kpiFmt(r.now, r.unit)}`;
-  const verdict = !compared || have <= 1 ? uiVerdict('info', 'so với tháng trước', 'Chưa có số của tháng trước để so sánh, chưa kết luận được xu hướng.', [], 'Kết luận KPI')
+  // without history: lead with the lowest coverage figures of now (no target is invented)
+  const young = !compared || have <= 1;
+  const coverage = rows.filter(r => r.unit === '%' && r.better && r.now != null).sort((a, b) => a.now - b.now);
+  if (young) rows.sort((a, b) => b.miss - a.miss || (coverage.includes(b) - coverage.includes(a)) || (coverage.indexOf(a) - coverage.indexOf(b)));
+  const verdict = young ? uiVerdict('info', 'chưa có số tháng trước để so xu hướng', coverage.length
+    ? `Thấp nhất hiện tại: ${coverage.slice(0, 2).map(r => `${r.label} ${kpiFmt(r.now, r.unit)}`).join('; ')}.` : 'Chưa có số của tháng trước để so sánh, chưa kết luận được xu hướng.', [], 'Kết luận KPI')
     : uiVerdict(worse.length ? 'warn' : 'info', `so với tháng ${last}`,
       worse.length ? `${uiNumber(worse.length)} chỉ số xấu đi so với tháng ${last}, nhiều nhất ${change(worse[0])}.` : `Không chỉ số nào xấu đi so với tháng ${last}.`,
       worse.slice(1).map(change), 'Kết luận KPI');
   const worseTag = (r) => `${r.miss ? ` ${uiTag('chưa đạt')}` : ''}${r.worse ? ` ${uiTag(`xấu đi, trước ${kpiFmt(r.prev, r.unit)}`)}` : ''}`;
-  const now = (r) => `<b>${esc(kpiFmt(r.now, r.unit))}</b>${r.at ? `<span class="muted-sub">${esc(r.at)}</span>` : ''}`;
-  const body = have <= 1 ? `${uiNote(`Cần ít nhất 2 tháng dữ liệu để xem xu hướng; hiện có ${have}. Chỉ số được ghi mỗi ngày một lần từ khi bật tính năng.`)}
-    <table class="data-table kpi-now"><thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th></tr></thead>
-      <tbody>${rows.map(r => `<tr><td>${name(r)}${worseTag(r)}</td><td class="num">${now(r)}</td></tr>`).join('')}</tbody></table>` : `<div class="table-scroll" role="region" tabindex="0" aria-label="KPI 12 tháng"><table class="data-table kpi-table kpi-now">
-      <thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th><th class="kpi-m">Xu hướng</th>${d.months.map(m => `<th class="num kpi-m">${esc(mlabel(m))}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(r => `<tr><td>${name(r)}${worseTag(r)}</td><td class="num">${now(r)}</td><td class="kpi-m">${uiSpark(r.vals, { label: r.label, unit: r.unit })} ${trend(r.vals, r.better)}</td>
-        ${r.vals.map(v => `<td class="num kpi-m">${esc(kpiFmt(v, r.unit))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const now = (r) => `<b>${esc(kpiFmt(r.now, r.unit))}</b>${r.at && have > 1 ? `<span class="muted-sub">${esc(r.at)}</span>` : ''}`;
+  const num = (v) => ` data-v="${v ?? ''}"`;
+  const body = have <= 1 ? `<table class="data-table kpi-now" data-ui-sort><thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${name(r)}${worseTag(r)}</td><td class="num"${num(r.now)}>${now(r)}</td></tr>`).join('')}</tbody></table>` : `<div class="table-scroll" role="region" tabindex="0" aria-label="KPI 12 tháng"><table class="data-table kpi-table kpi-now" data-ui-sort>
+      <thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th><th class="kpi-m" data-nosort>Xu hướng</th>${d.months.map(m => `<th class="num kpi-m">${esc(mlabel(m))}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${name(r)}${worseTag(r)}</td><td class="num"${num(r.now)}>${now(r)}</td><td class="kpi-m">${uiSpark(r.vals, { label: r.label, unit: r.unit })} ${trend(r.vals, r.better)}</td>
+        ${r.vals.map(v => `<td class="num kpi-m"${num(v)}>${esc(kpiFmt(v, r.unit))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   mount.innerHTML = `${verdict}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">KPI hạ tầng 12 tháng</div>
-      <p class="panel-sub">Mỗi tỷ lệ là số của chính tính năng đó (Backup, Hệ thống & Owner, Sophos, Đối soát, Sự cố, SLA, Thu hồi), ghi mỗi ngày một lần; cột tháng là giá trị ghi cuối tháng.</p></div></div>
+      ${have <= 1 ? `<p class="panel-sub">Xu hướng cần ít nhất 2 tháng số ghi mỗi ngày; hiện có ${have}.</p>` : ''}</div></div>
     ${body}
-    <p class="muted-sub">Tỷ lệ bắt đầu có lịch sử từ ngày bật tính năng này; MTTA / MTTR / SLA tính lại từ kho sự cố (giữ 13 tháng).</p></section>`;
+    <p class="muted-sub">Tỷ lệ là số của chính tính năng đó, ghi mỗi ngày một lần từ khi bật; MTTA / MTTR / SLA tính lại từ kho sự cố (giữ 13 tháng).</p></section>`;
 }

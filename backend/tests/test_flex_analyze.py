@@ -70,7 +70,7 @@ def test_trend_up_down_flat_and_missing_day():
     assert (t(12, 4)["direction"], t(12, 4)["last7"], t(12, 4)["prev7"]) == ("up", 12, 4)
     assert t(2, 10)["direction"] == "down" and t(6, 5)["direction"] == "flat"
     miss = t(12, 4, sync=FULL_SYNC - {TODAY - dt.timedelta(days=3)})
-    assert t(12, 4)["text"] == "7 ngày qua 12 job lỗi so với 4 của 7 ngày trước — Tăng."
+    assert t(12, 4)["text"] == "7 ngày gần nhất 12 job lỗi, 7 ngày liền trước 4: tăng."
     assert miss["direction"] is None and miss["text"].startswith("Chưa đủ dữ liệu: thiếu 1 ngày")
     assert miss["direction"] is None and miss["missingDays"] == [(TODAY - dt.timedelta(days=3)).isoformat()]
 
@@ -89,7 +89,7 @@ def test_pool_near_hwm_hardware_and_instance_recommendations():
     comps = [{"type": "PSU", "id": "PSU 2", "state": "Failed", "level": "crit", "since": NOW}]
     n = _run(pools=[pool], unitPool={"stu-1": "dp-1"}, components=comps, instancesBad=["media-inst"])
     assert n["groups"] == [] and [r["level"] for r in n["recommendations"]] == ["crit", "warn", "warn"]
-    assert {r["title"] for r in n["recommendations"]} == {"PSU 2: Failed", "Disk pool dp-1 sắp chạm ngưỡng dừng ghi", "Instance không ONLINE"}
+    assert {r["title"] for r in n["recommendations"]} == {"PSU 2: Failed", "Disk pool dp-1 sắp chạm ngưỡng dừng ghi", "Instance không chạy"}
     assert "Kiểm tra nguồn điện" in n["recommendations"][0]["action"] and len(analyze.LIMITS) == 3
     why = next(r["why"] for r in n["recommendations"] if "dp-1" in r["title"])
     assert why.endswith("Dự báo chạm ngưỡng: 20 ngày (03/01/2027).")

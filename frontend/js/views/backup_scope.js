@@ -75,11 +75,12 @@ function bkScopeEditorHtml() {
       <button class="btn btn-secondary btn-sm" type="button" data-bk-action="scope-select-visible" ${dis}>Chọn các cluster đang hiện</button>
       <button class="btn btn-ghost btn-sm" type="button" data-bk-action="scope-clear" ${dis}>Bỏ chọn tất cả</button>
     </div>
+    <p class="src-result tone-crit" id="bkScopeMsg" role="alert"></p>
     <div class="bk-sc-tree ${ed.mode === 'all' ? 'is-disabled' : ''}">${tree || uiNote('Không có cluster khớp bộ lọc.')}</div>
     <div class="bk-sc-foot">
       <span class="muted">${ed.mode === 'all' ? 'Mọi VM đang chạy đều được yêu cầu có backup.' : `${rules.length} mục phạm vi · khoảng ${bkNum(nVm)} VM đang chạy cần backup.`}
         Nên chọn theo cluster: chọn theo host sẽ bỏ sót VM khi DRS / vMotion chuyển VM sang host khác.</span>
-      <span class="panel-toolbar"><span class="src-result" id="bkScopeMsg" role="alert"></span><button class="btn btn-ghost btn-sm" type="button" data-bk-action="scope-cancel">Huỷ</button>
+      <span class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" data-bk-action="scope-cancel">Huỷ</button>
       <button class="btn btn-primary btn-sm" type="button" data-bk-action="scope-save">Lưu phạm vi</button></span>
     </div>`;
 }

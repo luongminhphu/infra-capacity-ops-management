@@ -80,7 +80,9 @@ def requests(status: str = Query(default="review", pattern="^(review|parsed|fail
     with_table = db.query(func.count(ItsmRequest.id)).filter(ItsmRequest.description.ilike("%<table%")).scalar() or 0
     auto_tables = (db.query(func.count(ItsmRequest.id)).filter(ItsmRequest.description.ilike("%<table%"),
                                                                ItsmRequest.parse_status == "parsed", ItsmRequest.reviewed_at.is_(None)).scalar() or 0)
-    return {"items": [_out(r) for r in rows[:1000]], "truncated": len(rows) > 1000,
+    read = dict(db.query(ItsmRequestLine.request_id, func.count(ItsmRequestLine.id)).filter(ItsmRequestLine.request_id.in_([r.id for r in rows]))
+                .group_by(ItsmRequestLine.request_id).all())
+    return {"items": [{**_out(r), "lineCount": read.get(r.id, 0)} for r in rows[:1000]], "truncated": len(rows) > 1000,
             "summary": {"total": total, "parsed": counts.get("parsed", 0), "pending": pending,
                         "counted": process.counted(db.query(func.count(ItsmRequest.id))).scalar(),
                         "failed": counts.get("failed", 0), "notParsed": counts.get(None, 0),

@@ -56,18 +56,20 @@ function cpxRender() {
       <span class="sp-li-m">${esc(p.code)} · FY ${esc(p.fiscalYear)} · go-live ${spDate(p.goLiveDate)}</span>
       ${p.step ? `<span class="sp-li-s">${spStepLine(p.step)}</span>` : ''}</li>`).join('');
   const imp = spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="capex"><i data-lucide="upload"></i>Nhập Excel</button>' : '';
+  const newBtn = spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-cpx-new><i data-lucide="plus"></i>Thêm dự án</button>' : '';
   $('#spendMount').innerHTML = `
     ${cpxVerdict(all, list, total, opex, f)}
     <h2 class="sr-only">Dự án Capex</h2>
     <section class="hm-split panel sp-split" aria-label="Danh sách dự án Capex">
       <div class="hm-list">
-        ${spToolbar(uiViews('data-cpx-view', f.status, CPX_VIEWS.map(([k, t]) => [k, `${esc(t)}${k === 'all' ? '' : ` <span class="n">${all.filter(p => cpxIn(k, p)).length}</span>`}`])), `${uiPhone() ? '' : imp}${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-cpx-new><i data-lucide="plus"></i>Thêm dự án</button>' : ''}`)}
+        ${spToolbar(uiViews('data-cpx-view', f.status, CPX_VIEWS.map(([k, t]) => [k, `${esc(t)}${k === 'all' ? '' : ` <span class="n">${all.filter(p => cpxIn(k, p)).length}</span>`}`])), uiPhone() ? newBtn : '')}
+        ${rows ? '<button class="skip-link" type="button" data-sp-skip="#cpxList">Tới danh sách</button>' : ''}
         ${spFilterChip(filterLabels)}
         ${spSearchRow('cpxQ', `data-cpx-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên dự án"`, uiPhoneFold(`${uiPhone() ? imp : ''}
           <details class="sp-more"${f.fy ? ' open' : ''}><summary>Lọc${f.fy ? ' <span class="n">1</span>' : ''}</summary>
             <div class="sp-filters sp-filters-pop">
               <label class="field"><span>Năm tài chính</span><select data-cpx-filter="fy">${uiOption('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => uiOption(y, `FY ${y}`, f.fy)).join('')}</select></label>
-            </div></details>${uiXlsxButton('data-cpx-xlsx')}`, { active: f.fy ? 1 : 0 }))}
+            </div></details>${uiPhone() ? uiXlsxButton('data-cpx-xlsx') : `${uiMoreMenu([{ attr: 'data-cpx-xlsx', label: 'Xuất Excel danh sách' }, spCan('editor') && { attr: 'data-sp-import="capex"', label: 'Nhập Excel' }])}${newBtn}`}`, { active: f.fy ? 1 : 0 }))}
         ${cpxState.error ? uiError(spStale(cpxState.error, cpxState.loadedAt)) : ''}
         ${rows ? `<ul class="hm-rows" id="cpxList" role="listbox" tabindex="0" aria-label="Dự án Capex">${rows}</ul>
           <div class="hm-hint"><span>${list.length} dự án</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>`
@@ -85,7 +87,7 @@ function cpxVerdict(all, list, total, opex, f) {
   const narrowed = f.fy || f.q || f.step, drafts = all.filter(p => p.status === 'draft');
   const inList = list.filter(p => p.status === 'draft').length;
   const meta = `${list.length} dự án theo danh sách đang lọc (${f.fy ? `FY ${f.fy}` : 'mọi năm'}${inList ? `, gồm ${inList} nháp` : ''}) · ${uiMoney(total, 'VND', 3)} sau VAT · Opex gia hạn ${uiMoney(opex, 'VND', 3)}`;
-  if (drafts.length) return spLinkVerdict('warn', meta, `${esc(drafts.length)} dự án Capex chờ duyệt: ${spRecLink('budget/capex', drafts[0].code)} ${esc(drafts[0].name)}.`, [], 'Kết luận Capex');
+  if (drafts.length) return spLinkVerdict('warn', meta, `Duyệt ${esc(drafts.length)} dự án Capex đang chờ, đầu tiên ${spRecLink('budget/capex', drafts[0].code)}.`, [], 'Kết luận Capex', '', 'Chờ duyệt');
   return uiVerdict(narrowed ? 'info' : 'ok', meta, narrowed ? 'Không có dự án chờ duyệt trong phần đang lọc.' : 'Không có dự án chờ duyệt.', [], 'Kết luận Capex');
 }
 
@@ -113,6 +115,8 @@ function cpxBind() {
   mount.addEventListener('input', spSearchHandler('[data-cpx-filter="q"]', async (q) => { cpxState.filter.q = q; await cpxApply(); }));
   mount.addEventListener('click', (e) => {
     if (spState.sub === 'capex' && e.target.closest('[data-sp-filter-clear]')) { Object.assign(cpxState.filter, CPX_DEFAULT); cpxState.stepLabel = ''; return cpxApply(); }
+    const skip = e.target.closest('[data-sp-skip]');
+    if (skip) return $(skip.dataset.spSkip)?.focus();
     const view = e.target.closest('[data-cpx-view]');
     if (view) {   // the status is filtered client-side on `all`: no request
       cpxState.filter.status = view.dataset.cpxView; spFilterSave('capex', cpxState.filter, CPX_DEFAULT);

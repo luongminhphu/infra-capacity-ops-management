@@ -22,7 +22,7 @@ function sbPartMoney(g, parts, missing = sbState.data.missing || []) {
   return sbMoney(parts.reduce((n, p) => n + g[p], 0)) + (miss.length ? `<span class="muted-sub">${sbLeftOut(miss)}</span>` : '');
 }
 const sbGap = () => sbLeftOut(sbState.data.missing || []);
-const SB_PRICE_ITEMS = [['vcpu', 'vCPU'], ['ram_gb', 'GB RAM'], ['backup_gb', 'GB backup (front-end)'], ['win_vm', 'VM Windows (license)']];
+const SB_PRICE_ITEMS = [['vcpu', 'vCPU'], ['ram_gb', 'GB RAM'], ['backup_gb', 'GB backup (dung lượng gốc)'], ['win_vm', 'VM Windows (license)']];
 
 async function renderShowbackView() {
   const mount = $('#showbackMount');
@@ -93,7 +93,7 @@ function sbFlowHtml(f) {
   return `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Dòng chi phí</div>
     <p class="panel-sub">Thành phần → hệ thống → phòng ban, đồng / tháng. Bấm một hệ thống để mở chi tiết.</p>
     ${narrow || !f.rows.length ? '' : '<div class="sb-flow" data-sb-flow role="group" aria-label="Dòng chi phí"></div>'}
-    <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table table-stack"><thead><tr><th>Thành phần</th><th>Hệ thống</th>
+    <details class="chart-table"${narrow ? ' open' : ''}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Thành phần</th><th>Hệ thống</th>
       <th>Phòng ban</th><th class="num">Số tiền / tháng</th></tr></thead><tbody>${body || uiEmptyRow(4, 'Chưa có chi phí.')}</tbody></table></div></details></section>`;
 }
 
@@ -153,9 +153,13 @@ function sbRender(mount) {
       ${priced}</section>
     ${pricedAfter}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Đơn giá nội bộ năm ${esc(d.year)}</div>
-      <p class="panel-sub">Đồng / đơn vị / tháng. ${edit ? 'Lưu là thay toàn bộ đơn giá của năm.' : 'Chỉ quản trị Chi phí được nhập đơn giá.'} ${b.monthly > 0 ? `Gợi ý từ chi phí:
-        Opex hạ tầng năm ${esc(d.year)} ${sbMoney(b.opexYear)} / 12 + Capex 5 năm ${sbMoney(b.capex5y)} / 60 = ${sbMoney(b.monthly)} / tháng, chia vCPU 50 % · RAM 35 % · disk 15 %
-        theo tài nguyên đang cấp → vCPU ${sug.vcpu == null ? '—' : sbMoney(sug.vcpu)}, GB RAM ${sug.ram_gb == null ? '—' : sbMoney(sug.ram_gb)}, GB disk ${sug.disk_gb == null ? '—' : sbMoney(sug.disk_gb)}.` : 'Chưa có Opex hạ tầng để gợi ý đơn giá.'}</p>
+      <p class="panel-sub">Đồng / đơn vị / tháng. ${edit ? 'Lưu là thay toàn bộ đơn giá của năm.' : 'Chỉ quản trị Chi phí được nhập đơn giá.'} ${b.monthly > 0 ? '' : 'Chưa có Opex hạ tầng để gợi ý đơn giá.'}</p>
+      ${b.monthly > 0 ? `<details class="chart-table"><summary>Giá gợi ý tính thế nào</summary><dl class="sp-dl">
+        <div class="sp-dl-item"><dt>Opex hạ tầng năm ${esc(d.year)} / 12</dt><dd>${sbMoney(b.opexYear)} / 12</dd></div>
+        <div class="sp-dl-item"><dt>Capex 5 năm / 60</dt><dd>${sbMoney(b.capex5y)} / 60</dd></div>
+        <div class="sp-dl-item"><dt>Chi phí hạ tầng / tháng</dt><dd><b>${sbMoney(b.monthly)}</b></dd></div>
+        <div class="sp-dl-item"><dt>Chia theo tài nguyên đang cấp</dt><dd>vCPU 50\u00a0%, RAM 35\u00a0%, disk 15\u00a0%</dd></div>
+        <div class="sp-dl-item"><dt>Giá gợi ý</dt><dd>vCPU ${sug.vcpu == null ? '—' : sbMoney(sug.vcpu)} · GB RAM ${sug.ram_gb == null ? '—' : sbMoney(sug.ram_gb)} · GB disk ${sug.disk_gb == null ? '—' : sbMoney(sug.disk_gb)}</dd></div></dl></details>` : ''}
       <form id="sbPriceForm" data-guard novalidate><div class="form-grid-aligned">${SB_PRICE_ITEMS.map(([k, l]) => inp(k, pr[k], l)).join('')}
         ${inp('disk_gb|', pr.disk_gb[''], 'GB disk (mặc định)')}${d.tiers.map(x => inp(`disk_gb|${x.key}`, pr.disk_gb[x.key], `GB disk · ${x.name}`)).join('')}</div>
       ${edit ? `<div class="panel-toolbar"><button class="btn btn-primary btn-sm" type="submit">Lưu đơn giá</button>
@@ -190,7 +194,7 @@ function sbBind(mount) {
   mount.addEventListener('submit', (e) => { e.preventDefault(); sbSave(mount, e.target); });
   mount.addEventListener('click', (e) => {
     const dl = e.target.closest('[data-sb-dl]');
-    if (dl) ({ pdf: api.showback.reportPdf, xlsx: api.showback.reportXlsx })[dl.dataset.sbDl].download({ query: { year: sbState.year } }, `ICO_Showback_${sbState.year}.${dl.dataset.sbDl}`).catch(err => uiToast(err.message));
+    if (dl) ({ pdf: api.showback.reportPdf, xlsx: api.showback.reportXlsx })[dl.dataset.sbDl].download({ query: { year: sbState.year } }, `ICO_Showback_${sbState.year}.${dl.dataset.sbDl}`).catch(err => uiFail('Chưa tải được báo cáo showback', err));
     if (e.target.closest('[data-sb-focus]')) uiFocusForm('[data-sb-price]', mount);
     if (e.target.closest('[data-sb-suggest]')) {      // fills the three suggested prices; the user still presses Lưu
       const sug = sbState.data.basis?.suggested || {};
@@ -267,10 +271,10 @@ function rcVerdict(d, noPrice) {
   const held = d.unpricedCuts ? [`${fmtInt(d.unpricedCuts)} đề xuất giảm vCPU / RAM chưa hiện trong danh sách vì chưa có đơn giá.`] : [];
   if (!d.total.count) return uiVerdict(held.length ? 'info' : 'ok', `Đơn giá năm ${d.year}`, held.length ? 'Chưa có đề xuất nào tính được tiền.' : 'Không có đề xuất dọn rác.', held, 'Kết luận dọn rác', d.pricesMissing || held.length ? priceLink : '');
   const [top, g] = rcKindOrder(d, noPrice)[0];
-  const money = noPrice ? `chưa có đơn giá showback năm ${d.year} nên chưa tính được tiền` : `tiết kiệm được ${sbMoney(d.total.saving)} mỗi tháng`;
-  return uiVerdict('warn', `Đơn giá năm ${d.year}`, `${fmtInt(d.total.count)} đề xuất dọn rác, ${money}.`,
-    [...held, `Nhóm lớn nhất: ${g.label} (${fmtInt(g.count)} đề xuất${noPrice || !g.saving ? '' : `, ${sbMoney(g.saving)} mỗi tháng`}).`, `Làm trước: ${RC_NEXT[top] || 'xác nhận với owner.'}`],
-    'Kết luận dọn rác', d.pricesMissing || held.length ? priceLink : '');
+  const money = noPrice ? `chưa tính được tiền vì chưa có đơn giá ${d.year}` : `tiết kiệm được ${sbMoney(d.total.saving)} mỗi tháng`;
+  const next = (RC_NEXT[top] || 'Xác nhận với owner.').replace(/\.$/, '');
+  return uiVerdict('warn', `Đơn giá năm ${d.year}`, `${fmtInt(d.total.count)} đề xuất dọn rác, ${money}. Làm trước: ${next.charAt(0).toLowerCase()}${next.slice(1)} (${fmtInt(g.count)} đề xuất${noPrice || !g.saving ? '' : `, ${sbMoney(g.saving)} mỗi tháng`}).`,
+    held, 'Kết luận dọn rác', d.pricesMissing || held.length ? priceLink : '');
 }
 const rcState = { kind: '', q: '', data: null, sel: new Set(), scanning: false, scanMsg: '', scanKind: '' };
 function rcPaintScan() {
@@ -293,7 +297,7 @@ async function rcScanNow() {
     else if (n.errors) show(false, `Đã quét ${fmtInt(n.scanned)} datastore, ${fmtInt(n.errors)} vCenter lỗi. Lý do ở cột Ghi chú.`, 'error');
     else if (n.scanned) show(false, `Đã quét ${fmtInt(n.scanned)} datastore, thấy ${fmtInt(n.findings)} nhóm file nghi mồ côi (hiện ở danh sách sau 2 lượt quét).`, 'ok');
     else show(false, 'Chưa có datastore nào đến hạn quét. Lý do (nếu có) ở cột Ghi chú.');
-  } catch (err) { show(false, err.message, 'error'); return; }
+  } catch (err) { show(false, `Chưa quét được datastore: ${err.message}`, 'error'); return; }
   if ($('#rcScanNow')) await renderReclaimView();
 }
 // Đã dọn: the last 12 months, two figures never added together (confirmed / could not be checked)
@@ -302,14 +306,14 @@ function rcCleanedHtml(c) {
   const rows = c.items.slice(0, 200).map(r => {
     const back = r.state === 'reverted';
     return `<tr><td>${uiTag(r.kindLabel)}<span class="muted-sub">${uiDateTime(r.doneAt)}</span></td>
-      <td${r.object === 'file' ? ' class="wrap"' : ''}><span${r.object === 'file' ? ' class="mono rc-path"' : ''}>${esc(r.name)}</span><span class="muted-sub mono">${esc(r.object ? r.vcenterKey : r.ip || '—')}</span></td>
-      <td>${r.system ? uiSystemLink(r.systemId, r.system) : `<span class="muted-sub">${r.object ? 'hạ tầng' : 'chưa gán hệ thống'}</span>`}</td>
-      <td class="wrap">${esc(r.status)}<span class="muted-sub">${esc(r.evidence || '')}${r.doneBy ? ` · ${esc(r.doneBy)}` : ''}</span>${r.effect ? `${r.effect.level === 'bad' ? uiLevelPill('bad') : ''}<span class="muted-sub">${esc(r.effect.text)}</span>` : ''}</td>
-      <td class="num">${r.object ? `${fmtNum(r.sizeGb || 0, 1)} GB` : back ? '—' : sbMoney(r.saving)}</td><td class="num">${r.savingUnsure && !back ? sbMoney(r.savingUnsure) : '—'}</td></tr>`;
+      <td data-label="Đối tượng"${r.object === 'file' ? ' class="wrap"' : ''}><span${r.object === 'file' ? ' class="mono rc-path"' : ''}>${esc(r.name)}</span><span class="muted-sub mono">${esc(r.object ? r.vcenterKey : r.ip || '—')}</span></td>
+      <td data-label="Hệ thống">${r.system ? uiSystemLink(r.systemId, r.system) : `<span class="muted-sub">${r.object ? 'hạ tầng' : 'chưa gán hệ thống'}</span>`}</td>
+      <td class="wrap" data-label="Kết luận">${esc(r.status)}<span class="muted-sub">${esc(r.evidence || '')}${r.doneBy ? ` · ${esc(r.doneBy)}` : ''}</span>${r.effect ? `${r.effect.level === 'bad' ? uiLevelPill('bad') : ''}<span class="muted-sub">${esc(r.effect.text)}</span>` : ''}</td>
+      <td class="num" data-label="Đã xác nhận / tháng">${r.object ? `${fmtNum(r.sizeGb || 0, 1)} GB` : back ? '—' : sbMoney(r.saving)}</td><td class="num" data-label="Chưa kiểm được">${r.savingUnsure && !back ? sbMoney(r.savingUnsure) : '—'}</td></tr>`;
   }).join('');
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đã dọn</div>
       <p class="panel-sub">Tháng này: ${line(c.month)}.<br>12 tháng: ${line(c.year)}.</p></div></div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Đã dọn trong 12 tháng"><table class="data-table">
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Đã dọn trong 12 tháng"><table class="data-table table-stack" data-ui-sort>
         <thead><tr><th>Việc</th><th>Đối tượng</th><th>Hệ thống</th><th>Kết luận</th><th class="num">Đã xác nhận / tháng</th><th class="num">Chưa kiểm được</th></tr></thead>
         <tbody>${rows || uiEmptyRow(6, 'Chưa ghi nhận việc dọn nào. ICO so đề xuất với hạ tầng mỗi ngày và kết luận sau 3 ngày.')}</tbody></table></div>
       ${c.items.length > 200 ? uiNote(`Đang hiện 200 / ${fmtInt(c.items.length)} việc mới nhất, tải Excel để xem đủ.`) : ''}
@@ -319,11 +323,11 @@ function rcCleanedHtml(c) {
 function rcHeldHtml(held) {
   if (!held.length) return '';
   const rows = held.slice(0, 200).map(r => `<tr><td>${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span></td>
-      <td>${r.system ? uiSystemLink(r.system.id, `${r.system.code} ${r.system.name}`) : '<span class="muted-sub">chưa gán hệ thống</span>'}</td>
-      <td class="num">${fmtInt(r.vcpu)}</td><td class="wrap">${esc(r.reason)}</td></tr>`).join('');
+      <td data-label="Hệ thống">${r.system ? uiSystemLink(r.system.id, `${r.system.code} ${r.system.name}`) : '<span class="muted-sub">chưa gán hệ thống</span>'}</td>
+      <td class="num" data-label="vCPU">${fmtInt(r.vcpu)}</td><td class="wrap" data-label="Lý do">${esc(r.reason)}</td></tr>`).join('');
   return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chưa xét giảm vCPU</div>
       <p class="panel-sub">${fmtInt(held.length)} VM đang bị giữ lại nên mức CPU đo được có thể thấp hơn nhu cầu thật. Xử lý lý do trước, ICO xét lại sau 7 ngày.</p></div></div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="VM chưa xét giảm vCPU"><table class="data-table">
+      <div class="table-scroll" role="region" tabindex="0" aria-label="VM chưa xét giảm vCPU"><table class="data-table table-stack rc-held" data-ui-sort>
         <thead><tr><th>VM</th><th>Hệ thống</th><th class="num">vCPU</th><th>Lý do</th></tr></thead><tbody>${rows}</tbody></table></div>
       ${held.length > 200 ? uiNote(`Đang hiện 200 / ${fmtInt(held.length)} VM, tải Excel để xem đủ.`) : ''}</section>`;
 }
@@ -369,7 +373,7 @@ function rcDraw(mount) {
       <td data-label="Hệ thống · owner">${r.system ? `${uiSystemLink(r.system.id, `${r.system.code} ${r.system.name}`)}<span class="muted-sub">${esc(r.system.ownerEmail || 'chưa có owner')}</span>` : `<span class="muted-sub">${rcSystem(r)}</span>`}</td>
       <td class="wrap rc-why" data-label="Lý do">${esc(r.reason || '')}${r.vcpuAfter ? ` → ${esc(r.vcpuAfter)} vCPU` : ''}${r.helps ? `<span class="muted-sub">Giúp giảm nghẽn: ${esc(r.helps)}</span>` : ''}</td>${noPrice ? '' : `<td class="num" data-label="Tiết kiệm / tháng">${r.object ? '—' : sbMoney(r.saving)}</td>`}</tr>`; }).join('');
   const sys = d.bySystem.slice(0, 10).map(g => `<tr><td>${uiSystemLink(g.systemId, g.system)}<span class="muted-sub">${esc(g.owner || '')}</span></td>
-      <td class="num">${fmtInt(g.count)}</td>${noPrice ? '' : `<td class="num">${sbMoney(g.saving)}</td>`}</tr>`).join('');
+      <td class="num" data-label="Đề xuất">${fmtInt(g.count)}</td>${noPrice ? '' : `<td class="num" data-label="Tiết kiệm / tháng">${sbMoney(g.saving)}</td>`}</tr>`).join('');
   const infraOnly = d.items.filter(r => r.object).length;
   const fileKinds = Object.values(d.byKind).filter(k => k.object === 'file');
   const files = { count: fileKinds.reduce((n, k) => n + k.count, 0), gb: fileKinds.reduce((n, k) => n + k.sizeGb, 0) };
@@ -386,16 +390,16 @@ function rcDraw(mount) {
   const scanOpen = denied.length > 0 || (d.scan || []).some(c => c.error);
   mount.innerHTML = `${rcVerdict(d, noPrice)}
     ${denied.length ? uiNote(`Chưa quét được datastore ở ${denied.map(x => x.name || x.key).join(', ')}: thiếu quyền. Chi tiết ở bảng Quét datastore bên dưới.`, 'warn') : ''}
-    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đề xuất dọn rác${uiInfo(calc, 'Cách tính đề xuất')}</div>
-      ${Array.isArray(d.scan) && !d.scan.length ? '<p class="panel-sub">Chưa bật quét file datastore: bật ở Cài đặt → Nguồn dữ liệu, cần quyền Datastore.Browse.</p>' : ''}
-      ${waiting.length ? `<p class="panel-sub">${esc(waiting.join('; '))}. Chưa xét giảm vCPU cho các VM này.</p>` : ''}</div>
+    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đề xuất dọn rác${uiInfo(calc, 'Cách tính đề xuất')}</div></div>
       <div class="panel-toolbar"><input type="search" id="rcQ" value="${esc(rcState.q)}" maxlength="120" placeholder="VM, IP, hệ thống, lý do…" aria-label="Tìm đề xuất">${uiPhoneFold(`<select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${helped || rcState.kind === 'helps' ? `<option value="helps"${rcState.kind === 'helps' ? ' selected' : ''}>Giúp giảm nghẽn (${fmtInt(helped)})</option>` : ''}${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
         ${uiMoreMenu([{ attr: 'data-rc-dl', label: 'Toàn bộ đề xuất (Excel)' }, list.length && { attr: 'data-rc-xlsx', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}`, { active: rcState.kind ? 1 : 0 })}</div></div>
       ${pickable ? '<div class="dc-bulk bulk-bar" id="rcBulk" role="status"></div>' : ''}
       <div class="table-scroll" role="region" tabindex="0" aria-label="Đề xuất dọn rác"><table class="data-table table-stack rc-table" id="rcItems">
         <thead><tr>${pickable ? `<th class="dc-pick"><input type="checkbox" data-rc-all aria-label="Chọn mọi VM đang hiện"${shownIds.length && shownIds.every(x => rcState.sel.has(x)) ? ' checked' : ''}></th>` : ''}${sth('kind', 'Đề xuất')}${sth('object', 'Đối tượng')}${sth('system', 'Hệ thống · owner')}${sth('why', 'Lý do')}${noPrice ? '' : sth('saving', 'Tiết kiệm / tháng', ' class="num"')}</tr></thead>
         <tbody>${rows || filtered}</tbody></table></div>
-      ${list.length > 1000 ? uiNote(`Đang hiện 1.000 / ${fmtInt(list.length)} dòng lớn nhất — tải Excel để xem đủ.`) : ''}</section>
+      ${list.length > 1000 ? uiNote(`Đang hiện 1.000 / ${fmtInt(list.length)} dòng lớn nhất. Tải Excel để xem đủ.`) : ''}
+      ${Array.isArray(d.scan) && !d.scan.length ? '<p class="muted-sub">Chưa bật quét file datastore: bật ở Cài đặt → Nguồn dữ liệu, cần quyền Datastore.Browse.</p>' : ''}
+      ${waiting.length ? `<p class="muted-sub">${esc(waiting.join('; '))}. Chưa xét giảm vCPU cho các VM này.</p>` : ''}</section>
     ${uiKpiStrip([noPrice ? { label: 'Đề xuất', value: fmtInt(d.total.count), sub: 'chưa có đơn giá để tính tiền' }
       : { label: 'Tiết kiệm được / tháng', value: sbMoney(d.total.saving), sub: `${fmtInt(d.total.count)} đề xuất · đơn giá năm ${d.year}` },
       ...Object.values(d.byKind).filter(k => k.object !== 'file' && k.count).map(k => k.object ? { label: k.label, value: fmtInt(k.count), sub: 'ứng viên · không gắn tiền' }
@@ -405,17 +409,17 @@ function rcDraw(mount) {
     ${rcCleanedHtml(d.cleaned)}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div>
       <p class="panel-sub">Gửi owner xác nhận ở kỳ rà soát; VM chưa gán hệ thống cần gán owner trước.${infraOnly ? ` ${fmtInt(infraOnly)} đề xuất về datastore, file hoặc license không thuộc hệ thống nào nên không nằm ở bảng này.` : ''}</p></div></div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Tiết kiệm theo hệ thống"><table class="data-table">
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Tiết kiệm theo hệ thống"><table class="data-table table-stack" data-ui-sort>
         <thead><tr><th>Hệ thống</th><th class="num">Đề xuất</th>${noPrice ? '' : '<th class="num">Tiết kiệm / tháng</th>'}</tr></thead>
         <tbody>${sys || uiEmptyRow(noPrice ? 2 : 3, 'Không có đề xuất thu hồi.')}</tbody></table></div></section>
     ${scan ? `<details class="panel"${scanOpen || rcState.scanning || rcState.scanMsg ? ' open' : ''}><summary class="panel-title">Quét datastore</summary><div class="panel-head"><div>
       <p class="panel-sub">Mỗi vòng quét một datastore mỗi vCenter; file chỉ hiện sau 2 lượt quét liên tiếp. Thư mục bỏ qua: có đĩa nhưng có dấu hiệu máy khác đang dùng (file mới, swap, khoá).</p>
       <p class="muted-sub" id="rcScanMsg" role="status"></p></div>
       ${uiIsAdmin() ? `<div class="panel-toolbar"><button class="btn btn-ghost btn-sm" type="button" id="rcScanNow"><i data-lucide="scan-search"></i>Quét ngay</button></div>` : ''}</div>
-      <div class="table-scroll" role="region" tabindex="0" aria-label="Quét datastore"><table class="data-table">
+      <div class="table-scroll" role="region" tabindex="0" aria-label="Quét datastore"><table class="data-table" data-ui-sort>
         <thead><tr><th>vCenter</th><th class="num">Đã quét</th><th class="num">Lỗi</th><th class="num">Bỏ qua</th><th class="num">Thiếu quyền</th><th class="num">Thư mục bỏ qua</th><th>Lần quét gần nhất</th><th>Ghi chú</th></tr></thead>
         <tbody>${scan}</tbody></table></div></details>` : ''}`;
-  mount.querySelectorAll('.rc-table, [aria-label="Đã dọn trong 12 tháng"] table').forEach(t => uiPhoneRows(t));
+  mount.querySelectorAll('.rc-table, .rc-held, [aria-label="Đã dọn trong 12 tháng"] table').forEach(t => uiPhoneRows(t));
   if ($('#rcScanNow')) $('#rcScanNow').onclick = rcScanNow;
   bindSortableHeaders('rcItems', 'rcItems', () => rcDraw(mount));
   highlightSortHeaders('rcItems', 'rcItems');

@@ -312,6 +312,7 @@ def test_overdue_capacity_risk_and_skip_taken(admin, world):
     assert row["progress"]["overdue"] == 0 and row["risk"]["level"] == "crit" and "RAM" in row["risk"]["text"]
     out = admin.post("/api/rollout/preview", json={"scope": "esxi", "params": {**PARAMS, "skipTaken": True}}).json()
     assert out["skippedTaken"] == 4 and out["totals"]["hosts"] == 0 and out["conflicts"] == [] and out["excluded"] == 1
+    assert len(out["takenPlans"]) == 1      # the page links the plan that holds the skipped hosts
     db = SessionLocal()
     it = db.query(RolloutItem).filter_by(plan_id=pid, host="esxD").one()
     it.ends_at = NOW - dt.timedelta(hours=1)

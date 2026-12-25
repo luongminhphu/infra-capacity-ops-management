@@ -18,7 +18,7 @@ const szDraftSig = () => JSON.stringify(sizingDraftData());
 function szSavedInfo() {
   const el = $('#szSavedInfo');
   if (!el) return;
-  if (!szSaved) { el.textContent = 'Bản nháp đang nằm trong trình duyệt này. Lưu lên máy chủ để mở lại ở máy khác hoặc chia sẻ cho người dùng khác.'; return; }
+  if (!szSaved) { el.textContent = 'Bản nháp đang nằm trong trình duyệt này.'; return; }
   const who = szSaved.mine ? 'của bạn' : `của ${szSaved.owner} — chỉ xem, “Lưu kịch bản” sẽ tạo bản mới`;
   el.textContent = `Đang mở “${szSaved.name}” (${who}${szSaved.shared ? ', đang chia sẻ' : ''}).`;
 }

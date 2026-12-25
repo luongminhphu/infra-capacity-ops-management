@@ -76,7 +76,10 @@ function bindFeatureSwitches() {
     } catch (err) {
       input.checked = !input.checked;
       status.textContent = err.message;
-    } finally { input.disabled = false; }
+    } finally {
+      input.disabled = false;
+      uiRefocus(input);      // disabling it dropped the focus
+    }
   });
 }
 
@@ -134,7 +137,8 @@ async function loadMcpPanel() {
   mcpFillConfig(info);
   $('#mcpState').innerHTML = info.enabled
     ? `MCP đang <b>bật</b>. Token tối đa ${esc(info.maxDays)} ngày; ${info.maskHosts ? 'host / IP trong log được che.' : '<b>host / IP KHÔNG được che</b>.'} Tool dữ liệu hạ tầng: <b>${info.config && info.config.infraTools ? 'bật' : 'tắt'}</b>.`
-    : 'MCP đang <b>tắt</b> — bật bằng công tắc phía trên rồi bấm Lưu cấu hình (không cần redeploy).';
+    : 'MCP đang <b>tắt</b>. Bật công tắc rồi bấm Lưu cấu hình, không cần cài đặt lại.';
+  $('#mcpMore').open = !!info.enabled || (info.saved || []).length > 0 || info.tokens.length > 0;      // nothing to work with while off
   $('#mcpCreate').classList.toggle('hidden', !info.enabled);
   const tbody = $('#mcpTokenTable tbody');
   tbody.innerHTML = info.tokens.length ? info.tokens.map(t => `
@@ -154,7 +158,7 @@ async function loadMcpPanel() {
 }
 
 /* Settings → AI / MCP server: values saved here win over ConfigMap ico-config; every pod reads them within 15 s. */
-const MCP_FIELD_LABEL = { enabled: 'Bật MCP', maskHosts: 'Che host / IP', infraTools: 'Tool dữ liệu hạ tầng', tokenMaxDays: 'Hạn token', ratePerMinute: 'Giới hạn / phút', allowedOrigins: 'Origin' };
+const MCP_FIELD_LABEL = { enabled: 'Bật MCP', maskHosts: 'Che host / IP', infraTools: 'Tool dữ liệu hạ tầng', tokenMaxDays: 'Hạn token', ratePerMinute: 'Giới hạn / phút', allowedOrigins: 'Trang web được gọi' };
 let mcpLoaded = null;
 function mcpFillConfig(info) {
   mcpLoaded = info;
@@ -169,11 +173,11 @@ function mcpFillConfig(info) {
   const show = (k, v) => Array.isArray(v) ? (v.join(', ') || 'trống') : typeof v === 'boolean' ? (v ? 'bật' : 'tắt') : String(v);
   $$('[data-mcp-def]').forEach(el => {
     const k = el.dataset.mcpDef;
-    el.textContent = `ConfigMap: ${show(k, d[k])}${saved.has(k) ? ' · đang dùng giá trị đã lưu' : ''}`;
+    el.textContent = `Mặc định: ${show(k, d[k])}${saved.has(k) ? ' · đang dùng giá trị đã lưu' : ''}`;
   });
   $('#mcpCfgSource').textContent = saved.size
-    ? `Đã lưu trên giao diện: ${[...saved].map(k => MCP_FIELD_LABEL[k] || k).join(', ')}. Còn lại theo ConfigMap ico-config.`
-    : 'Đang theo ConfigMap ico-config (chưa lưu giá trị nào trên giao diện).';
+    ? `Đã lưu trên giao diện: ${[...saved].map(k => MCP_FIELD_LABEL[k] || k).join(', ')}. Còn lại theo mặc định lúc triển khai.`
+    : 'Đang theo mặc định lúc triển khai (chưa lưu giá trị nào trên giao diện).';
   $('#btnMcpCfgReset').disabled = !saved.size;
 }
 
@@ -197,7 +201,7 @@ async function mcpSaveConfig() {
       Object.assign(body, body.maskHosts === false ? { confirmMaskOff: true } : {}, body.infraTools === true ? { confirmInfraTools: true } : {});
       await send();
     }
-    uiSetStatus(msg, 'Đã lưu — các pod áp dụng trong khoảng 15 giây.', 'ok');
+    uiSetStatus(msg, 'Đã lưu. Áp dụng trong khoảng 15 giây.', 'ok');
     loadMcpPanel();
   } catch (err) { uiSetStatus(msg, err.message, 'error'); }
 }
@@ -208,8 +212,8 @@ function bindMcpPanel() {
   panel.dataset.bound = '1';
   $('#btnMcpCfgSave').addEventListener('click', mcpSaveConfig);
   $('#btnMcpCfgReset').addEventListener('click', async () => {
-    if (!await uiConfirm('Bỏ các giá trị đã lưu và dùng lại cấu hình trong ConfigMap ico-config?', { okLabel: 'Dùng lại ConfigMap' })) return;
-    try { await api.admin.resetConfig(); uiSetStatus($('#mcpCfgMsg'), 'Đã về mặc định ConfigMap.', 'ok'); loadMcpPanel(); }
+    if (!await uiConfirm('Bỏ các giá trị đã lưu và dùng lại mặc định lúc triển khai?', { okLabel: 'Về mặc định' })) return;
+    try { await api.admin.resetConfig(); uiSetStatus($('#mcpCfgMsg'), 'Đã về mặc định lúc triển khai.', 'ok'); loadMcpPanel(); }
     catch (err) { uiSetStatus($('#mcpCfgMsg'), err.message, 'error'); }
   });
   $('#btnCreateMcpToken').addEventListener('click', async () => {

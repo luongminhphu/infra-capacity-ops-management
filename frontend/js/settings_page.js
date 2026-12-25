@@ -48,6 +48,7 @@ async function handleStorageCriteriaToggle(e) {
 function bindCriteriaDropdown() {
   const cb = $('#criteriaStorageToggle');
   if (cb) cb.addEventListener('change', handleStorageCriteriaToggle);
+  $('#thresholdFields')?.addEventListener('input', thresholdSync);      // a disabled "Lưu" takes no click: enable it while typing
   updateCriteriaSummary();
 }
 
@@ -86,8 +87,15 @@ const thresholdsDirty = () => Object.entries(THRESHOLD_POLICY).some(([id, key]) 
   return v !== undefined && decimalNum(v) !== Number(appState.policy[key]);
 });
 
+/* Lưu / Bỏ thay đổi are live only when there is something to save or drop (same as the other settings blocks). */
+function thresholdSync() {
+  const clean = !uiIsAdmin() || !thresholdsDirty();
+  ['#btnSaveThresholds', '#btnResetThresholds'].forEach(id => { if ($(id)) $(id).disabled = clean; });
+}
+
 /* A field changed: check it and say it is not saved yet. */
 function handleThresholdInput() {
+  thresholdSync();
   const bad = checkThresholds();
   sumThresholds();
   if (bad.length) { setThresholdStatus('Chưa lưu: sửa ô báo đỏ ở trên.', 'error'); return; }
@@ -100,6 +108,7 @@ async function handleResetThresholds() {
   catch (err) { setThresholdStatus(`Chưa đọc được ngưỡng đã lưu: ${err.message}`, 'error'); return; }
   checkThresholds();
   sumThresholds();
+  thresholdSync();
   refreshAll();
   setThresholdStatus(`Đang dùng ngưỡng đã lưu: ${thresholdSummary()}.`, 'ok');
 }
@@ -110,6 +119,7 @@ uiRegisterUnsaved(thresholdsDirty, () => {
   Object.entries(THRESHOLD_POLICY).forEach(([id, key]) => { $(`#${id}`).value = String(appState.policy[key]).replace('.', ','); });
   checkThresholds();
   sumThresholds();
+  thresholdSync();
   setThresholdStatus('', null);
 });
 
@@ -128,21 +138,29 @@ async function handleSaveThresholds(e) {
     { okLabel: 'Lưu cho toàn hệ thống', danger: false })) return;
   btn.disabled = true;
   setThresholdStatus('Đang lưu...', null);
-  try {
+  const was = Object.fromEntries(Object.values(THRESHOLD_POLICY).map(k => [k, Number(appState.policy[k])]));
+  const send = async (v) => {
     await api.settings.updateThresholds({ body: {
-      idle_days: next.idleDays,
-      cpu_overcommit_max: next.cpuOvercommitMax,
-      ram_overcommit_max: next.ramOvercommitMax,
-      ht_factor: next.htFactor,
+      idle_days: v.idleDays,
+      cpu_overcommit_max: v.cpuOvercommitMax,
+      ram_overcommit_max: v.ramOvercommitMax,
+      ht_factor: v.htFactor,
     } });
-    applyPolicy(next);
+    applyPolicy(v);
     refreshAll();
+    thresholdSync();
+  };
+  try {
+    await send(next);
+    uiToast('Đã đổi ngưỡng cho toàn hệ thống', { undo: async () => {
+      await send(was);
+      setThresholdStatus(`Đã trả lại ngưỡng cũ: ${thresholdSummary()}.`, 'ok');
+    } });
     setThresholdStatus(`Đã lưu cho toàn hệ thống lúc ${new Date().toLocaleTimeString('vi-VN', { hour12: false })}: ${thresholdSummary()}.`, 'ok');
   } catch (err) {
     setThresholdStatus(`Chưa lưu: ${err.message}`, 'error');
-  } finally {
-    btn.disabled = false;
   }
+  thresholdSync();
 }
 
 /* ---------- Company logo upload (embedded on PDF report covers) ---------- */
@@ -226,10 +244,10 @@ function applySharedConfigGates() {
   Object.keys(THRESHOLD_LIMITS).forEach(id => { $(`#${id}`).disabled = !admin; });
   const saveThr = $('#btnSaveThresholds');
   if (saveThr) {
-    saveThr.disabled = !admin;
     saveThr.title = admin ? '' : ADMIN_ONLY_NOTE;
     if (!admin) setThresholdStatus(ADMIN_ONLY_NOTE, null);
     else if (($('#thresholdStatus') || {}).textContent?.startsWith(ADMIN_ONLY_NOTE)) setThresholdStatus('', null);
+    thresholdSync();
   }
   const pick = $('#logoUploadInput')?.closest('.dropzone');
   if (pick) pick.classList.toggle('hidden', !admin);
@@ -338,6 +356,6 @@ async function handleSyncNow() {
   } finally {
     btn.disabled = false;
     btn.innerHTML = originalLabel;
-    if (document.activeElement === document.body) btn.focus({ preventScroll: true });      // disabling dropped it
+    uiRefocus(btn);      // disabling dropped it
   }
 }
