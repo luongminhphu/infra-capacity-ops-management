@@ -316,7 +316,9 @@ def build_budget_report(db: Session, filters: Dict[str, Any], cfg: SpendSettings
                           "decision": "Quyết định gia hạn hoặc ngừng ngay", "amount": sum(i["amountGross"] for i in overdue),
                           "timeframe": "Ngay"})
     if soon:
-        decisions.append({"cls": "bad", "title": f"{len(soon)} khoản (gồm Dự kiến) hết hạn trong {max(cfg.reminder_days)} ngày",
+        n_draft = sum(1 for i in soon if i.get("status") == "planned")      # the Opex list counts active only
+        split = f" ({len(soon) - n_draft} đang hiệu lực, {n_draft} dự kiến)" if n_draft else ""
+        decisions.append({"cls": "bad", "title": f"{len(soon)} khoản{split} hết hạn trong {max(cfg.reminder_days)} ngày",
                           "decision": "Duyệt gia hạn (hoặc ngừng) trước ngày hết hạn", "amount": sum(i["amountGross"] for i in soon),
                           "timeframe": f"Trong {max(cfg.reminder_days)} ngày"})
     if planned_next:

@@ -149,7 +149,7 @@ function enTimeline(mount, d, ciId) {
     const zbx = mount.enAreas.find(a => a.key === 'zabbix'), same = zbx && zbx.disk ? t.open.filter(x => x.source === 'guestdisk') : [];
     const open = t.open.filter(x => !same.includes(x)), worstLv = open.length ? uiWorst(...open.map(x => x.level)) : '';
     if (same.length) {
-      enAreaUpdate(mount, { ...zbx, lv: uiWorst(zbx.lv, ...same.map(x => x.level)), text: `${zbx.text} · Zabbix và sự kiện đang mở cùng báo`,
+      enAreaUpdate(mount, { ...zbx, lv: uiWorst(zbx.lv, ...same.map(x => x.level)), text: zbx.text.replace(/(?=<span)|$/, ' · Zabbix và sự kiện đang mở cùng báo'),      // before the muted note, if any
         action: navItemVisible('incidents') ? enNavBtn('incidents', 'Mở Sự cố') : '' });
     }
     const top = homeCleanTitle((open.find(x => x.level === worstLv) || {}).title)      // the card title already says whose event it is
@@ -225,8 +225,8 @@ function enImpactArea(d, kind, skip, target) {
 }
 
 function enContentionArea(ct, off, offText, plan) {
-  const figures = ct && ct.readyPct !== undefined ? [['CPU ready', ct.readyPct, 2], ['co-stop', ct.costopPct, 2]] : [];
-  const text = ct ? [...figures.filter(f => f[1] !== null && f[1] !== undefined).map(([l, v, n]) => `${l} ${ctnN(v, n)}\u00a0%`), `độ trễ disk ${ctnN(ct.latencyMs)} ms`].join(' · ') : '';
+  const figures = ct && ct.readyPct !== undefined ? [['chờ CPU', ct.readyPct, 'Ready'], ['chờ đồng bộ vCPU', ct.costopPct, 'co-stop']] : [];
+  const text = ct ? [...figures.filter(f => f[1] !== null && f[1] !== undefined).map(([l, v, term]) => `${l} ${ctnN(v, 2)}\u00a0% (${term})`), `độ trễ disk ${ctnN(ct.latencyMs)} ms`].join(' · ') : '';
   const lv = enLv(ct && ct.level);
   return { key: 'contention', lv, tag: off ? 'không áp dụng' : 'chưa có dữ liệu',
     text: ct ? (lv && lv !== 'ok' && (ct.reasons || []).length ? esc([ct.reasons.join('; '), ctnCauses(ct)].filter(Boolean).join('. Nguyên nhân: ')) : esc([text, ctnCauses(ct), ct.cut && ct.cut.text].filter(Boolean).join(' · ')))
@@ -484,7 +484,9 @@ function enVmAreas(d) {
     add('zabbix', { tag: z ? 'không bật' : 'chưa có dữ liệu', disk: of('zabbix').some(p => p.disk),
       action: of('zabbix').some(p => p.disk) ? enNavA('home', `source=guestdisk&q=${encodeURIComponent(d.name)}`, 'Việc ổ đĩa trong Inbox') : '',
       text: esc(!z ? 'Chưa thấy host khớp' : bad(lvOf('zabbix')) ? of('zabbix').filter(p => p.lv !== 'ok').map(p => enCap(p.why)).join('; ')
-        : z.monitored ? `Đang giám sát${ram}` : 'Có host, đang tắt giám sát'),
+        : z.monitored ? `Đang giám sát${ram}` : 'Có host, đang tắt giám sát')
+        // the Inbox caps a full partition at CẢNH BÁO (inbox._slow_burn): say why, or the two pages look to disagree
+        + (of('zabbix').some(p => p.disk && p.lv === 'crit') ? '<span class="muted-sub">Inbox và hệ thống xếp CẢNH BÁO: ổ đầy là tình trạng kéo dài, chưa tính là dừng dịch vụ.</span>' : ''),
       body: zbxVmHtml(z) });
   }
 
@@ -961,10 +963,11 @@ function palPages(q) {
   MENU.forEach(g => g.entries.forEach(en => en.tabs.forEach(([id]) => {
     if (!navItemVisible(id)) return;
     const label = pageName(id), it = NAV_ITEMS[id];
-    const name = `${label} ${it.label} ${it.title}`, rank = !q || word(name) ? 2 : uiMatchWords(name, q) ? 1 : 0;
+    const names = [label, it.label, id === en.tabs[0][0] ? en.label : ''].filter(Boolean).map(uiFold), f = uiFold(q);
+    const name = `${label} ${it.label} ${it.title}`, rank = q && names.includes(f) ? 4 : q && names.some(n => n.startsWith(f)) ? 3 : !q || word(name) ? 2 : uiMatchWords(name, q) ? 1 : 0;
     if (rank || uiMatchWords(`${it.desc || ''} ${PAL_PAGE_WORDS[id] || ''}`, q)) out.push({ type: 'page', label, sub: g.label || 'ICO', page: id, rank });
   })));
-  return out.sort((a, b) => b.rank - a.rank);      // named after what was typed, then containing it, then only mentioning it
+  return out.sort((a, b) => b.rank - a.rank);      // the page called that, then starting with it, containing it, only mentioning it
 }
 
 /* Words people type for a setting that its page name does not hold. */
@@ -972,8 +975,8 @@ const PAL_PAGE_WORDS = {
   settings: 'ngưỡng overcommit hyperthreading vm idle tiêu chí storage',
   planning: 'mua máy chủ thêm host đầu tư mở rộng', sizing: 'mua máy chủ cấu hình host', 'spend-capex': 'mua sắm máy chủ thiết bị đầu tư', 'dc-assets': 'máy chủ serial bảo hành',
   'cap-contention': 'nghẽn tài nguyên chờ cpu', 'bk-diagnose': 'backup lỗi hỏng job', 'bk-dr': 'khôi phục diễn tập', maintenance: 'bảo trì', incidents: 'sự cố lỗi cảnh báo',
-  'set-alerts': 'kênh cảnh báo giờ im lặng bất thường báo cáo tháng người nhận',
-  'set-spend': 'smtp email discord teams slack telegram webhook kênh nhận kênh gửi nhắc hạn năm tài chính',
+  'set-alerts': 'smtp email discord teams slack telegram webhook kênh nhận kênh gửi kênh cảnh báo giờ im lặng bất thường báo cáo tháng người nhận',
+  'set-spend': 'nhắc hạn năm tài chính',
   'set-features': 'bật tắt ẩn module', 'set-retention': 'xoá dữ liệu cũ dung lượng csdl', 'set-users': 'passkey tài khoản quyền vai trò',
 };
 
@@ -1127,7 +1130,9 @@ function palQuery(full = '') {
       if (seq !== palState.seq) return;
       if (full) { const all = r.items.filter(it => it.type === full), n = (r.more || {})[full]; palShow(all); if (n) $('#palList').insertAdjacentHTML('beforeend', `<li class="pal-empty" role="presentation">Hiện ${uiNumber(all.length)} kết quả đầu trong ${uiNumber(n)}. Gõ thêm để thu hẹp.</li>`); return; }
       const more = Object.entries(r.more || {}).map(([type, n]) => ({ type, full: type, label: `Xem tất cả ${uiNumber(n)} ${PAL_TYPE[type].toLowerCase() === 'vm' ? 'VM' : PAL_TYPE[type].toLowerCase()}`, sub: '' }));
-      const found = r.items.slice(0, 40).concat(more, local).slice(0, 48);
+      // a page called (or starting with) what was typed leads, then objects and records, then pages that only mention it
+      const named = local.filter(x => x.rank >= 3);
+      const found = named.concat(r.items.slice(0, 40), more, local.filter(x => !named.includes(x))).slice(0, 48);
       if (found.length) { palShow(found); return; }
       // nothing matched: say so, and offer the actions of the empty box instead of a blank pane
       palShow(palHereFirst(palActions('')).slice(0, 8));
@@ -1135,7 +1140,7 @@ function palQuery(full = '') {
       palState.active = -1;      // Enter on a miss must not open something nobody asked for
       const li = $('#palList .pal-item.active'); if (li) { li.classList.remove('active'); li.setAttribute('aria-selected', 'false'); }
       palPreview();
-    } catch (err) { if (seq === palState.seq) palShow(local, 'Không tải được kết quả.', true); }
+    } catch (err) { if (seq === palState.seq) palShow(local, `Không tải được kết quả: ${err.message}`, true); }
   }, 250);
 }
 

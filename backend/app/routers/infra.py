@@ -70,6 +70,12 @@ def snapshots(vcenter: Optional[str] = "all", clusters: Optional[str] = None, ho
     return attach_system(db, osc.filter_vms(db, infra.snapshots(db, _scope(vcenter, clusters, hosts))))
 
 
+@router.get("/infra/guest-disks", summary="Ổ đĩa trong HĐH sắp đầy (số đo Zabbix)")
+def guest_disks(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts: Optional[str] = None,
+                osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return attach_system(db, osc.filter_vms(db, infra.guest_disks(db, _scope(vcenter, clusters, hosts))))
+
+
 @router.get("/infra/alarms", summary="Danh sách alarm vCenter")
 def alarms(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts: Optional[str] = None,
            osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):

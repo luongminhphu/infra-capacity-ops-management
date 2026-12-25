@@ -214,6 +214,30 @@ def snapshots(db: Session, scope: Optional[Scope] = None, now: Optional[dt.datet
     return vm_ip.attach(db, out)
 
 
+def guest_disks(db: Session, scope: Optional[Scope] = None) -> List[Dict[str, Any]]:
+    """Partitions above AN TOÀN inside guest OSes (Zabbix): one row per VM partition, worst first. `inbox` = the row puts its VM
+    in the Inbox (same test as inbox.guestdisk_items)."""
+    from . import data_access, vm_ip
+    from .monitoring import service as monitoring
+    metrics = [m for m in monitoring.vm_metrics(db).values() if any(d["level"] in ("warn", "bad", "crit") for d in m["disks"])]
+    if not metrics:
+        return []
+    vms = {(v.get("vcenterKey") or "", v["vm"]): v for v in data_access.get_latest_combined(db, None)[1]}
+    out = []
+    for m in metrics:
+        vm = vms.get((m["vcenterKey"], m["vm"]), {})
+        if not _in_scope(scope, m["vcenterKey"], [vm.get("cluster") or ""], vm.get("host")):
+            continue
+        for d in m["disks"]:
+            if d["level"] not in ("warn", "bad", "crit"):
+                continue
+            out.append({**d, "key": f"{m['vm']}|{d['fs']}", "vm": m["vm"], "vcenterKey": m["vcenterKey"], "cluster": vm.get("cluster"),
+                        "host": vm.get("host"), "confidence": m.get("confidence"), "levelText": LEVEL_TEXT[d["level"]],
+                        "inbox": monitoring.needs_action(d)})
+    out.sort(key=lambda r: (LEVEL_RANK[r["level"]], -r["usedPct"]))
+    return vm_ip.attach(db, out)
+
+
 # ---------------------------------------------------------------- alarms & host health
 ALARM_LEVEL = {"red": "crit", "yellow": "bad"}
 HEALTH_LEVEL = {"red": "crit", "yellow": "bad"}

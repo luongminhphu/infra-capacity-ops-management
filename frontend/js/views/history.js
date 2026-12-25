@@ -129,13 +129,20 @@ function renderHistoryVerdict(mountId, data) {
   const lost = evaluateHaHeadroom().filter(h => h.eligible && !h.survives && inScope.has(clusterKey(h.vcenterKey, h.cluster)));
   const days = fmtInt(historyDays(data));
   const highest = `Cao nhất: ${top.label} ${what} ${fmtPct(peak(top))} ngưỡng.`;
+  const n1 = lost.length ? `${fmtInt(lost.length)} cluster không chịu được mất 1 host (${lost.slice(0, 2).map(h => capLabel(h.label, h.vcenterKey)).join(', ')}${lost.length > 2 ? ', …' : ''})` : '';
   const short = data.pointCount < HISTORY_MIN_DAYS;
-  // the change over the period leads; today's "lose one host" failure is the thing to do about it
-  const change = short ? `Chưa đủ dữ liệu xu hướng (mới có ${fmtInt(data.pointCount)} ngày)` : `${days} ngày: CPU ${fmtDeltaPts(d.cpuPct)}, RAM ${fmtDeltaPts(d.ramPct)}, VM ${fmtDeltaInt(d.vmCount)}`;
-  const now = lost.length ? `hôm nay ${fmtInt(lost.length)} cluster không chịu được mất 1 host (${lost.slice(0, 2).map(h => capLabel(h.label, h.vcenterKey)).join(', ')}${lost.length > 2 ? ', …' : ''})` : '';
-  box.innerHTML = uiVerdict(lost.length ? 'crit' : cpuRamStatus(top.last.cpuPct, top.last.ramPct).cls, `${days} ngày dữ liệu · mức hôm nay`,
-    `${change}${now ? `; ${now}` : ''}.`,
-    [highest, ...(short ? [] : (data.insights || []).map(t => String(t).replace(/<\/?b>/g, '')))], 'Kết luận xu hướng capacity');
+  const usable = new Date(Date.parse(data.overall.summary.firstDate) + (HISTORY_MIN_DAYS - 1) * 864e5);
+  const wait = `Xu hướng cần ${HISTORY_MIN_DAYS} ngày dữ liệu, mới có ${fmtInt(data.pointCount)}: xem được từ ${uiDateTime(usable, 'date')}.`;
+  const level = lost.length ? 'crit' : cpuRamStatus(top.last.cpuPct, top.last.ramPct).cls;
+  if (short) {      // no trend is claimed: today's thing to do leads, the date the trend starts follows
+    box.innerHTML = n1 ? uiVerdict(level, 'Mức hôm nay', `Hôm nay ${n1}.`, [highest, wait], 'Kết luận xu hướng capacity')
+      : uiVerdictBand('na', uiPill('na', 'Chưa đủ dữ liệu'), esc(wait), uiVerdictPoints([highest]), 'Kết luận xu hướng capacity');
+  } else {
+    // the change over the period leads; today's "lose one host" failure is the thing to do about it
+    box.innerHTML = uiVerdict(level, `${days} ngày dữ liệu · mức hôm nay`, `${days} ngày: CPU ${fmtDeltaPts(d.cpuPct)}, RAM ${fmtDeltaPts(d.ramPct)}, VM ${fmtDeltaInt(d.vmCount)}${n1 ? `; hôm nay ${n1}` : ''}.`,
+      [highest, ...(data.insights || []).map(t => String(t).replace(/<\/?b>/g, ''))], 'Kết luận xu hướng capacity');
+  }
+  capInboxLine(box, ['capacity', 'headroom'], (n) => `${fmtInt(n)} việc theo cluster`);
   capNoBreak(box);
 }
 
@@ -199,7 +206,9 @@ function renderHistoryCharts(mountId, data) {
       data: byDate(g.series, field),
       borderColor: chartSeriesColor(i, colors),
       backgroundColor: chartAlpha(chartSeriesColor(i, colors), 0.13),
-      borderWidth: i < colors.series.length ? 2 : 1.25,   // groups after the 3rd: grey and thinner (MASTER §8) pointRadius: dates.length > 40 ? 0 : 2.5, pointHoverRadius: 4,
+      borderWidth: i < colors.series.length ? 2 : 1.25,   // groups after the 3rd: grey and thinner (MASTER §8), told apart by dash
+      borderDash: i < colors.series.length ? [] : [[8, 3], [2, 3], [10, 3, 2, 3]][i % 3],
+      pointRadius: dates.length > 40 ? 0 : 2.5, pointHoverRadius: 4,
       tension: 0.25, spanGaps: true, fill: false,
     }));
     if (data.groups.length !== 1) {
@@ -477,7 +486,7 @@ async function renderHistoryPanel(mountId, opts = {}, preload = null) {
     sub.textContent = `${data.pointCount} ngày có snapshot trong ${historyState.months} tháng đã chọn${scope} · % tính theo ngưỡng overcommit hiện tại (CPU ${uiNumber(appState.policy.cpuOvercommitMax, 2)}x, RAM ${uiNumber(appState.policy.ramOvercommitMax, 2)}x).`;
   }
   if (data.pointCount < HISTORY_MIN_DAYS) {      // a longer look-back would show the same few days
-    mount.querySelectorAll('[data-history-months]').forEach(b => { b.disabled = true; b.title = `Chưa đủ dữ liệu để chọn khoảng: mới có ${fmtInt(data.pointCount)} ngày.`; });
+    mount.querySelector('[data-history-months]')?.closest('.hm-views').classList.add('hidden');      // hidden until a longer look-back shows something else
   }
   if (!data.available) {
     historyEmpty(mountId, data.pointCount === 1

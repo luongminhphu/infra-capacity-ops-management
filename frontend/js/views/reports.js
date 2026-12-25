@@ -166,7 +166,7 @@ function rptVerdictRender() {
   if (!rptArchiveLast) { box.innerHTML = ''; return; }
   const { last, iso } = rptArchiveLast, on = reportArchiveOn(), points = [];
   if (currentUser && currentUser.isAdmin) points.push(iso ? `Gói bằng chứng ISO 27001 (PDF) gần nhất lưu ${uiDateTime(iso.createdAt, 'date')}.` : 'Chưa có PDF bằng chứng ISO 27001 trong Kho báo cáo.');
-  const state = !on ? 'PDF xuất ra chưa được lưu vào Kho báo cáo (bật ở mục Kho báo cáo).'
+  const state = !on ? 'PDF xuất ra chưa được lưu vào Kho báo cáo (tích ô phía trên để lưu).'
     : last ? `Đang lưu PDF vào Kho báo cáo, bản gần nhất ${uiDateTime(last.createdAt, 'date')}.` : 'Đang lưu PDF vào Kho báo cáo, chưa có bản nào.';
   box.innerHTML = `<p class="note-line">${esc([state, ...points].join(' '))}</p>`;
 }

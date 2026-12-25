@@ -79,7 +79,7 @@ function renderLicScopeBar() {
   const all = sel.size === 0;
   const chips = list.map(c => {
     const on = all || sel.has(c.key);
-    return `<button type="button" class="lic-chip${on ? ' on' : ''}" data-lic-scope="${esc(c.key)}" title="${esc(c.vcenterKey || 'import')} · ${c.hostCount} host · ${szNum(c.physicalCores)} core · ${c.vmCount} VM">${esc(c.cluster)} <span class="lic-chip-sub">${esc(c.vcenterKey || 'import')} · ${c.hostCount}H · ${szNum(c.physicalCores)}C</span></button>`;
+    return `<button type="button" class="lic-chip${on ? ' on' : ''}" data-lic-scope="${esc(c.key)}" title="${esc(c.vcenterKey || 'import')} · ${c.hostCount} host · ${szNum(c.physicalCores)} core · ${c.vmCount} VM">${esc(c.cluster)} <span class="lic-chip-sub">${esc(c.vcenterKey || 'import')} · ${c.hostCount} host · ${szNum(c.physicalCores)} core</span></button>`;
   }).join('');
   const inScope = all ? list.length : list.filter(c => sel.has(c.key)).length;
   const note = all ? `Đang tính cho toàn bộ ${list.length} cluster. Bấm vào cluster để giới hạn phạm vi mua license (ví dụ chỉ production trước).`
@@ -127,7 +127,11 @@ async function licLoad(force = false) {
     st.lastScopeKey = key; st.loadError = null;
     licSetStatus('');
   } catch (e) {
-    if (st.loadingKey === key) { st.loadError = e.message; st.inv = null; st.assess = null; st.lastScopeKey = null; licSetStatus(''); }
+    if (st.loadingKey === key && st.inv && st.lastScopeKey === key) {      // same scope: the figures on screen stay, only the refresh failed
+      licSetStatus('');
+      uiFail('Chưa tải lại được, đang giữ số liệu cũ', e, async () => { await licLoad(true); renderLicBody(); });
+    }
+    else if (st.loadingKey === key) { st.loadError = e.message; st.inv = null; st.assess = null; st.lastScopeKey = null; licSetStatus(''); }
   } finally {
     if (st.loadingKey === key) st.loading = false;
   }
@@ -265,8 +269,7 @@ async function onLicBodyClick(e) {
     else if (act === 'export-whatif') await licExportWhatif();
     else if (act.startsWith('override') && act !== 'override-save' && uiDirty && !await uiConfirmDiscard()) return;      // a typed note is evidence: ask before another VM / close drops it
     else if (act === 'override') { const vm = st.inv.vms[Number(btn.dataset.idx)]; st.overrides = await api.licensing.listOverrides(); st.editing = vm; renderLicOverrideEditor(vm); $('#licOvCat').focus({ preventScroll: true }); }
-    else if (act === 'goto-cluster') { const row = $('#licBody tr[data-off]'); if (row) { row.scrollIntoView({ block: 'center' }); row.querySelector('button').focus({ preventScroll: true }); } }
-    else if (act === 'override-cancel') { const vm = st.editing; st.editing = null; renderLicOverrideEditor(null); licFocusRow(vm); }
+    else if (act === 'goto-cluster') { const row = $('#licBody tr[data-off]'); if (row) { $$('#licBody tr[data-off]').forEach(r => r.classList.add('is-new')); row.scrollIntoView({ block: 'center' }); row.querySelector('button').focus({ preventScroll: true }); } }
     else if (act === 'override-save') {
       const vm = st.editing;
       if (!licOverrideValid(vm)) return;

@@ -146,7 +146,7 @@ def create(db: Session, user: User, request, data: bytes, filename: Optional[str
     try:
         thumbs = pdf_sandbox.render_thumbs(data, tuple(THUMB_SIZES.values()))
     except pdf_sandbox.PdfSandboxError as exc:
-        raise HTTPException(422, str(exc)) from exc
+        raise HTTPException(422, f"{exc} Mở file bằng trình đọc PDF rồi lưu lại thành file mới.") from exc
     row, tmp, final = files.store(db, data, filename, user.username, allowed=(files.PDF,))
     written: List[str] = []
     try:

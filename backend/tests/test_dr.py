@@ -249,7 +249,7 @@ def test_due_drills_and_agenda(db, monkeypatch):  # noqa: F811
     rep = service.report(db, today, NOW)
     s = rep["systems"][0]
     assert s["drillDue"] == rows[s["code"]]["due"].isoformat() and s["drillDaysLeft"] == rows[s["code"]]["daysLeft"]
-    user = NS(username="u", role="admin", auth_source="local", spend_role=None)
+    user = NS(username="u", role="admin", auth_source="local", spend_role=None, disabled_at=None)
     items = [i for i in home.agenda(days=400, user=user, db=db)["items"] if i["kind"] == "drill"]
     assert len(items) == len([r for r in rows.values() if r["daysLeft"] >= -90])
     one = next(i for i in items if i["detail"].startswith("lần gần nhất"))

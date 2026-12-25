@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .config import NetBackupConfig, Settings, VCenterConfig, _positive_int
 from .models import DataSource
 from . import secrets_box
+from .shared import neterr
 
 logger = logging.getLogger("vco.sources")
 
@@ -571,7 +572,9 @@ def public(row: DataSource) -> Dict[str, Any]:
         "credentialExpires": row.credential_expires.isoformat() if row.credential_expires else None,
         "credentialDaysLeft": credential_days_left(row), "credentialLevel": credential_level(credential_days_left(row)),
         "updatedAt": row.updated_at.isoformat() + "Z" if row.updated_at else None,
-        "lastTest": {"at": row.last_test_at.isoformat() + "Z", "ok": row.last_test_ok, "message": row.last_test_message}
+        "lastTest": {"at": row.last_test_at.isoformat() + "Z", "ok": row.last_test_ok,
+                     "message": (not row.last_test_ok and neterr.explain(row.last_test_message)) or row.last_test_message,
+                     "detail": None if row.last_test_ok else row.last_test_message}
         if row.last_test_at else None,
     }
 

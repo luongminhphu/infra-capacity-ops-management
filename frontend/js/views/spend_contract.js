@@ -9,7 +9,7 @@ const ctState = { list: null, filter: { ...CT_DEFAULT }, bound: false, error: nu
 const CT_STATUS = { draft: ['na', 'Nháp'], negotiating: ['warn', 'Đang đàm phán'], final: ['ok', 'Bản chốt'], signed: ['ok', 'Đã ký'] };
 /* A green check only when no step is left: "Đã ký" with documents still missing is "theo dõi". */
 const ctTone = (c) => { const tone = (CT_STATUS[c.status] || ['na'])[0]; return tone === 'ok' && c.step && c.step.key !== 'done' ? 'warn' : tone; };
-const CT_PARTY ={ legal: 'Legal (nội bộ)', finance: 'Finance (nội bộ)', partner: 'Đối tác' };
+const CT_PARTY ={ legal: 'Pháp chế (nội bộ)', finance: 'Finance (nội bộ)', partner: 'Đối tác' };
 
 /* The step counts cover every contract, not the filtered list: loaded with the page and after a change (withSteps), not on a filter. */
 async function ctLoad(withSteps = false) {
@@ -70,7 +70,7 @@ function ctRender() {
         ${spToolbar(uiViews('data-ct-view', f.status, CT_VIEWS.map(([v, t]) => [v, esc(t)])), uiPhone() ? ctNewBtn(false) : '')}
         ${list.length ? '<button class="skip-link" type="button" data-sp-skip="#ctList">Tới danh sách</button>' : ''}
         ${spSearchRow('ctQ', `data-ct-filter="q" value="${esc(f.q)}" placeholder="Mã hoặc tên hợp đồng"`, uiPhone() ? uiPhoneFold(`${ctImportBtn()}${uiXlsxButton('data-ct-xlsx')}`)
-          : `${uiMoreMenu([{ attr: 'data-ct-xlsx', label: 'Xuất Excel danh sách' }, spCan('approver') && { attr: 'data-sp-import="contract"', label: 'Nhập Excel' }])}${ctNewBtn(false)}`)}
+          : `${uiMoreMenu([{ attr: 'data-ct-xlsx', label: 'Xuất Excel danh sách' }, spCan('approver') && { attr: 'data-sp-import="contract"', label: 'Nhập Excel' }], 'Thao tác danh sách', { text: 'Danh sách' })}${ctNewBtn(false)}`)}
         ${ctState.error ? uiError(spStale(ctState.error, ctState.loadedAt)) : ''}
         ${groups ? `<ul class="hm-rows" id="ctList" role="listbox" tabindex="0" aria-label="Hợp đồng, nhóm theo trạng thái">${groups}</ul>`
           : filtered.length ? spFilteredEmpty('hợp đồng', filtered)

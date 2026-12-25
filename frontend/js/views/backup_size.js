@@ -14,7 +14,7 @@ const bkSize = (gb) => (gb === null || gb === undefined || !isFinite(gb)) ? '—
 
 function bkSizeState() {
   const st = bkState();
-  if (!st.size) st.size = { top: 10, sort: { size: { key: 'sizeGB', dir: 'desc' }, total: { key: 'totalGB', dir: 'desc' } } };
+  if (!st.size) st.size = { top: 10, view: 'size', sort: { size: { key: 'sizeGB', dir: 'desc' }, total: { key: 'totalGB', dir: 'desc' } } };
   return st.size;
 }
 
@@ -74,20 +74,25 @@ function bkSizeTables(s) {
       <td class="num">${bkSize(r.sizeGB)}<span class="muted-sub">${r.sizeBasis === 'full' ? 'Full' : 'Job lớn nhất'}</span></td>
       <td class="num">${bkNum(r.jobs)}</td>
       <td class="num">${r.largestJob ? `${bkSize(r.largestJob.gb)}<span class="muted-sub">${esc(r.largestJob.schedule || '—')} · ${bkDate(r.largestJob.startTime)}</span>` : '—'}</td></tr>`).join('');
+  const view = bkSizeState().view;
+  const tabs = uiViews('data-bk-sizeview', view, [['size', 'Dung lượng lớn nhất'], ['total', 'Backup nhiều nhất']], 'Xếp hạng theo');
   return `
     <section class="table-card">
+      ${tabs}
+      <div${view === 'size' ? '' : ' hidden'}>
       <div class="panel-head panel-head-tight"><div><div class="panel-title" role="heading" aria-level="2" id="bkSizeT1">Máy chủ có dung lượng lớn nhất${uiInfo('Dung lượng = bản Full thành công gần nhất trong kỳ (ước tính dữ liệu cần backup của máy chủ); chưa có Full thì lấy job thành công lớn nhất. Cột đĩa VM lấy từ vCenter khi khớp tên / IP. Bấm tiêu đề cột để sắp xếp; cột # giữ thứ hạng gốc.', 'Cách tính dung lượng')}</div></div>
         <div class="panel-toolbar"><select data-bk-sizetop aria-label="Số máy chủ hiển thị">${BK_SIZE_TOPS.map(n => `<option value="${n}"${bkSizeState().top === n ? ' selected' : ''}>Top ${n}</option>`).join('')}</select></div></div>
-      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT1"><table class="data-table table-stack table-stack-inline" id="bkSizeTable">
+      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT1"><table class="data-table table-stack table-stack-inline" id="bkSizeTable" data-fold="3">
         <caption class="sr-only">Top ${sizeRows.length} máy chủ theo dung lượng</caption>
         <thead>${bkSizeHead('size')}</thead><tbody>${bkCells(sizeBody, BK_SIZE_COLS.size.map(c => c[1])) || uiEmptyRow(7, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
-    </section>
-    <section class="table-card">
+      </div>
+      <div${view === 'total' ? '' : ' hidden'}>
       <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2" id="bkSizeT2">Máy chủ backup nhiều dữ liệu nhất</div>
         <p class="panel-sub">Tổng dữ liệu các job thành công (Full + Incremental …) trong ${bkNum(s.period ? s.period.days : bkState().days)} ngày.</p></div></div>
-      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT2"><table class="data-table table-stack table-stack-inline" id="bkTotalTable">
+      <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-labelledby="bkSizeT2"><table class="data-table table-stack table-stack-inline" id="bkTotalTable" data-fold="3">
         <caption class="sr-only">Top ${totalRows.length} máy chủ theo dữ liệu đã backup</caption>
         <thead>${bkSizeHead('total')}</thead><tbody>${bkCells(totalBody, BK_SIZE_COLS.total.map(c => c[1])) || uiEmptyRow(6, 'Chưa có job backup thành công trong kỳ.')}</tbody></table></div>
+      </div>
     </section>`;
 }
 
@@ -96,18 +101,20 @@ function bkSizePage(s) {
   const ss = bkSizeState();
   const top = Number(uiHashParams().get('top'));
   if (BK_SIZE_TOPS.includes(top)) ss.top = top;
+  if (uiHashParams().get('view') === 'total') ss.view = 'total';
   const biggest = (z.bySize || [])[0], most = (z.byTotal || [])[0];
   const full = (s.storage || []).filter(p => p.status !== 'ok' && p.status !== 'na').sort((a, b) => uiLevelCmp(a.status, b.status))[0];
-  const verdict = uiVerdict(full ? full.status : biggest ? 'info' : 'na', s.period ? `${s.period.days} ngày qua` : '',
+  // this page is about size: the pool's level belongs to Lưu trữ backup, said here only as a link
+  const verdict = uiVerdict(biggest ? 'info' : 'na', s.period ? `${s.period.days} ngày qua` : '',
     !biggest ? 'Chưa đủ dữ liệu: chưa có job backup thành công trong kỳ.'
-      : `${full ? `Disk pool ${full.name}: ${full.levelReason || `đã dùng ${bkPct(full.usedPct)}`}; ` : ''}máy chủ lớn nhất là ${biggest.client} (${bkSize(biggest.sizeGB)}).`, [], 'Kết luận dung lượng backup');
+      : `${bkNum(z.clients)} máy chủ đã backup ${bkSize(z.totalGB)}; lớn nhất là ${biggest.client} (${bkSize(biggest.sizeGB)}).`, [], 'Kết luận dung lượng backup',
+    full ? `<a class="btn btn-secondary btn-sm" href="#/backup/storage" data-nav-link="bk-storage">Disk pool ${esc(full.name)} cần xem</a>` : '');
   // the lists come before the numbers; the biggest server is already named in the verdict
   return `
     ${verdict}
     <div id="bkSizeMount">${bkSizeTables(s)}</div>
     ${uiKpiStrip([
-      { label: 'Máy chủ có backup thành công', value: bkNum(z.clients), sub: `trong ${bkNum(s.period ? s.period.days : bkState().days)} ngày` },
-      { label: 'Tổng dữ liệu đã backup', value: bkSize(z.totalGB), sub: `Top 10 chiếm ${bkPct(z.top10SharePct)}` },
+      { label: '10 máy chủ lớn nhất chiếm', value: bkPct(z.top10SharePct), sub: 'trên tổng dữ liệu đã backup' },
       { label: 'Backup nhiều nhất', value: most ? bkSize(most.totalGB) : '—', sub: most ? `${most.client} · ${bkNum(most.jobs)} job` : 'Chưa có dữ liệu' },
     ])}`;
 }
@@ -117,6 +124,15 @@ function bkSizeBind(s) {
   if (!mount) return;
   const rerender = () => { mount.innerHTML = bkSizeTables(s); refreshIcons(); };
   mount.onclick = (e) => {
+    const v = e.target.closest('[data-bk-sizeview]');
+    if (v) {
+      bkSizeState().view = v.dataset.bkSizeview;
+      uiSetHashParams({ view: bkSizeState().view === 'size' ? '' : bkSizeState().view });
+      bkState().lastQuery = uiPageHash();
+      rerender();
+      mount.querySelector(`[data-bk-sizeview="${bkSizeState().view}"]`).focus();
+      return;
+    }
     const b = e.target.closest('[data-bk-sizesort]');
     if (!b) return;
     const [table, key] = b.dataset.bkSizesort.split(':');

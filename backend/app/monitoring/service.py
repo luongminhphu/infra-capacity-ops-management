@@ -19,6 +19,11 @@ FULL_DAYS = 30          # "full within" horizon of the forecast
 GIB = 1024 ** 3
 
 
+def needs_action(d) -> bool:
+    """A partition that puts its VM in the Inbox: CẢNH BÁO or worse, or full within FULL_DAYS."""
+    return d["level"] in ("crit", "bad") or (d["daysToFull"] is not None and d["daysToFull"] <= FULL_DAYS)
+
+
 def fs_level(used_pct: Optional[float], total_bytes: Optional[float], slope_pct_day: Optional[float], trend_days: Optional[int],
              measured_at: Optional[dt.datetime], now: dt.datetime) -> Tuple[Optional[str], Optional[float], bool]:
     """(level | None, days to full | None, stale). Pure. D-GD5: >= 95 crit, >= 90 bad, >= 85 warn, full within FULL_DAYS warn."""

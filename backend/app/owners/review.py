@@ -434,7 +434,7 @@ def deliver(db: Session, now: Optional[dt.datetime] = None) -> Dict[str, Any]:
     except Exception as exc:  # noqa: BLE001 — undecryptable password: a stored, safe message
         cfg, out["error"] = None, str(exc)[:300]
     if cfg is None:
-        out["error"] = out["error"] or "Chưa cấu hình máy chủ SMTP (Cài đặt → Chi phí & nhắc hạn)."
+        out["error"] = out["error"] or mailer.SMTP_MISSING
         db.query(ReviewNotice).filter(ReviewNotice.id.in_(ids)).update({"error": out["error"]}, synchronize_session=False)
         db.commit()
         out["waiting"] = len(ids)

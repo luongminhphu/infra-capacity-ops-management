@@ -527,7 +527,7 @@ def _recommendation_text(demand: Dict[str, Any], params: SizingParams, best: Opt
     )
     fail = best["failure"]
     if fail["ok"] and fail["cpuPct"] is not None:
-        fail_txt = (f"Khi mất {best['redundancy']} host, cụm dùng {vn_num(fail['cpuPct'])}% CPU · {vn_num(fail['ramPct'])}% RAM"
+        fail_txt = (f"Khi mất {best['redundancy']} host, cluster dùng {vn_num(fail['cpuPct'])}% CPU · {vn_num(fail['ramPct'])}% RAM"
                     + (" — sát mức tối đa." if fail.get("atLimit") else "."))
     else:
         fail_txt = f"Chưa đạt dự phòng N+{best['redundancy']} — cần thêm host hoặc giảm tỷ lệ chia sẻ."
@@ -541,7 +541,7 @@ def _recommendation_text(demand: Dict[str, Any], params: SizingParams, best: Opt
     extra = best["spare"].get("extraAvgVms")
     if extra is not None:
         detail += (" Không còn dư địa cho VM mới khi vẫn giữ dự phòng." if extra <= 0
-                   else f" Sau khi trừ dự phòng, cụm còn chứa thêm khoảng {_fmt_int(extra)} VM cỡ trung bình.")
+                   else f" Sau khi trừ dự phòng, cluster còn chứa thêm khoảng {_fmt_int(extra)} VM cỡ trung bình.")
     return {"headline": headline, "detail": detail, "why": _why_text(params, best, results or [], basis)}
 
 

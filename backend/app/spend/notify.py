@@ -167,7 +167,7 @@ def smtp_settings_from(cfg: SpendSmtpConfig, from_name: str = "ICO – Chi phí 
 
 
 def smtp_settings(db, from_name: str = "ICO") -> Optional[mailer.SmtpSettings]:
-    """The app's SMTP configuration (Cài đặt → Chi phí & nhắc hạn), for other modules (owner reviews…).
+    """The app's SMTP configuration (Cài đặt → Cảnh báo), for other modules (owner reviews…).
     None when not configured. Raises NotifyError when the stored password cannot be decrypted."""
     cfg = db.get(SpendSmtpConfig, 1)
     return smtp_settings_from(cfg, from_name) if cfg is not None and cfg.host else None
@@ -187,7 +187,7 @@ def send_email(cfg: Optional[SpendSmtpConfig], channel: SpendNotifyChannel, line
                test: bool = False) -> None:
     """Fixed recipients get every line; with include_owner, each owner also gets their own lines."""
     if cfg is None:
-        raise NotifyError("Chưa cấu hình máy chủ SMTP (Cài đặt → Chi phí & nhắc hạn).")
+        raise NotifyError(mailer.SMTP_MISSING)
     recipients = parse_recipients(channel.recipients)
     sends = [(recipients, lines)] if recipients else []
     if channel.include_owner and not test:

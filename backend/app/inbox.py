@@ -385,14 +385,16 @@ def guestdisk_items(db: Session) -> List[Dict[str, Any]]:
     from .monitoring import service as monitoring
     out = []
     for m in monitoring.vm_metrics(db).values():
-        bad = [d for d in m["disks"] if d["level"] in ("crit", "bad") or (d["daysToFull"] is not None and d["daysToFull"] <= monitoring.FULL_DAYS)]
+        bad = [d for d in m["disks"] if monitoring.needs_action(d)]
         if not bad:
             continue
         top, vc, vm = bad[0], m["vcenterKey"], m["vm"]
         level = _slow_burn(m["level"])      # a full partition is a lasting state, not an outage (no SLA downtime)
         ip_only = "" if m.get("confidence") == "high" else " (host Zabbix ghép theo IP — kiểm tra đúng máy)"
+        capped = " · Ổ đang VƯỢT NGƯỠNG; Inbox ghi CẢNH BÁO vì đầy dần, chưa tính là gián đoạn." if m["level"] == "crit" else ""
         out.append(item("guestdisk", level, _key("gd", vc, vm, level), f"VM {vm}: ổ {top['fs']} dùng {_num(top['usedPct'])} %{_full(top)}",
-                        "; ".join(f"{d['fs']} {_num(d['usedPct'])} %{_full(d)}" for d in bad) + ip_only, alert_key=_key("gd", vc, vm),
+                        "; ".join(f"{d['fs']} {_num(d['usedPct'])} %{_full(d)}" for d in bad) + ip_only + capped, alert_key=_key("gd", vc, vm),
+                        page="infra-guest", query=f"vm={quote(vm)}", page_label="Xem ổ đĩa của VM",
                         ci={"type": "vm", "name": vm, "vc": vc}, links=_entity_link("vm", vm, vc),
                         facts=_facts(_fact("vCenter", vc), _fact("Số phân vùng", str(len(m["disks"])))),
                         events=[_event(_slow_burn(d["level"]), f"{vm}: ổ {d['fs']} dùng {_num(d['usedPct'])} %{_full(d)}", at=d["measuredAt"],

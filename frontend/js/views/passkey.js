@@ -182,13 +182,13 @@ async function renderAuthSettings(force) {
     <dl class="sp-dl">
       ${kv('Chế độ đăng nhập', authText(AUTH_MODE_TEXT, st.authMode), 'AUTH_MODE')}${kv('Tài khoản cục bộ', authText(AUTH_METHOD_TEXT, st.localMethod), 'AUTH_LOCAL_METHOD')}
       ${kv('Entra ID', uiTag(st.entraEnabled ? 'Đang bật' : 'Tắt'))}
-      ${kv('URL ngoài', esc(st.publicUrl || '—'), 'PUBLIC_URL')}${kv('Redirect URI', esc(st.redirectUri || '—'))}
-      ${kv('Tên miền passkey (RP ID)', esc(st.rpId || '—'))}${kv('Tài khoản khẩn cấp (break-glass)', esc((st.breakglass || []).join(', ') || '—'))}
+      ${kv('Địa chỉ ngoài', esc(st.publicUrl || '—'), 'PUBLIC_URL')}${kv('Địa chỉ trả về sau đăng nhập', esc(st.redirectUri || '—'))}
+      ${kv('Tên miền của passkey', esc(st.rpId || '—'))}${kv('Tài khoản khẩn cấp', esc((st.breakglass || []).join(', ') || '—'), 'AUTH_BREAKGLASS_USERS')}
       ${kv('Tài khoản & quyền', '<a href="#/settings/users" data-nav-link="set-users">Cài đặt → Người dùng &amp; quyền</a>')}
-      ${kv('Request vừa rồi', esc(`${st.request.scheme}://${st.request.host || ''} · IP ${st.request.clientIp || '—'}${st.request.forwardedHost ? ' · X-Forwarded-Host ' + st.request.forwardedHost : ''}`))}
+      ${kv('Yêu cầu vừa rồi', esc(`${st.request.scheme}://${st.request.host || ''} · IP ${st.request.clientIp || '—'}${st.request.forwardedHost ? ' · X-Forwarded-Host ' + st.request.forwardedHost : ''}`))}
     </dl>
     <div class="sp-h">Kiểm tra cấu hình</div>
-    <ul class="home-list">${st.checks.map(c => `<li class="home-item"><div class="home-item-main">${c.na ? uiTag('Chưa khai URL ngoài') : uiLevelPill(c.ok ? 'ok' : 'warn')} ${esc(c.text)}${c.fix ? `<span class="muted-sub">${esc(c.fix)}</span>` : ''}</div></li>`).join('')}</ul>
+    <ul class="home-list">${st.checks.map(c => `<li class="home-item"><div class="home-item-main">${c.na ? uiTag('Chưa khai URL ngoài') : uiLevelPill(c.ok ? 'ok' : 'warn')} ${esc(c.text)}${c.env ? uiInfo(`Biến cấu hình: ${c.env}`, c.text) : ''}${c.fix ? `<span class="muted-sub">${esc(c.fix)}</span>` : ''}</div></li>`).join('')}</ul>
     <details class="sp-history"><summary>Cấu hình Microsoft Entra Application Proxy</summary><div class="ap-guide">
       <ol>
         <li>Entra admin center → <b>Enterprise applications → New application → On-premises application</b>. Internal URL: địa chỉ nội bộ của ICO (vd <code>http://ico.internal:8000/</code>); External URL: <code>https://ico-&lt;tenant&gt;.msappproxy.net/</code> hoặc tên miền riêng + chứng chỉ.</li>
@@ -223,6 +223,8 @@ async function renderUsersSettings(force) {
   catch (err) { mount.innerHTML = `${uiError(err.message)}`; return; }
   const src = { local: 'Cục bộ', entra: 'Microsoft Entra ID' };
   const spendCol = !!(users.spend && users.spend.on);
+  const lockedOnly = $('#auLocked')?.checked || false;
+  const nLocked = users.items.filter(u => u.disabledAt).length;
   const ownerCell = (u) => u.isAdmin ? '<span class="muted-sub">Có (admin)</span>'
     : `<label class="switch"><input type="checkbox" role="switch" data-au-owner="${esc(u.id)}"${u.ownerAdmin ? ' checked' : ''} aria-label="Quản trị Hệ thống &amp; Owner cho ${esc(u.username)}"><span class="slider"></span></label>`;
   mount.innerHTML = `
@@ -232,20 +234,59 @@ async function renderUsersSettings(force) {
       <button class="btn btn-primary btn-sm" type="button" id="auCreate" title="Tạo tài khoản cục bộ đăng nhập bằng passkey; gửi link mời cho người dùng"><i data-lucide="user-plus"></i>Tạo tài khoản (passkey)</button></div>
     <p class="criteria-status" id="auMsg" role="status"></p>
     <div id="auInvite"></div>
-    <label class="field set-find"><span class="sr-only">Tìm tài khoản</span><input type="search" id="auFind" placeholder="Tìm tài khoản (tên, họ tên, nguồn)" autocomplete="off" value="${esc($('#auFind')?.value || '')}"></label>
+    <div class="au-find"><label class="field set-find"><span class="sr-only">Tìm tài khoản</span><input type="search" id="auFind" placeholder="Tìm tài khoản (tên, họ tên, nguồn)" autocomplete="off" value="${esc($('#auFind')?.value || '')}"></label>
     <p class="muted-sub" data-set-none hidden>Không có tài khoản khớp.</p>
-    <div class="table-scroll"><table class="data-table table-stack" id="auTable" data-ui-sort><thead><tr><th>Tài khoản</th><th>Nguồn</th><th>Mật khẩu</th><th class="num">Passkey</th>${spendCol ? '<th data-nosort>Chi phí &amp; HĐ</th>' : ''}<th data-nosort>Hệ thống &amp; Owner</th><th>Đăng nhập gần nhất</th><th data-nosort><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
-      ${users.items.map(u => `<tr><td><b>${esc(u.username)}</b>${u.displayName ? `<span class="muted-sub">${esc(u.displayName)}</span>` : ''}${u.isAdmin ? ' <span class="badge-admin">Admin</span>' : ''}</td>
+    <label class="infra-check"><input type="checkbox" id="auLocked"${lockedOnly ? ' checked' : ''}> Chỉ tài khoản đang khoá (${uiNumber(nLocked)})</label></div>
+    <div class="table-scroll"><table class="data-table table-stack" id="auTable" data-ui-sort><thead><tr><th>Tài khoản</th><th>Nguồn</th><th>Mật khẩu</th><th class="num">Passkey</th>${spendCol ? '<th data-nosort>Chi phí &amp; HĐ</th>' : ''}<th data-nosort>Hệ thống &amp; Owner${uiInfo('Quản trị Hệ thống & Owner: tạo / sửa hệ thống, gán VM, nhập Excel.' + (spendCol ? ' Chi phí: Xem = đọc dữ liệu, Biên tập = tạo / sửa / gia hạn, Duyệt = xác nhận khoản dự kiến. Tài khoản Entra lấy vai trò từ app role ICO.Spend.*.' : ''), 'Vai trò')}</th><th>Đăng nhập gần nhất</th><th data-nosort><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
+      ${users.items.map(u => `<tr data-au-row data-locked="${u.disabledAt ? '1' : ''}"${lockedOnly && !u.disabledAt ? ' class="hidden"' : ''}><td><b>${esc(u.username)}</b>${u.isAdmin ? ' <span class="badge-admin">Admin</span>' : ''}${u.displayName ? `<span class="muted-sub">${esc(u.displayName)}</span>` : ''}${u.disabledAt ? `<span class="muted-sub">${uiTag('Đang khoá')} từ ${esc(spTimeSafe(u.disabledAt))}</span>` : ''}</td>
         <td data-label="Nguồn">${esc(src[u.source] || u.source)}</td><td data-label="Mật khẩu">${u.source === 'local' ? (u.hasPassword ? 'Có' : 'Không') : '—'}</td>
         <td class="num" data-label="Passkey" data-v="${u.source === 'local' ? Number(u.passkeys) || 0 : -1}">${u.source === 'local' ? esc(u.passkeys) : '—'}${u.inviteExpiresAt ? `<span class="muted-sub">link mời hạn ${esc(spTimeSafe(u.inviteExpiresAt))}</span>` : ''}</td>
         ${spendCol ? `<td data-label="Chi phí &amp; HĐ">${usersRoleCell(u, users.spend.roles)}</td>` : ''}<td data-label="Hệ thống &amp; Owner">${ownerCell(u)}</td>
         <td data-label="Đăng nhập gần nhất" data-v="${esc(u.lastLoginAt || '')}">${esc(u.lastLoginAt ? spTimeSafe(u.lastLoginAt) : '—')}</td>
-        <td class="stack-actions">${u.source === 'local' ? `<button class="btn btn-ghost btn-sm" type="button" data-au-invite="${esc(u.id)}">Link mời passkey</button>
-          ${u.passkeys ? `<button class="btn btn-ghost btn-sm" type="button" data-au-keys="${esc(u.id)}" data-au-name="${esc(u.username)}">Passkey…</button>` : ''}` : ''}</td></tr>`).join('')}
+        <td class="stack-actions au-actions">${u.source === 'local' ? `${u.disabledAt ? '' : `<button class="btn btn-ghost btn-sm" type="button" data-au-invite="${esc(u.id)}">Link mời passkey</button>`}
+          ${u.inviteExpiresAt ? `<button class="btn btn-ghost btn-sm" type="button" data-au-cancel="${esc(u.id)}">Huỷ link mời</button>` : ''}
+          ${u.passkeys ? `<button class="btn btn-ghost btn-sm" type="button" data-au-keys="${esc(u.id)}" data-au-name="${esc(u.username)}">Passkey…</button>` : ''}
+          ${currentUser && currentUser.username === u.username ? '' : `<button class="btn btn-ghost btn-sm${u.disabledAt ? '' : ' btn-danger'}" type="button" data-au-lock="${esc(u.id)}" data-au-name="${esc(u.username)}" data-au-on="${u.disabledAt ? '' : '1'}">${u.disabledAt ? 'Mở khoá' : 'Khoá'}</button>`}` : ''}</td></tr>`).join('')}
     </tbody></table></div>
-    <p class="panel-sub">${spendCol ? 'Vai trò Chi phí: Xem — đọc dữ liệu; Biên tập — tạo / sửa / gia hạn; Duyệt — xác nhận khoản dự kiến. Tài khoản Entra lấy vai trò từ app role ICO.Spend.*. ' : ''}Quản trị Hệ thống &amp; Owner: tạo / sửa hệ thống, gán VM, nhập Excel. Đổi vai trò có hiệu lực ở lần tải trang kế tiếp của người dùng đó; mọi thay đổi được ghi nhật ký.</p>`;
+    <p class="muted-sub" id="auNoLocked"${lockedOnly && !nLocked ? '' : ' hidden'}>Không có tài khoản nào đang khoá. Bỏ tích “Chỉ tài khoản đang khoá” để xem tất cả.</p>
+    <p class="panel-sub">Đổi vai trò có hiệu lực ở lần tải trang kế tiếp của người dùng đó; mọi thay đổi được ghi nhật ký.</p>`;
   refreshIcons();
   setRowFind($('#auFind'), $('#auTable'));
+  $('#auLocked').onchange = (e) => {
+    const only = e.target.checked;
+    mount.querySelectorAll('[data-au-row]').forEach(tr => tr.classList.toggle('hidden', only && !tr.dataset.locked));
+    $('#auNoLocked').hidden = !(only && !nLocked);
+  };
+  const rowButton = (attr, id) => mount.querySelector(`[${attr}="${CSS.escape(id)}"]`);
+  const lock = async (id, name, on) => {
+    const consequence = 'Phiên đang mở, link mời và token MCP không được trả lại.';
+    try {
+      await api.adminUsers.setLock(id, { body: { locked: on } });
+      await renderUsersSettings(true);
+      uiToast(on ? `Đã khoá ${name}. ${consequence}` : `Đã mở khoá ${name}. ${consequence}`, { undo: async () => {
+        await api.adminUsers.setLock(id, { body: { locked: !on } });
+        await renderUsersSettings(true);
+      } });
+      rowButton('data-au-lock', id)?.focus({ preventScroll: true });
+    } catch (err) { uiFail(on ? `Chưa khoá được ${name}` : `Chưa mở khoá được ${name}`, err, () => lock(id, name, on)); }
+  };
+  mount.querySelectorAll('[data-au-lock]').forEach(b => { b.onclick = async () => {
+    const name = b.dataset.auName, on = b.dataset.auOn === '1';
+    if (!await uiConfirm(on
+      ? `Khoá “${name}”? Tài khoản không đăng nhập được nữa; phiên đang mở, link mời và token MCP bị huỷ ngay và không được trả lại khi mở khoá. Passkey và vai trò giữ nguyên.`
+      : `Mở khoá “${name}”? Tài khoản đăng nhập lại được bằng passkey đã có; link mời và token MCP đã huỷ phải tạo mới.`,
+    { okLabel: on ? 'Khoá tài khoản' : 'Mở khoá', danger: on })) return;
+    lock(b.dataset.auLock, name, on);
+  }; });
+  mount.querySelectorAll('[data-au-cancel]').forEach(b => { b.onclick = async () => {
+    const id = b.dataset.auCancel, name = b.closest('tr').querySelector('b').textContent;
+    if (!await uiConfirm(`Huỷ link mời của “${name}”? Link đã gửi sẽ không dùng được; muốn mời lại thì tạo link mới.`, { okLabel: 'Huỷ link mời' })) return;
+    const cancel = async () => {
+      try { await api.adminUsers.cancelInvite(id); await renderUsersSettings(true); $('#auInvite').innerHTML = ''; uiToast(`Đã huỷ link mời của ${name}`); }
+      catch (err) { uiFail(`Chưa huỷ được link mời của ${name}`, err, cancel); }
+    };
+    cancel();
+  }; });
   const msg = (t, tone) => uiSetStatus('#auMsg', t, tone || 'ok');
   const showInvite = (r, who) => {
     $('#auInvite').innerHTML = `<div class="insight-box"><div><b>Link mời cho ${esc(who)}</b> (dùng 1 lần, hạn ${esc(spTimeSafe(r.expiresAt))}). Gửi riêng cho người dùng; mở trên iPhone để tạo passkey.</div>
@@ -266,8 +307,9 @@ async function renderUsersSettings(force) {
     }
   };
   mount.querySelectorAll('[data-au-invite]').forEach(b => { b.onclick = async () => {
+    const name = b.closest('tr').querySelector('b').textContent;
     try { const r = await api.adminUsers.newInvite(b.dataset.auInvite);
-      showInvite(r, b.closest('tr').querySelector('b').textContent); } catch (err) { msg(err.message, 'error'); }
+      await renderUsersSettings(true); showInvite(r, name); } catch (err) { msg(err.message, 'error'); }
   }; });
   mount.querySelectorAll('[data-au-keys]').forEach(b => { b.onclick = async () => {
     const id = b.dataset.auKeys;

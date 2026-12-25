@@ -14,6 +14,8 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .shared import neterr
+
 FAMILIES = {"virtualization": "Ảo hoá", "backup": "Backup", "flex": "Flex Appliance", "storage": "Storage", "hardware": "Dell OME", "ipam": "IPAM", "itsm": "ServiceDesk", "endpoint": "Endpoint (Sophos)", "monitoring": "Giám sát (Zabbix)", "std_agents": "Agent tiêu chuẩn"}
 KIND_LABELS = {"vcenter": "vCenter", "proxmox": "Proxmox VE", "nutanix": "Nutanix", "netbackup": "NetBackup",
                "pure": "Pure FlashArray", "netapp": "NetApp ONTAP", "ome": "Dell OME", "gestioip": "GestióIP", "sdp": "ServiceDesk Plus", "sophos": "Sophos Central", "zabbix": "Zabbix", "elastic": "Elastic Fleet (HSOC)", "pmp": "Patch Manager Plus", "flex": "Flex Appliance"}
@@ -121,11 +123,12 @@ def status_all(db: Session, now: Optional[dt.datetime] = None, families: Optiona
     for fam, kind, c in srcs:
         d = data[fam].get(c.key) or {}
         st = state_of(d.get("lastOk"), d.get("lastError"), now, limit)
+        err = d.get("error") if st == "error" else None
         out.append({"family": fam, "familyLabel": FAMILIES[fam], "kind": kind, "kindLabel": KIND_LABELS.get(kind, kind),
                     "key": c.key, "name": c.name or c.key, "demo": bool(getattr(c, "demo", False)), "state": st,
                     "stateText": STATE_TEXT[st], "level": STATE_LEVEL[st], "lastSyncAt": _iso(d.get("lastSync")),
                     "lastOkAt": _iso(d.get("lastOk")), "lastErrorAt": _iso(d.get("lastError")),
-                    "error": d.get("error") if st == "error" else None})
+                    "error": neterr.explain(err) or err, "errorDetail": err})
     return out
 
 

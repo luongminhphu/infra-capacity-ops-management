@@ -42,8 +42,8 @@ const SIZING_ADVISORY_META = [
   ['failover_margin_pct', 'Sát ngưỡng khi tải lúc mất host cách mức tối đa ≤', 'điểm %'],
   ['vsan_free_min_pct', 'Dung lượng trống khuyến nghị cho lưu trữ HCI ≥', '%'],
   ['cheaper_alt_pct', 'Nêu phương án rẻ hơn khi TCO thấp hơn ≥', '%'],
-  ['cluster_info_hosts', 'Gợi ý chia cụm khi số host >', 'host'],
-  ['cluster_warn_hosts', 'Cảnh báo cụm quá lớn khi số host >', 'host'],
+  ['cluster_info_hosts', 'Gợi ý chia cluster khi số host >', 'host'],
+  ['cluster_warn_hosts', 'Cảnh báo cluster quá lớn khi số host >', 'host'],
   ['db_keywords', 'Từ khoá nhận diện VM CSDL / middleware (phân cách bằng dấu phẩy)', ''],
   ['dc_keywords', 'Từ khoá nhận diện Domain Controller', ''],
   ['backup_keywords', 'Từ khoá nhận diện máy chủ backup', ''],
@@ -111,6 +111,7 @@ function sizingState() {
         if (Array.isArray(saved.vms)) appState.sizing.vms = saved.vms;
         if (saved.params) appState.sizing.params = { ...SIZING_DEFAULT_PARAMS, ...saved.params };
         if (saved.doc) appState.sizing.doc = { ...SIZING_DEFAULT_DOC, ...saved.doc };
+        appState.sizing.ran = !!saved.ran;      // a result was on screen: recompute it on the next visit
         if (saved.report) appState.sizing.report = { ...sizingDefaultReport(), ...saved.report };
         // Older builds auto-filled the sample project name into "Tên dự án / hệ thống" and persisted it; drop it once.
         if (/^Ví dụ\s*[—-]\s*ứng dụng 3 lớp$/i.test(String(appState.sizing.params.environment || '').trim())) appState.sizing.params.environment = '';
@@ -127,7 +128,7 @@ function sizingState() {
 function persistSizing() {
   const st = sizingState();
   try {
-    localStorage.setItem(SIZING_STORE_KEY, JSON.stringify({ vms: st.vms, params: st.params, profiles: st.profiles, doc: st.doc, report: st.report }));
+    localStorage.setItem(SIZING_STORE_KEY, JSON.stringify({ vms: st.vms, params: st.params, profiles: st.profiles, doc: st.doc, report: st.report, ran: st.ran }));
   } catch (e) { /* storage full / disabled */ }
 }
 
@@ -434,6 +435,8 @@ async function runSizing(btn, scroll = true) {
     uiSetStatus('#szRunMsg', '');
     sizingState().result = result;
     sizingState().sig = JSON.stringify(payload);
+    sizingState().ran = true;
+    persistSizing();
     renderSizingAdjust(result);
     renderSizingResult(result, payload, scroll);
     szMarkStale();      // the boxes may have changed while the server was computing
@@ -478,13 +481,13 @@ function bindSizingView() {
   $('#szPdfCluster').addEventListener('change', e => setSizingTargetCluster(e.target.value));
   $('#btnSizingAddRow').addEventListener('click', () => addSizingVmRow());
   $('#btnSizingClear').addEventListener('click', async () => {
-    if (!st.vms.length || await uiConfirm('Xoá toàn bộ danh sách VM yêu cầu?', { okLabel: 'Xoá danh sách' })) { st.vms = []; persistSizing(); renderSizingVmTable(); szShowResult(false); $('#sizingAdjust').classList.add('hidden'); }
+    if (!st.vms.length || await uiConfirm('Xoá toàn bộ danh sách VM yêu cầu?', { okLabel: 'Xoá danh sách' })) { st.vms = []; st.result = null; st.ran = false; persistSizing(); renderSizingVmTable(); szShowResult(false); $('#sizingAdjust').classList.add('hidden'); }
   });
   $('#btnSizingImport').addEventListener('click', () => $('#sizingFile').click());
   $('#sizingFile').addEventListener('change', e => { importSizingFile(e.target.files && e.target.files[0]); e.target.value = ''; });
   $('#btnSizingTemplate').addEventListener('click', async e => {
     const b = e.currentTarget; const l = b.textContent; b.disabled = true; b.textContent = 'Đang tải…';
-    try { await api.sizing.sizingTemplate.download({}, 'ICO_Sizing_mau.xlsx'); } catch (err) { showValidationBanner([`Không tải được file mẫu: ${err.message}`], []); }
+    try { await api.sizing.sizingTemplate.download({}, 'ICO_Sizing_mau.xlsx'); } catch (err) { uiFail('Không tải được file mẫu', err, () => b.click()); }
     finally { b.disabled = false; b.textContent = l; }
   });
   $('#btnSizingSample').addEventListener('click', loadSizingSample);
@@ -556,7 +559,10 @@ function renderSizingView() {
   renderSizingAdvisoryFields();
   renderSizingVmTable();
   renderSizingProfiles();
-  if (appState.sizing.result) { renderSizingAdjust(appState.sizing.result); renderSizingResult(appState.sizing.result, sizingPayload(), false); szMarkStale(); }
+  szSavedInfo();
+  const st = sizingState();
+  if (st.result) { renderSizingAdjust(st.result); renderSizingResult(st.result, sizingPayload(), false); szMarkStale(); }
+  else if (st.ran && st.vms.length) runSizing(null, false);      // after a reload
 }
 
 window.renderSizingView = renderSizingView;

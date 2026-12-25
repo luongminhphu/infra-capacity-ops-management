@@ -216,6 +216,7 @@ async function sbSave(mount, form) {
   const cleared = changed.filter(el => el.value.trim() === ''), edited = changed.filter(el => el.value.trim() !== '');
   if (!cleared.length && !inputs.some(el => el.value.trim() !== el.defaultValue)) {      // nothing typed: saving would claim a change that is not one
     uiSetStatus('#sbPriceStatus', inputs.some(el => el.value.trim()) ? 'Đơn giá không đổi, chưa có gì để lưu.' : 'Chưa nhập đơn giá nào để lưu.', 'error');
+    inputs.find(el => !el.disabled)?.focus();
     return;
   }
   const parts = [edited.length ? `Đổi đơn giá đã lưu: ${edited.map(name).join(', ')}.` : '', cleared.length ? `Xoá đơn giá đã lưu (ô để trống): ${cleared.map(name).join(', ')}.` : ''].filter(Boolean);
@@ -311,13 +312,13 @@ function rcCleanedHtml(c) {
       <td class="wrap" data-label="Kết luận">${esc(r.status)}<span class="muted-sub">${esc(r.evidence || '')}${r.doneBy ? ` · ${esc(r.doneBy)}` : ''}</span>${r.effect ? `${r.effect.level === 'bad' ? uiLevelPill('bad') : ''}<span class="muted-sub">${esc(r.effect.text)}</span>` : ''}</td>
       <td class="num" data-label="Đã xác nhận / tháng">${r.object ? `${fmtNum(r.sizeGb || 0, 1)} GB` : back ? '—' : sbMoney(r.saving)}</td><td class="num" data-label="Chưa kiểm được">${r.savingUnsure && !back ? sbMoney(r.savingUnsure) : '—'}</td></tr>`;
   }).join('');
-  return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đã dọn</div>
+  return `<details class="panel" data-rc-fold="cleaned"><summary class="panel-title">Đã dọn (${fmtInt(c.items.length)})</summary><div class="panel-head"><div>
       <p class="panel-sub">Tháng này: ${line(c.month)}.<br>12 tháng: ${line(c.year)}.</p></div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Đã dọn trong 12 tháng"><table class="data-table table-stack" data-ui-sort>
         <thead><tr><th>Việc</th><th>Đối tượng</th><th>Hệ thống</th><th>Kết luận</th><th class="num">Đã xác nhận / tháng</th><th class="num">Chưa kiểm được</th></tr></thead>
         <tbody>${rows || uiEmptyRow(6, 'Chưa ghi nhận việc dọn nào. ICO so đề xuất với hạ tầng mỗi ngày và kết luận sau 3 ngày.')}</tbody></table></div>
       ${c.items.length > 200 ? uiNote(`Đang hiện 200 / ${fmtInt(c.items.length)} việc mới nhất, tải Excel để xem đủ.`) : ''}
-      <p class="muted-sub">Mức tiền mỗi tháng theo đơn giá showback nội bộ, không phải tiền mặt. vCenter ghi giống nhau khi xoá VM và khi chỉ gỡ đăng ký, nên tiền đĩa chỉ được xác nhận khi lượt quét datastore không còn thấy file của VM.</p></section>`;
+      <p class="muted-sub">Mức tiền mỗi tháng theo đơn giá showback nội bộ, không phải tiền mặt. vCenter ghi giống nhau khi xoá VM và khi chỉ gỡ đăng ký, nên tiền đĩa chỉ được xác nhận khi lượt quét datastore không còn thấy file của VM.</p></details>`;
 }
 // vCPU cuts that wait (contention/hold.py): the CPU figures of these VMs may be lower than what they need
 function rcHeldHtml(held) {
@@ -325,11 +326,11 @@ function rcHeldHtml(held) {
   const rows = held.slice(0, 200).map(r => `<tr><td>${uiEntityLink('vm', r.vm, r.vcenterKey, false)}<span class="muted-sub mono">${esc(r.ip || '—')}</span></td>
       <td data-label="Hệ thống">${r.system ? uiSystemLink(r.system.id, `${r.system.code} ${r.system.name}`) : '<span class="muted-sub">chưa gán hệ thống</span>'}</td>
       <td class="num" data-label="vCPU">${fmtInt(r.vcpu)}</td><td class="wrap" data-label="Lý do">${esc(r.reason)}</td></tr>`).join('');
-  return `<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Chưa xét giảm vCPU</div>
+  return `<details class="panel" data-rc-fold="held"><summary class="panel-title">Chưa xét giảm vCPU (${fmtInt(held.length)} VM)</summary><div class="panel-head"><div>
       <p class="panel-sub">${fmtInt(held.length)} VM đang bị giữ lại nên mức CPU đo được có thể thấp hơn nhu cầu thật. Xử lý lý do trước, ICO xét lại sau 7 ngày.</p></div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="VM chưa xét giảm vCPU"><table class="data-table table-stack rc-held" data-ui-sort>
         <thead><tr><th>VM</th><th>Hệ thống</th><th class="num">vCPU</th><th>Lý do</th></tr></thead><tbody>${rows}</tbody></table></div>
-      ${held.length > 200 ? uiNote(`Đang hiện 200 / ${fmtInt(held.length)} VM, tải Excel để xem đủ.`) : ''}</section>`;
+      ${held.length > 200 ? uiNote(`Đang hiện 200 / ${fmtInt(held.length)} VM, tải Excel để xem đủ.`) : ''}</details>`;
 }
 async function renderReclaimView() {
   const mount = $('#reclaimMount');
@@ -351,7 +352,7 @@ function rcBulkBar() {
   bar.classList.toggle('active', n > 0);
   bar.innerHTML = n ? `<span><b>${fmtInt(n)}</b> VM đã chọn</span><button class="btn btn-primary btn-sm" type="button" data-rc-assign>Gán hệ thống</button>
       <button class="btn btn-ghost btn-sm" type="button" data-rc-desel>Bỏ chọn</button>`
-    : '<span class="muted-sub">Đánh dấu VM để gán hệ thống, owner sẽ nhận đề xuất ở kỳ rà soát.</span>';
+    : '';
 }
 function rcDraw(mount) {
   const d = rcState.data;
@@ -383,16 +384,20 @@ function rcDraw(mount) {
   const waiting = [ch.collecting && `${fmtInt(ch.collecting)} VM từ 4 vCPU đang tích luỹ số đo CPU (cần ${ch.minDays} ngày, đồng bộ mỗi giờ)`,
     ch.missing && `${fmtInt(ch.missing)} VM chưa có số đo CPU`].filter(Boolean);
   const denied = (d.scan || []).filter(c => c.noPermission);
-  const calc = 'VM tắt lâu / không dùng: toàn bộ chi phí VM; vCPU thừa: phần vCPU vượt mức đủ dùng, theo CPU đo trong 30 ngày (mỗi lần giảm tối đa một nửa); snapshot cũ hơn 7 ngày: dung lượng × đơn giá disk; datastore không còn VM: chỉ là ứng viên, không gắn tiền — kiểm replica, content library, ISO trước khi gỡ; file mồ côi (VMDK, delta snapshot, thư mục VM chưa đăng ký): ICO chỉ liệt kê, không xoá; cỡ là tối đa với đĩa thin; chỉ hiện sau 2 lượt quét liên tiếp.';
+  const calc = 'VM tắt lâu / không dùng: toàn bộ chi phí VM; vCPU thừa: phần vCPU vượt mức đủ dùng, theo CPU đo trong 30 ngày (mỗi lần giảm tối đa một nửa); snapshot cũ hơn 7 ngày: dung lượng × đơn giá disk; datastore không còn VM: chỉ là ứng viên, không gắn tiền — kiểm replica, content library, ISO trước khi gỡ. Đánh dấu VM để gán hệ thống, owner sẽ nhận đề xuất ở kỳ rà soát; file mồ côi (VMDK, delta snapshot, thư mục VM chưa đăng ký): ICO chỉ liệt kê, không xoá; cỡ là tối đa với đĩa thin; chỉ hiện sau 2 lượt quét liên tiếp.';
   const cols = (noPrice ? 4 : 5) + (pickable ? 1 : 0);
   const filtered = uiNoMatchRow(cols, d.items.length, 'data-rc-clear', 'đề xuất', 'Không có đề xuất.');
   const sth = (k, t, cls = '') => `<th data-key="${k}"${cls}>${t}</th>`;
   const scanOpen = denied.length > 0 || (d.scan || []).some(c => c.error);
+  const opened = [...mount.querySelectorAll('details[data-rc-fold][open]')].map(x => x.dataset.rcFold);      // a redraw (filter, sort) keeps what was opened
+  const kinds = [['', 'Mọi loại'], ...(helped || rcState.kind === 'helps' ? [['helps', `Giúp giảm nghẽn (${fmtInt(helped)})`]] : []), ...Object.entries(d.byKind).map(([k, v]) => [k, v.label])];
   mount.innerHTML = `${rcVerdict(d, noPrice)}
     ${denied.length ? uiNote(`Chưa quét được datastore ở ${denied.map(x => x.name || x.key).join(', ')}: thiếu quyền. Chi tiết ở bảng Quét datastore bên dưới.`, 'warn') : ''}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đề xuất dọn rác${uiInfo(calc, 'Cách tính đề xuất')}</div></div>
-      <div class="panel-toolbar"><input type="search" id="rcQ" value="${esc(rcState.q)}" maxlength="120" placeholder="VM, IP, hệ thống, lý do…" aria-label="Tìm đề xuất">${uiPhoneFold(`<select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${helped || rcState.kind === 'helps' ? `<option value="helps"${rcState.kind === 'helps' ? ' selected' : ''}>Giúp giảm nghẽn (${fmtInt(helped)})</option>` : ''}${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
-        ${uiMoreMenu([{ attr: 'data-rc-dl', label: 'Toàn bộ đề xuất (Excel)' }, list.length && { attr: 'data-rc-xlsx', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}`, { active: rcState.kind ? 1 : 0 })}</div></div>
+      </div>
+      ${uiListBar({ qAttr: 'id="rcQ"', q: rcState.q, placeholder: 'VM, IP, hệ thống, lý do', extra: uiPhoneFold(`${uiSelectField('rcKind', 'Loại đề xuất', kinds.map(([v, t]) => uiOption(v, t, rcState.kind)).join(''))}
+        ${uiMoreMenu([{ attr: 'data-rc-dl', label: 'Toàn bộ đề xuất (Excel)' }, list.length && { attr: 'data-rc-xlsx', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}`, { active: rcState.kind ? 1 : 0 }) })}
+      ${uiFilterLine([rcState.q.trim() && `“${rcState.q.trim()}”`, rcState.kind && kinds.find(([v]) => v === rcState.kind)?.[1]], 'data-rc-clear')}
       ${pickable ? '<div class="dc-bulk bulk-bar" id="rcBulk" role="status"></div>' : ''}
       <div class="table-scroll" role="region" tabindex="0" aria-label="Đề xuất dọn rác"><table class="data-table table-stack rc-table" id="rcItems">
         <thead><tr>${pickable ? `<th class="dc-pick"><input type="checkbox" data-rc-all aria-label="Chọn mọi VM đang hiện"${shownIds.length && shownIds.every(x => rcState.sel.has(x)) ? ' checked' : ''}></th>` : ''}${sth('kind', 'Đề xuất')}${sth('object', 'Đối tượng')}${sth('system', 'Hệ thống · owner')}${sth('why', 'Lý do')}${noPrice ? '' : sth('saving', 'Tiết kiệm / tháng', ' class="num"')}</tr></thead>
@@ -407,11 +412,11 @@ function rcDraw(mount) {
       ...(files.count ? [{ label: 'File mồ côi', value: fmtInt(files.count), sub: `ứng viên · tối đa ${fmtNum(files.gb, 1)} GB · không gắn tiền` }] : [])])}
     ${rcHeldHtml(d.held)}
     ${rcCleanedHtml(d.cleaned)}
-    <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div>
+    <details class="panel" data-rc-fold="systems"><summary class="panel-title">Theo hệ thống (${fmtInt(d.bySystem.length)})</summary><div class="panel-head"><div>
       <p class="panel-sub">Gửi owner xác nhận ở kỳ rà soát; VM chưa gán hệ thống cần gán owner trước.${infraOnly ? ` ${fmtInt(infraOnly)} đề xuất về datastore, file hoặc license không thuộc hệ thống nào nên không nằm ở bảng này.` : ''}</p></div></div>
       <div class="table-scroll" role="region" tabindex="0" aria-label="Tiết kiệm theo hệ thống"><table class="data-table table-stack" data-ui-sort>
         <thead><tr><th>Hệ thống</th><th class="num">Đề xuất</th>${noPrice ? '' : '<th class="num">Tiết kiệm / tháng</th>'}</tr></thead>
-        <tbody>${sys || uiEmptyRow(noPrice ? 2 : 3, 'Không có đề xuất thu hồi.')}</tbody></table></div></section>
+        <tbody>${sys || uiEmptyRow(noPrice ? 2 : 3, 'Không có đề xuất thu hồi.')}</tbody></table></div></details>
     ${scan ? `<details class="panel"${scanOpen || rcState.scanning || rcState.scanMsg ? ' open' : ''}><summary class="panel-title">Quét datastore</summary><div class="panel-head"><div>
       <p class="panel-sub">Mỗi vòng quét một datastore mỗi vCenter; file chỉ hiện sau 2 lượt quét liên tiếp. Thư mục bỏ qua: có đĩa nhưng có dấu hiệu máy khác đang dùng (file mới, swap, khoá).</p>
       <p class="muted-sub" id="rcScanMsg" role="status"></p></div>
@@ -419,12 +424,13 @@ function rcDraw(mount) {
       <div class="table-scroll" role="region" tabindex="0" aria-label="Quét datastore"><table class="data-table" data-ui-sort>
         <thead><tr><th>vCenter</th><th class="num">Đã quét</th><th class="num">Lỗi</th><th class="num">Bỏ qua</th><th class="num">Thiếu quyền</th><th class="num">Thư mục bỏ qua</th><th>Lần quét gần nhất</th><th>Ghi chú</th></tr></thead>
         <tbody>${scan}</tbody></table></div></details>` : ''}`;
+  opened.forEach(k => mount.querySelector(`details[data-rc-fold="${k}"]`)?.setAttribute('open', ''));
   mount.querySelectorAll('.rc-table, .rc-held, [aria-label="Đã dọn trong 12 tháng"] table').forEach(t => uiPhoneRows(t));
   if ($('#rcScanNow')) $('#rcScanNow').onclick = rcScanNow;
   bindSortableHeaders('rcItems', 'rcItems', () => rcDraw(mount));
   highlightSortHeaders('rcItems', 'rcItems');
   rcBulkBar();
-  if (mount.querySelector('[data-rc-clear]')) mount.querySelector('[data-rc-clear]').onclick = () => { rcState.kind = ''; rcState.q = ''; rcDraw(mount); };
+  mount.querySelectorAll('[data-rc-clear]').forEach(b => { b.onclick = () => { rcState.kind = ''; rcState.q = ''; rcDraw(mount); }; });
   $('#rcQ').oninput = (e) => { rcState.q = e.target.value; uiSearchRedraw(rcState, e.target, () => rcDraw(mount)); };
   const table = $('#rcItems');
   table.onchange = (e) => {

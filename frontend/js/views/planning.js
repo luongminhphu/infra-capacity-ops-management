@@ -31,32 +31,31 @@ async function runPlanningPreview(btn) {
     // the budget figure (requests + organic growth), shown next to this trend figure; optional: a failure just leaves it out
     const [d, budget] = await Promise.all([api.reports.planningResult({query: qs}), api.itsm.annualView({query: {}}).then(a => ({ year: a.planYear, nodes: a.forecast.totals.nodes, partial: a.forecast.organicMeasured === false }), () => null)]);
     const recs = (d.recommendations && d.recommendations.recommendations) || [];
-    const urgent = recs.filter(r => r.timeframe === 'Ngay'), later = recs.filter(r => r.timeframe !== 'Ngay');
-    const recList = (list) => `<ul class="home-list">${list.map(r => `<li class="home-item"><div class="home-item-main">${uiTag(r.timeframe || '—')}
+    const recList = (list) => `<ul class="home-list">${list.map(r => `<li class="home-item"><div class="home-item-main">${uiTag(r.timeframe === 'Ngay' ? 'Trong quý này' : r.timeframe || '—')}
         <b>${esc(r.title)}</b><p class="home-item-detail">${esc(r.decision)}</p></div></li>`).join('')}</ul>`;
     const canCapex = featureOn('spend') && spendRoleOk('editor');
     const sc = d.scenarios;
     const base = sc[d.baseIndex] || sc[0] || {};
-    const method = `Giả định tăng ${uiNumber(base.growthPct, 1)}\u00a0%/quý (kịch bản cơ sở) trong ${uiNumber(d.params.horizonMonths)} tháng, không dựa trên yêu cầu thật. Dự báo từ yêu cầu thật của năm sau (tăng tự nhiên đo được + nhu cầu đã biết − thu hồi) ở ${navLink('itsm-plan', 'inline-link', 'Nhu cầu hạ tầng → Nhu cầu năm sau')}; hai số khác phương pháp nên không bằng nhau; số dùng cho ngân sách là ở trang đó. Quy hoạch chấm từng cluster và chừa sẵn N+1 nên chặt hơn mức hiện tại ở trang Capacity / Điều hành (toàn tổ chức so với ngưỡng overcommit).`;
+    const method = `Giả định tăng ${uiNumber(base.growthPct, 1)}\u00a0%/quý (kịch bản cơ sở) trong ${uiNumber(d.params.horizonMonths)} tháng, không dựa trên yêu cầu thật. Dự báo từ yêu cầu thật của năm sau (tăng tự nhiên đo được + nhu cầu đã biết − thu hồi) ở Nhu cầu hạ tầng → Nhu cầu năm sau; hai số khác phương pháp nên không bằng nhau. Quy hoạch chấm từng cluster và chừa sẵn N+1 nên chặt hơn mức hiện tại ở trang Capacity / Điều hành (toàn tổ chức so với ngưỡng overcommit).`;
     out.innerHTML = `
       ${planVerdict(d, base)}
-      ${budget ? `<div class="kpi-strip plan-two"><div class="kpi-cell"><div class="kpi-l">Xu hướng giả định (trang này)</div><div class="kpi-v">${uiNumber((d.totals[d.baseIndex] || d.totals[0] || {}).finalNodes || 0)} node</div><div class="kpi-s">không dùng để xin ngân sách</div></div>
-        <div class="kpi-cell"><div class="kpi-l">Số dùng cho ngân sách năm ${esc(budget.year)}</div><div class="kpi-v">${uiNumber(budget.nodes)} host</div><div class="kpi-s">toàn tổ chức${budget.partial ? ', chưa gồm tăng tự nhiên (chưa đủ dữ liệu)' : ''} · ${navLink('itsm-plan', 'inline-link', 'Mở Nhu cầu năm sau')}</div></div></div>` : ''}
-      <p class="panel-sub">${method}</p>
-      ${urgent.length ? `<div class="sp-h">Cần làm ngay nếu kịch bản xảy ra</div>${recList(urgent)}` : ''}
-      ${later.length ? `<details class="rpt-opts"><summary>${urgent.length ? 'Việc về sau' : 'Việc cần làm'} (${uiNumber(later.length)})</summary>${recList(later)}</details>` : ''}
+      <div class="plan-budget">${budget ? `<span>Số dùng cho ngân sách năm ${esc(budget.year)}: <b>${uiNumber(budget.nodes)} host</b> (toàn tổ chức${budget.partial ? ', chưa gồm tăng tự nhiên vì chưa đủ dữ liệu' : ''}).</span>` : '<span>Số xin ngân sách lấy từ yêu cầu thật của năm sau.</span>'}
+        ${navLink('itsm-plan', 'btn btn-primary btn-sm', 'Mở Nhu cầu năm sau')}${uiInfo(method, 'Cách tính')}</div>
+      ${recs.length ? `<details class="rpt-opts"><summary>Việc cần làm nếu kịch bản xảy ra (${uiNumber(recs.length)})</summary>${recList(recs)}</details>` : ''}
       <div class="sp-h">Theo kịch bản tăng trưởng</div>
-      <div class="table-scroll"><table class="data-table" data-ui-sort><thead><tr><th>Kịch bản</th><th class="num">Node cần thêm</th><th class="num">+ cores</th><th class="num">+ RAM (GB)</th><th>Cần từ</th><th>Đặt hàng</th></tr></thead><tbody>
+      <div class="table-scroll"><table class="data-table table-stack" data-ui-sort data-fold="3"><thead><tr><th>Kịch bản</th><th class="num">Host cần thêm</th><th class="num">+ cores</th><th class="num">+ RAM (GB)</th><th>Cần từ</th><th>Đặt hàng</th></tr></thead><tbody>
       ${d.totals.map((t, i) => `<tr><td>${esc(sc[i].label || `${sc[i].growthPct}\u00a0%/quý`)}${i === d.baseIndex && !/cơ sở/i.test(sc[i].label || '') ? ' ' + uiTag('cơ sở') : ''}</td>
-        <td class="num">${uiNumber(t.finalNodes)}</td><td class="num">${uiNumber(t.addCores)}</td><td class="num">${uiNumber(t.addRamGB)}</td>
-        <td>${esc(t.firstNeedLabel || '—')}</td><td>${esc(planOrderCell(t.orderByLabel))}</td></tr>`).join('')}</tbody></table></div>
+        <td class="num" data-label="Host cần thêm">${uiNumber(t.finalNodes)}</td><td class="num" data-label="+ cores">${uiNumber(t.addCores)}</td><td class="num" data-label="+ RAM (GB)">${uiNumber(t.addRamGB)}</td>
+        <td data-label="Cần từ" data-fold-keep>${esc(t.firstNeedLabel === 'Ngay' ? 'Ngay trong quý này' : t.firstNeedLabel || '—')}</td><td data-label="Đặt hàng" data-fold-keep>${esc(planOrderCell(t.orderByLabel))}</td></tr>`).join('')}</tbody></table></div>
       <div class="sp-h">Theo cluster (kịch bản cơ sở)</div>
-      <div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">CPU</th><th class="num">RAM</th><th class="num">Node cần thêm</th><th>Cấu hình node</th><th>Cần từ</th><th>Đặt hàng</th><th data-nosort><span class="sr-only">Thao tác</span></th></tr></thead><tbody>
+      <div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Cluster</th><th class="num">Host</th><th class="num">CPU</th><th class="num">RAM</th><th class="num">Host cần thêm</th><th>Cấu hình host</th><th>Cần từ</th><th>Đặt hàng</th></tr></thead><tbody>
       ${d.clusters.map((c, i) => `<tr><td><b>${esc(c.label)}</b></td><td class="num" data-label="Host">${uiNumber(c.hosts)}</td>
         <td class="num" data-label="CPU">${c.cpuPct === null ? '—' : uiNumber(c.cpuPct)}\u00a0%</td><td class="num" data-label="RAM">${c.ramPct === null ? '—' : uiNumber(c.ramPct)}\u00a0%</td>
-        <td class="num" data-label="Node cần thêm">${uiNumber(c.nodes)}</td><td data-label="Cấu hình node">${uiNumber(c.nodeSpec.cores)} cores / ${uiNumber(c.nodeSpec.ramGB)} GB</td>
-        <td data-label="Cần từ">${esc(c.firstNeedLabel || '—')}</td><td data-label="Đặt hàng">${esc(planOrderCell(c.orderByLabel))}</td>
-        <td class="stack-actions">${c.nodes > 0 && canCapex ? `<button class="btn btn-ghost btn-sm" type="button" data-plan-capex="${i}">Tạo Capex nháp</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+        <td class="num" data-label="Host cần thêm">${uiNumber(c.nodes)}</td><td data-label="Cấu hình host">${uiNumber(c.nodeSpec.cores)} cores / ${uiNumber(c.nodeSpec.ramGB)} GB</td>
+        <td data-label="Cần từ">${esc(c.firstNeedLabel === 'Ngay' ? 'Ngay trong quý này' : c.firstNeedLabel || '—')}</td><td data-label="Đặt hàng">${esc(planOrderCell(c.orderByLabel))}</td></tr>`).join('')}</tbody></table></div>
+      ${canCapex && d.clusters.some(c => c.nodes > 0) ? `<details class="rpt-opts"><summary>Ngoại lệ: tạo Capex nháp theo kịch bản giả định</summary>
+        <p class="muted-sub">Chỉ dùng khi phải đặt hàng trước lúc có số Nhu cầu năm sau.</p>
+        <div class="sim-actions">${d.clusters.map((c, i) => c.nodes > 0 ? `<button class="btn btn-secondary btn-sm" type="button" data-plan-capex="${i}">Capex nháp: ${esc(c.label)}</button>` : '').join('')}</div></details>` : ''}`;
     planState.result = d;
     planState.sig = sig;
     planMarkStale();      // the boxes may have changed while the server was computing
@@ -70,8 +69,8 @@ async function runPlanningPreview(btn) {
 const planState = { result: null, sig: null };
 
 /* orderByLabel is "Ngay" (already short) or a quarter. */
-const planOrderCell = (label) => !label ? '—' : label === 'Ngay' ? 'Ngay' : `Trước ${label}`;
-const planOrderText = (label) => !label ? 'đặt hàng: —' : label === 'Ngay' ? 'đặt hàng ngay' : `đặt hàng trước ${label}`;
+const planOrderCell = (label) => !label ? '—' : label === 'Ngay' ? 'Ngay trong quý này' : `Trước ${label}`;
+const planOrderText = (label) => !label ? 'đặt hàng: —' : label === 'Ngay' ? 'đặt hàng ngay trong quý này' : `đặt hàng trước ${label}`;
 
 /* Conclusion of the trend projection; the same shape as the request-based plan (Nhu cầu năm sau) so the two read as two bases. */
 function planVerdict(d, base) {
@@ -79,14 +78,14 @@ function planVerdict(d, base) {
   const months = uiNumber(d.params.horizonMonths), growth = `Nếu tăng ${uiNumber(base.growthPct, 1)}\u00a0%/quý`;
   const meta = `Kịch bản giả định, không phải số ngân sách · theo xu hướng sử dụng · ${months} tháng`;
   const now = d.clusters.filter(c => c.nodes > 0 && c.orderByLabel === 'Ngay').map(c => c.label);
-  const points = !t.finalNodes ? [] : [now.length ? `Cần làm ngay: đặt hàng cho ${now.join(', ')}.`
+  const points = !t.finalNodes ? [] : [now.length ? `Nếu kịch bản đúng thì phải đặt hàng ngay cho ${now.join(', ')}; kiểm lại ở Nhu cầu năm sau trước khi đặt.`
     : `Chưa có cluster nào phải đặt hàng ngay; ${planOrderText(t.orderByLabel)}${t.firstNeedLabel && t.firstNeedLabel !== 'Ngay' ? ` để chạy từ ${t.firstNeedLabel}` : ''}.`];
   return uiVerdict(t.finalNodes ? (now.length ? 'bad' : 'warn') : 'ok', meta,
-    t.finalNodes ? `${growth}: cần bổ sung ${uiNumber(t.finalNodes)} node trong ${months} tháng.` : `${growth}: chưa cần bổ sung node trong ${months} tháng.`,
+    t.finalNodes ? `${growth}: cần bổ sung ${uiNumber(t.finalNodes)} host trong ${months} tháng.` : `${growth}: chưa cần bổ sung host trong ${months} tháng.`,
     points, 'Kết luận dự phóng');
 }
 
-/* Quy hoạch → Capex nháp: n node of the base scenario for one cluster (price per node optional). */
+/* Quy hoạch → Capex nháp: n host of the base scenario for one cluster (price per node optional). */
 async function planOpenCapex(c) {
   if (!c) return;
   let meta;
@@ -94,13 +93,13 @@ async function planOpenCapex(c) {
   const year = Number((/(\d{4})/.exec(c.orderByLabel || '') || [])[1]) || meta.currentFiscalYear;
   const cats = meta.categories.filter(x => x.active);
   const body = `<form id="pcForm" class="sp-form" novalidate><div class="src-grid">
-      <label class="field sp-span2"><span>Tên dự án</span><input name="name" maxlength="255" value="${esc(`Bổ sung ${c.nodes} node cluster ${c.label}`)}"></label>
+      <label class="field sp-span2"><span>Tên dự án</span><input name="name" maxlength="255" value="${esc(`Bổ sung ${c.nodes} host cluster ${c.label}`)}"></label>
       <label class="field"><span>Năm tài chính</span><input name="fiscalYear" type="number" min="2000" max="2100" value="${esc(year)}"></label>
       <label class="field"><span>Loại chi phí</span><select required name="categoryId">${uiOption('', '— Chọn —', '')}${cats.map(x => uiOption(x.id, x.name, '')).join('')}</select></label>
-      <label class="field"><span>Đơn giá 1 node trước VAT (đ, để trống nếu chưa có)</span><input name="price" inputmode="numeric"></label>
+      <label class="field"><span>Đơn giá 1 host trước VAT (đ, để trống nếu chưa có)</span><input name="price" inputmode="numeric"></label>
     </div></form>
     ${uiNote('Đây là kịch bản giả định theo tăng trưởng đã nhập. Số dùng cho Kế hoạch ngân sách lấy ở Nhu cầu hạ tầng → Nhu cầu năm sau.', 'warn')}
-    <p class="muted-sub">Theo kịch bản cơ sở: ${esc(c.nodes)} node ${esc(c.nodeSpec.cores)} cores / ${esc(c.nodeSpec.ramGB)} GB, cần vận hành từ ${esc(c.firstNeedLabel || '—')}, ${esc(planOrderText(c.orderByLabel))}. Dự án tạo ở trạng thái nháp; bổ sung NCC, bảo hành và báo giá trong Capex (hoặc qua So sánh báo giá).</p>`;
+    <p class="muted-sub">Theo kịch bản cơ sở: ${esc(c.nodes)} host ${esc(c.nodeSpec.cores)} cores / ${esc(c.nodeSpec.ramGB)} GB, cần vận hành từ ${esc(c.firstNeedLabel === 'Ngay' ? 'quý này' : c.firstNeedLabel || '—')}, ${esc(planOrderText(c.orderByLabel))}. Dự án tạo ở trạng thái nháp; bổ sung NCC, bảo hành và báo giá trong Capex (hoặc qua So sánh báo giá).</p>`;
   uiPanelDialog('Tạo Capex nháp từ quy hoạch', body, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button>
     <button class="btn btn-primary btn-sm" type="button" id="pcSave" data-validate>Tạo Capex</button>`);
   spOnce('#pcSave', async () => {
@@ -108,8 +107,8 @@ async function planOpenCapex(c) {
     if (!fd.categoryId) { spMsg('Chọn loại chi phí.'); return; }
     const price = Number(String(fd.price || '0').replace(/[^0-9]/g, '')) || 0;
     const payload = { name: fd.name, fiscalYear: Number(fd.fiscalYear),
-      description: `Từ Quy hoạch tài nguyên: cluster ${c.label}, ${c.nodes} node (${c.nodeSpec.cores} cores / ${c.nodeSpec.ramGB} GB), cần từ ${c.firstNeedLabel || '—'}, ${planOrderText(c.orderByLabel)}.`,
-      items: [{ categoryId: Number(fd.categoryId), description: `${c.nodes} node máy chủ ${c.nodeSpec.cores} cores / ${c.nodeSpec.ramGB} GB — cluster ${c.label}`.slice(0, 255),
+      description: `Từ Quy hoạch tài nguyên: cluster ${c.label}, ${c.nodes} host (${c.nodeSpec.cores} cores / ${c.nodeSpec.ramGB} GB), cần từ ${c.firstNeedLabel || '—'}, ${planOrderText(c.orderByLabel)}.`,
+      items: [{ categoryId: Number(fd.categoryId), description: `${c.nodes} host máy chủ ${c.nodeSpec.cores} cores / ${c.nodeSpec.ramGB} GB — cluster ${c.label}`.slice(0, 255),
         quantity: c.nodes, amountNet: price * c.nodes, vatPct: 10, coverageYears: 0 }] };
     try {
       const p = await api.spendCapex.createProject({body: payload});

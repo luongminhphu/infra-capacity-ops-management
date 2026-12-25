@@ -268,7 +268,7 @@ def build(db: Session, license_on: bool, today: Optional[dt.date] = None, now: O
                     ([f"{dup} tên máy trùng nhiều agent."] if dup else []) + ([f"{client_vms} VM Windows client (VDI) không tính."] if client_vms else []),
                     ent_products=("win_client",), needs_match=True))
     sql = line("sql", "SQL Server (chưa rõ edition)", "core", sql_cores if software["available"] and not pending else None,
-               f"Mỗi máy có SQL Server engine trên VM: chẵn lên(max({SQL_MIN_CORES}, vCPU)).", "low",
+               f"Mỗi máy có SQL Server engine trên VM tính theo vCPU, tối thiểu {SQL_MIN_CORES} core mỗi máy, làm tròn lên số chẵn.", "low",
                ["Không đọc được edition (Standard / Enterprise): so với tổng quyền sql_std + sql_ent.",
                 "SQL Server trên Linux không có trong dữ liệu windows_programs",
                 *([f"{sql_phys} máy vật lý chưa có số core."] if sql_phys else []), *no_sw], ent_products=("sql_std", "sql_ent"), needs_match=True)

@@ -99,7 +99,7 @@ function cmpCell(c, agent) {
   const [, label, tone] = CMP_CELL[c.state] || CMP_CELL.unknown;
   const full = cmpCellSub(c);
   const sub = c.state === 'ok' || c.state === 'stale' ? (c.detail || {}).note || '' : full;
-  return `<td class="ag-c" data-label="${esc(agent)}"${full ? ` title="${esc(full)}"` : ''}><span class="ag-cell is-${tone}">${esc(label)}${c.weak && c.state === 'ok' ? '*' : ''}</span>${sub ? `<span class="muted-sub ag-sub">${esc(sub)}</span>` : ''}</td>`;
+  return `<td class="ag-c"${c.state === 'missing' ? ' data-fold-keep' : ''} data-label="${esc(agent)}"${full ? ` title="${esc(full)}"` : ''}><span class="ag-cell is-${tone}">${esc(label)}${c.weak && c.state === 'ok' ? '*' : ''}</span>${sub ? `<span class="muted-sub ag-sub">${esc(sub)}</span>` : ''}</td>`;
 }
 
 /* Owner as the Hệ thống & Owner page reads it: a system has an owner once it has an owner e-mail. */
@@ -132,9 +132,10 @@ function cmpTable(rows) {
     <td class="ag-c ag-sum" data-label="Đạt">${r.applicable ? `${uiNumber(r.okCount)}/${uiNumber(r.applicable)}` : '—'}</td></tr>`).join('');
   const cols = on.length + 3 + (admin ? 1 : 0);
   return `${admin && shown.length ? `<label class="infra-check sel-all-ph"><input type="checkbox" data-cmp-all${shown.every(r => cmpState.sel.has(r.ciId)) ? ' checked' : ''}> Chọn mọi VM đang hiện</label>` : ''}
-    <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Ma trận VM theo agent"><table class="data-table table-stack ag-table" id="cmpMatrix">
+    <div class="table-scroll table-scroll-flat" role="region" tabindex="0" aria-label="Ma trận VM theo agent"><table class="data-table table-stack ag-table" id="cmpMatrix" data-fold="${admin ? 2 : 1}">
       <caption class="sr-only">VM theo agent tiêu chuẩn: đạt, mất liên lạc, thiếu, không áp dụng, chưa xác định, miễn trừ</caption>
       <thead>${head}</thead><tbody>${body || uiNoMatchRow(cols, cmpState.data.rows.length, 'data-cmp-clear', 'VM', 'Chưa có VM nào.')}</tbody></table></div>
+    <p class="muted-sub">Đạt*: agent chỉ ghép được theo tên máy, chưa chắc đúng VM. SDP: agent kiểm kê của ServiceDesk Plus.</p>
     <p class="muted-sub">${uiNumber(shown.length)} / ${uiNumber(rows.length)} VM${rows.length > shown.length ? ` · <button class="btn btn-ghost btn-sm" type="button" data-cmp-more>Xem thêm ${uiNumber(CMP_PAGE)}</button>` : ''}</p>`;
 }
 
@@ -143,6 +144,8 @@ function cmpDrawTable(rows = cmpRows()) {
   const s = cmpState;
   uiSetHashParams({ q: s.q.trim(), st: s.st, vc: s.vc, cl: s.cl, sys: s.sys, own: s.own, miss: s.miss.join(',') });
   $('#cmpTable').innerHTML = cmpTable(rows);
+  $('#cmpFilterLine').innerHTML = uiFilterLine([s.q.trim() && `“${s.q.trim()}”`, s.miss.length && `thiếu ${s.miss.map(c => cmpAgents().find(a => a.code === c)?.label || c).join(', ')}`,
+    s.st && CMP_STATUS.find(([v]) => v === s.st)?.[1], s.vc, s.cl, s.sys, s.own && `owner ${s.own}`], 'data-cmp-clear');
   uiPhoneRows($('#cmpMatrix'), 10);
   bindSortableHeaders('cmpMatrix', 'cmpMatrix', () => cmpDrawTable());
   highlightSortHeaders('cmpMatrix', 'cmpMatrix');
@@ -172,10 +175,8 @@ function cmpFilters(d) {
     if (!list.includes(cmpState[k])) cmpState[k] = '';      // the value left the data (reload, owner filter): never filter by an option not shown
   }
   const more = [cmpState.vc, cmpState.cl, cmpState.sys, cmpState.own].filter(Boolean).length;
-  return `<div class="panel-toolbar infra-toolbar dc-filters ag-filters">
-    <input type="search" id="cmpQ" placeholder="Tìm VM hoặc IP" value="${esc(cmpState.q)}" aria-label="Tìm VM hoặc IP">
-    ${uiPhoneFold(`${cmpMissSelect()}
-    <select id="cmpSt" aria-label="Trạng thái ô">${CMP_STATUS.map(([v, t]) => `<option value="${v}"${v === cmpState.st ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+  return `${uiListBar({ qAttr: 'id="cmpQ"', q: cmpState.q, placeholder: 'Tên VM hoặc IP', extra: uiPhoneFold(`${cmpMissSelect()}
+    ${uiSelectField('cmpSt', 'Trạng thái ô', CMP_STATUS.map(([v, t]) => uiOption(v, t, cmpState.st)).join(''))}
     ${uiMoreMenu([{ attr: 'data-cmp-dl="xlsx"', label: 'Tuân thủ agent (Excel)' }, { attr: 'data-cmp-dl="technical"', label: 'PDF kỹ thuật' }, { attr: 'data-cmp-dl="executive"', label: 'PDF điều hành' },
       { attr: 'data-cmp-list="matrix"', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}
     <details class="ui-listbar-more"${more || cmpState.more ? ' open' : ''}><summary>Lọc thêm${more ? ` (${more})` : ''}</summary><div class="ui-listbar-more-body">
@@ -183,7 +184,7 @@ function cmpFilters(d) {
     ${cls.length ? `<select id="cmpCl" aria-label="Cluster">${opt(cls, cmpState.cl, 'Mọi cluster')}</select>` : ''}
     ${sys.length ? `<select id="cmpSys" aria-label="Hệ thống">${opt(sys, cmpState.sys, 'Mọi hệ thống')}</select>` : ''}
     <select id="cmpOwn" aria-label="Owner">${ownOpts.map(([v, t]) => `<option value="${esc(v)}"${v === cmpState.own ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
-    </div></details>`, { label: 'Lọc và xuất', active: more + (cmpState.miss.length ? 1 : 0) + (cmpState.st ? 1 : 0) })}</div>`;
+    </div></details>`, { active: more + (cmpState.miss.length ? 1 : 0) + (cmpState.st ? 1 : 0) }) })}<div id="cmpFilterLine"></div>`;
 }
 
 /* ---------- Exemptions tab ---------- */
@@ -331,7 +332,7 @@ function cmpDialog(kind) {
       }) });
     } catch (ex) {      // one transaction: nothing was written, the dialog stays with what was typed
       btn.disabled = false;
-      if (!uiFieldError(form, ex)) err.textContent = `Không lưu được: ${ex.message}`;
+      if (!uiFieldError(form, ex)) { err.textContent = `Không lưu được: ${ex.message}`; btn.focus(); }      // the disabled button had dropped the focus to <body>
     }
   };
   dlg.open();

@@ -9,6 +9,7 @@ part (its level), firmware behind the OME baseline (THEO DÕI). Hosts / systems 
 import datetime as dt
 import ipaddress
 import json
+import re
 from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
@@ -121,6 +122,20 @@ def _warranty(db: Session, devs: List[HwDeviceState], today: dt.date, opex_detai
     return out
 
 
+# Common Dell messages said in Vietnamese in the reason line; the vendor's own text stays in the subsystem table and the alerts.
+OME_TEXT = [(re.compile(pat, re.I), vi) for pat, vi in (
+    (r"Power supply (\S+) is not receiving input power\.?", r"nguồn \1 không có điện vào"),
+    (r"Fan (\S+) RPM is less than the lower (?:warning|critical) threshold\.?", r"quạt \1 quay dưới ngưỡng"),
+    (r"Power supply redundancy is (?:lost|degraded)\.?", "mất dự phòng nguồn"),
+)]
+
+
+def ome_text(detail: str) -> str:
+    for pat, vi in OME_TEXT:
+        detail = pat.sub(vi, detail)
+    return detail
+
+
 def health(db: Session, only: Optional[tuple] = None, devs: Optional[List[HwDeviceState]] = None) -> Dict[tuple, Dict[str, Any]]:
     """(source_key, device_id) → {serviceTag, level, reasons, disksPredictive, fwBehind, fwChecked, baselineConfigured} of every
     server of the configured OME sources: the one level rule (Phần cứng page, PDF / Excel, rack faces). only=(source, device):
@@ -134,7 +149,7 @@ def health(db: Session, only: Optional[tuple] = None, devs: Optional[List[HwDevi
         devs = scoped(db.query(HwDeviceState), HwDeviceState).all()
     issues: Dict[tuple, List[tuple]] = defaultdict(list)            # (source, device) → [(level, text)]
     for h in scoped(db.query(HwComponentHealth), HwComponentHealth).filter(HwComponentHealth.status != "ok"):
-        issues[(h.source_key, h.device_id)].append((h.status, f"{SUBSYSTEM_TEXT.get(h.subsystem, h.subsystem)}: {h.detail or LEVEL_TEXT[h.status].lower()}"))
+        issues[(h.source_key, h.device_id)].append((h.status, f"{SUBSYSTEM_TEXT.get(h.subsystem, h.subsystem)}: {ome_text(h.detail) if h.detail else LEVEL_TEXT[h.status].lower()}"))
     for p in scoped(db.query(HwPartState), HwPartState).filter(HwPartState.status.in_(("bad", "crit"))):
         issues[(p.source_key, p.device_id)].append((p.status, f"{PART_KIND.get(p.kind, p.kind)} {p.name.removesuffix(' Status')} lỗi"))
     predictive: Dict[tuple, int] = defaultdict(int)

@@ -3,8 +3,8 @@
    Data: infra/* (state stored at each vCenter sync — no call to vCenter from here).
    Cài đặt → Cảnh báo: settings/alerts (admin).
    ========================================================= */
-const infraState = { tm: null, tmList: [], tmOpen: false, sub: 'datastores', q: '', onlyIssues: false, vmwareOnly: false, data: {}, summary: null, error: null, errorSub: '', at: {}, filters: {}, filterSub: '', loading: false, sel: { datastores: '', alarms: '', snapshots: '', hosts: '' } };
-const INFRA_SEL_PARAM = { datastores: 'ds', alarms: 'alarm', snapshots: 'snap', hosts: 'hsel' };
+const infraState = { tm: null, tmList: [], tmOpen: false, sub: 'datastores', q: '', onlyIssues: false, vmwareOnly: false, data: {}, summary: null, error: null, errorSub: '', at: {}, filters: {}, filterSub: '', loading: false, sel: { datastores: '', alarms: '', snapshots: '', hosts: '', guest: '' }, picked: new Set() };
+const INFRA_SEL_PARAM = { datastores: 'ds', alarms: 'alarm', snapshots: 'snap', hosts: 'hsel', guest: 'gd' };
 const INFRA_LEVEL = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', ok: 'AN TOÀN' };
 const INFRA_ENTITY = { host: 'Host', vm: 'VM', datastore: 'Datastore', cluster: 'Cluster', other: 'Khác' };
 let infraChart = null;
@@ -26,7 +26,7 @@ async function infraLoad(force) {
   try {
     const [summary, rows, ds] = await Promise.all([
       api.infra.summary(opts),
-      sub === 'storage' ? api.infra.storage() : api.infra[{ datastores: 'datastores', snapshots: 'snapshots', alarms: 'alarms', hosts: 'health' }[sub]](opts),
+      sub === 'storage' ? api.infra.storage() : api.infra[{ datastores: 'datastores', snapshots: 'snapshots', alarms: 'alarms', hosts: 'health', guest: 'guestDisks' }[sub]](opts),
       sub === 'alarms' ? api.infra.datastores(opts) : null]);      // alarms on a datastore show ICO's own capacity level beside vCenter's colour
     if (ds) infraState.data.datastores = ds;
     infraState.summary = summary;
@@ -72,7 +72,7 @@ function infraTakeQuery() {
   if (!raw || infraState.lastQuery === uiPageHash()) return null;
   infraState.lastQuery = uiPageHash();
   const q = new URLSearchParams(raw);
-  const t = { alarm: q.get('alarm'), ds: q.get('ds'), snap: q.get('snap'), hsel: q.get('hsel'), vm: q.get('vm'), host: q.get('host'), array: q.get('array') };
+  const t = { alarm: q.get('alarm'), ds: q.get('ds'), snap: q.get('snap'), hsel: q.get('hsel'), gd: q.get('gd'), vm: q.get('vm'), host: q.get('host'), array: q.get('array') };
   if (q.get('q')) infraState.q = q.get('q');
   if (t.vm) infraState.q = t.vm;
   if (t.host) infraState.q = t.host;
@@ -97,6 +97,8 @@ function infraOpenTarget(t) {
   }
 }
 
+const infraAlarmName = (a) => uiAlarmName(a.alarm);
+
 /* Alarm pane: the alarm, every active alarm on the same object, its host sensors, jumps to the object. */
 async function infraAlarmPane(a) {
   const all = infraState.data.alarms || [];
@@ -116,7 +118,7 @@ async function infraAlarmPane(a) {
     a.entityType === 'datastore' ? `<a class="btn btn-secondary btn-sm" href="#/health?ds=${esc(encodeURIComponent(`${a.vcenterKey}|${a.entity}`))}">Mở datastore ${esc(a.entity)}</a>` : '',
     a.entityType === 'host' ? `<a class="btn btn-secondary btn-sm" href="#/health/hosts?host=${esc(encodeURIComponent(a.entity))}">Mở cảm biến host</a>` : '',
     a.entityType === 'host' || a.entityType === 'vm' ? `<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref(a.entityType, a.entity, a.vcenterKey))}">Mở thẻ ${a.entityType === 'host' ? 'host' : 'VM'}</a>` : ''].join('');
-  return `${uiSheetBar('data-infra-back')}${uiDetailHead(`Alarm ${esc(a.alarm)}`, `${esc(a.cluster || '—')} · ${esc(uiVcName(a.vcenterKey))}`,
+  return `${uiSheetBar('data-infra-back')}${uiDetailHead(`${esc(infraAlarmName(a))}${infraAlarmName(a) === a.alarm ? '' : ` <span class="muted-sub">(alarm ${esc(a.alarm)})</span>`}`, `${esc(a.cluster || '—')} · ${esc(uiVcName(a.vcenterKey))}`,
       `${infraVcTag(a)} ${infraAlarmIco(a)}`)}${uiDetailActions(jumps)}
     <dl class="sp-dl">
       <div class="sp-dl-item"><dt>Kích hoạt lúc</dt><dd>${uiDateTime(a.at)}</dd></div>
@@ -125,7 +127,7 @@ async function infraAlarmPane(a) {
       <div class="sp-dl-item"><dt>Mã alarm</dt><dd class="mono">${esc(a.key)}</dd></div>
     </dl>
     <div class="sp-h" role="heading" aria-level="4">Alarm khác trên cùng đối tượng (${fmtInt(same.length)})</div>
-    ${same.length ? `<ul class="infra-reasons">${same.map(x => `<li>${infraVcTag(x)} <a href="#/health/alarms?alarm=${esc(encodeURIComponent(x.vcenterKey + '|' + x.key))}">${esc(x.alarm)}</a> <span class="muted-sub">${uiDateTime(x.at, 'short')}</span></li>`).join('')}</ul>`
+    ${same.length ? `<ul class="infra-reasons">${same.map(x => `<li>${infraVcTag(x)} <a href="#/health/alarms?alarm=${esc(encodeURIComponent(x.vcenterKey + '|' + x.key))}">${esc(infraAlarmName(x))}</a> <span class="muted-sub">${uiDateTime(x.at, 'short')}</span></li>`).join('')}</ul>`
       : uiNote('Không có alarm nào khác đang kích hoạt trên đối tượng này.')}
     ${a.entityType === 'host' ? `<div class="sp-h" role="heading" aria-level="4">Cảm biến phần cứng bất thường (${fmtInt(sensors.length)})</div>
       ${sensors.length ? `<ul class="infra-reasons">${sensors.map(i => `<li>${infraSensorHtml(i)}</li>`).join('')}</ul>`
@@ -146,7 +148,7 @@ const infraBreak = (rows) => ['crit', 'bad', 'warn'].map(l => [rows.filter(r => 
 /* The verdict of the open tab only (critique 26/11/2026): the cross-domain rollup lives on Trang chủ (domain strip + sidebar
    badge), so each tab says its own level and at most three numbers, and its numbers are not repeated by a KPI strip. */
 const INFRA_CTL = { ready: 'Sẵn sàng', up: 'Hoạt động', down: 'Ngừng', failed: 'Lỗi', degraded: 'Suy giảm' };   // unknown states keep the array's own word
-const INFRA_SOURCE = { datastores: 'datastore', snapshots: 'snapshot', alarms: 'alarm', hosts: 'health', storage: 'storage' };
+const INFRA_SOURCE = { datastores: 'datastore', snapshots: 'snapshot', alarms: 'alarm', hosts: 'health', storage: 'storage', guest: 'guestdisk' };
 
 function infraVerdict(sub) {
   const s = infraState.summary;
@@ -172,7 +174,14 @@ function infraVerdict(sub) {
     const d = s.alarms, yellow = d.total - d.red;
     const parts = [d.red && `${fmtInt(d.red)} alarm đỏ`, yellow && `${fmtInt(yellow)} alarm vàng`].filter(Boolean).join(', ');
     return uiVerdict(uiWorst('ok', ...rows.map(r => r.level)), 'Alarm vCenter đang kích hoạt',
-      d.total ? `${parts}; ${fmtInt(d.unacknowledged)} chưa xác nhận${(w => (w ? `. Nặng nhất: ${w.alarm} trên ${w.entity}${w.entityType === 'vm' ? ` (${w.ip || 'không có IP'})` : ''} · ${uiVcName(w.vcenterKey)}` : ''))(worst(x => Date.parse(x.at) || 0))}.` : 'Không có alarm nào đang kích hoạt.', [], 'Kết luận alarm vCenter');
+      d.total ? `${parts}; ${fmtInt(d.unacknowledged)} chưa xác nhận${(w => (w ? `. Nặng nhất: ${infraAlarmName(w).replace(/^./, c => c.toLowerCase())} trên ${w.entity}${w.entityType === 'vm' ? ` (${w.ip || 'không có IP'})` : ''} · ${uiVcName(w.vcenterKey)}` : ''))(worst(x => Date.parse(x.at) || 0))}.` : 'Không có alarm nào đang kích hoạt.', [], 'Kết luận alarm vCenter');
+  }
+  if (sub === 'guest') {
+    if (!rows.length) return '';
+    const need = rows.filter(r => r.inbox), vms = (list) => new Set(list.map(r => `${r.vcenterKey}|${r.vm}`)).size;
+    const w = rows[0];
+    return uiVerdict(uiWorst('ok', ...rows.map(r => r.level)), `${fmtInt(rows.length)} ổ đĩa trên ${fmtInt(vms(rows))} VM từ THEO DÕI trở lên`,
+      `${need.length ? `${fmtInt(vms(need))} VM sắp đầy ổ đĩa` : 'Có ổ đĩa cần theo dõi'}, nặng nhất ${w.vm} (${w.ip || 'không có IP'}), ổ “${w.fs}” dùng ${infraPct(w.usedPct)}. Báo chủ VM dọn hoặc mở rộng.`, [], 'Kết luận ổ đĩa trong HĐH');
   }
   if (sub === 'hosts') {
     const d = s.health;
@@ -287,8 +296,9 @@ const infraTh = (key, label, cls = '') => `<th data-key="${key}"${cls ? ` class=
 const INFRA_LISTS = {
   datastores: (rows) => infraWorst(infraFilter(rows, r => `${r.name} ${r.clusters.join(' ')} ${r.vcenterKey}`), d => d.usedPct ?? 0),
   snapshots: (rows) => infraWorst(infraFilter(rows, r => `${r.vm} ${r.ip || ''} ${r.cluster || ''} ${r.host || ''} ${r.system || ''} ${r.owner || ''} ${r.items.map(i => i.name).join(' ')}`), s => s.ageDays ?? -1),
-  alarms: (rows) => infraWorst(infraFilter(rows, r => `${r.alarm} ${r.entity} ${r.cluster || ''}`), a => Date.parse(a.at) || 0),
+  alarms: (rows) => infraWorst(infraFilter(rows, r => `${r.alarm} ${infraAlarmName(r)} ${r.entity} ${r.cluster || ''}`), a => Date.parse(a.at) || 0),
   hosts: (rows) => infraWorst(infraFilter(rows, r => `${r.host} ${r.cluster || ''} ${r.reasons.join(' ')}`), h => h.issues.length),
+  guest: (rows) => infraWorst(infraFilter(rows, r => `${r.vm} ${r.ip || ''} ${r.fs} ${r.cluster || ''} ${r.host || ''} ${r.system || ''} ${r.owner || ''}`), d => d.usedPct),
   storage: (data) => infraSort(infraFilter(((data && data.volumes) || []).slice().sort((a, b) => (b.usedPct ?? -1) - (a.usedPct ?? -1)), v => `${v.name} ${v.array} ${v.container || ''} ${v.datastores.map(d => d.datastore).join(' ')}`)
     .filter(v => !infraState.vmwareOnly || v.datastores.length), 'storage'),
 };
@@ -325,7 +335,7 @@ function infraDatastores(rows) {
   if (!rows.length) return uiEmpty('Chưa có dữ liệu datastore — dữ liệu có sau lần đồng bộ vCenter kế tiếp.');
   return (list.length ? infraSplitHtml('Datastore', 'datastore', list.length, list.map((d, i) => infraRow(i, `${d.vcenterKey}|${d.key}`, d.level, esc(rows.some(x => x !== d && x.name === d.name) ? `${d.name} · ${uiVcName(d.vcenterKey)}` : d.name), infraFact(d, `${infraPct(d.usedPct)} đã dùng`),
     `${fmtNum(d.freeGB, 0)} GB trống${d.daysToFull === null || d.daysToFull === undefined ? '' : ` · đầy sau ${fmtInt(d.daysToFull)} ngày`}
-      ${d.level !== 'ok' && d.reasons.length ? `<span class="muted-sub">Vì: ${infraWhy(d.reasons)}</span>` : ''}<span class="muted-sub">${esc(d.clusters.join(', ') || '—')} · ${esc(uiVcName(d.vcenterKey))}</span>`)).join('')) : uiNoMatch(rows.length, 'data-infra-clear', 'datastore')) + infraTmHtml(list);
+      <span class="muted-sub">${[esc(uiVcName(d.vcenterKey)), ...d.reasons.filter(r => !/^Đã dùng/.test(r)).map(r => infraWhy([r.replace(/\s*\([^)]*\)$/, '')]))].join(' · ')}</span>`)).join('')) : uiNoMatch(rows.length, 'data-infra-clear', 'datastore')) + infraTmHtml(list);
 }
 
 /* What each tab judges by: behind the ⓘ of its title, so the list starts sooner. */
@@ -335,13 +345,14 @@ const INFRA_RULE = {
   alarms: 'Mức ICO: đỏ = VƯỢT NGƯỠNG, vàng = CẢNH BÁO; alarm dung lượng datastore kèm mức theo ngưỡng dung lượng của ICO. Alarm đã xác nhận trên vCenter không vào Inbox.',
   hosts: 'Đọc từ cảm biến phần cứng qua vCenter (nguồn, quạt, nhiệt độ, bộ nhớ, bộ điều khiển đĩa). Host đang bảo trì không vào Inbox.',
   storage: 'Mảng lưu trữ không lọc theo vCenter.',
+  guest: 'Số đo từ Zabbix: ≥ 85\u00a0% THEO DÕI · ≥ 90\u00a0% CẢNH BÁO · ≥ 95\u00a0% VƯỢT NGƯỠNG; còn trống ≥ 50 GB và chưa đầy trong 30 ngày là AN TOÀN. Inbox gồm VM có ổ từ CẢNH BÁO hoặc đầy trong 30 ngày, và ghi tối đa CẢNH BÁO.',
 };
 const infraOwner = (s) => (s.system ? `${s.owner || 'chưa khai owner'} · ${s.system}` : 'Chưa có owner');
 
 function infraSnapshots(rows) {
   const list = INFRA_LISTS.snapshots(rows);
   if (!rows.length) return uiEmpty('Không VM nào đang có snapshot.');
-  return (list.length ? infraSplitHtml('Snapshot VM', 'VM', list.length, list.map((s, i) => infraRow(i, `${s.vcenterKey}|${s.vm}`, s.level, `${esc(s.vm)} ${uiVmIp(s.ip)}`, s.ageDays === null ? esc(infraLevelText(s)) : infraFact(s, `${fmtNum(s.ageDays, 0)} ngày`),
+  return (list.length ? infraSplitHtml('Snapshot VM', 'VM', list.length, list.map((s, i) => infraRow(i, `${s.vcenterKey}|${s.vm}`, s.level, `${uiCanManageOwners() && s.ciId && !s.system ? `<input type="checkbox" data-infra-pick="${esc(s.ciId)}" aria-label="Chọn ${esc(s.vm)}"${infraState.picked.has(s.ciId) ? ' checked' : ''}> ` : ''}${esc(s.vm)} ${uiVmIp(s.ip)}`, s.ageDays === null ? esc(infraLevelText(s)) : infraFact(s, `${fmtNum(s.ageDays, 0)} ngày`),
     `${fmtInt(s.count)} snapshot${s.sizeGB === null ? '' : ` · ${fmtNum(s.sizeGB, 1)} GB`}<span class="muted-sub">Owner: ${esc(infraOwner(s))}</span><span class="muted-sub">${esc(s.cluster || '—')} · ${esc(uiVcName(s.vcenterKey))}</span>`)).join('')) : uiNoMatch(rows.length, 'data-infra-clear', 'VM'));
 }
 
@@ -350,17 +361,33 @@ function infraSnapPane(s) {
       `${infraPill(s)}${s.reasons.length ? ` <span class="muted-sub">${esc(s.reasons.join(' · '))}</span>` : ''}${s.backupLike ? ` ${uiTag('Snapshot của phần mềm backup')}` : ''}`)}
     ${uiDetailActions(`<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref('vm', s.vm, s.vcenterKey))}">${s.system ? 'Mở thẻ VM' : 'Mở thẻ VM để gán owner'}</a>`)}
     ${uiDl([['Owner', esc(infraOwner(s))], ['Số snapshot', fmtInt(s.count)], ['Cũ nhất', s.ageDays === null ? '—' : `${fmtNum(s.ageDays, 1)} ngày`], ['Dữ liệu', s.sizeGB === null ? '—' : `${fmtNum(s.sizeGB, 1)} GB`]])}
-    <ul class="infra-reasons">${s.items.map(i => `<li>${esc(i.name)}${i.createdAt ? ` <span class="muted-sub">${uiDateTime(i.createdAt, 'short')}</span>` : ''}</li>`).join('')}</ul>
-    <p class="muted-sub">Xác nhận với chủ VM rồi xoá / hợp nhất trên vCenter (ICO chỉ đọc). Dung lượng ước tính từ file delta / bộ nhớ của snapshot.
-      “Snapshot của phần mềm backup” được tạo tạm khi backup, thường tự xoá sau job.</p>`;
+    <div class="sp-h" role="heading" aria-level="4">Nên làm gì</div><p>Xác nhận với chủ VM rồi xoá / hợp nhất trên vCenter (ICO chỉ đọc).${s.backupLike ? ' Snapshot của phần mềm backup thường tự xoá sau job.' : ''}</p>
+    <ul class="infra-reasons">${s.items.map(i => `<li>${esc(i.name)}${i.createdAt ? ` <span class="muted-sub">${uiDateTime(i.createdAt, 'short')}</span>` : ''}</li>`).join('')}</ul>`;
 }
 
 function infraAlarms(rows) {
   const list = INFRA_LISTS.alarms(rows);
   if (!rows.length) return uiEmpty('Không có alarm đỏ / vàng nào đang kích hoạt.');
-  return (list.length ? infraSplitHtml('Alarm vCenter', 'alarm', list.length, list.map((a, i) => infraRow(i, `${a.vcenterKey}|${a.key}`, a.level, `${esc(a.alarm)} · ${esc(a.entity)}${a.entityType === 'vm' ? ` ${uiVmIp(a.ip)}` : ''}`, infraVcTag(a),
+  return (list.length ? infraSplitHtml('Alarm vCenter', 'alarm', list.length, list.map((a, i) => infraRow(i, `${a.vcenterKey}|${a.key}`, a.level, `${esc(infraAlarmName(a))} · ${esc(a.entity)}${a.entityType === 'vm' ? ` ${uiVmIp(a.ip)}` : ''}`, infraVcTag(a),
     `${esc(INFRA_ENTITY[a.entityType] || a.entityType)} · ${uiDateTime(a.at, 'short')}${a.acknowledged ? ' · đã xác nhận' : ''}
       ${((d) => (d ? infraAlarmIco(a, d) : ''))(infraAlarmDs(a))}<span class="muted-sub">${esc(a.cluster || '—')} · ${esc(uiVcName(a.vcenterKey))}</span>`)).join('')) : uiNoMatch(rows.length, 'data-infra-clear', 'alarm'));
+}
+
+function infraGuest(rows) {
+  const list = INFRA_LISTS.guest(rows);
+  if (!rows.length) return uiEmpty('Không ổ đĩa nào trong HĐH từ mức THEO DÕI. Số đo chỉ có cho VM được Zabbix giám sát.',
+    uiIsAdmin() ? '<button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-sources">Mở Nguồn dữ liệu</button>' : '');
+  return list.length ? infraSplitHtml('Ổ đĩa trong HĐH', 'ổ đĩa', list.length, list.map((d, i) => infraRow(i, `${d.vcenterKey}|${d.key}`, d.level, `${esc(d.vm)} ${uiVmIp(d.ip)}`, infraFact(d, `${infraPct(d.usedPct)} đã dùng`),
+    `Ổ <span class="mono">${esc(d.fs)}</span>${d.daysToFull === null ? '' : ` · đầy sau ~${fmtInt(Math.max(1, Math.round(d.daysToFull)))} ngày`}<span class="muted-sub">${esc(d.cluster || '—')} · ${esc(uiVcName(d.vcenterKey))}</span>`)).join('')) : uiNoMatch(rows.length, 'data-infra-clear', 'ổ đĩa');
+}
+
+function infraGuestPane(d) {
+  return `${uiSheetBar('data-infra-back')}${uiDetailHead(`Ổ ${esc(d.fs)} của ${esc(d.vm)}`, `${esc(d.cluster || '—')} · ${esc(d.host || '—')} · ${esc(uiVcName(d.vcenterKey))} · ${uiVmIp(d.ip)}`, infraPill(d))}
+    ${uiDetailActions(`<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref('vm', d.vm, d.vcenterKey))}">Mở thẻ VM</a>`)}
+    <div class="sp-h" role="heading" aria-level="4">Nên làm gì</div><p>Báo chủ VM dọn dữ liệu trong ổ hoặc mở rộng phân vùng.</p>
+    ${uiDl([['Đã dùng', infraPct(d.usedPct)], ['Dung lượng', d.totalGB === null ? '—' : infraSize(d.totalGB)], ['Dự báo đầy', d.daysToFull === null ? '' : `sau ~${fmtInt(Math.max(1, Math.round(d.daysToFull)))} ngày`],
+      ['Owner', esc(infraOwner(d))], ['Đo lúc', uiDateTime(d.measuredAt, 'short')]])}
+    ${d.confidence === 'high' ? '' : uiNote('Host Zabbix ghép theo IP: kiểm tra đúng máy trước khi làm.')}`;
 }
 
 function infraHosts(rows) {
@@ -388,6 +415,7 @@ function infraStorage(data) {
   const found = (a) => !q || `${a.name} ${a.model || ''}`.toLowerCase().includes(q) || list.some(v => v.array === a.name);
   const cards = arrays.filter(a => (!infraState.onlyIssues || a.level !== 'ok') && found(a)).map(a => `<article class="infra-array" data-infra-array="${esc(a.sourceKey)}">
       <header><div><b>${esc(a.name)}</b><span class="muted-sub">${esc(a.model || (a.vendor === 'pure' ? 'Pure FlashArray' : 'NetApp ONTAP'))} · ${esc(a.version || '—')}</span></div>${infraPill(a)}</header>
+      ${a.reasons.length ? `<ul class="infra-reasons">${a.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
       <div class="infra-use">${uiBullet(a.usedPct, a.name)}<b class="num">${a.usedPct === null ? '—' : fmtNum(a.usedPct, 1) + '\u00a0%'}</b><span data-infra-spark="${esc(a.sourceKey)}"><span class="muted-sub">—</span></span></div>
       ${uiPhoneFold(`<dl class="sp-dl">
         <div class="sp-dl-item"><dt>Vật lý đã dùng</dt><dd>${a.usedGB === null ? '—' : fmtNum(a.usedGB / 1024, 1)} / ${a.capacityGB === null ? '—' : fmtNum(a.capacityGB / 1024, 1)} TB</dd></div>
@@ -397,7 +425,6 @@ function infraStorage(data) {
         <div class="sp-dl-item"><dt>Controller</dt><dd>${a.controllers.map(c => `${esc(c.name)} ${uiTag(INFRA_CTL[String(c.status).toLowerCase()] || c.status || '—')}`).join(' ') || '—'}</dd></div>
         <div class="sp-dl-item"><dt>Đọc lần cuối</dt><dd>${uiDateTime(a.lastOkAt, 'short')}</dd></div>
       </dl>`, { label: `Số liệu ${a.name}` })}
-      ${a.reasons.length ? `<ul class="infra-reasons">${a.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
       ${a.alerts.length ? `<details class="infra-alerts"><summary>${fmtInt(a.alerts.length)} alert đang mở</summary><ul>${a.alerts.slice(0, 20).map(x =>
         `<li>${(x.severity === 'critical' ? uiLevelPill('crit') : x.severity === 'warning' ? uiLevelPill('bad') : uiTag('Thông tin'))} ${esc(x.summary)}<span class="muted-sub">${esc(x.component || '')} · ${uiDateTime(x.at, 'short')}</span></li>`).join('')}</ul></details>` : ''}
     </article>`).join('');
@@ -434,26 +461,26 @@ function infraRender(deep) {
   const sheetOpen = !!mount.querySelector('.hm-split.hm-open'), keep = uiSheetKeep(mount);
   const sub = infraState.sub, rows = infraState.data[sub] || [];
   const error = infraState.errorSub === sub ? infraState.error : null, have = !!infraState.data[sub];
-  const noun = { datastores: 'datastore', snapshots: 'snapshot VM', alarms: 'alarm vCenter', hosts: 'sức khoẻ host', storage: 'mảng lưu trữ' }[sub];
+  const noun = { datastores: 'datastore', snapshots: 'snapshot VM', alarms: 'alarm vCenter', hosts: 'sức khoẻ host', storage: 'mảng lưu trữ', guest: 'ổ đĩa trong HĐH' }[sub];
   const body = (error ? uiError(have ? `${error} Đang hiện số liệu lúc ${uiDateTime(infraState.at[sub], 'short')}.` : error, 'data-infra-retry',
     uiIsAdmin() ? '<button class="btn btn-ghost btn-sm" type="button" data-nav-link="set-sources">Xem trạng thái nguồn</button>' : '', `Không tải được ${noun}`) : '')
-    + (error && !have ? '' : { datastores: infraDatastores, snapshots: infraSnapshots, alarms: infraAlarms, hosts: infraHosts, storage: infraStorage }[sub](rows));
+    + (error && !have ? '' : { datastores: infraDatastores, snapshots: infraSnapshots, alarms: infraAlarms, hosts: infraHosts, storage: infraStorage, guest: infraGuest }[sub](rows));
   const phone = uiPhone();
   const reload = '<button class="btn btn-ghost btn-sm" type="button" data-infra-reload><i data-lucide="refresh-cw"></i>Tải lại</button>';
   const unscoped = sub !== 'storage' && appState && (appState.filters.cluster !== 'all' || appState.filters.host !== 'all') ? ' Trang này không lọc theo cluster / host ở thanh trên.' : '';
   const vmwareTick = sub === 'storage' ? `<label class="infra-check"><input type="checkbox" data-infra-vmware${infraState.vmwareOnly ? ' checked' : ''}> Có datastore VMware</label>` : '';
   const issuesTick = `<label class="infra-check"><input type="checkbox" data-infra-issues${infraState.onlyIssues ? ' checked' : ''}> Chỉ mục cần xử lý</label>`;
   mount.innerHTML = uiListPage({ verdict: have ? infraVerdict(sub) : '',
-    title: esc({ datastores: 'Dung lượng datastore & dự báo đầy', snapshots: 'Snapshot VM tồn lâu', alarms: 'Alarm vCenter đang kích hoạt', hosts: 'Sức khoẻ phần cứng host', storage: 'Mảng lưu trữ (Pure FlashArray · NetApp ONTAP)' }[sub])
-      + uiInfo(`${INFRA_RULE[sub]} Chỉ đọc, cập nhật ở mỗi lần đồng bộ ${sub === 'storage' ? 'storage' : 'vCenter'}.`, 'Ngưỡng đánh giá'),
+    title: esc({ datastores: 'Dung lượng datastore & dự báo đầy', snapshots: 'Snapshot VM tồn lâu', alarms: 'Alarm vCenter đang kích hoạt', hosts: 'Sức khoẻ phần cứng host', storage: 'Mảng lưu trữ (Pure FlashArray · NetApp ONTAP)', guest: 'Ổ đĩa trong HĐH sắp đầy' }[sub])
+      + uiInfo(`${INFRA_RULE[sub]} Chỉ đọc, cập nhật ở mỗi lần đồng bộ ${sub === 'storage' ? 'storage' : sub === 'guest' ? 'Zabbix' : 'vCenter'}.`, 'Ngưỡng đánh giá'),
     sub: unscoped.trim(),
     actions: `${sub === 'storage' && uiIsAdmin() ? `<span class="src-result" id="infraSyncMsg" role="status"></span><button class="btn btn-secondary btn-sm" type="button" data-infra-storage-sync${infraState.syncing ? ' disabled' : ''}><i data-lucide="database"></i>Đồng bộ storage</button>` : ''}
       ${phone ? '' : reload}`,
-    bar: uiListBar({ qAttr: 'data-infra-q', q: infraState.q, placeholder: { snapshots: 'VM, IP, cluster, host', alarms: 'Alarm, đối tượng, cluster', hosts: 'Host, cluster, lý do', storage: 'Volume, mảng, datastore' }[sub] || 'Tên, cluster, vCenter', issuesAttr: phone ? '' : 'data-infra-issues', issues: infraState.onlyIssues,
-      extra: uiPhoneFold((phone ? issuesTick : '') + vmwareTick + uiXlsxButton('data-infra-xlsx')
-        + (sub === 'storage' ? '' : '<button class="btn btn-ghost btn-sm" type="button" data-infra-copy title="Chép tên, IP và vCenter các dòng đang lọc"><i data-lucide="copy"></i>Chép danh sách</button>') + (phone ? reload : ''),
-        { label: 'Lọc và xuất', active: (infraState.onlyIssues ? 1 : 0) + (sub === 'storage' && infraState.vmwareOnly ? 1 : 0) }) })
-      + (infraState.q.trim() || infraState.onlyIssues ? `<p class="cap-scope-note">Đang lọc: ${esc([infraState.q.trim() && `“${infraState.q.trim()}”`, infraState.onlyIssues && 'chỉ mục cần xử lý'].filter(Boolean).join(', '))} <button class="btn btn-ghost btn-sm" type="button" data-infra-clear>Bỏ lọc</button></p>` : ''),
+    bar: uiListBar({ qAttr: 'data-infra-q', q: infraState.q, placeholder: { snapshots: 'VM, IP, cluster, host', alarms: 'Alarm, đối tượng, cluster', hosts: 'Host, cluster, lý do', storage: 'Volume, mảng, datastore', guest: 'VM, IP, ổ, cluster' }[sub] || 'Tên, cluster, vCenter', issuesAttr: phone ? '' : 'data-infra-issues', issues: infraState.onlyIssues,
+      extra: uiPhoneFold((phone ? issuesTick : '') + vmwareTick + (sub === 'guest' ? '' : uiXlsxButton('data-infra-xlsx'))
+        + (sub === 'storage' ? '' : '<button class="btn btn-ghost btn-sm" type="button" data-infra-copy title="Chép tên, IP, vCenter và % đã dùng của các dòng đang lọc"><i data-lucide="copy"></i>Chép danh sách</button>') + (phone ? reload : ''),
+        { active: (infraState.onlyIssues ? 1 : 0) + (sub === 'storage' && infraState.vmwareOnly ? 1 : 0) }) })
+      + uiFilterLine([infraState.q.trim() && `“${infraState.q.trim()}”`, infraState.onlyIssues && 'chỉ mục cần xử lý'], 'data-infra-clear'),
     split: `<div id="infraBody">${sub === 'storage' ? '' : scopeImportNote()}${body}</div>` });
   const tableId = sub === 'storage' ? 'infraVolTable' : '';
   if (tableId) { bindSortableHeaders(tableId, `infra-${sub}`, () => infraRender()); highlightSortHeaders(tableId, `infra-${sub}`); }
@@ -461,11 +488,11 @@ function infraRender(deep) {
   const xb = mount.querySelector('[data-infra-xlsx]'), loaded = infraState.data[sub];
   if (xb) xb.disabled = !loaded || !!error || !INFRA_LISTS[sub](loaded).length;
   const cb = mount.querySelector('[data-infra-copy]');
-  if (cb) cb.disabled = xb.disabled;
+  if (cb) cb.disabled = !loaded || !!error || !INFRA_LISTS[sub](loaded).length;
   if (tableId) uiPhoneRows($(`#${tableId}`), 10);
   capNoBreak(mount);
   if (typeof homeVerdictInbox === 'function') homeVerdictInbox(mount, INFRA_SOURCE[sub]);
-  infraGuestLink(mount);
+  if (sub === 'snapshots') infraPickBar(mount);
   if (sub === 'storage' && have) infraStorageSparks(mount);
   if (sub === 'datastores' && have) infraDrawTm(infraState.tmList);
   refreshIcons();
@@ -478,16 +505,13 @@ function infraRender(deep) {
   }
 }
 
-/* Guest OS volumes have no tab here: the badge of this menu counts them, so every tab links to their Inbox jobs. */
-function infraGuestLink(mount) {
-  if (typeof homeInboxOpen !== 'function') return;
-  homeInboxOpen().then((d) => {
-    const v = mount.querySelector('.verdict');
-    const n = (d.items || []).filter(i => !i.ack && i.source === 'guestdisk').reduce((a, i) => a + (i.objects || 1), 0);
-    if (!v || !n || v.querySelector('[data-infra-guest]')) return;
-    (v.querySelector('.verdict-aside') || v).insertAdjacentHTML('beforeend', `<p class="verdict-inbox" data-infra-guest><a class="btn btn-ghost btn-sm" href="#/home?source=guestdisk" title="Tính trong số việc ở menu, không có tab riêng">${fmtInt(n)} ổ đĩa trong HĐH sắp đầy${scopeActive() ? ' (toàn tổ chức)' : ''}<i data-lucide="arrow-right"></i></a></p>`);
-    refreshIcons();
-  }).catch(() => { /* optional line */ });
+/* Snapshot rows without an owner can be picked and put into one system together (owner admins). */
+function infraPickBar(mount) {
+  const rows = infraState.data.snapshots || [];
+  const picked = rows.filter(r => r.ciId && !r.system && infraState.picked.has(r.ciId));
+  mount.querySelector('[data-infra-pickbar]')?.remove();
+  if (!picked.length) return;
+  mount.querySelector('.hm-split')?.insertAdjacentHTML('beforebegin', `<p class="cap-scope-note" data-infra-pickbar>${fmtInt(picked.length)} VM đã chọn <button class="btn btn-primary btn-sm" type="button" data-infra-assign>Gán hệ thống</button></p>`);
 }
 
 function infraBind() {
@@ -503,6 +527,8 @@ function infraBind() {
     const box = $('[data-infra-q]'); if (box) { box.focus(); box.setSelectionRange(pos, pos); }
   });
   mount.addEventListener('change', (e) => {
+    const pick = e.target.closest('[data-infra-pick]');
+    if (pick) { infraState.picked[pick.checked ? 'add' : 'delete'](Number(pick.dataset.infraPick)); infraPickBar(mount); return; }
     if (e.target.matches('[data-infra-issues]')) { infraState.onlyIssues = e.target.checked; infraSyncUrl(); infraRender(); }
     if (e.target.matches('[data-infra-vmware]')) { infraState.vmwareOnly = e.target.checked; infraRender(); }
   });
@@ -510,7 +536,9 @@ function infraBind() {
     const xl = e.target.closest('[data-infra-xlsx]');
     if (xl) { await infraExport(xl); return; }
     if (e.target.closest('[data-infra-copy]')) {
-      await capCopyList(INFRA_LISTS[infraState.sub](infraState.data[infraState.sub]).map(r => [r.name || r.vm || r.entity || r.host, r.entityType && r.entityType !== 'vm' ? '' : r.ip, r.vcenterKey && uiVcName(r.vcenterKey)]), infraState.sub === 'snapshots' ? 'tên, IP, vCenter' : 'tên, vCenter');
+      const ofSub = infraState.sub, pct = ofSub === 'datastores' || ofSub === 'guest';
+      await capCopyList(INFRA_LISTS[ofSub](infraState.data[ofSub]).map(r => [r.name || r.vm || r.entity || r.host, r.entityType && r.entityType !== 'vm' ? '' : r.ip, r.vcenterKey && uiVcName(r.vcenterKey), r.fs, pct ? infraPct(r.usedPct) : '']),
+        { datastores: 'tên, vCenter, % đã dùng', snapshots: 'tên, IP, vCenter', guest: 'tên, IP, vCenter, ổ, % đã dùng' }[ofSub] || 'tên, vCenter');
       return;
     }
     if (e.target.closest('[data-infra-clear]')) { infraState.q = ''; infraState.onlyIssues = infraState.vmwareOnly = false; infraSyncUrl(); infraRender(); return; }
@@ -519,8 +547,13 @@ function infraBind() {
     const card = e.target.closest('[data-infra-dscard]');
     if (card) { infraOpenCard(card.dataset.name, card.dataset.vc); return; }
     if (e.target.closest('[data-infra-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
+    if (e.target.closest('[data-infra-assign]')) {
+      const rows = (infraState.data.snapshots || []).filter(r => !r.system && infraState.picked.has(r.ciId));
+      await osAssignDialog(rows.map(r => r.ciId), `${fmtInt(rows.length)} VM`, async () => { infraState.picked.clear(); await infraLoad(true); infraRender(); }, { names: rows.map(r => `${r.vm}${r.ip ? ` (${r.ip})` : ''}`) });
+      return;
+    }
     const row = e.target.closest('[data-infra]');
-    if (row && !e.target.closest('a, button')) infraSelect(infraState.sub, row.dataset.infra, true);
+    if (row && !e.target.closest('a, button, input')) infraSelect(infraState.sub, row.dataset.infra, true);
   });
   mount.addEventListener('keydown', (e) => {
     if (!e.target.closest('#infraList')) return;
@@ -607,13 +640,16 @@ async function infraSelect(sub, key, open, focus) {
   const id = { snapshots: 'vm', hosts: 'host' }[sub] || 'key';
   const r = rows.find(x => x.vcenterKey === vc && x[id] === k);
   if (uiSheetMode() && open) uiSheet(box.closest('.hm-split'), true);
-  if (!r) { box.innerHTML = `${uiSheetBar('data-infra-back')}${uiNote({ alarms: 'Alarm này không còn kích hoạt trên vCenter (đã hết sau lần đồng bộ gần nhất).', snapshots: 'VM này không còn snapshot trong dữ liệu đồng bộ gần nhất.', hosts: 'Host này không còn trong dữ liệu đồng bộ gần nhất.' }[sub] || 'Datastore này không còn trong dữ liệu đồng bộ gần nhất.')}`; refreshIcons(); return; }
+  if (!r) { box.innerHTML = `${uiSheetBar('data-infra-back')}${uiNote({ alarms: 'Alarm này không còn kích hoạt trên vCenter (đã hết sau lần đồng bộ gần nhất).', snapshots: 'VM này không còn snapshot trong dữ liệu đồng bộ gần nhất.', hosts: 'Host này không còn trong dữ liệu đồng bộ gần nhất.', guest: 'Ổ này không còn ở mức cần theo dõi.' }[sub] || 'Datastore này không còn trong dữ liệu đồng bộ gần nhất.')}`; refreshIcons(); return; }
   box.innerHTML = uiLoading();
-  const out = sub === 'datastores' ? await infraDsPane(r) : { html: sub === 'alarms' ? await infraAlarmPane(r) : sub === 'snapshots' ? infraSnapPane(r) : infraHostPane(r) };
+  const out = sub === 'datastores' ? await infraDsPane(r) : { html: sub === 'alarms' ? await infraAlarmPane(r) : sub === 'snapshots' ? infraSnapPane(r) : sub === 'guest' ? infraGuestPane(r) : infraHostPane(r) };
   if (infraState.sel[sub] !== key) return;      // another row was picked meanwhile
   box.innerHTML = out.html;
   refreshIcons();
   if (sub === 'datastores') infraDrawDs(out.h);
+  const at = { datastores: ['infra-ds', `ds=${r.vcenterKey}|${r.key}`], snapshots: ['infra-snap', `vm=${r.vm}`], alarms: ['infra-alarm', `alarm=${r.vcenterKey}|${r.key}`],
+    hosts: ['infra-health', `host=${r.host}`], guest: ['infra-guest', `vm=${r.vm}`] }[sub];
+  capWork(box, capItemAt(...at, r.vcenterKey));
 }
 
 /* ---------- Cài đặt: filter box + "Bật / Tắt cả nhóm" for long lists of switches ---------- */
@@ -684,7 +720,7 @@ async function renderMonthlySettings() {
       <div class="feature-list">${[['mrOn', 'Gửi báo cáo tháng', '', c.enabled], ['mrDry', 'Báo cáo tháng: chạy thử', 'Chỉ lập danh sách, không gửi.', c.dryRun],
         ['mrWkOn', 'Bản tin vận hành tuần', '', c.weeklyEnabled], ['mrWkDry', 'Bản tin tuần: chạy thử', 'Chỉ lập danh sách, không gửi.', c.weeklyDryRun]].map(([id, name, desc, on]) => `<div class="feature-row">
         <div><div class="feature-name" id="${id}Lbl">${name}</div>${desc ? `<div class="feature-desc">${desc}</div>` : ''}</div>
-        <label class="switch"><input type="checkbox" role="switch" id="${id}" aria-labelledby="${id}Lbl"${on ? ' checked' : ''}><span class="slider"></span></label></div>`).join('')}</div>
+        <label class="set-check"><input type="checkbox" id="${id}" aria-labelledby="${id}Lbl"${on ? ' checked' : ''}></label></div>`).join('')}</div>
       <label class="field"><span>Người nhận</span><input id="mrTo" type="text" inputmode="email" value="${esc(c.recipients)}" placeholder="lanh-dao@congty.vn, ha-tang@congty.vn"><small class="muted-sub field-help">Nhiều địa chỉ cách nhau dấu phẩy.</small></label>
       <label class="field"><span>Ngày nghỉ lễ</span><textarea id="mrHol" rows="3" placeholder="01/01/2027&#10;08/02/2027">${esc(c.holidays.map(d => d.split('-').reverse().join('/')).join('\n'))}</textarea>
         <small class="muted-sub">Mỗi dòng một ngày, dd/mm/yyyy. Nhập lại mỗi năm; báo cáo gửi vào ngày làm việc đầu tiên không trùng ngày lễ.</small></label>
@@ -698,6 +734,7 @@ async function renderMonthlySettings() {
       <div class="table-scroll table-scroll-flat"><table class="data-table"><thead><tr><th>Tuần</th><th>Người nhận</th><th>Trạng thái</th><th>Gửi lúc</th><th>Lỗi</th></tr></thead>
         <tbody>${wkRows || uiEmptyRow(5, 'Chưa có bản tin tuần nào.')}</tbody></table></div>`;
     if (note) uiSetStatus($('#mrMsg'), note[0], note[1]);
+    setIdleSave($('#mrSave'));
     $('#mrSave').onclick = async () => {
       const bad = $('#mrHol').value.split('\n').map(x => x.trim()).find(x => x && !/^(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2})$/.test(x));
       $('#mrHol').setCustomValidity(bad ? `Không đọc được ngày “${bad}”: nhập dd/mm/yyyy, mỗi dòng một ngày.` : '');
@@ -750,7 +787,7 @@ async function renderXcheckRules() {
   const draw = () => {
     const open = new Set([...mount.querySelectorAll('details[data-set-group][open]')].map(d => d.dataset.name));
     const row = (r) => `<li class="xc-rule" data-rule="${esc(r.rule)}" data-set-item>
-      <span class="xc-rule-on"><label class="switch"><input type="checkbox" role="switch" data-on data-set-on aria-label="Bật quy tắc ${esc(r.rule)}" ${r.on ? 'checked' : ''}><span class="slider"></span></label><span class="mono">${esc(r.rule)}</span></span>
+      <span class="xc-rule-on"><label class="set-check"><input type="checkbox" data-on data-set-on aria-label="Bật quy tắc ${esc(r.rule)}" ${r.on ? 'checked' : ''}></label><span class="mono">${esc(r.rule)}</span></span>
       <span class="xc-rule-name">${esc(r.label)}${r.spend ? ' ' + uiTag('Opex') : ''}<span class="muted-sub">${esc(r.when)}</span></span>
       <span>${uiTag(INFRA_LEVEL[r.level] || 'Thông tin')}</span>
       <span class="xc-rule-params">${Object.entries(r.params).map(([k, v], _, all) => `<span class="field xc-param"><label${all.length > 1 ? '' : ' class="sr-only"'} for="xc-${esc(r.rule)}-${k}">${all.length > 1 ? esc(XC_PARAM_SHORT[k] || k) : `${esc(XC_PARAM[k] || k)} ${esc(r.rule)}`}</label>
@@ -762,6 +799,7 @@ async function renderXcheckRules() {
         ${setGroupButtons(g)}<ul class="xc-rules">${list.map(row).join('')}</ul></details>`;
     }).join('')}${setSaveBar('xcSave', 'Lưu quy tắc', 'xcMsg')}`;
     setListWire(mount);
+    setIdleSave($('#xcSave'));
     $('#xcSave').onclick = async () => {
       if (!setListValid(mount)) return;
       const rules = {};
@@ -784,6 +822,26 @@ async function renderXcheckRules() {
   draw();
 }
 
+/* ---------- Cài đặt → Cảnh báo → Kênh nhận: the block of spend_admin.js; its API belongs to module Chi phí (admin) ---------- */
+const alertCanManageChannels = () => featureOn('spend') && !!currentUser && currentUser.spendRole === 'admin';
+function renderAlertChannels(count) {
+  const list = $('#spChanList'), smtp = $('#spSmtpMount');
+  if (!list) return;
+  // With no channel yet the block sits under the rules (the verdict's button jumps to it): the rules stay on the first screen.
+  const panel = $('#alertChannelsPanel'), rules = $('#alertRulesPanel');
+  if (count) rules.before(panel); else rules.after(panel);
+  $('#alChanCount').textContent = count ? `${uiNumber(count)} kênh đang nhận` : 'chưa có kênh nào nhận';
+  if (!alertCanManageChannels()) {
+    smtp.innerHTML = '';
+    list.innerHTML = featureOn('spend')
+      ? `<p class="panel-sub">Khai kênh cần quyền quản trị module Chi phí.</p><button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-users">Cấp quyền ở Người dùng &amp; quyền</button>`
+      : `<p class="panel-sub">Kênh gửi nằm trong module Chi phí đang tắt: bật module rồi quay lại đây.</p><button class="btn btn-secondary btn-sm" type="button" data-nav-link="set-features">Bật ở Tính năng</button>`;
+    return;
+  }
+  const fail = (e) => { list.innerHTML = uiError(e.message, 'data-al-chan-retry'); list.querySelector('[data-al-chan-retry]').onclick = () => renderAlertChannels(count); };
+  uiRequire('spend').then(() => { if (!smtp.closest('#alertChannelsPanel').classList.contains('is-dirty')) spRenderSmtp(); return spRenderChannels(); }, fail);
+}
+
 /* ---------- Cài đặt → Cảnh báo (admin) ---------- */
 const ALERT_GROUPS = [
   ['Capacity & hạ tầng', ['capacity', 'datastore', 'guestdisk', 'snapshot', 'alarm', 'health', 'storage', 'hardware', 'flex', 'contention']],
@@ -796,36 +854,39 @@ async function renderAlertSettings() {
   if (!mount) return;
   if (!uiIsAdmin()) { mount.innerHTML = uiNote('Chỉ quản trị viên xem và sửa quy tắc cảnh báo.'); return; }
   mount.innerHTML = uiLoading();
-  window.spFromAlerts = false;
   let cfg;
   try { cfg = await api.infra.getAlertRules(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const chans = cfg.channels;
   const chanBox = (r) => `<div class="alert-chans">${chans.map(c => `<label class="infra-check"><input type="checkbox" data-al-chan="${esc(r.source)}" value="${esc(c.id)}"${r.channels.includes(c.id) ? ' checked' : ''}> ${esc(c.name)} (${esc(({ discord: 'Discord', teams: 'Teams', slack: 'Slack', telegram: 'Telegram', email: 'email' })[c.kind] || c.kind)})</label>`).join('')}</div>`;
   // the conclusion stands above the panel; no channel = said once here, not on every row
-  $('#alertVerdict').innerHTML = chans.length ? '' : uiVerdict('bad', '', 'Chưa có cảnh báo nào được gửi: chưa có kênh nhận.', ['Bật “Nhận cảnh báo vận hành” cho ít nhất một kênh Discord, Teams, Slack, Telegram hoặc email.'], 'Trạng thái gửi cảnh báo',
-    '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-spend">Khai kênh nhận</button>');
+  const manage = alertCanManageChannels();
+  $('#alertVerdict').innerHTML = chans.length ? '' : uiVerdict('bad', '', 'Chưa có cảnh báo nào được gửi: chưa có kênh nhận.', ['Cần ít nhất một kênh Discord, Teams, Slack, Telegram hoặc email nhận cảnh báo vận hành.'], 'Trạng thái gửi cảnh báo',
+    manage ? '<button class="btn btn-primary btn-sm" type="button" data-al-add-chan>Thêm kênh nhận</button>'
+      : featureOn('spend') ? '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-users">Cấp quyền quản trị Chi phí</button>'
+        : '<button class="btn btn-primary btn-sm" type="button" data-nav-link="set-features">Bật module Chi phí</button>');
+  renderAlertChannels(chans.length);
   const row = (r) => `<tr data-al-row="${esc(r.source)}" data-set-item>
         <td><b>${esc(r.label)}</b></td>
-        <td><label class="switch"><input type="checkbox" role="switch" data-al-on data-set-on aria-label="Gửi cảnh báo ${esc(r.label)}"${r.enabled ? ' checked' : ''}><span class="slider"></span></label></td>
+        <td><label class="set-check"><input type="checkbox" data-al-on data-set-on aria-label="Gửi cảnh báo ${esc(r.label)}"${r.enabled ? ' checked' : ''}></label></td>
         <td><select data-al-level aria-label="Mức tối thiểu ${esc(r.label)}">${cfg.levels.map(l => `<option value="${esc(l.key)}"${l.key === r.minLevel ? ' selected' : ''}>${esc(l.label)}</option>`).join('')}</select></td>
         ${chans.length ? `<td>${chanBox(r)}</td>` : ''}</tr>`;
   const known = ALERT_GROUPS.flatMap(g => g[1]);
-  const phone = window.matchMedia('(max-width:640px)').matches;      // phones start with the groups folded
+  const phone = window.matchMedia('(max-width:640px)').matches;      // phones start with every group folded, wide screens with all but the first
   const groupLevel = (name) => `<select class="select-sm" data-al-group-level aria-label="Đặt mức gửi cho cả nhóm ${esc(name)}"><option value="">Đặt mức cả nhóm…</option>${cfg.levels.map(l => `<option value="${esc(l.key)}">${esc(l.label)}</option>`).join('')}</select>`;
   const groups = ALERT_GROUPS.map(([name, keys]) => [name, cfg.rules.filter(r => keys.includes(r.source))])
     .concat([['Khác', cfg.rules.filter(r => !known.includes(r.source))]]).filter(g => g[1].length);
   mount.innerHTML = `
-    ${setFind('Lọc nguồn cảnh báo')}
+    <div class="al-find">${setFind('Lọc nguồn cảnh báo')}${uiInfo('Chọn nguồn nào gửi cảnh báo, từ mức nào và tới kênh nào. Mục cần xử lý luôn hiện ở Inbox Trang chủ, kể cả khi không gửi.', 'Cảnh báo vận hành')}</div>
     <div class="table-scroll table-full"><table class="data-table alert-rules">
       <caption class="sr-only">Quy tắc gửi cảnh báo vận hành theo nguồn</caption>
       <thead><tr><th>Nguồn</th><th>Gửi cảnh báo</th><th>Gửi từ mức</th>${chans.length ? '<th>Kênh</th>' : ''}</tr></thead>
-      ${groups.map(([name, list]) => `<tbody data-set-group${phone ? ' class="al-closed"' : ''}><tr class="set-group-row"><th colspan="4" scope="rowgroup"><button class="al-fold" type="button" data-al-fold aria-expanded="${!phone}">${esc(name)} <span class="muted-sub" data-set-count>${list.filter(r => r.enabled).length} / ${list.length} đang bật</span></button> ${setGroupButtons(name)} ${groupLevel(name)}</th></tr>
+      ${groups.map(([name, list], i) => `<tbody data-set-group${phone || i ? ' class="al-closed"' : ''}><tr class="set-group-row"><th colspan="4" scope="rowgroup"><button class="al-fold" type="button" data-al-fold aria-expanded="${!phone && !i}">${esc(name)} <span class="muted-sub" data-set-count>${list.filter(r => r.enabled).length} / ${list.length} đang bật</span></button> ${setGroupButtons(name)} ${groupLevel(name)}</th></tr>
         ${list.map(row).join('')}</tbody>`).join('')}</table></div>
-    ${chans.length ? `<p class="muted-sub">Kênh nhận: ${esc(chans.map(c => c.name).join(', '))}. Không chọn kênh nào ở một nguồn = gửi tới mọi kênh. <a href="#/settings/spend" data-nav-link="set-spend">Sửa kênh ở Chi phí &amp; nhắc hạn</a>.</p>` : ''}
+    ${chans.length ? `<p class="muted-sub">Kênh nhận: ${esc(chans.map(c => c.name).join(', '))}. Không chọn kênh nào ở một nguồn = gửi tới mọi kênh.</p>` : ''}
     <p class="muted-sub">Capacity / Backup luôn gửi khi chạm mốc 90\u00a0% (quyết định chung), cộng thêm theo mức chọn ở đây. Mỗi cảnh báo gửi một lần cho đến khi hết, kèm tin “Đã hết”.</p>
     <div class="feature-row">
       <div><div class="feature-name" id="alQuietLbl">Giờ im lặng</div><div class="feature-desc">Trong khung giờ này (giờ Việt Nam) chỉ gửi VƯỢT NGƯỠNG; các tin khác gửi khi hết giờ im lặng.</div></div>
-      <label class="switch"><input type="checkbox" role="switch" id="alQuietOn" aria-labelledby="alQuietLbl"${cfg.quiet.enabled ? ' checked' : ''}><span class="slider"></span></label>
+      <label class="set-check"><input type="checkbox" id="alQuietOn" aria-labelledby="alQuietLbl"${cfg.quiet.enabled ? ' checked' : ''}></label>
     </div>
     <div class="form-grid-aligned alert-quiet">
       <label class="field"><span>Bắt đầu</span><input ${UI_TIME_ATTRS} id="alQuietStart" value="${esc(cfg.quiet.start)}"></label>
@@ -844,8 +905,14 @@ async function renderAlertSettings() {
   const quiet = () => ['#alQuietStart', '#alQuietEnd'].forEach(id => { $(id).disabled = !$('#alQuietOn').checked; });
   $('#alQuietOn').onchange = quiet;
   quiet();
-  const chanBtn = $('#alertVerdict [data-nav-link]');
-  if (chanBtn) chanBtn.onclick = () => { window.spOpenGroup = 'channels'; window.spFromAlerts = true; };      // Cài đặt → Chi phí opens and focuses that block
+  const addChan = $('#alertVerdict [data-al-add-chan]');
+  if (addChan) addChan.onclick = () => {
+    const panel = $('#alertChannelsPanel');
+    panel.open = true;
+    panel.scrollIntoView({ block: 'start' });
+    panel.querySelector('[data-ch-add]')?.focus({ preventScroll: true });
+  };
+  setIdleSave($('#btnAlertSave'));
   $('#btnAlertSave').onclick = async () => {
     if (!setListValid(mount)) return;
     const rules = $$('[data-al-row]').map(tr => ({ source: tr.dataset.alRow, enabled: tr.querySelector('[data-al-on]').checked,
@@ -883,6 +950,7 @@ async function renderAnomalySettings() {
         <thead><tr><th>Ví dụ ở độ nhạy Vừa</th><th>Ngày</th><th class="num">Tăng / ghi (GB)</th><th class="num">Thường lệ (GB)</th><th>Mức</th></tr></thead><tbody>${ex}</tbody></table></div>`
     : uiEmpty(p.ready ? 'Độ nhạy Vừa không có cảnh báo nào trong thời gian này.' : 'Chưa đủ lịch sử: cần ít nhất 14 ngày dung lượng hoặc 10 đêm backup.')}
       <p class="muted-sub">Mỗi ngày tính từ 12:00 trưa đến 12:00 trưa hôm sau. Gửi ra kênh: bật dòng “Bất thường” ở bảng trên.</p>`;
+    setIdleSave($('#anSave'));
     $('#anSave').onclick = async () => {
       const btn = $('#anSave');
       btn.disabled = true;

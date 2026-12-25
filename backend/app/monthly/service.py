@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..shared import blobstore
+from ..shared import blobstore, mailer
 from ..timeutil import to_vn_str
 from .models import MonthlyReportConfig, MonthlyReportNotice, MonthlyReportRun
 
@@ -311,7 +311,7 @@ def deliver_notices(db: Session, col, period: str, recipients: List[str], smtp_n
         return out
     cfg = smtp_settings(db, smtp_name)
     if cfg is None:
-        raise ValueError("Chưa cấu hình máy chủ SMTP (Cài đặt → Chi phí & nhắc hạn).")
+        raise ValueError(mailer.SMTP_MISSING)
     try:
         subject, text, body, attachments = make_message()
     except blobstore.BlobError as exc:        # the PDF cannot be read: send nothing (never an empty attachment), note why, keep
@@ -355,7 +355,6 @@ def tick(db: Session, today: Optional[dt.date] = None, now: Optional[dt.datetime
          send=None) -> Optional[Dict[str, Any]]:
     """Leader step (and "Chạy ngay"). None when off / not due / nothing left to do."""
     from ..leader import db_source_lock
-    from ..shared import mailer
     from ..spend.fiscal import today_vn
     from ..spend.notify import parse_recipients
     today, now, send = today or today_vn(), now or dt.datetime.utcnow(), send or mailer.send

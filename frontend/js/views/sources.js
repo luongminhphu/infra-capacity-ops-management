@@ -4,7 +4,7 @@
    says whether one is saved.
    ========================================================= */
 
-const srcState = { items: [], domainTypes: [], editing: null, kind: 'vcenter', keyTyped: false };
+const srcState = { items: [], domainTypes: [], editing: null, kind: 'vcenter', keyTyped: false, picked: new Set() };
 const SRC_DEFAULTS = {
   vcenter: { port: 443, user: 'infra.mon@vsphere.local', title: 'vCenter', label: 'vCenter', hostHint: 'vcenter01.corp.local', nameHint: 'vCenter HCM DC1', keyHint: 'vc-hcm-01' },
   proxmox: { port: 8006, user: '', title: 'cụm Proxmox VE', label: 'Proxmox VE', userLabel: 'Token ID (user@realm!token)',
@@ -64,10 +64,11 @@ function srcRow(it) {
        <button class="btn btn-secondary btn-sm" type="button" data-src-edit="${it.id}">Sửa</button>
        <button class="btn btn-secondary btn-sm btn-danger" type="button" data-src-del="${it.id}">Xoá</button>`
     : '';
+  const pick = it.origin === 'ui' ? `<label class="set-check src-pick"><input type="checkbox" data-src-pick="${it.id}" data-nodirty aria-label="Chọn ${esc(it.name)}"${srcState.picked.has(it.id) ? ' checked' : ''}></label>` : '';
   return `<tr class="${it.origin === 'env' && it.replacedByUi ? 'muted-row' : ''}">
-    <td><b>${esc(it.name)}</b><span class="muted-sub">${kind} · ${esc(it.key)}</span></td>
+    <td><span class="src-name">${pick}<span><b>${esc(it.name)}</b><span class="muted-sub">${kind} · ${esc(it.key)}</span></span></span></td>
     <td data-label="Địa chỉ">${esc(it.host)}:${esc(String(it.port))}${it.verifySsl ? '<span class="muted-sub">Kiểm tra TLS</span>' : ''}</td>
-    <td data-label="Xác thực"><span>${srcAuthLabel(it)}${srcExpiryHtml(it)}</span></td><td data-label="Cấu hình từ"><span>${origin}</span></td><td class="wrap" data-label="Trạng thái"><span>${test}</span></td><td data-label="Bật">${toggle}</td><td class="src-actions stack-actions">${actions}</td></tr>`;
+    <td data-label="Xác thực"><span>${srcAuthLabel(it)}${srcExpiryHtml(it)}</span></td><td data-label="Cấu hình từ"><span>${origin}</span></td><td class="wrap" data-label="Trạng thái" data-fold-keep><span>${test}</span></td><td data-label="Bật" data-fold-keep>${toggle}</td><td class="src-actions stack-actions">${actions}</td></tr>`;
 }
 
 async function loadSources() {
@@ -79,6 +80,7 @@ async function loadSources() {
     srcState.domainTypes = r.domainTypes;
     srcKeyBox(r);
     $('#btnSrcImportEnv').classList.toggle('hidden', !r.items.some(i => i.origin === 'env' && !i.replacedByUi && i.kind !== 'flex'));
+    srcState.picked = new Set(r.items.filter(i => i.origin === 'ui' && srcState.picked.has(i.id)).map(i => i.id));
     $('#srcTable tbody').innerHTML = r.items.length ? r.items.map(srcRow).join('')
       : uiEmptyRow(7, 'Chưa có nguồn dữ liệu — bấm “Thêm nguồn” rồi chọn loại.');
     refreshIcons();
@@ -88,7 +90,48 @@ async function loadSources() {
     return;
   }
   srcFind();
+  srcBulkSync();
   loadOrphans();
+}
+
+/* Several sources at once: sync, turn on, turn off (the UI-made ones; environment sources are read-only). */
+function srcBulkSync() {
+  const table = $('#srcTable');
+  if (!$('#srcBulk')) (table.closest('.table-scroll') || table).insertAdjacentHTML('beforebegin', `<div class="src-bulk" id="srcBulk">
+      <label class="infra-check"><input type="checkbox" id="srcPickAll" data-nodirty> Chọn tất cả</label>
+      <span class="muted-sub" id="srcPickCount" role="status"></span>
+      <button class="btn btn-secondary btn-sm" type="button" data-src-bulk="sync"><i data-lucide="refresh-cw"></i>Đồng bộ</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-src-bulk="on">Bật</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-src-bulk="off">Tắt</button></div>`);
+  const shown = srcState.items.filter(i => i.origin === 'ui'), n = srcState.picked.size;
+  $('#srcBulk').classList.toggle('hidden', !shown.length);
+  $('#srcPickCount').textContent = n ? `Đã chọn ${fmtInt(n)} nguồn` : '';
+  $('#srcPickAll').checked = !!n && n === shown.length;
+  $('#srcPickAll').indeterminate = !!n && n < shown.length;
+  $$('[data-src-bulk]').forEach(b => { b.disabled = !n; });
+  refreshIcons();
+}
+
+async function srcBulk(action) {
+  const items = srcState.items.filter(i => srcState.picked.has(i.id) && (action === 'sync' ? i.enabled : i.enabled !== (action === 'on')));
+  if (!items.length) { srcSetStatus(action === 'sync' ? 'Nguồn đã chọn đang tắt: bật rồi đồng bộ.' : 'Các nguồn đã chọn đã ở trạng thái đó.'); return; }
+  const set = (list, enabled) => uiRunMany(list, (it) => api.sources.updateSource(it.id, { body: { ...it, enabled } }),
+    { verb: enabled ? 'Đã bật' : 'Đã tắt', noun: 'nguồn', name: (it) => it.name });
+  $$('[data-src-bulk]').forEach(b => { b.disabled = true; });
+  const run = action === 'sync'
+    ? await uiRunMany(items, async (it) => { const r = await api.sources.syncSource(it.id); if (!r.ok) throw new Error(r.status?.error || r.error || 'đồng bộ thất bại'); },
+      { verb: 'Đã đồng bộ', noun: 'nguồn', name: (it) => it.name, progress: (i, n) => srcSetStatus(`Đang đọc nguồn ${fmtInt(i)} / ${fmtInt(n)}…`) })
+    : await set(items, action === 'on');
+  srcState.picked = new Set(run.failed.map(i => i.id));      // what failed stays picked
+  srcSetStatus(run.text, run.failed.length > 0);
+  await afterSourcesChanged();
+  if (action !== 'sync' && run.done.length) {
+    uiToast(run.text, { undo: async () => {
+      const back = await set(run.done.map(i => ({ ...i, enabled: action === 'on' })), action !== 'on');
+      await afterSourcesChanged();
+      if (back.failed.length) throw new Error(back.text);
+    } });
+  }
 }
 
 /* The search box is made here (the panel is static HTML); the rows are drawn again on every load. */
@@ -197,11 +240,13 @@ function srcFormPayload() {
   return p;
 }
 
-function srcSetResult(msg, ok) {
+function srcSetResult(msg, ok, detail) {
   const el = $('#srcResult');
-  el.textContent = msg || '';
+  el.innerHTML = `${esc(msg || '')}${srcDetail(detail)}`;
   el.className = 'src-result' + (msg ? (ok ? ' ok' : ' err') : '');
 }
+/* The library's own words (socket / OpenSSL), folded under the Vietnamese cause. */
+const srcDetail = (detail) => (detail ? `<details class="src-raw"><summary>Chi tiết</summary><code>${esc(detail)}</code></details>` : '');
 
 /* A new password / key with an unchanged expiry date is probably a renewal that forgot the date. */
 function srcExpiresNote() {
@@ -336,6 +381,8 @@ function bindSourcesPanel() {
     if (orphan) { const [family, ...k] = orphan.dataset.orphan.split('|'); purgeOrphanDialog(family, k.join('|')); return; }
     const sync = e.target.closest('[data-src-sync]');
     if (sync) { srcSyncOne(sync); return; }
+    const bulk = e.target.closest('[data-src-bulk]');
+    if (bulk) { srcBulk(bulk.dataset.srcBulk); return; }
     const add = e.target.closest('[data-src-add]');
     if (add) { add.closest('details')?.removeAttribute('open'); openSourceDialog(add.dataset.srcAdd); return; }
     const edit = e.target.closest('[data-src-edit]');
@@ -348,11 +395,22 @@ function bindSourcesPanel() {
     if (del) {
       const it = srcState.items.find(i => i.id === Number(del.dataset.srcDel));
       if (!it || !await uiConfirm(`Xoá kết nối "${it.name}"? Dữ liệu lịch sử vẫn giữ, nhưng mật khẩu / API key mất: muốn đồng bộ lại phải khai từ đầu. Chỉ dừng tạm thì tắt công tắc Bật.`, { okLabel: 'Xoá kết nối' })) return;
-      try { await api.sources.deleteSource(it.id); srcSetStatus(`Đã xoá ${it.name}.`); afterSourcesChanged(); }
-      catch (err) { srcSetStatus(err.message, true); }
+      const remove = async () => {
+        try { await api.sources.deleteSource(it.id); srcSetStatus(`Đã xoá ${it.name}.`); afterSourcesChanged(); }
+        catch (err) { uiFail(`Chưa xoá được ${it.name}`, err, remove); }
+      };
+      await remove();
     }
   });
   panel.addEventListener('change', async e => {
+    const pick = e.target.closest('[data-src-pick], #srcPickAll');
+    if (pick) {
+      if (pick.id === 'srcPickAll') srcState.picked = new Set(pick.checked ? srcState.items.filter(i => i.origin === 'ui').map(i => i.id) : []);
+      else srcState.picked[pick.checked ? 'add' : 'delete'](Number(pick.dataset.srcPick));
+      if (pick.id === 'srcPickAll') $$('[data-src-pick]').forEach(c => { c.checked = pick.checked; });
+      srcBulkSync();
+      return;
+    }
     const t = e.target.closest('[data-src-toggle]');
     if (!t) return;
     const it = srcState.items.find(i => i.id === Number(t.dataset.srcToggle));
@@ -366,19 +424,19 @@ function bindSourcesPanel() {
       const on = t.checked;
       await save(on);
       uiToast(`Đã ${on ? 'bật' : 'tắt'} đồng bộ ${it.name}`, { undo: () => save(!on) });
-    } catch (err) { t.checked = !t.checked; srcSetStatus(err.message, true); }
+    } catch (err) { t.checked = !t.checked; uiFail(`Chưa đổi được đồng bộ của ${it.name}`, err); }
     finally {
       t.disabled = false;
       if (document.activeElement === document.body) $(`[data-src-toggle="${it.id}"]`)?.focus({ preventScroll: true });      // the row was drawn again
     }
   });
   $('#btnSrcImportEnv').addEventListener('click', async () => {
-    if (!await uiConfirm('Sao chép mọi vCenter / NetBackup đang khai báo bằng biến môi trường (kèm mật khẩu, API key) vào giao diện? Sau đó có thể xoá các biến VCENTER_i_* / NETBACKUP_i_* khỏi ConfigMap / Secret.', { okLabel: 'Sao chép nguồn', danger: false })) return;
+    if (!await uiConfirm('Sao chép mọi vCenter / NetBackup đang khai báo ở cấu hình triển khai (kèm mật khẩu, API key) vào giao diện? Sau đó người triển khai có thể xoá các biến đó (VCENTER_i_* / NETBACKUP_i_*).', { okLabel: 'Sao chép nguồn', danger: false })) return;
     try {
       const r = await api.sources.importEnv();
       srcSetStatus(r.added.length ? `Đã chuyển ${r.added.length} nguồn: ${r.added.join(', ')}.` : 'Không có nguồn mới để chuyển.');
       afterSourcesChanged();
-    } catch (err) { srcSetStatus(err.message, true); }
+    } catch (err) { uiFail('Chưa chép được nguồn', err); }
   });
 
   const dlg = $('#srcDialog');
@@ -396,7 +454,7 @@ function bindSourcesPanel() {
     $('#srcResult').className = 'src-result';
     try {
       const r = await api.sources.testSource({ body: srcFormPayload() });
-      if (uiFieldError($('#srcForm'), r)) srcSetResult(''); else srcSetResult(r.message, r.ok);
+      if (uiFieldError($('#srcForm'), r)) srcSetResult(''); else srcSetResult(r.message, r.ok, r.detail);
       if (srcState.editing) loadSources();
     } catch (err) { srcSetResult(uiFieldError($('#srcForm'), err) ? '' : err.message, false); }
     finally { btn.disabled = false; }
@@ -450,7 +508,7 @@ function srcConnHtml(it) {
   if (s) {
     parts.push(uiPill(s.level, s.stateText));
     parts.push(`<span class="muted-sub">${s.lastSyncAt ? `Đồng bộ ${esc(uiDateTime(s.lastSyncAt, 'short'))}` : 'Chưa đồng bộ lần nào — bấm Đồng bộ'}</span>`);
-    if (s.error) parts.push(`<span class="src-status-error">${esc(s.error)}</span>`);
+    if (s.error) parts.push(`<span class="src-status-error">${esc(s.error)}</span>${s.errorDetail && s.errorDetail !== s.error ? srcDetail(s.errorDetail) : ''}`);
   } else {
     parts.push(uiTag(it.enabled === false || it.replacedByUi ? 'Không đồng bộ' : 'Chưa nạp'));
   }
@@ -467,8 +525,8 @@ async function srcSyncOne(btn) {
   srcSetStatus(`Đang đọc ${it.name}…`);
   try {
     const r = await api.sources.syncSource(it.id);
-    srcSetStatus(r.ok ? `${it.name}: đồng bộ thành công.` : `${it.name}: ${r.error || 'đồng bộ thất bại'}.`, !r.ok);
+    srcSetStatus(r.ok ? `${it.name}: đồng bộ thành công.` : `${it.name}: ${(r.status?.error || r.error || 'đồng bộ thất bại').replace(/\.$/, '')}.`, !r.ok);
     await loadSources();
     if (typeof refreshSourceStatus === 'function') refreshSourceStatus();
-  } catch (err) { srcSetStatus(err.message, true); btn.disabled = false; }
+  } catch (err) { btn.disabled = false; uiFail(`Chưa đồng bộ được ${it.name}`, err, () => srcSyncOne(btn)); }
 }

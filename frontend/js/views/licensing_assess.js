@@ -109,11 +109,11 @@ function renderLicAssess() {
       esc(licVerdictText(a, ov)), (st.viewingSnapshot ? '' : licVsphereUrgent(st.vsphere)) + licVerdictAction(a, st), 'Kết luận license')}
     ${scopeBanner}
     ${licProductTable(a, st)}
-    ${ruleWarn.length ? `<p class="note-line">${uiLevelPill('warn')} Quy tắc chưa xác minh: ${ruleWarn.map(r => `${esc(r.name)} v${esc(r.version)}`).join('; ')}. Kết quả để tham khảo cho tới khi quy tắc được đối chiếu tài liệu nguồn (mục Quản trị quy tắc ở cuối trang).</p>` : ''}
+    ${ruleWarn.length ? `<p class="note-line">${uiLevelPill('warn')} Quy tắc chưa xác minh: ${ruleWarn.map(r => `${esc(r.name)} v${esc(r.version)}`).join('; ')}. Kết quả để tham khảo cho tới khi quy tắc được đối chiếu tài liệu nguồn (mục Tham chiếu ở cuối trang).</p>` : ''}
 
     ${licFold('cluster', `Nhu cầu license theo cluster (${szNum(a.clusters.length)} cluster)`, `
       <p class="panel-sub">Windows Server được tính theo cluster vì HA/DRS/vMotion cho phép mọi VM chạy trên mọi host; không đếm theo host hiện tại và không chỉ đếm số VM Windows. Cách đếm máy ảo cho Standard (OSE): <b>${ws.peakMode === 'current_placement' ? 'theo host hiện tại (tham chiếu)' : 'toàn cluster'}</b>.</p>
-      <div class="table-scroll"><table class="data-table table-stack lic-table">
+      <div class="table-scroll"><table class="data-table table-stack lic-table" data-ui-sort data-fold="3">
         <thead><tr><th>Cluster</th><th class="num" data-tip="Số host, socket, core vật lý và core tính license Windows Server (số lớn nhất giữa core vật lý, core tối thiểu mỗi CPU × socket và core tối thiểu mỗi host, theo rule đang áp dụng).">Host</th><th class="num" data-tip="Dòng “N chưa chắc”: N VM chỉ có bằng chứng cấu hình / tên, chưa chắc là Windows Server.">VM Windows Server</th><th class="num">VM chưa rõ</th><th class="num">Standard (core)</th><th class="num">Datacenter (core)</th><th class="num">VMware core</th><th>Edition ít core hơn</th></tr></thead>
         <tbody>${clusterRows || uiEmptyRow(8, 'Không có cluster.')}</tbody>
       </table></div>`)}
@@ -137,14 +137,15 @@ function renderLicAssess() {
 
     ${st.viewingSnapshot ? '' : renderLicVsphere(st.vsphere)}
 
-    ${gaps.length ? licFold('gaps', `Thiếu dữ liệu / cần xác nhận (${szNum(gaps.length)})`, `${list(gaps)}${a.totals.unknownVms ? '<a class="btn btn-secondary btn-sm" href="#/assets/os" data-nav-link="lic-os">Xác nhận HĐH của VM chưa rõ</a>' : ''}`) : ''}
-    ${licFold('how', 'Cách tính (công thức và giả định)', `
+    ${st.viewingSnapshot ? '' : renderLicEntitlements()}
+    ${licFold('ref', `Tham chiếu: ${gaps.length ? `${szNum(gaps.length)} điểm cần xác nhận, ` : ''}cách tính${st.viewingSnapshot ? '' : ', quy tắc'}`, `
+      ${gaps.length ? `<h3 class="lic-h4">Thiếu dữ liệu / cần xác nhận</h3>${list(gaps)}${a.totals.unknownVms ? '<a class="btn btn-secondary btn-sm" href="#/assets/os" data-nav-link="lic-os">Xác nhận HĐH của VM chưa rõ</a>' : ''}` : ''}
+      <h3 class="lic-h4">Cách tính (công thức và giả định)</h3>
       <div class="lic-3col">
         <div class="sim-card"><h3 class="lic-h4">Công thức — Windows Server</h3>${list(ws.formula)}<h3 class="lic-h4">Giả định</h3>${list(ws.assumptions)}</div>
         <div class="sim-card"><h3 class="lic-h4">Công thức — VMware</h3>${list(vm.formula)}<h3 class="lic-h4">Giả định</h3>${list(vm.assumptions)}</div>
-      </div>`)}
-
-    ${st.viewingSnapshot ? '' : renderLicEntitlements() + renderLicRules()}`;
+      </div>
+      ${st.viewingSnapshot ? '' : renderLicRules()}`, '', !!st.ruleEditing)}`;
 }
 
 /* ---------- License vSphere read from vCenter (R3): GET /licensing/vsphere, no key is ever sent whole ---------- */
@@ -157,9 +158,11 @@ const licVsExpiry = (k) => (k.expiresAt ? uiDateTime(k.expiresAt, 'date') : '—
 function licVsphereUrgent(d) {
   if (!d) return '';
   const bad = d.keys.filter(k => k.level && k.level !== 'ok');
-  const items = [...bad.slice(0, 1).map(k => `Key ${licVsKey(k)}: ${k.reason || uiLevelText(k.level).toLowerCase()}${bad.length > 1 ? ` (và ${szNum(bad.length - 1)} key khác)` : ''}`),
-    ...(d.unlicensed.hosts.length ? [`${szNum(d.unlicensed.hosts.length)} host chưa có license chính thức`] : [])];
-  return items.length ? `${uiVerdictPoints(items)}<button class="link-btn" type="button" data-lic-action="goto-vsphere">Xem license vSphere</button>` : '';
+  const worst = bad.slice().sort((a, b) => uiLevelCmp(a.level, b.level))[0];
+  // the key gets its own line with its level: in a bullet list "hết hạn" read as just one more note
+  const keyLine = worst ? `<p class="lic-urgent">${uiLevelPill(worst.level)} <span>Key ${esc(licVsKey(worst))}: ${esc(worst.reason || uiLevelText(worst.level).toLowerCase())}${bad.length > 1 ? ` (và ${szNum(bad.length - 1)} key khác)` : ''}</span></p>` : '';
+  const items = d.unlicensed.hosts.length ? [`${szNum(d.unlicensed.hosts.length)} host chưa có license chính thức`] : [];
+  return keyLine || items.length ? `${keyLine}${items.length ? uiVerdictPoints(items) : ''}<button class="link-btn" type="button" data-lic-action="goto-vsphere">Xem license vSphere</button>` : '';
 }
 
 function renderLicVsphere(d) {
@@ -267,7 +270,7 @@ function licEntDialog(id) {
       <div class="field"><label>Hết hạn</label><input id="licEntValid" data-date value="${e.validTo ? String(e.validTo).slice(0, 10) : ''}"></div>
       <div class="field"><label>Ghi chú (hợp đồng, PO…)</label><input id="licEntNote" value="${esc(e.note || '')}"></div>
     </div>
-    </div>`, `<button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="licEntSave">${e.id ? 'Cập nhật' : 'Thêm'}</button>`);
+    </div>`, `<span class="src-spacer"></span><button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="licEntSave">${e.id ? 'Cập nhật' : 'Thêm'}</button>`);
   const box = $('#licEntForm');
   box.addEventListener('change', onLicBodyChange);
   $('#licEntSave').onclick = async (ev) => {

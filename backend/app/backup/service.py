@@ -1,6 +1,7 @@
 """Backup report as a service: the one entry point every module uses (page, Trang chủ / Inbox,
 thẻ VM, AI phân tích lỗi, Hỏi ICO) instead of importing the router."""
 import datetime as dt
+import json
 import logging
 from collections import defaultdict
 from typing import Any, Dict, List, NamedTuple, Optional
@@ -92,6 +93,23 @@ class SummaryInputs(NamedTuple):
     members: Dict[int, List[Dict[str, Any]]]        # system id -> member VM rows (`dr.service.system_members`), for the DR report
 
 
+def client_extras(db: Session, rep: Dict[str, Any], keys: Optional[List[str]]) -> None:
+    """Per client: `action` (what to do about the last failed / partial job) and `catalogAt` (newest unexpired Full / Incremental
+    image of the catalog), so the page can say when job history and catalog disagree."""
+    from sqlalchemy import func, or_
+    from ..dr.models import BackupImage as I
+    from ..timeutil import to_iso_utc
+    q = db.query(I.client_key, func.max(I.backup_time)).filter(I.kind.in_(("FULL", "INCR")),
+                                                               or_(I.expires_at.is_(None), I.expires_at > dt.datetime.utcnow()))
+    if keys:
+        q = q.filter(I.nbu_key.in_(keys))
+    newest = dict(q.group_by(I.client_key).all())
+    for c in rep.get("clients") or []:
+        code = c.get("lastStatus")
+        c["action"] = status_codes.GROUP_ACTION[status_codes.group_of(code)] if code else None
+        c["catalogAt"] = to_iso_utc(newest.get(c.get("key")))
+
+
 def build_summary_inputs(db: Session, server: Optional[str], days: int, check_feature: bool = False, osc=None):
     """`build_summary` plus the inputs it read: (report, SummaryInputs). `vms` has the Owner filter applied."""
     if check_feature:
@@ -122,17 +140,51 @@ def build_summary(db: Session, server: Optional[str], days: int, check_feature: 
 
 
 def coverage_owners(db: Session, rep: Dict[str, Any], inp: SummaryInputs) -> None:
-    """The page's list of VMs without a good backup says who to ask: `system` {id, code, name, ownerEmail} per row."""
+    """The page's list of VMs without a good backup says who to ask (`system` {id, code, name, ownerEmail}) and carries `ciId`
+    so systems can be assigned in bulk. `excludedVms` lists the VMs the name rule leaves out, with who added the word."""
     from ..owners.models import System
+    from ..owners.service import find_vms
     cov = rep.get("coverage") or {}
+    if cov.get("available"):
+        cov["excludedVms"] = _excluded_vms(db, inp)
     rows = (cov.get("unprotectedVms") or []) + (cov.get("failingVms") or [])
     if not rows:
         return
     systems = {s.id: {"id": s.id, "code": s.code, "name": s.name, "ownerEmail": s.owner_email}
                for s in db.query(System).filter(System.status == "active")}
     by = {(v.get("vcenterKey") or "", v.get("vm")): systems[sid] for sid, vms in inp.members.items() if sid in systems for v in vms}
+    cis = find_vms(db, {((r.get("vm") or "").lower(), r.get("vcenterKey") or "") for r in rows})
     for r in rows:
-        r["system"] = by.get((r.get("vcenterKey") or "", r.get("vm")))
+        key = (r.get("vcenterKey") or "", r.get("vm"))
+        r["system"] = by.get(key)
+        r["ciId"] = next((c.id for c in cis[((r.get("vm") or "").lower(), key[0])]), None)
+
+
+def _excluded_vms(db: Session, inp: SummaryInputs) -> List[Dict[str, Any]]:
+    """In-scope VMs skipped by `coverage_exclude`; `by` / `at` = the latest audit row that added the matching word."""
+    from ..models import AuditLog
+    from ..timeutil import to_iso_utc
+    words = analysis.exclude_words(inp.th.coverage_exclude)
+    rows = []
+    for v in inp.vms:
+        hit = next((w for w in words if w in (v.get("vm") or "").lower()), None)
+        if hit and analysis.in_scope(v, inp.scope):
+            rows.append({"vm": v.get("vm"), "ip": v.get("ipAddress"), "vcenterKey": v.get("vcenterKey"), "word": hit, "by": None, "at": None})
+    if not rows:
+        return rows
+    added: Dict[str, Any] = {}
+    used = {r["word"] for r in rows}
+    for a in db.query(AuditLog.username, AuditLog.at, AuditLog.detail).filter(AuditLog.action == "backup.thresholds").order_by(AuditLog.id.desc()).limit(500):
+        was, now = (json.loads(a.detail or "{}").get("coverage_exclude") or [None, None])
+        old = analysis.exclude_words(was)
+        for w in analysis.exclude_words(now):
+            if w not in old:
+                added.setdefault(w, (a.username, to_iso_utc(a.at)))
+        if used <= added.keys():
+            break
+    for r in rows:
+        r["by"], r["at"] = added.get(r["word"], (None, None))
+    return sorted(rows, key=lambda r: r["vm"] or "")
 
 
 def vms_without_system(inp: SummaryInputs) -> int:
@@ -300,7 +352,6 @@ def diagnose_report(db: Session, keys: Optional[List[str]], day: Optional[Any] =
     osc (scope.OwnerScope): keeps the diagnoses with a job of a client of the selected VMs (judged on the whole cluster); `jobs` / `clients`
     and the totals stay estate-wide, `ownerJobs` counts the owner's jobs."""
     import datetime as dt
-    import json
     from sqlalchemy import func
     from ..config import get_settings
     from ..models import BackupStorageSnapshot, BackupTryLog

@@ -447,6 +447,12 @@ def event_out(e: OpsEvent) -> Dict[str, Any]:
             "transition": e.transition, "title": e.title, "detail": e.detail}
 
 
+def _active_faults(db: Session, ids: List[int]) -> Dict[int, int]:
+    """incident id → events still open at the source: closing an incident does not fix them."""
+    return dict(db.query(OpsEventOpen.incident_id, func.count()).filter(OpsEventOpen.incident_id.in_(ids or [-1]))
+                .group_by(OpsEventOpen.incident_id).all())
+
+
 def list_incidents(db: Session, status: Optional[str] = None, level: Optional[str] = None, source: Optional[str] = None,
                    days: Optional[int] = None, osc=None, limit: int = 500, since: Optional[dt.datetime] = None,
                    until: Optional[dt.datetime] = None) -> Dict[str, Any]:
@@ -476,7 +482,8 @@ def list_incidents(db: Session, status: Optional[str] = None, level: Optional[st
     cis = _ci_names(db, [x for r in rows[:limit] for x in (r.ci_id, r.root_ci_id)])
     names = _assignee_names(db, rows[:limit])
     base = sdp_base() if any(r.ticket_ref for r in rows[:limit]) else None
-    return {"items": [incident_out(r, cis, names, base) for r in rows[:limit]], "truncated": len(rows) > limit,
+    active = _active_faults(db, [r.id for r in rows[:limit]])
+    return {"items": [{**incident_out(r, cis, names, base), "activeFaults": active.get(r.id, 0)} for r in rows[:limit]], "truncated": len(rows) > limit,
             "sources": [{"key": k, "label": SOURCE_NAMES[k]} for k in (*SOURCES, "vcenter") if k not in hidden]}
 
 
@@ -493,6 +500,7 @@ def incident_detail(db: Session, iid: int) -> Dict[str, Any]:
     evs = db.query(OpsEvent).filter(OpsEvent.incident_id == iid).order_by(OpsEvent.at, OpsEvent.id).limit(1000).all()
     cis = {inc.ci_id, inc.root_ci_id} | {e.ci_id for e in evs}
     return {**incident_out(inc, _ci_names(db, [inc.ci_id, inc.root_ci_id]), _assignee_names(db, [inc]), sdp_base()), "events": [event_out(e) for e in evs],
+            "activeFaults": _active_faults(db, [iid]).get(iid, 0),
             "changesBefore": changes.before(db, cis, inc.opened_at)}        # G6: what changed on these CIs in the 24 h before
 
 
@@ -667,7 +675,8 @@ def stats(db: Session, months: int = 6, osc=None, now: Optional[dt.datetime] = N
             if r.resolved_at:
                 g[k]["ttr"].append((r.resolved_at - r.opened_at).total_seconds() / 60)
         return [{"key": k, "label": SOURCE_NAMES.get(k, k), "incidents": len(v["n"]), "crit": sum(1 for r in v["n"] if r.peak_level == "crit"),
-                 "open": sum(1 for r in v["n"] if r.status != "resolved"), "mttaMin": _avg_min(v["tta"]), "mttrMin": _avg_min(v["ttr"])}
+                 "open": sum(1 for r in v["n"] if r.status != "resolved"), "mttaMin": _avg_min(v["tta"]), "mttrMin": _avg_min(v["ttr"]),
+                 "acked": len(v["tta"])}
                 for k, v in sorted(g.items())]
     top = Counter(r.ci_id for r in rows if r.ci_id).most_common(10)
     cis = _ci_names(db, [c for c, _ in top])

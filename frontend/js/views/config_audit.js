@@ -2,7 +2,7 @@
    Sức khoẻ hạ tầng → Cấu hình (ICO v2 G9a): baseline ESXi / cluster / VM. Data: baseline (baseline/service.report —
    the same numbers as the Excel / PDF and Inbox). Rules and exceptions: admin (server-checked).
    ========================================================= */
-const cfgState = { rule: '', q: '', data: null, sel: new Set(), rulesOpen: false };
+const cfgState = { rule: '', lv: '', q: '', data: null, sel: new Set(), rulesOpen: false };
 const CFG_SCOPE = { host: 'Host', cluster: 'Cluster', vm: 'VM' };
 /* What to do per rule, in vSphere Client. Guidance only: ICO reads vCenter and changes nothing. */
 const CFG_FIX = {
@@ -28,6 +28,7 @@ async function renderConfigAuditView() {
   const p = new URLSearchParams((location.hash.split('?')[1]) || '');
   if (p.has('rule')) cfgState.rule = p.get('rule');
   if (p.has('q')) cfgState.q = p.get('q');
+  if (p.has('lv')) cfgState.lv = p.get('lv');
   mount.innerHTML = uiLoading();
   try {
     cfgState.sel.clear();
@@ -38,7 +39,7 @@ async function renderConfigAuditView() {
 
 function cfgMatch(f) {
   const q = cfgState.q.toLowerCase();
-  return (!cfgState.rule || f.rule === cfgState.rule)
+  return (!cfgState.rule || f.rule === cfgState.rule) && (!cfgState.lv || f.level === cfgState.lv)
     && (!q || [f.entity, f.cluster, f.ip, f.code, f.vcenterKey].some(v => String(v || '').toLowerCase().includes(q)));
 }
 
@@ -64,8 +65,11 @@ function cfgVerdict(d) {
   d.findings.forEach(f => { by[f.label] = (by[f.label] || 0) + 1; });
   const [top, n] = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
   const worst = d.findings[0];      // the server sorts worst first
-  return uiVerdict(lv, meta, `${fmtInt(s.findings)} lệch cấu hình so với baseline, ${fmtInt(s.byLevel[lv])} ở mức ${uiLevelWord(lv)}; nặng nhất: ${worst.label} — ${cfgName(worst)}.`,
-    [`Nhiều nhất: ${top} (${fmtInt(n)} mục).`, `Xử lý mục ${uiLevelWord(lv)} trước: lọc theo quy tắc, sửa trên vCenter hoặc chấp nhận có hạn.`], 'Kết luận cấu hình');
+  // Same grouping as the Inbox (inbox.config_items): one job per host / cluster deviation, VM deviations per rule and cluster.
+  const jobs = new Set(d.findings.map(f => (f.scope === 'vm' ? JSON.stringify([f.vcenterKey, f.cluster || '', f.rule]) : f.code))).size;
+  return uiVerdict(lv, meta, `${fmtInt(s.findings)} lệch cấu hình (gộp thành ${fmtInt(jobs)} việc), ${fmtInt(s.byLevel[lv])} ở mức ${uiLevelWord(lv)}; nặng nhất: ${worst.label}, ${cfgName(worst)}.`,
+    [`Nhiều nhất: ${top} (${fmtInt(n)} mục).`], 'Kết luận cấu hình',
+    `<button class="btn btn-primary btn-sm" type="button" data-cfg-lv="${lv}">Xem ${fmtInt(s.byLevel[lv])} mục ${uiLevelWord(lv)}</button>`);
 }
 
 function cfgRender(mount) {
@@ -87,9 +91,11 @@ function cfgRender(mount) {
   mount.innerHTML = `${cfgVerdict(d)}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lệch cấu hình${uiInfo('So cấu hình đọc từ vCenter (chỉ đọc) với baseline: SSH / ESXi Shell, lockdown, NTP, syslog, HA / DRS, build trong cluster, VMware Tools, phiên bản phần cứng VM, ISO đang gắn, storage policy. Mục không đọc được không tính là lệch. Đánh dấu nhiều dòng cùng một quy tắc để chấp nhận một lần.', 'Lệch cấu hình')}</div>
       </div></div>
       <div class="ui-listbar"><label class="field"><span>Tìm</span><input type="search" data-cfg-filter="q" value="${esc(cfgState.q)}" maxlength="120" placeholder="host, VM, IP, cluster, mã"></label>
-      ${uiPhoneFold(`<label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${uiOption('', 'Mọi quy tắc', cfgState.rule)}${d.rules.map(r => uiOption(r.rule, r.label, cfgState.rule)).join('')}</select></label>
+      ${uiPhoneFold(`<label class="field"><span>Mức</span><select data-cfg-filter="lv">${uiOption('', 'Mọi mức', cfgState.lv)}${['crit', 'bad', 'warn'].map(l => uiOption(l, uiLevelText(l), cfgState.lv)).join('')}</select></label>
+      <label class="field"><span>Quy tắc</span><select data-cfg-filter="rule">${uiOption('', 'Mọi quy tắc', cfgState.rule)}${d.rules.map(r => uiOption(r.rule, r.label, cfgState.rule)).join('')}</select></label>
       ${uiMoreMenu([{ attr: 'data-cfg-dl="pdf"', label: 'Báo cáo baseline (PDF)' }, { attr: 'data-cfg-dl="xlsx"', label: 'Báo cáo baseline (Excel)' },
-        rows.length && { attr: 'data-cfg-list', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}`, { active: cfgState.rule ? 1 : 0 })}</div>
+        rows.length && { attr: 'data-cfg-list', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}`, { active: (cfgState.rule ? 1 : 0) + (cfgState.lv ? 1 : 0) })}</div>
+      ${uiFilterLine([cfgState.q && `“${cfgState.q}”`, cfgState.lv && uiLevelText(cfgState.lv), cfgState.rule && d.rules.find(r => r.rule === cfgState.rule)?.label], 'data-cfg-clear')}
       ${admin ? `<div class="dc-bulk bulk-bar" data-cfg-bulk role="status"></div>
       ${rows.length ? '<label class="infra-check sel-all-ph"><input type="checkbox" data-cfg-all> Chọn mọi dòng đang hiện</label>' : ''}` : ''}
       <div class="table-scroll"><table class="data-table table-stack table-stack-prose cfg-table" id="cfgTable"><thead><tr>${admin ? '<th class="cfg-pick"><input type="checkbox" data-cfg-all aria-label="Chọn mọi dòng đang hiện"></th>' : ''}<th data-key="level">Mức · mã</th><th data-key="rule">Quy tắc (yêu cầu) · hiện tại</th><th data-key="object">Đối tượng</th>${admin ? '<th><span class="sr-only">Hành động</span></th>' : ''}</tr></thead>
@@ -107,7 +113,7 @@ function cfgRender(mount) {
   if (cfgState.rulesOpen) mount.querySelector('details.panel')?.setAttribute('open', '');
   mount.querySelector('details.panel')?.addEventListener('toggle', (e) => { cfgState.rulesOpen = e.target.open; });
   cfgBulkBar(mount);
-  uiSetHashParams({ q: cfgState.q, rule: cfgState.rule });      // "Lưu bộ lọc" reads the URL, also after coming back through the menu
+  uiSetHashParams({ q: cfgState.q, rule: cfgState.rule, lv: cfgState.lv });      // "Lưu bộ lọc" reads the URL, also after coming back through the menu
   bindSortableHeaders('cfgTable', 'cfg', () => cfgRender(mount));
   highlightSortHeaders('cfgTable', 'cfg');
   uiPhoneRows(mount.querySelector('.cfg-table'), 10);
@@ -119,12 +125,11 @@ const cfgPicked = () => cfgState.data.findings.filter(f => cfgState.sel.has(f.co
 function cfgBulkBar(mount) {
   const bar = mount.querySelector('[data-cfg-bulk]');
   if (!bar) return;
-  const list = cfgPicked(), one = new Set(list.map(f => f.rule)).size === 1;
+  const list = cfgPicked();
   bar.classList.toggle('active', !!list.length);
   bar.hidden = !list.length;
   bar.innerHTML = !list.length ? ''
-    :`<span><b>${fmtInt(list.length)}</b> lệch đã chọn</span>${one ? `<button class="btn btn-primary btn-sm" type="button" data-cfg-exc-sel>Chấp nhận ${fmtInt(list.length)} mục có hạn</button>`
-      : '<span class="muted-sub">Đang chọn nhiều quy tắc: chỉ chấp nhận một lần các mục cùng quy tắc.</span>'}
+    :`<span><b>${fmtInt(list.length)}</b> lệch đã chọn</span><button class="btn btn-primary btn-sm" type="button" data-cfg-exc-sel>Chấp nhận ${fmtInt(list.length)} mục có hạn</button>
       <button class="btn btn-ghost btn-sm" type="button" data-cfg-desel>Bỏ chọn</button>`;
 }
 
@@ -178,11 +183,11 @@ function cfgTurnOff(r, body) {
 }
 
 function cfgException(list) {
-  const f = list[0], many = list.length > 1;
+  const f = list[0], many = list.length > 1, rules = [...new Set(list.map(x => x.label))];
   const d = new Date(); d.setMonth(d.getMonth() + 3);
   const body = `<form id="cfgExcForm" novalidate>
-    <p>${esc(f.label)} — ${many ? `<b>${fmtInt(list.length)} đối tượng</b>: ${esc(list.slice(0, 5).map(cfgName).join(', '))}${list.length > 5 ? ` và ${fmtInt(list.length - 5)} nữa` : ''}` : `<b>${esc(cfgName(f))}</b> <span class="muted-sub mono">${esc(f.code)}</span>`}</p>
-    ${cfgFixHtml(f.rule)}
+    <p>${esc(rules.join(', '))}: ${many ? `<b>${fmtInt(list.length)} đối tượng</b>: ${esc(list.slice(0, 5).map(cfgName).join(', '))}${list.length > 5 ? ` và ${fmtInt(list.length - 5)} nữa` : ''}` : `<b>${esc(cfgName(f))}</b> <span class="muted-sub mono">${esc(f.code)}</span>`}</p>
+    ${rules.length === 1 ? cfgFixHtml(f.rule) : '<p class="muted-sub">Một lý do và một hạn cho mọi mục đã chọn.</p>'}
     <div class="form-grid-aligned">${many ? '' : `<label class="field"><span>Áp dụng cho</span><select id="cfgExcScope"><option value="${esc(f.scope)}">${esc(CFG_SCOPE[f.scope])} ${esc(cfgName(f))}</option>
       ${f.scope !== 'cluster' && f.cluster ? `<option value="cluster">Cả cluster ${esc(cfgCluster(f.cluster, f.vcenterKey))}</option>` : ''}</select></label>`}
       <label class="field"><span>Đến ngày</span><input data-date id="cfgExcUntil" data-field="until" required min="${uiTodayVn(1)}" max="${uiTodayVn(365)}" data-min-msg="Hạn từ ngày mai tới tối đa 1 năm." value="${d.toISOString().slice(0, 10)}"></label></div>
@@ -211,7 +216,7 @@ function cfgException(list) {
     const done = list.length - failed;
     if (!done && error) {
       $('#cfgExcSave').disabled = false;
-      if (!uiFieldError(form, error)) uiSetStatus($('#spDialogMsg'), error.message, 'error');
+      if (!uiFieldError(form, error)) { uiSetStatus($('#spDialogMsg'), error.message, 'error'); $('#cfgExcSave').focus(); }
       return;
     }
     const at = [...document.querySelectorAll('[data-cfg-exc]')].findIndex(b => b.dataset.cfgExc === f.code);
@@ -220,7 +225,7 @@ function cfgException(list) {
     cfgRender($('#configMount'));
     const next = document.querySelectorAll('[data-cfg-exc]');      // focus the row that took the accepted one's place
     next[Math.min(Math.max(at, 0), next.length - 1)]?.focus();
-    uiToast(`Đã chấp nhận ${many ? `${fmtInt(done)} lệch “${f.label}”` : `lệch ${f.code} của ${cfgName(f)}`}${failed ? `, ${fmtInt(failed)} mục lỗi: ${error.message}` : ''}.`, { undo: made.length === done && (async () => {      // an exception that was there before was overwritten: not undoable
+    uiToast(`Đã chấp nhận ${many ? `${fmtInt(done)} lệch${rules.length === 1 ? ` “${f.label}”` : ''}` : `lệch ${f.code} của ${cfgName(f)}`}${failed ? `, ${fmtInt(failed)} mục lỗi: ${error.message}` : ''}.`, { undo: made.length === done && (async () => {      // an exception that was there before was overwritten: not undoable
       for (const id of made) cfgState.data = await api.baseline.deleteException(id);
       cfgRender($('#configMount'));
     }) });
@@ -238,8 +243,8 @@ function cfgBind(mount) {
     if (f) { cfgState.q = f.value.trim(); uiSetHashParams({ q: cfgState.q }); clearTimeout(cfgBind.t); cfgBind.t = setTimeout(() => cfgRender(mount), 250); }
   });
   mount.addEventListener('change', async (e) => {
-    const f = e.target.closest('[data-cfg-filter="rule"]');
-    if (f) { cfgState.rule = f.value; uiSetHashParams({ rule: cfgState.rule }); cfgRender(mount); return; }
+    const f = e.target.closest('select[data-cfg-filter]');
+    if (f) { cfgState[f.dataset.cfgFilter] = f.value; cfgRender(mount); return; }
     const r = e.target.closest('[data-cfg-rule]');
     if (r) { try { await cfgSaveRule(r.dataset.cfgRule); } catch (err) { cfgRender(mount); uiSetStatus(mount.querySelector('[data-cfg-rulemsg]'), err.message, 'error'); } return; }
     const one = e.target.closest('[data-cfg-sel]');
@@ -251,7 +256,9 @@ function cfgBind(mount) {
     }
   });
   mount.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-cfg-clear]')) { cfgState.q = cfgState.rule = ''; uiSetHashParams({ q: '', rule: '' }); cfgRender(mount); return; }
+    if (e.target.closest('[data-cfg-clear]')) { cfgState.q = cfgState.rule = cfgState.lv = ''; cfgRender(mount); return; }
+    const lvb = e.target.closest('[data-cfg-lv]');
+    if (lvb) { Object.assign(cfgState, { q: '', rule: '', lv: lvb.dataset.cfgLv }); cfgRender(mount); uiGoTo(mount.querySelector('#cfgTable'), 'start', mount.querySelector('[data-cfg-filter="lv"]')); return; }
     if (e.target.closest('[data-cfg-exc-sel]')) { cfgException(cfgPicked()); return; }
     if (e.target.closest('[data-cfg-desel]')) { cfgState.sel.clear(); cfgRender(mount); return; }
     const lst = e.target.closest('[data-cfg-list]');

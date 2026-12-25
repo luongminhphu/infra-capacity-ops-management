@@ -157,7 +157,7 @@ def ensure_schema() -> None:
             ("spend_role", "VARCHAR(16) NOT NULL DEFAULT 'none'"), ("spend_role_source", "VARCHAR(8)"),
             ("owner_admin", "BOOLEAN NOT NULL DEFAULT FALSE"),
             ("access_scope", "VARCHAR(8) NOT NULL DEFAULT 'full'"),
-            ("session_version", "INTEGER NOT NULL DEFAULT 0"),
+            ("session_version", "INTEGER NOT NULL DEFAULT 0"), ("disabled_at", "TIMESTAMP"),
         ],
     }
     indexed = {"instance_uuid", "external_id", "renovation_project_id", "quote_request_id"}

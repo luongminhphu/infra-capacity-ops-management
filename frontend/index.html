@@ -206,7 +206,7 @@
 
         <section class="panel" id="execRecommendationsPanel">
           <div class="panel-head">
-            <div><div class="panel-title" role="heading" aria-level="2">Nhận định &amp; đề xuất</div><p class="panel-sub">Đề xuất cần cho ý kiến đứng trước. Mỗi đề xuất gồm ý nghĩa, việc cần làm, rủi ro nếu chưa hành động và nội dung cần phê duyệt; System Owner của từng cluster chịu trách nhiệm xử lý.</p></div>
+            <div><div class="panel-title" role="heading" aria-level="2">Nhận định &amp; đề xuất</div><p class="panel-sub">Đề xuất cần duyệt đứng trước. System Owner của từng cluster chịu trách nhiệm xử lý.</p></div>
           </div>
           <div id="execRecommendations"></div>
         </section>
@@ -235,7 +235,7 @@
         </section>
 
         <section class="card panel-flush">
-          <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Cluster gần ngưỡng overcommit nhất</div><p class="panel-sub">Xếp theo % ngưỡng overcommit CPU / RAM, cao nhất trước. Chỉ xét capacity; mức chung của cluster ở bảng Điểm sức khoẻ.</p></div></div>
+          <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Cluster gần ngưỡng overcommit nhất</div><p class="panel-sub">Xếp theo % ngưỡng overcommit CPU / RAM, cao nhất trước. Mức ghi trên thẻ là mức chung của cluster (overcommit, mất 1 host, điểm sức khoẻ).</p></div></div>
           <div id="execTopRisk"></div>
         </section>
 
@@ -252,6 +252,7 @@
           <div class="panel-head">
             <div><div class="panel-title" role="heading" aria-level="2" data-tip="CPU / RAM theo % ngưỡng overcommit. Vạch mảnh = 80 % (bắt đầu THEO DÕI), vạch đậm = 100 % (ngưỡng).">Phân bổ theo cluster</div></div>
             <div class="panel-toolbar">
+              <span class="muted-sub">Vạch mảnh 80 %, vạch đậm 100 % ngưỡng</span>
               <button class="btn btn-secondary btn-sm" type="button" data-nav-link="history"><i data-lucide="trending-up"></i>Xem xu hướng</button>
             </div>
           </div>
@@ -269,14 +270,10 @@
           </div>
         </section>
 
-        <section class="chart-grid chart-grid-host">
+        <section class="chart-grid">
           <article class="card chart-card">
             <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">10 host dùng nhiều nhất</div><p class="panel-sub">CPU / RAM theo % ngưỡng overcommit của từng host.</p></div></div>
             <div class="chart-wrap chart-wrap-tall"><canvas id="chartHostUtil" aria-label="10 host dùng nhiều nhất, CPU và RAM theo phần trăm ngưỡng" role="img"></canvas></div>
-          </article>
-          <article class="card chart-card">
-            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Trạng thái nguồn VM</div><p class="panel-sub">Bật / tắt trong phạm vi đang xem.</p></div></div>
-            <div id="powerStateBox"></div>
           </article>
         </section>
 
@@ -320,9 +317,10 @@
                 <option value="vm_overprovision">VM cấp dư vCPU</option>
                 <option value="reclaim">VM thu hồi được (tắt, idle, cấp dư)</option>
               </select>
-              <button class="btn btn-secondary btn-sm" id="btnExportComplianceXlsx" type="button" title="Tải các dòng đang lọc"><i data-lucide="sheet"></i>Xuất danh sách</button>
-              <button class="btn btn-ghost btn-sm" id="btnCopyCompliance" type="button" title="Chép tên và IP các dòng đang lọc"><i data-lucide="copy"></i>Chép danh sách</button>
-              <button class="btn btn-secondary btn-sm" type="button" data-nav-link="settings" title="Ngưỡng đánh giá nằm trong Cài đặt"><i data-lucide="settings-2"></i>Ngưỡng</button>
+              <span class="ui-more"><button class="btn btn-secondary btn-sm ui-more-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Xuất: danh sách đang lọc"><i data-lucide="download"></i>Xuất<i data-lucide="chevron-down"></i></button>
+                <span class="ui-more-list" role="menu" hidden><button class="ui-more-item" type="button" role="menuitem" id="btnExportComplianceXlsx">Danh sách đang lọc (Excel)</button>
+                  <button class="ui-more-item" type="button" role="menuitem" id="btnCopyCompliance">Chép tên và IP</button></span></span>
+              <button class="btn btn-ghost btn-sm" type="button" id="btnCpThresholds"><i data-lucide="settings-2"></i>Ngưỡng đang dùng</button>
             </div>
           </div>
           <!-- pages/danh-sach.md: findings list → detail (was a 7-column table) -->
@@ -430,7 +428,7 @@
             <div class="sim-card sim-result hidden" id="simResultArea"></div>
           </div>
         </div>
-        <details class="panel scenario-panel">
+        <details class="panel scenario-panel" open>
           <summary class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Kịch bản mẫu</div><p class="panel-sub">Chọn nhanh một kịch bản chuẩn để mô phỏng tác động lên capacity (mùa cao điểm, diễn tập DR, mất 1 host…).</p></div></summary>
           <div class="scenario-grid" id="scenarioTemplates"></div>
         </details>
@@ -600,21 +598,21 @@
         <div class="layout-2col layout-2col-wide">
           <section class="panel planning-page-panel">
             <div class="panel-head">
-              <div><div class="panel-title" role="heading" aria-level="2">Giả định quy hoạch</div><p class="panel-sub">Dự phóng tăng trưởng CPU/RAM theo ba kịch bản và tính thời điểm cần bổ sung node máy chủ cho từng cluster trong phạm vi đã chọn.</p></div>
+              <div><div class="panel-title" role="heading" aria-level="2">Giả định quy hoạch</div><p class="panel-sub">Dự phóng tăng trưởng CPU/RAM theo ba kịch bản và tính thời điểm cần bổ sung host cho từng cluster trong phạm vi đã chọn.</p></div>
             </div>
             <div class="planning-form" id="planForm">
               <label class="planning-field"><span>Thời gian dự phóng</span>
                 <select id="planHorizon"><option value="12">12 tháng</option><option value="24">24 tháng</option><option value="36" selected>36 tháng</option><option value="48">48 tháng</option><option value="60">60 tháng</option></select></label>
               <label class="planning-field"><span data-tip="Ba kịch bản: thấp, cơ sở, cao — VD 5,10,20">Tăng trưởng %/quý</span><input type="text" id="planGrowth" value="5,10,20" placeholder="thấp,cơ sở,cao"></label>
               <div class="planning-row">
-                <label class="planning-field"><span>Node mới: cores</span><input type="number" id="planNodeCores" min="1" max="1024" step="1" placeholder="theo host"></label>
-                <label class="planning-field"><span>Node mới: RAM (GB)</span><input type="number" id="planNodeRam" min="1" max="65536" step="1" placeholder="theo host"></label>
+                <label class="planning-field"><span>Host mới: cores</span><input type="number" id="planNodeCores" min="1" max="1024" step="1" placeholder="theo host"></label>
+                <label class="planning-field"><span>Host mới: RAM (GB)</span><input type="number" id="planNodeRam" min="1" max="65536" step="1" placeholder="theo host"></label>
               </div>
               <div class="planning-row">
-                <label class="planning-field"><span data-tip="Thời gian từ lúc đề xuất mua tới khi node mới chạy được">Mua sắm + triển khai</span><input type="number" id="planLead" min="0" max="12" step="1" value="3" placeholder="tháng"></label>
+                <label class="planning-field"><span data-tip="Thời gian từ lúc đề xuất mua tới khi host mới chạy được">Mua sắm + triển khai (tháng)</span><input type="number" id="planLead" min="0" max="12" step="1" value="3" placeholder="tháng"></label>
                 <label class="planning-field"><span data-tip="% ngưỡng overcommit tối đa sau khi bổ sung">Mục tiêu % ngưỡng</span><input type="number" id="planTarget" min="50" max="100" value="80"></label>
               </div>
-              <p class="logo-upload-hint">Để trống cores/RAM: node mới lấy theo host lớn nhất của từng cluster. Điều kiện đủ năng lực: ≤ mục tiêu % ngưỡng overcommit và vẫn ≤ 100&nbsp;% khi mất 1 host (N+1). Phạm vi vCenter / Owner lấy theo thanh phạm vi phía trên.</p>
+              <p class="logo-upload-hint">Để trống cores/RAM: host mới lấy theo host lớn nhất của từng cluster. Điều kiện đủ năng lực: ≤ mục tiêu % ngưỡng overcommit và vẫn ≤ 100&nbsp;% khi mất 1 host (N+1). Phạm vi vCenter / Owner lấy theo thanh phạm vi phía trên.</p>
               <div class="sim-actions">
                 <button class="btn btn-primary" id="btnPlanPreview" type="button"><i data-lucide="play"></i>Xem kết quả</button>
                 <button class="btn btn-secondary" id="btnExportPdfPlan" type="button"><i data-lucide="file-text"></i>Xuất PDF</button>
@@ -625,10 +623,10 @@
           <aside class="side-card">
             <h3>Nội dung báo cáo</h3>
             <ul class="lic-list planning-outline">
-              <li>Tóm tắt: cluster nào cần bổ sung node và khi nào, theo kịch bản cơ sở.</li>
+              <li>Tóm tắt: cluster nào cần bổ sung host và khi nào, theo kịch bản cơ sở.</li>
               <li>Dự phóng CPU/RAM theo ba kịch bản tăng trưởng (thấp, cơ sở, cao).</li>
               <li>Thời điểm phải đặt hàng = thời điểm vượt mục tiêu trừ thời gian mua sắm + triển khai.</li>
-              <li>Số node và cấu hình node đề xuất cho từng cluster, kiểm tra N+1.</li>
+              <li>Số host và cấu hình host đề xuất cho từng cluster, kiểm tra N+1.</li>
             </ul>
             <p class="logo-upload-hint">Báo cáo dùng ngưỡng overcommit và tiêu chí Storage trong Cài đặt; logo lấy từ Trung tâm báo cáo.</p>
           </aside>
@@ -1308,7 +1306,7 @@
               <h2>Kho báo cáo</h2>
               <label class="finding-filter-item"><input type="checkbox" id="rptArchive"><span>Lưu vào <a href="#/docs/archive">Kho báo cáo</a></span></label>
               <div id="rptVerdict"></div>
-              <p class="side-hint">Mỗi PDF xuất ra được lưu một bản (mỗi người tối đa 100 bản, 400 ngày). Báo cáo chi phí chỉ người có vai trò Chi phí xem được.</p>
+              <p class="side-hint">Khi tích, mỗi PDF xuất ra được lưu một bản (mỗi người tối đa 100 bản, 400 ngày). Báo cáo chi phí chỉ người có vai trò Chi phí xem được.</p>
             </section>
             <p class="side-hint">Logo trang bìa: <a href="#/settings/brand" data-nav-link="set-brand">Cài đặt → Thương hiệu</a>. Tổng kết bằng AI: <a href="#/settings/ai" data-nav-link="set-ai">Cài đặt → AI &amp; MCP</a>.</p>
 
@@ -1330,7 +1328,8 @@
             </div>
             <label class="finding-filter-item criteria-locked" data-tip="CPU luôn được đánh giá"><input type="checkbox" checked disabled><span>CPU (overcommit vCPU:pCPU)</span></label>
             <label class="finding-filter-item criteria-locked" data-tip="RAM luôn được đánh giá"><input type="checkbox" checked disabled><span>RAM (overcommit vRAM:pRAM)</span></label>
-            <label class="finding-filter-item"><input type="checkbox" id="criteriaStorageToggle"><span>Storage (Used / Provisioned theo datastore)</span></label>
+            <div class="feature-row set-criteria-row"><div class="feature-name" id="criteriaStorageLbl">Storage (Used / Provisioned theo datastore)</div>
+              <label class="switch"><input type="checkbox" role="switch" id="criteriaStorageToggle" aria-labelledby="criteriaStorageLbl"><span class="slider"></span></label></div>
             <p class="criteria-hint">Tắt khi dùng SAN dùng chung: VM thick provisioning làm % storage luôn tiệm cận 100&nbsp;% và không phản ánh dung lượng SAN thực còn trống. Khi tắt, mọi KPI, biểu đồ, bảng và nội dung PDF về storage sẽ được loại khỏi đánh giá và báo cáo ghi rõ "Storage: không đánh giá".</p>
             <p class="criteria-status" id="criteriaStatus" role="status"></p>
           </section>
@@ -1367,7 +1366,7 @@
 
           <section class="panel" id="featuresPanel" data-set-tab="features">
             <div class="panel-head">
-              <div><div class="panel-title" role="heading" aria-level="2">Tính năng</div><p class="panel-sub">Bật / tắt module trên menu, trang và Trung tâm báo cáo cho mọi người dùng. Dữ liệu và việc thu thập vẫn giữ nguyên khi tắt.</p></div>
+              <div><div class="panel-title sr-only" role="heading" aria-level="2">Tính năng</div><p class="panel-sub">Bật / tắt module trên menu, trang và Trung tâm báo cáo cho mọi người dùng. Dữ liệu và việc thu thập vẫn giữ nguyên khi tắt.</p></div>
             </div>
             <div class="feature-list" id="featureList"></div>
             <p class="criteria-status" id="featureStatus" role="status"></p>
@@ -1449,7 +1448,7 @@
             </div>
             <div class="insight-box src-warning hidden" id="srcKeyWarning"></div>
             <div class="table-scroll table-scroll-flat">
-              <table class="data-table table-stack" id="srcTable" data-ui-sort>
+              <table class="data-table table-stack" id="srcTable" data-ui-sort data-fold="1">
                 <thead><tr><th>Nguồn</th><th>Địa chỉ</th><th data-nosort>Xác thực</th><th>Cấu hình từ</th><th>Trạng thái kết nối</th><th data-nosort>Bật</th><th data-nosort></th></tr></thead>
                 <tbody></tbody>
               </table>
@@ -1542,7 +1541,7 @@
           </section>
 
           <section class="panel panel-wide hidden" id="usersPanel" data-set-tab="users">
-            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Người dùng &amp; quyền <span class="badge-admin">Admin</span></div>
+            <div class="panel-head"><div><div class="panel-title sr-only" role="heading" aria-level="2">Người dùng &amp; quyền <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">Mọi tài khoản ở một chỗ: nguồn đăng nhập (Entra ID / cục bộ), passkey, link mời và vai trò từng module.</p></div></div>
             <div id="usersSettingsMount"></div>
           </section>
@@ -1560,26 +1559,31 @@
           </section>
 
           <section class="panel panel-wide" id="retentionPanel" data-guard data-set-tab="retention">
-            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lưu trữ dữ liệu <span class="badge-admin">Admin</span></div>
+            <div class="panel-head"><div><div class="panel-title sr-only" role="heading" aria-level="2">Lưu trữ dữ liệu <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">Đặt thời gian giữ cho từng loại dữ liệu; xem số dòng, dung lượng và số dòng sẽ bị xoá trước khi lưu.</p></div></div>
             <div id="retentionMount"></div>
           </section>
 
           <section class="panel panel-wide" id="cfgBackupPanel" data-set-tab="cfgbackup">
-            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Sao lưu & khôi phục <span class="badge-admin">Admin</span></div>
+            <div class="panel-head"><div><div class="panel-title sr-only" role="heading" aria-level="2">Sao lưu & khôi phục <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">Xuất cấu hình ra một file để chuyển sang bản cài mới; khôi phục theo 3 bước.</p></div></div>
             <div id="cfgBackupMount"></div>
           </section>
 
           <section class="panel hidden" id="authPanel" data-set-tab="auth">
-            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đăng nhập & bảo mật <span class="badge-admin">Admin</span></div>
+            <div class="panel-head"><div><div class="panel-title sr-only" role="heading" aria-level="2">Đăng nhập & bảo mật <span class="badge-admin">Admin</span></div>
               <p class="panel-sub">SSO Microsoft Entra ID cho tài khoản công ty; tài khoản cục bộ đăng nhập bằng Passkey (Face ID / Touch ID, không mật khẩu). Chạy sau Microsoft Entra Application Proxy để không phải mở app ra Internet.</p></div></div>
             <div id="authSettingsMount"></div>
           </section>
 
           <div id="alertVerdict" data-set-tab="alerts"></div>
+          <details class="panel scenario-panel" id="alertChannelsPanel" data-set-tab="alerts">
+            <summary class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Kênh nhận cảnh báo <span class="muted-sub" id="alChanCount"></span></div></div></summary>
+            <div id="spChanList"></div>
+            <div id="spSmtpMount" data-guard></div>
+          </details>
           <section class="panel" id="alertRulesPanel" data-guard data-set-tab="alerts">
-            <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2" data-tip="Chọn nguồn nào gửi cảnh báo, từ mức nào và tới kênh nào (Discord / Teams / Slack / Telegram / email). Mục cần xử lý luôn hiện ở Inbox Trang chủ, kể cả khi không gửi.">Cảnh báo vận hành <span class="badge-admin">Admin</span></div></div></div>
+            <h2 class="sr-only">Quy tắc cảnh báo vận hành</h2>
             <div id="alertRulesMount"></div>
           </section>
           <section class="panel" id="anomalyPanel" data-guard data-set-tab="alerts">
@@ -1620,15 +1624,15 @@
             <form class="mcp-config" id="mcpConfigForm" novalidate>
               <div class="feature-row">
                 <div><div class="feature-name" id="mcpCfgEnabledLbl">Bật MCP server</div><div class="feature-desc">AI client gọi <code id="mcpUrl"></code> bằng token cá nhân bên dưới.</div></div>
-                <label class="switch"><input type="checkbox" role="switch" id="mcpCfgEnabled" aria-labelledby="mcpCfgEnabledLbl"><span class="slider"></span></label>
+                <label class="set-check"><input type="checkbox" id="mcpCfgEnabled" aria-labelledby="mcpCfgEnabledLbl"></label>
               </div>
               <div class="feature-row">
                 <div><div class="feature-name" id="mcpCfgMaskLbl">Che host / IP trong log</div><div class="feature-desc">Tắt thì tên máy chủ và IP nội bộ trong log được gửi cho AI.</div></div>
-                <label class="switch"><input type="checkbox" role="switch" id="mcpCfgMask" aria-labelledby="mcpCfgMaskLbl"><span class="slider"></span></label>
+                <label class="set-check"><input type="checkbox" id="mcpCfgMask" aria-labelledby="mcpCfgMaskLbl"></label>
               </div>
               <div class="feature-row">
                 <div><div class="feature-name" id="mcpCfgInfraLbl">Tool dữ liệu hạ tầng</div><div class="feature-desc">Cho AI client tra VM, host, cluster, sự cố đang mở, hệ thống &amp; owner. Tên máy / IP / email được che nếu bật “Che host / IP”; tên cluster, hệ thống, vCenter không che. Che chỉ chống lộ thụ động, không chống AI chủ động dò.</div></div>
-                <label class="switch"><input type="checkbox" role="switch" id="mcpCfgInfra" aria-labelledby="mcpCfgInfraLbl"><span class="slider"></span></label>
+                <label class="set-check"><input type="checkbox" id="mcpCfgInfra" aria-labelledby="mcpCfgInfraLbl"></label>
               </div>
               <div class="form-grid-aligned mcp-config-grid">
                 <label class="field"><span>Hạn token tối đa (ngày)</span><input type="number" id="mcpCfgDays" min="1" max="365" inputmode="numeric"><span class="field-help" data-mcp-def="tokenMaxDays"></span></label>

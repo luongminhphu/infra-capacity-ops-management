@@ -188,7 +188,8 @@ function bkRpCompare() {
 function bkRpRender() {
   const d = bkRp.data;
   const tab = (k, l) => `<button type="button" class="btn btn-sm ${k === 'real' ? 'btn-primary' : 'btn-secondary'}" data-rp-act="tab" data-tab="${k}" aria-pressed="${k === 'real'}">${l}</button>`;
-  bkRp.dlg.body.innerHTML = `${d.points.length ? bkRpFacts(d) : `<p class="bk-rp-base"><b>${esc(d.vm ? d.vm.name : bkRp.client ? bkRp.client.client : '')}</b> ${d.vm ? `<span class="mono">IP ${esc(d.vm.ip || '—')}</span>` : ''}</p>`}
+  const newest = d.points.reduce((m, p) => (p.at > m ? p.at : m), ''), gap = bkCatalogGap({ lastSuccessAt: bkRp.client && bkRp.client.lastSuccessAt, catalogAt: newest || null });
+  bkRp.dlg.body.innerHTML = `${gap ? uiNote(gap, 'warn') : ''}${d.points.length ? bkRpFacts(d) : `<p class="bk-rp-base"><b>${esc(d.vm ? d.vm.name : bkRp.client ? bkRp.client.client : '')}</b> ${d.vm ? `<span class="mono">IP ${esc(d.vm.ip || '—')}</span>` : ''}</p>`}
     <div class="bk-rp-tabs" role="group" aria-label="Phần của hộp thoại">${tab('real', 'Điểm khôi phục')}${tab('sim', 'Thử policy mới')}</div>
     <section class="bk-rp-sec" data-rp-pane="real"><h3>Điểm khôi phục hiện có</h3>
       ${d.points.length ? `<div class="bk-rp-two"><div>${bkRpCalendar(d.calendar, 'real')}</div><div>${bkRpChainBox('real')}${bkRpLongTerm(d.longTerm || [])}</div></div>`

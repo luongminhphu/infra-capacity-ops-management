@@ -490,7 +490,9 @@ function bindNavigation() {
     if (link) {
       e.preventDefault(); if (sheet.open) sheet.close();
       const via = link.classList.contains('sim-tab') ? 'tab' : link.closest('#rail') ? 'rail' : link.closest('#subNav') ? 'subnav' : 'link';
-      goPage(/** @type {HTMLElement} */ (link).dataset.navLink, undefined, via);
+      const href = link.getAttribute('href') || '';
+      if (href.startsWith('#/') && href.includes('?')) location.hash = href;      // goPage opens the page without its query (the record / filter)
+      else goPage(/** @type {HTMLElement} */ (link).dataset.navLink, undefined, via);
     }
     else if (t.closest('#btnMore')) { $('#moreUser').textContent = $('#currentUserLabel').textContent; sheet.showModal(); }
     else if (t === sheet && !sheetBox(e) || t.closest('[data-more-close]')) sheet.close();

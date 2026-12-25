@@ -356,6 +356,13 @@ def _no_record(since: Optional[dt.datetime], end: dt.datetime) -> bool:
     return end <= min(since or dt.datetime.max, month_range(None)[1])
 
 
+def data_days(since: Optional[dt.datetime], start: dt.datetime, end: dt.datetime) -> Tuple[int, int]:
+    """(Vietnam days of [start, end) on which ICO was already recording, days of the period): how much of the figure is evidence."""
+    first, last = to_vn_date(start), to_vn_date(end - dt.timedelta(seconds=1))
+    have = (last - max(first, to_vn_date(since))).days + 1 if since and since < end else 0
+    return have, (last - first).days + 1
+
+
 def report(db: Session, month: Optional[str] = None, system_ids: Optional[List[int]] = None,
            related: Optional[Dict[int, Set[int]]] = None) -> Dict[str, Any]:
     """Availability of every active system (or `system_ids`) over a month. related: owners/profile.related_cis already read."""
@@ -365,7 +372,8 @@ def report(db: Session, month: Optional[str] = None, system_ids: Optional[List[i
     d = _load(db, start, end, system_ids, related)
     rows = [] if no_data else _rows(d, start, end)
     breach = [r for r in rows if r["availability"] < r["target"]]
-    return {"month": label, "start": to_iso_utc(start), "end": to_iso_utc(end), "targets": TARGETS, "items": rows,
+    have, days = data_days(since, start, end)
+    return {"dataDays": have, "periodDays": days, "month": label, "start": to_iso_utc(start), "end": to_iso_utc(end), "targets": TARGETS, "items": rows,
             "noData": no_data, "recordedFrom": to_iso_utc(since) if since and start < since < end else None, "noRecord": since is None,
             "summary": {"systems": len(rows), "breach": len(breach), "worst": rows[0] if rows else None,
                         "outside": _open_outside(db, d["rel"]) if system_ids is None else None}}

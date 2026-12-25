@@ -12,6 +12,15 @@
    ========================================================= */
 
 /* Status pill. tone: ok | warn | bad | crit | na (AN TOÀN / THEO DÕI / CẢNH BÁO / VƯỢT NGƯỠNG / không áp dụng). */
+/* "Đang lọc: … · Bỏ lọc" under a filter bar: what hides rows, with one way out. parts = plain words (falsy = skipped), attr = the page's reset hook. */
+const uiFilterLine = (parts, attr) => { const p = parts.filter(Boolean); return p.length ? `<p class="cap-scope-note" role="status">Đang lọc: ${esc(p.join(' · '))} <button class="btn btn-ghost btn-sm" type="button" ${attr}>Bỏ lọc</button></p>` : ''; };
+
+/* vCenter's built-in alarm names, said in Vietnamese; a custom alarm keeps its own name. */
+const UI_ALARMS = { 'host hardware power status': 'Nguồn điện của host', 'host hardware fan status': 'Quạt của host', 'host hardware temperature status': 'Nhiệt độ host',
+  'host hardware voltage': 'Điện áp host', 'host connection and power state': 'Host mất kết nối', 'host cpu usage': 'CPU host cao', 'host memory usage': 'RAM host cao',
+  'datastore usage on disk': 'Datastore sắp đầy', 'virtual machine cpu usage': 'CPU của VM cao', 'virtual machine memory usage': 'RAM của VM cao' };
+const uiAlarmName = (name) => UI_ALARMS[String(name).toLowerCase()] || name;
+
 function uiPill(tone, label, title) {
   const t = /^[a-z][a-z0-9-]*$/.test(String(tone || '')) ? tone : 'na';   // ok | warn | bad | crit | na | prio-*
   return `<span class="pill ${t}">${esc(label)}</span>${uiTipFor(label, title)}`;
@@ -77,11 +86,11 @@ function uiListBar({ qAttr, q = '', placeholder = '', issuesAttr = '', issues = 
   return `<div class="ui-listbar"><label class="field"><span>Tìm</span><input type="search" ${qAttr} value="${esc(q)}" maxlength="120" placeholder="${esc(placeholder)}"></label>
     ${issuesAttr ? `<label class="infra-check"><input type="checkbox" ${issuesAttr}${issues ? ' checked' : ''}> Chỉ mục cần xử lý</label>` : ''}${extra}</div>`;
 }
-/* Phones: secondary filters, export and refresh sit in one closed "Lọc và xuất" row, so the list starts on the first screen. Wide
+/* Phones: secondary filters, export and refresh sit in one closed "Bộ lọc và thao tác" row, so the list starts on the first screen. Wide
    screens get the HTML as it is. `active` = how many filters are on (shown on the row). Stays open across redraws of the same page. */
 const uiFoldsOpen = new Set();
 const uiFoldKey = (label) => `${location.hash.split('?')[0]}|${label}`;
-function uiPhoneFold(html, { label = 'Lọc và xuất', active = 0 } = {}) {
+function uiPhoneFold(html, { label = 'Bộ lọc và thao tác', active = 0 } = {}) {
   if (!html || !uiPhone()) return html || '';
   return `<details class="ui-fold" data-ui-fold="${esc(label)}"${uiFoldsOpen.has(uiFoldKey(label)) ? ' open' : ''}><summary>${esc(label)}${active ? ` <span class="ui-fold-n">${uiNumber(active)} đang bật</span>` : ''}</summary><div class="ui-fold-body">${html}</div></details>`;
 }
@@ -134,8 +143,33 @@ function uiNavSync() {
   });
 }
 let uiNavTimer = 0;
-new MutationObserver(() => { cancelAnimationFrame(uiNavTimer); uiNavTimer = requestAnimationFrame(uiNavSync); })
+new MutationObserver(() => { cancelAnimationFrame(uiNavTimer); uiNavTimer = requestAnimationFrame(() => { uiNavSync(); uiRowFold(); }); })
   .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] });
+/* Phones: `<table class="table-stack" data-fold="3">` shows the first 3 cells of a row, the rest open with "Xem thêm" (a row of 9
+   labelled lines was 200-300 px tall). `td[data-fold-keep]` always shows. Nothing is hidden on wide screens. */
+function uiRowFold() {
+  if (!matchMedia('(max-width: 599px)').matches) return;      // the width at which .table-stack stacks
+  document.querySelectorAll('table.table-stack[data-fold] > tbody > tr:not([data-folded])').forEach((/** @type {HTMLTableRowElement} */ tr) => {
+    tr.dataset.folded = '';
+    const rest = [...tr.cells].slice(Number(tr.closest('table').dataset.fold)).filter(td => !td.matches('[data-fold-keep], .stack-actions') && td.textContent.trim()
+      && !td.querySelector('.pill.warn, .pill.bad, .pill.crit, input, select, textarea, button'));      // a bad level or something to fill in is never folded away
+    if (rest.length < 2) return;      // hiding one line saves nothing
+    rest.forEach(td => td.classList.add('fold-x'));
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn-link fold-btn'; b.dataset.uiFoldRow = ''; b.setAttribute('aria-expanded', 'false');
+    b.textContent = 'Xem thêm';
+    b.insertAdjacentHTML('beforeend', `<span class="sr-only"> ${esc(tr.cells[0].textContent.trim().slice(0, 60))}</span>`);
+    tr.append(Object.assign(document.createElement('td'), { className: 'fold-cell' }));      // last: column indexes (sorting) stay as they were
+    tr.lastElementChild.append(b);
+  });
+}
+document.addEventListener('click', (e) => {
+  const b = /** @type {Element} */ (e.target).closest('[data-ui-fold-row]');
+  if (!b) return;
+  e.stopPropagation();
+  const open = b.closest('tr').classList.toggle('fold-open');
+  b.setAttribute('aria-expanded', String(open)); b.firstChild.nodeValue = open ? 'Thu gọn' : 'Xem thêm';
+}, true);
 /* pill (HTML, optional): the level / warning words of the head, under the title. A blank code leaves the sub line out. */
 function uiPaneOrDialog(paneSel, title, code, body, actions, pill, selParam = '') {
   const pane = $(paneSel);
@@ -504,8 +538,9 @@ function uiSelectName(el) { if (el) { el.focus(); el.select(); } }
 function uiPanelDialog(title, body, actions) {
   const dlg = $('#spDialog');
   dlg.classList.remove('ui-sheet-dlg');           // a plain form opened from inside a sheet is a normal modal on top
-  $('#spDialogBody').onclick = null;
-  $('#spDialogBody').innerHTML = `
+  const host = $('#spDialogBody');
+  host.onclick = host.onchange = host.oninput = host.onkeydown = dlg.onclose = null;      // the previous form's handlers must not act on this one
+  host.innerHTML = `
     <div class="src-dialog-head"><div class="panel-title" role="heading" aria-level="2" id="spDialogTitle">${title}</div>
       <button class="btn btn-ghost btn-sm" type="button" data-sp-close aria-label="Đóng"><i data-lucide="x"></i></button></div>
     <div class="sp-dialog-body">${body}</div>
@@ -596,6 +631,7 @@ function uiPanelMark(panel) {
   if (on && btn && !panel.querySelector('.ui-dirty')) btn.insertAdjacentHTML('beforebegin', '<span class="ui-dirty"><span role="status">Có thay đổi chưa lưu</span><button class="btn btn-ghost btn-sm" type="button" data-ui-revert>Bỏ thay đổi</button></span>');
   if (!on) panel.querySelector('.ui-dirty')?.remove();
   panel.classList.toggle('is-dirty', on);
+  panel.querySelectorAll('[data-idle-save]').forEach(b => { b.disabled = !on; });
 }
 /* An edit made by a click (a row added or removed) raises no input event; it cannot be taken back box by box, so "Bỏ thay đổi" goes. */
 function uiPanelTouched(el) { const panel = el.closest('[data-guard]'); uiPanelEdits.add(el); uiPanelMark(panel); panel.querySelector('[data-ui-revert]')?.remove(); }
@@ -2065,6 +2101,7 @@ document.addEventListener('paste', (e) => {
 });
 /* Typed by hand: "1.200.000" is written by habit, so a dot or comma is dropped and the line below shows the grouped amount. What follows the last one
    must be three digits, else it was a decimal part ("1.200.000,00") that would now be read as 100 times the amount. */
+const UI_MONEY_DIGITS = 'Chỉ nhập chữ số, vd 100000000 cho 100 triệu đồng.';
 const UI_MONEY_WHOLE = 'Nhập số tiền nguyên, không có phần thập phân.';
 const uiIsMoney = (/** @type {any} */ t) => !!t.matches && t.matches('input[data-money]');
 const uiMoneyTail = (/** @type {HTMLInputElement} */ t) => !t.value || !t.dataset.sepAt || t.value.length - Number(t.dataset.sepAt) === 3;
@@ -2072,9 +2109,14 @@ document.addEventListener('beforeinput', (e) => {
   const t = /** @type {HTMLInputElement} */ (e.target);
   if (!uiIsMoney(t)) return;
   if (!e.data || e.inputType !== 'insertText') { delete t.dataset.sepAt; return; }
-  if (!/^[.,\se+]$/i.test(e.data)) return;
+  const letter = /^\p{L}$/u.test(e.data);      // "100tr", "2 tỷ": the letters would vanish and leave 100 đ
+  if (!letter && !/^[.,\s+]$/.test(e.data)) return;
   e.preventDefault();
   if (/[.,]/.test(e.data) && t.value) { t.dataset.sepAt = String(t.value.length); t.setCustomValidity(UI_MONEY_WHOLE); }
+  if (letter) {      // only said: the digits already typed stay valid, the next key brings the amount line back
+    const h = uiMoneyHintOf(t);
+    if (h) { h.hidden = false; h.classList.add('is-bad'); h.textContent = UI_MONEY_DIGITS; }
+  }
 });
 document.addEventListener('input', (e) => {
   const t = /** @type {HTMLInputElement} */ (e.target);

@@ -3,7 +3,13 @@
    are always generated here, never taken from stored data. Loaded after views/sizing_io.js. */
 
 const SZ_SAVED_MAX_BYTES = 1024 * 1024;
-let szSaved = null;   // { id, name, owner, shared, mine, rowVersion, sig } of the scenario the draft came from
+/* { id, name, owner, shared, mine, rowVersion, sig } of the scenario the draft came from; kept with the draft across reloads. */
+const SZ_SAVED_KEY = `${SIZING_STORE_KEY}.saved`;
+let szSaved = null;
+try { szSaved = JSON.parse(localStorage.getItem(SZ_SAVED_KEY) || 'null'); } catch (e) { /* ignore corrupt storage */ }
+function szSavedKeep() {
+  try { if (szSaved) localStorage.setItem(SZ_SAVED_KEY, JSON.stringify(szSaved)); else localStorage.removeItem(SZ_SAVED_KEY); } catch (e) { /* storage full / disabled */ }
+}
 
 /* Draft in the shape the API stores (no row ids; numbers cleaned like the calculation does). */
 function sizingDraftData() {
@@ -25,6 +31,7 @@ function szSavedInfo() {
 
 function szSavedRemember(r) {
   szSaved = { id: r.id, name: r.name, owner: r.owner, shared: r.shared, mine: r.mine, rowVersion: r.rowVersion, sig: szDraftSig() };
+  szSavedKeep();
   szSavedInfo();
 }
 
@@ -41,6 +48,7 @@ async function szSavedWrite(mode, name, shared, status) {
       ? await api.sizing.updateScenario(szSaved.id, { body: { rowVersion: szSaved.rowVersion, name, shared, data } })
       : await api.sizing.createScenario({ body: { name, shared, data } });
     szSavedRemember(r);
+    uiToast(`Đã lưu kịch bản “${r.name}”.`);
     return true;
   } catch (err) {
     uiSetStatus(status, err.message, 'error');
@@ -92,7 +100,7 @@ async function szSavedApply(id) {
   st.params.advisory = { ...SIZING_DEFAULT_ADVISORY, ...(st.params.advisory || {}) };
   st.doc = { ...SIZING_DEFAULT_DOC, ...(d.doc || {}) };
   st.report = { ...sizingDefaultReport(), ...(d.report || {}) };
-  st.result = null;
+  st.result = null; st.ran = false;
   szShowResult(false); $('#sizingAdjust').classList.add('hidden');
   persistSizing();
   renderSizingView();
@@ -130,7 +138,7 @@ async function szOpenDialog() {
         await paint();
       } else if (await uiConfirm(`Xoá kịch bản “${b.dataset.name}”?`, { okLabel: 'Xoá kịch bản' })) {
         await api.sizing.deleteScenario(b.dataset.szDel);
-        if (szSaved && String(szSaved.id) === b.dataset.szDel) { szSaved = null; szSavedInfo(); }
+        if (szSaved && String(szSaved.id) === b.dataset.szDel) { szSaved = null; szSavedKeep(); szSavedInfo(); }
         await paint();
       }
     } catch (err) { uiSetStatus('#szOpenMsg', err.message, 'error'); }
