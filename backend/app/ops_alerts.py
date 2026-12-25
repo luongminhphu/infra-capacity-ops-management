@@ -4,7 +4,7 @@ alarm and host health items at the level chosen per source. Each alert is sent o
 re-armed when it clears, so a flapping metric does not spam the channel. Delivery state is kept
 per channel (`sent_channels`): a channel that failed is retried on the next run.
 
-Channels: channels of Cài đặt → Chi phí & nhắc hạn ticked "Nhận cảnh báo vận hành" — Discord, Teams, Slack and Telegram (webhook / bot token encrypted
+Channels: channels of Cài đặt → Cảnh báo ticked "Nhận cảnh báo vận hành" — Discord, Teams, Slack and Telegram (webhook / bot token encrypted
 with secrets_box, host allow-list against SSRF, no redirect) and e-mail (the fixed recipients, SMTP of the same page). Each
 channel may set a lowest level (`ops_min_level`); quiet hours apply to every channel. Discord messages are unchanged (G10b)."""
 import datetime as dt
@@ -125,7 +125,7 @@ def _deliveries(db: Session, ch, to_new, to_resolve, post, mail):
         raise NotifyError("Kênh email chưa có người nhận cố định (email người phụ trách chỉ dùng cho nhắc hạn).")
     cfg = smtp_settings(db, "ICO – Cảnh báo vận hành")
     if cfg is None:
-        raise NotifyError("Chưa cấu hình máy chủ SMTP (Cài đặt → Chi phí & nhắc hạn).")
+        raise NotifyError("Chưa cấu hình máy chủ SMTP (Cài đặt → Cảnh báo).")
     subject = f"[ICO] Cảnh báo vận hành: {len(to_new)} mới, {len(to_resolve)} đã hết"
 
     def send_mail(text):

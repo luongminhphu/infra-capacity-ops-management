@@ -192,7 +192,7 @@ và theo cluster (cùng engine với PDF).
   RPO dưới 90%.
 - Kiểm tra sau mỗi chu kỳ đồng bộ. Mỗi cảnh báo gửi **một lần**, báo "Đã hết" khi trở lại bình thường, rồi gửi lại nếu
   tái phát.
-- Gửi tới các kênh Discord (Cài đặt → Chi phí & nhắc hạn) có tick *Nhận cả cảnh báo vận hành*.
+- Gửi tới các kênh Discord (Cài đặt → Cảnh báo) có tick *Nhận cả cảnh báo vận hành*.
 - Admin chạy thử bằng `POST /api/admin/ops-alerts/run`.
 
 **Tìm kiếm chung (Ctrl + K hoặc nút *Tìm* trên thanh trên cùng)**:
@@ -1247,7 +1247,7 @@ Mỗi kỳ (mặc định 6 tháng) ICO lập danh sách **mọi VM có owner** 
   ở Cài đặt → Rà soát owner, không gửi ai. Quản trị viên bấm **Gửi email** để gửi thật.
 - **Gửi an toàn**: mỗi email là một dòng duy nhất (kỳ, người nhận, loại); dòng được "giành" trước khi gửi nên không bao giờ gửi
   trùng (kể cả bấm gửi cùng lúc với vòng đồng bộ). Lỗi SMTP được ghi lại và gửi lại ở vòng sau (tối đa 5 lần); chưa cấu hình SMTP
-  thì email chờ, không mất lượt. Dùng máy chủ SMTP ở Cài đặt → Chi phí & nhắc hạn.
+  thì email chờ, không mất lượt. Dùng máy chủ SMTP ở Cài đặt → Cảnh báo.
 - Log vòng poll có `review_opened`, `review_sent`, `review_failed`, `review_waiting`.
 - **Kỳ theo đợt**: thay vì một email gom mọi hệ thống của owner, người lập chọn hệ thống cho từng đợt. Bật ô *Gửi theo đợt* khi
   mở kỳ (mặc định theo `REVIEW_BATCHED`, tắt; kỳ tự mở cũng theo biến này). Kỳ theo đợt là **kỳ mẹ**: không có VM, không gửi
@@ -2640,11 +2640,11 @@ khoảng bị từ chối ngay ở ô và không ghi gì. *Cảnh báo vận hà
 
 Mỗi nguồn (Capacity, Backup, Datastore, Snapshot VM, Alarm vCenter, Cảm biến host) có: bật / tắt gửi Discord, **gửi từ mức**
 (VƯỢT NGƯỠNG / CẢNH BÁO trở lên / THEO DÕI trở lên) và **kênh** (để trống = mọi kênh Discord bật "Nhận cảnh báo vận hành" ở
-Cài đặt → Chi phí & nhắc hạn). Mặc định: Datastore và Cảm biến host từ CẢNH BÁO, còn lại VƯỢT NGƯỠNG; Capacity / Backup vẫn gửi
+Cài đặt → Cảnh báo). Mặc định: Datastore và Cảm biến host từ CẢNH BÁO, còn lại VƯỢT NGƯỠNG; Capacity / Backup vẫn gửi
 khi chạm mốc 90 % như trước. **Giờ im lặng** (giờ Việt Nam, vd 22:00 – 07:00): chỉ gửi VƯỢT NGƯỠNG, các tin khác và tin "Đã hết"
 gửi khi hết giờ im lặng. Mỗi cảnh báo gửi một lần cho đến khi hết; thay đổi quy tắc được ghi nhật ký (`settings.alerts`).
 
-**Kênh nhận cảnh báo** (G10b): mọi kênh ở Cài đặt → Chi phí & nhắc hạn có tick *Nhận cả cảnh báo vận hành* — **Discord** (giữ nguyên
+**Kênh nhận cảnh báo** (G10b): mọi kênh ở Cài đặt → Cảnh báo có tick *Nhận cả cảnh báo vận hành* — **Discord** (giữ nguyên
 như trước), **Microsoft Teams** (Incoming Webhook `…webhook.office.com` hoặc URL Workflows `…logic.azure.com` /
 `…api.powerplatform.com`, tin dạng Adaptive Card), **Slack** (Incoming Webhook `https://hooks.slack.com/services/…`), **Telegram**
 (bot token từ @BotFather + Chat ID của nhóm / kênh, gửi qua `api.telegram.org`) và **email** (người nhận cố định của kênh, SMTP
@@ -2886,7 +2886,7 @@ Bật / tắt ở **Cài đặt → Tính năng** (khi tắt, API trả 404).
   UNIQUE). App tắt qua nhiều mốc thì chỉ gửi mốc nhỏ nhất đã tới; gửi lỗi tự thử lại tối đa 5 lần; tiến trình
   dừng giữa lúc gửi thì đánh dấu “Không rõ” và **không** gửi lại (admin bấm “Gửi lại” nếu cần). Mỗi kênh nhận
   một tin tổng hợp: mã, dịch vụ, nhà cung cấp, ngày hết hạn, số tiền, người phụ trách, link về app.
-- **Kênh nhắc** (Cài đặt → Chi phí & nhắc hạn, chỉ admin): máy chủ SMTP (STARTTLS / SSL / relay), kênh email
+- **Kênh nhắc** (Cài đặt → Cảnh báo, chỉ admin): máy chủ SMTP (STARTTLS / SSL / relay), kênh email
   (danh sách người nhận, tuỳ chọn gửi thêm cho người phụ trách — chỉ các khoản của họ), kênh Discord / Teams / Slack (webhook), Telegram (bot token + Chat ID);
   bật / tắt từng kênh, nút **Gửi thử**, nhật ký gửi, **Chạy nhắc hạn ngay**. Mật khẩu SMTP và webhook lưu mã hoá
   (`SECRETS_KEY`), không bao giờ trả về API. Webhook chỉ nhận `https://discord.com/api/webhooks/…`;
@@ -4257,7 +4257,10 @@ biến môi trường này; nhớ thêm `ico-postgres` và dải IP nội bộ v
   cuối cùng của tài khoản không có mật khẩu.
 - Passkey gắn với **tên miền** (RP ID = host của `PUBLIC_URL`). Đặt `PUBLIC_URL` **trước** khi người dùng tạo
   passkey; đổi tên miền thì mọi người phải tạo passkey lại.
-- Mọi lần tạo / xoá / thu hồi passkey, cấp link mời và tạo tài khoản đều ghi nhật ký (`audit_log`).
+- **Khoá tài khoản cục bộ**: ở cùng trang, *Khoá* chặn mọi cách đăng nhập, đăng xuất phiên đang mở, huỷ link mời còn hạn và thu hồi
+  token MCP; *Mở khoá* chỉ trả lại quyền đăng nhập. Không khoá được chính mình và tài khoản khẩn cấp (`AUTH_BREAKGLASS_USERS`).
+  Link mời gửi nhầm thì bấm *Huỷ link mời*.
+- Mọi lần tạo / xoá / thu hồi passkey, cấp / huỷ link mời, tạo / khoá / mở khoá tài khoản đều ghi nhật ký (`audit_log`).
 
 ### 7. Chạy sau Microsoft Entra Application Proxy (không public app ra Internet)
 

@@ -413,10 +413,10 @@ const VIEWS = {
   settings: { section: '#viewSettings',
     sub: { get: () => appState.settingsSub || 'criteria', set: (s) => { appState.settingsSub = s || 'criteria'; }, fallback: 'settings' },
     // Settings tabs whose panel is built by a view module when shown.
-    tabRender: { alerts: () => uiRequire('infra').then(() => { callIf('renderAlertSettings'); callIf('renderAnomalySettings'); callIf('renderMonthlySettings'); }, (e) => uiAlert(e.message)),
-      xcheck: () => { uiRequire('infra').then(() => callIf('renderXcheckRules'), (e) => uiAlert(e.message)); callIf('renderOutageSettings'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'), retention: () => uiRequire('retention').then(() => callIf('renderRetentionSettings'), (e) => uiAlert(e.message)),
-      cfgbackup: () => uiRequire('cfgbackup').then(() => callIf('renderBackupSettings'), (e) => uiAlert(e.message)),
-      spend: () => { if (currentUser && currentUser.spendRole && currentUser.spendRole !== 'none') uiRequire('spend').then(() => callIf('initSpendSettings', currentUser), (e) => uiAlert(e.message)); } } },
+    tabRender: { alerts: () => uiRequire('infra').then(() => { callIf('renderAlertSettings'); callIf('renderAnomalySettings'); callIf('renderMonthlySettings'); }, (e) => uiFail('Chưa mở được trang', e, () => location.reload())),
+      xcheck: () => { uiRequire('infra').then(() => callIf('renderXcheckRules'), (e) => uiFail('Chưa mở được trang', e, () => location.reload())); callIf('renderOutageSettings'); }, ai: () => callIf('renderAiSettings'), auth: () => callIf('renderAuthSettings'), users: () => callIf('renderUsersSettings'), owners: () => callIf('renderOwnerSettings'), reviews: () => callIf('renderReviewSettings'), retention: () => uiRequire('retention').then(() => callIf('renderRetentionSettings'), (e) => uiFail('Chưa mở được trang', e, () => location.reload())),
+      cfgbackup: () => uiRequire('cfgbackup').then(() => callIf('renderBackupSettings'), (e) => uiFail('Chưa mở được trang', e, () => location.reload())),
+      spend: () => { if (currentUser && currentUser.spendRole && currentUser.spendRole !== 'none') uiRequire('spend').then(() => callIf('initSpendSettings', currentUser), (e) => uiFail('Chưa mở được trang', e, () => location.reload())); } } },
 };
 
 /* Render a view, loading its lazy module first. A page left before the load finished is not drawn. */

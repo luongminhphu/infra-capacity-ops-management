@@ -975,8 +975,8 @@ const PAL_PAGE_WORDS = {
   settings: 'ngưỡng overcommit hyperthreading vm idle tiêu chí storage',
   planning: 'mua máy chủ thêm host đầu tư mở rộng', sizing: 'mua máy chủ cấu hình host', 'spend-capex': 'mua sắm máy chủ thiết bị đầu tư', 'dc-assets': 'máy chủ serial bảo hành',
   'cap-contention': 'nghẽn tài nguyên chờ cpu', 'bk-diagnose': 'backup lỗi hỏng job', 'bk-dr': 'khôi phục diễn tập', maintenance: 'bảo trì', incidents: 'sự cố lỗi cảnh báo',
-  'set-alerts': 'kênh cảnh báo giờ im lặng bất thường báo cáo tháng người nhận',
-  'set-spend': 'smtp email discord teams slack telegram webhook kênh nhận kênh gửi nhắc hạn năm tài chính',
+  'set-alerts': 'smtp email discord teams slack telegram webhook kênh nhận kênh gửi kênh cảnh báo giờ im lặng bất thường báo cáo tháng người nhận',
+  'set-spend': 'nhắc hạn năm tài chính',
   'set-features': 'bật tắt ẩn module', 'set-retention': 'xoá dữ liệu cũ dung lượng csdl', 'set-users': 'passkey tài khoản quyền vai trò',
 };
 

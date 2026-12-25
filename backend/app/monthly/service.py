@@ -311,7 +311,7 @@ def deliver_notices(db: Session, col, period: str, recipients: List[str], smtp_n
         return out
     cfg = smtp_settings(db, smtp_name)
     if cfg is None:
-        raise ValueError("Chưa cấu hình máy chủ SMTP (Cài đặt → Chi phí & nhắc hạn).")
+        raise ValueError("Chưa cấu hình máy chủ SMTP (Cài đặt → Cảnh báo).")
     try:
         subject, text, body, attachments = make_message()
     except blobstore.BlobError as exc:        # the PDF cannot be read: send nothing (never an empty attachment), note why, keep
