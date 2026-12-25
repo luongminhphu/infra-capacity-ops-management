@@ -41,7 +41,7 @@ def test_full_pool_at_the_time_is_matched_and_names_the_pool():
     d = out["diagnoses"][0]
     assert d["level"] == "crit" and d["confidence"] == "matched" and "dp-a" in d["cause"] and d["jobs"] == 40
     ev = next(e for e in d["evidence"] if e["kind"] == "pool")
-    assert ev["measuredAt"] == to_iso_utc(vn(1, 30)) and ev["confidence"] == "matched" and "97%" in ev["text"]
+    assert ev["measuredAt"] == to_iso_utc(vn(1, 30)) and ev["confidence"] == "matched" and "97 %" in ev["text"]
     assert d["codes"][0] == {"code": 129, "desc": "Disk storage unit đã đầy", "jobs": 40} and len(d["sampleJobs"]) == 40
     assert [t["at"] for t in d["timeline"]] == sorted(t["at"] for t in d["timeline"]) and "dp-a" in out["headline"]
 
