@@ -2878,6 +2878,7 @@ details.itsm-more>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var
 @media (min-width:1024px){
   .page-chrome>#pageTabs.page-tabs-many:not(.hidden):has(+.is-slim){margin-right:0;}
   .page-chrome>#pageTabs.page-tabs-many:has(+.is-slim)>.sim-tab{padding-inline:var(--space-2);}
+  .page-chrome>#pageTabs.page-tabs-many:not(.hidden)+.is-slim{margin-left:var(--space-5);margin-right:0;}      /* inset like the content when it does wrap */
   #viewVcaccess .verdict,#viewReclaim .verdict,#viewConform .verdict{margin-bottom:var(--space-3);}
 }
 /* Phones: the hidden "Mục" word gives the page name in the select its room next to the Owner button. */
