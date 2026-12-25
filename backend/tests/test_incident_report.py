@@ -52,7 +52,7 @@ def test_month_report_holds_only_that_month_and_matches_monthly_stats(db):
     d = _month(db, "2026-10")
     assert d["stats"]["total"] == 1 and [r["key"] for r in d["stats"]["bySource"]] == ["health"]
     assert [i["title"] for i in d["incidents"]["items"]] == ["oct"] and d["incidents"]["items"][0]["ticketRef"] == "123"
-    assert d["stats"]["byMonth"] == [r for r in monthly.build(db, "2026-10")["incidents"].values() if r and r["key"] == "2026-10"]
+    assert d["stats"]["byMonth"] == [monthly.build(db, "2026-10")["incidents"]["month"]]
     assert d["sla"]["month"] == "10/2026"
     q = report.build(db, *monthly.window("2026-10")[:1], monthly.window("2026-12")[0], "Quý 4/2026")     # Oct → Nov, no SLA
     assert q["sla"] is None and q["stats"]["total"] == 2 and [r["key"] for r in q["stats"]["byMonth"]] == ["2026-10", "2026-11"]
