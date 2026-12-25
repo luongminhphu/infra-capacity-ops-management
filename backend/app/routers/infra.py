@@ -10,7 +10,7 @@ from .. import alert_rules, anomaly, inbox, infra
 from ..database import get_db
 from ..downloads import attachment, stamp
 from ..models import AuditLog, User
-from ..owners.service import attach_system, find_vms
+from ..owners.service import attach_system
 from ..scope import OwnerScope, Scope, in_vm_scope, owner_scope_query
 from ..security import get_current_user, require_admin, client_ip
 
@@ -67,11 +67,7 @@ def storage_history(source_key: str, days: int = 30, user: User = Depends(get_cu
 @router.get("/infra/snapshots", summary="Danh sách snapshot VM")
 def snapshots(vcenter: Optional[str] = "all", clusters: Optional[str] = None, hosts: Optional[str] = None,
               osc: OwnerScope = Depends(owner_scope_query), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    rows = attach_system(db, osc.filter_vms(db, infra.snapshots(db, _scope(vcenter, clusters, hosts))))
-    cis = find_vms(db, {(r["vm"].lower(), r["vcenterKey"]) for r in rows})      # for "Gán hệ thống" on the picked rows
-    for r in rows:
-        r["ciId"] = next((c.id for c in cis[(r["vm"].lower(), r["vcenterKey"])]), None)
-    return rows
+    return attach_system(db, osc.filter_vms(db, infra.snapshots(db, _scope(vcenter, clusters, hosts))))
 
 
 @router.get("/infra/guest-disks", summary="Ổ đĩa trong HĐH sắp đầy (số đo Zabbix)")

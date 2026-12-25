@@ -123,9 +123,9 @@ async function pcRunMany(seq, p) {
   const rank = { stop: 0, review: 1, ready: 2 }, rankOf = (x) => (x.d ? rank[x.d.verdict.code] : 1);      // not checked sits with "Cần xem lại"
   const all = res.map((r, i) => ({ d: r.value, err: r.reason, t: p.ts[i] })).sort((a, b) => rankOf(a) - rankOf(b));
   const done = all.filter(x => x.d), failed = all.length - done.length, stop = done.filter(x => x.d.verdict.code === 'stop').length;
-  const code = stop ? 'stop' : failed || done.some(x => x.d.verdict.code === 'review') ? 'review' : 'ready';
-  const decision = { stop: 'Không nên làm', review: 'Cần xem lại', ready: 'Có thể làm' }[code], tone = PC_VERDICT[code];
-  const what = stop ? `${uiNumber(stop)} / ${uiNumber(all.length)} mục tiêu có lý do chặn` : failed ? `${uiNumber(failed)} mục tiêu chưa kiểm được` : 'không mục tiêu nào có lý do chặn';
+  const code = stop ? 'stop' : 'review';      // each check sees only its own target away: never "ready" for all of them at once
+  const decision = { stop: 'Không nên làm', review: 'Cần xem lại' }[code], tone = PC_VERDICT[code];
+  const what = stop ? `${uiNumber(stop)} / ${uiNumber(all.length)} mục tiêu có lý do chặn` : failed ? `${uiNumber(failed)} mục tiêu chưa kiểm được` : 'từng mục tiêu không có lý do chặn, nhưng chưa tính khi cùng vắng mặt';
   $('#pcVerdict').innerHTML = uiVerdictBand(tone, `${uiPill(tone, decision)}<span>${uiNumber(all.length)} mục tiêu, mỗi mục kiểm riêng</span>`,
     esc(`${decision}: ${what}.`), uiVerdictPoints(['Sức chứa khi các host cùng giờ vắng mặt: xem ở Kế hoạch nâng cấp.']), 'Kết luận kiểm tra');
   box.innerHTML = `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Kết quả từng mục tiêu</div><ul class="pc-list">${all.map(x => {

@@ -93,7 +93,7 @@ class SummaryInputs(NamedTuple):
     members: Dict[int, List[Dict[str, Any]]]        # system id -> member VM rows (`dr.service.system_members`), for the DR report
 
 
-def _client_extras(db: Session, rep: Dict[str, Any], keys: Optional[List[str]]) -> None:
+def client_extras(db: Session, rep: Dict[str, Any], keys: Optional[List[str]]) -> None:
     """Per client: `action` (what to do about the last failed / partial job) and `catalogAt` (newest unexpired Full / Incremental
     image of the catalog), so the page can say when job history and catalog disagree."""
     from sqlalchemy import func, or_
@@ -123,7 +123,6 @@ def build_summary_inputs(db: Session, server: Optional[str], days: int, check_fe
     rep = analysis.build_report(db, keys=_keys(server), days=days, th=th, vms=vms, scope=scope,
                                 schedules=schedule_rules(db), client_rpo=dr.client_rpo(db, th.rpo_by_criticality, members))
     _client_ips(rep, vms)
-    _client_extras(db, rep, _keys(server))
     if osc is not None and osc.active:
         from .client import vm_client_keys
         keys = {k for v in vms for k in vm_client_keys(v)}
@@ -143,8 +142,8 @@ def build_summary(db: Session, server: Optional[str], days: int, check_feature: 
 def coverage_owners(db: Session, rep: Dict[str, Any], inp: SummaryInputs) -> None:
     """The page's list of VMs without a good backup says who to ask (`system` {id, code, name, ownerEmail}) and carries `ciId`
     so systems can be assigned in bulk. `excludedVms` lists the VMs the name rule leaves out, with who added the word."""
-    from ..cmdb.models import Ci
     from ..owners.models import System
+    from ..owners.service import find_vms
     cov = rep.get("coverage") or {}
     if cov.get("available"):
         cov["excludedVms"] = _excluded_vms(db, inp)
@@ -154,12 +153,11 @@ def coverage_owners(db: Session, rep: Dict[str, Any], inp: SummaryInputs) -> Non
     systems = {s.id: {"id": s.id, "code": s.code, "name": s.name, "ownerEmail": s.owner_email}
                for s in db.query(System).filter(System.status == "active")}
     by = {(v.get("vcenterKey") or "", v.get("vm")): systems[sid] for sid, vms in inp.members.items() if sid in systems for v in vms}
-    ids = {(json.loads(attrs or "{}").get("vcenterKey") or "", name): i for i, name, attrs in
-           db.query(Ci.id, Ci.name, Ci.attrs).filter(Ci.type == "vm", Ci.status == "active", Ci.name.in_({r.get("vm") for r in rows}))}
+    cis = find_vms(db, {((r.get("vm") or "").lower(), r.get("vcenterKey") or "") for r in rows})
     for r in rows:
         key = (r.get("vcenterKey") or "", r.get("vm"))
         r["system"] = by.get(key)
-        r["ciId"] = ids.get(key)
+        r["ciId"] = next((c.id for c in cis[((r.get("vm") or "").lower(), key[0])]), None)
 
 
 def _excluded_vms(db: Session, inp: SummaryInputs) -> List[Dict[str, Any]]:

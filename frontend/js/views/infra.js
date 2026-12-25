@@ -653,7 +653,7 @@ async function infraSelect(sub, key, open, focus) {
   if (sub === 'datastores') infraDrawDs(out.h);
   const at = { datastores: ['infra-ds', `ds=${r.vcenterKey}|${r.key}`], snapshots: ['infra-snap', `vm=${r.vm}`], alarms: ['infra-alarm', `alarm=${r.vcenterKey}|${r.key}`],
     hosts: ['infra-health', `host=${r.host}`], guest: ['infra-guest', `vm=${r.vm}`] }[sub];
-  capWork(box, capItemAt(...at));
+  capWork(box, capItemAt(...at, r.vcenterKey));
 }
 
 /* ---------- Cài đặt: filter box + "Bật / Tắt cả nhóm" for long lists of switches ---------- */

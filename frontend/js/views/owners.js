@@ -274,7 +274,7 @@ function osOwnerForm(s, opts = {}) {
       osState.facets = null; await osAfter();
       const next = chain && pos < total && osSorted().find(x => !x.ownerEmail && x.id !== s.id);
       if (next) { osOwnerForm(await api.owners.getSystem(next.id), { chain, pos: pos + 1, total, done: { name: s.name, undo } }); return; }
-      $('#spDialog').close();
+      $('#spDialog').onclose = null; $('#spDialog').close();
       uiToast(`Đã lưu owner của ${s.name}.`, { undo });
       uiReturnFocus('[data-os-edit]');
     } catch (err) { if (!uiFieldError($('#spDialogBody'), err)) uiSetStatus($('#spDialogMsg'), err.message, 'error'); $('#osoSave').disabled = false; }
@@ -282,9 +282,10 @@ function osOwnerForm(s, opts = {}) {
   $('#osoSave').onclick = save;
   $('#spDialogBody').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.target.matches('input')) { e.preventDefault(); save(); } };
   const u = $('#osoUndo');
+  if (u) $('#spDialog').onclose = () => { $('#spDialog').onclose = null; uiToast(`Đã lưu owner của ${done.name}.`, { undo: done.undo }); };      // "Dừng": the undo moves to the toast
   if (u) u.onclick = async () => {
     u.disabled = true;
-    try { await done.undo(); u.parentElement.textContent = `Đã hoàn tác owner của ${done.name}.`; } catch (err) { u.disabled = false; uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
+    try { await done.undo(); $('#spDialog').onclose = null; u.parentElement.textContent = `Đã hoàn tác owner của ${done.name}.`; } catch (err) { u.disabled = false; uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
   };
 }
 

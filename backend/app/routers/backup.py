@@ -26,7 +26,7 @@ from ..shared import workers
 from ..timeutil import iso_tree, now_vn_str, to_iso_utc, to_vn_date, vn_to_utc
 
 from ..shared.errors import FieldError  # noqa: E402
-from ..backup.service import _keys, build_summary, build_summary_inputs, coverage_owners, schedule_rules, scope_rules, thresholds  # noqa: E402
+from ..backup.service import _keys, build_summary, build_summary_inputs, client_extras, coverage_owners, schedule_rules, scope_rules, thresholds  # noqa: E402
 from ..features import require_feature
 logger = logging.getLogger("vco.routers.backup")
 router = APIRouter(prefix="/api/backup", tags=["backup"], dependencies=[Depends(require_feature("backup"))])
@@ -97,6 +97,7 @@ def summary(server: Optional[str] = Query(default="all"), days: int = Query(defa
             osc: OwnerScope = Depends(owner_scope_query), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     res, inp = build_summary_inputs(db, server, days, osc=osc)
     coverage_owners(db, res, inp)
+    client_extras(db, res, _keys(server))
     res["failedJobs"] = res["failedJobs"][:200]
     return iso_tree(res)
 

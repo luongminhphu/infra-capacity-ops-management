@@ -529,8 +529,9 @@ function uiSelectName(el) { if (el) { el.focus(); el.select(); } }
 function uiPanelDialog(title, body, actions) {
   const dlg = $('#spDialog');
   dlg.classList.remove('ui-sheet-dlg');           // a plain form opened from inside a sheet is a normal modal on top
-  $('#spDialogBody').onclick = null;
-  $('#spDialogBody').innerHTML = `
+  const host = $('#spDialogBody');
+  host.onclick = host.onchange = host.oninput = host.onkeydown = dlg.onclose = null;      // the previous form's handlers must not act on this one
+  host.innerHTML = `
     <div class="src-dialog-head"><div class="panel-title" role="heading" aria-level="2" id="spDialogTitle">${title}</div>
       <button class="btn btn-ghost btn-sm" type="button" data-sp-close aria-label="Đóng"><i data-lucide="x"></i></button></div>
     <div class="sp-dialog-body">${body}</div>
@@ -2101,8 +2102,11 @@ document.addEventListener('beforeinput', (e) => {
   const letter = /^\p{L}$/u.test(e.data);      // "100tr", "2 tỷ": the letters would vanish and leave 100 đ
   if (!letter && !/^[.,\s+]$/.test(e.data)) return;
   e.preventDefault();
-  if ((letter || /[.,]/.test(e.data)) && t.value) { t.dataset.sepAt = String(t.value.length); t.setCustomValidity(letter ? UI_MONEY_DIGITS : UI_MONEY_WHOLE); }
-  if (letter) { const h = uiMoneyHintOf(t); if (h) { h.hidden = false; h.classList.add('is-bad'); h.textContent = UI_MONEY_DIGITS; } }
+  if (/[.,]/.test(e.data) && t.value) { t.dataset.sepAt = String(t.value.length); t.setCustomValidity(UI_MONEY_WHOLE); }
+  if (letter) {      // only said: the digits already typed stay valid, the next key brings the amount line back
+    const h = uiMoneyHintOf(t);
+    if (h) { h.hidden = false; h.classList.add('is-bad'); h.textContent = UI_MONEY_DIGITS; }
+  }
 });
 document.addEventListener('input', (e) => {
   const t = /** @type {HTMLInputElement} */ (e.target);

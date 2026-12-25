@@ -438,13 +438,14 @@ def find_vms(db: Session, pairs: Iterable[Tuple[str, str]]) -> Dict[Tuple[str, s
 
 
 def attach_system(db: Session, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """`system` / `owner` of each VM row {vm, vcenterKey}: its active system (None = unassigned). Reads only the VMs of the rows."""
+    """`system` / `owner` / `ciId` of each VM row {vm, vcenterKey}: its active system (None = unassigned). Reads only the VMs of the rows."""
     key = lambda r: (r["vm"].lower(), r["vcenterKey"])  # noqa: E731
     cis = find_vms(db, {key(r) for r in rows})
     systems = systems_of_vms(db, {c.id for found in cis.values() for c in found})
     for r in rows:
         s = next((systems[c.id] for c in cis[key(r)] if c.id in systems), {})
         r["system"], r["owner"] = s.get("name"), s.get("ownerName") or s.get("ownerEmail")
+        r["ciId"] = next((c.id for c in cis[key(r)]), None)      # what "Gán hệ thống" acts on
     return rows
 
 

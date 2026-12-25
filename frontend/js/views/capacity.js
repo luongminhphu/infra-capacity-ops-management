@@ -98,8 +98,9 @@ function capWork(box, find) {
   slot.draw();
 }
 /* The Inbox item that points at this very object: its own page + query, else a grouped row holding it. */
-function capItemAt(page, query) {
-  const at = (x) => x.page === page && decodeURIComponent(x.query || '') === query;
+function capItemAt(page, query, vc) {
+  const vcs = (x) => [x.entity, ...(x.links || []).map(l => l.entity)].filter(n => n && n.vc).map(n => n.vc);      // same name on two vCenters
+  const at = (x) => x.page === page && decodeURIComponent(x.query || '') === query && (!vc || !vcs(x).length || vcs(x).includes(vc));
   return (items) => items.find(at) || items.find(i => i.objects > 1 && (i.events || []).some(at));
 }
 document.addEventListener('click', async (e) => {
@@ -116,7 +117,7 @@ document.addEventListener('click', async (e) => {
   catch (err) { b.disabled = false; uiFail('Chưa nhận được việc', err, () => b.click()); }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() !== 'n' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, [contenteditable], dialog')) return;
+  if (String(e.key).toLowerCase() !== 'n' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, [contenteditable], dialog')) return;
   const b = [...document.querySelectorAll('[data-cap-take]')].find(x => x.offsetParent);
   if (b) { e.preventDefault(); b.click(); }
 });

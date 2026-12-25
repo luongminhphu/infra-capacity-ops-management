@@ -6,7 +6,7 @@ Nguồn: `/mnt/project-files/critique/2026-12-25-ui11/P1a…P9b.md`.
 Đổi công thức / ngưỡng / cách tính mức; việc chờ chủ sản phẩm (HA host lỗi chặn kiểm tra trước, overcommit trong SLA, đích KPI, RTO bắt buộc, trả phiếu đã duyệt, mức alarm datastore ở Inbox); xoá hẳn tài khoản.
 # Ràng buộc & quyết định
 - D1 Một cách đếm: "N việc" chỉ cho mục Inbox; đối tượng gọi đúng tên; hai số cạnh nhau nối bằng "N đối tượng gộp trong M việc".
-- D2 Điện thoại: `table-stack[data-fold=N]` (`uiRowFold`, ui.js) gập phần phụ của dòng; hai tên khối gập "Bộ lọc" / "Thao tác".
+- D2 Điện thoại: `table-stack[data-fold=N]` (`uiRowFold`, ui.js) gập phần phụ của dòng; khối gập mặc định "Bộ lọc và thao tác", khối thứ hai của trang có tên riêng.
 - D3 Lỗi kết nối: `shared/neterr.explain` cho câu nguyên nhân + bước tiếp theo, chữ gốc ở `detail` / `errorDetail`.
 - D4 Khoá tài khoản cục bộ: `users.disabled_at` (additive), chặn ở `security.local_login_allowed` nên phiên, mật khẩu, passkey, token MCP, quyền admin cùng tắt; khoá thì tăng `session_version`, huỷ link mời, thu hồi token MCP; không tự khoá mình, không khoá tài khoản dự phòng. Huỷ link mời `DELETE /users/{id}/passkey-invite`.
 - D5 Kênh nhận cảnh báo hiện ở tab Cảnh báo (cùng khối, cùng API và quyền; module tắt / thiếu quyền thì nói lý do), trang Chi phí liên kết sang.

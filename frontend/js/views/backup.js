@@ -182,7 +182,7 @@ function renderBackupHead() {
     </div>`;
   const where = st.server === 'all' ? '' : st.server, active = (where ? 1 : 0) + (BK_PERIOD_TABS.includes(st.sub) && st.days !== 7 ? 1 : 0);
   // phones: server / period / export behind one button; a failed sync stays in sight
-  head.innerHTML = `${uiPhoneFold(controls, { active })}${uiPhone() && failed.length
+  head.innerHTML = `${uiPhoneFold(controls, { label: 'Phạm vi và xuất', active })}${uiPhone() && failed.length
     ? `<p class="bk-chips">${failed.map(s => `${uiPill('crit', 'VƯỢT NGƯỠNG', `Lỗi đồng bộ: ${s.lastError}`)} <b>${esc(s.name)}</b>`).join(' ')}</p>` : ''}${status}`;
   if ($('#bkServer')) $('#bkServer').value = st.server;
   refreshIcons();
@@ -692,7 +692,7 @@ function bkCoverage(s) {
     <td class="num">${c.failing || 0}</td><td class="num">${c.unprotected ? `<b class="tone-crit">${c.unprotected}</b>` : 0}</td><td class="num">${bkPct(c.pct)}</td></tr>`).join('');
   const all = f.state === 'all';   // one state chosen = the column would repeat the filter
   const total = cov.unprotectedVms.length + cov.failingVms.length;
-  const admin = uiIsAdmin(), owners = uiCanManageOwners(), tick = admin || owners, cols = 6 + (all ? 1 : 0) + (tick ? 1 : 0);
+  const admin = uiIsAdmin(), owners = uiCanManageOwners(), tick = admin || owners, cols = 5 + (all ? 1 : 0) + (tick ? 1 : 0);
   const sel = bkState().covSel;
   const names = new Set(vms.map(v => bkCovKey(v)));
   [...sel].forEach(k => { if (!names.has(k)) sel.delete(k); });      // a row no longer listed is not acted on
