@@ -68,7 +68,11 @@ function homeCause(i) {
 const homeGroupKey = (i) => { const c = homeState.view === 'done' || homeState.q ? '' : homeCause(i); return c ? `${i.level}|${i.source}|${c}` : ''; };
 const homeSearchText = (i) => [i.title, i.detail, i.sourceLabel, ...(i.facts || []).map(f => f.value), ...(i.events || []).flatMap(e => [e.title, e.ip, e.entity && e.entity.name])].filter(Boolean).join(' ');
 const HOME_SOURCE_PAGE = { capacity: 'dashboard', backup: 'bk-overview', license: 'lic-assess', spend: 'spend-overview', guestdisk: 'infra-guest' };
-const AG_KIND = { opex: 'Opex hết hạn', payment: 'Đợt thanh toán', license: 'License hết hạn', quote: 'Báo giá hết hiệu lực', drill: 'Diễn tập khôi phục', credential: 'Key nguồn hết hạn', milestone: 'Mốc dự án' };
+const AG_KIND = { opex: 'Opex hết hạn', payment: 'Đợt thanh toán', license: 'License hết hạn', quote: 'Báo giá hết hiệu lực', drill: 'Diễn tập khôi phục', credential: 'Key nguồn hết hạn', milestone: 'Mốc dự án', warranty: 'Bảo hành Dell hết hạn', vsphere: 'License vSphere hết hạn' };
+const AG_MUTED = 'Đã bỏ qua nhắc';
+/* "Đã bỏ qua nhắc" line of one object; a mute that follows the device decision has no person or date. Not escaped. */
+const agMutedText = (m, end) => (m.by ? `Đã bỏ qua nhắc bởi ${m.by} ngày ${uiDateTime(m.at, 'short')}${m.endDate && end > m.endDate ? `, lúc hạn là ${uiDate(m.endDate)}` : ''}${m.reason ? ` · ${m.reason}` : ''}` : `Đã bỏ qua nhắc: ${m.reason}`);
+const agAskReason = (name) => uiPrompt('Lý do bỏ qua (không bắt buộc)', '', { title: `Bỏ qua nhắc: ${name}`, note: 'ICO không nhắc khoản này nữa, kể cả khi ngày hết hạn đổi.', okLabel: 'Bỏ qua nhắc', maxLength: 300 });
 
 /* Link to a page, keeping a ?query (e.g. code=OPX-…) that the page reads from the hash. */
 function homeLink(page, query) {
@@ -792,6 +796,8 @@ async function renderAgendaView() {
   if (!agState.bound) {
     agState.bound = true;
     mount.addEventListener('click', (e) => {
+      const mute = e.target.closest('[data-ag-ref]');
+      if (mute) return agMute(mute);
       if (!e.target.closest('[data-ag-clear]')) return;
       agState.kind = ''; uiSetHashParams({ kind: '' }); agRender(); $('#agKind')?.focus();
     });
@@ -802,43 +808,68 @@ async function renderAgendaView() {
       else { agState.kind = el.value; uiSetHashParams({ kind: el.value }); agRender(); }
     });
   }
-  agState.kind = AG_KIND[uiHashParams().get('kind')] ? uiHashParams().get('kind') : '';
+  const kind = uiHashParams().get('kind');
+  agState.kind = AG_KIND[kind] || kind === 'muted' ? kind : '';
   try { agState.data = await api.home.agenda({ query: { days: agState.days } }); }
   catch (err) { mount.innerHTML = uiError(err.message); return; }
   agRender();
 }
 
+/* "Bỏ qua nhắc" / "Nhắc lại" from one row. */
+async function agMute(btn) {
+  const { agSource: source, agRef: ref } = btn.dataset, on = btn.dataset.agOn === '1';
+  const it = agState.data.items.find(i => i.source === source && i.ref === ref);
+  if (!it) return;
+  let reason = '';
+  if (on) {
+    reason = await agAskReason(it.title);
+    if (reason === null) return;
+  }
+  const pos = $$('#agendaMount [data-ag-ref]').indexOf(btn);
+  const save = async (muted) => { await api.home.muteRenewal({ body: { source, ref, muted, reason: muted ? reason : undefined } }); await renderAgendaView(); };
+  const focus = () => {
+    const rows = $$('#agendaMount [data-ag-ref]');
+    (rows.find(b => b.dataset.agSource === source && b.dataset.agRef === ref) || rows[Math.min(pos, rows.length - 1)] || $('#agKind'))?.focus();
+  };
+  try { await save(on); } catch (err) { uiToast(err.message); return; }
+  focus();
+  uiToast(`${on ? AG_MUTED : 'Đã bật nhắc lại'}: ${it.title}.`, on ? { undo: async () => { await save(false); focus(); } } : {});
+}
+
 function agRender() {
-  const d = agState.data;
-  const items = d.items.filter(i => !agState.kind || i.kind === agState.kind);
+  const d = agState.data, mutedView = agState.kind === 'muted';
+  const pool = d.items.filter(i => !!i.muted === mutedView);       // muted objects show only in their own view
+  const items = pool.filter(i => mutedView || !agState.kind || i.kind === agState.kind);
   const groups = [];
   items.forEach(i => {
-    const label = i.daysLeft < 0 ? 'Đã quá hạn' : i.daysLeft <= 7 ? '7 ngày tới' : i.daysLeft <= 30 ? 'Trong 30 ngày'
+    const label = mutedView ? AG_MUTED : i.daysLeft < 0 ? 'Đã quá hạn' : i.daysLeft <= 7 ? '7 ngày tới' : i.daysLeft <= 30 ? 'Trong 30 ngày'
       : `Tháng ${i.date.slice(5, 7)}/${i.date.slice(0, 4)}`;
     let g = groups.find(x => x.label === label);
     if (!g) { g = { label, items: [] }; groups.push(g); }
     g.items.push(i);
   });
   // the verdict reads what is on screen and says which kind; other kinds that are late stay in the sentence, so a filter is never AN TOÀN (R4)
-  const name = agState.kind ? AG_KIND[agState.kind] : '', late = items.filter(i => i.daysLeft < 0), soon = items.filter(i => i.daysLeft >= 0 && ['crit', 'bad'].includes(i.tone));
-  const other = d.items.filter(i => agState.kind && i.kind !== agState.kind && i.daysLeft < 0);
+  const name = mutedView ? AG_MUTED : agState.kind ? AG_KIND[agState.kind] : '', late = items.filter(i => i.daysLeft < 0), soon = items.filter(i => i.daysLeft >= 0 && ['crit', 'bad'].includes(i.tone));
+  const other = pool.filter(i => !mutedView && agState.kind && i.kind !== agState.kind && i.daysLeft < 0);
   const lead = late.length ? late : soon.length ? soon : items, first = [...lead].sort((a, b) => uiLevelCmp(a.tone, b.tone) || a.daysLeft - b.daysLeft)[0];
   const elsewhere = other.length ? ` Loại khác còn ${fmtInt(other.length)} mốc quá hạn.` : '';
   const meta = `${d.days} ngày tới${name ? ` · ${name}` : ''}`, clear = name ? '<button class="btn btn-secondary btn-sm" type="button" data-ag-clear>Bỏ lọc loại mốc</button>' : '';
   // an empty filter is neutral: the late milestones of other types are a note, not this view's level
   const worst = first && uiWorst(...lead.map(i => i.tone), other.length ? 'warn' : 'ok');
-  const verdict = !first ? uiVerdict(name ? 'info' : 'ok', meta, `Không có mốc ${name ? `“${name}”` : 'hạn'} nào trong khoảng này.`, elsewhere ? [elsewhere.trim()] : [], 'Kết luận lịch hạn', clear)
+  const verdict = mutedView ? uiVerdict('info', meta, items.length ? `${fmtInt(items.length)} mốc đã bỏ qua nhắc.` : 'Chưa bỏ qua mốc nào.', [], 'Kết luận lịch hạn', clear)
+    : !first ? uiVerdict(name ? 'info' : 'ok', meta, `Không có mốc ${name ? `“${name}”` : 'hạn'} nào trong khoảng này.`, elsewhere ? [elsewhere.trim()] : [], 'Kết luận lịch hạn', clear)
     : uiVerdictBand(worst, `${uiPill(worst, other.length && !late.length && !['crit', 'bad', 'warn'].includes(first.tone) ? 'Loại khác quá hạn' : agWord(first))}<span>${esc(meta)}</span>`,
       esc(`${late.length ? `${fmtInt(late.length)} mốc đã quá hạn, lâu nhất` : soon.length ? `${fmtInt(soon.length)} mốc sắp đến hạn, gần nhất` : 'Chưa mốc nào gấp, gần nhất'}: ${first.title} (${
         first.daysLeft < 0 ? `quá ${-first.daysLeft} ngày` : first.daysLeft ? `còn ${first.daysLeft} ngày` : 'hôm nay'}).${elsewhere}`), clear ? `<div class="verdict-decision">${clear}</div>` : '', 'Kết luận lịch hạn');
   const when = (i) => (i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : i.daysLeft ? `Còn ${i.daysLeft} ngày` : 'Hôm nay');
   // one line per milestone: level, date, title, kind and detail
-  const row = (i) => `<li class="ag-row">${uiPill(i.tone, agWord(i))}<span class="ag-when"><b>${esc(when(i))}</b> ${esc(uiDate(i.date))}</span>
-    <a class="inline-link ag-title" href="${esc(homeLink(i.page, i.query))}">${esc(homePct(i.title))}</a><span class="muted-sub ag-detail">${esc([AG_KIND[i.kind] || i.kind, homePct(i.detail)].filter(Boolean).join(' · '))}</span></li>`;
+  const muteBtn = (i) => (i.canMute ? `<button class="btn btn-secondary btn-sm" type="button" data-ag-source="${esc(i.source)}" data-ag-ref="${esc(i.ref)}" data-ag-on="${i.muted ? '' : '1'}" aria-label="${esc(`${i.muted ? 'Nhắc lại' : 'Bỏ qua nhắc'}: ${i.title}`)}">${i.muted ? 'Nhắc lại' : 'Bỏ qua nhắc'}</button>` : '');
+  const row = (i) => `<li class="ag-row">${mutedView ? uiTag('Đã bỏ qua') : uiPill(i.tone, agWord(i))}<span class="ag-when"><b>${esc(when(i))}</b> ${esc(uiDate(i.date))}</span>
+    <a class="inline-link ag-title" href="${esc(homeLink(i.page, i.query))}">${esc(homePct(i.title))}</a><span class="muted-sub ag-detail">${esc([AG_KIND[i.kind] || i.kind, homePct(i.detail), mutedView && agMutedText(i.muted, i.date)].filter(Boolean).join(' · '))}</span>${muteBtn(i)}</li>`;
   $('#agendaMount').innerHTML = `${verdict}<section class="panel">
-    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch hạn${uiInfo('Mọi mốc có ngày: Opex hết hạn, đợt thanh toán, license hết hạn, báo giá hết hiệu lực — kể cả mốc đã quá hạn trong 90 ngày.', 'Lịch hạn gồm gì')}</div></div>
+    <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch hạn${uiInfo('Mọi mốc có ngày: Opex, license (kể cả key vSphere), bảo hành Dell hết hạn, đợt thanh toán, báo giá, mốc dự án, diễn tập, key nguồn — kể cả mốc đã quá hạn trong 90 ngày. Mục đã bỏ qua nhắc xem ở Loại mốc.', 'Lịch hạn gồm gì')}</div></div>
       <div class="panel-toolbar">
-        ${uiSelectField('agKind', 'Loại mốc', uiOption('', 'Tất cả loại', agState.kind) + Object.entries(AG_KIND).map(([k, t]) => uiOption(k, t, agState.kind)).join(''))}
+        ${uiSelectField('agKind', 'Loại mốc', uiOption('', 'Tất cả loại', agState.kind) + Object.entries(AG_KIND).map(([k, t]) => uiOption(k, t, agState.kind)).join('') + uiOption('muted', AG_MUTED, agState.kind))}
         ${uiSelectField('agDays', 'Khoảng thời gian', [30, 60, 120, 180, 365].map(n => uiOption(n, `${n} ngày tới`, agState.days)).join(''))}</div></div>
     ${groups.length ? groups.map(g => `<div class="sp-h">${esc(g.label)}</div><ul class="ag-list">${g.items.map(row).join('')}</ul>`).join('')
       : uiEmpty('Không có mốc nào trong khoảng này.')}

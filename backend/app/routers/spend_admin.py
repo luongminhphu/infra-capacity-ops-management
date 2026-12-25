@@ -4,7 +4,7 @@ Secrets (SMTP password, Discord webhook URL) are write-only: stored with secrets
 only answers hasPassword / hasWebhook, audit rows say "changed" without the value.
 """
 import datetime as dt
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy import func
@@ -15,8 +15,9 @@ from ..database import get_db
 from ..features import require_feature
 from ..models import User
 from ..security import is_admin
-from ..spend import fiscal, files, reminders, service, settings as spend_settings
-from ..spend.models import CHANNEL_KINDS, OpexItem, SpendNotifyChannel, SpendReminderLog, SpendSmtpConfig
+from ..spend import fiscal, files, renewals, reminders, service, settings as spend_settings
+from ..spend.models import (CHANNEL_KINDS, OpexItem, RenewalReminderLog, SpendNotifyChannel, SpendReminderLog,
+                            SpendSmtpConfig)
 from ..spend.notify import NotifyError, ReminderLine, parse_recipients, send, validate_discord_url, validate_slack_url, validate_teams_url
 from ..shared.webhook import telegram_url, validate_telegram_chat
 from ..spend.roles import LABELS, ROLES, effective_role, require_spend
@@ -182,7 +183,8 @@ def update_channel(channel_id: int, request: Request, data: Dict[str, Any] = Bod
 def delete_channel(channel_id: int, request: Request, user: User = Depends(admin), db: Session = Depends(get_db)):
     row = _channel(db, channel_id)
     service.audit(db, user, request, "spend.channel.delete", id=row.id, kind=row.kind, name=row.name)
-    db.query(SpendReminderLog).filter(SpendReminderLog.channel_id == row.id).delete(synchronize_session=False)
+    for log in (SpendReminderLog, RenewalReminderLog):
+        db.query(log).filter(log.channel_id == row.id).delete(synchronize_session=False)
     db.delete(row)
     db.commit()
     return {"ok": True}
@@ -207,21 +209,36 @@ def test_channel(channel_id: int, request: Request, user: User = Depends(admin),
 
 
 # ---------------------------------------------------------------- reminder log & run
+REMINDER_LOGS = {"opex": SpendReminderLog, "renewal": RenewalReminderLog}
+
+
+def _log_out(kind: str, r, code: str, title: str, channel: str) -> Dict[str, Any]:
+    return {"id": r.id, "log": kind, "code": code, "title": title, "channel": channel, "threshold": r.threshold_days,
+            "endDate": r.end_date.isoformat(), "status": r.status, "attempts": r.attempts, "error": r.last_error,
+            "createdAt": to_iso_utc(r.created_at), "sentAt": to_iso_utc(r.sent_at)}
+
+
 @router.get("/reminders", summary="Nhật ký gửi nhắc hạn")
 def reminder_log(status: Optional[str] = None, limit: int = Query(default=100, ge=1, le=500),
                  user: User = Depends(admin), db: Session = Depends(get_db)):
-    qry = db.query(SpendReminderLog, OpexItem.code, OpexItem.title, SpendNotifyChannel.name) \
-        .join(OpexItem, OpexItem.id == SpendReminderLog.opex_id) \
-        .join(SpendNotifyChannel, SpendNotifyChannel.id == SpendReminderLog.channel_id)
-    if status:
-        qry = qry.filter(SpendReminderLog.status == status)
-    rows = qry.order_by(SpendReminderLog.id.desc()).limit(limit).all()
-    counts = dict(db.query(SpendReminderLog.status, func.count()).group_by(SpendReminderLog.status).all())
+    queries = {
+        "opex": db.query(SpendReminderLog, SpendNotifyChannel.name, OpexItem.code, OpexItem.title)
+        .join(OpexItem, OpexItem.id == SpendReminderLog.opex_id),
+        "renewal": db.query(RenewalReminderLog, SpendNotifyChannel.name)}
+    rows, counts = [], {}
+    for kind, qry in queries.items():
+        log = REMINDER_LOGS[kind]
+        qry = qry.join(SpendNotifyChannel, SpendNotifyChannel.id == log.channel_id)
+        if status:
+            qry = qry.filter(log.status == status)
+        for r, channel, *opex in qry.order_by(log.created_at.desc(), log.id.desc()).limit(limit):
+            code, title = opex or (renewals.SOURCE_LABELS[r.source], r.title)
+            rows.append((r.created_at, r.id, _log_out(kind, r, code, title, channel)))
+        for key, n in db.query(log.status, func.count()).group_by(log.status):
+            counts[key] = counts.get(key, 0) + n
+    rows.sort(key=lambda x: x[:2], reverse=True)
     return {"state": spend_settings.get_state(db, "reminder"), "counts": counts, "storage": files.disk_usage(),
-            "items": [{"id": r.id, "code": code, "title": title, "channel": ch, "threshold": r.threshold_days,
-                       "endDate": r.end_date.isoformat(), "status": r.status, "attempts": r.attempts, "error": r.last_error,
-                       "createdAt": to_iso_utc(r.created_at), "sentAt": to_iso_utc(r.sent_at)}
-                      for r, code, title, ch in rows]}
+            "items": [out for _, _, out in rows[:limit]]}
 
 
 @router.post("/reminders/run", summary="Chạy gửi nhắc hạn ngay")
@@ -233,13 +250,14 @@ def run_reminders(request: Request, user: User = Depends(admin), db: Session = D
 
 
 @router.post("/reminders/{log_id}/retry", summary="Gửi lại một nhắc hạn bị lỗi")
-def retry_reminder(log_id: int, request: Request, user: User = Depends(admin), db: Session = Depends(get_db)):
+def retry_reminder(log_id: int, request: Request, log: Literal["opex", "renewal"] = "opex", user: User = Depends(admin),
+                   db: Session = Depends(get_db)):
     """Allow another round of attempts for a failed / unknown delivery (an explicit admin decision)."""
-    row = db.get(SpendReminderLog, log_id)
+    row = db.get(REMINDER_LOGS[log], log_id)
     if not row or row.status not in ("failed", "unknown"):
         raise HTTPException(409, "Chỉ gửi lại được dòng lỗi hoặc không rõ kết quả.")
     row.status, row.attempts = "failed", 0
-    service.audit(db, user, request, "spend.reminder.retry", id=row.id)
+    service.audit(db, user, request, "spend.reminder.retry", id=row.id, log=log)
     db.commit()
     return {"ok": True}
 

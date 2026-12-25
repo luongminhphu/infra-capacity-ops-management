@@ -60,6 +60,7 @@ Tài liệu ngắn cho người dùng: mỗi mục là một trang trên menu, v
 1. Đọc câu kết luận: số mốc quá hạn hoặc sắp đến hạn.
 2. Lọc theo loại mốc và khoảng thời gian nếu cần.
 3. Bấm tên mốc để mở đúng khoản và xử lý.
+4. Khoản không cần gia hạn: bấm **Bỏ qua nhắc**. Muốn nhắc lại: chọn loại mốc *Đã bỏ qua nhắc*, bấm **Nhắc lại**.
 
 ## Capacity
 

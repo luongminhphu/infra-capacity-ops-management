@@ -17,7 +17,7 @@ from .correlation import engine
 from .correlation.models import SerialAlias, SerialIndex, XcheckFinding
 from .correlation.rules import RUN_FAMILIES, RUNNING
 from .correlation.service import visible
-from .dc_assets import site_ctx, category_labels, coverage, evaluate, exclude_components, extended_until, opex_links, site_code_of
+from .dc_assets import site_ctx, category_labels, coverage, evaluate, exclude_components, kept_without_cover, opex_links, site_code_of
 from .hardware.models import HwWarranty
 from .ipam.models import IpamHost
 from .models import DcAsset
@@ -145,7 +145,7 @@ def build(db: Session, today: dt.date, spend_ok: bool) -> Dict[str, Any]:
         if ipam_on:
             lk["ipam"] = "yes" if any("ipam_host" in seen[k] for k in keys) else miss
         active = ev["hw"]["state"] == "active" or any(k in dell for k in keys)
-        kept_nocover = a.decision == "nocover" and extended_until(a, today) is not None
+        kept_nocover = kept_without_cover(a, today)
         lk["warranty"] = "yes" if active else "na" if kept_nocover else miss
         lk["owner"] = owners[a.id]["state"]
         opex_code = None

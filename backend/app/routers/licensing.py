@@ -27,6 +27,7 @@ from ..models import LicenseAssessment, LicenseEntitlement, LicenseRuleSet, Repo
 from ..features import require_feature
 from ..security import get_current_user, require_admin
 from ..shared.fastjson import FastJSON
+from ..spend import renewals
 from ..spend.roles import has_role
 from ..timeutil import now_vn_str, to_iso_utc, to_vn_str
 
@@ -337,6 +338,7 @@ def delete_entitlement(ent_id: int, db: Session = Depends(get_db), user: User = 
     row = db.query(LicenseEntitlement).filter(LicenseEntitlement.id == ent_id).first()
     if not row:
         raise HTTPException(404, "Không tìm thấy entitlement")
+    renewals.forget(db, "entitlement", [str(row.id)])
     db.delete(row)
     db.commit()
     return {"ok": True}

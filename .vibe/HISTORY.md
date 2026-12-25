@@ -5,10 +5,15 @@ Gom từ PLAN-* / CHALLENGES-* / archive / tasks / LOG cũ (xoá 07/12/2026). B�
 Mỗi mục: **M** mục tiêu · **QĐ** quyết định còn ràng buộc code · **Mở** việc Deferred / chưa làm (đánh số) · **Đóng** mục từng Deferred đã xử lý sau.
 Trạng thái "todo" trong bảng task của file cũ thường không được cập nhật; mọi tính năng dưới đây đã merge trừ khi ghi khác.
 
-## BD-1 — Biểu đồ Điều hành và Capacity (đợt 1 / 3, 25/12/2026)
+## BD-1 — Biểu đồ Điều hành và Capacity (#439, đợt 1 / 3, 25/12/2026)
 **M** Thẻ 25/12 19:09 "Toàn app, làm 3 đợt": thấy ngay cluster yếu vì mảng nào, cluster nào không chịu được mất 1 host, khi nào hết công suất. Chỉ frontend, không đổi công thức / ngưỡng / API, không thêm thư viện.
 **QĐ** ma trận điểm sức khoẻ (`hsMatrix`) là `<table>` thật, đậm nhạt theo điểm trừ / trọng số, chữ lấy `--chart-seq-ink-N`; `hsLeadIssue` là chỗ duy nhất chọn sự kiện dẫn đầu (một snapshot cũ không dẫn đầu); khối mất 1 host (`capStrip`) vẽ chỉ số xấu hơn của từng cluster, pill = `capLevel` chung với bảng, thay cột N+1 và biểu đồ 10 host; "không chịu được mất 1 host" = `capIsLost`; `execProjection` là nguồn duy nhất cho tiêu đề và nét đứt, chỉ dự phóng RAM (CPU được cấp vượt core vật lý), CPU > 150 % ghi chữ thay vì vẽ; đang lọc thì tiêu đề nói "Toàn bộ vCenter".
 **Mở** (1) cluster Proxmox / Nutanix ở môi trường hỗn hợp hiện 0 ở thành phần không đo: khi sửa cách tính điểm; (2) độ dốc dự báo tính theo số mẫu, không theo ngày (backend có sẵn); (3) `/simplify` chưa làm: backend trả trạng thái dự phóng, helper "Xem thêm" chung, khung test node chung trong conftest, gộp `execPct` / `capPct`; (4) đợt 2 Backup + Ngân sách, đợt 3 mười trang còn lại: mỗi đợt một PR, chờ duyệt (mẫu ở project files `bieu-do/`).
+
+## NH — Nhắc gia hạn mọi nguồn + Bỏ qua nhắc (#440, 25/12/2026)
+**M** Nhắc trước hạn cho Opex, license đã khai, key vSphere, bảo hành Dell qua Discord / Teams / Slack / Telegram / email; khoản không gia hạn thì *Bỏ qua nhắc* vĩnh viễn (chủ sản phẩm 25/12 19:07 và 19:11).
+**QĐ** `spend/renewals.py::due` là nơi đọc hạn cho tin nhắc và Lịch hạn; nguồn mới + tin quá hạn ghi ở `renewal_reminder_log`, mốc Opex giữ ở `spend_reminder_log`; quá hạn một tin khi ≤ 30 ngày (trừ Dell); máy Dell có Opex phủ thì nhắc theo Opex; `renewal_mute` theo nguồn + ref, không theo ngày; thiết bị *Không mua bảo hành* / đã rời DC tự im; không tắt ca đối soát bảo hành; tin nhiều phần: chỉ dòng chưa ai nhận được gửi lại; xoá đối tượng thì gọi `renewals.forget`.
+**Mở** (1) bỏ qua hàng loạt nhiều máy một lần: khi chủ sản phẩm thấy bấm từng máy quá lâu; (2) Opex bảo hành tự im vẫn *Đang hiệu lực* và có thể vào Kế hoạch năm sau: cần chủ sản phẩm chọn; (3) `ops_alerts.TEAMS_LIMIT` 12.000 ký tự có thể vượt 28 KB của Teams, gộp bộ chia tin về `shared/webhook.py`; (4) hoàn tác nhập Excel chỉ xét `spend_reminder_log`; (5) chưa thử với webhook, vCenter, OME thật.
 
 ## PQ — Ma trận phân quyền vai trò × nhóm tính năng (25/12/2026)
 **M** Mỗi tài khoản có một vai trò (Vận hành, Kỹ thuật, Kiểm toán, Tài chính), admin chỉnh ma trận trên giao diện; không có quyền thì không thấy mục đó trên trang và máy chủ từ chối (chủ sản phẩm chốt 25/12 19:00 và 19:16).

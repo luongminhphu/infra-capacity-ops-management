@@ -2519,11 +2519,12 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 .hm-row.is-member{padding-left:var(--space-6);}
 @media (max-width:639px){.hm-grp{grid-template-columns:24px 28px minmax(0,1fr) auto;}}
 .ag-list{list-style:none;margin:0;padding:0;}
-.ag-row{display:grid;grid-template-columns:9.5rem 11rem minmax(0,1fr) minmax(0,1fr);gap:var(--space-1) var(--space-3);align-items:baseline;padding:var(--space-2) 0;border-bottom:1px solid var(--border-subtle);font-size:var(--fs-body-sm);}
+.ag-row{display:grid;grid-template-columns:9.5rem 11rem minmax(0,1fr) minmax(0,1fr) 7rem;gap:var(--space-1) var(--space-3);align-items:baseline;padding:var(--space-2) 0;border-bottom:1px solid var(--border-subtle);font-size:var(--fs-body-sm);}
 .ag-row>*{min-width:0;justify-self:start;overflow-wrap:anywhere;}
+.ag-row>.btn{justify-self:end;}
 .ag-when{color:var(--text-secondary);}
 .ag-when b{color:var(--text-primary);}
-@media (max-width:1023px){.ag-row{grid-template-columns:auto 1fr;}.ag-title,.ag-detail{grid-column:1/-1;}}
+@media (max-width:1023px){.ag-row{grid-template-columns:auto 1fr;}.ag-title,.ag-detail,.ag-row>.btn{grid-column:1/-1;}.ag-row>.btn{justify-self:start;}}
 /* end UI10-1 */
 
 /* UI10-2 */
@@ -3096,3 +3097,5 @@ i.dp-after{width:14px;height:14px;background:var(--chart-s1);box-shadow:0 0 0 2p
   .dp-v .muted-sub{display:inline;margin-left:var(--space-2);}
 }
 @media (min-width:768px){.dp-hosts .hu-list li{grid-template-columns:18rem minmax(0,1fr) auto;}.dp-hosts .hu-name{grid-column:auto;}}
+/* Lịch hạn: the longest "Loại mốc" option is not cut at 390 px; the second filter wraps under it when short of room. */
+@media (max-width:639px){#agendaMount .panel-toolbar .field:has(#agKind){flex-basis:12rem;}}
