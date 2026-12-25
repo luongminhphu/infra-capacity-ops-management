@@ -191,6 +191,9 @@ def test_report_counts_demo_alerts_without_limit(db):
     k = r["kpi"]
     assert (k["alertsActive"], k["alertsHigh"], k["alerts30d"], k["vmsServers"]) == (1, 3, 3, 3)       # vm-a, vm-b protected + vm-c missing (D14: the compliance column, not the P01 rows)
     assert [(x["level"], x["blocked"]) for x in r["alerts"]] == [("crit", False), ("warn", True), ("warn", True)]
+    rows = {e["endpointId"]: e for e in r["endpoints"]}      # one severity per agent: the unhandled threat (e1) wins over its health
+    assert (rows["e1"]["level"], rows["e1"]["reason"]) == ("crit", "mã độc chưa xử lý")
+    assert rows["e2"]["level"] != "crit" and "reason" not in rows["e2"]                  # blocked: history, not a level
 
 
 def test_build_prepares_the_vm_list_once(db, monkeypatch):

@@ -221,12 +221,20 @@ async function sbSave(mount, form) {
     const v = el.value.trim();
     if (k === 'disk_gb') body.disk_gb[tier || ''] = v; else body[k] = v;
   });
+  const year = sbState.year, before = { disk_gb: {} };      // the saved prices as the boxes rendered them: saving these again is the undo
+  inputs.forEach(el => { const [k, tier] = el.dataset.sbPrice.split('|'); if (k === 'disk_gb') before.disk_gb[tier || ''] = el.defaultValue; else before[k] = el.defaultValue; });
+  const shown = new Set(inputs.map(el => el.dataset.sbPrice)), exact = (sbState.data.prices.saved || []).every(k => shown.has(k));      // a saved price with no box could not be put back
+  const toVerdict = () => { const v = mount.querySelector('.verdict'); if (!v) return; v.tabIndex = -1; v.scrollIntoView({ block: 'start' }); v.focus({ preventScroll: true }); };
   try {
-    sbState.data = await api.showback.savePrices(sbState.year, { body });
+    sbState.data = await api.showback.savePrices(year, { body });
     uiPanelSaved(form);
     sbRender(mount);
-    mount.querySelector('[data-sb-price]')?.focus();
-    uiToast(`Đã lưu đơn giá năm ${sbState.year}.`);
+    toVerdict();
+    uiToast(`Đã lưu đơn giá năm ${year}.`, { undo: exact && (async () => {
+      sbState.data = await api.showback.savePrices(year, { body: before });
+      sbRender(mount);
+      toVerdict();
+    }) });
   } catch (err) { if (!uiFieldError(form, err)) uiSetStatus('#sbPriceStatus', err.message, 'error'); }
 }
 
@@ -377,22 +385,22 @@ function rcDraw(mount) {
   const sth = (k, t, cls = '') => `<th data-key="${k}"${cls}>${t}</th>`;
   const scanOpen = denied.length > 0 || (d.scan || []).some(c => c.error);
   mount.innerHTML = `${rcVerdict(d, noPrice)}
-    ${uiKpiStrip([noPrice ? { label: 'Đề xuất', value: fmtInt(d.total.count), sub: 'chưa có đơn giá để tính tiền' }
-      : { label: 'Tiết kiệm được / tháng', value: sbMoney(d.total.saving), sub: `${fmtInt(d.total.count)} đề xuất · đơn giá năm ${d.year}` },
-      ...Object.values(d.byKind).filter(k => k.object !== 'file' && k.count).map(k => k.object ? { label: k.label, value: fmtInt(k.count), sub: 'ứng viên · không gắn tiền' }
-        : noPrice ? { label: k.label, value: fmtInt(k.count), sub: 'đề xuất' } : { label: k.label, value: sbMoney(k.saving), sub: `${fmtInt(k.count)} đề xuất` }),
-      ...(files.count ? [{ label: 'File mồ côi', value: fmtInt(files.count), sub: `ứng viên · tối đa ${fmtNum(files.gb, 1)} GB · không gắn tiền` }] : [])])}
     ${denied.length ? uiNote(`Chưa quét được datastore ở ${denied.map(x => x.name || x.key).join(', ')}: thiếu quyền. Chi tiết ở bảng Quét datastore bên dưới.`, 'warn') : ''}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Đề xuất dọn rác${uiInfo(calc, 'Cách tính đề xuất')}</div>
       ${Array.isArray(d.scan) && !d.scan.length ? '<p class="panel-sub">Chưa bật quét file datastore: bật ở Cài đặt → Nguồn dữ liệu, cần quyền Datastore.Browse.</p>' : ''}
       ${waiting.length ? `<p class="panel-sub">${esc(waiting.join('; '))}. Chưa xét giảm vCPU cho các VM này.</p>` : ''}</div>
-      <div class="panel-toolbar"><input type="search" id="rcQ" value="${esc(rcState.q)}" maxlength="120" placeholder="VM, IP, hệ thống, lý do…" aria-label="Tìm đề xuất"><select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${helped || rcState.kind === 'helps' ? `<option value="helps"${rcState.kind === 'helps' ? ' selected' : ''}>Giúp giảm nghẽn (${fmtInt(helped)})</option>` : ''}${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
-        ${uiMoreMenu([{ attr: 'data-rc-dl', label: 'Toàn bộ đề xuất (Excel)' }, list.length && { attr: 'data-rc-xlsx', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}</div></div>
+      <div class="panel-toolbar"><input type="search" id="rcQ" value="${esc(rcState.q)}" maxlength="120" placeholder="VM, IP, hệ thống, lý do…" aria-label="Tìm đề xuất">${uiPhoneFold(`<select id="rcKind" aria-label="Loại đề xuất"><option value="">Mọi loại</option>${helped || rcState.kind === 'helps' ? `<option value="helps"${rcState.kind === 'helps' ? ' selected' : ''}>Giúp giảm nghẽn (${fmtInt(helped)})</option>` : ''}${Object.entries(d.byKind).map(([k, v]) => `<option value="${k}"${k === rcState.kind ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
+        ${uiMoreMenu([{ attr: 'data-rc-dl', label: 'Toàn bộ đề xuất (Excel)' }, list.length && { attr: 'data-rc-xlsx', label: 'Danh sách đang lọc (Excel)' }], 'Xuất báo cáo', { text: 'Xuất báo cáo', icon: 'download' })}`, { active: rcState.kind ? 1 : 0 })}</div></div>
       ${pickable ? '<div class="dc-bulk bulk-bar" id="rcBulk" role="status"></div>' : ''}
       <div class="table-scroll" role="region" tabindex="0" aria-label="Đề xuất dọn rác"><table class="data-table table-stack rc-table" id="rcItems">
         <thead><tr>${pickable ? `<th class="dc-pick"><input type="checkbox" data-rc-all aria-label="Chọn mọi VM đang hiện"${shownIds.length && shownIds.every(x => rcState.sel.has(x)) ? ' checked' : ''}></th>` : ''}${sth('kind', 'Đề xuất')}${sth('object', 'Đối tượng')}${sth('system', 'Hệ thống · owner')}${sth('why', 'Lý do')}${noPrice ? '' : sth('saving', 'Tiết kiệm / tháng', ' class="num"')}</tr></thead>
         <tbody>${rows || filtered}</tbody></table></div>
       ${list.length > 1000 ? uiNote(`Đang hiện 1.000 / ${fmtInt(list.length)} dòng lớn nhất — tải Excel để xem đủ.`) : ''}</section>
+    ${uiKpiStrip([noPrice ? { label: 'Đề xuất', value: fmtInt(d.total.count), sub: 'chưa có đơn giá để tính tiền' }
+      : { label: 'Tiết kiệm được / tháng', value: sbMoney(d.total.saving), sub: `${fmtInt(d.total.count)} đề xuất · đơn giá năm ${d.year}` },
+      ...Object.values(d.byKind).filter(k => k.object !== 'file' && k.count).map(k => k.object ? { label: k.label, value: fmtInt(k.count), sub: 'ứng viên · không gắn tiền' }
+        : noPrice ? { label: k.label, value: fmtInt(k.count), sub: 'đề xuất' } : { label: k.label, value: sbMoney(k.saving), sub: `${fmtInt(k.count)} đề xuất` }),
+      ...(files.count ? [{ label: 'File mồ côi', value: fmtInt(files.count), sub: `ứng viên · tối đa ${fmtNum(files.gb, 1)} GB · không gắn tiền` }] : [])])}
     ${rcHeldHtml(d.held)}
     ${rcCleanedHtml(d.cleaned)}
     <section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Theo hệ thống</div>

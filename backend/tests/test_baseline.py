@@ -9,6 +9,7 @@ import pytest
 from app.baseline import rules as R, service
 from app.baseline.models import CfgFactState
 from test_cmdb import db  # noqa: F401  (fixture: private SQLite)
+from test_spend_opex import admin, app_  # noqa: F401  (fixtures)
 
 TODAY = dt.date(2026, 11, 21)
 GOOD_HOST = {"sshRunning": False, "sshPolicy": "off", "shellRunning": False, "shellPolicy": "off", "lockdown": "lockdownNormal",
@@ -240,3 +241,16 @@ def test_store_spbm_no_block_and_duplicate_names(db):  # noqa: F811
     service.store(db, "vc1", cfg, now)
     db.commit()
     assert not any("policyCompliance" in json.loads(f.facts) for f in db.query(CfgFactState))
+
+
+def test_turning_a_rule_off_needs_a_reason_and_is_audited(admin):  # noqa: F811
+    rule = {"enabled": False, "level": "warn", "param": None}
+    assert admin.put("/api/baseline/rules/esxi_ssh", json=rule).status_code == 422
+    assert admin.put("/api/baseline/rules/esxi_ssh", json={**rule, "reason": "vendor hỗ trợ"}).status_code == 200
+    from app.database import SessionLocal
+    from app.models import AuditLog
+    with SessionLocal() as s:
+        detail = s.query(AuditLog).filter(AuditLog.action == "baseline.rule").order_by(AuditLog.id.desc()).first().detail
+    assert "vendor hỗ trợ" in detail
+    assert admin.put("/api/baseline/rules/esxi_ssh", json=rule).status_code == 200                      # already off: nothing is hidden anew
+    assert admin.put("/api/baseline/rules/esxi_ssh", json={**rule, "enabled": True}).status_code == 200  # undo needs no reason
