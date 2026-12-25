@@ -10,6 +10,31 @@ function hsTop(x) {      // plain text: the caller escapes
   return top.map(c => `${c.label} −${uiNumber(c.deduction, 1)}${c.issues.length ? ` (${uiNumber(c.issues.length)} sự kiện)` : ''}`).join(' · ') || 'Không có điểm trừ';
 }
 
+/* Matrix of the score deductions (pure). Columns = the components in use, in the backend's order (the keys of `weights`); a cell is
+   {deduction, step}: step 0 = nothing lost, 1–5 = the share of the rescaled weight lost, in fifths; null = not scored for this row. */
+function hsMatrix(rows, available, weights) {
+  const keys = Object.keys(weights).filter(k => available.includes(k));
+  const total = keys.reduce((s, k) => s + weights[k], 0);
+  const of = (x, k) => x.components.find(c => c.key === k);
+  return { cols: keys.map(k => ({ key: k, label: rows.map(x => of(x, k)).find(Boolean)?.label || k })),
+    rows: rows.map(x => keys.map((k) => {
+      const c = of(x, k);      // the 0.05 step absorbs the one-decimal rounding of `deduction`
+      return c ? { deduction: c.deduction, step: c.deduction > 0 ? Math.min(5, Math.max(1, Math.ceil(c.deduction / (weights[k] * 100 / total) * 5 - 0.05))) : 0 } : null;
+    })) };
+}
+const HS_SHORT = { capacity: 'Capa\u00adcity', contention: 'Nghẽn', config: 'Cấu hình', lifecycle: 'Vòng đời', backup: 'Backup', hardware: 'Phần cứng', incidents: 'Sự cố' };      // phone column heads
+
+/* Block title: the lowest cluster and its heaviest open event (plain text). */
+function hsHeadline(clusters) {
+  const x = clusters[0];
+  if (!x) return 'Điểm sức khoẻ';
+  const issues = [...x.components].sort((a, b) => b.deduction - a.deduction).flatMap(c => c.issues);
+  if (!issues.length) return 'Không cluster nào bị trừ điểm';
+  const lv = uiWorst(...issues.map(i => i.level));
+  const at = issues.filter(i => i.level === lv), top = at.find(i => i.page !== 'infra-snap') || at[0];      // as the verdict above: a lone old snapshot never leads
+  return `${x.name} (${x.vcenterKey}) thấp nhất, ${uiNumber(x.score, 1)}: ${homeCleanTitle(top.title)}`;
+}
+
 function hsBreakdownHtml(x) {
   const rows = x.components.map(c => `<tr><td><b>${esc(c.label)}</b><span class="muted-sub">trọng số ${uiNumber(c.weight, 1)}</span></td>
       <td class="num">${c.deduction > 0 ? `−${uiNumber(c.deduction, 1)}` : '0'}</td>
@@ -31,21 +56,36 @@ async function renderHealthScores() {
   hsState.data = d; hsState.error = false;
   const HS_ROWS = 5;      // lowest scores first; the rest on demand
   // the score leaves N+1 out (the verdict adds it), so a cluster that cannot lose a host is always listed and marked
-  const lost = new Set(evaluateHaHeadroom().filter(h => h.eligible && capHa(h).level === 'crit').map(h => `${h.vcenterKey}|${h.cluster}`));
-  const table = (all, kind) => { const lostRow = (x) => kind === 'cluster' && lost.has(`${x.vcenterKey}|${x.name}`);
-    const rows = all.map((x, i) => [x, i]).filter(([x, i]) => hsState.all || i < HS_ROWS || lostRow(x)), trend = all.some(x => (x.trend || []).length > 1);      // no trend yet: no column of dashes
-    const level = (x) => (kind === 'cluster' ? execClusterLevel(x.name, x.vcenterKey) : { lv: x.level, parts: '' });      // one level per cluster (executive.js)
-    return `<div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>${kind === 'cluster' ? 'Mức chung' : 'Mức theo điểm'}</th><th>${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}</th>
-      <th class="num">Điểm</th>${trend ? '<th data-nosort>90 ngày</th>' : ''}<th>Trừ nhiều nhất</th></tr></thead><tbody>${rows.map(([x, i]) => `<tr class="infra-row" tabindex="0" data-hs-open="${kind}|${i}">
-      <td data-v="${UI_LEVEL_RANK[level(x).lv] ?? 9}">${HS_LV(level(x).lv)}${level(x).parts ? `<span class="muted-sub">${esc(level(x).parts)}</span>` : ''}</td><td data-label="${kind === 'cluster' ? 'Cluster' : 'Hệ thống'}"><span>${kind === 'cluster' ? uiEntityLink('cluster', x.name, x.vcenterKey, false) : `<b>${esc(x.code)}</b>`}<span class="muted-sub">${esc(kind === 'cluster' ? x.vcenterKey : x.name)} · ${uiNumber(x.vms)} VM</span></span></td>
-      <td class="num" data-label="Điểm" data-v="${x.score}"><b>${uiNumber(x.score, 1)}</b></td>${trend ? `<td data-label="90 ngày">${uiSpark((x.trend || []).map(p => p[1]), { label: 'Xu hướng 90 ngày', min: 0, max: 100 })}</td>` : ''}<td class="wrap" data-label="Trừ nhiều nhất"><span>${esc(hsTop(x))}</span></td></tr>`).join('') || uiEmptyRow(trend ? 5 : 4, 'Chưa có dữ liệu.')}</tbody></table></div>
-    ${all.length > rows.length ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-hs-all>Xem thêm ${uiNumber(all.length - rows.length)} ${kind === 'cluster' ? 'cluster' : 'hệ thống'}</button></div>` : ''}`; };
-  // both tables folded: the verdict above already names the worst; the summary keeps the count and the lowest score
-  const fold = (kind, title, all) => `<details class="exec-more" data-hs-fold="${kind}"${hsState.open[kind] ? ' open' : ''}><summary>${title} (${uiNumber(all.length)})${
-    all.length ? ` · thấp nhất ${uiNumber(Math.min(...all.map(x => x.score)), 1)}` : ''}</summary>${table(all, kind)}</details>`;
-  mount.innerHTML = `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Điểm sức khoẻ</div>
-      <p class="panel-sub">Thấp nhất trước, bấm một dòng để xem điểm trừ. Điểm không tính mất 1 host (N+1), mức chung thì có.${uiInfo('0–100 từ sự kiện và sự cố đang mở: Capacity & storage 20, Nghẽn 15, Cấu hình 10, Vòng đời 15, Backup & DR 20, Phần cứng 10, Sự cố 10. Từ 85: an toàn; từ 70: theo dõi; từ 50: cảnh báo.', 'Cách tính điểm')}</p></div></div>
-    ${fold('cluster', 'Theo cluster', d.clusters)}${fold('system', 'Theo hệ thống', d.systems)}`;
+  const lost = new Set(capLost(evaluateHaHeadroom()).map(h => `${h.vcenterKey}|${h.cluster}`));
+  const vc = historyVcenterParam();
+  // [row, index in the report]: data-hs-open points into the unfiltered list
+  const clusters = d.clusters.map((x, i) => [x, i]).filter(([x]) => vc === 'all' || x.vcenterKey === vc), systems = d.systems.map((x, i) => [x, i]);
+  const table = (all, kind) => {
+    const lostRow = (x) => kind === 'cluster' && lost.has(`${x.vcenterKey}|${x.name}`);
+    const rows = all.filter(([x], n) => hsState.all || n < HS_ROWS || lostRow(x)), noun = kind === 'cluster' ? 'Cluster' : 'Hệ thống';
+    const m = hsMatrix(rows.map(([x]) => x), d.available, d.weights);
+    const cell = (c) => (c ? `<td role="cell" class="hs-c hs-${c.step}" data-v="${c.deduction}">${c.deduction > 0 ? `−${uiNumber(c.deduction, 1)}` : '0'}</td>`
+      : '<td role="cell" class="hs-c hs-0" data-v=""><span aria-hidden="true">–</span><span class="sr-only">không tính</span></td>');
+    const tr = ([x, i], n) => {
+      // one level per cluster (executive.js); its parts are spelt out only when the pill says more than the score does
+      const lv = kind === 'cluster' ? execClusterLevel(x.name, x.vcenterKey) : { lv: x.level };
+      const why = lostRow(x) ? 'không chịu được mất 1 host' : lv.lv !== x.level ? lv.parts : '';
+      const full = kind === 'cluster' ? `${x.name} (${x.vcenterKey})` : `${x.code} ${x.name}`;
+      return `<tr role="row" class="infra-row" data-hs-open="${kind}|${i}"><th role="rowheader" scope="row" class="hs-name">${kind === 'cluster' ? uiEntityLink('cluster', x.name, x.vcenterKey, false) : `<b>${esc(x.code)}</b>`}<span class="muted-sub">${esc(kind === 'cluster' ? x.vcenterKey : x.name)} · ${uiNumber(x.vms)} VM</span></th>
+        ${m.rows[n].map(cell).join('')}<td role="cell" class="hs-total" data-v="${x.score}"><button class="link-btn" type="button" data-hs-btn aria-label="${esc(`Xem điểm trừ của ${full}: ${uiNumber(x.score, 1)} trên 100`)}">${uiNumber(x.score, 1)}</button>${HS_LV(lv.lv)}${why ? `<span class="muted-sub">${esc(why)}</span>` : ''}</td></tr>`;
+    };
+    const head = m.cols.map(c => `<th role="columnheader" scope="col"><span class="hs-full">${esc(c.label)}</span><span class="hs-short">${esc(HS_SHORT[c.key] || c.label)}</span></th>`).join('');
+    return `${rows.length ? `<div class="table-scroll"><table role="table" class="data-table hs-matrix" data-ui-sort><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col" class="hs-name">${noun}</th>${head}
+      <th role="columnheader" scope="col" class="hs-total">Điểm / 100</th></tr></thead><tbody role="rowgroup">${rows.map(tr).join('')}</tbody></table></div>` : uiEmpty('Chưa có dữ liệu.')}
+    ${all.length > rows.length ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-hs-all>Xem thêm ${uiNumber(all.length - rows.length)} ${noun.toLowerCase()}</button></div>` : ''}`;
+  };
+  const key = `<p class="hs-key muted-sub">Ít ${[1, 2, 3, 4, 5].map(n => `<i class="hs-${n}" aria-hidden="true"></i>`).join('')} Nhiều<span>0: không trừ điểm</span></p>`;
+  // clusters are open; systems stay folded, the summary keeping the count and the lowest score
+  mount.innerHTML = `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(hsHeadline(clusters.map(([x]) => x)))}</div>
+      <p class="panel-sub">Điểm trừ theo sự kiện đang mở, không phải % overcommit. Ô càng đậm càng mất nhiều so với trọng số của mảng đó; bấm một dòng để xem nguyên nhân. Điểm không tính mất 1 host (N+1), mức chung thì có.${uiInfo('0–100 từ sự kiện và sự cố đang mở: Capacity & storage 20, Nghẽn 15, Cấu hình 10, Vòng đời 15, Backup & DR 20, Phần cứng 10, Sự cố 10. Từ 85: an toàn; từ 70: theo dõi; từ 50: cảnh báo.', 'Cách tính điểm')}</p></div></div>
+    ${table(clusters, 'cluster')}
+    <details class="exec-more" data-hs-fold="system"${hsState.open.system ? ' open' : ''}><summary>Theo hệ thống (${uiNumber(systems.length)})${
+      systems.length ? ` · thấp nhất ${uiNumber(Math.min(...d.systems.map(x => x.score)), 1)}` : ''}</summary>${table(systems, 'system')}</details>${key}`;
   mount.querySelectorAll('[data-hs-fold]').forEach(el => el.addEventListener('toggle', () => { hsState.open[el.dataset.hsFold] = el.open; }));
   hsVerdictNote();
 }
@@ -58,7 +98,7 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-hs-retry]')) { renderHealthScores(); return; }
   if (e.target.closest('[data-hs-all]')) { hsState.all = true; renderHealthScores(); return; }
   const row = e.target.closest('[data-hs-open]');
-  if (!row || e.target.closest('a,button')) return;
+  if (!row || e.target.closest('a,button:not([data-hs-btn])')) return;
   const [kind, i] = row.dataset.hsOpen.split('|');
   const x = hsState.data[kind === 'cluster' ? 'clusters' : 'systems'][Number(i)];
   uiPanelDialog(`Điểm sức khoẻ — ${esc(kind === 'cluster' ? `${x.name} (${x.vcenterKey})` : `${x.code} ${x.name}`)}`, hsBreakdownHtml(x),
@@ -71,7 +111,6 @@ document.addEventListener('click', (e) => {
   to?.querySelectorAll('[data-hs-fold]').forEach(el => { el.open = true; });
   to?.scrollIntoView({ block: 'start' });
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('[data-hs-open]')) e.target.click(); });
 
 /* Cluster card (CI card): the score of that entity, null when it has none; other failures are the caller's to show. */
 async function hsIntoEntity(params) {

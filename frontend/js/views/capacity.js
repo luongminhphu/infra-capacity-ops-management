@@ -151,6 +151,44 @@ function capHa(h) {      // N+1 row of one cluster -> { label, level, cpuPct, ra
   return { label: h.label, level: lost ? 'crit' : cpuRamStatus(h.cpuPctAfter, h.ramPctAfter).cls, cpuPct: h.cpuPctAfter, ramPct: h.ramPctAfter };
 }
 
+/* Clusters (rows of evaluateHaHeadroom) that cannot lose one host — the one test behind every "không chịu được mất 1 host". */
+function capLost(ha) { return ha.filter(h => h.eligible && !h.survives); }
+
+/* One status per cluster: the worse of today and "after losing one host" (table and strip alike). ha = its evaluateHaHeadroom row. */
+function capLevel(today, ha) { return ha && ha.eligible ? uiWorst(today, capHa(ha).level) : today; }
+
+const capPct = (v) => (v === Infinity ? 'hết chỗ' : fmtPct(v));
+
+/* "Khi mất 1 host" strip. Per cluster: the worse of CPU / RAM after the loss (today's for a single host; Infinity is the worst,
+   NaN is dropped), today's figure, every host on the same metric. Worst first. Pure (test_ui_cap_strip.py). */
+function capStrip(rows, ha, hosts) {
+  const haOf = new Map(ha.map(h => [clusterKey(h.vcenterKey, h.cluster), h]));
+  const hostsOf = new Map();
+  hosts.forEach(h => { const k = clusterKey(h.vcenterKey, h.cluster); if (!hostsOf.has(k)) hostsOf.set(k, []); hostsOf.get(k).push(h); });
+  const items = rows.map(r => {
+    const k = clusterKey(r.vcenterKey, r.name), h = haOf.get(k);
+    const now = { CPU: r.model.cpuPct, RAM: r.model.ramPct };
+    const after = h && h.eligible ? { CPU: h.cpuPctAfter, RAM: h.ramPctAfter } : null;
+    const by = after || now;
+    const metric = !Number.isNaN(by.RAM) && (Number.isNaN(by.CPU) || by.RAM >= by.CPU) ? 'RAM' : 'CPU';
+    const other = metric === 'RAM' ? 'CPU' : 'RAM', key = metric === 'RAM' ? 'ramPct' : 'cpuPct';
+    return { name: r.name, vcenterKey: r.vcenterKey, label: r.label, metric, now: now[metric], after: after ? after[metric] : null,
+      otherText: `${other} ${capPct(by[other])}`, hosts: (hostsOf.get(k) || []).map(x => ({ ...x, pct: x[key] })),
+      level: capLevel(r.overall.cls, h), lost: !!h && capLost([h]).length > 0 };
+  });
+  const value = (x) => { const v = x.after ?? x.now; return Number.isNaN(v) ? -1 : v; };
+  items.sort((a, b) => uiLevelCmp(a.level, b.level) || value(b) - value(a) || 0);
+  // the axis holds every finite number up to 200 %; beyond it a mark sits on the edge and the text keeps the real figure
+  const top = items.flatMap(x => [x.now, x.after, ...x.hosts.map(o => o.pct)]).filter(Number.isFinite).reduce((a, v) => Math.max(a, v), 0);
+  return { axisMax: Math.min(200, Math.max(110, Math.ceil(top / 10) * 10)), items };
+}
+
+function capStripTitle(items) {
+  const lost = items.filter(x => x.lost);
+  if (lost.length) return `${fmtInt(lost.length)} cluster không chịu được mất 1 host, nặng nhất ${lost[0].label} (${lost[0].metric} ${capPct(lost[0].after)})`;
+  return items.some(x => x.after !== null) ? 'Mọi cluster chịu được mất 1 host' : 'Không có cluster đủ 2 host để xét mất 1 host';
+}
+
 /* Object names (esx-01, DR · vc1-…) never break at a hyphen. Text-only nodes: the headline is already escaped. */
 function capNoBreak(box) {
   const h = box.querySelector('.verdict h2');
@@ -260,25 +298,68 @@ async function capContention(box, gen, level) {
   sec.querySelector('.verdict-aside').insertAdjacentHTML('afterbegin', `<p class="verdict-evidence">${line}</p>`);
 }
 
-function renderClusterTable() {
-  // the host filter narrows the table to that host's cluster, so one page never mixes two scopes
+/* Cluster rows of the dashboard: the host filter narrows to that host's cluster, so one page never mixes two scopes. */
+function capScopeClusters() {
   const inScope = new Set(getFilteredHosts().map(h => clusterKey(h.vcenterKey, h.cluster)));
-  const rows = buildClusterRows().filter(r => appState.filters.cluster === 'all' && appState.filters.host === 'all' ? true : inScope.has(clusterKey(r.vcenterKey, r.name)));
+  return buildClusterRows().filter(r => appState.filters.cluster === 'all' && appState.filters.host === 'all' ? true : inScope.has(clusterKey(r.vcenterKey, r.name)));
+}
+
+function renderCapStrip() {
+  const box = $('#capStripPanel');
+  const { axisMax, items } = capStrip(capScopeClusters().map(r => ({ ...r, label: capLabel(r.label, r.vcenterKey) })), evaluateHaHeadroom(), buildHostRows());
+  box.classList.toggle('hidden', !items.length);
+  if (!items.length) { box.innerHTML = ''; return; }
+  const ROWS = 5;      // the rest on demand; a cluster that cannot lose a host is always shown
+  const at = (v) => (Math.min(v, axisMax) / axisMax) * 100;      // Infinity lands on the edge
+  const mark = (cls, v) => (Number.isNaN(v) ? '' : `<i class="${cls}" style="left:${at(v)}%"></i>`);
+  const zones = `<b class="dp-zone" style="left:${at(80)}%;right:${100 - at(100)}%"></b><b class="dp-zone over" style="left:${at(100)}%;right:0"></b><b class="dp-line" style="left:${at(100)}%"></b>`;
+  const hidden = items.filter((x, i) => i >= ROWS && !x.lost).length;
+  const row = (x, i) => {
+    const single = x.after === null;
+    const seg = single || Number.isNaN(x.now) || Number.isNaN(x.after) ? '' : `<b class="dp-seg" style="left:${at(x.now)}%;width:${Math.max(0, at(x.after) - at(x.now))}%"></b>`;
+    const figures = single ? `${capPct(x.now)} · chưa đủ host`
+      : `<span class="sr-only">hiện tại </span>${capPct(x.now)} <span aria-hidden="true">→</span><span class="sr-only">, khi mất 1 host </span> ${capPct(x.after)}`;
+    return `<li class="dp-row"${i >= ROWS && !x.lost ? ' hidden' : ''}>
+      <div class="dp-name">${uiEntityLink('cluster', x.name, x.vcenterKey, false)}<span class="muted-sub">${esc(uiVcName(x.vcenterKey))}</span></div>
+      <div class="dp-tr" aria-hidden="true">${zones}${x.hosts.map(h => mark('dp-host', h.pct)).join('')}${seg}${mark('dp-now', x.now)}${single ? '' : mark('dp-after', x.after)}</div>
+      <div class="dp-v"><b>${x.metric}</b> <span class="num">${figures}</span><span class="muted-sub">${esc(x.otherText)}</span></div>
+      <div class="dp-pill">${uiLevelPill(x.level)}</div>
+      <details class="dp-hosts"><summary>${fmtInt(x.hosts.length)} host<span class="sr-only"> của ${esc(x.label)}</span></summary><ul class="hu-list">${
+        x.hosts.slice().sort((a, b) => uiLevelCmp(a.overall.cls, b.overall.cls) || (b.pct || 0) - (a.pct || 0)).map(h => `<li><span class="hu-name">${uiEntityLink('host', h.host, h.vcenterKey, false)}</span>
+          <span class="num">CPU ${fmtPct(h.cpuPct)} · RAM ${fmtPct(h.ramPct)}</span>${uiPill(h.overall.cls, h.overall.text)}</li>`).join('')}</ul></details>
+    </li>`;
+  };
+  box.innerHTML = `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(capStripTitle(items))}</div>
+      <p class="panel-sub">Mỗi cluster: CPU hoặc RAM, chỉ số cao hơn khi mất 1 host, tính theo % ngưỡng overcommit.${ownerScopeActive() ? ' Đang lọc theo owner: chỉ tính VM của phạm vi này, số thực tế khi mất 1 host có thể cao hơn.' : ''}</p></div></div>
+    <ul class="dp">${items.map(row).join('')}</ul>
+    <div class="dp-axis" aria-hidden="true"><div>${[0, 80, 100].map(v => `<span style="left:${at(v)}%">${v}${v === 100 ? '\u00a0%' : ''}</span>`).join('')}</div></div>
+    ${hidden ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-dp-more>Xem thêm ${fmtInt(hidden)} cluster</button></div>` : ''}
+    <p class="dp-key muted-sub"><span><i class="dp-now"></i>Hiện tại</span><span><i class="dp-after"></i>Khi mất 1 host</span><span><i class="dp-host"></i>Từng host</span><span>Nền vàng: 80–100 %, nền đỏ: trên 100 %</span></p>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-dp-more]');
+  if (!b) return;
+  const box = b.closest('#capStripPanel'), first = box.querySelector('.dp-row[hidden] a, .dp-row[hidden] summary');
+  box.querySelectorAll('.dp-row[hidden]').forEach(li => { li.hidden = false; });
+  b.parentElement.remove();
+  if (first) first.focus();
+});
+
+function renderClusterTable() {
+  const rows = capScopeClusters();
   const tbody = $('#clusterTable tbody');
   const showStorage = !!appState.policy.includeStorage;
   // Host / VM counts sit under the name and each overcommit ratio under its bar: the status column stays on screen.
   $$('#clusterTable th').filter(th => ['hosts', 'vms', 'cpuOvercommit', 'ramOvercommit'].includes(th.dataset.key)).forEach(th => th.remove());
   $('#clusterTable th[data-key="name"]').dataset.tip = 'Dưới tên: số host và số VM của cluster.';
   $$('#clusterTable th.col-storage').forEach(th => th.classList.toggle('hidden', !showStorage));
-  if (!rows.length) { tbody.innerHTML = `<tr><td colspan="7"><div class="empty-note">Không có cluster trong phạm vi này.</div></td></tr>`; return; }
+  if (!rows.length) { tbody.innerHTML = `<tr><td colspan="6"><div class="empty-note">Không có cluster trong phạm vi này.</div></td></tr>`; return; }
 
   const ha = new Map(evaluateHaHeadroom().map(h => [clusterKey(h.vcenterKey, h.cluster), h]));
   const reclaim = clusterReclaim();
   const haOf = r => ha.get(clusterKey(r.vcenterKey, r.name));
   const reclaimOf = r => reclaim.get(clusterKey(r.vcenterKey, r.name));
-  // one status per cluster: the worse of today and "after losing one host" (same as the cluster card)
-  const n1Of = r => { const h = haOf(r); return h && h.eligible ? capHa(h).level : ''; };
-  const levelOf = r => (n1Of(r) && uiWorst(r.overall.cls, n1Of(r))) || r.overall.cls;
+  const levelOf = r => capLevel(r.overall.cls, haOf(r));      // same as the cluster card and the strip
   rows.sort((a, b) => SEVERITY_RANK(levelOf(a)) - SEVERITY_RANK(levelOf(b)) || (b.model.ramPct || 0) - (a.model.ramPct || 0));
   const sorted = applySort(rows, 'clusterTable', (r, key) => {
     switch (key) {
@@ -286,7 +367,6 @@ function renderClusterTable() {
       case 'cpuPct': return r.model.cpuPct;
       case 'ramPct': return r.model.ramPct;
       case 'storagePct': return r.model.storagePct;
-      case 'n1': { const h = haOf(r); if (!h || !h.eligible) return NaN; const v = Math.max(h.cpuPctAfter, h.ramPctAfter); return isFinite(v) ? v : 1e9; }   // no capacity left sorts as the worst
       case 'reclaim': { const x = reclaimOf(r); return x ? x.vcpu : 0; }
       case 'status': return SEVERITY_RANK(levelOf(r));
       default: return 0;
@@ -299,17 +379,10 @@ function renderClusterTable() {
       <td data-label="CPU %">${barCellHtml(r.model.cpuPct)}${isFinite(r.model.cpuOvercommit) ? `<span class="muted-sub">overcommit ${fmtX(r.model.cpuOvercommit)}</span>` : ''}</td>
       <td data-label="RAM %">${barCellHtml(r.model.ramPct)}${isFinite(r.model.ramOvercommit) ? `<span class="muted-sub">overcommit ${fmtX(r.model.ramOvercommit)}</span>` : ''}</td>
       ${showStorage ? `<td data-label="Storage %">${barCellHtml(r.model.storagePct)}</td>` : ''}
-      <td data-label="Mất 1 host (N+1)">${clusterN1Html(haOf(r))}</td>
       <td data-label="Thu hồi được">${clusterReclaimHtml(reclaimOf(r), r)}</td>
       <td data-label="Trạng thái"><span>${uiLevelPill(levelOf(r))}${levelOf(r) !== r.overall.cls ? '<span class="muted-sub">khi mất 1 host</span>' : ''}</span></td>
     </tr>
   `).join('');
-}
-
-// After losing one host: "CPU x % · RAM y %" (the level is in the status column); one host / no data -> tag.
-function clusterN1Html(h) {
-  if (!h || !h.eligible) return `<div class="cl-n1"><span>—</span>${uiTag('chưa đủ host')}</div>`;
-  return `<div class="cl-n1"><span class="mono"><span class="nowrap">CPU ${fmtPct(h.cpuPctAfter)}</span> · <span class="nowrap">RAM ${fmtPct(h.ramPctAfter)}</span></span></div>`;
 }
 
 /* The link lands on exactly these VMs: the findings list of this cluster (same conditions as Dọn rác hệ thống, rightVcpu included). */
@@ -323,48 +396,16 @@ function clusterReclaimHtml(x, r) {
 function SEVERITY_RANK(cls) { return { crit:0, bad:1, warn:2, ok:3, na:4 }[cls] ?? 5; }
 
 function renderDashboardCharts() {
+  renderCapStrip();
   const colors = chartPalette();
-  const hostRows = hostScopeRows().sort((a,b) => Math.max(b.cpuPct||0,b.ramPct||0) - Math.max(a.cpuPct||0,a.ramPct||0)).slice(0, 10);
   const dsRows = buildDatastoreRows().slice(0, 10);
 
-  ['hostUtil','datastore'].forEach(destroyChart);
+  destroyChart('datastore');
   const showStorage = !!appState.policy.includeStorage;
   const dsCard = $('#datastoreChartCard');
   const dsGrid = $('#datastoreChartGrid');
   if (dsCard) dsCard.classList.toggle('hidden', !showStorage);
   if (dsGrid) dsGrid.classList.toggle('storage-off', !showStorage);
-  const series = colors.series;
-  // ≤ 480 px: the list below replaces the canvas (long host names do not fit a bar chart that narrow)
-  const wrap = $('#chartHostUtil').parentElement;
-  let list = wrap.parentElement.querySelector('.hu-list');     // not nextElementSibling: the chart's "Xem bảng" box sits right after wrap
-  if (!list) {
-    list = document.createElement('ul'); list.className = 'hu-list'; wrap.after(list);
-    if (uiPhone()) { const fold = document.createElement('details'); fold.className = 'hm-ev-more'; fold.innerHTML = '<summary></summary>'; list.before(fold); fold.append(list); }
-  }
-  if (list.parentElement.matches('details')) list.previousElementSibling.textContent = `Xem ${fmtInt(hostRows.length)} host`;
-  list.innerHTML = hostRows.map(h => { const m = h.overall || {}; return `<li><span class="hu-name">${uiEntityLink('host', h.host, h.vcenterKey, false)}</span>
-    <span class="num">CPU ${fmtPct(h.cpuPct)} · RAM ${fmtPct(h.ramPct)}</span>${uiPill(m.cls, m.text)}</li>`; }).join('');
-  appState.charts.hostUtil = uiChart($('#chartHostUtil'), {
-    type: 'bar',
-    data: {
-      labels: hostRows.map(h => h.host),
-      datasets: [
-        { label:'CPU % ngưỡng', data: hostRows.map(h => Number((h.cpuPct||0).toFixed(1))), backgroundColor: series[0], borderRadius: 3, barPercentage: .8 },
-        { label:'RAM % ngưỡng', data: hostRows.map(h => Number((h.ramPct||0).toFixed(1))), backgroundColor: series[1], borderRadius: 3, barPercentage: .8 }
-      ]
-    },
-    options: Object.assign(uiChartBase(colors, { indexAxis:'y',
-      onClick: (_, els) => { const h = els.length && hostRows[els[0].index]; if (h) location.hash = uiEntityHref('host', h.host, h.vcenterKey); },
-      onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : ''; },
-      scales: { x: { beginAtZero:true, suggestedMax: 100, ticks:{color:colors.axis}, grid:{color:colors.grid} },
-                // reserve room for full host names (they were clipped on the left)
-                y: { ticks:{color:colors.text, autoSkip:false}, grid:{display:false}, afterFit: (sc) => { sc.width = Math.max(sc.width, 190); } } } }), {
-      // the bars are % of the overcommit threshold: mark THEO DÕI (80 %) and the threshold itself (100 %), as the cluster bullets do
-      plugins: { legend: { labels: { color: colors.text, boxWidth: 12, boxHeight: 12 } },
-        annotationThreshold: { axis: 'x', lines: [{ value: 80, label: '80 %', color: colors.axis }, { value: 100, label: 'Ngưỡng', color: chartPalette().crit }] } } }),
-    plugins: [uiThresholdPlugin]
-  });
-
   if (showStorage) appState.charts.datastore = uiChart($('#chartDatastore'), {
     type: 'bar',
     data: {
@@ -376,7 +417,6 @@ function renderDashboardCharts() {
     },
     options: { maintainAspectRatio:false, plugins:{legend:{labels:{color:colors.text}}}, scales:{ x:{ticks:{color:colors.muted},grid:{color:colors.divider}}, y:{beginAtZero:true,ticks:{color:colors.muted},grid:{color:colors.divider}} } }
   });
-
 }
 /* =========================================================
    Render: Compliance & Inventory views
@@ -486,7 +526,7 @@ const cpSort = (rows, pct) => rows.slice().sort((a, b) => FINDING_ORDER[findingL
 /* Clusters that cannot lose one host, inside the top-bar scope (shown here, not a finding: no code). */
 function cpLost() {
   if (appState.filters.host !== 'all') return [];
-  return evaluateHaHeadroom().filter(h => h.eligible && !h.survives && (appState.filters.cluster === 'all' || h.cluster === appState.filters.cluster));
+  return capLost(evaluateHaHeadroom()).filter(h => appState.filters.cluster === 'all' || h.cluster === appState.filters.cluster);
 }
 /* "Cannot lose one host" as rows of the list (kind n1). Not a core.js finding: no reconciliation code, not in the PDF. */
 function cpN1() {

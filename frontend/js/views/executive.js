@@ -9,7 +9,7 @@
 
 /** Toggle a canvas + its sibling empty-state note without ever removing the
  *  canvas node, so repeated renders (toggling perspective back and forth)
- *  keep working. `hasData` controls which one is visible. */
+ *  keep working. `hasData` controls which one is visible. Used by history.js. */
 function toggleChartEmptyState(canvasId, hasData, emptyMessage) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
@@ -30,7 +30,7 @@ function renderExecutiveKpis() {
   const model = buildCapacityModel(appState.hosts, appState.vms);
   const findings = buildComplianceFindings();
   const critCount = findings.filter(f => f.severity === 'critical').length;
-  const noHa = new Set(evaluateHaHeadroom().filter(h => h.eligible && !h.survives).map(h => `${h.vcenterKey}|${h.cluster}`));      // same test as the decision "Bổ sung host dự phòng"
+  const noHa = new Set(capLost(evaluateHaHeadroom()).map(h => `${h.vcenterKey}|${h.cluster}`));      // same test as the decision "Bổ sung host dự phòng"
   const over = clusters.filter(c => c.overall.cls === 'crit' || c.overall.cls === 'bad'), lost = clusters.filter(c => noHa.has(`${c.vcenterKey}|${c.name}`));
   const overCount = new Set([...over, ...lost]).size;
 
@@ -65,56 +65,90 @@ function renderExecutiveTopRisk() {
     metrics: [{ label: 'CPU', pct: c.model.cpuPct }, { label: 'RAM', pct: c.model.ramPct }] }; }), { empty: 'Chưa có dữ liệu cluster.' });
 }
 
-function renderExecutiveForecastCard(elId, label, forecast, unavailableReason) {
-  const el = $(elId);
-  if (!forecast) {
-    el.classList.remove('risk');
-    el.innerHTML = `<h3 class="exec-fc-h">${esc(label)}</h3><p>${esc(unavailableReason || 'Chưa có dữ liệu dự báo.')}</p>`;
-    return;
+/* The physical-capacity section: headline, explanation and chart rows. Pure (no DOM / appState), run by tests in node.
+   trend = [{date, usedVcpu, totalLogicalCores, usedRamGB, totalRamGB}] (null when the request failed); forecast = the backend's,
+   its slope is never recomputed here. RAM only is projected (CPU may exceed 100 % of physical cores by design).
+   Returns {title, note, empty, open, points: [{x: day number (UTC), date, cpu, ram, proj}], axisMax}. */
+function execProjection(trend, forecast, scoped) {
+  const DAY = 864e5, MIN_DAYS = 30, HORIZON = 365;      // MIN_DAYS = report_pdf.HISTORY_MIN_DAYS
+  const n = (v) => v.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
+  const share = (used, total) => (total ? used / total * 100 : null);
+  const points = (trend || []).map(t => ({ x: Date.parse(t.date) / DAY, date: String(t.date).slice(0, 10),
+    cpu: share(t.usedVcpu, t.totalLogicalCores), ram: share(t.usedRamGB, t.totalRamGB), proj: null }));
+  const ram = forecast && forecast.ram, now = [...points].reverse().find(p => p.ram !== null);
+  const span = points.length ? points[points.length - 1].x - points[0].x + 1 : 0;
+  let title, open = false, drawn = false, empty = '';
+  if (!trend) { title = 'RAM vật lý: không tải được lịch sử'; empty = 'Không tải được lịch sử.'; }
+  else if (points.length < 2) {
+    title = 'RAM vật lý: chưa đủ lịch sử để dự phóng';
+    empty = `Cần ít nhất 2 ngày dữ liệu để vẽ xu hướng; hiện có ${points.length}. Dữ liệu tích luỹ sau mỗi lần đồng bộ vCenter hoặc import.`;
+  } else if (ram && ram.currentPct >= 100) { title = `RAM vật lý đã cấp ${n(ram.currentPct)} %, vượt công suất`; open = !scoped; }
+  else if (span < MIN_DAYS || !ram || !now) title = `RAM vật lý: chưa đủ lịch sử để dự phóng (${n(span)} ngày, cần ${MIN_DAYS})`;
+  else if (ram.daysTo100Pct === null) title = `RAM vật lý đi ngang hoặc giảm, hiện ${n(ram.currentPct)} %`;
+  else if (ram.daysTo100Pct > HORIZON) title = `RAM vật lý chưa chạm 100 % trong 12 tháng tới, hiện ${n(ram.currentPct)} %`;
+  else {
+    const x = now.x + ram.daysTo100Pct, date = new Date(x * DAY).toISOString().slice(0, 10);
+    title = `RAM vật lý chạm 100 % khoảng ${date.slice(5, 7)}/${date.slice(0, 4)}, hiện ${n(ram.currentPct)} %`;
+    now.proj = now.ram;
+    points.push({ x, date, cpu: null, ram: null, proj: 100 });
+    drawn = true; open = !scoped;
   }
-  const isRisk = forecast.daysTo100Pct && forecast.daysTo100Pct <= 180;
-  el.classList.toggle('risk', !!isRisk);
-  el.innerHTML = `
-    <h3 class="exec-fc-h">${esc(label)} — hiện tại ${fmtNum(forecast.currentPct, 0)}\u00a0% công suất vật lý</h3>
-    <p>${esc(forecast.insight)}</p>`;
+  const max = Math.max(0, ...points.map(p => Math.max(p.cpu || 0, p.ram || 0)));
+  return { title: (scoped ? 'Toàn bộ vCenter: ' : '') + title, empty, open, points, axisMax: Math.max(110, Math.ceil(max / 10) * 10),
+    note: `Nét liền là số đo${drawn ? ', nét đứt là dự phóng RAM' : ''}, vạch đỏ là 100 % công suất vật lý. Mốc ở đây theo xu hướng đo được 90 ngày qua; thẻ đề xuất dùng kịch bản tăng trưởng giả định và phần lịch sử so đầu kỳ với cuối kỳ, nên ba mốc có thể khác nhau.` };
 }
 
 /* trendData: the `trend` piece of /dashboard/executive (null when that request failed). */
-function renderExecutiveTrendChart(trendData) {
-  if (!trendData) trendData = { trend: [], forecast: { available: false, reason: 'Không tải được lịch sử.' } };
-  const colors = chartPalette();
+function renderExecutiveTrendChart(trendData, scoped) {
+  const view = execProjection(trendData ? trendData.trend || [] : null, trendData && trendData.forecast, scoped);
+  const box = $('#execTrendBox'), canvas = $('#chartExecTrend');
+  $('#execTrendTitle').textContent = view.title;
+  $('#execTrendNote').textContent = view.empty ? '' : view.note;
+  $('#execTrendEmpty').textContent = view.empty;
+  $('#execTrendEmpty').classList.toggle('hidden', !view.empty);
+  canvas.parentElement.classList.toggle('hidden', !!view.empty);
+  // opened on the first draw only; afterwards the reader's choice stays
+  if (trendData && !box.dataset.drawn) { box.dataset.drawn = '1'; if (view.open) box.open = true; }
   destroyChart('execTrend');
+  if (view.empty) return;
 
-  const trend = trendData.trend || [];
-  const labels = trend.map(t => uiDate(t.date).slice(0, 5));      // dd/mm
-  const cpuUsedPct = trend.map(t => t.totalLogicalCores ? (t.usedVcpu / t.totalLogicalCores) * 100 : null);
-  const ramUsedPct = trend.map(t => t.totalRamGB ? (t.usedRamGB / t.totalRamGB) * 100 : null);
-
-  toggleChartEmptyState('chartExecTrend', labels.length > 1, `Cần ít nhất 2 ngày dữ liệu để vẽ xu hướng; hiện có ${labels.length}. Dữ liệu tích luỹ sau mỗi lần đồng bộ vCenter hoặc import.`);
-  if (labels.length > 1) {
-    appState.charts.execTrend = uiChart($('#chartExecTrend'), {
+  const pts = view.points, first = pts[0].x, last = pts[pts.length - 1].x;
+  const end = pts.findIndex(p => p.ram === null && p.proj !== null), now = pts.findIndex(p => p.proj !== null);
+  const measured = end < 0 ? pts.length - 1 : now;
+  const day = (x) => uiDate(new Date(x * 864e5).toISOString());
+  appState.charts.execTrend = uiChart(canvas, () => {
+    const colors = chartPalette();
+    const line = (label, key, color, extra) => ({ label, data: pts.map(p => p[key]), borderColor: color, backgroundColor: color,
+      borderWidth: 2, borderDash: [], fill: false, pointRadius: (c) => (c.dataIndex === measured ? 4 : 0), pointHitRadius: 8, ...extra });
+    return {
       type: 'line',
       data: {
-        labels,
+        xLabels: pts.map(p => p.x),                                                          // positions on the linear day axis
+        labels: pts.map((p, i) => uiDate(p.date) + (i === end ? ' (dự phóng)' : '')),        // row names of "Xem bảng"
         datasets: [
-          { label: 'CPU % công suất vật lý', data: cpuUsedPct, borderColor: colors.series[0], backgroundColor: colors.series[0], borderWidth: 2, pointRadius: 2, tension: .25, fill: false },
-          { label: 'RAM % công suất vật lý', data: ramUsedPct, borderColor: colors.series[1], backgroundColor: colors.series[1], borderWidth: 2, pointRadius: 2, tension: .25, fill: false },
-        ]
+          line('RAM % công suất vật lý', 'ram', colors.series[0]),
+          ...(end < 0 ? [] : [line('RAM dự phóng', 'proj', colors.series[0], { borderDash: [6, 4], spanGaps: true, pointStyle: 'rectRot', pointRadius: (c) => (c.dataIndex === end ? 4 : 0) })]),
+          line('CPU % công suất vật lý', 'cpu', colors.other, { borderWidth: 1.5, borderDash: [2, 3], pointStyle: 'triangle' }),
+        ],
       },
       options: {
-        responsive: true, maintainAspectRatio: false,
+        responsive: true, maintainAspectRatio: false, interaction: { mode: 'nearest', axis: 'x', intersect: false },
         scales: {
-          x: { ticks: { color: colors.axis, maxRotation: 0 }, grid: { display: false } },
-          y: { beginAtZero: true, max: 100, ticks: { color: colors.axis }, grid: { color: colors.grid } },
+          x: { type: 'linear', min: first, max: last, grid: { display: false },
+            ticks: { color: colors.axis, maxRotation: 0, maxTicksLimit: 6, autoSkipPadding: 12, precision: 0,
+              callback: (v) => (last - first > 120 ? day(v).slice(3) : day(v).slice(0, 5)) } },
+          y: { beginAtZero: true, max: view.axisMax, ticks: { color: colors.axis, callback: (v) => `${uiNumber(v)} %` }, grid: { color: colors.grid } },
         },
-        plugins: { legend: { labels: { color: colors.text } } },
-      }
-    });
-  }
-
-  const forecast = trendData.forecast || {};
-  renderExecutiveForecastCard('#execForecastCpu', 'Dự báo CPU', forecast.cpu, forecast.reason);
-  renderExecutiveForecastCard('#execForecastRam', 'Dự báo RAM', forecast.ram, forecast.reason);
+        plugins: {
+          legend: { labels: { color: colors.text, usePointStyle: true, boxHeight: 7 } },     // the point shape names the series
+          tooltip: { callbacks: { title: (items) => (items.length ? items[0].label : ''), label: (c) => `${c.dataset.label}: ${uiNumber(c.parsed.y, 1)} %` },
+            filter: (c) => !(end >= 0 && c.dataset.label === 'RAM dự phóng' && c.dataIndex === now) },
+          annotationThreshold: { value: 100 },
+        },
+      },
+      plugins: [uiThresholdPlugin],
+    };
+  });
 }
 
 /* byVcenter: { key: { hosts, vms } } from /dashboard/executive (null when that request failed). */
@@ -176,7 +210,7 @@ function execClusterLevel(name, vc) {
   const score = ((hsState.data || {}).clusters || []).find(x => x.name === name && x.vcenterKey === vc);
   const parts = [score && score.level, cap && cap.overall.cls, n1 && capHa(n1).level].filter(Boolean);
   return { lv: parts.length ? uiWorst(...parts) : 'na', parts: [score && `theo điểm: ${uiLevelWord(score.level)}`, cap && `overcommit: ${uiLevelWord(cap.overall.cls)}`,
-    n1 && capHa(n1).level === 'crit' && 'không chịu được mất 1 host'].filter(Boolean).join(' · ') };
+    n1 && capLost([n1]).length && 'không chịu được mất 1 host'].filter(Boolean).join(' · ') };
 }
 
 /* The objects behind the worst level, heaviest first: clusters / systems by score, then what no score counts.
@@ -249,7 +283,7 @@ function renderExecutiveBriefCard(brief) {
   }
   // capacity includes "lose one host", from the same rows as the Capacity page
   const rows = evaluateHaHeadroom().filter(h => h.eligible), ha = rows.map(capHa);
-  const lostRows = rows.map((h, i) => ({ ...h, cpuPct: ha[i].cpuPct, ramPct: ha[i].ramPct })).filter((h, i) => ha[i].level === 'crit')
+  const lostRows = capLost(rows).map(h => ({ ...h, cpuPct: h.cpuPctAfter, ramPct: h.ramPctAfter }))
     .sort((a, b) => Math.max(b.cpuPct || 0, b.ramPct || 0) - Math.max(a.cpuPct || 0, a.ramPct || 0));
   const lost = lostRows.length;
   const cap = ha.length ? uiWorst(UI_LEVELS[brief.health_cls] ? brief.health_cls : 'info', ...ha.map(h => h.level)) : UI_LEVELS[brief.health_cls] ? brief.health_cls : 'na';
@@ -342,7 +376,7 @@ async function renderExecutiveView() {
   } catch (err) {
     error = err.message || String(err);
   }
-  renderExecutiveTrendChart(d && d.trend);
+  renderExecutiveTrendChart(d && d.trend, historyVcenterParam() !== 'all' || !!(d && d.ownerScope));
   // the trend and forecast ignore both filters; the KPIs above do not
   $('#execPhysicalScope').textContent = historyVcenterParam() !== 'all' || (d && d.ownerScope) ? ' Biểu đồ và dự báo tính trên toàn bộ vCenter, không theo bộ lọc đang chọn.' : '';
   renderExecutiveByVcenterChart(d && d.byVcenter);
