@@ -84,7 +84,7 @@ def _system_items(dr: Optional[Dict[str, Any]], assess: bool) -> List[Dict[str, 
                     "unprotected": vms - prot, "overRpo": s.get("overRpo") or 0, "rpoHours": s.get("rpoHours"),
                     "hoursSince": max(hours) if hours else None, "rpoOk": rpo_ok,
                     "worm": prot > 0 and (s.get("immutable") or 0) >= prot,
-                    "drillOk": (s.get("drill") or {}).get("level", "ok") == "ok", "level": level})
+                    "drillOk": (s.get("drill") or {}).get("level", "ok") != "bad", "level": level})
     return out
 
 
@@ -171,10 +171,10 @@ def _drill_card(items: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     bad = [s for s in items if not s["drillOk"]]
     if not bad:
         return None
-    return _card("drill", f"{len(bad)} hệ thống quan trọng quá hạn diễn tập khôi phục",
-                 "Lần diễn tập gần nhất quá 12 tháng hoặc chưa có.", "Chưa chứng minh được khôi phục kịp khi có sự cố.",
+    return _card("drill", f"{len(bad)} hệ thống quan trọng cần diễn tập khôi phục",
+                 "Lần diễn tập gần nhất quá 12 tháng, không đạt hoặc chưa có.", "Chưa chứng minh được khôi phục kịp khi có sự cố.",
                  f"Lên lịch diễn tập khôi phục cho {_names(bad)} trong quý này, ghi kết quả vào ICO.", "Quý này", "tb", False,
-                 {"kind": "target", "now": len(bad), "nowCls": "warn", "caption": "Số hệ thống quan trọng quá hạn diễn tập"})
+                 {"kind": "target", "now": len(bad), "nowCls": "warn", "caption": "Số hệ thống quan trọng cần diễn tập"})
 
 
 def _fail_card(rep: Dict[str, Any], th: Dict[str, Any]) -> Optional[Dict[str, Any]]:

@@ -500,7 +500,7 @@ def incident_detail(db: Session, iid: int) -> Dict[str, Any]:
     evs = db.query(OpsEvent).filter(OpsEvent.incident_id == iid).order_by(OpsEvent.at, OpsEvent.id).limit(1000).all()
     cis = {inc.ci_id, inc.root_ci_id} | {e.ci_id for e in evs}
     return {**incident_out(inc, _ci_names(db, [inc.ci_id, inc.root_ci_id]), _assignee_names(db, [inc]), sdp_base()), "events": [event_out(e) for e in evs],
-            "activeFaults": _active_faults(db, [iid]).get(iid, 0),
+            "activeFaults": _active_faults(db, [iid]).get(iid, 0), "canReopen": _reopen_block(db, inc, dt.datetime.utcnow()) is None,
             "changesBefore": changes.before(db, cis, inc.opened_at)}        # G6: what changed on these CIs in the 24 h before
 
 
@@ -595,20 +595,28 @@ def act(db: Session, user, iid: int, action: str, assignee: Optional[str] = None
     return incident_out(inc, _ci_names(db, [inc.ci_id]), _assignee_names(db, [inc]), sdp_base())
 
 
-def _reopen(db: Session, inc: OpsIncident, now: dt.datetime) -> None:
-    """Undo a close. Only while something is still wrong and no other incident took over the object — otherwise the next
-    round would close it again, or two open incidents would share a group_key."""
+def _reopen_block(db: Session, inc: OpsIncident, now: dt.datetime) -> Optional[str]:
+    """Why a closed incident cannot be reopened, None = it can: only while something is still wrong and no other incident took over
+    the object — otherwise the next round would close it again, or two open incidents would share a group_key."""
     if inc.status != "resolved":
-        raise HTTPException(409, "Chỉ mở lại được sự cố đã đóng.")
+        return "Chỉ mở lại được sự cố đã đóng."
     if now - inc.resolved_at > dt.timedelta(days=REOPEN_DAYS):
-        raise HTTPException(409, f"Sự cố đã đóng quá {REOPEN_DAYS} ngày nên không mở lại được.")
-    events = db.query(OpsEventOpen).filter(OpsEventOpen.incident_id == inc.id).all()
-    if not events:
-        raise HTTPException(409, "Không còn sự kiện nào đang mở nên không cần mở lại.")
+        return f"Sự cố đã đóng quá {REOPEN_DAYS} ngày nên không mở lại được."
+    # an incident of one-off events (HA restart, host lost) never has an open event: it can come back until the round itself would close it
+    fresh = inc.opened_at >= now - dt.timedelta(minutes=_correlate_minutes()) and db.query(OpsEvent.id).filter(
+        OpsEvent.incident_id == inc.id, OpsEvent.event_key.like("vce|%")).first()
+    if not fresh and not db.query(OpsEventOpen.id).filter(OpsEventOpen.incident_id == inc.id).first():
+        return "Không còn sự kiện nào đang mở nên không cần mở lại."
     other = db.query(OpsIncident.id).filter(OpsIncident.group_key == inc.group_key, OpsIncident.status != "resolved").first()
-    if other:
-        raise HTTPException(409, f"Đã có sự cố #{other.id} đang mở cho đối tượng này.")
-    for e in events:
+    return f"Đã có sự cố #{other.id} đang mở cho đối tượng này." if other else None
+
+
+def _reopen(db: Session, inc: OpsIncident, now: dt.datetime) -> None:
+    """Undo a close."""
+    block = _reopen_block(db, inc, now)
+    if block:
+        raise HTTPException(409, block)
+    for e in db.query(OpsEventOpen).filter(OpsEventOpen.incident_id == inc.id):
         _raise_peak(inc, e.level, e.title)
     if inc.acked_at == inc.resolved_at:              # resolve filled it in: nobody had picked the incident up
         inc.acked_at = inc.acked_by = None

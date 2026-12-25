@@ -317,7 +317,7 @@ async function onLicBodyClick(e) {
       if (st.sub === 'snapshots') { renderLicBody(); $('#licSnapTitle')?.focus({ preventScroll: true }); }
       uiToast(s.unchanged ? `Không đổi so với ảnh chụp #${s.id}, không lưu thêm. Đặt tiêu đề nếu vẫn muốn lưu.` : `Đã lưu ảnh chụp #${s.id}`);
     }
-    else if (act === 'snap-recompute') { const r = await api.licensing.recomputeSnapshot(id); const el = $(`#licRecomp${id}`); if (el) el.innerHTML = r.reproducible ? ' ' + uiPill('ok', 'AN TOÀN', 'Tái lập đúng') : ` ${uiPill('crit', 'VƯỢT NGƯỠNG', `Khác: ${r.recomputedHash}`)}`; }
+    else if (act === 'snap-recompute') { const r = await api.licensing.recomputeSnapshot(id); const el = $(`#licRecomp${id}`); if (el) el.innerHTML = r.reproducible ? ' ' + uiTag('Tái lập đúng') : ` ${uiPill('crit', 'VƯỢT NGƯỠNG', `Khác: ${r.recomputedHash}`)}`; }
     else if (act === 'snap-delete') { if (!await uiConfirm(`Xoá ảnh chụp #${id}? Đầu vào và kết quả đã lưu của ảnh chụp này mất hẳn.`, { title: 'Xoá ảnh chụp', okLabel: 'Xoá ảnh chụp' })) return; await api.licensing.deleteSnapshot(id); st.snaps = await api.licensing.listSnapshots(); renderLicBody(); }
   } catch (err) {
     uiFail('Chưa thực hiện được thao tác license', err);

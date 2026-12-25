@@ -54,6 +54,8 @@ const ctnWhy = (r) => esc(ctnWhyText(r));
 const ctnIn = (r, view) => view === 'all' || (r.groups ? r.groups.includes(view) : view === 'slow' && r.level !== 'ok');
 /* The causes in a line, and what to do: raise, cut, or the first cause's action. */
 const ctnCauses = (r) => (r.causes || []).map(c => c.label).join(', ');
+/* The row's bold figure is the one behind its main cause, not always CPU ready. */
+const ctnFigure = (r) => { const mb = (r.balloonMB || 0) + (r.swappedMB || 0); return ((r.causes || [])[0] || {}).key === 'ram' && mb ? `Thiếu RAM ${uiNumber(mb)}\u00a0MB` : `Chờ CPU ${ctnN(r.readyPct, 2)}\u00a0%`; };
 const ctnTodo = (r) => [...(r.causes || []).map(c => c.action), r.cut ? `${r.cut.text}.` : ''].filter(Boolean).join(' ');
 const ctnPlanText = (p) => (p ? [...p.steps.map((s, i) => `${i + 1}. ${s.text}${s.off ? ' (cần tắt VM khi làm)' : ''}`), p.note].filter(Boolean).join('\n') : '');
 
@@ -154,7 +156,7 @@ function ctnRender(mount, deep, keep) {
   const lead = (r, facts) => (todo(r) ? `${esc(todo(r))}<span class="muted-sub">${facts}</span>` : facts);      // the cause first
   const shown = items.slice(0, 200).map(({ kind, r }, i) => kind === 'host'
     ? row('host', r, i, `${ctnN(r.latencyMs)} ms`, lead(r, `${esc(r.cluster || '—')} · balloon ${ctnN(r.balloonMB, 0)} MB`))
-    : row('vm', r, i, (ctnState.view === 'extra' && ctnFreedText(ctnFreed(r))) || `Chờ CPU ${ctnN(r.readyPct, 2)}\u00a0%`, lead(r, `${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU · độ trễ ${ctnN(r.latencyMs)} ms`))).join('');
+    : row('vm', r, i, (ctnState.view === 'extra' && ctnFreedText(ctnFreed(r))) || ctnFigure(r), lead(r, `${esc(r.cluster || '—')} · ${uiNumber(r.vcpu)} vCPU · độ trễ ${ctnN(r.latencyMs)} ms`))).join('');
   const clList = applySort(d.clusters.filter(c => !ctnState.q || c.cluster.toLowerCase().includes(ctnState.q.toLowerCase())), 'ctnCl',
     (c, k) => ({ level: -UI_LEVEL_RANK[c.level], cluster: c.cluster, hot: c.hot, share: c.sharePct, ready: c.readyAvg }[k]));
   const clRows = clList.map(c => `<tr>
@@ -254,7 +256,7 @@ function ctnHmDraw(body, d) {
     visualMap: { min: 0, max, dimension: 2, inRange: { color: p.seq }, orient: 'horizontal', left: 'center', bottom: 4, itemHeight: 140,
       text: [`${uiNumber(max, 1)}${unit}`, `0${unit}`], textStyle: { color: p.muted } },
     series: [{ type: 'heatmap', cursor: 'pointer', itemStyle: { borderColor: p.bg, borderWidth: 1 },
-      data: d.values.map(([i, j, v]) => ({ value: [j, i, v], ...(v >= warn || d.hours.length <= 12 ? { label: { show: true, formatter: `${v >= warn ? '▲ ' : ''}${d.hours.length <= 12 ? uiNumber(v, 1) : ''}`.trim(), color: p.text, textBorderColor: p.bg, textBorderWidth: 2 } } : {}) })) }],
+      data: d.values.map(([i, j, v]) => ({ value: [j, i, v], ...(v >= warn || d.hours.length <= 12 ? { label: { show: true, formatter: `${v >= warn ? '▲ ' : ''}${d.hours.length <= 12 ? uiNumber(v, 1) : ''}`.trim(), color: '#fff', textBorderColor: '#0b1b33', textBorderWidth: 3 } } : {}) })) }],
   }), (e) => {
     if (!e.value) return;
     Object.assign(ctnState, { q: d.clusters[e.value[1]].name, view: 'all' });
@@ -347,7 +349,7 @@ function ctnBind(mount) {
     const pl = e.target.closest('[data-ct-plan]');
     if (pl) { api.contention[`plan${pl.dataset.ctPlan}`].download({}, `ICO_Ke_hoach_toi_uu_VM.${pl.dataset.ctPlan.toLowerCase()}`); return; }
     const view = e.target.closest('[data-ct-view]');
-    if (view) { ctnState.view = view.dataset.ctView; ctnRender(mount); mount.querySelector(`[data-ct-view="${ctnState.view}"]`).focus(); return; }
+    if (view) { ctnState.view = view.dataset.ctView; ctnState.sel = ''; ctnRender(mount); mount.querySelector(`[data-ct-view="${ctnState.view}"]`).focus(); return; }
     if (e.target.closest('[data-ct-clear]')) { Object.assign(ctnState, { q: '', view: 'all' }); ctnRender(mount); return; }
     if (e.target.closest('[data-ct-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }
     const row = e.target.closest('[data-ct-open]');

@@ -468,7 +468,7 @@ def bulk_update(request: Request, data: Dict[str, Any] = Body(...), user: User =
            {"fields": new, "notesMode": mode, "count": len(diff), "old": {d["id"]: {f: c[0] for f, c in d["changes"].items()} for d in diff}})
     db.commit()
     inbox.invalidate()
-    return {"updated": len(diff), **out}
+    return {"updated": len(diff), "changes": diff, **out}
 
 
 @router.post("/import/preview", summary="Xem trước nhập danh sách thiết bị từ Excel")

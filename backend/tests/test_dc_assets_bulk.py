@@ -56,7 +56,9 @@ def _row(db, i):
 def test_apply_env_and_kind(admin, devs):
     db, ids = devs["db"], devs["ids"]
     r = admin.post(URL, json={"ids": ids[:3], "fields": {"env": "prod", "kind": "sw"}, "dryRun": False})
-    assert r.status_code == 200 and r.json() == {"updated": 3, "unchanged": 0, "missing": 0}
+    d = r.json()
+    old = {c["id"]: c["changes"]["env"][0] for c in d.pop("changes")}      # what was really replaced: the page's Undo writes it back
+    assert r.status_code == 200 and d == {"updated": 3, "unchanged": 0, "missing": 0} and (old[ids[0]], old[ids[2]]) == ("PROD", "DEV")
     for i in ids[:3]:
         a = _row(db, i)
         assert (a.env, a.kind, a.updated_by) == ("prod", "SW", "admin")

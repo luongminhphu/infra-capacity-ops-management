@@ -323,7 +323,13 @@ async function renderOutageSettings() {
     if (e.target.closest('#ocAddSite')) {
       $('#ocSites').insertAdjacentHTML('beforeend', siteRow({ name: '', vcenters: [], drSite: '' }, Date.now()));
       fillDr(); uiPanelTouched($('#ocSites'));
-    } else if (e.target.closest('[data-oc-del]')) { e.target.closest('tr').remove(); fillDr(); uiPanelTouched($('#ocSites')); }
+    } else if (e.target.closest('[data-oc-del]')) {
+      const tr = e.target.closest('tr'), next = tr.nextElementSibling, name = tr.querySelector('[data-oc-name]').value.trim();
+      const uses = name ? cfg.units.filter(u => u.site === name).length : 0;
+      tr.remove(); fillDr(); uiPanelTouched($('#ocSites'));
+      uiToast(`Đã bỏ site ${name || 'chưa đặt tên'} khỏi bảng${uses ? `; ${fmtInt(uses)} storage unit đang trỏ tới site này` : ''}. Bấm Lưu site để áp dụng.`,
+        { undo: () => { $('#ocSites').insertBefore(tr, next && next.isConnected ? next : null); fillDr(); } });
+    }
     else if (e.target.closest('#ocSaveSites')) {
       $$('#ocSites [data-oc-name]').forEach(i => { i.value = i.value.trim(); });
       uiSetStatus($('#ocSiteMsg'), '', '');

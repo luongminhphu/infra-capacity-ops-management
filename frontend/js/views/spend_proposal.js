@@ -210,9 +210,11 @@ async function ppOpenImport(prefill) {
 
 /* ---------- Detail ---------- */
 async function ppOpenDetail(code, note, focus) {
+  const stale = spOpenToken();
   let p;
   try { await spLoadMeta(); await ppLoadCommon(); p = await api.spendProposals.getProposal(code); }
-  catch (err) { spOpenFailed('#ppDetail', err); return; }
+  catch (err) { if (!stale()) spOpenFailed('#ppDetail', err); return; }
+  if (stale()) return;
   try { ppDrawDetail(p, note, focus); }
   catch (err) {      // one broken record shows an error card; the list stays usable
     console.error(err);
@@ -293,6 +295,7 @@ function ppDrawDetail(p, note, focus) {
     const cmd = b.dataset.ppCmd;
     const sum = p.opex.reduce((s, o) => s + (Number(o.amountGross) || 0), 0);
     if (cmd === 'approve' && !await uiConfirm(`Duyệt tờ trình ${p.code} “${p.subject}”${sum ? `, gắn ${uiNumber(p.opex.length)} khoản Opex tổng ${spMoney(sum)} sau VAT` : ''}${p.capex?.amountGross ? `, dự án ${p.capex.code} ${spMoney(p.capex.amountGross)} sau VAT` : ''}? Không tạo khoản mới. Tên bạn và ngày duyệt được ghi lại, không hoàn tác được.`, { okLabel: 'Duyệt', danger: false })) return;
+    if (cmd === 'reject' && !await uiConfirm(`Không duyệt tờ trình ${p.code} “${p.subject}”? Người lập mở lại để sửa, rồi trình lại từ đầu.`, { okLabel: 'Không duyệt' })) return;
     try { await api.spendProposals.changeStatus(p.code, cmd); await reopen({ submit: 'Đã đánh dấu đã trình.', approve: 'Đã duyệt tờ trình.', reject: 'Đã ghi không duyệt.', reopen: 'Đã mở lại để sửa.' }[cmd]); }
     catch (err) { spMsg(err.message); }
   });

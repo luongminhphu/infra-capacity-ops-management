@@ -24,6 +24,6 @@ Nguồn: `/mnt/project-files/critique/2026-12-25-ui11/P1a…P9b.md`.
 | T-00 | Nền chung: khoá tài khoản, huỷ link mời, `neterr`, `uiRowFold` (Opus) | — | Cao (auth, schema) | done |
 | T-01…T-09 | Phần P1…P9 theo hai báo cáo của phần, `sonnet-coder`, file tách nhau | T-00 | TB | done |
 | T-10 | Verify, Gate 2, /simplify, /security-review, PR, merge | T-01…T-09 | Cao | done |
-| T-11 | Chấm lại 18 lượt mù, sửa lỗi thật, tổng kết | T-10 | — | todo |
+| T-11 | Chấm lại 18 lượt mù, sửa lỗi thật, tổng kết | T-10 | — | done |
 # Hoãn
 Xem mục *Mở* của từng tính năng trong `HISTORY.md`.

@@ -106,7 +106,9 @@ async function payOpenPick(key, focus) {
 
 async function payShowItem(row) {
   const code = row.contractCode;
+  const stale = spOpenToken();
   const d = await api.spendPayments.listPayments(code);
+  if (stale()) return;
   const it = d.items.find(x => x.id === row.id);
   if (!it) throw new Error('Đợt thanh toán không còn tồn tại.');
   spRecent('payment', code, `${payName(row)} · ${row.contractTitle || code}`);

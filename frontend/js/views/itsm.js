@@ -735,7 +735,7 @@ function itsmAnnualHtml(d) {
 
 /* A host line without a unit price would put 0 đ in next year's budget: ask for the price instead of offering the push. */
 function itsmPushBtn(d) {
-  if (!featureOn('spend')) return '';
+  if (!featureOn('spend') || Number(d.planYear) < new Date().getFullYear()) return '';      // a past year's budget is not planned again
   if (d.forecast.totals.nodes > 0 && d.forecast.node.unitPrice === null) return uiIsAdmin() ? '<button class="btn btn-primary btn-sm" type="button" data-itsm-price>Nhập đơn giá host</button>' : '';
   return '<button class="btn btn-primary btn-sm" type="button" data-itsm-push>Đưa vào Kế hoạch ngân sách</button>';
 }

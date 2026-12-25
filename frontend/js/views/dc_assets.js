@@ -286,7 +286,12 @@ function dcBulkEdit(first) {
    <span id="dcbAct2" class="hidden"><button class="btn btn-ghost btn-sm" type="button" id="dcbBack">Quay lại</button>
      <button class="btn btn-primary btn-sm" type="button" id="dcbApply">Áp dụng</button></span>`);
   const msg = $('#spDialogMsg'), form = $('#dcbForm'), prev = $('#dcbPrev');
-  if (first) queueMicrotask(() => { $(`[data-be-on="${first}"]`, form).click(); $(`#dcb_${first}`).closest('.field').scrollIntoView({ block: 'center' }); });
+  if (first) queueMicrotask(() => {
+    $(`[data-be-on="${first}"]`, form).click();
+    const el = $(`#dcb_${first}`).closest('.field');
+    el.scrollIntoView({ block: 'center' });
+    setTimeout(() => (el.querySelector('input:not([type=checkbox]):not([type=hidden]), select') || el).focus(), 50);      // the visible date box is enabled a tick after its hidden one
+  });
   $$('[data-be-on]', form).forEach(c => {
     c.onchange = () => {
       const k = c.dataset.beOn;
@@ -337,7 +342,16 @@ function dcBulkEdit(first) {
       const r = await api.dcAssets.bulkUpdate({ body: body(false) });
       $('#spDialog').close();
       dcState.sel.clear(); await dcLoad(); dcRender();
-      uiSetStatus('#dcBulk', `Đã sửa ${fmtInt(r.updated)} thiết bị.${r.updated !== expected ? ` Bản xem trước là ${fmtInt(expected)}: dữ liệu vừa đổi ở nơi khác.` : ''}`);
+      const odd = r.updated !== expected;
+      if (odd) uiSetStatus('#dcBulk', `Đã sửa ${fmtInt(r.updated)} thiết bị. Bản xem trước là ${fmtInt(expected)}: dữ liệu vừa đổi ở nơi khác.`);
+      // the old values go back in one call per field and value; an empty date cannot be put back by a bulk edit, and a list that changed meanwhile is not ours to undo
+      const back = new Map();
+      r.changes.forEach(d => Object.entries(d.changes).forEach(([f, [old]]) => { const k = JSON.stringify([f, old ?? null]); back.set(k, [...(back.get(k) || []), d.id]); }));
+      const undoable = !odd && ![...back.keys()].some(k => k === '["acquiredOn",null]');
+      uiToast(`Đã sửa ${fmtInt(r.updated)} thiết bị.`, undoable ? { undo: async () => {
+        try { for (const [k, list] of back) { const [f, old] = JSON.parse(k); await api.dcAssets.bulkUpdate({ body: { ids: list, fields: { [f]: old }, notesMode: 'replace', dryRun: false } }); } }
+        finally { await dcLoad(); dcRender(); }
+      } } : {});
     } catch (err) { uiSetStatus(msg, err.message, 'error'); $('#dcbApply').disabled = false; }
   };
 }

@@ -250,9 +250,11 @@ const dbBlank = (pageFrom, pageTo) => ({ category: 'other', pageFrom, pageTo, ti
 async function dbOpen(code, focus) {
   clearTimeout(dbState.timer);
   if (dbIsDirty() && !await uiConfirm('Bỏ thay đổi chưa lưu?', { okLabel: 'Bỏ thay đổi', cancelLabel: 'Tiếp tục sửa' })) return;
+  const stale = spOpenToken();
   let b;
   try { await spLoadMeta(); b = await api.spendDocs.bundleDetail(code); }
-  catch (err) { dbState.selected = code; spOpenFailed('#dbDetail', err); return; }
+  catch (err) { if (stale()) return; dbState.selected = code; spOpenFailed('#dbDetail', err); return; }
+  if (stale()) return;
   dbState.selected = code;
   spRecent('docbundle', code, b.title);
   dbShow(b, focus);

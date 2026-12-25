@@ -2544,7 +2544,7 @@ Menu **Vận hành → Backup → Khôi phục & DR** (`#/backup/dr`, cần modu
   nhất còn hạn của từng client. **Immutable**: một bản còn hạn nằm trên storage unit bật WORM (`GET /storage/storage-units`).
   Hệ thống mức 1–2 có VM đã backup nhưng không có bản WORM → CẢNH BÁO.
 - **Sổ diễn tập khôi phục**: admin chọn hệ thống rồi bấm *Ghi lần diễn tập* (hộp thoại; xoá có xác nhận), ghi ngày, hệ thống, VM, người thực hiện, bản backup dùng, RTO đo được, kết quả, số biên bản. Hệ thống mức
-  1–2 chưa diễn tập hoặc lần gần nhất quá 12 tháng → CẢNH BÁO.
+  1–2 chưa diễn tập hoặc lần gần nhất quá 12 tháng → CẢNH BÁO. Lần gần nhất *Không đạt* → CẢNH BÁO và cần diễn tập lại ngay; *Đạt một phần* → THEO DÕI.
 - **VCSA**: mỗi 6 giờ đọc sức khoẻ và backup file-based của từng vCenter VMware qua vSphere Automation API (mở / đóng phiên `/api/session`,
   còn lại chỉ GET; cần vSphere 7.0 U2+). Sức khoẻ đỏ → VƯỢT NGƯỠNG, vàng / cam → THEO DÕI; chưa có lịch, lần gần nhất lỗi hoặc > 7 ngày không
   có bản thành công → CẢNH BÁO. Không đọc được (quyền) chỉ hiện trên trang.

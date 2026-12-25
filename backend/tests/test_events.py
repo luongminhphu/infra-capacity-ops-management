@@ -165,6 +165,7 @@ def test_items_resolve_to_ci_and_api_flow(db, admin, monkeypatch):  # noqa: F811
     tl = admin.get(f"/api/ci/{cid}/timeline").json()
     # the card shows the worst still-open event of the CI (bad + crit open → crit), not only the capacity status
     assert len(tl["items"]) == 2 and (tl["openWorst"], tl["openCount"]) == ("crit", 2) and tl["openTitle"]
+    assert all(o["incidentId"] for o in tl["open"])        # the card links to the incident of its worst event
     assert admin.get("/api/incidents/999999").status_code == 404
     assert admin.get("/api/incidents/stats?months=2").status_code == 200
 
@@ -466,6 +467,25 @@ def test_reopen_409_without_open_events_with_successor_or_too_old(db, admin):  #
     db.query(OpsEventOpen).delete()
     db.commit()
     assert reopen().json()["detail"] == "Không còn sự kiện nào đang mở nên không cần mở lại."
+
+
+def test_reopen_a_fresh_one_off_incident(db, admin):  # noqa: F811
+    """HA restart / host lost never has an open event: closing it by mistake can be undone until the round would close it itself."""
+    now = dt.datetime.utcnow()
+    inc = OpsIncident(group_key="ci:77", source="vcenter", title="HA: host lỗi: h1", status="open", peak_level="crit", opened_at=now, event_count=1)
+    db.add(inc)
+    db.flush()
+    db.add(OpsEvent(at=now, source="vcenter", incident_id=inc.id, event_key="vce|vc1|9", level="crit", transition="open", title="HA: host lỗi: h1"))
+    db.commit()
+    admin.post(f"/api/incidents/{inc.id}/resolve")
+    assert admin.get(f"/api/incidents/{inc.id}").json()["canReopen"] is True
+    assert admin.post(f"/api/incidents/{inc.id}/reopen").json()["status"] == "open"
+    admin.post(f"/api/incidents/{inc.id}/resolve")
+    db.refresh(inc)
+    inc.opened_at = now - dt.timedelta(hours=2)
+    db.commit()
+    assert admin.get(f"/api/incidents/{inc.id}").json()["canReopen"] is False
+    assert admin.post(f"/api/incidents/{inc.id}/reopen").status_code == 409
 
 
 def test_bulk_ack_skips_closed_and_validates(db, admin):  # noqa: F811

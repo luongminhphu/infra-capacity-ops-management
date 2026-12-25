@@ -593,13 +593,14 @@ function bkJobsList() {
 
 /* Jobs with the same policy, outcome and code: three or more read as one group (key set), the rest stay single rows. */
 function bkJobGroups(rows) {
-  const m = new Map();
+  const m = new Map(), keyOf = (r) => (r.outcome === 'failed' || r.outcome === 'partial' ? `${r.nbuKey}|${r.policyName}|${r.status}|${r.outcome}` : `${r.nbuKey}|${r.jobId}`);
   rows.forEach(r => {
-    const k = r.outcome === 'failed' || r.outcome === 'partial' ? `${r.nbuKey}|${r.policyName}|${r.status}|${r.outcome}` : `${r.nbuKey}|${r.jobId}`;
+    const k = keyOf(r);
     if (!m.has(k)) m.set(k, []);
     m.get(k).push(r);
   });
-  return [...m].flatMap(([key, jobs]) => jobs.length < 3 ? jobs.map(j => ({ jobs: [j] })) : [{ key, jobs }]);
+  // singles keep the place the sorted column gave them; a group stands where its first job does
+  return rows.flatMap(r => { const jobs = m.get(keyOf(r)); return jobs.length < 3 ? [{ jobs: [r] }] : jobs[0] === r ? [{ key: keyOf(r), jobs }] : []; });
 }
 
 /* Jobs tab conclusion: the failure count and the largest cause of the period (server + days of the header, not the list filters). */

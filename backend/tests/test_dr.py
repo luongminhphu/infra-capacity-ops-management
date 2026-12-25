@@ -233,6 +233,13 @@ def test_drill_due_dates_and_consistency_with_drill():
         assert (R.drill(1, last, TODAY)["level"] == "bad") == (R.drill_due(1, last, TODAY) < TODAY or last is None)
 
 
+def test_failed_drill_stays_open_and_partial_is_watched():
+    day = TODAY - dt.timedelta(days=10)
+    assert R.drill(1, day, TODAY, "failed") == {"level": "bad", "reason": "lần diễn tập gần nhất không đạt"}
+    assert R.drill(1, day, TODAY, "partial")["level"] == "warn" and R.drill(3, day, TODAY, "failed")["level"] == "ok"
+    assert R.drill_due(1, day, TODAY, "failed") == day and R.drill_due(1, day, TODAY, "partial") == day + dt.timedelta(days=365)
+
+
 def test_due_drills_and_agenda(db, monkeypatch):  # noqa: F811
     from app.cmdb.models import Ci
     from app.routers import home

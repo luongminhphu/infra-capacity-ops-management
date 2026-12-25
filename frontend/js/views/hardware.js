@@ -195,7 +195,8 @@ function hwDetailHtml(d) {
   const w = d.warranty || {};
   const idrac = d.idracUrl ? `<a href="${esc(d.idracUrl)}" target="_blank" rel="noopener noreferrer">${esc(d.idracIp)}</a>` : esc(d.idracIp || '—');
   const subs = d.subsystems.map(x => `<tr><td>${esc(x.subsystemText || x.subsystem)}</td><td>${hwLevel(x.status)}</td><td class="wrap">${esc(x.detail || '—')}</td></tr>`);
-  const disks = d.disks.map(x => `<tr><td class="wrap">${esc(x.slot)}</td><td>${esc(x.model || '—')}<span class="muted-sub">${esc(x.serial || '')}</span></td>
+  const badDisk = (x) => (x.predictiveFailure ? 2 : x.status && x.status !== 'ok' ? 1 : 0);      // a failing disk first: it is why the page was opened
+  const disks = [...d.disks].sort((a, b) => badDisk(b) - badDisk(a)).map(x => `<tr><td class="wrap">${esc(x.slot)}</td><td>${esc(x.model || '—')}<span class="muted-sub">${esc(x.serial || '')}</span></td>
       <td>${esc(x.media || '—')}</td><td class="num">${x.sizeGB != null ? `${uiNumber(x.sizeGB, 0)} GB` : '—'}</td>
       <td>${x.predictiveFailure ? uiPill('crit', 'VƯỢT NGƯỠNG', 'Dự báo hỏng') : hwLevel(x.status)}</td></tr>`);
   const parts = d.parts.map(x => `<tr><td>${esc(x.kindText)}</td><td>${esc(x.name)}</td><td>${esc(x.model || '—')}<span class="muted-sub">${esc(x.serial || '')}</span></td>
@@ -216,7 +217,7 @@ function hwDetailHtml(d) {
     ${uiDl([['Service tag', esc(d.serviceTag || '—')], ['iDRAC', idrac], ['Hệ điều hành', esc(d.os || '—')], ['Hostname', esc(d.osHostname || '—')],
             ['Kiểm kê cuối', esc(uiDateTime(d.lastInventoryAt))], ['Nguồn OME', esc(d.source ? d.source.name : '—')]])}
     ${h('Sức khoẻ phân hệ')}
-      ${table('Sức khoẻ phân hệ', ['Phân hệ', 'Trạng thái', 'Chi tiết'], subs, 'Mọi phân hệ bình thường (OME chỉ báo chi tiết khi có bất thường).')}
+      ${table('Sức khoẻ phân hệ', ['Phân hệ', 'Trạng thái', 'Chi tiết'], subs, d.reasons && d.reasons.length ? 'OME không báo lỗi ở phân hệ nào; lý do của mức trên nằm ở các mục dưới.' : 'Mọi phân hệ bình thường (OME chỉ báo chi tiết khi có bất thường).')}
     ${h(`Ổ đĩa (${fmtInt(d.disks.length)})`)}
       ${table('Ổ đĩa', ['Vị trí', 'Model · SN', 'Loại', 'Dung lượng', 'Trạng thái'], disks, 'Chưa có inventory ổ đĩa.')}
     ${h('Bộ nguồn, RAID, RAM')}

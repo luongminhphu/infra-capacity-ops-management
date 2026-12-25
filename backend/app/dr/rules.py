@@ -5,7 +5,7 @@
   images:    newest restorable image per client = newest with an unexpired copy; immutable when one unexpired copy is on a
              WORM storage unit
   systems:   criticality 1–2 without an immutable copy for every protected VM → CẢNH BÁO; criticality 1–2 never drilled or
-             last drill > 365 days → CẢNH BÁO
+             last drill > 365 days or failed → CẢNH BÁO; last drill passed only in part → THEO DÕI
   RPO:       hours per criticality "24,24,48,168" (Cài đặt → Backup); a VM of no system keeps the global target"""
 import datetime as dt
 from typing import Any, Dict, List, Optional
@@ -82,7 +82,7 @@ def newest_restorable(images: List[Dict[str, Any]], worm_units: set, now: dt.dat
     return out
 
 
-def drill(criticality: int, last: Optional[dt.date], today: dt.date) -> Dict[str, Any]:
+def drill(criticality: int, last: Optional[dt.date], today: dt.date, result: str = "ok") -> Dict[str, Any]:
     if criticality not in CRITICAL:
         return {"level": "ok", "reason": None}
     if last is None:
@@ -90,6 +90,10 @@ def drill(criticality: int, last: Optional[dt.date], today: dt.date) -> Dict[str
     days = (today - last).days
     if days > DRILL_DAYS:
         return {"level": "bad", "reason": f"diễn tập gần nhất cách đây {days} ngày (> 12 tháng)"}
+    if result == "failed":
+        return {"level": "bad", "reason": "lần diễn tập gần nhất không đạt"}
+    if result == "partial":
+        return {"level": "warn", "reason": "lần diễn tập gần nhất chỉ đạt một phần"}
     return {"level": "ok", "reason": None}
 
 
@@ -101,12 +105,14 @@ def drill_credit(criticality: int, last: Optional[dt.date], result: Optional[str
     return 0.0 if criticality in CRITICAL else None
 
 
-def drill_due(criticality: int, last: Optional[dt.date], today: dt.date) -> Optional[dt.date]:
-    """Date the next drill is due (criticality 1–2 only): never drilled → today (already late), else last + DRILL_DAYS.
-    `drill()` is bad exactly when this is before today."""
+def drill_due(criticality: int, last: Optional[dt.date], today: dt.date, result: str = "ok") -> Optional[dt.date]:
+    """Date the next drill is due (criticality 1–2 only): never drilled → today (already late), else last + DRILL_DAYS;
+    a failed drill is due again from its own day. `drill()` of a passed one is bad exactly when this is before today."""
     if criticality not in CRITICAL:
         return None
-    return today if last is None else last + dt.timedelta(days=DRILL_DAYS)
+    if last is None:
+        return today
+    return last if result == "failed" else last + dt.timedelta(days=DRILL_DAYS)
 
 
 def immutable(criticality: int, protected: int, immutable_n: int) -> Dict[str, Any]:

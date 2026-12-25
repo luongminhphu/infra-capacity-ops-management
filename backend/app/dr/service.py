@@ -346,8 +346,9 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
         protected = sum(1 for r in rows if r["lastBackupAt"])
         imm = sum(1 for r in rows if r["immutable"])
         ld = last_drill.get(s.id)
-        due = R.drill_due(s.criticality, ld.drilled_on if ld else None, today)
-        dl, il = R.drill(s.criticality, ld.drilled_on if ld else None, today), R.immutable(s.criticality, protected, imm)
+        done = (ld.drilled_on, today, ld.result) if ld else (None, today)
+        due = R.drill_due(s.criticality, *done)
+        dl, il = R.drill(s.criticality, *done), R.immutable(s.criticality, protected, imm)
         late = [r for r in rows if r["hoursSince"] is not None and r["hoursSince"] > rpo[s.criticality]]
         # the system level = the worst of its parts (drill, immutable copy, RPO), so every table of the page shows one level per system
         rl = ({"level": "bad" if s.criticality in R.CRITICAL else "warn", "reason": f"{len(late)} VM quá RPO {rpo[s.criticality]:g} giờ"} if late
@@ -378,7 +379,7 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
                         "resultLabel": RESULT_LABELS[d.result], "evidence": d.evidence, "note": d.note} for d in drills[:500]],
             "summary": {"systems": len(systems), "critical": sum(1 for s in systems if s["criticality"] in R.CRITICAL),
                         "noImmutable": sum(1 for s in systems if s["immutableCheck"]["level"] != "ok"),
-                        "drillDue": sum(1 for s in systems if s["drill"]["level"] != "ok"),
+                        "drillDue": sum(1 for s in systems if s["drill"]["level"] == "bad"),
                         "vcsaIssues": sum(1 for v in vcsa if v["level"] in ("crit", "bad", "warn")),
                         "catalogClients": len(images)}}
 
@@ -386,12 +387,14 @@ def report(db: Session, today: Optional[dt.date] = None, now: Optional[dt.dateti
 def due_drills(db: Session, today: dt.date, days: int) -> List[Dict[str, Any]]:
     """Criticality 1–2 systems whose next drill is due within `days` (late ones included), soonest first. One query per table."""
     from ..owners.models import System
-    last = dict(db.query(RestoreDrill.system_id, func.max(RestoreDrill.drilled_on)).group_by(RestoreDrill.system_id))
+    last = {sid: (on, result) for sid, on, result in db.query(RestoreDrill.system_id, RestoreDrill.drilled_on, RestoreDrill.result)
+            .order_by(RestoreDrill.drilled_on, RestoreDrill.id)}        # the newest drill of a system wins
     end, out = today + dt.timedelta(days=days), []
     for s in db.query(System).filter(System.status == "active", System.criticality.in_(R.CRITICAL)):
-        due = R.drill_due(s.criticality, last.get(s.id), today)
+        on, result = last.get(s.id, (None, "ok"))
+        due = R.drill_due(s.criticality, on, today, result)
         if due <= end:
-            out.append({"id": s.id, "code": s.code, "name": s.name, "criticality": s.criticality, "last": last.get(s.id), "due": due,
+            out.append({"id": s.id, "code": s.code, "name": s.name, "criticality": s.criticality, "last": on, "due": due,
                         "daysLeft": (due - today).days})
     return sorted(out, key=lambda x: (x["due"], x["code"]))
 

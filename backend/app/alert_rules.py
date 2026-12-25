@@ -108,12 +108,17 @@ def quiet(db: Session) -> Quiet:
 
 
 def out(db: Session, channels: List[Any]) -> Dict[str, Any]:
+    from .spend.notify import NotifyError, smtp_settings
     q = quiet(db)
+    try:
+        smtp = smtp_settings(db) is not None
+    except NotifyError:
+        smtp = False
     return {
         "rules": [{"source": s, "label": SOURCES[s][0], "enabled": r.enabled, "minLevel": r.min_level,
                    "channels": list(r.channels)} for s, r in rules(db).items()],
         "quiet": {"enabled": q.enabled, "start": q.start, "end": q.end, "activeNow": q.active()},
-        "channels": [{"id": str(c.id), "name": c.name, "kind": c.kind} for c in channels],
+        "channels": [{"id": str(c.id), "name": c.name, "kind": c.kind, "ready": c.kind != "email" or smtp} for c in channels],
         "levels": [{"key": k, "label": v} for k, v in LEVEL_LABEL.items()],
     }
 

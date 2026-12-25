@@ -82,7 +82,7 @@ def a530(c: Ctx) -> Dict[str, Any]:
     drills = [x for x in d["drills"] if c.in_period(x["on"])]
     s = d["summary"]
     return {"empty": not (d["systems"] or d["vcsa"] or drills),
-            "facts": [("Hệ thống mức quan trọng 1–2", s["critical"]), ("Cần diễn tập (> 12 tháng / chưa có)", s["drillDue"]),
+            "facts": [("Hệ thống mức quan trọng 1–2", s["critical"]), ("Cần diễn tập (> 12 tháng / không đạt / chưa có)", s["drillDue"]),
                       ("Diễn tập khôi phục trong kỳ", len(drills)), ("vCenter có vấn đề backup VCSA", s["vcsaIssues"])],
             "files": [("Khoi_phuc_DR.pdf", report_dr.build_pdf(d, c.user)), ("Khoi_phuc_DR.xlsx", excel_dr.build_xlsx(d))]}
 
