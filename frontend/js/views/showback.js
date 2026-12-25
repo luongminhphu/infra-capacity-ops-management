@@ -7,7 +7,8 @@ const sbState = { year: 0, data: null, by: 'system', flow: null, chart: null };
 const sbMoney = (v) => uiMoney(v);
 const SB_PARTS = [['cpu', 'CPU'], ['ram', 'RAM'], ['disk', 'Disk'], ['backup', 'Backup'], ['license', 'License']];
 const SB_TOP = 15;
-const SB_MIN_SHARE = 0.03;      // a system under 3 % of the month is one thin line: merged into "Khác"
+const SB_NAMED = 8;      // the largest systems keep their name whatever their share
+const SB_MIN_SHARE = 0.03;      // after them, a system under 3 % of the month is one thin line: merged into "Khác"
 const SB_UNASSIGNED = 'Chưa gán hệ thống';
 const SB_NO_DEPT = 'Chưa có phòng ban';
 /* No unit price above 0 for the year: every amount would read 0 đ — shown as a state, not as "free infrastructure". */
@@ -51,8 +52,8 @@ function sbGroupTable(rows, first, bySystem = false) {
       ${th('ram', 'RAM (GB)')}${th('disk', 'Disk (GB)')}${th('cr', 'CPU + RAM')}${th('db', 'Disk + backup')}${th('lic', 'License')}${th('total', 'Tổng / tháng')}</tr></thead><tbody>${body || uiEmptyRow(9, 'Chưa có VM.')}</tbody></table></div>`;
 }
 
-/* Flow part → system → department from the VM costs of the report (sums only, no new pricing). Systems beyond the top SB_TOP or
-   under SB_MIN_SHARE are one "Khác" node (not when there is only one such system). Returns {nodes: {id: label}, links: [[from, to, v]], rows: [[part, system, dept, v]]}. */
+/* Flow part → system → department from the VM costs of the report (sums only, no new pricing). Systems beyond the top SB_TOP, or
+   after the first SB_NAMED and under SB_MIN_SHARE, are one "Khác" node (not when there is only one such system). Returns {nodes: {id: label}, links: [[from, to, v]], rows: [[part, system, dept, v]]}. */
 function sbFlow(d) {
   const sys = new Map();
   for (const v of d.vms) {
@@ -63,7 +64,7 @@ function sbFlow(d) {
   }
   const real = [...sys].filter(([k]) => k !== 'none').sort((a, b) => b[1].total - a[1].total);
   const floor = SB_MIN_SHARE * [...sys.values()].reduce((n, g) => n + g.total, 0);
-  let big = real.slice(0, SB_TOP).filter(([, g]) => g.total >= floor);
+  let big = real.slice(0, SB_TOP).filter(([, g], i) => i < SB_NAMED || g.total >= floor);
   if (real.length - big.length === 1) big = real;
   const keep = new Set(big.map(([k]) => k));
   const cut = real.length - keep.size;

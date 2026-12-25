@@ -3023,7 +3023,7 @@ tr.lic-cluster-row.is-new{outline:2px solid var(--brand);outline-offset:-2px;}
 @media (max-width:640px){.alert-rules .set-group-row .al-fold{text-align:left;}}
 /* /UI13 */
 /* PQ: the role matrix is read as a whole, no inner scroll */
-.table-scroll:has(>.rm-table){max-height:none;}
+.table-scroll:has(>.rm-table),.table-scroll:has(>.hs-matrix){max-height:none;}
 .table-scroll:has(>.rm-table)+.muted-sub{margin-top:var(--space-3);}
 .rm-table select{min-width:7rem;}
 @media (max-width:599px){.rm-table th[scope="row"]{position:static;background:transparent;}}
@@ -3032,7 +3032,7 @@ tr.lic-cluster-row.is-new{outline:2px solid var(--brand);outline-offset:-2px;}
 .data-table.hs-matrix{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:3px;}
 .data-table.hs-matrix th,.data-table.hs-matrix td{border:0;border-radius:var(--radius-xs);padding:var(--space-1);white-space:normal;background:none;}
 .data-table.hs-matrix thead th{position:static;text-align:center;vertical-align:bottom;}
-.data-table.hs-matrix thead th:first-child,.data-table.hs-matrix thead th:last-child{text-align:left;}
+.data-table.hs-matrix thead th:first-child,.data-table.hs-matrix thead th.hs-total{text-align:left;}
 .data-table.hs-matrix .hs-name{width:20%;position:static;text-align:left;color:var(--text-primary);cursor:pointer;overflow-wrap:anywhere;}
 .data-table.hs-matrix .hs-total{width:190px;}
 .hs-total .link-btn{min-width:48px;min-height:32px;margin-right:var(--space-2);font-size:var(--fs-body-lg);font-weight:var(--fw-semibold);}
@@ -3109,3 +3109,21 @@ i.dp-after{width:14px;height:14px;background:var(--chart-s1);box-shadow:0 0 0 2p
 .bk-meter>i{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--text-primary);box-shadow:0 0 0 1px var(--bg-surface);}
 .bk-meter-note{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1) var(--space-2);}
 @media (forced-colors:active){.bk-meter{border:1px solid;}.bk-meter>*{forced-color-adjust:none;}}
+/* BD-3: meter inside a table cell; KPI tiles; ransomware matrix; sizing scores */
+.meter-cell{min-width:120px;}
+.meter-cell .bar.bk-meter{margin:var(--space-1) 0 0;height:8px;}
+.kpi-tiles{list-style:none;margin:0 0 var(--space-2);padding:0;display:grid;gap:var(--space-3);grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));}
+.kpi-tile{display:grid;grid-template-rows:auto auto 1fr auto;gap:var(--space-1);min-width:0;padding:var(--space-3);border:1px solid var(--border-subtle);border-radius:var(--radius-md);}
+.kpi-tile-v b{font-size:var(--fs-body-lg);font-variant-numeric:tabular-nums;}
+.kpi-tile svg[role="img"]{align-self:end;width:100%;height:auto;color:var(--chart-s1);}
+.data-table.rw-matrix .hs-name{width:26%;cursor:auto;}
+#viewRansomware .rw-matrix td{vertical-align:middle;}
+.data-table.rw-matrix td.rw-na,.data-table.rw-matrix td.rw-blind{background:none;}
+.data-table.rw-matrix td.rw-blind{outline:1px dashed var(--border-strong);outline-offset:-1px;}
+.rw-matrix .hs-name .link-btn{min-height:24px;text-align:left;}
+.sz-chart .chart-wrap.sz-scores{min-height:380px;}
+.dp-plan .dp-pill .muted-sub{display:block;}
+@media (max-width:767px){.dp-plan .dp-row{grid-template-columns:minmax(0,1fr) minmax(0,9rem);}}
+/* Not .chart-table: the table plugin of the chart above would take it for its own box. */
+.ct-flat{margin-block:var(--space-2);}
+.ct-flat>summary{cursor:pointer;min-height:24px;color:var(--text-secondary);}

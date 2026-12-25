@@ -75,15 +75,17 @@ function dcimOverview(mount) {
     { label: 'Máy lỗi phần cứng trên tủ', tip: 'Máy đã đặt vào tủ mà Dell OME báo linh kiện hỏng, ổ đĩa dự báo hỏng hoặc trạng thái CẢNH BÁO trở lên. Mọi máy OME xem ở tab Máy chủ.',
       valueHtml: `${fmtInt(k.hwFaults)}<small>máy</small>`, subHtml: navLink('hardware', 'inline-link', 'Mở Máy chủ'), status: k.hwFaults ? { cls: d.hwWorst, text: UI_LEVELS[d.hwWorst][1] } : null },
   ]);
-  const rackRows = watch.slice(0, 12).map(r => `<tr><td><a class="inline-link" href="${uiRackHref(r.id)}">${esc(r.name)}</a><span class="muted-sub">${esc(r.place)}</span></td>
-      <td data-label="Mức">${uiPill(r.levelTone, r.levelText)}</td><td data-label="Lý do">${esc(r.why || '—')}</td><td class="num" data-label="U dùng">${fmtInt(r.usedU)} / ${fmtInt(r.uCount)}</td><td class="num" data-label="Công suất">${r.pctPower == null ? '—' : `${fmtNum(r.pctPower, 1)} %`}</td>
+  const all = [...watch, ...d.racks.filter(r => !watch.includes(r)).sort((a, b) => Math.max(b.pctU ?? 0, b.pctPower ?? 0) - Math.max(a.pctU ?? 0, a.pctPower ?? 0))];
+  const use = (text, pct, r) => `<div class="meter-cell"><span>${text}</span>${pct == null ? '' : uiMeter(pct, [r.warnPct])}</div>`;
+  const rackRows = all.slice(0, 12).map(r => `<tr><td><a class="inline-link" href="${uiRackHref(r.id)}">${esc(r.name)}</a><span class="muted-sub">${esc(r.place)}</span></td>
+      <td data-label="Mức">${uiPill(r.levelTone, r.levelText)}</td><td data-label="Lý do">${esc(r.why || '—')}</td><td class="num" data-label="U dùng">${use(`${fmtInt(r.usedU)} / ${fmtInt(r.uCount)}`, r.pctU, r)}</td><td class="num" data-label="Công suất">${use(r.pctPower == null ? 'chưa đủ số' : `${fmtNum(r.pctPower, 1)} %`, r.pctPower, r)}</td>
       <td data-label="Máy lỗi phần cứng">${r.hw.faults.length ? `<div>${uiLevelPill(uiWorst('ok', ...r.hw.faults.map(f => f.level)))}<span class="muted-sub">${esc(r.hw.faults.map(f => `${f.name} ${f.uText}`).join(', '))}</span></div>` : '—'}</td></tr>`).join('');
   mount.innerHTML = `${verdict}
-    <section class="panel"><div class="panel-title" role="heading" aria-level="2">Tủ cần chú ý</div>
-      <p class="panel-sub">Tủ ở mức theo dõi trở lên, chưa đủ dữ liệu, hoặc có máy lỗi phần cứng; tủ xấu nhất trước.</p>
+    <section class="panel"><div class="panel-title" role="heading" aria-level="2">${watch.length ? `${fmtInt(watch.length)} / ${fmtInt(d.racks.length)} tủ cần chú ý` : 'Mức dùng từng tủ'}</div>
+      <p class="panel-sub">Tủ cần chú ý (từ mức theo dõi, chưa đủ dữ liệu, hoặc có máy lỗi phần cứng) đứng trước. Vạch đứng: ngưỡng theo dõi của tủ; điện hai nhánh tính theo nhánh nặng nhất.</p>
       ${rackRows ? `<div class="table-scroll"><table class="data-table table-stack" data-ui-sort><thead><tr><th>Tủ</th><th>Mức</th><th>Lý do</th><th class="num">U dùng</th><th class="num">Công suất</th><th>Máy lỗi phần cứng</th></tr></thead>
-        <tbody>${rackRows}</tbody></table></div>${watch.length > 12 ? `<p class="muted-sub">Còn ${fmtInt(watch.length - 12)} tủ — ${navLink('assets-racks', 'inline-link', 'xem Sơ đồ & tủ')}.</p>` : ''}`
-        : uiEmpty('Không có tủ nào cần chú ý.')}</section>
+        <tbody>${rackRows}</tbody></table></div>${all.length > 12 ? `<p class="muted-sub">Còn ${fmtInt(all.length - 12)} tủ — ${navLink('assets-racks', 'inline-link', 'xem Sơ đồ & tủ')}.</p>` : ''}`
+        : uiEmpty('Chưa có tủ nào.')}</section>
     ${kpis}
     <section class="panel"><div class="panel-title" role="heading" aria-level="2">Việc cần làm</div>
       ${todo.length ? `<ul class="dcim-todo">${todo.map(([t, a]) => `<li><span>${esc(t)}</span>${a}</li>`).join('')}</ul>` : uiEmpty('Không có việc tồn đọng.')}</section>`;

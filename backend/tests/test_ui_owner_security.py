@@ -40,16 +40,18 @@ def test_lifecycle_heaviest_item():
 
 
 def test_showback_flow_merges_small_systems():
-    consts = "\n".join(re.findall(r"^const SB_(?:PARTS|TOP|MIN_SHARE|UNASSIGNED|NO_DEPT) = .*$", (VIEWS / "showback.js").read_text(encoding="utf-8"), re.M))
+    consts = "\n".join(re.findall(r"^const SB_(?:PARTS|TOP|NAMED|MIN_SHARE|UNASSIGNED|NO_DEPT) = .*$", (VIEWS / "showback.js").read_text(encoding="utf-8"), re.M))
 
     def vm(sid, total):
         system = None if sid is None else {"id": sid, "code": f"S{sid}", "name": "x", "department": "IT"}
         return {"system": system, "cost": {"cpu": total, "ram": 0, "disk": 0, "backup": 0, "license": 0, "total": total}}
 
-    # 1000 in total, floor = 30: systems 2 and 3 (20, 10) merge; with a single small system nothing merges
-    cases = [{"vms": [vm(None, 500), vm(1, 470), vm(2, 20), vm(3, 10)]}, {"vms": [vm(None, 500), vm(1, 480), vm(2, 20)]}]
+    # 1000 in total, floor = 30: the 8 largest keep their name (8 = 20 < 30), 9 and 10 merge; a single small system never merges
+    big = [vm(None, 470)] + [vm(i, 70) for i in range(1, 8)] + [vm(8, 20)]
+    cases = [{"vms": big + [vm(9, 12), vm(10, 8)]}, {"vms": big + [vm(9, 20)]}, {"vms": [vm(None, 990), vm(1, 4), vm(2, 3), vm(3, 3)]}]
     out = _run(f"{consts}\n{_fn('showback.js', 'sbFlow')}\nconsole.log(JSON.stringify({json.dumps(cases)}.map(sbFlow)))")
     assert out[0]["nodes"]["s:other"] == "Khác (2 hệ thống)"
-    assert ["p:cpu", "s:other", 30] in out[0]["links"] and ["p:cpu", "s:1", 470] in out[0]["links"]
+    assert ["p:cpu", "s:other", 20] in out[0]["links"] and ["p:cpu", "s:8", 20] in out[0]["links"]
     assert out[0]["nodes"]["s:none"] == "Chưa gán hệ thống" and out[0]["nodes"]["d:Chưa có phòng ban"] == "Chưa có phòng ban"
-    assert "s:other" not in out[1]["nodes"] and "s:2" in out[1]["nodes"]
+    assert "s:other" not in out[1]["nodes"] and "s:9" in out[1]["nodes"]
+    assert "s:other" not in out[2]["nodes"] and "s:3" in out[2]["nodes"]

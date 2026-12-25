@@ -749,6 +749,20 @@ function itsmPlanVerdict(d) {
       : `Năm ${d.planYear} không cần thêm host với các giả định hiện tại.`, [], 'Kết luận kế hoạch năm sau', itsmPushBtn(d));
 }
 
+/* "Now → after 12 months" strip of the plan (pure). Per cluster the resource that is heavier after 12 months, in % of the overcommit threshold; most hosts to
+   add first (the order of the verdict), then the fullest; a cluster without capacity (null) comes last and draws nothing. */
+function itsmStrip(fc) {
+  const n = (v) => (v === null || v === undefined ? NaN : v);
+  const items = fc.clusters.map(c => {
+    const after = { CPU: n(c.cpuPct), RAM: n(c.ramPct) }, now = { CPU: n(c.cpuPctNow), RAM: n(c.ramPctNow) };
+    const metric = Number.isNaN(after.CPU) || after.RAM >= after.CPU ? 'RAM' : 'CPU', other = metric === 'RAM' ? 'CPU' : 'RAM';
+    return { c, metric, now: now[metric], after: after[metric], other, otherAfter: after[other], grown: c.organic.observedVcpu != null };
+  });
+  const v = (x) => (Number.isNaN(x.after) ? -1 : x.after);
+  items.sort((a, b) => b.c.nodes - a.c.nodes || v(b) - v(a));
+  return { axisMax: uiDpMax(items.flatMap(x => [x.now, x.after])), items };
+}
+
 function itsmPlanHtml(d) {
   const fc = d.forecast, t = fc.totals, n = fc.node, p = d.inputs.params, admin = uiCanEdit('demand');
   const clusterOpts = (name, vc) => fc.clusters.map(c => `<option value="${esc(c.cluster)}" data-vc="${esc(c.vcenterKey)}"${name && c.cluster === name && (c.vcenterKey === (vc || '') || !vc && fc.clusters.filter(x => x.cluster === name).length === 1) ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
@@ -766,6 +780,13 @@ function itsmPlanHtml(d) {
         <span class="muted-sub">${uiNumber(c.organic.spanDays)} ngày lịch sử</span></span></td>
       <td class="num" data-label="Sau 12 tháng (vCPU / GB RAM)"><b>${uiNumber(c.netVcpu)} / ${uiNumber(c.netRamGB)}</b></td><td class="num" data-label="% ngưỡng CPU / RAM"><span>${pctCell(c.cpuPct, c.ramPct)}</span></td>
       <td class="num" data-label="Host thêm"><span><b>${uiNumber(c.nodes)}</b><span class="muted-sub itsm-why">${esc(why(c))}</span></span></td><td class="num" data-label="Sau bổ sung"><span>${pctCell(c.cpuPctAfter, c.ramPctAfter)}</span></td></tr>`).join('');
+  const strip = itsmStrip(fc), pct = (v) => itsmPct(Number.isNaN(v) ? null : v);
+  const stripRow = (x) => `<li class="dp-row"><div class="dp-name">${esc(x.c.name)}<span class="muted-sub">${uiNumber(x.c.hosts)} host${x.grown ? '' : ' · chưa tính tăng tự nhiên'}</span></div>
+      ${uiDpTrack(strip.axisMax, x.now, x.after, { line: fc.targetPct })}
+      <div class="dp-v"><b>${x.metric}</b> <span class="num"><span class="sr-only">hiện tại </span>${pct(x.now)} <span aria-hidden="true">→</span><span class="sr-only">, sau 12 tháng </span> ${pct(x.after)}</span><span class="muted-sub">${x.other} ${pct(x.otherAfter)}</span></div>
+      <div class="dp-pill"><b>${x.c.nodes ? `+${uiNumber(x.c.nodes)} host` : Number.isNaN(x.after) ? 'Chưa đủ số' : 'Không thêm host'}</b>${x.c.nodes ? `<span class="muted-sub">${esc(why(x.c))}</span>` : ''}</div></li>`;
+  const stripHtml = !strip.items.length ? '' : `<ul class="dp dp-plan">${strip.items.map(stripRow).join('')}</ul>${uiDpAxis(strip.axisMax, fc.targetPct > 90 ? [fc.targetPct] : [fc.targetPct, 100])}
+      <p class="dp-key muted-sub"><span><i class="dp-now"></i>Hiện tại</span><span><i class="dp-after"></i>Sau 12 tháng</span><span>Vạch đứng: mục tiêu ${uiNumber(fc.targetPct)} % ngưỡng overcommit</span><span>Nền vàng: 80–100 %, nền đỏ: trên 100 %</span></p>`;
   const num = (k, v, label, extra = '') => `<label class="field"><span>${label}</span><input data-itsm-param="${k}" value="${esc(v === null || v === undefined ? '' : k.endsWith('Core') || k === 'unitPrice' ? uiNumber(v) : v)}" inputmode="decimal"${admin ? '' : ' disabled'}${extra}></label>`;
   const params = `<div class="form-grid-aligned">
       ${num('sockets', p.sockets, 'Socket / host')}${num('coresPerSocket', p.coresPerSocket, 'Core / socket')}${num('ramGB', p.ramGB, 'RAM / host (GB)')}
@@ -795,9 +816,10 @@ function itsmPlanHtml(d) {
   const licPart = (name, cores, amount) => `${name} ${uiNumber(cores)} core${amount === null ? ' (chưa nhập đơn giá)' : ` = ${uiMoney(amount)}`}`;
   const licenseLine = `License cho host mới: ${[licPart('VMware', lic.vmwareCores, lic.vmwareAmount), ...(lic.windowsCores === null ? [] : [licPart('Windows Datacenter', lic.windowsCores, lic.windowsAmount)])].join(' · ')}${lic.amount === null ? '' : ` · tổng ${uiMoney(lic.amount)} (chưa VAT)`}. Chưa trừ quyền sử dụng đang dư.`;
   return `<div data-itsm-result>` + itsmPlanVerdict(d) + `<section class="panel"><div class="panel-title" role="heading" aria-level="2">Nhu cầu ròng theo cluster ${uiInfo(`Ròng = hiện tại + tăng tự nhiên + nhu cầu đã biết − thu hồi (vCPU / RAM GB). % là phần của ngưỡng overcommit; host thêm đạt mục tiêu ${uiNumber(fc.targetPct)} % và N+1. Số host này có thể khác trang Dự phóng tăng trưởng, vốn chỉ ngoại suy xu hướng sử dụng từng cluster.`, 'Cách tính')}</div>
-      <div class="table-scroll"><table class="data-table table-stack itsm-clusters" data-ui-sort data-fold="3"><thead><tr><th>Cluster</th><th class="num">Hiện tại (vCPU / GB RAM)</th><th class="num">Thay đổi</th>
+      ${stripHtml}
+      <details class="chart-table"${strip.items.length ? '' : ' open'}><summary>Xem bảng</summary><div class="table-scroll"><table class="data-table table-stack itsm-clusters" data-ui-sort data-fold="3"><thead><tr><th>Cluster</th><th class="num">Hiện tại (vCPU / GB RAM)</th><th class="num">Thay đổi</th>
         <th class="num">Sau 12 tháng (vCPU / GB RAM)</th><th class="num">% ngưỡng CPU / RAM</th><th class="num">Host thêm</th><th class="num">Sau bổ sung</th></tr></thead>
-      <tbody>${rows || uiEmptyRow(7, 'Chưa có dữ liệu host.')}</tbody></table></div></section>
+      <tbody>${rows || uiEmptyRow(7, 'Chưa có dữ liệu host.')}</tbody></table></div></details></section>
     <section class="panel"><div class="kpi-strip">
       <div class="kpi-cell"><div class="kpi-l">Ngân sách (chưa VAT)</div><div class="kpi-v">${t.amount === null ? '—' : uiMoney(t.amount)}</div><div class="kpi-s">${n.unitPrice === null ? 'chưa nhập đơn giá' : `${uiMoney(n.unitPrice)} / host`}</div></div>
       <div class="kpi-cell"><div class="kpi-l">vCPU sau 12 tháng</div><div class="kpi-v">${uiNumber(t.netVcpu)}</div><div class="kpi-s">hiện tại ${uiNumber(t.usedVcpu)}</div></div>

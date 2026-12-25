@@ -276,13 +276,17 @@ kiểm: skill `web-layout`.
 - Nhãn trực tiếp trên đường khi ≤ 4 series; luôn có chú giải khi ≥ 2 series; luôn có “Xem bảng”.
 - **Biểu đồ đường ≥ 2 series: khác màu và khác kiểu nét + hình điểm** (liền / gạch / chấm). Plugin `icoSeriesStyle` (ui.js)
   tự gán; đường ngưỡng tự đặt `borderDash` riêng. Nguồn: `--domain chart` “Trend Over Time” (Q8).
-- **Ma trận nhiệt** (điểm sức khoẻ, BD-1): `<table>` thật, in số trong ô nên không cần “Xem bảng”; 0 là ô trung tính, không tô nấc 1; ô không đo
+- **Ma trận nhiệt** (điểm sức khoẻ BD-1, sẵn sàng ransomware BD-3): `<table>` thật, in số trong ô nên không cần “Xem bảng”; 0 là ô trung tính, không tô nấc 1; ô không đo
   ghi “–” + chữ đọc máy. ≤ 640 px: tên + mức dòng trên, dải ô dòng dưới. Nguồn: mẫu chủ sản phẩm duyệt 25/12/2026.
-- **Dải chấm so hai trạng thái** (khi mất 1 host, BD-1): vòng rỗng = trước, chấm đặc = sau, chấm nhỏ xám = từng phần tử; dải 80–100 % và > 100 %.
+- **Dải chấm so hai trạng thái** (`uiDpTrack`; khi mất 1 host BD-1, nhu cầu năm sau BD-3): vòng rỗng = trước, chấm đặc = sau, chấm nhỏ xám = từng phần tử; dải 80–100 % và > 100 %.
   Chấm chỉ để nhìn, một điểm focus mỗi dòng mở danh sách. Nguồn: như trên.
 - **Thác nước** (ngân sách, BD-2): cột nổi `[lo, hi]`, cột đầu xám, các bước một sắc theo nấc, cột cuối `--chart-deep`; số trên mọi cột
   (`uiBarLabels`) nên bỏ trục Y; `dataset.tableData` = số thật cho “Xem bảng”. Nguồn: mẫu chủ sản phẩm duyệt 25/12/2026.
-- **Thanh dùng + vạch ngưỡng** (disk pool, BD-2): `.bk-meter`, một màu series, vạch đứng = ngưỡng, mức luôn bằng pill cạnh thanh. Nguồn: như trên.
+- **Thanh dùng + vạch ngưỡng** (disk pool BD-2; tủ rack, license, SLA BD-3): `uiMeter(pct, marks, max)`, một màu series, vạch đứng = ngưỡng, mức luôn
+  bằng pill cạnh thanh; chưa có số thì ray trống kèm chữ, không vẽ 0. Trong ô bảng đặt trong `.meter-cell`. Nguồn: như trên.
+- **Ô chỉ số có đường** (KPI 12 tháng, BD-3): số hiện tại + `uiSpark` rộng hết ô + chữ thấp nhất / cao nhất vì trục tự co. Nguồn: như trên.
+- **Đường gần như không đổi** (Hiệu suất VM, BD-3): thu thành một dòng có khoảng số, mở ra mới thấy đường; chỉ khi mọi chuỗi đã đo, cả lịch sử lẫn số hiện tại dưới ngưỡng theo dõi và
+  dao động ≤ 1/10 ngưỡng. Nguồn: như trên.
 - **“Xem bảng”**: plugin `icoDataTable` (ui.js) dựng bảng thu gọn dưới mọi biểu đồ từ chính dữ liệu biểu đồ. Nguồn:
   `--domain chart` — mọi loại có *A11y Fallback* = bảng dữ liệu (Q8).
 - KPI so với ngưỡng: bullet bar (`--domain chart` “KPI target progress” → bullet chart khi ≥ 3 KPI).

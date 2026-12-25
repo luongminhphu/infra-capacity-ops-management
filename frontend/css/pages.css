@@ -171,7 +171,6 @@
 .sz-chart-title{font-size:var(--fs-caption);font-weight:var(--fw-semibold);color:var(--text-primary);margin-bottom:2px;}
 .sz-chart-sub{font-size:var(--fs-caption);line-height:var(--lh-micro);color:var(--text-secondary);margin-bottom:var(--space-2);}
 .sz-chart .chart-wrap{min-height:220px;}
-.sz-chart .chart-wrap.tall{min-height:260px;}
 .sz-readiness{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin:var(--space-2) 0;}
 .sz-findings{display:flex;flex-direction:column;gap:var(--space-2);}
 .sz-finding{display:grid;grid-template-columns:92px 1fr 1fr;gap:var(--space-3);align-items:start;padding:var(--space-2) var(--space-3);border:1px solid var(--border);border-radius:var(--radius-xs,6px);font-size:var(--fs-caption);line-height:var(--lh-caption);}

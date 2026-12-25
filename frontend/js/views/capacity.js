@@ -178,9 +178,7 @@ function capStrip(rows, ha, hosts) {
   });
   const value = (x) => { const v = x.after ?? x.now; return Number.isNaN(v) ? -1 : v; };
   items.sort((a, b) => uiLevelCmp(a.level, b.level) || value(b) - value(a) || 0);
-  // the axis holds every finite number up to 200 %; beyond it a mark sits on the edge and the text keeps the real figure
-  const top = items.flatMap(x => [x.now, x.after, ...x.hosts.map(o => o.pct)]).filter(Number.isFinite).reduce((a, v) => Math.max(a, v), 0);
-  return { axisMax: Math.min(200, Math.max(110, Math.ceil(top / 10) * 10)), items };
+  return { axisMax: uiDpMax(items.flatMap(x => [x.now, x.after, ...x.hosts.map(o => o.pct)])), items };
 }
 
 function capStripTitle(items) {
@@ -311,18 +309,14 @@ function renderCapStrip() {
   if (!items.length) { box.innerHTML = ''; return; }
   const picked = (h) => h.host === appState.filters.host;      // the host of the scope filter
   const ROWS = 5;      // the rest on demand; a cluster that cannot lose a host is always shown
-  const at = (v) => (Math.min(v, axisMax) / axisMax) * 100;      // Infinity lands on the edge
-  const mark = (cls, v) => (Number.isNaN(v) ? '' : `<i class="${cls}" style="left:${at(v)}%"></i>`);
-  const zones = `<b class="dp-zone" style="left:${at(80)}%;right:${100 - at(100)}%"></b><b class="dp-zone over" style="left:${at(100)}%;right:0"></b><b class="dp-line" style="left:${at(100)}%"></b>`;
   const hidden = items.filter((x, i) => i >= ROWS && !x.lost).length;
   const row = (x, i) => {
     const single = x.after === null;
-    const seg = single || Number.isNaN(x.now) || Number.isNaN(x.after) ? '' : `<b class="dp-seg" style="left:${at(x.now)}%;width:${Math.max(0, at(x.after) - at(x.now))}%"></b>`;
     const figures = single ? `${capPct(x.now)} · chưa đủ host`
       : `<span class="sr-only">hiện tại </span>${capPct(x.now)} <span aria-hidden="true">→</span><span class="sr-only">, khi mất 1 host </span> ${capPct(x.after)}`;
     return `<li class="dp-row"${i >= ROWS && !x.lost ? ' hidden' : ''}>
       <div class="dp-name">${uiEntityLink('cluster', x.name, x.vcenterKey, false)}<span class="muted-sub">${esc(uiVcName(x.vcenterKey))}</span></div>
-      <div class="dp-tr" aria-hidden="true">${zones}${x.hosts.map(h => mark(`dp-host${picked(h) ? ' on' : ''}`, h.pct)).join('')}${seg}${mark('dp-now', x.now)}${single ? '' : mark('dp-after', x.after)}</div>
+      ${uiDpTrack(axisMax, x.now, x.after, { extra: x.hosts.map(h => [`dp-host${picked(h) ? ' on' : ''}`, h.pct]) })}
       <div class="dp-v"><b>${x.metric}</b> <span class="num">${figures}</span><span class="muted-sub">${esc(x.otherText)}</span></div>
       <div class="dp-pill">${uiLevelPill(x.level)}</div>
       <details class="dp-hosts"><summary>${fmtInt(x.hosts.length)} host<span class="sr-only"> của ${esc(x.label)}</span></summary><ul class="hu-list">${
@@ -333,7 +327,7 @@ function renderCapStrip() {
   box.innerHTML = `<div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(capStripTitle(items))}</div>
       <p class="panel-sub">Mỗi cluster: CPU hoặc RAM, chỉ số cao hơn khi mất 1 host, tính theo % ngưỡng overcommit.${ownerScopeActive() ? ' Đang lọc theo owner: chỉ tính VM của phạm vi này, số thực tế khi mất 1 host có thể cao hơn.' : ''}</p></div></div>
     <ul class="dp">${items.map(row).join('')}</ul>
-    <div class="dp-axis" aria-hidden="true"><div>${[0, 80, 100].map(v => `<span style="left:${at(v)}%">${v}${v === 100 ? '\u00a0%' : ''}</span>`).join('')}</div></div>
+    ${uiDpAxis(axisMax, [80, 100])}
     ${hidden ? `<div class="multi-row-add"><button class="btn btn-ghost btn-sm" type="button" data-dp-more>Xem thêm ${fmtInt(hidden)} cluster</button></div>` : ''}
     <p class="dp-key muted-sub"><span><i class="dp-now"></i>Hiện tại</span><span><i class="dp-after"></i>Khi mất 1 host</span><span><i class="dp-host"></i>Từng host</span><span>Nền vàng: 80–100 %, nền đỏ: trên 100 %</span></p>`;
 }

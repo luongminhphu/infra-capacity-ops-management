@@ -23,7 +23,7 @@ def _node(body):
     code = "\n".join([
         "const fmtInt = (v) => String(Math.round(v)); const fmtPct = (v) => (isFinite(v) ? v.toFixed(1).replace('.', ',') + ' %' : 'NA');",
         _src("core.js", "getStatusForPct", "combineStatus", "cpuRamStatus", "buildCapacityModel", "haHeadroomOf", "clusterKey"),
-        _src("ui.js", "UI_LEVEL_RANK", "uiLevelCmp", "uiWorst"),
+        _src("ui.js", "UI_LEVEL_RANK", "uiLevelCmp", "uiWorst", "uiDpMax"),
         _src("views/capacity.js", "capHa", "capIsLost", "capLevel", "capPct", "capStrip", "capStripTitle"),
         body,
     ])
