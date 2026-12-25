@@ -15,9 +15,19 @@ const rwFiles = () => uiMoreMenu([{ attr: 'data-rw-report="pdf"', label: 'Sẵn 
 const RW_FIX = { worm: ['bk-dr', '#/backup/dr', 'Khôi phục & DR', 'backup'], rpo: ['bk-dr', '#/backup/dr', 'Khôi phục & DR', 'backup'],
   drill: ['bk-dr', '#/backup/dr', 'Khôi phục & DR', 'backup'], sophos: ['infra-endpoint', '#/security/endpoint', 'Bảo vệ endpoint'],
   patch: ['ops-conform', '#/security/agents', 'Agent tiêu chuẩn'], ssh: ['infra-config', '#/security?rule=esxi_ssh', 'Lệch cấu hình'] };
-function rwFixLink(key, cls, s) {      // Khôi phục & DR opens on this system
+/* The target opens on this system: Khôi phục & DR by id, Agent tiêu chuẩn by name, Bảo vệ endpoint by the failing VMs, Lệch cấu hình by its one host. */
+function rwQuery(key, mod, s) {
+  if (mod === 'backup') return `?sys=${encodeURIComponent(s.id)}`;
+  if (key === 'patch') return `?sys=${encodeURIComponent(s.name)}`;
+  const items = (s.components || []).find(c => c.key === key)?.items || [];
+  if (key === 'sophos' && items.length) return `?q=${encodeURIComponent(items.map(i => i.vm).join(','))}`;
+  return key === 'ssh' && items.length === 1 ? `&q=${encodeURIComponent(items[0].host)}` : '';
+}
+function rwFixLink(key, cls, s) {
   const [nav, href, page, mod] = RW_FIX[key] || [];
-  return href && (!mod || featureOn(mod)) ? `<a class="${cls}" href="${href}${mod === 'backup' ? `?sys=${encodeURIComponent(s.id)}` : ''}" data-nav-link="${nav}">Mở ${esc(page)}</a>` : '';
+  if (!href || (mod && !featureOn(mod))) return '';
+  const q = rwQuery(key, mod, s);      // data-nav-link would drop the ?query, so a filtered link is a plain hash link
+  return `<a class="${cls}" href="${href}${q}"${q ? '' : ` data-nav-link="${nav}"`}>Mở ${esc(page)}</a>`;
 }
 /* The weakest point of a system, the one rwTopReason names. */
 const rwWeakest = (s) => s.unmeasured[0] || s.components.filter(c => c.state === 'measured' && c.p < 1).sort((a, b) => a.p - b.p)[0];

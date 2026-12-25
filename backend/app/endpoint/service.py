@@ -72,8 +72,8 @@ def threat_reason(alerts, repeats: int) -> str:
     """Why these crit alerts of one endpoint need a person: "mã độc" only when Sophos files it as malware."""
     live = [a for a in alerts if not is_blocked(a)]
     if not live:
-        return f"{repeats} cảnh báo mức cao đã chặn trong {REPEAT_DAYS} ngày"
-    return "mã độc chưa xử lý" if any(is_malware(a) for a in live) else "cảnh báo mức cao chưa xử lý"
+        return f"đã chặn {repeats} cảnh báo mức cao trong {REPEAT_DAYS} ngày"
+    return "chưa xử lý: mã độc" if any(is_malware(a) for a in live) else "chưa xử lý: cảnh báo mức cao"
 
 
 def is_malware(a) -> bool:

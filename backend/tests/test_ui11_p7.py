@@ -42,7 +42,22 @@ def test_reclaim_verdict_names_the_first_thing_to_do():
 def test_suggestion_button_says_how_many_vms_it_takes():
     s = {"systemId": 1, "code": "SYS-0001", "name": "Core", "vms": 4}
     items = [{"ciId": 7, "suggest": s}, {"ciId": 8, "suggest": s}, {"ciId": 9, "suggest": None}]
-    many, one = _run(f"{STUBS}{_fn('owners.js', 'osHintHtml')}\nconst it = {json.dumps(items)};\n"
+    many, one = _run(f"{STUBS}{_fn('owners.js', 'osHintHtml')}\n{re.search(r'^function osEvidence.*$', _src('owners.js'), re.M).group(0)}\nconst it = {json.dumps(items)};\n"
                      "console.log(JSON.stringify([osHintHtml(it[0], it), osHintHtml(it[0], [it[0]])]))")
     assert "Gán 2 VM cùng gợi ý" in many and 'data-os-one="7"' in many
     assert "Gán theo gợi ý" in one and "data-os-one" not in one
+
+
+def test_only_strong_suggestion_groups_are_ticked_first():
+    def vm(i, sys, folder, vms, tie=False):
+        return {"ciId": i, "vcenterKey": "vc1", "folderPath": folder, "suggest": {"systemId": sys, "vms": vms, "of": vms, "tie": tie}}
+    items = [vm(1, 1, "/a", 1), vm(2, 1, "/a", 1), vm(3, 2, "/b", 3), vm(4, 3, "/c", 4, True), {"ciId": 5, "suggest": None}]
+    out = _run(f"{STUBS}{_fn('owners.js', 'osSuggestGroups')}\nconsole.log(JSON.stringify(osSuggestGroups({json.dumps(items)}).map(g => [g.ids, g.sure])))")
+    assert out == [[[3], True], [[1, 2], False], [[4], False]]
+
+
+def test_open_review_dialog_prefills_the_first_period_not_opened_yet():
+    lists = [{"nextLabel": "2026-H2", "startMonths": [1, 7], "items": items}
+             for items in ([], [{"periodLabel": "2026-H2"}], [{"periodLabel": "2026-H2", "children": [{"periodLabel": "2027-H1"}]}])]
+    out = _run(f"{_fn('owners.js', 'rvNextFree')}\nconsole.log(JSON.stringify({json.dumps(lists)}.map(rvNextFree)))")
+    assert out == ["2026-H2", "2027-H1", "2027-H2"]

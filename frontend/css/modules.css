@@ -2772,8 +2772,7 @@ details.itsm-more>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var
 /* Grown rows (folded host lists, failed items): every cell stays at the top, next to its toggle. */
 #viewLifecycle .data-table td,#viewRansomware .data-table td{vertical-align:top;}
 /* A closed "Lọc thêm" sits on the filter row instead of taking its own line. */
-#viewConform .ag-filters>.ui-listbar-more:not([open]),#viewOwners .ui-listbar>.ui-listbar-more:not([open]),#viewOwners .dc-filters>.ui-listbar-more:not([open]){flex:0 0 auto;width:auto;align-self:center;}
-@media (min-width:641px){.va-bar{flex-wrap:wrap;justify-content:flex-end;}}
+#viewConform .ui-listbar>.ui-listbar-more:not([open]),#viewOwners .ui-listbar>.ui-listbar-more:not([open]),#viewOwners .dc-filters>.ui-listbar-more:not([open]){flex:0 0 auto;width:auto;align-self:center;}
 #viewConform .sim-tabbar,#viewEndpoint #epTable .panel-head{margin-bottom:var(--space-2);}
 #viewConform .ag-filters{margin-bottom:var(--space-2);}
 #viewRansomware .ui-listbar{margin:var(--space-2) 0;}
@@ -2875,6 +2874,29 @@ details.itsm-more>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var
 /* /UI12-P6 */
 
 /* UI12-P7 */
+/* Six security tabs + the Owner button: tighter tabs keep them on one row, so the list starts 44px higher. */
+@media (min-width:1024px){
+  .page-chrome>#pageTabs.page-tabs-many:not(.hidden):has(+.is-slim){margin-right:0;}
+  .page-chrome>#pageTabs.page-tabs-many:has(+.is-slim)>.sim-tab{padding-inline:var(--space-2);}
+  #viewVcaccess .verdict,#viewReclaim .verdict,#viewConform .verdict{margin-bottom:var(--space-3);}
+}
+/* Phones: the hidden "Mục" word gives the page name in the select its room next to the Owner button. */
+@media (max-width:640px){
+  .page-chrome>#pageTabs.page-tabs-many:has(+.is-slim) .page-tabs-pick>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+}
+#rcBulk:empty{display:none;}
+#viewEndpoint .kpi-s .link-btn{text-align:left;}
+/* System pane: status sentence, owner pair, folded blocks. */
+.os-status{margin:var(--space-3) 0;}
+.os-who{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2) var(--space-4);margin:0 0 var(--space-3);}
+.os-who dt{font-size:var(--fs-caption);color:var(--text-secondary);}
+.os-who dd{margin:0;overflow-wrap:anywhere;}
+.os-more{margin-top:var(--space-3);border-top:1px solid var(--border-subtle);}
+.os-more>summary{cursor:pointer;min-height:32px;padding:var(--space-2) 0;font-weight:var(--fw-semibold);}
+.os-counts{white-space:nowrap;}
+/* Settings: a hint never touches the button under it. */
+#reviewSettingsMount .panel-toolbar,#orForm .panel-toolbar{margin-top:var(--space-3);}
+#reviewSettingsMount .insight-box .btn{margin-top:var(--space-2);}
 /* /UI12-P7 */
 
 /* UI12-P8 */
