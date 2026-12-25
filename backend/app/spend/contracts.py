@@ -33,7 +33,7 @@ logger = logging.getLogger("vco.spend.purge")
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 MAX_PARAGRAPHS = 20000
 MAX_DOC_XML = 50 * 1024 * 1024
-PARTY_LABELS = {"legal": "Legal (nội bộ)", "finance": "Finance (nội bộ)", "partner": "Đối tác"}
+PARTY_LABELS = {"legal": "Pháp chế (nội bộ)", "finance": "Finance (nội bộ)", "partner": "Đối tác"}
 STATUS_LABELS = {"draft": "Nháp", "negotiating": "Đang đàm phán", "final": "Bản chốt", "signed": "Đã ký"}
 
 

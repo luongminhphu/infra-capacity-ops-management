@@ -245,7 +245,6 @@ function ppDrawDetail(p, note, focus) {
       </div><button class="btn btn-secondary btn-sm" type="button" id="ppSaveEdit" data-validate>Lưu</button></details>` : '';
   const body = `
     <div class="sp-detail-head">${spStatus(...(PP_STATUS[p.status] || ['na', p.statusLabel]))} ${uiTag(p.kindLabel)}${p.imported ? ` ${uiTag('Nhập từ PDF')}` : ''}</div>
-    ${note ? `<div class="insight-box">${esc(note)}</div>` : ''}
     <dl class="sp-dl">
       ${dl('Về việc', esc(p.subject))}
       ${dl('Đề xuất bởi', esc(p.department || '—'))}
@@ -277,6 +276,7 @@ function ppDrawDetail(p, note, focus) {
   spUrlRecord('proposals', p.code);
   const host = uiPaneOrDialog('#ppDetail', esc(p.subject), p.code, body, actions, undefined, 'code');
   uiListSelect('#ppList', 'ppCode', p.code, focus);
+  if (note) spMsg(note, true);      // same confirmation line (and focus) as every other saved action
   const reopen = async (msg) => { await ppRefresh(); await ppOpenDetail(p.code, msg); };
   host.onclick = spHandleRef;
   spOnce('#ppCreateContract', () => ctOpenCreate({ ...line, title: `Hợp đồng ${line.title}`.slice(0, 255), proposalCode: p.code }));
@@ -291,7 +291,8 @@ function ppDrawDetail(p, note, focus) {
   });
   host.querySelectorAll('[data-pp-cmd]').forEach(b => b.onclick = async () => {
     const cmd = b.dataset.ppCmd;
-    if (cmd === 'approve' && !await uiConfirm(`Duyệt tờ trình ${p.code} “${p.subject}”? Tên bạn và ngày duyệt được ghi lại, không hoàn tác được.`, { okLabel: 'Duyệt', danger: false })) return;
+    const sum = p.opex.reduce((s, o) => s + (Number(o.amountGross) || 0), 0);
+    if (cmd === 'approve' && !await uiConfirm(`Duyệt tờ trình ${p.code} “${p.subject}”${sum ? `, gắn ${uiNumber(p.opex.length)} khoản Opex tổng ${spMoney(sum)} sau VAT` : ''}${p.capex?.amountGross ? `, dự án ${p.capex.code} ${spMoney(p.capex.amountGross)} sau VAT` : ''}? Không tạo khoản mới. Tên bạn và ngày duyệt được ghi lại, không hoàn tác được.`, { okLabel: 'Duyệt', danger: false })) return;
     try { await api.spendProposals.changeStatus(p.code, cmd); await reopen({ submit: 'Đã đánh dấu đã trình.', approve: 'Đã duyệt tờ trình.', reject: 'Đã ghi không duyệt.', reopen: 'Đã mở lại để sửa.' }[cmd]); }
     catch (err) { spMsg(err.message); }
   });

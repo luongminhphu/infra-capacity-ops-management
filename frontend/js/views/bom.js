@@ -84,7 +84,7 @@ function bomConfigCard(x, i, d, cur) {
   const shown = x.items.filter(it => !(bomState.project.hideEmpty && it.empty));
   return `<article class="bom-config">
     <div class="bom-config-head">
-      <input class="bom-title" data-bom-title="${i}" value="${esc(x.title)}" maxlength="200" aria-label="Tên cấu hình">
+      <label class="field bom-title-f"><span>Tên cấu hình</span><input class="bom-title" data-bom-title="${i}" value="${esc(x.title)}" maxlength="200"></label>
       <label class="field bom-mini"><span>Đầu mục</span><select data-bom-cat="${i}">${opts}</select></label>
       <label class="field bom-mini"><span>Số lượng</span><input type="number" min="1" max="100000" data-bom-qty="${i}" value="${esc(x.qty)}"></label>
       ${x.priceBasis !== 'per_unit' && x.qty > 1 ? `<label class="field bom-mini"><span>SL linh kiện ghi theo</span><select data-bom-mode="${i}">

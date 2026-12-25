@@ -266,8 +266,8 @@ function qtRenderList() {
   const row = (r) => `<li class="sp-li" role="option" id="qt-opt-${esc(r.code)}" data-qt-code="${esc(r.code)}" aria-selected="false">
       <span class="hm-lv lv-${esc((QT_STATUS[r.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(r.title)}</span>
-      <span class="sp-li-r"><b class="num" title="Báo giá đã kiểm tra / tối thiểu">${esc(r.verified)}/${esc(r.minQuotes)} đã kiểm tra · nhận ${esc(qtReceived(r))}</b>${r.selectedTotal ? spMoney(r.selectedTotal) : esc(spTime(r.updatedAt))}</span>
-      <span class="sp-li-m">${esc(r.code)} · ${esc(r.workstreamLabel)}${r.selectedVendor ? ` · chọn ${esc(r.selectedVendor)}` : ''}</span>
+      <span class="sp-li-r"><b class="num">Nhận ${esc(qtReceived(r))} / ${esc(r.minQuotes)} báo giá</b>${r.selectedTotal ? spMoney(r.selectedTotal) : esc(spTime(r.updatedAt))}</span>
+      <span class="sp-li-m">${esc(r.code)} · ${esc(r.workstreamLabel)} · đã kiểm tra ${esc(r.verified)}${r.selectedVendor ? ` · chọn ${esc(r.selectedVendor)}` : ''}</span>
       <span class="sr-only">${esc((QT_STATUS[r.status] || ['', r.statusLabel])[1])}</span></li>`;
   const groups = ['comparing', 'draft', 'selected', 'closed'].map(k => {
     const g = list.filter(r => r.status === k);
@@ -290,7 +290,7 @@ function qtVerdict(list) {
   const wait = list.filter(r => r.status === 'comparing'), short = list.filter(r => ['draft', 'comparing'].includes(r.status) && r.verified < r.minQuotes);
   const meta = `${list.length} gói báo giá`, label = 'Kết luận báo giá';
   const named = (r) => `${spRecLink('procure/quotes', r.code)} ${esc(r.title)}`;
-  if (short.length) return spLinkVerdict('warn', meta, `Bổ sung báo giá đã kiểm tra cho ${esc(short.length)} gói, đầu tiên ${named(short[0])} (${esc(short[0].verified)}/${esc(short[0].minQuotes)}, nhận ${esc(qtReceived(short[0]))}).`, wait.length ? [`${wait.length} gói đang so sánh, chờ chọn NCC.`] : [], label, '', 'Thiếu báo giá');
+  if (short.length) return spLinkVerdict('warn', meta, `Bổ sung báo giá đã kiểm tra cho ${esc(short.length)} gói, đầu tiên ${named(short[0])} (đã nhận ${esc(qtReceived(short[0]))}, đã kiểm tra ${esc(short[0].verified)}, cần ${esc(short[0].minQuotes)}).`, wait.length ? [`${wait.length} gói đang so sánh, chờ chọn NCC.`] : [], label, '', 'Thiếu báo giá');
   if (wait.length) return spLinkVerdict('warn', meta, `Chọn NCC cho ${esc(wait.length)} gói, đầu tiên ${named(wait[0])}.`, [], label, '', 'Chờ chọn NCC');
   return uiVerdict(list.length ? 'ok' : 'info', meta, list.length ? 'Không có gói nào chờ báo giá hay chờ chọn NCC.' : 'Chưa có gói báo giá.', [], label);
 }
@@ -305,6 +305,7 @@ function qtBind() {
   mount.addEventListener('input', (e) => {
     if (spState.sub !== 'quotes' || !e.target.matches('#qtCrit .qt-score, #qtCrit .qt-w, #qtEval [name="conclusion"]')) return;
     if (e.isTrusted) qtDirty = true;
+    if (e.target.matches('.qt-score, .qt-w')) uiFieldCheck(e.target);      // out of 1–10 is said while typing, not at save
     e.target.classList.remove('qt-sugg'); e.target.removeAttribute('title');
     qtEvalLive();
   });
@@ -389,17 +390,15 @@ async function qtOpen(code) {
 
 function qtLocked() { const d = qtState.current; return !d || d.status === 'selected' || d.status === 'closed'; }
 
-/* The one next step of a package, as a jump to the tab that does it ('' on that tab: the tab has its own button). */
+/* The one next step of a package, from its state only (never from the open tab): a jump to the tab that does it, or the step itself. */
 function qtPrimary(d) {
-  const verified = d.quotations.filter(q => q.state === 'verified').length;
+  const verified = d.quotations.filter(q => q.state === 'verified').length, withFile = d.quotations.filter(q => q.file || q.itemCount).length;
   const [tab, label] = d.status === 'selected' ? ['decide', 'Bước tiếp: tờ trình, Capex, hợp đồng'] : qtLocked() ? ['', '']
-    : !d.quotations.length ? ['quotes', 'Bước tiếp: tải báo giá lên'] : verified < Math.min(d.minQuotes, d.quotations.length) ? ['quotes', 'Bước tiếp: kiểm tra báo giá']
-    : ['decide', 'Bước tiếp: chọn nhà cung cấp'];
+    : withFile < d.minQuotes ? ['quotes', `Bước tiếp: tải file báo giá (đã có ${withFile} / ${d.minQuotes})`]
+    : verified < Math.min(d.minQuotes, d.quotations.length) ? ['quotes', 'Bước tiếp: kiểm tra báo giá'] : ['decide', 'Bước tiếp: chọn nhà cung cấp'];
   if (!tab || !spCan('editor')) return '';
   if (tab !== qtState.tab) return `<button class="btn btn-primary btn-sm" type="button" data-qt-tab="${tab}">${label}</button>`;
-  if (tab !== 'quotes') return '';      // that tab has its own button
-  const withFile = d.quotations.filter(q => q.file || q.itemCount).length;
-  return `<button class="btn btn-primary btn-sm" type="button" data-qt-act="step">${withFile < d.minQuotes ? `Bước tiếp: tải file báo giá (${withFile}/${d.minQuotes})` : label}</button>`;
+  return tab === 'quotes' ? `<button class="btn btn-primary btn-sm" type="button" data-qt-act="step">${label}</button>` : '';      // the other tabs have their own button
 }
 
 function qtRenderDetail() {
@@ -517,7 +516,7 @@ function qtTabEval(d) {
       <label class="field"><span>Bộ phận đánh giá</span><input name="department" maxlength="64" value="${esc(ev.department || '')}"${ro}></label>
       <label class="field"><span>Ngày đánh giá</span><input name="date" data-date value="${esc(ev.date || '')}"${ro}></label>
       <label class="field sp-span2"><span>Loại hình sản phẩm, dịch vụ</span><input name="service" maxlength="255" value="${esc(ev.service || '')}"${ro}></label>
-      <label class="field sp-span2"><span>Kết luận</span><input name="conclusion" maxlength="255" value="${esc(conclusion)}" placeholder="Đề xuất chọn …"${ro}></label>
+      <label class="field sp-span2"><span>Kết luận ghi trên phiếu</span><input name="conclusion" maxlength="255" value="${esc(conclusion)}" placeholder="Đề xuất chọn …"${ro}></label>
       <label class="field"><span>Người thực hiện đánh giá</span><input name="evaluator" maxlength="128" value="${esc(ev.evaluator || '')}"${ro}></label>
       <label class="field"><span>Trưởng Bộ phận phê duyệt</span><input name="approver" maxlength="128" value="${esc(ev.approver || '')}"${ro}></label>
     </div></form>
@@ -586,7 +585,7 @@ function qtTabDecide(d) {
       <div class="sp-inline">
         ${d.capex ? `${uiTag(`Capex ${d.capex.code}`)}` : (spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="to-capex"><i data-lucide="package-plus"></i>Tạo dự án Capex</button>' : '')}
         ${d.contracts.length ? d.contracts.map(c => `${uiTag(`HĐ ${c.code}`)}`).join(' ') : (spCan('editor') && d.capex ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="to-contract"><i data-lucide="scroll-text"></i>Tạo hợp đồng</button>' : '')}
-        ${spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="to-proposal"><i data-lucide="file-text"></i>Soạn tờ trình Mẫu B</button>' : ''}
+        ${spCan('editor') ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="to-proposal"><i data-lucide="file-text"></i>Soạn tờ trình so sánh NCC (Mẫu B)</button>' : ''}
         <span class="src-spacer"></span>
         ${spCan('approver') ? '<button class="btn btn-ghost btn-sm" type="button" data-qt-act="reopen"><i data-lucide="rotate-ccw"></i>Mở lại để sửa</button>' : ''}
       </div>

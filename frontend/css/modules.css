@@ -2878,6 +2878,23 @@ details.itsm-more>summary{display:flex;flex-wrap:wrap;align-items:center;gap:var
 /* /UI12-P7 */
 
 /* UI12-P8 */
+.tag.tone-bad{color:var(--status-bad);border-color:var(--status-bad);}
+/* search takes its own line so its placeholder is never cut and Khác + the primary stay together under it */
+#spendMount .sp-search-row{padding-block:var(--space-1);row-gap:var(--space-1);}
+#spendMount .sp-search-row input[type="search"]{flex:1 1 calc(100% - 48px);}
+/* "Lọc" closes the row: opening it adds rows below instead of moving the other buttons */
+#spendMount .sp-search-row details.sp-more{order:3;}
+#spendMount .insight-box.src-warning{background:var(--bg-surface);border-color:var(--status-warn);}
+.bom-title-f{flex:1 1 280px;margin:0;}
+.bom-title-f .bom-title{flex:none;width:100%;}
+#scMount .sc-new{align-items:start;}
+#scMount .sc-new-act{align-self:start;padding-top:20px;}
+.bp-inline{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-top:var(--space-1);font-size:var(--fs-caption);color:var(--text-secondary);}
+.hm-row.has-pick .bp-inline{grid-column:3/-1;}
+.bp-inline input{width:180px;height:var(--control-h-sm);}
+.bp-inline .field-error,.bp-inline .money-hint{flex-basis:100%;}
+@media (max-width:640px){#spendMount .sim-tabbar{display:flex;flex-wrap:wrap;width:100%;max-width:100%;overflow:visible;}#spendMount .sim-tabbar>*{flex:1 1 auto;}
+  #scMount .sc-new-act{padding-top:0;}.bp-inline input{width:100%;}}
 /* /UI12-P8 */
 
 /* UI12-P9 */

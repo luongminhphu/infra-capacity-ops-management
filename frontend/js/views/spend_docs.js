@@ -228,13 +228,16 @@ function dbOpenUpload({ link } = {}) {
     const title = $('#dbUpForm [name="title"]').value.trim();
     if (title) fd.append('title', title);
     if (chosen.length) fd.append('links', JSON.stringify(chosen.map(({ kind, id }) => ({ kind, id }))));
+    const send = async () => {
     try {
       const b = await api.spendDocs.createBundle({ body: fd });
       $('#spDialog').close(); dbState.selected = b.code; dbState.q = '';
       if (link) return goPage('spend-docs');          // opened from a detail: continue in Hồ sơ chứng từ
       await renderDocsPage();
       if (!matchMedia('(min-width: 1024px)').matches) await dbOpen(b.code);
-    } catch (err) { spMsg(err.message); }
+    } catch (err) { if ([413, 415, 422].includes(err.status)) uiDropzoneFail($('#dbFile'), err.message, send); else spMsg(err.message); }
+    };
+    return send();
   });
 }
 

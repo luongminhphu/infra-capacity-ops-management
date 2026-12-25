@@ -13,7 +13,7 @@ const CPX_STATUS = { draft: ['na', 'Nháp'], approved: ['ok', 'Đã duyệt'], i
 const CPX_VIEWS = [['active', 'Đang làm'], ['draft', 'Nháp'], ['in_progress', 'Đang triển khai'], ['closed', 'Đã đóng'], ['all', 'Tất cả']];
 const cpxIn = (view, p) => view === 'all' || (view === 'active' ? p.status !== 'closed' : p.status === view);
 const CPX_ORDER = ['draft', 'in_progress', 'approved', 'closed'];
-const CPX_OPEX_STATE = { managed: ['na', 'Theo Capex'], confirmed: ['ok', 'Đã xác nhận'], edited: ['warn', 'Đã sửa tay'] };
+const CPX_OPEX_STATE = { managed: ['na', 'Tự theo Capex'], confirmed: ['ok', 'Đã xác nhận'], edited: ['warn', 'Đã sửa tay'] };
 // Allowed moves and the role they need — mirrors PROJECT_TRANSITIONS in capex.py (the API re-checks).
 const CPX_MOVES = {
   draft: [['approved', 'Duyệt dự án', 'approver']],
@@ -53,7 +53,7 @@ function cpxRender() {
       <span class="hm-lv lv-${esc((CPX_STATUS[p.status] || ['na'])[0])}" aria-hidden="true"></span>
       <span class="sp-li-t">${esc(p.name)}</span>
       <span class="sp-li-r"><b>${spMoney(p.amountGross)}</b>${esc((CPX_STATUS[p.status] || ['', p.statusLabel])[1])}</span>
-      <span class="sp-li-m">${esc(p.code)} · FY ${esc(p.fiscalYear)} · go-live ${spDate(p.goLiveDate)}</span>
+      <span class="sp-li-m">${esc(p.code)} · FY ${esc(p.fiscalYear)} · đưa vào dùng ${spDate(p.goLiveDate)}</span>
       ${p.step ? `<span class="sp-li-s">${spStepLine(p.step)}</span>` : ''}</li>`).join('');
   const imp = spCan('editor') ? '<button class="btn btn-secondary btn-sm" type="button" data-sp-import="capex"><i data-lucide="upload"></i>Nhập Excel</button>' : '';
   const newBtn = spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-cpx-new><i data-lucide="plus"></i>Thêm dự án</button>' : '';
@@ -69,7 +69,7 @@ function cpxRender() {
           <details class="sp-more"${f.fy ? ' open' : ''}><summary>Lọc${f.fy ? ' <span class="n">1</span>' : ''}</summary>
             <div class="sp-filters sp-filters-pop">
               <label class="field"><span>Năm tài chính</span><select data-cpx-filter="fy">${uiOption('', 'Tất cả', f.fy)}${m.fiscalYears.map(y => uiOption(y, `FY ${y}`, f.fy)).join('')}</select></label>
-            </div></details>${uiPhone() ? uiXlsxButton('data-cpx-xlsx') : `${uiMoreMenu([{ attr: 'data-cpx-xlsx', label: 'Xuất Excel danh sách' }, spCan('editor') && { attr: 'data-sp-import="capex"', label: 'Nhập Excel' }])}${newBtn}`}`, { active: f.fy ? 1 : 0 }))}
+            </div></details>${uiPhone() ? uiXlsxButton('data-cpx-xlsx') : `${uiMoreMenu([{ attr: 'data-cpx-xlsx', label: 'Xuất Excel danh sách' }, spCan('editor') && { attr: 'data-sp-import="capex"', label: 'Nhập Excel' }], 'Thao tác danh sách', { text: 'Danh sách' })}${newBtn}`}`, { active: f.fy ? 1 : 0 }))}
         ${cpxState.error ? uiError(spStale(cpxState.error, cpxState.loadedAt)) : ''}
         ${rows ? `<ul class="hm-rows" id="cpxList" role="listbox" tabindex="0" aria-label="Dự án Capex">${rows}</ul>
           <div class="hm-hint"><span>${list.length} dự án</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></div>`
@@ -88,14 +88,15 @@ function cpxVerdict(all, list, total, opex, f) {
   const inList = list.filter(p => p.status === 'draft').length;
   const meta = `${list.length} dự án theo danh sách đang lọc (${f.fy ? `FY ${f.fy}` : 'mọi năm'}${inList ? `, gồm ${inList} nháp` : ''}) · ${uiMoney(total, 'VND', 3)} sau VAT · Opex gia hạn ${uiMoney(opex, 'VND', 3)}`;
   if (drafts.length) return spLinkVerdict('warn', meta, `Duyệt ${esc(drafts.length)} dự án Capex đang chờ, đầu tiên ${spRecLink('budget/capex', drafts[0].code)}.`, [], 'Kết luận Capex', '', 'Chờ duyệt');
-  return uiVerdict(narrowed ? 'info' : 'ok', meta, narrowed ? 'Không có dự án chờ duyệt trong phần đang lọc.' : 'Không có dự án chờ duyệt.', [], 'Kết luận Capex');
+  if (narrowed) return uiVerdict('info', meta, 'Không có dự án chờ duyệt trong phần đang lọc.', [], 'Kết luận Capex');
+  return spLinkVerdict('ok', meta, 'Không có dự án chờ duyệt.', [], 'Kết luận Capex', '', 'Không chờ duyệt');
 }
 
 const cpxApply = async () => { spFilterSave('capex', cpxState.filter, CPX_DEFAULT); await cpxLoad(); await cpxShow(); };
 function cpxExport(btn) {
   const f = cpxState.filter, list = cpxState.list || [];
   return uiExportList({ btn, filename: 'ICO_Chi_phi_Capex', title: 'Dự án Capex',
-    cols: [{ key: 'code', label: 'Mã' }, { key: 'name', label: 'Dự án' }, { key: 'fy', label: 'Năm tài chính' }, { key: 'goLive', label: 'Go-live' }, { key: 'status', label: 'Trạng thái' },
+    cols: [{ key: 'code', label: 'Mã' }, { key: 'name', label: 'Dự án' }, { key: 'fy', label: 'Năm tài chính' }, { key: 'goLive', label: 'Ngày đưa vào dùng' }, { key: 'status', label: 'Trạng thái' },
       { key: 'items', label: 'Hạng mục', fmt: 'int' }, { key: 'amount', label: 'Giá trị sau VAT (đ)', fmt: 'int' }, { key: 'opexN', label: 'Khoản Opex', fmt: 'int' },
       { key: 'opex', label: 'Opex gia hạn (đ)', fmt: 'int' }, { key: 'owner', label: 'Người phụ trách' }],
     rows: list.map(p => ({ code: p.code, name: p.name, fy: `FY ${p.fiscalYear}`, goLive: p.goLiveDate ? spDate(p.goLiveDate) : '', status: (CPX_STATUS[p.status] || ['', p.statusLabel])[1],
@@ -188,7 +189,7 @@ async function cpxOpenDetail(code, focus) {
     ${p.generating ? `<div class="sp-detail-head">${spStatus(...(CPX_STATUS[p.status] || ['na', p.statusLabel]))}</div>` : '<div class="insight-box"><strong>Dự án nháp.</strong> Cột “Gia hạn dự kiến” là bản xem trước; Opex chỉ được sinh khi người có quyền Duyệt duyệt dự án.</div>'}
     <dl class="sp-dl">
       ${dl('Năm tài chính', `FY ${esc(p.fiscalYear)}`)}
-      ${dl('Go-live' + uiInfo('Ngày đưa vào dùng. Thời hạn bảo hành và kỳ Opex gia hạn tính từ ngày này.', 'Go-live'), spDate(p.goLiveDate))}
+      ${dl('Ngày đưa vào dùng' + uiInfo('Còn gọi là go-live. Thời hạn bảo hành và kỳ Opex gia hạn tính từ ngày này.', 'Ngày đưa vào dùng'), spDate(p.goLiveDate))}
       ${dl('Giá trị trước VAT', spMoney(p.amountNet))}
       ${dl('Giá trị sau VAT', `<b>${spMoney(p.amountGross)}</b>`)}
       ${dl('Trung tâm chi phí', esc(p.costCenterName || '—'))}
@@ -198,9 +199,9 @@ async function cpxOpenDetail(code, focus) {
     ${p.description ? `<p class="sp-desc">${esc(p.description)}</p>` : ''}
     <h3 class="sp-h">Hạng mục và Opex gia hạn${uiInfo('Tạo khoản Opex gia hạn: khi duyệt dự án, mỗi hạng mục có số năm bảo hành sinh một khoản Opex cho kỳ sau bảo hành, số tiền = % gia hạn × giá trị hạng mục.', 'Opex gia hạn')}</h3>
     <div class="table-scroll table-scroll-flat"><table class="data-table table-stack table-stack-prose cpx-items">
-      <thead><tr><th></th><th>Hạng mục</th><th class="num">Giá trị sau VAT</th><th>Gia hạn dự kiến</th><th>Opex</th></tr></thead>
+      <thead><tr><th>${canConfirm && p.items.some(i => i.opex && i.opex.state === 'managed') ? 'Chọn' : ''}</th><th>Hạng mục</th><th class="num">Giá trị sau VAT</th><th>Gia hạn dự kiến</th><th>Opex</th></tr></thead>
       <tbody>${itemRows || uiEmptyRow(5, 'Chưa có hạng mục.')}</tbody></table></div>
-    <p class="panel-sub">Cột Opex: “Theo Capex” = khoản tự cập nhật khi sửa dự án. Đã xác nhận hoặc sửa tay thì không bị ghi đè — nếu kế hoạch đổi sẽ hiện “Lệch kế hoạch”.</p>
+    <p class="panel-sub">Cột Opex: “Tự theo Capex” = khoản tự cập nhật khi sửa dự án. Đã xác nhận hoặc sửa tay thì không bị ghi đè — nếu kế hoạch đổi sẽ hiện “Lệch kế hoạch”.</p>
     ${orphans}
     ${cpxAssetsHtml(p)}
     ${spRefsHtml(p.refs)}
@@ -237,6 +238,7 @@ async function cpxOpenDetail(code, focus) {
     if (e.target.closest('[data-pp-import-for]') && typeof ppOpenImport === 'function') return ppOpenImport({ capexCode: p.code, subject: p.name });
     const mv = e.target.closest('[data-cpx-move]');
     if (mv) {
+      if (mv.dataset.cpxMove === 'approved' && !await uiConfirm(cpxApproveText(p), { okLabel: 'Duyệt dự án', danger: false })) return;
       if (mv.dataset.cpxMove === 'draft' && !await uiConfirm('Trả về nháp sẽ xoá các Opex dự kiến chưa xác nhận của dự án. Tiếp tục?', { okLabel: 'Trả về nháp' })) return;
       mv.disabled = true;
       try {
@@ -273,7 +275,7 @@ async function cpxOpenDetail(code, focus) {
   spOnce('#cpxProposal', async () => { if (typeof ppOpenCreate === 'function') ppOpenCreate({ capexCode: p.code, subject: p.name }); });
   spOnce('#cpxConfirm', async () => {
     const codes = $$('[data-cpx-pick]:checked').map(b => b.dataset.cpxPick);
-    if (!codes.length) { spMsg('Chọn ít nhất một khoản Opex “Theo Capex”.'); return; }
+    if (!codes.length) { spMsg('Chọn ít nhất một khoản Opex “Tự theo Capex”.'); return; }
     try {
       await api.spendCapex.confirmOpex(p.code, { body: { codes } });
       await cpxRefresh({ open: p.code }); spMsg(`Đã xác nhận ${codes.length} khoản.`, true);
@@ -289,6 +291,16 @@ async function cpxOpenDetail(code, focus) {
     }
     catch (err) { spMsg(err.message); }
   });
+}
+
+/* What approving writes, said before it is written (same weight as approving a tờ trình). */
+function cpxApproveText(p) {
+  const gen = p.items.filter(it => it.plan), total = gen.reduce((s, it) => s + (Number(it.plan.amountGross) || 0), 0);
+  const open = (p.refs?.proposals || []).filter(r => r.status !== 'approved' && r.status !== 'rejected');
+  return [`Duyệt ${p.code} “${p.name}”, giá trị ${spMoney(p.amountGross)} sau VAT?`,
+    gen.length ? `Sẽ tạo ${uiNumber(gen.length)} khoản Opex gia hạn dự kiến, tổng ${spMoney(total)}.` : 'Không sinh khoản Opex nào.',
+    ...open.map(r => `Tờ trình ${r.code} còn ở trạng thái “${r.statusLabel}”.`),
+    'Hoàn tác được bằng nút “Hoàn tác” ngay sau đó.'].join(' ');
 }
 
 function cpxReconcileText(r, head) {
@@ -313,7 +325,7 @@ function cpxItemRow(m, it = {}) {
       <label class="field"><span>Thành tiền trước VAT (đ)</span><input required type="number" data-money data-i="amountNet" min="0" step="1" value="${esc(it.amountNet ?? '')}"></label>
       <label class="field"><span>VAT (%)</span><input type="number" data-i="vatPct" min="0" max="100" step="0.01" value="${esc(it.vatPct ?? 10)}"></label>
       <label class="field"><span>Bảo hành / license (năm)</span><input type="number" data-i="coverageYears" min="0" max="10" step="1" value="${esc(it.coverageYears ?? 0)}"></label>
-      <label class="field"><span data-tip="Để trống = ngày đưa vào dùng (go-live) của dự án.">Bắt đầu bảo hành</span><input data-date data-i="startDate" value="${esc(it.startDate || '')}"></label>
+      <label class="field"><span data-tip="Để trống = ngày đưa vào dùng của dự án.">Bắt đầu bảo hành</span><input data-date data-i="startDate" value="${esc(it.startDate || '')}"></label>
       <label class="field"><span>% gia hạn</span><input type="number" data-i="renewalPct" min="0" max="100" step="0.01" value="${esc(it.renewalPct ?? '')}" placeholder="Theo loại"></label>
       <label class="field"><span>Hoặc số tiền gia hạn (đ)</span><input type="number" data-money data-i="renewalAmount" min="0" step="1" value="${esc(it.renewalAmount ?? '')}" placeholder="Tự tính"></label>
     </div>
@@ -361,11 +373,11 @@ function cpxCloneOf(p, meta) {
 async function cpxOpenForm(p, prefill, from) {
   const m = spState.meta, v = p || prefill || { items: [] };
   const body = `<form id="cpxForm" class="sp-form" novalidate>
-    ${from ? `<p class="insight-box">Đã chép tên, mô tả, trung tâm chi phí, người phụ trách và các hạng mục của <b>${esc(from.code)}</b>. Không chép ngày go-live, năm tài chính, ngày bắt đầu bảo hành và thiết bị — nhập ngày go-live hoặc năm tài chính trước khi lưu.</p>` : ''}
+    ${from ? `<p class="insight-box">Đã chép tên, mô tả, trung tâm chi phí, người phụ trách và các hạng mục của <b>${esc(from.code)}</b>. Không chép ngày đưa vào dùng, năm tài chính, ngày bắt đầu bảo hành và thiết bị — nhập ngày đưa vào dùng hoặc năm tài chính trước khi lưu.</p>` : ''}
     <div class="src-grid">
       <label class="field sp-span2"><span>Tên dự án</span><input required name="name" maxlength="255" value="${esc(v.name || '')}" placeholder="Vd: Mở rộng cụm PROD 2026"></label>
-      <label class="field"><span data-tip="Ngày đưa vào dùng. Năm tài chính và kỳ bảo hành tính từ ngày này.">Ngày go-live</span><input data-date name="goLiveDate" value="${esc(v.goLiveDate || '')}"></label>
-      <label class="field"><span data-tip="FY: kỳ ngân sách 12 tháng. Để trống = tự tính từ ngày go-live.">Năm tài chính</span><input type="number" name="fiscalYear" min="2000" max="2100" value="${esc(v.fiscalYear || '')}" placeholder="Tự tính từ go-live"></label>
+      <label class="field"><span data-tip="Ngày đưa vào dùng. Năm tài chính và kỳ bảo hành tính từ ngày này.">Ngày đưa vào dùng</span><input data-date name="goLiveDate" value="${esc(v.goLiveDate || '')}"></label>
+      <label class="field"><span data-tip="FY: kỳ ngân sách 12 tháng. Để trống = tự tính từ ngày đưa vào dùng.">Năm tài chính</span><input type="number" name="fiscalYear" min="2000" max="2100" value="${esc(v.fiscalYear || '')}" placeholder="Tự tính từ ngày dùng"></label>
       <label class="field"><span>Trung tâm chi phí</span><select name="costCenterId">${uiOption('', '—', v.costCenterId || '')}${m.costCenters.filter(c => c.active || c.id === v.costCenterId).map(c => uiOption(c.id, `${c.code} — ${c.name}`, v.costCenterId)).join('')}</select></label>
       <label class="field"><span>Người phụ trách</span><input name="ownerName" maxlength="128" value="${esc(v.ownerName || '')}"></label>
       <label class="field sp-span2"><span>Mô tả</span><textarea name="description" rows="2" maxlength="5000">${esc(v.description || '')}</textarea></label>
