@@ -153,6 +153,10 @@ def test_db_demo_seed_report_client_rpo_and_inbox(db, monkeypatch):  # noqa: F81
     db.commit()
     assert d.rto_minutes == 45 and service.report(db, TODAY, NOW)["systems"][0]["drill"]["level"] == "ok"
     assert db.query(RestoreDrill).count() == 2
+    base = {"systemId": core["id"], "on": "2026-11-01", "result": "failed", "performedBy": "x"}
+    with pytest.raises(ValueError, match="không thuộc hệ thống"):
+        service.add_drill(db, {**base, "vm": "core-vm09"}, "t", TODAY)                    # a VM of no system, so not of this one
+    assert service.add_drill(db, {**base, "vm": "core-vm00"}, "t", TODAY).vm == "core-vm00"
 
 
 def test_restore_points_chain_matches_the_policy_a_sample():

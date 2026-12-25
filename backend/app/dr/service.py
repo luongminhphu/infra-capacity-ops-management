@@ -425,7 +425,10 @@ def add_drill(db: Session, data: Dict[str, Any], user: str, today: dt.date) -> R
     if rto is not None and not 0 <= rto <= 60 * 24 * 30:
         raise ValueError("RTO đo được từ 0 đến 43.200 phút.")
     txt = lambda k, n: (str(data.get(k) or "").strip()[:n] or None)  # noqa: E731
-    d = RestoreDrill(system_id=sid, vm=txt("vm", 255), drilled_on=on, performed_by=who, backup_ref=txt("backupRef", 255), rto_minutes=rto,
+    vm = txt("vm", 255)
+    if vm and vm not in {v.get("vm") for v in system_members(db).get(sid, [])}:
+        raise ValueError(f"VM {vm} không thuộc hệ thống này.")
+    d = RestoreDrill(system_id=sid, vm=vm, drilled_on=on, performed_by=who, backup_ref=txt("backupRef", 255), rto_minutes=rto,
                      result=result, evidence=txt("evidence", 500), note=txt("note", 1000), created_by=user)
     db.add(d)
     return d
