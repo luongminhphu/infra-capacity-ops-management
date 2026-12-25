@@ -276,8 +276,8 @@ async function renderOutageSettings() {
   let cfg;
   try { cfg = await api.outage.getConfig(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const vcOpts = cfg.vcenters.map(v => ({ value: v.key, label: v.name || v.key }));
-  const siteRow = (s, i) => `<tr data-oc-site><td data-label="Tên site"><input data-oc-name maxlength="64" value="${esc(s.name)}" aria-label="Tên site"></td>
-      <td data-label="vCenter">${uiMultiSelect(`ocVc${i}`, 'vCenter', vcOpts, s.vcenters)}</td>
+  const siteRow = (s, i) => `<tr data-oc-site><td data-label="Tên site"><input data-oc-name required maxlength="64" data-name="Tên site" value="${esc(s.name)}" aria-label="Tên site"></td>
+      <td data-label="vCenter">${uiMultiSelect(`ocVc${i}`, 'vCenter', vcOpts, s.vcenters, false, 'Chọn vCenter')}</td>
       <td data-label="Site dự phòng"><select data-oc-dr data-val="${esc(s.drSite || '')}" aria-label="Site dự phòng"></select></td>
       <td><button class="btn btn-ghost btn-sm" type="button" data-oc-del>Xoá</button></td></tr>`;
   const sites = [...new Set([...cfg.sites.map(s => s.name), ...cfg.vcenters.map(v => v.site)])];
@@ -320,6 +320,9 @@ async function renderOutageSettings() {
       fillDr(); uiPanelTouched($('#ocSites'));
     } else if (e.target.closest('[data-oc-del]')) { e.target.closest('tr').remove(); fillDr(); uiPanelTouched($('#ocSites')); }
     else if (e.target.closest('#ocSaveSites')) {
+      $$('#ocSites [data-oc-name]').forEach(i => { i.value = i.value.trim(); });
+      uiSetStatus($('#ocSiteMsg'), '', '');
+      if (!uiFormValid($('#ocSites').closest('[data-guard]'))) return;
       const body = { sites: $$('#ocSites [data-oc-site]').map(tr => ({ name: tr.querySelector('[data-oc-name]').value.trim(),
         vcenters: uiMultiValues(tr.querySelector('[data-ms]').id), drSite: tr.querySelector('[data-oc-dr]').value || null })) };
       try {

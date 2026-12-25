@@ -144,8 +144,8 @@ function hwRender(mount, how, keep = uiSheetKeep(mount)) {
   const rule = `Trạng thái tổng = mức xấu nhất của trạng thái OME, linh kiện lỗi, ổ dự báo hỏng (VƯỢT NGƯỠNG) và firmware lệch baseline (THEO DÕI).${d.opexDetail ? '' : ' Mã Opex cần quyền xem Chi phí.'}`;
   mount.innerHTML = `${d.ownerScope ? uiNote(d.ownerScope) : ''}${notes}
     ${uiListPage({ verdict: hwVerdict(s, d.items), title: `Máy chủ ${uiInfo(src || 'Chưa có dữ liệu đồng bộ.', 'Nguồn dữ liệu máy chủ')}`,
-      actions: `<button class="btn btn-secondary btn-sm" type="button" data-hw-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
-        <button class="btn btn-secondary btn-sm" type="button" data-hw-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>`, bar,
+      actions: uiPhoneFold(`<button class="btn btn-secondary btn-sm" type="button" data-hw-dl="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
+        <button class="btn btn-secondary btn-sm" type="button" data-hw-dl="xlsx"><i data-lucide="sheet"></i>Xuất Excel</button>`, { label: 'Thao tác' }), bar,
       split: `<section class="hm-split hm-sheet cp-split" data-sel-param="s,d" aria-label="Máy chủ vật lý"><div class="hm-list">
         ${rows ? `<ul class="hm-rows" id="hwList" role="listbox" tabindex="0" aria-label="Máy chủ vật lý">${rows}</ul>` : s.inScope ? uiNoMatch(s.inScope, 'data-hw-none', 'máy chủ') : uiEmpty('Không có máy chủ khớp bộ lọc.')}
         <p class="hm-hint"><span>${fmtInt(list.length)} / ${fmtInt(s.inScope)} máy chủ${list.length > 1000 ? ' (hiện 1.000 dòng đầu)' : ''} ${uiInfo(rule, 'Cách tính trạng thái tổng')}</span><span><kbd>J</kbd> <kbd>K</kbd> chuyển</span></p></div>
@@ -211,7 +211,7 @@ function hwDetailHtml(d) {
       <td>${esc(a.category || '—')}</td><td class="wrap">${esc(a.message || '—')}<span class="muted-sub">${esc(a.messageId || '')}</span></td></tr>`);
   const baseline = d.source && d.source.baselineConfigured === false ? uiNote('OME chưa cấu hình baseline firmware — chưa so được phiên bản.') : '';
   return `${uiDetailHead(esc(d.name), esc([d.serviceTag, d.model, d.powerText].filter(Boolean).join(' · ')), `${hwOverall(d.level)} ${hwWarrantyPill(w)}`)}
-    ${uiDetailActions(d.serviceTag ? `<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref('server', d.serviceTag))}"><i data-lucide="box"></i>Mở thẻ máy chủ</a>` : '')}
+    ${uiDetailActions(d.serviceTag ? `<a class="btn btn-secondary btn-sm" href="${esc(uiEntityHref('server', d.serviceTag))}"><i data-lucide="box"></i>Mở thẻ Kiểm kê ${esc(d.serviceTag)}</a>` : '')}
     ${d.reasons && d.reasons.length ? `<ul class="en-links">${d.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
     ${uiDl([['Service tag', esc(d.serviceTag || '—')], ['iDRAC', idrac], ['Hệ điều hành', esc(d.os || '—')], ['Hostname', esc(d.osHostname || '—')],
             ['Kiểm kê cuối', esc(uiDateTime(d.lastInventoryAt))], ['Nguồn OME', esc(d.source ? d.source.name : '—')]])}
