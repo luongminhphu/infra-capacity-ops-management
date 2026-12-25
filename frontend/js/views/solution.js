@@ -87,6 +87,7 @@ function solListRows(mount, attr, base) {
 }
 
 async function renderSolQuotesView() {
+  await uiRequire('spend');      // spPageHead
   const mount = $('#solMount');
   if (!mount) return;
   const id = solHashId(SOL_QUOTES);
@@ -154,14 +155,12 @@ function solRenderDetail() {
   const mount = $('#solMount');
   mount.innerHTML = `
     <section class="table-card">
-      <div class="panel-head"><div>
-        <button class="btn btn-ghost btn-sm" type="button" id="solBack"><i data-lucide="arrow-left"></i>Danh sách báo giá</button>
-        <div class="panel-title" role="heading" aria-level="2">${esc(q.title)}</div>
-        <p class="panel-sub">${esc([q.layoutLabel, q.fileName].filter(Boolean).join(' · '))}</p></div>
-        <div class="panel-toolbar">
-          <button class="btn btn-secondary btn-sm" type="button" data-sol-dl="export.xlsx"><i data-lucide="file-spreadsheet"></i>Xuất Excel chuẩn</button>
-          <button class="btn btn-ghost btn-sm" type="button" data-sol-dl="report.pdf"><i data-lucide="file-text"></i>Xuất PDF tóm tắt</button>
-        </div></div>
+      ${spPageHead({
+        back: '<button class="btn btn-ghost btn-sm" type="button" id="solBack"><i data-lucide="arrow-left"></i>Danh sách báo giá</button>',
+        title: esc(q.title), sub: esc([q.layoutLabel, q.fileName].filter(Boolean).join(' · ')),
+        primary: q.state === 'checked' || !solCanEdit() ? '<button class="btn btn-primary btn-sm" type="button" data-sol-dl="export.xlsx">Xuất Excel chuẩn</button>' : '',
+        more: [!(q.state === 'checked' || !solCanEdit()) && { attr: 'data-sol-dl="export.xlsx"', label: 'Xuất Excel chuẩn' }, { attr: 'data-sol-dl="report.pdf"', label: 'Xuất PDF tóm tắt' },
+          solCanEdit() && { attr: 'id="solDelete"', label: 'Xoá báo giá', danger: true }] })}
       ${uiVerdictBand(tone, meta, esc(headline),
         q.findings.length ? `<ul class="qt-findings sol-findings">${q.findings.map(x => `<li class="warn"><b>${esc(x.label)}</b> <span>${esc(x.message)}</span></li>`).join('')}</ul>` : '', 'Kết luận báo giá')}
       <div class="kpi-strip-wrap">${uiKpiStrip([
@@ -177,8 +176,7 @@ function solRenderDetail() {
       </form>
     </section>
     ${q.configs.map(c => solConfigCard(c, q, ro)).join('')}
-    ${solBar('solBar', solCanEdit() ? `<button class="btn btn-ghost btn-sm btn-danger" type="button" id="solDelete">Xoá báo giá</button>
-        <button class="btn btn-ghost btn-sm" type="button" id="solSave">Lưu thay đổi</button>
+    ${solBar('solBar', solCanEdit() ? `<button class="btn btn-ghost btn-sm" type="button" id="solSave">Lưu thay đổi</button>
         <button class="btn btn-primary btn-sm" type="button" id="solConfirm"${q.state === 'checked' ? ' disabled' : ''}>Xác nhận đã kiểm tra</button>` : '', 'solMsg')}`;
   refreshIcons();
   solBindDetail();
@@ -281,6 +279,7 @@ const SC_VM_COLS = [['qty', 'SL'], ['vcpu', 'vCPU'], ['ramGB', 'RAM (GB)'], ['di
 const scStatus = (text, tone) => uiSetStatus('#scMsg', text, tone || 'ok');
 
 async function renderSolCasesView() {
+  await uiRequire('spend');      // spPageHead
   const mount = $('#scMount');
   if (!mount) return;
   const id = solHashId(SOL_CASES);
@@ -353,14 +352,10 @@ function scRenderDetail() {
   const headline = !c.options.length ? 'Chưa có phương án — thêm phương án A / B / C và gắn báo giá hãng.' : cmp.headline;
   $('#scMount').innerHTML = `
     <section class="table-card">
-      <div class="panel-head"><div>
-        <button class="btn btn-ghost btn-sm" type="button" id="scBack"><i data-lucide="arrow-left"></i>Danh sách hồ sơ</button>
-        <div class="panel-title" role="heading" aria-level="2">${esc(c.name)}</div>
-        <p class="panel-sub">${esc([c.customer, `${uiNumber(c.demand.vmCount)} VM`, `${years} năm`].filter(Boolean).join(' · '))}</p></div>
-        <div class="panel-toolbar">
-          <button class="btn btn-ghost btn-sm" type="button" data-sc-dl="report.pdf"><i data-lucide="file-text"></i>Xuất PDF so sánh &amp; TCO</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-sc-dl="report.xlsx"><i data-lucide="file-spreadsheet"></i>Xuất Excel</button>
-        </div></div>
+      ${spPageHead({
+        back: '<button class="btn btn-ghost btn-sm" type="button" id="scBack"><i data-lucide="arrow-left"></i>Danh sách hồ sơ</button>',
+        title: esc(c.name), sub: esc([c.customer, `${uiNumber(c.demand.vmCount)} VM`, `${years} năm`].filter(Boolean).join(' · ')),
+        more: [{ attr: 'data-sc-dl="report.pdf"', label: 'Xuất PDF so sánh &amp; TCO' }, { attr: 'data-sc-dl="report.xlsx"', label: 'Xuất Excel' }, !ro && { attr: 'id="scDelete"', label: 'Xoá hồ sơ', danger: true }] })}
       ${uiVerdictBand(tone, `${tone === 'info' ? uiTag('Chưa đánh giá') : uiPill(tone, SC_LEVEL[tone])}<span>${uiNumber(cmp.able)} / ${uiNumber(cmp.total)} phương án đủ cả ${uiNumber(years)} năm</span>`, esc(headline),
         `${cmp.detail ? `<p class="verdict-decision">${esc(cmp.detail)}</p>` : ''}${c.options.length ? `<ul class="verdict-points">${c.options.map(o => `<li><b>${esc(o.label)}${o.name ? ` · ${esc(o.name)}` : ''}</b>: ${esc(o.verdict)}</li>`).join('')}</ul>` : ''}`,
         'Kết luận hồ sơ')}
@@ -369,8 +364,7 @@ function scRenderDetail() {
     <div id="scOpts">${c.options.map(o => scOptionCard(o, c, ro)).join('')}</div>
     ${!ro && c.options.length < 4 ? '<button class="btn btn-ghost btn-sm sc-add" type="button" id="scOptAdd"><i data-lucide="plus"></i>Thêm phương án</button>' : ''}
     ${scDemand(c, ro)}
-    ${solBar('scBar', ro ? '' : `<button class="btn btn-ghost btn-sm btn-danger" type="button" id="scDelete">Xoá hồ sơ</button>
-        <button class="btn btn-primary btn-sm" type="button" id="scSave">Lưu &amp; tính lại</button>`, 'scMsg')}`;
+    ${solBar('scBar', ro ? '' : `<button class="btn btn-primary btn-sm" type="button" id="scSave">Lưu &amp; tính lại</button>`, 'scMsg')}`;
   refreshIcons();
   scBind();
 }

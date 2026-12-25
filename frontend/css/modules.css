@@ -2628,6 +2628,16 @@ details.lic-editor[open] > summary{margin-bottom:var(--space-3);}
 /* end UI10-7 */
 
 /* UI10-8 */
+.sp-page-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:var(--space-3);margin:var(--space-2) 0 var(--space-3);}
+.sp-page-t{flex:1 1 280px;min-width:0;}
+.sp-page-act{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);}
+.sp-fold{margin-top:var(--space-3);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-surface);min-width:0;}
+.sp-fold > summary{cursor:pointer;padding:var(--space-3) var(--space-4);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);}
+.sp-fold > summary .n{margin-left:var(--space-2);color:var(--text-secondary);font-weight:var(--fw-regular);}
+.sp-fold-body{padding:0 var(--space-4) var(--space-3);min-width:0;}
+.sp-fold-body > .sr-two > .panel{border:0;box-shadow:none;padding:0;}
+.rn-block > .sp-fold{margin-top:0;}
+.sr-due{margin-block:var(--space-4);}
 /* end UI10-8 */
 
 /* UI10-9 */

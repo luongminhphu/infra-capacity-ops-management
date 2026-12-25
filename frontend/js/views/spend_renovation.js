@@ -62,7 +62,7 @@ function rnRenderList() {
     <section class="table-card">
       <div class="panel-head">
         <div><div class="panel-title" role="heading" aria-level="2">Quản lý dự án</div>
-          <p class="panel-sub">IT và cải tạo văn phòng. Dự án IT: quy mô tự đặt, tiền lấy từ Capex hoặc nhập tay, so với dự án IT tương đồng. Cải tạo văn phòng: mỗi tầng một dự án, 3 khối chi phí.</p></div>
+          <p class="panel-sub${spIsPhone() ? ' hidden' : ''}">IT và cải tạo văn phòng. Dự án IT: quy mô tự đặt, tiền lấy từ Capex hoặc nhập tay, so với dự án IT tương đồng. Cải tạo văn phòng: mỗi tầng một dự án, 3 khối chi phí.</p></div>
       </div>
       ${spToolbar(chips, `
           ${spCan('editor') ? '<button class="btn btn-primary btn-sm" type="button" data-rn-act="new-it"><i data-lucide="plus"></i>Dự án IT mới</button><button class="btn btn-secondary btn-sm" type="button" data-rn-act="new"><i data-lucide="plus"></i>Cải tạo mới</button>' : ''}
@@ -212,18 +212,20 @@ function rnEditable() {
 
 /* Header actions: "Chốt thực chi" is primary only at Nghiệm thu / Bàn giao; Soạn tờ trình needs a linked Capex; Xoá is last and confirmed. */
 function rnPhaseLabel(d, key) { const p = d.phases.find(x => x.key === key); return p ? p.label : key; }
-function rnToolbar(d, ed, xlsxLabel) {
-  const closePrimary = d.phase === 'accept' || d.phase === 'handover';
-  const proposal = d.capex
-    ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="proposal">Soạn tờ trình</button>'
-    : '<button class="btn btn-ghost btn-sm" type="button" disabled data-tip="Gắn Capex để soạn tờ trình" aria-label="Soạn tờ trình — gắn Capex để soạn tờ trình">Soạn tờ trình</button>';
-  return `<button class="btn btn-ghost btn-sm" type="button" data-rn-act="xlsx"><i data-lucide="file-spreadsheet"></i>${xlsxLabel}</button>
-          <button class="btn btn-secondary btn-sm" type="button" data-rn-act="pdf"><i data-lucide="file-text"></i>Xuất PDF</button>
-          ${spCan('editor') ? proposal : ''}
-          ${ed ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="edit"><i data-lucide="pencil"></i>Sửa</button>' : ''}
-          ${spCan('approver') && d.status !== 'closed' ? `<button class="btn ${closePrimary ? 'btn-primary' : 'btn-secondary'} btn-sm" type="button" data-rn-act="close"><i data-lucide="lock"></i>Chốt thực chi</button>` : ''}
-          ${spCan('approver') && d.status === 'closed' && !d.isHistorical ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="reopen"><i data-lucide="rotate-ccw"></i>Mở lại</button>' : ''}
-          ${spCan('admin') ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="delete"><i data-lucide="trash-2"></i>Xoá dự án</button>' : ''}`;
+/* One primary (the next step of the project), everything else in "Khác". */
+function rnHead(d, ed, title, sub, xlsxLabel) {
+  const item = (act, label, extra = {}) => ({ attr: `data-rn-act="${act}"`, label, ...extra });
+  const canClose = spCan('approver') && d.status !== 'closed';
+  const next = canClose && (d.phase === 'accept' || d.phase === 'handover') ? ['close', 'Chốt thực chi']
+    : ed && !d.isHistorical && !(d.milestones || []).length ? ['ms-add', 'Thêm mốc'] : d.canEditDocs && !d.isHistorical ? ['doc-add', 'Thêm tài liệu'] : ['pdf', 'Xuất PDF'];
+  return spPageHead({
+    back: '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="back"><i data-lucide="arrow-left"></i>Danh sách dự án</button>',
+    title, sub, primary: `<button class="btn btn-primary btn-sm" type="button" data-rn-act="${next[0]}">${next[1]}</button>`,
+    more: [item('xlsx', xlsxLabel), next[0] !== 'pdf' && item('pdf', 'Xuất PDF'),
+      spCan('editor') && (d.capex ? item('proposal', 'Soạn tờ trình') : { attr: 'disabled', label: 'Soạn tờ trình', title: 'Gắn Capex để soạn tờ trình' }),
+      ed && item('edit', 'Sửa'), canClose && next[0] !== 'close' && item('close', 'Chốt thực chi'),
+      spCan('approver') && d.status === 'closed' && !d.isHistorical && item('reopen', 'Mở lại'),
+      spCan('admin') && item('delete', 'Xoá dự án', { danger: true })] });
 }
 
 function rnRenderDetail() {
@@ -236,15 +238,8 @@ function rnRenderDetail() {
     ['Phòng họp có VC', d.vcRooms], ['Access point', d.accessPoints], ['Diện tích (m²)', d.areaM2]];
   $('#spendMount').innerHTML = `
     <section class="panel">
-      <div class="panel-head">
-        <div><button class="btn btn-ghost btn-sm" type="button" data-rn-act="back"><i data-lucide="arrow-left"></i>Danh sách dự án</button>
-          <div class="panel-title" role="heading" aria-level="2">${esc(d.floor)} (${esc(d.year)}) — ${esc(d.name)}</div>
-          <p class="panel-sub">${esc(d.code)} · ${spPill(...(RN_STATUS[d.status] || ['na', d.statusLabel]))}${d.isHistorical ? ' ' + uiTag('Lịch sử') : ''}${d.configTags ? ` · cấu hình <b>${esc(d.configTags)}</b>` : ''}${d.capex ? ` · Capex ${esc(d.capex.code)}` : ''}</p>
-          <p class="panel-sub">${esc(rnPhaseLabel(d, d.phase))}</p></div>
-        <div class="panel-toolbar">
-          ${rnToolbar(d, ed, 'Excel (Summarize)')}
-        </div>
-      </div>
+      ${rnHead(d, ed, `${esc(d.floor)} (${esc(d.year)}) — ${esc(d.name)}`,
+        `${esc(d.code)} · ${spPill(...(RN_STATUS[d.status] || ['na', d.statusLabel]))}${d.isHistorical ? ' ' + uiTag('Lịch sử') : ''}${d.configTags ? ` · cấu hình <b>${esc(d.configTags)}</b>` : ''}${d.capex ? ` · Capex ${esc(d.capex.code)}` : ''} · ${esc(rnPhaseLabel(d, d.phase))}`, 'Excel (Summarize)')}
       ${rnProgressBlock(d)}
       ${rnDocsBlock(d)}
       <dl class="sp-dl rn-scale">${scale.map(([l, v]) => `<div class="sp-dl-item"><dt>${l}</dt><dd>${v === null || v === undefined ? '—' : esc(v)}</dd></div>`).join('')}</dl>
@@ -273,15 +268,8 @@ function rnRenderItDetail() {
   if (!cmp.metrics.some(x => x.name === rnState.metric)) rnState.metric = lead.name;
   $('#spendMount').innerHTML = `
     <section class="panel">
-      <div class="panel-head">
-        <div><button class="btn btn-ghost btn-sm" type="button" data-rn-act="back"><i data-lucide="arrow-left"></i>Danh sách dự án</button>
-          <div class="panel-title" role="heading" aria-level="2">${esc(d.name)} (${esc(d.year)})</div>
-          <p class="panel-sub">${esc(d.code)} · ${uiTag(RN_TYPE.it)} · ${spPill(...(RN_STATUS[d.status] || ['na', d.statusLabel]))}${d.configTags ? ` · cấu hình <b>${esc(d.configTags)}</b>` : ''}${d.capex ? ` · Capex ${esc(d.capex.code)} — ${esc(d.capex.name)}` : ''}</p>
-          <p class="panel-sub">${esc(rnPhaseLabel(d, d.phase))}${m.estimate != null ? ` · dự toán ${rnMoney(m.estimate)}` : ''}${m.actual != null ? ` · thực chi ${rnMoney(m.actual)}` : ''}</p></div>
-        <div class="panel-toolbar">
-          ${rnToolbar(d, ed, 'Excel')}
-        </div>
-      </div>
+      ${rnHead(d, ed, `${esc(d.name)} (${esc(d.year)})`,
+        `${esc(d.code)} · ${uiTag(RN_TYPE.it)} · ${spPill(...(RN_STATUS[d.status] || ['na', d.statusLabel]))}${d.configTags ? ` · cấu hình <b>${esc(d.configTags)}</b>` : ''}${d.capex ? ` · Capex ${esc(d.capex.code)} — ${esc(d.capex.name)}` : ''} · ${esc(rnPhaseLabel(d, d.phase))}${m.estimate != null ? ` · dự toán ${rnMoney(m.estimate)}` : ''}${m.actual != null ? ` · thực chi ${rnMoney(m.actual)}` : ''}`, 'Excel')}
       ${rnProgressBlock(d)}
       ${rnDocsBlock(d)}
       <div class="sp-h">Tiền</div>
@@ -296,10 +284,9 @@ function rnRenderItDetail() {
         : uiNote(cmp.excludedBySizeTotal > 0 || cmp.excludedByTags > 0 ? 'Bộ lọc đã loại hết dự án để so. Bỏ bớt bộ lọc để xem.' : 'Chưa đủ dự án IT cùng chỉ số quy mô để so sánh (cần ≥ 2 dự án có giá trị cho cùng chỉ số).')}
       ${metrics ? `<label class="field rn-metric"><span>Chỉ số</span><select data-rn-metric>${cmp.metrics.map(x => `<option value="${esc(x.name)}"${x.name === rnState.metric ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
         <div class="rn-chart" id="rnChartBox"><canvas id="rnChart" role="img" aria-label="Đơn giá theo dự án, so với trung vị"></canvas></div><p class="muted-sub" id="rnChartNote"></p>` : ''}
-      <div class="sp-h">Quy mô</div>
-      ${d.scale.length ? `<dl class="sp-dl rn-scale">${d.scale.map(x => `<div class="sp-dl-item"><dt>${esc(x.name)}</dt><dd>${esc(uiNumber(x.value, 3))}</dd></div>`).join('')}</dl>` : uiNote('Chưa khai báo quy mô.')}
+      ${spFold('Quy mô', d.scale.length, d.scale.length ? `<dl class="sp-dl rn-scale">${d.scale.map(x => `<div class="sp-dl-item"><dt>${esc(x.name)}</dt><dd>${esc(uiNumber(x.value, 3))}</dd></div>`).join('')}</dl>` : uiNote('Chưa khai báo quy mô.'))}
       ${d.notes ? `<p class="panel-sub">${esc(d.notes)}</p>` : ''}
-      ${d.quoteRequests.length ? `<div class="sp-h">Gói báo giá</div><ul class="sp-cc">${d.quoteRequests.map(r => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-rn-quote="${esc(r.code)}">${esc(r.code)}</button> ${esc(r.title)} · ${esc(r.status)}</li>`).join('')}</ul>` : ''}
+      ${spFold('Gói báo giá', d.quoteRequests.length, d.quoteRequests.length ? `<ul class="sp-cc">${d.quoteRequests.map(r => `<li><button class="btn btn-ghost btn-sm sp-link" type="button" data-rn-quote="${esc(r.code)}">${esc(r.code)}</button> ${esc(r.title)} · ${esc(r.status)}</li>`).join('')}</ul>` : uiNote('Chưa có gói nào.'))}
       ${dbLinkedBlock('project', d.id)}
       <p class="src-result" id="rnMsg" role="status"></p>
     </section>`;
@@ -362,9 +349,8 @@ function rnDocsBlock(d) {
   const docs = d.documents || [];
   const filter = docs.length > RN_DOC_FILTER_MIN
     ? `<label class="field rn-doc-q"><span>Lọc theo serial hoặc tên</span><input type="search" id="rnDocQ" maxlength="80" autocomplete="off"></label>` : '';
-  return `<div class="sp-h">Tài liệu</div>
-    ${filter}<div id="rnDocList">${rnDocTable(d, docs)}</div>
-    ${d.canEditDocs ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="doc-add"><i data-lucide="plus"></i>Thêm tài liệu</button>' : ''}`;
+  return spFold('Tài liệu', docs.length, `${filter}<div id="rnDocList">${rnDocTable(d, docs)}</div>
+    ${d.canEditDocs && docs.length ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="doc-add"><i data-lucide="plus"></i>Thêm tài liệu</button>' : ''}`);
 }
 
 function rnDocFilter(input) {
@@ -436,9 +422,9 @@ function rnProgressBlock(d) {
   const checks = d.checklist.map(c => `<li>${c.done ? spPill('ok', 'Có') : spPill('na', 'Chưa có')} ${esc(c.label)} <span class="muted-sub sr-inline">${esc(phaseName[c.phase])}</span></li>`).join('');
   return `<div class="sp-h">Tiến độ</div>
     <ol class="rn-phases" aria-label="Giai đoạn dự án">${strip}</ol>
-    ${spTableOrEmpty('<tr><th>Mốc</th><th>Giai đoạn</th><th>Hạn</th><th>Trạng thái</th><th></th></tr>', rows, 'Chưa có mốc nào.')}
-    ${ed ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-add"><i data-lucide="plus"></i>Thêm mốc</button>' : ''}
-    ${checks ? `<div class="sp-h">Tài liệu theo giai đoạn</div><ul class="sp-cc">${checks}</ul><p class="muted-sub">“Có” = có trong tài liệu dự án, hồ sơ chứng từ, báo giá hoặc hợp đồng liên kết.</p>` : ''}`;
+    ${spFold('Mốc tiến độ', d.milestones.length, `${spTableOrEmpty('<tr><th>Mốc</th><th>Giai đoạn</th><th>Hạn</th><th>Trạng thái</th><th></th></tr>', rows, 'Chưa có mốc nào.')}
+      ${ed && d.milestones.length ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="ms-add"><i data-lucide="plus"></i>Thêm mốc</button>' : ''}`)}
+    ${checks ? spFold('Tài liệu theo giai đoạn', d.checklist.length, `<ul class="sp-cc">${checks}</ul><p class="muted-sub">“Có” = có trong tài liệu dự án, hồ sơ chứng từ, báo giá hoặc hợp đồng liên kết.</p>`, false) : ''}`;
 }
 
 function rnOpenMilestone(d, m) {
@@ -470,10 +456,9 @@ function rnQuotesBlock(d) {
     ${m.unmatched.map(u => `<tr><td>${esc(u.request)}</td><td class="wrap">${esc(u.description)}${u.model ? `<span class="muted-sub">${esc(u.model)}</span>` : ''}</td><td class="num">${rnMoney(u.amount)}</td>
       <td><select data-rn-line="${esc(u.lineId)}"${rnEditable() ? '' : ' disabled title="Chỉ người có quyền chỉnh sửa mới gắn nhóm"'}><option value="">— chọn —</option>${groupsOf(u.workstream).map(g => uiOption(g.id, g.name, '')).join('')}</select></td></tr>`).join('')}
     </tbody></table></div>` : '';
-  return `<div class="sp-h">Gói báo giá của dự án</div>
-    ${reqs ? `<ul class="sp-cc">${reqs}</ul>` : uiNote('Chưa có gói nào — tạo ở trang So sánh báo giá và chọn dự án này.')}
+  return spFold('Gói báo giá của dự án', d.quoteRequests.length, `${reqs ? `<ul class="sp-cc">${reqs}</ul>` : uiNote('Chưa có gói nào — tạo ở trang So sánh báo giá và chọn dự án này.')}
     ${unmatched}
-    ${rnEditable() && d.status !== 'closed' && d.quoteRequests.some(r => r.selectedVendor) ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="pull"><i data-lucide="download"></i>Lấy báo giá trúng từ NCC được chọn</button>' : ''}`;
+    ${rnEditable() && d.status !== 'closed' && d.quoteRequests.some(r => r.selectedVendor) ? '<button class="btn btn-ghost btn-sm" type="button" data-rn-act="pull"><i data-lucide="download"></i>Lấy báo giá trúng từ NCC được chọn</button>' : ''}`);
 }
 
 function rnBlock(d, ws, ed) {
@@ -501,8 +486,8 @@ function rnBlock(d, ws, ed) {
       <td colspan="3" class="num">${kpiOf(c.kpi[main])}</td>
       ${hist.map(h => `<td class="num" data-label="${esc(h.label)}">${kpiOf(h.kpi[main])}</td>`).join('')}
       <td class="num" data-label="So trung vị">${c.deviationPct !== null ? `<span class="muted-sub sr-inline">trung vị</span> ${kpiOf(c.median)}` : '—'}</td></tr>`;
-  return `<div class="rn-block">
-    <div class="sp-h">${esc(RN_WS[ws])}</div>
+  const filled = groups.filter(g => d.costs[String(g.id)]).length;
+  return `<div class="rn-block">${spFold(RN_WS[ws], filled, `
     ${c.alerts.map(a => `<p class="criteria-status${a.level === 'crit' ? ' error' : ''}">${esc(a.message)}</p>`).join('')}
     <div class="table-scroll table-scroll-flat"><table class="data-table rn-table tbl-inputs table-stack" style="--tbl-first:260px;--tbl-col:136px;--tbl-n:${4 + hist.length}">
       <colgroup><col>${'<col class="c-num">'.repeat(4 + hist.length)}</colgroup>
@@ -510,7 +495,7 @@ function rnBlock(d, ws, ed) {
         ${hist.map(h => `<th class="num">${esc(h.label)}${h.config ? `<span class="muted-sub">${esc(h.config)}${h.sameConfig ? '' : ' · khác cấu hình'}</span>` : ''}</th>`).join('')}<th class="num">So trung vị</th></tr></thead>
       <tbody>${rows || `<tr><td colspan="${5 + hist.length}" class="empty-note">Chưa có nhóm chi phí.</td></tr>`}</tbody>
       <tfoot>${kpiRow}</tfoot>
-    </table></div></div>`;
+    </table></div>`, filled > 0 || c.alerts.length > 0)}</div>`;
 }
 
 function rnMsg(text, ok) {
