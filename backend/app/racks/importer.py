@@ -37,6 +37,7 @@ def _unplaced(db: Session) -> List[DcAsset]:
 def template(db: Session) -> bytes:
     from openpyxl import Workbook
     from .. import excel_style as xs
+    from ..documents.service import frame
     types = {t.model_key: t for t in db.query(DcDeviceType)}
     wb = Workbook()
     ws = wb.active
@@ -63,7 +64,7 @@ def template(db: Session) -> bytes:
     xs._write_rows(g, r + 2, ["Site", "Tên tủ", "Số U"],
                    [[sites[k.site_id].code if k.site_id in sites else "", k.name, k.u_count] for k in db.query(DcRack).order_by(DcRack.name)])
     xs._widths(g, {"A": 90, "B": 30, "C": 10})
-    return xs.to_bytes(wb)
+    return xs.to_bytes(wb, frame(None))
 
 
 def parse(data: bytes) -> List[Dict[str, Any]]:

@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 
 from .shared.levels import LEVEL_TEXT
@@ -37,4 +38,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 [[f["server"], f["serviceTag"], f["component"], f["version"], f["baselineVersion"], f["complianceText"]]
                  for f in d.get("firmwareRows") or []])
     _widths(wf, {"A": 26, "B": 12, "C": 40, "D": 16, "E": 16, "F": 18})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("hardware"))

@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .shared.levels import LEVEL_TEXT
 
@@ -38,4 +39,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 [[x["on"], x["system"], x["vm"], x["performedBy"], x["backupRef"], x["rtoMinutes"], x["resultLabel"], x["evidence"], x["note"]]
                  for x in d["drills"]])
     _widths(wd, {"A": 12, "B": 30, "C": 26, "D": 22, "E": 24, "F": 14, "G": 14, "H": 30, "I": 40})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("dr"))

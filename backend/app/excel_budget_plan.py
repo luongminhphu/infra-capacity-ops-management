@@ -4,14 +4,14 @@ everything comes from the plan detail built by routers/spend_plans._detail (spen
 Sheets: Tổng hợp · Chi tiết · Theo loại · Thực hiện (approved plans only).
 User-entered text is written as text, never as a formula."""
 import datetime as dt
-import io
 from typing import Any, Dict, List
 
 from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
 from .spend.budget_plan import SOURCE_LABELS
-from .excel_style import MONEY, _print_setup, _section, _sheet_title, _table, _tile, _widths, _write_rows, no_formulas
+from .documents.service import frame
+from .excel_style import MONEY, _print_setup, _section, _sheet_title, _table, _tile, _widths, _write_rows, no_formulas, to_bytes
 from .timeutil import VN_TZ
 
 PCT = '0.0"%"'
@@ -102,6 +102,4 @@ def build_plan_xlsx(d: Dict[str, Any]) -> bytes:
 
     for w in wb.worksheets:
         no_formulas(w)
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+    return to_bytes(wb, frame("budget-plan"))

@@ -445,6 +445,9 @@ Mọi file xuất của app ở một chỗ, chia theo nhóm. Ngoài các báo c
 - Mọi báo cáo theo **bộ lọc Owner** trên thanh trên.
 - **Mã tài liệu và phân loại**: mọi PDF có cùng một khung: logo, tiêu đề, mã tài liệu, phiên bản ở đầu trang nhất; tên báo cáo + mã ở đầu các
   trang sau; mức phân loại, *Trang x / y* và giờ tạo ở chân mọi trang.
+  - Excel dùng cùng mã: logo, tiêu đề, dòng *Mã tài liệu · Phiên bản · Phân loại* ở ba dòng đầu; khi in là khổ A4, chân trang có mã, mức phân loại, số trang và
+    dòng tiêu đề bảng lặp lại ở mỗi trang. Bảng quá rộng thì in thành 2–3 trang ngang thay vì chữ quá nhỏ. Ngày giờ là ô ngày thật theo giờ Việt Nam, lọc và
+    sắp xếp được. File dữ liệu (bảng đang xem, mẫu nhập, BOM) chỉ có mức phân loại, không có mã.
   - Mã đi theo quy tắc `ITD-Loại-Lĩnh vực-Số`, ví dụ `ITD-BC-BK-01`. Loại: QT quy trình, HD hướng dẫn, BM biểu mẫu, BC báo cáo. Lĩnh vực: HT vận
     hành hạ tầng, BK backup, AT an toàn thông tin, TS tài sản, HS hệ thống và owner, TC tài chính.
   - Bốn mức: CÔNG KHAI, NỘI BỘ, HẠN CHẾ (mặc định), BẢO MẬT. Mức phân loại chỉ là nhãn trên tài liệu, không đổi ai được tải báo cáo.

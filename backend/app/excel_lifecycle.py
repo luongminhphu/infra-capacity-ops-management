@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .shared.levels import LEVEL_TEXT
 
@@ -31,4 +32,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 [[LV[c["level"]], c["kindLabel"], c["name"], c["host"], c["port"], c["notAfter"], c["daysLeft"],
                   "Có" if c.get("selfSigned") else "", c.get("subject"), c.get("issuer"), c.get("error")] for c in d["certs"]])
     _widths(wc, {"A": 14, "B": 14, "C": 30, "D": 30, "E": 7, "F": 22, "G": 10, "H": 7, "I": 34, "J": 34, "K": 40})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("lifecycle"))

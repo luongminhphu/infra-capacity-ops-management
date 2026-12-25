@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .backup.status_codes import GROUP_SHORT
 from .report_backup_diagnose import CONF_LABEL, KIND_LABEL, kind_label
@@ -37,4 +38,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _write_rows(wj, r, ["Chẩn đoán", "Máy chủ backup", "Job", "Client", "IP", "Policy", "Lịch", "Mã", "Kết thúc"],
                 [[g, s["nbuKey"], s["jobId"], s["client"], s.get("ip"), s["policy"], s["schedule"], s["status"], vn_time(s["endTime"])] for g, s in rows])
     _widths(wj, {"A": 12, "B": 14, "C": 10, "D": 30, "E": 16, "F": 28, "G": 14, "H": 7, "I": 18})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("backup-diagnose"))

@@ -34,6 +34,9 @@ Bố cục / văn phong báo cáo PDF: xem thêm skill `pdf-report`.
 
 - Cùng nguyên tắc với web (MASTER §6 “Form, nhãn và độ dài chữ”): tiêu đề cột / nhãn ô số = tên + đơn vị, ngắn; giải thích
   đưa xuống dòng chú thích (PDF) hoặc ô ghi chú / sheet “Giải thích” (Excel). Cùng trường, cùng tên trên web / PDF / Excel.
+- Excel: mọi file kết thúc bằng `return to_bytes(wb, frame("<khoá>"))` (`frame(None)` = file dữ liệu): khung A4, mã, phân loại, chân trang, logo do đó mà có,
+  không tự viết lại. Tiêu đề qua `_sheet_title` (dòng 3 để trống cho mã), bảng qua `_write_rows` (đầu bảng nền nhạt, số bên phải, ISO → ngày thật, mức có màu).
+  Hàm chạy trong `workers.run` nhận `doc` từ nơi gọi, không gọi `frame`.
 - Excel: cột chứa tên / ghi chú bật `wrap_text` (tham số `wrap_cols` của helper trong `excel_style.py`), không để tên bị che
   bởi ô bên cạnh; độ rộng cột đặt qua helper, không tự đặt rời từng file.
 

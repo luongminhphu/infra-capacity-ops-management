@@ -194,6 +194,7 @@ def replace_table(db: Session, kind: str, rows: List[Dict[str, Any]], user: str)
 def template(kind: str) -> bytes:
     from openpyxl import Workbook
     from .. import excel_style as xs
+    from ..documents.service import frame
     wb = Workbook()
     ws = wb.active
     ws.title = "EoGS" if kind == "eogs" else "VMSA"
@@ -204,7 +205,7 @@ def template(kind: str) -> bytes:
                     ["VMSA-2025-0004", "VMCI heap-overflow (ví dụ)", 9.3, "ESXi", "7.0", 24585291, "2025-03-04"]])
     xs._write_rows(ws, 1, list(head), sample)
     xs._widths(ws, {c: 22 for c in "ABCDEFG"})
-    return xs.to_bytes(wb)
+    return xs.to_bytes(wb, frame(None))
 
 
 # ---------------------------------------------------------------- budget plan (spend/budget_plan.py source "lifecycle")

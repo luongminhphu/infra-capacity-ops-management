@@ -9,18 +9,21 @@ text that starts with + - @ (or a tab / CR) when it is re-parsed. Text from vCen
 goes through `guard_formula` / `ext_cell` (or `_write_rows`, which uses it) and stays plain text.
 Formulas the code builds itself (SUM, IFERROR…) are either written directly with ws.cell, or wrapped
 in `Formula(...)` when they pass through `_write_rows`."""
-import base64
 import datetime as _dt
 import io
+import math
+import re
 from copy import copy
-from typing import Any, Dict, List, Optional
+from typing import Any, Collection, Dict, List, Optional
 
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 from .shared.levels import LEVEL_TEXT
+from .shared.logo import logo_png
 from .shared.text import vn_num
+from .timeutil import VN_TZ
 
 _DATES = (_dt.date, _dt.time, _dt.timedelta)
 
@@ -134,12 +137,92 @@ def _r(v: Optional[float], d: int = 1):
 # ---------------------------------------------------------------------------
 # Generic helpers
 # ---------------------------------------------------------------------------
-def to_bytes(wb) -> bytes:
-    """The .xlsx file of a workbook, in memory."""
-    import io
+MM_PER_CHAR = 1.9            # printed width of one column-width unit at 100 %
+TITLE_CHARS = 200           # about one screen, and less than one landscape page at MIN_SCALE
+MIN_SCALE = 0.55             # a table printed smaller cannot be read: use more pages across instead
+
+
+def to_bytes(wb, doc: Optional[Dict[str, Any]]) -> bytes:
+    """The .xlsx file of a workbook, in the common frame. `doc` = documents.service.frame(key), a plain dict (this may run in a worker
+    process); None = no frame. Only what a builder left unset is filled in."""
+    if doc:
+        if wb.properties.creator in (None, "openpyxl"):
+            wb.properties.creator = "ICO"
+        for i, ws in enumerate(wb.worksheets):
+            _wrap_long(ws)
+            _page_frame(ws, doc)
+            ncols = _narrow_title(ws)
+            if ncols and not any(ws.cell(3, c).value for c in range(1, ncols + 1)):
+                doc_line(ws, 3, ncols, doc, max([ws.ico_title_cols, *(t[2] for t in getattr(ws, "ico_tables", [])[:1])]))
+                if _chars(ws, ncols) < 1.4 * len(str(ws["A1"].value or "")):       # too narrow to centre over: the text would lose its start
+                    for r in (1, 2, 3):
+                        ws.cell(r, 1).alignment = Alignment(vertical="center")
+                if i == 0:
+                    _title_logo(ws, ncols, doc["logo"])
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def doc_line(ws, row: int, ncols: int, doc: Dict[str, Any], rule: int = 0) -> None:
+    """One centred line over `ncols` columns: document code, version, classification. The rule below may run further (`rule` columns)."""
+    known = [f"Mã tài liệu: {doc['code'] or '.' * 22}", f"Phiên bản: {doc['version']}"] if doc["numbered"] else []
+    if ncols > 1:
+        ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=ncols)
+    c = ws.cell(row, 1, "   ·   ".join([*known, f"Phân loại: {doc['classification']}"]))
+    c.font, c.alignment = _font(9, False, MUTED), Alignment(horizontal="center", vertical="center")
+    for i in range(1, max(ncols, rule) + 1):
+        ws.cell(row, i).border = Border(bottom=Side(style="medium", color=NAVY))
+    ws.row_dimensions[row].height = 18
+
+
+def _width(ws, c: int) -> float:
+    letter = get_column_letter(c)
+    return ws.column_dimensions[letter].width if letter in ws.column_dimensions else 8.5
+
+
+def _chars(ws, ncols: int) -> float:
+    return sum(_width(ws, c) for c in range(1, ncols + 1))
+
+
+def _narrow_title(ws) -> int:
+    """Columns the title is centred over: those of the first screen (and first printed page) of a wide sheet, not all of them."""
+    full = cols = getattr(ws, "ico_title_cols", 0)
+    while cols > 1 and _chars(ws, cols) > TITLE_CHARS:
+        cols -= 1
+    if cols < full:
+        for r in (1, 2):
+            ws.unmerge_cells(start_row=r, start_column=1, end_row=r, end_column=full)
+            if cols > 1:
+                ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=cols)
+        ws.ico_title_cols = cols
+    return cols
+
+
+def _title_logo(ws, ncols: int, data_url: Optional[str]) -> None:
+    """The logo left of the centred title; left out on a sheet too narrow for both."""
+    img = logo_image(data_url, 50)
+    room = (_chars(ws, ncols) * 7 - max(11 * len(str(ws["A1"].value or "")), 6 * len(str(ws["A2"].value or "")))) / 2      # px left of the title and subtitle
+    if img is not None and img.width + 12 <= room:
+        ws.add_image(img, "A1")
+
+
+def _page_frame(ws, doc: Dict[str, Any]) -> None:
+    page = ws.page_setup
+    mm = _chars(ws, ws.max_column) * MM_PER_CHAR
+    if page.paperSize is None:
+        _print_setup(ws, landscape=mm > 190)
+    if page.fitToWidth == 1 and page.orientation == "landscape" and ws.sheet_properties.pageSetUpPr.fitToPage:      # portrait = a laid-out page
+        page.fitToWidth = max(1, -int(-mm * MIN_SCALE // 277))
+    tables = getattr(ws, "ico_tables", [])
+    at = ws[ws.freeze_panes].row - 1 if ws.freeze_panes else tables[0][0] if len(tables) == 1 else 0
+    if at and not ws.print_title_rows:
+        ws.print_title_rows = f"{at}:{at}"
+    foot = ws.oddFooter
+    code = f"{doc['code']} · phiên bản {doc['version']}".replace("&", "&&") if doc["code"] else "ICO"
+    for part, text in ((foot.left, f"{code} · &A"), (foot.center, f"&B{doc['classification']}"), (foot.right, "Trang &P / &N")):
+        if not part.text:
+            part.text, part.size = text, 8
 
 
 def iso_date(iso: Optional[str]) -> Optional[_dt.date]:
@@ -153,27 +236,15 @@ def _widths(ws, widths: Dict[str, float]) -> None:
 
 
 def _sheet_title(ws, title: str, subtitle: str, ncols: int) -> int:
-    """Navy title band on rows 1–2; returns the first free row."""
+    """Title and subtitle centred on rows 1–2, row 3 kept for the document line of `to_bytes`; returns the first free row."""
     ws.sheet_view.showGridLines = False
-    last = get_column_letter(ncols)
-    ws.merge_cells(f"A1:{last}1")
-    ws.merge_cells(f"A2:{last}2")
-    ws["A1"] = title
-    ws["A1"].font = _font(15, True, "FFFFFF")
-    ws["A1"].fill = _fill(NAVY)
-    ws["A1"].alignment = Alignment(vertical="center", indent=1)
-    ws["A2"] = subtitle
-    ws["A2"].font = _font(9.5, False, "DFE9F6")
-    ws["A2"].fill = _fill(NAVY)
-    ws["A2"].alignment = Alignment(vertical="center", indent=1)
-    for ref in ("A1", "A2"):                      # titles may carry user / vendor text: never a formula
-        if isinstance(ws[ref].value, str) and ws[ref].value[:1] in ("=", "+", "-", "@"):
-            ws[ref].data_type = "s"
-    for c in range(1, ncols + 1):
-        ws.cell(row=1, column=c).fill = _fill(NAVY)
-        ws.cell(row=2, column=c).fill = _fill(NAVY)
-    ws.row_dimensions[1].height = 30
-    ws.row_dimensions[2].height = 18
+    ws.ico_title_cols = ncols
+    for r, (text, font, height) in enumerate(((title, _font(15, True, NAVY), 28), (subtitle, _font(9.5, False, MUTED), 18)), 1):
+        if ncols > 1:
+            ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=ncols)
+        c = ext_cell(ws, r, 1, text)                  # titles may carry user / vendor text: never a formula
+        c.font, c.alignment = font, Alignment(horizontal="center", vertical="center")
+        ws.row_dimensions[r].height = height
     return 4
 
 
@@ -181,8 +252,7 @@ def _section(ws, row: int, text: str, ncols: int, col: int = 1) -> int:
     end = get_column_letter(col + ncols - 1)
     start = get_column_letter(col)
     ws.merge_cells(f"{start}{row}:{end}{row}")
-    c = ws[f"{start}{row}"]
-    c.value = text   # sentence case (MASTER.md §4); the band color marks the section
+    c = ext_cell(ws, row, col, text)   # sentence case (MASTER.md §4); the band color marks the section
     c.font = _font(10, True, NAVY)
     c.alignment = Alignment(vertical="center")
     for i in range(col, col + ncols):
@@ -193,38 +263,86 @@ def _section(ws, row: int, text: str, ncols: int, col: int = 1) -> int:
 
 def _table(ws, ref: str, name: str, style: str = "TableStyleMedium2") -> None:
     t = Table(displayName=name, ref=ref)
-    t.tableStyleInfo = TableStyleInfo(name=style, showRowStripes=True, showColumnStripes=False)
+    t.tableStyleInfo = TableStyleInfo(name=style, showRowStripes=False, showColumnStripes=False)
     ws.add_table(t)
+
+
+_ISO = re.compile(r"\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d))?")
+DATE, STAMP = "dd/mm/yyyy", "dd/mm/yyyy hh:mm"
+
+
+def _date_value(v: Any) -> Any:
+    """An ISO date, or an ISO time with its offset, as a real Excel date in Vietnam time; anything else unchanged (a time without an
+    offset may be local already)."""
+    if not isinstance(v, str) or not _ISO.fullmatch(v):
+        return v
+    try:
+        d = _dt.date.fromisoformat(v) if len(v) == 10 else _dt.datetime.fromisoformat(v).astimezone(VN_TZ).replace(tzinfo=None, microsecond=0)
+    except (ValueError, OverflowError):           # 9999-12-31T23:59:59Z: a certificate that never expires
+        return v
+    return d if d.year >= 1900 else v             # Excel has no earlier dates
+
+
+def head_row(ws, row: int, header: List[str], right: Collection[int] = ()) -> None:
+    for j, h in enumerate(header, 1):
+        c = ext_cell(ws, row, j, h)
+        c.font, c.fill, c.border = _font(10, True, INK), _fill(SURFACE2), Border(bottom=Side(style="thin", color=MUTED))
+        c.alignment = Alignment(horizontal="right" if j in right else "left", vertical="center", wrap_text=True, indent=1)
+    ws.row_dimensions[row].height = 30
 
 
 def _write_rows(ws, row: int, header: List[str], rows: List[List[Any]], fmts: Optional[Dict[int, str]] = None,
                 wrap_cols: tuple = ()) -> int:
-    """Header + rows starting at column A (onto empty cells: styles already there are replaced); returns last data row."""
-    for j, h in enumerate(header, 1):
-        c = ws.cell(row=row, column=j, value=xl_text(h))
-        c.font = _font(10, True, "FFFFFF")
-        c.fill = _fill(NAVY)
-        c.alignment = Alignment(vertical="center", wrap_text=True)
-    ws.row_dimensions[row].height = 30
-    body_font = _font(10)
-    aligns = {w: Alignment(vertical="top", wrap_text=w) for w in (False, True)}
-    protos: Dict[int, Any] = {}     # column → style of its first plain cell; copying it is ~2× faster than setting font / alignment per cell
+    """Header + rows starting at column A (onto empty cells: styles already there are replaced); returns last data row.
+    Numbers sit right, ISO dates become Excel dates, level words take their colour."""
+    ws.ico_tables = [*getattr(ws, "ico_tables", []), (row, len(rows), len(header))]
+    numeric: Dict[int, int] = {}      # column → number cells minus text cells: a mostly numeric column has its header on the right
+    looks: Dict[tuple, Any] = {}     # (column, kind) → style of its first cell; copying it is ~2× faster than setting it per cell
     for i, r in enumerate(rows, 1):
         for j, v in enumerate(r, 1):
-            v = xl_text(v)
+            v = _date_value(xl_text(v))
             c = guard_formula(ws.cell(row=row + i, column=j, value=v), v)
-            if isinstance(v, _DATES):           # openpyxl gives dates their own number format: never overwrite it
-                c.font, c.alignment = body_font, aligns[j in wrap_cols]
-                if fmts and j in fmts:
-                    c.number_format = fmts[j]
-            elif j in protos:
-                c._style = copy(protos[j])
+            num = isinstance(v, (int, float, Formula)) and not isinstance(v, bool)
+            if v is not None:
+                numeric[j] = numeric.get(j, 0) + (1 if num else -1)
+            kind = v if v.__class__ is str and v in _LEVEL else v.__class__
+            if (j, kind) not in looks:
+                wrap = j in wrap_cols
+                c.font, c.border = _font(10), Border(bottom=HAIR)
+                c.alignment = Alignment(horizontal="right" if num else "left", vertical="top", wrap_text=wrap, indent=1)
+                if isinstance(v, _DATES):
+                    if isinstance(v, _dt.date):
+                        own = (fmts or {}).get(j) or ""       # a number format of the column would show the date as a serial number
+                        c.number_format = own if "yy" in own else STAMP if isinstance(v, _dt.datetime) else DATE
+                elif fmts and j in fmts:
+                    c.number_format = NUM if kind is int and fmts[j] == NUM1 else fmts[j]
+                if kind in _LEVEL:
+                    c.font, c.fill = _font(10, True, _LEVEL[kind][0]), _fill(_LEVEL[kind][1])
+                looks[j, kind] = c._style
             else:
-                c.font, c.alignment = body_font, aligns[j in wrap_cols]
-                if fmts and j in fmts:
-                    c.number_format = fmts[j]
-                protos[j] = c._style
+                c._style = copy(looks[j, kind])
+    head_row(ws, row, header, {j for j, n in numeric.items() if n > 0})
     return row + len(rows)
+
+
+def _wrap_long(ws) -> None:
+    """Text longer than its column goes on more lines instead of being cut or running out of the sheet; rows with a height are left alone."""
+    for head, n, cols in getattr(ws, "ico_tables", []):
+        wide = [_width(ws, c) for c in range(1, cols + 1)]
+        for r in range(head + 1, head + n + 1):
+            if ws.row_dimensions[r].height is not None:
+                continue
+            lines = 1
+            for c, w in enumerate(wide, 1):
+                x = ws.cell(r, c)
+                if x.value.__class__ is str and len(x.value) > w * 1.1 and " " in x.value:
+                    lines = max(lines, min(12, math.ceil(len(x.value) / max(1.0, w * 1.05))))
+                    if not x.alignment.wrap_text:
+                        look = copy(x.alignment)
+                        look.wrap_text = True
+                        x.alignment = look
+            if lines > 1:
+                ws.row_dimensions[r].height = lines * 13.5 + 4
 
 
 def _grid(ws, first: int, last: int, n: int, height: float = 19, start: int = 1, wrap: tuple = ()) -> None:
@@ -247,7 +365,6 @@ def _grid(ws, first: int, last: int, n: int, height: float = 19, start: int = 1,
 
 def _fit_heights(ws, first: int, last: int, widths: Dict[int, float], line_h: float = 13.5) -> None:
     """Estimate row heights for wrapped text (Excel does not auto-fit rows written by openpyxl)."""
-    import math
     for r in range(first, last + 1):
         lines = 1
         for col, w in widths.items():
@@ -275,8 +392,7 @@ def _tile(ws, row: int, col: int, span: int, label: str, value: str, sub: str, a
                                          (sub, _font(8.5, False, MUTED), 28)]):
         rr = row + r
         ws.merge_cells(f"{a}{rr}:{b}{rr}")
-        c = ws[f"{a}{rr}"]
-        c.value = text
+        c = ext_cell(ws, rr, col, text)
         c.font = font
         c.alignment = Alignment(vertical="center" if r else "bottom", horizontal="left", indent=1, wrap_text=(r == 2))
         for cc in range(col, col + span):
@@ -317,26 +433,11 @@ def no_formulas(ws) -> None:
 
 def logo_image(data_url: Optional[str], max_h: int = 46):
     """The report logo as an Excel picture `max_h` px high; None when there is none or Excel cannot embed it (SVG)."""
-    if not data_url or ";base64," not in data_url:
+    got = logo_png(data_url)
+    if got is None:
         return None
-    mime = data_url[5:data_url.index(";")].lower()
-    if "svg" in mime:
-        return None  # Excel/openpyxl cannot embed SVG
-    try:
-        from openpyxl.drawing.image import Image as XLImage
-        from PIL import Image as PILImage
-        raw = base64.b64decode(data_url.split(",", 1)[1])
-        im = PILImage.open(io.BytesIO(raw))
-        im.load()
-        if im.mode not in ("RGB", "RGBA"):
-            im = im.convert("RGBA")
-        buf = io.BytesIO()
-        im.save(buf, format="PNG")
-        buf.seek(0)
-        x = XLImage(buf)
-        ratio = max_h / float(x.height or max_h)
-        x.height = max_h
-        x.width = int((x.width or max_h) * ratio)
-        return x
-    except Exception:  # noqa: BLE001 — a bad logo must never break the export
-        return None
+    from openpyxl.drawing.image import Image as XLImage
+    png, w, h = got
+    x = XLImage(io.BytesIO(png))
+    x.height, x.width = max_h, int(w * max_h / h)
+    return x

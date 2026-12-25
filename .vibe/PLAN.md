@@ -5,8 +5,8 @@ Ngoài phạm vi: bố cục Biên bản kiểm kê, tờ trình Word, trang ISO
 
 | PR | Nội dung | Trạng thái |
 |---|---|---|
-| KB-1 | Sổ mã tài liệu + phân loại (`documents/`), khung chung cho 48 PDF, bảng ở Cài đặt → Thương hiệu | doing |
-| KB-2 | Khung chung cho mọi Excel (`to_bytes(wb, frame=)`) | — |
+| KB-1 | Sổ mã tài liệu + phân loại (`documents/`), khung chung cho 48 PDF, bảng ở Cài đặt → Thương hiệu | done #446 |
+| KB-2 | Khung chung cho mọi Excel (`excel_style.to_bytes(wb, frame(key))`) | xong, chờ merge |
 | KB-3 | Khung chung cho mọi email (`shared/mail_frame.py`, logo CID) | — |
 | KB-4 | Báo cáo tháng: Việc cần quyết định, sự cố 6 tháng, danh sách gọn; ô ký theo vai trò | — |
 

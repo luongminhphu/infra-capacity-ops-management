@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .report_rollout import KPI, host_rows, plan_info
 
@@ -25,4 +26,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     r = _sheet_title(wr, "Runbook", "", 2)
     _write_rows(wr, r, ["Bước", "Việc cần làm"], [[i, s] for i, s in enumerate(d["runbook"], 1)])
     _widths(wr, {"A": 8, "B": 110})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("rollout"))

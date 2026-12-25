@@ -4,6 +4,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 
 from .endpoint import HEALTH_TEXT
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .report_endpoint import BY, STATE, match_text
 from .shared.levels import LEVEL_TEXT
@@ -43,4 +44,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 [[a["at"], LEVEL_TEXT.get(a["level"], ""), a["hostname"], (a["vm"] or {}).get("name"), (a["vm"] or {}).get("ip"),
                   a["type"], a["description"], "Có" if a.get("blocked") else "Không"] for a in d["alerts"]])
     _widths(wa, {"A": 20, "B": 14, "C": 24, "D": 24, "E": 16, "F": 30, "G": 70, "H": 10})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("endpoint"))

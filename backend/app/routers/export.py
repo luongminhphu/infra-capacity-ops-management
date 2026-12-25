@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import math
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -10,7 +11,8 @@ from sqlalchemy.orm import Session
 from .. import capacity, data_access
 from ..config import get_settings
 from ..database import get_db
-from ..excel_style import csv_safe, guard_formula, xl_text
+from ..documents.service import frame
+from ..excel_style import _write_rows, csv_safe, to_bytes, xl_text
 from ..login_guard import client_ip
 from ..models import AuditLog, User
 from ..security import get_current_user
@@ -103,13 +105,13 @@ class XlsxColumn(BaseModel):
 
 class XlsxSheet(BaseModel):
     name: str = Field(min_length=1, max_length=200)  # _safe_sheet_name strips and cuts to Excel's 31
-    columns: List[XlsxColumn]
+    columns: List[XlsxColumn] = Field(max_length=300)
     rows: List[Dict[str, Any]]
 
 
 class XlsxPayload(BaseModel):
     filename: str = "export"
-    sheets: List[XlsxSheet]
+    sheets: List[XlsxSheet] = Field(max_length=50)
 
 
 def _safe_sheet_name(name: str) -> str:
@@ -121,7 +123,6 @@ def _safe_sheet_name(name: str) -> str:
 def export_xlsx(payload: XlsxPayload, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     try:
         from openpyxl import Workbook
-        from openpyxl.styles import Alignment, Font, PatternFill
         from openpyxl.utils import get_column_letter
     except ImportError:  # pragma: no cover
         raise HTTPException(status_code=501, detail="Máy chủ chưa cài openpyxl nên không xuất được Excel.")
@@ -132,49 +133,27 @@ def export_xlsx(payload: XlsxPayload, request: Request, user: User = Depends(get
 
     wb = Workbook()
     wb.remove(wb.active)
-    head_font = Font(bold=True, color="FFFFFF")
-    head_fill = PatternFill("solid", fgColor="074B9B")
     number_formats = {"int": "#,##0", "num1": "#,##0.0", "pct": "0.0"}
 
     for sheet in payload.sheets or []:
         ws = wb.create_sheet(_safe_sheet_name(sheet.name))
-        ws.append([xl_text(c.label) for c in sheet.columns])
-        for cell in ws[1]:
-            guard_formula(cell)
-            cell.font = head_font
-            cell.fill = head_fill
-            cell.alignment = Alignment(vertical="center", wrap_text=True)
+        rows = []
         for row in sheet.rows:
-            values = []
-            for c in sheet.columns:
-                v = row.get(c.key)
-                if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
-                    v = None  # NaN / Infinity → empty cell
-                values.append(xl_text(v))
-            ws.append(values)
-            for cell in ws[ws.max_row]:
-                guard_formula(cell)  # every value comes from the browser: never a formula
-        widths = []
-        for idx, c in enumerate(sheet.columns, 1):
-            fmt = number_formats.get(c.fmt or "")
-            longest = len(c.label)
-            for r in range(2, ws.max_row + 1):
-                cell = ws.cell(row=r, column=idx)
-                if fmt and isinstance(cell.value, (int, float)):
-                    cell.number_format = fmt
-                longest = max(longest, len(str(cell.value)) if cell.value is not None else 0)
-            widths.append(min(48, max(8, longest + 2)))
-        for idx, w in enumerate(widths, 1):
-            ws.column_dimensions[get_column_letter(idx)].width = w
+            values = [row.get(c.key) for c in sheet.columns]
+            rows.append([None if isinstance(v, float) and not math.isfinite(v) else v for v in values])     # NaN / Infinity → empty cell
+        # every value comes from the browser: _write_rows never lets one become a formula
+        _write_rows(ws, 1, [c.label for c in sheet.columns], rows,
+                    {i: number_formats[c.fmt] for i, c in enumerate(sheet.columns, 1) if c.fmt in number_formats})
+        for i, c in enumerate(sheet.columns):
+            longest = max([len(c.label), *(len(str(r[i])) for r in rows if r[i] is not None)])
+            ws.column_dimensions[get_column_letter(i + 1)].width = min(48, max(8, longest + 3))
         ws.freeze_panes = "A2"
         if sheet.columns:
             ws.auto_filter.ref = f"A1:{get_column_letter(len(sheet.columns))}{max(1, ws.max_row)}"
 
     if not wb.sheetnames:
         wb.create_sheet("Sheet")
-    out = io.BytesIO()
-    wb.save(out)
-    out.seek(0)
+    out = to_bytes(wb, frame(None))
     # Lists of every page (Chi phí included) leave a trace like the server reports do; written once the file is built.
     db.add(AuditLog(username=user.username, action="export.xlsx", client_ip=client_ip(request) or None,
                     detail=json.dumps({"filename": payload.filename[:120], "sheets": [s.name[:40] for s in payload.sheets], "rows": total_rows},
@@ -184,7 +163,7 @@ def export_xlsx(payload: XlsxPayload, request: Request, user: User = Depends(get
     safe = "".join(ch for ch in payload.filename if (ch.isalnum() and ch.isascii()) or ch in "-_") or "export"
     filename = f"{safe}_{now_vn_str('%Y%m%d_%H%M')}.xlsx"
     return StreamingResponse(
-        out,
+        iter([out]),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

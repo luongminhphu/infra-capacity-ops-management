@@ -6,6 +6,7 @@ from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
 from .dc_assets import HW_STATE_TEXT, age_text
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, iso_date as _d, to_bytes
 
 
@@ -39,4 +40,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _write_rows(wg, r2, ["Nhóm", "Thiết bị", "Bắt buộc", "Nên có", "Xem lại khi đến hạn", "Lâu nhất (tháng)"],
                 [[c["label"], c["devices"], c["must"], c["should"], c["review"], c["oldestMonths"]] for c in d["byCategory"]])
     _widths(wg, {"A": 24, "B": 12, "C": 12, "D": 12, "E": 20, "F": 16})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("dc-aged"))

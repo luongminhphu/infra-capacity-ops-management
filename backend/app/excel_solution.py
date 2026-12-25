@@ -7,6 +7,7 @@ from typing import Any, Dict
 from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
+from .documents.service import frame
 from .excel_style import MONEY, _print_setup, _sheet_title, _widths, _write_rows, to_bytes
 from .shared.levels import LEVEL_TEXT
 
@@ -68,4 +69,4 @@ def build(c: Dict[str, Any]) -> bytes:
     _write_rows(v, r, ["Tên", "SL", "vCPU", "RAM (GB)", "Disk (GB)", "Ghi chú"],
                 [[x.get("name"), x.get("qty"), x.get("vcpu"), x.get("ramGB"), x.get("diskGB"), x.get("note")] for x in c["vms"]])
     _widths(v, {"A": 30, "B": 8, "C": 8, "D": 12, "E": 12, "F": 40})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("solution"))

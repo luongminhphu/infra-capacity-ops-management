@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 
 
@@ -46,4 +47,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
     _widths(wv, {"A": 34, "B": 15, "C": 10, "D": 11, "E": 24, "F": 30, "G": 8, "H": 34, "I": 22, "J": 12, "K": 10, "L": 12,
                  "M": 28, "N": 30, "O": 26, "P": 22, "Q": 22, "R": 12})
     wv.freeze_panes = wv.cell(row=r3 + 1, column=2)
-    return to_bytes(wb)
+    return to_bytes(wb, frame("review"))

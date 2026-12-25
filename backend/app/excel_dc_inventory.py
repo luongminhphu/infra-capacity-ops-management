@@ -39,14 +39,14 @@ def _header(ws, r: int, titles) -> None:
     ws.row_dimensions[r].height = 24
 
 
-def build_xlsx(d: Dict[str, Any], logo: Optional[str], doc: Dict[str, Any]) -> bytes:
+def build_xlsx(d: Dict[str, Any], doc: Dict[str, Any]) -> bytes:
     """`doc` = documents.service.frame("dc-inventory"), read by the caller: this runs in a worker process."""
     wb = Workbook()
     ws = wb.active
     ws.title = "Biên bản kiểm kê"
     ws.sheet_view.showGridLines = False
     _widths(ws, {col(i): w for i, w in enumerate(WIDTHS, 1)})
-    img = logo_image(logo, 54)
+    img = logo_image(doc["logo"], 54)
     if img is not None:
         ws.add_image(img, "A1")
     _span(ws, 1, 4, 9, TITLE, _font(18, True, NAVY), CENTER, last=2)
@@ -119,5 +119,5 @@ def build_xlsx(d: Dict[str, Any], logo: Optional[str], doc: Dict[str, Any]) -> b
     ws.page_setup.scale = SCALE
     ws.print_title_rows = f"{head}:{head}"
     ws.freeze_panes = f"A{head + 1}"
-    ws.oddFooter.left.text, ws.oddFooter.right.text = f"Số liệu sổ tính đến {d['today']}", "Trang &P / &N"
-    return to_bytes(wb)
+    ws.oddFooter.left.text = f"Số liệu sổ tính đến {d['today']}"
+    return to_bytes(wb, doc)

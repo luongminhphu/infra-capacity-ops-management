@@ -5,7 +5,6 @@ Nguyên nhân lỗi · Client & RPO · Policy · Storage · Độ phủ VM · Gi
 Every data range is an Excel table so the customer can filter / pivot it.
 """
 import datetime as dt
-import io
 from typing import Any, Dict, List, Optional
 
 from openpyxl import Workbook
@@ -14,7 +13,7 @@ from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import Alignment, Font
 
 from .excel_style import (BLUE, CRIT, CRIT_BG, MUTED, NAVY, NUM, NUM1, OK, OK_BG, TEAL, WARN, WARN_BG, _fill, _font, _print_setup,
-                           _section, _sheet_title, _table, _tile, _widths, _write_rows, ext_cell)
+                           _section, _sheet_title, _table, _tile, _widths, _write_rows, ext_cell, to_bytes)
 from .backup.analysis import fill_label
 from .backup.schedule import WD_SHORT, night_label
 from .shared.levels import LEVEL_TEXT
@@ -410,7 +409,8 @@ def _jobs(wb, jobs: List[Dict[str, Any]], subtitle) -> None:
 
 
 def build_backup_xlsx(r: Dict[str, Any], jobs: List[Dict[str, Any]], servers: List[Dict[str, Any]], scope_label: str,
-                      offload: Optional[Dict[str, Any]] = None) -> bytes:
+                      offload: Optional[Dict[str, Any]] = None, doc: Optional[Dict[str, Any]] = None) -> bytes:
+    """`doc` = documents.service.frame("backup"), read by the caller: this runs in a worker process."""
     p = r["period"]
     subtitle = (f"{scope_label}   ·   Kỳ {_local(p['from']):%d/%m/%Y} – {_local(p['to']):%d/%m/%Y} ({p['days']} ngày)"
                 f"   ·   Lập {dt.datetime.now(VN_TZ):%d/%m/%Y %H:%M}")
@@ -427,7 +427,4 @@ def build_backup_xlsx(r: Dict[str, Any], jobs: List[Dict[str, Any]], servers: Li
     if offload and offload["policies"]:
         _nas(wb, offload, subtitle)
     _jobs(wb, jobs, subtitle)
-    wb.properties.creator = "Infra Capacity Ops"
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+    return to_bytes(wb, doc)

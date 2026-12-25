@@ -5,6 +5,7 @@ from openpyxl import Workbook
 
 from .events.models import STATUS_LABELS
 from .events.report import MAX_CHANGES, MAX_INCIDENTS, minutes, record_note, sla_pass_pct, vn_time
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .shared.levels import LEVEL_TEXT
 
@@ -44,4 +45,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 [[LEVEL_TEXT.get(x["level"], ""), x["code"], x["name"], x["criticality"], x["target"], x["availability"], x["downtimeMinutes"], x["maintenanceMinutes"]]
                  for x in (d["sla"] or {}).get("items", [])])
     _widths(wl, {"A": 14, "B": 11, "C": 32, "D": 14, "E": 12, "F": 13, "G": 16, "H": 14})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("incidents"))

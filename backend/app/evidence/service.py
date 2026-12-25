@@ -48,6 +48,7 @@ def _xlsx(title: str, subtitle: str, sheets: List[Tuple[str, List[str], List[Lis
     from openpyxl import Workbook
     from openpyxl.utils import get_column_letter
     from ..excel_style import _sheet_title, _widths, _write_rows, to_bytes
+    from ..documents.service import frame
     wb = Workbook()
     wb.remove(wb.active)
     for name, header, rows in sheets:
@@ -55,7 +56,7 @@ def _xlsx(title: str, subtitle: str, sheets: List[Tuple[str, List[str], List[Lis
         r = _sheet_title(ws, f"{title} — {name}", subtitle, len(header))
         _write_rows(ws, r, header, rows or [[NO_DATA] + [None] * (len(header) - 1)])
         _widths(ws, {get_column_letter(i + 1): min(60, max(10, len(h) + 4)) for i, h in enumerate(header)})
-    return to_bytes(wb)
+    return to_bytes(wb, frame(None))
 
 
 # ---------------------------------------------------------------- controls

@@ -3,6 +3,7 @@ from typing import Any, Dict
 
 from openpyxl import Workbook
 
+from .documents.service import frame
 from .excel_style import _sheet_title, _widths, _write_rows, to_bytes
 from .itsm.annual import unmatched_note
 
@@ -71,4 +72,4 @@ def build_xlsx(d: Dict[str, Any]) -> bytes:
                 [[x["label"], "Thu hồi" if x["decision"] == "decommission" else "Giảm cấu hình", x.get("systemCode"), x["cluster"], x["vcpu"],
                   x["ramGB"]] for x in fc["reclaims"]], {5: NUM, 6: NUM})
     _widths(wk, {"A": 36, "B": 26, "C": 22, "D": 20})
-    return to_bytes(wb)
+    return to_bytes(wb, frame("annual"))

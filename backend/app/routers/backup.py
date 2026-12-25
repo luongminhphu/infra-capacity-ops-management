@@ -18,6 +18,7 @@ from ..collectors.locks import SourceBusy
 from ..collectors.scheduler import sync_backups
 from ..config import get_settings
 from ..database import get_db
+from ..documents.service import frame
 from ..backup import schedule as bschedule
 from ..pagination import set_page_headers
 from ..models import AppSetting, BackupPolicySnapshot, BackupScheduleRule, BackupScopeRule, BackupSyncRun, User
@@ -468,7 +469,7 @@ def report_xlsx(server: Optional[str] = Query(default="all"), days: int = Query(
     jobs_rows = list(analysis.iter_jobs(db, _keys(server), since))
     servers = [_server_public(c, db) for c in get_settings().netbackups() if not _keys(server) or c.key in _keys(server)]
     data = workers.run(excel_backup.build_backup_xlsx, res, jobs_rows, servers, " · ".join(x for x in (_scope_label(server), res.get("ownerScope")) if x),
-                       offload=_offload_for_report(db, server, policy, res["thresholds"], sc))
+                       offload=_offload_for_report(db, server, policy, res["thresholds"], sc), doc=frame("backup"))
     return StreamingResponse(iter([data]), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f'attachment; filename="{_fname("ICO_Thong_ke_backup" + ("_gia_dinh" if policy else ""), days, "xlsx")}"'})
 

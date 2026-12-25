@@ -83,7 +83,7 @@ def test_report_pdf_and_xlsx_match_the_page(seeded, admin):
     text = " ".join(" ".join((p.extract_text() or "").split()) for p in pdfplumber.open(io.BytesIO(pdf.content)).pages)
     assert f"{page["total"]} phát hiện đang mở" in text and "I01-AAAAA" in text
     wb = openpyxl.load_workbook(io.BytesIO(admin.get("/api/correlation/report.xlsx").content))
-    codes = [c.value for c in wb["Phát hiện"]["A"] if c.value and "-" in str(c.value)]
+    codes = [c.value for c in wb["Phát hiện"]["A"][4:] if c.value]
     assert sorted(codes) == sorted(f["code"] for f in page["items"])
     assert admin.get("/api/correlation/devices").json()["kpi"]["findingsOpen"] == page["total"]
 

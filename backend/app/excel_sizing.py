@@ -28,7 +28,7 @@ from .report_view import customer_view
 
 from .shared.text import vn_g, vn_num
 from .excel_style import (  # noqa: E402  (shared Excel look; names kept for this module)
-    AMBER, BLUE, CRIT, CRIT_BG, FAINT, INK, LINE, MONEY, MUTED, NAVY, NUM, NUM1, OK, OK_BG, READY, SERIES, SEV, SURFACE2, TEAL, WARN, _fill, _fit_heights, _font, _gb, _money_short, _print_setup, _r, _section, _sheet_title, _table, _tile, _widths, _write_rows, thin, Formula, ext_cell, logo_image,
+    AMBER, BLUE, CRIT, CRIT_BG, FAINT, INK, LINE, MONEY, MUTED, NAVY, NUM, NUM1, OK, OK_BG, READY, SERIES, SEV, SURFACE2, TEAL, WARN, _fill, _fit_heights, _font, _gb, _money_short, _print_setup, _r, _section, _sheet_title, _table, _tile, _widths, _write_rows, thin, Formula, ext_cell, head_row,
 )
 
 
@@ -49,43 +49,16 @@ def _dashboard(wb, result, payload_meta, data_ws, refs) -> None:
     best = result["results"][result["recommendedIndex"]] if result["recommendedIndex"] is not None else None
     env = p.get("environment") or "Dự án mới"
 
-    # Title band rows 1–3
-    for r in (1, 2, 3):
-        for c in range(1, DASH_COLS + 1):
-            ws.cell(row=r, column=c).fill = _fill(NAVY)
-    ws.merge_cells("A1:L1")
-    ws.merge_cells("A2:L2")
-    ws.merge_cells("A3:L3")
-    ws["A1"] = (payload_meta.get("preparedOrg") or "Báo cáo tư vấn").upper()
-    ws["A1"].font = _font(9, True, "9DC2F5")
-    ws["A2"] = f"Đề xuất cấu hình máy chủ — {env}"
-    ws["A2"].font = _font(18, True, "FFFFFF")
     from . import platforms
     pf = platforms.get(p)
-    sub = ["Sizing hạ tầng ảo hoá" + ("" if p.get("platform") == "generic" else f" {pf['label']}")]
+    sub = [payload_meta["preparedOrg"]] if payload_meta.get("preparedOrg") else []
+    sub.append("Sizing hạ tầng ảo hoá" + ("" if p.get("platform") == "generic" else f" {pf['label']}"))
     if payload_meta.get("customerName"):
         sub.append(f"Khách hàng: {payload_meta['customerName']}")
     if payload_meta.get("preparedBy"):
         sub.append(f"Người lập: {payload_meta['preparedBy']}")
-    if payload_meta.get("documentCode"):
-        sub.append(f"Mã: {payload_meta['documentCode']}")
     sub.append(f"Ngày: {dt.date.today().strftime('%d/%m/%Y')}")
-    ws["A3"] = "   ·   ".join(sub)
-    ws["A3"].font = _font(9.5, False, "DFE9F6")
-    for cell in ("A1", "A2", "A3"):
-        ws[cell].alignment = Alignment(vertical="center", indent=1)
-    ws.row_dimensions[1].height = 20
-    ws.row_dimensions[2].height = 32
-    ws.row_dimensions[3].height = 20
-    logo = logo_image(payload_meta.get("logoDataUrl"))
-    if logo is not None:
-        # white plate behind the logo so any logo colour stays legible
-        ws.merge_cells("N1:P3")
-        ws["N1"].fill = _fill("FFFFFF")
-        for r in (1, 2, 3):
-            for c in (14, 15, 16):
-                ws.cell(row=r, column=c).fill = _fill("FFFFFF")
-        ws.add_image(logo, "N1")
+    _sheet_title(ws, f"Đề xuất cấu hình máy chủ — {env}", "   ·   ".join(sub), DASH_COLS)
 
     # Readiness + headline (row 5–6)
     label, fg, bg = READY.get(a.get("readiness") or "ok", READY["ok"])
@@ -248,10 +221,7 @@ def _chart_data(wb, result) -> Dict[str, Any]:
         ws.cell(row=row, column=1, value=title).font = _font(10, True, NAVY)
         row += 1
         top = row
-        for j, h in enumerate(header, 1):
-            c = ws.cell(row=row, column=j, value=h)
-            c.font = _font(9, True, "FFFFFF")
-            c.fill = _fill(NAVY)
+        head_row(ws, row, header)
         for i, r in enumerate(data, 1):
             for j, v in enumerate(r, 1):
                 ext_cell(ws, row + i, j, v).font = _font(9)   # profile / VM-group names come from the user (SEC-07)
@@ -419,12 +389,7 @@ def _tco_sheet(wb, result, subtitle: str) -> None:
     row = _section(ws, start + 2, f"TCO theo năm — {best['profile']['name']} × {best['hostsTotal']} host", ncol)
     top = row
     header = ["Thành phần"] + [f"Năm {y['year']}" for y in ys] + [f"Tổng {c['years']} năm"]
-    for j, h in enumerate(header, 1):
-        cell = ws.cell(row=top, column=j, value=h)
-        cell.font = _font(10, True, "FFFFFF")
-        cell.fill = _fill(NAVY)
-        cell.alignment = Alignment(horizontal="left" if j == 1 else "right", vertical="center")
-    ws.row_dimensions[top].height = 22
+    head_row(ws, top, header, range(2, ncol + 1))
     comps = [("Phần cứng", "hardware"), ("License", "license"), ("Dịch vụ bảo hành HW", "warranty")]
     for i, (label, key) in enumerate(comps, 1):
         r = top + i
@@ -601,8 +566,6 @@ def _findings_sheet(wb, result, subtitle: str) -> None:
             ws.merge_cells(f"C{rr}:E{rr}")
             ws.row_dimensions[rr].height = max(20, -(-len(str(ws.cell(row=rr, column=3).value or "")) // 150) * 14 + 6)
             ws.cell(row=rr, column=1).font = _font(10, True)
-        for c in range(1, 6):
-            ws.cell(row=top, column=c).fill = _fill(NAVY)
     ws.freeze_panes = ws.cell(row=start + 1, column=1)
     _print_setup(ws)
 
@@ -748,7 +711,7 @@ def _vm_sheet(wb, vms: List[Dict[str, Any]], result, subtitle: str) -> None:
 # ---------------------------------------------------------------------------
 def build_workbook(result: Dict[str, Any], vms: List[Dict[str, Any]], meta: Dict[str, Any]) -> Workbook:
     """`result` = sizing.build_sizing() output; `vms` = submitted VM rows (name/qty/vcpu/ramGB/diskGB/note);
-    `meta` = {customerName, preparedOrg, preparedBy, documentCode, logoDataUrl}."""
+    `meta` = {customerName, preparedOrg, preparedBy}."""
     result = customer_view(result)
     wb = Workbook()
     env = result["params"].get("environment") or "Dự án mới"
@@ -773,5 +736,4 @@ def build_workbook(result: Dict[str, Any], vms: List[Dict[str, Any]], meta: Dict
     wb.move_sheet(data, offset=len(wb.sheetnames) - wb.sheetnames.index(data.title) - 1)
     wb.active = 0
     wb.properties.title = f"Đề xuất cấu hình máy chủ — {env}"
-    wb.properties.creator = meta.get("preparedOrg") or "Capacity Ops"
     return wb

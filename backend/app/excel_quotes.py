@@ -8,7 +8,6 @@
 Vendor columns use the vendor short name (service.vendor_label). Text typed by people or read
 from vendor files is always written as text, never as a formula."""
 import datetime as dt
-import io
 import re
 from typing import Any, Dict, List, Optional
 
@@ -16,7 +15,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, Side
 from openpyxl.utils import get_column_letter
 
-from .excel_style import FAINT, MONEY, NAVY, _fill, _font, _print_setup, _section, _sheet_title, _widths, text_cell
+from .documents.service import frame
+from .excel_style import FAINT, INK, MONEY, SURFACE2, NAVY, _fill, _font, _print_setup, _section, _sheet_title, _widths, text_cell, to_bytes, doc_line
 from .timeutil import VN_TZ
 from .shared.text import vn_g
 
@@ -52,17 +52,11 @@ def _subtitle(d: Dict[str, Any]) -> str:
 def _head(ws, row: int, values: List[str], col: int = 1) -> None:
     for j, h in enumerate(values, col):
         c = text_cell(ws, row, j, h)
-        c.font = _font(10, True, "FFFFFF")
-        c.fill = _fill(NAVY)
+        c.font = _font(10, True, INK)
+        c.fill = _fill(SURFACE2)
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         c.border = BOX
     ws.row_dimensions[row].height = 30
-
-
-def _save(wb: Workbook) -> bytes:
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
 
 
 # ================================================================ comparison
@@ -85,6 +79,7 @@ def build_comparison_xlsx(d: Dict[str, Any], comp: Dict[str, Any], lines: Dict[i
     if d.get("estimateAmount") is not None:
         c = ws.cell(row=r, column=3, value=d["estimateAmount"])
         c.number_format = MONEY
+        ws.merge_cells(start_row=r, end_row=r, start_column=3, end_column=4)      # the unit column alone is too narrow for an amount
     r += 2
     # two header rows: vendor label merged over SL / Đơn giá / Thành tiền
     _head(ws, r, ["STT", "Hạng mục", "ĐVT"])
@@ -228,7 +223,7 @@ def build_comparison_xlsx(d: Dict[str, Any], comp: Dict[str, Any], lines: Dict[i
     if rr == s + 1:
         text_cell(ws3, rr, 4, "Không phát hiện sai lệch công thức.")
     _print_setup(ws3, landscape=True)
-    return _save(wb)
+    return to_bytes(wb, frame("quotes"))
 
 
 # ================================================================ evaluation form
@@ -252,6 +247,9 @@ def build_evaluation_xlsx(d: Dict[str, Any]) -> bytes:
     ws.merge_cells(f"A3:{L}3")
     text_cell(ws, 3, 1, f"(EVALUATION FORM) · {d['code']}", font=_font(10, False, "465F83"), alignment=Alignment(horizontal="center"))
 
+    doc = frame("quotes")
+    doc_line(ws, 4, last_col, doc)
+
     def field(row: int, col: int, label: str, value: Any, span_to: int) -> None:
         text_cell(ws, row, col, label, font=_font(10, True))
         ws.merge_cells(start_row=row, start_column=col + 2, end_row=row, end_column=span_to)
@@ -265,6 +263,7 @@ def build_evaluation_xlsx(d: Dict[str, Any]) -> bytes:
         c = ws.cell(row=6, column=8, value=dt.date.fromisoformat(date))
         c.number_format = "dd/mm/yyyy"
     field(8, 1, "Loại hình sản phẩm, dịch vụ:", ev.get("service"), last_col)
+    ws.cell(8, 1).alignment = Alignment(shrink_to_fit=True, vertical="center")
     field(10, 1, "Kết luận:", ev.get("conclusion"), last_col)
 
     hr = 12
@@ -341,5 +340,4 @@ def build_evaluation_xlsx(d: Dict[str, Any]) -> bytes:
     text_cell(ws, r, mid, ev.get("approver") or "", alignment=Alignment(horizontal="center"))
     ws.merge_cells(start_row=r, start_column=mid, end_row=r, end_column=last_col)
     _print_setup(ws, landscape=False)
-    ws.page_setup.fitToWidth = 1
-    return _save(wb)
+    return to_bytes(wb, doc)

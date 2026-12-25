@@ -7,7 +7,6 @@ Sheet "VM":       VM · vCenter · Hệ thống (mã hoặc tên)
 Reading goes through shared/xlsx_io (zip-bomb guard, read-only, bounded). Preview = parse + plan (no write);
 commit = parse + plan + apply in one transaction. Rows with an error are reported and skipped."""
 import datetime as dt
-import io
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
@@ -199,7 +198,8 @@ def _camel(vals: Dict[str, Any]) -> Dict[str, Any]:
 def export(db: Session) -> bytes:
     from openpyxl import Workbook
 
-    from ..excel_style import _sheet_title, _widths, _write_rows
+    from ..documents.service import frame
+    from ..excel_style import _sheet_title, _widths, _write_rows, to_bytes
     from ..cmdb.models import Ci
     wb = Workbook()
     ws = wb.active
@@ -221,6 +221,4 @@ def export(db: Session) -> bytes:
     _write_rows(wv, r2, VM_HEAD, [[n, json.loads(a or "{}").get("vcenterKey") or "", code] for n, a, code in rows])
     _widths(wv, {"A": 40, "B": 16, "C": 24})
     wv.freeze_panes = wv.cell(row=r2 + 1, column=1)
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+    return to_bytes(wb, frame(None))
