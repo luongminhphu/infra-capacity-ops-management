@@ -12,6 +12,9 @@ const HOME_EVENTS = 5;           // related events shown before "Xem thêm"
 const homeState = { show: 'open', view: 'open', level: '', entry: '', source: '', data: null, brief: null, bound: false, prefsLoaded: false, more: {}, picked: new Set(),
   selected: '', pin: null, hold: null, url: '', q: '', open_: {}, shown: [] };
 const agState = { days: 120, kind: '', data: null, bound: false };
+/* The word of one milestone, for its row and for the verdict: same word, same colour. */
+const agWord = (i) => (i.daysLeft < 0 ? 'Quá hạn' : i.kind === 'drill' && /chưa diễn tập/.test(i.detail) ? 'Chưa diễn tập' : i.daysLeft === 0 ? 'Đến hạn hôm nay'
+  : { crit: 'Cần làm ngay', bad: 'Sắp đến hạn', warn: 'Sắp tới' }[i.tone] || 'Còn xa');
 const HOME_LEVEL_TONE = { crit: 'crit', bad: 'bad', warn: 'warn', task: 'na', info: 'na' };
 const HOME_LEVEL_TEXT = { crit: 'VƯỢT NGƯỠNG', bad: 'CẢNH BÁO', warn: 'THEO DÕI', task: 'Chờ xử lý', info: 'Thông tin' };
 const HOME_GROUPS = ['crit', 'bad', 'warn', 'task', 'info'].map(l => [l, UI_GROUP_LABEL[l]]);
@@ -90,11 +93,11 @@ function homeDrillHtml(i) {
   const ciLink = (id) => ({ label: 'Thẻ đối tượng', page: 'entity', query: `type=ci&id=${encodeURIComponent(id)}` });
   const links = (i.links || []).concat(i.ciId ? [ciLink(i.ciId)] : []).filter(l => (ext(l) || homeJump(l)) && !(i.incident && l.page === 'incidents'));
   const factHtml = facts.length ? `<div class="hm-d-sec"><h4>Chi tiết</h4><dl class="bk-facts hm-facts">${facts.map(f => `<div><dt>${esc(f.label)}</dt><dd>${
-    f.kind === 'datetime' ? uiDateTime(f.value) : typeof f.value === 'number' ? esc(fmtNum(f.value, 0)) : esc(HOME_POWER[f.label === 'Bật / tắt' && f.value] || String(f.value))}</dd></div>`).join('')}</dl></div>` : '';
+    f.kind === 'datetime' ? uiDateTime(f.value) : typeof f.value === 'number' && !/^Mã /.test(f.label) ? esc(fmtNum(f.value, 0)) : esc(HOME_POWER[f.label === 'Bật / tắt' && f.value] || String(f.value))}</dd></div>`).join('')}</dl></div>` : '';
   const evItem = (e) => {
     const href = homeJump(e), lv = HOME_EVENT_TEXT[e.level] ? e.level : 'na';
     const body = `<span class="hm-lv lv-${esc(lv)}" aria-hidden="true"></span><span class="sr-only">${esc(HOME_EVENT_TEXT[lv])}: </span>
-      <span class="hm-ev-t">${esc(e.title)}${e.ip ? ` <span class="muted-sub">${esc(e.ip)}</span>` : ''}</span>${e.at ? `<span class="hm-ev-at">${uiDateTime(e.at, 'short')}</span>` : ''}
+      <span class="hm-ev-t">${esc(homeCleanTitle(e.title))}${e.ip ? ` <span class="muted-sub">${esc(e.ip)}</span>` : ''}</span>${e.at ? `<span class="hm-ev-at">${uiDateTime(e.at, 'short')}</span>` : ''}
       ${e.detail ? `<span class="hm-ev-d">${esc(e.detail)}</span>` : ''}`;
     const card = e.ciId ? ` <a class="hm-ev-card" href="${esc(homeJump(ciLink(e.ciId)))}">Thẻ đối tượng</a>` : '';
     return `<li>${href ? `<a class="hm-ev" href="${esc(href)}">${body}</a>` : `<div class="hm-ev">${body}</div>`}${card}</li>`;
@@ -159,9 +162,13 @@ async function renderHomeView(fresh) {
 
 /* Titles from the modules end with " — <object>" even when the object is already named ("47 VM … — 47 VM"):
    show the object once. Display only; the item key and the source text are unchanged. */
+/* vCenter's own alarm names are English. Display only: item keys and the source text are unchanged. */
+const HOME_ALARMS = { 'Datastore usage on disk': 'datastore sắp đầy', 'Host memory usage': 'host dùng RAM cao', 'Host CPU usage': 'host dùng CPU cao',
+  'Host hardware power status': 'nguồn điện của host', 'Virtual machine CPU usage': 'VM dùng CPU cao', 'Virtual machine memory usage': 'VM dùng RAM cao' };
+const HOME_ALARM_RE = new RegExp(`\\bAlarm (${Object.keys(HOME_ALARMS).join('|')})`, 'g');
 const homePct = (t) => String(t || '').replace(/(\d)\s?%/g, '$1\u00a0%');
 function homeCleanTitle(raw) {
-  const t = homePct(raw).replace(/\brpo\b/g, 'RPO').replace('ổ / dùng', 'phân vùng gốc (/) dùng');      // the server lowers a status label into the title, and the title is part of the alert key
+  const t = homePct(raw).replace(/\brpo\b/g, 'RPO').replace('ổ / dùng', 'phân vùng gốc (/) dùng').replace(HOME_ALARM_RE, (_, a) => `Cảnh báo vCenter “${HOME_ALARMS[a]}”`);      // the server lowers a status label into the title, and the title is part of the alert key
   const i = t.lastIndexOf(' — ');
   if (i < 0) return t;
   const head = t.slice(0, i), tail = t.slice(i + 3).trim();
@@ -339,9 +346,8 @@ function homeRender() {
     <section class="hm-now" aria-label="Kết luận hôm nay">${uiPill(v.tone, v.label)}<h2>${esc(v.text)}${o.error ? '' : uiInfo('Mới: mở ra hoặc nặng thêm trong 24 giờ qua. Danh sách này là việc của riêng bạn: đánh dấu xong hay ẩn chỉ đổi ở đây. Trang Sự cố là hồ sơ chung của cả nhóm: ai nhận, đóng lúc nào.', 'Việc mới, Inbox và Sự cố')}</h2>
       <p class="hm-now-sub">${[v.sub && `${esc(v.sub)}${o.incidents ? uiInfo(`Inbox gom việc theo đối tượng, sự cố đếm riêng: đang mở ${fmtInt(o.total)} việc, ${fmtInt(o.incidents.count)} sự cố chưa ai nhận.`, 'Số việc và số sự cố') : ''}`, b && b.available && b.capacityReason ? `<button class="link-btn" type="button" data-nav-link="executive">Capacity: ${esc(b.capacityReason)}</button>` : '',
         nContention ? `<button class="link-btn" type="button" data-nav-link="cap-contention">${esc(fmtInt(nContention))} việc nghẽn tài nguyên</button>` : '',
-        o.hidden && o.hidden.snooze ? `<button class="link-btn" type="button" data-home-view="done">${esc(fmtInt(o.hidden.snooze))} việc đang ẩn</button>` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</p>
-      ${o.hiddenIncidents && o.hiddenIncidents.count ? `<p class="hm-now-inc">${uiPill(HOME_LEVEL_TONE[o.hiddenIncidents.worst], HOME_LEVEL_TEXT[o.hiddenIncidents.worst])}
-        <span>${esc(fmtInt(o.hiddenIncidents.count))} sự cố còn mở sau việc bạn đã ẩn hoặc đánh dấu xong. <a class="inline-link" href="#/incidents">Xem sự cố</a></span></p>` : ''}
+        o.hidden && o.hidden.snooze ? `<button class="link-btn" type="button" data-home-view="done">${esc(fmtInt(o.hidden.snooze))} việc đang ẩn</button>` : '',
+        o.hiddenIncidents && o.hiddenIncidents.count ? `<a class="inline-link" href="#/incidents">${esc(fmtInt(o.hiddenIncidents.count))} sự cố (${esc(HOME_LEVEL_TEXT[o.hiddenIncidents.worst].toLowerCase())}) còn mở sau việc bạn đã ẩn / xong</a>` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</p>
       ${homeState.aiOn ? '<button class="btn btn-ghost btn-sm" type="button" data-home-ai><i data-lucide="sparkles"></i>AI tóm tắt hôm nay</button>' : ''}</section>
     <div id="homeAiBrief"></div>
         ${d.unavailable.length ? `<p class="criteria-status">Tạm thời không đọc được: ${esc(d.unavailable.map(k => d.sources[k].label).join(', '))}.</p>` : ''}
@@ -352,7 +358,7 @@ function homeRender() {
           ${uiPhoneFold(`${homeDomainSelect(d, homeState.view === 'done' ? d.items : o.items.filter(i => !i.ack))}
           <label class="hm-lvsel"><span class="sr-only">Lọc theo mức</span><select data-home-level-sel>
           <option value="">Mọi mức</option>${HOME_GROUPS.map(([l, t]) => `<option value="${esc(l)}"${homeState.level === l ? ' selected' : ''}>${esc(HOME_LEVEL_TEXT[l])}${homeState.view === 'done' || d.error ? '' : ` (${esc(fmtInt(o.items.filter(i => !i.ack && i.level === l).length))})`}</option>`).join('')}</select></label>
-          <button class="btn btn-ghost btn-sm" type="button" data-home-refresh title="Đọc lại từ mọi module"><i data-lucide="refresh-cw"></i><span class="sr-only">Làm mới</span></button>`, { label: 'Lọc và làm mới', active: filters })}</div>
+          <button class="btn btn-ghost btn-sm" type="button" data-home-refresh title="Đọc lại từ mọi module"><i data-lucide="refresh-cw"></i><span class="sr-only">Làm mới</span></button>`, { active: filters })}</div>
         ${filters || homeState.q ? `<div class="hm-filters"><span role="status">Đang hiện <b>${esc(fmtInt(items.length))} / ${esc(fmtInt(d.items.filter(i => homeInView(i, currentUser ? currentUser.username : '')).length))}</b> · ${
           esc([homeState.q && `“${homeState.q}”`, homeState.level && HOME_LEVEL_TEXT[homeState.level], (homeState.entry || homeState.source) && homeDomainText(d.error ? o : d)].filter(Boolean).join(' · '))}</span><button class="chip-x" type="button" data-home-unfilter>Bỏ lọc</button></div>` : ''}
         ${homeState.view !== 'done' && bulk.length ? `<div class="hm-bulk">${shown.length ? `<label><input type="checkbox" data-home-pickall${allShown ? ' checked' : ''}> Chọn tất cả đang hiện (${esc(fmtInt(shown.length))})</label>` : ''}
@@ -365,6 +371,8 @@ ${picked.length ? `<span role="status">Đang chọn <b>${esc(fmtInt(picked.lengt
         ${groups ? `<ul class="hm-rows" role="listbox" tabindex="0" aria-label="Việc, sắp theo mức">${groups}</ul>`
           : d.error ? uiError(`Chưa tải được danh sách việc, đừng hiểu là không có việc. ${d.error}`, 'data-home-refresh')
           : `${uiEmpty(homeState.view === 'done' ? 'Chưa có việc nào được đánh dấu xong hay đang ẩn.' : homeState.view === 'mine' ? 'Chưa có việc nào giao cho bạn.' : 'Không có việc cần xử lý theo bộ lọc này.')}
+            ${homeState.q ? `<p class="hm-empty-next"><button class="btn btn-secondary btn-sm" type="button" data-home-find>Tìm “${esc(homeState.q)}” trên toàn ứng dụng (Ctrl K)</button>${
+              homeState.view !== 'done' ? ' <button class="btn btn-ghost btn-sm" type="button" data-home-view="done">Xem việc đã xong / ẩn</button>' : ''}</p>` : ''}
             ${homeState.view !== 'open' ? `<p class="hm-empty-next"><button class="btn btn-secondary btn-sm" type="button" data-home-view="${homeState.view === 'mine' && unassigned ? 'unassigned' : 'open'}">Xem ${
               homeState.view === 'mine' && unassigned ? `${esc(fmtInt(unassigned))} việc chưa ai nhận` : 'việc cần xử lý'}</button></p>` : ''}`}
         ${homeState.view !== 'done' && o.capped.length ? `<p class="criteria-status hm-cap">${esc(o.capped.map(k => o.sources[k].label).join(', '))}: chỉ hiện các việc nặng nhất, xem đủ ở trang của mục.</p>` : ''}
@@ -392,7 +400,9 @@ function homeRenderDetail() {
   const me = currentUser ? currentUser.username : '', unowned = !homeHandler(i), inc = i.incident && i.incident.status === 'open' ? i.incident : null;
   const mates = inc ? homeMates(i) : 0;
   const incName = inc && (inc.openIds.length > 1 ? `${fmtInt(inc.openIds.length)} sự cố` : `sự cố #${inc.id}`);
-  const takeBtn = me && !i.ack && (!homeMine(i, me) || inc) ? `<button class="btn btn-${unowned ? 'primary' : 'secondary'} btn-sm" type="button" data-home-take data-key="${esc(i.key)}"><i data-lucide="user-plus"></i>${
+  const mine = !!me && homeMine(i, me);      // once mine, "done" is the next step; its open incident stays a second choice
+  const incTake = mine && !i.ack && inc ? `<button class="btn btn-secondary btn-sm" type="button" data-home-take-inc data-key="${esc(i.key)}"><i data-lucide="users"></i>${mates ? `Nhận cả ${esc(incName)} (gồm ${esc(fmtInt(mates + 1))} việc)` : `Nhận ${esc(incName)}`}</button>` : '';
+  const takeBtn = me && !i.ack && !mine ? `<button class="btn btn-${unowned ? 'primary' : 'secondary'} btn-sm" type="button" data-home-take data-key="${esc(i.key)}"><i data-lucide="user-plus"></i>${
     mates ? 'Nhận việc này' : `Nhận việc${inc ? ` (và ${esc(incName)})` : ''}`} <kbd>N</kbd></button>${
     mates ? `<button class="btn btn-secondary btn-sm" type="button" data-home-take-inc data-key="${esc(i.key)}"><i data-lucide="users"></i>Nhận cả ${esc(incName)} (gồm ${esc(fmtInt(mates + 1))} việc)</button>` : ''}` : '';
   const openBtn = i.page ?`<a class="btn btn-secondary btn-sm" href="${esc(homeLink(i.page, i.query))}"><i data-lucide="arrow-up-right"></i>${esc(i.pageLabel && i.pageLabel !== 'Mở trang' ? i.pageLabel : `Mở ${NAV_ITEMS[i.page] ? NAV_ITEMS[i.page].label : i.sourceLabel}`)}</a>` : '';
@@ -409,7 +419,7 @@ function homeRenderDetail() {
         i.incident.count > 1 ? ` · ${esc(fmtInt(i.incident.count))} sự cố trong việc gộp này` : ''}
       ${i.incident.status !== 'resolved' ? '<span class="muted-sub">Đánh dấu xong sẽ hỏi có đóng cả sự cố này không.</span>' : ''}</p>` : ''}
     <div class="hm-d-actions">
-      ${i.ack ? `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="undo" data-key="${esc(i.key)}">Hiện lại</button>${openBtn}` : `${takeBtn || `<button class="btn btn-primary btn-sm" type="button" data-home-ack="done" data-key="${esc(i.key)}"><i data-lucide="check"></i>Đánh dấu xong <kbd>E</kbd></button>`}${openBtn}`}
+      ${i.ack ? `<button class="btn btn-secondary btn-sm" type="button" data-home-ack="undo" data-key="${esc(i.key)}">Hiện lại</button>${openBtn}` : `${takeBtn || `<button class="btn btn-primary btn-sm" type="button" data-home-ack="done" data-key="${esc(i.key)}"><i data-lucide="check"></i>Đánh dấu xong <kbd>E</kbd></button>${incTake}`}${openBtn}`}
       ${uiMoreMenu([
         ...(!i.ack && takeBtn ? [{ attr: `data-home-ack="done" data-key="${esc(i.key)}"`, label: 'Đánh dấu xong (E)' }] : []),
         ...(i.ack ? [] : [1, 7, 30].map(n => ({ attr: `data-home-ack="snooze" data-days="${n}" data-key="${esc(i.key)}"`, label: `Ẩn ${n} ngày${n === 7 ? ' (H)' : ''}` }))),
@@ -556,11 +566,11 @@ function homeEntryOf(i) {
 }
 function homeCounts(items) {
   const per = {}, open = items.filter(i => !i.ack);
-  const bump = (entry, lvl) => {
-    const p = per[entry] || (per[entry] = { n: 0, c: 0, b: 0 });
-    p.n += 1; if (lvl === 'crit') p.c += 1; if (lvl === 'bad') p.b += 1;
+  const bump = (entry, lvl, fresh) => {
+    const p = per[entry] || (per[entry] = { n: 0, c: 0, b: 0, f: 0 });
+    p.n += 1; if (fresh) p.f += 1; if (lvl === 'crit') p.c += 1; if (lvl === 'bad') p.b += 1;
   };
-  open.forEach(i => { const e = homeEntryOf(i); if (i.page) bump(`tab:${i.page}`, i.level); if (e) { bump(e, i.level); const by = per[e].by || (per[e].by = {}); by[i.sourceLabel] = (by[i.sourceLabel] || 0) + 1; } bump('home', i.level); });
+  open.forEach(i => { const e = homeEntryOf(i), f = !!i.fresh && !homeHandler(i); if (i.page) bump(`tab:${i.page}`, i.level, f); if (e) { bump(e, i.level, f); const by = per[e].by || (per[e].by = {}); by[i.sourceLabel] = (by[i.sourceLabel] || 0) + 1; } bump('home', i.level, f); });
   return per;
 }
 
@@ -591,7 +601,7 @@ function homeNavBadges(d) {
   // "Sự cố & thay đổi": incidents nobody has picked up yet, toned by their worst level
   const inc = d.incidents;
   // its own unit: incidents nobody picked up (a queue of its own), not the inbox items again
-  if (inc && inc.count) per.incidents = { n: inc.count, c: inc.crit || 0, b: inc.bad || 0, unit: 'sự cố', tip: 'sự cố chưa ai nhận (các việc Inbox gom theo đối tượng)' };
+  if (inc && inc.count) per.incidents = { n: inc.count, f: 0, c: inc.crit || 0, b: inc.bad || 0, unit: 'sự cố', tip: 'sự cố chưa ai nhận (các việc Inbox gom theo đối tượng)' };
   homeBadgePer = per;
   homeBadgeFailed = false;
   homeApplyBadges();
@@ -614,8 +624,8 @@ function homeApplyBadges() {
   }
   const sum = (entries) => entries.reduce((a, en) => {
     const p = per[en.key];
-    return p && !p.unit ? { n: a.n + p.n, c: a.c + p.c, b: a.b + p.b } : a;   // incidents are their own queue, not "việc"
-  }, { n: 0, c: 0, b: 0 });
+    return p && !p.unit ? { n: a.n + p.n, c: a.c + p.c, b: a.b + p.b, f: a.f + p.f } : a;   // incidents are their own queue, not "việc"
+  }, { n: 0, c: 0, b: 0, f: 0 });
   const phrase = (p) => `${fmtInt(p.n)} ${p.unit || 'việc'}`;
   const put = (el, cls, p, tip) => {
     let c = el.querySelector('.nav-count');
@@ -640,7 +650,7 @@ function homeApplyBadges() {
   });
   $$('#rail .rail-item[data-group]').forEach(b => {
     const p = sum(MENU[+b.dataset.group].entries);
-    put(b, 'nav-count rail-count', p, `${phrase(p)} đang mở trong Inbox${MENU[+b.dataset.group].entries.some(en => per[en.key] && per[en.key].unit) ? ' · sự cố đếm riêng ở Sự cố & thay đổi' : ''}`);
+    put(b, 'nav-count rail-count', p.f ? p : null, `${phrase(p)} đang mở trong Inbox, ${fmtInt(p.f)} mới trong 24 giờ chưa ai nhận${MENU[+b.dataset.group].entries.some(en => per[en.key] && per[en.key].unit) ? ' · sự cố đếm riêng ở Sự cố & thay đổi' : ''}`);
   });
 }
 
@@ -705,6 +715,7 @@ function homeBind() {
       homeRender();
       return $$('#homeMount [data-home-grp]').find(x => x.dataset.homeGrp === key)?.focus();
     }
+    if (t('[data-home-find]')) { openPalette(); const box = $('#palInput'); box.value = homeState.q; box.dispatchEvent(new Event('input')); return; }
     if (t('[data-home-picktotal]')) { homeState.picked = new Set(homeVisibleItems().filter(i => !i.ack).map(i => i.key)); return homeRender(); }
     if ((b = t('[data-home-more]'))) { homeState.more[b.dataset.homeMore] = true; return homeRender(); }
     if (t('[data-home-back]')) return homeOpenDetail(false);
@@ -782,12 +793,12 @@ async function renderAgendaView() {
     agState.bound = true;
     mount.addEventListener('click', (e) => {
       if (!e.target.closest('[data-ag-clear]')) return;
-      agState.kind = ''; uiSetHashParams({ kind: '' }); agRender(); $('[data-ag="kind"]')?.focus();
+      agState.kind = ''; uiSetHashParams({ kind: '' }); agRender(); $('#agKind')?.focus();
     });
     mount.addEventListener('change', (e) => {
-      const el = e.target.closest('[data-ag]');
+      const el = e.target.closest('#agKind, #agDays');
       if (!el) return;
-      if (el.dataset.ag === 'days') { agState.days = Number(el.value); api.home.putPrefs({ body: { agendaDays: agState.days } }).catch(() => { /* preference only */ }); renderAgendaView(); }
+      if (el.id === 'agDays') { agState.days = Number(el.value); api.home.putPrefs({ body: { agendaDays: agState.days } }).catch(() => { /* preference only */ }); renderAgendaView(); }
       else { agState.kind = el.value; uiSetHashParams({ kind: el.value }); agRender(); }
     });
   }
@@ -809,7 +820,7 @@ function agRender() {
     g.items.push(i);
   });
   // the verdict reads what is on screen and says which kind; other kinds that are late stay in the sentence, so a filter is never AN TOÀN (R4)
-  const name = agState.kind ? AG_KIND[agState.kind] : '', word = (i) => (i.daysLeft < 0 ? 'Quá hạn' : i.tone === 'crit' ? 'Cần làm ngay' : ['bad', 'warn'].includes(i.tone) ? 'Sắp đến hạn' : 'Còn xa'), late = items.filter(i => i.daysLeft < 0), soon = items.filter(i => i.daysLeft >= 0 && ['crit', 'bad'].includes(i.tone));
+  const name = agState.kind ? AG_KIND[agState.kind] : '', late = items.filter(i => i.daysLeft < 0), soon = items.filter(i => i.daysLeft >= 0 && ['crit', 'bad'].includes(i.tone));
   const other = d.items.filter(i => agState.kind && i.kind !== agState.kind && i.daysLeft < 0);
   const lead = late.length ? late : soon.length ? soon : items, first = [...lead].sort((a, b) => uiLevelCmp(a.tone, b.tone) || a.daysLeft - b.daysLeft)[0];
   const elsewhere = other.length ? ` Loại khác còn ${fmtInt(other.length)} mốc quá hạn.` : '';
@@ -817,18 +828,18 @@ function agRender() {
   // an empty filter is neutral: the late milestones of other types are a note, not this view's level
   const worst = first && uiWorst(...lead.map(i => i.tone), other.length ? 'warn' : 'ok');
   const verdict = !first ? uiVerdict(name ? 'info' : 'ok', meta, `Không có mốc ${name ? `“${name}”` : 'hạn'} nào trong khoảng này.`, elsewhere ? [elsewhere.trim()] : [], 'Kết luận lịch hạn', clear)
-    : uiVerdictBand(worst, `${uiPill(worst, late.length ? 'Quá hạn' : first.tone === 'crit' ? 'Cần làm ngay' : ['bad', 'warn'].includes(first.tone) ? 'Sắp đến hạn' : other.length ? 'Loại khác quá hạn' : 'Còn xa')}<span>${esc(meta)}</span>`,
+    : uiVerdictBand(worst, `${uiPill(worst, other.length && !late.length && !['crit', 'bad', 'warn'].includes(first.tone) ? 'Loại khác quá hạn' : agWord(first))}<span>${esc(meta)}</span>`,
       esc(`${late.length ? `${fmtInt(late.length)} mốc đã quá hạn, lâu nhất` : soon.length ? `${fmtInt(soon.length)} mốc sắp đến hạn, gần nhất` : 'Chưa mốc nào gấp, gần nhất'}: ${first.title} (${
         first.daysLeft < 0 ? `quá ${-first.daysLeft} ngày` : first.daysLeft ? `còn ${first.daysLeft} ngày` : 'hôm nay'}).${elsewhere}`), clear ? `<div class="verdict-decision">${clear}</div>` : '', 'Kết luận lịch hạn');
   const when = (i) => (i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : i.daysLeft ? `Còn ${i.daysLeft} ngày` : 'Hôm nay');
   // one line per milestone: level, date, title, kind and detail
-  const row = (i) => `<li class="ag-row">${uiPill(i.tone, word(i))}<span class="ag-when"><b>${esc(when(i))}</b> ${esc(uiDate(i.date))}</span>
+  const row = (i) => `<li class="ag-row">${uiPill(i.tone, agWord(i))}<span class="ag-when"><b>${esc(when(i))}</b> ${esc(uiDate(i.date))}</span>
     <a class="inline-link ag-title" href="${esc(homeLink(i.page, i.query))}">${esc(homePct(i.title))}</a><span class="muted-sub ag-detail">${esc([AG_KIND[i.kind] || i.kind, homePct(i.detail)].filter(Boolean).join(' · '))}</span></li>`;
   $('#agendaMount').innerHTML = `${verdict}<section class="panel">
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">Lịch hạn${uiInfo('Mọi mốc có ngày: Opex hết hạn, đợt thanh toán, license hết hạn, báo giá hết hiệu lực — kể cả mốc đã quá hạn trong 90 ngày.', 'Lịch hạn gồm gì')}</div></div>
       <div class="panel-toolbar">
-        <select data-ag="kind" aria-label="Loại mốc">${uiOption('', 'Tất cả loại', agState.kind)}${Object.entries(AG_KIND).map(([k, t]) => uiOption(k, t, agState.kind)).join('')}</select>
-        <select data-ag="days" aria-label="Khoảng thời gian">${[30, 60, 120, 180, 365].map(n => uiOption(n, `${n} ngày tới`, agState.days)).join('')}</select></div></div>
+        ${uiSelectField('agKind', 'Loại mốc', uiOption('', 'Tất cả loại', agState.kind) + Object.entries(AG_KIND).map(([k, t]) => uiOption(k, t, agState.kind)).join(''))}
+        ${uiSelectField('agDays', 'Khoảng thời gian', [30, 60, 120, 180, 365].map(n => uiOption(n, `${n} ngày tới`, agState.days)).join(''))}</div></div>
     ${groups.length ? groups.map(g => `<div class="sp-h">${esc(g.label)}</div><ul class="ag-list">${g.items.map(row).join('')}</ul>`).join('')
       : uiEmpty('Không có mốc nào trong khoảng này.')}
   </section>`;

@@ -382,11 +382,15 @@ async function renderKpiView() {
   const worseTag = (r) => `${r.miss ? ` ${uiTag('chưa đạt')}` : ''}${r.worse ? ` ${uiTag(`xấu đi, trước ${kpiFmt(r.prev, r.unit)}`)}` : ''}`;
   const now = (r) => `<b>${esc(kpiFmt(r.now, r.unit))}</b>${r.at && have > 1 ? `<span class="muted-sub">${esc(r.at)}</span>` : ''}`;
   const num = (v) => ` data-v="${v ?? ''}"`;
-  const body = have <= 1 ? `<table class="data-table kpi-now" data-ui-sort><thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th></tr></thead>
+  // one table per unit: percentages, counts, money and minutes do not share a column
+  const unitOf = (r) => (r.unit === '%' ? 'Tỷ lệ' : r.unit === 'đ' ? 'Tiền' : /\(phút\)/.test(r.label) ? 'Thời gian' : 'Số lượng');
+  const table = (rows) => have <= 1 ? `<table class="data-table kpi-now" data-ui-sort><thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th></tr></thead>
       <tbody>${rows.map(r => `<tr><td>${name(r)}${worseTag(r)}</td><td class="num"${num(r.now)}>${now(r)}</td></tr>`).join('')}</tbody></table>` : `<div class="table-scroll" role="region" tabindex="0" aria-label="KPI 12 tháng"><table class="data-table kpi-table kpi-now" data-ui-sort>
       <thead><tr><th>Chỉ số</th><th class="num">Hiện tại</th><th class="kpi-m" data-nosort>Xu hướng</th>${d.months.map(m => `<th class="num kpi-m">${esc(mlabel(m))}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(r => `<tr><td>${name(r)}${worseTag(r)}</td><td class="num"${num(r.now)}>${now(r)}</td><td class="kpi-m">${uiSpark(r.vals, { label: r.label, unit: r.unit })} ${trend(r.vals, r.better)}</td>
         ${r.vals.map(v => `<td class="num kpi-m"${num(v)}>${esc(kpiFmt(v, r.unit))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const body = ['Tỷ lệ', 'Số lượng', 'Tiền', 'Thời gian'].map(u => [u, rows.filter(r => unitOf(r) === u)]).filter(([, list]) => list.length)
+    .map(([u, list]) => `<h3 class="sp-h">${u}</h3>${table(list)}`).join('');
   mount.innerHTML = `${verdict}<section class="panel"><div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">KPI hạ tầng 12 tháng</div>
       ${have <= 1 ? `<p class="panel-sub">Xu hướng cần ít nhất 2 tháng số ghi mỗi ngày; hiện có ${have}.</p>` : ''}</div></div>
     ${body}
