@@ -939,7 +939,7 @@ function spOnce(selector, handler) {
   if (el) el.onclick = async (e) => {
     e.preventDefault();
     // a form button (data-validate) stops on a bad field / mistyped date before any request; a typed-wrong date reads as '' in the carrier
-    const scope = el.closest('dialog, form, section, .panel');
+    const scope = el.closest('dialog, form, section, .panel, [data-guard]');      // [data-guard]: one block of a page with several saves
     if (el.hasAttribute('data-validate') && !uiFormValid(scope)) return;
     el.disabled = true; try { await handler(e); } finally { el.disabled = false; }
   };

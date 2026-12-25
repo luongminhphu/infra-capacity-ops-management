@@ -60,7 +60,7 @@ async function renderPrechangeView() {
   const seq = ++pcState.seq;
   const p = pcParams();
   mount.innerHTML = uiLoading();
-  try { if (!pcState.options) pcState.options = (await api.outage.targets()).items.filter(o => ['host', 'cluster', 'datastore'].includes(o.type)); }
+  try { if (!pcState.options) pcState.options = (await api.outage.targets()).items.filter(o => ['host', 'cluster', 'datastore'].includes(o.type)).map(o => ({ ...o, group: o.group.replace(/ · (.+)$/, (_, vc) => ` · ${uiVcName(vc)}`) })); }
   catch (err) { mount.innerHTML = uiError(err.message); return; }
   if (seq !== pcState.seq) return;
   const picked = pcState.options.find(o => o.id === p.t);
@@ -74,15 +74,24 @@ async function renderPrechangeView() {
         <label class="field"><span>Từ</span><input id="pcFrom" data-datetime value="${esc(uiLocalInput(from))}"></label>
         <label class="field"><span>Đến</span><input id="pcTo" data-datetime value="${esc(uiLocalInput(to))}"></label>
         <button class="btn btn-primary" type="button" data-pc-run><i data-lucide="list-checks"></i>Kiểm tra</button></div>
-      <div class="pc-hits" id="pcHits" role="group" aria-label="Mục khớp"></div></section>
+      <div class="pc-hits" id="pcHits" role="group" aria-label="Mục khớp"></div>
+      <p class="bk-stale-note hidden" id="pcStale" role="status">${uiPill('warn', UI_LEVELS.warn[1])} Kết luận là của mục tiêu cũ, bấm Kiểm tra lại.</p></section>
     <div id="pcResult">${p.t ? uiLoading('Đang kiểm tra…') : ''}</div>`;
   ciPickWire($('#pcTarget'), pcState.options.map(o => ({ id: o.id, label: pcTargetLabel(o) })));
   $('#pcTarget').addEventListener('input', () => { $('#pcHits').innerHTML = ''; });
+  mount.querySelector('.pc-bar').addEventListener('input', () => pcStale(p.t && pcState.data));
   mount.querySelector('.pc-bar').onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); mount.querySelector('[data-pc-run]').click(); } };
   uiDateAfter($('#pcFrom'), $('#pcTo'));
   $('#pcTo').setAttribute('data-min-msg', 'Kết thúc phải sau giờ bắt đầu.');
   refreshIcons();
   if (p.t) pcRun(seq, p);
+}
+
+/* A box was changed after a check: the verdict on screen is about the old target / time until "Kiểm tra" is pressed again. */
+function pcStale(shown) {
+  const d = pcState.data, on = !!shown && ($('#pcTarget').dataset.id !== d.target.id || $('#pcFrom').value !== uiLocalInput(d.from) || $('#pcTo').value !== uiLocalInput(d.to));
+  $('#pcStale').classList.toggle('hidden', !on);
+  ['#pcVerdict', '#pcResult'].forEach(s => { const el = $(s); el.classList.toggle('is-stale', on); el.inert = on; });
 }
 
 async function pcRun(seq, p) {
@@ -96,6 +105,7 @@ async function pcRun(seq, p) {
   $('#pcFrom').value = uiLocalInput(d.from);
   $('#pcTo').value = uiLocalInput(d.to);
   $('#pcVerdict').innerHTML = pcVerdictHtml(d);
+  pcStale(d);
   box.innerHTML = pcResultHtml(d);
   bindSortableHeaders('pcVmTable', 'prechange', pcDrawVms);
   highlightSortHeaders('pcVmTable', 'prechange');

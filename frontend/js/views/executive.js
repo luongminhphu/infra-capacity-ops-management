@@ -48,7 +48,7 @@ function renderExecutiveKpis() {
     ...(overCount && !over.length ? [] : [{ label: 'Cluster cần đầu tư / mở rộng', value: String(overCount), unit: `/ ${clusters.length} cluster`,
       sub: overCount ? [`${fmtInt(over.length)} quá tải`, lost.length ? `${fmtInt(lost.length)} không chịu được mất 1 host` : ''].filter(Boolean).join(' · ') : 'Đủ tải và chịu được mất 1 host' }]),
     { label: 'Phát hiện vượt ngưỡng (tuân thủ)', value: String(critCount), unit: `/ ${findings.length} phát hiện`,
-      sub: critCount ? 'Xem trang Phát hiện' : 'Không có mục vượt ngưỡng' },
+      subHtml: critCount ? '<a class="inline-link" href="#/capacity/compliance">Xem trang Phát hiện</a>' : 'Không có mục vượt ngưỡng' },
   ]);
 }
 

@@ -178,12 +178,12 @@ function vaRender(mount) {
   refreshIcons();
 }
 
-async function vaConfirm() {
+async function vaConfirm(draft = '') {
   const rows = [...vaState.data.grants, ...vaState.data.builtin].filter(r => vaState.sel.has(r.id) && !vaStale(r));
   const ids = rows.map(r => r.id);
   if (!ids.length) return;
   const names = rows.slice(0, 5).map(r => `${r.principal} (${r.roleName}, ${r.vcenterName || r.vcenterKey})`).join('; ');
-  const note = await uiPrompt('Ghi chú (không bắt buộc)', '', { title: 'Xác nhận đã rà soát', maxLength: 500, okLabel: 'Xác nhận, không rút lại được',
+  const note = await uiPrompt('Ghi chú (không bắt buộc)', draft, { title: 'Xác nhận đã rà soát', maxLength: 500, okLabel: 'Xác nhận, không rút lại được',
     note: `Xác nhận đã rà soát ${uiNumber(ids.length)} quyền: ${names}${rows.length > 5 ? ` và ${uiNumber(rows.length - 5)} quyền khác` : ''}. Xác nhận được lưu làm bằng chứng kiểm toán, không rút lại được và hết hạn sau 183 ngày.` });
   if (note === null) return;
   try {
@@ -192,7 +192,7 @@ async function vaConfirm() {
     uiReturnFocus('#vaTable input[data-va-sel]');
     uiToast(`Đã xác nhận rà soát ${rows.length === 1 ? `quyền ${rows[0].roleName} của ${rows[0].principal}` : `${uiNumber(res.skipped > 0 ? rows.length - res.skipped : rows.length)} quyền`}.`);
     if (res.skipped > 0) uiAlert('Một số quyền đã đổi hoặc dữ liệu vCenter đã cũ — tải lại rồi xác nhận lại.');
-  } catch (err) { uiFail('Chưa xác nhận được quyền', err); }
+  } catch (err) { uiFail('Chưa xác nhận được quyền', err, () => vaConfirm(note)); }
 }
 
 function vaBind(mount) {

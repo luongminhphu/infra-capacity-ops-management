@@ -25,3 +25,10 @@
 - C-20 [Minor] Hoàn tác diễn tập cũ, NCC gõ gần đúng, trạng thái gia hạn mặc định (giữ như cũ), 404 khi mở lại đề xuất: Accepted.
 - C-21 [Minor] Hợp đồng đã ký còn bước kế hiện "theo dõi" ở dòng danh sách: giữ, khớp câu kết luận (không đổi ngưỡng).
 - /simplify chưa làm: gom liên kết bỏ qua `[data-sp-skip]`, `asDeclare` thăm dò DOM, helper chạy node trong test, `_maintenance` của Trợ lý sự cố.
+## Gate 2 của UI11-b (PASS WITH CONCERNS, 0 Blocker / 2 Major / 5 Minor)
+- C-22 [Major] Gắn file vào báo giá trống không tăng row_version: Accepted → `bump_version`, ô tổng đã gõ thì 409 + test.
+- C-23 [Major] Mức what-if xấu hơn câu chữ: Accepted → câu nêu thêm mức khi mất 1 host.
+- C-24 [Minor] "Tải file" đi vòng qua tên NCC: Accepted → gửi `vendorId` bằng ô file riêng.
+- C-25 [Minor] Nút "Vẫn lưu" không khoá khi bấm đúp, chỗ giữ hết hạn, tủ chưa khai điện: Accepted. Sai số nhánh A / B khi sửa thiết bị một nhánh: chấp nhận, chỉ là cảnh báo.
+- C-26 [Minor] "Chưa có đơn giá" xét theo đơn giá, Excel để trống ô chi phí: Accepted.
+- C-27 [Minor] "Bỏ lọc" ở job chỉ bỏ đúng các chip: Accepted.

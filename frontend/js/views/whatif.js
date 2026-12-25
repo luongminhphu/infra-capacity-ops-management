@@ -98,12 +98,13 @@ function buildInsight(clusterName, before, after, n1) {
   let msg = `Cluster ${clusterName}: `;
   if (n1 && !n1.ok) return msg + (n1.host ? `không chịu được mất 1 host (mất ${n1.host}: RAM ${fmtPct(n1.ramPct)}, CPU ${fmtPct(n1.cpuPct)} ngưỡng). Cần thêm host trước khi triển khai.` : 'chỉ có 1 host, mất host này là mất toàn bộ. Cần thêm host trước khi triển khai.');
   const n1Soft = n1 && uiN1Status(n1).cls !== 'ok';
-  if (worstAfter.cls === 'ok' && n1Soft) msg += `sau thay đổi AN TOÀN, nhưng mất 1 host thì RAM ${fmtPct(n1.ramPct)}, CPU ${fmtPct(n1.cpuPct)} ngưỡng.`;
+  if (worstAfter.cls === 'ok' && n1Soft) msg += `đủ sức chứa khi chạy bình thường, nhưng mất 1 host thì RAM ${fmtPct(n1.ramPct)}, CPU ${fmtPct(n1.cpuPct)} ngưỡng.`;
   else if (better) msg += `sau thay đổi từ ${uiLevelWord(was.cls)} về ${uiLevelWord(worstAfter.cls)}${worstAfter.cls === 'ok' ? ', còn dư năng lực.' : '; vẫn cần theo dõi tiếp.'}`;
   else if (worstAfter.cls === 'crit') msg += 'sau thay đổi sẽ VƯỢT NGƯỠNG năng lực — cần bổ sung tài nguyên trước khi triển khai.';
   else if (worstAfter.cls === 'bad') msg += 'sau thay đổi bước vào vùng CẢNH BÁO — nên có kế hoạch mở rộng trong ngắn hạn.';
   else if (worstAfter.cls === 'warn') msg += 'sau thay đổi ở mức THEO DÕI (từ 80 % ngưỡng), cần giám sát sát.';
   else msg += n1 ? 'sau thay đổi vẫn AN TOÀN, kể cả khi mất 1 host.' : 'sau thay đổi vẫn AN TOÀN với số host đang tính.';
+  if (n1Soft && worstAfter.cls !== 'ok' && uiWorst(uiN1Status(n1).cls, worstAfter.cls) !== worstAfter.cls) msg += ` Mất 1 host thì lên ${uiLevelWord(uiN1Status(n1).cls)}: RAM ${fmtPct(n1.ramPct)}, CPU ${fmtPct(n1.cpuPct)} ngưỡng.`;
   if (after.cpuPct - before.cpuPct > 15) msg += ' CPU tăng đáng kể, là yếu tố cần ưu tiên theo dõi.';
   if (after.ramPct - before.ramPct > 15) msg += ' RAM tăng đáng kể, là yếu tố cần ưu tiên theo dõi.';
   return msg;
@@ -163,7 +164,7 @@ function renderSimResult(clusterName, before, after, extraRows, title, template,
   const html = `
     <div class="panel-head"><div><div class="panel-title" role="heading" aria-level="2">${esc(title)}</div><p class="panel-sub">So sánh trước và sau thay đổi của cluster ${esc(clusterName)}.${template ? ' Kịch bản mẫu, không dùng ô nhập phía trên.' : ''}</p></div>
       ${template ? '<div class="panel-toolbar"><button class="btn btn-secondary btn-sm" type="button" data-wi-close>Bỏ kịch bản</button></div>' : ''}</div>
-    ${uiVerdict(n1a && !n1a.ok ? uiWorst(now, uiN1Status(n1a).cls) : now, 'Sau thay đổi', lossScenario ? lossInsight(clusterName, after) : buildInsight(clusterName, before, after, n1a), [], 'Kết luận mô phỏng')}
+    ${uiVerdict(n1a ? uiWorst(now, uiN1Status(n1a).cls) : now, 'Sau thay đổi', lossScenario ? lossInsight(clusterName, after) : buildInsight(clusterName, before, after, n1a), [], 'Kết luận mô phỏng')}
     <div class="compare-grid">
       <div class="compare-col">
         <h5>Trước</h5>

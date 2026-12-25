@@ -971,7 +971,7 @@ function palPages(q) {
 const PAL_PAGE_WORDS = {
   settings: 'ngưỡng overcommit hyperthreading vm idle tiêu chí storage',
   planning: 'mua máy chủ thêm host đầu tư mở rộng', sizing: 'mua máy chủ cấu hình host', 'spend-capex': 'mua sắm máy chủ thiết bị đầu tư', 'dc-assets': 'máy chủ serial bảo hành',
-  'bk-diagnose': 'backup lỗi hỏng job', 'bk-dr': 'khôi phục diễn tập', maintenance: 'bảo trì', incidents: 'sự cố lỗi cảnh báo',
+  'cap-contention': 'nghẽn tài nguyên chờ cpu', 'bk-diagnose': 'backup lỗi hỏng job', 'bk-dr': 'khôi phục diễn tập', maintenance: 'bảo trì', incidents: 'sự cố lỗi cảnh báo',
   'set-alerts': 'kênh cảnh báo giờ im lặng bất thường báo cáo tháng người nhận',
   'set-spend': 'smtp email discord teams slack telegram webhook kênh nhận kênh gửi nhắc hạn năm tài chính',
   'set-features': 'bật tắt ẩn module', 'set-retention': 'xoá dữ liệu cũ dung lượng csdl', 'set-users': 'passkey tài khoản quyền vai trò',
@@ -1020,7 +1020,7 @@ function openPalette() {
     dlg.id = 'palDialog';
     dlg.className = 'src-dialog pal-dialog';
     dlg.setAttribute('aria-label', 'Tìm kiếm');
-    dlg.innerHTML = `<input type="text" id="palInput" autocomplete="off" aria-controls="palList">
+    dlg.innerHTML = `<div class="pal-top"><input type="text" id="palInput" autocomplete="off" aria-controls="palList"><button class="btn btn-ghost btn-sm" type="button" data-pal-close>Đóng</button></div>
       <div class="pal-body"><ul class="pal-list" id="palList" role="listbox"></ul><aside class="pal-preview" id="palPreview"></aside></div>
       <p class="pal-hint">↑ ↓ chọn · Enter mở · Esc đóng · bấm ? ngoài hộp này để xem mọi phím tắt</p>`;
     document.body.appendChild(dlg);
@@ -1028,7 +1028,7 @@ function openPalette() {
     $('#palInput').addEventListener('input', () => { palState.typed = true; palQuery(); });
     $('#palInput').addEventListener('keydown', palKeys);
     $('#palList').addEventListener('click', (e) => { if (e.target.closest('[data-pal-retry]')) { $('#palInput').focus(); return palQuery(); } const li = e.target.closest('[data-pal]'); if (li) palGo(Number(li.dataset.pal)); });
-    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-pal-close]')) dlg.close(); });
     // closed after typing without picking anything: one "search_none" row on the current page (the typed text is never sent)
     dlg.addEventListener('close', () => { clearTimeout(palPrev.timer); palPrev.seq++; if (palState.typed && !palState.picked && activeNavId) countNav(activeNavId, 'search_none'); });
   }
@@ -1132,6 +1132,9 @@ function palQuery(full = '') {
       // nothing matched: say so, and offer the actions of the empty box instead of a blank pane
       palShow(palHereFirst(palActions('')).slice(0, 8));
       $('#palList').insertAdjacentHTML('afterbegin', `<li class="pal-empty" role="presentation">${esc(PAL_NONE)} Có thể bạn cần một trong các thao tác dưới.</li>`);
+      palState.active = -1;      // Enter on a miss must not open something nobody asked for
+      const li = $('#palList .pal-item.active'); if (li) { li.classList.remove('active'); li.setAttribute('aria-selected', 'false'); }
+      palPreview();
     } catch (err) { if (seq === palState.seq) palShow(local, 'Không tải được kết quả.', true); }
   }, 250);
 }
@@ -1141,7 +1144,7 @@ function palKeys(e) {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
     if (!n) return;
-    palState.active = (palState.active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+    palState.active = palState.active < 0 ? (e.key === 'ArrowDown' ? 0 : n - 1) : (palState.active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
     $$('#palList .pal-item').forEach((li, i) => { li.classList.toggle('active', i === palState.active); li.setAttribute('aria-selected', i === palState.active); });
     const cur = $$('#palList .pal-item')[palState.active]; if (cur) cur.scrollIntoView({ block: 'nearest' });
     palPreview();

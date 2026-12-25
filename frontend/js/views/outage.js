@@ -276,24 +276,24 @@ async function renderOutageSettings() {
   let cfg;
   try { cfg = await api.outage.getConfig(); } catch (err) { mount.innerHTML = uiError(err.message); return; }
   const vcOpts = cfg.vcenters.map(v => ({ value: v.key, label: v.name || v.key }));
-  const siteRow = (s, i) => `<tr data-oc-site><td><input data-oc-name maxlength="64" value="${esc(s.name)}" aria-label="Tên site"></td>
-      <td>${uiMultiSelect(`ocVc${i}`, 'vCenter', vcOpts, s.vcenters)}</td>
-      <td><select data-oc-dr data-val="${esc(s.drSite || '')}" aria-label="Site dự phòng"></select></td>
+  const siteRow = (s, i) => `<tr data-oc-site><td data-label="Tên site"><input data-oc-name maxlength="64" value="${esc(s.name)}" aria-label="Tên site"></td>
+      <td data-label="vCenter">${uiMultiSelect(`ocVc${i}`, 'vCenter', vcOpts, s.vcenters)}</td>
+      <td data-label="Site dự phòng"><select data-oc-dr data-val="${esc(s.drSite || '')}" aria-label="Site dự phòng"></select></td>
       <td><button class="btn btn-ghost btn-sm" type="button" data-oc-del>Xoá</button></td></tr>`;
   const sites = [...new Set([...cfg.sites.map(s => s.name), ...cfg.vcenters.map(v => v.site)])];
   const unitRow = (u) => `<tr data-oc-unit="${esc(u.id)}"><td>${esc((cfg.netbackups.find(n => n.key === u.nbuKey) || {}).name || u.nbuKey)}</td><td>${esc(u.name)}</td>
-      <td><select data-oc-loc aria-label="Vị trí ${esc(u.name)}">${OUT_LOC.map(([v, t]) => `<option value="${v}"${(u.location || '') === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
-      <td><select data-oc-where aria-label="Site hoặc mảng ${esc(u.name)}"></select></td>
+      <td data-label="Vị trí"><select data-oc-loc aria-label="Vị trí ${esc(u.name)}">${OUT_LOC.map(([v, t]) => `<option value="${v}"${(u.location || '') === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></td>
+      <td data-label="Site / mảng"><select data-oc-where aria-label="Site hoặc mảng ${esc(u.name)}"></select></td>
       <td><button class="btn btn-secondary btn-sm" type="button" data-oc-unit-save>Lưu</button></td></tr>`;
   mount.innerHTML = `<div data-guard><h3 class="out-h">Site</h3>
     <p class="panel-sub">Gom vCenter thành site (một vCenter không khai là một site riêng) và chọn site dự phòng để mô phỏng khôi phục sang site khác.</p>
-    <div class="table-scroll"><table class="data-table"><thead><tr><th>Tên site</th><th>vCenter thành viên</th><th>Site dự phòng</th><th></th></tr></thead>
+    <div class="table-scroll"><table class="data-table table-stack oc-table"><thead><tr><th>Tên site</th><th>vCenter thành viên</th><th>Site dự phòng</th><th></th></tr></thead>
       <tbody id="ocSites">${cfg.sites.map(siteRow).join('')}</tbody></table></div>
     <div class="sp-inline"><button class="btn btn-ghost btn-sm" type="button" id="ocAddSite">Thêm site</button><span class="src-spacer"></span>
       <button class="btn btn-primary btn-sm" type="button" id="ocSaveSites">Lưu site</button></div><p class="src-result" id="ocSiteMsg" role="status"></p></div>
     <h3 class="out-h">Vị trí storage unit NetBackup</h3>
     <p class="panel-sub">Cho biết bản sao lưu nằm ở đâu để biết khôi phục tại site, sang site dự phòng hay mất cùng mảng.</p>
-    <div class="table-scroll"><table class="data-table"><thead><tr><th>NetBackup</th><th>Storage unit</th><th>Vị trí</th><th>Site / mảng</th><th></th></tr></thead>
+    <div class="table-scroll"><table class="data-table table-stack oc-table"><thead><tr><th>NetBackup</th><th>Storage unit</th><th>Vị trí</th><th>Site / mảng</th><th></th></tr></thead>
       <tbody>${cfg.units.map(unitRow).join('') || uiEmptyRow(5, 'Chưa đồng bộ storage unit nào từ NetBackup.')}</tbody></table></div><p class="src-result" id="ocUnitMsg" role="status"></p>`;
   const fillDr = () => {                                    // site names in the table now = the DR choices
     const names = $$('#ocSites [data-oc-name]').map(i => i.value.trim()).filter(Boolean);

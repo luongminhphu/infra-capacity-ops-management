@@ -504,6 +504,8 @@ def save_reservation(db: Session, res: Optional[DcReservation], rack: Optional[D
     if not project:
         raise RackError("Thiếu tên dự án.")
     until = _date(d.get("until"), "Hạn giữ chỗ")
+    if res is None and until < to_vn_date(utcnow()):
+        raise RackError("Hạn giữ chỗ phải từ hôm nay.")
     face = _face(d.get("face"))
     h = parse_int(d.get("uHeight", 1), "Chiều cao (U)", 0, 20)
     s = parse_int(d.get("uStart"), "U bắt đầu", 1, rack.u_count) if h else None

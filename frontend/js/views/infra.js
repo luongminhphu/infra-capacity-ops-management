@@ -76,7 +76,7 @@ function infraTakeQuery() {
   if (q.get('q')) infraState.q = q.get('q');
   if (t.vm) infraState.q = t.vm;
   if (t.host) infraState.q = t.host;
-  if (t.alarm || t.ds || t.array) infraState.q = '';
+  if ((t.alarm || t.ds || t.array) && !q.get('q')) infraState.q = '';      // a reload keeps its own search
   infraState.onlyIssues = q.get('issues') === '1';
   return t;
 }
@@ -451,7 +451,7 @@ function infraRender(deep) {
       ${phone ? '' : reload}`,
     bar: uiListBar({ qAttr: 'data-infra-q', q: infraState.q, placeholder: { snapshots: 'VM, IP, cluster, host', alarms: 'Alarm, đối tượng, cluster', hosts: 'Host, cluster, lý do', storage: 'Volume, mảng, datastore' }[sub] || 'Tên, cluster, vCenter', issuesAttr: phone ? '' : 'data-infra-issues', issues: infraState.onlyIssues,
       extra: uiPhoneFold((phone ? issuesTick : '') + vmwareTick + uiXlsxButton('data-infra-xlsx')
-        + (sub === 'storage' ? '' : '<button class="btn btn-ghost btn-sm" type="button" data-infra-copy title="Chép tên và IP các dòng đang lọc"><i data-lucide="copy"></i>Chép danh sách</button>') + (phone ? reload : ''),
+        + (sub === 'storage' ? '' : '<button class="btn btn-ghost btn-sm" type="button" data-infra-copy title="Chép tên, IP và vCenter các dòng đang lọc"><i data-lucide="copy"></i>Chép danh sách</button>') + (phone ? reload : ''),
         { label: 'Lọc và xuất', active: (infraState.onlyIssues ? 1 : 0) + (sub === 'storage' && infraState.vmwareOnly ? 1 : 0) }) })
       + (infraState.q.trim() || infraState.onlyIssues ? `<p class="cap-scope-note">Đang lọc: ${esc([infraState.q.trim() && `“${infraState.q.trim()}”`, infraState.onlyIssues && 'chỉ mục cần xử lý'].filter(Boolean).join(', '))} <button class="btn btn-ghost btn-sm" type="button" data-infra-clear>Bỏ lọc</button></p>` : ''),
     split: `<div id="infraBody">${sub === 'storage' ? '' : scopeImportNote()}${body}</div>` });
@@ -510,7 +510,7 @@ function infraBind() {
     const xl = e.target.closest('[data-infra-xlsx]');
     if (xl) { await infraExport(xl); return; }
     if (e.target.closest('[data-infra-copy]')) {
-      await capCopyList(INFRA_LISTS[infraState.sub](infraState.data[infraState.sub]).map(r => [r.name || r.vm || r.entity || r.host, r.entityType && r.entityType !== 'vm' ? '' : r.ip]));
+      await capCopyList(INFRA_LISTS[infraState.sub](infraState.data[infraState.sub]).map(r => [r.name || r.vm || r.entity || r.host, r.entityType && r.entityType !== 'vm' ? '' : r.ip, r.vcenterKey && uiVcName(r.vcenterKey)]), infraState.sub === 'snapshots' ? 'tên, IP, vCenter' : 'tên, vCenter');
       return;
     }
     if (e.target.closest('[data-infra-clear]')) { infraState.q = ''; infraState.onlyIssues = infraState.vmwareOnly = false; infraSyncUrl(); infraRender(); return; }
@@ -643,8 +643,14 @@ function setListWire(mount) {
       c.checked = on;
       uiPanelEdits[uiBoxChanged(c) ? 'add' : 'delete'](c);
     });
+    setGroupCount(b);
     uiPanelMark(mount.closest('[data-guard]'));
   };
+}
+/* "3 / 5 đang bật" of the group follows its switches before the save. */
+function setGroupCount(el) {
+  const g = el.closest('[data-set-group]'), n = g && g.querySelector('[data-set-count]'), on = g ? [...g.querySelectorAll('[data-set-on]')] : [];
+  if (n) n.textContent = `${on.filter(c => c.checked).length} / ${on.length} đang bật`;
 }
 /* A refused box may sit in a row the search hides: drop the search first. */
 function setListValid(mount) {
@@ -813,7 +819,7 @@ async function renderAlertSettings() {
     <div class="table-scroll table-full"><table class="data-table alert-rules">
       <caption class="sr-only">Quy tắc gửi cảnh báo vận hành theo nguồn</caption>
       <thead><tr><th>Nguồn</th><th>Gửi cảnh báo</th><th>Gửi từ mức</th>${chans.length ? '<th>Kênh</th>' : ''}</tr></thead>
-      ${groups.map(([name, list]) => `<tbody data-set-group${phone ? ' class="al-closed"' : ''}><tr class="set-group-row"><th colspan="4" scope="rowgroup"><button class="al-fold" type="button" data-al-fold aria-expanded="${!phone}">${esc(name)} <span class="muted-sub">${list.filter(r => r.enabled).length} / ${list.length} đang gửi</span></button> ${setGroupButtons(name)} ${groupLevel(name)}</th></tr>
+      ${groups.map(([name, list]) => `<tbody data-set-group${phone ? ' class="al-closed"' : ''}><tr class="set-group-row"><th colspan="4" scope="rowgroup"><button class="al-fold" type="button" data-al-fold aria-expanded="${!phone}">${esc(name)} <span class="muted-sub" data-set-count>${list.filter(r => r.enabled).length} / ${list.length} đang bật</span></button> ${setGroupButtons(name)} ${groupLevel(name)}</th></tr>
         ${list.map(row).join('')}</tbody>`).join('')}</table></div>
     ${chans.length ? `<p class="muted-sub">Kênh nhận: ${esc(chans.map(c => c.name).join(', '))}. Không chọn kênh nào ở một nguồn = gửi tới mọi kênh. <a href="#/settings/spend" data-nav-link="set-spend">Sửa kênh ở Chi phí &amp; nhắc hạn</a>.</p>` : ''}
     <p class="muted-sub">Capacity / Backup luôn gửi khi chạm mốc 90\u00a0% (quyết định chung), cộng thêm theo mức chọn ở đây. Mỗi cảnh báo gửi một lần cho đến khi hết, kèm tin “Đã hết”.</p>
@@ -828,6 +834,7 @@ async function renderAlertSettings() {
     ${setSaveBar('btnAlertSave', 'Lưu quy tắc', 'alertMsg', '', `<span class="muted-sub">${cfg.quiet.activeNow ? 'Đang trong giờ im lặng.' : ''}</span>`)}`;
   setListWire(mount);
   mount.onchange = (e) => {
+    setGroupCount(e.target);
     const g = e.target.closest('[data-al-group-level]');
     if (!g || !g.value) return;
     g.closest('tbody').querySelectorAll('[data-al-level]').forEach(s => { s.value = g.value; uiPanelEdits[uiBoxChanged(s) ? 'add' : 'delete'](s); });

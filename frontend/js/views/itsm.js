@@ -804,7 +804,7 @@ function itsmPlanHtml(d) {
         <tbody>${recl || uiEmptyRow(6, 'Không có.')}</tbody></table></div>`)}`;
 }
 
-/* Same ranges as the server (itsm/annual.clean_inputs), so every wrong box is marked at once. Empty = keep the default. */
+/* Same ranges as the server (itsm/annual.clean_inputs), so every wrong box is marked at once. Only a price may stay empty: the server would put the default back without a word. */
 const ITSM_RANGE = { sockets: [1, 8], coresPerSocket: [1, 256], ramGB: [16, 65536], targetPct: [50, 100],
   unitPrice: [0, 1e13], vmwarePricePerCore: [0, 1e13], windowsPricePerCore: [0, 1e13] };
 
@@ -812,13 +812,14 @@ function itsmPlanCheck(sec) {
   sec.querySelectorAll('input[data-itsm-param]:not([type="checkbox"])').forEach(el => {
     const [lo, hi] = ITSM_RANGE[el.dataset.itsmParam], v = el.value.replace(/\s/g, '');
     const n = /^\d[\d.,]*$/.test(v) ? Number(v.replace(/[.,](?=\d{3}(\D|$))/g, '').replace(',', '.')) : NaN;      // 1.500.000 and 1,5
-    el.setCustomValidity(!v || (n >= lo && n <= hi) ? '' : `Nhập số từ ${uiNumber(lo)} đến ${uiNumber(hi)}.`);
+    el.setCustomValidity((!v && lo === 0) || (n >= lo && n <= hi) ? '' : `Nhập số từ ${uiNumber(lo)} đến ${uiNumber(hi)}.`);
     el.oninput = () => el.setCustomValidity('');
   });
   // a row with anything in it needs a name (the server drops it otherwise, or names it only in a message)
   sec.querySelectorAll('[data-itsm-proj$="|name"]').forEach(name => {
     const row = name.closest('tr'), used = [...row.querySelectorAll('input, select')].some(el => el !== name && el.value.trim());
-    name.setCustomValidity(used && !name.value.trim() ? 'Nhập tên dự án, hoặc xoá hết các ô của dòng này.' : '');
+    const sized = ['vms', 'vcpu', 'ramGB', 'diskGB'].some(k => /[1-9]/.test(row.querySelector(`[data-itsm-proj$="|${k}"]`)?.value || ''));
+    name.setCustomValidity(used && !name.value.trim() ? 'Nhập tên dự án, hoặc xoá hết các ô của dòng này.' : name.value.trim() && !sized ? 'Dự án chưa có số VM, vCPU, RAM hay Disk nên không đổi kết quả. Nhập số, hoặc xoá tên.' : '');
     name.oninput = () => name.setCustomValidity('');
   });
   return uiFormValid(sec);

@@ -291,3 +291,10 @@ def test_msdp_upper_bound_follows_the_nas_ratio():
     assert (r["total"]["usedReductionPctLow"], r["total"]["usedReductionPctHigh"]) == (13.9, 38.6)
     one = off.simulate(rows, UNITS, images, {("nbu", "P")}, TH, NOW, nas_ratio=1.0)
     assert by(one["policies"], "P")["afterHighTB"] == 60.4                  # 1:1 = no dedup assumed: upper bound is the whole use
+
+
+def test_totals_name_the_policy_without_catalog_data():
+    from app.report_backup import _nas_card, _no_catalog
+    r = off.simulate([pool("poolA", "PureDisk", 100, 80, growth=1.0)], UNITS, [img("A", 50, [("stu-a1", 40)])],
+                     {("nbu", "A"), ("nbu", "Z")}, TH, NOW, known_policies=[("nbu", "Z"), ("nbu", "A")])
+    assert _no_catalog(r) == "Z" and "chưa gồm Z" in _nas_card(r)["action"]

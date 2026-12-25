@@ -28,6 +28,6 @@ Nguồn: `/mnt/project-files/critique/2026-12-25/P1a…P9b.md` (cột "One point
 | T-00 | Nền chung D1–D8 (ui.js, app.js, home.js badge, scope, css) — Opus | — | TB | done |
 | T-01…T-09 | Phần P1…P9 theo hai báo cáo của phần, `sonnet-coder`, file tách nhau | T-00 | TB (P2, P5: số liệu; P7: quyền; P8: tiền) | done |
 | T-10 | Verify, Gate 2, /simplify, /security-review, PR, merge | T-01…T-09 | TB | done |
-| T-11 | Chấm lại 18 lượt mù, tổng kết | T-10 | — | doing |
+| T-11 | Chấm lại 18 lượt mù (30,6/40), sửa lỗi thật (UI11-b), tổng kết | T-10 | — | done |
 # Hoãn
 Xem mục *Mở* của từng tính năng trong `HISTORY.md`.

@@ -279,7 +279,7 @@ function homeRender() {
   homeState.picked = new Set([...homeState.picked].filter(k => bulk.some(i => i.key === k)));
   const picked = [...homeState.picked];
   const sizes = new Map();
-  const lead = homeState.view === 'done' ? [] : v.first.map(i => i.key);      // "Làm trước" rows are never folded into a group
+  const lead = homeState.view === 'done' ? [] : items.filter(i => v.first.some(f => f.key === i.key)).map(i => i.key);      // "Làm trước" rows are never folded into a group; numbered as they stand on screen
   items.forEach(i => { const k = homeGroupKey(i); if (k && !lead.includes(i.key)) sizes.set(k, (sizes.get(k) || 0) + 1); });
   const folded = (i) => !lead.includes(i.key) && sizes.get(homeGroupKey(i)) >= HOME_GROUP_MIN;
   const want = new URLSearchParams(location.hash.split('?')[1] || '').get('item');   // a shared link opens that item
@@ -454,10 +454,11 @@ async function homeAck(key, action, days = 7) {
     // primary (and Enter) = only mark done; uiPrompt returns false for the other button, so read the note from its input
     const r = await uiPrompt('Nguyên nhân / cách xử lý', '',
       { title: many ? `Việc này gộp ${incs} còn mở` : `Sự cố #${inc.id} của việc này còn mở`,
-        note: `${many ? `${ids.slice(0, 5).map(x => `#${x}`).join(', ')}${ids.length > 5 ? ` và ${fmtInt(ids.length - 5)} sự cố khác` : ''}. ` : ''}${many ? 'Các sự cố này' : 'Sự cố này'} gồm ${fmtInt(homeState.data.items.filter(x => x.incident && x.incident.openIds.some(id => ids.includes(id))).length)} việc trong Inbox. Chỉ đánh dấu xong,hay đóng cả ${incs} cho mọi người? Ghi chú có thể để trống và chỉ lưu khi đóng sự cố.`,
+        note: `${many ? `${ids.slice(0, 5).map(x => `#${x}`).join(', ')}${ids.length > 5 ? ` và ${fmtInt(ids.length - 5)} sự cố khác` : ''}. ` : ''}${many ? 'Các sự cố này' : 'Sự cố này'} gồm ${fmtInt(homeState.data.items.filter(x => x.incident && x.incident.openIds.some(id => ids.includes(id))).length)} việc trong Inbox. Chỉ đánh dấu xong, hay đóng cả ${incs} cho mọi người? Ghi chú có thể để trống; có ghi thì được lưu vào sự cố.`,
         okLabel: 'Chỉ đánh dấu xong', altLabel: many ? `Đóng cả ${incs}` : 'Đóng cả sự cố', maxLength: 2000, multiline: true });
     if (r === null) return;                         // Huỷ: nothing changes
     if (r === false) note = $('#uiPromptInput').value;
+    else if (r.trim()) for (const id of ids) await api.incidents.incidentAction(id, 'note', { body: { note: r } });
   }
   await api.home.ackItem({ body: { key, action, days } });
   if (note !== null) {
@@ -808,15 +809,15 @@ function agRender() {
     g.items.push(i);
   });
   // the verdict reads what is on screen and says which kind; other kinds that are late stay in the sentence, so a filter is never AN TOÀN (R4)
-  const name = agState.kind ? AG_KIND[agState.kind] : '', word = (i) => (i.daysLeft < 0 || i.tone === 'crit' ? 'Quá hạn' : ['bad', 'warn'].includes(i.tone) ? 'Sắp đến hạn' : 'Còn xa'), late = items.filter(i => i.daysLeft < 0), soon = items.filter(i => i.daysLeft >= 0 && ['crit', 'bad'].includes(i.tone));
+  const name = agState.kind ? AG_KIND[agState.kind] : '', word = (i) => (i.daysLeft < 0 ? 'Quá hạn' : i.tone === 'crit' ? 'Cần làm ngay' : ['bad', 'warn'].includes(i.tone) ? 'Sắp đến hạn' : 'Còn xa'), late = items.filter(i => i.daysLeft < 0), soon = items.filter(i => i.daysLeft >= 0 && ['crit', 'bad'].includes(i.tone));
   const other = d.items.filter(i => agState.kind && i.kind !== agState.kind && i.daysLeft < 0);
   const lead = late.length ? late : soon.length ? soon : items, first = [...lead].sort((a, b) => uiLevelCmp(a.tone, b.tone) || a.daysLeft - b.daysLeft)[0];
   const elsewhere = other.length ? ` Loại khác còn ${fmtInt(other.length)} mốc quá hạn.` : '';
   const meta = `${d.days} ngày tới${name ? ` · ${name}` : ''}`, clear = name ? '<button class="btn btn-secondary btn-sm" type="button" data-ag-clear>Bỏ lọc loại mốc</button>' : '';
   // an empty filter is neutral: the late milestones of other types are a note, not this view's level
-  const worst = first && uiWorst(...lead.map(i => i.tone), ...other.map(i => i.tone));
+  const worst = first && uiWorst(...lead.map(i => i.tone), other.length ? 'warn' : 'ok');
   const verdict = !first ? uiVerdict(name ? 'info' : 'ok', meta, `Không có mốc ${name ? `“${name}”` : 'hạn'} nào trong khoảng này.`, elsewhere ? [elsewhere.trim()] : [], 'Kết luận lịch hạn', clear)
-    : uiVerdictBand(worst, `${uiPill(worst, late.length || first.tone === 'crit' ? 'Quá hạn' : ['bad', 'warn'].includes(worst) ? 'Sắp đến hạn' : 'Còn xa')}<span>${esc(meta)}</span>`,
+    : uiVerdictBand(worst, `${uiPill(worst, late.length ? 'Quá hạn' : first.tone === 'crit' ? 'Cần làm ngay' : ['bad', 'warn'].includes(first.tone) ? 'Sắp đến hạn' : other.length ? 'Loại khác quá hạn' : 'Còn xa')}<span>${esc(meta)}</span>`,
       esc(`${late.length ? `${fmtInt(late.length)} mốc đã quá hạn, lâu nhất` : soon.length ? `${fmtInt(soon.length)} mốc sắp đến hạn, gần nhất` : 'Chưa mốc nào gấp, gần nhất'}: ${first.title} (${
         first.daysLeft < 0 ? `quá ${-first.daysLeft} ngày` : first.daysLeft ? `còn ${first.daysLeft} ngày` : 'hôm nay'}).${elsewhere}`), clear ? `<div class="verdict-decision">${clear}</div>` : '', 'Kết luận lịch hạn');
   const when = (i) => (i.daysLeft < 0 ? `Quá ${-i.daysLeft} ngày` : i.daysLeft ? `Còn ${i.daysLeft} ngày` : 'Hôm nay');

@@ -472,10 +472,10 @@ function rkOpenFold(key) {
 
 /* ---------- dialogs (short forms only) ---------- */
 function rkField(id, label, val, extra = '', hint = '') {
-  return `<label class="field"><span>${esc(label)}</span><input id="${id}" value="${esc(val ?? '')}" ${extra}>${hint ? `<span class="muted-sub">${esc(hint)}</span>` : ''}</label>`;
+  return `<label class="field"><span>${esc(label)}</span><input id="${id}" value="${esc(val ?? '')}" ${extra}>${hint ? `<span class="field-help">${esc(hint)}</span>` : ''}</label>`;
 }
 
-const rkSelect = (id, label, opts, val, extra = '', hint = '') => `<label class="field"><span>${esc(label)}</span><select id="${id}" ${extra}>${rkOpts(opts, val)}</select>${hint ? `<span class="muted-sub">${esc(hint)}</span>` : ''}</label>`;
+const rkSelect = (id, label, opts, val, extra = '', hint = '') => `<label class="field"><span>${esc(label)}</span><select id="${id}" ${extra}>${rkOpts(opts, val)}</select>${hint ? `<span class="field-help">${esc(hint)}</span>` : ''}</label>`;
 const rkReload = async () => {
   if (typeof dcState !== 'undefined') dcState.data = null;      // after a write here: Thiết bị (cached per session) shows the rack slot
   await rkLoad(); rkRender();
@@ -564,7 +564,7 @@ function rkFeedRow(n, f) {
 
 /* Run one save / delete inside a dialog: failure text goes to the dialog message line. */
 async function rkTry(fn, opener, done = rkDone) {
-  const btns = $$('#spDialog .btn-primary');
+  const btns = $$('#spDialog .btn-primary, #spDialog button[id$="Save"]');      // "Vẫn lưu" is a secondary button
   btns.forEach(b => { b.disabled = true; });           // a second click while the first is in flight would add twice
   try { await fn(); await done(); if (opener) uiReturnFocus(opener); } catch (err) { if (!uiFieldError($('#spDialogBody'), err)) uiSetStatus($('#spDialogMsg'), err.message, 'error'); }
   finally { btns.forEach(b => { b.disabled = false; }); }
@@ -652,24 +652,29 @@ function rkPlaceable(items, site, withUnknown) {
 function rkClashCheck(ids, rackId, self) {
   const r = rkRacks().find(x => x.id === rackId()), note = $(ids.note), save = $(ids.save), start = $(ids.start);
   const s = Number(start.value), h = Number($(ids.h).value), face = $(ids.face).value;
+  let overW = false;
   start.setCustomValidity('');
   start.required = h > 0;
   const end = s + h - 1, on = (x) => s >= 1 && h > 0 && x.uStart && x.uHeight > 0 && x.uStart <= end && x.uStart + x.uHeight - 1 >= s
     && (face === 'full' || (x.face || 'full') === 'full' || face === (x.face || 'full'));
   const hit = r ? r.devices.filter(x => x.uid !== self() && on(x)) : [];
-  const held = ids.hold && r ? r.reservations.find(x => x.active && `r${x.id}` !== self() && on(x)) : null;
-  if (held) start.setCustomValidity(`Chồng U với chỗ giữ của dự án ${held.project} (${held.uText}).`);
+  const held = r ? r.reservations.find(x => x.active && `r${x.id}` !== self() && on(x)) : null;
+  if (held && ids.hold) start.setCustomValidity(`Chồng U với chỗ giữ của dự án ${held.project} (${held.uText}).`);
   if (r && s >= 1 && h > 0 && end > r.uCount) start.setCustomValidity(`Vượt tủ ${r.name} (${r.uCount} U): U cuối là ${end}.`);
+  const own = r && self() ? r.reservations.find(x => x.active && `r${x.id}` === self()) || r.devices.find(x => x.uid === self()) : null;      // editing: its own watts are already counted
+  if (r && r.freeW != null) overW = Number($(ids.w).value) > r.freeW + Number(own?.powerW || 0);
   if (start.getAttribute('aria-invalid')) { uiFieldCheck(start); uiFormSum($('#spDialogBody')); }
-  const blocks = r && h > 0 ? (ids.hold ? r.freeBlocksAfter : r.freeBlocks).filter(b => b.size >= h) : [];
+  const blocks = r && h > 0 ? r.freeBlocksAfter.filter(b => b.size >= h) : [];
   const chips = blocks.map(b => `<button class="btn btn-ghost btn-sm" type="button" data-rk-u="${b.from}">${b.size > 1 ? `U${b.from}–${b.to}` : `U${b.from}`}</button>`).join('');
-  const room = !ids.hold || !r ? '' : [r.freeW == null ? '' : `Điện còn dùng được ${fmtInt(r.freeW)} W.`,
-    r.maxKg ? `Tải sàn còn ${fmtNum(r.maxKg - r.weightKg, 1)} kg.` : ''].filter(Boolean).join(' ');
-  note.innerHTML = `${hit.length ? `<p>${uiTag('Chồng U')} Trùng chỗ với ${hit.map(x => `<b>${esc(x.name)}</b> (${esc(x.uText)})`).join(', ')}.</p>` : ''}
+  const room = !r ? '' : [r.freeW == null ? (Number($(ids.w).value) ? 'Tủ chưa khai đủ điện nên chưa kiểm được công suất.' : '') : `Điện còn dùng được ${fmtInt(r.freeW)} W.`,
+    ids.hold && r.maxKg ? `Tải sàn còn ${fmtNum(r.maxKg - r.weightKg, 1)} kg.` : ''].filter(Boolean).join(' ');
+  const html = `${overW ? `<p>${uiTag('Vượt điện')} Công suất lớn hơn phần điện còn dùng được của tủ.</p>` : ''}${hit.length ? `<p>${uiTag('Chồng U')} Trùng chỗ với ${hit.map(x => `<b>${esc(x.name)}</b> (${esc(x.uText)})`).join(', ')}.</p>` : ''}${held && !ids.hold ? `<p>${uiTag('Đang giữ chỗ')} ${esc(held.uText)} đang giữ cho dự án <b>${esc(held.project)}</b>.</p>` : ''}
     ${h > 0 && r ? `<p class="rk-free">Khối trống đủ chỗ: ${chips || 'không còn khối đủ cao.'}</p>` : ''}${room ? `<p>${esc(room)}</p>` : ''}`;
-  save.textContent = hit.length ? 'Vẫn lưu (chồng U)' : 'Lưu';
-  save.classList.toggle('btn-primary', !hit.length);
-  save.classList.toggle('btn-secondary', hit.length > 0);
+  if (note.rkHtml !== html) { note.innerHTML = html; note.rkHtml = html; }      // unchanged: keep the buttons, a click on one also blurs (and changes) the box before it
+  save.textContent = hit.length ? 'Vẫn lưu (chồng U)' : held && !ids.hold ? 'Vẫn lưu (đang giữ chỗ)' : overW ? 'Vẫn lưu (vượt điện)' : 'Lưu';
+  const plain = !hit.length && !overW && !(held && !ids.hold);
+  save.classList.toggle('btn-primary', plain);
+  save.classList.toggle('btn-secondary', !plain);
 }
 function rkClashWire(ids, rackId, self) {
   const run = () => rkClashCheck(ids, rackId, self), body = $('#spDialogBody .sp-dialog-body');
@@ -733,7 +738,7 @@ async function rkPlaceForm(dev, rackId, prefill = {}) {
     $('#rkpDev').onchange = onDev;
     $('#rkpRack').onchange = $('#rkpUnk').onchange = fillDev;
   }
-  rkClashWire({ note: '#rkpClash', save: '#rkpSave', start: '#rkpStart', h: '#rkpH', face: '#rkpFace' }, () => Number($('#rkpRack').value),
+  rkClashWire({ note: '#rkpClash', save: '#rkpSave', start: '#rkpStart', h: '#rkpH', face: '#rkpFace', w: '#rkpW' }, () => Number($('#rkpRack').value),
     () => (dev ? dev.uid : `a${$('#rkpDev').value}`));
   const send = (body) => {
     const id = dev ? dev.id : Number($('#rkpDev').value), was = dev ? null : items.find(a => a.id === id);
@@ -797,7 +802,7 @@ function rkItemForm(rackId, it, kind = it ? it.kind : 'patch_panel', onSaved = n
   hint();
   $('#rkiH').addEventListener('input', hint);
   $('#rkiKind').onchange = () => { if (!it) $('#rkiFace').value = RK_DEFAULT_FACE[$('#rkiKind').value]; hint(); };
-  rkClashWire({ note: '#rkiClash', save: '#rkiSave', start: '#rkiStart', h: '#rkiH', face: '#rkiFace' }, () => rackId || Number($('#rkiRack').value), () => (it ? `i${it.itemId}` : ''));
+  rkClashWire({ note: '#rkiClash', save: '#rkiSave', start: '#rkiStart', h: '#rkiH', face: '#rkiFace', w: '#rkiW' }, () => rackId || Number($('#rkiRack').value), () => (it ? `i${it.itemId}` : ''));
   $('#rkiSave').onclick = async () => {
     if (!uiFormValid($('#spDialogBody'))) return;
     const g = (id) => $(id).value.trim();
@@ -836,12 +841,12 @@ function rkResForm(rackId, h, { prefill = {}, onSaved = null } = {}) {      // r
       <div class="muted-sub sp-span2" id="rkvClash" role="status"></div>
       ${rkField('rkvW', 'Công suất giữ (W)', v.powerW, 'type="number" min="0" max="100000" step="1" data-field="rkvW"')}
       ${rkField('rkvKg', 'Khối lượng (kg)', v.weightKg, 'type="number" min="0" max="5000" step="1" data-field="rkvKg"')}
-      <label class="field"><span>Hạn giữ</span><input id="rkvUntil" data-date data-field="rkvUntil" value="${esc(h ? String(h.until).slice(0, 10) : uiTodayVn(30))}"></label>
+      <label class="field"><span>Hạn giữ</span><input id="rkvUntil" data-date required${h ? '' : ` min="${uiTodayVn()}" data-min-msg="Hạn giữ phải từ hôm nay."`} data-field="rkvUntil" value="${esc(h ? String(h.until).slice(0, 10) : uiTodayVn(30))}"></label>
       ${rkField('rkvNotes', 'Ghi chú', h && h.notes, 'maxlength="500"')}</div>`,
   `${h ? '<button class="btn btn-ghost btn-sm" type="button" id="rkvDel"><i data-lucide="trash-2"></i>Xoá</button>' : ''}<span class="src-spacer"></span>
    <button class="btn btn-ghost btn-sm" type="button" data-sp-close>Huỷ</button><button class="btn btn-primary btn-sm" type="button" id="rkvSave">Lưu</button>`);
   const holdRack = () => (h ? h.rackId : rackId || Number($('#rkvRack').value));
-  rkClashWire({ hold: true, note: '#rkvClash', save: '#rkvSave', start: '#rkvStart', h: '#rkvH', face: '#rkvFace' }, holdRack, () => (h ? `r${h.id}` : ''));
+  rkClashWire({ hold: true, note: '#rkvClash', save: '#rkvSave', start: '#rkvStart', h: '#rkvH', face: '#rkvFace', w: '#rkvW' }, holdRack, () => (h ? `r${h.id}` : ''));
   $('#rkvSave').onclick = async () => {
     if (!uiFormValid($('#spDialogBody'))) return;
     const target = rackId || (h && h.rackId) || Number($('#rkvRack').value);
@@ -860,6 +865,7 @@ function rkResForm(rackId, h, { prefill = {}, onSaved = null } = {}) {      // r
   if (h) $('#rkvDel').onclick = async () => {
     if (!await uiConfirm(`Xoá chỗ giữ của dự án ${h.project}?`, { okLabel: 'Xoá chỗ giữ' })) return;
     await rkTry(() => api.racks.deleteReservation(h.id), null, done);
+    if (!$('#spDialog').open) uiToast(`Đã xoá chỗ giữ ${h.project}.`);
   };
 }
 

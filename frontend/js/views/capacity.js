@@ -63,8 +63,8 @@ function capGroupClusters() {
 }
 
 /* The list on screen as plain "name<tab>IP" lines: to paste into a mail or a ticket to the owners. */
-async function capCopyList(rows) {
-  try { await navigator.clipboard.writeText(rows.map(r => r.filter(Boolean).join('\t')).join('\n')); uiToast(`Đã chép ${fmtInt(rows.length)} dòng (tên, IP).`); }
+async function capCopyList(rows, what = 'tên, IP') {
+  try { await navigator.clipboard.writeText(rows.map(r => r.filter(Boolean).join('\t')).join('\n')); uiToast(`Đã chép ${fmtInt(rows.length)} dòng (${what}).`); }
   catch (err) { uiToast('Trình duyệt không cho chép. Dùng “Xuất danh sách”.'); }
 }
 
@@ -483,7 +483,11 @@ function renderComplianceTable() {
         <span class="hm-m">${cpCode(f) ? `<code>${esc(f.code)}</code> · ` : ''}${esc(f.typeLabel)}${f.ip ? ' · IP ' + esc(f.ip) : ''} · ${esc(f.cluster || '—')}${f.vcenterKey ? ' · ' + esc(uiVcName(f.vcenterKey)) : ''}</span></li>`).join('');
   }).join('');
   const total = groups ? 0 : capScopedFindings().length + cpLost().length;      // the same total as the verdict
-  list.innerHTML = groups || `<li role="presentation">${total ? uiNoMatch(total, 'data-cap-clear="finding"', 'phát hiện') : uiEmpty('Không có phát hiện nào.')}</li>`;
+  // the level filter alone hides matches: say how many, one press shows them (it must not read as "none found")
+  const sev = appState.compliance.severity;
+  let hidden = 0;
+  if (total && sev !== 'all') { appState.compliance.severity = 'all'; hidden = cpFiltered().length; appState.compliance.severity = sev; }
+  list.innerHTML = groups || `<li role="presentation">${hidden ? uiEmpty(`Không có phát hiện ở mức đang lọc; ${fmtInt(hidden)} kết quả ở mức khác.`, '<button class="btn btn-secondary btn-sm" type="button" data-cp-allsev>Hiện mọi mức</button>') : total ? uiNoMatch(total, 'data-cap-clear="finding"', 'phát hiện') : uiEmpty('Không có phát hiện nào.')}</li>`;
   // deep link: that finding even when the filters hide it (D7, its sheet stays); else keep the open one while listed, else the first on a wide screen
   cpState.selected = uiListSettle('#complianceList', 'cp', deep || cpState.selected, !deep, keep);
   cpOpen(cpState.selected, !!deep);
@@ -597,7 +601,10 @@ function cpBind() {
   }
   $('#btnExportComplianceXlsx').onclick = (e) => cpExport(e.currentTarget);
   $('#btnCopyCompliance').onclick = () => capCopyList(cpState.rows.map(f => [f.entity, f.ip]));
-  list.addEventListener('click', (e) => { const o = e.target.closest('[data-cp]'); if (o) cpOpen(o.dataset.cp, true); });
+  list.addEventListener('click', (e) => {
+    if (e.target.closest('[data-cp-allsev]')) { cpState.showInfo = true; const s = $('#complianceSeverityFilter'); s.value = 'all'; s.dispatchEvent(new Event('change', { bubbles: true })); s.focus(); return; }
+    const o = e.target.closest('[data-cp]'); if (o) cpOpen(o.dataset.cp, true);
+  });
   list.addEventListener('keydown', (e) => uiListKeys(e, 'cp', cpState.selected, (c) => cpOpen(c, false, true), () => uiFocusDetail('#complianceDetail')));
   $('#complianceDetail').addEventListener('click', (e) => {
     if (e.target.closest('[data-cp-back]')) { uiSheet(e.target.closest('.hm-split'), false); return; }

@@ -32,7 +32,7 @@ def test_downloads_match_the_page(world, admin):  # noqa: F811
     assert report_outage.headline(page) in text
     total = sum(page["kpi"]["vmStates"].values())
     assert total == len(page["vms"]) > 0
-    assert f"{report_outage._vn(page['kpi']['totalCost'])} đ" in text and f"{total}" in text
+    assert page["kpi"]["totalCost"] == 0 and page["kpi"]["costMissing"] == total and f"{total} VM chưa có đơn giá" in text and f"{total}" in text
     x = admin.get("/api/outage/report.xlsx", params={**Q, **at})
     assert x.status_code == 200 and "spreadsheetml" in x.headers["content-type"]
     wb = load_workbook(io.BytesIO(x.content))
@@ -97,3 +97,9 @@ def test_cascade_and_gantt():
     svg = report_outage.cascade_svg(d)
     assert "Site DC" in svg and "1 host" in svg and "6 VM ngừng" in svg and "3 VM" in svg
     assert report_outage.gantt_svg(None, 5, 10) == "—" and 'width="55.0"' in report_outage.gantt_svg(0, 330, 660, 110)
+
+
+def test_cost_is_unknown_not_zero_when_no_unit_price_exists():
+    k = {"vmStates": {"ha": 1, "restore_local": 0, "restore_dr": 0, "wait_repair": 0, "lost": 0}, "totalCost": 0, "slaBreached": 0}
+    cost = lambda missing: dict((a, (b, c)) for a, b, c in report_outage.kpi_rows({"kpi": {**k, "costMissing": missing}, "coverage": {"poweredOnVms": 1}}))["Chi phí hạ tầng ước tính"]  # noqa: E731
+    assert cost(1) == ("—", "1 VM chưa có đơn giá") and cost(0)[0].startswith("0")
